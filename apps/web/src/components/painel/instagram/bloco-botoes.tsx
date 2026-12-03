@@ -3,9 +3,11 @@
 import React from "react";
 import { Plus } from "lucide-react";
 import { linkDoWhatsApp, telefoneDoWhatsApp } from "@/lib/ig/flow/buttons";
-import { addButton, removeButton, updateButton } from "@/lib/ig/flow/buttons-edit";
+import { addButton, blocosSoltos, removeButton, updateButton } from "@/lib/ig/flow/buttons-edit";
+import { nodeById } from "@/lib/ig/flow/graph";
+import { tituloDoBloco } from "@/lib/ig/flow/labels";
 import { MAX_BUTTON_LABEL, MAX_BUTTONS, type ButtonAction, type FlowButton, type FlowDef, type MessageNode } from "@/lib/ig/flow/types";
-import { ajuda, botaoTexto, campo, rotulo, type CampanhaOpcao } from "./bloco-comum";
+import { ajuda, botaoTexto, campo, rotulo, type CampanhaOpcao, type Confirmar } from "./bloco-comum";
 import { ContadorBytes } from "./contador-bytes";
 
 type TipoDeLink = "group" | "whatsapp" | "url";
@@ -28,13 +30,15 @@ function acaoNova(tipo: "goto" | TipoDeLink, campanhas: CampanhaOpcao[]): Button
 
 type Props = {
   node: MessageNode;
+  def: FlowDef;
   campanhas: CampanhaOpcao[];
   primeiroDepoisDoComentario: boolean;
   nome: (campo: string) => string;
+  confirmar: Confirmar;
   editarDef: (fn: (d: FlowDef) => FlowDef) => void;
 };
 
-function OndeLeva({ botao, i, node, campanhas, nome, trocar }: Omit<Props, "primeiroDepoisDoComentario" | "editarDef"> & { botao: FlowButton; i: number; trocar: (acao: ButtonAction) => void }) {
+function OndeLeva({ botao, i, node, campanhas, nome, trocar }: Pick<Props, "node" | "campanhas" | "nome"> & { botao: FlowButton; i: number; trocar: (acao: ButtonAction) => void }) {
   const a = botao.action;
   const grupo = `${node.id}-${i}`;
   return (
@@ -99,9 +103,19 @@ function OndeLeva({ botao, i, node, campanhas, nome, trocar }: Omit<Props, "prim
 }
 
 /** Até 3 botões numa mensagem: cada um leva a outro bloco (a saída dele no roteiro) ou abre um link. */
-export function BotoesDaMensagem({ node, campanhas, primeiroDepoisDoComentario, nome, editarDef }: Props) {
+export function BotoesDaMensagem({ node, def, campanhas, primeiroDepoisDoComentario, nome, confirmar, editarDef }: Props) {
   const botoes = node.buttons ?? [];
   const podeAdicionar = botoes.length < MAX_BUTTONS && !primeiroDepoisDoComentario;
+  /** Virar link ou sair solta a ligação do botão: se algum bloco perde o caminho, pergunta antes (como Remover bloco). */
+  const mudar = async (fn: (d: FlowDef) => FlowDef, titulo: string, rotuloOk: string) => {
+    const soltos = blocosSoltos(def, fn(def));
+    if (soltos.length > 0) {
+      const nomes = soltos.map((id) => { const n = nodeById(def, id); return n ? `“${tituloDoBloco(n)}”` : id; }).join(", ");
+      const ok = await confirmar({ titulo, texto: `Assim, ${nomes} ficam sem caminho e vão para “Blocos soltos”.`, rotulo: rotuloOk, destrutivo: true });
+      if (!ok) return;
+    }
+    editarDef(fn);
+  };
   if (botoes.length === 0 && !podeAdicionar) return null;
   return (
     <div className="grid gap-3">
@@ -116,9 +130,9 @@ export function BotoesDaMensagem({ node, campanhas, primeiroDepoisDoComentario, 
             </span>
             <input aria-label={nome(`Texto do botão ${i + 1}`)} maxLength={MAX_BUTTON_LABEL} value={b.label} onChange={(e) => editarDef((d) => updateButton(d, node.id, i, { ...b, label: e.target.value }))} className={`${campo} mt-1`} />
           </label>
-          <OndeLeva botao={b} i={i} node={node} campanhas={campanhas} nome={nome} trocar={(action) => editarDef((d) => updateButton(d, node.id, i, { ...b, action }))} />
+          <OndeLeva botao={b} i={i} node={node} campanhas={campanhas} nome={nome} trocar={(action) => void mudar((d) => updateButton(d, node.id, i, { ...b, action }), "Trocar o botão", "Trocar")} />
           <div>
-            <button type="button" aria-label={nome(`Remover botão ${i + 1}`)} onClick={() => editarDef((d) => removeButton(d, node.id, i))} className={`${botaoTexto} ${foco}`}>
+            <button type="button" aria-label={nome(`Remover botão ${i + 1}`)} onClick={() => void mudar((d) => removeButton(d, node.id, i), "Remover botão", "Remover")} className={`${botaoTexto} ${foco}`}>
               Remover botão
             </button>
           </div>

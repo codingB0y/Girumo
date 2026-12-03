@@ -1,4 +1,11 @@
+import { reachableIds } from "./graph";
 import { buttonIndex, buttonOut, MAX_BUTTONS, MAX_WAIT_MINUTES, type FlowButton, type FlowDef, type FlowEdge, type FlowNode, type MessageNode } from "./types";
+
+/** Os blocos que deixam de ter caminho quando `antes` vira `depois` (vão para "Blocos soltos"): a tela confirma antes. */
+export function blocosSoltos(antes: FlowDef, depois: FlowDef): string[] {
+  const ficam = reachableIds(depois);
+  return [...reachableIds(antes)].filter((id) => !ficam.has(id));
+}
 
 /**
  * Pôr, trocar e tirar botões de uma mensagem mantendo as ligações coerentes. A saída `b<i>` é a do botão

@@ -5,8 +5,8 @@ import { canAddFollowGate, canAddReminder, hasFollowGate, hasReminder, setFollow
 import { rotuloDaSaida, tituloDoBloco } from "@/lib/ig/flow/labels";
 import { linearize, type Passo, type Ramo } from "@/lib/ig/flow/linearize";
 import { nodeById, reachableIds, triggerOf } from "@/lib/ig/flow/graph";
-import type { FlowDef, FlowNode } from "@/lib/ig/flow/types";
-import type { Issue } from "@/lib/ig/flow/validate";
+import { buttonIndex, type FlowDef, type FlowNode } from "@/lib/ig/flow/types";
+import { primeiroDirectId, type Issue } from "@/lib/ig/flow/validate";
 import { useConfirmacao } from "@/components/painel/confirmacao";
 import { NovoBlocoAqui } from "./adicionar-bloco";
 import type { Confirmar } from "./bloco-comum";
@@ -26,7 +26,8 @@ function Bloco({ ctx, node, indice, ramos, fim }: { ctx: Contexto; node: FlowNod
   const { def, editar } = ctx;
   const Icone = ICONE[node.type];
   const removivel = node.type === "tag" || node.type === "message" || node.type === "handoff" || (node.type === "condition" && (node.check === "field" || node.check === "tag"));
-  const podeAdicionar = fim && (fim.out === "next" || fim.out === "replied" || fim.out === "v0" || fim.out === "b0");
+  // O caminho principal de uma mensagem com botões é o 1º botão de ir, que pode não ser o b0.
+  const podeAdicionar = fim && (fim.out === "next" || fim.out === "replied" || fim.out === "v0" || buttonIndex(fim.out) !== null);
   // Convite, "Segue a loja?" e "Clicou?" seguem as receitas e os interruptores: o resto aceita bloco novo em qualquer saída solta.
   const saidasLivres = node.type === "message" || node.type === "tag" || (node.type === "condition" && (node.check === "field" || node.check === "tag"));
   const remover = async () => {
@@ -102,8 +103,10 @@ function Bloco({ ctx, node, indice, ramos, fim }: { ctx: Contexto; node: FlowNod
 export function Trilha({ def, campanhas, issues, editar }: { def: FlowDef; campanhas: CampanhaOpcao[]; issues: Issue[]; editar: Editar }) {
   const { pedirConfirmacao, folhaDeConfirmacao } = useConfirmacao();
   const passos = linearize(def);
-  // O segundo passo da trilha é o primeiro direct depois do gatilho de comentário (sem botão).
-  const ctx: Contexto = { def, campanhas, issues, editar, primeiroDirectAposComentario: triggerOf(def)?.on === "comment" ? (passos[1]?.node.id ?? null) : null, chaves: fieldKeysIn(def), confirmar: pedirConfirmacao };
+  // O primeiro direct depois do gatilho de comentário (sem botão): Etiqueta e Se… antes dele não mandam nada.
+  const gatilho = triggerOf(def);
+  const primeiroDirectAposComentario = gatilho?.on === "comment" ? primeiroDirectId(def, gatilho.id) : null;
+  const ctx: Contexto = { def, campanhas, issues, editar, primeiroDirectAposComentario, chaves: fieldKeysIn(def), confirmar: pedirConfirmacao };
   const alcancados = reachableIds(def);
   const soltos = def.nodes.filter((n) => !alcancados.has(n.id));
   const podeLembrar = hasReminder(def) || canAddReminder(def);

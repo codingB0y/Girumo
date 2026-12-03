@@ -1,6 +1,6 @@
 import { freshId } from "./edit";
 import { nodeById, reachableIds, targetOf } from "./graph";
-import { MAIN_OUTS, MAX_WAIT_MINUTES, outsOf, type FlowButton, type FlowDef, type FlowEdge, type FlowNode, type FlowOut } from "./types";
+import { MAIN_OUTS, MAX_NODES, MAX_WAIT_MINUTES, outsOf, type FlowButton, type FlowDef, type FlowEdge, type FlowNode, type FlowOut } from "./types";
 
 /**
  * Operações de edição dos blocos livres (Mensagem, botões, links, Pergunta, Etiqueta, Se…): inserir em
@@ -65,7 +65,8 @@ export function insertAfter(def: FlowDef, afterId: string, kind: NovoBloco): Flo
  */
 export function insertAt(def: FlowDef, afterId: string, saida: FlowOut, kind: NovoBloco): FlowDef {
   const alvo = nodeById(def, afterId);
-  if (!alvo || !outsOf(alvo).includes(saida)) return def;
+  // Acima do limite a publicação e o rascunho recusam o fluxo inteiro.
+  if (!alvo || !outsOf(alvo).includes(saida) || def.nodes.length >= MAX_NODES) return def;
   const seguinte = targetOf(def, afterId, saida);
   // Passar pra loja é fim de caminho: com algo depois, esse resto ficaria solto.
   if (kind === "loja" && seguinte) return def;

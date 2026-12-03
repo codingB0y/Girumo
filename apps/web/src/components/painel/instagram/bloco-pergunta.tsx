@@ -73,7 +73,7 @@ function Escolhas({ node, primeiroDepoisDoComentario, aoMudar, editarDef }: Pick
   );
 }
 
-export function BlocoMensagem({ node, primeiroDepoisDoComentario, issues, chaves, campanhas, aoMudar, editarDef }: Omit<FormProps, "node" | "def" | "confirmar"> & { node: MessageNode }) {
+export function BlocoMensagem({ node, def, confirmar, primeiroDepoisDoComentario, issues, chaves, campanhas, aoMudar, editarDef }: Omit<FormProps, "node"> & { node: MessageNode }) {
   const nome = nomeAcessivel(tituloDoBloco(node), node.id);
   const doBloco = issues.filter((i) => i.nodeId === node.id);
   const comEscolhas = (node.choices?.length ?? 0) > 0;
@@ -90,7 +90,7 @@ export function BlocoMensagem({ node, primeiroDepoisDoComentario, issues, chaves
         <textarea aria-label={nome("Mensagem")} maxLength={MAX_TEXTO} value={node.text} onChange={(e) => aoMudar({ text: e.target.value })} rows={3} className={`${campo} mt-1 resize-y`} />
       </label>
       {/* O botão antigo (o toque é a resposta) só aparece onde já está ligado: os botões novos fazem o mesmo e mais. */}
-      {!comEscolhas && !comBotao && <BotoesDaMensagem node={node} campanhas={campanhas} primeiroDepoisDoComentario={primeiroDepoisDoComentario} nome={nome} editarDef={editarDef} />}
+      {!comEscolhas && !comBotao && <BotoesDaMensagem node={node} def={def} campanhas={campanhas} primeiroDepoisDoComentario={primeiroDepoisDoComentario} nome={nome} confirmar={confirmar} editarDef={editarDef} />}
       {node.wait && !comBotoes && (
         <div>
           <span className={rotulo}>Como a pessoa responde</span>

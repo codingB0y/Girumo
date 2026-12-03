@@ -5,7 +5,7 @@ import { CircleHelp, GitBranch, Globe, Link2, MessageSquare, Phone, Plus, Rows2,
 import { antesDoPrimeiroDirect, BLOCOS_COM_BOTAO, insertAt, linkOut, type NovoBloco } from "@/lib/ig/flow/blocks-edit";
 import { nodeById, targetOf } from "@/lib/ig/flow/graph";
 import { rotuloDaSaida, tituloDoBloco } from "@/lib/ig/flow/labels";
-import type { FlowDef, FlowOut } from "@/lib/ig/flow/types";
+import { MAX_NODES, type FlowDef, type FlowOut } from "@/lib/ig/flow/types";
 import { campo } from "./bloco-comum";
 
 type Opcao = { tipo: NovoBloco; titulo: string; texto: string; Icone: LucideIcon };
@@ -58,8 +58,11 @@ export function NovoBlocoAqui({ def, de, saida, editar }: { def: FlowDef; de: st
   const aplicar = (fn: (d: FlowDef) => FlowDef) => {
     editar(fn);
     setAberto(false);
+    // Numa saída solta este botão some (a saída passa a mostrar o bloco novo): o foco vai para o título do roteiro.
+    requestAnimationFrame(() => (gatilho.current?.isConnected ? gatilho.current.focus() : document.getElementById("roteiro")?.focus()));
   };
   const motivo = (tipo: NovoBloco): string | null => {
+    if (def.nodes.length >= MAX_NODES) return `O fluxo já tem o máximo de ${MAX_NODES} blocos.`;
     if (semBotao && BLOCOS_COM_BOTAO.includes(tipo)) return "O 1º direct depois de um comentário não leva botão.";
     if (tipo === "loja" && ocupada) return "Só no fim de um caminho: aqui ainda vem algo depois.";
     return null;
@@ -95,12 +98,13 @@ export function NovoBlocoAqui({ def, de, saida, editar }: { def: FlowDef; de: st
                 {g.opcoes.map(({ tipo, titulo, texto, Icone }) => {
                   const porque = motivo(tipo);
                   return (
+                    // aria-disabled em vez de disabled: a opção continua no Tab e o motivo chega a quem usa teclado.
                     <button
                       key={tipo}
                       type="button"
-                      disabled={porque !== null}
-                      onClick={() => aplicar((d) => insertAt(d, de, saida, tipo))}
-                      className={`flex gap-2.5 rounded-[var(--radius-control)] border border-line-200 p-3 text-left text-volt-950 enabled:hover:bg-hover-ficha disabled:cursor-not-allowed disabled:opacity-60 ${foco}`}
+                      aria-disabled={porque !== null}
+                      onClick={() => porque === null && aplicar((d) => insertAt(d, de, saida, tipo))}
+                      className={`flex gap-2.5 rounded-[var(--radius-control)] border border-line-200 p-3 text-left text-volt-950 hover:bg-hover-ficha aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-transparent ${foco}`}
                     >
                       <Icone className="mt-0.5 h-4 w-4 shrink-0 text-slate-600" strokeWidth={1.75} aria-hidden="true" />
                       <span>

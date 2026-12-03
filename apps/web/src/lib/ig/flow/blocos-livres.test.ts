@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { antesDoPrimeiroDirect, insertAt } from "./blocks-edit";
-import { addButton, removeButton, updateButton } from "./buttons-edit";
-import { outsOf, type FlowButton, type FlowDef, type FlowEdge, type FlowNode, type MessageNode } from "./types";
+import { addButton, blocosSoltos, removeButton, updateButton } from "./buttons-edit";
+import { MAX_NODES, outsOf, type FlowButton, type FlowDef, type FlowEdge, type FlowNode, type MessageNode } from "./types";
 
 const gatilho: FlowNode = { id: "gatilho", type: "trigger", on: "dm", keywords: ["oi"], postId: null, publicReply: null, storyReplies: false };
 const ir = (label: string): FlowButton => ({ label, action: { kind: "goto" } });
@@ -96,6 +96,13 @@ test("removeButton renumera as ligações dos botões seguintes e, sem botão ne
   assert.equal("buttons" in (no(vazio, "menu") as MessageNode), false);
   assert.deepEqual(saidas(vazio, "menu"), []);
   assert.equal(removeButton(def, "menu", 7), def);
+  assert.deepEqual(blocosSoltos(def, removeButton(def, "menu", 0)), [], "fim segue alcançável pelo tempo esgotado");
+  assert.deepEqual(blocosSoltos(def, removeButton(def, "menu", 2)), ["outro"]);
+});
+
+test("insertAt para no limite de blocos do fluxo", () => {
+  const cheio: FlowDef = { v: 1, nodes: [gatilho, ...Array.from({ length: MAX_NODES - 1 }, (_, i): FlowNode => ({ id: `e${i}`, type: "tag", add: [], remove: [] }))], edges: [] };
+  assert.equal(insertAt(cheio, "gatilho", "next", "mensagem"), cheio);
 });
 
 test("depois de um comentário, bloco com botão não entra antes do primeiro direct (nem atrás de Etiqueta ou Se…)", () => {
