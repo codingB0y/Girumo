@@ -8,7 +8,7 @@ import { nodeById, reachableIds, triggerOf } from "@/lib/ig/flow/graph";
 import type { FlowDef, FlowNode } from "@/lib/ig/flow/types";
 import type { Issue } from "@/lib/ig/flow/validate";
 import { useConfirmacao } from "@/components/painel/confirmacao";
-import { AdicionarBloco } from "./adicionar-bloco";
+import { NovoBlocoAqui } from "./adicionar-bloco";
 import type { Confirmar } from "./bloco-comum";
 import { BlocoForm, type CampanhaOpcao } from "./bloco-form";
 import { ICONE } from "./icones";
@@ -26,7 +26,9 @@ function Bloco({ ctx, node, indice, ramos, fim }: { ctx: Contexto; node: FlowNod
   const { def, editar } = ctx;
   const Icone = ICONE[node.type];
   const removivel = node.type === "tag" || node.type === "message" || node.type === "handoff" || (node.type === "condition" && (node.check === "field" || node.check === "tag"));
-  const podeAdicionar = fim && (fim.out === "next" || fim.out === "replied" || fim.out === "v0");
+  const podeAdicionar = fim && (fim.out === "next" || fim.out === "replied" || fim.out === "v0" || fim.out === "b0");
+  // Convite, "Segue a loja?" e "Clicou?" seguem as receitas e os interruptores: o resto aceita bloco novo em qualquer saída solta.
+  const saidasLivres = node.type === "message" || node.type === "tag" || (node.type === "condition" && (node.check === "field" || node.check === "tag"));
   const remover = async () => {
     const { loose } = planRemoveBlock(def, node.id);
     if (loose.length > 0) {
@@ -58,7 +60,7 @@ function Bloco({ ctx, node, indice, ramos, fim }: { ctx: Contexto; node: FlowNod
             editarDef={editar}
           />
           {temLigacaoLivre(node) && <Ligacoes def={def} node={node} editar={editar} />}
-          {podeAdicionar && <AdicionarBloco depoisDe={node.id} naPrimeiraResposta={fim?.out === "v0"} fimDeCaminho={!fim?.to} editar={editar} />}
+          {podeAdicionar && fim && <NovoBlocoAqui def={def} de={node.id} saida={fim.out} editar={editar} />}
           {removivel && (
             <button
               type="button"
@@ -81,6 +83,7 @@ function Bloco({ ctx, node, indice, ramos, fim }: { ctx: Contexto; node: FlowNod
                 <li key={r.out} className="text-13 text-slate-600">
                   <span className="font-medium text-volt-950">{rotuloDaSaida(r.out, node)}</span>
                   {volta ? ` · volta pra “${tituloDoBloco(volta)}”` : r.alvo ? "" : " · Parou aqui"}
+                  {!volta && !r.alvo && saidasLivres && <NovoBlocoAqui def={def} de={node.id} saida={r.out} editar={editar} />}
                   {r.alvo && (
                     <ol className="mt-2 border-l-2 border-line-200 pl-4">
                       <Bloco ctx={ctx} node={r.alvo.node} indice={null} ramos={r.alvo.ramos} />

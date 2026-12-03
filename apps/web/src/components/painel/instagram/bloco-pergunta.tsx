@@ -11,6 +11,7 @@ import {
   MAX_WAIT_MINUTES,
   type MessageNode,
 } from "@/lib/ig/flow/types";
+import { BotoesDaMensagem } from "./bloco-botoes";
 import { ajuda, botaoTexto, campo, nomeAcessivel, Problemas, rotulo, type FormProps } from "./bloco-comum";
 import { ListaEditavel } from "./bloco-lista";
 import { CampoDaFicha } from "./campo-da-ficha";
@@ -72,21 +73,25 @@ function Escolhas({ node, primeiroDepoisDoComentario, aoMudar, editarDef }: Pick
   );
 }
 
-export function BlocoMensagem({ node, primeiroDepoisDoComentario, issues, chaves, aoMudar, editarDef }: Omit<FormProps, "node" | "campanhas" | "def" | "confirmar"> & { node: MessageNode }) {
+export function BlocoMensagem({ node, primeiroDepoisDoComentario, issues, chaves, campanhas, aoMudar, editarDef }: Omit<FormProps, "node" | "def" | "confirmar"> & { node: MessageNode }) {
   const nome = nomeAcessivel(tituloDoBloco(node), node.id);
   const doBloco = issues.filter((i) => i.nodeId === node.id);
   const comEscolhas = (node.choices?.length ?? 0) > 0;
   const comBotao = node.button !== null;
+  const comBotoes = (node.buttons?.length ?? 0) > 0;
+  const limiteDeBotao = comBotao || comBotoes;
   return (
     <div className="grid gap-4">
       <label className="block">
         <span className="flex items-center justify-between">
           <span className={rotulo}>Mensagem</span>
-          <ContadorBytes texto={node.text} max={comBotao ? MAX_TEXT_WITH_BUTTON : MAX_MESSAGE_BYTES} emCaracteres={comBotao} />
+          <ContadorBytes texto={node.text} max={limiteDeBotao ? MAX_TEXT_WITH_BUTTON : MAX_MESSAGE_BYTES} emCaracteres={limiteDeBotao} />
         </span>
         <textarea aria-label={nome("Mensagem")} maxLength={MAX_TEXTO} value={node.text} onChange={(e) => aoMudar({ text: e.target.value })} rows={3} className={`${campo} mt-1 resize-y`} />
       </label>
-      {node.wait && (
+      {/* O botão antigo (o toque é a resposta) só aparece onde já está ligado: os botões novos fazem o mesmo e mais. */}
+      {!comEscolhas && !comBotao && <BotoesDaMensagem node={node} campanhas={campanhas} primeiroDepoisDoComentario={primeiroDepoisDoComentario} nome={nome} editarDef={editarDef} />}
+      {node.wait && !comBotoes && (
         <div>
           <span className={rotulo}>Como a pessoa responde</span>
           <div className="mt-1">
@@ -107,7 +112,7 @@ export function BlocoMensagem({ node, primeiroDepoisDoComentario, issues, chaves
             <p className={ajuda}>Quem não responde para aqui. A janela da Meta é de 24 h.</p>
           </div>
         )}
-        {!comEscolhas && (
+        {!comEscolhas && !comBotoes && (primeiroDepoisDoComentario || comBotao) && (
           <div>
             {primeiroDepoisDoComentario || !node.wait ? (
               <>
@@ -134,7 +139,7 @@ export function BlocoMensagem({ node, primeiroDepoisDoComentario, issues, chaves
           </div>
         )}
       </div>
-      {node.wait && !comEscolhas && (
+      {node.wait && !comEscolhas && !comBotoes && (
         <div>
           <span className={rotulo}>Respostas que liberam o próximo passo <span className="font-normal text-slate-600">vazio = qualquer resposta</span></span>
           <div className="mt-1">

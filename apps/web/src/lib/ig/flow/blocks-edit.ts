@@ -1,30 +1,71 @@
 import { freshId } from "./edit";
 import { nodeById, reachableIds, targetOf } from "./graph";
-import { MAIN_OUTS, MAX_WAIT_MINUTES, outsOf, type FlowDef, type FlowEdge, type FlowNode, type FlowOut } from "./types";
+import { MAIN_OUTS, MAX_WAIT_MINUTES, outsOf, type FlowButton, type FlowDef, type FlowEdge, type FlowNode, type FlowOut } from "./types";
 
 /**
- * Operações de edição dos blocos novos (Pergunta, Etiqueta, Se…): inserir depois de um passo,
- * apagar religando, ligar cada saída a um bloco. Puras, como o resto desta pasta.
+ * Operações de edição dos blocos livres (Mensagem, botões, links, Pergunta, Etiqueta, Se…): inserir em
+ * qualquer saída, apagar religando, ligar cada saída a um bloco. Puras, como o resto desta pasta.
  */
-export type NovoBloco = "pergunta" | "etiqueta" | "se" | "loja";
+export type NovoBloco = "mensagem" | "botoes" | "grupo" | "whatsapp" | "site" | "pergunta" | "etiqueta" | "se" | "loja";
+
+/** Os blocos que levam botão: o primeiro direct depois de um comentário não pode ser um deles. */
+export const BLOCOS_COM_BOTAO: readonly NovoBloco[] = ["botoes", "grupo", "whatsapp", "site"];
 
 const mainOut = (node: FlowNode): FlowOut | null => {
   const outs = outsOf(node);
   return MAIN_OUTS.find((o) => outs.includes(o)) ?? null;
 };
 
+const comLink = (id: string, botao: FlowButton): FlowNode => ({ id, type: "message", text: "", button: null, wait: null, buttons: [botao] });
+
 function novoNo(kind: NovoBloco, id: string): FlowNode {
+  if (kind === "mensagem") return { id, type: "message", text: "", button: null, wait: null };
+  if (kind === "botoes") return { id, type: "message", text: "", button: null, wait: { minutes: MAX_WAIT_MINUTES }, buttons: [{ label: "", action: { kind: "goto" } }] };
+  if (kind === "grupo") return comLink(id, { label: "Entrar no grupo", action: { kind: "group", campaignSlug: null } });
+  if (kind === "whatsapp") return comLink(id, { label: "Falar com vendedora", action: { kind: "whatsapp", phone: "", text: "Oi! Vim pelo Instagram." } });
+  if (kind === "site") return comLink(id, { label: "Ver catálogo", action: { kind: "url", url: "" } });
   if (kind === "etiqueta") return { id, type: "tag", add: [], remove: [] };
   if (kind === "loja") return { id, type: "handoff", text: null };
   if (kind === "se") return { id, type: "condition", check: "field", field: "", values: [""] };
   return { id, type: "message", text: "", button: null, wait: { minutes: MAX_WAIT_MINUTES }, choices: ["Sim", "Não"], saveTo: null };
 }
 
+const silencioso = (n: FlowNode): boolean => n.type === "tag" || (n.type === "condition" && (n.check === "field" || n.check === "tag"));
+
+/**
+ * Um bloco posto depois de `fromId` seria o primeiro direct de quem comentou? Vale para o próprio gatilho de
+ * comentário e para os blocos que não mandam nada (Etiqueta, Se…) a que se chega só por eles.
+ */
+export function antesDoPrimeiroDirect(def: FlowDef, fromId: string): boolean {
+  const gatilho = def.nodes.find((n) => n.type === "trigger");
+  if (!gatilho || gatilho.type !== "trigger" || gatilho.on !== "comment") return false;
+  const vistos = new Set([gatilho.id]);
+  const fila = [gatilho.id];
+  for (let id = fila.shift(); id !== undefined; id = fila.shift()) {
+    for (const e of def.edges) {
+      const n = e.from === id && !vistos.has(e.to) ? nodeById(def, e.to) : undefined;
+      if (!n || !silencioso(n)) continue;
+      vistos.add(n.id);
+      fila.push(n.id);
+    }
+  }
+  return vistos.has(fromId);
+}
+
 /** Põe um bloco novo na saída principal de `afterId`; o que vinha depois passa a vir depois dele. */
 export function insertAfter(def: FlowDef, afterId: string, kind: NovoBloco): FlowDef {
   const alvo = nodeById(def, afterId);
   const saida = alvo ? mainOut(alvo) : null;
-  if (!alvo || !saida) return def;
+  return saida ? insertAt(def, afterId, saida, kind) : def;
+}
+
+/**
+ * Põe um bloco novo na saída `saida` de `afterId` (um botão, uma escolha, um caminho do Se… ou o Segue).
+ * Se a saída já levava a algum bloco, ele passa a vir depois da saída principal do bloco novo.
+ */
+export function insertAt(def: FlowDef, afterId: string, saida: FlowOut, kind: NovoBloco): FlowDef {
+  const alvo = nodeById(def, afterId);
+  if (!alvo || !outsOf(alvo).includes(saida)) return def;
   const seguinte = targetOf(def, afterId, saida);
   // Passar pra loja é fim de caminho: com algo depois, esse resto ficaria solto.
   if (kind === "loja" && seguinte) return def;
