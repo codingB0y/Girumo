@@ -3,12 +3,12 @@
 import { linkOut } from "@/lib/ig/flow/blocks-edit";
 import { targetOf } from "@/lib/ig/flow/graph";
 import { rotuloDaSaida, tituloDoBloco } from "@/lib/ig/flow/labels";
-import { outsOf, type FlowDef, type FlowNode } from "@/lib/ig/flow/types";
+import { gotoButtons, outsOf, type FlowDef, type FlowNode } from "@/lib/ig/flow/types";
 import { campo, rotulo } from "./bloco-comum";
 
-/** Só os blocos de escolha ligam cada saída à mão; os outros seguem as receitas e os interruptores. */
+/** Só os blocos de escolha e de botão ligam cada saída à mão; os outros seguem as receitas e os interruptores. */
 export const temLigacaoLivre = (node: FlowNode): boolean =>
-  (node.type === "message" && !!node.choices?.length) || (node.type === "condition" && (node.check === "field" || node.check === "tag"));
+  (node.type === "message" && (!!node.choices?.length || gotoButtons(node).length > 0)) || (node.type === "condition" && (node.check === "field" || node.check === "tag"));
 
 /** "Para onde vai cada resposta": uma lista de destinos por saída do bloco. */
 export function Ligacoes({ def, node, editar }: { def: FlowDef; node: FlowNode; editar: (fn: (d: FlowDef) => FlowDef) => void }) {

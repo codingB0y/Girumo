@@ -79,7 +79,7 @@ export function BlocoForm({ node, def, confirmar, primeiroDepoisDoComentario, ca
   }
 
   if (node.type === "message") {
-    return <BlocoMensagem node={node} primeiroDepoisDoComentario={primeiroDepoisDoComentario} issues={issues} chaves={chaves} aoMudar={aoMudar} editarDef={editarDef} />;
+    return <BlocoMensagem node={node} def={def} confirmar={confirmar} primeiroDepoisDoComentario={primeiroDepoisDoComentario} issues={issues} chaves={chaves} campanhas={campanhas} aoMudar={aoMudar} editarDef={editarDef} />;
   }
 
   if (node.type === "invite") {

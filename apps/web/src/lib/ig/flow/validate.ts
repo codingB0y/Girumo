@@ -202,7 +202,7 @@ export function validateFlow(def: FlowDef, ctx: ValidateContext): Issue[] {
 }
 
 /** O primeiro bloco depois do gatilho que manda mensagem: etiqueta e Se… campo/etiqueta não mandam, então são pulados. */
-function primeiroDirectId(def: FlowDef, triggerId: string): string | null {
+export function primeiroDirectId(def: FlowDef, triggerId: string): string | null {
   const visto = new Set<string>();
   let id = targetOf(def, triggerId, "next");
   while (id && !visto.has(id)) {

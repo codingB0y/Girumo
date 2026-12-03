@@ -25,3 +25,11 @@ test("recusa versão desconhecida, campo extra e saída inexistente", () => {
   assert.equal(r.ok, false);
   if (!r.ok) assert.ok(r.error.length > 0);
 });
+
+test("aceita a saída de cada botão de ir (b0 a b2) e recusa b3", () => {
+  const botoes = ["A", "B", "C"].map((label) => ({ label, action: { kind: "goto" } }));
+  const menu = { id: "menu", type: "message", text: "Oi", button: null, wait: { minutes: 60 }, buttons: botoes };
+  const comBotoes = (out: string) => ({ ...valido, nodes: [valido.nodes[0], menu, valido.nodes[1]], edges: [{ from: "gatilho", out: "next", to: "menu" }, { from: "menu", out, to: "convite" }] });
+  for (const out of ["b0", "b1", "b2"]) assert.equal(parseFlowDef(comBotoes(out)).ok, true, out);
+  assert.equal(parseFlowDef(comBotoes("b3")).ok, false);
+});
