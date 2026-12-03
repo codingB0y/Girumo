@@ -1,5 +1,5 @@
 import { choiceFromPayload, matchChoice } from "@/lib/ig/flow/choices";
-import { choiceOut, type FlowDef, type FlowOut, type MessageNode } from "@/lib/ig/flow/types";
+import { buttonOut, choiceOut, gotoButtons, MAX_BUTTONS, type FlowDef, type FlowOut, type MessageNode } from "@/lib/ig/flow/types";
 import { matchKeyword } from "@/lib/ig/match-keyword";
 import type { MensagemRecebida } from "@/lib/ig/webhook/events";
 import { payloadDoBotao, type Retomada } from "./advance";
@@ -7,6 +7,16 @@ import { payloadDoBotao, type Retomada } from "./advance";
 const MAX_VALOR = 200;
 /** Formato do payload das nossas respostas rápidas: `<run>:<bloco>:<i>`. */
 const RESPOSTA_RAPIDA = /^[^:]+:[^:]+:\d+$/;
+/** Formato do payload dos botões de ir: `<run>:<bloco>:b<i>`. */
+const TOQUE_DE_BOTAO = /^[^:]+:[^:]+:b\d$/;
+
+/** O botão que o toque escolheu; `null` se o payload é de outro run ou bloco. */
+function botaoDoPayload(payload: string, runId: string, nodeId: string): number | null {
+  const prefixo = `${runId}:${nodeId}:b`;
+  if (!payload.startsWith(prefixo)) return null;
+  const resto = payload.slice(prefixo.length);
+  return /^\d$/.test(resto) && Number(resto) < MAX_BUTTONS ? Number(resto) : null;
+}
 
 /**
  * Qual saída a resposta da pessoa toma no bloco que esperava (spec §4.1), ou `null` = não libera
@@ -16,6 +26,20 @@ export function decidirRetomada(def: FlowDef, no: MessageNode, runId: string, ev
   const texto = (ev.message.text ?? "").trim();
   const choices = no.choices ?? [];
   const guardar = (valor: string) => (no.saveTo && valor ? { campo: no.saveTo, valor } : undefined);
+
+  const idas = gotoButtons(no);
+  if (idas.length > 0) {
+    const payload = ev.metadata?.postbackPayload;
+    const doToque = payload ? botaoDoPayload(payload, runId, no.id) : null;
+    // Toque num botão de outro run ou bloco: não é resposta a esta mensagem.
+    if (payload && (doToque === null || !idas.includes(doToque)) && (RESPOSTA_RAPIDA.test(payload) || TOQUE_DE_BOTAO.test(payload))) return null;
+    // Digitou o rótulo em vez de tocar: vale como o toque.
+    const digitado = matchChoice(texto, idas.map((i) => no.buttons?.[i]?.label ?? ""));
+    const i = doToque !== null && idas.includes(doToque) ? doToque : digitado !== null ? idas[digitado] : null;
+    if (i !== null) return { nodeId: no.id, out: buttonOut(i), guardar: guardar(no.buttons?.[i]?.label ?? "") };
+    if (!def.edges.some((e) => e.from === no.id && e.out === "other")) return null;
+    return { nodeId: no.id, out: "other", guardar: guardar(texto.slice(0, MAX_VALOR)) };
+  }
 
   if (choices.length > 0) {
     const payload = ev.metadata?.postbackPayload;
@@ -41,4 +65,4 @@ function libera(no: MessageNode, runId: string, ev: MensagemRecebida): boolean {
 }
 
 /** Saída de reserva quando o run já foi reivindicado e a regra não decide mais (fluxo republicado no meio). */
-export const saidaDeReserva = (no: MessageNode): FlowOut => (no.choices?.length ? "other" : "replied");
+export const saidaDeReserva = (no: MessageNode): FlowOut => (no.choices?.length || gotoButtons(no).length ? "other" : "replied");

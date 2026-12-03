@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   MAX_BUTTON_LABEL,
   MAX_KEYWORDS,
+  MAX_BUTTONS,
   MAX_CHOICES,
   MAX_EDGES,
   MAX_KEYWORD_LENGTH,
@@ -23,6 +24,13 @@ const keywords = z.array(z.string().max(MAX_KEYWORD_LENGTH)).max(MAX_KEYWORDS);
 
 // Estrutura só: os limites de escolha e o formato de nome ficam em `validate.ts` (o rascunho salva inválido).
 const lista = z.array(z.string().max(200)).max(MAX_CHOICES * 2);
+const acaoDoBotao = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("goto") }),
+  z.strictObject({ kind: z.literal("group"), campaignSlug: z.string().max(200).nullable() }),
+  z.strictObject({ kind: z.literal("whatsapp"), phone: z.string().max(40), text: z.string().max(2000) }),
+  z.strictObject({ kind: z.literal("url"), url: z.string().max(4000) }),
+]);
+const botao = z.strictObject({ label: z.string().max(200), action: acaoDoBotao });
 const triggerNode = z.strictObject({
   id,
   type: z.literal("trigger"),
@@ -41,6 +49,7 @@ const messageNode = z.strictObject({
   wait: z.strictObject({ minutes, keywords: keywords.optional() }).nullable(),
   choices: lista.optional(),
   saveTo: z.string().max(64).nullable().optional(),
+  buttons: z.array(botao).max(MAX_BUTTONS * 2).optional(),
 });
 const inviteNode = z.strictObject({
   id,

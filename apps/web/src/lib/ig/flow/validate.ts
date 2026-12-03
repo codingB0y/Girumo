@@ -6,12 +6,14 @@ import {
   MAX_MESSAGE_BYTES,
   MAX_TEXT_WITH_BUTTON,
   MAX_WAIT_MINUTES,
+  buttonIndex,
   choiceIndex,
   outsOf,
   type FlowDef,
   type FlowEdge,
   type TriggerNode,
 } from "./types";
+import { validateButtons } from "./buttons";
 import { validateChoices, validateCondition, validateHandoff, validateTag } from "./validate-nodes";
 
 export type IssueCode =
@@ -27,6 +29,7 @@ export type IssueCode =
   | "texto_longo"
   | "botao_vazio"
   | "botao_sem_espera"
+  | "botoes_invalidos"
   | "sem_convite"
   | "sem_campanha"
   | "campanha_inexistente"
@@ -112,9 +115,10 @@ export function validateFlow(def: FlowDef, ctx: ValidateContext): Issue[] {
   for (const node of def.nodes) {
     if (!alcancaveis.has(node.id)) add("bloco_solto", node.id, "Este bloco não está ligado ao fluxo.");
   }
-  // O destino é sempre o link de uma campanha: sem convite ligado ao gatilho não há o que enviar.
-  if (!def.nodes.some((n) => n.type === "invite" && alcancaveis.has(n.id))) {
-    add("sem_convite", null, "Falta o convite pro grupo.");
+  // O fluxo precisa mandar alguma coisa: o convite deixou de ser obrigatório (fluxo só de atendimento vale).
+  const mandaAlgo = (n: FlowDef["nodes"][number]) => n.type === "invite" || n.type === "message" || (n.type === "handoff" && n.text !== null);
+  if (!def.nodes.some((n) => mandaAlgo(n) && alcancaveis.has(n.id))) {
+    add("sem_convite", null, "O fluxo não manda nada: acrescente uma mensagem ou o convite pro grupo.");
   }
 
   for (const node of def.nodes) {
@@ -124,6 +128,10 @@ export function validateFlow(def: FlowDef, ctx: ValidateContext): Issue[] {
         if (node.button.trim() === "") add("botao_vazio", node.id, "Escreva o texto do botão ou tire o botão.");
         if (!node.wait) add("botao_sem_espera", node.id, "O botão só funciona num direct que espera a resposta. Tire o botão.");
         if ([...node.text].length > MAX_TEXT_WITH_BUTTON) add("texto_longo", node.id, `Com botão, a mensagem vai até ${MAX_TEXT_WITH_BUTTON} caracteres.`);
+      }
+      if (node.buttons) {
+        validateButtons(node, ctx.campaignSlugs, add);
+        if ([...node.text].length > MAX_TEXT_WITH_BUTTON) add("texto_longo", node.id, `Com botões, a mensagem vai até ${MAX_TEXT_WITH_BUTTON} caracteres.`);
       }
       // Os dois limites valem juntos: com botão, 640 caracteres E 1000 bytes.
       if (utf8Bytes(node.text) > MAX_MESSAGE_BYTES) {
@@ -158,7 +166,7 @@ export function validateFlow(def: FlowDef, ctx: ValidateContext): Issue[] {
   if (trigger?.on === "comment") {
     const primeiroId = primeiroDirectId(def, trigger.id);
     const primeiro = primeiroId ? def.nodes.find((n) => n.id === primeiroId) : undefined;
-    if ((primeiro?.type === "message" || primeiro?.type === "invite") && primeiro.button != null) {
+    if ((primeiro?.type === "message" || primeiro?.type === "invite") && (primeiro.button != null || (primeiro.type === "message" && !!primeiro.buttons?.length))) {
       add("botao_no_primeiro_direct", primeiro.id, "O primeiro direct depois de um comentário não pode ter botão: o Instagram recusa pra quem não segue a loja, e a recusa gasta o único direct do comentário.");
     }
     for (const id of alcancavelSem(def, trigger.id, (e) => esperaResposta(def, e))) {
@@ -211,7 +219,7 @@ function primeiroDirectId(def: FlowDef, triggerId: string): string | null {
 /** Só uma Pergunta com escolhas espera resposta pelas saídas v0…v12 e other; num Se… campo elas são ramos comuns. */
 const esperaResposta = (def: FlowDef, e: FlowEdge): boolean => {
   if (e.out === "replied") return true;
-  if (e.out !== "other" && choiceIndex(e.out) === null) return false;
+  if (e.out !== "other" && choiceIndex(e.out) === null && buttonIndex(e.out) === null) return false;
   return def.nodes.find((n) => n.id === e.from)?.type === "message";
 };
 
@@ -256,7 +264,7 @@ export type ChecklistItem = { chave: GrupoChave; rotulo: string; ok: boolean };
 
 const GRUPOS: { chave: GrupoChave; rotulo: string; codes: IssueCode[] }[] = [
   { chave: "palavras", rotulo: "Palavras que disparam", codes: ["sem_gatilho", "gatilhos_demais", "sem_palavra", "palavra_repetida", "palavra_em_uso", "qualquer_em_uso"] },
-  { chave: "textos", rotulo: "Texto de cada direct", codes: ["texto_vazio", "texto_longo", "botao_vazio", "botao_sem_espera", "escolhas_invalidas"] },
+  { chave: "textos", rotulo: "Texto de cada direct", codes: ["texto_vazio", "texto_longo", "botao_vazio", "botao_sem_espera", "botoes_invalidos", "escolhas_invalidas"] },
   { chave: "campanha", rotulo: "Campanha do convite", codes: ["sem_convite", "sem_campanha", "campanha_inexistente"] },
   { chave: "regras", rotulo: "Regras do Instagram", codes: ["botao_no_primeiro_direct", "segundo_direct_sem_resposta", "condicao_cedo", "espera_longa", "fase_seguinte"] },
   { chave: "ligacoes", rotulo: "Blocos ligados", codes: ["bloco_solto", "ciclo_sem_condicao", "aresta_invalida", "id_duplicado", "campo_invalido", "etiqueta_invalida", "condicao_incompleta"] },
