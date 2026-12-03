@@ -41,8 +41,9 @@ export function Previa({ def, handle }: { def: FlowDef; handle: string | null })
           const botao = n.type === "invite" ? (n.button ?? null) : n.button;
           const escolhas = n.type === "message" ? (n.choices ?? []).filter((c) => c.trim()) : [];
           const viaPrivada = n.id === privada;
-          const respostasRapidas = viaPrivada ? [] : escolhas;
           const botoes = n.type === "message" ? (n.buttons ?? []) : [];
+          // Com botões, o envio manda os botões e não as respostas rápidas.
+          const respostasRapidas = viaPrivada || botoes.length ? [] : escolhas;
           const links = viaPrivada ? botoes.flatMap((b) => (b.action.kind === "goto" ? [] : [LINK[b.action.kind]])) : [];
           const toque = proximo && buttonIndex(proximo.out) !== null ? rotuloDaSaida(proximo.out, n) : null;
           return (
