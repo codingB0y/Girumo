@@ -1,9 +1,10 @@
 "use client";
 
+import { ExternalLink } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
-import { resumoDoBloco, rotuloDaSaida, tituloDoBloco } from "@/lib/ig/flow/labels";
+import { linhasDeSaida, resumoDoBloco, tituloDoBloco } from "@/lib/ig/flow/labels";
 import { layout, NODE_H, NODE_W, type EdgePos, type NodePos } from "@/lib/ig/flow/layout";
-import { outsOf, type FlowDef } from "@/lib/ig/flow/types";
+import type { FlowDef } from "@/lib/ig/flow/types";
 import { ICONE } from "./icones";
 
 const COR: Record<EdgePos["kind"], string> = { principal: "var(--color-serie)", desvio: "var(--color-saida)", volta: "var(--color-slate-600)" };
@@ -60,7 +61,12 @@ export function Mapa({ def }: { def: FlowDef }) {
                 </h3>
                 <p className="px-3 py-2 text-12 leading-snug text-slate-600">{resumoDoBloco(node)}</p>
                 <ul className="border-t border-line-200 px-3 py-1.5 text-12 text-slate-600">
-                  {outsOf(node).map((out) => <li key={out} className="flex items-center justify-between py-0.5"><span>{rotuloDaSaida(out, node)}</span><span aria-hidden="true" className="h-2 w-2 rounded-full border border-slate-600" /></li>)}
+                  {linhasDeSaida(node).map((l) => (
+                    <li key={l.chave} className="flex items-center justify-between py-0.5">
+                      <span>{l.rotulo}{l.link && <span className="sr-only"> (abre um link)</span>}</span>
+                      {l.link ? <ExternalLink className="h-3 w-3 text-slate-600" strokeWidth={1.75} aria-hidden="true" /> : <span aria-hidden="true" className="h-2 w-2 rounded-full border border-slate-600" />}
+                    </li>
+                  ))}
                 </ul>
               </article>
             );
