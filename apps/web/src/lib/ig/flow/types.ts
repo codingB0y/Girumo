@@ -7,10 +7,33 @@
  */
 /** Uma saída por escolha de pergunta (ou valor de "Se…"), na ordem: `v0` … `v12`. */
 export type ChoiceOut = "v0" | "v1" | "v2" | "v3" | "v4" | "v5" | "v6" | "v7" | "v8" | "v9" | "v10" | "v11" | "v12";
-export type FlowOut = "next" | "replied" | "timeout" | "yes" | "no" | "clicked" | "not_clicked" | "other" | ChoiceOut;
+/** Uma saída por botão "vai para outro bloco" de uma mensagem com botões, na ordem: `b0` … `b2`. */
+export type ButtonOut = "b0" | "b1" | "b2";
+export type FlowOut = "next" | "replied" | "timeout" | "yes" | "no" | "clicked" | "not_clicked" | "other" | ChoiceOut | ButtonOut;
 
 export const MAX_CHOICES = 13;
 export const MAX_CHOICE_LENGTH = 20;
+/** O Instagram aceita até 3 botões por mensagem, com rótulo de até 20 caracteres. */
+export const MAX_BUTTONS = 3;
+
+export const buttonOut = (i: number): FlowOut => `b${i}` as FlowOut;
+
+/** O índice do botão que a saída `b<i>` representa; `null` para qualquer outra saída. */
+export function buttonIndex(out: FlowOut): number | null {
+  const m = /^b(\d)$/.exec(out);
+  return m && Number(m[1]) < MAX_BUTTONS ? Number(m[1]) : null;
+}
+
+/**
+ * O que um botão faz ao ser tocado. `goto` volta ao robô (postback) e leva ao bloco ligado na saída `b<i>`;
+ * os outros abrem um link fora do Instagram e não avisam o robô do toque.
+ */
+export type ButtonAction =
+  | { kind: "goto" }
+  | { kind: "group"; campaignSlug: string | null }
+  | { kind: "whatsapp"; phone: string; text: string }
+  | { kind: "url"; url: string };
+export type FlowButton = { label: string; action: ButtonAction };
 
 export function choiceOut(i: number): FlowOut {
   return `v${i}` as FlowOut;
@@ -61,6 +84,11 @@ export type MessageNode = {
   choices?: string[];
   /** Campo da ficha onde a resposta fica. */
   saveTo?: string | null;
+  /**
+   * Mensagem com botões (1 a 3): cada um vai para outro bloco (saída `b<i>`) ou abre um link. Sem `button` nem
+   * `choices` junto. Com botão de ir, espera o toque; `other` pega quem digita em vez de tocar.
+   */
+  buttons?: FlowButton[];
 };
 
 export type InviteNode = {
@@ -97,8 +125,12 @@ export type FlowNode = TriggerNode | MessageNode | InviteNode | TagNode | Condit
 
 export type FlowDef = { v: 1; nodes: FlowNode[]; edges: FlowEdge[] };
 
-/** As saídas que a trilha principal segue, em ordem de preferência. */
-export const MAIN_OUTS: readonly FlowOut[] = ["next", "replied", "v0", "yes", "clicked"];
+/** As saídas que a trilha principal segue, em ordem de preferência (o 1º botão de ir é o caminho principal). */
+export const MAIN_OUTS: readonly FlowOut[] = ["next", "replied", "v0", "yes", "clicked", "b0", "b1", "b2"];
+
+/** Os índices dos botões que voltam ao robô (cada um com a sua saída `b<i>`). */
+export const gotoButtons = (node: MessageNode): number[] =>
+  (node.buttons ?? []).flatMap((b, i) => (b.action.kind === "goto" && i < MAX_BUTTONS ? [i] : []));
 
 const choiceOuts = (n: number): FlowOut[] => Array.from({ length: Math.min(n, MAX_CHOICES) }, (_, i) => choiceOut(i));
 
@@ -108,6 +140,8 @@ export function outsOf(node: FlowNode): FlowOut[] {
       return ["next"];
     case "message":
       if (node.choices && node.choices.length > 0) return [...choiceOuts(node.choices.length), "other", ...(node.wait ? (["timeout"] as const) : [])];
+      // Só com botão de ir há o que esperar; só com links a mensagem segue direto.
+      if (gotoButtons(node).length > 0) return [...gotoButtons(node).map(buttonOut), "other", ...(node.wait ? (["timeout"] as const) : [])];
       return node.wait ? ["replied", "timeout"] : ["next"];
     case "invite":
       return ["clicked", "not_clicked"];

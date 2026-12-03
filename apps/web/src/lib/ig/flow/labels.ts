@@ -1,10 +1,18 @@
 import { fieldLabel } from "./names";
-import { MAX_WAIT_MINUTES, choiceIndex, type FlowNode, type FlowOut } from "./types";
+import { MAX_WAIT_MINUTES, buttonIndex, choiceIndex, type FlowButton, type FlowNode, type FlowOut } from "./types";
 
 export function horas(minutos: number): string {
   if (minutos < 60) return `${minutos} min`;
   if (minutos % 60 === 0) return `${minutos / 60} h`;
   return `${Math.floor(minutos / 60)} h ${minutos % 60} min`;
+}
+
+/** Um botão só de link leva o nome do link; com botão de ir é a mensagem com botões. */
+function tituloComBotoes(buttons: FlowButton[]): string {
+  if (buttons.length === 1 && buttons[0].action.kind === "whatsapp") return "Link de WhatsApp";
+  if (buttons.length === 1 && buttons[0].action.kind === "url") return "Link de site";
+  if (buttons.length === 1 && buttons[0].action.kind === "group") return "Link do grupo";
+  return "Mensagem com botões";
 }
 
 export function tituloDoBloco(node: FlowNode): string {
@@ -13,6 +21,7 @@ export function tituloDoBloco(node: FlowNode): string {
       return node.on === "comment" ? "Quando alguém comenta" : "Quando alguém manda a palavra no direct";
     case "message":
       if (node.choices?.length) return "Pergunta com escolhas";
+      if (node.buttons?.length) return tituloComBotoes(node.buttons);
       return node.wait ? "Direct que pede resposta" : "Direct";
     case "invite":
       return "Convite pro grupo";
@@ -60,6 +69,8 @@ function rotuloDaEscolha(i: number, node: FlowNode): string {
 export function rotuloDaSaida(out: FlowOut, node: FlowNode): string {
   const escolha = choiceIndex(out);
   if (escolha !== null) return rotuloDaEscolha(escolha, node);
+  const botao = buttonIndex(out);
+  if (botao !== null) return (node.type === "message" && node.buttons?.[botao]?.label.trim()) || `Botão ${botao + 1}`;
   switch (out) {
     case "other":
       return "Outra resposta";

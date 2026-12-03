@@ -1,5 +1,6 @@
+import { linkDoWhatsApp, urlValida } from "@/lib/ig/flow/buttons";
 import { matchFieldValue } from "@/lib/ig/flow/choices";
-import { choiceOut, type FlowDef, type FlowNode, type FlowOut } from "@/lib/ig/flow/types";
+import { choiceOut, type ButtonAction, type FlowDef, type FlowNode, type FlowOut } from "@/lib/ig/flow/types";
 import { ZernioError, type ConversationMessageInput, type MessageButton, type QuickReply, type Transport } from "@/lib/ig/transport/types";
 import type { Contato } from "./ficha";
 
@@ -75,7 +76,15 @@ const MAX_ERRO = 200;
 export const payloadDoBotao = (runId: string, nodeId: string) => `${runId}:${nodeId}`;
 
 type Envio = { ok: true; messageId: string | null } | { ok: false; code: string; message: string | null };
-type Direct = { texto: string; botao: MessageButton | null; respostas?: QuickReply[] };
+type Direct = { texto: string; botao: MessageButton | null; respostas?: QuickReply[]; botoes?: MessageButton[] };
+
+/** O link que o botão abre; `null` para o botão que volta ao robô. Campanha passa pelo link rastreado (conta o clique). */
+async function urlDoBotao(a: ButtonAction, run: RunState, deps: Deps): Promise<string | null> {
+  if (a.kind === "group") return a.campaignSlug ? deps.link(a.campaignSlug, run.ref) : null;
+  if (a.kind === "whatsapp") return linkDoWhatsApp(a.phone, a.text);
+  if (a.kind === "url") return urlValida(a.url);
+  return null;
+}
 
 /** Texto e botão do bloco. Na resposta privada não vai botão: o link volta pro fim do texto. */
 async function montarDirect(no: FlowNode, run: RunState, viaPrivada: boolean, deps: Deps): Promise<Direct> {
@@ -84,6 +93,20 @@ async function montarDirect(no: FlowNode, run: RunState, viaPrivada: boolean, de
     const url = await deps.link(no.campaignSlug, run.ref);
     if (no.button && !viaPrivada) return { texto: no.text, botao: { type: "url", title: no.button, url } };
     return { texto: `${no.text}\n${url}`, botao: null };
+  }
+  // Mensagem com botões: ir vira postback (`<run>:<bloco>:b<i>`), o resto vira link. Na privada (o publicar já
+  // recusa) os links voltam pro fim do texto e os botões de ir valem digitando o rótulo.
+  if (no.type === "message" && no.buttons?.length) {
+    const botoes: MessageButton[] = [];
+    const links: string[] = [];
+    for (const [i, b] of no.buttons.entries()) {
+      const url = await urlDoBotao(b.action, run, deps);
+      if (url && viaPrivada) links.push(url);
+      else if (url) botoes.push({ type: "url", title: b.label, url });
+      else if (b.action.kind === "goto" && !viaPrivada) botoes.push({ type: "postback", title: b.label, payload: `${run.id}:${no.id}:b${i}` });
+    }
+    if (viaPrivada || botoes.length === 0) return { texto: [no.text, ...links].join("\n"), botao: null };
+    return { texto: no.text, botao: null, botoes };
   }
   // Escolhas viram respostas rápidas; no 1º direct depois de comentário (privada) valem só digitando.
   if (no.type === "message" && no.choices?.length && !viaPrivada) {
@@ -106,7 +129,7 @@ async function enviar(run: RunState, nodeId: string, direct: Direct, viaPrivada:
     const conversationId = run.conversationId;
     const mandar = (extra: Partial<ConversationMessageInput>, chave: string) => transport.sendMessage({ accountId: run.providerAccountId, conversationId, message: direct.texto, ...extra, idempotencyKey: chave });
     try {
-      return { ok: true, messageId: (await mandar(direct.respostas ? { quickReplies: direct.respostas } : direct.botao ? { buttons: [direct.botao] } : {}, idempotencyKey)).messageId };
+      return { ok: true, messageId: (await mandar(direct.respostas ? { quickReplies: direct.respostas } : direct.botoes ? { buttons: direct.botoes } : direct.botao ? { buttons: [direct.botao] } : {}, idempotencyKey)).messageId };
     } catch (e) {
       // A Zernio recusou o formato das respostas rápidas (não documentado): manda só o texto; a escolha também vale digitando.
       if (!direct.respostas || !(e instanceof ZernioError) || (e.status !== 400 && e.status !== 422)) throw e;
