@@ -1,13 +1,20 @@
 import React from "react";
+import { rotuloDaSaida } from "@/lib/ig/flow/labels";
 import { linearize } from "@/lib/ig/flow/linearize";
 import { triggerOf } from "@/lib/ig/flow/graph";
-import type { FlowDef } from "@/lib/ig/flow/types";
+import { buttonIndex, type ButtonAction, type FlowDef } from "@/lib/ig/flow/types";
+import { primeiroDirectId } from "@/lib/ig/flow/validate";
+
+const LINK: Record<Exclude<ButtonAction["kind"], "goto">, string> = { group: "link do grupo", whatsapp: "link do WhatsApp", url: "link do site" };
 
 /** "Como a cliente vê": comentário, resposta pública e os directs da trilha principal. Claro de propósito: é o Instagram, não o painel. */
 export function Previa({ def, handle }: { def: FlowDef; handle: string | null }) {
   const trigger = triggerOf(def);
   const palavra = trigger?.keywords[0] ?? "quero";
-  const directs = linearize(def).map((p) => p.node).filter((n) => n.type === "message" || n.type === "invite" || n.type === "handoff");
+  const passos = linearize(def);
+  // O 1º direct depois de comentário sai pela resposta privada, que não aceita interativo: escolhas e botões de ir
+  // valem só digitando, e os links vão no fim do texto (como em advance.ts).
+  const privada = trigger?.on === "comment" ? primeiroDirectId(def, trigger.id) : null;
   const loja = handle ?? "sua loja";
   return (
     <section aria-labelledby="previa" className="rounded-[10px] border border-line-200 bg-paper-0">
@@ -21,7 +28,7 @@ export function Previa({ def, handle }: { def: FlowDef; handle: string | null })
           </>
         )}
         <p className="mt-3 text-12 text-[#737373]">No direct</p>
-        {directs.map((n, i) => {
+        {passos.map(({ node: n, proximo }) => {
           if (n.type === "handoff") {
             return (
               <div key={n.id}>
@@ -30,18 +37,29 @@ export function Previa({ def, handle }: { def: FlowDef; handle: string | null })
               </div>
             );
           }
+          if (n.type !== "message" && n.type !== "invite") return null;
           const botao = n.type === "invite" ? (n.button ?? null) : n.button;
           const escolhas = n.type === "message" ? (n.choices ?? []).filter((c) => c.trim()) : [];
-          // 1º direct depois de comentário: o Instagram recusa interativo, então as escolhas valem só digitando.
-          const respostasRapidas = trigger?.on === "comment" && i === 0 ? [] : escolhas;
+          const viaPrivada = n.id === privada;
+          const botoes = n.type === "message" ? (n.buttons ?? []) : [];
+          // Com botões, o envio manda os botões e não as respostas rápidas.
+          const respostasRapidas = viaPrivada || botoes.length ? [] : escolhas;
+          const links = viaPrivada ? botoes.flatMap((b) => (b.action.kind === "goto" ? [] : [LINK[b.action.kind]])) : [];
+          const toque = proximo && buttonIndex(proximo.out) !== null ? rotuloDaSaida(proximo.out, n) : null;
           return (
             <div key={n.id}>
               <div className="mt-2 max-w-[85%] overflow-hidden rounded-xl bg-[#efefef]">
                 <p className="px-3 py-2">
                   {n.text || <span className="text-[#737373]">(sem texto ainda)</span>}
                   {n.type === "invite" && !botao && <span className="ml-1 rounded border border-dashed border-[#9aa0a6] px-1 text-12 text-[#5f6368]">link da campanha</span>}
+                  {links.map((l, j) => <span key={j} className="ml-1 rounded border border-dashed border-[#9aa0a6] px-1 text-12 text-[#5f6368]">{l}</span>)}
                 </p>
                 {botao && <p className="border-t border-[#dbdbdb] px-3 py-2 text-center font-semibold text-[#0095f6]">{botao}</p>}
+                {!viaPrivada && botoes.length > 0 && (
+                  <ul aria-label="Botões da mensagem">
+                    {botoes.map((b, j) => <li key={j} className="border-t border-[#dbdbdb] px-3 py-2 text-center font-semibold text-[#0095f6]">{b.label.trim() || `Botão ${j + 1}`}</li>)}
+                  </ul>
+                )}
               </div>
               {respostasRapidas.length > 0 && (
                 <ul aria-label="Respostas rápidas" className="mt-2 flex flex-wrap gap-1.5">
@@ -49,7 +67,7 @@ export function Previa({ def, handle }: { def: FlowDef; handle: string | null })
                 </ul>
               )}
               {n.type === "message" && n.wait && (
-                <p className="ml-auto mt-2 w-fit max-w-[85%] rounded-xl bg-[#3797f0] px-3 py-2 text-white">{escolhas[0] ?? n.wait.keywords?.[0] ?? "responde"}</p>
+                <p className="ml-auto mt-2 w-fit max-w-[85%] rounded-xl bg-[#3797f0] px-3 py-2 text-white">{toque ?? escolhas[0] ?? n.wait.keywords?.[0] ?? "responde"}</p>
               )}
             </div>
           );

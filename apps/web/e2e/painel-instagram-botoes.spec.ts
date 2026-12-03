@@ -73,6 +73,14 @@ test.describe("Fluxos do Instagram: blocos livres", () => {
       });
       await expect(page.getByText("Não deu pra salvar")).toHaveCount(0);
 
+      // Como a cliente vê: os botões como no Instagram, e ela toca no que segue a trilha.
+      const previa = page.getByRole("region", { name: "Como a cliente vê" });
+      await expect(previa.getByRole("list", { name: "Botões da mensagem" }).getByRole("listitem")).toHaveText(["Quero o grupo", "Falar com vendedora"]);
+      // No mapa o botão de link aparece no bloco, sem ligação.
+      await page.getByRole("button", { name: "Mapa", exact: true }).click();
+      await expect(page.getByTestId("ig-mapa").getByRole("listitem").filter({ hasText: "Falar com vendedora" })).toContainText("abre um link");
+      await page.getByRole("button", { name: "Passo a passo", exact: true }).click();
+
       await page.reload({ waitUntil: "domcontentloaded" });
       await expect(page.getByLabel(nome("Texto do botão 2"), { exact: true })).toHaveValue("Falar com vendedora");
       await expect(page.getByLabel(nome("Número do WhatsApp do botão 2"), { exact: true })).toHaveValue("5511912345678");

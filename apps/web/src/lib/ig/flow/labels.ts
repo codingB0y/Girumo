@@ -1,5 +1,5 @@
 import { fieldLabel } from "./names";
-import { MAX_WAIT_MINUTES, buttonIndex, choiceIndex, type FlowButton, type FlowNode, type FlowOut } from "./types";
+import { MAX_WAIT_MINUTES, buttonIndex, choiceIndex, outsOf, type FlowButton, type FlowNode, type FlowOut } from "./types";
 
 export function horas(minutos: number): string {
   if (minutos < 60) return `${minutos} min`;
@@ -95,4 +95,18 @@ export function rotuloDaSaida(out: FlowOut, node: FlowNode): string {
     default:
       return out; // v0…v12 já saíram acima; o tipo não sabe disso
   }
+}
+
+export type LinhaDeSaida = { chave: string; rotulo: string; link: boolean };
+
+/** O rodapé do bloco no mapa: os botões na ordem (o de link não liga a nada) e depois as outras saídas. */
+export function linhasDeSaida(node: FlowNode): LinhaDeSaida[] {
+  const outs = outsOf(node);
+  const saida = (out: FlowOut): LinhaDeSaida => ({ chave: out, rotulo: rotuloDaSaida(out, node), link: false });
+  const botoes = (node.type === "message" ? (node.buttons ?? []) : []).flatMap((b, i): LinhaDeSaida[] => {
+    if (b.action.kind !== "goto") return [{ chave: `link${i}`, rotulo: b.label.trim() || `Botão ${i + 1}`, link: true }];
+    const out = outs.find((o) => buttonIndex(o) === i);
+    return out ? [saida(out)] : [];
+  });
+  return [...botoes, ...outs.filter((o) => buttonIndex(o) === null).map(saida)];
 }
