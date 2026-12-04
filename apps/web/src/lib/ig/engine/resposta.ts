@@ -64,5 +64,37 @@ function libera(no: MessageNode, runId: string, ev: MensagemRecebida): boolean {
   return palavras.length === 0 || matchKeyword(ev.message.text ?? "", palavras) !== null;
 }
 
+export type DiagnosticoDaRetomada = {
+  node: string;
+  saida: FlowOut | null;
+  tamanho: number;
+  /** Caracteres invisíveis (controle, formatação, espaço especial) em U+XXXX: mostra o que o texto tinha sem guardar o texto. */
+  invisiveis: string[];
+  toque: "nenhum" | "deste_bloco" | "de_outro" | "desconhecido";
+  opcoes: number;
+  /** Escolhas (ou botões de ir) que casaram sozinhas com o texto; mais de uma = ambíguo, vira `other`. */
+  casaram: number[];
+};
+
+const INVISIVEL = /[\p{Cc}\p{Cf}\p{Zs}]/u;
+
+/** O que decidiu a resposta da pessoa, para o log, sem o texto dela (o bug do "Sim" de 18/11 não reproduziu). */
+export function diagnosticoDaRetomada(no: MessageNode, runId: string, ev: MensagemRecebida, saida: FlowOut | null): DiagnosticoDaRetomada {
+  const texto = (ev.message.text ?? "").trim();
+  const payload = ev.metadata?.postbackPayload;
+  const idas = gotoButtons(no);
+  const opcoes = idas.length ? idas.map((i) => ({ i, rotulo: no.buttons?.[i]?.label ?? "" })) : (no.choices ?? []).map((rotulo, i) => ({ i, rotulo }));
+  const invisiveis = [...new Set([...texto].filter((c) => c !== " " && INVISIVEL.test(c)))];
+  return {
+    node: no.id,
+    saida,
+    tamanho: [...texto].length,
+    invisiveis: invisiveis.map((c) => `U+${(c.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}`),
+    toque: !payload ? "nenhum" : payload.startsWith(`${runId}:${no.id}:`) ? "deste_bloco" : RESPOSTA_RAPIDA.test(payload) || TOQUE_DE_BOTAO.test(payload) ? "de_outro" : "desconhecido",
+    opcoes: opcoes.length,
+    casaram: opcoes.filter((o) => matchChoice(texto, [o.rotulo]) !== null).map((o) => o.i),
+  };
+}
+
 /** Saída de reserva quando o run já foi reivindicado e a regra não decide mais (fluxo republicado no meio). */
 export const saidaDeReserva = (no: MessageNode): FlowOut => (no.choices?.length || gotoButtons(no).length ? "other" : "replied");
