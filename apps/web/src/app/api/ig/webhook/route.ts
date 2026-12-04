@@ -51,7 +51,11 @@ export async function POST(req: Request) {
   if (!ev) return new Response(null, { status: 202 });
 
   const desfecho = await tratarEvento(ev, ambiente());
-  if (desfecho.kind === "retry") return new Response("Tente de novo.", { status: 500 });
+  if (desfecho.kind === "retry") {
+    // Sem esta linha o 500 saía mudo e não dava pra separar corrida de erro passageiro da Zernio.
+    console.warn("[ig/webhook] pediu reenvio:", desfecho.reason);
+    return new Response("Tente de novo.", { status: 500 });
+  }
   if (desfecho.kind === "handled") {
     const { tenantId } = desfecho;
     // ponytail: retenção de 90 dias sem cron — uma limpeza por atendimento novo, depois da resposta.
