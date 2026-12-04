@@ -9,7 +9,7 @@ import type { AccountStatus, IgAccountComLoja } from "@/lib/stores/ig-accounts";
 import type { NovoRun, RunPatch, RunRow, SourceKind } from "@/lib/stores/ig-runs";
 import { advance, EsperaIncerta, type Deps, type Resultado, type RunState } from "./advance";
 import { contatoDaPessoa, registrarFalhaDaFicha, type Contato, type Contatos, type Ficha } from "./ficha";
-import { decidirRetomada, saidaDeReserva } from "./resposta";
+import { decidirRetomada, diagnosticoDaRetomada, saidaDeReserva } from "./resposta";
 import { escolherFluxo, type FluxoNoAr, type Origem } from "./select-flow";
 
 /** Tudo que o tratamento toca, injetado: a rota liga nas stores de verdade; o teste, em memória. */
@@ -445,6 +445,9 @@ async function retomarSeEsperando(ev: MensagemRecebida, entrada: Entrada, igAcco
     return null;
   }
   let retomada = decidirRetomada(def, no, run.id, ev);
+  if (no.choices?.length || no.buttons?.length) {
+    console.info("[ig/retomada]", JSON.stringify({ run: run.id, flow: run.flow_id, reenvio: achado.reenvio, ...diagnosticoDaRetomada(no, run.id, ev, retomada?.out ?? null) }));
+  }
   if (!achado.reivindicado) {
     // Sem saída que case (ou `other` sem ligação): não reivindica, o run segue esperando.
     if (!retomada) return null;
