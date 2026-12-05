@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 
 import { CartaoNumeroDoAtendimento } from "@/components/privado/cartao-numero-do-atendimento";
+import { ConviteDoMelhorEnvio } from "@/components/painel/configuracoes/melhor-envio";
 import { ErroDeCarga } from "@/components/painel/erro-de-carga";
 import { useRole } from "@/components/painel/role-provider";
 import { useToast } from "@/components/toast";
@@ -134,6 +135,7 @@ export function RastreioConfiguracoes() {
     <PainelDoRastreio
       dados={dados}
       cartaoDoNumero={<CartaoNumeroDoAtendimento />}
+      conviteDoMelhorEnvio={<ConviteDoMelhorEnvio />}
       salvando={salvando}
       erro={erro}
       aoAlternar={(etapa: EtapaComAviso, canal: Canal) =>

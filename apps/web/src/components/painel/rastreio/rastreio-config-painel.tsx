@@ -20,6 +20,8 @@ export type ErroDoRastreio = { error: string; campo: string } | null;
 export type PropsDoPainel = {
   dados: RespostaDaConfig;
   cartaoDoNumero: React.ReactNode;
+  /** A linha "conecte o Melhor Envio", junto dos avisos; se lê e some sozinha. */
+  conviteDoMelhorEnvio?: React.ReactNode;
   /** A chave que está salvando: `matrix`, `notifyStoreOnProblem`, `storeWhatsapp` ou `vipLinkId`. */
   salvando: string | null;
   /** `campo: "storeWhatsapp"` vai embaixo do campo; o resto vira alerta da tela. */
@@ -48,6 +50,7 @@ function AvisoDaYampi({ yampi }: { yampi: RespostaDaConfig["yampi"] }) {
 export function PainelDoRastreio({
   dados,
   cartaoDoNumero,
+  conviteDoMelhorEnvio,
   salvando,
   erro,
   aoAlternar,
@@ -99,6 +102,7 @@ export function PainelDoRastreio({
             aoVerMensagem={temPrevia ? setPrevia : null}
           />
         </div>
+        {conviteDoMelhorEnvio}
         {emailLigado && (
           <p className="mt-3 text-13 text-slate-600">
             O e-mail só sai para quem informou e-mail no pedido. Quando o WhatsApp falha, o e-mail vai no lugar.

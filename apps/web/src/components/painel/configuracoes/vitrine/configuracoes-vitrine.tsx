@@ -8,6 +8,7 @@ import { portasVisiveis, resumoDasPortas, type LeituraDasPortas, type Porta } fr
 import { AbaEquipe, type PropsDaEquipe } from "./aba-equipe";
 import { AbaPlano, type PropsDoPlano } from "./aba-plano";
 import { Bling } from "@/components/painel/configuracoes/bling";
+import { MelhorEnvio } from "@/components/painel/configuracoes/melhor-envio";
 import { DominioProprio } from "@/components/painel/configuracoes/dominio-proprio";
 import { SiteProprio } from "@/components/painel/configuracoes/site-proprio";
 import { Yampi } from "@/components/painel/configuracoes/yampi";
@@ -109,6 +110,8 @@ export function ConfiguracoesVitrine({
               <SiteProprio />
               {/* Só dono e administração: para os outros papéis o Bling se cala (o Site próprio já dá o recado). */}
               <Bling />
+              {/* Só com o Rastreio liberado: lê o andamento das etiquetas para o "entregue" sozinho. */}
+              <MelhorEnvio />
               {/* Idem: a mesma conexão do Rastreio do pedido e do Recuperar. */}
               <Yampi>
                 <BlocoCodigoRastreio />
