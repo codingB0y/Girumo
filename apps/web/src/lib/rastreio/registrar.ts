@@ -15,6 +15,9 @@ import { getSupabaseAdmin } from "@/lib/supabase/server";
 /** Eventos da Yampi que registram pedido (carrinho não). */
 export const EVENTOS_DO_RASTREIO = ["order.created", "order.paid", "order.status.updated"] as const;
 
+/** Código do Postgres para violação de índice único. */
+const UNIQUE_VIOLATION = "23505";
+
 export type DepsRegistrar = {
   pepper: () => string;
   gravarPedido: (tenantId: string, pedido: PedidoParaGravar, origem: OrigemDoPedido) => Promise<PedidoGravado>;
@@ -30,7 +33,9 @@ export type DepsRegistrar = {
 /**
  * Sininho da loja: uma notificação por pedido com problema, apontando para Entregas. O e-mail aos donos sai
  * logo depois de o sininho nascer (então também uma vez por pedido); ele nunca lança, e o sininho gravado
- * não vira erro.
+ * não vira erro. O webhook da Yampi e a passada do Melhor Envio chegam aqui juntos: a busca evita o insert
+ * no caso comum, e o índice único `notifications_rastreio_problema_unico` resolve a corrida (quem perde recebe
+ * 23505 e não avisa de novo).
  */
 export async function avisarLojaDoProblema(
   tenantId: string,
@@ -49,6 +54,7 @@ export async function avisarLojaDoProblema(
     body: "A transportadora não conseguiu entregar. Fale com a compradora.",
     href,
   });
+  if (error?.code === UNIQUE_VIOLATION) return false;
   if (error) throw new Error(error.message);
   await deps.emailDoProblema(tenantId, pedido);
   return true;

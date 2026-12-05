@@ -662,3 +662,6 @@ apps/web/supabase/migrations/20261109150000_avisos_cobre_o_pai.sql
 apps/web/supabase/migrations/20261111120000_saidas_depois_do_post.sql
 # 25/11: receita "Respondeu qualquer direct" (dm_any) na CHECK de ig_flows.recipe.
 apps/web/supabase/migrations/20261125120000_ig_receita_qualquer_direct.sql
+# 05/12: um sininho de problema de entrega por pedido (índice único parcial em notifications). O drift não
+# vê índice -- conferir com infra/tests/notifications-rastreio-problema-unico-check.sql nos dois bancos.
+apps/web/supabase/migrations/20261205120000_notifications_rastreio_problema_unico.sql
