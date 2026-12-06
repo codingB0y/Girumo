@@ -46,7 +46,8 @@ const FUNDO_DO_CHIP: Record<Tom, string> = {
   neutro: "",
 };
 
-function Chip({ texto, tom }: { texto: string; tom: Tom }) {
+/** O chip de estado ao lado do título; o cartão do Melhor Envio também usa. */
+export function Chip({ texto, tom }: { texto: string; tom: Tom }) {
   return (
     <span className={cn("pn-chip gap-1.5", COR_DO_TOM[tom], FUNDO_DO_CHIP[tom])}>
       <span className="h-2 w-2 shrink-0 rounded-full bg-current" aria-hidden="true" />
