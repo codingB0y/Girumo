@@ -1,7 +1,10 @@
 # Chat do site (pré-atendimento embutível) e modelos de página — análise e plano
 
-**Data:** 06/12/2026 · **Status:** proposta. Falta o mockup (artifact Design) e a aprovação do Igor; os
-planos por PR só são escritos depois disso.
+**Data:** 06/12/2026 · **Status:** proposta, com mockup. Falta a aprovação do Igor; os planos por PR só
+são escritos depois disso.
+**Mockup (privado):** https://claude.ai/artifact/VjqM1gVtX4jE6Cu8BADB8d, 12 quadros: chat no site
+(pergunta, desqualificado, qualificado, computador), lista e modelos, editor em lista, editor em árvore,
+Aparência, Instalar, Conversas, Resultados, estrutura e regras.
 **Loja-piloto:** Moda Kids do Sul (`076cafce-4aa6-4203-8b60-3b68228e886f`), site próprio em
 `modakidsdosul.com.br` (Worker da Cloudflare, projeto fora deste repo).
 
@@ -215,8 +218,7 @@ conteúdo editável.
 | 3 | 12–14 | `chat_report` · tela de resultados · fonte na aba Anúncios e e-mail em hash |
 | 4 | 15–18 | Seções novas e destino = chat · modelo Atendimento · modelo Loja · página na raiz do domínio |
 
-Antes do PR 1: mockup do módulo (chat no site em celular e computador, editor em lista, árvore,
-Instalar, Conversas, Resultados) e depois os planos por PR.
+Antes do PR 1: aprovação do mockup (link no topo) e das decisões abaixo; depois, os planos por PR.
 
 ## Decisões para o Igor (com a recomendação)
 
