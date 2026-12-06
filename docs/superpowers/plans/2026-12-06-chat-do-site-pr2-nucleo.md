@@ -1287,3 +1287,662 @@ export const TEXTO_DO_ERRO: Record<TipoDeCampo, string> = {
 
 - [ ] **Step 4: Rodar e ver passar** — o comando do Step 2 → PASS (6 testes).
 - [ ] **Step 5: Commit** — `git add apps/web/src/lib/chat/campos.ts apps/web/src/lib/chat/campos.test.ts`; `git commit -m "feat(chat): field validation for name, WhatsApp, e-mail and free text"`.
+
+### Task 5: Pendências de publicação (`validar.ts`)
+
+**Files:** Create `apps/web/src/lib/chat/validar.ts`. Test: `apps/web/src/lib/chat/validar.test.ts`.
+
+**Interfaces:**
+- Consumes: `ChatFlow`, `ChatNode`, `Pendencia` (Task 1); `LIMITES`, `bytesDoRoteiro` (Task 2).
+- Produces: `pendenciasDoRoteiro(flow: ChatFlow): Pendencia[]` (erros primeiro, avisos depois; sem repetição); `podePublicar(p: Pendencia[]): boolean` (`true` quando não há `erro`).
+
+Como cada regra do índice vira código, sem enumerar caminhos:
+
+| Código | Como é conferido |
+|---|---|
+| `inicio` | `start` fora do mapa de nós. Sem início, as análises de caminho não rodam (todo nó sairia como inalcançável) |
+| `aresta` | uma passada nas arestas: origem que não existe (`no: null`), saída que o nó não tem, saída repetida, destino que não existe |
+| `saida-solta` | uma passada nos nós: saída sem aresta. Aresta para destino que não existe já é `aresta` e não conta de novo aqui |
+| `ciclo` | busca em profundidade sem recursão no grafo inteiro; aresta para um nó ainda aberto é uma volta. `no` = o nó de onde a volta sai |
+| `sem-qualificado` | busca em largura a partir de `start`: nenhum `fim` qualificado alcançado |
+| `sem-whatsapp` | a mesma busca **sem entrar** em `campo` `whatsapp`: `fim` qualificado que continua alcançável tem caminho que pula o campo |
+| `se-orfao` | pergunta ou opção que não existe (ou nó que não é pergunta); e, por pergunta testada, a busca sem entrar nela: se o `se` continua alcançável, algum caminho chega nele sem a pergunta |
+| `texto-vazio` | texto só com espaço, pergunta com menos de 2 opções, opção sem texto, `fim` sem nome, e `exit` sem rótulo ou sem URL |
+| `limite` | contagens e tamanhos de `LIMITES`, inclusive os 64 KB do JSON |
+| `inalcancavel` | nó fora da busca a partir de `start` |
+| `contato-antes-de-parar` | busca de trás para a frente a partir dos `fim` desqualificados: `campo` `whatsapp`/`email` alcançável que chega em algum deles |
+
+Toda busca visita cada nó e cada aresta uma vez. A do `se-orfao` repete uma vez por pergunta testada em alguma regra (no modelo de atacado, três). O último teste desta task monta 28 perguntas em fila com 2 opções cada (2²⁸ caminhos) e exige resposta em menos de 1 s.
+
+O `texto` de cada pendência é o que a lista do editor mostra (PR 8). Ele fala "este bloco" porque a tela aponta o bloco pelo `no`.
+
+- [ ] **Step 1: Teste que falha** — `apps/web/src/lib/chat/validar.test.ts`:
+
+```ts
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { LIMITES } from "./schema";
+import type { Aresta, ChatFlow, ChatNode, NoFim, TipoDeCampo } from "./tipos";
+import { pendenciasDoRoteiro, podePublicar } from "./validar";
+
+// Grafos pequenos, escritos à mão. Os construtores só poupam digitação.
+const msg = (id: string, text = "Oi!"): ChatNode => ({ id, type: "mensagem", text });
+const perg = (id: string, ...opcoes: string[]): ChatNode => ({
+  id,
+  type: "pergunta",
+  text: "Pergunta?",
+  label: "Rótulo",
+  options: opcoes.map((o) => ({ id: o, text: `Opção ${o}` })),
+});
+const campo = (id: string, field: TipoDeCampo): ChatNode => ({ id, type: "campo", field, text: "Digite:", label: "Campo" });
+const se = (id: string, ...testes: [string, string[]][]): ChatNode => ({
+  id,
+  type: "se",
+  when: { all: [{ any: testes.map(([node, opcoes]) => ({ node, in: opcoes })) }] },
+});
+const fim = (id: string, result: NoFim["result"], extra: Partial<NoFim> = {}): ChatNode => ({
+  id,
+  type: "fim",
+  result,
+  name: `Final ${id}`,
+  text: "Até mais.",
+  ...extra,
+});
+const liga = (from: string, out: string, to: string): Aresta => ({ from, out, to });
+const fluxo = (start: string, nodes: ChatNode[], edges: Aresta[]): ChatFlow => ({ v: 1, start, nodes, edges });
+
+/** `codigo:no` de cada pendência, na ordem. */
+const codigos = (flow: ChatFlow): string[] => pendenciasDoRoteiro(flow).map((p) => `${p.codigo}:${p.no ?? "-"}`);
+
+/**
+ * oi → uso ─ loja ─→ zap → passou (qualificado)
+ *          └─ familia → parou (desqualificado)
+ */
+const NOS_BONS = (): ChatNode[] => [
+  msg("oi"),
+  perg("uso", "loja", "familia"),
+  campo("zap", "whatsapp"),
+  fim("passou", "qualificado"),
+  fim("parou", "desqualificado"),
+];
+const ARESTAS_BOAS = (): Aresta[] => [
+  liga("oi", "next", "uso"),
+  liga("uso", "loja", "zap"),
+  liga("uso", "familia", "parou"),
+  liga("zap", "next", "passou"),
+];
+const BOM = (): ChatFlow => fluxo("oi", NOS_BONS(), ARESTAS_BOAS());
+
+test("roteiro certo: nenhuma pendência, pode publicar", () => {
+  assert.deepEqual(pendenciasDoRoteiro(BOM()), []);
+  assert.equal(podePublicar([]), true);
+});
+
+test("inicio: `start` que não é um nó (e as análises de caminho nem rodam)", () => {
+  const p = pendenciasDoRoteiro({ ...BOM(), start: "sumiu" });
+  assert.deepEqual(p, [{ nivel: "erro", codigo: "inicio", no: null, texto: "O roteiro está sem o primeiro bloco." }]);
+  assert.equal(podePublicar(p), false);
+});
+
+test("aresta: para nó que não existe, de nó que não existe, de saída que não existe, saída com duas, saída de fim", () => {
+  const trocando = (de: string, saida: string, nova: Aresta) =>
+    fluxo("oi", NOS_BONS(), ARESTAS_BOAS().map((a) => (a.from === de && a.out === saida ? nova : a)));
+
+  assert.deepEqual(codigos(trocando("zap", "next", liga("zap", "next", "sumiu"))), ["aresta:zap", "sem-qualificado:-", "inalcancavel:passou"]);
+  assert.deepEqual(codigos(fluxo("oi", NOS_BONS(), [...ARESTAS_BOAS(), liga("sumiu", "next", "oi")])), ["aresta:-"]);
+  assert.deepEqual(codigos(fluxo("oi", NOS_BONS(), [...ARESTAS_BOAS(), liga("uso", "atacado", "zap")])), ["aresta:uso"]);
+  assert.deepEqual(codigos(fluxo("oi", NOS_BONS(), [...ARESTAS_BOAS(), liga("uso", "loja", "parou")])), ["aresta:uso"]);
+  assert.deepEqual(codigos(fluxo("oi", NOS_BONS(), [...ARESTAS_BOAS(), liga("passou", "next", "oi")])), ["aresta:passou"]);
+});
+
+test("saida-solta: opção, `next` e `sim`/`nao` sem aresta", () => {
+  const sem = (de: string, saida: string) => fluxo("oi", NOS_BONS(), ARESTAS_BOAS().filter((a) => !(a.from === de && a.out === saida)));
+
+  const opcao = pendenciasDoRoteiro(sem("uso", "familia"));
+  assert.deepEqual(opcao[0], { nivel: "erro", codigo: "saida-solta", no: "uso", texto: 'A opção "Opção familia" não leva a lugar nenhum.' });
+
+  assert.equal(codigos(sem("oi", "next"))[0], "saida-solta:oi");
+  assert.equal(codigos(sem("zap", "next"))[0], "saida-solta:zap");
+
+  const comRegra = fluxo(
+    "uso",
+    [perg("uso", "loja", "casa"), campo("zap", "whatsapp"), se("regra", ["uso", ["loja"]]), fim("quente", "qualificado"), fim("morna", "qualificado")],
+    [liga("uso", "loja", "zap"), liga("uso", "casa", "zap"), liga("zap", "next", "regra"), liga("regra", "sim", "quente")],
+  );
+  const p = pendenciasDoRoteiro(comRegra);
+  assert.deepEqual(p[0], { nivel: "erro", codigo: "saida-solta", no: "regra", texto: 'A regra não diz para onde ir quando a resposta é "não".' });
+  assert.deepEqual(p.map((x) => x.codigo), ["saida-solta", "inalcancavel"]);
+});
+
+test("ciclo: volta para um bloco anterior, laço no próprio bloco e ciclo em parte solta", () => {
+  // uso.familia volta para o começo em vez de parar.
+  const volta = fluxo(
+    "oi",
+    [msg("oi"), perg("uso", "loja", "familia"), campo("zap", "whatsapp"), fim("passou", "qualificado")],
+    [liga("oi", "next", "uso"), liga("uso", "loja", "zap"), liga("uso", "familia", "oi"), liga("zap", "next", "passou")],
+  );
+  assert.deepEqual(codigos(volta), ["ciclo:uso"]);
+
+  const laco = fluxo("m", [msg("m")], [liga("m", "next", "m")]);
+  assert.deepEqual(codigos(laco), ["ciclo:m", "sem-qualificado:-"]);
+
+  const solto = fluxo("oi", [...NOS_BONS(), msg("x"), msg("y")], [...ARESTAS_BOAS(), liga("x", "next", "y"), liga("y", "next", "x")]);
+  assert.deepEqual(codigos(solto), ["ciclo:y", "inalcancavel:x", "inalcancavel:y"]);
+});
+
+test("dois caminhos que se juntam não são ciclo", () => {
+  const losango = fluxo(
+    "uso",
+    [perg("uso", "loja", "casa"), msg("a"), msg("b"), campo("zap", "whatsapp"), fim("passou", "qualificado")],
+    [liga("uso", "loja", "a"), liga("uso", "casa", "b"), liga("a", "next", "zap"), liga("b", "next", "zap"), liga("zap", "next", "passou")],
+  );
+  assert.deepEqual(codigos(losango), []);
+});
+
+test("sem-qualificado: só final desqualificado no caminho", () => {
+  const soPara = fluxo("oi", [msg("oi"), fim("parou", "desqualificado")], [liga("oi", "next", "parou")]);
+  assert.deepEqual(codigos(soPara), ["sem-qualificado:-"]);
+
+  // O qualificado existe, mas nenhum caminho chega nele.
+  const longe = fluxo("oi", [msg("oi"), fim("parou", "desqualificado"), fim("passou", "qualificado")], [liga("oi", "next", "parou")]);
+  assert.deepEqual(codigos(longe), ["sem-qualificado:-", "inalcancavel:passou"]);
+});
+
+test("sem-whatsapp: um caminho chega no qualificado sem passar pelo campo do WhatsApp", () => {
+  // loja passa pelo campo; casa vai direto.
+  const atalho = fluxo(
+    "uso",
+    [perg("uso", "loja", "casa"), campo("zap", "whatsapp"), fim("passou", "qualificado")],
+    [liga("uso", "loja", "zap"), liga("uso", "casa", "passou"), liga("zap", "next", "passou")],
+  );
+  const p = pendenciasDoRoteiro(atalho);
+  assert.deepEqual(p, [
+    { nivel: "erro", codigo: "sem-whatsapp", no: "passou", texto: "Dá para chegar neste final qualificado sem passar pelo campo do WhatsApp." },
+  ]);
+
+  // E-mail não vale como WhatsApp.
+  const soEmail = fluxo("mail", [campo("mail", "email"), fim("passou", "qualificado")], [liga("mail", "next", "passou")]);
+  assert.deepEqual(codigos(soEmail), ["sem-whatsapp:passou"]);
+
+  // Um campo de WhatsApp em cada caminho resolve.
+  const doisCampos = fluxo(
+    "uso",
+    [perg("uso", "loja", "casa"), campo("zap1", "whatsapp"), campo("zap2", "whatsapp"), fim("passou", "qualificado")],
+    [liga("uso", "loja", "zap1"), liga("uso", "casa", "zap2"), liga("zap1", "next", "passou"), liga("zap2", "next", "passou")],
+  );
+  assert.deepEqual(codigos(doisCampos), []);
+});
+
+test("se-orfao: pergunta ou opção que não existe, nó que não é pergunta", () => {
+  const com = (regra: ChatNode) =>
+    fluxo(
+      "uso",
+      [perg("uso", "loja", "casa"), campo("zap", "whatsapp"), regra, fim("quente", "qualificado"), fim("morna", "qualificado")],
+      [liga("uso", "loja", "zap"), liga("uso", "casa", "zap"), liga("zap", "next", "regra"), liga("regra", "sim", "quente"), liga("regra", "nao", "morna")],
+    );
+  assert.deepEqual(codigos(com(se("regra", ["uso", ["loja"]]))), []);
+  assert.deepEqual(codigos(com(se("regra", ["sumiu", ["loja"]]))), ["se-orfao:regra"]);
+  assert.deepEqual(codigos(com(se("regra", ["uso", ["loja", "atacado"]]))), ["se-orfao:regra"]);
+  assert.deepEqual(codigos(com(se("regra", ["zap", ["loja"]]))), ["se-orfao:regra"]);
+});
+
+test("se-orfao: a pergunta testada não vem antes do `se` em todo caminho", () => {
+  // Só quem responde `loja` passa pela pergunta `extra`; `casa` chega na regra sem ela.
+  const desvio = fluxo(
+    "uso",
+    [perg("uso", "loja", "casa"), perg("extra", "a", "b"), campo("zap", "whatsapp"), se("regra", ["extra", ["a"]]), fim("quente", "qualificado"), fim("morna", "qualificado")],
+    [
+      liga("uso", "loja", "extra"),
+      liga("uso", "casa", "zap"),
+      liga("extra", "a", "zap"),
+      liga("extra", "b", "zap"),
+      liga("zap", "next", "regra"),
+      liga("regra", "sim", "quente"),
+      liga("regra", "nao", "morna"),
+    ],
+  );
+  const p = pendenciasDoRoteiro(desvio);
+  assert.deepEqual(p, [
+    { nivel: "erro", codigo: "se-orfao", no: "regra", texto: "A regra olha a resposta de uma pergunta que nem todo caminho faz antes dela." },
+  ]);
+
+  // A pergunta vem DEPOIS da regra.
+  const depois = fluxo(
+    "regra",
+    [se("regra", ["uso", ["loja"]]), perg("uso", "loja", "casa"), campo("zap", "whatsapp"), fim("passou", "qualificado")],
+    [liga("regra", "sim", "uso"), liga("regra", "nao", "uso"), liga("uso", "loja", "zap"), liga("uso", "casa", "zap"), liga("zap", "next", "passou")],
+  );
+  assert.deepEqual(codigos(depois), ["se-orfao:regra"]);
+});
+
+test("texto-vazio: nó sem texto, pergunta com 1 opção, opção sem texto, final sem nome, botão sem endereço", () => {
+  const trocando = (id: string, novo: ChatNode) => fluxo("oi", NOS_BONS().map((n) => (n.id === id ? novo : n)), ARESTAS_BOAS());
+
+  assert.deepEqual(codigos(trocando("oi", msg("oi", "  \n "))), ["texto-vazio:oi"]);
+  assert.deepEqual(codigos(trocando("parou", fim("parou", "desqualificado", { name: " " }))), ["texto-vazio:parou"]);
+  assert.deepEqual(codigos(trocando("parou", fim("parou", "desqualificado", { text: "" }))), ["texto-vazio:parou"]);
+  assert.deepEqual(codigos(trocando("parou", fim("parou", "desqualificado", { exit: { label: "Entrar no grupo VIP", url: "" } }))), ["texto-vazio:parou"]);
+  assert.deepEqual(codigos(trocando("parou", fim("parou", "desqualificado", { exit: { label: "", url: "https://loja-exemplo.com.br/vip" } }))), ["texto-vazio:parou"]);
+  assert.deepEqual(
+    codigos(trocando("parou", fim("parou", "desqualificado", { exit: { label: "Entrar no grupo VIP", url: "https://loja-exemplo.com.br/vip" } }))),
+    [],
+  );
+
+  const semTexto = perg("uso", "loja", "familia");
+  if (semTexto.type === "pergunta") semTexto.options[1].text = "";
+  assert.deepEqual(codigos(trocando("uso", semTexto)), ["texto-vazio:uso"]);
+
+  const umaOpcao = fluxo(
+    "uso",
+    [perg("uso", "loja"), campo("zap", "whatsapp"), fim("passou", "qualificado")],
+    [liga("uso", "loja", "zap"), liga("zap", "next", "passou")],
+  );
+  const p = pendenciasDoRoteiro(umaOpcao);
+  assert.deepEqual(p, [{ nivel: "erro", codigo: "texto-vazio", no: "uso", texto: "A pergunta precisa de pelo menos 2 opções." }]);
+});
+
+test("limite: tamanho de cada texto", () => {
+  const trocando = (id: string, novo: ChatNode) => fluxo("oi", NOS_BONS().map((n) => (n.id === id ? novo : n)), ARESTAS_BOAS());
+  const x = (n: number) => "x".repeat(n);
+
+  assert.deepEqual(codigos(trocando("oi", msg("oi", x(LIMITES.textoDoNo)))), []);
+  assert.deepEqual(codigos(trocando("oi", msg("oi", x(LIMITES.textoDoNo + 1)))), ["limite:oi"]);
+  assert.deepEqual(codigos(trocando("zap", { ...campo("zap", "whatsapp"), label: x(LIMITES.label + 1) } as ChatNode)), ["limite:zap"]);
+  assert.deepEqual(codigos(trocando("passou", fim("passou", "qualificado", { name: x(LIMITES.name + 1) }))), ["limite:passou"]);
+  assert.deepEqual(codigos(trocando("passou", fim("passou", "qualificado", { tag: x(LIMITES.tag + 1) }))), ["limite:passou"]);
+  assert.deepEqual(codigos(trocando("passou", fim("passou", "qualificado", { code: x(LIMITES.code + 1) }))), ["limite:passou"]);
+  assert.deepEqual(codigos(trocando("passou", fim("passou", "qualificado", { tag: x(LIMITES.tag), code: x(LIMITES.code) }))), []);
+  assert.deepEqual(
+    codigos(trocando("parou", fim("parou", "desqualificado", { exit: { label: x(LIMITES.rotuloDaSaida + 1), url: "https://loja-exemplo.com.br" } }))),
+    ["limite:parou"],
+  );
+  assert.deepEqual(
+    codigos(trocando("parou", fim("parou", "desqualificado", { exit: { label: "Ver", url: `https://loja-exemplo.com.br/${x(LIMITES.url)}` } }))),
+    ["limite:parou"],
+  );
+
+  const opcaoLonga = perg("uso", "loja", "familia");
+  if (opcaoLonga.type === "pergunta") opcaoLonga.options[0].text = x(LIMITES.textoDaOpcao + 1);
+  assert.deepEqual(codigos(trocando("uso", opcaoLonga)), ["limite:uso"]);
+});
+
+test("limite: 9 opções, 61 blocos, 11 finais e roteiro acima de 64 KB", () => {
+  const ids = Array.from({ length: LIMITES.opcoes + 1 }, (_, i) => `o${i}`);
+  const muitasOpcoes = fluxo(
+    "uso",
+    [perg("uso", ...ids), campo("zap", "whatsapp"), fim("passou", "qualificado")],
+    [...ids.map((o) => liga("uso", o, "zap")), liga("zap", "next", "passou")],
+  );
+  const p = pendenciasDoRoteiro(muitasOpcoes);
+  assert.deepEqual(p, [{ nivel: "erro", codigo: "limite", no: "uso", texto: "A pergunta tem 9 opções. O limite é 8." }]);
+
+  // m0 → m1 → … → zap → passou, com `mensagens` mensagens na fila.
+  const fila = (mensagens: number, texto = "Oi!") => {
+    const nodes: ChatNode[] = Array.from({ length: mensagens }, (_, i) => msg(`m${i}`, texto));
+    const edges: Aresta[] = nodes.map((n, i) => liga(n.id, "next", i + 1 < mensagens ? `m${i + 1}` : "zap"));
+    return fluxo("m0", [...nodes, campo("zap", "whatsapp"), fim("passou", "qualificado")], [...edges, liga("zap", "next", "passou")]);
+  };
+  assert.deepEqual(codigos(fila(LIMITES.nos - 2)), []);
+  assert.deepEqual(pendenciasDoRoteiro(fila(LIMITES.nos - 1)), [
+    { nivel: "erro", codigo: "limite", no: null, texto: "O roteiro tem 61 blocos. O limite é 60." },
+  ]);
+
+  // Cada texto está dentro do limite (600), mas 58 deles com letra acentuada passam de 64 KB.
+  assert.deepEqual(codigos(fila(LIMITES.nos - 2, "ã".repeat(LIMITES.textoDoNo))), ["limite:-"]);
+
+  // Uma pergunta de 8 opções, cada uma num final; mais 3 finais desqualificados numa segunda pergunta.
+  const oito = Array.from({ length: 8 }, (_, i) => `a${i}`);
+  const muitosFins = fluxo(
+    "zap",
+    [
+      campo("zap", "whatsapp"),
+      perg("p1", ...oito),
+      perg("p2", "b0", "b1", "b2"),
+      ...oito.slice(0, 7).map((o) => fim(`f_${o}`, "qualificado")),
+      ...["b0", "b1", "b2"].map((o) => fim(`f_${o}`, "desqualificado")),
+      fim("f_extra", "qualificado"),
+    ],
+    [
+      liga("zap", "next", "p1"),
+      ...oito.slice(0, 7).map((o) => liga("p1", o, `f_${o}`)),
+      liga("p1", "a7", "p2"),
+      liga("p2", "b0", "f_b0"),
+      liga("p2", "b1", "f_b1"),
+      liga("p2", "b2", "f_b2"),
+    ],
+  );
+  const dosFins = pendenciasDoRoteiro(muitosFins);
+  assert.deepEqual(dosFins[0], { nivel: "erro", codigo: "limite", no: null, texto: "O roteiro tem 11 finais. O limite é 10." });
+});
+
+test("inalcancavel é aviso: aparece, mas não barra a publicação", () => {
+  const p = pendenciasDoRoteiro(fluxo("oi", [...NOS_BONS(), msg("solto")], [...ARESTAS_BOAS(), liga("solto", "next", "parou")]));
+  assert.deepEqual(p, [{ nivel: "aviso", codigo: "inalcancavel", no: "solto", texto: "Nenhum caminho chega neste bloco." }]);
+  assert.equal(podePublicar(p), true);
+});
+
+test("contato-antes-de-parar: WhatsApp ou e-mail pedido antes de uma resposta que ainda pode parar", () => {
+  // zap → uso ─ loja → passou / familia → parou
+  const cedo = (field: TipoDeCampo) =>
+    fluxo(
+      "contato",
+      [campo("contato", field), perg("uso", "loja", "familia"), campo("zap", "whatsapp"), fim("passou", "qualificado"), fim("parou", "desqualificado")],
+      [liga("contato", "next", "uso"), liga("uso", "loja", "zap"), liga("uso", "familia", "parou"), liga("zap", "next", "passou")],
+    );
+  assert.deepEqual(pendenciasDoRoteiro(cedo("whatsapp")), [
+    { nivel: "aviso", codigo: "contato-antes-de-parar", no: "contato", texto: "O chat pede o contato antes de uma resposta que ainda pode encerrar a conversa." },
+  ]);
+  assert.deepEqual(codigos(cedo("email")), ["contato-antes-de-parar:contato"]);
+  // Nome e texto livre não são contato.
+  assert.deepEqual(codigos(cedo("nome")), []);
+  assert.deepEqual(codigos(cedo("texto")), []);
+  assert.equal(podePublicar(pendenciasDoRoteiro(cedo("whatsapp"))), true);
+});
+
+test("erro vem antes de aviso, e a mesma pendência não se repete", () => {
+  // `solto` é inalcançável (aviso, achado cedo) e `oi` está sem texto (erro).
+  const flow = fluxo("oi", [msg("solto"), ...NOS_BONS().map((n) => (n.id === "oi" ? msg("oi", "") : n))], [liga("solto", "next", "uso"), ...ARESTAS_BOAS()]);
+  assert.deepEqual(codigos(flow), ["texto-vazio:oi", "inalcancavel:solto"]);
+
+  // Duas arestas ruins iguais: uma pendência só.
+  const repetida = fluxo("oi", NOS_BONS(), [...ARESTAS_BOAS(), liga("sumiu", "next", "oi"), liga("sumiu", "next", "uso")]);
+  assert.deepEqual(codigos(repetida), ["aresta:-"]);
+});
+
+test("custo: 28 perguntas em fila com 2 opções cada (268 milhões de caminhos) valida na hora", () => {
+  const perguntas = 28;
+  const nodes: ChatNode[] = [];
+  const edges: Aresta[] = [];
+  for (let i = 0; i < perguntas; i++) {
+    nodes.push(perg(`p${i}`, "a", "b"));
+    const proximo = i + 1 < perguntas ? `p${i + 1}` : "zap";
+    edges.push(liga(`p${i}`, "a", proximo), liga(`p${i}`, "b", proximo));
+  }
+  nodes.push(campo("zap", "whatsapp"), se("regra", ["p0", ["a"]], ["p27", ["b"]]), fim("quente", "qualificado"), fim("morna", "qualificado"));
+  edges.push(liga("zap", "next", "regra"), liga("regra", "sim", "quente"), liga("regra", "nao", "morna"));
+
+  const antes = Date.now();
+  assert.deepEqual(pendenciasDoRoteiro(fluxo("p0", nodes, edges)), []);
+  assert.ok(Date.now() - antes < 1000, "a validação não pode enumerar caminhos");
+});
+```
+
+- [ ] **Step 2: Rodar e ver falhar** — `npx tsx --import ./src/test/server-only-shim.mjs --test "src/lib/chat/validar.test.ts"` → FAIL: `Cannot find module './validar'`.
+
+- [ ] **Step 3: Implementar** — `apps/web/src/lib/chat/validar.ts`:
+
+```ts
+import { LIMITES, bytesDoRoteiro } from "./schema";
+import type { ChatFlow, ChatNode, Pendencia } from "./tipos";
+
+/**
+ * O que falta para publicar um roteiro. Recebe um `ChatFlow` que já passou no `roteiroSchema`
+ * (forma) e confere o grafo e os `LIMITES`. Nível `erro` barra o "Publicar"; `aviso` não.
+ *
+ * Servidor e painel (importa `schema.ts`, que tem zod): não entra no pacote do navegador.
+ *
+ * Custo: cada análise é uma busca no grafo (largura ou profundidade), linear em nós e
+ * arestas. Nenhuma enumera caminhos, que num roteiro com desvios cresceriam em potência. A
+ * única que repete a busca é a do `se`, uma vez por pergunta que alguma regra testa.
+ */
+
+/** Saídas de um nó: mensagem e campo → `next`; pergunta → o id de cada opção; se → `sim` e `nao`; fim → nenhuma. */
+function saidasDe(no: ChatNode): string[] {
+  if (no.type === "pergunta") return no.options.map((o) => o.id);
+  if (no.type === "se") return ["sim", "nao"];
+  if (no.type === "fim") return [];
+  return ["next"];
+}
+
+// Id não tem espaço, então o espaço separa sem colisão.
+const chave = (de: string, saida: string): string => `${de} ${saida}`;
+
+const ehCampoDoWhatsapp = (no: ChatNode): boolean => no.type === "campo" && no.field === "whatsapp";
+
+/** Os nós que dá para alcançar a partir de `inicio` sem entrar em nó barrado. Busca em largura. */
+function alcancar(
+  inicio: readonly string[],
+  vizinhos: Map<string, string[]>,
+  nos: Map<string, ChatNode>,
+  barrado?: (no: ChatNode) => boolean,
+): Set<string> {
+  const vistos = new Set<string>();
+  const fila: string[] = [];
+  const entrar = (id: string) => {
+    const no = nos.get(id);
+    if (!no || vistos.has(id) || (barrado && barrado(no))) return;
+    vistos.add(id);
+    fila.push(id);
+  };
+  inicio.forEach(entrar);
+  for (let i = 0; i < fila.length; i++) (vizinhos.get(fila[i]) ?? []).forEach(entrar);
+  return vistos;
+}
+
+/**
+ * Arestas que fecham um ciclo: busca em profundidade sem recursão, com o nó "aberto"
+ * enquanto os filhos dele estão sendo visitados. Aresta para um nó aberto é uma volta.
+ */
+function voltas(ordem: readonly string[], filhos: Map<string, string[]>): string[] {
+  const ABERTO = 1;
+  const FECHADO = 2;
+  const estado = new Map<string, number>();
+  const deOndeVolta: string[] = [];
+  for (const raiz of ordem) {
+    if (estado.has(raiz)) continue;
+    estado.set(raiz, ABERTO);
+    const pilha: { id: string; proximo: number }[] = [{ id: raiz, proximo: 0 }];
+    while (pilha.length > 0) {
+      const topo = pilha[pilha.length - 1];
+      const lista = filhos.get(topo.id) ?? [];
+      if (topo.proximo >= lista.length) {
+        estado.set(topo.id, FECHADO);
+        pilha.pop();
+        continue;
+      }
+      const filho = lista[topo.proximo++];
+      const visto = estado.get(filho);
+      if (visto === ABERTO) deOndeVolta.push(topo.id);
+      else if (visto === undefined) {
+        estado.set(filho, ABERTO);
+        pilha.push({ id: filho, proximo: 0 });
+      }
+    }
+  }
+  return deOndeVolta;
+}
+
+export function pendenciasDoRoteiro(flow: ChatFlow): Pendencia[] {
+  const achadas: Pendencia[] = [];
+  const jaDitas = new Set<string>();
+  const anotar = (nivel: Pendencia["nivel"], codigo: string, no: string | null, texto: string) => {
+    const dita = `${codigo} ${no ?? ""} ${texto}`;
+    if (jaDitas.has(dita)) return;
+    jaDitas.add(dita);
+    achadas.push({ nivel, codigo, no, texto });
+  };
+
+  const nos = new Map<string, ChatNode>();
+  for (const no of flow.nodes) if (!nos.has(no.id)) nos.set(no.id, no);
+
+  const temInicio = nos.has(flow.start);
+  if (!temInicio) anotar("erro", "inicio", null, "O roteiro está sem o primeiro bloco.");
+
+  // Arestas: as boas viram o grafo (`filhos` e `pais`); as outras viram pendência.
+  const filhos = new Map<string, string[]>();
+  const pais = new Map<string, string[]>();
+  const ligadas = new Set<string>();
+  const ligar = (mapa: Map<string, string[]>, de: string, para: string) => {
+    const lista = mapa.get(de);
+    if (lista) lista.push(para);
+    else mapa.set(de, [para]);
+  };
+  for (const a of flow.edges) {
+    const de = nos.get(a.from);
+    if (!de) {
+      anotar("erro", "aresta", null, "Uma ligação sai de um bloco que não existe mais.");
+      continue;
+    }
+    if (saidasDe(de).indexOf(a.out) < 0) {
+      anotar("erro", "aresta", de.id, "Uma ligação sai de uma opção que este bloco não tem mais.");
+      continue;
+    }
+    if (ligadas.has(chave(de.id, a.out))) {
+      anotar("erro", "aresta", de.id, "Uma saída deste bloco está ligada a dois lugares.");
+      continue;
+    }
+    ligadas.add(chave(de.id, a.out));
+    if (!nos.has(a.to)) {
+      anotar("erro", "aresta", de.id, "Uma saída deste bloco aponta para um bloco que não existe mais.");
+      continue;
+    }
+    ligar(filhos, de.id, a.to);
+    ligar(pais, a.to, de.id);
+  }
+
+  // Tamanho do roteiro inteiro.
+  if (flow.nodes.length > LIMITES.nos) {
+    anotar("erro", "limite", null, `O roteiro tem ${flow.nodes.length} blocos. O limite é ${LIMITES.nos}.`);
+  }
+  const fins = flow.nodes.filter((n) => n.type === "fim").length;
+  if (fins > LIMITES.fins) anotar("erro", "limite", null, `O roteiro tem ${fins} finais. O limite é ${LIMITES.fins}.`);
+  if (bytesDoRoteiro(flow) > LIMITES.bytesDoRoteiro) {
+    anotar("erro", "limite", null, "O roteiro ficou grande demais. Encurte os textos ou tire blocos.");
+  }
+
+  // Bloco a bloco: saída solta, texto vazio e tamanho.
+  for (const no of flow.nodes) {
+    for (const saida of saidasDe(no)) {
+      if (ligadas.has(chave(no.id, saida))) continue;
+      if (no.type === "pergunta") {
+        const opcao = no.options.find((o) => o.id === saida);
+        const nome = opcao && opcao.text.trim() ? `A opção "${opcao.text.trim()}"` : "Uma opção sem texto";
+        anotar("erro", "saida-solta", no.id, `${nome} não leva a lugar nenhum.`);
+      } else if (no.type === "se") {
+        anotar("erro", "saida-solta", no.id, `A regra não diz para onde ir quando a resposta é "${saida === "sim" ? "sim" : "não"}".`);
+      } else {
+        anotar("erro", "saida-solta", no.id, "Depois deste bloco a conversa não leva a lugar nenhum.");
+      }
+    }
+
+    if (no.type === "se") continue;
+    if (!no.text.trim()) anotar("erro", "texto-vazio", no.id, "Este bloco está sem texto.");
+    if (no.text.length > LIMITES.textoDoNo) {
+      anotar("erro", "limite", no.id, `O texto deste bloco passa de ${LIMITES.textoDoNo} caracteres.`);
+    }
+    if ((no.type === "pergunta" || no.type === "campo") && no.label.length > LIMITES.label) {
+      anotar("erro", "limite", no.id, `O nome no resumo passa de ${LIMITES.label} caracteres.`);
+    }
+    if (no.type === "pergunta") {
+      if (no.options.length < 2) anotar("erro", "texto-vazio", no.id, "A pergunta precisa de pelo menos 2 opções.");
+      if (no.options.some((o) => !o.text.trim())) anotar("erro", "texto-vazio", no.id, "Uma opção desta pergunta está sem texto.");
+      if (no.options.length > LIMITES.opcoes) {
+        anotar("erro", "limite", no.id, `A pergunta tem ${no.options.length} opções. O limite é ${LIMITES.opcoes}.`);
+      }
+      if (no.options.some((o) => o.text.length > LIMITES.textoDaOpcao)) {
+        anotar("erro", "limite", no.id, `Uma opção desta pergunta passa de ${LIMITES.textoDaOpcao} caracteres.`);
+      }
+    }
+    if (no.type === "fim") {
+      if (!no.name.trim()) anotar("erro", "texto-vazio", no.id, "Este final está sem nome.");
+      if (no.name.length > LIMITES.name) anotar("erro", "limite", no.id, `O nome deste final passa de ${LIMITES.name} caracteres.`);
+      if ((no.tag ?? "").length > LIMITES.tag) anotar("erro", "limite", no.id, `A etiqueta deste final passa de ${LIMITES.tag} caracteres.`);
+      if ((no.code ?? "").length > LIMITES.code) anotar("erro", "limite", no.id, `O código deste final passa de ${LIMITES.code} caracteres.`);
+      if (no.exit) {
+        if (!no.exit.label.trim() || !no.exit.url.trim()) {
+          anotar("erro", "texto-vazio", no.id, "O botão deste final está sem texto ou sem endereço.");
+        }
+        if (no.exit.label.length > LIMITES.rotuloDaSaida) {
+          anotar("erro", "limite", no.id, `O texto do botão deste final passa de ${LIMITES.rotuloDaSaida} caracteres.`);
+        }
+        if (no.exit.url.length > LIMITES.url) {
+          anotar("erro", "limite", no.id, `O endereço do botão deste final passa de ${LIMITES.url} caracteres.`);
+        }
+      }
+    }
+  }
+
+  // Ciclo: no grafo inteiro, alcançável ou não.
+  for (const id of voltas(flow.nodes.map((n) => n.id), filhos)) {
+    anotar("erro", "ciclo", id, "Este bloco leva de volta a um bloco anterior. A conversa ficaria dando voltas.");
+  }
+
+  // Regras do `se` que não dependem de caminho: a pergunta e as opções existem?
+  for (const no of flow.nodes) {
+    if (no.type !== "se") continue;
+    for (const grupo of no.when.all) {
+      for (const t of grupo.any) {
+        const pergunta = nos.get(t.node);
+        if (!pergunta || pergunta.type !== "pergunta") {
+          anotar("erro", "se-orfao", no.id, "A regra olha a resposta de uma pergunta que não existe mais.");
+        } else if (t.in.some((opcao) => !pergunta.options.some((o) => o.id === opcao))) {
+          anotar("erro", "se-orfao", no.id, "A regra olha uma opção que a pergunta não tem mais.");
+        }
+      }
+    }
+  }
+
+  // Daqui para baixo tudo depende de onde a conversa começa.
+  if (temInicio) {
+    const alcancaveis = alcancar([flow.start], filhos, nos);
+
+    for (const no of flow.nodes) {
+      if (!alcancaveis.has(no.id)) anotar("aviso", "inalcancavel", no.id, "Nenhum caminho chega neste bloco.");
+    }
+
+    const qualificados = flow.nodes.filter((n) => n.type === "fim" && n.result === "qualificado" && alcancaveis.has(n.id));
+    if (qualificados.length === 0) {
+      anotar("erro", "sem-qualificado", null, "Nenhum caminho termina num final qualificado.");
+    }
+
+    // Tirando os campos de WhatsApp do grafo, nenhum final qualificado pode continuar alcançável.
+    const semWhatsapp = alcancar([flow.start], filhos, nos, ehCampoDoWhatsapp);
+    for (const fim of qualificados) {
+      if (semWhatsapp.has(fim.id)) {
+        anotar("erro", "sem-whatsapp", fim.id, "Dá para chegar neste final qualificado sem passar pelo campo do WhatsApp.");
+      }
+    }
+
+    // A pergunta vem antes do `se` em todo caminho quando, sem ela no grafo, o `se` fica inalcançável.
+    const semAPergunta = new Map<string, Set<string>>();
+    for (const no of flow.nodes) {
+      if (no.type !== "se" || !alcancaveis.has(no.id)) continue;
+      for (const grupo of no.when.all) {
+        for (const t of grupo.any) {
+          const pergunta = nos.get(t.node);
+          if (!pergunta || pergunta.type !== "pergunta") continue;
+          let sem = semAPergunta.get(pergunta.id);
+          if (!sem) {
+            sem = alcancar([flow.start], filhos, nos, (n) => n.id === pergunta.id);
+            semAPergunta.set(pergunta.id, sem);
+          }
+          if (sem.has(no.id)) {
+            anotar("erro", "se-orfao", no.id, "A regra olha a resposta de uma pergunta que nem todo caminho faz antes dela.");
+          }
+        }
+      }
+    }
+
+    // Quem ainda pode parar: tudo que alcança um final desqualificado (busca de trás para a frente).
+    const desqualificados = flow.nodes.filter((n) => n.type === "fim" && n.result === "desqualificado").map((n) => n.id);
+    const podeParar = alcancar(desqualificados, pais, nos);
+    for (const no of flow.nodes) {
+      if (no.type !== "campo" || (no.field !== "whatsapp" && no.field !== "email")) continue;
+      if (alcancaveis.has(no.id) && podeParar.has(no.id)) {
+        anotar("aviso", "contato-antes-de-parar", no.id, "O chat pede o contato antes de uma resposta que ainda pode encerrar a conversa.");
+      }
+    }
+  }
+
+  // Erro primeiro, aviso depois; dentro de cada nível, a ordem em que apareceram.
+  return [...achadas.filter((p) => p.nivel === "erro"), ...achadas.filter((p) => p.nivel === "aviso")];
+}
+
+export function podePublicar(p: Pendencia[]): boolean {
+  return !p.some((x) => x.nivel === "erro");
+}
+```
+
+- [ ] **Step 4: Rodar e ver passar** — o comando do Step 2 → PASS (17 testes).
+- [ ] **Step 5: Commit** — `git add apps/web/src/lib/chat/validar.ts apps/web/src/lib/chat/validar.test.ts`; `git commit -m "feat(chat): publish checks over the flow graph in linear time"`.

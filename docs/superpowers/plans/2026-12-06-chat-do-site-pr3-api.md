@@ -1200,3 +1200,298 @@ export async function concluirSessao(
 - [ ] **Step 4: Rodar e ver passar** — o comando do Step 2 → PASS, 8 testes.
 - [ ] **Step 5: Commit** — `git add apps/web/src/lib/stores/chat-sessions.ts apps/web/src/lib/stores/chat-sessions.test.ts`; `git commit -m "feat(chat): store for chat sessions and the chat_concluir RPC"`.
 
+### Task 4: Lead do Meta (`lib/chat/lead-meta.ts`)
+
+**Files:** Create `apps/web/src/lib/chat/lead-meta.ts`, `apps/web/src/lib/chat/lead-meta.test.ts`.
+
+**Interfaces:**
+- Consumes: `sendCapiEvent`, `CapiEvent`, `CapiPayload`, `CapiUserData` (`@/lib/campaigns/meta-capi`); `opcoesDePixel`, `CampanhaComMetadata` (`@/lib/bling/eventos-meta`: pixel, token e código de teste saem de `campaign_groups.metadata.settings.integracoes.meta`); `hashesDoCliente` (`@/lib/meta/dados-do-cliente`); `getCampaignGroupById` (`@/lib/stores/campaign-groups`); `marcarEvento` (Task 3).
+- Produces:
+
+  ```ts
+  export type LeadDoChat = { tenantId: string; sessaoId: string; campaignId: string | null; eventId: string; quando: Date;
+    whatsapp: string; email: string | null; fbc: string | null; fbp: string | null; pagina: string | null;
+    ip: string | null; userAgent: string; etiqueta: string | null };
+  export type ResultadoDoLead = "enviado" | "sem_pixel" | "falhou";
+  export type DepsDoLead = typeof DEPS; // { campanha, enviar, marcar }
+  export function eventoLeadDoChat(l: LeadDoChat): CapiEvent;
+  export function enviarLeadDoChat(l: LeadDoChat, deps?: DepsDoLead): Promise<ResultadoDoLead>;
+  ```
+
+O evento leva só o que o índice lista: `event_id` da sessão, `ph` e `em` em hash, `fbc`, `fbp`, IP e user-agent. Nada de nome, `external_id` ou país. Quem decide se envia (`ajustes.pixel.servidor`, `novo = true`) é o `concluir` (Task 7); aqui só "tem pixel e token?".
+
+- [ ] **Step 1: Teste que falha** — `apps/web/src/lib/chat/lead-meta.test.ts`:
+
+```ts
+import assert from "node:assert/strict";
+import { mock, test } from "node:test";
+
+import type { CampanhaComMetadata } from "@/lib/bling/eventos-meta";
+import type { CapiPayload } from "@/lib/campaigns/meta-capi";
+import { sha256Hex } from "@/lib/meta/dados-do-cliente";
+
+import { enviarLeadDoChat, eventoLeadDoChat, type DepsDoLead, type LeadDoChat } from "./lead-meta";
+
+const TOKEN = "T".repeat(60);
+const LEAD: LeadDoChat = {
+  tenantId: "loja-a",
+  sessaoId: "0b9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d",
+  campaignId: "camp-1",
+  eventId: "3f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+  quando: new Date("2026-12-06T12:00:00.500Z"),
+  whatsapp: "+5511900000000",
+  email: "ana@loja-exemplo.com.br",
+  fbc: "fb.1.1765022400000.IwAR0exemplo",
+  fbp: "fb.1.1765022400000.1234567890",
+  pagina: "https://loja-exemplo.com.br/atendimento",
+  ip: "203.0.113.7",
+  userAgent: "Mozilla/5.0 (iPhone)",
+  etiqueta: "quente",
+};
+
+function campanha(meta: Record<string, unknown>): CampanhaComMetadata {
+  return { id: "camp-1", name: "Atacado", metadata: { settings: { integracoes: { meta } } } };
+}
+const COM_PIXEL = campanha({ pixel_id: "000000000000000", evento: "Lead", capi_token: TOKEN, test_code: "" });
+
+type Envio = { pixelId: string; token: string; payload: CapiPayload };
+
+function cenario(o: { campanha?: CampanhaComMetadata | null | Error; resposta?: { ok: boolean; error?: string } | Error; marcar?: Error } = {}) {
+  const envios: Envio[] = [];
+  const marcados: [string, string, string][] = [];
+  const buscas: [string, string][] = [];
+  const deps: DepsDoLead = {
+    campanha: async (tenantId, id) => {
+      buscas.push([tenantId, id]);
+      if (o.campanha instanceof Error) throw o.campanha;
+      return o.campanha === undefined ? COM_PIXEL : o.campanha;
+    },
+    enviar: async (a) => {
+      envios.push(a);
+      if (o.resposta instanceof Error) throw o.resposta;
+      return o.resposta ?? { ok: true, eventsReceived: 1 };
+    },
+    marcar: async (tenantId, id, evento) => {
+      marcados.push([tenantId, id, evento]);
+      if (o.marcar) throw o.marcar;
+    },
+  };
+  return { deps, envios, marcados, buscas };
+}
+
+test("evento: Lead de site com o event_id da sessão, telefone e e-mail só em hash, fbc/fbp, IP e user-agent", () => {
+  const evento = eventoLeadDoChat(LEAD);
+  assert.deepEqual(evento, {
+    event_name: "Lead",
+    event_time: 1_796_558_400,
+    event_id: LEAD.eventId,
+    action_source: "website",
+    event_source_url: "https://loja-exemplo.com.br/atendimento",
+    user_data: {
+      client_ip_address: "203.0.113.7",
+      client_user_agent: "Mozilla/5.0 (iPhone)",
+      fbc: LEAD.fbc,
+      fbp: LEAD.fbp,
+      // Com e sem o nono dígito: não dá para saber qual dos dois o Meta tem.
+      ph: [sha256Hex("5511900000000"), sha256Hex("551100000000")],
+      em: [sha256Hex("ana@loja-exemplo.com.br")],
+    },
+    custom_data: { content_name: "quente" },
+  });
+  const texto = JSON.stringify(evento);
+  assert.ok(!texto.includes("11900000000"), "o telefone não vai em texto");
+  assert.ok(!texto.includes("ana@"), "o e-mail não vai em texto");
+});
+
+test("evento: sem e-mail, sem cookies, sem página e sem etiqueta, os campos nem aparecem", () => {
+  const evento = eventoLeadDoChat({ ...LEAD, email: null, fbc: null, fbp: null, pagina: null, ip: null, etiqueta: null });
+  assert.deepEqual(Object.keys(evento.user_data).sort(), ["client_user_agent", "ph"]);
+  assert.deepEqual(evento.custom_data, {});
+  assert.equal("event_source_url" in evento, false);
+});
+
+test("envia com o pixel e o token da campanha do chat e carimba a sessão", async () => {
+  const { deps, envios, marcados, buscas } = cenario();
+  assert.equal(await enviarLeadDoChat(LEAD, deps), "enviado");
+  assert.deepEqual(buscas, [["loja-a", "camp-1"]]);
+  assert.equal(envios.length, 1);
+  assert.equal(envios[0].pixelId, "000000000000000");
+  assert.equal(envios[0].token, TOKEN);
+  assert.deepEqual(envios[0].payload, { data: [eventoLeadDoChat(LEAD)] });
+  assert.deepEqual(marcados, [["loja-a", LEAD.sessaoId, "capi"]]);
+});
+
+test("campanha em modo de teste manda o test_event_code", async () => {
+  const { deps, envios } = cenario({ campanha: campanha({ pixel_id: "000000000000000", evento: "Lead", capi_token: TOKEN, test_code: "TEST123" }) });
+  await enviarLeadDoChat(LEAD, deps);
+  assert.equal(envios[0].payload.test_event_code, "TEST123");
+});
+
+test("chat sem campanha, campanha apagada, sem pixel ou sem token: nada é enviado nem carimbado", async () => {
+  const semCampanha = cenario();
+  assert.equal(await enviarLeadDoChat({ ...LEAD, campaignId: null }, semCampanha.deps), "sem_pixel");
+  assert.equal(semCampanha.buscas.length, 0);
+
+  for (const c of [null, campanha({ pixel_id: "", capi_token: TOKEN }), campanha({ pixel_id: "000000000000000", capi_token: "" })]) {
+    const { deps, envios, marcados } = cenario({ campanha: c });
+    assert.equal(await enviarLeadDoChat(LEAD, deps), "sem_pixel");
+    assert.deepEqual([envios.length, marcados.length], [0, 0]);
+  }
+});
+
+test("Meta recusou, rede caiu ou o banco falhou: nunca lança, não carimba, e o log não leva telefone nem e-mail", async () => {
+  const avisos: string[] = [];
+  const calado = mock.method(console, "warn", (...partes: unknown[]) => void avisos.push(partes.join(" ")));
+  try {
+    const recusado = cenario({ resposta: { ok: false, error: "Invalid parameter (código 100)" } });
+    assert.equal(await enviarLeadDoChat(LEAD, recusado.deps), "falhou");
+    assert.equal(recusado.marcados.length, 0);
+
+    const semRede = cenario({ resposta: new Error("fetch failed") });
+    assert.equal(await enviarLeadDoChat(LEAD, semRede.deps), "falhou");
+    assert.equal(semRede.marcados.length, 0);
+
+    const semBanco = cenario({ campanha: new Error("banco fora") });
+    assert.equal(await enviarLeadDoChat(LEAD, semBanco.deps), "falhou");
+    assert.equal(semBanco.envios.length, 0);
+
+    const semCarimbo = cenario({ marcar: new Error("banco fora") });
+    assert.equal(await enviarLeadDoChat(LEAD, semCarimbo.deps), "enviado", "o Meta já recebeu");
+  } finally {
+    calado.mock.restore();
+  }
+  assert.equal(avisos.length, 4);
+  for (const aviso of avisos) {
+    assert.match(aviso, /^\[chat\/capi\] loja-a: /);
+    assert.ok(!/11900000000|ana@|203\.0\.113\.7|iPhone/.test(aviso), aviso);
+  }
+});
+```
+
+- [ ] **Step 2: Rodar e ver falhar** — `npx tsx --import ./src/test/server-only-shim.mjs --test "src/lib/chat/lead-meta.test.ts"` → FAIL: `Cannot find module './lead-meta'`.
+
+- [ ] **Step 3: Implementar** — `apps/web/src/lib/chat/lead-meta.ts`:
+
+```ts
+import "server-only";
+
+import { opcoesDePixel, type CampanhaComMetadata } from "@/lib/bling/eventos-meta";
+import { sendCapiEvent, type CapiEvent, type CapiPayload, type CapiUserData } from "@/lib/campaigns/meta-capi";
+import { hashesDoCliente } from "@/lib/meta/dados-do-cliente";
+import { getCampaignGroupById } from "@/lib/stores/campaign-groups";
+import { marcarEvento } from "@/lib/stores/chat-sessions";
+
+/**
+ * Lead do chat do site pela API de Conversões (índice, "API pública"): sai só do `concluir` que criou o
+ * cadastro, com o `event_id` da sessão, o mesmo que o carregador manda no `fbq` do site. É por ele que o
+ * Meta junta navegador e servidor num Lead só.
+ *
+ * Pixel e token são os da campanha que o chat aponta (`chat_flows.campaign_id`), lidos como o Bling lê
+ * (`opcoesDePixel`). Telefone e e-mail vão em hash (`hashesDoCliente`: com e sem o nono dígito). IP e
+ * user-agent são os do pedido, usados aqui e nunca gravados.
+ */
+
+export type LeadDoChat = {
+  tenantId: string;
+  sessaoId: string;
+  campaignId: string | null;
+  eventId: string;
+  quando: Date;
+  /** E.164, já validado. */
+  whatsapp: string;
+  /** Minúsculo, já validado. Só em memória: o banco guarda o hash. */
+  email: string | null;
+  fbc: string | null;
+  fbp: string | null;
+  /** Página do site da loja onde a conversa aconteceu. */
+  pagina: string | null;
+  ip: string | null;
+  userAgent: string;
+  etiqueta: string | null;
+};
+
+export type ResultadoDoLead = "enviado" | "sem_pixel" | "falhou";
+
+const DEPS = {
+  campanha: async (tenantId: string, id: string): Promise<CampanhaComMetadata | null> => {
+    const c = await getCampaignGroupById(tenantId, id);
+    return c ? { id: c.id, name: c.name, metadata: c.metadata } : null;
+  },
+  enviar: sendCapiEvent,
+  marcar: marcarEvento,
+};
+export type DepsDoLead = typeof DEPS;
+
+/** Puro: o evento como o Meta recebe. */
+export function eventoLeadDoChat(l: LeadDoChat): CapiEvent {
+  const { em, ph } = hashesDoCliente(
+    {
+      nome: null,
+      pessoaFisica: false,
+      emails: l.email ? [l.email] : [],
+      telefones: [l.whatsapp],
+      nascimento: null,
+      sexo: null,
+      cidade: null,
+      uf: null,
+      cep: null,
+      pais: null,
+    },
+    null,
+  );
+  const user_data: CapiUserData = {};
+  if (l.ip) user_data.client_ip_address = l.ip;
+  if (l.userAgent) user_data.client_user_agent = l.userAgent;
+  if (l.fbc) user_data.fbc = l.fbc;
+  if (l.fbp) user_data.fbp = l.fbp;
+  if (ph) user_data.ph = ph;
+  if (em) user_data.em = em;
+
+  const evento: CapiEvent = {
+    event_name: "Lead",
+    event_time: Math.floor(l.quando.getTime() / 1000), // a Meta quer SEGUNDOS
+    event_id: l.eventId,
+    action_source: "website",
+    user_data,
+    custom_data: l.etiqueta ? { content_name: l.etiqueta } : {},
+  };
+  if (l.pagina) evento.event_source_url = l.pagina;
+  return evento;
+}
+
+/**
+ * Envia e NUNCA lança: roda no `after()` do `concluir`, depois da resposta. O log leva a loja e o erro
+ * do Meta, nunca o telefone. Só carimba `lead_capi_at` quando o Meta aceitou.
+ */
+export async function enviarLeadDoChat(l: LeadDoChat, deps: DepsDoLead = DEPS): Promise<ResultadoDoLead> {
+  try {
+    if (!l.campaignId) return "sem_pixel";
+    const campanha = await deps.campanha(l.tenantId, l.campaignId);
+    // Campanha sem pixel ou sem token não entra em `opcoesDePixel`.
+    const pixel = campanha ? opcoesDePixel([campanha])[0] : undefined;
+    if (!pixel) return "sem_pixel";
+
+    const payload: CapiPayload = { data: [eventoLeadDoChat(l)] };
+    if (pixel.testCode) payload.test_event_code = pixel.testCode;
+    const r = await deps.enviar({ pixelId: pixel.pixelId, token: pixel.token, payload });
+    if (!r.ok) {
+      console.warn(`[chat/capi] ${l.tenantId}: Lead recusado: ${r.error ?? "sem detalhe"}`);
+      return "falhou";
+    }
+  } catch (e) {
+    console.warn(`[chat/capi] ${l.tenantId}: Lead não saiu: ${e instanceof Error ? e.message : String(e)}`);
+    return "falhou";
+  }
+  try {
+    await deps.marcar(l.tenantId, l.sessaoId, "capi");
+  } catch (e) {
+    // O Meta já recebeu: a falha é só do carimbo.
+    console.warn(`[chat/capi] ${l.tenantId}: Lead enviado, carimbo não gravado: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  return "enviado";
+}
+```
+
+- [ ] **Step 4: Rodar e ver passar** — o comando do Step 2 → PASS, 6 testes.
+- [ ] **Step 5: Commit** — `git add apps/web/src/lib/chat/lead-meta.ts apps/web/src/lib/chat/lead-meta.test.ts`; `git commit -m "feat(chat): server-side Meta Lead for qualified chat sessions"`.
+
