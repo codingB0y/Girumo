@@ -306,7 +306,7 @@ chat_flows
   appearance jsonb not null default '{}'    -- Aparencia
   settings jsonb not null default '{}'      -- Ajustes
   allowed_domains text[] not null default '{}'   -- até 10, já normalizados
-  campaign_id uuid → campaigns (set null)   -- campanha que empresta pixel e token ao CAPI
+  campaign_id uuid → campaign_groups (set null)   -- campanha que empresta pixel e token ao CAPI (a store confere a loja)
   rev integer not null default 1            -- trava otimista do painel
   created_by uuid · created_at · updated_at
   índice (tenant_id, created_at desc)
@@ -345,7 +345,7 @@ site_captures (alter)
   + email_hash text, check ~ '^[0-9a-f]{64}$'
 
 tenant_settings (alter)
-  + chat_enabled boolean not null default false   -- com a mesma guarda das outras liberações (authenticated não muda)
+  + chat_enabled boolean not null default false   -- guarda própria `tenant_settings_guard_chat_flag` (authenticated não muda)
 ```
 
 RPCs (`security definer`, `set search_path = ''`, `revoke … from public, anon, authenticated`, `grant … to
@@ -359,7 +359,7 @@ service_role`):
   p_respostas jsonb, p_preenchidos text[], p_fim text, p_etiqueta text, p_codigo text, p_tracked_link uuid)
   returns table (capture_id uuid, novo boolean)` — trava a sessão (`for update`, com `tenant_id`). `qualificado` já
   gravado → devolve o `capture_id` que existe e `novo = false`. `desqualificado` → `raise exception
-  'sessao_desqualificada'`. Sem linha → `'sessao_nao_encontrada'`. `aberta` → insere em `site_captures` (`whatsapp`,
+  'sessao_desqualificada'`. Sem linha → `'sessao_nao_encontrada'`. Número que não dá `phone_key` → `'whatsapp_invalido'` (a rota valida antes). `aberta` → insere em `site_captures` (`whatsapp`,
   `event_id` da sessão, `tracked_link_id`, `page_url`, UTMs, `fbclid`, `fbc`, `fbp` copiados da sessão, `source =
   'chat'`, `chat_session_id`, `email_hash`) com `on conflict (tenant_id, event_id) do nothing`, atualiza a sessão
   (`status`, `capture_id`, `fields`, `answers`, `filled`, `end_node`, `label`, `code`, `ended_at`) e devolve
