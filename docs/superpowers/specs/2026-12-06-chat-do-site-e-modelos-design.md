@@ -1,7 +1,9 @@
 # Chat do site (pré-atendimento embutível) e modelos de página — análise e plano
 
-**Data:** 06/12/2026 · **Status:** proposta, com mockup. Falta a aprovação do Igor; os planos por PR só
-são escritos depois disso.
+**Data:** 06/12/2026 · **Status:** aprovado pelo Igor em 06/12 (mockup e decisões), com um acréscimo: deep link
+do WhatsApp no chat, igual ao dos grupos.
+**Planos por PR (fase 1):** `docs/superpowers/plans/2026-12-06-chat-do-site-00-indice.md`. Onde este documento e o
+índice divergirem em detalhe de implementação, vale o índice.
 **Mockup (privado):** https://claude.ai/artifact/VjqM1gVtX4jE6Cu8BADB8d, 12 quadros: chat no site
 (pergunta, desqualificado, qualificado, computador), lista e modelos, editor em lista, editor em árvore,
 Aparência, Instalar, Conversas, Resultados, estrutura e regras.
@@ -86,8 +88,11 @@ origem só vem se o anúncio aponta direto para `/atendimento` com os UTMs.
 **Instalação.** Uma linha no site do cliente, de preferência em todas as páginas:
 
 ```html
-<script async src="https://app.girumo.com.br/chat/w.js" data-girumo-chat="gw_…"></script>
+<script async src="https://www.girumo.com.br/chat/w.js" data-girumo-chat="gw_…"></script>
 ```
+
+O chat mora no `www`, nunca no `app.`: superfície com conteúdo de lojista não divide origem com a sessão do painel
+(mesma regra do link da bio e do rastreio).
 
 **Como funciona.** Duas peças:
 
@@ -99,11 +104,16 @@ origem só vem se o anúncio aponta direto para `/atendimento` com os UTMs.
     por qualquer botão com `data-girumo-chat-abrir` (com contexto opcional, ex.: nome do kit);
   - quando o chat avisa "qualificado", dispara `fbq('track','Lead')` **no pixel do site**, com o
     `event_id` da conversa, e emite o evento `girumo:lead` na página (para Google Ads, GTM etc.);
-  - abre o WhatsApp da vendedora (a navegação precisa partir da página, não do iframe).
+  - abre o WhatsApp da vendedora (a navegação precisa partir da página, não do iframe). No celular tenta primeiro
+    o **deep link** `whatsapp://send?phone=…&text=…`, que abre o aplicativo direto; se a página continua visível
+    depois de 1,2 s, cai no `https://wa.me/…`. O botão fica sempre na tela. É a mesma mecânica da tela de entrada
+    dos grupos (`lib/campaigns/entry-page.ts`), pedida porque o link comum às vezes não abre o aplicativo.
 - **Conversa** (iframe servido pela Girumo em `/chat/<id>`): o visual do chat da Moda Kids, lendo
   o roteiro publicado. Por ser servido pela Girumo, as chamadas de API são da mesma origem e
   **não precisam de CORS**; quem pode embutir é controlado por `frame-ancestors` com a lista de
-  domínios autorizados daquele chat.
+  domínios autorizados daquele chat. O balão também é desenhado dentro do iframe: o carregador não
+  busca configuração nenhuma, e em site não autorizado nada aparece. O documento não tem script nem
+  estilo inline, então fica em cache na CDN.
 
 **Roteiro.** Guardado como grafo no mesmo formato dos fluxos do Instagram (`{v, nodes, edges}`), já
 pensando na árvore da fase 2. Blocos:
@@ -130,12 +140,18 @@ no que o navegador diz.
 
 **Dados** (uma migração, nos dois bancos pelo CI):
 
-- `chat_flows`: loja, id público `gw_…`, nome, `draft`/`published`/versão, estado, domínios
-  autorizados, aparência, campanha que empresta o pixel.
+- `chat_flows`: loja, id público `gw_…`, nome, rascunho, versão publicada, estado, domínios
+  autorizados, aparência, ajustes (destino, deep link, pixel), campanha que empresta o pixel.
+- `chat_flow_versions`: cada "Publicar" grava uma versão imutável do roteiro; a conversa guarda a
+  versão que a visita viu.
 - `chat_sessions`: uma linha por conversa iniciada: roteiro e versão, respostas de toque, origem
   (UTMs, `fbclid`, `fbc`, `fbp`, página de entrada, página do chat), contexto (kit), resultado
   (`aberta`/`qualificado`/`desqualificado`), bloco onde parou, etiqueta, motivo, clique no WhatsApp.
 - `site_captures` ganha `source` (`site`/`chat`), `chat_session_id` e `email_hash`.
+- `tenant_settings.chat_enabled`: liberação por loja, ligada pelo admin.
+
+A conversa só vira linha em `chat_sessions` na **primeira resposta** (abrir o balão não grava nada), e
+nome, número e e-mail só saem do navegador no fim qualificado. A conversa de teste não grava nada.
 
 Regra central: **só o qualificado entra em `site_captures`**. Como o funil de anúncios, a origem da
 venda do Bling e o `fbc`/`fbp` do Purchase já leem essa tabela, tudo isso passa a valer para o chat
@@ -149,13 +165,14 @@ gente desqualificada**.
 |---|---|---|
 | Qualificado | `Lead` com o `event_id` da conversa | `Lead` com o mesmo `event_id` (dedup), telefone em hash, `fbc`/`fbp`, quando o chat tem campanha com pixel e token |
 | Desqualificado | nada | nada |
-| Abriu o WhatsApp | `Contact` | — |
+| Abriu o WhatsApp | `Contact` | — (a conversa só carimba a hora do clique) |
 
 **Segurança da superfície pública.** Id público não é segredo; a proteção é: `frame-ancestors` por
 chat, token assinado do roteiro (como o `render_context` das páginas), campo-isca, teto por IP e por
 chat, corpo estrito e pequeno, reprocessamento no servidor. Nenhum IP ou user-agent guardado (vão ao
-Meta na hora do CAPI e só). Rota nova precisa dos registros de sempre: `csp.ts`, `matcher` do
-middleware, `next.config.ts`, `robots.ts`, política de acesso e `RATE_LIMITS`.
+Meta na hora do CAPI e só). Rota nova precisa dos registros de sempre: `csp.ts`, páginas públicas do
+middleware, `next.config.ts` (o `/chat` é a única rota sem `X-Frame-Options`), `robots.ts`, 308 de `app.` para o
+`www`, política de acesso e `RATE_LIMITS`.
 
 **Painel** (nome proposto: **Chat do site**): lista de chats; criar a partir de um roteiro-modelo
 ("Pré-atendimento atacado", o da Moda Kids, e "Simples: nome e WhatsApp"); editar em lista;
@@ -207,23 +224,30 @@ conteúdo editável.
 | Fase | PR | Conteúdo |
 |---|---|---|
 | 0 | — | Worker da piloto chama o cadastro da Girumo; projeto do site num repositório privado |
-| 1 | 1 | Migração: `chat_flows`, `chat_sessions`, colunas em `site_captures`, RPC de conclusão, RLS, `apply-order`, baseline |
-| 1 | 2 | Núcleo puro: tipos, schema, validação, motor, roteiros-modelo, com as regras e os testes do chat da piloto portados |
-| 1 | 3 | API pública (`sessão`, `concluir`), stores, política de acesso, tetos, CAPI Lead |
-| 1 | 4 | Superfície `/chat/<id>`: CSP com `frame-ancestors` por chat, middleware, headers, robots, componente da conversa |
-| 1 | 5 | Carregador `w.js`: origem, três modos de abrir, mensagens com o iframe, pixel, WhatsApp |
-| 1 | 6 | Painel: lista, criar por modelo, editor em lista, Aparência, Instalar |
-| 1 | 7 | Painel: Conversas + números básicos; card no quadro; prova em produção |
-| 2 | 8–11 | Núcleo de grafo comum · blocos `se` e `fim` na tela · árvore com saída livre · simulador |
-| 3 | 12–14 | `chat_report` · tela de resultados · fonte na aba Anúncios e e-mail em hash |
-| 4 | 15–18 | Seções novas e destino = chat · modelo Atendimento · modelo Loja · página na raiz do domínio |
+| 1 | 1 | Migração: `chat_flows`, `chat_flow_versions`, `chat_sessions`, colunas em `site_captures`, `chat_enabled`, RPCs, RLS, `apply-order`, baseline |
+| 1 | 2 | Núcleo puro: tipos, schema, motor, validação de publicação, resumo, roteiros-modelo, domínios, link do WhatsApp |
+| 1 | 3 | API pública (`sessão`, `passo`, `concluir`), stores, token, política de acesso, tetos, CAPI Lead |
+| 1 | 4 | Superfície `/chat/<id>`: documento, CSP com `frame-ancestors` por chat, middleware, headers, robots, pacote do widget |
+| 1 | 5 | Conversa (`c.js`): tela do chat, fim qualificado e desqualificado, botão do WhatsApp |
+| 1 | 6 | Carregador (`w.js`): origem, três modos de abrir, mensagens com o iframe, pixel, deep link |
+| 1 | 7 | Painel: liberação, menu, API, lista, criar por modelo |
+| 1 | 8 | Painel: editor em lista, publicar, conversa de teste |
+| 1 | 9 | Painel: Aparência e Instalar |
+| 1 | 10 | Painel: Conversas + números; card no quadro; prova em produção |
+| 2 | 11–14 | Núcleo de grafo comum · blocos `se` e `fim` na tela · árvore com saída livre · simulador |
+| 3 | 15–17 | `chat_report` · tela de resultados · fonte na aba Anúncios e e-mail em hash |
+| 4 | 18–21 | Seções novas e destino = chat · modelo Atendimento · modelo Loja · página na raiz do domínio |
 
-Antes do PR 1: aprovação do mockup (link no topo) e das decisões abaixo; depois, os planos por PR.
+Mockup e decisões aprovados em 06/12. A fase 1 tem um plano por PR (índice no topo); as fases 2 e 3 estão em
+esboço no índice e ganham plano quando a fase 1 estiver em `main`; a fase 4 pede spec e mockup próprios.
 
-## Decisões para o Igor (com a recomendação)
+## Decisões (aprovadas em 06/12)
 
-| Pergunta | Recomendação |
+| Pergunta | Decisão |
 |---|---|
+| Onde mora | `www.girumo.com.br`, nunca `app.` |
+| Abrir o WhatsApp | Deep link no celular com queda para o `wa.me` em 1,2 s e botão sempre na tela, como nos grupos |
+| E-mail | Só em hash no banco; o texto vai no resumo do WhatsApp (em aberto: guardar em texto?) |
 | Como embutir | Iframe + carregador. Isola o CSS do site do cliente e dispensa CORS |
 | O que guardar do desqualificado | Só respostas e origem, sem nome e sem número |
 | Onde entra o qualificado | Em `site_captures`, para reaproveitar funil, Bling e CAPI sem mexer neles |
@@ -244,5 +268,7 @@ Antes do PR 1: aprovação do mockup (link no topo) e das decisões abaixo; depo
   funil de anúncios). Guardar os ids do Meta fica para depois.
 - **Lead em dobro:** se o destino do qualificado for um link `/r/` de campanha com "enviar no link"
   ligado, o Meta recebe dois Leads. A tela Instalar avisa.
-- **Site com CSP própria** precisa liberar `app.girumo.com.br`.
+- **Site com CSP própria** precisa liberar `www.girumo.com.br` em `script-src` e `frame-src`.
+- **Deep link sem o aplicativo:** no iPhone o Safari mostra um aviso de endereço inválido antes de cair no link
+  comum. É o mesmo comportamento da tela de entrada dos grupos, e dá para desligar por chat.
 - **LGPD:** aviso dentro da conversa antes do número, com a política de privacidade da loja.
