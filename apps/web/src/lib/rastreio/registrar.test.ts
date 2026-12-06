@@ -172,14 +172,26 @@ test("problema do Melhor Envio avisa a loja com o número certo", async () => {
 // --- sininho, com PostgREST falso ---
 type Chamada = { metodo: string; url: URL; corpo: unknown };
 const chamadas: Chamada[] = [];
+/** A busca responde por `jaTem`; o insert imita o índice único (tenant_id, href) de `rastreio_problema`. */
 let jaTem = false;
+const gravados = new Set<string>();
 const postgrest = createServer((req, res) => {
   let texto = "";
   req.on("data", (c) => (texto += c));
   req.on("end", () => {
-    chamadas.push({ metodo: req.method ?? "", url: new URL(req.url ?? "/", "http://postgrest.falso"), corpo: texto ? JSON.parse(texto) : null });
+    const corpo = texto ? JSON.parse(texto) : null;
+    chamadas.push({ metodo: req.method ?? "", url: new URL(req.url ?? "/", "http://postgrest.falso"), corpo });
     res.setHeader("Content-Type", "application/json");
-    if (req.method === "POST") { res.statusCode = 201; res.end(); return; }
+    if (req.method === "POST") {
+      const chave = `${corpo.tenant_id}|${corpo.href}`;
+      if (gravados.has(chave)) {
+        res.statusCode = 409;
+        res.end(JSON.stringify({ code: "23505", message: "duplicate key value violates unique constraint", details: null, hint: null }));
+        return;
+      }
+      gravados.add(chave);
+      res.statusCode = 201; res.end(); return;
+    }
     res.end(JSON.stringify(jaTem ? [{ id: "n1" }] : []));
   });
 });
@@ -193,7 +205,7 @@ after(() => { postgrest.close(); });
 test("o sininho do problema nasce uma vez por pedido, apontando para Entregas; o e-mail à loja sai depois dele", async () => {
   const emails: Array<{ args: unknown[]; chamadasAntes: number }> = [];
   const espiao = async (...args: [string, { id: string; numero: string }]) => { emails.push({ args, chamadasAntes: chamadas.length }); };
-  jaTem = false;
+  gravados.clear(); jaTem = false;
   assert.equal(await avisarLojaDoProblema("loja-a", { id: "ped-1", numero: "1042" }, { emailDoProblema: espiao }), true);
   assert.deepEqual(emails, [{ args: ["loja-a", { id: "ped-1", numero: "1042" }], chamadasAntes: 2 }]); // depois da busca e do insert
   const [busca, insert] = chamadas;
@@ -203,4 +215,32 @@ test("o sininho do problema nasce uma vez por pedido, apontando para Entregas; o
   assert.equal(await avisarLojaDoProblema("loja-a", { id: "ped-1", numero: "1042" }, { emailDoProblema: espiao }), false);
   assert.equal(chamadas.filter((c) => c.metodo === "POST").length, 0);
   assert.equal(emails.length, 1);
+});
+
+test("Yampi e Melhor Envio juntos no mesmo pedido: as duas buscas voltam vazias, o índice deixa um sininho e um e-mail", async () => {
+  const emails: unknown[] = [];
+  const espiao = async (...args: [string, { id: string; numero: string }]) => { emails.push(args); };
+  chamadas.length = 0; gravados.clear(); jaTem = false;
+  const r = await Promise.all([
+    avisarLojaDoProblema("loja-a", { id: "ped-2", numero: "1043" }, { emailDoProblema: espiao }),
+    avisarLojaDoProblema("loja-a", { id: "ped-2", numero: "1043" }, { emailDoProblema: espiao }),
+  ]);
+  assert.deepEqual([...r].sort(), [false, true]);
+  assert.equal(chamadas.filter((c) => c.metodo === "POST").length, 2);
+  assert.deepEqual([...gravados], ["loja-a|/painel/vendas/entregas?pedido=ped-2"]);
+  assert.equal(emails.length, 1);
+});
+
+test("problemas de pedidos diferentes, ao mesmo tempo, viram um sininho cada", async () => {
+  const emails: unknown[] = [];
+  const espiao = async (...args: [string, { id: string; numero: string }]) => { emails.push(args); };
+  gravados.clear(); jaTem = false;
+  const r = await Promise.all([
+    avisarLojaDoProblema("loja-a", { id: "ped-3", numero: "1044" }, { emailDoProblema: espiao }),
+    avisarLojaDoProblema("loja-a", { id: "ped-4", numero: "1045" }, { emailDoProblema: espiao }),
+    avisarLojaDoProblema("loja-b", { id: "ped-3", numero: "1044" }, { emailDoProblema: espiao }),
+  ]);
+  assert.deepEqual(r, [true, true, true]);
+  assert.equal(gravados.size, 3);
+  assert.equal(emails.length, 3);
 });
