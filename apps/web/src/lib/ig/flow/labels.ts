@@ -25,6 +25,8 @@ export function tituloDoBloco(node: FlowNode): string {
       return node.wait ? "Direct que pede resposta" : "Direct";
     case "invite":
       return "Convite pro grupo";
+    case "media":
+      return "Foto ou vídeo";
     case "tag":
       return "Etiqueta";
     case "handoff":
@@ -46,6 +48,8 @@ export function resumoDoBloco(node: FlowNode): string {
     case "message":
     case "invite":
       return node.text.trim() ? (node.text.length > 90 ? `${node.text.slice(0, 90)}…` : node.text) : "sem texto ainda";
+    case "media":
+      return node.mediaId ? node.name.trim() || (node.kind === "image" ? "Foto" : "Vídeo") : "sem arquivo ainda";
     case "tag": {
       const partes = [node.add.length ? `Põe: ${node.add.join(", ")}` : "", node.remove.length ? `Tira: ${node.remove.join(", ")}` : ""].filter(Boolean);
       return partes.length ? partes.join(" · ") : "sem etiqueta ainda";

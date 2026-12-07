@@ -1,12 +1,14 @@
 import "server-only";
 
-import { ZernioError, type ConversationMessageInput, type EnvioFeito, type PrivateReplyInput, type PublicReplyInput, type Transport, type ZernioAccount } from "./types";
+import { ZernioError, type ConversationMessageInput, type EnvioFeito, type MediaMessageInput, type PrivateReplyInput, type PublicReplyInput, type Transport, type ZernioAccount } from "./types";
 
 const BASE_URL = "https://zernio.com/api";
 /** A Zernio espera nosso 2xx em 5 s; o envio dela tem que caber antes disso. */
 const TIMEOUT_MS = 4_000;
+/** Foto e vídeo saem depois do ack: cabe o tempo de a Zernio baixar o arquivo (até 25 MB). */
+const TIMEOUT_DA_MIDIA_MS = 25_000;
 
-type Chamada = { method: "GET" | "POST" | "DELETE"; path: string; query?: Record<string, string>; body?: unknown; idempotencyKey?: string };
+type Chamada = { method: "GET" | "POST" | "DELETE"; path: string; query?: Record<string, string>; body?: unknown; idempotencyKey?: string; timeoutMs?: number };
 
 /** `data.messageId` do envio; qualquer outro formato de resposta vira `null`, nunca erro (a mensagem já saiu). */
 function idDaMensagem(r: unknown): EnvioFeito {
@@ -27,7 +29,7 @@ export function createZernioTransport(deps: { apiKey: string; fetchImpl?: typeof
     if (c.idempotencyKey) headers["Idempotency-Key"] = c.idempotencyKey;
     let res: Response;
     try {
-      res = await doFetch(url, { method: c.method, headers, body: c.body === undefined ? undefined : JSON.stringify(c.body), signal: AbortSignal.timeout(TIMEOUT_MS) });
+      res = await doFetch(url, { method: c.method, headers, body: c.body === undefined ? undefined : JSON.stringify(c.body), signal: AbortSignal.timeout(c.timeoutMs ?? TIMEOUT_MS) });
     } catch (e) {
       // Nunca inclui a URL nem a chave na mensagem.
       throw new ZernioError(0, "network_error", "network_error", null, e instanceof Error ? e.message : "rede");
@@ -86,6 +88,9 @@ export function createZernioTransport(deps: { apiKey: string; fetchImpl?: typeof
     async sendMessage(i: ConversationMessageInput) {
       // quickReplies: o formato do item não é documentado pela Zernio; { title, payload } é o mais provável (Meta quick_replies).
       return idDaMensagem(await call({ method: "POST", path: `v1/inbox/conversations/${seg(i.conversationId)}/messages`, body: { accountId: i.accountId, message: i.message, ...(i.buttons?.length ? { buttons: i.buttons } : {}), ...(i.quickReplies?.length ? { quickReplies: i.quickReplies } : {}) }, idempotencyKey: i.idempotencyKey }));
+    },
+    async sendMedia(i: MediaMessageInput) {
+      return idDaMensagem(await call({ method: "POST", path: `v1/inbox/conversations/${seg(i.conversationId)}/messages`, body: { accountId: i.accountId, attachmentUrl: i.attachmentUrl, attachmentType: i.attachmentType }, idempotencyKey: i.idempotencyKey, timeoutMs: TIMEOUT_DA_MIDIA_MS }));
     },
   };
 }

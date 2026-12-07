@@ -36,6 +36,9 @@ export type IssueCode =
   | "espera_longa"
   | "bloco_solto"
   | "botao_no_primeiro_direct"
+  | "midia_vazia"
+  | "midia_invalida"
+  | "midia_no_primeiro_direct"
   | "segundo_direct_sem_resposta"
   | "condicao_cedo"
   | "ciclo_sem_condicao"
@@ -116,7 +119,7 @@ export function validateFlow(def: FlowDef, ctx: ValidateContext): Issue[] {
     if (!alcancaveis.has(node.id)) add("bloco_solto", node.id, "Este bloco não está ligado ao fluxo.");
   }
   // O fluxo precisa mandar alguma coisa: o convite deixou de ser obrigatório (fluxo só de atendimento vale).
-  const mandaAlgo = (n: FlowDef["nodes"][number]) => n.type === "invite" || n.type === "message" || (n.type === "handoff" && n.text !== null);
+  const mandaAlgo = (n: FlowDef["nodes"][number]) => n.type === "invite" || n.type === "message" || n.type === "media" || (n.type === "handoff" && n.text !== null);
   if (!def.nodes.some((n) => mandaAlgo(n) && alcancaveis.has(n.id))) {
     add("sem_convite", null, "O fluxo não manda nada: acrescente uma mensagem ou o convite pro grupo.");
   }
@@ -140,6 +143,7 @@ export function validateFlow(def: FlowDef, ctx: ValidateContext): Issue[] {
       validateChoices(node, add);
       if (node.wait && (node.wait.minutes < 1 || node.wait.minutes > MAX_WAIT_MINUTES)) add("espera_longa", node.id, "A espera vai de 1 minuto a 23 horas.");
     }
+    if (node.type === "media" && !node.mediaId) add("midia_vazia", node.id, "Escolha a foto ou o vídeo deste bloco.");
     if (node.type === "tag") validateTag(node, add);
     if (node.type === "handoff") validateHandoff(node, add);
     if (node.type === "condition") validateCondition(node, add);
@@ -169,12 +173,13 @@ export function validateFlow(def: FlowDef, ctx: ValidateContext): Issue[] {
     if ((primeiro?.type === "message" || primeiro?.type === "invite") && (primeiro.button != null || (primeiro.type === "message" && !!primeiro.buttons?.length))) {
       add("botao_no_primeiro_direct", primeiro.id, "O primeiro direct depois de um comentário não pode ter botão: o Instagram recusa pra quem não segue a loja, e a recusa gasta o único direct do comentário.");
     }
+    if (primeiro?.type === "media") add("midia_no_primeiro_direct", primeiro.id, "O primeiro direct depois de um comentário só leva texto. Ponha a foto ou o vídeo depois de a pessoa responder.");
     for (const id of alcancavelSem(def, trigger.id, (e) => esperaResposta(def, e))) {
       if (id === trigger.id) continue;
       const node = def.nodes.find((n) => n.id === id);
       if (!node) continue;
       // O primeiro direct é o único permitido; já uma condição logo no começo continua errada.
-      const mandaDirect = node.type === "message" || node.type === "invite" || (node.type === "handoff" && node.text !== null);
+      const mandaDirect = node.type === "message" || node.type === "invite" || node.type === "media" || (node.type === "handoff" && node.text !== null);
       if (id === primeiroId && mandaDirect) continue;
       if (mandaDirect) {
         add("segundo_direct_sem_resposta", id, "Depois de um comentário só sai um direct. Este só pode vir depois de a pessoa responder.");
@@ -264,9 +269,9 @@ export type ChecklistItem = { chave: GrupoChave; rotulo: string; ok: boolean };
 
 const GRUPOS: { chave: GrupoChave; rotulo: string; codes: IssueCode[] }[] = [
   { chave: "palavras", rotulo: "Palavras que disparam", codes: ["sem_gatilho", "gatilhos_demais", "sem_palavra", "palavra_repetida", "palavra_em_uso", "qualquer_em_uso"] },
-  { chave: "textos", rotulo: "Texto de cada direct", codes: ["texto_vazio", "texto_longo", "botao_vazio", "botao_sem_espera", "botoes_invalidos", "escolhas_invalidas"] },
+  { chave: "textos", rotulo: "Texto de cada direct", codes: ["texto_vazio", "texto_longo", "botao_vazio", "botao_sem_espera", "botoes_invalidos", "escolhas_invalidas", "midia_vazia", "midia_invalida"] },
   { chave: "campanha", rotulo: "Campanha do convite", codes: ["sem_convite", "sem_campanha", "campanha_inexistente"] },
-  { chave: "regras", rotulo: "Regras do Instagram", codes: ["botao_no_primeiro_direct", "segundo_direct_sem_resposta", "condicao_cedo", "espera_longa", "fase_seguinte"] },
+  { chave: "regras", rotulo: "Regras do Instagram", codes: ["botao_no_primeiro_direct", "midia_no_primeiro_direct", "segundo_direct_sem_resposta", "condicao_cedo", "espera_longa", "fase_seguinte"] },
   { chave: "ligacoes", rotulo: "Blocos ligados", codes: ["bloco_solto", "ciclo_sem_condicao", "aresta_invalida", "id_duplicado", "campo_invalido", "etiqueta_invalida", "condicao_incompleta"] },
   { chave: "conta", rotulo: "Conta do Instagram conectada", codes: ["sem_conta"] },
 ];

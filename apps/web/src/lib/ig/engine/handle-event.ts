@@ -35,6 +35,10 @@ export type Ambiente = {
     retomarParado: (tenantId: string, id: string, updatedAt: string) => Promise<boolean>;
   };
   link: (tenantId: string, slug: string, ref: string) => Promise<string>;
+  /** O arquivo do bloco Foto ou vídeo, com link assinado e curto. */
+  midia: (tenantId: string, mediaId: string) => Promise<{ url: string; tipo: "image" | "video" } | null>;
+  /** O webhook pode responder já: o run ainda vai mandar foto ou vídeo. */
+  soltarAck?: () => void;
   /** A ficha da pessoa (`ig_contacts`). */
   contatos: Contatos;
   /** O índice das Conversas (`ig_conversations`) e seus eventos. */
@@ -383,6 +387,9 @@ function depsDoRun(tenantId: string, run: RunRow, contato: Contato, amb: Ambient
     now: amb.now,
     contato,
     link: (slug, ref) => amb.link(tenantId, slug, ref),
+    midia: (mediaId) => amb.midia(tenantId, mediaId),
+    soltarAck: amb.soltarAck,
+    esperar: (ms) => new Promise((ok) => setTimeout(ok, ms)),
     step: (nodeId, out) => amb.runs.passo(tenantId, { flowId: run.flow_id, runId: run.id, nodeId, out }),
   };
 }

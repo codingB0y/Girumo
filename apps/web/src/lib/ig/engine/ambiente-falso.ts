@@ -55,6 +55,7 @@ export function ambiente(opts: { falhar?: NonNullable<Parameters<typeof createFa
       passos: async () => opts.passos ?? [],
       retomarParado: async () => opts.parado ?? true,
     },
+    midia: async (_t, mediaId) => ({ url: `https://arquivos/${mediaId}`, tipo: "video" }),
     link: async (_t, slug, ref) => `https://app/r/${slug}?ig=${ref}`,
   };
   return { amb, chamadas, criados, patches, estados, buscas, reivindicacoes, fichas, indice, seguras };
