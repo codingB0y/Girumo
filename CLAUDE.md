@@ -196,6 +196,41 @@ sobrescreve a versão boa de `main` com uma antiga. Isso é regressão, não mer
 - **Draft não é estacionamento.** Pronto → tirar do draft e mergear. Não vai terminar
   hoje → dizer isso explicitamente ao encerrar, com o motivo.
 
+### Merge automático: o Claude mergeia sem perguntar
+
+Padrão pedido pelo Igor em **07/12/2026**, depois de um PR só de documentos ficar ~11 horas
+pronto e verde esperando um "pode mergear". Esta seção é a autorização permanente: não
+precisa de OK em cada sessão, e não é para entregar comando para outra pessoa rodar (em
+sessão na nuvem não existe terminal do lado de quem pediu).
+
+Mergear, sem perguntar, quando **tudo** isto for verdade:
+
+- o PR foi aberto pelo Claude para a tarefa da sessão (PR de outra pessoa: só a pedido);
+- todos os checks estão verdes no último commit (`verify`, `drift`, `advisors`, `e2e`,
+  `migrate-dev`) e não há conflito;
+- não há comentário de revisão aberto nem achado de segurança sem resposta.
+
+Como: squash e apagar a branch.
+
+- Sessão local: `gh pr merge <N> --squash --delete-branch --repo codingB0y/Girumo`
+- Sessão na nuvem (lá só `gh api` funciona):
+  `gh api -X PUT repos/codingB0y/Girumo/pulls/<N>/merge -f merge_method=squash -f sha=<head>`
+- CI ainda rodando e a sessão vai encerrar: ligar o auto-merge do GitHub em vez de esperar
+  (`gh pr merge <N> --auto --squash --delete-branch`; na nuvem,
+  `gh api -X PUT repos/codingB0y/Girumo/pulls/<N>/ccr/auto_merge -f merge_method=squash`).
+  A `main` exige os cinco checks, então ele só entra verde.
+
+O que continua pedindo OK antes: migração que apaga ou reescreve dado (`drop`, `delete`,
+`truncate`, troca de tipo de coluna). PR que mexe em auth, RLS ou permissão passa pela
+revisão de segurança antes; sem achado, mergeia. **Nunca** `--admin`, nunca com check
+vermelho, nunca pulando teste para ficar verde.
+
+Depois do merge: mover o card do quadro e, se o PR tinha migração, conferir o `migrate-prod`.
+Se o modo automático barrar o comando, dizer isso em uma linha e perguntar "posso mergear?";
+com o sim explícito ele passa. O `.claude/settings.json` deste repo é ignorado pelo git, então
+a regra de permissão que evita essa pergunta mora na configuração de cada máquina (e no
+script de setup do ambiente de nuvem).
+
 ### Escopo
 
 Um PR = uma coisa. Passou de ~10 arquivos, provavelmente são dois PRs.
