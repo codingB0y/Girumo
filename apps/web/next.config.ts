@@ -39,7 +39,8 @@ const securityHeaders = [
       "style-src 'self' 'unsafe-inline'",
       `img-src 'self' data: blob: https://*.supabase.co ${CDN_DOS_ANEXOS}`,
       // media-src não existia (caía no default-src 'self'): vídeo/áudio do Instagram e a prévia local (blob:) do envio.
-      `media-src 'self' blob: ${CDN_DOS_ANEXOS}`,
+      // https://*.supabase.co: o vídeo do bloco Foto ou vídeo, por link assinado do Storage da loja.
+      `media-src 'self' blob: https://*.supabase.co ${CDN_DOS_ANEXOS}`,
       "font-src 'self'",
       `connect-src 'self' https://*.supabase.co https://api.stripe.com wss://*.supabase.co ${SENTRY_CSP_HOST}`,
       // player.vimeo.com: vídeo real do bazar Mega Stock no case da /lp
