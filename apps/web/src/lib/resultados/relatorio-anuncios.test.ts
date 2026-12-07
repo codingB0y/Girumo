@@ -26,6 +26,22 @@ test("aceita o JSON que attribution_report devolve", () => {
   assert.equal(r.por_origem[1].origem, null);
 });
 
+test("segunda chave: pedidos_por_email vem no total e na linha; ausente (função de antes) continua valendo", () => {
+  const novo = {
+    ...VALIDO,
+    total: { ...VALIDO.total, pedidos_por_email: 1 },
+    linhas: VALIDO.linhas.map((l) => ({ ...l, pedidos_por_email: 0 })),
+  };
+  const r = lerRelatorioAnuncios(novo);
+  assert.equal(r.total.pedidos_por_email, 1);
+  assert.equal(r.linhas[0].pedidos_por_email, 0);
+  assert.equal(lerRelatorioAnuncios(VALIDO).total.pedidos_por_email, undefined);
+  assert.throws(
+    () => lerRelatorioAnuncios({ ...novo, total: { ...novo.total, pedidos_por_email: -1 } }),
+    /relatorio invalido: total\.pedidos_por_email/,
+  );
+});
+
 test("recusa nível desconhecido em vez de desenhar linha errada", () => {
   const ruim = { ...VALIDO, linhas: [{ ...VALIDO.linhas[0], nivel: "grupo" }] };
   assert.throws(() => lerRelatorioAnuncios(ruim), /relatorio invalido/);

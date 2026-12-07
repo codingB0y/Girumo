@@ -475,3 +475,14 @@ sobre os pedidos postados nos últimos 7 dias.
 - textos fixos do índice; `429` acima de 5/min ou 20/h por IP + loja
 - o token mostra um pedido só; token desconhecido → `404` com a busca
 - parar avisos só por `POST` (`303`); `GET` no `/parar` → `405` sem gravar; nunca escreve em `optouts`
+
+## Aba Anúncios: segunda chave do pedido (chat do site, PR 11) — 08/12/2026
+
+O pedido do Bling casa com o cadastro pelo telefone ou pelo e-mail em hash do contato do Bling
+(`attribution_report` e `attribution_people`, migração `20261208120000_funil_segunda_chave.sql`). Campos novos,
+opcionais no zod (somem enquanto a função antiga responde):
+
+- `GET /api/resultados/anuncios` → `relatorio.total.pedidos_por_email` e `relatorio.linhas[].pedidos_por_email`:
+  quantos dos `pedidos` só casaram pelo e-mail. Contam também em `pedidos`, `compradores` e `vendido`.
+- `GET /api/resultados/anuncios/pessoas` (sem `lista`) → `compradores[].casou_por`: `"telefone"` | `"email"`
+  (`email` quando nenhum pedido da pessoa por aquele anúncio casou pelo telefone). Nenhum hash nem e-mail sai.
