@@ -338,3 +338,53 @@ test("/chat não é superfície de nonce: o middleware não põe CSP no document
     assert.equal(surfaceForPath(p), null, p);
   }
 });
+
+/** Uma `source` do next.config como função de casar caminho, com o matcher do próprio Next. */
+function regra(fonte: string): (caminho: string) => boolean {
+  const casa = getPathMatch(fonte, { strict: true, removeUnnamedParams: true });
+  return (caminho) => casa(caminho) !== false;
+}
+
+const DO_CHAT = ["/chat/gw_0123456789abcdef", "/chat/x", "/chat/w.js", "/chat/c.js", "/chat/c.css"];
+
+test("o chat do site sai sem X-Frame-Options e sem a CSP estática; o resto do app continua com DENY", () => {
+  const global = regraGlobal();
+  for (const p of DO_CHAT) assert.equal(global(p), false, `${p} sairia com X-Frame-Options: DENY e com duas CSP`);
+  // `/chat` puro não é o chat (no domínio do lojista é slug de campanha): nada muda para ele.
+  for (const p of ["/chat", "/chats", "/chat-do-site", "/painel/chat-do-site", "/api/chat/sessao", "/painel", "/login", "/termos"]) {
+    assert.equal(global(p), true, `${p} ficou sem o DENY e sem a CSP estática`);
+  }
+  // A regra do chat: os headers de segurança, menos os dois que o documento decide por chat.
+  assert.match(NEXT_CONFIG, /source:\s*"\/chat\/:path\*",\s*headers:\s*headersDoChat/);
+  assert.match(
+    NEXT_CONFIG,
+    /const headersDoChat = securityHeaders\.filter\(\s*\(h\) => h\.key !== "X-Frame-Options" && h\.key !== "Content-Security-Policy",\s*\);/,
+  );
+  const doChat = regra("/chat/:path*");
+  for (const p of DO_CHAT) assert.equal(doChat(p), true, `${p} ficou sem nosniff, Referrer-Policy e HSTS`);
+  for (const p of ["/chats", "/chat-do-site", "/painel/chat/x", "/api/chat/sessao"]) assert.equal(doChat(p), false, p);
+  // `X-Frame-Options` só existe em dois lugares: a lista geral (DENY) e a prévia do editor (SAMEORIGIN).
+  assert.equal(NEXT_CONFIG.match(/key:\s*"X-Frame-Options"/g)?.length, 2);
+});
+
+test("o middleware não põe CSP no chat, e o next.config manda o chat para o www", () => {
+  // A CSP do documento sai do handler; uma entrada de /chat no matcher não teria o que fazer.
+  assert.equal(MIDDLEWARE.includes('"/chat/:path*"'), false);
+  assert.match(NEXT_CONFIG, /\.\.\.chatDomainRedirects\(\)/);
+});
+
+test("cache dos arquivos do widget: carregador 10 min, conversa um ano, cada um na sua regra", () => {
+  assert.match(NEXT_CONFIG, /\{ source: "\/chat\/w\.js", headers: cacheDoCarregador \}/);
+  assert.match(NEXT_CONFIG, /\{ source: "\/chat\/c\.js", headers: cacheDaConversa \}/);
+  assert.match(NEXT_CONFIG, /\{ source: "\/chat\/c\.css", headers: cacheDaConversa \}/);
+  assert.match(NEXT_CONFIG, /const cacheDoCarregador = \[\{ key: "Cache-Control", value: "public, max-age=600, stale-while-revalidate=86400" \}\];/);
+  assert.match(NEXT_CONFIG, /const cacheDaConversa = \[\{ key: "Cache-Control", value: "public, max-age=31536000, immutable" \}\];/);
+  // Cada regra casa só o seu arquivo (o ponto é literal, não "qualquer caractere").
+  const arquivos = ["/chat/w.js", "/chat/c.js", "/chat/c.css"];
+  for (const arquivo of arquivos) {
+    const casa = regra(arquivo);
+    for (const p of [...arquivos, "/chat/wxjs", "/chat/cxjs", "/chat/gw_0123456789abcdef", `${arquivo}/x`]) {
+      assert.equal(casa(p), p === arquivo, `${arquivo} x ${p}`);
+    }
+  }
+});

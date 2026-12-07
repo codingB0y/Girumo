@@ -42,6 +42,14 @@ export const LEGAL_PAGES = {
 } as const;
 
 /**
+ * Documento do chat do site (`/chat/<id>`, plano chat-do-site PR 4): abre sem sessão, dentro de um
+ * iframe no site do cliente. É a única família desta lista, e casa por formato: um segmento só
+ * depois de `/chat/`. `/chat` puro e `/chat/a/b` continuam no gate. Se o id existe, quem decide é o
+ * handler (`lib/chat/rota-publica.ts`), que responde 404.
+ */
+const DOCUMENTO_DO_CHAT = /^\/chat\/[^/]+$/;
+
+/**
  * Casa por caminho exato, não por prefixo.
  *
  * Prefixo abriria `/termos-secretos` e qualquer rota futura que comece igual —
@@ -49,7 +57,7 @@ export const LEGAL_PAGES = {
  * páginas e liberar uma família inteira delas por acidente.
  */
 export function isPublicPage(pathname: string): boolean {
-  return PUBLIC_PAGES.includes(pathname);
+  return PUBLIC_PAGES.includes(pathname) || DOCUMENTO_DO_CHAT.test(pathname);
 }
 
 /**

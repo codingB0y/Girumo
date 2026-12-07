@@ -214,6 +214,12 @@ export async function middleware(req: NextRequest) {
   // precisam abrir para quem ainda NÃO tem conta e para o robô de verificação
   // do Stripe; fora da lista o gate de auth responde 307 para o login, que foi
   // o estado até 26/08.
+  //
+  // O documento do chat do site (`/chat/<id>`) também sai por aqui: sem sessão e SEM CSP do
+  // middleware. A CSP dele sai do handler, porque o `frame-ancestors` muda por chat
+  // (lib/chat/rota-publica.ts). `/chat` não ganha entrada no `matcher`: os arquivos do widget
+  // (`/chat/w.js`, `c.js`, `c.css`) têm ponto no nome, são estáticos e não passam pelo middleware.
+  // No domínio do lojista `/chat/<id>` nem chega aqui: `customHostRoute` responde 404 lá em cima.
   if (isPublicPage(pathname)) return NextResponse.next();
   if (pathname === "/api/health") return NextResponse.next();
   if (pathname === "/api/billing/webhook") return NextResponse.next();
