@@ -502,3 +502,10 @@ casaram pelo e-mail" no funil, é só ler o campo. A tela de integração do sit
 ## Dívida
 - `mock-data.ts` agora só tem tipos → renomear p/ `types.ts` (atualizar imports).
 - File-store → Postgres. Ver TECH_DEBT.md.
+
+## HANDOFF → Frontend+UI: Chat do site, painel (PR 7, Parte 2) — 07/12/2026
+
+O contrato está em `API_CONTRACTS.md`, seção "Chat do site — painel (PR 7)". A Parte 2 do plano
+`docs/superpowers/plans/2026-12-06-chat-do-site-pr7-painel.md` liga a casca (`/api/chat-do-site/status`), o item
+de menu, a lista e a casca do editor. Os PRs 8, 9 e 10 trocam cada um o arquivo da sua aba
+(`components/painel/chat/aba-*.tsx`) e usam `useEditorDoChat` para ler e salvar.

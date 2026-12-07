@@ -578,3 +578,32 @@ opcionais no zod (somem enquanto a função antiga responde):
   quantos dos `pedidos` só casaram pelo e-mail. Contam também em `pedidos`, `compradores` e `vendido`.
 - `GET /api/resultados/anuncios/pessoas` (sem `lista`) → `compradores[].casou_por`: `"telefone"` | `"email"`
   (`email` quando nenhum pedido da pessoa por aquele anúncio casou pelo telefone). Nenhum hash nem e-mail sai.
+
+## Chat do site — painel (PR 7) — 07/12/2026
+
+Tipos em `lib/chat/painel.ts` (puro; a tela importa daqui). Guarda em `lib/chat/painel-api.ts`.
+
+**Todas as rotas `/api/chat-do-site/*`:** `allowEngine: false`, tenant sempre o da sessão. Ler: dono, administração
+e operação. Escrever: `campaign:edit`. A vendedora leva o 403 do mapa (`lib/auth/modulos.ts` não tem a rota). Loja
+sem `tenant_settings.chat_enabled` → `403 { error: "O Chat do site não está liberado para esta loja.", code:
+"chat_disabled" }`, menos em `status`. Id que não é uuid, que não existe ou de outra loja → `404 { error: "Chat não
+encontrado." }`. Erro: `{ error, code?, campo? }` (`ErroDoChat`). Respostas `cache-control: no-store`.
+
+- `GET /api/chat-do-site/status` → `200 { enabled: boolean }` (a casca pergunta para montar o menu).
+- `GET /api/chat-do-site` → `200 { chats: ResumoDoChat[] }`, do mais novo ao mais velho, no máximo 20. `numeros` é
+  `null` até o PR 10.
+- `POST /api/chat-do-site` `{ modelo: "pre-atendimento-atacado" | "simples" | "em-branco", nome?: string }` → `201
+  { id }`. `400 { campo: "modelo" | "nome" | "corpo" }`; `409 { code: "limite" }` com 20 chats; `429` acima de 10/min
+  por loja.
+- `GET /api/chat-do-site/[id]` → `200 { chat: ChatDoPainel, pendencias: Pendencia[] }` (pendências do rascunho salvo).
+- `PATCH /api/chat-do-site/[id]` `{ rev, nome?, rascunho?, aparencia?, ajustes?, dominios?, campaignId?, pausado? }`
+  (pelo menos um pedaço; chave desconhecida é 400) → `200 { rev }`.
+  - `400 { error, campo }`: `campo` é o caminho (`rascunho.nodes.2.text`, `aparencia.cores.topo`, `dominios.1`,
+    `campaignId`, `ajustes.destino.trackedLinkId`, `nome`, `rev`, `corpo`). O rascunho salva com pendência; só a
+    forma é cobrada.
+  - `dominios`: cada um por `normalizarDominio`, sem repetição, até 10. A resposta não devolve a lista normalizada:
+    quem quer ver o resultado relê o `GET`.
+  - `409 { code: "rev" }`: outra pessoa salvou; `409 { code: "nunca_publicado" }`: `pausado` em chat sem versão.
+  - `413` acima de 256 KB; `429` acima de 60/min por loja.
+- `DELETE /api/chat-do-site/[id]` → `200 { ok: true }`. Só rascunho nunca publicado; senão `409 { code: "publicado" }`.
+- `POST /api/admin/tenants/[id]/chat` `{ enabled }` → `200 { enabled }` (admin da Girumo; log `admin.chat.liberacao`).

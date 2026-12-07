@@ -4128,3 +4128,10 @@ update public.board_features set blocker = 'PR 7 em main: menu, lista e casca do
 7. **`NOME_PADRAO`**: o `POST` sem `nome` usa "Pré-atendimento atacado", "Chat simples" ou "Chat novo" (o índice só diz `nome?`).
 8. **Guia do Next:** `apps/web/node_modules/next/dist/docs/` não existe no Next 15.5.24 deste repo; as rotas e páginas seguem vizinhas de `main` (ver "Antes de começar").
 9. **Teste das rotas reusa `servirRastreio`** (`src/test/rastreio-painel-falso.ts`), que é genérico, em vez de um PostgREST falso novo.
+10. **`trackedLinkId` já vem como uuid no `ajustesSchema` de `main`** (`z.union([z.literal(""), z.uuid()])`). O zod
+    recusava antes da conferência do plano, com a mensagem dele. `lerPatchDoChat` troca a mensagem por
+    `TEXTO_DO_PATCH.link` quando o caminho do erro é `ajustes.destino.trackedLinkId`; a conferência do plano ficou
+    como defesa redundante. Contrato igual. (Execução da Parte 1, 07/12/2026.)
+11. **Teste de um arquivo com `[id]` no caminho:** `tsx --test "src/…/[id]/route.test.ts"` roda 0 testes sem falhar
+    (o Node lê `[id]` como glob). Rodar sem `--test`: `npx tsx --import ./src/test/server-only-shim.mjs
+    "src/app/api/chat-do-site/[id]/route.test.ts"`. O `npm test` (glob `src/**/*.test.ts`) pega o arquivo normalmente.
