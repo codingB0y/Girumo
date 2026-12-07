@@ -112,8 +112,8 @@ ganham plano quando a fase 1 estiver em `main`. A fase 4 (modelos de página) pe
 Ondas: **1 ∥ 2** → **3** → (**4 → 5 → 6**) **∥** (**7 → 8 ∥ 9**) → **10**. Os dois trilhos depois do 3 têm arquivos
 disjuntos, com uma exceção: `next.config.ts` (o PR 4 mexe em `headers()`/`redirects()`, o PR 9 em `frame-src` do
 painel). Quem mergear depois reconcilia. O **11** sai logo depois do **1** e corre em paralelo com todo o resto: só
-mexe nas funções do funil, em `lib/stores/site-captures.ts` e em `lib/bling` (é o segundo PR com migração e
-baseline; os outros não têm).
+mexe nas funções do funil, em `lib/stores/site-captures.ts` e em `lib/bling` (é o segundo PR com migração; a
+baseline não muda, porque o drift não olha corpo de função nem índice).
 
 Base sempre `main`. Um PR por plano. Nenhum PR liga `chat_enabled` em loja nenhuma: isso é o último passo da prova
 (PR 10), na piloto.
@@ -642,6 +642,8 @@ funil casa por qualquer um dos dois.
   `.eq("tenant_id", …)`.
 - Fica igual: entrada em grupo (`leads` só tem telefone), `ja_membro`, a janela de 7 dias da entrada, o descadastro.
 - Pedido sem contato do Bling, contato sem e-mail e cadastro sem `email_hash` continuam casando só por telefone.
+- Fechado no plano do PR 11: a lista "sem compra" da gaveta também olha o e-mail (quem comprou com outro telefone
+  sai do remarketing); a tela "Comprou" da integração do site (`situacao-do-cadastro.ts`) continua só por telefone.
 
 ### Painel (PRs 7 a 10)
 
@@ -783,4 +785,7 @@ instalar). `no_ar_verificado` só com a prova do plano do PR 10, colhida na hora
    em `chat_sessions` e `chat_flows` (como `site_captures` já tem). A alternativa é não ter policy, como no Rastreio:
    só o servidor lê.
 8. **Chat conta como "cadastro" na aba Anúncios** junto com o formulário do site até o filtro de fonte (PR 18).
-9. Cada plano fecha com as suas próprias "Decisões para conferir": textos dos modelos (PR 2), entre outras.
+9. **Mostrar no funil "N vendas casaram pelo e-mail"?** O total já vem na resposta (PR 11); hoje só a gaveta de
+   pessoas mostra a etiqueta `casou pelo e-mail`. E levar o e-mail também à tela "Comprou" da integração do site?
+10. Cada plano fecha com as suas próprias "Decisões para conferir": textos dos modelos (PR 2), robots e cache do
+    documento (PR 4), teto de tentativas do `concluir` (PR 3), entre outras.

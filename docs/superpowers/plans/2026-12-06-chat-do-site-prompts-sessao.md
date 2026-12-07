@@ -64,7 +64,7 @@ a spec. Se algo num plano não bater com o código de main, pare, diga o que nã
   conformidade com o índice e de qualidade entre tarefas. Paralelo só entre PRs com arquivos disjuntos e sem
   dependência: 1 com 2; depois do 3, o trilho 4 → 5 → 6 com o trilho 7 → 8/9 (atenção ao next.config.ts, que os
   PRs 4 e 9 tocam: quem mergear depois reconcilia). O PR 11 vai depois do 1, em paralelo com qualquer outro
-  (é o segundo com migração: refazer a baseline em cima do que estiver em main).
+  (é o segundo com migração; a baseline não muda, o plano explica por quê).
 - Worktree por PR a partir de origin/main (EnterWorktree, nome = branch do plano). Nunca checkout -b no checkout
   principal. node_modules por DUAS junctions (raiz e apps/web), como em "Ambiente do worktree" do índice do
   Rastreio; npm ci só se o node_modules do checkout principal estiver vazio. Não existe .env.local com credencial
