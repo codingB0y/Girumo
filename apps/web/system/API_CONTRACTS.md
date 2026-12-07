@@ -578,3 +578,24 @@ opcionais no zod (somem enquanto a função antiga responde):
   quantos dos `pedidos` só casaram pelo e-mail. Contam também em `pedidos`, `compradores` e `vendido`.
 - `GET /api/resultados/anuncios/pessoas` (sem `lista`) → `compradores[].casou_por`: `"telefone"` | `"email"`
   (`email` quando nenhum pedido da pessoa por aquele anúncio casou pelo telefone). Nenhum hash nem e-mail sai.
+
+## Chat do site: documento e widget (PR 4) — 07/12/2026
+
+`GET|HEAD /chat/[id]` (`lib/chat/rota-publica.ts`): o documento que o carregador põe num iframe no site do cliente.
+Também abre direto. Só nos hosts do Girumo, e só no `www` (`app.` e o apex respondem 308).
+
+- `200` publicado: HTML sem script nem estilo inline; `cache-control: public, max-age=0, s-maxage=60,
+  stale-while-revalidate=300`; `x-robots-tag: noindex`; CSP própria (`cspDoChat`), em que `frame-ancestors` são os
+  sites autorizados do chat (`allowed_domains`). Lista vazia = `'none'`. Sem `X-Frame-Options`.
+- `404` de corpo vazio: id fora do formato, chat que não existe, rascunho, pausado, loja sem `chat_enabled`, host de
+  lojista. Mesmo cache, `frame-ancestors 'none'`.
+- `?teste=<token>`: mostra o rascunho, `cache-control: private, no-store`, `frame-ancestors 'self'
+  https://app.girumo.com.br`. Token inválido, vencido, de outro chat ou que não é de teste → `404` (nunca o
+  publicado).
+- `503` de texto quando a store lança; `no-store`.
+- O bloco `gw-dados` (`DadosDoChat`, `lib/chat/tipos.ts`) leva roteiro, aparência e o token das rotas. Do destino
+  vai só o tipo: o número da vendedora e o link do grupo só saem no `concluir`.
+
+Arquivos do widget, estáticos em `public/chat/`, gerados por `npm run chat:build` e commitados: `/chat/w.js`
+(carregador, 10 min de cache) e `/chat/c.js` com `/chat/c.css` (conversa, um ano de cache, sempre pedidos com
+`?v=<VERSAO_DO_WIDGET>`). As mensagens entre os dois estão em `lib/chat/widget/mensagens.ts`.
