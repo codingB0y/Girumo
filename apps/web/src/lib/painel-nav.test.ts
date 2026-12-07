@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { Link2 } from "lucide-react";
+import { Link2, MessagesSquare } from "lucide-react";
 import type { Acesso } from "@/lib/auth/modulos";
 import {
   NAV_ALL,
@@ -194,7 +194,7 @@ test("dono e operador veem o menu de antes, sem Vendas", () => {
     assert.ok(!visiveis(acesso).includes("/painel/vendas"));
     assert.deepEqual(
       visiveis(acesso),
-      NAV_ALL.filter((i) => i.href !== "/painel/vendas" && i.href !== "/painel/vendas/entregas").map((i) => i.href),
+      NAV_ALL.filter((i) => i.href !== "/painel/vendas" && i.href !== "/painel/vendas/entregas" && i.href !== "/painel/chat-do-site").map((i) => i.href),
     );
     assert.equal(visivelNoMenu(item("/painel/instagram"), acesso, { instagram: false, recuperar: false, rastreio: false, chat: false }), false);
   }
@@ -350,4 +350,26 @@ test("linhaDoRecuperar: o Mais diz quantos esperam; desligado não diz nada", ()
   assert.deepEqual(linhaDoRecuperar({ enabled: true, precisaDeVoce: 0 }), { "/painel/recuperar": "Recuperar · ninguém esperando" });
   assert.deepEqual(linhaDoRecuperar({ enabled: true, precisaDeVoce: 1 }), { "/painel/recuperar": "Recuperar · 1 precisa de você" });
   assert.deepEqual(linhaDoRecuperar({ enabled: true, precisaDeVoce: 12 }), { "/painel/recuperar": "Recuperar · 12 precisam de você" });
+});
+
+test("Chat do site fica em Lotar logo depois do Link da bio, só com a liberação, fora das barras, e a vendedora não vê", () => {
+  const lotar = NAV_ALL.filter((i) => i.grupo === "lotar").map((i) => i.href);
+  assert.equal(lotar.indexOf("/painel/chat-do-site"), lotar.indexOf("/painel/link-da-bio") + 1);
+  const chat = item("/painel/chat-do-site");
+  assert.equal(chat.label, "Chat do site");
+  assert.equal(chat.icon, MessagesSquare);
+  assert.equal(chat.requer, "chat");
+  assert.equal(chat.modulo, undefined);
+  const ligado = { instagram: false, recuperar: false, rastreio: false, chat: true };
+  const desligado = { ...ligado, chat: false };
+  for (const acesso of [DONO, OPERADOR]) {
+    assert.equal(visivelNoMenu(chat, acesso, ligado), true);
+    assert.equal(visivelNoMenu(chat, acesso, desligado), false);
+    assert.equal(visivelNoMenu(chat, acesso, null), false);
+  }
+  assert.equal(visivelNoMenu(chat, VENDEDORA_POSTA, ligado), false);
+  for (const barra of [NAV_BARRA_DESKTOP, NAV_BARRA_ESQUERDA, NAV_BARRA_DIREITA, NAV_MOBILE_PRIMARY]) {
+    assert.ok(!barra.some((i) => i.href === "/painel/chat-do-site"));
+  }
+  assert.ok(!itensDaBarra(DONO, ligado).some((i) => i.href === "/painel/chat-do-site"));
 });
