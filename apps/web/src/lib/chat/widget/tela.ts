@@ -247,6 +247,8 @@ export function criarTela(raiz: HTMLElement, fixos: Fixos, acoes: Acoes): Tela {
   let fila: Promise<void> = Promise.resolve();
   let geracao = 0;
   let dicaAtual: HTMLElement | null = null;
+  /** A dica pedida antes de o fim estar desenhado (o desenho espera a fila): entra quando o fim aparece. */
+  let dicaPendente: string | null = null;
   let campoAtual = "";
 
   const rolar = (): void => {
@@ -297,6 +299,7 @@ export function criarTela(raiz: HTMLElement, fixos: Fixos, acoes: Acoes): Tela {
     acao.addEventListener("click", (e) => acoes.destino(e));
     caixa.appendChild(acao);
     dicaAtual = el("p", "gw-dica");
+    if (dicaPendente) dicaAtual.textContent = dicaPendente;
     caixa.appendChild(dicaAtual);
     if (fixos.horario) caixa.appendChild(el("p", "gw-dica", fixos.horario));
     depois.appendChild(caixa);
@@ -383,6 +386,7 @@ export function criarTela(raiz: HTMLElement, fixos: Fixos, acoes: Acoes): Tela {
         for (let k = 0; k < Math.min(v.barra.total, 12); k++) barra.appendChild(el("span", k < v.barra.cheios ? "gw-passo gw-cheio" : "gw-passo"));
       }
 
+      if (v.fase !== "qualificado") dicaPendente = null;
       const g = ++geracao;
       const continua = v.itens.length >= desenhados.length && desenhados.every((d, k) => mesmoItem(d, v.itens[k]));
       if (!continua) {
@@ -411,6 +415,7 @@ export function criarTela(raiz: HTMLElement, fixos: Fixos, acoes: Acoes): Tela {
     },
 
     dica(texto) {
+      dicaPendente = texto;
       if (dicaAtual) dicaAtual.textContent = texto || "";
     },
 
