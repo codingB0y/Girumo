@@ -57,6 +57,12 @@ const RATE_LIMITS: Record<string, number> = {
   // Retorno do OAuth do Melhor Envio: público e cada request consulta o banco. Quem conecta de
   // verdade faz UMA navegação, então 20 sobra. Sem esta linha o limite é fail-open.
   "/api/integracoes/melhor-envio/retorno": 20,
+  // Chat do site, por IP e por minuto. Aqui o IP é o da visita (não o de um servidor): 30 conversas
+  // novas, 120 passos e 10 conclusões sobram para uma pessoa e para um escritório atrás do mesmo NAT.
+  // Os tetos de verdade ficam no handler: por chat, por sessão e por pessoa.
+  "/api/chat/sessao": 30,
+  "/api/chat/passo": 120,
+  "/api/chat/concluir": 10,
   // Beacon de clique de saída (wa.me) na landing. Teto folgado porque é UM
   // request por clique e uma pessoa lendo a página clica poucas vezes; o
   // handler ainda aplica o seu próprio teto por IP.

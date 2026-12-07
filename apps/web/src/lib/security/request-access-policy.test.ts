@@ -191,6 +191,18 @@ test("retorno do OAuth do Bling entra sem sessão e com teto por IP, só no GET 
   assert.equal(classifyRequest("/api/integracoes/bling", "DELETE"), "user");
 });
 
+test("as três rotas do chat do site entram sem sessão e com teto, só no POST e só no path exato", () => {
+  for (const rota of ["sessao", "passo", "concluir"]) {
+    assert.equal(classifyRequest(`/api/chat/${rota}`, "POST"), "public-rate-limited");
+    assert.equal(classifyRequest(`/api/chat/${rota}`, "GET"), "user");
+    assert.equal(classifyRequest(`/api/chat/${rota}`, "DELETE"), "user");
+    assert.equal(classifyRequest(`/api/chat/${rota}/outra`, "POST"), "user");
+  }
+  // O prefixo NÃO abre a família: rota nova em /api/chat/ nasce atrás do gate de sessão.
+  assert.equal(classifyRequest("/api/chat", "POST"), "user");
+  assert.equal(classifyRequest("/api/chat/qualquer-outra", "POST"), "user");
+});
+
 // --- Estrutural: rota sem sessão com teto precisa do teto ------------------------------
 
 const METODOS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
