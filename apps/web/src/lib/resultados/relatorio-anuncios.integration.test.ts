@@ -227,7 +227,7 @@ test("regras da §1: crédito, janelas, já era membro, sem UTM, gasto e fora", 
 
   assert.deepEqual(r.total, {
     cadastros: 6, foram: 1, entraram: 3, ja_membros: 1,
-    compradores: 2, pedidos: 3, vendido: 1300, gasto: 190,
+    compradores: 2, pedidos: 3, pedidos_por_email: 0, vendido: 1300, gasto: 190,
   });
 
   const c1 = linha(r, "campanha", "C1");
