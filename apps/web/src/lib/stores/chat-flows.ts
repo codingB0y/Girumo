@@ -3,7 +3,9 @@ import "server-only";
 import { gerarIdPublico } from "@/lib/chat/id-publico";
 import { contagemDoRoteiro, MAX_CHATS_POR_LOJA, type ChatDoPainel, type ResumoDoChat, type SituacaoDoChat } from "@/lib/chat/painel";
 import { AJUSTES_PADRAO, APARENCIA_PADRAO, ID_PUBLICO_RE, ajustesSchema, aparenciaSchema, roteiroSchema } from "@/lib/chat/schema";
-import type { Ajustes, Aparencia, ChatFlow } from "@/lib/chat/tipos";
+import { mesmoRoteiro, pendenciasParaPublicar } from "@/lib/chat/publicar";
+import type { Ajustes, Aparencia, ChatFlow, Pendencia } from "@/lib/chat/tipos";
+import { podePublicar } from "@/lib/chat/validar";
 import { humanizeName } from "@/lib/email/invite-copy";
 import { lerPublicadaDaLoja } from "@/lib/stores/bio-pages";
 import { getOrganizationProfile } from "@/lib/stores/organization-profile";
@@ -376,4 +378,46 @@ export async function excluirChat(tenantId: string, id: string): Promise<boolean
     .select("id");
   if (error) throw new Error(error.message);
   return (data ?? []).length > 0;
+}
+
+// ---------------------------------------------------------------- publicar (PR 8)
+
+/** O que a rota `publicar` traduz em 200, 404, 409 e 422. */
+export type ResultadoDoPublicar =
+  | { tipo: "ok"; versao: number; rev: number; nova: boolean; publicId: string }
+  | { tipo: "nao_encontrado" }
+  | { tipo: "rev" }
+  | { tipo: "pendencias"; pendencias: Pendencia[] };
+
+/**
+ * Publicar (PR 8). A RPC `chat_publicar` (PR 1) não recebe `rev`: a trava é conferida aqui, antes da chamada,
+ * com o `rev` lido por `chatDaLoja`; a RPC grava `rev + 1`. Pendência de erro (roteiro ou ajustes) não chama
+ * a RPC. Rascunho igual à versão no ar também não: devolve a versão de agora com `nova: false`, sem gravar.
+ * Quem chama faz `esquecerChat(publicId)` só quando `nova` (a rota, como no `PATCH`).
+ */
+export async function publicarChat(tenantId: string, id: string, rev: number, por: string | null): Promise<ResultadoDoPublicar> {
+  const atual = await chatDaLoja(tenantId, id);
+  if (!atual) return { tipo: "nao_encontrado" };
+  if (atual.rev !== rev) return { tipo: "rev" };
+  const pendencias = pendenciasParaPublicar(atual);
+  if (!podePublicar(pendencias)) return { tipo: "pendencias", pendencias };
+  if (atual.versaoPublicada !== null) {
+    const noAr = await roteiroDaVersao(tenantId, id, atual.versaoPublicada);
+    if (noAr && mesmoRoteiro(noAr, atual.rascunho)) {
+      return { tipo: "ok", versao: atual.versaoPublicada, rev: atual.rev, nova: false, publicId: atual.publicId };
+    }
+  }
+  const { data, error } = await getSupabaseAdmin().rpc("chat_publicar", {
+    p_tenant: tenantId,
+    p_flow: id,
+    p_roteiro: atual.rascunho,
+    p_por: por,
+  });
+  if (error) {
+    if (error.message === "chat_nao_encontrado") return { tipo: "nao_encontrado" };
+    throw new Error(error.message);
+  }
+  const versao = Number(data);
+  if (!Number.isInteger(versao) || versao < 1) throw new Error(`chat_publicar devolveu ${String(data)}: chat ${id}`);
+  return { tipo: "ok", versao, rev: rev + 1, nova: true, publicId: atual.publicId };
 }
