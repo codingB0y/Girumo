@@ -222,6 +222,20 @@ test("PATCH fora do formato: 400 com o campo; corpo grande: 413; nada gravado", 
     { params: Promise.resolve({ id: CHAT }) },
   );
   assert.equal(declarado.status, 413);
+  const pedaco = new TextEncoder().encode("x".repeat(64 * 1024));
+  let enviados = 0;
+  const emPartes = new ReadableStream<Uint8Array>({
+    pull(c) {
+      if (enviados++ < 100) c.enqueue(pedaco);
+      else c.close();
+    },
+  });
+  const semTamanho = await PATCH(
+    new Request(url(CHAT), { method: "PATCH", headers: cabecalhos(), body: emPartes, duplex: "half" } as RequestInit),
+    { params: Promise.resolve({ id: CHAT }) },
+  );
+  assert.equal(semTamanho.status, 413);
+  assert.ok(enviados < 10, `leu ${enviados} partes`);
   assert.deepEqual(mundo.escritas(), []);
 });
 

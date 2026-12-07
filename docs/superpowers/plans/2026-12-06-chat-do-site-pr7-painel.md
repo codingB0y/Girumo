@@ -4135,3 +4135,6 @@ update public.board_features set blocker = 'PR 7 em main: menu, lista e casca do
 11. **Teste de um arquivo com `[id]` no caminho:** `tsx --test "src/…/[id]/route.test.ts"` roda 0 testes sem falhar
     (o Node lê `[id]` como glob). Rodar sem `--test`: `npx tsx --import ./src/test/server-only-shim.mjs
     "src/app/api/chat-do-site/[id]/route.test.ts"`. O `npm test` (glob `src/**/*.test.ts`) pega o arquivo normalmente.
+12. **Corpo do `PATCH` lido com teto** (revisões de código e de segurança da Parte 1): `content-length` acima de
+    `CORPO_MAX` é 413 sem ler; sem ele, a leitura usa `textoAte` (`lib/chat/api-publica.ts`, agora exportado) e para
+    ao passar de `CORPO_MAX`. Mesmo 413 e mesma mensagem do contrato.

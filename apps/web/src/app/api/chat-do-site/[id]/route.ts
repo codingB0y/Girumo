@@ -1,5 +1,6 @@
 import { TEXTO_DO_ERRO_DO_CHAT, type RespostaDoChat, type RespostaDoPatchDoChat } from "@/lib/chat/painel";
 import { falhou, idDoChat, limiteDaLoja, lojaDoChatNoPainel, recusa, resposta } from "@/lib/chat/painel-api";
+import { textoAte } from "@/lib/chat/api-publica";
 import { CORPO_MAX, lerPatchDoChat, linkDoDestino, TEXTO_DO_PATCH } from "@/lib/chat/painel-patch";
 import { pendenciasDoRoteiro } from "@/lib/chat/validar";
 import { getCampaignGroupById } from "@/lib/stores/campaign-groups";
@@ -58,8 +59,9 @@ export async function PATCH(req: Request, { params }: Contexto): Promise<Respons
 
   const declarado = Number(req.headers.get("content-length"));
   if (Number.isFinite(declarado) && declarado > CORPO_MAX) return recusa("Pedido grande demais.", 413);
-  const bruto = await req.text();
-  if (Buffer.byteLength(bruto, "utf8") > CORPO_MAX) return recusa("Pedido grande demais.", 413);
+  // Sem `content-length` (corpo em partes) a leitura para ao passar de `CORPO_MAX`.
+  const bruto = await textoAte(req, CORPO_MAX);
+  if (bruto === null) return recusa("Pedido grande demais.", 413);
   const lido = lerPatchDoChat(lerJson(bruto));
   if (!lido.ok) return recusa(lido.error, 400, { campo: lido.campo });
   const { rev, pausado, ...pedacos } = lido.patch;
