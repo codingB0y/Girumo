@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import os
 import re
 from contextlib import asynccontextmanager
@@ -96,7 +97,7 @@ async def insert_batch(texts: list[str], ids: list[str], file_paths: list[str]):
         await rag.ainsert(texts, ids=ids, file_paths=file_paths)
 
 
-async def purge_stale_records(file_paths: list[str]) -> dict[str, int]:
+async def purge_stale_records(file_paths: list[str], include_processed: bool = False) -> dict[str, int]:
     """Remove stale doc_status records (original + duplicate stragglers) for
     the given flattened file_paths, so a retry isn't blocked by LightRAG's
     filename-basename dedup (which matches on ANY existing record for that
@@ -105,8 +106,10 @@ async def purge_stale_records(file_paths: list[str]) -> dict[str, int]:
     only removes the "doc-*" original and leaves "dup-*"/"error-*" stragglers
     behind, which still trip the same dedup check on the next attempt.
 
-    Deliberately excludes PROCESSED docs: --retry-failed is meant to unblock
-    files that never finished, not wipe out and re-embed work that already
+    `include_processed` is for files whose content changed: the dedup also blocks
+    the new version of a PROCESSED doc, and the graph silently keeps the old one
+    (07/12/2026: CLAUDE.md and DECISIONS.md among others). Never use it on
+    unchanged files: that wipes out and re-embeds work that already
     succeeded (which happened here once — a --retry-failed run on the FULL
     file list purged 40 already-processed docs' entities/relations/chunks
     along with the genuinely failed ones, wasting a day's embedding quota
@@ -118,9 +121,10 @@ async def purge_stale_records(file_paths: list[str]) -> dict[str, int]:
     rag = await get_rag()
     target_paths = set(file_paths)
 
-    all_docs = await rag.doc_status.get_docs_by_statuses(
-        [DocStatus.FAILED, DocStatus.PENDING, DocStatus.PROCESSING]
-    )
+    statuses = [DocStatus.FAILED, DocStatus.PENDING, DocStatus.PROCESSING]
+    if include_processed:
+        statuses.append(DocStatus.PROCESSED)
+    all_docs = await rag.doc_status.get_docs_by_statuses(statuses)
     matching_ids = [
         doc_id
         for doc_id, doc in all_docs.items()
@@ -131,8 +135,10 @@ async def purge_stale_records(file_paths: list[str]) -> dict[str, int]:
     for doc_id in matching_ids:
         if doc_id.startswith("doc-"):
             result = await rag.adelete_by_doc_id(doc_id, delete_llm_cache=True)
-            if getattr(result, "status", None) in ("success", "not_found"):
-                deleted += 1
+            # Sem apagar, o dedupe barra o insert e o doc velho conta como `processed`.
+            if getattr(result, "status", None) not in ("success", "not_found"):
+                raise RuntimeError(f"nao apagou {doc_id}: {getattr(result, 'message', result)}")
+            deleted += 1
         else:
             # "dup-*"/"error-*" markers never had chunks/entities/vectors —
             # a plain doc_status delete is enough, no adelete_by_doc_id needed.
@@ -144,6 +150,9 @@ async def purge_stale_records(file_paths: list[str]) -> dict[str, int]:
 
 async def insert_text(text: str, source: str):
     rag = await get_rag()
+    # O dedupe e pelo nome da fonte: a 2a decisao do dia com o mesmo `--source` era
+    # descartada sem erro (08/11/2026). O hash do texto deixa cada uma com o seu nome.
+    source = f"{source}-{hashlib.sha1(text.encode('utf-8')).hexdigest()[:8]}"
     async with _only_docs(rag, ()):
         await rag.ainsert(text, file_paths=[source])
 

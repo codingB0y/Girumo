@@ -158,7 +158,7 @@ async def run_index(
     done = 0
     for start in range(0, total, BATCH_SIZE):
         batch = target_files[start:start + BATCH_SIZE]
-        ok, attempted = await _index_batch(batch, retry_failed)
+        ok, attempted = await _index_batch(batch, retry_failed, changed_only=not full)
         done += ok
         console.print(f"[{start + len(batch)}/{total}] {ok}/{attempted} processed")
         if ok < attempted:
@@ -175,7 +175,7 @@ async def run_index(
 BATCH_SIZE = int(os.environ.get("LIGHTRAG_BATCH_SIZE", "1"))
 
 
-async def _index_batch(batch: "list[Path]", retry_failed: bool) -> "tuple[int, int]":
+async def _index_batch(batch: "list[Path]", retry_failed: bool, changed_only: bool) -> "tuple[int, int]":
     """Indexa um lote e grava no manifest so o que terminou `processed`. Devolve (ok, tentados)."""
     manifest = load_manifest()
 
@@ -199,7 +199,8 @@ async def _index_batch(batch: "list[Path]", retry_failed: bool) -> "tuple[int, i
         pending_hashes[ids[-1]] = (rel_str, file_hash(path))
 
     if retry_failed:
-        purge_result = await rag_mod.purge_stale_records(file_paths)
+        # No incremental, todo arquivo do plano e novo ou mudou: a versao antiga sai.
+        purge_result = await rag_mod.purge_stale_records(file_paths, include_processed=changed_only)
         console.print(
             f"[yellow]Purged {purge_result['deleted']}/{purge_result['matched']} "
             f"stale doc_status record(s) (originals + duplicate stragglers) "
