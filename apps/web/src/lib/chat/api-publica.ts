@@ -5,15 +5,30 @@ import { randomUUID } from "node:crypto";
 import { after } from "next/server";
 import { z } from "zod";
 
+import { firstForwardedIp } from "@/lib/campaigns/meta-capi";
+import { validarCampo } from "@/lib/chat/campos";
 import { origemAutorizada } from "@/lib/chat/dominios";
-import { enviarLeadDoChat } from "@/lib/chat/lead-meta";
+import { enviarLeadDoChat, type LeadDoChat } from "@/lib/chat/lead-meta";
 import { andar } from "@/lib/chat/motor";
+import { montarResumo } from "@/lib/chat/resumo";
 import { ID_PUBLICO_RE } from "@/lib/chat/schema";
-import type { Andamento, ChatFlow, OrigemDaVisita } from "@/lib/chat/tipos";
+import type { Andamento, ChatFlow, NoFim, OrigemDaVisita, Resumo } from "@/lib/chat/tipos";
 import { lerToken } from "@/lib/chat/token";
+import { redirectDoCadastro } from "@/lib/integracoes/redirect-do-cadastro";
+import { whatsappSendLinks } from "@/lib/links/deep-link";
+import { sha256Hex } from "@/lib/meta/dados-do-cliente";
+import { hashIp } from "@/lib/pages/analytics";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import { chatDaSessao, chatParaTeste, chatPublicado, roteiroDaVersao, type ChatPublicado } from "@/lib/stores/chat-flows";
-import { abrirSessao, concluirSessao, lerSessao, marcarEvento, registrarPasso, type SessaoDoChat } from "@/lib/stores/chat-sessions";
+import {
+  abrirSessao,
+  concluirSessao,
+  ErroDeConclusao,
+  lerSessao,
+  marcarEvento,
+  registrarPasso,
+  type SessaoDoChat,
+} from "@/lib/stores/chat-sessions";
 import { getCustomDomain } from "@/lib/stores/custom-domains";
 import { getTrackedLinkById } from "@/lib/stores/tracked-links";
 import { USE_SUPABASE } from "@/lib/stores/use-supabase";
@@ -379,5 +394,272 @@ export async function passo(req: Request, deps: DepsDoChat = DEPS): Promise<Resp
     return resposta({ estado: fechada?.estado ?? agora.estado });
   } catch (e) {
     return falha("passo", e);
+  }
+}
+
+// --- POST /api/chat/concluir --------------------------------------------------------------------
+
+const corpoDoConcluir = z.strictObject({
+  sessao: sessaoId,
+  escolhas: escolhasSchema,
+  /** O único lugar onde valor de campo é aceito. `""` quer dizer "pulou" e só vale em campo opcional. */
+  campos: z.record(id, z.string().max(500)).refine((c) => Object.keys(c).length <= MAX_RESPOSTAS),
+  /** Só no pedido de teste, que não tem sessão para dizer qual é o chat. */
+  token: z.string().min(1).max(512).optional(),
+});
+
+type Qualificado = {
+  tipo: "qualificado";
+  caminho: Caminho;
+  fim: NoFim;
+  /** E.164, como `validarCampo` devolve. */
+  whatsapp: string;
+  /** O nó do campo de WhatsApp: é ele que vai no 422 se o banco recusar o número. */
+  noDoWhatsapp: string;
+  /** Só em memória (resumo e Meta). O banco recebe o hash. */
+  email: string | null;
+  /** Ids dos campos com valor. Campo opcional pulado fica fora: é o `p_preenchidos` da RPC. */
+  preenchidos: string[];
+  /** O que vai para `site_captures.fields`: nome e textos livres. Do e-mail, só a marca de que veio. */
+  campos: { nome?: string; textos?: Record<string, string>; email?: true };
+  resumo: Resumo;
+};
+
+type Fechamento =
+  | { tipo: "recusado"; resposta: Response }
+  | { tipo: "desqualificado"; caminho: Caminho; fim: NoFim }
+  | Qualificado;
+
+/**
+ * Refaz o caminho com os valores e decide. Os valores só são conferidos, e só saem daqui, quando o
+ * caminho refeito chega num fim qualificado: quem desqualifica não deixa nome nem número em lugar nenhum.
+ */
+function fechar(roteiro: ChatFlow, escolhas: Record<string, string>, valores: Record<string, string>, contexto: string | null): Fechamento {
+  const dados = semPrototipo(valores);
+  const caminho = refazer(roteiro, escolhas, dados);
+  const a = caminho.andamento;
+  // Opção que não existe, campo obrigatório sem valor, roteiro quebrado: o caminho não chega num fim.
+  if (a.tipo !== "fim") return { tipo: "recusado", resposta: erro("incompleto", 409) };
+  if (a.no.result === "desqualificado") return { tipo: "desqualificado", caminho, fim: a.no };
+
+  const nos = new Map(roteiro.nodes.map((n) => [n.id, n]));
+  const validos: Record<string, string> = {};
+  const preenchidos: string[] = [];
+  const textos: Record<string, string> = {};
+  let whatsapp: string | null = null;
+  let noDoWhatsapp = "";
+  let email: string | null = null;
+  let nome: string | null = null;
+  for (const noId of a.trilha) {
+    const no = nos.get(noId);
+    if (no?.type !== "campo") continue;
+    const bruto = dados[noId] ?? "";
+    if (bruto === "") {
+      // Vazio é "pulou", e só vale em campo opcional (nunca no WhatsApp): nada é guardado.
+      if (no.opcional === true && no.field !== "whatsapp") continue;
+      return { tipo: "recusado", resposta: erro("incompleto", 409) };
+    }
+    const conferido = validarCampo(no.field, bruto);
+    if (!conferido.ok) return { tipo: "recusado", resposta: erro("campo", 422, { no: noId, motivo: conferido.motivo }) };
+    validos[noId] = conferido.valor;
+    preenchidos.push(noId);
+    if (no.field === "whatsapp") {
+      whatsapp = conferido.valor;
+      noDoWhatsapp = noId;
+    } else if (no.field === "email") email = conferido.valor;
+    else if (no.field === "nome") nome = conferido.valor;
+    else textos[noId] = conferido.valor;
+  }
+  // Fim qualificado sem campo de WhatsApp no caminho: a publicação barra, mas quem decide é o servidor.
+  if (!whatsapp) return { tipo: "recusado", resposta: erro("incompleto", 409) };
+
+  return {
+    tipo: "qualificado",
+    caminho,
+    fim: a.no,
+    whatsapp,
+    noDoWhatsapp,
+    email,
+    preenchidos,
+    campos: {
+      ...(nome ? { nome } : {}),
+      ...(Object.keys(textos).length > 0 ? { textos } : {}),
+      ...(email ? { email: true as const } : {}),
+    },
+    resumo: montarResumo(roteiro, a.trilha, { escolhas: caminho.escolhas, campos: validos }, a.no, contexto),
+  };
+}
+
+type DestinoDaResposta =
+  | { tipo: "whatsapp"; https: string; deep: string | null }
+  | { tipo: "grupo"; https: string; deep: null }
+  | { tipo: "mensagem" };
+
+type LinkDoGrupo = Awaited<ReturnType<DepsDoChat["linkDoGrupo"]>>;
+
+/**
+ * O link do destino `grupo`, procurado com a loja DO CHAT. Destino que não é grupo → `null`. O rascunho
+ * aceita `trackedLinkId` vazio (o lojista escolhe o tipo e preenche depois): sem uuid, nem consulta.
+ */
+async function linkDoDestino(chat: ChatPublicado, deps: DepsDoChat): Promise<LinkDoGrupo> {
+  const d = chat.ajustes.destino;
+  return d.tipo === "grupo" && UUID.test(d.trackedLinkId) ? deps.linkDoGrupo(chat.tenantId, d.trackedLinkId) : null;
+}
+
+/**
+ * Para onde a pessoa vai. É a única função deste arquivo que lê o número da vendedora e o link do
+ * grupo, e só é chamada com o caminho qualificado. Destino que não dá para montar cai em `mensagem`:
+ * a pessoa já é cadastro e vê a mensagem do fim.
+ */
+function destinoDaResposta(chat: ChatPublicado, resumo: Resumo, link: LinkDoGrupo, captureId: string | null): DestinoDaResposta {
+  const d = chat.ajustes.destino;
+  if (d.tipo === "whatsapp") {
+    const links = whatsappSendLinks(d.numero, resumo.texto);
+    if (links) return { tipo: "whatsapp", https: links.https, deep: chat.ajustes.deepLink ? links.deep : null };
+    console.warn(`[chat] ${chat.tenantId}: chat ${chat.id} com número de destino inválido`);
+    return { tipo: "mensagem" };
+  }
+  if (d.tipo === "grupo") {
+    if (link) {
+      // O mesmo link que o cadastro do site devolve: domínio da loja se ativo, `cid` para o /r/ amarrar o clique.
+      const url = new URL(redirectDoCadastro({ dominioAtivo: link.dominioAtivo, slug: link.slug, captureId: captureId ?? SESSAO_DE_TESTE }));
+      // Sem cadastro para amarrar ao clique: teste, ou cadastro apagado depois da conclusão.
+      if (!captureId) url.searchParams.delete("cid");
+      return { tipo: "grupo", https: url.toString(), deep: null };
+    }
+    console.warn(`[chat] ${chat.tenantId}: chat ${chat.id} com link de grupo que não é desta loja`);
+    return { tipo: "mensagem" };
+  }
+  return { tipo: "mensagem" };
+}
+
+function respostaQualificada(q: Qualificado, evento: string, destino: DestinoDaResposta): Response {
+  return resposta({
+    estado: "qualificado",
+    evento,
+    etiqueta: q.fim.tag ?? null,
+    codigo: q.fim.code ?? null,
+    resumo: q.resumo.linhas,
+    destino,
+  });
+}
+
+/** O Lead do servidor, depois da resposta. Falha aqui, do Meta ou do agendamento, nunca chega na visita. */
+function agendarLead(lead: LeadDoChat, deps: DepsDoChat): void {
+  try {
+    deps.depois(async () => {
+      try {
+        await deps.enviarLead(lead);
+      } catch (e) {
+        console.warn(`[chat/capi] ${lead.tenantId}: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    });
+  } catch (e) {
+    console.warn(`[chat/capi] ${lead.tenantId}: Lead não agendado: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
+/** `concluir` de teste: anda no RASCUNHO, devolve destino e resumo, não grava e não chama o Meta. */
+async function concluirTeste(c: z.infer<typeof corpoDoConcluir>, deps: DepsDoChat): Promise<Response> {
+  const token = c.token ? deps.lerToken(c.token, deps.agora()) : null;
+  if (!token?.teste) return erro("token", 401);
+  const chat = await deps.chatParaTeste(token.chat);
+  if (!chat) return erro("chat", 404);
+  const f = fechar(chat.roteiro, c.escolhas, c.campos, null);
+  if (f.tipo === "recusado") return f.resposta;
+  if (f.tipo === "desqualificado") return resposta({ estado: "desqualificado" });
+  return respostaQualificada(f, SESSAO_DE_TESTE, destinoDaResposta(chat, f.resumo, await linkDoDestino(chat, deps), null));
+}
+
+/**
+ * O único pedido com dado pessoal. Refaz o caminho com os valores; só o fim qualificado vira cadastro
+ * (RPC `chat_concluir`), devolve o destino e agenda o Lead. Repetir devolve a mesma resposta: a RPC
+ * devolve o mesmo cadastro com `novo = false` (ou nulo, se ele foi apagado) e o Meta não é chamado de novo.
+ */
+export async function concluir(req: Request, deps: DepsDoChat = DEPS): Promise<Response> {
+  const barrado = barrar(req, deps);
+  if (barrado) return barrado;
+  try {
+    const lido = await lerCorpo(req, corpoDoConcluir);
+    if (!lido.ok) return lido.resposta;
+    const c = lido.corpo;
+    if (c.sessao === SESSAO_DE_TESTE) return await concluirTeste(c, deps);
+    if (c.token !== undefined) return erro("corpo", 400);
+
+    const s = await deps.lerSessao(c.sessao);
+    if (!s) return erro("sessao", 404);
+    // O IP entra na chave em hash; o teto é por pessoa e por chat.
+    if (await deps.limitar(`chat-concluir:${hashIp(req) ?? "sem-ip"}:${s.flowId}`, 5, 600_000)) return erro("limite", 429);
+    // Fechou desqualificada: não reabre, e o corpo (com nome e número) é descartado.
+    if (s.estado === "desqualificado") return resposta({ estado: "desqualificado" });
+
+    const achado = await chatERoteiro(s, deps);
+    if (!achado) return erro("chat", 404);
+    const { chat, roteiro } = achado;
+    const f = fechar(roteiro, c.escolhas, c.campos, s.contexto);
+    if (f.tipo === "recusado") return f.resposta;
+    if (f.tipo === "desqualificado") {
+      // O caminho refeito desqualifica: fecha a sessão sem os valores. Nada de cadastro, Meta ou número.
+      if (s.estado === "aberta") {
+        await deps.registrarPasso(s.tenantId, s.id, {
+          estado: "desqualificado",
+          escolhas: f.caminho.escolhas,
+          preenchidos: f.caminho.preenchidos,
+          ultimoNo: f.fim.id,
+          fim: f.fim.id,
+          motivo: f.fim.name,
+        });
+      }
+      return resposta({ estado: "desqualificado" });
+    }
+
+    const link = await linkDoDestino(chat, deps);
+    let gravado: { captureId: string | null; novo: boolean };
+    try {
+      gravado = await deps.concluirSessao(s.tenantId, s.id, {
+        whatsapp: f.whatsapp,
+        emailHash: f.email ? sha256Hex(f.email) : null,
+        campos: f.campos,
+        escolhas: f.caminho.escolhas,
+        preenchidos: f.preenchidos,
+        fim: f.fim.id,
+        etiqueta: f.fim.tag ?? null,
+        codigo: f.fim.code ?? null,
+        trackedLinkId: link?.id ?? null,
+      });
+    } catch (e) {
+      if (!(e instanceof ErroDeConclusao)) throw e;
+      // A sessão fechou desqualificada (ou sumiu) entre a leitura e a gravação.
+      if (e.motivo === "sessao_desqualificada") return resposta({ estado: "desqualificado" });
+      if (e.motivo === "sessao_nao_encontrada") return erro("sessao", 404);
+      // `whatsapp_invalido`: o banco não tirou chave de telefone de um número que `validarCampo` aceitou.
+      return erro("campo", 422, { no: f.noDoWhatsapp, motivo: "formato" });
+    }
+
+    // Lead no Meta: só no primeiro concluir (quem diz é a RPC) e só depois da resposta. IP e user-agent
+    // são os deste pedido, usados na hora e nunca gravados.
+    if (gravado.novo && chat.ajustes.pixel.servidor) {
+      agendarLead(
+        {
+          tenantId: s.tenantId,
+          sessaoId: s.id,
+          campaignId: chat.campaignId,
+          eventId: s.eventId,
+          quando: deps.agora(),
+          whatsapp: f.whatsapp,
+          email: f.email,
+          fbc: s.origem.fbc,
+          fbp: s.origem.fbp,
+          pagina: s.origem.pagina,
+          ip: firstForwardedIp(req.headers.get("x-forwarded-for")),
+          userAgent: req.headers.get("user-agent") ?? "",
+          etiqueta: f.fim.tag ?? null,
+        },
+        deps,
+      );
+    }
+    return respostaQualificada(f, s.eventId, destinoDaResposta(chat, f.resumo, link, gravado.captureId));
+  } catch (e) {
+    return falha("concluir", e);
   }
 }

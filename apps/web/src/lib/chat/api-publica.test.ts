@@ -1,13 +1,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { validarCampo } from "@/lib/chat/campos";
+import { andar } from "@/lib/chat/motor";
+import { montarResumo } from "@/lib/chat/resumo";
 import { AJUSTES_PADRAO, APARENCIA_PADRAO } from "@/lib/chat/schema";
-import type { ChatFlow } from "@/lib/chat/tipos";
+import type { Ajustes, ChatFlow, Resumo } from "@/lib/chat/tipos";
 import type { TokenDoChat } from "@/lib/chat/token";
+import { whatsappSendLinks } from "@/lib/links/deep-link";
+import { sha256Hex } from "@/lib/meta/dados-do-cliente";
+import { hashIp } from "@/lib/pages/analytics";
 import type { ChatPublicado } from "@/lib/stores/chat-flows";
-import type { SessaoDoChat } from "@/lib/stores/chat-sessions";
+import { ErroDeConclusao, type SessaoDoChat } from "@/lib/stores/chat-sessions";
 
-import { abrir, passo, type DepsDoChat } from "./api-publica";
+import { abrir, concluir, passo, type DepsDoChat } from "./api-publica";
 
 // As três funções rodam com dublês no lugar do banco, do teto, do relógio e do Meta: o que se prova
 // aqui é a ordem das conferências e o que cada pedido grava (ou deixa de gravar).
@@ -680,4 +686,551 @@ test("passo: erro do banco vira 500 e o log leva só a rota e o erro", async (t)
     erros.mock.calls.map((c) => c.arguments),
     [["[chat] passo: banco fora do ar"]],
   );
+});
+
+// --- POST /api/chat/concluir --------------------------------------------------------------------
+
+const LINK = "88888888-8888-4888-8888-888888888888";
+const NOME = "Ana Souza";
+const ZAP = "(11) 91111-1111";
+/** O que o concluir recebe de quem respondeu "revenda" e deixou nome e WhatsApp. */
+const FINAL = { sessao: SESSAO, escolhas: { perfil: "revenda" }, campos: { nome: NOME, zap: ZAP } };
+
+/** Dublês com a sessão no banco e o chat com os ajustes trocados. */
+function paraConcluir(ajustes: Partial<Ajustes> = {}, troca: Partial<DepsDoChat> = {}, s: SessaoDoChat | null = sessao(), roteiro: ChatFlow = ROTEIRO) {
+  const chat: ChatPublicado = { ...CHAT, roteiro, ajustes: { ...CHAT.ajustes, ...ajustes } };
+  const d = comSessao(s, {
+    chatDaSessao: async (tenantId, flowId) => {
+      d.chamadas.push(["chatDaSessao", tenantId, flowId]);
+      return tenantId === LOJA && flowId === CHAT_ID ? chat : null;
+    },
+    chatParaTeste: async (publicId) => {
+      d.chamadas.push(["chatParaTeste", publicId]);
+      return publicId === PUBLICO ? { ...chat, versao: 0, roteiro: RASCUNHO } : null;
+    },
+    ...troca,
+  });
+  return d;
+}
+
+/**
+ * O que o servidor tem de montar, calculado com as mesmas funções puras do PR 2: o teste não fixa o
+ * texto do resumo nem o formato do número, só confere que a rota usa o caminho e os valores certos.
+ */
+function esperado(roteiro: ChatFlow, escolhas: Record<string, string>, brutos: Record<string, string>, contexto: string | null) {
+  const validos: Record<string, string> = {};
+  for (const [noId, bruto] of Object.entries(brutos)) {
+    if (bruto === "") continue; // campo opcional pulado: sem valor, sem linha no resumo
+    const no = roteiro.nodes.find((n) => n.id === noId);
+    assert.ok(no?.type === "campo");
+    const conferido = validarCampo(no.field, bruto);
+    assert.ok(conferido.ok, `${noId} devia ser válido`);
+    validos[noId] = conferido.valor;
+  }
+  const a = andar(roteiro, { escolhas, campos: brutos });
+  assert.ok(a.tipo === "fim");
+  const resumo: Resumo = montarResumo(roteiro, a.trilha, { escolhas, campos: validos }, a.no, contexto);
+  return { validos, resumo };
+}
+
+test("concluir: caminho qualificado vira cadastro e devolve resumo e destino", async () => {
+  const d = paraConcluir();
+  const req = pedido("concluir", FINAL);
+  const r = await concluir(req, d.deps);
+  const { validos, resumo } = esperado(ROTEIRO, { perfil: "revenda" }, { nome: NOME, zap: ZAP }, "Kit Verão");
+  const links = whatsappSendLinks("+5511900000000", resumo.texto);
+  assert.ok(links);
+
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await r.json(), {
+    estado: "qualificado",
+    evento: EVENTO,
+    etiqueta: "lojista",
+    codigo: "LOJ",
+    resumo: resumo.linhas,
+    destino: { tipo: "whatsapp", https: links.https, deep: links.deep },
+  });
+  assert.deepEqual(d.de("concluirSessao"), [
+    [
+      "concluirSessao",
+      LOJA,
+      SESSAO,
+      {
+        whatsapp: validos.zap,
+        emailHash: null,
+        campos: { nome: validos.nome },
+        escolhas: { perfil: "revenda" },
+        preenchidos: ["nome", "zap"],
+        fim: "ok",
+        etiqueta: "lojista",
+        codigo: "LOJ",
+        trackedLinkId: null,
+      },
+    ],
+  ]);
+  // O teto é por pessoa e por chat, com o IP em hash.
+  assert.deepEqual(d.de("limitar"), [["limitar", `chat-concluir:${hashIp(req)}:${CHAT_ID}`, 5, 600_000]]);
+  assert.ok(!String(d.de("limitar")[0][1]).includes("203.0.113.7"));
+  assert.deepEqual(d.de("linkDoGrupo"), [], "destino whatsapp não procura link");
+});
+
+test("concluir: o Lead vai para o Meta depois da resposta, com o evento da sessão e os dados do pedido", async () => {
+  const d = paraConcluir();
+  const r = await concluir(pedido("concluir", FINAL), d.deps);
+  const { validos } = esperado(ROTEIRO, { perfil: "revenda" }, { nome: NOME, zap: ZAP }, "Kit Verão");
+
+  assert.equal(r.status, 200);
+  assert.equal(d.tarefas.length, 1);
+  assert.deepEqual(d.de("enviarLead"), [], "nada sai para o Meta antes da resposta");
+  await d.tarefas[0]();
+  assert.deepEqual(d.de("enviarLead"), [
+    [
+      "enviarLead",
+      {
+        tenantId: LOJA,
+        sessaoId: SESSAO,
+        campaignId: CAMPANHA,
+        eventId: EVENTO,
+        quando: AGORA,
+        whatsapp: validos.zap,
+        email: null,
+        fbc: VISITA.fbc,
+        fbp: VISITA.fbp,
+        pagina: VISITA.pagina,
+        ip: "203.0.113.7",
+        userAgent: "Navegador de teste",
+        etiqueta: "lojista",
+      },
+    ],
+  ]);
+});
+
+test("concluir: repetido devolve a mesma resposta e não chama o Meta de novo", async () => {
+  const respostasDaRpc = [
+    { captureId: CADASTRO, novo: true },
+    { captureId: CADASTRO, novo: false },
+  ];
+  const d = paraConcluir({}, {
+    concluirSessao: async (...a) => {
+      d.chamadas.push(["concluirSessao", ...a]);
+      return respostasDaRpc.shift() ?? { captureId: CADASTRO, novo: false };
+    },
+  });
+  const primeiro = await lida(await concluir(pedido("concluir", FINAL), d.deps));
+  // Na segunda vez a sessão já está qualificada no banco.
+  const repetido = paraConcluir({}, { concluirSessao: d.deps.concluirSessao, depois: d.deps.depois }, sessao({ estado: "qualificado" }));
+  const segundo = await lida(await concluir(pedido("concluir", FINAL), repetido.deps));
+
+  assert.equal(primeiro.status, 200);
+  assert.deepEqual(segundo, primeiro);
+  assert.equal(d.de("concluirSessao").length, 2, "a RPC é chamada de novo e devolve o mesmo cadastro");
+  assert.equal(d.de("depois").length, 1, "um Lead só");
+  assert.equal(d.tarefas.length, 1);
+});
+
+test("concluir: caminho refeito que desqualifica não vira cadastro, não chama o Meta e não devolve número", async () => {
+  const d = paraConcluir();
+  const r = await concluir(pedido("concluir", { ...FINAL, escolhas: { perfil: "proprio" } }), d.deps);
+  const texto = await r.text();
+
+  assert.equal(r.status, 200);
+  assert.deepEqual(JSON.parse(texto), { estado: "desqualificado" });
+  assert.ok(!texto.includes("5511900000000"));
+  // A sessão fecha desqualificada, sem os valores que vieram no corpo.
+  assert.deepEqual(d.escritas(), ["registrarPasso"]);
+  assert.deepEqual(d.de("registrarPasso"), [
+    [
+      "registrarPasso",
+      LOJA,
+      SESSAO,
+      { estado: "desqualificado", escolhas: { perfil: "proprio" }, preenchidos: [], ultimoNo: "fora", fim: "fora", motivo: "Uso próprio" },
+    ],
+  ]);
+  assert.equal(d.tarefas.length, 0);
+});
+
+test("concluir: sessão que já fechou desqualificada não reabre, mesmo com respostas que qualificam", async () => {
+  const d = paraConcluir({}, {}, sessao({ estado: "desqualificado" }));
+  const r = await lida(await concluir(pedido("concluir", FINAL), d.deps));
+
+  assert.deepEqual(r, { status: 200, corpo: { estado: "desqualificado" } });
+  assert.deepEqual(d.escritas(), []);
+  assert.deepEqual(d.de("chatDaSessao"), []);
+});
+
+test("concluir: opção que não existe ou caminho que não chega num fim é 409", async () => {
+  const incompletos = [
+    { ...FINAL, escolhas: { perfil: "nao_existe" } },
+    { ...FINAL, escolhas: {} },
+    { ...FINAL, campos: { nome: NOME } },
+    { ...FINAL, campos: {} },
+  ];
+  for (const corpo of incompletos) {
+    const d = paraConcluir();
+    const r = await lida(await concluir(pedido("concluir", corpo), d.deps));
+    assert.deepEqual(r, { status: 409, corpo: { error: "incompleto" } }, JSON.stringify(corpo.escolhas));
+    assert.deepEqual(d.escritas(), []);
+  }
+});
+
+test("concluir: fim qualificado sem campo de WhatsApp no caminho é 409", async () => {
+  const semZap: ChatFlow = { ...ROTEIRO, edges: ROTEIRO.edges.map((e) => (e.from === "nome" ? { ...e, to: "ok" } : e)) };
+  const d = paraConcluir({}, {}, sessao(), semZap);
+  const r = await lida(await concluir(pedido("concluir", { ...FINAL, campos: { nome: NOME } }), d.deps));
+
+  assert.deepEqual(r, { status: 409, corpo: { error: "incompleto" } });
+  assert.deepEqual(d.escritas(), []);
+});
+
+test("concluir: WhatsApp inválido é 422 com o nó e o motivo, e nada é gravado", async () => {
+  const invalido = validarCampo("whatsapp", "123");
+  assert.ok(!invalido.ok);
+  const d = paraConcluir();
+  const r = await lida(await concluir(pedido("concluir", { ...FINAL, campos: { nome: NOME, zap: "123" } }), d.deps));
+
+  assert.deepEqual(r, { status: 422, corpo: { error: "campo", no: "zap", motivo: invalido.motivo } });
+  assert.deepEqual(d.escritas(), []);
+});
+
+/** Como nos modelos: depois do WhatsApp, um e-mail que dá para pular; e uma observação obrigatória. */
+const COM_EMAIL: ChatFlow = {
+  ...ROTEIRO,
+  nodes: [
+    ...ROTEIRO.nodes,
+    { id: "email", type: "campo", field: "email", text: "Qual é o seu e-mail?", label: "E-mail", opcional: true },
+    { id: "obs", type: "campo", field: "texto", text: "Quer contar mais alguma coisa?", label: "Observação" },
+  ],
+  edges: [
+    ...ROTEIRO.edges.filter((e) => e.from !== "zap"),
+    { from: "zap", out: "next", to: "email" },
+    { from: "email", out: "next", to: "obs" },
+    { from: "obs", out: "next", to: "ok" },
+  ],
+};
+
+test("concluir: e-mail preenchido vai em hash para o banco e texto livre vai em `textos`", async () => {
+  const brutos = { nome: NOME, zap: ZAP, email: " Ana@Exemplo.com.br ", obs: "Quero o catálogo de verão" };
+  const { validos } = esperado(COM_EMAIL, { perfil: "revenda" }, brutos, "Kit Verão");
+  const d = paraConcluir({}, {}, sessao(), COM_EMAIL);
+  const r = await concluir(pedido("concluir", { ...FINAL, campos: brutos }), d.deps);
+
+  assert.equal(r.status, 200);
+  const [, , , gravado] = d.de("concluirSessao")[0] as [string, string, string, Record<string, unknown>];
+  // `validarCampo` devolve o e-mail com trim e em minúsculas: é o `em` do Meta e do contato do Bling.
+  assert.equal(gravado.emailHash, sha256Hex(validos.email));
+  assert.match(String(gravado.emailHash), /^[0-9a-f]{64}$/);
+  assert.deepEqual(gravado.campos, { nome: validos.nome, textos: { obs: validos.obs }, email: true });
+  assert.deepEqual(gravado.preenchidos, ["nome", "zap", "email", "obs"]);
+  assert.ok(!JSON.stringify(gravado).toLowerCase().includes("exemplo.com.br"), "o e-mail não vai em claro para o banco");
+  // O Meta recebe o e-mail em memória (o hash dele é feito na Task 4).
+  await d.tarefas[0]();
+  const [, lead] = d.de("enviarLead")[0] as [string, { email: string | null }];
+  assert.equal(lead.email, validos.email);
+});
+
+test("concluir: e-mail pulado ainda qualifica, sem hash, fora dos preenchidos e fora do resumo", async () => {
+  const brutos = { nome: NOME, zap: ZAP, email: "", obs: "Quero o catálogo de verão" };
+  const { validos, resumo } = esperado(COM_EMAIL, { perfil: "revenda" }, brutos, "Kit Verão");
+  const d = paraConcluir({}, {}, sessao(), COM_EMAIL);
+  const r = await lida(await concluir(pedido("concluir", { ...FINAL, campos: brutos }), d.deps));
+
+  assert.equal(r.status, 200);
+  assert.equal(r.corpo.estado, "qualificado");
+  assert.deepEqual(r.corpo.resumo, resumo.linhas);
+  const [, , , gravado] = d.de("concluirSessao")[0] as [string, string, string, Record<string, unknown>];
+  assert.equal(gravado.emailHash, null);
+  assert.deepEqual(gravado.preenchidos, ["nome", "zap", "obs"]);
+  assert.deepEqual(gravado.campos, { nome: validos.nome, textos: { obs: validos.obs } });
+  await d.tarefas[0]();
+  const [, lead] = d.de("enviarLead")[0] as [string, { email: string | null }];
+  assert.equal(lead.email, null);
+});
+
+test("concluir: vazio em campo obrigatório é 409; o WhatsApp nunca dá para pular", async () => {
+  const cheios = { nome: NOME, zap: ZAP, email: "", obs: "Quero o catálogo de verão" };
+  // Roteiro forjado com o WhatsApp marcado como opcional: a regra do servidor não depende do schema.
+  const zapOpcional: ChatFlow = {
+    ...COM_EMAIL,
+    nodes: COM_EMAIL.nodes.map((n) => (n.id === "zap" ? { ...n, opcional: true } : n)),
+  };
+  const casos: [ChatFlow, Record<string, string>][] = [
+    [COM_EMAIL, { ...cheios, nome: "" }],
+    [COM_EMAIL, { ...cheios, obs: "" }],
+    [COM_EMAIL, { ...cheios, zap: "" }],
+    [zapOpcional, { ...cheios, zap: "" }],
+  ];
+  for (const [roteiro, campos] of casos) {
+    const d = paraConcluir({}, {}, sessao(), roteiro);
+    const r = await lida(await concluir(pedido("concluir", { ...FINAL, campos }), d.deps));
+    assert.deepEqual(r, { status: 409, corpo: { error: "incompleto" } }, JSON.stringify(campos));
+    assert.deepEqual(d.escritas(), []);
+  }
+});
+
+test("concluir: destino grupo usa o link da loja do chat e leva o cadastro no cid", async () => {
+  const grupo: Partial<Ajustes> = { destino: { tipo: "grupo", trackedLinkId: LINK } };
+  const comLink = (dominioAtivo: string | null) =>
+    paraConcluir(grupo, {
+      linkDoGrupo: async (tenantId, linkId) => {
+        d.chamadas.push(["linkDoGrupo", tenantId, linkId]);
+        return tenantId === LOJA && linkId === LINK ? { id: LINK, slug: "grupo-vip", dominioAtivo } : null;
+      },
+    });
+
+  let d = comLink("links.loja-exemplo.com.br");
+  const r = await lida(await concluir(pedido("concluir", FINAL), d.deps));
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.corpo.destino, { tipo: "grupo", https: `https://links.loja-exemplo.com.br/grupo-vip?cid=${CADASTRO}`, deep: null });
+  assert.deepEqual(d.de("linkDoGrupo"), [["linkDoGrupo", LOJA, LINK]]);
+  const [, , , gravado] = d.de("concluirSessao")[0] as [string, string, string, Record<string, unknown>];
+  assert.equal(gravado.trackedLinkId, LINK);
+
+  // Sem domínio próprio ativo, o link é o /r/ do Girumo.
+  d = comLink(null);
+  const semDominio = await lida(await concluir(pedido("concluir", FINAL), d.deps));
+  const url = new URL((semDominio.corpo.destino as { https: string }).https);
+  assert.equal(url.pathname, "/r/grupo-vip");
+  assert.equal(url.searchParams.get("cid"), CADASTRO);
+});
+
+test("concluir: link de grupo que não é da loja do chat cai em mensagem, e o cadastro fica sem link", async (t) => {
+  const avisos = t.mock.method(console, "warn", () => {});
+  // O dublê padrão de `linkDoGrupo` devolve null: é o que a store devolve para link de outra loja.
+  const d = paraConcluir({ destino: { tipo: "grupo", trackedLinkId: LINK } });
+  const r = await lida(await concluir(pedido("concluir", FINAL), d.deps));
+
+  assert.equal(r.status, 200);
+  assert.equal(r.corpo.estado, "qualificado");
+  assert.deepEqual(r.corpo.destino, { tipo: "mensagem" });
+  const [, , , gravado] = d.de("concluirSessao")[0] as [string, string, string, Record<string, unknown>];
+  assert.equal(gravado.trackedLinkId, null);
+  assert.equal(avisos.mock.callCount(), 1);
+
+  // Destino grupo ainda sem link escolhido (o rascunho aceita vazio): nem consulta o banco.
+  const vazio = paraConcluir({ destino: { tipo: "grupo", trackedLinkId: "" } });
+  const semLink = await lida(await concluir(pedido("concluir", FINAL), vazio.deps));
+  assert.deepEqual(semLink.corpo.destino, { tipo: "mensagem" });
+  assert.deepEqual(vazio.de("linkDoGrupo"), []);
+});
+
+test("concluir: deep link desligado devolve deep null; destino mensagem não devolve link", async (t) => {
+  t.mock.method(console, "warn", () => {});
+  const semDeep = paraConcluir({ deepLink: false });
+  const r = await lida(await concluir(pedido("concluir", FINAL), semDeep.deps));
+  const destino = r.corpo.destino as { tipo: string; https: string; deep: string | null };
+  assert.equal(destino.tipo, "whatsapp");
+  assert.equal(destino.deep, null);
+  assert.match(destino.https, /^https:\/\//);
+
+  const mensagem = paraConcluir({ destino: { tipo: "mensagem" } });
+  assert.deepEqual((await lida(await concluir(pedido("concluir", FINAL), mensagem.deps))).corpo.destino, { tipo: "mensagem" });
+
+  // Número que não dá para montar: a pessoa já é cadastro e vê a mensagem do fim.
+  const semNumero = paraConcluir({ destino: { tipo: "whatsapp", numero: "" } });
+  const caiu = await lida(await concluir(pedido("concluir", FINAL), semNumero.deps));
+  assert.equal(caiu.status, 200);
+  assert.deepEqual(caiu.corpo.destino, { tipo: "mensagem" });
+  assert.deepEqual(semNumero.de("concluirSessao").length, 1);
+});
+
+test("concluir: pixel do servidor desligado não agenda o Meta", async () => {
+  const d = paraConcluir({ pixel: { navegador: true, servidor: false } });
+  const r = await concluir(pedido("concluir", FINAL), d.deps);
+  assert.equal(r.status, 200);
+  assert.deepEqual(d.de("depois"), []);
+});
+
+test("concluir: erro do Meta ou do agendamento nunca quebra a resposta, e o log não leva o número", async (t) => {
+  const avisos = t.mock.method(console, "warn", () => {});
+  const semAgenda = paraConcluir({}, {
+    depois: () => {
+      throw new Error("fora do escopo do pedido");
+    },
+  });
+  assert.equal((await concluir(pedido("concluir", FINAL), semAgenda.deps)).status, 200);
+
+  const metaFora = paraConcluir({}, {
+    enviarLead: async () => {
+      throw new Error("graph fora do ar");
+    },
+  });
+  assert.equal((await concluir(pedido("concluir", FINAL), metaFora.deps)).status, 200);
+  await assert.doesNotReject(metaFora.tarefas[0]());
+
+  const linhas = avisos.mock.calls.map((c) => String(c.arguments[0]));
+  assert.deepEqual(linhas, [
+    `[chat/capi] ${LOJA}: Lead não agendado: fora do escopo do pedido`,
+    `[chat/capi] ${LOJA}: graph fora do ar`,
+  ]);
+});
+
+test("concluir: a RPC recusando vira 200 desqualificado, 404 ou 422 no campo do WhatsApp, sem Meta", async () => {
+  const fechou = paraConcluir({}, {
+    concluirSessao: async () => {
+      throw new ErroDeConclusao("sessao_desqualificada");
+    },
+  });
+  assert.deepEqual(await lida(await concluir(pedido("concluir", FINAL), fechou.deps)), { status: 200, corpo: { estado: "desqualificado" } });
+  assert.deepEqual(fechou.de("depois"), []);
+
+  const sumiu = paraConcluir({}, {
+    concluirSessao: async () => {
+      throw new ErroDeConclusao("sessao_nao_encontrada");
+    },
+  });
+  assert.deepEqual(await lida(await concluir(pedido("concluir", FINAL), sumiu.deps)), { status: 404, corpo: { error: "sessao" } });
+  assert.deepEqual(sumiu.de("depois"), []);
+
+  // O banco não tirou chave de telefone de um número que a validação aceitou: é erro do campo, não 500.
+  const semChave = paraConcluir({}, {
+    concluirSessao: async () => {
+      throw new ErroDeConclusao("whatsapp_invalido");
+    },
+  });
+  assert.deepEqual(await lida(await concluir(pedido("concluir", FINAL), semChave.deps)), {
+    status: 422,
+    corpo: { error: "campo", no: "zap", motivo: "formato" },
+  });
+  assert.deepEqual(semChave.de("depois"), []);
+});
+
+test("concluir: cadastro apagado depois da conclusão responde como repetido, sem Meta e sem cid", async () => {
+  const apagado = { concluirSessao: async () => ({ captureId: null, novo: false }) };
+  const d = paraConcluir({}, apagado, sessao({ estado: "qualificado" }));
+  const r = await lida(await concluir(pedido("concluir", FINAL), d.deps));
+  assert.equal(r.status, 200);
+  assert.equal(r.corpo.estado, "qualificado");
+  assert.equal(r.corpo.evento, EVENTO);
+  assert.equal((r.corpo.destino as { tipo: string }).tipo, "whatsapp");
+  assert.deepEqual(d.de("depois"), []);
+
+  const grupo = paraConcluir({ destino: { tipo: "grupo", trackedLinkId: LINK } }, {
+    ...apagado,
+    linkDoGrupo: async () => ({ id: LINK, slug: "grupo-vip", dominioAtivo: "links.loja-exemplo.com.br" }),
+  }, sessao({ estado: "qualificado" }));
+  const comGrupo = await lida(await concluir(pedido("concluir", FINAL), grupo.deps));
+  assert.deepEqual(comGrupo.corpo.destino, { tipo: "grupo", https: "https://links.loja-exemplo.com.br/grupo-vip", deep: null });
+  assert.deepEqual(grupo.de("depois"), []);
+});
+
+test("concluir: sessão que não existe é 404; chat pausado ou de outra loja é 404", async () => {
+  const semSessao = paraConcluir({}, {}, null);
+  assert.deepEqual(await lida(await concluir(pedido("concluir", FINAL), semSessao.deps)), { status: 404, corpo: { error: "sessao" } });
+  assert.deepEqual(semSessao.de("limitar"), []);
+
+  const outraLoja = paraConcluir({}, {}, sessao({ tenantId: OUTRA_LOJA }));
+  assert.deepEqual(await lida(await concluir(pedido("concluir", FINAL), outraLoja.deps)), { status: 404, corpo: { error: "chat" } });
+  assert.deepEqual(outraLoja.de("chatDaSessao"), [["chatDaSessao", OUTRA_LOJA, CHAT_ID]]);
+  for (const d of [semSessao, outraLoja]) assert.deepEqual(d.escritas(), []);
+});
+
+test("concluir: teto por pessoa e por chat estourado é 429; sem IP a chave é sem-ip", async () => {
+  const chaves: string[] = [];
+  const d = paraConcluir({}, {
+    limitar: async (chave) => {
+      chaves.push(chave);
+      return true;
+    },
+  });
+  const r = await lida(await concluir(pedido("concluir", FINAL, { "x-forwarded-for": null }), d.deps));
+
+  assert.deepEqual(r, { status: 429, corpo: { error: "limite" } });
+  assert.deepEqual(chaves, [`chat-concluir:sem-ip:${CHAT_ID}`]);
+  assert.deepEqual(d.escritas(), []);
+});
+
+test("concluir: chave a mais, token fora do teste e valor grande demais são 400, antes de qualquer leitura", async () => {
+  const ruins = [
+    { ...FINAL, telefone: "+5511911111111" },
+    { ...FINAL, token: "t-publicado" },
+    { ...FINAL, campos: ["nome", "zap"] },
+    { ...FINAL, campos: { nome: "a".repeat(501), zap: ZAP } },
+    { ...FINAL, campos: { nome: 7, zap: ZAP } },
+    { ...FINAL, sessao: "nao-e-uuid" },
+  ];
+  for (const corpo of ruins) {
+    const d = paraConcluir();
+    const r = await lida(await concluir(pedido("concluir", corpo), d.deps));
+    assert.deepEqual(r, { status: 400, corpo: { error: "corpo" } }, JSON.stringify(corpo).slice(0, 80));
+    assert.deepEqual(d.chamadas, []);
+  }
+});
+
+test("concluir: pedido de outra origem é 403 e o corpo com os dados nem é lido", async () => {
+  const d = paraConcluir();
+  const r = await lida(await concluir(pedido("concluir", FINAL, { origin: "https://loja-exemplo.com.br", "sec-fetch-site": "cross-site" }), d.deps));
+  assert.deepEqual(r, { status: 403, corpo: { error: "origem" } });
+  assert.deepEqual(d.chamadas, []);
+});
+
+test("concluir de teste: anda no rascunho, devolve destino e resumo, não grava e não chama o Meta", async () => {
+  const d = paraConcluir();
+  const corpo = { sessao: "teste", token: "t-teste", escolhas: { perfil: "atacado" }, campos: { nome: NOME, zap: ZAP } };
+  const r = await lida(await concluir(pedido("concluir", corpo), d.deps));
+  const { resumo } = esperado(RASCUNHO, { perfil: "atacado" }, { nome: NOME, zap: ZAP }, null);
+  const links = whatsappSendLinks("+5511900000000", resumo.texto);
+  assert.ok(links);
+
+  assert.deepEqual(r, {
+    status: 200,
+    corpo: {
+      estado: "qualificado",
+      evento: "teste",
+      etiqueta: "lojista",
+      codigo: "LOJ",
+      resumo: resumo.linhas,
+      destino: { tipo: "whatsapp", https: links.https, deep: links.deep },
+    },
+  });
+  // Nem sessão lida, nem teto gasto, nem RPC, nem Meta: só o rascunho foi buscado.
+  assert.deepEqual(d.chamadas, [["chatParaTeste", PUBLICO]]);
+  assert.equal(d.tarefas.length, 0);
+});
+
+test("concluir de teste: exige token de teste; desqualificado e campo inválido respondem como o de verdade", async () => {
+  const base = { sessao: "teste", escolhas: { perfil: "atacado" }, campos: { nome: NOME, zap: ZAP } };
+  for (const corpo of [base, { ...base, token: "t-publicado" }, { ...base, token: "lixo" }]) {
+    const d = paraConcluir();
+    assert.deepEqual(await lida(await concluir(pedido("concluir", corpo), d.deps)), { status: 401, corpo: { error: "token" } });
+    assert.deepEqual(d.chamadas, []);
+  }
+
+  const fora = paraConcluir();
+  const desqualificado = await lida(await concluir(pedido("concluir", { ...base, token: "t-teste", escolhas: { perfil: "proprio" } }), fora.deps));
+  assert.deepEqual(desqualificado, { status: 200, corpo: { estado: "desqualificado" } });
+
+  const ruim = paraConcluir();
+  const invalido = await lida(await concluir(pedido("concluir", { ...base, token: "t-teste", campos: { nome: NOME, zap: "123" } }), ruim.deps));
+  assert.equal(invalido.status, 422);
+  assert.equal(invalido.corpo.no, "zap");
+  for (const d of [fora, ruim]) assert.deepEqual(d.escritas(), []);
+});
+
+test("concluir de teste: destino grupo vem sem cid, porque não há cadastro", async () => {
+  const d = paraConcluir({ destino: { tipo: "grupo", trackedLinkId: LINK } }, {
+    linkDoGrupo: async () => ({ id: LINK, slug: "grupo-vip", dominioAtivo: "links.loja-exemplo.com.br" }),
+  });
+  const corpo = { sessao: "teste", token: "t-teste", escolhas: { perfil: "revenda" }, campos: { nome: NOME, zap: ZAP } };
+  const r = await lida(await concluir(pedido("concluir", corpo), d.deps));
+
+  assert.deepEqual(r.corpo.destino, { tipo: "grupo", https: "https://links.loja-exemplo.com.br/grupo-vip", deep: null });
+  assert.deepEqual(d.escritas(), []);
+});
+
+test("concluir: erro do banco vira 500 e o log leva só a rota e o erro", async (t) => {
+  const erros = t.mock.method(console, "error", () => {});
+  const d = paraConcluir({}, {
+    concluirSessao: async () => {
+      throw new Error("banco fora do ar");
+    },
+  });
+  const r = await lida(await concluir(pedido("concluir", FINAL), d.deps));
+
+  assert.deepEqual(r, { status: 500, corpo: { error: "erro" } });
+  assert.deepEqual(
+    erros.mock.calls.map((c) => c.arguments),
+    [["[chat] concluir: banco fora do ar"]],
+  );
+  assert.deepEqual(d.de("depois"), []);
 });
