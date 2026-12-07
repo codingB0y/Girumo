@@ -155,7 +155,7 @@ function barrar(req: Request, deps: DepsDoChat): Response | null {
 }
 
 /** Lê o corpo até `max` bytes; passou disso, cancela a leitura e devolve `null`. */
-async function textoAte(req: Request, max: number): Promise<string | null> {
+export async function textoAte(req: Request, max: number): Promise<string | null> {
   if (!req.body) return "";
   const leitor = req.body.getReader();
   const partes: Uint8Array[] = [];

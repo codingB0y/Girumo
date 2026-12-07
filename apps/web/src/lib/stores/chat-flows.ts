@@ -1,6 +1,8 @@
 import "server-only";
 
-import { APARENCIA_PADRAO, ID_PUBLICO_RE, ajustesSchema, aparenciaSchema, roteiroSchema } from "@/lib/chat/schema";
+import { gerarIdPublico } from "@/lib/chat/id-publico";
+import { contagemDoRoteiro, MAX_CHATS_POR_LOJA, type ChatDoPainel, type ResumoDoChat, type SituacaoDoChat } from "@/lib/chat/painel";
+import { AJUSTES_PADRAO, APARENCIA_PADRAO, ID_PUBLICO_RE, ajustesSchema, aparenciaSchema, roteiroSchema } from "@/lib/chat/schema";
 import type { Ajustes, Aparencia, ChatFlow } from "@/lib/chat/tipos";
 import { humanizeName } from "@/lib/email/invite-copy";
 import { lerPublicadaDaLoja } from "@/lib/stores/bio-pages";
@@ -181,4 +183,197 @@ export async function chatDaSessao(tenantId: string, flowId: string): Promise<Ch
 /** Toda gravação do painel que muda o que a visita vê chama isto (PR 7 em diante). */
 export function esquecerChat(publicId: string): void {
   cache.delete(publicId);
+}
+
+// ---------------------------------------------------------------- painel (PR 7)
+
+const COLUNAS_DA_LISTA = "id, public_id, name, status, draft, published_version, allowed_domains, created_at, updated_at";
+const COLUNAS_DO_PAINEL =
+  "id, public_id, name, status, draft, published_version, appearance, settings, allowed_domains, campaign_id, rev, created_at, updated_at";
+const UNIQUE_VIOLATION = "23505";
+/** Inserts antes de desistir do id público. Com 36^16 ids, a segunda tentativa já é teoria. */
+const TENTATIVAS_DE_ID = 5;
+
+type LinhaDoPainel = {
+  id: string;
+  public_id: string;
+  name: string;
+  status: SituacaoDoChat;
+  draft: unknown;
+  published_version: number | null;
+  appearance?: unknown;
+  settings?: unknown;
+  allowed_domains: string[] | null;
+  campaign_id?: string | null;
+  rev?: number;
+  created_at: string;
+  updated_at: string;
+};
+
+function paraResumo(l: LinhaDoPainel): ResumoDoChat {
+  return {
+    id: l.id,
+    publicId: l.public_id,
+    nome: l.name,
+    situacao: l.status,
+    versaoPublicada: l.published_version,
+    dominios: l.allowed_domains ?? [],
+    ...contagemDoRoteiro(l.draft),
+    criadoEm: l.created_at,
+    atualizadoEm: l.updated_at,
+    numeros: null,
+  };
+}
+
+/**
+ * Rascunho fora da forma não abre o editor: o `PATCH` só grava o que passa no `roteiroSchema`, então isso
+ * só acontece se a forma apertar depois. Erro com o id no log, nunca um roteiro vazio que o salvar gravaria.
+ */
+function paraChatDoPainel(l: LinhaDoPainel): ChatDoPainel {
+  const rascunho = roteiroSchema.safeParse(l.draft);
+  if (!rascunho.success) throw new Error(`rascunho fora do formato: chat ${l.id}`);
+  const aparencia = aparenciaSchema.safeParse(l.appearance ?? {});
+  const ajustes = ajustesSchema.safeParse(l.settings ?? {});
+  return {
+    id: l.id,
+    publicId: l.public_id,
+    nome: l.name,
+    situacao: l.status,
+    versaoPublicada: l.published_version,
+    rev: l.rev ?? 1,
+    rascunho: rascunho.data as ChatFlow,
+    // Fora do formato cai no padrão: o painel mostra o padrão e o próximo salvar conserta.
+    aparencia: (aparencia.success ? aparencia.data : APARENCIA_PADRAO) as Aparencia,
+    ajustes: (ajustes.success ? ajustes.data : AJUSTES_PADRAO) as Ajustes,
+    dominios: l.allowed_domains ?? [],
+    campaignId: l.campaign_id ?? null,
+    criadoEm: l.created_at,
+    atualizadoEm: l.updated_at,
+  };
+}
+
+/** "Seus chats": os da loja, do mais novo para o mais velho. `numeros` vem `null` (o PR 10 preenche). */
+export async function listarChats(tenantId: string): Promise<ResumoDoChat[]> {
+  const { data, error } = await getSupabaseAdmin()
+    .from(CHATS)
+    .select(COLUNAS_DA_LISTA)
+    .eq("tenant_id", tenantId)
+    .order("created_at", { ascending: false })
+    .limit(MAX_CHATS_POR_LOJA);
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as LinhaDoPainel[]).map(paraResumo);
+}
+
+/** Quantos chats a loja tem (o teto de `MAX_CHATS_POR_LOJA` do `POST`). */
+export async function contarChats(tenantId: string): Promise<number> {
+  const { count, error } = await getSupabaseAdmin()
+    .from(CHATS)
+    .select("id", { count: "exact", head: true })
+    .eq("tenant_id", tenantId);
+  if (error) throw new Error(error.message);
+  return count ?? 0;
+}
+
+/**
+ * Rascunho novo. O id público nasce aqui; colisão no unique (`23505` em `chat_flows_public_id_key`) gera
+ * outro. `roteiro` tem de ser uma cópia: `MODELOS[i].roteiro` é compartilhado (PR 2).
+ */
+export async function criarChat(
+  tenantId: string,
+  n: { nome: string; roteiro: ChatFlow; criadoPor: string | null },
+): Promise<{ id: string; publicId: string }> {
+  for (let i = 0; i < TENTATIVAS_DE_ID; i++) {
+    const publicId = gerarIdPublico();
+    const agora = new Date().toISOString();
+    const { data, error } = await getSupabaseAdmin()
+      .from(CHATS)
+      .insert({
+        tenant_id: tenantId,
+        public_id: publicId,
+        name: n.nome,
+        status: "draft",
+        draft: n.roteiro,
+        appearance: APARENCIA_PADRAO,
+        settings: AJUSTES_PADRAO,
+        created_by: n.criadoPor,
+        created_at: agora,
+        updated_at: agora,
+      })
+      .select("id, public_id")
+      .single();
+    if (!error) {
+      const l = data as { id: string; public_id: string };
+      return { id: l.id, publicId: l.public_id };
+    }
+    if (error.code === UNIQUE_VIOLATION && `${error.message} ${error.details ?? ""}`.includes("chat_flows_public_id_key")) continue;
+    throw new Error(error.message);
+  }
+  throw new Error(`id público: ${TENTATIVAS_DE_ID} colisões seguidas`);
+}
+
+/** O chat inteiro para o editor. `null` = não existe ou é de outra loja (a rota responde 404 nos dois). */
+export async function chatDaLoja(tenantId: string, id: string): Promise<ChatDoPainel | null> {
+  const { data, error } = await getSupabaseAdmin()
+    .from(CHATS)
+    .select(COLUNAS_DO_PAINEL)
+    .eq("tenant_id", tenantId)
+    .eq("id", id)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return data ? paraChatDoPainel(data as LinhaDoPainel) : null;
+}
+
+/** O que o `PATCH` grava. `situacao` só `published` ↔ `paused` (a rota confere antes). */
+export type MudancaDoChat = {
+  nome?: string;
+  rascunho?: ChatFlow;
+  aparencia?: Aparencia;
+  ajustes?: Ajustes;
+  dominios?: string[];
+  campaignId?: string | null;
+  situacao?: "published" | "paused";
+};
+
+/**
+ * Trava otimista: o `UPDATE` leva `rev=eq.<lido>` e grava `rev + 1`; nenhuma linha → `{ ok: false }`
+ * (outra pessoa salvou, ou o chat sumiu). Mudar a situação leva também `published_version=not.is.null`:
+ * chat nunca publicado não pausa nem "volta" para no ar, nem em corrida com a conferência da rota.
+ */
+export async function salvarChat(
+  tenantId: string,
+  id: string,
+  rev: number,
+  m: MudancaDoChat,
+): Promise<{ ok: true; rev: number } | { ok: false }> {
+  const campos: Record<string, unknown> = { rev: rev + 1, updated_at: new Date().toISOString() };
+  if (m.nome !== undefined) campos.name = m.nome;
+  if (m.rascunho !== undefined) campos.draft = m.rascunho;
+  if (m.aparencia !== undefined) campos.appearance = m.aparencia;
+  if (m.ajustes !== undefined) campos.settings = m.ajustes;
+  if (m.dominios !== undefined) campos.allowed_domains = m.dominios;
+  if (m.campaignId !== undefined) campos.campaign_id = m.campaignId;
+  if (m.situacao !== undefined) campos.status = m.situacao;
+  let q = getSupabaseAdmin().from(CHATS).update(campos).eq("tenant_id", tenantId).eq("id", id).eq("rev", rev);
+  if (m.situacao !== undefined) q = q.not("published_version", "is", null);
+  const { data, error } = await q.select("rev").maybeSingle();
+  if (error) throw new Error(error.message);
+  return data ? { ok: true, rev: (data as { rev: number }).rev } : { ok: false };
+}
+
+/**
+ * Apaga só rascunho nunca publicado: o `DELETE` leva `status=eq.draft` e `published_version=is.null` no
+ * próprio comando. Chat publicado tem versões e conversas (cascade) e cadastros apontando para elas.
+ * `false` = nada apagado (sumiu, é de outra loja ou já foi publicado).
+ */
+export async function excluirChat(tenantId: string, id: string): Promise<boolean> {
+  const { data, error } = await getSupabaseAdmin()
+    .from(CHATS)
+    .delete()
+    .eq("tenant_id", tenantId)
+    .eq("id", id)
+    .eq("status", "draft")
+    .is("published_version", null)
+    .select("id");
+  if (error) throw new Error(error.message);
+  return (data ?? []).length > 0;
 }
