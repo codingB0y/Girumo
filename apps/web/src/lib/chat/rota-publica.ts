@@ -4,7 +4,7 @@ import { documentoDoChat } from "@/lib/chat/documento";
 import { ancestraisDoChat } from "@/lib/chat/dominios";
 import { ID_PUBLICO_RE } from "@/lib/chat/schema";
 import type { DadosDoChat } from "@/lib/chat/tipos";
-import { VALIDADE_DO_TOKEN_DE_TESTE_MS, VALIDADE_DO_TOKEN_MS, assinarToken, lerToken } from "@/lib/chat/token";
+import { VALIDADE_DO_TOKEN_MS, assinarToken, lerToken } from "@/lib/chat/token";
 import { VERSAO_DO_WIDGET } from "@/lib/chat/widget/versao.gerada";
 import { hostnameFromHostHeader, isFirstPartyHost } from "@/lib/custom-domains/host";
 import { APP_HOST } from "@/lib/domain-redirects";
@@ -94,8 +94,11 @@ export async function responderDocumento(req: Request, id: string, deps: DepsDoD
     }
     if (!chat || chat.publicId !== id) return naoEncontrado(cache);
 
-    const validade = new Date(agora.getTime() + (teste ? VALIDADE_DO_TOKEN_DE_TESTE_MS : VALIDADE_DO_TOKEN_MS));
-    const token = deps.assinarToken({ chat: id, versao: teste ? 0 : chat.versao, teste, validade });
+    // No teste o documento devolve o token que o painel assinou, sem renovar: um link de teste vazado (log, print,
+    // Referer) vence na hora marcada pelo painel em vez de se renovar a cada GET.
+    const token = teste
+      ? tokenDeTeste
+      : deps.assinarToken({ chat: id, versao: chat.versao, teste: false, validade: new Date(agora.getTime() + VALIDADE_DO_TOKEN_MS) });
     const html = documentoDoChat(dadosDoDocumento(chat, token, teste), VERSAO_DO_WIDGET);
     const ancestrais = teste ? QUEM_EMBUTE_O_TESTE : ancestraisDoChat(chat.dominios);
     return new Response(html, { status: 200, headers: cabecalho(cache, ancestrais) });

@@ -191,12 +191,13 @@ test("teste: token daquele chat mostra o rascunho, sem cache, só no próprio si
   assert.equal(ancestrais(res), "frame-ancestors 'self' https://app.girumo.com.br");
   assert.equal(res.headers.get("x-frame-options"), null);
   assert.deepEqual(chamadas, [`token:bom:${AGORA.toISOString()}`, `teste:${ID}`]);
-  // Token novo de 30 min, de teste e com versão 0, para as rotas responderem sem gravar.
-  assert.deepEqual(assinados, [{ chat: ID, versao: 0, teste: true, validade: new Date("2026-12-07T15:30:00Z") }]);
+  // Nenhum token novo: o documento devolve o que o painel assinou. Renovar a cada GET deixaria um link de teste
+  // vazado abrir o rascunho para sempre; assim ele vence na hora que o painel marcou.
+  assert.deepEqual(assinados, []);
   const dados = dadosDe(await res.text());
   assert.equal(dados.teste, true);
   assert.equal(dados.versao, 0);
-  assert.equal(dados.token, "assinado-1");
+  assert.equal(dados.token, "bom");
 });
 
 test("teste com token ruim é 404 sem cache e NUNCA cai no publicado", async () => {

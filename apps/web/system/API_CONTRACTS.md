@@ -591,7 +591,7 @@ Também abre direto. Só nos hosts do Girumo, e só no `www` (`app.` e o apex re
   lojista. Mesmo cache, `frame-ancestors 'none'`.
 - `?teste=<token>`: mostra o rascunho, `cache-control: private, no-store`, `frame-ancestors 'self'
   https://app.girumo.com.br`. Token inválido, vencido, de outro chat ou que não é de teste → `404` (nunca o
-  publicado).
+  publicado). O documento devolve o mesmo token, sem renovar: a prévia vence quando o painel marcou.
 - `503` de texto quando a store lança; `no-store`.
 - O bloco `gw-dados` (`DadosDoChat`, `lib/chat/tipos.ts`) leva roteiro, aparência e o token das rotas. Do destino
   vai só o tipo: o número da vendedora e o link do grupo só saem no `concluir`.
