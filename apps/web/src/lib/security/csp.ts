@@ -173,3 +173,36 @@ export function buildCsp(surface: NonceSurface, nonce: string, isDev: boolean): 
     "form-action 'self'",
   ].join("; ");
 }
+
+/**
+ * O que pode embutir o chat: `'self'` ou uma origem `https://<host>`, em minúsculas, sem porta e sem
+ * caminho (o formato que `ancestraisDoChat` de `lib/chat/dominios.ts` devolve). Host precisa de ponto.
+ */
+const ANCESTRAL_DO_CHAT_RE = /^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
+
+/**
+ * CSP do documento do chat do site (`GET /chat/<id>`, plano chat-do-site PR 4). NÃO é superfície de
+ * nonce e não passa por `surfaceForPath`/`buildCsp`: o documento não tem script nem estilo inline (só
+ * `/chat/c.js`, `/chat/c.css` e um bloco `application/json`), então a política é a mesma em toda
+ * request e o HTML pode ficar em cache na CDN. Quem a põe na resposta é o route handler, porque o
+ * `frame-ancestors` muda por chat: são os sites que a loja autorizou. O middleware não põe CSP em
+ * `/chat` e o next.config não manda a estática (duas CSP = o navegador exige as duas).
+ *
+ * Lista vazia sai `'none'`: chat sem site autorizado só abre direto. Valor fora do formato é
+ * descartado em vez de escapado: a lista vem do banco e vira header, e um `;` ou um espaço ali
+ * abriria outra diretiva.
+ */
+export function cspDoChat({ ancestrais }: { ancestrais: readonly string[] }): string {
+  const aceitos = [...new Set(ancestrais.filter((a) => a === "'self'" || ANCESTRAL_DO_CHAT_RE.test(a)))];
+  return [
+    "default-src 'none'",
+    "script-src 'self'",
+    "style-src 'self'",
+    "img-src 'self' data: https://*.supabase.co",
+    "font-src 'self'",
+    "connect-src 'self'",
+    `frame-ancestors ${aceitos.length > 0 ? aceitos.join(" ") : "'none'"}`,
+    "base-uri 'none'",
+    "form-action 'none'",
+  ].join("; ");
+}

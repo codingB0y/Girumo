@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { getPathMatch } from "next/dist/shared/lib/router/utils/path-match";
-import { buildCsp, generateNonce, nonceAttribute, surfaceForPath } from "./csp";
+import { buildCsp, cspDoChat, generateNonce, nonceAttribute, surfaceForPath } from "./csp";
 
 /**
  * Cópia do regex que o Next usa pra extrair o nonce do header da request
@@ -274,4 +274,117 @@ test("o rastreio sai da CSP estática, roda no middleware e fica só no www", ()
   assert.match(NEXT_CONFIG, /source:\s*"\/rastreio\/:path\*",\s*headers:\s*headersWithoutCsp/);
   assert.match(NEXT_CONFIG, /\.\.\.rastreioDomainRedirects\(\)/);
   assert.match(MIDDLEWARE, /"\/rastreio\/:path\*"/);
+});
+
+const diretiva = (csp: string, nome: string): string => csp.split("; ").find((d) => d.startsWith(`${nome} `)) ?? "";
+
+test("CSP do chat do site: sem nonce, sem inline, sem terceiros, e quem embute são os sites do chat", () => {
+  const csp = cspDoChat({ ancestrais: ["https://loja-exemplo.com.br", "https://www.loja-exemplo.com.br"] });
+  assert.deepEqual(csp.split("; "), [
+    "default-src 'none'",
+    "script-src 'self'",
+    "style-src 'self'",
+    "img-src 'self' data: https://*.supabase.co",
+    "font-src 'self'",
+    "connect-src 'self'",
+    "frame-ancestors https://loja-exemplo.com.br https://www.loja-exemplo.com.br",
+    "base-uri 'none'",
+    "form-action 'none'",
+  ]);
+  for (const proibido of ["'unsafe-inline'", "'unsafe-eval'", "nonce-", "strict-dynamic", "*.com", "http:"]) {
+    assert.equal(csp.includes(proibido), false, proibido);
+  }
+});
+
+test("chat sem site autorizado: frame-ancestors 'none' (só abre direto)", () => {
+  assert.equal(diretiva(cspDoChat({ ancestrais: [] }), "frame-ancestors"), "frame-ancestors 'none'");
+});
+
+test("conversa de teste: o próprio site e o painel; origem repetida sai uma vez", () => {
+  const csp = cspDoChat({ ancestrais: ["'self'", "https://app.girumo.com.br", "https://app.girumo.com.br"] });
+  assert.equal(diretiva(csp, "frame-ancestors"), "frame-ancestors 'self' https://app.girumo.com.br");
+});
+
+test("ancestral fora do formato nunca chega ao header (a lista vem do banco)", () => {
+  const tortos = [
+    "https://loja-exemplo.com.br; script-src *",
+    "https://loja-exemplo.com.br https://outro-site.test",
+    "https://loja-exemplo.com.br\nx-injetado: 1",
+    "*",
+    "https://*.loja-exemplo.com.br",
+    "http://loja-exemplo.com.br",
+    "https://loja-exemplo.com.br:8443",
+    "https://loja-exemplo.com.br/",
+    "https://loja-exemplo.com.br/pagina",
+    "https://LOJA-EXEMPLO.com.br",
+    "https://localhost",
+    "https://-loja.com.br",
+    "loja-exemplo.com.br",
+    "'none'",
+    "'unsafe-inline'",
+    "data:",
+    "",
+  ];
+  assert.equal(diretiva(cspDoChat({ ancestrais: tortos }), "frame-ancestors"), "frame-ancestors 'none'");
+  const misto = cspDoChat({ ancestrais: [...tortos, "https://xn--loja-exemplo-9db.com.br"] });
+  assert.equal(diretiva(misto, "frame-ancestors"), "frame-ancestors https://xn--loja-exemplo-9db.com.br");
+  // Nada do que foi recusado aparece em lugar nenhum da política.
+  assert.equal(misto.split("; ").length, 9);
+  assert.equal(misto.includes("script-src *"), false);
+});
+
+test("/chat não é superfície de nonce: o middleware não põe CSP no documento do chat", () => {
+  for (const p of ["/chat", "/chat/gw_0123456789abcdef", "/chat/w.js", "/api/chat/sessao", "/painel/chat-do-site"]) {
+    assert.equal(surfaceForPath(p), null, p);
+  }
+});
+
+/** Uma `source` do next.config como função de casar caminho, com o matcher do próprio Next. */
+function regra(fonte: string): (caminho: string) => boolean {
+  const casa = getPathMatch(fonte, { strict: true, removeUnnamedParams: true });
+  return (caminho) => casa(caminho) !== false;
+}
+
+const DO_CHAT = ["/chat/gw_0123456789abcdef", "/chat/x", "/chat/w.js", "/chat/c.js", "/chat/c.css"];
+
+test("o chat do site sai sem X-Frame-Options e sem a CSP estática; o resto do app continua com DENY", () => {
+  const global = regraGlobal();
+  for (const p of DO_CHAT) assert.equal(global(p), false, `${p} sairia com X-Frame-Options: DENY e com duas CSP`);
+  // `/chat` puro não é o chat (no domínio do lojista é slug de campanha): nada muda para ele.
+  for (const p of ["/chat", "/chats", "/chat-do-site", "/painel/chat-do-site", "/api/chat/sessao", "/painel", "/login", "/termos"]) {
+    assert.equal(global(p), true, `${p} ficou sem o DENY e sem a CSP estática`);
+  }
+  // A regra do chat: os headers de segurança, menos os dois que o documento decide por chat.
+  assert.match(NEXT_CONFIG, /source:\s*"\/chat\/:path\*",\s*headers:\s*headersDoChat/);
+  assert.match(
+    NEXT_CONFIG,
+    /const headersDoChat = securityHeaders\.filter\(\s*\(h\) => h\.key !== "X-Frame-Options" && h\.key !== "Content-Security-Policy",\s*\);/,
+  );
+  const doChat = regra("/chat/:path*");
+  for (const p of DO_CHAT) assert.equal(doChat(p), true, `${p} ficou sem nosniff, Referrer-Policy e HSTS`);
+  for (const p of ["/chats", "/chat-do-site", "/painel/chat/x", "/api/chat/sessao"]) assert.equal(doChat(p), false, p);
+  // `X-Frame-Options` só existe em dois lugares: a lista geral (DENY) e a prévia do editor (SAMEORIGIN).
+  assert.equal(NEXT_CONFIG.match(/key:\s*"X-Frame-Options"/g)?.length, 2);
+});
+
+test("o middleware não põe CSP no chat, e o next.config manda o chat para o www", () => {
+  // A CSP do documento sai do handler; uma entrada de /chat no matcher não teria o que fazer.
+  assert.equal(MIDDLEWARE.includes('"/chat/:path*"'), false);
+  assert.match(NEXT_CONFIG, /\.\.\.chatDomainRedirects\(\)/);
+});
+
+test("cache dos arquivos do widget: carregador 10 min, conversa um ano, cada um na sua regra", () => {
+  assert.match(NEXT_CONFIG, /\{ source: "\/chat\/w\.js", headers: cacheDoCarregador \}/);
+  assert.match(NEXT_CONFIG, /\{ source: "\/chat\/c\.js", headers: cacheDaConversa \}/);
+  assert.match(NEXT_CONFIG, /\{ source: "\/chat\/c\.css", headers: cacheDaConversa \}/);
+  assert.match(NEXT_CONFIG, /const cacheDoCarregador = \[\{ key: "Cache-Control", value: "public, max-age=600, stale-while-revalidate=86400" \}\];/);
+  assert.match(NEXT_CONFIG, /const cacheDaConversa = \[\{ key: "Cache-Control", value: "public, max-age=31536000, immutable" \}\];/);
+  // Cada regra casa só o seu arquivo (o ponto é literal, não "qualquer caractere").
+  const arquivos = ["/chat/w.js", "/chat/c.js", "/chat/c.css"];
+  for (const arquivo of arquivos) {
+    const casa = regra(arquivo);
+    for (const p of [...arquivos, "/chat/wxjs", "/chat/cxjs", "/chat/gw_0123456789abcdef", `${arquivo}/x`]) {
+      assert.equal(casa(p), p === arquivo, `${arquivo} x ${p}`);
+    }
+  }
 });

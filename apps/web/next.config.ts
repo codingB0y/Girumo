@@ -3,7 +3,7 @@ import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs";
 
 import { FIRST_PARTY_HOST_PATTERN } from "./src/lib/custom-domains/host";
-import { appDomainRedirects, bioDomainRedirects, rastreioDomainRedirects } from "./src/lib/domain-redirects";
+import { appDomainRedirects, bioDomainRedirects, chatDomainRedirects, rastreioDomainRedirects } from "./src/lib/domain-redirects";
 import { SENTRY_CSP_HOST } from "./src/lib/observability/sentry-options";
 
 /**
@@ -95,6 +95,29 @@ const previewFrameHeaders = [
   },
 ];
 
+/**
+ * Chat do site (`/chat/<id>` e os arquivos do widget): a rota feita para ser embutida no site do
+ * cliente. Sai SEM `X-Frame-Options` e SEM CSP daqui: quem pode embutir muda por chat, então o
+ * `frame-ancestors` sai do handler (`src/lib/chat/rota-publica.ts`, com `cspDoChat`). Header estático
+ * aqui sairia junto com o do handler, e o navegador exigiria os dois. Os outros headers de segurança
+ * continuam vindo desta lista, e o handler não os repete.
+ */
+const headersDoChat = securityHeaders.filter(
+  (h) => h.key !== "X-Frame-Options" && h.key !== "Content-Security-Policy",
+);
+
+/**
+ * O carregador que o lojista cola no site (`/chat/w.js`): o nome não tem versão, então fica 10 min no
+ * navegador e pode ser servido vencido por um dia enquanto revalida. Uma correção chega em minutos.
+ */
+const cacheDoCarregador = [{ key: "Cache-Control", value: "public, max-age=600, stale-while-revalidate=86400" }];
+
+/**
+ * A conversa (`/chat/c.js` e `/chat/c.css`): o documento pede sempre com `?v=<VERSAO_DO_WIDGET>`, e a
+ * versão é o hash do conteúdo. Endereço novo a cada mudança, então pode ficar um ano em cache.
+ */
+const cacheDaConversa = [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }];
+
 const nextConfig: NextConfig = {
   turbopack: {
     root: process.cwd(),
@@ -120,17 +143,21 @@ const nextConfig: NextConfig = {
       ...bioDomainRedirects(),
       // Rastreio do pedido só no www (spec rastreio-pedidos §3.5); o 308 mantém o POST da busca.
       ...rastreioDomainRedirects(),
+      // Chat do site só no www: documento e arquivos do widget. Lista e teste em domain-redirects.ts.
+      ...chatDomainRedirects(),
     ];
   },
   async headers() {
     return [
       {
-        // tudo, exceto /p/*, /r/*, /c/*, /bio/*, /rastreio/* e a prévia do editor (todas com
+        // tudo, exceto /p/*, /r/*, /c/*, /bio/*, /rastreio/*, /chat/* e a prévia do editor (todas com
         // regra própria abaixo). Ficam FORA do match global pra não sair header
         // duplicado. `p$`/`r$`/`c$`/`bio$`/`rastreio$` cobrem os paths exatos: `:path*` na
         // regra dedicada casa zero segmentos, então sem eles esses sairiam com
         // dois headers de CSP. `$` tira a raiz, que se divide por host logo abaixo.
-        source: "/((?!$|p/|p$|r/|r$|c/|c$|bio/|bio$|rastreio/|rastreio$|editor-preview).*)",
+        // `chat/` entra SEM `chat$` de propósito: `/chat` puro não é o chat do site (no domínio do
+        // lojista é o link da campanha de slug "chat") e continua com `X-Frame-Options: DENY`.
+        source: "/((?!$|p/|p$|r/|r$|c/|c$|bio/|bio$|rastreio/|rastreio$|chat/|editor-preview).*)",
         headers: securityHeaders,
       },
       // A raiz se divide pelo host (mesmo padrão do matcher do middleware): no
@@ -166,6 +193,18 @@ const nextConfig: NextConfig = {
         source: "/rastreio/:path*",
         headers: headersWithoutCsp,
       },
+      {
+        // Chat do site: sem X-Frame-Options e sem CSP estática (a CSP sai do handler, por chat).
+        // Em `/chat` puro esta regra também casa (`:path*` aceita zero segmentos), mas só repete,
+        // com o mesmo valor, headers que a regra global já pôs.
+        source: "/chat/:path*",
+        headers: headersDoChat,
+      },
+      // Cache dos três arquivos do widget. Chaves diferentes das de `headersDoChat`: as duas
+      // regras somam, nenhuma sobrescreve a outra.
+      { source: "/chat/w.js", headers: cacheDoCarregador },
+      { source: "/chat/c.js", headers: cacheDaConversa },
+      { source: "/chat/c.css", headers: cacheDaConversa },
       {
         // Fonte do link da bio: 30 dias. Sem `immutable` porque o nome do
         // arquivo não tem versão — uma troca de fonte precisa chegar um dia.

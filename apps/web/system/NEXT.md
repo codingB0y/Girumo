@@ -418,6 +418,18 @@ contato do Bling). Na tela só entrou a etiqueta `casou pelo e-mail` na linha do
 casaram pelo e-mail" no funil, é só ler o campo. A tela de integração do site (`situacao-do-cadastro.ts`,
 "Comprou") continua só pelo telefone.
 
+## HANDOFF → Frontend+UI: chat do site, documento e pacote do widget (PR 4 da série)
+
+`/chat/<id>` responde o documento do chat, e o repositório tem o pacote do widget com a conversa e o carregador
+ainda em esqueleto. Contrato em `API_CONTRACTS.md`, seção "Chat do site: documento e widget (PR 4)".
+
+Quem troca o esqueleto (PR 5: `conversa.ts` e `conversa.css`; PR 6: `carregador.ts`):
+- mantém o nome dos três arquivos de entrada em `src/lib/chat/widget/` e os ids `gw-dados` e `gw-raiz`;
+- depois de mexer no fonte roda `npm run chat:build` e commita os quatro gerados junto. Sem isso o `npm test` e o
+  `chat:check` do CI ficam vermelhos;
+- não põe nada inline no documento: cor e letra entram por CSSOM (a CSP não tem `'unsafe-inline'`);
+- cabe no orçamento em gzip: `w.js` até 6 KB, `c.js` até 30 KB.
+
 ## ✅ Feito
 - Engine→app validado no número real (conecta, grupos admin, entrada→lead).
 - App 100% sem mock: session/dashboard/reports/settings/grupos/leads reais;
