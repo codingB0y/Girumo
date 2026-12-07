@@ -1,6 +1,7 @@
 import asyncio
 import os
 import time
+from collections import deque
 
 import numpy as np
 from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponential
@@ -26,6 +27,32 @@ async def _throttle():
         if wait_needed > 0:
             await asyncio.sleep(wait_needed)
         _last_call_ts = time.monotonic()
+
+
+# Free tier de embedding: 30 mil tokens/min. So o intervalo de 4,5s nao segura isso: 8
+# trechos (~10 mil tokens) por chamada davam >100 mil/min, e de 22 a 29/11/2026 nenhum
+# arquivo entrou. 20 mil deixa folga para o erro da estimativa e para o `kg_query`.
+# No tier pago, subir LIGHTRAG_EMBED_TPM.
+_EMBED_TOKENS_PER_MINUTE = int(os.environ.get("LIGHTRAG_EMBED_TPM", "20000"))
+_CHARS_PER_TOKEN = 3  # medido nos planos .md: ~2,9
+_embed_budget_lock = asyncio.Lock()
+_embed_window: "deque[tuple[float, int]]" = deque()  # (quando, tokens) dos ultimos 60s
+
+
+async def _wait_embed_budget(texts: list[str]):
+    """Espera ate `texts` caber no teto de tokens dos ultimos 60s."""
+    tokens = sum(len(t) for t in texts) // _CHARS_PER_TOKEN + 1
+    async with _embed_budget_lock:
+        while True:
+            now = time.monotonic()
+            while _embed_window and now - _embed_window[0][0] >= 60:
+                _embed_window.popleft()
+            used = sum(n for _, n in _embed_window)
+            # Janela vazia passa sempre: chamada maior que o teto nao pode esperar para sempre.
+            if not _embed_window or used + tokens <= _EMBED_TOKENS_PER_MINUTE:
+                _embed_window.append((now, tokens))
+                return
+            await asyncio.sleep(_embed_window[0][0] + 60 - now)
 
 
 def get_client():
@@ -106,6 +133,7 @@ async def llm_model_func(
     wait=wait_exponential(multiplier=2, min=5, max=60),
 )
 async def _embed_content(model: str, texts: list[str]):
+    await _wait_embed_budget(texts)
     await _throttle()
     client = get_client()
     return await client.aio.models.embed_content(model=model, contents=texts)

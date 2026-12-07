@@ -6,23 +6,31 @@
 #
 # Como: um worktree so do RAG (HubFlow-rag), resetado para origin/main a cada run.
 # O codigo vem dele (PYTHONPATH); o Python, o grafo, os manifests e o .env continuam
-# no checkout principal (LIGHTRAG_DATA_DIR) — nada de venv novo no C: quase cheio.
+# no checkout principal (LIGHTRAG_DATA_DIR) — nada de venv novo.
 # O incremental compara hash de conteudo, entao so o que mudou gasta cota do Gemini.
 #
-# Uso unico (cria o worktree e agenda as 05h47):
+# Uso unico (cria o worktree e agenda as 05h47). Mudou o projeto de pasta? Rodar de novo:
+# a tarefa guarda o caminho absoluto e falha sem log (do C: para o E:, dez/2026).
 #   powershell -ExecutionPolicy Bypass -File tools\lightrag\scripts\nightly-index.ps1 -Instalar
 # Run manual:
-#   powershell -ExecutionPolicy Bypass -File C:\Users\Igor\Desktop\HubFlow-rag\tools\lightrag\scripts\nightly-index.ps1
+#   powershell -ExecutionPolicy Bypass -File ..\HubFlow-rag\tools\lightrag\scripts\nightly-index.ps1
 
 param(
-    [string]$Principal = 'C:\Users\Igor\Desktop\HubFlow-platform',
-    [string]$Worktree = 'C:\Users\Igor\Desktop\HubFlow-rag',
+    [string]$Principal,
+    [string]$Worktree,
     [switch]$Instalar
 )
 
 # Continue, nao Stop: no PS 5.1 o stderr de git/python redirecionado vira erro e
 # derrubaria o run no primeiro "From https://...". Falha real = exit code, conferido abaixo.
 $ErrorActionPreference = 'Continue'
+# O .git comum aponta o checkout principal, rodando dele ou de qualquer worktree.
+if (-not $Principal) {
+    $gitComum = git -C $PSScriptRoot rev-parse --path-format=absolute --git-common-dir
+    if ($LASTEXITCODE -ne 0) { throw "git rev-parse falhou ($LASTEXITCODE)" }
+    $Principal = Split-Path $gitComum
+}
+if (-not $Worktree) { $Worktree = Join-Path (Split-Path $Principal) 'HubFlow-rag' }
 $dados = Join-Path $Principal 'tools\lightrag'
 $python = Join-Path $dados '.venv\Scripts\python.exe'
 $logDir = Join-Path $env:LOCALAPPDATA 'girumo-rag'

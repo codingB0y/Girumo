@@ -149,17 +149,14 @@ async def run_index(
         console.print("[yellow]No files to index (up to date).[/yellow]")
         return
 
-    # Lotes pequenos, menores primeiro, com pausa entre eles. No free tier do Gemini
-    # mandar a fila inteira de uma vez estoura o limite POR MINUTO logo no inicio e
-    # o lote todo termina FAILED: de 24 a 28/10/2026 foram 0 de ~164 arquivos por
-    # noite. Assim cada lote cabe na janela de um minuto, o manifest e gravado lote
-    # a lote, e o run para no primeiro lote que falhar (cota diaria acabou).
+    # Um arquivo por lote, menores primeiro. Mandar a fila inteira de uma vez terminava
+    # com tudo FAILED: de 24 a 28/10/2026 foram 0 de ~164 arquivos por noite. Assim o
+    # manifest e gravado arquivo a arquivo, e o run para no primeiro que falhar (cota
+    # diaria acabou). O limite por minuto quem segura e o llm.py.
     target_files = sorted(target_files, key=lambda p: p.stat().st_size)
     total = len(target_files)
     done = 0
     for start in range(0, total, BATCH_SIZE):
-        if start:
-            await asyncio.sleep(BATCH_PAUSE_SECONDS)
         batch = target_files[start:start + BATCH_SIZE]
         ok, attempted = await _index_batch(batch, retry_failed)
         done += ok
@@ -173,8 +170,9 @@ async def run_index(
     console.print("[green]Done.[/green]")
 
 
-BATCH_SIZE = int(os.environ.get("LIGHTRAG_BATCH_SIZE", "3"))
-BATCH_PAUSE_SECONDS = float(os.environ.get("LIGHTRAG_BATCH_PAUSE", "65"))
+# 1, nao 3: um plano de 120 KB vira ~350 textos (trechos + entidades + relacoes), e tres
+# deles passam da cota de 1000 textos/dia. O lote nunca fecharia.
+BATCH_SIZE = int(os.environ.get("LIGHTRAG_BATCH_SIZE", "1"))
 
 
 async def _index_batch(batch: "list[Path]", retry_failed: bool) -> "tuple[int, int]":
