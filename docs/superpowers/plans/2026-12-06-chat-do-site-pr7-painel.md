@@ -1021,3 +1021,482 @@ Rodar `src/lib/chat/painel-patch.test.ts`. Expected: 9 testes, PASS. Se o caminh
 git add apps/web/src/lib/chat/painel-patch.ts apps/web/src/lib/chat/painel-patch.test.ts
 git commit -m "feat(chat): validate the panel PATCH body piece by piece"
 ```
+
+
+### Task 5: Store do painel em `chat-flows.ts`
+
+**Files:**
+- Modify: `apps/web/src/lib/stores/chat-flows.ts`
+- Test: `apps/web/src/lib/stores/chat-flows-painel.test.ts`
+
+**Interfaces:**
+- Consome: o que o PR 3 já pôs no arquivo (`CHATS`, `getSupabaseAdmin`, os imports de `schema.ts` e `tipos.ts`); `gerarIdPublico`, `contagemDoRoteiro`, `MAX_CHATS_POR_LOJA`, `ChatDoPainel`, `ResumoDoChat`, `SituacaoDoChat` (Task 3); `AJUSTES_PADRAO` (PR 2).
+- Produz:
+  - `listarChats(tenantId: string): Promise<ResumoDoChat[]>`
+  - `contarChats(tenantId: string): Promise<number>`
+  - `criarChat(tenantId: string, n: { nome: string; roteiro: ChatFlow; criadoPor: string | null }): Promise<{ id: string; publicId: string }>`
+  - `chatDaLoja(tenantId: string, id: string): Promise<ChatDoPainel | null>`
+  - `type MudancaDoChat = { nome?; rascunho?; aparencia?; ajustes?; dominios?; campaignId?; situacao?: "published" | "paused" }`
+  - `salvarChat(tenantId: string, id: string, rev: number, m: MudancaDoChat): Promise<{ ok: true; rev: number } | { ok: false }>`
+  - `excluirChat(tenantId: string, id: string): Promise<boolean>`
+
+Todas com `.eq("tenant_id", tenantId)`. `publicarChat` é do PR 8 e entra neste mesmo arquivo, no mesmo estilo (`rev` conferido antes da RPC). A trava de `rev` e as condições de situação e de exclusão vão no próprio comando: a rota confere antes para dar a mensagem certa, e o comando condicional fecha a corrida. Mapeamento: a lista não lê `appearance` nem `settings`; o editor lê tudo e passa aparência e ajustes pelos schemas do PR 2 (fora do formato cai no padrão). Rascunho fora da forma é erro com o id no log, e não um roteiro vazio que o próximo salvar gravaria por cima.
+
+- [ ] **Step 1: Escrever o teste**
+
+```ts
+// apps/web/src/lib/stores/chat-flows-painel.test.ts
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { after, before, beforeEach, test } from "node:test";
+
+import { MODELOS } from "@/lib/chat/modelos";
+import { AJUSTES_PADRAO, APARENCIA_PADRAO, ID_PUBLICO_RE } from "@/lib/chat/schema";
+
+import type * as Store from "./chat-flows";
+
+/** PostgREST falso: a query é a de produção, só a rede é trocada. Dados inventados (repo público). */
+
+type Pedido = { metodo: string; url: URL; prefer: string; corpo: unknown };
+type Resposta = { status: number; corpo?: unknown; contentRange?: string };
+const pedidos: Pedido[] = [];
+let responder: (p: Pedido) => Resposta = () => ({ status: 500, corpo: { message: "sem resposta" } });
+
+const postgrest = createServer((req, res) => {
+  const partes: Buffer[] = [];
+  req.on("data", (p: Buffer) => partes.push(p));
+  req.on("end", () => {
+    const texto = Buffer.concat(partes).toString();
+    const p = {
+      metodo: req.method ?? "",
+      url: new URL(req.url ?? "/", "http://postgrest.falso"),
+      prefer: String(req.headers.prefer ?? ""),
+      corpo: texto ? JSON.parse(texto) : undefined,
+    };
+    pedidos.push(p);
+    const r = responder(p);
+    res.statusCode = r.status;
+    res.setHeader("Content-Type", "application/json");
+    if (r.contentRange) res.setHeader("Content-Range", r.contentRange);
+    res.end(r.corpo === undefined ? undefined : JSON.stringify(r.corpo));
+  });
+});
+
+let store: typeof Store;
+
+before(async () => {
+  await new Promise<void>((pronto) => postgrest.listen(0, "127.0.0.1", pronto));
+  process.env.SUPABASE_URL = `http://127.0.0.1:${(postgrest.address() as AddressInfo).port}`;
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "chave-do-postgrest-falso";
+  store = await import("./chat-flows");
+});
+
+after(() => {
+  postgrest.close();
+});
+
+beforeEach(() => {
+  pedidos.length = 0;
+});
+
+const LOJA = "0b7e2d4c-1a3f-4e5d-9c8b-7a6f5e4d3c2b";
+const CHAT = "5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a";
+const roteiro = () => JSON.parse(JSON.stringify(MODELOS[0].roteiro));
+
+const LINHA = {
+  id: CHAT,
+  public_id: "gw_abcdefgh12345678",
+  name: "Chat da Loja Exemplo",
+  status: "published",
+  draft: roteiro(),
+  published_version: 2,
+  appearance: { nome: "Loja Exemplo" },
+  settings: { destino: { tipo: "whatsapp", numero: "+5511900000000" } },
+  allowed_domains: ["loja-exemplo.com.br"],
+  campaign_id: null,
+  rev: 7,
+  created_at: "2026-12-01T12:00:00.000Z",
+  updated_at: "2026-12-02T12:00:00.000Z",
+};
+
+/** O filtro `chave=op.valor` da URL. */
+const filtro = (p: Pedido, chave: string) => p.url.searchParams.getAll(chave);
+
+test("listarChats: só a loja, do mais novo ao mais velho, com a contagem do rascunho e numeros null", async () => {
+  responder = () => ({ status: 200, corpo: [{ ...LINHA, appearance: undefined, settings: undefined }] });
+  const chats = await store.listarChats(LOJA);
+  const [p] = pedidos;
+  assert.equal(p.metodo, "GET");
+  assert.equal(p.url.pathname, "/rest/v1/chat_flows");
+  assert.deepEqual(filtro(p, "tenant_id"), [`eq.${LOJA}`]);
+  assert.equal(p.url.searchParams.get("order"), "created_at.desc");
+  assert.equal(p.url.searchParams.get("limit"), "20");
+  assert.doesNotMatch(p.url.searchParams.get("select") ?? "", /settings|appearance/);
+  assert.deepEqual(chats, [
+    {
+      id: CHAT,
+      publicId: "gw_abcdefgh12345678",
+      nome: "Chat da Loja Exemplo",
+      situacao: "published",
+      versaoPublicada: 2,
+      dominios: ["loja-exemplo.com.br"],
+      perguntas: MODELOS[0].roteiro.nodes.filter((n) => n.type === "pergunta").length,
+      finaisDesqualificados: MODELOS[0].roteiro.nodes.filter((n) => n.type === "fim" && n.result === "desqualificado").length,
+      criadoEm: "2026-12-01T12:00:00.000Z",
+      atualizadoEm: "2026-12-02T12:00:00.000Z",
+      numeros: null,
+    },
+  ]);
+});
+
+test("contarChats: HEAD com count exato, filtrado pela loja", async () => {
+  responder = () => ({ status: 200, contentRange: "*/3" });
+  assert.equal(await store.contarChats(LOJA), 3);
+  const [p] = pedidos;
+  assert.equal(p.metodo, "HEAD");
+  assert.deepEqual(filtro(p, "tenant_id"), [`eq.${LOJA}`]);
+  assert.match(p.prefer, /count=exact/);
+});
+
+test("criarChat: rascunho com id público novo, aparência e ajustes padrão e o autor", async () => {
+  responder = (p) => ({ status: 201, corpo: { id: CHAT, public_id: (p.corpo as { public_id: string }).public_id } });
+  const criado = await store.criarChat(LOJA, { nome: "Chat novo", roteiro: roteiro(), criadoPor: "usuario-1" });
+  const [p] = pedidos;
+  assert.equal(p.metodo, "POST");
+  const corpo = p.corpo as Record<string, unknown>;
+  assert.equal(corpo.tenant_id, LOJA);
+  assert.match(corpo.public_id as string, ID_PUBLICO_RE);
+  assert.equal(corpo.status, "draft");
+  assert.equal(corpo.name, "Chat novo");
+  assert.deepEqual(corpo.draft, roteiro());
+  assert.deepEqual(corpo.appearance, APARENCIA_PADRAO);
+  assert.deepEqual(corpo.settings, AJUSTES_PADRAO);
+  assert.equal(corpo.created_by, "usuario-1");
+  assert.deepEqual(criado, { id: CHAT, publicId: corpo.public_id });
+});
+
+test("criarChat: colisão no id público gera outro; outro 23505 sobe", async () => {
+  let vez = 0;
+  responder = (p) =>
+    ++vez === 1
+      ? { status: 409, corpo: { code: "23505", message: 'duplicate key value violates unique constraint "chat_flows_public_id_key"' } }
+      : { status: 201, corpo: { id: CHAT, public_id: (p.corpo as { public_id: string }).public_id } };
+  const criado = await store.criarChat(LOJA, { nome: "Chat novo", roteiro: roteiro(), criadoPor: null });
+  assert.equal(pedidos.length, 2);
+  const [a, b] = pedidos.map((p) => (p.corpo as { public_id: string }).public_id);
+  assert.notEqual(a, b);
+  assert.equal(criado.publicId, b);
+
+  responder = () => ({ status: 409, corpo: { code: "23505", message: 'duplicate key value violates unique constraint "chat_flows_pkey"' } });
+  await assert.rejects(store.criarChat(LOJA, { nome: "x", roteiro: roteiro(), criadoPor: null }), /chat_flows_pkey/);
+
+  pedidos.length = 0;
+  responder = () => ({ status: 409, corpo: { code: "23505", message: "chat_flows_public_id_key" } });
+  await assert.rejects(store.criarChat(LOJA, { nome: "x", roteiro: roteiro(), criadoPor: null }), /5 colisões/);
+  assert.equal(pedidos.length, 5);
+});
+
+test("chatDaLoja: filtra loja e id e mapeia a linha; aparência e ajustes com os padrões", async () => {
+  responder = () => ({ status: 200, corpo: [LINHA] });
+  const chat = await store.chatDaLoja(LOJA, CHAT);
+  const [p] = pedidos;
+  assert.deepEqual(filtro(p, "tenant_id"), [`eq.${LOJA}`]);
+  assert.deepEqual(filtro(p, "id"), [`eq.${CHAT}`]);
+  assert.deepEqual(chat, {
+    id: CHAT,
+    publicId: "gw_abcdefgh12345678",
+    nome: "Chat da Loja Exemplo",
+    situacao: "published",
+    versaoPublicada: 2,
+    rev: 7,
+    rascunho: roteiro(),
+    aparencia: { ...APARENCIA_PADRAO, nome: "Loja Exemplo" },
+    ajustes: { ...AJUSTES_PADRAO, destino: { tipo: "whatsapp", numero: "+5511900000000" } },
+    dominios: ["loja-exemplo.com.br"],
+    campaignId: null,
+    criadoEm: "2026-12-01T12:00:00.000Z",
+    atualizadoEm: "2026-12-02T12:00:00.000Z",
+  });
+});
+
+test("chatDaLoja: outra loja ou id que não existe → null; aparência fora do formato cai no padrão; rascunho fora do formato é erro", async () => {
+  responder = () => ({ status: 200, corpo: [] });
+  assert.equal(await store.chatDaLoja(LOJA, CHAT), null);
+  responder = () => ({ status: 200, corpo: [{ ...LINHA, appearance: { cores: { topo: "azul" } }, settings: "x" }] });
+  const chat = await store.chatDaLoja(LOJA, CHAT);
+  assert.deepEqual(chat?.aparencia, APARENCIA_PADRAO);
+  assert.deepEqual(chat?.ajustes, AJUSTES_PADRAO);
+  responder = () => ({ status: 200, corpo: [{ ...LINHA, draft: { v: 2 } }] });
+  await assert.rejects(store.chatDaLoja(LOJA, CHAT), new RegExp(`rascunho fora do formato: chat ${CHAT}`));
+});
+
+test("salvarChat: UPDATE com loja, id e rev lido; grava rev + 1 e só as colunas que vieram", async () => {
+  responder = () => ({ status: 200, corpo: [{ rev: 8 }] });
+  const r = await store.salvarChat(LOJA, CHAT, 7, { nome: "Novo nome", dominios: ["loja-exemplo.com.br"], campaignId: null });
+  assert.deepEqual(r, { ok: true, rev: 8 });
+  const [p] = pedidos;
+  assert.equal(p.metodo, "PATCH");
+  assert.deepEqual(filtro(p, "tenant_id"), [`eq.${LOJA}`]);
+  assert.deepEqual(filtro(p, "id"), [`eq.${CHAT}`]);
+  assert.deepEqual(filtro(p, "rev"), ["eq.7"]);
+  assert.deepEqual(filtro(p, "published_version"), []);
+  const corpo = p.corpo as Record<string, unknown>;
+  assert.deepEqual(Object.keys(corpo).sort(), ["allowed_domains", "campaign_id", "name", "rev", "updated_at"]);
+  assert.equal(corpo.rev, 8);
+});
+
+test("salvarChat: rev velho (nenhuma linha) → ok false; mudar a situação exige versão publicada no comando", async () => {
+  responder = () => ({ status: 200, corpo: [] });
+  assert.deepEqual(await store.salvarChat(LOJA, CHAT, 6, { nome: "x" }), { ok: false });
+  pedidos.length = 0;
+  responder = () => ({ status: 200, corpo: [{ rev: 8 }] });
+  await store.salvarChat(LOJA, CHAT, 7, { situacao: "paused" });
+  const [p] = pedidos;
+  assert.deepEqual(filtro(p, "published_version"), ["not.is.null"]);
+  assert.equal((p.corpo as Record<string, unknown>).status, "paused");
+});
+
+test("excluirChat: DELETE só de rascunho nunca publicado, da loja", async () => {
+  responder = () => ({ status: 200, corpo: [{ id: CHAT }] });
+  assert.equal(await store.excluirChat(LOJA, CHAT), true);
+  const [p] = pedidos;
+  assert.equal(p.metodo, "DELETE");
+  assert.deepEqual(filtro(p, "tenant_id"), [`eq.${LOJA}`]);
+  assert.deepEqual(filtro(p, "id"), [`eq.${CHAT}`]);
+  assert.deepEqual(filtro(p, "status"), ["eq.draft"]);
+  assert.deepEqual(filtro(p, "published_version"), ["is.null"]);
+  responder = () => ({ status: 200, corpo: [] });
+  assert.equal(await store.excluirChat(LOJA, CHAT), false);
+});
+
+test("erro do banco sobe com a mensagem", async () => {
+  responder = () => ({ status: 500, corpo: { message: "banco fora" } });
+  await assert.rejects(store.listarChats(LOJA), /banco fora/);
+  await assert.rejects(store.chatDaLoja(LOJA, CHAT), /banco fora/);
+  await assert.rejects(store.salvarChat(LOJA, CHAT, 1, { nome: "x" }), /banco fora/);
+  await assert.rejects(store.excluirChat(LOJA, CHAT), /banco fora/);
+});
+```
+
+- [ ] **Step 2: Rodar e ver falhar**
+
+Rodar `src/lib/stores/chat-flows-painel.test.ts`. Expected: FAIL, `store.listarChats is not a function`.
+
+- [ ] **Step 3: Implementar**
+
+Imports no topo de `apps/web/src/lib/stores/chat-flows.ts`. A linha do PR 3 que importa de `@/lib/chat/schema` ganha `AJUSTES_PADRAO`, e entram duas linhas:
+
+```ts
+import { gerarIdPublico } from "@/lib/chat/id-publico";
+import { contagemDoRoteiro, MAX_CHATS_POR_LOJA, type ChatDoPainel, type ResumoDoChat, type SituacaoDoChat } from "@/lib/chat/painel";
+import { AJUSTES_PADRAO, APARENCIA_PADRAO, ID_PUBLICO_RE, ajustesSchema, aparenciaSchema, roteiroSchema } from "@/lib/chat/schema";
+```
+
+(o import de tipos do PR 3, `import type { Ajustes, Aparencia, ChatFlow } from "@/lib/chat/tipos";`, já cobre o que o bloco usa). No fim do arquivo, depois de `esquecerChat`:
+
+```ts
+// ---------------------------------------------------------------- painel (PR 7)
+
+const COLUNAS_DA_LISTA = "id, public_id, name, status, draft, published_version, allowed_domains, created_at, updated_at";
+const COLUNAS_DO_PAINEL =
+  "id, public_id, name, status, draft, published_version, appearance, settings, allowed_domains, campaign_id, rev, created_at, updated_at";
+const UNIQUE_VIOLATION = "23505";
+/** Inserts antes de desistir do id público. Com 36^16 ids, a segunda tentativa já é teoria. */
+const TENTATIVAS_DE_ID = 5;
+
+type LinhaDoPainel = {
+  id: string;
+  public_id: string;
+  name: string;
+  status: SituacaoDoChat;
+  draft: unknown;
+  published_version: number | null;
+  appearance?: unknown;
+  settings?: unknown;
+  allowed_domains: string[] | null;
+  campaign_id?: string | null;
+  rev?: number;
+  created_at: string;
+  updated_at: string;
+};
+
+function paraResumo(l: LinhaDoPainel): ResumoDoChat {
+  return {
+    id: l.id,
+    publicId: l.public_id,
+    nome: l.name,
+    situacao: l.status,
+    versaoPublicada: l.published_version,
+    dominios: l.allowed_domains ?? [],
+    ...contagemDoRoteiro(l.draft),
+    criadoEm: l.created_at,
+    atualizadoEm: l.updated_at,
+    numeros: null,
+  };
+}
+
+/**
+ * Rascunho fora da forma não abre o editor: o `PATCH` só grava o que passa no `roteiroSchema`, então isso
+ * só acontece se a forma apertar depois. Erro com o id no log, nunca um roteiro vazio que o salvar gravaria.
+ */
+function paraChatDoPainel(l: LinhaDoPainel): ChatDoPainel {
+  const rascunho = roteiroSchema.safeParse(l.draft);
+  if (!rascunho.success) throw new Error(`rascunho fora do formato: chat ${l.id}`);
+  const aparencia = aparenciaSchema.safeParse(l.appearance ?? {});
+  const ajustes = ajustesSchema.safeParse(l.settings ?? {});
+  return {
+    id: l.id,
+    publicId: l.public_id,
+    nome: l.name,
+    situacao: l.status,
+    versaoPublicada: l.published_version,
+    rev: l.rev ?? 1,
+    rascunho: rascunho.data as ChatFlow,
+    // Fora do formato cai no padrão: o painel mostra o padrão e o próximo salvar conserta.
+    aparencia: (aparencia.success ? aparencia.data : APARENCIA_PADRAO) as Aparencia,
+    ajustes: (ajustes.success ? ajustes.data : AJUSTES_PADRAO) as Ajustes,
+    dominios: l.allowed_domains ?? [],
+    campaignId: l.campaign_id ?? null,
+    criadoEm: l.created_at,
+    atualizadoEm: l.updated_at,
+  };
+}
+
+/** "Seus chats": os da loja, do mais novo para o mais velho. `numeros` vem `null` (o PR 10 preenche). */
+export async function listarChats(tenantId: string): Promise<ResumoDoChat[]> {
+  const { data, error } = await getSupabaseAdmin()
+    .from(CHATS)
+    .select(COLUNAS_DA_LISTA)
+    .eq("tenant_id", tenantId)
+    .order("created_at", { ascending: false })
+    .limit(MAX_CHATS_POR_LOJA);
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as LinhaDoPainel[]).map(paraResumo);
+}
+
+/** Quantos chats a loja tem (o teto de `MAX_CHATS_POR_LOJA` do `POST`). */
+export async function contarChats(tenantId: string): Promise<number> {
+  const { count, error } = await getSupabaseAdmin()
+    .from(CHATS)
+    .select("id", { count: "exact", head: true })
+    .eq("tenant_id", tenantId);
+  if (error) throw new Error(error.message);
+  return count ?? 0;
+}
+
+/**
+ * Rascunho novo. O id público nasce aqui; colisão no unique (`23505` em `chat_flows_public_id_key`) gera
+ * outro. `roteiro` tem de ser uma cópia: `MODELOS[i].roteiro` é compartilhado (PR 2).
+ */
+export async function criarChat(
+  tenantId: string,
+  n: { nome: string; roteiro: ChatFlow; criadoPor: string | null },
+): Promise<{ id: string; publicId: string }> {
+  for (let i = 0; i < TENTATIVAS_DE_ID; i++) {
+    const publicId = gerarIdPublico();
+    const agora = new Date().toISOString();
+    const { data, error } = await getSupabaseAdmin()
+      .from(CHATS)
+      .insert({
+        tenant_id: tenantId,
+        public_id: publicId,
+        name: n.nome,
+        status: "draft",
+        draft: n.roteiro,
+        appearance: APARENCIA_PADRAO,
+        settings: AJUSTES_PADRAO,
+        created_by: n.criadoPor,
+        created_at: agora,
+        updated_at: agora,
+      })
+      .select("id, public_id")
+      .single();
+    if (!error) {
+      const l = data as { id: string; public_id: string };
+      return { id: l.id, publicId: l.public_id };
+    }
+    if (error.code === UNIQUE_VIOLATION && `${error.message} ${error.details ?? ""}`.includes("chat_flows_public_id_key")) continue;
+    throw new Error(error.message);
+  }
+  throw new Error(`id público: ${TENTATIVAS_DE_ID} colisões seguidas`);
+}
+
+/** O chat inteiro para o editor. `null` = não existe ou é de outra loja (a rota responde 404 nos dois). */
+export async function chatDaLoja(tenantId: string, id: string): Promise<ChatDoPainel | null> {
+  const { data, error } = await getSupabaseAdmin()
+    .from(CHATS)
+    .select(COLUNAS_DO_PAINEL)
+    .eq("tenant_id", tenantId)
+    .eq("id", id)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return data ? paraChatDoPainel(data as LinhaDoPainel) : null;
+}
+
+/** O que o `PATCH` grava. `situacao` só `published` ↔ `paused` (a rota confere antes). */
+export type MudancaDoChat = {
+  nome?: string;
+  rascunho?: ChatFlow;
+  aparencia?: Aparencia;
+  ajustes?: Ajustes;
+  dominios?: string[];
+  campaignId?: string | null;
+  situacao?: "published" | "paused";
+};
+
+/**
+ * Trava otimista: o `UPDATE` leva `rev=eq.<lido>` e grava `rev + 1`; nenhuma linha → `{ ok: false }`
+ * (outra pessoa salvou, ou o chat sumiu). Mudar a situação leva também `published_version=not.is.null`:
+ * chat nunca publicado não pausa nem "volta" para no ar, nem em corrida com a conferência da rota.
+ */
+export async function salvarChat(
+  tenantId: string,
+  id: string,
+  rev: number,
+  m: MudancaDoChat,
+): Promise<{ ok: true; rev: number } | { ok: false }> {
+  const campos: Record<string, unknown> = { rev: rev + 1, updated_at: new Date().toISOString() };
+  if (m.nome !== undefined) campos.name = m.nome;
+  if (m.rascunho !== undefined) campos.draft = m.rascunho;
+  if (m.aparencia !== undefined) campos.appearance = m.aparencia;
+  if (m.ajustes !== undefined) campos.settings = m.ajustes;
+  if (m.dominios !== undefined) campos.allowed_domains = m.dominios;
+  if (m.campaignId !== undefined) campos.campaign_id = m.campaignId;
+  if (m.situacao !== undefined) campos.status = m.situacao;
+  let q = getSupabaseAdmin().from(CHATS).update(campos).eq("tenant_id", tenantId).eq("id", id).eq("rev", rev);
+  if (m.situacao !== undefined) q = q.not("published_version", "is", null);
+  const { data, error } = await q.select("rev").maybeSingle();
+  if (error) throw new Error(error.message);
+  return data ? { ok: true, rev: (data as { rev: number }).rev } : { ok: false };
+}
+
+/**
+ * Apaga só rascunho nunca publicado: o `DELETE` leva `status=eq.draft` e `published_version=is.null` no
+ * próprio comando. Chat publicado tem versões e conversas (cascade) e cadastros apontando para elas.
+ * `false` = nada apagado (sumiu, é de outra loja ou já foi publicado).
+ */
+export async function excluirChat(tenantId: string, id: string): Promise<boolean> {
+  const { data, error } = await getSupabaseAdmin()
+    .from(CHATS)
+    .delete()
+    .eq("tenant_id", tenantId)
+    .eq("id", id)
+    .eq("status", "draft")
+    .is("published_version", null)
+    .select("id");
+  if (error) throw new Error(error.message);
+  return (data ?? []).length > 0;
+}
+```
+
+- [ ] **Step 4: Rodar e ver passar**
+
+Rodar `src/lib/stores/chat-flows-painel.test.ts`. Expected: 10 testes, PASS. Rodar também o teste da store do PR 3 (`src/lib/stores/chat-flows.test.ts`) para ver que nada do que já estava mudou. Expected: PASS.
+
+- [ ] **Step 5: Commit**
+
+```powershell
+git add apps/web/src/lib/stores/chat-flows.ts apps/web/src/lib/stores/chat-flows-painel.test.ts
+git commit -m "feat(chat): panel store with optimistic lock and draft-only delete"
+```
