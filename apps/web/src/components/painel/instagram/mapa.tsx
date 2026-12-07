@@ -37,9 +37,7 @@ export function Mapa({ def }: { def: FlowDef }) {
     ro.observe(el);
     return () => ro.disconnect();
   }, [l.width]);
-  // layout() pode repetir um id quando dois ramos convergem no mesmo bloco: o primeiro vence.
-  const unicos = l.nodes.filter((n, i) => l.nodes.findIndex((x) => x.id === n.id) === i);
-  const pos = Object.fromEntries(unicos.map((n) => [n.id, n]));
+  const pos = Object.fromEntries(l.nodes.map((n) => [n.id, n]));
 
   return (
     <div ref={caixa} data-testid="ig-mapa" role="region" tabIndex={0} aria-label={`Mapa do fluxo com ${def.nodes.length} blocos`} className="overflow-auto rounded-[10px] border border-line-200 bg-canvas-100">
@@ -50,7 +48,7 @@ export function Mapa({ def }: { def: FlowDef }) {
               <path key={`${e.from}-${e.out}`} d={caminho(pos[e.from], pos[e.to], e.kind)} fill="none" stroke={COR[e.kind]} strokeWidth={e.kind === "principal" ? 3 : 2} strokeDasharray={e.kind === "volta" ? "4 4" : undefined} />
             ))}
           </svg>
-          {unicos.map((n) => {
+          {l.nodes.map((n) => {
             const node = def.nodes.find((x) => x.id === n.id);
             if (!node) return null;
             const Icone = ICONE[node.type];

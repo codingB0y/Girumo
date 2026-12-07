@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { linhasDeSaida } from "./labels";
+import { linhasDeSaida, nomeDoBloco } from "./labels";
 import type { FlowNode } from "./types";
 
 const mensagem = (buttons: NonNullable<Extract<FlowNode, { type: "message" }>["buttons"]>, wait: { minutes: number } | null): FlowNode => ({ id: "m", type: "message", text: "Oi", button: null, wait, buttons });
@@ -34,4 +34,11 @@ test("mensagem só com botão de link segue pela saída de sempre e mostra o lin
 test("bloco sem botão lista só as saídas", () => {
   const n: FlowNode = { id: "t", type: "tag", add: ["vip"], remove: [] };
   assert.deepEqual(linhasDeSaida(n).map((l) => [l.chave, l.rotulo, l.link]), [["next", "Segue", false]]);
+});
+
+test("nomeDoBloco distingue dois blocos do mesmo tipo pelo começo do texto, numa linha só", () => {
+  const msg = (text: string): FlowNode => ({ id: "m", type: "message", text, button: null, wait: null });
+  assert.equal(nomeDoBloco(msg("Oi!\n\nTudo bem?")), "Direct: Oi! Tudo bem?");
+  assert.equal(nomeDoBloco(msg("a".repeat(60))), `Direct: ${"a".repeat(40)}…`);
+  assert.equal(nomeDoBloco({ id: "t", type: "tag", add: ["vip"], remove: [] }), "Etiqueta: Põe: vip");
 });

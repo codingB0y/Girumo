@@ -2,7 +2,7 @@
 
 import { fieldKeysIn, planRemoveBlock, removeBlock } from "@/lib/ig/flow/blocks-edit";
 import { canAddFollowGate, canAddReminder, hasFollowGate, hasReminder, setFollowGate, setReminder, updateNode } from "@/lib/ig/flow/edit";
-import { rotuloDaSaida, tituloDoBloco } from "@/lib/ig/flow/labels";
+import { nomeDoBloco, rotuloDaSaida, tituloDoBloco } from "@/lib/ig/flow/labels";
 import { linearize, type Passo, type Ramo } from "@/lib/ig/flow/linearize";
 import { nodeById, reachableIds, triggerOf } from "@/lib/ig/flow/graph";
 import { buttonIndex, type FlowDef, type FlowNode } from "@/lib/ig/flow/types";
@@ -83,7 +83,7 @@ function Bloco({ ctx, node, indice, ramos, fim }: { ctx: Contexto; node: FlowNod
               return (
                 <li key={r.out} className="text-13 text-slate-600">
                   <span className="font-medium text-volt-950">{rotuloDaSaida(r.out, node)}</span>
-                  {volta ? ` · volta pra “${tituloDoBloco(volta)}”` : r.alvo ? "" : " · Parou aqui"}
+                  {volta ? ` · vai pra “${nomeDoBloco(volta)}”` : r.alvo ? "" : " · Parou aqui"}
                   {!volta && !r.alvo && saidasLivres && <NovoBlocoAqui def={def} de={node.id} saida={r.out} editar={editar} />}
                   {r.alvo && (
                     <ol className="mt-2 border-l-2 border-line-200 pl-4">

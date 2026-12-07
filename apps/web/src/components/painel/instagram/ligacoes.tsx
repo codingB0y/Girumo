@@ -2,7 +2,7 @@
 
 import { linkOut } from "@/lib/ig/flow/blocks-edit";
 import { targetOf } from "@/lib/ig/flow/graph";
-import { rotuloDaSaida, tituloDoBloco } from "@/lib/ig/flow/labels";
+import { nomeDoBloco, rotuloDaSaida, tituloDoBloco } from "@/lib/ig/flow/labels";
 import { gotoButtons, outsOf, type FlowDef, type FlowNode } from "@/lib/ig/flow/types";
 import { campo, rotulo } from "./bloco-comum";
 
@@ -28,7 +28,7 @@ export function Ligacoes({ def, node, editar }: { def: FlowDef; node: FlowNode; 
               className={campo}
             >
               <option value="">{out === "other" ? "Continua esperando uma resposta que case" : "Parar aqui"}</option>
-              {destinos.map(({ n, i }) => <option key={n.id} value={n.id}>{`${i + 1}. ${tituloDoBloco(n)}`}</option>)}
+              {destinos.map(({ n, i }) => <option key={n.id} value={n.id}>{`${i + 1}. ${nomeDoBloco(n)}`}</option>)}
             </select>
           </label>
         );
