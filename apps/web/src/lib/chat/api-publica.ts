@@ -12,8 +12,8 @@ import { ID_PUBLICO_RE } from "@/lib/chat/schema";
 import type { Andamento, ChatFlow, OrigemDaVisita } from "@/lib/chat/tipos";
 import { lerToken } from "@/lib/chat/token";
 import { checkRateLimit } from "@/lib/security/rate-limit";
-import { chatDaSessao, chatParaTeste, chatPublicado, roteiroDaVersao } from "@/lib/stores/chat-flows";
-import { abrirSessao, concluirSessao, lerSessao, marcarEvento, registrarPasso } from "@/lib/stores/chat-sessions";
+import { chatDaSessao, chatParaTeste, chatPublicado, roteiroDaVersao, type ChatPublicado } from "@/lib/stores/chat-flows";
+import { abrirSessao, concluirSessao, lerSessao, marcarEvento, registrarPasso, type SessaoDoChat } from "@/lib/stores/chat-sessions";
 import { getCustomDomain } from "@/lib/stores/custom-domains";
 import { getTrackedLinkById } from "@/lib/stores/tracked-links";
 import { USE_SUPABASE } from "@/lib/stores/use-supabase";
@@ -315,5 +315,69 @@ export async function abrir(req: Request, deps: DepsDoChat = DEPS): Promise<Resp
     return resposta({ sessao: aberta.id, evento: aberta.eventId, estado: s.estado });
   } catch (e) {
     return falha("sessao", e);
+  }
+}
+
+// --- POST /api/chat/passo -----------------------------------------------------------------------
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const sessaoId = z.union([z.literal(SESSAO_DE_TESTE), z.string().regex(UUID)]);
+
+const corpoDoPasso = z.strictObject({
+  sessao: sessaoId,
+  escolhas: escolhasSchema,
+  /** Lista de IDS, como no `sessao`. Valor aqui é erro. */
+  campos: idsDeCampo,
+  evento: z.enum(["whatsapp", "pixel"]).optional(),
+});
+
+/** O chat e o roteiro da versão que a sessão guardou. Chat pausado, apagado ou loja desligada → `null`. */
+async function chatERoteiro(s: SessaoDoChat, deps: DepsDoChat): Promise<{ chat: ChatPublicado; roteiro: ChatFlow } | null> {
+  // A loja vem da SESSÃO (lida pelo id): é com ela que o chat é procurado e que tudo é gravado depois.
+  const chat = await deps.chatDaSessao(s.tenantId, s.flowId);
+  if (!chat) return null;
+  const roteiro = s.versao === chat.versao ? chat.roteiro : await deps.roteiroDaVersao(s.tenantId, s.flowId, s.versao);
+  return roteiro ? { chat, roteiro } : null;
+}
+
+/** As respostas seguintes e os avisos de clique e de pixel. Feita para `sendBeacon`: a resposta é curta. */
+export async function passo(req: Request, deps: DepsDoChat = DEPS): Promise<Response> {
+  const barrado = barrar(req, deps);
+  if (barrado) return barrado;
+  try {
+    const lido = await lerCorpo(req, corpoDoPasso);
+    if (!lido.ok) return lido.resposta;
+    const c = lido.corpo;
+    // Teste não tem linha: nada a ler, nada a gravar. A conversa de teste decide sozinha com `andar()`.
+    if (c.sessao === SESSAO_DE_TESTE) return resposta({ estado: "aberta" });
+    if (await deps.limitar(`chat-passo:${c.sessao}`, 80, 1_800_000)) return erro("limite", 429);
+
+    const s = await deps.lerSessao(c.sessao);
+    if (!s) return erro("sessao", 404);
+    if (s.estado !== "aberta") {
+      // Sessão fechada não muda mais. O que ainda chega depois do fim é o aviso de clique e de pixel.
+      if (s.estado === "qualificado" && c.evento) await deps.marcarEvento(s.tenantId, s.id, c.evento);
+      return resposta({ estado: s.estado });
+    }
+
+    const achado = await chatERoteiro(s, deps);
+    if (!achado) return erro("chat", 404);
+    const caminho = refazer(achado.roteiro, c.escolhas, marcados(c.campos));
+    const agora = situacao(caminho);
+    if (!agora) return erro("incompleto", 409);
+    const gravou = await deps.registrarPasso(s.tenantId, s.id, {
+      estado: agora.estado,
+      escolhas: caminho.escolhas,
+      preenchidos: caminho.preenchidos,
+      ultimoNo: agora.ultimoNo,
+      fim: agora.fim,
+      motivo: agora.motivo,
+    });
+    if (gravou) return resposta({ estado: agora.estado });
+    // Fechou entre a leitura e a gravação (outra aba, pedido repetido): vale o que está gravado.
+    const fechada = await deps.lerSessao(s.id);
+    return resposta({ estado: fechada?.estado ?? agora.estado });
+  } catch (e) {
+    return falha("passo", e);
   }
 }

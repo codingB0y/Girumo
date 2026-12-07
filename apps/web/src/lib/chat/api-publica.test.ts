@@ -5,8 +5,9 @@ import { AJUSTES_PADRAO, APARENCIA_PADRAO } from "@/lib/chat/schema";
 import type { ChatFlow } from "@/lib/chat/tipos";
 import type { TokenDoChat } from "@/lib/chat/token";
 import type { ChatPublicado } from "@/lib/stores/chat-flows";
+import type { SessaoDoChat } from "@/lib/stores/chat-sessions";
 
-import { abrir, type DepsDoChat } from "./api-publica";
+import { abrir, passo, type DepsDoChat } from "./api-publica";
 
 // As três funções rodam com dublês no lugar do banco, do teto, do relógio e do Meta: o que se prova
 // aqui é a ordem das conferências e o que cada pedido grava (ou deixa de gravar).
@@ -489,4 +490,194 @@ test("sessao: página, entrada e referrer vão para o banco sem query e sem frag
   assert.equal(nova.origem.pagina, "https://loja-exemplo.com.br/kits");
   assert.equal(nova.origem.entrada, "https://loja-exemplo.com.br/");
   assert.equal(nova.origem.referrer, "https://busca.exemplo.test/");
+});
+
+// --- POST /api/chat/passo -----------------------------------------------------------------------
+
+const OUTRA_LOJA = "22222222-2222-4222-8222-222222222222";
+
+function sessao(mudancas: Partial<SessaoDoChat> = {}): SessaoDoChat {
+  return {
+    id: SESSAO,
+    tenantId: LOJA,
+    flowId: CHAT_ID,
+    versao: 3,
+    estado: "aberta",
+    eventId: EVENTO,
+    origem: VISITA,
+    contexto: "Kit Verão",
+    ...mudancas,
+  };
+}
+
+/** Dublês com a sessão já no banco. */
+function comSessao(s: SessaoDoChat | null, troca: Partial<DepsDoChat> = {}) {
+  const d = dubles({
+    lerSessao: async (id) => {
+      d.chamadas.push(["lerSessao", id]);
+      return s;
+    },
+    ...troca,
+  });
+  return d;
+}
+
+test("passo: grava o caminho refeito, com a loja que veio da sessão", async () => {
+  const d = comSessao(sessao());
+  const r = await passo(pedido("passo", { sessao: SESSAO, escolhas: { perfil: "revenda", inventada: "x" }, campos: ["nome", "inventado"] }), d.deps);
+
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await r.json(), { estado: "aberta" });
+  assert.deepEqual(d.de("limitar"), [["limitar", `chat-passo:${SESSAO}`, 80, 1_800_000]]);
+  assert.deepEqual(d.de("chatDaSessao"), [["chatDaSessao", LOJA, CHAT_ID]]);
+  assert.deepEqual(d.de("registrarPasso"), [
+    [
+      "registrarPasso",
+      LOJA,
+      SESSAO,
+      { estado: "aberta", escolhas: { perfil: "revenda" }, preenchidos: ["nome"], ultimoNo: "zap", fim: null, motivo: null },
+    ],
+  ]);
+});
+
+test("passo: chegar num fim desqualificado fecha a sessão com o fim e o motivo", async () => {
+  const d = comSessao(sessao());
+  const r = await lida(await passo(pedido("passo", { sessao: SESSAO, escolhas: { perfil: "proprio" }, campos: [] }), d.deps));
+
+  assert.deepEqual(r, { status: 200, corpo: { estado: "desqualificado" } });
+  assert.deepEqual(d.de("registrarPasso"), [
+    [
+      "registrarPasso",
+      LOJA,
+      SESSAO,
+      { estado: "desqualificado", escolhas: { perfil: "proprio" }, preenchidos: [], ultimoNo: "fora", fim: "fora", motivo: "Uso próprio" },
+    ],
+  ]);
+});
+
+test("passo: valor de campo, evento desconhecido e sessão malformada são 400, antes de qualquer leitura", async () => {
+  const ruins = [
+    { sessao: SESSAO, escolhas: {}, campos: { nome: "Ana" } },
+    { sessao: SESSAO, escolhas: {}, campos: ["nome"], nome: "Ana" },
+    { sessao: SESSAO, escolhas: {}, campos: ["nome"], evento: "capi" },
+    { sessao: "44444444", escolhas: {}, campos: [] },
+    { sessao: "ABCDEF12-3456-4789-8ABC-DEF123456789", escolhas: {}, campos: [] },
+    { sessao: SESSAO, escolhas: {}, campos: [], token: "t-publicado" },
+  ];
+  for (const corpo of ruins) {
+    const d = comSessao(sessao());
+    const r = await lida(await passo(pedido("passo", corpo), d.deps));
+    assert.deepEqual(r, { status: 400, corpo: { error: "corpo" } }, JSON.stringify(corpo));
+    assert.deepEqual(d.chamadas, []);
+  }
+});
+
+test("passo: as guardas comuns valem aqui (503, 403, 413)", async () => {
+  const corpo = { sessao: SESSAO, escolhas: { perfil: "revenda" }, campos: [] };
+
+  const semBanco = comSessao(sessao(), { comBanco: () => false });
+  assert.deepEqual(await lida(await passo(pedido("passo", corpo), semBanco.deps)), { status: 503, corpo: { error: "indisponivel" } });
+
+  const deFora = comSessao(sessao());
+  const r = await lida(await passo(pedido("passo", corpo, { origin: "https://loja-exemplo.com.br" }), deFora.deps));
+  assert.deepEqual(r, { status: 403, corpo: { error: "origem" } });
+
+  const grande = comSessao(sessao());
+  const cheio = { ...corpo, campos: Array.from({ length: 60 }, () => "a".repeat(24)), escolhas: Object.fromEntries(Array.from({ length: 300 }, (_, i) => [`p${i}`, "b".repeat(24)])) };
+  assert.deepEqual(await lida(await passo(pedido("passo", cheio), grande.deps)), { status: 413, corpo: { error: "corpo" } });
+
+  for (const d of [semBanco, deFora, grande]) assert.deepEqual(d.chamadas, []);
+});
+
+test("passo: sessão que não existe é 404", async () => {
+  const d = comSessao(null);
+  const r = await lida(await passo(pedido("passo", { sessao: SESSAO, escolhas: { perfil: "revenda" }, campos: [] }), d.deps));
+  assert.deepEqual(r, { status: 404, corpo: { error: "sessao" } });
+  assert.deepEqual(d.escritas(), []);
+});
+
+test("passo: o chat é procurado com a loja da sessão; chat pausado ou de outra loja é 404", async () => {
+  const d = comSessao(sessao({ tenantId: OUTRA_LOJA }));
+  const r = await lida(await passo(pedido("passo", { sessao: SESSAO, escolhas: { perfil: "revenda" }, campos: [] }), d.deps));
+
+  assert.deepEqual(r, { status: 404, corpo: { error: "chat" } });
+  assert.deepEqual(d.de("chatDaSessao"), [["chatDaSessao", OUTRA_LOJA, CHAT_ID]]);
+  assert.deepEqual(d.escritas(), []);
+});
+
+test("passo: a sessão anda no roteiro da versão que ela guardou", async () => {
+  const d = comSessao(sessao({ versao: 2 }));
+  const r = await lida(await passo(pedido("passo", { sessao: SESSAO, escolhas: {}, campos: ["nome", "zap"] }), d.deps));
+
+  assert.deepEqual(r, { status: 200, corpo: { estado: "aberta" } });
+  assert.deepEqual(d.de("roteiroDaVersao"), [["roteiroDaVersao", LOJA, CHAT_ID, 2]]);
+  const [, , , gravado] = d.de("registrarPasso")[0] as [string, string, string, Record<string, unknown>];
+  assert.deepEqual(gravado.preenchidos, ["nome", "zap"]);
+  assert.equal(gravado.ultimoNo, "ok");
+  assert.equal(gravado.estado, "aberta", "fim qualificado sem valores ainda é aberta");
+});
+
+test("passo: roteiro que não fecha é 409 e nada é gravado", async () => {
+  const quebrado = { ...CHAT, roteiro: { ...ROTEIRO, edges: ROTEIRO.edges.filter((e) => e.from !== "nome") } };
+  const d = comSessao(sessao(), { chatDaSessao: async () => quebrado });
+  const r = await lida(await passo(pedido("passo", { sessao: SESSAO, escolhas: { perfil: "revenda" }, campos: ["nome"] }), d.deps));
+  assert.deepEqual(r, { status: 409, corpo: { error: "incompleto" } });
+  assert.deepEqual(d.escritas(), []);
+});
+
+test("passo: clique e pixel só carimbam sessão qualificada", async () => {
+  const qualificada = comSessao(sessao({ estado: "qualificado" }));
+  const corpo = { sessao: SESSAO, escolhas: { perfil: "revenda" }, campos: ["nome", "zap"], evento: "whatsapp" };
+  assert.deepEqual(await lida(await passo(pedido("passo", corpo), qualificada.deps)), { status: 200, corpo: { estado: "qualificado" } });
+  assert.deepEqual(qualificada.escritas(), ["marcarEvento"]);
+  assert.deepEqual(qualificada.de("marcarEvento"), [["marcarEvento", LOJA, SESSAO, "whatsapp"]]);
+
+  // Aberta: o evento é ignorado (ninguém clicou no WhatsApp antes do fim), o passo é gravado.
+  const aberta = comSessao(sessao());
+  assert.deepEqual(await lida(await passo(pedido("passo", { ...corpo, evento: "pixel" }), aberta.deps)), { status: 200, corpo: { estado: "aberta" } });
+  assert.deepEqual(aberta.escritas(), ["registrarPasso"]);
+
+  // Desqualificada: nem evento, nem passo. Resposta nova não reabre a conversa.
+  const fechada = comSessao(sessao({ estado: "desqualificado" }));
+  assert.deepEqual(await lida(await passo(pedido("passo", corpo), fechada.deps)), { status: 200, corpo: { estado: "desqualificado" } });
+  assert.deepEqual(fechada.escritas(), []);
+  assert.deepEqual(fechada.de("chatDaSessao"), []);
+});
+
+test("passo: se a sessão fechou no meio do caminho, vale o estado gravado", async () => {
+  const leituras: SessaoDoChat[] = [sessao(), sessao({ estado: "qualificado" })];
+  const d = dubles({ lerSessao: async () => leituras.shift() ?? null, registrarPasso: async () => false });
+  const r = await lida(await passo(pedido("passo", { sessao: SESSAO, escolhas: { perfil: "proprio" }, campos: [] }), d.deps));
+  assert.deepEqual(r, { status: 200, corpo: { estado: "qualificado" } });
+});
+
+test("passo: teto da sessão estourado é 429, antes de ler a sessão", async () => {
+  const d = comSessao(sessao(), { limitar: async () => true });
+  const r = await lida(await passo(pedido("passo", { sessao: SESSAO, escolhas: { perfil: "revenda" }, campos: [] }), d.deps));
+  assert.deepEqual(r, { status: 429, corpo: { error: "limite" } });
+  assert.deepEqual(d.chamadas, []);
+});
+
+test("passo: sessão de teste responde 200 sem ler, gravar ou contar", async () => {
+  const d = comSessao(sessao());
+  const r = await lida(await passo(pedido("passo", { sessao: "teste", escolhas: { perfil: "atacado" }, campos: ["nome"], evento: "whatsapp" }), d.deps));
+  assert.deepEqual(r, { status: 200, corpo: { estado: "aberta" } });
+  assert.deepEqual(d.chamadas, []);
+});
+
+test("passo: erro do banco vira 500 e o log leva só a rota e o erro", async (t) => {
+  const erros = t.mock.method(console, "error", () => {});
+  const d = comSessao(sessao(), {
+    registrarPasso: async () => {
+      throw new Error("banco fora do ar");
+    },
+  });
+  const r = await lida(await passo(pedido("passo", { sessao: SESSAO, escolhas: { perfil: "revenda" }, campos: [] }), d.deps));
+
+  assert.deepEqual(r, { status: 500, corpo: { error: "erro" } });
+  assert.deepEqual(
+    erros.mock.calls.map((c) => c.arguments),
+    [["[chat] passo: banco fora do ar"]],
+  );
 });
