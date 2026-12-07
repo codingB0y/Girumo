@@ -37,6 +37,13 @@ export function Previa({ def, handle }: { def: FlowDef; handle: string | null })
               </div>
             );
           }
+          if (n.type === "media") {
+            return (
+              <p key={n.id} className="mt-2 flex h-24 w-40 max-w-[85%] items-end break-all rounded-xl bg-[#efefef] px-3 py-2 text-12 text-[#5f6368]">
+                {n.mediaId ? `${n.kind === "image" ? "Foto" : "Vídeo"}${n.name ? `: ${n.name}` : ""}` : "Foto ou vídeo (sem arquivo ainda)"}
+              </p>
+            );
+          }
           if (n.type !== "message" && n.type !== "invite") return null;
           const botao = n.type === "invite" ? (n.button ?? null) : n.button;
           const escolhas = n.type === "message" ? (n.choices ?? []).filter((c) => c.trim()) : [];
