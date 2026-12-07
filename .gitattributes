@@ -1,1 +1,6 @@
 * text=auto
+
+# Pacote do widget do chat do site: gerado e comparado byte a byte com o que o fonte gera
+# (apps/web/scripts/build-chat-widget.mjs). Com CRLF no checkout a comparação falharia.
+apps/web/public/chat/* text eol=lf
+apps/web/src/lib/chat/widget/versao.gerada.ts text eol=lf

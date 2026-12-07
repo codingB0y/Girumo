@@ -1,0 +1,98 @@
+// apps/web/src/lib/chat/widget/pacote.test.ts
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+
+import {
+  CARREGADOR,
+  CONVERSA,
+  FOLHA,
+  ORCAMENTO_GZIP,
+  VERSAO,
+  conferirPacote,
+  gravarPacote,
+  montarPacote,
+  tamanhoGzip,
+} from "../../../../scripts/build-chat-widget.mjs";
+import { VERSAO_DO_WIDGET } from "./versao.gerada";
+
+/**
+ * O que o navegador baixa (`public/chat/*`) está commitado, e o build da Vercel não roda o
+ * empacotador. Este teste refaz o pacote a partir do fonte e compara: fonte alterado sem
+ * `npm run chat:build` deixa o `npm test` vermelho.
+ */
+const pacote = montarPacote();
+
+/** De fora de `lib/chat` só entram estes dois, puros (a mesma lista de `lib/chat/navegador.test.ts`). */
+const DE_FORA = ["src/lib/pages/phone.ts", "src/lib/custom-domains/host.ts"];
+
+test("o pacote commitado é exatamente o que o fonte gera, dentro do orçamento", async () => {
+  assert.deepEqual(conferirPacote(await pacote), []);
+});
+
+test("orçamento em gzip: carregador até 6 KB, conversa até 30 KB", async () => {
+  const { arquivos } = await pacote;
+  assert.equal(ORCAMENTO_GZIP[CARREGADOR], 6 * 1024);
+  assert.equal(ORCAMENTO_GZIP[CONVERSA], 30 * 1024);
+  assert.ok(tamanhoGzip(arquivos[CARREGADOR]) <= ORCAMENTO_GZIP[CARREGADOR], `w.js: ${tamanhoGzip(arquivos[CARREGADOR])}`);
+  assert.ok(tamanhoGzip(arquivos[CONVERSA]) <= ORCAMENTO_GZIP[CONVERSA], `c.js: ${tamanhoGzip(arquivos[CONVERSA])}`);
+});
+
+test("a versão é o sha256 de c.js + c.css (10 hex) e é a que o documento usa", async () => {
+  const { versao, arquivos } = await pacote;
+  assert.match(versao, /^[0-9a-f]{10}$/);
+  assert.equal(VERSAO_DO_WIDGET, versao);
+  assert.ok(arquivos[VERSAO].toString("utf8").includes(`export const VERSAO_DO_WIDGET = "${versao}";`));
+});
+
+test("só entra no pacote o que é do navegador: nada de zod, schema, validar, server-only ou node_modules", async () => {
+  const { entradas } = await pacote;
+  for (const saida of [CARREGADOR, CONVERSA]) {
+    assert.ok(entradas[saida].length > 0, saida);
+    for (const fonte of entradas[saida]) {
+      const daPasta = /^src\/lib\/chat\/[a-z0-9./-]+\.ts$/.test(fonte) && !/\/(schema|validar)\.ts$/.test(fonte);
+      assert.ok(daPasta || DE_FORA.includes(fonte), `${saida} empacota ${fonte}`);
+    }
+  }
+  for (const fonte of entradas[FOLHA]) assert.match(fonte, /^src\/lib\/chat\/widget\/[a-z0-9.-]+\.css$/);
+});
+
+test("arquivos do navegador: IIFE, só ASCII, sem eval, sem sourcemap e sem import em tempo de execução", async () => {
+  const { arquivos } = await pacote;
+  for (const saida of [CARREGADOR, CONVERSA]) {
+    const texto = arquivos[saida].toString("utf8");
+    assert.ok(texto.startsWith("(()=>{"), `${saida} não é IIFE`);
+    // ASCII: o w.js roda em página de cliente com qualquer codificação.
+    assert.equal(arquivos[saida].every((b) => b < 128), true, `${saida} tem byte fora do ASCII`);
+    for (const proibido of ["eval(", "new Function", "sourceMappingURL", "import(", "require("]) {
+      assert.equal(texto.includes(proibido), false, `${saida}: ${proibido}`);
+    }
+  }
+});
+
+test("a conferência acusa arquivo que falta, arquivo diferente e pacote acima do orçamento", async () => {
+  const p = await pacote;
+  const raiz = mkdtempSync(path.join(tmpdir(), "chat-pacote-"));
+  try {
+    const faltando = conferirPacote(p, { raiz });
+    assert.equal(faltando.length, 4);
+    assert.ok(faltando.every((f) => f.includes("não existe")));
+
+    gravarPacote(p, raiz);
+    assert.deepEqual(conferirPacote(p, { raiz }), []);
+
+    // O fonte mudou (um byte a mais no carregador) e ninguém rodou o chat:build.
+    const mudou = { arquivos: { ...p.arquivos, [CARREGADOR]: Buffer.concat([p.arquivos[CARREGADOR], Buffer.from(";")]) } };
+    const diferente = conferirPacote(mudou, { raiz });
+    assert.equal(diferente.length, 1);
+    assert.ok(diferente[0].startsWith(`${CARREGADOR}: diferente do que o fonte gera`));
+
+    const estourou = conferirPacote(p, { raiz, orcamento: { [CARREGADOR]: 10 } });
+    assert.equal(estourou.length, 1);
+    assert.match(estourou[0], /w\.js: \d+ bytes em gzip, acima do orçamento de 10\./);
+  } finally {
+    rmSync(raiz, { recursive: true, force: true });
+  }
+});
