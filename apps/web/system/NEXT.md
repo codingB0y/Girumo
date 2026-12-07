@@ -521,3 +521,12 @@ O contrato está em `API_CONTRACTS.md`, seção "Chat do site — painel (PR 7)"
 `docs/superpowers/plans/2026-12-06-chat-do-site-pr7-painel.md` liga a casca (`/api/chat-do-site/status`), o item
 de menu, a lista e a casca do editor. Os PRs 8, 9 e 10 trocam cada um o arquivo da sua aba
 (`components/painel/chat/aba-*.tsx`) e usam `useEditorDoChat` para ler e salvar.
+
+## HANDOFF → Frontend+UI: Chat do site, aba Roteiro (PR 8, Parte 2) — 07/12/2026
+
+Contrato em `API_CONTRACTS.md`, seção "Chat do site — publicar e conversa de teste (PR 8)". O núcleo da tela é
+`lib/chat/lista.ts` (grafo ↔ lista e as edições) e `lib/chat/publicar.ts` (pendências ao vivo). A Parte 2 do plano
+`docs/superpowers/plans/2026-12-06-chat-do-site-pr8-editor.md` troca `components/painel/chat/aba-roteiro.tsx` e
+acrescenta "Testar conversa" e "Publicar alterações" em `AcoesDoChat` (`editor.tsx`): `await editor.salvar()` antes
+e, depois, `editor.atualizarSalvo((c) => ({ ...c, rev, versaoPublicada: versao, situacao: "published" }))`. O nome
+do chat se edita na aba Roteiro. O link de teste não se renova (30 min para a conversa inteira).
