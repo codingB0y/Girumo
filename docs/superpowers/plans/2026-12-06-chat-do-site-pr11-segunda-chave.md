@@ -1211,3 +1211,579 @@ git add apps/web/src/lib/stores/site-captures.ts apps/web/src/lib/stores/site-ca
 git commit -m "feat(funnel): latest signup by phone key or email hash (chat PR 11)"
 ```
 
+### Task 3: Origem da venda e cadastro do Purchase pela pessoa
+
+**Files:** Modify `apps/web/src/lib/bling/deps.ts`, `apps/web/src/lib/bling/processar-pedido.ts`, `apps/web/src/lib/bling/processar-meta.ts`, `apps/web/src/test/bling-falso.ts`, `apps/web/src/test/bling-falso-base.ts`, `apps/web/src/test/bling-falso-stores.ts` · Test `apps/web/src/lib/bling/processar-pedido.test.ts`.
+
+**Interfaces:**
+- Consumes: `pessoaDoContato`, `ultimoCadastroDaPessoa`, `PessoaDoCadastro` (Task 2); `ContatoGuardado.metaHashes.em` (gravado por `hashesDoCliente` com `emailsNormalizados`: aparado e minúsculo, o mesmo do chat); `sha256Hex` (`lib/meta/dados-do-cliente.ts`) no teste.
+- Produces: `DepsBling["cadastros"] = { ultimoDaPessoa: typeof ultimoCadastroDaPessoa }` (era `ultimoDaChave`); `CadastroFalso.emailHash?: string`; `ultimoCadastro(e: Estado, pessoa: PessoaDoCadastro, ate: number)` no Bling falso.
+
+- [ ] **Step 1: Testes que falham.** Em `apps/web/src/lib/bling/processar-pedido.test.ts`, acrescentar antes de `import { ErroBling } from "./cliente";` (com uma linha em branco depois):
+
+```ts
+import { sha256Hex } from "@/lib/meta/dados-do-cliente";
+```
+
+e, logo antes de `test("pedido em aberto: só o InitiateCheckout, nada em orders e a pessoa vira lead"`, os três testes:
+
+```ts
+/** O e-mail da Maria no Bling ("Maria@Exemplo.com") como o chat grava: aparado, minúsculo, em sha256. */
+const EMAIL_DA_MARIA = sha256Hex("maria@exemplo.com");
+
+test("cadastro do chat com outro telefone e o mesmo e-mail: origem anúncio pelo e-mail, e o fbc dele vai no Purchase", async () => {
+  const f = criarBlingFalso();
+  f.cadastros.push({ phoneKey: "1190000000", emailHash: EMAIL_DA_MARIA, criadoEm: AGORA - 2 * DIA, utmCampaign: "verao", utmContent: "chat-1", fbc: "fb.1.1.chat", fbp: null });
+  comPedido(f, 1001, { total: 800 });
+  await processar(f, 1001);
+
+  const linha = f.pedidos.get(1001);
+  assert.deepEqual([linha?.origem, linha?.origemDetalhe], ["anuncio", "verao · chat-1"]);
+  const [, purchase] = f.meta.enviados[0].payload.data;
+  assert.equal(purchase.user_data.fbc, "fb.1.1.chat");
+});
+
+test("cliente sem telefone no Bling, com e-mail: a venda casa com o cadastro pelo e-mail", async () => {
+  const f = criarBlingFalso();
+  f.bling.contatos.set(78, { ...MARIA, id: 78, celular: null, telefone: null });
+  f.cadastros.push({ phoneKey: "1190000000", emailHash: EMAIL_DA_MARIA, criadoEm: AGORA - 2 * DIA, utmCampaign: "verao", utmContent: null, fbc: null, fbp: null });
+  comPedido(f, 1001, { contatoId: 78 });
+  await processar(f, 1001);
+
+  assert.deepEqual([f.pedidos.get(1001)?.origem, f.pedidos.get(1001)?.origemDetalhe], ["anuncio", "verao"]);
+});
+
+test("cadastro do telefone e do e-mail no mesmo instante: vale o do telefone; o mais novo vence o empate", async () => {
+  const f = criarBlingFalso();
+  f.cadastros.push(
+    { phoneKey: "1190000000", emailHash: EMAIL_DA_MARIA, criadoEm: AGORA - 2 * DIA, utmCampaign: "pelo-email", utmContent: null, fbc: null, fbp: null },
+    { phoneKey: CHAVE_DA_MARIA, criadoEm: AGORA - 2 * DIA, utmCampaign: "pelo-telefone", utmContent: null, fbc: null, fbp: null },
+  );
+  comPedido(f, 1001);
+  await processar(f, 1001);
+  assert.equal(f.pedidos.get(1001)?.origemDetalhe, "pelo-telefone");
+
+  const g = criarBlingFalso();
+  g.cadastros.push(
+    { phoneKey: CHAVE_DA_MARIA, criadoEm: AGORA - 3 * DIA, utmCampaign: "pelo-telefone", utmContent: null, fbc: null, fbp: null },
+    { phoneKey: "1190000000", emailHash: EMAIL_DA_MARIA, criadoEm: AGORA - 2 * DIA, utmCampaign: "pelo-email", utmContent: null, fbc: null, fbp: null },
+  );
+  comPedido(g, 1001);
+  await processar(g, 1001);
+  assert.equal(g.pedidos.get(1001)?.origemDetalhe, "pelo-email");
+});
+```
+
+A Maria do Bling falso (`src/test/bling-falso-base.ts`) tem `email: "Maria@Exemplo.com"` e celular `(62) 99999-8888`; o cadastro do chat tem outro telefone (`1190000000`) e o hash de `maria@exemplo.com`.
+
+- [ ] **Step 2: Rodar e ver falhar.** De `apps\web`:
+
+```powershell
+npx tsx --import ./src/test/server-only-shim.mjs --test "src/lib/bling/processar-pedido.test.ts"
+```
+
+Expected: os três testes novos falham, porque o falso e a store ainda casam só pelo telefone: nos dois primeiros a origem não sai `anuncio`; no terceiro, a metade do empate passa (o do telefone já vencia) e a segunda sai `pelo-telefone` em vez de `pelo-email`. Os outros testes do arquivo passam.
+
+- [ ] **Step 3: Dependências do Bling.** Em `apps/web/src/lib/bling/deps.ts`, três trocas:
+
+```ts
+import { ultimoCadastroDaChave } from "@/lib/stores/site-captures";
+```
+vira
+```ts
+import { ultimoCadastroDaPessoa } from "@/lib/stores/site-captures";
+```
+
+```ts
+  cadastros: { ultimoDaChave: typeof ultimoCadastroDaChave };
+```
+vira
+```ts
+  cadastros: { ultimoDaPessoa: typeof ultimoCadastroDaPessoa };
+```
+
+```ts
+    cadastros: { ultimoDaChave: ultimoCadastroDaChave },
+```
+vira
+```ts
+    cadastros: { ultimoDaPessoa: ultimoCadastroDaPessoa },
+```
+
+- [ ] **Step 4: Origem da venda.** Em `apps/web/src/lib/bling/processar-pedido.ts`, o import
+
+```ts
+import type { CadastroDaVenda } from "@/lib/stores/site-captures";
+```
+vira
+```ts
+import { pessoaDoContato, type CadastroDaVenda } from "@/lib/stores/site-captures";
+```
+
+e o começo de `origemDaVenda`
+
+```ts
+/** Spec §4: anúncio (cadastro com utm_campaign nos 90 dias), grupo (lead com a chave), ou sem origem. Só venda. */
+async function origemDaVenda(ctx: ContextoLoja, tipo: TipoPedido, contato: ContatoGuardado | null, p: Projecao): Promise<Origem> {
+  if (tipo !== "venda" || !p.saleAt) return { origem: null, detalhe: null, cadastro: null };
+  const cadastro = contato?.phoneKey ? await ctx.deps.cadastros.ultimoDaChave(ctx.tenantId, contato.phoneKey, p.saleAt) : null;
+```
+vira
+```ts
+/**
+ * Spec §4: anúncio (cadastro com utm_campaign nos 90 dias, da mesma pessoa: telefone ou e-mail do contato),
+ * grupo (lead com a chave), ou sem origem. Só venda.
+ */
+async function origemDaVenda(ctx: ContextoLoja, tipo: TipoPedido, contato: ContatoGuardado | null, p: Projecao): Promise<Origem> {
+  if (tipo !== "venda" || !p.saleAt) return { origem: null, detalhe: null, cadastro: null };
+  const pessoa = pessoaDoContato(contato);
+  const cadastro = pessoa ? await ctx.deps.cadastros.ultimoDaPessoa(ctx.tenantId, pessoa, p.saleAt) : null;
+```
+
+O resto de `origemDaVenda` fica igual. O `cadastro` devolvido é o que dá `fbc`/`fbp` ao Purchase (`processar-meta.ts`, `cadastroDoEvento` com `tipo === "venda"`).
+
+- [ ] **Step 5: Cadastro do InitiateCheckout.** Em `apps/web/src/lib/bling/processar-meta.ts`, o import
+
+```ts
+import type { CadastroDaVenda } from "@/lib/stores/site-captures";
+```
+vira
+```ts
+import { pessoaDoContato, type CadastroDaVenda } from "@/lib/stores/site-captures";
+```
+
+e o fim de `cadastroDoEvento`
+
+```ts
+  const chave = e.contato?.phoneKey;
+  return chave ? e.ctx.deps.cadastros.ultimoDaChave(e.ctx.tenantId, chave, quando) : null;
+```
+vira
+```ts
+  const pessoa = pessoaDoContato(e.contato);
+  return pessoa ? e.ctx.deps.cadastros.ultimoDaPessoa(e.ctx.tenantId, pessoa, quando) : null;
+```
+
+O descadastro (`statusDoEvento`, `chave && (await e.ctx.optouts()).has(chave)`) continua pelo telefone: `optouts` não tem e-mail.
+
+- [ ] **Step 6: Bling falso.** Em `apps/web/src/test/bling-falso-base.ts`:
+
+```ts
+export type CadastroFalso = CadastroDaVenda & { phoneKey: string; criadoEm: number };
+```
+vira
+```ts
+/** `emailHash`: o sha256 do e-mail do cadastro (o chat grava; o formulário do site não). */
+export type CadastroFalso = CadastroDaVenda & { phoneKey: string; criadoEm: number; emailHash?: string };
+```
+
+Em `apps/web/src/test/bling-falso-stores.ts`, os dois imports
+
+```ts
+import type { CadastroDaVenda } from "@/lib/stores/site-captures";
+
+import { daLoja, DIA, iso, linhaPendente, novaVersao, registrar, type Estado, type LinhaFalsa } from "./bling-falso-base";
+```
+viram
+```ts
+import type { CadastroDaVenda, PessoaDoCadastro } from "@/lib/stores/site-captures";
+
+import { daLoja, DIA, iso, linhaPendente, novaVersao, registrar, type CadastroFalso, type Estado, type LinhaFalsa } from "./bling-falso-base";
+```
+
+e o começo de `ultimoCadastro`
+
+```ts
+/** O cadastro do site mais recente da chave até `ate`, nos 90 dias antes. */
+export function ultimoCadastro(e: Estado, chave: string, ate: number): CadastroDaVenda | null {
+  const achados = e.cadastros
+    .filter((c) => c.phoneKey === chave && c.criadoEm <= ate && c.criadoEm >= ate - 90 * DIA)
+    .sort((a, b) => b.criadoEm - a.criadoEm);
+```
+vira
+```ts
+/**
+ * O cadastro mais recente da pessoa até `ate`, nos 90 dias antes: mesma chave de telefone ou
+ * `emailHash` entre os e-mails dela. Empate de data fica com o do telefone (a regra da store).
+ */
+export function ultimoCadastro(e: Estado, pessoa: PessoaDoCadastro, ate: number): CadastroDaVenda | null {
+  const peloTelefone = (c: CadastroFalso) => pessoa.phoneKey !== null && c.phoneKey === pessoa.phoneKey;
+  const peloEmail = (c: CadastroFalso) => c.emailHash !== undefined && pessoa.emailHashes.includes(c.emailHash);
+  const achados = e.cadastros
+    .filter((c) => (peloTelefone(c) || peloEmail(c)) && c.criadoEm <= ate && c.criadoEm >= ate - 90 * DIA)
+    .sort((a, b) => b.criadoEm - a.criadoEm || Number(peloTelefone(b)) - Number(peloTelefone(a)));
+```
+
+Em `apps/web/src/test/bling-falso.ts`, dentro de `funilFalso`:
+
+```ts
+      ultimoDaChave: async (t, chave, ate) => {
+        daLoja(t);
+        registrar(e, `cadastros.ultimoDaChave ${iso(ate.getTime())}`);
+        return ultimoCadastro(e, chave, ate.getTime());
+```
+vira
+```ts
+      ultimoDaPessoa: async (t, pessoa, ate) => {
+        daLoja(t);
+        registrar(e, `cadastros.ultimoDaPessoa ${iso(ate.getTime())}`);
+        return ultimoCadastro(e, pessoa, ate.getTime());
+```
+
+Nenhum teste confere o texto `cadastros.ultimoDaChave` do registro (conferido com `git grep` em 07/12); se o `git grep "ultimoDaChave"` do Step 7 achar algum, trocar pelo nome novo.
+
+- [ ] **Step 7: Rodar e ver passar.** De `apps\web`:
+
+```powershell
+git grep -n "ultimoDaChave\|ultimoCadastroDaChave" -- src
+npx tsx --import ./src/test/server-only-shim.mjs --test "src/lib/bling/*.test.ts" "src/lib/stores/site-captures.test.ts"
+```
+
+Expected: o `git grep` não acha nada. Testes: 0 falhas (no protótipo de 07/12, os 29 arquivos de `lib/bling` deram 337 testes, 324 passando e 13 `skipped`, os de integração; mais os 12 da store).
+
+- [ ] **Step 8: Commit.**
+
+```powershell
+git add apps/web/src/lib/bling/deps.ts apps/web/src/lib/bling/processar-pedido.ts apps/web/src/lib/bling/processar-meta.ts apps/web/src/lib/bling/processar-pedido.test.ts apps/web/src/test/bling-falso.ts apps/web/src/test/bling-falso-base.ts apps/web/src/test/bling-falso-stores.ts
+git commit -m "feat(bling): sale origin and Purchase signup match by phone or email (chat PR 11)"
+```
+
+### Task 4: Contrato da aba Anúncios e a etiqueta "casou pelo e-mail"
+
+**Files:** Modify `apps/web/src/lib/resultados/relatorio-anuncios.ts`, `apps/web/src/lib/resultados/pessoas-do-anuncio.ts`, `apps/web/src/lib/resultados/anuncios-linhas.ts`, `apps/web/system/API_CONTRACTS.md`, `apps/web/system/NEXT.md` · Test `apps/web/src/lib/resultados/relatorio-anuncios.test.ts`, `apps/web/src/lib/resultados/pessoas-do-anuncio.test.ts`, `apps/web/src/lib/resultados/anuncios-linhas.test.ts`.
+
+**Interfaces:**
+- Consumes: o JSON das duas funções (Task 1). As rotas `GET /api/resultados/anuncios` (devolve o relatório lido por `lerRelatorioAnuncios`) e `GET /api/resultados/anuncios/pessoas` (devolve `paraAGaveta(...)`) não mudam de código: o campo novo passa porque está no schema.
+- Produces: `pedidos_por_email?: number` em `LinhaRelatorio` e em `RelatorioAnuncios["total"]`; `export type CasouPor = "telefone" | "email"`; `casou_por?: CasouPor` no comprador lido e em `CompradorDaGaveta` (a gaveta sempre manda, com `telefone` quando a função antiga não mandou); `linhaDoComprador` com `casou pelo e-mail` no `detalhe`.
+
+Os campos novos são opcionais no zod de propósito. O deploy da Vercel e o `migrate-prod` correm em paralelo no merge: campo obrigatório derrubaria a aba Anúncios enquanto a função antiga responde. Opcional também deixa como estão os testes que montam `LinhaRelatorio` e `CompradorDaGaveta` à mão (`anuncios-tela.test.ts`, `aba-anuncios.test.ts`, `por-campanha.test.ts` e outros).
+
+- [ ] **Step 1: Testes que falham.** Em `apps/web/src/lib/resultados/relatorio-anuncios.test.ts`, antes de `test("recusa nível desconhecido em vez de desenhar linha errada"`:
+
+```ts
+test("segunda chave: pedidos_por_email vem no total e na linha; ausente (função de antes) continua valendo", () => {
+  const novo = {
+    ...VALIDO,
+    total: { ...VALIDO.total, pedidos_por_email: 1 },
+    linhas: VALIDO.linhas.map((l) => ({ ...l, pedidos_por_email: 0 })),
+  };
+  const r = lerRelatorioAnuncios(novo);
+  assert.equal(r.total.pedidos_por_email, 1);
+  assert.equal(r.linhas[0].pedidos_por_email, 0);
+  assert.equal(lerRelatorioAnuncios(VALIDO).total.pedidos_por_email, undefined);
+  assert.throws(
+    () => lerRelatorioAnuncios({ ...novo, total: { ...novo.total, pedidos_por_email: -1 } }),
+    /relatorio invalido: total\.pedidos_por_email/,
+  );
+});
+```
+
+Em `apps/web/src/lib/resultados/pessoas-do-anuncio.test.ts`, antes de `test("duas chaves de telefone no mesmo contato: 'Ver os N em Contatos' conta o contato uma vez"`:
+
+```ts
+test("segunda chave: casou_por chega à gaveta; ausente (função de antes) é telefone; valor desconhecido é erro", () => {
+  const g = paraAGaveta(
+    lerPessoasDoAnuncio({
+      ...BRUTO,
+      compradores: [{ ...BRUTO.compradores[0], casou_por: "telefone" }, { ...BRUTO.compradores[1], casou_por: "email" }],
+    }),
+  );
+  assert.deepEqual(g.compradores.map((c) => c.casou_por), ["telefone", "email"]);
+  assert.deepEqual(paraAGaveta(lerPessoasDoAnuncio(BRUTO)).compradores.map((c) => c.casou_por), ["telefone", "telefone"]);
+  assert.throws(
+    () => lerPessoasDoAnuncio({ ...BRUTO, compradores: [{ ...BRUTO.compradores[0], casou_por: "cpf" }] }),
+    /pessoas invalidas: compradores\.0\.casou_por/,
+  );
+  // Só a palavra: nenhum hash de e-mail sai para o navegador.
+  assert.doesNotMatch(JSON.stringify(g), /[0-9a-f]{64}/);
+});
+```
+
+Em `apps/web/src/lib/resultados/anuncios-linhas.test.ts`, no fim do teste `comprador: nome do WhatsApp quando há; sem nome, o telefone mascarado vira o título`, depois do segundo `assert.deepEqual(...)` e antes do `});` que fecha o teste:
+
+```ts
+  // Segunda chave: a venda casou pelo e-mail do contato do Bling, não pelo telefone.
+  const porTelefone = String(linhaDoComprador({ ...base, casou_por: "telefone" }).detalhe);
+  assert.doesNotMatch(porTelefone, /casou pelo/);
+  assert.equal(linhaDoComprador({ ...base, casou_por: "email" }).detalhe, `${porTelefone} · casou pelo e-mail`);
+```
+
+- [ ] **Step 2: Rodar e ver falhar.** De `apps\web`:
+
+```powershell
+npx tsx --import ./src/test/server-only-shim.mjs --test "src/lib/resultados/relatorio-anuncios.test.ts" "src/lib/resultados/pessoas-do-anuncio.test.ts" "src/lib/resultados/anuncios-linhas.test.ts"
+```
+
+Expected: três falhas. `pedidos_por_email` sai `undefined` (o zod de hoje descarta a chave), `casou_por` sai `undefined` na gaveta e o `detalhe` vem sem `casou pelo e-mail`.
+
+- [ ] **Step 3: Contrato do relatório.** Em `apps/web/src/lib/resultados/relatorio-anuncios.ts`, depois de `const dia = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);`:
+
+```ts
+/**
+ * Pedidos que só casaram pelo e-mail do contato do Bling (migração
+ * 20261208120000_funil_segunda_chave.sql). Opcional: o app pode ir ao ar antes do
+ * `migrate-prod`, e a função antiga não manda o campo.
+ */
+const pedidosPorEmail = contagem.optional();
+```
+
+e, em `linhaSchema` e no `total` de `relatorioSchema`, uma linha nova logo depois de `pedidos: contagem,` (com a indentação de cada bloco):
+
+```ts
+  pedidos_por_email: pedidosPorEmail,
+```
+
+- [ ] **Step 4: Contrato da gaveta.** Em `apps/web/src/lib/resultados/pessoas-do-anuncio.ts`, depois de `const vendido = z.number();`:
+
+```ts
+/** Por qual chave a venda casou com o cadastro (segunda chave, PR 11 do chat). */
+const casouPor = z.enum(["telefone", "email"]);
+export type CasouPor = z.infer<typeof casouPor>;
+```
+
+Em `compradorSchema`, depois de `vendido,`:
+
+```ts
+  /** Ausente na função de antes da migração 20261208120000 (o app pode chegar antes do `migrate-prod`). */
+  casou_por: casouPor.optional(),
+```
+
+Em `CompradorDaGaveta`, depois de `em_contatos: boolean;`:
+
+```ts
+  /** `email`: nenhum pedido dela por este anúncio casou pelo telefone. Ausente = telefone. */
+  casou_por?: CasouPor;
+```
+
+Em `paraAGaveta`, depois de `em_contatos: c.lead_id !== null,`:
+
+```ts
+      casou_por: c.casou_por ?? "telefone",
+```
+
+- [ ] **Step 5: Etiqueta.** Em `apps/web/src/lib/resultados/anuncios-linhas.ts`, em `linhaDoComprador`:
+
+```ts
+    detalhe: [nome ? c.telefone : null, c.grupo, c.em_contatos ? null : "não está em Contatos"]
+```
+vira
+```ts
+    detalhe: [
+      nome ? c.telefone : null,
+      c.grupo,
+      c.em_contatos ? null : "não está em Contatos",
+      c.casou_por === "email" ? "casou pelo e-mail" : null,
+    ]
+```
+
+A gaveta (`components/painel/resultados/anuncios/gaveta-do-anuncio.tsx`) já desenha `l.detalhe` na linha do comprador: nenhuma mudança de JSX. Comprador que só casou pelo e-mail e comprou sem telefone no pedido aparece com o título `•••` (`telefoneMascarado(null)`), como hoje aparece quem não tem número de 10 ou 11 dígitos.
+
+- [ ] **Step 6: Rodar e ver passar.** O comando do Step 2. Expected: 0 falhas. Depois, os testes das duas rotas e da tela, que montam esses tipos:
+
+```powershell
+npx tsx --import ./src/test/server-only-shim.mjs --test "src/app/api/resultados/anuncios/route.test.ts" "src/app/api/resultados/anuncios/pessoas/route.test.ts" "src/components/painel/resultados/anuncios/*.test.ts" "src/lib/resultados/anuncios-tela.test.ts"
+```
+
+Expected: 0 falhas.
+
+- [ ] **Step 7: Contrato e handoff.** No fim de `apps/web/system/API_CONTRACTS.md`, com uma linha em branco antes:
+
+```md
+## Aba Anúncios: segunda chave do pedido (chat do site, PR 11) — 08/12/2026
+
+O pedido do Bling casa com o cadastro pelo telefone ou pelo e-mail em hash do contato do Bling
+(`attribution_report` e `attribution_people`, migração `20261208120000_funil_segunda_chave.sql`). Campos novos,
+opcionais no zod (somem enquanto a função antiga responde):
+
+- `GET /api/resultados/anuncios` → `relatorio.total.pedidos_por_email` e `relatorio.linhas[].pedidos_por_email`:
+  quantos dos `pedidos` só casaram pelo e-mail. Contam também em `pedidos`, `compradores` e `vendido`.
+- `GET /api/resultados/anuncios/pessoas` (sem `lista`) → `compradores[].casou_por`: `"telefone"` | `"email"`
+  (`email` quando nenhum pedido da pessoa por aquele anúncio casou pelo telefone). Nenhum hash nem e-mail sai.
+```
+
+Em `apps/web/system/NEXT.md`, logo antes da linha `## ✅ Feito`, com uma linha em branco depois:
+
+```md
+## HANDOFF → Frontend+UI: venda que casou pelo e-mail (PR 11 do chat do site)
+
+Banco/API entregou o casamento do pedido com o cadastro também pelo e-mail (hash do chat contra o `em` do
+contato do Bling). Na tela só entrou a etiqueta `casou pelo e-mail` na linha do comprador da gaveta. O total
+`pedidos_por_email` (aba e linhas) já vem na resposta e ninguém mostra: se o Igor quiser uma linha "N vendas
+casaram pelo e-mail" no funil, é só ler o campo. A tela de integração do site (`situacao-do-cadastro.ts`,
+"Comprou") continua só pelo telefone.
+```
+
+- [ ] **Step 8: Commit.**
+
+```powershell
+git add apps/web/src/lib/resultados/relatorio-anuncios.ts apps/web/src/lib/resultados/pessoas-do-anuncio.ts apps/web/src/lib/resultados/anuncios-linhas.ts apps/web/src/lib/resultados/relatorio-anuncios.test.ts apps/web/src/lib/resultados/pessoas-do-anuncio.test.ts apps/web/src/lib/resultados/anuncios-linhas.test.ts apps/web/system/API_CONTRACTS.md apps/web/system/NEXT.md
+git commit -m "feat(ads): show sales matched by email in the ads tab contract (chat PR 11)"
+```
+
+### Task 5: Gate, PR, revisão de segurança, merge e card
+
+**Files:** nenhum novo. `deploy/supabase/schema-baseline.json` **não** muda (ver "Constantes").
+
+**Interfaces:**
+- Consumes: os jobs `migrate-dev`, `drift`, `advisors` e `migrate-prod` de `.github/workflows/verify.yml`; o card `chat-do-site` (prod).
+- Produces: a migração em `main`, aplicada nos dois bancos; o `blocker` do card reescrito.
+
+- [ ] **Step 1: Testes de repositório que leem a migração.** Da raiz do worktree:
+
+```powershell
+Push-Location apps/web
+npx tsx --import ./src/test/server-only-shim.mjs --test "src/lib/supabase/privilegio-definer.test.ts"
+Pop-Location
+npx tsx --test infra/scripts/apply-migrations.test.ts
+```
+
+Expected: os dois sem falha. O primeiro cobra `revoke all on function … from public, anon, authenticated` nas duas funções recriadas; o segundo, que a linha nova do `apply-order` é válida e o arquivo existe.
+
+- [ ] **Step 2: Verificação do índice.** Da raiz do worktree:
+
+```powershell
+npm --workspace apps/web test
+npm --workspace apps/web exec tsc -- --noEmit --project tsconfig.json
+npm --workspace apps/web exec tsc -- --noEmit --project tsconfig.e2e.json
+npm --workspace apps/web run lint
+powershell -ExecutionPolicy Bypass -File infra/scripts/verify-local.ps1
+```
+
+Expected: tudo verde. O `tsc` é a prova de que nenhum uso de `ultimoDaChave`/`ultimoCadastroDaChave` sobrou e de que os testes que montam `LinhaRelatorio` e `CompradorDaGaveta` à mão continuam compilando. `chat:check` só existe do PR 4 em diante: se o PR 4 já estiver em `main`, rodar também `npm --workspace apps/web run chat:check` (este PR não mexe no widget).
+
+- [ ] **Step 3: Push e PR.** Só com a Task 1 verde no dry-run.
+
+```powershell
+git push -u origin feat/chat-pr11-segunda-chave
+$corpo = @'
+## O que é
+
+PR 11 da fase 1 do Chat do site: o e-mail como segunda chave do pedido.
+
+- `attribution_report` e `attribution_people` recriadas, mesma assinatura: o pedido casa com o último cadastro da pessoa por telefone OU pelo e-mail em hash (`site_captures.email_hash` contra `bling_contacts.meta_hashes->'em'` do contato do pedido, sempre com a loja). Empate de data fica com o telefone; um pedido credita um cadastro só.
+- JSON novo: `pedidos_por_email` (total e linhas) e `compradores[].casou_por`.
+- Índice parcial `site_captures (tenant_id, email_hash) where email_hash is not null`.
+- `ultimoCadastroDaPessoa` troca `ultimoCadastroDaChave` na origem da venda do Bling e no cadastro do InitiateCheckout/Purchase.
+- Gaveta "Ver quem": etiqueta `casou pelo e-mail`.
+
+Sem e-mail (nenhum cadastro tem `email_hash` antes do chat ir ao ar) os números são os de hoje: o bloco 2 da conferência prova.
+A baseline não muda (assinatura, retorno, security definer e volatilidade iguais).
+
+Spec: `docs/superpowers/specs/2026-12-06-chat-do-site-e-modelos-design.md`
+Plano: `docs/superpowers/plans/2026-12-06-chat-do-site-pr11-segunda-chave.md`
+
+## Como foi testado
+
+- Dry-run em dev: `begin` + migração duas vezes + `infra/tests/funil-segunda-chave-check.sql`, desfeito no `rollback`.
+- `site-captures.test.ts`, `processar-pedido.test.ts` (venda pelo e-mail, empate), testes do contrato da aba Anúncios, espelho da regra.
+
+## Depois do merge
+
+- [ ] Conferência em dev com o arquivo, depois do `migrate-dev`
+- [ ] Revisão de segurança
+- [ ] Conferência em prod, depois do `migrate-prod`
+- [ ] `advisors` verde em `main`
+'@
+gh pr create --base main --title "feat(funnel): match orders by phone or email hash (chat PR 11)" --body $corpo
+```
+
+Anotar o número do PR (`<N>` nos passos seguintes).
+
+- [ ] **Step 4: Conferência em dev com o arquivo.** Esperar o `migrate-dev` ficar verde (`gh pr checks <N> --watch`). Depois, de `apps\web`:
+
+```powershell
+supabase db query --linked -o json -f ..\..\infra\tests\funil-segunda-chave-check.sql
+```
+
+Expected: sem erro; última linha `ok` = `true`. A consulta de leitura do "Antes de começar" agora devolve `indice_ainda_nao_existe` e `relatorio_antigo` em `false`. Se a conferência falhar aqui, o conserto é uma migração nova (carimbo novo, linha nova no `apply-order`), nunca editar a que já foi aplicada.
+
+- [ ] **Step 5: Drift.** `gh pr checks <N>`: o `drift` tem de estar verde **sem** mexer na baseline. Vermelho com `f|attribution_report` ou `f|attribution_people`: alguém mudou retorno, `security definer` ou volatilidade na Task 1, o que este plano não faz; voltar à Task 1. Vermelho com outra chave: outro PR com migração entrou em `main`; `gh pr update-branch <N>` e ver de novo.
+
+- [ ] **Step 6: Revisão de segurança.** Agente `Security Engineer` sobre `git diff origin/main...HEAD`. Pontos para ele olhar: `tenant_id = p_tenant` nas junções com `bling_orders` e `bling_contacts` das duas funções; comparação do hash por igualdade inteira; `security definer` com `search_path` vazio e nomes qualificados; o `revoke`/`grant` das duas funções; os filtros `.eq("tenant_id", …)`, `.eq("phone_key", …)` e `.in("email_hash", …)` da store, com o regex e o teto antes do `.in`; que nenhuma resposta de rota leva hash ou e-mail (só `casou_por`). Achado que pede mudança de SQL depois do push vira migração nova.
+
+- [ ] **Step 7: Merge.** CI verde (`gh pr checks <N>`), depois:
+
+```powershell
+gh pr merge <N> --squash --delete-branch
+git worktree remove .claude/worktrees/chat-pr11-segunda-chave
+```
+
+O `migrate-prod` aplica em prod no push em `main`.
+
+- [ ] **Step 8: Prod.** Esperar `migrate-prod` e `advisors` verdes no run de `main` (`gh run list --branch main --limit 3`). A conferência em prod é do Igor (ou com o ok dele), de `apps\web`:
+
+```powershell
+supabase link --project-ref nidoatbxaylrkcgbszns --yes
+supabase db query --linked -o json -f ..\..\infra\tests\funil-segunda-chave-check.sql
+supabase link --project-ref wfjuwogxaupyadwhvoxy --yes
+```
+
+Expected: sem erro; `ok` = `true`.
+
+- [ ] **Step 9: Card.** Este PR não muda o status do `chat-do-site`. Em prod, ler o `blocker` atual e reescrever com o PR 11 dentro, sem apagar o que os outros PRs escreveram:
+
+```sql
+select status, blocker from public.board_features where key = 'chat-do-site';
+
+update public.board_features
+   set blocker = concat_ws(' ', nullif(btrim(blocker), ''),
+                           'PR 11 (e-mail como segunda chave do pedido) em main, nos dois bancos.')
+ where key = 'chat-do-site';
+```
+
+Se o classificador recusar a escrita em prod, vai para a lista do Igor no fim.
+
+- [ ] **Step 10: Encerrar.** Reportar "PRs que deixei abertos: nenhum", ou o número e o motivo. Listar para o Igor o que o classificador recusou (card, conferência em prod). Sugerir o registro da decisão:
+
+```powershell
+rag insert "decisão: no funil de anúncios o pedido casa com o último cadastro da pessoa por phone_key OU pelo email_hash do cadastro contido em bling_contacts.meta_hashes->'em' do contato do pedido (com tenant_id em bling_orders e bling_contacts). Empate de data fica com o telefone; um pedido credita um cadastro só. Vale em attribution_report, attribution_people e ultimoCadastroDaPessoa (origem da venda do Bling e fbc/fbp do Purchase). Entrada em grupo e descadastro continuam só por telefone." --source decisao-2026-12-08
+```
+
+**Se o PR for abandonado depois do push:** dev fica com o índice e as funções novas, prod com as antigas (CLAUDE.md). Não fechar e esquecer: abrir outro PR com a reversão. A migração de reversão (carimbo novo, linha nova no `apply-order`) é o `drop` do índice seguido do texto inteiro das duas migrações antigas, que são `create or replace` e reaplicam sem erro. Da raiz de um worktree novo a partir de `origin/main`:
+
+```powershell
+$m = "apps/web/supabase/migrations"
+$rev = "-- Reversão do PR 11 do Chat do site (20261208120000_funil_segunda_chave.sql). Só se o PR for abandonado.`n" +
+       "drop index if exists public.site_captures_tenant_email_idx;`n`n" +
+       [System.IO.File]::ReadAllText("$m/20261010130100_funil_anuncios_relatorio.sql") + "`n" +
+       [System.IO.File]::ReadAllText("$m/20261011120000_funil_anuncios_pessoas.sql")
+[System.IO.File]::WriteAllText("$m/<AAAAMMDDHHMMSS>_funil_segunda_chave_reversao.sql", $rev, (New-Object System.Text.UTF8Encoding $false))
+```
+
+O PR de reversão leva só esse arquivo e a linha nova do `apply-order`: o código de `main` nunca teve as mudanças das Tasks 1 a 4 (o PR não foi mergeado), então teste, store e Bling já estão como antes. A baseline não muda. Depois do `migrate-dev` dele, a conferência deste plano tem de falhar no bloco 1 (`índice … ausente`).
+
+## Interface com os outros PRs
+
+**Este PR entrega**
+
+- `public.attribution_report(p_tenant uuid, p_de date, p_ate date) returns jsonb`, mesma assinatura, com `total.pedidos_por_email` e `linhas[].pedidos_por_email`.
+- `public.attribution_people(p_tenant uuid, p_de date, p_ate date, p_campanha text, p_conjunto text, p_anuncio text) returns jsonb`, mesma assinatura, com `compradores[].casou_por` (`telefone` | `email`).
+- Índice `site_captures_tenant_email_idx`.
+- `lib/stores/site-captures.ts`: `PessoaDoCadastro`, `TETO_DE_EMAILS`, `pessoaDoContato`, `ultimoCadastroDaPessoa`. `ultimoCadastroDaChave` deixa de existir.
+- `DepsBling["cadastros"].ultimoDaPessoa` (era `ultimoDaChave`); no Bling falso, `CadastroFalso.emailHash?` e `ultimoCadastro(e, pessoa, ate)`.
+- `lib/resultados/pessoas-do-anuncio.ts`: `CasouPor`; `CompradorDaGaveta.casou_por?`. `lib/resultados/relatorio-anuncios.ts`: `pedidos_por_email?` em `LinhaRelatorio` e no total.
+
+**Consome**
+
+- **PR 1:** `site_captures.email_hash` (`text`, CHECK de 64 hex minúsculos, nulo quando a pessoa pulou o e-mail ou o cadastro veio do formulário do site). Este PR só lê a coluna.
+- **PR 3:** nada de código. Quem grava `email_hash` é o `concluir` (`sha256Hex` do e-mail já aparado e em minúsculas). Se o PR 3 normalizar diferente de `emailsNormalizados` (`lib/meta/dados-do-cliente.ts`), o casamento por e-mail não acontece e nada dá erro: a revisão do PR 3 confere.
+
+**Para quem vier depois**
+
+- **PR 10 (prova):** a prova do chat pode incluir um pedido com outro telefone e o mesmo e-mail e ver a venda creditada com `casou pelo e-mail` na gaveta.
+- **PR 16 (`chat_report`) e PR 18 (fonte na aba Anúncios):** a regra de crédito do pedido é a de `pedido_candidato` + `pedido_credito` desta migração; quem recriar `attribution_report`/`attribution_people` parte desta definição, e o teste "espelho da regra" passa a ler a migração nova (trocar `MIGRACAO_DA_REGRA`).
+- **Qualquer PR que crie outra função de crédito do pedido:** copiar os CTEs de `cadastros` a `pedido_credito` daqui.
+
+### Desvios do índice
+
+1. **A baseline não muda.** O índice diz que este é "o segundo PR com migração e baseline", e o briefing cita `f|attribution_report` e `f|attribution_people`. A assinatura do drift guarda de função só retorno, `security definer` e volatilidade, e índice nenhum; com a mesma assinatura e `returns jsonb`, `security definer`, `stable`, as duas chaves ficam em `e0a7baae3ff3514f0ccc15b9858746c7`. A Task 5 confere o `drift` verde sem tocar o arquivo.
+2. **`sem_compra` de `attribution_people` também olha o e-mail.** O índice diz que "o resto não muda". Quem entrou no grupo pelo anúncio e depois comprou com outro telefone, casando pelo e-mail com um cadastro da mesma chave, sai da lista de remarketing "Entraram e ainda não compraram": a lista existe para não ter quem já comprou. Sem `email_hash` a cláusula nova nunca é verdadeira (o bloco 2 e o protótipo mostram o mesmo resultado de antes). Entrada em grupo, `ja_membro`, a janela de 7 dias e o descadastro não mudam.
+3. **Nomes a mais, que não renomeiam nada do contrato:** `PessoaDoCadastro`, `TETO_DE_EMAILS`, `pessoaDoContato`, `CasouPor`, `cadastros.ultimoDaPessoa` em `DepsBling`, o CTE `pedido_candidato`, a coluna `emails` de `pedidos`, os campos `pedidos_por_email` e `casou_por`, o índice `site_captures_tenant_email_idx` e a conferência `infra/tests/funil-segunda-chave-check.sql`.
+4. **Pessoa sem telefone no pedido.** Em `vendas`, a chave da pessoa vira `coalesce(chave do pedido, chave do cadastro)`. O índice não fala disso; sem isso, a venda casada só pelo e-mail com pedido sem telefone some de `compradores` e de `count(distinct chave)`.
+5. **A tela de integração do site fica igual.** `lib/integracoes/situacao-do-cadastro.ts` aplica a mesma regra em TypeScript ("Comprou" nos últimos cadastros) e continua só pelo telefone. O índice lista três lugares (as duas funções e a origem da venda do Bling); este é um quarto, e fica para o Igor decidir (abaixo).
+
+### Decisões para conferir (Igor)
+
+1. **Tela de integração do site.** A situação "Comprou" dos últimos cadastros (`situacao-do-cadastro.ts`) continua só pelo telefone. Levar o e-mail para lá pede ler `bling_orders`/`bling_contacts` naquela rota. Vale um PR à parte?
+2. **Linha no funil.** Só a gaveta mostra "casou pelo e-mail". O total `pedidos_por_email` já vem na resposta: quer uma linha "N vendas casaram pelo e-mail" na aba?
+3. **Lista de remarketing** (Desvio 2): tirar da lista "sem compra" quem comprou com outro telefone e o mesmo e-mail. Se preferir a lista como era, é apagar a terceira cláusula `not exists` de `sem_compra`.
