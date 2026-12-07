@@ -11,9 +11,9 @@ import { chaveDoTelefone } from "@/lib/pages/phone";
 import type { AtualizacaoConexao, ConexaoBling } from "@/lib/stores/bling-conexoes";
 import type { ContatoGuardado } from "@/lib/stores/bling-contatos";
 import type { AgendaDoPedido, EfeitosDoPedido, LinhaPedidoBling, ResultadoProcessamento } from "@/lib/stores/bling-pedidos";
-import type { CadastroDaVenda } from "@/lib/stores/site-captures";
+import type { CadastroDaVenda, PessoaDoCadastro } from "@/lib/stores/site-captures";
 
-import { daLoja, DIA, iso, linhaPendente, novaVersao, registrar, type Estado, type LinhaFalsa } from "./bling-falso-base";
+import { daLoja, DIA, iso, linhaPendente, novaVersao, registrar, type CadastroFalso, type Estado, type LinhaFalsa } from "./bling-falso-base";
 
 const CAMPOS: { [K in keyof Required<AtualizacaoConexao>]: keyof ConexaoBling } = {
   situations: "situations",
@@ -292,11 +292,16 @@ function listaDaPessoa(e: Estado, quem: string): ContatoGuardado["lista"] {
   return pedidos.some((l) => l.kind === "pedido") ? "lead" : null;
 }
 
-/** O cadastro do site mais recente da chave até `ate`, nos 90 dias antes. */
-export function ultimoCadastro(e: Estado, chave: string, ate: number): CadastroDaVenda | null {
+/**
+ * O cadastro mais recente da pessoa até `ate`, nos 90 dias antes: mesma chave de telefone ou
+ * `emailHash` entre os e-mails dela. Empate de data fica com o do telefone (a regra da store).
+ */
+export function ultimoCadastro(e: Estado, pessoa: PessoaDoCadastro, ate: number): CadastroDaVenda | null {
+  const peloTelefone = (c: CadastroFalso) => pessoa.phoneKey !== null && c.phoneKey === pessoa.phoneKey;
+  const peloEmail = (c: CadastroFalso) => c.emailHash !== undefined && pessoa.emailHashes.includes(c.emailHash);
   const achados = e.cadastros
-    .filter((c) => c.phoneKey === chave && c.criadoEm <= ate && c.criadoEm >= ate - 90 * DIA)
-    .sort((a, b) => b.criadoEm - a.criadoEm);
+    .filter((c) => (peloTelefone(c) || peloEmail(c)) && c.criadoEm <= ate && c.criadoEm >= ate - 90 * DIA)
+    .sort((a, b) => b.criadoEm - a.criadoEm || Number(peloTelefone(b)) - Number(peloTelefone(a)));
   const achado = achados.at(0);
   return achado ? { utmCampaign: achado.utmCampaign, utmContent: achado.utmContent, fbc: achado.fbc, fbp: achado.fbp } : null;
 }

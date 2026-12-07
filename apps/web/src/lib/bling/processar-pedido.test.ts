@@ -23,6 +23,8 @@ import {
   type BlingFalso,
 } from "@/test/bling-falso";
 
+import { sha256Hex } from "@/lib/meta/dados-do-cliente";
+
 import { ErroBling } from "./cliente";
 import { contextoDaLoja, processarPedido } from "./processar-pedido";
 import { soNaPrimeiraVez } from "./sincronizar-execucao";
@@ -122,6 +124,51 @@ test("cadastro do site com utm: origem anúncio, e fbc/fbp do cadastro vão no P
   assert.deepEqual([purchase.user_data.fbc, purchase.user_data.fbp], ["fb.1.1.abc", "fb.1.2.def"]);
   assert.deepEqual([purchase.custom_data.origem, purchase.custom_data.faixa], ["anuncio", "alto"]);
   assert.equal(f.contatos.get(MARIA.id)?.lista, "alto_valor");
+});
+
+/** O e-mail da Maria no Bling ("Maria@Exemplo.com") como o chat grava: aparado, minúsculo, em sha256. */
+const EMAIL_DA_MARIA = sha256Hex("maria@exemplo.com");
+
+test("cadastro do chat com outro telefone e o mesmo e-mail: origem anúncio pelo e-mail, e o fbc dele vai no Purchase", async () => {
+  const f = criarBlingFalso();
+  f.cadastros.push({ phoneKey: "1190000000", emailHash: EMAIL_DA_MARIA, criadoEm: AGORA - 2 * DIA, utmCampaign: "verao", utmContent: "chat-1", fbc: "fb.1.1.chat", fbp: null });
+  comPedido(f, 1001, { total: 800 });
+  await processar(f, 1001);
+
+  const linha = f.pedidos.get(1001);
+  assert.deepEqual([linha?.origem, linha?.origemDetalhe], ["anuncio", "verao · chat-1"]);
+  const [, purchase] = f.meta.enviados[0].payload.data;
+  assert.equal(purchase.user_data.fbc, "fb.1.1.chat");
+});
+
+test("cliente sem telefone no Bling, com e-mail: a venda casa com o cadastro pelo e-mail", async () => {
+  const f = criarBlingFalso();
+  f.bling.contatos.set(78, { ...MARIA, id: 78, celular: null, telefone: null });
+  f.cadastros.push({ phoneKey: "1190000000", emailHash: EMAIL_DA_MARIA, criadoEm: AGORA - 2 * DIA, utmCampaign: "verao", utmContent: null, fbc: null, fbp: null });
+  comPedido(f, 1001, { contatoId: 78 });
+  await processar(f, 1001);
+
+  assert.deepEqual([f.pedidos.get(1001)?.origem, f.pedidos.get(1001)?.origemDetalhe], ["anuncio", "verao"]);
+});
+
+test("cadastro do telefone e do e-mail no mesmo instante: vale o do telefone; o mais novo vence o empate", async () => {
+  const f = criarBlingFalso();
+  f.cadastros.push(
+    { phoneKey: "1190000000", emailHash: EMAIL_DA_MARIA, criadoEm: AGORA - 2 * DIA, utmCampaign: "pelo-email", utmContent: null, fbc: null, fbp: null },
+    { phoneKey: CHAVE_DA_MARIA, criadoEm: AGORA - 2 * DIA, utmCampaign: "pelo-telefone", utmContent: null, fbc: null, fbp: null },
+  );
+  comPedido(f, 1001);
+  await processar(f, 1001);
+  assert.equal(f.pedidos.get(1001)?.origemDetalhe, "pelo-telefone");
+
+  const g = criarBlingFalso();
+  g.cadastros.push(
+    { phoneKey: CHAVE_DA_MARIA, criadoEm: AGORA - 3 * DIA, utmCampaign: "pelo-telefone", utmContent: null, fbc: null, fbp: null },
+    { phoneKey: "1190000000", emailHash: EMAIL_DA_MARIA, criadoEm: AGORA - 2 * DIA, utmCampaign: "pelo-email", utmContent: null, fbc: null, fbp: null },
+  );
+  comPedido(g, 1001);
+  await processar(g, 1001);
+  assert.equal(g.pedidos.get(1001)?.origemDetalhe, "pelo-email");
 });
 
 test("pedido em aberto: só o InitiateCheckout, nada em orders e a pessoa vira lead", async () => {
