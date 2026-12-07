@@ -480,6 +480,361 @@ begin
   end if;
 end $$;
 
+-- 5) public.chat_concluir: contrato, loja errada, sessão desqualificada, número ruim, o cadastro gravado,
+--    a segunda chamada (idempotência), event_id que já era de um cadastro, link de outra loja e os dois
+--    on delete set null.
+do $$
+declare
+  ta constant uuid := 'c4a70000-0000-4000-8000-00000000000a';
+  tb constant uuid := 'c4a70000-0000-4000-8000-00000000000b';
+  f1 constant uuid := 'c4a70000-0000-4000-8000-0000000000f1';
+  s1 constant uuid := 'c4a70000-0000-4000-8000-0000000000e1';
+  s2 constant uuid := 'c4a70000-0000-4000-8000-0000000000e2';
+  s3 constant uuid := 'c4a70000-0000-4000-8000-0000000000e3';
+  s4 constant uuid := 'c4a70000-0000-4000-8000-0000000000e4';
+  v_sig constant text := 'public.chat_concluir(uuid,uuid,text,text,jsonb,jsonb,text[],text,text,text,uuid)';
+  v_hash constant text := repeat('ab', 32);
+  v_campos constant jsonb := '{"nome": "Ana", "textos": {"n9": "Loja de bairro"}, "email": true}';
+  v_respostas constant jsonb := '{"p1": "loja", "p2": "semana"}';
+  v_ruins text;
+  v_src text;
+  v_la uuid;
+  v_lb uuid;
+  v_r record;
+  v_r2 record;
+  v_s public.chat_sessions;
+  v_c public.site_captures;
+  v_previo uuid;
+  v_msg text;
+  v_estado text;
+begin
+  select string_agg(f.sig, ', ') into v_ruins
+    from (values (v_sig)) as f(sig)
+    left join pg_proc p on p.oid = to_regprocedure(f.sig)
+   where p.oid is null
+      or not p.prosecdef
+      or not exists (select 1 from unnest(p.proconfig) as c(cfg) where c.cfg = 'search_path=""')
+      or pg_get_function_result(p.oid) <> 'TABLE(capture_id uuid, novo boolean)'
+      or has_function_privilege('anon', p.oid, 'EXECUTE')
+      or has_function_privilege('authenticated', p.oid, 'EXECUTE')
+      or not has_function_privilege('service_role', p.oid, 'EXECUTE');
+  if v_ruins is not null then
+    raise exception 'FALHOU: fora do contrato (existe, security definer, search_path vazio, devolve (capture_id, novo), EXECUTE só do service_role): %', v_ruins;
+  end if;
+
+  -- Prova do toque duplo (a conferência é uma sessão só; a prova é a ordem no corpo mais a semântica do
+  -- Postgres: em READ COMMITTED o segundo for update espera o primeiro commit e relê a linha já qualificada).
+  select regexp_replace(lower(p.prosrc), '--[^\n]*', '', 'g') into v_src
+    from pg_proc p where p.oid = to_regprocedure(v_sig);
+  if not (0 < position('for update' in v_src)
+          and position('for update' in v_src) < position('v_sessao.status = ''qualificado''' in v_src)
+          and position('v_sessao.status = ''qualificado''' in v_src) < position('insert into public.site_captures' in v_src)
+          and position('insert into public.site_captures' in v_src) < position('update public.chat_sessions' in v_src)
+          and position('s.tenant_id = p_tenant' in v_src) > 0
+          and position('do nothing' in v_src) > 0) then
+    raise exception 'FALHOU: chat_concluir precisa travar a sessão (com a loja) antes de olhar o status e de gravar o cadastro';
+  end if;
+
+  insert into public.tracked_links (tenant_id, slug, target_url)
+  values (ta, 'check-chat-c4a7-la', 'https://chat.whatsapp.com/check-chat-ta') returning id into v_la;
+  insert into public.tracked_links (tenant_id, slug, target_url)
+  values (tb, 'check-chat-c4a7-lb', 'https://chat.whatsapp.com/check-chat-tb') returning id into v_lb;
+
+  insert into public.chat_sessions (id, tenant_id, flow_id, flow_version, answers, filled, last_node, context,
+    page_url, entry_url, referrer, utm_source, utm_medium, utm_campaign, utm_content, utm_term,
+    fbclid, gclid, fbc, fbp, embed_origin)
+  values (s1, ta, f1, 1, '{"p1": "loja"}', array['n1'], 'p2', 'Kit Verão',
+    'https://loja-exemplo.com.br/atendimento', 'https://loja-exemplo.com.br/?utm_source=ig', 'https://l.instagram.com/',
+    'ig', 'paid', 'check-chat-camp', 'check-chat-anuncio', 'check-chat-conj',
+    'check-fbclid', 'check-gclid', 'fb.1.1700000000000.check-fbclid', 'fb.1.1700000000000.1234567890',
+    'https://loja-exemplo.com.br');
+  insert into public.chat_sessions (id, tenant_id, flow_id, flow_version, status, end_node, reason, ended_at)
+  values (s2, ta, f1, 1, 'desqualificado', 'fim_familia', 'Só pra família', now());
+  insert into public.chat_sessions (id, tenant_id, flow_id, flow_version, event_id)
+  values (s3, ta, f1, 1, 'check-chat-evento-repetido');
+  insert into public.chat_sessions (id, tenant_id, flow_id, flow_version) values (s4, ta, f1, 1);
+
+  -- Loja errada e sessão que não existe: não acha, não grava
+  begin
+    perform * from public.chat_concluir(tb, s1, '+5511900000011', null, v_campos, v_respostas, array['n1', 'n7'],
+              'fim_q', 'quente', 'AT-Q', null);
+    v_msg := 'aceito';
+  exception when raise_exception then
+    get stacked diagnostics v_msg = message_text;
+  end;
+  if v_msg is distinct from 'sessao_nao_encontrada' then
+    raise exception 'FALHOU: TB concluiu a sessão de TA, ou foi recusada com outra mensagem: %', v_msg;
+  end if;
+  begin
+    perform * from public.chat_concluir(ta, 'c4a70000-0000-4000-8000-0000000000e9', '+5511900000011', null, v_campos,
+              v_respostas, array['n1', 'n7'], 'fim_q', 'quente', 'AT-Q', null);
+    v_msg := 'aceito';
+  exception when raise_exception then
+    get stacked diagnostics v_msg = message_text;
+  end;
+  if v_msg is distinct from 'sessao_nao_encontrada' then
+    raise exception 'FALHOU: sessão inexistente concluída, ou recusada com outra mensagem: %', v_msg;
+  end if;
+
+  -- Sessão desqualificada nunca vira cadastro
+  begin
+    perform * from public.chat_concluir(ta, s2, '+5511900000012', null, v_campos, v_respostas, array['n1', 'n7'],
+              'fim_q', 'quente', 'AT-Q', null);
+    v_msg := 'aceito';
+  exception when raise_exception then
+    get stacked diagnostics v_msg = message_text;
+  end;
+  if v_msg is distinct from 'sessao_desqualificada' then
+    raise exception 'FALHOU: sessão desqualificada concluída, ou recusada com outra mensagem: %', v_msg;
+  end if;
+
+  -- Número que não dá chave de telefone, número nulo e hash de e-mail fora do formato
+  begin
+    perform * from public.chat_concluir(ta, s1, '12345', null, v_campos, v_respostas, array['n1', 'n7'],
+              'fim_q', 'quente', 'AT-Q', null);
+    v_msg := 'aceito';
+  exception when raise_exception then
+    get stacked diagnostics v_msg = message_text;
+  end;
+  if v_msg is distinct from 'whatsapp_invalido' then
+    raise exception 'FALHOU: número sem chave de telefone aceito, ou recusado com outra mensagem: %', v_msg;
+  end if;
+  begin
+    perform * from public.chat_concluir(ta, s1, null, null, v_campos, v_respostas, array['n1', 'n7'],
+              'fim_q', 'quente', 'AT-Q', null);
+    v_msg := 'aceito';
+  exception when raise_exception then
+    get stacked diagnostics v_msg = message_text;
+  end;
+  if v_msg is distinct from 'whatsapp_invalido' then
+    raise exception 'FALHOU: número nulo aceito, ou recusado com outra mensagem: %', v_msg;
+  end if;
+  begin
+    perform * from public.chat_concluir(ta, s1, '+5511900000011', 'abc', v_campos, v_respostas, array['n1', 'n7'],
+              'fim_q', 'quente', 'AT-Q', null);
+    v_estado := 'aceito';
+  exception when check_violation then
+    get stacked diagnostics v_estado = constraint_name;
+  end;
+  if v_estado is distinct from 'site_captures_email_hash_formato' then
+    raise exception 'FALHOU: hash de e-mail fora do formato aceito, ou recusado por outra constraint: %', v_estado;
+  end if;
+
+  -- Nenhuma das recusas gravou nada
+  select * into v_s from public.chat_sessions where tenant_id = ta and id = s1;
+  select * into v_r from public.chat_sessions where tenant_id = ta and id = s2;
+  if v_s.status <> 'aberta' or v_s.fields is not null or v_s.capture_id is not null
+     or v_r.status <> 'desqualificado' or v_r.fields is not null or v_r.capture_id is not null
+     or exists (select 1 from public.site_captures c where c.tenant_id in (ta, tb) and c.source = 'chat') then
+    raise exception 'FALHOU: uma conclusão recusada gravou cadastro ou mudou a sessão';
+  end if;
+
+  -- S1 conclui: um cadastro, com a origem da sessão
+  select * into v_r from public.chat_concluir(ta, s1, '+5511900000011', v_hash, v_campos, v_respostas,
+            array['n1', 'n7'], 'fim_q', 'quente', 'AT-Q', v_la);
+  if v_r.novo is not true or v_r.capture_id is null then
+    raise exception 'FALHOU: a primeira conclusão devolveu %', row_to_json(v_r);
+  end if;
+  select * into v_c from public.site_captures where tenant_id = ta and id = v_r.capture_id;
+  select * into v_s from public.chat_sessions where tenant_id = ta and id = s1;
+  if v_c.id is null or v_c.whatsapp <> '+5511900000011' or v_c.phone_key is distinct from '1100000011'
+     or v_c.event_id is distinct from v_s.event_id or v_c.source <> 'chat'
+     or v_c.chat_session_id is distinct from s1 or v_c.email_hash is distinct from v_hash
+     or v_c.tracked_link_id is distinct from v_la
+     or v_c.page_url is distinct from 'https://loja-exemplo.com.br/atendimento'
+     or v_c.utm_source is distinct from 'ig' or v_c.utm_medium is distinct from 'paid'
+     or v_c.utm_campaign is distinct from 'check-chat-camp' or v_c.utm_content is distinct from 'check-chat-anuncio'
+     or v_c.utm_term is distinct from 'check-chat-conj' or v_c.fbclid is distinct from 'check-fbclid'
+     or v_c.fbc is distinct from 'fb.1.1700000000000.check-fbclid'
+     or v_c.fbp is distinct from 'fb.1.1700000000000.1234567890' then
+    raise exception 'FALHOU: cadastro do chat gravado errado: %', row_to_json(v_c);
+  end if;
+  if v_s.status <> 'qualificado' or v_s.capture_id is distinct from v_r.capture_id
+     or v_s.fields is distinct from v_campos or v_s.answers is distinct from v_respostas
+     or v_s.filled is distinct from array['n1', 'n7'] or v_s.end_node is distinct from 'fim_q'
+     or v_s.last_node is distinct from 'fim_q' or v_s.label is distinct from 'quente'
+     or v_s.code is distinct from 'AT-Q' or v_s.ended_at is distinct from now()
+     or v_s.context is distinct from 'Kit Verão' then
+    raise exception 'FALHOU: sessão concluída gravada errada: %', row_to_json(v_s);
+  end if;
+
+  -- Segunda chamada (toque duplo), até com dados diferentes: o mesmo cadastro, novo = false, nada muda
+  select * into v_r2 from public.chat_concluir(ta, s1, '+5511900000099', null, '{"nome": "Outra"}', '{}',
+            array[]::text[], 'fim_outro', 'morna', 'AT-M', null);
+  if v_r2.novo is not false or v_r2.capture_id is distinct from v_r.capture_id then
+    raise exception 'FALHOU: a segunda conclusão devolveu % (a primeira foi %)', row_to_json(v_r2), row_to_json(v_r);
+  end if;
+  select * into v_c from public.site_captures where tenant_id = ta and id = v_r.capture_id;
+  select * into v_s from public.chat_sessions where tenant_id = ta and id = s1;
+  if (select count(*) from public.site_captures c where c.tenant_id = ta and c.source = 'chat') <> 1
+     or v_c.whatsapp <> '+5511900000011' or v_c.email_hash is distinct from v_hash
+     or v_s.label is distinct from 'quente' or v_s.code is distinct from 'AT-Q'
+     or v_s.fields is distinct from v_campos or v_s.end_node is distinct from 'fim_q' then
+    raise exception 'FALHOU: a segunda conclusão gravou outro cadastro ou mexeu no primeiro';
+  end if;
+
+  -- S3: o event_id já era de um cadastro da loja (o site mandou o mesmo id). Sem segundo cadastro.
+  insert into public.site_captures (tenant_id, whatsapp, event_id)
+  values (ta, '+5511900000013', 'check-chat-evento-repetido') returning id into v_previo;
+  select * into v_r from public.chat_concluir(ta, s3, '+5511900000013', null, null, null, null,
+            'fim_q', null, null, null);
+  select * into v_c from public.site_captures where tenant_id = ta and id = v_previo;
+  select * into v_s from public.chat_sessions where tenant_id = ta and id = s3;
+  if v_r.novo is not true or v_r.capture_id is distinct from v_previo or v_c.source <> 'site'
+     or (select count(*) from public.site_captures c where c.tenant_id = ta and c.event_id = 'check-chat-evento-repetido') <> 1
+     or v_s.status <> 'qualificado' or v_s.capture_id is distinct from v_previo
+     or v_s.fields is not null or v_s.answers <> '{}'::jsonb or v_s.filled <> '{}'::text[] then
+    raise exception 'FALHOU: event_id repetido devolveu %, cadastro % e sessão %', row_to_json(v_r), row_to_json(v_c), row_to_json(v_s);
+  end if;
+
+  -- S4: link de campanha de OUTRA loja não entra no cadastro (o cadastro não se perde)
+  select * into v_r from public.chat_concluir(ta, s4, '+5511900000014', null, '{"nome": "Bia"}', '{"p1": "loja"}',
+            array['n1', 'n7'], 'fim_q', 'morna', 'AT-M', v_lb);
+  select * into v_c from public.site_captures where tenant_id = ta and id = v_r.capture_id;
+  if v_r.novo is not true or v_c.id is null or v_c.tracked_link_id is not null or v_c.source <> 'chat' then
+    raise exception 'FALHOU: link de TB entrou no cadastro de TA: %', row_to_json(v_c);
+  end if;
+
+  -- on delete set null dos dois lados: apagar o cadastro não apaga a conversa, e vice-versa
+  delete from public.site_captures where tenant_id = ta and id = v_r.capture_id;
+  select * into v_s from public.chat_sessions where tenant_id = ta and id = s4;
+  if v_s.id is null or v_s.status <> 'qualificado' or v_s.capture_id is not null then
+    raise exception 'FALHOU: apagar o cadastro mexeu errado na sessão S4: %', row_to_json(v_s);
+  end if;
+  select * into v_r2 from public.chat_concluir(ta, s4, '+5511900000014', null, null, null, null, 'fim_q', null, null, null);
+  if v_r2.novo is not false or v_r2.capture_id is not null
+     or exists (select 1 from public.site_captures c where c.tenant_id = ta and c.chat_session_id = s4) then
+    raise exception 'FALHOU: concluir de novo a sessão cujo cadastro foi apagado devolveu % ou recriou o cadastro', row_to_json(v_r2);
+  end if;
+  select c.id into v_previo from public.site_captures c where c.tenant_id = ta and c.chat_session_id = s1;
+  delete from public.chat_sessions where tenant_id = ta and id = s1;
+  select * into v_c from public.site_captures where tenant_id = ta and id = v_previo;
+  if v_c.id is null or v_c.chat_session_id is not null or v_c.source <> 'chat' then
+    raise exception 'FALHOU: apagar a sessão mexeu errado no cadastro: %', row_to_json(v_c);
+  end if;
+end $$;
+
+-- 6) Os privilégios na prática. authenticated sem loja (sem JWT, app.has_membership é falso) não lê linha
+--    nenhuma, não escreve e não executa as RPCs; anon nem lê. Nos comandos, %1$L = TA, %2$L = F1, %3$L = S4.
+set local role authenticated;
+
+do $$
+declare
+  ta constant uuid := 'c4a70000-0000-4000-8000-00000000000a';
+  f1 constant uuid := 'c4a70000-0000-4000-8000-0000000000f1';
+  s4 constant uuid := 'c4a70000-0000-4000-8000-0000000000e4';
+  v_caso record;
+  v_estado text;
+  v_n bigint;
+begin
+  select (select count(*) from public.chat_flows) + (select count(*) from public.chat_flow_versions)
+       + (select count(*) from public.chat_sessions) into v_n;
+  if v_n <> 0 then
+    raise exception 'FALHOU: authenticated sem loja leu % linha(s) do chat', v_n;
+  end if;
+  for v_caso in
+    select * from (values
+      ('insert em chat_flows',
+       $q$insert into public.chat_flows (tenant_id, public_id, name, draft) values (%1$L, 'gw_c4a7000000000au1', 'x', '{}')$q$),
+      ('update em chat_flows', $q$update public.chat_flows set status = 'paused'$q$),
+      ('delete em chat_flow_versions', $q$delete from public.chat_flow_versions$q$),
+      ('insert em chat_sessions',
+       $q$insert into public.chat_sessions (tenant_id, flow_id, flow_version) values (%1$L, %2$L, 1)$q$),
+      ('update em chat_sessions', $q$update public.chat_sessions set status = 'qualificado'$q$),
+      ('chat_publicar',
+       $q$select public.chat_publicar(%1$L, %2$L, '{}', null)$q$),
+      ('chat_concluir',
+       $q$select * from public.chat_concluir(%1$L, %3$L, '+5511900000015', null, null, null, null, 'fim_q', null, null, null)$q$)
+    ) as t(nome, comando)
+  loop
+    begin
+      execute format(v_caso.comando, ta, f1, s4);
+      v_estado := 'aceito';
+    exception when others then
+      get stacked diagnostics v_estado = returned_sqlstate;
+    end;
+    if v_estado is distinct from '42501' then
+      raise exception 'FALHOU: authenticated, % → % (esperado 42501)', v_caso.nome, v_estado;
+    end if;
+  end loop;
+end $$;
+
+reset role;
+set local role anon;
+
+do $$
+declare
+  ta constant uuid := 'c4a70000-0000-4000-8000-00000000000a';
+  f1 constant uuid := 'c4a70000-0000-4000-8000-0000000000f1';
+  s4 constant uuid := 'c4a70000-0000-4000-8000-0000000000e4';
+  v_caso record;
+  v_estado text;
+begin
+  for v_caso in
+    select * from (values
+      ('select em chat_flows', $q$select count(*) from public.chat_flows$q$),
+      ('select em chat_flow_versions', $q$select count(*) from public.chat_flow_versions$q$),
+      ('select em chat_sessions', $q$select count(*) from public.chat_sessions$q$),
+      ('chat_publicar',
+       $q$select public.chat_publicar(%1$L, %2$L, '{}', null)$q$),
+      ('chat_concluir',
+       $q$select * from public.chat_concluir(%1$L, %3$L, '+5511900000015', null, null, null, null, 'fim_q', null, null, null)$q$)
+    ) as t(nome, comando)
+  loop
+    begin
+      execute format(v_caso.comando, ta, f1, s4);
+      v_estado := 'aceito';
+    exception when others then
+      get stacked diagnostics v_estado = returned_sqlstate;
+    end;
+    if v_estado is distinct from '42501' then
+      raise exception 'FALHOU: anon, % → % (esperado 42501)', v_caso.nome, v_estado;
+    end if;
+  end loop;
+end $$;
+
+reset role;
+
+-- 7) A premissa do spec: o cadastro do chat (source = 'chat', sem link de campanha) entra no funil de
+--    anúncios como cadastro e casa com o pedido pela chave de telefone, sem mexer em relatório nenhum.
+--    O pedido vem sem o 55 e sem o nono dígito, como o Bling costuma mandar.
+do $$
+declare
+  ta constant uuid := 'c4a70000-0000-4000-8000-00000000000a';
+  f1 constant uuid := 'c4a70000-0000-4000-8000-0000000000f1';
+  s5 constant uuid := 'c4a70000-0000-4000-8000-0000000000e5';
+  v_hoje constant date := (now() at time zone 'America/Sao_Paulo')::date;
+  v_r record;
+  v_c public.site_captures;
+  v_rel jsonb;
+  v_linha jsonb;
+begin
+  insert into public.chat_sessions (id, tenant_id, flow_id, flow_version, utm_source, utm_campaign, utm_term, utm_content)
+  values (s5, ta, f1, 1, 'ig', 'check-funil-camp', 'check-funil-conj', 'check-funil-anuncio');
+  select * into v_r from public.chat_concluir(ta, s5, '+5511911112222', null, '{"nome": "Cris"}', '{}', array['n7'],
+            'fim_q', 'quente', 'AT-Q', null);
+  select * into v_c from public.site_captures where tenant_id = ta and id = v_r.capture_id;
+  if v_c.tracked_link_id is not null or v_c.source <> 'chat' or v_c.phone_key is distinct from '1111112222' then
+    raise exception 'FALHOU: cadastro do funil gravado errado: %', row_to_json(v_c);
+  end if;
+
+  insert into public.orders (tenant_id, phone, value, created_at) values (ta, '(11) 1111-2222', 150.00, now());
+
+  v_rel := public.attribution_report(ta, v_hoje, v_hoje);
+  select l into v_linha from jsonb_array_elements(v_rel -> 'linhas') as l
+   where l ->> 'nivel' = 'anuncio' and l ->> 'campanha' = 'check-funil-camp'
+     and l ->> 'conjunto' = 'check-funil-conj' and l ->> 'anuncio' = 'check-funil-anuncio';
+  if v_linha is null or (v_linha ->> 'cadastros')::int <> 1 or (v_linha ->> 'pedidos')::int <> 1
+     or (v_linha ->> 'compradores')::int <> 1 or (v_linha ->> 'vendido')::numeric <> 150.00 then
+    raise exception 'FALHOU: o cadastro do chat não entrou no funil com o pedido: linha % (relatório %)', v_linha, v_rel;
+  end if;
+  if (v_rel -> 'total' ->> 'cadastros')::int
+       <> (select count(*) from public.site_captures c where c.tenant_id = ta and c.phone_key is not null)
+     or (v_rel -> 'fora' ->> 'pedidos_sem_origem')::int <> 0 then
+    raise exception 'FALHOU: total do funil não bate com os cadastros da loja: %', v_rel;
+  end if;
+end $$;
+
 -- Assinaturas para a baseline (dentro da transação, para aparecer também no dry-run).
 select json_object_agg(kind || '|' || nome, sig order by kind || '|' || nome collate "C") as r
   from public.schema_signature()

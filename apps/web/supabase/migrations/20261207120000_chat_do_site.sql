@@ -286,3 +286,101 @@ comment on function public.chat_publicar(uuid, uuid, jsonb, uuid) is
 
 revoke all on function public.chat_publicar(uuid, uuid, jsonb, uuid) from public, anon, authenticated;
 grant execute on function public.chat_publicar(uuid, uuid, jsonb, uuid) to service_role;
+
+-- 8) Concluir: a sessão aberta vira qualificada e ganha o cadastro. A trava da sessão vem ANTES de tudo:
+--    o segundo pedido (toque duplo, rede lenta) espera aqui, lê 'qualificado' e devolve o mesmo cadastro com
+--    novo = false. Sessão desqualificada nunca vira cadastro. Sessão de outra loja não é achada.
+--    O número só é aceito se dá chave de telefone (é ela que casa o cadastro com o pedido).
+--    O link de campanha só é gravado se for da mesma loja.
+create or replace function public.chat_concluir(
+  p_tenant       uuid,
+  p_sessao       uuid,
+  p_whatsapp     text,
+  p_email_hash   text,
+  p_campos       jsonb,
+  p_respostas    jsonb,
+  p_preenchidos  text[],
+  p_fim          text,
+  p_etiqueta     text,
+  p_codigo       text,
+  p_tracked_link uuid
+)
+returns table (capture_id uuid, novo boolean)
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_sessao  public.chat_sessions;
+  v_cadastro uuid;
+begin
+  select s.* into v_sessao
+    from public.chat_sessions s
+   where s.tenant_id = p_tenant and s.id = p_sessao
+     for update;
+  if not found then
+    raise exception 'sessao_nao_encontrada';
+  end if;
+  if v_sessao.status = 'desqualificado' then
+    raise exception 'sessao_desqualificada';
+  end if;
+  if v_sessao.status = 'qualificado' then
+    capture_id := v_sessao.capture_id;
+    novo := false;
+    return next;
+    return;
+  end if;
+
+  if public.phone_key(p_whatsapp) is null then
+    raise exception 'whatsapp_invalido';
+  end if;
+
+  insert into public.site_captures as c (
+    tenant_id, whatsapp, event_id, tracked_link_id, page_url,
+    utm_source, utm_medium, utm_campaign, utm_content, utm_term,
+    fbclid, fbc, fbp, source, chat_session_id, email_hash)
+  values (
+    p_tenant, p_whatsapp, v_sessao.event_id,
+    (select t.id from public.tracked_links t where t.id = p_tracked_link and t.tenant_id = p_tenant),
+    v_sessao.page_url,
+    v_sessao.utm_source, v_sessao.utm_medium, v_sessao.utm_campaign, v_sessao.utm_content, v_sessao.utm_term,
+    v_sessao.fbclid, v_sessao.fbc, v_sessao.fbp, 'chat', v_sessao.id, p_email_hash)
+  on conflict (tenant_id, event_id) do nothing
+  returning c.id into v_cadastro;
+
+  -- O event_id já era de um cadastro desta loja (o site mandou o mesmo id pela integração): a sessão aponta
+  -- para o que existe, sem segundo cadastro.
+  if v_cadastro is null then
+    select c.id into v_cadastro
+      from public.site_captures c
+     where c.tenant_id = p_tenant and c.event_id = v_sessao.event_id;
+  end if;
+
+  update public.chat_sessions s
+     set status = 'qualificado',
+         capture_id = v_cadastro,
+         fields = p_campos,
+         answers = coalesce(p_respostas, s.answers),
+         filled = coalesce(p_preenchidos, s.filled),
+         last_node = coalesce(p_fim, s.last_node),
+         end_node = p_fim,
+         label = p_etiqueta,
+         code = p_codigo,
+         ended_at = now(),
+         updated_at = now()
+   where s.id = v_sessao.id;
+
+  capture_id := v_cadastro;
+  novo := true;
+  return next;
+end;
+$$;
+
+comment on function public.chat_concluir(uuid, uuid, text, text, jsonb, jsonb, text[], text, text, text, uuid) is
+  'Chat do site: conclui a sessão qualificada e grava o cadastro em site_captures (source = chat), uma vez só, sob trava de linha. Só service_role; a rota passa o tenant da sessão.';
+
+revoke all on function public.chat_concluir(uuid, uuid, text, text, jsonb, jsonb, text[], text, text, text, uuid)
+  from public, anon, authenticated;
+grant execute on function public.chat_concluir(uuid, uuid, text, text, jsonb, jsonb, text[], text, text, text, uuid)
+  to service_role;
