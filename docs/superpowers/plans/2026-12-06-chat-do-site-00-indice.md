@@ -105,18 +105,21 @@ ganham plano quando a fase 1 estiver em `main`. A fase 4 (modelos de página) pe
 | 6 | `…-pr6-carregador.md` | `feat/chat-pr6-carregador` | 5 | `w.js`: origem, balão/inline/botão, mensagens, pixel, deep link do WhatsApp |
 | 7 | `…-pr7-painel.md` (duas partes, cada uma um PR) | `feat/chat-pr7-painel-p1` e `-p2` | 1, 2, 3 | Parte 1: liberação, store e API do painel. Parte 2: menu, lista, criar por modelo e a casca do editor com as quatro abas |
 | 8 | `…-pr8-editor.md` (duas partes, cada uma um PR) | `feat/chat-pr8-editor-p1` e `-p2` | 7 | Editor em lista, pendências, publicar, conversa de teste |
-| 9 | `…-pr9-aparencia-instalar.md` | `feat/chat-pr9-aparencia-instalar` | 7 (prévia: 5; linha: 6) | Abas Aparência e Instalar |
+| 9 | `…-pr9-aparencia-instalar.md` (duas partes, cada uma um PR) | `feat/chat-pr9-aparencia-instalar-p1` e `-p2` | 7, 8 parte 1 (rota `teste`), 5 e 6 (pacote do widget) | Parte 1: aba Aparência com prévia ao vivo (mensagem `aparencia`). Parte 2: aba Instalar |
 | 10 | `…-pr10-conversas-e-prova.md` | `feat/chat-pr10-conversas` | 3, 7 (prova: todos) | Aba Conversas, números da lista, planilha, card, prova em produção |
 | 11 | `…-pr11-segunda-chave.md` | `feat/chat-pr11-segunda-chave` | 1 | E-mail como segunda chave: `attribution_report`, `attribution_people`, origem da venda do Bling e `fbc`/`fbp` do Purchase |
 
-Ondas: **1 ∥ 2** → **3** → (**4 → 5 → 6**) **∥** (**7 → 8 ∥ 9**) → **10**. Os dois trilhos depois do 3 têm arquivos
-disjuntos, com uma exceção: `next.config.ts` (o PR 4 mexe em `headers()`/`redirects()`, o PR 9 em `frame-src` do
-painel). Quem mergear depois reconcilia. O **11** sai logo depois do **1** e corre em paralelo com todo o resto: só
-mexe nas funções do funil, em `lib/stores/site-captures.ts` e em `lib/bling` (é o segundo PR com migração; a
-baseline não muda, porque o drift não olha corpo de função nem índice).
+Ondas: **1 ∥ 2** → **3** → (**4 → 5 → 6**) **∥** (**7 → 8 → 9**) → **10**. Os PRs 7, 8 e 9 têm duas partes cada (um PR
+por parte). A parte 1 do 9 precisa da rota `teste` (parte 1 do 8) e mexe em `widget/conversa.ts` e
+`widget/mensagens.ts` (mensagem nova `aparencia`, só em modo teste e só vinda do painel): entra depois do 5 e do 6,
+e quem mergear por último roda `chat:build` de novo. A parte 2 do 8 e a parte 1 do 9 têm arquivos disjuntos.
+`next.config.ts` é tocado pelo 4 (`headers()`/`redirects()`) e pelo 9 (`frame-src` do painel): quem mergear depois
+reconcilia. O **11** sai logo depois do **1** e corre em paralelo com todo o resto: só mexe nas funções do funil, em
+`lib/stores/site-captures.ts`, em `lib/bling` e na aba Anúncios (é o segundo PR com migração; a baseline não muda,
+porque o drift não olha corpo de função nem índice).
 
-Base sempre `main`. Um PR por plano, menos o 7 e o 8, que os planos dividiram em duas partes (a segunda depende da
-primeira; os PRs 8, 9 e 10 dependem da segunda parte do 7). Nenhum PR liga `chat_enabled` em loja nenhuma: isso é o último passo da prova
+Base sempre `main`. Um PR por plano, menos o 7, o 8 e o 9, que os planos dividiram em duas partes (a segunda depende
+da primeira; os PRs 8, 9 e 10 dependem da segunda parte do 7). Nenhum PR liga `chat_enabled` em loja nenhuma: isso é o último passo da prova
 (PR 10), na piloto.
 
 ## Contrato entre os PRs

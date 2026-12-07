@@ -1392,3 +1392,1444 @@ See Task 6, Step 5 of `docs/superpowers/plans/2026-12-06-chat-do-site-pr9-aparen
 - [ ] **Step 3: Fechar o loop**
 
 CI verde → mergear → apagar a branch, na mesma sessão. O card `chat-do-site` não muda aqui: o `blocker` é reescrito no fim da Parte 2 (Task 12).
+
+---
+
+## Parte 2 — Instalar
+
+Worktree `chat-pr9-p2`, branch `feat/chat-pr9-aparencia-instalar-p2`, criado de `origin/main` **depois** do merge da Parte 1 (conferir com o segundo `ls-tree` de "Antes de começar").
+
+### Task 8: Regras puras da aba Instalar
+
+**Files:**
+- Create: `apps/web/src/lib/chat/instalar.ts`
+- Test: `apps/web/src/lib/chat/instalar.test.ts`
+
+**Interfaces:**
+- Consome: `getPublicSiteUrl` (`lib/brand.ts`); `normalizarDominio` (`lib/chat/dominios.ts`, PR 2); `MAX_DOMINIOS` (`lib/chat/painel.ts`, PR 7); `Ajustes` (`lib/chat/tipos.ts`); `normalizeWhatsappBR` (`lib/pages/phone.ts`); `conferidoHa` (`lib/painel/grupos.ts`).
+- Produz: tipos `SiteDaInstalacao`, `CampanhaComPixel`, `LinkDeCampanha`, `RespostaDaInstalacao`; `TEXTO_DA_INSTALACAO`; `CODIGO_DO_ENCAIXE`, `CODIGO_DO_BOTAO`; `linhaDeInstalacao(publicId, site?)`, `textoParaQuemCuidaDoSite(linha, dominios)`, `linksParaMandar(texto)`, `lerSiteNovo(bruto, atuais)`, `numeroDaVendedora(bruto)`, `numeroNaTela(digitos)`, `situacaoDoSite(ultima, agora)`, `sitesComConversa(dominios, lidos)`, `situacaoDoTeste(sites, agora)`, `avisoDoDestino(ajustes, links)`, `avisoDeLeadEmDobro(ajustes, links)`, `avisoDoPixelDoServidor(ajustes, campaignId, campanhas)`.
+
+Puro, sem zod nem `server-only`: a aba importa daqui, e a rota e a store usam os tipos. A linha de instalação é sempre o `www` (`getPublicSiteUrl()`), igual à constante do índice. O site novo passa pelo mesmo `normalizarDominio` que o `PATCH` usa, então o que a tela aceita o servidor aceita. O número da vendedora fica só em dígitos com o 55 (o formato de `Destino.numero` do PR 2); vazio é aceito na edição, e o aviso "sem ele o chat não publica" fica na tela até alguém preencher.
+
+- [ ] **Step 1: Escrever o teste**
+
+```ts
+// apps/web/src/lib/chat/instalar.test.ts
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+import type { Ajustes } from "@/lib/chat/tipos";
+
+import {
+  avisoDeLeadEmDobro,
+  avisoDoDestino,
+  avisoDoPixelDoServidor,
+  lerSiteNovo,
+  linhaDeInstalacao,
+  linksParaMandar,
+  numeroDaVendedora,
+  numeroNaTela,
+  sitesComConversa,
+  situacaoDoSite,
+  situacaoDoTeste,
+  TEXTO_DA_INSTALACAO,
+  textoParaQuemCuidaDoSite,
+  type LinkDeCampanha,
+} from "./instalar";
+
+const AGORA = new Date("2026-12-07T15:00:00.000Z");
+const ID = "gw_abcdefgh12345678";
+const LINK = "7a6b5c4d-3e2f-4a1b-9c8d-7e6f5a4b3c2d";
+const CAMPANHA = "3f0c9a2e-1b4d-4c6e-8a7f-0d1e2f3a4b5c";
+const AJUSTES: Ajustes = {
+  destino: { tipo: "mensagem" },
+  deepLink: true,
+  abrirWhatsappSozinho: true,
+  reconhecerRetorno: true,
+  horario: "",
+  pixel: { navegador: true, servidor: true },
+  privacidadeUrl: null,
+};
+const grupo = (trackedLinkId: string, pixel = AJUSTES.pixel): Ajustes => ({ ...AJUSTES, destino: { tipo: "grupo", trackedLinkId }, pixel });
+
+test("linhaDeInstalacao: o www, o w.js e o id público", () => {
+  assert.equal(
+    linhaDeInstalacao(ID, "https://www.girumo.com.br"),
+    '<script async src="https://www.girumo.com.br/chat/w.js" data-girumo-chat="gw_abcdefgh12345678"></script>',
+  );
+});
+
+test("texto para quem cuida do site: a linha inteira e os sites; sem site, pede o endereço", () => {
+  const linha = linhaDeInstalacao(ID, "https://www.girumo.com.br");
+  const com = textoParaQuemCuidaDoSite(linha, ["loja-exemplo.com.br", "www.loja-exemplo.com.br"]);
+  assert.ok(com.includes(`\n${linha}\n`));
+  assert.ok(com.includes("O chat só abre nestes endereços: loja-exemplo.com.br, www.loja-exemplo.com.br."));
+  assert.ok(com.startsWith("Oi! Preciso colocar o chat da loja no site."));
+  assert.ok(textoParaQuemCuidaDoSite(linha, []).includes("Me avise o endereço do site"));
+  const { whatsapp, email } = linksParaMandar(com);
+  assert.equal(whatsapp, `https://wa.me/?text=${encodeURIComponent(com)}`);
+  assert.equal(decodeURIComponent(email.split("&body=")[1]), com);
+  assert.ok(email.startsWith("mailto:?subject=Chat%20da%20loja%20no%20site&body="));
+});
+
+test("lerSiteNovo: normaliza, recusa repetido, Girumo, lixo e o 11º", () => {
+  assert.deepEqual(lerSiteNovo("https://WWW.Loja-Exemplo.com.br/kits?x=1", []), { ok: true, dominio: "www.loja-exemplo.com.br" });
+  assert.deepEqual(lerSiteNovo("loja-exemplo.com.br", ["loja-exemplo.com.br"]), { ok: false, erro: TEXTO_DA_INSTALACAO.siteRepetido });
+  for (const lixo of ["", "não é site", "localhost", "192.168.0.1", "www.girumo.com.br", "loja-exemplo.vercel.app"]) {
+    assert.deepEqual(lerSiteNovo(lixo, []), { ok: false, erro: TEXTO_DA_INSTALACAO.siteInvalido }, lixo);
+  }
+  const dez = Array.from({ length: 10 }, (_, i) => `s${i}.loja-exemplo.com.br`);
+  assert.deepEqual(lerSiteNovo("loja-exemplo.com.br", dez), { ok: false, erro: TEXTO_DA_INSTALACAO.sitesDemais });
+});
+
+test("número da vendedora: vazio vale, guarda dígitos com 55, recusa o que não é do Brasil", () => {
+  assert.deepEqual(numeroDaVendedora("  "), { ok: true, numero: "" });
+  assert.deepEqual(numeroDaVendedora("(11) 90000-0000"), { ok: true, numero: "5511900000000" });
+  assert.deepEqual(numeroDaVendedora("+55 11 90000-0000"), { ok: true, numero: "5511900000000" });
+  assert.deepEqual(numeroDaVendedora("1190000000"), { ok: true, numero: "551190000000" });
+  for (const ruim of ["123", "(05) 90000-0000", "abc"]) {
+    assert.deepEqual(numeroDaVendedora(ruim), { ok: false, erro: TEXTO_DA_INSTALACAO.numeroInvalido }, ruim);
+  }
+  assert.equal(numeroNaTela("5511900000000"), "(11) 90000-0000");
+  assert.equal(numeroNaTela("551190000000"), "(11) 9000-0000");
+  assert.equal(numeroNaTela(""), "");
+  assert.equal(numeroNaTela("447700900000"), "447700900000");
+});
+
+test("situação por site e do teste", () => {
+  assert.equal(situacaoDoSite("2026-12-07T14:56:00.000Z", AGORA), "Conversa recebida · há 4 min");
+  assert.equal(situacaoDoSite(null, AGORA), "Sem conversa ainda");
+  const sites = sitesComConversa(
+    ["loja-exemplo.com.br", "www.loja-exemplo.com.br", "novo.loja-exemplo.com.br"],
+    [
+      { dominio: "loja-exemplo.com.br", ultimaConversa: "2026-12-07T12:00:00.000Z" },
+      { dominio: "www.loja-exemplo.com.br", ultimaConversa: "2026-12-07T14:56:00.000Z" },
+      { dominio: "removido.loja-exemplo.com.br", ultimaConversa: "2026-12-07T14:59:00.000Z" },
+    ],
+  );
+  assert.deepEqual(sites[2], { dominio: "novo.loja-exemplo.com.br", ultimaConversa: null });
+  assert.deepEqual(situacaoDoTeste(sites, AGORA), {
+    instalado: true,
+    titulo: "Instalado",
+    texto: "Última conversa há 4 min, em www.loja-exemplo.com.br.",
+  });
+  assert.deepEqual(situacaoDoTeste([{ dominio: "loja-exemplo.com.br", ultimaConversa: null }], AGORA), {
+    instalado: false,
+    titulo: "Ainda sem conversa",
+    texto: TEXTO_DA_INSTALACAO.semConversaNoTeste,
+  });
+  assert.equal(situacaoDoTeste([], AGORA).instalado, false);
+});
+
+test("avisos do destino e do pixel", () => {
+  const links: LinkDeCampanha[] = [{ id: LINK, campanhaId: CAMPANHA, nome: "Campanha Exemplo", mandaLeadNoLink: true }];
+  assert.equal(avisoDoDestino({ ...AJUSTES, destino: { tipo: "whatsapp", numero: "" } }, links), TEXTO_DA_INSTALACAO.semNumero);
+  assert.equal(avisoDoDestino({ ...AJUSTES, destino: { tipo: "whatsapp", numero: "5511900000000" } }, links), null);
+  assert.equal(avisoDoDestino(grupo(""), links), TEXTO_DA_INSTALACAO.semLink);
+  assert.equal(avisoDoDestino(grupo(""), []), TEXTO_DA_INSTALACAO.semLinksNaLoja);
+  assert.equal(avisoDoDestino(AJUSTES, []), null);
+
+  assert.equal(avisoDeLeadEmDobro(grupo(LINK), links), TEXTO_DA_INSTALACAO.leadEmDobro);
+  assert.equal(avisoDeLeadEmDobro(grupo(LINK, { navegador: false, servidor: true }), links), TEXTO_DA_INSTALACAO.leadEmDobro);
+  assert.equal(avisoDeLeadEmDobro(grupo(LINK, { navegador: false, servidor: false }), links), null);
+  assert.equal(avisoDeLeadEmDobro(grupo(LINK), [{ ...links[0], mandaLeadNoLink: false }]), null);
+  assert.equal(avisoDeLeadEmDobro(AJUSTES, links), null);
+
+  const campanhas = [{ id: CAMPANHA, nome: "Campanha Exemplo" }];
+  assert.equal(avisoDoPixelDoServidor(AJUSTES, CAMPANHA, campanhas), null);
+  assert.equal(avisoDoPixelDoServidor(AJUSTES, null, campanhas), TEXTO_DA_INSTALACAO.escolhaACampanha);
+  assert.equal(avisoDoPixelDoServidor(AJUSTES, "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b", campanhas), TEXTO_DA_INSTALACAO.campanhaSemPixel);
+  assert.equal(avisoDoPixelDoServidor(AJUSTES, null, []), TEXTO_DA_INSTALACAO.semCampanhaComPixel);
+  assert.equal(avisoDoPixelDoServidor({ ...AJUSTES, pixel: { navegador: true, servidor: false } }, null, []), null);
+});
+```
+
+- [ ] **Step 2: Rodar e ver falhar**
+
+Rodar `src/lib/chat/instalar.test.ts`. Expected: FAIL, `Cannot find module './instalar'`.
+
+- [ ] **Step 3: Implementar**
+
+```ts
+// apps/web/src/lib/chat/instalar.ts
+import { getPublicSiteUrl } from "@/lib/brand";
+import { normalizarDominio } from "@/lib/chat/dominios";
+import { MAX_DOMINIOS } from "@/lib/chat/painel";
+import type { Ajustes } from "@/lib/chat/tipos";
+import { normalizeWhatsappBR } from "@/lib/pages/phone";
+import { conferidoHa } from "@/lib/painel/grupos";
+
+/**
+ * Regras puras da aba Instalar do chat (PR 9) e o formato da `GET /api/chat-do-site/[id]/instalacao`.
+ * Roda no navegador e nos testes: sem zod e sem `server-only`.
+ */
+
+/** Um site autorizado e a última conversa recebida dali (`chat_sessions.embed_origin`); `null` = nenhuma. */
+export type SiteDaInstalacao = { dominio: string; ultimaConversa: string | null };
+/** Campanha da loja com pixel e token da API de Conversões: pode emprestar os dois ao Lead do servidor. */
+export type CampanhaComPixel = { id: string; nome: string };
+/** Link mestre de uma campanha (o `/r/<slug>`): o destino `grupo` guarda o `id`. */
+export type LinkDeCampanha = { id: string; campanhaId: string; nome: string; mandaLeadNoLink: boolean };
+export type RespostaDaInstalacao = { sites: SiteDaInstalacao[]; campanhasComPixel: CampanhaComPixel[]; links: LinkDeCampanha[] };
+
+export const TEXTO_DA_INSTALACAO = {
+  siteInvalido: "Endereço de site inválido. Use só o domínio, como loja-exemplo.com.br.",
+  siteRepetido: "Esse site já está na lista.",
+  sitesDemais: `No máximo ${MAX_DOMINIOS} sites.`,
+  numeroInvalido: "Número inválido. Use DDD e número, como (11) 90000-0000.",
+  semNumero: "Coloque o número que recebe: sem ele o chat não publica.",
+  semLink: "Escolha o grupo: sem ele o chat não publica.",
+  semLinksNaLoja: "Nenhuma campanha da loja tem link rastreado ainda. Crie a campanha antes.",
+  leadEmDobro:
+    "A campanha deste grupo já manda o Lead quando a pessoa toca no link. Com o pixel do chat ligado, o Meta conta a mesma pessoa duas vezes. Desligue “Disparar o evento no clique do link” nas integrações da campanha, ou desligue o pixel aqui.",
+  semCampanhaComPixel:
+    "Nenhuma campanha da loja tem pixel e token da API de Conversões. Configure nas integrações de uma campanha para mandar o Lead pelo servidor.",
+  escolhaACampanha: "Escolha a campanha do pixel: sem ela o Lead não vai pelo servidor.",
+  campanhaSemPixel: "A campanha escolhida não tem mais pixel e token. Escolha outra.",
+  semConversaNoTeste: "Cole a linha no site e responda o chat por lá: a conversa aparece aqui.",
+} as const;
+
+/** O que o lojista cola antes do `</body>` (decisão 1 do índice: sempre o `www`). */
+export function linhaDeInstalacao(publicId: string, site: string = getPublicSiteUrl()): string {
+  return `<script async src="${site}/chat/w.js" data-girumo-chat="${publicId}"></script>`;
+}
+
+/** O bloco do chat encaixado na página (PR 6; altura por `data-altura`, de 320 a 2000, padrão 640). */
+export const CODIGO_DO_ENCAIXE = "<div data-girumo-chat-inline></div>";
+/** Um botão da loja que abre a conversa; `data-girumo-chat-contexto` vai junto como "Interesse". */
+export const CODIGO_DO_BOTAO = '<button type="button" data-girumo-chat-abrir data-girumo-chat-contexto="Kit Verão">Fale com a gente</button>';
+
+/** O texto pronto de "Mandar para quem cuida do site". */
+export function textoParaQuemCuidaDoSite(linha: string, dominios: readonly string[]): string {
+  const sites =
+    dominios.length > 0
+      ? `O chat só abre nestes endereços: ${dominios.join(", ")}.`
+      : "Me avise o endereço do site: o chat só abre nos endereços que eu cadastrar.";
+  return [
+    "Oi! Preciso colocar o chat da loja no site.",
+    "É só colar esta linha antes de </body>, em todas as páginas onde o chat pode aparecer:",
+    "",
+    linha,
+    "",
+    sites,
+    "Para o chat ficar dentro de uma página, coloque <div data-girumo-chat-inline></div> onde ele deve aparecer.",
+  ].join("\n");
+}
+
+/** WhatsApp sem número (a pessoa escolhe o contato) e e-mail sem destinatário, os dois com o texto. */
+export function linksParaMandar(texto: string): { whatsapp: string; email: string } {
+  return {
+    whatsapp: `https://wa.me/?text=${encodeURIComponent(texto)}`,
+    email: `mailto:?subject=${encodeURIComponent("Chat da loja no site")}&body=${encodeURIComponent(texto)}`,
+  };
+}
+
+/** O site digitado em "Adicionar site", normalizado como o `PATCH` vai gravar (`normalizarDominio`). */
+export function lerSiteNovo(bruto: string, atuais: readonly string[]): { ok: true; dominio: string } | { ok: false; erro: string } {
+  const dominio = normalizarDominio(bruto);
+  if (!dominio) return { ok: false, erro: TEXTO_DA_INSTALACAO.siteInvalido };
+  if (atuais.includes(dominio)) return { ok: false, erro: TEXTO_DA_INSTALACAO.siteRepetido };
+  if (atuais.length >= MAX_DOMINIOS) return { ok: false, erro: TEXTO_DA_INSTALACAO.sitesDemais };
+  return { ok: true, dominio };
+}
+
+/**
+ * "Número que recebe": vazio vale (o rascunho aceita, o publicar do PR 8 cobra); preenchido passa por
+ * `normalizeWhatsappBR` e vai como dígitos com o 55 (`ajustesSchema`: 10 a 15 dígitos).
+ */
+export function numeroDaVendedora(bruto: string): { ok: true; numero: string } | { ok: false; erro: string } {
+  if (bruto.trim() === "") return { ok: true, numero: "" };
+  const e164 = normalizeWhatsappBR(bruto);
+  return e164 ? { ok: true, numero: e164.slice(1) } : { ok: false, erro: TEXTO_DA_INSTALACAO.numeroInvalido };
+}
+
+/** Os dígitos guardados na tela: "5511900000000" → "(11) 90000-0000". O que não é número do Brasil fica como está. */
+export function numeroNaTela(digitos: string): string {
+  const d = digitos.indexOf("55") === 0 && (digitos.length === 12 || digitos.length === 13) ? digitos.slice(2) : "";
+  if (d.length === 11) return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
+  if (d.length === 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+  return digitos;
+}
+
+/** A linha de situação de cada site autorizado. */
+export function situacaoDoSite(ultimaConversa: string | null, agora: Date): string {
+  const ha = conferidoHa(ultimaConversa, agora);
+  return ha ? `Conversa recebida · ${ha}` : "Sem conversa ainda";
+}
+
+/**
+ * Os sites da edição (inclusive os que ainda não foram salvos) com a última conversa que a rota achou.
+ * Site novo, ou que a rota não conhece, sai sem conversa.
+ */
+export function sitesComConversa(dominios: readonly string[], lidos: readonly SiteDaInstalacao[]): SiteDaInstalacao[] {
+  return dominios.map((dominio) => ({ dominio, ultimaConversa: lidos.find((s) => s.dominio === dominio)?.ultimaConversa ?? null }));
+}
+
+/** O cartão "Testar": a conversa mais recente entre todos os sites. */
+export function situacaoDoTeste(
+  sites: readonly SiteDaInstalacao[],
+  agora: Date,
+): { instalado: true; titulo: "Instalado"; texto: string } | { instalado: false; titulo: "Ainda sem conversa"; texto: string } {
+  let ultimo: SiteDaInstalacao | null = null;
+  for (const s of sites) {
+    if (s.ultimaConversa && (!ultimo || s.ultimaConversa > (ultimo.ultimaConversa as string))) ultimo = s;
+  }
+  const ha = ultimo ? conferidoHa(ultimo.ultimaConversa, agora) : "";
+  if (!ultimo || !ha) return { instalado: false, titulo: "Ainda sem conversa", texto: TEXTO_DA_INSTALACAO.semConversaNoTeste };
+  return { instalado: true, titulo: "Instalado", texto: `Última conversa ${ha}, em ${ultimo.dominio}.` };
+}
+
+/** O que falta no destino escolhido (o PR 8 barra a publicação; aqui só avisa). */
+export function avisoDoDestino(ajustes: Ajustes, links: readonly LinkDeCampanha[]): string | null {
+  const d = ajustes.destino;
+  if (d.tipo === "whatsapp" && d.numero === "") return TEXTO_DA_INSTALACAO.semNumero;
+  if (d.tipo === "grupo" && links.length === 0) return TEXTO_DA_INSTALACAO.semLinksNaLoja;
+  if (d.tipo === "grupo" && d.trackedLinkId === "") return TEXTO_DA_INSTALACAO.semLink;
+  return null;
+}
+
+/**
+ * Lead em dobro: destino `grupo` cuja campanha já dispara o Lead no clique do `/r/`, com o pixel do chat
+ * ligado (no navegador ou no servidor). A mesma pessoa contaria duas vezes, com `event_id` diferente.
+ */
+export function avisoDeLeadEmDobro(ajustes: Ajustes, links: readonly LinkDeCampanha[]): string | null {
+  const d = ajustes.destino;
+  if (d.tipo !== "grupo" || (!ajustes.pixel.navegador && !ajustes.pixel.servidor)) return null;
+  return links.some((l) => l.id === d.trackedLinkId && l.mandaLeadNoLink) ? TEXTO_DA_INSTALACAO.leadEmDobro : null;
+}
+
+/** "Enviar o Lead também pelo servidor" sem campanha que empreste pixel e token. */
+export function avisoDoPixelDoServidor(
+  ajustes: Ajustes,
+  campaignId: string | null,
+  campanhas: readonly CampanhaComPixel[],
+): string | null {
+  if (!ajustes.pixel.servidor) return null;
+  if (campanhas.length === 0) return TEXTO_DA_INSTALACAO.semCampanhaComPixel;
+  if (campaignId === null) return TEXTO_DA_INSTALACAO.escolhaACampanha;
+  return campanhas.some((c) => c.id === campaignId) ? null : TEXTO_DA_INSTALACAO.campanhaSemPixel;
+}
+```
+
+- [ ] **Step 4: Rodar e ver passar**
+
+Rodar `src/lib/chat/instalar.test.ts`. Expected: 6 testes, PASS.
+
+- [ ] **Step 5: Commit**
+
+```powershell
+git add apps/web/src/lib/chat/instalar.ts apps/web/src/lib/chat/instalar.test.ts
+git commit -m "feat(chat): pure install rules for the chat panel"
+```
+
+### Task 9: Store de leitura da instalação
+
+**Files:**
+- Create: `apps/web/src/lib/stores/chat-instalacao.ts`
+- Test: `apps/web/src/lib/stores/chat-instalacao.test.ts`
+
+**Interfaces:**
+- Consome: `opcoesDePixel` (`lib/bling/eventos-meta.ts`); `readIntegracoes` (`lib/campaigns/settings.ts`); `ancestraisDoChat` (`lib/chat/dominios.ts`, PR 2); `listCampaignGroups`, `CampaignGroup` (`lib/stores/campaign-groups.ts`); `getSupabaseAdmin`; os tipos da Task 8.
+- Produz: `LinkMestre`; `ultimasConversasPorSite(tenantId, flowId, dominios): Promise<SiteDaInstalacao[]>`; `linksMestres(tenantId, campanhas): Promise<LinkMestre[]>`; `montarInstalacao(campanhas, mestres, sites): RespostaDaInstalacao`; `dadosDaInstalacao(tenantId, chat: { id; dominios }): Promise<RespostaDaInstalacao>`.
+
+Só leitura, e **toda** consulta com `.eq("tenant_id", tenantId)` (service-role; o filtro é a proteção). Nenhuma tabela nova, nenhuma migração: `chat_sessions.embed_origin` e o índice `(tenant_id, flow_id, created_at desc)` são do PR 1. Uma consulta por site (no máximo 10), cada uma com `limit 1`. Campanha com pixel é a regra de `opcoesDePixel` (pixel e token), a mesma das vendas do Bling, porque o Lead pelo servidor precisa dos dois. O link mestre é o `tracked_links` cujo `slug` é o da campanha e cujo `campaign_group_id` é ela (a regra do `linksMestresDasCampanhas` da bio).
+
+- [ ] **Step 1: Escrever o teste**
+
+```ts
+// apps/web/src/lib/stores/chat-instalacao.test.ts
+import assert from "node:assert/strict";
+import { beforeEach, test } from "node:test";
+
+import { servirRastreio, type Chamada, type Resposta } from "@/test/rastreio-painel-falso";
+
+import { dadosDaInstalacao, montarInstalacao } from "./chat-instalacao";
+
+/** A loja "loja-b" contra um PostgREST de mentira. Dados inventados. */
+const chamadas: Chamada[] = [];
+let tabelas: Record<string, Resposta> = {};
+const mundo = servirRastreio({ chamadas, papel: () => "owner", tabelas: () => tabelas });
+
+const CHAT = "5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a";
+const COM_PIXEL = "3f0c9a2e-1b4d-4c6e-8a7f-0d1e2f3a4b5c";
+const SEM_PIXEL = "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b";
+const LINK = "7a6b5c4d-3e2f-4a1b-9c8d-7e6f5a4b3c2d";
+const TOKEN = "a".repeat(60);
+const meta = (m: Record<string, unknown>) => ({ settings: { integracoes: { meta: m } } });
+
+const CAMPANHAS = [
+  {
+    id: COM_PIXEL,
+    tenant_id: "loja-b",
+    name: "Campanha Exemplo",
+    slug: "campanha-exemplo",
+    metadata: meta({ pixel_id: "000000000000000", capi_token: TOKEN, evento: "Lead", enviar_no_link: true }),
+  },
+  { id: SEM_PIXEL, tenant_id: "loja-b", name: "Outra Campanha", slug: "outra-campanha", metadata: meta({ pixel_id: "000000000000000" }) },
+];
+
+const daLoja = (c: Chamada) => c.url.searchParams.get("tenant_id") === "eq.loja-b";
+
+beforeEach(() => {
+  chamadas.length = 0;
+  tabelas = {
+    "GET /rest/v1/campaign_groups": (c: Chamada) => ({ status: 200, corpo: daLoja(c) ? CAMPANHAS : [] }),
+    "GET /rest/v1/tracked_links": (c: Chamada) => ({
+      status: 200,
+      corpo: daLoja(c)
+        ? [
+            { id: LINK, slug: "campanha-exemplo", campaign_group_id: COM_PIXEL },
+            // Mesmo slug de campanha, mas de outra campanha: não é o mestre.
+            { id: "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e", slug: "outra-campanha", campaign_group_id: COM_PIXEL },
+          ]
+        : [],
+    }),
+    "GET /rest/v1/chat_sessions": (c: Chamada) => {
+      // `in.(a,b)`: o supabase-js só põe aspas em valor com vírgula ou parêntese.
+      const origens = (c.url.searchParams.get("embed_origin") ?? "").replace(/^in\.\(|\)$/g, "").split(",");
+      const doChat = daLoja(c) && c.url.searchParams.get("flow_id") === `eq.${CHAT}`;
+      return { status: 200, corpo: doChat && origens.includes("https://loja-exemplo.com.br") ? [{ created_at: "2026-12-07T14:56:00.000Z" }] : [] };
+    },
+  };
+});
+
+test("dadosDaInstalacao: última conversa por site, campanhas com pixel e links mestres, tudo da loja", async () => {
+  const r = await dadosDaInstalacao("loja-b", { id: CHAT, dominios: ["loja-exemplo.com.br", "outra.loja-exemplo.com.br"] });
+  assert.deepEqual(r, {
+    sites: [
+      { dominio: "loja-exemplo.com.br", ultimaConversa: "2026-12-07T14:56:00.000Z" },
+      { dominio: "outra.loja-exemplo.com.br", ultimaConversa: null },
+    ],
+    campanhasComPixel: [{ id: COM_PIXEL, nome: "Campanha Exemplo" }],
+    links: [{ id: LINK, campanhaId: COM_PIXEL, nome: "Campanha Exemplo", mandaLeadNoLink: true }],
+  });
+  const banco = mundo.doBanco();
+  assert.ok(banco.length > 0);
+  for (const c of banco) assert.equal(c.url.searchParams.get("tenant_id"), "eq.loja-b", c.url.pathname);
+  const sessoes = banco.filter((c) => c.url.pathname === "/rest/v1/chat_sessions");
+  assert.equal(sessoes.length, 2);
+  for (const c of sessoes) {
+    assert.equal(c.url.searchParams.get("flow_id"), `eq.${CHAT}`);
+    assert.equal(c.url.searchParams.get("limit"), "1");
+    assert.equal(c.url.searchParams.get("order"), "created_at.desc");
+  }
+  assert.equal(
+    sessoes[0].url.searchParams.get("embed_origin"),
+    "in.(https://loja-exemplo.com.br,https://www.loja-exemplo.com.br)",
+  );
+  assert.deepEqual(mundo.escritas(), []);
+});
+
+test("sem site e sem campanha: nenhuma consulta de sessão nem de link", async () => {
+  tabelas["GET /rest/v1/campaign_groups"] = [];
+  const r = await dadosDaInstalacao("loja-b", { id: CHAT, dominios: [] });
+  assert.deepEqual(r, { sites: [], campanhasComPixel: [], links: [] });
+  assert.deepEqual(mundo.doBanco().map((c) => c.url.pathname), ["/rest/v1/campaign_groups"]);
+});
+
+test("montarInstalacao: Lead no link só com pixel, envio no link e evento Lead", () => {
+  const com = (m: Record<string, unknown>) =>
+    montarInstalacao([{ id: COM_PIXEL, name: "Campanha Exemplo", metadata: meta(m) }], [{ id: LINK, slug: "s", campaign_group_id: COM_PIXEL }], [])
+      .links[0].mandaLeadNoLink;
+  assert.equal(com({ pixel_id: "000000000000000", evento: "Lead", enviar_no_link: true }), true);
+  assert.equal(com({ pixel_id: "000000000000000", evento: "Lead", enviar_no_link: false }), false);
+  assert.equal(com({ pixel_id: "000000000000000", evento: "Contact", enviar_no_link: true }), false);
+  assert.equal(com({ evento: "Lead", enviar_no_link: true }), false);
+  // Link mestre de campanha que não está na lista (apagada): fica de fora.
+  assert.deepEqual(montarInstalacao([], [{ id: LINK, slug: "s", campaign_group_id: COM_PIXEL }], []).links, []);
+});
+```
+
+- [ ] **Step 2: Rodar e ver falhar**
+
+Rodar `src/lib/stores/chat-instalacao.test.ts`. Expected: FAIL, `Cannot find module './chat-instalacao'`.
+
+- [ ] **Step 3: Implementar**
+
+```ts
+// apps/web/src/lib/stores/chat-instalacao.ts
+import "server-only";
+
+import { opcoesDePixel } from "@/lib/bling/eventos-meta";
+import { readIntegracoes } from "@/lib/campaigns/settings";
+import { ancestraisDoChat } from "@/lib/chat/dominios";
+import type { LinkDeCampanha, RespostaDaInstalacao, SiteDaInstalacao } from "@/lib/chat/instalar";
+import { listCampaignGroups, type CampaignGroup } from "@/lib/stores/campaign-groups";
+import { getSupabaseAdmin } from "@/lib/supabase/server";
+
+/**
+ * O que a aba Instalar do chat lê (PR 9). Só leitura, tudo com `tenant_id`. "Instalado" vem das
+ * conversas (decisão 15 do índice): nada é gravado quando o carregador abre na página do cliente.
+ */
+
+/** Link mestre de campanha: o `tracked_links` cujo slug é o da própria campanha (o `/r/<slug>`). */
+export type LinkMestre = { id: string; slug: string; campaign_group_id: string | null };
+
+/**
+ * Por site autorizado, a data da última conversa que veio dali. A sessão guarda a origem de quem
+ * embutiu (`embed_origin`, `https://<host>`), e o site vale com e sem `www.` (`ancestraisDoChat`).
+ * Um pedido por site, no máximo 10 (`MAX_DOMINIOS`), em paralelo, no índice
+ * `(tenant_id, flow_id, created_at desc)`.
+ */
+export async function ultimasConversasPorSite(
+  tenantId: string,
+  flowId: string,
+  dominios: readonly string[],
+): Promise<SiteDaInstalacao[]> {
+  return Promise.all(
+    dominios.map(async (dominio) => {
+      const origens = ancestraisDoChat([dominio]);
+      if (origens.length === 0) return { dominio, ultimaConversa: null };
+      const { data, error } = await getSupabaseAdmin()
+        .from("chat_sessions")
+        .select("created_at")
+        .eq("tenant_id", tenantId)
+        .eq("flow_id", flowId)
+        .in("embed_origin", origens)
+        .order("created_at", { ascending: false })
+        .limit(1);
+      if (error) throw new Error(error.message);
+      const ultima = (data?.[0] as { created_at?: unknown } | undefined)?.created_at;
+      return { dominio, ultimaConversa: typeof ultima === "string" ? ultima : null };
+    }),
+  );
+}
+
+/** Os links mestres das campanhas da loja (a mesma regra do `linksMestresDasCampanhas` da bio, com o `id`). */
+export async function linksMestres(tenantId: string, campanhas: readonly Pick<CampaignGroup, "id" | "slug">[]): Promise<LinkMestre[]> {
+  if (campanhas.length === 0) return [];
+  const { data, error } = await getSupabaseAdmin()
+    .from("tracked_links")
+    .select("id, slug, campaign_group_id")
+    .eq("tenant_id", tenantId)
+    .in(
+      "slug",
+      campanhas.map((c) => c.slug),
+    );
+  if (error) throw new Error(error.message);
+  const mestres = new Set(campanhas.map((c) => `${c.id}/${c.slug}`));
+  return ((data ?? []) as LinkMestre[]).filter((l) => mestres.has(`${l.campaign_group_id}/${l.slug}`));
+}
+
+/**
+ * Monta a resposta. Campanha com pixel = pixel e token (`opcoesDePixel`, a mesma regra das vendas do
+ * Bling). `mandaLeadNoLink` = o clique do `/r/` já dispara o Lead (pixel, `enviar_no_link` e evento
+ * "Lead"): é o que acende o aviso de Lead em dobro.
+ */
+export function montarInstalacao(
+  campanhas: readonly Pick<CampaignGroup, "id" | "name" | "metadata">[],
+  mestres: readonly LinkMestre[],
+  sites: SiteDaInstalacao[],
+): RespostaDaInstalacao {
+  const nomes = new Map(campanhas.map((c) => [c.id, c.name]));
+  const campanhasComPixel = opcoesDePixel(campanhas.map((c) => ({ id: c.id, name: c.name, metadata: c.metadata }))).map((o) => ({
+    id: o.campaignId,
+    nome: nomes.get(o.campaignId) ?? "",
+  }));
+  const links = mestres.flatMap((l): LinkDeCampanha[] => {
+    const campanha = campanhas.find((c) => c.id === l.campaign_group_id);
+    if (!campanha) return [];
+    const meta = readIntegracoes(campanha.metadata).meta;
+    return [{ id: l.id, campanhaId: campanha.id, nome: campanha.name, mandaLeadNoLink: meta.pixel_id !== "" && meta.enviar_no_link && meta.evento === "Lead" }];
+  });
+  return { sites, campanhasComPixel, links };
+}
+
+/** Tudo o que a aba Instalar lê de um chat da loja (o chat já foi conferido na loja pela rota). */
+export async function dadosDaInstalacao(tenantId: string, chat: { id: string; dominios: readonly string[] }): Promise<RespostaDaInstalacao> {
+  const [campanhas, sites] = await Promise.all([listCampaignGroups(tenantId), ultimasConversasPorSite(tenantId, chat.id, chat.dominios)]);
+  return montarInstalacao(campanhas, await linksMestres(tenantId, campanhas), sites);
+}
+```
+
+- [ ] **Step 4: Rodar e ver passar**
+
+Rodar `src/lib/stores/chat-instalacao.test.ts`. Expected: 3 testes, PASS. Se `listCampaignGroups` tiver mudado de forma em `main` (o teste depende de ela filtrar por `tenant_id` e devolver `id`, `name`, `slug`, `metadata`), ajustar a store, não o teste.
+
+- [ ] **Step 5: Commit**
+
+```powershell
+git add apps/web/src/lib/stores/chat-instalacao.ts apps/web/src/lib/stores/chat-instalacao.test.ts
+git commit -m "feat(chat): read-only store for the chat install tab"
+```
+
+### Task 10: Rota `GET /api/chat-do-site/[id]/instalacao`
+
+**Files:**
+- Create: `apps/web/src/app/api/chat-do-site/[id]/instalacao/route.ts`
+- Test: `apps/web/src/app/api/chat-do-site/[id]/instalacao/route.test.ts`
+
+**Interfaces:**
+- Consome: `lojaDoChatNoPainel`, `idDoChat`, `recusa`, `resposta`, `falhou`, `CHAT_DISABLED` (`lib/chat/painel-api.ts`, PR 7); `TEXTO_DO_ERRO_DO_CHAT` (`lib/chat/painel.ts`, PR 7); `chatDaLoja` (`lib/stores/chat-flows.ts`, PR 7); `dadosDaInstalacao` (Task 9); `servirRastreio` e `MODELOS` no teste.
+- Produz: `GET /api/chat-do-site/[id]/instalacao` → `200 RespostaDaInstalacao` (`cache-control: no-store`); 404 `{ error: "Chat não encontrado." }` para id de outra loja, inexistente ou malformado; 403 `chat_disabled`; 403 do mapa para a vendedora.
+
+Mesma permissão do `GET` do chat (`"ler"`: dono, administração, operação). O chat é conferido na loja **antes** de qualquer leitura de sessão, campanha ou link: um id de outra loja não revela nada. Este arquivo não foi prototipado (depende do `painel-api` do PR 7, que ainda não está em `main`); ele copia a forma da rota vizinha `app/api/chat-do-site/[id]/route.ts`.
+
+- [ ] **Step 1: Escrever o teste**
+
+```ts
+// apps/web/src/app/api/chat-do-site/[id]/instalacao/route.test.ts
+import assert from "node:assert/strict";
+import { beforeEach, test } from "node:test";
+
+import { MENSAGEM_BLOQUEIO } from "@/lib/auth/modulos";
+import { MODELOS } from "@/lib/chat/modelos";
+import { CHAT_DISABLED } from "@/lib/chat/painel-api";
+import { servirRastreio, type Chamada, type Resposta } from "@/test/rastreio-painel-falso";
+
+import { GET } from "./route";
+
+/** A aba Instalar contra um PostgREST de mentira. O chat é da "loja-b"; a "loja-c" é a outra loja. Dados inventados. */
+
+const chamadas: Chamada[] = [];
+let papel = "owner";
+let tabelas: Record<string, Resposta> = {};
+const mundo = servirRastreio({ chamadas, papel: () => papel, tabelas: () => tabelas });
+
+const CHAT = "5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a";
+const PUBLICO = "gw_abcdefgh12345678";
+const CAMPANHA = "3f0c9a2e-1b4d-4c6e-8a7f-0d1e2f3a4b5c";
+const LINK = "7a6b5c4d-3e2f-4a1b-9c8d-7e6f5a4b3c2d";
+
+const CHAT_DA_LOJA = {
+  id: CHAT,
+  public_id: PUBLICO,
+  name: "Chat da Loja Exemplo",
+  status: "published",
+  draft: MODELOS[1].roteiro,
+  published_version: 1,
+  appearance: {},
+  settings: {},
+  allowed_domains: ["loja-exemplo.com.br"],
+  campaign_id: null,
+  rev: 7,
+  created_at: "2026-12-01T12:00:00.000Z",
+  updated_at: "2026-12-01T12:00:00.000Z",
+};
+
+const daLoja = (c: Chamada, loja = "loja-b") => c.url.searchParams.get("tenant_id") === `eq.${loja}`;
+
+function mundoDaLoja(o: { ligado?: boolean } = {}): Record<string, Resposta> {
+  return {
+    "GET /rest/v1/tenant_settings": [{ chat_enabled: o.ligado ?? true }],
+    "GET /rest/v1/chat_flows": (c: Chamada) => ({
+      status: 200,
+      corpo: daLoja(c) && c.url.searchParams.get("id") === `eq.${CHAT}` ? [CHAT_DA_LOJA] : [],
+    }),
+    "GET /rest/v1/campaign_groups": (c: Chamada) => ({
+      status: 200,
+      corpo: daLoja(c)
+        ? [
+            {
+              id: CAMPANHA,
+              tenant_id: "loja-b",
+              name: "Campanha Exemplo",
+              slug: "campanha-exemplo",
+              metadata: {
+                settings: {
+                  integracoes: { meta: { pixel_id: "000000000000000", capi_token: "a".repeat(60), evento: "Lead", enviar_no_link: false } },
+                },
+              },
+            },
+          ]
+        : [],
+    }),
+    "GET /rest/v1/tracked_links": (c: Chamada) => ({
+      status: 200,
+      corpo: daLoja(c) ? [{ id: LINK, slug: "campanha-exemplo", campaign_group_id: CAMPANHA }] : [],
+    }),
+    "GET /rest/v1/chat_sessions": (c: Chamada) => ({
+      status: 200,
+      corpo: daLoja(c) && c.url.searchParams.get("flow_id") === `eq.${CHAT}` ? [{ created_at: "2026-12-07T14:56:00.000Z" }] : [],
+    }),
+  };
+}
+
+beforeEach(() => {
+  chamadas.length = 0;
+  papel = "owner";
+  tabelas = mundoDaLoja();
+});
+
+const cabecalhos = (loja = "loja-b") => ({ authorization: "Bearer token-falso", "x-tenant-id": loja });
+const ler = (id = CHAT, loja?: string) =>
+  GET(new Request(`http://girumo.test/api/chat-do-site/${id}/instalacao`, { headers: cabecalhos(loja) }), {
+    params: Promise.resolve({ id }),
+  });
+const leituras = (tabela: string) => mundo.doBanco().filter((c) => c.url.pathname === `/rest/v1/${tabela}`);
+
+test("dono: sites com a última conversa, campanhas com pixel e links, sem escrita", async () => {
+  const r = await ler();
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await r.json(), {
+    sites: [{ dominio: "loja-exemplo.com.br", ultimaConversa: "2026-12-07T14:56:00.000Z" }],
+    campanhasComPixel: [{ id: CAMPANHA, nome: "Campanha Exemplo" }],
+    links: [{ id: LINK, campanhaId: CAMPANHA, nome: "Campanha Exemplo", mandaLeadNoLink: false }],
+  });
+  for (const tabela of ["chat_flows", "chat_sessions", "campaign_groups", "tracked_links"]) {
+    assert.ok(leituras(tabela).length > 0, tabela);
+    for (const c of leituras(tabela)) assert.equal(c.url.searchParams.get("tenant_id"), "eq.loja-b", tabela);
+  }
+  assert.deepEqual(mundo.escritas(), []);
+});
+
+test("chat de outra loja ou id malformado: 404 sem ler sessões, campanhas nem links", async () => {
+  for (const r of [await ler(CHAT, "loja-c"), await ler("1")]) {
+    assert.equal(r.status, 404);
+    assert.deepEqual(await r.json(), { error: "Chat não encontrado." });
+  }
+  for (const tabela of ["chat_sessions", "campaign_groups", "tracked_links"]) assert.deepEqual(leituras(tabela), [], tabela);
+  assert.deepEqual(mundo.escritas(), []);
+});
+
+test("módulo desligado: 403 chat_disabled sem ler o chat", async () => {
+  tabelas = mundoDaLoja({ ligado: false });
+  const r = await ler();
+  assert.equal(r.status, 403);
+  assert.deepEqual(await r.json(), CHAT_DISABLED);
+  assert.deepEqual(leituras("chat_flows"), []);
+});
+
+test("vendedora: 403 do mapa, sem consulta", async () => {
+  papel = "seller";
+  const r = await ler();
+  assert.equal(r.status, 403);
+  assert.equal(await r.text(), MENSAGEM_BLOQUEIO);
+  assert.deepEqual(mundo.doBanco(), []);
+});
+
+test("operação lê também", async () => {
+  papel = "operator";
+  assert.equal((await ler()).status, 200);
+});
+```
+
+- [ ] **Step 2: Rodar e ver falhar**
+
+Rodar `src/app/api/chat-do-site/[id]/instalacao/route.test.ts`. Expected: FAIL, `Cannot find module './route'`.
+
+- [ ] **Step 3: Implementar**
+
+```ts
+// apps/web/src/app/api/chat-do-site/[id]/instalacao/route.ts
+import type { RespostaDaInstalacao } from "@/lib/chat/instalar";
+import { TEXTO_DO_ERRO_DO_CHAT } from "@/lib/chat/painel";
+import { falhou, idDoChat, lojaDoChatNoPainel, recusa, resposta } from "@/lib/chat/painel-api";
+import { dadosDaInstalacao } from "@/lib/stores/chat-instalacao";
+import { chatDaLoja } from "@/lib/stores/chat-flows";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+type Contexto = { params: Promise<{ id: string }> };
+
+const naoAchou = () => recusa(TEXTO_DO_ERRO_DO_CHAT.naoEncontrado, 404);
+
+/**
+ * GET /api/chat-do-site/[id]/instalacao — o que a aba Instalar lê além do chat: por site autorizado, a
+ * última conversa que veio dali; as campanhas com pixel e token; os links mestres das campanhas. Só
+ * leitura; o chat é conferido na loja antes de qualquer outra consulta. Mesma permissão do `GET` do chat.
+ */
+export async function GET(req: Request, { params }: Contexto): Promise<Response> {
+  const loja = await lojaDoChatNoPainel(req, "ler");
+  if (loja instanceof Response) return loja;
+  const { id } = await params;
+  if (!idDoChat(id)) return naoAchou();
+  try {
+    const chat = await chatDaLoja(loja.tenantId, id);
+    if (!chat) return naoAchou();
+    return resposta((await dadosDaInstalacao(loja.tenantId, chat)) satisfies RespostaDaInstalacao, 200);
+  } catch (e) {
+    return falhou("api/chat-do-site/[id]/instalacao", loja.tenantId, e, "Não deu pra ler a instalação do chat.");
+  }
+}
+```
+
+- [ ] **Step 4: Rodar e ver passar**
+
+Rodar `src/app/api/chat-do-site/[id]/instalacao/route.test.ts`. Expected: 5 testes, PASS. Se o `chat_flows` falso do PR 7 tiver mudado de colunas em `main`, copiar a linha `PUBLICADO` do teste de `app/api/chat-do-site/[id]/route.test.ts` para `CHAT_DA_LOJA`.
+
+- [ ] **Step 5: Commit**
+
+```powershell
+git add "apps/web/src/app/api/chat-do-site/[id]/instalacao/route.ts" "apps/web/src/app/api/chat-do-site/[id]/instalacao/route.test.ts"
+git commit -m "feat(chat): GET install data route for the chat panel"
+```
+
+### Task 11: Aba Instalar
+
+**Files:**
+- Modify (troca inteiro o estado vazio do PR 7): `apps/web/src/components/painel/chat/aba-instalar.tsx`
+
+**Interfaces:**
+- Consome: `PropsDaAba` (`./abas`, PR 7) e o `EditorDoChat`; `abrirConversaDeTeste` (`./conversa-de-teste`, Task 5); `Interruptor` (`components/painel/instagram/interruptor.tsx`); `useToast`; `authenticatedFetch`; `MAX_DOMINIOS` (`lib/chat/painel.ts`); `LIMITES_DA_APARENCIA` (`lib/chat/schema.ts`); `Ajustes`, `Destino` (`lib/chat/tipos.ts`); a Task 8; a rota da Task 10.
+- Produz: `AbaInstalar({ editor }: PropsDaAba)`, mesmo nome e forma do PR 7.
+
+O que a aba edita: `dominios`, `campaignId`, `aparencia.balao.ligado` e, de `ajustes`, `destino`, `pixel` e `privacidadeUrl` (os erros de `ajustes.*`, `dominios.*` e `campaignId` a casca já manda para esta aba, `abaDoCampo` do PR 7). Tudo por `editor.mudar`; "Salvar instalação" chama `editor.salvar()`, o mesmo da casca. Erro de campo do `PATCH` aparece junto do campo quando ele está na tela (`dominios.<i>`, `ajustes.destino.trackedLinkId`, `campaignId` com o seletor visível) e no topo da aba quando não está. A leitura da rota da Task 10 é feita uma vez ao abrir a aba; falhou, a aba continua editável e mostra o aviso. A situação de cada site é a da última leitura: um site acabado de adicionar aparece "Sem conversa ainda" até recarregar.
+
+Seis cartões, na ordem do mockup: 1. a linha (Copiar, Mandar pelo WhatsApp/e-mail); 2. sites autorizados com a situação por conversa; 3. como o chat abre (só o balão é interruptor; o encaixe e o botão são instrução com o código pronto); 4. destino (WhatsApp da vendedora, grupo de uma campanha, só agradecer) e a política de privacidade; 5. anúncios e pixel; 6. testar. Fora do mockup: o campo de política de privacidade (o `privacidadeUrl` do PR 2 precisava de lugar, e o erro dele cai nesta aba) e a nota do `girumo_lead` para quem usa o Gerenciador de tags.
+
+- [ ] **Step 1: A aba**
+
+```tsx
+// apps/web/src/components/painel/chat/aba-instalar.tsx
+"use client";
+
+import React, { useEffect, useState } from "react";
+import { Copy, ExternalLink, Mail, MessageCircle, Trash2 } from "lucide-react";
+
+import { Interruptor } from "@/components/painel/instagram/interruptor";
+import { useToast } from "@/components/toast";
+import {
+  avisoDeLeadEmDobro,
+  avisoDoDestino,
+  avisoDoPixelDoServidor,
+  CODIGO_DO_BOTAO,
+  CODIGO_DO_ENCAIXE,
+  lerSiteNovo,
+  linhaDeInstalacao,
+  linksParaMandar,
+  numeroDaVendedora,
+  numeroNaTela,
+  sitesComConversa,
+  situacaoDoSite,
+  situacaoDoTeste,
+  textoParaQuemCuidaDoSite,
+  type RespostaDaInstalacao,
+} from "@/lib/chat/instalar";
+import { MAX_DOMINIOS } from "@/lib/chat/painel";
+import { LIMITES_DA_APARENCIA } from "@/lib/chat/schema";
+import type { Ajustes, Destino } from "@/lib/chat/tipos";
+import { authenticatedFetch } from "@/lib/supabase/client";
+import { cn } from "@/lib/utils";
+
+import type { PropsDaAba } from "./abas";
+import { abrirConversaDeTeste } from "./conversa-de-teste";
+
+const FOCO = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt-500";
+const CAMPO =
+  "min-h-11 w-full rounded-lg border border-line-200 bg-paper-0 px-3 py-2.5 text-[16px] leading-snug text-volt-950 aria-invalid:border-danger-700 focus-visible:outline-2 focus-visible:outline-cobalt-500";
+const ROTULO = "text-15 font-semibold text-volt-950";
+const AJUDA = "text-13 text-slate-600";
+const AVISO = "text-13 font-medium text-danger-700";
+const SECUNDARIO = `inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-line-200 bg-paper-0 px-4 text-15 font-semibold text-volt-950 transition-colors hover:border-slate-600 disabled:cursor-not-allowed disabled:opacity-45 ${FOCO}`;
+const PRIMARIO = `inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-lg bg-cobalt-500 px-5 text-15 font-semibold text-paper-0 transition-colors hover:bg-cobalt-700 disabled:cursor-not-allowed disabled:opacity-45 ${FOCO}`;
+const CARTAO = "pn-card grid gap-4 rounded-xl p-4 lg:p-5";
+const TITULO = "font-brand text-15 font-bold text-volt-950";
+const CODIGO = "overflow-x-auto whitespace-pre rounded-lg bg-canvas-100 p-3 font-data text-13 text-volt-950";
+const OPCAO = "flex min-h-11 items-start gap-3 rounded-xl border border-line-200 p-3 has-[:checked]:border-2 has-[:checked]:border-volt-950";
+const MARCA = "mt-0.5 h-5 w-5 flex-none accent-cobalt-500";
+
+type Carga = "carregando" | "ok" | "erro";
+
+/** Sites com a última conversa, campanhas com pixel e links de campanha (`GET …/instalacao`). */
+function useInstalacao(id: string): { dados: RespostaDaInstalacao | null; carga: Carga; lidoEm: Date } {
+  const [dados, setDados] = useState<RespostaDaInstalacao | null>(null);
+  const [carga, setCarga] = useState<Carga>("carregando");
+  const [lidoEm, setLidoEm] = useState(() => new Date());
+  useEffect(() => {
+    let cancelado = false;
+    void (async () => {
+      try {
+        const r = await authenticatedFetch(`/api/chat-do-site/${encodeURIComponent(id)}/instalacao`, { cache: "no-store" });
+        const corpo = (await r.json().catch(() => null)) as RespostaDaInstalacao | null;
+        if (cancelado) return;
+        if (!r.ok || !corpo || !Array.isArray(corpo.sites)) return setCarga("erro");
+        setDados(corpo);
+        setLidoEm(new Date());
+        setCarga("ok");
+      } catch {
+        if (!cancelado) setCarga("erro");
+      }
+    })();
+    return () => {
+      cancelado = true;
+    };
+  }, [id]);
+  return { dados, carga, lidoEm };
+}
+
+function Passo({ n, titulo, children }: { n: number; titulo: string; children: React.ReactNode }) {
+  const id = `chat-instalar-${n}`;
+  return (
+    <section aria-labelledby={id} className={CARTAO}>
+      <h2 id={id} className={cn(TITULO, "flex items-center gap-2")}>
+        <span aria-hidden="true" className="flex h-7 w-7 items-center justify-center rounded-full bg-volt-950 text-13 text-paper-0">
+          {n}
+        </span>
+        {titulo}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+/** Aba Instalar (PR 9): a linha, os sites, como abre, o destino, o pixel e o teste. */
+export function AbaInstalar({ editor }: PropsDaAba) {
+  const toast = useToast();
+  const id = editor.salvo?.id ?? "";
+  const { dados, carga, lidoEm } = useInstalacao(id);
+  const [siteNovo, setSiteNovo] = useState("");
+  const [erroDoSite, setErroDoSite] = useState<string | null>(null);
+  const destinoSalvo = editor.edicao?.ajustes.destino;
+  const [numero, setNumero] = useState(() => (destinoSalvo?.tipo === "whatsapp" ? numeroNaTela(destinoSalvo.numero) : ""));
+  const [erroDoNumero, setErroDoNumero] = useState<string | null>(null);
+  const [privacidade, setPrivacidade] = useState(() => editor.edicao?.ajustes.privacidadeUrl ?? "");
+  const [erroDaPrivacidade, setErroDaPrivacidade] = useState<string | null>(null);
+  const [abrindo, setAbrindo] = useState(false);
+
+  const { edicao, salvo } = editor;
+  if (!edicao || !salvo) return null;
+  const ajustes = edicao.ajustes;
+  const destino = ajustes.destino;
+  const links = dados?.links ?? [];
+  const campanhas = dados?.campanhasComPixel ?? [];
+  const sites = sitesComConversa(edicao.dominios, dados?.sites ?? []);
+  const linha = linhaDeInstalacao(salvo.publicId);
+  const mandar = linksParaMandar(textoParaQuemCuidaDoSite(linha, edicao.dominios));
+  const teste = situacaoDoTeste(sites, lidoEm);
+  const campo = editor.erro?.campo ?? null;
+  const erroDe = (caminho: string) => (campo === caminho ? editor.erro?.mensagem : undefined);
+  const seletorDoPixel = ajustes.pixel.servidor && campanhas.length > 0;
+  // Erro que não tem campo visível na aba: aparece no topo (a casca já trouxe a pessoa para cá).
+  const erroSolto =
+    campo &&
+    ((campo.startsWith("ajustes") && campo !== "ajustes.destino.trackedLinkId") ||
+      campo === "dominios" ||
+      (campo === "campaignId" && !seletorDoPixel))
+      ? editor.erro?.mensagem
+      : null;
+
+  function mudarAjustes(f: (a: Ajustes) => Ajustes) {
+    if (editor.erro?.campo) editor.limparErro();
+    editor.mudar((e) => ({ ...e, ajustes: f(e.ajustes) }));
+  }
+  function mudarDestino(d: Destino) {
+    mudarAjustes((a) => ({ ...a, destino: d }));
+  }
+  function mudarDominios(f: (atuais: string[]) => string[]) {
+    if (editor.erro?.campo) editor.limparErro();
+    editor.mudar((e) => ({ ...e, dominios: f(e.dominios) }));
+  }
+
+  function adicionarSite() {
+    const lido = lerSiteNovo(siteNovo, edicao!.dominios);
+    if (!lido.ok) return setErroDoSite(lido.erro);
+    mudarDominios((atuais) => [...atuais, lido.dominio]);
+    setSiteNovo("");
+    setErroDoSite(null);
+  }
+
+  function escolherWhatsapp() {
+    const lido = numeroDaVendedora(numero);
+    mudarDestino({ tipo: "whatsapp", numero: lido.ok ? lido.numero : "" });
+  }
+
+  function mudarNumero(texto: string) {
+    setNumero(texto);
+    const lido = numeroDaVendedora(texto);
+    setErroDoNumero(lido.ok ? null : lido.erro);
+    if (lido.ok) mudarDestino({ tipo: "whatsapp", numero: lido.numero });
+  }
+
+  function mudarPrivacidade(texto: string) {
+    setPrivacidade(texto);
+    const limpo = texto.trim();
+    if (limpo !== "" && !/^https:\/\/\S+$/.test(limpo)) return setErroDaPrivacidade("Use o endereço completo, começando com https://.");
+    setErroDaPrivacidade(null);
+    mudarAjustes((a) => ({ ...a, privacidadeUrl: limpo === "" ? null : limpo }));
+  }
+
+  async function copiar() {
+    try {
+      await navigator.clipboard.writeText(linha);
+      toast("Linha copiada.");
+    } catch {
+      toast("Não deu pra copiar. Selecione a linha e copie à mão.", "error");
+    }
+  }
+
+  async function testar() {
+    setAbrindo(true);
+    const abriu = await abrirConversaDeTeste(salvo!.id, () => editor.salvar());
+    setAbrindo(false);
+    if (!abriu) toast("Não deu pra abrir a conversa de teste.", "error");
+  }
+
+  const avisoDestino = dados ? avisoDoDestino(ajustes, links) : null;
+  const avisoDobro = avisoDeLeadEmDobro(ajustes, links);
+  const avisoPixel = dados ? avisoDoPixelDoServidor(ajustes, edicao.campaignId, campanhas) : null;
+
+  return (
+    <div className="mt-4 grid max-w-3xl gap-4">
+      {erroSolto && (
+        <p role="alert" className="rounded-lg border border-danger-700 bg-paper-0 p-3 text-15 text-danger-700">
+          {erroSolto}
+        </p>
+      )}
+      {carga === "erro" && (
+        <p role="status" className={AVISO}>
+          Não deu pra ler a situação dos sites e as campanhas. Recarregue a página.
+        </p>
+      )}
+
+      <Passo n={1} titulo="Cole esta linha no site">
+        <p className={AJUDA}>
+          Antes de <code className="font-data">{"</body>"}</code>, em todas as páginas onde o chat pode aparecer. Serve em qualquer site
+          que aceite um script: loja pronta, WordPress ou site próprio.
+        </p>
+        <pre className={CODIGO}>
+          <code>{linha}</code>
+        </pre>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => void copiar()} className={PRIMARIO}>
+            <Copy className="mr-2 h-4 w-4" aria-hidden="true" />
+            Copiar a linha
+          </button>
+          <details className="relative">
+            <summary className={cn(SECUNDARIO, "cursor-pointer list-none")}>Mandar para quem cuida do site</summary>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <a href={mandar.whatsapp} target="_blank" rel="noopener noreferrer" className={SECUNDARIO}>
+                <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                Pelo WhatsApp
+              </a>
+              <a href={mandar.email} className={SECUNDARIO}>
+                <Mail className="h-4 w-4" aria-hidden="true" />
+                Por e-mail
+              </a>
+            </div>
+          </details>
+        </div>
+      </Passo>
+
+      <Passo n={2} titulo="Sites autorizados">
+        <p className={AJUDA}>O chat só abre nos endereços desta lista. Colado em outro site, ele não aparece.</p>
+        <ul className="grid gap-2">
+          {sites.map((s, i) => (
+            <li key={s.dominio} className="grid gap-1 rounded-xl border border-line-200 p-3">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="min-w-0 flex-1 truncate font-data text-15 text-volt-950">{s.dominio}</span>
+                <span className={cn("pn-chip text-13", s.ultimaConversa ? "text-volt-950" : "text-slate-600")}>
+                  {carga === "carregando" ? "…" : situacaoDoSite(s.ultimaConversa, lidoEm)}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => mudarDominios((atuais) => atuais.filter((d) => d !== s.dominio))}
+                  className={SECUNDARIO}
+                  aria-label={`Remover ${s.dominio}`}
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  Remover
+                </button>
+              </div>
+              {erroDe(`dominios.${i}`) && <p className={AVISO}>{erroDe(`dominios.${i}`)}</p>}
+            </li>
+          ))}
+        </ul>
+        <form
+          className="grid gap-1.5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            adicionarSite();
+          }}
+        >
+          <label htmlFor="chat-site-novo" className={ROTULO}>
+            Adicionar site
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <input
+              id="chat-site-novo"
+              type="text"
+              inputMode="url"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="loja-exemplo.com.br"
+              value={siteNovo}
+              aria-invalid={erroDoSite ? true : undefined}
+              aria-describedby={erroDoSite ? "chat-site-novo-erro" : undefined}
+              onChange={(e) => {
+                setSiteNovo(e.target.value);
+                setErroDoSite(null);
+              }}
+              className={cn(CAMPO, "min-w-0 flex-1 font-data")}
+            />
+            <button type="submit" disabled={edicao.dominios.length >= MAX_DOMINIOS} className={SECUNDARIO}>
+              Adicionar site
+            </button>
+          </div>
+          {erroDoSite && (
+            <p id="chat-site-novo-erro" className={AVISO}>
+              {erroDoSite}
+            </p>
+          )}
+          <p className={AJUDA}>
+            {edicao.dominios.length} de {MAX_DOMINIOS} sites. Tirar um site da lista pode levar alguns minutos para valer.
+          </p>
+        </form>
+      </Passo>
+
+      <Passo n={3} titulo="Como o chat abre">
+        <p className={AJUDA}>Os três levam à mesma conversa.</p>
+        <div className="flex items-start gap-3 rounded-xl border border-line-200 p-3">
+          <div className="grid min-w-0 flex-1 gap-0.5">
+            <span className={ROTULO}>Balão flutuante</span>
+            <span className={AJUDA}>Aparece no canto de todas as páginas. Não precisa de mais nada.</span>
+            <span className={AJUDA}>
+              Para esconder o balão numa página só, acrescente <code className="font-data">data-girumo-chat-balao=&quot;nao&quot;</code> na linha
+              dessa página.
+            </span>
+          </div>
+          <Interruptor
+            ligado={edicao.aparencia.balao.ligado}
+            rotulo="Balão flutuante"
+            aoMudar={(ligado) => {
+              if (editor.erro?.campo) editor.limparErro();
+              editor.mudar((e) => ({ ...e, aparencia: { ...e.aparencia, balao: { ...e.aparencia.balao, ligado } } }));
+            }}
+          />
+        </div>
+        <div className="grid gap-2 rounded-xl border border-line-200 p-3">
+          <span className={ROTULO}>Dentro da página</span>
+          <span className={AJUDA}>O chat ocupa um bloco seu. Coloque o bloco abaixo onde ele deve ficar (a altura muda com data-altura, de 320 a 2000).</span>
+          <pre className={CODIGO}>
+            <code>{CODIGO_DO_ENCAIXE}</code>
+          </pre>
+        </div>
+        <div className="grid gap-2 rounded-xl border border-line-200 p-3">
+          <span className={ROTULO}>Num botão seu</span>
+          <span className={AJUDA}>
+            Qualquer botão ou link com data-girumo-chat-abrir abre a conversa. Com data-girumo-chat-contexto, o texto vai junto no resumo
+            como “Interesse”. Por código: window.GirumoChat.abrir().
+          </span>
+          <pre className={CODIGO}>
+            <code>{CODIGO_DO_BOTAO}</code>
+          </pre>
+        </div>
+      </Passo>
+
+      <Passo n={4} titulo="Para onde vai quem passa">
+        <fieldset className="grid gap-2">
+          <legend className="sr-only">Para onde vai quem passa</legend>
+          <label className={OPCAO}>
+            <input type="radio" name="chat-destino" checked={destino.tipo === "whatsapp"} onChange={escolherWhatsapp} className={MARCA} />
+            <span className="grid min-w-0 flex-1 gap-1">
+              <span className={ROTULO}>WhatsApp da vendedora, com o resumo já escrito</span>
+              <span className={AJUDA}>
+                O visitante vê o texto, toca em enviar e a vendedora recebe as respostas e o código da etiqueta.
+              </span>
+              {destino.tipo === "whatsapp" && (
+                <span className="mt-1 grid max-w-xs gap-1.5">
+                  <span className={ROTULO}>Número que recebe</span>
+                  <input
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="off"
+                    placeholder="(11) 90000-0000"
+                    value={numero}
+                    aria-label="Número que recebe"
+                    aria-invalid={erroDoNumero ? true : undefined}
+                    onChange={(e) => mudarNumero(e.target.value)}
+                    className={cn(CAMPO, "font-data")}
+                  />
+                  {erroDoNumero && <span className={AVISO}>{erroDoNumero}</span>}
+                </span>
+              )}
+            </span>
+          </label>
+          <label className={OPCAO}>
+            <input
+              type="radio"
+              name="chat-destino"
+              checked={destino.tipo === "grupo"}
+              onChange={() => mudarDestino({ tipo: "grupo", trackedLinkId: "" })}
+              className={MARCA}
+            />
+            <span className="grid min-w-0 flex-1 gap-1">
+              <span className={ROTULO}>Grupo de uma campanha</span>
+              <span className={AJUDA}>Usa o link rastreado da campanha. A entrada no grupo entra no mesmo relatório.</span>
+              {destino.tipo === "grupo" && links.length > 0 && (
+                <select
+                  aria-label="Campanha do grupo"
+                  value={destino.trackedLinkId}
+                  onChange={(e) => mudarDestino({ tipo: "grupo", trackedLinkId: e.target.value })}
+                  className={cn(CAMPO, "mt-1 max-w-sm")}
+                >
+                  <option value="">Escolha a campanha</option>
+                  {links.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.nome}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {erroDe("ajustes.destino.trackedLinkId") && <span className={AVISO}>{erroDe("ajustes.destino.trackedLinkId")}</span>}
+            </span>
+          </label>
+          <label className={OPCAO}>
+            <input
+              type="radio"
+              name="chat-destino"
+              checked={destino.tipo === "mensagem"}
+              onChange={() => mudarDestino({ tipo: "mensagem" })}
+              className={MARCA}
+            />
+            <span className="grid min-w-0 flex-1 gap-1">
+              <span className={ROTULO}>Só agradecer</span>
+              <span className={AJUDA}>A loja chama depois, pela tela Conversas.</span>
+            </span>
+          </label>
+        </fieldset>
+        {avisoDestino && <p className={AVISO}>{avisoDestino}</p>}
+        <label className="grid gap-1.5">
+          <span className={ROTULO}>Política de privacidade da loja (opcional)</span>
+          <input
+            type="url"
+            inputMode="url"
+            placeholder="https://loja-exemplo.com.br/privacidade"
+            value={privacidade}
+            maxLength={LIMITES_DA_APARENCIA.url}
+            aria-invalid={erroDaPrivacidade ? true : undefined}
+            onChange={(e) => mudarPrivacidade(e.target.value)}
+            className={cn(CAMPO, "font-data")}
+          />
+          <span className={erroDaPrivacidade ? AVISO : AJUDA}>
+            {erroDaPrivacidade ?? "O link aparece no aviso antes de o chat pedir o número."}
+          </span>
+        </label>
+      </Passo>
+
+      <Passo n={5} titulo="Anúncios e pixel">
+        <div className="flex items-start gap-3">
+          <div className="grid min-w-0 flex-1 gap-0.5">
+            <span className={ROTULO}>Guardar de qual anúncio a pessoa veio</span>
+            <span className={AJUDA}>
+              Campanha, conjunto e anúncio (UTMs) e o clique do Meta ficam no navegador por 90 dias, no endereço do próprio site. Sempre
+              ligado.
+            </span>
+          </div>
+          <Interruptor ligado rotulo="Guardar de qual anúncio a pessoa veio" desabilitado aoMudar={() => undefined} />
+        </div>
+        <div className="flex items-start gap-3">
+          <div className="grid min-w-0 flex-1 gap-0.5">
+            <span className={ROTULO}>Avisar o pixel que já está no site</span>
+            <span className={AJUDA}>Dispara o evento Lead só quando a conversa termina qualificada.</span>
+          </div>
+          <Interruptor
+            ligado={ajustes.pixel.navegador}
+            rotulo="Avisar o pixel que já está no site"
+            aoMudar={(navegador) => mudarAjustes((a) => ({ ...a, pixel: { ...a.pixel, navegador } }))}
+          />
+        </div>
+        <div className="flex items-start gap-3">
+          <div className="grid min-w-0 flex-1 gap-0.5">
+            <span className={ROTULO}>Enviar o Lead também pelo servidor</span>
+            <span className={AJUDA}>Mesmo código do evento do site: o Meta conta uma vez só.</span>
+          </div>
+          <Interruptor
+            ligado={ajustes.pixel.servidor}
+            rotulo="Enviar o Lead também pelo servidor"
+            aoMudar={(servidor) => mudarAjustes((a) => ({ ...a, pixel: { ...a.pixel, servidor } }))}
+          />
+        </div>
+        {seletorDoPixel && (
+          <label className="grid max-w-sm gap-1.5">
+            <span className={ROTULO}>Pixel usado no envio pelo servidor</span>
+            <select
+              value={edicao.campaignId ?? ""}
+              onChange={(e) => {
+                if (editor.erro?.campo) editor.limparErro();
+                const campaignId = e.target.value === "" ? null : e.target.value;
+                editor.mudar((x) => ({ ...x, campaignId }));
+              }}
+              className={CAMPO}
+            >
+              <option value="">Escolha a campanha</option>
+              {campanhas.map((c) => (
+                <option key={c.id} value={c.id}>
+                  O da campanha “{c.nome}”
+                </option>
+              ))}
+            </select>
+            {erroDe("campaignId") && <span className={AVISO}>{erroDe("campaignId")}</span>}
+          </label>
+        )}
+        {avisoPixel && <p className={AVISO}>{avisoPixel}</p>}
+        {avisoDobro && (
+          <p role="status" className={AVISO}>
+            {avisoDobro}
+          </p>
+        )}
+        <p className={AJUDA}>Conversa desqualificada ou largada no meio não dispara evento nenhum. O Meta aprende só com quem serve.</p>
+        <p className={AJUDA}>
+          Quem usa o Gerenciador de tags do Google recebe o evento girumo_lead no dataLayer quando a conversa termina qualificada.
+        </p>
+      </Passo>
+
+      <Passo n={6} titulo="Testar">
+        <div className="grid gap-0.5">
+          <span className={cn("pn-chip w-fit text-13", teste.instalado ? "text-volt-950" : "text-slate-600")}>{teste.titulo}</span>
+          <span className={AJUDA}>{teste.texto}</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="button" disabled={abrindo} onClick={() => void testar()} className={SECUNDARIO}>
+            <ExternalLink className="h-4 w-4" aria-hidden="true" />
+            Abrir conversa de teste
+          </button>
+          <span className={AJUDA}>O teste não conta nos números nem dispara pixel.</span>
+        </div>
+      </Passo>
+
+      <div className="flex justify-end">
+        <button type="button" disabled={!editor.sujo || editor.salvando} onClick={() => void editor.salvar()} className={PRIMARIO}>
+          {editor.salvando ? "Salvando…" : "Salvar instalação"}
+        </button>
+      </div>
+    </div>
+  );
+}
+```
+
+- [ ] **Step 2: Tipos e lint**
+
+Como no Step 3 da Task 5. Expected: sem erro e sem saída.
+
+- [ ] **Step 3: Testes do painel do chat**
+
+Rodar `src/components/painel/chat/editor.test.ts` (PR 7). Expected: PASS. Como na Task 6: a aba devolve `null` sem `salvo`; se algum teste conferir o texto do estado vazio da aba Instalar, trocar a asserção pelo título `Cole esta linha no site`.
+
+- [ ] **Step 4: Commit**
+
+```powershell
+git add apps/web/src/components/painel/chat/aba-instalar.tsx
+git commit -m "feat(chat): install tab with per-site conversation status"
+```
+
+- [ ] **Step 5: Prova na tela (dev)**
+
+Como na Task 6 (dev com `.env.local`, dono numa loja de teste com `chat_enabled`), em `/painel/chat-do-site/<id>?aba=instalar`:
+
+1. A linha mostra `https://www.girumo.com.br/chat/w.js` (ou o `NEXT_PUBLIC_SITE_URL` de dev) e o `gw_…` do chat. "Copiar a linha": aparece "Linha copiada.".
+2. "Mandar para quem cuida do site" → "Pelo WhatsApp" abre `wa.me/?text=` com a linha e os sites; "Por e-mail" abre o cliente de e-mail.
+3. Adicionar `https://www.loja-exemplo.com.br/pagina`: entra `loja-exemplo.com.br`. Adicionar de novo: "Esse site já está na lista.". O contador mostra "1 de 10 sites".
+4. Escolher "WhatsApp da vendedora" e digitar `(11) 90000-0000`; salvar, recarregar: o número volta formatado.
+5. Escolher "Grupo de uma campanha" sem escolher o grupo e salvar: o erro aparece no campo do grupo.
+6. Ligar "Enviar o Lead também pelo servidor": aparece o seletor de campanha (ou o aviso de nenhuma campanha com pixel).
+7. "Abrir conversa de teste": abre o `www` em outra aba com a faixa de teste.
+8. Num chat publicado com uma conversa vinda do site (feita com o PR 6 em `main`), o site mostra "Conversa recebida · há …" e o cartão 6 mostra "Instalado".
+
+### Task 12: Contrato, gate, PR e card
+
+**Files:**
+- Modify: `apps/web/system/API_CONTRACTS.md`, `apps/web/system/NEXT.md`
+
+- [ ] **Step 1: Contrato e handoff**
+
+Em `system/API_CONTRACTS.md`, na seção do Chat do site que o PR 7 criou, acrescentar:
+
+```markdown
+### GET /api/chat-do-site/[id]/instalacao
+
+Panel only (`lojaDoChatNoPainel(req, "ler")`: owner, admin, operator; seller gets the module map 403). Read-only.
+
+- 200 `RespostaDaInstalacao` (`lib/chat/instalar.ts`), `cache-control: no-store`:
+  - `sites: { dominio: string; ultimaConversa: string | null }[]` — one per `allowed_domains` entry, in order; `ultimaConversa` is the `created_at` of the newest `chat_sessions` row of this chat whose `embed_origin` is the site with or without `www.`.
+  - `campanhasComPixel: { id: string; nome: string }[]` — store campaigns with Meta pixel and CAPI token.
+  - `links: { id: string; campanhaId: string; nome: string; mandaLeadNoLink: boolean }[]` — campaign master links (`/r/<campaign slug>`); `mandaLeadNoLink` = the link click already fires Lead.
+- 404 `{ error: "Chat não encontrado." }` — id of another store, unknown or malformed (checked before any other read).
+- 403 `{ error, code: "chat_disabled" }` — module off.
+```
+
+Em `system/NEXT.md`, um bloco curto: "Chat do site PR 9 no ar (abas Aparência e Instalar). Próximo: PR 10 (abas restantes / Resultados, conforme o índice). `GET …/instalacao` é só leitura; `instalado` vem das conversas."
+
+```powershell
+git add apps/web/system/API_CONTRACTS.md apps/web/system/NEXT.md
+git commit -m "docs(chat): install route contract and handoff"
+```
+
+- [ ] **Step 2: Gate**
+
+Os mesmos comandos do Step 1 da Task 7 (sem o `chat:check` mudar nada: a Parte 2 não toca o widget, mas o comando continua no gate). Expected: tudo verde.
+
+- [ ] **Step 3: Abrir o PR**
+
+```powershell
+git push -u origin feat/chat-pr9-aparencia-instalar-p2
+gh pr create --base main --title "feat(chat): install tab with per-site status (PR 9, part 2)" --body-file .claude/pr9-p2.md
+```
+
+Corpo (`.claude/pr9-p2.md`, fora do commit):
+
+```markdown
+## What
+
+Chat do site, PR 9 part 2: the Install tab.
+
+- `lib/chat/instalar.ts`: pure rules (install line on `www`, text for whoever runs the site, new site validation with the same `normalizarDominio` as the PATCH, seller number, per-site status, Lead double-count warning).
+- `lib/stores/chat-instalacao.ts`: read-only, every query filtered by `tenant_id`. "Installed" comes from `chat_sessions.embed_origin`; nothing is written when the loader runs on a customer page.
+- `GET /api/chat-do-site/[id]/instalacao`: same permission as the chat GET; the chat is checked in the store before any other read.
+- Install tab: the line, allowed sites with conversation status, how the chat opens, destination and privacy policy, ads and pixel, test conversation.
+- No migration.
+
+## How to test
+
+See Task 11, Step 5 of `docs/superpowers/plans/2026-12-06-chat-do-site-pr9-aparencia-instalar.md`.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+```
+
+(Mais as linhas de atribuição da sessão, se houver.)
+
+- [ ] **Step 4: Fechar o loop e mover o card**
+
+CI verde → mergear → apagar a branch, na mesma sessão. Depois, em **prod**:
+
+- Com o PR 6 **e** as duas Partes deste PR em `main`:
+
+```sql
+select public.move_card('chat-do-site', 'no_ar_nao_verificado', 'PR 9 merged: appearance and install tabs; loader (PR 6) already in main', 'PR #<N>');
+```
+
+- Sem o PR 6 em `main`: o card não muda de coluna; reescrever o `blocker` para "falta o carregador (PR 6) para a linha de instalação funcionar no site".
+
+`no_ar_verificado` só depois de uma conversa de verdade vinda de um site com a linha colada (prova colhida na hora), não neste PR.
+
+---
+
+## Interface com os outros PRs
+
+**O que este PR consome (tem que estar em `main`):**
+
+- PR 2: `Aparencia`, `Ajustes`, `Destino`, `OrigemDaVisita` (`lib/chat/tipos.ts`); `LIMITES_DA_APARENCIA`, `LETRAS_DO_CHAT`, `aparenciaSchema` (`lib/chat/schema.ts`); `normalizarDominio`, `ancestraisDoChat` (`lib/chat/dominios.ts`).
+- PR 4 e PR 5: `widget/mensagens.ts` (`DoCarregador`, `lerDoCarregador`, `lerDaConversa`), `widget/conversa.ts`, `widget/tela.ts` (`criarTela`, `Fixos`, `Acoes`), `npm run chat:build` / `chat:check`, o documento de teste com `frame-ancestors` incluindo o painel.
+- PR 7 (as duas Partes): `useEditorDoChat`/`EditorDoChat`, `PropsDaAba`, `abaDoCampo`, `MAX_DOMINIOS`, `ChatDoPainel`, `TEXTO_DO_ERRO_DO_CHAT`, `chatDaLoja`, `lojaDoChatNoPainel`, `idDoChat`, `recusa`, `resposta`, `falhou`, `CHAT_DISABLED`, o `PATCH` com `rev`.
+- PR 8: `POST /api/chat-do-site/[id]/teste` **sem corpo**, respondendo `200 { url }` com a URL completa do documento de teste no `www` (`https://www.girumo.com.br/chat/<id>?teste=<token>`), para dono, administração e operação. Se o PR 8 exigir corpo (por exemplo `{ rev }`), `pedirConversaDeTeste` (Task 5) muda junto, no PR que chegar depois.
+- PR 6 (só para a linha funcionar no site, não para mergear): `w.js` lendo `data-girumo-chat`, `data-girumo-chat-inline`, `data-altura`, `data-girumo-chat-abrir`, `data-girumo-chat-contexto`, `data-girumo-chat-balao="nao"`, `window.GirumoChat.abrir()`, `girumo_lead` no `dataLayer`. Os textos da aba Instalar citam exatamente esses nomes.
+
+**O que este PR produz (nomes que o PR 10 e outros podem usar):**
+
+- `lib/chat/widget/mensagens.ts`: mensagem `{ tipo: "aparencia", aparencia }` em `DoCarregador`; `aparenciaLimpa`, `TETOS_DA_APARENCIA`, `ORIGEM_DO_PAINEL`, `origemDoPainel(origem, propria)`.
+- `lib/chat/aparencia-painel.ts`: `TAMANHO_DA_PREVIA`, `ABRIR_SOZINHO_PADRAO`, `CONTRASTE_MINIMO`, `avisoDeContraste`, `iniciais`, `urlDaFoto`, `fotoNoPainel`, `mensagemDeAparencia`, `mensagensDoInicio`, `origemDaPrevia`, `ehPronto`.
+- `components/painel/chat/conversa-de-teste.ts`: `pedirConversaDeTeste(id)`, `abrirConversaDeTeste(id, salvarAntes)`. O PR 8 pode trocar o botão dele por estes.
+- `components/painel/chat/previa-do-chat.tsx`: `PreviaDoChat({ chatId, aparencia })`.
+- `lib/chat/instalar.ts`: `RespostaDaInstalacao`, `SiteDaInstalacao`, `LinkDeCampanha`, `CampanhaComPixel`, `situacaoDoSite`, `situacaoDoTeste`, `linhaDeInstalacao` e o resto da Task 8.
+- `lib/stores/chat-instalacao.ts`: `ultimasConversasPorSite`, `linksMestres`, `montarInstalacao`, `dadosDaInstalacao`. O PR 10 (Conversas) pode reusar `ultimasConversasPorSite` para "última conversa" da lista em vez de escrever outra consulta.
+- Rota `GET /api/chat-do-site/[id]/instalacao` (contrato na Task 12).
+- CSP do painel: `frame-src` com `https://${PUBLIC_SITE_HOST}`.
+
+### Desvios do índice
+
+1. **Duas Partes, dois PRs** (`feat/chat-pr9-aparencia-instalar-p1` e `-p2`), em vez de uma branch `feat/chat-pr9-aparencia-instalar`: são 12 arquivos de código na Parte 1 (mais 3 gerados) e 9 na Parte 2. A Parte 2 depende da Parte 1.
+2. **Sem `POST /api/chat-do-site/[id]/foto`.** O índice deixa a rota condicional ("se o upload existente da bio servir; senão fica fora"): serve. A foto usa `uploadMediaFile(file, "lp-logo", { naLojaAberta: true })` e é gravada como `https://www.girumo.com.br/api/p/media/<id>` em `aparencia.foto`.
+3. **A prévia depende da rota `teste` do PR 8**, o que põe o PR 8 antes da Parte 1 deste PR (o índice tem 8 ∥ 9). A Parte 2 não depende do PR 8 além do que a Parte 1 já trouxe.
+4. **Mensagem nova `aparencia`** na conversa (PR 5) e no `DoCarregador` (PR 4), só em modo teste e só da origem do painel. Não está na lista de mensagens do índice; o pacote do widget é regenerado na Parte 1.
+5. **`privacidadeUrl` é editado na aba Instalar** (cartão 4), que não está no mockup: os erros de `ajustes.*` já caem nesta aba pelo `abaDoCampo` do PR 7.
+6. **"Como o chat abre"**: só o balão é interruptor (`aparencia.balao.ligado`); encaixe e botão são instrução com o código pronto, porque dependem do que a loja põe na página. Sai o "pode marcar mais de um" do mockup.
+7. **"Instalado"** é por conversa recebida (`chat_sessions.embed_origin`), nunca por "script encontrado", como manda a decisão 15; o texto do mockup muda.
+
+### Perguntas para o Igor
+
+- A foto pelo upload da bio (sem rota nova) está bem, ou prefere uma rota `foto` própria do chat?
+- Tudo bem a Parte 1 esperar o PR 8 (rota `teste`) para ter prévia?
+- `privacidadeUrl` na aba Instalar, ou prefere na Aparência?
+- A prévia mostra a faixa "Conversa de teste: nada é gravado." do documento de teste. Fica assim, ou a prévia deve esconder a faixa?

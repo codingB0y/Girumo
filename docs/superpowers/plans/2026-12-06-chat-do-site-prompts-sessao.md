@@ -18,7 +18,7 @@ parar se estiver diferente.
 | Card do quadro (prod) | `chat-do-site` |
 
 Ordem (detalhe no índice): **1** banco ∥ **2** núcleo puro → **3** API pública → dois trilhos em paralelo:
-(**4** superfície → **5** conversa → **6** carregador) e (**7** painel, em duas partes → **8** editor ∥ **9** Aparência e Instalar)
+(**4** superfície → **5** conversa → **6** carregador) e (**7** painel → **8** editor → **9** Aparência e Instalar; os três em duas partes, um PR por parte)
 → **10** Conversas e prova. O **11** (e-mail como segunda chave do pedido) só depende do 1 e corre em paralelo.
 Nenhuma loja ganha `chat_enabled` antes da prova do PR 10, e só a piloto.
 
@@ -62,8 +62,9 @@ a spec. Se algo num plano não bater com o código de main, pare, diga o que nã
 ## Turno 2 em diante: execução
 - Skill obrigatória: superpowers:subagent-driven-development sobre o plano, um subagente por tarefa, revisão de
   conformidade com o índice e de qualidade entre tarefas. Paralelo só entre PRs com arquivos disjuntos e sem
-  dependência: 1 com 2; depois do 3, o trilho 4 → 5 → 6 com o trilho 7 → 8/9 (atenção ao next.config.ts, que os
-  PRs 4 e 9 tocam: quem mergear depois reconcilia). O PR 11 vai depois do 1, em paralelo com qualquer outro
+  dependência: 1 com 2; depois do 3, o trilho 4 → 5 → 6 com o trilho 7 → 8 → 9 (a parte 1 do 9 precisa da parte 1
+  do 8 e do pacote do widget dos PRs 5 e 6; atenção ao next.config.ts, que os PRs 4 e 9 tocam: quem mergear
+  depois reconcilia). O PR 11 vai depois do 1, em paralelo com qualquer outro
   (é o segundo com migração; a baseline não muda, o plano explica por quê).
 - Worktree por PR a partir de origin/main (EnterWorktree, nome = branch do plano). Nunca checkout -b no checkout
   principal. node_modules por DUAS junctions (raiz e apps/web), como em "Ambiente do worktree" do índice do
