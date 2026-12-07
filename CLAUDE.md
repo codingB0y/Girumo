@@ -29,8 +29,7 @@ Fluxo obrigatório:
 **Sem `kg_query` nesta sessão** (outro PC, sessão na nuvem, MCP `lightrag` fora do ar):
 não trave nem peça para ligar. O grafo mora no disco de um PC só. Procure direto, nesta
 ordem: `docs/superpowers/specs/` (o que e por quê), `docs/superpowers/plans/` (como foi
-feito), `docs/knowledge-graph/` (export do grafo em texto; confira a data, pode estar
-velho) e o código. Decisão nova vai num doc em `docs/`, com PR: depois do merge, a
+feito), o resto de `docs/` e o código. Decisão nova vai num doc em `docs/`, com PR: depois do merge, a
 indexação noturna leva para o grafo. O repo é público: nada de segredo ou dado de cliente.
 
 Não rode `kg_query` "no automático" em toda abertura de sessão — cada consulta
