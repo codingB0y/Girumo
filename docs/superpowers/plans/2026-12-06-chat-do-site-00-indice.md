@@ -528,9 +528,9 @@ Tetos. Por IP, no middleware (`RATE_LIMITS`): `sessao` 30/min, `passo` 120/min, 
   `frame-ancestors` = `'self'` + a origem do painel (`https://app.girumo.com.br`, de `APP_HOST`), para a prévia do
   PR 9.
 - Registros: `lib/public-pages.ts` (o `/chat` não pede sessão), `middleware.ts` (nenhuma CSP em `/chat`; domínio de
-  lojista continua 404), `next.config.ts` (`chat/|chat$` fora da regra global; `/chat/:path*` com os headers de
+  lojista continua 404), `next.config.ts` (só `chat/` fora da regra global: `/chat` puro no domínio do lojista é link de campanha e mantém o `X-Frame-Options: DENY`; `/chat/:path*` com os headers de
   segurança **sem** `X-Frame-Options` e **sem** CSP; cache dos estáticos; `chatDomainRedirects()`), `robots.ts`
-  (`/chat/`), `lib/domain-redirects.ts` (`soNoWww("/chat")`).
+  (`/chat/`), `lib/domain-redirects.ts` (`soNoWww("/chat", ":path+")`: só `/chat/<algo>` vai para o `www`).
 - Cache dos estáticos: `/chat/w.js` → `public, max-age=600, stale-while-revalidate=86400` (o endereço não tem
   versão: é o que o lojista colou); `/chat/c.js` e `/chat/c.css` → `public, max-age=31536000, immutable` (o
   documento aponta com `?v=<VERSAO_DO_WIDGET>`).
