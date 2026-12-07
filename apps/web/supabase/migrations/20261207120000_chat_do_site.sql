@@ -207,3 +207,40 @@ revoke all on public.chat_flows, public.chat_flow_versions, public.chat_sessions
 grant select on public.chat_flows, public.chat_flow_versions, public.chat_sessions to authenticated;
 grant select, insert, update, delete on public.chat_flows, public.chat_flow_versions, public.chat_sessions
   to service_role;
+
+-- 6) Liberação por loja, como instagram_enabled e rastreio_enabled. Quem liga é o admin.
+alter table public.tenant_settings
+  add column if not exists chat_enabled boolean not null default false;
+
+comment on column public.tenant_settings.chat_enabled is
+  'Chat do site liberado para a loja (admin na fase 1). Só o servidor muda (tenant_settings_guard_chat_flag).';
+
+-- Trava com a forma das de instagram_enabled (20261003120000) e recuperar/rastreio (20261030120000): cada
+-- liberação tem a própria função e o próprio trigger. authenticated já não escreve em tenant_settings
+-- (20261004120000), mas um grant por coluna no futuro destravaria a liberação pelo PATCH do PostgREST.
+create or replace function public.tenant_settings_guard_chat_flag()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  if current_user in ('authenticated', 'anon') then
+    if tg_op = 'INSERT' then
+      if new.chat_enabled is true then
+        raise exception 'chat_enabled so pode ser alterado pelo servidor' using errcode = '42501';
+      end if;
+    elsif new.chat_enabled is distinct from old.chat_enabled then
+      raise exception 'chat_enabled so pode ser alterado pelo servidor' using errcode = '42501';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function public.tenant_settings_guard_chat_flag() from public, anon, authenticated;
+
+drop trigger if exists tenant_settings_guard_chat_flag on public.tenant_settings;
+create trigger tenant_settings_guard_chat_flag
+  before insert or update on public.tenant_settings
+  for each row execute function public.tenant_settings_guard_chat_flag();

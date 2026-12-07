@@ -327,6 +327,63 @@ begin
   end if;
 end $$;
 
+-- 3) A liberação por loja: coluna, trigger e a trava na prática. O servidor liga e desliga; authenticated,
+--    mesmo com grant por coluna (o cenário que a trava existe para segurar), não liga.
+do $$
+declare
+  ta constant uuid := 'c4a70000-0000-4000-8000-00000000000a';
+begin
+  if not exists (
+    select 1 from information_schema.columns c
+     where c.table_schema = 'public' and c.table_name = 'tenant_settings' and c.column_name = 'chat_enabled'
+       and c.data_type = 'boolean' and c.is_nullable = 'NO' and c.column_default = 'false'
+  ) then
+    raise exception 'FALHOU: tenant_settings.chat_enabled não é boolean not null default false';
+  end if;
+  -- tgtype: 1 = por linha, 2 = before, 4 = insert, 16 = update.
+  if not exists (
+    select 1 from pg_trigger t join pg_proc p on p.oid = t.tgfoid
+     where t.tgrelid = 'public.tenant_settings'::regclass and not t.tgisinternal
+       and t.tgname = 'tenant_settings_guard_chat_flag' and t.tgenabled = 'O'
+       and (t.tgtype & 23) = 23
+       and p.oid = to_regprocedure('public.tenant_settings_guard_chat_flag()')
+       and p.prosrc like '%chat_enabled%' and not p.prosecdef
+       and exists (select 1 from unnest(p.proconfig) as c(cfg) where c.cfg like 'search_path=%')
+  ) then
+    raise exception 'FALHOU: tenant_settings sem o trigger tenant_settings_guard_chat_flag (before insert or update, por linha, ligado, search_path fixo)';
+  end if;
+  if has_function_privilege('anon', 'public.tenant_settings_guard_chat_flag()', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.tenant_settings_guard_chat_flag()', 'EXECUTE') then
+    raise exception 'FALHOU: anon/authenticated com EXECUTE em tenant_settings_guard_chat_flag';
+  end if;
+
+  insert into public.tenant_settings (tenant_id, chat_enabled) values (ta, true);
+  update public.tenant_settings set chat_enabled = false where tenant_id = ta;
+  if not found then
+    raise exception 'FALHOU: o servidor não desligou chat_enabled';
+  end if;
+  update public.tenant_settings set chat_enabled = true where tenant_id = ta;
+end $$;
+
+grant insert (tenant_id, chat_enabled) on public.tenant_settings to authenticated;
+set local role authenticated;
+
+do $$
+begin
+  begin
+    insert into public.tenant_settings (tenant_id, chat_enabled)
+    values ('c4a70000-0000-4000-8000-00000000000b', true);
+    raise exception 'FALHOU: authenticated ligou chat_enabled';
+  exception when insufficient_privilege then
+    if sqlerrm not like '%chat_enabled so pode ser alterado pelo servidor%' then
+      raise exception 'FALHOU: recusado por outro motivo, não pela trava: %', sqlerrm;
+    end if;
+  end;
+end $$;
+
+reset role;
+revoke insert (tenant_id, chat_enabled) on public.tenant_settings from authenticated;
+
 -- Assinaturas para a baseline (dentro da transação, para aparecer também no dry-run).
 select json_object_agg(kind || '|' || nome, sig order by kind || '|' || nome collate "C") as r
   from public.schema_signature()
