@@ -20,7 +20,7 @@
 - **Tetos no handler (`checkRateLimit`, `true` = bloqueado):** `chat-sessao:<flowId>` 1.200 por 3.600.000 ms · `chat-passo:<sessao>` 80 por 1.800.000 ms · `chat-concluir:<hash do IP>:<flowId>` 5 por 600.000 ms. O hash é o `hashIp(req)` de `lib/pages/analytics`; sem IP, `sem-ip`.
 - **Token:** domínio `girumo-chat-token.v1`, segredo `AUTH_SECRET`, carga `{ c, v, t, e }` (chat, versão, teste 0/1, validade em segundos). `VALIDADE_DO_TOKEN_MS = 86_400_000`, `VALIDADE_DO_TOKEN_DE_TESTE_MS = 1_800_000`, tamanho máximo 512.
 - **Cache de `chatPublicado`:** 60.000 ms em memória, por id público, até 500 entradas, com o "não existe" guardado também.
-- **Formatos do corpo:** id de nó e de opção `^[a-z0-9_]{1,24}$` (o de `LIMITES`, PR 2); sessão = uuid minúsculo ou a palavra `teste`; até 60 escolhas e 60 campos; valor de campo até 500 caracteres; `contexto` até 120; URL até 2.048; UTM até 200.
+- **Formatos do corpo:** id de nó e de opção `^[a-z0-9_]{1,24}$` (o de `LIMITES`, PR 2); sessão = uuid minúsculo ou a palavra `teste`; até 60 escolhas e 60 campos; valor de campo de 0 a 500 caracteres (`""` quer dizer "pulou" e só vale em campo `opcional`); `contexto` até 120; URL até 2.048; UTM até 200.
 - **Sessão de teste:** `"sessao": "teste"` e `"evento": "teste"`.
 - **Evento do Meta:** `event_name` `Lead`, `action_source` `website`, `custom_data.content_name` = etiqueta do fim.
 - **Log:** prefixo `[chat]` (rotas) e `[chat/capi]` (Meta). Leva `tenantId` e o erro, nunca telefone, nome, e-mail, IP ou user-agent.
@@ -29,7 +29,7 @@
 
 Itens 2, 3, 4, 5 e 8 do índice.
 
-1. **Resultado forjado (item 2).** `concluir` refaz o caminho: fim desqualificado → `200 { estado: "desqualificado" }` sem RPC, sem CAPI e sem número; opção que não existe ou campo `whatsapp` ausente → `409 incompleto`; `whatsapp` inválido → `422` com o nó. Task 7.
+1. **Resultado forjado (item 2).** `concluir` refaz o caminho: fim desqualificado → `200 { estado: "desqualificado" }` sem RPC, sem CAPI e sem número; opção que não existe, campo obrigatório vazio ou campo `whatsapp` ausente → `409 incompleto`; `whatsapp` inválido → `422` com o nó. Task 7.
 2. **Dado pessoal de quem não passou (item 3).** `sessao` e `passo` recusam valor de campo com 400 (zod estrito); `abrirSessao` e `registrarPasso` não têm parâmetro para valor. Tasks 3, 5 e 6.
 3. **Lead em dobro (item 4).** CAPI só com `novo = true` da RPC; `concluir` repetido devolve a mesma resposta e não agenda o Meta. Tasks 4 e 7.
 4. **Outra loja (item 5).** `lerSessao` entra pelo id e devolve o `tenantId`; toda gravação depois leva `.eq("tenant_id", …)`; o link do destino `grupo` é lido com o `tenant_id` do chat. Tasks 3 e 7.
@@ -2092,7 +2092,7 @@ const corpoDaSessao = z.strictObject({
   chat: z.string().regex(ID_PUBLICO_RE),
   token: z.string().min(1).max(512),
   escolhas: escolhasSchema,
-  /** Lista de IDS dos campos preenchidos. Valor aqui é erro. */
+  /** Lista de IDS dos campos por onde a pessoa já passou, preenchendo ou pulando. Valor aqui é erro. */
   campos: idsDeCampo,
   origem: z.strictObject({
     pagina: textoOuNulo,
@@ -2181,7 +2181,7 @@ type Caminho = {
   andamento: Andamento;
   /** Só as perguntas da trilha, com a opção escolhida (que existe). É o que vai para `answers`. */
   escolhas: Record<string, string>;
-  /** Ids dos campos da trilha já preenchidos, sem valor. É o que vai para `filled`. */
+  /** Ids dos campos da trilha por onde a pessoa já passou (preencheu ou pulou), sem valor. Vai para `filled`. */
   preenchidos: string[];
 };
 
@@ -2334,7 +2334,7 @@ export async function abrir(req: Request, deps: DepsDoChat = DEPS): Promise<Resp
 - Consumes: o que a Task 5 deixou no arquivo (`DEPS`, `barrar`, `lerCorpo`, `refazer`, `marcados`, `situacao`, `escolhasSchema`, `idsDeCampo`); tipos `ChatPublicado` (Task 2) e `SessaoDoChat` (Task 3).
 - Produces: `passo(req: Request, deps?: DepsDoChat): Promise<Response>`.
 
-O teto `chat-passo:<sessao>` é conferido antes de ler a sessão. Sessão fechada não é regravada: `registrarPasso` só escreve com `status = 'aberta'`, e aqui a função nem chega a chamar. `"sessao": "teste"` devolve `{ "estado": "aberta" }` fixo, porque sem token o servidor não sabe qual é o chat: a conversa de teste mostra o que o `andar()` dela decidir.
+`campos` é a lista dos ids por onde a pessoa já passou, preenchendo ou pulando (índice, "E-mail e segunda chave"): o motor recebe `true` em cada um e nenhum valor chega aqui. O teto `chat-passo:<sessao>` é conferido antes de ler a sessão. Sessão fechada não é regravada: `registrarPasso` só escreve com `status = 'aberta'`, e aqui a função nem chega a chamar. `"sessao": "teste"` devolve `{ "estado": "aberta" }` fixo, porque sem token o servidor não sabe qual é o chat: a conversa de teste mostra o que o `andar()` dela decidir.
 
 - [ ] **Step 1: Teste que falha** — em `apps/web/src/lib/chat/api-publica.test.ts`, trocar o bloco de imports do topo por este (entram `SessaoDoChat` e `passo`):
 
@@ -2636,7 +2636,7 @@ export async function passo(req: Request, deps: DepsDoChat = DEPS): Promise<Resp
 - Consumes: o que as Tasks 5 e 6 deixaram no arquivo (`DEPS`, `barrar`, `lerCorpo`, `refazer`, `semPrototipo`, `chatERoteiro`, `sessaoId`, `escolhasSchema`, `id`); `validarCampo`, `montarResumo`, `whatsappSendLinks` e os tipos `NoFim`, `Resumo` (PR 2); `ErroDeConclusao` (Task 3); `LeadDoChat` (Task 4); `redirectDoCadastro`, `sha256Hex`, `hashIp`, `firstForwardedIp` (já em `main`).
 - Produces: `concluir(req: Request, deps?: DepsDoChat): Promise<Response>`.
 
-Os valores do corpo só são conferidos depois que `andar()` chega num fim qualificado, e só os dos campos que estão na trilha. `destinoDaResposta` é a única função que lê `ajustes.destino`. O link do destino `grupo` sai do mesmo `redirectDoCadastro` que o cadastro do site já usa (domínio próprio da loja se ativo, senão `/r/<slug>` no app, com `?cid=<capture_id>`).
+Os valores do corpo só são conferidos depois que `andar()` chega num fim qualificado, e só os dos campos que estão na trilha. Valor `""` quer dizer "pulou": em campo `opcional` (nunca no `whatsapp`) o campo não passa por `validarCampo`, não é guardado, fica fora de `p_preenchidos` e não vira linha do resumo; em campo obrigatório é `409 incompleto`. E-mail preenchido vira `emailHash = sha256Hex(valor)`, com o `valor` que `validarCampo` devolve (trim e minúsculas); pulado ou ausente, `null`. O `em` do Lead sai do mesmo e-mail, na Task 4. `destinoDaResposta` é a única função que lê `ajustes.destino`. O link do destino `grupo` sai do mesmo `redirectDoCadastro` que o cadastro do site já usa (domínio próprio da loja se ativo, senão `/r/<slug>` no app, com `?cid=<capture_id>`).
 
 Os testes calculam o resumo, o link do WhatsApp e o número normalizado com as funções puras do PR 2 (`esperado`), em vez de fixar texto: mudar a redação do resumo no PR 2 não quebra este arquivo.
 
@@ -2697,13 +2697,14 @@ function paraConcluir(ajustes: Partial<Ajustes> = {}, troca: Partial<DepsDoChat>
 function esperado(roteiro: ChatFlow, escolhas: Record<string, string>, brutos: Record<string, string>, contexto: string | null) {
   const validos: Record<string, string> = {};
   for (const [noId, bruto] of Object.entries(brutos)) {
+    if (bruto === "") continue; // campo opcional pulado: sem valor, sem linha no resumo
     const no = roteiro.nodes.find((n) => n.id === noId);
     assert.ok(no?.type === "campo");
     const conferido = validarCampo(no.field, bruto);
     assert.ok(conferido.ok, `${noId} devia ser válido`);
     validos[noId] = conferido.valor;
   }
-  const a = andar(roteiro, { escolhas, campos: validos });
+  const a = andar(roteiro, { escolhas, campos: brutos });
   assert.ok(a.tipo === "fim");
   const resumo: Resumo = montarResumo(roteiro, a.trilha, { escolhas, campos: validos }, a.no, contexto);
   return { validos, resumo };
@@ -2869,30 +2870,33 @@ test("concluir: WhatsApp inválido é 422 com o nó e o motivo, e nada é gravad
   assert.deepEqual(d.escritas(), []);
 });
 
-test("concluir: e-mail vai em hash para o banco e texto livre vai em `textos`", async () => {
-  // Entre o WhatsApp e o fim, um e-mail e uma observação.
-  const completo: ChatFlow = {
-    ...ROTEIRO,
-    nodes: [
-      ...ROTEIRO.nodes,
-      { id: "email", type: "campo", field: "email", text: "Qual é o seu e-mail?", label: "E-mail" },
-      { id: "obs", type: "campo", field: "texto", text: "Quer contar mais alguma coisa?", label: "Observação" },
-    ],
-    edges: [
-      ...ROTEIRO.edges.filter((e) => e.from !== "zap"),
-      { from: "zap", out: "next", to: "email" },
-      { from: "email", out: "next", to: "obs" },
-      { from: "obs", out: "next", to: "ok" },
-    ],
-  };
-  const brutos = { nome: NOME, zap: ZAP, email: "Ana@Exemplo.com.br", obs: "Quero o catálogo de verão" };
-  const { validos } = esperado(completo, { perfil: "revenda" }, brutos, "Kit Verão");
-  const d = paraConcluir({}, {}, sessao(), completo);
+/** Como nos modelos: depois do WhatsApp, um e-mail que dá para pular; e uma observação obrigatória. */
+const COM_EMAIL: ChatFlow = {
+  ...ROTEIRO,
+  nodes: [
+    ...ROTEIRO.nodes,
+    { id: "email", type: "campo", field: "email", text: "Qual é o seu e-mail?", label: "E-mail", opcional: true },
+    { id: "obs", type: "campo", field: "texto", text: "Quer contar mais alguma coisa?", label: "Observação" },
+  ],
+  edges: [
+    ...ROTEIRO.edges.filter((e) => e.from !== "zap"),
+    { from: "zap", out: "next", to: "email" },
+    { from: "email", out: "next", to: "obs" },
+    { from: "obs", out: "next", to: "ok" },
+  ],
+};
+
+test("concluir: e-mail preenchido vai em hash para o banco e texto livre vai em `textos`", async () => {
+  const brutos = { nome: NOME, zap: ZAP, email: " Ana@Exemplo.com.br ", obs: "Quero o catálogo de verão" };
+  const { validos } = esperado(COM_EMAIL, { perfil: "revenda" }, brutos, "Kit Verão");
+  const d = paraConcluir({}, {}, sessao(), COM_EMAIL);
   const r = await concluir(pedido("concluir", { ...FINAL, campos: brutos }), d.deps);
 
   assert.equal(r.status, 200);
   const [, , , gravado] = d.de("concluirSessao")[0] as [string, string, string, Record<string, unknown>];
+  // `validarCampo` devolve o e-mail com trim e em minúsculas: é o `em` do Meta e do contato do Bling.
   assert.equal(gravado.emailHash, sha256Hex(validos.email));
+  assert.match(String(gravado.emailHash), /^[0-9a-f]{64}$/);
   assert.deepEqual(gravado.campos, { nome: validos.nome, textos: { obs: validos.obs }, email: true });
   assert.deepEqual(gravado.preenchidos, ["nome", "zap", "email", "obs"]);
   assert.ok(!JSON.stringify(gravado).toLowerCase().includes("exemplo.com.br"), "o e-mail não vai em claro para o banco");
@@ -2900,6 +2904,45 @@ test("concluir: e-mail vai em hash para o banco e texto livre vai em `textos`", 
   await d.tarefas[0]();
   const [, lead] = d.de("enviarLead")[0] as [string, { email: string | null }];
   assert.equal(lead.email, validos.email);
+});
+
+test("concluir: e-mail pulado ainda qualifica, sem hash, fora dos preenchidos e fora do resumo", async () => {
+  const brutos = { nome: NOME, zap: ZAP, email: "", obs: "Quero o catálogo de verão" };
+  const { validos, resumo } = esperado(COM_EMAIL, { perfil: "revenda" }, brutos, "Kit Verão");
+  const d = paraConcluir({}, {}, sessao(), COM_EMAIL);
+  const r = await lida(await concluir(pedido("concluir", { ...FINAL, campos: brutos }), d.deps));
+
+  assert.equal(r.status, 200);
+  assert.equal(r.corpo.estado, "qualificado");
+  assert.deepEqual(r.corpo.resumo, resumo.linhas);
+  const [, , , gravado] = d.de("concluirSessao")[0] as [string, string, string, Record<string, unknown>];
+  assert.equal(gravado.emailHash, null);
+  assert.deepEqual(gravado.preenchidos, ["nome", "zap", "obs"]);
+  assert.deepEqual(gravado.campos, { nome: validos.nome, textos: { obs: validos.obs } });
+  await d.tarefas[0]();
+  const [, lead] = d.de("enviarLead")[0] as [string, { email: string | null }];
+  assert.equal(lead.email, null);
+});
+
+test("concluir: vazio em campo obrigatório é 409; o WhatsApp nunca dá para pular", async () => {
+  const cheios = { nome: NOME, zap: ZAP, email: "", obs: "Quero o catálogo de verão" };
+  // Roteiro forjado com o WhatsApp marcado como opcional: a regra do servidor não depende do schema.
+  const zapOpcional: ChatFlow = {
+    ...COM_EMAIL,
+    nodes: COM_EMAIL.nodes.map((n) => (n.id === "zap" ? { ...n, opcional: true } : n)),
+  };
+  const casos: [ChatFlow, Record<string, string>][] = [
+    [COM_EMAIL, { ...cheios, nome: "" }],
+    [COM_EMAIL, { ...cheios, obs: "" }],
+    [COM_EMAIL, { ...cheios, zap: "" }],
+    [zapOpcional, { ...cheios, zap: "" }],
+  ];
+  for (const [roteiro, campos] of casos) {
+    const d = paraConcluir({}, {}, sessao(), roteiro);
+    const r = await lida(await concluir(pedido("concluir", { ...FINAL, campos }), d.deps));
+    assert.deepEqual(r, { status: 409, corpo: { error: "incompleto" } }, JSON.stringify(campos));
+    assert.deepEqual(d.escritas(), []);
+  }
 });
 
 test("concluir: destino grupo usa o link da loja do chat e leva o cadastro no cid", async () => {
@@ -3170,7 +3213,7 @@ test("concluir: erro do banco vira 500 e o log leva só a rota e o erro", async 
 });
 ```
 
-- [ ] **Step 2: Rodar e ver falhar** — `npx tsx --import ./src/test/server-only-shim.mjs --test "src/lib/chat/api-publica.test.ts"` → FAIL: os 24 testes novos falham com `TypeError: (0 , import_api_publica.concluir) is not a function`; os 31 das Tasks 5 e 6 seguem passando.
+- [ ] **Step 2: Rodar e ver falhar** — `npx tsx --import ./src/test/server-only-shim.mjs --test "src/lib/chat/api-publica.test.ts"` → FAIL: os 26 testes novos falham com `TypeError: (0 , import_api_publica.concluir) is not a function`; os 31 das Tasks 5 e 6 seguem passando.
 
 - [ ] **Step 3: Implementar** — em `apps/web/src/lib/chat/api-publica.ts`, trocar o bloco de imports do topo por este:
 
@@ -3220,7 +3263,7 @@ e acrescentar ao fim do arquivo:
 const corpoDoConcluir = z.strictObject({
   sessao: sessaoId,
   escolhas: escolhasSchema,
-  /** O único lugar onde valor de campo é aceito. */
+  /** O único lugar onde valor de campo é aceito. `""` quer dizer "pulou" e só vale em campo opcional. */
   campos: z.record(id, z.string().max(500)).refine((c) => Object.keys(c).length <= MAX_RESPOSTAS),
   /** Só no pedido de teste, que não tem sessão para dizer qual é o chat. */
   token: z.string().min(1).max(512).optional(),
@@ -3236,6 +3279,8 @@ type Qualificado = {
   noDoWhatsapp: string;
   /** Só em memória (resumo e Meta). O banco recebe o hash. */
   email: string | null;
+  /** Ids dos campos com valor. Campo opcional pulado fica fora: é o `p_preenchidos` da RPC. */
+  preenchidos: string[];
   /** O que vai para `site_captures.fields`: nome e textos livres. Do e-mail, só a marca de que veio. */
   campos: { nome?: string; textos?: Record<string, string>; email?: true };
   resumo: Resumo;
@@ -3254,12 +3299,13 @@ function fechar(roteiro: ChatFlow, escolhas: Record<string, string>, valores: Re
   const dados = semPrototipo(valores);
   const caminho = refazer(roteiro, escolhas, dados);
   const a = caminho.andamento;
-  // Opção que não existe, campo sem valor, roteiro quebrado: o caminho não chega num fim.
+  // Opção que não existe, campo obrigatório sem valor, roteiro quebrado: o caminho não chega num fim.
   if (a.tipo !== "fim") return { tipo: "recusado", resposta: erro("incompleto", 409) };
   if (a.no.result === "desqualificado") return { tipo: "desqualificado", caminho, fim: a.no };
 
   const nos = new Map(roteiro.nodes.map((n) => [n.id, n]));
   const validos: Record<string, string> = {};
+  const preenchidos: string[] = [];
   const textos: Record<string, string> = {};
   let whatsapp: string | null = null;
   let noDoWhatsapp = "";
@@ -3268,9 +3314,16 @@ function fechar(roteiro: ChatFlow, escolhas: Record<string, string>, valores: Re
   for (const noId of a.trilha) {
     const no = nos.get(noId);
     if (no?.type !== "campo") continue;
-    const conferido = validarCampo(no.field, dados[noId] ?? "");
+    const bruto = dados[noId] ?? "";
+    if (bruto === "") {
+      // Vazio é "pulou", e só vale em campo opcional (nunca no WhatsApp): nada é guardado.
+      if (no.opcional === true && no.field !== "whatsapp") continue;
+      return { tipo: "recusado", resposta: erro("incompleto", 409) };
+    }
+    const conferido = validarCampo(no.field, bruto);
     if (!conferido.ok) return { tipo: "recusado", resposta: erro("campo", 422, { no: noId, motivo: conferido.motivo }) };
     validos[noId] = conferido.valor;
+    preenchidos.push(noId);
     if (no.field === "whatsapp") {
       whatsapp = conferido.valor;
       noDoWhatsapp = noId;
@@ -3288,6 +3341,7 @@ function fechar(roteiro: ChatFlow, escolhas: Record<string, string>, valores: Re
     whatsapp,
     noDoWhatsapp,
     email,
+    preenchidos,
     campos: {
       ...(nome ? { nome } : {}),
       ...(Object.keys(textos).length > 0 ? { textos } : {}),
@@ -3428,7 +3482,7 @@ export async function concluir(req: Request, deps: DepsDoChat = DEPS): Promise<R
         emailHash: f.email ? sha256Hex(f.email) : null,
         campos: f.campos,
         escolhas: f.caminho.escolhas,
-        preenchidos: f.caminho.preenchidos,
+        preenchidos: f.preenchidos,
         fim: f.fim.id,
         etiqueta: f.fim.tag ?? null,
         codigo: f.fim.code ?? null,
@@ -3472,8 +3526,8 @@ export async function concluir(req: Request, deps: DepsDoChat = DEPS): Promise<R
 }
 ```
 
-- [ ] **Step 4: Rodar e ver passar** — o comando do Step 2 → PASS, 55 testes. Se um `deepEqual` de `whatsapp`, `resumo` ou `destino` falhar, a diferença está em como `validarCampo`, `montarResumo` ou `whatsappSendLinks` do PR 2 se comportam com estes dados: ler a mensagem antes de mexer na rota.
-- [ ] **Step 5: Conferir que os testes mordem** — tirar `gravado.novo &&` da condição do Lead e rodar de novo → FAIL em "concluir: repetido devolve a mesma resposta e não chama o Meta de novo". Desfazer, rodar → PASS, 55 testes.
+- [ ] **Step 4: Rodar e ver passar** — o comando do Step 2 → PASS, 57 testes. Se um `deepEqual` de `whatsapp`, `resumo` ou `destino` falhar, a diferença está em como `validarCampo`, `montarResumo` ou `whatsappSendLinks` do PR 2 se comportam com estes dados: ler a mensagem antes de mexer na rota. Se falharem só os dois testes de e-mail pulado e de campo obrigatório vazio, o `andar` em `main` ainda não trata `""` como "pulou" em campo `opcional`: a regra é do PR 2 (índice, "E-mail e segunda chave") e tem de estar em `main` antes deste PR.
+- [ ] **Step 5: Conferir que os testes mordem** — tirar `gravado.novo &&` da condição do Lead e rodar de novo → FAIL em "concluir: repetido devolve a mesma resposta e não chama o Meta de novo". Desfazer, rodar → PASS, 57 testes.
 - [ ] **Step 6: Commit** — `git add apps/web/src/lib/chat/api-publica.ts apps/web/src/lib/chat/api-publica.test.ts`; `git commit -m "feat(chat): conclude qualified sessions into site captures with a server-side Lead"`.
 
 
@@ -3714,8 +3768,8 @@ A primeira resposta da visita. Abre a conversa em `chat_sessions`.
 { "sessao": "<uuid>", "evento": "<uuid>", "estado": "aberta" }   // ou "desqualificado"
 ```
 
-- `campos` é a lista dos ids preenchidos, sem valor. `contexto`, `site` e `hp` são opcionais; `origem` leva as oito
-  chaves, e `utm` as cinco.
+- `campos` é a lista dos ids por onde a pessoa já passou, preenchendo ou pulando, sem valor. `contexto`, `site` e
+  `hp` são opcionais; `origem` leva as oito chaves, e `utm` as cinco.
 - Valor de `origem` que não serve é gravado como `null`, sem recusar o pedido: URL que não é `http(s)` ou passa de
   2.048, `fbc`/`fbp` fora do formato do Meta. UTM é cortada em 200 e `contexto` em 120.
 - `evento` é o `event_id` do Lead: o mesmo no pixel do navegador e no CAPI.
@@ -3742,7 +3796,8 @@ As respostas seguintes e os avisos de clique e de pixel. Serve para `sendBeacon`
 
 ### POST /api/chat/concluir (10/min por IP · 5 por 10 min por pessoa e por chat)
 
-O único pedido com dado pessoal. `campos` aqui leva os valores (até 500 caracteres cada).
+O único pedido com dado pessoal. `campos` aqui leva os valores (até 500 caracteres cada). Valor `""` quer dizer
+"pulou" e só vale em campo `opcional`: nada é guardado e o campo não entra no resumo.
 
 ```jsonc
 { "sessao": "<uuid>", "escolhas": { "p1": "loja" }, "campos": { "n1": "Ana", "n7": "(11) 90000-0000" } }
@@ -3758,9 +3813,12 @@ O único pedido com dado pessoal. `campos` aqui leva os valores (até 500 caract
 - O número da vendedora e o link do grupo só aparecem nesta resposta.
 - `200 { "estado": "desqualificado" }` quando o caminho refeito termina desqualificado ou a sessão já fechou assim:
   nada de cadastro, de Meta ou de destino.
-- `409 incompleto` (o caminho não chega num fim, opção que não existe, fim qualificado sem campo de WhatsApp) ·
+- `409 incompleto` (o caminho não chega num fim, opção que não existe, campo obrigatório vazio, fim qualificado
+  sem campo de WhatsApp) ·
   `422 { "error": "campo", "no": "n7", "motivo": "vazio" | "curto" | "longo" | "formato" }` · `404 sessao` · `404 chat`.
 - Repetir o pedido devolve a mesma resposta: um cadastro (`site_captures`, `source = 'chat'`) e um Lead no Meta.
+- E-mail preenchido vai para o banco só em hash (`site_captures.email_hash`, sha256 do e-mail com trim e em
+  minúsculas) e para o Meta como `user_data.em`. O texto do e-mail só aparece no `resumo`.
 - O Lead do servidor sai depois da resposta (`after()`), só no primeiro `concluir`, com o `evento` da sessão, e só
   quando o chat tem `pixel.servidor` ligado e a campanha dele tem pixel e token. IP e user-agent são usados na hora
   e não são gravados.
@@ -3815,7 +3873,7 @@ npm --workspace apps/web run lint
 powershell -ExecutionPolicy Bypass -File infra/scripts/verify-local.ps1
 ```
 
-Expected: mais de ~20 commits atrás, `git rebase origin/main` e rodar tudo de novo. Testes sem falha (entram 90 deste PR: 6 do token, 9 e 8 das stores, 6 do Lead, 55 de `api-publica`, 5 das rotas e 1 da política; os 31 que a política já tinha continuam passando). `tsc` e lint sem erro e sem aviso novo nos arquivos deste PR. `verify-local.ps1` verde.
+Expected: mais de ~20 commits atrás, `git rebase origin/main` e rodar tudo de novo. Testes sem falha (entram 92 deste PR: 6 do token, 9 e 8 das stores, 6 do Lead, 57 de `api-publica`, 5 das rotas e 1 da política; os 31 que a política já tinha continuam passando). `tsc` e lint sem erro e sem aviso novo nos arquivos deste PR. `verify-local.ps1` verde.
 
 - [ ] **Step 2: Conferir o diff** — da raiz do worktree:
 
@@ -3852,7 +3910,7 @@ $corpo = @'
 - Spec: `docs/superpowers/specs/2026-12-06-chat-do-site-e-modelos-design.md`
 
 ## Test plan
-- [ ] `npm --workspace apps/web test` (90 new tests: token, stores against a fake PostgREST, the three route functions with counting doubles, route wiring, access policy)
+- [ ] `npm --workspace apps/web test` (92 new tests: token, stores against a fake PostgREST, the three route functions with counting doubles, route wiring, access policy)
 - [ ] `tsc` (app and e2e projects) and lint
 - [ ] After deploy: `POST /api/chat/passo` without `Origin` answers 403, `GET` answers 401, the test session answers `{"estado":"aberta"}`
 
@@ -3888,12 +3946,12 @@ Expected: tudo verde antes do merge. Cascata de 401/500 em specs de e2e que não
 - [ ] **Step 6: Prova depois do deploy** — com o sha do merge em `/admin/configuracoes` ("Deploy"), no PowerShell:
 
 ```powershell
-curl.exe -s -o NUL -w "%{http_code}`n" https://app.girumo.com.br/api/chat/passo
-curl.exe -s -o NUL -w "%{http_code}`n" -X POST https://app.girumo.com.br/api/chat/passo
-Invoke-RestMethod -Method Post -Uri https://app.girumo.com.br/api/chat/passo -Headers @{ Origin = "https://app.girumo.com.br" } -ContentType "application/json" -Body '{"sessao":"teste","escolhas":{},"campos":[]}'
+curl.exe -s -o NUL -w "%{http_code}`n" https://www.girumo.com.br/api/chat/passo
+curl.exe -s -o NUL -w "%{http_code}`n" -X POST https://www.girumo.com.br/api/chat/passo
+Invoke-RestMethod -Method Post -Uri https://www.girumo.com.br/api/chat/passo -Headers @{ Origin = "https://www.girumo.com.br" } -ContentType "application/json" -Body '{"sessao":"teste","escolhas":{},"campos":[]}'
 ```
 
-Expected: `401` (GET fica no gate de sessão), `403` (POST passou do gate e o handler recusou a falta de `Origin`) e `estado : aberta` (a rota responde na origem certa). Sessão de verdade só abre com o documento do PR 4, que assina o token: a prova de ponta a ponta é do PR 6 e do PR 10.
+Expected: `401` (GET fica no gate de sessão), `403` (POST passou do gate e o handler recusou a falta de `Origin`) e `estado : aberta` (a rota responde na origem certa). O host é o `www` porque é nele que o chat mora (índice, decisão 1): se o `www` redirecionar `/api/chat/*` em vez de responder, parar e resolver antes do PR 4. Sessão de verdade só abre com o documento do PR 4, que assina o token: a prova de ponta a ponta é do PR 6 e do PR 10.
 
 - [ ] **Step 7: Card** — em prod (`nidoatbxaylrkcgbszns`), com os PRs da série que ainda faltarem:
 
@@ -3920,7 +3978,7 @@ rag insert "decisão: as rotas públicas do chat do site (POST /api/chat/sessao,
 - `capture_id` pode vir nulo com `novo = false` (cadastro apagado depois da conclusão). A store devolve `captureId: null`; a rota responde como conclusão repetida, sem Meta, e o link de grupo sai sem `cid`.
 - `chat_flows.campaign_id` aponta para `campaign_groups` e a FK não confere a loja: `lead-meta.ts` lê a campanha com o `tenant_id` do chat (`getCampaignGroupById(tenantId, id)`).
 
-**Consome do PR 2 (núcleo):** `ID_PUBLICO_RE`, `roteiroSchema`, `aparenciaSchema`, `ajustesSchema`, `APARENCIA_PADRAO`, `AJUSTES_PADRAO`, `andar`, `validarCampo`, `montarResumo`, `origemAutorizada`, `whatsappSendLinks` e os tipos de `chat/tipos.ts`. O que este plano assume: a `trilha` do `andar` e os valores de `validarCampo` são o que `montarResumo` recebe; `whatsappSendLinks` devolve `null` com número fora do formato (o rascunho aceita destino `whatsapp` sem número e destino `grupo` sem link).
+**Consome do PR 2 (núcleo):** `ID_PUBLICO_RE`, `roteiroSchema`, `aparenciaSchema`, `ajustesSchema`, `APARENCIA_PADRAO`, `AJUSTES_PADRAO`, `andar`, `validarCampo`, `montarResumo`, `origemAutorizada`, `whatsappSendLinks` e os tipos de `chat/tipos.ts`. O que este plano assume: `NoCampo` tem `opcional?: boolean` (nunca em `whatsapp`) e o `andar` trata `campos[id] === ""` como "pulou" só em campo `opcional` (índice, "E-mail e segunda chave"; quando este plano foi escrito o plano do PR 2 ainda ia receber esse ajuste); a `trilha` do `andar` e os valores de `validarCampo` são o que `montarResumo` recebe, sem o campo pulado; o `valor` do e-mail vem com trim e em minúsculas; `whatsappSendLinks` devolve `null` com número fora do formato (o rascunho aceita destino `whatsapp` sem número e destino `grupo` sem link).
 
 **Consome de `main`:** `getSupabaseAdmin`, `resolveSecret`, `checkRateLimit`, `hashIp`, `sendCapiEvent`, `opcoesDePixel`, `firstForwardedIp`, `hashesDoCliente`, `sha256Hex`, `getCampaignGroupById`, `getTrackedLinkById`, `getCustomDomain`, `redirectDoCadastro`, `getOrganizationProfile`, `lerPublicadaDaLoja`, `humanizeName`, `USE_SUPABASE`.
 
@@ -3938,10 +3996,12 @@ rag insert "decisão: as rotas públicas do chat do site (POST /api/chat/sessao,
 **O que quem consome precisa saber:**
 
 - **PR 4 (documento).** Assinar o token com `chat.versao` e `VALIDADE_DO_TOKEN_MS`; no documento de teste, `teste: true` e `VALIDADE_DO_TOKEN_DE_TESTE_MS` (a versão do token não é lida no teste). `chatPublicado` devolve `null` para chat em rascunho, pausado ou de loja sem `chat_enabled`, e guarda esse "não existe" por 60 s. `ChatPublicado.ajustes.destino` tem o número da vendedora: não vai para o documento.
-- **PR 5 (conversa).** Chamar de dentro do iframe, na mesma origem (`fetch` com `keepalive` ou `sendBeacon` com corpo JSON). Decidir pelo status HTTP: o `429` do middleware não tem `error: "limite"`. O `422` traz `no` e `motivo` (`TEXTO_DO_ERRO[motivo]` do PR 2). `passo` com `evento` só carimba depois que o `concluir` respondeu `qualificado`. Chegar num fim qualificado no `passo` ainda devolve `aberta`: quem qualifica é o `concluir`. `destino` pode ser `{ tipo: "mensagem" }` mesmo com o chat configurado para WhatsApp ou grupo, quando o destino não dá para montar. O teto do `concluir` (5 em 10 min por pessoa e por chat) conta tentativa recusada com 422: validar o campo no navegador antes de enviar.
+- **PR 5 (conversa).** Chamar de dentro do iframe, na mesma origem (`fetch` com `keepalive` ou `sendBeacon` com corpo JSON). Campo pulado: no `sessao` e no `passo` o id entra na lista `campos` como os outros; no `concluir` vai `campos[id] = ""` (chave ausente é campo não respondido, `409`). Decidir pelo status HTTP: o `429` do middleware não tem `error: "limite"`. O `422` traz `no` e `motivo` (`TEXTO_DO_ERRO[motivo]` do PR 2). `passo` com `evento` só carimba depois que o `concluir` respondeu `qualificado`. Chegar num fim qualificado no `passo` ainda devolve `aberta`: quem qualifica é o `concluir`. `destino` pode ser `{ tipo: "mensagem" }` mesmo com o chat configurado para WhatsApp ou grupo, quando o destino não dá para montar. O teto do `concluir` (5 em 10 min por pessoa e por chat) conta tentativa recusada com 422: validar o campo no navegador antes de enviar.
 - **PR 7 (painel).** Chamar `esquecerChat(publicId)` depois de toda gravação que muda o que `chatPublicado` devolve: publicar, pausar, aparência, ajustes, domínios, campanha. Outras instâncias alcançam em até 60 s. Ligar ou desligar `chat_enabled` de uma loja também leva até 60 s para valer.
 - **PR 8 (conversa de teste).** As três rotas com token de teste não gravam linha, não gastam o teto do handler e não chamam o Meta. `passo` de teste devolve sempre `{ estado: "aberta" }`: a conversa de teste mostra o que o `andar()` dela decidir. O `concluir` de teste leva o `token` no corpo e devolve o link de grupo de verdade, sem `cid`.
-- **PR 10 (conversas).** Uma conversa qualificada tem `capture_id`, `fields`, `label` e `code` gravados pela RPC; `whatsapp_clicked_at` e `pixel_fired_at` vêm do `passo`; `lead_capi_at` só existe quando o Meta aceitou o Lead.
+- **PR 10 (conversas).** `chat_sessions.filled` de conversa aberta ou desqualificada lista os campos por onde a pessoa passou, preenchendo ou pulando; na qualificada a RPC regrava com os campos que têm valor (o pulado sai). Uma conversa qualificada tem `capture_id`, `fields`, `label` e `code` gravados pela RPC; `whatsapp_clicked_at` e `pixel_fired_at` vêm do `passo`; `lead_capi_at` só existe quando o Meta aceitou o Lead.
+
+- **PR 11 (casamento por e-mail).** `site_captures.email_hash` dos cadastros do chat é `sha256Hex` (`lib/meta/dados-do-cliente.ts`) do `valor` de `validarCampo`: 64 hexadecimais minúsculos, o mesmo formato de `bling_contacts.meta_hashes.em`. E-mail pulado ou roteiro sem e-mail: `null`. O texto do e-mail não é gravado em lugar nenhum: `fields` leva só `email: true`.
 
 ### Desvios do índice
 
@@ -3958,6 +4018,8 @@ rag insert "decisão: as rotas públicas do chat do site (POST /api/chat/sessao,
 11. **Nomes a mais:** `VALIDADE_DO_TOKEN_MS`, `VALIDADE_DO_TOKEN_DE_TESTE_MS`, `TokenDoChat`, `LeadDoChat`, `ResultadoDoLead`, `DepsDoLead`, `eventoLeadDoChat`, `DepsDoChat`. Arquivo a mais: `apps/web/src/app/api/chat/rotas.test.ts`. Texto a mais: o handoff em `apps/web/system/NEXT.md`.
 12. **Ids e tamanhos do corpo são constantes locais de `api-publica.ts`** (`^[a-z0-9_]{1,24}$`, 60 respostas, 500 caracteres), não leituras de `LIMITES`: o índice dá os valores e o PR 2 escolheu os nomes das chaves depois.
 13. **Guia do Next:** `apps/web/node_modules/next/dist/docs/` não existe no Next 15.5.24 deste repo. As rotas seguem `app/api/integracoes/cadastro/route.ts` e a assinatura de `after` em `next/dist/server/after/after.d.ts`.
+14. **Vazio em campo `opcional` com espaços (`"  "`) não é "pulou".** O índice define o pulo como `""`. Valor só com espaços passa pelo motor como preenchido e `validarCampo` responde `422` com motivo `vazio`.
+15. **O WhatsApp nunca dá para pular no servidor,** mesmo que um roteiro chegue com `opcional: true` nele: `""` no campo `whatsapp` é `409`. O índice proíbe isso no schema; aqui a regra não depende do schema.
 
 ### Decisões para conferir (Igor)
 
