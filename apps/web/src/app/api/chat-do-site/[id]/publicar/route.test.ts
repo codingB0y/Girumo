@@ -149,3 +149,11 @@ test("vendedora leva o 403 do mapa; módulo desligado leva chat_disabled", async
   assert.deepEqual(await desligado.json(), CHAT_DISABLED);
   assert.deepEqual(rpcs(), []);
 });
+
+test("10 por minuto por loja, o 11º é 429", async () => {
+  // Loja só deste teste: balde próprio. Corpo inválido (400), para não publicar nada.
+  for (let i = 0; i < 10; i++) assert.equal((await publicar({}, { loja: "loja-limite" })).status, 400);
+  const r = await publicar({}, { loja: "loja-limite" });
+  assert.equal(r.status, 429);
+  assert.deepEqual(await r.json(), { error: "Muitas tentativas. Espere um minuto." });
+});

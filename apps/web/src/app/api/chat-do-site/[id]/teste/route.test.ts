@@ -87,3 +87,11 @@ test("operador pede o link; vendedora leva o 403 do mapa", async () => {
   assert.equal(r.status, 403);
   assert.equal(await r.text(), MENSAGEM_BLOQUEIO);
 });
+
+test("30 por minuto por loja, o 31º é 429", async () => {
+  // Loja só deste teste: balde próprio (chat de outra loja → 404, sem assinar nada).
+  for (let i = 0; i < 30; i++) assert.equal((await pedir({ loja: "loja-limite" })).status, 404);
+  const r = await pedir({ loja: "loja-limite" });
+  assert.equal(r.status, 429);
+  assert.deepEqual(await r.json(), { error: "Muitas tentativas. Espere um minuto." });
+});
