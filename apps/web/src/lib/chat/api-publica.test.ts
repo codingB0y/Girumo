@@ -254,7 +254,11 @@ test("sessao: a primeira resposta abre a sessão com o caminho refeito e a vers�
       },
     ],
   ]);
-  assert.deepEqual(d.de("limitar"), [["limitar", `chat-sessao:${CHAT_ID}`, 1_200, 3_600_000]]);
+  assert.deepEqual(d.de("limitar"), [
+    ["limitar", `chat-sessao-ip:${hashIp(pedido("sessao", {}))}:${CHAT_ID}`, 20, 600_000],
+    ["limitar", `chat-sessao:${CHAT_ID}`, 1_200, 3_600_000],
+  ]);
+  assert.ok(!d.de("limitar").some((c) => String(c[1]).includes("203.0.113.7")), "IP só em hash na chave");
   assert.deepEqual(d.de("roteiroDaVersao"), [], "a versão do token é a publicada: usa o roteiro em cache");
 });
 
@@ -317,6 +321,27 @@ test("sessao: corpo acima de 8 KB é 413, declarado ou de verdade", async () => 
 
   const declarado = await lida(await abrir(pedido("sessao", primeira(), { "content-length": "9000" }), d.deps));
   assert.deepEqual(declarado, { status: 413, corpo: { error: "corpo" } });
+  assert.deepEqual(d.chamadas, []);
+});
+
+test("sessao: corpo em partes, sem content-length, para de ler em 8 KB", async () => {
+  const d = dubles();
+  const bytes = new TextEncoder().encode(JSON.stringify(primeira({ contexto: "x".repeat(9_000) })));
+  let entregues = 0;
+  const corpo = new ReadableStream<Uint8Array>({
+    pull(ctl) {
+      if (entregues >= bytes.length) return ctl.close();
+      ctl.enqueue(bytes.slice(entregues, entregues + 1_024));
+      entregues += 1_024;
+    },
+  });
+  const base = pedido("sessao", {});
+  const headers = new Headers(base.headers);
+  headers.delete("content-length");
+  const req = new Request(base.url, { method: "POST", headers, body: corpo, duplex: "half" } as RequestInit);
+  const r = await lida(await abrir(req, d.deps));
+  assert.deepEqual(r, { status: 413, corpo: { error: "corpo" } });
+  assert.ok(entregues < bytes.length, "a leitura parou antes do fim do corpo");
   assert.deepEqual(d.chamadas, []);
 });
 
@@ -658,11 +683,18 @@ test("passo: se a sessão fechou no meio do caminho, vale o estado gravado", asy
   assert.deepEqual(r, { status: 200, corpo: { estado: "qualificado" } });
 });
 
-test("passo: teto da sessão estourado é 429, antes de ler a sessão", async () => {
+test("passo: teto da sessão estourado é 429, sem gravar", async () => {
   const d = comSessao(sessao(), { limitar: async () => true });
   const r = await lida(await passo(pedido("passo", { sessao: SESSAO, escolhas: { perfil: "revenda" }, campos: [] }), d.deps));
   assert.deepEqual(r, { status: 429, corpo: { error: "limite" } });
-  assert.deepEqual(d.chamadas, []);
+  assert.deepEqual(d.chamadas.map((c) => c[0]), ["lerSessao"], "leu a sessão e parou: nada gravado");
+});
+
+test("passo: sessão que não existe é 404 e não cria balde no teto", async () => {
+  const d = dubles({ lerSessao: async () => null });
+  const r = await lida(await passo(pedido("passo", { sessao: SESSAO, escolhas: {}, campos: [] }), d.deps));
+  assert.deepEqual(r, { status: 404, corpo: { error: "sessao" } });
+  assert.deepEqual(d.de("limitar"), []);
 });
 
 test("passo: sessão de teste responde 200 sem ler, gravar ou contar", async () => {

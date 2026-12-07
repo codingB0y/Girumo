@@ -154,12 +154,31 @@ function barrar(req: Request, deps: DepsDoChat): Response | null {
   return null;
 }
 
+/** Lê o corpo até `max` bytes; passou disso, cancela a leitura e devolve `null`. */
+async function textoAte(req: Request, max: number): Promise<string | null> {
+  if (!req.body) return "";
+  const leitor = req.body.getReader();
+  const partes: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await leitor.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > max) {
+      await leitor.cancel().catch(() => undefined);
+      return null;
+    }
+    partes.push(value);
+  }
+  return Buffer.concat(partes).toString("utf8");
+}
+
 async function lerCorpo<T>(req: Request, schema: z.ZodType<T>): Promise<{ ok: true; corpo: T } | { ok: false; resposta: Response }> {
-  // Corpo declarado grande nem é lido; o tamanho de verdade é conferido depois de ler.
+  // Corpo declarado grande nem é lido; sem `content-length` (corpo em partes) a leitura para em 8 KB.
   const declarado = Number(req.headers.get("content-length") ?? "0");
   if (!Number.isFinite(declarado) || declarado > MAX_CORPO) return { ok: false, resposta: erro("corpo", 413) };
-  const texto = await req.text();
-  if (Buffer.byteLength(texto, "utf8") > MAX_CORPO) return { ok: false, resposta: erro("corpo", 413) };
+  const texto = await textoAte(req, MAX_CORPO);
+  if (texto === null) return { ok: false, resposta: erro("corpo", 413) };
   let bruto: unknown;
   try {
     bruto = JSON.parse(texto);
@@ -296,6 +315,8 @@ export async function abrir(req: Request, deps: DepsDoChat = DEPS): Promise<Resp
     if (!token.teste) {
       // Aberto direto (sem iframe) vem `null`. No teste o iframe mora no painel: não confere nem grava.
       if (site !== null && !origemAutorizada(site, chat.dominios)) return erro("site", 403);
+      // Por pessoa antes do teto do chat: um IP sozinho não esgota o chat para as outras visitas.
+      if (await deps.limitar(`chat-sessao-ip:${hashIp(req) ?? "sem-ip"}:${chat.id}`, 20, 600_000)) return erro("limite", 429);
       if (await deps.limitar(`chat-sessao:${chat.id}`, 1_200, 3_600_000)) return erro("limite", 429);
     }
 
@@ -365,10 +386,10 @@ export async function passo(req: Request, deps: DepsDoChat = DEPS): Promise<Resp
     const c = lido.corpo;
     // Teste não tem linha: nada a ler, nada a gravar. A conversa de teste decide sozinha com `andar()`.
     if (c.sessao === SESSAO_DE_TESTE) return resposta({ estado: "aberta" });
-    if (await deps.limitar(`chat-passo:${c.sessao}`, 80, 1_800_000)) return erro("limite", 429);
-
     const s = await deps.lerSessao(c.sessao);
     if (!s) return erro("sessao", 404);
+    // Depois de achar a sessão: uuid inventado não cria balde novo no teto.
+    if (await deps.limitar(`chat-passo:${s.id}`, 80, 1_800_000)) return erro("limite", 429);
     if (s.estado !== "aberta") {
       // Sessão fechada não muda mais. O que ainda chega depois do fim é o aviso de clique e de pixel.
       if (s.estado === "qualificado" && c.evento) await deps.marcarEvento(s.tenantId, s.id, c.evento);

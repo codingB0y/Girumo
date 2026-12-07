@@ -490,7 +490,7 @@ Erro é sempre `{ error: "<código>" }`. Comuns às três: `400 corpo` · `403 o
 O servidor refaz o caminho: anda no roteiro da versão que a visita viu, com as respostas do corpo, e ignora o que
 não está nesse caminho. Nome, número, e-mail e texto livre só entram no `concluir`.
 
-### POST /api/chat/sessao (30/min por IP · 1.200/h por chat)
+### POST /api/chat/sessao (30/min por IP · 20 em 10 min por pessoa e por chat · 1.200/h por chat)
 
 A primeira resposta da visita. Abre a conversa em `chat_sessions`.
 

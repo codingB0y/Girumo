@@ -4021,6 +4021,7 @@ rag insert "decisão: as rotas públicas do chat do site (POST /api/chat/sessao,
 14. **Vazio em campo `opcional` com espaços (`"  "`) não é "pulou".** O índice define o pulo como `""`. Valor só com espaços passa pelo motor como preenchido e `validarCampo` responde `422` com motivo `vazio`.
 15. **O WhatsApp nunca dá para pular no servidor,** mesmo que um roteiro chegue com `opcional: true` nele: `""` no campo `whatsapp` é `409`. O índice proíbe isso no schema; aqui a regra não depende do schema.
 16. **A rota limpa a URL antes de gravar.** `urlOuNulo` em `api-publica.ts` tira query string, fragmento e usuário/senha de `pagina`, `entrada` e `referrer` (o PR 1 não tem CHECK nessas colunas). UTMs, `fbclid` e `gclid` chegam em campos próprios. O plano original gravava a URL com a query.
+17. **Achados da revisão de segurança, corrigidos aqui.** (a) Teto a mais no `sessao`, antes do teto do chat: `chat-sessao-ip:<hash do IP>:<flowId>`, 20 em 10 min, para um IP sozinho não esgotar os 1.200/h do chat para as outras visitas. (b) O teto do `passo` conta depois de `lerSessao` achar a sessão (uuid inventado não cria balde). (c) Sem `content-length`, o corpo é lido em partes e a leitura para ao passar de 8 KB.
 
 ### Decisões para conferir (Igor)
 
