@@ -395,6 +395,21 @@ falha num 404, então uma oscilação passageira é indistinguível de "perdi o
 admin". Marcar e nunca retentar sozinho evita o cron bater eternamente num
 grupo impossível; o botão devolve o grupo à fila com um clique.
 
+## HANDOFF → Frontend+UI: chat do site, as três rotas públicas (PR 3 da série)
+
+Banco/API entregou `POST /api/chat/sessao`, `/passo` e `/concluir`. Contrato em `API_CONTRACTS.md`, seção "Chat do
+site: API pública (PR 3)". Ainda não há quem chame: o documento do chat é o PR 4 e a conversa é o PR 5.
+
+O documento (PR 4) entrega à conversa o `token` de `assinarToken` (`lib/chat/token.ts`): versão publicada e 24 h,
+ou `teste: true` e 30 min. `site` é a origem de quem embutiu o iframe, ou `null` aberto direto.
+
+A conversa (PR 5):
+- chama de dentro do iframe, na mesma origem; de outra origem leva `403`;
+- manda só ids em `campos` no `sessao` e no `passo`; valor de campo só no `concluir`;
+- guarda `sessao` e `evento` da resposta do `sessao`; `evento` é o `eventID` do Lead do pixel;
+- decide pelo status HTTP: o `429` do middleware tem outro corpo;
+- só recebe o número da vendedora e o link do grupo na resposta do `concluir`.
+
 ## HANDOFF → Frontend+UI: venda que casou pelo e-mail (PR 11 do chat do site)
 
 Banco/API entregou o casamento do pedido com o cadastro também pelo e-mail (hash do chat contra o `em` do
