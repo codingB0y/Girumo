@@ -355,7 +355,7 @@ export async function POST(req: NextRequest, { params }: Params) {
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import React, { useState } from "react";
 
 /** Liberação do Chat do site por loja. `enabled === null`: a leitura falhou. */
 export function TenantChat({ tenantId, enabled }: { tenantId: string; enabled: boolean | null }) {
@@ -2995,6 +2995,7 @@ export function useEditorDoChat(id: string): EditorDoChat {
 // apps/web/src/components/painel/chat/abas.tsx
 "use client";
 
+import React from "react";
 import { ABAS_DO_CHAT, type AbaDoChat } from "@/lib/chat/painel";
 import { cn } from "@/lib/utils";
 
@@ -3056,6 +3057,7 @@ export function AbaEmBreve({ titulo, texto }: { titulo: string; texto: string })
 // apps/web/src/components/painel/chat/aba-roteiro.tsx
 "use client";
 
+import React from "react";
 import { AbaEmBreve, type PropsDaAba } from "./abas";
 
 /** Roteiro: o PR 8 troca este arquivo pelo editor em lista. */
@@ -3069,6 +3071,7 @@ export function AbaRoteiro({ editor }: PropsDaAba) {
 // apps/web/src/components/painel/chat/aba-aparencia.tsx
 "use client";
 
+import React from "react";
 import { AbaEmBreve, type PropsDaAba } from "./abas";
 
 /** Aparência: o PR 9 troca este arquivo. */
@@ -3082,6 +3085,7 @@ export function AbaAparencia({ editor }: PropsDaAba) {
 // apps/web/src/components/painel/chat/aba-instalar.tsx
 "use client";
 
+import React from "react";
 import { AbaEmBreve, type PropsDaAba } from "./abas";
 
 /** Instalar: o PR 9 troca este arquivo. */
@@ -3095,6 +3099,7 @@ export function AbaInstalar({ editor }: PropsDaAba) {
 // apps/web/src/components/painel/chat/aba-conversas.tsx
 "use client";
 
+import React from "react";
 import { AbaEmBreve, type PropsDaAba } from "./abas";
 
 /** Conversas: o PR 10 troca este arquivo. */
@@ -3664,7 +3669,7 @@ Rodar `src/components/painel/chat/chats.test.ts` e `src/lib/painel-nav.test.ts`.
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 
 import { ErroDeCarga } from "@/components/painel/erro-de-carga";
 import { useToast } from "@/components/toast";

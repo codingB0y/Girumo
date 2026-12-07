@@ -2004,7 +2004,7 @@ Rodar `src/components/painel/chat/aba-roteiro.test.ts`. Expected: FAIL, `noDoErr
 // apps/web/src/components/painel/chat/roteiro-blocos.tsx
 "use client";
 
-import { useState } from "react";
+import React, { useState } from "react";
 
 import {
   adicionarOpcao,
@@ -2350,7 +2350,7 @@ export function ListaDeBlocos({
 // apps/web/src/components/painel/chat/roteiro-finais.tsx
 "use client";
 
-import { useState } from "react";
+import React, { useState } from "react";
 
 import { editarFim, fimEmUso, novoFim, removerFim, textoDasRegras, tirarRegra, type ListaDoRoteiro } from "@/lib/chat/lista";
 import { LIMITES } from "@/lib/chat/schema";
@@ -2564,6 +2564,7 @@ export function FinaisDoRoteiro({
 // apps/web/src/components/painel/chat/roteiro-lateral.tsx
 "use client";
 
+import React from "react";
 import { resumoDaLista, ROTULO_DO_CAMPO, type ListaDoRoteiro } from "@/lib/chat/lista";
 import type { Aparencia, Pendencia, TipoDeCampo } from "@/lib/chat/tipos";
 import { cn } from "@/lib/utils";
@@ -2737,7 +2738,7 @@ Trocar o conteúdo inteiro de `apps/web/src/components/painel/chat/aba-roteiro.t
 // apps/web/src/components/painel/chat/aba-roteiro.tsx
 "use client";
 
-import { useState } from "react";
+import React, { useState } from "react";
 
 import { NOME_MAX } from "@/lib/chat/painel";
 import { paraLista, tirarRegra } from "@/lib/chat/lista";
@@ -2927,7 +2928,7 @@ Rodar `src/components/painel/chat/editor.test.ts`. Expected: FAIL no teste novo 
 // apps/web/src/components/painel/chat/publicar.tsx
 "use client";
 
-import { useState } from "react";
+import React, { useState } from "react";
 
 import { useToast } from "@/components/toast";
 import { TEXTO_DO_ERRO_DO_CHAT } from "@/lib/chat/painel";
