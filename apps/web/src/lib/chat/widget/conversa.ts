@@ -111,6 +111,8 @@ function iniciar(): void {
   // --- O que a visita já fez ------------------------------------------------------------------
   const guardado = lerConversa(sessao, dados.chat, dados.versao);
   let estado: Estado;
+  /** Só a falha de rede, 429 ou 5xx vale repetir; 413, 409 e 404 dariam o mesmo erro de novo. */
+  let podeRepetir = true;
   if (guardado) {
     estado = comecar(flow, guardado.respostas);
     if (guardado.final && estado.fase === "enviando") estado = { ...estado, fase: "qualificado", final: guardado.final };
@@ -215,7 +217,7 @@ function iniciar(): void {
       final: estado.final,
       retorno: estado.retorno,
       saida: fim && fim.result === "desqualificado" && fim.exit ? fim.exit : null,
-      podeTentar: !!fim && fim.result === "qualificado",
+      podeTentar: podeRepetir && !!fim && fim.result === "qualificado",
     };
   }
 
@@ -241,6 +243,7 @@ function iniciar(): void {
     const pedido: Respostas = estado.respostas;
     const c = await canal.concluir(pedido);
     if (estado.respostas !== pedido) return; // a visita recomeçou no meio
+    podeRepetir = c.tipo === "tentar";
     mudar(concluido(flow, estado, c), false);
     const final = estado.final;
     if (estado.fase !== "qualificado" || !final) return;
