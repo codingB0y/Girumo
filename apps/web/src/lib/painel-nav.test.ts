@@ -164,8 +164,8 @@ test("Instagram fica em Lotar, logo depois de Campanhas, e só aparece com a lib
   const instagram = NAV_ALL.find((i) => i.href === "/painel/instagram") as NavItem;
   assert.equal(instagram.requer, "instagram");
   assert.equal(liberado(instagram, null), false, "sem resposta ainda, esconde em vez de piscar");
-  assert.equal(liberado(instagram, { instagram: false, recuperar: false, rastreio: false }), false);
-  assert.equal(liberado(instagram, { instagram: true, recuperar: false, rastreio: false }), true);
+  assert.equal(liberado(instagram, { instagram: false, recuperar: false, rastreio: false, chat: false }), false);
+  assert.equal(liberado(instagram, { instagram: true, recuperar: false, rastreio: false, chat: false }), true);
   const campanhas = NAV_ALL.find((i) => i.href === "/painel/campanhas") as NavItem;
   assert.equal(liberado(campanhas, null), true, "item sem liberação aparece sempre");
 });
@@ -176,7 +176,7 @@ const DONO: Acesso = { role: "owner", modules: [] };
 const OPERADOR: Acesso = { role: "operator", modules: [] };
 const VENDEDORA: Acesso = { role: "seller", modules: [] };
 const VENDEDORA_POSTA: Acesso = { role: "seller", modules: ["postar"] };
-const COM_INSTAGRAM = { instagram: true, recuperar: false, rastreio: false };
+const COM_INSTAGRAM = { instagram: true, recuperar: false, rastreio: false, chat: false };
 
 const item = (href: string) => NAV_ALL.find((i) => i.href === href) as NavItem;
 const visiveis = (acesso: Acesso | null) =>
@@ -196,7 +196,7 @@ test("dono e operador veem o menu de antes, sem Vendas", () => {
       visiveis(acesso),
       NAV_ALL.filter((i) => i.href !== "/painel/vendas" && i.href !== "/painel/vendas/entregas").map((i) => i.href),
     );
-    assert.equal(visivelNoMenu(item("/painel/instagram"), acesso, { instagram: false, recuperar: false, rastreio: false }), false);
+    assert.equal(visivelNoMenu(item("/painel/instagram"), acesso, { instagram: false, recuperar: false, rastreio: false, chat: false }), false);
   }
 });
 
@@ -223,7 +223,7 @@ test("Postar segue Disparos", () => {
 test("barra de cima: o dono vê os seis do dia (e o Instagram no fim, se ligado); a vendedora, só o que é dela", () => {
   const seis = NAV_BARRA_DESKTOP.map((i) => i.href);
   assert.deepEqual(itensDaBarra(DONO, COM_INSTAGRAM).map((i) => i.href), [...seis, "/painel/instagram"]);
-  assert.deepEqual(itensDaBarra(DONO, { instagram: false, recuperar: false, rastreio: false }).map((i) => i.href), seis);
+  assert.deepEqual(itensDaBarra(DONO, { instagram: false, recuperar: false, rastreio: false, chat: false }).map((i) => i.href), seis);
   assert.deepEqual(itensDaBarra(VENDEDORA, null).map((i) => i.href), ["/painel/vendas"]);
   assert.deepEqual(itensDaBarra(VENDEDORA_POSTA, null).map((i) => i.href), ["/painel/vendas", "/painel/disparos"]);
 });
@@ -275,11 +275,11 @@ test("Link da bio fica em Lotar logo depois de Páginas, fora das barras, e a ve
 
 test("item com permissao: só papel que a tem, e só com a liberação ligada", () => {
   const entregas: NavItem = { href: "/x", label: "X", icon: Link2, grupo: "vender", requer: "rastreio", permissao: "settings:connection" };
-  const ligado = { instagram: false, recuperar: false, rastreio: true };
+  const ligado = { instagram: false, recuperar: false, rastreio: true, chat: false };
   const admin: Acesso = { role: "admin", modules: [] };
   assert.equal(visivelNoMenu(entregas, DONO, ligado), true);
   assert.equal(visivelNoMenu(entregas, admin, ligado), true);
-  assert.equal(visivelNoMenu(entregas, DONO, { instagram: false, recuperar: false, rastreio: false }), false);
+  assert.equal(visivelNoMenu(entregas, DONO, { instagram: false, recuperar: false, rastreio: false, chat: false }), false);
   assert.equal(visivelNoMenu(entregas, OPERADOR, ligado), false);
   assert.equal(visivelNoMenu(entregas, VENDEDORA, ligado), false);
   assert.equal(visivelNoMenu(entregas, VENDEDORA_POSTA, ligado), false);
@@ -294,11 +294,11 @@ test("Entregas: logo depois de Vendas, em Vender, só dono e admin com o Rastrei
   assert.equal(entregas.permissao, "settings:connection");
   const hrefs = NAV_ALL.map((i) => i.href);
   assert.equal(hrefs.indexOf("/painel/vendas/entregas"), hrefs.indexOf("/painel/vendas") + 1);
-  const ligado = { instagram: false, recuperar: false, rastreio: true };
+  const ligado = { instagram: false, recuperar: false, rastreio: true, chat: false };
   const admin: Acesso = { role: "admin", modules: [] };
   for (const a of [DONO, admin]) assert.equal(visivelNoMenu(entregas, a, ligado), true);
   for (const a of [OPERADOR, VENDEDORA, VENDEDORA_POSTA, null]) assert.equal(visivelNoMenu(entregas, a, ligado), false);
-  assert.equal(visivelNoMenu(entregas, DONO, { instagram: false, recuperar: false, rastreio: false }), false);
+  assert.equal(visivelNoMenu(entregas, DONO, { instagram: false, recuperar: false, rastreio: false, chat: false }), false);
   for (const barra of [NAV_BARRA_DESKTOP, NAV_BARRA_COM_RECUPERAR, NAV_BARRA_ESQUERDA, NAV_BARRA_DIREITA, NAV_MOBILE_PRIMARY]) {
     assert.ok(!barra.some((i) => i.href === "/painel/vendas/entregas"));
   }
@@ -308,7 +308,7 @@ test("Entregas: logo depois de Vendas, em Vender, só dono e admin com o Rastrei
 
 // --- Recuperar (spec 2026-10-29): item com oferta, barra de 7 e a linha do Mais ---
 
-const COM_RECUPERAR = { instagram: false, recuperar: true, rastreio: false };
+const COM_RECUPERAR = { instagram: false, recuperar: true, rastreio: false, chat: false };
 const VENDEDORA_RECUPERA: Acesso = { role: "seller", modules: ["recuperar"] };
 
 test("Recuperar: em Vender, do módulo recuperar, com oferta, fora das barras fixas", () => {
@@ -321,7 +321,7 @@ test("Recuperar: em Vender, do módulo recuperar, com oferta, fora das barras fi
 test("Recuperar: dono, admin e operador veem no Mais mesmo desligado; a barra só traz ligado, depois do Relâmpago", () => {
   for (const acesso of [DONO, OPERADOR]) {
     assert.ok(visiveis(acesso).includes("/painel/recuperar"));
-    assert.ok(!itensDaBarra(acesso, { instagram: false, recuperar: false, rastreio: false }).some((i) => i.href === "/painel/recuperar"));
+    assert.ok(!itensDaBarra(acesso, { instagram: false, recuperar: false, rastreio: false, chat: false }).some((i) => i.href === "/painel/recuperar"));
     assert.deepEqual(itensDaBarra(acesso, COM_RECUPERAR).map((i) => i.href).slice(3, 6), ["/painel/relampago", "/painel/recuperar", "/painel/grupos"]);
   }
 });
@@ -329,7 +329,7 @@ test("Recuperar: dono, admin e operador veem no Mais mesmo desligado; a barra s�
 test("Recuperar: a vendedora vê só com o módulo E o add-on ligado; sem acesso conhecido, nada", () => {
   const r = item("/painel/recuperar");
   assert.equal(visivelNoMenu(r, VENDEDORA_RECUPERA, COM_RECUPERAR), true);
-  assert.equal(visivelNoMenu(r, VENDEDORA_RECUPERA, { instagram: false, recuperar: false, rastreio: false }), false);
+  assert.equal(visivelNoMenu(r, VENDEDORA_RECUPERA, { instagram: false, recuperar: false, rastreio: false, chat: false }), false);
   assert.equal(visivelNoMenu(r, VENDEDORA_RECUPERA, null), false);
   assert.equal(visivelNoMenu(r, VENDEDORA, COM_RECUPERAR), false);
   assert.equal(visivelNoMenu(r, null, COM_RECUPERAR), false);

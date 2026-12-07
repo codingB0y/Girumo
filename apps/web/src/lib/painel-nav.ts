@@ -53,7 +53,7 @@ import type { RecuperarNaCasca } from "@/lib/painel/casca";
 export type NavGrupo = "vender" | "lotar" | "loja";
 
 /** Add-ons: o item só aparece pra loja com a liberação ligada. */
-export type Liberacao = "instagram" | "recuperar" | "rastreio";
+export type Liberacao = "instagram" | "recuperar" | "rastreio" | "chat";
 export type Liberacoes = Record<Liberacao, boolean>;
 
 export const NAV_GRUPOS_ORDEM: NavGrupo[] = ["vender", "lotar", "loja"];
