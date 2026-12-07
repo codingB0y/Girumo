@@ -3,9 +3,9 @@ import { MAIN_OUTS, outsOf, type FlowDef, type FlowNode, type FlowOut } from "./
 
 export type Ramo = {
   out: FlowOut;
-  /** O bloco em que o desvio chega, com os próprios desvios; `null` = "Parou aqui" ou volta. */
+  /** O bloco em que o desvio chega, com os próprios desvios; `null` = "Parou aqui" ou bloco que já aparece. */
   alvo: Passo | null;
-  /** Id de um bloco da trilha para onde o desvio volta (ciclo). */
+  /** Id de um bloco que já aparece na trilha ou em outro desvio (ciclo, ou dois caminhos no mesmo bloco). */
   volta: string | null;
 };
 
@@ -24,7 +24,8 @@ function saidaPrincipal(node: FlowNode): FlowOut | null {
 /**
  * A visão "Passo a passo": a trilha principal segue `next`, `replied`, `yes`,
  * `clicked` (nessa preferência); as outras saídas viram desvios pendurados no
- * passo. O mesmo grafo alimenta o mapa (`layout.ts`).
+ * passo. Cada bloco aparece uma vez: aberto por caminho, um quiz (3 botões para a
+ * mesma próxima pergunta) triplicaria a cada pergunta. O mesmo grafo alimenta o mapa (`layout.ts`).
  */
 export function linearize(def: FlowDef): Passo[] {
   const start = triggerOf(def);
@@ -38,6 +39,7 @@ export function linearize(def: FlowDef): Passo[] {
     const proximoId: string | null = principal ? targetOf(def, atual.id, principal) : null;
     atual = proximoId ? nodeById(def, proximoId) : undefined;
   }
+  const jaAparece = new Set(naTrilha);
   return principais.map((node) => {
     const principal = saidaPrincipal(node);
     return {
@@ -45,21 +47,22 @@ export function linearize(def: FlowDef): Passo[] {
       proximo: principal ? { out: principal, to: targetOf(def, node.id, principal) } : null,
       ramos: outsOf(node)
         .filter((out) => out !== principal)
-        .map((out) => ramo(def, node.id, out, naTrilha, new Set())),
+        .map((out) => ramo(def, node.id, out, jaAparece)),
     };
   });
 }
 
-function ramo(def: FlowDef, from: string, out: FlowOut, naTrilha: Set<string>, visitados: Set<string>): Ramo {
+/** `jaAparece` é acumulado de propósito entre todos os desvios da trilha. */
+function ramo(def: FlowDef, from: string, out: FlowOut, jaAparece: Set<string>): Ramo {
   const alvoId = targetOf(def, from, out);
   if (!alvoId) return { out, alvo: null, volta: null };
-  if (naTrilha.has(alvoId) || visitados.has(alvoId)) return { out, alvo: null, volta: alvoId };
+  if (jaAparece.has(alvoId)) return { out, alvo: null, volta: alvoId };
   const node = nodeById(def, alvoId);
   if (!node) return { out, alvo: null, volta: null };
-  const vistos = new Set(visitados).add(alvoId);
+  jaAparece.add(alvoId);
   return {
     out,
     volta: null,
-    alvo: { node, proximo: null, ramos: outsOf(node).map((o) => ramo(def, node.id, o, naTrilha, vistos)) },
+    alvo: { node, proximo: null, ramos: outsOf(node).map((o) => ramo(def, node.id, o, jaAparece)) },
   };
 }

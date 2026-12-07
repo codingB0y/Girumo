@@ -166,6 +166,6 @@ export const MAX_BUTTON_LABEL = 20;
 export const MAX_KEYWORDS = 10;
 export const MAX_KEYWORD_LENGTH = 40;
 export const MAX_PUBLIC_REPLY = 300;
-export const MAX_NODES = 20;
+export const MAX_NODES = 40;
 /** Uma pergunta cheia tem 13 escolhas + `other` + `timeout`. */
 export const MAX_EDGES = MAX_NODES * (MAX_CHOICES + 2);

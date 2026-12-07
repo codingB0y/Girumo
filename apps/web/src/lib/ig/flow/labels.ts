@@ -60,6 +60,14 @@ export function resumoDoBloco(node: FlowNode): string {
   }
 }
 
+const MAX_NOME = 40;
+
+/** Título e o começo do conteúdo, para apontar um bloco entre vários do mesmo tipo. */
+export function nomeDoBloco(node: FlowNode): string {
+  const resumo = [...resumoDoBloco(node).replace(/\s+/g, " ").trim()];
+  return `${tituloDoBloco(node)}: ${resumo.length > MAX_NOME ? `${resumo.slice(0, MAX_NOME).join("").trimEnd()}…` : resumo.join("")}`;
+}
+
 /** O texto da escolha (ou do valor do Se…) que a saída `v<i>` representa. */
 function rotuloDaEscolha(i: number, node: FlowNode): string {
   const lista = node.type === "message" ? node.choices : node.type === "condition" ? node.values : undefined;
