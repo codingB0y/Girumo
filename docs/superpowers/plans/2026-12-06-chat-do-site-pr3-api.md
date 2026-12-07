@@ -698,8 +698,8 @@ export function esquecerChat(publicId: string): void {
 **Files:** Create `apps/web/src/lib/stores/chat-sessions.ts`, `apps/web/src/lib/stores/chat-sessions.test.ts`.
 
 **Interfaces:**
-- Consumes: tabela `chat_sessions` e RPC `public.chat_concluir(p_tenant, p_sessao, p_whatsapp, p_email_hash, p_campos, p_respostas, p_preenchidos, p_fim, p_etiqueta, p_codigo, p_tracked_link) returns table (capture_id uuid, novo boolean)` (PR 1); tipo `OrigemDaVisita` (PR 2).
-- Produces: `SessaoDoChat`, `abrirSessao`, `lerSessao`, `registrarPasso`, `marcarEvento`, `concluirSessao` (assinaturas do índice) e, a mais, `class ErroDeConclusao extends Error { motivo: "sessao_desqualificada" | "sessao_nao_encontrada" }` (as duas recusas da RPC, para a rota responder 200 ou 404 em vez de 500).
+- Consumes: tabela `chat_sessions` (com o default de `event_id` e sem trigger de `updated_at`) e RPC `public.chat_concluir(p_tenant, p_sessao, p_whatsapp, p_email_hash, p_campos, p_respostas, p_preenchidos, p_fim, p_etiqueta, p_codigo, p_tracked_link) returns table (capture_id uuid, novo boolean)`, que recusa com `sessao_nao_encontrada`, `sessao_desqualificada` ou `whatsapp_invalido` (PR 1, "Interface com os outros PRs"); tipo `OrigemDaVisita` (PR 2).
+- Produces: `SessaoDoChat`, `abrirSessao`, `lerSessao`, `registrarPasso`, `marcarEvento`, `concluirSessao` (assinaturas do índice) e, a mais, `class ErroDeConclusao extends Error { motivo: "sessao_desqualificada" | "sessao_nao_encontrada" | "whatsapp_invalido" }` (as três recusas da RPC, para a rota responder 200, 404 ou 422 em vez de 500). `concluirSessao` devolve `{ captureId: string | null; novo: boolean }`: `captureId` vem nulo, com `novo = false`, quando o cadastro foi apagado depois da conclusão.
 
 - [ ] **Step 1: Teste que falha** — `apps/web/src/lib/stores/chat-sessions.test.ts`:
 
@@ -753,7 +753,6 @@ beforeEach(() => {
 
 const filtros = (url: URL) => Object.fromEntries([...url.searchParams].filter(([chave]) => chave !== "select"));
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const SESSAO = "0b9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d";
 
 const ORIGEM: OrigemDaVisita = {
@@ -788,8 +787,10 @@ const LINHA = {
   fbp: ORIGEM.fbp,
 };
 
-test("abrirSessao grava a loja, a versão, a origem e um event_id novo; nenhum valor de campo", async () => {
-  responder = () => ({ status: 201, corpo: { id: SESSAO } });
+const EVENTO = "5f0c1e2d-3b4a-4c5d-8e6f-7a8b9c0d1e2f";
+
+test("abrirSessao grava a loja, a versão e a origem, e lê de volta o event_id que o banco gerou; nenhum valor de campo", async () => {
+  responder = () => ({ status: 201, corpo: { id: SESSAO, event_id: EVENTO } });
 
   const aberta = await abrirSessao({
     tenantId: "loja-a",
@@ -806,10 +807,11 @@ test("abrirSessao grava a loja, a versão, a origem e um event_id novo; nenhum v
     site: "https://loja-exemplo.com.br",
   });
 
-  assert.equal(aberta.id, SESSAO);
-  assert.match(aberta.eventId, UUID);
+  assert.deepEqual(aberta, { id: SESSAO, eventId: EVENTO });
   const [{ metodo, url, corpo }] = chamadas;
   assert.deepEqual([metodo, url.pathname], ["POST", "/rest/v1/chat_sessions"]);
+  assert.equal(url.searchParams.get("select"), "id,event_id");
+  // Sem `event_id` no corpo: quem gera é o default da coluna.
   assert.deepEqual(corpo, {
     tenant_id: "loja-a",
     flow_id: "chat-1",
@@ -834,13 +836,12 @@ test("abrirSessao grava a loja, a versão, a origem e um event_id novo; nenhum v
     fbc: ORIGEM.fbc,
     fbp: ORIGEM.fbp,
     embed_origin: "https://loja-exemplo.com.br",
-    event_id: aberta.eventId,
     ended_at: null,
   });
 });
 
 test("abrirSessao já desqualificada fecha a conversa com o motivo", async () => {
-  responder = () => ({ status: 201, corpo: { id: SESSAO } });
+  responder = () => ({ status: 201, corpo: { id: SESSAO, event_id: EVENTO } });
   await abrirSessao({
     tenantId: "loja-a", flowId: "chat-1", versao: 3, estado: "desqualificado", escolhas: { p1: "casa" }, preenchidos: [],
     ultimoNo: "f2", fim: "f2", motivo: "Só pra família", contexto: null, origem: ORIGEM, site: null,
@@ -898,7 +899,9 @@ test("marcarEvento: uma coluna por evento, só se ainda nula, só em sessão qua
     const [{ metodo, url, corpo }] = chamadas;
     assert.equal(metodo, "PATCH");
     assert.deepEqual(filtros(url), { tenant_id: "eq.loja-a", id: `eq.${SESSAO}`, status: "eq.qualificado", [colunas[evento]]: "is.null" });
-    assert.deepEqual(Object.keys(corpo as object), [colunas[evento]]);
+    // Sem trigger no banco: o carimbo leva `updated_at` junto, e mais nada.
+    assert.deepEqual(Object.keys(corpo as object).sort(), [colunas[evento], "updated_at"].sort());
+    assert.equal((corpo as Record<string, string>)[colunas[evento]], (corpo as Record<string, string>).updated_at);
   }
 });
 
@@ -935,6 +938,10 @@ test("concluirSessao chama a RPC com a loja e devolve o cadastro (linha única d
 
   responder = () => ({ status: 200, corpo: [{ capture_id: "cad-1", novo: false }] });
   assert.deepEqual(await concluirSessao("loja-a", SESSAO, CONCLUSAO), { captureId: "cad-1", novo: false });
+
+  // Cadastro apagado depois da conclusão (FK `on delete set null`): a RPC devolve nulo e não recria.
+  responder = () => ({ status: 200, corpo: [{ capture_id: null, novo: false }] });
+  assert.deepEqual(await concluirSessao("loja-a", SESSAO, CONCLUSAO), { captureId: null, novo: false });
 });
 
 test("concluirSessao: as recusas da RPC viram ErroDeConclusao; o resto sobe como erro comum", async () => {
@@ -946,11 +953,14 @@ test("concluirSessao: as recusas da RPC viram ErroDeConclusao; o resto sobe como
   responder = erro("sessao_nao_encontrada");
   await assert.rejects(() => concluirSessao("loja-b", SESSAO, CONCLUSAO), (e: unknown) => e instanceof ErroDeConclusao && e.motivo === "sessao_nao_encontrada");
 
+  responder = erro("whatsapp_invalido");
+  await assert.rejects(() => concluirSessao("loja-a", SESSAO, CONCLUSAO), (e: unknown) => e instanceof ErroDeConclusao && e.motivo === "whatsapp_invalido");
+
   responder = erro("deadlock detected");
   await assert.rejects(() => concluirSessao("loja-a", SESSAO, CONCLUSAO), (e: unknown) => !(e instanceof ErroDeConclusao) && /deadlock/.test((e as Error).message));
 
   responder = () => ({ status: 200, corpo: [] });
-  await assert.rejects(() => concluirSessao("loja-a", SESSAO, CONCLUSAO), /não devolveu o cadastro/);
+  await assert.rejects(() => concluirSessao("loja-a", SESSAO, CONCLUSAO), /não devolveu linha/);
 });
 ```
 
@@ -960,8 +970,6 @@ test("concluirSessao: as recusas da RPC viram ErroDeConclusao; o resto sobe como
 
 ```ts
 import "server-only";
-
-import { randomUUID } from "node:crypto";
 
 import type { OrigemDaVisita } from "@/lib/chat/tipos";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
@@ -1014,10 +1022,17 @@ type Linha = {
   fbp: string | null;
 };
 
-/** A RPC recusou: a sessão fechou desqualificada entre a leitura e a gravação, ou sumiu. */
+/** Os três nomes que a RPC `chat_concluir` levanta (PostgREST `P0001`, nome em `message`). */
+const RECUSAS = ["sessao_desqualificada", "sessao_nao_encontrada", "whatsapp_invalido"] as const;
+type Recusa = (typeof RECUSAS)[number];
+
+/**
+ * A RPC recusou: a sessão fechou desqualificada entre a leitura e a gravação, sumiu, ou o número não dá
+ * chave de telefone (`public.phone_key`). A rota responde 200, 404 ou 422 em vez de 500.
+ */
 export class ErroDeConclusao extends Error {
-  readonly motivo: "sessao_desqualificada" | "sessao_nao_encontrada";
-  constructor(motivo: "sessao_desqualificada" | "sessao_nao_encontrada") {
+  readonly motivo: Recusa;
+  constructor(motivo: Recusa) {
     super(motivo);
     this.motivo = motivo;
   }
@@ -1045,7 +1060,10 @@ function paraSessao(l: Linha): SessaoDoChat {
   };
 }
 
-/** A sessão nasce na primeira resposta. O `event_id` é gerado aqui e é o mesmo do pixel e do CAPI. */
+/**
+ * A sessão nasce na primeira resposta. O `event_id` nasce no banco (default da coluna, PR 1) e é lido de
+ * volta: é o mesmo do pixel, do CAPI e do cadastro.
+ */
 export async function abrirSessao(n: {
   tenantId: string;
   flowId: string;
@@ -1060,7 +1078,6 @@ export async function abrirSessao(n: {
   origem: OrigemDaVisita;
   site: string | null;
 }): Promise<{ id: string; eventId: string }> {
-  const eventId = randomUUID();
   const { data, error } = await getSupabaseAdmin()
     .from(SESSOES)
     .insert({
@@ -1087,13 +1104,13 @@ export async function abrirSessao(n: {
       fbc: n.origem.fbc,
       fbp: n.origem.fbp,
       embed_origin: n.site,
-      event_id: eventId,
       ended_at: n.estado === "desqualificado" ? new Date().toISOString() : null,
     })
-    .select("id")
+    .select("id, event_id")
     .single();
   if (error) throw new Error(error.message);
-  return { id: (data as { id: string }).id, eventId };
+  const nova = data as { id: string; event_id: string };
+  return { id: nova.id, eventId: nova.event_id };
 }
 
 /** Entra pelo id da sessão (uuid que só a visita conhece) e devolve a loja. */
@@ -1143,9 +1160,11 @@ const COLUNA_DO_EVENTO = { whatsapp: "whatsapp_clicked_at", pixel: "pixel_fired_
 /** Carimba uma vez só (a coluna ainda nula) e só em sessão qualificada: os três eventos vêm depois do fim. */
 export async function marcarEvento(tenantId: string, id: string, evento: "whatsapp" | "pixel" | "capi"): Promise<void> {
   const coluna = COLUNA_DO_EVENTO[evento];
+  // Sem trigger de `updated_at` no banco: a store grava em todo update.
+  const agora = new Date().toISOString();
   const { error } = await getSupabaseAdmin()
     .from(SESSOES)
-    .update({ [coluna]: new Date().toISOString() })
+    .update({ [coluna]: agora, updated_at: agora })
     .eq("tenant_id", tenantId)
     .eq("id", id)
     .eq("status", "qualificado")
@@ -1171,7 +1190,7 @@ export async function concluirSessao(
     codigo: string | null;
     trackedLinkId: string | null;
   },
-): Promise<{ captureId: string; novo: boolean }> {
+): Promise<{ captureId: string | null; novo: boolean }> {
   const { data, error } = await getSupabaseAdmin().rpc("chat_concluir", {
     p_tenant: tenantId,
     p_sessao: id,
@@ -1186,14 +1205,15 @@ export async function concluirSessao(
     p_tracked_link: d.trackedLinkId,
   });
   if (error) {
-    if (error.message.includes("sessao_desqualificada")) throw new ErroDeConclusao("sessao_desqualificada");
-    if (error.message.includes("sessao_nao_encontrada")) throw new ErroDeConclusao("sessao_nao_encontrada");
+    const recusa = RECUSAS.find((nome) => error.message.includes(nome));
+    if (recusa) throw new ErroDeConclusao(recusa);
     throw new Error(error.message);
   }
   // `returns table` chega como lista de uma linha.
   const linha = (Array.isArray(data) ? data[0] : data) as { capture_id: string | null; novo: boolean } | null | undefined;
-  if (!linha?.capture_id) throw new Error("chat: a conclusão não devolveu o cadastro");
-  return { captureId: linha.capture_id, novo: linha.novo === true };
+  if (!linha) throw new Error("chat: a conclusão não devolveu linha");
+  // `capture_id` nulo só com `novo = false`: o cadastro foi apagado depois da conclusão (FK `on delete set null`).
+  return { captureId: linha.capture_id ?? null, novo: linha.novo === true };
 }
 ```
 
@@ -2920,6 +2940,12 @@ test("concluir: link de grupo que não é da loja do chat cai em mensagem, e o c
   const [, , , gravado] = d.de("concluirSessao")[0] as [string, string, string, Record<string, unknown>];
   assert.equal(gravado.trackedLinkId, null);
   assert.equal(avisos.mock.callCount(), 1);
+
+  // Destino grupo ainda sem link escolhido (o rascunho aceita vazio): nem consulta o banco.
+  const vazio = paraConcluir({ destino: { tipo: "grupo", trackedLinkId: "" } });
+  const semLink = await lida(await concluir(pedido("concluir", FINAL), vazio.deps));
+  assert.deepEqual(semLink.corpo.destino, { tipo: "mensagem" });
+  assert.deepEqual(vazio.de("linkDoGrupo"), []);
 });
 
 test("concluir: deep link desligado devolve deep null; destino mensagem não devolve link", async (t) => {
@@ -2973,7 +2999,7 @@ test("concluir: erro do Meta ou do agendamento nunca quebra a resposta, e o log 
   ]);
 });
 
-test("concluir: a RPC recusando vira 200 desqualificado ou 404, sem Meta", async () => {
+test("concluir: a RPC recusando vira 200 desqualificado, 404 ou 422 no campo do WhatsApp, sem Meta", async () => {
   const fechou = paraConcluir({}, {
     concluirSessao: async () => {
       throw new ErroDeConclusao("sessao_desqualificada");
@@ -2989,6 +3015,37 @@ test("concluir: a RPC recusando vira 200 desqualificado ou 404, sem Meta", async
   });
   assert.deepEqual(await lida(await concluir(pedido("concluir", FINAL), sumiu.deps)), { status: 404, corpo: { error: "sessao" } });
   assert.deepEqual(sumiu.de("depois"), []);
+
+  // O banco não tirou chave de telefone de um número que a validação aceitou: é erro do campo, não 500.
+  const semChave = paraConcluir({}, {
+    concluirSessao: async () => {
+      throw new ErroDeConclusao("whatsapp_invalido");
+    },
+  });
+  assert.deepEqual(await lida(await concluir(pedido("concluir", FINAL), semChave.deps)), {
+    status: 422,
+    corpo: { error: "campo", no: "zap", motivo: "formato" },
+  });
+  assert.deepEqual(semChave.de("depois"), []);
+});
+
+test("concluir: cadastro apagado depois da conclusão responde como repetido, sem Meta e sem cid", async () => {
+  const apagado = { concluirSessao: async () => ({ captureId: null, novo: false }) };
+  const d = paraConcluir({}, apagado, sessao({ estado: "qualificado" }));
+  const r = await lida(await concluir(pedido("concluir", FINAL), d.deps));
+  assert.equal(r.status, 200);
+  assert.equal(r.corpo.estado, "qualificado");
+  assert.equal(r.corpo.evento, EVENTO);
+  assert.equal((r.corpo.destino as { tipo: string }).tipo, "whatsapp");
+  assert.deepEqual(d.de("depois"), []);
+
+  const grupo = paraConcluir({ destino: { tipo: "grupo", trackedLinkId: LINK } }, {
+    ...apagado,
+    linkDoGrupo: async () => ({ id: LINK, slug: "grupo-vip", dominioAtivo: "links.loja-exemplo.com.br" }),
+  }, sessao({ estado: "qualificado" }));
+  const comGrupo = await lida(await concluir(pedido("concluir", FINAL), grupo.deps));
+  assert.deepEqual(comGrupo.corpo.destino, { tipo: "grupo", https: "https://links.loja-exemplo.com.br/grupo-vip", deep: null });
+  assert.deepEqual(grupo.de("depois"), []);
 });
 
 test("concluir: sessão que não existe é 404; chat pausado ou de outra loja é 404", async () => {
@@ -3113,7 +3170,7 @@ test("concluir: erro do banco vira 500 e o log leva só a rota e o erro", async 
 });
 ```
 
-- [ ] **Step 2: Rodar e ver falhar** — `npx tsx --import ./src/test/server-only-shim.mjs --test "src/lib/chat/api-publica.test.ts"` → FAIL: os 23 testes novos falham com `TypeError: (0 , import_api_publica.concluir) is not a function`; os 31 das Tasks 5 e 6 seguem passando.
+- [ ] **Step 2: Rodar e ver falhar** — `npx tsx --import ./src/test/server-only-shim.mjs --test "src/lib/chat/api-publica.test.ts"` → FAIL: os 24 testes novos falham com `TypeError: (0 , import_api_publica.concluir) is not a function`; os 31 das Tasks 5 e 6 seguem passando.
 
 - [ ] **Step 3: Implementar** — em `apps/web/src/lib/chat/api-publica.ts`, trocar o bloco de imports do topo por este:
 
@@ -3175,6 +3232,8 @@ type Qualificado = {
   fim: NoFim;
   /** E.164, como `validarCampo` devolve. */
   whatsapp: string;
+  /** O nó do campo de WhatsApp: é ele que vai no 422 se o banco recusar o número. */
+  noDoWhatsapp: string;
   /** Só em memória (resumo e Meta). O banco recebe o hash. */
   email: string | null;
   /** O que vai para `site_captures.fields`: nome e textos livres. Do e-mail, só a marca de que veio. */
@@ -3203,6 +3262,7 @@ function fechar(roteiro: ChatFlow, escolhas: Record<string, string>, valores: Re
   const validos: Record<string, string> = {};
   const textos: Record<string, string> = {};
   let whatsapp: string | null = null;
+  let noDoWhatsapp = "";
   let email: string | null = null;
   let nome: string | null = null;
   for (const noId of a.trilha) {
@@ -3211,8 +3271,10 @@ function fechar(roteiro: ChatFlow, escolhas: Record<string, string>, valores: Re
     const conferido = validarCampo(no.field, dados[noId] ?? "");
     if (!conferido.ok) return { tipo: "recusado", resposta: erro("campo", 422, { no: noId, motivo: conferido.motivo }) };
     validos[noId] = conferido.valor;
-    if (no.field === "whatsapp") whatsapp = conferido.valor;
-    else if (no.field === "email") email = conferido.valor;
+    if (no.field === "whatsapp") {
+      whatsapp = conferido.valor;
+      noDoWhatsapp = noId;
+    } else if (no.field === "email") email = conferido.valor;
     else if (no.field === "nome") nome = conferido.valor;
     else textos[noId] = conferido.valor;
   }
@@ -3224,6 +3286,7 @@ function fechar(roteiro: ChatFlow, escolhas: Record<string, string>, valores: Re
     caminho,
     fim: a.no,
     whatsapp,
+    noDoWhatsapp,
     email,
     campos: {
       ...(nome ? { nome } : {}),
@@ -3241,10 +3304,13 @@ type DestinoDaResposta =
 
 type LinkDoGrupo = Awaited<ReturnType<DepsDoChat["linkDoGrupo"]>>;
 
-/** O link do destino `grupo`, procurado com a loja DO CHAT. Destino que não é grupo → `null`. */
+/**
+ * O link do destino `grupo`, procurado com a loja DO CHAT. Destino que não é grupo → `null`. O rascunho
+ * aceita `trackedLinkId` vazio (o lojista escolhe o tipo e preenche depois): sem uuid, nem consulta.
+ */
 async function linkDoDestino(chat: ChatPublicado, deps: DepsDoChat): Promise<LinkDoGrupo> {
   const d = chat.ajustes.destino;
-  return d.tipo === "grupo" ? deps.linkDoGrupo(chat.tenantId, d.trackedLinkId) : null;
+  return d.tipo === "grupo" && UUID.test(d.trackedLinkId) ? deps.linkDoGrupo(chat.tenantId, d.trackedLinkId) : null;
 }
 
 /**
@@ -3264,7 +3330,8 @@ function destinoDaResposta(chat: ChatPublicado, resumo: Resumo, link: LinkDoGrup
     if (link) {
       // O mesmo link que o cadastro do site devolve: domínio da loja se ativo, `cid` para o /r/ amarrar o clique.
       const url = new URL(redirectDoCadastro({ dominioAtivo: link.dominioAtivo, slug: link.slug, captureId: captureId ?? SESSAO_DE_TESTE }));
-      if (!captureId) url.searchParams.delete("cid"); // teste: não há cadastro
+      // Sem cadastro para amarrar ao clique: teste, ou cadastro apagado depois da conclusão.
+      if (!captureId) url.searchParams.delete("cid");
       return { tipo: "grupo", https: url.toString(), deep: null };
     }
     console.warn(`[chat] ${chat.tenantId}: chat ${chat.id} com link de grupo que não é desta loja`);
@@ -3314,7 +3381,7 @@ async function concluirTeste(c: z.infer<typeof corpoDoConcluir>, deps: DepsDoCha
 /**
  * O único pedido com dado pessoal. Refaz o caminho com os valores; só o fim qualificado vira cadastro
  * (RPC `chat_concluir`), devolve o destino e agenda o Lead. Repetir devolve a mesma resposta: a RPC
- * devolve o mesmo cadastro com `novo = false` e o Meta não é chamado de novo.
+ * devolve o mesmo cadastro com `novo = false` (ou nulo, se ele foi apagado) e o Meta não é chamado de novo.
  */
 export async function concluir(req: Request, deps: DepsDoChat = DEPS): Promise<Response> {
   const barrado = barrar(req, deps);
@@ -3354,7 +3421,7 @@ export async function concluir(req: Request, deps: DepsDoChat = DEPS): Promise<R
     }
 
     const link = await linkDoDestino(chat, deps);
-    let gravado: { captureId: string; novo: boolean };
+    let gravado: { captureId: string | null; novo: boolean };
     try {
       gravado = await deps.concluirSessao(s.tenantId, s.id, {
         whatsapp: f.whatsapp,
@@ -3370,7 +3437,10 @@ export async function concluir(req: Request, deps: DepsDoChat = DEPS): Promise<R
     } catch (e) {
       if (!(e instanceof ErroDeConclusao)) throw e;
       // A sessão fechou desqualificada (ou sumiu) entre a leitura e a gravação.
-      return e.motivo === "sessao_desqualificada" ? resposta({ estado: "desqualificado" }) : erro("sessao", 404);
+      if (e.motivo === "sessao_desqualificada") return resposta({ estado: "desqualificado" });
+      if (e.motivo === "sessao_nao_encontrada") return erro("sessao", 404);
+      // `whatsapp_invalido`: o banco não tirou chave de telefone de um número que `validarCampo` aceitou.
+      return erro("campo", 422, { no: f.noDoWhatsapp, motivo: "formato" });
     }
 
     // Lead no Meta: só no primeiro concluir (quem diz é a RPC) e só depois da resposta. IP e user-agent
@@ -3402,6 +3472,497 @@ export async function concluir(req: Request, deps: DepsDoChat = DEPS): Promise<R
 }
 ```
 
-- [ ] **Step 4: Rodar e ver passar** — o comando do Step 2 → PASS, 54 testes. Se um `deepEqual` de `whatsapp`, `resumo` ou `destino` falhar, a diferença está em como `validarCampo`, `montarResumo` ou `whatsappSendLinks` do PR 2 se comportam com estes dados: ler a mensagem antes de mexer na rota.
-- [ ] **Step 5: Conferir que os testes mordem** — tirar `gravado.novo &&` da condição do Lead e rodar de novo → FAIL em "concluir: repetido devolve a mesma resposta e não chama o Meta de novo". Desfazer, rodar → PASS, 54 testes.
+- [ ] **Step 4: Rodar e ver passar** — o comando do Step 2 → PASS, 55 testes. Se um `deepEqual` de `whatsapp`, `resumo` ou `destino` falhar, a diferença está em como `validarCampo`, `montarResumo` ou `whatsappSendLinks` do PR 2 se comportam com estes dados: ler a mensagem antes de mexer na rota.
+- [ ] **Step 5: Conferir que os testes mordem** — tirar `gravado.novo &&` da condição do Lead e rodar de novo → FAIL em "concluir: repetido devolve a mesma resposta e não chama o Meta de novo". Desfazer, rodar → PASS, 55 testes.
 - [ ] **Step 6: Commit** — `git add apps/web/src/lib/chat/api-publica.ts apps/web/src/lib/chat/api-publica.test.ts`; `git commit -m "feat(chat): conclude qualified sessions into site captures with a server-side Lead"`.
+
+
+### Task 8: As três rotas, a política de acesso e os tetos por IP
+
+**Files:** Create `apps/web/src/app/api/chat/sessao/route.ts`, `apps/web/src/app/api/chat/passo/route.ts`, `apps/web/src/app/api/chat/concluir/route.ts`, `apps/web/src/app/api/chat/rotas.test.ts`. Modify `apps/web/src/lib/security/request-access-policy.ts`, `apps/web/src/lib/security/request-access-policy.test.ts`, `apps/web/src/middleware.ts`.
+
+**Interfaces:**
+- Consumes: `abrir`, `passo`, `concluir` (Tasks 5 a 7); `classifyRequest` e o teste estrutural de `request-access-policy.test.ts`; `RATE_LIMITS` do middleware.
+- Produces: `POST /api/chat/sessao`, `POST /api/chat/passo`, `POST /api/chat/concluir`, sem sessão, com teto por IP no middleware. Nenhum outro método e nenhum outro caminho de `/api/chat/` fica aberto.
+
+Antes de escrever as rotas: se `apps/web/node_modules/next/dist/docs/` existir no checkout, ler o guia de route handlers. No Next 15.5.24 deste repo a pasta não existe; a referência é a rota vizinha `apps/web/src/app/api/integracoes/cadastro/route.ts` e a assinatura de `after` em `apps/web/node_modules/next/dist/server/after/after.d.ts`.
+
+A ordem dos passos mostra o porquê da entrada em `RATE_LIMITS`: com a política aberta e sem o teto, o teste estrutural que já existe fica vermelho.
+
+- [ ] **Step 1: Teste da política que falha** — em `apps/web/src/lib/security/request-access-policy.test.ts`, logo antes da linha `// --- Estrutural: rota sem sessão com teto precisa do teto ------------------------------`, acrescentar (com uma linha em branco depois):
+
+```ts
+test("as três rotas do chat do site entram sem sessão e com teto, só no POST e só no path exato", () => {
+  for (const rota of ["sessao", "passo", "concluir"]) {
+    assert.equal(classifyRequest(`/api/chat/${rota}`, "POST"), "public-rate-limited");
+    assert.equal(classifyRequest(`/api/chat/${rota}`, "GET"), "user");
+    assert.equal(classifyRequest(`/api/chat/${rota}`, "DELETE"), "user");
+    assert.equal(classifyRequest(`/api/chat/${rota}/outra`, "POST"), "user");
+  }
+  // O prefixo NÃO abre a família: rota nova em /api/chat/ nasce atrás do gate de sessão.
+  assert.equal(classifyRequest("/api/chat", "POST"), "user");
+  assert.equal(classifyRequest("/api/chat/qualquer-outra", "POST"), "user");
+});
+```
+
+- [ ] **Step 2: Rodar e ver falhar** — `npx tsx --import ./src/test/server-only-shim.mjs --test "src/lib/security/request-access-policy.test.ts"` → FAIL em "as três rotas do chat do site entram sem sessão e com teto…": `'user' !== 'public-rate-limited'`. Os outros passam.
+
+- [ ] **Step 3: Abrir as três rotas na política** — em `apps/web/src/lib/security/request-access-policy.ts`, logo depois da linha `if (key === "GET /api/integracoes/melhor-envio/retorno") return "public-rate-limited";`, acrescentar:
+
+```ts
+  // Chat do site: as três rotas que a conversa chama de dentro do iframe, na mesma origem. Sem sessão
+  // por natureza: quem responde é a visita do site da loja. O handler confere o `Origin`, o token
+  // assinado do documento e os tetos por chat, por sessão e por pessoa. Path EXATO e só POST, pelo
+  // mesmo motivo do beacon: rota nova em /api/chat/ não nasce aberta.
+  if (key === "POST /api/chat/sessao") return "public-rate-limited";
+  if (key === "POST /api/chat/passo") return "public-rate-limited";
+  if (key === "POST /api/chat/concluir") return "public-rate-limited";
+```
+
+- [ ] **Step 4: Rodar e ver o teste estrutural reclamar** — o comando do Step 2 → o teste do Step 1 passa e agora falha "toda rota pública com teto e todo webhook têm entrada em RATE_LIMITS…", com a lista `/api/chat/concluir`, `/api/chat/passo`, `/api/chat/sessao` ("rota sem entrada em RATE_LIMITS (middleware.ts)"). É a falha esperada: sem o Step 5 as três ficariam sem sessão e sem teto.
+
+- [ ] **Step 5: Tetos por IP no middleware** — em `apps/web/src/middleware.ts`, dentro de `RATE_LIMITS`, logo depois da linha `"/api/integracoes/melhor-envio/retorno": 20,`, acrescentar:
+
+```ts
+  // Chat do site, por IP e por minuto. Aqui o IP é o da visita (não o de um servidor): 30 conversas
+  // novas, 120 passos e 10 conclusões sobram para uma pessoa e para um escritório atrás do mesmo NAT.
+  // Os tetos de verdade ficam no handler: por chat, por sessão e por pessoa.
+  "/api/chat/sessao": 30,
+  "/api/chat/passo": 120,
+  "/api/chat/concluir": 10,
+```
+
+- [ ] **Step 6: Rodar e ver passar** — o comando do Step 2 → PASS, todos os testes do arquivo (32 em 06/12/2026: os 31 que havia e o novo).
+
+- [ ] **Step 7: Teste das rotas que falha** — `apps/web/src/app/api/chat/rotas.test.ts`:
+
+```ts
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import * as concluir from "./concluir/route";
+import * as passo from "./passo/route";
+import * as sessao from "./sessao/route";
+
+// As três rotas são cascas: o que se prova aqui é que cada arquivo chama a função certa, sem banco.
+// Cada corpo abaixo só é válido na rota dele, e a resposta sai antes de qualquer leitura:
+// campo-isca (sessao), sessão de teste (passo) e teste sem token (concluir).
+
+function pedido(rota: string, corpo: unknown, origem = "https://app.exemplo.test"): Request {
+  return new Request(`https://app.exemplo.test/api/chat/${rota}`, {
+    method: "POST",
+    headers: { host: "app.exemplo.test", origin: origem, "content-type": "application/json" },
+    body: JSON.stringify(corpo),
+  });
+}
+
+const VISITA = {
+  pagina: null,
+  entrada: null,
+  referrer: null,
+  utm: { source: null, medium: null, campaign: null, content: null, term: null },
+  fbclid: null,
+  gclid: null,
+  fbc: null,
+  fbp: null,
+};
+const ISCA = { chat: "gw_abcdefgh12345678", token: "qualquer", escolhas: {}, campos: [], origem: VISITA, hp: "preenchido por robô" };
+const PASSO_DE_TESTE = { sessao: "teste", escolhas: {}, campos: [] };
+const CONCLUIR_DE_TESTE = { sessao: "teste", escolhas: {}, campos: {} };
+
+test("as três rotas do chat são POST em Node, dinâmicas, e mais nada", () => {
+  for (const rota of [sessao, passo, concluir]) {
+    assert.deepEqual(Object.keys(rota).sort(), ["POST", "dynamic", "runtime"]);
+    assert.equal(rota.runtime, "nodejs");
+    assert.equal(rota.dynamic, "force-dynamic");
+  }
+});
+
+test("POST /api/chat/sessao chama abrir", async () => {
+  const r = await sessao.POST(pedido("sessao", ISCA));
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get("cache-control"), "no-store");
+  const corpo = (await r.json()) as Record<string, string>;
+  assert.equal(corpo.estado, "aberta");
+  assert.match(corpo.sessao, /^[0-9a-f-]{36}$/);
+  for (const outro of [PASSO_DE_TESTE, CONCLUIR_DE_TESTE]) assert.equal((await sessao.POST(pedido("sessao", outro))).status, 400);
+});
+
+test("POST /api/chat/passo chama passo", async () => {
+  const r = await passo.POST(pedido("passo", PASSO_DE_TESTE));
+  assert.equal(r.status, 200);
+  assert.deepEqual(await r.json(), { estado: "aberta" });
+  for (const outro of [ISCA, CONCLUIR_DE_TESTE]) assert.equal((await passo.POST(pedido("passo", outro))).status, 400);
+});
+
+test("POST /api/chat/concluir chama concluir", async () => {
+  const r = await concluir.POST(pedido("concluir", CONCLUIR_DE_TESTE));
+  assert.equal(r.status, 401);
+  assert.deepEqual(await r.json(), { error: "token" });
+  for (const outro of [ISCA, PASSO_DE_TESTE]) assert.equal((await concluir.POST(pedido("concluir", outro))).status, 400);
+});
+
+test("as três recusam pedido de outra origem", async () => {
+  const deFora = "https://loja-exemplo.com.br";
+  for (const [nome, rota, corpo] of [
+    ["sessao", sessao, ISCA],
+    ["passo", passo, PASSO_DE_TESTE],
+    ["concluir", concluir, CONCLUIR_DE_TESTE],
+  ] as const) {
+    const r = await rota.POST(pedido(nome, corpo, deFora));
+    assert.equal(r.status, 403);
+    assert.deepEqual(await r.json(), { error: "origem" });
+  }
+});
+```
+
+- [ ] **Step 8: Rodar e ver falhar** — `npx tsx --import ./src/test/server-only-shim.mjs --test "src/app/api/chat/rotas.test.ts"` → FAIL: `Cannot find module './concluir/route'`.
+
+- [ ] **Step 9: Implementar** — `apps/web/src/app/api/chat/sessao/route.ts`:
+
+```ts
+import { abrir } from "@/lib/chat/api-publica";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+/**
+ * POST /api/chat/sessao: a primeira resposta da visita. Sem sessão por natureza (quem chama é a conversa,
+ * de dentro do iframe). Conferências, tetos e contrato em `lib/chat/api-publica.ts`.
+ */
+export async function POST(req: Request): Promise<Response> {
+  return abrir(req);
+}
+```
+
+`apps/web/src/app/api/chat/passo/route.ts`:
+
+```ts
+import { passo } from "@/lib/chat/api-publica";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+/**
+ * POST /api/chat/passo: as respostas seguintes e os avisos de clique e de pixel. Sem sessão por natureza
+ * (quem chama é a conversa, de dentro do iframe). Conferências, tetos e contrato em
+ * `lib/chat/api-publica.ts`.
+ */
+export async function POST(req: Request): Promise<Response> {
+  return passo(req);
+}
+```
+
+`apps/web/src/app/api/chat/concluir/route.ts`:
+
+```ts
+import { concluir } from "@/lib/chat/api-publica";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+/**
+ * POST /api/chat/concluir: o único pedido com dado pessoal. Sem sessão por natureza (quem chama é a
+ * conversa, de dentro do iframe). Conferências, tetos e contrato em `lib/chat/api-publica.ts`.
+ */
+export async function POST(req: Request): Promise<Response> {
+  return concluir(req);
+}
+```
+
+- [ ] **Step 10: Rodar e ver passar** — o comando do Step 8 → PASS, 5 testes. O teste roda com o Supabase ligado no ambiente (o padrão; `HUBFLOW_USE_SUPABASE=0` no shell faz as três responderem 503) e não toca em banco: as respostas saem antes de qualquer leitura.
+- [ ] **Step 11: Commit** — `git add apps/web/src/app/api/chat apps/web/src/lib/security/request-access-policy.ts apps/web/src/lib/security/request-access-policy.test.ts apps/web/src/middleware.ts`; `git commit -m "feat(chat): expose the three public chat routes with per-IP rate limits"`.
+
+
+### Task 9: Contrato e handoff
+
+**Files:** Modify `apps/web/system/API_CONTRACTS.md`, `apps/web/system/NEXT.md`.
+
+**Interfaces:**
+- Consumes: o comportamento das Tasks 5 a 8, como os testes fixaram.
+- Produces: a seção "Chat do site: API pública (PR 3)" do contrato e o bloco de handoff para quem escreve o documento (PR 4) e a conversa (PR 5).
+
+- [ ] **Step 1: Contrato** — acrescentar ao fim de `apps/web/system/API_CONTRACTS.md` (a data do título é a do dia do commit):
+
+````md
+
+## Chat do site: API pública (PR 3) — 06/12/2026
+
+As três rotas que a conversa do chat chama de dentro do iframe, na mesma origem (`lib/chat/api-publica.ts`). Sem
+sessão e sem CORS. `POST`, JSON de até 8 KB, zod estrito (chave a mais → `400`), `cache-control: no-store`. O
+`Origin` tem de ser o do próprio pedido. Classificadas `public-rate-limited` com path exato: nenhuma outra rota de
+`/api/chat/` é pública.
+
+Erro é sempre `{ error: "<código>" }`. Comuns às três: `400 corpo` · `403 origem` · `413 corpo` · `429 limite` ·
+`500 erro` · `503 indisponivel` (sem Supabase). O `429` do teto por IP sai do middleware com outro corpo
+(`{ error: "Muitas tentativas. Aguarde 1 minuto." }`): quem chama decide pelo status.
+
+O servidor refaz o caminho: anda no roteiro da versão que a visita viu, com as respostas do corpo, e ignora o que
+não está nesse caminho. Nome, número, e-mail e texto livre só entram no `concluir`.
+
+### POST /api/chat/sessao (30/min por IP · 1.200/h por chat)
+
+A primeira resposta da visita. Abre a conversa em `chat_sessions`.
+
+```jsonc
+{ "chat": "gw_…", "token": "…", "escolhas": { "p1": "loja" }, "campos": ["n1"],
+  "origem": { "pagina": "https://…", "entrada": "https://…", "referrer": "https://…",
+              "utm": { "source": null, "medium": null, "campaign": null, "content": null, "term": null },
+              "fbclid": null, "gclid": null, "fbc": null, "fbp": null },
+  "contexto": "Kit Verão", "site": "https://loja-exemplo.com.br", "hp": "" }
+// 200
+{ "sessao": "<uuid>", "evento": "<uuid>", "estado": "aberta" }   // ou "desqualificado"
+```
+
+- `campos` é a lista dos ids preenchidos, sem valor. `contexto`, `site` e `hp` são opcionais; `origem` leva as oito
+  chaves, e `utm` as cinco.
+- Valor de `origem` que não serve é gravado como `null`, sem recusar o pedido: URL que não é `http(s)` ou passa de
+  2.048, `fbc`/`fbp` fora do formato do Meta. UTM é cortada em 200 e `contexto` em 120.
+- `evento` é o `event_id` do Lead: o mesmo no pixel do navegador e no CAPI.
+- `hp` (campo-isca) preenchido → `200` com uma sessão que não existe; nada é gravado.
+- `401 token` (inválido, vencido ou de outro chat) · `403 site` (`site` fora dos domínios do chat; `null` = aberto
+  direto, sem iframe) · `404 chat` (pausado, apagado, loja sem o chat liberado, ou versão do token que não existe
+  mais) · `409 incompleto` (roteiro que não fecha) · `400 corpo` também quando nenhuma resposta está no caminho.
+
+### POST /api/chat/passo (120/min por IP · 80 por 30 min por sessão)
+
+As respostas seguintes e os avisos de clique e de pixel. Serve para `sendBeacon` e `fetch` com `keepalive`.
+
+```jsonc
+{ "sessao": "<uuid>", "escolhas": { "p1": "loja" }, "campos": ["n1", "n7"], "evento": "whatsapp" }
+// 200
+{ "estado": "aberta" }   // "desqualificado" | "qualificado"
+```
+
+- `evento` é opcional (`whatsapp` | `pixel`) e só carimba sessão já qualificada, uma vez por coluna
+  (`whatsapp_clicked_at`, `pixel_fired_at`).
+- Caminho que chega num fim desqualificado fecha a sessão com `end_node` e `reason`. Sessão fechada não muda mais:
+  a resposta devolve o estado gravado.
+- `404 sessao` · `404 chat` (chat pausado ou apagado depois de a conversa começar) · `409 incompleto`.
+
+### POST /api/chat/concluir (10/min por IP · 5 por 10 min por pessoa e por chat)
+
+O único pedido com dado pessoal. `campos` aqui leva os valores (até 500 caracteres cada).
+
+```jsonc
+{ "sessao": "<uuid>", "escolhas": { "p1": "loja" }, "campos": { "n1": "Ana", "n7": "(11) 90000-0000" } }
+// 200
+{ "estado": "qualificado", "evento": "<uuid>", "etiqueta": "quente", "codigo": "AT-Q",
+  "resumo": [ { "rotulo": "Pra quê", "valor": "Tenho loja física" } ],
+  "destino": { "tipo": "whatsapp", "https": "https://wa.me/55…?text=…", "deep": "whatsapp://send?phone=55…&text=…" } }
+```
+
+- `destino`: `{ tipo: "whatsapp", https, deep }` (`deep` é `null` com o deep link desligado) ·
+  `{ tipo: "grupo", https, deep: null }` (o link de campanha da loja com `?cid=<capture_id>`; no domínio próprio da
+  loja quando ativo) · `{ tipo: "mensagem" }` (também quando o número ou o link do destino não dá para montar).
+- O número da vendedora e o link do grupo só aparecem nesta resposta.
+- `200 { "estado": "desqualificado" }` quando o caminho refeito termina desqualificado ou a sessão já fechou assim:
+  nada de cadastro, de Meta ou de destino.
+- `409 incompleto` (o caminho não chega num fim, opção que não existe, fim qualificado sem campo de WhatsApp) ·
+  `422 { "error": "campo", "no": "n7", "motivo": "vazio" | "curto" | "longo" | "formato" }` · `404 sessao` · `404 chat`.
+- Repetir o pedido devolve a mesma resposta: um cadastro (`site_captures`, `source = 'chat'`) e um Lead no Meta.
+- O Lead do servidor sai depois da resposta (`after()`), só no primeiro `concluir`, com o `evento` da sessão, e só
+  quando o chat tem `pixel.servidor` ligado e a campanha dele tem pixel e token. IP e user-agent são usados na hora
+  e não são gravados.
+
+### Teste (painel)
+
+Token com `teste: true` (30 min): `sessao` devolve `{ "sessao": "teste", "evento": "teste", "estado": … }` sem
+gravar; `passo` com `"sessao": "teste"` devolve `{ "estado": "aberta" }`; `concluir` com `"sessao": "teste"` leva
+também `"token"`, anda no rascunho e devolve `resumo` e `destino` (o link de grupo sem `cid`). Nenhum dos três grava
+linha, gasta teto do handler ou chama o Meta.
+````
+
+- [ ] **Step 2: Handoff** — em `apps/web/system/NEXT.md`, logo antes da linha `## ✅ Feito`, acrescentar (com uma linha em branco depois):
+
+```md
+## HANDOFF → Frontend+UI: chat do site, as três rotas públicas (PR 3 da série)
+
+Banco/API entregou `POST /api/chat/sessao`, `/passo` e `/concluir`. Contrato em `API_CONTRACTS.md`, seção "Chat do
+site: API pública (PR 3)". Ainda não há quem chame: o documento do chat é o PR 4 e a conversa é o PR 5.
+
+O documento (PR 4) entrega à conversa o `token` de `assinarToken` (`lib/chat/token.ts`): versão publicada e 24 h,
+ou `teste: true` e 30 min. `site` é a origem de quem embutiu o iframe, ou `null` aberto direto.
+
+A conversa (PR 5):
+- chama de dentro do iframe, na mesma origem; de outra origem leva `403`;
+- manda só ids em `campos` no `sessao` e no `passo`; valor de campo só no `concluir`;
+- guarda `sessao` e `evento` da resposta do `sessao`; `evento` é o `eventID` do Lead do pixel;
+- decide pelo status HTTP: o `429` do middleware tem outro corpo;
+- só recebe o número da vendedora e o link do grupo na resposta do `concluir`.
+```
+
+- [ ] **Step 3: Conferir** — da raiz do worktree: `git diff --stat -- apps/web/system` → dois arquivos, só linhas acrescentadas.
+- [ ] **Step 4: Commit** — `git add apps/web/system/API_CONTRACTS.md apps/web/system/NEXT.md`; `git commit -m "docs(chat): contract and handoff for the public chat routes"`.
+
+### Task 10: Gate, PR, revisão de segurança, merge e card
+
+**Files:** nenhum arquivo novo.
+
+**Interfaces:**
+- Consumes: as Tasks 1 a 9 commitadas na branch `feat/chat-pr3-api`.
+- Produces: o PR em `main`, as três rotas no ar e o `blocker` do card `chat-do-site` reescrito.
+
+- [ ] **Step 1: Defasagem e gate local** — da raiz do worktree (PowerShell):
+
+```powershell
+git fetch origin main
+git log HEAD..origin/main --oneline | Measure-Object -Line
+npm --workspace apps/web test
+npm --workspace apps/web exec tsc -- --noEmit --project tsconfig.json
+npm --workspace apps/web exec tsc -- --noEmit --project tsconfig.e2e.json
+npm --workspace apps/web run lint
+powershell -ExecutionPolicy Bypass -File infra/scripts/verify-local.ps1
+```
+
+Expected: mais de ~20 commits atrás, `git rebase origin/main` e rodar tudo de novo. Testes sem falha (entram 90 deste PR: 6 do token, 9 e 8 das stores, 6 do Lead, 55 de `api-publica`, 5 das rotas e 1 da política; os 31 que a política já tinha continuam passando). `tsc` e lint sem erro e sem aviso novo nos arquivos deste PR. `verify-local.ps1` verde.
+
+- [ ] **Step 2: Conferir o diff** — da raiz do worktree:
+
+```powershell
+git diff origin/main...HEAD --stat
+git grep -nE "console\.[a-z]+\(.*\b(whatsapp|email|nome|ip|userAgent|campos)\b" -- apps/web/src/lib/chat apps/web/src/lib/stores/chat-flows.ts apps/web/src/lib/stores/chat-sessions.ts
+git grep -n "ajustes\.destino" -- apps/web/src/lib/chat/api-publica.ts
+git grep -n "from(SESSOES)" -- apps/web/src/lib/stores/chat-sessions.ts
+```
+
+Expected: 19 arquivos no `--stat` (os da tabela do começo, mais `rotas.test.ts`), nenhuma migração e nada fora de `apps/web`. O primeiro `git grep` não devolve nada: nenhum log leva dado da visita. O segundo devolve duas linhas, em `linkDoDestino` e em `destinoDaResposta`: `abrir` e `passo` não leem o destino. O terceiro lista as leituras e gravações de `chat_sessions`: todas têm `.eq("tenant_id", …)` logo abaixo, menos o insert de `abrirSessao` (que grava `tenant_id`) e a leitura de `lerSessao`.
+
+- [ ] **Step 3: Push e PR** —
+
+```powershell
+git push -u origin feat/chat-pr3-api
+$corpo = @'
+## Summary
+- Three public routes the site chat calls from inside its iframe: `POST /api/chat/sessao`, `/passo`, `/concluir` (thin handlers over `lib/chat/api-publica.ts`).
+- Stores for chat flows (60s in-memory cache of the published flow) and chat sessions (`chat_concluir` RPC from PR 1).
+- Signed token (`lib/chat/token.ts`) that ties the routes to the flow version the visitor was served.
+- Server-side Meta `Lead` after the response, only on the first conclusion, same `event_id` as the browser pixel.
+- Access policy: the three exact paths are `public-rate-limited`, with per-IP limits in the middleware.
+
+## Why it is safe to review in isolation
+- The server redoes the path with `andar()`; nothing the browser claims is trusted.
+- `sessao` and `passo` reject field values (strict zod); personal data only enters through `concluir`, and only when the redone path ends in a qualified end.
+- The seller number and the group link appear only in the `concluir` response.
+- No UI and no migration in this PR. Nothing calls these routes until PR 4 (document) and PR 5 (conversation).
+
+## Plan and spec
+- Plan: `docs/superpowers/plans/2026-12-06-chat-do-site-pr3-api.md`
+- Index: `docs/superpowers/plans/2026-12-06-chat-do-site-00-indice.md`
+- Spec: `docs/superpowers/specs/2026-12-06-chat-do-site-e-modelos-design.md`
+
+## Test plan
+- [ ] `npm --workspace apps/web test` (90 new tests: token, stores against a fake PostgREST, the three route functions with counting doubles, route wiring, access policy)
+- [ ] `tsc` (app and e2e projects) and lint
+- [ ] After deploy: `POST /api/chat/passo` without `Origin` answers 403, `GET` answers 401, the test session answers `{"estado":"aberta"}`
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+'@
+gh pr create --base main --title "feat(chat): public API and stores for the site chat (chat PR 3)" --body $corpo
+```
+
+Anotar o número do PR (`<N>`). Sem migração: o `migrate-dev` não tem o que aplicar e o `drift` não pede baseline.
+
+- [ ] **Step 4: Revisão de segurança** — agente `Security Engineer` sobre `git diff origin/main...HEAD`. Pontos para ele olhar:
+  - `concluir`: algum caminho devolve `destino`, grava cadastro ou agenda o Meta sem o `andar()` ter chegado num fim qualificado?
+  - `sessao` e `passo`: alguma forma de mandar valor de campo passa pelo zod? `abrirSessao` e `registrarPasso` gravam algo além de ids?
+  - `deOutraOrigem`: `Origin` ausente, `null`, com outra porta, e `Sec-Fetch-Site` diferente de `same-origin`. O `Host` atrás do proxy da Vercel é o host público?
+  - Loja: depois de `lerSessao`, toda leitura e gravação usa o `tenantId` da sessão; `linkDoGrupo` e a campanha do Lead são lidos com a loja do chat.
+  - Token: comparação em tempo constante, validade, `chat` do token igual ao do corpo, token de teste não abre sessão de verdade e token publicado não entra no `concluir` de teste.
+  - Tetos: as três chaves do handler, o IP só em hash na chave do `concluir`, e o que acontece com o balde quando a sessão não existe.
+  - Logs: nada de telefone, nome, e-mail, IP ou user-agent.
+  - Cache de `chatPublicado`: o "não existe" guardado por 60 s dá para ser usado para negar serviço a um chat que acabou de ser publicado?
+
+  Achado que muda código: corrigir com teste, commitar (`fix(chat): …`) e rodar o Step 1 de novo.
+
+- [ ] **Step 5: CI e merge** —
+
+```powershell
+gh pr checks <N> --watch
+gh pr merge <N> --squash --delete-branch
+git worktree remove .claude/worktrees/chat-pr3-api
+```
+
+Expected: tudo verde antes do merge. Cascata de 401/500 em specs de e2e que não são do chat é corrida no banco de dev: `gh run rerun <id> --failed`.
+
+- [ ] **Step 6: Prova depois do deploy** — com o sha do merge em `/admin/configuracoes` ("Deploy"), no PowerShell:
+
+```powershell
+curl.exe -s -o NUL -w "%{http_code}`n" https://app.girumo.com.br/api/chat/passo
+curl.exe -s -o NUL -w "%{http_code}`n" -X POST https://app.girumo.com.br/api/chat/passo
+Invoke-RestMethod -Method Post -Uri https://app.girumo.com.br/api/chat/passo -Headers @{ Origin = "https://app.girumo.com.br" } -ContentType "application/json" -Body '{"sessao":"teste","escolhas":{},"campos":[]}'
+```
+
+Expected: `401` (GET fica no gate de sessão), `403` (POST passou do gate e o handler recusou a falta de `Origin`) e `estado : aberta` (a rota responde na origem certa). Sessão de verdade só abre com o documento do PR 4, que assina o token: a prova de ponta a ponta é do PR 6 e do PR 10.
+
+- [ ] **Step 7: Card** — em prod (`nidoatbxaylrkcgbszns`), com os PRs da série que ainda faltarem:
+
+```sql
+update public.board_features
+   set blocker = 'PRs 1 a 3 em main (banco, núcleo, API pública). Faltam os PRs 4 a 10 da fase 1: nada chama as rotas ainda. Nenhuma loja com chat_enabled.'
+ where key = 'chat-do-site';
+```
+
+O card segue `em_construcao`. Se o classificador recusar a escrita em prod, vai para a lista do Igor.
+
+- [ ] **Step 8: Encerrar** — reportar "PRs que deixei abertos: nenhum", ou o número e o motivo. Sugerir o registro da decisão:
+
+```powershell
+rag insert "decisão: as rotas públicas do chat do site (POST /api/chat/sessao, /passo, /concluir) refazem o caminho no servidor com andar() sobre o roteiro da versão do token; valor de campo só entra no concluir; o número da vendedora e o link do grupo só saem na resposta do concluir; o Lead do CAPI sai em after() só com novo = true da RPC chat_concluir. O chat publicado fica 60 s em cache de memória por instância (esquecerChat limpa a instância que salvou)." --source decisao-2026-12-06
+```
+
+## Interface com os outros PRs
+
+**Consome do PR 1 (banco):** `chat_flows`, `chat_flow_versions`, `chat_sessions`, `tenant_settings.chat_enabled` e a RPC `chat_concluir`. O que este plano assume, como o plano do PR 1 fixou:
+- `chat_sessions.event_id` tem default: `abrirSessao` insere sem ele e lê de volta.
+- Não há trigger de `updated_at`: `registrarPasso` e `marcarEvento` gravam a coluna.
+- `chat_concluir` recusa com `sessao_nao_encontrada`, `sessao_desqualificada` ou `whatsapp_invalido` (PostgREST `P0001`, nome em `message`). A store devolve os três como `ErroDeConclusao`; a rota responde 404, 200 `desqualificado` e 422 no campo do WhatsApp.
+- `capture_id` pode vir nulo com `novo = false` (cadastro apagado depois da conclusão). A store devolve `captureId: null`; a rota responde como conclusão repetida, sem Meta, e o link de grupo sai sem `cid`.
+- `chat_flows.campaign_id` aponta para `campaign_groups` e a FK não confere a loja: `lead-meta.ts` lê a campanha com o `tenant_id` do chat (`getCampaignGroupById(tenantId, id)`).
+
+**Consome do PR 2 (núcleo):** `ID_PUBLICO_RE`, `roteiroSchema`, `aparenciaSchema`, `ajustesSchema`, `APARENCIA_PADRAO`, `AJUSTES_PADRAO`, `andar`, `validarCampo`, `montarResumo`, `origemAutorizada`, `whatsappSendLinks` e os tipos de `chat/tipos.ts`. O que este plano assume: a `trilha` do `andar` e os valores de `validarCampo` são o que `montarResumo` recebe; `whatsappSendLinks` devolve `null` com número fora do formato (o rascunho aceita destino `whatsapp` sem número e destino `grupo` sem link).
+
+**Consome de `main`:** `getSupabaseAdmin`, `resolveSecret`, `checkRateLimit`, `hashIp`, `sendCapiEvent`, `opcoesDePixel`, `firstForwardedIp`, `hashesDoCliente`, `sha256Hex`, `getCampaignGroupById`, `getTrackedLinkById`, `getCustomDomain`, `redirectDoCadastro`, `getOrganizationProfile`, `lerPublicadaDaLoja`, `humanizeName`, `USE_SUPABASE`.
+
+**Entrega:**
+
+| Nome | Arquivo | Quem consome |
+|---|---|---|
+| `assinarToken`, `lerToken`, `VALIDADE_DO_TOKEN_MS`, `VALIDADE_DO_TOKEN_DE_TESTE_MS`, tipo `TokenDoChat` | `lib/chat/token.ts` | PR 4 (o documento assina), PR 7 e PR 8 (documento de teste) |
+| `chatPublicado`, `chatParaTeste`, `roteiroDaVersao`, `chatDaSessao`, `esquecerChat`, tipo `ChatPublicado` | `lib/stores/chat-flows.ts` | PR 4 (`responderDocumento`), PR 7 (`esquecerChat` depois de gravar) |
+| `abrirSessao`, `lerSessao`, `registrarPasso`, `marcarEvento`, `concluirSessao`, `ErroDeConclusao`, tipo `SessaoDoChat` | `lib/stores/chat-sessions.ts` | só este PR; o PR 10 lê `chat_sessions` com consultas próprias |
+| `eventoLeadDoChat`, `enviarLeadDoChat`, tipos `LeadDoChat`, `ResultadoDoLead`, `DepsDoLead` | `lib/chat/lead-meta.ts` | só este PR |
+| `abrir`, `passo`, `concluir`, tipo `DepsDoChat` | `lib/chat/api-publica.ts` | as três rotas |
+| `POST /api/chat/sessao`, `/passo`, `/concluir` | `app/api/chat/*/route.ts` | PR 5 (conversa), PR 8 (conversa de teste) |
+
+**O que quem consome precisa saber:**
+
+- **PR 4 (documento).** Assinar o token com `chat.versao` e `VALIDADE_DO_TOKEN_MS`; no documento de teste, `teste: true` e `VALIDADE_DO_TOKEN_DE_TESTE_MS` (a versão do token não é lida no teste). `chatPublicado` devolve `null` para chat em rascunho, pausado ou de loja sem `chat_enabled`, e guarda esse "não existe" por 60 s. `ChatPublicado.ajustes.destino` tem o número da vendedora: não vai para o documento.
+- **PR 5 (conversa).** Chamar de dentro do iframe, na mesma origem (`fetch` com `keepalive` ou `sendBeacon` com corpo JSON). Decidir pelo status HTTP: o `429` do middleware não tem `error: "limite"`. O `422` traz `no` e `motivo` (`TEXTO_DO_ERRO[motivo]` do PR 2). `passo` com `evento` só carimba depois que o `concluir` respondeu `qualificado`. Chegar num fim qualificado no `passo` ainda devolve `aberta`: quem qualifica é o `concluir`. `destino` pode ser `{ tipo: "mensagem" }` mesmo com o chat configurado para WhatsApp ou grupo, quando o destino não dá para montar. O teto do `concluir` (5 em 10 min por pessoa e por chat) conta tentativa recusada com 422: validar o campo no navegador antes de enviar.
+- **PR 7 (painel).** Chamar `esquecerChat(publicId)` depois de toda gravação que muda o que `chatPublicado` devolve: publicar, pausar, aparência, ajustes, domínios, campanha. Outras instâncias alcançam em até 60 s. Ligar ou desligar `chat_enabled` de uma loja também leva até 60 s para valer.
+- **PR 8 (conversa de teste).** As três rotas com token de teste não gravam linha, não gastam o teto do handler e não chamam o Meta. `passo` de teste devolve sempre `{ estado: "aberta" }`: a conversa de teste mostra o que o `andar()` dela decidir. O `concluir` de teste leva o `token` no corpo e devolve o link de grupo de verdade, sem `cid`.
+- **PR 10 (conversas).** Uma conversa qualificada tem `capture_id`, `fields`, `label` e `code` gravados pela RPC; `whatsapp_clicked_at` e `pixel_fired_at` vêm do `passo`; `lead_capi_at` só existe quando o Meta aceitou o Lead.
+
+### Desvios do índice
+
+1. **`chatDaSessao(tenantId, flowId)` a mais em `chat-flows.ts`.** `SessaoDoChat` não tem o id público, e `passo` e `concluir` precisam do chat (versão publicada, ajustes, campanha). A função acha o `public_id` pela loja e pelo id e passa por `chatPublicado`, para valer o mesmo cache e as mesmas regras (pausado e loja desligada devolvem `null`).
+2. **`ErroDeConclusao` a mais em `chat-sessions.ts`, e `concluirSessao` devolve `captureId: string | null`.** O índice dá `{ captureId: string; novo: boolean }` e não fala das recusas. Segue o plano do PR 1 (`whatsapp_invalido`, `capture_id` nulo com `novo = false`).
+3. **`abrirSessao` não gera o `event_id`.** O default da coluna gera (PR 1) e a store lê de volta. A assinatura do índice não muda.
+4. **O cache de `chatPublicado` é um `Map` do módulo.** O índice cita `lib/bio/cache.ts` como molde, mas ele usa `unstable_cache`, que não é memória do processo e não roda fora do Next. Consequência: `esquecerChat` vale na instância que gravou; as outras alcançam em 60 s.
+5. **Códigos de erro que o índice não lista:** `403 origem`, `403 site`, `413 corpo`; `409 incompleto` também no `sessao` e no `passo` (roteiro que não fecha); `400 corpo` no `sessao` sem nenhuma resposta no caminho; `404 chat` no `passo` e no `concluir` (chat pausado ou apagado com a conversa aberta); `422` também quando o banco recusa o número.
+6. **`contexto`, `site` e `hp` são opcionais no corpo do `sessao`,** e valor de `origem` que não serve vira `null` em vez de 400. A conversa não deve cair por causa de um `referrer` estranho.
+7. **`passo` de teste devolve `{ "estado": "aberta" }` fixo.** Sem token no corpo o servidor não sabe qual é o chat. O índice diz só "200 sem gravar".
+8. **O link do destino `grupo` sai de `redirectDoCadastro`,** o mesmo do cadastro do site: no domínio próprio da loja quando ativo (`/<slug>`), senão `/r/<slug>` no app, sempre com `?cid=`. O índice escreve "link /r/ da campanha". Sem cadastro (teste, ou cadastro apagado) o link sai sem `cid`.
+9. **Destino que não dá para montar vira `{ "tipo": "mensagem" }`,** com aviso no log: número fora do formato, link de grupo vazio ou de outra loja. A pessoa já é cadastro e vê a mensagem do fim.
+10. **"IP sempre em hash na chave" vale para as chaves do handler.** O teto do middleware usa `${ip}:${route}` para todas as rotas públicas (`isRateLimited` em `middleware.ts`); mudar isso mexe em todas e não é deste PR.
+11. **Nomes a mais:** `VALIDADE_DO_TOKEN_MS`, `VALIDADE_DO_TOKEN_DE_TESTE_MS`, `TokenDoChat`, `LeadDoChat`, `ResultadoDoLead`, `DepsDoLead`, `eventoLeadDoChat`, `DepsDoChat`. Arquivo a mais: `apps/web/src/app/api/chat/rotas.test.ts`. Texto a mais: o handoff em `apps/web/system/NEXT.md`.
+12. **Ids e tamanhos do corpo são constantes locais de `api-publica.ts`** (`^[a-z0-9_]{1,24}$`, 60 respostas, 500 caracteres), não leituras de `LIMITES`: o índice dá os valores e o PR 2 escolheu os nomes das chaves depois.
+13. **Guia do Next:** `apps/web/node_modules/next/dist/docs/` não existe no Next 15.5.24 deste repo. As rotas seguem `app/api/integracoes/cadastro/route.ts` e a assinatura de `after` em `next/dist/server/after/after.d.ts`.
+
+### Decisões para conferir (Igor)
+
+1. **`concluir` numa sessão já qualificada, com respostas que agora desqualificam,** responde `desqualificado` e não muda a sessão. Não devolve número. Só acontece com pedido forjado.
+2. **Tentativa recusada com 422 conta no teto do `concluir`** (5 em 10 min por pessoa e por chat). Quem erra o número cinco vezes seguidas espera. O teto vem antes da validação para a rota não virar oráculo de formato.
+3. **Pausar um chat leva até 60 s para valer** em instância que não recebeu o `esquecerChat`. Conversa aberta em chat pausado recebe `404 chat` no passo seguinte.
+4. **No teste, o link de grupo é o de verdade.** Clicar nele conta um clique no link da campanha (sem `cid`).
+5. **Sem `Origin`, 403.** Todo navegador manda `Origin` em POST, inclusive no `sendBeacon`. Ferramenta de linha de comando precisa mandar o cabeçalho.

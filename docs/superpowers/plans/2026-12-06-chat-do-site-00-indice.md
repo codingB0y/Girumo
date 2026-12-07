@@ -30,7 +30,7 @@ tem o nome da loja-piloto e números de exemplo: nada disso entra no repo como d
 **Prompt para o chat de implementação:** `docs/superpowers/plans/2026-12-06-chat-do-site-prompts-sessao.md`.
 **Fase 0 (sem código na Girumo):** `docs/superpowers/plans/2026-12-06-chat-do-site-fase-0-piloto.md`.
 
-Este índice cobre a **fase 1** (PRs 1 a 10) com plano completo por PR. As fases 2 e 3 estão em esboço no fim e
+Este índice cobre a **fase 1** (PRs 1 a 11) com plano completo por PR. As fases 2 e 3 estão em esboço no fim e
 ganham plano quando a fase 1 estiver em `main`. A fase 4 (modelos de página) pede spec e mockup próprios.
 
 ## Decisões de desenho (fechadas; o spec foi ajustado)
@@ -63,9 +63,13 @@ ganham plano quando a fase 1 estiver em `main`. A fase 4 (modelos de página) pe
    segurança. É a mesma mecânica de `lib/campaigns/entry-page.ts` (tela de entrada do `/r/`). Detalhe em "Deep link".
 9. **Conversa de teste não grava nada.** Com token de teste as rotas respondem sem criar linha e sem CAPI. Não existe
    coluna "é teste" para filtrar em relatório.
-10. **E-mail só em hash.** Se o roteiro pede e-mail, o servidor guarda `sha256(e-mail em minúsculas)` em
-    `site_captures.email_hash` (é o formato do `em` do Meta e do `bling_contacts.meta_hashes`). O texto do e-mail vai
-    para a vendedora dentro do resumo do WhatsApp e não fica no banco. (Decisão em aberto nº 2.)
+10. **E-mail é a segunda chave, e só em hash.** O telefone que a pessoa dá no chat pode não ser o do pedido (pedido
+    do Igor em 06/12). Os roteiros-modelo pedem também o e-mail, logo depois do WhatsApp, num campo que dá para pular
+    (`opcional`): quem não quer dar o e-mail continua sendo lead. O servidor guarda `sha256` do e-mail normalizado
+    (`trim` + minúsculas, o mesmo de `emailsNormalizados` em `lib/meta/dados-do-cliente.ts`) em
+    `site_captures.email_hash`: é o formato do `em` do Meta e de `bling_contacts.meta_hashes.em`. O texto do e-mail
+    vai para a vendedora dentro do resumo do WhatsApp e não fica no banco. (Decisão em aberto nº 2.) Detalhe em
+    "E-mail e segunda chave".
 11. **Destino é do chat; etiqueta e código são do fim.** Para onde vai quem passa (WhatsApp com resumo, grupo de
     campanha ou só agradecer) mora em `chat_flows.settings`. Cada `fim` qualificado tem a própria etiqueta (`quente`)
     e o próprio código (`AT-Q`).
@@ -82,6 +86,12 @@ ganham plano quando a fase 1 estiver em `main`. A fase 4 (modelos de página) pe
     site autorizado, a última conversa recebida dali (`chat_sessions.embed_origin`).
 16. **Abrir direto.** `https://www.girumo.com.br/chat/<id>` aberto fora de iframe mostra a conversa em página
     inteira. É o que a "conversa de teste" usa. Como link de anúncio fica para depois (sem pixel do site, só CAPI).
+17. **O pedido casa com o cadastro por telefone ou por e-mail (PR 11).** Hoje a regra do funil é "o último cadastro
+    da pessoa antes do evento", e pessoa é só `phone_key`. Passa a ser a mesma `phone_key` **ou** o `email_hash` do
+    cadastro entre os e-mails em hash do contato do Bling daquele pedido. Vale nos três lugares que aplicam a regra:
+    `attribution_report`, `attribution_people` e a origem da venda do Bling (que também dá o `fbc`/`fbp` do
+    Purchase). Entrada em grupo continua só por telefone (`leads` não tem e-mail). O relatório diz por qual chave
+    cada venda casou.
 
 ## Ordem e dependências
 
@@ -97,10 +107,13 @@ ganham plano quando a fase 1 estiver em `main`. A fase 4 (modelos de página) pe
 | 8 | `…-pr8-editor.md` | `feat/chat-pr8-editor` | 7 | Editor em lista, pendências, publicar, conversa de teste |
 | 9 | `…-pr9-aparencia-instalar.md` | `feat/chat-pr9-aparencia-instalar` | 7 (prévia: 5; linha: 6) | Abas Aparência e Instalar |
 | 10 | `…-pr10-conversas-e-prova.md` | `feat/chat-pr10-conversas` | 3, 7 (prova: todos) | Aba Conversas, números da lista, planilha, card, prova em produção |
+| 11 | `…-pr11-segunda-chave.md` | `feat/chat-pr11-segunda-chave` | 1 | E-mail como segunda chave: `attribution_report`, `attribution_people`, origem da venda do Bling e `fbc`/`fbp` do Purchase |
 
 Ondas: **1 ∥ 2** → **3** → (**4 → 5 → 6**) **∥** (**7 → 8 ∥ 9**) → **10**. Os dois trilhos depois do 3 têm arquivos
 disjuntos, com uma exceção: `next.config.ts` (o PR 4 mexe em `headers()`/`redirects()`, o PR 9 em `frame-src` do
-painel). Quem mergear depois reconcilia.
+painel). Quem mergear depois reconcilia. O **11** sai logo depois do **1** e corre em paralelo com todo o resto: só
+mexe nas funções do funil, em `lib/stores/site-captures.ts` e em `lib/bling` (é o segundo PR com migração e
+baseline; os outros não têm).
 
 Base sempre `main`. Um PR por plano. Nenhum PR liga `chat_enabled` em loja nenhuma: isso é o último passo da prova
 (PR 10), na piloto.
@@ -120,7 +133,8 @@ export type Opcao = { id: string; text: string };
 export type NoMensagem = { id: string; type: "mensagem"; text: string };
 export type NoPergunta = { id: string; type: "pergunta"; text: string; label: string; options: Opcao[] };
 export type TipoDeCampo = "nome" | "whatsapp" | "email" | "texto";
-export type NoCampo = { id: string; type: "campo"; field: TipoDeCampo; text: string; label: string };
+/** `opcional`: a pessoa pode pular (botão "Pular"). Nunca em campo `whatsapp`. */
+export type NoCampo = { id: string; type: "campo"; field: TipoDeCampo; text: string; label: string; opcional?: boolean };
 /** A resposta da pergunta `node` é uma das opções `in`. */
 export type Teste = { node: string; in: string[] };
 /** E de OUs: todo grupo de `all` precisa de pelo menos um `any` verdadeiro. */
@@ -148,7 +162,10 @@ export type ChatNode = NoMensagem | NoPergunta | NoCampo | NoSe | NoFim;
 export type Aresta = { from: string; out: string; to: string };
 export type ChatFlow = { v: 1; start: string; nodes: ChatNode[]; edges: Aresta[] };
 
-/** `escolhas`: id da pergunta → id da opção. `campos`: id do campo → valor (navegador) ou `true` (servidor no passo). */
+/**
+ * `escolhas`: id da pergunta → id da opção. `campos`: id do campo → valor (navegador) ou `true` (servidor no passo).
+ * Valor `""` = a pessoa pulou; só vale em campo `opcional`.
+ */
 export type Respostas = { escolhas: Record<string, string>; campos: Record<string, string | true> };
 
 export type Andamento =
@@ -246,12 +263,16 @@ Tudo puro e sem dependência além de `zod` (e `zod` só em `schema.ts`, que **n
 Regras do motor:
 
 - Começa em `start` e segue as arestas. `mensagem` passa direto. `pergunta` sem escolha válida (opção que existe no
-  nó) → `aguardando`. `campo` sem valor → `aguardando`. `se` avalia `when` sobre `escolhas` e segue `sim` ou `nao`
+  nó) → `aguardando`. `campo` sem valor → `aguardando`; valor `""` é "pulou" e passa só em campo `opcional` (em
+  campo obrigatório `""` é sem valor). `se` avalia `when` sobre `escolhas` e segue `sim` ou `nao`
   (pergunta sem resposta no teste = falso). `fim` → `fim`.
 - Teto de passos = `nodes.length + 1`. Estourou, ou falta aresta ou nó → `quebrado` (roteiro publicado nunca chega
   aqui; a validação barra antes).
 - `trilha` = ids visitados na ordem, com mensagens. A conversa é desenhada a partir dela.
 - O motor **não** valida valor de campo: quem valida é `validarCampo` (navegador ao digitar, servidor no `concluir`).
+  Campo pulado não passa por `validarCampo`, não vira linha do resumo e não entra em `filled`.
+- `roteiroSchema` recusa `opcional` em campo `whatsapp`. Os modelos `pre-atendimento-atacado` e `simples` pedem o
+  e-mail (`field: "email"`, `opcional: true`) logo depois do WhatsApp.
 
 `validarCampo`: `nome` 2 a 80 caracteres; `whatsapp` por `normalizeWhatsappBR` (`lib/pages/phone.ts`, puro), valor =
 E.164 com `+`; `email` minúsculo, até 254, formato simples `x@y.z`; `texto` 1 a 500. Sempre com `trim`.
@@ -590,6 +611,38 @@ export function abrirWhatsapp(a: { https: string; deep: string | null }, w?: Win
 - Destino `grupo`: o link é o `/r/<slug>?cid=<capture_id>` da campanha, que já tem a própria tela de entrada com
   deep link (`entrada.deep_link`); o chat só navega para ele.
 
+### E-mail e segunda chave (PRs 2, 3, 5, 8 e 11)
+
+O que a pessoa digita no chat pode não ser o telefone que ela usa no pedido. Por isso o chat pede dois contatos e o
+funil casa por qualquer um dos dois.
+
+**No chat (PRs 2, 3, 5 e 8):**
+
+- Campo `email` com `opcional: true` logo depois do campo `whatsapp` nos modelos (PR 2). A loja pode tirar o bloco
+  ou desmarcar "Pode pular" no editor (PR 8: caixa `Pode pular` em todo bloco de campo que não é `whatsapp`).
+- Na conversa (PR 5), campo opcional mostra o botão `Pular` ao lado do enviar. Pular grava `campos[id] = ""`.
+- `passo` (PR 3): `campos` é a lista de ids por onde a pessoa já passou, preenchendo ou pulando; nenhum valor.
+- `concluir` (PR 3): `campos[id] = ""` em campo `opcional` é "pulou" (nada é guardado; o id fica fora de
+  `p_preenchidos`); em campo obrigatório é `409 incompleto`. E-mail preenchido passa por `validarCampo` e vira
+  `emailHash = sha256Hex(valor)` (`lib/meta/dados-do-cliente.ts`): o `valor` já vem com `trim` e em minúsculas, que é
+  a mesma normalização do e-mail do contato do Bling. O Lead do CAPI leva `user_data.em = [emailHash]` quando houver.
+- O texto do e-mail só existe no resumo que vai para o WhatsApp da vendedora (decisão 10).
+
+**No funil (PR 11):** depende só do PR 1 (`site_captures.email_hash`).
+
+- Regra: o pedido é creditado ao **último cadastro da pessoa** até a hora do pedido, na janela de 90 dias, e "da
+  pessoa" passa a ser `phone_key` igual **ou** `email_hash` do cadastro contido em `bling_contacts.meta_hashes->'em'`
+  do contato do pedido (`bling_orders.order_id` → `bling_contact_id` → `bling_contacts`, sempre com o `tenant_id`).
+  Empate de data: vale o que casou por telefone.
+- SQL: `attribution_report` e `attribution_people` recriadas com a regra nova (mesma assinatura); índice parcial
+  `site_captures (tenant_id, email_hash) where email_hash is not null`. As duas devolvem por qual chave a venda casou
+  (`telefone` | `email`), e o relatório soma quantas vendas só casaram pelo e-mail.
+- TypeScript: `ultimoCadastroDaPessoa(tenantId, { phoneKey, emailHashes }, ate)` em `lib/stores/site-captures.ts`
+  substitui `ultimoCadastroDaChave` nos dois usos de `lib/bling` (origem da venda e `fbc`/`fbp` do Purchase), com
+  `.eq("tenant_id", …)`.
+- Fica igual: entrada em grupo (`leads` só tem telefone), `ja_membro`, a janela de 7 dias da entrada, o descadastro.
+- Pedido sem contato do Bling, contato sem e-mail e cadastro sem `email_hash` continuam casando só por telefone.
+
 ### Painel (PRs 7 a 10)
 
 - Telas: `/painel/chat-do-site` (lista e modelos) e `/painel/chat-do-site/[id]` com abas por `?aba=`: `roteiro`
@@ -634,7 +687,8 @@ export function abrirWhatsapp(a: { https: string; deep: string | null }, w?: Win
 - **Eventos do Meta:** Lead só no qualificado, com o mesmo `event_id` no navegador e no servidor. Desqualificado e
   conversa largada não disparam nada. `concluir` repetido não manda segundo CAPI.
 - **Textos da conversa (exatos, do mockup):** entrada vazia `Toque em uma das opções`; aviso antes do número `Seu
-  número vai só pra vendedora te chamar.`; cartão `Vai assim pro WhatsApp da vendedora`; botão `Abrir o WhatsApp da
+  número vai só pra vendedora te chamar.`; aviso antes do e-mail `Seu e-mail é só pra achar o seu cadastro na hora do
+  pedido.`; botão de campo opcional `Pular`; cartão `Vai assim pro WhatsApp da vendedora`; botão `Abrir o WhatsApp da
   vendedora`; contagem `Abrindo o WhatsApp em 3 s…`; depois `Não abriu? Toque no botão.`; desqualificado `Sem pedir o
   seu WhatsApp. Mudou de ideia? É só voltar aqui.`; topo `{linha} · pergunta {n} de {total}`, `{linha} · tudo certo`,
   `{linha} · conversa encerrada`; teste `Conversa de teste: nada é gravado.`.
@@ -688,7 +742,7 @@ Vale o que está em "Ambiente do worktree" do índice do Rastreio
 ## Fechamento de cada PR
 
 Revisar → CI verde → mergear → apagar a branch, na mesma sessão (CLAUDE.md, "Regra de PR"). Revisão de segurança
-(agente Security Engineer sobre `git diff origin/main...HEAD`) antes de mergear os PRs 1, 3, 4 e 6.
+(agente Security Engineer sobre `git diff origin/main...HEAD`) antes de mergear os PRs 1, 3, 4, 6 e 11.
 
 Card `chat-do-site` (prod). No começo do PR 1, conferir `select key, status from public.board_features where key =
 'chat-do-site'`; se não existir, criar no formato do spec do quadro
@@ -705,18 +759,28 @@ instalar). `no_ar_verificado` só com a prova do plano do PR 10, colhida na hora
 
 | PR | Conteúdo | Notas |
 |---|---|---|
-| 11 | Núcleo de grafo comum | Extrair de `lib/ig/flow` os ajudantes puros (`graph`, `layout`, `linearize`) para `lib/flow-graph/`, com o Instagram reexportando. Só quando não houver PR aberto no Instagram |
-| 12 | Blocos `se` e `fim` na tela | Formulário da regra (E de OUs) e vários finais; `lista.ts` deixa de tratar o `se` como só leitura |
-| 13 | Editor em árvore | Mapa (quadro `Editor-arvore`), "adicionar bloco em qualquer saída livre", edição ao clicar, pendências no mapa |
-| 14 | Simulador | A conversa de teste ao lado do editor, sobre o rascunho ainda não salvo (mensagem `roteiro` para o iframe de teste) |
-| 15 | `chat_report(loja, de, até)` | Por campanha › conjunto › anúncio: conversas, desqualificados por motivo, qualificados por etiqueta, abriram o WhatsApp, pedidos, faturado; queda por etapa. Contar "abriram o chat" pede um contador novo |
-| 16 | Aba Resultados | Quadro `Resultados` do mockup |
-| 17 | Fonte na aba Anúncios e e-mail em hash | Filtro grupo × chat; casar pedido do Bling por `email_hash` quando o telefone não casa |
+| 12 | Núcleo de grafo comum | Extrair de `lib/ig/flow` os ajudantes puros (`graph`, `layout`, `linearize`) para `lib/flow-graph/`, com o Instagram reexportando. Só quando não houver PR aberto no Instagram |
+| 13 | Blocos `se` e `fim` na tela | Formulário da regra (E de OUs) e vários finais; `lista.ts` deixa de tratar o `se` como só leitura |
+| 14 | Editor em árvore | Mapa (quadro `Editor-arvore`), "adicionar bloco em qualquer saída livre", edição ao clicar, pendências no mapa |
+| 15 | Simulador | A conversa de teste ao lado do editor, sobre o rascunho ainda não salvo (mensagem `roteiro` para o iframe de teste) |
+| 16 | `chat_report(loja, de, até)` | Por campanha › conjunto › anúncio: conversas, desqualificados por motivo, qualificados por etiqueta, abriram o WhatsApp, pedidos, faturado; queda por etapa. Contar "abriram o chat" pede um contador novo |
+| 17 | Aba Resultados | Quadro `Resultados` do mockup |
+| 18 | Fonte na aba Anúncios | Filtro grupo × chat (o casamento por e-mail saiu daqui e virou o PR 11 da fase 1) |
 
 ## Decisões em aberto para o Igor
 
 1. **O Worker da piloto já manda o `/api/atendimento` para a Girumo?** (Fase 0.) Se já manda, a fase 0 está feita.
-2. **Guardar o e-mail em texto?** O plano guarda só o hash (o texto vai no resumo do WhatsApp). Guardar em texto
-   deixa ver o e-mail na tela Conversas, e é mais um dado pessoal no banco.
+2. **Guardar o e-mail em texto?** O plano guarda só o hash, que basta para casar com o pedido (o texto vai no resumo
+   do WhatsApp). Guardar em texto deixa ver o e-mail na tela Conversas, e é mais um dado pessoal no banco.
 3. **Preço.** A fase 1 sai como liberação por loja, só na piloto. Preço e oferta no menu depois da prova.
 4. **Fonte do site da piloto num repositório privado**, antes da fase 4.
+5. **E-mail no modelo: dá para pular.** O plano põe o e-mail depois do WhatsApp com botão `Pular`, para não perder
+   quem não quer informar. A loja pode tornar obrigatório no editor. Se preferir obrigatório já no modelo, é trocar
+   um `opcional` no PR 2.
+6. **E-mail também no formulário do site (grupo VIP)?** `POST /api/integracoes/cadastro` hoje só aceita o WhatsApp.
+   Aceitar `email` opcional daria a segunda chave também a esses cadastros. Não está em nenhum PR.
+7. **Quem da loja lê as conversas direto pela API do Supabase.** O PR 1 cria policy de leitura para membro da loja
+   em `chat_sessions` e `chat_flows` (como `site_captures` já tem). A alternativa é não ter policy, como no Rastreio:
+   só o servidor lê.
+8. **Chat conta como "cadastro" na aba Anúncios** junto com o formulário do site até o filtro de fonte (PR 18).
+9. Cada plano fecha com as suas próprias "Decisões para conferir": textos dos modelos (PR 2), entre outras.

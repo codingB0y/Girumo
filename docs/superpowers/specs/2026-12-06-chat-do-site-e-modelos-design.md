@@ -148,6 +148,11 @@ no que o navegador diz.
   (UTMs, `fbclid`, `fbc`, `fbp`, página de entrada, página do chat), contexto (kit), resultado
   (`aberta`/`qualificado`/`desqualificado`), bloco onde parou, etiqueta, motivo, clique no WhatsApp.
 - `site_captures` ganha `source` (`site`/`chat`), `chat_session_id` e `email_hash`.
+- **Duas chaves para casar com o pedido** (pedido do Igor em 06/12): o telefone dado no chat pode não ser o
+  do pedido. O roteiro-modelo pede também o e-mail, depois do WhatsApp, num campo que dá para pular; e o
+  funil passa a creditar o pedido do Bling ao cadastro com o mesmo telefone **ou** o mesmo e-mail (em hash,
+  contra `bling_contacts.meta_hashes`). Muda `attribution_report`, `attribution_people` e a origem da venda
+  do Bling (PR 11).
 - `tenant_settings.chat_enabled`: liberação por loja, ligada pelo admin.
 
 A conversa só vira linha em `chat_sessions` na **primeira resposta** (abrir o balão não grava nada), e
@@ -200,8 +205,6 @@ Anúncios, e uma venda do Bling tem de ser creditada ao anúncio.
   desqualificados por motivo, qualificados por etiqueta, abriram o WhatsApp, compraram, vendido; e a
   queda por pergunta.
 - Tela de Resultados do chat; filtro de fonte (grupo × chat) na aba Anúncios.
-- Casamento por **e-mail em hash** com o Bling como segunda chave, se a medição mostrar pedidos sem
-  origem cujo telefone não casou.
 - Evento opcional de desqualificado para montar público de exclusão.
 
 ### Fase 4 — modelos de página
@@ -234,9 +237,10 @@ conteúdo editável.
 | 1 | 8 | Painel: editor em lista, publicar, conversa de teste |
 | 1 | 9 | Painel: Aparência e Instalar |
 | 1 | 10 | Painel: Conversas + números; card no quadro; prova em produção |
-| 2 | 11–14 | Núcleo de grafo comum · blocos `se` e `fim` na tela · árvore com saída livre · simulador |
-| 3 | 15–17 | `chat_report` · tela de resultados · fonte na aba Anúncios e e-mail em hash |
-| 4 | 18–21 | Seções novas e destino = chat · modelo Atendimento · modelo Loja · página na raiz do domínio |
+| 1 | 11 | E-mail como segunda chave: o pedido do Bling casa com o cadastro por telefone ou por e-mail |
+| 2 | 12–15 | Núcleo de grafo comum · blocos `se` e `fim` na tela · árvore com saída livre · simulador |
+| 3 | 16–18 | `chat_report` · tela de resultados · fonte na aba Anúncios |
+| 4 | 19–22 | Seções novas e destino = chat · modelo Atendimento · modelo Loja · página na raiz do domínio |
 
 Mockup e decisões aprovados em 06/12. A fase 1 tem um plano por PR (índice no topo); as fases 2 e 3 estão em
 esboço no índice e ganham plano quando a fase 1 estiver em `main`; a fase 4 pede spec e mockup próprios.
@@ -247,7 +251,7 @@ esboço no índice e ganham plano quando a fase 1 estiver em `main`; a fase 4 pe
 |---|---|
 | Onde mora | `www.girumo.com.br`, nunca `app.` |
 | Abrir o WhatsApp | Deep link no celular com queda para o `wa.me` em 1,2 s e botão sempre na tela, como nos grupos |
-| E-mail | Só em hash no banco; o texto vai no resumo do WhatsApp (em aberto: guardar em texto?) |
+| E-mail | Segunda chave de casamento com o pedido, ao lado do telefone. Pedido depois do WhatsApp, dá para pular. Só em hash no banco; o texto vai no resumo do WhatsApp (em aberto: guardar em texto?) |
 | Como embutir | Iframe + carregador. Isola o CSS do site do cliente e dispensa CORS |
 | O que guardar do desqualificado | Só respostas e origem, sem nome e sem número |
 | Onde entra o qualificado | Em `site_captures`, para reaproveitar funil, Bling e CAPI sem mexer neles |

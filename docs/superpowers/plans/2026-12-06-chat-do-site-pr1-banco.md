@@ -53,7 +53,7 @@ Entra e casa, sem mexer em relatório.
 - O que depende de link: a coluna "foram" conta clique no `/r/` com `?cid=` do cadastro (CTE `cliques`) e "entraram" conta entrada em grupo (CTE `entradas`, tabela `leads`). Chat com destino WhatsApp soma em cadastros, pedidos, compradores e vendido, e fica com 0 em "foram" e "entraram". Chat com destino grupo passa pelo `/r/` com `?cid=` (PR 3) e conta nas duas.
 - Prova: bloco 7 da conferência (Task 4) chama a função de verdade com um cadastro do chat sem link e um pedido do mesmo telefone.
 
-Nenhum ajuste de relatório entra neste PR. O filtro grupo × chat na aba Anúncios é o PR 17 (índice, "Fases 2 e 3"). Até lá o cadastro do chat soma em "cadastros" junto com o do site.
+Nenhum ajuste de relatório entra neste PR. O filtro grupo × chat na aba Anúncios é o PR 18 (índice, "Fases 2 e 3"), e o casamento do pedido também por e-mail é o PR 11 (índice, "E-mail e segunda chave"). Até lá o cadastro do chat soma em "cadastros" junto com o do site.
 
 ## Review Focus deste PR
 

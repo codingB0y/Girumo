@@ -11,7 +11,7 @@ parar se estiver diferente.
 |---|---|
 | Spec (pedido, o que já existe, fases, riscos) | `docs/superpowers/specs/2026-12-06-chat-do-site-e-modelos-design.md` |
 | Índice (decisões, ordem, contrato entre PRs, regras comuns) | `docs/superpowers/plans/2026-12-06-chat-do-site-00-indice.md` |
-| Planos da fase 1 (um por PR, 1 a 10) | `docs/superpowers/plans/2026-12-06-chat-do-site-pr*.md` |
+| Planos da fase 1 (um por PR, 1 a 11) | `docs/superpowers/plans/2026-12-06-chat-do-site-pr*.md` |
 | Fase 0 (Worker da piloto; sem código na Girumo) | `docs/superpowers/plans/2026-12-06-chat-do-site-fase-0-piloto.md` |
 | Mockup navegável (privado, aprovado em 06/12) | https://claude.ai/artifact/VjqM1gVtX4jE6Cu8BADB8d |
 | Fonte do mockup (fora do repo: tem o nome da loja-piloto) | artefato de slug `e8baea1c-dee6-447e-a8a0-91034b68fb92`, arquivos `project/*.dc.html` |
@@ -19,7 +19,8 @@ parar se estiver diferente.
 
 Ordem (detalhe no índice): **1** banco ∥ **2** núcleo puro → **3** API pública → dois trilhos em paralelo:
 (**4** superfície → **5** conversa → **6** carregador) e (**7** painel → **8** editor ∥ **9** Aparência e Instalar)
-→ **10** Conversas e prova. Nenhuma loja ganha `chat_enabled` antes da prova do PR 10, e só a piloto.
+→ **10** Conversas e prova. O **11** (e-mail como segunda chave do pedido) só depende do 1 e corre em paralelo.
+Nenhuma loja ganha `chat_enabled` antes da prova do PR 10, e só a piloto.
 
 ---
 
@@ -62,14 +63,15 @@ a spec. Se algo num plano não bater com o código de main, pare, diga o que nã
 - Skill obrigatória: superpowers:subagent-driven-development sobre o plano, um subagente por tarefa, revisão de
   conformidade com o índice e de qualidade entre tarefas. Paralelo só entre PRs com arquivos disjuntos e sem
   dependência: 1 com 2; depois do 3, o trilho 4 → 5 → 6 com o trilho 7 → 8/9 (atenção ao next.config.ts, que os
-  PRs 4 e 9 tocam: quem mergear depois reconcilia).
+  PRs 4 e 9 tocam: quem mergear depois reconcilia). O PR 11 vai depois do 1, em paralelo com qualquer outro
+  (é o segundo com migração: refazer a baseline em cima do que estiver em main).
 - Worktree por PR a partir de origin/main (EnterWorktree, nome = branch do plano). Nunca checkout -b no checkout
   principal. node_modules por DUAS junctions (raiz e apps/web), como em "Ambiente do worktree" do índice do
   Rastreio; npm ci só se o node_modules do checkout principal estiver vazio. Não existe .env.local com credencial
   de dev nesta máquina: o e2e e os *.integration.test.ts rodam no CI. Não tente "consertar" isso copiando segredo.
 - Modelos por tarefa (parâmetro model do Agent; nunca haiku):
   - opus: banco e RPC (PR 1), motor e validação (PR 2), API pública (PR 3), superfície e CSP (PR 4), carregador
-    (PR 6) e toda revisão.
+    (PR 6), funções do funil (PR 11) e toda revisão.
   - sonnet: telas do painel (PRs 7 a 10) e a tela da conversa (PR 5) quando o plano trouxer assinaturas e
     testes prontos.
 - Banco: migração é aplicada pelo CI (migrate-dev no PR, migrate-prod no merge). NUNCA rode DDL à mão nem pelo
@@ -85,7 +87,7 @@ a spec. Se algo num plano não bater com o código de main, pare, diga o que nã
 - Antes de escrever route handler, middleware ou next.config: ler o guia em apps/web/node_modules/next/dist/docs/
   (apps/web/AGENTS.md).
 - Revisão de segurança (agente Security Engineer sobre git diff origin/main...HEAD) antes de mergear os PRs 1, 3,
-  4 e 6.
+  4, 6 e 11.
 - Fechamento de CADA PR nesta sessão: revisar → CI verde → mergear (gh pr merge <N> --squash --delete-branch
   --repo codingB0y/Girumo) → apagar a branch → reescrever o blocker do card em prod e, quando o status mudar,
   select public.move_card('chat-do-site', '<status>', '<motivo>', '<PR #N>'). Se o classificador barrar merge
