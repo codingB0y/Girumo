@@ -1435,3 +1435,174 @@ Se falhar no CI, ler nesta ordem: (a) `toHaveCount(1)` falhou → o `w.js` não 
 
 ---
 
+### Task 6: Prova no navegador e lista para o aparelho de verdade
+
+**Files:** nenhum (o que se vê aqui vai no corpo do PR).
+
+**Interfaces:**
+- Consumes: o `w.js` da Task 4, o servidor do app em `http://localhost:3000` e um chat publicado no banco de dev (o do e2e serve, se o e2e já rodou com credenciais; senão, esta task fica para o preview da Vercel com o chat do e2e, depois do job `e2e` verde).
+
+- [ ] **Step 1: Página de cliente local.** Num arquivo fora do repo (ex.: `$env:TEMP\loja-exemplo.html`), o HTML de `siteDaLoja()` da Task 5 com a linha apontando para `http://localhost:3000/chat/w.js` e mais um `<div data-girumo-chat-inline data-altura="560"></div>` numa segunda cópia do arquivo. A página tem de estar numa origem `https` que esteja nos sites autorizados do chat: o caminho mais curto é o DevTools do Chrome com **Overrides** (aba Sources) servindo esse arquivo no lugar de `https://loja-exemplo.com.br/`. Expected, no computador:
+  1. O balão no canto direito de baixo, encostado (sem vão além do da sombra da conversa). No Console da página: `typeof GirumoChat` = `"object"`; nenhuma outra global nova (`Object.keys(window).filter(k => /girumo/i.test(k))` = `["GirumoChat"]`).
+  2. `Quero o kit` abre o painel; `GirumoChat.fechar()` fecha; `GirumoChat.abrir("Teste")` abre de novo.
+  3. Janela com 500 px de altura: o painel não passa da janela.
+  4. `localStorage.girumo_chat_origem` com as UTMs da URL; recarregar sem UTM mantém o registro.
+  5. Na aba Network do iframe, o `POST /api/chat/sessao` da primeira resposta leva `origem.utm`, `contexto` e `site` = `https://loja-exemplo.com.br`.
+  6. Com `localStorage` bloqueado (Configurações do site → Cookies bloqueados), o chat abre igual e a sessão leva só a página atual.
+  7. Versão encaixada: o chat aparece no bloco, sem balão.
+- [ ] **Step 2: Celular simulado.** DevTools → modo dispositivo (iPhone 12). Expected: o painel abre em tela cheia (`tela`), a página de baixo não rola; ao fechar, a rolagem volta. Isso não prova o teclado (o simulador não tem teclado): fica para o PR 10.
+
+**Para a prova do PR 10 (aparelho de verdade, com o chat publicado na piloto).** Conferir e anotar com print:
+
+| Onde | O quê | Se falhar |
+|---|---|---|
+| Chrome Android | balão, abrir, tela cheia; teclado do campo do WhatsApp não cobre o campo (o iframe acompanha o `visualViewport` da página); fim qualificado com contagem de 3 s abre o app (deep link) e, sem o app, cai no `wa.me` em 1,2 s | sem abrir sozinho: o botão `Abrir o WhatsApp da vendedora` continua; anotar e seguir |
+| Safari iOS | o mesmo; a página de baixo não rola com o chat aberto | rolagem escapando: travar também o `<html>` (mudança de uma linha em `travar`) |
+| Navegador do Instagram (Android e iOS) | o mesmo, mais: o `whatsapp://` sai do navegador embutido | se o deep link não sair, o `https` em 1,2 s abre o `wa.me`, que oferece o app; o `<a href>` do botão dentro do iframe é a última reserva |
+| Safari do computador | clique em `Abrir o WhatsApp da vendedora` abre aba nova | se barrar como pop-up, a mesma aba vai para o `wa.me` (`abrirEmAba`). Se isso incomodar, a saída é a do PR 5 (não cancelar o clique no computador), em `conversa.ts` |
+| Chrome do computador com pixel da loja | no Events Manager, `Lead` do navegador e do servidor com o mesmo `event_id` (deduplicado); `Contact` no clique | `Lead` em dobro: conferir o `eventID` do `fbq` contra o `event_id` da sessão |
+| Site da loja com GTM | `girumo_lead` no Preview do GTM | — |
+
+- [ ] **Step 3: Anotar no corpo do PR** o que foi visto nos Steps 1 e 2 (ou que ficaram para o preview, e por quê).
+
+---
+
+### Task 7: Handoff, gate, PR, revisão de segurança e fechamento
+
+**Files:**
+- Modify: `apps/web/system/NEXT.md`
+
+- [ ] **Step 1: Handoff.** Em `apps/web/system/NEXT.md`, logo acima do bloco `HANDOFF` do PR 5 da série:
+
+```markdown
+## HANDOFF → Frontend+UI: chat do site, o carregador (PR 6 da série)
+
+`/chat/w.js` é o carregador de verdade (`src/lib/chat/widget/carregador.ts`, mais `origem.ts`, `quadro.ts`, `pixel.ts`). O que os próximos precisam saber:
+- **PR 9 (Instalar):** a linha é `<script async src="https://www.girumo.com.br/chat/w.js" data-girumo-chat="<publicId>"></script>` (`getPublicSiteUrl()`). Opções que a tela pode mostrar: `data-girumo-chat-balao="nao"` no script; botão com `data-girumo-chat-abrir` e `data-girumo-chat-contexto="…"`; bloco `<div data-girumo-chat-inline data-altura="640"></div>` (320 a 2000); `window.GirumoChat.abrir("contexto")` e `.fechar()`. Para GTM: evento `girumo:lead` no `document` (`detail: { evento, etiqueta, codigo }`) e `dataLayer` `{ event: "girumo_lead", girumo_evento, girumo_etiqueta, girumo_codigo }`.
+- **PR 9 (prévia):** a prévia não usa o carregador; se quiser o balão, manda o `ola` como o carregador manda (ver `receber` em `carregador.ts`).
+- **PR 10 (prova):** a tabela "Para a prova do PR 10" da Task 6 do plano do PR 6.
+- Site fora da lista: o iframe fica `0 × 0` invisível e sai em 15 s. Nada aparece e nada é gravado.
+```
+
+`git add apps/web/system/NEXT.md; git commit -m "docs(chat): loader handoff for the panel and the production proof"`
+
+- [ ] **Step 2: Gate.** Na raiz do worktree, os comandos de "Verificação" do índice:
+
+```powershell
+npm --workspace apps/web test
+npm --workspace apps/web exec tsc -- --noEmit --project tsconfig.json
+npm --workspace apps/web exec tsc -- --noEmit --project tsconfig.e2e.json
+npm --workspace apps/web run lint
+npm --workspace apps/web run chat:check
+powershell -ExecutionPolicy Bypass -File infra/scripts/verify-local.ps1
+```
+
+Expected: tudo verde. `npm test` com os 24 testes novos (9 + 9 + 6) e o `pacote.test.ts` passando.
+
+- [ ] **Step 3: Defasagem e push.** `git fetch origin main; git log HEAD..origin/main --oneline | Measure-Object | % Count`. Mais de ~20 → `git rebase origin/main` e o gate de novo (se `c.js` mudou em `main`, `npm run chat:build` e commit do que mudar). Depois `git push -u origin feat/chat-pr6-carregador`.
+
+- [ ] **Step 4: Abrir o PR.**
+
+```powershell
+gh pr create --base main --head feat/chat-pr6-carregador --title "feat(chat): site loader w.js (origin, frame sizes, buttons, pixel, WhatsApp)" --body-file pr6-corpo.md
+```
+
+`pr6-corpo.md` (fora do repo, apagar depois):
+
+```markdown
+## What
+- `w.js`, the script the store pastes on its site, replaces the PR 4 skeleton: stores the ad origin for 90 days (`localStorage["girumo_chat_origem"]`, last ad wins), creates the conversation iframe hidden until `pronto`, applies the sizes the conversation asks for (bubble, panel, full screen on mobile with scroll lock and `visualViewport`, inline block), opens on `[data-girumo-chat-abrir]` clicks and `window.GirumoChat.abrir()`, fires Meta `Lead` with the server `event_id`, `girumo:lead` and `dataLayer`, and opens WhatsApp from the top page (deep link on mobile, new tab on desktop, same tab if the popup is blocked).
+- Pure, tested modules: `origem.ts`, `quadro.ts`, `pixel.ts`. Generated `public/chat/w.js` (about 3.8 KB gzip, budget 6 KB).
+- e2e with two fake sites served by Playwright: an allowed one (bubble shows, button opens with context, UTMs land in `chat_sessions`) and a blocked one (frame-ancestors blocks, nothing shows, iframe removed after 15 s).
+
+## Why it is safe to review in isolation
+Only `src/lib/chat/widget/` (three new modules, the loader), the generated `w.js`, one e2e spec and the handoff note. No route, no migration, no change to the conversation bundle (`c.js`, `c.css` and `VERSAO_DO_WIDGET` unchanged).
+
+## Plan and spec
+`docs/superpowers/plans/2026-12-06-chat-do-site-pr6-carregador.md` · index `…-00-indice.md` (Review Focus 1, 6, 7).
+
+## Test plan
+- [ ] `npm --workspace apps/web test` (24 new tests) · `tsc` (app and e2e) · lint · `chat:check`
+- [ ] e2e job: `chat-carregador.spec.ts` 3 passed
+- [ ] Browser check (Task 6, Steps 1 and 2): <what was seen>
+- [ ] Real devices (Android, iOS, Instagram in-app, Safari desktop): in the PR 10 proof
+
+## Review focus
+- Messages: loader only acts on `event.source === iframe.contentWindow` and `event.origin === script origin`; every `postMessage` targets the script origin, never `"*"`.
+- Blocked site: the iframe is 0×0 and `visibility:hidden` until `pronto`; never `display:none` after it.
+- Host page safety: nothing throws out of the loader; only global is `GirumoChat`; `fbq` missing/queued/blocked never throws; `localStorage` denied still works.
+- Pixel: `Lead` only when the conversation says `pixel: true`, once per `evento`, with the same `eventID` as CAPI.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+```
+
+- [ ] **Step 5: Revisão de segurança** (índice, "Fechamento": PR 6 está na lista). Agente Security Engineer sobre `git diff origin/main...HEAD`, com o foco: filtro de mensagem (`source` e `origin`), destinos de `postMessage`, navegação da página de cima com `https`/`deep` vindos da conversa (esquema fechado em `lerDaConversa`, host livre de propósito: ver "Constantes"), nada que lance para o site, dados da visita que saem do site da loja (URL, referrer, UTMs, ids de clique, `_fbc`/`_fbp`; nada de formulário ou cookie além desses dois). Achado → corrigir no mesmo PR.
+
+- [ ] **Step 6: CI verde, mergear, apagar a branch.** `gh pr checks --watch`; verde → `gh pr merge --squash --delete-branch`; `git worktree remove .claude/worktrees/chat-pr6-carregador`.
+
+- [ ] **Step 7: Depois do deploy.** `curl.exe -s https://www.girumo.com.br/chat/w.js | Select-String "girumo_chat_origem"` → uma linha (o carregador novo está no ar; o `max-age=600` pode servir o esqueleto por até 10 min). `curl.exe -sI https://www.girumo.com.br/chat/w.js` → `cache-control: public, max-age=600, stale-while-revalidate=86400`.
+
+- [ ] **Step 8: Card do quadro (prod).** Se o PR 9 já está em `main` (dá para instalar pelo painel):
+
+```sql
+select public.move_card('chat-do-site', 'no_ar_nao_verificado', 'PR 6 (carregador) e PR 9 (instalar) em main', 'PR #<n>');
+update public.board_features set blocker = 'falta a prova em aparelho e a liberação na piloto (PR 10)' where key = 'chat-do-site';
+```
+
+Senão, só o `blocker`:
+
+```sql
+update public.board_features set blocker = 'PR 6 (carregador) em main; falta a tela Instalar (PR 9) para o lojista pegar a linha' where key = 'chat-do-site';
+```
+
+- [ ] **Step 9: Ao encerrar.** Reportar "PRs que deixei abertos: nenhum" (ou o número e o motivo).
+
+---
+
+## Interface com os outros PRs
+
+**Consome do PR 2 (núcleo):** o tipo `OrigemDaVisita` (`lib/chat/tipos.ts`). Nada mais: o carregador não anda no roteiro.
+
+**Consome do PR 3 (API):** nada direto. Depende de a rota `sessao` aceitar a origem que o `ola` leva (tetos de `LIMITES_DA_MENSAGEM`; `fbc`/`fbp` no formato do Meta ou `null`) e de `site` passar em `origemAutorizada`. O e2e prova as duas coisas.
+
+**Consome do PR 4 (superfície):** `ID_DO_CHAT_RE`, `LIMITES_DA_MENSAGEM`, `origemLimpa`, `lerDaConversa`, `DoCarregador`, `DaConversa` (`widget/mensagens.ts`); o script de build, o orçamento e o `pacote.test.ts`, sem mudança; o `src` do iframe sem query.
+
+**Consome do PR 5 (conversa):** `abrirWhatsapp`, `planoDeAbertura`, `ehCelular`, `Abertura` (`widget/abrir-whatsapp.ts`), sem reescrever; o handoff da Task 8 dele (borda dentro do tamanho, `0 × 0` em `tela`/`inline`/`oculto`, nunca `display:none` depois do `pronto`, `qualificado` uma vez e `pixel` de volta uma vez, `sozinho`). Não importa `conversa.ts` (rodaria a conversa no `w.js`); `PAINEL` e `ESPACO` chegam já aplicados no `tamanho`.
+
+**Entrega:**
+
+| Nome | Onde | Quem consome |
+|---|---|---|
+| `window.GirumoChat.abrir(contexto?)`, `.fechar()` | página da loja | PR 9 (texto da tela Instalar) |
+| atributos `data-girumo-chat`, `data-girumo-chat-balao="nao"`, `data-girumo-chat-abrir`, `data-girumo-chat-contexto`, `data-girumo-chat-inline`, `data-altura` | página da loja | PR 9 |
+| evento `girumo:lead` (`detail: { evento, etiqueta, codigo }`) e `dataLayer` `{ event: "girumo_lead", girumo_evento, girumo_etiqueta, girumo_codigo }` | página da loja | PR 9 (texto para quem usa GTM), PR 10 (prova) |
+| `localStorage["girumo_chat_origem"]` | página da loja | ninguém de fora |
+| `data-girumo-chat-quadro` no iframe | página da loja | e2e; PR 10 (achar o iframe no DevTools) |
+| `CHAVE_DA_ORIGEM`, `VALIDADE_DA_ORIGEM_MS`, `COOKIE_DO_META_RE`, `OrigemGuardada`, `anuncioDaUrl`, `lerGuardada`, `proximaOrigem`, `lerCookie`, `origemDaVisita` | `widget/origem.ts` | só este pacote |
+| `DESISTE_MS`, `ALTURA_DO_ENCAIXE`, `CAMADA`, `ATRIBUTO_DO_QUADRO`, `Tamanho`, `Vista`, `Estilo`, `baseDoScript`, `mensagemDoQuadro`, `alturaDoEncaixe`, `estiloDoQuadro`, `aberturaPedida`, `abrirEmAba` | `widget/quadro.ts` | só este pacote; o PR 9 pode ler `estiloDoQuadro` se a prévia quiser o balão |
+| `avisarLead`, `avisarContato`, `JanelaDoPixel`, `Qualificado` | `widget/pixel.ts` | só este pacote |
+| loja `e2e-chat-fixa` e chat `gw_e2ecarregador001` no banco de dev | `e2e/chat-carregador.spec.ts` | o PR 10 pode reusar no e2e dele |
+
+### Desvios do índice
+
+1. **Nenhum nome, arquivo, mensagem ou assinatura do índice mudou.**
+2. **Computador: aba nova barrada vira a mesma aba.** O índice diz "o clique abre `https` em aba nova". `abrirEmAba` faz isso e, se o navegador barrar o pop-up (`open` devolve `null`; o risco é o Safari), navega a própria aba. Por isso o computador não chama `abrirWhatsapp` (que abre com `noopener`, e com ele não dá para saber se foi barrado); o celular chama.
+3. **`fbc` montado com o carimbo do clique, não da hora do `ola`,** e só em formato do Meta (`COOKIE_DO_META`); `_fbc`/`_fbp` tortos saem `null`. O índice diz só `fb.1.<timestamp>.<fbclid>`.
+4. **A mesma URL de anúncio não regrava a origem** (recarga não renova os 90 dias nem o carimbo). O índice diz "regrava quando a URL traz `utm_*`, `fbclid` ou `gclid`".
+5. **`Contact` só com o pixel ligado e uma vez por página.** O índice diz "no clique também `fbq('track','Contact')`". O carregador só sabe se a loja ligou o pixel do navegador pelo `pixel` do `qualificado`; sem ele (visita que voltou e viu o botão direto) não há `Contact`.
+6. **`sozinho: true` no computador é ignorado.** A conversa já não manda (a contagem é só no celular); o carregador garante.
+7. **Desistência:** sem `pronto` em 15 s o iframe sai e `abrir()` não tenta de novo nesta página. O índice diz "desiste em silêncio depois de um tempo" sem número.
+8. **Nomes a mais:** os da tabela acima (`origem.ts`, `quadro.ts`, `pixel.ts`, `data-girumo-chat-quadro`, os campos do `dataLayer`) e `data-altura` com limites 320 a 2000.
+9. **Host do link do WhatsApp não é limitado** (o PR 4 deixou para cá): ver "Constantes".
+
+### Conferido ao escrever este plano, e o que ficou por conferir
+
+Rodou de verdade, num rascunho fora do git com `mensagens.ts` copiado do plano do PR 4, `abrir-whatsapp.ts` do plano do PR 5 e um dublê de `OrigemDaVisita`: os 24 testes de `origem`, `quadro` e `pixel` (uma rodada, todos verdes); `tsc --noEmit` com o `tsconfig` do app sobre os módulos, o `carregador.ts` e o spec do e2e; o ESLint do projeto sobre os mesmos (sem saída); o empacotamento do `carregador.ts` com esbuild 0.28.1 nas opções do script do PR 4: 9.546 bytes, 3.820 em gzip, só ASCII, sem `eval`, `new Function` ou `innerHTML`, e só os seis fontes de `widget/` no pacote.
+
+Não foi conferido: o carregador num navegador (não havia navegador nem o app dos PRs 3 a 5 nesta máquina; Task 6); o e2e de verdade (precisa do banco de dev e dos PRs 1 a 5 em `main`; Task 5 no CI), inclusive a suposição de que o Chrome não barra `http://localhost` dentro da página `https` falsa e de que `chat_publicar` aceita `p_por = null`; o `pacote.test.ts` real; aparelho de verdade (PR 10).
+
+### Dúvidas para o Igor
+
+1. **Safari do computador barrando a aba:** o plano cai na mesma aba (a visita sai do site da loja, que fica no histórico). A alternativa é a do PR 5: no computador a conversa não cancela o clique e o link do iframe abre a aba sozinho. Decidir depois da prova do PR 10.
+2. **`Contact` só para quem qualificou nesta página.** Quem volta e toca direto no botão (o "já passou" do PR 5) não gera `Contact`. Para gerar, a conversa teria de mandar o `pixel` também no `whatsapp` (campo novo opcional no contrato).
+3. **O que sai do site da loja:** URL atual, página de entrada, referrer, UTMs, `fbclid`, `gclid` e os cookies `_fbc`/`_fbp`. URL de loja às vezes leva dado da pessoa na query (e-mail em link de campanha de e-mail). Hoje o cadastro do site já grava `page_url` inteira; o chat faz igual. Se preferir, cortar a query que não é `utm_*`/`fbclid`/`gclid` antes de mandar.
