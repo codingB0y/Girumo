@@ -18,7 +18,7 @@ parar se estiver diferente.
 | Card do quadro (prod) | `chat-do-site` |
 
 Ordem (detalhe no índice): **1** banco ∥ **2** núcleo puro → **3** API pública → dois trilhos em paralelo:
-(**4** superfície → **5** conversa → **6** carregador) e (**7** painel → **8** editor ∥ **9** Aparência e Instalar)
+(**4** superfície → **5** conversa → **6** carregador) e (**7** painel, em duas partes → **8** editor ∥ **9** Aparência e Instalar)
 → **10** Conversas e prova. O **11** (e-mail como segunda chave do pedido) só depende do 1 e corre em paralelo.
 Nenhuma loja ganha `chat_enabled` antes da prova do PR 10, e só a piloto.
 

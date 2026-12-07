@@ -103,7 +103,7 @@ ganham plano quando a fase 1 estiver em `main`. A fase 4 (modelos de página) pe
 | 4 | `…-pr4-superficie.md` | `feat/chat-pr4-superficie` | 2, 3 | `GET /chat/<id>`, CSP com `frame-ancestors`, middleware, headers, robots, 308, pacote do widget (esqueleto) |
 | 5 | `…-pr5-conversa.md` | `feat/chat-pr5-conversa` | 4 | `c.js` + `c.css`: estado, tela do chat, chamadas às 3 rotas, fim qualificado e desqualificado |
 | 6 | `…-pr6-carregador.md` | `feat/chat-pr6-carregador` | 5 | `w.js`: origem, balão/inline/botão, mensagens, pixel, deep link do WhatsApp |
-| 7 | `…-pr7-painel.md` | `feat/chat-pr7-painel` | 1, 2, 3 | Liberação, menu, API do painel, lista, criar por modelo |
+| 7 | `…-pr7-painel.md` (duas partes, cada uma um PR) | `feat/chat-pr7-painel-p1` e `-p2` | 1, 2, 3 | Parte 1: liberação, store e API do painel. Parte 2: menu, lista, criar por modelo e a casca do editor com as quatro abas |
 | 8 | `…-pr8-editor.md` | `feat/chat-pr8-editor` | 7 | Editor em lista, pendências, publicar, conversa de teste |
 | 9 | `…-pr9-aparencia-instalar.md` | `feat/chat-pr9-aparencia-instalar` | 7 (prévia: 5; linha: 6) | Abas Aparência e Instalar |
 | 10 | `…-pr10-conversas-e-prova.md` | `feat/chat-pr10-conversas` | 3, 7 (prova: todos) | Aba Conversas, números da lista, planilha, card, prova em produção |
@@ -115,7 +115,8 @@ painel). Quem mergear depois reconcilia. O **11** sai logo depois do **1** e cor
 mexe nas funções do funil, em `lib/stores/site-captures.ts` e em `lib/bling` (é o segundo PR com migração; a
 baseline não muda, porque o drift não olha corpo de função nem índice).
 
-Base sempre `main`. Um PR por plano. Nenhum PR liga `chat_enabled` em loja nenhuma: isso é o último passo da prova
+Base sempre `main`. Um PR por plano, menos o 7, que o plano dividiu em duas partes (a segunda depende da primeira;
+os PRs 8, 9 e 10 dependem da segunda). Nenhum PR liga `chat_enabled` em loja nenhuma: isso é o último passo da prova
 (PR 10), na piloto.
 
 ## Contrato entre os PRs
@@ -649,7 +650,8 @@ funil casa por qualquer um dos dois.
 
 - Telas: `/painel/chat-do-site` (lista e modelos) e `/painel/chat-do-site/[id]` com abas por `?aba=`: `roteiro`
   (padrão), `aparencia`, `instalar`, `conversas`. A aba "Resultados" do mockup é da fase 3 e não aparece na fase 1.
-- Menu: item "Chat do site", grupo `lotar`, logo depois de Páginas, `requer: "chat"`; `Liberacao` ganha `"chat"`.
+- Menu: item "Chat do site", grupo `lotar`, logo depois do Link da bio (o lugar depois de Páginas é dele, e um teste
+  trava isso), `requer: "chat"`; `Liberacao` ganha `"chat"`. A casca lê `GET /api/chat-do-site/status`.
 - API do painel (sessão do painel; permissão igual à do Link da bio, conferir em `lib/bio/painel-api.ts`):
 
 | Rota | PR | O quê |
