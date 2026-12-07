@@ -18,6 +18,9 @@ import type { Periodo } from "./periodo-anuncios";
 const contagem = z.number().int().nonnegative();
 /** Soma de `orders.value`: outro caminho grava estorno como pedido negativo (decisão do PR 5). */
 const vendido = z.number();
+/** Por qual chave a venda casou com o cadastro (segunda chave, PR 11 do chat). */
+const casouPor = z.enum(["telefone", "email"]);
+export type CasouPor = z.infer<typeof casouPor>;
 
 const compradorSchema = z.object({
   lead_id: z.string().nullable(),
@@ -28,6 +31,8 @@ const compradorSchema = z.object({
   primeira_compra: z.string(),
   pedidos: contagem,
   vendido,
+  /** Ausente na função de antes da migração 20261208120000 (o app pode chegar antes do `migrate-prod`). */
+  casou_por: casouPor.optional(),
 });
 
 const pessoasSchema = z.object({
@@ -58,6 +63,8 @@ export type CompradorDaGaveta = {
   vendido: number;
   /** Tem contato (entrou num grupo). */
   em_contatos: boolean;
+  /** `email`: nenhum pedido dela por este anúncio casou pelo telefone. Ausente = telefone. */
+  casou_por?: CasouPor;
 };
 
 export type PessoasDaGaveta = {
@@ -91,6 +98,7 @@ export function paraAGaveta(p: PessoasDoAnuncio): PessoasDaGaveta {
       pedidos: c.pedidos,
       vendido: c.vendido,
       em_contatos: c.lead_id !== null,
+      casou_por: c.casou_por ?? "telefone",
     })),
     contatos_dos_compradores: contatos.size,
     sem_compra: p.sem_compra.length,

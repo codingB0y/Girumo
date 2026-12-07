@@ -75,6 +75,9 @@ apps/web/.ds-entry.tsx
 .lightrag/index-manifest-business.json
 .lightrag/profile-state.json
 .lightrag/backups/
+# Export do LightRAG para o Obsidian (`rag export`) - gerado localmente, não versionar:
+# inclui texto dos `rag insert`, que não é do repo
+docs/knowledge-graph/
 # Grafo do graphify - gerado localmente, não versionar (como tools/lightrag/rag_storage/)
 graphify-out/
 

@@ -567,3 +567,14 @@ Token com `teste: true` (30 min): `sessao` devolve `{ "sessao": "teste", "evento
 gravar; `passo` com `"sessao": "teste"` devolve `{ "estado": "aberta" }`; `concluir` com `"sessao": "teste"` leva
 também `"token"`, anda no rascunho e devolve `resumo` e `destino` (o link de grupo sem `cid`). Nenhum dos três grava
 linha, gasta teto do handler ou chama o Meta.
+
+## Aba Anúncios: segunda chave do pedido (chat do site, PR 11) — 08/12/2026
+
+O pedido do Bling casa com o cadastro pelo telefone ou pelo e-mail em hash do contato do Bling
+(`attribution_report` e `attribution_people`, migração `20261208120000_funil_segunda_chave.sql`). Campos novos,
+opcionais no zod (somem enquanto a função antiga responde):
+
+- `GET /api/resultados/anuncios` → `relatorio.total.pedidos_por_email` e `relatorio.linhas[].pedidos_por_email`:
+  quantos dos `pedidos` só casaram pelo e-mail. Contam também em `pedidos`, `compradores` e `vendido`.
+- `GET /api/resultados/anuncios/pessoas` (sem `lista`) → `compradores[].casou_por`: `"telefone"` | `"email"`
+  (`email` quando nenhum pedido da pessoa por aquele anúncio casou pelo telefone). Nenhum hash nem e-mail sai.

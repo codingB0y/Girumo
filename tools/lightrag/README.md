@@ -25,7 +25,7 @@ rag mcp-check                    # valida .mcp.json + grafo
 
 rag index  --incremental         # re-indexar modificados
 rag index  --full                # rebuild total (usa tokens)
-rag export --clean               # re-sync Obsidian (docs/knowledge-graph/)
+rag export --clean               # re-sync Obsidian (docs/knowledge-graph/, só local)
 ```
 
 Todo comando aceita `--json` pra output machine-readable.

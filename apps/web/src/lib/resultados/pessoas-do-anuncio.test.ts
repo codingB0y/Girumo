@@ -71,6 +71,23 @@ test("gaveta: telefone mascarado, sem id de contato, sem_compra vira contagem", 
   assert.doesNotMatch(JSON.stringify(g), /lead-|lead_id|556299911111|5562977771107/);
 });
 
+test("segunda chave: casou_por chega à gaveta; ausente (função de antes) é telefone; valor desconhecido é erro", () => {
+  const g = paraAGaveta(
+    lerPessoasDoAnuncio({
+      ...BRUTO,
+      compradores: [{ ...BRUTO.compradores[0], casou_por: "telefone" }, { ...BRUTO.compradores[1], casou_por: "email" }],
+    }),
+  );
+  assert.deepEqual(g.compradores.map((c) => c.casou_por), ["telefone", "email"]);
+  assert.deepEqual(paraAGaveta(lerPessoasDoAnuncio(BRUTO)).compradores.map((c) => c.casou_por), ["telefone", "telefone"]);
+  assert.throws(
+    () => lerPessoasDoAnuncio({ ...BRUTO, compradores: [{ ...BRUTO.compradores[0], casou_por: "cpf" }] }),
+    /pessoas invalidas: compradores\.0\.casou_por/,
+  );
+  // Só a palavra: nenhum hash de e-mail sai para o navegador.
+  assert.doesNotMatch(JSON.stringify(g), /[0-9a-f]{64}/);
+});
+
 test("duas chaves de telefone no mesmo contato: 'Ver os N em Contatos' conta o contato uma vez", () => {
   const g = paraAGaveta(
     lerPessoasDoAnuncio({

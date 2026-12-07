@@ -410,6 +410,14 @@ A conversa (PR 5):
 - decide pelo status HTTP: o `429` do middleware tem outro corpo;
 - só recebe o número da vendedora e o link do grupo na resposta do `concluir`.
 
+## HANDOFF → Frontend+UI: venda que casou pelo e-mail (PR 11 do chat do site)
+
+Banco/API entregou o casamento do pedido com o cadastro também pelo e-mail (hash do chat contra o `em` do
+contato do Bling). Na tela só entrou a etiqueta `casou pelo e-mail` na linha do comprador da gaveta. O total
+`pedidos_por_email` (aba e linhas) já vem na resposta e ninguém mostra: se o Igor quiser uma linha "N vendas
+casaram pelo e-mail" no funil, é só ler o campo. A tela de integração do site (`situacao-do-cadastro.ts`,
+"Comprou") continua só pelo telefone.
+
 ## ✅ Feito
 - Engine→app validado no número real (conecta, grupos admin, entrada→lead).
 - App 100% sem mock: session/dashboard/reports/settings/grupos/leads reais;
