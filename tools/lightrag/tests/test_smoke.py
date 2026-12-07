@@ -87,3 +87,40 @@ def test_hash_ignora_fim_de_linha(tmp_path):
     assert legado_windows in known_hashes(lf)
     lf.write_bytes(b"a\nc\n")
     assert legado_windows not in known_hashes(lf)
+
+
+def test_embedding_respeita_o_teto_de_tokens_por_minuto(monkeypatch):
+    """Nenhuma janela de 60s pode passar do teto (429 TokensPerMinute, 22 a 29/11/2026)."""
+    import asyncio
+    from collections import deque
+    from types import SimpleNamespace
+
+    from lightrag_kg import llm
+
+    relogio = [0.0]
+
+    async def dormir(segundos):
+        assert segundos > 0
+        relogio[0] += segundos
+
+    monkeypatch.setattr(llm, "time", SimpleNamespace(monotonic=lambda: relogio[0]))
+    monkeypatch.setattr(llm, "asyncio", SimpleNamespace(sleep=dormir))
+    monkeypatch.setattr(llm, "_embed_window", deque())
+    monkeypatch.setattr(llm, "_embed_budget_lock", asyncio.Lock())
+
+    lote = ["x" * 3600] * 8  # 8 trechos de 1200 tokens, como o flush do LightRAG
+    tokens = 8 * 1200
+    chamadas = []
+
+    async def rodar():
+        for _ in range(8):
+            await llm._wait_embed_budget(lote)
+            chamadas.append(relogio[0])
+        # maior que o teto inteiro: espera a janela esvaziar e passa
+        await llm._wait_embed_budget(["x" * llm._EMBED_TOKENS_PER_MINUTE * 6])
+
+    asyncio.run(rodar())
+    for t in chamadas:
+        na_janela = [c for c in chamadas if t <= c < t + 60]
+        assert len(na_janela) * tokens <= 30_000
+    assert relogio[0] < 60 * 8, "esperou mais do que precisava"

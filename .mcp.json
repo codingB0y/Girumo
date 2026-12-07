@@ -1,11 +1,11 @@
 {
   "mcpServers": {
     "lightrag": {
-      "command": "C:/Users/Igor/Desktop/HubFlow-platform/tools/lightrag/.venv/Scripts/python.exe",
+      "command": "E:/Users/exped/GIRUMO/Girumo/HubFlow-platform/tools/lightrag/.venv/Scripts/python.exe",
       "args": ["-m", "lightrag_kg.server"],
       "env": {
-        "PYTHONPATH": "C:/Users/Igor/Desktop/HubFlow-rag/tools/lightrag",
-        "LIGHTRAG_DATA_DIR": "C:/Users/Igor/Desktop/HubFlow-platform/tools/lightrag"
+        "PYTHONPATH": "E:/Users/exped/GIRUMO/Girumo/HubFlow-rag/tools/lightrag",
+        "LIGHTRAG_DATA_DIR": "E:/Users/exped/GIRUMO/Girumo/HubFlow-platform/tools/lightrag"
       }
     }
   }

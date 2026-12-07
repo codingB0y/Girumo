@@ -1,4 +1,5 @@
 import asyncio
+import os
 import re
 from contextlib import asynccontextmanager
 
@@ -38,8 +39,8 @@ async def get_rag():
             ),
             # Free tier: `_throttle()` em llm.py serializa a 4,5s, entao mais de 2
             # workers so fazem fila e estouram o timeout da funcao. No tier pago
-            # (intervalo 0) 16/8 passou sem 429 em 02/10/2026.
-            llm_model_max_async=2,
+            # (intervalo 0) 16/8 passou sem 429 em 02/10/2026: LIGHTRAG_LLM_ASYNC=16.
+            llm_model_max_async=int(os.environ.get("LIGHTRAG_LLM_ASYNC", "2")),
             embedding_func_max_async=2,
             # O backoff do 429 espera ate 60s DENTRO da funcao de embedding, e o
             # default do LightRAG aqui e 30s — sem subir isto, esperar o 429 vira
