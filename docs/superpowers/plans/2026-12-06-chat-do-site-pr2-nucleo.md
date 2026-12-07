@@ -19,16 +19,17 @@
 - `APARENCIA_PADRAO`: `nome ""`, `linha "Atendimento"`, `foto null`, cores `topo #173F68`, `botoes #E98B2B`, `respostas #D6E6F6`, `letra "sistema"`, balão `ligado true`, `texto "Fale com a gente"`, `lado "direita"`, `abrirSozinhoSeg null`, `telaCheiaNoCelular true`.
 - `AJUSTES_PADRAO`: `destino { tipo: "mensagem" }`, `deepLink true`, `abrirWhatsappSozinho true`, `reconhecerRetorno true`, `horario ""`, `pixel { navegador: true, servidor: true }`, `privacidadeUrl null`.
 - Campos (`campos.ts`): nome 2 a 80; e-mail até 254; texto até 500; WhatsApp por `normalizeWhatsappBR`.
+- Campo que dá para pular: `opcional: true` no nó `campo`, nunca em `field: "whatsapp"` (a forma recusa). `Respostas.campos[id] === ""` quer dizer "pulou" e só passa no `andar` em campo `opcional`.
 - Resumo (`resumo.ts`): `TETO_DO_RESUMO = 1000` caracteres; rótulos fixos `Nome`, `Interesse`, `Código`; saudação `Oi! Meu nome é {nome}. Vim pela página da loja.` e, sem nome, `Oi! Vim pela página da loja.`.
-- Modelos (`modelos.ts`), nesta ordem: `pre-atendimento-atacado`, `simples`, `em-branco`. Nenhum `fim` de modelo tem `exit`.
+- Modelos (`modelos.ts`), nesta ordem: `pre-atendimento-atacado`, `simples`, `em-branco`. Nenhum `fim` de modelo tem `exit`. Os dois primeiros pedem o e-mail logo depois do WhatsApp, no nó `email` (`field: "email"`, `opcional: true`, `label` "E-mail").
 - Códigos de pendência: `inicio`, `aresta`, `saida-solta`, `ciclo`, `sem-qualificado`, `sem-whatsapp`, `se-orfao`, `texto-vazio`, `limite` (erro); `inalcancavel`, `contato-antes-de-parar` (aviso).
 
 ## Review Focus deste PR
 
 Os itens do Review Focus do índice que caem aqui, com a task que cobre:
 
-1. **Resultado forjado (item 2).** O motor trata opção que não existe, campo vazio e chave herdada de `Object.prototype` como "sem resposta", e o `se` só olha resposta de pergunta do próprio caminho (Task 3). Nenhum roteiro publica com caminho até um fim qualificado que pule o campo `whatsapp` (Task 5, `sem-whatsapp`).
-2. **Dado pessoal de quem não passou (item 3).** O modelo de atacado pede o WhatsApp depois da última pergunta que para a conversa, e as três respostas que param terminam sem passar por ele (Task 7). Roteiro que pede contato antes de uma resposta que ainda pode parar ganha o aviso `contato-antes-de-parar` (Task 5).
+1. **Resultado forjado (item 2).** O motor trata opção que não existe, campo vazio e chave herdada de `Object.prototype` como "sem resposta", e o `se` só olha resposta de pergunta do próprio caminho (Task 3). O `""` de "pulei" só passa em campo `opcional`, e o campo do WhatsApp nunca é `opcional` (Tasks 2 e 3): não dá para chegar num fim qualificado pulando o número. Nenhum roteiro publica com caminho até um fim qualificado que pule o campo `whatsapp` (Task 5, `sem-whatsapp`).
+2. **Dado pessoal de quem não passou (item 3).** O modelo de atacado pede o WhatsApp e o e-mail depois da última pergunta que para a conversa, e as três respostas que param terminam sem passar por nenhum dos dois (Task 7). Roteiro que pede contato antes de uma resposta que ainda pode parar ganha o aviso `contato-antes-de-parar` (Task 5).
 3. **Site não autorizado (item 1).** `ancestraisDoChat` só devolve host que passa de novo por `normalizarDominio` (nada do banco chega cru no cabeçalho da CSP) e `origemAutorizada` compara a origem inteira, com `https` e sem porta (Task 8).
 4. **WhatsApp que não abre (item 7).** `whatsappSendLinks` devolve o par `https`/`deep` com o mesmo número e o mesmo texto, e não quebra com emoji cortado ao meio (Task 9).
 5. **Abuso (item 8).** Zod estrito em todo nível, teto de nós, opções, arestas e bytes na forma; URL de saída, foto e política só `https` (Task 2).
@@ -69,6 +70,8 @@ Expected: o primeiro `ls-tree` lista os 4 caminhos (o código de `main` em que e
 **Interfaces:**
 - Consumes: nada.
 - Produces: todos os tipos de "Tipos" do índice, com os mesmos nomes e chaves: `Opcao`, `NoMensagem`, `NoPergunta`, `TipoDeCampo`, `NoCampo`, `Teste`, `Condicao`, `NoSe`, `SaidaDoFim`, `NoFim`, `ChatNode`, `Aresta`, `ChatFlow`, `Respostas`, `Andamento`, `Aparencia`, `Destino`, `Ajustes`, `Pendencia`, `LinhaDoResumo`, `Resumo`, `OrigemDaVisita`, `DadosDoChat`.
+
+`NoCampo.opcional` e o valor `""` em `Respostas.campos` (campo pulado) são do índice, "E-mail e segunda chave".
 
 O arquivo só tem tipos, e `tsx --test` apaga `import type` sem conferir nada. Por isso o teste que falha primeiro é o `tsc`, não o `tsx`: os exemplos do teste só compilam se o contrato existir com estas chaves.
 
@@ -183,6 +186,11 @@ test("respostas, andamento, pendência e resumo têm a forma que os outros PRs c
   const resumo: Resumo = { linhas: [{ rotulo: "Nome", valor: "Ana" }], texto: "Oi!" };
   assert.deepEqual(andamentos.map((a) => a.tipo), ["aguardando", "fim", "quebrado"]);
   assert.deepEqual(Object.keys(respostas), ["escolhas", "campos"]);
+  // Campo que dá para pular: `opcional` no nó e `""` em `campos` ("pulou").
+  const email: ChatNode = { id: "email", type: "campo", field: "email", text: "E o seu e-mail?", label: "E-mail", opcional: true };
+  const pulou: Respostas = { escolhas: {}, campos: { zap: true, email: "" } };
+  assert.deepEqual(Object.keys(email), ["id", "type", "field", "text", "label", "opcional"]);
+  assert.equal(pulou.campos.email, "");
   assert.deepEqual(Object.keys(pendencia), ["nivel", "codigo", "no", "texto"]);
   assert.deepEqual(Object.keys(resumo), ["linhas", "texto"]);
 });
@@ -205,7 +213,8 @@ export type Opcao = { id: string; text: string };
 export type NoMensagem = { id: string; type: "mensagem"; text: string };
 export type NoPergunta = { id: string; type: "pergunta"; text: string; label: string; options: Opcao[] };
 export type TipoDeCampo = "nome" | "whatsapp" | "email" | "texto";
-export type NoCampo = { id: string; type: "campo"; field: TipoDeCampo; text: string; label: string };
+/** `opcional`: a pessoa pode pular (botão "Pular"). Nunca em campo `whatsapp`. */
+export type NoCampo = { id: string; type: "campo"; field: TipoDeCampo; text: string; label: string; opcional?: boolean };
 /** A resposta da pergunta `node` é uma das opções `in`. */
 export type Teste = { node: string; in: string[] };
 /** E de OUs: todo grupo de `all` precisa de pelo menos um `any` verdadeiro. */
@@ -233,7 +242,10 @@ export type ChatNode = NoMensagem | NoPergunta | NoCampo | NoSe | NoFim;
 export type Aresta = { from: string; out: string; to: string };
 export type ChatFlow = { v: 1; start: string; nodes: ChatNode[]; edges: Aresta[] };
 
-/** `escolhas`: id da pergunta → id da opção. `campos`: id do campo → valor (navegador) ou `true` (servidor no passo). */
+/**
+ * `escolhas`: id da pergunta → id da opção. `campos`: id do campo → valor (navegador) ou `true` (servidor no passo).
+ * Valor `""` = a pessoa pulou; só vale em campo `opcional`.
+ */
 export type Respostas = { escolhas: Record<string, string>; campos: Record<string, string | true> };
 
 export type Andamento =
@@ -342,6 +354,7 @@ Decisões desta task (o índice dá os nomes; o detalhe é daqui):
 - **`z.ZodType<…>` na declaração.** O compilador confere que a saída do schema é o tipo do contrato, e quem chama `safeParse` recebe `ChatFlow`/`Aparencia`/`Ajustes` direto.
 - **`.prefault({})` nos objetos de dentro** (`cores`, `balao`, `pixel`): no zod 4 o `.default()` devolve o valor sem validar; o `.prefault({})` passa o `{}` pelo schema de dentro, que então preenche campo a campo.
 - **Destino incompleto é forma válida** (`numero: ""`, `trackedLinkId: ""`): o lojista escolhe "WhatsApp" e digita o número depois. Quem cobra o número é a tela de publicar (PR 8).
+- **`opcional` no nó `campo`:** booleano que pode faltar. `opcional: true` em `field: "whatsapp"` é recusado, com o erro em `nodes[i].opcional`: sem o número não existe lead. `opcional: false` passa em qualquer campo (é o mesmo que não ter a chave, e é o que o editor grava ao desmarcar "Pode pular"). Sem a chave, o JSON guardado continua sem a chave.
 - **Id `__proto__` e `constructor` recusados:** viram chave de `respostas.escolhas`/`campos`, e todo objeto já tem essas duas.
 
 - [ ] **Step 1: Teste que falha** — `apps/web/src/lib/chat/schema.test.ts`:
@@ -507,6 +520,34 @@ test("regra do `se`: grupos e testes vazios são erro de forma", () => {
   assert.equal(roteiroSchema.safeParse(mudado(["nodes", 3, "when"], { all: [] })).success, false);
   assert.equal(roteiroSchema.safeParse(mudado(["nodes", 3, "when"], { all: [{ any: [] }] })).success, false);
   assert.equal(roteiroSchema.safeParse(mudado(["nodes", 3, "when", "all", 0, "any", 0, "in"], [])).success, false);
+});
+
+test("campo que dá para pular: `opcional` é booleano e nunca vale no campo do WhatsApp", () => {
+  const noLugarDoOi = (campo: Record<string, unknown>) =>
+    roteiroSchema.safeParse(mudado(["nodes", 0], { id: "oi", type: "campo", text: "E o seu e-mail?", label: "E-mail", ...campo }));
+
+  const pulavel = noLugarDoOi({ field: "email", opcional: true });
+  assert.equal(pulavel.success, true);
+  if (pulavel.success) assert.deepEqual(pulavel.data.nodes[0], { id: "oi", type: "campo", field: "email", text: "E o seu e-mail?", label: "E-mail", opcional: true });
+
+  // Sem a chave continua sem a chave: o JSON guardado não ganha `opcional` sozinho.
+  const obrigatorio = noLugarDoOi({ field: "email" });
+  assert.equal(obrigatorio.success && "opcional" in obrigatorio.data.nodes[0], false);
+
+  assert.equal(noLugarDoOi({ field: "email", opcional: false }).success, true);
+  assert.equal(noLugarDoOi({ field: "nome", opcional: true }).success, true);
+  assert.equal(noLugarDoOi({ field: "texto", opcional: true }).success, true);
+  assert.equal(noLugarDoOi({ field: "email", opcional: "sim" }).success, false);
+
+  // O nó 2 é o campo do WhatsApp: pular ele seria lead sem número.
+  const zapPulavel = roteiroSchema.safeParse(mudado(["nodes", 2, "opcional"], true));
+  assert.equal(zapPulavel.success, false);
+  if (!zapPulavel.success) assert.deepEqual(zapPulavel.error.issues.map((i) => i.path), [["nodes", 2, "opcional"]]);
+  assert.equal(noLugarDoOi({ field: "whatsapp", opcional: true }).success, false);
+  assert.equal(roteiroSchema.safeParse(mudado(["nodes", 2, "opcional"], false)).success, true);
+
+  // Só o nó de campo tem a chave.
+  assert.equal(roteiroSchema.safeParse(mudado(["nodes", 0, "opcional"], true)).success, false);
 });
 
 test("aparência: {} devolve os padrões do mockup genérico", () => {
@@ -696,6 +737,8 @@ const noCampo = z.strictObject({
   field: z.enum(["nome", "whatsapp", "email", "texto"]),
   text: textoDoNo,
   label,
+  // A pessoa pode pular. Em `whatsapp` nunca: o `superRefine` do roteiro recusa.
+  opcional: z.boolean().optional(),
 });
 const noSe = z.strictObject({ id, type: z.literal("se"), when: condicao });
 const noFim = z.strictObject({
@@ -721,7 +764,9 @@ export function bytesDoRoteiro(flow: unknown): number {
 
 /**
  * Forma do roteiro. Ids únicos (nó no roteiro, opção na pergunta) e opção fora das saídas
- * reservadas também são forma: o motor e a validação indexam por id.
+ * reservadas também são forma: o motor e a validação indexam por id. Campo `whatsapp` com
+ * `opcional: true` também é recusado aqui, e por isso `sem-whatsapp` (`validar.ts`) não
+ * precisa olhar `opcional`.
  */
 export const roteiroSchema: z.ZodType<ChatFlow> = z
   .strictObject({
@@ -735,6 +780,10 @@ export const roteiroSchema: z.ZodType<ChatFlow> = z
     flow.nodes.forEach((n, i) => {
       if (vistos.has(n.id)) ctx.addIssue({ code: "custom", message: "id de nó repetido", path: ["nodes", i, "id"] });
       vistos.add(n.id);
+      // Sem o WhatsApp não existe lead: o campo dele não pode ser pulado.
+      if (n.type === "campo" && n.field === "whatsapp" && n.opcional === true) {
+        ctx.addIssue({ code: "custom", message: "o campo do WhatsApp não pode ser pulado", path: ["nodes", i, "opcional"] });
+      }
       if (n.type !== "pergunta") return;
       const opcoes = new Set<string>();
       n.options.forEach((o, j) => {
@@ -828,7 +877,7 @@ export const ajustesSchema: z.ZodType<Ajustes> = z.strictObject({
 });
 ```
 
-- [ ] **Step 4: Rodar e ver passar** — o comando do Step 2 → PASS (16 testes).
+- [ ] **Step 4: Rodar e ver passar** — o comando do Step 2 → PASS (17 testes).
 - [ ] **Step 5: Commit** — `git add apps/web/src/lib/chat/schema.ts apps/web/src/lib/chat/schema.test.ts`; `git commit -m "feat(chat): strict schemas and limits for flow, appearance and settings"`.
 
 ### Task 3: O motor (`motor.ts`)
@@ -842,7 +891,7 @@ export const ajustesSchema: z.ZodType<Ajustes> = z.strictObject({
 Regras (as do índice, mais o que o código precisa decidir):
 
 - `quebrado.em`: o id que não existe (início ou destino de aresta), o nó cuja saída não tem aresta, ou o nó em que o teto de passos estourou.
-- Campo conta como preenchido com `true` ou texto não vazio. Pergunta conta como respondida com o id de uma opção que existe nela. Qualquer outra coisa (inclusive `escolhas.constructor`, que todo objeto tem) é "sem resposta".
+- Campo conta como preenchido com `true` ou texto não vazio. `""` é "pulou": passa só quando o nó tem `opcional: true`, e o nó pulado entra na `trilha` como qualquer outro. Em campo obrigatório (sem `opcional`, ou com `opcional: false`) `""` é sem resposta e o `andar` devolve `aguardando` nele. Pergunta conta como respondida com o id de uma opção que existe nela. Qualquer outra coisa (inclusive `escolhas.constructor`, que todo objeto tem) é "sem resposta".
 - O `se` só considera resposta de pergunta **visitada neste caminho**. Resposta que sobrou de outro caminho (a visita voltou e mudou uma escolha) não vale: é o "pergunta sem resposta no teste = falso" do índice.
 - `comNome` sem nome tira a marca junto com a vírgula; no começo da frase, tira e põe maiúscula no que sobrou.
 
@@ -1025,6 +1074,51 @@ test("ciclo: para no teto de passos em vez de rodar para sempre", () => {
   assert.equal(a.trilha.length, volta.nodes.length + 1);
 });
 
+/** nome → zap → email (dá para pular) → fim */
+const COM_EMAIL: ChatFlow = {
+  v: 1,
+  start: "nome",
+  nodes: [
+    { id: "nome", type: "campo", field: "nome", text: "Como posso te chamar?", label: "Nome" },
+    { id: "zap", type: "campo", field: "whatsapp", text: "Qual o seu WhatsApp?", label: "WhatsApp" },
+    { id: "email", type: "campo", field: "email", text: "E o seu e-mail?", label: "E-mail", opcional: true },
+    { id: "fim", type: "fim", result: "qualificado", name: "Fim", text: "Pronto!" },
+  ],
+  edges: [
+    { from: "nome", out: "next", to: "zap" },
+    { from: "zap", out: "next", to: "email" },
+    { from: "email", out: "next", to: "fim" },
+  ],
+};
+
+test("campo que dá para pular: `\"\"` passa, valor passa, `true` passa e sem chave espera", () => {
+  const base = { nome: "Ana", zap: "+5511900000000" };
+  const pulou = andar(COM_EMAIL, r({}, { ...base, email: "" }));
+  assert.equal(pulou.tipo, "fim");
+  assert.deepEqual(pulou.trilha, ["nome", "zap", "email", "fim"]);
+
+  assert.equal(andar(COM_EMAIL, r({}, { ...base, email: "ana@loja-exemplo.com.br" })).tipo, "fim");
+  assert.equal(andar(COM_EMAIL, r({}, { nome: true, zap: true, email: true })).tipo, "fim");
+
+  // Ainda não chegou no campo: nem preencheu nem pulou.
+  const esperando = andar(COM_EMAIL, r({}, base));
+  assert.equal(esperando.tipo === "aguardando" && esperando.no.id, "email");
+});
+
+test("`\"\"` em campo obrigatório é sem valor: não dá para pular o WhatsApp nem o nome", () => {
+  const semZap = andar(COM_EMAIL, r({}, { nome: "Ana", zap: "", email: "" }));
+  assert.equal(semZap.tipo === "aguardando" && semZap.no.id, "zap");
+  assert.deepEqual(semZap.trilha, ["nome", "zap"]);
+
+  const semNome = andar(COM_EMAIL, r({}, { nome: "", zap: "+5511900000000", email: "" }));
+  assert.equal(semNome.tipo === "aguardando" && semNome.no.id, "nome");
+
+  // `opcional: false` é o mesmo que não ter.
+  const obrigatorio: ChatFlow = { ...COM_EMAIL, nodes: COM_EMAIL.nodes.map((n) => (n.id === "email" && n.type === "campo" ? { ...n, opcional: false } : n)) };
+  const a = andar(obrigatorio, r({}, { nome: "Ana", zap: "+5511900000000", email: "" }));
+  assert.equal(a.tipo === "aguardando" && a.no.id, "email");
+});
+
 test("o motor não valida o valor do campo: qualquer texto não vazio segue", () => {
   const a = andar(ROTEIRO, r({ uso: "loja", quando: "semana" }, { nome: "x", zap: "não é número" }));
   assert.equal(a.tipo, "fim");
@@ -1075,6 +1169,7 @@ import type { Andamento, ChatFlow, ChatNode, Condicao, Respostas } from "./tipos
  * PURO e sem dependência: roda igual no navegador (`/chat/c.js`, para não esperar rede a cada
  * toque) e no servidor, que refaz o caminho com as respostas recebidas e decide o resultado.
  * O motor não valida o valor de um campo: quem valida é `validarCampo` (`campos.ts`).
+ * Campo pulado (`""` em campo `opcional`) segue sem valor e não passa por `validarCampo`.
  */
 
 // Id não tem espaço (`^[a-z0-9_]{1,24}$`), então o espaço separa sem colisão.
@@ -1121,7 +1216,9 @@ export function andar(flow: ChatFlow, r: Respostas): Andamento {
     } else if (no.type === "campo") {
       const valor = r.campos[no.id];
       const preenchido = valor === true || (typeof valor === "string" && valor !== "");
-      if (!preenchido) return { tipo: "aguardando", no, trilha };
+      // `""` é "pulou": só passa em campo que dá para pular. Em campo obrigatório é sem valor.
+      const pulou = valor === "" && no.opcional === true;
+      if (!preenchido && !pulou) return { tipo: "aguardando", no, trilha };
       saida = "next";
     } else {
       saida = vale(no.when, r.escolhas, respondidas) ? "sim" : "nao";
@@ -1156,7 +1253,7 @@ export function comNome(texto: string, nome: string | null): string {
 }
 ```
 
-- [ ] **Step 4: Rodar e ver passar** — o comando do Step 2 → PASS (14 testes).
+- [ ] **Step 4: Rodar e ver passar** — o comando do Step 2 → PASS (16 testes).
 - [ ] **Step 5: Commit** — `git add apps/web/src/lib/chat/motor.ts apps/web/src/lib/chat/motor.test.ts`; `git commit -m "feat(chat): pure flow engine shared by browser and server"`.
 
 ### Task 4: Validação dos campos (`campos.ts`)
@@ -1319,6 +1416,8 @@ Como cada regra do índice vira código, sem enumerar caminhos:
 | `contato-antes-de-parar` | busca de trás para a frente a partir dos `fim` desqualificados: `campo` `whatsapp`/`email` alcançável que chega em algum deles |
 
 Toda busca visita cada nó e cada aresta uma vez. A do `se-orfao` repete uma vez por pergunta testada em alguma regra (no modelo de atacado, três). O último teste desta task monta 28 perguntas em fila com 2 opções cada (2²⁸ caminhos) e exige resposta em menos de 1 s.
+
+`sem-whatsapp` não olha `opcional`: a forma (Task 2) recusa `opcional: true` em campo `whatsapp`, então todo campo `whatsapp` que chega aqui é obrigatório. `contato-antes-de-parar` vale igual para campo que dá para pular (o e-mail opcional antes de uma resposta que ainda para a conversa também ganha o aviso).
 
 O `texto` de cada pendência é o que a lista do editor mostra (PR 8). Ele fala "este bloco" porque a tela aponta o bloco pelo `no`.
 
@@ -1965,7 +2064,7 @@ Formato (o do índice), com o que o código decide:
 
 - `linhas`: `Nome`; cada pergunta respondida da trilha (`label` → texto da opção), na ordem da trilha; depois cada campo `texto` e `email` (`label` → valor), na ordem da trilha; `Interesse` (o contexto, até 120); `Código`.
 - `texto`: a saudação com o nome, uma linha `{rótulo}: {valor}` por item (sem `Nome` e sem `Código`, que já estão na saudação e na última linha) e `Código {code}` no fim.
-- Só entra nó da **trilha**, pergunta com opção que existe e campo com texto. Campo `true` (o que o servidor tem no `passo`) e o número do WhatsApp não entram.
+- Só entra nó da **trilha**, pergunta com opção que existe e campo com texto. Campo `true` (o que o servidor tem no `passo`), campo pulado (`""`) e o número do WhatsApp não entram. Nome pulado deixa a saudação sem nome.
 - Valor digitado vira uma linha só. Pergunta sem `label` usa o próprio texto, sem a interrogação.
 - Passou de 1.000: encolhe o texto livre (do maior para o menor, até 40 caracteres cada), sem partir emoji. Ainda passou: caem linhas inteiras da última para a primeira, o `Interesse` por último. A saudação e o código nunca caem. `linhas` e `texto` saem sempre iguais.
 
@@ -2086,6 +2185,32 @@ test("sem nome, sem contexto e sem código", () => {
     linhas: [],
     texto: "Oi! Vim pela página da loja.",
   });
+});
+
+test("campo pulado (`\"\"` em campo que dá para pular) não vira linha", () => {
+  const pulaveis = ["nome", "obs", "mail"];
+  const flow: ChatFlow = {
+    ...ROTEIRO,
+    nodes: ROTEIRO.nodes.map((n) => (n.type === "campo" && pulaveis.indexOf(n.id) >= 0 ? { ...n, opcional: true } : n)),
+  };
+  const pulou = resumir(flow, { ...RESPOSTAS, campos: { ...RESPOSTAS.campos, obs: "", mail: "" } }, "Kit Verão");
+  assert.deepEqual(pulou.linhas, [
+    { rotulo: "Nome", valor: "Ana Souza" },
+    { rotulo: "Pra quê", valor: "Tenho loja física" },
+    { rotulo: "Primeiro pedido", valor: "De R$ 1.000 a R$ 2.000" },
+    { rotulo: "Interesse", valor: "Kit Verão" },
+    { rotulo: "Código", valor: "AT-Q" },
+  ]);
+  assert.equal(pulou.texto.includes("E-mail"), false);
+  assert.equal(pulou.texto.includes("Recado"), false);
+
+  // Preenchido, o mesmo campo aparece.
+  assert.equal(resumir(flow, RESPOSTAS).linhas.some((l) => l.rotulo === "E-mail" && l.valor === "ana@loja-exemplo.com.br"), true);
+
+  // Nome pulado: a saudação sai sem nome.
+  const semNome = resumir(flow, { ...RESPOSTAS, campos: { ...RESPOSTAS.campos, nome: "" } });
+  assert.equal(semNome.texto.split("\n")[0], "Oi! Vim pela página da loja.");
+  assert.equal(semNome.linhas.some((l) => l.rotulo === "Nome"), false);
 });
 
 test("só entra o que está na trilha, com resposta que existe e campo com texto", () => {
@@ -2292,7 +2417,7 @@ export function montarResumo(flow: ChatFlow, trilha: string[], r: Respostas, fim
 }
 ```
 
-- [ ] **Step 4: Rodar e ver passar** — o comando do Step 2 → PASS (8 testes).
+- [ ] **Step 4: Rodar e ver passar** — o comando do Step 2 → PASS (9 testes).
 - [ ] **Step 5: Commit** — `git add apps/web/src/lib/chat/resumo.ts apps/web/src/lib/chat/resumo.test.ts`; `git commit -m "feat(chat): seller summary lines and WhatsApp text"`.
 
 ### Task 7: Roteiros-modelo (`modelos.ts`)
@@ -2306,15 +2431,17 @@ export function montarResumo(flow: ChatFlow, trilha: string[], r: Respostas, fim
 O roteiro de atacado é o do mockup aprovado (quadros `Main`, `Chat-parou`, `Chat-passou`, `Editor-lista`), com textos genéricos e sem nome de loja:
 
 ```
-oi → nome → uso ──────────→ idade → verba ─────────→ decide → quando ───────→ zap → regra ─ sim → fim_quente (quente, AT-Q)
-             └ familia → fim_familia   └ ate500 → fim_verba          └ pesquisa → fim_pesquisa   └ nao → fim_morna  (morna, AT-M)
+oi → nome → uso ──────────→ idade → verba ─────────→ decide → quando ───────→ zap → email → regra ─ sim → fim_quente (quente, AT-Q)
+             └ familia → fim_familia   └ ate500 → fim_verba          └ pesquisa → fim_pesquisa           └ nao → fim_morna  (morna, AT-M)
 ```
 
-Ids do roteiro de atacado (o teste e a regra do `se` dependem deles): nós `oi`, `nome`, `uso`, `idade`, `verba`, `decide`, `quando`, `zap`, `regra`, `fim_quente`, `fim_morna`, `fim_familia`, `fim_verba`, `fim_pesquisa`; opções `uso`: `casa`, `loja`, `internet`, `comecar`, `familia`; `idade`: `bebe`, `de1a8`, `de10a16`, `tudo`; `verba`: `ate500`, `de500`, `de1000`, `mais2000`; `decide`: `eu`, `junto`, `outra`; `quando`: `semana`, `mes`, `pesquisa`.
+Ids do roteiro de atacado (o teste e a regra do `se` dependem deles): nós `oi`, `nome`, `uso`, `idade`, `verba`, `decide`, `quando`, `zap`, `email`, `regra`, `fim_quente`, `fim_morna`, `fim_familia`, `fim_verba`, `fim_pesquisa`; opções `uso`: `casa`, `loja`, `internet`, `comecar`, `familia`; `idade`: `bebe`, `de1a8`, `de10a16`, `tudo`; `verba`: `ate500`, `de500`, `de1000`, `mais2000`; `decide`: `eu`, `junto`, `outra`; `quando`: `semana`, `mes`, `pesquisa`.
+
+O e-mail é a segunda chave do lead (índice, decisão 10): `pre-atendimento-atacado` e `simples` ganham o nó `email` (`field: "email"`, `opcional: true`, `label` "E-mail") logo depois do nó `zap`, com o texto "E o seu e-mail? Ajuda a gente a achar o seu cadastro quando você fechar o pedido.". No `simples` o caminho fica `oi → nome → zap → email → fim_contato`. O `em-branco` não muda: é o mínimo que publica. Quem pula o e-mail chega no mesmo fim, com a mesma etiqueta; só a linha "E-mail" do resumo deixa de existir.
 
 Os modelos vêm sem `exit` nos finais (um botão sem endereço seria pendência `texto-vazio`). Os textos dos finais desqualificados são curtos e não prometem nada de uma loja específica; a loja troca o texto e acrescenta o botão (Instagram, grupo VIP) no editor. O texto do fim qualificado do atacado fala em abrir o WhatsApp da vendedora: quem escolhe outro destino na aba Instalar troca esse texto.
 
-O teste das 720 combinações escreve a regra por extenso (quem para, na ordem das perguntas; de quem passa, quem é quente) e compara com o motor andando no grafo: é o que prova que o grafo do modelo e a regra do `se` dizem o mesmo que o roteiro aprovado.
+O teste das 720 combinações escreve a regra por extenso (quem para, na ordem das perguntas; de quem passa, quem é quente) e compara com o motor andando no grafo: é o que prova que o grafo do modelo e a regra do `se` dizem o mesmo que o roteiro aprovado. Metade das combinações anda com o e-mail preenchido e metade com o e-mail pulado, sem aumentar a conta: o resultado não pode mudar.
 
 - [ ] **Step 1: Teste que falha** — `apps/web/src/lib/chat/modelos.test.ts`:
 
@@ -2340,7 +2467,8 @@ type Visita = { escolhas: Record<string, string>; campos: Record<string, string>
 
 /**
  * A conversa como o navegador faz: anda, responde SÓ o que o chat pediu e anda de novo.
- * `pedidos` é a lista do que foi perguntado, na ordem.
+ * `pedidos` é a lista do que foi perguntado, na ordem. Campo com `""` na visita é o botão
+ * "Pular", que só existe em campo que dá para pular.
  */
 function conversar(flow: ChatFlow, visita: Visita): { fim: Andamento; pedidos: string[]; dadas: Respostas } {
   const dadas: Respostas = { escolhas: {}, campos: {} };
@@ -2349,10 +2477,16 @@ function conversar(flow: ChatFlow, visita: Visita): { fim: Andamento; pedidos: s
     const a = andar(flow, dadas);
     if (a.tipo !== "aguardando") return { fim: a, pedidos, dadas };
     pedidos.push(a.no.id);
-    const resposta = a.no.type === "pergunta" ? visita.escolhas[a.no.id] : visita.campos[a.no.id];
-    assert.ok(resposta, `a visita não tem resposta para ${a.no.id}`);
-    if (a.no.type === "pergunta") dadas.escolhas[a.no.id] = resposta;
-    else dadas.campos[a.no.id] = resposta;
+    if (a.no.type === "pergunta") {
+      const escolha = visita.escolhas[a.no.id];
+      assert.ok(escolha, `a visita não tem resposta para ${a.no.id}`);
+      dadas.escolhas[a.no.id] = escolha;
+    } else {
+      const valor = visita.campos[a.no.id];
+      assert.equal(typeof valor, "string", `a visita não tem resposta para ${a.no.id}`);
+      if (valor === "") assert.equal(a.no.opcional, true, `${a.no.id} não tem o botão Pular`);
+      dadas.campos[a.no.id] = valor;
+    }
   }
   throw new Error("a conversa não terminou");
 }
@@ -2360,7 +2494,7 @@ function conversar(flow: ChatFlow, visita: Visita): { fim: Andamento; pedidos: s
 /** Quem passa em tudo e sai quente: loja física, verba de R$ 1.000 a R$ 2.000, essa semana. */
 const QUENTE: Visita = {
   escolhas: { uso: "loja", idade: "de1a8", verba: "de1000", decide: "eu", quando: "semana" },
-  campos: { nome: "marina souza", zap: "+5511900000000" },
+  campos: { nome: "marina souza", zap: "+5511900000000", email: "marina@loja-exemplo.com.br" },
 };
 const com = (escolhas: Record<string, string>): Visita => ({ ...QUENTE, escolhas: { ...QUENTE.escolhas, ...escolhas } });
 
@@ -2386,13 +2520,34 @@ test("nenhum final de modelo traz botão de saída, e cada modelo tem o mínimo 
   for (const m of MODELOS) {
     for (const no of m.roteiro.nodes) if (no.type === "fim") assert.equal(no.exit, undefined, `${m.chave}/${no.id}`);
   }
-  assert.deepEqual(modelo("simples").nodes.map((n) => (n.type === "campo" ? `campo:${n.field}` : n.type)), ["mensagem", "campo:nome", "campo:whatsapp", "fim"]);
+  assert.deepEqual(modelo("simples").nodes.map((n) => (n.type === "campo" ? `campo:${n.field}` : n.type)), ["mensagem", "campo:nome", "campo:whatsapp", "campo:email", "fim"]);
   assert.deepEqual(modelo("em-branco").nodes.map((n) => (n.type === "campo" ? `campo:${n.field}` : n.type)), ["mensagem", "campo:whatsapp", "fim"]);
+});
+
+test("atacado e simples pedem o e-mail logo depois do WhatsApp, num campo que dá para pular", () => {
+  for (const chave of ["pre-atendimento-atacado", "simples"]) {
+    const flow = modelo(chave);
+    const zap = flow.nodes.find((n) => n.type === "campo" && n.field === "whatsapp");
+    const email = flow.nodes.find((n) => n.type === "campo" && n.field === "email");
+    assert.ok(zap && email, chave);
+    if (!zap || zap.type !== "campo" || !email || email.type !== "campo") continue;
+    assert.equal(email.opcional, true, chave);
+    assert.equal(zap.opcional, undefined, chave);
+    assert.equal(email.label, "E-mail", chave);
+    assert.equal(email.text, "E o seu e-mail? Ajuda a gente a achar o seu cadastro quando você fechar o pedido.", chave);
+    assert.deepEqual(flow.edges.filter((a) => a.from === zap.id), [{ from: zap.id, out: "next", to: email.id }], chave);
+  }
+  // O modelo em branco fica no mínimo que publica: a loja acrescenta o e-mail no editor.
+  assert.equal(modelo("em-branco").nodes.some((n) => n.type === "campo" && n.field === "email"), false);
+  // Só o e-mail dá para pular: nome e WhatsApp são obrigatórios em todo modelo.
+  for (const m of MODELOS) {
+    for (const no of m.roteiro.nodes) if (no.type === "campo" && no.field !== "email") assert.equal(no.opcional, undefined, `${m.chave}/${no.id}`);
+  }
 });
 
 test("atacado: as perguntas do roteiro aprovado, na ordem, com o rótulo do resumo", () => {
   const { pedidos } = conversar(ATACADO, QUENTE);
-  assert.deepEqual(pedidos, ["nome", "uso", "idade", "verba", "decide", "quando", "zap"]);
+  assert.deepEqual(pedidos, ["nome", "uso", "idade", "verba", "decide", "quando", "zap", "email"]);
 
   const perguntas = ATACADO.nodes.filter((n) => n.type === "pergunta");
   assert.deepEqual(
@@ -2411,7 +2566,7 @@ test("atacado: as perguntas do roteiro aprovado, na ordem, com o rótulo do resu
   assert.ok(textos.includes("Agora me passa o seu WhatsApp com DDD, que a vendedora te chama por lá."));
 });
 
-test("atacado: as três respostas que param não pedem o WhatsApp e terminam desqualificadas com o motivo certo", () => {
+test("atacado: as três respostas que param não pedem WhatsApp nem e-mail e terminam desqualificadas com o motivo certo", () => {
   const param: [string, string, string][] = [
     ["uso", "familia", "Só pra família"],
     ["verba", "ate500", "Verba abaixo do mínimo"],
@@ -2426,7 +2581,8 @@ test("atacado: as três respostas que param não pedem o WhatsApp e terminam des
     assert.equal(fim.no.tag, undefined, motivo);
     assert.equal(pedidos[pedidos.length - 1], pergunta, "a conversa para na própria resposta");
     assert.equal(pedidos.includes("zap"), false, `${motivo}: pediu o WhatsApp`);
-    assert.equal(fim.trilha.includes("zap"), false, motivo);
+    assert.equal(pedidos.includes("email"), false, `${motivo}: pediu o e-mail`);
+    assert.equal(fim.trilha.includes("zap") || fim.trilha.includes("email"), false, motivo);
     assert.deepEqual(Object.keys(dadas.campos), ["nome"], "o único campo digitado foi o nome");
     assert.ok(fim.no.text.length > 20 && !fim.no.text.includes("{nome}"), motivo);
   }
@@ -2483,12 +2639,15 @@ test("atacado: as 720 combinações de resposta batem com a regra escrita por ex
         for (const decide of opcoes("decide")) {
           for (const quando of opcoes("quando")) {
             const escolhas = { uso, idade, verba, decide, quando };
-            const a = andar(ATACADO, { escolhas, campos: { nome: true, zap: true } });
+            // Metade das combinações com o e-mail preenchido, metade com o e-mail pulado: o resultado não muda.
+            const email: string | true = conferidas % 2 === 0 ? true : "";
+            const a = andar(ATACADO, { escolhas, campos: { nome: true, zap: true, email } });
             assert.equal(a.tipo, "fim");
             if (a.tipo !== "fim") continue;
             const obtido = a.no.result === "qualificado" ? a.no.tag : a.no.name;
             assert.equal(obtido, esperado(escolhas), JSON.stringify(escolhas));
             assert.equal(a.trilha.includes("zap"), a.no.result === "qualificado", "só quem passa chega no WhatsApp");
+            assert.equal(a.trilha.includes("email"), a.no.result === "qualificado", "só quem passa chega no e-mail");
             conferidas += 1;
           }
         }
@@ -2498,8 +2657,31 @@ test("atacado: as 720 combinações de resposta batem com a regra escrita por ex
   assert.equal(conferidas, 5 * 4 * 4 * 3 * 3);
 });
 
+test("atacado: com o e-mail ou pulando o e-mail o lead é o mesmo; só a linha do resumo muda", () => {
+  const preencheu = conversar(ATACADO, QUENTE);
+  const pulou = conversar(ATACADO, { ...QUENTE, campos: { ...QUENTE.campos, email: "" } });
+  assert.deepEqual(pulou.pedidos, preencheu.pedidos);
+  assert.equal(pulou.pedidos[pulou.pedidos.length - 1], "email");
+  if (preencheu.fim.tipo !== "fim" || pulou.fim.tipo !== "fim") throw new Error("não chegou no fim");
+  assert.equal(preencheu.fim.no.id, "fim_quente");
+  assert.equal(pulou.fim.no.id, "fim_quente");
+  assert.deepEqual(pulou.fim.trilha, preencheu.fim.trilha);
+
+  const comEmail = montarResumo(ATACADO, preencheu.fim.trilha, preencheu.dadas, preencheu.fim.no, null);
+  const semEmail = montarResumo(ATACADO, pulou.fim.trilha, pulou.dadas, pulou.fim.no, null);
+  assert.ok(comEmail.texto.endsWith("Quando: Essa semana\nE-mail: marina@loja-exemplo.com.br\nCódigo AT-Q"));
+  assert.ok(semEmail.texto.endsWith("Quando: Essa semana\nCódigo AT-Q"));
+  assert.equal(semEmail.linhas.some((l) => l.rotulo === "E-mail"), false);
+
+  // Sem resposta no e-mail a conversa espera nele; e não dá para pular o WhatsApp.
+  const esperando = andar(ATACADO, { escolhas: QUENTE.escolhas, campos: { nome: "Marina", zap: "+5511900000000" } });
+  assert.equal(esperando.tipo === "aguardando" && esperando.no.id, "email");
+  const semZap = andar(ATACADO, { escolhas: QUENTE.escolhas, campos: { ...QUENTE.campos, zap: "" } });
+  assert.equal(semZap.tipo === "aguardando" && semZap.no.id, "zap");
+});
+
 test("atacado: o resumo no formato do índice, com nome, contexto e código", () => {
-  const { fim, dadas } = conversar(ATACADO, { ...QUENTE, campos: { nome: "Marina", zap: "+5511900000000" } });
+  const { fim, dadas } = conversar(ATACADO, { ...QUENTE, campos: { ...QUENTE.campos, nome: "Marina" } });
   assert.equal(fim.tipo, "fim");
   if (fim.tipo !== "fim") return;
 
@@ -2513,16 +2695,17 @@ test("atacado: o resumo no formato do índice, com nome, contexto e código", ()
       "Primeiro pedido: De R$ 1.000 a R$ 2.000",
       "Quem decide: Eu mesma",
       "Quando: Essa semana",
+      "E-mail: marina@loja-exemplo.com.br",
       "Interesse: Kit Verão",
       "Código AT-Q",
     ].join("\n"),
   );
-  assert.deepEqual(resumo.linhas.map((l) => l.rotulo), ["Nome", "Pra quê", "Idade que mais sai", "Primeiro pedido", "Quem decide", "Quando", "Interesse", "Código"]);
+  assert.deepEqual(resumo.linhas.map((l) => l.rotulo), ["Nome", "Pra quê", "Idade que mais sai", "Primeiro pedido", "Quem decide", "Quando", "E-mail", "Interesse", "Código"]);
 
   // Sem contexto, a linha do interesse não existe.
   const semContexto = montarResumo(ATACADO, fim.trilha, dadas, fim.no, null);
   assert.equal(semContexto.texto.includes("Interesse"), false);
-  assert.ok(semContexto.texto.endsWith("Quando: Essa semana\nCódigo AT-Q"));
+  assert.ok(semContexto.texto.endsWith("Quando: Essa semana\nE-mail: marina@loja-exemplo.com.br\nCódigo AT-Q"));
 
   // O chat chama pelo primeiro nome no fim.
   assert.ok(comNome(fim.no.text, "marina souza").startsWith("Pronto, Marina! Você está no perfil que a vendedora atende."));
@@ -2534,7 +2717,7 @@ test("atacado: quem sai morna leva o código AT-M no texto", () => {
   if (fim.tipo !== "fim") return;
   const resumo = montarResumo(ATACADO, fim.trilha, dadas, fim.no, null);
   assert.ok(resumo.texto.startsWith("Oi! Meu nome é marina souza. Vim pela página da loja.\n"));
-  assert.ok(resumo.texto.endsWith("Quando: Ainda este mês\nCódigo AT-M"));
+  assert.ok(resumo.texto.endsWith("Quando: Ainda este mês\nE-mail: marina@loja-exemplo.com.br\nCódigo AT-M"));
 });
 
 test("resumo sem nome: o modelo em branco não pergunta o nome", () => {
@@ -2547,9 +2730,9 @@ test("resumo sem nome: o modelo em branco não pergunta o nome", () => {
   assert.equal(comNome(fim.no.text, null), "Pronto! Já anotei o seu contato.");
 });
 
-test("simples: nome e WhatsApp, todo mundo qualificado, sem etiqueta", () => {
-  const { fim, dadas, pedidos } = conversar(modelo("simples"), { escolhas: {}, campos: { nome: "Ana", zap: "+5511900000000" } });
-  assert.deepEqual(pedidos, ["nome", "zap"]);
+test("simples: nome, WhatsApp e e-mail que dá para pular, todo mundo qualificado, sem etiqueta", () => {
+  const { fim, dadas, pedidos } = conversar(modelo("simples"), { escolhas: {}, campos: { nome: "Ana", zap: "+5511900000000", email: "" } });
+  assert.deepEqual(pedidos, ["nome", "zap", "email"]);
   assert.equal(fim.tipo, "fim");
   if (fim.tipo !== "fim") return;
   assert.deepEqual([fim.no.result, fim.no.tag, fim.no.code], ["qualificado", undefined, undefined]);
@@ -2562,6 +2745,15 @@ test("simples: nome e WhatsApp, todo mundo qualificado, sem etiqueta", () => {
   });
   assert.equal(comNome(fim.no.text, "Ana"), "Pronto, Ana! Já anotei o seu contato.");
   assert.equal(comNome(fim.no.text, null), "Pronto! Já anotei o seu contato.");
+
+  // Quem informa o e-mail chega no mesmo fim, e o e-mail vai no resumo.
+  const comEmail = conversar(modelo("simples"), { escolhas: {}, campos: { nome: "Ana", zap: "+5511900000000", email: "ana@loja-exemplo.com.br" } });
+  if (comEmail.fim.tipo !== "fim") throw new Error("não chegou no fim");
+  assert.equal(comEmail.fim.no.id, fim.no.id);
+  assert.equal(
+    montarResumo(modelo("simples"), comEmail.fim.trilha, comEmail.dadas, comEmail.fim.no, null).texto,
+    "Oi! Meu nome é Ana. Vim pela página da loja.\nE-mail: ana@loja-exemplo.com.br",
+  );
 });
 ```
 
@@ -2598,12 +2790,16 @@ const liga = (from: string, out: string, to: string): Aresta => ({ from, out, to
 /** Todas as opções listadas levam ao mesmo nó. */
 const seguem = (from: string, opcoes: string[], to: string): Aresta[] => opcoes.map((o) => liga(from, o, to));
 
+/** A segunda chave do lead, logo depois do WhatsApp. Dá para pular: quem não informa continua sendo lead. */
+const PEDE_EMAIL = "E o seu e-mail? Ajuda a gente a achar o seu cadastro quando você fechar o pedido.";
+
 const PASSOU =
   "Pronto, {nome}! Você está no perfil que a vendedora atende. Vou abrir o WhatsApp dela com o seu resumo já escrito: lá é só tocar em enviar.";
 
 /**
  * Pré-atendimento de atacado: cinco perguntas antes da vendedora. Três respostas param a
  * conversa (família, verba abaixo do mínimo, só pesquisando) ANTES do campo do WhatsApp.
+ * Quem passa dá o WhatsApp e, logo depois, o e-mail, num campo que dá para pular.
  * Quem passa é quente quando pede essa semana e tem verba (a partir de R$ 1.000) ou loja
  * física; nos outros casos, morna.
  */
@@ -2682,6 +2878,7 @@ const ATACADO_NOS: ChatNode[] = [
     text: "Agora me passa o seu WhatsApp com DDD, que a vendedora te chama por lá.",
     label: "WhatsApp",
   },
+  { id: "email", type: "campo", field: "email", text: PEDE_EMAIL, label: "E-mail", opcional: true },
   {
     id: "regra",
     type: "se",
@@ -2733,7 +2930,8 @@ const ATACADO_ARESTAS: Aresta[] = [
   ...seguem("decide", ["eu", "junto", "outra"], "quando"),
   ...seguem("quando", ["semana", "mes"], "zap"),
   liga("quando", "pesquisa", "fim_pesquisa"),
-  liga("zap", "next", "regra"),
+  liga("zap", "next", "email"),
+  liga("email", "next", "regra"),
   liga("regra", "sim", "fim_quente"),
   liga("regra", "nao", "fim_morna"),
 ];
@@ -2750,7 +2948,8 @@ export const MODELOS: readonly ModeloDeRoteiro[] = [
       "Verba do primeiro pedido · abaixo do mínimo para aqui",
       "Quem decide",
       "Quando quer pedir · só pesquisando para aqui",
-      "Pede o WhatsApp e abre a conversa com a vendedora",
+      "Pede o WhatsApp e o e-mail · o e-mail dá para pular",
+      "Abre a conversa com a vendedora",
     ],
     roteiro: { v: 1, start: "oi", nodes: ATACADO_NOS, edges: ATACADO_ARESTAS },
   },
@@ -2758,7 +2957,7 @@ export const MODELOS: readonly ModeloDeRoteiro[] = [
     chave: "simples",
     nome: "Simples: nome e WhatsApp",
     descricao: "Sem perguntas. Todo mundo que deixa o número é lead qualificado. Bom para começar a medir os anúncios hoje.",
-    passos: ["Pede o nome", "Pede o WhatsApp", "Abre o WhatsApp da loja ou o grupo"],
+    passos: ["Pede o nome", "Pede o WhatsApp e o e-mail · o e-mail dá para pular", "Abre o WhatsApp da loja ou o grupo"],
     roteiro: {
       v: 1,
       start: "oi",
@@ -2766,9 +2965,10 @@ export const MODELOS: readonly ModeloDeRoteiro[] = [
         { id: "oi", type: "mensagem", text: "Oi! Que bom que você veio." },
         { id: "nome", type: "campo", field: "nome", text: "Como posso te chamar?", label: "Nome" },
         { id: "zap", type: "campo", field: "whatsapp", text: "Me passa o seu WhatsApp com DDD?", label: "WhatsApp" },
+        { id: "email", type: "campo", field: "email", text: PEDE_EMAIL, label: "E-mail", opcional: true },
         { id: "fim_contato", type: "fim", result: "qualificado", name: "Deixou o contato", text: "Pronto, {nome}! Já anotei o seu contato." },
       ],
-      edges: [liga("oi", "next", "nome"), liga("nome", "next", "zap"), liga("zap", "next", "fim_contato")],
+      edges: [liga("oi", "next", "nome"), liga("nome", "next", "zap"), liga("zap", "next", "email"), liga("email", "next", "fim_contato")],
     },
   },
   {
@@ -2790,7 +2990,7 @@ export const MODELOS: readonly ModeloDeRoteiro[] = [
 ];
 ```
 
-- [ ] **Step 4: Rodar e ver passar** — o comando do Step 2 → PASS (12 testes).
+- [ ] **Step 4: Rodar e ver passar** — o comando do Step 2 → PASS (14 testes).
 - [ ] **Step 5: Commit** — `git add apps/web/src/lib/chat/modelos.ts apps/web/src/lib/chat/modelos.test.ts`; `git commit -m "feat(chat): flow templates with the wholesale pre-sales rules under test"`.
 
 ### Task 8: Sites autorizados (`dominios.ts`)
@@ -3139,7 +3339,7 @@ npm --workspace apps/web exec tsc -- --noEmit --project tsconfig.e2e.json
 npm --workspace apps/web run lint
 ```
 
-Expected: tudo verde. Na saída do `test`, os arquivos deste PR somam 88 testes: `tipos` 3, `schema` 16, `motor` 14, `campos` 6, `validar` 17, `resumo` 8, `modelos` 12, `dominios` 7, `navegador` 4 e `deep-link` 1. O `chat:check` do índice só existe do PR 4 em diante. O lint não aceita `any` explícito: os testes deste plano não usam.
+Expected: tudo verde. Na saída do `test`, os arquivos deste PR somam 94 testes: `tipos` 3, `schema` 17, `motor` 16, `campos` 6, `validar` 17, `resumo` 9, `modelos` 14, `dominios` 7, `navegador` 4 e `deep-link` 1. O `chat:check` do índice só existe do PR 4 em diante. O lint não aceita `any` explícito: os testes deste plano não usam.
 
 - [ ] **Step 2: Gate local e defasagem**
 
@@ -3167,11 +3367,11 @@ Núcleo puro do Chat do site (fase 1, PR 2 de 10). Sem rota, sem tela, sem migra
 
 - `lib/chat/tipos.ts`: os tipos do roteiro (grafo), respostas, aparência, ajustes e do bloco de dados do documento.
 - `lib/chat/schema.ts`: forma estrita (zod) do roteiro, da aparência e dos ajustes, com padrão em todo campo, e os limites de publicação.
-- `lib/chat/motor.ts`: `andar()`, o mesmo código no navegador e no servidor.
+- `lib/chat/motor.ts`: `andar()`, o mesmo código no navegador e no servidor. Campo `opcional` pode ser pulado; o do WhatsApp nunca.
 - `lib/chat/campos.ts`: validação de nome, WhatsApp, e-mail e texto livre.
 - `lib/chat/validar.ts`: as pendências que barram o "Publicar" (ciclo, saída solta, caminho qualificado sem WhatsApp, regra órfã, limites), todas em busca linear no grafo.
 - `lib/chat/resumo.ts`: as linhas e o texto que vão para o WhatsApp da vendedora.
-- `lib/chat/modelos.ts`: três roteiros-modelo; o de atacado tem as regras cobertas por teste (720 combinações de resposta).
+- `lib/chat/modelos.ts`: três roteiros-modelo; o de atacado tem as regras cobertas por teste (720 combinações de resposta). O de atacado e o simples pedem o e-mail depois do WhatsApp, num campo que dá para pular.
 - `lib/chat/dominios.ts`: sites autorizados e as origens do `frame-ancestors`.
 - `lib/links/deep-link.ts`: `whatsappSendLinks` (par `https`/`whatsapp://` para um número).
 
@@ -3181,7 +3381,7 @@ Os PRs 3 a 10 importam estes nomes. Spec: `docs/superpowers/specs/2026-12-06-cha
 
 ## Como foi testado
 
-- `npm --workspace apps/web test`: 88 testes novos (node:test), sem rede e sem banco.
+- `npm --workspace apps/web test`: 94 testes novos (node:test), sem rede e sem banco.
 - Os dois `tsc` e o lint.
 - `navegador.test.ts` lê os fontes e falha se um arquivo do pacote do navegador importar zod, `server-only` ou `node:`.
 
@@ -3229,6 +3429,8 @@ Se ainda não existir (o PR 1 não começou), não criar aqui: o plano do PR 1 c
 
 - **`roteiroSchema` antes de `pendenciasDoRoteiro`.** A validação do grafo supõe a forma aprovada (ids únicos, opção fora de `next`/`sim`/`nao`). O PR 7 grava o rascunho se a forma passa, mesmo com pendência; o PR 8 só publica com `podePublicar`. A lista vem com os erros antes dos avisos.
 - **O motor não confia no valor do campo.** O servidor (PR 3) passa cada campo da trilha por `validarCampo` e guarda o `valor` devolvido (o WhatsApp em E.164 com `+`). `montarResumo` recebe esses valores já normalizados e a `trilha` que o `andar` devolveu.
+- **Campo que dá para pular.** `campos[id] === ""` é "pulou". O `andar` só deixa passar quando o nó tem `opcional: true`; em campo obrigatório devolve `aguardando` nele (é o `409 incompleto` do `concluir`, PR 3). `true` e texto não vazio passam como antes. O nó pulado entra na `trilha`: quem precisa separar pulado de preenchido olha o valor, não a trilha. Campo pulado não passa por `validarCampo` (ele devolveria `vazio`) e não vira linha em `montarResumo`. O PR 5 mostra `Pular` quando `no.opcional === true`. O PR 8 não oferece "Pode pular" em campo `whatsapp`: a forma recusa `opcional: true` nele.
+- **Nó `email` nos modelos.** `pre-atendimento-atacado` e `simples` trazem o nó `email` (`field: "email"`, `opcional: true`) logo depois de `zap`. `em-branco` não traz.
 - **O resumo nunca leva o WhatsApp da visita** e nunca passa de `TETO_DO_RESUMO`. `linhas` e `texto` dizem a mesma coisa: o que foi cortado sai dos dois.
 - **`MODELOS[i].roteiro` é compartilhado.** O PR 7 copia antes de gravar ou editar (`JSON.parse(JSON.stringify(roteiro))`).
 - **`ancestraisDoChat([])` devolve `[]`.** Chat sem site autorizado: o PR 4 usa `frame-ancestors 'none'`.
@@ -3253,6 +3455,7 @@ Nenhum nome, assinatura ou arquivo do índice mudou. O que segue é o que o índ
 10. **Endereços só `https`:** `exit.url` (ou vazio, no rascunho), `foto` e `privacidadeUrl`. Cor só `#RRGGBB`. `abrirSozinhoSeg` de 3 a 120. Destino `whatsapp` aceita `numero` vazio e destino `grupo` aceita `trackedLinkId` vazio (o lojista escolhe o tipo e preenche depois).
 11. **`whatsappSendLinks` também tira espaço das pontas do número e troca metade de emoji solta por U+FFFD** antes de codificar (o `encodeURIComponent` lança com ela).
 12. **"Host do Girumo" em `normalizarDominio` é `isFirstPartyHost`**, que inclui `vercel.app` (ver abaixo).
+13. **`opcional: false` em campo `whatsapp` passa na forma.** O índice diz "recusa `opcional` em campo `whatsapp`"; aqui a forma recusa só `opcional: true`. `false` é o mesmo que não ter a chave, e recusar faria o rascunho não salvar quando a loja troca o tipo de um campo desmarcado para WhatsApp.
 
 ### Decisões para conferir (Igor)
 
@@ -3260,5 +3463,6 @@ Nenhum nome, assinatura ou arquivo do índice mudou. O que segue é o que o índ
 2. **Nome: só 2 a 80 caracteres.** Nenhuma outra regra (número no meio, letra repetida) e nenhuma maiúscula automática no valor guardado; `primeiroNome` põe a inicial maiúscula na hora de mostrar.
 3. **Cinco textos de opção do modelo de atacado foram escritos aqui**, porque o mockup só mostra a opção escolhida: "Bebê, até 2 anos" e "10 a 16 anos" (idade), "Eu e mais alguém" e "Tô vendo pra outra pessoa" (quem decide), "Ainda este mês" (quando). "Bebê, até 2 anos" e "1 a 8 anos" se cruzam em 1 e 2 anos.
 4. **Textos dos três finais que param** são genéricos e também foram escritos aqui (Task 7). Os modelos saem sem botão de saída.
-5. **Ordem do resumo:** as perguntas na ordem da conversa ("Quem decide" antes de "Quando"), depois os campos de texto e e-mail, depois "Interesse" e "Código".
-6. **`em-branco` é o mínimo que publica** (mensagem, WhatsApp, um final qualificado), e a descrição dele fala só do que a fase 1 edita.
+5. **Ordem do resumo:** as perguntas na ordem da conversa ("Quem decide" antes de "Quando"), depois os campos de texto e e-mail, depois "Interesse" e "Código". No atacado a linha "E-mail" fica entre "Quando" e "Interesse".
+6. **`em-branco` é o mínimo que publica** (mensagem, WhatsApp, um final qualificado), e a descrição dele fala só do que a fase 1 edita. Ele não pede o e-mail.
+7. **Texto da pergunta do e-mail, escrito aqui:** "E o seu e-mail? Ajuda a gente a achar o seu cadastro quando você fechar o pedido.", igual no atacado e no simples, com o rótulo "E-mail". O cartão dos dois modelos passou a dizer "Pede o WhatsApp e o e-mail · o e-mail dá para pular". O modelo simples continua se chamando "Simples: nome e WhatsApp".

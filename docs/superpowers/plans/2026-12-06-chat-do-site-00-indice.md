@@ -271,7 +271,7 @@ Regras do motor:
 - `trilha` = ids visitados na ordem, com mensagens. A conversa é desenhada a partir dela.
 - O motor **não** valida valor de campo: quem valida é `validarCampo` (navegador ao digitar, servidor no `concluir`).
   Campo pulado não passa por `validarCampo`, não vira linha do resumo e não entra em `filled`.
-- `roteiroSchema` recusa `opcional` em campo `whatsapp`. Os modelos `pre-atendimento-atacado` e `simples` pedem o
+- `roteiroSchema` recusa `opcional: true` em campo `whatsapp` (`opcional: false` passa: é o mesmo que não ter a chave). Os modelos `pre-atendimento-atacado` e `simples` pedem o
   e-mail (`field: "email"`, `opcional: true`) logo depois do WhatsApp.
 
 `validarCampo`: `nome` 2 a 80 caracteres; `whatsapp` por `normalizeWhatsappBR` (`lib/pages/phone.ts`, puro), valor =
