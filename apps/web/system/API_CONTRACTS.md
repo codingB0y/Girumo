@@ -628,3 +628,23 @@ Também abre direto. Só nos hosts do Girumo, e só no `www` (`app.` e o apex re
 Arquivos do widget, estáticos em `public/chat/`, gerados por `npm run chat:build` e commitados: `/chat/w.js`
 (carregador, 10 min de cache) e `/chat/c.js` com `/chat/c.css` (conversa, um ano de cache, sempre pedidos com
 `?v=<VERSAO_DO_WIDGET>`). As mensagens entre os dois estão em `lib/chat/widget/mensagens.ts`.
+
+## Chat do site — publicar e conversa de teste (PR 8) — 07/12/2026
+
+Mesma guarda e mesmos erros das rotas do PR 7 (`lojaDoChatNoPainel`: 403 da vendedora, 403 `chat_disabled`, 404
+`{ error: "Chat não encontrado." }` para id fora do formato, inexistente ou de outra loja). Respostas `no-store`.
+Tipos em `lib/chat/publicar.ts`.
+
+- `POST /api/chat-do-site/[id]/publicar` `{ rev }` (estrito, até 1 KB; escrever: `campaign:edit`) → `200 { versao,
+  rev, nova }`. Publica o rascunho **salvo** (a tela salva antes). `nova: false` = o rascunho é igual à versão no
+  ar: nada gravado, `versao` e `rev` são os de agora.
+  - `422 { error, code: "pendencias", pendencias: Pendencia[] }`: pendência de nível `erro` do roteiro
+    (`pendenciasDoRoteiro`) ou dos ajustes (`destino-whatsapp`, `destino-grupo`); `sem-site` é aviso e não barra.
+  - `409 { code: "rev" }`: outra pessoa salvou. `400 { campo: "rev" }`: corpo fora do formato ou acima de 1 KB
+    (lido com `textoAte`). `429` acima de 10/min por loja.
+  - Versão nova chama `esquecerChat(publicId)`.
+- `POST /api/chat-do-site/[id]/teste` (sem corpo; ler) → `200 { url }`, com `url =
+  https://www.girumo.com.br/chat/<publicId>?teste=<token>` (origem de `getPublicSiteUrl()`), token `teste: true`
+  de 30 min (PR 3), que **não se renova**: o documento `/chat/<id>` devolve o mesmo token (PR 4, desvio 13), então
+  os 30 min valem para a conversa de teste inteira. Abre o rascunho salvo; nada é gravado. `429` acima de 30/min
+  por loja.
