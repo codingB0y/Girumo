@@ -1,40 +1,656 @@
 /*
- * Conversa do chat do site (`/chat/c.css`): ESQUELETO do PR 4. O PR 5 troca este arquivo inteiro.
- * Fica o que o documento exige: página sem margem e a raiz ocupando a janela (ou o iframe) toda.
+ * Conversa do chat do site (`/chat/c.css`). Desenho dos quadros `Main`, `Chat-parou`, `Chat-passou` e
+ * `Chat-desktop` do mockup. Cor e letra da loja chegam por variável CSS, postas pelo `c.js` com
+ * `style.setProperty` (a CSP do documento barra `<style>` inline e atributo `style=`).
+ *
+ * Modos (classe em `#gw-raiz`): `gw-modo-balao` (só o balão), `gw-modo-painel` (painel em cima do
+ * botão redondo, computador), `gw-modo-tela` (celular, tela cheia), `gw-modo-inline` (encaixado na
+ * página), `gw-modo-pagina` (aberto direto) e `gw-modo-oculto`.
  */
+@font-face {
+  font-family: "Lexend";
+  font-weight: 100 900;
+  font-display: swap;
+  src: url(/fonts/bio/lexend/lexend-latin.woff2) format("woff2");
+}
+
+@font-face {
+  font-family: "Manrope";
+  font-weight: 200 800;
+  font-display: swap;
+  src: url(/fonts/bio/manrope/manrope-latin.woff2) format("woff2");
+}
+
+@font-face {
+  font-family: "Jost";
+  font-weight: 100 900;
+  font-display: swap;
+  src: url(/fonts/bio/jost/jost-latin.woff2) format("woff2");
+}
+
+:root {
+  --gw-topo: #173f68;
+  --gw-topo-texto: #ffffff;
+  --gw-botoes: #e98b2b;
+  --gw-botoes-texto: #142a44;
+  --gw-respostas: #d6e6f6;
+  --gw-respostas-texto: #142a44;
+  --gw-letra: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --gw-fundo: #e9eae4;
+  --gw-texto: #16304f;
+  --gw-suave: #4a6285;
+  --gw-sombra: 0 1px 1px rgb(16 36 60 / 0.13);
+  --gw-espaco: 16px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
 html,
 body {
   height: 100%;
   margin: 0;
+  background: transparent;
 }
 
 body {
-  background: #ffffff;
-  color: #111b21;
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  font-size: 16px;
-  line-height: 1.4;
+  color: var(--gw-texto);
+  font-family: var(--gw-letra);
+  font-size: 15.5px;
+  line-height: 1.42;
+  -webkit-text-size-adjust: 100%;
+  overflow: hidden;
 }
+
+button,
+input,
+a {
+  font-family: inherit;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible {
+  outline: 3px solid var(--gw-botoes);
+  outline-offset: 2px;
+}
+
+.gw-escondido,
+.gw-isca {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+.gw-icone {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+}
+
+/* --- Modos ------------------------------------------------------------------------------------ */
 
 #gw-raiz {
-  display: flex;
-  flex-direction: column;
-  min-height: 100%;
+  height: 100%;
 }
 
+.gw-modo-oculto .gw-painel,
+.gw-modo-oculto .gw-balao,
+.gw-modo-balao .gw-painel,
+.gw-modo-tela .gw-balao,
+.gw-modo-inline .gw-balao,
+.gw-modo-pagina .gw-balao,
+.gw-modo-inline .gw-fechar,
+.gw-modo-pagina .gw-fechar {
+  display: none;
+}
+
+/* Balão: círculo com o texto ao lado, no canto do lado escolhido. */
+.gw-balao {
+  position: fixed;
+  right: var(--gw-espaco);
+  bottom: var(--gw-espaco);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+
+.gw-esquerda .gw-balao {
+  right: auto;
+  left: var(--gw-espaco);
+  flex-direction: row-reverse;
+}
+
+.gw-balao-botao {
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--gw-botoes);
+  color: var(--gw-botoes-texto);
+  cursor: pointer;
+  box-shadow: 0 14px 28px -12px rgb(150 74 0 / 0.7);
+}
+
+.gw-balao-botao .gw-icone {
+  width: 26px;
+  height: 26px;
+}
+
+.gw-balao-botao .gw-i-xis,
+.gw-aberto .gw-balao-botao .gw-i-balao {
+  display: none;
+}
+
+.gw-aberto .gw-balao-botao .gw-i-xis {
+  display: block;
+}
+
+.gw-aberto .gw-balao-texto {
+  display: none;
+}
+
+.gw-balao-texto {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 14px;
+  background: #ffffff;
+  color: var(--gw-texto);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 8px 24px -12px rgb(2 12 26 / 0.45);
+}
+
+/* Painel do computador: acima do botão redondo. */
+.gw-painel {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--gw-fundo);
+}
+
+.gw-modo-painel .gw-painel {
+  position: fixed;
+  right: var(--gw-espaco);
+  bottom: calc(var(--gw-espaco) + 72px);
+  width: 372px;
+  max-width: calc(100% - 2 * var(--gw-espaco));
+  height: calc(100% - 2 * var(--gw-espaco) - 72px);
+  max-height: 560px;
+  border-radius: 22px;
+  box-shadow: 0 24px 48px -24px rgb(2 12 26 / 0.6), 0 0 0 1px rgb(23 63 104 / 0.1);
+}
+
+.gw-modo-painel.gw-esquerda .gw-painel {
+  right: auto;
+  left: var(--gw-espaco);
+}
+
+.gw-modo-painel .gw-i-voltar,
+.gw-modo-tela .gw-i-menos {
+  display: none;
+}
+
+/* Tela cheia, encaixado e aberto direto: o painel ocupa tudo. Aberto direto acompanha o teclado (`--gw-altura`). */
+.gw-modo-tela .gw-painel,
+.gw-modo-inline .gw-painel {
+  height: 100%;
+}
+
+.gw-modo-pagina .gw-painel {
+  height: var(--gw-altura, 100dvh);
+  max-width: 640px;
+  margin: 0 auto;
+}
+
+.gw-modo-pagina {
+  background: var(--gw-fundo);
+}
+
+/* --- Topo ------------------------------------------------------------------------------------- */
+
 .gw-topo {
+  flex: none;
+  background: var(--gw-topo);
+  color: var(--gw-topo-texto);
+}
+
+.gw-topo-linha {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px 0 8px;
+}
+
+.gw-modo-inline .gw-topo-linha,
+.gw-modo-pagina .gw-topo-linha {
+  padding-left: 14px;
+}
+
+.gw-fechar {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.gw-modo-painel .gw-fechar {
+  order: 3;
+  margin-left: auto;
+}
+
+.gw-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--gw-botoes);
+  color: var(--gw-botoes-texto);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.gw-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.gw-titulos {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.gw-nome {
   margin: 0;
-  padding: 14px 16px;
-  background: #075e54;
-  color: #ffffff;
+  overflow: hidden;
   font-size: 16px;
   font-weight: 600;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gw-sub {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.3;
+  opacity: 0.82;
+}
+
+.gw-barra {
+  display: flex;
+  gap: 4px;
+  padding: 11px 14px 12px;
+}
+
+.gw-passo {
+  flex: 1;
+  height: 3px;
+  border-radius: 3px;
+  background: rgb(255 255 255 / 0.28);
+}
+
+.gw-cheio {
+  background: var(--gw-botoes);
 }
 
 .gw-teste {
+  flex: none;
   margin: 0;
-  padding: 8px 16px;
+  padding: 8px 14px;
   background: #fff3c4;
   color: #5c4400;
   font-size: 13px;
+  text-align: center;
+}
+
+/* --- Mensagens -------------------------------------------------------------------------------- */
+
+.gw-lista {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px 12px 14px;
+}
+
+.gw-mensagens,
+.gw-depois {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.gw-msg {
+  max-width: 84%;
+  margin: 8px 0 0;
+  padding: 7px 10px 8px 11px;
+  border-radius: 12px;
+  box-shadow: var(--gw-sombra);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.gw-msg:first-child {
+  margin-top: 0;
+}
+
+.gw-loja {
+  align-self: flex-start;
+  background: #ffffff;
+  border-top-left-radius: 0;
+}
+
+.gw-loja + .gw-loja {
+  margin-top: 3px;
+  border-top-left-radius: 12px;
+}
+
+.gw-visita {
+  align-self: flex-end;
+  padding: 7px 11px 8px 10px;
+  background: var(--gw-respostas);
+  color: var(--gw-respostas-texto);
+  border-top-right-radius: 0;
+}
+
+.gw-aviso {
+  align-self: center;
+  max-width: 92%;
+  margin: 8px 0 0;
+  padding: 6px 12px;
+  border-radius: 9px;
+  background: #fbf0dc;
+  color: #5c4a1e;
+  font-size: 12.5px;
+  line-height: 1.45;
+  text-align: center;
+}
+
+.gw-aviso-link {
+  color: inherit;
+}
+
+.gw-digitando {
+  display: flex;
+  gap: 4px;
+  padding: 12px 14px;
+}
+
+.gw-ponto {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--gw-suave);
+  opacity: 0.4;
+  animation: gw-pisca 1s infinite;
+}
+
+.gw-ponto:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.gw-ponto:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes gw-pisca {
+  50% {
+    opacity: 1;
+  }
+}
+
+.gw-opcoes {
+  align-self: flex-start;
+  display: grid;
+  gap: 6px;
+  width: 84%;
+  margin-top: 6px;
+}
+
+.gw-opcao {
+  min-height: 46px;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 12px;
+  background: #ffffff;
+  color: var(--gw-topo);
+  font-size: 15.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+  cursor: pointer;
+  box-shadow: var(--gw-sombra);
+}
+
+/* --- Fins ------------------------------------------------------------------------------------- */
+
+.gw-cartao,
+.gw-parou {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.gw-cartao {
+  padding: 12px;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: var(--gw-sombra);
+}
+
+.gw-cartao-titulo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--gw-suave);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.gw-i-zap {
+  width: 15px;
+  height: 15px;
+  stroke: #17783f;
+}
+
+.gw-resumo {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f6f6f2;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.gw-resumo-linha {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.gw-acao {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 58px;
+  padding: 12px 18px;
+  border-radius: 16px;
+  background: var(--gw-botoes);
+  color: var(--gw-botoes-texto);
+  font-size: 16.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  box-shadow: 0 14px 28px -16px rgb(150 74 0 / 0.7);
+}
+
+.gw-acao-bola {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #ffffff;
+}
+
+.gw-acao-bola .gw-i-zap {
+  width: 18px;
+  height: 18px;
+}
+
+.gw-dica {
+  margin: 0;
+  color: var(--gw-suave);
+  font-size: 13px;
+  line-height: 1.45;
+  text-align: center;
+}
+
+.gw-dica:empty {
+  display: none;
+}
+
+.gw-link {
+  justify-self: center;
+  align-self: center;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 0;
+  background: none;
+  color: var(--gw-topo);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* --- Entrada ---------------------------------------------------------------------------------- */
+
+.gw-erro {
+  flex: none;
+  margin: 0;
+  padding: 0 14px;
+  color: #a1260d;
+  font-size: 13px;
+}
+
+.gw-erro:not(:empty) {
+  padding: 8px 14px 0;
+  background: #f4f4ef;
+}
+
+.gw-entrada {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px 14px;
+  padding-bottom: max(14px, env(safe-area-inset-bottom));
+  border-top: 1px solid rgb(23 63 104 / 0.08);
+  background: #f4f4ef;
+}
+
+.gw-sem-campo {
+  display: none;
+}
+
+/* 16 px: abaixo disso o iOS dá zoom no campo e o painel sai do lugar. */
+.gw-campo {
+  flex: 1;
+  min-width: 0;
+  height: 46px;
+  padding: 0 16px;
+  border: 1.5px solid transparent;
+  border-radius: 23px;
+  background: #ecede7;
+  color: var(--gw-texto);
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.gw-campo:focus {
+  border-color: var(--gw-topo);
+  background: #ffffff;
+  outline: none;
+}
+
+.gw-pular {
+  flex: none;
+  min-height: 46px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 23px;
+  background: none;
+  color: var(--gw-topo);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.gw-enviar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--gw-botoes);
+  color: var(--gw-botoes-texto);
+  cursor: pointer;
+}
+
+.gw-enviar:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.gw-i-enviar {
+  width: 21px;
+  height: 21px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gw-ponto {
+    animation: none;
+    opacity: 0.8;
+  }
 }
