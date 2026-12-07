@@ -6,7 +6,7 @@
 
 **Architecture:** Duas Partes, um PR cada. A Parte 1 é a lane Banco/API: a flag `chat_enabled` (`getChatEnabled`/`setChatEnabled`), a rota de admin, as cinco funções novas em `lib/stores/chat-flows.ts` (todas com `tenant_id`), a validação pura do `PATCH` (`lib/chat/painel-patch.ts`, com os schemas do PR 2), a guarda das rotas (`lib/chat/painel-api.ts`: sessão, permissão, liberação) e as rotas `/api/chat-do-site`. A Parte 2 é a lane Frontend+UI: `Liberacao "chat"`, a casca pergunta `GET /api/chat-do-site/status`, o item de menu, a tela da lista e a casca do editor. O editor tem um estado só (`useEditorDoChat`): a versão salva com `rev`, a edição local, `salvar()` que manda só os pedaços que mudaram. Cada aba é um arquivo próprio que recebe `PropsDaAba`; os PRs 8, 9 e 10 trocam o arquivo da aba deles e não tocam em arquivo comum.
 
-**Tech Stack:** Next 15.5 (route handlers com `params` em `Promise`, páginas cliente com `useParams`), Supabase (service-role, PostgREST), zod 4, `tsx --test` (node:test) com PostgREST falso, `renderToStaticMarkup` nos testes de componente, Playwright só no registro das rotas novas.
+**Tech Stack:** Next 15.5 (route handlers com `params` em `Promise`, páginas cliente com `useParams`), Supabase (service-role, PostgREST), zod 4, `tsx --test` (node:test) com PostgREST falso (`servirRastreio` de `src/test/rastreio-painel-falso.ts`, que já é genérico: sessão, membership e tabelas por `"<MÉTODO> /rest/v1/<tabela>"`), `renderToStaticMarkup` nos testes de componente, Playwright só no registro das rotas novas.
 
 **Spec:** `docs/superpowers/specs/2026-12-06-chat-do-site-e-modelos-design.md` (seção "Painel").
 **Índice:** `docs/superpowers/plans/2026-12-06-chat-do-site-00-indice.md`. Contrato, Global Constraints e Review Focus do índice valem aqui.
@@ -54,12 +54,12 @@ Mensagens (exatas):
 
 Do Review Focus do índice cai aqui o item 5 (**outra loja**). Com ele, o que este PR precisa provar:
 
-1. **Outra loja:** toda função nova da store recebe `tenantId` e filtra `.eq("tenant_id", …)`; id de chat de outra loja responde 404 em `GET`, `PATCH` e `DELETE`, sem escrita. `campaignId` e `ajustes.destino.trackedLinkId` de outra loja → 400 sem escrita. Tasks 4, 7 e 8.
-2. **Trava por `rev`:** `PATCH` com `rev` velho → 409 sem gravar, e o `UPDATE` leva `rev=eq.<lido>` (a conferência antes do update não basta em corrida). Tasks 4 e 8.
-3. **Situação:** o `PATCH` só alterna `published` ↔ `paused`, e só com `published_version` não nulo; nunca grava `draft` nem `published` num chat sem versão. Task 8.
-4. **Excluir:** só rascunho nunca publicado; o `DELETE` leva `status=eq.draft` e `published_version=is.null` no próprio comando. Tasks 4 e 8.
-5. **Sites autorizados:** normalizados por `normalizarDominio`, sem repetição, no máximo 10; um inválido recusa o pedido inteiro. Task 3.
-6. **Vendedora e módulo desligado:** a vendedora leva o 403 do mapa em toda rota; loja desligada leva 403 `chat_disabled` (menos `status`), sem ler `chat_flows`; sem item de menu. Tasks 6, 7, 8 e 9.
+1. **Outra loja:** toda função nova da store recebe `tenantId` e filtra `.eq("tenant_id", …)`; id de chat de outra loja responde 404 em `GET`, `PATCH` e `DELETE`, sem escrita. `campaignId` e `ajustes.destino.trackedLinkId` de outra loja → 400 sem escrita. Tasks 5, 7 e 8.
+2. **Trava por `rev`:** `PATCH` com `rev` velho → 409 sem gravar, e o `UPDATE` leva `rev=eq.<lido>` (a conferência antes do update não basta em corrida). Tasks 5 e 8.
+3. **Situação:** o `PATCH` só alterna `published` ↔ `paused`, e só com `published_version` não nulo (na rota e no próprio `UPDATE`); nunca grava `draft`. Tasks 4, 5 e 8.
+4. **Excluir:** só rascunho nunca publicado; o `DELETE` leva `status=eq.draft` e `published_version=is.null` no próprio comando. Tasks 5 e 8.
+5. **Sites autorizados:** normalizados por `normalizarDominio`, sem repetição, no máximo 10; um inválido recusa o pedido inteiro. Task 4.
+6. **Vendedora e módulo desligado:** a vendedora leva o 403 do mapa em toda rota; loja desligada leva 403 `chat_disabled` (menos `status`), sem ler `chat_flows`; sem item de menu. Tasks 6, 7, 8 e 10.
 7. **Cache da visita:** todo `PATCH` e `DELETE` que gravou chama `esquecerChat(publicId)`. Task 8.
 
 ## Antes de começar (cada Parte)
@@ -110,9 +110,8 @@ Caminhos sob `apps/web/src/`, menos onde está escrito.
 | `lib/chat/painel.ts` + `painel.test.ts` | 1 | tipos do painel (`ResumoDoChat`, `ChatDoPainel`, respostas das rotas), constantes, abas e os textos da lista; puro, o navegador importa |
 | `lib/chat/id-publico.ts` + `id-publico.test.ts` | 1 | `gerarIdPublico()`: `gw_` + 16 de `[a-z0-9]` |
 | `lib/chat/painel-patch.ts` + `painel-patch.test.ts` | 1 | `lerPatchDoChat`: o corpo do `PATCH` validado pedaço a pedaço com os schemas do PR 2; puro |
-| `lib/stores/chat-flows.ts` (modifica) + `lib/stores/chat-flows-painel.test.ts` | 1 | `listarChats`, `contarChats`, `criarChat`, `chatDaLoja`, `salvarChat`, `excluirChat` |
-| `lib/chat/painel-api.ts` | 1 | `lojaDoChatNoPainel`, `CHAT_DISABLED`, reexporta `resposta`, `falhou`, `limiteDaLoja` |
-| `test/chat-painel-falso.ts` | 1 | PostgREST falso com estado para as rotas do painel do chat (os PRs 8, 9 e 10 reusam) |
+| `lib/stores/chat-flows.ts` (modifica) + `lib/stores/chat-flows-painel.test.ts` | 1 | `listarChats`, `contarChats`, `criarChat`, `chatDaLoja`, `salvarChat`, `excluirChat`, tipo `MudancaDoChat` |
+| `lib/chat/painel-api.ts` | 1 | `lojaDoChatNoPainel`, `CHAT_DISABLED`, `idDoChat`, `recusa`; reexporta `resposta`, `falhou`, `limiteDaLoja` do bio |
 | `app/api/chat-do-site/status/route.ts` + `route.test.ts` | 1 | `GET { enabled }` para a casca |
 | `app/api/chat-do-site/route.ts` + `route.test.ts` | 1 | `GET` lista, `POST` cria por modelo |
 | `app/api/chat-do-site/[id]/route.ts` + `route.test.ts` | 1 | `GET`, `PATCH`, `DELETE` |
@@ -120,11 +119,11 @@ Caminhos sob `apps/web/src/`, menos onde está escrito.
 | `lib/painel-nav.ts`, `lib/painel-nav.test.ts` (modificam) | 2 | `Liberacao "chat"`, item `CHAT_DO_SITE` |
 | `lib/painel/casca.ts`, `lib/painel/casca.test.ts` (modificam) | 2 | `LeituraDaCasca.chat`, `liberacoesDaCasca` |
 | `components/painel/casca-context.tsx` (modifica) | 2 | a casca pergunta `GET /api/chat-do-site/status` |
-| `lib/chat/editor.ts` + `editor.test.ts` | 2 | regras puras do editor: `edicaoDe`, `mudancaDe`, `resultadoDoSalvar` |
+| `lib/chat/editor.ts` + `editor.test.ts` | 2 | regras puras do editor: `edicaoDe`, `mudancaDe`, `estaSujo`, `aplicarSalvo`, `resultadoDoSalvar`, `abaDoCampo` |
 | `components/painel/chat/use-editor-do-chat.ts` | 2 | estado do editor (`EditorDoChat`): carga, `rev`, edição local, salvar, pausar |
-| `components/painel/chat/abas.tsx` | 2 | `PropsDaAba`, `ABAS`, `BarraDeAbas`, `AbaEmBreve` |
+| `components/painel/chat/abas.tsx` | 2 | `PropsDaAba`, `ROTULO_DA_ABA`, `BarraDeAbas`, `AbaEmBreve` |
 | `components/painel/chat/aba-roteiro.tsx`, `aba-aparencia.tsx`, `aba-instalar.tsx`, `aba-conversas.tsx` | 2 | estado vazio de cada aba; o PR dono troca o arquivo |
-| `components/painel/chat/editor.tsx` + `editor.test.ts` | 2 | casca do editor: cabeçalho, situação, salvar, abas |
+| `components/painel/chat/editor.tsx` + `editor.test.ts` | 2 | casca do editor: cabeçalho, situação, salvar, pausar, excluir, abas |
 | `components/painel/chat/chats.tsx` + `chats.test.ts` | 2 | lista "Seus chats" e "Começar por um modelo" |
 | `app/painel/chat-do-site/page.tsx`, `app/painel/chat-do-site/[id]/page.tsx` | 2 | as duas rotas |
 | `apps/web/e2e/conteudo-esperado.ts`, `apps/web/e2e/fixtures-dinamicas.ts` (modificam) | 2 | a varredura do e2e cobra declaração de toda rota nova do painel |
@@ -133,3 +132,892 @@ Caminhos sob `apps/web/src/`, menos onde está escrito.
 
 ## Parte 1 — Liberação, store e API
 
+
+### Task 1: Liberação `chat_enabled` na store
+
+**Files:**
+- Modify: `apps/web/src/lib/stores/tenant-settings.ts`
+- Test: `apps/web/src/lib/stores/tenant-settings-chat.test.ts`
+
+**Interfaces:**
+- Consome: `tenant_settings.chat_enabled` (PR 1; a linha pode não existir; a guarda `tenant_settings_guard_chat_flag` impede `authenticated` de mexer na coluna).
+- Produz: `getChatEnabled(tenantId: string): Promise<boolean>` e `setChatEnabled(tenantId: string, enabled: boolean): Promise<void>`.
+
+A leitura mora em `tenant-settings.ts`, junto da escrita (o Rastreio lê em `rastreio-config.ts` porque tem tabela própria; o chat não tem). A store do PR 3 tem a sua leitura privada (`chatLigado`) e fica como está.
+
+- [ ] **Step 1: Escrever o teste**
+
+```ts
+// apps/web/src/lib/stores/tenant-settings-chat.test.ts
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { after, before, beforeEach, test } from "node:test";
+
+import type * as Store from "./tenant-settings";
+
+/** PostgREST falso: a query é a de produção, só a rede é trocada. */
+
+type Pedido = { metodo: string; url: URL; prefer: string; corpo: unknown };
+const pedidos: Pedido[] = [];
+let status = 200;
+let linhas: unknown[] = [];
+
+const postgrest = createServer((req, res) => {
+  const partes: Buffer[] = [];
+  req.on("data", (p: Buffer) => partes.push(p));
+  req.on("end", () => {
+    const texto = Buffer.concat(partes).toString();
+    pedidos.push({
+      metodo: req.method ?? "",
+      url: new URL(req.url ?? "/", "http://postgrest.falso"),
+      prefer: String(req.headers.prefer ?? ""),
+      corpo: texto ? JSON.parse(texto) : undefined,
+    });
+    res.statusCode = status;
+    res.setHeader("Content-Type", "application/json");
+    if (status >= 400) res.end(JSON.stringify({ message: "banco fora" }));
+    else res.end(req.method === "GET" ? JSON.stringify(linhas) : undefined);
+  });
+});
+
+let store: typeof Store;
+
+before(async () => {
+  await new Promise<void>((pronto) => postgrest.listen(0, "127.0.0.1", pronto));
+  process.env.SUPABASE_URL = `http://127.0.0.1:${(postgrest.address() as AddressInfo).port}`;
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "chave-do-postgrest-falso";
+  store = await import("./tenant-settings");
+});
+
+after(() => {
+  postgrest.close();
+});
+
+beforeEach(() => {
+  pedidos.length = 0;
+  status = 200;
+  linhas = [];
+});
+
+test("getChatEnabled lê a coluna da loja", async () => {
+  linhas = [{ chat_enabled: true }];
+  assert.equal(await store.getChatEnabled("loja-a"), true);
+  const [p] = pedidos;
+  assert.equal(p.url.pathname, "/rest/v1/tenant_settings");
+  assert.equal(p.url.searchParams.get("select"), "chat_enabled");
+  assert.equal(p.url.searchParams.get("tenant_id"), "eq.loja-a");
+});
+
+test("getChatEnabled: sem linha ou com false, desligado", async () => {
+  assert.equal(await store.getChatEnabled("loja-a"), false);
+  linhas = [{ chat_enabled: false }];
+  assert.equal(await store.getChatEnabled("loja-a"), false);
+});
+
+test("setChatEnabled faz upsert por tenant_id (a linha pode não existir)", async () => {
+  status = 201;
+  await store.setChatEnabled("loja-a", true);
+  const [p] = pedidos;
+  assert.equal(p.metodo, "POST");
+  assert.equal(p.url.pathname, "/rest/v1/tenant_settings");
+  assert.equal(p.url.searchParams.get("on_conflict"), "tenant_id");
+  assert.match(p.prefer, /resolution=merge-duplicates/);
+  const corpo = p.corpo as Record<string, unknown>;
+  assert.deepEqual(Object.keys(corpo).sort(), ["chat_enabled", "tenant_id", "updated_at"]);
+  assert.equal(corpo.chat_enabled, true);
+});
+
+test("erro do banco rejeita com a mensagem", async () => {
+  status = 500;
+  await assert.rejects(store.getChatEnabled("loja-a"), /banco fora/);
+  await assert.rejects(store.setChatEnabled("loja-a", false), /banco fora/);
+});
+```
+
+- [ ] **Step 2: Rodar e ver falhar**
+
+Rodar `src/lib/stores/tenant-settings-chat.test.ts`. Expected: FAIL, `store.getChatEnabled is not a function`.
+
+- [ ] **Step 3: Implementar**
+
+Em `apps/web/src/lib/stores/tenant-settings.ts`, logo depois de `setRastreioEnabled`:
+
+```ts
+/** Chat do site liberado para a loja (PR 7). Sem linha em `tenant_settings`: desligado. */
+export async function getChatEnabled(tenantId: string): Promise<boolean> {
+  const { data, error } = await getSupabaseAdmin()
+    .from("tenant_settings")
+    .select("chat_enabled")
+    .eq("tenant_id", tenantId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return (data as { chat_enabled?: boolean } | null)?.chat_enabled === true;
+}
+
+/**
+ * Liberação do Chat do site. Só o servidor chama (a rota do admin): o trigger
+ * `tenant_settings_guard_chat_flag` (PR 1) impede `authenticated` de mexer na coluna.
+ */
+export async function setChatEnabled(tenantId: string, enabled: boolean): Promise<void> {
+  const { error } = await getSupabaseAdmin()
+    .from("tenant_settings")
+    .upsert({ tenant_id: tenantId, chat_enabled: enabled, updated_at: new Date().toISOString() }, { onConflict: "tenant_id" });
+  if (error) throw new Error(error.message);
+}
+```
+
+- [ ] **Step 4: Rodar e ver passar**
+
+Rodar `src/lib/stores/tenant-settings-chat.test.ts`. Expected: 4 testes, PASS.
+
+- [ ] **Step 5: Commit**
+
+```powershell
+git add apps/web/src/lib/stores/tenant-settings.ts apps/web/src/lib/stores/tenant-settings-chat.test.ts
+git commit -m "feat(chat): read and write tenant_settings.chat_enabled"
+```
+
+### Task 2: Interruptor do admin
+
+**Files:**
+- Create: `apps/web/src/app/api/admin/tenants/[id]/chat/route.ts`
+- Create: `apps/web/src/components/admin/tenant-chat.tsx`
+- Modify: `apps/web/src/app/admin/tenants/[id]/page.tsx`
+
+**Interfaces:**
+- Consome: `setChatEnabled`, `getChatEnabled` (Task 1); `getAdminContext` (`lib/admin-guard`).
+- Produz: `POST /api/admin/tenants/[id]/chat` `{ enabled: boolean }` → `200 { enabled }`; `401 { error: "Unauthorized" }`; `404 { error: "Tenant não encontrado." }`; `400 { error: "Corpo inválido." }`; `500 { error: "Não deu para salvar. Tente de novo." }`. Log de auditoria `admin.chat.liberacao`. Componente `TenantChat({ tenantId, enabled: boolean | null })`.
+
+Cópia do molde do Rastreio (`app/api/admin/tenants/[id]/rastreio/route.ts`, que não tem teste de rota em `main`). A rota não ganha teste próprio: o que ela faz de novo é chamar `setChatEnabled`, testada na Task 1. A prova é o Step 4.
+
+- [ ] **Step 1: A rota**
+
+```ts
+// apps/web/src/app/api/admin/tenants/[id]/chat/route.ts
+import { NextRequest, NextResponse } from "next/server";
+import { getAdminContext } from "@/lib/admin-guard";
+import { setChatEnabled } from "@/lib/stores/tenant-settings";
+import { getSupabaseAdmin } from "@/lib/supabase/server";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+type Params = { params: Promise<{ id: string }> };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// POST { enabled } — libera ou tira o Chat do site da loja. Leva até 60 s para valer nos sites
+// (cache de `chatPublicado`, PR 3); o painel da loja vê na próxima carga.
+export async function POST(req: NextRequest, { params }: Params) {
+  const admin = await getAdminContext();
+  if (!admin) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { id } = await params;
+  if (!UUID.test(id)) return NextResponse.json({ error: "Tenant não encontrado." }, { status: 404 });
+
+  const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+  if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).length !== 1 || typeof body.enabled !== "boolean") {
+    return NextResponse.json({ error: "Corpo inválido." }, { status: 400 });
+  }
+  const enabled = body.enabled;
+
+  try {
+    const supabase = getSupabaseAdmin();
+    const { data: loja, error: lojaErro } = await supabase.from("organizations").select("id").eq("id", id).maybeSingle();
+    if (lojaErro) throw new Error(lojaErro.message);
+    if (!loja) return NextResponse.json({ error: "Tenant não encontrado." }, { status: 404 });
+
+    await setChatEnabled(id, enabled);
+
+    const { error } = await supabase.from("logs").insert({
+      tenant_id: id,
+      actor_user_id: admin.authUserId,
+      level: "warn",
+      event: "admin.chat.liberacao",
+      message: enabled ? "Chat do site liberado" : "Chat do site retirado",
+      metadata: { admin_email: admin.email, enabled },
+    });
+    // A liberação já mudou: falhar a resposta faria o admin repetir. Fica no console.
+    if (error) console.error("[admin/tenants/chat] log de auditoria falhou:", error.message);
+
+    return NextResponse.json({ enabled });
+  } catch (error) {
+    console.error("[admin/tenants/chat] falhou:", error instanceof Error ? error.message : error);
+    return NextResponse.json({ error: "Não deu para salvar. Tente de novo." }, { status: 500 });
+  }
+}
+```
+
+- [ ] **Step 2: O interruptor**
+
+```tsx
+// apps/web/src/components/admin/tenant-chat.tsx
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+
+/** Liberação do Chat do site por loja. `enabled === null`: a leitura falhou. */
+export function TenantChat({ tenantId, enabled }: { tenantId: string; enabled: boolean | null }) {
+  const router = useRouter();
+  const [loading, setLoading] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+
+  async function alternar() {
+    if (enabled === null) return;
+    setLoading(true);
+    setErro(null);
+    try {
+      const r = await fetch(`/api/admin/tenants/${tenantId}/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled: !enabled }),
+      });
+      const corpo = (await r.json().catch(() => null)) as { error?: string } | null;
+      if (!r.ok) {
+        setErro(corpo?.error ?? "Não deu certo. Tente de novo.");
+        return;
+      }
+      router.refresh();
+    } catch {
+      setErro("Sem conexão. Tente de novo.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <section className="pn-card p-4">
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h2 className="text-15 font-semibold">Chat do site</h2>
+          <p className="mt-1 text-13 text-neutral-600">
+            Libera Lotar › Chat do site no painel da loja. Desligar tira o chat de todos os sites dela em até um minuto; os chats e as conversas ficam guardados.
+          </p>
+          {enabled === null && <p className="mt-2 text-13 text-danger-700">Não deu para ler o estado.</p>}
+          {erro && (
+            <p role="alert" className="mt-2 text-13 text-danger-700">
+              {erro}
+            </p>
+          )}
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={enabled === true}
+          aria-label="Chat do site liberado"
+          disabled={enabled === null || loading}
+          onClick={alternar}
+          className="pn-interruptor shrink-0"
+        >
+          <span className="pn-interruptor__bolinha" />
+        </button>
+      </div>
+    </section>
+  );
+}
+```
+
+- [ ] **Step 3: A tela do admin lê a flag e monta o interruptor**
+
+Em `apps/web/src/app/admin/tenants/[id]/page.tsx`:
+
+1. Imports, junto dos outros do admin e das stores:
+
+```tsx
+import { TenantChat } from "@/components/admin/tenant-chat";
+import { getChatEnabled, getTenantSettings } from "@/lib/stores/tenant-settings";
+```
+
+(a linha `import { getTenantSettings } from "@/lib/stores/tenant-settings";` que já existe é substituída pela de cima).
+
+2. Logo abaixo de `const rastreio = await rastreioLigado(id).catch(() => null);`:
+
+```tsx
+  const chat = await getChatEnabled(id).catch(() => null);
+```
+
+3. Logo abaixo de `<TenantRastreio tenantId={org.id} enabled={rastreio} />`:
+
+```tsx
+          <TenantChat tenantId={org.id} enabled={chat} />
+```
+
+- [ ] **Step 4: Conferir tipos e lint dos arquivos tocados**
+
+```powershell
+cd apps/web
+npx tsc --noEmit --project tsconfig.json
+npx eslint "src/app/api/admin/tenants/[id]/chat/route.ts" src/components/admin/tenant-chat.tsx "src/app/admin/tenants/[id]/page.tsx"
+```
+
+Expected: nenhum erro.
+
+- [ ] **Step 5: Commit**
+
+```powershell
+git add "apps/web/src/app/api/admin/tenants/[id]/chat/route.ts" apps/web/src/components/admin/tenant-chat.tsx "apps/web/src/app/admin/tenants/[id]/page.tsx"
+git commit -m "feat(chat): admin switch to enable the site chat per store"
+```
+
+
+### Task 3: Tipos do painel e id público
+
+**Files:**
+- Create: `apps/web/src/lib/chat/painel.ts`
+- Create: `apps/web/src/lib/chat/id-publico.ts`
+- Test: `apps/web/src/lib/chat/painel.test.ts`, `apps/web/src/lib/chat/id-publico.test.ts`
+
+**Interfaces:**
+- Consome: `ChaveDoModelo` (`lib/chat/modelos.ts`), `Ajustes`, `Aparencia`, `ChatFlow`, `Pendencia` (`lib/chat/tipos.ts`), `ID_PUBLICO_RE` (`lib/chat/schema.ts`, só no teste), `numero` e `conferidoHa` (`lib/painel/grupos.ts`, já em `main`).
+- Produz (contrato para os PRs 8, 9 e 10): `MAX_CHATS_POR_LOJA`, `MAX_DOMINIOS`, `NOME_MAX`, `ABAS_DO_CHAT`, `AbaDoChat`, `abaDoChat`, `SituacaoDoChat`, `ROTULO_DA_SITUACAO`, `NumerosDoChat`, `ResumoDoChat`, `ChatDoPainel`, `RespostaDaListaDeChats`, `RespostaDoChat`, `CorpoDoNovoChat`, `RespostaDoNovoChat`, `CorpoDoPatchDoChat`, `RespostaDoPatchDoChat`, `CodigoDoErroDoChat`, `ErroDoChat`, `TEXTO_DO_ERRO_DO_CHAT`, `NOME_PADRAO`, `contagemDoRoteiro`, `linhaDoChat`, `instaladoEm`, `numerosDaLinha`, `situacaoNoCabecalho`; `gerarIdPublico(): string`.
+
+`painel.ts` não importa zod nem `server-only`: a tela importa os tipos e os textos daqui. `id-publico.ts` usa `node:crypto` e só o servidor importa (a store).
+
+O que conta na lista (mockup): "perguntas" são os blocos `pergunta` (campo não conta: o modelo de atacado mostra "5 perguntas" com sete passos); "finais desqualificados" são os `fim` com `result: "desqualificado"`. Rascunho mostra só as perguntas. `numeros` é `null` até o PR 10, e as quatro colunas mostram "—".
+
+- [ ] **Step 1: Escrever os testes**
+
+```ts
+// apps/web/src/lib/chat/painel.test.ts
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+import { abaDoChat, contagemDoRoteiro, instaladoEm, linhaDoChat, numerosDaLinha, situacaoNoCabecalho } from "./painel";
+
+const AGORA = new Date("2026-12-07T15:00:00.000Z");
+
+test("abaDoChat: as quatro abas; o resto cai no roteiro", () => {
+  for (const a of ["roteiro", "aparencia", "instalar", "conversas"]) assert.equal(abaDoChat(a), a);
+  for (const lixo of [null, undefined, "", "resultados", "ROTEIRO"]) assert.equal(abaDoChat(lixo), "roteiro");
+});
+
+test("contagemDoRoteiro conta perguntas e finais que param, e tolera lixo", () => {
+  const flow = {
+    nodes: [
+      { id: "a", type: "pergunta" },
+      { id: "b", type: "pergunta" },
+      { id: "c", type: "campo" },
+      { id: "d", type: "fim", result: "desqualificado" },
+      { id: "e", type: "fim", result: "qualificado" },
+    ],
+  };
+  assert.deepEqual(contagemDoRoteiro(flow), { perguntas: 2, finaisDesqualificados: 1 });
+  for (const lixo of [null, undefined, "x", {}, { nodes: "x" }, { nodes: [null, 3] }]) {
+    assert.deepEqual(contagemDoRoteiro(lixo), { perguntas: 0, finaisDesqualificados: 0 }, JSON.stringify(lixo));
+  }
+});
+
+test("linhaDoChat: textos da lista", () => {
+  assert.equal(linhaDoChat({ situacao: "published", perguntas: 5, finaisDesqualificados: 3 }), "5 perguntas · 3 finais desqualificados");
+  assert.equal(linhaDoChat({ situacao: "paused", perguntas: 2, finaisDesqualificados: 1 }), "2 perguntas · 1 final desqualificado");
+  assert.equal(linhaDoChat({ situacao: "published", perguntas: 1, finaisDesqualificados: 0 }), "1 pergunta");
+  assert.equal(linhaDoChat({ situacao: "published", perguntas: 0, finaisDesqualificados: 0 }), "Sem perguntas");
+  assert.equal(linhaDoChat({ situacao: "draft", perguntas: 7, finaisDesqualificados: 2 }), "Rascunho · 7 perguntas");
+  assert.equal(linhaDoChat({ situacao: "draft", perguntas: 0, finaisDesqualificados: 0 }), "Rascunho · sem perguntas");
+});
+
+test("instaladoEm: primeiro site, e quantos mais", () => {
+  assert.equal(instaladoEm([]), "ainda não instalado");
+  assert.equal(instaladoEm(["loja-exemplo.com.br"]), "loja-exemplo.com.br");
+  assert.equal(instaladoEm(["loja-exemplo.com.br", "www.loja-exemplo.com.br", "b.loja-exemplo.com.br"]), "loja-exemplo.com.br e mais 2");
+});
+
+test("numerosDaLinha: sem números, travessão em todas; com números, contagem, taxa e tempo", () => {
+  assert.deepEqual(numerosDaLinha(null, AGORA), { conversas: "—", qualificados: "—", passam: "—", ultimaConversa: "—" });
+  assert.deepEqual(numerosDaLinha({ conversas: 1212, qualificados: 61, ultimaConversa: "2026-12-07T14:56:00.000Z" }, AGORA), {
+    conversas: "1.212",
+    qualificados: "61",
+    passam: "5%",
+    ultimaConversa: "há 4 min",
+  });
+  assert.deepEqual(numerosDaLinha({ conversas: 0, qualificados: 0, ultimaConversa: null }, AGORA), {
+    conversas: "0",
+    qualificados: "0",
+    passam: "—",
+    ultimaConversa: "—",
+  });
+});
+
+test("situacaoNoCabecalho: rascunho, pausado, no ar com e sem site", () => {
+  assert.equal(situacaoNoCabecalho({ situacao: "draft", dominios: ["loja-exemplo.com.br"] }), "Rascunho · ainda não publicado");
+  assert.equal(situacaoNoCabecalho({ situacao: "paused", dominios: [] }), "Pausado · o chat não abre nos sites");
+  assert.equal(situacaoNoCabecalho({ situacao: "published", dominios: ["loja-exemplo.com.br"] }), "No ar em loja-exemplo.com.br");
+  assert.equal(situacaoNoCabecalho({ situacao: "published", dominios: [] }), "No ar · ainda não instalado");
+});
+```
+
+```ts
+// apps/web/src/lib/chat/id-publico.test.ts
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+import { ID_PUBLICO_RE } from "@/lib/chat/schema";
+
+import { gerarIdPublico } from "./id-publico";
+
+test("gerarIdPublico: gw_ + 16 de [a-z0-9], no formato que o banco e as rotas aceitam", () => {
+  for (let i = 0; i < 200; i++) assert.match(gerarIdPublico(), ID_PUBLICO_RE);
+});
+
+test("gerarIdPublico: não repete em 2.000 chamadas e usa o alfabeto inteiro", () => {
+  const ids = new Set<string>();
+  const letras = new Set<string>();
+  for (let i = 0; i < 2000; i++) {
+    const id = gerarIdPublico();
+    ids.add(id);
+    for (const c of id.slice(3)) letras.add(c);
+  }
+  assert.equal(ids.size, 2000);
+  assert.equal(letras.size, 36);
+});
+```
+
+- [ ] **Step 2: Rodar e ver falhar**
+
+Rodar `src/lib/chat/painel.test.ts` e `src/lib/chat/id-publico.test.ts`. Expected: FAIL, `Cannot find module './painel'` e `'./id-publico'`.
+
+- [ ] **Step 3: Implementar**
+
+```ts
+// apps/web/src/lib/chat/painel.ts
+import type { ChaveDoModelo } from "@/lib/chat/modelos";
+import type { Ajustes, Aparencia, ChatFlow, Pendencia } from "@/lib/chat/tipos";
+import { conferidoHa, numero } from "@/lib/painel/grupos";
+
+/**
+ * O painel do Chat do site (PR 7): tipos das respostas das rotas `/api/chat-do-site`, as constantes e os
+ * textos da lista. Puro e sem zod: a tela importa daqui. A store e as rotas também.
+ */
+
+export const MAX_CHATS_POR_LOJA = 20;
+/** O mesmo teto do CHECK `chat_flows_dominios_limite`. */
+export const MAX_DOMINIOS = 10;
+/** O CHECK de `chat_flows.name`. */
+export const NOME_MAX = 80;
+
+export const ABAS_DO_CHAT = ["roteiro", "aparencia", "instalar", "conversas"] as const;
+export type AbaDoChat = (typeof ABAS_DO_CHAT)[number];
+
+/** `?aba=` da rota do editor; qualquer outra coisa cai no roteiro. */
+export function abaDoChat(valor: string | null | undefined): AbaDoChat {
+  return (ABAS_DO_CHAT as readonly string[]).includes(valor ?? "") ? (valor as AbaDoChat) : "roteiro";
+}
+
+/** `chat_flows.status`. */
+export type SituacaoDoChat = "draft" | "published" | "paused";
+
+export const ROTULO_DA_SITUACAO: Record<SituacaoDoChat, string> = {
+  draft: "Rascunho",
+  published: "No ar",
+  paused: "Pausado",
+};
+
+/** Números dos últimos 7 dias de um chat. `null` até o PR 10 (a lista mostra "—"). */
+export type NumerosDoChat = { conversas: number; qualificados: number; ultimaConversa: string | null };
+
+/** Uma linha de "Seus chats" (`GET /api/chat-do-site`). */
+export type ResumoDoChat = {
+  id: string;
+  publicId: string;
+  nome: string;
+  situacao: SituacaoDoChat;
+  /** `null` = nunca publicado. */
+  versaoPublicada: number | null;
+  dominios: string[];
+  /** Blocos `pergunta` do rascunho. */
+  perguntas: number;
+  /** Finais `desqualificado` do rascunho. */
+  finaisDesqualificados: number;
+  criadoEm: string;
+  atualizadoEm: string;
+  numeros: NumerosDoChat | null;
+};
+
+/** O chat inteiro, para o editor (`GET /api/chat-do-site/[id]`). */
+export type ChatDoPainel = {
+  id: string;
+  publicId: string;
+  nome: string;
+  situacao: SituacaoDoChat;
+  versaoPublicada: number | null;
+  /** Trava otimista: todo `PATCH` manda o `rev` que leu. */
+  rev: number;
+  rascunho: ChatFlow;
+  aparencia: Aparencia;
+  ajustes: Ajustes;
+  dominios: string[];
+  campaignId: string | null;
+  criadoEm: string;
+  atualizadoEm: string;
+};
+
+export type RespostaDaListaDeChats = { chats: ResumoDoChat[] };
+export type RespostaDoChat = { chat: ChatDoPainel; pendencias: Pendencia[] };
+export type CorpoDoNovoChat = { modelo: ChaveDoModelo; nome?: string };
+export type RespostaDoNovoChat = { id: string };
+
+/** Corpo do `PATCH`: `rev` e pelo menos um pedaço. `pausado` só alterna `published` ↔ `paused`. */
+export type CorpoDoPatchDoChat = {
+  rev: number;
+  nome?: string;
+  rascunho?: ChatFlow;
+  aparencia?: Aparencia;
+  ajustes?: Ajustes;
+  dominios?: string[];
+  campaignId?: string | null;
+  pausado?: boolean;
+};
+export type RespostaDoPatchDoChat = { rev: number };
+
+export type CodigoDoErroDoChat = "chat_disabled" | "rev" | "nunca_publicado" | "publicado" | "limite";
+/** Erro das rotas do painel. Os 401/403 de sessão e da vendedora saem em texto, como no resto do painel. */
+export type ErroDoChat = { error: string; code?: CodigoDoErroDoChat; campo?: string };
+
+export const TEXTO_DO_ERRO_DO_CHAT = {
+  naoEncontrado: "Chat não encontrado.",
+  rev: "Outra pessoa salvou antes. Recarregue pra ver a versão nova.",
+  nuncaPublicado: "Publique o chat antes de pausar.",
+  publicado: "Chat que já foi publicado não pode ser apagado. Pause o chat.",
+  limite: `Você chegou ao limite de ${MAX_CHATS_POR_LOJA} chats. Apague um rascunho para criar outro.`,
+} as const;
+
+/** Nome que o chat ganha quando o `POST` vem sem `nome`. */
+export const NOME_PADRAO: Record<ChaveDoModelo, string> = {
+  "pre-atendimento-atacado": "Pré-atendimento atacado",
+  simples: "Chat simples",
+  "em-branco": "Chat novo",
+};
+
+/** Perguntas e finais que param. Tolera rascunho fora do formato: a lista nunca cai por causa de um chat. */
+export function contagemDoRoteiro(bruto: unknown): { perguntas: number; finaisDesqualificados: number } {
+  const nos = (bruto as { nodes?: unknown } | null)?.nodes;
+  if (!Array.isArray(nos)) return { perguntas: 0, finaisDesqualificados: 0 };
+  let perguntas = 0;
+  let finaisDesqualificados = 0;
+  for (const no of nos as { type?: unknown; result?: unknown }[]) {
+    if (no?.type === "pergunta") perguntas++;
+    if (no?.type === "fim" && no.result === "desqualificado") finaisDesqualificados++;
+  }
+  return { perguntas, finaisDesqualificados };
+}
+
+function textoDasPerguntas(n: number): string {
+  if (n === 0) return "Sem perguntas";
+  return n === 1 ? "1 pergunta" : `${n} perguntas`;
+}
+
+/** Linha de baixo do nome na lista: "5 perguntas · 3 finais desqualificados"; rascunho: "Rascunho · 7 perguntas". */
+export function linhaDoChat(r: Pick<ResumoDoChat, "situacao" | "perguntas" | "finaisDesqualificados">): string {
+  const perguntas = textoDasPerguntas(r.perguntas);
+  if (r.situacao === "draft") return `Rascunho · ${perguntas.charAt(0).toLowerCase()}${perguntas.slice(1)}`;
+  if (r.finaisDesqualificados === 0) return perguntas;
+  const finais = r.finaisDesqualificados === 1 ? "1 final desqualificado" : `${r.finaisDesqualificados} finais desqualificados`;
+  return `${perguntas} · ${finais}`;
+}
+
+/** Coluna "Instalado em": o primeiro site autorizado. */
+export function instaladoEm(dominios: string[]): string {
+  if (dominios.length === 0) return "ainda não instalado";
+  return dominios.length === 1 ? dominios[0] : `${dominios[0]} e mais ${dominios.length - 1}`;
+}
+
+/** As quatro colunas de número. Sem números (até o PR 10), "—" em todas. */
+export function numerosDaLinha(
+  n: NumerosDoChat | null,
+  agora: Date,
+): { conversas: string; qualificados: string; passam: string; ultimaConversa: string } {
+  if (!n) return { conversas: "—", qualificados: "—", passam: "—", ultimaConversa: "—" };
+  return {
+    conversas: numero(n.conversas),
+    qualificados: numero(n.qualificados),
+    passam: n.conversas > 0 ? `${Math.round((n.qualificados / n.conversas) * 100)}%` : "—",
+    ultimaConversa: conferidoHa(n.ultimaConversa, agora) || "—",
+  };
+}
+
+/** Linha de baixo do título no editor. */
+export function situacaoNoCabecalho(c: Pick<ChatDoPainel, "situacao" | "dominios">): string {
+  if (c.situacao === "draft") return "Rascunho · ainda não publicado";
+  if (c.situacao === "paused") return "Pausado · o chat não abre nos sites";
+  return c.dominios.length > 0 ? `No ar em ${instaladoEm(c.dominios)}` : "No ar · ainda não instalado";
+}
+```
+
+```ts
+// apps/web/src/lib/chat/id-publico.ts
+import { randomBytes } from "node:crypto";
+
+const ALFABETO = "abcdefghijklmnopqrstuvwxyz0123456789";
+/** 252 = 7 × 36: byte de 252 a 255 é descartado, para as 36 letras saírem com a mesma chance. */
+const TETO = 252;
+
+/** `gw_` + 16 de `[a-z0-9]` (o CHECK de `chat_flows.public_id` e o `ID_PUBLICO_RE`). Só o servidor gera. */
+export function gerarIdPublico(): string {
+  let id = "";
+  while (id.length < 16) {
+    for (const b of randomBytes(24)) {
+      if (b < TETO && id.length < 16) id += ALFABETO[b % 36];
+    }
+  }
+  return `gw_${id}`;
+}
+```
+
+- [ ] **Step 4: Rodar e ver passar**
+
+Rodar os dois arquivos. Expected: 6 + 2 testes, PASS.
+
+- [ ] **Step 5: Commit**
+
+```powershell
+git add apps/web/src/lib/chat/painel.ts apps/web/src/lib/chat/painel.test.ts apps/web/src/lib/chat/id-publico.ts apps/web/src/lib/chat/id-publico.test.ts
+git commit -m "feat(chat): panel types, list texts and public id generator"
+```
+
+### Task 4: Validação do `PATCH`
+
+**Files:**
+- Create: `apps/web/src/lib/chat/painel-patch.ts`
+- Test: `apps/web/src/lib/chat/painel-patch.test.ts`
+
+**Interfaces:**
+- Consome: `roteiroSchema`, `aparenciaSchema`, `ajustesSchema`, `AJUSTES_PADRAO`, `APARENCIA_PADRAO` (`lib/chat/schema.ts`); `normalizarDominio` (`lib/chat/dominios.ts`); `MODELOS` (só no teste); `MAX_DOMINIOS`, `NOME_MAX`, `CorpoDoPatchDoChat` (Task 3).
+- Produz: `CORPO_MAX`, `TEXTO_DO_PATCH`, `LeituraDoPatch`, `lerPatchDoChat(bruto: unknown): LeituraDoPatch`, `linkDoDestino(patch: CorpoDoPatchDoChat): string | null`.
+
+Puro: o que depende do banco (campanha e link do destino serem da loja) fica para a rota (Task 8). O envelope é estrito: chave desconhecida, `status` inclusive, é 400. O `campo` do erro é o caminho do zod prefixado pelo pedaço (`rascunho.nodes.1.type`, `aparencia.cores.topo`), como o `campoDo` do Link da bio. `trackedLinkId` vazio passa (o PR 2 aceita destino `grupo` sem link no rascunho); preenchido tem de ser uuid antes de virar consulta, senão o Postgres daria `22P02` (500).
+
+- [ ] **Step 1: Escrever o teste**
+
+```ts
+// apps/web/src/lib/chat/painel-patch.test.ts
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+import { MODELOS } from "@/lib/chat/modelos";
+import { AJUSTES_PADRAO, APARENCIA_PADRAO } from "@/lib/chat/schema";
+
+import { lerPatchDoChat, linkDoDestino, TEXTO_DO_PATCH } from "./painel-patch";
+
+const CAMPANHA = "3f0c9a2e-1b4d-4c6e-8a7f-0d1e2f3a4b5c";
+const LINK = "7a6b5c4d-3e2f-4a1b-9c8d-7e6f5a4b3c2d";
+const roteiro = () => JSON.parse(JSON.stringify(MODELOS[0].roteiro));
+
+test("aceita cada pedaço e devolve só o que veio", () => {
+  const r = lerPatchDoChat({ rev: 3, nome: "  Chat da Loja Exemplo  " });
+  assert.deepEqual(r, { ok: true, patch: { rev: 3, nome: "Chat da Loja Exemplo" } });
+  const tudo = lerPatchDoChat({
+    rev: 1,
+    rascunho: roteiro(),
+    aparencia: APARENCIA_PADRAO,
+    ajustes: AJUSTES_PADRAO,
+    dominios: ["https://www.Loja-Exemplo.com.br/comprar", "loja-exemplo.com.br", "www.loja-exemplo.com.br"],
+    campaignId: CAMPANHA,
+    pausado: true,
+  });
+  assert.ok(tudo.ok);
+  assert.deepEqual(tudo.patch.rascunho, roteiro());
+  assert.deepEqual(tudo.patch.dominios, ["www.loja-exemplo.com.br", "loja-exemplo.com.br"]);
+  assert.equal(tudo.patch.campaignId, CAMPANHA);
+  assert.equal(tudo.patch.pausado, true);
+});
+
+test("aparência e ajustes parciais saem com os padrões", () => {
+  const r = lerPatchDoChat({ rev: 1, aparencia: { nome: "Loja Exemplo" }, ajustes: {} });
+  assert.ok(r.ok);
+  assert.deepEqual(r.patch.aparencia, { ...APARENCIA_PADRAO, nome: "Loja Exemplo" });
+  assert.deepEqual(r.patch.ajustes, AJUSTES_PADRAO);
+});
+
+test("envelope: rev, chave desconhecida, JSON que não é objeto e corpo sem pedaço", () => {
+  assert.deepEqual(lerPatchDoChat(undefined), { ok: false, error: TEXTO_DO_PATCH.corpo, campo: "corpo" });
+  assert.deepEqual(lerPatchDoChat({ nome: "x" }), { ok: false, error: TEXTO_DO_PATCH.corpo, campo: "rev" });
+  assert.deepEqual(lerPatchDoChat({ rev: 0, nome: "x" }), { ok: false, error: TEXTO_DO_PATCH.corpo, campo: "rev" });
+  assert.deepEqual(lerPatchDoChat({ rev: 1.5, nome: "x" }), { ok: false, error: TEXTO_DO_PATCH.corpo, campo: "rev" });
+  assert.equal((lerPatchDoChat({ rev: 1, status: "published" }) as { ok: false }).ok, false);
+  assert.deepEqual(lerPatchDoChat({ rev: 1 }), { ok: false, error: TEXTO_DO_PATCH.vazio, campo: "corpo" });
+});
+
+test("nome: aparado, de 1 a 80", () => {
+  assert.deepEqual(lerPatchDoChat({ rev: 1, nome: "   " }), { ok: false, error: TEXTO_DO_PATCH.nome, campo: "nome" });
+  assert.deepEqual(lerPatchDoChat({ rev: 1, nome: "x".repeat(81) }), { ok: false, error: TEXTO_DO_PATCH.nome, campo: "nome" });
+  assert.ok(lerPatchDoChat({ rev: 1, nome: "x".repeat(80) }).ok);
+});
+
+test("rascunho fora da forma: 400 com o caminho dentro do rascunho", () => {
+  const r = roteiro();
+  r.nodes[1].type = "inventado";
+  const lido = lerPatchDoChat({ rev: 1, rascunho: r });
+  assert.equal(lido.ok, false);
+  assert.match((lido as { campo: string }).campo, /^rascunho\.nodes\.1/);
+  assert.equal((lerPatchDoChat({ rev: 1, rascunho: "x" }) as { campo: string }).campo, "rascunho");
+});
+
+test("aparência e ajustes fora da forma: o caminho do campo", () => {
+  assert.equal((lerPatchDoChat({ rev: 1, aparencia: { cores: { topo: "azul" } } }) as { campo: string }).campo, "aparencia.cores.topo");
+  assert.equal((lerPatchDoChat({ rev: 1, ajustes: { destino: { tipo: "pombo" } } }) as { campo: string }).campo, "ajustes.destino.tipo");
+});
+
+test("destino grupo: link vazio passa (rascunho); preenchido tem de ser uuid", () => {
+  const grupo = (trackedLinkId: string) => ({ rev: 1, ajustes: { ...AJUSTES_PADRAO, destino: { tipo: "grupo", trackedLinkId } } });
+  const vazio = lerPatchDoChat(grupo(""));
+  assert.ok(vazio.ok);
+  assert.equal(linkDoDestino(vazio.patch), null);
+  const certo = lerPatchDoChat(grupo(LINK));
+  assert.ok(certo.ok);
+  assert.equal(linkDoDestino(certo.patch), LINK);
+  assert.deepEqual(lerPatchDoChat(grupo("nao-e-uuid")), { ok: false, error: TEXTO_DO_PATCH.link, campo: "ajustes.destino.trackedLinkId" });
+  assert.equal(linkDoDestino({ rev: 1, ajustes: { ...AJUSTES_PADRAO, destino: { tipo: "mensagem" } } }), null);
+});
+
+test("sites: um inválido recusa tudo; host do Girumo não entra; repetidos contam uma vez; no máximo 10", () => {
+  assert.deepEqual(lerPatchDoChat({ rev: 1, dominios: ["loja-exemplo.com.br", "não é site"] }), {
+    ok: false,
+    error: TEXTO_DO_PATCH.dominio,
+    campo: "dominios.1",
+  });
+  assert.equal((lerPatchDoChat({ rev: 1, dominios: ["www.girumo.com.br"] }) as { campo: string }).campo, "dominios.0");
+  assert.equal((lerPatchDoChat({ rev: 1, dominios: ["loja-exemplo.vercel.app"] }) as { campo: string }).campo, "dominios.0");
+  const onze = Array.from({ length: 11 }, (_, i) => `s${i}.loja-exemplo.com.br`);
+  assert.deepEqual(lerPatchDoChat({ rev: 1, dominios: onze }), { ok: false, error: TEXTO_DO_PATCH.dominios, campo: "dominios" });
+  const dezComRepetido = [...onze.slice(0, 10), "S0.loja-exemplo.com.br"];
+  assert.equal((lerPatchDoChat({ rev: 1, dominios: dezComRepetido }) as { ok: true; patch: { dominios: string[] } }).patch.dominios.length, 10);
+  assert.deepEqual((lerPatchDoChat({ rev: 1, dominios: [] }) as { ok: true; patch: { dominios: string[] } }).patch.dominios, []);
+});
+
+test("campanha: uuid ou null", () => {
+  assert.deepEqual((lerPatchDoChat({ rev: 1, campaignId: null }) as { ok: true; patch: unknown }).patch, { rev: 1, campaignId: null });
+  assert.deepEqual(lerPatchDoChat({ rev: 1, campaignId: "1" }), { ok: false, error: TEXTO_DO_PATCH.campanha, campo: "campaignId" });
+});
+```
+
+- [ ] **Step 2: Rodar e ver falhar**
+
+Rodar `src/lib/chat/painel-patch.test.ts`. Expected: FAIL, `Cannot find module './painel-patch'`.
+
+- [ ] **Step 3: Implementar**
+
+```ts
+// apps/web/src/lib/chat/painel-patch.ts
+import { z } from "zod";
+
+import { normalizarDominio } from "@/lib/chat/dominios";
+import { MAX_DOMINIOS, NOME_MAX, type CorpoDoPatchDoChat } from "@/lib/chat/painel";
+import { ajustesSchema, aparenciaSchema, roteiroSchema } from "@/lib/chat/schema";
+import type { Ajustes, Aparencia, ChatFlow } from "@/lib/chat/tipos";
+
+/** Teto do corpo do `PATCH`, lido como texto antes do parse. O roteiro sozinho vai até 128 KB na forma. */
+export const CORPO_MAX = 256 * 1024;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Envelope: cada pedaço é validado à parte, para o `campo` sair com o caminho dele ("rascunho.nodes.2.text"). */
+const envelope = z.strictObject({
+  // `chat_flows.rev` é integer e a store grava `rev + 1`.
+  rev: z.number().int().positive().max(2147483646),
+  nome: z.string().optional(),
+  rascunho: z.unknown().optional(),
+  aparencia: z.unknown().optional(),
+  ajustes: z.unknown().optional(),
+  dominios: z.array(z.string().max(300)).max(50).optional(),
+  campaignId: z.string().nullable().optional(),
+  pausado: z.boolean().optional(),
+});
+
+export const TEXTO_DO_PATCH = {
+  corpo: "Pedido inválido.",
+  vazio: "Nada para salvar.",
+  nome: `O nome vai de 1 a ${NOME_MAX} caracteres.`,
+  dominio: "Endereço de site inválido. Use só o domínio, como loja-exemplo.com.br.",
+  dominios: `No máximo ${MAX_DOMINIOS} sites.`,
+  campanha: "Campanha não encontrada.",
+  link: "Link de campanha não encontrado.",
+} as const;
+
+export type LeituraDoPatch =
+  | { ok: true; patch: CorpoDoPatchDoChat }
+  | { ok: false; error: string; campo: string };
+
+function caminho(raiz: string, e: z.ZodError): string {
+  const resto = e.issues[0]?.path.map(String).join(".");
+  return resto ? `${raiz}.${resto}` : raiz;
+}
+
+function recusa(error: string, campo: string): LeituraDoPatch {
+  return { ok: false, error, campo };
+}
+
+/**
+ * O corpo do `PATCH /api/chat-do-site/[id]`, validado pedaço a pedaço com os schemas do PR 2. O rascunho
+ * passa se a FORMA passa, mesmo com pendência (quem barra pendência é o publicar, PR 8). Sites:
+ * `normalizarDominio` em cada um, sem repetição, no máximo 10; um inválido recusa o pedido inteiro.
+ * O que depende do banco (campanha e link do destino da loja) fica para a rota.
+ */
+export function lerPatchDoChat(bruto: unknown): LeituraDoPatch {
+  const env = envelope.safeParse(bruto);
+  if (!env.success) return recusa(TEXTO_DO_PATCH.corpo, env.error.issues[0]?.path.map(String).join(".") || "corpo");
+  const e = env.data;
+  const patch: CorpoDoPatchDoChat = { rev: e.rev };
+
+  if (e.nome !== undefined) {
+    const nome = e.nome.trim();
+    if (nome.length < 1 || nome.length > NOME_MAX) return recusa(TEXTO_DO_PATCH.nome, "nome");
+    patch.nome = nome;
+  }
+  if (e.rascunho !== undefined) {
+    const r = roteiroSchema.safeParse(e.rascunho);
+    if (!r.success) return recusa(r.error.issues[0]?.message ?? TEXTO_DO_PATCH.corpo, caminho("rascunho", r.error));
+    patch.rascunho = r.data as ChatFlow;
+  }
+  if (e.aparencia !== undefined) {
+    const a = aparenciaSchema.safeParse(e.aparencia);
+    if (!a.success) return recusa(a.error.issues[0]?.message ?? TEXTO_DO_PATCH.corpo, caminho("aparencia", a.error));
+    patch.aparencia = a.data as Aparencia;
+  }
+  if (e.ajustes !== undefined) {
+    const a = ajustesSchema.safeParse(e.ajustes);
+    if (!a.success) return recusa(a.error.issues[0]?.message ?? TEXTO_DO_PATCH.corpo, caminho("ajustes", a.error));
+    const ajustes = a.data as Ajustes;
+    // Vazio é "ainda não escolheu" (o rascunho aceita); preenchido tem de ser uuid antes de ir ao banco.
+    if (ajustes.destino.tipo === "grupo" && ajustes.destino.trackedLinkId !== "" && !UUID.test(ajustes.destino.trackedLinkId)) {
+      return recusa(TEXTO_DO_PATCH.link, "ajustes.destino.trackedLinkId");
+    }
+    patch.ajustes = ajustes;
+  }
+  if (e.dominios !== undefined) {
+    const dominios: string[] = [];
+    for (const [i, bruto] of e.dominios.entries()) {
+      const host = normalizarDominio(bruto);
+      if (!host) return recusa(TEXTO_DO_PATCH.dominio, `dominios.${i}`);
+      if (!dominios.includes(host)) dominios.push(host);
+    }
+    if (dominios.length > MAX_DOMINIOS) return recusa(TEXTO_DO_PATCH.dominios, "dominios");
+    patch.dominios = dominios;
+  }
+  if (e.campaignId !== undefined) {
+    if (e.campaignId !== null && !UUID.test(e.campaignId)) return recusa(TEXTO_DO_PATCH.campanha, "campaignId");
+    patch.campaignId = e.campaignId;
+  }
+  if (e.pausado !== undefined) patch.pausado = e.pausado;
+
+  if (Object.keys(patch).length === 1) return recusa(TEXTO_DO_PATCH.vazio, "corpo");
+  return { ok: true, patch };
+}
+
+/** Link do destino `grupo` que a rota precisa conferir no banco; `null` quando não há o que conferir. */
+export function linkDoDestino(patch: CorpoDoPatchDoChat): string | null {
+  const d = patch.ajustes?.destino;
+  return d?.tipo === "grupo" && d.trackedLinkId !== "" ? d.trackedLinkId : null;
+}
+```
+
+- [ ] **Step 4: Rodar e ver passar**
+
+Rodar `src/lib/chat/painel-patch.test.ts`. Expected: 9 testes, PASS. Se o caminho de um erro de forma vier diferente (`aparencia.cores.topo`, `ajustes.destino.tipo`), é o zod do `schema.ts` do PR 2 reportando outro `path`: ajustar a asserção ao caminho que o schema real devolve, não o código.
+
+- [ ] **Step 5: Commit**
+
+```powershell
+git add apps/web/src/lib/chat/painel-patch.ts apps/web/src/lib/chat/painel-patch.test.ts
+git commit -m "feat(chat): validate the panel PATCH body piece by piece"
+```
