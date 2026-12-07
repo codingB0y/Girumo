@@ -56,6 +56,8 @@ export async function PATCH(req: Request, { params }: Contexto): Promise<Respons
   const limitado = await limiteDaLoja("chat-salvar", tenantId, SALVAR_POR_MINUTO);
   if (limitado) return limitado;
 
+  const declarado = Number(req.headers.get("content-length"));
+  if (Number.isFinite(declarado) && declarado > CORPO_MAX) return recusa("Pedido grande demais.", 413);
   const bruto = await req.text();
   if (Buffer.byteLength(bruto, "utf8") > CORPO_MAX) return recusa("Pedido grande demais.", 413);
   const lido = lerPatchDoChat(lerJson(bruto));

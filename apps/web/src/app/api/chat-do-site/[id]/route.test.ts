@@ -216,6 +216,12 @@ test("PATCH fora do formato: 400 com o campo; corpo grande: 413; nada gravado", 
   const grande = await salvar(null, { cru: JSON.stringify({ rev: 7, nome: "x".repeat(256 * 1024) }) });
   assert.equal(grande.status, 413);
   assert.deepEqual(await grande.json(), { error: "Pedido grande demais." });
+  const cabecalho = { ...cabecalhos(), "content-length": String(256 * 1024 + 1) };
+  const declarado = await PATCH(
+    new Request(url(CHAT), { method: "PATCH", headers: cabecalho, body: JSON.stringify({ rev: 7 }) }),
+    { params: Promise.resolve({ id: CHAT }) },
+  );
+  assert.equal(declarado.status, 413);
   assert.deepEqual(mundo.escritas(), []);
 });
 
