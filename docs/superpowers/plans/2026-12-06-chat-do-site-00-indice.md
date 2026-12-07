@@ -104,7 +104,7 @@ ganham plano quando a fase 1 estiver em `main`. A fase 4 (modelos de página) pe
 | 5 | `…-pr5-conversa.md` | `feat/chat-pr5-conversa` | 4 | `c.js` + `c.css`: estado, tela do chat, chamadas às 3 rotas, fim qualificado e desqualificado |
 | 6 | `…-pr6-carregador.md` | `feat/chat-pr6-carregador` | 5 | `w.js`: origem, balão/inline/botão, mensagens, pixel, deep link do WhatsApp |
 | 7 | `…-pr7-painel.md` (duas partes, cada uma um PR) | `feat/chat-pr7-painel-p1` e `-p2` | 1, 2, 3 | Parte 1: liberação, store e API do painel. Parte 2: menu, lista, criar por modelo e a casca do editor com as quatro abas |
-| 8 | `…-pr8-editor.md` | `feat/chat-pr8-editor` | 7 | Editor em lista, pendências, publicar, conversa de teste |
+| 8 | `…-pr8-editor.md` (duas partes, cada uma um PR) | `feat/chat-pr8-editor-p1` e `-p2` | 7 | Editor em lista, pendências, publicar, conversa de teste |
 | 9 | `…-pr9-aparencia-instalar.md` | `feat/chat-pr9-aparencia-instalar` | 7 (prévia: 5; linha: 6) | Abas Aparência e Instalar |
 | 10 | `…-pr10-conversas-e-prova.md` | `feat/chat-pr10-conversas` | 3, 7 (prova: todos) | Aba Conversas, números da lista, planilha, card, prova em produção |
 | 11 | `…-pr11-segunda-chave.md` | `feat/chat-pr11-segunda-chave` | 1 | E-mail como segunda chave: `attribution_report`, `attribution_people`, origem da venda do Bling e `fbc`/`fbp` do Purchase |
@@ -115,8 +115,8 @@ painel). Quem mergear depois reconcilia. O **11** sai logo depois do **1** e cor
 mexe nas funções do funil, em `lib/stores/site-captures.ts` e em `lib/bling` (é o segundo PR com migração; a
 baseline não muda, porque o drift não olha corpo de função nem índice).
 
-Base sempre `main`. Um PR por plano, menos o 7, que o plano dividiu em duas partes (a segunda depende da primeira;
-os PRs 8, 9 e 10 dependem da segunda). Nenhum PR liga `chat_enabled` em loja nenhuma: isso é o último passo da prova
+Base sempre `main`. Um PR por plano, menos o 7 e o 8, que os planos dividiram em duas partes (a segunda depende da
+primeira; os PRs 8, 9 e 10 dependem da segunda parte do 7). Nenhum PR liga `chat_enabled` em loja nenhuma: isso é o último passo da prova
 (PR 10), na piloto.
 
 ## Contrato entre os PRs
@@ -789,5 +789,8 @@ instalar). `no_ar_verificado` só com a prova do plano do PR 10, colhida na hora
 8. **Chat conta como "cadastro" na aba Anúncios** junto com o formulário do site até o filtro de fonte (PR 18).
 9. **Mostrar no funil "N vendas casaram pelo e-mail"?** O total já vem na resposta (PR 11); hoje só a gaveta de
    pessoas mostra a etiqueta `casou pelo e-mail`. E levar o e-mail também à tela "Comprou" da integração do site?
-10. Cada plano fecha com as suas próprias "Decisões para conferir": textos dos modelos (PR 2), robots e cache do
+10. **`rev` dentro da RPC de publicar?** `chat_publicar` não recebe `rev` (PR 1); a store do PR 8 confere antes de
+    chamar. Se outra aba salvar nesse intervalo de milissegundos, o rascunho dela é sobrescrito. Fechar de vez pede
+    `p_rev` na RPC, que muda o plano do PR 1. Recomendação: deixar como está na fase 1 (uma pessoa edita por vez).
+11. Cada plano fecha com as suas próprias "Decisões para conferir": textos dos modelos (PR 2), robots e cache do
     documento (PR 4), teto de tentativas do `concluir` (PR 3), entre outras.
