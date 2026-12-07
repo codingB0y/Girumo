@@ -1,0 +1,48 @@
+name: Limpar midias postadas
+
+# Libera espaco no Storage de prod (plano Free = 1 GB) apagando midia de disparo
+# ja enviada ha mais de 14 dias e fora de uso. Criterio e travas em
+# infra/scripts/limpar-midias-postadas.ts. So roda na mao:
+#  1. executar=false (padrao): lista contagem e tamanho no resumo do run.
+#  2. executar=true + esperado=<numero do passo 1>: apaga. Se o numero mudou, recusa.
+
+on:
+  workflow_dispatch:
+    inputs:
+      executar:
+        description: "Apagar de verdade (false = so listar)"
+        type: boolean
+        default: false
+      esperado:
+        description: "Quantidade de arquivos que a simulacao mostrou (obrigatorio para executar)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: limpar-midias
+  cancel-in-progress: false
+
+jobs:
+  limpar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Listar (e apagar, se pedido) em prod
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          ADVISOR_PROJECT_REFS: ${{ vars.ADVISOR_PROJECT_REFS }}
+          EXECUTAR: ${{ inputs.executar }}
+          ESPERADO: ${{ inputs.esperado }}
+        run: |
+          if [ "$EXECUTAR" = "true" ]; then
+            node infra/scripts/limpar-midias-postadas.ts --alvo prod --executar --esperado "$ESPERADO"
+          else
+            node infra/scripts/limpar-midias-postadas.ts --alvo prod
+          fi
