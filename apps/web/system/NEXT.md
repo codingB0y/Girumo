@@ -418,6 +418,14 @@ contato do Bling). Na tela só entrou a etiqueta `casou pelo e-mail` na linha do
 casaram pelo e-mail" no funil, é só ler o campo. A tela de integração do site (`situacao-do-cadastro.ts`,
 "Comprou") continua só pelo telefone.
 
+## HANDOFF → Frontend+UI: chat do site, a conversa (PR 5 da série)
+
+`/chat/c.js` e `/chat/c.css` têm a conversa de verdade (`src/lib/chat/widget/`). O que o carregador (PR 6) precisa saber:
+- `tamanho`: `balao` e `painel` trazem largura e altura medidas, com 16 px de borda já dentro (encostar o iframe no canto: `right/left: 0; bottom: 0`). `tela`, `inline` e `oculto` vêm `0 × 0`: em `tela` o iframe ocupa a janela inteira e acompanha `visualViewport.height` da página (o teclado); em `inline` fica no tamanho do bloco; em `oculto` some. Limitar a altura do `painel` à altura da janela.
+- Depois do `pronto`, o iframe precisa ter layout: esconder por tamanho 0 ou `visibility: hidden`, nunca `display: none` (a conversa mede o balão).
+- `qualificado` chega uma vez por conversa; `pixel` deve voltar uma vez. `whatsapp` chega no clique (`sozinho: false`) e depois da contagem de 3 s (`sozinho: true`): chamar `abrirWhatsapp` de `widget/abrir-whatsapp.ts`.
+- Sem `ola` em 2 s a conversa desenha como encaixada e não manda mais nada.
+
 ## HANDOFF → Frontend+UI: chat do site, documento e pacote do widget (PR 4 da série)
 
 `/chat/<id>` responde o documento do chat, e o repositório tem o pacote do widget com a conversa e o carregador
