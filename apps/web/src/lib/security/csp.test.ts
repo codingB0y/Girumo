@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { getPathMatch } from "next/dist/shared/lib/router/utils/path-match";
-import { buildCsp, generateNonce, nonceAttribute, surfaceForPath } from "./csp";
+import { buildCsp, cspDoChat, generateNonce, nonceAttribute, surfaceForPath } from "./csp";
 
 /**
  * Cópia do regex que o Next usa pra extrair o nonce do header da request
@@ -274,4 +274,67 @@ test("o rastreio sai da CSP estática, roda no middleware e fica só no www", ()
   assert.match(NEXT_CONFIG, /source:\s*"\/rastreio\/:path\*",\s*headers:\s*headersWithoutCsp/);
   assert.match(NEXT_CONFIG, /\.\.\.rastreioDomainRedirects\(\)/);
   assert.match(MIDDLEWARE, /"\/rastreio\/:path\*"/);
+});
+
+const diretiva = (csp: string, nome: string): string => csp.split("; ").find((d) => d.startsWith(`${nome} `)) ?? "";
+
+test("CSP do chat do site: sem nonce, sem inline, sem terceiros, e quem embute são os sites do chat", () => {
+  const csp = cspDoChat({ ancestrais: ["https://loja-exemplo.com.br", "https://www.loja-exemplo.com.br"] });
+  assert.deepEqual(csp.split("; "), [
+    "default-src 'none'",
+    "script-src 'self'",
+    "style-src 'self'",
+    "img-src 'self' data: https://*.supabase.co",
+    "font-src 'self'",
+    "connect-src 'self'",
+    "frame-ancestors https://loja-exemplo.com.br https://www.loja-exemplo.com.br",
+    "base-uri 'none'",
+    "form-action 'none'",
+  ]);
+  for (const proibido of ["'unsafe-inline'", "'unsafe-eval'", "nonce-", "strict-dynamic", "*.com", "http:"]) {
+    assert.equal(csp.includes(proibido), false, proibido);
+  }
+});
+
+test("chat sem site autorizado: frame-ancestors 'none' (só abre direto)", () => {
+  assert.equal(diretiva(cspDoChat({ ancestrais: [] }), "frame-ancestors"), "frame-ancestors 'none'");
+});
+
+test("conversa de teste: o próprio site e o painel; origem repetida sai uma vez", () => {
+  const csp = cspDoChat({ ancestrais: ["'self'", "https://app.girumo.com.br", "https://app.girumo.com.br"] });
+  assert.equal(diretiva(csp, "frame-ancestors"), "frame-ancestors 'self' https://app.girumo.com.br");
+});
+
+test("ancestral fora do formato nunca chega ao header (a lista vem do banco)", () => {
+  const tortos = [
+    "https://loja-exemplo.com.br; script-src *",
+    "https://loja-exemplo.com.br https://outro-site.test",
+    "https://loja-exemplo.com.br\nx-injetado: 1",
+    "*",
+    "https://*.loja-exemplo.com.br",
+    "http://loja-exemplo.com.br",
+    "https://loja-exemplo.com.br:8443",
+    "https://loja-exemplo.com.br/",
+    "https://loja-exemplo.com.br/pagina",
+    "https://LOJA-EXEMPLO.com.br",
+    "https://localhost",
+    "https://-loja.com.br",
+    "loja-exemplo.com.br",
+    "'none'",
+    "'unsafe-inline'",
+    "data:",
+    "",
+  ];
+  assert.equal(diretiva(cspDoChat({ ancestrais: tortos }), "frame-ancestors"), "frame-ancestors 'none'");
+  const misto = cspDoChat({ ancestrais: [...tortos, "https://xn--loja-exemplo-9db.com.br"] });
+  assert.equal(diretiva(misto, "frame-ancestors"), "frame-ancestors https://xn--loja-exemplo-9db.com.br");
+  // Nada do que foi recusado aparece em lugar nenhum da política.
+  assert.equal(misto.split("; ").length, 9);
+  assert.equal(misto.includes("script-src *"), false);
+});
+
+test("/chat não é superfície de nonce: o middleware não põe CSP no documento do chat", () => {
+  for (const p of ["/chat", "/chat/gw_0123456789abcdef", "/chat/w.js", "/api/chat/sessao", "/painel/chat-do-site"]) {
+    assert.equal(surfaceForPath(p), null, p);
+  }
 });
