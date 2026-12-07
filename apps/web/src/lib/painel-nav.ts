@@ -8,6 +8,7 @@ import {
   UserPlus,
   PanelsTopLeft,
   Link2,
+  MessagesSquare,
   TrendingUp,
   Settings,
   BookOpen,
@@ -53,7 +54,7 @@ import type { RecuperarNaCasca } from "@/lib/painel/casca";
 export type NavGrupo = "vender" | "lotar" | "loja";
 
 /** Add-ons: o item só aparece pra loja com a liberação ligada. */
-export type Liberacao = "instagram" | "recuperar" | "rastreio";
+export type Liberacao = "instagram" | "recuperar" | "rastreio" | "chat";
 export type Liberacoes = Record<Liberacao, boolean>;
 
 export const NAV_GRUPOS_ORDEM: NavGrupo[] = ["vender", "lotar", "loja"];
@@ -105,12 +106,15 @@ const CONTATOS: NavItem = { href: "/painel/contatos", label: "Contatos", icon: U
 const PAGINAS: NavItem = { href: "/painel/pages", label: "Páginas", icon: PanelsTopLeft, grupo: "lotar" };
 /** Link da bio (spec 2026-10-19 §8): em Lotar, logo depois de Páginas; nunca nas barras. */
 const LINK_DA_BIO: NavItem = { href: "/painel/link-da-bio", label: "Link da bio", icon: Link2, grupo: "lotar" };
+
+/** Chat do site (PR 7): em Lotar, logo depois do Link da bio; só com a liberação; nunca nas barras. */
+const CHAT_DO_SITE: NavItem = { href: "/painel/chat-do-site", label: "Chat do site", icon: MessagesSquare, grupo: "lotar", requer: "chat" };
 const RESULTADOS: NavItem = { href: "/painel/resultados", label: "Resultados", icon: TrendingUp, grupo: "loja" };
 const CONFIGURACOES: NavItem = { href: "/painel/configuracoes", label: "Configurações", icon: Settings, grupo: "loja" };
 
 export const NAV_GROUPS: NavGroup[] = [
   { title: null, items: [INICIO, VENDAS, ENTREGAS, CAMPANHAS, INSTAGRAM, DISPAROS, BIBLIOTECA, RELAMPAGO, FUNIS, RECUPERAR, COMUNIDADES, GRUPOS, CONTATOS] },
-  { title: "Crescimento", items: [PAGINAS, LINK_DA_BIO, RESULTADOS] },
+  { title: "Crescimento", items: [PAGINAS, LINK_DA_BIO, CHAT_DO_SITE, RESULTADOS] },
 ];
 
 /** Itens do rodapé da sidebar, abaixo do status de conexão. */

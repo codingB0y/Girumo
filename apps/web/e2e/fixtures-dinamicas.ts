@@ -287,6 +287,33 @@ const fixtureFluxoInstagram: FixtureDinamica = {
   },
 };
 
+/**
+ * Chat do site (PR 7). Cria um rascunho pelo modelo "simples" com um nome único; o nome é o título
+ * da casca do editor. Apaga no fim (rascunho nunca publicado pode ser apagado). Sem `chat_enabled`
+ * na loja de QA, o POST daria 403: `indisponivel` pergunta antes.
+ */
+const fixtureChatDoSite: FixtureDinamica = {
+  inexistente: UUID_INEXISTENTE,
+  async indisponivel(request) {
+    const res = await request.get("/api/chat-do-site/status");
+    const liberado = res.ok() && ((await res.json()) as { enabled?: boolean }).enabled === true;
+    return liberado ? null : "A loja de QA nao tem chat_enabled; libere em Admin > Loja > Chat do site.";
+  },
+  async criar(request) {
+    const nome = `E2E chat do site ${Date.now().toString(36)}`;
+    const res = await request.post("/api/chat-do-site", { data: { modelo: "simples", nome } });
+    if (!res.ok()) throw new Error(`POST /api/chat-do-site respondeu ${res.status()}: ${await res.text()}`);
+    const criado = (await res.json()) as { id: string };
+    return {
+      valor: criado.id,
+      marca: { tipo: "texto", valor: nome },
+      apagar: async () => {
+        await request.delete(`/api/chat-do-site/${criado.id}`);
+      },
+    };
+  },
+};
+
 // ------------------------------------------------------------------- mapa
 
 /**
@@ -306,6 +333,7 @@ export const FIXTURES_DINAMICAS: Record<string, FixtureDinamica> = {
   "/painel/relampago/[id]": fixtureRelampago,
   "/painel/comunidades/[slug]": fixtureComunidade,
   "/painel/instagram/[id]": fixtureFluxoInstagram,
+  "/painel/chat-do-site/[id]": fixtureChatDoSite,
 };
 
 /** Troca o segmento dinamico do padrao pelo valor real. */

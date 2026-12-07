@@ -87,6 +87,12 @@ async function rastreioIndisponivel(request: APIRequestContext): Promise<string 
   return liberado ? null : "A loja de QA não tem rastreio_enabled; libere em tenant_settings.";
 }
 
+async function chatIndisponivel(request: APIRequestContext): Promise<string | null> {
+  const res = await request.get("/api/chat-do-site/status");
+  const liberado = res.ok() && ((await res.json()) as { enabled?: boolean }).enabled === true;
+  return liberado ? null : "A loja de QA não tem chat_enabled; libere em Admin › Loja › Chat do site.";
+}
+
 /**
  * Pega o primeiro texto util de uma lista de registros da API.
  *
@@ -345,6 +351,17 @@ export const CONTEUDO_ESPERADO: Record<string, ConteudoEsperado> = {
         return o.dominio ?? o.pagina.slug ?? null;
       },
       vazio: /Monte o link da bio da loja/,
+    },
+  },
+  "/painel/chat-do-site": {
+    // Só existe depois do GET: o vazio ou o cabeçalho da tabela. "Seus chats" e os modelos montam antes
+    // da resposta, então não servem de âncora.
+    ancora: /Nenhum chat ainda|Última conversa/,
+    indisponivel: chatIndisponivel,
+    lista: {
+      api: "/api/chat-do-site",
+      marca: (j) => primeiroTexto((j as { chats?: unknown } | null)?.chats, "nome"),
+      vazio: /Nenhum chat ainda/,
     },
   },
   "/painel/pages": {
