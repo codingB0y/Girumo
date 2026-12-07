@@ -475,3 +475,95 @@ sobre os pedidos postados nos últimos 7 dias.
 - textos fixos do índice; `429` acima de 5/min ou 20/h por IP + loja
 - o token mostra um pedido só; token desconhecido → `404` com a busca
 - parar avisos só por `POST` (`303`); `GET` no `/parar` → `405` sem gravar; nunca escreve em `optouts`
+
+## Chat do site: API pública (PR 3) — 06/12/2026
+
+As três rotas que a conversa do chat chama de dentro do iframe, na mesma origem (`lib/chat/api-publica.ts`). Sem
+sessão e sem CORS. `POST`, JSON de até 8 KB, zod estrito (chave a mais → `400`), `cache-control: no-store`. O
+`Origin` tem de ser o do próprio pedido. Classificadas `public-rate-limited` com path exato: nenhuma outra rota de
+`/api/chat/` é pública.
+
+Erro é sempre `{ error: "<código>" }`. Comuns às três: `400 corpo` · `403 origem` · `413 corpo` · `429 limite` ·
+`500 erro` · `503 indisponivel` (sem Supabase). O `429` do teto por IP sai do middleware com outro corpo
+(`{ error: "Muitas tentativas. Aguarde 1 minuto." }`): quem chama decide pelo status.
+
+O servidor refaz o caminho: anda no roteiro da versão que a visita viu, com as respostas do corpo, e ignora o que
+não está nesse caminho. Nome, número, e-mail e texto livre só entram no `concluir`.
+
+### POST /api/chat/sessao (30/min por IP · 1.200/h por chat)
+
+A primeira resposta da visita. Abre a conversa em `chat_sessions`.
+
+```jsonc
+{ "chat": "gw_…", "token": "…", "escolhas": { "p1": "loja" }, "campos": ["n1"],
+  "origem": { "pagina": "https://…", "entrada": "https://…", "referrer": "https://…",
+              "utm": { "source": null, "medium": null, "campaign": null, "content": null, "term": null },
+              "fbclid": null, "gclid": null, "fbc": null, "fbp": null },
+  "contexto": "Kit Verão", "site": "https://loja-exemplo.com.br", "hp": "" }
+// 200
+{ "sessao": "<uuid>", "evento": "<uuid>", "estado": "aberta" }   // ou "desqualificado"
+```
+
+- `campos` é a lista dos ids por onde a pessoa já passou, preenchendo ou pulando, sem valor. `contexto`, `site` e
+  `hp` são opcionais; `origem` leva as oito chaves, e `utm` as cinco.
+- Valor de `origem` que não serve é gravado como `null`, sem recusar o pedido: URL que não é `http(s)` ou passa de
+  2.048, `fbc`/`fbp` fora do formato do Meta. UTM é cortada em 200 e `contexto` em 120.
+- `origem.pagina`, `entrada` e `referrer` são gravados sem query string, sem fragmento e sem usuário/senha; UTMs, `fbclid` e
+  `gclid` chegam em campos próprios.
+- `evento` é o `event_id` do Lead: o mesmo no pixel do navegador e no CAPI.
+- `hp` (campo-isca) preenchido → `200` com uma sessão que não existe; nada é gravado.
+- `401 token` (inválido, vencido ou de outro chat) · `403 site` (`site` fora dos domínios do chat; `null` = aberto
+  direto, sem iframe) · `404 chat` (pausado, apagado, loja sem o chat liberado, ou versão do token que não existe
+  mais) · `409 incompleto` (roteiro que não fecha) · `400 corpo` também quando nenhuma resposta está no caminho.
+
+### POST /api/chat/passo (120/min por IP · 80 por 30 min por sessão)
+
+As respostas seguintes e os avisos de clique e de pixel. Serve para `sendBeacon` e `fetch` com `keepalive`.
+
+```jsonc
+{ "sessao": "<uuid>", "escolhas": { "p1": "loja" }, "campos": ["n1", "n7"], "evento": "whatsapp" }
+// 200
+{ "estado": "aberta" }   // "desqualificado" | "qualificado"
+```
+
+- `evento` é opcional (`whatsapp` | `pixel`) e só carimba sessão já qualificada, uma vez por coluna
+  (`whatsapp_clicked_at`, `pixel_fired_at`).
+- Caminho que chega num fim desqualificado fecha a sessão com `end_node` e `reason`. Sessão fechada não muda mais:
+  a resposta devolve o estado gravado.
+- `404 sessao` · `404 chat` (chat pausado ou apagado depois de a conversa começar) · `409 incompleto`.
+
+### POST /api/chat/concluir (10/min por IP · 5 por 10 min por pessoa e por chat)
+
+O único pedido com dado pessoal. `campos` aqui leva os valores (até 500 caracteres cada). Valor `""` quer dizer
+"pulou" e só vale em campo `opcional`: nada é guardado e o campo não entra no resumo.
+
+```jsonc
+{ "sessao": "<uuid>", "escolhas": { "p1": "loja" }, "campos": { "n1": "Ana", "n7": "(11) 90000-0000" } }
+// 200
+{ "estado": "qualificado", "evento": "<uuid>", "etiqueta": "quente", "codigo": "AT-Q",
+  "resumo": [ { "rotulo": "Pra quê", "valor": "Tenho loja física" } ],
+  "destino": { "tipo": "whatsapp", "https": "https://wa.me/55…?text=…", "deep": "whatsapp://send?phone=55…&text=…" } }
+```
+
+- `destino`: `{ tipo: "whatsapp", https, deep }` (`deep` é `null` com o deep link desligado) ·
+  `{ tipo: "grupo", https, deep: null }` (o link de campanha da loja com `?cid=<capture_id>`; no domínio próprio da
+  loja quando ativo) · `{ tipo: "mensagem" }` (também quando o número ou o link do destino não dá para montar).
+- O número da vendedora e o link do grupo só aparecem nesta resposta.
+- `200 { "estado": "desqualificado" }` quando o caminho refeito termina desqualificado ou a sessão já fechou assim:
+  nada de cadastro, de Meta ou de destino.
+- `409 incompleto` (o caminho não chega num fim, opção que não existe, campo obrigatório vazio, fim qualificado
+  sem campo de WhatsApp) ·
+  `422 { "error": "campo", "no": "n7", "motivo": "vazio" | "curto" | "longo" | "formato" }` · `404 sessao` · `404 chat`.
+- Repetir o pedido devolve a mesma resposta: um cadastro (`site_captures`, `source = 'chat'`) e um Lead no Meta.
+- E-mail preenchido vai para o banco só em hash (`site_captures.email_hash`, sha256 do e-mail com trim e em
+  minúsculas) e para o Meta como `user_data.em`. O texto do e-mail só aparece no `resumo`.
+- O Lead do servidor sai depois da resposta (`after()`), só no primeiro `concluir`, com o `evento` da sessão, e só
+  quando o chat tem `pixel.servidor` ligado e a campanha dele tem pixel e token. IP e user-agent são usados na hora
+  e não são gravados.
+
+### Teste (painel)
+
+Token com `teste: true` (30 min): `sessao` devolve `{ "sessao": "teste", "evento": "teste", "estado": … }` sem
+gravar; `passo` com `"sessao": "teste"` devolve `{ "estado": "aberta" }`; `concluir` com `"sessao": "teste"` leva
+também `"token"`, anda no rascunho e devolve `resumo` e `destino` (o link de grupo sem `cid`). Nenhum dos três grava
+linha, gasta teto do handler ou chama o Meta.

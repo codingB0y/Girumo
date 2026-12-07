@@ -4020,6 +4020,7 @@ rag insert "decisão: as rotas públicas do chat do site (POST /api/chat/sessao,
 13. **Guia do Next:** `apps/web/node_modules/next/dist/docs/` não existe no Next 15.5.24 deste repo. As rotas seguem `app/api/integracoes/cadastro/route.ts` e a assinatura de `after` em `next/dist/server/after/after.d.ts`.
 14. **Vazio em campo `opcional` com espaços (`"  "`) não é "pulou".** O índice define o pulo como `""`. Valor só com espaços passa pelo motor como preenchido e `validarCampo` responde `422` com motivo `vazio`.
 15. **O WhatsApp nunca dá para pular no servidor,** mesmo que um roteiro chegue com `opcional: true` nele: `""` no campo `whatsapp` é `409`. O índice proíbe isso no schema; aqui a regra não depende do schema.
+16. **A rota limpa a URL antes de gravar.** `urlOuNulo` em `api-publica.ts` tira query string, fragmento e usuário/senha de `pagina`, `entrada` e `referrer` (o PR 1 não tem CHECK nessas colunas). UTMs, `fbclid` e `gclid` chegam em campos próprios. O plano original gravava a URL com a query.
 
 ### Decisões para conferir (Igor)
 
