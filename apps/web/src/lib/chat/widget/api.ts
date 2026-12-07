@@ -168,8 +168,8 @@ export function criarCanal(visita: Visita, deps: DepsDoCanal, sessaoGuardada: st
     if (sessao) return Promise.resolve("ok");
     if (!abrindo) {
       const g = geracao;
-      abrindo = deps.enviar("sessao", corpoDaSessao(visita, r), false).then((resp) => {
-        abrindo = null;
+      const p: Promise<Abertura["tipo"]> = deps.enviar("sessao", corpoDaSessao(visita, r), false).then((resp) => {
+        if (abrindo === p) abrindo = null;
         if (g !== geracao) return "falhou";
         const a = lerAbertura(resp);
         if (a.tipo === "ok") {
@@ -178,6 +178,7 @@ export function criarCanal(visita: Visita, deps: DepsDoCanal, sessaoGuardada: st
         } else if (a.tipo === "token") deps.tokenVencido();
         return a.tipo;
       });
+      abrindo = p;
     }
     return abrindo;
   }
