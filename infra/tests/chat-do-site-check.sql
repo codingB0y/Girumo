@@ -384,6 +384,102 @@ end $$;
 reset role;
 revoke insert (tenant_id, chat_enabled) on public.tenant_settings from authenticated;
 
+-- 4) public.chat_publicar: contrato, numeração das versões e a loja errada.
+do $$
+declare
+  ta constant uuid := 'c4a70000-0000-4000-8000-00000000000a';
+  tb constant uuid := 'c4a70000-0000-4000-8000-00000000000b';
+  f1 constant uuid := 'c4a70000-0000-4000-8000-0000000000f1';
+  v_r1 constant jsonb := '{"v": 1, "start": "p1", "nodes": [], "edges": []}';
+  v_r2 constant jsonb := '{"v": 1, "start": "p2", "nodes": [], "edges": []}';
+  v_r3 constant jsonb := '{"v": 1, "start": "p3", "nodes": [], "edges": []}';
+  v_por constant uuid := 'c4a70000-0000-4000-8000-0000000000d1';
+  v_ruins text;
+  v_src text;
+  v_n integer;
+  v_f public.chat_flows;
+  v_v public.chat_flow_versions;
+  v_msg text;
+begin
+  select string_agg(f.sig, ', ') into v_ruins
+    from (values ('public.chat_publicar(uuid,uuid,jsonb,uuid)')) as f(sig)
+    left join pg_proc p on p.oid = to_regprocedure(f.sig)
+   where p.oid is null
+      or not p.prosecdef
+      or not exists (select 1 from unnest(p.proconfig) as c(cfg) where c.cfg = 'search_path=""')
+      or pg_get_function_result(p.oid) <> 'integer'
+      or has_function_privilege('anon', p.oid, 'EXECUTE')
+      or has_function_privilege('authenticated', p.oid, 'EXECUTE')
+      or not has_function_privilege('service_role', p.oid, 'EXECUTE');
+  if v_ruins is not null then
+    raise exception 'FALHOU: fora do contrato (existe, security definer, search_path vazio, devolve integer, EXECUTE só do service_role): %', v_ruins;
+  end if;
+
+  -- A trava vem antes de gravar a versão: duas publicações ao mesmo tempo não pegam o mesmo número.
+  select regexp_replace(lower(p.prosrc), '--[^\n]*', '', 'g') into v_src
+    from pg_proc p where p.oid = 'public.chat_publicar(uuid,uuid,jsonb,uuid)'::regprocedure;
+  if not (0 < position('for update' in v_src)
+          and position('for update' in v_src) < position('insert into public.chat_flow_versions' in v_src)
+          and position('f.tenant_id = p_tenant' in v_src) > 0) then
+    raise exception 'FALHOU: chat_publicar precisa travar o chat (com a loja) antes de gravar a versão';
+  end if;
+
+  -- Primeira publicação
+  v_n := public.chat_publicar(ta, f1, v_r1, v_por);
+  select * into v_f from public.chat_flows where tenant_id = ta and id = f1;
+  select * into v_v from public.chat_flow_versions where flow_id = f1 and version = 1;
+  if v_n is distinct from 1 or v_f.status <> 'published' or v_f.published_version is distinct from 1
+     or v_f.rev <> 2 or v_f.draft is distinct from v_r1
+     or v_v.tenant_id is distinct from ta or v_v.flow is distinct from v_r1
+     or v_v.published_by is distinct from v_por or v_v.published_at is distinct from now() then
+    raise exception 'FALHOU: primeira publicação devolveu %, chat % e versão %', v_n, row_to_json(v_f), row_to_json(v_v);
+  end if;
+
+  -- Segunda: versão 2, a 1 fica como estava
+  v_n := public.chat_publicar(ta, f1, v_r2, null);
+  select * into v_f from public.chat_flows where tenant_id = ta and id = f1;
+  select * into v_v from public.chat_flow_versions where flow_id = f1 and version = 1;
+  if v_n is distinct from 2 or v_f.published_version is distinct from 2 or v_f.rev <> 3
+     or v_f.draft is distinct from v_r2 or v_v.flow is distinct from v_r1 then
+    raise exception 'FALHOU: segunda publicação devolveu %, chat % e versão 1 %', v_n, row_to_json(v_f), row_to_json(v_v);
+  end if;
+
+  -- Chat pausado volta a publicado
+  update public.chat_flows set status = 'paused' where tenant_id = ta and id = f1;
+  v_n := public.chat_publicar(ta, f1, v_r3, null);
+  select * into v_f from public.chat_flows where tenant_id = ta and id = f1;
+  if v_n is distinct from 3 or v_f.status <> 'published' or v_f.published_version is distinct from 3 or v_f.rev <> 4 then
+    raise exception 'FALHOU: publicar o chat pausado devolveu % e deixou %', v_n, row_to_json(v_f);
+  end if;
+
+  -- Outra loja não acha o chat; chat que não existe também não
+  begin
+    perform public.chat_publicar(tb, f1, v_r1, null);
+    v_msg := 'aceito';
+  exception when raise_exception then
+    get stacked diagnostics v_msg = message_text;
+  end;
+  if v_msg is distinct from 'chat_nao_encontrado' then
+    raise exception 'FALHOU: TB publicou o chat de TA, ou foi recusada com outra mensagem: %', v_msg;
+  end if;
+  begin
+    perform public.chat_publicar(ta, 'c4a70000-0000-4000-8000-0000000000f9', v_r1, null);
+    v_msg := 'aceito';
+  exception when raise_exception then
+    get stacked diagnostics v_msg = message_text;
+  end;
+  if v_msg is distinct from 'chat_nao_encontrado' then
+    raise exception 'FALHOU: chat inexistente publicado, ou recusado com outra mensagem: %', v_msg;
+  end if;
+
+  select * into v_f from public.chat_flows where tenant_id = ta and id = f1;
+  if (select count(*) from public.chat_flow_versions where flow_id = f1) <> 3
+     or (select count(*) from public.chat_flow_versions where tenant_id = tb) <> 0
+     or v_f.published_version is distinct from 3 or v_f.rev <> 4 or v_f.draft is distinct from v_r3 then
+    raise exception 'FALHOU: a publicação recusada mexeu no chat de TA: %', row_to_json(v_f);
+  end if;
+end $$;
+
 -- Assinaturas para a baseline (dentro da transação, para aparecer também no dry-run).
 select json_object_agg(kind || '|' || nome, sig order by kind || '|' || nome collate "C") as r
   from public.schema_signature()

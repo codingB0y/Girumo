@@ -244,3 +244,45 @@ drop trigger if exists tenant_settings_guard_chat_flag on public.tenant_settings
 create trigger tenant_settings_guard_chat_flag
   before insert or update on public.tenant_settings
   for each row execute function public.tenant_settings_guard_chat_flag();
+
+-- 7) Publicar. Trava a linha do chat (com a loja), grava a versão seguinte e aponta o chat para ela. Duas
+--    publicações ao mesmo tempo viram duas versões em sequência: a segunda espera a trava e lê o número novo.
+--    Chat inexistente ou de outra loja: 'chat_nao_encontrado'.
+create or replace function public.chat_publicar(p_tenant uuid, p_flow uuid, p_roteiro jsonb, p_por uuid)
+returns integer
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_versao integer;
+begin
+  select coalesce(f.published_version, 0) + 1 into v_versao
+    from public.chat_flows f
+   where f.tenant_id = p_tenant and f.id = p_flow
+     for update;
+  if not found then
+    raise exception 'chat_nao_encontrado';
+  end if;
+
+  insert into public.chat_flow_versions (flow_id, version, tenant_id, flow, published_by)
+  values (p_flow, v_versao, p_tenant, p_roteiro, p_por);
+
+  update public.chat_flows f
+     set draft = p_roteiro,
+         published_version = v_versao,
+         status = 'published',
+         rev = f.rev + 1,
+         updated_at = now()
+   where f.tenant_id = p_tenant and f.id = p_flow;
+
+  return v_versao;
+end;
+$$;
+
+comment on function public.chat_publicar(uuid, uuid, jsonb, uuid) is
+  'Chat do site: grava a próxima versão do roteiro e publica o chat, sob trava de linha. Só service_role; a rota passa o tenant da sessão do painel.';
+
+revoke all on function public.chat_publicar(uuid, uuid, jsonb, uuid) from public, anon, authenticated;
+grant execute on function public.chat_publicar(uuid, uuid, jsonb, uuid) to service_role;
