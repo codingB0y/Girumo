@@ -259,7 +259,12 @@ export function linhaDoComprador(c: CompradorDaGaveta): LinhaDoComprador {
   const nome = c.nome?.trim() || null;
   return {
     titulo: nome ?? c.telefone,
-    detalhe: [nome ? c.telefone : null, c.grupo, c.em_contatos ? null : "não está em Contatos"]
+    detalhe: [
+      nome ? c.telefone : null,
+      c.grupo,
+      c.em_contatos ? null : "não está em Contatos",
+      c.casou_por === "email" ? "casou pelo e-mail" : null,
+    ]
       .filter(Boolean)
       .join(" · "),
     total: dinheiro(c.vendido),

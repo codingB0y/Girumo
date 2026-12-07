@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 
 import type { CadastroDoSite } from "@/lib/integracoes/cadastro-do-site";
-import { cadastroDaLoja, gravarCadastro, ultimoCadastroDaChave } from "./site-captures";
+import { cadastroDaLoja, gravarCadastro, pessoaDoContato, TETO_DE_EMAILS, ultimoCadastroDaPessoa } from "./site-captures";
 import { integracaoPelaChave, salvarChave } from "./site-integrations";
 import { getTrackedLinkById } from "./tracked-links";
 
@@ -93,35 +93,109 @@ test("cadastroDaLoja filtra pela loja e pelo id", async () => {
   assert.deepEqual(filtros(pedidos[0].url), { tenant_id: "eq.loja-a", id: "eq.cad-1", limit: "1" });
 });
 
-test("último cadastro da chave: na loja, nos 90 dias até a data, o mais novo, só UTM e fbc/fbp", async () => {
+const H1 = "a".repeat(64);
+const H2 = "b".repeat(64);
+const linhaDoCadastro = (id: string, quando: string, campanha: string) => ({
+  id,
+  created_at: quando,
+  utm_campaign: campanha,
+  utm_content: "A1",
+  fbc: `fb.1.1.${id}`,
+  fbp: null,
+});
+
+test("último cadastro da pessoa só com telefone: uma consulta, na loja, nos 90 dias até a data, o mais novo", async () => {
   pedidos.length = 0;
-  respostas = [{ status: 200, body: [{ utm_campaign: "C1", utm_content: "A1", fbc: "fb.1.1.abc", fbp: null }] }];
+  respostas = [{ status: 200, body: [linhaDoCadastro("cad-1", "2026-10-10T12:00:00+00:00", "C1")] }];
 
   const ate = new Date("2026-10-13T15:00:00.000Z");
-  assert.deepEqual(await ultimoCadastroDaChave("loja-a", "6299998888", ate), {
+  assert.deepEqual(await ultimoCadastroDaPessoa("loja-a", { phoneKey: "6299998888", emailHashes: [] }, ate), {
     utmCampaign: "C1",
     utmContent: "A1",
-    fbc: "fb.1.1.abc",
+    fbc: "fb.1.1.cad-1",
     fbp: null,
   });
 
+  assert.equal(pedidos.length, 1);
   const { url } = pedidos[0];
   assert.equal(url.pathname, "/rest/v1/site_captures");
-  assert.equal(url.searchParams.get("select"), "utm_campaign,utm_content,fbc,fbp");
+  assert.equal(url.searchParams.get("select"), "id,created_at,utm_campaign,utm_content,fbc,fbp");
   assert.equal(url.searchParams.get("tenant_id"), "eq.loja-a");
   assert.equal(url.searchParams.get("phone_key"), "eq.6299998888");
+  assert.equal(url.searchParams.get("email_hash"), null);
   // Bordas inclusivas, como a regra do funil (attribution_report): cadastro até 90 dias antes.
   assert.deepEqual(url.searchParams.getAll("created_at"), ["gte.2026-07-15T15:00:00.000Z", "lte.2026-10-13T15:00:00.000Z"]);
-  assert.equal(url.searchParams.get("order"), "created_at.desc");
+  assert.equal(url.searchParams.get("order"), "created_at.desc,id.desc");
   assert.equal(url.searchParams.get("limit"), "1");
 });
 
-test("último cadastro da chave: nenhum na janela é null; erro do banco sobe", async () => {
+test("último cadastro da pessoa com telefone e e-mail: o mais novo vence; empate fica com o do telefone", async () => {
+  const ate = new Date("2026-10-13T15:00:00.000Z");
+  const pessoa = { phoneKey: "6299998888", emailHashes: [H1, H2] };
+
+  pedidos.length = 0;
+  respostas = [
+    { status: 200, body: [linhaDoCadastro("cad-tel", "2026-10-10T12:00:00+00:00", "PELO_TELEFONE")] },
+    { status: 200, body: [linhaDoCadastro("cad-mail", "2026-10-11T12:00:00+00:00", "PELO_EMAIL")] },
+  ];
+  assert.equal((await ultimoCadastroDaPessoa("loja-a", pessoa, ate))?.utmCampaign, "PELO_EMAIL");
+  assert.equal(pedidos.length, 2);
+  assert.deepEqual(filtros(pedidos[1].url), {
+    tenant_id: "eq.loja-a",
+    created_at: "lte.2026-10-13T15:00:00.000Z",
+    email_hash: `in.(${H1},${H2})`,
+    order: "created_at.desc,id.desc",
+    limit: "1",
+  });
+  assert.equal(pedidos[1].url.searchParams.get("phone_key"), null);
+
+  // Mesmo instante escrito de outro jeito: empate, fica o do telefone.
+  respostas = [
+    { status: 200, body: [linhaDoCadastro("cad-tel", "2026-10-11T12:00:00+00:00", "PELO_TELEFONE")] },
+    { status: 200, body: [linhaDoCadastro("cad-mail", "2026-10-11T09:00:00-03:00", "PELO_EMAIL")] },
+  ];
+  assert.equal((await ultimoCadastroDaPessoa("loja-a", pessoa, ate))?.utmCampaign, "PELO_TELEFONE");
+
+  // Só o do e-mail na janela.
+  respostas = [{ status: 200, body: [] }, { status: 200, body: [linhaDoCadastro("cad-mail", "2026-10-01T12:00:00+00:00", "PELO_EMAIL")] }];
+  assert.equal((await ultimoCadastroDaPessoa("loja-a", pessoa, ate))?.utmCampaign, "PELO_EMAIL");
+});
+
+test("último cadastro da pessoa: só hash inteiro entra no filtro, sem repetição e até o teto", async () => {
+  pedidos.length = 0;
   respostas = [{ status: 200, body: [] }];
-  assert.equal(await ultimoCadastroDaChave("loja-a", "6299998888", new Date("2026-10-13T15:00:00.000Z")), null);
+  const validos = ["1", "2", "3", "4", "5", "6"].map((d) => d.repeat(64));
+  const lixo = [H1.toUpperCase(), H1.slice(1), `${H1.slice(2)},x)`, `x),phone_key.neq.0,email_hash.in.(${H1}`];
+  const ate = new Date("2026-10-13T15:00:00.000Z");
+
+  assert.equal(await ultimoCadastroDaPessoa("loja-a", { phoneKey: null, emailHashes: [...lixo, validos[0], ...validos] }, ate), null);
+  assert.equal(pedidos.length, 1);
+  assert.equal(pedidos[0].url.searchParams.get("email_hash"), `in.(${validos.slice(0, TETO_DE_EMAILS).join(",")})`);
+  assert.equal(pedidos[0].url.searchParams.get("phone_key"), null);
+  assert.equal(pedidos[0].url.searchParams.get("tenant_id"), "eq.loja-a");
+
+  // Nada válido para procurar: nenhuma consulta.
+  pedidos.length = 0;
+  assert.equal(await ultimoCadastroDaPessoa("loja-a", { phoneKey: null, emailHashes: lixo }, ate), null);
+  assert.equal(pedidos.length, 0);
+});
+
+test("último cadastro da pessoa: nenhum na janela é null; erro do banco sobe", async () => {
+  respostas = [{ status: 200, body: [] }, { status: 200, body: [] }];
+  assert.equal(await ultimoCadastroDaPessoa("loja-a", { phoneKey: "6299998888", emailHashes: [H1] }, new Date("2026-10-13T15:00:00.000Z")), null);
 
   respostas = [{ status: 500, body: { code: "XX000", message: "caiu", details: null, hint: null } }];
-  await assert.rejects(ultimoCadastroDaChave("loja-a", "6299998888", new Date()), /caiu/);
+  await assert.rejects(ultimoCadastroDaPessoa("loja-a", { phoneKey: "6299998888", emailHashes: [] }, new Date()), /caiu/);
+  respostas = [{ status: 500, body: { code: "XX000", message: "caiu no e-mail", details: null, hint: null } }];
+  await assert.rejects(ultimoCadastroDaPessoa("loja-a", { phoneKey: null, emailHashes: [H1] }, new Date()), /caiu no e-mail/);
+});
+
+test("pessoa do contato do Bling: telefone e e-mails; sem nenhum dos dois não há o que procurar", () => {
+  assert.deepEqual(pessoaDoContato({ phoneKey: "6299998888", metaHashes: { em: [H1] } }), { phoneKey: "6299998888", emailHashes: [H1] });
+  assert.deepEqual(pessoaDoContato({ phoneKey: null, metaHashes: { em: [H1] } }), { phoneKey: null, emailHashes: [H1] });
+  assert.deepEqual(pessoaDoContato({ phoneKey: "6299998888", metaHashes: {} }), { phoneKey: "6299998888", emailHashes: [] });
+  assert.equal(pessoaDoContato({ phoneKey: null, metaHashes: { em: [] } }), null);
+  assert.equal(pessoaDoContato(null), null);
 });
 
 test("integração pela chave lê só pelo hash e não pede o hash de volta", async () => {

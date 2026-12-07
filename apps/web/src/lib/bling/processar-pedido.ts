@@ -5,7 +5,7 @@ import { chaveDoTelefone } from "@/lib/pages/phone";
 import type { ConexaoBling } from "@/lib/stores/bling-conexoes";
 import type { ContatoGuardado } from "@/lib/stores/bling-contatos";
 import type { AgendaDoPedido, EfeitosDoPedido, LinhaPedidoBling, ResultadoProcessamento } from "@/lib/stores/bling-pedidos";
-import type { CadastroDaVenda } from "@/lib/stores/site-captures";
+import { pessoaDoContato, type CadastroDaVenda } from "@/lib/stores/site-captures";
 import type { SaleLead } from "@/lib/stores/vendas";
 import { telefoneCanonico, variantesDoTelefone } from "@/lib/vendas/telefone";
 
@@ -212,10 +212,14 @@ async function leadDaVenda(ctx: ContextoLoja, tipo: TipoPedido, contato: Contato
   return variantes && variantes.length > 0 ? ctx.deps.leads.porTelefones(ctx.tenantId, variantes) : null;
 }
 
-/** Spec §4: anúncio (cadastro com utm_campaign nos 90 dias), grupo (lead com a chave), ou sem origem. Só venda. */
+/**
+ * Spec §4: anúncio (cadastro com utm_campaign nos 90 dias, da mesma pessoa: telefone ou e-mail do contato),
+ * grupo (lead com a chave), ou sem origem. Só venda.
+ */
 async function origemDaVenda(ctx: ContextoLoja, tipo: TipoPedido, contato: ContatoGuardado | null, p: Projecao): Promise<Origem> {
   if (tipo !== "venda" || !p.saleAt) return { origem: null, detalhe: null, cadastro: null };
-  const cadastro = contato?.phoneKey ? await ctx.deps.cadastros.ultimoDaChave(ctx.tenantId, contato.phoneKey, p.saleAt) : null;
+  const pessoa = pessoaDoContato(contato);
+  const cadastro = pessoa ? await ctx.deps.cadastros.ultimoDaPessoa(ctx.tenantId, pessoa, p.saleAt) : null;
   if (cadastro?.utmCampaign) {
     return { origem: "anuncio", detalhe: [cadastro.utmCampaign, cadastro.utmContent].filter(Boolean).join(" · "), cadastro };
   }

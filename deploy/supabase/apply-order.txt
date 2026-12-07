@@ -670,3 +670,8 @@ apps/web/supabase/migrations/20261205120000_notifications_rastreio_problema_unic
 # e chat_concluir (só service_role). Muda a baseline. O drift não vê RLS, policy, ACL, CHECK, índice, trigger nem
 # corpo de função: conferir com infra/tests/chat-do-site-check.sql nos dois bancos.
 apps/web/supabase/migrations/20261207120000_chat_do_site.sql
+# 08/12: chat do site, PR 11. O pedido casa com o cadastro pelo telefone OU pelo e-mail em hash do contato do
+# Bling (attribution_report e attribution_people recriadas, mesma assinatura; índice parcial do email_hash).
+# NÃO muda a baseline (assinatura, retorno, security definer e volatilidade iguais). O drift não vê corpo nem
+# índice: conferir com infra/tests/funil-segunda-chave-check.sql nos dois bancos.
+apps/web/supabase/migrations/20261208120000_funil_segunda_chave.sql
