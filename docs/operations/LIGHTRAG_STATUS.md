@@ -8,7 +8,7 @@
 - **Pacote/CLI:** `tools/lightrag/` (venv isolado, comando `rag`). **Não** é `.lightrag/`.
 - **Storage:** `tools/lightrag/rag_storage/` (gitignored).
 - **Manifest:** `tools/lightrag/.index_manifest.json` (gitignored).
-- **Vault Obsidian:** `docs/knowledge-graph/` — estrutura nativa `entities/`, `communities/`, `INDEX.md` (versionado).
+- **Vault Obsidian:** `docs/knowledge-graph/` — estrutura nativa `entities/`, `communities/`, `INDEX.md` (gerado por `rag export`, só local desde 07/12/2026; não versionar).
 - **Modelos:** `gemini-flash-lite-latest` (LLM) + `gemini-embedding-001` (embedding, dim 3072).
 - **Grafo:** ~28-29 docs · **289 entidades · 382 relações · 28 comunidades**.
 
