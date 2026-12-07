@@ -82,27 +82,29 @@ async function pessoas(
 }
 
 /**
- * A regra copiada em attribution_people, lida da migração: de `v_ini :=` (limites da coorte) ao
- * fim de `pedido_credito`, sem comentário e com o espaço normalizado. As duas
- * colunas a mais de `pedidos` na gaveta são descontadas; nada mais pode diferir.
+ * A regra copiada em attribution_people, lida da última migração que recria as duas funções
+ * (20261208120000_funil_segunda_chave.sql): de `v_ini :=` (limites da coorte) ao fim de
+ * `pedido_credito`, sem comentário e com o espaço normalizado. As duas colunas a mais de
+ * `pedidos` na gaveta são descontadas; nada mais pode diferir.
  */
 const MIGRACOES = path.join(process.cwd(), "supabase", "migrations");
-const FIM_DA_REGRA = "order by p.id, c.created_at desc, c.id desc";
+const MIGRACAO_DA_REGRA = "20261208120000_funil_segunda_chave.sql";
+const FIM_DA_REGRA = "order by pc.pedido_id, pc.created_at desc, (pc.casou_por = 'telefone') desc, pc.cadastro_id desc";
 
-function regraDe(arquivo: string): { regra: string; constantes: string[] } {
-  const sql = readFileSync(path.join(MIGRACOES, arquivo), "utf8").replace(/--[^\n]*/g, "");
+function regraDe(sqlBruto: string, nome: string): { regra: string; constantes: string[] } {
+  const sql = sqlBruto.replace(/--[^\n]*/g, "");
   const inicio = sql.indexOf("v_ini :=");
   const fim = sql.indexOf(FIM_DA_REGRA, inicio);
-  assert.ok(inicio >= 0 && fim > inicio, `${arquivo}: não achei o bloco da regra`);
+  assert.ok(inicio >= 0 && fim > inicio, `${nome}: não achei o bloco da regra`);
   const regra = sql
     .slice(inicio, fim + FIM_DA_REGRA.length)
     .replace(" o.lead_id,", "")
     .replace("coalesce(nullif(btrim(o.phone), ''), l.phone) as telefone,", "")
     .replace(/\s+/g, " ")
     .trim();
-  const constantes = ["janela_entrada", "janela_venda", "fuso"].map((nome) => {
-    const achada = sql.match(new RegExp(`${nome} constant [^;]+;`));
-    assert.ok(achada, `${arquivo}: constante ${nome} sumiu`);
+  const constantes = ["janela_entrada", "janela_venda", "fuso"].map((c) => {
+    const achada = sql.match(new RegExp(`${c} constant [^;]+;`));
+    assert.ok(achada, `${nome}: constante ${c} sumiu`);
     return achada[0].replace(/\s+/g, " ");
   });
   return { regra, constantes };
@@ -281,10 +283,15 @@ test("período inválido vira erro com mensagem", { skip: pular() }, async () =>
 });
 
 test("espelho da regra (sem banco): attribution_people copia attribution_report sem desvio", () => {
-  const relatorio = regraDe("20261010130100_funil_anuncios_relatorio.sql");
-  const gaveta = regraDe("20261011120000_funil_anuncios_pessoas.sql");
+  const sql = readFileSync(path.join(MIGRACOES, MIGRACAO_DA_REGRA), "utf8");
+  const corte = sql.indexOf("create or replace function public.attribution_people");
+  assert.ok(corte > 0, "attribution_people sumiu da migração da segunda chave");
+  const relatorio = regraDe(sql.slice(0, corte), "attribution_report");
+  const gaveta = regraDe(sql.slice(corte), "attribution_people");
   assert.deepEqual(gaveta.constantes, relatorio.constantes);
   assert.equal(gaveta.regra, relatorio.regra);
+  // A segunda chave está nas duas: o braço do e-mail e o desempate pelo telefone.
+  assert.match(relatorio.regra, /pedido_candidato/);
 });
 
 test("pessoas do A1: Maria comprou com nome e grupo; Bia entrou e não comprou", { skip: pular() }, async () => {
