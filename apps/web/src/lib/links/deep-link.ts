@@ -20,6 +20,25 @@ export function whatsappDeepLink(url: string): string | null {
   return code ? `whatsapp://chat?code=${code}` : null;
 }
 
+/**
+ * Conversa com um número, com o texto já escrito: o destino do chat do site depois do fim
+ * qualificado. O mesmo par do convite de grupo: `https` (wa.me) é o link que sempre funciona
+ * e fica no botão; `deep` abre o app direto no celular, e quem navega para ele é a página.
+ *
+ * `numero`: só dígitos, 10 a 15, com ou sem `+` na frente. Fora disso -> `null`.
+ */
+export function whatsappSendLinks(numero: string, texto: string): { https: string; deep: string } | null {
+  const digitos = numero.trim().replace(/^\+/, "");
+  if (!/^\d{10,15}$/.test(digitos)) return null;
+  // Metade de emoji solta (texto cortado no meio do par) faz o encodeURIComponent lançar: vira U+FFFD.
+  const inteiro = texto.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g, (par) => (par.length === 2 ? par : "\uFFFD"));
+  const codificado = encodeURIComponent(inteiro);
+  return {
+    https: `https://wa.me/${digitos}?text=${codificado}`,
+    deep: `whatsapp://send?phone=${digitos}&text=${codificado}`,
+  };
+}
+
 /** Só celular tenta o esquema: em desktop ele abre nada ou pede confirmação. */
 export function isMobileUa(ua: string): boolean {
   return /Android|iPhone|iPad|iPod/i.test(ua);
