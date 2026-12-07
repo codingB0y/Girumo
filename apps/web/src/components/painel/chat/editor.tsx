@@ -3,7 +3,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import React, { useEffect } from "react";
+import React, { useEffect, useRef } from "react";
 
 import { useConfirmacao } from "@/components/painel/confirmacao";
 import { ErroDeCarga } from "@/components/painel/erro-de-carga";
@@ -39,9 +39,13 @@ export function EditorDoChatDoSite({ id, aba, aoEscolherAba }: { id: string; aba
   const { pedirConfirmacao, folhaDeConfirmacao } = useConfirmacao();
 
   const dona = editor.erro?.campo ? abaDoCampo(editor.erro.campo) : null;
+  // Leva para a aba dona só quando o erro muda: a pessoa pode sair da aba depois e não deve ser puxada de volta.
+  const erroTratado = useRef<unknown>(null);
   useEffect(() => {
+    if (editor.erro === erroTratado.current) return;
+    erroTratado.current = editor.erro;
     if (dona && dona !== aba) aoEscolherAba(dona);
-  }, [dona, aba, aoEscolherAba]);
+  }, [editor.erro, dona, aba, aoEscolherAba]);
 
   async function excluir() {
     const ok = await pedirConfirmacao({
