@@ -202,7 +202,14 @@ export function TelaDasConversas(p: PropsDaTelaDasConversas) {
           Carregando as conversas…
         </p>
       ) : p.linhas.length === 0 ? (
-        <p className="pn-card rounded-xl p-6 text-15 text-slate-600">Nenhuma conversa neste período.</p>
+        <div className="pn-card rounded-xl p-6 text-15 text-slate-600">
+          <p>Nenhuma conversa neste período.</p>
+          {p.temMais && (
+            <button type="button" className={cn(SECUNDARIO, "mt-3")} onClick={p.aoCarregarMais} disabled={p.carregandoMais}>
+              {p.carregandoMais ? "Carregando…" : "Carregar mais"}
+            </button>
+          )}
+        </div>
       ) : (
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
           <div className="min-w-0 flex-1 overflow-x-auto">
@@ -483,10 +490,12 @@ function Conversas({ id }: { id: string }) {
       const a = document.createElement("a");
       a.href = url;
       a.download = nome;
+      document.body.appendChild(a);
       try {
         a.click();
       } finally {
-        URL.revokeObjectURL(url);
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 10_000);
       }
       if (r.headers.get("x-planilha-cortada") === "sim") toast("A planilha saiu com as 2.000 conversas mais novas do filtro.");
     } catch {
