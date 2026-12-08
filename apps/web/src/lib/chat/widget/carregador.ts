@@ -128,6 +128,8 @@ function iniciar(w: Janela): void {
     const vista = { largura: w.innerWidth, altura: vv ? vv.height : w.innerHeight, topo: vv ? vv.offsetTop : 0 };
     const altura = encaixe ? alturaDoEncaixe(encaixe.getAttribute("data-altura")) : null;
     pintar(quadro, estiloDoQuadro(pronto ? pedido : null, vista, altura, semBalao));
+    // Encaixado fica no fluxo da página: sem camada por cima do cabeçalho fixo e dos modais do site.
+    if (encaixe) quadro.style.setProperty("z-index", "auto", "important");
     travar(pronto && !encaixe && pedido !== null && pedido.modo === "tela");
   }
 
@@ -219,6 +221,8 @@ function iniciar(w: Janela): void {
     },
     fechar(): void {
       try {
+        // `abrir()` seguido de `fechar()` antes do `pronto`: o chat não abre depois.
+        pendente = null;
         enviar({ girumoChat: 1, tipo: "fechar" });
       } catch {
         // Idem.
@@ -241,7 +245,8 @@ function iniciar(w: Janela): void {
     try {
       const alvo = e.target as Element | null;
       const botao = alvo && typeof alvo.closest === "function" ? alvo.closest("[data-girumo-chat-abrir]") : null;
-      if (!botao) return;
+      // Depois de desistir (site fora da lista), o link de reserva do botão continua valendo.
+      if (!botao || desistiu) return;
       e.preventDefault();
       api.abrir(botao.getAttribute("data-girumo-chat-contexto") || undefined);
     } catch {
