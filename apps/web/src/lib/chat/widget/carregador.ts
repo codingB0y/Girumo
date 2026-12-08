@@ -1,58 +1,281 @@
 /**
- * Carregador (`/chat/w.js`): ESQUELETO do PR 4. O PR 6 troca este arquivo inteiro.
+ * Carregador (`/chat/w.js`), PR 6. Roda na página do cliente, pela linha
+ * `<script async src="https://www.girumo.com.br/chat/w.js" data-girumo-chat="gw_…"></script>`.
  *
- * Roda na página do cliente, pela linha `<script async src=".../chat/w.js" data-girumo-chat="gw_…">`.
- * O que este esqueleto já prova de ponta a ponta: cria o iframe do documento na origem do próprio
- * script, só mostra depois do `pronto` e só obedece mensagem que vem daquele iframe e daquela origem.
- * Origem do anúncio, balão, encaixado, botões, pixel e WhatsApp são do PR 6.
+ * Convivência com um site que não é nosso:
+ * - nada lança para fora (tudo em `try/catch`); a única global é `window.GirumoChat`;
+ * - estilo só no iframe, por CSSOM (`style.setProperty` com `important`): a CSP do site não barra CSSOM e
+ *   o `!important` do nosso estilo em linha vence o CSS do site;
+ * - o iframe fica sem tamanho e invisível até o `pronto`. Site fora da lista: o navegador barra o documento
+ *   (`frame-ancestors`), o `pronto` nunca chega e o iframe sai depois de `DESISTE_MS`;
+ * - `postMessage` só para a origem do script, e só obedece mensagem do nosso iframe e dessa origem.
  */
-import { ID_DO_CHAT_RE, lerDaConversa, origemLimpa, type DoCarregador } from "./mensagens";
+import { abrirWhatsapp, ehCelular } from "./abrir-whatsapp";
+import { ID_DO_CHAT_RE, LIMITES_DA_MENSAGEM, type DaConversa, type DoCarregador } from "./mensagens";
+import { CHAVE_DA_ORIGEM, lerGuardada, origemDaVisita, proximaOrigem, type OrigemGuardada } from "./origem";
+import { avisarContato, avisarLead, type JanelaDoPixel } from "./pixel";
+import {
+  ATRIBUTO_DO_QUADRO,
+  CAMADA,
+  DESISTE_MS,
+  abrirEmAba,
+  aberturaPedida,
+  alturaDoEncaixe,
+  baseDoScript,
+  estiloDoQuadro,
+  mensagemDoQuadro,
+  type Estilo,
+  type Tamanho,
+} from "./quadro";
 
-function iniciar(): void {
-  const script = document.currentScript as HTMLScriptElement | null;
-  const id = (script && script.getAttribute("data-girumo-chat")) || "";
-  if (!script || !ID_DO_CHAT_RE.test(id)) return;
+type GirumoChat = { abrir(contexto?: string): void; fechar(): void };
+type Janela = Window & { GirumoChat?: GirumoChat };
 
-  let origem: string;
+/** O que não muda com o modo. */
+const FIXO: Estilo = {
+  border: "0",
+  margin: "0",
+  padding: "0",
+  display: "block",
+  "max-width": "none",
+  "max-height": "none",
+  "min-width": "0",
+  "min-height": "0",
+  background: "transparent",
+  // Mesmo esquema do documento do chat: com esquemas diferentes o navegador pinta o fundo do iframe.
+  "color-scheme": "normal",
+  "z-index": String(CAMADA),
+};
+
+function pintar(el: HTMLElement, estilo: Estilo): void {
+  for (const k in estilo) el.style.setProperty(k, estilo[k], "important");
+}
+
+/** Lê e regrava a origem guardada. `localStorage` cheio ou negado: fica só a URL de agora. */
+function origemGuardada(agora: number): OrigemGuardada {
+  let guardada: OrigemGuardada | null = null;
   try {
-    origem = new URL(script.src).origin;
+    guardada = lerGuardada(localStorage.getItem(CHAVE_DA_ORIGEM), agora);
   } catch {
-    return;
+    // Sem acesso: segue sem.
+  }
+  const r = proximaOrigem(guardada, { href: location.href, referrer: document.referrer, agora });
+  if (r.gravar) {
+    try {
+      localStorage.setItem(CHAVE_DA_ORIGEM, JSON.stringify(r.origem));
+    } catch {
+      // Cheio ou negado.
+    }
+  }
+  return r.origem;
+}
+
+function acharScript(): HTMLScriptElement | null {
+  const atual = document.currentScript;
+  if (atual && atual.hasAttribute("data-girumo-chat")) return atual as HTMLScriptElement;
+  return document.querySelector<HTMLScriptElement>("script[data-girumo-chat]");
+}
+
+function acharEncaixe(): HTMLElement | null {
+  return document.querySelector<HTMLElement>("[data-girumo-chat-inline]");
+}
+
+function iniciar(w: Janela): void {
+  if (w.GirumoChat) return; // segunda linha de instalação ou script carregado duas vezes: um chat só
+  const script = acharScript();
+  if (!script) return;
+  const id = script.getAttribute("data-girumo-chat") || "";
+  const base = baseDoScript(script.src, location.href);
+  if (!base || !ID_DO_CHAT_RE.test(id)) return;
+  const semBalao = script.getAttribute("data-girumo-chat-balao") === "nao";
+  const celular = ehCelular(navigator.userAgent);
+  const origem = origemGuardada(Date.now());
+
+  let quadro: HTMLIFrameElement | null = null;
+  let encaixe: HTMLElement | null = null;
+  let pronto = false;
+  let desistiu = false;
+  let espera = 0;
+  let pedido: Tamanho | null = null;
+  let pendente: { contexto: string | null } | null = null;
+  let overflowAntes: string | null = null;
+  let pixelLigado = false;
+  let contatoAvisado = false;
+  const leads: string[] = [];
+
+  function enviar(m: DoCarregador): void {
+    const janela = quadro && quadro.contentWindow;
+    if (janela && pronto) janela.postMessage(m, base as string);
   }
 
-  const quadro = document.createElement("iframe");
-  quadro.src = `${origem}/chat/${id}`;
-  quadro.title = "Chat";
-  // Escondido até o `pronto`: site fora da lista do chat nunca vê nada (o navegador barra o documento).
-  quadro.style.cssText = "position:fixed;right:16px;bottom:16px;width:0;height:0;border:0;display:none;z-index:2147483000";
+  /** Trava a rolagem do `body` enquanto a conversa cobre a tela do celular. */
+  function travar(sim: boolean): void {
+    const corpo = document.body;
+    if (!corpo) return;
+    if (sim && overflowAntes === null) {
+      overflowAntes = corpo.style.getPropertyValue("overflow");
+      corpo.style.setProperty("overflow", "hidden");
+    } else if (!sim && overflowAntes !== null) {
+      if (overflowAntes) corpo.style.setProperty("overflow", overflowAntes);
+      else corpo.style.removeProperty("overflow");
+      overflowAntes = null;
+    }
+  }
 
-  window.addEventListener("message", (e: MessageEvent) => {
-    const janela = quadro.contentWindow;
-    if (!janela || e.source !== janela || e.origin !== origem) return;
-    const m = lerDaConversa(e.data);
-    if (!m) return;
+  function aplicar(): void {
+    if (!quadro) return;
+    const vv = w.visualViewport;
+    const vista = { largura: w.innerWidth, altura: vv ? vv.height : w.innerHeight, topo: vv ? vv.offsetTop : 0 };
+    const altura = encaixe ? alturaDoEncaixe(encaixe.getAttribute("data-altura")) : null;
+    pintar(quadro, estiloDoQuadro(pronto ? pedido : null, vista, altura, semBalao));
+    travar(pronto && !encaixe && pedido !== null && pedido.modo === "tela");
+  }
+
+  /** Cria o iframe se não há um na página, e troca o flutuante pelo encaixado se o bloco apareceu depois (SPA). */
+  function montar(): void {
+    if (desistiu || !document.body) return;
+    const lugar = acharEncaixe();
+    if (quadro && document.contains(quadro) && (encaixe || !lugar)) return;
+    if (quadro && quadro.parentNode) quadro.parentNode.removeChild(quadro);
+    w.clearTimeout(espera);
+    travar(false);
+    encaixe = lugar;
+    pronto = false;
+    pedido = null;
+    const q = document.createElement("iframe");
+    q.setAttribute(ATRIBUTO_DO_QUADRO, "");
+    q.title = "Chat";
+    // Sem query: é a chave do cache da CDN. Tudo o que é da visita vai no `ola`.
+    q.src = `${base}/chat/${id}`;
+    pintar(q, FIXO);
+    quadro = q;
+    aplicar();
+    (lugar || document.body).appendChild(q);
+    espera = w.setTimeout(() => {
+      try {
+        if (pronto || quadro !== q) return;
+        desistiu = true;
+        if (q.parentNode) q.parentNode.removeChild(q);
+        quadro = null;
+      } catch {
+        // Nada escapa para o site.
+      }
+    }, DESISTE_MS);
+  }
+
+  function receber(m: DaConversa): void {
     if (m.tipo === "pronto") {
-      const ola: DoCarregador = {
+      // Também depois de uma recarga do iframe: a conversa nova pede outro `ola`.
+      pronto = true;
+      pedido = null;
+      w.clearTimeout(espera);
+      enviar({
         girumoChat: 1,
         tipo: "ola",
-        origem: origemLimpa({ pagina: location.href, entrada: location.href, referrer: document.referrer }),
-        celular: /Android|iPhone|iPad|iPod/i.test(navigator.userAgent),
-        inline: false,
-        largura: window.innerWidth,
-      };
-      janela.postMessage(ola, origem);
-    } else if (m.tipo === "tamanho") {
-      quadro.style.width = `${m.largura}px`;
-      quadro.style.height = `${m.altura}px`;
-      quadro.style.left = m.lado === "esquerda" ? "16px" : "auto";
-      quadro.style.right = m.lado === "esquerda" ? "auto" : "16px";
-      quadro.style.display = m.modo === "oculto" ? "none" : "block";
+        origem: origemDaVisita(origem, { pagina: location.href, cookies: document.cookie }),
+        celular,
+        inline: encaixe !== null,
+        largura: w.innerWidth,
+      });
+      if (pendente) {
+        enviar({ girumoChat: 1, tipo: "abrir", contexto: pendente.contexto });
+        pendente = null;
+      }
+      aplicar();
+      return;
+    }
+    if (!pronto) return;
+    if (m.tipo === "tamanho") {
+      pedido = m;
+      aplicar();
+    } else if (m.tipo === "qualificado") {
+      if (leads.indexOf(m.evento) >= 0) return;
+      leads.push(m.evento);
+      pixelLigado = m.pixel;
+      enviar({ girumoChat: 1, tipo: "pixel", lead: avisarLead(w as unknown as JanelaDoPixel, m) });
+    } else if (m.tipo === "whatsapp") {
+      const plano = aberturaPedida(m, navigator.userAgent);
+      if (!plano) return;
+      if (pixelLigado && !contatoAvisado) {
+        contatoAvisado = true;
+        avisarContato(w as unknown as JanelaDoPixel);
+      }
+      if (plano.novaAba) abrirEmAba(w, plano.primeiro);
+      else abrirWhatsapp({ https: m.https, deep: m.deep }, w);
+    }
+  }
+
+  const api: GirumoChat = {
+    abrir(contexto?: string): void {
+      try {
+        montar();
+        const c = typeof contexto === "string" && contexto ? contexto.slice(0, LIMITES_DA_MENSAGEM.contexto) : null;
+        // Antes do DOM pronto não há iframe ainda: o pedido espera o `pronto` (depois de desistir, fica parado).
+        if (quadro && pronto) enviar({ girumoChat: 1, tipo: "abrir", contexto: c });
+        else pendente = { contexto: c };
+      } catch {
+        // O site segue.
+      }
+    },
+    fechar(): void {
+      try {
+        enviar({ girumoChat: 1, tipo: "fechar" });
+      } catch {
+        // Idem.
+      }
+    },
+  };
+  w.GirumoChat = api;
+
+  w.addEventListener("message", (e: MessageEvent) => {
+    try {
+      const m = mensagemDoQuadro(e, { janela: quadro ? quadro.contentWindow : null, base });
+      if (m) receber(m);
+    } catch {
+      // Nada escapa para o site.
     }
   });
 
-  const colocar = (): void => void document.body.appendChild(quadro);
-  if (document.body) colocar();
-  else document.addEventListener("DOMContentLoaded", colocar);
+  // Delegado no `document`: botão que a SPA desenha depois também abre.
+  document.addEventListener("click", (e: MouseEvent) => {
+    try {
+      const alvo = e.target as Element | null;
+      const botao = alvo && typeof alvo.closest === "function" ? alvo.closest("[data-girumo-chat-abrir]") : null;
+      if (!botao) return;
+      e.preventDefault();
+      api.abrir(botao.getAttribute("data-girumo-chat-contexto") || undefined);
+    } catch {
+      // Idem.
+    }
+  });
+
+  const reaplicar = (): void => {
+    try {
+      aplicar();
+    } catch {
+      // Idem.
+    }
+  };
+  w.addEventListener("resize", reaplicar);
+  if (w.visualViewport) {
+    w.visualViewport.addEventListener("resize", reaplicar);
+    w.visualViewport.addEventListener("scroll", reaplicar);
+  }
+
+  const comecar = (): void => {
+    try {
+      montar();
+    } catch {
+      // Idem.
+    }
+  };
+  // `async` pode rodar antes do fim do HTML: espera o DOM para achar o bloco encaixado.
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", comecar);
+  else comecar();
 }
 
-iniciar();
+try {
+  iniciar(window as Janela);
+} catch {
+  // Navegador antigo ou página estranha: o site do cliente segue sem o chat.
+}
