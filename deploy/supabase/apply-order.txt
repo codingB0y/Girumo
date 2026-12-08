@@ -675,3 +675,8 @@ apps/web/supabase/migrations/20261207120000_chat_do_site.sql
 # NÃO muda a baseline (assinatura, retorno, security definer e volatilidade iguais). O drift não vê corpo nem
 # índice: conferir com infra/tests/funil-segunda-chave-check.sql nos dois bancos.
 apps/web/supabase/migrations/20261208120000_funil_segunda_chave.sql
+# 08/12: chat do site. chat_publicar ganha p_rev integer default null e confere o rev do rascunho sob a trava
+# de linha ('rev_conflito' sem gravar nada); p_rev nulo não confere. Só função, sem dado. Muda a baseline: a
+# chave de f|chat_publicar ganha p_rev integer. O drift não vê corpo nem ACL: conferir com
+# infra/tests/chat-do-site-check.sql nos dois bancos.
+apps/web/supabase/migrations/20261208130000_chat_publicar_rev.sql
