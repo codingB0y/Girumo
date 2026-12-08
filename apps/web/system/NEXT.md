@@ -74,6 +74,15 @@ disparo de BROADCAST") → os blocos de histórico abaixo.
 
 ---
 
+## HANDOFF → Frontend+UI: Chat do site, aba Conversas (PR 10, Parte 2) — 2026-12-08
+
+- No ar (Parte 1): `POST /api/chat-do-site/[id]/conversas`, `GET …/conversas/[sessao]`, `POST …/conversas/planilha`
+  e os números de 7 dias no `GET /api/chat-do-site` (contrato em `API_CONTRACTS.md`, "Chat do site — conversas").
+- Falta: trocar `components/painel/chat/aba-conversas.tsx` (Parte 2 do plano
+  `docs/superpowers/plans/2026-12-06-chat-do-site-pr10-conversas-e-prova.md`) e a prova em produção.
+
+---
+
 ## HANDOFF → lane Banco/API (Sprint 5 · F5 cutover) — 2026-07-29
 
 Levantado durante a **F4** (PR #34) numa varredura do que o cutover (F5) desliga.

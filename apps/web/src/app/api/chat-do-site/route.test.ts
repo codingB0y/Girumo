@@ -146,3 +146,31 @@ test("POST: 10 por minuto por loja, o 11º é 429", async () => {
   assert.equal(r.status, 429);
   assert.deepEqual(await r.json(), { error: "Muitas tentativas. Espere um minuto." });
 });
+
+test("GET: chat publicado ganha os números de 7 dias, com a loja e o chat em cada consulta", async () => {
+  tabelas = {
+    ...mundoDaLoja(),
+    "GET /rest/v1/chat_flows": [{ ...LINHA, status: "published", published_version: 2 }],
+    "HEAD /rest/v1/chat_sessions": (c: Chamada) => ({ status: 200, contentRange: c.url.searchParams.has("status") ? "*/61" : "*/1212" }),
+    "GET /rest/v1/chat_sessions": [{ created_at: "2026-12-07T14:56:00.000Z" }],
+  };
+  const r = await listar();
+  assert.equal(r.status, 200);
+  const { chats } = (await r.json()) as { chats: { numeros: unknown }[] };
+  assert.deepEqual(chats[0].numeros, { conversas: 1212, qualificados: 61, ultimaConversa: "2026-12-07T14:56:00.000Z" });
+  const sessoes = mundo.doBanco().filter((c) => c.url.pathname === "/rest/v1/chat_sessions");
+  assert.equal(sessoes.length, 3);
+  for (const c of sessoes) {
+    assert.equal(c.url.searchParams.get("tenant_id"), "eq.loja-b");
+    assert.equal(c.url.searchParams.get("flow_id"), `eq.${CHAT}`);
+  }
+});
+
+test("GET: sem os números a lista sai igual, com numeros null", async () => {
+  // Sem as chaves de chat_sessions o PostgREST falso responde 500.
+  tabelas = { ...mundoDaLoja(), "GET /rest/v1/chat_flows": [{ ...LINHA, status: "published", published_version: 2 }] };
+  const r = await listar();
+  assert.equal(r.status, 200);
+  const { chats } = (await r.json()) as { chats: { numeros: unknown }[] };
+  assert.equal(chats[0].numeros, null);
+});
