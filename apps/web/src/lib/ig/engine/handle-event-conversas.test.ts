@@ -227,3 +227,80 @@ test("qualquer mensagem não atropela conversa em andamento nem abre quando a le
   quebrada.amb.conversas.ler = async () => { throw Object.assign(new Error("permissão"), { code: "42501" }); };
   assert.deepEqual(await tratarEvento(semFluxo, quebrada.amb), { kind: "ignored", reason: "conversa em andamento" });
 });
+
+// O que a loja manda pelo app do Instagram não chega por webhook: antes de abrir, o robô confere na Zernio.
+const daLoja = { direction: "outgoing" as const, createdAt: "2026-10-06T09:00:00Z", message: "Oi, chegou kit novo", attachments: [] };
+
+test("qualquer mensagem fica quieta quando a loja escreveu pelo app nas últimas 24 h, e a conversa vai para Aguardando você", async () => {
+  const a = ambiente({ fluxos: deQualquer, mensagens: async () => [daLoja] });
+  assert.deepEqual(await tratarEvento(semFluxo, a.amb), { kind: "ignored", reason: "loja na conversa" });
+  assert.deepEqual([a.criados.length, a.chamadas.length], [0, 0]);
+  assert.equal(a.indice.linhas.get("u1")?.status, "waiting");
+});
+
+test("fluxo com palavra não confere na Zernio: ela pediu pelo nome", async () => {
+  let leituras = 0;
+  const a = ambiente({ mensagens: async () => { leituras++; return [daLoja]; } });
+  assert.equal((await tratarEvento(direct, a.amb)).kind, "handled");
+  assert.equal(leituras, 0);
+});
+
+test("conferência que falha uma vez tenta de novo; falhando duas, o robô fica quieto e não registra a mensagem do erro", async () => {
+  let n = 0;
+  const volta = ambiente({ fluxos: deQualquer, mensagens: async () => { if (n++ === 0) throw new Error("rede"); return []; } });
+  assert.equal((await tratarEvento(semFluxo, volta.amb)).kind, "handled");
+  const erro = console.error;
+  const linhas: unknown[][] = [];
+  console.error = (...l: unknown[]) => { linhas.push(l); };
+  try {
+    const cai = ambiente({ fluxos: deQualquer, mensagens: async () => { throw new Error("segredo"); } });
+    assert.deepEqual(await tratarEvento(semFluxo, cai.amb), { kind: "ignored", reason: "loja na conversa" });
+    assert.equal(cai.chamadas.length, 0);
+  } finally {
+    console.error = erro;
+  }
+  assert.equal(linhas.length, 1);
+  assert.equal(JSON.stringify(linhas).includes("segredo"), false);
+});
+
+test("o ack sai antes da conferência, e depois dele o envio que falha insiste (a Zernio não reenvia mais)", async () => {
+  const ordem: string[] = [];
+  let falhas = 2;
+  const a = ambiente({ fluxos: deQualquer, mensagens: async () => { ordem.push("leitura"); return []; } });
+  const { sendMessage } = a.amb.transport;
+  const transport = { ...a.amb.transport, sendMessage: async (i: Parameters<typeof sendMessage>[0]) => { if (falhas-- > 0) throw new ZernioError(0, "network_error", "network_error", null, "rede"); return sendMessage(i); } };
+  const esperar = globalThis.setTimeout;
+  globalThis.setTimeout = ((fn: () => void, ms?: number) => esperar(fn, ms && ms >= 2_000 ? 0 : ms)) as typeof setTimeout;
+  try {
+    const d = await tratarEvento(semFluxo, { ...a.amb, transport, soltarAck: () => { ordem.push("ack"); } });
+    assert.equal(d.kind, "handled");
+  } finally {
+    globalThis.setTimeout = esperar;
+  }
+  assert.deepEqual(ordem.slice(0, 2), ["ack", "leitura"]);
+  assert.deepEqual([falhas, a.chamadas.length], [-1, 1], "duas falhas e a terceira saiu");
+});
+
+test("reenvio do direct que abriu o run não vale como resposta da primeira pergunta", async () => {
+  const aberto = { id: "run-1", tenant_id: "loja-a", flow_id: "f-d", source_id: direct.message.platformMessageId, status: "active", waiting: "reply", node_id: "pergunta", started_at: T0.toISOString(), updated_at: T0.toISOString() } as unknown as RunRow;
+  const a = ambiente({ esperando: aberto, existente: aberto });
+  assert.deepEqual(await tratarEvento(direct, a.amb), { kind: "ignored", reason: "duplicado" });
+  assert.deepEqual([a.reivindicacoes.length, a.chamadas.length, a.patches.length], [0, 0, 0]);
+});
+
+test("a trava de 24 h é lida depois da conferência (a segunda mensagem dela enxerga o run da primeira)", async () => {
+  const ordem: string[] = [];
+  const a = ambiente({ fluxos: deQualquer, mensagens: async () => { ordem.push("zernio"); return []; } });
+  a.amb.runs = { ...a.amb.runs, entradaRecente: async () => { ordem.push("24h"); return true; } };
+  assert.deepEqual(await tratarEvento(semFluxo, a.amb), { kind: "ignored", reason: "24h" });
+  assert.deepEqual(ordem, ["zernio", "24h"]);
+});
+
+test("direct de quem veio pelo Atualizar usa a conversa que já existe, mesmo com outro id no aviso", async () => {
+  const a = ambiente({ conversas: { inicial: { ig_user_id: "u1", zernio_conversation_id: "u1" } } });
+  await tratarEvento(direct, a.amb);
+  assert.equal(a.indice.toques[0].zernioConversationId, "u1");
+  const doAviso = ambiente({ conversas: { inicial: { ig_user_id: "u1", zernio_conversation_id: "conv-velha" } } });
+  await tratarEvento(direct, doAviso.amb);
+  assert.equal(doAviso.indice.toques[0].zernioConversationId, "conv-1", "conta reconectada: o id novo do aviso vale");
+});

@@ -29,6 +29,8 @@ export function criarAmbiente() {
     ficha: null as Linha | null,
     eventos: [] as Linha[],
     existentesNoIndice: new Set<string>(),
+    /** Quem já tem conversa, pelo id da pessoa (a conversa tem outro id da Zernio). */
+    pessoasNoIndice: new Map<string, Linha>(),
     tombstones: new Set<string>(),
     aguardando: 3,
     tagIds: [] as string[],
@@ -53,6 +55,7 @@ export function criarAmbiente() {
     e.ficha = { id: "ficha-1", tenant_id: LOJA, ig_user_id: "u1", username: "ana", fields: {}, tags: [], first_seen_at: horasAtras(50), last_seen_at: horasAtras(1), last_dm_at: horasAtras(2), source_flow_id: null, updated_at: horasAtras(1) };
     e.eventos = [];
     e.existentesNoIndice = new Set();
+    e.pessoasNoIndice = new Map();
     e.tombstones = new Set();
     e.aguardando = 3;
     e.tagIds = [];
@@ -87,7 +90,8 @@ export function criarAmbiente() {
       else if (p === "/rest/v1/ig_accounts") lista(e.conta && dela ? [e.conta] : []);
       else if (p === "/rest/v1/ig_conversations" && m === "HEAD") saida = undefined;
       else if (p === "/rest/v1/ig_conversations" && m === "GET") {
-        if (url.searchParams.get("ig_user_id")?.startsWith("eq.")) saida = dela ? e.indiceApagado : [];
+        if (url.searchParams.get("ig_user_id")?.startsWith("eq.") && url.searchParams.get("limit") === "1") saida = dela && e.pessoasNoIndice.has(valor("ig_user_id") ?? "") ? [{ ...e.conversa, ...e.pessoasNoIndice.get(valor("ig_user_id") ?? "") }] : [];
+        else if (url.searchParams.get("ig_user_id")?.startsWith("eq.")) saida = dela ? e.indiceApagado : [];
         else if (url.searchParams.has("id")) lista(dela && valor("id") === CONV_ID ? [e.conversa] : []);
         else if (url.searchParams.has("zernio_conversation_id")) lista(dela && e.existentesNoIndice.has(valor("zernio_conversation_id") ?? "") ? [e.conversa] : []);
         else lista(dela ? [e.conversa] : []);

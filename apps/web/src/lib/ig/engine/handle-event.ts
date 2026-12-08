@@ -8,6 +8,7 @@ import type { IgConversationRow } from "@/lib/stores/ig-conversations";
 import type { AccountStatus, IgAccountComLoja } from "@/lib/stores/ig-accounts";
 import type { NovoRun, RunPatch, RunRow, SourceKind } from "@/lib/stores/ig-runs";
 import { advance, EsperaIncerta, type Deps, type Resultado, type RunState } from "./advance";
+import { lojaFalou, textosDosFluxos, type MensagemDaConversa } from "./loja-falou";
 import { contatoDaPessoa, registrarFalhaDaFicha, type Contato, type Contatos, type Ficha } from "./ficha";
 import { decidirRetomada, diagnosticoDaRetomada, saidaDeReserva } from "./resposta";
 import { escolherFluxo, type FluxoNoAr, type Origem } from "./select-flow";
@@ -37,12 +38,14 @@ export type Ambiente = {
   link: (tenantId: string, slug: string, ref: string) => Promise<string>;
   /** O arquivo do bloco Foto ou vídeo, com link assinado e curto. */
   midia: (tenantId: string, mediaId: string) => Promise<{ url: string; tipo: "image" | "video" } | null>;
-  /** O webhook pode responder já: o run ainda vai mandar foto ou vídeo. */
+  /** O webhook pode responder já: o run ainda vai conferir a conversa na Zernio, ou mandar foto ou vídeo. */
   soltarAck?: () => void;
   /** A ficha da pessoa (`ig_contacts`). */
   contatos: Contatos;
   /** O índice das Conversas (`ig_conversations`) e seus eventos. */
   conversas: Conversas;
+  /** As últimas mensagens da conversa, lidas na Zernio: inclui o que a loja mandou pelo app do Instagram. */
+  mensagens: (providerAccountId: string, conversationId: string) => Promise<MensagemDaConversa[]>;
   /** `updateConversation` da store: o bloco Passar pra loja põe a conversa em Aguardando você e pausa o robô. */
   atualizarConversa: AtualizarConversa;
   /** `after()` da rota: mantém a função viva até a tarefa acabar, mesmo depois do ack. */
@@ -135,6 +138,8 @@ type Contexto = {
   tenantId: string | null;
   igAccountId: string;
   pausado: boolean;
+  /** O webhook já respondeu: a Zernio não reenvia este evento. */
+  ackSolto: boolean;
   /** Só no comentário: a conversa já conhecida da pessoa, onde a resposta privada deixa o evento. */
   conversaDoComentario: IgConversationRow | null;
   /** O run terminou num Passar pra loja: depois do índice, a conversa vai para Aguardando você e o robô pausa. */
@@ -181,7 +186,7 @@ function registrarNoIndice(ev: EventoZernio, d: Desfecho, ctx: Contexto, amb: Am
  * Nada que não casa deixa rastro no banco, fora a ficha e o índice das Conversas.
  */
 export async function tratarEvento(ev: EventoZernio, amb: Ambiente): Promise<Desfecho> {
-  const ctx: Contexto = { pendentes: [], envios: [], tenantId: null, igAccountId: "", pausado: false, conversaDoComentario: null, handoff: null };
+  const ctx: Contexto = { pendentes: [], envios: [], tenantId: null, igAccountId: "", pausado: false, ackSolto: false, conversaDoComentario: null, handoff: null };
   try {
     let d: Desfecho;
     try {
@@ -286,6 +291,9 @@ async function processar(ev: EventoZernio, amb: Ambiente, ctx: Contexto): Promis
     // Qualquer mensagem não atropela atendimento: só abre com a conversa parada há 24 h (ou nova).
     // ponytail: se a 1ª tentativa caiu depois de gravar o índice, o reenvio vê a conversa "recente" e não abre; a pessoa fica em Aguardando você.
     if (escolha.qualquer && !conversaParada(conversaLida, conversa, agora)) return { kind: "ignored", reason: "conversa em andamento" };
+    // Antes da trava de 24 h: ela manda duas mensagens seguidas, e a segunda precisa enxergar o run da primeira.
+    // ponytail: ler a trava e criar o run não é atômico; duas conferências que terminem no mesmo instante abrem dois. Índice único por pessoa se aparecer.
+    if (escolha.qualquer && ev.event === "message.received" && (await lojaNaConversa(ev, fluxos, amb, ctx))) return { kind: "ignored", reason: "loja na conversa" };
     if (await amb.runs.entradaRecente(tenantId, escolha.flowId, entrada.igUserId, iso(agora.getTime() - UM_DIA_MS))) return { kind: "ignored", reason: "24h" };
     if ((await amb.runs.iniciadosDesde(tenantId, conta.id, iso(agora.getTime() - UMA_HORA_MS))) >= TETO_RUNS_POR_HORA) return { kind: "ignored", reason: "teto" };
     run = await amb.runs.criar(tenantId, {
@@ -342,6 +350,24 @@ async function processar(ev: EventoZernio, amb: Ambiente, ctx: Contexto): Promis
 }
 
 /**
+ * A loja está falando com ela pelo app do Instagram? A leitura leva 1 s, mas a Zernio já passou de 60 s: o ack sai antes,
+ * senão ela reenviaria o evento no meio.
+ * Falhou duas vezes: na dúvida o robô fica quieto, e a conversa aparece em Aguardando você.
+ */
+async function lojaNaConversa(ev: MensagemRecebida, fluxos: readonly FluxoNoAr[], amb: Ambiente, ctx: Contexto): Promise<boolean> {
+  const ler = () => amb.mensagens(ev.account.accountId, ev.conversation.id);
+  amb.soltarAck?.();
+  ctx.ackSolto = true;
+  try {
+    const mensagens = await ler().catch(ler);
+    return lojaFalou(mensagens, { escreveuMs: ou(ev.message.sentAt, amb.now().getTime()), textosDoRobo: textosDosFluxos(fluxos) });
+  } catch (e) {
+    console.error("[ig/motor] conferência da conversa falhou:", e instanceof ZernioError ? e.code : e instanceof Error ? e.name : typeof e);
+    return true;
+  }
+}
+
+/**
  * A ficha de quem escreveu. Erro aqui não derruba o atendimento: a ficha é registro, o motor é o que importa
  * (o contato reaparece na próxima mensagem).
  */
@@ -389,6 +415,7 @@ function depsDoRun(tenantId: string, run: RunRow, contato: Contato, amb: Ambient
     link: (slug, ref) => amb.link(tenantId, slug, ref),
     midia: (mediaId) => amb.midia(tenantId, mediaId),
     soltarAck: amb.soltarAck,
+    ackSolto: ctx.ackSolto,
     esperar: (ms) => new Promise((ok) => setTimeout(ok, ms)),
     step: (nodeId, out) => amb.runs.passo(tenantId, { flowId: run.flow_id, runId: run.id, nodeId, out }),
   };
@@ -423,7 +450,8 @@ async function acharRetomada(entrada: Entrada, igAccountId: string, tenantId: st
   const ja = await amb.runs.retomadoPor(tenantId, entrada.sourceId);
   if (!ja) {
     const run = await amb.runs.esperando(tenantId, igAccountId, entrada.igUserId, entrada.username, agora.toISOString());
-    return run ? { run, reivindicado: false, reenvio: false } : null;
+    // Reenvio do direct que abriu este run: ele não é a resposta da primeira pergunta (cai em "duplicado" adiante).
+    return run && run.source_id !== entrada.sourceId ? { run, reivindicado: false, reenvio: false } : null;
   }
   // Voltou pra espera depois de um erro passageiro: reivindica de novo, como da primeira vez.
   if (ja.status === "active" && ja.waiting === "reply") return { run: ja, reivindicado: false, reenvio: true };

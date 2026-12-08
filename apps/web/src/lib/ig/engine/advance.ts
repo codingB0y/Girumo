@@ -68,6 +68,8 @@ export type Deps = {
    * reenviaria o evento no meio, e uma resposta digitada valeria também para a pergunta seguinte.
    */
   soltarAck?: () => void;
+  /** O webhook já respondeu antes deste run andar: ninguém reenvia o evento, então o envio insiste desde o primeiro direct. */
+  ackSolto?: boolean;
   esperar?: (ms: number) => Promise<void>;
 };
 
@@ -198,7 +200,7 @@ export async function advance(def: FlowDef, run: RunState, deps: Deps, retomar?:
   const proximo = (de: string, out: FlowOut) => def.edges.find((e) => e.from === de && e.out === out)?.to ?? null;
   const visitas = new Map<string, number>();
   let directsSent = run.directsSent;
-  let ackSolto = false;
+  let ackSolto = deps.ackSolto ?? false;
   const enviarInsistindo = async (nodeId: string, direct: Direct, viaPrivada: boolean): Promise<Envio> => {
     for (let vez = 1; ; vez++) {
       try {
