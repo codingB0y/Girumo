@@ -56,7 +56,7 @@ test("publica: lê com a loja, confere a versão no ar, chama a RPC com o rascun
   const r = await publicarChat(LOJA, CHAT, 7, "usuario-1");
   assert.deepEqual(r, { tipo: "ok", versao: 3, rev: 8, nova: true, publicId: "gw_abcdefgh12345678" });
   const rpc = mundo.doBanco().find((c) => c.url.pathname === "/rest/v1/rpc/chat_publicar");
-  assert.deepEqual(rpc?.corpo, { p_tenant: LOJA, p_flow: CHAT, p_roteiro: mudado, p_por: "usuario-1" });
+  assert.deepEqual(rpc?.corpo, { p_tenant: LOJA, p_flow: CHAT, p_roteiro: mudado, p_por: "usuario-1", p_rev: 7 });
   for (const c of mundo.doBanco().filter((x) => x.metodo === "GET")) assert.ok(daLoja(c), c.url.pathname);
 });
 
@@ -83,4 +83,11 @@ test("rev velho, outra loja, pendência e chat que sumiu na RPC: nada publicado"
   assert.deepEqual(mundo.escritas(), []);
   tabelas = mundoCom({ ...LINHA, published_version: null }, { rpc: () => ({ status: 400, corpo: { code: "P0001", message: "chat_nao_encontrado" } }) });
   assert.deepEqual(await publicarChat(LOJA, CHAT, 7, null), { tipo: "nao_encontrado" });
+});
+
+test("salvar entre a leitura e a RPC: a RPC confere o rev sob a trava e o conflito vira 409, sem gravar", async () => {
+  tabelas = mundoCom({ ...LINHA, published_version: null }, { rpc: () => ({ status: 400, corpo: { code: "P0001", message: "rev_conflito" } }) });
+  assert.deepEqual(await publicarChat(LOJA, CHAT, 7, null), { tipo: "rev" });
+  const rpc = mundo.doBanco().find((c) => c.url.pathname === "/rest/v1/rpc/chat_publicar");
+  assert.equal((rpc?.corpo as { p_rev?: unknown } | undefined)?.p_rev, 7);
 });

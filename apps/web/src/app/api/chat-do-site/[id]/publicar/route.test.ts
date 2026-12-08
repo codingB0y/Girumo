@@ -41,7 +41,10 @@ const daLoja = (c: Chamada) => c.url.searchParams.get("tenant_id") === "eq.loja-
 const rpcs = () => mundo.doBanco().filter((c) => c.url.pathname === "/rest/v1/rpc/chat_publicar");
 const pelaEntradaPublica = () => mundo.doBanco().filter((c) => c.url.searchParams.get("public_id") === `eq.${PUBLICO}`);
 
-function mundoCom(linha: Record<string, unknown>, o: { noAr?: unknown; ligado?: boolean } = {}): Record<string, Resposta> {
+function mundoCom(
+  linha: Record<string, unknown>,
+  o: { noAr?: unknown; ligado?: boolean; rpc?: () => { status: number; corpo?: unknown } } = {},
+): Record<string, Resposta> {
   return {
     "GET /rest/v1/tenant_settings": [{ chat_enabled: o.ligado ?? true }],
     "GET /rest/v1/chat_flows": (c: Chamada) => {
@@ -50,7 +53,7 @@ function mundoCom(linha: Record<string, unknown>, o: { noAr?: unknown; ligado?: 
       return { status: 200, corpo: daLoja(c) && c.url.searchParams.get("id") === `eq.${CHAT}` ? [linha] : [] };
     },
     "GET /rest/v1/chat_flow_versions": (c: Chamada) => ({ status: 200, corpo: daLoja(c) && o.noAr ? [{ flow: o.noAr }] : [] }),
-    "POST /rest/v1/rpc/chat_publicar": () => ({ status: 200, corpo: 3 }),
+    "POST /rest/v1/rpc/chat_publicar": o.rpc ?? (() => ({ status: 200, corpo: 3 })),
   };
 }
 
@@ -86,7 +89,7 @@ test("publica: versão nova, rev + 1, RPC com a loja e o rascunho, e o cache da 
   assert.equal(r.headers.get("cache-control"), "no-store");
   assert.deepEqual(await r.json(), { versao: 3, rev: 8, nova: true });
   const [rpc] = rpcs();
-  assert.deepEqual(rpc.corpo, { p_tenant: "loja-b", p_flow: CHAT, p_roteiro: mudado(), p_por: "usuario-1" });
+  assert.deepEqual(rpc.corpo, { p_tenant: "loja-b", p_flow: CHAT, p_roteiro: mudado(), p_por: "usuario-1", p_rev: 7 });
   await chatPublicado(PUBLICO);
   assert.equal(pelaEntradaPublica().length, 2, "esquecerChat: a leitura voltou ao banco");
 });
@@ -105,6 +108,17 @@ test("rev velho → 409 rev, sem RPC", async () => {
   assert.equal(r.status, 409);
   assert.deepEqual(await r.json(), { error: "Outra pessoa salvou antes. Recarregue pra ver a versão nova.", code: "rev" });
   assert.deepEqual(rpcs(), []);
+});
+
+test("salvar entre a leitura e a RPC: a RPC devolve rev_conflito → 409 rev", async () => {
+  tabelas = mundoCom({ ...LINHA, draft: mudado() }, {
+    noAr: roteiro(),
+    rpc: () => ({ status: 400, corpo: { code: "P0001", message: "rev_conflito" } }),
+  });
+  const r = await publicar({ rev: 7 });
+  assert.equal(r.status, 409);
+  assert.deepEqual(await r.json(), { error: "Outra pessoa salvou antes. Recarregue pra ver a versão nova.", code: "rev" });
+  assert.equal(rpcs().length, 1);
 });
 
 test("pendência de erro → 422 com a lista, sem RPC", async () => {

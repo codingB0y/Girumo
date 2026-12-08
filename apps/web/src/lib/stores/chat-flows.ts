@@ -390,8 +390,10 @@ export type ResultadoDoPublicar =
   | { tipo: "pendencias"; pendencias: Pendencia[] };
 
 /**
- * Publicar (PR 8). A RPC `chat_publicar` (PR 1) não recebe `rev`: a trava é conferida aqui, antes da chamada,
- * com o `rev` lido por `chatDaLoja`; a RPC grava `rev + 1`. Pendência de erro (roteiro ou ajustes) não chama
+ * Publicar (PR 8). O `rev` é conferido duas vezes: aqui, com o lido por `chatDaLoja` (resposta rápida, sem
+ * ler a versão no ar), e de novo dentro da RPC `chat_publicar` (`p_rev`), sob a trava de linha. É a segunda que
+ * vale: um salvar que chegue entre a leitura e a RPC faz a RPC levantar `rev_conflito` sem gravar nada, em vez
+ * de publicar o rascunho velho por cima. A RPC grava `rev + 1`. Pendência de erro (roteiro ou ajustes) não chama
  * a RPC. Rascunho igual à versão no ar também não: devolve a versão de agora com `nova: false`, sem gravar.
  * Quem chama faz `esquecerChat(publicId)` só quando `nova` (a rota, como no `PATCH`).
  */
@@ -412,9 +414,11 @@ export async function publicarChat(tenantId: string, id: string, rev: number, po
     p_flow: id,
     p_roteiro: atual.rascunho,
     p_por: por,
+    p_rev: rev,
   });
   if (error) {
     if (error.message === "chat_nao_encontrado") return { tipo: "nao_encontrado" };
+    if (error.message === "rev_conflito") return { tipo: "rev" };
     throw new Error(error.message);
   }
   const versao = Number(data);
