@@ -106,6 +106,28 @@ export function AbaInstalar({ editor }: PropsDaAba) {
   const [erroDaPrivacidade, setErroDaPrivacidade] = useState<string | null>(null);
   const [abrindo, setAbrindo] = useState(false);
 
+  // "Descartar" volta a edição ao salvo sem remontar a aba: os campos de texto acompanham a edição.
+  // Texto inválido vale "" na edição, então ele não é sobrescrito enquanto a pessoa digita.
+  const numeroNaEdicao = destinoSalvo?.tipo === "whatsapp" ? destinoSalvo.numero : null;
+  const privacidadeNaEdicao = editor.edicao?.ajustes.privacidadeUrl ?? "";
+  useEffect(() => {
+    if (numeroNaEdicao === null) return;
+    const lido = numeroDaVendedora(numero);
+    if ((lido.ok ? lido.numero : "") !== numeroNaEdicao) {
+      setNumero(numeroNaTela(numeroNaEdicao));
+      setErroDoNumero(null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [numeroNaEdicao]);
+  useEffect(() => {
+    const limpo = privacidade.trim();
+    if ((/^https:\/\/\S+$/.test(limpo) ? limpo : "") !== privacidadeNaEdicao) {
+      setPrivacidade(privacidadeNaEdicao);
+      setErroDaPrivacidade(null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [privacidadeNaEdicao]);
+
   const { edicao, salvo } = editor;
   if (!edicao || !salvo) return <></>;
   const ajustes = edicao.ajustes;
@@ -162,13 +184,17 @@ export function AbaInstalar({ editor }: PropsDaAba) {
     setNumero(texto);
     const lido = numeroDaVendedora(texto);
     setErroDoNumero(lido.ok ? null : lido.erro);
-    if (lido.ok) mudarDestino({ tipo: "whatsapp", numero: lido.numero });
+    mudarDestino({ tipo: "whatsapp", numero: lido.ok ? lido.numero : "" });
   }
 
   function mudarPrivacidade(texto: string) {
     setPrivacidade(texto);
     const limpo = texto.trim();
-    if (limpo !== "" && !/^https:\/\/\S+$/.test(limpo)) return setErroDaPrivacidade("Use o endereço completo, começando com https://.");
+    if (limpo !== "" && !/^https:\/\/\S+$/.test(limpo)) {
+      setErroDaPrivacidade("Use o endereço completo, começando com https://.");
+      mudarAjustes((a) => ({ ...a, privacidadeUrl: null }));
+      return;
+    }
     setErroDaPrivacidade(null);
     mudarAjustes((a) => ({ ...a, privacidadeUrl: limpo === "" ? null : limpo }));
   }

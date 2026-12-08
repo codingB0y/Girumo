@@ -7,6 +7,7 @@ import { ancestraisDoChat } from "@/lib/chat/dominios";
 import type { LinkDeCampanha, RespostaDaInstalacao, SiteDaInstalacao } from "@/lib/chat/instalar";
 import { listCampaignGroups, type CampaignGroup } from "@/lib/stores/campaign-groups";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
+import { MAX_DOMINIOS } from "@/lib/chat/painel";
 
 /**
  * O que a aba Instalar do chat lê (PR 9). Só leitura, tudo com `tenant_id`. "Instalado" vem das
@@ -28,7 +29,7 @@ export async function ultimasConversasPorSite(
   dominios: readonly string[],
 ): Promise<SiteDaInstalacao[]> {
   return Promise.all(
-    dominios.map(async (dominio) => {
+    dominios.slice(0, MAX_DOMINIOS).map(async (dominio) => {
       const origens = ancestraisDoChat([dominio]);
       if (origens.length === 0) return { dominio, ultimaConversa: null };
       const { data, error } = await getSupabaseAdmin()
