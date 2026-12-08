@@ -434,10 +434,31 @@ export function lerFiltroDasConversas(bruto: unknown): FiltroDasConversas | null
   };
 }
 
-/** Lê o corpo do `POST` (até `CORPO_DAS_CONVERSAS_MAX` caracteres). Vazio = filtro padrão; o resto, `null` (400). */
+/** Lê o corpo até `max` bytes; passou disso, cancela a leitura e devolve `null`. */
+async function textoAteBytes(req: Request, max: number): Promise<string | null> {
+  if (!req.body) return "";
+  const leitor = req.body.getReader();
+  const partes: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await leitor.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > max) {
+      await leitor.cancel().catch(() => undefined);
+      return null;
+    }
+    partes.push(value);
+  }
+  return Buffer.concat(partes).toString("utf8");
+}
+
+/** Lê o corpo do `POST` (até `CORPO_DAS_CONVERSAS_MAX` bytes, sem ler o resto). Vazio = filtro padrão; o resto, `null` (400). */
 export async function lerCorpoDasConversas(req: Request): Promise<FiltroDasConversas | null> {
-  const bruto = await req.text().catch(() => null);
-  if (bruto === null || bruto.length > CORPO_DAS_CONVERSAS_MAX) return null;
+  const declarado = Number(req.headers.get("content-length") ?? "0");
+  if (!Number.isFinite(declarado) || declarado > CORPO_DAS_CONVERSAS_MAX) return null;
+  const bruto = await textoAteBytes(req, CORPO_DAS_CONVERSAS_MAX).catch(() => null);
+  if (bruto === null) return null;
   if (bruto.trim() === "") return FILTRO_PADRAO;
   try {
     return lerFiltroDasConversas(JSON.parse(bruto));

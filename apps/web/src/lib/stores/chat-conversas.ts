@@ -218,6 +218,9 @@ export async function opcoesDasConversas(tenantId: string, flowId: string, desde
   return { etiquetas, anuncios: [...anuncios.values()].sort((a, b) => nome(a).localeCompare(nome(b), "pt-BR")) };
 }
 
+/** Teto de levas de 50 por planilha (2.000 linhas = 40 levas cheias; sobra para o filtro de pedido). */
+const LEVAS_DA_PLANILHA_MAX = 100;
+
 /**
  * Os qualificados da planilha, do mais novo ao mais velho, com período, etiqueta, anúncio e pedido do filtro.
  * Passou de `PLANILHA_MAX`: devolve os mais novos e `cortada = true`.
@@ -233,12 +236,16 @@ export async function conversasDaPlanilha(
   const filtro: FiltroDasConversas = { ...f, situacao: "qualificado", cursor: null };
   const conversas: ConversaLida[] = [];
   let cursor: CursorDasConversas | null = null;
+  let levas = 0;
+  // Lê até passar de PLANILHA_MAX (uma a mais, para saber se cortou) ou acabar; o teto de levas protege o banco
+  // quando o filtro de pedido descarta quase tudo.
   do {
+    levas++;
     const lote = await lerLote(db, tenantId, flowId, { ...filtro, cursor }, desde, agora);
     const lidas = await comCadastroEPedido(db, tenantId, lote);
     conversas.push(...(f.pedido === "todos" ? lidas : lidas.filter((c) => (c.pedido !== null) === (f.pedido === "com"))));
     cursor = cursorDe(lote);
-  } while (cursor && conversas.length < PLANILHA_MAX);
+  } while (cursor && conversas.length <= PLANILHA_MAX && levas < LEVAS_DA_PLANILHA_MAX);
   return { conversas: conversas.slice(0, PLANILHA_MAX), cortada: conversas.length > PLANILHA_MAX || cursor !== null };
 }
 

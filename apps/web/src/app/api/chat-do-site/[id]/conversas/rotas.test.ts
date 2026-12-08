@@ -223,3 +223,22 @@ test("planilha: CSV com BOM e ponto e vírgula, só a qualificada", async () => 
   // A planilha lê só qualificados.
   for (const c of sessoesLidas()) if (c.url.searchParams.has("status")) assert.equal(c.url.searchParams.get("status"), "eq.qualificado");
 });
+
+test("corpo: mais de 4096 bytes (em bytes, não em caracteres) é 400 nas duas rotas", async () => {
+  const grande = { etiqueta: "é".repeat(2100) }; // ~4,2 mil bytes de UTF-8, só ~2,1 mil caracteres
+  assert.equal((await pedirLista(grande)).status, 400);
+  assert.equal((await pedirPlanilha(grande)).status, 400);
+});
+
+test("planilha: banco que devolve qualificada e desqualificada juntas só gera a linha da qualificada", async () => {
+  const antes = tabelas["GET /rest/v1/chat_sessions"];
+  tabelas["GET /rest/v1/chat_sessions"] = (c: Chamada) => (daLoja(c) ? ok(SESSOES) : ok([]));
+  try {
+    const r = await pedirPlanilha({ periodo: "30d" });
+    const texto = new TextDecoder("utf-8", { ignoreBOM: true }).decode(await r.arrayBuffer());
+    assert.equal(texto.trim().split("\r\n").length, 2);
+    assert.ok(!texto.includes("Só pra família"));
+  } finally {
+    tabelas["GET /rest/v1/chat_sessions"] = antes;
+  }
+});
