@@ -80,7 +80,9 @@ async function servirSite(page: Page, origem: string): Promise<void> {
   );
 }
 
-test.use({ storageState: { cookies: [], origins: [] } });
+// O Chromium barra pedido de site público (`https://loja-exemplo.com.br`) para `localhost` (Local Network
+// Access): sem esta permissão o `w.js` do servidor do teste nem carrega. Em produção os dois são públicos.
+test.use({ storageState: { cookies: [], origins: [] }, permissions: ["local-network-access"] });
 
 test.describe("chat do site: carregador", () => {
   test.skip(!TEM_BANCO || !NO_BANCO_DE_DEV, "Precisa da service role do banco de DEV.");
