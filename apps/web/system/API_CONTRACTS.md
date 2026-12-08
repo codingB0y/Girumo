@@ -640,7 +640,9 @@ Tipos em `lib/chat/publicar.ts`.
   ar: nada gravado, `versao` e `rev` são os de agora.
   - `422 { error, code: "pendencias", pendencias: Pendencia[] }`: pendência de nível `erro` do roteiro
     (`pendenciasDoRoteiro`) ou dos ajustes (`destino-whatsapp`, `destino-grupo`); `sem-site` é aviso e não barra.
-  - `409 { code: "rev" }`: outra pessoa salvou. `400 { campo: "rev" }`: corpo fora do formato ou acima de 1 KB
+  - `409 { code: "rev" }`: outra pessoa salvou. O `rev` é conferido também dentro da RPC `chat_publicar`
+    (`p_rev`), sob a trava de linha: um salvar entre a leitura e a publicação dá `rev_conflito` → 409, sem
+    gravar nada (08/12). `400 { campo: "rev" }`: corpo fora do formato ou acima de 1 KB
     (lido com `textoAte`). `429` acima de 10/min por loja.
   - Versão nova chama `esquecerChat(publicId)`.
 - `POST /api/chat-do-site/[id]/teste` (sem corpo; ler) → `200 { url }`, com `url =

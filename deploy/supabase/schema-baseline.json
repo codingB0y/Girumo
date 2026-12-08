@@ -25,7 +25,7 @@
     "f|campaign_group_states(p_tenant uuid, p_campaign uuid)": "08a336fb6f97808c83e43f4b959f00f9",
     "f|campaign_post_leaves(p_tenant uuid, p_campaign uuid, p_group_ids text[], p_from timestamp with time zone, p_to timestamp with time zone)": "9a07117831d4b12d9ac53c08ba7be84b",
     "f|chat_concluir(p_tenant uuid, p_sessao uuid, p_whatsapp text, p_email_hash text, p_campos jsonb, p_respostas jsonb, p_preenchidos text[], p_fim text, p_etiqueta text, p_codigo text, p_tracked_link uuid)": "35092b7254fc371f510583888e33af88",
-    "f|chat_publicar(p_tenant uuid, p_flow uuid, p_roteiro jsonb, p_por uuid)": "230eb6b5304a2bb1f0668777e23a16b0",
+    "f|chat_publicar(p_tenant uuid, p_flow uuid, p_roteiro jsonb, p_por uuid, p_rev integer)": "230eb6b5304a2bb1f0668777e23a16b0",
     "f|claim_automation_runs(max_runs integer, p_tenant uuid)": "ac5f9e873fbd99d781cdd388e5622d84",
     "f|claim_bulk_jobs(p_tenant uuid, p_limit integer)": "84fbecf03faf6766abc7bd5dc7f50a9a",
     "f|claim_engine_commands(max_commands integer)": "a5f8ea994f6ebd88dd14b3cf3450929e",
