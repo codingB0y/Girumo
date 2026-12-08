@@ -538,3 +538,5 @@ Contrato em `API_CONTRACTS.md`, seção "Chat do site — publicar e conversa de
 acrescenta "Testar conversa" e "Publicar alterações" em `AcoesDoChat` (`editor.tsx`): `await editor.salvar()` antes
 e, depois, `editor.atualizarSalvo((c) => ({ ...c, rev, versaoPublicada: versao, situacao: "published" }))`. O nome
 do chat se edita na aba Roteiro. O link de teste não se renova (30 min para a conversa inteira).
+
+Feito em 07/12/2026 (PR 8 Parte 2). O alternador "Árvore" e a edição da regra ficam para os PRs 13 e 14 (fase 2).
