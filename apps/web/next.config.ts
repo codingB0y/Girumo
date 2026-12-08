@@ -3,7 +3,7 @@ import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs";
 
 import { FIRST_PARTY_HOST_PATTERN } from "./src/lib/custom-domains/host";
-import { appDomainRedirects, bioDomainRedirects, chatDomainRedirects, rastreioDomainRedirects } from "./src/lib/domain-redirects";
+import { appDomainRedirects, bioDomainRedirects, chatDomainRedirects, PUBLIC_SITE_HOST, rastreioDomainRedirects } from "./src/lib/domain-redirects";
 import { SENTRY_CSP_HOST } from "./src/lib/observability/sentry-options";
 
 /**
@@ -45,7 +45,8 @@ const securityHeaders = [
       `connect-src 'self' https://*.supabase.co https://api.stripe.com wss://*.supabase.co ${SENTRY_CSP_HOST}`,
       // player.vimeo.com: vídeo real do bazar Mega Stock no case da /lp
       // 'self': a prévia do editor de LP embute /painel/pages/preview (mesma origem)
-      "frame-src 'self' https://js.stripe.com https://hooks.stripe.com https://player.vimeo.com",
+      // PUBLIC_SITE_HOST: a prévia do Chat do site embute o documento de teste do www (frame-ancestors do PR 4)
+      `frame-src 'self' https://${PUBLIC_SITE_HOST} https://js.stripe.com https://hooks.stripe.com https://player.vimeo.com`,
       "object-src 'none'",
       "base-uri 'self'",
       "form-action 'self'",

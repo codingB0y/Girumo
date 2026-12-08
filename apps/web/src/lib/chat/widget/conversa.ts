@@ -28,8 +28,8 @@ import {
   type Estado,
 } from "./estado";
 import { armazem, esquecerConversa, gravarConversa, gravarPassou, lerConversa, lerPassou, podeRecarregar } from "./guardar";
-import { lerDoCarregador, origemLimpa, type DaConversa } from "./mensagens";
-import { criarTela, TEXTOS, type Modo, type Vista } from "./tela";
+import { lerDoCarregador, origemDoPainel, origemLimpa, type DaConversa } from "./mensagens";
+import { criarTela, TEXTOS, type Acoes, type Fixos, type Modo, type Vista } from "./tela";
 
 export const ESPERA_DO_OLA_MS = 2000;
 export const CONTAGEM_MS = 3000;
@@ -100,8 +100,10 @@ function iniciar(): void {
   const raiz = document.getElementById("gw-raiz");
   if (!dados || !raiz) return;
   const flow = dados.roteiro;
-  const ap = dados.aparencia;
+  // `let`: a prévia do painel troca a aparência no documento de teste (PR 9).
+  let ap = dados.aparencia;
   aplicarAparencia(ap);
+  const teste = dados.teste;
 
   const direto = window.parent === window;
   const sessao = dados.teste ? null : armazem("sessionStorage");
@@ -181,28 +183,44 @@ function iniciar(): void {
   );
 
   // --- Tela ------------------------------------------------------------------------------------
-  const tela = criarTela(
-    raiz,
-    {
-      nome: ap.nome || dados.loja,
+  function fixos(): Fixos {
+    return {
+      nome: ap.nome || dados!.loja,
       foto: ap.foto,
-      teste: dados.teste,
+      teste: dados!.teste,
       balaoTexto: ap.balao.texto,
-      horario: dados.horario,
-      privacidadeUrl: dados.privacidadeUrl,
-    },
-    {
-      abrir: () => abrir(null),
-      fechar,
-      escolher: (opcao) => mudar(escolher(flow, estado, opcao), true),
-      enviar: (texto) => mudar(preencher(flow, estado, texto), true),
-      pular: () => mudar(pular(flow, estado), true),
-      recomecar,
-      tentar: () => mudar(tentarDeNovo(estado), true),
-      destino: cliqueNoDestino,
-      foco: () => setTimeout(() => tela.rolar(), 300),
-    },
-  );
+      horario: dados!.horario,
+      privacidadeUrl: dados!.privacidadeUrl,
+    };
+  }
+
+  const acoes: Acoes = {
+    abrir: () => abrir(null),
+    fechar,
+    escolher: (opcao) => mudar(escolher(flow, estado, opcao), true),
+    enviar: (texto) => mudar(preencher(flow, estado, texto), true),
+    pular: () => mudar(pular(flow, estado), true),
+    recomecar,
+    tentar: () => mudar(tentarDeNovo(estado), true),
+    destino: cliqueNoDestino,
+    foco: () => setTimeout(() => tela.rolar(), 300),
+  };
+
+  let tela = criarTela(raiz, fixos(), acoes);
+
+  /**
+   * Prévia do painel (PR 9): a aparência da edição, ainda não salva. Esvazia a raiz e refaz a tela
+   * com os mesmos `acoes`; o estado da conversa continua aqui e a lista é redesenhada a partir dele.
+   */
+  function trocarAparencia(nova: Aparencia): void {
+    ap = nova;
+    aplicarAparencia(ap);
+    const caixa = raiz!;
+    while (caixa.firstChild) caixa.removeChild(caixa.firstChild);
+    tela = criarTela(caixa, fixos(), acoes);
+    aplicarModo();
+    desenhar(false);
+  }
 
   function vista(): Vista {
     const p = progresso(flow, estado);
@@ -416,6 +434,11 @@ function iniciar(): void {
         return;
       }
       if (e.origin !== site) return;
+      if (m.tipo === "aparencia") {
+        // Só a prévia do painel e só no documento de teste: chat publicado ignora (Review Focus 6).
+        if (teste && origemDoPainel(e.origin, location.origin)) trocarAparencia(m.aparencia);
+        return;
+      }
       if (m.tipo === "abrir") abrir(m.contexto);
       else if (m.tipo === "fechar") fechar();
       else if (m.tipo === "pixel" && m.lead && !pixelMarcado && canal.sessao() && estado.fase === "qualificado") {
