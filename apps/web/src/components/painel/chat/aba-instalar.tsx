@@ -1,11 +1,530 @@
 // apps/web/src/components/painel/chat/aba-instalar.tsx
 "use client";
 
-import React from "react";
-import { AbaEmBreve, type PropsDaAba } from "./abas";
+import React, { useEffect, useState } from "react";
+import { Copy, ExternalLink, Mail, MessageCircle, Trash2 } from "lucide-react";
 
-/** Instalar: o PR 9 troca este arquivo. */
+import { Interruptor } from "@/components/painel/instagram/interruptor";
+import { useToast } from "@/components/toast";
+import {
+  avisoDeLeadEmDobro,
+  avisoDoDestino,
+  avisoDoPixelDoServidor,
+  CODIGO_DO_BOTAO,
+  CODIGO_DO_ENCAIXE,
+  lerSiteNovo,
+  linhaDeInstalacao,
+  linksParaMandar,
+  numeroDaVendedora,
+  numeroNaTela,
+  sitesComConversa,
+  situacaoDoSite,
+  situacaoDoTeste,
+  textoParaQuemCuidaDoSite,
+  type RespostaDaInstalacao,
+} from "@/lib/chat/instalar";
+import { normalizarDominio } from "@/lib/chat/dominios";
+import { MAX_DOMINIOS } from "@/lib/chat/painel";
+import { pendenciasDaPublicacao } from "@/lib/chat/publicar";
+import { LIMITES_DA_APARENCIA } from "@/lib/chat/schema";
+import type { Ajustes, Destino } from "@/lib/chat/tipos";
+import { authenticatedFetch } from "@/lib/supabase/client";
+import { cn } from "@/lib/utils";
+
+import type { PropsDaAba } from "./abas";
+import { abrirConversaDeTeste } from "./conversa-de-teste";
+
+const FOCO = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt-500";
+const CAMPO =
+  "min-h-11 w-full rounded-lg border border-line-200 bg-paper-0 px-3 py-2.5 text-[16px] leading-snug text-volt-950 aria-invalid:border-danger-700 focus-visible:outline-2 focus-visible:outline-cobalt-500";
+const ROTULO = "text-15 font-semibold text-volt-950";
+const AJUDA = "text-13 text-slate-600";
+const AVISO = "text-13 font-medium text-danger-700";
+const SECUNDARIO = `inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-line-200 bg-paper-0 px-4 text-15 font-semibold text-volt-950 transition-colors hover:border-slate-600 disabled:cursor-not-allowed disabled:opacity-45 ${FOCO}`;
+const PRIMARIO = `inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-lg bg-cobalt-500 px-5 text-15 font-semibold text-paper-0 transition-colors hover:bg-cobalt-700 disabled:cursor-not-allowed disabled:opacity-45 ${FOCO}`;
+const CARTAO = "pn-card grid gap-4 rounded-xl p-4 lg:p-5";
+const TITULO = "font-brand text-15 font-bold text-volt-950";
+const CODIGO = "overflow-x-auto whitespace-pre rounded-lg bg-canvas-100 p-3 font-data text-13 text-volt-950";
+const OPCAO = "flex min-h-11 items-start gap-3 rounded-xl border border-line-200 p-3 has-[:checked]:border-2 has-[:checked]:border-volt-950";
+const MARCA = "mt-0.5 h-5 w-5 flex-none accent-cobalt-500";
+
+type Carga = "carregando" | "ok" | "erro";
+
+/** Sites com a última conversa, campanhas com pixel e links de campanha (`GET …/instalacao`). */
+function useInstalacao(id: string): { dados: RespostaDaInstalacao | null; carga: Carga; lidoEm: Date } {
+  const [dados, setDados] = useState<RespostaDaInstalacao | null>(null);
+  const [carga, setCarga] = useState<Carga>("carregando");
+  const [lidoEm, setLidoEm] = useState(() => new Date());
+  useEffect(() => {
+    let cancelado = false;
+    void (async () => {
+      try {
+        const r = await authenticatedFetch(`/api/chat-do-site/${encodeURIComponent(id)}/instalacao`, { cache: "no-store" });
+        const corpo = (await r.json().catch(() => null)) as RespostaDaInstalacao | null;
+        if (cancelado) return;
+        if (!r.ok || !corpo || !Array.isArray(corpo.sites)) return setCarga("erro");
+        setDados(corpo);
+        setLidoEm(new Date());
+        setCarga("ok");
+      } catch {
+        if (!cancelado) setCarga("erro");
+      }
+    })();
+    return () => {
+      cancelado = true;
+    };
+  }, [id]);
+  return { dados, carga, lidoEm };
+}
+
+function Passo({ n, titulo, children }: { n: number; titulo: string; children: React.ReactNode }) {
+  const id = `chat-instalar-${n}`;
+  return (
+    <section aria-labelledby={id} className={CARTAO}>
+      <h2 id={id} className={cn(TITULO, "flex items-center gap-2")}>
+        <span aria-hidden="true" className="flex h-7 w-7 items-center justify-center rounded-full bg-volt-950 text-13 text-paper-0">
+          {n}
+        </span>
+        {titulo}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+/** Aba Instalar (PR 9): a linha, os sites, como abre, o destino, o pixel e o teste. */
 export function AbaInstalar({ editor }: PropsDaAba) {
-  const nome = editor.salvo?.nome ?? "este chat";
-  return <AbaEmBreve titulo="Instalar" texto={`Em breve você pega aqui a linha para colar no site e escolhe onde ${nome} pode abrir.`} />;
+  const toast = useToast();
+  const id = editor.salvo?.id ?? "";
+  const { dados, carga, lidoEm } = useInstalacao(id);
+  const [siteNovo, setSiteNovo] = useState("");
+  const [erroDoSite, setErroDoSite] = useState<string | null>(null);
+  const destinoSalvo = editor.edicao?.ajustes.destino;
+  const [numero, setNumero] = useState(() => (destinoSalvo?.tipo === "whatsapp" ? numeroNaTela(destinoSalvo.numero) : ""));
+  const [erroDoNumero, setErroDoNumero] = useState<string | null>(null);
+  const [privacidade, setPrivacidade] = useState(() => editor.edicao?.ajustes.privacidadeUrl ?? "");
+  const [erroDaPrivacidade, setErroDaPrivacidade] = useState<string | null>(null);
+  const [abrindo, setAbrindo] = useState(false);
+
+  const { edicao, salvo } = editor;
+  if (!edicao || !salvo) return <></>;
+  const ajustes = edicao.ajustes;
+  const destino = ajustes.destino;
+  const links = dados?.links ?? [];
+  const campanhas = dados?.campanhasComPixel ?? [];
+  // `aplicarSalvo` guarda os domínios como foram digitados: a tela mostra e compara o normalizado.
+  const dominiosNaTela = edicao.dominios.map((d) => normalizarDominio(d) ?? d);
+  const sites = sitesComConversa(dominiosNaTela, dados?.sites ?? []);
+  const pendencias = pendenciasDaPublicacao(edicao);
+  const pendenciaDoDestino = pendencias.find((p) => p.codigo === "destino-whatsapp" || p.codigo === "destino-grupo");
+  const pendenciaDeSite = pendencias.find((p) => p.codigo === "sem-site");
+  const linha = linhaDeInstalacao(salvo.publicId);
+  const mandar = linksParaMandar(textoParaQuemCuidaDoSite(linha, dominiosNaTela));
+  const teste = situacaoDoTeste(sites, lidoEm);
+  const campo = editor.erro?.campo ?? null;
+  const erroDe = (caminho: string) => (campo === caminho ? editor.erro?.mensagem : undefined);
+  const seletorDoPixel = ajustes.pixel.servidor && campanhas.length > 0;
+  // Erro que não tem campo visível na aba: aparece no topo (a casca já trouxe a pessoa para cá).
+  const erroSolto =
+    campo &&
+    ((campo.startsWith("ajustes") && campo !== "ajustes.destino.trackedLinkId") ||
+      campo === "dominios" ||
+      (campo === "campaignId" && !seletorDoPixel))
+      ? editor.erro?.mensagem
+      : null;
+
+  function mudarAjustes(f: (a: Ajustes) => Ajustes) {
+    if (editor.erro?.campo) editor.limparErro();
+    editor.mudar((e) => ({ ...e, ajustes: f(e.ajustes) }));
+  }
+  function mudarDestino(d: Destino) {
+    mudarAjustes((a) => ({ ...a, destino: d }));
+  }
+  function mudarDominios(f: (atuais: string[]) => string[]) {
+    if (editor.erro?.campo) editor.limparErro();
+    editor.mudar((e) => ({ ...e, dominios: f(e.dominios) }));
+  }
+
+  function adicionarSite() {
+    const lido = lerSiteNovo(siteNovo, edicao!.dominios.map((d) => normalizarDominio(d) ?? d));
+    if (!lido.ok) return setErroDoSite(lido.erro);
+    mudarDominios((atuais) => [...atuais, lido.dominio]);
+    setSiteNovo("");
+    setErroDoSite(null);
+  }
+
+  function escolherWhatsapp() {
+    const lido = numeroDaVendedora(numero);
+    mudarDestino({ tipo: "whatsapp", numero: lido.ok ? lido.numero : "" });
+  }
+
+  function mudarNumero(texto: string) {
+    setNumero(texto);
+    const lido = numeroDaVendedora(texto);
+    setErroDoNumero(lido.ok ? null : lido.erro);
+    if (lido.ok) mudarDestino({ tipo: "whatsapp", numero: lido.numero });
+  }
+
+  function mudarPrivacidade(texto: string) {
+    setPrivacidade(texto);
+    const limpo = texto.trim();
+    if (limpo !== "" && !/^https:\/\/\S+$/.test(limpo)) return setErroDaPrivacidade("Use o endereço completo, começando com https://.");
+    setErroDaPrivacidade(null);
+    mudarAjustes((a) => ({ ...a, privacidadeUrl: limpo === "" ? null : limpo }));
+  }
+
+  async function copiar() {
+    try {
+      await navigator.clipboard.writeText(linha);
+      toast("Linha copiada.");
+    } catch {
+      toast("Não deu pra copiar. Selecione a linha e copie à mão.", "error");
+    }
+  }
+
+  async function testar() {
+    setAbrindo(true);
+    let abriu = false;
+    try {
+      abriu = await abrirConversaDeTeste(salvo!.id, () => editor.salvar());
+    } catch {
+      abriu = false;
+    } finally {
+      setAbrindo(false);
+    }
+    if (!abriu) toast("Não deu pra abrir a conversa de teste.", "error");
+  }
+
+  const avisoDestino = dados && destino.tipo === "grupo" && links.length === 0 ? avisoDoDestino(ajustes, links) : null;
+  const avisoDobro = avisoDeLeadEmDobro(ajustes, links);
+  const avisoPixel = dados ? avisoDoPixelDoServidor(ajustes, edicao.campaignId, campanhas) : null;
+
+  return (
+    <div className="mt-4 grid max-w-3xl gap-4">
+      {erroSolto && (
+        <p role="alert" className="rounded-lg border border-danger-700 bg-paper-0 p-3 text-15 text-danger-700">
+          {erroSolto}
+        </p>
+      )}
+      {carga === "erro" && (
+        <p role="status" className={AVISO}>
+          Não deu pra ler a situação dos sites e as campanhas. Recarregue a página.
+        </p>
+      )}
+
+      <Passo n={1} titulo="Cole esta linha no site">
+        <p className={AJUDA}>
+          Antes de <code className="font-data">{"</body>"}</code>, em todas as páginas onde o chat pode aparecer. Serve em qualquer site
+          que aceite um script: loja pronta, WordPress ou site próprio.
+        </p>
+        <pre className={CODIGO}>
+          <code>{linha}</code>
+        </pre>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => void copiar()} className={PRIMARIO}>
+            <Copy className="mr-2 h-4 w-4" aria-hidden="true" />
+            Copiar a linha
+          </button>
+          <details className="relative">
+            <summary className={cn(SECUNDARIO, "cursor-pointer list-none")}>Mandar para quem cuida do site</summary>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <a href={mandar.whatsapp} target="_blank" rel="noopener noreferrer" className={SECUNDARIO}>
+                <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                Pelo WhatsApp
+              </a>
+              <a href={mandar.email} className={SECUNDARIO}>
+                <Mail className="h-4 w-4" aria-hidden="true" />
+                Por e-mail
+              </a>
+            </div>
+          </details>
+        </div>
+      </Passo>
+
+      <Passo n={2} titulo="Sites autorizados">
+        <p className={AJUDA}>O chat só abre nos endereços desta lista. Colado em outro site, ele não aparece.</p>
+        <ul className="grid gap-2">
+          {sites.map((s, i) => (
+            <li key={s.dominio} className="grid gap-1 rounded-xl border border-line-200 p-3">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="min-w-0 flex-1 truncate font-data text-15 text-volt-950">{s.dominio}</span>
+                <span className={cn("pn-chip text-13", s.ultimaConversa ? "text-volt-950" : "text-slate-600")}>
+                  {carga === "carregando" ? "…" : situacaoDoSite(s.ultimaConversa, lidoEm)}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => mudarDominios((atuais) => atuais.filter((_, j) => j !== i))}
+                  className={SECUNDARIO}
+                  aria-label={`Remover ${s.dominio}`}
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  Remover
+                </button>
+              </div>
+              {erroDe(`dominios.${i}`) && <p className={AVISO}>{erroDe(`dominios.${i}`)}</p>}
+            </li>
+          ))}
+        </ul>
+        <form
+          className="grid gap-1.5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            adicionarSite();
+          }}
+        >
+          <label htmlFor="chat-site-novo" className={ROTULO}>
+            Adicionar site
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <input
+              id="chat-site-novo"
+              type="text"
+              inputMode="url"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="loja-exemplo.com.br"
+              value={siteNovo}
+              aria-invalid={erroDoSite ? true : undefined}
+              aria-describedby={erroDoSite ? "chat-site-novo-erro" : undefined}
+              onChange={(e) => {
+                setSiteNovo(e.target.value);
+                setErroDoSite(null);
+              }}
+              className={cn(CAMPO, "min-w-0 flex-1 font-data")}
+            />
+            <button type="submit" disabled={edicao.dominios.length >= MAX_DOMINIOS} className={SECUNDARIO}>
+              Adicionar site
+            </button>
+          </div>
+          {erroDoSite && (
+            <p id="chat-site-novo-erro" className={AVISO}>
+              {erroDoSite}
+            </p>
+          )}
+          {pendenciaDeSite && <p className={AVISO}>{pendenciaDeSite.texto}</p>}
+          <p className={AJUDA}>
+            {edicao.dominios.length} de {MAX_DOMINIOS} sites. Tirar um site da lista pode levar alguns minutos para valer.
+          </p>
+        </form>
+      </Passo>
+
+      <Passo n={3} titulo="Como o chat abre">
+        <p className={AJUDA}>Os três levam à mesma conversa.</p>
+        <div className="flex items-start gap-3 rounded-xl border border-line-200 p-3">
+          <div className="grid min-w-0 flex-1 gap-0.5">
+            <span className={ROTULO}>Balão flutuante</span>
+            <span className={AJUDA}>Aparece no canto de todas as páginas. Não precisa de mais nada.</span>
+            <span className={AJUDA}>
+              Para esconder o balão numa página só, acrescente <code className="font-data">data-girumo-chat-balao=&quot;nao&quot;</code> na linha
+              dessa página.
+            </span>
+          </div>
+          <Interruptor
+            ligado={edicao.aparencia.balao.ligado}
+            rotulo="Balão flutuante"
+            aoMudar={(ligado) => {
+              if (editor.erro?.campo) editor.limparErro();
+              editor.mudar((e) => ({ ...e, aparencia: { ...e.aparencia, balao: { ...e.aparencia.balao, ligado } } }));
+            }}
+          />
+        </div>
+        <div className="grid gap-2 rounded-xl border border-line-200 p-3">
+          <span className={ROTULO}>Dentro da página</span>
+          <span className={AJUDA}>O chat ocupa um bloco seu. Coloque o bloco abaixo onde ele deve ficar (a altura muda com data-altura, de 320 a 2000).</span>
+          <pre className={CODIGO}>
+            <code>{CODIGO_DO_ENCAIXE}</code>
+          </pre>
+        </div>
+        <div className="grid gap-2 rounded-xl border border-line-200 p-3">
+          <span className={ROTULO}>Num botão seu</span>
+          <span className={AJUDA}>
+            Qualquer botão ou link com data-girumo-chat-abrir abre a conversa. Com data-girumo-chat-contexto, o texto vai junto no resumo
+            como “Interesse”. Por código: window.GirumoChat.abrir().
+          </span>
+          <pre className={CODIGO}>
+            <code>{CODIGO_DO_BOTAO}</code>
+          </pre>
+        </div>
+      </Passo>
+
+      <Passo n={4} titulo="Para onde vai quem passa">
+        <fieldset className="grid gap-2">
+          <legend className="sr-only">Para onde vai quem passa</legend>
+          <label className={OPCAO}>
+            <input type="radio" name="chat-destino" checked={destino.tipo === "whatsapp"} onChange={escolherWhatsapp} className={MARCA} />
+            <span className="grid min-w-0 flex-1 gap-1">
+              <span className={ROTULO}>WhatsApp da vendedora, com o resumo já escrito</span>
+              <span className={AJUDA}>
+                O visitante vê o texto, toca em enviar e a vendedora recebe as respostas e o código da etiqueta.
+              </span>
+              {destino.tipo === "whatsapp" && (
+                <span className="mt-1 grid max-w-xs gap-1.5">
+                  <span className={ROTULO}>Número que recebe</span>
+                  <input
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="off"
+                    placeholder="(11) 90000-0000"
+                    value={numero}
+                    aria-label="Número que recebe"
+                    aria-invalid={erroDoNumero ? true : undefined}
+                    onChange={(e) => mudarNumero(e.target.value)}
+                    className={cn(CAMPO, "font-data")}
+                  />
+                  {erroDoNumero && <span className={AVISO}>{erroDoNumero}</span>}
+                </span>
+              )}
+            </span>
+          </label>
+          <label className={OPCAO}>
+            <input
+              type="radio"
+              name="chat-destino"
+              checked={destino.tipo === "grupo"}
+              onChange={() => mudarDestino({ tipo: "grupo", trackedLinkId: "" })}
+              className={MARCA}
+            />
+            <span className="grid min-w-0 flex-1 gap-1">
+              <span className={ROTULO}>Grupo de uma campanha</span>
+              <span className={AJUDA}>Usa o link rastreado da campanha. A entrada no grupo entra no mesmo relatório.</span>
+              {destino.tipo === "grupo" && links.length > 0 && (
+                <select
+                  aria-label="Campanha do grupo"
+                  value={destino.trackedLinkId}
+                  onChange={(e) => mudarDestino({ tipo: "grupo", trackedLinkId: e.target.value })}
+                  className={cn(CAMPO, "mt-1 max-w-sm")}
+                >
+                  <option value="">Escolha a campanha</option>
+                  {links.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.nome}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {erroDe("ajustes.destino.trackedLinkId") && <span className={AVISO}>{erroDe("ajustes.destino.trackedLinkId")}</span>}
+            </span>
+          </label>
+          <label className={OPCAO}>
+            <input
+              type="radio"
+              name="chat-destino"
+              checked={destino.tipo === "mensagem"}
+              onChange={() => mudarDestino({ tipo: "mensagem" })}
+              className={MARCA}
+            />
+            <span className="grid min-w-0 flex-1 gap-1">
+              <span className={ROTULO}>Só agradecer</span>
+              <span className={AJUDA}>A loja chama depois, pela tela Conversas.</span>
+            </span>
+          </label>
+        </fieldset>
+        {pendenciaDoDestino && <p className={AVISO}>{pendenciaDoDestino.texto}</p>}
+        {avisoDestino && <p className={AVISO}>{avisoDestino}</p>}
+        <label className="grid gap-1.5">
+          <span className={ROTULO}>Política de privacidade da loja (opcional)</span>
+          <input
+            type="url"
+            inputMode="url"
+            placeholder="https://loja-exemplo.com.br/privacidade"
+            value={privacidade}
+            maxLength={LIMITES_DA_APARENCIA.url}
+            aria-invalid={erroDaPrivacidade ? true : undefined}
+            onChange={(e) => mudarPrivacidade(e.target.value)}
+            className={cn(CAMPO, "font-data")}
+          />
+          <span className={erroDaPrivacidade ? AVISO : AJUDA}>
+            {erroDaPrivacidade ?? "O link aparece no aviso antes de o chat pedir o número."}
+          </span>
+        </label>
+      </Passo>
+
+      <Passo n={5} titulo="Anúncios e pixel">
+        <div className="flex items-start gap-3">
+          <div className="grid min-w-0 flex-1 gap-0.5">
+            <span className={ROTULO}>Guardar de qual anúncio a pessoa veio</span>
+            <span className={AJUDA}>
+              Campanha, conjunto e anúncio (UTMs) e o clique do Meta ficam no navegador por 90 dias, no endereço do próprio site. Sempre
+              ligado.
+            </span>
+          </div>
+          <Interruptor ligado rotulo="Guardar de qual anúncio a pessoa veio" desabilitado aoMudar={() => undefined} />
+        </div>
+        <div className="flex items-start gap-3">
+          <div className="grid min-w-0 flex-1 gap-0.5">
+            <span className={ROTULO}>Avisar o pixel que já está no site</span>
+            <span className={AJUDA}>Dispara o evento Lead só quando a conversa termina qualificada.</span>
+          </div>
+          <Interruptor
+            ligado={ajustes.pixel.navegador}
+            rotulo="Avisar o pixel que já está no site"
+            aoMudar={(navegador) => mudarAjustes((a) => ({ ...a, pixel: { ...a.pixel, navegador } }))}
+          />
+        </div>
+        <div className="flex items-start gap-3">
+          <div className="grid min-w-0 flex-1 gap-0.5">
+            <span className={ROTULO}>Enviar o Lead também pelo servidor</span>
+            <span className={AJUDA}>Mesmo código do evento do site: o Meta conta uma vez só.</span>
+          </div>
+          <Interruptor
+            ligado={ajustes.pixel.servidor}
+            rotulo="Enviar o Lead também pelo servidor"
+            aoMudar={(servidor) => mudarAjustes((a) => ({ ...a, pixel: { ...a.pixel, servidor } }))}
+          />
+        </div>
+        {seletorDoPixel && (
+          <label className="grid max-w-sm gap-1.5">
+            <span className={ROTULO}>Pixel usado no envio pelo servidor</span>
+            <select
+              value={edicao.campaignId ?? ""}
+              onChange={(e) => {
+                if (editor.erro?.campo) editor.limparErro();
+                const campaignId = e.target.value === "" ? null : e.target.value;
+                editor.mudar((x) => ({ ...x, campaignId }));
+              }}
+              className={CAMPO}
+            >
+              <option value="">Escolha a campanha</option>
+              {campanhas.map((c) => (
+                <option key={c.id} value={c.id}>
+                  O da campanha “{c.nome}”
+                </option>
+              ))}
+            </select>
+            {erroDe("campaignId") && <span className={AVISO}>{erroDe("campaignId")}</span>}
+          </label>
+        )}
+        {avisoPixel && <p className={AVISO}>{avisoPixel}</p>}
+        {avisoDobro && (
+          <p role="status" className={AVISO}>
+            {avisoDobro}
+          </p>
+        )}
+        <p className={AJUDA}>Conversa desqualificada ou largada no meio não dispara evento nenhum. O Meta aprende só com quem serve.</p>
+        <p className={AJUDA}>
+          Quem usa o Gerenciador de tags do Google recebe o evento girumo_lead no dataLayer quando a conversa termina qualificada.
+        </p>
+      </Passo>
+
+      <Passo n={6} titulo="Testar">
+        <div className="grid gap-0.5">
+          <span className={cn("pn-chip w-fit text-13", teste.instalado ? "text-volt-950" : "text-slate-600")}>{teste.titulo}</span>
+          <span className={AJUDA}>{teste.texto}</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="button" disabled={abrindo} onClick={() => void testar()} className={SECUNDARIO}>
+            <ExternalLink className="h-4 w-4" aria-hidden="true" />
+            Abrir conversa de teste
+          </button>
+          <span className={AJUDA}>O teste não conta nos números nem dispara pixel.</span>
+        </div>
+      </Passo>
+
+      <div className="flex justify-end">
+        <button type="button" disabled={!editor.sujo || editor.salvando} onClick={() => void editor.salvar()} className={PRIMARIO}>
+          {editor.salvando ? "Salvando…" : "Salvar instalação"}
+        </button>
+      </div>
+    </div>
+  );
 }

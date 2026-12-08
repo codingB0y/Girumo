@@ -70,7 +70,7 @@ test("as quatro abas, a ativa marcada, e o painel da aba ativa", () => {
   assert.match(h, /id="aba-instalar" aria-selected="true"/);
   assert.match(h, /id="aba-roteiro" aria-selected="false"/);
   assert.match(h, /role="tabpanel" id="painel-da-aba" aria-labelledby="aba-instalar"/);
-  assert.match(h, /pega aqui a linha para colar no site/);
+  assert.match(h, /Cole esta linha no site/);
   assert.doesNotMatch(h, /Resultados/);
 });
 
