@@ -21,7 +21,7 @@ function guardada(extra: Partial<OrigemGuardada> = {}): OrigemGuardada {
   return {
     v: 1,
     em: AGORA - 10 * DIA,
-    entrada: "https://loja-exemplo.com.br/?utm_source=google",
+    entrada: "https://loja-exemplo.com.br/",
     referrer: "https://www.google.com/",
     utm: { ...SEM_UTM, source: "google" },
     fbclid: null,
@@ -75,7 +75,7 @@ test("visita sem anúncio mantém o guardado; anúncio novo regrava; o mesmo an�
   assert.equal(novo.origem.em, AGORA);
   assert.equal(novo.origem.fbclid, "AbC_123-x.y");
   assert.equal(novo.origem.gclid, null);
-  assert.equal(novo.origem.entrada, ANUNCIO);
+  assert.equal(novo.origem.entrada, "https://loja-exemplo.com.br/kit");
   // Recarga da mesma página de anúncio: o carimbo do clique fica.
   const recarga = proximaOrigem(novo.origem, { href: ANUNCIO, referrer: "", agora: AGORA + DIA });
   assert.equal(recarga.gravar, false);
@@ -130,4 +130,18 @@ test("origemDaVisita: fbc e fbp fora do formato do Meta saem null", () => {
 test("origemDaVisita respeita os tetos das mensagens", () => {
   const o = origemDaVisita(guardada(), { pagina: `https://loja-exemplo.com.br/${"p".repeat(3000)}`, cookies: "" });
   assert.equal(o.pagina?.length, 1000);
+});
+
+test("URL da página, de entrada e referrer saem sem query, fragmento e userinfo", () => {
+  const r = proximaOrigem(null, {
+    href: "https://ana:pw@loja-exemplo.com.br/entrar?token=abc&utm_source=email#access_token=x",
+    referrer: "https://busca.exemplo/?q=ana%40exemplo.com",
+    agora: AGORA,
+  });
+  assert.equal(r.origem.entrada, "https://loja-exemplo.com.br/entrar");
+  assert.equal(r.origem.referrer, "https://busca.exemplo/");
+  assert.equal(r.origem.utm.source, "email");
+  const o = origemDaVisita(r.origem, { pagina: "https://loja-exemplo.com.br/kit?email=a%40b.c#x", cookies: "" });
+  assert.equal(o.pagina, "https://loja-exemplo.com.br/kit");
+  assert.equal(proximaOrigem(null, { href: "nao e url", referrer: "", agora: AGORA }).origem.entrada, null);
 });

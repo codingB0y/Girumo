@@ -45,6 +45,12 @@ const FIXO: Estilo = {
   // Mesmo esquema do documento do chat: com esquemas diferentes o navegador pinta o fundo do iframe.
   "color-scheme": "normal",
   "z-index": String(CAMADA),
+  // CSS do site não deixa o chat transparente, deslocado ou recortado (e ainda clicável).
+  opacity: "1",
+  transform: "none",
+  filter: "none",
+  "clip-path": "none",
+  transition: "none",
 };
 
 function pintar(el: HTMLElement, estilo: Estilo): void {

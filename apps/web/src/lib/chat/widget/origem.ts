@@ -79,6 +79,19 @@ function mesmoAnuncio(a: { utm: Utm; fbclid: string | null; gclid: string | null
   return JSON.stringify([a.utm, a.fbclid, a.gclid]) === JSON.stringify([g.utm, g.fbclid, g.gclid]);
 }
 
+/**
+ * Só origem e caminho: query e fragmento podem levar dado da pessoa (token de login, e-mail de campanha) e
+ * a origem do anúncio já viaja nos campos próprios. É o mesmo corte que o servidor faz antes de gravar.
+ */
+function semQuery(v: string | null): string | null {
+  try {
+    const u = v ? new URL(v) : null;
+    return u && u.origin !== "null" ? (u.origin + u.pathname).slice(0, L.url) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** O que vale nesta visita e se é preciso gravar. */
 export function proximaOrigem(
   guardada: OrigemGuardada | null,
@@ -89,8 +102,8 @@ export function proximaOrigem(
   const nova: OrigemGuardada = {
     v: 1,
     em: visita.agora,
-    entrada: visita.href ? visita.href.slice(0, L.url) : null,
-    referrer: visita.referrer ? visita.referrer.slice(0, L.url) : null,
+    entrada: semQuery(visita.href),
+    referrer: semQuery(visita.referrer),
     utm: anuncio ? anuncio.utm : { source: null, medium: null, campaign: null, content: null, term: null },
     fbclid: anuncio ? anuncio.fbclid : null,
     gclid: anuncio ? anuncio.gclid : null,
@@ -126,9 +139,9 @@ function doMeta(v: string | null): string | null {
 export function origemDaVisita(g: OrigemGuardada, agora: { pagina: string; cookies: string }): OrigemDaVisita {
   const montado = g.fbclid ? `fb.1.${g.em}.${g.fbclid}` : null;
   return origemLimpa({
-    pagina: agora.pagina,
-    entrada: g.entrada,
-    referrer: g.referrer,
+    pagina: semQuery(agora.pagina),
+    entrada: semQuery(g.entrada),
+    referrer: semQuery(g.referrer),
     utm: g.utm,
     fbclid: g.fbclid,
     gclid: g.gclid,
