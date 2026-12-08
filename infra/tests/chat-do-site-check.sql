@@ -384,7 +384,7 @@ end $$;
 reset role;
 revoke insert (tenant_id, chat_enabled) on public.tenant_settings from authenticated;
 
--- 4) public.chat_publicar: contrato, numeração das versões e a loja errada.
+-- 4) public.chat_publicar: contrato, numeração das versões, a loja errada e o rev conferido sob a trava (p_rev).
 do $$
 declare
   ta constant uuid := 'c4a70000-0000-4000-8000-00000000000a';
@@ -393,6 +393,7 @@ declare
   v_r1 constant jsonb := '{"v": 1, "start": "p1", "nodes": [], "edges": []}';
   v_r2 constant jsonb := '{"v": 1, "start": "p2", "nodes": [], "edges": []}';
   v_r3 constant jsonb := '{"v": 1, "start": "p3", "nodes": [], "edges": []}';
+  v_r4 constant jsonb := '{"v": 1, "start": "p4", "nodes": [], "edges": []}';
   v_por constant uuid := 'c4a70000-0000-4000-8000-0000000000d1';
   v_ruins text;
   v_src text;
@@ -402,7 +403,7 @@ declare
   v_msg text;
 begin
   select string_agg(f.sig, ', ') into v_ruins
-    from (values ('public.chat_publicar(uuid,uuid,jsonb,uuid)')) as f(sig)
+    from (values ('public.chat_publicar(uuid,uuid,jsonb,uuid,integer)')) as f(sig)
     left join pg_proc p on p.oid = to_regprocedure(f.sig)
    where p.oid is null
       or not p.prosecdef
@@ -417,7 +418,7 @@ begin
 
   -- A trava vem antes de gravar a versão: duas publicações ao mesmo tempo não pegam o mesmo número.
   select regexp_replace(lower(p.prosrc), '--[^\n]*', '', 'g') into v_src
-    from pg_proc p where p.oid = 'public.chat_publicar(uuid,uuid,jsonb,uuid)'::regprocedure;
+    from pg_proc p where p.oid = 'public.chat_publicar(uuid,uuid,jsonb,uuid,integer)'::regprocedure;
   if not (0 < position('for update' in v_src)
           and position('for update' in v_src) < position('insert into public.chat_flow_versions' in v_src)
           and position('f.tenant_id = p_tenant' in v_src) > 0) then
@@ -477,6 +478,41 @@ begin
      or (select count(*) from public.chat_flow_versions where tenant_id = tb) <> 0
      or v_f.published_version is distinct from 3 or v_f.rev <> 4 or v_f.draft is distinct from v_r3 then
     raise exception 'FALHOU: a publicação recusada mexeu no chat de TA: %', row_to_json(v_f);
+  end if;
+
+  -- A assinatura de 4 argumentos saiu: as chamadas sem p_rev caem na nova (p_rev nulo, sem conferência).
+  if to_regprocedure('public.chat_publicar(uuid,uuid,jsonb,uuid)') is not null then
+    raise exception 'FALHOU: chat_publicar de 4 argumentos ainda existe ao lado da de 5';
+  end if;
+
+  -- p_rev errado (o chat está no rev 4): rev_conflito e nada gravado
+  begin
+    perform public.chat_publicar(ta, f1, v_r4, null, 3);
+    v_msg := 'aceito';
+  exception when raise_exception then
+    get stacked diagnostics v_msg = message_text;
+  end;
+  select * into v_f from public.chat_flows where tenant_id = ta and id = f1;
+  if v_msg is distinct from 'rev_conflito'
+     or (select count(*) from public.chat_flow_versions where flow_id = f1) <> 3
+     or v_f.status <> 'published' or v_f.published_version is distinct from 3 or v_f.rev <> 4
+     or v_f.draft is distinct from v_r3 then
+    raise exception 'FALHOU: p_rev errado deu % e deixou o chat %', v_msg, row_to_json(v_f);
+  end if;
+
+  -- Duas publicações com o mesmo p_rev: a primeira publica (versão 4, rev 5), a segunda dá rev_conflito
+  v_n := public.chat_publicar(ta, f1, v_r4, null, 4);
+  begin
+    perform public.chat_publicar(ta, f1, v_r1, null, 4);
+    v_msg := 'aceito';
+  exception when raise_exception then
+    get stacked diagnostics v_msg = message_text;
+  end;
+  select * into v_f from public.chat_flows where tenant_id = ta and id = f1;
+  if v_n is distinct from 4 or v_msg is distinct from 'rev_conflito'
+     or (select count(*) from public.chat_flow_versions where flow_id = f1) <> 4
+     or v_f.published_version is distinct from 4 or v_f.rev <> 5 or v_f.draft is distinct from v_r4 then
+    raise exception 'FALHOU: mesmo p_rev duas vezes devolveu % e %, chat %', v_n, v_msg, row_to_json(v_f);
   end if;
 end $$;
 
