@@ -540,3 +540,7 @@ e, depois, `editor.atualizarSalvo((c) => ({ ...c, rev, versaoPublicada: versao, 
 do chat se edita na aba Roteiro. O link de teste não se renova (30 min para a conversa inteira).
 
 Feito em 07/12/2026 (PR 8 Parte 2). O alternador "Árvore" e a edição da regra ficam para os PRs 13 e 14 (fase 2).
+
+## HANDOFF → Frontend+UI: Chat do site, aba Instalar (PR 9, Parte 2) — 08/12/2026
+
+Chat do site PR 9 no ar (abas Aparência e Instalar). Próximo: PR 10 (Conversas e prova). `GET /api/chat-do-site/[id]/instalacao` é só leitura; "instalado" vem das conversas (`chat_sessions.embed_origin`). `ultimasConversasPorSite` (`lib/stores/chat-instalacao.ts`) pode ser reusada pela lista de Conversas. A linha de instalação só funciona de ponta a ponta com o PR 6 (carregador) em `main`.
