@@ -683,3 +683,14 @@ charset=utf-8`, `content-disposition: attachment; filename="conversas-do-chat-<A
 UTF-8 com BOM, `;`, CRLF; colunas `Quando;Nome;WhatsApp;E-mail;Etiqueta;Campanha;Conjunto;Anúncio;Pedido no
 Bling;Dias até o pedido;Respostas`; célula que começa com `= + - @` ganha `'`. Até 2.000 linhas (as mais novas); passou,
 cabeçalho `x-planilha-cortada: sim`. 429 acima de 6/min.
+
+### GET /api/chat-do-site/[id]/instalacao
+
+Panel only (`lojaDoChatNoPainel(req, "ler")`: owner, admin, operator; seller gets the module map 403). Read-only.
+
+- 200 `RespostaDaInstalacao` (`lib/chat/instalar.ts`), `cache-control: no-store`:
+  - `sites: { dominio: string; ultimaConversa: string | null }[]` — one per `allowed_domains` entry, in order; `ultimaConversa` is the `created_at` of the newest `chat_sessions` row of this chat whose `embed_origin` is the site with or without `www.`.
+  - `campanhasComPixel: { id: string; nome: string }[]` — store campaigns with Meta pixel and CAPI token.
+  - `links: { id: string; campanhaId: string; nome: string; mandaLeadNoLink: boolean }[]` — campaign master links (`/r/<campaign slug>`); `mandaLeadNoLink` = the link click already fires Lead.
+- 404 `{ error: "Chat não encontrado." }` — id of another store, unknown or malformed (checked before any other read).
+- 403 `{ error, code: "chat_disabled" }` — module off.
