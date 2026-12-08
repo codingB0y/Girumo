@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { getPathMatch } from "next/dist/shared/lib/router/utils/path-match";
+import { PUBLIC_SITE_HOST } from "@/lib/domain-redirects";
 import { buildCsp, cspDoChat, generateNonce, nonceAttribute, surfaceForPath } from "./csp";
 
 /**
@@ -387,4 +388,13 @@ test("cache dos arquivos do widget: carregador 10 min, conversa um ano, cada um 
       assert.equal(casa(p), p === arquivo, `${arquivo} x ${p}`);
     }
   }
+});
+
+test("a CSP estática do painel deixa embutir o www (prévia do Chat do site) e não muda o resto", () => {
+  // A primeira CSP do arquivo é a de `securityHeaders` (painel e resto do app).
+  const csp = /key:\s*"Content-Security-Policy",\s*value:\s*\[([\s\S]*?)\]\.join/.exec(NEXT_CONFIG)?.[1] ?? "";
+  assert.match(csp, /`frame-src 'self' https:\/\/\$\{PUBLIC_SITE_HOST\} https:\/\/js\.stripe\.com https:\/\/hooks\.stripe\.com https:\/\/player\.vimeo\.com`/);
+  assert.match(NEXT_CONFIG, /import \{[^}]*\bPUBLIC_SITE_HOST\b[^}]*\} from "\.\/src\/lib\/domain-redirects"/);
+  assert.equal(PUBLIC_SITE_HOST, "www.girumo.com.br");
+  assert.match(NEXT_CONFIG, /\{ key: "X-Frame-Options", value: "DENY" \}/);
 });
