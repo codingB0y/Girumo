@@ -418,6 +418,15 @@ contato do Bling). Na tela só entrou a etiqueta `casou pelo e-mail` na linha do
 casaram pelo e-mail" no funil, é só ler o campo. A tela de integração do site (`situacao-do-cadastro.ts`,
 "Comprou") continua só pelo telefone.
 
+## HANDOFF → Frontend+UI: chat do site, o carregador (PR 6 da série)
+
+`/chat/w.js` é o carregador de verdade (`src/lib/chat/widget/carregador.ts`, mais `origem.ts`, `quadro.ts`, `pixel.ts`). O que os próximos precisam saber:
+- **PR 9 (Instalar):** a linha é `<script async src="https://www.girumo.com.br/chat/w.js" data-girumo-chat="<publicId>"></script>` (`getPublicSiteUrl()`). Opções que a tela pode mostrar: `data-girumo-chat-balao="nao"` no script; botão com `data-girumo-chat-abrir` e `data-girumo-chat-contexto="…"`; bloco `<div data-girumo-chat-inline data-altura="640"></div>` (320 a 2000); `window.GirumoChat.abrir("contexto")` e `.fechar()`. Para GTM: evento `girumo:lead` no `document` (`detail: { evento, etiqueta, codigo }`) e `dataLayer` `{ event: "girumo_lead", girumo_evento, girumo_etiqueta, girumo_codigo }`.
+- **PR 9 (prévia):** a prévia não usa o carregador; se quiser o balão, manda o `ola` como o carregador manda (ver `receber` em `carregador.ts`).
+- **PR 10 (prova):** a tabela "Para a prova do PR 10" da Task 6 do plano do PR 6.
+- Site fora da lista: o iframe fica `0 × 0` invisível e sai em 15 s. Nada aparece e nada é gravado.
+- O link do WhatsApp/grupo só navega a página de cima se for `https:` sem usuário/senha (e `deep` só `whatsapp://send?`); o host é livre porque o link do grupo pode estar no domínio próprio da loja.
+
 ## HANDOFF → Frontend+UI: chat do site, a conversa (PR 5 da série)
 
 `/chat/c.js` e `/chat/c.css` têm a conversa de verdade (`src/lib/chat/widget/`). O que o carregador (PR 6) precisa saber:
