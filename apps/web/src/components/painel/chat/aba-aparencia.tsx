@@ -102,6 +102,33 @@ function Caixa({ marcada, aoMudar, children, ajuda }: { marcada: boolean; aoMuda
 }
 
 /** Aba Aparência (PR 9): quem fala, cores e letra, balão, o depois do lead e a prévia de verdade. */
+/** Texto livre enquanto digita; só limita e envia quando o número é válido, e acerta no blur. */
+function CampoDeSegundos({ valor, aoMudar }: { valor: number; aoMudar: (n: number) => void }) {
+  const { abrirSozinhoMin: min, abrirSozinhoMax: max } = LIMITES_DA_APARENCIA;
+  const [texto, setTexto] = useState<string | null>(null);
+  const limitar = (n: number) => Math.min(max, Math.max(min, Math.round(n)));
+  return (
+    <input
+      type="number"
+      inputMode="numeric"
+      min={min}
+      max={max}
+      value={texto ?? String(valor)}
+      onChange={(e) => {
+        setTexto(e.target.value);
+        const n = Number(e.target.value);
+        if (e.target.value !== "" && Number.isFinite(n) && n >= min && n <= max) aoMudar(Math.round(n));
+      }}
+      onBlur={(e) => {
+        const n = Number(e.target.value);
+        aoMudar(limitar(e.target.value === "" || !Number.isFinite(n) ? valor : n));
+        setTexto(null);
+      }}
+      className={cn(CAMPO, "font-data")}
+    />
+  );
+}
+
 export function AbaAparencia({ editor }: PropsDaAba) {
   const toast = useToast();
   const arquivo = useRef<HTMLInputElement>(null);
@@ -291,19 +318,7 @@ export function AbaAparencia({ editor }: PropsDaAba) {
           {segundos !== null && (
             <label className="ml-8 grid max-w-[12rem] gap-1.5">
               <span className={ROTULO}>Segundos na página antes de abrir</span>
-              <input
-                type="number"
-                inputMode="numeric"
-                min={LIMITES_DA_APARENCIA.abrirSozinhoMin}
-                max={LIMITES_DA_APARENCIA.abrirSozinhoMax}
-                value={segundos}
-                onChange={(e) => {
-                  const n = Math.round(Number(e.target.value));
-                  const limitado = Math.min(LIMITES_DA_APARENCIA.abrirSozinhoMax, Math.max(LIMITES_DA_APARENCIA.abrirSozinhoMin, n || 0));
-                  mudarBalao({ abrirSozinhoSeg: limitado });
-                }}
-                className={cn(CAMPO, "font-data")}
-              />
+              <CampoDeSegundos valor={segundos} aoMudar={(n) => mudarBalao({ abrirSozinhoSeg: n })} />
             </label>
           )}
           <Caixa marcada={a.balao.telaCheiaNoCelular} aoMudar={(v) => mudarBalao({ telaCheiaNoCelular: v })}>
