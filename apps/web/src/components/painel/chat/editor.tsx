@@ -16,6 +16,7 @@ import { AbaConversas } from "./aba-conversas";
 import { AbaInstalar } from "./aba-instalar";
 import { AbaRoteiro } from "./aba-roteiro";
 import { BarraDeAbas, type PropsDaAba } from "./abas";
+import { BotoesDePublicar } from "./publicar";
 import { useEditorDoChat, type EditorDoChat } from "./use-editor-do-chat";
 
 const FOCO = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt-500";
@@ -71,7 +72,7 @@ function ChipDaSituacao({ situacao }: { situacao: keyof typeof ROTULO_DA_SITUACA
   );
 }
 
-/** Salvar, pausar, apagar. O PR 8 acrescenta aqui "Testar conversa" e "Publicar alterações". */
+/** Salvar, testar, publicar, pausar, apagar. */
 function AcoesDoChat({ editor, aoExcluir }: { editor: EditorDoChat; aoExcluir: () => void }) {
   const salvo = editor.salvo;
   if (!salvo) return null;
@@ -91,6 +92,7 @@ function AcoesDoChat({ editor, aoExcluir }: { editor: EditorDoChat; aoExcluir: (
           </button>
         </>
       )}
+      <BotoesDePublicar editor={editor} />
       {salvo.versaoPublicada !== null ? (
         <button type="button" onClick={() => void editor.alternarPausa()} disabled={editor.salvando} className={SECUNDARIO}>
           {salvo.situacao === "paused" ? "Retomar" : "Pausar"}

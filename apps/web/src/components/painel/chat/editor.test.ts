@@ -110,3 +110,17 @@ test("estados de carga: esqueleto, erro, desligado e não encontrado", () => {
   assert.match(sumiu, /Chat não encontrado\./);
   assert.match(sumiu, /href="\/painel\/chat-do-site"/);
 });
+
+test("Testar conversa e Publicar alterações; pendência de erro desliga o Publicar", () => {
+  const ok = tela(editor());
+  assert.match(ok, />Testar conversa<\/button>/);
+  assert.match(ok, /<button[^>]*>Publicar alterações<\/button>/);
+  assert.doesNotMatch(ok, /<button[^>]*disabled=""[^>]*>Publicar alterações<\/button>/);
+  assert.doesNotMatch(ok, /Falta resolver/);
+
+  const semNumero = { ...CHAT, ajustes: { ...AJUSTES_PADRAO, destino: { tipo: "whatsapp" as const, numero: "" } } };
+  const barrado = tela(editor({ salvo: semNumero, edicao: edicaoDe(semNumero) }));
+  assert.match(barrado, /<button[^>]*disabled=""[^>]*>Publicar alterações<\/button>/);
+  assert.match(barrado, /Falta resolver 1 pendência/);
+  assert.match(barrado, />Testar conversa<\/button>/);
+});
