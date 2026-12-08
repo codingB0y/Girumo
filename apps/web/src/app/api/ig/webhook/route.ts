@@ -1,4 +1,5 @@
 import { after } from "next/server";
+import { mensagensDaConversa } from "@/lib/ig/conversas/mensagens-da-conversa";
 import { tratarEvento, type Ambiente, type Desfecho } from "@/lib/ig/engine/handle-event";
 import { linkDoConvite, novoRef } from "@/lib/ig/engine/link";
 import { midiaDoFluxo } from "@/lib/ig/midia-do-fluxo";
@@ -7,6 +8,7 @@ import { assinaturaConfere } from "@/lib/ig/transport/signature";
 import { createZernioTransport } from "@/lib/ig/transport/zernio";
 import { comAckAdiantado } from "@/lib/ig/webhook/ack";
 import { lerEvento } from "@/lib/ig/webhook/events";
+import { createZernioInbox } from "@/lib/ig/zernio-inbox";
 import { getAccountByProviderId, setAccountStatus } from "@/lib/stores/ig-accounts";
 import { getConversationByIgUserId, recordConversationEvent, touchConversation, updateConversation } from "@/lib/stores/ig-conversations";
 import { applyContact, getContactByIgUserId } from "@/lib/stores/ig-contacts";
@@ -36,6 +38,7 @@ function ambiente(soltarAck: () => void, segurarAteTerminar: Ambiente["segurarAt
     soltarAck,
     contatos: { ler: getContactByIgUserId, aplicar: applyContact },
     conversas: { ler: getConversationByIgUserId, tocar: touchConversation, evento: recordConversationEvent },
+    mensagens: (accountId, conversationId) => mensagensDaConversa(createZernioInbox({ apiKey: zernioApiKey() }), accountId, conversationId),
     atualizarConversa: updateConversation,
     segurarAteTerminar,
   };

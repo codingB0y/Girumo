@@ -304,6 +304,17 @@ test("sync: pula quem a loja apagou (marcador) e quem já está no índice; não
   assert.deepEqual(toques.map((t) => (t.corpo as Record<string, unknown>).p_ig_user_id), ["p2"]);
 });
 
+test("sync: quem já tem conversa nesta conta com outro id da Zernio não entra de novo; de conta antiga, entra", async () => {
+  e.donoDaConversa = "loja-sync-7";
+  e.zernio = zernioComConversas(3);
+  e.pessoasNoIndice.set("p0", { ig_account_id: "conta-1" });
+  e.pessoasNoIndice.set("p1", { ig_account_id: "conta-antiga" });
+  const corpo = await (await SYNC(amb.pedir("POST", "/api/ig/conversations/sync", undefined, "loja-sync-7"))).json();
+  assert.deepEqual(corpo, { criadas: 2, existentes: 1, puladas: 0, parcial: false });
+  const toques = amb.chamadas.filter((c) => c.url.pathname === "/rest/v1/rpc/ig_conversation_touch");
+  assert.deepEqual(toques.map((t) => (t.corpo as Record<string, unknown>).p_ig_user_id).sort(), ["p1", "p2"]);
+});
+
 test("sync: segunda varredura em menos de 2 minutos da mesma loja é 429; outra loja passa", async () => {
   e.donoDaConversa = "loja-sync-3";
   e.zernio = zernioComConversas(0);
