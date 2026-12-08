@@ -8,13 +8,15 @@
  * derrubam a mensagem. O carregador navega a página do cliente com `https` e `deep`: por isso só
  * passam `https://…` e `whatsapp://send?…`.
  */
-import type { OrigemDaVisita } from "../tipos";
+import type { Aparencia, OrigemDaVisita } from "../tipos";
 
 export type DoCarregador =
   | { girumoChat: 1; tipo: "ola"; origem: OrigemDaVisita; celular: boolean; inline: boolean; largura: number }
   | { girumoChat: 1; tipo: "abrir"; contexto: string | null }
   | { girumoChat: 1; tipo: "fechar" }
-  | { girumoChat: 1; tipo: "pixel"; lead: boolean }; // o fbq existia e foi chamado
+  | { girumoChat: 1; tipo: "pixel"; lead: boolean } // o fbq existia e foi chamado
+  // Só do painel, só no documento de teste (prévia da aba Aparência, PR 9).
+  | { girumoChat: 1; tipo: "aparencia"; aparencia: Aparencia };
 
 export type DaConversa =
   | { girumoChat: 1; tipo: "pronto" }
@@ -39,7 +41,35 @@ export const LIMITES_DA_MENSAGEM = {
   lado: 10_000,
 } as const;
 
+/**
+ * Tetos da aparência que a prévia manda. São os `LIMITES_DA_APARENCIA` de `lib/chat/schema.ts`,
+ * repetidos porque o schema traz o zod (o teste trava os dois iguais).
+ */
+export const TETOS_DA_APARENCIA = {
+  nome: 60,
+  linha: 60,
+  textoDoBalao: 40,
+  url: 500,
+  abrirSozinhoMin: 3,
+  abrirSozinhoMax: 120,
+} as const;
+
+/**
+ * De onde a prévia do painel fala com o documento de teste: `https://${APP_HOST}` de
+ * `lib/domain-redirects.ts`, repetido aqui porque o pacote não importa de fora de `lib/chat`
+ * (o teste trava os dois iguais).
+ */
+export const ORIGEM_DO_PAINEL = "https://app.girumo.com.br";
+
+/** A origem da mensagem é o painel? Em dev e nos previews o painel e o chat moram na mesma origem. */
+export function origemDoPainel(origem: string, propria: string): boolean {
+  return origem === ORIGEM_DO_PAINEL || (origem !== "null" && origem === propria);
+}
+
 const L = LIMITES_DA_MENSAGEM;
+const T = TETOS_DA_APARENCIA;
+const LETRAS = ["sistema", "lexend", "manrope", "jost"] as const;
+const COR_RE = /^#[0-9a-fA-F]{6}$/;
 const MODOS = ["oculto", "balao", "painel", "tela", "inline"] as const;
 const LADOS = ["direita", "esquerda"] as const;
 
@@ -94,6 +124,45 @@ export function origemLimpa(bruto: unknown): OrigemDaVisita {
   };
 }
 
+/** Texto inteiro (vazio vale) dentro do teto, ou `undefined`. */
+function textoAte(v: unknown, max: number): string | undefined {
+  return typeof v === "string" && v.length <= max ? v : undefined;
+}
+
+/**
+ * A aparência que a prévia do painel manda, conferida campo a campo como o `aparenciaSchema` do
+ * PR 2, sem padrão: qualquer campo torto derruba a mensagem inteira (`null`). Objeto novo.
+ */
+export function aparenciaLimpa(bruto: unknown): Aparencia | null {
+  const a = objeto(bruto);
+  const c = a && objeto(a.cores);
+  const b = a && objeto(a.balao);
+  if (!a || !c || !b) return null;
+  const nome = textoAte(a.nome, T.nome);
+  const linha = textoAte(a.linha, T.linha);
+  const foto = a.foto === null ? null : textoAte(a.foto, T.url);
+  const texto = textoAte(b.texto, T.textoDoBalao);
+  const letra = umDe(a.letra, LETRAS);
+  const lado = umDe(b.lado, LADOS);
+  const seg = b.abrirSozinhoSeg;
+  const segundos =
+    seg === null || (typeof seg === "number" && seg % 1 === 0 && seg >= T.abrirSozinhoMin && seg <= T.abrirSozinhoMax);
+  const cores = [c.topo, c.botoes, c.respostas];
+  if (nome === undefined || linha === undefined || foto === undefined || texto === undefined || !letra || !lado) return null;
+  if (!segundos || typeof b.ligado !== "boolean" || typeof b.telaCheiaNoCelular !== "boolean") return null;
+  if (!cores.every((cor) => typeof cor === "string" && COR_RE.test(cor))) return null;
+  // A foto vira `src` de imagem na conversa: só https.
+  if (foto !== null && foto.indexOf("https://") !== 0) return null;
+  return {
+    nome,
+    linha,
+    foto,
+    cores: { topo: c.topo as string, botoes: c.botoes as string, respostas: c.respostas as string },
+    letra,
+    balao: { ligado: b.ligado, texto, lado, abrirSozinhoSeg: seg as number | null, telaCheiaNoCelular: b.telaCheiaNoCelular },
+  };
+}
+
 /** O que a conversa aceita do carregador. */
 export function lerDoCarregador(dado: unknown): DoCarregador | null {
   const m = objeto(dado);
@@ -106,6 +175,10 @@ export function lerDoCarregador(dado: unknown): DoCarregador | null {
   if (m.tipo === "abrir") return { girumoChat: 1, tipo: "abrir", contexto: cortado(m.contexto, L.contexto) };
   if (m.tipo === "fechar") return { girumoChat: 1, tipo: "fechar" };
   if (m.tipo === "pixel") return typeof m.lead === "boolean" ? { girumoChat: 1, tipo: "pixel", lead: m.lead } : null;
+  if (m.tipo === "aparencia") {
+    const aparencia = aparenciaLimpa(m.aparencia);
+    return aparencia ? { girumoChat: 1, tipo: "aparencia", aparencia } : null;
+  }
   return null;
 }
 
