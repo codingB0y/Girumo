@@ -648,3 +648,38 @@ Tipos em `lib/chat/publicar.ts`.
   de 30 min (PR 3), que **não se renova**: o documento `/chat/<id>` devolve o mesmo token (PR 4, desvio 13), então
   os 30 min valem para a conversa de teste inteira. Abre o rascunho salvo; nada é gravado. `429` acima de 30/min
   por loja.
+
+## Chat do site — conversas (PR 10) — 2026-12-08
+
+Rotas do painel, atrás de `lojaDoChatNoPainel(req, "ler")` (`lib/chat/painel-api.ts`): sessão do painel, a vendedora
+leva o 403 do mapa, loja sem `chat_enabled` leva `403 { error, code: "chat_disabled" }`. Id fora do formato ou chat
+de outra loja → `404 { error: "Chat não encontrado." }`, antes de ler qualquer conversa. Respostas `no-store`. Tipos em
+`lib/chat/conversas.ts`. Nome e número só de conversa `qualificado`; desqualificada e largada nunca trazem contato.
+
+`GET /api/chat-do-site` (PR 7) — `numeros` passa a vir preenchido nos chats já publicados:
+`{ conversas, qualificados, ultimaConversa }` dos últimos 7 dias (contando hoje, em Brasília); `ultimaConversa` é a
+mais recente de sempre. Rascunho nunca publicado, ou falha na leitura dos números: `null`.
+
+`POST /api/chat-do-site/[id]/conversas` — corpo (todas opcionais, chave a mais → `400 { error: "Filtro inválido." }`,
+até 4.096 caracteres):
+`{ periodo: "hoje"|"7d"|"30d"|"90d" = "7d", situacao: "qualificado"|"desqualificado"|"largou" = "qualificado",
+etiqueta: string|null, anuncio: { campanha, conjunto, anuncio: string|null } | null, pedido: "todos"|"com"|"sem",
+cursor: { em: <created_at>, id: <uuid> } | null }`. `etiqueta` e `pedido` só valem com `qualificado`. "Largou" =
+`aberta` sem mudança há mais de 30 min. → `200 RespostaDasConversas`:
+`{ contadores: { qualificados, desqualificados, largaram } | null, opcoes: { etiquetas, anuncios } | null,
+linhas: LinhaDaConversa[], cursor: CursorDasConversas | null, atualizadoEm }`. Com `cursor` no corpo, `contadores` e
+`opcoes` vêm `null`. `linhas[].lead` = `{ nome: "Ana E.", telefone: "(11) 9••••-0000" }` ou `null`; `pedido` =
+`{ valor: "R$ 2.310", quando: "pedido no dia seguinte" }` ou `null`. A página pode ter mais ou menos de 50 linhas com
+o filtro de pedido; acabou quando `cursor` é `null`. 429 acima de 60/min por loja.
+
+`GET /api/chat-do-site/[id]/conversas/[sessao]` → `200 { conversa: DetalheDaConversa }`: `lead` (com o número
+inteiro e `chamar` = `https://wa.me/<dígitos>`) e `email` (`"deu"` | `"pulou"`; o texto não existe no banco) só na
+qualificada; `respostas` pelo `label` do roteiro da versão da sessão; `origem` com o caminho da página de entrada (sem
+query) e `cliqueDoMeta`; `linhaDoTempo`; `pedido`. Sessão inexistente ou de outro chat → `404 { error: "Conversa não
+encontrada." }`. 429 acima de 120/min.
+
+`POST /api/chat-do-site/[id]/conversas/planilha` — mesmo corpo (`situacao` e `cursor` ignorados) → `200 text/csv;
+charset=utf-8`, `content-disposition: attachment; filename="conversas-do-chat-<AAAA-MM-DD>.csv"`. Só qualificados;
+UTF-8 com BOM, `;`, CRLF; colunas `Quando;Nome;WhatsApp;E-mail;Etiqueta;Campanha;Conjunto;Anúncio;Pedido no
+Bling;Dias até o pedido;Respostas`; célula que começa com `= + - @` ganha `'`. Até 2.000 linhas (as mais novas); passou,
+cabeçalho `x-planilha-cortada: sim`. 429 acima de 6/min.

@@ -1,6 +1,7 @@
 // apps/web/src/app/api/chat-do-site/route.ts
 import { z } from "zod";
 
+import { desdeDoPeriodo } from "@/lib/chat/conversas";
 import { MODELOS } from "@/lib/chat/modelos";
 import {
   MAX_CHATS_POR_LOJA,
@@ -13,17 +14,29 @@ import {
 import { falhou, limiteDaLoja, lojaDoChatNoPainel, recusa, resposta } from "@/lib/chat/painel-api";
 import { TEXTO_DO_PATCH } from "@/lib/chat/painel-patch";
 import type { ChatFlow } from "@/lib/chat/tipos";
+import { numerosDosChats } from "@/lib/stores/chat-conversas";
 import { contarChats, criarChat, listarChats } from "@/lib/stores/chat-flows";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** GET /api/chat-do-site — "Seus chats" (PR 7). `numeros` vem `null` até o PR 10. */
+/** GET /api/chat-do-site — "Seus chats" (PR 7), com os números dos últimos 7 dias dos chats já publicados (PR 10). */
 export async function GET(req: Request): Promise<Response> {
   const loja = await lojaDoChatNoPainel(req, "ler");
   if (loja instanceof Response) return loja;
   try {
-    return resposta({ chats: await listarChats(loja.tenantId) } satisfies RespostaDaListaDeChats, 200);
+    const chats = await listarChats(loja.tenantId);
+    const publicados = chats.filter((c) => c.versaoPublicada !== null).map((c) => c.id);
+    // Os números nunca derrubam a lista: sem eles a tela mostra "—", como antes do PR 10.
+    const numeros =
+      publicados.length === 0
+        ? null
+        : await numerosDosChats(loja.tenantId, publicados, desdeDoPeriodo("7d", new Date())).catch((e: unknown) => {
+            console.error(`[api/chat-do-site GET] ${loja.tenantId}: números: ${(e as Error).message}`);
+            return null;
+          });
+    const corpo: RespostaDaListaDeChats = { chats: chats.map((c) => ({ ...c, numeros: numeros?.get(c.id) ?? null })) };
+    return resposta(corpo, 200);
   } catch (e) {
     return falhou("api/chat-do-site GET", loja.tenantId, e, "Não deu pra carregar os chats.");
   }
