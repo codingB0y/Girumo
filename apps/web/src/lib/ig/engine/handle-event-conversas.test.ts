@@ -304,3 +304,17 @@ test("direct de quem veio pelo Atualizar usa a conversa que já existe, mesmo co
   await tratarEvento(direct, doAviso.amb);
   assert.equal(doAviso.indice.toques[0].zernioConversationId, "conv-1", "conta reconectada: o id novo do aviso vale");
 });
+
+test("foto e, logo depois, texto: a foto não trava o fluxo de qualquer mensagem", async () => {
+  const inicial = { ig_user_id: "u1", last_message_at: "2026-10-06T11:59:57Z", last_direction: "in" as const, last_preview: null };
+  const foto = { direction: "incoming" as const, createdAt: "2026-10-06T11:59:57Z", message: null, attachments: [{ type: "image" }] };
+  const a = ambiente({ fluxos: deQualquer, conversas: { inicial }, mensagens: async () => [foto] });
+  assert.equal((await tratarEvento(semFluxo, a.amb)).kind, "handled");
+  const jaEscreveu = ambiente({ fluxos: deQualquer, conversas: { inicial }, mensagens: async () => [foto, { ...foto, createdAt: "2026-10-06T11:00:00Z", message: "oi", attachments: [] }] });
+  assert.deepEqual(await tratarEvento(semFluxo, jaEscreveu.amb), { kind: "ignored", reason: "conversa em andamento" });
+  assert.equal(jaEscreveu.chamadas.length, 0);
+  let leituras = 0;
+  const comTexto = ambiente({ fluxos: deQualquer, conversas: { inicial: { ...inicial, last_preview: "oi" } }, mensagens: async () => { leituras++; return []; } });
+  assert.deepEqual(await tratarEvento(semFluxo, comTexto.amb), { kind: "ignored", reason: "conversa em andamento" });
+  assert.equal(leituras, 0, "com texto, nem lê na Zernio");
+});

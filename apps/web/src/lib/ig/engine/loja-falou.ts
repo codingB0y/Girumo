@@ -18,6 +18,18 @@ export function textosDosFluxos(fluxos: readonly FluxoNoAr[]): Set<string> {
 const doRobo = (mensagem: string, textos: ReadonlySet<string>) => textos.has(mensagem.trim()) || textos.has(mensagem.replace(/\s*https?:\/\/\S+\s*$/, "").trim());
 
 /**
+ * Nas 24 h antes desta mensagem ela só mandou coisa sem texto (foto, vídeo, post, marcação) e o robô não falou? O direct
+ * sem texto não abre fluxo, então ela ainda não foi atendida: a foto mandada antes do "oi" não é conversa em andamento.
+ */
+export function soMandouMidia(mensagens: readonly MensagemDaConversa[], i: { escreveuMs: number; textosDoRobo: ReadonlySet<string> }): boolean {
+  return !mensagens.some((m) => {
+    const em = Date.parse(m.createdAt);
+    if (!(em < i.escreveuMs && em >= i.escreveuMs - UM_DIA_MS) || !m.message?.trim()) return false;
+    return m.direction === "incoming" || doRobo(m.message, i.textosDoRobo);
+  });
+}
+
+/**
  * Alguém da loja escreveu para ela de 24 h antes desta mensagem até agora? O que sai pelo app do Instagram não chega por
  * webhook, então o índice não sabe. Só conta gente: cartão com botões, texto de bloco e resposta automática ficam de fora.
  */
