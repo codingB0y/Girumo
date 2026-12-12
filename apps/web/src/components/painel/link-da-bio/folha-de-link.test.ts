@@ -52,9 +52,9 @@ function html(over: Partial<PropsDoConteudoDaFolha>): string {
   return renderToStaticMarkup(createElement(ConteudoDaFolha, props));
 }
 
-test("Adicionar link: os seis atalhos, cada um com nome, descrição e id de foco", () => {
+test("Adicionar link: os atalhos, cada um com nome, descrição e id de foco", () => {
   const h = html({});
-  for (const id of ["whatsapp", "grupo", "catalogo", "endereco", "canal", "outro"]) {
+  for (const id of ["whatsapp", "grupo", "catalogo", "endereco", "video", "canal", "outro"]) {
     assert.match(h, new RegExp(`id="bio-atalho-${id}"`));
   }
   assert.match(h, /<ul aria-label="Tipos de link"/);
@@ -149,6 +149,16 @@ test("Como chegar: foto da fachada opcional, com Escolher", () => {
   assert.match(h, />Foto da fachada \(opcional\)</);
   assert.match(h, /id="bio-link-foto" aria-label="Escolher foto da fachada" aria-describedby="bio-link-foto-ajuda"/);
   assert.doesNotMatch(h, /Fotos no botão/);
+});
+
+test("vídeo: opcional no Como chegar (inclusive em link salvo antes do campo existir) e obrigatório no botão de vídeo", () => {
+  const antigo: Record<string, unknown> = { ...linkDoAtalho("endereco", { id: ID, campanhas: [] }) };
+  delete antigo.video;
+  assert.match(html({ rascunho: antigo as LinkBio }), /<label for="bio-link-video"[^>]*>Vídeo do caminho \(opcional\)<\/label>/);
+  const botao = html({ rascunho: linkDoAtalho("video", { id: ID, campanhas: [] }), erros: { video: "Cole um link do YouTube." } });
+  assert.match(botao, /<label for="bio-link-video"[^>]*>Link do vídeo<\/label>/);
+  assert.match(botao, /<p id="bio-link-video-erro"[^>]*>Cole um link do YouTube\.<\/p>/);
+  assert.doesNotMatch(botao, /Botão em destaque/);
 });
 
 test("erro de foto do salvar aparece junto do campo de fotos e da fachada", () => {

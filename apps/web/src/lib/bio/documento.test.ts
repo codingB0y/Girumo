@@ -54,7 +54,7 @@ test("listas fechadas do contrato (spec §9)", () => {
     romaneio: ["kraft", "caneta", "nota", "azul"],
     classico: ["claro", "escuro", "lavanda", "azul"],
   });
-  assert.equal(ICONES.length, 13);
+  assert.equal(ICONES.length, 15);
   assert.ok(ICONES.includes("caminhao") && ICONES.includes("link"));
 });
 

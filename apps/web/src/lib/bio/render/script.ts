@@ -40,6 +40,13 @@ function noToque(pixel: string, ga4: string): string {
   return meta || google ? `;if(k&&(a.tagName!=="SUMMARY"||!a.parentNode.open)){${meta}${google}}` : "";
 }
 
+/**
+ * Fechar o `<details>` esconde o vídeo mas não para o som: pausa o arquivo e recarrega o player
+ * (YouTube/Vimeo não pausam sem a API deles). O `toggle` não borbulha, por isso a captura.
+ */
+const PARA_O_VIDEO =
+  ';d.addEventListener("toggle",function(e){var t=e.target,v;if(t.open||!t.querySelector)return;if((v=t.querySelector("video")))v.pause();if((v=t.querySelector("iframe")))v.src=v.src},!0)';
+
 /** `toque` e `fim` vazios = o JS de antes do PR 7, byte a byte (o JS é ES5 e sem "<": nunca fecha o <script>). */
 function montar(toque: string, fim: string): string {
   return [
@@ -69,10 +76,10 @@ function montar(toque: string, fim: string): string {
   ].join("");
 }
 
-export function scriptDaPagina(o: { rastreio: { metaPixelId: string; ga4Id: string } | null }): string {
+export function scriptDaPagina(o: { rastreio: { metaPixelId: string; ga4Id: string } | null; video?: boolean }): string {
   const r = o.rastreio;
   // typeof: o RegExp.test converte array/número em string e deixaria passar um valor que não é texto.
   const pixel = r && typeof r.metaPixelId === "string" && ID_PIXEL.test(r.metaPixelId) ? r.metaPixelId : "";
   const ga4 = r && typeof r.ga4Id === "string" && ID_GA4.test(r.ga4Id) ? r.ga4Id : "";
-  return montar(noToque(pixel, ga4), aoAbrir(pixel, ga4));
+  return montar(noToque(pixel, ga4), `${o.video ? PARA_O_VIDEO : ""}${aoAbrir(pixel, ga4)}`);
 }

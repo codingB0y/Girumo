@@ -183,7 +183,7 @@ test("o link da bio é superfície com nonce própria; prefixo parecido não ent
   }
 });
 
-test("CSP do link da bio: o nonce e só os hosts da Meta e do GA, fixos (spec link-da-bio §6, PR 7)", () => {
+test("CSP do link da bio: o nonce só os hosts da Meta e do GA, fixos, e os dois players de vídeo (spec link-da-bio §6, PR 7)", () => {
   const nonce = generateNonce();
   const csp = buildCsp("bio", nonce, false);
   assert.deepEqual(csp.split("; "), [
@@ -192,6 +192,8 @@ test("CSP do link da bio: o nonce e só os hosts da Meta e do GA, fixos (spec li
     `style-src 'self' 'nonce-${nonce}'`,
     "img-src 'self' data: https://www.facebook.com https://*.google-analytics.com https://*.googletagmanager.com",
     "font-src 'self'",
+    "media-src https:",
+    "frame-src https://www.youtube-nocookie.com https://player.vimeo.com",
     "connect-src 'self' https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com",
     "object-src 'none'",
     "base-uri 'none'",

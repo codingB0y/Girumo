@@ -122,6 +122,9 @@ export function buildCsp(surface: NonceSurface, nonce: string, isDev: boolean): 
       `style-src 'self' 'nonce-${nonce}'`,
       "img-src 'self' data: https://www.facebook.com https://*.google-analytics.com https://*.googletagmanager.com",
       "font-src 'self'",
+      // Vídeo por link: o arquivo mora no site da loja (host qualquer, só https) e o player é um dos dois do lerVideo.
+      "media-src https:",
+      "frame-src https://www.youtube-nocookie.com https://player.vimeo.com",
       "connect-src 'self' https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com",
       "object-src 'none'",
       "base-uri 'none'",
