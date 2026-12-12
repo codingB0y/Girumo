@@ -5,8 +5,11 @@ import { ZernioError, type ConversationMessageInput, type EnvioFeito, type Media
 const BASE_URL = "https://zernio.com/api";
 /** A Zernio espera nosso 2xx em 5 s; o envio dela tem que caber antes disso. */
 const TIMEOUT_MS = 4_000;
-/** Foto e vídeo saem depois do ack: cabe o tempo de a Zernio baixar o arquivo (até 25 MB). */
-const TIMEOUT_DA_MIDIA_MS = 25_000;
+/**
+ * Foto e vídeo saem depois do ack: cabe o tempo de a Zernio baixar e o Instagram aceitar o arquivo (até 25 MB).
+ * Vídeo de 7 a 9 MB levou até 34 s em dezembro; desistir antes não cancela o envio, só põe a mensagem seguinte na frente dele.
+ */
+const TIMEOUT_DA_MIDIA_MS = 60_000;
 
 type Chamada = { method: "GET" | "POST" | "DELETE"; path: string; query?: Record<string, string>; body?: unknown; idempotencyKey?: string; timeoutMs?: number };
 

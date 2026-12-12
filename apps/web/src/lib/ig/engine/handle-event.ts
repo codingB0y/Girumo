@@ -8,7 +8,7 @@ import type { IgConversationRow } from "@/lib/stores/ig-conversations";
 import type { AccountStatus, IgAccountComLoja } from "@/lib/stores/ig-accounts";
 import type { NovoRun, RunPatch, RunRow, SourceKind } from "@/lib/stores/ig-runs";
 import { advance, EsperaIncerta, type Deps, type Resultado, type RunState } from "./advance";
-import { lojaFalou, textosDosFluxos, type MensagemDaConversa } from "./loja-falou";
+import { lojaFalou, soMandouMidia, textosDosFluxos, type MensagemDaConversa } from "./loja-falou";
 import { contatoDaPessoa, registrarFalhaDaFicha, type Contato, type Contatos, type Ficha } from "./ficha";
 import { decidirRetomada, diagnosticoDaRetomada, saidaDeReserva } from "./resposta";
 import { escolherFluxo, type FluxoNoAr, type Origem } from "./select-flow";
@@ -290,10 +290,15 @@ async function processar(ev: EventoZernio, amb: Ambiente, ctx: Contexto): Promis
   } else {
     // Qualquer mensagem não atropela atendimento: só abre com a conversa parada há 24 h (ou nova).
     // ponytail: se a 1ª tentativa caiu depois de gravar o índice, o reenvio vê a conversa "recente" e não abre; a pessoa fica em Aguardando você.
-    if (escolha.qualquer && !conversaParada(conversaLida, conversa, agora)) return { kind: "ignored", reason: "conversa em andamento" };
+    const parada = !escolha.qualquer || conversaParada(conversaLida, conversa, agora);
+    // A última mensagem dela não tinha texto: a conferência na Zernio diz se foi só isso. Com texto, nem precisa ler.
+    if (!parada && !(conversa?.last_direction === "in" && !conversa.last_preview?.trim())) return { kind: "ignored", reason: "conversa em andamento" };
     // Antes da trava de 24 h: ela manda duas mensagens seguidas, e a segunda precisa enxergar o run da primeira.
     // ponytail: ler a trava e criar o run não é atômico; duas conferências que terminem no mesmo instante abrem dois. Índice único por pessoa se aparecer.
-    if (escolha.qualquer && ev.event === "message.received" && (await lojaNaConversa(ev, fluxos, amb, ctx))) return { kind: "ignored", reason: "loja na conversa" };
+    if (escolha.qualquer && ev.event === "message.received") {
+      const ocupada = await conversaOcupada(ev, fluxos, amb, ctx, parada);
+      if (ocupada) return { kind: "ignored", reason: ocupada };
+    }
     if (await amb.runs.entradaRecente(tenantId, escolha.flowId, entrada.igUserId, iso(agora.getTime() - UM_DIA_MS))) return { kind: "ignored", reason: "24h" };
     if ((await amb.runs.iniciadosDesde(tenantId, conta.id, iso(agora.getTime() - UMA_HORA_MS))) >= TETO_RUNS_POR_HORA) return { kind: "ignored", reason: "teto" };
     run = await amb.runs.criar(tenantId, {
@@ -350,20 +355,23 @@ async function processar(ev: EventoZernio, amb: Ambiente, ctx: Contexto): Promis
 }
 
 /**
- * A loja está falando com ela pelo app do Instagram? A leitura leva 1 s, mas a Zernio já passou de 60 s: o ack sai antes,
+ * Por que "qualquer mensagem" não pode abrir agora (`null` = pode): a loja está falando com ela pelo app do Instagram ou,
+ * quando o índice não dá a conversa como `parada`, ela já tinha escrito antes. A leitura leva 1 s, mas a Zernio já passou de 60 s: o ack sai antes,
  * senão ela reenviaria o evento no meio.
  * Falhou duas vezes: na dúvida o robô fica quieto, e a conversa aparece em Aguardando você.
  */
-async function lojaNaConversa(ev: MensagemRecebida, fluxos: readonly FluxoNoAr[], amb: Ambiente, ctx: Contexto): Promise<boolean> {
+async function conversaOcupada(ev: MensagemRecebida, fluxos: readonly FluxoNoAr[], amb: Ambiente, ctx: Contexto, parada: boolean): Promise<"loja na conversa" | "conversa em andamento" | null> {
   const ler = () => amb.mensagens(ev.account.accountId, ev.conversation.id);
   amb.soltarAck?.();
   ctx.ackSolto = true;
   try {
     const mensagens = await ler().catch(ler);
-    return lojaFalou(mensagens, { escreveuMs: ou(ev.message.sentAt, amb.now().getTime()), textosDoRobo: textosDosFluxos(fluxos) });
+    const ate = { escreveuMs: ou(ev.message.sentAt, amb.now().getTime()), textosDoRobo: textosDosFluxos(fluxos) };
+    if (lojaFalou(mensagens, ate)) return "loja na conversa";
+    return parada || soMandouMidia(mensagens, ate) ? null : "conversa em andamento";
   } catch (e) {
     console.error("[ig/motor] conferência da conversa falhou:", e instanceof ZernioError ? e.code : e instanceof Error ? e.name : typeof e);
-    return true;
+    return "loja na conversa";
   }
 }
 

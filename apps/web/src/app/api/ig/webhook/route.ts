@@ -18,8 +18,8 @@ import { getTenantSettings } from "@/lib/stores/tenant-settings";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-// O ack sai em segundos; o resto é para o run que segue mandando foto ou vídeo depois dele.
-export const maxDuration = 120;
+// O ack sai em segundos; o resto é para o run que segue mandando foto ou vídeo (até 60 s cada) depois dele.
+export const maxDuration = 300;
 
 const RETENCAO_DIAS = 90;
 
