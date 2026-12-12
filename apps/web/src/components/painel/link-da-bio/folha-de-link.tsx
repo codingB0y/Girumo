@@ -19,6 +19,7 @@ import {
   type IdDoAtalho,
 } from "@/lib/bio/editor";
 import type { CampanhaDoPainel } from "@/lib/bio/painel-api";
+import { MAX_URL_DO_VIDEO } from "@/lib/bio/video";
 import { cn } from "@/lib/utils";
 
 import { CampoDeFoto, CampoDeFotos } from "./campo-de-foto";
@@ -115,6 +116,23 @@ function CampoDeTexto({
         </p>
       )}
     </div>
+  );
+}
+
+const AJUDA_DO_VIDEO = "Cole o link do YouTube, do Vimeo ou do arquivo .mp4 no seu site. Link do Instagram não toca na página.";
+
+function CampoDeVideo({ rotulo, valor, erro, ajuda, aoMudar }: { rotulo: string; valor: string; erro?: string; ajuda: string; aoMudar: (campo: CampoDoLink, valor: string) => void }) {
+  return (
+    <CampoDeTexto
+      campo="video"
+      rotulo={rotulo}
+      valor={valor}
+      erro={erro}
+      ajuda={ajuda}
+      maxLength={MAX_URL_DO_VIDEO}
+      extra={{ inputMode: "url", autoComplete: "off", autoCapitalize: "none", spellCheck: false, placeholder: "youtube.com/shorts/…" }}
+      aoMudar={aoMudar}
+    />
   );
 }
 
@@ -381,11 +399,18 @@ function Formulario(p: PropsDoConteudoDaFolha & { rascunho: LinkBio }) {
             aoMudar={p.aoMudar}
           />
           <CampoDeTexto campo="horario" rotulo="Horário (opcional)" valor={r.horario} erro={e.horario} maxLength={120} aoMudar={p.aoMudar} />
+          <CampoDeVideo
+            rotulo="Vídeo do caminho (opcional)"
+            valor={r.video ?? ""}
+            erro={e.video}
+            ajuda={AJUDA_DO_VIDEO}
+            aoMudar={p.aoMudar}
+          />
           <CampoDeFoto
             id="bio-link-foto"
             rotulo="Foto da fachada (opcional)"
             nome="foto da fachada"
-            ajuda="Aparece quando a pessoa abre o Como chegar."
+            ajuda="Aparece quando a pessoa abre o Como chegar. Com vídeo .mp4, vira a capa dele."
             tipo="lp-media"
             formato="foto"
             valor={r.foto}
@@ -396,7 +421,8 @@ function Formulario(p: PropsDoConteudoDaFolha & { rascunho: LinkBio }) {
           <p className={AJUDA}>Na página, o botão abre ali mesmo com o endereço, o horário e o botão do Google Maps.</p>
         </>
       )}
-      {r.tipo !== "endereco" && (
+      {r.tipo === "video" && <CampoDeVideo rotulo="Link do vídeo" valor={r.video} erro={e.video} ajuda={AJUDA_DO_VIDEO} aoMudar={p.aoMudar} />}
+      {"destaque" in r && (
         <div className="flex items-center gap-3">
           <div className="grid min-w-0 flex-1 gap-0.5">
             <span className={ROTULO}>Botão em destaque</span>
@@ -505,7 +531,7 @@ export function FolhaDeLink({
         aoVoltar={voltar}
         aoMudar={mudar}
         aoIcone={(icone) => setRascunho((r) => (r ? { ...r, icone } : r))}
-        aoDestaque={() => setRascunho((r) => (r && r.tipo !== "endereco" ? { ...r, destaque: !r.destaque } : r))}
+        aoDestaque={() => setRascunho((r) => (r && "destaque" in r ? { ...r, destaque: !r.destaque } : r))}
         aoFotos={(fotos) => mudarFoto("fotos", (r) => (r.tipo === "link" ? { ...r, fotos } : r))}
         aoFoto={(foto) => mudarFoto("foto", (r) => (r.tipo === "endereco" ? { ...r, foto } : r))}
         enviando={enviando}

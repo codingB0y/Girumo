@@ -109,7 +109,7 @@ function etiquetaDoLink(v: LinkVisivel, c: ContextoRender): string {
   const sub = l.sub ? `<span class="et-sub">${escapeHtml(l.sub)}</span>` : "";
   const texto = `<span class="et-txt"><span class="et-rot">${escapeHtml(l.titulo)}</span>${sub}</span>`;
   const seta = icone("seta", "i et-seta");
-  if (l.tipo === "endereco") {
+  if (l.tipo === "endereco" || l.tipo === "video") {
     return detalhesDoEndereco(v, c, {
       prefixo: "et",
       classeDoResumo: "et-tag",

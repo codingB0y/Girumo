@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { lerVideo } from "@/lib/bio/video";
 import { normalizeWhatsappBR } from "@/lib/pages/phone";
 
 /**
@@ -21,7 +22,7 @@ export const PALETAS = {
 
 export const ICONES = [
   "whatsapp", "catalogo", "coroa", "mapa", "canal", "instagram", "site", "sacola",
-  "etiqueta", "caminhao", "video", "cartao", "link",
+  "etiqueta", "caminhao", "video", "cartao", "link", "carrinho", "quiz",
 ] as const;
 export type Icone = (typeof ICONES)[number];
 
@@ -32,7 +33,9 @@ export type LinkBio =
   | (Base & { tipo: "whatsapp"; destaque: boolean; numero: string; mensagem: string })
   | (Base & { tipo: "grupo"; destaque: boolean; campanhaId: string })
   | (Base & { tipo: "link"; destaque: boolean; url: string; fotos: MidiaRef[] })
-  | (Base & { tipo: "endereco"; endereco: string; horario: string; foto: MidiaRef | null });
+  /** `video`: ausente nos documentos salvos antes dele existir; com vídeo em arquivo, a `foto` é a capa. */
+  | (Base & { tipo: "endereco"; endereco: string; horario: string; foto: MidiaRef | null; video?: string })
+  | (Base & { tipo: "video"; video: string });
 export type DocumentoBio = {
   v: 1;
   modelo: Modelo;
@@ -185,6 +188,19 @@ const url = z
     return lido.href;
   });
 
+const VIDEO_INVALIDO = "Cole um link do YouTube, do Vimeo ou de um arquivo .mp4.";
+
+/** Link de vídeo que a página sabe tocar (`lerVideo`); guarda o `href`. Vazio passa: quem exige é o tipo `video`. */
+const video = z.string().transform((bruto, ctx) => {
+  if (!bruto.trim()) return "";
+  const lido = lerVideo(bruto);
+  if (!lido) {
+    ctx.addIssue(VIDEO_INVALIDO);
+    return z.NEVER;
+  }
+  return lido.href;
+});
+
 /** Aceita com ou sem pontuação; guarda sem pontuação e em maiúsculas. Vazio vale. */
 const cnpj = z
   .string()
@@ -227,7 +243,9 @@ const link = z.discriminatedUnion("tipo", [
     endereco: texto(200, "Escreva o endereço da loja.").min(5, "Escreva o endereço da loja."),
     horario: texto(120),
     foto: midia.nullable(),
+    video: video.optional(),
   }),
+  z.strictObject({ ...base, tipo: z.literal("video"), video: video.refine((v) => v !== "", VIDEO_INVALIDO) }),
 ]);
 
 /**
@@ -293,7 +311,7 @@ export const documentoBio: z.ZodType<DocumentoBio> = z
         ctx.addIssue({ code: "custom", message: "Link repetido. Apague um deles.", path: ["links", i, "id"] });
       }
       vistos.add(l.id);
-      if (l.tipo !== "endereco" && l.destaque && ++destaques > 1) {
+      if ("destaque" in l && l.destaque && ++destaques > 1) {
         ctx.addIssue({ code: "custom", message: "Só um link pode ser o principal.", path: ["links", i, "destaque"] });
       }
     });

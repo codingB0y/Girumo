@@ -14,7 +14,7 @@ import { nonceAttribute } from "@/lib/security/csp";
 import { classico } from "./classico";
 import { etiqueta } from "./etiqueta";
 import type { ContextoRender, FonteDoModelo, ModeloRender, ModoRender } from "./modelo";
-import { CSS_BASE, linksVisiveis, logoDaPagina, regrasDoFoco, sprite, tokensValidos, urlDaImagem } from "./partes";
+import { CSS_BASE, CSS_VIDEO, linksVisiveis, logoDaPagina, regrasDoFoco, sprite, tokensValidos, urlDaImagem } from "./partes";
 import { romaneio } from "./romaneio";
 import { scriptDaPagina } from "./script";
 import { vitrine } from "./vitrine";
@@ -106,12 +106,13 @@ export function renderPaginaBio(
   // O elástico do scroll no iOS mostra o canvas do <html>: na cor do topo (a do theme-color), não em branco.
   const tema = modelo.corDoTopo(tokens);
   const fundoDoHtml = COR.test(tema) ? `html{background:${tema}}` : "";
-  const css = `${f.css}${variaveis}${CSS_BASE}${modelo.css}${regrasDoFoco(doc)}${fundoDoHtml}`;
+  const temVideo = corpo.includes(' class="lk-video');
+  const css = `${f.css}${variaveis}${CSS_BASE}${modelo.css}${temVideo ? CSS_VIDEO : ""}${regrasDoFoco(doc)}${fundoDoHtml}`;
   const entra = o.animarEntrada && doc.animar ? " lk-entra" : "";
   // Rastreio (PR 7): o documento já passou pelo zod, e o scriptDaPagina revalida cada id antes de pô-lo no JS.
   // `?.`: documento gravado à mão pode não ter a chave `rastreio` (o banco não passa pelo zod na leitura).
   const rastreio = doc.rastreio?.metaPixelId || doc.rastreio?.ga4Id ? doc.rastreio : null;
-  const script = o.modo === "publica" ? `<script${nonce}>${scriptDaPagina({ rastreio })}</script>` : "";
+  const script = o.modo === "publica" ? `<script${nonce}>${scriptDaPagina({ rastreio, video: temVideo })}</script>` : "";
   return `<!doctype html><html lang="pt-BR"><head>${cabeca(c, modelo, f.preload)}<style${nonce}>${css}</style></head><body data-pagina="${escapeHtml(d.paginaId)}"><div class="lk${entra}">${sprite(corpo)}${corpo}<p id="lk-status" class="lk-status" role="status"></p></div>${script}</body></html>`;
 }
 
