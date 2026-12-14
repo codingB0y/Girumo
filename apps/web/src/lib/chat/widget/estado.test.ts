@@ -12,6 +12,7 @@ import {
   concluido,
   escolher,
   esperando,
+  fimQueParou,
   itensDaConversa,
   lembrado,
   preencher,
@@ -237,4 +238,29 @@ test("textoSobre: o texto de mais contraste sobre cada cor", () => {
   assert.equal(textoSobre("#000000"), TEXTO_CLARO);
   assert.equal(textoSobre("#ffffff"), TEXTO_ESCURO);
   assert.equal(textoSobre("azul"), TEXTO_CLARO);
+});
+
+test("fimQueParou: devolve o id do fim na transição para o final de quem para", () => {
+  let e = comecar(ROTEIRO);
+  e = preencher(ROTEIRO, e, "ana souza");
+  const antes = e;
+  const depois = escolher(ROTEIRO, e, "familia");
+  assert.equal(depois.fase, "desqualificado");
+  assert.equal(fimQueParou(antes, depois), "f2");
+});
+
+test("fimQueParou: estado já restaurado no final, fim qualificado e passos no meio dão null", () => {
+  const parado = escolher(ROTEIRO, preencher(ROTEIRO, comecar(ROTEIRO), "ana souza"), "familia");
+  // Restaurado do armazenamento ou parada que continua parada: sem transição.
+  assert.equal(fimQueParou(parado, parado), null);
+  assert.equal(fimQueParou(parado, { ...parado }), null);
+  // Recomeçar não é parar.
+  assert.equal(fimQueParou(parado, comecar(ROTEIRO)), null);
+  // Fim qualificado vira "enviando": não é parada.
+  const antes = ateOWhatsapp();
+  const enviando = preencher(ROTEIRO, preencher(ROTEIRO, antes, "11999990000"), "pular@loja-exemplo.com.br");
+  assert.equal(enviando.fase, "enviando");
+  assert.equal(fimQueParou(antes, enviando), null);
+  // Visita de retorno nunca avisa.
+  assert.equal(fimQueParou(comecar(ROTEIRO), { ...parado, retorno: true }), null);
 });

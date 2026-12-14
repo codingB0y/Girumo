@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { avisarContato, avisarLead, type JanelaDoPixel } from "./pixel";
+import { avisarContato, avisarLead, avisarParada, type JanelaDoPixel } from "./pixel";
 
 const LEAD = { evento: "7f1c2d3e-0000-4000-8000-000000000001", etiqueta: "quente", codigo: "AT-Q", pixel: true };
 
@@ -91,4 +91,32 @@ test("getter hostil em fbq, dataLayer ou CustomEvent não lança", () => {
   }
   assert.equal(avisarLead(w, LEAD), false);
   assert.doesNotThrow(() => avisarContato(w));
+});
+
+test("avisarParada: CustomEvent no document e dataLayer, só com o id do fim", () => {
+  const dataLayer: unknown[] = [];
+  const { w, eventos } = janela({ dataLayer });
+  avisarParada(w, "fim_sem_perfil");
+  assert.equal(eventos.length, 1);
+  const e = eventos[0] as CustomEvent;
+  assert.equal(e.type, "girumo:parou");
+  assert.deepEqual(e.detail, { fim: "fim_sem_perfil" });
+  assert.deepEqual(dataLayer, [{ event: "girumo_parou", girumo_fim: "fim_sem_perfil" }]);
+});
+
+test("avisarParada: nunca chama o fbq, e sem dataLayer ou CustomEvent não lança", () => {
+  const chamadas: unknown[][] = [];
+  const { w, eventos } = janela({ fbq: (...a: unknown[]) => void chamadas.push(a) });
+  avisarParada(w, "fim_sem_perfil");
+  assert.equal(chamadas.length, 0);
+  assert.equal(eventos.length, 1);
+  assert.doesNotThrow(() => avisarParada(janela({ CustomEvent: undefined }).w, "fim_sem_perfil"));
+  const hostil = janela().w;
+  for (const k of ["fbq", "dataLayer", "CustomEvent"]) {
+    Object.defineProperty(hostil, k, { get() { throw new Error("hostil"); } });
+  }
+  assert.doesNotThrow(() => avisarParada(hostil, "fim_sem_perfil"));
+  const lanca = janela({ dataLayer: { push() { throw new Error("gtm"); } } });
+  lanca.w.document.dispatchEvent = () => { throw new Error("ouvinte"); };
+  assert.doesNotThrow(() => avisarParada(lanca.w, "fim_sem_perfil"));
 });

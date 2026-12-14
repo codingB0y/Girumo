@@ -73,3 +73,24 @@ export function avisarContato(w: JanelaDoPixel): void {
     // Idem.
   }
 }
+
+/**
+ * A conversa terminou num final de quem para: `girumo:parou` no `document` e `girumo_parou` no `dataLayer`,
+ * só com o id do fim. Nenhum dado da visita e nenhuma chamada ao `fbq`: o que fazer com o aviso é do site.
+ */
+export function avisarParada(w: JanelaDoPixel, fim: string): void {
+  try {
+    const Evento = w.CustomEvent as (new (tipo: string, init: { detail: unknown }) => unknown) | undefined;
+    if (typeof Evento === "function") w.document.dispatchEvent(new Evento("girumo:parou", { detail: { fim } }));
+  } catch {
+    // Ouvinte do site lançou: problema dele.
+  }
+  try {
+    const camada = w.dataLayer as { push?: unknown } | undefined;
+    if (camada && typeof camada.push === "function") {
+      (camada.push as (x: unknown) => unknown).call(camada, { event: "girumo_parou", girumo_fim: fim });
+    }
+  } catch {
+    // GTM ausente ou quebrado.
+  }
+}

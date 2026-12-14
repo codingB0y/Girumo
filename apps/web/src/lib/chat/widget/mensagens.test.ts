@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { ID_PUBLICO_RE } from "@/lib/chat/schema";
+import { ID_DO_ROTEIRO_RE, ID_PUBLICO_RE } from "@/lib/chat/schema";
 import type { OrigemDaVisita } from "@/lib/chat/tipos";
 
-import { ID_DO_CHAT_RE, LIMITES_DA_MENSAGEM, lerDaConversa, lerDoCarregador, origemLimpa } from "./mensagens";
+import { ID_DO_CHAT_RE, ID_DO_NO_RE, LIMITES_DA_MENSAGEM, lerDaConversa, lerDoCarregador, origemLimpa } from "./mensagens";
 
 const ORIGEM: OrigemDaVisita = {
   pagina: "https://loja-exemplo.com.br/kits?utm_source=meta",
@@ -150,4 +150,19 @@ test("whatsapp: só https:// e whatsapp://send? chegam ao location da página do
   }
   assert.equal(lerDaConversa({ ...base, https: `https://wa.me/1?text=${"a".repeat(5000)}` }), null);
   assert.equal(lerDaConversa({ ...base, sozinho: "sim" }), null);
+});
+
+test("o id do nó no navegador é o ID_DO_ROTEIRO_RE do schema", () => {
+  assert.equal(ID_DO_NO_RE.source, ID_DO_ROTEIRO_RE.source);
+  assert.equal(ID_DO_NO_RE.flags, ID_DO_ROTEIRO_RE.flags);
+});
+
+test("da conversa: parou aceita só o id do fim e devolve objeto novo só com o contrato", () => {
+  const parou = { girumoChat: 1, tipo: "parou", fim: "fim_sem_perfil" };
+  assert.deepEqual(lerDaConversa({ ...parou, extra: "x", nome: "Ana" }), parou);
+  assert.deepEqual(lerDaConversa({ ...parou, fim: "a".repeat(24) }), { ...parou, fim: "a".repeat(24) });
+  for (const ruim of ["Fim", "fim sem", "", "a".repeat(25), "fim-x", "fim/x", "fim\n", 7, null, undefined, ["f"], { a: 1 }]) {
+    assert.equal(lerDaConversa({ ...parou, fim: ruim }), null, String(ruim));
+  }
+  assert.equal(lerDaConversa({ girumoChat: 1, tipo: "parou" }), null);
 });
