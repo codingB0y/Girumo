@@ -215,7 +215,7 @@ test("por onde: maiúsculas e espaços na fonte não mudam o grupo", () => {
   ]);
 });
 
-test("por onde: no máximo 4 canais com nome; o resto soma em Outros, que fica por último", () => {
+test("por onde: no máximo 5 canais com nome; o resto soma em Outros, que fica por último", () => {
   const cartoes = porOnde([
     { origem: "google", cadastros: 10, vendido: 0 },
     { origem: "ig", cadastros: 9, vendido: 0 },
@@ -225,8 +225,8 @@ test("por onde: no máximo 4 canais com nome; o resto soma em Outros, que fica p
     { origem: "youtube", cadastros: 5, vendido: 30 },
     { origem: "x-desconhecida", cadastros: 1, vendido: 4 },
   ]);
-  assert.deepEqual(cartoes.map((c) => c.nome), ["Google", "Instagram", "Facebook", "WhatsApp", "Outros"]);
-  assert.deepEqual(cartoes[4], { nome: "Outros", cadastros: 12, vendido: 54 });
+  assert.deepEqual(cartoes.map((c) => c.nome), ["Google", "Instagram", "Facebook", "WhatsApp", "TikTok", "Outros"]);
+  assert.deepEqual(cartoes[5], { nome: "Outros", cadastros: 6, vendido: 34 });
 });
 
 test("por onde: empate em cadastros decide por vendido e depois por nome", () => {
