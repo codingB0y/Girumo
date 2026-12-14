@@ -112,6 +112,7 @@ test("dono vê chave mascarada, link, contagem e os 5 últimos com a situação"
   assert.deepEqual(corpo.ultimos[0], {
     hora: "2026-10-10T17:52:00+00:00",
     telefone_mascarado: "(62) 9••••-4821",
+    origem: "Direto",
     anuncio: "Verão Kids — vídeo 15s",
     situacao: "Entrou no grupo às 14:53",
   });
