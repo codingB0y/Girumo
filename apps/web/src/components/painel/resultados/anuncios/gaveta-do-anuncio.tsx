@@ -18,7 +18,6 @@ import {
   rotuloDaLinha,
   textoDeSemCompra,
   verEmContatos,
-  type FatiaDeOrigem,
 } from "@/lib/resultados/anuncios-linhas";
 import { contagem, inteiro } from "@/lib/resultados/anuncios-tela";
 import type { Periodo } from "@/lib/resultados/periodo-anuncios";
@@ -32,11 +31,17 @@ import type { LinhaRelatorio } from "@/lib/resultados/relatorio-anuncios";
 import { cn } from "@/lib/utils";
 import { FunilEmPe } from "./mini-funil";
 
-const TOM_DA_ORIGEM: Record<FatiaDeOrigem["nome"], string> = {
+const TOM_DA_ORIGEM: Record<string, string> = {
   Instagram: "bg-cobalt-500",
   Facebook: "bg-cobalt-500/50",
+  Google: "bg-warning-700",
+  "Meta (outros)": "bg-cobalt-700",
+  WhatsApp: "bg-success-700",
   Outros: "bg-slate-600/40",
 };
+/** Canal sem cor própria (TikTok, YouTube, Bing...). */
+const TOM_RESERVA = "bg-volt-800";
+const tomDaOrigem = (nome: string) => TOM_DA_ORIGEM[nome] ?? TOM_RESERVA;
 const FOCO = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt-500";
 const LINK = cn("inline-flex min-h-11 items-center text-15 font-semibold text-cobalt-500 hover:underline", FOCO);
 const BOTAO = cn(
@@ -103,7 +108,7 @@ function Pessoas({ linha, periodo, pessoas }: { linha: LinhaRelatorio; periodo: 
           <p className="mb-2 text-13 text-slate-600">Por onde a pessoa viu</p>
           <div aria-hidden="true" className="flex h-2.5 overflow-hidden rounded-full bg-canvas-100">
             {fatias.map((f) => (
-              <span key={f.nome} className={cn("block", TOM_DA_ORIGEM[f.nome])} style={{ width: `${f.largura}%` }} />
+              <span key={f.nome} className={cn("block", tomDaOrigem(f.nome))} style={{ width: `${f.largura}%` }} />
             ))}
           </div>
           <ul className="mt-1.5 flex flex-wrap gap-x-4 text-13 text-slate-600">

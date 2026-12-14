@@ -48,6 +48,12 @@ for (const [canal, fontes] of Object.entries({
   for (const f of fontes) CANAL_DA_FONTE[f] = canal;
 }
 
+/** Canal conhecido da fonte (`utm_source`), ou `null` se vazia ou desconhecida. Mesmo aparo e minúsculas de `classificarOrigem`. */
+export function canalDaFonte(fonte: string | null): string | null {
+  const f = typeof fonte === "string" ? fonte.trim().toLowerCase() : "";
+  return f && Object.hasOwn(CANAL_DA_FONTE, f) ? CANAL_DA_FONTE[f] : null;
+}
+
 const minusculas = (v: string | null): string | null => {
   const t = typeof v === "string" ? v.trim().toLowerCase() : "";
   return t || null;
@@ -112,7 +118,7 @@ export function classificarOrigem(s: SinaisDeOrigem): OrigemClassificada {
   let canal: string;
   let veioDoMeta = false;
   if (fonte) {
-    canal = CANAL_DA_FONTE[fonte] ?? fonteBruta.slice(0, CANAL_MAX);
+    canal = canalDaFonte(fonteBruta) ?? fonteBruta.slice(0, CANAL_MAX);
     veioDoMeta = canal === "Meta";
   } else if (s.gclid) {
     canal = "Google";
