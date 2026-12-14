@@ -8,6 +8,7 @@ import {
   type LeadLido,
   type PedidoLido,
 } from "@/lib/integracoes/situacao-do-cadastro";
+import { classificarOrigem, type TipoDeOrigem } from "@/lib/origem/classificar";
 import { chaveDoTelefone, telefoneMascarado } from "@/lib/pages/phone";
 import { meiaNoiteBR } from "@/lib/painel/atividade";
 import { dinheiro } from "@/lib/resultados/anuncios-tela";
@@ -37,9 +38,9 @@ export const ROTULO_DO_PERIODO: Record<PeriodoDasConversas, string> = {
 };
 const DIAS_DO_PERIODO: Record<PeriodoDasConversas, number> = { hoje: 1, "7d": 7, "30d": 30, "90d": 90 };
 
-export const SEM_ANUNCIO_NO_CHAT = "Sem anúncio (entrou direto no site)";
+export const SEM_ANUNCIO_NO_CHAT = "Sem anúncio";
 export const AVISO_SEM_CONTATO =
-  "Em “Desqualificados” e “Largaram no meio” não há nome nem número: só as respostas e o anúncio, para você ver qual anúncio traz gente fora do perfil.";
+  "Em “Desqualificados” e “Largaram no meio” não há nome nem número: só as respostas e a origem, para você ver qual anúncio traz gente fora do perfil.";
 export const TEXTO_DA_LINHA_DO_TEMPO = {
   comecou: "Começou a conversa",
   qualificada: "Terminou qualificada",
@@ -93,12 +94,16 @@ export type SessaoLida = {
   label: string | null;
   reason: string | null;
   fields: { nome?: string; textos?: Record<string, string>; email?: true } | null;
+  utm_source: string | null;
+  utm_medium: string | null;
   utm_campaign: string | null;
   utm_term: string | null;
   utm_content: string | null;
   entry_url: string | null;
   page_url: string | null;
+  referrer: string | null;
   fbclid: string | null;
+  gclid: string | null;
   fbc: string | null;
   capture_id: string | null;
   created_at: string;
@@ -129,7 +134,10 @@ export type LinhaDaConversa = {
   lead: { nome: string; telefone: string } | null;
   etiqueta: string | null;
   motivo: string | null;
-  anuncio: { titulo: string; detalhe: string | null };
+  /** "Google (pago)", "Instagram (orgânico)", "Direto"… */
+  origem: string;
+  /** `null` quando a sessão não tem campanha, conjunto nem anúncio. */
+  anuncio: { titulo: string; detalhe: string | null } | null;
   /** `null` na qualificada = "ainda não"; nas outras não aparece. */
   pedido: TextoDoPedido | null;
 };
@@ -153,7 +161,11 @@ export type DetalheDaConversa = {
     conjunto: string | null;
     anuncio: string | null;
     pagina: string | null;
+    rotulo: string;
+    tipo: TipoDeOrigem;
+    site: string | null;
     cliqueDoMeta: boolean;
+    cliqueDoGoogle: boolean;
   };
   linhaDoTempo: EventoDaConversa[];
   pedido: TextoDoPedido | null;
@@ -209,6 +221,9 @@ export function rotuloDoAnuncio(a: AnuncioDaVisita): { titulo: string; detalhe: 
   if (!campanha && !conjunto && !anuncio) return { titulo: SEM_ANUNCIO_NO_CHAT, detalhe: null };
   return { titulo: `${campanha ?? SEM_CAMPANHA} › ${conjunto ?? SEM_CONJUNTO}`, detalhe: anuncio ?? SEM_ANUNCIO };
 }
+
+const temAnuncio = (s: Pick<SessaoLida, "utm_campaign" | "utm_term" | "utm_content">) =>
+  Boolean(limpo(s.utm_campaign) || limpo(s.utm_term) || limpo(s.utm_content));
 
 /** "Ana Exemplo" → "Ana E."; um nome só fica como está. */
 export function nomeCurto(nome: string): string {
@@ -287,7 +302,8 @@ export function linhaDaConversa(c: ConversaLida, agora: Date): LinhaDaConversa {
     lead: qualificado ? { nome: nome ? nomeCurto(nome) : "Sem nome", telefone: telefoneMascarado(c.cadastro?.whatsapp) } : null,
     etiqueta: qualificado ? limpo(s.label) : null,
     motivo: s.status === "desqualificado" ? limpo(s.reason) : null,
-    anuncio: rotuloDoAnuncio(anuncioDaSessao(s)),
+    origem: origemDaSessao(s).rotulo,
+    anuncio: temAnuncio(s) ? rotuloDoAnuncio(anuncioDaSessao(s)) : null,
     pedido: qualificado ? textoDoPedido(c.pedido) : null,
   };
 }
@@ -322,6 +338,20 @@ export function emailDaSessao(s: SessaoLida, roteiro: ChatFlow | null): "deu" | 
   if (s.status !== "qualificado") return null;
   if (!(roteiro?.nodes ?? []).some((n) => n.type === "campo" && n.field === "email")) return null;
   return s.fields?.email === true ? "deu" : "pulou";
+}
+
+/** A origem única da sessão (ver `lib/origem/classificar.ts`). */
+export function origemDaSessao(
+  s: Pick<SessaoLida, "utm_source" | "utm_medium" | "fbclid" | "gclid" | "referrer" | "entry_url" | "page_url">,
+) {
+  return classificarOrigem({
+    fonte: s.utm_source,
+    meio: s.utm_medium,
+    fbclid: Boolean(limpo(s.fbclid)),
+    gclid: Boolean(limpo(s.gclid)),
+    referrer: s.referrer,
+    pagina: s.entry_url ?? s.page_url,
+  });
 }
 
 /** Só o caminho da página de entrada: a query pode ter dado da pessoa. */
@@ -360,6 +390,7 @@ export function detalheDaConversa(c: ConversaLida, roteiro: ChatFlow | null, ago
   const s = c.sessao;
   const qualificado = s.status === "qualificado";
   const whatsapp = qualificado ? (c.cadastro?.whatsapp ?? null) : null;
+  const origem = origemDaSessao(s);
   return {
     id: s.id,
     situacao: situacaoDaSessao(s, agora),
@@ -376,7 +407,11 @@ export function detalheDaConversa(c: ConversaLida, roteiro: ChatFlow | null, ago
       conjunto: limpo(s.utm_term),
       anuncio: limpo(s.utm_content),
       pagina: caminhoDaPagina(s.entry_url ?? s.page_url),
+      rotulo: origem.rotulo,
+      tipo: origem.tipo,
+      site: origem.site,
       cliqueDoMeta: Boolean(limpo(s.fbclid) || limpo(s.fbc)),
+      cliqueDoGoogle: Boolean(limpo(s.gclid)),
     },
     linhaDoTempo: linhaDoTempo(s, agora),
     pedido: qualificado ? textoDoPedido(c.pedido) : null,

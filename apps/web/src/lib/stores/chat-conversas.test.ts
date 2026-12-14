@@ -20,8 +20,8 @@ const AGORA = new Date("2026-12-07T18:00:00.000Z");
 function sessao(id: string, o: Partial<SessaoLida> = {}): SessaoLida {
   return {
     id, flow_version: 1, status: "qualificado", answers: { p1: "loja" }, filled: ["n1", "w1"], label: "quente", reason: null,
-    fields: { nome: "Ana Exemplo" }, utm_campaign: "Atacado verão", utm_term: "Lojistas SP", utm_content: "Vídeo kit",
-    entry_url: null, page_url: null, fbclid: null, fbc: null, capture_id: "c1",
+    fields: { nome: "Ana Exemplo" }, utm_source: null, utm_medium: null, utm_campaign: "Atacado verão", utm_term: "Lojistas SP", utm_content: "Vídeo kit",
+    entry_url: null, page_url: null, referrer: null, fbclid: null, gclid: null, fbc: null, capture_id: "c1",
     created_at: "2026-12-07T17:00:00.000Z", updated_at: "2026-12-07T17:02:00.000Z", ended_at: "2026-12-07T17:02:00.000Z",
     pixel_fired_at: null, lead_capi_at: null, whatsapp_clicked_at: null, ...o,
   };

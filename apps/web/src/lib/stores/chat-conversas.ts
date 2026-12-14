@@ -35,7 +35,7 @@ import { variantesDoTelefone } from "@/lib/vendas/telefone";
 const SESSOES = "chat_sessions";
 const CADASTROS = "site_captures";
 const COLUNAS_DA_SESSAO =
-  "id, flow_version, status, answers, filled, label, reason, fields, utm_campaign, utm_term, utm_content, entry_url, page_url, fbclid, fbc, capture_id, created_at, updated_at, ended_at, pixel_fired_at, lead_capi_at, whatsapp_clicked_at";
+  "id, flow_version, status, answers, filled, label, reason, fields, utm_source, utm_medium, utm_campaign, utm_term, utm_content, entry_url, page_url, referrer, fbclid, gclid, fbc, capture_id, created_at, updated_at, ended_at, pixel_fired_at, lead_capi_at, whatsapp_clicked_at";
 const COLUNAS_DO_CADASTRO = "id, whatsapp, phone_key, created_at";
 const COLUNAS_DO_PEDIDO = "id, phone, lead_id, value, created_at";
 /** Teto do PostgREST: as opções dos filtros saem das 1.000 conversas mais novas do período. */

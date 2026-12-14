@@ -219,7 +219,7 @@ export function TelaDasConversas(p: PropsDaTelaDasConversas) {
                   <th scope="col" className={TH}>Quando</th>
                   <th scope="col" className={TH}>Lead</th>
                   <th scope="col" className={TH}>Etiqueta</th>
-                  <th scope="col" className={TH}>Anúncio de origem</th>
+                  <th scope="col" className={TH}>Origem</th>
                   <th scope="col" className={TH}>Pedido no Bling</th>
                 </tr>
               </thead>
@@ -278,8 +278,9 @@ function LinhaDaTabela({
         {qualificada ? (linha.etiqueta ?? "—") : linha.situacao === "desqualificado" ? (linha.motivo ?? "Desqualificada") : ROTULO_DA_SITUACAO_DA_CONVERSA[linha.situacao]}
       </td>
       <td className={TD}>
-        <span className="block text-13">{linha.anuncio.titulo}</span>
-        {linha.anuncio.detalhe && <span className="block text-13 text-slate-600">{linha.anuncio.detalhe}</span>}
+        <span className="block text-13 font-semibold">{linha.origem}</span>
+        {linha.anuncio && <span className="block text-13">{linha.anuncio.titulo}</span>}
+        {linha.anuncio?.detalhe && <span className="block text-13 text-slate-600">{linha.anuncio.detalhe}</span>}
       </td>
       <td className={cn(TD, "text-13")}>
         {!qualificada ? (
@@ -338,11 +339,21 @@ export function PainelDaConversa({ conversa, aoFechar }: { conversa: DetalheDaCo
 
       <h4 className="mt-4 text-13 font-semibold text-volt-950">De onde veio</h4>
       <dl>
+        <Par rotulo="Origem" valor={o.rotulo} />
+      </dl>
+      {o.tipo === "indefinido" && ["Meta", "Instagram", "Facebook", "Threads"].includes(o.rotulo) && (
+        <p className="text-13 text-slate-600">
+          O link veio de um app do Meta sem UTM de anúncio. Não dá para saber se foi anúncio ou publicação.
+        </p>
+      )}
+      <dl>
         <Par rotulo="Campanha" valor={o.campanha ?? "—"} />
         <Par rotulo="Conjunto" valor={o.conjunto ?? "—"} />
         <Par rotulo="Anúncio" valor={o.anuncio ?? "—"} />
         <Par rotulo="Página de entrada" valor={o.pagina ?? "—"} />
+        <Par rotulo="Veio do site" valor={o.site ?? "—"} />
         <Par rotulo="Clique do Meta guardado" valor={o.cliqueDoMeta ? "sim" : "não"} />
+        <Par rotulo="Clique do Google guardado" valor={o.cliqueDoGoogle ? "sim" : "não"} />
       </dl>
 
       <h4 className="mt-4 text-13 font-semibold text-volt-950">Linha do tempo</h4>
@@ -547,7 +558,7 @@ export function AbaConversas({ editor }: PropsDaAba) {
     return (
       <AbaEmBreve
         titulo="Conversas"
-        texto="Publique o chat para começar a receber conversas. Elas aparecem aqui com as respostas e o anúncio de origem."
+        texto="Publique o chat para começar a receber conversas. Elas aparecem aqui com as respostas e a origem de cada uma."
       />
     );
   }
