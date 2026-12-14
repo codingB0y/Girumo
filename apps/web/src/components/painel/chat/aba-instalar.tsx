@@ -278,7 +278,7 @@ export function AbaInstalar({ editor }: PropsDaAba) {
               <div className="flex flex-wrap items-center gap-3">
                 <span className="min-w-0 flex-1 truncate font-data text-15 text-volt-950">{s.dominio}</span>
                 {novos.includes(s.dominio) ? (
-                  <span className="pn-chip pn-aviso text-13">{TEXTO_DA_INSTALACAO.siteFaltaSalvar}</span>
+                  <span className="pn-chip bg-aviso-fundo text-13 text-warning-700">{TEXTO_DA_INSTALACAO.siteFaltaSalvar}</span>
                 ) : (
                   <span className={cn("pn-chip text-13", s.ultimaConversa ? "text-volt-950" : "text-slate-600")}>
                     {carga === "carregando" ? "…" : situacaoDoSite(s.ultimaConversa, lidoEm)}
