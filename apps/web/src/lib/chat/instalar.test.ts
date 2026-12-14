@@ -14,6 +14,7 @@ import {
   numeroDaVendedora,
   numeroNaTela,
   sitesComConversa,
+  sitesPorSalvar,
   situacaoDoSite,
   situacaoDoTeste,
   TEXTO_DA_INSTALACAO,
@@ -125,4 +126,15 @@ test("avisos do destino e do pixel", () => {
   assert.equal(avisoDoPixelDoServidor(AJUSTES, "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b", campanhas), TEXTO_DA_INSTALACAO.campanhaSemPixel);
   assert.equal(avisoDoPixelDoServidor(AJUSTES, null, []), TEXTO_DA_INSTALACAO.semCampanhaComPixel);
   assert.equal(avisoDoPixelDoServidor({ ...AJUSTES, pixel: { navegador: true, servidor: false } }, null, []), null);
+});
+
+test("sitesPorSalvar: o que a edição tem de novo e o que tirou do salvo", () => {
+  const a = "loja-exemplo.com.br";
+  const b = "outra-loja-exemplo.com.br";
+  assert.deepEqual(sitesPorSalvar([a], [a]), { novos: [], removidos: [] });
+  assert.deepEqual(sitesPorSalvar([a], [a, b]), { novos: [b], removidos: [] });
+  assert.deepEqual(sitesPorSalvar([a, b], [a]), { novos: [], removidos: [b] });
+  assert.deepEqual(sitesPorSalvar([a], [b]), { novos: [b], removidos: [a] });
+  assert.deepEqual(sitesPorSalvar([a], ["HTTPS://Loja-Exemplo.com.br/"]), { novos: [], removidos: [] });
+  assert.deepEqual(sitesPorSalvar([], ["z.loja-exemplo.com.br", a]), { novos: ["z.loja-exemplo.com.br", a], removidos: [] });
 });

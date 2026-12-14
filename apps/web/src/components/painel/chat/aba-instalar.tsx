@@ -18,8 +18,10 @@ import {
   numeroDaVendedora,
   numeroNaTela,
   sitesComConversa,
+  sitesPorSalvar,
   situacaoDoSite,
   situacaoDoTeste,
+  TEXTO_DA_INSTALACAO,
   textoParaQuemCuidaDoSite,
   type RespostaDaInstalacao,
 } from "@/lib/chat/instalar";
@@ -137,6 +139,7 @@ export function AbaInstalar({ editor }: PropsDaAba) {
   // `aplicarSalvo` guarda os domínios como foram digitados: a tela mostra e compara o normalizado.
   const dominiosNaTela = edicao.dominios.map((d) => normalizarDominio(d) ?? d);
   const sites = sitesComConversa(dominiosNaTela, dados?.sites ?? []);
+  const { novos, removidos } = sitesPorSalvar(salvo.dominios, edicao.dominios);
   const pendencias = pendenciasDaPublicacao(edicao);
   const pendenciaDoDestino = pendencias.find((p) => p.codigo === "destino-whatsapp" || p.codigo === "destino-grupo");
   const pendenciaDeSite = pendencias.find((p) => p.codigo === "sem-site");
@@ -274,9 +277,13 @@ export function AbaInstalar({ editor }: PropsDaAba) {
             <li key={s.dominio} className="grid gap-1 rounded-xl border border-line-200 p-3">
               <div className="flex flex-wrap items-center gap-3">
                 <span className="min-w-0 flex-1 truncate font-data text-15 text-volt-950">{s.dominio}</span>
-                <span className={cn("pn-chip text-13", s.ultimaConversa ? "text-volt-950" : "text-slate-600")}>
-                  {carga === "carregando" ? "…" : situacaoDoSite(s.ultimaConversa, lidoEm)}
-                </span>
+                {novos.includes(s.dominio) ? (
+                  <span className="pn-chip pn-aviso text-13">{TEXTO_DA_INSTALACAO.siteFaltaSalvar}</span>
+                ) : (
+                  <span className={cn("pn-chip text-13", s.ultimaConversa ? "text-volt-950" : "text-slate-600")}>
+                    {carga === "carregando" ? "…" : situacaoDoSite(s.ultimaConversa, lidoEm)}
+                  </span>
+                )}
                 <button
                   type="button"
                   onClick={() => mudarDominios((atuais) => atuais.filter((_, j) => j !== i))}
@@ -291,6 +298,17 @@ export function AbaInstalar({ editor }: PropsDaAba) {
             </li>
           ))}
         </ul>
+        {(novos.length > 0 || removidos.length > 0) && (
+          <div role="status" className="pn-aviso flex flex-wrap items-center gap-3 rounded-xl p-3">
+            <div className="grid min-w-0 flex-1 gap-0.5 text-13 font-medium">
+              {novos.length > 0 && <p>{TEXTO_DA_INSTALACAO.siteNovoPorSalvar}</p>}
+              {removidos.length > 0 && <p>{TEXTO_DA_INSTALACAO.siteRemovidoPorSalvar}</p>}
+            </div>
+            <button type="button" disabled={editor.salvando} onClick={() => void editor.salvar()} className={PRIMARIO}>
+              {editor.salvando ? "Salvando…" : "Salvar"}
+            </button>
+          </div>
+        )}
         <form
           className="grid gap-1.5"
           onSubmit={(e) => {

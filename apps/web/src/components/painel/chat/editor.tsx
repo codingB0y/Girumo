@@ -48,6 +48,18 @@ export function EditorDoChatDoSite({ id, aba, aoEscolherAba }: { id: string; aba
     if (dona && dona !== aba) aoEscolherAba(dona);
   }, [editor.erro, dona, aba, aoEscolherAba]);
 
+  // Fechar ou recarregar a aba com alteração não salva pede confirmação do navegador (navegação interna do Next não é barrada).
+  const sujo = editor.sujo;
+  useEffect(() => {
+    if (!sujo) return;
+    const avisar = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", avisar);
+    return () => window.removeEventListener("beforeunload", avisar);
+  }, [sujo]);
+
   async function excluir() {
     const ok = await pedirConfirmacao({
       titulo: "Apagar este rascunho?",
