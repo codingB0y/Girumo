@@ -1,4 +1,5 @@
 import { tetoDoEixo } from "@/lib/painel/atividade";
+import { canalDaFonte } from "@/lib/origem/classificar";
 import { diasEntre, type AtalhoDoPeriodo } from "./periodo-anuncios";
 import type { RelatorioParaTela, RespostaAnuncios } from "./relatorio-anuncios";
 
@@ -267,26 +268,40 @@ export function clipDoDegrau(recuo: number): string {
   return `polygon(0 0, 100% 0, ${duasCasas(100 - recuo)}% 100%, ${recuo}% 100%)`;
 }
 
-export type CartaoDeOrigem = { nome: "Instagram" | "Facebook" | "Outros"; cadastros: number; vendido: number };
+export type CartaoDeOrigem = { nome: string; cadastros: number; vendido: number };
 
-/** `utm_source` do Meta (`{{site_source_name}}`): ig, fb, an, msg... Os dois grandes, o resto em "Outros". */
-function grupoDaOrigem(origem: string | null): CartaoDeOrigem["nome"] {
-  const o = (origem ?? "").trim().toLowerCase();
-  if (o === "ig" || o === "instagram") return "Instagram";
-  if (o === "fb" || o === "facebook") return "Facebook";
-  return "Outros";
+const OUTROS = "Outros";
+const MAX_CANAIS_COM_NOME = 4;
+
+/** Canal da tabela única (`lib/origem/classificar`); "Meta" vira "Meta (outros)" para não se confundir com Instagram e Facebook. */
+function grupoDaOrigem(origem: string | null): string {
+  const canal = canalDaFonte(origem);
+  if (canal === null) return OUTROS;
+  return canal === "Meta" ? "Meta (outros)" : canal;
 }
 
-/** Bloco "por onde": só os grupos que tiveram alguma coisa, na ordem fixa. */
+/**
+ * Bloco "por onde": até 4 canais com nome (mais cadastros primeiro; empate: mais vendido, depois nome),
+ * o que passar disso soma em "Outros", que fica por último. Grupo zerado não aparece.
+ */
 export function porOnde(porOrigem: RelatorioParaTela["por_origem"]): CartaoDeOrigem[] {
-  const soma = new Map<CartaoDeOrigem["nome"], CartaoDeOrigem>(
-    (["Instagram", "Facebook", "Outros"] as const).map((nome) => [nome, { nome, cadastros: 0, vendido: 0 }]),
-  );
+  const soma = new Map<string, CartaoDeOrigem>();
   for (const o of porOrigem) {
-    const atual = soma.get(grupoDaOrigem(o.origem)) as CartaoDeOrigem;
-    soma.set(atual.nome, { ...atual, cadastros: atual.cadastros + o.cadastros, vendido: atual.vendido + o.vendido });
+    const nome = grupoDaOrigem(o.origem);
+    const atual = soma.get(nome) ?? { nome, cadastros: 0, vendido: 0 };
+    soma.set(nome, { nome, cadastros: atual.cadastros + o.cadastros, vendido: atual.vendido + o.vendido });
   }
-  return [...soma.values()].filter((c) => c.cadastros > 0 || c.vendido !== 0);
+  const outros = soma.get(OUTROS) ?? { nome: OUTROS, cadastros: 0, vendido: 0 };
+  soma.delete(OUTROS);
+  const ordenados = [...soma.values()].filter((c) => c.cadastros > 0 || c.vendido !== 0).sort(
+    (a, b) => b.cadastros - a.cadastros || b.vendido - a.vendido || a.nome.localeCompare(b.nome, "pt-BR"),
+  );
+  const nomeados = ordenados.slice(0, MAX_CANAIS_COM_NOME);
+  for (const c of ordenados.slice(MAX_CANAIS_COM_NOME)) {
+    outros.cadastros += c.cadastros;
+    outros.vendido += c.vendido;
+  }
+  return [...nomeados, outros].filter((c) => c.cadastros > 0 || c.vendido !== 0);
 }
 
 export type DiaDoGrafico = {

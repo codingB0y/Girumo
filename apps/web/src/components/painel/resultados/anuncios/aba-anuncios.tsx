@@ -206,7 +206,7 @@ function Faixa({ total, rodapeDoGasto }: { total: RelatorioParaTela["total"]; ro
 
 function PorOnde({ origens }: { origens: readonly CartaoDeOrigem[] }) {
   return (
-    <ul aria-label="Por onde chegaram" className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+    <ul aria-label="Por onde chegaram" className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-5">
       {origens.map((o) => (
         <li key={o.nome} className="rounded-lg bg-canvas-100 px-3 py-2.5">
           <p className="text-13 text-slate-600">{o.nome}</p>

@@ -27,3 +27,12 @@ registrar também a visita orgânica.
 - `attribution_report` e a tela Resultados continuam agrupando pelo `utm_source` cru.
 - Conversão no Google Ads pelo servidor: o `gclid` fica guardado e hoje só existe o evento `girumo_lead` no
   `dataLayer` do site.
+
+## Adendo (14/12/2026): tela Resultados agrupa pela tabela única
+
+A aba Anúncios (Resultados) deixou de ter três grupos fixos (Instagram, Facebook, Outros) e passou a agrupar o `utm_source` de `por_origem` pela tabela única de canais (`canalDaFonte` em `lib/origem/classificar.ts`):
+
+- Fonte conhecida vira o canal (Google, Instagram, Facebook, WhatsApp, TikTok...). Fonte vazia ou desconhecida soma em "Outros".
+- O canal "Meta" (`meta`, `an`, `msg`, `{{site_source_name}}`) aparece como "Meta (outros)", para não se confundir com Instagram e Facebook, que também são do Meta.
+- No máximo 4 canais com nome, do maior para o menor número de cadastros (empate: maior vendido, depois nome); o excedente soma em "Outros", sempre por último. Grupo zerado não aparece.
+- Sem migração: `por_origem` segue vindo com o `utm_source` cru, e a tela não separa pago de orgânico.

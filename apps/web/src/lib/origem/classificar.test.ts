@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { classificarOrigem, type SinaisDeOrigem } from "./classificar";
+import { canalDaFonte, classificarOrigem, type SinaisDeOrigem } from "./classificar";
 
 const PAGINA = "https://loja-exemplo.com.br/";
 
@@ -114,4 +114,13 @@ test("host parecido não passa por Google nem Instagram", () => {
 test("sufixo comercial genérico não vira Google", () => {
   assert.equal(classificarOrigem(sinais({ referrer: "https://google.co.com/" })).canal, "google.co.com");
   assert.equal(classificarOrigem(sinais({ referrer: "https://www.google.co.uk/" })).canal, "Google");
+});
+
+test("canalDaFonte: canal conhecido pela tabela única, com aparo e minúsculas", () => {
+  assert.equal(canalDaFonte("google"), "Google");
+  assert.equal(canalDaFonte("  WA "), "WhatsApp");
+  assert.equal(canalDaFonte("{{site_source_name}}"), "Meta");
+  assert.equal(canalDaFonte("blog-exemplo"), null);
+  assert.equal(canalDaFonte("   "), null);
+  assert.equal(canalDaFonte(null), null);
 });
