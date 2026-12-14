@@ -53,12 +53,16 @@ function sessao(o: Partial<SessaoLida> = {}): SessaoLida {
     label: "quente",
     reason: null,
     fields: { nome: "Ana Exemplo", textos: { t1: "Quero o kit" }, email: true },
+    utm_source: "meta",
+    utm_medium: "paid",
     utm_campaign: "Atacado verão",
     utm_term: "Lojistas SP",
     utm_content: "Vídeo kit",
     entry_url: "https://www.loja-exemplo.com.br/atendimento?email=ana%40exemplo.com",
     page_url: "https://www.loja-exemplo.com.br/kits",
+    referrer: "https://l.instagram.com/",
     fbclid: "abc",
+    gclid: null,
     fbc: null,
     capture_id: "c1",
     created_at: "2026-12-07T17:00:00.000Z",
@@ -178,11 +182,34 @@ test("linhaDaConversa: qualificada com nome curto, telefone mascarado, etiqueta 
     lead: { nome: "Ana E.", telefone: "(11) 9••••-0000" },
     etiqueta: "quente",
     motivo: null,
+    origem: "Instagram (pago)",
     anuncio: { titulo: "Atacado verão › Lojistas SP", detalhe: "Vídeo kit" },
     pedido: { valor: "R$\u00a02.310", quando: "pedido no dia seguinte" },
   });
   // Cadastro apagado: a linha fica, o número não.
   assert.deepEqual(linhaDaConversa({ sessao: sessao(), cadastro: null, pedido: null }, AGORA).lead, { nome: "Ana E.", telefone: "•••" });
+});
+
+const SEM_UTM = { utm_source: null, utm_medium: null, utm_campaign: null, utm_term: null, utm_content: null };
+
+test("linhaDaConversa: origem do Google pago, orgânica, direta e só fbclid", () => {
+  const linha = (o: Partial<SessaoLida>) => linhaDaConversa({ sessao: sessao({ ...SEM_UTM, fbclid: null, referrer: null, ...o }), cadastro: null, pedido: null }, AGORA);
+  const pago = linha({ utm_source: "google", utm_medium: "cpc", utm_campaign: "Busca", gclid: "g1", referrer: "https://www.google.com/" });
+  assert.equal(pago.origem, "Google (pago)");
+  assert.deepEqual(pago.anuncio, { titulo: "Busca › (sem conjunto)", detalhe: "(sem anúncio)" });
+  const organica = linha({ referrer: "https://www.google.com.br/" });
+  assert.equal(organica.origem, "Google (orgânico)");
+  assert.equal(organica.anuncio, null);
+  const direta = linha({});
+  assert.equal(direta.origem, "Direto");
+  assert.equal(direta.anuncio, null);
+  const soFbclid = linha({ fbclid: "abc" });
+  assert.equal(soFbclid.origem, "Meta");
+  const d = detalheDaConversa({ sessao: sessao({ ...SEM_UTM, fbclid: "abc", referrer: null }), cadastro: null, pedido: null }, ROTEIRO, AGORA);
+  assert.equal(d.origem.tipo, "indefinido");
+  const g = detalheDaConversa({ sessao: sessao({ ...SEM_UTM, gclid: "g1", fbclid: null, referrer: null }), cadastro: null, pedido: null }, ROTEIRO, AGORA);
+  assert.equal(g.origem.cliqueDoGoogle, true);
+  assert.equal(g.origem.rotulo, "Google (pago)");
 });
 
 test("linhaDaConversa: desqualificada e largada nunca trazem nome nem número, mesmo se vierem", () => {
@@ -215,7 +242,17 @@ test("detalheDaConversa: respostas pelo label, origem sem query, linha do tempo 
     { rotulo: "Pra quê", valor: "Tenho loja física" },
     { rotulo: "Recado", valor: "Quero o kit" },
   ]);
-  assert.deepEqual(d.origem, { campanha: "Atacado verão", conjunto: "Lojistas SP", anuncio: "Vídeo kit", pagina: "/atendimento", cliqueDoMeta: true });
+  assert.deepEqual(d.origem, {
+    campanha: "Atacado verão",
+    conjunto: "Lojistas SP",
+    anuncio: "Vídeo kit",
+    pagina: "/atendimento",
+    rotulo: "Instagram (pago)",
+    tipo: "pago",
+    site: "l.instagram.com",
+    cliqueDoMeta: true,
+    cliqueDoGoogle: false,
+  });
   assert.deepEqual(
     d.linhaDoTempo.map((e) => e.texto),
     ["Começou a conversa", "Terminou qualificada", "Lead no pixel do site", "Lead pelo servidor", "Abriu o WhatsApp da vendedora"],

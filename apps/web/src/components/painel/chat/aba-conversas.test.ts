@@ -20,6 +20,7 @@ const QUALIFICADA: LinhaDaConversa = {
   lead: { nome: "Ana E.", telefone: "(11) 9••••-0000" },
   etiqueta: "quente",
   motivo: null,
+  origem: "Instagram (pago)",
   anuncio: { titulo: "Atacado verão › Lojistas SP", detalhe: "Vídeo kit" },
   pedido: { valor: "R$ 2.310", quando: "pedido no dia seguinte" },
 };
@@ -30,7 +31,8 @@ const DESQUALIFICADA: LinhaDaConversa = {
   lead: null,
   etiqueta: null,
   motivo: "Só pra família",
-  anuncio: { titulo: "Sem anúncio (entrou direto no site)", detalhe: null },
+  origem: "Direto",
+  anuncio: null,
   pedido: null,
 };
 
@@ -61,7 +63,7 @@ test("TelaDasConversas: contadores, filtros, tabela e planilha", () => {
   for (const texto of [
     "Qualificados", "61", "Desqualificados", "118", "Largaram no meio", "33", "Últimos 7 dias",
     "Período", "Etiqueta", "Anúncio", "Pedido no Bling", "Com e sem pedido", "Baixar planilha",
-    "Quando", "Lead", "Anúncio de origem", "hoje 14:02", "Ana E.", "(11) 9••••-0000", "quente",
+    "Quando", "Lead", "Origem", "Instagram (pago)", "hoje 14:02", "Ana E.", "(11) 9••••-0000", "quente",
     "Atacado verão › Lojistas SP", "Vídeo kit", "R$ 2.310", "pedido no dia seguinte",
     "Atacado verão › Lojistas SP · Vídeo kit",
   ]) {
@@ -78,7 +80,8 @@ test("TelaDasConversas: desqualificados com o aviso, sem contato e com o motivo"
   assert.ok(h.includes(AVISO_SEM_CONTATO));
   assert.ok(h.includes("Sem nome nem número · ver respostas"));
   assert.ok(h.includes("Só pra família"));
-  assert.ok(h.includes("Sem anúncio (entrou direto no site)"));
+  assert.ok(h.includes("Direto"));
+  assert.ok(!h.includes("Sem anúncio"));
   // Etiqueta e pedido não se aplicam: os dois selects desligados.
   assert.equal((h.match(/<select[^>]*disabled=""/g) ?? []).length, 2);
 });
@@ -98,7 +101,7 @@ const DETALHE: DetalheDaConversa = {
   motivo: null,
   email: "pulou",
   respostas: [{ rotulo: "Pra quê", valor: "Tenho loja física" }],
-  origem: { campanha: "Atacado verão", conjunto: "Lojistas SP", anuncio: "Vídeo kit", pagina: "/atendimento", cliqueDoMeta: true },
+  origem: { campanha: "Atacado verão", conjunto: "Lojistas SP", anuncio: "Vídeo kit", pagina: "/atendimento", rotulo: "Instagram (pago)", tipo: "pago", site: "l.instagram.com", cliqueDoMeta: true, cliqueDoGoogle: false },
   linhaDoTempo: [
     { em: "2026-12-07T17:00:00.000Z", texto: "Começou a conversa" },
     { em: "2026-12-07T17:02:00.000Z", texto: "Terminou qualificada" },
@@ -110,13 +113,14 @@ test("PainelDaConversa: qualificada com respostas, origem, linha do tempo e os d
   const h = html(createElement(PainelDaConversa, { conversa: DETALHE, aoFechar: noop }));
   for (const texto of [
     "Ana Exemplo", "Qualificada · quente", "Respostas", "Pra quê", "Tenho loja física", "E-mail", "pulou",
-    "De onde veio", "Campanha", "Conjunto", "Página de entrada", "/atendimento", "Clique do Meta guardado", "sim",
+    "De onde veio", "Origem", "Instagram (pago)", "Veio do site", "l.instagram.com", "Clique do Google guardado", "Campanha", "Conjunto", "Página de entrada", "/atendimento", "Clique do Meta guardado", "sim",
     "Linha do tempo", "14:00", "Começou a conversa", "14:02", "Terminou qualificada",
     "Pedido no Bling: ainda não. Quando a pessoa comprar com este número, o pedido aparece aqui e em Anúncios.",
     'href="https://wa.me/5511900000000"', "Chamar no WhatsApp", "Ver contato",
   ]) {
     assert.ok(h.includes(texto), texto);
   }
+  assert.ok(!h.includes("Não dá para saber se foi anúncio"));
   // O número inteiro só aparece depois do "Ver contato".
   assert.ok(!h.includes("+5511900000000"));
 });
@@ -130,4 +134,10 @@ test("PainelDaConversa: desqualificada sem contato e sem botões", () => {
   );
   assert.ok(h.includes("Desqualificada · Só pra família"));
   for (const proibido of ["Ana", "0000", "Chamar no WhatsApp", "Ver contato", "Pedido no Bling"]) assert.ok(!h.includes(proibido), proibido);
+});
+
+test("PainelDaConversa: origem indefinida explica que veio de app do Meta sem UTM", () => {
+  const conversa = { ...DETALHE, origem: { ...DETALHE.origem, rotulo: "Meta", tipo: "indefinido" as const, site: null } };
+  const h = html(createElement(PainelDaConversa, { conversa, aoFechar: noop }));
+  assert.ok(h.includes("O link veio de um app do Meta sem UTM de anúncio. Não dá para saber se foi anúncio ou publicação."));
 });

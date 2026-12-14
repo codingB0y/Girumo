@@ -20,8 +20,8 @@ const ROTEIRO: ChatFlow = {
 function sessao(o: Partial<SessaoLida>): SessaoLida {
   return {
     id: "s1", flow_version: 2, status: "qualificado", answers: { p1: "loja" }, filled: [], label: "quente", reason: null,
-    fields: { nome: "Ana \"Exemplo\"", email: true }, utm_campaign: "=HYPERLINK(\"http://x\")", utm_term: "Lojistas\nSP",
-    utm_content: null, entry_url: null, page_url: null, fbclid: null, fbc: null, capture_id: "c1",
+    fields: { nome: "Ana \"Exemplo\"", email: true }, utm_source: null, utm_medium: null, utm_campaign: "=HYPERLINK(\"http://x\")", utm_term: "Lojistas\nSP",
+    utm_content: null, entry_url: null, page_url: null, referrer: null, fbclid: null, gclid: null, fbc: null, capture_id: "c1",
     created_at: "2026-12-07T17:02:00.000Z", updated_at: "2026-12-07T17:02:00.000Z", ended_at: null,
     pixel_fired_at: null, lead_capi_at: null, whatsapp_clicked_at: null, ...o,
   };
