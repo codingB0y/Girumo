@@ -292,3 +292,17 @@ A página da loja também fica sabendo quando a visita chega num final de quem p
   retorno (mesmas condições de `avisarQualificado`).
 - Mensagem iframe para página: `{ girumoChat: 1, tipo: "parou", fim }`, validada em `lerDaConversa` e sujeita
   às mesmas conferências de janela e origem das outras.
+
+## Adendo (14/12/2026): contador "pergunta n de total"
+
+O topo passa a contar o que a visita chama de pergunta, para bater com o texto do lojista ("São 5 perguntas").
+
+- Só nó `pergunta` (resposta por toque) conta. Nó `campo` (nome, WhatsApp, e-mail) não conta.
+- `total` = perguntas já respondidas + as que faltam no caminho mais **curto** até um fim `qualificado`, a
+  partir do nó atual (contando o atual se for pergunta). Todas as saídas valem (opções e `se`). Se dali não se
+  alcança fim qualificado, vale o caminho mais longo (só perguntas). Ciclo conta zero.
+- O total pode subir quando a visita entra num desvio com pergunta a mais (de "3 de 5" para "4 de 6").
+- Em nó `campo` o topo não mostra "pergunta n de total" (fica só a linha de apresentação); a barra segue, com
+  respondidas/total.
+- Finais ("tudo certo", "conversa encerrada"), visita de retorno (sem contador nem barra) e roteiro sem
+  pergunta de toque (sem contador e sem barra): como antes.

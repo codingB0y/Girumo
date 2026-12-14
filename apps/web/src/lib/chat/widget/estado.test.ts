@@ -93,8 +93,9 @@ test("começo: a mensagem e a primeira pergunta; espera o campo nome", () => {
     { tipo: "loja", texto: "Como posso te chamar?" },
   ]);
   assert.deepEqual(esperando(e), { tipo: "campo", no: "n1", field: "nome", label: "Nome", opcional: false });
-  assert.deepEqual(progresso(ROTEIRO, e), { n: 1, total: 5, cheios: 0 });
-  assert.equal(textoDoTopo("Atendimento", ROTEIRO, e), "Atendimento · pergunta 1 de 5");
+  // O campo nome não conta: o caminho curto até o fim qualificado tem 2 perguntas (p1, p2).
+  assert.deepEqual(progresso(ROTEIRO, e), { n: null, total: 2, cheios: 0 });
+  assert.equal(textoDoTopo("Atendimento", ROTEIRO, e), "Atendimento");
 });
 
 test("campo inválido não entra nas respostas e mostra o TEXTO_DO_ERRO do campo", () => {
@@ -117,7 +118,7 @@ test("o nome entra com trim, vira {nome} nos textos, e a opção escolhida vira 
     { tipo: "visita", texto: "Tenho loja" },
     { tipo: "loja", texto: "Que idade sai mais?" },
   ]);
-  assert.equal(textoDoTopo("Atendimento", ROTEIRO, e), "Atendimento · pergunta 3 de 5");
+  assert.equal(textoDoTopo("Atendimento", ROTEIRO, e), "Atendimento · pergunta 2 de 2");
 });
 
 test("opção que não existe e ação fora de hora não mudam nada", () => {
@@ -136,7 +137,7 @@ test("fim desqualificado: aparece na hora, topo 'conversa encerrada', nada esper
   assert.deepEqual(itensDaConversa(ROTEIRO, e).pop(), { tipo: "loja", texto: "No varejo a loja atende pelo site." });
   assert.deepEqual(esperando(e), { tipo: "nada" });
   assert.equal(textoDoTopo("Atendimento", ROTEIRO, e), "Atendimento · conversa encerrada");
-  assert.deepEqual(progresso(ROTEIRO, e), { n: 2, total: 2, cheios: 2 });
+  assert.deepEqual(progresso(ROTEIRO, e), { n: 1, total: 1, cheios: 1 });
 });
 
 test("aviso antes do número e antes do e-mail; o WhatsApp não dá para pular", () => {
@@ -180,7 +181,7 @@ test("concluir qualificado: o fim com o primeiro nome, o final guardado, topo 't
   assert.equal(e.final.evento, "11111111-1111-4111-8111-111111111111");
   assert.deepEqual(itensDaConversa(ROTEIRO, e).pop(), { tipo: "loja", texto: "Pronto, Ana! Tudo certo." });
   assert.equal(textoDoTopo("Atendimento", ROTEIRO, e), "Atendimento · tudo certo");
-  assert.deepEqual(progresso(ROTEIRO, e), { n: 5, total: 5, cheios: 5 });
+  assert.deepEqual(progresso(ROTEIRO, e), { n: 2, total: 2, cheios: 2 });
 });
 
 test("concluir recusa um campo (422): volta a pedir só aquele, com o erro", () => {
@@ -228,7 +229,8 @@ test("roteiro quebrado (aresta que falta) vira erro", () => {
 });
 
 test("linha vazia: o topo fica só com o andamento", () => {
-  assert.equal(textoDoTopo("  ", ROTEIRO, comecar(ROTEIRO)), "pergunta 1 de 5");
+  const e = preencher(ROTEIRO, comecar(ROTEIRO), "Ana");
+  assert.equal(textoDoTopo("  ", ROTEIRO, e), "pergunta 1 de 2");
 });
 
 test("textoSobre: o texto de mais contraste sobre cada cor", () => {
@@ -263,4 +265,85 @@ test("fimQueParou: estado já restaurado no final, fim qualificado e passos no m
   assert.equal(fimQueParou(antes, enviando), null);
   // Visita de retorno nunca avisa.
   assert.equal(fimQueParou(comecar(ROTEIRO), { ...parado, retorno: true }), null);
+});
+
+const op = (id: string, text: string) => ({ id, text });
+const perg = (id: string, options: { id: string; text: string }[]) => ({ id, type: "pergunta" as const, text: `Pergunta ${id}?`, label: id, options });
+
+/** pa → (campo nome) → pb → WhatsApp → fim. A opção "desvio" passa por px; "fora" vai a pc1 → pc2 → fim desqualificado. */
+const DESVIO: ChatFlow = {
+  v: 1,
+  start: "pa",
+  nodes: [
+    perg("pa", [op("direto", "Direto"), op("desvio", "Desvio"), op("fora", "Fora")]),
+    perg("px", [op("ok", "Ok")]),
+    { id: "cn", type: "campo", field: "nome", text: "Seu nome?", label: "Nome" },
+    perg("pb", [op("ok", "Ok")]),
+    { id: "w1", type: "campo", field: "whatsapp", text: "Seu WhatsApp?", label: "WhatsApp" },
+    perg("pc1", [op("ok", "Ok")]),
+    perg("pc2", [op("ok", "Ok")]),
+    { id: "fq", type: "fim", result: "qualificado", name: "Quente", text: "Pronto!", tag: "quente", code: "AT-Q" },
+    { id: "fd", type: "fim", result: "desqualificado", name: "Fora", text: "Obrigado." },
+  ],
+  edges: [
+    { from: "pa", out: "direto", to: "cn" },
+    { from: "pa", out: "desvio", to: "px" },
+    { from: "pa", out: "fora", to: "pc1" },
+    { from: "px", out: "ok", to: "cn" },
+    { from: "cn", out: "next", to: "pb" },
+    { from: "pb", out: "ok", to: "w1" },
+    { from: "w1", out: "next", to: "fq" },
+    { from: "pc1", out: "ok", to: "pc2" },
+    { from: "pc2", out: "ok", to: "fd" },
+  ],
+};
+
+test("desvio: abre pelo caminho curto; dentro do desvio o total sobe 1; fora dele não", () => {
+  let e = comecar(DESVIO);
+  assert.equal(textoDoTopo("Atendimento", DESVIO, e), "Atendimento · pergunta 1 de 2");
+  const direto = escolher(DESVIO, e, "direto");
+  e = escolher(DESVIO, e, "desvio");
+  assert.equal(textoDoTopo("Atendimento", DESVIO, e), "Atendimento · pergunta 2 de 3");
+  e = escolher(DESVIO, e, "ok");
+  e = preencher(DESVIO, e, "Ana");
+  assert.equal(textoDoTopo("Atendimento", DESVIO, e), "Atendimento · pergunta 3 de 3");
+  // Pelo caminho direto o total fica em 2.
+  const dd = preencher(DESVIO, direto, "Ana");
+  assert.equal(textoDoTopo("Atendimento", DESVIO, dd), "Atendimento · pergunta 2 de 2");
+});
+
+test("campo no meio: sem contador, barra com respondidas/total, e não muda o n da pergunta seguinte", () => {
+  const e = escolher(DESVIO, comecar(DESVIO), "direto");
+  assert.deepEqual(progresso(DESVIO, e), { n: null, total: 2, cheios: 1 });
+  assert.equal(textoDoTopo("Atendimento", DESVIO, e), "Atendimento");
+  assert.deepEqual(progresso(DESVIO, preencher(DESVIO, e, "Ana")), { n: 2, total: 2, cheios: 1 });
+  const noZap = escolher(DESVIO, preencher(DESVIO, e, "Ana"), "ok");
+  assert.deepEqual(progresso(DESVIO, noZap), { n: null, total: 2, cheios: 2 });
+});
+
+test("ramo que só leva a fim desqualificado usa o caminho mais longo", () => {
+  const e = escolher(DESVIO, comecar(DESVIO), "fora");
+  assert.deepEqual(progresso(DESVIO, e), { n: 2, total: 3, cheios: 1 });
+  assert.equal(textoDoTopo("Atendimento", DESVIO, e), "Atendimento · pergunta 2 de 3");
+});
+
+test("roteiro sem pergunta de toque: sem contador e sem barra", () => {
+  const SO_CAMPOS: ChatFlow = {
+    v: 1,
+    start: "n1",
+    nodes: [
+      { id: "n1", type: "campo", field: "nome", text: "Seu nome?", label: "Nome" },
+      { id: "w1", type: "campo", field: "whatsapp", text: "Seu WhatsApp?", label: "WhatsApp" },
+      { id: "fq", type: "fim", result: "qualificado", name: "Quente", text: "Pronto!" },
+    ],
+    edges: [
+      { from: "n1", out: "next", to: "w1" },
+      { from: "w1", out: "next", to: "fq" },
+    ],
+  };
+  let e = comecar(SO_CAMPOS);
+  assert.equal(progresso(SO_CAMPOS, e), null);
+  e = preencher(SO_CAMPOS, e, "Ana");
+  assert.equal(progresso(SO_CAMPOS, e), null);
+  assert.equal(textoDoTopo("Atendimento", SO_CAMPOS, e), "Atendimento");
 });
