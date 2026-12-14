@@ -33,6 +33,9 @@ export const TEXTO_DA_INSTALACAO = {
     "Nenhuma campanha da loja tem pixel e token da API de Conversões. Configure nas integrações de uma campanha para mandar o Lead pelo servidor.",
   escolhaACampanha: "Escolha a campanha do pixel: sem ela o Lead não vai pelo servidor.",
   campanhaSemPixel: "A campanha escolhida não tem mais pixel e token. Escolha outra.",
+  siteFaltaSalvar: "Falta salvar",
+  siteNovoPorSalvar: "O chat só abre no site novo depois de salvar.",
+  siteRemovidoPorSalvar: "O site removido continua valendo até você salvar.",
   semConversaNoTeste: "Cole a linha no site e responda o chat por lá: a conversa aparece aqui.",
 } as const;
 
@@ -78,6 +81,17 @@ export function lerSiteNovo(bruto: string, atuais: readonly string[]): { ok: tru
   if (atuais.includes(dominio)) return { ok: false, erro: TEXTO_DA_INSTALACAO.siteRepetido };
   if (atuais.length >= MAX_DOMINIOS) return { ok: false, erro: TEXTO_DA_INSTALACAO.sitesDemais };
   return { ok: true, dominio };
+}
+
+/** Sites que a edição acrescentou (`novos`, na ordem da edição) ou tirou (`removidos`) em relação ao salvo, por domínio normalizado. */
+export function sitesPorSalvar(salvos: readonly string[], edicao: readonly string[]): { novos: string[]; removidos: string[] } {
+  const norm = (d: string) => normalizarDominio(d) ?? d;
+  const nosSalvos = new Set(salvos.map(norm));
+  const naEdicao = new Set(edicao.map(norm));
+  return {
+    novos: edicao.map(norm).filter((d) => !nosSalvos.has(d)),
+    removidos: salvos.map(norm).filter((d) => !naEdicao.has(d)),
+  };
 }
 
 /**

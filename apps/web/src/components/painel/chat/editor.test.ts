@@ -124,3 +124,22 @@ test("Testar conversa e Publicar alterações; pendência de erro desliga o Publ
   assert.match(barrado, /Falta resolver 1 pendência/);
   assert.match(barrado, />Testar conversa<\/button>/);
 });
+
+test("aba Instalar: site adicionado e não salvo vira \"Falta salvar\"; lista igual não avisa", () => {
+  const novo = "outra-loja-exemplo.com.br";
+  const h = tela(editor({ sujo: true, edicao: { ...edicaoDe(CHAT), dominios: [...CHAT.dominios, novo] } }), "instalar");
+  assert.match(h, /Falta salvar/);
+  assert.match(h, /O chat só abre no site novo depois de salvar\./);
+  assert.doesNotMatch(h, /O site removido continua valendo/);
+
+  const igual = tela(editor(), "instalar");
+  assert.doesNotMatch(igual, /Falta salvar/);
+  assert.doesNotMatch(igual, /depois de salvar\./);
+  assert.doesNotMatch(igual, /continua valendo até você salvar/);
+});
+
+test("aba Instalar: site removido e não salvo avisa que continua valendo", () => {
+  const h = tela(editor({ sujo: true, edicao: { ...edicaoDe(CHAT), dominios: [] } }), "instalar");
+  assert.match(h, /O site removido continua valendo até você salvar\./);
+  assert.doesNotMatch(h, /Falta salvar/);
+});
