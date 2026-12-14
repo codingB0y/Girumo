@@ -47,7 +47,7 @@ export async function lerPainelDoSite(
     linhas<CadastroLido>(
       db
         .from("site_captures")
-        .select("id, whatsapp, phone_key, utm_campaign, utm_content, created_at")
+        .select("id, whatsapp, phone_key, utm_campaign, utm_content, utm_source, utm_medium, fbclid, page_url, referrer, created_at")
         .eq("tenant_id", tenantId)
         .order("created_at", { ascending: false })
         .limit(ULTIMOS),

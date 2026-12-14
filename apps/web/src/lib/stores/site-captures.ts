@@ -35,6 +35,8 @@ export async function gravarCadastro(
       fbclid: cadastro.fbclid,
       fbc: cadastro.fbc,
       fbp: cadastro.fbp,
+      // Só cita a coluna com valor: no merge o deploy e o migrate-prod correm em paralelo.
+      ...(cadastro.referrer ? { referrer: cadastro.referrer } : {}),
     })
     .select("id")
     .single();

@@ -36,3 +36,12 @@ A aba Anúncios (Resultados) deixou de ter três grupos fixos (Instagram, Facebo
 - O canal "Meta" (`meta`, `an`, `msg`, `{{site_source_name}}`) aparece como "Meta (outros)", para não se confundir com Instagram e Facebook, que também são do Meta.
 - No máximo 4 canais com nome, do maior para o menor número de cadastros (empate: maior vendido, depois nome); o excedente soma em "Outros", sempre por último. Grupo zerado não aparece.
 - Sem migração: `por_origem` segue vindo com o `utm_source` cru, e a tela não separa pago de orgânico.
+
+## Adendo (14/12/2026): cadastro do site guarda o referrer
+
+`POST /api/integracoes/cadastro` passou a aceitar `referrer` (opcional), o `document.referrer` da primeira página da visita:
+
+- Guarda só `origin + pathname` (sem query nem fragmento), até 1000 caracteres, na coluna nova `site_captures.referrer`. Valor que não é texto, não é URL http(s) ou passa de 2048 caracteres vira `null`: o campo nunca derruba um cadastro.
+- O insert só cita a coluna quando há valor, para o deploy não depender da ordem com a migração.
+- "Últimos cadastros recebidos" ganhou a coluna Origem, calculada na leitura por `classificarOrigem` (o `gclid` sai da `page_url`). Visita do Google sem UTM aparece como "Google (orgânico)".
+- `attribution_report` e a tela Resultados seguem sem usar o referrer do cadastro.

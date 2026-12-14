@@ -13,6 +13,8 @@ import { normalizeWhatsappBR } from "@/lib/pages/phone";
  */
 
 const MAX_PARAMETRO = 200;
+const MAX_REFERRER = 1000;
+const MAX_REFERRER_BRUTO = 2048;
 const COOKIE_DO_META = /^fb\.\d\.\d+\.[A-Za-z0-9_.-]{1,200}$/;
 
 const corpoSchema = z.strictObject({
@@ -21,6 +23,8 @@ const corpoSchema = z.strictObject({
   event_id: z.string().regex(/^[A-Za-z0-9_-]{8,100}$/),
   fbc: z.string().regex(COOKIE_DO_META).optional(),
   fbp: z.string().regex(COOKIE_DO_META).optional(),
+  // Conhecido mas tolerante: qualquer coisa fora do formato vira null em `referrerLimpo`, nunca 400.
+  referrer: z.unknown().optional(),
 });
 
 export type Utms = {
@@ -39,6 +43,8 @@ export type CadastroDoSite = {
   fbclid: string | null;
   fbc: string | null;
   fbp: string | null;
+  /** `origin + pathname` do site de onde a visita veio; sem query nem fragmento. */
+  referrer: string | null;
 };
 
 export type LeituraDoCadastro = { ok: true; cadastro: CadastroDoSite } | { ok: false; erro: "corpo" | "numero" };
@@ -55,6 +61,13 @@ function urlDaPagina(texto: string): URL | null {
   } catch {
     return null;
   }
+}
+
+/** Só `origin + pathname` de URL http(s) válida de até 2048 caracteres; o resto vira `null`. */
+function referrerLimpo(bruto: unknown): string | null {
+  if (typeof bruto !== "string" || bruto.length === 0 || bruto.length > MAX_REFERRER_BRUTO) return null;
+  const url = urlDaPagina(bruto.trim());
+  return url ? (url.origin + url.pathname).slice(0, MAX_REFERRER) : null;
 }
 
 export function lerCadastro(bruto: unknown): LeituraDoCadastro {
@@ -80,6 +93,7 @@ export function lerCadastro(bruto: unknown): LeituraDoCadastro {
       fbclid: parametro(url, "fbclid"),
       fbc: lido.data.fbc ?? null,
       fbp: lido.data.fbp ?? null,
+      referrer: referrerLimpo(lido.data.referrer),
     },
   };
 }
