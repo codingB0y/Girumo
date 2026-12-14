@@ -34,8 +34,10 @@ A aba Anúncios (Resultados) deixou de ter três grupos fixos (Instagram, Facebo
 
 - Fonte conhecida vira o canal (Google, Instagram, Facebook, WhatsApp, TikTok...). Fonte vazia ou desconhecida soma em "Outros".
 - O canal "Meta" (`meta`, `an`, `msg`, `{{site_source_name}}`) aparece como "Meta (outros)", para não se confundir com Instagram e Facebook, que também são do Meta.
-- No máximo 4 canais com nome, do maior para o menor número de cadastros (empate: maior vendido, depois nome); o excedente soma em "Outros", sempre por último. Grupo zerado não aparece.
+- No máximo 5 canais com nome, do maior para o menor número de cadastros (empate: maior vendido, depois nome); o excedente soma em "Outros", sempre por último. Grupo zerado não aparece.
 - Sem migração: `por_origem` segue vindo com o `utm_source` cru, e a tela não separa pago de orgânico.
+
+Ajuste no mesmo dia: o teto subiu de 4 para 5 canais com nome (com dados reais o Google ficava dentro de "Outros"), e a grade do bloco "por onde" passou a `repeat(auto-fit, minmax(9rem, 1fr))`: uma coluna no celular e linha cheia no desktop com 3, 5 ou 6 cartões.
 
 ## Adendo (14/12/2026): cadastro do site guarda o referrer
 

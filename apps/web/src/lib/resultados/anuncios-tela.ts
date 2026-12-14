@@ -271,7 +271,7 @@ export function clipDoDegrau(recuo: number): string {
 export type CartaoDeOrigem = { nome: string; cadastros: number; vendido: number };
 
 const OUTROS = "Outros";
-const MAX_CANAIS_COM_NOME = 4;
+const MAX_CANAIS_COM_NOME = 5;
 
 /** Canal da tabela única (`lib/origem/classificar`); "Meta" vira "Meta (outros)" para não se confundir com Instagram e Facebook. */
 function grupoDaOrigem(origem: string | null): string {
@@ -281,7 +281,7 @@ function grupoDaOrigem(origem: string | null): string {
 }
 
 /**
- * Bloco "por onde": até 4 canais com nome (mais cadastros primeiro; empate: mais vendido, depois nome),
+ * Bloco "por onde": até 5 canais com nome (mais cadastros primeiro; empate: mais vendido, depois nome),
  * o que passar disso soma em "Outros", que fica por último. Grupo zerado não aparece.
  */
 export function porOnde(porOrigem: RelatorioParaTela["por_origem"]): CartaoDeOrigem[] {
