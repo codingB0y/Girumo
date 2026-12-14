@@ -7,8 +7,10 @@ import {
   anuncioDaUrl,
   lerCookie,
   lerGuardada,
+  origemDaAberturaDireta,
   origemDaVisita,
   proximaOrigem,
+  referrerDeFora,
   type OrigemGuardada,
 } from "./origem";
 
@@ -144,4 +146,87 @@ test("URL da página, de entrada e referrer saem sem query, fragmento e userinfo
   const o = origemDaVisita(r.origem, { pagina: "https://loja-exemplo.com.br/kit?email=a%40b.c#x", cookies: "" });
   assert.equal(o.pagina, "https://loja-exemplo.com.br/kit");
   assert.equal(proximaOrigem(null, { href: "nao e url", referrer: "", agora: AGORA }).origem.entrada, null);
+});
+
+test("?src= conta como link marcado e vira utm.source", () => {
+  const a = anuncioDaUrl("https://loja-exemplo.com.br/?src=insta-bio");
+  assert.ok(a);
+  assert.equal(a.utm.source, "insta-bio");
+});
+
+const SEM_MARCA = () => guardada({ utm: { ...SEM_UTM }, gclid: null, fbclid: null, referrer: "https://busca.exemplo/" });
+const PAGINA = "https://loja-exemplo.com.br/kit";
+
+test("guardada sem marca + visita de outro site regrava como orgânica nova", () => {
+  const r = proximaOrigem(SEM_MARCA(), { href: PAGINA + "?x=1", referrer: "https://www.google.com/busca?q=ana", agora: AGORA });
+  assert.equal(r.gravar, true);
+  assert.equal(r.origem.referrer, "https://www.google.com/busca");
+  assert.equal(r.origem.entrada, PAGINA);
+  assert.equal(r.origem.em, AGORA);
+  assert.deepEqual(r.origem.utm, SEM_UTM);
+  assert.equal(r.origem.fbclid, null);
+  assert.equal(r.origem.gclid, null);
+});
+
+test("mesmo referrer de novo não regrava", () => {
+  const g = SEM_MARCA();
+  const r = proximaOrigem(g, { href: PAGINA, referrer: "https://busca.exemplo/?q=1", agora: AGORA });
+  assert.equal(r.gravar, false);
+  assert.equal(r.origem, g);
+});
+
+test("navegação interna e referrer vazio não regravam", () => {
+  for (const referrer of [
+    "https://loja-exemplo.com.br/outra",
+    "https://www.loja-exemplo.com.br/",
+    "https://checkout.loja-exemplo.com.br/pagar",
+    "",
+  ]) {
+    const r = proximaOrigem(SEM_MARCA(), { href: PAGINA, referrer, agora: AGORA });
+    assert.equal(r.gravar, false, referrer);
+  }
+});
+
+test("guardada marcada (utm, fbclid ou gclid) nunca é regravada por visita orgânica", () => {
+  const casos = [
+    guardada({ utm: { ...SEM_UTM, medium: "cpc" }, fbclid: null, gclid: null }),
+    guardada({ utm: { ...SEM_UTM }, fbclid: "AbC", gclid: null }),
+    guardada({ utm: { ...SEM_UTM }, fbclid: null, gclid: "Cj0" }),
+  ];
+  for (const g of casos) {
+    const r = proximaOrigem(g, { href: PAGINA, referrer: "https://www.google.com/", agora: AGORA });
+    assert.equal(r.gravar, false);
+    assert.equal(r.origem.em, g.em);
+  }
+});
+
+test("referrerDeFora", () => {
+  const h = "https://loja-exemplo.com.br/kit";
+  assert.equal(referrerDeFora("https://www.google.com/", h), true);
+  assert.equal(referrerDeFora("https://WWW.Loja-Exemplo.com.br/x", h), false);
+  assert.equal(referrerDeFora("https://pagar.loja-exemplo.com.br/", h), false);
+  assert.equal(referrerDeFora("https://loja-exemplo.com.br/", "https://www.loja-exemplo.com.br/a"), false);
+  assert.equal(referrerDeFora("https://outraloja-exemplo.com.br/", h), true);
+  assert.equal(referrerDeFora("", h), false);
+  assert.equal(referrerDeFora("android-app://com.google", h), false);
+  assert.equal(referrerDeFora("torto", h), false);
+});
+
+test("origemDaAberturaDireta lê UTMs e gclid da própria URL, sem query na página", () => {
+  const o = origemDaAberturaDireta(
+    "https://loja-exemplo.com.br/chat?utm_source=meta&utm_medium=cpc&gclid=Cj0KCQ&email=a%40b.c",
+    "https://www.google.com/busca?q=ana",
+  );
+  assert.equal(o.pagina, "https://loja-exemplo.com.br/chat");
+  assert.equal(o.entrada, "https://loja-exemplo.com.br/chat");
+  assert.equal(o.referrer, "https://www.google.com/busca");
+  assert.equal(o.utm.source, "meta");
+  assert.equal(o.utm.medium, "cpc");
+  assert.equal(o.gclid, "Cj0KCQ");
+  assert.equal(o.fbc, null);
+  assert.equal(o.fbp, null);
+  const v = origemDaAberturaDireta("https://loja-exemplo.com.br/chat", "");
+  assert.equal(v.utm.source, null);
+  assert.equal(v.referrer, null);
+  assert.equal(v.gclid, null);
 });

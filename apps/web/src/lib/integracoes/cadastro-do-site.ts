@@ -1,6 +1,7 @@
 // apps/web/src/lib/integracoes/cadastro-do-site.ts
 import { z } from "zod";
 
+import { fonteDaBusca } from "@/lib/origem/fonte";
 import { normalizeWhatsappBR } from "@/lib/pages/phone";
 
 /**
@@ -70,7 +71,7 @@ export function lerCadastro(bruto: unknown): LeituraDoCadastro {
       eventId: lido.data.event_id,
       pageUrl: url.toString(),
       utm: {
-        source: parametro(url, "utm_source"),
+        source: fonteDaBusca(url.searchParams, MAX_PARAMETRO),
         medium: parametro(url, "utm_medium"),
         campaign: parametro(url, "utm_campaign"),
         content: parametro(url, "utm_content"),
