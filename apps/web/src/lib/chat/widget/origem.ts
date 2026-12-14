@@ -3,12 +3,17 @@
  * `localStorage` é o `carregador.ts`, que passa os textos para cá.
  *
  * Regra do índice ("Do lado da página do cliente"): a origem fica 90 dias em
- * `localStorage["girumo_chat_origem"]`. URL com `utm_*`, `fbclid` ou `gclid` regrava tudo (o último anúncio
- * vale); a mesma URL de anúncio de novo (recarga) não regrava, para o carimbo do `fbc` continuar sendo o do
- * clique. Visita sem nada disso mantém o que está guardado; sem nada guardado (ou vencido), guarda só a
- * página de entrada e o referrer.
+ * `localStorage["girumo_chat_origem"]`. URL com `utm_*`, `src`, `source`, `origem`, `fbclid` ou `gclid` regrava
+ * tudo (o último link marcado vale; `src`/`source`/`origem` entram como `utm.source`); a mesma URL de novo
+ * (recarga) não regrava, para o carimbo do `fbc` continuar sendo o do clique.
+ * Visita sem parâmetro: se o guardado é marcado (qualquer `utm.*`, `fbclid` ou `gclid`), mantém por 90 dias e
+ * não grava (o carimbo `em` do `fbc` não muda). Se o guardado é só orgânico (sem marca), um referrer de outro
+ * site, diferente do guardado, regrava como visita orgânica nova; navegação interna (mesmo host ou
+ * subdomínio) e visita sem referrer mantêm. Sem nada guardado (ou vencido), guarda a página de entrada e o
+ * referrer.
  */
 import type { OrigemDaVisita } from "../tipos";
+import { fonteDaBusca } from "../../origem/fonte";
 import { LIMITES_DA_MENSAGEM, origemLimpa } from "./mensagens";
 
 export const CHAVE_DA_ORIGEM = "girumo_chat_origem";
@@ -46,7 +51,7 @@ export function anuncioDaUrl(href: string): { utm: Utm; fbclid: string | null; g
     return null;
   }
   const utm: Utm = {
-    source: parametro(busca, "utm_source", L.utm),
+    source: fonteDaBusca(busca, L.utm),
     medium: parametro(busca, "utm_medium", L.utm),
     campaign: parametro(busca, "utm_campaign", L.utm),
     content: parametro(busca, "utm_content", L.utm),
@@ -92,13 +97,38 @@ function semQuery(v: string | null): string | null {
   }
 }
 
+/** O referrer é de outro site? Mesmo host, ou subdomínio um do outro (sem `www.`), é navegação interna. */
+export function referrerDeFora(referrer: string, href: string): boolean {
+  try {
+    const r = new URL(referrer);
+    if (r.protocol !== "http:" && r.protocol !== "https:") return false;
+    const a = r.hostname.toLowerCase().replace(/^www\./, "");
+    const b = new URL(href).hostname.toLowerCase().replace(/^www\./, "");
+    if (!a || !b || a === b) return false;
+    const fim = (x: string, y: string) => x.length > y.length && x.slice(x.length - y.length - 1) === "." + y;
+    return !(fim(a, b) || fim(b, a));
+  } catch {
+    return false;
+  }
+}
+
+function marcada(g: OrigemGuardada): boolean {
+  const u = g.utm;
+  return !!(g.fbclid || g.gclid || u.source || u.medium || u.campaign || u.content || u.term);
+}
+
 /** O que vale nesta visita e se é preciso gravar. */
 export function proximaOrigem(
   guardada: OrigemGuardada | null,
   visita: { href: string; referrer: string; agora: number },
 ): { origem: OrigemGuardada; gravar: boolean } {
   const anuncio = anuncioDaUrl(visita.href);
-  if (guardada && (!anuncio || mesmoAnuncio(anuncio, guardada))) return { origem: guardada, gravar: false };
+  if (guardada && anuncio && mesmoAnuncio(anuncio, guardada)) return { origem: guardada, gravar: false };
+  if (guardada && !anuncio) {
+    const de = semQuery(visita.referrer);
+    const organicaNova = !marcada(guardada) && referrerDeFora(visita.referrer, visita.href) && de !== guardada.referrer;
+    if (!organicaNova) return { origem: guardada, gravar: false };
+  }
   const nova: OrigemGuardada = {
     v: 1,
     em: visita.agora,
@@ -147,5 +177,18 @@ export function origemDaVisita(g: OrigemGuardada, agora: { pagina: string; cooki
     gclid: g.gclid,
     fbc: doMeta(lerCookie(agora.cookies, "_fbc")) || doMeta(montado),
     fbp: doMeta(lerCookie(agora.cookies, "_fbp")),
+  });
+}
+
+/** Página do chat aberta direto (sem carregador): a origem sai da própria URL. Sem `fbc`/`fbp`: não há pixel da loja nesta origem. */
+export function origemDaAberturaDireta(href: string, referrer: string): OrigemDaVisita {
+  const a = anuncioDaUrl(href);
+  return origemLimpa({
+    pagina: semQuery(href),
+    entrada: semQuery(href),
+    referrer: semQuery(referrer),
+    utm: a ? a.utm : undefined,
+    fbclid: a ? a.fbclid : null,
+    gclid: a ? a.gclid : null,
   });
 }

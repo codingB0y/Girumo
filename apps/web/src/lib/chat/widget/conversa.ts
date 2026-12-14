@@ -29,6 +29,7 @@ import {
 } from "./estado";
 import { armazem, esquecerConversa, gravarConversa, gravarPassou, lerConversa, lerPassou, podeRecarregar } from "./guardar";
 import { lerDoCarregador, origemDoPainel, origemLimpa, type DaConversa } from "./mensagens";
+import { origemDaAberturaDireta } from "./origem";
 import { criarTela, TEXTOS, type Acoes, type Fixos, type Modo, type Vista } from "./tela";
 
 export const ESPERA_DO_OLA_MS = 2000;
@@ -140,7 +141,9 @@ function iniciar(): void {
     chat: dados.chat,
     token: dados.token,
     teste: dados.teste,
-    origem: origemLimpa({ pagina: direto ? location.href : null, entrada: direto ? location.href : null, referrer: document.referrer }),
+    origem: direto
+      ? origemDaAberturaDireta(location.href, document.referrer)
+      : origemLimpa({ pagina: null, entrada: null, referrer: document.referrer }),
     contexto: null,
     site: null,
     hp: () => tela.hp(),

@@ -57,3 +57,16 @@ test("número inválido é 'numero'; o resto inválido é 'corpo'", () => {
   assert.deepEqual(lerCadastro(null), { ok: false, erro: "corpo" });
   assert.deepEqual(lerCadastro("texto"), { ok: false, erro: "corpo" });
 });
+
+test("fonte vem de utm_source, src, source ou origem (nessa ordem)", () => {
+  const fonte = (qs: string) => {
+    const lido = lerCadastro({ ...BASE, page_url: `https://loja-exemplo.com.br/vip${qs}` });
+    assert.ok(lido.ok);
+    return lido.cadastro.utm.source;
+  };
+  assert.equal(fonte("?src=insta-bio"), "insta-bio");
+  assert.equal(fonte("?src=insta-bio&utm_source=ig"), "ig");
+  assert.equal(fonte("?origem=parceiro"), "parceiro");
+  assert.equal(fonte("?source=&origem=parceiro"), "parceiro");
+  assert.equal(fonte(""), null);
+});

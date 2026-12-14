@@ -25,8 +25,8 @@ import { VERSAO_DO_WIDGET } from "./versao.gerada";
  */
 const pacote = montarPacote();
 
-/** De fora de `lib/chat` só entram estes dois, puros (a mesma lista de `lib/chat/navegador.test.ts`). */
-const DE_FORA = ["src/lib/pages/phone.ts", "src/lib/custom-domains/host.ts"];
+/** De fora de `lib/chat` só entram estes, puros e sem import. */
+const DE_FORA = ["src/lib/pages/phone.ts", "src/lib/custom-domains/host.ts", "src/lib/origem/fonte.ts"];
 
 test("o pacote commitado é exatamente o que o fonte gera, dentro do orçamento", async () => {
   assert.deepEqual(conferirPacote(await pacote), []);
