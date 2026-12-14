@@ -548,6 +548,10 @@ export function AbaInstalar({ editor }: PropsDaAba) {
         <p className={AJUDA}>
           Quem usa o Gerenciador de tags do Google recebe o evento girumo_lead no dataLayer quando a conversa termina qualificada.
         </p>
+        <p className={AJUDA}>
+          Quando a conversa termina sem atendimento, o dataLayer recebe o evento girumo_parou, com o id do final em girumo_fim. Dá para usar
+          para tirar essas pessoas dos anúncios.
+        </p>
       </Passo>
 
       <Passo n={6} titulo="Testar">

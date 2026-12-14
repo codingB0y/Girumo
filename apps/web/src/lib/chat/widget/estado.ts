@@ -147,6 +147,17 @@ export function concluido(flow: ChatFlow, e: Estado, c: Conclusao): Estado {
   return { ...e, fase: "erro" };
 }
 
+/**
+ * O id do fim quando a conversa ACABOU de chegar num final de quem para (`desqualificado`), senão `null`.
+ * Compara o estado de antes com o de depois: conversa restaurada já no final não passa por aqui, e
+ * visita de retorno nunca avisa.
+ */
+export function fimQueParou(antes: Estado, depois: Estado): string | null {
+  const a = depois.andamento;
+  if (depois.retorno || antes.fase === "desqualificado" || depois.fase !== "desqualificado") return null;
+  return a.tipo === "fim" && a.no.result === "desqualificado" ? a.no.id : null;
+}
+
 /** "Tentar de novo" depois de um `concluir` que falhou. */
 export function tentarDeNovo(e: Estado): Estado {
   const a = e.andamento;

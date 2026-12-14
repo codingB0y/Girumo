@@ -13,7 +13,7 @@
 import { abrirWhatsapp, ehCelular } from "./abrir-whatsapp";
 import { ID_DO_CHAT_RE, LIMITES_DA_MENSAGEM, type DaConversa, type DoCarregador } from "./mensagens";
 import { CHAVE_DA_ORIGEM, lerGuardada, origemDaVisita, proximaOrigem, type OrigemGuardada } from "./origem";
-import { avisarContato, avisarLead, type JanelaDoPixel } from "./pixel";
+import { avisarContato, avisarLead, avisarParada, type JanelaDoPixel } from "./pixel";
 import {
   ATRIBUTO_DO_QUADRO,
   CAMADA,
@@ -201,6 +201,8 @@ function iniciar(w: Janela): void {
       leads.push(m.evento);
       pixelLigado = m.pixel;
       enviar({ girumoChat: 1, tipo: "pixel", lead: avisarLead(w as unknown as JanelaDoPixel, m) });
+    } else if (m.tipo === "parou") {
+      avisarParada(w as unknown as JanelaDoPixel, m.fim);
     } else if (m.tipo === "whatsapp") {
       const plano = aberturaPedida(m, navigator.userAgent);
       if (!plano) return;

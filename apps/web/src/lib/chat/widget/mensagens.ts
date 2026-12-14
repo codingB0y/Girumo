@@ -23,10 +23,15 @@ export type DaConversa =
   | { girumoChat: 1; tipo: "tamanho"; modo: "oculto" | "balao" | "painel" | "tela" | "inline";
       largura: number; altura: number; lado: "direita" | "esquerda" }
   | { girumoChat: 1; tipo: "qualificado"; evento: string; etiqueta: string | null; codigo: string | null; pixel: boolean }
-  | { girumoChat: 1; tipo: "whatsapp"; https: string; deep: string | null; sozinho: boolean };
+  | { girumoChat: 1; tipo: "whatsapp"; https: string; deep: string | null; sozinho: boolean }
+  /** A conversa terminou num final de quem para. Só o id do fim: nenhum dado da visita. */
+  | { girumoChat: 1; tipo: "parou"; fim: string };
 
 /** O `ID_PUBLICO_RE` de `lib/chat/schema.ts`, repetido aqui porque o schema traz o zod (o teste trava os dois iguais). */
 export const ID_DO_CHAT_RE = /^gw_[a-z0-9]{16}$/;
+
+/** O `ID_DO_ROTEIRO_RE` de `lib/chat/schema.ts` (id de nó), repetido aqui pelo mesmo motivo (o teste trava os dois iguais). */
+export const ID_DO_NO_RE = /^[a-z0-9_]{1,24}$/;
 
 /** Tetos de cada texto. Os de origem cabem, somados, no corpo de 8 KB das rotas do chat (PR 3). */
 export const LIMITES_DA_MENSAGEM = {
@@ -209,6 +214,9 @@ export function lerDaConversa(dado: unknown): DaConversa | null {
     // O carregador põe estes dois no `location` da página do cliente: esquema fechado.
     if (https.indexOf("https://") !== 0 || (deep !== null && deep.indexOf("whatsapp://send?") !== 0)) return null;
     return { girumoChat: 1, tipo: "whatsapp", https, deep, sozinho: m.sozinho };
+  }
+  if (m.tipo === "parou") {
+    return typeof m.fim === "string" && ID_DO_NO_RE.test(m.fim) ? { girumoChat: 1, tipo: "parou", fim: m.fim } : null;
   }
   return null;
 }

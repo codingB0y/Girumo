@@ -17,6 +17,7 @@ import {
   concluido,
   escolher,
   esperando,
+  fimQueParou,
   itensDaConversa,
   lembrado,
   preencher,
@@ -257,6 +258,7 @@ function iniciar(): void {
     else if (estado.respostas !== antes.respostas && (estado.fase === "conversando" || estado.fase === "desqualificado")) {
       canal.registrar(estado.respostas);
     }
+    avisarParada(antes);
     if (daVisita && esperando(estado).tipo === "campo") setTimeout(() => tela.focarCampo(), 0);
   }
 
@@ -271,6 +273,13 @@ function iniciar(): void {
     gravarPassou(local, dados!.chat, final, Date.now());
     avisarQualificado();
     contar();
+  }
+
+  /** Uma vez, na transição para o final de quem para; nada no teste, sem site ou na visita de retorno. */
+  function avisarParada(antes: Estado): void {
+    const fim = fimQueParou(antes, estado);
+    if (fim === null || teste || !site || estado.retorno) return;
+    enviar({ girumoChat: 1, tipo: "parou", fim });
   }
 
   function avisarQualificado(): void {
