@@ -45,6 +45,7 @@ const CADASTRO: CadastroDoSite = {
   fbclid: null,
   fbc: "fb.1.1.abc",
   fbp: null,
+  referrer: null,
 };
 
 test("grava o cadastro com a loja e o link da integração, sem IP nem user-agent", async () => {
@@ -68,6 +69,15 @@ test("grava o cadastro com a loja e o link da integração, sem IP nem user-agen
     fbc: "fb.1.1.abc",
     fbp: null,
   });
+});
+
+test("referrer: o insert só cita a coluna quando há valor", async () => {
+  pedidos.length = 0;
+  respostas = [{ status: 201, body: { id: "cad-2" } }, { status: 201, body: { id: "cad-3" } }];
+  await gravarCadastro("loja-a", "link-1", CADASTRO);
+  await gravarCadastro("loja-a", "link-1", { ...CADASTRO, referrer: "https://www.google.com/search" });
+  assert.ok(!("referrer" in (pedidos[0].corpo as Record<string, unknown>)));
+  assert.equal((pedidos[1].corpo as Record<string, unknown>).referrer, "https://www.google.com/search");
 });
 
 test("mesmo event_id (23505) devolve o cadastro existente da MESMA loja, novo = false", async () => {

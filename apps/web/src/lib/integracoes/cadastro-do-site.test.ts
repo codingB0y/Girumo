@@ -70,3 +70,33 @@ test("fonte vem de utm_source, src, source ou origem (nessa ordem)", () => {
   assert.equal(fonte("?source=&origem=parceiro"), "parceiro");
   assert.equal(fonte(""), null);
 });
+
+test("referrer válido vira origin + pathname, sem query nem fragmento", () => {
+  const limpo = lerCadastro({ ...BASE, referrer: "https://www.google.com/search" });
+  assert.ok(limpo.ok);
+  assert.equal(limpo.cadastro.referrer, "https://www.google.com/search");
+  const sujo = lerCadastro({ ...BASE, referrer: "https://blog.exemplo.com.br/post/1?email=a%40b.com&q=x#topo" });
+  assert.ok(sujo.ok);
+  assert.equal(sujo.cadastro.referrer, "https://blog.exemplo.com.br/post/1");
+});
+
+test("referrer ausente, vazio, não texto, não http(s) ou longo demais vira null e o cadastro segue ok", () => {
+  const sem = lerCadastro(BASE);
+  assert.ok(sem.ok);
+  assert.equal(sem.cadastro.referrer, null);
+  for (const referrer of ["", 42, null, ["https://google.com/"], { u: 1 }, "javascript:alert(1)", "ftp://x.test/a", "não é url", `https://x.test/${"a".repeat(3000)}`]) {
+    const lido = lerCadastro({ ...BASE, referrer });
+    assert.ok(lido.ok, `cadastro deveria seguir com referrer ${JSON.stringify(referrer)?.slice(0, 30)}`);
+    assert.equal(lido.cadastro.referrer, null);
+  }
+});
+
+test("referrer é cortado em 1000 caracteres", () => {
+  const lido = lerCadastro({ ...BASE, referrer: `https://x.test/${"a".repeat(1500)}` });
+  assert.ok(lido.ok);
+  assert.equal(lido.cadastro.referrer?.length, 1000);
+});
+
+test("campo desconhecido continua recusado", () => {
+  assert.deepEqual(lerCadastro({ ...BASE, referer: "https://google.com/" }), { ok: false, erro: "corpo" });
+});

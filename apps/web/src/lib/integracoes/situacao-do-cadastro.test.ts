@@ -22,6 +22,11 @@ function cadastro(id: string, criado: string, over: Partial<CadastroLido> = {}):
     phone_key: "6299994821",
     utm_campaign: "Verão",
     utm_content: "Verão Kids — vídeo 15s",
+    utm_source: null,
+    utm_medium: null,
+    fbclid: null,
+    page_url: null,
+    referrer: null,
     created_at: criado,
     ...over,
   };
@@ -44,6 +49,7 @@ test("entrou no mesmo dia: hora de Brasília; lead gravado sem o 9 casa pela cha
   assert.deepEqual(linha, {
     hora: T0,
     telefone_mascarado: "(62) 9••••-4821",
+    origem: "Direto",
     anuncio: "Verão Kids — vídeo 15s",
     situacao: "Entrou no grupo às 14:53",
   });
@@ -162,4 +168,20 @@ test("crédito: empate no mesmo instante vai para o id maior, como no banco", ()
   ];
   assert.equal(cadastroCreditado("6299994821", mais(T0, 1000), DIA_MS, cadastros), "b");
   assert.equal(cadastroCreditado("6299994821", mais(T0, -1), DIA_MS, cadastros), null);
+});
+
+test("origem: Google sem UTM vira orgânico; UTM pago segue pago; sem nada é Direto; gclid vem da page_url", () => {
+  const origem = (over: Partial<CadastroLido>) =>
+    situacoesDosCadastros(historico({ ultimos: [cadastro("c1", T0, over)] }))[0].origem;
+  assert.equal(
+    origem({ page_url: "https://loja-exemplo.com.br/vip", referrer: "https://www.google.com/" }),
+    "Google (orgânico)",
+  );
+  assert.equal(
+    origem({ utm_source: "google", utm_medium: "cpc", page_url: "https://loja-exemplo.com.br/vip?utm_source=google&utm_medium=cpc" }),
+    "Google (pago)",
+  );
+  assert.equal(origem({ page_url: "https://loja-exemplo.com.br/vip?gclid=abc123" }), "Google (pago)");
+  assert.equal(origem({ page_url: "https://loja-exemplo.com.br/vip" }), "Direto");
+  assert.equal(origem({ page_url: "texto que não é url" }), "Direto");
 });
