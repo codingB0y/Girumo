@@ -80,7 +80,7 @@ function siteDeFora(referrer: string | null, pagina: string | null): string | nu
 
 /** `google.<tld>` com subdomínios; o tld pode ter dois rótulos (`com.br`, `co.uk`). */
 const ehMarcaComTld = (host: string, marca: string) =>
-  new RegExp(`^(?:[a-z0-9-]+\\.)*${marca}\\.(?:com?\\.)?[a-z]{2,3}$`).test(host);
+  new RegExp(`^(?:[a-z0-9-]+\\.)*${marca}\\.(?:(?:com?|net|org|gov|edu)\\.[a-z]{2}|[a-z]{2,3})$`).test(host);
 
 function canalDoHost(host: string): string | null {
   if (ehMarcaComTld(host, "google")) return "Google";

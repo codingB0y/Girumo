@@ -110,3 +110,8 @@ test("host parecido não passa por Google nem Instagram", () => {
   const f = classificarOrigem(sinais({ referrer: "https://notfacebook.com/" }));
   assert.equal(f.canal, "notfacebook.com");
 });
+
+test("sufixo comercial genérico não vira Google", () => {
+  assert.equal(classificarOrigem(sinais({ referrer: "https://google.co.com/" })).canal, "google.co.com");
+  assert.equal(classificarOrigem(sinais({ referrer: "https://www.google.co.uk/" })).canal, "Google");
+});

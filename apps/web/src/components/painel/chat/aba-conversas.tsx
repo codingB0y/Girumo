@@ -341,7 +341,7 @@ export function PainelDaConversa({ conversa, aoFechar }: { conversa: DetalheDaCo
       <dl>
         <Par rotulo="Origem" valor={o.rotulo} />
       </dl>
-      {o.tipo === "indefinido" && (
+      {o.tipo === "indefinido" && ["Meta", "Instagram", "Facebook", "Threads"].includes(o.rotulo) && (
         <p className="text-13 text-slate-600">
           O link veio de um app do Meta sem UTM de anúncio. Não dá para saber se foi anúncio ou publicação.
         </p>
