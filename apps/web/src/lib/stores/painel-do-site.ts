@@ -23,6 +23,22 @@ async function linhas<T>(consulta: PromiseLike<Resultado> | null): Promise<T[]> 
   return (data ?? []) as T[];
 }
 
+const COLUNAS_DO_CADASTRO = "id, whatsapp, phone_key, utm_campaign, utm_content, utm_source, utm_medium, fbclid, page_url, created_at";
+
+/**
+ * Os últimos cadastros. A coluna `referrer` é nova: se o deploy chegar antes do `migrate-prod`, o select
+ * com ela falha e a leitura repete sem ela, em vez de derrubar a tela.
+ */
+async function ultimosCadastros(db: ReturnType<typeof getSupabaseAdmin>, tenantId: string): Promise<CadastroLido[]> {
+  const ler = (colunas: string) =>
+    db.from("site_captures").select(colunas).eq("tenant_id", tenantId).order("created_at", { ascending: false }).limit(ULTIMOS);
+  const com = await ler(`${COLUNAS_DO_CADASTRO}, referrer`);
+  if (!com.error) return (com.data ?? []) as unknown as CadastroLido[];
+  if (!/referrer/i.test(com.error.message)) throw new Error(com.error.message);
+  const sem = await linhas<Omit<CadastroLido, "referrer">>(ler(COLUNAS_DO_CADASTRO));
+  return sem.map((c) => ({ ...c, referrer: null }));
+}
+
 /**
  * O que a tela de integração do site mostra (spec 2026-10-10-funil-anuncios §3):
  * quantos cadastros chegaram desde `desde` e os 5 últimos com o histórico da
@@ -44,14 +60,7 @@ export async function lerPainelDoSite(
 ): Promise<HistoricoDosCadastros & { recebidos30d: number }> {
   const db = getSupabaseAdmin();
   const [ultimos, contagem] = await Promise.all([
-    linhas<CadastroLido>(
-      db
-        .from("site_captures")
-        .select("id, whatsapp, phone_key, utm_campaign, utm_content, utm_source, utm_medium, fbclid, page_url, referrer, created_at")
-        .eq("tenant_id", tenantId)
-        .order("created_at", { ascending: false })
-        .limit(ULTIMOS),
-    ),
+    ultimosCadastros(db, tenantId),
     db.from("site_captures").select("id", { count: "exact", head: true }).eq("tenant_id", tenantId).gte("created_at", desde),
   ]);
   // HEAD não tem corpo: erro chega sem mensagem e contagem ausente é erro, nunca zero.
