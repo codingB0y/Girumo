@@ -38,3 +38,12 @@ A aba Anúncios (Resultados) deixou de ter três grupos fixos (Instagram, Facebo
 - Sem migração: `por_origem` segue vindo com o `utm_source` cru, e a tela não separa pago de orgânico.
 
 Ajuste no mesmo dia: o teto subiu de 4 para 5 canais com nome (com dados reais o Google ficava dentro de "Outros"), e a grade do bloco "por onde" passou a `repeat(auto-fit, minmax(9rem, 1fr))`: uma coluna no celular e linha cheia no desktop com 3, 5 ou 6 cartões.
+
+## Adendo (14/12/2026): cadastro do site guarda o referrer
+
+`POST /api/integracoes/cadastro` passou a aceitar `referrer` (opcional), o `document.referrer` da primeira página da visita:
+
+- Guarda só `origin + pathname` (sem query nem fragmento), até 1000 caracteres, na coluna nova `site_captures.referrer`. Valor que não é texto, não é URL http(s) ou passa de 2048 caracteres vira `null`: o campo nunca derruba um cadastro.
+- O insert só cita a coluna quando há valor, para o deploy não depender da ordem com a migração.
+- "Últimos cadastros recebidos" ganhou a coluna Origem, calculada na leitura por `classificarOrigem` (o `gclid` sai da `page_url`). Visita do Google sem UTM aparece como "Google (orgânico)".
+- `attribution_report` e a tela Resultados seguem sem usar o referrer do cadastro.

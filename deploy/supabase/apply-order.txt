@@ -680,3 +680,4 @@ apps/web/supabase/migrations/20261208120000_funil_segunda_chave.sql
 # chave de f|chat_publicar ganha p_rev integer. O drift não vê corpo nem ACL: conferir com
 # infra/tests/chat-do-site-check.sql nos dois bancos.
 apps/web/supabase/migrations/20261208130000_chat_publicar_rev.sql
+apps/web/supabase/migrations/20261214120000_site_captures_referrer.sql

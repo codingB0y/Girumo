@@ -179,3 +179,19 @@ test("passou de 60 por minuto na mesma chave: 429", async () => {
   for (let i = 0; i < 61; i++) ultimo = (await POST(enviar({ ...CORPO, event_id: `evento-teto-${i}` }))).status;
   assert.equal(ultimo, 429);
 });
+
+test("referrer: grava origin + pathname quando vem; sem ele o insert nem cita a coluna; lixo não derruba", async () => {
+  chamadas.length = 0;
+  bancoFeliz();
+  const com = await POST(enviar({ ...CORPO, referrer: "https://www.google.com/search?q=loja#x" }));
+  assert.equal(com.status, 201);
+  const sem = await POST(enviar({ ...CORPO, event_id: "evento-sem-referrer-1" }));
+  assert.equal(sem.status, 201);
+  const lixo = await POST(enviar({ ...CORPO, event_id: "evento-lixo-12345", referrer: 123 }));
+  assert.equal(lixo.status, 201);
+  const [a, b, c] = feitas("POST", "/rest/v1/site_captures").map((x) => x.corpo as Record<string, unknown>);
+  assert.equal(a.referrer, "https://www.google.com/search");
+  assert.ok(!("referrer" in b));
+  assert.ok(!("referrer" in c));
+  assert.equal((await POST(enviar({ ...CORPO, referer: "https://google.com/" }))).status, 400);
+});
