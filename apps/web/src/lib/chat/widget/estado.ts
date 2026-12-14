@@ -203,9 +203,9 @@ export function esperando(e: Estado): Esperando {
   return { tipo: "campo", no: a.no.id, field: a.no.field, label: a.no.label, opcional: a.no.opcional === true && a.no.field !== "whatsapp" };
 }
 
-const ehPergunta = (no: ChatNode | undefined): boolean => !!no && (no.type === "pergunta" || no.type === "campo");
+const ehPergunta = (no: ChatNode | undefined): boolean => !!no && no.type === "pergunta";
 
-/** Perguntas e campos no caminho mais longo a partir de `id`, contando ele. Ciclo conta zero (roteiro publicado não tem). */
+/** Perguntas de toque no caminho mais longo a partir de `id`, contando ele. Ciclo conta zero (roteiro publicado não tem). */
 function maisLongo(id: string, nos: Map<string, ChatNode>, saidas: Map<string, string[]>, memo: Map<string, number>, visitando: Set<string>): number {
   const pronto = memo.get(id);
   if (pronto !== undefined) return pronto;
@@ -219,11 +219,30 @@ function maisLongo(id: string, nos: Map<string, ChatNode>, saidas: Map<string, s
   return total;
 }
 
+/** Perguntas de toque no caminho mais curto de `id` até um fim qualificado, contando ele. `Infinity` se nenhum fim qualificado se alcança. */
+function maisCurto(id: string, nos: Map<string, ChatNode>, saidas: Map<string, string[]>, memo: Map<string, number>, visitando: Set<string>): number {
+  const pronto = memo.get(id);
+  if (pronto !== undefined) return pronto;
+  if (visitando.has(id)) return Infinity;
+  const no = nos.get(id);
+  if (!no) return Infinity;
+  if (no.type === "fim") return no.result === "qualificado" ? 0 : Infinity;
+  visitando.add(id);
+  let melhor = Infinity;
+  for (const prox of saidas.get(id) || []) melhor = Math.min(melhor, maisCurto(prox, nos, saidas, memo, visitando));
+  visitando.delete(id);
+  const total = melhor + (ehPergunta(no) ? 1 : 0);
+  memo.set(id, total);
+  return total;
+}
+
 /**
- * "pergunta n de total" e a barra do topo. `total` = respondidas + o caminho mais longo que falta,
- * então pode diminuir quando a visita entra num ramo mais curto. `null` fora da conversa.
+ * O que a visita chama de pergunta: só nó `pergunta` (toque); campo não conta. `total` = respondidas + as que
+ * faltam no caminho mais CURTO até um fim qualificado (se nenhum se alcança, o mais longo), então pode subir
+ * quando a visita entra num desvio com pergunta a mais. `n` é `null` em campo (sem "pergunta n de total", a
+ * barra segue). `null` fora da conversa, em roteiro sem pergunta de toque e na visita de retorno.
  */
-export function progresso(flow: ChatFlow, e: Estado): { n: number; total: number; cheios: number } | null {
+export function progresso(flow: ChatFlow, e: Estado): { n: number | null; total: number; cheios: number } | null {
   if (e.retorno) return null;
   const nos = porId(flow);
   const a = e.andamento;
@@ -231,19 +250,23 @@ export function progresso(flow: ChatFlow, e: Estado): { n: number; total: number
   if (a.tipo !== "aguardando") return passadas > 0 ? { n: passadas, total: passadas, cheios: passadas } : null;
   const saidas = new Map<string, string[]>();
   for (const aresta of flow.edges) saidas.set(aresta.from, (saidas.get(aresta.from) || []).concat(aresta.to));
-  const respondidas = passadas - 1;
-  const total = respondidas + maisLongo(a.no.id, nos, saidas, new Map(), new Set());
-  return { n: respondidas + 1, total, cheios: respondidas };
+  const naPergunta = a.no.type === "pergunta";
+  const respondidas = naPergunta ? passadas - 1 : passadas;
+  let falta = maisCurto(a.no.id, nos, saidas, new Map(), new Set());
+  if (falta === Infinity) falta = maisLongo(a.no.id, nos, saidas, new Map(), new Set());
+  const total = respondidas + falta;
+  if (total === 0) return null;
+  return { n: naPergunta ? respondidas + 1 : null, total, cheios: respondidas };
 }
 
-/** A segunda linha do topo: `{linha} · pergunta {n} de {total}`, `{linha} · tudo certo`, `{linha} · conversa encerrada`. */
+/** A segunda linha do topo: `{linha} · pergunta {n} de {total}` (só em pergunta de toque), `{linha} · tudo certo`, `{linha} · conversa encerrada`. */
 export function textoDoTopo(linha: string, flow: ChatFlow, e: Estado): string {
   let fim = "";
   if (e.fase === "qualificado") fim = "tudo certo";
   else if (e.fase === "desqualificado") fim = "conversa encerrada";
   else if (e.fase === "conversando") {
     const p = progresso(flow, e);
-    if (p) fim = `pergunta ${p.n} de ${p.total}`;
+    if (p && p.n !== null) fim = `pergunta ${p.n} de ${p.total}`;
   }
   return [linha.trim(), fim].filter((t) => t !== "").join(" · ");
 }
