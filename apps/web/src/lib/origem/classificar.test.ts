@@ -123,4 +123,6 @@ test("canalDaFonte: canal conhecido pela tabela única, com aparo e minúsculas"
   assert.equal(canalDaFonte("blog-exemplo"), null);
   assert.equal(canalDaFonte("   "), null);
   assert.equal(canalDaFonte(null), null);
+  assert.equal(canalDaFonte("__proto__"), null);
+  assert.equal(canalDaFonte("constructor"), null);
 });

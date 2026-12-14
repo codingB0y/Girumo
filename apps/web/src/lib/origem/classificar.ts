@@ -51,7 +51,7 @@ for (const [canal, fontes] of Object.entries({
 /** Canal conhecido da fonte (`utm_source`), ou `null` se vazia ou desconhecida. Mesmo aparo e minúsculas de `classificarOrigem`. */
 export function canalDaFonte(fonte: string | null): string | null {
   const f = typeof fonte === "string" ? fonte.trim().toLowerCase() : "";
-  return f ? (CANAL_DA_FONTE[f] ?? null) : null;
+  return f && Object.hasOwn(CANAL_DA_FONTE, f) ? CANAL_DA_FONTE[f] : null;
 }
 
 const minusculas = (v: string | null): string | null => {

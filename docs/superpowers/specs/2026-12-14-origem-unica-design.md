@@ -24,7 +24,7 @@ registrar também a visita orgânica.
 
 - O cadastro do site (`POST /api/integracoes/cadastro`) não recebe referrer: o orgânico dele depende de o site da
   loja mandar esse campo, que é mudança de contrato.
-- `attribution_report` e a tela Resultados continuam agrupando pelo `utm_source` cru.
+- `attribution_report` continua agrupando pelo `utm_source` cru (a tela Resultados passou a usar a tabela única: ver o adendo no fim).
 - Conversão no Google Ads pelo servidor: o `gclid` fica guardado e hoje só existe o evento `girumo_lead` no
   `dataLayer` do site.
 
