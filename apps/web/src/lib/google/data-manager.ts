@@ -72,8 +72,11 @@ export async function enviarConversao(
       /* corpo que não é JSON: vale só o status */
     }
     if (!r.ok) {
-      const msg = typeof json.error?.message === "string" ? json.error.message : texto;
-      return { ok: false, status: r.status, erro: (msg || `HTTP ${r.status}`).slice(0, MAX_ERRO) };
+      // Só a mensagem do Google (JSON); corpo que não é JSON vira o status. O Google repete ids na
+      // mensagem: tiramos clique, conta e conversão ANTES de cortar, para nenhum pedaço escapar.
+      const msg = typeof json.error?.message === "string" ? json.error.message : "";
+      const limpa = [c.gclid, c.conta, c.conversao].reduce((t, v) => (v ? t.split(v).join("[id]") : t), msg);
+      return { ok: false, status: r.status, erro: (limpa || `HTTP ${r.status}`).slice(0, MAX_ERRO) };
     }
     return { ok: true, requestId: typeof json.requestId === "string" ? json.requestId : null };
   } catch (e) {

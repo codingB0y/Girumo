@@ -54,6 +54,15 @@ test("envio: 403 devolve status e a mensagem do Google cortada em 300 caracteres
   assert.deepEqual(r, { ok: false, status: 403, erro: "x".repeat(300) });
 });
 
+test("envio: ids do pedido somem da mensagem antes do corte; corpo que não é JSON vira só o status", async () => {
+  const msg = `${"y".repeat(290)} gclid ${ENTRADA.gclid} conta ${ENTRADA.conta} conv ${ENTRADA.conversao}`;
+  const r = await enviarConversao(ENTRADA, false, com(() => new Response(JSON.stringify({ error: { message: msg } }), { status: 400 })).deps);
+  assert.equal(r.ok, false);
+  if (!r.ok) assert.ok(!r.erro.includes("Cj0K") && !r.erro.includes("1234567890") && !r.erro.includes("987654321"));
+  const html = await enviarConversao(ENTRADA, false, com(() => new Response("<html>1234567890</html>", { status: 502 })).deps);
+  assert.deepEqual(html, { ok: false, status: 502, erro: "HTTP 502" });
+});
+
 test("envio: rede caída, sem token e corpo ilegível não lançam", async () => {
   const rede = com(() => {
     throw new Error("ECONNRESET");
