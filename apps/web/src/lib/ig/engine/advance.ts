@@ -1,6 +1,6 @@
 import { linkDoWhatsApp, urlValida } from "@/lib/ig/flow/buttons";
 import { matchFieldValue } from "@/lib/ig/flow/choices";
-import { choiceOut, type ButtonAction, type FlowDef, type FlowNode, type FlowOut, type MediaNode } from "@/lib/ig/flow/types";
+import { choiceOut, type ButtonAction, type FlowDef, type FlowNode, type FlowOut, type MediaNode, type MessageNode } from "@/lib/ig/flow/types";
 import { ZernioError, type ConversationMessageInput, type MessageButton, type QuickReply, type Transport } from "@/lib/ig/transport/types";
 import type { Contato } from "./ficha";
 
@@ -40,6 +40,8 @@ export type Resultado = {
   waiting: "reply" | "click" | null;
   /** Até quando a resposta vale. Depois disso, quem responde não avança o run. */
   wakeAt: string | null;
+  /** Quando o lembrete deste bloco vence; `null` = o bloco não tem lembrete. */
+  remindAt: string | null;
   errorCode: string | null;
   errorMessage: string | null;
   directsSent: number;
@@ -92,7 +94,7 @@ type Envio = { ok: true; messageId: string | null } | { ok: false; code: string;
 type Direct = { texto: string; botao: MessageButton | null; respostas?: QuickReply[]; botoes?: MessageButton[] };
 
 /** O link que o botão abre; `null` para o botão que volta ao robô. Campanha passa pelo link rastreado (conta o clique). */
-async function urlDoBotao(a: ButtonAction, run: RunState, deps: Deps): Promise<string | null> {
+async function urlDoBotao(a: ButtonAction, run: Pick<RunState, "ref">, deps: Pick<Deps, "link">): Promise<string | null> {
   if (a.kind === "group") return a.campaignSlug ? deps.link(a.campaignSlug, run.ref) : null;
   if (a.kind === "whatsapp") return linkDoWhatsApp(a.phone, a.text);
   if (a.kind === "url") return urlValida(a.url);
@@ -100,7 +102,7 @@ async function urlDoBotao(a: ButtonAction, run: RunState, deps: Deps): Promise<s
 }
 
 /** Texto e botão do bloco. Na resposta privada não vai botão: o link volta pro fim do texto. */
-async function montarDirect(no: FlowNode, run: RunState, viaPrivada: boolean, deps: Deps): Promise<Direct> {
+async function montarDirect(no: FlowNode, run: Pick<RunState, "id" | "ref">, viaPrivada: boolean, deps: Pick<Deps, "link">): Promise<Direct> {
   if (no.type === "invite") {
     if (!no.campaignSlug) return { texto: no.text, botao: null };
     const url = await deps.link(no.campaignSlug, run.ref);
@@ -130,7 +132,7 @@ async function montarDirect(no: FlowNode, run: RunState, viaPrivada: boolean, de
   return { texto: no.type === "message" ? no.text : no.type === "handoff" ? (no.text ?? "") : "", botao: null };
 }
 
-async function enviar(run: RunState, nodeId: string, direct: Direct, viaPrivada: boolean, transport: Transport): Promise<Envio> {
+async function enviar(run: Pick<RunState, "id" | "providerAccountId" | "comment" | "conversationId">, nodeId: string, direct: Direct, viaPrivada: boolean, transport: Transport): Promise<Envio> {
   const idempotencyKey = `${run.id}:${nodeId}`;
   try {
     if (viaPrivada) {
@@ -156,6 +158,14 @@ async function enviar(run: RunState, nodeId: string, direct: Direct, viaPrivada:
     if (e.transient) throw e;
     return { ok: false, code: e.code, message: e.message.slice(0, MAX_ERRO) };
   }
+}
+
+/**
+ * O lembrete de uma pergunta que ainda espera: outro texto, com os mesmos botões ou escolhas (o toque vale igual).
+ * Uma tentativa só: insistir daria tempo de ela responder, e o lembrete chegaria depois da resposta.
+ */
+export async function enviarLembrete(no: MessageNode, texto: string, run: Pick<RunState, "id" | "ref" | "providerAccountId" | "conversationId">, deps: Pick<Deps, "transport" | "link">): Promise<Envio> {
+  return enviar({ ...run, comment: null }, `${no.id}:lembrete`, await montarDirect({ ...no, text: texto }, run, false, deps), false, deps.transport);
 }
 
 /** Foto ou vídeo é reforço: qualquer falha só fica no log (o código, nunca o link) e o fluxo segue. `true` = saiu. */
@@ -211,7 +221,7 @@ export async function advance(def: FlowDef, run: RunState, deps: Deps, retomar?:
       }
     }
   };
-  const resultado = (status: Resultado["status"], nodeId: string | null, extra: Partial<Resultado> = {}): Resultado => ({ status, nodeId, waiting: null, wakeAt: null, errorCode: null, errorMessage: null, directsSent, ...extra });
+  const resultado = (status: Resultado["status"], nodeId: string | null, extra: Partial<Resultado> = {}): Resultado => ({ status, nodeId, waiting: null, wakeAt: null, remindAt: null, errorCode: null, errorMessage: null, directsSent, ...extra });
   const falha = (nodeId: string | null, code: string, message: string | null) => resultado("failed", nodeId, { errorCode: code, errorMessage: message });
   const fim = (nodeId: string | null) => resultado("done", nodeId);
 
@@ -301,7 +311,8 @@ export async function advance(def: FlowDef, run: RunState, deps: Deps, retomar?:
     deps.enviado?.(no.id, envio.messageId, no.type);
 
     if (no.type === "message" && no.wait) {
-      return resultado("active", no.id, { waiting: "reply", wakeAt: new Date(deps.now().getTime() + no.wait.minutes * 60_000).toISOString() });
+      const daqui = (minutos: number) => new Date(deps.now().getTime() + minutos * 60_000).toISOString();
+      return resultado("active", no.id, { waiting: "reply", wakeAt: daqui(no.wait.minutes), remindAt: no.reminder && !viaPrivada ? daqui(no.reminder.minutes) : null });
     }
     if (no.type === "invite") {
       const temDesvio = proximo(no.id, "clicked") !== null || proximo(no.id, "not_clicked") !== null || no.remindAfterMinutes !== null;

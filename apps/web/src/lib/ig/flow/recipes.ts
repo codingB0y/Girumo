@@ -29,6 +29,7 @@ export const DEFAULT_TEXTS = {
   conviteGrupo: "Aqui está o link do grupo VIP:",
   passaPraLoja: "Já já alguém da loja te responde por aqui.",
   comoAjudar: "Oi! Como posso te ajudar?",
+  lembreteDaPergunta: "Oi! Ainda quer uma ajuda? É só responder aqui.",
 } as const;
 
 /** Escolhas da receita "Respondeu qualquer direct": a 1ª manda o convite, as outras passam pra loja. */

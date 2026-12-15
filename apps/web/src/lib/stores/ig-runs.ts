@@ -46,7 +46,12 @@ export type NovoRun = {
   windowExpiresAt: string;
 };
 
-export type RunPatch = Partial<Pick<RunRow, "status" | "node_id" | "waiting" | "wake_at" | "error_code" | "error_message" | "finished_at">>;
+export type RunPatch = Partial<Pick<RunRow, "status" | "node_id" | "waiting" | "wake_at" | "error_code" | "error_message" | "finished_at">> & { remind_at?: string };
+
+/** Só o cron dos lembretes lê `remind_at`: fora de `COLS`, o webhook não depende da coluna nova. */
+export type RunComLembrete = RunRow & { remind_at: string };
+/** Enviar agora, ou não: `voltaEm` recoloca na fila mais tarde, `null` desiste dele. */
+export type DestinoDoLembrete = { enviar: true } | { enviar: false; voltaEm: string | null };
 
 /**
  * `null` = já existe run com este `source_id` (reenvio da Zernio): o índice único
@@ -135,6 +140,45 @@ export async function claimWaitingRun(tenantId: string, id: string, nodeId: stri
     if (error.code === "23505" && `${error.message} ${error.details ?? ""}`.includes("ig_runs_resumed_by_uidx")) return false;
     throw new Error(error.message);
   }
+  return (data ?? []).length === 1;
+}
+
+/**
+ * Os lembretes vencidos de TODAS as lojas (cron, sem loja na sessão), do mais velho. Quem chama usa o `tenant_id` de
+ * cada linha. Espera vencida ou atendimento já lembrado não entram.
+ */
+export async function listDueReminders(agoraIso: string, limite: number): Promise<RunComLembrete[]> {
+  const { data, error } = await getSupabaseAdmin()
+    .from("ig_runs")
+    .select(`${COLS}, remind_at`)
+    .eq("status", "active")
+    .eq("waiting", "reply")
+    .is("reminded_at", null)
+    .lte("remind_at", agoraIso)
+    .gt("wake_at", agoraIso)
+    .order("remind_at", { ascending: true })
+    .limit(limite);
+  if (error) throw new Error(error.message);
+  return (data ?? []) as unknown as RunComLembrete[];
+}
+
+/**
+ * Tira o lembrete da fila só se o run ainda espera neste bloco com este vencimento. `enviar` carimba `reminded_at`
+ * (um por atendimento); sem ele, desmarca ou empurra para `voltaEm`. `false` = ela respondeu agora, ou outra execução já levou.
+ */
+export async function claimReminder(run: Pick<RunComLembrete, "tenant_id" | "id" | "node_id" | "remind_at">, destino: DestinoDoLembrete): Promise<boolean> {
+  const { data, error } = await getSupabaseAdmin()
+    .from("ig_runs")
+    .update(destino.enviar ? { remind_at: null, reminded_at: new Date().toISOString() } : { remind_at: destino.voltaEm })
+    .eq("tenant_id", run.tenant_id)
+    .eq("id", run.id)
+    .eq("status", "active")
+    .eq("waiting", "reply")
+    .eq("node_id", run.node_id ?? "")
+    .eq("remind_at", run.remind_at)
+    .is("reminded_at", null)
+    .select("id");
+  if (error) throw new Error(error.message);
   return (data ?? []).length === 1;
 }
 

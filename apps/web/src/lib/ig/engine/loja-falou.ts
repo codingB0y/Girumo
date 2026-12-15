@@ -10,7 +10,7 @@ const AUTOMATICA_MS = 10_000;
 
 /** Os textos dos blocos no ar: mensagem igual a um deles é do robô (a resposta privada ao comentário não entra no índice). */
 export function textosDosFluxos(fluxos: readonly FluxoNoAr[]): Set<string> {
-  const textos = fluxos.flatMap((f) => f.published?.nodes ?? []).map((n) => ("text" in n && n.text ? n.text.trim() : ""));
+  const textos = fluxos.flatMap((f) => f.published?.nodes ?? []).flatMap((n) => ["text" in n && n.text ? n.text.trim() : "", (n.type === "message" && n.reminder?.text.trim()) || ""]);
   return new Set(textos.filter(Boolean));
 }
 
