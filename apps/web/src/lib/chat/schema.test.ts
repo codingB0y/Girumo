@@ -229,10 +229,26 @@ test("ajustes: {} devolve os padrões", () => {
     reconhecerRetorno: true,
     horario: "",
     pixel: { navegador: true, servidor: true },
+    googleAds: { conta: null, conversao: null },
     privacidadeUrl: null,
   });
   assert.deepEqual(ajustesSchema.parse({}), AJUSTES_PADRAO);
   assert.deepEqual(ajustesSchema.parse({ pixel: { servidor: false } }).pixel, { navegador: true, servidor: false });
+});
+
+test("ajustes: googleAds tem padrão, ajuste antigo sem a chave continua válido, conta e conversão têm formato", () => {
+  const antigo = { destino: { tipo: "mensagem" }, pixel: { navegador: true, servidor: true }, privacidadeUrl: null };
+  assert.deepEqual(ajustesSchema.parse(antigo).googleAds, { conta: null, conversao: null });
+  assert.deepEqual(ajustesSchema.parse({ googleAds: { conta: "1234567890" } }).googleAds, { conta: "1234567890", conversao: null });
+  const g = (googleAds: unknown) => ajustesSchema.safeParse({ googleAds }).success;
+  assert.equal(g({ conta: "1234567890", conversao: "987654321" }), true);
+  assert.equal(g({ conta: "123-456-7890" }), false);
+  assert.equal(g({ conta: "123456789" }), false);
+  assert.equal(g({ conta: "12345678901" }), false);
+  assert.equal(g({ conversao: "abc" }), false);
+  assert.equal(g({ conversao: "" }), false);
+  assert.equal(g({ conversao: "9".repeat(21) }), false);
+  assert.equal(g({ conta: "1234567890", extra: 1 }), false);
 });
 
 test("ajustes: destino com número em dígitos (ou vazio) e link de campanha em uuid (ou vazio)", () => {

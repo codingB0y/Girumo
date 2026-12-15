@@ -104,7 +104,7 @@ const TOKENS: Record<string, TokenDoChat> = {
 type Chamada = [nome: string, ...args: unknown[]];
 
 /** Tudo que grava no banco ou sai para o Meta. */
-const ESCRITAS = ["abrirSessao", "registrarPasso", "marcarEvento", "concluirSessao", "depois", "enviarLead"];
+const ESCRITAS = ["abrirSessao", "registrarPasso", "marcarEvento", "concluirSessao", "depois", "enviarLead", "enviarConversaoGoogle"];
 
 function dubles(troca: Partial<DepsDoChat> = {}) {
   const chamadas: Chamada[] = [];
@@ -158,6 +158,10 @@ function dubles(troca: Partial<DepsDoChat> = {}) {
     },
     enviarLead: async (lead) => {
       chamadas.push(["enviarLead", lead]);
+      return "enviado";
+    },
+    enviarConversaoGoogle: async (conversao) => {
+      chamadas.push(["enviarConversaoGoogle", conversao]);
       return "enviado";
     },
     depois: (tarefa) => {
@@ -838,6 +842,47 @@ test("concluir: o Lead vai para o Meta depois da resposta, com o evento da sess�
   ]);
 });
 
+const GOOGLE = { conta: "1234567890", conversao: "987654321" };
+
+test("concluir: com Google Ads configurado agenda os dois envios, cada um com o evento da sessão", async () => {
+  const d = paraConcluir({ googleAds: GOOGLE }, {}, sessao({ origem: { ...VISITA, gclid: "Cj0KCQexemplo" } }));
+  const r = await concluir(pedido("concluir", FINAL), d.deps);
+  assert.equal(r.status, 200);
+  assert.equal(d.tarefas.length, 2);
+  assert.deepEqual(d.de("enviarConversaoGoogle"), [], "nada sai antes da resposta");
+  for (const t of d.tarefas) await t();
+  assert.equal(d.de("enviarLead").length, 1);
+  assert.deepEqual(d.de("enviarConversaoGoogle"), [
+    ["enviarConversaoGoogle", { tenantId: LOJA, sessaoId: SESSAO, eventId: EVENTO, quando: AGORA, conta: GOOGLE.conta, conversao: GOOGLE.conversao, gclid: "Cj0KCQexemplo" }],
+  ]);
+});
+
+test("concluir: o Google não depende do Meta (pixel de servidor desligado) nem o derruba (falha)", async () => {
+  const d = paraConcluir(
+    { googleAds: GOOGLE, pixel: { navegador: true, servidor: false } },
+    {
+      enviarConversaoGoogle: async () => {
+        throw new Error("google fora");
+      },
+    },
+    sessao({ origem: { ...VISITA, gclid: "Cj0KCQexemplo" } }),
+  );
+  const r = await concluir(pedido("concluir", FINAL), d.deps);
+  assert.equal(r.status, 200);
+  assert.equal(d.tarefas.length, 1, "só o do Google");
+  await d.tarefas[0](); // a falha é engolida
+  assert.equal(d.de("enviarLead").length, 0);
+});
+
+test("concluir: sem conta configurada não agenda o Google; cadastro repetido não reenvia", async () => {
+  const sem = paraConcluir();
+  await concluir(pedido("concluir", FINAL), sem.deps);
+  assert.equal(sem.tarefas.length, 1, "só o Meta");
+  const repetido = paraConcluir({ googleAds: GOOGLE }, { concluirSessao: async () => ({ captureId: CADASTRO, novo: false }) });
+  await concluir(pedido("concluir", FINAL), repetido.deps);
+  assert.equal(repetido.tarefas.length, 0);
+});
+
 test("concluir: repetido devolve a mesma resposta e não chama o Meta de novo", async () => {
   const respostasDaRpc = [
     { captureId: CADASTRO, novo: true },
@@ -1196,8 +1241,8 @@ test("concluir: pedido de outra origem é 403 e o corpo com os dados nem é lido
   assert.deepEqual(d.chamadas, []);
 });
 
-test("concluir de teste: anda no rascunho, devolve destino e resumo, não grava e não chama o Meta", async () => {
-  const d = paraConcluir();
+test("concluir de teste: anda no rascunho, devolve destino e resumo, não grava e não chama o Meta nem o Google", async () => {
+  const d = paraConcluir({ googleAds: { conta: "1234567890", conversao: "987654321" } });
   const corpo = { sessao: "teste", token: "t-teste", escolhas: { perfil: "atacado" }, campos: { nome: NOME, zap: ZAP } };
   const r = await lida(await concluir(pedido("concluir", corpo), d.deps));
   const { resumo } = esperado(RASCUNHO, { perfil: "atacado" }, { nome: NOME, zap: ZAP }, null);

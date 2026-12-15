@@ -69,6 +69,7 @@ test("as chaves que viram JSON são as do contrato, sem snake_case", () => {
     reconhecerRetorno: true,
     horario: "",
     pixel: { navegador: true, servidor: true },
+    googleAds: { conta: null, conversao: null },
     privacidadeUrl: null,
   };
   const dados: DadosDoChat = {

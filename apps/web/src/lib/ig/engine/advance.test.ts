@@ -185,3 +185,12 @@ test("botão em direct de conversa vira postback com o id do bloco; na resposta 
   assert.ok(privada.metodo === "privateReply");
   assert.equal(privada.args.message, "Clique no botão abaixo e entre no grupo VIP.\nhttps://app/r/vip?ig=ref123456789");
 });
+
+test("lembrete: a pergunta com lembrete marca a hora; na resposta privada ao comentário, não", async () => {
+  const { deps } = montar();
+  const comLembrete: FlowDef = { ...confirma, nodes: confirma.nodes.map((n) => (n.type === "message" ? { ...n, reminder: { minutes: 120, text: "Ainda quer?" } } : n)) };
+  const privada = await advance(comLembrete, base, deps);
+  assert.deepEqual([privada.waiting, privada.remindAt], ["reply", null]);
+  const direct = await advance(comLembrete, { ...base, id: "r-2", sourceKind: "dm", comment: null, conversationId: "conv-7" }, deps);
+  assert.equal(Date.parse(direct.wakeAt ?? "") - Date.parse(direct.remindAt ?? ""), (1380 - 120) * 60_000);
+});

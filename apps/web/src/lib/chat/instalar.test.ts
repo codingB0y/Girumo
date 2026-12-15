@@ -33,6 +33,7 @@ const AJUSTES: Ajustes = {
   reconhecerRetorno: true,
   horario: "",
   pixel: { navegador: true, servidor: true },
+  googleAds: { conta: null, conversao: null },
   privacidadeUrl: null,
 };
 const grupo = (trackedLinkId: string, pixel = AJUSTES.pixel): Ajustes => ({ ...AJUSTES, destino: { tipo: "grupo", trackedLinkId }, pixel });

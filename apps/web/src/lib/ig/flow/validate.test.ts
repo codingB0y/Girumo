@@ -198,3 +198,21 @@ test("qualquer mensagem: sem palavra passa; só no direct; só um no ar; palavra
   // Fluxo com palavra não tropeça no "any" de outro fluxo.
   assert.deepEqual(validateFlow(dm, { ...ok, keywordsInUse: [{ on: "dm", keyword: "", any: true }] }), []);
 });
+
+test("lembrete: texto, prazo dentro da espera e nunca no primeiro direct depois de comentário", () => {
+  const com = (on: "dm" | "comment", reminder: { minutes: number; text: string }, wait: { minutes: number } | null = { minutes: 1380 }): FlowDef => ({
+    v: 1,
+    nodes: [
+      { id: "g", type: "trigger", on, keywords: ["kit"], postId: null, publicReply: null, storyReplies: false },
+      { id: "q", type: "message", text: "Oi?", button: null, wait, reminder },
+    ],
+    edges: [{ from: "g", out: "next", to: "q" }],
+  });
+  const ver = (def: FlowDef) => codes(validateFlow(def, ok));
+  assert.deepEqual(ver(com("dm", { minutes: 120, text: "Ainda quer?" })), []);
+  assert.deepEqual(ver(com("dm", { minutes: 120, text: " " })), ["texto_vazio"]);
+  assert.deepEqual(ver(com("dm", { minutes: 1380, text: "Oi" })), ["espera_longa"]);
+  assert.deepEqual(ver(com("dm", { minutes: 120, text: "a".repeat(1001) })), ["texto_longo"]);
+  assert.deepEqual(ver(com("comment", { minutes: 120, text: "Oi" })), ["lembrete_no_primeiro_direct"]);
+  assert.deepEqual(ver(com("dm", { minutes: 120, text: "" }, null)), [], "sem espera o lembrete não vale nem atrapalha");
+});
