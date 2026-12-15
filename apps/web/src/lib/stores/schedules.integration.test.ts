@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { after, test } from "node:test";
+import { after, before, test } from "node:test";
 
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
@@ -20,6 +20,7 @@ const EM_PRODUCAO = (process.env.SUPABASE_URL ?? "").includes("nidoatbxaylrkcgbs
 const RUN = crypto.randomUUID().slice(0, 8);
 const HORA_MS = 3_600_000;
 const MIN_MS = 60_000;
+const DEZ_MINUTOS = 10 * MIN_MS;
 // Bem além da tolerância de 15 min de app.missed_send_tolerance().
 const DUAS_HORAS_ATRAS = () => new Date(Date.now() - 2 * HORA_MS).toISOString();
 // Dentro da tolerância, mas já depois do atraso aleatório de até 7 min que
@@ -42,6 +43,57 @@ after(async () => {
   if (broadcastIds.length) await supabase.from("broadcasts").delete().in("id", broadcastIds);
   // A cascata de organizations leva assinatura, agendamentos e disparos dela.
   if (lojaDoPlano) await supabase.from("organizations").delete().eq("id", lojaDoPlano);
+});
+
+/**
+ * Apaga o que uma execução anterior deste teste deixou no tenant de QA. O passo do CI tem
+ * timeout de 3 min e o verify.yml cancela PR obsoleto: nos dois casos o `after` não roda.
+ * Um disparo `perdeu-hora-*` esquecido não tem campanha: aparece como "Campanha removida" na
+ * Início e em /painel/disparos e reprova os e2e dessas telas em TODOS os PRs, até alguém
+ * apagar (15/12/2026: um passo morto às 02:17 UTC reprovou o e2e de dois PRs).
+ *
+ * Só sai o que tem mais de 10 minutos (o passo morre em 3): o run vivo de outro PR, que usa
+ * o mesmo tenant, nunca é tocado. A loja descartável dos casos de plano fica de fora: ela
+ * não aparece em tela nenhuma do tenant de QA.
+ */
+async function varrerResquicios(): Promise<void> {
+  const supabase = getSupabaseAdmin();
+  const antes = new Date(Date.now() - DEZ_MINUTOS).toISOString();
+  const { data: disparos, error } = await supabase
+    .from("broadcasts")
+    .select("id")
+    .eq("tenant_id", TENANT)
+    .like("name", "perdeu-hora-%")
+    .lt("created_at", antes);
+  if (error) throw new Error(`varredura (broadcasts): ${error.message}`);
+  const ids = (disparos ?? []).map((b) => b.id as string);
+
+  const falhas: string[] = [];
+  const registrar = (rotulo: string, erro: { message: string } | null) => {
+    if (erro) falhas.push(`${rotulo}: ${erro.message}`);
+  };
+  if (ids.length) {
+    registrar("engine_commands", (await supabase.from("engine_commands").delete().eq("tenant_id", TENANT).in("origin_id", ids)).error);
+  }
+  // Pelo nome, e não pelo disparo: `schedules.broadcast_id` é `on delete set null`.
+  registrar(
+    "schedules",
+    (await supabase.from("schedules").delete().eq("tenant_id", TENANT).like("name", "perdeu-hora-%").lt("created_at", antes)).error,
+  );
+  if (ids.length) {
+    registrar("broadcasts", (await supabase.from("broadcasts").delete().eq("tenant_id", TENANT).in("id", ids)).error);
+  }
+  // O número leva junto os comandos e envios dele (on delete cascade).
+  registrar(
+    "instances",
+    (await supabase.from("instances").delete().eq("tenant_id", TENANT).like("name", "perdeu-hora-%").lt("created_at", antes)).error,
+  );
+  if (falhas.length) throw new Error(`varredura incompleta:\n${falhas.join("\n")}`);
+}
+
+before(async () => {
+  if (!TENANT || EM_PRODUCAO) return;
+  await varrerResquicios();
 });
 
 function pular(): boolean {
