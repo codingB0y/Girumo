@@ -13,6 +13,7 @@ import {
 } from "@/lib/ig/flow/types";
 import { BotoesDaMensagem } from "./bloco-botoes";
 import { ajuda, botaoTexto, campo, nomeAcessivel, Problemas, rotulo, type FormProps } from "./bloco-comum";
+import { Lembrete } from "./bloco-lembrete";
 import { ListaEditavel } from "./bloco-lista";
 import { CampoDaFicha } from "./campo-da-ficha";
 import { ContadorBytes } from "./contador-bytes";
@@ -109,7 +110,7 @@ export function BlocoMensagem({ node, def, confirmar, primeiroDepoisDoComentario
                 {comAtual(ESPERAS, node.wait.minutes).map((m) => <option key={m} value={m}>{horas(m)}</option>)}
               </select>
             </label>
-            <p className={ajuda}>Quem não responde para aqui. A janela da Meta é de 24 h.</p>
+            <p className={ajuda}>Quem não responde até lá para aqui. A janela da Meta é de 24 h.</p>
           </div>
         )}
         {!comEscolhas && !comBotoes && (primeiroDepoisDoComentario || comBotao) && (
@@ -139,6 +140,7 @@ export function BlocoMensagem({ node, def, confirmar, primeiroDepoisDoComentario
           </div>
         )}
       </div>
+      {node.wait && <Lembrete node={node} primeiroDepoisDoComentario={primeiroDepoisDoComentario} nome={nome} aoMudar={aoMudar} />}
       {node.wait && !comEscolhas && !comBotoes && (
         <div>
           <span className={rotulo}>Respostas que liberam o próximo passo <span className="font-normal text-slate-600">vazio = qualquer resposta</span></span>

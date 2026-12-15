@@ -21,6 +21,10 @@
       "schedule": "23 * * * *"
     },
     {
+      "path": "/api/cron/ig-lembretes",
+      "schedule": "*/5 * * * *"
+    },
+    {
       "path": "/api/cron/yampi",
       "schedule": "*/5 * * * *"
     },
