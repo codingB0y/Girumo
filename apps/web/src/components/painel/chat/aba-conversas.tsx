@@ -356,7 +356,7 @@ export function PainelDaConversa({ conversa, aoFechar }: { conversa: DetalheDaCo
         <Par rotulo="Clique do Google guardado" valor={o.cliqueDoGoogle ? "sim" : "não"} />
         <Par
           rotulo="Conversão enviada ao Google Ads"
-          valor={o.conversaoGoogleEm ? horaDoEvento(o.conversaoGoogleEm, conversa.comecouEm) : "não"}
+          valor={o.conversaoGoogleEm ? quandoDaConversa(o.conversaoGoogleEm, new Date()) : "não"}
         />
       </dl>
 

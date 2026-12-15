@@ -273,8 +273,9 @@ export function AbaInstalar({ editor }: PropsDaAba) {
     setResultadoGoogle(null);
     try {
       const r = await authenticatedFetch(`/api/chat-do-site/${encodeURIComponent(salvo!.id)}/google-ads/teste`, { method: "POST", cache: "no-store" });
-      const corpo = (await r.json().catch(() => null)) as { texto?: unknown } | null;
-      setResultadoGoogle(r.ok && corpo && typeof corpo.texto === "string" ? corpo.texto : "Não deu pra testar agora. Tente de novo em alguns minutos.");
+      const corpo = (await r.json().catch(() => null)) as { texto?: unknown; error?: unknown } | null;
+      const texto = r.ok ? corpo?.texto : corpo?.error;
+      setResultadoGoogle(typeof texto === "string" && texto ? texto : "Não deu pra testar agora. Tente de novo em alguns minutos.");
     } catch {
       setResultadoGoogle("Não deu pra testar agora. Tente de novo em alguns minutos.");
     } finally {

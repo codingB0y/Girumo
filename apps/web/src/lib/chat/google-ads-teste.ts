@@ -57,7 +57,8 @@ export async function testarGoogleAds(
   if (!conversa) return pronto("sem_conversa");
   const r = await deps.enviar({ conta, conversao, transactionId: conversa.eventId, quando: deps.agora(), gclid: conversa.gclid }, true);
   if (r.ok) return pronto("ok");
-  if (r.semToken) return pronto("sem_entrada");
+  // Sem token ou rede caída: o Google não respondeu nada.
+  if (r.semToken || r.status === 0) return pronto("sem_entrada");
   if (r.status === 401 || r.status === 403) return pronto("sem_acesso");
   const msg = r.erro.split(conversa.gclid).join("[id]").slice(0, MAX_ERRO);
   return { resultado: "recusou", texto: `O Google respondeu: ${msg}` };

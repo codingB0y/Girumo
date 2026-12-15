@@ -151,5 +151,5 @@ test("PainelDaConversa: mostra quando a conversão foi enviada ao Google Ads, ou
       aoFechar: noop,
     }),
   );
-  assert.match(com, /Conversão enviada ao Google Ads<\/dt><dd[^>]*>14:03</);
+  assert.match(com, /Conversão enviada ao Google Ads<\/dt><dd[^>]*>[^<]*14:03</);
 });

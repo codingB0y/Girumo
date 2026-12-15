@@ -75,7 +75,7 @@ test("401 e 403 do Google viram sem_acesso; falta de token vira sem_entrada; o r
   assert.equal(t.resultado, "sem_entrada");
   assert.equal(t.texto, "O Girumo não conseguiu entrar no Google agora. Tente de novo em alguns minutos.");
   const rede = await testar(cenario({ envio: { ok: false, status: 0, erro: "ECONNRESET" } }));
-  assert.deepEqual(rede, { resultado: "recusou", texto: "O Google respondeu: ECONNRESET" });
+  assert.equal(rede.resultado, "sem_entrada");
   const longa = await testar(cenario({ envio: { ok: false, status: 400, erro: "a".repeat(500) } }));
   assert.equal(longa.resultado, "recusou");
   assert.equal(longa.texto, `O Google respondeu: ${"a".repeat(300)}`);
