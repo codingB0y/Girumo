@@ -101,7 +101,7 @@ const DETALHE: DetalheDaConversa = {
   motivo: null,
   email: "pulou",
   respostas: [{ rotulo: "Pra quê", valor: "Tenho loja física" }],
-  origem: { campanha: "Atacado verão", conjunto: "Lojistas SP", anuncio: "Vídeo kit", pagina: "/atendimento", rotulo: "Instagram (pago)", tipo: "pago", site: "l.instagram.com", cliqueDoMeta: true, cliqueDoGoogle: false },
+  origem: { campanha: "Atacado verão", conjunto: "Lojistas SP", anuncio: "Vídeo kit", pagina: "/atendimento", rotulo: "Instagram (pago)", tipo: "pago", site: "l.instagram.com", cliqueDoMeta: true, cliqueDoGoogle: false, conversaoGoogleEm: null },
   linhaDoTempo: [
     { em: "2026-12-07T17:00:00.000Z", texto: "Começou a conversa" },
     { em: "2026-12-07T17:02:00.000Z", texto: "Terminou qualificada" },
@@ -140,4 +140,16 @@ test("PainelDaConversa: origem indefinida explica que veio de app do Meta sem UT
   const conversa = { ...DETALHE, origem: { ...DETALHE.origem, rotulo: "Meta", tipo: "indefinido" as const, site: null } };
   const h = html(createElement(PainelDaConversa, { conversa, aoFechar: noop }));
   assert.ok(h.includes("O link veio de um app do Meta sem UTM de anúncio. Não dá para saber se foi anúncio ou publicação."));
+});
+
+test("PainelDaConversa: mostra quando a conversão foi enviada ao Google Ads, ou “não”", () => {
+  const sem = html(createElement(PainelDaConversa, { conversa: DETALHE, aoFechar: noop }));
+  assert.match(sem, /Conversão enviada ao Google Ads<\/dt><dd[^>]*>não</);
+  const com = html(
+    createElement(PainelDaConversa, {
+      conversa: { ...DETALHE, origem: { ...DETALHE.origem, cliqueDoGoogle: true, conversaoGoogleEm: "2026-12-07T17:03:00.000Z" } },
+      aoFechar: noop,
+    }),
+  );
+  assert.match(com, /Conversão enviada ao Google Ads<\/dt><dd[^>]*>14:03</);
 });

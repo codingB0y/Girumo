@@ -5,7 +5,8 @@ import type { ConversaoDoGoogle, ResultadoDoEnvio } from "@/lib/google/data-mana
 
 import { testarGoogleAds, TEXTO_DO_TESTE_DO_GOOGLE, type DepsDoTeste } from "./google-ads-teste";
 
-const CONTA = { conta: "1234567890", conversao: "987654321" };
+type Conta = { conta: string | null; conversao: string | null };
+const CONTA: Conta = { conta: "1234567890", conversao: "987654321" };
 const CONVERSA = { eventId: "3f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b", gclid: "Cj0KCQexemplo" };
 const AGORA = new Date("2026-12-15T12:00:00.000Z");
 
@@ -26,7 +27,7 @@ function cenario(o: { envio?: ResultadoDoEnvio; credencial?: boolean; conversa?:
   };
   return { deps, envios, buscas };
 }
-const testar = (c: ReturnType<typeof cenario>, ajustes = CONTA) => testarGoogleAds("loja-a", "chat-1", ajustes, c.deps);
+const testar = (c: ReturnType<typeof cenario>, ajustes: Conta = CONTA) => testarGoogleAds("loja-a", "chat-1", ajustes, c.deps);
 
 test("ok: manda o evento da conversa mais recente com validateOnly e responde o texto de sucesso", async () => {
   const c = cenario();
@@ -37,12 +38,13 @@ test("ok: manda o evento da conversa mais recente com validateOnly e responde o 
 });
 
 test("sem conta, sem credencial, sem conversa: nada sai", async () => {
-  for (const [c, esperado, ajustes] of [
+  const casos: [ReturnType<typeof cenario>, "sem_conta" | "sem_credencial" | "sem_conversa", Conta][] = [
     [cenario(), "sem_conta", { conta: null, conversao: "987654321" }],
     [cenario(), "sem_conta", { conta: "1234567890", conversao: null }],
     [cenario({ credencial: false }), "sem_credencial", CONTA],
     [cenario({ conversa: null }), "sem_conversa", CONTA],
-  ] as const) {
+  ];
+  for (const [c, esperado, ajustes] of casos) {
     const r = await testar(c, ajustes);
     assert.equal(r.resultado, esperado);
     assert.equal(r.texto, TEXTO_DO_TESTE_DO_GOOGLE[esperado]);

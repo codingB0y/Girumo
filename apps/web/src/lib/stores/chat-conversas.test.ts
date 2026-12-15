@@ -23,7 +23,7 @@ function sessao(id: string, o: Partial<SessaoLida> = {}): SessaoLida {
     fields: { nome: "Ana Exemplo" }, utm_source: null, utm_medium: null, utm_campaign: "Atacado verão", utm_term: "Lojistas SP", utm_content: "Vídeo kit",
     entry_url: null, page_url: null, referrer: null, fbclid: null, gclid: null, fbc: null, capture_id: "c1",
     created_at: "2026-12-07T17:00:00.000Z", updated_at: "2026-12-07T17:02:00.000Z", ended_at: "2026-12-07T17:02:00.000Z",
-    pixel_fired_at: null, lead_capi_at: null, whatsapp_clicked_at: null, ...o,
+    pixel_fired_at: null, lead_capi_at: null, whatsapp_clicked_at: null, gads_sent_at: null, ...o,
   };
 }
 const CADASTRO = { id: "c1", whatsapp: "+5511900000000", phone_key: "1100000000", created_at: "2026-12-07T17:02:00.000Z" };

@@ -354,6 +354,10 @@ export function PainelDaConversa({ conversa, aoFechar }: { conversa: DetalheDaCo
         <Par rotulo="Veio do site" valor={o.site ?? "—"} />
         <Par rotulo="Clique do Meta guardado" valor={o.cliqueDoMeta ? "sim" : "não"} />
         <Par rotulo="Clique do Google guardado" valor={o.cliqueDoGoogle ? "sim" : "não"} />
+        <Par
+          rotulo="Conversão enviada ao Google Ads"
+          valor={o.conversaoGoogleEm ? horaDoEvento(o.conversaoGoogleEm, conversa.comecouEm) : "não"}
+        />
       </dl>
 
       <h4 className="mt-4 text-13 font-semibold text-volt-950">Linha do tempo</h4>
