@@ -79,3 +79,16 @@ test("falha no carimbo não vira falhou", async () => {
   assert.equal(r, "enviado");
   assert.ok(logs[0].startsWith("[chat/gads] loja-a:"));
 });
+
+test("aceita: loga o pedido do Google, sem clique nem conta", async () => {
+  const c = cenario({ resposta: { ok: true, requestId: "req-abc" } });
+  const originalLog = console.log;
+  const logs: string[] = [];
+  console.log = (...a: unknown[]) => void logs.push(a.join(" "));
+  try {
+    assert.equal(await enviarConversaoDoChat(L, c.deps), "enviado");
+  } finally {
+    console.log = originalLog;
+  }
+  assert.deepEqual(logs, ["[chat/gads] loja-a: conversão aceita (pedido req-abc)"]);
+});

@@ -51,6 +51,8 @@ export async function enviarConversaoDoChat(l: ConversaoDoChat, deps: DepsDaConv
       console.warn(`[chat/gads] ${l.tenantId}: conversão recusada (${r.status}): ${r.erro.split(gclid).join("[clique]")}`);
       return "falhou";
     }
+    // "Aceita" = recebida para processar, não contada. O pedido não é dado pessoal e permite consultar o diagnóstico no Google.
+    console.log(`[chat/gads] ${l.tenantId}: conversão aceita (pedido ${r.requestId ?? "sem id"})`);
   } catch (e) {
     console.warn(`[chat/gads] ${l.tenantId}: conversão não saiu: ${e instanceof Error ? e.message : String(e)}`);
     return "falhou";

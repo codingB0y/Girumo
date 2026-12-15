@@ -95,6 +95,7 @@ test("dono: sites com a última conversa, campanhas com pixel e links, sem escri
     sites: [{ dominio: "loja-exemplo.com.br", ultimaConversa: "2026-12-07T14:56:00.000Z" }],
     campanhasComPixel: [{ id: CAMPANHA, nome: "Campanha Exemplo" }],
     links: [{ id: LINK, campanhaId: CAMPANHA, nome: "Campanha Exemplo", mandaLeadNoLink: false }],
+    googleAds: { contaDeServico: null },
   });
   for (const tabela of ["chat_flows", "chat_sessions", "campaign_groups", "tracked_links"]) {
     assert.ok(leituras(tabela).length > 0, tabela);
@@ -131,4 +132,28 @@ test("vendedora: 403 do mapa, sem consulta", async () => {
 test("operação lê também", async () => {
   papel = "operator";
   assert.equal((await ler()).status, 200);
+});
+
+test("googleAds: devolve o e-mail da conta de serviço quando há credencial, nunca a chave; sem credencial, null", async () => {
+  const email = "girumo-teste@projeto-exemplo.iam.gserviceaccount.com";
+  const antes = process.env.GOOGLE_ADS_SERVICE_ACCOUNT_JSON;
+  try {
+    process.env.GOOGLE_ADS_SERVICE_ACCOUNT_JSON = JSON.stringify({
+      client_email: email,
+      private_key: "-----BEGIN PRIVATE KEY-----\nchave-falsa-do-teste\n-----END PRIVATE KEY-----\n",
+    });
+    const r = await ler();
+    const texto = await r.text();
+    assert.equal(r.status, 200);
+    assert.deepEqual((JSON.parse(texto) as { googleAds: unknown }).googleAds, { contaDeServico: email });
+    assert.ok(!texto.includes("PRIVATE") && !texto.includes("chave-falsa"));
+
+    process.env.GOOGLE_ADS_SERVICE_ACCOUNT_JSON = "{ inválido";
+    assert.deepEqual(((await (await ler()).json()) as { googleAds: unknown }).googleAds, { contaDeServico: null });
+    delete process.env.GOOGLE_ADS_SERVICE_ACCOUNT_JSON;
+    assert.deepEqual(((await (await ler()).json()) as { googleAds: unknown }).googleAds, { contaDeServico: null });
+  } finally {
+    if (antes === undefined) delete process.env.GOOGLE_ADS_SERVICE_ACCOUNT_JSON;
+    else process.env.GOOGLE_ADS_SERVICE_ACCOUNT_JSON = antes;
+  }
 });

@@ -63,6 +63,7 @@ test("dadosDaInstalacao: última conversa por site, campanhas com pixel e links 
     ],
     campanhasComPixel: [{ id: COM_PIXEL, nome: "Campanha Exemplo" }],
     links: [{ id: LINK, campanhaId: COM_PIXEL, nome: "Campanha Exemplo", mandaLeadNoLink: true }],
+    googleAds: { contaDeServico: null },
   });
   const banco = mundo.doBanco();
   assert.ok(banco.length > 0);
@@ -84,7 +85,7 @@ test("dadosDaInstalacao: última conversa por site, campanhas com pixel e links 
 test("sem site e sem campanha: nenhuma consulta de sessão nem de link", async () => {
   tabelas["GET /rest/v1/campaign_groups"] = [];
   const r = await dadosDaInstalacao("loja-b", { id: CHAT, dominios: [] });
-  assert.deepEqual(r, { sites: [], campanhasComPixel: [], links: [] });
+  assert.deepEqual(r, { sites: [], campanhasComPixel: [], links: [], googleAds: { contaDeServico: null } });
   assert.deepEqual(mundo.doBanco().map((c) => c.url.pathname), ["/rest/v1/campaign_groups"]);
 });
 

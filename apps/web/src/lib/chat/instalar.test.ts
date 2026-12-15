@@ -7,7 +7,11 @@ import type { Ajustes } from "@/lib/chat/tipos";
 import {
   avisoDeLeadEmDobro,
   avisoDoDestino,
+  avisoDoGoogleAds,
   avisoDoPixelDoServidor,
+  contaDoGoogleNaTela,
+  lerContaDoGoogle,
+  lerConversaDoGoogle,
   lerSiteNovo,
   linhaDeInstalacao,
   linksParaMandar,
@@ -138,4 +142,32 @@ test("sitesPorSalvar: o que a edição tem de novo e o que tirou do salvo", () =
   assert.deepEqual(sitesPorSalvar([a], [b]), { novos: [b], removidos: [a] });
   assert.deepEqual(sitesPorSalvar([a], ["HTTPS://Loja-Exemplo.com.br/"]), { novos: [], removidos: [] });
   assert.deepEqual(sitesPorSalvar([], ["z.loja-exemplo.com.br", a]), { novos: ["z.loja-exemplo.com.br", a], removidos: [] });
+});
+
+test("lerContaDoGoogle: aceita os traços e guarda só os dígitos; vazio vira null", () => {
+  assert.equal(lerContaDoGoogle("123-456-7890"), "1234567890");
+  assert.equal(lerContaDoGoogle(" 1234567890 "), "1234567890");
+  assert.equal(lerContaDoGoogle(""), null);
+  assert.equal(lerContaDoGoogle("  "), null);
+  assert.equal(lerContaDoGoogle("12345"), "invalida");
+  assert.equal(lerContaDoGoogle("abc-def-ghij"), "invalida");
+  assert.equal(contaDoGoogleNaTela("1234567890"), "123-456-7890");
+  assert.equal(contaDoGoogleNaTela(null), "");
+});
+
+test("lerConversaDoGoogle: só dígitos; vazio vira null", () => {
+  assert.equal(lerConversaDoGoogle("987654321"), "987654321");
+  assert.equal(lerConversaDoGoogle(" 987654321 "), "987654321");
+  assert.equal(lerConversaDoGoogle(""), null);
+  assert.equal(lerConversaDoGoogle("98 76"), "invalida");
+  assert.equal(lerConversaDoGoogle("x1"), "invalida");
+});
+
+test("avisoDoGoogleAds: campo preenchido e o outro vazio pede os dois", () => {
+  const com = (conta: string | null, conversao: string | null): Ajustes => ({ ...AJUSTES, googleAds: { conta, conversao } });
+  assert.equal(avisoDoGoogleAds(com(null, null)), null);
+  assert.equal(avisoDoGoogleAds(com("1234567890", "987654321")), null);
+  assert.equal(avisoDoGoogleAds(com("1234567890", null)), TEXTO_DA_INSTALACAO.googleAdsPelaMetade);
+  assert.equal(avisoDoGoogleAds(com(null, "987654321")), TEXTO_DA_INSTALACAO.googleAdsPelaMetade);
+  assert.equal(TEXTO_DA_INSTALACAO.googleAdsPelaMetade, "Preencha os dois campos para o envio funcionar.");
 });
