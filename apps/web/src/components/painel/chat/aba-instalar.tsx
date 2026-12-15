@@ -8,6 +8,10 @@ import { Interruptor } from "@/components/painel/instagram/interruptor";
 import { useToast } from "@/components/toast";
 import {
   avisoDeLeadEmDobro,
+  avisoDoGoogleAds,
+  contaDoGoogleNaTela,
+  lerContaDoGoogle,
+  lerConversaDoGoogle,
   avisoDoDestino,
   avisoDoPixelDoServidor,
   CODIGO_DO_BOTAO,
@@ -107,6 +111,12 @@ export function AbaInstalar({ editor }: PropsDaAba) {
   const [privacidade, setPrivacidade] = useState(() => editor.edicao?.ajustes.privacidadeUrl ?? "");
   const [erroDaPrivacidade, setErroDaPrivacidade] = useState<string | null>(null);
   const [abrindo, setAbrindo] = useState(false);
+  const [contaGoogle, setContaGoogle] = useState(() => contaDoGoogleNaTela(editor.edicao?.ajustes.googleAds.conta ?? null));
+  const [erroDaContaGoogle, setErroDaContaGoogle] = useState<string | null>(null);
+  const [conversaGoogle, setConversaGoogle] = useState(() => editor.edicao?.ajustes.googleAds.conversao ?? "");
+  const [erroDaConversaGoogle, setErroDaConversaGoogle] = useState<string | null>(null);
+  const [testandoGoogle, setTestandoGoogle] = useState(false);
+  const [resultadoGoogle, setResultadoGoogle] = useState<string | null>(null);
 
   // "Descartar" volta a edição ao salvo sem remontar a aba: os campos de texto acompanham a edição.
   // Texto inválido vale "" na edição, então ele não é sobrescrito enquanto a pessoa digita.
@@ -121,6 +131,24 @@ export function AbaInstalar({ editor }: PropsDaAba) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [numeroNaEdicao]);
+  const contaGoogleNaEdicao = editor.edicao?.ajustes.googleAds.conta ?? null;
+  const conversaGoogleNaEdicao = editor.edicao?.ajustes.googleAds.conversao ?? null;
+  useEffect(() => {
+    const lida = lerContaDoGoogle(contaGoogle);
+    if ((lida === "invalida" ? null : lida) !== contaGoogleNaEdicao) {
+      setContaGoogle(contaDoGoogleNaTela(contaGoogleNaEdicao));
+      setErroDaContaGoogle(null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [contaGoogleNaEdicao]);
+  useEffect(() => {
+    const lida = lerConversaDoGoogle(conversaGoogle);
+    if ((lida === "invalida" ? null : lida) !== conversaGoogleNaEdicao) {
+      setConversaGoogle(conversaGoogleNaEdicao ?? "");
+      setErroDaConversaGoogle(null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [conversaGoogleNaEdicao]);
   useEffect(() => {
     const limpo = privacidade.trim();
     if ((/^https:\/\/\S+$/.test(limpo) ? limpo : "") !== privacidadeNaEdicao) {
@@ -149,10 +177,14 @@ export function AbaInstalar({ editor }: PropsDaAba) {
   const campo = editor.erro?.campo ?? null;
   const erroDe = (caminho: string) => (campo === caminho ? editor.erro?.mensagem : undefined);
   const seletorDoPixel = ajustes.pixel.servidor && campanhas.length > 0;
+  const contaDeServico = dados?.googleAds?.contaDeServico ?? null;
+  const googleAdsVisivel = contaDeServico !== null;
   // Erro que não tem campo visível na aba: aparece no topo (a casca já trouxe a pessoa para cá).
   const erroSolto =
     campo &&
-    ((campo.startsWith("ajustes") && campo !== "ajustes.destino.trackedLinkId") ||
+    ((campo.startsWith("ajustes") &&
+      campo !== "ajustes.destino.trackedLinkId" &&
+      !(googleAdsVisivel && (campo === "ajustes.googleAds.conta" || campo === "ajustes.googleAds.conversao"))) ||
       campo === "dominios" ||
       (campo === "campaignId" && !seletorDoPixel))
       ? editor.erro?.mensagem
@@ -211,6 +243,45 @@ export function AbaInstalar({ editor }: PropsDaAba) {
     }
   }
 
+  function mudarContaGoogle(texto: string) {
+    setContaGoogle(texto);
+    setResultadoGoogle(null);
+    const lida = lerContaDoGoogle(texto);
+    setErroDaContaGoogle(lida === "invalida" ? "Use os 10 números da conta, como 123-456-7890." : null);
+    mudarAjustes((a) => ({ ...a, googleAds: { ...a.googleAds, conta: lida === "invalida" ? null : lida } }));
+  }
+
+  function mudarConversaGoogle(texto: string) {
+    setConversaGoogle(texto);
+    setResultadoGoogle(null);
+    const lida = lerConversaDoGoogle(texto);
+    setErroDaConversaGoogle(lida === "invalida" ? "Use só números, o que vem depois de ctId= no endereço." : null);
+    mudarAjustes((a) => ({ ...a, googleAds: { ...a.googleAds, conversao: lida === "invalida" ? null : lida } }));
+  }
+
+  async function copiarEmail() {
+    try {
+      await navigator.clipboard.writeText(contaDeServico ?? "");
+      toast("E-mail copiado.");
+    } catch {
+      toast("Não deu pra copiar. Selecione o e-mail e copie à mão.", "error");
+    }
+  }
+
+  async function testarGoogle() {
+    setTestandoGoogle(true);
+    setResultadoGoogle(null);
+    try {
+      const r = await authenticatedFetch(`/api/chat-do-site/${encodeURIComponent(salvo!.id)}/google-ads/teste`, { method: "POST", cache: "no-store" });
+      const corpo = (await r.json().catch(() => null)) as { texto?: unknown } | null;
+      setResultadoGoogle(r.ok && corpo && typeof corpo.texto === "string" ? corpo.texto : "Não deu pra testar agora. Tente de novo em alguns minutos.");
+    } catch {
+      setResultadoGoogle("Não deu pra testar agora. Tente de novo em alguns minutos.");
+    } finally {
+      setTestandoGoogle(false);
+    }
+  }
+
   async function testar() {
     setAbrindo(true);
     let abriu = false;
@@ -226,6 +297,10 @@ export function AbaInstalar({ editor }: PropsDaAba) {
 
   const avisoDestino = dados && destino.tipo === "grupo" && links.length === 0 ? avisoDoDestino(ajustes, links) : null;
   const avisoDobro = avisoDeLeadEmDobro(ajustes, links);
+  const avisoGoogle = avisoDoGoogleAds(ajustes);
+  const googleSalvo = salvo.ajustes.googleAds;
+  const googleCompleto = ajustes.googleAds.conta !== null && ajustes.googleAds.conversao !== null;
+  const googlePorSalvar = googleSalvo.conta !== ajustes.googleAds.conta || googleSalvo.conversao !== ajustes.googleAds.conversao;
   const avisoPixel = dados ? avisoDoPixelDoServidor(ajustes, edicao.campaignId, campanhas) : null;
 
   return (
@@ -552,6 +627,79 @@ export function AbaInstalar({ editor }: PropsDaAba) {
           Quando a conversa termina sem atendimento, o dataLayer recebe o evento girumo_parou, com o id do final em girumo_fim. Dá para usar
           para tirar essas pessoas dos anúncios.
         </p>
+        {googleAdsVisivel && (
+          <div className="grid gap-3 border-t border-line-200 pt-4">
+            <h3 className={TITULO}>Google Ads</h3>
+            <p className={AJUDA}>
+              Quando a conversa termina com um contato aprovado e a pessoa veio de um anúncio do Google, o Girumo avisa o Google Ads pelo
+              servidor. Funciona mesmo quando o navegador bloqueia a tag do site.
+            </p>
+            <div className="grid gap-1.5">
+              <span className={ROTULO}>
+                No Google Ads, abra Administrador, depois Acesso e segurança, e adicione este e-mail como usuário com acesso Padrão:
+              </span>
+              <div className="flex flex-wrap items-center gap-3">
+                <code className="min-w-0 flex-1 break-all rounded-lg bg-canvas-100 p-3 font-data text-13 text-volt-950">{contaDeServico}</code>
+                <button type="button" onClick={() => void copiarEmail()} className={SECUNDARIO}>
+                  <Copy className="h-4 w-4" aria-hidden="true" />
+                  Copiar
+                </button>
+              </div>
+            </div>
+            <label className="grid max-w-sm gap-1.5">
+              <span className={ROTULO}>ID da conta do Google Ads</span>
+              <input
+                value={contaGoogle}
+                onChange={(e) => mudarContaGoogle(e.target.value)}
+                inputMode="numeric"
+                autoComplete="off"
+                placeholder="123-456-7890"
+                aria-invalid={Boolean(erroDaContaGoogle || erroDe("ajustes.googleAds.conta"))}
+                className={CAMPO}
+              />
+              <span className={erroDaContaGoogle || erroDe("ajustes.googleAds.conta") ? AVISO : AJUDA}>
+                {erroDaContaGoogle ?? erroDe("ajustes.googleAds.conta") ?? "São os 10 números no topo do Google Ads. Pode colar com os traços."}
+              </span>
+            </label>
+            <label className="grid max-w-sm gap-1.5">
+              <span className={ROTULO}>ID da ação de conversão</span>
+              <input
+                value={conversaGoogle}
+                onChange={(e) => mudarConversaGoogle(e.target.value)}
+                inputMode="numeric"
+                autoComplete="off"
+                aria-invalid={Boolean(erroDaConversaGoogle || erroDe("ajustes.googleAds.conversao"))}
+                className={CAMPO}
+              />
+              <span className={erroDaConversaGoogle || erroDe("ajustes.googleAds.conversao") ? AVISO : AJUDA}>
+                {erroDaConversaGoogle ??
+                  erroDe("ajustes.googleAds.conversao") ??
+                  "Abra a ação de conversão no Google Ads e copie o número que vem depois de ctId= no endereço da página."}
+              </span>
+            </label>
+            {avisoGoogle && <p className={AVISO}>{avisoGoogle}</p>}
+            <p className={AJUDA}>
+              Use a mesma ação de conversão da tag do site só se o Google já liberou mais de uma fonte de dados para ela. Senão, crie uma ação
+              de importação e deixe como secundária, para não contar duas vezes.
+            </p>
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                disabled={testandoGoogle || !googleCompleto || googlePorSalvar || Boolean(erroDaContaGoogle || erroDaConversaGoogle)}
+                onClick={() => void testarGoogle()}
+                className={SECUNDARIO}
+              >
+                {testandoGoogle ? "Testando…" : "Testar conexão"}
+              </button>
+              {googleCompleto && googlePorSalvar && <span className={AJUDA}>Salve antes de testar</span>}
+            </div>
+            {resultadoGoogle && (
+              <p role="status" className="text-13 font-medium text-volt-950">
+                {resultadoGoogle}
+              </p>
+            )}
+          </div>
+        )}
       </Passo>
 
       <Passo n={6} titulo="Testar">
