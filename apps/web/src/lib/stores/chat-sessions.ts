@@ -184,10 +184,10 @@ export async function registrarPasso(
   return (data ?? []).length > 0;
 }
 
-const COLUNA_DO_EVENTO = { whatsapp: "whatsapp_clicked_at", pixel: "pixel_fired_at", capi: "lead_capi_at" } as const;
+const COLUNA_DO_EVENTO = { whatsapp: "whatsapp_clicked_at", pixel: "pixel_fired_at", capi: "lead_capi_at", gads: "gads_sent_at" } as const;
 
 /** Carimba uma vez só (a coluna ainda nula) e só em sessão qualificada: os três eventos vêm depois do fim. */
-export async function marcarEvento(tenantId: string, id: string, evento: "whatsapp" | "pixel" | "capi"): Promise<void> {
+export async function marcarEvento(tenantId: string, id: string, evento: "whatsapp" | "pixel" | "capi" | "gads"): Promise<void> {
   const coluna = COLUNA_DO_EVENTO[evento];
   // Sem trigger de `updated_at` no banco: a store grava em todo update.
   const agora = new Date().toISOString();

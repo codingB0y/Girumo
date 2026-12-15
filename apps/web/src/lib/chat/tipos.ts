@@ -86,6 +86,8 @@ export type Ajustes = {
   /** Frase do horário de atendimento, mostrada no fim qualificado. */
   horario: string;
   pixel: { navegador: boolean; servidor: boolean };
+  /** Conversão do Google Ads pelo servidor. SÓ do servidor: nunca entra no documento público nem no widget. */
+  googleAds: { conta: string | null; conversao: string | null };
   /** Política de privacidade da loja (aviso antes do número). */
   privacidadeUrl: string | null;
 };

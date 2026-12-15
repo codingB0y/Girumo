@@ -8,6 +8,7 @@ import { z } from "zod";
 import { firstForwardedIp } from "@/lib/campaigns/meta-capi";
 import { validarCampo } from "@/lib/chat/campos";
 import { origemAutorizada } from "@/lib/chat/dominios";
+import { enviarConversaoDoChat, type ConversaoDoChat } from "@/lib/chat/lead-google";
 import { enviarLeadDoChat, type LeadDoChat } from "@/lib/chat/lead-meta";
 import { andar } from "@/lib/chat/motor";
 import { montarResumo } from "@/lib/chat/resumo";
@@ -68,6 +69,8 @@ const DEPS = {
     return { id: link.id, slug: link.slug, dominioAtivo: dominio?.status === "active" ? dominio.hostname : null };
   },
   enviarLead: enviarLeadDoChat,
+  /** A conversão do Google Ads pelo servidor, independente do Lead do Meta. */
+  enviarConversaoGoogle: enviarConversaoDoChat,
   /** Roda depois da resposta: a visita nunca espera o Meta. */
   depois: (tarefa: () => Promise<unknown>): void => after(tarefa),
 };
@@ -580,6 +583,21 @@ function agendarLead(lead: LeadDoChat, deps: DepsDoChat): void {
   }
 }
 
+/** A conversão do Google Ads, depois da resposta. Falha aqui nunca chega na visita nem derruba o Lead do Meta. */
+function agendarConversaoGoogle(conversao: ConversaoDoChat, deps: DepsDoChat): void {
+  try {
+    deps.depois(async () => {
+      try {
+        await deps.enviarConversaoGoogle(conversao);
+      } catch (e) {
+        console.warn(`[chat/gads] ${conversao.tenantId}: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    });
+  } catch (e) {
+    console.warn(`[chat/gads] ${conversao.tenantId}: conversão não agendada: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
 /** `concluir` de teste: anda no RASCUNHO, devolve destino e resumo, não grava e não chama o Meta. */
 async function concluirTeste(c: z.infer<typeof corpoDoConcluir>, deps: DepsDoChat): Promise<Response> {
   const token = c.token ? deps.lerToken(c.token, deps.agora()) : null;
@@ -675,6 +693,22 @@ export async function concluir(req: Request, deps: DepsDoChat = DEPS): Promise<R
           ip: firstForwardedIp(req.headers.get("x-forwarded-for")),
           userAgent: req.headers.get("user-agent") ?? "",
           etiqueta: f.fim.tag ?? null,
+        },
+        deps,
+      );
+    }
+    // Conversão do Google Ads: mesmo ponto, mas à parte do Meta (o `pixel.servidor` é só dele). Só agenda
+    // quando a loja configurou conta e conversão; sem clique ou credencial o envio decide e não faz nada.
+    if (gravado.novo && chat.ajustes.googleAds.conta && chat.ajustes.googleAds.conversao) {
+      agendarConversaoGoogle(
+        {
+          tenantId: s.tenantId,
+          sessaoId: s.id,
+          eventId: s.eventId,
+          quando: deps.agora(),
+          conta: chat.ajustes.googleAds.conta,
+          conversao: chat.ajustes.googleAds.conversao,
+          gclid: s.origem.gclid,
         },
         deps,
       );

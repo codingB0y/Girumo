@@ -46,6 +46,7 @@ function chat(over: Partial<ChatPublicado> = {}): ChatPublicado {
       reconhecerRetorno: false,
       horario: "Seg a sex, 9h às 18h",
       pixel: { navegador: true, servidor: false },
+      googleAds: { conta: "1234567890", conversao: "987654321" },
       privacidadeUrl: "https://loja-exemplo.com.br/privacidade",
     },
     dominios: ["loja-exemplo.com.br"],
@@ -133,6 +134,14 @@ test("publicado: 200, cache de 60 s na CDN, CSP com os sites do chat, sem X-Fram
     pixel: true,
     privacidadeUrl: "https://loja-exemplo.com.br/privacidade",
   });
+});
+
+test("o ajuste do Google Ads (conta e conversão) não vai no documento para o navegador", async () => {
+  const { deps } = cenario();
+  const html = await (await responderDocumento(pedido(`/chat/${ID}`), ID, deps)).text();
+  assert.ok(!html.includes("googleAds"));
+  assert.ok(!html.includes("1234567890"));
+  assert.ok(!html.includes("987654321"));
 });
 
 test("o número da vendedora, a loja e a campanha não vão no documento", async () => {
