@@ -32,7 +32,7 @@ export type DepsDoDataManager = {
   token: () => Promise<string | null>;
 };
 
-const DEPS: DepsDoDataManager = { fetch, token: () => tokenDeAcesso() };
+const DEPS: DepsDoDataManager = { fetch: (entrada, init) => fetch(entrada, init), token: () => tokenDeAcesso() };
 
 /** Puro: o corpo como o Google recebe. */
 export function corpoDaConversao(c: ConversaoDoGoogle, validateOnly: boolean) {

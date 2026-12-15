@@ -244,3 +244,23 @@ export async function concluirSessao(
   // `capture_id` nulo só com `novo = false`: o cadastro foi apagado depois da conclusão (FK `on delete set null`).
   return { captureId: linha.capture_id ?? null, novo: linha.novo === true };
 }
+
+/**
+ * A conversa mais recente DESTE chat e DESTA loja que veio de um anúncio do Google (tem `gclid`), em qualquer
+ * estado. Serve só ao "Testar conexão" do Google Ads. Sessão de teste do painel não grava nada, então não
+ * aparece aqui.
+ */
+export async function conversaDoChatComClique(tenantId: string, flowId: string): Promise<{ eventId: string; gclid: string } | null> {
+  const { data, error } = await getSupabaseAdmin()
+    .from(SESSOES)
+    .select("event_id, gclid")
+    .eq("tenant_id", tenantId)
+    .eq("flow_id", flowId)
+    .not("gclid", "is", null)
+    .neq("gclid", "")
+    .order("created_at", { ascending: false })
+    .limit(1);
+  if (error) throw new Error(error.message);
+  const l = (data?.[0] ?? null) as { event_id?: unknown; gclid?: unknown } | null;
+  return l && typeof l.event_id === "string" && typeof l.gclid === "string" && l.gclid.trim() ? { eventId: l.event_id, gclid: l.gclid.trim() } : null;
+}
