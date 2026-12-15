@@ -70,7 +70,7 @@ test("envio: rede caída, sem token e corpo ilegível não lançam", async () =>
   assert.deepEqual(await enviarConversao(ENTRADA, false, rede.deps), { ok: false, status: 0, erro: "ECONNRESET" });
   const semToken = com(() => new Response("{}"));
   const r = await enviarConversao(ENTRADA, false, { ...semToken.deps, token: async () => null });
-  assert.deepEqual(r, { ok: false, status: 0, erro: "sem credencial do Google" });
+  assert.deepEqual(r, { ok: false, status: 0, erro: "sem credencial do Google", semToken: true });
   assert.equal(semToken.pedidos.length, 0);
   const lixo = com(() => new Response("<html>", { status: 502 }));
   const r2 = await enviarConversao(ENTRADA, false, lixo.deps);

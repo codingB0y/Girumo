@@ -112,6 +112,8 @@ export type SessaoLida = {
   pixel_fired_at: string | null;
   lead_capi_at: string | null;
   whatsapp_clicked_at: string | null;
+  /** Quando o Google Ads aceitou a conversão enviada pelo servidor. */
+  gads_sent_at: string | null;
 };
 
 /** O cadastro da conversa qualificada (`site_captures` pelo `capture_id`). */
@@ -166,6 +168,8 @@ export type DetalheDaConversa = {
     site: string | null;
     cliqueDoMeta: boolean;
     cliqueDoGoogle: boolean;
+    /** Quando a conversão foi enviada ao Google Ads (`gads_sent_at`); `null` = não enviada. */
+    conversaoGoogleEm: string | null;
   };
   linhaDoTempo: EventoDaConversa[];
   pedido: TextoDoPedido | null;
@@ -412,6 +416,7 @@ export function detalheDaConversa(c: ConversaLida, roteiro: ChatFlow | null, ago
       site: origem.site,
       cliqueDoMeta: Boolean(limpo(s.fbclid) || limpo(s.fbc)),
       cliqueDoGoogle: Boolean(limpo(s.gclid)),
+      conversaoGoogleEm: s.gads_sent_at ?? null,
     },
     linhaDoTempo: linhaDoTempo(s, agora),
     pedido: qualificado ? textoDoPedido(c.pedido) : null,

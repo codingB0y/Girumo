@@ -5,6 +5,7 @@ import { opcoesDePixel } from "@/lib/bling/eventos-meta";
 import { readIntegracoes } from "@/lib/campaigns/settings";
 import { ancestraisDoChat } from "@/lib/chat/dominios";
 import type { LinkDeCampanha, RespostaDaInstalacao, SiteDaInstalacao } from "@/lib/chat/instalar";
+import { contaDeServico } from "@/lib/google/conta-de-servico";
 import { listCampaignGroups, type CampaignGroup } from "@/lib/stores/campaign-groups";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 import { MAX_DOMINIOS } from "@/lib/chat/painel";
@@ -72,6 +73,7 @@ export function montarInstalacao(
   campanhas: readonly Pick<CampaignGroup, "id" | "name" | "metadata">[],
   mestres: readonly LinkMestre[],
   sites: SiteDaInstalacao[],
+  emailDaContaDeServico: string | null = null,
 ): RespostaDaInstalacao {
   const nomes = new Map(campanhas.map((c) => [c.id, c.name]));
   const campanhasComPixel = opcoesDePixel(campanhas.map((c) => ({ id: c.id, name: c.name, metadata: c.metadata }))).map((o) => ({
@@ -84,11 +86,12 @@ export function montarInstalacao(
     const meta = readIntegracoes(campanha.metadata).meta;
     return [{ id: l.id, campanhaId: campanha.id, nome: campanha.name, mandaLeadNoLink: meta.pixel_id !== "" && meta.enviar_no_link && meta.evento === "Lead" }];
   });
-  return { sites, campanhasComPixel, links };
+  return { sites, campanhasComPixel, links, googleAds: { contaDeServico: emailDaContaDeServico } };
 }
 
 /** Tudo o que a aba Instalar lê de um chat da loja (o chat já foi conferido na loja pela rota). */
 export async function dadosDaInstalacao(tenantId: string, chat: { id: string; dominios: readonly string[] }): Promise<RespostaDaInstalacao> {
   const [campanhas, sites] = await Promise.all([listCampaignGroups(tenantId), ultimasConversasPorSite(tenantId, chat.id, chat.dominios)]);
-  return montarInstalacao(campanhas, await linksMestres(tenantId, campanhas), sites);
+  // Só o e-mail da conta de serviço: a chave nunca sai do servidor.
+  return montarInstalacao(campanhas, await linksMestres(tenantId, campanhas), sites, contaDeServico()?.email ?? null);
 }

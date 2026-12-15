@@ -17,7 +17,14 @@ export type SiteDaInstalacao = { dominio: string; ultimaConversa: string | null 
 export type CampanhaComPixel = { id: string; nome: string };
 /** Link mestre de uma campanha (o `/r/<slug>`): o destino `grupo` guarda o `id`. */
 export type LinkDeCampanha = { id: string; campanhaId: string; nome: string; mandaLeadNoLink: boolean };
-export type RespostaDaInstalacao = { sites: SiteDaInstalacao[]; campanhasComPixel: CampanhaComPixel[]; links: LinkDeCampanha[] };
+/** `contaDeServico`: o e-mail que a loja adiciona no Google Ads; `null` = esta instalação não tem a credencial. Nunca a chave. */
+export type GoogleAdsDaInstalacao = { contaDeServico: string | null };
+export type RespostaDaInstalacao = {
+  sites: SiteDaInstalacao[];
+  campanhasComPixel: CampanhaComPixel[];
+  links: LinkDeCampanha[];
+  googleAds: GoogleAdsDaInstalacao;
+};
 
 export const TEXTO_DA_INSTALACAO = {
   siteInvalido: "Endereço de site inválido. Use só o domínio, como loja-exemplo.com.br.",
@@ -36,6 +43,7 @@ export const TEXTO_DA_INSTALACAO = {
   siteFaltaSalvar: "Falta salvar",
   siteNovoPorSalvar: "O chat só abre no site novo depois de salvar.",
   siteRemovidoPorSalvar: "O site removido continua valendo até você salvar.",
+  googleAdsPelaMetade: "Preencha os dois campos para o envio funcionar.",
   semConversaNoTeste: "Cole a linha no site e responda o chat por lá: a conversa aparece aqui.",
 } as const;
 
@@ -169,4 +177,33 @@ export function avisoDoPixelDoServidor(
   if (campanhas.length === 0) return TEXTO_DA_INSTALACAO.semCampanhaComPixel;
   if (campaignId === null) return TEXTO_DA_INSTALACAO.escolhaACampanha;
   return campanhas.some((c) => c.id === campaignId) ? null : TEXTO_DA_INSTALACAO.campanhaSemPixel;
+}
+
+/**
+ * Conta do Google Ads digitada: aceita os traços (`123-456-7890`) e guarda só os 10 dígitos.
+ * Vazio = `null`; outra coisa = `"invalida"`.
+ */
+export function lerContaDoGoogle(bruto: string): string | null | "invalida" {
+  const limpo = bruto.trim();
+  if (limpo === "") return null;
+  const digitos = limpo.replace(/[\s-]/g, "");
+  return /^\d{10}$/.test(digitos) ? digitos : "invalida";
+}
+
+/** A conta guardada como o Google mostra: `123-456-7890`. */
+export function contaDoGoogleNaTela(conta: string | null): string {
+  return conta && /^\d{10}$/.test(conta) ? `${conta.slice(0, 3)}-${conta.slice(3, 6)}-${conta.slice(6)}` : (conta ?? "");
+}
+
+/** ID da ação de conversão digitado: só dígitos (até 20). Vazio = `null`; outra coisa = `"invalida"`. */
+export function lerConversaDoGoogle(bruto: string): string | null | "invalida" {
+  const limpo = bruto.trim();
+  if (limpo === "") return null;
+  return /^\d{1,20}$/.test(limpo) ? limpo : "invalida";
+}
+
+/** Um dos dois campos do Google Ads preenchido e o outro vazio: o envio não funciona. */
+export function avisoDoGoogleAds(ajustes: Ajustes): string | null {
+  const { conta, conversao } = ajustes.googleAds;
+  return (conta === null) !== (conversao === null) ? TEXTO_DA_INSTALACAO.googleAdsPelaMetade : null;
 }

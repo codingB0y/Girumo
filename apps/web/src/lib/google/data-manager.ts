@@ -22,14 +22,17 @@ export type ConversaoDoGoogle = {
   gclid: string;
 };
 
-export type ResultadoDoEnvio = { ok: true; requestId: string | null } | { ok: false; status: number; erro: string };
+/** `semToken`: a chave do Girumo não entrou no Google (nenhum pedido saiu), diferente de rede caída. */
+export type ResultadoDoEnvio =
+  | { ok: true; requestId: string | null }
+  | { ok: false; status: number; erro: string; semToken?: true };
 
 export type DepsDoDataManager = {
   fetch: typeof fetch;
   token: () => Promise<string | null>;
 };
 
-const DEPS: DepsDoDataManager = { fetch, token: () => tokenDeAcesso() };
+const DEPS: DepsDoDataManager = { fetch: (entrada, init) => fetch(entrada, init), token: () => tokenDeAcesso() };
 
 /** Puro: o corpo como o Google recebe. */
 export function corpoDaConversao(c: ConversaoDoGoogle, validateOnly: boolean) {
@@ -57,7 +60,7 @@ export async function enviarConversao(
 ): Promise<ResultadoDoEnvio> {
   try {
     const token = await deps.token();
-    if (!token) return { ok: false, status: 0, erro: "sem credencial do Google" };
+    if (!token) return { ok: false, status: 0, erro: "sem credencial do Google", semToken: true };
     const r = await deps.fetch(ENDPOINT, {
       method: "POST",
       headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },

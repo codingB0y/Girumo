@@ -71,6 +71,7 @@ function sessao(o: Partial<SessaoLida> = {}): SessaoLida {
     pixel_fired_at: "2026-12-07T17:02:01.000Z",
     lead_capi_at: "2026-12-07T17:02:03.000Z",
     whatsapp_clicked_at: "2026-12-07T17:02:30.000Z",
+    gads_sent_at: "2026-12-07T17:03:10.000Z",
     ...o,
   };
 }
@@ -252,6 +253,7 @@ test("detalheDaConversa: respostas pelo label, origem sem query, linha do tempo 
     site: "l.instagram.com",
     cliqueDoMeta: true,
     cliqueDoGoogle: false,
+    conversaoGoogleEm: "2026-12-07T17:03:10.000Z",
   });
   assert.deepEqual(
     d.linhaDoTempo.map((e) => e.texto),
@@ -308,4 +310,11 @@ test("lerCorpoDasConversas: vazio é o padrão; JSON quebrado e corpo grande sã
   assert.deepEqual(await lerCorpoDasConversas(pedido('{"periodo":"hoje"}')), { ...FILTRO_PADRAO, periodo: "hoje" });
   assert.equal(await lerCorpoDasConversas(pedido("{")), null);
   assert.equal(await lerCorpoDasConversas(pedido(JSON.stringify({ etiqueta: "a" }) + " ".repeat(5000))), null);
+});
+
+test("detalheDaConversa: conversão enviada ao Google Ads vem de gads_sent_at; sem carimbo é null", () => {
+  const com = detalheDaConversa({ sessao: sessao({ gclid: "g1" }), cadastro: null, pedido: null }, ROTEIRO, AGORA);
+  assert.equal(com.origem.conversaoGoogleEm, "2026-12-07T17:03:10.000Z");
+  const sem = detalheDaConversa({ sessao: sessao({ gclid: "g1", gads_sent_at: null }), cadastro: null, pedido: null }, ROTEIRO, AGORA);
+  assert.equal(sem.origem.conversaoGoogleEm, null);
 });

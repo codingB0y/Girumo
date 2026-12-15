@@ -23,7 +23,7 @@ function sessao(o: Partial<SessaoLida>): SessaoLida {
     fields: { nome: "Ana \"Exemplo\"", email: true }, utm_source: null, utm_medium: null, utm_campaign: "=HYPERLINK(\"http://x\")", utm_term: "Lojistas\nSP",
     utm_content: null, entry_url: null, page_url: null, referrer: null, fbclid: null, gclid: null, fbc: null, capture_id: "c1",
     created_at: "2026-12-07T17:02:00.000Z", updated_at: "2026-12-07T17:02:00.000Z", ended_at: null,
-    pixel_fired_at: null, lead_capi_at: null, whatsapp_clicked_at: null, ...o,
+    pixel_fired_at: null, lead_capi_at: null, whatsapp_clicked_at: null, gads_sent_at: null, ...o,
   };
 }
 
