@@ -33,6 +33,14 @@ secundária, para não contar em dobro.
 nunca vai para o documento público nem para o widget. `chat_sessions.gads_sent_at` é carimbado só quando o
 Google aceitou.
 
+## Risco conhecido: a conta de serviço é uma só para todas as lojas
+Como a credencial é da plataforma, qualquer loja que digitar o ID de uma conta do Google Ads que já deu
+acesso ao Girumo consegue mandar conversão para ela. O estrago é limitado: o Google só atribui com um
+clique daquela conta, e o chat público da loja dona já aceita conversa de qualquer pessoa. Antes de abrir
+o chat para mais lojas, é preciso amarrar cada conta do Google Ads a uma loja só (recusar no salvar a
+conta que já está em chat de outra loja). Hoje o chat está ligado em uma loja-piloto: fica como
+pendência, não como bloqueio.
+
 ## Fora deste PR
 Tela de configuração e botão de teste (PR 2); capturar `gbraid`/`wbraid`; reenvio de falhas; dados da
 pessoa em hash; conexão por OAuth.
