@@ -318,3 +318,16 @@ test("foto e, logo depois, texto: a foto não trava o fluxo de qualquer mensagem
   assert.deepEqual(await tratarEvento(semFluxo, comTexto.amb), { kind: "ignored", reason: "conversa em andamento" });
   assert.equal(leituras, 0, "com texto, nem lê na Zernio");
 });
+
+test("pergunta com lembrete: o run guarda a hora dele; sem lembrete, a coluna nem é tocada", async () => {
+  const build = (reminder?: { minutes: number; text: string }) => async () => {
+    const d = RECIPES.dm_any.build();
+    return [{ id: "f-any", version: 1, published: { ...d, nodes: d.nodes.map((n) => (n.type === "message" && reminder ? { ...n, reminder } : n)) } }];
+  };
+  const com = ambiente({ fluxos: build({ minutes: 120, text: "Ainda quer?" }) });
+  await tratarEvento(semFluxo, com.amb);
+  assert.equal((com.patches.at(-1)?.[1] as { remind_at?: string }).remind_at, new Date(T0.getTime() + 120 * 60_000).toISOString());
+  const sem = ambiente({ fluxos: build() });
+  await tratarEvento(semFluxo, sem.amb);
+  assert.equal("remind_at" in (sem.patches.at(-1)?.[1] as object), false);
+});

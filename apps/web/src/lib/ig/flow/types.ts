@@ -89,6 +89,11 @@ export type MessageNode = {
    * `choices` junto. Com botão de ir, espera o toque; `other` pega quem digita em vez de tocar.
    */
   buttons?: FlowButton[];
+  /**
+   * Quem não responde em `minutes` recebe `text` uma vez, com os mesmos botões ou escolhas, e o bloco segue
+   * esperando. Só vale com `wait`. Um lembrete por atendimento. Ausente ou `null` = sem lembrete.
+   */
+  reminder?: { minutes: number; text: string } | null;
 };
 
 export type InviteNode = {

@@ -50,6 +50,7 @@ const messageNode = z.strictObject({
   choices: lista.optional(),
   saveTo: z.string().max(64).nullable().optional(),
   buttons: z.array(botao).max(MAX_BUTTONS * 2).optional(),
+  reminder: z.strictObject({ minutes, text: texto }).nullable().optional(),
 });
 const inviteNode = z.strictObject({
   id,

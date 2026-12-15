@@ -85,6 +85,8 @@ export function classifyRequest(pathname: string, method: string): AccessKind {
   // /api/cron/ig-rotina: prazos das Pessoas do Instagram, de hora em hora. Fora desta lista o cron
   // leva 401 do gate de sessão e as fichas nunca expiram.
   //
+  // /api/cron/ig-lembretes: lembrete de quem não respondeu ao fluxo do Instagram, a cada 5 min. Fora desta
+  // lista nenhum lembrete sai, e nada avisa.
   // /api/cron/yampi: aviso parado da Yampi e conferência do aviso a cada 5 min, e a limpeza da base às
   // 06:00 UTC. Fora desta lista o aviso que o after() perdeu nunca chega aos módulos.
   //
@@ -95,6 +97,7 @@ export function classifyRequest(pathname: string, method: string): AccessKind {
     pathname === "/api/notifications/alerts" ||
     pathname === "/api/cron/bling" ||
     pathname === "/api/cron/ig-rotina" ||
+    pathname === "/api/cron/ig-lembretes" ||
     pathname === "/api/cron/yampi" ||
     pathname === "/api/cron/rastreio"
   ) {

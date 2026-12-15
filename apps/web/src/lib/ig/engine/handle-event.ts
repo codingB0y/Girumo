@@ -435,6 +435,8 @@ async function gravar(tenantId: string, runId: string, r: Resultado, amb: Ambien
     node_id: r.nodeId,
     waiting: r.waiting,
     wake_at: r.wakeAt,
+    // Só com lembrete: um vencimento velho que sobre é descartado pelo cron, que confere o bloco atual.
+    ...(r.remindAt ? { remind_at: r.remindAt } : {}),
     error_code: r.errorCode,
     error_message: r.errorMessage,
     // Relógio lido no fim: `started_at` é o now() do banco no insert, depois da chegada do evento.
