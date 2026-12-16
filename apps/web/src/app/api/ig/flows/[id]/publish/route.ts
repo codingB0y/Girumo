@@ -2,6 +2,7 @@ import { requireInstagram } from "@/lib/ig/access";
 import { isUuid } from "@/lib/ig/flow/body";
 import { foraDaFase } from "@/lib/ig/flow/fase";
 import { keywordsInUse } from "@/lib/ig/flow/in-use";
+import { problemasDeMidia } from "@/lib/ig/midia-do-fluxo";
 import { validateFlow } from "@/lib/ig/flow/validate";
 import { carregarCampanhas } from "@/lib/painel/inicio-carga";
 import { assertPermission } from "@/lib/permissions";
@@ -26,7 +27,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const flow = await getFlow(ctx.tenantId, id);
     if (!flow) return Response.json({ error: "Fluxo não encontrado." }, { status: 404 });
 
-    const [account, campanhas, noAr] = await Promise.all([getAccount(ctx.tenantId), carregarCampanhas(ctx.tenantId), listLiveFlows(ctx.tenantId)]);
+    const [account, campanhas, noAr, midias] = await Promise.all([getAccount(ctx.tenantId), carregarCampanhas(ctx.tenantId), listLiveFlows(ctx.tenantId), problemasDeMidia(ctx.tenantId, flow.draft)]);
     const issues = [
       ...validateFlow(flow.draft, {
         campaignSlugs: campanhas.map((c) => c.slug).filter((s): s is string => typeof s === "string"),
@@ -34,6 +35,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         keywordsInUse: keywordsInUse(noAr, flow.id),
       }),
       ...foraDaFase(flow.draft),
+      ...midias,
     ];
     if (issues.length > 0 || !account) return Response.json({ issues }, { status: 409 });
 

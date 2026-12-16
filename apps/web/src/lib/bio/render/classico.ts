@@ -105,7 +105,7 @@ function botao(v: LinkVisivel, c: ContextoRender): string {
   const texto = `<span class="cl-txt"><span class="cl-rot">${escapeHtml(l.titulo)}</span>${sub}</span>`;
   const dir = `<span class="cl-dir">${icone("seta")}</span>`;
   const ico = `<span class="cl-ico${l.icone === "whatsapp" ? " cl-ico--zap" : ""}">${icone(l.icone)}</span>`;
-  if (l.tipo === "endereco") {
+  if (l.tipo === "endereco" || l.tipo === "video") {
     return detalhesDoEndereco(v, c, {
       prefixo: "cl",
       classeDoResumo: "cl-btn",

@@ -20,6 +20,9 @@ const eslintConfig = defineConfig([
     // o lint vermelho por lixo de execucao.
     "e2e-report/**",
     "e2e-results/**",
+    // Pacote do widget do chat do site: saída minificada do esbuild (scripts/build-chat-widget.mjs).
+    // O fonte, em src/lib/chat/widget/, é que passa pelo lint.
+    "public/chat/**",
   ]),
 ]);
 

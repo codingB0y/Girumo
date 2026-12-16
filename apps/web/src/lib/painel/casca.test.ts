@@ -69,6 +69,7 @@ const base = {
   recuperar: LIGADO,
   recuperarFalhou: false,
   rastreio: false,
+  chat: false,
 };
 
 test("lerStatusDoRecuperar aceita o corpo da rota e descarta lixo", () => {
@@ -85,21 +86,26 @@ test("lerStatusDoRecuperar aceita o corpo da rota e descarta lixo", () => {
 test("liberacoesDaCasca espera as respostas que o acesso precisa antes de decidir", () => {
   assert.equal(liberacoesDaCasca({ ...base, recuperar: null }), null);
   assert.equal(liberacoesDaCasca({ ...base, instagram: null }), null);
-  assert.deepEqual(liberacoesDaCasca(base), { instagram: true, recuperar: true, rastreio: false });
+  assert.deepEqual(liberacoesDaCasca(base), { instagram: true, recuperar: true, rastreio: false, chat: false });
 });
 
 test("liberacoesDaCasca: Recuperar que falhou não trava o Instagram; falha depois de um estado conhecido mantém o estado", () => {
-  assert.deepEqual(liberacoesDaCasca({ ...base, recuperar: null, recuperarFalhou: true }), { instagram: true, recuperar: false, rastreio: false });
-  assert.deepEqual(liberacoesDaCasca({ ...base, recuperarFalhou: true }), { instagram: true, recuperar: true, rastreio: false });
+  assert.deepEqual(liberacoesDaCasca({ ...base, recuperar: null, recuperarFalhou: true }), { instagram: true, recuperar: false, rastreio: false, chat: false });
+  assert.deepEqual(liberacoesDaCasca({ ...base, recuperarFalhou: true }), { instagram: true, recuperar: true, rastreio: false, chat: false });
 });
 
 test("liberacoesDaCasca: a vendedora só pergunta o que o acesso dela alcança", () => {
   const vendedora = { ...base, perguntouInstagram: false, instagram: null };
-  assert.deepEqual(liberacoesDaCasca(vendedora), { instagram: false, recuperar: true, rastreio: false });
+  assert.deepEqual(liberacoesDaCasca(vendedora), { instagram: false, recuperar: true, rastreio: false, chat: false });
   assert.equal(liberacoesDaCasca({ ...vendedora, perguntouRecuperar: false, recuperar: null }), null);
 });
 
 test("liberacoesDaCasca: o Rastreio passa adiante e não segura o menu", () => {
-  assert.deepEqual(liberacoesDaCasca({ ...base, rastreio: true }), { instagram: true, recuperar: true, rastreio: true });
+  assert.deepEqual(liberacoesDaCasca({ ...base, rastreio: true, chat: false }), { instagram: true, recuperar: true, rastreio: true, chat: false });
   assert.equal(liberacoesDaCasca({ ...base, rastreio: true, instagram: null }), null);
+});
+
+test("liberacoesDaCasca: o Chat do site passa adiante e não segura o menu", () => {
+  assert.deepEqual(liberacoesDaCasca({ ...base, chat: true }), { instagram: true, recuperar: true, rastreio: false, chat: true });
+  assert.equal(liberacoesDaCasca({ ...base, chat: true, instagram: null }), null);
 });

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { APEX_HOST, APP_HOST, APP_ONLY_PATHS, PUBLIC_SITE_HOST, appDomainRedirects, bioDomainRedirects, rastreioDomainRedirects } from "./domain-redirects";
+import { getPathMatch } from "next/dist/shared/lib/router/utils/path-match";
+import { APEX_HOST, APP_HOST, APP_ONLY_PATHS, PUBLIC_SITE_HOST, appDomainRedirects, bioDomainRedirects, chatDomainRedirects, rastreioDomainRedirects } from "./domain-redirects";
 
 test("manda para o app só quem chega pelo host público", () => {
   const redirects = appDomainRedirects();
@@ -78,4 +79,24 @@ test("o rastreio sai de app. e do apex para o www com 308 (spec rastreio §3.5)"
     assert.equal(r.destination, `https://${PUBLIC_SITE_HOST}/rastreio/:path*`);
     assert.equal(r.permanent, true, "308 mantém o POST da busca");
   }
+});
+
+test("o chat do site sai de app. e do apex para o www com 308; /chat puro fica onde está", () => {
+  const regras = chatDomainRedirects();
+  assert.deepEqual(regras.map((r) => r.has[0].value).sort(), [APEX_HOST, APP_HOST].sort());
+  for (const r of regras) {
+    assert.equal(r.has.length, 1);
+    assert.equal(r.source, "/chat/:path+");
+    assert.equal(r.destination, `https://${PUBLIC_SITE_HOST}/chat/:path*`);
+    assert.equal(r.permanent, true, "308 mantém a query (?teste=<token>)");
+    // Casado com o matcher do próprio Next: documento e arquivos do widget vão, `/chat` puro não.
+    const casa = getPathMatch(r.source, { strict: true });
+    assert.deepEqual(casa("/chat/gw_0123456789abcdef"), { path: ["gw_0123456789abcdef"] });
+    for (const caminho of ["/chat/w.js", "/chat/c.js", "/chat/c.css"]) assert.notEqual(casa(caminho), false, caminho);
+    // Com `:path*` aqui, quem está logado em app. e digita /chat entraria num laço www → login → app.
+    for (const caminho of ["/chat", "/chats", "/chat-do-site", "/painel/chat/x", "/api/chat/sessao"]) assert.equal(casa(caminho), false, caminho);
+  }
+  // O bio e o rastreio continuam com `:path*` (a raiz deles é página).
+  assert.equal(bioDomainRedirects()[0].source, "/bio/:path*");
+  assert.equal(rastreioDomainRedirects()[0].source, "/rastreio/:path*");
 });

@@ -181,6 +181,7 @@ export const AJUSTES_PADRAO: Ajustes = {
   reconhecerRetorno: true,
   horario: "",
   pixel: { navegador: true, servidor: true },
+  googleAds: { conta: null, conversao: null },
   privacidadeUrl: null,
 };
 
@@ -237,6 +238,13 @@ export const ajustesSchema: z.ZodType<Ajustes> = z.strictObject({
     .strictObject({
       navegador: z.boolean().default(AJUSTES_PADRAO.pixel.navegador),
       servidor: z.boolean().default(AJUSTES_PADRAO.pixel.servidor),
+    })
+    .prefault({}),
+  // ID da conta do Google Ads (10 dígitos, sem hífen) e ID numérico da ação de conversão.
+  googleAds: z
+    .strictObject({
+      conta: z.string().regex(/^\d{10}$/).nullable().default(AJUSTES_PADRAO.googleAds.conta),
+      conversao: z.string().regex(/^\d{1,20}$/).nullable().default(AJUSTES_PADRAO.googleAds.conversao),
     })
     .prefault({}),
   privacidadeUrl: urlHttps.nullable().default(AJUSTES_PADRAO.privacidadeUrl),

@@ -244,10 +244,10 @@ function funilFalso(e: Estado): Pick<DepsBling, "leads" | "cadastros" | "campanh
       },
     },
     cadastros: {
-      ultimoDaChave: async (t, chave, ate) => {
+      ultimoDaPessoa: async (t, pessoa, ate) => {
         daLoja(t);
-        registrar(e, `cadastros.ultimoDaChave ${iso(ate.getTime())}`);
-        return ultimoCadastro(e, chave, ate.getTime());
+        registrar(e, `cadastros.ultimoDaPessoa ${iso(ate.getTime())}`);
+        return ultimoCadastro(e, pessoa, ate.getTime());
       },
     },
     campanhas: {

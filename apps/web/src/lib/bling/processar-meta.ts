@@ -4,7 +4,7 @@ import type { GraphError } from "@/lib/campaigns/meta-capi";
 import type { ConexaoBling } from "@/lib/stores/bling-conexoes";
 import type { ContatoGuardado } from "@/lib/stores/bling-contatos";
 import type { LinhaPedidoBling, ResultadoProcessamento, StatusEvento } from "@/lib/stores/bling-pedidos";
-import type { CadastroDaVenda } from "@/lib/stores/site-captures";
+import { pessoaDoContato, type CadastroDaVenda } from "@/lib/stores/site-captures";
 
 import { dentroDaJanelaMeta, horaDoPedido } from "./classificar";
 import type { DepsBling } from "./deps";
@@ -130,8 +130,8 @@ async function statusDoEvento(
 /** Venda: o da origem (até a hora da venda). Pedido: o mais recente até a hora do pedido. */
 async function cadastroDoEvento(e: EntradaMeta, quando: Date): Promise<CadastroDaVenda | null> {
   if (e.tipo === "venda") return e.cadastro;
-  const chave = e.contato?.phoneKey;
-  return chave ? e.ctx.deps.cadastros.ultimoDaChave(e.ctx.tenantId, chave, quando) : null;
+  const pessoa = pessoaDoContato(e.contato);
+  return pessoa ? e.ctx.deps.cadastros.ultimoDaPessoa(e.ctx.tenantId, pessoa, quando) : null;
 }
 
 async function enviar(

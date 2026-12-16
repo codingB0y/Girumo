@@ -169,3 +169,17 @@ test("o coletor de erros consulta a lista em vez de repetir os caminhos", () => 
   const fonte = readFileSync(path.join(process.cwd(), "src", "instrumentation-client.ts"), "utf8");
   assert.match(fonte, /isAuthPage/, "instrumentation-client precisa consultar isAuthPage");
 });
+
+test("o documento do chat do site abre sem sessao; o resto de /chat continua no gate", () => {
+  // Fora daqui o iframe no site do cliente receberia um 307 para o login.
+  for (const rota of ["/chat/gw_0123456789abcdef", "/chat/id-que-nao-existe"]) {
+    assert.equal(isPublicPage(rota), true, `${rota} precisa abrir sem sessao (o handler responde 404 se nao existir)`);
+  }
+  // Um segmento so: nada de liberar uma familia de rotas por prefixo.
+  for (const rota of ["/chat", "/chat/", "/chat/gw_0123456789abcdef/extra", "/chats/gw_0123456789abcdef", "/painel/chat/gw_0123456789abcdef", "/Chat/gw_0123456789abcdef"]) {
+    assert.equal(isPublicPage(rota), false, `${rota} nao pode ser publica`);
+  }
+  // E nao entra no 308 de grafia: esse so conhece as paginas de PUBLIC_PAGES.
+  assert.equal(publicPageCaseAlias("/chat/gw_0123456789abcdef"), null);
+  assert.equal(publicPageCaseAlias("/Chat/gw_0123456789abcdef"), null);
+});

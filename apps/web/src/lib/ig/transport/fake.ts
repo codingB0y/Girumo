@@ -1,4 +1,4 @@
-import type { ConversationMessageInput, PrivateReplyInput, PublicReplyInput, Transport, ZernioAccount, ZernioError } from "./types";
+import type { ConversationMessageInput, MediaMessageInput, PrivateReplyInput, PublicReplyInput, Transport, ZernioAccount, ZernioError } from "./types";
 
 export type Chamada =
   | { metodo: "ensureProfile"; args: string }
@@ -7,7 +7,8 @@ export type Chamada =
   | { metodo: "deleteAccount"; args: string }
   | { metodo: "privateReply"; args: PrivateReplyInput }
   | { metodo: "publicReply"; args: PublicReplyInput }
-  | { metodo: "sendMessage"; args: ConversationMessageInput };
+  | { metodo: "sendMessage"; args: ConversationMessageInput }
+  | { metodo: "sendMedia"; args: MediaMessageInput };
 
 /**
  * Transporte dos testes: grava cada chamada e, por método, lança o erro
@@ -48,6 +49,10 @@ export function createFakeTransport(opts: { falhar?: Partial<Record<Chamada["met
     async sendMessage(i) {
       registra({ metodo: "sendMessage", args: i });
       if (i.quickReplies?.length && opts.recusarQuickReplies) throw opts.recusarQuickReplies;
+      return { messageId: `msg-falsa-${++enviadas}` };
+    },
+    async sendMedia(i) {
+      registra({ metodo: "sendMedia", args: i });
       return { messageId: `msg-falsa-${++enviadas}` };
     },
   };

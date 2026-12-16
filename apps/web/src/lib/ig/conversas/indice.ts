@@ -68,8 +68,11 @@ export async function gravarEnvios(conversas: Conversas, tenantId: string, conve
 export async function registrarRecebida(conversas: Conversas, tenantId: string, ev: MensagemRecebida, i: { igAccountId: string; envios: EnvioDoRobo[]; pausado: boolean; runId: string | null; agora: Date; situacao: ModoDaSituacao }): Promise<void> {
   const m = ev.message;
   try {
+    // A lista da Zernio (o Atualizar) e o aviso dão ids diferentes para a mesma conversa, e os dois valem nas rotas dela.
+    // Na linha que veio da lista (lá o id é o da própria pessoa) fica o dela: gravar pelo id do aviso criaria uma segunda conversa.
+    const existente = await lerConversa(conversas, tenantId, m.sender.id);
     const conversa = await conversas.tocar(tenantId, {
-      zernioConversationId: ev.conversation.id,
+      zernioConversationId: existente?.zernio_conversation_id === m.sender.id ? m.sender.id : ev.conversation.id,
       igUserId: m.sender.id,
       igAccountId: i.igAccountId,
       username: m.sender.username ?? null,

@@ -13,6 +13,8 @@
     "brand:export": "tsx scripts/export-girumo-brand.ts",
     "brand:check": "node scripts/check-girumo-brand.mjs",
     "painel:check": "tsx scripts/check-painel-vitrine.ts",
+    "chat:build": "node scripts/build-chat-widget.mjs",
+    "chat:check": "node scripts/build-chat-widget.mjs --check",
     "qa:prepare-brand": "tsx scripts/prepare-girumo-qa-state.ts",
     "qa:render-brand-emails": "tsx scripts/render-girumo-email-fixtures.ts"
   },
@@ -46,6 +48,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "dotenv": "^17.4.2",
+    "esbuild": "0.28.1",
     "eslint": "^9",
     "eslint-config-next": "^15.5.19",
     "fontkit": "^2.0.4",

@@ -1,10 +1,10 @@
 "use client";
 
 import React, { useId, useRef, useState } from "react";
-import { CircleHelp, GitBranch, Globe, Link2, MessageSquare, Phone, Plus, Rows2, Store, Tag, type LucideIcon } from "lucide-react";
+import { CircleHelp, Clapperboard, GitBranch, Globe, Link2, MessageSquare, Phone, Plus, Rows2, Store, Tag, type LucideIcon } from "lucide-react";
 import { antesDoPrimeiroDirect, BLOCOS_COM_BOTAO, insertAt, linkOut, type NovoBloco } from "@/lib/ig/flow/blocks-edit";
 import { nodeById, targetOf } from "@/lib/ig/flow/graph";
-import { rotuloDaSaida, tituloDoBloco } from "@/lib/ig/flow/labels";
+import { nomeDoBloco, rotuloDaSaida, tituloDoBloco } from "@/lib/ig/flow/labels";
 import { MAX_NODES, type FlowDef, type FlowOut } from "@/lib/ig/flow/types";
 import { campo } from "./bloco-comum";
 
@@ -16,6 +16,7 @@ const GRUPOS: { titulo: string; opcoes: Opcao[] }[] = [
     opcoes: [
       { tipo: "mensagem", titulo: "Mensagem", texto: "Só texto. O fluxo segue direto pro próximo bloco.", Icone: MessageSquare },
       { tipo: "botoes", titulo: "Mensagem com botões", texto: "Até 3 botões. Cada um leva a um bloco ou abre um link.", Icone: Rows2 },
+      { tipo: "midia", titulo: "Foto ou vídeo", texto: "Mostra a loja, a peça ou o kit. O fluxo segue direto pro próximo bloco.", Icone: Clapperboard },
       { tipo: "pergunta", titulo: "Pergunta com escolhas", texto: "Respostas rápidas ou texto livre. Guarda a resposta na ficha.", Icone: CircleHelp },
       { tipo: "grupo", titulo: "Link do grupo", texto: "Botão com o link da campanha. Conta o clique.", Icone: Link2 },
       { tipo: "whatsapp", titulo: "Link de WhatsApp", texto: "Abre a conversa com a vendedora, com mensagem pronta.", Icone: Phone },
@@ -64,6 +65,7 @@ export function NovoBlocoAqui({ def, de, saida, editar }: { def: FlowDef; de: st
   const motivo = (tipo: NovoBloco): string | null => {
     if (def.nodes.length >= MAX_NODES) return `O fluxo já tem o máximo de ${MAX_NODES} blocos.`;
     if (semBotao && BLOCOS_COM_BOTAO.includes(tipo)) return "O 1º direct depois de um comentário não leva botão.";
+    if (semBotao && tipo === "midia") return "O 1º direct depois de um comentário só leva texto.";
     if (tipo === "loja" && ocupada) return "Só no fim de um caminho: aqui ainda vem algo depois.";
     return null;
   };
@@ -122,7 +124,7 @@ export function NovoBlocoAqui({ def, de, saida, editar }: { def: FlowDef; de: st
               <span className="text-13 font-medium text-volt-950">Ou ligar a um bloco que já existe</span>
               <select aria-label={`Ligar a um bloco que já existe ${onde}`} value="" onChange={(e) => e.target.value && aplicar((d) => linkOut(d, de, saida, e.target.value))} className={campo}>
                 <option value="">Escolher bloco…</option>
-                {destinos.map(({ n, i }) => <option key={n.id} value={n.id}>{`${i + 1}. ${tituloDoBloco(n)}`}</option>)}
+                {destinos.map(({ n, i }) => <option key={n.id} value={n.id}>{`${i + 1}. ${nomeDoBloco(n)}`}</option>)}
               </select>
             </label>
           )}

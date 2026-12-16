@@ -107,7 +107,8 @@ function exemploDeEnvio(origem: string): string {
     '  "page_url": "https://seusite.com.br/vip?utm_source=…",',
     '  "event_id": "id único do cadastro",',
     '  "fbc": "cookie _fbc (opcional)",',
-    '  "fbp": "cookie _fbp (opcional)"',
+    '  "fbp": "cookie _fbp (opcional)",',
+    '  "referrer": "site de onde a visita veio (opcional)"',
     "}",
   ].join("\n");
 }
@@ -276,6 +277,10 @@ function CartaoParaQuemPrograma({ origem }: { origem: string }) {
         Chame do servidor do site (nunca do navegador: a chave é secreta). Se a Girumo não responder em 2 segundos, mande
         a pessoa pro link de sempre. Ela nunca fica fora do grupo por causa disto.
       </p>
+      <p className={AJUDA}>
+        O campo referrer é opcional: mande o document.referrer da primeira página da visita. Com ele a Girumo mostra de
+        onde a pessoa veio, como o Google, mesmo sem anúncio.
+      </p>
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <div className="min-w-0">
           <p className="text-12 font-semibold text-slate-600">O site envia</p>
@@ -300,11 +305,12 @@ function CartaoDosUltimos({ ultimos, agora }: { ultimos: LinhaDoCadastro[]; agor
         <p className={AJUDA}>Nenhum cadastro recebido ainda.</p>
       ) : (
         <div className="mt-3 overflow-x-auto">
-          <table className="w-full min-w-[560px] border-collapse text-left">
+          <table className="w-full min-w-[640px] border-collapse text-left">
             <thead>
               <tr className="text-12 text-slate-600">
                 <th scope="col" className="pb-2 font-normal">Hora</th>
                 <th scope="col" className="pb-2 font-normal">WhatsApp</th>
+                <th scope="col" className="pb-2 font-normal">Origem</th>
                 <th scope="col" className="pb-2 font-normal">Anúncio</th>
                 <th scope="col" className="pb-2 font-normal">Situação</th>
               </tr>
@@ -314,6 +320,7 @@ function CartaoDosUltimos({ ultimos, agora }: { ultimos: LinhaDoCadastro[]; agor
                 <tr key={`${u.hora}-${i}`} className="border-t border-line-200 align-top">
                   <td className="font-data py-3 pr-3 text-13 text-volt-950">{quando(u.hora, agora)}</td>
                   <td className="font-data py-3 pr-3 text-13 text-volt-950">{u.telefone_mascarado}</td>
+                  <td className="py-3 pr-3 text-13 text-volt-950">{u.origem}</td>
                   <td className="py-3 pr-3 text-13 text-volt-950">{u.anuncio}</td>
                   <td
                     className={cn(

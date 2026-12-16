@@ -19,6 +19,12 @@ const gasto = z.number().nonnegative();
  */
 const vendido = z.number();
 const dia = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+/**
+ * Pedidos que só casaram pelo e-mail do contato do Bling (migração
+ * 20261208120000_funil_segunda_chave.sql). Opcional: o app pode ir ao ar antes do
+ * `migrate-prod`, e a função antiga não manda o campo.
+ */
+const pedidosPorEmail = contagem.optional();
 
 const linhaSchema = z.object({
   nivel: z.enum(["campanha", "conjunto", "anuncio"]),
@@ -31,6 +37,7 @@ const linhaSchema = z.object({
   ja_membros: contagem,
   compradores: contagem,
   pedidos: contagem,
+  pedidos_por_email: pedidosPorEmail,
   vendido,
   gasto: gasto.nullable(),
 });
@@ -44,6 +51,7 @@ const relatorioSchema = z.object({
     ja_membros: contagem,
     compradores: contagem,
     pedidos: contagem,
+    pedidos_por_email: pedidosPorEmail,
     vendido,
     gasto,
   }),

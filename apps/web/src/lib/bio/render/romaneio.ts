@@ -120,7 +120,7 @@ function itemDaLista(v: LinkVisivel, c: ContextoRender, numero: string): string 
   const sub = l.sub ? `<span class="rm-sub">${escapeHtml(l.sub)}</span>` : "";
   const linha = (seta: string) =>
     `<span class="rm-n" aria-hidden="true">${numero}</span><span class="rm-t">${titulo}</span><span class="rm-pontos" aria-hidden="true"></span><span class="rm-seta" aria-hidden="true">${seta}</span>${sub}`;
-  if (l.tipo === "endereco") {
+  if (l.tipo === "endereco" || l.tipo === "video") {
     const caminho = detalhesDoEndereco(v, c, {
       prefixo: "rm",
       classeDoResumo: "rm-linha",

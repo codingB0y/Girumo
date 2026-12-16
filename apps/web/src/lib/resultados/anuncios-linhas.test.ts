@@ -265,6 +265,19 @@ test("por onde a pessoa viu: fatias em % dos cadastros, ig e fb agrupados como n
     ],
   );
   assert.deepEqual(fatiasDeOrigem([]), []);
+  assert.deepEqual(
+    fatiasDeOrigem([
+      { origem: "google", cadastros: 1, vendido: 0 },
+      { origem: "wa", cadastros: 1, vendido: 0 },
+      { origem: "desconhecida", cadastros: 2, vendido: 0 },
+      { origem: "ig", cadastros: 0, vendido: 10 },
+    ]),
+    [
+      { nome: "Google", largura: 25, texto: "Google 25%" },
+      { nome: "WhatsApp", largura: 25, texto: "WhatsApp 25%" },
+      { nome: "Outros", largura: 50, texto: "Outros 50%" },
+    ],
+  );
 });
 
 test("comprador: nome do WhatsApp quando há; sem nome, o telefone mascarado vira o título", () => {
@@ -293,6 +306,10 @@ test("comprador: nome do WhatsApp quando há; sem nome, o telefone mascarado vir
       quando: "cadastro 14/09 · 1ª compra 16/09",
     },
   );
+  // Segunda chave: a venda casou pelo e-mail do contato do Bling, não pelo telefone.
+  const porTelefone = String(linhaDoComprador({ ...base, casou_por: "telefone" }).detalhe);
+  assert.doesNotMatch(porTelefone, /casou pelo/);
+  assert.equal(linhaDoComprador({ ...base, casou_por: "email" }).detalhe, `${porTelefone} · casou pelo e-mail`);
 });
 
 test("textos da gaveta", () => {

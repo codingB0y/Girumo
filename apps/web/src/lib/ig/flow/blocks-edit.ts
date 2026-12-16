@@ -6,7 +6,7 @@ import { MAIN_OUTS, MAX_NODES, MAX_WAIT_MINUTES, outsOf, type FlowButton, type F
  * Operações de edição dos blocos livres (Mensagem, botões, links, Pergunta, Etiqueta, Se…): inserir em
  * qualquer saída, apagar religando, ligar cada saída a um bloco. Puras, como o resto desta pasta.
  */
-export type NovoBloco = "mensagem" | "botoes" | "grupo" | "whatsapp" | "site" | "pergunta" | "etiqueta" | "se" | "loja";
+export type NovoBloco = "mensagem" | "botoes" | "grupo" | "whatsapp" | "site" | "pergunta" | "etiqueta" | "se" | "loja" | "midia";
 
 /** Os blocos que levam botão: o primeiro direct depois de um comentário não pode ser um deles. */
 export const BLOCOS_COM_BOTAO: readonly NovoBloco[] = ["botoes", "grupo", "whatsapp", "site"];
@@ -26,6 +26,7 @@ function novoNo(kind: NovoBloco, id: string): FlowNode {
   if (kind === "site") return comLink(id, { label: "Ver catálogo", action: { kind: "url", url: "" } });
   if (kind === "etiqueta") return { id, type: "tag", add: [], remove: [] };
   if (kind === "loja") return { id, type: "handoff", text: null };
+  if (kind === "midia") return { id, type: "media", mediaId: null, kind: null, name: "" };
   if (kind === "se") return { id, type: "condition", check: "field", field: "", values: [""] };
   return { id, type: "message", text: "", button: null, wait: { minutes: MAX_WAIT_MINUTES }, choices: ["Sim", "Não"], saveTo: null };
 }

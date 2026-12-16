@@ -5,7 +5,7 @@ import type { Icone } from "@/lib/bio/documento";
 import { cn } from "@/lib/utils";
 
 /**
- * Os 13 ícones da lista fechada (spec §4), com os desenhos do sprite do mockup — os mesmos da
+ * Os ícones da lista fechada (spec §4), com os desenhos do sprite do mockup — os mesmos da
  * página pública: o ícone que a lojista escolhe aqui é o que aparece lá.
  */
 const DESENHOS: Record<Icone, ReactNode> = {
@@ -83,6 +83,20 @@ const DESENHOS: Record<Icone, ReactNode> = {
     <>
       <path d="M5 6h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z" />
       <path d="M3 10h18M7 15h3" />
+    </>
+  ),
+  carrinho: (
+    <>
+      <path d="M6 6h15l-1.5 9h-12z" />
+      <path d="M6 6L5 3H2" />
+      <path d="M8 20a1 1 0 1 0 2 0a1 1 0 1 0-2 0" />
+      <path d="M17 20a1 1 0 1 0 2 0a1 1 0 1 0-2 0" />
+    </>
+  ),
+  quiz: (
+    <>
+      <path d="M9 11l3 3 8-8" />
+      <path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9" />
     </>
   ),
   link: (

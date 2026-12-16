@@ -1,6 +1,6 @@
 import { linkDoWhatsApp, urlValida } from "@/lib/ig/flow/buttons";
 import { matchFieldValue } from "@/lib/ig/flow/choices";
-import { choiceOut, type ButtonAction, type FlowDef, type FlowNode, type FlowOut } from "@/lib/ig/flow/types";
+import { choiceOut, type ButtonAction, type FlowDef, type FlowNode, type FlowOut, type MediaNode, type MessageNode } from "@/lib/ig/flow/types";
 import { ZernioError, type ConversationMessageInput, type MessageButton, type QuickReply, type Transport } from "@/lib/ig/transport/types";
 import type { Contato } from "./ficha";
 
@@ -40,6 +40,8 @@ export type Resultado = {
   waiting: "reply" | "click" | null;
   /** Até quando a resposta vale. Depois disso, quem responde não avança o run. */
   wakeAt: string | null;
+  /** Quando o lembrete deste bloco vence; `null` = o bloco não tem lembrete. */
+  remindAt: string | null;
   errorCode: string | null;
   errorMessage: string | null;
   directsSent: number;
@@ -61,6 +63,16 @@ export type Deps = {
   saidasGravadas?: ReadonlyMap<string, FlowOut>;
   /** Cada mensagem que o robô mandou (id da plataforma; `null` = saiu, mas a Zernio não devolveu id). Só o tipo do bloco, nunca o texto. */
   enviado?: (nodeId: string, messageId: string | null, tipo: string) => void;
+  /** O link assinado do arquivo da loja; `null` = não existe mais ou passou do limite do Instagram. */
+  midia?: (mediaId: string) => Promise<{ url: string; tipo: "image" | "video" } | null>;
+  /**
+   * Foto e vídeo não cabem nos 5 s que a Zernio espera: o webhook responde já e o run continua. Sem isso ela
+   * reenviaria o evento no meio, e uma resposta digitada valeria também para a pergunta seguinte.
+   */
+  soltarAck?: () => void;
+  /** O webhook já respondeu antes deste run andar: ninguém reenvia o evento, então o envio insiste desde o primeiro direct. */
+  ackSolto?: boolean;
+  esperar?: (ms: number) => Promise<void>;
 };
 
 /**
@@ -71,6 +83,9 @@ export type Retomada = { nodeId: string; out: FlowOut; guardar?: { campo: string
 
 const MAX_VISITAS = 2;
 const MAX_ERRO = 200;
+/** Depois do ack a Zernio não reenvia o evento: quem insiste no direct seguinte somos nós (a Idempotency-Key segura). */
+const TENTATIVAS_DEPOIS_DO_ACK = 3;
+const PAUSA_ENTRE_TENTATIVAS_MS = 2_000;
 
 /** O que volta em `metadata.postbackPayload` quando a pessoa toca o botão de um direct que espera. */
 export const payloadDoBotao = (runId: string, nodeId: string) => `${runId}:${nodeId}`;
@@ -79,7 +94,7 @@ type Envio = { ok: true; messageId: string | null } | { ok: false; code: string;
 type Direct = { texto: string; botao: MessageButton | null; respostas?: QuickReply[]; botoes?: MessageButton[] };
 
 /** O link que o botão abre; `null` para o botão que volta ao robô. Campanha passa pelo link rastreado (conta o clique). */
-async function urlDoBotao(a: ButtonAction, run: RunState, deps: Deps): Promise<string | null> {
+async function urlDoBotao(a: ButtonAction, run: Pick<RunState, "ref">, deps: Pick<Deps, "link">): Promise<string | null> {
   if (a.kind === "group") return a.campaignSlug ? deps.link(a.campaignSlug, run.ref) : null;
   if (a.kind === "whatsapp") return linkDoWhatsApp(a.phone, a.text);
   if (a.kind === "url") return urlValida(a.url);
@@ -87,7 +102,7 @@ async function urlDoBotao(a: ButtonAction, run: RunState, deps: Deps): Promise<s
 }
 
 /** Texto e botão do bloco. Na resposta privada não vai botão: o link volta pro fim do texto. */
-async function montarDirect(no: FlowNode, run: RunState, viaPrivada: boolean, deps: Deps): Promise<Direct> {
+async function montarDirect(no: FlowNode, run: Pick<RunState, "id" | "ref">, viaPrivada: boolean, deps: Pick<Deps, "link">): Promise<Direct> {
   if (no.type === "invite") {
     if (!no.campaignSlug) return { texto: no.text, botao: null };
     const url = await deps.link(no.campaignSlug, run.ref);
@@ -117,7 +132,7 @@ async function montarDirect(no: FlowNode, run: RunState, viaPrivada: boolean, de
   return { texto: no.type === "message" ? no.text : no.type === "handoff" ? (no.text ?? "") : "", botao: null };
 }
 
-async function enviar(run: RunState, nodeId: string, direct: Direct, viaPrivada: boolean, transport: Transport): Promise<Envio> {
+async function enviar(run: Pick<RunState, "id" | "providerAccountId" | "comment" | "conversationId">, nodeId: string, direct: Direct, viaPrivada: boolean, transport: Transport): Promise<Envio> {
   const idempotencyKey = `${run.id}:${nodeId}`;
   try {
     if (viaPrivada) {
@@ -145,6 +160,32 @@ async function enviar(run: RunState, nodeId: string, direct: Direct, viaPrivada:
   }
 }
 
+/**
+ * O lembrete de uma pergunta que ainda espera: outro texto, com os mesmos botões ou escolhas (o toque vale igual).
+ * Uma tentativa só: insistir daria tempo de ela responder, e o lembrete chegaria depois da resposta.
+ */
+export async function enviarLembrete(no: MessageNode, texto: string, run: Pick<RunState, "id" | "ref" | "providerAccountId" | "conversationId">, deps: Pick<Deps, "transport" | "link">): Promise<Envio> {
+  return enviar({ ...run, comment: null }, `${no.id}:lembrete`, await montarDirect({ ...no, text: texto }, run, false, deps), false, deps.transport);
+}
+
+/** Foto ou vídeo é reforço: qualquer falha só fica no log (o código, nunca o link) e o fluxo segue. `true` = saiu. */
+async function mandarMidia(no: MediaNode, run: RunState, deps: Deps): Promise<boolean> {
+  if (!no.mediaId || !run.conversationId || deps.now().getTime() > Date.parse(run.windowExpiresAt)) return false;
+  try {
+    const arquivo = await deps.midia?.(no.mediaId);
+    if (!arquivo) {
+      console.error("[ig/motor] foto ou vídeo não saiu: arquivo_indisponivel");
+      return false;
+    }
+    const { messageId } = await deps.transport.sendMedia({ accountId: run.providerAccountId, conversationId: run.conversationId, attachmentUrl: arquivo.url, attachmentType: arquivo.tipo, idempotencyKey: `${run.id}:${no.id}` });
+    deps.enviado?.(no.id, messageId, no.type);
+    return true;
+  } catch (e) {
+    console.error("[ig/motor] foto ou vídeo não saiu:", e instanceof ZernioError ? e.code : e instanceof Error ? e.name : typeof e);
+    return false;
+  }
+}
+
 /** Etiqueta aplica e segue; Se… confere a ficha. `null` = o motor ainda não executa essa conferência (`follows`, `clicked`). */
 async function semEnvio(no: Extract<FlowNode, { type: "tag" | "condition" }>, contato: Contato): Promise<FlowOut | null> {
   if (no.type === "tag") {
@@ -169,7 +210,18 @@ export async function advance(def: FlowDef, run: RunState, deps: Deps, retomar?:
   const proximo = (de: string, out: FlowOut) => def.edges.find((e) => e.from === de && e.out === out)?.to ?? null;
   const visitas = new Map<string, number>();
   let directsSent = run.directsSent;
-  const resultado = (status: Resultado["status"], nodeId: string | null, extra: Partial<Resultado> = {}): Resultado => ({ status, nodeId, waiting: null, wakeAt: null, errorCode: null, errorMessage: null, directsSent, ...extra });
+  let ackSolto = deps.ackSolto ?? false;
+  const enviarInsistindo = async (nodeId: string, direct: Direct, viaPrivada: boolean): Promise<Envio> => {
+    for (let vez = 1; ; vez++) {
+      try {
+        return await enviar(run, nodeId, direct, viaPrivada, deps.transport);
+      } catch (e) {
+        if (!ackSolto || vez >= TENTATIVAS_DEPOIS_DO_ACK || !(e instanceof ZernioError)) throw e;
+        await deps.esperar?.(vez * PAUSA_ENTRE_TENTATIVAS_MS);
+      }
+    }
+  };
+  const resultado = (status: Resultado["status"], nodeId: string | null, extra: Partial<Resultado> = {}): Resultado => ({ status, nodeId, waiting: null, wakeAt: null, remindAt: null, errorCode: null, errorMessage: null, directsSent, ...extra });
   const falha = (nodeId: string | null, code: string, message: string | null) => resultado("failed", nodeId, { errorCode: code, errorMessage: message });
   const fim = (nodeId: string | null) => resultado("done", nodeId);
 
@@ -215,12 +267,25 @@ export async function advance(def: FlowDef, run: RunState, deps: Deps, retomar?:
       atualId = seguinte;
       continue;
     }
+    if (no.type === "media") {
+      // O passo é gravado ANTES do envio: o link muda a cada tentativa e a Idempotency-Key não seguraria um repetido.
+      if (vez > 1 || !deps.saidasGravadas?.has(no.id)) {
+        await deps.step(no.id, "next");
+        deps.soltarAck?.();
+        ackSolto = true;
+        if (await mandarMidia(no, run, deps)) directsSent += 1;
+      }
+      const seguinte = proximo(no.id, "next");
+      if (!seguinte) return fim(no.id);
+      atualId = seguinte;
+      continue;
+    }
     const viaPrivada = run.sourceKind === "comment" && directsSent === 0;
     if (no.type === "handoff") {
       // Fim de caminho. O texto é cortesia: fora da janela ou recusado não impede a loja de assumir a conversa.
       const janelaAberta = deps.now().getTime() <= Date.parse(run.windowExpiresAt);
       if (no.text && janelaAberta) {
-        const envio = await enviar(run, no.id, await montarDirect(no, run, viaPrivada, deps), viaPrivada, deps.transport);
+        const envio = await enviarInsistindo(no.id, await montarDirect(no, run, viaPrivada, deps), viaPrivada);
         if (envio.ok) {
           directsSent += 1;
           deps.enviado?.(no.id, envio.messageId, no.type);
@@ -236,7 +301,7 @@ export async function advance(def: FlowDef, run: RunState, deps: Deps, retomar?:
 
     let envio: Envio;
     try {
-      envio = await enviar(run, no.id, await montarDirect(no, run, viaPrivada, deps), viaPrivada, deps.transport);
+      envio = await enviarInsistindo(no.id, await montarDirect(no, run, viaPrivada, deps), viaPrivada);
     } catch (e) {
       if (e instanceof ZernioError && e.transient && no.type === "message" && no.wait) throw new EsperaIncerta(e, no.id, new Date(deps.now().getTime() + no.wait.minutes * 60_000).toISOString());
       throw e;
@@ -246,7 +311,8 @@ export async function advance(def: FlowDef, run: RunState, deps: Deps, retomar?:
     deps.enviado?.(no.id, envio.messageId, no.type);
 
     if (no.type === "message" && no.wait) {
-      return resultado("active", no.id, { waiting: "reply", wakeAt: new Date(deps.now().getTime() + no.wait.minutes * 60_000).toISOString() });
+      const daqui = (minutos: number) => new Date(deps.now().getTime() + minutos * 60_000).toISOString();
+      return resultado("active", no.id, { waiting: "reply", wakeAt: daqui(no.wait.minutes), remindAt: no.reminder && !viaPrivada ? daqui(no.reminder.minutes) : null });
     }
     if (no.type === "invite") {
       const temDesvio = proximo(no.id, "clicked") !== null || proximo(no.id, "not_clicked") !== null || no.remindAfterMinutes !== null;

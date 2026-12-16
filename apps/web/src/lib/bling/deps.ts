@@ -25,7 +25,7 @@ import {
 } from "@/lib/stores/bling-pedidos";
 import { listCampaignGroups } from "@/lib/stores/campaign-groups";
 import { chavesEmOptout } from "@/lib/stores/optouts";
-import { ultimoCadastroDaChave } from "@/lib/stores/site-captures";
+import { ultimoCadastroDaPessoa } from "@/lib/stores/site-captures";
 import { findLeadByPhones, type SaleLead } from "@/lib/stores/vendas";
 
 import { avisarReconectar } from "./avisar-reconectar";
@@ -80,7 +80,7 @@ export type DepsBling = {
     recalcularListas: typeof recalcularListas;
   };
   leads: { porTelefones: (tenantId: string, telefones: string[]) => Promise<SaleLead | null> };
-  cadastros: { ultimoDaChave: typeof ultimoCadastroDaChave };
+  cadastros: { ultimoDaPessoa: typeof ultimoCadastroDaPessoa };
   campanhas: { comMetadata: (tenantId: string) => Promise<CampanhaComMetadata[]> };
   optouts: { chaves: typeof chavesEmOptout };
   projetar: typeof projetarPedido;
@@ -110,7 +110,7 @@ export function depsDeProducao(): DepsBling {
     },
     contatos: { lerContato, salvarContato, recalcularListas },
     leads: { porTelefones: findLeadByPhones },
-    cadastros: { ultimoDaChave: ultimoCadastroDaChave },
+    cadastros: { ultimoDaPessoa: ultimoCadastroDaPessoa },
     campanhas: { comMetadata: campanhasComMetadata },
     optouts: { chaves: chavesEmOptout },
     projetar: projetarPedido,

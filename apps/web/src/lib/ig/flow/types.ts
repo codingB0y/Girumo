@@ -89,6 +89,11 @@ export type MessageNode = {
    * `choices` junto. Com botão de ir, espera o toque; `other` pega quem digita em vez de tocar.
    */
   buttons?: FlowButton[];
+  /**
+   * Quem não responde em `minutes` recebe `text` uma vez, com os mesmos botões ou escolhas, e o bloco segue
+   * esperando. Só vale com `wait`. Um lembrete por atendimento. Ausente ou `null` = sem lembrete.
+   */
+  reminder?: { minutes: number; text: string } | null;
 };
 
 export type InviteNode = {
@@ -121,7 +126,10 @@ export type ConditionNode = {
 /** Fim de caminho: manda o texto (se houver), põe a conversa em Aguardando você e pausa o robô com a pessoa por 24 h. Sem saída. */
 export type HandoffNode = { id: string; type: "handoff"; text: string | null };
 
-export type FlowNode = TriggerNode | MessageNode | InviteNode | TagNode | ConditionNode | HandoffNode;
+/** Manda uma foto ou um vídeo da loja e segue. `name` é o nome do arquivo, para achar o bloco; `null` = ainda sem arquivo. */
+export type MediaNode = { id: string; type: "media"; mediaId: string | null; kind: "image" | "video" | null; name: string };
+
+export type FlowNode = TriggerNode | MessageNode | InviteNode | TagNode | ConditionNode | HandoffNode | MediaNode;
 
 export type FlowDef = { v: 1; nodes: FlowNode[]; edges: FlowEdge[] };
 
@@ -146,6 +154,7 @@ export function outsOf(node: FlowNode): FlowOut[] {
     case "invite":
       return ["clicked", "not_clicked"];
     case "tag":
+    case "media":
       return ["next"];
     case "handoff":
       return [];
@@ -166,6 +175,6 @@ export const MAX_BUTTON_LABEL = 20;
 export const MAX_KEYWORDS = 10;
 export const MAX_KEYWORD_LENGTH = 40;
 export const MAX_PUBLIC_REPLY = 300;
-export const MAX_NODES = 40;
+export const MAX_NODES = 60;
 /** Uma pergunta cheia tem 13 escolhas + `other` + `timeout`. */
 export const MAX_EDGES = MAX_NODES * (MAX_CHOICES + 2);

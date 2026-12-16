@@ -58,6 +58,7 @@ export const MENSAGENS_DOS_CAMPOS: Readonly<Record<string, string>> = {
   "links.*.horario": "O horário vai até 120 letras.",
   "links.*.fotos": "Confira as fotos deste botão. Envie de novo.",
   "links.*.foto": "Confira a foto da fachada. Envie de novo.",
+  "links.*.video": "Cole um link do YouTube, do Vimeo ou de um arquivo .mp4.",
   "perfil.nome": "Escreva o nome da loja.",
   "perfil.instagram": "No @ do Instagram só vão letras, números, ponto e _.",
   "confere.cnpj": "Confira o CNPJ: os números não batem.",
@@ -195,15 +196,16 @@ export function resultadoDoSalvar(status: number, corpo: unknown, texto: string)
 /** "links | 0–20" (§4). */
 export const MAX_LINKS = 20;
 
-export type IdDoAtalho = "whatsapp" | "grupo" | "catalogo" | "endereco" | "canal" | "outro";
+export type IdDoAtalho = "whatsapp" | "grupo" | "catalogo" | "endereco" | "video" | "canal" | "outro";
 export type Atalho = { id: IdDoAtalho; nome: string; descricao: string; icone: Icone };
 
-/** Os 6 atalhos da folha "Adicionar link" (§8), na ordem do mockup. */
+/** Os atalhos da folha "Adicionar link" (§8): os 6 do mockup, na ordem dele, mais o Vídeo. */
 export const ATALHOS: readonly Atalho[] = [
   { id: "whatsapp", nome: "WhatsApp da loja", descricao: "Conversa com a vendedora, com a mensagem já escrita", icone: "whatsapp" },
   { id: "grupo", nome: "Grupo VIP", descricao: "Entra no grupo da campanha que estiver com vaga", icone: "coroa" },
   { id: "catalogo", nome: "Catálogo ou site", descricao: "Catálogo, loja virtual ou qualquer página sua", icone: "catalogo" },
   { id: "endereco", nome: "Como chegar", descricao: "Endereço, horário e o mapa, ali na página", icone: "mapa" },
+  { id: "video", nome: "Vídeo", descricao: "Toca ali mesmo, sem sair da página", icone: "video" },
   { id: "canal", nome: "Canal do WhatsApp", descricao: "Novidades sem precisar conversar", icone: "canal" },
   { id: "outro", nome: "Outro link", descricao: "Instagram, TikTok, YouTube ou qualquer endereço", icone: "link" },
 ];
@@ -222,10 +224,12 @@ export const ICONES_DO_SELETOR: readonly (readonly [Icone, string])[] = [
   ["mapa", "Mapa"],
   ["caminhao", "Entrega"],
   ["cartao", "Pagamento"],
+  ["carrinho", "Carrinho"],
+  ["quiz", "Quiz"],
 ];
 
 /** Os campos que a folha edita, na ordem da tela: é a ordem do "primeiro campo com erro". */
-export const CAMPOS_DO_LINK = ["titulo", "sub", "numero", "mensagem", "campanhaId", "url", "fotos", "endereco", "horario", "foto"] as const;
+export const CAMPOS_DO_LINK = ["titulo", "sub", "numero", "mensagem", "campanhaId", "url", "fotos", "endereco", "horario", "foto", "video"] as const;
 export type CampoDoLink = (typeof CAMPOS_DO_LINK)[number];
 /** Erros da folha por campo; "geral" = erro do link que não é de um campo da folha (ex.: foto que não é da loja). */
 export type ErrosDoLink = Partial<Record<CampoDoLink | "geral", string>>;
@@ -278,6 +282,8 @@ export function linkDoAtalho(atalho: IdDoAtalho, o: { id: string; campanhas: rea
       return { ...base, tipo: "link", titulo: "Catálogo", sub: "Veja os produtos e os preços", icone: "catalogo", destaque: false, url: "", fotos: [] };
     case "endereco":
       return { ...base, tipo: "endereco", titulo: "Como chegar na loja", sub: "Endereço, horário e o mapa", icone: "mapa", endereco: "", horario: "", foto: null };
+    case "video":
+      return { ...base, tipo: "video", titulo: "Conheça a loja", sub: "Vídeo rapidinho", icone: "video", video: "" };
     case "canal":
       return { ...base, tipo: "link", titulo: "Seguir o canal da loja", sub: "Novidades no seu WhatsApp", icone: "canal", destaque: false, url: "", fotos: [] };
     case "outro":
@@ -340,6 +346,8 @@ export function resumoDoLink(link: LinkBio, campanhas: readonly CampanhaDoPainel
       return link.endereco.split("\n")[0]?.trim() || "Sem endereço";
     case "link":
       return link.url.replace(/^https?:\/\//i, "").replace(/\/$/, "") || "Sem endereço";
+    case "video":
+      return link.video.replace(/^https?:\/\/(www\.)?/i, "") || "Sem vídeo";
   }
 }
 
@@ -359,7 +367,7 @@ export function avisoDoLink(link: LinkBio, c: ContextoDosAvisos): string | null 
     if (!campanha) return "A campanha deste botão foi apagada. Escolha outra campanha.";
     return campanha.slug === null ? "Essa campanha não tem link pra entrar no grupo. Escolha outra campanha." : null;
   }
-  if (link.tipo === "endereco" || !c.linksEscondidos.includes(link.id)) return null;
+  if (link.tipo === "endereco" || link.tipo === "video" || !c.linksEscondidos.includes(link.id)) return null;
   const salvo = c.salvos.find((s) => s.id === link.id);
   if (!salvo || salvo.tipo !== link.tipo || destinoDe(salvo) !== destinoDe(link)) return null;
   return link.tipo === "whatsapp"
@@ -378,8 +386,8 @@ export function comLink(links: readonly LinkBio[], link: LinkBio): LinkBio[] {
   const lista = links.some((l) => l.id === link.id)
     ? links.map((l) => (l.id === link.id ? link : l))
     : [...links, link];
-  if (link.tipo === "endereco" || !link.destaque) return lista;
-  return lista.map((l) => (l.id !== link.id && l.tipo !== "endereco" && l.destaque ? { ...l, destaque: false } : l));
+  if (!("destaque" in link) || !link.destaque) return lista;
+  return lista.map((l) => (l.id !== link.id && "destaque" in l && l.destaque ? { ...l, destaque: false } : l));
 }
 
 export function semLink(links: readonly LinkBio[], id: string): LinkBio[] {

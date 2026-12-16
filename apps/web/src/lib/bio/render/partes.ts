@@ -12,6 +12,7 @@
  */
 import type { TokensBio } from "@/lib/bio/cores";
 import type { DadosRender, DocumentoBio, LinkBio, MidiaRef } from "@/lib/bio/documento";
+import { lerVideo } from "@/lib/bio/video";
 import { getPublicSiteUrl } from "@/lib/brand";
 import { escapeHtml } from "@/lib/campaigns/entry-page";
 import { campaignLinkPath } from "@/lib/custom-domains/host";
@@ -50,6 +51,9 @@ const SIMBOLOS: Record<string, string> = {
   video: '<path d="M4.5 6.5h9a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2z"/><path d="M15.5 10.5l6-3.5v10l-6-3.5"/>',
   cartao: '<path d="M5 6h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"/><path d="M3 10h18M7 15h3"/>',
   link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  carrinho:
+    '<path d="M6 6h15l-1.5 9h-12z"/><path d="M6 6L5 3H2"/><path d="M8 20a1 1 0 1 0 2 0a1 1 0 1 0-2 0"/><path d="M17 20a1 1 0 1 0 2 0a1 1 0 1 0-2 0"/>',
+  quiz: '<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/>',
   seta: '<path d="M9 6l6 6-6 6"/>',
   "mapa-dobrado": '<path d="M9 4L3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/>',
   check: '<path d="M5 12.5l4.2 4L19 7"/>',
@@ -233,6 +237,8 @@ export function hrefDoLink(l: LinkBio, d: DadosRender): string | null {
       const linha = l.endereco.split(/\r?\n/).map((s) => s.trim()).filter(Boolean).join(", ");
       return linha ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(linha)}` : null;
     }
+    case "video": // toca ali mesmo; o destino só diz que o link vale
+      return lerVideo(l.video)?.href ?? null;
   }
 }
 
@@ -244,7 +250,7 @@ export function linksVisiveis(d: DadosRender): LinkVisivel[] {
     if (!link.ativo || escondidos.has(link.id)) continue;
     const href = hrefDoLink(link, d);
     if (!href) continue;
-    const principal = link.tipo !== "endereco" && link.destaque && !saida.some((v) => v.principal);
+    const principal = "destaque" in link && link.destaque && !saida.some((v) => v.principal);
     saida.push({ link, href, principal });
   }
   return saida;
@@ -260,7 +266,38 @@ export function dadosDoLink(v: LinkVisivel): string {
   return ` data-link="${escapeHtml(v.link.id)}" data-tipo="${v.link.tipo}"`;
 }
 
-/** "Como chegar": abre ali mesmo, com foto, endereço, horário e o mapa. */
+/**
+ * O vídeo dentro do `<details>`; "" sem link válido. Fechado, nada desce: o player é `loading="lazy"`
+ * e o arquivo com capa é `preload="none"` (sem capa, `#t=0.1` faz o iPhone mostrar o primeiro quadro).
+ * A prévia só marca o lugar: o iframe dela tem `sandbox=""` e nenhum player roda lá dentro.
+ */
+function videoHtml(bruto: string | undefined, titulo: string, capa: MidiaRef | null, modo: ModoRender): string {
+  const lido = bruto ? lerVideo(bruto) : null;
+  if (!lido) return "";
+  const v = lido.video;
+  const classe = `lk-video${v.tipo === "player" && !v.emPe ? " lk-video--deitado" : ""}`;
+  const poster = v.tipo === "arquivo" && capa ? urlDaImagem(capa.id, 640) : null;
+  if (modo === "previa") {
+    if (poster) return `<img class="${classe}" src="${escapeHtml(poster)}" alt="">`;
+    return `<span class="${classe} lk-video--previa">${icone("video")}</span>`;
+  }
+  const nome = escapeHtml(titulo);
+  if (v.tipo === "player") {
+    return `<iframe class="${classe}" src="${escapeHtml(v.src)}" title="${nome}" loading="lazy" allow="fullscreen; encrypted-media; picture-in-picture" allowfullscreen></iframe>`;
+  }
+  const fonte = poster
+    ? `src="${escapeHtml(v.src)}" poster="${escapeHtml(poster)}" preload="none"`
+    : `src="${escapeHtml(v.src.includes("#") ? v.src : `${v.src}#t=0.1`)}" preload="metadata"`;
+  return `<video class="${classe}" ${fonte} controls playsinline aria-label="${nome}"></video>`;
+}
+
+/** A primeira linha do endereço em negrito quando há mais de uma ("Galeria X" e embaixo a rua). */
+function enderecoHtml(endereco: string): string {
+  const [primeira, ...resto] = endereco.split(/\r?\n/);
+  return resto.length ? `<b>${escapeHtml(primeira)}</b>\n${escapeHtml(resto.join("\n"))}` : escapeHtml(endereco);
+}
+
+/** Os links que abrem ali mesmo: "Como chegar" (foto ou vídeo, endereço, horário e o mapa) e o vídeo. */
 export function detalhesDoEndereco(
   v: LinkVisivel,
   c: ContextoRender,
@@ -272,12 +309,18 @@ export function detalhesDoEndereco(
     mapa?: string;
   },
 ): string {
-  if (v.link.tipo !== "endereco") return "";
   const l = v.link;
-  const foto = l.foto ? imagem(l.foto, { ...o.foto, alt: "", carregamento: "lazy" }) : "";
+  if (l.tipo !== "endereco" && l.tipo !== "video") return "";
+  const abre = (miolo: string) =>
+    `<details class="${o.prefixo}-abre"><summary class="${o.classeDoResumo}"${dadosDoLink(v)}>${o.resumo}</summary><div class="${o.prefixo}-caminho">${miolo}</div></details>`;
+  if (l.tipo === "video") return abre(videoHtml(l.video, l.titulo, null, c.modo));
+  const video = videoHtml(l.video, l.titulo, l.foto, c.modo);
+  // A foto vira a capa do vídeo em arquivo; com YouTube/Vimeo (que têm capa própria) ela continua em cima.
+  const fotoEhCapa = video !== "" && lerVideo(l.video)?.video.tipo === "arquivo";
+  const foto = l.foto && !fotoEhCapa ? imagem(l.foto, { ...o.foto, alt: "", carregamento: "lazy" }) : "";
   const hora = l.horario ? `<p class="${o.prefixo}-hora">${escapeHtml(l.horario)}</p>` : "";
   const mapa = o.mapa ?? `${icone("mapa-dobrado")}Abrir no Google Maps`;
-  return `<details class="${o.prefixo}-abre"><summary class="${o.classeDoResumo}"${dadosDoLink(v)}>${o.resumo}</summary><div class="${o.prefixo}-caminho">${foto}<address>${escapeHtml(l.endereco)}</address>${hora}<a class="${o.prefixo}-mapa"${hrefAttr(v.href, c.modo)}>${mapa}</a></div></details>`;
+  return abre(`${foto}${video}<address>${enderecoHtml(l.endereco)}</address>${hora}<a class="${o.prefixo}-mapa"${hrefAttr(v.href, c.modo)}>${mapa}</a>`);
 }
 
 /** "Antes de pagar, confere": Pix com CNPJ (razão + CNPJ válido) e até 2 linhas; "" sem nada a mostrar. */
@@ -327,6 +370,16 @@ export const CSS_BASE = [
   ".lk-status{position:fixed;left:50%;bottom:16px;z-index:9;max-width:calc(100% - 32px);padding:10px 16px;border-radius:999px;background:var(--tinta);color:var(--papel);font-size:14px;font-weight:600;line-height:1.3;text-align:center;transform:translateX(-50%);box-shadow:0 10px 30px -10px rgb(0 0 0 / .45)}",
   ".lk-status:empty{padding:0;box-shadow:none}",
   "@media (prefers-reduced-motion:reduce){.lk *,.lk *::before,.lk *::after{animation:none!important;transition:none!important}}",
+].join("");
+
+/**
+ * Só entra na página que tem vídeo. `auto 9/16`: em pé até o navegador saber o tamanho de verdade.
+ * O `.lk` e o `div` na frente vencem o `.et-caminho img` dos modelos na capa da prévia.
+ */
+export const CSS_VIDEO = [
+  ".lk div>.lk-video{display:block;width:100%;height:auto;max-height:62vh;aspect-ratio:auto 9/16;object-fit:cover;border:0;border-radius:12px;background:#111}",
+  ".lk div>.lk-video--deitado{aspect-ratio:16/9}",
+  ".lk div>.lk-video--previa{display:grid;place-items:center;color:#fff}",
 ].join("");
 
 /** CNPJ do rodapé (e do confere do Romaneio): formatado com o "confere" ligado e o CNPJ válido pela `CNPJ`; senão "". */

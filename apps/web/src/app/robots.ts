@@ -17,7 +17,10 @@ export default function robots(): MetadataRoute.Robots {
       // gate real — o Disallow aqui apenas evita gastar orçamento de rastreio.
       // Os dois juntos são de propósito: Disallow sozinho impediria o robô de
       // LER o noindex de uma URL que ele já conhecesse por link externo.
-      disallow: ["/painel", "/api", "/p/", "/r/", "/c/", "/bio/", "/rastreio/"],
+      //
+      // `/chat/` é o chat do site (documento do iframe e arquivos do widget): não é
+      // página para busca, e o documento também responde `X-Robots-Tag: noindex`.
+      disallow: ["/painel", "/api", "/p/", "/r/", "/c/", "/bio/", "/rastreio/", "/chat/"],
     },
     sitemap: `${siteUrl}/sitemap.xml`,
     host: siteUrl,

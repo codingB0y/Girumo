@@ -1,5 +1,6 @@
 // apps/web/src/lib/integracoes/situacao-do-cadastro.ts
 import { dayBROf, diaMesBR, horaBR } from "@/lib/date-br";
+import { classificarOrigem } from "@/lib/origem/classificar";
 import { chaveDoTelefone, telefoneMascarado } from "@/lib/pages/phone";
 
 /**
@@ -28,6 +29,11 @@ export type CadastroLido = {
   phone_key: string | null;
   utm_campaign: string | null;
   utm_content: string | null;
+  utm_source: string | null;
+  utm_medium: string | null;
+  fbclid: string | null;
+  page_url: string | null;
+  referrer: string | null;
   created_at: string;
 };
 export type CadastroDaChave = Pick<CadastroLido, "id" | "phone_key" | "created_at">;
@@ -51,7 +57,7 @@ export type HistoricoDosCadastros = {
   comClique: ReadonlySet<string>;
 };
 
-export type LinhaDoCadastro = { hora: string; telefone_mascarado: string; anuncio: string; situacao: string };
+export type LinhaDoCadastro = { hora: string; telefone_mascarado: string; origem: string; anuncio: string; situacao: string };
 
 const ms = (iso: string) => Date.parse(iso);
 
@@ -115,6 +121,24 @@ function situacao(c: CadastroLido, h: HistoricoDosCadastros, cadastros: readonly
   return h.comClique.has(c.id) ? "Foi pro grupo, ainda não entrou" : "Ainda não abriu o link do grupo";
 }
 
+/** Rótulo único da origem; o `gclid` sai da `page_url` (não há coluna para ele). */
+function origemDoCadastro(c: CadastroLido): string {
+  let gclid = false;
+  try {
+    gclid = !!c.page_url && !!new URL(c.page_url).searchParams.get("gclid")?.trim();
+  } catch {
+    gclid = false;
+  }
+  return classificarOrigem({
+    fonte: c.utm_source,
+    meio: c.utm_medium,
+    fbclid: !!c.fbclid,
+    gclid,
+    referrer: c.referrer,
+    pagina: c.page_url,
+  }).rotulo;
+}
+
 export function situacoesDosCadastros(h: HistoricoDosCadastros): LinhaDoCadastro[] {
   const porId = new Map<string, CadastroDaChave>();
   for (const c of [...h.daChave, ...h.ultimos]) porId.set(c.id, c);
@@ -122,6 +146,7 @@ export function situacoesDosCadastros(h: HistoricoDosCadastros): LinhaDoCadastro
   return h.ultimos.map((c) => ({
     hora: c.created_at,
     telefone_mascarado: telefoneMascarado(c.whatsapp),
+    origem: origemDoCadastro(c),
     anuncio: c.utm_content?.trim() || c.utm_campaign?.trim() || SEM_UTM,
     situacao: situacao(c, h, cadastros),
   }));

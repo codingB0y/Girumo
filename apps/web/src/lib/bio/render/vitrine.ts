@@ -121,7 +121,7 @@ function itemDaLista(v: LinkVisivel, c: ContextoRender): string {
   const sub = l.sub ? `<span class="vt-sub">${escapeHtml(l.sub)}</span>` : "";
   const texto = `<span class="vt-txt"><span class="vt-rot">${escapeHtml(l.titulo)}</span>${sub}</span>`;
   const seta = icone("seta");
-  if (l.tipo === "endereco") {
+  if (l.tipo === "endereco" || l.tipo === "video") {
     const caminho = detalhesDoEndereco(v, c, {
       prefixo: "vt",
       classeDoResumo: "vt-linha",

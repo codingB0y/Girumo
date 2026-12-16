@@ -84,9 +84,23 @@ export function rastreioDomainRedirects(): HostRedirect[] {
   return soNoWww("/rastreio");
 }
 
-function soNoWww(prefixo: "/bio" | "/rastreio"): HostRedirect[] {
+/**
+ * Chat do site (plano chat-do-site PR 4): o documento `/chat/<id>` e os arquivos do widget só no
+ * www. O snippet que o lojista cola aponta para o www, e em `app.` o documento dividiria a origem
+ * com a sessão do painel. Cobre `/chat/w.js`, `/chat/c.js` e `/chat/c.css`: `redirects()` roda
+ * antes dos arquivos de `public/`.
+ *
+ * `:path+` (um segmento ou mais), não `:path*`: `/chat` puro não é rota do chat. Com `:path*`, quem
+ * está logado e digita `app.girumo.com.br/chat` iria para o www, de lá para o login (o cookie de
+ * sessão é só de `app.`), de volta para `app.` e de novo para o www, sem parar.
+ */
+export function chatDomainRedirects(): HostRedirect[] {
+  return soNoWww("/chat", ":path+");
+}
+
+function soNoWww(prefixo: "/bio" | "/rastreio" | "/chat", resto: ":path*" | ":path+" = ":path*"): HostRedirect[] {
   return [APP_HOST, APEX_HOST].map((host) => ({
-    source: `${prefixo}/:path*`,
+    source: `${prefixo}/${resto}`,
     has: [{ type: "host" as const, value: host }],
     destination: `https://${PUBLIC_SITE_HOST}${prefixo}/:path*`,
     permanent: true as const,

@@ -85,6 +85,8 @@ export function classifyRequest(pathname: string, method: string): AccessKind {
   // /api/cron/ig-rotina: prazos das Pessoas do Instagram, de hora em hora. Fora desta lista o cron
   // leva 401 do gate de sessão e as fichas nunca expiram.
   //
+  // /api/cron/ig-lembretes: lembrete de quem não respondeu ao fluxo do Instagram, a cada 5 min. Fora desta
+  // lista nenhum lembrete sai, e nada avisa.
   // /api/cron/yampi: aviso parado da Yampi e conferência do aviso a cada 5 min, e a limpeza da base às
   // 06:00 UTC. Fora desta lista o aviso que o after() perdeu nunca chega aos módulos.
   //
@@ -95,6 +97,7 @@ export function classifyRequest(pathname: string, method: string): AccessKind {
     pathname === "/api/notifications/alerts" ||
     pathname === "/api/cron/bling" ||
     pathname === "/api/cron/ig-rotina" ||
+    pathname === "/api/cron/ig-lembretes" ||
     pathname === "/api/cron/yampi" ||
     pathname === "/api/cron/rastreio"
   ) {
@@ -133,6 +136,13 @@ export function classifyRequest(pathname: string, method: string): AccessKind {
   // Retorno do OAuth do Melhor Envio: navegação vinda de melhorenvio.com.br, sem Bearer; o handler
   // autentica pelo par state + cookie e confere a membership de novo.
   if (key === "GET /api/integracoes/melhor-envio/retorno") return "public-rate-limited";
+  // Chat do site: as três rotas que a conversa chama de dentro do iframe, na mesma origem. Sem sessão
+  // por natureza: quem responde é a visita do site da loja. O handler confere o `Origin`, o token
+  // assinado do documento e os tetos por chat, por sessão e por pessoa. Path EXATO e só POST, pelo
+  // mesmo motivo do beacon: rota nova em /api/chat/ não nasce aberta.
+  if (key === "POST /api/chat/sessao") return "public-rate-limited";
+  if (key === "POST /api/chat/passo") return "public-rate-limited";
+  if (key === "POST /api/chat/concluir") return "public-rate-limited";
 
   return pathname.startsWith("/api/") ? "user" : "public";
 }

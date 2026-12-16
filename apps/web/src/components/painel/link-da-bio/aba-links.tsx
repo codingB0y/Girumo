@@ -84,7 +84,7 @@ export function ListaDeLinks({ links, ctx, reordenando, movido, aoEditar, aoAlte
                     )}
                   >
                     {link.titulo}
-                    {link.tipo !== "endereco" && link.destaque && link.ativo && <span className="pn-chip">Destaque</span>}
+                    {"destaque" in link && link.destaque && link.ativo && <span className="pn-chip">Destaque</span>}
                     {!link.ativo && <span className="pn-chip">Escondido</span>}
                   </span>
                   <span className="truncate text-13 text-slate-600">{resumoDoLink(link, ctx.campanhas)}</span>

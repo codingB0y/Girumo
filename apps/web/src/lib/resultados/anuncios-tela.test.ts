@@ -172,7 +172,7 @@ test("clip-path do degrau", () => {
   assert.equal(clipDoDegrau(0), "polygon(0 0, 100% 0, 100% 100%, 0% 100%)");
 });
 
-test("por onde: ig e fb do Meta viram Instagram e Facebook; o resto, e o sem origem, em Outros", () => {
+test("por onde: ig e fb do Meta viram Instagram e Facebook; an vira Meta (outros); o sem origem, Outros", () => {
   const cartoes = porOnde([
     { origem: "ig", cadastros: 356, vendido: 12420 },
     { origem: "FB", cadastros: 238, vendido: 8970 },
@@ -183,12 +183,60 @@ test("por onde: ig e fb do Meta viram Instagram e Facebook; o resto, e o sem ori
   assert.deepEqual(cartoes, [
     { nome: "Instagram", cadastros: 357, vendido: 12420 },
     { nome: "Facebook", cadastros: 238, vendido: 8970 },
-    { nome: "Outros", cadastros: 18, vendido: 370 },
+    { nome: "Meta (outros)", cadastros: 10, vendido: 300 },
+    { nome: "Outros", cadastros: 8, vendido: 70 },
   ]);
   assert.deepEqual(porOnde([{ origem: "ig", cadastros: 2, vendido: 0 }]), [
     { nome: "Instagram", cadastros: 2, vendido: 0 },
   ]);
   assert.deepEqual(porOnde([]), []);
+});
+
+test("por onde: Google, WhatsApp e Meta aparecem com nome; fonte desconhecida e null somam em Outros", () => {
+  const cartoes = porOnde([
+    { origem: "google", cadastros: 5, vendido: 100 },
+    { origem: "wa", cadastros: 4, vendido: 0 },
+    { origem: "an", cadastros: 3, vendido: 10 },
+    { origem: "{{site_source_name}}", cadastros: 2, vendido: 5 },
+    { origem: "blog-exemplo", cadastros: 1, vendido: 1 },
+    { origem: null, cadastros: 1, vendido: 2 },
+  ]);
+  assert.deepEqual(cartoes, [
+    { nome: "Google", cadastros: 5, vendido: 100 },
+    { nome: "Meta (outros)", cadastros: 5, vendido: 15 },
+    { nome: "WhatsApp", cadastros: 4, vendido: 0 },
+    { nome: "Outros", cadastros: 2, vendido: 3 },
+  ]);
+});
+
+test("por onde: maiúsculas e espaços na fonte não mudam o grupo", () => {
+  assert.deepEqual(porOnde([{ origem: " Google ", cadastros: 1, vendido: 0 }, { origem: "GOOGLE", cadastros: 1, vendido: 0 }]), [
+    { nome: "Google", cadastros: 2, vendido: 0 },
+  ]);
+});
+
+test("por onde: no máximo 5 canais com nome; o resto soma em Outros, que fica por último", () => {
+  const cartoes = porOnde([
+    { origem: "google", cadastros: 10, vendido: 0 },
+    { origem: "ig", cadastros: 9, vendido: 0 },
+    { origem: "fb", cadastros: 8, vendido: 0 },
+    { origem: "wa", cadastros: 7, vendido: 0 },
+    { origem: "tiktok", cadastros: 6, vendido: 20 },
+    { origem: "youtube", cadastros: 5, vendido: 30 },
+    { origem: "x-desconhecida", cadastros: 1, vendido: 4 },
+  ]);
+  assert.deepEqual(cartoes.map((c) => c.nome), ["Google", "Instagram", "Facebook", "WhatsApp", "TikTok", "Outros"]);
+  assert.deepEqual(cartoes[5], { nome: "Outros", cadastros: 6, vendido: 34 });
+});
+
+test("por onde: empate em cadastros decide por vendido e depois por nome", () => {
+  const cartoes = porOnde([
+    { origem: "tiktok", cadastros: 3, vendido: 10 },
+    { origem: "youtube", cadastros: 3, vendido: 50 },
+    { origem: "bing", cadastros: 3, vendido: 10 },
+    { origem: "ig", cadastros: 3, vendido: 10 },
+  ]);
+  assert.deepEqual(cartoes.map((c) => c.nome), ["YouTube", "Bing", "Instagram", "TikTok"]);
 });
 
 test("gráfico por dia: rótulos dd/mm nas pontas e terços, teto redondo, resumo para o leitor de tela", () => {

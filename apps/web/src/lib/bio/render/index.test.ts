@@ -107,7 +107,7 @@ test("domínio próprio: o grupo vai para /<slug> na raiz", () => {
 test("endereço abre ali mesmo: <details> com foto lazy, endereço e o mapa", () => {
   const html = publica(dadosFalsos());
   assert.match(html, new RegExp(`<details class="et-abre"><summary class="et-tag" data-link="${IDS.endereco}" data-tipo="endereco">`));
-  assert.match(html, /<div class="et-caminho"><img src="[^"]*fachada-falsa[^"]*"[^>]*alt="" loading="lazy" decoding="async"><address>Rua Exemplo, 100\nCentro, Cidade Exemplo<\/address><p class="et-hora">Seg a sex, das 8h às 17h<\/p><a class="et-mapa" href="https:\/\/www\.google\.com\/maps\/search\/\?api=1&amp;query=Rua%20Exemplo%2C%20100%2C%20Centro%2C%20Cidade%20Exemplo">/);
+  assert.match(html, /<div class="et-caminho"><img src="[^"]*fachada-falsa[^"]*"[^>]*alt="" loading="lazy" decoding="async"><address><b>Rua Exemplo, 100<\/b>\nCentro, Cidade Exemplo<\/address><p class="et-hora">Seg a sex, das 8h às 17h<\/p><a class="et-mapa" href="https:\/\/www\.google\.com\/maps\/search\/\?api=1&amp;query=Rua%20Exemplo%2C%20100%2C%20Centro%2C%20Cidade%20Exemplo">/);
 });
 
 test("o link do mapa do 'Como chegar' não tem data-link (o endereço conta só ao abrir)", () => {

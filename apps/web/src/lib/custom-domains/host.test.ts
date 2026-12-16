@@ -121,3 +121,11 @@ test("a primeira entrada do matcher usa a mesma lista de exclusões", () => {
     "a lista de exclusões da primeira entrada do matcher saiu de sincronia com FIRST_MATCHER_SKIPPED",
   );
 });
+
+test("no domínio do lojista não existe chat do site: /chat/<id> é 404 e /chat é slug de campanha", () => {
+  for (const p of ["/chat/gw_0123456789abcdef", "/chat/gw_0123456789abcdef/x", "/api/chat/sessao", "/api/chat/passo"]) {
+    assert.equal(customHostRoute(p), "not-found", p);
+  }
+  // Um segmento solto continua sendo link de campanha, como qualquer outro slug.
+  assert.equal(customHostRoute("/chat"), "root-link");
+});

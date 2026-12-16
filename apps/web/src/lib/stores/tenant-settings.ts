@@ -214,6 +214,28 @@ export async function setRastreioEnabled(tenantId: string, enabled: boolean): Pr
   if (error) throw new Error(error.message);
 }
 
+/** Chat do site liberado para a loja (PR 7). Sem linha em `tenant_settings`: desligado. */
+export async function getChatEnabled(tenantId: string): Promise<boolean> {
+  const { data, error } = await getSupabaseAdmin()
+    .from("tenant_settings")
+    .select("chat_enabled")
+    .eq("tenant_id", tenantId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return (data as { chat_enabled?: boolean } | null)?.chat_enabled === true;
+}
+
+/**
+ * Liberação do Chat do site. Só o servidor chama (a rota do admin): o trigger
+ * `tenant_settings_guard_chat_flag` (PR 1) impede `authenticated` de mexer na coluna.
+ */
+export async function setChatEnabled(tenantId: string, enabled: boolean): Promise<void> {
+  const { error } = await getSupabaseAdmin()
+    .from("tenant_settings")
+    .upsert({ tenant_id: tenantId, chat_enabled: enabled, updated_at: new Date().toISOString() }, { onConflict: "tenant_id" });
+  if (error) throw new Error(error.message);
+}
+
 /**
  * Liberação do add-on Recuperar. Só o servidor (webhook do Stripe) chama: o
  * trigger `tenant_settings_guard_recuperar_rastreio_flags` (migração

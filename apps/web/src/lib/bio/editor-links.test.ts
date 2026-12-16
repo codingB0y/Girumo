@@ -92,10 +92,10 @@ function erros(link: LinkBio): ErrosDoLink {
   return r.ok ? {} : r.erros;
 }
 
-test("os seis atalhos preenchem tipo, ícone e textos; o Grupo VIP nasce na primeira campanha com link", () => {
+test("os atalhos preenchem tipo, ícone e textos; o Grupo VIP nasce na primeira campanha com link", () => {
   assert.deepEqual(
     ATALHOS.map((a) => a.nome),
-    ["WhatsApp da loja", "Grupo VIP", "Catálogo ou site", "Como chegar", "Canal do WhatsApp", "Outro link"],
+    ["WhatsApp da loja", "Grupo VIP", "Catálogo ou site", "Como chegar", "Vídeo", "Canal do WhatsApp", "Outro link"],
   );
   const id = "6f1c2b9e-0a1d-4c3e-9b2a-1d2e3f4a5b09";
   const feitos = ATALHOS.map((a) => linkDoAtalho(a.id, { id, campanhas: CAMPANHAS }));
@@ -106,6 +106,7 @@ test("os seis atalhos preenchem tipo, ícone e textos; o Grupo VIP nasce na prim
       ["grupo", "coroa", "Entrar no grupo VIP"],
       ["link", "catalogo", "Catálogo"],
       ["endereco", "mapa", "Como chegar na loja"],
+      ["video", "video", "Conheça a loja"],
       ["link", "canal", "Seguir o canal da loja"],
       ["link", "link", ""],
     ],
@@ -225,7 +226,7 @@ test("pôr, tirar, ligar e mover links sem mexer na lista original; destaque é 
   const novo: Tipo<"link"> = { ...SITE, id: "6f1c2b9e-0a1d-4c3e-9b2a-1d2e3f4a5b05", ativo: true, destaque: true };
   const com = comLink(SALVOS, novo);
   assert.deepEqual(com.map((l) => l.id), [...SALVOS.map((l) => l.id), novo.id]);
-  assert.deepEqual(com.filter((l) => l.tipo !== "endereco" && l.destaque).map((l) => l.id), [novo.id]);
+  assert.deepEqual(com.filter((l) => "destaque" in l && l.destaque).map((l) => l.id), [novo.id]);
   const trocado = comLink(SALVOS, { ...GRUPO, titulo: "VIP" });
   assert.deepEqual(trocado.map((l) => l.titulo), ["Falar com a vendedora", "VIP", "Catálogo", "Como chegar"]);
   assert.equal((trocado[0] as Tipo<"whatsapp">).destaque, true);

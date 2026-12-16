@@ -27,7 +27,7 @@ const LEITURA: LeituraDoSite = {
   last_used_at: "2026-10-10T17:49:00.000Z",
   recebidos_30d: 612,
   ultimos: [
-    { hora: "2026-10-10T17:47:00.000Z", telefone_mascarado: "(62) 9••••-4821", anuncio: "Verão Kids — vídeo 15s", situacao: "Entrou no grupo às 14:48" },
+    { hora: "2026-10-10T17:47:00.000Z", telefone_mascarado: "(62) 9••••-4821", origem: "Direto", anuncio: "Verão Kids — vídeo 15s", situacao: "Entrou no grupo às 14:48" },
   ],
   links: [{ id: "l1", slug: "vip-atacado" }, { id: "l2", slug: "moda-sul" }],
 };

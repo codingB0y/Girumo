@@ -104,3 +104,14 @@ test("connectUrl recusa authUrl que não é https", async () => {
   const { fetchImpl } = fetchFalso([{ status: 200, body: { authUrl: "javascript:alert(1)" } }]);
   await assert.rejects(() => createZernioTransport({ apiKey: "k", fetchImpl }).connectUrl("p", "https://app/x"), (e: unknown) => e instanceof ZernioError && e.code === "auth_url_missing");
 });
+
+test("foto ou vídeo vai na conversa com attachmentUrl e attachmentType, sem texto nem botões", async () => {
+  const pedidos: Array<{ url: string; corpo: unknown }> = [];
+  const z = createZernioTransport({ apiKey: "k", fetchImpl: (async (url: URL, init: RequestInit) => {
+    pedidos.push({ url: String(url), corpo: JSON.parse(String(init.body)) });
+    return new Response(JSON.stringify({ data: { messageId: "m1" } }), { status: 200 });
+  }) as unknown as typeof fetch });
+  assert.deepEqual(await z.sendMedia({ accountId: "c1", conversationId: "v1", attachmentUrl: "https://a/b.mp4", attachmentType: "video", idempotencyKey: "r:n" }), { messageId: "m1" });
+  assert.ok(pedidos[0].url.endsWith("/v1/inbox/conversations/v1/messages"));
+  assert.deepEqual(pedidos[0].corpo, { accountId: "c1", attachmentUrl: "https://a/b.mp4", attachmentType: "video" });
+});

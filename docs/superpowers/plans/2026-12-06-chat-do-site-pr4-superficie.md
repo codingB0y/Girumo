@@ -2278,7 +2278,7 @@ rag insert "decisão: o documento do chat do site (GET /chat/<id>) não tem scri
 
 **Entrega ao PR 9 (instalar e testar no painel):**
 
-- Endereço da conversa de teste: `https://www.girumo.com.br/chat/<publicId>?teste=<token>`, com `token = assinarToken({ chat: publicId, versao: 0, teste: true, validade })` e `validade` = agora mais `VALIDADE_DO_TOKEN_DE_TESTE_MS`. O handler exige `teste: true` e `chat` igual ao id; o documento sai com outro token de teste, novo, de 30 min.
+- Endereço da conversa de teste: `https://www.girumo.com.br/chat/<publicId>?teste=<token>`, com `token = assinarToken({ chat: publicId, versao: 0, teste: true, validade })` e `validade` = agora mais `VALIDADE_DO_TOKEN_DE_TESTE_MS`. O handler exige `teste: true` e `chat` igual ao id; o documento devolve **o mesmo** token, sem renovar (desvio 13): a prévia vence na hora que o painel marcou, e o painel assina um novo para abrir de novo.
 - A prévia dentro do painel funciona por `frame-ancestors 'self' https://app.girumo.com.br`. Em preview da Vercel e em `localhost` painel e chat têm a mesma origem, e vale o `'self'`.
 - Montar o endereço com `getPublicSiteUrl()`. Um `/chat/…` relativo dentro de `app.` também chega (308 para o `www`), com um salto a mais.
 - Tirar um site da lista de autorizados, ou pausar o chat, não vale na hora para o documento: o HTML em cache dura 60 s e pode ser servido vencido por mais 300 s. O texto da tela deve dizer "pode levar alguns minutos". As rotas de `/api/chat/*` param antes (cache de 60 s da store).
@@ -2299,6 +2299,7 @@ rag insert "decisão: o documento do chat do site (GET /chat/<id>) não tem scri
 10. **Nomes a mais:** `ID_DO_CHAT_RE`, `LIMITES_DA_MENSAGEM`, `origemLimpa`, `lerDoCarregador`, `lerDaConversa` (`widget/mensagens.ts`); `jsonParaBloco` (`documento.ts`); `DepsDoDocumento` (`rota-publica.ts`); `headersDoChat`, `cacheDoCarregador`, `cacheDaConversa` (`next.config.ts`); as exportações do script de build; o id `gw-raiz`.
 11. **Arquivos a mais:** `pacote.test.ts`, `.gitattributes`, `apps/web/eslint.config.mjs`, `.github/workflows/verify.yml`, `apps/web/src/lib/custom-domains/host.test.ts`, `package-lock.json`, `apps/web/system/API_CONTRACTS.md` e `NEXT.md`.
 12. **esbuild:** versão exata (`0.28.1`), a que o `tsx` já instala, e charset padrão (ASCII). O índice não fixa nenhum dos dois.
+13. **Token de teste não se renova** (achado da revisão de segurança, 07/12). O plano mandava o documento de teste assinar um token novo de 30 min a cada GET: um link de teste vazado (log, print, `Referer`) abriria o rascunho para sempre, bastando pedir o documento de novo a cada meia hora. O documento devolve o token recebido, já conferido (`teste: true`, mesmo id), e ele vence quando o painel marcou. `VALIDADE_DO_TOKEN_DE_TESTE_MS` continua sendo a validade que o painel (PR 9) usa ao assinar.
 
 ### Conferido ao escrever este plano, e o que ficou por conferir
 

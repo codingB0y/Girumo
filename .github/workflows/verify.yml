@@ -54,6 +54,11 @@ jobs:
       # confete, itálico e teto de Acid em fundo no painel do cliente. ~1s.
       - run: npm run --workspace apps/web painel:check
 
+      # Pacote do widget do chat do site: o que esta commitado em apps/web/public/chat/ tem de
+      # ser exatamente o que o fonte gera, e caber no orcamento em gzip. O `npm test` cobre o
+      # mesmo (widget/pacote.test.ts); aqui falha em ~1s, antes do verify-local.
+      - run: npm run --workspace apps/web chat:check
+
       # Chama o script direto: o npm script `verify:local` invoca `powershell`,
       # que so existe no Windows. O script em si e cross-platform.
       - run: pwsh -File infra/scripts/verify-local.ps1

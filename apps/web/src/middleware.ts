@@ -57,6 +57,12 @@ const RATE_LIMITS: Record<string, number> = {
   // Retorno do OAuth do Melhor Envio: público e cada request consulta o banco. Quem conecta de
   // verdade faz UMA navegação, então 20 sobra. Sem esta linha o limite é fail-open.
   "/api/integracoes/melhor-envio/retorno": 20,
+  // Chat do site, por IP e por minuto. Aqui o IP é o da visita (não o de um servidor): 30 conversas
+  // novas, 120 passos e 10 conclusões sobram para uma pessoa e para um escritório atrás do mesmo NAT.
+  // Os tetos de verdade ficam no handler: por chat, por sessão e por pessoa.
+  "/api/chat/sessao": 30,
+  "/api/chat/passo": 120,
+  "/api/chat/concluir": 10,
   // Beacon de clique de saída (wa.me) na landing. Teto folgado porque é UM
   // request por clique e uma pessoa lendo a página clica poucas vezes; o
   // handler ainda aplica o seu próprio teto por IP.
@@ -208,6 +214,12 @@ export async function middleware(req: NextRequest) {
   // precisam abrir para quem ainda NÃO tem conta e para o robô de verificação
   // do Stripe; fora da lista o gate de auth responde 307 para o login, que foi
   // o estado até 26/08.
+  //
+  // O documento do chat do site (`/chat/<id>`) também sai por aqui: sem sessão e SEM CSP do
+  // middleware. A CSP dele sai do handler, porque o `frame-ancestors` muda por chat
+  // (lib/chat/rota-publica.ts). `/chat` não ganha entrada no `matcher`: os arquivos do widget
+  // (`/chat/w.js`, `c.js`, `c.css`) têm ponto no nome, são estáticos e não passam pelo middleware.
+  // No domínio do lojista `/chat/<id>` nem chega aqui: `customHostRoute` responde 404 lá em cima.
   if (isPublicPage(pathname)) return NextResponse.next();
   if (pathname === "/api/health") return NextResponse.next();
   if (pathname === "/api/billing/webhook") return NextResponse.next();

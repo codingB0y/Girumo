@@ -68,6 +68,7 @@ export function CascaProvider({ children }: { children: React.ReactNode }) {
   const [foco, definirFoco] = useState(false);
   const [instagram, setInstagram] = useState<StatusInstagram | null>(null);
   const [rastreio, setRastreio] = useState(false);
+  const [chat, setChat] = useState(false);
   const [recuperar, setRecuperar] = useState<RecuperarNaCasca | null>(null);
   const [recuperarFalhou, setRecuperarFalhou] = useState(false);
   const [versao, setVersao] = useState(0);
@@ -97,6 +98,23 @@ export function CascaProvider({ children }: { children: React.ReactNode }) {
       cancelado = true;
     };
   }, [perguntaRastreio]);
+
+  // Chat do site: quem tem o módulo pergunta (o mesmo `pergunta` do Instagram); a vendedora tomaria 403.
+  useEffect(() => {
+    if (!pergunta) return;
+    let cancelado = false;
+    fetch("/api/chat-do-site/status", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((raw: { enabled?: unknown } | null) => {
+        if (!cancelado) setChat(raw?.enabled === true);
+      })
+      .catch(() => {
+        if (!cancelado) setChat(false);
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [pergunta]);
 
   useEffect(() => {
     if (!pergunta) return;
@@ -159,11 +177,12 @@ export function CascaProvider({ children }: { children: React.ReactNode }) {
         recuperar,
         recuperarFalhou,
         rastreio,
+        chat,
       }),
       recarregarInstagram,
       recarregarRecuperar: buscarRecuperar,
     }),
-    [foco, instagram, recuperar, recuperarFalhou, rastreio, pergunta, perguntaRecuperar, recarregarInstagram, buscarRecuperar],
+    [foco, instagram, recuperar, recuperarFalhou, rastreio, chat, pergunta, perguntaRecuperar, recarregarInstagram, buscarRecuperar],
   );
   return <CascaContext.Provider value={valor}>{children}</CascaContext.Provider>;
 }

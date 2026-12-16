@@ -25,11 +25,11 @@ const focarRoteiro = () => requestAnimationFrame(() => document.getElementById("
 function Bloco({ ctx, node, indice, ramos, fim }: { ctx: Contexto; node: FlowNode; indice: number | null; ramos: Ramo[]; fim?: Passo["proximo"] }) {
   const { def, editar } = ctx;
   const Icone = ICONE[node.type];
-  const removivel = node.type === "tag" || node.type === "message" || node.type === "handoff" || (node.type === "condition" && (node.check === "field" || node.check === "tag"));
+  const removivel = node.type === "tag" || node.type === "media" || node.type === "message" || node.type === "handoff" || (node.type === "condition" && (node.check === "field" || node.check === "tag"));
   // O caminho principal de uma mensagem com botões é o 1º botão de ir, que pode não ser o b0.
   const podeAdicionar = fim && (fim.out === "next" || fim.out === "replied" || fim.out === "v0" || buttonIndex(fim.out) !== null);
   // Convite, "Segue a loja?" e "Clicou?" seguem as receitas e os interruptores: o resto aceita bloco novo em qualquer saída solta.
-  const saidasLivres = node.type === "message" || node.type === "tag" || (node.type === "condition" && (node.check === "field" || node.check === "tag"));
+  const saidasLivres = node.type === "message" || node.type === "tag" || node.type === "media" || (node.type === "condition" && (node.check === "field" || node.check === "tag"));
   const remover = async () => {
     const { loose } = planRemoveBlock(def, node.id);
     if (loose.length > 0) {

@@ -202,7 +202,8 @@ export type BlingRemoto = {
   oauth: (() => Response) | null;
 };
 
-export type CadastroFalso = CadastroDaVenda & { phoneKey: string; criadoEm: number };
+/** `emailHash`: o sha256 do e-mail do cadastro (o chat grava; o formulário do site não). */
+export type CadastroFalso = CadastroDaVenda & { phoneKey: string; criadoEm: number; emailHash?: string };
 export type PedidoGirumo = { id: string; total: number; telefone: string | null; saleAt: number; lead: SaleLead | null };
 export type EnvioMeta = Parameters<DepsBling["meta"]["enviar"]>[0];
 export type EmailFalso = { to: string; subject: string; html: string; kind: string };

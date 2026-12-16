@@ -74,6 +74,8 @@ export type LeituraDaCasca = {
   recuperarFalhou: boolean;
   /** Rastreio de pedidos: só dono e admin perguntam; não segura o menu (fica falso até responder). */
   rastreio: boolean;
+  /** Chat do site: dono, admin e operador perguntam; não segura o menu (fica falso até responder). */
+  chat: boolean;
 };
 
 /**
@@ -85,5 +87,5 @@ export function liberacoesDaCasca(i: LeituraDaCasca): Liberacoes | null {
   if (!i.perguntouInstagram && !i.perguntouRecuperar) return null;
   if (i.perguntouInstagram && !i.instagram) return null;
   if (i.perguntouRecuperar && !i.recuperar && !i.recuperarFalhou) return null;
-  return { instagram: i.instagram?.enabled ?? false, recuperar: i.recuperar?.enabled ?? false, rastreio: i.rastreio };
+  return { instagram: i.instagram?.enabled ?? false, recuperar: i.recuperar?.enabled ?? false, rastreio: i.rastreio, chat: i.chat };
 }

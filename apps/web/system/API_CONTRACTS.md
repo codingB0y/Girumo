@@ -475,3 +475,224 @@ sobre os pedidos postados nos últimos 7 dias.
 - textos fixos do índice; `429` acima de 5/min ou 20/h por IP + loja
 - o token mostra um pedido só; token desconhecido → `404` com a busca
 - parar avisos só por `POST` (`303`); `GET` no `/parar` → `405` sem gravar; nunca escreve em `optouts`
+
+## Chat do site: API pública (PR 3) — 06/12/2026
+
+As três rotas que a conversa do chat chama de dentro do iframe, na mesma origem (`lib/chat/api-publica.ts`). Sem
+sessão e sem CORS. `POST`, JSON de até 8 KB, zod estrito (chave a mais → `400`), `cache-control: no-store`. O
+`Origin` tem de ser o do próprio pedido. Classificadas `public-rate-limited` com path exato: nenhuma outra rota de
+`/api/chat/` é pública.
+
+Erro é sempre `{ error: "<código>" }`. Comuns às três: `400 corpo` · `403 origem` · `413 corpo` · `429 limite` ·
+`500 erro` · `503 indisponivel` (sem Supabase). O `429` do teto por IP sai do middleware com outro corpo
+(`{ error: "Muitas tentativas. Aguarde 1 minuto." }`): quem chama decide pelo status.
+
+O servidor refaz o caminho: anda no roteiro da versão que a visita viu, com as respostas do corpo, e ignora o que
+não está nesse caminho. Nome, número, e-mail e texto livre só entram no `concluir`.
+
+### POST /api/chat/sessao (30/min por IP · 20 em 10 min por pessoa e por chat · 1.200/h por chat)
+
+A primeira resposta da visita. Abre a conversa em `chat_sessions`.
+
+```jsonc
+{ "chat": "gw_…", "token": "…", "escolhas": { "p1": "loja" }, "campos": ["n1"],
+  "origem": { "pagina": "https://…", "entrada": "https://…", "referrer": "https://…",
+              "utm": { "source": null, "medium": null, "campaign": null, "content": null, "term": null },
+              "fbclid": null, "gclid": null, "fbc": null, "fbp": null },
+  "contexto": "Kit Verão", "site": "https://loja-exemplo.com.br", "hp": "" }
+// 200
+{ "sessao": "<uuid>", "evento": "<uuid>", "estado": "aberta" }   // ou "desqualificado"
+```
+
+- `campos` é a lista dos ids por onde a pessoa já passou, preenchendo ou pulando, sem valor. `contexto`, `site` e
+  `hp` são opcionais; `origem` leva as oito chaves, e `utm` as cinco.
+- Valor de `origem` que não serve é gravado como `null`, sem recusar o pedido: URL que não é `http(s)` ou passa de
+  2.048, `fbc`/`fbp` fora do formato do Meta. UTM é cortada em 200 e `contexto` em 120.
+- `origem.pagina`, `entrada` e `referrer` são gravados sem query string, sem fragmento e sem usuário/senha; UTMs, `fbclid` e
+  `gclid` chegam em campos próprios.
+- `evento` é o `event_id` do Lead: o mesmo no pixel do navegador e no CAPI.
+- `hp` (campo-isca) preenchido → `200` com uma sessão que não existe; nada é gravado.
+- `401 token` (inválido, vencido ou de outro chat) · `403 site` (`site` fora dos domínios do chat; `null` = aberto
+  direto, sem iframe) · `404 chat` (pausado, apagado, loja sem o chat liberado, ou versão do token que não existe
+  mais) · `409 incompleto` (roteiro que não fecha) · `400 corpo` também quando nenhuma resposta está no caminho.
+
+### POST /api/chat/passo (120/min por IP · 80 por 30 min por sessão)
+
+As respostas seguintes e os avisos de clique e de pixel. Serve para `sendBeacon` e `fetch` com `keepalive`.
+
+```jsonc
+{ "sessao": "<uuid>", "escolhas": { "p1": "loja" }, "campos": ["n1", "n7"], "evento": "whatsapp" }
+// 200
+{ "estado": "aberta" }   // "desqualificado" | "qualificado"
+```
+
+- `evento` é opcional (`whatsapp` | `pixel`) e só carimba sessão já qualificada, uma vez por coluna
+  (`whatsapp_clicked_at`, `pixel_fired_at`).
+- Caminho que chega num fim desqualificado fecha a sessão com `end_node` e `reason`. Sessão fechada não muda mais:
+  a resposta devolve o estado gravado.
+- `404 sessao` · `404 chat` (chat pausado ou apagado depois de a conversa começar) · `409 incompleto`.
+
+### POST /api/chat/concluir (10/min por IP · 5 por 10 min por pessoa e por chat)
+
+O único pedido com dado pessoal. `campos` aqui leva os valores (até 500 caracteres cada). Valor `""` quer dizer
+"pulou" e só vale em campo `opcional`: nada é guardado e o campo não entra no resumo.
+
+```jsonc
+{ "sessao": "<uuid>", "escolhas": { "p1": "loja" }, "campos": { "n1": "Ana", "n7": "(11) 90000-0000" } }
+// 200
+{ "estado": "qualificado", "evento": "<uuid>", "etiqueta": "quente", "codigo": "AT-Q",
+  "resumo": [ { "rotulo": "Pra quê", "valor": "Tenho loja física" } ],
+  "destino": { "tipo": "whatsapp", "https": "https://wa.me/55…?text=…", "deep": "whatsapp://send?phone=55…&text=…" } }
+```
+
+- `destino`: `{ tipo: "whatsapp", https, deep }` (`deep` é `null` com o deep link desligado) ·
+  `{ tipo: "grupo", https, deep: null }` (o link de campanha da loja com `?cid=<capture_id>`; no domínio próprio da
+  loja quando ativo) · `{ tipo: "mensagem" }` (também quando o número ou o link do destino não dá para montar).
+- O número da vendedora e o link do grupo só aparecem nesta resposta.
+- `200 { "estado": "desqualificado" }` quando o caminho refeito termina desqualificado ou a sessão já fechou assim:
+  nada de cadastro, de Meta ou de destino.
+- `409 incompleto` (o caminho não chega num fim, opção que não existe, campo obrigatório vazio, fim qualificado
+  sem campo de WhatsApp) ·
+  `422 { "error": "campo", "no": "n7", "motivo": "vazio" | "curto" | "longo" | "formato" }` · `404 sessao` · `404 chat`.
+- Repetir o pedido devolve a mesma resposta: um cadastro (`site_captures`, `source = 'chat'`) e um Lead no Meta.
+- E-mail preenchido vai para o banco só em hash (`site_captures.email_hash`, sha256 do e-mail com trim e em
+  minúsculas) e para o Meta como `user_data.em`. O texto do e-mail só aparece no `resumo`.
+- O Lead do servidor sai depois da resposta (`after()`), só no primeiro `concluir`, com o `evento` da sessão, e só
+  quando o chat tem `pixel.servidor` ligado e a campanha dele tem pixel e token. IP e user-agent são usados na hora
+  e não são gravados.
+
+### Teste (painel)
+
+Token com `teste: true` (30 min): `sessao` devolve `{ "sessao": "teste", "evento": "teste", "estado": … }` sem
+gravar; `passo` com `"sessao": "teste"` devolve `{ "estado": "aberta" }`; `concluir` com `"sessao": "teste"` leva
+também `"token"`, anda no rascunho e devolve `resumo` e `destino` (o link de grupo sem `cid`). Nenhum dos três grava
+linha, gasta teto do handler ou chama o Meta.
+
+## Aba Anúncios: segunda chave do pedido (chat do site, PR 11) — 08/12/2026
+
+O pedido do Bling casa com o cadastro pelo telefone ou pelo e-mail em hash do contato do Bling
+(`attribution_report` e `attribution_people`, migração `20261208120000_funil_segunda_chave.sql`). Campos novos,
+opcionais no zod (somem enquanto a função antiga responde):
+
+- `GET /api/resultados/anuncios` → `relatorio.total.pedidos_por_email` e `relatorio.linhas[].pedidos_por_email`:
+  quantos dos `pedidos` só casaram pelo e-mail. Contam também em `pedidos`, `compradores` e `vendido`.
+- `GET /api/resultados/anuncios/pessoas` (sem `lista`) → `compradores[].casou_por`: `"telefone"` | `"email"`
+  (`email` quando nenhum pedido da pessoa por aquele anúncio casou pelo telefone). Nenhum hash nem e-mail sai.
+
+## Chat do site — painel (PR 7) — 07/12/2026
+
+Tipos em `lib/chat/painel.ts` (puro; a tela importa daqui). Guarda em `lib/chat/painel-api.ts`.
+
+**Todas as rotas `/api/chat-do-site/*`:** `allowEngine: false`, tenant sempre o da sessão. Ler: dono, administração
+e operação. Escrever: `campaign:edit`. A vendedora leva o 403 do mapa (`lib/auth/modulos.ts` não tem a rota). Loja
+sem `tenant_settings.chat_enabled` → `403 { error: "O Chat do site não está liberado para esta loja.", code:
+"chat_disabled" }`, menos em `status`. Id que não é uuid, que não existe ou de outra loja → `404 { error: "Chat não
+encontrado." }`. Erro: `{ error, code?, campo? }` (`ErroDoChat`). Respostas `cache-control: no-store`.
+
+- `GET /api/chat-do-site/status` → `200 { enabled: boolean }` (a casca pergunta para montar o menu).
+- `GET /api/chat-do-site` → `200 { chats: ResumoDoChat[] }`, do mais novo ao mais velho, no máximo 20. `numeros` é
+  `null` até o PR 10.
+- `POST /api/chat-do-site` `{ modelo: "pre-atendimento-atacado" | "simples" | "em-branco", nome?: string }` → `201
+  { id }`. `400 { campo: "modelo" | "nome" | "corpo" }`; `409 { code: "limite" }` com 20 chats; `429` acima de 10/min
+  por loja.
+- `GET /api/chat-do-site/[id]` → `200 { chat: ChatDoPainel, pendencias: Pendencia[] }` (pendências do rascunho salvo).
+- `PATCH /api/chat-do-site/[id]` `{ rev, nome?, rascunho?, aparencia?, ajustes?, dominios?, campaignId?, pausado? }`
+  (pelo menos um pedaço; chave desconhecida é 400) → `200 { rev }`.
+  - `400 { error, campo }`: `campo` é o caminho (`rascunho.nodes.2.text`, `aparencia.cores.topo`, `dominios.1`,
+    `campaignId`, `ajustes.destino.trackedLinkId`, `nome`, `rev`, `corpo`). O rascunho salva com pendência; só a
+    forma é cobrada.
+  - `dominios`: cada um por `normalizarDominio`, sem repetição, até 10. A resposta não devolve a lista normalizada:
+    quem quer ver o resultado relê o `GET`.
+  - `409 { code: "rev" }`: outra pessoa salvou; `409 { code: "nunca_publicado" }`: `pausado` em chat sem versão.
+  - `413` acima de 256 KB; `429` acima de 60/min por loja.
+- `DELETE /api/chat-do-site/[id]` → `200 { ok: true }`. Só rascunho nunca publicado; senão `409 { code: "publicado" }`.
+- `POST /api/admin/tenants/[id]/chat` `{ enabled }` → `200 { enabled }` (admin da Girumo; log `admin.chat.liberacao`).
+
+## Chat do site: documento e widget (PR 4) — 07/12/2026
+
+`GET|HEAD /chat/[id]` (`lib/chat/rota-publica.ts`): o documento que o carregador põe num iframe no site do cliente.
+Também abre direto. Só nos hosts do Girumo, e só no `www` (`app.` e o apex respondem 308).
+
+- `200` publicado: HTML sem script nem estilo inline; `cache-control: public, max-age=0, s-maxage=60,
+  stale-while-revalidate=300`; `x-robots-tag: noindex`; CSP própria (`cspDoChat`), em que `frame-ancestors` são os
+  sites autorizados do chat (`allowed_domains`). Lista vazia = `'none'`. Sem `X-Frame-Options`.
+- `404` de corpo vazio: id fora do formato, chat que não existe, rascunho, pausado, loja sem `chat_enabled`, host de
+  lojista. Mesmo cache, `frame-ancestors 'none'`.
+- `?teste=<token>`: mostra o rascunho, `cache-control: private, no-store`, `frame-ancestors 'self'
+  https://app.girumo.com.br`. Token inválido, vencido, de outro chat ou que não é de teste → `404` (nunca o
+  publicado). O documento devolve o mesmo token, sem renovar: a prévia vence quando o painel marcou.
+- `503` de texto quando a store lança; `no-store`.
+- O bloco `gw-dados` (`DadosDoChat`, `lib/chat/tipos.ts`) leva roteiro, aparência e o token das rotas. Do destino
+  vai só o tipo: o número da vendedora e o link do grupo só saem no `concluir`.
+
+Arquivos do widget, estáticos em `public/chat/`, gerados por `npm run chat:build` e commitados: `/chat/w.js`
+(carregador, 10 min de cache) e `/chat/c.js` com `/chat/c.css` (conversa, um ano de cache, sempre pedidos com
+`?v=<VERSAO_DO_WIDGET>`). As mensagens entre os dois estão em `lib/chat/widget/mensagens.ts`.
+
+## Chat do site — publicar e conversa de teste (PR 8) — 07/12/2026
+
+Mesma guarda e mesmos erros das rotas do PR 7 (`lojaDoChatNoPainel`: 403 da vendedora, 403 `chat_disabled`, 404
+`{ error: "Chat não encontrado." }` para id fora do formato, inexistente ou de outra loja). Respostas `no-store`.
+Tipos em `lib/chat/publicar.ts`.
+
+- `POST /api/chat-do-site/[id]/publicar` `{ rev }` (estrito, até 1 KB; escrever: `campaign:edit`) → `200 { versao,
+  rev, nova }`. Publica o rascunho **salvo** (a tela salva antes). `nova: false` = o rascunho é igual à versão no
+  ar: nada gravado, `versao` e `rev` são os de agora.
+  - `422 { error, code: "pendencias", pendencias: Pendencia[] }`: pendência de nível `erro` do roteiro
+    (`pendenciasDoRoteiro`) ou dos ajustes (`destino-whatsapp`, `destino-grupo`); `sem-site` é aviso e não barra.
+  - `409 { code: "rev" }`: outra pessoa salvou. O `rev` é conferido também dentro da RPC `chat_publicar`
+    (`p_rev`), sob a trava de linha: um salvar entre a leitura e a publicação dá `rev_conflito` → 409, sem
+    gravar nada (08/12). `400 { campo: "rev" }`: corpo fora do formato ou acima de 1 KB
+    (lido com `textoAte`). `429` acima de 10/min por loja.
+  - Versão nova chama `esquecerChat(publicId)`.
+- `POST /api/chat-do-site/[id]/teste` (sem corpo; ler) → `200 { url }`, com `url =
+  https://www.girumo.com.br/chat/<publicId>?teste=<token>` (origem de `getPublicSiteUrl()`), token `teste: true`
+  de 30 min (PR 3), que **não se renova**: o documento `/chat/<id>` devolve o mesmo token (PR 4, desvio 13), então
+  os 30 min valem para a conversa de teste inteira. Abre o rascunho salvo; nada é gravado. `429` acima de 30/min
+  por loja.
+
+## Chat do site — conversas (PR 10) — 2026-12-08
+
+Rotas do painel, atrás de `lojaDoChatNoPainel(req, "ler")` (`lib/chat/painel-api.ts`): sessão do painel, a vendedora
+leva o 403 do mapa, loja sem `chat_enabled` leva `403 { error, code: "chat_disabled" }`. Id fora do formato ou chat
+de outra loja → `404 { error: "Chat não encontrado." }`, antes de ler qualquer conversa. Respostas `no-store`. Tipos em
+`lib/chat/conversas.ts`. Nome e número só de conversa `qualificado`; desqualificada e largada nunca trazem contato.
+
+`GET /api/chat-do-site` (PR 7) — `numeros` passa a vir preenchido nos chats já publicados:
+`{ conversas, qualificados, ultimaConversa }` dos últimos 7 dias (contando hoje, em Brasília); `ultimaConversa` é a
+mais recente de sempre. Rascunho nunca publicado, ou falha na leitura dos números: `null`.
+
+`POST /api/chat-do-site/[id]/conversas` — corpo (todas opcionais, chave a mais → `400 { error: "Filtro inválido." }`,
+até 4.096 caracteres):
+`{ periodo: "hoje"|"7d"|"30d"|"90d" = "7d", situacao: "qualificado"|"desqualificado"|"largou" = "qualificado",
+etiqueta: string|null, anuncio: { campanha, conjunto, anuncio: string|null } | null, pedido: "todos"|"com"|"sem",
+cursor: { em: <created_at>, id: <uuid> } | null }`. `etiqueta` e `pedido` só valem com `qualificado`. "Largou" =
+`aberta` sem mudança há mais de 30 min. → `200 RespostaDasConversas`:
+`{ contadores: { qualificados, desqualificados, largaram } | null, opcoes: { etiquetas, anuncios } | null,
+linhas: LinhaDaConversa[], cursor: CursorDasConversas | null, atualizadoEm }`. Com `cursor` no corpo, `contadores` e
+`opcoes` vêm `null`. `linhas[].lead` = `{ nome: "Ana E.", telefone: "(11) 9••••-0000" }` ou `null`; `pedido` =
+`{ valor: "R$ 2.310", quando: "pedido no dia seguinte" }` ou `null`. A página pode ter mais ou menos de 50 linhas com
+o filtro de pedido; acabou quando `cursor` é `null`. 429 acima de 60/min por loja.
+
+`GET /api/chat-do-site/[id]/conversas/[sessao]` → `200 { conversa: DetalheDaConversa }`: `lead` (com o número
+inteiro e `chamar` = `https://wa.me/<dígitos>`) e `email` (`"deu"` | `"pulou"`; o texto não existe no banco) só na
+qualificada; `respostas` pelo `label` do roteiro da versão da sessão; `origem` com o caminho da página de entrada (sem
+query) e `cliqueDoMeta`; `linhaDoTempo`; `pedido`. Sessão inexistente ou de outro chat → `404 { error: "Conversa não
+encontrada." }`. 429 acima de 120/min.
+
+`POST /api/chat-do-site/[id]/conversas/planilha` — mesmo corpo (`situacao` e `cursor` ignorados) → `200 text/csv;
+charset=utf-8`, `content-disposition: attachment; filename="conversas-do-chat-<AAAA-MM-DD>.csv"`. Só qualificados;
+UTF-8 com BOM, `;`, CRLF; colunas `Quando;Nome;WhatsApp;E-mail;Etiqueta;Campanha;Conjunto;Anúncio;Pedido no
+Bling;Dias até o pedido;Respostas`; célula que começa com `= + - @` ganha `'`. Até 2.000 linhas (as mais novas); passou,
+cabeçalho `x-planilha-cortada: sim`. 429 acima de 6/min.
+
+### GET /api/chat-do-site/[id]/instalacao
+
+Panel only (`lojaDoChatNoPainel(req, "ler")`: owner, admin, operator; seller gets the module map 403). Read-only.
+
+- 200 `RespostaDaInstalacao` (`lib/chat/instalar.ts`), `cache-control: no-store`:
+  - `sites: { dominio: string; ultimaConversa: string | null }[]` — one per `allowed_domains` entry, in order; `ultimaConversa` is the `created_at` of the newest `chat_sessions` row of this chat whose `embed_origin` is the site with or without `www.`.
+  - `campanhasComPixel: { id: string; nome: string }[]` — store campaigns with Meta pixel and CAPI token.
+  - `links: { id: string; campanhaId: string; nome: string; mandaLeadNoLink: boolean }[]` — campaign master links (`/r/<campaign slug>`); `mandaLeadNoLink` = the link click already fires Lead.
+- 404 `{ error: "Chat não encontrado." }` — id of another store, unknown or malformed (checked before any other read).
+- 403 `{ error, code: "chat_disabled" }` — module off.

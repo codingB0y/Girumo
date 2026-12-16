@@ -2,7 +2,7 @@ import "server-only";
 
 import { InboxError, type InboxClient, type InboxConversation } from "@/lib/ig/zernio-inbox";
 import { applyContact } from "@/lib/stores/ig-contacts";
-import { getConversationByZernioId, hasTombstone, settleImportedConversation, touchConversation } from "@/lib/stores/ig-conversations";
+import { getConversationByIgUserId, getConversationByZernioId, hasTombstone, settleImportedConversation, touchConversation } from "@/lib/stores/ig-conversations";
 
 /** Primeira abertura e "Atualizar" (spec §7.11): importa as conversas da conta para o índice e as fichas. */
 
@@ -22,6 +22,8 @@ type Conta = { id: string; accountId: string };
 async function importar(tenantId: string, conta: Conta, c: InboxConversation, agora: Date): Promise<"criada" | "existente" | "pulada"> {
   if (await hasTombstone(tenantId, c.participantId)) return "pulada";
   if (await getConversationByZernioId(tenantId, c.id)) return "existente";
+  // O aviso (webhook) e a lista dão ids diferentes para a mesma conversa: quem já está na conta atual não entra de novo.
+  if ((await getConversationByIgUserId(tenantId, c.participantId))?.ig_account_id === conta.id) return "existente";
   const t = c.updatedTime ? Date.parse(c.updatedTime) : NaN;
   const em = new Date(Number.isFinite(t) ? Math.min(t, agora.getTime()) : agora.getTime());
   // O touch não decide a situação (null mantém a atual, ou Aberta se a linha nasce agora): quem decide é o acerto

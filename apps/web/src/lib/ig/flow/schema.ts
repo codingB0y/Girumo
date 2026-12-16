@@ -50,6 +50,7 @@ const messageNode = z.strictObject({
   choices: lista.optional(),
   saveTo: z.string().max(64).nullable().optional(),
   buttons: z.array(botao).max(MAX_BUTTONS * 2).optional(),
+  reminder: z.strictObject({ minutes, text: texto }).nullable().optional(),
 });
 const inviteNode = z.strictObject({
   id,
@@ -69,6 +70,7 @@ const conditionNode = z.strictObject({
   tag: z.string().max(64).optional(),
 });
 
+const mediaNode = z.strictObject({ id, type: z.literal("media"), mediaId: z.string().min(1).max(300).nullable(), kind: z.enum(["image", "video"]).nullable(), name: z.string().max(200) });
 const handoffNode = z.strictObject({ id, type: z.literal("handoff"), text: texto.nullable() });
 
 export const flowOutSchema = z.enum([
@@ -76,7 +78,7 @@ export const flowOutSchema = z.enum([
   "v0", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9", "v10", "v11", "v12",
   "b0", "b1", "b2",
 ]);
-export const flowNodeSchema = z.discriminatedUnion("type", [triggerNode, messageNode, inviteNode, tagNode, conditionNode, handoffNode]);
+export const flowNodeSchema = z.discriminatedUnion("type", [triggerNode, messageNode, inviteNode, tagNode, conditionNode, handoffNode, mediaNode]);
 export const flowEdgeSchema = z.strictObject({ from: id, out: flowOutSchema, to: id });
 export const flowDefSchema = z.strictObject({
   v: z.literal(1),

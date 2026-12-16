@@ -10,6 +10,8 @@ export type PublicReplyInput = { accountId: string; platformPostId: string; comm
 /** `url` abre o link; `postback` volta como `metadata.postbackPayload` no direct seguinte. Rótulo até 20 caracteres. */
 export type MessageButton = { type: "url"; title: string; url: string } | { type: "postback"; title: string; payload: string };
 export type ConversationMessageInput = { accountId: string; conversationId: string; message: string; buttons?: MessageButton[]; quickReplies?: QuickReply[]; idempotencyKey: string };
+/** Foto ou vídeo por link HTTPS que a Zernio baixa na hora. Sem texto: o texto é outro bloco. */
+export type MediaMessageInput = { accountId: string; conversationId: string; attachmentUrl: string; attachmentType: "image" | "video"; idempotencyKey: string };
 /** `messageId` é o id da mensagem na plataforma (`data.messageId` da Zernio); `null` se a resposta não trouxer. */
 export type EnvioFeito = { messageId: string | null };
 export type ZernioAccount = { id: string; username: string; isActive: boolean; needsReconnection: boolean };
@@ -24,6 +26,8 @@ export type Transport = {
   privateReply(input: PrivateReplyInput): Promise<EnvioFeito>;
   publicReply(input: PublicReplyInput): Promise<void>;
   sendMessage(input: ConversationMessageInput): Promise<EnvioFeito>;
+  /** Demora mais que o texto (a Zernio baixa o arquivo): só chame depois de liberar o ack do webhook. */
+  sendMedia(input: MediaMessageInput): Promise<EnvioFeito>;
 };
 
 /** Envelope de erro da Zernio (`{ error, type, code, details }`). `status` 0 = rede ou timeout. */

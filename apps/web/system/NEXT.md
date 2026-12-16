@@ -74,6 +74,14 @@ disparo de BROADCAST") → os blocos de histórico abaixo.
 
 ---
 
+## HANDOFF → Frontend+UI: Chat do site, aba Conversas (PR 10, Parte 2) — 2026-12-08
+
+- No ar (Parte 1): `POST /api/chat-do-site/[id]/conversas`, `GET …/conversas/[sessao]`, `POST …/conversas/planilha`
+  e os números de 7 dias no `GET /api/chat-do-site` (contrato em `API_CONTRACTS.md`, "Chat do site — conversas").
+- Feito: aba Conversas (PR 10, Parte 2). Falta: a prova em produção (Task 8 do plano).
+
+---
+
 ## HANDOFF → lane Banco/API (Sprint 5 · F5 cutover) — 2026-07-29
 
 Levantado durante a **F4** (PR #34) numa varredura do que o cutover (F5) desliga.
@@ -395,6 +403,58 @@ falha num 404, então uma oscilação passageira é indistinguível de "perdi o
 admin". Marcar e nunca retentar sozinho evita o cron bater eternamente num
 grupo impossível; o botão devolve o grupo à fila com um clique.
 
+## HANDOFF → Frontend+UI: chat do site, as três rotas públicas (PR 3 da série)
+
+Banco/API entregou `POST /api/chat/sessao`, `/passo` e `/concluir`. Contrato em `API_CONTRACTS.md`, seção "Chat do
+site: API pública (PR 3)". Ainda não há quem chame: o documento do chat é o PR 4 e a conversa é o PR 5.
+
+O documento (PR 4) entrega à conversa o `token` de `assinarToken` (`lib/chat/token.ts`): versão publicada e 24 h,
+ou `teste: true` e 30 min. `site` é a origem de quem embutiu o iframe, ou `null` aberto direto.
+
+A conversa (PR 5):
+- chama de dentro do iframe, na mesma origem; de outra origem leva `403`;
+- manda só ids em `campos` no `sessao` e no `passo`; valor de campo só no `concluir`;
+- guarda `sessao` e `evento` da resposta do `sessao`; `evento` é o `eventID` do Lead do pixel;
+- decide pelo status HTTP: o `429` do middleware tem outro corpo;
+- só recebe o número da vendedora e o link do grupo na resposta do `concluir`.
+
+## HANDOFF → Frontend+UI: venda que casou pelo e-mail (PR 11 do chat do site)
+
+Banco/API entregou o casamento do pedido com o cadastro também pelo e-mail (hash do chat contra o `em` do
+contato do Bling). Na tela só entrou a etiqueta `casou pelo e-mail` na linha do comprador da gaveta. O total
+`pedidos_por_email` (aba e linhas) já vem na resposta e ninguém mostra: se o Igor quiser uma linha "N vendas
+casaram pelo e-mail" no funil, é só ler o campo. A tela de integração do site (`situacao-do-cadastro.ts`,
+"Comprou") continua só pelo telefone.
+
+## HANDOFF → Frontend+UI: chat do site, o carregador (PR 6 da série)
+
+`/chat/w.js` é o carregador de verdade (`src/lib/chat/widget/carregador.ts`, mais `origem.ts`, `quadro.ts`, `pixel.ts`). O que os próximos precisam saber:
+- **PR 9 (Instalar):** a linha é `<script async src="https://www.girumo.com.br/chat/w.js" data-girumo-chat="<publicId>"></script>` (`getPublicSiteUrl()`). Opções que a tela pode mostrar: `data-girumo-chat-balao="nao"` no script; botão com `data-girumo-chat-abrir` e `data-girumo-chat-contexto="…"`; bloco `<div data-girumo-chat-inline data-altura="640"></div>` (320 a 2000); `window.GirumoChat.abrir("contexto")` e `.fechar()`. Para GTM: evento `girumo:lead` no `document` (`detail: { evento, etiqueta, codigo }`) e `dataLayer` `{ event: "girumo_lead", girumo_evento, girumo_etiqueta, girumo_codigo }`.
+- **PR 9 (prévia):** a prévia não usa o carregador; se quiser o balão, manda o `ola` como o carregador manda (ver `receber` em `carregador.ts`).
+- **PR 10 (prova):** a tabela "Para a prova do PR 10" da Task 6 do plano do PR 6.
+- Site fora da lista: o iframe fica `0 × 0` invisível e sai em 15 s. Nada aparece e nada é gravado.
+- O link do WhatsApp/grupo só navega a página de cima se for `https:` sem usuário/senha (e `deep` só `whatsapp://send?`); o host é livre porque o link do grupo pode estar no domínio próprio da loja.
+
+## HANDOFF → Frontend+UI: chat do site, a conversa (PR 5 da série)
+
+`/chat/c.js` e `/chat/c.css` têm a conversa de verdade (`src/lib/chat/widget/`). O que o carregador (PR 6) precisa saber:
+- `tamanho`: `balao` e `painel` trazem largura e altura medidas, com 16 px de borda já dentro (encostar o iframe no canto: `right/left: 0; bottom: 0`). `tela`, `inline` e `oculto` vêm `0 × 0`: em `tela` o iframe ocupa a janela inteira e acompanha `visualViewport.height` da página (o teclado); em `inline` fica no tamanho do bloco; em `oculto` some. Limitar a altura do `painel` à altura da janela.
+- Depois do `pronto`, o iframe precisa ter layout: esconder por tamanho 0 ou `visibility: hidden`, nunca `display: none` (a conversa mede o balão).
+- `qualificado` chega uma vez por conversa; `pixel` deve voltar uma vez. `whatsapp` chega no clique (`sozinho: false`) e depois da contagem de 3 s (`sozinho: true`): chamar `abrirWhatsapp` de `widget/abrir-whatsapp.ts`.
+- Sem `ola` em 2 s a conversa desenha como encaixada e não manda mais nada.
+
+## HANDOFF → Frontend+UI: chat do site, documento e pacote do widget (PR 4 da série)
+
+`/chat/<id>` responde o documento do chat, e o repositório tem o pacote do widget com a conversa e o carregador
+ainda em esqueleto. Contrato em `API_CONTRACTS.md`, seção "Chat do site: documento e widget (PR 4)".
+
+Quem troca o esqueleto (PR 5: `conversa.ts` e `conversa.css`; PR 6: `carregador.ts`):
+- mantém o nome dos três arquivos de entrada em `src/lib/chat/widget/` e os ids `gw-dados` e `gw-raiz`;
+- depois de mexer no fonte roda `npm run chat:build` e commita os quatro gerados junto. Sem isso o `npm test` e o
+  `chat:check` do CI ficam vermelhos;
+- não põe nada inline no documento: cor e letra entram por CSSOM (a CSP não tem `'unsafe-inline'`);
+- cabe no orçamento em gzip: `w.js` até 6 KB, `c.js` até 30 KB.
+
 ## ✅ Feito
 - Engine→app validado no número real (conecta, grupos admin, entrada→lead).
 - App 100% sem mock: session/dashboard/reports/settings/grupos/leads reais;
@@ -479,3 +539,25 @@ grupo impossível; o botão devolve o grupo à fila com um clique.
 ## Dívida
 - `mock-data.ts` agora só tem tipos → renomear p/ `types.ts` (atualizar imports).
 - File-store → Postgres. Ver TECH_DEBT.md.
+
+## HANDOFF → Frontend+UI: Chat do site, painel (PR 7, Parte 2) — 07/12/2026
+
+O contrato está em `API_CONTRACTS.md`, seção "Chat do site — painel (PR 7)". A Parte 2 do plano
+`docs/superpowers/plans/2026-12-06-chat-do-site-pr7-painel.md` liga a casca (`/api/chat-do-site/status`), o item
+de menu, a lista e a casca do editor. Os PRs 8, 9 e 10 trocam cada um o arquivo da sua aba
+(`components/painel/chat/aba-*.tsx`) e usam `useEditorDoChat` para ler e salvar.
+
+## HANDOFF → Frontend+UI: Chat do site, aba Roteiro (PR 8, Parte 2) — 07/12/2026
+
+Contrato em `API_CONTRACTS.md`, seção "Chat do site — publicar e conversa de teste (PR 8)". O núcleo da tela é
+`lib/chat/lista.ts` (grafo ↔ lista e as edições) e `lib/chat/publicar.ts` (pendências ao vivo). A Parte 2 do plano
+`docs/superpowers/plans/2026-12-06-chat-do-site-pr8-editor.md` troca `components/painel/chat/aba-roteiro.tsx` e
+acrescenta "Testar conversa" e "Publicar alterações" em `AcoesDoChat` (`editor.tsx`): `await editor.salvar()` antes
+e, depois, `editor.atualizarSalvo((c) => ({ ...c, rev, versaoPublicada: versao, situacao: "published" }))`. O nome
+do chat se edita na aba Roteiro. O link de teste não se renova (30 min para a conversa inteira).
+
+Feito em 07/12/2026 (PR 8 Parte 2). O alternador "Árvore" e a edição da regra ficam para os PRs 13 e 14 (fase 2).
+
+## HANDOFF → Frontend+UI: Chat do site, aba Instalar (PR 9, Parte 2) — 08/12/2026
+
+Chat do site PR 9 no ar (abas Aparência e Instalar). Próximo: PR 10 (Conversas e prova). `GET /api/chat-do-site/[id]/instalacao` é só leitura; "instalado" vem das conversas (`chat_sessions.embed_origin`). `ultimasConversasPorSite` (`lib/stores/chat-instalacao.ts`) pode ser reusada pela lista de Conversas. A linha de instalação só funciona de ponta a ponta com o PR 6 (carregador) em `main`.
