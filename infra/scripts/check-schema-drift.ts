@@ -15,12 +15,14 @@
  * isso ela carrega `gerado_em` e o gate avisa quando passa de AVISO_DIAS.
  *
  * Contrato: ESPELHO. Os dois bancos tem os mesmos objetos com a mesma forma.
- * Excecao so via `deploy/supabase/drift-allowlist.json`, com motivo e prazo.
+ * Excecao so via `deploy/supabase/drift-allowlist.json`, com motivo e prazo, ou
+ * objeto da migracao de outro PR ainda aberto (ver `migracoes-outros-prs.ts`).
  */
 
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { buscarObjetosDeOutrosPrs, semArgumentos } from "./migracoes-outros-prs.ts";
 
 /** "t|plans" ou "f|move_card(...)" -> md5 da forma do objeto. */
 export type Assinatura = Record<string, string>;
@@ -76,6 +78,7 @@ export function diffAssinaturas(
   prod: Assinatura,
   dev: Assinatura,
   allowlist: EntradaAllowlist[],
+  deOutrosPrs: ReadonlyMap<string, number> = new Map(),
 ): Resultado {
   const tolerados = new Set(allowlist.map((e) => e.objeto));
   const usados = new Set<string>();
@@ -86,6 +89,11 @@ export function diffAssinaturas(
     if (tolerados.has(d.objeto)) {
       usados.add(d.objeto);
       toleradas.push(d);
+      return;
+    }
+    const pr = deOutrosPrs.get(semArgumentos(d.objeto));
+    if (pr !== undefined) {
+      toleradas.push({ ...d, detalhe: `${d.detalhe}; migracao do PR aberto #${pr}` });
       return;
     }
     bloqueantes.push(d);
@@ -132,7 +140,7 @@ export function idadeEmDias(geradoEm: string, agora: Date): number {
 export function formatarRelatorio(r: Resultado): string {
   const linhas: string[] = [];
   if (r.toleradas.length > 0) {
-    linhas.push(`Divergencias toleradas (allowlist): ${r.toleradas.length}`);
+    linhas.push(`Divergencias toleradas (allowlist ou PR aberto): ${r.toleradas.length}`);
     for (const d of r.toleradas) linhas.push(`  - ${d.objeto}: ${d.detalhe}`);
   }
   if (r.allowlistOciosa.length > 0) {
@@ -253,7 +261,12 @@ async function verificar(): Promise<number> {
     );
   }
 
-  const resultado = diffAssinaturas(baseline.objetos, dev, allowlist);
+  // Consulta que falha nao afrouxa nada: sem a lista, toda divergencia reprova como antes.
+  const deOutrosPrs = await buscarObjetosDeOutrosPrs(process.env).catch((erro: unknown) => {
+    console.warn(`AVISO: nao li as migracoes dos outros PRs (${erro instanceof Error ? erro.message : erro}).`);
+    return new Map<string, number>();
+  });
+  const resultado = diffAssinaturas(baseline.objetos, dev, allowlist, deOutrosPrs);
   const relatorio = formatarRelatorio(resultado);
   if (relatorio) console.log(`\n${relatorio}`);
 

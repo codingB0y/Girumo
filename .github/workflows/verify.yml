@@ -214,6 +214,9 @@ jobs:
         name: Assinatura de schema dev x baseline de prod
         run: npm run check:drift
         env:
+          # So leitura: descobre as migracoes dos outros PRs abertos, que ja estao em dev.
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
           SUPABASE_URL: ${{ secrets.E2E_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.E2E_SUPABASE_SERVICE_ROLE_KEY }}
 
