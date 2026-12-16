@@ -112,10 +112,13 @@ def plan(full: bool, candidates: "list[Path] | None" = None) -> list[Path]:
         return files
 
     manifest = load_manifest()
+    # Arquivo com registro failed e versao que nao entrou. Ate 16/12/2026 o dedupe descartava
+    # a versao nova e o manifest a marcava como pronta: 28 arquivos ficaram velhos no grafo.
+    failed = rag_mod.failed_file_paths()
     changed = []
     for path in files:
         rel_str = str(path.relative_to(config.REPO_ROOT)).replace("\\", "/")
-        if manifest.get(rel_str) not in known_hashes(path):
+        if manifest.get(rel_str) not in known_hashes(path) or rel_str.replace("/", " » ") in failed:
             changed.append(path)
     return changed
 
@@ -199,6 +202,9 @@ async def _index_batch(batch: "list[Path]", retry_failed: bool, changed_only: bo
         pending_hashes[ids[-1]] = (rel_str, file_hash(path))
 
     if retry_failed:
+        # Chamada de teste antes de apagar: com o teto de gasto (403) ou o credito (402)
+        # estourado, a versao antiga saia do grafo e a nova nao entrava. Levanta e para aqui.
+        await rag_mod.embedding_func(["ok"])
         # No incremental, todo arquivo do plano e novo ou mudou: a versao antiga sai.
         purge_result = await rag_mod.purge_stale_records(file_paths, include_processed=changed_only)
         console.print(

@@ -1,5 +1,6 @@
 import asyncio
 import hashlib
+import json
 import os
 import re
 from contextlib import asynccontextmanager
@@ -95,6 +96,15 @@ async def insert_batch(texts: list[str], ids: list[str], file_paths: list[str]):
     rag = await get_rag()
     async with _only_docs(rag, ids):
         await rag.ainsert(texts, ids=ids, file_paths=file_paths)
+
+
+def failed_file_paths() -> set[str]:
+    """`file_path` (achatado) dos registros failed, lido do disco."""
+    path = config.STORAGE_DIR / "kv_store_doc_status.json"
+    if not path.exists():
+        return set()
+    docs = json.loads(path.read_text(encoding="utf-8"))
+    return {doc.get("file_path", "") for doc in docs.values() if doc.get("status") == "failed"}
 
 
 async def purge_stale_records(file_paths: list[str], include_processed: bool = False) -> dict[str, int]:

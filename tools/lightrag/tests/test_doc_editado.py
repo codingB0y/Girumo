@@ -1,10 +1,12 @@
 """Doc editado e 2a decisao do dia tem que entrar no grafo, nao cair no dedupe por nome."""
 import asyncio
+import json
 from types import SimpleNamespace
 
 import pytest
 from lightrag.base import DocStatus
 
+from lightrag_kg import index
 from lightrag_kg import rag as rag_mod
 
 DOCS = {
@@ -73,3 +75,31 @@ def test_duas_decisoes_com_a_mesma_fonte_tem_nomes_diferentes(usar):
     asyncio.run(rodar())
     a, b, repetida = fake.fontes
     assert a != b and a == repetida and a.startswith("decisao-2026-11-08-")
+
+
+def test_arquivo_marcado_pronto_com_registro_failed_volta_ao_plano(tmp_path, monkeypatch):
+    arquivos = [tmp_path / "docs" / nome for nome in ("a.md", "b.md")]
+    arquivos[0].parent.mkdir()
+    for arquivo in arquivos:
+        arquivo.write_text("x", encoding="utf-8")
+    monkeypatch.setattr(index.config, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(index.config, "STORAGE_DIR", tmp_path)
+    monkeypatch.setattr(index, "load_manifest", lambda: {f"docs/{a.name}": index.file_hash(a) for a in arquivos})
+    status = {"dup-1": {"status": "failed", "file_path": "docs » a.md"},
+              "doc-2": {"status": "processed", "file_path": "docs » b.md"}}
+    (tmp_path / "kv_store_doc_status.json").write_text(json.dumps(status), encoding="utf-8")
+    assert index.plan(False, candidates=arquivos) == [arquivos[0]]
+
+
+def test_api_recusando_nao_apaga_a_versao_antiga(usar, tmp_path, monkeypatch):
+    fake = usar(FakeRag())
+    (tmp_path / "CLAUDE.md").write_text("novo", encoding="utf-8")
+    monkeypatch.setattr(index.config, "REPO_ROOT", tmp_path)
+
+    async def recusa(_textos):
+        raise RuntimeError("403 Spend cap breached")
+
+    monkeypatch.setattr(rag_mod, "embedding_func", recusa)
+    with pytest.raises(RuntimeError, match="Spend cap"):
+        asyncio.run(index._index_batch([tmp_path / "CLAUDE.md"], retry_failed=True, changed_only=True))
+    assert fake.docs == DOCS
