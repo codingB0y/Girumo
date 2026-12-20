@@ -78,11 +78,13 @@ test("mostra cada funil com etapas, entrega e mensagens enviadas", async ({ page
   await expect(page.getByText("13/13 grupos").first()).toBeVisible();
   await expect(page.getByText("11/13 grupos")).toBeVisible();
 
-  // Mensagens enviadas de cada funil: 2/2 na live, 1/2 na grade.
-  await expect(page.getByText("2/2", { exact: true })).toBeVisible();
-  await expect(page.getByText("1/2", { exact: true })).toBeVisible();
-  // A Oferta Relâmpago saiu (20/12/2026): nenhum número de pedido na tela.
+  // Mensagens enviadas de cada funil: 2/2 na live, 1/2 na grade. "2/2" e "1/2" sozinhos também são o
+  // número de cada etapa, daí o bloco inteiro (rótulo + valor) como texto.
+  await expect(page.locator("div").filter({ hasText: /^Mensagens2\/2$/ })).toHaveCount(1);
+  await expect(page.locator("div").filter({ hasText: /^Mensagens1\/2$/ })).toHaveCount(1);
+  // A Oferta Relâmpago saiu (20/12/2026): nenhum número de pedido nem menção a ela na tela.
   await expect(page.getByText("Pediram", { exact: false })).toHaveCount(0);
+  await expect(page.getByText(/relâmpago/i)).toHaveCount(0);
 
   const grade = page.getByRole("heading", { name: "Grade do dia" });
   await expect(grade).toBeVisible();

@@ -159,8 +159,7 @@ export function FunnelResults({ campaignSlug }: { campaignSlug: string }) {
         <h2 className="font-display text-base font-bold text-volt-950">Resultados por funil</h2>
         <p className="text-13 text-slate-600">
           Cliques e entradas continuam sendo da campanha inteira: o link do funil é o mesmo da campanha, então
-          não dá pra saber de qual mensagem veio cada clique. Um traço quer dizer que o roteiro não tem oferta
-          relâmpago, logo não há pedido nem venda pra contar.
+          não dá pra saber de qual mensagem veio cada clique.
         </p>
       </div>
       {funis.map((funil) => (
