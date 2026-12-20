@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
-import { claimReminder, claimWaitingRun, countRunsStartedSince, createRun, getRunBySourceId, getRunResumedBy, getWaitingRun, hasRecentRun, listDueReminders, listRunSteps, retakeStalledRun, listRuns, purgeOldRuns, recordStep, stopActiveRuns, stopWaitingRunsOfPerson, updateRun } from "./ig-runs";
+import { claimReminder, claimWaitingRun, countRunsStartedSince, createRun, flowNumbers, getRunBySourceId, getRunResumedBy, getWaitingRun, hasRecentRun, listDueReminders, listRunSteps, retakeStalledRun, listRuns, purgeOldRuns, recordStep, stopActiveRuns, stopWaitingRunsOfPerson, updateRun } from "./ig-runs";
 
 type Pedido = { metodo: string; url: URL; prefer: string; corpo: unknown };
 const pedidos: Pedido[] = [];
@@ -155,4 +155,15 @@ test("reivindicar o lembrete filtra a loja, o bloco e o vencimento; só o envio 
   assert.deepEqual(pedidos[1].corpo, { remind_at: null });
   await claimReminder(alvo, { enviar: false, voltaEm: "2026-10-06T12:15:00Z" });
   assert.deepEqual(pedidos[2].corpo, { remind_at: "2026-10-06T12:15:00Z" }, "adiado vai para trás na fila e não conta como lembrado");
+});
+
+test("números do fluxo: a conta é do banco, com a loja e o fluxo; erro do banco sobe", async () => {
+  pedidos.length = 0;
+  const corpo = { chamaram: 1, terminaram: 1, pararam: 0, andando: 0, interrompidos: 0, blocos: {}, saidas: {} };
+  proxima = { status: 200, body: corpo };
+  assert.deepEqual(await flowNumbers("loja-a", "f1", "2026-11-19T00:00:00Z"), corpo);
+  assert.equal(pedidos[0].url.pathname, "/rest/v1/rpc/ig_flow_numbers");
+  assert.deepEqual(pedidos[0].corpo, { p_tenant: "loja-a", p_flow: "f1", p_since: "2026-11-19T00:00:00Z" });
+  proxima = { status: 500, body: { code: "XX000", message: "caiu", details: null, hint: null } };
+  await assert.rejects(() => flowNumbers("loja-a", "f1", "2026-11-19T00:00:00Z"), /caiu/);
 });

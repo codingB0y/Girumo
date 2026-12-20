@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { Numeros } from "@/lib/ig/numeros";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 export type RunStatus = "queued" | "active" | "done" | "stopped" | "failed";
@@ -215,6 +216,13 @@ export async function listRunSteps(tenantId: string, runId: string): Promise<Arr
   const { data, error } = await getSupabaseAdmin().from("ig_run_steps").select("node_id, out").eq("tenant_id", tenantId).eq("run_id", runId).order("id", { ascending: true });
   if (error) throw new Error(error.message);
   return (data ?? []) as Array<{ node_id: string; out: string }>;
+}
+
+/** Quantos passaram por cada bloco e saída, dos atendimentos começados desde `sinceIso` (migração 20261219120000). */
+export async function flowNumbers(tenantId: string, flowId: string, sinceIso: string): Promise<Omit<Numeros, "dias">> {
+  const { data, error } = await getSupabaseAdmin().rpc("ig_flow_numbers", { p_tenant: tenantId, p_flow: flowId, p_since: sinceIso });
+  if (error) throw new Error(error.message);
+  return data as Omit<Numeros, "dias">;
 }
 
 /** Teto por conta (a Meta permite 750 respostas privadas por hora). */
