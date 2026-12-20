@@ -687,3 +687,5 @@ apps/web/supabase/migrations/20261215120000_chat_sessions_gads_sent_at.sql
 apps/web/supabase/migrations/20261215120000_ig_lembrete_sem_resposta.sql
 # 19/12: números por bloco dos fluxos do Instagram: função ig_flow_numbers (só leitura; entra na baseline).
 apps/web/supabase/migrations/20261219120000_ig_flow_numbers.sql
+# 20/12: conexão OAuth da loja com o Google Ads (PR A): googleads_connections e googleads_oauth_states, só service_role.
+apps/web/supabase/migrations/20261220120000_googleads_conexao.sql
