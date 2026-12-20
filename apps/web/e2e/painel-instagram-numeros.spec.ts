@@ -32,7 +32,7 @@ test.describe("Fluxos do Instagram: números por pergunta", () => {
         const dias = new URL(rota.request().url()).searchParams.get("dias") ?? "";
         pedidos.push(dias);
         const vazio = { dias: Number(dias), chamaram: 0, terminaram: 0, pararam: 0, andando: 0, interrompidos: 0, blocos: {}, saidas: {} };
-        const cheio = { ...vazio, chamaram: 56, terminaram: 20, pararam: 34, andando: 2, blocos: { pergunta: { chegaram: 56, pararam: 21, andando: 2 } }, saidas: { "pergunta:v0": 14 } };
+        const cheio = { ...vazio, chamaram: 56, terminaram: 20, pararam: 34, andando: 2, clicaram: 9, blocos: { pergunta: { chegaram: 56, pararam: 21, andando: 2, clicaram: 9 }, convite: { chegaram: 14, pararam: 0, andando: 0, clicaram: 9 } }, saidas: { "pergunta:v0": 14 } };
         await rota.fulfill({ json: dias === "7" ? vazio : cheio });
       });
       await page.reload({ waitUntil: "domcontentloaded" });
@@ -40,7 +40,9 @@ test.describe("Fluxos do Instagram: números por pergunta", () => {
       const faixa = page.getByRole("region", { name: "Números do fluxo" });
       await expect(faixa).toContainText("56 chamaram");
       await expect(faixa).toContainText("34 pararam no meio");
-      await expect(page.getByText("56 chegaram · 21 não responderam · 2 ainda respondendo")).toBeVisible();
+      await expect(faixa).toContainText("9 clicaram no link do grupo");
+      await expect(page.getByText("56 chegaram · 21 não responderam · 2 ainda respondendo", { exact: true })).toBeVisible();
+      await expect(page.getByText("14 chegaram · desses, 9 clicaram no link do grupo")).toBeVisible();
       await expect(page.getByRole("list", { name: "Por onde saíram" }).first()).toContainText("14 · 25%");
 
       await page.getByRole("button", { name: "Mapa", exact: true }).click();
