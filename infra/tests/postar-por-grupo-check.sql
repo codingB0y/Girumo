@@ -591,38 +591,7 @@ begin
   end if;
 end $$;
 
--- 8) Oferta Relâmpago agendada com regra: abre nos JIDs que o run enfileirou, nem um a mais.
-do $$
-declare
-  v_a constant uuid := 'c0c0c0c0-0000-4000-8000-00000000000a';
-  v_camp constant uuid := 'c0c0c0c0-0000-4000-8000-0000000000c1';
-  v_bc constant uuid := 'c0c0c0c0-0000-4000-8000-0000000000d9';
-  v_fo constant uuid := 'c0c0c0c0-0000-4000-8000-0000000000f1';
-  v_oferta text;
-  v_cmds text;
-begin
-  perform pg_temp.postar_fixture();
-
-  insert into public.broadcasts (id, tenant_id, campaign_group_id, name, message, target_rule)
-  values (v_bc, v_a, v_camp, 'Relâmpago', 'Comente EU QUERO', 'menos_enchendo');
-  insert into public.flash_offers (id, tenant_id, name, slots, broadcast_id)
-  values (v_fo, v_a, 'Relâmpago', 3, v_bc);
-  insert into public.schedules (tenant_id, broadcast_id, name, scheduled_at)
-  values (v_a, v_bc, 'Relâmpago', now());
-
-  perform app.promote_due_schedules(1000);
-
-  if (select status from public.flash_offers where tenant_id = v_a and id = v_fo) is distinct from 'open' then
-    raise exception 'FALHOU oferta: não abriu';
-  end if;
-  select string_agg(g.whatsapp_group_id, ',' order by g.whatsapp_group_id) into v_oferta
-  from public.flash_offer_groups g
-  where g.tenant_id = v_a and g.offer_id = v_fo;
-  v_cmds := pg_temp.jids_do_run(v_a, v_bc);
-  if v_oferta is distinct from v_cmds or v_oferta is distinct from 'pg-b@g.us,pg-c@g.us,pg-f@g.us' then
-    raise exception 'FALHOU oferta: escuta % e a mensagem foi para %', v_oferta, v_cmds;
-  end if;
-end $$;
+-- 8) (saiu em 20/12/2026 com a Oferta Relâmpago: abria a oferta nos JIDs do run.)
 
 -- 9) Aviso ao lotar (D10): uma vez por grupo, só quem lotou depois de ligar, envio só para admin,
 --    só da mesma loja; reabrir e lotar de novo não repete. Todo grupo que "recebe" aqui lotou agora
