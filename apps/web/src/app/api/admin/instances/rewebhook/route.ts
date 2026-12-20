@@ -11,8 +11,8 @@ export const dynamic = "force-dynamic";
  *
  * `setWebhook` só era chamado na criação, então acrescentar um evento à
  * constante não alcançava instância antiga: ela seguia assinada na lista do dia
- * em que foi criada. Sem isto, `messages.upsert` nunca chega e a Oferta
- * Relâmpago fica muda parecendo bug de código.
+ * em que foi criada. Sem isto, um evento novo na lista nunca chega e o que
+ * depende dele fica mudo parecendo bug de código.
  */
 export async function POST(req: Request) {
   let ctx;

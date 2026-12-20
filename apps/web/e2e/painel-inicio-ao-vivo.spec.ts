@@ -36,8 +36,6 @@ test.describe("Início ao vivo", () => {
     await expect(page.getByTestId("inicio-mapa").getByRole("heading", { name: "Mapa dos grupos" })).toBeVisible();
     await expect(page.getByTestId("inicio-entradas").getByRole("heading", { name: "Entradas e saídas" })).toBeVisible();
     await expect(page.getByTestId("inicio-postando").getByRole("heading", { name: "Postando agora" })).toBeVisible();
-    // O tenant de QA não tem oferta aberta: a coluna aparece no estado quieto.
-    await expect(page.getByTestId("inicio-relampago").getByRole("heading", { name: "Relâmpago" })).toBeVisible();
   });
 
   test("nenhum botão ou link em Acid (regra 10)", async ({ page }) => {
@@ -46,15 +44,15 @@ test.describe("Início ao vivo", () => {
     await expect(page.locator('button[class*="bg-acid"], a[class*="bg-acid"]')).toHaveCount(0);
   });
 
-  test("a partir de 1400 px a Relâmpago fica na terceira coluna, mesmo quieta", async ({ page }) => {
+  test("a partir de 1280 px o Postando fica numa coluna à esquerda do mapa", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/painel", { waitUntil: "load" });
     await expect(page.getByTestId("inicio-ao-vivo")).toBeVisible({ timeout: 30_000 });
-    const relampago = await page.getByTestId("inicio-relampago").boundingBox();
+    const postando = await page.getByTestId("inicio-postando").boundingBox();
     const mapa = await page.getByTestId("inicio-mapa").boundingBox();
-    expect(relampago).not.toBeNull();
+    expect(postando).not.toBeNull();
     expect(mapa).not.toBeNull();
-    expect(relampago!.x).toBeGreaterThan(mapa!.x + mapa!.width - 1);
+    expect(mapa!.x).toBeGreaterThan(postando!.x + postando!.width - 1);
   });
 
   test("no celular não há rolagem para o lado", async ({ page }) => {
@@ -62,7 +60,7 @@ test.describe("Início ao vivo", () => {
     await page.goto("/painel", { waitUntil: "load" });
     // Qual aba abre primeiro depende da loja: não esperar um painel específico.
     await expect(page.getByTestId("inicio-ao-vivo")).toBeVisible({ timeout: 30_000 });
-    for (const nome of [/Relâmpago/, /Postando/, /Grupos/]) {
+    for (const nome of [/Postando/, /Grupos/]) {
       await page.getByRole("tablist", { name: "Seções da tela ao vivo" }).getByRole("tab", { name: nome }).click();
       const sobra = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       expect(sobra).toBeLessThanOrEqual(0);
@@ -111,10 +109,7 @@ test.describe("Início ao vivo no celular", () => {
     await abas.getByRole("tab", { name: /Postando/ }).click();
     await expect(page.getByTestId("inicio-postando")).toBeVisible();
     await expect(page.getByTestId("inicio-mapa")).toBeHidden();
-    await abas.getByRole("tab", { name: /Relâmpago/ }).click();
-    await expect(page.getByTestId("inicio-relampago")).toBeVisible();
-    await expect(page.getByTestId("inicio-postando")).toBeHidden();
-    for (const nome of [/Relâmpago/, /Postando/, /Grupos/]) {
+    for (const nome of [/Postando/, /Grupos/]) {
       await abas.getByRole("tab", { name: nome }).click();
       const sobra = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       expect(sobra).toBeLessThanOrEqual(0);
@@ -162,15 +157,15 @@ test.describe("Início ao vivo no celular", () => {
   });
 
   test("setas do teclado movem a seleção entre as abas", async ({ page }) => {
-    await page.goto("/painel?aba=relampago", { waitUntil: "load" });
+    await page.goto("/painel?aba=postando", { waitUntil: "load" });
     await expect(page.getByTestId("inicio-ao-vivo")).toBeVisible({ timeout: 30_000 });
     const abas = page.getByRole("tablist", { name: "Seções da tela ao vivo" });
     await abas.getByRole("tab", { selected: true }).focus();
     await page.keyboard.press("ArrowRight");
-    await expect(abas.getByRole("tab", { name: /Postando/ })).toHaveAttribute("aria-selected", "true");
-    await expect(abas.getByRole("tab", { name: /Postando/ })).toBeFocused();
-    await page.keyboard.press("End");
     await expect(abas.getByRole("tab", { name: /Grupos/ })).toHaveAttribute("aria-selected", "true");
+    await expect(abas.getByRole("tab", { name: /Grupos/ })).toBeFocused();
+    await page.keyboard.press("Home");
+    await expect(abas.getByRole("tab", { name: /Postando/ })).toHaveAttribute("aria-selected", "true");
   });
 
   test("?aba= vale ao abrir; valor inválido cai na aba inicial", async ({ page }) => {
@@ -179,7 +174,7 @@ test.describe("Início ao vivo no celular", () => {
     await expect(page.getByTestId("inicio-mapa")).toBeHidden();
     await page.goto("/painel?aba=x", { waitUntil: "load" });
     await expect(page.getByTestId("inicio-ao-vivo")).toBeVisible({ timeout: 30_000 });
-    // Cai na regra da aba inicial: exatamente uma aba selecionada, e é uma das três.
+    // Cai na regra da aba inicial: exatamente uma aba selecionada, e é uma das duas.
     await expect(page.getByRole("tablist", { name: "Seções da tela ao vivo" }).getByRole("tab", { selected: true })).toHaveCount(1);
   });
 });
@@ -187,13 +182,12 @@ test.describe("Início ao vivo no celular", () => {
 test.describe("Início ao vivo a partir de 768 px", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("sem abas: as três seções ficam visíveis ao mesmo tempo", async ({ page }) => {
+  test("sem abas: as duas seções ficam visíveis ao mesmo tempo", async ({ page }) => {
     await page.goto("/painel", { waitUntil: "load" });
     await expect(page.getByTestId("inicio-ao-vivo")).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole("tablist", { name: "Seções da tela ao vivo" })).toBeHidden();
     await expect(page.getByTestId("inicio-mapa")).toBeVisible();
     await expect(page.getByTestId("inicio-postando")).toBeVisible();
-    await expect(page.getByTestId("inicio-relampago")).toBeVisible();
   });
 
   test("o mapa G2: células de 40 px sem percentual, texto de 13 px, filtros com contagem e o atalho Todos os grupos", async ({ page }) => {
@@ -257,18 +251,14 @@ test.describe("Início ao vivo a partir de 768 px", () => {
     await recarga;
   });
 
-  test("Postando e Relâmpago G2: link para Disparos, sem grade por grupo, placar sem Atendidas e nada abaixo de 13 px", async ({ page }) => {
+  test("Postando G2: link para Disparos, sem grade por grupo e nada abaixo de 13 px", async ({ page }) => {
     await page.goto("/painel", { waitUntil: "load" });
     await expect(page.getByTestId("inicio-ao-vivo")).toBeVisible({ timeout: 30_000 });
     const postando = page.getByTestId("inicio-postando");
-    const relampago = page.getByTestId("inicio-relampago");
     await expect(postando.getByRole("link", { name: "Ver em Disparos" })).toHaveAttribute("href", "/painel/disparos");
     // A grade de 40 células saiu (decisão 8): nenhuma célula por grupo, com ou sem post saindo.
     await expect(postando.locator('[title*=": entregue"], [title*=": na fila"], [title*=": postando"]')).toHaveCount(0);
-    // O placar é Pediram · Vendeu · Esperando (decisão 9); com ou sem oferta, "Atendidas" não existe mais.
-    await expect(relampago.getByText("Atendidas")).toHaveCount(0);
     expect(await textosAbaixoDe13px(postando)).toEqual([]);
-    expect(await textosAbaixoDe13px(relampago)).toEqual([]);
   });
 });
 

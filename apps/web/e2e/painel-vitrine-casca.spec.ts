@@ -115,8 +115,8 @@ test.describe("casca desktop G2: barra volt em cima", () => {
     for (const nome of ["Início", "Campanhas", "Disparos", "Grupos", "Contatos"]) {
       await expect(modulos.getByRole("link", { name: nome, exact: true })).toBeVisible();
     }
-    // Com oferta aberta o nome acessível vira "Relâmpago oferta no ar": casa pelo começo.
-    await expect(modulos.getByRole("link", { name: /^Relâmpago/ })).toBeVisible();
+    // O módulo saiu em 20/12/2026: a barra não pode voltar a mostrá-lo.
+    await expect(modulos.getByRole("link", { name: /^Relâmpago/ })).toHaveCount(0);
     await expect(modulos.getByRole("link", { name: "Início", exact: true })).toHaveAttribute("aria-current", "page");
     await expect(barra.getByRole("link", { name: /· seu número$/ })).toBeVisible();
     await expect(barra.getByTestId("painel-postar-barra")).toBeVisible();
@@ -155,13 +155,12 @@ test.describe("casca desktop G2: barra volt em cima", () => {
     await expect(page.getByTestId("painel-postar-barra")).toHaveCount(0);
   });
 
-  test("Inicio ao vivo no desktop: faixa, mapa, postando e relampago no lugar", async ({ page }) => {
+  test("Inicio ao vivo no desktop: faixa, mapa e postando no lugar", async ({ page }) => {
     await page.goto("/painel", { waitUntil: "load" });
     await expect(page.getByTestId("painel-skeleton")).toHaveCount(0, { timeout: 30_000 });
     await expect(page.getByTestId("inicio-faixa")).toBeVisible();
     await expect(page.getByTestId("inicio-mapa")).toBeVisible();
     await expect(page.getByTestId("inicio-postando")).toBeVisible();
-    await expect(page.getByTestId("inicio-relampago")).toBeVisible();
     // Sem fundo Acid alem do chip AO VIVO/LOTOU: nenhum botao Acid em classe Tailwind na tela.
     const acidButtons = await page.locator('button[class*="bg-acid"], a[class*="bg-acid"]').count();
     expect(acidButtons).toBe(0);

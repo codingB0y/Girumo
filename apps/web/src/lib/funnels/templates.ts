@@ -8,7 +8,7 @@
  * schedule da sub-aba Agendar.
  */
 
-export type FunnelStepKind = "texto" | "midia" | "link" | "relampago";
+export type FunnelStepKind = "texto" | "midia" | "link";
 export type FunnelField = "peça" | "preço" | "grade" | "quantidade" | "link da live";
 
 /** Chaves que não são campo da etapa. */
@@ -85,8 +85,8 @@ export const FUNNEL_TEMPLATES: readonly FunnelTemplate[] = [
     steps: [
       {
         id: "grade-de-hoje", label: "Grade de hoje", at: { days: 0, time: "06:00" }, followsOpening: true,
-        kind: "relampago", fields: CAMPOS_GRADE, mentionAll: true, wantsMedia: true,
-        copy: "Bom dia! Grade de hoje da {loja}: {peça} por {preço} no atacado, grade {grade}. Só {quantidade} peças. Quer? Manda *EU QUERO* aqui no grupo que eu separo a sua.",
+        kind: "midia", fields: CAMPOS_GRADE, mentionAll: true, wantsMedia: true,
+        copy: "Bom dia! Grade de hoje da {loja}: {peça} por {preço} no atacado, grade {grade}. Só {quantidade} peças, corre que acaba rápido.",
       },
       {
         id: "vagas-de-hoje", label: "Vagas de hoje", at: { days: 0, time: "06:12" }, followsOpening: true,
@@ -96,7 +96,7 @@ export const FUNNEL_TEMPLATES: readonly FunnelTemplate[] = [
       {
         id: "ultimas-da-grade", label: "Últimas da grade", at: { days: 0, time: "12:00" },
         kind: "texto", fields: [], mentionAll: false, wantsMedia: false,
-        copy: "Sobrou pouca coisa da grade de hoje. Quem mandou EU QUERO já está na fila; quem ficou de fora ainda pega o que restou por aqui.",
+        copy: "Sobrou pouca coisa da grade de hoje. Quem ficou de fora ainda pega o que restou por aqui.",
       },
     ],
   },
@@ -119,8 +119,8 @@ export const FUNNEL_TEMPLATES: readonly FunnelTemplate[] = [
       },
       {
         id: "abriu-dia-1", label: "Abriu · dia 1", at: { days: 0, time: "06:00" }, followsOpening: true,
-        kind: "relampago", fields: CAMPOS_GRADE, mentionAll: true, wantsMedia: true,
-        copy: "Abriu! Dia 1 do evento da {loja}: {peça} por {preço}, grade {grade}, {quantidade} peças. Manda *EU QUERO* que eu separo na ordem.",
+        kind: "midia", fields: CAMPOS_GRADE, mentionAll: true, wantsMedia: true,
+        copy: "Abriu! Dia 1 do evento da {loja}: {peça} por {preço}, grade {grade}, {quantidade} peças. Corre que acaba.",
       },
       {
         id: "ainda-da-tempo", label: "Ainda dá tempo", at: { days: 0, time: "12:00" },
@@ -129,8 +129,8 @@ export const FUNNEL_TEMPLATES: readonly FunnelTemplate[] = [
       },
       {
         id: "abriu-dia-2", label: "Abriu · dia 2", at: { days: 1, time: "06:00" }, followsOpening: true,
-        kind: "relampago", fields: CAMPOS_GRADE, mentionAll: true, wantsMedia: true,
-        copy: "Dia 2! Nova grade da {loja}: {peça} por {preço}, grade {grade}, {quantidade} peças. Manda *EU QUERO*.",
+        kind: "midia", fields: CAMPOS_GRADE, mentionAll: true, wantsMedia: true,
+        copy: "Dia 2! Nova grade da {loja}: {peça} por {preço}, grade {grade}, {quantidade} peças.",
       },
       {
         id: "ultima-chamada", label: "Última chamada", at: { days: 1, time: "18:00" },
@@ -147,7 +147,7 @@ export const FUNNEL_TEMPLATES: readonly FunnelTemplate[] = [
   {
     id: "live",
     label: "Lançamento de live",
-    description: "Prévia na véspera, chamada 15 minutos antes, grade relâmpago depois da live e sobras no dia seguinte.",
+    description: "Prévia na véspera, chamada 15 minutos antes, a grade depois da live e sobras no dia seguinte.",
     anchorLabel: "Dia e hora da live",
     anchorNeedsTime: true,
     steps: [
@@ -163,8 +163,8 @@ export const FUNNEL_TEMPLATES: readonly FunnelTemplate[] = [
       },
       {
         id: "grade-da-live", label: "Grade da live", at: { days: 0, minutes: 90 },
-        kind: "relampago", fields: CAMPOS_GRADE, mentionAll: false, wantsMedia: true,
-        copy: "Grade da live liberada: {peça} {preço}, {grade}. Só {quantidade} peças. Manda *EU QUERO* aqui que eu separo a sua.",
+        kind: "midia", fields: CAMPOS_GRADE, mentionAll: false, wantsMedia: true,
+        copy: "Grade da live liberada: {peça} {preço}, {grade}. Só {quantidade} peças, corre que acaba.",
       },
       {
         id: "sobras-da-live", label: "Sobras da live", at: { days: 1, time: "10:00" },
@@ -194,12 +194,12 @@ export const FUNNEL_TEMPLATES: readonly FunnelTemplate[] = [
       {
         id: "vespera", label: "Véspera", at: { days: -1, time: "19:00" },
         kind: "texto", fields: [], mentionAll: true, wantsMedia: false,
-        copy: "Amanhã {abertura}. A grade sai aqui no grupo primeiro; quem mandar EU QUERO cedo pega.",
+        copy: "Amanhã {abertura}. A grade sai aqui no grupo primeiro; quem chegar cedo pega.",
       },
       {
         id: "abriu", label: "Abriu", at: { days: 0, time: "06:00" }, followsOpening: true,
-        kind: "relampago", fields: CAMPOS_GRADE, mentionAll: true, wantsMedia: true,
-        copy: "Abriu a Black do atacado da {loja}! {peça} por {preço}, grade {grade}, {quantidade} peças. Manda *EU QUERO* que eu separo na ordem.",
+        kind: "midia", fields: CAMPOS_GRADE, mentionAll: true, wantsMedia: true,
+        copy: "Abriu a Black do atacado da {loja}! {peça} por {preço}, grade {grade}, {quantidade} peças. Corre que acaba.",
       },
       {
         id: "reforco", label: "Reforço", at: { days: 0, time: "12:00" },

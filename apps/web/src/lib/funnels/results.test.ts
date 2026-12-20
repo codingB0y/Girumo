@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { buildFunnelResults, type OfferTotals } from "./results";
+import { buildFunnelResults } from "./results";
 
 const linha = (
   id: string,
@@ -19,15 +19,6 @@ const linha = (
   dispatchedAt: extra.dispatchedAt,
 });
 
-const oferta: OfferTotals = {
-  broadcastId: "b3",
-  slots: 12,
-  pediram: 38,
-  atendidas: 12,
-  vendeu: 9,
-  desistiram: 3,
-};
-
 const live = buildFunnelResults(
   [
     linha("b3", "r1", "2026-09-21T17:12:19Z", { status: "sent", sent: 13, body: "Grade da live liberada\nsegunda linha" }),
@@ -36,7 +27,6 @@ const live = buildFunnelResults(
     linha("b4", "r1", "2026-09-21T17:12:20Z", { status: "sent", sent: 11 }),
     linha("b2", "r1", "2026-09-21T17:12:18Z", { status: "sent", sent: 13 }),
   ],
-  [oferta],
 );
 
 assert.equal(live.length, 1, "mensagem fora de funil nao vira funil");
@@ -52,10 +42,6 @@ assert.deepEqual(r.steps.map((s) => s.label), [
 ]);
 // So a 1a linha do texto entra na lista.
 assert.equal(r.steps[2].body, "Grade da live liberada");
-// A oferta fica na etapa dela e tambem no topo do funil.
-assert.equal(r.steps[2].offer?.pediram, 38);
-assert.equal(r.steps[0].offer, undefined);
-assert.equal(r.offer?.vendeu, 9);
 assert.equal(r.enviadas, 4);
 assert.equal(r.gruposEntregues, 50);
 assert.equal(r.gruposAlvo, 52);

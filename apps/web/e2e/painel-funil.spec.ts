@@ -9,14 +9,12 @@ import { exigeCredenciais } from "./sessao-helpers";
  * - e onde houver sessão viva, um POST real poria mensagem na fila de um
  *   número de verdade (mesma razão de painel-vitrine-disparos.spec.ts).
  *
- * O que se cobra é o CONTRATO na fronteira de rede: ordem mensagem→oferta, um
- * funnelRunId só, a oferta ligada ao broadcast da 3ª mensagem, e a Agenda
- * mostrando o chip do funil. O lado banco (rascunho aberto pela
- * promote_due_schedules) foi provado por SQL nos dois bancos no PR #304.
+ * O que se cobra é o CONTRATO na fronteira de rede: uma mensagem por etapa, em
+ * ordem, um funnelRunId só, e a Agenda mostrando o chip do funil.
  */
 
 type Campanha = { id: string; slug?: string; groupIds: string[] };
-type Chamada = { alvo: "mensagem" | "oferta"; body: Record<string, unknown> };
+type Chamada = { body: Record<string, unknown>; falhou: boolean };
 
 exigeCredenciais();
 
@@ -44,13 +42,12 @@ async function campanhaComGrupos(page: Page): Promise<Campanha> {
 
 /**
  * Intercepta toda escrita; o GET da Agenda devolve o que "foi criado".
- * `falharOferta`: o 1º POST de oferta devolve 400 (os seguintes, 201).
+ * `falharNa`: o N-ésimo POST de mensagem (contando de 1) devolve 400 uma vez.
  */
-async function simularServidor(page: Page, campanha: Campanha, opts: { falharOferta?: boolean } = {}) {
+async function simularServidor(page: Page, campanha: Campanha, opts: { falharNa?: number } = {}) {
   const chamadas: Chamada[] = [];
   const agenda: Record<string, unknown>[] = [];
   let n = 0;
-  let ofertaFalhou = false;
 
   // Codificado como o confirmFunnel codifica: um slug que o escape altere não
   // pode escapar do mock e escrever de verdade.
@@ -59,7 +56,11 @@ async function simularServidor(page: Page, campanha: Campanha, opts: { falharOfe
     if (req.method() === "GET") return rota.fulfill({ json: agenda });
     if (req.method() !== "POST") return rota.continue();
     const body = req.postDataJSON() as Record<string, unknown>;
-    chamadas.push({ alvo: "mensagem", body });
+    if (opts.falharNa === chamadas.length + 1 && !chamadas.some((c) => c.falhou)) {
+      chamadas.push({ body, falhou: true });
+      return rota.fulfill({ status: 400, json: { error: "grupo indisponível" } });
+    }
+    chamadas.push({ body, falhou: false });
     n += 1;
     const view = {
       id: `00000000-0000-4000-8000-0000000f00${String(n).padStart(2, "0")}`,
@@ -80,16 +81,6 @@ async function simularServidor(page: Page, campanha: Campanha, opts: { falharOfe
     };
     agenda.push(view);
     return rota.fulfill({ status: 201, json: view });
-  });
-
-  await page.route("**/api/relampago/offers", async (rota) => {
-    if (rota.request().method() !== "POST") return rota.continue();
-    chamadas.push({ alvo: "oferta", body: rota.request().postDataJSON() as Record<string, unknown> });
-    if (opts.falharOferta && !ofertaFalhou) {
-      ofertaFalhou = true;
-      return rota.fulfill({ status: 400, json: { error: "grupo ocupado com outra oferta" } });
-    }
-    return rota.fulfill({ status: 201, json: { offer: { id: "oferta-e2e", status: "draft" } } });
   });
 
   await page.route("**/api/settings", async (rota) => {
@@ -134,7 +125,7 @@ async function preencherLinkDaLive(page: Page) {
   await entra.getByLabel("link da live", { exact: true }).fill("https://instagram.com/lojae2e/live");
 }
 
-test("Live: 4 mensagens em série, oferta ligada à 3ª, chip na Agenda", async ({ page }) => {
+test("Live: 4 mensagens em série, um funnelRunId, chip na Agenda", async ({ page }) => {
   const campanha = await campanhaComGrupos(page);
   const { chamadas } = await simularServidor(page, campanha);
   await abrirFunilDaLive(page, campanha.slug as string);
@@ -154,8 +145,8 @@ test("Live: 4 mensagens em série, oferta ligada à 3ª, chip na Agenda", async 
   await expect(page.getByRole("button", { name: SUBABA_AGENDA })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("button", { name: SUBABA_FUNIL })).toHaveAttribute("aria-pressed", "false");
 
-  expect(chamadas.map((c) => c.alvo)).toEqual(["mensagem", "mensagem", "mensagem", "oferta", "mensagem"]);
-  const mensagens = chamadas.filter((c) => c.alvo === "mensagem").map((c) => c.body);
+  expect(chamadas).toHaveLength(4);
+  const mensagens = chamadas.map((c) => c.body);
   const runIds = new Set(mensagens.map((m) => m.funnelRunId));
   expect(runIds.size).toBe(1);
   expect(String([...runIds][0])).toMatch(UUID);
@@ -169,10 +160,6 @@ test("Live: 4 mensagens em série, oferta ligada à 3ª, chip na Agenda", async 
     expect(m.destino).toEqual({ regra: "menos_enchendo" });
     expect(m).not.toHaveProperty("groupIds");
   }
-  const oferta = chamadas[3].body;
-  expect(oferta.broadcastId).toBe("00000000-0000-4000-8000-0000000f0003");
-  expect(oferta.slots).toBe(120);
-  expect(oferta.keyword).toBe("eu quero");
 });
 
 test("sem 'Sua loja' o botão não agenda e diz o que falta", async ({ page }) => {
@@ -256,9 +243,10 @@ test("prova visual: sub-aba Funil em 1280 e 390 sem erro de console", async ({ p
   expect(erros).toEqual([]);
 });
 
-test("falha na oferta sobrevive à ida até a Agenda e a retomada não duplica mensagem", async ({ page }) => {
+test("falha numa mensagem sobrevive à ida até a Agenda e a retomada não duplica mensagem", async ({ page }) => {
   const campanha = await campanhaComGrupos(page);
-  const { chamadas } = await simularServidor(page, campanha, { falharOferta: true });
+  // A 3ª mensagem da Live ("Grade da live") falha uma vez.
+  const { chamadas } = await simularServidor(page, campanha, { falharNa: 3 });
   await abrirFunilDaLive(page, campanha.slug as string);
   await preencherPrevia(page);
   await preencherLinkDaLive(page);
@@ -266,7 +254,7 @@ test("falha na oferta sobrevive à ida até a Agenda e a retomada não duplica m
   await page.getByRole("button", { name: /^Agendar 4 mensagens/ }).click();
   const relatorio = page.getByRole("alert").filter({ hasText: "Parou em “Grade da live”" });
   await expect(relatorio).toBeVisible();
-  expect(chamadas.map((c) => c.alvo)).toEqual(["mensagem", "mensagem", "mensagem", "oferta"]);
+  expect(chamadas.map((c) => c.falhou)).toEqual([false, false, true]);
 
   // O relatório manda conferir a Agenda; ida e volta não pode zerar o funil.
   await page.getByRole("button", { name: SUBABA_AGENDA }).click();
@@ -274,15 +262,13 @@ test("falha na oferta sobrevive à ida até a Agenda e a retomada não duplica m
   await page.getByRole("button", { name: SUBABA_FUNIL }).click();
   await expect(relatorio).toBeVisible();
 
-  // Sobram a oferta da 3ª e a mensagem da 4ª: nada das três já agendadas volta.
+  // Sobram a 3ª e a 4ª: nada das duas já agendadas volta.
   const antes = chamadas.length;
   await page.getByRole("button", { name: /^Agendar 2 mensagens/ }).click();
   await expect(page.getByText("Lançamento de live · 4/4")).toBeVisible();
 
-  const retomada = chamadas.slice(antes);
-  expect(retomada.map((c) => c.alvo)).toEqual(["oferta", "mensagem"]);
-  expect(retomada[0].body.broadcastId).toBe("00000000-0000-4000-8000-0000000f0003");
-  const mensagens = chamadas.filter((c) => c.alvo === "mensagem").map((c) => c.body);
+  expect(chamadas.slice(antes)).toHaveLength(2);
+  const mensagens = chamadas.filter((c) => !c.falhou).map((c) => c.body);
   expect(mensagens).toHaveLength(4);
   expect(new Set(mensagens.map((m) => m.scheduledAt)).size).toBe(4);
   expect(new Set(mensagens.map((m) => m.funnelRunId)).size).toBe(1);
@@ -323,11 +309,8 @@ test("Grade do dia repetida: um funil por dia, dia seguinte herda e troca só a 
   await page.getByRole("button", { name: /^Agendar 6 mensagens/ }).click();
   await expect(page.getByText("Grade do dia · 3/3")).toHaveCount(2);
 
-  expect(chamadas.map((c) => c.alvo)).toEqual([
-    "mensagem", "oferta", "mensagem", "mensagem",
-    "mensagem", "oferta", "mensagem", "mensagem",
-  ]);
-  const mensagens = chamadas.filter((c) => c.alvo === "mensagem").map((c) => c.body);
+  expect(chamadas).toHaveLength(6);
+  const mensagens = chamadas.map((c) => c.body);
   const runs = mensagens.map((m) => m.funnelRunId);
   expect(new Set(runs.slice(0, 3)).size).toBe(1);
   expect(new Set(runs.slice(3)).size).toBe(1);
@@ -335,9 +318,6 @@ test("Grade do dia repetida: um funil por dia, dia seguinte herda e troca só a 
   for (const m of mensagens) expect(m.recurrence).toBe("none");
   expect(String(mensagens[0].body)).toContain("body manga longa");
   expect(String(mensagens[3].body)).toContain("conjunto moletom");
-  // Cada dia abre a própria oferta, ligada à grade daquele dia.
-  expect(chamadas[1].body.broadcastId).toBe("00000000-0000-4000-8000-0000000f0001");
-  expect(chamadas[5].body.broadcastId).toBe("00000000-0000-4000-8000-0000000f0004");
 });
 
 test("hora por praça: Bom Retiro manda a grade às 08:00; outro horário depois das 11:00 trava", async ({ page }) => {
@@ -371,7 +351,6 @@ test("hora por praça: Bom Retiro manda a grade às 08:00; outro horário depois
   await expect(page.getByText("Grade do dia · 3/3")).toBeVisible();
 
   const horas = chamadas
-    .filter((c) => c.alvo === "mensagem")
     .map((c) => {
       const d = new Date(String(c.body.scheduledAt));
       return `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
@@ -407,7 +386,6 @@ test("hora editável por etapa: só o reforço muda de hora, e a mudança vai no
   await page.getByRole("button", { name: /^Agendar 3 mensagens/ }).click();
   await expect(page.getByText("Grade do dia · 3/3")).toBeVisible();
   const horas = chamadas
-    .filter((c) => c.alvo === "mensagem")
     .map((c) => {
       const d = new Date(String(c.body.scheduledAt));
       return `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;

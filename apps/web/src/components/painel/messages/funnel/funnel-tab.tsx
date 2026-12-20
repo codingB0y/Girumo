@@ -368,7 +368,6 @@ export function FunnelTab(props: FunnelTabProps) {
         mensagens={incluidas.length}
         grupos={props.groupCount}
         revendedoras={props.memberCount}
-        relampagos={incluidas.filter((p) => p.step.kind === "relampago").length}
       />
 
       <Secao numero="01" titulo="Roteiro">
@@ -560,11 +559,6 @@ export function FunnelTab(props: FunnelTabProps) {
             Parou em “{rotuloDe(failure.stepId)}”{varios ? ` de ${dayLabel(failure.day)}` : ""}.
           </p>
           <PlanLimitAlert message={failure.message} upgradeUrl={failure.upgradeUrl} />
-          {failure.stage === "oferta" && (
-            <p className="text-slate-600">
-              A mensagem desta etapa ficou agendada sem a oferta relâmpago. Tente de novo para criar a oferta, ou cancele a mensagem na Agenda.
-            </p>
-          )}
           {agendadas.length > 0 && (
             <p className="text-slate-600">Já agendadas (dá pra cancelar na Agenda): {agendadas.join(", ")}.</p>
           )}

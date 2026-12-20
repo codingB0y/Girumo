@@ -136,6 +136,10 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [
       { source: "/demo", destination: "/", permanent: true },
+      // A Oferta Relâmpago saiu do produto em 20/12/2026. Favorito antigo de
+      // /painel/relampago (e das ofertas /painel/relampago/<id>) volta ao Início
+      // em vez de cair num 404 dentro do painel. Temporário: o painel não é indexado.
+      { source: "/painel/relampago/:path*", destination: "/painel", permanent: false },
       // Separação de domínios: www é o site público, app é a aplicação. A lista
       // e o porquê moram em `src/lib/domain-redirects.ts`, que tem teste — este
       // arquivo importa @sentry/nextjs e não roda sob `tsx --test`.

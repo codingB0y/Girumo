@@ -30,13 +30,12 @@ test("vazio: convida a começar, sem seções", () => {
   assert.doesNotMatch(h, /Agendados/);
 });
 
-test("agendado mostra data, campanha, horários e Cancelar funil; enviado mostra EU QUERO e não cancela", () => {
+test("agendado mostra data, campanha, horários e Cancelar funil; enviado não cancela", () => {
   const overview: FunnelOverview = {
     agendados: [item("r1", "Kids")],
     enviados: [item("r2", "Bota", {
       pendentes: [], enviadas: 1,
       steps: [{ id: "x", index: 1, label: "Grade de hoje", body: "", at: new Date(2026, 8, 28, 8, 0).toISOString(), status: "sent", sent: 1, total: 1 }],
-      offer: { broadcastId: "x", slots: 40, pediram: 17, atendidas: 10, vendeu: 8, desistiram: 2 },
     })],
   };
   const h = html({ overview });
@@ -44,7 +43,7 @@ test("agendado mostra data, campanha, horários e Cancelar funil; enviado mostra
   assert.match(h, /30\/09/);
   assert.match(h, /08:00 grade de hoje/);
   assert.equal((h.match(/Cancelar funil/g) ?? []).length, 1);
-  assert.match(h, /<b[^>]*>17<\/b> EU QUERO/);
+  assert.doesNotMatch(h, /EU QUERO/);
   assert.doesNotMatch(h, /Nenhum funil ainda/);
 });
 
