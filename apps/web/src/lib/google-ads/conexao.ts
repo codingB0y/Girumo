@@ -155,11 +155,17 @@ export async function concluirRetorno(url: URL, cookie: string | null, deps: Dep
       return fim("erro");
     }
 
-    await deps.salvar(tenantId, {
-      refreshTokenEnc: selar(tokens.refreshToken, contextoDoRefreshGoogle(tenantId), chave),
-      email: emailDoIdToken(tokens.idToken, credenciais.clientId),
-      conectadaPor: userId,
-    });
+    try {
+      await deps.salvar(tenantId, {
+        refreshTokenEnc: selar(tokens.refreshToken, contextoDoRefreshGoogle(tenantId), chave),
+        email: emailDoIdToken(tokens.idToken, credenciais.clientId),
+        conectadaPor: userId,
+      });
+    } catch (e) {
+      // Não gravou: o token recém-emitido não pode ficar vivo na conta da pessoa.
+      await revogarSemLancar(deps, aRevogar);
+      throw e;
+    }
     return fim("conectado");
   } catch (e) {
     // Só o tipo do erro: a mensagem de store ou de fornecedor não é auditada contra vazamento.

@@ -286,6 +286,19 @@ test("conectado: salva com e-mail, refresh selado por loja e sem token aberto", 
   semSegredoNosLogs(e, [state]);
 });
 
+test("falha ao gravar: revoga o token recém-emitido, devolve erro e não vaza", async () => {
+  const m = montar({
+    salvar: async () => {
+      throw new Error("banco caiu refresh-aberto");
+    },
+  });
+  const { state } = await comecar(m.deps);
+  const r = await semVazar(m.e, () => concluirRetorno(retorno(`code=c&state=${state}`), state, m.deps));
+  assert.deepEqual(r, { motivo: "erro", flowId: FLOW });
+  assert.deepEqual(m.e.revogados, ["refresh-aberto"]);
+  semSegredoNosLogs(m.e, [state]);
+});
+
 test("id_token com aud errado: conecta sem e-mail (só exibição)", async () => {
   const m = montar({
     trocar: async () => ({ ...TOKENS, idToken: idToken({ iss: "https://accounts.google.com", aud: "outro", email: "pessoa@exemplo.com.br" }) }),

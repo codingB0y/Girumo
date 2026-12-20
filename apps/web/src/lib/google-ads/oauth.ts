@@ -130,7 +130,8 @@ const EMISSORES = new Set(["accounts.google.com", "https://accounts.google.com"]
 const FORMATO_EMAIL = /^[^\s@]{1,64}@[^\s@]{1,255}$/;
 
 /**
- * Só para exibir ("Conectado como"). Sem conferir assinatura: o token veio direto do endpoint de token, por TLS.
+ * Para exibir ("Conectado como") e para decidir se a conta de anúncios escolhida continua valendo na reconexão (o e-mail
+ * igual mantém). Sem conferir assinatura: o token veio direto do endpoint de token, por TLS.
  * Confere `aud` e `iss`; qualquer coisa fora do esperado devolve null.
  */
 export function emailDoIdToken(idToken: string | null | undefined, clientId: string): string | null {
