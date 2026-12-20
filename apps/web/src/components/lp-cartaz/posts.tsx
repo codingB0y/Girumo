@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import Image from "next/image";
-import { Calendar, ImageIcon, Megaphone, Repeat, Tag, Zap, type LucideIcon } from "lucide-react";
+import { Calendar, Clock, ImageIcon, Megaphone, Repeat, Tag, type LucideIcon } from "lucide-react";
 import {
   BOLHA_CARTAO,
   CARTAO,
@@ -78,26 +78,19 @@ export function CartazPosts() {
           Icone={Tag}
           texto={
             <ViewportText
-              mobile="Quem comenta primeiro leva, e a fila se organiza sozinha."
-              desktop="Bota-fora e queima de estoque: quem comenta primeiro leva, e a fila se organiza sozinha no grupo."
+              mobile="A oferta sai em todos os grupos na mesma hora."
+              desktop="Bota-fora e queima de estoque: a oferta sai em todos os grupos na mesma hora, e a última chamada já fica agendada."
             />
           }
-          rodape={{ Icone: Zap, texto: "Promoção relâmpago com fila" }}
+          rodape={{ Icone: Clock, texto: "Lembrete de última chamada agendado" }}
         >
           <div className={cn(FUNDO_WA, "flex flex-col gap-1.5 rounded-xl lg:gap-2")}>
             <Bubble me time="14:00" className={`${BOLHA_CARTAO} lg:text-[13.5px]`}>
-              <b>PROMOÇÃO RELÂMPAGO</b> · 20 peças do bota-fora. Quem comentar <b>EU QUERO</b> primeiro leva
+              <b>BOTA-FORA</b> · 20 peças com preço de queima, só hoje e só pra quem está no grupo
             </Bubble>
-            <ol aria-label="Fila de quem comentou primeiro" className="flex flex-wrap gap-1.5 text-xs font-extrabold leading-[normal] lg:text-[13px]">
-              {["Josiane", "Kelly", "Tatiane"].map((nome, indice) => (
-                <li
-                  key={nome}
-                  className={cn("rounded-full px-2.5 py-[5px]", indice === 0 ? "bg-volt-950 text-paper-0" : "bg-white")}
-                >
-                  {indice + 1}º {nome}
-                </li>
-              ))}
-            </ol>
+            <Bubble me time="18:00" className={`${BOLHA_CARTAO} lg:text-[13.5px]`}>
+              <b>ÚLTIMA CHAMADA</b> · o bota-fora acaba às 20h
+            </Bubble>
           </div>
         </PostCard>
       </div>
@@ -147,7 +140,7 @@ function PostCard({ etiqueta, Icone, acid = false, texto, rodape, children }: Po
 const LINHA_DO_TEMPO = [
   { quando: "3 dias antes", celular: "Vem aí", desktop: "Vem aí a coleção verão" },
   { quando: "Véspera", celular: "Amanhã, 8h", desktop: "Amanhã, 8h, abre tudo" },
-  { quando: "Hoje, 8h", celular: "ABRIU!", desktop: "ABRIU! Comenta EU QUERO" },
+  { quando: "Hoje, 8h", celular: "ABRIU!", desktop: "ABRIU! Pedido pelo link" },
 ] as const;
 
 function LaunchTimeline() {

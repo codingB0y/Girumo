@@ -8,7 +8,6 @@ import {
   UserPlus,
   Users,
   Video,
-  Zap,
   type LucideIcon,
 } from "lucide-react";
 import { FOTOS } from "@/components/lp-shared/lp-data";
@@ -26,7 +25,7 @@ import {
 import { cn } from "@/lib/utils";
 
 const RECURSOS: ReadonlyArray<{ icone: LucideIcon; titulo: string; texto: string }> = [
-  { icone: Zap, titulo: "Oferta relâmpago", texto: "Quem comenta primeiro leva. A fila se organiza sozinha." },
+  { icone: LinkIcon, titulo: "Página de captação", texto: "Uma página com a sua marca que leva direto pro grupo com vaga." },
   { icone: Calendar, titulo: "Semana agendada", texto: "Monta a sequência de posts uma vez e ela roda todo dia." },
   { icone: UserPlus, titulo: "Contatos de quem entrou", texto: "Cada pessoa que entra vira contato. E você vê quem saiu." },
   { icone: TrendingUp, titulo: "Relatório de vendas", texto: "Clique, entrada, pedido e valor, por grupo e por anúncio." },
@@ -70,8 +69,8 @@ function CartaoMensagem() {
                 className="object-cover object-[50%_28%]"
               />
             </span>
-            <b>CHEGOU HOJE</b> · 18 novidades<span className="hidden lg:inline"> pra pronta entrega</span>. Comenta
-            EU QUERO!
+            <b>CHEGOU HOJE</b> · 18 novidades<span className="hidden lg:inline"> pra pronta entrega</span>. Corre
+            que é por ordem de pedido!
           </Bubble>
         </div>
         <div className="flex flex-col gap-2.5 text-sm font-bold">

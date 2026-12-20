@@ -158,20 +158,6 @@ function ModelosInclinados() {
   );
 }
 
-/** A fila da relâmpago desenhada. Ilustração: o título do cartão já diz o que ela mostra. */
-function FilaEuQuero() {
-  return (
-    <ol aria-hidden className="absolute inset-x-[22px] top-[122px] grid gap-2.5 lg:left-auto lg:right-10 lg:top-24 lg:w-[270px]">
-      {["1º", "2º", "3º", "4º"].map((posicao, i) => (
-        <li key={posicao} className={cn("flex items-center gap-3 rounded-[14px] bg-[#F2F4F6] px-3.5 py-2.5", i === 3 && "opacity-50")}>
-          <b className="grid size-9 place-items-center rounded-full bg-acid-500 font-brand text-[13px] font-extrabold">{posicao}</b>
-          <span className="text-[15px] font-bold">EU QUERO</span>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
 function GradeDiaADia() {
   return (
     <>
@@ -217,8 +203,8 @@ function GradeVendas() {
         </div>
       </article>
       <div className={DUPLA}>
-        <CartaoPequeno titulo="Oferta relâmpago: quem comenta EU QUERO primeiro leva">
-          <FilaEuQuero />
+        <CartaoPequeno titulo="Cada post do dia e em quantos grupos ele saiu">
+          <Celular img={IMG.hojeCelular} alt="Hoje na campanha: os posts do dia, cada um entregue em 36 de 36 grupos" sizes="(min-width: 1024px) 180px, 150px" className={CELULAR_PEQUENO} />
         </CartaoPequeno>
         <CartaoPequeno titulo="Quem entrou e quem saiu, hora a hora">
           <Celular img={IMG.entradasCelular} alt="Entradas e saídas de hoje, por hora" sizes="(min-width: 1024px) 180px, 150px" className={CELULAR_PEQUENO} />

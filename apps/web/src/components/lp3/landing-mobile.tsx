@@ -164,7 +164,7 @@ export function MobileTimeline() {
       <div className="mt-7 flex flex-col gap-8 border-l border-[rgba(167,255,47,0.35)] pl-5">
         <TimelineStep time="05h58" label="a grade chega">
           <div className={CARD}>
-            <p className="text-[13px] leading-relaxed">Grade nova 214 — 40 peças. Manda “EU QUERO”.</p>
+            <p className="text-[13px] leading-relaxed">Grade nova 214 — 40 peças. Pedido pelo link.</p>
             <p className="lp4-mono mt-2 text-[8px] text-[var(--body)]">agendado pra 06h00 · 47 grupos</p>
           </div>
         </TimelineStep>
