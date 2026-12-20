@@ -2,7 +2,6 @@ import { USE_SUPABASE } from "@/lib/stores/use-supabase";
 import * as broadcastsStore from "@/lib/stores/broadcasts";
 import * as schedulesStore from "@/lib/stores/schedules";
 import * as supaCampaigns from "@/lib/stores/campaign-groups";
-import { offerTotalsByBroadcastIds } from "@/lib/stores/flash-offers";
 import { buildDispatchList } from "@/lib/campaigns/dispatch-view";
 import { buildFunnelResults } from "@/lib/funnels/results";
 import { getRouteTenantContext } from "@/lib/route-tenant-context";
@@ -41,12 +40,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ slug: st
     tenantId,
     doFunil.map((b) => b.id),
   );
-  const ofertas = await offerTotalsByBroadcastIds(
-    tenantId,
-    doFunil.map((b) => b.id),
-  );
-
   return Response.json(
-    buildFunnelResults(buildDispatchList(doFunil, schedules, camp.slug), ofertas),
+    buildFunnelResults(buildDispatchList(doFunil, schedules, camp.slug)),
   );
 }

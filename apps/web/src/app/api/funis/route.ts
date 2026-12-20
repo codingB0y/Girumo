@@ -2,7 +2,6 @@ import { USE_SUPABASE } from "@/lib/stores/use-supabase";
 import * as broadcastsStore from "@/lib/stores/broadcasts";
 import * as schedulesStore from "@/lib/stores/schedules";
 import * as supaCampaigns from "@/lib/stores/campaign-groups";
-import { offerTotalsByBroadcastIds } from "@/lib/stores/flash-offers";
 import { buildDispatchList } from "@/lib/campaigns/dispatch-view";
 import { buildFunnelResults } from "@/lib/funnels/results";
 import { buildOverview, type CampaignRef } from "@/lib/funnels/overview";
@@ -17,7 +16,7 @@ type Campanha = { id: string; name: string; slug?: string };
 const campanhas = collection<Campanha>("campanhas.json");
 
 // GET /api/funis — os funis de TODAS as campanhas da loja, para a tela Funis:
-// agendados (com o que dá para cancelar) e enviados (com os números da oferta).
+// agendados (com o que dá para cancelar) e enviados.
 export async function GET(req: Request) {
   if (!USE_SUPABASE) {
     const lista = await campanhas.list();
@@ -35,9 +34,8 @@ export async function GET(req: Request) {
   if (broadcasts.length === 0) return Response.json(buildOverview([]));
 
   const ids = broadcasts.map((b) => b.id);
-  const [schedules, ofertas, campanhasDoTenant] = await Promise.all([
+  const [schedules, campanhasDoTenant] = await Promise.all([
     schedulesStore.listSchedulesByBroadcastIds(tenantId, ids),
-    offerTotalsByBroadcastIds(tenantId, ids),
     supaCampaigns.listCampaignGroups(tenantId),
   ]);
 
@@ -52,7 +50,7 @@ export async function GET(req: Request) {
     const doFunil = porCampanha.get(c.id);
     if (!doFunil) return [];
     const campaign: CampaignRef = { slug: c.slug, name: c.name };
-    return buildFunnelResults(buildDispatchList(doFunil, schedules, c.slug), ofertas).map((r) => ({ ...r, campaign }));
+    return buildFunnelResults(buildDispatchList(doFunil, schedules, c.slug)).map((r) => ({ ...r, campaign }));
   });
   return Response.json(buildOverview(runs));
 }

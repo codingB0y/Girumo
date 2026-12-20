@@ -33,18 +33,6 @@
       ],
       "port": 3000,
       "autoPort": true
-    },
-    {
-      "name": "Girumo Relampago (worktree)",
-      "runtimeExecutable": "npm",
-      "runtimeArgs": [
-        "--prefix",
-        "C:/Users/Igor/Desktop/girumo-relampago/apps/web",
-        "run",
-        "dev"
-      ],
-      "port": 3000,
-      "autoPort": true
     }
   ]
 }

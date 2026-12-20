@@ -106,8 +106,7 @@ chaves sorteadas a cada run — com chave fixa sob índice único, dois PRs em
 paralelo se recusariam e um run cancelado travaria os seguintes. O passo
 reprova se algum teste pular ou se nenhum rodar: teste pulado sai com código 0.
 Run cancelado no meio do passo ainda deixa lixo no tenant de QA (leads de 2020
-em grupos `cnttest-*`, participantes em `pagtest-*`, oferta de 2020 aberta em
-`reltest-*`), mas nada que reprove o run seguinte.
+em grupos `cnttest-*` e participantes em `pagtest-*`), mas nada que reprove o run seguinte.
 
 **Não roda contra preview da Vercel**: preview não recebe env de Supabase, então
 não existe login lá (achado de 11/08).

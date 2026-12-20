@@ -73,8 +73,6 @@ export type MessagePayload = {
   mediaName?: string;
 };
 
-export type OfferPayload = { name: string; keyword: "eu quero"; slots: number; broadcastId: string };
-
 const QUANTIDADE = /^[1-9]\d*$/;
 const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
 const CHAVE = /\{([^}]+)\}/g;
@@ -164,10 +162,7 @@ export function planFunnel(
     const source = draft.customText ?? step.copy;
     const faltando = edited && !source.trim() ? ["texto"] : missingKeys(source, values);
     const quantidade = values.quantidade ?? "";
-    // Relâmpago precisa de `slots` mesmo que o texto editado não cite {quantidade}.
-    const missing = step.kind === "relampago" && !quantidade && !faltando.includes("quantidade")
-      ? [...faltando, "quantidade"]
-      : faltando;
+    const missing = faltando;
     const quantidadeInvalida = quantidade !== "" && step.fields.includes("quantidade") && !QUANTIDADE.test(quantidade);
     // `missingKeys` é provadamente consistente com `renderCopy`: sem chave
     // faltando, não lança (vale porque `values` não tem protótipo).
@@ -229,11 +224,4 @@ export function messagePayload(p: StepPlan, run: FunnelRun): MessagePayload {
     funnelRunId: run.runId,
     ...(p.media ? { mediaId: p.media.id, mediaType: "image" as const, mediaName: p.media.name } : {}),
   };
-}
-
-export function offerPayload(p: StepPlan, broadcastId: string): OfferPayload {
-  const quantidade = p.values.quantidade ?? "";
-  // Nada de `slots: NaN`/0 chegando na rota da oferta.
-  if (!QUANTIDADE.test(quantidade)) throw new Error(`quantidade inválida: ${p.step.id}`);
-  return { name: p.step.label, keyword: "eu quero", slots: Number(quantidade), broadcastId };
 }

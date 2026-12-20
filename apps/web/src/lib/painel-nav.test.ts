@@ -25,11 +25,11 @@ import {
   type NavItem,
 } from "./painel-nav";
 
-test("a barra de cima só aponta pra destinos do menu completo, no máximo seis, e o Relâmpago tem nome curto", () => {
+test("a barra de cima só aponta pra destinos do menu completo, no máximo seis, e a Oferta Relâmpago saiu", () => {
   for (const item of NAV_BARRA_DESKTOP) assert.ok(NAV_ALL.includes(item), `${item.href} fora do menu`);
   assert.ok(NAV_BARRA_DESKTOP.length <= 6);
-  assert.deepEqual(NAV_BARRA_DESKTOP.map((i) => i.href), ["/painel", "/painel/campanhas", "/painel/disparos", "/painel/relampago", "/painel/grupos", "/painel/contatos"]);
-  assert.equal(NAV_BARRA_DESKTOP.find((i) => i.href === "/painel/relampago")?.curto, "Relâmpago");
+  assert.deepEqual(NAV_BARRA_DESKTOP.map((i) => i.href), ["/painel", "/painel/campanhas", "/painel/disparos", "/painel/grupos", "/painel/contatos"]);
+  assert.ok(!NAV_ALL.some((i) => i.href.startsWith("/painel/relampago")));
 });
 
 const APP_DIR = path.join(process.cwd(), "src", "app");
@@ -129,14 +129,12 @@ test("resumo com dados mostra o estado de cada módulo", () => {
   const linhas = resumo({
     campanhas: 3,
     ultimoDisparo: ultimo,
-    relampagoAoVivo: true,
     funisAgendados: 2,
     paginasNoAr: 2,
   });
   assert.deepEqual(linhas, {
     "/painel/campanhas": "Campanhas · 3",
     "/painel/disparos": "Disparos · último 02/09 12:12",
-    "/painel/relampago": "Oferta Relâmpago · ao vivo",
     "/painel/funis": "Funis · 2 agendados",
     "/painel/pages": "Páginas · 2 no ar",
   });
@@ -146,13 +144,11 @@ test("resumo vazio diz que não há nada, nunca zero", () => {
   const linhas = resumo({
     campanhas: 0,
     ultimoDisparo: null,
-    relampagoAoVivo: false,
     funisAgendados: 0,
     paginasNoAr: 0,
   });
   assert.equal(linhas["/painel/campanhas"], "Campanhas · nenhuma");
   assert.equal(linhas["/painel/disparos"], "Disparos · nenhum ainda");
-  assert.equal(linhas["/painel/relampago"], "Oferta Relâmpago · nenhuma aberta");
   assert.equal(linhas["/painel/funis"], "Funis · nenhum agendado");
   assert.equal(linhas["/painel/pages"], "Páginas · nenhuma no ar");
   assert.ok(!Object.values(linhas).some((l) => /\b0\b/.test(l)));
@@ -315,14 +311,14 @@ test("Recuperar: em Vender, do módulo recuperar, com oferta, fora das barras fi
   const r = item("/painel/recuperar");
   assert.deepEqual([r.label, r.grupo, r.modulo, r.comOferta, r.requer], ["Recuperar", "vender", "recuperar", "recuperar", undefined]);
   for (const barra of [NAV_BARRA_DESKTOP, NAV_BARRA_ESQUERDA, NAV_BARRA_DIREITA, NAV_MOBILE_PRIMARY]) assert.ok(!barra.includes(r));
-  assert.deepEqual(NAV_BARRA_COM_RECUPERAR.map((i) => i.href), ["/painel", "/painel/campanhas", "/painel/disparos", "/painel/relampago", "/painel/recuperar", "/painel/grupos", "/painel/contatos"]);
+  assert.deepEqual(NAV_BARRA_COM_RECUPERAR.map((i) => i.href), ["/painel", "/painel/campanhas", "/painel/disparos", "/painel/recuperar", "/painel/grupos", "/painel/contatos"]);
 });
 
-test("Recuperar: dono, admin e operador veem no Mais mesmo desligado; a barra só traz ligado, depois do Relâmpago", () => {
+test("Recuperar: dono, admin e operador veem no Mais mesmo desligado; a barra só traz ligado, depois de Disparos", () => {
   for (const acesso of [DONO, OPERADOR]) {
     assert.ok(visiveis(acesso).includes("/painel/recuperar"));
     assert.ok(!itensDaBarra(acesso, { instagram: false, recuperar: false, rastreio: false, chat: false }).some((i) => i.href === "/painel/recuperar"));
-    assert.deepEqual(itensDaBarra(acesso, COM_RECUPERAR).map((i) => i.href).slice(3, 6), ["/painel/relampago", "/painel/recuperar", "/painel/grupos"]);
+    assert.deepEqual(itensDaBarra(acesso, COM_RECUPERAR).map((i) => i.href).slice(2, 5), ["/painel/disparos", "/painel/recuperar", "/painel/grupos"]);
   }
 });
 

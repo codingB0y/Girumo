@@ -121,10 +121,6 @@ apps/web/src/app/api/pages/templates/route.ts
 apps/web/src/app/api/painel/inicio/route.ts
 apps/web/src/app/api/plans/route.ts
 apps/web/src/app/api/playbook/route.ts
-apps/web/src/app/api/relampago/claims/[id]/route.ts
-apps/web/src/app/api/relampago/offers/[id]/claim/route.ts
-apps/web/src/app/api/relampago/offers/[id]/route.ts
-apps/web/src/app/api/relampago/offers/route.ts
 apps/web/src/app/api/schedules/route.ts
 apps/web/src/app/api/session/route.ts
 apps/web/src/app/api/settings/route.ts
@@ -174,9 +170,6 @@ apps/web/src/app/painel/page.tsx
 apps/web/src/app/painel/pages/[id]/page.tsx
 apps/web/src/app/painel/pages/nova/page.tsx
 apps/web/src/app/painel/pages/page.tsx
-apps/web/src/app/painel/relampago/[id]/page.tsx
-apps/web/src/app/painel/relampago/fila-client.tsx
-apps/web/src/app/painel/relampago/page.tsx
 apps/web/src/app/painel/resultados/page.tsx
 apps/web/src/app/posts/layout.tsx
 apps/web/src/app/posts/og/route.tsx
@@ -348,8 +341,6 @@ apps/web/src/components/painel/pergunta-perfil-numero.tsx
 apps/web/src/components/painel/plan-gate.tsx
 apps/web/src/components/painel/plan-limit-alert.tsx
 apps/web/src/components/painel/plan-paywall.tsx
-apps/web/src/components/painel/relampago/vitrine/fila-vitrine.tsx
-apps/web/src/components/painel/relampago/vitrine/relampago-vitrine.tsx
 apps/web/src/components/painel/resultados/vitrine/resultados-vitrine.tsx
 apps/web/src/components/painel/role-provider.tsx
 apps/web/src/components/painel/session-provider.tsx
@@ -449,7 +440,6 @@ apps/web/src/lib/evolution/webhook-secret.ts
 apps/web/src/lib/focus-trap.ts
 apps/web/src/lib/funnels/agenda.ts
 apps/web/src/lib/funnels/api.ts
-apps/web/src/lib/funnels/draft-offer.ts
 apps/web/src/lib/funnels/overview.ts
 apps/web/src/lib/funnels/pracas.ts
 apps/web/src/lib/funnels/render.ts
@@ -566,10 +556,6 @@ apps/web/src/lib/public-pages.ts
 apps/web/src/lib/qa/component-reachability.ts
 apps/web/src/lib/qa/declared-deps.ts
 apps/web/src/lib/quadro/status.ts
-apps/web/src/lib/relampago/claim-state.ts
-apps/web/src/lib/relampago/keyword.ts
-apps/web/src/lib/relampago/lid-map.ts
-apps/web/src/lib/relampago/upsert-message.ts
 apps/web/src/lib/route-tenant-context.ts
 apps/web/src/lib/runtime-secrets.ts
 apps/web/src/lib/schedules-store.ts
@@ -594,7 +580,6 @@ apps/web/src/lib/stores/campaign-groups.ts
 apps/web/src/lib/stores/campaign-messages.ts
 apps/web/src/lib/stores/celebrations.ts
 apps/web/src/lib/stores/communities.ts
-apps/web/src/lib/stores/flash-offers.ts
 apps/web/src/lib/stores/group-bulk-jobs.ts
 apps/web/src/lib/stores/group-grow-jobs.ts
 apps/web/src/lib/stores/group-member-events.ts
