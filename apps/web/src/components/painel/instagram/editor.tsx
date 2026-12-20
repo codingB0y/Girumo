@@ -15,12 +15,14 @@ import { cn } from "@/lib/utils";
 import { Atendimentos } from "./atendimentos";
 import type { CampanhaOpcao } from "./bloco-form";
 import { ChipEstado } from "./chip-estado";
+import { FaixaNumeros } from "./faixa-numeros";
 import { Interruptor } from "./interruptor";
 import { Mapa } from "./mapa";
 import { PraPublicar } from "./pra-publicar";
 import { Previa } from "./previa";
 import { Trilha } from "./trilha";
 import { useFluxo } from "./use-fluxo";
+import { useNumeros } from "./use-numeros";
 
 const VISOES = [
   ["passo", List, "Passo a passo"],
@@ -70,6 +72,7 @@ export function EditorDoFluxo({ id }: { id: string }) {
   const toast = useToast();
   const ver = useSearchParams().get("ver");
   const { flow, carga, naoAchou, salvamento, editar, renomear, publicar, mudarEstado } = useFluxo(id);
+  const n = useNumeros(id, !!flow?.published);
   const [visao, setVisao] = useState<Visao>("passo");
   const [aba, setAba] = useState<(typeof ABAS)[number][0]>("roteiro");
   const campanhas = useCampanhas();
@@ -277,12 +280,13 @@ export function EditorDoFluxo({ id }: { id: string }) {
       {motivo && <p className="border-b border-line-200 bg-aviso-fundo px-4 py-2 text-13 text-volt-950">{motivo}</p>}
 
       {aba === "roteiro" ? (
-        <div className="grid flex-1 gap-5 p-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:p-6">
+        <div className={cn("grid flex-1 gap-5 p-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:p-6", flow.published && "lg:grid-rows-[auto_1fr]")}>
+          {flow.published && <div className="min-w-0 lg:col-span-2"><FaixaNumeros numeros={n.numeros} carga={n.carga} dias={n.dias} aoMudarDias={n.setDias} aoTentar={n.carregar} /></div>}
           {visao === "passo" ? (
-            <Trilha def={flow.draft} campanhas={campanhas ?? []} issues={issues} editar={editarELimpar} />
+            <Trilha def={flow.draft} campanhas={campanhas ?? []} issues={issues} editar={editarELimpar} numeros={n.numeros} />
           ) : (
             <div className="grid content-start gap-3">
-              <Mapa def={flow.draft} />
+              <Mapa def={flow.draft} numeros={n.numeros} />
               <p className="text-12 text-slate-600">O mapa é só pra olhar por enquanto. Pra mudar um bloco, troque pra “Passo a passo”.</p>
             </div>
           )}

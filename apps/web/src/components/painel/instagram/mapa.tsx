@@ -5,6 +5,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { linhasDeSaida, resumoDoBloco, tituloDoBloco } from "@/lib/ig/flow/labels";
 import { layout, NODE_H, NODE_W, type EdgePos, type NodePos } from "@/lib/ig/flow/layout";
 import type { FlowDef } from "@/lib/ig/flow/types";
+import { numerosDoBloco, type Numeros } from "@/lib/ig/numeros";
 import { ICONE } from "./icones";
 
 const COR: Record<EdgePos["kind"], string> = { principal: "var(--color-serie)", desvio: "var(--color-saida)", volta: "var(--color-slate-600)" };
@@ -23,7 +24,7 @@ function caminho(a: NodePos, b: NodePos, kind: EdgePos["kind"]): string {
 }
 
 /** Só leitura na fase 1: os mesmos blocos do passo a passo, na espinha. Cabe na largura disponível (escala para baixo, nunca para cima). */
-export function Mapa({ def }: { def: FlowDef }) {
+export function Mapa({ def, numeros }: { def: FlowDef; numeros: Numeros | null }) {
   const l = layout(def);
   const caixa = useRef<HTMLDivElement>(null);
   const [escala, setEscala] = useState(1);
@@ -52,17 +53,22 @@ export function Mapa({ def }: { def: FlowDef }) {
             const node = def.nodes.find((x) => x.id === n.id);
             if (!node) return null;
             const Icone = ICONE[node.type];
+            const conta = numeros && numerosDoBloco(node, numeros);
+            const pessoas = new Map(conta ? [...conta.saidas.map((s): [string, number] => [s.chave, s.pessoas]), ["timeout", conta.pararam]] : []);
             return (
               <article key={n.id} className="absolute rounded-[10px] border border-line-200 bg-paper-0" style={{ left: n.x, top: n.y, width: NODE_W, minHeight: NODE_H }}>
                 <h3 className="flex h-10 items-center gap-2 border-b border-line-200 px-3 text-13 font-semibold text-volt-950">
-                  <Icone className="h-4 w-4 text-slate-600" strokeWidth={1.75} aria-hidden="true" />{tituloDoBloco(node)}
+                  <Icone className="h-4 w-4 text-slate-600" strokeWidth={1.75} aria-hidden="true" /><span title={tituloDoBloco(node)} className="min-w-0 flex-1 truncate">{tituloDoBloco(node)}</span>
+                  {conta && <span className="font-data text-12 tabular-nums">{conta.chegaram}<span className="sr-only"> {node.type === "trigger" ? "chamaram" : "chegaram"}</span></span>}
                 </h3>
                 <p className="px-3 py-2 text-12 leading-snug text-slate-600">{resumoDoBloco(node)}</p>
                 <ul className="border-t border-line-200 px-3 py-1.5 text-12 text-slate-600">
                   {linhasDeSaida(node).map((l) => (
                     <li key={l.chave} className="flex items-center justify-between py-0.5">
                       <span>{l.rotulo}{l.link && <span className="sr-only"> (abre um link)</span>}</span>
-                      {l.link ? <ExternalLink className="h-3 w-3 text-slate-600" strokeWidth={1.75} aria-hidden="true" /> : <span aria-hidden="true" className="h-2 w-2 rounded-full border border-slate-600" />}
+                      {l.link ? <ExternalLink className="h-3 w-3 text-slate-600" strokeWidth={1.75} aria-hidden="true" />
+                        : pessoas.has(l.chave) ? <span className="font-data font-medium tabular-nums text-volt-950">{pessoas.get(l.chave)}<span className="sr-only"> pessoas</span></span>
+                        : <span aria-hidden="true" className="h-2 w-2 rounded-full border border-slate-600" />}
                     </li>
                   ))}
                 </ul>

@@ -7,6 +7,7 @@ import { linearize, type Passo, type Ramo } from "@/lib/ig/flow/linearize";
 import { nodeById, reachableIds, triggerOf } from "@/lib/ig/flow/graph";
 import { buttonIndex, type FlowDef, type FlowNode } from "@/lib/ig/flow/types";
 import { primeiroDirectId, type Issue } from "@/lib/ig/flow/validate";
+import type { Numeros } from "@/lib/ig/numeros";
 import { useConfirmacao } from "@/components/painel/confirmacao";
 import { NovoBlocoAqui } from "./adicionar-bloco";
 import type { Confirmar } from "./bloco-comum";
@@ -14,9 +15,10 @@ import { BlocoForm, type CampanhaOpcao } from "./bloco-form";
 import { ICONE } from "./icones";
 import { Interruptor } from "./interruptor";
 import { Ligacoes, temLigacaoLivre } from "./ligacoes";
+import { NumerosDoBloco } from "./numeros-do-bloco";
 
 type Editar = (fn: (d: FlowDef) => FlowDef) => void;
-type Contexto = { def: FlowDef; campanhas: CampanhaOpcao[]; issues: Issue[]; editar: Editar; primeiroDirectAposComentario: string | null; chaves: string[]; confirmar: Confirmar };
+type Contexto = { def: FlowDef; campanhas: CampanhaOpcao[]; issues: Issue[]; editar: Editar; primeiroDirectAposComentario: string | null; chaves: string[]; confirmar: Confirmar; numeros: Numeros | null };
 
 /** O bloco apagado leva o foco junto: ele vai para o título do roteiro. */
 const focarRoteiro = () => requestAnimationFrame(() => document.getElementById("roteiro")?.focus());
@@ -48,6 +50,7 @@ function Bloco({ ctx, node, indice, ramos, fim }: { ctx: Contexto; node: FlowNod
           <Icone className="h-4 w-4 text-slate-600" strokeWidth={1.75} aria-hidden="true" />
           {tituloDoBloco(node)}
         </h3>
+        {ctx.numeros && <NumerosDoBloco node={node} numeros={ctx.numeros} />}
         <div className="mt-3 max-w-[560px]">
           <BlocoForm
             node={node}
@@ -100,13 +103,13 @@ function Bloco({ ctx, node, indice, ramos, fim }: { ctx: Contexto; node: FlowNod
   );
 }
 
-export function Trilha({ def, campanhas, issues, editar }: { def: FlowDef; campanhas: CampanhaOpcao[]; issues: Issue[]; editar: Editar }) {
+export function Trilha({ def, campanhas, issues, editar, numeros }: { def: FlowDef; campanhas: CampanhaOpcao[]; issues: Issue[]; editar: Editar; numeros: Numeros | null }) {
   const { pedirConfirmacao, folhaDeConfirmacao } = useConfirmacao();
   const passos = linearize(def);
   // O primeiro direct depois do gatilho de comentário (sem botão): Etiqueta e Se… antes dele não mandam nada.
   const gatilho = triggerOf(def);
   const primeiroDirectAposComentario = gatilho?.on === "comment" ? primeiroDirectId(def, gatilho.id) : null;
-  const ctx: Contexto = { def, campanhas, issues, editar, primeiroDirectAposComentario, chaves: fieldKeysIn(def), confirmar: pedirConfirmacao };
+  const ctx: Contexto = { def, campanhas, issues, editar, primeiroDirectAposComentario, chaves: fieldKeysIn(def), confirmar: pedirConfirmacao, numeros };
   const alcancados = reachableIds(def);
   const soltos = def.nodes.filter((n) => !alcancados.has(n.id));
   const podeLembrar = hasReminder(def) || canAddReminder(def);
