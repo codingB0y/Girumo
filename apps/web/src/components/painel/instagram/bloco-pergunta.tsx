@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { levaLinkDoGrupo } from "@/lib/ig/flow/buttons";
 import { moveChoice, removeChoice, setChoices } from "@/lib/ig/flow/choices-edit";
 import { horas, tituloDoBloco } from "@/lib/ig/flow/labels";
 import {
@@ -80,6 +81,8 @@ export function BlocoMensagem({ node, def, confirmar, primeiroDepoisDoComentario
   const comEscolhas = (node.choices?.length ?? 0) > 0;
   const comBotao = node.button !== null;
   const comBotoes = (node.buttons?.length ?? 0) > 0;
+  // Sem espera, o lembrete é de quem não clicar no link do grupo, e só no fim do caminho (o ligado aparece para dar para desligar).
+  const lembra = node.wait !== null || (levaLinkDoGrupo(node) && (!!node.reminder || !def.edges.some((e) => e.from === node.id)));
   const limiteDeBotao = comBotao || comBotoes;
   return (
     <div className="grid gap-4">
@@ -140,7 +143,7 @@ export function BlocoMensagem({ node, def, confirmar, primeiroDepoisDoComentario
           </div>
         )}
       </div>
-      {node.wait && <Lembrete node={node} primeiroDepoisDoComentario={primeiroDepoisDoComentario} nome={nome} aoMudar={aoMudar} />}
+      {lembra && <Lembrete node={node} primeiroDepoisDoComentario={primeiroDepoisDoComentario} nome={nome} aoMudar={aoMudar} />}
       {node.wait && !comEscolhas && !comBotoes && (
         <div>
           <span className={rotulo}>Respostas que liberam o próximo passo <span className="font-normal text-slate-600">vazio = qualquer resposta</span></span>

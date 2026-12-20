@@ -20,8 +20,10 @@ function comBotoes(n: MessageNode, novos: FlowButton[]): MessageNode {
   const base: MessageNode = { ...n, button: novos.length ? null : n.button, buttons: novos };
   // Lista vazia é recusada na publicação: sem botão, a mensagem volta a ser só texto.
   if (!novos.length) delete base.buttons;
-  if (temIr(novos)) return { ...base, wait: { minutes: n.wait?.minutes ?? MAX_WAIT_MINUTES } };
-  return temIr(n.buttons ?? []) ? { ...base, wait: null } : base;
+  const wait = temIr(novos) ? { minutes: n.wait?.minutes ?? MAX_WAIT_MINUTES } : temIr(n.buttons ?? []) ? null : n.wait;
+  // Esperar a resposta e cobrar o clique pedem textos diferentes: ao trocar de papel, o lembrete sai.
+  if ((wait === null) !== (n.wait === null)) delete base.reminder;
+  return { ...base, wait };
 }
 
 function aplicar(def: FlowDef, nodeId: string, novos: (atual: FlowButton[]) => FlowButton[], mapa: Mapa): FlowDef {

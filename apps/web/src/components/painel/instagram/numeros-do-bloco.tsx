@@ -1,5 +1,6 @@
 import type { FlowNode } from "@/lib/ig/flow/types";
-import { levaLinkDoGrupo, numerosDoBloco, type Numeros } from "@/lib/ig/numeros";
+import { levaLinkDoGrupo } from "@/lib/ig/flow/buttons";
+import { numerosDoBloco, type Numeros } from "@/lib/ig/numeros";
 
 /** Embaixo do título do bloco: quantos chegaram, quantos não responderam, quantos clicaram no link do grupo e por onde saíram. */
 export function NumerosDoBloco({ node, numeros }: { node: FlowNode; numeros: Numeros }) {

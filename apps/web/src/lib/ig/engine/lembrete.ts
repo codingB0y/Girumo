@@ -1,5 +1,6 @@
 import { gravarEnvios, robotPausado } from "@/lib/ig/conversas/indice";
 import type { MessageNode } from "@/lib/ig/flow/types";
+import { levaLinkDoGrupo } from "@/lib/ig/flow/buttons";
 import { ZernioError } from "@/lib/ig/transport/types";
 import type { IgAccount } from "@/lib/stores/ig-accounts";
 import type { DestinoDoLembrete, RunComLembrete } from "@/lib/stores/ig-runs";
@@ -13,7 +14,9 @@ export type AmbienteDoLembrete = Pick<Ambiente, "transport" | "now" | "lojaLiber
   mensagens: (providerAccountId: string, conversationId: string) => Promise<Array<MensagemDaConversa & { id: string }>>;
   /** Ids das mensagens que o robô mandou nesta conversa: o vídeo do fluxo não é a loja falando. */
   mensagensDoRobo: (tenantId: string, conversationId: string) => Promise<ReadonlySet<string>>;
-  /** Tira o lembrete da fila (ou o empurra) só se ele ainda espera. `false` = ela respondeu, ou outra execução já levou. */
+  /** Já abriu o link do grupo alguma vez? Não se cobra o grupo de quem pode já estar nele. */
+  jaClicou: (tenantId: string, igUserId: string) => Promise<boolean>;
+  /** Tira o lembrete da fila (ou o empurra) só se ele ainda vale. `false` = ela respondeu ou clicou, ou outra execução já levou. */
   reivindicar: (run: RunComLembrete, destino: DestinoDoLembrete) => Promise<boolean>;
 };
 
@@ -36,13 +39,18 @@ export function horaDeLembrar(agora: Date): boolean {
   return hora >= ABRE && hora < FECHA;
 }
 
+/** Terminou no bloco do link do grupo: o lembrete é de quem não clicou. Senão, de quem não respondeu à pergunta. */
+const esperaClique = (run: RunComLembrete) => run.status === "done";
+
 type Alvo = { no: MessageNode; texto: string; providerAccountId: string; conversa: { id: string; zernioId: string }; textosDoRobo: Set<string> };
 
 /** O bloco ainda pede o lembrete, e a loja e a conversa permitem? `null` = não há o que mandar. */
 async function acharAlvo(run: RunComLembrete, amb: AmbienteDoLembrete): Promise<Alvo | null> {
   const [fluxos, conta, liberada, conversa] = await Promise.all([amb.fluxosNoAr(run.tenant_id), amb.conta(run.tenant_id), amb.lojaLiberada(run.tenant_id), amb.conversas.ler(run.tenant_id, run.ig_user_id)]);
   const no = fluxos.find((f) => f.id === run.flow_id)?.published?.nodes.find((n) => n.id === run.node_id);
-  if (no?.type !== "message" || !no.wait || !no.reminder?.text.trim()) return null;
+  if (no?.type !== "message" || !no.reminder?.text.trim()) return null;
+  // O bloco mudou de papel desde que ela passou por ele: o texto do lembrete não serve mais.
+  if (esperaClique(run) ? no.wait !== null || !levaLinkDoGrupo(no) : no.wait === null) return null;
   if (!liberada || conta?.status !== "active" || conta.id !== run.ig_account_id || !conta.provider_account_id) return null;
   // Aguardando você: ela escreveu algo que o robô não entendeu, ou a loja assumiu.
   if (!conversa || conversa.status === "waiting" || robotPausado(conversa, amb.now())) return null;
@@ -51,25 +59,27 @@ async function acharAlvo(run: RunComLembrete, amb: AmbienteDoLembrete): Promise<
 
 const maisNova = (mensagens: readonly MensagemDaConversa[]) => Math.max(...mensagens.map((m) => Date.parse(m.createdAt)).filter(Number.isFinite));
 
-/** Ela está quieta desde a pergunta, dentro da janela, e ninguém da loja está falando com ela? */
-function podeLembrar(mensagens: ReadonlyArray<MensagemDaConversa & { id: string }>, doRobo: ReadonlySet<string>, textosDoRobo: ReadonlySet<string>, agora: Date): boolean {
+/** Ela está quieta desde a pergunta (ou o link), dentro da janela, e ninguém da loja está falando com ela? */
+function podeLembrar(run: RunComLembrete, mensagens: ReadonlyArray<MensagemDaConversa & { id: string }>, doRobo: ReadonlySet<string>, textosDoRobo: ReadonlySet<string>, agora: Date): boolean {
   const ultimaDela = maisNova(mensagens.filter((m) => m.direction === "incoming"));
   // Sem mensagem dela (-Infinity) não há janela aberta.
   if (!(agora.getTime() - ultimaDela <= JANELA_MS)) return false;
   // A hora da própria pergunta, não a do run: com a Zernio lenta o run é gravado depois de ela já ter respondido.
   const perguntou = maisNova(mensagens.filter((m) => m.direction === "outgoing" && (doRobo.has(m.id) || textosDoRobo.has(m.message?.trim() ?? ""))));
   if (!(perguntou > ultimaDela)) return false;
+  // Voltou a escrever depois do link: a conversa é outra, mesmo que o robô já tenha respondido.
+  if (esperaClique(run) && !(ultimaDela <= Date.parse(run.finished_at ?? ""))) return false;
   return !lojaFalou(mensagens.filter((m) => !doRobo.has(m.id)), { escreveuMs: ultimaDela, textosDoRobo });
 }
 
 /**
- * Manda o lembrete de um run que espera resposta há tempo demais. Reivindica no banco ANTES de enviar: dois crons
+ * Manda o lembrete de um run que espera resposta, ou o clique no link do grupo, há tempo demais. Reivindica no banco ANTES de enviar: dois crons
  * juntos, ou a resposta dela chegando agora, nunca mandam duas vezes (na pior hipótese o lembrete não sai).
  */
 export async function lembrar(run: RunComLembrete, amb: AmbienteDoLembrete): Promise<DesfechoDoLembrete> {
-  if (Date.parse(run.wake_at ?? "") - amb.now().getTime() < SOBRA_DE_ESPERA_MS) return desistir(run, amb);
+  if (!esperaClique(run) && Date.parse(run.wake_at ?? "") - amb.now().getTime() < SOBRA_DE_ESPERA_MS) return desistir(run, amb);
   const alvo = await acharAlvo(run, amb);
-  if (!alvo) return desistir(run, amb);
+  if (!alvo || (esperaClique(run) && (await amb.jaClicou(run.tenant_id, run.ig_user_id)))) return desistir(run, amb);
   let mensagens: Awaited<ReturnType<AmbienteDoLembrete["mensagens"]>>;
   try {
     mensagens = await amb.mensagens(alvo.providerAccountId, alvo.conversa.zernioId);
@@ -79,7 +89,7 @@ export async function lembrar(run: RunComLembrete, amb: AmbienteDoLembrete): Pro
     return e instanceof ZernioError && !e.transient ? desistir(run, amb) : adiar(run, amb);
   }
   const doRobo = await amb.mensagensDoRobo(run.tenant_id, alvo.conversa.id);
-  if (!podeLembrar(mensagens, doRobo, alvo.textosDoRobo, amb.now())) return desistir(run, amb);
+  if (!podeLembrar(run, mensagens, doRobo, alvo.textosDoRobo, amb.now())) return desistir(run, amb);
   if (!(await amb.reivindicar(run, { enviar: true }))) return "desistiu";
   try {
     const envio = await enviarLembrete(alvo.no, alvo.texto, { id: run.id, ref: run.ref, providerAccountId: alvo.providerAccountId, conversationId: alvo.conversa.zernioId }, { transport: amb.transport, link: (slug, ref) => amb.link(run.tenant_id, slug, ref) });

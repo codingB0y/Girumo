@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { RECIPES } from "@/lib/ig/flow/recipes";
-import type { FlowDef, FlowOut } from "@/lib/ig/flow/types";
+import type { FlowDef, FlowOut, MessageNode } from "@/lib/ig/flow/types";
 import { createFakeTransport } from "@/lib/ig/transport/fake";
 import { ZernioError } from "@/lib/ig/transport/types";
 import type { IgContactRow } from "@/lib/stores/ig-contacts";
@@ -193,4 +193,24 @@ test("lembrete: a pergunta com lembrete marca a hora; na resposta privada ao com
   assert.deepEqual([privada.waiting, privada.remindAt], ["reply", null]);
   const direct = await advance(comLembrete, { ...base, id: "r-2", sourceKind: "dm", comment: null, conversationId: "conv-7" }, deps);
   assert.equal(Date.parse(direct.wakeAt ?? "") - Date.parse(direct.remindAt ?? ""), (1380 - 120) * 60_000);
+});
+
+test("link do grupo no fim do caminho: o atendimento termina e marca a hora de lembrar quem não clicar", async () => {
+  const { deps } = montar();
+  const com = (extra: Partial<MessageNode>, seguinte = false): FlowDef => ({
+    v: 1,
+    nodes: [
+      { id: "g", type: "trigger", on: "dm", keywords: ["kit"], postId: null, publicReply: null, storyReplies: false },
+      { id: "kit", type: "message", text: "Seu kit", button: null, wait: null, buttons: [{ label: "Entrar", action: { kind: "group", campaignSlug: "vip" } }], reminder: { minutes: 120, text: "Ainda não entrou?" }, ...extra },
+      ...(seguinte ? [{ id: "t", type: "tag" as const, add: ["kit"], remove: [] }] : []),
+    ],
+    edges: [{ from: "g", out: "next", to: "kit" }, ...(seguinte ? [{ from: "kit", out: "next" as const, to: "t" }] : [])],
+  });
+  const rodar = (def: FlowDef, id: string) => advance(def, { ...base, id, sourceKind: "dm", comment: null, conversationId: "conv-7" }, deps);
+  const r = await rodar(com({}), "r-k1");
+  assert.deepEqual([r.status, r.nodeId, r.waiting, r.wakeAt], ["done", "kit", null, null]);
+  assert.equal(Date.parse(r.remindAt ?? "") - deps.now().getTime(), 120 * 60_000);
+  assert.equal((await rodar(com({ reminder: null }), "r-k2")).remindAt, null);
+  assert.equal((await rodar(com({ buttons: [{ label: "Site", action: { kind: "url", url: "https://loja.test" } }] }), "r-k3")).remindAt, null, "só o link do grupo conta clique");
+  assert.equal((await rodar(com({}, true), "r-k4")).remindAt, null, "com caminho depois, não vale");
 });

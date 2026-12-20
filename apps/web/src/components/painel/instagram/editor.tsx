@@ -10,7 +10,7 @@ import { foraDaFase } from "@/lib/ig/flow/fase";
 import { textoDoSalvamento } from "@/lib/ig/flow/salvamento";
 import type { FlowDef } from "@/lib/ig/flow/types";
 import { validateFlow, type Issue } from "@/lib/ig/flow/validate";
-import { levaLinkDoGrupo } from "@/lib/ig/numeros";
+import { levaLinkDoGrupo } from "@/lib/ig/flow/buttons";
 import { guardarVisao, lerVisao, type Visao } from "@/lib/ig/visao";
 import { cn } from "@/lib/utils";
 import { Atendimentos } from "./atendimentos";

@@ -90,8 +90,9 @@ export type MessageNode = {
    */
   buttons?: FlowButton[];
   /**
-   * Quem não responde em `minutes` recebe `text` uma vez, com os mesmos botões ou escolhas, e o bloco segue
-   * esperando. Só vale com `wait`. Um lembrete por atendimento. Ausente ou `null` = sem lembrete.
+   * Recebe `text` uma vez, `minutes` depois, com os mesmos botões ou escolhas: com `wait`, quem não respondeu (e o
+   * bloco segue esperando); sem `wait`, no último bloco do caminho e com botão do grupo, quem não clicou no link.
+   * Nos outros não vale. Um lembrete por atendimento. Ausente ou `null` = sem lembrete.
    */
   reminder?: { minutes: number; text: string } | null;
 };
