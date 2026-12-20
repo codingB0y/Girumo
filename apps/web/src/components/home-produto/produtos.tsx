@@ -15,7 +15,6 @@ import {
   Target,
   UserCheck,
   Users,
-  Zap,
   type LucideIcon,
 } from "lucide-react";
 import { IMG } from "@/components/home-shared/home-data";
@@ -105,22 +104,6 @@ const PRODUTOS: readonly Produto[] = [
     ],
   },
   {
-    selo: "Ao vivo",
-    icone: Zap,
-    titulo: "Oferta relâmpago",
-    texto: "Quem comenta EU QUERO primeiro leva. A fila se monta sozinha.",
-    rotulo: "A oferta termina:",
-    ficha: [
-      ["quando dá", "a hora marcada"],
-      ["ou quando", "acaba o estoque"],
-    ],
-    itens: [
-      [Users, "Fila na ordem dos comentários"],
-      [ChartColumn, "Placar ao vivo de quem pediu"],
-      [Send, "Posta a oferta em todos os grupos"],
-    ],
-  },
-  {
     selo: "Growth e Operação",
     icone: ChartColumn,
     titulo: "Venda com a origem",
@@ -140,7 +123,7 @@ const PRODUTOS: readonly Produto[] = [
   },
 ];
 
-/** Os quatro cartões de produto com a ficha por plano (ref. InfinitePay). */
+/** Os três cartões de produto com a ficha por plano (ref. InfinitePay). */
 export function ProdutoCartoes() {
   return (
     <section id="como" aria-labelledby="produtos-titulo" className={cn(CINZA, "scroll-mt-4 pb-[60px] pt-14 lg:pb-[92px] lg:pt-[84px]")}>
@@ -149,7 +132,7 @@ export function ProdutoCartoes() {
           Venda do jeito que a sua loja já vende:
           <br className="hidden lg:inline" /> no grupo, na bio e no anúncio
         </h2>
-        <div className="mt-7 grid gap-3.5 lg:mt-11 lg:grid-cols-4 lg:gap-[18px]">
+        <div className="mt-7 grid gap-3.5 lg:mt-11 lg:grid-cols-3 lg:gap-[18px]">
           {PRODUTOS.map(({ selo, icone: Icone, titulo, texto, rotulo, ficha, itens }) => (
             <article key={titulo} className="relative flex flex-col rounded-[18px] bg-white px-[22px] pb-6 pt-[26px]">
               <p className="absolute right-0 top-0 rounded-bl-xl rounded-tr-[18px] bg-[#E8EEFF] px-3 py-[7px] text-[11.5px] font-bold uppercase tracking-[.03em] text-cobalt-700">

@@ -199,8 +199,8 @@ function PostCard() {
     <div className={cn(CARTAO, "flex flex-col gap-2.5 bg-white p-4 lg:gap-3.5 lg:p-[22px]")}>
       <div className={cn(FUNDO_WA, "rounded-[10px]")}>
         <Bubble me time="prévia" className={BOLHA_CARTAO}>
-          <b>NOVIDADES DO DIA</b> · 40 modelos<ViewportText mobile="." desktop=" na pronta entrega." /> Comenta{" "}
-          <b>EU QUERO</b>!
+          <b>NOVIDADES DO DIA</b> · 40 modelos<ViewportText mobile="." desktop=" na pronta entrega." /> Corre que é{" "}
+          <b>por ordem de pedido</b>!
         </Bubble>
       </div>
       <p className="grid grid-cols-2 overflow-hidden rounded-[10px] border-[1.5px] border-volt-950 text-center text-sm font-bold leading-[normal] lg:text-[15px]">

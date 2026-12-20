@@ -172,10 +172,10 @@ function HeroChat() {
         <br />
         40 modelos · pronta entrega
         <br />
-        Comenta <b>EU QUERO</b>
+        Comenta o <b>número da peça</b>
       </Bubble>
       <Bubble name="Josiane" nameColor="#1B6FD6" time="07:01">
-        EU QUERO o 3 e o 7
+        quero o 3 e o 7
       </Bubble>
       <Bubble name="Kelly" nameColor="#B4237A" time="07:01">
         quero! tem G?

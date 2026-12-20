@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { Receipt, Zap } from "lucide-react";
+import { Receipt } from "lucide-react";
 import {
   COR_NOME,
   CONTEUDO,
@@ -65,11 +65,11 @@ function ConversaDoGrupo() {
             18 modelos · pronta entrega
             <br />
           </span>
-          Comenta <b>EU QUERO</b>
-          <span className="hidden lg:inline"> com o número da peça</span>
+          Comenta o <b>número da peça</b>
+          <span className="hidden lg:inline"> que você quer</span>
         </Bubble>
         <Bubble name="Josiane" nameColor={COR_NOME.azul} time="07:01" className={BOLHA}>
-          EU QUERO o 3 e o 7
+          quero o 3 e o 7
         </Bubble>
         <Bubble name="Kelly" nameColor={COR_NOME.rosa} time="07:01" className={BOLHA}>
           quero! tem G?
@@ -78,24 +78,12 @@ function ConversaDoGrupo() {
           separa 2 de cada<span className="hidden lg:inline"> pra mim</span>
         </Bubble>
         <Bubble name="Rosângela" nameColor={COR_NOME.marrom} time="07:02" className={BOLHA}>
-          EU QUERO
+          o 12 pra mim
         </Bubble>
         <Bubble name="Luciene" nameColor={COR_NOME.roxo} time="07:03" className={cn(BOLHA, "hidden lg:block")}>
           manda a tabela de preço
         </Bubble>
       </ChatFrame>
-
-      <p
-        className={cn(
-          ETIQUETA,
-          "absolute right-0 top-[60px] rotate-6 bg-volt-950 px-3 py-[7px] text-xs text-paper-0 lg:right-2.5 lg:top-[70px] lg:rotate-[5deg] lg:px-[18px] lg:py-2.5 lg:text-base",
-        )}
-      >
-        <Zap aria-hidden className="size-3.5 shrink-0 lg:size-[18px]" />
-        <span>
-          <span className="hidden lg:inline">Promoção </span>relâmpago
-        </span>
-      </p>
 
       <p className="absolute bottom-4 left-2 right-[60px] flex items-center gap-2.5 rounded-[14px] border-2 border-volt-950 bg-white px-3 py-2.5 text-[13px] leading-[1.3] shadow-[0_4px_0_#071923] lg:bottom-[60px] lg:left-auto lg:right-3 lg:w-[300px] lg:gap-3 lg:rounded-[18px] lg:px-4 lg:py-3.5 lg:text-sm lg:leading-[1.35] lg:shadow-[0_6px_0_#071923]">
         <span aria-hidden className={cn(ICONE, "size-[34px] lg:size-10")}>
