@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { FlowNode } from "./flow/types";
-import { diasValidos, numerosDoBloco, numerosValidos, type Numeros } from "./numeros";
+import { cliquesIncompletos, diasValidos, levaLinkDoGrupo, numerosDoBloco, numerosValidos, type Numeros } from "./numeros";
 
 const numeros = (extra: Partial<Numeros> = {}): Numeros => ({ dias: 30, chamaram: 56, terminaram: 20, pararam: 34, andando: 2, interrompidos: 0, blocos: {}, saidas: {}, ...extra });
 
@@ -37,9 +37,9 @@ test("saída única não vira linha: bloco sem escolha só diz quantos chegaram"
   assert.deepEqual(numerosDoBloco(etiqueta, numeros({ blocos: { e: { chegaram: 4, pararam: 0, andando: 0 } }, saidas: { "e:next": 4 } })), { chegaram: 4, pararam: 0, andando: 0, saidas: [] });
 });
 
-test("convite não mostra clique: ainda não é medido, e zero mentiria", () => {
+test("clique do convite não vira linha de saída: vem contado no bloco", () => {
   const convite = { id: "c", type: "invite", text: "Entra", campaignSlug: "x" } as unknown as FlowNode;
-  assert.deepEqual(numerosDoBloco(convite, numeros({ blocos: { c: { chegaram: 9, pararam: 0, andando: 0 } } })).saidas, []);
+  assert.deepEqual(numerosDoBloco(convite, numeros({ blocos: { c: { chegaram: 9, pararam: 0, andando: 0, clicaram: 4 } } })), { chegaram: 9, pararam: 0, andando: 0, clicaram: 4, saidas: [] });
 });
 
 test("período aceita 7, 30 e 90; qualquer outra coisa vira 30", () => {
@@ -49,4 +49,16 @@ test("período aceita 7, 30 e 90; qualquer outra coisa vira 30", () => {
 test("corpo sem a forma esperada é recusado", () => {
   assert.equal(numerosValidos(numeros()), true);
   for (const ruim of [null, [], {}, { ...numeros(), blocos: null }, { ...numeros(), chamaram: "56" }]) assert.equal(numerosValidos(ruim), false);
+});
+
+test("só convite e mensagem com botão do grupo contam clique", () => {
+  const com = (action: object) => ({ ...pergunta, wait: null, buttons: [{ label: "Entrar", action }] }) as FlowNode;
+  assert.deepEqual([com({ kind: "group", campaignSlug: "vip" }), com({ kind: "url", url: "https://loja.test" }), pergunta, { id: "c", type: "invite" } as FlowNode].map(levaLinkDoGrupo), [true, false, false, true]);
+});
+
+test("avisa enquanto o período alcança atendimentos de antes da contagem de cliques", () => {
+  const em = (iso: string) => Date.parse(iso);
+  assert.equal(cliquesIncompletos(7, em("2026-12-22T12:00:00Z")), true);
+  assert.equal(cliquesIncompletos(7, em("2026-12-28T12:00:00Z")), false);
+  assert.equal(cliquesIncompletos(90, em("2026-12-28T12:00:00Z")), true);
 });

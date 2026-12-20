@@ -183,6 +183,12 @@ export async function claimReminder(run: Pick<RunComLembrete, "tenant_id" | "id"
   return (data ?? []).length === 1;
 }
 
+/** Abriu o link do grupo que foi neste atendimento. Vale o primeiro clique; código que não é desta loja não acha ninguém. */
+export async function markClicked(tenantId: string, ref: string): Promise<void> {
+  const { error } = await getSupabaseAdmin().from("ig_runs").update({ clicked_at: new Date().toISOString() }).eq("tenant_id", tenantId).eq("ref", ref).is("clicked_at", null);
+  if (error) throw new Error(error.message);
+}
+
 /** O run que este direct já retomou: o reenvio da Zernio cai aqui. */
 export async function getRunResumedBy(tenantId: string, messageId: string): Promise<RunRow | null> {
   const { data, error } = await getSupabaseAdmin().from("ig_runs").select(COLS).eq("tenant_id", tenantId).eq("resumed_by", messageId).maybeSingle();
@@ -218,7 +224,7 @@ export async function listRunSteps(tenantId: string, runId: string): Promise<Arr
   return (data ?? []) as Array<{ node_id: string; out: string }>;
 }
 
-/** Quantos passaram por cada bloco e saída, dos atendimentos começados desde `sinceIso` (migração 20261219120000). */
+/** Quantos passaram por cada bloco e saída, dos atendimentos começados desde `sinceIso` (migração 20261220120000). */
 export async function flowNumbers(tenantId: string, flowId: string, sinceIso: string): Promise<Omit<Numeros, "dias">> {
   const { data, error } = await getSupabaseAdmin().rpc("ig_flow_numbers", { p_tenant: tenantId, p_flow: flowId, p_since: sinceIso });
   if (error) throw new Error(error.message);

@@ -10,6 +10,7 @@ import { foraDaFase } from "@/lib/ig/flow/fase";
 import { textoDoSalvamento } from "@/lib/ig/flow/salvamento";
 import type { FlowDef } from "@/lib/ig/flow/types";
 import { validateFlow, type Issue } from "@/lib/ig/flow/validate";
+import { levaLinkDoGrupo } from "@/lib/ig/numeros";
 import { guardarVisao, lerVisao, type Visao } from "@/lib/ig/visao";
 import { cn } from "@/lib/utils";
 import { Atendimentos } from "./atendimentos";
@@ -281,7 +282,7 @@ export function EditorDoFluxo({ id }: { id: string }) {
 
       {aba === "roteiro" ? (
         <div className={cn("grid flex-1 gap-5 p-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:p-6", flow.published && "lg:grid-rows-[auto_1fr]")}>
-          {flow.published && <div className="min-w-0 lg:col-span-2"><FaixaNumeros numeros={n.numeros} carga={n.carga} dias={n.dias} aoMudarDias={n.setDias} aoTentar={n.carregar} /></div>}
+          {flow.published && <div className="min-w-0 lg:col-span-2"><FaixaNumeros numeros={n.numeros} temLink={flow.draft.nodes.some(levaLinkDoGrupo)} carga={n.carga} dias={n.dias} aoMudarDias={n.setDias} aoTentar={n.carregar} /></div>}
           {visao === "passo" ? (
             <Trilha def={flow.draft} campanhas={campanhas ?? []} issues={issues} editar={editarELimpar} numeros={n.numeros} />
           ) : (

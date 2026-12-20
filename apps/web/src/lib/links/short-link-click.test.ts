@@ -78,6 +78,7 @@ const postgrest = createServer((req, res) => {
       "POST /rest/v1/rpc/increment_tracked_link_clicks": { status: 204 },
       "POST /rest/v1/link_click_events": { status: 201 },
       "GET /rest/v1/site_captures": { status: 200, corpo: cadastros },
+      "PATCH /rest/v1/ig_runs": { status: 204 },
     };
     const rota = `${chamada.metodo} ${chamada.url.pathname}`;
     // Chamada que ninguém previu vira 500, para aparecer.
@@ -295,6 +296,60 @@ test("banco fora nos grupos da campanha: mesma página amigável, sem gravar cli
   assert.equal(gravacoes().length, 0);
 });
 
+/** O mesmo clique, com o código do atendimento do Instagram na URL. */
+function cliqueDoDirect(ref: string, base: Request = clique()): Request {
+  return new Request(`${base.url}?ig=${ref}`, { headers: base.headers });
+}
+const noAtendimento = () => chamadas.filter((c) => c.url.pathname === "/rest/v1/ig_runs");
+
+test("link que saiu num direct: o clique fica no atendimento, na loja do link, sem segurar o redirect", async () => {
+  novoTeste();
+  estados = estadosEnchendo();
+
+  const res = await handleShortLinkClick(cliqueDoDirect("abcdefghijkl"), "moda-kids");
+  assert.equal(res.headers.get("location"), "https://chat.whatsapp.com/CONVITE2");
+  assert.equal(noAtendimento().length, 0);
+
+  await rodarDepois();
+  const [marca, ...mais] = noAtendimento();
+  assert.deepEqual([marca.metodo, marca.url.searchParams.get("tenant_id"), marca.url.searchParams.get("ref"), mais.length], ["PATCH", "eq.loja-a", "eq.abcdefghijkl", 0]);
+  assert.equal(gravacoes().length, 2, "o clique continua contando na campanha");
+});
+
+test("código adulterado ou visita de robô: nenhum atendimento é marcado", async () => {
+  novoTeste();
+  estados = estadosEnchendo();
+  await handleShortLinkClick(cliqueDoDirect("x"), "moda-kids");
+  const previa = new Request("https://www.girumo.com.br/r/moda-kids?ig=abcdefghijkl", { headers: { host: "www.girumo.com.br", "user-agent": "facebookexternalhit/1.1" } });
+  await handleShortLinkClick(previa, "moda-kids");
+  await rodarDepois();
+  assert.equal(noAtendimento().length, 0);
+});
+
+test("campanha cheia: ela clicou e viu o aviso, então o atendimento conta o clique (o contador da campanha não)", async () => {
+  novoTeste();
+  estados = [linha({ posicao: 1, whatsapp_group_id: "g1@g.us", estado: "lotado" })];
+  await handleShortLinkClick(cliqueDoDirect("abcdefghijkl"), "moda-kids");
+  await rodarDepois();
+  assert.equal(noAtendimento().length, 1);
+  assert.equal(gravacoes().length, 0);
+});
+
+test("falha ao marcar o atendimento: ela entra no grupo, o clique da campanha conta e o log não leva o código", async (t) => {
+  novoTeste();
+  estados = estadosEnchendo();
+  foraDoAr = new Set(["PATCH /rest/v1/ig_runs"]);
+  const erro = t.mock.method(console, "error", () => {});
+
+  const res = await handleShortLinkClick(cliqueDoDirect("abcdefghijkl"), "moda-kids");
+  await rodarDepois();
+
+  assert.equal(res.status, 302);
+  assert.equal(gravacoes().length, 2);
+  assert.equal(erro.mock.calls.length, 1);
+  assert.doesNotMatch(erro.mock.calls[0].arguments.map(String).join(" "), /abcdefghijkl/);
+});
+
 /** Pixel e token da campanha: os mesmos que levam as vendas do Bling ao Meta. */
 const META = { pixel_id: "2570456993268181", evento: "Lead", capi_token: `EAAV${"x".repeat(200)}`, test_code: "" };
 
@@ -302,7 +357,7 @@ const META = { pixel_id: "2570456993268181", evento: "Lead", capi_token: `EAAV${
  * A campanha com estas integrações durante o teste, e o `fetch` da Graph API contado aqui (nada sai
  * da máquina); o PostgREST falso segue recebendo o resto.
  */
-function comMeta(t: TestContext, meta: Record<string, unknown>): string[] {
+function comMeta(t: TestContext, meta: Record<string, unknown>, corpos: string[] = []): string[] {
   const antes = CAMPANHA.metadata;
   CAMPANHA.metadata = { settings: { integracoes: { meta } } };
   t.after(() => {
@@ -314,6 +369,7 @@ function comMeta(t: TestContext, meta: Record<string, unknown>): string[] {
     const url = entrada instanceof Request ? entrada.url : String(entrada);
     if (!url.startsWith("https://graph.facebook.com/")) return original(entrada, init);
     paraMeta.push(url);
+    corpos.push(String(init?.body ?? ""));
     return Promise.resolve(Response.json({ events_received: 1 }));
   });
   return paraMeta;
@@ -352,4 +408,22 @@ test("campanha com o pixel só para as vendas (não dispara no link): direto par
   assert.equal(res.status, 302);
   assert.equal(res.headers.get("location"), "https://chat.whatsapp.com/CONVITE2");
   assert.deepEqual(paraMeta, []);
+});
+
+test("a Meta não recebe o código do atendimento: nem pelo servidor, nem pelo pixel da tela", async (t) => {
+  novoTeste();
+  estados = estadosEnchendo();
+  const corpos: string[] = [];
+  comMeta(t, META, corpos);
+
+  const res = await handleShortLinkClick(cliqueDoDirect("abcdefghijkl", cliqueComIp()), "moda-kids");
+  await rodarDepois();
+
+  assert.equal(corpos.length, 1);
+  assert.match(corpos[0], /girumo\.com\.br\/r\/moda-kids/);
+  assert.doesNotMatch(corpos[0], /abcdefghijkl/);
+  const tela = await res.text();
+  assert.doesNotMatch(tela, /abcdefghijkl/);
+  const limpa = tela.indexOf('searchParams.delete("ig")');
+  assert.ok(limpa > 0 && limpa < tela.indexOf("fbq('init'"), "o pixel lê o endereço da página: o código sai antes dele");
 });
