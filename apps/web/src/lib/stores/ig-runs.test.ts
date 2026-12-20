@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
-import { claimReminder, claimWaitingRun, countRunsStartedSince, createRun, flowNumbers, getRunBySourceId, getRunResumedBy, getWaitingRun, hasRecentRun, listDueReminders, listRunSteps, retakeStalledRun, listRuns, purgeOldRuns, recordStep, stopActiveRuns, stopWaitingRunsOfPerson, updateRun } from "./ig-runs";
+import { claimReminder, claimWaitingRun, countRunsStartedSince, createRun, flowNumbers, getRunBySourceId, getRunResumedBy, getWaitingRun, hasRecentRun, listDueReminders, listRunSteps, retakeStalledRun, listRuns, markClicked, purgeOldRuns, recordStep, stopActiveRuns, stopWaitingRunsOfPerson, updateRun } from "./ig-runs";
 
 type Pedido = { metodo: string; url: URL; prefer: string; corpo: unknown };
 const pedidos: Pedido[] = [];
@@ -155,6 +155,16 @@ test("reivindicar o lembrete filtra a loja, o bloco e o vencimento; só o envio 
   assert.deepEqual(pedidos[1].corpo, { remind_at: null });
   await claimReminder(alvo, { enviar: false, voltaEm: "2026-10-06T12:15:00Z" });
   assert.deepEqual(pedidos[2].corpo, { remind_at: "2026-10-06T12:15:00Z" }, "adiado vai para trás na fila e não conta como lembrado");
+});
+
+test("clique no link do grupo: marca o atendimento da loja uma vez só, em qualquer estado", async () => {
+  pedidos.length = 0;
+  await markClicked("loja-a", "abcdefghijkl");
+  assert.equal(pedidos[0].metodo, "PATCH");
+  assert.deepEqual(filtros(pedidos[0].url), { tenant_id: "eq.loja-a", ref: "eq.abcdefghijkl", clicked_at: "is.null" }, "o kit já terminou o atendimento quando ela clica");
+  assert.deepEqual(Object.keys(pedidos[0].corpo as object), ["clicked_at"]);
+  proxima = { status: 500, body: { code: "XX000", message: "caiu", details: null, hint: null } };
+  await assert.rejects(() => markClicked("loja-a", "abcdefghijkl"), /caiu/);
 });
 
 test("números do fluxo: a conta é do banco, com a loja e o fluxo; erro do banco sobe", async () => {

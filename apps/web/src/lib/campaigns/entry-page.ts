@@ -84,6 +84,11 @@ function gtagScript(ga4Id: string, ads: { id: string; label: string } | undefine
 <script${nonceAttr}>${linhas.join("")}</script>`;
 }
 
+/** O pixel e o gtag mandam o endereço da página: o código do atendimento do Instagram (`?ig=`) sai dele antes. */
+function semRefScript(nonceAttr: string): string {
+  return `<script${nonceAttr}>(function(){try{var u=new URL(location.href);if(u.searchParams.has("ig")){u.searchParams.delete("ig");history.replaceState(null,"",u)}}catch(e){}})();</script>`;
+}
+
 export function renderEntryPage(i: {
   loja: string;
   campaignName: string;
@@ -109,7 +114,7 @@ export function renderEntryPage(i: {
   // para segurar os scripts — eles têm de não existir no HTML.
   const head = i.preview
     ? ""
-    : `${i.pixelId ? pixelScript(i.pixelId, i.evento ?? "Lead", i.eventId, nonceAttr) : ""}${gtagScript(i.ga4Id ?? "", i.googleAds, nonceAttr)}`;
+    : `${semRefScript(nonceAttr)}${i.pixelId ? pixelScript(i.pixelId, i.evento ?? "Lead", i.eventId, nonceAttr) : ""}${gtagScript(i.ga4Id ?? "", i.googleAds, nonceAttr)}`;
   // JSON.stringify: as URLs viram literais JS seguros (escapa aspas, barras e <).
   const nav = i.preview
     ? ""

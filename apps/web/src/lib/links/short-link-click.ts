@@ -20,6 +20,8 @@ import { isMobileUa, readCookie, rememberCookieHeader, rememberCookieName, whats
 import { hostnameFromHostHeader, isFirstPartyHost } from "@/lib/custom-domains/host";
 import { hostServesTenant } from "@/lib/custom-domains/serves-tenant";
 import { cidConferido } from "@/lib/links/cid";
+import { refDaUrl, urlSemRef } from "@/lib/links/ig-ref";
+import { markClicked } from "@/lib/stores/ig-runs";
 import { cadastroDaLoja } from "@/lib/stores/site-captures";
 import { capiEnvio, pixelDaTela } from "./decisao";
 
@@ -110,6 +112,12 @@ async function resolveShortLinkClick(req: Request, slug: string): Promise<Respon
   // abre duas formas do link entra em dois grupos. O nome já é por campanha.
   const cookiePath = isFirstPartyHost(host) ? `${prefix}${slug}` : "/";
 
+  // Link que saiu num direct: ela clicou, mesmo que a campanha esteja cheia e ela só veja o aviso.
+  const ref = human ? refDaUrl(reqUrl) : null;
+  if (ref) {
+    after(() => markClicked(link.tenant_id, ref).catch((e) => console.error(`[short-link] ${slug}: clique do direct não gravado`, e)));
+  }
+
   const target = resolveClickTarget({ link, campaign, groups, entrada, rememberedGroupId });
   if (target.kind === "blocked") {
     // Lotado/encerrada pode ir para a lista de espera; campanha não configurada
@@ -162,7 +170,7 @@ async function resolveShortLinkClick(req: Request, slug: string): Promise<Respon
           eventName: integracoes.meta.evento,
           eventId,
           eventTimeMs: Date.now(),
-          sourceUrl: reqUrl.toString(),
+          sourceUrl: urlSemRef(reqUrl),
           clientIp: firstForwardedIp(req.headers.get("x-forwarded-for")),
           userAgent: ua,
           fbclid: reqUrl.searchParams.get("fbclid"),

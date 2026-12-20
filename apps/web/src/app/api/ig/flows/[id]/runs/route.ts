@@ -22,6 +22,8 @@ export type Atendimento = {
   finishedAt: string | null;
   /** Esperou a resposta e o prazo passou: a pessoa não respondeu (o run não fecha sozinho, não há relógio). */
   semResposta: boolean;
+  /** Abriu o link do grupo que recebeu no direct. */
+  clicou: boolean;
 };
 
 const paraTela = (r: RunRow, agoraMs: number): Atendimento => ({
@@ -37,6 +39,7 @@ const paraTela = (r: RunRow, agoraMs: number): Atendimento => ({
   startedAt: r.started_at,
   finishedAt: r.finished_at,
   semResposta: r.status === "active" && r.waiting === "reply" && r.wake_at !== null && Date.parse(r.wake_at) < agoraMs,
+  clicou: r.clicked_at !== null,
 });
 
 // GET /api/ig/flows/[id]/runs — os últimos 50 atendimentos do fluxo. Leitura: qualquer papel da loja.
