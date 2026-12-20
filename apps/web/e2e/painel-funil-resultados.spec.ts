@@ -4,7 +4,7 @@ import { exigeCredenciais } from "./sessao-helpers";
 
 /**
  * Aba Resultados → "Resultados por funil". A rota `/funis` é interceptada: o
- * tenant de QA não tem funil enviado nem oferta atendida, e o que se cobra aqui
+ * tenant de QA não tem funil enviado, e o que se cobra aqui
  * é a TELA (quem recebe traço, quem recebe número, quem aparece primeiro).
  * A montagem dos funis a partir das mensagens é coberta por `results.test.ts`.
  */
@@ -22,16 +22,14 @@ const FUNIS = [
     enviadas: 2,
     gruposEntregues: 24,
     gruposAlvo: 26,
-    offer: { broadcastId: "b2", slots: 12, pediram: 38, atendidas: 12, vendeu: 9, desistiram: 3 },
     steps: [
       {
         id: "b1", index: 1, label: "Prévia da grade", body: "Amanhã 20h tem live!",
         at: "2026-09-21T22:00:00Z", status: "sent", sent: 13, total: 13,
       },
       {
-        id: "b2", index: 2, label: "Grade da live", body: "Manda EU QUERO",
+        id: "b2", index: 2, label: "Grade da live", body: "A grade saiu",
         at: "2026-09-22T00:30:00Z", status: "sent", sent: 11, total: 13,
-        offer: { broadcastId: "b2", slots: 12, pediram: 38, atendidas: 12, vendeu: 9, desistiram: 3 },
       },
     ],
   },
@@ -66,7 +64,7 @@ async function abrirResultados(page: Page, slug: string, funis: unknown) {
   await page.getByRole("button", { name: "Resultados", exact: true }).click();
 }
 
-test("mostra cada funil com etapas, entrega e os números da oferta", async ({ page }) => {
+test("mostra cada funil com etapas, entrega e mensagens enviadas", async ({ page }) => {
   const campanha = await campanhaComGrupos(page);
   await abrirResultados(page, campanha.slug as string, FUNIS);
 
@@ -80,11 +78,12 @@ test("mostra cada funil com etapas, entrega e os números da oferta", async ({ p
   await expect(page.getByText("13/13 grupos").first()).toBeVisible();
   await expect(page.getByText("11/13 grupos")).toBeVisible();
 
-  // Oferta relâmpago: números na etapa dela.
-  await expect(page.getByText("Pediram", { exact: false }).first()).toBeVisible();
-  await expect(page.getByText("Venderam", { exact: false })).toBeVisible();
+  // Mensagens enviadas de cada funil: 2/2 na live, 1/2 na grade.
+  await expect(page.getByText("2/2", { exact: true })).toBeVisible();
+  await expect(page.getByText("1/2", { exact: true })).toBeVisible();
+  // A Oferta Relâmpago saiu (20/12/2026): nenhum número de pedido na tela.
+  await expect(page.getByText("Pediram", { exact: false })).toHaveCount(0);
 
-  // Roteiro sem oferta mostra traço, não zero — zero pareceria fracasso.
   const grade = page.getByRole("heading", { name: "Grade do dia" });
   await expect(grade).toBeVisible();
   await expect(page.getByText("1 de 2 saíram")).toBeVisible();
