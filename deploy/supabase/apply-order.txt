@@ -691,3 +691,5 @@ apps/web/supabase/migrations/20261219120000_ig_flow_numbers.sql
 apps/web/supabase/migrations/20261220120000_ig_flow_numbers_cliques.sql
 # 20/12: lembrete de quem não clicou no link do grupo: só o índice parcial ig_runs_remind_click_idx (o drift não vê índice: conferir em pg_indexes nos dois bancos).
 apps/web/supabase/migrations/20261220150000_ig_lembrete_sem_clique.sql
+# 20/12: conexão OAuth da loja com o Google Ads (PR A): googleads_connections e googleads_oauth_states, só service_role.
+apps/web/supabase/migrations/20261220120000_googleads_conexao.sql

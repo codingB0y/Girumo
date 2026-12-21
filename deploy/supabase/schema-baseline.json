@@ -122,6 +122,8 @@
     "t|flash_offers": "5f41d19920c48ea6dd9ec31dc6728f7a",
     "t|funnel_events": "cfd4fd98dcdbb1301222952febc64526",
     "t|funnels": "3438704d01f9224952add6375239855e",
+    "t|googleads_connections": "e2a42a7c1a3ccaced9a0f1754b6ad5cd",
+    "t|googleads_oauth_states": "219200b0e21ed426c9715e27ed75d9c1",
     "t|group_bulk_jobs": "05fa6b5b0d865b1e80a2feca4efb83ab",
     "t|group_grow_jobs": "c5cf83857f283071bc2a034b3e729a69",
     "t|group_member_events": "6fe71b27583b4d769862f53720c79cee",

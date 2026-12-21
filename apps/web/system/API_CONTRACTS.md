@@ -466,6 +466,16 @@ sobre os pedidos postados nos últimos 7 dias.
 - `DELETE /api/integracoes/melhor-envio` → `200 { ok: true }`.
 - `GET`/`DELETE`: `settings:connection` (`403 { error: "Sem permissão para esta ação." }`), `allowEngine: false`, `cache-control: no-store`, erro → `500` com mensagem fixa.
 
+### Google Ads — conectar (PR A)
+
+Spec: `docs/superpowers/specs/2026-12-20-google-ads-conectar-design.md`. Entra apagado: sem `GOOGLE_OAUTH_CLIENT_ID` e `GOOGLE_OAUTH_CLIENT_SECRET` as rotas respondem `503 { error: "indisponivel" }`.
+
+- `POST /api/integracoes/google-ads/conectar` (corpo opcional `{ chat: "<id do chat da loja>" }`) → `200 { url }` + cookie `googleads_oauth_state` (Path `/api/integracoes/google-ads`, 10 min) · `400` corpo inválido · `403` sem `settings:connection` ou chat do site não liberado (`code: "chat_disabled"`) · `404` chat que não é desta loja · `429` (10 por 10 min por loja) · `503`.
+- `GET /api/integracoes/google-ads/retorno` (público, 20/min por IP) → sempre `302`, apagando o cookie: com chat para `/painel/chat-do-site/<id>?googleads=<motivo>`, sem chat para `/painel/configuracoes?secao=integracoes&googleads=<motivo>`; motivo em `conectado | recusado | faltou_permissao | sessao | erro | indisponivel`. Autentica por state + cookie; nada da query vira destino.
+- `GET /api/integracoes/google-ads` → `200 { disponivel, conexao: null | { status: "ativa" | "reautorizar", email, conta: { id, nome } | null, conectadaPorMim } }`. Nunca traz token. Quem pode editar o chat (a guarda do painel do Chat do site).
+- `DELETE /api/integracoes/google-ads` → `200 { ok: true }`; revoga no Google (melhor esforço) e apaga a linha. `settings:connection` + chat liberado (`403`).
+- `allowEngine: false`, `cache-control: no-store`, erro → `500` com mensagem fixa.
+
 ### Página pública (PR 3)
 
 `GET/POST /rastreio/[slug]` (busca), `GET /rastreio/[slug]/[token]` (um pedido) e

@@ -136,6 +136,9 @@ export function classifyRequest(pathname: string, method: string): AccessKind {
   // Retorno do OAuth do Melhor Envio: navegação vinda de melhorenvio.com.br, sem Bearer; o handler
   // autentica pelo par state + cookie e confere a membership de novo.
   if (key === "GET /api/integracoes/melhor-envio/retorno") return "public-rate-limited";
+  // Retorno do OAuth do Google Ads: navegação vinda de accounts.google.com, sem Bearer; o handler autentica
+  // pelo par state + cookie e confere o papel de novo.
+  if (key === "GET /api/integracoes/google-ads/retorno") return "public-rate-limited";
   // Chat do site: as três rotas que a conversa chama de dentro do iframe, na mesma origem. Sem sessão
   // por natureza: quem responde é a visita do site da loja. O handler confere o `Origin`, o token
   // assinado do documento e os tetos por chat, por sessão e por pessoa. Path EXATO e só POST, pelo
