@@ -47,7 +47,7 @@ export type NovoRun = {
   windowExpiresAt: string;
 };
 
-export type RunPatch = Partial<Pick<RunRow, "status" | "node_id" | "waiting" | "wake_at" | "error_code" | "error_message" | "finished_at">> & { remind_at?: string };
+export type RunPatch = Partial<Pick<RunRow, "status" | "node_id" | "waiting" | "wake_at" | "error_code" | "error_message" | "finished_at">> & { remind_at?: string | null };
 
 /** Só o cron dos lembretes lê `remind_at`: fora de `COLS`, o webhook não depende da coluna nova. */
 export type RunComLembrete = RunRow & { remind_at: string };
@@ -145,18 +145,17 @@ export async function claimWaitingRun(tenantId: string, id: string, nodeId: stri
 }
 
 /**
- * Os lembretes vencidos de TODAS as lojas (cron, sem loja na sessão), do mais velho. Quem chama usa o `tenant_id` de
- * cada linha. Espera vencida ou atendimento já lembrado não entram.
+ * Os lembretes vencidos de TODAS as lojas (cron, sem loja na sessão), do mais velho: quem não respondeu à pergunta e
+ * quem terminou com o link do grupo e não clicou. Quem chama usa o `tenant_id` de cada linha. Espera vencida ou
+ * atendimento já lembrado não entram.
  */
 export async function listDueReminders(agoraIso: string, limite: number): Promise<RunComLembrete[]> {
   const { data, error } = await getSupabaseAdmin()
     .from("ig_runs")
     .select(`${COLS}, remind_at`)
-    .eq("status", "active")
-    .eq("waiting", "reply")
     .is("reminded_at", null)
     .lte("remind_at", agoraIso)
-    .gt("wake_at", agoraIso)
+    .or(`and(status.eq.active,waiting.eq.reply,wake_at.gt.${agoraIso}),and(status.eq.done,clicked_at.is.null)`)
     .order("remind_at", { ascending: true })
     .limit(limite);
   if (error) throw new Error(error.message);
@@ -164,23 +163,29 @@ export async function listDueReminders(agoraIso: string, limite: number): Promis
 }
 
 /**
- * Tira o lembrete da fila só se o run ainda espera neste bloco com este vencimento. `enviar` carimba `reminded_at`
- * (um por atendimento); sem ele, desmarca ou empurra para `voltaEm`. `false` = ela respondeu agora, ou outra execução já levou.
+ * Tira o lembrete da fila só se o run ainda está neste bloco com este vencimento, esperando a resposta ou (terminado) o
+ * clique. `enviar` carimba `reminded_at` (um por atendimento); sem ele, desmarca ou empurra para `voltaEm`. `false` =
+ * ela respondeu ou clicou agora, ou outra execução já levou.
  */
-export async function claimReminder(run: Pick<RunComLembrete, "tenant_id" | "id" | "node_id" | "remind_at">, destino: DestinoDoLembrete): Promise<boolean> {
-  const { data, error } = await getSupabaseAdmin()
+export async function claimReminder(run: Pick<RunComLembrete, "tenant_id" | "id" | "status" | "node_id" | "remind_at">, destino: DestinoDoLembrete): Promise<boolean> {
+  const q = getSupabaseAdmin()
     .from("ig_runs")
     .update(destino.enviar ? { remind_at: null, reminded_at: new Date().toISOString() } : { remind_at: destino.voltaEm })
     .eq("tenant_id", run.tenant_id)
     .eq("id", run.id)
-    .eq("status", "active")
-    .eq("waiting", "reply")
     .eq("node_id", run.node_id ?? "")
     .eq("remind_at", run.remind_at)
-    .is("reminded_at", null)
-    .select("id");
+    .is("reminded_at", null);
+  const { data, error } = await (run.status === "done" ? q.eq("status", "done").is("clicked_at", null) : q.eq("status", "active").eq("waiting", "reply")).select("id");
   if (error) throw new Error(error.message);
   return (data ?? []).length === 1;
+}
+
+/** Esta pessoa já abriu o link do grupo em algum atendimento? Quem volta a chamar já pode estar no grupo. */
+export async function hasClicked(tenantId: string, igUserId: string): Promise<boolean> {
+  const { data, error } = await getSupabaseAdmin().from("ig_runs").select("id").eq("tenant_id", tenantId).eq("ig_user_id", igUserId).not("clicked_at", "is", null).limit(1);
+  if (error) throw new Error(error.message);
+  return (data ?? []).length > 0;
 }
 
 /** Abriu o link do grupo que foi neste atendimento. Vale o primeiro clique; código que não é desta loja não acha ninguém. */

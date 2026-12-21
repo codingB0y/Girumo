@@ -30,6 +30,7 @@ export const DEFAULT_TEXTS = {
   passaPraLoja: "Já já alguém da loja te responde por aqui.",
   comoAjudar: "Oi! Como posso te ajudar?",
   lembreteDaPergunta: "Oi! Ainda quer uma ajuda? É só responder aqui.",
+  lembreteDoClique: "Oi! Vi que você ainda não entrou no grupo. É só tocar no botão aqui embaixo 👇",
 } as const;
 
 /** Escolhas da receita "Respondeu qualquer direct": a 1ª manda o convite, as outras passam pra loja. */

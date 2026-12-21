@@ -214,5 +214,24 @@ test("lembrete: texto, prazo dentro da espera e nunca no primeiro direct depois 
   assert.deepEqual(ver(com("dm", { minutes: 1380, text: "Oi" })), ["espera_longa"]);
   assert.deepEqual(ver(com("dm", { minutes: 120, text: "a".repeat(1001) })), ["texto_longo"]);
   assert.deepEqual(ver(com("comment", { minutes: 120, text: "Oi" })), ["lembrete_no_primeiro_direct"]);
-  assert.deepEqual(ver(com("dm", { minutes: 120, text: "" }, null)), [], "sem espera o lembrete não vale nem atrapalha");
+  assert.deepEqual(ver(com("dm", { minutes: 120, text: "" }, null)), [], "sem espera nem link do grupo, não vale nem atrapalha");
+});
+
+test("lembrete de quem não clicar: só com o link do grupo, no último bloco do caminho, até 23 h", () => {
+  const com = (reminder: { minutes: number; text: string }, seguinte = false): FlowDef => ({
+    v: 1,
+    nodes: [
+      { id: "g", type: "trigger", on: "dm", keywords: ["kit"], postId: null, publicReply: null, storyReplies: false },
+      { id: "kit", type: "message", text: "Seu kit", button: null, wait: null, buttons: [{ label: "Entrar", action: { kind: "group", campaignSlug: "vip" } }], reminder },
+      ...(seguinte ? [{ id: "t", type: "tag" as const, add: ["kit"], remove: [] }] : []),
+    ],
+    edges: [{ from: "g", out: "next", to: "kit" }, ...(seguinte ? [{ from: "kit", out: "next" as const, to: "t" }] : [])],
+  });
+  const ver = (def: FlowDef) => codes(validateFlow(def, { ...ok, campaignSlugs: ["vip"] }));
+  assert.deepEqual(ver(com({ minutes: 120, text: "Ainda não entrou?" })), []);
+  assert.deepEqual(ver(com({ minutes: 120, text: " " })), ["texto_vazio"]);
+  assert.deepEqual(ver(com({ minutes: 1381, text: "Oi" })), ["espera_longa"]);
+  assert.deepEqual(ver(com({ minutes: 120, text: "a".repeat(641) })), ["texto_longo"]);
+  assert.deepEqual(ver(com({ minutes: 120, text: "Oi" }, true)), ["lembrete_no_meio"]);
+  assert.equal(grupoDaIssue("lembrete_no_meio"), "regras", "o editor mostra o aviso em vez de cair");
 });

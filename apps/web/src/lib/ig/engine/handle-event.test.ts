@@ -18,7 +18,7 @@ test("comentário com a palavra vira run, resposta pública + privada com o link
   assert.equal(novo.sourceId, "c-1");
   assert.equal(novo.matchedKeyword, "quero");
   assert.equal(novo.windowExpiresAt, "2026-10-13T11:59:58.000Z");
-  assert.deepEqual(patches[0][1], { status: "done", node_id: "convite", waiting: null, wake_at: null, error_code: null, error_message: null, finished_at: T0.toISOString() });
+  assert.deepEqual(patches[0][1], { status: "done", node_id: "convite", waiting: null, wake_at: null, remind_at: null, error_code: null, error_message: null, finished_at: T0.toISOString() });
 });
 
 test("finished_at é a hora do fim do passo, não a da chegada do evento", async () => {
@@ -114,7 +114,7 @@ test("o comentário vira a pergunta e o run fica esperando a resposta até a hor
   const d = await tratarEvento(comentario, amb);
   assert.deepEqual(d, { kind: "handled", tenantId: "loja-a", runId: "run-1", status: "active" });
   assert.deepEqual(chamadas.map((c) => c.metodo), ["privateReply"]);
-  assert.deepEqual(patches[0][1], { status: "active", node_id: "pergunta", waiting: "reply", wake_at: "2026-10-07T11:00:00.000Z", error_code: null, error_message: null, finished_at: null });
+  assert.deepEqual(patches[0][1], { status: "active", node_id: "pergunta", waiting: "reply", wake_at: "2026-10-07T11:00:00.000Z", remind_at: null, error_code: null, error_message: null, finished_at: null });
 });
 
 test("timeout no envio da pergunta: o direct pode ter saído, então o run fica ouvindo a resposta enquanto a Zernio reenvia", async () => {
@@ -122,7 +122,7 @@ test("timeout no envio da pergunta: o direct pode ter saído, então o run fica 
   const { amb, patches } = ambiente({ fluxos: soConfirma, falhar: { privateReply: timeout } });
   assert.deepEqual(await tratarEvento(comentario, amb), { kind: "retry", reason: "network_error" });
   // Sem status: segue `queued` para o reenvio do comentário refazer o envio (a Idempotency-Key segura o repetido).
-  assert.deepEqual(patches, [["run-1", { node_id: "pergunta", waiting: "reply", wake_at: "2026-10-07T11:00:00.000Z" }]]);
+  assert.deepEqual(patches, [["run-1", { node_id: "pergunta", waiting: "reply", wake_at: "2026-10-07T11:00:00.000Z", remind_at: null }]]);
 });
 
 test("o 'sim' que chega antes do reenvio da Zernio retoma o run ainda na fila", async () => {

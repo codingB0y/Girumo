@@ -16,7 +16,7 @@ const run = { id: "run-1", tenant_id: "loja-a", ig_account_id: "a1", flow_id: "f
 const dela = { id: "m1", direction: "incoming" as const, createdAt: antes(121), message: "oi", attachments: [] };
 const doRobo = { id: "r1", direction: "outgoing" as const, createdAt: antes(120), message: "A roupa é pra quê?", attachments: [] };
 
-function montar(o: { mensagens?: () => Promise<Array<typeof dela | typeof doRobo>>; no?: MessageNode | null; conversa?: Record<string, unknown>; conta?: Partial<{ id: string; status: string }>; liberada?: boolean; levou?: boolean; idsDoRobo?: string[]; erro?: ZernioError } = {}) {
+function montar(o: { mensagens?: () => Promise<Array<typeof dela | typeof doRobo>>; no?: MessageNode | null; conversa?: Record<string, unknown>; conta?: Partial<{ id: string; status: string }>; liberada?: boolean; levou?: boolean; idsDoRobo?: string[]; erro?: ZernioError; jaClicou?: boolean } = {}) {
   const { transport, chamadas } = createFakeTransport({ falhar: o.erro ? { sendMessage: o.erro } : undefined });
   const indice = criarConversasFalsas({ inicial: { ig_user_id: "u1", ...(o.conversa ?? {}) } });
   const levados: Array<[string, DestinoDoLembrete]> = [];
@@ -30,6 +30,7 @@ function montar(o: { mensagens?: () => Promise<Array<typeof dela | typeof doRobo
     conta: async () => ({ id: "a1", status: "active", provider_account_id: "z1", ...o.conta }) as never,
     mensagens: o.mensagens ?? (async () => [dela, doRobo]),
     mensagensDoRobo: async () => new Set(o.idsDoRobo ?? ["r1"]),
+    jaClicou: async () => o.jaClicou ?? false,
     reivindicar: async (r, destino) => { levados.push([r.id, destino]); return o.levou ?? true; },
   };
   return { amb, chamadas, levados, indice };
@@ -127,4 +128,36 @@ test("o lote soma os desfechos, o erro de uma loja não para as outras, e o praz
 test("das 21h às 8h de Brasília ninguém é lembrado", () => {
   const brasilia = (hhmm: string) => horaDeLembrar(new Date(`2026-12-15T${hhmm}:00-03:00`));
   assert.deepEqual(["07:59", "08:00", "20:59", "21:00", "00:30"].map(brasilia), [false, true, true, false, false]);
+});
+
+const kit: MessageNode = { id: "q", type: "message", text: "Seu kit está pronto!", button: null, wait: null, buttons: [{ label: "Entrar no grupo VIP", action: { kind: "group", campaignSlug: "vip" } }], reminder: { minutes: 120, text: "Ainda não entrou no grupo?" } };
+const terminado = { ...run, status: "done", waiting: null, wake_at: null, finished_at: antes(119) } as RunComLembrete;
+
+test("quem recebeu o link do grupo e não clicou recebe o lembrete, com o botão do grupo e o mesmo código", async () => {
+  const a = montar({ no: kit });
+  assert.equal(await lembrar(terminado, a.amb), "enviado");
+  assert.deepEqual(a.levados, [["run-1", { enviar: true }]]);
+  const envio = a.chamadas[0].args as { message: string; buttons: unknown };
+  assert.equal(envio.message, "Ainda não entrou no grupo?");
+  assert.deepEqual(envio.buttons, [{ type: "url", title: "Entrar no grupo VIP", url: "https://app/r/vip?ig=ref-1" }], "o clique no lembrete conta no mesmo atendimento");
+});
+
+test("não cobra o clique de quem já clicou antes, voltou a escrever, ou quando o bloco mudou", async () => {
+  const casos: Array<[string, Parameters<typeof montar>[0]]> = [
+    ["já clicou em outro atendimento", { no: kit, jaClicou: true }],
+    ["escreveu de novo e o robô já respondeu", { no: kit, mensagens: async () => [dela, doRobo, { ...dela, id: "m2", createdAt: antes(60) }, { ...doRobo, createdAt: antes(59) }] }],
+    ["loja escreveu", { no: kit, mensagens: async () => [dela, doRobo, { ...doRobo, id: "loja", createdAt: antes(30), message: "Oi, posso ajudar?" }] }],
+    ["última mensagem dela há 24 h", { no: kit, mensagens: async () => [{ ...dela, createdAt: antes(24 * 60) }, doRobo] }],
+    ["o bloco virou pergunta", {}],
+    ["tiraram o botão do grupo", { no: { ...kit, buttons: [{ label: "Site", action: { kind: "url", url: "https://loja.test" } }] } }],
+    ["lembrete desligado", { no: { ...kit, reminder: null } }],
+  ];
+  for (const [nome, o] of casos) {
+    const a = montar(o);
+    assert.equal(await lembrar(terminado, a.amb), "desistiu", nome);
+    assert.equal(a.chamadas.length, 0, nome);
+    assert.deepEqual(a.levados, [["run-1", { enviar: false, voltaEm: null }]], nome);
+  }
+  const virouLink = montar({ no: kit });
+  assert.equal(await lembrar(run, virouLink.amb), "desistiu", "esperava resposta e o bloco virou só link");
 });
