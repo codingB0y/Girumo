@@ -19,7 +19,6 @@ import {
 import { quandoDoPost } from "@/lib/painel/campanha-visao";
 import { postDaTabela, resumoDaEntrega, type EstadoDaEntrega } from "@/lib/painel/entrega";
 import { numero } from "@/lib/painel/grupos";
-import type { OfferTotalsRow } from "@/lib/stores/flash-offers";
 import { cn } from "@/lib/utils";
 
 /**
@@ -192,12 +191,10 @@ type Props = {
   /** Falso = a lista de posts não carregou: "Nada saindo agora" seria falso. */
   disparosOk: boolean;
   schedulesOk: boolean;
-  /** Totais das relâmpagos do dia, por post: a linha "Pediram até agora" só existe com oferta ligada ao post. */
-  totaisDoDia: OfferTotalsRow[];
 };
 
 /** "Postando agora" da Início "Ao vivo" (spec G2, decisão 8): o post que sai, a barra de entrega e o que vem depois. */
-export function PostandoAgora({ posts, agendamentos, agora, disparosOk, schedulesOk, totaisDoDia }: Props) {
+export function PostandoAgora({ posts, agendamentos, agora, disparosOk, schedulesOk }: Props) {
   // postDaTabela devolve DispatchView; o Disparo (com campaignName) é o mesmo item da lista.
   const escolhido = postDaTabela(posts, agora);
   const post = posts.find((p) => p.id === escolhido?.id) ?? null;
@@ -206,7 +203,6 @@ export function PostandoAgora({ posts, agendamentos, agora, disparosOk, schedule
   const campanha = post?.campaignName || "Post";
   const hora = post ? horaBR(quandoDoPost(post)) : "";
   const abertura = (post ? textoDoPost(post) : "").split("\n")[0];
-  const pedidos = post ? totaisDoDia.find((t) => t.broadcastId === post.id) : undefined;
 
   return (
     <section data-testid="inicio-postando" aria-labelledby="postando-titulo" className="min-w-0 rounded-[10px] border border-line-200 bg-paper-0 max-md:-mx-4 max-md:rounded-none max-md:border-x-0">
@@ -226,12 +222,6 @@ export function PostandoAgora({ posts, agendamentos, agora, disparosOk, schedule
               <span className="font-semibold text-volt-950">{abertura || "Post com mídia"}</span> · {campanha}
             </p>
             <Andamento post={post} agora={agora} entrega={entrega} hora={hora} />
-            {pedidos && (
-              <p className="text-13 text-slate-600">
-                <span className="font-semibold text-volt-950">Pediram até agora: <span className="tabular-nums">{pedidos.pediram}</span></span>
-                {pedidos.vendeu > 0 && <> · {pedidos.vendeu} {pedidos.vendeu === 1 ? "vendida" : "vendidas"}</>}
-              </p>
-            )}
             <Previa key={post.id} post={post} campanha={campanha} />
             <BarraDaEntrega leitura={leitura} entrega={entrega} desatualizada={desatualizada} />
           </>

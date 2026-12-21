@@ -3,7 +3,7 @@
 // React no escopo: o tsx do teste usa o runtime clássico de JSX (mesmo padrão de funnel-hero.tsx).
 import React from "react";
 
-import { AtSign, ChevronDown, ImagePlus, Link2, PencilLine, X, Zap } from "lucide-react";
+import { AtSign, ChevronDown, ImagePlus, Link2, PencilLine, X } from "lucide-react";
 
 import { Bolha } from "@/components/painel/bolha";
 import type { FunnelField } from "@/lib/funnels/templates";
@@ -88,7 +88,6 @@ export function FunnelStepCard(props: FunnelStepCardProps) {
         <div className="mt-2 flex flex-wrap gap-1.5 pl-[52px]">
           {plan.mentionAll && <span className={cn(CHIP, "bg-cobalt-500/10 text-cobalt-700")}><AtSign aria-hidden className="h-3 w-3" />todos</span>}
           {step.kind === "link" && <span className={cn(CHIP, "bg-cobalt-500/10 text-cobalt-700")}><Link2 aria-hidden className="h-3 w-3" />link</span>}
-          {step.kind === "relampago" && <span className={cn(CHIP, "bg-volt-950 text-acid-500")}><Zap aria-hidden className="h-3 w-3" />relâmpago · EU QUERO</span>}
           {step.wantsMedia && <span className={cn(CHIP, "bg-volt-950/[0.06] text-volt-950")}><ImagePlus aria-hidden className="h-3 w-3" />{plan.media ? "1 foto" : "foto"}</span>}
           {plan.edited && <span className={cn(CHIP, "bg-atencao/10 text-atencao")}>editado</span>}
           {plan.timeEdited && <span className={cn(CHIP, "bg-atencao/10 text-atencao")}>hora editada</span>}

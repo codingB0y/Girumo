@@ -246,7 +246,7 @@ Valida content (limites/enum), gera slug `{nome}-{sufixo4}`, cria `status='draft
 → `201 LandingPage` | `400 {error, details[]}` | `404` template.
 
 ### GET /api/pages/templates  ✅ (painel, tenant)
-→ `LpTemplate[]` (catálogo seedado: promo-relampago, sorteio-premio, catalogo-grupo).
+→ `LpTemplate[]` (catálogo seedado: sorteio-premio, catalogo-grupo, e os modelos v3). `promo-relampago` sai da lista desde 20/12/2026 (aposentado: as páginas que já usam seguem funcionando, `POST /api/pages` recusa página nova com ele).
 
 ### GET /api/p/{slug}  ✅ (PÚBLICO — fora do middleware)
 → LP `published` (sem tenant_id/contadores) | `404`. Regex de slug validada.

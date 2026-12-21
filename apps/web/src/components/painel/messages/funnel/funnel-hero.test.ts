@@ -11,7 +11,6 @@ const props = {
   mensagens: 4,
   grupos: 8,
   revendedoras: 1842,
-  relampagos: 1,
 };
 
 test("frase da live cita o dia da âncora", () => {
@@ -24,10 +23,9 @@ test("números em pt-BR e plural certo", () => {
   const html = renderToStaticMarkup(createElement(FunnelHero, props));
   assert.match(html, /1\.842/);
   assert.match(html, />mensagens</);
-  assert.match(html, />oferta relâmpago</);
-  const um = renderToStaticMarkup(createElement(FunnelHero, { ...props, mensagens: 1, relampagos: 2 }));
+  assert.doesNotMatch(html, /relâmpago/);
+  const um = renderToStaticMarkup(createElement(FunnelHero, { ...props, mensagens: 1 }));
   assert.match(um, />mensagem</);
-  assert.match(um, />ofertas relâmpago</);
 });
 
 test("plural de grupo e revendedora no singular", () => {

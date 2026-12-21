@@ -10,11 +10,7 @@ import type { POST as Post } from "./route";
 
 /**
  * O receiver da Evolution contra um PostgREST de mentira (o desenho de
- * `groups/recount/route.test.ts`), só no caminho da Oferta Relâmpago.
- *
- * Erro do banco ao capturar o comentário precisa virar 5xx: devolver 200 diz à
- * Evolution que deu certo e o comentário some sem rastro. A reentrega que o 5xx
- * provoca é segura — o índice único da mensagem a transforma em no-op.
+ * `groups/recount/route.test.ts`).
  */
 
 // O Next lê este global uma vez, quando carrega: antes do import (dinâmico, no `before`).
@@ -53,14 +49,6 @@ const ATENDIMENTO = {
   provider_instance_id: "gr_inst-p",
   purpose: "privado",
   phone: "5511999990000",
-};
-
-const JANELA = {
-  offer_id: "oferta-1",
-  group_id: "grupo-1",
-  opened_at: "2026-10-16T12:00:00+00:00",
-  lid_map: {},
-  flash_offers: { keyword: "eu quero", status: "open" },
 };
 
 const ERRO_DO_BANCO: Resposta = { status: 500, corpo: { code: "XX000", message: "banco fora" } };
@@ -109,16 +97,7 @@ after(() => {
   servidor.close();
 });
 
-function cenario(janela: Resposta, entrada: Resposta) {
-  chamadas.length = 0;
-  respostas = {
-    "GET /rest/v1/instances": { status: 200, corpo: [INSTANCIA] },
-    "GET /rest/v1/flash_offer_groups": janela,
-    "POST /rest/v1/flash_offer_entries": entrada,
-  };
-}
-
-const comentario = () =>
+const mensagemDeGrupo = () =>
   new Request("http://girumo.test/api/webhooks/evolution", {
     method: "POST",
     headers: { "content-type": "application/json", "x-evolution-webhook-secret": SEGREDO },
@@ -140,45 +119,16 @@ const comentario = () =>
     }),
   });
 
-const gravouEntrada = () =>
-  chamadas.filter((c) => c.metodo === "POST" && c.url.pathname === "/rest/v1/flash_offer_entries");
+test("mensagem de grupo volta 200 e não grava nada: nem engine_events, nem fila de oferta", async () => {
+  chamadas.length = 0;
+  respostas = { "GET /rest/v1/instances": { status: 200, corpo: [INSTANCIA] } };
 
-test("comentário capturado volta 200 e grava a entrada presa à loja, sem telefone inventado", async () => {
-  cenario({ status: 200, corpo: [JANELA] }, { status: 201 });
-
-  const res = await POST(comentario());
+  const res = await POST(mensagemDeGrupo());
 
   assert.equal(res.status, 200);
-  const [insert] = gravouEntrada();
-  const linha = insert.corpo as Record<string, unknown>;
-  assert.equal(linha.tenant_id, LOJA);
-  assert.equal(linha.participant_jid, "100000000000001@lid");
-  // LID fora do mapa fica sem telefone: os dígitos dele não são número.
-  assert.equal(linha.phone, null);
-});
-
-test("reentrega (23505) continua 200: o índice único é que deduplica", async () => {
-  cenario({ status: 200, corpo: [JANELA] }, { status: 409, corpo: { code: "23505", message: "duplicate key" } });
-
-  const res = await POST(comentario());
-
-  assert.equal(res.status, 200);
-});
-
-test("erro do banco ao gravar o comentário não vira 200", async () => {
-  cenario({ status: 200, corpo: [JANELA] }, ERRO_DO_BANCO);
-
-  // Mutante: o try/catch que engolia o erro e devolvia { received: true }.
-  // Sem catch na rota, o Next responde 500 — igual a qualquer erro de banco aqui.
-  await assert.rejects(POST(comentario()));
-  assert.equal(gravouEntrada().length, 1);
-});
-
-test("erro do banco ao procurar a janela não vira 'sem oferta aberta'", async () => {
-  cenario(ERRO_DO_BANCO, { status: 201 });
-
-  await assert.rejects(POST(comentario()));
-  assert.equal(gravouEntrada().length, 0);
+  assert.deepEqual(await res.json(), { received: true });
+  // Mutante: sem o descarte, a mensagem de terceiro cai em record_engine_event.
+  assert.deepEqual(chamadas.map((c) => `${c.metodo} ${c.url.pathname}`), ["GET /rest/v1/instances"]);
 });
 
 /** `connection.update` como a Evolution manda; `wuid` só vem quando a conexão abre. */

@@ -15,10 +15,7 @@ import { movimentoDeMembros, temSaidaVoluntaria } from "@/lib/groups/member-even
 import { gruposNovosDoUpsert } from "@/lib/groups/upsert-novos";
 import { podeAplicarQr } from "@/lib/instance-qr-guard";
 import { conferirNumeroDoAtendimento } from "@/lib/privado/numero";
-import { matchesKeyword } from "@/lib/relampago/keyword";
-import { parseUpsertMessage } from "@/lib/relampago/upsert-message";
 import { resolveSecret } from "@/lib/runtime-secrets";
-import { findOpenWindow, insertEntry } from "@/lib/stores/flash-offers";
 import { recordGroupMemberEvents } from "@/lib/stores/group-member-events";
 import { avaliarDisjuntorSaidas, iniciarConvalescenca, registrarTrocaDeChip } from "@/lib/stores/instance-health";
 import {
@@ -361,63 +358,6 @@ async function checkExitBreaker(instance: Instance, event: EvolutionWebhookEvent
   }
 }
 
-/**
- * Oferta Relâmpago: captura o comentário que casa uma janela aberta.
- *
- * Descarte do mais barato para o mais caro. Ligar `messages.upsert` faz chegar
- * TODA mensagem de TODOS os grupos onde a instância está; nada disso pode virar
- * linha, porque é dado pessoal de gente que não é cliente de ninguém. Só o que
- * passa pelos seis degraus persiste.
- *
- * Devolve `true` quando tratou o evento — o chamador então NÃO grava em
- * engine_events, que encheria de mensagem de terceiro.
- */
-async function applyFlashOfferComment(
-  instance: Instance,
-  event: EvolutionWebhookEvent,
-): Promise<boolean> {
-  if (event.event !== "messages.upsert") return false;
-
-  // 1. conversa privada nunca é capturada
-  if (!event.data.key.remoteJid.endsWith("@g.us")) return true;
-  // 2. mensagem nossa
-  if (event.data.key.fromMe) return true;
-
-  // 3. sem texto (mídia, áudio, figurinha)
-  const msg = parseUpsertMessage(event.data);
-  if (!msg) return true;
-
-  // 4. sem janela aberta neste grupo
-  const janela = await findOpenWindow(instance.tenant_id, msg.remoteJid);
-  if (!janela) return true;
-
-  // 5. não casa a palavra-chave
-  if (!matchesKeyword(msg.text, janela.keyword)) return true;
-
-  // 6. anterior à abertura da janela. A entrega da Evolution não é ordenada:
-  // sem isto, um evento atrasado da oferta ANTERIOR cairia na fila da atual —
-  // literalmente a divergência que a feature existe para evitar.
-  if (msg.commentedAt < new Date(janela.openedAt)) return true;
-
-  // Erro de banco aqui (e no findOpenWindow acima) sobe e vira 500, como o da
-  // instância: 200 diria à Evolution que o comentário foi gravado. Reentregar é
-  // seguro — o índice único da mensagem transforma a repetição em no-op.
-  await insertEntry({
-    tenantId: instance.tenant_id,
-    offerId: janela.offerId,
-    groupId: janela.groupId,
-    whatsappGroupId: msg.remoteJid,
-    participantJid: msg.participantJid,
-    phone: msg.phoneHint ?? janela.lidMap[msg.participantJid] ?? null,
-    pushName: msg.pushName,
-    messageText: msg.text,
-    messageId: msg.messageId,
-    commentedAt: msg.commentedAt,
-  });
-
-  return true;
-}
-
 export async function POST(req: Request) {
   // Antes de qualquer await: é a hora do fato (o date_time da Evolution não serve).
   const chegouEm = new Date();
@@ -474,9 +414,12 @@ export async function POST(req: Request) {
     await applyConnectionUpdate(instance, event, chegouEm);
   }
 
-  // Mensagem de grupo não entra em engine_events: são dezenas de milhares de
-  // mensagens de terceiros por semana e nenhuma delas nos pertence.
-  if (await applyFlashOfferComment(instance, event)) {
+  // Mensagem (`messages.upsert`) nunca entra em engine_events: são dezenas de
+  // milhares de mensagens de terceiros por semana, dado pessoal de gente que não
+  // é cliente de ninguém. Nada consome o evento desde que a Oferta Relâmpago
+  // saiu (20/12/2026); a instância segue inscrita nele (ver `lib/evolution/client.ts`),
+  // então o descarte aqui é o que impede essas mensagens de virar linha.
+  if (event.event === "messages.upsert") {
     return Response.json({ received: true });
   }
 

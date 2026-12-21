@@ -5,7 +5,7 @@ import type { ResumoDados } from "@/lib/painel-nav";
 
 type Linha = { status?: string; enabled?: boolean; createdAt?: string };
 
-/** Aceita lista pura ou envelope ({ offers: [...] }, como /api/relampago/offers). */
+/** Aceita lista pura ou envelope ({ agendados: [...] }, como /api/funis). */
 async function lista(url: string): Promise<Linha[]> {
   const r = await fetch(url).then((res) => (res.ok ? res.json() : [])).catch(() => []);
   if (Array.isArray(r)) return r;
@@ -20,10 +20,9 @@ export function useResumoDosModulos(aberto: boolean): ResumoDados | null {
     if (!aberto) return;
     let cancelado = false;
     (async () => {
-      const [campanhas, disparos, ofertas, funisAgendados, paginas] = await Promise.all([
+      const [campanhas, disparos, funisAgendados, paginas] = await Promise.all([
         lista("/api/campanhas"),
         lista("/api/disparos"),
-        lista("/api/relampago/offers"),
         // Envelope { agendados, enviados }: `lista` pega o 1º array, que é `agendados`.
         lista("/api/funis"),
         lista("/api/pages"),
@@ -32,7 +31,6 @@ export function useResumoDosModulos(aberto: boolean): ResumoDados | null {
       setDados({
         campanhas: campanhas.length,
         ultimoDisparo: disparos[0]?.createdAt ?? null,
-        relampagoAoVivo: ofertas.some((o) => o.status === "open"),
         funisAgendados: funisAgendados.length,
         paginasNoAr: paginas.filter((p) => p.status === "published").length,
       });

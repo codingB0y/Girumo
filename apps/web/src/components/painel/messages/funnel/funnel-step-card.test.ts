@@ -68,8 +68,8 @@ test("passado: checkbox desabilitado e aviso", () => {
   assert.match(html, /<input[^>]*type="checkbox"[^>]*disabled=""|<input[^>]*disabled=""[^>]*type="checkbox"/);
 });
 
-test("relâmpago tem o chip EU QUERO", () => {
-  assert.match(card({ index: 2 }), /relâmpago · EU QUERO/);
+test("a grade da live não tem mais chip de relâmpago", () => {
+  assert.doesNotMatch(card({ index: 2 }), /relâmpago|EU QUERO/);
 });
 
 test("texto editado mostra o aviso e troca o botão", () => {

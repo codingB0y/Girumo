@@ -3,7 +3,6 @@ import {
   Layers,
   Send,
   Zap,
-  Flame,
   Users,
   UserPlus,
   PanelsTopLeft,
@@ -97,7 +96,6 @@ const INSTAGRAM: NavItem = { href: "/painel/instagram", label: "Instagram", icon
 const ENTREGAS: NavItem = { href: "/painel/vendas/entregas", label: "Entregas", icon: Truck, grupo: "vender", requer: "rastreio", permissao: "settings:connection" };
 const DISPAROS: NavItem = { href: "/painel/disparos", label: "Disparos", icon: Send, grupo: "vender", modulo: "postar" };
 const BIBLIOTECA: NavItem = { href: "/painel/biblioteca", label: "Biblioteca", icon: BookOpen, grupo: "vender" };
-const RELAMPAGO: NavItem = { href: "/painel/relampago", label: "Oferta Relâmpago", icon: Flame, grupo: "vender", curto: "Relâmpago" };
 const FUNIS: NavItem = { href: "/painel/funis", label: "Funis", icon: Zap, grupo: "vender" };
 const RECUPERAR: NavItem = { href: "/painel/recuperar", label: "Recuperar", icon: ShoppingCart, grupo: "vender", modulo: "recuperar", comOferta: "recuperar" };
 const COMUNIDADES: NavItem = { href: "/painel/comunidades", label: "Comunidades", icon: Boxes, grupo: "loja" };
@@ -113,7 +111,7 @@ const RESULTADOS: NavItem = { href: "/painel/resultados", label: "Resultados", i
 const CONFIGURACOES: NavItem = { href: "/painel/configuracoes", label: "Configurações", icon: Settings, grupo: "loja" };
 
 export const NAV_GROUPS: NavGroup[] = [
-  { title: null, items: [INICIO, VENDAS, ENTREGAS, CAMPANHAS, INSTAGRAM, DISPAROS, BIBLIOTECA, RELAMPAGO, FUNIS, RECUPERAR, COMUNIDADES, GRUPOS, CONTATOS] },
+  { title: null, items: [INICIO, VENDAS, ENTREGAS, CAMPANHAS, INSTAGRAM, DISPAROS, BIBLIOTECA, FUNIS, RECUPERAR, COMUNIDADES, GRUPOS, CONTATOS] },
   { title: "Crescimento", items: [PAGINAS, LINK_DA_BIO, CHAT_DO_SITE, RESULTADOS] },
 ];
 
@@ -137,11 +135,14 @@ export const NAV_MOBILE_PRIMARY: NavItem[] = [INICIO, CAMPANHAS, GRUPOS, PAGINAS
 export const NAV_BARRA_ESQUERDA: NavItem[] = [INICIO, GRUPOS];
 export const NAV_BARRA_DIREITA: NavItem[] = [CONTATOS];
 
-/** Barra de cima (spec G2, decisão 4): os seis módulos do dia; o resto fica no "Mais". */
-export const NAV_BARRA_DESKTOP: NavItem[] = [INICIO, CAMPANHAS, DISPAROS, RELAMPAGO, GRUPOS, CONTATOS];
+/**
+ * Barra de cima (spec G2, decisão 4): os módulos do dia; o resto fica no "Mais".
+ * Eram seis até a Oferta Relâmpago sair (20/12/2026).
+ */
+export const NAV_BARRA_DESKTOP: NavItem[] = [INICIO, CAMPANHAS, DISPAROS, GRUPOS, CONTATOS];
 
-/** A mesma barra com o Recuperar ligado: sete itens, o novo logo depois do Relâmpago. */
-export const NAV_BARRA_COM_RECUPERAR: NavItem[] = [INICIO, CAMPANHAS, DISPAROS, RELAMPAGO, RECUPERAR, GRUPOS, CONTATOS];
+/** A mesma barra com o Recuperar ligado: o novo logo depois de Disparos. */
+export const NAV_BARRA_COM_RECUPERAR: NavItem[] = [INICIO, CAMPANHAS, DISPAROS, RECUPERAR, GRUPOS, CONTATOS];
 
 /** Tudo, achatado — para o drawer do mobile e a command palette. */
 export const NAV_ALL: NavItem[] = [
@@ -225,7 +226,6 @@ export type ResumoDados = {
   campanhas: number;
   /** ISO do disparo mais recente; null sem histórico. */
   ultimoDisparo: string | null;
-  relampagoAoVivo: boolean;
   /** Funis com mensagem ainda agendada. */
   funisAgendados: number;
   paginasNoAr: number;
@@ -246,7 +246,6 @@ export function resumo(dados: ResumoDados): Record<string, string> {
   return {
     [CAMPANHAS.href]: `Campanhas · ${dados.campanhas === 0 ? "nenhuma" : dados.campanhas}`,
     [DISPAROS.href]: `Disparos · ${dados.ultimoDisparo ? `último ${diaHora(dados.ultimoDisparo)}` : "nenhum ainda"}`,
-    [RELAMPAGO.href]: `Oferta Relâmpago · ${dados.relampagoAoVivo ? "ao vivo" : "nenhuma aberta"}`,
     [FUNIS.href]: `Funis · ${dados.funisAgendados === 0 ? "nenhum agendado" : `${dados.funisAgendados} agendado${dados.funisAgendados === 1 ? "" : "s"}`}`,
     [PAGINAS.href]: `Páginas · ${dados.paginasNoAr === 0 ? "nenhuma no ar" : `${dados.paginasNoAr} no ar`}`,
   };
