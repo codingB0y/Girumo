@@ -8,6 +8,7 @@ import { portasVisiveis, resumoDasPortas, type LeituraDasPortas, type Porta } fr
 import { AbaEquipe, type PropsDaEquipe } from "./aba-equipe";
 import { AbaPlano, type PropsDoPlano } from "./aba-plano";
 import { Bling } from "@/components/painel/configuracoes/bling";
+import { GoogleAdsRetorno } from "@/components/painel/configuracoes/google-ads-retorno";
 import { MelhorEnvio } from "@/components/painel/configuracoes/melhor-envio";
 import { DominioProprio } from "@/components/painel/configuracoes/dominio-proprio";
 import { SiteProprio } from "@/components/painel/configuracoes/site-proprio";
@@ -107,6 +108,7 @@ export function ConfiguracoesVitrine({
           )}
           {porta === "Integrações" && (
             <div className="space-y-6">
+              <GoogleAdsRetorno />
               <SiteProprio />
               {/* Só dono e administração: para os outros papéis o Bling se cala (o Site próprio já dá o recado). */}
               <Bling />
