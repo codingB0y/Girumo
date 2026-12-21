@@ -5,6 +5,7 @@ import type { EstadoDoGoogleAds, MotivoDoRetornoGoogle } from "@/lib/google-ads/
 /** Regra pura do bloco "Google Ads" da aba Instalar: qual situação a tela mostra. Sem React, sem `server-only`. */
 
 export type SituacaoDoGoogleAds =
+  | "carregando"
   | "oculto"
   | "so_manual"
   | "conectar"
@@ -18,8 +19,11 @@ export function situacaoDoGoogleAds(p: {
   estado: EstadoDoGoogleAds | null;
   contaDeServico: string | null;
   googleAdsDoChat: { conta: string | null; conversao: string | null };
+  /** Primeira leitura do estado ainda em curso: o bloco mostra só o título e "Carregando…". */
+  carregando?: boolean;
 }): SituacaoDoGoogleAds {
   const { estado, contaDeServico, googleAdsDoChat } = p;
+  if (p.carregando) return "carregando";
   const conexao = estado?.conexao ?? null;
   if (!conexao) {
     if (estado?.disponivel) return "conectar";
@@ -57,6 +61,10 @@ export const TEXTO_DO_GOOGLE_ADS = {
   usarConta: "Usar esta conta",
   truncado: "Mostrando só as primeiras contas. Se a sua não aparece, conecte com um Google que tenha acesso direto a ela.",
   tentarDeNovo: "Tentar de novo",
+  carregando: "Carregando…",
+  cancelar: "Cancelar",
+  depoisDeTrocar: "Depois de trocar, ligue de novo em cada chat que avisa o Google Ads.",
+  soUmaConta: "Este login do Google só tem esta conta de anúncios.",
   googleConectado: "Google conectado.",
   faltaLigar: 'Falta ligar este chat. O Girumo cria no Google Ads a conversão "Girumo: conversa do chat" e passa a avisar por ela.',
   ligar: "Ligar neste chat",
@@ -82,6 +90,16 @@ export const aguardandoConta = (email: string | null): string =>
 export const contaDeAnuncios = (rotulo: string): string => `Conta de anúncios: ${rotulo}.`;
 export const outraContaNoChat = (conta: string): string =>
   `Este chat está apontando para outra conta (${contaDoGoogleNaTela(conta)}). Ao ligar, ele passa a usar a conta conectada.`;
+
+/** O chat já tem conta ou conversão preenchida à mão: o "Configurar à mão" nasce aberto. */
+export function manualPreenchido(g: { conta: string | null; conversao: string | null }): boolean {
+  return g.conta !== null || g.conversao !== null;
+}
+
+/** Códigos de erro que mostram que a tela está com a situação velha: recarregar o estado do Google. */
+export function pedeRecarregarEstado(codigo: unknown): boolean {
+  return codigo === "reautorizar" || codigo === "sem_conexao" || codigo === "sem_conta" || codigo === "outra_pessoa";
+}
 
 /** O texto do erro de qualquer rota: `error` do servidor, com o código do Google quando vier. */
 export function textoDoErro(corpo: unknown): string {

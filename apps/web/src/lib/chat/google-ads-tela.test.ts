@@ -4,7 +4,9 @@ import { test } from "node:test";
 import type { EstadoDoGoogleAds } from "@/lib/google-ads/contrato";
 
 import {
+  manualPreenchido,
   motivoDaVolta,
+  pedeRecarregarEstado,
   rotuloDaConta,
   situacaoDoGoogleAds,
   textoDoErro,
@@ -74,6 +76,22 @@ test("motivoDaVolta", () => {
   assert.equal(motivoDaVolta("conectado")?.motivo, "conectado");
   assert.equal(motivoDaVolta("xpto"), null);
   assert.equal(motivoDaVolta(null), null);
+});
+
+test("carregando vence as outras situações", () => {
+  assert.equal(situacaoDoGoogleAds({ estado: null, contaDeServico: "svc@exemplo.iam", googleAdsDoChat: SEM, carregando: true }), "carregando");
+  assert.equal(situacaoDoGoogleAds({ estado: null, contaDeServico: null, googleAdsDoChat: SEM, carregando: false }), "oculto");
+});
+
+test("manualPreenchido", () => {
+  assert.equal(manualPreenchido(SEM), false);
+  assert.equal(manualPreenchido({ conta: "1234567890", conversao: null }), true);
+  assert.equal(manualPreenchido({ conta: null, conversao: "987654321" }), true);
+});
+
+test("pedeRecarregarEstado", () => {
+  for (const c of ["reautorizar", "sem_conexao", "sem_conta", "outra_pessoa"]) assert.equal(pedeRecarregarEstado(c), true);
+  for (const c of ["rev", "google", "conta_invalida", undefined, null]) assert.equal(pedeRecarregarEstado(c), false);
 });
 
 test("textos sem travessão", () => {

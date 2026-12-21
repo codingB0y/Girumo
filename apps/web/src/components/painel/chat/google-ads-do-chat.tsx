@@ -9,7 +9,9 @@ import {
   aguardandoConta,
   conectadoComo,
   contaDeAnuncios,
+  manualPreenchido,
   motivoDaVolta,
+  pedeRecarregarEstado,
   outraContaNoChat,
   rotuloDaConta,
   situacaoDoGoogleAds,
@@ -45,8 +47,9 @@ async function lerCorpo(r: Response): Promise<unknown> {
 }
 
 /** `GET /api/integracoes/google-ads`: `null` enquanto carrega ou quando a rota não responde (o bloco cai no manual ou some). */
-export function useEstadoDoGoogleAds(): { estado: EstadoDoGoogleAds | null; recarregar: () => Promise<void> } {
+export function useEstadoDoGoogleAds(): { estado: EstadoDoGoogleAds | null; carregando: boolean; recarregar: () => Promise<void> } {
   const [estado, setEstado] = useState<EstadoDoGoogleAds | null>(null);
+  const [carregando, setCarregando] = useState(true);
   const ultima = useRef(0);
   const recarregar = useCallback(async () => {
     const minha = ++ultima.current;
@@ -57,6 +60,8 @@ export function useEstadoDoGoogleAds(): { estado: EstadoDoGoogleAds | null; reca
       setEstado(r.ok && corpo && typeof corpo.disponivel === "boolean" ? corpo : null);
     } catch {
       if (minha === ultima.current) setEstado(null);
+    } finally {
+      if (minha === ultima.current) setCarregando(false);
     }
   }, []);
   useEffect(() => {
@@ -66,12 +71,13 @@ export function useEstadoDoGoogleAds(): { estado: EstadoDoGoogleAds | null; reca
       contador.current++;
     };
   }, [recarregar]);
-  return { estado, recarregar };
+  return { estado, carregando, recarregar };
 }
 
 type Props = {
   editor: EditorDoChat;
   estado: EstadoDoGoogleAds | null;
+  carregando: boolean;
   recarregarEstado: () => Promise<void>;
   contaDeServico: string | null;
   /** O bloco manual de hoje (e-mail da conta de serviço, os dois campos e o teste). */
@@ -82,7 +88,7 @@ type Props = {
 };
 
 /** Bloco "Google Ads" da aba Instalar: estado e chamadas. As regras ficam em `lib/chat/google-ads-tela`. */
-export function GoogleAdsDoChat({ editor, estado, recarregarEstado, contaDeServico, manual, onTestar, testando, resultadoDoTeste }: Props) {
+export function GoogleAdsDoChat({ editor, estado, carregando, recarregarEstado, contaDeServico, manual, onTestar, testando, resultadoDoTeste }: Props) {
   const { can } = useRole();
   const podeConectar = can("settings:connection");
   const { pedirConfirmacao, folhaDeConfirmacao } = useConfirmacao();
@@ -112,7 +118,7 @@ export function GoogleAdsDoChat({ editor, estado, recarregarEstado, contaDeServi
     window.history.replaceState(null, "", `${window.location.pathname}?aba=instalar${window.location.hash}`);
   }, []);
 
-  let situacao: SituacaoDoGoogleAds = situacaoDoGoogleAds({ estado, contaDeServico, googleAdsDoChat: doChat });
+  let situacao: SituacaoDoGoogleAds = situacaoDoGoogleAds({ estado, contaDeServico, googleAdsDoChat: doChat, carregando });
   // Só dono e administração escolhem a conta; quem perdeu o papel vê o recado de espera.
   if (situacao === "escolher_conta" && !podeConectar) situacao = "aguardando_conta";
   const escolhendo = situacao === "escolher_conta" || (trocando && conexao?.status === "ativa" && conexao.conectadaPorMim && podeConectar);
@@ -131,7 +137,7 @@ export function GoogleAdsDoChat({ editor, estado, recarregarEstado, contaDeServi
       if (!vigente()) return;
       if (!r.ok) {
         const codigo = (corpo as { code?: string } | null)?.code;
-        if (codigo === "reautorizar" || codigo === "sem_conexao") void recarregarEstado();
+        if (pedeRecarregarEstado(codigo)) void recarregarEstado();
         return setContas({ carga: "erro", texto: textoDoErro(corpo) });
       }
       const dados = corpo as RespostaDasContas | null;
@@ -167,8 +173,10 @@ export function GoogleAdsDoChat({ editor, estado, recarregarEstado, contaDeServi
           body: JSON.stringify(pedido),
         });
         if (!r.ok) {
+          const erro = await lerCorpo(r);
           setFalhouConta(true);
-          return falhou(textoDoErro(await lerCorpo(r)));
+          if (pedeRecarregarEstado((erro as { code?: string } | null)?.code)) void recarregarEstado();
+          return falhou(textoDoErro(erro));
         }
         setTrocando(false);
         setContas({ carga: "parado" });
@@ -190,11 +198,11 @@ export function GoogleAdsDoChat({ editor, estado, recarregarEstado, contaDeServi
       gravouSozinho.current = false;
       return;
     }
-    if (contas.carga === "ok" && contas.contas.length === 1 && !gravouSozinho.current) {
+    if (!trocando && contas.carga === "ok" && contas.contas.length === 1 && !gravouSozinho.current) {
       gravouSozinho.current = true;
       void gravarConta(contas.contas[0]);
     }
-  }, [escolhendo, contas, gravarConta]);
+  }, [escolhendo, trocando, contas, gravarConta]);
 
   async function conectar() {
     setOcupado("conectar");
@@ -234,7 +242,9 @@ export function GoogleAdsDoChat({ editor, estado, recarregarEstado, contaDeServi
     try {
       const r = await authenticatedFetch(`/api/chat-do-site/${encodeURIComponent(chatId)}/google-ads/ativar`, { method: "POST", cache: "no-store" });
       const corpo = await lerCorpo(r);
-      if (r.status === 409 && (corpo as { code?: string } | null)?.code === "rev") return falhou(T.rev);
+      const codigo = (corpo as { code?: string } | null)?.code;
+      if (r.status === 409 && codigo === "rev") return falhou(T.rev);
+      if (pedeRecarregarEstado(codigo)) void recarregarEstado();
       const dados = corpo as RespostaDeAtivar | null;
       if (!r.ok || !dados?.googleAds || !Number.isInteger(dados.rev)) return falhou(textoDoErro(corpo));
       // O servidor já gravou: o salvo e a edição recebem o mesmo valor, então nada fica por salvar.
@@ -348,8 +358,9 @@ export function GoogleAdsDoChat({ editor, estado, recarregarEstado, contaDeServi
             {botaoConectar(T.conectarOutro)}
           </div>
         )}
-        {contas.carga === "ok" && contas.contas.length === 1 && !falhouConta && <p className={AJUDA}>{T.buscando}</p>}
-        {contas.carga === "ok" && contas.contas.length === 1 && falhouConta && (
+        {contas.carga === "ok" && contas.contas.length === 1 && trocando && <p className={AJUDA}>{T.soUmaConta}</p>}
+        {contas.carga === "ok" && contas.contas.length === 1 && !trocando && !falhouConta && <p className={AJUDA}>{T.buscando}</p>}
+        {contas.carga === "ok" && contas.contas.length === 1 && !trocando && falhouConta && (
           <div>
             <button type="button" disabled={parado} onClick={() => void gravarConta(contas.contas[0])} className={SECUNDARIO}>
               {T.tentarDeNovo}
@@ -379,11 +390,16 @@ export function GoogleAdsDoChat({ editor, estado, recarregarEstado, contaDeServi
               <button type="button" disabled={parado} onClick={() => void gravarConta(contas.contas[escolhida])} className={PRIMARIO}>
                 {ocupado === "conta" ? "Gravando…" : T.usarConta}
               </button>
-              {trocando && (
-                <button type="button" disabled={parado} onClick={() => setTrocando(false)} className={SECUNDARIO}>
-                  Cancelar
-                </button>
-              )}
+            </div>
+          </div>
+        )}
+        {trocando && (
+          <div className="grid gap-2">
+            <p className={AJUDA}>{T.depoisDeTrocar}</p>
+            <div>
+              <button type="button" disabled={ocupado === "conta"} onClick={() => setTrocando(false)} className={SECUNDARIO}>
+                {T.cancelar}
+              </button>
             </div>
           </div>
         )}
@@ -394,6 +410,8 @@ export function GoogleAdsDoChat({ editor, estado, recarregarEstado, contaDeServi
   function corpo() {
     if (escolhendo) return corpoDaEscolha();
     switch (situacao) {
+      case "carregando":
+        return <p className={AJUDA}>{T.carregando}</p>;
       case "so_manual":
         return manual;
       case "conectar":
@@ -402,7 +420,7 @@ export function GoogleAdsDoChat({ editor, estado, recarregarEstado, contaDeServi
             <p className={AJUDA}>{T.conectarIntro}</p>
             {botaoConectar(T.conectar)}
             {contaDeServico !== null && (
-              <details>
+              <details open={manualPreenchido(doChat)}>
                 <summary className={cn(SECUNDARIO, "w-fit cursor-pointer list-none")}>{T.aMao}</summary>
                 <div className="mt-3 grid gap-3">{manual}</div>
               </details>

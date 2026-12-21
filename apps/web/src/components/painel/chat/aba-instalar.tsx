@@ -30,7 +30,7 @@ import {
   type RespostaDaInstalacao,
 } from "@/lib/chat/instalar";
 import { normalizarDominio } from "@/lib/chat/dominios";
-import { situacaoDoGoogleAds } from "@/lib/chat/google-ads-tela";
+import { pedeRecarregarEstado, situacaoDoGoogleAds } from "@/lib/chat/google-ads-tela";
 import { MAX_DOMINIOS } from "@/lib/chat/painel";
 import { pendenciasDaPublicacao } from "@/lib/chat/publicar";
 import { LIMITES_DA_APARENCIA } from "@/lib/chat/schema";
@@ -97,7 +97,7 @@ export function AbaInstalar({ editor }: PropsDaAba) {
   const toast = useToast();
   const id = editor.salvo?.id ?? "";
   const { dados, carga, lidoEm } = useInstalacao(id);
-  const { estado: estadoDoGoogle, recarregar: recarregarGoogle } = useEstadoDoGoogleAds();
+  const { estado: estadoDoGoogle, carregando: carregandoGoogle, recarregar: recarregarGoogle } = useEstadoDoGoogleAds();
   const [siteNovo, setSiteNovo] = useState("");
   const [erroDoSite, setErroDoSite] = useState<string | null>(null);
   const destinoSalvo = editor.edicao?.ajustes.destino;
@@ -173,7 +173,7 @@ export function AbaInstalar({ editor }: PropsDaAba) {
   const erroDe = (caminho: string) => (campo === caminho ? editor.erro?.mensagem : undefined);
   const seletorDoPixel = ajustes.pixel.servidor && campanhas.length > 0;
   const contaDeServico = dados?.googleAds?.contaDeServico ?? null;
-  const situacaoDoGoogle = situacaoDoGoogleAds({ estado: estadoDoGoogle, contaDeServico, googleAdsDoChat: ajustes.googleAds });
+  const situacaoDoGoogle = situacaoDoGoogleAds({ estado: estadoDoGoogle, contaDeServico, googleAdsDoChat: ajustes.googleAds, carregando: carregandoGoogle });
   // Os dois campos só ficam à vista no modo manual; fechados em "Configurar à mão", o erro de campo aparece no topo.
   const googleAdsVisivel = situacaoDoGoogle === "so_manual";
   // Erro que não tem campo visível na aba: aparece no topo (a casca já trouxe a pessoa para cá).
@@ -270,7 +270,9 @@ export function AbaInstalar({ editor }: PropsDaAba) {
     setResultadoGoogle(null);
     try {
       const r = await authenticatedFetch(`/api/chat-do-site/${encodeURIComponent(salvo!.id)}/google-ads/teste`, { method: "POST", cache: "no-store" });
-      const corpo = (await r.json().catch(() => null)) as { texto?: unknown; error?: unknown } | null;
+      const corpo = (await r.json().catch(() => null)) as { texto?: unknown; error?: unknown; resultado?: unknown; code?: unknown } | null;
+      // O Google recusou a autorização guardada: a tela passa a mostrar "Conectar de novo".
+      if (corpo?.resultado === "reautorizar" || pedeRecarregarEstado(corpo?.code)) void recarregarGoogle();
       const texto = r.ok ? corpo?.texto : corpo?.error;
       setResultadoGoogle(typeof texto === "string" && texto ? texto : "Não deu pra testar agora. Tente de novo em alguns minutos.");
     } catch {
@@ -628,6 +630,7 @@ export function AbaInstalar({ editor }: PropsDaAba) {
         <GoogleAdsDoChat
           editor={editor}
           estado={estadoDoGoogle}
+          carregando={carregandoGoogle}
           recarregarEstado={recarregarGoogle}
           contaDeServico={contaDeServico}
           onTestar={() => void testarGoogle()}
