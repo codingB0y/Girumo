@@ -561,3 +561,11 @@ Feito em 07/12/2026 (PR 8 Parte 2). O alternador "Árvore" e a edição da regra
 ## HANDOFF → Frontend+UI: Chat do site, aba Instalar (PR 9, Parte 2) — 08/12/2026
 
 Chat do site PR 9 no ar (abas Aparência e Instalar). Próximo: PR 10 (Conversas e prova). `GET /api/chat-do-site/[id]/instalacao` é só leitura; "instalado" vem das conversas (`chat_sessions.embed_origin`). `ultimasConversasPorSite` (`lib/stores/chat-instalacao.ts`) pode ser reusada pela lista de Conversas. A linha de instalação só funciona de ponta a ponta com o PR 6 (carregador) em `main`.
+
+## HANDOFF → Frontend+UI: Google Ads, botão Conectar (PR B) — 21/12/2026
+
+Contrato em `API_CONTRACTS.md`, seção "Google Ads — conectar". Rotas novas: `GET /api/integracoes/google-ads/contas`,
+`PUT /api/integracoes/google-ads/conta` e `POST /api/chat-do-site/[id]/google-ads/ativar`; o teste ganhou o resultado
+`reautorizar`. Tipos em `src/lib/google-ads/contrato.ts` e textos de erro em `src/lib/google-ads/textos.ts` (sem
+`server-only`). A volta do Google agora abre `?aba=instalar&googleads=<motivo>`. A tela é o PR C, em andamento na
+branch `feat/google-ads-conectar-tela`.

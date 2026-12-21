@@ -30,8 +30,8 @@ A pessoa pode desmarcar uma delas na tela do Google: sem as duas últimas, a con
 - `GET /api/integracoes/google-ads`: estado da conexão, sem token.
 - `DELETE /api/integracoes/google-ads`: revoga no Google e apaga.
 
-Entra apagado: sem `GOOGLE_OAUTH_CLIENT_ID` e `GOOGLE_OAUTH_CLIENT_SECRET` no servidor, as rotas respondem
-"indisponível" e a tela não mostra o botão.
+Entra apagado: sem `GOOGLE_OAUTH_CLIENT_ID` e `GOOGLE_OAUTH_CLIENT_SECRET` no servidor, o `conectar` e o
+retorno respondem "indisponível" e a tela não mostra o botão. O estado e o desconectar funcionam sem elas.
 
 ## Etapas
 1. PR A: banco, OAuth e as quatro rotas (este documento).
@@ -50,3 +50,20 @@ de 100 pessoas conectadas.
 ## Não verificado
 Nenhuma chamada real ao Google foi feita na construção (não há credencial no CI). A primeira conexão real é
 a prova.
+
+## PR B (21/12/2026)
+
+- `GET …/google-ads/contas` lista o que o login alcança (direto e por conta gerente); `PUT …/google-ads/conta`
+  confere no Google e grava a escolha; `POST …/chat-do-site/[id]/google-ads/ativar` cria ou reaproveita a ação
+  `Girumo: conversa do chat` e grava conta e ação no chat.
+- A ação é secundária (`primaryForGoal: false`): aparece nos relatórios e não muda os lances. Quem promove é a
+  loja, no Google Ads.
+- Só quem conectou lista e escolhe a conta (um login de agência alcança contas de outros clientes).
+- Credencial do envio e do teste: se a conta do chat é a escolhida na conexão da loja, vale a autorização da
+  loja; se ela não vale mais, nada sai no lugar. Nos outros casos, a conta de serviço do Girumo, como antes.
+- Revogar um token derruba a autorização inteira daquele login para o app. Só revogamos quando nenhuma outra
+  conexão usa o mesmo login; na dúvida, não revogamos.
+- O nível de acesso à API é do projeto do Google Cloud: até o Google liberar o "Explorer", as chamadas voltam
+  como `acesso_pendente`.
+- Não verificado: nenhuma chamada real ao Google foi feita (nem Google Ads API, nem Data Manager com token de
+  usuário).
