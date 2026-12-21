@@ -40,6 +40,7 @@ export type IssueCode =
   | "midia_invalida"
   | "midia_no_primeiro_direct"
   | "lembrete_no_primeiro_direct"
+  | "lembrete_no_meio"
   | "segundo_direct_sem_resposta"
   | "condicao_cedo"
   | "ciclo_sem_condicao"
@@ -142,7 +143,7 @@ export function validateFlow(def: FlowDef, ctx: ValidateContext): Issue[] {
         add("texto_longo", node.id, `Mensagem longa demais: ${utf8Bytes(node.text)} de ${MAX_MESSAGE_BYTES} bytes.`);
       }
       validateChoices(node, add);
-      validateReminder(node, add);
+      validateReminder(node, def.edges.some((e) => e.from === node.id), add);
       if (node.wait && (node.wait.minutes < 1 || node.wait.minutes > MAX_WAIT_MINUTES)) add("espera_longa", node.id, "A espera vai de 1 minuto a 23 horas.");
     }
     if (node.type === "media" && !node.mediaId) add("midia_vazia", node.id, "Escolha a foto ou o vídeo deste bloco.");
@@ -270,18 +271,20 @@ function ciclos(def: FlowDef): string[][] {
 export type GrupoChave = "palavras" | "textos" | "campanha" | "regras" | "ligacoes" | "conta";
 export type ChecklistItem = { chave: GrupoChave; rotulo: string; ok: boolean };
 
-const GRUPOS: { chave: GrupoChave; rotulo: string; codes: IssueCode[] }[] = [
+const GRUPOS = [
   { chave: "palavras", rotulo: "Palavras que disparam", codes: ["sem_gatilho", "gatilhos_demais", "sem_palavra", "palavra_repetida", "palavra_em_uso", "qualquer_em_uso"] },
   { chave: "textos", rotulo: "Texto de cada direct", codes: ["texto_vazio", "texto_longo", "botao_vazio", "botao_sem_espera", "botoes_invalidos", "escolhas_invalidas", "midia_vazia", "midia_invalida"] },
   { chave: "campanha", rotulo: "Campanha do convite", codes: ["sem_convite", "sem_campanha", "campanha_inexistente"] },
-  { chave: "regras", rotulo: "Regras do Instagram", codes: ["botao_no_primeiro_direct", "midia_no_primeiro_direct", "lembrete_no_primeiro_direct", "segundo_direct_sem_resposta", "condicao_cedo", "espera_longa", "fase_seguinte"] },
+  { chave: "regras", rotulo: "Regras do Instagram", codes: ["botao_no_primeiro_direct", "midia_no_primeiro_direct", "lembrete_no_primeiro_direct", "lembrete_no_meio", "segundo_direct_sem_resposta", "condicao_cedo", "espera_longa", "fase_seguinte"] },
   { chave: "ligacoes", rotulo: "Blocos ligados", codes: ["bloco_solto", "ciclo_sem_condicao", "aresta_invalida", "id_duplicado", "campo_invalido", "etiqueta_invalida", "condicao_incompleta"] },
   { chave: "conta", rotulo: "Conta do Instagram conectada", codes: ["sem_conta"] },
-];
+] as const satisfies readonly { chave: GrupoChave; rotulo: string; codes: readonly IssueCode[] }[];
+/** Um `IssueCode` novo sem grupo não compila em `checklist`: sem isso, o aviso derrubaria o editor. */
+type CodigoComGrupo = (typeof GRUPOS)[number]["codes"][number];
 
 /** A que item da lista "Pra publicar" um problema pertence. */
-export function grupoDaIssue(code: IssueCode): GrupoChave {
-  const grupo = GRUPOS.find((g) => g.codes.includes(code));
+export function grupoDaIssue(code: CodigoComGrupo): GrupoChave {
+  const grupo = GRUPOS.find((g) => (g.codes as readonly IssueCode[]).includes(code));
   if (!grupo) throw new Error(`IssueCode sem grupo: ${code}`);
   return grupo.chave;
 }

@@ -34,11 +34,6 @@ const DIA_MS = 24 * 60 * 60_000;
 /** O período escolhido alcança atendimentos de antes da contagem? (ponytail: some sozinho em 90 dias, aí dá pra apagar) */
 export const cliquesIncompletos = (dias: Dias, agoraMs: number) => agoraMs - dias * DIA_MS < CLIQUES_DESDE;
 
-/** Este bloco manda o link do grupo? Só nele faz sentido contar clique. */
-export function levaLinkDoGrupo(node: FlowNode): boolean {
-  return node.type === "invite" || (node.type === "message" && !!node.buttons?.some((b) => b.action.kind === "group"));
-}
-
 /**
  * Saídas que não viram linha: `next` repete o "chegaram", `timeout` é o "não responderam",
  * e o clique vem de `clicaram`, não de uma saída.

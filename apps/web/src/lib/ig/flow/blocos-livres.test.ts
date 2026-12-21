@@ -83,6 +83,16 @@ test("updateButton de ir para link solta a ligação do botão; sem botão de ir
   assert.deepEqual(updateButton(comMenu(), "menu", 0, ir("Novo rótulo")).edges, comMenu().edges, "trocar só o rótulo não mexe nas ligações");
 });
 
+test("trocar o papel da mensagem (esperar resposta ou só links) tira o lembrete: o texto era do outro papel", () => {
+  const grupo: FlowButton = { label: "Entrar no grupo", action: { kind: "group", campaignSlug: "vip" } };
+  const com = (botoes: FlowButton[], wait: MessageNode["wait"]): FlowDef => ({ v: 1, nodes: [gatilho, menu(botoes, { wait, reminder: { minutes: 60, text: "Oi?" } })], edges: [lig("gatilho", "next", "menu")] });
+  const lembrete = (def: FlowDef) => (no(def, "menu") as MessageNode).reminder?.text;
+  assert.equal(lembrete(updateButton(com([ir("A")], { minutes: 120 }), "menu", 0, grupo)), undefined);
+  assert.equal(lembrete(addButton(com([grupo], null), "menu", ir("A"))), undefined);
+  assert.equal(lembrete(addButton(com([grupo], null), "menu", site)), "Oi?", "segue só com links");
+  assert.equal(lembrete(addButton(com([ir("A")], { minutes: 120 }), "menu", grupo)), "Oi?", "segue esperando");
+});
+
 test("removeButton renumera as ligações dos botões seguintes e, sem botão nenhum, a mensagem volta a ser só texto", () => {
   const def: FlowDef = {
     v: 1,

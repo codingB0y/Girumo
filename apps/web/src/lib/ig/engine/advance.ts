@@ -1,4 +1,4 @@
-import { linkDoWhatsApp, urlValida } from "@/lib/ig/flow/buttons";
+import { levaLinkDoGrupo, linkDoWhatsApp, urlValida } from "@/lib/ig/flow/buttons";
 import { matchFieldValue } from "@/lib/ig/flow/choices";
 import { choiceOut, type ButtonAction, type FlowDef, type FlowNode, type FlowOut, type MediaNode, type MessageNode } from "@/lib/ig/flow/types";
 import { ZernioError, type ConversationMessageInput, type MessageButton, type QuickReply, type Transport } from "@/lib/ig/transport/types";
@@ -224,6 +224,7 @@ export async function advance(def: FlowDef, run: RunState, deps: Deps, retomar?:
   const resultado = (status: Resultado["status"], nodeId: string | null, extra: Partial<Resultado> = {}): Resultado => ({ status, nodeId, waiting: null, wakeAt: null, remindAt: null, errorCode: null, errorMessage: null, directsSent, ...extra });
   const falha = (nodeId: string | null, code: string, message: string | null) => resultado("failed", nodeId, { errorCode: code, errorMessage: message });
   const fim = (nodeId: string | null) => resultado("done", nodeId);
+  const daqui = (minutos: number) => new Date(deps.now().getTime() + minutos * 60_000).toISOString();
 
   let atualId: string | null;
   if (retomar) {
@@ -311,7 +312,6 @@ export async function advance(def: FlowDef, run: RunState, deps: Deps, retomar?:
     deps.enviado?.(no.id, envio.messageId, no.type);
 
     if (no.type === "message" && no.wait) {
-      const daqui = (minutos: number) => new Date(deps.now().getTime() + minutos * 60_000).toISOString();
       return resultado("active", no.id, { waiting: "reply", wakeAt: daqui(no.wait.minutes), remindAt: no.reminder && !viaPrivada ? daqui(no.reminder.minutes) : null });
     }
     if (no.type === "invite") {
@@ -320,7 +320,8 @@ export async function advance(def: FlowDef, run: RunState, deps: Deps, retomar?:
     }
     await deps.step(no.id, "next");
     const seguinte = proximo(no.id, "next");
-    if (!seguinte) return fim(no.id);
+    // Quem recebeu o link do grupo no fim do caminho: o atendimento acaba, mas o lembrete de quem não clicar fica marcado.
+    if (!seguinte) return no.type === "message" && no.reminder && levaLinkDoGrupo(no) && !viaPrivada ? resultado("done", no.id, { remindAt: daqui(no.reminder.minutes) }) : fim(no.id);
     atualId = seguinte;
   }
   return fim(null);

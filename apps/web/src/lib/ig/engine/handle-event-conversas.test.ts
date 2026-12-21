@@ -319,7 +319,7 @@ test("foto e, logo depois, texto: a foto não trava o fluxo de qualquer mensagem
   assert.equal(leituras, 0, "com texto, nem lê na Zernio");
 });
 
-test("pergunta com lembrete: o run guarda a hora dele; sem lembrete, a coluna nem é tocada", async () => {
+test("pergunta com lembrete: o run guarda a hora dele; sem lembrete, a hora velha é apagada", async () => {
   const build = (reminder?: { minutes: number; text: string }) => async () => {
     const d = RECIPES.dm_any.build();
     return [{ id: "f-any", version: 1, published: { ...d, nodes: d.nodes.map((n) => (n.type === "message" && reminder ? { ...n, reminder } : n)) } }];
@@ -329,5 +329,5 @@ test("pergunta com lembrete: o run guarda a hora dele; sem lembrete, a coluna ne
   assert.equal((com.patches.at(-1)?.[1] as { remind_at?: string }).remind_at, new Date(T0.getTime() + 120 * 60_000).toISOString());
   const sem = ambiente({ fluxos: build() });
   await tratarEvento(semFluxo, sem.amb);
-  assert.equal("remind_at" in (sem.patches.at(-1)?.[1] as object), false);
+  assert.equal((sem.patches.at(-1)?.[1] as { remind_at?: string | null }).remind_at, null, "a hora de uma pergunta já respondida não vale para o bloco final");
 });
