@@ -30,6 +30,7 @@ import {
   type RespostaDaInstalacao,
 } from "@/lib/chat/instalar";
 import { normalizarDominio } from "@/lib/chat/dominios";
+import { situacaoDoGoogleAds } from "@/lib/chat/google-ads-tela";
 import { MAX_DOMINIOS } from "@/lib/chat/painel";
 import { pendenciasDaPublicacao } from "@/lib/chat/publicar";
 import { LIMITES_DA_APARENCIA } from "@/lib/chat/schema";
@@ -38,18 +39,11 @@ import { authenticatedFetch } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
 import type { PropsDaAba } from "./abas";
+import { AJUDA, AVISO, CAMPO, PRIMARIO, ROTULO, SECUNDARIO, TITULO } from "./classes-da-aba";
 import { abrirConversaDeTeste } from "./conversa-de-teste";
+import { GoogleAdsDoChat, useEstadoDoGoogleAds } from "./google-ads-do-chat";
 
-const FOCO = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt-500";
-const CAMPO =
-  "min-h-11 w-full rounded-lg border border-line-200 bg-paper-0 px-3 py-2.5 text-[16px] leading-snug text-volt-950 aria-invalid:border-danger-700 focus-visible:outline-2 focus-visible:outline-cobalt-500";
-const ROTULO = "text-15 font-semibold text-volt-950";
-const AJUDA = "text-13 text-slate-600";
-const AVISO = "text-13 font-medium text-danger-700";
-const SECUNDARIO = `inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-line-200 bg-paper-0 px-4 text-15 font-semibold text-volt-950 transition-colors hover:border-slate-600 disabled:cursor-not-allowed disabled:opacity-45 ${FOCO}`;
-const PRIMARIO = `inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-lg bg-cobalt-500 px-5 text-15 font-semibold text-paper-0 transition-colors hover:bg-cobalt-700 disabled:cursor-not-allowed disabled:opacity-45 ${FOCO}`;
 const CARTAO = "pn-card grid gap-4 rounded-xl p-4 lg:p-5";
-const TITULO = "font-brand text-15 font-bold text-volt-950";
 const CODIGO = "overflow-x-auto whitespace-pre rounded-lg bg-canvas-100 p-3 font-data text-13 text-volt-950";
 const OPCAO = "flex min-h-11 items-start gap-3 rounded-xl border border-line-200 p-3 has-[:checked]:border-2 has-[:checked]:border-volt-950";
 const MARCA = "mt-0.5 h-5 w-5 flex-none accent-cobalt-500";
@@ -103,6 +97,7 @@ export function AbaInstalar({ editor }: PropsDaAba) {
   const toast = useToast();
   const id = editor.salvo?.id ?? "";
   const { dados, carga, lidoEm } = useInstalacao(id);
+  const { estado: estadoDoGoogle, recarregar: recarregarGoogle } = useEstadoDoGoogleAds();
   const [siteNovo, setSiteNovo] = useState("");
   const [erroDoSite, setErroDoSite] = useState<string | null>(null);
   const destinoSalvo = editor.edicao?.ajustes.destino;
@@ -178,7 +173,9 @@ export function AbaInstalar({ editor }: PropsDaAba) {
   const erroDe = (caminho: string) => (campo === caminho ? editor.erro?.mensagem : undefined);
   const seletorDoPixel = ajustes.pixel.servidor && campanhas.length > 0;
   const contaDeServico = dados?.googleAds?.contaDeServico ?? null;
-  const googleAdsVisivel = contaDeServico !== null;
+  const situacaoDoGoogle = situacaoDoGoogleAds({ estado: estadoDoGoogle, contaDeServico, googleAdsDoChat: ajustes.googleAds });
+  // Os dois campos só existem na tela no modo manual; fora dele o erro de campo aparece no topo.
+  const googleAdsVisivel = situacaoDoGoogle === "so_manual" || (situacaoDoGoogle === "conectar" && contaDeServico !== null);
   // Erro que não tem campo visível na aba: aparece no topo (a casca já trouxe a pessoa para cá).
   const erroSolto =
     campo &&
@@ -628,79 +625,83 @@ export function AbaInstalar({ editor }: PropsDaAba) {
           Quando a conversa termina sem atendimento, o dataLayer recebe o evento girumo_parou, com o id do final em girumo_fim. Dá para usar
           para tirar essas pessoas dos anúncios.
         </p>
-        {googleAdsVisivel && (
-          <div className="grid gap-3 border-t border-line-200 pt-4">
-            <h3 className={TITULO}>Google Ads</h3>
-            <p className={AJUDA}>
-              Quando a conversa termina com um contato aprovado e a pessoa veio de um anúncio do Google, o Girumo avisa o Google Ads pelo
-              servidor. Funciona mesmo quando o navegador bloqueia a tag do site.
-            </p>
-            <div className="grid gap-1.5">
-              <span className={ROTULO}>
-                No Google Ads, abra Administrador, depois Acesso e segurança, e adicione este e-mail como usuário com acesso Padrão:
-              </span>
-              <div className="flex flex-wrap items-center gap-3">
-                <code className="min-w-0 flex-1 break-all rounded-lg bg-canvas-100 p-3 font-data text-13 text-volt-950">{contaDeServico}</code>
-                <button type="button" onClick={() => void copiarEmail()} className={SECUNDARIO}>
-                  <Copy className="h-4 w-4" aria-hidden="true" />
-                  Copiar
-                </button>
+        <GoogleAdsDoChat
+          editor={editor}
+          estado={estadoDoGoogle}
+          recarregarEstado={recarregarGoogle}
+          contaDeServico={contaDeServico}
+          onTestar={() => void testarGoogle()}
+          testando={testandoGoogle}
+          resultadoDoTeste={resultadoGoogle}
+          manual={
+            <div className="grid gap-3">
+              <div className="grid gap-1.5">
+                <span className={ROTULO}>
+                  No Google Ads, abra Administrador, depois Acesso e segurança, e adicione este e-mail como usuário com acesso Padrão:
+                </span>
+                <div className="flex flex-wrap items-center gap-3">
+                  <code className="min-w-0 flex-1 break-all rounded-lg bg-canvas-100 p-3 font-data text-13 text-volt-950">{contaDeServico}</code>
+                  <button type="button" onClick={() => void copiarEmail()} className={SECUNDARIO}>
+                    <Copy className="h-4 w-4" aria-hidden="true" />
+                    Copiar
+                  </button>
+                </div>
               </div>
-            </div>
-            <label className="grid max-w-sm gap-1.5">
-              <span className={ROTULO}>ID da conta do Google Ads</span>
-              <input
-                value={contaGoogle}
-                onChange={(e) => mudarContaGoogle(e.target.value)}
-                inputMode="numeric"
-                autoComplete="off"
-                placeholder="123-456-7890"
-                aria-invalid={Boolean(erroDaContaGoogle || erroDe("ajustes.googleAds.conta"))}
-                className={CAMPO}
-              />
-              <span className={erroDaContaGoogle || erroDe("ajustes.googleAds.conta") ? AVISO : AJUDA}>
-                {erroDaContaGoogle ?? erroDe("ajustes.googleAds.conta") ?? "São os 10 números no topo do Google Ads. Pode colar com os traços."}
-              </span>
-            </label>
-            <label className="grid max-w-sm gap-1.5">
-              <span className={ROTULO}>ID da ação de conversão</span>
-              <input
-                value={conversaGoogle}
-                onChange={(e) => mudarConversaGoogle(e.target.value)}
-                inputMode="numeric"
-                autoComplete="off"
-                aria-invalid={Boolean(erroDaConversaGoogle || erroDe("ajustes.googleAds.conversao"))}
-                className={CAMPO}
-              />
-              <span className={erroDaConversaGoogle || erroDe("ajustes.googleAds.conversao") ? AVISO : AJUDA}>
-                {erroDaConversaGoogle ??
-                  erroDe("ajustes.googleAds.conversao") ??
-                  "Abra a ação de conversão no Google Ads e copie o número que vem depois de ctId= no endereço da página."}
-              </span>
-            </label>
-            {avisoGoogle && <p className={AVISO}>{avisoGoogle}</p>}
-            <p className={AJUDA}>
-              Use a mesma ação de conversão da tag do site só se o Google já liberou mais de uma fonte de dados para ela. Senão, crie uma ação
-              de importação e deixe como secundária, para não contar duas vezes.
-            </p>
-            <div className="flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                disabled={testandoGoogle || !googleCompleto || googlePorSalvar || Boolean(erroDaContaGoogle || erroDaConversaGoogle)}
-                onClick={() => void testarGoogle()}
-                className={SECUNDARIO}
-              >
-                {testandoGoogle ? "Testando…" : "Testar conexão"}
-              </button>
-              {googleCompleto && googlePorSalvar && <span className={AJUDA}>Salve antes de testar</span>}
-            </div>
-            {resultadoGoogle && (
-              <p role="status" className="text-13 font-medium text-volt-950">
-                {resultadoGoogle}
+              <label className="grid max-w-sm gap-1.5">
+                <span className={ROTULO}>ID da conta do Google Ads</span>
+                <input
+                  value={contaGoogle}
+                  onChange={(e) => mudarContaGoogle(e.target.value)}
+                  inputMode="numeric"
+                  autoComplete="off"
+                  placeholder="123-456-7890"
+                  aria-invalid={Boolean(erroDaContaGoogle || erroDe("ajustes.googleAds.conta"))}
+                  className={CAMPO}
+                />
+                <span className={erroDaContaGoogle || erroDe("ajustes.googleAds.conta") ? AVISO : AJUDA}>
+                  {erroDaContaGoogle ?? erroDe("ajustes.googleAds.conta") ?? "São os 10 números no topo do Google Ads. Pode colar com os traços."}
+                </span>
+              </label>
+              <label className="grid max-w-sm gap-1.5">
+                <span className={ROTULO}>ID da ação de conversão</span>
+                <input
+                  value={conversaGoogle}
+                  onChange={(e) => mudarConversaGoogle(e.target.value)}
+                  inputMode="numeric"
+                  autoComplete="off"
+                  aria-invalid={Boolean(erroDaConversaGoogle || erroDe("ajustes.googleAds.conversao"))}
+                  className={CAMPO}
+                />
+                <span className={erroDaConversaGoogle || erroDe("ajustes.googleAds.conversao") ? AVISO : AJUDA}>
+                  {erroDaConversaGoogle ??
+                    erroDe("ajustes.googleAds.conversao") ??
+                    "Abra a ação de conversão no Google Ads e copie o número que vem depois de ctId= no endereço da página."}
+                </span>
+              </label>
+              {avisoGoogle && <p className={AVISO}>{avisoGoogle}</p>}
+              <p className={AJUDA}>
+                Use a mesma ação de conversão da tag do site só se o Google já liberou mais de uma fonte de dados para ela. Senão, crie uma ação
+                de importação e deixe como secundária, para não contar duas vezes.
               </p>
-            )}
-          </div>
-        )}
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  disabled={testandoGoogle || !googleCompleto || googlePorSalvar || Boolean(erroDaContaGoogle || erroDaConversaGoogle)}
+                  onClick={() => void testarGoogle()}
+                  className={SECUNDARIO}
+                >
+                  {testandoGoogle ? "Testando…" : "Testar conexão"}
+                </button>
+                {googleCompleto && googlePorSalvar && <span className={AJUDA}>Salve antes de testar</span>}
+              </div>
+              {resultadoGoogle && (
+                <p role="status" className="text-13 font-medium text-volt-950">
+                  {resultadoGoogle}
+                </p>
+              )}
+            </div>
+          }
+        />
       </Passo>
 
       <Passo n={6} titulo="Testar">

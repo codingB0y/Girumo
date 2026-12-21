@@ -11,7 +11,9 @@ import { abaDoChat, type AbaDoChat } from "@/lib/chat/painel";
 function Editor() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const aba = abaDoChat(useSearchParams().get("aba"));
+  const busca = useSearchParams();
+  // A volta do Google de uma rota antiga chega com `googleads=` e sem `aba`: abre a Instalar, onde mora o bloco.
+  const aba = busca.get("aba") === null && busca.get("googleads") !== null ? "instalar" : abaDoChat(busca.get("aba"));
   const escolher = useCallback(
     (nova: AbaDoChat) => {
       const base = `/painel/chat-do-site/${encodeURIComponent(id)}`;

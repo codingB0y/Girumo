@@ -11,13 +11,13 @@ import {
   TEXTO_DO_GOOGLE_ADS,
 } from "./google-ads-tela";
 
-const SEM = { conta: null, conversao: null };
+const SEM: { conta: string | null; conversao: string | null } = { conta: null, conversao: null };
 const CONTA = { id: "1234567890", nome: "Loja Exemplo" };
 const ativa = (over: Partial<NonNullable<EstadoDoGoogleAds["conexao"]>> = {}): EstadoDoGoogleAds => ({
   disponivel: true,
   conexao: { status: "ativa", email: "pessoa@exemplo.com.br", conta: null, conectadaPorMim: true, ...over },
 });
-const S = (estado: EstadoDoGoogleAds | null, contaDeServico: string | null = null, googleAdsDoChat = SEM) =>
+const S = (estado: EstadoDoGoogleAds | null, contaDeServico: string | null = null, googleAdsDoChat: typeof SEM = SEM) =>
   situacaoDoGoogleAds({ estado, contaDeServico, googleAdsDoChat });
 
 test("oculto: sem estado ou indisponível, sem conta de serviço", () => {
