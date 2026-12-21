@@ -11,7 +11,7 @@
 --
 -- Blocos: 1 contrato (funções, ACL, teto 2, espaçamento 2 h, índice); 2 o que conta no dia; 3 trava e
 -- corpo de app.enqueue_broadcast; 4 o 2º post sai e o 3º fica de fora (parcial); 5 todos de fora e o
--- recorrente; 6 aviso ao lotar; 7 oferta relâmpago agendada ignora o grupo de fora; 8 agendado cortado
+-- recorrente; 6 aviso ao lotar; 7 agendado com corte parcial não avisa; 8 agendado cortado
 -- inteiro avisa o lojista, e o corpo de app.promote_due_schedules; 9 espaçamento: post no grupo com post
 -- há menos de 2 h é adiado (available_at), não cortado, e o adiado empurra o seguinte.
 --
@@ -341,16 +341,14 @@ begin
   end if;
 end $$;
 
--- 7) Oferta relâmpago agendada, corte parcial. Depois do bloco 6: g1 = 2, g4 = 0, e a loja tem plano (a
---    assinatura do bloco 6). O post D para g1 e g4 tem uma oferta relâmpago em draft e um agendamento
---    vencido há 1 minuto. promote_due_schedules(50) enfileira o D (sai só para g4: g1 ganha a linha de
---    fora), abre a oferta e ela escuta só o g4. Corte parcial não avisa o lojista.
+-- 7) Agendado, corte parcial. Depois do bloco 6: g1 = 2, g4 = 0, e a loja tem plano (a assinatura do
+--    bloco 6). O post D para g1 e g4 tem um agendamento vencido há 1 minuto. promote_due_schedules(50)
+--    enfileira o D (sai só para g4: g1 ganha a linha de fora). Corte parcial não avisa o lojista.
+--    (Até 20/12/2026 o bloco também abria uma Oferta Relâmpago ligada ao post; o módulo saiu.)
 do $$
 declare
   t    constant uuid := '7e700000-0000-4000-8000-000000000001';
   v_id uuid;
-  v_fo uuid;
-  v_got text;
   b    public.broadcasts;
 begin
   if not app.tenant_concede_plano(t) then
@@ -360,9 +358,6 @@ begin
   insert into public.broadcasts (tenant_id, name, message, group_ids, status)
   values (t, 'Check teto D', 'oferta', array['teto-g1@g.us', 'teto-g4@g.us'], 'draft')
   returning id into v_id;
-  insert into public.flash_offers (tenant_id, name, slots, broadcast_id)
-  values (t, 'Check teto relâmpago', 3, v_id)
-  returning id into v_fo;
   insert into public.schedules (tenant_id, broadcast_id, name, scheduled_at, recurrence, status)
   values (t, v_id, 'Check teto D', now() - interval '1 minute', 'none', 'pending');
 
@@ -371,15 +366,6 @@ begin
   select * into b from public.broadcasts x where x.id = v_id;
   if b.status is distinct from 'queued' or b.total <> 2 then
     raise exception 'FALHOU: o post D (parcial) deveria ficar queued com total 2: status %, total %', b.status, b.total;
-  end if;
-  if (select status from public.flash_offers where id = v_fo) is distinct from 'open' then
-    raise exception 'FALHOU: a oferta relâmpago do post D deveria abrir (corte parcial)';
-  end if;
-  select string_agg(g.whatsapp_group_id, ',' order by g.whatsapp_group_id) into v_got
-  from public.flash_offer_groups g
-  where g.tenant_id = t and g.offer_id = v_fo;
-  if v_got is distinct from 'teto-g4@g.us' then
-    raise exception 'FALHOU: a oferta deveria escutar só o g4 (o g1 ficou de fora do post), escuta: %', v_got;
   end if;
   if exists (select 1 from public.notifications n where n.tenant_id = t and n.type = 'teto_posts_grupo') then
     raise exception 'FALHOU: corte parcial não deveria avisar o lojista';
@@ -447,13 +433,13 @@ begin
   -- Devolve o número para o bloco 9.
   update public.instances set provider_instance_id = 'gr_check_teto_' || right(id::text, 1) where tenant_id = t;
 
-  -- O corpo de app.promote_due_schedules é o de 20261026120000 (md5 normalizado, como no bloco 3) e o
-  -- execute segue só do service_role. Este PR não mexe nele.
+  -- O corpo de app.promote_due_schedules é o de 20261220150000 (md5 normalizado, como no bloco 3: o de
+  -- 20261109120000 sem o bloco da Oferta Relâmpago) e o execute segue só do service_role.
   select p.prosrc into v_src from pg_proc p where p.oid = v_oid;
   if v_src is null
      or md5(btrim(regexp_replace(regexp_replace(v_src, '--[^\n]*', '', 'g'), '\s+', ' ', 'g')))
-          <> '4127cefa0ac99b2ecddddd416a62cdfc' then
-    raise exception 'FALHOU: corpo de app.promote_due_schedules diferente do de 20261026120000';
+          <> '3f353c95cdf5da5e890203b466f6bd9c' then
+    raise exception 'FALHOU: corpo de app.promote_due_schedules diferente do de 20261220150000';
   end if;
   if has_function_privilege('anon', v_oid, 'EXECUTE')
      or has_function_privilege('authenticated', v_oid, 'EXECUTE')
