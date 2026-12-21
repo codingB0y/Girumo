@@ -28,6 +28,11 @@ export type Transport = {
   sendMessage(input: ConversationMessageInput): Promise<EnvioFeito>;
   /** Demora mais que o texto (a Zernio baixa o arquivo): só chame depois de liberar o ack do webhook. */
   sendMedia(input: MediaMessageInput): Promise<EnvioFeito>;
+  /**
+   * "Segue a loja?", conferido na hora no Instagram. `null` = não dá pra saber (sem permissão, conta sem acesso ao
+   * direct, erro da Meta); nunca quer dizer "não segue". Só funciona para quem já mandou direct para a loja.
+   */
+  followStatus(accountId: string, userId: string): Promise<boolean | null>;
 };
 
 /** Envelope de erro da Zernio (`{ error, type, code, details }`). `status` 0 = rede ou timeout. */

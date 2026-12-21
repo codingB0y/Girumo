@@ -12,15 +12,15 @@ const codes = (d: FlowDef) => validateFlow(d, ctx).map((i) => i.code).sort();
 const gatilho: FlowNode = { id: "gatilho", type: "trigger", on: "comment", keywords: ["quero"], postId: null, publicReply: null, storyReplies: false };
 const convite = (id: string): FlowNode => ({ id, type: "invite", text: "L", campaignSlug: "vip", remindAfterMinutes: null });
 
-test("1. o motor roda os blocos novos: foraDaFase não os trava mais (follows e clicked continuam)", () => {
+test("1. o motor roda os blocos novos: foraDaFase não os trava mais (só clicked continua)", () => {
   const def = RECIPES.comment_choose_group.build();
   assert.deepEqual(foraDaFase(def), []);
   const tag: FlowDef = { ...def, nodes: [...RECIPES.comment_invite.build().nodes, { id: "t", type: "tag", add: ["a"], remove: [] }], edges: [] };
   assert.deepEqual(foraDaFase(tag), []);
-  for (const c of [{ check: "field" as const, field: "x", values: ["a"] }, { check: "tag" as const, tag: "x" }]) {
+  for (const c of [{ check: "field" as const, field: "x", values: ["a"] }, { check: "tag" as const, tag: "x" }, { check: "follows" as const }]) {
     assert.equal(foraDaFase({ v: 1, nodes: [gatilho, { id: "c", type: "condition", ...c }], edges: [] }).length, 0);
   }
-  assert.equal(foraDaFase({ v: 1, nodes: [gatilho, { id: "c", type: "condition", check: "follows" }], edges: [] }).length, 1);
+  assert.equal(foraDaFase({ v: 1, nodes: [gatilho, { id: "c", type: "condition", check: "clicked" }], edges: [] }).length, 1);
 });
 
 test("2. Se campo/etiqueta logo depois do comentário não contam como primeiro direct", () => {

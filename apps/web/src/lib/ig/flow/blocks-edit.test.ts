@@ -115,6 +115,26 @@ test("campo → etiqueta leva v0 para yes e other para no, e avisa das saídas s
   assert.deepEqual(volta.def.edges.filter((e) => e.from === "se").map((e) => [e.out, e.to]), [["v0", "t1"], ["other", "t3"]]);
 });
 
+test("Se… vira “Segue a loja?”: etiqueta mantém as ligações, campo leva v0 para yes, e a volta desfaz", () => {
+  const ligado: FlowDef = {
+    v: 1,
+    nodes: [
+      { id: "gatilho", type: "trigger", on: "dm", keywords: ["oi"], postId: null, publicReply: null, storyReplies: false },
+      { id: "se", type: "condition", check: "tag", tag: "vip" },
+      { id: "t1", type: "tag", add: ["a"], remove: [] },
+      { id: "t2", type: "tag", add: ["b"], remove: [] },
+    ],
+    edges: [{ from: "gatilho", out: "next", to: "se" }, { from: "se", out: "yes", to: "t1" }, { from: "se", out: "no", to: "t2" }],
+  };
+  const segue = planConditionCheck(ligado, "se", "follows");
+  assert.deepEqual(segue.lost, []);
+  assert.deepEqual(segue.def.edges, ligado.edges);
+  assert.deepEqual(segue.def.nodes.find((n) => n.id === "se"), { id: "se", type: "condition", check: "follows" });
+  const campo = planConditionCheck(segue.def, "se", "field");
+  assert.deepEqual(campo.def.edges.filter((e) => e.from === "se").map((e) => e.out), ["v0", "other"]);
+  assert.deepEqual(planConditionCheck(campo.def, "se", "follows").def, segue.def);
+});
+
 test("planRemoveBlock lista os blocos que ficam sem caminho", () => {
   const def = insertAfter(base(), "gatilho", "pergunta");
   const ligado = linkOut({ ...def, nodes: [...def.nodes, { id: "x", type: "tag", add: ["a"], remove: [] }] }, "pergunta", "v1", "x");

@@ -95,5 +95,10 @@ export function createZernioTransport(deps: { apiKey: string; fetchImpl?: typeof
     async sendMedia(i: MediaMessageInput) {
       return idDaMensagem(await call({ method: "POST", path: `v1/inbox/conversations/${seg(i.conversationId)}/messages`, body: { accountId: i.accountId, attachmentUrl: i.attachmentUrl, attachmentType: i.attachmentType }, idempotencyKey: i.idempotencyKey, timeoutMs: TIMEOUT_DA_MIDIA_MS }));
     },
+    async followStatus(accountId, userId) {
+      // refresh: sem ele a resposta atrasa cerca de 1 minuto, e quem acabou de seguir sairia como "não segue".
+      const r = await call<{ isFollower?: boolean | null } | null>({ method: "GET", path: `v1/accounts/${seg(accountId)}/follow-status/${seg(userId)}`, query: { refresh: "true" } });
+      return typeof r?.isFollower === "boolean" ? r.isFollower : null;
+    },
   };
 }

@@ -2,7 +2,7 @@
 
 import React from "react";
 import { moveChoice, removeChoice } from "@/lib/ig/flow/choices-edit";
-import { planConditionCheck } from "@/lib/ig/flow/blocks-edit";
+import { planConditionCheck, type Conferencia } from "@/lib/ig/flow/blocks-edit";
 import { rotuloDaSaida, tituloDoBloco } from "@/lib/ig/flow/labels";
 import type { ConditionNode } from "@/lib/ig/flow/types";
 import { ajuda, campo, nomeAcessivel, Problemas, rotulo, type FormProps } from "./bloco-comum";
@@ -13,16 +13,16 @@ import { ChipsEtiqueta } from "./chips-etiqueta";
 /** Valor de campo compara o texto inteiro da ficha, que pode ser resposta livre (mesmo teto do validador). */
 const MAX_VALOR = 200;
 
-/** "Segue a loja" e "Clicou no link" ainda não rodam (fase 3, fase.ts): aparecem desativados. */
+/** "Clicou no link" ainda não roda (fase.ts): aparece desativado. */
 const CONFERENCIAS = [
   ["field", "Campo da ficha", false],
   ["tag", "Etiqueta", false],
-  ["follows", "Segue a loja (chega na fase 3)", true],
+  ["follows", "Segue a loja", false],
   ["clicked", "Clicou no link (chega na fase 3)", true],
 ] as const;
 
 export function BlocoSe({ node, def, confirmar, issues, chaves, aoMudar, editarDef }: Pick<FormProps, "def" | "confirmar" | "issues" | "chaves" | "aoMudar" | "editarDef"> & { node: ConditionNode }) {
-  const trocar = async (novo: "field" | "tag") => {
+  const trocar = async (novo: Conferencia) => {
     const { lost } = planConditionCheck(def, node.id, novo);
     if (lost.length > 0) {
       const nomes = lost.map((o) => `“${rotuloDaSaida(o, node)}”`).join(", ");
@@ -33,9 +33,6 @@ export function BlocoSe({ node, def, confirmar, issues, chaves, aoMudar, editarD
   };
   const nome = nomeAcessivel(tituloDoBloco(node), node.id);
   const doBloco = issues.filter((i) => i.nodeId === node.id);
-  if (node.check === "follows") {
-    return <p className="text-13 text-slate-600">Confere na hora se a pessoa segue a loja. Quem não segue recebe o pedido pra seguir e volta pra cá quando responder.</p>;
-  }
   if (node.check === "clicked") {
     return <p className="text-13 text-slate-600">Confere se a pessoa já clicou em algum convite. Chega na fase 3.</p>;
   }
@@ -47,13 +44,15 @@ export function BlocoSe({ node, def, confirmar, issues, chaves, aoMudar, editarD
         <select
           aria-label={nome("O que conferir")}
           value={node.check}
-          onChange={(e) => void trocar(e.target.value === "tag" ? "tag" : "field")}
+          onChange={(e) => void trocar(e.target.value as Conferencia)}
           className={`${campo} mt-1`}
         >
           {CONFERENCIAS.map(([valor, texto, desativado]) => <option key={valor} value={valor} disabled={desativado}>{texto}</option>)}
         </select>
       </label>
-      {node.check === "field" ? (
+      {node.check === "follows" ? (
+        <p className="text-13 text-slate-600">Confere na hora, no Instagram, se a pessoa segue a loja. Se o Instagram não informar, ela vai por “Não segue”.</p>
+      ) : node.check === "field" ? (
         <>
           <div>
             <span className={rotulo}>Campo</span>

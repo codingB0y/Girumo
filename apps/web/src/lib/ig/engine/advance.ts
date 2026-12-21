@@ -10,6 +10,8 @@ export type RunState = {
   ref: string;
   sourceKind: "comment" | "dm" | "story";
   providerAccountId: string;
+  /** A pessoa, pelo id que veio no evento: é por ele que "Segue a loja?" pergunta. */
+  igUserId: string;
   /** Só quem veio por comentário: onde vão a resposta pública e a privada. */
   comment: { platformPostId: string; commentId: string } | null;
   /** A conversa do direct. Depois de um comentário, só existe quando a pessoa responde (retomada). */
@@ -66,7 +68,7 @@ export type Deps = {
   /** O link assinado do arquivo da loja; `null` = não existe mais ou passou do limite do Instagram. */
   midia?: (mediaId: string) => Promise<{ url: string; tipo: "image" | "video" } | null>;
   /**
-   * Foto e vídeo não cabem nos 5 s que a Zernio espera: o webhook responde já e o run continua. Sem isso ela
+   * Foto, vídeo e "Segue a loja?" não cabem nos 5 s que a Zernio espera: o webhook responde já e o run continua. Sem isso ela
    * reenviaria o evento no meio, e uma resposta digitada valeria também para a pergunta seguinte.
    */
   soltarAck?: () => void;
@@ -186,12 +188,13 @@ async function mandarMidia(no: MediaNode, run: RunState, deps: Deps): Promise<bo
   }
 }
 
-/** Etiqueta aplica e segue; Se… confere a ficha. `null` = o motor ainda não executa essa conferência (`follows`, `clicked`). */
-async function semEnvio(no: Extract<FlowNode, { type: "tag" | "condition" }>, contato: Contato): Promise<FlowOut | null> {
+/** Etiqueta aplica e segue; Se… confere a ficha ou se a pessoa segue a loja. `null` = o motor ainda não executa essa conferência (`clicked`). */
+async function semEnvio(no: Extract<FlowNode, { type: "tag" | "condition" }>, contato: Contato, segueALoja: () => Promise<boolean>): Promise<FlowOut | null> {
   if (no.type === "tag") {
     await contato.aplicar({ add: no.add, remove: no.remove });
     return "next";
   }
+  if (no.check === "follows") return (await segueALoja()) ? "yes" : "no";
   if (no.check !== "field" && no.check !== "tag") return null;
   const ficha = await contato.ler();
   if (no.check === "tag") return ficha.tags.includes(no.tag ?? "") ? "yes" : "no";
@@ -217,6 +220,28 @@ export async function advance(def: FlowDef, run: RunState, deps: Deps, retomar?:
         return await enviar(run, nodeId, direct, viaPrivada, deps.transport);
       } catch (e) {
         if (!ackSolto || vez >= TENTATIVAS_DEPOIS_DO_ACK || !(e instanceof ZernioError)) throw e;
+        await deps.esperar?.(vez * PAUSA_ENTRE_TENTATIVAS_MS);
+      }
+    }
+  };
+  /**
+   * Só o sim confirmado é sim: sem resposta ou com erro, a pessoa sai por "Não segue", nunca fica sem direct.
+   * A consulta mais o direct seguinte passam dos 5 s do webhook, então ele responde antes e quem insiste somos nós.
+   */
+  const segueALoja = async (): Promise<boolean> => {
+    deps.soltarAck?.();
+    ackSolto = true;
+    for (let vez = 1; ; vez++) {
+      try {
+        const segue = await deps.transport.followStatus(run.providerAccountId, run.igUserId);
+        if (segue === null) console.error("[ig/motor] segue a loja: o Instagram não informou");
+        return segue === true;
+      } catch (e) {
+        if (!(e instanceof ZernioError)) throw e;
+        if (!e.transient || vez >= TENTATIVAS_DEPOIS_DO_ACK) {
+          console.error("[ig/motor] segue a loja sem resposta:", e.code);
+          return false;
+        }
         await deps.esperar?.(vez * PAUSA_ENTRE_TENTATIVAS_MS);
       }
     }
@@ -260,7 +285,7 @@ export async function advance(def: FlowDef, run: RunState, deps: Deps, retomar?:
     // Etiqueta e Se… não mandam nada: não gastam direct nem dependem da janela da Meta.
     if (no.type === "tag" || no.type === "condition") {
       const reuso = no.type === "condition" && vez === 1 ? deps.saidasGravadas?.get(no.id) : undefined;
-      const out = reuso ?? (await semEnvio(no, deps.contato));
+      const out = reuso ?? (await semEnvio(no, deps.contato, segueALoja));
       if (out === null) return falha(no.id, "unsupported_node", null);
       if (!reuso) await deps.step(no.id, out);
       const seguinte = proximo(no.id, out);

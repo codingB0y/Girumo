@@ -37,7 +37,11 @@ test("no primeiro direct depois de comentário as escolhas avisam que valem só 
 
 test("Se… desativa o que ainda não roda e Etiqueta mostra os chips", () => {
   const se = render({ id: "s", type: "condition", check: "field", field: "cidade", values: ["Goiânia"] });
-  assert.match(se, /disabled=""[^>]*>Segue a loja \(chega na fase 3\)/);
+  assert.match(se, /disabled=""[^>]*>Clicou no link \(chega na fase 3\)/);
+  assert.match(se, /<option value="follows">Segue a loja</);
+  const segue = render({ id: "s", type: "condition", check: "follows" });
+  assert.match(segue, /<option value="follows" selected="">Segue a loja</);
+  assert.match(segue, /ela vai por “Não segue”/);
   assert.match(se, /aria-label="Valor 1"/);
   const tag = render({ id: "t", type: "tag", add: ["quer-infantil"], remove: [] });
   assert.match(tag, /Tirar a etiqueta quer-infantil/);

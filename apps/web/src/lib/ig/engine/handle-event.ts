@@ -332,6 +332,7 @@ async function processar(ev: EventoZernio, amb: Ambiente, ctx: Contexto): Promis
     ref: run.ref,
     sourceKind: run.source_kind,
     providerAccountId: ev.account.accountId,
+    igUserId: entrada.igUserId,
     comment: entrada.comment,
     conversationId: entrada.conversationId,
     windowExpiresAt: run.window_expires_at ?? entrada.windowExpiresAt,
@@ -507,6 +508,7 @@ async function retomarSeEsperando(ev: MensagemRecebida, entrada: Entrada, igAcco
     ref: run.ref,
     sourceKind: run.source_kind,
     providerAccountId: ev.account.accountId,
+    igUserId: entrada.igUserId,
     comment: null,
     conversationId: ev.conversation.id,
     // A resposta abre a janela de 24 h do direct.

@@ -10,7 +10,7 @@ test("as receitas de um direct passam; a receita com condição e lembrete não"
   assert.deepEqual(foraDaFase(RECIPES.dm_invite.build()), []);
   assert.deepEqual(foraDaFase(RECIPES.blank.build()), []);
   const issues = foraDaFase(RECIPES.comment_follow_invite.build());
-  assert.deepEqual(issues.map((i) => i.nodeId), ["segue", "convite", null], "condição, lembrete e desvio por clique; a espera já roda");
+  assert.deepEqual(issues.map((i) => i.nodeId), ["convite", null], "lembrete e desvio por clique; a espera e o “Segue a loja?” já rodam");
   assert.ok(issues.every((i) => i.code === "fase_seguinte"));
   assert.equal(grupoDaIssue("fase_seguinte"), "regras");
 });

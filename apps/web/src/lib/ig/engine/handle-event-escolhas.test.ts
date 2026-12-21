@@ -217,3 +217,15 @@ test("a ficha travada não trava o ack: passado o teto, registra e responde", as
     console.error = erro;
   }
 });
+
+test("“Segue a loja?” depois da resposta pergunta por quem mandou o direct", async () => {
+  const def: FlowDef = {
+    ...semOutro,
+    nodes: [...semOutro.nodes, { id: "segue", type: "condition", check: "follows" }],
+    edges: [{ from: "gatilho", out: "next", to: "q" }, { from: "q", out: "v0", to: "segue" }, { from: "segue", out: "yes", to: "convite" }],
+  };
+  const { amb, chamadas } = ambiente({ fluxos: flux(def), esperando: { ...esperando, ig_user_id: "id-do-comentario" } });
+  assert.equal((await tratarEvento(resposta("Sim, quero"), amb)).kind, "handled");
+  assert.deepEqual(chamadas.map((c) => c.metodo), ["followStatus", "sendMessage"]);
+  assert.deepEqual(chamadas[0].args, { accountId: "z1", userId: "u1" });
+});
