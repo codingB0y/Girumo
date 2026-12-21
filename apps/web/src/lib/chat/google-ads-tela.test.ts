@@ -5,6 +5,7 @@ import type { EstadoDoGoogleAds } from "@/lib/google-ads/contrato";
 
 import {
   manualPreenchido,
+  outraContaNoChat,
   motivoDaVolta,
   pedeRecarregarEstado,
   rotuloDaConta,
@@ -56,9 +57,9 @@ test("conexão existente com disponivel=false ainda é tratada", () => {
 });
 
 test("rotuloDaConta", () => {
-  assert.equal(rotuloDaConta({ id: "1234567890", nome: "Loja Exemplo" }), "Loja Exemplo (123-456-7890)");
-  assert.equal(rotuloDaConta({ id: "1234567890", nome: null }), "Conta sem nome (123-456-7890)");
-  assert.equal(rotuloDaConta({ id: "0987654321", nome: "  " }), "Conta sem nome (098-765-4321)");
+  assert.equal(rotuloDaConta({ id: "1234567890", nome: "Loja Exemplo" }), "Loja Exemplo (123\u2011456\u20117890)");
+  assert.equal(rotuloDaConta({ id: "1234567890", nome: null }), "Conta sem nome (123\u2011456\u20117890)");
+  assert.equal(rotuloDaConta({ id: "0987654321", nome: "  " }), "Conta sem nome (098\u2011765\u20114321)");
 });
 
 test("textoDoErro", () => {
@@ -92,6 +93,13 @@ test("manualPreenchido", () => {
 test("pedeRecarregarEstado", () => {
   for (const c of ["reautorizar", "sem_conexao", "sem_conta", "outra_pessoa"]) assert.equal(pedeRecarregarEstado(c), true);
   for (const c of ["rev", "google", "conta_invalida", undefined, null]) assert.equal(pedeRecarregarEstado(c), false);
+});
+
+test("outraContaNoChat não quebra o número", () => {
+  assert.equal(
+    outraContaNoChat("0987654321"),
+    "Este chat está apontando para outra conta (098\u2011765\u20114321). Ao ligar, ele passa a usar a conta conectada.",
+  );
 });
 
 test("textos sem travessão", () => {

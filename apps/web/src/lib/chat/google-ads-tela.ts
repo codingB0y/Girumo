@@ -34,10 +34,15 @@ export function situacaoDoGoogleAds(p: {
   return googleAdsDoChat.conta === conexao.conta.id && googleAdsDoChat.conversao !== null ? "ligado" : "ligar";
 }
 
-/** `Nome (123-456-7890)`; sem nome, `Conta sem nome (123-456-7890)`. */
+/** A conta como o Google mostra, com hífen que não quebra linha (só para texto na tela; campo de digitar usa hífen comum). */
+export function contaSemQuebra(id: string): string {
+  return contaDoGoogleNaTela(id).replace(/-/g, "\u2011");
+}
+
+/** `Nome (123‑456‑7890)`; sem nome, `Conta sem nome (…)`. O número não quebra entre linhas. */
 export function rotuloDaConta(c: { id: string; nome: string | null }): string {
   const nome = c.nome?.trim() ? c.nome.trim() : "Conta sem nome";
-  return `${nome} (${contaDoGoogleNaTela(c.id)})`;
+  return `${nome} (${contaSemQuebra(c.id)})`;
 }
 
 export const TEXTO_DO_GOOGLE_ADS = {
@@ -77,7 +82,8 @@ export const TEXTO_DO_GOOGLE_ADS = {
   desligar: "Desligar neste chat",
   trocarConta: "Trocar de conta",
   desconectar: "Desconectar",
-  confirmarDesconectar: "Desconectar o Google Ads? Os chats desta loja param de avisar o Google.",
+  confirmarDesconectar: "Os chats desta loja param de avisar o Google Ads.",
+  conectarMeuGoogle: "Conectar com o meu Google",
   rev: "Outra pessoa mexeu neste chat. Recarregue a página e tente de novo.",
   aMao: "Configurar à mão (avançado)",
   integracoesNaoTerminou: "A conexão com o Google Ads não terminou. Abra o Chat do site, vá na aba Instalar e tente de novo.",
@@ -89,7 +95,7 @@ export const aguardandoConta = (email: string | null): string =>
   `${conectadoComo(email)} Falta escolher a conta de anúncios, e só quem conectou pode escolher.`;
 export const contaDeAnuncios = (rotulo: string): string => `Conta de anúncios: ${rotulo}.`;
 export const outraContaNoChat = (conta: string): string =>
-  `Este chat está apontando para outra conta (${contaDoGoogleNaTela(conta)}). Ao ligar, ele passa a usar a conta conectada.`;
+  `Este chat está apontando para outra conta (${contaSemQuebra(conta)}). Ao ligar, ele passa a usar a conta conectada.`;
 
 /** O chat já tem conta ou conversão preenchida à mão: o "Configurar à mão" nasce aberto. */
 export function manualPreenchido(g: { conta: string | null; conversao: string | null }): boolean {

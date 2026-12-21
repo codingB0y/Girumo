@@ -1,6 +1,7 @@
 // apps/web/src/components/painel/chat/google-ads-do-chat.tsx
 "use client";
 
+import { ChevronRight } from "lucide-react";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 
 import { useConfirmacao } from "@/components/painel/confirmacao";
@@ -417,11 +418,14 @@ export function GoogleAdsDoChat({ editor, estado, carregando, recarregarEstado, 
       case "conectar":
         return (
           <div className="grid gap-3">
-            <p className={AJUDA}>{T.conectarIntro}</p>
+            {podeConectar && <p className={AJUDA}>{T.conectarIntro}</p>}
             {botaoConectar(T.conectar)}
             {contaDeServico !== null && (
-              <details open={manualPreenchido(doChat)}>
-                <summary className={cn(SECUNDARIO, "w-fit cursor-pointer list-none")}>{T.aMao}</summary>
+              <details open={manualPreenchido(doChat)} className="group">
+                <summary className={cn(SECUNDARIO, "w-fit cursor-pointer list-none")}>
+                  <ChevronRight className="h-4 w-4 transition-transform group-open:rotate-90" aria-hidden="true" />
+                  {T.aMao}
+                </summary>
                 <div className="mt-3 grid gap-3">{manual}</div>
               </details>
             )}
@@ -435,7 +439,12 @@ export function GoogleAdsDoChat({ editor, estado, carregando, recarregarEstado, 
           </div>
         );
       case "aguardando_conta":
-        return <p className={AJUDA}>{aguardandoConta(conexao?.email ?? null)}</p>;
+        return (
+          <div className="grid gap-3">
+            <p className={AJUDA}>{aguardandoConta(conexao?.email ?? null)}</p>
+            {podeConectar && botaoConectar(T.conectarMeuGoogle)}
+          </div>
+        );
       case "ligar":
         return (
           <div className="grid gap-3">
@@ -454,7 +463,7 @@ export function GoogleAdsDoChat({ editor, estado, carregando, recarregarEstado, 
         return (
           <div className="grid gap-3">
             <div className="flex flex-wrap items-center gap-3">
-              <span className="pn-chip text-13 text-volt-950">{T.ligado}</span>
+              <span className="pn-chip text-13 text-success-700">{T.ligado}</span>
               <span className={AJUDA}>{T.ligadoAviso}</span>
             </div>
             <p className={ROTULO}>
