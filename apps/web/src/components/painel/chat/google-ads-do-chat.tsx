@@ -421,7 +421,8 @@ export function GoogleAdsDoChat({ editor, estado, carregando, recarregarEstado, 
             {podeConectar && <p className={AJUDA}>{T.conectarIntro}</p>}
             {botaoConectar(T.conectar)}
             {contaDeServico !== null && (
-              <details open={manualPreenchido(doChat)} className="group">
+              // Aberto pelo que está salvo, não pela edição: texto inválido vira `null` e fecharia o bloco ao digitar.
+              <details open={salvo !== null && manualPreenchido(salvo.ajustes.googleAds)} className="group">
                 <summary className={cn(SECUNDARIO, "w-fit cursor-pointer list-none")}>
                   <ChevronRight className="h-4 w-4 transition-transform group-open:rotate-90" aria-hidden="true" />
                   {T.aMao}
