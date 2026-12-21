@@ -20,6 +20,8 @@ export type ConversaoDoGoogle = {
   transactionId: string;
   quando: Date;
   gclid: string;
+  /** Conta gerente por onde o acesso passa (só com a autorização da loja). */
+  loginConta?: string | null;
 };
 
 /** `semToken`: a chave do Girumo não entrou no Google (nenhum pedido saiu), diferente de rede caída. */
@@ -34,11 +36,18 @@ export type DepsDoDataManager = {
 
 const DEPS: DepsDoDataManager = { fetch: (entrada, init) => fetch(entrada, init), token: () => tokenDeAcesso() };
 
+/** Os mesmos `fetch` e endereço, com o token de quem chama (o da loja) no lugar da conta de serviço. */
+export const depsComToken = (token: string): DepsDoDataManager => ({ fetch: DEPS.fetch, token: async () => token });
+
 /** Puro: o corpo como o Google recebe. */
 export function corpoDaConversao(c: ConversaoDoGoogle, validateOnly: boolean) {
   return {
     destinations: [
-      { operatingAccount: { accountType: "GOOGLE_ADS", accountId: c.conta }, productDestinationId: c.conversao },
+      {
+        operatingAccount: { accountType: "GOOGLE_ADS", accountId: c.conta },
+        ...(c.loginConta ? { loginAccount: { accountType: "GOOGLE_ADS", accountId: c.loginConta } } : {}),
+        productDestinationId: c.conversao,
+      },
     ],
     events: [
       {
@@ -78,7 +87,7 @@ export async function enviarConversao(
       // Só a mensagem do Google (JSON); corpo que não é JSON vira o status. O Google repete ids na
       // mensagem: tiramos clique, conta e conversão ANTES de cortar, para nenhum pedaço escapar.
       const msg = typeof json.error?.message === "string" ? json.error.message : "";
-      const limpa = [c.gclid, c.conta, c.conversao].reduce((t, v) => (v ? t.split(v).join("[id]") : t), msg);
+      const limpa = [c.gclid, c.conta, c.loginConta, c.conversao].reduce<string>((t, v) => (v ? t.split(v).join("[id]") : t), msg);
       return { ok: false, status: r.status, erro: (limpa || `HTTP ${r.status}`).slice(0, MAX_ERRO) };
     }
     return { ok: true, requestId: typeof json.requestId === "string" ? json.requestId : null };

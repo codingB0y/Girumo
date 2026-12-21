@@ -77,7 +77,7 @@ export function linhaParaSalvar(
     tenant_id: tenantId,
     status: "ativa",
     refresh_token_enc: c.refreshTokenEnc,
-    account_email: c.email,
+    account_email: c.email?.toLowerCase() ?? null,
     ...(mesmoLogin ? {} : { customer_id: null, login_customer_id: null, customer_name: null }),
     last_error: null,
     connected_by: c.conectadaPor,
@@ -96,12 +96,60 @@ export async function salvarConexao(
   if (error) throw new Error(error.message);
 }
 
-/** O Google recusou o refresh token (`invalid_grant`): a loja precisa autorizar de novo. */
-export async function marcarReautorizar(tenantId: string, codigo: string): Promise<void> {
+const ID_DE_CONTA = /^\d{10}$/;
+
+/**
+ * A conta de anúncios que a loja escolheu (já conferida no Google por quem chama). `seloLido` é o refresh da
+ * conexão usada na conferência: se reconectaram no meio, nada é gravado e a resposta é `false`.
+ */
+export async function escolherConta(
+  tenantId: string,
+  c: { customerId: string; loginCustomerId: string | null; customerName: string | null },
+  seloLido: string,
+): Promise<boolean> {
+  if (!ID_DE_CONTA.test(c.customerId) || (c.loginCustomerId !== null && !ID_DE_CONTA.test(c.loginCustomerId))) {
+    throw new Error("conta do Google Ads em formato inválido");
+  }
+  const { data, error } = await getSupabaseAdmin()
+    .from(TABLE)
+    .update({
+      customer_id: c.customerId,
+      login_customer_id: c.loginCustomerId,
+      customer_name: c.customerName,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("tenant_id", tenantId)
+    .eq("refresh_token_enc", seloLido)
+    .select("tenant_id");
+  if (error) throw new Error(error.message);
+  return (data?.length ?? 0) > 0;
+}
+
+/**
+ * Existe OUTRA loja conectada com o mesmo login do Google? Revogar um token derruba a autorização inteira
+ * daquele login para o app, inclusive a das outras lojas. É a única consulta deste arquivo que olha fora da
+ * loja (`neq` no lugar do `eq` de sempre), e por isso devolve só sim ou não.
+ */
+export async function outraLojaUsaOLogin(tenantId: string, email: string | null): Promise<boolean> {
+  const outras = getSupabaseAdmin().from(TABLE).select("tenant_id").neq("tenant_id", tenantId);
+  const { data, error } = await (email === null
+    ? outras.is("account_email", null)
+    : outras.eq("account_email", email.toLowerCase())
+  ).limit(1);
+  if (error) throw new Error(error.message);
+  return (data?.length ?? 0) > 0;
+}
+
+/**
+ * O Google recusou a autorização: a loja precisa conectar de novo. Só marca a conexão que falhou (`seloLido`):
+ * um 401 atrasado não derruba a que foi refeita no meio.
+ */
+export async function marcarReautorizar(tenantId: string, codigo: string, seloLido: string): Promise<void> {
   const { error } = await getSupabaseAdmin()
     .from(TABLE)
     .update({ status: "reautorizar", last_error: codigoSeguro(codigo), updated_at: new Date().toISOString() })
-    .eq("tenant_id", tenantId);
+    .eq("tenant_id", tenantId)
+    .eq("refresh_token_enc", seloLido);
   if (error) throw new Error(error.message);
 }
 

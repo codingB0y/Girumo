@@ -7,7 +7,13 @@ import { checkRateLimit } from "@/lib/security/rate-limit";
 import { abrir, chaveDeIntegracoes, selar } from "@/lib/security/secret-box";
 import { chatDaLoja } from "@/lib/stores/chat-flows";
 import { hashDoEstado } from "@/lib/stores/bling-oauth-states";
-import { apagarConexao, conexaoDaLoja, contextoDoRefreshGoogle, salvarConexao } from "@/lib/stores/googleads-conexoes";
+import {
+  apagarConexao,
+  conexaoDaLoja,
+  contextoDoRefreshGoogle,
+  outraLojaUsaOLogin,
+  salvarConexao,
+} from "@/lib/stores/googleads-conexoes";
 import {
   consumirEstadoOAuthGoogle,
   cookieDoEstadoGoogle,
@@ -25,14 +31,14 @@ import {
   trocarCodigo,
   urlDeAutorizacao,
 } from "./oauth";
+import type { EstadoDoGoogleAds, ErroDoGoogleAds, MotivoDoRetornoGoogle } from "./contrato";
+import { TEXTO_DO_ERRO_DO_GOOGLE_ADS } from "./textos";
 
 /**
  * Começar, concluir e desfazer a conexão com o Google Ads (molde: `lib/melhor-envio/conexao.ts`). As rotas são
  * finas; a regra mora aqui, com as dependências injetáveis. Nada de token, code, state, cookie ou segredo em
  * log ou resposta.
  */
-
-export type MotivoDoRetorno = "conectado" | "recusado" | "faltou_permissao" | "sessao" | "erro" | "indisponivel";
 
 /** Entre o clique e o retorno vem o login no Google: 10 min, como o do Bling. */
 const VALIDADE_S = 600;
@@ -70,6 +76,7 @@ export const DEPS = {
   salvar: salvarConexao,
   ler: conexaoDaLoja,
   apagar: apagarConexao,
+  outraLojaUsaOLogin,
   agora: () => new Date(),
 };
 export type DepsConexao = typeof DEPS;
@@ -82,7 +89,10 @@ export async function iniciarConexao(
 ): Promise<Resposta> {
   if (!(await deps.ligado(ctx.tenantId))) return { status: 403, corpo: CHAT_DESLIGADO };
   const credenciais = deps.credenciais();
-  if (!credenciais || !deps.chave()) return { status: 503, corpo: { error: "indisponivel" } };
+  if (!credenciais || !deps.chave()) {
+    const corpo: ErroDoGoogleAds = { error: TEXTO_DO_ERRO_DO_GOOGLE_ADS.indisponivel, code: "indisponivel" };
+    return { status: 503, corpo };
+  }
   if (await deps.limite(ctx.tenantId)) {
     return { status: 429, corpo: { error: "Muitas tentativas. Tente de novo em alguns minutos." } };
   }
@@ -102,7 +112,7 @@ export async function iniciarConexao(
   return { status: 200, corpo: { url: urlDeAutorizacao(credenciais.clientId, state) }, cookie: cookieDoEstadoGoogle(state, VALIDADE_S) };
 }
 
-export type ResultadoDoRetorno = { motivo: MotivoDoRetorno; flowId: string | null };
+export type ResultadoDoRetorno = { motivo: MotivoDoRetornoGoogle; flowId: string | null };
 
 /**
  * Ordem do retorno: env → error → state+cookie → consome o state → chat liberado → papel → code → troca →
@@ -113,18 +123,21 @@ export async function concluirRetorno(url: URL, cookie: string | null, deps: Dep
   const chave = deps.chave();
   if (!credenciais || !chave) return { motivo: "indisponivel", flowId: null };
   const params = url.searchParams;
-  if (params.has("error")) return { motivo: "recusado", flowId: null };
-
   const state = params.get("state");
-  if (!state || !cookie) return { motivo: "sessao", flowId: null };
-  const hash = hashDoEstado(state);
-  // Tempo constante sobre os hashes (mesmo tamanho); só então consome, para o state valer um uso.
-  if (!timingSafeEqual(Buffer.from(hashDoEstado(cookie), "hex"), Buffer.from(hash, "hex"))) return { motivo: "sessao", flowId: null };
+  // Tempo constante sobre os hashes (mesmo tamanho).
+  const hash =
+    state && cookie && timingSafeEqual(Buffer.from(hashDoEstado(cookie), "hex"), Buffer.from(hashDoEstado(state), "hex"))
+      ? hashDoEstado(state)
+      : null;
+  if (params.has("error")) return { motivo: "recusado", flowId: hash ? await chatDeVolta(hash, deps) : null };
+
+  if (!hash) return { motivo: "sessao", flowId: null };
+  // Só depois de conferir consome, para o state valer um uso.
   const pedido = await deps.consumirEstado(hash, deps.agora());
   if (!pedido) return { motivo: "sessao", flowId: null };
 
   const { tenantId, userId, flowId } = pedido;
-  const fim = (motivo: MotivoDoRetorno): ResultadoDoRetorno => ({ motivo, flowId });
+  const fim = (motivo: MotivoDoRetornoGoogle): ResultadoDoRetorno => ({ motivo, flowId });
   try {
     // O módulo pode ter sido desligado entre o clique e o retorno.
     if (!(await deps.ligado(tenantId))) return fim("indisponivel");
@@ -144,26 +157,28 @@ export async function concluirRetorno(url: URL, cookie: string | null, deps: Dep
     }
 
     // O refresh token do Google só vem aqui: sem ele não há conexão. Em qualquer saída sem gravar, o token
-    // recebido é revogado (melhor esforço) para não ficar autorização solta na conta da pessoa.
+    // recebido é revogado (melhor esforço) para não ficar autorização solta na conta da pessoa, a não ser
+    // que o mesmo login sustente outra conexão (`revogarSeSolto`).
     const aRevogar = tokens.refreshToken ?? tokens.accessToken;
+    const email = emailDoIdToken(tokens.idToken, credenciais.clientId);
     if (faltaEscopo(tokens.scope)) {
-      await revogarSemLancar(deps, aRevogar);
+      await revogarSeSolto(deps, tenantId, email, aRevogar);
       return fim("faltou_permissao");
     }
     if (!tokens.refreshToken) {
-      await revogarSemLancar(deps, aRevogar);
+      await revogarSeSolto(deps, tenantId, email, aRevogar);
       return fim("erro");
     }
 
     try {
       await deps.salvar(tenantId, {
         refreshTokenEnc: selar(tokens.refreshToken, contextoDoRefreshGoogle(tenantId), chave),
-        email: emailDoIdToken(tokens.idToken, credenciais.clientId),
+        email,
         conectadaPor: userId,
       });
     } catch (e) {
       // Não gravou: o token recém-emitido não pode ficar vivo na conta da pessoa.
-      await revogarSemLancar(deps, aRevogar);
+      await revogarSeSolto(deps, tenantId, email, aRevogar);
       throw e;
     }
     return fim("conectado");
@@ -174,6 +189,31 @@ export async function concluirRetorno(url: URL, cookie: string | null, deps: Dep
   }
 }
 
+/** O chat de onde a pessoa saiu, quando ela recusa na tela do Google. Falha aqui só perde o destino. */
+async function chatDeVolta(hash: string, deps: DepsConexao): Promise<string | null> {
+  try {
+    return (await deps.consumirEstado(hash, deps.agora()))?.flowId ?? null;
+  } catch (e) {
+    console.error(`[google-ads/retorno] ${e instanceof Error ? e.name : "erro"}`);
+    return null;
+  }
+}
+
+/**
+ * Revogar um token derruba a autorização INTEIRA daquele login para o app. Então só revoga o token recebido
+ * se nenhuma conexão (de outra loja, ou a que esta loja já tem) usa o mesmo login. Sem saber, não revoga.
+ */
+async function revogarSeSolto(deps: DepsConexao, tenantId: string, email: string | null, token: string): Promise<void> {
+  try {
+    if (await deps.outraLojaUsaOLogin(tenantId, email)) return;
+    const atual = await deps.ler(tenantId);
+    if (atual && (!email || !atual.email || atual.email.toLowerCase() === email.toLowerCase())) return;
+  } catch {
+    return;
+  }
+  await revogarSemLancar(deps, token);
+}
+
 async function revogarSemLancar(deps: DepsConexao, token: string): Promise<void> {
   try {
     await deps.revogar(token);
@@ -182,32 +222,25 @@ async function revogarSemLancar(deps: DepsConexao, token: string): Promise<void>
   }
 }
 
-/** Revoga no Google (melhor esforço) e apaga a linha. Falha na revogação não impede apagar. */
+/**
+ * Apaga a linha e, se nenhuma outra loja usa o mesmo login, revoga no Google (melhor esforço). Falha na
+ * conferência ou na revogação não impede apagar.
+ */
 export async function desconectar(tenantId: string, deps: DepsConexao = DEPS): Promise<void> {
   try {
     const atual = await deps.ler(tenantId);
     const chave = deps.chave();
-    if (atual && chave) {
+    if (atual && chave && !(await deps.outraLojaUsaOLogin(tenantId, atual.email))) {
       await revogarSemLancar(deps, abrir(atual.refreshTokenEnc, contextoDoRefreshGoogle(tenantId), chave));
     }
   } catch {
-    // Selo ilegível (chave trocada) ou leitura falhando: apagar é o que importa.
+    // Selo ilegível (chave trocada), leitura ou conferência falhando: apagar é o que importa.
   }
   await deps.apagar(tenantId);
 }
 
-export type EstadoDaConexao = {
-  disponivel: boolean;
-  conexao: null | {
-    status: "ativa" | "reautorizar";
-    email: string | null;
-    conta: { id: string; nome: string | null } | null;
-    conectadaPorMim: boolean;
-  };
-};
-
 /** O que a tela pode ver. Nunca token. */
-export async function estadoDaConexao(tenantId: string, userId: string | null, deps: DepsConexao = DEPS): Promise<EstadoDaConexao> {
+export async function estadoDaConexao(tenantId: string, userId: string | null, deps: DepsConexao = DEPS): Promise<EstadoDoGoogleAds> {
   const disponivel = !!deps.credenciais() && !!deps.chave();
   const c = await deps.ler(tenantId);
   if (!c) return { disponivel, conexao: null };

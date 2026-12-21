@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { EstadoDaConexao } from "./conexao";
+import type { EstadoDoGoogleAds } from "./contrato";
 import { apagarConexaoDaRota, estadoDaRota, iniciarDaRota, retornoDaRota, type DepsRotas } from "./rotas";
 
 const FLOW = "11111111-1111-4111-8111-111111111111";
@@ -14,11 +14,10 @@ function montar(sobre: Partial<DepsRotas> = {}): { deps: DepsRotas; e: Espiao } 
   const deps: DepsRotas = {
     contexto: async () => ({ tenantId: "loja-a", actor: "user", role: "owner", authUserId: "usuario-1", modules: [] }),
     lojaDoChat: async () => ({ tenantId: "loja-a", userId: "usuario-1" }),
-    ligado: async () => true,
     iniciar: async (ctx) => (e.iniciados.push(ctx), { status: 200, corpo: { url: "https://accounts.google.com/x" }, cookie: "googleads_oauth_state=abc; Path=/api/integracoes/google-ads" }),
     concluir: async (url, cookie) => (e.retornos.push({ url: url.toString(), cookie }), { motivo: "conectado", flowId: FLOW }),
     desconectar: async (t) => void e.desconectados.push(t),
-    estado: async (): Promise<EstadoDaConexao> => ({ disponivel: true, conexao: null }),
+    estado: async (): Promise<EstadoDoGoogleAds> => ({ disponivel: true, conexao: null }),
     appUrl: () => APP,
     ...sobre,
   };
@@ -95,7 +94,7 @@ test("retorno: sempre 302, apaga o cookie; com chat vai para o chat, sem chat pa
   let m = montar();
   let r = await retornoDaRota(get("/api/integracoes/google-ads/retorno?code=c&state=s"), m.deps);
   assert.equal(r.status, 302);
-  assert.equal(r.headers.get("location"), `${APP}/painel/chat-do-site/${FLOW}?googleads=conectado`);
+  assert.equal(r.headers.get("location"), `${APP}/painel/chat-do-site/${FLOW}?aba=instalar&googleads=conectado`);
   assert.match(r.headers.get("set-cookie")!, /^googleads_oauth_state=; Path=\/api\/integracoes\/google-ads; .*Max-Age=0$/);
   assert.equal(r.headers.get("cache-control"), "no-store");
 
@@ -151,16 +150,10 @@ test("estado: sem login, papel sem acesso ao chat e loja sem chat vêm da guarda
   assert.deepEqual(await r.json(), { disponivel: true, conexao: { status: "ativa", email: "pessoa@exemplo.com.br", conta: null, conectadaPorMim: true } });
 });
 
-test("desconectar: sem login 401, sem permissão 403, loja sem chat 403, ok apaga só a loja do contexto", async () => {
+test("desconectar: sem login 401, sem permissão 403, ok apaga só a loja do contexto (sem guarda de chat)", async () => {
   assert.equal((await apagarConexaoDaRota(get(), montar({ contexto: naoAutenticado }).deps)).status, 401);
   let m = montar({ contexto: async () => ({ tenantId: "loja-a", actor: "user", role: "operator", authUserId: "u", modules: [] }) });
   assert.equal((await apagarConexaoDaRota(get(), m.deps)).status, 403);
-  assert.equal(m.e.desconectados.length, 0);
-
-  m = montar({ ligado: async () => false });
-  const r403 = await apagarConexaoDaRota(get(), m.deps);
-  assert.equal(r403.status, 403);
-  assert.equal(((await r403.json()) as { code: string }).code, "chat_disabled");
   assert.equal(m.e.desconectados.length, 0);
 
   m = montar();
