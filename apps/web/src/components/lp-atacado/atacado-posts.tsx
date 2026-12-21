@@ -3,11 +3,11 @@ import type { ReactNode } from "react";
 import {
   ArrowRight,
   Calendar,
+  Clock,
   ImageIcon,
   Megaphone,
   Repeat,
   Tag,
-  Zap,
   type LucideIcon,
 } from "lucide-react";
 import { CONTEUDO, FOCO, GRIFO, ICONE, LATERAIS, PILULA, TITULO } from "@/components/lp-atacado/atacado-ui";
@@ -24,10 +24,8 @@ const TEXTO = "text-[15px] font-medium leading-[1.45] lg:text-[17px] lg:leading-
 const LANCAMENTO = [
   { quando: "3 dias antes", curto: "Vem aí", resto: " a coleção verão" },
   { quando: "Véspera", curto: "Amanhã, 8h", resto: ", abre tudo" },
-  { quando: "Hoje, 8h", curto: "ABRIU!", resto: " Comenta EU QUERO" },
+  { quando: "Hoje, 8h", curto: "ABRIU!", resto: " Pedido pelo link" },
 ] as const;
-
-const FILA_DA_PROMOCAO = ["Josiane", "Kelly", "Tatiane"] as const;
 
 interface CartaoPostProps {
   titulo: string;
@@ -137,26 +135,19 @@ export function PostsQueVendem() {
             </p>
           </CartaoPost>
 
-          <CartaoPost titulo="Promoções" icone={Tag} rodape="Promoção relâmpago com fila" iconeRodape={Zap}>
+          <CartaoPost titulo="Promoções" icone={Tag} rodape="Lembrete de última chamada agendado" iconeRodape={Clock}>
             <div className={CONVERSA}>
               <Bubble me time="14:00" className="max-w-full">
-                <b>PROMOÇÃO RELÂMPAGO</b> · 20 peças do bota-fora. Quem comentar <b>EU QUERO</b> primeiro leva
+                <b>BOTA-FORA</b> · 20 peças com preço de queima, só hoje e só pra quem está no grupo
               </Bubble>
-              <ol aria-label="Quem comentou primeiro" className="flex flex-wrap gap-1.5 text-xs font-extrabold">
-                {FILA_DA_PROMOCAO.map((nome, indice) => (
-                  <li
-                    key={nome}
-                    className={cn("rounded-full px-2.5 py-[5px]", indice === 0 ? "bg-volt-950 text-paper-0" : "bg-white")}
-                  >
-                    {indice + 1}º {nome}
-                  </li>
-                ))}
-              </ol>
+              <Bubble me time="18:00" className="max-w-full">
+                <b>ÚLTIMA CHAMADA</b> · o bota-fora acaba às 20h
+              </Bubble>
             </div>
             <p className={TEXTO}>
-              Bota-fora e <span className="lg:hidden">relâmpago</span>
-              <span className="hidden lg:inline">queima de estoque</span>: quem comenta primeiro leva, e a fila se
-              organiza sozinha<span className="hidden lg:inline"> no grupo</span>.
+              Bota-fora e <span className="lg:hidden">promoção</span>
+              <span className="hidden lg:inline">queima de estoque</span>: a oferta sai em todos os grupos na mesma
+              hora<span className="hidden lg:inline">, e o lembrete de última chamada já fica agendado</span>.
             </p>
           </CartaoPost>
         </div>

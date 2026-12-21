@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { getFunnelTemplate, type FunnelTemplate } from "@/lib/funnels/templates";
 import {
-  anchorFrom, blockerLabels, defaultAnchorDate, isBlocked, messagePayload, offerPayload,
+  anchorFrom, blockerLabels, defaultAnchorDate, isBlocked, messagePayload,
   planFunnel, stepWhen, type FunnelContext, type StepDraft,
 } from "./funnel-plan";
 
@@ -72,21 +72,11 @@ test("quantidade precisa ser inteiro ≥ 1", () => {
     const [previa] = plans;
     assert.equal(previa.quantidadeInvalida, true, q);
     assert.equal(isBlocked(previa), true, q);
-    // A grade da live (relâmpago) herda a quantidade inválida: vira `slots`, tem que travar.
+    // A grade da live herda a quantidade inválida e também trava.
     assert.equal(plans[2].step.id, "grade-da-live");
     assert.equal(plans[2].quantidadeInvalida, true, q);
     assert.equal(isBlocked(plans[2]), true, q);
   }
-});
-
-test("etapa relâmpago com texto editado sem {quantidade} ainda exige quantidade (vira slots)", () => {
-  const drafts: Record<string, StepDraft> = {
-    ...cheio,
-    "previa-da-grade": { fields: { "peça": "x", "preço": "y", grade: "z" } },
-    "grade-da-live": { customText: "Liberado! Manda EU QUERO." },
-  };
-  const plans = planFunnel(live, drafts, ctx);
-  assert.ok(plans[2].missing.includes("quantidade"));
 });
 
 test("texto editado prevalece e não é regenerado pelos campos", () => {
@@ -169,18 +159,6 @@ test("payload leva a foto quando anexada", () => {
 test("payload recusa etapa incompleta em vez de mandar chave crua", () => {
   const [previa] = planFunnel(live, {}, ctx);
   assert.throws(() => messagePayload(previa, { templateId: "live", runId: "r", destino: { grupos: ["g"] } }));
-});
-
-test("payload da oferta: nome da etapa, 'eu quero', slots inteiros", () => {
-  const plans = planFunnel(live, cheio, ctx);
-  assert.deepEqual(offerPayload(plans[2], "b-3"), { name: "Grade da live", keyword: "eu quero", slots: 120, broadcastId: "b-3" });
-});
-
-test("payload da oferta recusa quantidade que não é inteiro ≥ 1 (nada de slots NaN)", () => {
-  for (const q of ["", "0", "1,5", "abc"]) {
-    const drafts = { ...cheio, "previa-da-grade": { fields: { ...cheio["previa-da-grade"].fields, quantidade: q } } };
-    assert.throws(() => offerPayload(planFunnel(live, drafts, ctx)[2], "b"), q);
-  }
 });
 
 test("stepWhen formata dia da semana, data e hora", () => {

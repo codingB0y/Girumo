@@ -19,6 +19,19 @@ export function isTemplateKey(value: unknown): value is LpTemplateKey {
   return typeof value === "string" && (TEMPLATE_KEYS as readonly string[]).includes(value);
 }
 
+/**
+ * Modelos que saíram da galeria: nenhuma página NOVA nasce com eles, mas a
+ * chave segue válida para as páginas que já existem continuarem abrindo,
+ * renderizando e salvando. "promo-relampago" saiu em 20/12/2026, junto com a
+ * Oferta Relâmpago; havia duas páginas publicadas com ele em produção.
+ */
+export const RETIRED_TEMPLATE_KEYS: readonly LpTemplateKey[] = ["promo-relampago"];
+
+/** Vale para a chave v3 e para o `slug` da linha em `landing_page_templates` (mesmo texto). */
+export function isRetiredTemplate(key: unknown): boolean {
+  return typeof key === "string" && (RETIRED_TEMPLATE_KEYS as readonly string[]).includes(key);
+}
+
 export type SectionPreset = { type: LpSectionType; variant: string; enabled: boolean };
 
 export type LpTemplateV3 = {
@@ -530,7 +543,8 @@ export const TEMPLATES_V3: Record<LpTemplateKey, LpTemplateV3> = {
   },
 };
 
-export const TEMPLATE_LIST: LpTemplateV3[] = TEMPLATE_KEYS.map((k) => TEMPLATES_V3[k]);
+/** A galeria: só os modelos em uso (ver `RETIRED_TEMPLATE_KEYS`). */
+export const TEMPLATE_LIST: LpTemplateV3[] = TEMPLATE_KEYS.filter((k) => !isRetiredTemplate(k)).map((k) => TEMPLATES_V3[k]);
 
 /**
  * Cópia profunda do exemplo pronta pra virar rascunho: datas relativas

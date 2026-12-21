@@ -174,7 +174,7 @@ export function DesktopBody() {
             <div className="relative grid items-center gap-16 md:grid-cols-2">
               <div data-lp4-w className="lp4-window order-2 mx-auto w-full max-w-[340px] p-6 md:order-1">
                 <p className="rounded-lg bg-[rgba(242,241,234,0.04)] px-3.5 py-2.5 text-xs">
-                  Grade nova 214 — 40 peças. Manda “EU QUERO”.
+                  Grade nova 214 — 40 peças. Pedido pelo link.
                 </p>
                 <div className="mt-3 space-y-1.5">
                   {["VIP 01", "VIP 02", "VIP 03"].map((g) => (

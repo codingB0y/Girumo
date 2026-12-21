@@ -60,7 +60,7 @@ export function HeroDemo() {
 
       <div className="p-4">
         <p className="rounded-xl border border-[var(--line)] bg-[rgba(242,241,234,0.04)] px-3.5 py-3 text-[13px] leading-relaxed">
-          Grade nova 214 — 40 peças. Manda “EU QUERO”.
+          Grade nova 214 — 40 peças. Pedido pelo link.
         </p>
 
         {blasted ? (

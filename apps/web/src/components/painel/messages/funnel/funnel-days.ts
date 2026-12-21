@@ -2,9 +2,8 @@
  * Repetição do roteiro nos dias seguintes (Grade do dia).
  *
  * Não é o `recurrence: "daily"` do agendamento: aquele reenvia o MESMO
- * broadcast e a oferta relâmpago só abre na 1ª vez (a rota recusa oferta em
- * disparo recorrente). Aqui cada dia vira um funil avulso, com `funnel_run_id`
- * e oferta próprios — a peça e a quantidade mudam de um dia para o outro.
+ * broadcast, com o mesmo texto. Aqui cada dia vira um funil avulso, com
+ * `funnel_run_id` próprio — a peça e a quantidade mudam de um dia para o outro.
  */
 import type { FunnelField } from "@/lib/funnels/templates";
 import { anchorFrom, isoLocalDate, stepDay, type StepDraft } from "./funnel-plan";

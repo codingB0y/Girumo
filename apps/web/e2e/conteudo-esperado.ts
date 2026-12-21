@@ -197,7 +197,7 @@ export const CONTEUDO_ESPERADO: Record<string, ConteudoEsperado> = {
     lista: {
       api: "/api/comunidades",
       // A rota devolve `{ comunidades: [...], orfaos: [...] }`, nao um array
-      // cru — mesma forma de /painel/relampago. O campo e `nome`, nao `name`:
+      // cru. O campo e `nome`, nao `name`:
       // e a mesma tabela de campanhas, mas outra vista.
       marca: (j) => {
         const comunidades = (j as { comunidades?: unknown } | null)?.comunidades;
@@ -253,22 +253,6 @@ export const CONTEUDO_ESPERADO: Record<string, ConteudoEsperado> = {
       // "disparo" na casca antiga, "post" na Vitrine — a tela nova fala como a
       // lojista fala. Vale nas duas ate o PR 10.
       vazio: /Nenhum (disparo|post)/i,
-    },
-  },
-
-  "/painel/relampago": {
-    // O subtitulo, e nao "Oferta Relâmpago": esse texto tambem esta no menu
-    // lateral, entao serviria de ancora ate para a tela quebrada.
-    ancora: /Quem comentou primeiro tem prioridade/,
-    lista: {
-      api: "/api/relampago/offers",
-      // A API devolve `{ offers: [...] }`, nao um array cru.
-      marca: (j) => {
-        const offers = (j as { offers?: Array<{ name?: unknown }> } | null)?.offers;
-        const nome = Array.isArray(offers) ? offers[0]?.name : null;
-        return typeof nome === "string" && nome.trim() ? nome : null;
-      },
-      vazio: /Nenhuma oferta ainda/i,
     },
   },
 

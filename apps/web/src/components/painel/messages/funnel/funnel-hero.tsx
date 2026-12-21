@@ -19,7 +19,6 @@ type Props = {
   mensagens: number;
   grupos: number;
   revendedoras: number;
-  relampagos: number;
 };
 
 const plural = (n: number, um: string, varios: string) => (n === 1 ? um : varios);
@@ -40,11 +39,10 @@ export function FunnelHero(p: Props) {
       <h2 id="funil-hero-titulo" className="font-display mt-3 text-28 font-bold tracking-[-0.02em] sm:text-32">
         {frase}
       </h2>
-      <dl className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <Numero valor={p.mensagens} rotulo={plural(p.mensagens, "mensagem", "mensagens")} />
+      <dl className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3">
+        <Numero valor={p.mensagens} rotulo={plural(p.mensagens, "mensagem", "mensagens")} destaque />
         <Numero valor={p.grupos} rotulo={plural(p.grupos, "grupo", "grupos")} />
         <Numero valor={p.revendedoras} rotulo={plural(p.revendedoras, "revendedora", "revendedoras")} />
-        <Numero valor={p.relampagos} rotulo={plural(p.relampagos, "oferta relâmpago", "ofertas relâmpago")} destaque />
       </dl>
     </section>
   );

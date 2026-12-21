@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { ArrowRight, ChartColumn, Link2, Pointer, Send, Users, Zap, type LucideIcon } from "lucide-react";
+import { ArrowRight, CalendarClock, ChartColumn, Link2, Pointer, Send, Users, type LucideIcon } from "lucide-react";
 import { IMG, plano, reais, type ImagemHome } from "@/components/home-shared/home-data";
 import { Celular } from "@/components/home-shared/frames";
 import { APOIO, BotaoTeste, FOCO, H2, MIOLO, TINTA, TOPO } from "@/components/home-vitrine/ui";
@@ -179,7 +179,7 @@ const RECURSOS: readonly Recurso[] = [
     texto: "Escreve uma vez, vê a prévia e posta agora ou na hora marcada.",
     destaque: true,
   },
-  { icone: Zap, titulo: "Oferta relâmpago", texto: "Quem comenta EU QUERO primeiro leva. A fila se monta sozinha." },
+  { icone: CalendarClock, titulo: "Sequência de posts pronta", texto: "Aviso, prévia, abertura e última chamada, agendados de uma vez." },
   { icone: ChartColumn, titulo: "Venda com a origem", texto: "Anúncio, story ou grupo: o painel mostra de onde veio." },
 ];
 

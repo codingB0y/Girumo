@@ -192,11 +192,6 @@ export function FunisVitrine(props: FunisVitrineProps) {
           <ul className="space-y-3">
             {overview.enviados.map((item) => (
               <Linha key={item.runId} item={item}>
-                {item.offer && (
-                  <span className="font-data text-13 text-slate-600">
-                    <b className="text-18 text-volt-950">{item.offer.pediram}</b> EU QUERO
-                  </span>
-                )}
                 <Link
                   href={`/painel/campanhas/${encodeURIComponent(item.campaign.slug)}`}
                   className="inline-flex min-h-11 items-center text-13 font-semibold text-cobalt-500"
