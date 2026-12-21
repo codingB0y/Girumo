@@ -693,3 +693,5 @@ apps/web/supabase/migrations/20261220120000_ig_flow_numbers_cliques.sql
 apps/web/supabase/migrations/20261220150000_ig_lembrete_sem_clique.sql
 # 20/12: conexão OAuth da loja com o Google Ads (PR A): googleads_connections e googleads_oauth_states, só service_role.
 apps/web/supabase/migrations/20261220120000_googleads_conexao.sql
+# 20/12: a Oferta Relâmpago sai do banco: promote_due_schedules sem o bloco da oferta, drop de claim_next_flash_entry, release_expired_flash_claims, app.lid_map_from_history e das 4 tabelas flash_offer* (apaga dado: autorizado pelo Igor).
+apps/web/supabase/migrations/20261220150000_drop_flash_offers.sql
