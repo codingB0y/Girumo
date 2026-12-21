@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
-import { claimReminder, claimWaitingRun, countRunsStartedSince, createRun, flowNumbers, getRunBySourceId, getRunResumedBy, getWaitingRun, hasRecentRun, listDueReminders, listRunSteps, retakeStalledRun, listRuns, markClicked, purgeOldRuns, recordStep, stopActiveRuns, stopWaitingRunsOfPerson, updateRun } from "./ig-runs";
+import { claimReminder, hasClicked, claimWaitingRun, countRunsStartedSince, createRun, flowNumbers, getRunBySourceId, getRunResumedBy, getWaitingRun, hasRecentRun, listDueReminders, listRunSteps, retakeStalledRun, listRuns, markClicked, purgeOldRuns, recordStep, stopActiveRuns, stopWaitingRunsOfPerson, updateRun } from "./ig-runs";
 
 type Pedido = { metodo: string; url: URL; prefer: string; corpo: unknown };
 const pedidos: Pedido[] = [];
@@ -137,16 +137,16 @@ test("loja respondeu pelo painel: encerra o run que esperava a pessoa, por id e 
   assert.equal(pedidos.length, 1, "sem @ conhecido só procura pelo id");
 });
 
-test("lembretes vencidos: todas as lojas, só quem ainda espera e não foi lembrado", async () => {
+test("lembretes vencidos: todas as lojas, só quem ainda espera a resposta ou terminou sem clicar, e não foi lembrado", async () => {
   pedidos.length = 0;
   await listDueReminders("2026-10-06T12:00:00Z", 60);
-  assert.deepEqual(filtros(pedidos[0].url), { status: "eq.active", waiting: "eq.reply", reminded_at: "is.null", remind_at: "lte.2026-10-06T12:00:00Z", wake_at: "gt.2026-10-06T12:00:00Z", order: "remind_at.asc", limit: "60" });
+  assert.deepEqual(filtros(pedidos[0].url), { reminded_at: "is.null", remind_at: "lte.2026-10-06T12:00:00Z", or: "(and(status.eq.active,waiting.eq.reply,wake_at.gt.2026-10-06T12:00:00Z),and(status.eq.done,clicked_at.is.null))", order: "remind_at.asc", limit: "60" });
   assert.match(pedidos[0].url.searchParams.get("select") ?? "", /tenant_id.*remind_at/);
 });
 
 test("reivindicar o lembrete filtra a loja, o bloco e o vencimento; só o envio carimba reminded_at", async () => {
   pedidos.length = 0;
-  const alvo = { tenant_id: "loja-a", id: "r1", node_id: "q", remind_at: "2026-10-06T11:00:00Z" };
+  const alvo = { tenant_id: "loja-a", id: "r1", status: "active" as const, node_id: "q", remind_at: "2026-10-06T11:00:00Z" };
   assert.equal(await claimReminder(alvo, { enviar: true }), true);
   assert.deepEqual(filtros(pedidos[0].url), { tenant_id: "eq.loja-a", id: "eq.r1", status: "eq.active", waiting: "eq.reply", node_id: "eq.q", remind_at: "eq.2026-10-06T11:00:00Z", reminded_at: "is.null" });
   assert.deepEqual(Object.keys(pedidos[0].corpo as object).sort(), ["remind_at", "reminded_at"]);
@@ -155,6 +155,21 @@ test("reivindicar o lembrete filtra a loja, o bloco e o vencimento; só o envio 
   assert.deepEqual(pedidos[1].corpo, { remind_at: null });
   await claimReminder(alvo, { enviar: false, voltaEm: "2026-10-06T12:15:00Z" });
   assert.deepEqual(pedidos[2].corpo, { remind_at: "2026-10-06T12:15:00Z" }, "adiado vai para trás na fila e não conta como lembrado");
+});
+
+test("reivindicar o de quem não clicou: só o terminado que segue sem clique", async () => {
+  pedidos.length = 0;
+  await claimReminder({ tenant_id: "loja-a", id: "r1", status: "done", node_id: "kit", remind_at: "2026-10-06T11:00:00Z" }, { enviar: true });
+  assert.deepEqual(filtros(pedidos[0].url), { tenant_id: "eq.loja-a", id: "eq.r1", status: "eq.done", clicked_at: "is.null", node_id: "eq.kit", remind_at: "eq.2026-10-06T11:00:00Z", reminded_at: "is.null" });
+});
+
+test("já clicou alguma vez: procura só na loja e só nos atendimentos desta pessoa", async () => {
+  pedidos.length = 0;
+  proxima = { status: 200, body: [{ id: "r0" }] };
+  assert.equal(await hasClicked("loja-a", "u1"), true);
+  assert.deepEqual(filtros(pedidos[0].url), { tenant_id: "eq.loja-a", ig_user_id: "eq.u1", clicked_at: "not.is.null", limit: "1" });
+  proxima = { status: 200, body: [] };
+  assert.equal(await hasClicked("loja-a", "u1"), false);
 });
 
 test("clique no link do grupo: marca o atendimento da loja uma vez só, em qualquer estado", async () => {

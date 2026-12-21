@@ -1,8 +1,9 @@
 import { normalizeForMatch } from "@/lib/ig/match-keyword";
+import { levaLinkDoGrupo } from "./buttons";
 import { alternativesOf } from "./choices";
 import { TAG_RE, isValidFieldKey } from "./names";
 import { utf8Bytes } from "./bytes";
-import { MAX_CHOICE_LENGTH, MAX_CHOICES, MAX_MESSAGE_BYTES, MAX_TEXT_WITH_BUTTON, type ConditionNode, type HandoffNode, type MessageNode, type TagNode } from "./types";
+import { MAX_CHOICE_LENGTH, MAX_CHOICES, MAX_MESSAGE_BYTES, MAX_TEXT_WITH_BUTTON, MAX_WAIT_MINUTES, type ConditionNode, type HandoffNode, type MessageNode, type TagNode } from "./types";
 import type { IssueCode } from "./validate";
 
 export type AddIssue = (code: IssueCode, nodeId: string | null, text: string) => void;
@@ -45,12 +46,15 @@ export function validateChoices(node: MessageNode, add: AddIssue): void {
   }
 }
 
-/** O lembrete leva os mesmos botões da pergunta, então obedece aos mesmos limites de texto. */
-export function validateReminder(node: MessageNode, add: AddIssue): void {
-  if (!node.reminder || !node.wait) return;
+/** O lembrete leva os mesmos botões do bloco, então obedece aos mesmos limites de texto. `temSaida` = o caminho segue depois dele. */
+export function validateReminder(node: MessageNode, temSaida: boolean, add: AddIssue): void {
+  if (!node.reminder || (!node.wait && !levaLinkDoGrupo(node))) return;
   const { minutes, text } = node.reminder;
   if (text.trim() === "") add("texto_vazio", node.id, "Escreva a mensagem do lembrete ou desligue a opção.");
-  if (minutes >= node.wait.minutes) add("espera_longa", node.id, "O lembrete tem que sair antes de acabar a espera pela resposta.");
+  if (!node.wait) {
+    if (temSaida) add("lembrete_no_meio", node.id, "O lembrete de quem não clicar só funciona no último bloco do caminho. Desligue o lembrete ou tire o que vem depois.");
+    if (minutes > MAX_WAIT_MINUTES) add("espera_longa", node.id, "O lembrete vai de 1 minuto a 23 horas.");
+  } else if (minutes >= node.wait.minutes) add("espera_longa", node.id, "O lembrete tem que sair antes de acabar a espera pela resposta.");
   const comBotao = node.button !== null || (node.buttons?.length ?? 0) > 0;
   if (comBotao && [...text].length > MAX_TEXT_WITH_BUTTON) add("texto_longo", node.id, `Com botão, o lembrete vai até ${MAX_TEXT_WITH_BUTTON} caracteres.`);
   else if (utf8Bytes(text) > MAX_MESSAGE_BYTES) add("texto_longo", node.id, `Lembrete longo demais: ${utf8Bytes(text)} de ${MAX_MESSAGE_BYTES} bytes.`);

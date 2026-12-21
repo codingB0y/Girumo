@@ -346,7 +346,7 @@ async function processar(ev: EventoZernio, amb: Ambiente, ctx: Contexto): Promis
     // O run fica `queued`: o reenvio da Zernio o retoma depois de 2 min. Se o direct que
     // falhou espera resposta, ele pode ter saído: o run já ouve a resposta enquanto isso.
     if (e instanceof EsperaIncerta) {
-      await amb.runs.atualizar(tenantId, run.id, { node_id: e.nodeId, waiting: "reply", wake_at: e.wakeAt });
+      await amb.runs.atualizar(tenantId, run.id, { node_id: e.nodeId, waiting: "reply", wake_at: e.wakeAt, remind_at: null });
       return { kind: "retry", reason: e.causa.code };
     }
     if (e instanceof ZernioError && e.transient) return { kind: "retry", reason: e.code };
@@ -435,8 +435,8 @@ async function gravar(tenantId: string, runId: string, r: Resultado, amb: Ambien
     node_id: r.nodeId,
     waiting: r.waiting,
     wake_at: r.wakeAt,
-    // Só com lembrete: um vencimento velho que sobre é descartado pelo cron, que confere o bloco atual.
-    ...(r.remindAt ? { remind_at: r.remindAt } : {}),
+    // Sempre: o vencimento da pergunta que ela já respondeu não pode valer para o bloco em que o atendimento acabou.
+    remind_at: r.remindAt,
     error_code: r.errorCode,
     error_message: r.errorMessage,
     // Relógio lido no fim: `started_at` é o now() do banco no insert, depois da chegada do evento.

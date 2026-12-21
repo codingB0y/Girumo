@@ -1,4 +1,4 @@
-import { MAX_BUTTON_LABEL, MAX_BUTTONS, type ButtonAction, type MessageNode } from "./types";
+import { MAX_BUTTON_LABEL, MAX_BUTTONS, type ButtonAction, type FlowNode, type MessageNode } from "./types";
 
 /** Número do WhatsApp só com dígitos, com DDI (55…): 10 a 15 dígitos, como o wa.me pede. */
 export const telefoneDoWhatsApp = (phone: string): string => phone.replace(/\D/g, "");
@@ -51,4 +51,9 @@ function validarAcao(a: ButtonAction, qual: string, nodeId: string, campaignSlug
     if ([...a.text].length > MAX_TEXTO_PRONTO) add("botoes_invalidos", nodeId, `${qual}: a mensagem pronta vai até ${MAX_TEXTO_PRONTO} caracteres.`);
   }
   if (a.kind === "url" && !urlValida(a.url)) add("botoes_invalidos", nodeId, `${qual}: o link precisa começar com https:// e não ter espaço.`);
+}
+
+/** Este bloco manda o link do grupo? Só nele faz sentido contar clique. */
+export function levaLinkDoGrupo(node: FlowNode): boolean {
+  return node.type === "invite" || (node.type === "message" && !!node.buttons?.some((b) => b.action.kind === "group"));
 }
