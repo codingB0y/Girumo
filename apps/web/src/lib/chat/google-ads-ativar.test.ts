@@ -33,7 +33,7 @@ function montar(sobre: Partial<DepsDeAtivar> = {}) {
     acoes: [] as unknown[],
     salvos: [] as { loja: string; id: string; rev: number; ajustes: unknown }[],
     esquecidos: [] as string[],
-    marcados: [] as [string, string][],
+    marcados: [] as [string, string, string][],
     logs: [] as string[],
   };
   const deps: DepsDeAtivar = {
@@ -44,7 +44,7 @@ function montar(sobre: Partial<DepsDeAtivar> = {}) {
     acharOuCriar: async (t, p) => (e.acoes.push([t, p]), { id: "987654321", nome: "Girumo: conversa do chat", criada: true }),
     salvar: async (loja, id, rev, m) => (e.salvos.push({ loja, id, rev, ajustes: m.ajustes }), { ok: true, rev: rev + 1 }),
     esquecer: (p) => void e.esquecidos.push(p),
-    marcarReautorizar: async (t, c) => void e.marcados.push([t, c]),
+    marcarReautorizar: async (t, c, s) => void e.marcados.push([t, c, s]),
     ...sobre,
   };
   return { deps, e };
@@ -122,7 +122,7 @@ test("erro do Google vira o do contrato e nada é gravado", async () => {
   } finally {
     console.error = antes;
   }
-  assert.deepEqual(m.e.marcados, [["loja-a", "api_401"]]);
+  assert.deepEqual(m.e.marcados, [["loja-a", "api_401", CONEXAO.refreshTokenEnc]]);
   assert.equal(m.e.salvos.length, 0);
 });
 

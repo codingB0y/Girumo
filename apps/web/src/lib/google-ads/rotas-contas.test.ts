@@ -29,7 +29,7 @@ function montar(sobre: Partial<DepsRotasDeContas> = {}) {
     listas: [] as string[],
     conferidas: [] as unknown[],
     escolhidas: [] as unknown[],
-    marcados: [] as [string, string][],
+    marcados: [] as [string, string, string][],
     logs: [] as string[],
   };
   const deps: DepsRotasDeContas = {
@@ -39,8 +39,8 @@ function montar(sobre: Partial<DepsRotasDeContas> = {}) {
     token: async () => ({ ok: true, token: "access-secreto", conexao: CONEXAO }),
     contas: async (t) => (e.listas.push(t), { contas: [{ id: A, nome: "Loja Exemplo", viaGerente: null }], truncado: false }),
     conferir: async (_t, p) => (e.conferidas.push(p), { id: p.conta, nome: "Loja Exemplo" }),
-    escolher: async (t, c) => void e.escolhidas.push([t, c]),
-    marcarReautorizar: async (t, c) => void e.marcados.push([t, c]),
+    escolher: async (t, c, s) => (e.escolhidas.push([t, c, s]), true),
+    marcarReautorizar: async (t, c, s) => void e.marcados.push([t, c, s]),
     ...sobre,
   };
   return { deps, e };
@@ -84,7 +84,7 @@ test("contas e conta: respostas do contrato, no-store, sem token", async () => {
   assert.equal(r.status, 200);
   assert.deepEqual(await corpoDe(r), { conta: { id: A, nome: "Loja Exemplo" } });
   assert.deepEqual(m.e.conferidas, [{ conta: A, viaGerente: G }]);
-  assert.deepEqual(m.e.escolhidas, [["loja-a", { customerId: A, loginCustomerId: G, customerName: "Loja Exemplo" }]]);
+  assert.deepEqual(m.e.escolhidas, [["loja-a", { customerId: A, loginCustomerId: G, customerName: "Loja Exemplo" }, CONEXAO.refreshTokenEnc]]);
   assert.deepEqual(m.e.limites, [["googleads-contas:loja-a", 6], ["googleads-conta:loja-a", 10]]);
 });
 
@@ -144,6 +144,12 @@ test("conta que o login não alcança, ou gerente: 422 e nada é gravado", async
   assert.equal(m.e.escolhidas.length, 0);
 });
 
+test("reconectaram enquanto o Google conferia: nada vale, 403 outra_pessoa", async () => {
+  const r = await escolherContaDaRota(put({ conta: A }), montar({ escolher: async () => false }).deps);
+  assert.equal(r.status, 403);
+  assert.equal((await corpoDe(r)).code, "outra_pessoa");
+});
+
 test("cada motivo sem token vira o erro do contrato", async () => {
   for (const [motivo, status, code] of [
     ["sem_conexao", 409, "sem_conexao"],
@@ -180,7 +186,7 @@ test("cada erro do Google vira o erro do contrato; log só com loja, tipo e cód
       assert.equal(r.status, status, `${nome} ${erro.tipo}`);
       assert.deepEqual(await corpoDe(r), { error: TEXTO[code], code, ...(detalhe ? { detalhe } : {}) });
       assert.deepEqual(m.e.logs, [`[google-ads/contas] loja-a: ${erro.tipo} ${erro.codigo ?? ""}`.trimEnd()]);
-      assert.deepEqual(m.e.marcados, erro.tipo === "nao_autenticado" ? [["loja-a", "api_401"]] : []);
+      assert.deepEqual(m.e.marcados, erro.tipo === "nao_autenticado" ? [["loja-a", "api_401", CONEXAO.refreshTokenEnc]] : []);
     }
   }
 });

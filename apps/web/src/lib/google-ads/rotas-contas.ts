@@ -45,7 +45,7 @@ async function entrar(
   req: Request,
   deps: DepsRotasDeContas,
   limite: { chave: string; max: number },
-): Promise<{ tenantId: string; token: string } | Response> {
+): Promise<{ tenantId: string; token: string; selo: string } | Response> {
   const loja = await lojaDoDono(req, deps);
   if (loja instanceof Response) return loja;
   const { tenantId, userId } = loja;
@@ -56,13 +56,17 @@ async function entrar(
   const token = await deps.token(tenantId);
   if (!token.ok) return recusar(recusaDoToken(token.motivo));
   if (token.conexao.conectadaPor !== userId) return recusar(recusaDoGoogleAds("outra_pessoa"));
-  return { tenantId, token: token.token };
+  return { tenantId, token: token.token, selo: token.conexao.refreshTokenEnc };
 }
 
-async function falha(e: unknown, tenantId: string, deps: DepsRotasDeContas, mensagem: string): Promise<Response> {
+type Loja = { tenantId: string; selo: string } | null;
+
+async function falha(e: unknown, loja: Loja, deps: DepsRotasDeContas, mensagem: string): Promise<Response> {
   if (e instanceof Response) return e;
+  const tenantId = loja?.tenantId ?? "-";
   if (e instanceof ErroGoogleAds) {
-    return recusar(await recusaDaApi(e, tenantId, "google-ads/contas", deps.marcarReautorizar));
+    const marcar = loja && (() => deps.marcarReautorizar(tenantId, "api_401", loja.selo));
+    return recusar(await recusaDaApi(e, tenantId, "google-ads/contas", marcar));
   }
   console.error(`[google-ads/contas] ${tenantId}: ${e instanceof Error ? e.name : "erro"}`);
   return resposta({ error: mensagem }, 500);
@@ -70,14 +74,14 @@ async function falha(e: unknown, tenantId: string, deps: DepsRotasDeContas, mens
 
 export async function listarContasDaRota(req: Request, deps: DepsRotasDeContas = DEPS_ROTAS_DE_CONTAS): Promise<Response> {
   const mensagem = "Não foi possível listar as contas do Google Ads.";
-  let tenantId = "-";
+  let usada: Loja = null;
   try {
     const loja = await entrar(req, deps, { chave: "googleads-contas", max: 6 });
     if (loja instanceof Response) return loja;
-    tenantId = loja.tenantId;
+    usada = loja;
     return resposta((await deps.contas(loja.token)) satisfies RespostaDasContas, 200);
   } catch (e) {
-    return falha(e, tenantId, deps, mensagem);
+    return falha(e, usada, deps, mensagem);
   }
 }
 
@@ -93,20 +97,26 @@ function lerPedido(texto: string) {
 
 export async function escolherContaDaRota(req: Request, deps: DepsRotasDeContas = DEPS_ROTAS_DE_CONTAS): Promise<Response> {
   const mensagem = "Não foi possível escolher a conta do Google Ads.";
-  let tenantId = "-";
+  let usada: Loja = null;
   try {
     const loja = await entrar(req, deps, { chave: "googleads-conta", max: 10 });
     if (loja instanceof Response) return loja;
-    tenantId = loja.tenantId;
+    usada = loja;
     const pedido = lerPedido(await req.text());
     if (!pedido) return resposta({ error: "Pedido inválido." }, 400);
     const viaGerente = pedido.viaGerente ?? null;
     // Quem diz se o login alcança a conta é o Google, não o corpo do pedido.
     const conta = await deps.conferir(loja.token, { conta: pedido.conta, viaGerente });
     if (!conta) return recusar(recusaDoGoogleAds("conta_invalida"));
-    await deps.escolher(tenantId, { customerId: conta.id, loginCustomerId: viaGerente, customerName: conta.nome });
+    const gravou = await deps.escolher(
+      loja.tenantId,
+      { customerId: conta.id, loginCustomerId: viaGerente, customerName: conta.nome },
+      loja.selo,
+    );
+    // Reconectaram ou desconectaram enquanto o Google conferia: a escolha não vale para a conexão nova.
+    if (!gravou) return recusar(recusaDoGoogleAds("outra_pessoa"));
     return resposta({ conta } satisfies RespostaDaConta, 200);
   } catch (e) {
-    return falha(e, tenantId, deps, mensagem);
+    return falha(e, usada, deps, mensagem);
   }
 }

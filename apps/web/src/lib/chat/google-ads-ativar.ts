@@ -60,11 +60,13 @@ export async function ativarGoogleAdsDaRota(req: Request, id: string, deps: Deps
   const limitado = await deps.limite(tenantId);
   if (limitado) return limitado;
 
+  let selo: string | null = null;
   try {
     const chat = await deps.chatDaLoja(tenantId, id);
     if (!chat) return naoAchou();
     const token = await deps.token(tenantId);
     if (!token.ok) return recusar(recusaDoToken(token.motivo));
+    selo = token.conexao.refreshTokenEnc;
     const { customerId: conta, loginCustomerId: loginConta } = token.conexao;
     if (!conta) return recusar(recusaDoGoogleAds("sem_conta"));
 
@@ -76,7 +78,9 @@ export async function ativarGoogleAdsDaRota(req: Request, id: string, deps: Deps
     return resposta({ googleAds, rev: gravado.rev, acao } satisfies RespostaDeAtivar, 200);
   } catch (e) {
     if (e instanceof ErroGoogleAds) {
-      return recusar(await recusaDaApi(e, tenantId, "google-ads/ativar", deps.marcarReautorizar));
+      const lido = selo;
+      const marcar = lido === null ? null : () => deps.marcarReautorizar(tenantId, "api_401", lido);
+      return recusar(await recusaDaApi(e, tenantId, "google-ads/ativar", marcar));
     }
     return falhou("api/chat-do-site/[id]/google-ads/ativar", tenantId, e, "Não deu pra ativar o Google Ads neste chat.");
   }

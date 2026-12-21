@@ -3,7 +3,13 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 
-import { contextoDoRefreshGoogle, escolherConta, linhaParaSalvar, outraLojaUsaOLogin } from "./googleads-conexoes";
+import {
+  contextoDoRefreshGoogle,
+  escolherConta,
+  linhaParaSalvar,
+  marcarReautorizar,
+  outraLojaUsaOLogin,
+} from "./googleads-conexoes";
 
 /** O cliente real do Supabase contra um PostgREST de mentira (molde de `chat-flows.test.ts`). */
 const chamadas: { metodo: string; url: URL; corpo: string }[] = [];
@@ -76,17 +82,23 @@ test("e-mail é gravado em minúsculas", () => {
 
 test("escolherConta: update só da loja, com ids conferidos", async () => {
   chamadas.length = 0;
-  await escolherConta("loja-a", { customerId: "1234567890", loginCustomerId: null, customerName: "Loja Exemplo" });
+  linhas = [{ tenant_id: "loja-a" }];
+  const conta = { customerId: "1234567890", loginCustomerId: null, customerName: "Loja Exemplo" };
+  assert.equal(await escolherConta("loja-a", conta, "v1.lido"), true);
   const [c] = chamadas;
   assert.equal(c.metodo, "PATCH");
   assert.equal(c.url.searchParams.get("tenant_id"), "eq.loja-a");
+  assert.equal(c.url.searchParams.get("refresh_token_enc"), "eq.v1.lido");
   const corpo = JSON.parse(c.corpo) as Record<string, unknown>;
   assert.deepEqual([corpo.customer_id, corpo.login_customer_id, corpo.customer_name], ["1234567890", null, "Loja Exemplo"]);
   assert.ok(!("refresh_token_enc" in corpo));
 
+  linhas = [];
+  assert.equal(await escolherConta("loja-a", conta, "v1.velho"), false);
+
   chamadas.length = 0;
-  await assert.rejects(escolherConta("loja-a", { customerId: "123", loginCustomerId: null, customerName: null }));
-  await assert.rejects(escolherConta("loja-a", { customerId: "1234567890", loginCustomerId: "x", customerName: null }));
+  await assert.rejects(escolherConta("loja-a", { ...conta, customerId: "123" }, "v1.lido"));
+  await assert.rejects(escolherConta("loja-a", { ...conta, loginCustomerId: "x" }, "v1.lido"));
   assert.equal(chamadas.length, 0);
 });
 
@@ -101,4 +113,11 @@ test("outraLojaUsaOLogin: procura SÓ nas outras lojas, pelo e-mail em minúscul
   linhas = [];
   assert.equal(await outraLojaUsaOLogin("loja-a", null), false);
   assert.equal(chamadas[1].url.searchParams.get("account_email"), "is.null");
+});
+
+test("marcarReautorizar: só a conexão que falhou, não uma refeita no meio", async () => {
+  chamadas.length = 0;
+  await marcarReautorizar("loja-a", "api_401", "v1.lido");
+  assert.equal(chamadas[0].url.searchParams.get("tenant_id"), "eq.loja-a");
+  assert.equal(chamadas[0].url.searchParams.get("refresh_token_enc"), "eq.v1.lido");
 });

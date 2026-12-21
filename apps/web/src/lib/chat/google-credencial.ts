@@ -12,7 +12,7 @@ import { conexaoDaLoja, type ConexaoGoogleAds } from "@/lib/stores/googleads-con
 
 export type CredencialDoGoogle =
   | { tipo: "girumo" }
-  | { tipo: "loja"; token: string; loginConta: string | null }
+  | { tipo: "loja"; token: string; loginConta: string | null; selo: string }
   | { tipo: "reautorizar" }
   | { tipo: "sem_entrada" };
 
@@ -37,7 +37,7 @@ export async function credencialDoGoogle(
     if (r.ok) {
       // A conta pode ter sido trocada entre as duas leituras.
       if (r.conexao.customerId !== conta) return { tipo: "sem_entrada" };
-      return { tipo: "loja", token: r.token, loginConta: r.conexao.loginCustomerId };
+      return { tipo: "loja", token: r.token, loginConta: r.conexao.loginCustomerId, selo: r.conexao.refreshTokenEnc };
     }
     if (r.motivo === "sem_conexao") return { tipo: "girumo" };
     return { tipo: r.motivo === "reautorizar" ? "reautorizar" : "sem_entrada" };

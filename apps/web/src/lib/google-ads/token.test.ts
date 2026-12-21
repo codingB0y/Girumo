@@ -24,7 +24,7 @@ const CONEXAO: ConexaoGoogleAds = {
 
 function montar(sobre: Partial<DepsDoTokenDaLoja> = {}, conexao: () => ConexaoGoogleAds | null = () => CONEXAO) {
   const renovados: string[] = [];
-  const marcados: [string, string][] = [];
+  const marcados: [string, string, string][] = [];
   let agora = 0;
   const deps: DepsDoTokenDaLoja = {
     credenciais: () => ({ clientId: "c", clientSecret: "s" }),
@@ -34,7 +34,7 @@ function montar(sobre: Partial<DepsDoTokenDaLoja> = {}, conexao: () => ConexaoGo
       renovados.push(r);
       return { accessToken: `access-${renovados.length}`, expiraEm: new Date(agora + 3_600_000) };
     },
-    marcarReautorizar: async (t, c) => void marcados.push([t, c]),
+    marcarReautorizar: async (t, c, s) => void marcados.push([t, c, s]),
     agora: () => agora,
     cache: new Map(),
     ...sobre,
@@ -97,7 +97,7 @@ const recusando = (tipo: "concessao_invalida" | "cliente_invalido" | "transitori
 test("invalid_grant marca reautorizar; cliente inválido é problema do Girumo e não marca; o resto falhou", async () => {
   let m = montar(recusando("concessao_invalida"));
   assert.deepEqual(await tokenDaLoja("loja-a", m.deps), { ok: false, motivo: "reautorizar" });
-  assert.deepEqual(m.marcados, [["loja-a", "invalid_grant"]]);
+  assert.deepEqual(m.marcados, [["loja-a", "invalid_grant", CONEXAO.refreshTokenEnc]]);
   m = montar(recusando("cliente_invalido"));
   assert.deepEqual(await tokenDaLoja("loja-a", m.deps), { ok: false, motivo: "indisponivel" });
   assert.deepEqual(m.marcados, []);
@@ -107,9 +107,10 @@ test("invalid_grant marca reautorizar; cliente inválido é problema do Girumo e
 });
 
 test("selo ilegível marca reautorizar", async () => {
-  const m = montar({}, () => ({ ...CONEXAO, refreshTokenEnc: selo("x", "outra-loja") }));
+  const alheio = selo("x", "outra-loja");
+  const m = montar({}, () => ({ ...CONEXAO, refreshTokenEnc: alheio }));
   assert.deepEqual(await tokenDaLoja("loja-a", m.deps), { ok: false, motivo: "reautorizar" });
-  assert.deepEqual(m.marcados, [["loja-a", "selo"]]);
+  assert.deepEqual(m.marcados, [["loja-a", "selo", alheio]]);
 });
 
 test("nunca lança nem loga token: banco fora e marcação falhando", async () => {

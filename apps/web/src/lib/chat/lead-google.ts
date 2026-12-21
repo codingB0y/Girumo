@@ -74,7 +74,11 @@ export async function enviarConversaoDoChat(l: ConversaoDoChat, deps: DepsDaConv
       // O Google pode repetir o identificador na mensagem: ele não vai para o log.
       console.warn(`[chat/gads] ${l.tenantId}: conversão recusada (${r.status}): ${r.erro.split(gclid).join("[clique]")}`);
       if (loja && r.status === 401) {
-        await deps.marcarReautorizar(l.tenantId, "api_401");
+        try {
+          await deps.marcarReautorizar(l.tenantId, "api_401", loja.selo);
+        } catch {
+          console.warn(`[chat/gads] ${l.tenantId}: não marcou reautorizar`);
+        }
         return "reautorizar";
       }
       return "falhou";

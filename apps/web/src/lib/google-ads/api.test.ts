@@ -112,6 +112,9 @@ test("tipos de erro, com o código do Google e sem a mensagem dele", async () =>
     [erroDoGoogle(403, "USER_PERMISSION_DENIED"), "sem_permissao", 403, "USER_PERMISSION_DENIED"],
     // Login sem conta de anúncios vem como 401: não é a autorização guardada que morreu.
     [erroDoGoogle(401, "NOT_ADS_USER", "UNAUTHENTICATED"), "sem_permissao", 401, "NOT_ADS_USER"],
+    [erroDoGoogle(401, "CUSTOMER_NOT_FOUND", "UNAUTHENTICATED"), "sem_permissao", 401, "CUSTOMER_NOT_FOUND"],
+    [erroDoGoogle(401, "TWO_STEP_VERIFICATION_NOT_ENROLLED", "UNAUTHENTICATED"), "sem_permissao", 401, "TWO_STEP_VERIFICATION_NOT_ENROLLED"],
+    [erroDoGoogle(401, "OAUTH_TOKEN_REVOKED", "UNAUTHENTICATED"), "nao_autenticado", 401, "OAUTH_TOKEN_REVOKED"],
     [erroDoGoogle(400, "DUPLICATE_NAME", "INVALID_ARGUMENT"), "outro", 400, "DUPLICATE_NAME"],
     [erroDoGoogle(400, "codigo com texto 123", "Também Texto"), "outro", 400, null],
     [() => new Response("<html>", { status: 404 }), "outro", 404, null],
@@ -142,4 +145,18 @@ test("id fora do formato, ou token fora do formato, não sai para a rede", async
   await assert.rejects(pesquisar(TOKEN, { conta: CONTA, loginConta: "1\r\nx: y", query: "q" }, c.opcoes), ErroGoogleAds);
   await assert.rejects(listarAcessiveis("com espaço", c.opcoes), ErroGoogleAds);
   assert.equal(c.pedidos.length, 0);
+});
+
+test("tempo esgotado e corpo acima do teto", async () => {
+  const lento = (async (_url: string, init: RequestInit) =>
+    new Promise<Response>((_, recusar) => init.signal!.addEventListener("abort", () => recusar(init.signal!.reason)))) as unknown as typeof fetch;
+  // O timer do AbortSignal não segura o processo: este segura até o tempo limite disparar.
+  const segura = setTimeout(() => {}, 1_000);
+  try {
+    await assert.rejects(listarAcessiveis(TOKEN, { fetchImpl: lento, timeoutMs: 10, env: {} }), (e) => e instanceof ErroGoogleAds && e.tipo === "transitorio");
+  } finally {
+    clearTimeout(segura);
+  }
+  const enorme = com([() => new Response("x".repeat(5 * 1024 * 1024 + 1))]);
+  await assert.rejects(listarAcessiveis(TOKEN, enorme.opcoes), (e) => e instanceof ErroGoogleAds && e.tipo === "outro");
 });

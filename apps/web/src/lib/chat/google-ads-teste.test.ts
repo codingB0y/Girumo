@@ -16,7 +16,7 @@ function cenario(o: Opcoes = {}) {
   const envios: [ConversaoDoGoogle, boolean][] = [];
   const buscas: [string, string][] = [];
   const tokens: (string | undefined)[] = [];
-  const reautorizar: [string, string][] = [];
+  const reautorizar: [string, string, string][] = [];
   const deps: DepsDoTeste = {
     temCredencial: () => o.credencial ?? true,
     conversaComClique: async (t, c) => {
@@ -24,7 +24,7 @@ function cenario(o: Opcoes = {}) {
       return o.conversa === undefined ? CONVERSA : o.conversa;
     },
     credencial: async () => o.loja ?? { tipo: "girumo" },
-    marcarReautorizar: async (t, c) => void reautorizar.push([t, c]),
+    marcarReautorizar: async (t, c, s) => void reautorizar.push([t, c, s]),
     enviar: async (c, validar, token) => {
       envios.push([c, validar]);
       tokens.push(token);
@@ -93,7 +93,7 @@ test("o clique nunca vai no texto, nem quando o Google o repete", async () => {
   assert.ok(!r.texto.includes(CONVERSA.gclid));
 });
 
-const LOJA: CredencialDoGoogle = { tipo: "loja", token: "access-loja", loginConta: "0987654321" };
+const LOJA: CredencialDoGoogle = { tipo: "loja", token: "access-loja", loginConta: "0987654321", selo: "v1.lido" };
 
 test("modo loja: testa com o token e a gerente da loja, sem precisar da conta de serviço", async () => {
   const c = cenario({ loja: LOJA, credencial: false });
@@ -110,7 +110,7 @@ test("modo loja: 403 tem texto próprio; 401 marca e pede para conectar de novo"
   });
   const c = cenario({ loja: LOJA, envio: { ok: false, status: 401, erro: "x" } });
   assert.deepEqual(await testar(c), { resultado: "reautorizar", texto: "O Google pediu para conectar de novo." });
-  assert.deepEqual(c.reautorizar, [["loja-a", "api_401"]]);
+  assert.deepEqual(c.reautorizar, [["loja-a", "api_401", "v1.lido"]]);
 });
 
 test("reautorizar e sem entrada: nada sai, sem cair para a conta de serviço", async () => {
@@ -119,4 +119,13 @@ test("reautorizar e sem entrada: nada sai, sem cair para a conta de serviço", a
     assert.equal((await testar(c)).resultado, tipo);
     assert.equal(c.envios.length, 0);
   }
+});
+
+test("401 e a marcação falhando: ainda reautorizar", async (t) => {
+  t.mock.method(console, "warn", () => {});
+  const c = cenario({ loja: LOJA, envio: { ok: false, status: 401, erro: "x" } });
+  c.deps.marcarReautorizar = async () => {
+    throw new Error("banco");
+  };
+  assert.equal((await testar(c)).resultado, "reautorizar");
 });

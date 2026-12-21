@@ -20,12 +20,12 @@ function cenario(o: { resposta?: ResultadoDoEnvio | Error; credencial?: boolean;
   const envios: [ConversaoDoGoogle, boolean][] = [];
   const marcados: [string, string, string][] = [];
   const tokens: (string | undefined)[] = [];
-  const reautorizar: [string, string][] = [];
+  const reautorizar: [string, string, string][] = [];
   const perguntas: [string, string][] = [];
   const deps: DepsDaConversao = {
     temCredencial: () => o.credencial ?? true,
     credencial: async (t, conta) => (perguntas.push([t, conta]), o.loja ?? { tipo: "girumo" }),
-    marcarReautorizar: async (t, c) => void reautorizar.push([t, c]),
+    marcarReautorizar: async (t, c, s) => void reautorizar.push([t, c, s]),
     enviar: async (c, validar, token) => {
       envios.push([c, validar]);
       tokens.push(token);
@@ -100,7 +100,7 @@ test("aceita: loga o pedido do Google, sem clique nem conta", async () => {
   assert.deepEqual(logs, ["[chat/gads] loja-a: conversão aceita (pedido req-abc)"]);
 });
 
-const LOJA: CredencialDoGoogle = { tipo: "loja", token: "access-loja", loginConta: "0987654321" };
+const LOJA: CredencialDoGoogle = { tipo: "loja", token: "access-loja", loginConta: "0987654321", selo: "v1.lido" };
 
 test("modo loja: usa o token e a gerente da loja, mesmo sem conta de serviço", async () => {
   const c = cenario({ loja: LOJA, credencial: false });
@@ -132,9 +132,17 @@ test("401 no modo loja marca reautorizar; no modo Girumo não marca", async () =
   const loja = cenario({ loja: LOJA, resposta });
   const a = await sobLog(() => enviarConversaoDoChat(L, loja.deps));
   assert.equal(a.r, "reautorizar");
-  assert.deepEqual(loja.reautorizar, [["loja-a", "api_401"]]);
+  assert.deepEqual(loja.reautorizar, [["loja-a", "api_401", "v1.lido"]]);
   assert.ok(a.logs.every((x) => !x.includes("access-loja")));
   const girumo = cenario({ resposta });
   assert.equal((await sobLog(() => enviarConversaoDoChat(L, girumo.deps))).r, "falhou");
   assert.deepEqual(girumo.reautorizar, []);
+});
+
+test("401 e a marcação falhando: ainda reautorizar", async () => {
+  const c = cenario({ loja: LOJA, resposta: { ok: false, status: 401, erro: "x" } });
+  c.deps.marcarReautorizar = async () => {
+    throw new Error("banco");
+  };
+  assert.equal((await sobLog(() => enviarConversaoDoChat(L, c.deps))).r, "reautorizar");
 });

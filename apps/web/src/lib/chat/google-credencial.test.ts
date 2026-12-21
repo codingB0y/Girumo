@@ -31,7 +31,7 @@ function montar(conexao: ConexaoGoogleAds | null, token: TokenDaLoja = { ok: tru
 
 test("conta do chat é a conta escolhida na conexão: modo loja, com o token e a gerente dela", async () => {
   const m = montar(CONEXAO);
-  assert.deepEqual(await credencialDoGoogle("loja-a", CONTA, m.deps), { tipo: "loja", token: "access-loja", loginConta: "0987654321" });
+  assert.deepEqual(await credencialDoGoogle("loja-a", CONTA, m.deps), { tipo: "loja", token: "access-loja", loginConta: "0987654321", selo: "v1.selado" });
   assert.deepEqual([m.lidas, m.pedidos], [["loja-a"], ["loja-a"]]);
 });
 

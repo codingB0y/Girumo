@@ -62,7 +62,10 @@ a prova.
 - Credencial do envio e do teste: se a conta do chat é a escolhida na conexão da loja, vale a autorização da
   loja; se ela não vale mais, nada sai no lugar. Nos outros casos, a conta de serviço do Girumo, como antes.
 - Revogar um token derruba a autorização inteira daquele login para o app. Só revogamos quando nenhuma outra
-  conexão usa o mesmo login; na dúvida, não revogamos.
+  conexão usa o mesmo login (comparado pelo e-mail); se a conferência falha, não revogamos.
+- Se a loja trocar de conta de anúncios ou desconectar, os chats já ativados continuam com a conta antiga e
+  passam ao modo da conta de serviço, que provavelmente não tem acesso a ela: é preciso ativar de novo em cada
+  chat (a tela do PR C deve avisar).
 - O nível de acesso à API é do projeto do Google Cloud: até o Google liberar o "Explorer", as chamadas voltam
   como `acesso_pendente`.
 - Não verificado: nenhuma chamada real ao Google foi feita (nem Google Ads API, nem Data Manager com token de

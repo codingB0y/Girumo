@@ -111,7 +111,9 @@ export async function conferirConta(
     const c = await lerConta(token, p.conta, p.viaGerente ?? p.conta, opcoes);
     return c && ativa(c) && !c.manager ? { id: c.id, nome: nomeDe(c) } : null;
   } catch (e) {
-    if (e instanceof ErroGoogleAds && (e.tipo === "sem_permissao" || e.tipo === "outro")) return null;
+    // Só recusa do Google (4xx) vira "conta inválida"; resposta ilegível dele é erro dele.
+    const recusou = e instanceof ErroGoogleAds && (e.tipo === "sem_permissao" || (e.tipo === "outro" && (e.status ?? 0) >= 400));
+    if (recusou) return null;
     throw e;
   }
 }

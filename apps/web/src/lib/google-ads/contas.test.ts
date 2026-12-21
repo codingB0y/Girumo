@@ -134,3 +134,8 @@ test("conferirConta: o que não é recusa sobe", async () => {
     await assert.rejects(conferirConta("t", { conta: A, viaGerente: null }, g.opcoes), ErroGoogleAds);
   }
 });
+
+test("conferirConta: resposta ilegível do Google é erro, não conta inválida", async () => {
+  const fetchImpl = (async () => new Response("<html>", { status: 200 })) as unknown as typeof fetch;
+  await assert.rejects(conferirConta("t", { conta: A, viaGerente: null }, { fetchImpl, env: {} }), ErroGoogleAds);
+});

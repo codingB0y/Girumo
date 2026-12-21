@@ -21,6 +21,17 @@ const MAXIMO_DE_PAGINAS = 5;
 export const ID_DE_CONTA = /^\d{10}$/;
 const ID_DE_ACAO = /^\d{1,20}$/;
 const CODIGO_SEGURO = /^[A-Z_]{1,60}$/;
+/**
+ * Vêm como 401 mas falam do login ou da conta pedida, não da autorização guardada: conectar de novo não
+ * resolve, e marcar a loja pararia o envio dela.
+ */
+const CODIGOS_401_DE_CONTA = new Set([
+  "NOT_ADS_USER",
+  "CUSTOMER_NOT_FOUND",
+  "CLIENT_CUSTOMER_ID_INVALID",
+  "TWO_STEP_VERIFICATION_NOT_ENROLLED",
+  "ADVANCED_PROTECTION_NOT_ENROLLED",
+]);
 /** O projeto do Girumo ainda sem acesso liberado: não é erro da loja. */
 const CODIGOS_DE_ACESSO_PENDENTE = new Set(["CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION", "DEVELOPER_TOKEN_NOT_APPROVED"]);
 
@@ -112,8 +123,7 @@ function erroDaResposta(status: number, json: unknown): ErroGoogleAds {
 
 function tipoDoErro(status: number, codigo: string | null): TipoErroGoogleAds {
   if (codigo && CODIGOS_DE_ACESSO_PENDENTE.has(codigo)) return "acesso_pendente";
-  // Login sem nenhuma conta de anúncios chega como 401, mas a autorização vale: reconectar não resolve.
-  if (codigo === "NOT_ADS_USER") return "sem_permissao";
+  if (codigo && CODIGOS_401_DE_CONTA.has(codigo)) return "sem_permissao";
   if (status === 401) return "nao_autenticado";
   if (status === 429) return "limite";
   if (status >= 500) return "transitorio";

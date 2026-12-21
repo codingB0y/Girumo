@@ -53,7 +53,7 @@ export async function tokenDaLoja(tenantId: string, deps: DepsDoTokenDaLoja = DE
     try {
       refresh = abrir(conexao.refreshTokenEnc, contextoDoRefreshGoogle(tenantId), chave);
     } catch {
-      return await reautorizar(tenantId, "selo", deps);
+      return await reautorizar(conexao, "selo", deps);
     }
     try {
       const novo = await deps.renovar(refresh, credenciais);
@@ -61,7 +61,7 @@ export async function tokenDaLoja(tenantId: string, deps: DepsDoTokenDaLoja = DE
       return { ok: true, token: novo.accessToken, conexao };
     } catch (e) {
       if (!(e instanceof ErroOAuthGoogle)) throw e;
-      if (e.tipo === "concessao_invalida") return await reautorizar(tenantId, "invalid_grant", deps);
+      if (e.tipo === "concessao_invalida") return await reautorizar(conexao, "invalid_grant", deps);
       // Credencial do app recusada é problema do Girumo: a loja não é marcada.
       console.error(`[google-ads/token] ${tenantId}: ${e.tipo}`);
       return { ok: false, motivo: e.tipo === "cliente_invalido" ? "indisponivel" : "falhou" };
@@ -72,10 +72,11 @@ export async function tokenDaLoja(tenantId: string, deps: DepsDoTokenDaLoja = DE
   }
 }
 
-async function reautorizar(tenantId: string, codigo: string, deps: DepsDoTokenDaLoja): Promise<TokenDaLoja> {
+async function reautorizar(conexao: ConexaoGoogleAds, codigo: string, deps: DepsDoTokenDaLoja): Promise<TokenDaLoja> {
+  const { tenantId } = conexao;
   deps.cache.delete(tenantId);
   try {
-    await deps.marcarReautorizar(tenantId, codigo);
+    await deps.marcarReautorizar(tenantId, codigo, conexao.refreshTokenEnc);
   } catch {
     console.error(`[google-ads/token] ${tenantId}: não marcou reautorizar`);
   }

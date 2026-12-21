@@ -150,7 +150,7 @@ test("estado: sem login, papel sem acesso ao chat e loja sem chat vêm da guarda
   assert.deepEqual(await r.json(), { disponivel: true, conexao: { status: "ativa", email: "pessoa@exemplo.com.br", conta: null, conectadaPorMim: true } });
 });
 
-test("desconectar: sem login 401, sem permissão 403, chat desligado desconecta, ok apaga só a loja do contexto", async () => {
+test("desconectar: sem login 401, sem permissão 403, ok apaga só a loja do contexto (sem guarda de chat)", async () => {
   assert.equal((await apagarConexaoDaRota(get(), montar({ contexto: naoAutenticado }).deps)).status, 401);
   let m = montar({ contexto: async () => ({ tenantId: "loja-a", actor: "user", role: "operator", authUserId: "u", modules: [] }) });
   assert.equal((await apagarConexaoDaRota(get(), m.deps)).status, 403);

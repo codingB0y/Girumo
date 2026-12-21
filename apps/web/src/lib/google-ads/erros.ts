@@ -36,13 +36,14 @@ export async function recusaDaApi(
   e: ErroGoogleAds,
   tenantId: string,
   origem: string,
-  marcarReautorizar: (tenantId: string, codigo: string) => Promise<void>,
+  /** Marca a conexão usada na chamada; `null` quando a falha veio antes de haver uma. */
+  marcar: (() => Promise<void>) | null,
 ): Promise<RecusaDoGoogleAds> {
   console.error(`[${origem}] ${tenantId}: ${e.tipo} ${e.codigo ?? ""}`.trimEnd());
   if (e.tipo === "acesso_pendente") return recusaDoGoogleAds("acesso_pendente");
   if (e.tipo === "nao_autenticado") {
     try {
-      await marcarReautorizar(tenantId, "api_401");
+      await marcar?.();
     } catch {
       console.error(`[${origem}] ${tenantId}: não marcou reautorizar`);
     }

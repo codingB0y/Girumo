@@ -44,7 +44,7 @@ export type DepsDoTeste = {
   temCredencial: () => boolean;
   conversaComClique: (tenantId: string, chatId: string) => Promise<{ eventId: string; gclid: string } | null>;
   credencial: (tenantId: string, conta: string) => Promise<CredencialDoGoogle>;
-  marcarReautorizar: (tenantId: string, codigo: string) => Promise<void>;
+  marcarReautorizar: (tenantId: string, codigo: string, seloLido: string) => Promise<void>;
   enviar: (c: ConversaoDoGoogle, validateOnly: boolean, token?: string) => Promise<ResultadoDoEnvio>;
   agora: () => Date;
 };
@@ -93,7 +93,11 @@ export async function testarGoogleAds(
   // Sem token ou rede caída: o Google não respondeu nada.
   if (r.semToken || r.status === 0) return pronto("sem_entrada");
   if (loja && r.status === 401) {
-    await deps.marcarReautorizar(tenantId, "api_401");
+    try {
+      await deps.marcarReautorizar(tenantId, "api_401", loja.selo);
+    } catch {
+      console.warn(`[chat/gads] ${tenantId}: não marcou reautorizar`);
+    }
     return pronto("reautorizar");
   }
   if (loja && r.status === 403) return { resultado: "sem_acesso", texto: TEXTO_SEM_ACESSO_DA_LOJA };

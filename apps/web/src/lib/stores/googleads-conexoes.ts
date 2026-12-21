@@ -98,15 +98,19 @@ export async function salvarConexao(
 
 const ID_DE_CONTA = /^\d{10}$/;
 
-/** A conta de anúncios que a loja escolheu (já conferida no Google por quem chama). */
+/**
+ * A conta de anúncios que a loja escolheu (já conferida no Google por quem chama). `seloLido` é o refresh da
+ * conexão usada na conferência: se reconectaram no meio, nada é gravado e a resposta é `false`.
+ */
 export async function escolherConta(
   tenantId: string,
   c: { customerId: string; loginCustomerId: string | null; customerName: string | null },
-): Promise<void> {
+  seloLido: string,
+): Promise<boolean> {
   if (!ID_DE_CONTA.test(c.customerId) || (c.loginCustomerId !== null && !ID_DE_CONTA.test(c.loginCustomerId))) {
     throw new Error("conta do Google Ads em formato inválido");
   }
-  const { error } = await getSupabaseAdmin()
+  const { data, error } = await getSupabaseAdmin()
     .from(TABLE)
     .update({
       customer_id: c.customerId,
@@ -114,8 +118,11 @@ export async function escolherConta(
       customer_name: c.customerName,
       updated_at: new Date().toISOString(),
     })
-    .eq("tenant_id", tenantId);
+    .eq("tenant_id", tenantId)
+    .eq("refresh_token_enc", seloLido)
+    .select("tenant_id");
   if (error) throw new Error(error.message);
+  return (data?.length ?? 0) > 0;
 }
 
 /**
@@ -133,12 +140,16 @@ export async function outraLojaUsaOLogin(tenantId: string, email: string | null)
   return (data?.length ?? 0) > 0;
 }
 
-/** O Google recusou o refresh token (`invalid_grant`): a loja precisa autorizar de novo. */
-export async function marcarReautorizar(tenantId: string, codigo: string): Promise<void> {
+/**
+ * O Google recusou a autorização: a loja precisa conectar de novo. Só marca a conexão que falhou (`seloLido`):
+ * um 401 atrasado não derruba a que foi refeita no meio.
+ */
+export async function marcarReautorizar(tenantId: string, codigo: string, seloLido: string): Promise<void> {
   const { error } = await getSupabaseAdmin()
     .from(TABLE)
     .update({ status: "reautorizar", last_error: codigoSeguro(codigo), updated_at: new Date().toISOString() })
-    .eq("tenant_id", tenantId);
+    .eq("tenant_id", tenantId)
+    .eq("refresh_token_enc", seloLido);
   if (error) throw new Error(error.message);
 }
 
