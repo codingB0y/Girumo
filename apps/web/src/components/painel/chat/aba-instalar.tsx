@@ -174,8 +174,8 @@ export function AbaInstalar({ editor }: PropsDaAba) {
   const seletorDoPixel = ajustes.pixel.servidor && campanhas.length > 0;
   const contaDeServico = dados?.googleAds?.contaDeServico ?? null;
   const situacaoDoGoogle = situacaoDoGoogleAds({ estado: estadoDoGoogle, contaDeServico, googleAdsDoChat: ajustes.googleAds });
-  // Os dois campos só existem na tela no modo manual; fora dele o erro de campo aparece no topo.
-  const googleAdsVisivel = situacaoDoGoogle === "so_manual" || (situacaoDoGoogle === "conectar" && contaDeServico !== null);
+  // Os dois campos só ficam à vista no modo manual; fechados em "Configurar à mão", o erro de campo aparece no topo.
+  const googleAdsVisivel = situacaoDoGoogle === "so_manual";
   // Erro que não tem campo visível na aba: aparece no topo (a casca já trouxe a pessoa para cá).
   const erroSolto =
     campo &&

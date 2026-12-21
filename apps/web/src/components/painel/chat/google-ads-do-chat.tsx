@@ -97,6 +97,10 @@ export function GoogleAdsDoChat({ editor, estado, recarregarEstado, contaDeServi
   const [escolhida, setEscolhida] = useState(0);
   const [trocando, setTrocando] = useState(false);
   const [aSalvar, setASalvar] = useState(false);
+  const [falhouConta, setFalhouConta] = useState(false);
+  const antesDeDesligar = useRef<{ conta: string | null; conversao: string | null } | null>(null);
+  const sujoAgora = useRef(false);
+  sujoAgora.current = editor.sujo;
 
   // A volta do Google (`?googleads=`): mostra uma vez e tira o parâmetro da URL, ficando na aba Instalar (molde: o
   // `?melhorenvio=`). O estado já é lido do zero na montagem, então depois de `conectado` ele chega atualizado.
@@ -115,12 +119,16 @@ export function GoogleAdsDoChat({ editor, estado, recarregarEstado, contaDeServi
 
   const falhou = (texto: string) => setMensagem({ texto, erro: true });
 
+  const sequenciaDeContas = useRef(0);
   const buscarContas = useCallback(async () => {
+    const minha = ++sequenciaDeContas.current;
+    const vigente = () => minha === sequenciaDeContas.current;
     setContas({ carga: "carregando" });
     setEscolhida(0);
     try {
       const r = await authenticatedFetch(`${ROTA}/contas`, { cache: "no-store" });
       const corpo = await lerCorpo(r);
+      if (!vigente()) return;
       if (!r.ok) {
         const codigo = (corpo as { code?: string } | null)?.code;
         if (codigo === "reautorizar" || codigo === "sem_conexao") void recarregarEstado();
@@ -130,7 +138,7 @@ export function GoogleAdsDoChat({ editor, estado, recarregarEstado, contaDeServi
       if (!dados || !Array.isArray(dados.contas)) return setContas({ carga: "erro", texto: SEM_REDE });
       setContas({ carga: "ok", contas: dados.contas, truncado: dados.truncado === true });
     } catch {
-      setContas({ carga: "erro", texto: SEM_REDE });
+      if (vigente()) setContas({ carga: "erro", texto: SEM_REDE });
     }
   }, [recarregarEstado]);
 
@@ -150,6 +158,7 @@ export function GoogleAdsDoChat({ editor, estado, recarregarEstado, contaDeServi
     async (c: ContaDoGoogleAds) => {
       setOcupado("conta");
       setMensagem(null);
+      setFalhouConta(false);
       try {
         const pedido: PedidoDeConta = { conta: c.id, viaGerente: c.viaGerente };
         const r = await authenticatedFetch(`${ROTA}/conta`, {
@@ -157,11 +166,15 @@ export function GoogleAdsDoChat({ editor, estado, recarregarEstado, contaDeServi
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(pedido),
         });
-        if (!r.ok) return falhou(textoDoErro(await lerCorpo(r)));
+        if (!r.ok) {
+          setFalhouConta(true);
+          return falhou(textoDoErro(await lerCorpo(r)));
+        }
         setTrocando(false);
         setContas({ carga: "parado" });
         await recarregarEstado();
       } catch {
+        setFalhouConta(true);
         falhou(SEM_REDE);
       } finally {
         setOcupado(null);
@@ -240,12 +253,23 @@ export function GoogleAdsDoChat({ editor, estado, recarregarEstado, contaDeServi
     if (!aSalvar) return;
     if (editor.edicao?.ajustes.googleAds.conta !== null || editor.edicao?.ajustes.googleAds.conversao !== null) return;
     setASalvar(false);
-    void editor.salvar().finally(() => setOcupado(null));
+    const antes = antesDeDesligar.current;
+    antesDeDesligar.current = null;
+    void editor
+      .salvar()
+      .then((ok) => {
+        if (ok || !antes) return;
+        // Não gravou: a tela volta a mostrar o que o servidor ainda tem.
+        editor.mudar((e) => ({ ...e, ajustes: { ...e.ajustes, googleAds: antes } }));
+        falhou("Não deu para desligar agora. Tente de novo.");
+      })
+      .finally(() => setOcupado(null));
   }, [aSalvar, editor]);
 
   function desligar() {
     setOcupado("desligar");
     setMensagem(null);
+    antesDeDesligar.current = doChat;
     editor.mudar((e) => ({ ...e, ajustes: { ...e.ajustes, googleAds: { conta: null, conversao: null } } }));
     setASalvar(true);
   }
@@ -256,21 +280,25 @@ export function GoogleAdsDoChat({ editor, estado, recarregarEstado, contaDeServi
     const estavaLigado = situacao === "ligado" && !editor.sujo;
     setOcupado("desconectar");
     setMensagem(null);
+    let salvando = false;
     try {
       const r = await authenticatedFetch(ROTA, { method: "DELETE" });
       if (!r.ok) return falhou(textoDoErro(await lerCorpo(r)));
       setTrocando(false);
       setContas({ carga: "parado" });
       await recarregarEstado();
-      if (estavaLigado) {
+      // Só limpa o chat se a pessoa não começou outra edição enquanto isso: o salvar levaria tudo junto.
+      if (estavaLigado && !sujoAgora.current) {
+        antesDeDesligar.current = null;
         editor.mudar((e) => ({ ...e, ajustes: { ...e.ajustes, googleAds: { conta: null, conversao: null } } }));
         setASalvar(true);
-        return;
+        salvando = true;
       }
     } catch {
       falhou(SEM_REDE);
+    } finally {
+      if (!salvando) setOcupado(null);
     }
-    setOcupado(null);
   }
 
   if (situacao === "oculto" && !mensagem) return <>{folhaDeConfirmacao}</>;
@@ -320,7 +348,14 @@ export function GoogleAdsDoChat({ editor, estado, recarregarEstado, contaDeServi
             {botaoConectar(T.conectarOutro)}
           </div>
         )}
-        {contas.carga === "ok" && contas.contas.length === 1 && <p className={AJUDA}>{T.buscando}</p>}
+        {contas.carga === "ok" && contas.contas.length === 1 && !falhouConta && <p className={AJUDA}>{T.buscando}</p>}
+        {contas.carga === "ok" && contas.contas.length === 1 && falhouConta && (
+          <div>
+            <button type="button" disabled={parado} onClick={() => void gravarConta(contas.contas[0])} className={SECUNDARIO}>
+              {T.tentarDeNovo}
+            </button>
+          </div>
+        )}
         {contas.carga === "ok" && contas.contas.length > 1 && (
           <div className="grid gap-2">
             <label htmlFor="google-ads-conta" className={ROTULO}>
@@ -367,7 +402,7 @@ export function GoogleAdsDoChat({ editor, estado, recarregarEstado, contaDeServi
             <p className={AJUDA}>{T.conectarIntro}</p>
             {botaoConectar(T.conectar)}
             {contaDeServico !== null && (
-              <details className="grid gap-3">
+              <details>
                 <summary className={cn(SECUNDARIO, "w-fit cursor-pointer list-none")}>{T.aMao}</summary>
                 <div className="mt-3 grid gap-3">{manual}</div>
               </details>
