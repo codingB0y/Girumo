@@ -68,7 +68,7 @@ test("URL de autorização: parâmetros e redirect_uri no host do app", () => {
   assert.equal(u.searchParams.get("scope"), ESCOPOS_GOOGLE);
   assert.equal(u.searchParams.get("state"), "st");
   assert.equal(u.searchParams.get("access_type"), "offline");
-  assert.equal(u.searchParams.get("prompt"), "consent");
+  assert.equal(u.searchParams.get("prompt"), "select_account consent");
   assert.ok(!u.toString().includes(CRED.clientSecret));
 });
 

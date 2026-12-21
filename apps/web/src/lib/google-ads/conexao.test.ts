@@ -56,6 +56,7 @@ function montar(sobre: Partial<DepsConexao> = {}): { deps: DepsConexao; e: Espia
     salvar: async (tenantId, c) => void e.salvos.push({ tenantId, c: c as unknown as Record<string, unknown> }),
     ler: async () => null,
     apagar: async (t) => void e.apagados.push(t),
+    outraLojaUsaOLogin: async () => false,
     agora: () => AGORA,
     ...sobre,
   };
@@ -114,7 +115,7 @@ test("começar: chat desligado 403, sem env 503, limitado 429, chat de outra loj
   for (const sobre of [{ credenciais: () => null }, { chave: () => null }]) {
     m = montar(sobre);
     r = await iniciarConexao({ tenantId: "loja-a", userId: "u", flowId: null }, m.deps);
-    assert.deepEqual([r.status, r.corpo], [503, { error: "indisponivel" }]);
+    assert.deepEqual([r.status, r.corpo], [503, { error: "O Google Ads ainda não está disponível.", code: "indisponivel" }]);
     assert.equal(m.e.estados.length, 0);
   }
 
@@ -135,10 +136,29 @@ test("começar: chat desligado 403, sem env 503, limitado 429, chat de outra loj
   }
 });
 
-test("retorno recusado na tela do Google", async () => {
+test("retorno recusado na tela do Google: state + cookie conferem, consome e volta ao chat", async () => {
   const { deps, e } = montar();
-  assert.deepEqual(await concluirRetorno(retorno("error=access_denied&state=x"), "x", deps), { motivo: "recusado", flowId: null });
+  const { state } = await comecar(deps);
+  assert.deepEqual(await concluirRetorno(retorno(`error=access_denied&state=${state}`), state, deps), { motivo: "recusado", flowId: FLOW });
+  assert.deepEqual(e.consumidos, [hashDoEstado(state)]);
+  assert.equal(e.trocas, 0);
+});
+
+test("recusado sem state conferindo, desconhecido ou com o banco fora: flowId nulo", async () => {
+  const { deps, e } = montar();
+  const { state } = await comecar(deps);
+  for (const [q, cookie] of [["error=x", state], [`error=x&state=${state}`, null], [`error=x&state=${state}`, "outro"]] as const) {
+    assert.deepEqual(await concluirRetorno(retorno(q), cookie, deps), { motivo: "recusado", flowId: null });
+  }
   assert.equal(e.consumidos.length, 0);
+  assert.deepEqual(await concluirRetorno(retorno("error=x&state=z"), "z", deps), { motivo: "recusado", flowId: null });
+  const m = montar({
+    consumirEstado: async () => {
+      throw new Error("banco fora");
+    },
+  });
+  const r = await semVazar(m.e, () => concluirRetorno(retorno("error=x&state=z"), "z", m.deps));
+  assert.deepEqual(r, { motivo: "recusado", flowId: null });
 });
 
 test("sessão: sem state, sem cookie, cookie de outro state, state desconhecido ou expirado", async () => {
@@ -355,6 +375,67 @@ test("desconectar sem conexão é ok", async () => {
   const { deps, e } = montar();
   await desconectar("loja-a", deps);
   assert.deepEqual(e.apagados, ["loja-a"]);
+});
+
+const EMAIL = "pessoa@exemplo.com.br";
+const SEM_ESCOPO = { ...TOKENS, scope: "openid" };
+const SAIDAS_QUE_REVOGAM: Array<[string, Partial<DepsConexao>]> = [
+  ["faltou permissão", { trocar: async () => SEM_ESCOPO }],
+  ["sem refresh token", { trocar: async () => ({ ...TOKENS, refreshToken: null }) }],
+  [
+    "falha ao gravar",
+    {
+      salvar: async () => {
+        throw new Error("banco");
+      },
+    },
+  ],
+];
+
+async function voltar(sobre: Partial<DepsConexao>) {
+  const m = montar(sobre);
+  const { state } = await comecar(m.deps);
+  await semVazar(m.e, () => concluirRetorno(retorno(`code=c&state=${state}`), state, m.deps));
+  return m.e.revogados;
+}
+
+test("não revoga quando outra loja usa o mesmo login, nem quando a loja já tem conexão com ele", async () => {
+  for (const [nome, sobre] of SAIDAS_QUE_REVOGAM) {
+    const perguntas: [string, string | null][] = [];
+    const outra = async (t: string, email: string | null) => (perguntas.push([t, email]), true);
+    assert.deepEqual(await voltar({ ...sobre, outraLojaUsaOLogin: outra }), [], nome);
+    assert.deepEqual(perguntas, [["loja-a", EMAIL]], nome);
+    assert.deepEqual(await voltar({ ...sobre, ler: async () => ({ ...CONEXAO, email: "Pessoa@Exemplo.com.br" }) }), [], nome);
+  }
+});
+
+test("revoga quando a conexão da loja é de outro login; sem saber o e-mail, não", async () => {
+  for (const [nome, sobre] of SAIDAS_QUE_REVOGAM) {
+    const outroLogin = await voltar({ ...sobre, ler: async () => ({ ...CONEXAO, email: "outra@exemplo.com.br" }) });
+    assert.equal(outroLogin.length, 1, nome);
+  }
+  const semEmail = { ...SEM_ESCOPO, idToken: null as never };
+  assert.deepEqual(await voltar({ trocar: async () => semEmail, ler: async () => CONEXAO }), []);
+  assert.deepEqual(await voltar({ trocar: async () => semEmail }), ["refresh-aberto"]);
+  const caiu = async () => {
+    throw new Error("banco");
+  };
+  assert.deepEqual(await voltar({ trocar: async () => SEM_ESCOPO, outraLojaUsaOLogin: caiu }), []);
+});
+
+test("desconectar com outra loja no mesmo login: apaga e NÃO revoga; sem conseguir conferir, também não", async () => {
+  const perguntas: [string, string | null][] = [];
+  const com = montar({ ler: async () => CONEXAO, outraLojaUsaOLogin: async (t, email) => (perguntas.push([t, email]), true) });
+  await desconectar("loja-a", com.deps);
+  assert.deepEqual([com.e.revogados, com.e.apagados, perguntas], [[], ["loja-a"], [["loja-a", EMAIL]]]);
+  const caiu = montar({
+    ler: async () => CONEXAO,
+    outraLojaUsaOLogin: async () => {
+      throw new Error("banco");
+    },
+  });
+  await desconectar("loja-a", caiu.deps);
+  assert.deepEqual([caiu.e.revogados, caiu.e.apagados], [[], ["loja-a"]]);
 });
 
 test("estado: sem conexão, com conexão (nunca token), conectadaPorMim, indisponível", async () => {

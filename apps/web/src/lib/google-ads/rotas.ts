@@ -6,17 +6,14 @@ import { readCookie } from "@/lib/links/deep-link";
 import { hasPermission } from "@/lib/permissions";
 import { getRouteTenantContext, type RouteTenantContext } from "@/lib/route-tenant-context";
 import { COOKIE_DO_ESTADO_GOOGLE, cookieDoEstadoGoogle } from "@/lib/stores/googleads-oauth-states";
-import { getChatEnabled } from "@/lib/stores/tenant-settings";
 
 import {
-  CHAT_DESLIGADO,
   concluirRetorno,
   desconectar,
   estadoDaConexao,
   iniciarConexao,
-  type EstadoDaConexao,
-  type MotivoDoRetorno,
 } from "./conexao";
+import type { EstadoDoGoogleAds, MotivoDoRetornoGoogle } from "./contrato";
 
 /**
  * A parte das rotas `api/integracoes/google-ads/*` que tem regra: contexto, papel, corpo e redirecionamento.
@@ -28,7 +25,6 @@ export const DEPS_ROTAS = {
   contexto: (req: Request): Promise<RouteTenantContext> => getRouteTenantContext(req, { allowEngine: false }),
   /** Sessão + papel que edita o chat + chat liberado (a guarda do painel do Chat do site). */
   lojaDoChat: (req: Request) => lojaDoChatNoPainel(req, "editar"),
-  ligado: getChatEnabled,
   iniciar: iniciarConexao,
   concluir: concluirRetorno,
   desconectar,
@@ -38,26 +34,25 @@ export const DEPS_ROTAS = {
 export type DepsRotas = {
   contexto: (req: Request) => Promise<RouteTenantContext>;
   lojaDoChat: (req: Request) => Promise<{ tenantId: string; userId: string | null } | Response>;
-  ligado: (tenantId: string) => Promise<boolean>;
   iniciar: typeof iniciarConexao;
   concluir: typeof concluirRetorno;
   desconectar: (tenantId: string) => Promise<void>;
-  estado: (tenantId: string, userId: string | null) => Promise<EstadoDaConexao>;
+  estado: (tenantId: string, userId: string | null) => Promise<EstadoDoGoogleAds>;
   appUrl: () => string;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function resposta(corpo: unknown, status: number, cookie?: string): Response {
+export function resposta(corpo: unknown, status: number, cookie?: string): Response {
   const headers = new Headers({ "cache-control": "no-store" });
   if (cookie) headers.set("set-cookie", cookie);
   return Response.json(corpo, { status, headers });
 }
 
-const SEM_PERMISSAO = { error: "Sem permissão para esta ação." };
+export const SEM_PERMISSAO = { error: "Sem permissão para esta ação." };
 
-/** Dono ou admin da loja do pedido (`settings:connection`), com o chat liberado; senão a resposta de recusa. */
-async function lojaDoDono(req: Request, deps: DepsRotas): Promise<{ tenantId: string; userId: string } | Response> {
+/** Dono ou admin da loja do pedido (`settings:connection`); senão a resposta de recusa. */
+export async function lojaDoDono(req: Request, deps: Pick<DepsRotas, "contexto">): Promise<{ tenantId: string; userId: string } | Response> {
   const ctx = await deps.contexto(req);
   if (!ctx.role || !ctx.authUserId || !hasPermission(ctx.role, "settings:connection")) return resposta(SEM_PERMISSAO, 403);
   return { tenantId: ctx.tenantId, userId: ctx.authUserId };
@@ -100,7 +95,7 @@ export async function iniciarDaRota(req: Request, deps: DepsRotas = DEPS_ROTAS):
  * fixo mais um id que veio do banco (e é conferido de novo): nada da query vira destino.
  */
 export async function retornoDaRota(req: Request, deps: DepsRotas = DEPS_ROTAS): Promise<Response> {
-  let motivo: MotivoDoRetorno = "erro";
+  let motivo: MotivoDoRetornoGoogle = "erro";
   let flowId: string | null = null;
   try {
     const r = await deps.concluir(new URL(req.url), readCookie(req.headers.get("cookie"), COOKIE_DO_ESTADO_GOOGLE));
@@ -112,7 +107,7 @@ export async function retornoDaRota(req: Request, deps: DepsRotas = DEPS_ROTAS):
   }
   const caminho =
     flowId !== null && UUID.test(flowId)
-      ? `/painel/chat-do-site/${flowId}?googleads=${motivo}`
+      ? `/painel/chat-do-site/${flowId}?aba=instalar&googleads=${motivo}`
       : `/painel/configuracoes?secao=integracoes&googleads=${motivo}`;
   let destino: URL;
   try {
@@ -139,12 +134,11 @@ export async function estadoDaRota(req: Request, deps: DepsRotas = DEPS_ROTAS): 
   }
 }
 
-/** DELETE … — desconecta: revoga no Google e apaga a linha. */
+/** DELETE … — desconecta. Não depende do chat liberado: loja com o módulo desligado precisa poder revogar. */
 export async function apagarConexaoDaRota(req: Request, deps: DepsRotas = DEPS_ROTAS): Promise<Response> {
   try {
     const loja = await lojaDoDono(req, deps);
     if (loja instanceof Response) return loja;
-    if (!(await deps.ligado(loja.tenantId))) return resposta(CHAT_DESLIGADO, 403);
     await deps.desconectar(loja.tenantId);
     return resposta({ ok: true }, 200);
   } catch (e) {

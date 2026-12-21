@@ -49,7 +49,8 @@ export function urlDeAutorizacao(clientId: string, state: string): string {
     scope: ESCOPOS_GOOGLE,
     state,
     access_type: "offline",
-    prompt: "consent",
+    // Quem tem mais de um login do Google precisa escolher qual; `consent` garante o refresh token.
+    prompt: "select_account consent",
   });
   return `${GOOGLE_AUTHORIZE_URL}?${q}`;
 }
