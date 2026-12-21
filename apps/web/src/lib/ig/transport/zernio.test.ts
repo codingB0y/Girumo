@@ -132,3 +132,8 @@ test("followStatus pergunta na hora (refresh) e só devolve sim ou não quando o
   await assert.rejects(() => z.followStatus("c1", "u1"), (e: unknown) => e instanceof ZernioError && !e.transient);
   assert.ok(String(pedidos[0].url).endsWith("/v1/accounts/c%2F1/follow-status/u1?refresh=true"));
 });
+
+test("resposta que trava no meio do corpo vira erro passageiro da Zernio", async () => {
+  const fetchImpl = (async () => ({ ok: true, status: 200, text: async () => { throw new DOMException("timeout", "TimeoutError"); } })) as unknown as typeof fetch;
+  await assert.rejects(() => createZernioTransport({ apiKey: "k", fetchImpl }).followStatus("c1", "u1"), (e: unknown) => e instanceof ZernioError && e.transient);
+});

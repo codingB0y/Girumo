@@ -31,13 +31,15 @@ export function createZernioTransport(deps: { apiKey: string; fetchImpl?: typeof
     if (c.body !== undefined) headers["Content-Type"] = "application/json";
     if (c.idempotencyKey) headers["Idempotency-Key"] = c.idempotencyKey;
     let res: Response;
+    let texto: string;
     try {
       res = await doFetch(url, { method: c.method, headers, body: c.body === undefined ? undefined : JSON.stringify(c.body), signal: AbortSignal.timeout(c.timeoutMs ?? TIMEOUT_MS) });
+      // Dentro do try: o prazo também pode estourar no meio do corpo.
+      texto = await res.text();
     } catch (e) {
       // Nunca inclui a URL nem a chave na mensagem.
       throw new ZernioError(0, "network_error", "network_error", null, e instanceof Error ? e.message : "rede");
     }
-    const texto = await res.text();
     let json: unknown = null;
     try {
       json = texto ? JSON.parse(texto) : null;

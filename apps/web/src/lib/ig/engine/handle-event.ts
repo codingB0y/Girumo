@@ -509,6 +509,7 @@ async function retomarSeEsperando(ev: MensagemRecebida, entrada: Entrada, igAcco
     sourceKind: run.source_kind,
     providerAccountId: ev.account.accountId,
     igUserId: entrada.igUserId,
+    respostaId: entrada.sourceId,
     comment: null,
     conversationId: ev.conversation.id,
     // A resposta abre a janela de 24 h do direct.

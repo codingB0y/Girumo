@@ -88,3 +88,23 @@ test("reenvio do evento: a saída gravada vale, sem perguntar de novo", async ()
   assert.equal(r.nodeId, "convite");
   assert.ok(chamadas.every((c) => c.metodo !== "followStatus"));
 });
+
+/** A Zernio guarda a chave por 24 h: repetida, devolve a resposta antiga e não manda nada. */
+const chaves = (chamadas: ReturnType<typeof montar>["chamadas"]) => chamadas.flatMap((c) => (c.metodo === "sendMessage" ? [c.args.idempotencyKey] : []));
+
+test("respondeu sem seguir duas vezes: o pedido sai de novo com outra chave, e o reenvio da mesma resposta repete a chave", async () => {
+  const { deps, chamadas } = montar({ segue: false });
+  const deNovo = { nodeId: "pede_seguir", out: "replied" as const };
+  await advance(def, { ...run, respostaId: "m-1" }, deps, respondeu);
+  await advance(def, { ...run, respostaId: "m-2" }, deps, deNovo);
+  await advance(def, { ...run, respostaId: "m-2" }, deps, deNovo);
+  const [a, b, c] = chaves(chamadas);
+  assert.notEqual(a, b, "o segundo pedido é outro direct");
+  assert.equal(b, c, "reenvio do mesmo evento não duplica");
+});
+
+test("a chave cabe nos 255 caracteres da Zernio mesmo com id de mensagem comprido", async () => {
+  const { deps, chamadas } = montar({ segue: false });
+  await advance(def, { ...run, respostaId: "x".repeat(400) }, deps, respondeu);
+  assert.ok(chaves(chamadas).every((k) => k.length <= 255));
+});

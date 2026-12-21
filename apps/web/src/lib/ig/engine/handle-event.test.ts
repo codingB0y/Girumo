@@ -140,7 +140,8 @@ test("o 'sim' no direct retoma o run: convite com botão na conversa, run termin
   assert.deepEqual(buscas, [["u1", "igortoled0", T0.toISOString()]], "a busca só vê espera que não venceu");
   assert.equal(criados.length, 0);
   assert.ok(chamadas[0].metodo === "sendMessage");
-  assert.deepEqual(chamadas[0].args, { accountId: "z1", conversationId: "conv-1", message: "Clique no botão abaixo.", buttons: [{ type: "url", title: "Entrar no grupo VIP", url: "https://app/r/vip?ig=ref-esp" }], idempotencyKey: "run-esp:convite" });
+  assert.deepEqual(chamadas[0].args, { accountId: "z1", conversationId: "conv-1", message: "Clique no botão abaixo.", buttons: [{ type: "url", title: "Entrar no grupo VIP", url: "https://app/r/vip?ig=ref-esp" }], idempotencyKey: chamadas[0].args.idempotencyKey });
+  assert.match(chamadas[0].args.idempotencyKey, /^run-esp:convite:[0-9a-f]{16}$/, "a chave leva a resposta que retomou");
   assert.equal((patches[0][1] as { status: string }).status, "done");
 });
 

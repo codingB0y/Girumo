@@ -229,3 +229,15 @@ test("“Segue a loja?” depois da resposta pergunta por quem mandou o direct",
   assert.deepEqual(chamadas.map((c) => c.metodo), ["followStatus", "sendMessage"]);
   assert.deepEqual(chamadas[0].args, { accountId: "z1", userId: "u1" });
 });
+
+test("a pergunta repetida no mesmo atendimento sai com chave nova a cada resposta da pessoa", async () => {
+  const def: FlowDef = { ...comOutro, edges: comOutro.edges.map((e) => (e.out === "v0" ? { ...e, to: "ajuda" } : e)) };
+  const chaves: string[] = [];
+  for (const texto of ["nada a ver", "Sim, quero"]) {
+    const { amb, chamadas } = ambiente({ fluxos: flux(def), esperando });
+    await tratarEvento(resposta(texto), amb);
+    assert.ok(chamadas[0].metodo === "sendMessage");
+    chaves.push(chamadas[0].args.idempotencyKey);
+  }
+  assert.notEqual(chaves[0], chaves[1]);
+});
