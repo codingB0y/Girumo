@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { FlowNode } from "./flow/types";
-import { cliquesIncompletos, diasValidos, levaLinkDoGrupo, numerosDoBloco, numerosValidos, type Numeros } from "./numeros";
+import { levaLinkDoGrupo } from "./flow/buttons";
+import { cliquesIncompletos, diasValidos, numerosDoBloco, numerosValidos, type Numeros } from "./numeros";
 
 const numeros = (extra: Partial<Numeros> = {}): Numeros => ({ dias: 30, chamaram: 56, terminaram: 20, pararam: 34, andando: 2, interrompidos: 0, blocos: {}, saidas: {}, ...extra });
 

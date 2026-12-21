@@ -50,6 +50,7 @@ const daLoja = (c: Chamada) => c.url.searchParams.get("tenant_id") === `eq.${loj
 function mundoDaLoja(o: { googleAds?: { conta: string | null; conversao: string | null }; conversa?: boolean } = {}): Record<string, Resposta> {
   return {
     "GET /rest/v1/tenant_settings": [{ chat_enabled: true }],
+    "GET /rest/v1/googleads_connections": [],
     "GET /rest/v1/chat_flows": (c: Chamada) => ({
       status: 200,
       corpo: daLoja(c) && c.url.searchParams.get("id") === `eq.${CHAT}` ? [chat(o.googleAds ?? { conta: CONTA_SALVA, conversao: CONVERSAO_SALVA })] : [],

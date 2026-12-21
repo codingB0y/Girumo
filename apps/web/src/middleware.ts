@@ -57,6 +57,8 @@ const RATE_LIMITS: Record<string, number> = {
   // Retorno do OAuth do Melhor Envio: público e cada request consulta o banco. Quem conecta de
   // verdade faz UMA navegação, então 20 sobra. Sem esta linha o limite é fail-open.
   "/api/integracoes/melhor-envio/retorno": 20,
+  // Retorno do OAuth do Google Ads: público e cada request consulta o banco. Uma navegação por conexão, então 20 sobra.
+  "/api/integracoes/google-ads/retorno": 20,
   // Chat do site, por IP e por minuto. Aqui o IP é o da visita (não o de um servidor): 30 conversas
   // novas, 120 passos e 10 conclusões sobram para uma pessoa e para um escritório atrás do mesmo NAT.
   // Os tetos de verdade ficam no handler: por chat, por sessão e por pessoa.

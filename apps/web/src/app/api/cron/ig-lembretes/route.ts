@@ -8,7 +8,7 @@ import { createZernioInbox } from "@/lib/ig/zernio-inbox";
 import { getAccount } from "@/lib/stores/ig-accounts";
 import { getConversationByIgUserId, listConversationEvents, recordConversationEvent, touchConversation } from "@/lib/stores/ig-conversations";
 import { listLiveFlows } from "@/lib/stores/ig-flows";
-import { claimReminder, listDueReminders } from "@/lib/stores/ig-runs";
+import { claimReminder, hasClicked, listDueReminders } from "@/lib/stores/ig-runs";
 import { getTenantSettings } from "@/lib/stores/tenant-settings";
 
 export const runtime = "nodejs";
@@ -31,13 +31,14 @@ function ambiente(): AmbienteDoLembrete {
     conta: getAccount,
     mensagens: (accountId, conversationId) => mensagensDaConversa(inbox, accountId, conversationId),
     mensagensDoRobo: async (tenantId, conversationId) => new Set((await listConversationEvents(tenantId, conversationId)).flatMap((e) => (e.kind === "bot_message" && e.zernio_message_id ? [e.zernio_message_id] : []))),
+    jaClicou: hasClicked,
     reivindicar: claimReminder,
   };
 }
 
 /**
  * GET /api/cron/ig-lembretes — a cada 5 min pelo Vercel Cron (vercel.json), com `Authorization: Bearer <CRON_SECRET>`.
- * Manda o lembrete de quem não respondeu à pergunta do fluxo. Das 21h às 8h não faz nada: os vencidos esperam a manhã.
+ * Manda o lembrete de quem não respondeu à pergunta do fluxo e de quem não clicou no link do grupo. Das 21h às 8h não faz nada: os vencidos esperam a manhã.
  */
 export async function GET(req: Request): Promise<Response> {
   if (!isCronAuthorized(req.headers.get("authorization"), process.env.CRON_SECRET ?? "")) {

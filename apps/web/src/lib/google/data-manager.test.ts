@@ -76,3 +76,20 @@ test("envio: rede caída, sem token e corpo ilegível não lançam", async () =>
   const r2 = await enviarConversao(ENTRADA, false, lixo.deps);
   assert.equal(r2.ok, false);
 });
+
+test("com conta gerente: loginAccount no destino; sem ela, o corpo não muda", () => {
+  assert.deepEqual(corpoDaConversao({ ...ENTRADA, loginConta: "0987654321" }, false).destinations, [
+    {
+      operatingAccount: { accountType: "GOOGLE_ADS", accountId: "1234567890" },
+      loginAccount: { accountType: "GOOGLE_ADS", accountId: "0987654321" },
+      productDestinationId: "987654321",
+    },
+  ]);
+  assert.ok(!("loginAccount" in corpoDaConversao({ ...ENTRADA, loginConta: null }, false).destinations[0]));
+});
+
+test("a conta gerente também some da mensagem de erro", async () => {
+  const c = com(() => new Response(JSON.stringify({ error: { message: "gerente 0987654321 recusada" } }), { status: 403 }));
+  const r = await enviarConversao({ ...ENTRADA, loginConta: "0987654321" }, false, c.deps);
+  assert.deepEqual(r, { ok: false, status: 403, erro: "gerente [id] recusada" });
+});
