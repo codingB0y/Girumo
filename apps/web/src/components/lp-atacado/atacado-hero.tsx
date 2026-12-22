@@ -27,7 +27,7 @@ const FOTOS_DO_POST = [
   { foto: FOTOS.lojaCheia, recorte: "object-[50%_62%]" },
 ] as const;
 
-/** Post de lançamento com as respostas no grupo, o selo de relâmpago e o pedido com origem. */
+/** Post de lançamento com as respostas no grupo e o pedido com origem. */
 function ConversaDoGrupo() {
   return (
     <div className="relative mx-auto h-[540px] w-full max-w-[420px] lg:mx-0 lg:h-[680px] lg:max-w-none">

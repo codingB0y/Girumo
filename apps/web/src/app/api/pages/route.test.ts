@@ -47,9 +47,6 @@ const PAGINA = {
   updated_at: "2026-10-01T12:00:00.000Z",
 };
 
-/** O `slug` da linha de `landing_page_templates` que o banco falso devolve. */
-let slugDoModelo = "catalogo-grupo";
-
 type Chamada = { metodo: string; url: URL; corpo: unknown };
 const chamadas: Chamada[] = [];
 
@@ -67,7 +64,7 @@ const supabase = createServer((req, res) => {
     let corpo: unknown = { message: `inesperado: ${chave}` };
     if (url.pathname === "/auth/v1/user") [status, corpo] = [200, { id: "usuario-1", email: "dono@loja.test" }];
     else if (url.pathname === "/rest/v1/memberships") [status, corpo] = [200, [{ tenant_id: "loja-b", role: "owner", modules: [] }]];
-    else if (chave === "GET /rest/v1/landing_page_templates") [status, corpo] = [200, linha({ id: TEMPLATE_ID, slug: slugDoModelo })];
+    else if (chave === "GET /rest/v1/landing_page_templates") [status, corpo] = [200, linha({ id: TEMPLATE_ID })];
     else if (chave === "GET /rest/v1/landing_pages") [status, corpo] = [200, linha(PAGINA)];
     else if (chave === "POST /rest/v1/landing_pages") [status, corpo] = [201, linha({ ...PAGINA, ...(corpoPedido as object) })];
     else if (chave === "PATCH /rest/v1/landing_pages") [status, corpo] = [200, linha({ ...PAGINA, ...(corpoPedido as object) })];
@@ -96,7 +93,7 @@ function comCacheDoNext(fn: () => Promise<Response>): Promise<Response> {
   return contextoDoNext.run({ incrementalCache: {} } as never, fn);
 }
 after(() => { supabase.close(); });
-beforeEach(() => { chamadas.length = 0; slugDoModelo = "catalogo-grupo"; });
+beforeEach(() => { chamadas.length = 0; });
 
 function pedir(metodo: string, caminho: string, corpo: unknown): Request {
   return new Request(`http://girumo.test${caminho}`, {
@@ -144,14 +141,6 @@ test("POST grava os ids normalizados; vazio vira null", async () => {
   const insertVazio = escritas()[0]?.corpo as { meta_pixel_id: unknown; ga4_id: unknown };
   assert.equal(insertVazio.meta_pixel_id, null);
   assert.equal(insertVazio.ga4_id, null);
-});
-
-test("POST recusa página nova com modelo aposentado (promo-relampago), sem gravar nada", async () => {
-  slugDoModelo = "promo-relampago";
-  const r = await POST(pedir("POST", "/api/pages", { template_id: TEMPLATE_ID, content: CONTENT }));
-  assert.equal(r.status, 400);
-  assert.match(((await r.json()) as { error: string }).error, /saiu do Girumo/);
-  assert.equal(escritas().length, 0);
 });
 
 test("PATCH recusa id inválido antes de ler ou gravar a página", async () => {

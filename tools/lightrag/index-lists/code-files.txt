@@ -542,7 +542,6 @@ apps/web/src/lib/painel/inicio-resposta.ts
 apps/web/src/lib/painel/inicio.ts
 apps/web/src/lib/painel/link-parado.ts
 apps/web/src/lib/painel/pages.ts
-apps/web/src/lib/painel/relampago.ts
 apps/web/src/lib/painel/resultados.ts
 apps/web/src/lib/painel/saude-numero.ts
 apps/web/src/lib/painel/types.ts

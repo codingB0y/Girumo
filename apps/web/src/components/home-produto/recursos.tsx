@@ -14,7 +14,6 @@ const MODULOS = [
   "Postar nos grupos",
   "Biblioteca de textos",
   "Funis de lançamento",
-  "Oferta relâmpago",
   "Comunidades",
   "Grupos",
   "Contatos",
