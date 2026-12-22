@@ -7,7 +7,7 @@ import { contatoDaPessoa } from "./ficha";
 import { criarContatosFalsos } from "./ficha-falsa";
 
 const agora = () => new Date("2026-10-06T12:00:00Z");
-const dm: RunState = { id: "run-1", flowId: "f1", ref: "ref123456789", sourceKind: "dm", providerAccountId: "z1", comment: null, conversationId: "conv-9", windowExpiresAt: "2026-10-07T12:00:00Z", directsSent: 0 };
+const dm: RunState = { id: "run-1", flowId: "f1", ref: "ref123456789", sourceKind: "dm", providerAccountId: "z1", igUserId: "u1", comment: null, conversationId: "conv-9", windowExpiresAt: "2026-10-07T12:00:00Z", directsSent: 0 };
 const fluxo = (text: string | null): FlowDef => ({
   v: 1,
   nodes: [

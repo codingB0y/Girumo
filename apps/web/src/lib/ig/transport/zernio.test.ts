@@ -115,3 +115,25 @@ test("foto ou vídeo vai na conversa com attachmentUrl e attachmentType, sem tex
   assert.ok(pedidos[0].url.endsWith("/v1/inbox/conversations/v1/messages"));
   assert.deepEqual(pedidos[0].corpo, { accountId: "c1", attachmentUrl: "https://a/b.mp4", attachmentType: "video" });
 });
+
+test("followStatus pergunta na hora (refresh) e só devolve sim ou não quando o Instagram diz", async () => {
+  const { fetchImpl, pedidos } = fetchFalso([
+    { status: 200, body: { isFollower: true } },
+    { status: 200, body: { isFollower: false } },
+    { status: 200, body: { isFollower: null, unavailableReason: "consent_required" } },
+    { status: 200, body: {} },
+    { status: 403, body: { error: "no", type: "permission_error", code: "forbidden" } },
+  ]);
+  const z = createZernioTransport({ apiKey: "k", fetchImpl });
+  assert.equal(await z.followStatus("c/1", "u1"), true);
+  assert.equal(await z.followStatus("c1", "u1"), false);
+  assert.equal(await z.followStatus("c1", "u1"), null);
+  assert.equal(await z.followStatus("c1", "u1"), null);
+  await assert.rejects(() => z.followStatus("c1", "u1"), (e: unknown) => e instanceof ZernioError && !e.transient);
+  assert.ok(String(pedidos[0].url).endsWith("/v1/accounts/c%2F1/follow-status/u1?refresh=true"));
+});
+
+test("resposta que trava no meio do corpo vira erro passageiro da Zernio", async () => {
+  const fetchImpl = (async () => ({ ok: true, status: 200, text: async () => { throw new DOMException("timeout", "TimeoutError"); } })) as unknown as typeof fetch;
+  await assert.rejects(() => createZernioTransport({ apiKey: "k", fetchImpl }).followStatus("c1", "u1"), (e: unknown) => e instanceof ZernioError && e.transient);
+});

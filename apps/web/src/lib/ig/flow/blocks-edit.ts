@@ -114,21 +114,26 @@ export function linkOut(def: FlowDef, from: string, out: FlowOut, to: string | n
   return { ...def, edges: to ? [...edges, { from, out, to }] : edges };
 }
 
-const CAMPO_PARA_ETIQUETA: Partial<Record<FlowOut, FlowOut>> = { v0: "yes", other: "no" };
-const ETIQUETA_PARA_CAMPO: Partial<Record<FlowOut, FlowOut>> = { yes: "v0", no: "other" };
+const CAMPO_PARA_SIM_NAO: Partial<Record<FlowOut, FlowOut>> = { v0: "yes", other: "no" };
+const SIM_NAO_PARA_CAMPO: Partial<Record<FlowOut, FlowOut>> = { yes: "v0", no: "other" };
+
+export type Conferencia = "field" | "tag" | "follows";
+const semConfigurar = (id: string, check: Conferencia): FlowNode => {
+  if (check === "field") return { id, type: "condition", check, field: "", values: [""] };
+  return check === "tag" ? { id, type: "condition", check, tag: "" } : { id, type: "condition", check };
+};
 
 /**
- * Troca o que o Se… confere. Campo → etiqueta: `v0` vira `yes` e `other` vira `no`; etiqueta → campo, o inverso.
+ * Troca o que o Se… confere. Campo → sim/não (etiqueta, segue a loja): `v0` vira `yes` e `other` vira `no`; sim/não →
+ * campo, o inverso; entre dois de sim/não as ligações ficam.
  * `lost`: as saídas ligadas que não têm par (`v1`…) e por isso perdem a ligação; a tela confirma antes.
  */
-export function planConditionCheck(def: FlowDef, id: string, check: "field" | "tag"): { def: FlowDef; lost: FlowOut[] } {
+export function planConditionCheck(def: FlowDef, id: string, check: Conferencia): { def: FlowDef; lost: FlowOut[] } {
   const alvo = nodeById(def, id);
   if (!alvo || alvo.type !== "condition" || alvo.check === check) return { def, lost: [] };
-  const mapa = check === "tag" ? CAMPO_PARA_ETIQUETA : ETIQUETA_PARA_CAMPO;
-  const nodes = def.nodes.map<FlowNode>((n) => {
-    if (n.id !== id) return n;
-    return check === "tag" ? { id, type: "condition", check, tag: "" } : { id, type: "condition", check, field: "", values: [""] };
-  });
+  const nodes = def.nodes.map<FlowNode>((n) => (n.id === id ? semConfigurar(id, check) : n));
+  if (alvo.check !== "field" && check !== "field") return { def: { ...def, nodes }, lost: [] };
+  const mapa = check === "field" ? SIM_NAO_PARA_CAMPO : CAMPO_PARA_SIM_NAO;
   const lost: FlowOut[] = [];
   const edges = def.edges.flatMap<FlowEdge>((e) => {
     if (e.from !== id) return [e];
@@ -140,7 +145,7 @@ export function planConditionCheck(def: FlowDef, id: string, check: "field" | "t
   return { def: { ...def, nodes, edges }, lost };
 }
 
-export const setConditionCheck = (def: FlowDef, id: string, check: "field" | "tag"): FlowDef => planConditionCheck(def, id, check).def;
+export const setConditionCheck = (def: FlowDef, id: string, check: Conferencia): FlowDef => planConditionCheck(def, id, check).def;
 
 /** Os campos da ficha que o próprio fluxo já usa (Pergunta guarda, Se… confere): sugestão ao digitar. */
 export function fieldKeysIn(def: FlowDef): string[] {

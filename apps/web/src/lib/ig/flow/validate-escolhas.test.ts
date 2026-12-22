@@ -100,10 +100,10 @@ test("Se…: campo sem valores, tag sem etiqueta, formato; valores repetidos", (
   assert.deepEqual(codes(comCond({ id: "c", type: "condition", check: "tag", tag: "quer-infantil" })), []);
 });
 
-test("fase_seguinte: follows, clicked e timeout; field e tag rodam", () => {
+test("fase_seguinte: clicked e timeout; follows, field e tag rodam", () => {
   const base = comCampanha(RECIPES.dm_invite.build());
   const cond = (c: Extract<FlowNode, { type: "condition" }>): FlowDef => ({ ...base, nodes: [...base.nodes, c] });
-  assert.equal(foraDaFase(cond({ id: "c", type: "condition", check: "follows" })).length, 1);
+  assert.equal(foraDaFase(cond({ id: "c", type: "condition", check: "follows" })).length, 0);
   assert.equal(foraDaFase(cond({ id: "c", type: "condition", check: "clicked" })).length, 1);
   assert.equal(foraDaFase(cond({ id: "c", type: "condition", check: "tag", tag: "x" })).length, 0);
   assert.equal(foraDaFase(cond({ id: "c", type: "condition", check: "field", field: "x", values: ["a"] })).length, 0);

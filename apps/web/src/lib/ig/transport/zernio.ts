@@ -31,13 +31,15 @@ export function createZernioTransport(deps: { apiKey: string; fetchImpl?: typeof
     if (c.body !== undefined) headers["Content-Type"] = "application/json";
     if (c.idempotencyKey) headers["Idempotency-Key"] = c.idempotencyKey;
     let res: Response;
+    let texto: string;
     try {
       res = await doFetch(url, { method: c.method, headers, body: c.body === undefined ? undefined : JSON.stringify(c.body), signal: AbortSignal.timeout(c.timeoutMs ?? TIMEOUT_MS) });
+      // Dentro do try: o prazo também pode estourar no meio do corpo.
+      texto = await res.text();
     } catch (e) {
       // Nunca inclui a URL nem a chave na mensagem.
       throw new ZernioError(0, "network_error", "network_error", null, e instanceof Error ? e.message : "rede");
     }
-    const texto = await res.text();
     let json: unknown = null;
     try {
       json = texto ? JSON.parse(texto) : null;
@@ -94,6 +96,11 @@ export function createZernioTransport(deps: { apiKey: string; fetchImpl?: typeof
     },
     async sendMedia(i: MediaMessageInput) {
       return idDaMensagem(await call({ method: "POST", path: `v1/inbox/conversations/${seg(i.conversationId)}/messages`, body: { accountId: i.accountId, attachmentUrl: i.attachmentUrl, attachmentType: i.attachmentType }, idempotencyKey: i.idempotencyKey, timeoutMs: TIMEOUT_DA_MIDIA_MS }));
+    },
+    async followStatus(accountId, userId) {
+      // refresh: sem ele a resposta atrasa cerca de 1 minuto, e quem acabou de seguir sairia como "não segue".
+      const r = await call<{ isFollower?: boolean | null } | null>({ method: "GET", path: `v1/accounts/${seg(accountId)}/follow-status/${seg(userId)}`, query: { refresh: "true" } });
+      return typeof r?.isFollower === "boolean" ? r.isFollower : null;
     },
   };
 }

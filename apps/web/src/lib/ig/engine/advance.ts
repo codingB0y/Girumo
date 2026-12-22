@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { levaLinkDoGrupo, linkDoWhatsApp, urlValida } from "@/lib/ig/flow/buttons";
 import { matchFieldValue } from "@/lib/ig/flow/choices";
 import { choiceOut, type ButtonAction, type FlowDef, type FlowNode, type FlowOut, type MediaNode, type MessageNode } from "@/lib/ig/flow/types";
@@ -10,6 +11,10 @@ export type RunState = {
   ref: string;
   sourceKind: "comment" | "dm" | "story";
   providerAccountId: string;
+  /** A pessoa, pelo id que veio no evento: é por ele que "Segue a loja?" pergunta. */
+  igUserId: string;
+  /** O direct que retomou o atendimento (ausente no começo): entra na chave de cada envio. */
+  respostaId?: string;
   /** Só quem veio por comentário: onde vão a resposta pública e a privada. */
   comment: { platformPostId: string; commentId: string } | null;
   /** A conversa do direct. Depois de um comentário, só existe quando a pessoa responde (retomada). */
@@ -66,7 +71,7 @@ export type Deps = {
   /** O link assinado do arquivo da loja; `null` = não existe mais ou passou do limite do Instagram. */
   midia?: (mediaId: string) => Promise<{ url: string; tipo: "image" | "video" } | null>;
   /**
-   * Foto e vídeo não cabem nos 5 s que a Zernio espera: o webhook responde já e o run continua. Sem isso ela
+   * Foto, vídeo e "Segue a loja?" não cabem nos 5 s que a Zernio espera: o webhook responde já e o run continua. Sem isso ela
    * reenviaria o evento no meio, e uma resposta digitada valeria também para a pergunta seguinte.
    */
   soltarAck?: () => void;
@@ -132,8 +137,17 @@ async function montarDirect(no: FlowNode, run: Pick<RunState, "id" | "ref">, via
   return { texto: no.type === "message" ? no.text : no.type === "handoff" ? (no.text ?? "") : "", botao: null };
 }
 
-async function enviar(run: Pick<RunState, "id" | "providerAccountId" | "comment" | "conversationId">, nodeId: string, direct: Direct, viaPrivada: boolean, transport: Transport): Promise<Envio> {
-  const idempotencyKey = `${run.id}:${nodeId}`;
+/**
+ * A Zernio guarda a chave por 24 h: repetida, devolve a resposta antiga e não manda nada. O mesmo bloco pode sair mais de
+ * uma vez no atendimento ("não entendi", "segue a loja e me responde"), então a chave muda a cada resposta da pessoa e a
+ * cada passagem, e só se repete no reenvio do mesmo evento. O id vira hash: o da Meta é comprido e a chave tem teto de 255.
+ */
+function chaveDoEnvio(run: Pick<RunState, "id" | "respostaId">, nodeId: string, vez = 1): string {
+  const resposta = run.respostaId ? `:${createHash("sha256").update(run.respostaId).digest("hex").slice(0, 16)}` : "";
+  return `${run.id}:${nodeId}${resposta}${vez > 1 ? `:${vez}` : ""}`;
+}
+
+async function enviar(run: Pick<RunState, "providerAccountId" | "comment" | "conversationId">, idempotencyKey: string, direct: Direct, viaPrivada: boolean, transport: Transport): Promise<Envio> {
   try {
     if (viaPrivada) {
       if (!run.comment) return { ok: false, code: "no_comment", message: null };
@@ -165,11 +179,11 @@ async function enviar(run: Pick<RunState, "id" | "providerAccountId" | "comment"
  * Uma tentativa só: insistir daria tempo de ela responder, e o lembrete chegaria depois da resposta.
  */
 export async function enviarLembrete(no: MessageNode, texto: string, run: Pick<RunState, "id" | "ref" | "providerAccountId" | "conversationId">, deps: Pick<Deps, "transport" | "link">): Promise<Envio> {
-  return enviar({ ...run, comment: null }, `${no.id}:lembrete`, await montarDirect({ ...no, text: texto }, run, false, deps), false, deps.transport);
+  return enviar({ ...run, comment: null }, chaveDoEnvio(run, `${no.id}:lembrete`), await montarDirect({ ...no, text: texto }, run, false, deps), false, deps.transport);
 }
 
 /** Foto ou vídeo é reforço: qualquer falha só fica no log (o código, nunca o link) e o fluxo segue. `true` = saiu. */
-async function mandarMidia(no: MediaNode, run: RunState, deps: Deps): Promise<boolean> {
+async function mandarMidia(no: MediaNode, run: RunState, vez: number, deps: Deps): Promise<boolean> {
   if (!no.mediaId || !run.conversationId || deps.now().getTime() > Date.parse(run.windowExpiresAt)) return false;
   try {
     const arquivo = await deps.midia?.(no.mediaId);
@@ -177,7 +191,7 @@ async function mandarMidia(no: MediaNode, run: RunState, deps: Deps): Promise<bo
       console.error("[ig/motor] foto ou vídeo não saiu: arquivo_indisponivel");
       return false;
     }
-    const { messageId } = await deps.transport.sendMedia({ accountId: run.providerAccountId, conversationId: run.conversationId, attachmentUrl: arquivo.url, attachmentType: arquivo.tipo, idempotencyKey: `${run.id}:${no.id}` });
+    const { messageId } = await deps.transport.sendMedia({ accountId: run.providerAccountId, conversationId: run.conversationId, attachmentUrl: arquivo.url, attachmentType: arquivo.tipo, idempotencyKey: chaveDoEnvio(run, no.id, vez) });
     deps.enviado?.(no.id, messageId, no.type);
     return true;
   } catch (e) {
@@ -186,12 +200,13 @@ async function mandarMidia(no: MediaNode, run: RunState, deps: Deps): Promise<bo
   }
 }
 
-/** Etiqueta aplica e segue; Se… confere a ficha. `null` = o motor ainda não executa essa conferência (`follows`, `clicked`). */
-async function semEnvio(no: Extract<FlowNode, { type: "tag" | "condition" }>, contato: Contato): Promise<FlowOut | null> {
+/** Etiqueta aplica e segue; Se… confere a ficha ou se a pessoa segue a loja. `null` = o motor ainda não executa essa conferência (`clicked`). */
+async function semEnvio(no: Extract<FlowNode, { type: "tag" | "condition" }>, contato: Contato, segueALoja: () => Promise<boolean>): Promise<FlowOut | null> {
   if (no.type === "tag") {
     await contato.aplicar({ add: no.add, remove: no.remove });
     return "next";
   }
+  if (no.check === "follows") return (await segueALoja()) ? "yes" : "no";
   if (no.check !== "field" && no.check !== "tag") return null;
   const ficha = await contato.ler();
   if (no.check === "tag") return ficha.tags.includes(no.tag ?? "") ? "yes" : "no";
@@ -211,12 +226,34 @@ export async function advance(def: FlowDef, run: RunState, deps: Deps, retomar?:
   const visitas = new Map<string, number>();
   let directsSent = run.directsSent;
   let ackSolto = deps.ackSolto ?? false;
-  const enviarInsistindo = async (nodeId: string, direct: Direct, viaPrivada: boolean): Promise<Envio> => {
+  const enviarInsistindo = async (chave: string, direct: Direct, viaPrivada: boolean): Promise<Envio> => {
     for (let vez = 1; ; vez++) {
       try {
-        return await enviar(run, nodeId, direct, viaPrivada, deps.transport);
+        return await enviar(run, chave, direct, viaPrivada, deps.transport);
       } catch (e) {
         if (!ackSolto || vez >= TENTATIVAS_DEPOIS_DO_ACK || !(e instanceof ZernioError)) throw e;
+        await deps.esperar?.(vez * PAUSA_ENTRE_TENTATIVAS_MS);
+      }
+    }
+  };
+  /**
+   * Só o sim confirmado é sim: sem resposta ou com erro, a pessoa sai por "Não segue", nunca fica sem direct.
+   * A consulta mais o direct seguinte passam dos 5 s do webhook, então ele responde antes e quem insiste somos nós.
+   */
+  const segueALoja = async (): Promise<boolean> => {
+    deps.soltarAck?.();
+    ackSolto = true;
+    for (let vez = 1; ; vez++) {
+      try {
+        const segue = await deps.transport.followStatus(run.providerAccountId, run.igUserId);
+        if (segue === null) console.error("[ig/motor] segue a loja: o Instagram não informou");
+        return segue === true;
+      } catch (e) {
+        if (!(e instanceof ZernioError)) throw e;
+        if (!e.transient || vez >= TENTATIVAS_DEPOIS_DO_ACK) {
+          console.error("[ig/motor] segue a loja sem resposta:", e.code);
+          return false;
+        }
         await deps.esperar?.(vez * PAUSA_ENTRE_TENTATIVAS_MS);
       }
     }
@@ -260,7 +297,7 @@ export async function advance(def: FlowDef, run: RunState, deps: Deps, retomar?:
     // Etiqueta e Se… não mandam nada: não gastam direct nem dependem da janela da Meta.
     if (no.type === "tag" || no.type === "condition") {
       const reuso = no.type === "condition" && vez === 1 ? deps.saidasGravadas?.get(no.id) : undefined;
-      const out = reuso ?? (await semEnvio(no, deps.contato));
+      const out = reuso ?? (await semEnvio(no, deps.contato, segueALoja));
       if (out === null) return falha(no.id, "unsupported_node", null);
       if (!reuso) await deps.step(no.id, out);
       const seguinte = proximo(no.id, out);
@@ -274,7 +311,7 @@ export async function advance(def: FlowDef, run: RunState, deps: Deps, retomar?:
         await deps.step(no.id, "next");
         deps.soltarAck?.();
         ackSolto = true;
-        if (await mandarMidia(no, run, deps)) directsSent += 1;
+        if (await mandarMidia(no, run, vez, deps)) directsSent += 1;
       }
       const seguinte = proximo(no.id, "next");
       if (!seguinte) return fim(no.id);
@@ -286,7 +323,7 @@ export async function advance(def: FlowDef, run: RunState, deps: Deps, retomar?:
       // Fim de caminho. O texto é cortesia: fora da janela ou recusado não impede a loja de assumir a conversa.
       const janelaAberta = deps.now().getTime() <= Date.parse(run.windowExpiresAt);
       if (no.text && janelaAberta) {
-        const envio = await enviarInsistindo(no.id, await montarDirect(no, run, viaPrivada, deps), viaPrivada);
+        const envio = await enviarInsistindo(chaveDoEnvio(run, no.id, vez), await montarDirect(no, run, viaPrivada, deps), viaPrivada);
         if (envio.ok) {
           directsSent += 1;
           deps.enviado?.(no.id, envio.messageId, no.type);
@@ -302,7 +339,7 @@ export async function advance(def: FlowDef, run: RunState, deps: Deps, retomar?:
 
     let envio: Envio;
     try {
-      envio = await enviarInsistindo(no.id, await montarDirect(no, run, viaPrivada, deps), viaPrivada);
+      envio = await enviarInsistindo(chaveDoEnvio(run, no.id, vez), await montarDirect(no, run, viaPrivada, deps), viaPrivada);
     } catch (e) {
       if (e instanceof ZernioError && e.transient && no.type === "message" && no.wait) throw new EsperaIncerta(e, no.id, new Date(deps.now().getTime() + no.wait.minutes * 60_000).toISOString());
       throw e;

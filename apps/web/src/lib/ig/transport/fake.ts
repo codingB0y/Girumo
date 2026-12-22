@@ -8,14 +8,15 @@ export type Chamada =
   | { metodo: "privateReply"; args: PrivateReplyInput }
   | { metodo: "publicReply"; args: PublicReplyInput }
   | { metodo: "sendMessage"; args: ConversationMessageInput }
-  | { metodo: "sendMedia"; args: MediaMessageInput };
+  | { metodo: "sendMedia"; args: MediaMessageInput }
+  | { metodo: "followStatus"; args: { accountId: string; userId: string } };
 
 /**
  * Transporte dos testes: grava cada chamada e, por método, lança o erro
  * combinado em `falhar` (uma vez por chamada, sempre). Sem "server-only" de
  * propósito: os testes do motor importam daqui.
  */
-export function createFakeTransport(opts: { falhar?: Partial<Record<Chamada["metodo"], ZernioError>>; contas?: ZernioAccount[]; recusarQuickReplies?: ZernioError } = {}) {
+export function createFakeTransport(opts: { falhar?: Partial<Record<Chamada["metodo"], ZernioError>>; contas?: ZernioAccount[]; recusarQuickReplies?: ZernioError; segue?: boolean | null } = {}) {
   const chamadas: Chamada[] = [];
   const registra = (c: Chamada) => {
     chamadas.push(c);
@@ -54,6 +55,10 @@ export function createFakeTransport(opts: { falhar?: Partial<Record<Chamada["met
     async sendMedia(i) {
       registra({ metodo: "sendMedia", args: i });
       return { messageId: `msg-falsa-${++enviadas}` };
+    },
+    async followStatus(accountId, userId) {
+      registra({ metodo: "followStatus", args: { accountId, userId } });
+      return opts.segue === undefined ? true : opts.segue;
     },
   };
   return { transport, chamadas };

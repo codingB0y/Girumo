@@ -9,7 +9,7 @@ import { contatoDaPessoa } from "./ficha";
 import { criarContatosFalsos } from "./ficha-falsa";
 
 const agora = () => new Date("2026-10-06T12:00:00Z");
-const dm: RunState = { id: "run-1", flowId: "f1", ref: "ref123456789", sourceKind: "dm", providerAccountId: "z1", comment: null, conversationId: "conv-1", windowExpiresAt: "2026-10-07T12:00:00Z", directsSent: 0 };
+const dm: RunState = { id: "run-1", flowId: "f1", ref: "ref123456789", sourceKind: "dm", providerAccountId: "z1", igUserId: "u1", comment: null, conversationId: "conv-1", windowExpiresAt: "2026-10-07T12:00:00Z", directsSent: 0 };
 const comentario: RunState = { ...dm, sourceKind: "comment", comment: { platformPostId: "post", commentId: "com" }, conversationId: null, windowExpiresAt: "2026-10-13T12:00:00Z" };
 
 function montar(opts: Parameters<typeof createFakeTransport>[0] = {}, inicial: Partial<IgContactRow> = {}, falharAplicar: boolean | number = false) {
@@ -114,9 +114,9 @@ test("Se… etiqueta: yes com a etiqueta, no sem; saída sem ligação encerra",
   assert.deepEqual(sem.passos, [["gatilho", "next"], ["c", "no"]]);
 });
 
-test("Se… segue/clicou ainda não rodam; laço só de etiquetas para em 2 visitas", async () => {
-  const follows = flow([gatilho("dm"), { id: "c", type: "condition", check: "follows" }], [lig("gatilho", "next", "c")]);
-  const rf = await advance(follows, dm, montar().deps);
+test("Se… clicou ainda não roda; laço só de etiquetas para em 2 visitas", async () => {
+  const clicou = flow([gatilho("dm"), { id: "c", type: "condition", check: "clicked" }], [lig("gatilho", "next", "c")]);
+  const rf = await advance(clicou, dm, montar().deps);
   assert.deepEqual([rf.status, rf.errorCode], ["failed", "unsupported_node"]);
   const laco = flow([gatilho("dm"), { id: "a", type: "tag", add: ["x"], remove: [] }, { id: "b", type: "tag", add: ["y"], remove: [] }], [lig("gatilho", "next", "a"), lig("a", "next", "b"), lig("b", "next", "a")]);
   const rl = await advance(laco, dm, montar().deps);
