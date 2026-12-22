@@ -695,3 +695,5 @@ apps/web/supabase/migrations/20261220150000_ig_lembrete_sem_clique.sql
 apps/web/supabase/migrations/20261220120000_googleads_conexao.sql
 # 20/12: a Oferta Relâmpago sai do banco: promote_due_schedules sem o bloco da oferta, drop de claim_next_flash_entry, release_expired_flash_claims, app.lid_map_from_history e das 4 tabelas flash_offer* (apaga dado: autorizado pelo Igor).
 apps/web/supabase/migrations/20261220150000_drop_flash_offers.sql
+# 22/12: a linha promo-relampago sai de landing_page_templates (so DML; so apaga se nenhuma pagina usa; autorizado pelo Igor).
+apps/web/supabase/migrations/20261222120000_drop_promo_relampago_template.sql

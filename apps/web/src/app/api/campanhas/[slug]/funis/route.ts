@@ -15,12 +15,11 @@ type Campanha = { id: string; name: string; slug?: string; groupIds: string[] };
 const campanhas = collection<Campanha>("campanhas.json");
 
 // GET /api/campanhas/[slug]/funis — um item por confirmação de funil, do mais
-// novo pro mais velho, com as etapas e os números da oferta relâmpago.
+// novo pro mais velho, com as etapas.
 export async function GET(req: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
 
-  // Legado (dev local, single-tenant): messages.json não tem oferta relâmpago,
-  // então as etapas vêm sem os números dela.
+  // Legado (dev local, single-tenant): lê de messages.json.
   if (!USE_SUPABASE) {
     const lista = await campanhas.list();
     const camp = lista.find((c) => c.slug === slug || c.id === slug);

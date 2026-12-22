@@ -34,7 +34,7 @@ export function NovaPaginaV3() {
   }, []);
 
   function choose(key: GalleryPick) {
-    setState(newDraftV3(key, undefined, segment));
+    setState(newDraftV3(key, segment));
   }
 
   async function handleSave() {

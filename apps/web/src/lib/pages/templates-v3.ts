@@ -12,24 +12,11 @@ import type { LpContentV3 } from "./content-v3";
 import { templateExampleForSegment } from "./content-packs-v3";
 import type { LpDirection, LpSection, LpSectionType } from "./sections";
 
-export const TEMPLATE_KEYS = ["evento-ao-vivo", "promo-relampago", "acesso-vip", "lista-de-espera", "vitrine"] as const;
+export const TEMPLATE_KEYS = ["evento-ao-vivo", "acesso-vip", "lista-de-espera", "vitrine"] as const;
 export type LpTemplateKey = (typeof TEMPLATE_KEYS)[number];
 
 export function isTemplateKey(value: unknown): value is LpTemplateKey {
   return typeof value === "string" && (TEMPLATE_KEYS as readonly string[]).includes(value);
-}
-
-/**
- * Modelos que saíram da galeria: nenhuma página NOVA nasce com eles, mas a
- * chave segue válida para as páginas que já existem continuarem abrindo,
- * renderizando e salvando. "promo-relampago" saiu em 20/12/2026, junto com a
- * Oferta Relâmpago; havia duas páginas publicadas com ele em produção.
- */
-export const RETIRED_TEMPLATE_KEYS: readonly LpTemplateKey[] = ["promo-relampago"];
-
-/** Vale para a chave v3 e para o `slug` da linha em `landing_page_templates` (mesmo texto). */
-export function isRetiredTemplate(key: unknown): boolean {
-  return typeof key === "string" && (RETIRED_TEMPLATE_KEYS as readonly string[]).includes(key);
 }
 
 export type SectionPreset = { type: LpSectionType; variant: string; enabled: boolean };
@@ -44,8 +31,6 @@ export type LpTemplateV3 = {
   sections: SectionPreset[];
   /** Conteúdo de exemplo (sem mídia). `instantiateTemplate` resolve datas relativas. */
   example: Omit<LpContentV3, "sections"> & { sections: LpSection[] };
-  /** Horas até o fim da contagem regressiva do exemplo (só quando há `countdown`). */
-  countdownHours?: number;
 };
 
 const DEFAULT_COLOR = "#2E66FF";
@@ -160,79 +145,6 @@ const EVENTO_SECTIONS: LpSection[] = [
         { q: "Vai ficar gravado?", a: "Não. A aula é ao vivo; quem estiver no grupo assiste na hora." },
         { q: "Vou receber mensagem todo dia?", a: "Só os avisos da aula: link, lembrete e material. Você sai do grupo quando quiser." },
         { q: "Preciso ter loja?", a: "Ajuda, mas não é obrigatório. Quem está começando aproveita o dia 1 e o dia 3." },
-      ],
-    },
-  },
-];
-
-const PROMO_SECTIONS: LpSection[] = [
-  {
-    type: "hero",
-    variant: "form",
-    enabled: true,
-    data: {
-      badge: "Só no grupo · 48 horas",
-      headline: "Liquidação de inverno com 40% off só pra quem está no grupo",
-      highlight: "40% off",
-      description:
-        "Peças da coleção passada com preço de atacado ainda mais baixo, liberadas por ordem de chegada. Entra no grupo, escolhe, manda o Pix.",
-      media: null,
-    },
-  },
-  {
-    type: "urgency",
-    variant: "countdown",
-    enabled: true,
-    data: { label: "A promoção fecha em", note: "Depois disso as peças voltam ao preço normal." },
-  },
-  {
-    type: "deliverables",
-    variant: "checklist",
-    enabled: true,
-    data: {
-      title: "Como funciona a promoção",
-      items: [
-        { title: "40% off em toda a coleção de inverno" },
-        { title: "Pedido mínimo de 6 peças, pode misturar" },
-        { title: "Envio no mesmo dia pra pedido pago até 15h" },
-        { title: "Foto e tamanho de cada peça direto no grupo" },
-      ],
-    },
-  },
-  {
-    type: "about",
-    variant: "single",
-    enabled: true,
-    data: {
-      title: "Quem está vendendo",
-      name: "Mega Stock Atacado",
-      role: "Brás, São Paulo · desde 2014",
-      text:
-        "Loja de atacado de moda feminina com fábrica própria. Atendemos 2 mil lojistas por mês pelo WhatsApp, com nota fiscal e troca garantida.",
-      media: null,
-    },
-  },
-  {
-    type: "proof",
-    variant: "cards",
-    enabled: false,
-    data: { title: "Quem compra, recomenda", prints: [], cards: [] },
-  },
-  {
-    type: "cta_band",
-    variant: "band",
-    enabled: true,
-    data: { title: "Quero as peças com 40% off", note: "O link do grupo chega logo depois do cadastro." },
-  },
-  {
-    type: "faq",
-    variant: "accordion",
-    enabled: false,
-    data: {
-      title: "Perguntas frequentes",
-      items: [
-        { q: "Precisa de CNPJ?", a: "Não. Pessoa física compra no atacado com o pedido mínimo." },
-        { q: "Como pago?", a: "Pix ou cartão pelo link que a loja manda no grupo." },
       ],
     },
   },
@@ -468,25 +380,6 @@ export const TEMPLATES_V3: Record<LpTemplateKey, LpTemplateV3> = {
       sections: EVENTO_SECTIONS,
     },
   },
-  "promo-relampago": {
-    key: "promo-relampago",
-    name: "Promo relâmpago",
-    description: "Liquidação ou drop com hora pra acabar.",
-    usage: "Para loja que quer encher o grupo com uma oferta de prazo curto.",
-    direction: "impacto",
-    sections: presets(PROMO_SECTIONS),
-    countdownHours: 48,
-    example: {
-      schema_version: 3,
-      template: "promo-relampago",
-      direction: "impacto",
-      store_name: "Mega Stock Atacado",
-      logo: null,
-      brand_color: "#E11D48",
-      cta: "Quero entrar no grupo",
-      sections: PROMO_SECTIONS,
-    },
-  },
   "acesso-vip": {
     key: "acesso-vip",
     name: "Acesso VIP",
@@ -543,27 +436,17 @@ export const TEMPLATES_V3: Record<LpTemplateKey, LpTemplateV3> = {
   },
 };
 
-/** A galeria: só os modelos em uso (ver `RETIRED_TEMPLATE_KEYS`). */
-export const TEMPLATE_LIST: LpTemplateV3[] = TEMPLATE_KEYS.filter((k) => !isRetiredTemplate(k)).map((k) => TEMPLATES_V3[k]);
+export const TEMPLATE_LIST: LpTemplateV3[] = TEMPLATE_KEYS.map((k) => TEMPLATES_V3[k]);
 
 /**
- * Cópia profunda do exemplo pronta pra virar rascunho: datas relativas
- * (contagem) resolvidas a partir de `now`. Nunca devolve o objeto do módulo —
- * o editor muta o rascunho.
+ * Cópia profunda do exemplo pronta pra virar rascunho. Nunca devolve o objeto
+ * do módulo — o editor muta o rascunho.
  *
  * `segment` troca só o TEXTO de exemplo pelo pack do ramo do tenant
  * (`content-packs-v3.ts`) — a lista de seções, variantes e ordem continuam as
  * do template base, por isso `sections: SectionPreset[]` nunca muda aqui.
  */
-export function instantiateTemplate(key: LpTemplateKey, now: Date = new Date(), segment?: string | null): LpContentV3 {
-  const tpl = TEMPLATES_V3[key];
-  const example = templateExampleForSegment(key, segment) ?? tpl.example;
-  const content = structuredClone(example) as LpContentV3;
-  if (tpl.countdownHours) {
-    const ends = new Date(now.getTime() + tpl.countdownHours * 60 * 60 * 1000);
-    for (const s of content.sections) {
-      if (s.type === "urgency" && s.variant === "countdown") s.data.ends_at = ends.toISOString();
-    }
-  }
-  return content;
+export function instantiateTemplate(key: LpTemplateKey, segment?: string | null): LpContentV3 {
+  const example = templateExampleForSegment(key, segment) ?? TEMPLATES_V3[key].example;
+  return structuredClone(example) as LpContentV3;
 }

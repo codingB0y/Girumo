@@ -13,8 +13,7 @@ const ESPERA_DA_CONSULTA_MS = 1500;
 const TETO_DA_CONSULTA_MS = 5000;
 
 /**
- * O número de conversas "aguardando você" da barra de cima (spec Instagram §7.7), no padrão do contador do
- * Relâmpago: lê ao montar, atualiza pela mesma assinatura do Realtime da tela (ou, se ela cair, a cada minuto) e
+ * O número de conversas "aguardando você" da barra de cima (spec Instagram §7.7): lê ao montar, atualiza pela mesma assinatura do Realtime da tela (ou, se ela cair, a cada minuto) e
  * põe "(N) " no título da aba do navegador. `ativo` falso (modo foco, sem Instagram, vendedora) não lê nada.
  */
 export function useAguardandoNaBarra(ativo: boolean): { aguardando: number; aoVivo: AoVivo } {

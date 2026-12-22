@@ -4,7 +4,6 @@ import { contentDimensions, contentSummary, toContentV3, validateContentV3 } fro
 import { parseContentInput } from "./schema";
 import { TEMPLATE_KEYS, instantiateTemplate } from "./templates-v3";
 
-const NOW = new Date("2026-09-01T12:00:00Z");
 
 function withPrints(content: ReturnType<typeof instantiateTemplate>) {
   const proof = content.sections.find((s) => s.type === "proof");
@@ -17,7 +16,7 @@ function withPrints(content: ReturnType<typeof instantiateTemplate>) {
 
 test("every template example validates as-is and after instantiation", () => {
   for (const key of TEMPLATE_KEYS) {
-    const content = instantiateTemplate(key, NOW);
+    const content = instantiateTemplate(key);
     assert.deepEqual(validateContentV3(content), [], `${key} example must be valid`);
     const parsed = parseContentInput(content);
     assert.equal(parsed.ok, true);
@@ -25,31 +24,25 @@ test("every template example validates as-is and after instantiation", () => {
   }
 });
 
-test("countdown template gets a real ends_at relative to now", () => {
-  const promo = instantiateTemplate("promo-relampago", NOW);
-  const urgency = promo.sections.find((s) => s.type === "urgency");
-  assert.ok(urgency && urgency.type === "urgency");
-  assert.equal(urgency.variant, "countdown");
-  assert.equal(urgency.data.ends_at, "2026-09-03T12:00:00.000Z");
-});
-
 test("countdown without a real date is refused", () => {
-  const promo = instantiateTemplate("promo-relampago", NOW);
-  const urgency = promo.sections.find((s) => s.type === "urgency");
-  if (urgency && urgency.type === "urgency") delete urgency.data.ends_at;
-  const errors = validateContentV3(promo);
+  const content = instantiateTemplate("evento-ao-vivo");
+  const urgency = content.sections.find((s) => s.type === "urgency");
+  assert.ok(urgency && urgency.type === "urgency");
+  urgency.variant = "countdown";
+  delete urgency.data.ends_at;
+  const errors = validateContentV3(content);
   assert.ok(errors.some((e) => e.startsWith("urgency.ends_at")));
 });
 
 test("highlight must be a substring of the headline", () => {
-  const content = instantiateTemplate("evento-ao-vivo", NOW);
+  const content = instantiateTemplate("evento-ao-vivo");
   const hero = content.sections[0];
   if (hero.type === "hero") hero.data.highlight = "nao existe";
   assert.ok(validateContentV3(content).some((e) => e.startsWith("hero.highlight")));
 });
 
 test("a disabled section is not validated, an enabled one is", () => {
-  const content = instantiateTemplate("evento-ao-vivo", NOW);
+  const content = instantiateTemplate("evento-ao-vivo");
   const proof = content.sections.find((s) => s.type === "proof");
   assert.ok(proof && proof.type === "proof" && proof.enabled === false);
   assert.deepEqual(validateContentV3(content), []);
@@ -58,7 +51,7 @@ test("a disabled section is not validated, an enabled one is", () => {
 });
 
 test("missing hero, unknown type and duplicated type are refused", () => {
-  const content = withPrints(instantiateTemplate("evento-ao-vivo", NOW));
+  const content = withPrints(instantiateTemplate("evento-ao-vivo"));
   const noHero = { ...content, sections: content.sections.filter((s) => s.type !== "hero") };
   assert.ok(validateContentV3(noHero).includes("hero é obrigatório."));
 
@@ -73,7 +66,7 @@ test("missing hero, unknown type and duplicated type are refused", () => {
 });
 
 test("toContentV3 reorders by the template, drops unknown types and forces the hero on", () => {
-  const content = withPrints(instantiateTemplate("evento-ao-vivo", NOW));
+  const content = withPrints(instantiateTemplate("evento-ao-vivo"));
   const shuffled = {
     ...content,
     sections: [
@@ -92,7 +85,7 @@ test("toContentV3 reorders by the template, drops unknown types and forces the h
 });
 
 test("toContentV3 completes sections the client omitted as disabled and empty", () => {
-  const content = instantiateTemplate("evento-ao-vivo", NOW);
+  const content = instantiateTemplate("evento-ao-vivo");
   const onlyHero = { ...content, sections: [content.sections[0]] } as unknown as Record<string, unknown>;
   const clean = toContentV3(onlyHero);
   assert.equal(clean.sections.length, content.sections.length);
@@ -103,7 +96,7 @@ test("toContentV3 completes sections the client omitted as disabled and empty", 
 });
 
 test("toContentV3 trims, drops extra keys and falls back to the template variant", () => {
-  const content = instantiateTemplate("promo-relampago", NOW);
+  const content = instantiateTemplate("evento-ao-vivo");
   const dirty = {
     ...content,
     store_name: "  Mega Stock  ",
@@ -117,12 +110,12 @@ test("toContentV3 trims, drops extra keys and falls back to the template variant
   assert.equal("extra" in clean, false);
   const urgency = clean.sections.find((s) => s.type === "urgency");
   assert.ok(urgency && urgency.type === "urgency");
-  assert.equal(urgency.variant, "countdown");
+  assert.equal(urgency.variant, "date_badge");
   assert.equal("hacked" in urgency.data, false);
 });
 
 test("dimensions and summary come from the template and the hero", () => {
-  const content = instantiateTemplate("evento-ao-vivo", NOW);
+  const content = instantiateTemplate("evento-ao-vivo");
   assert.deepEqual(contentDimensions(content), {
     structure: "evento-ao-vivo",
     visualDirection: "impacto",
@@ -134,7 +127,7 @@ test("dimensions and summary come from the template and the hero", () => {
 });
 
 test("gallery needs 2 to 6 photos with alt, only when it is on", () => {
-  const content = instantiateTemplate("acesso-vip", NOW);
+  const content = instantiateTemplate("acesso-vip");
   const gallery = content.sections.find((s) => s.type === "gallery");
   assert.ok(gallery && gallery.type === "gallery" && gallery.enabled === false);
   assert.deepEqual(validateContentV3(content), []);
@@ -155,7 +148,7 @@ test("gallery needs 2 to 6 photos with alt, only when it is on", () => {
 });
 
 test("gallery price is optional, capped and survives the sanitize", () => {
-  const content = instantiateTemplate("vitrine", NOW);
+  const content = instantiateTemplate("vitrine");
   const gallery = content.sections.find((s) => s.type === "gallery");
   assert.ok(gallery && gallery.type === "gallery");
   assert.equal(gallery.variant, "carousel");
@@ -182,7 +175,7 @@ test("gallery price is optional, capped and survives the sanitize", () => {
 });
 
 test("gallery accepts the three variants and refuses anything else", () => {
-  const content = instantiateTemplate("vitrine", NOW);
+  const content = instantiateTemplate("vitrine");
   const gallery = content.sections.find((s) => s.type === "gallery");
   assert.ok(gallery && gallery.type === "gallery");
   gallery.enabled = true;
@@ -201,7 +194,7 @@ test("gallery accepts the three variants and refuses anything else", () => {
 });
 
 test("video proof needs a known provider, an id, who speaks and the quote", () => {
-  const content = instantiateTemplate("acesso-vip", NOW);
+  const content = instantiateTemplate("acesso-vip");
   const proof = content.sections.find((s) => s.type === "proof");
   assert.ok(proof && proof.type === "proof" && proof.variant === "video");
   proof.enabled = true;
@@ -224,6 +217,6 @@ test("video proof needs a known provider, an id, who speaks and the quote", () =
 });
 
 test("editorial templates carry the editorial direction into the dimensions", () => {
-  assert.equal(contentDimensions(instantiateTemplate("acesso-vip", NOW)).visualDirection, "editorial");
-  assert.equal(contentDimensions(instantiateTemplate("lista-de-espera", NOW)).structure, "lista-de-espera");
+  assert.equal(contentDimensions(instantiateTemplate("acesso-vip")).visualDirection, "editorial");
+  assert.equal(contentDimensions(instantiateTemplate("lista-de-espera")).structure, "lista-de-espera");
 });

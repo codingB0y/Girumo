@@ -47,7 +47,7 @@ type Props = {
  * quando a sessão está aberta, o QR sem discurso quando ela caiu, e o roteiro
  * completo só para quem nunca pareou. O painel do QR deixa de ser Volt — na
  * Vitrine o letreiro é a única peça escura, e o código vive numa caixinha
- * Canvas como a palavra-chave do Relâmpago.
+ * Canvas.
  *
  * Todo o estado (polling, criação da instância, ações) segue na page: aqui só
  * muda o desenho.

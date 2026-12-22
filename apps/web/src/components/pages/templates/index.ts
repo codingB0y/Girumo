@@ -55,7 +55,6 @@ export const COLOR_STYLES: Record<
  */
 export const TEMPLATE_REGISTRY: Record<string, ComponentType<TemplateProps>> = {
   basic: BasicTemplate,
-  "promo-relampago": BasicTemplate,
   "sorteio-premio": BasicTemplate,
   "catalogo-grupo": BasicTemplate,
 };

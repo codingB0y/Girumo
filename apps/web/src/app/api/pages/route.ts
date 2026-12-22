@@ -2,7 +2,6 @@ import { getTenantContext } from "@/lib/supabase/tenant-context";
 import { createLandingPage, getLpTemplateById, listLandingPages } from "@/lib/pages/store";
 import { contentDimensions, parseContentInput, validateTargetGroupUrl } from "@/lib/pages/schema";
 import { parseLpTrackingIds } from "@/lib/pages/tracking-input";
-import { isRetiredTemplate } from "@/lib/pages/templates-v3";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -68,11 +67,6 @@ export async function POST(req: Request) {
     const template = await getLpTemplateById(templateId);
     if (!template) {
       return Response.json({ error: "Template não encontrado." }, { status: 404 });
-    }
-    // Página nova não nasce de modelo aposentado; as que já existem seguem editáveis (PATCH).
-    const chaveV3 = parsed.schema_version === 3 ? parsed.content.template : null;
-    if (isRetiredTemplate(template.slug) || isRetiredTemplate(chaveV3)) {
-      return Response.json({ error: "Este modelo saiu do Girumo. Escolha outro." }, { status: 400 });
     }
 
     // v3 grava as dimensões do modelo (o que a pessoa vai ver); v2/legado ficam nos defaults.

@@ -4,17 +4,15 @@ import { fieldErrorsV3, newDraftV3, patchSection, toSavePayload, videoLinkOf } f
 import { validateContentV3 } from "./content-v3";
 import { parseVideoUrl } from "./video";
 
-const NOW = new Date("2026-09-01T12:00:00Z");
-
 test("a new draft is the template example, valid as-is, with empty page columns", () => {
-  const draft = newDraftV3("promo-relampago", NOW);
+  const draft = newDraftV3("evento-ao-vivo");
   assert.deepEqual(validateContentV3(draft.content), []);
   assert.equal(draft.target_group_url, "");
-  assert.equal(draft.content.template, "promo-relampago");
+  assert.equal(draft.content.template, "evento-ao-vivo");
 });
 
 test("patchSection returns a new content and leaves the other sections untouched", () => {
-  const { content } = newDraftV3("evento-ao-vivo", NOW);
+  const { content } = newDraftV3("evento-ao-vivo");
   const next = patchSection(content, "faq", { enabled: false, data: { title: "Dúvidas" } });
   assert.notEqual(next, content);
   const faq = next.sections.find((s) => s.type === "faq");
@@ -26,7 +24,7 @@ test("patchSection returns a new content and leaves the other sections untouched
 });
 
 test("patchSection swaps the variant without touching the data", () => {
-  const { content } = newDraftV3("evento-ao-vivo", NOW);
+  const { content } = newDraftV3("evento-ao-vivo");
   const next = patchSection(content, "deliverables", { variant: "numbers" });
   const d = next.sections.find((s) => s.type === "deliverables");
   assert.ok(d && d.type === "deliverables");
@@ -35,7 +33,7 @@ test("patchSection swaps the variant without touching the data", () => {
 });
 
 test("toSavePayload turns empty columns into null and keeps the content", () => {
-  const draft = { ...newDraftV3("promo-relampago", NOW), target_group_url: "  ", ga4_id: "G-1" };
+  const draft = { ...newDraftV3("evento-ao-vivo"), target_group_url: "  ", ga4_id: "G-1" };
   const payload = toSavePayload(draft);
   assert.equal(payload.target_group_url, null);
   assert.equal(payload.campaign_slug, null);
