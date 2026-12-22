@@ -48,13 +48,35 @@ function fetchFalso(respostas: Array<Response | Error>) {
 
 const json = (corpo: unknown, status = 200) => new Response(JSON.stringify(corpo), { status });
 
+const env = (id?: string, segredo?: string) =>
+  ({ GOOGLE_OAUTH_CLIENT_ID: id, GOOGLE_OAUTH_CLIENT_SECRET: segredo }) as unknown as NodeJS.ProcessEnv;
+
 test("credenciaisGoogle exige as duas e aplica trim", () => {
-  assert.deepEqual(
-    credenciaisGoogle({ GOOGLE_OAUTH_CLIENT_ID: " id\n", GOOGLE_OAUTH_CLIENT_SECRET: "s " } as unknown as NodeJS.ProcessEnv),
-    { clientId: "id", clientSecret: "s" },
-  );
-  assert.equal(credenciaisGoogle({ GOOGLE_OAUTH_CLIENT_ID: "id" } as unknown as NodeJS.ProcessEnv), null);
+  assert.deepEqual(credenciaisGoogle(env(` ${CRED.clientId}\n`, "s ")), { clientId: CRED.clientId, clientSecret: "s" });
+  assert.deepEqual(credenciaisGoogle(env("1234567890-abc123def456.apps.googleusercontent.com", "s")), {
+    clientId: "1234567890-abc123def456.apps.googleusercontent.com",
+    clientSecret: "s",
+  });
+  assert.equal(credenciaisGoogle(env(CRED.clientId)), null);
+  assert.equal(credenciaisGoogle(env(undefined, "s")), null);
   assert.equal(credenciaisGoogle({} as unknown as NodeJS.ProcessEnv), null);
+});
+
+test("credenciaisGoogle conta como ausente o ID fora do formato do Google", () => {
+  // Erro de configuração visto em 22/12/2026: com o valor errado na variável, o Google respondia
+  // "invalid_client" na tela de quem clicava em Conectar. Sem credencial, o botão nem aparece.
+  for (const id of [
+    "GOCSPX-exemplo",
+    `"${CRED.clientId}"`,
+    `ID do cliente: ${CRED.clientId}`,
+    `${CRED.clientId} `.repeat(2).trim(),
+    "apps.googleusercontent.com",
+    ".apps.googleusercontent.com",
+    `${CRED.clientId}/`,
+    "cliente-exemplo",
+  ]) {
+    assert.equal(credenciaisGoogle(env(id, "s")), null, id);
+  }
 });
 
 test("URL de autorização: parâmetros e redirect_uri no host do app", () => {

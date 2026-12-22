@@ -30,10 +30,16 @@ export type OpcoesHttp = { fetchImpl?: typeof fetch; agora?: () => number; timeo
 
 export type CredenciaisGoogle = { clientId: string; clientSecret: string };
 
+/**
+ * Todo ID de cliente OAuth do Google termina assim. Valor fora do formato (a chave secreta no lugar do ID,
+ * aspas, texto a mais) faz o Google responder "invalid_client" na tela da loja: melhor contar como ausente.
+ */
+const ID_DE_CLIENTE = /^[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$/;
+
 export function credenciaisGoogle(env: NodeJS.ProcessEnv = process.env): CredenciaisGoogle | null {
   const clientId = env.GOOGLE_OAUTH_CLIENT_ID?.trim();
   const clientSecret = env.GOOGLE_OAUTH_CLIENT_SECRET?.trim();
-  return clientId && clientSecret ? { clientId, clientSecret } : null;
+  return clientId && clientSecret && ID_DE_CLIENTE.test(clientId) ? { clientId, clientSecret } : null;
 }
 
 /** Host do app, não o www: o cookie do state é do app e o Google exige o endereço idêntico ao cadastrado. */
