@@ -11,7 +11,7 @@ import { coletarFalhasDeApi, exigeCredenciais } from "./sessao-helpers";
  *   (derivado de /api/campanhas e /api/groups, como painel-campanha-acoes-em-massa.spec.ts);
  * - a tela de conflitos e a faixa amarela leem `/api/campanhas/conflitos` interceptado
  *   (`page.route`), como painel-funis.spec.ts.
- * Os dois primeiros só passam com a migração 20261017130000_grupo_uma_campanha aplicada no banco de dev.
+ * Os dois primeiros só passam com a migração 20261017130000_grupo_uma_campanha aplicada no banco de teste.
  */
 
 type Campanha = { id: string; name: string; slug?: string; groupIds: string[] };
@@ -44,7 +44,7 @@ function criarCampanha(page: Page, nome: string, groupIds: string[] = []): Promi
 async function conferir409(res: APIResponse, jid: string, donas: Campanha[]) {
   expect(
     res.status(),
-    "409 esperado — a migração 20261017130000_grupo_uma_campanha está aplicada no banco de dev?",
+    "409 esperado — a migração 20261017130000_grupo_uma_campanha está aplicada no banco de teste?",
   ).toBe(409);
   const corpo = (await res.json()) as { error: string; grupo: string; campanha: { id: string; name: string } };
   expect(corpo.grupo).toBe(jid);
