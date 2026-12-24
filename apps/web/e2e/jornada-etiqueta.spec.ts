@@ -7,7 +7,7 @@ import { resolve } from "node:path";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
 import { codigoCurto, montarGv } from "../src/lib/jornada/codigo";
-import { lerPacote, type Pacote } from "../src/lib/jornada/pacote";
+import { lerContato, lerPacote, type Pacote, type PacoteDeContato } from "../src/lib/jornada/pacote";
 
 /**
  * Etiqueta da Jornada (`/j/t.js`, e dentro do `/chat/w.js`), no navegador de verdade, sem banco e sem servidor.
@@ -45,6 +45,9 @@ type Evento = Pacote["e"][number];
 class Cenario {
   pacotes: Pacote[] = [];
   crus: string[] = [];
+  contatos: PacoteDeContato[] = [];
+  /** Tudo o que saiu da página para a Girumo: endereço e corpo, por `sendBeacon` ou não. */
+  rede: string[] = [];
   /** Pedidos à Girumo, menos os arquivos. */
   pedidos: string[] = [];
   erros: string[] = [];
@@ -60,7 +63,13 @@ class Cenario {
     return this.eventos.map((e) => e.t);
   }
 
-  receber(corpo: string): void {
+  receber(corpo: string, url = "/api/p/j"): void {
+    if (url.endsWith("/api/p/j/contato")) {
+      const lido = lerContato(corpo);
+      if (lido.ok) this.contatos.push(lido.contato);
+      else this.erros.push(`contato recusado: ${corpo}`);
+      return;
+    }
     const lido = lerPacote(corpo);
     if (!lido.ok) this.erros.push(`pacote recusado: ${corpo}`);
     else {
@@ -72,15 +81,18 @@ class Cenario {
   async ligar(context: BrowserContext): Promise<void> {
     // O Playwright não vê o `sendBeacon` de página que está saindo, nem o corpo dele no WebKit: o corpo sai por aqui, e
     // cada teste solta a fila antes de navegar. O `sendBeacon` de verdade tem teste próprio, com servidor.
-    await context.exposeBinding("__beacon", (_f, corpo: string) => this.receber(corpo));
+    await context.exposeBinding("__beacon", (_f, url: string, corpo: string) => {
+      this.rede.push(`${url} ${corpo}`);
+      this.receber(corpo, url);
+    });
     await context.addInitScript(() => {
       if (location.hostname === "localhost") return;
-      const w = window as unknown as { __beacon(c: string): Promise<void> };
+      const w = window as unknown as { __beacon(u: string, c: string): Promise<void> };
       Object.defineProperty(navigator, "sendBeacon", {
         configurable: true,
         writable: true,
-        value: (_u: string, corpo: string) => {
-          void w.__beacon(corpo);
+        value: (u: string, corpo: string) => {
+          void w.__beacon(u, corpo);
           return true;
         },
       });
@@ -90,6 +102,11 @@ class Cenario {
       const pedido = rota.request();
       const u = new URL(pedido.url());
       if (u.hostname === "localhost") return rota.continue();
+      if (u.origin === GIRUMO) this.rede.push(`${pedido.url()} ${pedido.postData() ?? ""}`);
+      if (u.pathname === "/j/f.js") {
+        // O fim do arquivo avisa o teste que o leitor já está na página.
+        return rota.fulfill({ contentType: "application/javascript", body: `${readFileSync(`${PUBLICO}/j/f.js`, "utf8")};window.__leitor=1` });
+      }
       if (u.origin === GIRUMO || u.pathname === "/j/t.js" || u.pathname.startsWith("/api/p/j")) {
         if (u.pathname === "/j/t.js" || u.pathname === "/chat/w.js") {
           return rota.fulfill({ contentType: "application/javascript", body: readFileSync(PUBLICO + u.pathname, "utf8") });
@@ -107,8 +124,8 @@ class Cenario {
             })
             .catch(() => undefined);
         }
-        if (u.pathname === "/api/p/j") {
-          this.receber(pedido.postData() ?? "");
+        if (u.pathname === "/api/p/j" || u.pathname === "/api/p/j/contato") {
+          this.receber(pedido.postData() ?? "", u.pathname);
           return rota.fulfill({ status: 204 });
         }
         if (u.pathname === `/chat/${CHAT}`) return rota.fulfill({ contentType: "text/html", body: CONVERSA });
@@ -519,11 +536,12 @@ test("GPC ligado manda `só medir`, e a resposta do aviso vai no pacote", async 
   await soltar(page);
   await expect.poll(() => c.pacotes.length).toBe(1);
   expect(c.pacotes[0]).toMatchObject({ c: 1, cv: 4 });
-  // Com a hora em que respondeu, em segundos; ela ainda não vai no pacote.
+  // Com a hora em que respondeu, em segundos: a mesma guardada e no pacote.
   const guardada = await page.evaluate(() => localStorage.getItem("girumo_c") ?? "");
   expect(guardada).toMatch(/^1\.4\.[0-9a-z]{6}$/);
   expect(Math.abs(parseInt(guardada.split(".")[2], 36) - Date.now() / 1000)).toBeLessThan(60);
   expect((await context.cookies(LOJA)).find((k) => k.name === "_gjc")?.value).toBe(guardada);
+  expect(c.pacotes[0].ct).toBe(parseInt(guardada.split(".")[2], 36));
   // A resposta que chega com a fila vazia também vai: repete o último evento, que não conta de novo.
   await page.evaluate(() => (window as unknown as { Girumo: { consentimento(v: string): void } }).Girumo.consentimento("so_medir"));
   await soltar(page);
@@ -538,6 +556,8 @@ test("GPC ligado manda `só medir`, e a resposta do aviso vai no pacote", async 
   await soltar(page);
   await expect.poll(() => c.pacotes.length).toBe(3);
   expect(c.pacotes[2].c).toBe(2);
+  // GPC não é resposta ao aviso: nem versão nem hora.
+  expect([c.pacotes[2].cv, c.pacotes[2].ct]).toEqual([undefined, undefined]);
 });
 
 test("quem disse `só medir` não volta a `pode`: nem pela outra aba, nem no outro domínio da loja", async ({ page, context }) => {
@@ -793,5 +813,425 @@ test.describe("dentro do w.js", () => {
     expect(Object.keys(ola).sort()).toEqual(["celular", "girumoChat", "inline", "largura", "origem", "tipo"]);
     expect(await page.evaluate(() => Object.keys(localStorage))).toEqual(["girumo_chat_origem"]);
     expect(c.pedidos).toEqual([`GET /api/p/j/c/${CHAT}`]);
+  });
+});
+
+test.describe("contato do formulário", () => {
+  const CEL = "(11) 90000-0000";
+  const E164 = "+5511900000000";
+  const PAGINA = "loja-exemplo.com.br/contato";
+  /** Põe o formulário na página, liga a leitura dela e espera o `f.js`. */
+  async function abrir(page: Page, corpo: string, busca = "", config = {}): Promise<void> {
+    c.config = { ...CONFIG, forms: [PAGINA], ...config };
+    c.por(`${LOJA}/contato`, corpo);
+    await page.goto(`${LOJA}/contato${busca}`);
+    await ligada(page);
+    await leitor(page);
+  }
+  const leitor = (page: Page) => expect.poll(() => page.evaluate(() => (window as unknown as { __leitor?: number }).__leitor)).toBe(1);
+  const pediuLeitor = () => c.rede.filter((r) => r.includes("/j/f.js")).length;
+  /** O site que manda por script, como quase todos. */
+  const PRENDE = `<script>document.addEventListener("submit", function (e) { e.preventDefault(); });</script>`;
+  const campos = (p: PacoteDeContato) => ({ t: p.t, m: p.m, n: p.n });
+  const nadaDe = (segredos: string[]) => {
+    for (const r of c.rede) for (const s of segredos) for (const forma of [s, encodeURIComponent(s)]) expect(r).not.toContain(forma);
+  };
+
+  test("só telefone, e-mail e nome saem do navegador: os outros campos não aparecem em pedido nenhum", async ({ page }) => {
+    const armadilhas: [string, string][] = [
+      [`<input type="password" name="telefone_senha">`, "Senha#Muito9"],
+      [`<label>Senha à mostra<input type="text" name="senha"></label>`, "Senha#Aberta8"],
+      [`<label>CPF<input type="tel" name="campo_1"></label>`, "123.456.789-09"],
+      [`<div><span>CPF</span><input type="tel" name="campo_2"></div>`, "11900000083"],
+      [`<div><span>CPF</span><input type="tel" name="telefone"></div>`, "(11) 91234-5678"],
+      [`<div>CPF</div><div><input type="tel" name="phone3"></div>`, "(11) 91234-8765"],
+      [`<label>WhatsApp do marido<input type="tel" name="whats3"></label>`, "(11) 93456-7890"],
+      [`<div><span>Celular da mãe</span><input type="tel" name="celular"></div>`, "(11) 93456-0987"],
+      [`<input type="tel" name="campo_3">`, "(11) 95678-1234"],
+      [`<label>CPF ou telefone<input type="tel" name="contato"></label>`, "11 91111-1111"],
+      [`<input type="text" name="cnpj" placeholder="CNPJ">`, "12.345.678/0001-95"],
+      [`<input type="tel" name="cartao" autocomplete="cc-number">`, "4111 1111 1111 1111"],
+      [`<label>Nome no cartão<input name="holder"></label>`, "ANA DO CARTAO"],
+      [`<input type="tel" name="cvv">`, "CVV-987"],
+      [`<label>Código que chegou no celular<input type="tel" name="celular_codigo" autocomplete="one-time-code"></label>`, "SMS-739251"],
+      [`<label>Endereço<input name="endereco"></label>`, "Rua das Flores, 77"],
+      [`<label>CEP<input type="tel" name="cep"></label>`, "01310-100"],
+      [`<label>WhatsApp de um amigo<input type="tel" name="whats2"></label>`, "11 92222-2222"],
+      [`<label>Nascimento<input name="nascimento"></label>`, "01/02/1990"],
+      [`<textarea name="telefone_obs"></textarea>`, "Segredo da mensagem 11 93333-3333"],
+      [`<label>Documento do comprador<input name="doc"></label>`, "MG-12.345.678"],
+    ];
+    const escondidos: [string, string][] = [
+      [`<input type="hidden" name="telefone" value="11 94444-4444">`, "94444-4444"],
+      [`<input type="tel" name="phone" style="display:none" value="11 95555-5555">`, "95555-5555"],
+      [`<div style="position:absolute;left:-9999px"><input type="email" name="email2" value="robo@exemplo.com.br"></div>`, "robo@"],
+      [`<div style="opacity:0"><input type="tel" name="celular2" value="11 96666-6666"></div>`, "96666-6666"],
+      [`<div style="visibility:hidden"><input type="tel" name="celular3" value="11 97777-7777"></div>`, "97777-7777"],
+      [`<div style="height:0;overflow:hidden" aria-hidden="true"><input type="tel" name="celular4" value="11 98888-8888"></div>`, "98888-8888"],
+      [`<div style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)"><input type="tel" name="whatsapp4" value="11 92345-6789"></div>`, "92345-6789"],
+      [`<div style="height:0;overflow:hidden"><input type="tel" name="whatsapp5" value="11 92345-9876"></div>`, "92345-9876"],
+      [`<div style="clip-path:inset(50%)"><input type="tel" name="whatsapp6" value="11 92345-1111"></div>`, "92345-1111"],
+      [`<div style="clip-path:polygon(0 0,0 0,0 0)"><input type="tel" name="whatsapp10" value="11 92346-0001"></div>`, "92346-0001"],
+      [`<div style="clip-path:inset(0 99% 0 0)"><input type="tel" name="whatsapp11" value="11 92346-0002"></div>`, "92346-0002"],
+      [`<div style="filter:opacity(0)"><input type="tel" name="whatsapp12" value="11 92346-0003"></div>`, "92346-0003"],
+      [`<div style="height:2px;overflow:hidden"><input type="tel" name="whatsapp13" value="11 92346-0004"></div>`, "92346-0004"],
+      [`<div style="overflow:hidden;height:20px"><div style="height:40px"></div><input type="tel" name="whatsapp14" value="11 92346-0005"></div>`, "92346-0005"],
+      [`<div style="overflow:clip;width:200px;height:30px;position:relative"><input type="tel" style="position:absolute;top:-300px" name="whatsapp15" value="11 92346-0006"></div>`, "92346-0006"],
+      [`<div style="height:0;overflow:auto"><input type="tel" name="whatsapp16" value="11 92346-0007"></div>`, "92346-0007"],
+      [`<div style="opacity:.2"><div style="opacity:.2"><input type="tel" name="whatsapp7" value="11 92345-2222"></div></div>`, "92345-2222"],
+      [`<div style="position:absolute;top:-500px"><input type="tel" name="whatsapp8" value="11 92345-3333"></div>`, "92345-3333"],
+      [`<div style="position:fixed;left:200vw"><input type="tel" name="whatsapp9" value="11 92345-4444"></div>`, "92345-4444"],
+      [`<input type="tel" name="celular5" value="11 99999-9999" readonly>`, "99999-9999"],
+      [`<input type="tel" name="celular6" value="11 98989-8989" disabled>`, "98989-8989"],
+    ];
+    await abrir(
+      page,
+      `<form id="f">${armadilhas.map(([h]) => h).join("")}${escondidos.map(([h]) => h).join("")}
+        <label>Seu nome<input name="nome" id="nome"></label><label for="zap">WhatsApp</label><input type="tel" id="zap" name="campo_9">
+        <input type="email" name="email" id="email"><button id="ir">Enviar</button></form>${PRENDE}`,
+    );
+    await page.evaluate((valores) => {
+      const visiveis = [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("#f input, #f textarea")];
+      valores.forEach((v, i) => {
+        visiveis[i].value = v;
+        visiveis[i].dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    }, armadilhas.map(([, v]) => v));
+    await page.locator("#nome").fill("Ana Exemplo");
+    await page.locator("#zap").fill(CEL);
+    await page.locator("#email").fill("ana@exemplo.com.br");
+    await page.locator("#ir").click();
+    await soltar(page);
+    await expect.poll(() => c.contatos.length).toBe(1);
+    await expect.poll(() => c.tipos()).toContain("form");
+    expect(campos(c.contatos[0])).toEqual({ t: E164, m: "ana@exemplo.com.br", n: "Ana Exemplo" });
+    expect(Object.keys(c.contatos[0]).sort()).toEqual(["c", "g", "h", "i", "k", "m", "n", "o", "p", "s", "t", "v"]);
+    nadaDe([...armadilhas, ...escondidos].map(([, v]) => v));
+    nadaDe(["911111111", "922222222", "933333333", "944444444", "955555555", "966666666", "977777777", "988888888", "4111111111", "12345678909", "0001-95"]);
+    // O contato só está no pedido do contato: nem no pacote, nem em endereço.
+    for (const r of c.rede.filter((x) => !x.startsWith(`${GIRUMO}/api/p/j/contato `))) for (const s of ["0000-0000", "900000000", "ana@", "Ana Exemplo"]) expect(r).not.toContain(s);
+    expect(c.rede.filter((r) => r.startsWith(`${GIRUMO}/api/p/j/contato `))).toHaveLength(1);
+  });
+
+  test("campo normal continua lido: abaixo da dobra, numa janela que rola e com o rótulo só ao lado", async ({ page }) => {
+    const form = (id: string, campo: string) => `<form id="${id}">${campo}<button>Enviar</button></form>`;
+    await abrir(
+      page,
+      `<style>body{overflow-x:hidden}</style>
+       <div style="position:fixed;top:0;left:0;height:200px;width:300px;overflow:auto" id="janela">${form("a", `<label>Celular<input type="tel" name="x"></label><div style="height:1500px"></div>`)}</div>
+       <div style="height:3000px"></div>${form("b", `<div><span>Seu WhatsApp</span><input type="tel" name="field_3"></div><div><span>CPF</span><input type="tel" name="field_4"></div>`)}
+       ${form("c", `<table><tr><td>CPF</td><td><input name="doc1"></td><td>Telefone</td><td><input type="tel" name="field_7"></td></tr></table>`)}${PRENDE}`,
+    );
+    await page.evaluate(() => {
+      const por = (n: string, v: string) => ((document.querySelector(`[name="${n}"]`) as HTMLInputElement).value = v);
+      por("x", "(11) 90000-0001");
+      por("field_3", "(11) 90000-0002");
+      por("field_4", "(11) 90000-0009");
+      por("doc1", "(11) 90000-0009");
+      por("field_7", "(11) 90000-0003");
+      document.getElementById("janela")!.scrollTop = 1400;
+      for (const id of ["a", "b", "c"]) (document.getElementById(id) as HTMLFormElement).requestSubmit();
+    });
+    await expect.poll(() => c.contatos.map((x) => x.t)).toEqual(["+5511900000001", "+5511900000002", "+5511900000003"]);
+  });
+
+  test("cartão arredondado, menu que sai da caixa e grupo de outra pessoa", async ({ page }) => {
+    await abrir(
+      page,
+      `<form id="a"><div style="overflow:hidden;border-radius:16px;clip-path:inset(0 round 50%);filter:opacity(1)"><label>Telefone<input type="tel" name="x1" value="(11) 90000-0001"></label></div></form>
+       <form id="b"><div style="overflow:hidden;height:20px"><div style="position:absolute;top:300px"><label>Telefone<input type="tel" name="x2" value="(11) 90000-0002"></label></div></div></form>
+       <form id="c"><fieldset><legend>Responsável</legend><input name="nome" value="Joana"><input type="tel" name="telefone" value="(11) 90000-0009"></fieldset>
+         <div><h4>Dados da mãe</h4><div><label>Celular<input type="tel" name="x4" value="(11) 90000-0009"></label></div></div>
+         <h4>Seus dados</h4><span>CPF</span><input name="doc"> <input type="email" name="email" value="ana@exemplo.com.br"><label>Telefone<input type="tel" name="x3" value="(11) 90000-0003"></label></form>${PRENDE}`,
+    );
+    await page.evaluate(() => {
+      for (const id of ["a", "b", "c"]) (document.getElementById(id) as HTMLFormElement).requestSubmit();
+    });
+    await expect.poll(() => c.contatos.map((x) => [x.t, x.m, x.n])).toEqual([
+      ["+5511900000001", undefined, undefined],
+      ["+5511900000002", undefined, undefined],
+      // O rótulo do campo de antes não é o deste.
+      ["+5511900000003", "ana@exemplo.com.br", undefined],
+    ]);
+  });
+
+  test("máscara, +55 e espaços; Enter e botão; dois formulários na mesma página", async ({ page }) => {
+    await abrir(
+      page,
+      `<form id="a"><input type="email" name="news" id="news"><button>Assinar</button></form>
+       <form id="b"><input type="tel" name="telefone" id="tel"><input name="elements"><input name="ownerDocument"><button id="ir">Enviar</button></form>
+       <input form="b" name="nome" id="fora">${PRENDE}`,
+    );
+    await page.locator("#news").fill("ana@exemplo.com.br");
+    await page.locator("#fora").fill("Ana");
+    await page.locator("#tel").fill("+55 11 90000 0000");
+    await page.locator("#tel").press("Enter");
+    await expect.poll(() => c.contatos.length).toBe(1);
+    expect(campos(c.contatos[0])).toEqual({ t: E164, m: undefined, n: "Ana" });
+    for (const jeito of ["(11) 90000-0000", " 11 90000 0000 ", "5511900000000"]) {
+      await page.locator("#tel").fill(jeito);
+      await page.locator("#ir").click();
+    }
+    await page.locator("#news").press("Enter");
+    await expect.poll(() => c.contatos.length).toBe(5);
+    expect(c.contatos.slice(0, 4).map((x) => x.t)).toEqual(Array(4).fill(E164));
+    expect(new Set(c.contatos.slice(0, 4).map((x) => x.i)).size).toBe(1);
+    expect(campos(c.contatos[4])).toEqual({ t: undefined, m: "ana@exemplo.com.br", n: undefined });
+    expect(c.contatos[4].i).not.toBe(c.contatos[0].i);
+  });
+
+  test("o site recusa e a pessoa corrige: o mesmo id, no script do site e na página que o servidor devolve", async ({ page }) => {
+    const FORM = `<form id="f" action="/contato"><input type="tel" name="telefone" id="tel"><input name="cidade" id="cidade"><button id="ir">Enviar</button></form>`;
+    await abrir(
+      page,
+      `${FORM}<script>document.getElementById("f").onsubmit = function (e) { if (!document.getElementById("cidade").value) { e.preventDefault(); e.stopImmediatePropagation(); } };</script>`,
+    );
+    const enviar = async (tel: string) => {
+      await page.locator("#tel").fill(tel);
+      await page.locator("#ir").click();
+    };
+    // Telefone pela metade não é contato.
+    await enviar("11 9000");
+    await enviar(CEL);
+    await page.locator("#cidade").fill("Campinas");
+    await enviar(CEL);
+    await page.waitForURL(/cidade=Campinas/);
+    await ligada(page);
+    await leitor(page);
+    await enviar("11900000000");
+    await expect.poll(() => c.contatos.length).toBe(3);
+    expect(c.contatos.map((x) => x.t)).toEqual([E164, E164, E164]);
+    expect(new Set(c.contatos.map((x) => x.i)).size).toBe(1);
+    nadaDe(["Campinas"]);
+  });
+
+  test("nada muda para o site: envio, foco, valor e padrão do evento", async ({ page }) => {
+    await abrir(
+      page,
+      `<form id="f"><input type="tel" name="telefone" id="tel"><button id="ir">Enviar</button></form>
+       <script>
+         window.visto = [];
+         addEventListener("submit", function (e) {
+           visto.push(e.defaultPrevented, document.activeElement.id, document.getElementById("tel").value, document.getElementById("f").outerHTML);
+           e.preventDefault();
+         });
+       </script>`,
+    );
+    const antes = await page.evaluate(() => document.getElementById("f")!.outerHTML);
+    await page.locator("#tel").fill(CEL);
+    await page.locator("#tel").press("Enter");
+    await expect.poll(() => c.contatos.length).toBe(1);
+    expect(await page.evaluate(() => (window as unknown as { visto: unknown[] }).visto)).toEqual([false, "tel", CEL, antes]);
+    expect(await page.locator("#tel").inputValue()).toBe(CEL);
+  });
+
+  test("página fora da lista não baixa o `f.js`; trocar de página sem recarregar entra e sai na hora", async ({ page }) => {
+    c.config = { ...CONFIG, forms: [PAGINA] };
+    c.por(`${LOJA}/`, `<form id="f"><input type="tel" name="telefone" id="tel"><button id="ir">Enviar</button></form>${PRENDE}`);
+    await page.goto(`${LOJA}/`);
+    await ligada(page);
+    const enviar = async (tel: string) => {
+      await page.locator("#tel").fill(tel);
+      await page.locator("#ir").click();
+    };
+    await enviar("11 90000-0001");
+    await page.waitForTimeout(200);
+    expect(pediuLeitor()).toBe(0);
+    await page.evaluate(() => history.pushState({}, "", "/contato?x=1"));
+    await leitor(page);
+    await enviar("11 90000-0002");
+    await expect.poll(() => c.contatos.length).toBe(1);
+    await page.evaluate(() => history.pushState({}, "", "/obrigada"));
+    await enviar("11 90000-0003");
+    await page.evaluate(() => history.back());
+    await page.waitForURL(/contato/);
+    await enviar("11 90000-0004");
+    await expect.poll(() => c.contatos.length).toBe(2);
+    expect(c.contatos.map((x) => [x.t, x.h + x.p])).toEqual([["+5511900000002", PAGINA], ["+5511900000004", PAGINA]]);
+    expect(pediuLeitor()).toBe(1);
+    await soltar(page);
+    await expect.poll(() => c.tipos().filter((t) => t === "form").length).toBe(4);
+    nadaDe(["900000001", "900000003", "90000-0001", "90000-0003"]);
+  });
+
+  test("sem formulário ligado, sem a lista ou no host da Girumo: nem o arquivo nem o contato", async ({ page }) => {
+    const form = `<form id="f"><input type="tel" name="telefone" id="tel"><button id="ir">Enviar</button></form>${PRENDE}`;
+    c.por(`${LOJA}/contato`, form);
+    c.por(`${GIRUMO}/p/a`, form, `<script async src="/j/t.js" data-girumo="${CHAVE}"></script>`);
+    for (const [endereco, forms] of [[`${LOJA}/contato`, []], [`${LOJA}/contato`, undefined], [`${LOJA}/contato`, PAGINA], [`${GIRUMO}/p/a`, ["www.girumo.com.br/p/a"]]] as const) {
+      c.config = { ...CONFIG, forms };
+      await page.goto(endereco);
+      await ligada(page);
+      await page.locator("#tel").fill(CEL);
+      await page.locator("#ir").click();
+      await page.waitForTimeout(200);
+      await soltar(page);
+    }
+    await expect.poll(() => c.tipos().filter((t) => t === "form").length).toBe(4);
+    expect(pediuLeitor()).toBe(0);
+    expect(c.contatos).toEqual([]);
+    nadaDe(["0000-0000", "900000000"]);
+  });
+
+  test("`iframe` de outro endereço e `shadow DOM`: não lê e não quebra", async ({ page }) => {
+    c.por("https://outro-exemplo.com.br/form", `<form><input type="tel" name="telefone" id="tel"><button id="ir">Enviar</button></form>${PRENDE}`, "");
+    await abrir(
+      page,
+      `<iframe src="https://outro-exemplo.com.br/form"></iframe><div id="casa"></div>
+       <script>
+         var s = document.getElementById("casa").attachShadow({ mode: "open" });
+         s.innerHTML = '<form><input type="tel" name="telefone" id="tel2"><button id="ir2">Enviar</button></form>';
+         s.addEventListener("submit", function (e) { e.preventDefault(); });
+       </script>`,
+    );
+    const quadro = page.frameLocator("iframe");
+    await quadro.locator("#tel").fill(CEL);
+    await quadro.locator("#ir").click();
+    await page.locator("#tel2").fill(CEL);
+    await page.locator("#ir2").click();
+    await page.waitForTimeout(200);
+    await soltar(page);
+    await expect.poll(() => c.tipos()).toContain("pagina");
+    expect(c.contatos).toEqual([]);
+    nadaDe(["0000-0000", "900000000"]);
+  });
+
+  test("site que bloqueia o `f.js` por CSP: a etiqueta segue sem ele", async ({ page }) => {
+    c.config = { ...CONFIG, forms: [PAGINA] };
+    c.paginas[`${LOJA}/contato`] = `<!doctype html><head><meta http-equiv="Content-Security-Policy" content="script-src 'unsafe-inline' ${GIRUMO}/j/t.js"></head>
+      <form id="f"><input type="tel" name="telefone" id="tel"><button id="ir">Enviar</button></form>${PRENDE}${TJS}`;
+    await page.goto(`${LOJA}/contato`);
+    await ligada(page);
+    await page.locator("#tel").fill(CEL);
+    await page.locator("#ir").click();
+    await soltar(page);
+    await expect.poll(() => c.tipos()).toContain("form");
+    expect(c.contatos).toEqual([]);
+    // O aviso do navegador sobre a CSP é dele; erro da etiqueta, nenhum.
+    c.erros = c.erros.filter((e) => !/Content.Security.Policy|j\/f\.js/i.test(e));
+  });
+
+  test("a origem vai junto enquanto o primeiro pacote não saiu; depois, não", async ({ page, context }) => {
+    await context.addCookies([{ name: "_fbp", value: "fb.1.1700000000000.123", url: LOJA }]);
+    await abrir(page, `<form><input type="tel" name="telefone" id="tel"><button id="ir">Enviar</button></form>${PRENDE}`, `?${ANUNCIO}`);
+    await page.locator("#tel").fill(CEL);
+    await page.locator("#ir").click();
+    await expect.poll(() => c.contatos.length).toBe(1);
+    expect(c.contatos[0].o).toMatchObject({ w: "site", p: "/contato", u: { s: "ig", c: "verao" }, x: { fbclid: "Abc", fbp: "fb.1.1700000000000.123" } });
+    await soltar(page);
+    await expect.poll(() => c.pacotes.length).toBe(1);
+    // O contato não toma o lugar do pacote: a entrada vai nele também, da mesma visita.
+    expect(c.pacotes[0].o).toEqual(c.contatos[0].o);
+    expect([c.pacotes[0].g, c.pacotes[0].s]).toEqual([c.contatos[0].g, c.contatos[0].s]);
+    await page.locator("#ir").click();
+    await expect.poll(() => c.contatos.length).toBe(2);
+    expect(c.contatos[1].o).toBeUndefined();
+  });
+
+  test("a resposta do aviso vai no contato, com a hora; `só medir` manda sem fbclid, fbc e fbp", async ({ page, context }) => {
+    const FORM = `<form><input type="tel" name="telefone" id="tel"><button id="ir">Enviar</button></form>${PRENDE}`;
+    const dizer = (v: string) => page.evaluate((r) => (window as unknown as { Girumo: { consentimento(v: string): void } }).Girumo.consentimento(r), v);
+    const enviar = async () => {
+      const antes = c.contatos.length;
+      await page.locator("#tel").fill(CEL);
+      await page.locator("#ir").click();
+      await expect.poll(() => c.contatos.length).toBe(antes + 1);
+      return c.contatos[antes];
+    };
+    await context.addCookies([{ name: "_fbp", value: "fb.1.1.123", url: LOJA }, { name: "_fbc", value: "fb.1.1.Abc", url: LOJA }]);
+    await abrir(page, FORM, `?${ANUNCIO}&gclid=G1`, { aviso: { versao: 4, texto: "Aviso", link: null } });
+    await dizer("so_medir");
+    const agora = Date.now() / 1000;
+    const so = await enviar();
+    expect(so).toMatchObject({ c: 2, cv: 4, o: { u: { s: "ig" }, x: { gclid: "G1" } } });
+    expect(Object.keys(so.o!.x!)).toEqual(["gclid"]);
+    expect(Math.abs(so.ct! - agora)).toBeLessThan(60);
+    await dizer("pode");
+    const pode = await enviar();
+    expect(pode).toMatchObject({ c: 1, cv: 4, o: { x: { fbclid: "Abc", fbp: "fb.1.1.123", fbc: "fb.1.1.Abc" } } });
+
+    // "Pode" guardado antes de a hora existir: a mais velha, para nunca passar na frente de um "só medir".
+    await soltar(page);
+    await context.clearCookies({ name: "_gjc" });
+    await page.evaluate(() => localStorage.setItem("girumo_c", "1.4"));
+    expect(await enviar()).toMatchObject({ c: 1, cv: 4, ct: 1 });
+
+    await context.clearCookies();
+    await page.evaluate(() => localStorage.clear());
+    await page.addInitScript(() => Object.defineProperty(navigator, "globalPrivacyControl", { value: true, configurable: true }));
+    await page.goto(`${LOJA}/contato?${ANUNCIO}`);
+    await ligada(page);
+    await leitor(page);
+    const gpc = await enviar();
+    expect([gpc.c, gpc.cv, gpc.ct, gpc.o?.x]).toEqual([2, undefined, undefined, undefined]);
+  });
+
+  test("dentro do `w.js` também lê, com a chave do chat", async ({ page }) => {
+    c.config = { ...CONFIG, forms: [PAGINA] };
+    c.por(`${LOJA}/contato`, `<form><input type="tel" name="telefone" id="tel"><button id="ir">Enviar</button></form>${PRENDE}`, WJS);
+    await page.goto(`${LOJA}/contato`);
+    await ligada(page);
+    await leitor(page);
+    await page.locator("#tel").fill(CEL);
+    await page.locator("#ir").click();
+    await expect.poll(() => c.contatos.map((x) => [x.k, x.t])).toEqual([[CHAT, E164]]);
+  });
+
+  test("site hostil: o contato sai por `fetch`, com os protótipos mexidos", async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(window, "localStorage", { get: () => { throw new Error("negado"); }, configurable: true });
+      Object.defineProperty(navigator, "sendBeacon", { value: undefined, configurable: true });
+      (Object.prototype as unknown as Record<string, unknown>).extend = 1;
+      (Array.prototype as unknown as Record<string, unknown>).toJSON = function () { return "estragado"; };
+    });
+    await abrir(page, `<form><input type="tel" name="telefone" id="tel"><button id="ir">Enviar</button></form>${PRENDE}`);
+    await page.locator("#tel").fill(CEL);
+    await page.locator("#ir").click();
+    await expect.poll(() => c.contatos.map((x) => x.t)).toEqual([E164]);
+  });
+
+  test("envio de verdade, que troca de página, com o `sendBeacon` do navegador e o coletor travado", async ({ page, context }) => {
+    await context.unrouteAll();
+    const recebidos: { url: string; corpo: string; tipo?: string }[] = [];
+    const girumo = createServer((req, res) => {
+      res.setHeader("access-control-allow-origin", "*");
+      if (/^\/j\/[tf]\.js$/.test(req.url ?? "")) {
+        const fim = req.url === "/j/f.js" ? ";window.__leitor=1" : "";
+        return res.setHeader("content-type", "application/javascript").end(readFileSync(PUBLICO + req.url, "utf8") + fim);
+      }
+      if (req.url?.startsWith("/api/p/j/c/")) return res.setHeader("content-type", "application/json").end(JSON.stringify({ ...CONFIG, forms: ["localhost/contato"] }));
+      let corpo = "";
+      req.on("data", (d) => (corpo += d));
+      // Sem resposta: coletor travado não segura a página.
+      req.on("end", () => recebidos.push({ url: req.url ?? "", corpo, tipo: req.headers["content-type"] }));
+    });
+    const loja = createServer((_req, res) => {
+      const porta = (girumo.address() as AddressInfo).port;
+      res.setHeader("content-type", "text/html").end(
+        `<form action="/obrigada"><input type="tel" name="telefone" id="tel"><input type="password" name="senha" id="senha"><button id="ir">Enviar</button></form><script async src="http://localhost:${porta}/j/t.js" data-girumo="${CHAVE}"></script>`,
+      );
+    });
+    for (const s of [girumo, loja]) await new Promise<void>((pronto) => s.listen(0, "localhost", pronto));
+    try {
+      await page.goto(`http://localhost:${(loja.address() as AddressInfo).port}/contato`);
+      await ligada(page);
+      await leitor(page);
+      await page.locator("#tel").fill(CEL);
+      await page.locator("#senha").fill("Senha#Muito9");
+      await page.locator("#ir").click();
+      await page.waitForURL("**/obrigada?**");
+      const contatos = () => recebidos.filter((r) => r.url === "/api/p/j/contato");
+      await expect.poll(() => contatos().length).toBe(1);
+      expect(contatos()[0].tipo).toMatch(/^text\/plain/);
+      c.receber(contatos()[0].corpo, contatos()[0].url);
+      expect(campos(c.contatos[0])).toEqual({ t: E164, m: undefined, n: undefined });
+      await expect.poll(() => recebidos.map((r) => r.corpo).join()).toContain('"t":"form"');
+      expect(JSON.stringify(recebidos)).not.toContain("Senha#");
+    } finally {
+      for (const s of [girumo, loja]) {
+        s.closeAllConnections();
+        s.close();
+      }
+    }
   });
 });

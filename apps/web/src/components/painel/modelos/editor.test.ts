@@ -1,0 +1,134 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+
+import { iniciarHistorico } from "@/lib/modelos/editor";
+import type { RespostaDoEditor } from "@/lib/modelos/painel-api";
+import { modeloDeTeste } from "@/lib/modelos/teste/modelo-de-teste";
+
+import { TelaDoEditor } from "./editor";
+import { lerRespostaDoPatch, type EditorPagina } from "./use-editor-pagina";
+
+const noop = () => {};
+// Dados fictícios (repo público).
+const RESPOSTA: RespostaDoEditor = {
+  pagina: {
+    id: "22222222-2222-4222-8222-222222222222",
+    modelo: "grupo-vip",
+    nome: "Página de Natal",
+    caminho: "/grupo-vip",
+    situacao: "rascunho",
+    atualizadaEm: "2026-12-24T12:00:00.000Z",
+    criadaEm: "2026-12-24T12:00:00.000Z",
+    publicadaEm: null,
+    versao: null,
+    rev: 1,
+    versaoDoModelo: 1,
+    rascunho: modeloDeTeste.exemplo,
+    escondidas: [],
+    confirmadas: [],
+    busca: {},
+  } as RespostaDoEditor["pagina"],
+  marca: { nome: "Loja Exemplo", logo: null, cores: { principal: "", destaque: "", fundo: "", texto: "" }, cnpj: null, endereco: null, whatsapp: "5511900000000", instagram: null, politicas: [] },
+  endereco: null,
+  campanhas: [],
+  chats: [],
+  paginas: [],
+};
+
+function editor(over: Partial<EditorPagina> = {}): EditorPagina {
+  return {
+    carga: "ok",
+    resposta: RESPOSTA,
+    modelo: modeloDeTeste,
+    rascunho: iniciarHistorico({ conteudo: modeloDeTeste.exemplo, escondidas: [] }).atual,
+    invalidos: [],
+    erros: [],
+    produtos: [],
+    produtosFalharam: false,
+    recarregarProdutos: noop,
+    descartar: noop,
+    situacao: "salvo",
+    falha: null,
+    sujo: false,
+    podeDesfazer: false,
+    carregar: noop,
+    aplicar: noop,
+    alternarEscondida: noop,
+    desfazer: noop,
+    tentarDeNovo: noop,
+    carregarASalva: noop,
+    excluir: noop,
+    ...over,
+  };
+}
+function html(over: Partial<EditorPagina> = {}, parte = "chamada"): string {
+  return renderToStaticMarkup(createElement(TelaDoEditor, {
+    editor: editor(over), selecao: { parte, daLista: 0 }, aba: "campos", largura: "celular",
+    aoEscolherParte: noop, aoEscolherAba: noop, aoTrocarLargura: noop,
+  }));
+}
+
+test("cabeçalho, partes, prévia e campos da parte escolhida", () => {
+  const h = html();
+  assert.match(h, /href="\/painel\/pages"[^>]*>[\s\S]*?Páginas</);
+  assert.match(h, /<h1[^>]*>Página de Natal<\/h1>/);
+  assert.match(h, /aria-live="polite"[^>]*>[\s\S]*?Rascunho salvo/);
+  assert.match(h, /A ordem e o desenho são do modelo\./);
+  assert.match(h, /aria-pressed="true"[\s\S]*?Chamada/);
+  assert.match(h, /Role para ver tudo\. Escreva ao lado e veja mudar aqui\./);
+  assert.match(h, /sandbox="allow-same-origin"/);
+  assert.doesNotMatch(h, /allow-scripts/);
+  assert.match(h, /<h2[^>]*>Chamada<\/h2>/);
+  assert.match(h, /id="campo-titulo"/);
+  assert.match(h, /role="tablist"/);
+  assert.match(h, />Ver no computador</);
+  assert.match(h, />Excluir rascunho</);
+  assert.match(h, /<button[^>]*disabled=""[^>]*>Desfazer</);
+  assert.doesNotMatch(h, /Publicar|Esconder esta parte/);
+});
+
+test("página publicada não oferece excluir; parte que pode esconder oferece", () => {
+  const publicada = { ...RESPOSTA, pagina: { ...RESPOSTA.pagina, versao: 1 } as RespostaDoEditor["pagina"] };
+  assert.doesNotMatch(html({ resposta: publicada }), /Excluir rascunho/);
+  assert.match(html({}, "beneficios"), />Esconder esta parte</);
+  const escondida = html({ rascunho: { conteudo: modeloDeTeste.exemplo, escondidas: ["beneficios"] } }, "beneficios");
+  assert.match(escondida, />Mostrar esta parte</);
+  assert.match(escondida, />escondida</);
+});
+
+test("situação do salvamento", () => {
+  assert.match(html({ situacao: "pendente" }), /Alterações não salvas/);
+  assert.match(html({ situacao: "salvando" }), /Salvando…/);
+  const invalido = html({ situacao: "invalido", erros: [{ campo: "titulo", nome: "Título", mensagem: "Até 80 caracteres." }] });
+  assert.match(invalido, /aria-live="polite"[^>]*><button[^>]*>Corrija Título em Chamada<\/button>/);
+  assert.match(invalido, />Chamada<\/span><span[^>]*>[^<]*<\/span><span[^>]*>corrigir 1 campo</);
+  assert.match(invalido, /id="campo-titulo-erro"/);
+  const conflito = html({ situacao: "conflito" });
+  assert.match(conflito, /Outra pessoa salvou antes\. O que você digitou continua na tela\./);
+  assert.match(conflito, />Carregar a versão salva</);
+  const falhou = html({ situacao: "falhou" });
+  assert.match(falhou, /Não salvou/);
+  assert.match(falhou, />Tentar de novo</);
+});
+
+test("campo que voltou ao exemplo é avisado", () => {
+  assert.match(html({ invalidos: [{ campo: "titulo", nome: "Título" }] }), /pn-aviso[\s\S]*voltaram ao texto de exemplo[\s\S]*Título[\s\S]*A troca é salva na sua próxima mudança\./);
+});
+
+test("carregando, erro, página que não existe e modelo desconhecido", () => {
+  const sem = { resposta: null, modelo: null, rascunho: null };
+  assert.match(html({ ...sem, carga: "carregando" }), /Carregando a página…/);
+  assert.match(html({ ...sem, carga: "erro" }), />Tentar de novo</);
+  assert.match(html({ ...sem, carga: "nao_achou" }), /Esta página não existe[\s\S]*href="\/painel\/pages"/);
+  assert.match(html({ ...sem, carga: "sem_modelo" }), /modelo desta página[\s\S]*href="\/painel\/pages"/);
+});
+
+test("resposta do PATCH", () => {
+  assert.deepEqual(lerRespostaDoPatch(200, { rev: 3 }), { tipo: "ok", rev: 3 });
+  assert.deepEqual(lerRespostaDoPatch(409, { error: "Outra pessoa salvou antes.", motivo: "rev" }), { tipo: "conflito" });
+  assert.deepEqual(lerRespostaDoPatch(409, { error: "O modelo não está disponível." }), { tipo: "falhou", mensagem: "O modelo não está disponível." });
+  assert.deepEqual(lerRespostaDoPatch(500, null), { tipo: "falhou", mensagem: null });
+  assert.deepEqual(lerRespostaDoPatch(200, {}), { tipo: "falhou", mensagem: null });
+});
