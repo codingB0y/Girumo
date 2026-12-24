@@ -95,3 +95,18 @@ test("cabe em 390 px, com a tabela em cartões", async ({ page }) => {
   const sobra = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(sobra).toBeLessThanOrEqual(0);
 });
+
+test("no celular o funil, os números e as vendas do dia vêm primeiro", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await simular(page, true);
+  await page.goto("/painel/resultados", { waitUntil: "load" });
+  const topo = async (nome: string) => (await page.getByRole("region", { name: nome, exact: true }).boundingBox())!.y;
+  await expect(page.getByRole("region", { name: "Vendas pagas por dia" })).toBeVisible();
+  const ordem = [
+    await topo("Funil: Loja toda"), await topo("Resumo da loja toda"),
+    await topo("Vendas pagas por dia"), await topo("De onde vieram as vendas"),
+  ];
+  expect(ordem).toEqual([...ordem].sort((a, b) => a - b));
+  await page.getByLabel("Funil", { exact: true }).and(page.locator("select")).selectOption("vip");
+  await expect(page).toHaveURL(/funil=vip/);
+});

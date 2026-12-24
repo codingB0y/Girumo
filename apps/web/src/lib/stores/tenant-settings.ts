@@ -1,4 +1,5 @@
 import "server-only";
+import { apagarAvisosDeFonte } from "@/lib/stores/jornada-alertas";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 import type { SegmentId } from "@/lib/segments";
 
@@ -256,6 +257,7 @@ export async function setJourneyEnabled(tenantId: string, enabled: boolean): Pro
     .from("tenant_settings")
     .upsert({ tenant_id: tenantId, journey_enabled: enabled, updated_at: new Date().toISOString() }, { onConflict: "tenant_id" });
   if (error) throw new Error(error.message);
+  if (!enabled) await apagarAvisosDeFonte(tenantId);
 }
 
 /** Páginas prontas (modelos) liberadas para a loja (M1 da Jornada). Sem linha em `tenant_settings`: desligado. */
