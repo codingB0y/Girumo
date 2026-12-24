@@ -3,14 +3,30 @@
 import { useRouter } from "next/navigation";
 import React, { useState } from "react";
 
+import { useConfirmacao } from "@/components/painel/confirmacao";
+
 /** Libera a conexão de anúncios da Meta por loja (só com a Jornada ligada). `enabled === null`: a leitura falhou. */
 export function TenantMetaAds({ tenantId, enabled }: { tenantId: string; enabled: boolean | null }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  const { pedirConfirmacao, folhaDeConfirmacao } = useConfirmacao();
 
   async function alternar() {
     if (enabled === null) return;
+    // Tirar desconecta, e o admin não vê as listas da loja: o aviso vai sempre.
+    if (
+      enabled &&
+      !(await pedirConfirmacao({
+        titulo: "Tirar os anúncios da Meta",
+        texto:
+          "A conexão da loja é apagada. As listas de públicos que já estão na Meta continuam lá, e não conseguimos mais tirar ninguém delas. Se a loja não quiser isso, precisa apagá-las antes no Gerenciador de Anúncios, em Públicos.",
+        rotulo: "Desconectar",
+        destrutivo: true,
+      }))
+    ) {
+      return;
+    }
     setLoading(true);
     setErro(null);
     try {
@@ -62,6 +78,7 @@ export function TenantMetaAds({ tenantId, enabled }: { tenantId: string; enabled
           <span className="pn-interruptor__bolinha" />
         </button>
       </div>
+      {folhaDeConfirmacao}
     </section>
   );
 }
