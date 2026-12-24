@@ -47,10 +47,11 @@ ou um duplo com a assinatura do contrato. O PR só abre com **todas** as depend�
    com a ficha, o contrato, "Global Constraints" e "Review Focus". PR marcado `Seg` no índice tem mais um subagente novo, só
    de segurança, no mesmo diff. Corrija o que for real.
 5. **Só então o PR.** Uma rodada de CI por PR.
-   - Enquanto a `chore/e2e-banco-proprio` não estiver na `main`, todos os PRs testam no mesmo banco de dev, e duas rodadas
-     juntas falham 30% das vezes. Terminou: relate e encerre o turno. A coordenadora chama na sua vez.
-   - Com ela na `main`, abra assim que as dependências estiverem lá. **PR com migração** continua esperando a chamada: só um
-     aberto por vez.
+   - Terminou antes de as dependências entrarem na `main`? Suba, relate e encerre o turno: a coordenadora chama. Deixe título e
+     corpo do PR prontos num arquivo do scratchpad.
+   - Na chamada: `git merge origin/main`, `tsc` e os testes do que você tocou, e abra. **Não refaça o gate inteiro**, o CI faz.
+     Conflito que mudou o seu código: aí sim, o gate inteiro antes.
+   - Vários PRs podem ficar abertos juntos: cada um monta o próprio banco no `e2e`.
    - Abra fora do draft (`gh api -X POST repos/codingB0y/Girumo/pulls/<N>/ccr/ready_for_review`), com o merge automático ligado
      (`gh api -X PUT repos/codingB0y/Girumo/pulls/<N>/ccr/auto_merge -f merge_method=squash`), inscreva-se no PR
      (`subscribe_pr_activity`) e encerre o turno. Não fique consultando o CI.
@@ -62,6 +63,11 @@ ou um duplo com a assinatura do contrato. O PR só abre com **todas** as depend�
 - Só pelo CI. Nunca DDL à mão, nem pelo MCP do Supabase.
 - O `migrate-dev` registra o arquivo **pelo nome** na primeira rodada. Depois que o PR abre, mudar o mesmo arquivo não chega a
   dev: correção de SQL vai num arquivo novo, com data maior e linha própria no `apply-order.txt`.
+- A linha do `apply-order.txt` vai **embaixo da marca do seu PR** (`# [T1]`, `# [M7]`…), nunca no fim do arquivo: assim dois PRs
+  com migração abertos juntos não conflitam. Na baseline, só as chaves dos seus objetos, e `gerado_em` fica como está.
+- `privilegio-definer.test.ts` só lê migração que já está no `apply-order.txt`, e quer `revoke … from public, anon,
+  authenticated` escrito função por função: `revoke` em laço reprova. Rode com a sua linha no lugar antes de dizer que está
+  pronto.
 - Função nova em `public` nasce com `EXECUTE` para `authenticated`, e tabela nova nasce com privilégio para ele. Nem o `drift`
   nem o gatilho de `anon` pegam: revogue na mesma migração e prove num `infra/tests/jornada-*-check.sql`.
 - **Baseline sem credencial de dev:** a sessão não consegue rodar `npm run schema:baseline`. Aplique a cadeia do

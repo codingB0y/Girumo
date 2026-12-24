@@ -134,10 +134,11 @@ pessoal, dinheiro, dono de rota viva) ou **padrão** (tela com mockup, cópia fi
 - **Prioridade** pelo caminho mais longo de dependências: J3, M1, J4, V1, M2, V2a, T1, M3, V2b, M4, V2c, T2, J1b, T4, M5a, M7,
   M5b, J4b, C1, M9a, C2a, M14a, G1a, W1, M9b, V3, M14b, C3, C2b, M6, M10, G2, T3, G3, G1b, T5, J5, W2, M17, M16, X4, J6, M11, M15,
   C4, M12, M13, G4, C5, X2, X3, M8, X1.
-- **PR só depois das duas revisões:** uma rodada de CI por PR. Enquanto o `e2e` de todos usar o mesmo banco de dev, **uma
-  rodada por vez**: em 85 rodadas medidas, sozinha falhou 7%; com outra junto, 30%.
-- **Uma migração aberta por vez**, na ordem em que ficam prontas. PR com migração, em 24/12: J1, V1, J1b, T1, M1, M7, M14a,
-  G1a, C2a, C3, W1 e X4.
+- **PR só depois das duas revisões:** uma rodada de CI por PR. Desde o #706 cada PR monta o próprio banco no `e2e`, então
+  quantos estiverem prontos abrem juntos. Antes, dividindo o banco de dev, uma rodada sozinha falhava 7% e duas juntas, 30%.
+- **Migrações podem ficar abertas juntas** quando uma não depende da outra nem mexe no mesmo objeto. Cada PR escreve a linha
+  dele embaixo da própria marca (`# [T1]`, `# [M7]`…) em `apply-order.txt`, e na baseline só as chaves dos objetos dele. PR com
+  migração: J1, V1, J1b, T1, M1, M7, M14a, G1a, C2a, C3, W1 e X4.
 - **Contrato e passagem em arquivo próprio.** Cada PR escreve em `apps/web/system/jornada/<PR>.md`, e não mais no fim de
   `API_CONTRACTS.md` e `NEXT.md`: com todos escrevendo na mesma linha, cada PR que entra põe os outros em conflito, e cada
   conflito custa outra rodada de CI.
@@ -145,10 +146,10 @@ pessoal, dinheiro, dono de rota viva) ou **padrão** (tela com mockup, cópia fi
   Quem entra depois puxa a `main` e adapta.
 - **Conferência 1**, depois das telas do funil: o Igor olha o cone com os dados da piloto. Não segura a fila.
 
-**Por que uma migração por vez.** O `drift` já tolera o objeto que veio da migração de outro PR aberto
-(`infra/scripts/migracoes-outros-prs.ts`), então PR sem migração não fica vermelho por causa dos outros. Dois PRs **com**
-migração ao mesmo tempo ainda se atrapalham: a baseline lida em dev levaria o objeto do outro, e as duas linhas no fim do
-`apply-order.txt` conflitam.
+**Por que as marcas.** O `drift` já tolera o objeto que veio da migração de outro PR aberto
+(`infra/scripts/migracoes-outros-prs.ts`), e o `migrate-dev` aplica pelo nome do arquivo, sem olhar a posição. O que ainda
+obrigava a uma por vez eram as duas linhas no fim do mesmo `apply-order.txt`, que conflitavam. A ordem das marcas é a ordem
+em que um banco novo aplica: T1 antes do G1a.
 
 ## Contrato entre os PRs
 
@@ -760,7 +761,7 @@ export type LinhaDoCorte = {
 - Host público só `www`, por `getPublicSiteUrl()`. Ler `apps/web/node_modules/next/dist/docs/` antes de mexer em route
   handler, middleware ou `next.config`.
 - Rota nova e passagem de bastão: `apps/web/system/jornada/<PR>.md`, um arquivo por PR.
-- Migração idempotente, linha no fim de `deploy/supabase/apply-order.txt`, baseline no mesmo PR, e um
+- Migração idempotente, linha embaixo da marca do PR em `deploy/supabase/apply-order.txt`, baseline no mesmo PR, e um
   `infra/tests/jornada-*-check.sql` com o que o `drift` não vê (RLS, policy, ACL, CHECK, índice, corpo de função).
 - Função nova em `public` nasce executável por `authenticated`, e nem o `drift` nem o gatilho de `anon` pegam:
   `revoke all … from public, anon, authenticated` e `grant execute … to service_role` na mesma migração.
