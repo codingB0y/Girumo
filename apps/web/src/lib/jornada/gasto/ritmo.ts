@@ -77,6 +77,46 @@ export function fatias(estado: EstadoDoGasto, hoje: string): Fatia[] {
   return feitas;
 }
 
+/** O Google só mostra cliques de até 90 dias, contando hoje. */
+const JANELA_DE_CLIQUES = 90;
+
+/** Todo dia de `de` a `ate` já foi lido por inteiro. Hoje nunca entra: ainda está acontecendo. */
+export type CliquesLidos = { de: string; ate: string };
+export type DiaDeCliques = {
+  dia: string;
+  /** Para trás do que já foi lido: pode ficar para depois do resto. */
+  historico: boolean;
+  /** O que guardar depois de gravar o dia. */
+  depois: CliquesLidos;
+};
+
+/**
+ * Um dia por consulta. Primeiro para a frente, do que falta até hoje (ontem e hoje voltam sempre); depois o histórico,
+ * para trás. Parar depois de qualquer dia e recomeçar do `depois` dele não pula dia.
+ */
+export function diasDeCliques(guardado: unknown, hoje: string): DiaDeCliques[] {
+  const maisVelho = somarDias(hoje, 1 - JANELA_DE_CLIQUES);
+  const ontem = somarDias(hoje, -1);
+  const g = (typeof guardado === "object" && guardado !== null ? guardado : {}) as Record<string, unknown>;
+  const de = dia(g.de);
+  const ate = dia(g.ate);
+  let lidos: CliquesLidos | null = de && ate ? { de, ate } : null;
+  const proximo = lidos ? menor(somarDias(lidos.ate, 1), ontem) : ontem;
+  // O que venceu entre o lido e a janela não volta: a faixa recomeça no dia mais velho que ainda existe.
+  if (lidos && proximo < maisVelho) lidos = null;
+
+  const feitos: DiaDeCliques[] = [];
+  for (let d = maior(proximo, maisVelho); d <= hoje; d = somarDias(d, 1)) {
+    if (d < hoje) lidos = lidos ? { de: lidos.de, ate: maior(lidos.ate, d) } : { de: d, ate: d };
+    feitos.push({ dia: d, historico: false, depois: lidos! });
+  }
+  while (lidos && lidos.de > maisVelho) {
+    lidos = { de: somarDias(lidos.de, -1), ate: lidos.ate };
+    feitos.push({ dia: lidos.de, historico: true, depois: lidos });
+  }
+  return feitos;
+}
+
 const ENTRE_RODADAS_MS = 6 * 60 * 60_000;
 
 /**
