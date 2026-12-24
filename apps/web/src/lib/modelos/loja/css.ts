@@ -361,5 +361,20 @@ export const CSS_DA_GAVETA = `
 .gs-rodape{padding:6px 16px calc(12px + env(safe-area-inset-bottom,0px))}
 .gs .gs-continuar{display:block;width:100%;border:0;color:var(--azul);font-weight:700}
 .gs .gs-nota{margin:4px 0 0;font-size:12.5px;line-height:1.45;color:var(--tinta-2);text-align:center}
+.gs::backdrop{background:color-mix(in srgb,color-mix(in srgb,var(--noite) 34%,rgb(0 0 0)) 55%,transparent)}
+.gs .gs-topo{height:53px}
+.gs .gs-topo .gs-fechar{margin:-2px 0 -13px}
+.gs .gs-itens{flex:0 1 auto}
+.gs-fim{margin-top:auto}
+.gs .gs-itens li{grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;align-items:start;padding:14px 0}
+.gs .gs-foto{display:none}
+.gs .gs-nome{grid-column:1}
+.gs .gs-preco{grid-column:2;grid-row:1;justify-self:end;font-size:16px}
+.gs .gs-mexe{grid-column:1/-1;gap:0}
+.gs .gs-mexe button{border-radius:0}
+.gs .gs-mexe button[data-acao=menos]{border-right:0;border-radius:12px 0 0 12px}
+.gs .gs-mexe button[data-acao=mais]{border-left:0;border-radius:0 12px 12px 0}
+.gs .gs-n{display:flex;align-items:center;justify-content:center;min-width:28px;height:44px;border:solid var(--fio);border-width:2px 0;background:var(--branco);font-weight:800}
+.gs .gs-mexe .gs-tirar{border-radius:0}
 .cor-p .gs .gs-continuar{color:var(--marca-principal-no-fundo)}
 `.replace(/\n/g, "");
