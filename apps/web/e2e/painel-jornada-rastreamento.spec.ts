@@ -55,7 +55,7 @@ async function simular(page: Page, { ligada = true, podeMudar = true, fontesFora
         relatorio: {
           vendido: 1000, pagos: 10, abertos: 0, gasto: null, anterior: { vendido: 0, pagos: 0 },
           certeza: { confirmada: 580, telefone: 200, declarada: 30, nenhuma: 190 },
-          tipos: [], dias: [], funis: [], doFunil: { vendido: 0, pedidos: 0, gasto: null }, faixas: [], fora: null,
+          tipos: [{ tipo: "sem", valor: 190, pedidos: 2 }], dias: [], funis: [], doFunil: { vendido: 0, pedidos: 0, gasto: null }, faixas: [], fora: null,
         },
       },
     }),
