@@ -282,6 +282,20 @@ test("hora do evento limitada, caminho limpo de novo, endereço repetido é uma 
   assert.deepEqual([corpo?.events[1].label, corpo?.events[1].value], ["Comprar", 10.5]);
 });
 
+test("a hora da resposta vai junto, limitada a agora; sem ela, o corpo é o de antes", async () => {
+  const agora = Date.parse("2026-12-24T12:00:00.000Z");
+  const de = async (muda: Record<string, unknown>) => (await gravado({ ...PACOTE, c: 1, cv: 3, ...muda })) as CorpoDaIngestao;
+  assert.equal((await de({ ct: agora / 1000 - 3_600 })).consent_at, "2026-12-24T11:00:00.000Z");
+  for (const ct of [agora / 1000 + 60, Number.MAX_SAFE_INTEGER]) assert.equal((await de({ ct })).consent_at, "2026-12-24T12:00:00.000Z");
+  for (const muda of [{}, { ct: "torto" }, { c: 0, cv: undefined, ct: agora / 1000 }, { c: 2, cv: undefined }]) {
+    assert.equal("consent_at" in (await de(muda)), false, JSON.stringify(muda));
+  }
+
+  const doContato = async (muda: Record<string, unknown>) => (await contato(muda)).achar("gravarPacote")[0][2] as CorpoDaIngestao;
+  assert.equal((await doContato({ c: 2, cv: 3, ct: agora / 1000 - 60 })).consent_at, "2026-12-24T11:59:00.000Z");
+  for (const muda of [{ c: 2 }, { c: 1, cv: 3, ct: agora / 1000 - 60 }, { c: 0 }]) assert.equal("consent_at" in (await doContato(muda)), false);
+});
+
 test("sem a entrada, a superfície sai do endereço; cidade torta vira nula", async () => {
   const de = async (h: string, p: string) => (await gravado({ ...PACOTE, o: undefined, e: [{ ...EVENTO, h, p }] }))?.surface;
   assert.equal(await de("www.girumo.com.br", "/bio/loja-exemplo"), "bio");

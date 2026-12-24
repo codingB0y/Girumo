@@ -216,8 +216,8 @@ servidor.
 `public/j/a.js` (até 4 KB com gzip), baixado pela etiqueta **só** quando a loja ligou o aviso e a pessoa ainda não
 respondeu. Duas escolhas do mesmo tamanho e destaque, "Pode" e "Só medir a visita", e o link da política.
 
-- **A resposta** fica em `localStorage["girumo_c"]` e no cookie `_gjc` (`<1|2>.<versão>`), com o sufixo da loja no host da
-  Girumo, e vai no pacote (`c`, `cv`). Mudar a versão do texto pergunta de novo. `window.Girumo.consentimento()` deixa o
+- **A resposta** fica em `localStorage["girumo_c"]` e no cookie `_gjc` (`<1|2>.<versão>.<segundos em base 36>`), com o sufixo da
+  loja no host da Girumo, e vai no pacote (`c`, `cv`, `ct`). Mudar a versão do texto pergunta de novo. `window.Girumo.consentimento()` deixa o
   site que já tem aviso próprio mandar a resposta dele.
 - **No que a loja já usa**, se existir na página: `fbq('consent', …)` e `gtag('consent', 'update', …)` com os quatro
   campos do Google.
