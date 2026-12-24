@@ -152,6 +152,31 @@ begin
   perform pg_temp.espera(s.ad_code is null and s.tenant_id = ta, 'a FK não soltou só a coluna');
 end $$;
 
+-- 4) Os relatórios com a venda do anúncio, sem nenhuma visita: entra no gasto e no retorno da campanha, o cone não muda,
+--    o custo por visita não existe (zero visitas, gasto à parte) e a soma continua a de orders.
+do $$
+declare
+  tb constant uuid := '20a80000-0000-4000-8000-00000000000b';
+  o uuid; v uuid; r jsonb; linha jsonb;
+begin
+  insert into public.ad_spend (tenant_id, utm_campaign, starts_on, ends_on, amount) values (tb, 'Campanha "Verão" 🧥 <b>', '2026-12-01', '2026-12-20', 50);
+  insert into public.orders (tenant_id, phone, value, source, created_at) values (tb, '11900000002', 200, 'manual', '2026-12-10T15:00:00Z') returning id into o;
+  insert into public.journey_ad_codes (tenant_id, code, platform, campaign) values (tb, '6R7S3', 'meta', 'Campanha "Verão" 🧥 <b>');
+  v := public.journey_sale_upsert(tb, jsonb_build_object('order_id', o, 'ad_code', '6R7S3', 'status', 'paga', 'sold_at', '2026-12-10T15:00:00Z', 'value', 200));
+  perform public.journey_credit_save(tb, jsonb_build_array(jsonb_build_object('sale_id', v, 'first_purchase', true,
+    'updated_at', (select updated_at from public.journey_sales where id = v),
+    'credits', (select jsonb_agg(jsonb_build_object('model', m, 'via', 'anuncio', 'certainty', 'confirmada', 'kind', 'pago', 'channel', 'Meta',
+      'campaign', 'Campanha "Verão" 🧥 <b>')) from unnest(array['ultimo', 'primeiro']) m))));
+  r := public.journey_breakdown(tb, '2026-12-01', '2026-12-20', 'campanha', 'todos', 'ultimo', 'todas');
+  linha := r -> 'linhas' -> 0;
+  perform pg_temp.espera(jsonb_array_length(r -> 'linhas') = 1 and (linha ->> 'vendido')::numeric = 200 and (linha ->> 'pedidos')::int = 1
+    and (linha ->> 'visitas')::int = 0 and (linha ->> 'gasto')::numeric = 50 and (linha ->> 'retorno')::numeric = 4, 'corte por campanha: ' || r::text);
+  r := public.journey_report(tb, '2026-12-01', '2026-12-20', 'todos', array['visita', 'pago'], 'ultimo', 'todas');
+  perform pg_temp.espera((r ->> 'vendido')::numeric = (select sum(value) from public.orders where tenant_id = tb)
+    and (r ->> 'pagos')::int = 1 and r -> 'faixas' = '[0, 0]'::jsonb and (r -> 'certeza' ->> 'confirmada')::numeric = 200
+    and r -> 'tipos' -> 0 ->> 'tipo' = 'pago', 'relatório: ' || r::text);
+end $$;
+
 select jsonb_object_agg(s.kind || '|' || s.nome, s.sig) as r
   from public.schema_signature() s
  where s.nome in ('journey_ad_codes', 'journey_sales', 'journey_sale_credits')
