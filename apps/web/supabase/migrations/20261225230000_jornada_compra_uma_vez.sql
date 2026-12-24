@@ -34,34 +34,47 @@ begin
     -- a conversão é, é a chave dela, e a conversão segue o pedido.
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('conversion_outbox:' || p_tenant::text, 0));
     -- O par apareceu depois de a conversão da Yampi sair: ela fica, e a do Bling que ainda não saiu, sai da fila. Zerar a que saiu e mandar a
-    -- outra contaria duas. No Google, a do Bling que ficou sem resposta pode ter chegado: continua, e a da Yampi vai a zero mais abaixo.
-    -- Listas em memória, e não junção (o "is true" impede o banco de virar uma): sem estatística ele compara todas com todas, 7 s em 10 mil.
+    -- outra contaria duas. Quando NÃO se apaga:
+    --  * o par é só por telefone e valor, e o número da loja ainda não foi lido: ele pode se desfazer, e a do Bling é outra compra. Espera
+    --    até 6 h na fila, o mesmo teto de quem não tem par;
+    --  * no Google, a do Bling pode ter chegado (sem resposta, ou na mão de uma rodada): continua, e a da Yampi vai a zero mais abaixo;
+    --  * no Google, ele ainda não disse se contou a da Yampi (request_id).
+    -- Listas em memória, e não junção (o "is true" impede o banco de virar uma): sem estatística ele compara todas com todas.
     with saiu as materialized (
       select y.platform, y.event_key from public.conversion_outbox y
-       where y.tenant_id = p_tenant and y.event = 'venda' and y.event_key like 'yampi-%' and y.status = 'enviado' and y.sent_at is not null and y.reason is null
+       where y.tenant_id = p_tenant and y.event = 'venda' and y.event_key like 'yampi-%' and y.status = 'enviado' and y.sent_at is not null
          and y.occurred_at > now() - interval '60 days'
+         and case when y.platform = 'meta' then coalesce(y.reason, 'cancelada') = 'cancelada' else y.reason is null and y.request_id is null end
     ), pares as materialized (
-      select x.platform, 'bling-' || s.bling_order_id as event_key
-        from public.journey_sales s cross join (values ('meta'), ('google')) x(platform)
-       where s.tenant_id = p_tenant and s.yampi_order_id is not null and s.bling_order_id is not null and s.sold_at > now() - interval '90 days'
-         and ((x.platform, 'yampi-' || s.yampi_number) in (select a.platform, a.event_key from saiu a)
-           or (x.platform, 'yampi-' || s.yampi_order_id) in (select a.platform, a.event_key from saiu a))
+      select x.platform, 'bling-' || v.bling_order_id as event_key,
+             (not v.detail_pending or v.store_number = v.yampi_number or v.status = 'cancelada' or v.sold_at < now() - interval '2 days') as firme
+        from public.journey_sales v cross join (values ('meta'), ('google')) x(platform)
+       where v.tenant_id = p_tenant and v.yampi_order_id is not null and v.bling_order_id is not null and v.sold_at > now() - interval '90 days'
+         and ((x.platform, 'yampi-' || v.yampi_number) in (select a.platform, a.event_key from saiu a)
+           or (x.platform, 'yampi-' || v.yampi_order_id) in (select a.platform, a.event_key from saiu a))
     )
     delete from public.conversion_outbox o
-     where o.tenant_id = p_tenant and o.event = 'venda' and o.sent_at is null and o.claim is null and o.event_key like 'bling-%'
-       and not (o.platform = 'google' and o.status = 'pendente' and o.dest_ref is not null)
-       and ((o.platform, o.event_key) in (select p.platform, p.event_key from pares p)) is true;
+     where o.tenant_id = p_tenant and o.event = 'venda' and o.sent_at is null and o.event_key like 'bling-%'
+       and case when o.platform = 'google' then o.claim is null and (o.status <> 'pendente' or o.dest_ref is null)
+                -- A posse vencida é de uma rodada que morreu.
+                else o.claim is null or o.next_at <= now() end
+       and ((o.platform, o.event_key) in (select p.platform, p.event_key from pares p where p.firme)
+         or (o.created_at < now() - interval '6 hours' and (o.platform, o.event_key) in (select p.platform, p.event_key from pares p))) is true;
     with vendas as materialized (
-      select 'yampi-' || v.yampi_number as chave, v.id, v.person_id, v.forgotten_at from public.journey_sales v
+      select 'yampi-' || v.yampi_number as chave, v.id, v.person_id, v.forgotten_at, v.bling_order_id,
+             v.bling_order_id is null or (not v.detail_pending or v.store_number = v.yampi_number or v.status = 'cancelada' or v.sold_at < now() - interval '2 days') as firme
+        from public.journey_sales v
        where v.tenant_id = p_tenant and v.yampi_order_id is not null and v.yampi_number is not null and v.sold_at > now() - interval '90 days'
       union
-      select 'yampi-' || v.yampi_order_id, v.id, v.person_id, v.forgotten_at from public.journey_sales v
+      select 'yampi-' || v.yampi_order_id, v.id, v.person_id, v.forgotten_at, v.bling_order_id,
+             v.bling_order_id is null or (not v.detail_pending or v.store_number = v.yampi_number or v.status = 'cancelada' or v.sold_at < now() - interval '2 days') as firme
+        from public.journey_sales v
        where v.tenant_id = p_tenant and v.yampi_order_id is not null and v.sold_at > now() - interval '90 days'
     )
     update public.conversion_outbox o set sale_id = s.id, person_id = coalesce(s.person_id, o.person_id), updated_at = now()
       from vendas s
      where o.tenant_id = p_tenant and o.event in ('pedido', 'venda') and o.occurred_at > now() - interval '60 days'
-       and o.event_key like 'yampi-%' and s.chave = o.event_key
+       and o.event_key like 'yampi-%' and s.chave = o.event_key and s.firme
        and o.sale_id is distinct from s.id
        and ((o.platform, o.event, s.id) in (select x.platform, x.event, x.sale_id from public.conversion_outbox x
                                              where x.tenant_id = p_tenant and x.sale_id is not null)) is not true;
@@ -78,7 +91,9 @@ begin
     delete from public.conversion_outbox o using public.journey_sales s
      where o.tenant_id = p_tenant and o.event in ('pedido', 'venda') and o.sale_id is null and o.sent_at is null and o.claim is null
        and s.tenant_id = p_tenant
-       and s.bling_order_id = case when o.event_key ~ '^bling-(ic-)?[0-9]{1,18}$' then substring(o.event_key from '[0-9]+$')::bigint end;
+       and s.bling_order_id = case when o.event_key ~ '^bling-(ic-)?[0-9]{1,18}$' then substring(o.event_key from '[0-9]+$')::bigint end
+       -- Com o par ainda por confirmar, pode ser outra compra.
+       and (o.event = 'pedido' or s.yampi_order_id is null or (not s.detail_pending or s.store_number = s.yampi_number or s.status = 'cancelada' or s.sold_at < now() - interval '2 days'));
 
     -- O que o emissor antigo mandou entra como enviado, para a fila nunca mandar de novo.
     if 'meta' = any (p_plataformas) then
@@ -113,20 +128,28 @@ begin
     -- Absorvida por uma venda que já tem a conversão dela: são o mesmo pedido, e ele conta uma vez. A que não saiu, sai da
     -- fila; a que saiu volta ao Google para o valor ir a zero.
     with vendas as materialized (
-      select 'yampi-' || v.yampi_number as chave, v.id, v.person_id, v.forgotten_at from public.journey_sales v
+      select 'yampi-' || v.yampi_number as chave, v.id, v.person_id, v.forgotten_at, v.bling_order_id,
+             v.bling_order_id is null or (not v.detail_pending or v.store_number = v.yampi_number or v.status = 'cancelada' or v.sold_at < now() - interval '2 days') as firme
+        from public.journey_sales v
        where v.tenant_id = p_tenant and v.yampi_order_id is not null and v.yampi_number is not null and v.sold_at > now() - interval '90 days'
       union
-      select 'yampi-' || v.yampi_order_id, v.id, v.person_id, v.forgotten_at from public.journey_sales v
+      select 'yampi-' || v.yampi_order_id, v.id, v.person_id, v.forgotten_at, v.bling_order_id,
+             v.bling_order_id is null or (not v.detail_pending or v.store_number = v.yampi_number or v.status = 'cancelada' or v.sold_at < now() - interval '2 days') as firme
+        from public.journey_sales v
        where v.tenant_id = p_tenant and v.yampi_order_id is not null and v.sold_at > now() - interval '90 days'
     )
     delete from public.conversion_outbox o using vendas s
      where o.tenant_id = p_tenant and o.event in ('pedido', 'venda') and o.sale_id is null and o.sent_at is null and o.claim is null
        and o.event_key like 'yampi-%' and s.chave = o.event_key;
     with vendas as materialized (
-      select 'yampi-' || v.yampi_number as chave, v.id, v.person_id, v.forgotten_at from public.journey_sales v
+      select 'yampi-' || v.yampi_number as chave, v.id, v.person_id, v.forgotten_at, v.bling_order_id,
+             v.bling_order_id is null or (not v.detail_pending or v.store_number = v.yampi_number or v.status = 'cancelada' or v.sold_at < now() - interval '2 days') as firme
+        from public.journey_sales v
        where v.tenant_id = p_tenant and v.yampi_order_id is not null and v.yampi_number is not null and v.sold_at > now() - interval '90 days'
       union
-      select 'yampi-' || v.yampi_order_id, v.id, v.person_id, v.forgotten_at from public.journey_sales v
+      select 'yampi-' || v.yampi_order_id, v.id, v.person_id, v.forgotten_at, v.bling_order_id,
+             v.bling_order_id is null or (not v.detail_pending or v.store_number = v.yampi_number or v.status = 'cancelada' or v.sold_at < now() - interval '2 days') as firme
+        from public.journey_sales v
        where v.tenant_id = p_tenant and v.yampi_order_id is not null and v.sold_at > now() - interval '90 days'
     )
     update public.conversion_outbox o
@@ -135,7 +158,13 @@ begin
       from vendas s
      where o.tenant_id = p_tenant and o.event = 'venda' and o.sale_id is null and o.status = 'enviado' and o.reason is null
        and o.occurred_at > now() - interval '28 days'
-       and s.forgotten_at is null and o.event_key like 'yampi-%' and s.chave = o.event_key;
+       and s.forgotten_at is null and o.event_key like 'yampi-%' and s.chave = o.event_key and s.firme
+       -- A do Bling ainda está na fila, e pode ser apagada na próxima: zerar agora contaria a outra no lugar, ou nenhuma. Só no Google, com ela
+       -- talvez já entregue, o zero vai na frente.
+       and ((o.platform, 'bling-' || s.bling_order_id) in (
+         select x.platform, x.event_key from public.conversion_outbox x
+          where x.tenant_id = p_tenant and x.event = 'venda' and x.event_key like 'bling-%' and x.sent_at is null and x.status <> 'falhou'
+            and not (x.platform = 'google' and (x.claim is not null or (x.status = 'pendente' and x.dest_ref is not null))))) is not true;
 
     -- Cancelada depois do envio, ou lançada à mão e apagada (fica sem nenhum id). O Google aceita corrigir o valor, e vai zero, uma vez; a Meta não tem como. Mais de 28 dias
     -- depois, o Google pode tomar a correção por uma conversão nova.

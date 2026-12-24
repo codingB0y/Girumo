@@ -233,8 +233,9 @@ async function esperaAVenda(linha: LinhaDaFila, d: DadosDaLinha, c: Conversoes, 
   if (d.esquecida || linha.enviadaEm !== null || !linha.chave.startsWith("bling-")) return false;
   const idade = agora.getTime() - linha.em.getTime();
   if (!d.venda || (linha.evento === "venda" && d.venda.aberta)) return idade <= VELHO_MS;
-  if (d.venda.cancelada || idade > ESPERA_DO_PAR_MS) return false;
-  if (d.venda.daYampi) return d.venda.parNaFila;
+  if (d.venda.cancelada) return false;
+  if (d.venda.daYampi) return d.venda.parNaFila && idade <= VELHO_MS;
+  if (agora.getTime() - linha.criadaEm.getTime() > ESPERA_DO_PAR_MS) return false;
   // O InitiateCheckout não tem gêmeo da Yampi na fila: só espera se ela já o avisa.
   return d.venda.semDetalhe && (c.yampi_ja_avisa[linha.plataforma] || (linha.evento === "venda" && (await temYampi())));
 }

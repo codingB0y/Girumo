@@ -83,7 +83,7 @@ export type DadosDaLinha = {
     aberta: boolean;
     /** O número da loja no pedido do Bling ainda não foi lido: pode aparecer o par da Yampi. */
     semDetalhe: boolean;
-    /** Linha do Bling: a conversão da Yampi deste mesmo pedido também está na fila, e ainda conta. Só uma das duas pode ficar. */
+    /** Linha do Bling: a conversão da Yampi deste mesmo pedido também está na fila, e ainda conta (na Meta, cancelada continua contando). Só uma das duas pode ficar. */
     parNaFila: boolean;
   } | null;
   /** Os de hoje e os de todas as visitas dela. Navegador que hoje é de outra pessoa só conta para o "só medir". */
@@ -142,8 +142,8 @@ export async function lerDadosDaFila(
   const chats = await buscar<{ id: string; campaign_id: string | null }>(tenantId, "chat_flows", "id, campaign_id", "id", sessoes.map((s) => s.flow_id), ["id"]);
   const doPar = (v: Venda) => (v.yampi_order_id === null ? [] : [v.yampi_number, v.yampi_order_id].filter((n) => n !== null).map((n) => `yampi-${n}`));
   const comPar = new Set(linhas.filter((l) => l.evento === "venda" && l.chave.startsWith("bling-")).map((l) => l.vendaId));
-  const pares = new Set((await buscar<{ platform: string; event: string; event_key: string; reason: string | null }>(tenantId, "conversion_outbox", "platform, event, event_key, reason", "event_key",
-    vendas.filter((v) => comPar.has(v.id)).flatMap(doPar), ["event_key", "platform"])).filter((o) => o.event === "venda" && o.reason !== "cancelada").map((o) => `${o.platform} ${o.event_key}`));
+  const pares = new Set((await buscar<{ platform: string; event: string; event_key: string; status: string; reason: string | null }>(tenantId, "conversion_outbox", "platform, event, event_key, status, reason", "event_key",
+    vendas.filter((v) => comPar.has(v.id)).flatMap(doPar), ["event_key", "platform"])).filter((o) => o.event === "venda" && o.status !== "falhou" && !(o.platform === "google" && o.reason === "cancelada")).map((o) => `${o.platform} ${o.event_key}`));
   const esquecimentos = pedidos.length > 0 ? await lerEsquecimentos(tenantId) : null;
   const contatos = new Map<number, ContatoGuardado>();
   for (const id of new Set(pedidos.flatMap((p) => (p.bling_contact_id === null ? [] : [Number(p.bling_contact_id)])))) {

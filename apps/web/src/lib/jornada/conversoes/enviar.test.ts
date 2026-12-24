@@ -19,7 +19,7 @@ const LIGADA: Conversoes = { yampi_ja_avisa: { meta: false, google: false }, met
 let serie = 0;
 const linha = (m: Partial<LinhaDaFila> = {}): LinhaDaFila => ({
   id: `linha-${++serie}`, evento: "venda", plataforma: "meta", chave: `yampi-${serie}`, destino: null, pessoaId: "p", vendaId: "v", cadastroId: null,
-  em: AGORA, valor: 100, motivo: null, tentativas: 0, enviadaEm: null, posse: "posse", ...m,
+  em: AGORA, criadaEm: AGORA, valor: 100, motivo: null, tentativas: 0, enviadaEm: null, posse: "posse", ...m,
 });
 const dados = (m: Partial<DadosDaLinha> = {}): DadosDaLinha => ({
   esquecida: false, venda: { cancelada: false, daYampi: true, aberta: false, semDetalhe: false, parNaFila: false }, navegadores: [], telefones: ["1190000001"], emails: [], clique: null,
@@ -129,7 +129,9 @@ test("o pedido do Bling espera a venda dele chegar na Jornada, sem gastar tentat
 test("espera também a venda que a Jornada ainda vê aberta e, na loja com Yampi, o número da loja, por até 6 h", async () => {
   const venda = (m: object) => () => dados({ venda: { cancelada: false, daYampi: false, aberta: false, semDetalhe: false, parNaFila: false, ...m } });
   const avisa: Conversoes = { ...LIGADA, yampi_ja_avisa: { meta: true, google: true } };
-  const velha = { em: new Date(AGORA.getTime() - 7 * 3_600_000) };
+  const velha = { em: new Date(AGORA.getTime() - 7 * 3_600_000), criadaEm: new Date(AGORA.getTime() - 7 * 3_600_000) };
+  // O Bling data de ontem ao meio-dia o pedido que só viu hoje: o que conta é há quanto tempo a linha espera.
+  const deOntem = { em: new Date(AGORA.getTime() - 24 * 3_600_000) };
   for (const [nome, v, c, l, status, temYampi = false] of [
     ["aberta", { aberta: true, cancelada: true }, LIGADA, {}, "pendente"],
     ["aberta, no InitiateCheckout", { aberta: true }, LIGADA, { evento: "pedido", chave: "bling-ic-71" }, "enviado"],
@@ -141,7 +143,8 @@ test("espera também a venda que a Jornada ainda vê aberta e, na loja com Yampi
     ["sem detalhe há 7 h, a Yampi não avisa", { semDetalhe: true }, LIGADA, velha, "enviado", true],
     ["sem detalhe, no InitiateCheckout", { semDetalhe: true }, LIGADA, { evento: "pedido", chave: "bling-ic-71" }, "enviado", true],
     ["o par apareceu, e a da Yampi ainda está na fila", { daYampi: true, parNaFila: true }, LIGADA, {}, "pendente", true],
-    ["o par na fila há 7 h", { daYampi: true, parNaFila: true }, LIGADA, velha, "enviado", true],
+    ["o par na fila há 7 h: a próxima colheita resolve", { daYampi: true, parNaFila: true }, LIGADA, velha, "pendente", true],
+    ["pedido de ontem, visto agora", { semDetalhe: true }, LIGADA, deOntem, "pendente", true],
     ["sem detalhe há 7 h", { semDetalhe: true }, avisa, velha, "enviado"],
   ] as const) {
     const x = linha({ chave: "bling-71", ...l });

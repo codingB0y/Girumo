@@ -97,6 +97,8 @@ export type LinhaDaFila = {
   vendaId: string | null;
   cadastroId: string | null;
   em: Date;
+  /** Quando entrou na fila. O pedido visto no dia seguinte entra com a hora de ontem em `em`. */
+  criadaEm: Date;
   valor: number | null;
   motivo: string | null;
   tentativas: number;
@@ -106,11 +108,11 @@ export type LinhaDaFila = {
 };
 type Linha = {
   id: string; event: Evento; platform: Plataforma; event_key: string; dest_ref: string | null; person_id: string | null; sale_id: string | null;
-  capture_id: string | null; occurred_at: string; value: number | string | null; reason: string | null; attempts: number; sent_at: string | null; claim: string;
+  capture_id: string | null; occurred_at: string; created_at: string; value: number | string | null; reason: string | null; attempts: number; sent_at: string | null; claim: string;
 };
 const ler = (l: Linha): LinhaDaFila => ({
   id: l.id, evento: l.event, plataforma: l.platform, chave: l.event_key, destino: l.dest_ref, pessoaId: l.person_id, vendaId: l.sale_id,
-  cadastroId: l.capture_id, em: new Date(l.occurred_at), valor: l.value === null ? null : Number(l.value), motivo: l.reason, tentativas: l.attempts,
+  cadastroId: l.capture_id, em: new Date(l.occurred_at), criadaEm: new Date(l.created_at), valor: l.value === null ? null : Number(l.value), motivo: l.reason, tentativas: l.attempts,
   enviadaEm: l.sent_at, posse: l.claim,
 });
 

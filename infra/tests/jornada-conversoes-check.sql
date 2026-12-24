@@ -377,12 +377,13 @@ begin
   delete from public.conversion_outbox where tenant_id in (ta, tb); delete from public.journey_sales where tenant_id in (ta, tb); delete from public.bling_orders where tenant_id in (ta, tb);
   delete from public.bling_connections where tenant_id = ta;
   -- 901: a do Bling espera. 902: já saiu também. 903: ficou sem resposta no Google. 904: o Google não contou, e foi pulada. 905: está na mão de uma rodada.
-  for i in 901..905 loop
+  -- 906: na mão de uma que morreu. 907: o Google ainda não disse se contou a da Yampi. 908: o par é só por telefone e valor, sem o número lido.
+  for i in 901..908 loop
     perform pg_temp.venda(ta, jsonb_build_object('yampi_order_id', 'u' || i, 'yampi_number', i::text), jsonb_build_object('value', i, 'phone_key', '1100000' || i));
   end loop;
   perform pg_temp.colher(ta);
   update public.conversion_outbox set status = 'enviado', sent_at = now(), next_at = null where tenant_id = ta;
-  for i in 901..905 loop
+  for i in 901..908 loop
     perform pg_temp.venda(ta, jsonb_build_object('bling_order_id', i), jsonb_build_object('value', i + 1000, 'phone_key', '1100001' || i));
     perform public.conversion_enqueue(ta, (select jsonb_agg(jsonb_build_object('event', 'venda', 'platform', p, 'event_key', 'bling-' || i, 'occurred_at', now())) from unnest(array['meta', 'google']) p));
   end loop;
@@ -391,23 +392,47 @@ begin
   perform pg_temp.colher(tb, false);
   -- Cada conversão do Bling já ligada à venda dela: duas vendas, até o número da loja mostrar que são o mesmo pedido.
   perform pg_temp.colher(ta, false);
-  perform pg_temp.espera((select count(*) = 20 and count(sale_id) = 20 from public.conversion_outbox where tenant_id = ta and event = 'venda'), 'as dez vendas');
+  perform pg_temp.espera((select count(*) = 32 and count(sale_id) = 32 from public.conversion_outbox where tenant_id = ta and event = 'venda'), 'as dezesseis vendas');
   update public.conversion_outbox set status = 'enviado', sent_at = now(), next_at = null where tenant_id = ta and event_key = 'bling-902';
   update public.conversion_outbox set dest_ref = '1/2', attempts = 1, last_error = 'google sem resposta' where tenant_id = ta and event_key = 'bling-903';
   update public.conversion_outbox set dest_ref = '1/2', status = 'pulado', reason = 'sem_conta' where tenant_id = ta and event_key = 'bling-904';
-  update public.conversion_outbox set claim = gen_random_uuid() where tenant_id = ta and event_key = 'bling-905';
-  for i in 901..905 loop perform public.journey_sale_upsert(ta, jsonb_build_object('bling_order_id', i, 'store_number', i::text)); end loop;
-  perform pg_temp.espera((select count(*) = 5 from public.journey_sales where tenant_id = ta), 'os pares não se formaram');
+  update public.conversion_outbox set claim = gen_random_uuid(), next_at = now() + interval '10 minutes' where tenant_id = ta and event_key = 'bling-905';
+  update public.conversion_outbox set claim = gen_random_uuid(), next_at = now() - interval '1 minute' where tenant_id = ta and event_key = 'bling-906';
+  update public.conversion_outbox set request_id = 'r' where tenant_id = ta and event_key = 'yampi-907' and platform = 'google';
+  for i in 901..908 loop perform public.journey_sale_upsert(ta, jsonb_build_object('bling_order_id', i, 'store_number', i::text)); end loop;
+  update public.journey_sales set detail_pending = true, store_number = null where tenant_id = ta and bling_order_id = 908;
+  perform pg_temp.espera((select count(*) = 8 from public.journey_sales where tenant_id = ta), 'os pares não se formaram');
   perform pg_temp.colher(ta, false);
   perform pg_temp.espera((select string_agg(concat_ws(':', event_key, status, reason), ' ' order by event_key) =
-      'bling-902:enviado bling-903:pendente bling-905:pendente yampi-901:enviado yampi-902:pendente:cancelada yampi-903:pendente:cancelada yampi-904:enviado yampi-905:pendente:cancelada'
+      'bling-902:enviado bling-903:pendente bling-905:pendente bling-906:pendente bling-907:pendente bling-908:pendente yampi-901:enviado yampi-902:pendente:cancelada yampi-903:pendente:cancelada yampi-904:enviado yampi-905:pendente:cancelada yampi-906:pendente:cancelada yampi-907:enviado yampi-908:enviado'
     from public.conversion_outbox where tenant_id = ta and platform = 'google' and event = 'venda'), 'Google, o par depois do envio: ' || pg_temp.fila(ta));
   perform pg_temp.espera((select string_agg(concat_ws(':', event_key, status, reason), ' ' order by event_key) =
-      'bling-902:enviado bling-905:pendente yampi-901:enviado yampi-902:enviado:cancelada yampi-903:enviado yampi-904:enviado yampi-905:enviado:cancelada'
+      'bling-902:enviado bling-905:pendente bling-908:pendente yampi-901:enviado yampi-902:enviado:cancelada yampi-903:enviado yampi-904:enviado yampi-905:enviado yampi-906:enviado yampi-907:enviado yampi-908:enviado'
     from public.conversion_outbox where tenant_id = ta and platform = 'meta' and event = 'venda'), 'Meta, o par depois do envio: ' || pg_temp.fila(ta));
   perform pg_temp.espera((select o.sale_id = s.id from public.conversion_outbox o, public.journey_sales s
     where o.tenant_id = ta and o.platform = 'meta' and o.event_key = 'yampi-901' and s.tenant_id = ta and s.bling_order_id = 901), 'a que ficou não é da venda');
   perform pg_temp.espera(pg_temp.fila(tb) = 'google:bling-901:pendente', 'mexeu na outra loja: ' || pg_temp.fila(tb));
+  -- 907: o Google contou, e a do Bling sai. 908: chega o número, e era de outro pedido; o par de verdade é o 909.
+  update public.conversion_outbox set request_id = null where tenant_id = ta and event_key = 'yampi-907';
+  perform pg_temp.venda(ta, '{"bling_order_id": 909}', '{"value": 5909, "phone_key": "1100005909"}');
+  perform public.conversion_enqueue(ta, (select jsonb_agg(jsonb_build_object('event', 'venda', 'platform', p, 'event_key', 'bling-909', 'occurred_at', now())) from unnest(array['meta', 'google']) p));
+  perform public.journey_sale_upsert(ta, '{"bling_order_id": 908, "store_number": "77", "detail_pending": false}');
+  perform public.journey_sale_upsert(ta, '{"bling_order_id": 909, "store_number": "908", "detail_pending": false}');
+  perform public.conversion_mirror(ta);
+  perform pg_temp.colher(ta, false);
+  perform pg_temp.espera((select string_agg(concat_ws(':', platform, event_key, status, reason), ' ' order by platform, event_key) =
+      'google:bling-908:pendente google:yampi-907:enviado google:yampi-908:enviado meta:bling-908:pendente meta:yampi-907:enviado meta:yampi-908:enviado'
+    from public.conversion_outbox where tenant_id = ta and event = 'venda' and right(event_key, 3) in ('907', '908', '909')), 'o par desfeito: ' || pg_temp.fila(ta));
+  -- O mesmo pedido, cancelado e importado de novo no Bling: na Meta a da Yampi continua contando, e a nova não sai.
+  perform pg_temp.venda(ta, '{"bling_order_id": 904}', '{"status": "cancelada"}');
+  perform pg_temp.colher(ta, false);
+  perform pg_temp.venda(ta, '{"bling_order_id": 914}', '{"value": 6914, "phone_key": "1100006914"}');
+  perform public.conversion_enqueue(ta, jsonb_build_array(jsonb_build_object('event', 'venda', 'platform', 'meta', 'event_key', 'bling-914', 'occurred_at', now())));
+  perform pg_temp.colher(ta, false);
+  perform public.journey_sale_upsert(ta, '{"bling_order_id": 914, "store_number": "904"}');
+  perform pg_temp.colher(ta, false);
+  perform pg_temp.espera((select string_agg(concat_ws(':', event_key, status, reason), ' ' order by event_key) = 'yampi-904:enviado'
+    from public.conversion_outbox where tenant_id = ta and platform = 'meta' and event_key in ('bling-904', 'bling-914', 'yampi-904')), 'importado de novo: ' || pg_temp.fila(ta));
   -- E a que ficou é dela mesmo: cancelada, vai a zero.
   perform pg_temp.venda(ta, '{"bling_order_id": 901}', '{"status": "cancelada"}');
   perform pg_temp.colher(ta, false);
