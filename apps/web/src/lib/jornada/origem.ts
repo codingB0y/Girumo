@@ -1,10 +1,9 @@
 import "server-only";
 
 import { situacoesOuPadrao } from "@/lib/bling/classificar";
-import { abrirLote, DEPS_DO_BLING, gravarPedidoDoBling } from "@/lib/jornada/vendas/bling";
+import { abrirLote, DEPS_DO_BLING, gravarPedidoDoBling, telefoneDePessoa } from "@/lib/jornada/vendas/bling";
 import { semContato } from "@/lib/jornada/sem-contato";
 import { gravarManual, type DepsDasVendas } from "@/lib/jornada/vendas/manuais";
-import { chaveDoTelefone } from "@/lib/pages/phone";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import * as origem from "@/lib/stores/jornada-origem";
 import type { EstadoDaOrigem, PedidoDaVenda, VisitaDoVisitante } from "@/lib/stores/jornada-origem";
@@ -81,7 +80,8 @@ export async function garantirLinha(
   const { vendas } = deps;
   const blingId = await deps.blingDoPedido(tenantId, pedido.id);
   // A linha esquecida pode só ter o id do Bling: conferir antes de gravar qualquer coisa.
-  if (blingId !== null && (await vendas.esquecidas(tenantId, [blingId])).has(blingId)) return null;
+  const apagadas = await vendas.esquecimentos(tenantId);
+  if (apagadas.orders.has(pedido.id) || (blingId !== null && apagadas.pedidos.has(blingId))) return null;
   const comum = {
     agora: new Date(),
     situacoes: situacoesOuPadrao((await vendas.conexao(tenantId))?.situations ?? []),
@@ -132,9 +132,13 @@ export async function ligarCodigo(
   if (achado.pessoaId && linha.personId && achado.pessoaId !== linha.personId) return "outra_pessoa";
 
   let pessoaId: string | null = null;
-  const chave = chaveDoTelefone(pedido.phone);
   const anonimo = achado.pessoaId === null && (await deps.pessoaDoVisitante(tenantId, achado.visitanteId)) === null;
-  if (anonimo && chave && !(await deps.vendas.telefonesDaLoja(tenantId)).includes(chave)) {
+  // Do Bling sem pessoa, quem diz quem é são o contato e o cron: ele pode ter pedido para ser esquecido.
+  const chave =
+    anonimo && (pedido.source !== "bling" || linha.personId)
+      ? telefoneDePessoa(pedido.phone, new Set(await deps.vendas.telefonesDaLoja(tenantId)))
+      : null;
+  if (chave) {
     pessoaId = await deps.vendas.identificar(tenantId, {
       visitante: achado.visitante, visita: achado.visita, chaves: [{ tipo: "telefone", valor: chave }],
       via: "codigo", leadId: pedido.lead_id, quando: em,

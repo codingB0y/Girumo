@@ -378,7 +378,8 @@ test("20 buscas por minuto por pessoa, 60 por loja, no mesmo balde do POST", asy
 test("vendedora liga o código na própria venda: linha criada, quem marcou, pessoa e texto", async () => {
   const l = loja();
   const visitanteId = visitante(l, "7k3f2");
-  const id = pedido(l);
+  // Oito dígitos iguais no fim são telefone de enfeite, que não identifica ninguém.
+  const id = pedido(l, { phone: "5511912345678" });
 
   const res = await marcar(id, l.vendedora, { codigo: "(CAT·7k3f2)" });
 
@@ -393,7 +394,7 @@ test("vendedora liga o código na própria venda: linha criada, quem marcou, pes
   const identified = seen.filter((r) => r.url.pathname === "/rest/v1/rpc/journey_identify").map((r) => r.body as Row);
   assert.equal(identified.at(-1)?.p_via, "codigo");
   assert.equal(identified.at(-1)?.p_visitante, "7k3f2".padEnd(26, "0"));
-  assert.deepEqual(identified.at(-1)?.p_chaves, [{ tipo: "telefone", valor: "1100000000" }]);
+  assert.deepEqual(identified.at(-1)?.p_chaves, [{ tipo: "telefone", valor: "1112345678" }]);
   sempreNaLoja(l);
 });
 
@@ -404,7 +405,7 @@ test("visitante que já é de uma pessoa nunca é identificado; telefone da loja
   const byVisitor = () =>
     seen.filter((r) => r.url.pathname === "/rest/v1/rpc/journey_identify" && (r.body as Row).p_visitante !== null);
 
-  assert.equal((await marcar(pedido(l), l.dono, { codigo: "7K3F2" })).status, 200);
+  assert.equal((await marcar(pedido(l, { phone: "5511912345678" }), l.dono, { codigo: "7K3F2" })).status, 200);
   assert.equal((await marcar(pedido(l, { phone: "551133334444" }), l.dono, { codigo: "8M4G3" })).status, 200);
   assert.equal(byVisitor().length, 0);
 });
@@ -532,6 +533,16 @@ test("telefone escrito no nome do anúncio não chega a quem vende", async () =>
 
   assert.ok(!text.includes("90000"), text);
   assert.ok(!text.includes("a@b.com"), text);
+});
+
+test("venda do Bling sem pessoa: liga o código sem identificar ninguém pelo telefone do pedido", async () => {
+  const l = loja();
+  visitante(l, "7k3f2");
+  const res = await marcar(pedido(l, { source: "bling", created_by: null, phone: "5511912345678" }), l.dono, { codigo: "7K3F2" });
+
+  assert.equal(res.status, 200);
+  const comVisitante = seen.filter((r) => r.url.pathname === "/rest/v1/rpc/journey_identify" && (r.body as Row).p_visitante !== null);
+  assert.equal(comVisitante.length, 0);
 });
 
 test("cliente esquecida → 409 e nada é escrito", async () => {
