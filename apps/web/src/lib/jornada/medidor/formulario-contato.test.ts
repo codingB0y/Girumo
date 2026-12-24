@@ -7,7 +7,7 @@ import { contatoDosCampos, corpoDoContato, idDoEnvio, telefoneDoValor, type Camp
 
 /** O que sai de cada formulário. A página de verdade (visível, rótulo, envio) é do e2e. */
 
-const campo = (sinais: string, valor: string, tipo = "text", perto = ""): Campo => ({ sinais, valor, tipo, perto: () => perto });
+const campo = (sinais: string, valor: string, tipo = "text", perto = "", titulos: string[] = []): Campo => ({ sinais, valor, tipo, perto: () => perto, titulos: () => titulos });
 const CEL = "(11) 90000-0000";
 /** Um CPF inventado que tem forma de celular: passa nos dígitos de conferência. */
 const CPF_COM_CARA_DE_CELULAR = "11900000083";
@@ -44,6 +44,37 @@ test("sem sinal claro, ou com qualquer sinal de outra coisa, não é lido", () =
     assert.deepEqual(contatoDosCampos([campo(s, CEL)]), {}, s);
   }
   for (const s of ["cpf", "CEP", "Número da casa", "código", "Cartão de crédito", "otp"]) assert.deepEqual(contatoDosCampos([campo(s, CEL, "tel")]), {}, s);
+});
+
+test("de quem é o campo, pela frase: só o que é da própria pessoa passa", () => {
+  const ler = (s: string) => [
+    contatoDosCampos([campo(s, CEL, "tel")]).t, contatoDosCampos([campo(s, "ana@exemplo.com.br", "email")]).m, contatoDosCampos([campo(`nome | ${s}`, "Ana")]).n,
+  ];
+  for (const de of [
+    "da avó", "do cuidador", "da madrinha", "dos pais", "de um familiar", "do gerente", "da loja", "do corretor", "do convidado", "de quem vai receber", "de quem indicou",
+    "de outra pessoa", "da sua sogra", "do pet", "da escola", "do contato 2",
+  ]) {
+    for (const oque of ["Telefone", "WhatsApp", "E-mail", "Nome", "Nome completo", "Número"]) assert.deepEqual(ler(`${oque} ${de}`), [undefined, undefined, undefined], `${oque} ${de}`);
+  }
+  for (const s of ["Telefone de contato", "Número do WhatsApp", "Número de telefone", "Celular do cliente", "telefone_do_comprador", "Telefone do seu trabalho", "Telefone comercial", "WhatsApp com DDD", "Telefone de contato (11)"]) {
+    assert.equal(ler(s)[0], "+5511900000000", s);
+  }
+  for (const s of ["E-mail de contato", "E-mail do cliente", "E-mail de trabalho", "E-mail de sua preferência"]) assert.equal(ler(s)[1], "ana@exemplo.com.br", s);
+  for (const s of ["Nome do cliente", "Nome do comprador", "Nome de contato"]) assert.equal(ler(s)[2], "Ana", s);
+  // Cada sinal é uma frase: o `id` de um não emenda no `placeholder` do outro.
+  assert.equal(ler("telefone | da melhor forma")[0], "+5511900000000");
+});
+
+test("o título do grupo diz de quem são os campos", () => {
+  const ler = (...titulos: string[]) =>
+    contatoDosCampos([campo("telefone", CEL, "tel", "", titulos), campo("email", "ana@exemplo.com.br", "email", "", titulos), campo("nome", "Ana", "text", "", titulos)]);
+  for (const t of ["Responsável", "Dados da mãe", "2. Dados do responsável legal", "Informações de contato do aluno", "Dados pessoais do paciente", "Sobre o titular", "Dados dos pais", "Contato de emergência"]) {
+    assert.deepEqual(ler(t), {}, t);
+  }
+  assert.deepEqual(ler("Responsável", "Contato"), {});
+  for (const t of ["Seus dados", "Dados de contato", "Dados da empresa", "Contato da empresa Loja Exemplo", "Promoção Dia das Mães: presente para sua mãe", "Fale com a nossa vendedora", "Dados da entrega", ""]) {
+    assert.deepEqual(ler(t), { t: "+5511900000000", m: "ana@exemplo.com.br", n: "Ana" }, t);
+  }
 });
 
 test("`type=tel` sem nome que ajude: só com o telefone escrito em volta", () => {

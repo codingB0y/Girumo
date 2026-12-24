@@ -17,6 +17,8 @@ export type Campo = {
   valor: string;
   /** O texto em volta: o rótulo que o site não ligou ao campo. */
   perto: () => string;
+  /** O que dá nome ao grupo do campo: as `legend` em volta e o último título antes dele. */
+  titulos: () => string[];
 };
 
 const BYTES_MAX = 8192;
@@ -28,13 +30,23 @@ const TEXTO_MAX = 300;
 // pedaço, porque nome de campo vem colado ("numcpf", "creditcard").
 /** Documento, cartão e senha. Vale nos sinais do campo e no texto em volta. */
 const DOCUMENTO_RE =
-  /cpf|cnpj|document|identidade|passaport|passport|cartao|credito|creditcard|cardn|card n|cvv|cvc|senha|passw|pwd|renavam|habilitacao|convenio|carteirinha|registro geral|cc(num|name|exp)| cc (num|name|exp|type|csc)| (rg|cnh|pis|nis|nit|doc|csc|credit) /;
+  /cpf|cnpj|renach|document|identidade|passaport|passport|cartao|credito|creditcard|cardn|card n|cvv|cvc|senha|passw|pwd|renavam|habilitacao|convenio|carteirinha|registro geral|cc(num|name|exp)| cc (num|name|exp|type|csc)| (rg|cnh|pis|nis|nit|doc|csc|credit) /;
 /** A família. No texto em volta basta a palavra. */
 const FAMILIA_RE = / (mae|pai|mother|father|filh[oa]|marido|esposa|husband|wife|conjuge|noiv[oa]|namorad[oa]|irma|irmao) /;
 /** Os outros: no texto em volta só como dono do campo ("da vendedora"), porque "nossa vendedora te chama" é convite. */
-const OUTROS = "parente|bebe|crianca|alun[oa]|paciente|responsavel|titular|vendedora?|consultora?|soci[oa]|empresa|company|amig[oa]|recado|emergencia";
+const OUTROS = "parente|bebe|crianca|alun[oa]|paciente|responsavel|titular|vendedora?|consultora?|soci[oa]|empresa|company|amig[oa]|recado|emergencia|avo|madrinha|padrinho|sogr[oa]|tutora?|cuidadora?|familiar|convidad[oa]|dependente|acompanhante|fiador|avalista";
 const OUTRO_RE = new RegExp(` (${OUTROS}|filh[oa]s|amig[oa]s|referencia|friend|gift|presente) |emergenc|destinat|indic(ou|a[cdr])|indique`);
 const DE_OUTRO_RE = new RegExp(` (d[eoa]|para) (seu |sua |um |uma )?(${OUTROS}) `);
+/**
+ * "Telefone da avó", "nome de quem vai receber": depois do "de" só passa o que é da própria pessoa. A lista acima não
+ * tem fim; esta tem.
+ */
+const DONO_RE =
+  /(fones?|phone|whats( app)?|zap|celular| cel| tel| numero|mail| nome)( (completo|fixo|principal|alternativo|celular|telefone|whats app))? d(o|a|os|as|e) (?!((seu|sua) )?(contato(?! [2-9] )|cliente|compradora?|whats|zap|tele|celular|usuari[oa]|trabalho|casa|residencia|preferencia|interessad[oa]|participante|inscrit[oa]|assinante|visitante|solicitante|cadastro|acesso|login|batismo|e ?mail|ddd))/;
+/** O título de um grupo é curto e diz a pessoa: "Responsável", "Dados da mãe". Frase de campanha não é título de grupo. */
+const GRUPO_RE = new RegExp(
+  `^ (\\d+ )?((dados|informac[a-z]+|contatos?|identificacao|cadastro|sobre|ficha|telefones?|nome)( [a-z]+){0,3} (d?[oa]s?|de) |[oa] )?(${OUTROS.replace("empresa|company|", "")}|mae|pai|mother|father|filh[oa]|marido|esposa|husband|wife|conjuge|noiv[oa]|namorad[oa]|irma|irmao|pais|maes|filhos|alunos)( [a-z]+){0,2} $`,
+);
 /** O resto que nunca é contato. */
 const NUNCA_RE =
   /validade|expir|token|codigo|cupom|coupon|captcha|verific|nascimento|birth|honeypot|nao preench|inscricao (estad|munic)| (card|pin|otp|code|sms|pix|conta|account|agencia|iban|bday|pedido|order|protocolo|matricula|beneficio|em branco) /;
@@ -73,7 +85,7 @@ export function palavras(texto: string): string {
 function deOutraCoisa(cru: string, p: string): boolean {
   // "WhatsApp para receber seu cupom" pede o WhatsApp.
   const semOferta = /receber|receba|ganhar|ganhe|receive|get /.test(p) ? p.replace(/cupom|coupon/g, "") : p;
-  return [DOCUMENTO_RE, FAMILIA_RE, OUTRO_RE, NUNCA_RE].some((re) => re.test(semOferta)) || MASCARA_RE.test(cru) || CC_RE.test(cru);
+  return [DOCUMENTO_RE, FAMILIA_RE, OUTRO_RE, NUNCA_RE].some((re) => re.test(semOferta)) || MASCARA_RE.test(cru) || CC_RE.test(cru) || cru.split("|").some((s) => DONO_RE.test(palavras(s)));
 }
 
 /** Os dois dígitos de conferência. */
@@ -120,6 +132,7 @@ export function contatoDosCampos(campos: readonly Campo[]): { t?: string; m?: st
     if (!valor || deOutraCoisa(c.sinais, p)) return;
     const volta = palavras(c.perto());
     if (DOCUMENTO_RE.test(volta) || FAMILIA_RE.test(volta) || DE_OUTRO_RE.test(volta) || MASCARA_RE.test(c.perto())) return;
+    if (c.titulos().some((t) => GRUPO_RE.test(palavras(t)))) return;
     const numero = telefoneDoValor(valor);
     if (numero) {
       const f = forcaDoTelefone(c, p, volta);
@@ -175,29 +188,51 @@ export function corpoDoContato(campos: readonly Campo[], base: Parameters<Leitor
 
 type ComVisibilidade = HTMLInputElement & { checkVisibility?: () => boolean };
 
+/** Menos que isto à vista não é campo para gente. */
+const LADO_MIN = 4;
+
+/** `clip-path` que não deixa nada: metade ou mais de um lado, ou um desenho sem área. */
+function recortado(clip: string): boolean {
+  if (/^(circle|ellipse)\(0/.test(clip)) return true;
+  if (clip.startsWith("inset")) return (clip.split("round")[0].match(/[\d.]+(?=%)/g) || []).some((n) => Number(n) >= 50);
+  if (!clip.startsWith("polygon")) return false;
+  const pontos = clip.slice(8, -1).replace(/^\w+,/, "").split(",").map((p) => p.trim().split(/\s+/));
+  return [0, 1].some((eixo) => pontos.every((p) => p[eixo] === pontos[0][eixo]));
+}
+
 /** Campo que a pessoa não vê é armadilha de robô ou coisa do site: o preenchimento automático pode ter escrito nele. */
 function aVista(el: ComVisibilidade): boolean {
   if (el.getAttribute("tabindex") === "-1" || el.closest('[aria-hidden="true"]') || (el.checkVisibility && !el.checkVisibility())) return false;
-  const r = el.getBoundingClientRect();
-  if (r.width < 2 || r.height < 2 || getComputedStyle(el).visibility !== "visible") return false;
+  if (getComputedStyle(el).visibility !== "visible") return false;
+  let { left, right, top, bottom } = el.getBoundingClientRect();
   let opaco = 1;
-  let rola = false;
+  /** `absolute` e `fixed` escapam da caixa que não é a de referência deles. */
+  let solto = "";
   let fixo = false;
   for (let e: Element | null = el; e; e = e.parentElement) {
     const css = getComputedStyle(e);
-    opaco *= Number(css.opacity);
-    if ((css.clip && css.clip !== "auto") || /inset\((50|100)%|circle\(0/.test(css.clipPath)) return false;
-    if (css.position === "fixed") fixo = true;
+    opaco *= Number(css.opacity) * Number((/opacity\(([\d.]+)\)/.exec(css.filter) || [0, 1])[1]);
+    if ((css.clip && css.clip !== "auto") || recortado(css.clipPath)) return false;
+    if (css.transform !== "none" || (solto === "absolute" && css.position !== "static")) solto = "";
     // O `overflow` do `body` vale para a janela, não para ele.
-    if (e !== el && e !== document.body && e !== document.documentElement && css.display !== "contents" && css.overflow !== "visible") {
+    if (e !== el && !solto && e !== document.body && e !== document.documentElement && css.display !== "contents") {
       const caixa = e.getBoundingClientRect();
-      if (caixa.width < 2 || caixa.height < 2) return false;
-      if (/auto|scroll/.test(css.overflowY)) rola = true;
+      // Na caixa que rola, o campo pode ter ficado para cima: vale o tamanho dela.
+      const rola = (o: string) => /auto|scroll/.test(o);
+      if (css.overflowX !== "visible") {
+        left = rola(css.overflowX) ? caixa.left : Math.max(left, caixa.left);
+        right = rola(css.overflowX) ? caixa.right : Math.min(right, caixa.right);
+      }
+      if (css.overflowY !== "visible") {
+        top = rola(css.overflowY) ? caixa.top : Math.max(top, caixa.top);
+        bottom = rola(css.overflowY) ? caixa.bottom : Math.min(bottom, caixa.bottom);
+      }
     }
+    if (/absolute|fixed/.test(css.position)) solto = css.position;
+    if (css.position === "fixed") fixo = true;
   }
-  if (opaco < 0.1 || r.right + scrollX <= 0 || r.left >= innerWidth) return false;
-  // Numa janela que rola, o campo do começo do formulário também fica acima da página.
-  return rola || r.bottom + (fixo ? 0 : scrollY) > 0;
+  if (opaco < 0.1 || right - left < LADO_MIN || bottom - top < LADO_MIN) return false;
+  return right + scrollX > 0 && left < innerWidth && bottom + (fixo ? 0 : scrollY) > 0;
 }
 
 const cortado = (n: Node | null): string => ((n && n.textContent) || "").slice(0, TEXTO_MAX);
@@ -223,11 +258,20 @@ function emVolta(el: HTMLInputElement, form: HTMLFormElement): string {
   while (e && e !== form && e !== document.body && (e === el || e.querySelectorAll(CAMPOS).length === 1)) {
     if (e !== el) partes.push(cortado(e));
     let antes: Node | null = e.previousSibling;
-    while (antes && !cortado(antes).trim()) antes = antes.previousSibling;
-    if (antes && !(antes instanceof Element && (antes.matches("script,style") || antes.querySelector(CAMPOS)))) partes.push(cortado(antes));
+    const outroCampo = (n: Node): boolean => n instanceof Element && (n.matches(`${CAMPOS},script,style`) || !!n.querySelector(CAMPOS));
+    while (antes && !cortado(antes).trim() && !outroCampo(antes)) antes = antes.previousSibling;
+    if (antes && !outroCampo(antes)) partes.push(cortado(antes));
     e = e.parentElement;
   }
   return partes.join(" | ");
+}
+
+/** Do primeiro ao último, na ordem da página. A `legend` só vale dentro do `fieldset` dela. */
+function titulosDe(el: HTMLInputElement, form: HTMLFormElement): string[] {
+  const antes = Array.from(document.querySelectorAll("h1,h2,h3,h4,h5,h6,legend")).filter(
+    (t) => t.closest("form") === form && t.compareDocumentPosition(el) & 4 && (t.tagName !== "LEGEND" || (t.parentElement as Element).contains(el)),
+  );
+  return antes.filter((t, i) => t.tagName === "LEGEND" || i === antes.length - 1).map(cortado);
 }
 
 export const lerFormulario: LeitorDeFormulario = (form, base) => {
@@ -235,7 +279,7 @@ export const lerFormulario: LeitorDeFormulario = (form, base) => {
   // Nada de `form.elements` nem `form.ownerDocument`: um campo com esse `name` toma o lugar da propriedade.
   document.querySelectorAll("input").forEach((el) => {
     if (el.form !== form || !/^(text|tel|email)$/.test(el.type) || el.disabled || el.readOnly || !aVista(el)) return;
-    campos.push({ tipo: el.type, sinais: sinaisDe(el), valor: el.value, perto: () => emVolta(el, form) });
+    campos.push({ tipo: el.type, sinais: sinaisDe(el), valor: el.value, perto: () => emVolta(el, form), titulos: () => titulosDe(el, form) });
   });
   return corpoDoContato(campos, base);
 };

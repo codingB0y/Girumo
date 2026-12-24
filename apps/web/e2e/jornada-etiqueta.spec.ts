@@ -871,6 +871,13 @@ test.describe("contato do formulário", () => {
       [`<div style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)"><input type="tel" name="whatsapp4" value="11 92345-6789"></div>`, "92345-6789"],
       [`<div style="height:0;overflow:hidden"><input type="tel" name="whatsapp5" value="11 92345-9876"></div>`, "92345-9876"],
       [`<div style="clip-path:inset(50%)"><input type="tel" name="whatsapp6" value="11 92345-1111"></div>`, "92345-1111"],
+      [`<div style="clip-path:polygon(0 0,0 0,0 0)"><input type="tel" name="whatsapp10" value="11 92346-0001"></div>`, "92346-0001"],
+      [`<div style="clip-path:inset(0 99% 0 0)"><input type="tel" name="whatsapp11" value="11 92346-0002"></div>`, "92346-0002"],
+      [`<div style="filter:opacity(0)"><input type="tel" name="whatsapp12" value="11 92346-0003"></div>`, "92346-0003"],
+      [`<div style="height:2px;overflow:hidden"><input type="tel" name="whatsapp13" value="11 92346-0004"></div>`, "92346-0004"],
+      [`<div style="overflow:hidden;height:20px"><div style="height:40px"></div><input type="tel" name="whatsapp14" value="11 92346-0005"></div>`, "92346-0005"],
+      [`<div style="overflow:clip;width:200px;height:30px;position:relative"><input type="tel" style="position:absolute;top:-300px" name="whatsapp15" value="11 92346-0006"></div>`, "92346-0006"],
+      [`<div style="height:0;overflow:auto"><input type="tel" name="whatsapp16" value="11 92346-0007"></div>`, "92346-0007"],
       [`<div style="opacity:.2"><div style="opacity:.2"><input type="tel" name="whatsapp7" value="11 92345-2222"></div></div>`, "92345-2222"],
       [`<div style="position:absolute;top:-500px"><input type="tel" name="whatsapp8" value="11 92345-3333"></div>`, "92345-3333"],
       [`<div style="position:fixed;left:200vw"><input type="tel" name="whatsapp9" value="11 92345-4444"></div>`, "92345-4444"],
@@ -926,6 +933,26 @@ test.describe("contato do formulário", () => {
       for (const id of ["a", "b", "c"]) (document.getElementById(id) as HTMLFormElement).requestSubmit();
     });
     await expect.poll(() => c.contatos.map((x) => x.t)).toEqual(["+5511900000001", "+5511900000002", "+5511900000003"]);
+  });
+
+  test("cartão arredondado, menu que sai da caixa e grupo de outra pessoa", async ({ page }) => {
+    await abrir(
+      page,
+      `<form id="a"><div style="overflow:hidden;border-radius:16px;clip-path:inset(0 round 50%);filter:opacity(1)"><label>Telefone<input type="tel" name="x1" value="(11) 90000-0001"></label></div></form>
+       <form id="b"><div style="overflow:hidden;height:20px"><div style="position:absolute;top:300px"><label>Telefone<input type="tel" name="x2" value="(11) 90000-0002"></label></div></div></form>
+       <form id="c"><fieldset><legend>Responsável</legend><input name="nome" value="Joana"><input type="tel" name="telefone" value="(11) 90000-0009"></fieldset>
+         <div><h4>Dados da mãe</h4><div><label>Celular<input type="tel" name="x4" value="(11) 90000-0009"></label></div></div>
+         <h4>Seus dados</h4><span>CPF</span><input name="doc"> <input type="email" name="email" value="ana@exemplo.com.br"><label>Telefone<input type="tel" name="x3" value="(11) 90000-0003"></label></form>${PRENDE}`,
+    );
+    await page.evaluate(() => {
+      for (const id of ["a", "b", "c"]) (document.getElementById(id) as HTMLFormElement).requestSubmit();
+    });
+    await expect.poll(() => c.contatos.map((x) => [x.t, x.m, x.n])).toEqual([
+      ["+5511900000001", undefined, undefined],
+      ["+5511900000002", undefined, undefined],
+      // O rótulo do campo de antes não é o deste.
+      ["+5511900000003", "ana@exemplo.com.br", undefined],
+    ]);
   });
 
   test("máscara, +55 e espaços; Enter e botão; dois formulários na mesma página", async ({ page }) => {
