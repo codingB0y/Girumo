@@ -538,7 +538,10 @@ test("telefone escrito no nome do anúncio não chega a quem vende", async () =>
 test("venda do Bling sem pessoa: liga o código sem identificar ninguém pelo telefone do pedido", async () => {
   const l = loja();
   visitante(l, "7k3f2");
-  const res = await marcar(pedido(l, { source: "bling", created_by: null, phone: "5511912345678" }), l.dono, { codigo: "7K3F2" });
+  const venda = pedido(l, { source: "bling", created_by: null, phone: "5511912345678" });
+  // A linha que o cron já gravou sem dona: contato esquecido ou consumidor final.
+  table("journey_sales").push({ id: randomUUID(), tenant_id: l.id, order_id: venda, person_id: null, forgotten_at: null });
+  const res = await marcar(venda, l.dono, { codigo: "7K3F2" });
 
   assert.equal(res.status, 200);
   const comVisitante = seen.filter((r) => r.url.pathname === "/rest/v1/rpc/journey_identify" && (r.body as Row).p_visitante !== null);
