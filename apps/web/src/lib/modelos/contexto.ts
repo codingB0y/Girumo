@@ -48,7 +48,7 @@ function acabamento(valor: ValorDeCampo, marca: Marca, grupos: Readonly<Record<s
 }
 
 /** `foto_capa` ou `fotos.0.foto`. */
-function valorNoCaminho(c: Conteudo, campo: string): ValorDeCampo {
+export function valorNoCaminho(c: Conteudo, campo: string): ValorDeCampo {
   let dono: Conteudo | ItemDeLista = c;
   const pedacos = campo.split(".");
   while (pedacos.length > 2) {

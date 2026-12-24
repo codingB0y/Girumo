@@ -12,6 +12,7 @@ import type { FotoPublicada, PaginaDoEditor, SituacaoDaPagina } from "@/lib/stor
 import { getSiteEnabled } from "@/lib/stores/tenant-settings";
 
 import { UUID_RE } from "./campos";
+import type { FormDaLoja, Rastreio, Sugestoes } from "./dados-da-loja";
 import type { Falta } from "./publicar";
 import type { Conteudo, IdDoModelo, Marca } from "./tipos";
 
@@ -30,7 +31,14 @@ export type PaginaDaLista = {
   atualizadaEm: string;
 };
 /** Corpo de `GET /api/site`. */
-export type RespostaDoSite = { modelos: ModeloDaGaleria[]; paginas: PaginaDaLista[] };
+export type RespostaDoSite = { modelos: ModeloDaGaleria[]; paginas: PaginaDaLista[]; marca: Marca };
+
+/** Corpo de `GET /api/site/loja`. `atualizadoEm` é `null` enquanto a loja nunca salvou; `modelos`, os das páginas dela. */
+export type RespostaDaLoja = { marca: Marca; rastreio: Rastreio; atualizadoEm: string | null; sugestoes: Sugestoes; modelos: string[] };
+/** Corpo de `PUT /api/site/loja`. */
+export type CorpoDoPutDaLoja = { atualizadoEm: string | null; form: FormDaLoja };
+/** `naoSalvos`: campos com erro, que ficaram como estavam. */
+export type RespostaDoPutDaLoja = Omit<RespostaDaLoja, "sugestoes" | "modelos"> & { naoSalvos: string[] };
 
 /** Corpo de `GET /api/site/paginas/[id]`. */
 export type RespostaDoEditor = {

@@ -3,7 +3,10 @@ import { z } from "zod";
 
 import { campanhasDaLoja, falhou, limiteDaLoja, resposta } from "@/lib/bio/painel-api";
 import { textoAte } from "@/lib/chat/api-publica";
-import { escondidasDoModelo, esquemaDoModelo, UUID_RE } from "@/lib/modelos/campos";
+import { midiasPublicasDaLoja } from "@/lib/media-store";
+import {
+  camposDoModelo, escondidasDoModelo, esquemaDoModelo, fotosDoConteudo, midiasGravadas, UUID_RE,
+} from "@/lib/modelos/campos";
 import { lerMarca } from "@/lib/modelos/marca";
 import { lojaDoSite, naoAchou, recusa, type RespostaDoEditor } from "@/lib/modelos/painel-api";
 import { dominioDeLinks } from "@/lib/modelos/publicacao";
@@ -103,6 +106,14 @@ export async function PATCH(req: Request, { params }: Contexto): Promise<Respons
       const antes = new Set(frasesDaPromessa(pagina.rascunho as Conteudo, chave));
       return frasesDaPromessa(lido.data, chave).every((frase) => antes.has(frase));
     });
+    // Só a foto que entrou agora é conferida: uma já gravada e depois apagada não trava o resto.
+    const gravadas = midiasGravadas(pagina.rascunho);
+    const novas = fotosDoConteudo(camposDoModelo(modelo), lido.data).filter((f) => !gravadas.has(f.midia));
+    if (novas.length) {
+      const daLoja = await midiasPublicasDaLoja(tenantId, novas.map((f) => f.midia));
+      const alheia = novas.find((f) => !daLoja.has(f.midia));
+      if (alheia) return recusa("Essa foto não é desta loja. Envie de novo.", 400, { campo: alheia.campo });
+    }
     const salvo = await salvarPagina(tenantId, id, rev, {
       ...(confirmadas.length < pagina.confirmadas.length ? { confirmadas } : {}),
       rascunho: lido.data,

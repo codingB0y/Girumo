@@ -17,6 +17,7 @@ import { authenticatedFetch } from "@/lib/supabase/client";
 
 import { aplicarNaPagina, lerRespostaDaAcao, type Mudancas, type RespostaLida } from "./publicacao-regras";
 import { lerRespostaDosProdutos, type ProdutoDoEditor } from "./formulario";
+import { useMarcaAoVivo } from "./use-marca-ao-vivo";
 
 export type CargaDoEditor = "carregando" | "ok" | "erro" | "nao_achou" | "sem_modelo";
 
@@ -194,6 +195,7 @@ export function useEditorPagina(id: string): EditorPagina {
   useEffect(() => {
     carregar();
   }, [carregar]);
+  useMarcaAoVivo(url, setResposta);
 
   useEffect(() => {
     if (!modelo || !usa(camposDoModelo(modelo), ["produtos", "link"])) return;
