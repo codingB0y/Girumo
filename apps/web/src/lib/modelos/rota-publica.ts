@@ -89,7 +89,7 @@ function caminhoPedido(req: Request, pedacos: number): string | null {
  * Na Girumo, a loja vem do endereço; no domínio de lojista, só do host. Nenhum dos dois aceita o outro: `/s/<loja>` num
  * domínio de lojista mostraria a loja B no endereço da A.
  */
-async function acharLoja(req: Request, primeiro: string, caminho: string, deps: DepsDoSite): Promise<Loja | null> {
+export async function acharLoja(req: Request, primeiro: string, caminho: string, deps: Pick<DepsDoSite, "lojaDoEndereco" | "donoDoHost" | "ajustes" | "mapa">): Promise<Loja | null> {
   const host = hostnameFromHostHeader(req.headers.get("host"));
   const naGirumo = isFirstPartyHost(host);
   if (naGirumo !== (primeiro !== SITE_DOMINIO)) return null;

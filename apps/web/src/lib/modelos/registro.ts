@@ -3,6 +3,7 @@
  *
  * Para cadastrar: `lib/modelos/<id>/` com o `Modelo`, as fotos de exemplo em `public/modelos/<id>/` e uma linha abaixo.
  */
+import { modeloGrupoVip } from "./grupo-vip";
 import type { IdDoModelo, Modelo } from "./tipos";
 
 type Bruto = Record<string, unknown>;
@@ -12,7 +13,9 @@ export type ModeloPronto = {
   passagens?: Readonly<Record<number, (conteudo: Bruto) => Bruto>>;
 };
 
-export const MODELOS_PRONTOS: Readonly<Partial<Record<IdDoModelo, ModeloPronto>>> = {};
+export const MODELOS_PRONTOS: Readonly<Partial<Record<IdDoModelo, ModeloPronto>>> = {
+  "grupo-vip": { modelo: modeloGrupoVip },
+};
 
 export function modeloPronto(id: string): ModeloPronto | null {
   return Object.hasOwn(MODELOS_PRONTOS, id) ? (MODELOS_PRONTOS[id as IdDoModelo] ?? null) : null;

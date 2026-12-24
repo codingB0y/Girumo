@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminContext } from "@/lib/admin-guard";
 import { esquecerJornada } from "@/lib/stores/jornada-sites";
+import { invalidarSiteDaLoja } from "@/lib/modelos/cache";
 import { setJourneyEnabled } from "@/lib/stores/tenant-settings";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
@@ -33,6 +34,8 @@ export async function POST(req: NextRequest, { params }: Params) {
 
     await setJourneyEnabled(id, enabled);
     esquecerJornada(id);
+    // A linha do `t.js` entra e sai das páginas-modelo junto com o interruptor, sem esperar o cache.
+    invalidarSiteDaLoja(id);
 
     const { error } = await supabase.from("logs").insert({
       tenant_id: id,
