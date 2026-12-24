@@ -39,8 +39,25 @@ export async function conversoesNoCache(tenantId: string): Promise<Conversoes | 
   return valor;
 }
 
+/** Linha à parte da de `conversoes` em `journey_sources`: aquela é da rodada, com trava, e quem grava por cima a perde. */
+const ESCOLHA = "conversoes_escolha";
+
+/** A última escolha da loja, e quando a fez: quem desliga antes da primeira rodada não deixa outra marca. */
+export async function ultimaEscolha(tenantId: string): Promise<{ conversoes: unknown; em: string } | null> {
+  const { data, error } = await getSupabaseAdmin().from("journey_sources").select("state").eq("tenant_id", tenantId).eq("source", ESCOLHA).limit(1);
+  if (error) throw falha("journey_sources", error);
+  const estado = (data as { state: { conversoes?: unknown; em?: unknown } }[] | null)?.[0]?.state;
+  return estado && typeof estado.em === "string" ? { conversoes: estado.conversoes, em: estado.em } : null;
+}
+
 /** Quem chama já conferiu cada id contra o que a loja conectou. A linha de `journey_sites` já existe. */
 export async function salvarConversoes(tenantId: string, conversoes: Conversoes | null): Promise<void> {
+  // Antes de ligar: a partir daí uma venda já pode entrar na fila, e a loja desligar em seguida.
+  if (conversoes) {
+    const { error: erro } = await getSupabaseAdmin().from("journey_sources")
+      .upsert({ tenant_id: tenantId, source: ESCOLHA, state: { conversoes, em: new Date().toISOString() } }, { onConflict: "tenant_id,source" });
+    if (erro) throw falha("journey_sources", erro);
+  }
   const { error } = await getSupabaseAdmin()
     .from("journey_sites")
     .update({ conversions: conversoes, updated_at: new Date().toISOString() })
@@ -54,6 +71,18 @@ export async function lojaSemBling(tenantId: string): Promise<boolean> {
   const { data, error } = await getSupabaseAdmin().from("bling_connections").select("status").eq("tenant_id", tenantId).neq("status", "desconectada").limit(1);
   if (error) throw falha("bling_connections", error);
   return (data ?? []).length === 0;
+}
+
+/** A loja vende pela Yampi, ou vendia há menos de 7 dias: o pedido que chega pelo Bling pode ser um de lá. */
+export async function lojaComYampi(tenantId: string): Promise<boolean> {
+  const db = getSupabaseAdmin();
+  const { data, error } = await db.from("yampi_connections").select("status").eq("tenant_id", tenantId).neq("status", "desconectada").limit(1);
+  if (error) throw falha("yampi_connections", error);
+  if ((data ?? []).length > 0) return true;
+  const desde = new Date(Date.now() - 7 * 24 * 3_600_000).toISOString();
+  const vendas = await db.from("journey_sales").select("id").eq("tenant_id", tenantId).not("yampi_order_id", "is", null).gt("sold_at", desde).limit(1);
+  if (vendas.error) throw falha("journey_sales", vendas.error);
+  return (vendas.data ?? []).length > 0;
 }
 
 // --- A fila -------------------------------------------------------------------------------------

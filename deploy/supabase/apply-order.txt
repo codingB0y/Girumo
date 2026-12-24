@@ -779,3 +779,7 @@ apps/web/supabase/migrations/20261225210000_jornada_palavras.sql
 # [W1]
 # 25/12: Jornada W1: tenant_settings.whatsapp_api_enabled (com o gatilho de guarda), journey_whatsapp e journey_talks (RLS sem policy), journey_talk_hit, journey_talk_counts e o corpo novo de journey_merge, journey_forget e journey_clean. Depois do C3 e da faxina junta (muda a baseline; RLS, ACL, CHECK, índices e corpos: infra/tests/jornada-whatsapp-check.sql).
 apps/web/supabase/migrations/20261225190000_jornada_whatsapp.sql
+
+# [C2c]
+# 25/12: Jornada C2c: só o corpo de conversion_collect, para a mesma compra não contar pela Yampi e pelo Bling (não muda a baseline; prova: infra/tests/jornada-conversoes-check.sql). Depois das do C2b.
+apps/web/supabase/migrations/20261225230000_jornada_compra_uma_vez.sql
