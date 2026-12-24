@@ -31,6 +31,7 @@ import {
 import { USE_SUPABASE } from "@/lib/stores/use-supabase";
 
 import { caminhoLimpo } from "./caminho";
+import { conversaoNaHora } from "./conversoes/na-hora";
 import { classificarEntrada } from "./entrada";
 import { funilDoCaminho } from "./funis";
 import { podeIrAoMeta } from "./ir-ao-meta";
@@ -64,6 +65,8 @@ const DEPS = {
   origemParaCadastro,
   gravarCadastroDoFormulario,
   juntarCadastroRepetido,
+  /** O contato bom, na hora. Nunca lança. */
+  conversaoNaHora,
   /** Roda depois da resposta. */
   depois: (tarefa: () => Promise<unknown>): void => after(tarefa),
 };
@@ -276,7 +279,9 @@ export async function receberPacote(req: Request, deps: DepsDoColetor = DEPS): P
     if (!admitido) return;
     loja(admitido.site.tenantId);
     const corpo = corpoDoPacote(pacote, admitido.enderecos, de, deps.agora().getTime());
-    if (corpo) await deps.gravarPacote(admitido.site.tenantId, corpo);
+    if (!corpo) return;
+    const { pessoaId } = await deps.gravarPacote(admitido.site.tenantId, corpo);
+    if (corpo.events.some((e) => e.kind === "sacola" || e.kind === "frete")) await deps.conversaoNaHora(admitido.site.tenantId, pessoaId);
   });
   return vazio();
 }
@@ -363,7 +368,7 @@ export async function receberContato(req: Request, deps: DepsDoColetor = DEPS): 
       });
     }
     // Juntos: a falha de um não impede o outro.
-    await Promise.all([
+    const [pessoaId] = await Promise.all([
       deps.identificar(tenantId, {
         visitante: contato.g,
         visita: contato.s,
@@ -374,6 +379,8 @@ export async function receberContato(req: Request, deps: DepsDoColetor = DEPS): 
       }),
       whatsapp && deps.juntarCadastroRepetido(tenantId, whatsapp, async () => !vaiAoMeta),
     ]);
+    // Pôs na sacola primeiro e só agora disse quem é.
+    await deps.conversaoNaHora(tenantId, pessoaId);
   });
   return vazio();
 }

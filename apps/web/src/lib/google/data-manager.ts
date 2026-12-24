@@ -8,6 +8,7 @@ import { tokenDeAcesso } from "@/lib/google/conta-de-servico";
  */
 
 const ENDPOINT = "https://datamanager.googleapis.com/v1/events:ingest";
+const ENDPOINT_DO_RESULTADO = "https://datamanager.googleapis.com/v1/requestStatus:retrieve";
 const TEMPO_LIMITE_MS = 8_000;
 const MAX_ERRO = 300;
 
@@ -62,24 +63,41 @@ export function corpoDaConversao(c: ConversaoDoGoogle, validateOnly: boolean) {
 }
 
 /** Nunca lança. O erro leva a mensagem do Google (cortada), nunca o token. */
-export async function enviarConversao(
-  c: ConversaoDoGoogle,
-  validateOnly: boolean,
-  deps: DepsDoDataManager = DEPS,
-): Promise<ResultadoDoEnvio> {
+export function enviarConversao(c: ConversaoDoGoogle, validateOnly: boolean, deps: DepsDoDataManager = DEPS): Promise<ResultadoDoEnvio> {
+  return enviarCorpo(corpoDaConversao(c, validateOnly), [c.gclid, c.conta, c.loginConta, c.conversao], deps);
+}
+
+/** Um pedido já montado. `ids`: o que o Google pode repetir na mensagem de erro, e que sai dela. Nunca lança. */
+export async function enviarCorpo(corpo: object, ids: readonly (string | null | undefined)[], deps: DepsDoDataManager = DEPS): Promise<ResultadoDoEnvio> {
+  const r = await pedir(ENDPOINT, { method: "POST", body: JSON.stringify(corpo) }, ids, deps);
+  if (!r.ok) return r;
+  const { requestId } = r.json as { requestId?: unknown };
+  return { ok: true, requestId: typeof requestId === "string" ? requestId : null };
+}
+
+/** O que aconteceu com um pedido aceito: "aceito" não é "contado". Sai uns 30 min depois. Nunca lança. */
+export function lerResultado(requestId: string, deps: DepsDoDataManager = DEPS): Promise<{ ok: true; json: unknown } | (ResultadoDoEnvio & { ok: false })> {
+  return pedir(`${ENDPOINT_DO_RESULTADO}?requestId=${encodeURIComponent(requestId)}`, { method: "GET" }, [requestId], deps);
+}
+
+async function pedir(
+  url: string,
+  init: { method: "POST" | "GET"; body?: string },
+  ids: readonly (string | null | undefined)[],
+  deps: DepsDoDataManager,
+): Promise<{ ok: true; json: unknown } | (ResultadoDoEnvio & { ok: false })> {
   try {
     const token = await deps.token();
     if (!token) return { ok: false, status: 0, erro: "sem credencial do Google", semToken: true };
-    const r = await deps.fetch(ENDPOINT, {
-      method: "POST",
+    const r = await deps.fetch(url, {
+      ...init,
       headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-      body: JSON.stringify(corpoDaConversao(c, validateOnly)),
       signal: AbortSignal.timeout(TEMPO_LIMITE_MS),
     });
     const texto = await r.text();
-    let json: { requestId?: unknown; error?: { message?: unknown } } = {};
+    let json: { error?: { message?: unknown } } = {};
     try {
-      json = JSON.parse(texto) as typeof json;
+      json = (JSON.parse(texto) as typeof json | null) ?? {};
     } catch {
       /* corpo que não é JSON: vale só o status */
     }
@@ -87,10 +105,10 @@ export async function enviarConversao(
       // Só a mensagem do Google (JSON); corpo que não é JSON vira o status. O Google repete ids na
       // mensagem: tiramos clique, conta e conversão ANTES de cortar, para nenhum pedaço escapar.
       const msg = typeof json.error?.message === "string" ? json.error.message : "";
-      const limpa = [c.gclid, c.conta, c.loginConta, c.conversao].reduce<string>((t, v) => (v ? t.split(v).join("[id]") : t), msg);
+      const limpa = ids.reduce<string>((t, v) => (v ? t.split(v).join("[id]") : t), msg);
       return { ok: false, status: r.status, erro: (limpa || `HTTP ${r.status}`).slice(0, MAX_ERRO) };
     }
-    return { ok: true, requestId: typeof json.requestId === "string" ? json.requestId : null };
+    return { ok: true, json };
   } catch (e) {
     return { ok: false, status: 0, erro: (e instanceof Error ? e.message : String(e)).slice(0, MAX_ERRO) };
   }

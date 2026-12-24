@@ -1,6 +1,9 @@
 import "server-only";
 
+import { randomBytes } from "node:crypto";
+
 import { JANELA_VENDA_MS } from "@/lib/integracoes/situacao-do-cadastro";
+import { novaChave } from "@/lib/jornada/codigo";
 import type { Aparelho, ChaveDePessoa, Consentimento, FunilPronto, Superficie, TipoDaEntrada, TipoDeEvento, ViaDaLigacao } from "@/lib/jornada/tipos";
 import { chaveDoTelefone } from "@/lib/pages/phone";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
@@ -141,6 +144,25 @@ export async function respostaDoVisitante(tenantId: string, visitante: string): 
     .limit(1);
   if (error) throw falha("journey_visitors", error);
   return (data as { consent: Consentimento }[] | null)?.[0]?.consent ?? "sem_resposta";
+}
+
+/**
+ * O que a pessoa disse (ou deixou de dizer) ao aviso, quando não há visita a que juntar: vira um navegador dela sem visita, que
+ * não conta em relatório nenhum e é lido por quem decide o que sai. Já dito, não repete.
+ */
+export async function guardarResposta(tenantId: string, pessoaId: string, r: { soMedir: boolean; versao: number | null; quando: Date }): Promise<void> {
+  const consent = r.soMedir ? "so_medir" : "sem_resposta";
+  const db = getSupabaseAdmin();
+  const base = db.from("journey_visitors").select("id").eq("tenant_id", tenantId).eq("person_id", pessoaId);
+  const { data, error } = await (r.soMedir ? base.eq("consent", consent) : base).limit(1);
+  if (error) throw falha("journey_visitors", error);
+  if ((data ?? []).length > 0) return;
+  const em = r.quando.toISOString();
+  const { error: erro } = await db.from("journey_visitors").insert({
+    tenant_id: tenantId, visitor_key: novaChave(randomBytes), person_id: pessoaId, person_via: "formulario", person_at: em, consent,
+    consent_at: r.soMedir ? em : null, consent_version: r.soMedir ? r.versao : null, first_seen_at: em, last_seen_at: em,
+  });
+  if (erro) throw falha("journey_visitors", erro);
 }
 
 // --- Achar --------------------------------------------------------------------------------------

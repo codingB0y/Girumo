@@ -3,7 +3,11 @@ import { randomInt, randomUUID } from "node:crypto";
 import { expect, test, type APIRequestContext, type Browser, type Page } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
+import { modeloCatalogo } from "../src/lib/modelos/catalogo";
 import { idDoCampo } from "../src/lib/modelos/editor";
+import { lerMarca } from "../src/lib/modelos/marca";
+import { faltaParaPublicar } from "../src/lib/modelos/publicar";
+import type { Conteudo } from "../src/lib/modelos/tipos";
 import { ehBancoDeTeste } from "./banco-de-teste";
 import { comFotosDaLoja } from "./modelos-fotos";
 import { ESTADO_LOGADO, exigeCredenciais, semErroDeRuntime, TEM_CREDENCIAIS } from "./sessao-helpers";
@@ -22,6 +26,7 @@ const SORTE = randomInt(1_000_000);
 const LINK = `e2e-publicar-${SORTE}`;
 const PRIMEIRO = `Coleção Exemplo ${SORTE}`;
 const SEGUNDO = `Reposição Exemplo ${SORTE}`;
+const WHATSAPP = "11900000000";
 
 test.describe.configure({ mode: "serial" });
 
@@ -31,9 +36,13 @@ let campanha = "";
 let paginaId = "";
 /** Endereços por onde a página passou num teste: sobram redirecionamento e linha da Jornada. */
 const largados: string[] = [];
+/** Páginas que um teste criou direto no banco. */
+const criadas: string[] = [];
 /** Como a loja estava antes, para devolver. */
 let liberadaAntes: boolean | null = null;
 let tinhaEndereco = false;
+/** Só quando o teste mexe na marca da loja. */
+let marcaAntes: { brand: unknown } | null = null;
 
 function ok<T>(r: { data: T; error: { message: string } | null }): NonNullable<T> {
   if (r.error) throw new Error(r.error.message);
@@ -78,6 +87,7 @@ test.afterAll(async () => {
     ok(await banco.from("site_redirects").delete().eq("tenant_id", loja).in("from_path", largados).select("from_path"));
     ok(await banco.from("journey_pages").delete().eq("tenant_id", loja).in("path", largados.map((c) => `/s/${slug}${c}`)).select("path"));
   }
+  if (criadas.length) ok(await banco.from("site_pages").delete().eq("tenant_id", loja).in("id", criadas).select("id"));
   if (paginaId) {
     const caminho = await caminhoPublico().catch(() => null);
     if (caminho) ok(await banco.from("journey_pages").delete().eq("tenant_id", loja).eq("path", caminho).select("path"));
@@ -86,6 +96,7 @@ test.afterAll(async () => {
   ok(await banco.from("tracked_links").delete().eq("tenant_id", loja).eq("slug", LINK).select("id"));
   ok(await banco.from("campaign_groups").delete().eq("tenant_id", loja).eq("id", campanha).select("id"));
   if (!tinhaEndereco) ok(await banco.from("site_settings").delete().eq("tenant_id", loja).select("tenant_id"));
+  else if (marcaAntes) ok(await banco.from("site_settings").update(marcaAntes).eq("tenant_id", loja).select("tenant_id"));
   if (liberadaAntes !== true) {
     ok(await banco.from("tenant_settings").update({ site_enabled: liberadaAntes ?? false }).eq("tenant_id", loja).select("tenant_id"));
   }
@@ -356,4 +367,86 @@ test("nas folhas o foco não se perde, e o que se digita durante um envio fica",
     await expect(page.getByText(/^Endereço mudado/)).toBeVisible();
     await expect.soft(endereco).toHaveValue(`e2e-depois-${SORTE}`, { timeout: 3_000 });
   });
+});
+
+/** Um catálogo pronto para publicar: sem a parte das fotos de exemplo, e com as promessas já confirmadas. */
+async function criarCatalogo(caminho: string, nome: string, menu: Conteudo["menu"]): Promise<string> {
+  const conteudo: Conteudo = { ...modeloCatalogo.exemplo, menu };
+  const escondidas = ["loja"];
+  const promessas = faltaParaPublicar({
+    modelo: modeloCatalogo, conteudo, confirmadas: [], escondidas, marca: lerMarca({ nome: "Loja Exemplo", whatsapp: WHATSAPP }),
+    grupos: {}, chats: [], caminhos: [],
+  }).flatMap((f) => (f.confirmar ? [f.confirmar] : []));
+  const linha = {
+    tenant_id: loja, path: caminho, name: nome, model: "catalogo", model_version: modeloCatalogo.versao, draft: conteudo, hidden: escondidas, confirmed: promessas,
+  };
+  const { id } = ok(await banco.from("site_pages").insert(linha).select("id").single()) as { id: string };
+  criadas.push(id);
+  largados.push(caminho);
+  return id;
+}
+
+test("botão para página fora do ar: avisa no campo e ao publicar, e o aviso some quando ela vai ao ar", async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  const { brand, slug } = ok(await banco.from("site_settings").select("brand, slug").eq("tenant_id", loja).single());
+  marcaAntes = { brand };
+  ok(await banco.from("site_settings").update({ brand: { ...(brand as object), whatsapp: WHATSAPP } }).eq("tenant_id", loja).select("tenant_id"));
+  const { contexto, tela } = await visitante(browser);
+  try {
+    const outra = { caminho: `/e2e-outra-${SORTE}`, nome: `Outra Exemplo ${SORTE}` };
+    const idDaOutra = await criarCatalogo(outra.caminho, outra.nome, []);
+    const esta = `/e2e-esta-${SORTE}`;
+    const id = await criarCatalogo(esta, `Esta Exemplo ${SORTE}`, [{ texto: "Ver a outra", link: { tipo: "pagina", caminho: outra.caminho } }]);
+    const frase = `“${outra.nome}” ainda não está no ar.`;
+    const link = campo(page, "menu.0.link");
+    const aviso = page.locator(`[id="${idDoCampo("menu.0.link")}-aviso"]`);
+    const botaoNaPagina = tela.getByRole("link", { name: "Ver a outra" }).first();
+
+    await test.step("no campo, antes de publicar", async () => {
+      await page.goto(`/painel/pages/site/${id}`);
+      await expect(botaoPublicar(page)).toBeEnabled({ timeout: 30_000 });
+      await abrirParte(page, "Topo");
+      await expect(aviso).toContainText(frase);
+    });
+
+    await test.step("publicar não trava, e a folha leva ao campo", async () => {
+      await botaoPublicar(page).click();
+      await expect(noAr(page)).toContainText("Confira antes de divulgar");
+      await expect(noAr(page)).toContainText(frase);
+      await noAr(page).getByRole("button", { name: "Ir para Leva para em Topo, item 1" }).click();
+      await expect(noAr(page)).toHaveCount(0);
+      await expect(link).toBeFocused();
+    });
+
+    await test.step("quem visita não vê o botão", async () => {
+      expect((await tela.goto(`/s/${slug}${esta}`))?.status()).toBe(200);
+      await expect(tela.getByRole("heading", { level: 1 })).toBeVisible();
+      await expect(botaoNaPagina).toHaveCount(0);
+    });
+
+    await test.step("com a outra no ar, o aviso some sem recarregar e o botão aparece", async () => {
+      const { rev } = ok(await banco.from("site_pages").select("rev").eq("tenant_id", loja).eq("id", idDaOutra).single());
+      const publicada = await page.request.post(`/api/site/paginas/${idDaOutra}/publicar`, { data: { rev } });
+      expect(publicada.status(), await publicada.text()).toBe(200);
+      expect(((await publicada.json()) as { avisos: unknown[] }).avisos).toEqual([]);
+      // Voltar para a aba relê os dados da loja.
+      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+      await expect(aviso).toHaveCount(0);
+      // Nem salvar nem publicar trazem de volta o que valia antes da releitura.
+      const salvou = page.waitForResponse((r) => r.request().method() === "PATCH" && r.url().endsWith(`/api/site/paginas/${id}`));
+      await campo(page, "menu.0.texto").fill("Ver a outra página");
+      expect((await salvou).status()).toBe(200);
+      await expect(page.getByText("Rascunho salvo", { exact: true })).toBeVisible();
+      await expect(aviso).toHaveCount(0);
+      await botaoPublicar(page).click();
+      await expect(noAr(page)).toBeVisible();
+      await expect(noAr(page).getByText("Confira antes de divulgar")).toHaveCount(0);
+      await expect(aviso).toHaveCount(0);
+      await tela.goto(`/s/${slug}${esta}`);
+      await expect(botaoNaPagina).toHaveAttribute("href", `/s/${slug}${outra.caminho}`);
+    });
+    await semErroDeRuntime(page);
+  } finally {
+    await contexto.close();
+  }
 });

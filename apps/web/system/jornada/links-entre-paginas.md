@@ -15,4 +15,5 @@
 - Modelo novo não monta `href` de outra página com `c.endereco(...)` direto: usa `ancora`, `destinoDoLink` ou `logoDoInicio`.
   `c.endereco` cru é só para os filhos da própria página.
 - CSS e script do logo miram a classe, nunca `a.classe`.
-- Publicar ainda não avisa que o botão aponta para uma página fora do ar: ele aparece sozinho quando ela entrar no ar.
+- O editor e a publicação avisam que o botão aponta para uma página fora do ar (`avisos-ao-publicar.md`); ele aparece sozinho
+  quando ela entrar no ar.

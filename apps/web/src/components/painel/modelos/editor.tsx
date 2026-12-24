@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 
 import { AcoesDePublicacao } from "./acoes-de-publicacao";
 import { CamposDaParte } from "./campos";
-import { focarDepois, SECUNDARIO, type Formulario } from "./formulario";
+import { dadosDosAvisos, focarDepois, SECUNDARIO, type Formulario } from "./formulario";
 import { FolhasDePublicacao } from "./folhas-de-publicacao";
 import { CartaoDaPagina } from "./pagina-inteira";
 import { PartesDaPagina } from "./partes-da-pagina";
@@ -234,6 +234,7 @@ export function TelaDoEditor({ editor, selecao, aba, largura, aoEscolherParte, a
     produtosFalharam: editor.produtosFalharam,
     recarregarProdutos: editor.recarregarProdutos,
     erros: new Map(editor.erros.map((e) => [e.campo, e.mensagem])),
+    avisos: dadosDosAvisos(resposta, editor.produtos, editor.produtosFalharam),
     aplicar: editor.aplicar,
   };
   const problema = situacao === "conflito" || situacao === "falhou" || situacao === "invalido";

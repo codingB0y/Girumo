@@ -64,15 +64,22 @@ export function freteDasOpcoes(c: ContextoDaPagina, opcoes: readonly { nome: str
   return `<div data-frete-sku="${uma ? valor(aVenda[0]!) : ""}"${nome} hidden>${lista}</div>`;
 }
 
-/** A gaveta, uma por página, no fim do `corpo`. O script a preenche; o frete (M9b) entra em `data-sacola-frete`. */
-export function gavetaDaSacola(c: ContextoDaPagina): string {
+/**
+ * A gaveta, uma por página, no fim do `corpo`. O script a preenche; o frete (M9b) entra em `data-sacola-frete`.
+ *
+ * `titulo`, `nota` e `continuar` (botão que fecha) são textos da loja, para o modelo que os tem; sem eles, a de sempre.
+ */
+export function gavetaDaSacola(c: ContextoDaPagina, o: { titulo?: string; nota?: string; continuar?: string } = {}): string {
   if (c.modo === "previa" || !c.venda) return "";
+  const rodape =
+    (o.continuar ? `<button type="button" class="gs-continuar" data-sacola-fechar>${escapeHtml(o.continuar)}</button>` : "") +
+    (o.nota ? `<p class="gs-nota">${escapeHtml(o.nota)}</p>` : "");
   return (
     `<dialog class="gs" aria-labelledby="gs-titulo" data-girumo-sacola="${escapeHtml(c.venda.sacola)}">` +
-    '<div class="gs-topo"><h2 id="gs-titulo" tabindex="-1">Sua sacola</h2><button type="button" class="gs-fechar" data-sacola-fechar aria-label="Fechar a sacola">&times;</button></div>' +
+    `<div class="gs-topo"><h2 id="gs-titulo" tabindex="-1">${escapeHtml(o.titulo || "Sua sacola")}</h2><button type="button" class="gs-fechar" data-sacola-fechar aria-label="Fechar a sacola">&times;</button></div>` +
     '<p class="gs-aviso" role="status" data-sacola-aviso></p>' +
     '<ul class="gs-itens" data-sacola-itens></ul>' +
     '<div data-sacola-frete hidden></div>' +
-    '<div class="gs-fim" data-sacola-fim></div></dialog>'
+    `<div class="gs-fim" data-sacola-fim></div>${rodape ? `<div class="gs-rodape">${rodape}</div>` : ""}</dialog>`
   );
 }
