@@ -16,6 +16,8 @@ import { modeloDeTeste } from "@/lib/modelos/teste/modelo-de-teste";
  */
 
 (MODELOS_PRONTOS as Record<string, unknown>)["grupo-vip"] = { modelo: modeloDeTeste };
+// O registro daqui é só o modelo de teste: modelo novo no ar não muda estes testes.
+delete (MODELOS_PRONTOS as Record<string, unknown>).quiz;
 
 type Linha = Record<string, unknown>;
 type Chamada = { metodo: string; url: URL; corpo: unknown };
