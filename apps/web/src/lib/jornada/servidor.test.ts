@@ -1,0 +1,534 @@
+import assert from "node:assert/strict";
+import { test, type TestContext } from "node:test";
+
+import { marcaDaLoja, type SiteDaJornada } from "@/lib/stores/jornada-sites";
+import type { CorpoDaIngestao, Identificacao } from "@/lib/stores/jornada-visitas";
+
+import { montarGv } from "./codigo";
+import { chaveDaEtiqueta, comCookies, visitaDoServidor, type DepsDoServidor } from "./servidor";
+
+/** Tudo por parâmetro, sem rede. O módulo lembra de cada loja: cada teste usa uma loja só dele. */
+
+const GENTE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1";
+const AGORA = new Date("2026-12-24T12:00:00.000Z");
+const VISITANTE = "7k3f2".padEnd(26, "a");
+const VISITA = "8m4g3".padEnd(26, "b");
+const GIRUMO = "www.girumo.com.br";
+const DA_LOJA = "loja-exemplo.com.br";
+const nunca = () => new Promise<never>(() => {});
+
+let contador = 0;
+const novaLoja = () => `loja-${++contador}`;
+
+const site = (tenantId: string): SiteDaJornada => ({
+  tenantId,
+  chave: "gs_abcdefghij012345",
+  dominios: [DA_LOJA],
+  checkout: ["seguro.loja-exemplo.com.br"],
+  aviso: { modo: "sem_aviso", versao: 1, texto: null, link: null, sem_visita: false, declarado_em: null, declarado_por: null },
+  telefonesDaLoja: [],
+  janelaDias: 30,
+  funis: [],
+  avisosCalados: {},
+});
+
+function cenario(muda: Partial<DepsDoServidor> = {}) {
+  const passos: string[] = [];
+  const corpos: CorpoDaIngestao[] = [];
+  const pessoas: Identificacao[] = [];
+  const limites: [string, number, number][] = [];
+  const tarefas: (() => Promise<unknown>)[] = [];
+  const deps: DepsDoServidor = {
+    comBanco: () => true,
+    agora: () => AGORA,
+    jornadaLigada: async () => {
+      passos.push("ligada");
+      return true;
+    },
+    lerSite: async (t) => {
+      passos.push("site");
+      return site(t);
+    },
+    enderecosDaLoja: async (s) => {
+      passos.push("enderecos");
+      return { dominios: [...s.dominios, `www.${DA_LOJA}`, "links.loja-exemplo.com.br", GIRUMO], checkout: s.checkout };
+    },
+    limitar: async (id, max, janela) => {
+      limites.push([id, max, janela]);
+      return false;
+    },
+    gravarPacote: async (_t, corpo) => {
+      passos.push("gravar");
+      corpos.push(corpo);
+      return { visitaId: "v1", visitanteId: "g1", pessoaId: null };
+    },
+    identificar: async (_t, i) => {
+      passos.push("identificar");
+      pessoas.push(i);
+      return "p1";
+    },
+    depois: (tarefa) => void tarefas.push(tarefa),
+    ...muda,
+  };
+  const rodar = async () => {
+    for (const tarefa of tarefas.splice(0)) await tarefa();
+  };
+  return { deps, passos, corpos, pessoas, limites, tarefas, rodar };
+}
+
+type Pedido = { host?: string; busca?: string; metodo?: string; cookies?: string; cabecalhos?: Record<string, string> };
+function pedido({ host = GIRUMO, busca = "", metodo = "GET", cookies, cabecalhos }: Pedido = {}): Request {
+  return new Request(`https://${host}/r/vip${busca}`, {
+    method: metodo,
+    headers: { host, "user-agent": GENTE, ...(cookies ? { cookie: cookies } : {}), ...cabecalhos },
+  });
+}
+const alvo = (tenantId: string) => ({ tenantId, superficie: "link", funil: "vip", caminho: "/r/vip" }) as const;
+
+const calado = (t: TestContext) => t.mock.method(console, "error", () => {});
+
+// --- Quem não tem visita ------------------------------------------------------------------------
+
+test("loja desligada: null, e a leitura que cria a linha da loja nunca corre", async () => {
+  const c = cenario({ jornadaLigada: async () => false });
+  assert.equal(await visitaDoServidor(pedido(), alvo(novaLoja()), c.deps), null);
+  assert.deepEqual(c.passos, []);
+  assert.equal(c.tarefas.length, 0);
+});
+
+test("robô, sem user-agent, HEAD, POST, prefetch e sem banco: null sem nem olhar a loja", async () => {
+  const c = cenario();
+  const loja = novaLoja();
+  const recusados = [
+    pedido({ cabecalhos: { "user-agent": "facebookexternalhit/1.1" } }),
+    pedido({ cabecalhos: { "user-agent": "" } }),
+    pedido({ metodo: "HEAD" }),
+    pedido({ metodo: "POST" }),
+    pedido({ cabecalhos: { "sec-purpose": "prefetch;prerender" } }),
+    pedido({ cabecalhos: { purpose: "prefetch" } }),
+  ];
+  for (const req of recusados) assert.equal(await visitaDoServidor(req, alvo(loja), c.deps), null);
+  assert.equal(await visitaDoServidor(pedido(), alvo(loja), { ...c.deps, comBanco: () => false }), null);
+  assert.deepEqual(c.passos, []);
+});
+
+test("soQuemJaVeio: o POST vale para quem já tem a chave, e não cria visitante", async () => {
+  const c = cenario();
+  const loja = novaLoja();
+  const so = { ...alvo(loja), soQuemJaVeio: true };
+  assert.equal(await visitaDoServidor(pedido({ metodo: "POST" }), so, c.deps), null);
+  const m = marcaDaLoja(loja);
+  const visita = await visitaDoServidor(pedido({ metodo: "POST", cookies: `_gj_${m}=${VISITANTE}; _gjv_${m}=${VISITA}.` }), so, c.deps);
+  assert.deepEqual([visita?.visitante, visita?.visita], [VISITANTE, VISITA]);
+  assert.equal(await visitaDoServidor(pedido({ metodo: "HEAD", cookies: `_gj_${m}=${VISITANTE}` }), so, c.deps), null);
+});
+
+test("domínio que não é da loja: null", async () => {
+  const c = cenario();
+  assert.equal(await visitaDoServidor(pedido({ host: "outra-loja.com.br" }), alvo(novaLoja()), c.deps), null);
+});
+
+// --- O prazo ------------------------------------------------------------------------------------
+
+for (const qual of ["jornadaLigada", "lerSite", "enderecosDaLoja"] as const) {
+  test(`${qual} pendurada: null em 150 ms, e quem chega depois nem espera`, async (t) => {
+    calado(t);
+    const c = cenario({ [qual]: nunca });
+    const loja = novaLoja();
+    const inicio = performance.now();
+    assert.equal(await visitaDoServidor(pedido(), alvo(loja), c.deps), null);
+    const primeira = performance.now() - inicio;
+    assert.ok(primeira > 100 && primeira < 400, `${primeira} ms`);
+    const meio = performance.now();
+    assert.equal(await visitaDoServidor(pedido(), alvo(loja), c.deps), null);
+    assert.equal(await chaveDaEtiqueta(loja, c.deps), null);
+    assert.ok(performance.now() - meio < 50);
+  });
+}
+
+test("quem chega no meio da espera divide a leitura e o prazo dela", async (t) => {
+  calado(t);
+  let leituras = 0;
+  const c = cenario({
+    jornadaLigada: () => {
+      leituras++;
+      return nunca();
+    },
+  });
+  const loja = novaLoja();
+  const inicio = performance.now();
+  const primeira = visitaDoServidor(pedido(), alvo(loja), c.deps);
+  await new Promise((r) => setTimeout(r, 80));
+  assert.equal(await visitaDoServidor(pedido(), alvo(loja), c.deps), null);
+  assert.ok(performance.now() - inicio < 220);
+  await primeira;
+  assert.equal(leituras, 1);
+});
+
+test("leitura que só demorou: vale no acesso seguinte; pendurada de vez: tenta de novo em 30 s", async (t) => {
+  calado(t);
+  const lenta = cenario({ jornadaLigada: () => new Promise((ok) => setTimeout(() => ok(true), 200)) });
+  const loja = novaLoja();
+  assert.equal(await visitaDoServidor(pedido(), alvo(loja), lenta.deps), null);
+  await new Promise((r) => setTimeout(r, 100));
+  assert.ok(await visitaDoServidor(pedido(), alvo(loja), cenario().deps));
+
+  let agora = AGORA.getTime();
+  const relogio = () => new Date(agora);
+  const outra = novaLoja();
+  assert.equal(await visitaDoServidor(pedido(), alvo(outra), cenario({ jornadaLigada: nunca, agora: relogio }).deps), null);
+  agora += 30_001;
+  assert.ok(await visitaDoServidor(pedido(), alvo(outra), cenario({ agora: relogio }).deps));
+});
+
+test("leitura que falha: null, lembrada por 30 s, e o log só diz a loja", async (t) => {
+  const erro = calado(t);
+  let agora = AGORA.getTime();
+  let leituras = 0;
+  let fora = true;
+  const c = cenario({
+    agora: () => new Date(agora),
+    jornadaLigada: async () => {
+      leituras++;
+      if (fora) throw new Error("segredo do banco");
+      return true;
+    },
+  });
+  const loja = novaLoja();
+  assert.equal(await visitaDoServidor(pedido(), alvo(loja), c.deps), null);
+  fora = false;
+  agora += 29_000;
+  assert.equal(await visitaDoServidor(pedido(), alvo(loja), c.deps), null);
+  assert.equal(leituras, 1);
+  agora += 2_000;
+  assert.ok(await visitaDoServidor(pedido(), alvo(loja), c.deps));
+  assert.equal(leituras, 2);
+  const log = erro.mock.calls.flatMap((x) => x.arguments).join(" ");
+  assert.match(log, new RegExp(loja));
+  assert.doesNotMatch(log, /segredo/);
+});
+
+test("a configuração da loja é lida uma vez a cada 5 min; a liberação é conferida sempre", async () => {
+  let agora = AGORA.getTime();
+  let ligada = true;
+  const c = cenario({ agora: () => new Date(agora), jornadaLigada: async () => ligada });
+  const loja = novaLoja();
+  await visitaDoServidor(pedido(), alvo(loja), c.deps);
+  await visitaDoServidor(pedido(), alvo(loja), c.deps);
+  assert.deepEqual(c.passos, ["site", "enderecos"]);
+  agora += 5 * 60_000 + 1;
+  await visitaDoServidor(pedido(), alvo(loja), c.deps);
+  assert.deepEqual(c.passos, ["site", "enderecos", "site", "enderecos"]);
+  ligada = false;
+  assert.equal(await visitaDoServidor(pedido(), alvo(loja), c.deps), null);
+});
+
+test("chaveDaEtiqueta: só de loja ligada, e sem banco não há", async () => {
+  const c = cenario();
+  assert.equal(await chaveDaEtiqueta(novaLoja(), c.deps), "gs_abcdefghij012345");
+  assert.equal(await chaveDaEtiqueta(novaLoja(), { ...c.deps, comBanco: () => false }), null);
+  assert.equal(await chaveDaEtiqueta(novaLoja(), cenario({ jornadaLigada: async () => false }).deps), null);
+});
+
+// --- Cookies ------------------------------------------------------------------------------------
+
+test("no host da Girumo os dois cookies levam a marca da loja, sem Domain e sem HttpOnly", async () => {
+  const loja = novaLoja();
+  const m = marcaDaLoja(loja);
+  const visita = await visitaDoServidor(pedido(), alvo(loja), cenario().deps);
+  assert.ok(visita);
+  assert.match(visita.visitante, /^[0-9a-hjkmnp-tv-z]{26}$/);
+  assert.equal(visita.loja, m);
+  assert.deepEqual(visita.cookies, [
+    `_gj_${m}=${visita.visitante}; Path=/; Max-Age=34560000; SameSite=Lax; Secure`,
+    `_gjv_${m}=${visita.visita}.; Path=/; Max-Age=1800; SameSite=Lax; Secure`,
+  ]);
+});
+
+test("no domínio da loja o nome é simples e vale para todos os endereços dela", async () => {
+  const visita = await visitaDoServidor(pedido({ host: "links.loja-exemplo.com.br" }), alvo(novaLoja()), cenario().deps);
+  assert.deepEqual(visita?.cookies, [
+    `_gj=${visita?.visitante}; Path=/; Max-Age=34560000; Domain=${DA_LOJA}; SameSite=Lax; Secure`,
+    `_gjv=${visita?.visita}.; Path=/; Max-Age=1800; Domain=${DA_LOJA}; SameSite=Lax; Secure`,
+  ]);
+});
+
+test("o cookie de uma loja não vale na outra", async () => {
+  const a = marcaDaLoja(novaLoja());
+  const visita = await visitaDoServidor(pedido({ cookies: `_gj_${a}=${VISITANTE}; _gjv_${a}=${VISITA}.; _gj=${VISITANTE}` }), alvo(novaLoja()), cenario().deps);
+  assert.ok(visita);
+  assert.notEqual(visita.visitante, VISITANTE);
+  assert.notEqual(visita.visita, VISITA);
+});
+
+test("cookie estragado não volta para o navegador", async () => {
+  const loja = novaLoja();
+  const m = marcaDaLoja(loja);
+  const visita = await visitaDoServidor(pedido({ cookies: `_gj_${m}=torto; _gjv_${m}=${VISITA}.x%3B%20Domain%3Dgirumo.com.br` }), alvo(loja), cenario().deps);
+  assert.ok(visita);
+  assert.notEqual(visita.visitante, "torto");
+  assert.match(visita.cookies[1], new RegExp(`^_gjv_${m}=${VISITA}\\.; Path`));
+});
+
+test("comCookies: sem visita é a mesma resposta; com visita, os dois entram depois dos que já havia", async () => {
+  const res = new Response(null, { status: 302, headers: { location: "https://chat.whatsapp.com/A", "set-cookie": "grupo=1" } });
+  assert.equal(comCookies(res, null), res);
+  const visita = await visitaDoServidor(pedido(), alvo(novaLoja()), cenario().deps);
+  assert.ok(visita);
+  const nova = comCookies(res, visita);
+  assert.deepEqual([nova.status, nova.headers.get("location")], [302, "https://chat.whatsapp.com/A"]);
+  assert.deepEqual(nova.headers.getSetCookie(), ["grupo=1", ...visita.cookies]);
+  // `Response.redirect` nasce com os cabeçalhos trancados.
+  assert.equal(comCookies(Response.redirect("https://girumo.com.br/p/x", 302), visita).headers.getSetCookie().length, 2);
+});
+
+// --- A mesma visita, ou outra -------------------------------------------------------------------
+
+test("gv válido continua o visitante e a visita, sem entrada", async () => {
+  const loja = novaLoja();
+  const c = cenario();
+  const gv = montarGv(VISITANTE, VISITA, marcaDaLoja(loja), AGORA);
+  const visita = await visitaDoServidor(pedido({ host: "links.loja-exemplo.com.br", busca: `?gv=${gv}&utm_source=ig` }), alvo(loja), c.deps);
+  assert.deepEqual([visita?.visitante, visita?.visita], [VISITANTE, VISITA]);
+  visita?.registrar([{ tipo: "pagina" }]);
+  await c.rodar();
+  assert.equal(c.corpos[0].entry, null);
+});
+
+test("gv vencido, torto ou de outra loja não vale", async () => {
+  const loja = novaLoja();
+  const m = marcaDaLoja(loja);
+  const tortos = [
+    montarGv(VISITANTE, VISITA, m, new Date(AGORA.getTime() - 4 * 60_000)),
+    montarGv(VISITANTE, VISITA, marcaDaLoja(novaLoja()), AGORA),
+    `${montarGv(VISITANTE, VISITA, m, AGORA)}.x`,
+    "promo",
+  ];
+  for (const gv of tortos) {
+    const visita = await visitaDoServidor(pedido({ busca: `?gv=${gv}` }), alvo(loja), cenario().deps);
+    assert.ok(visita && visita.visitante !== VISITANTE && visita.visita !== VISITA, gv);
+  }
+});
+
+/** Abre a visita e devolve os cookies como o navegador os manda de volta. */
+async function abrir(loja: string, busca: string, c = cenario()) {
+  const visita = await visitaDoServidor(pedido({ busca }), alvo(loja), c.deps);
+  assert.ok(visita);
+  return { visita, cookies: visita.cookies.map((x) => x.split(";", 1)[0]).join("; ") };
+}
+
+test("da bio para o link, com UTM no botão: a mesma visita, e só quem abriu manda a entrada", async () => {
+  const loja = novaLoja();
+  const { visita: bio, cookies } = await abrir(loja, "?utm_source=ig&utm_campaign=natal");
+  const c = cenario();
+  const link = await visitaDoServidor(
+    pedido({ busca: "?utm_source=bio&utm_campaign=botao", cookies, cabecalhos: { referer: `https://${GIRUMO}/bio/exemplo` } }),
+    alvo(loja),
+    c.deps,
+  );
+  assert.deepEqual([link?.visitante, link?.visita], [bio.visitante, bio.visita]);
+  assert.deepEqual(link?.cookies, bio.cookies);
+  link?.registrar([{ tipo: "pagina" }]);
+  await c.rodar();
+  assert.equal(c.corpos[0].entry, null);
+});
+
+test("clique em anúncio de outra campanha: outra visita, o mesmo visitante", async () => {
+  const loja = novaLoja();
+  const { visita: antes, cookies } = await abrir(loja, "?utm_source=ig&utm_campaign=natal");
+  const mesma = await visitaDoServidor(pedido({ busca: "?utm_source=ig&utm_campaign=natal", cookies }), alvo(loja), cenario().deps);
+  assert.equal(mesma?.visita, antes.visita);
+  const outra = await visitaDoServidor(pedido({ busca: "?utm_source=fb&utm_campaign=verao&fbclid=abc", cookies }), alvo(loja), cenario().deps);
+  assert.equal(outra?.visitante, antes.visitante);
+  assert.notEqual(outra?.visita, antes.visita);
+});
+
+// --- O que é gravado ----------------------------------------------------------------------------
+
+test("chegada de anúncio: o corpo inteiro", async () => {
+  const loja = novaLoja();
+  const c = cenario();
+  const visita = await visitaDoServidor(
+    pedido({
+      busca: "?utm_source=fb&utm_medium=paid&utm_campaign=Natal&utm_term=Publico&utm_content=Video|120210000000000001&fbclid=CLIQUE&ig=abcdefghijkl",
+      cookies: "_fbp=fb.1.1700000000000.123; _fbc=fb.1.1700000000000.CLIQUE",
+      cabecalhos: {
+        referer: "https://l.facebook.com/l.php",
+        "x-forwarded-for": "203.0.113.7",
+        "x-vercel-ip-city": "S%C3%A3o%20Paulo",
+        "x-vercel-ip-country-region": "SP",
+      },
+    }),
+    alvo(loja),
+    c.deps,
+  );
+  assert.ok(visita);
+  visita.registrar([{ tipo: "grupo", rotulo: "Moda Kids 2", produto: "Vestido", valor: 10 }]);
+  assert.equal(c.corpos.length, 0, "nada antes da resposta");
+  await c.rodar();
+
+  const [corpo] = c.corpos;
+  assert.match(corpo.events[0].event_key, /^[A-Za-z0-9_-]{16}$/);
+  assert.deepEqual(corpo, {
+    visitor_key: visita.visitante,
+    visit_key: visita.visita,
+    at: AGORA.toISOString(),
+    device: "celular",
+    consent: "sem_resposta",
+    consent_version: null,
+    origin: "servidor",
+    surface: "link",
+    entry: {
+      landing_host: GIRUMO,
+      landing_path: "/r/vip",
+      referrer_host: "l.facebook.com",
+      utm_source: "fb",
+      utm_medium: "paid",
+      utm_campaign: "Natal",
+      utm_term: "Publico",
+      utm_content: "Video|120210000000000001",
+      channel: "Facebook",
+      kind: "pago",
+      campaign: "Natal",
+      adset: "Publico",
+      ad: "Video",
+      ad_id: "120210000000000001",
+      keyword: null,
+      fbclid: "CLIQUE",
+      gclid: null,
+      gbraid: null,
+      wbraid: null,
+      ttclid: null,
+      fbc: "fb.1.1700000000000.CLIQUE",
+      fbp: "fb.1.1700000000000.123",
+    },
+    city: "São Paulo",
+    region: "SP",
+    events: [
+      {
+        event_key: corpo.events[0].event_key,
+        kind: "grupo",
+        at: AGORA.toISOString(),
+        host: GIRUMO,
+        path: "/r/vip",
+        label: "Moda Kids 2",
+        product: "Vestido",
+        value: 10,
+      },
+    ],
+    pages: [{ host: GIRUMO, path: "/r/vip", funnel: "vip", source: "auto" }],
+  } satisfies CorpoDaIngestao);
+});
+
+test("outro host da Girumo grava o endereço público; no da loja, o dela", async () => {
+  for (const [host, gravado] of [["app.girumo.com.br", GIRUMO], ["links.loja-exemplo.com.br", "links.loja-exemplo.com.br"]]) {
+    const c = cenario();
+    (await visitaDoServidor(pedido({ host }), alvo(novaLoja()), c.deps))?.registrar([{ tipo: "pagina" }]);
+    await c.rodar();
+    assert.deepEqual([c.corpos[0].events[0].host, c.corpos[0].pages[0].host, c.corpos[0].entry?.landing_host], [gravado, gravado, gravado]);
+  }
+});
+
+test("resposta ao aviso: a do cookie desta loja; Sec-GPC vale sobre tudo", async () => {
+  const casos = [
+    { cookie: "1.3", gpc: false, esperado: ["pode", 3] },
+    { cookie: "2.4", gpc: false, esperado: ["so_medir", 4] },
+    { cookie: "1.3", gpc: true, esperado: ["so_medir", null] },
+    { cookie: "", gpc: true, esperado: ["so_medir", null] },
+  ];
+  for (const { cookie, gpc, esperado } of casos) {
+    const loja = novaLoja();
+    const c = cenario();
+    const cookies = cookie ? `_gjc_${marcaDaLoja(loja)}=${cookie}` : undefined;
+    (await visitaDoServidor(pedido({ cookies, cabecalhos: gpc ? { "sec-gpc": "1" } : {} }), alvo(loja), c.deps))?.registrar([{ tipo: "pagina" }]);
+    await c.rodar();
+    assert.deepEqual([c.corpos[0].consent, c.corpos[0].consent_version], esperado);
+  }
+});
+
+test("rótulo com telefone, e-mail ou id antigo de grupo sai sem eles, mesmo no corte dos 120", async () => {
+  const c = cenario();
+  const visita = await visitaDoServidor(pedido(), alvo(novaLoja()), c.deps);
+  visita?.registrar([
+    { tipo: "clique", rotulo: "Fale com a gente: (11) 90000-0000" },
+    { tipo: "clique", rotulo: "oi@loja-exemplo.com.br" },
+    { tipo: "grupo", rotulo: "5511900000000-1600000000@g.us" },
+    { tipo: "clique", rotulo: `${"a".repeat(110)} 5511900000000`, produto: "p".repeat(200) },
+  ]);
+  await c.rodar();
+  assert.deepEqual(c.corpos[0].events.map((e) => e.label), ["Fale com a gente: :id", ":id", ":id", `${"a".repeat(110)} :id`]);
+  assert.equal(c.corpos[0].events[3].product?.length, 80);
+});
+
+test("tetos do coletor, com os mesmos ids: por pessoa e depois por loja; estourou, não grava nem identifica", async () => {
+  const loja = novaLoja();
+  const c = cenario();
+  (await visitaDoServidor(pedido({ cabecalhos: { "x-forwarded-for": "203.0.113.7" } }), alvo(loja), c.deps))?.registrar([{ tipo: "pagina" }]);
+  await c.rodar();
+  assert.match(c.limites[0][0], new RegExp(`^jornada-ip:${loja}:[0-9a-f]{32}$`));
+  assert.deepEqual([c.limites[0].slice(1), c.limites[1]], [[60, 60_000], [`jornada:${loja}`, 3_000, 60_000]]);
+
+  for (const prefixo of ["jornada-ip:", "jornada:"]) {
+    const cheio = cenario({ limitar: async (id) => id.startsWith(prefixo) });
+    let perguntou = false;
+    (await visitaDoServidor(pedido(), alvo(loja), cheio.deps))?.registrar([{ tipo: "pagina" }], async () => {
+      perguntou = true;
+      return null;
+    });
+    await cheio.rodar();
+    assert.deepEqual([cheio.corpos.length, perguntou], [0, false]);
+  }
+});
+
+test("quem: corre depois da gravação e identifica; sem resposta, não", async () => {
+  const c = cenario();
+  const visita = await visitaDoServidor(pedido(), alvo(novaLoja()), c.deps);
+  assert.ok(visita);
+  c.passos.length = 0;
+  const chaves = [{ tipo: "instagram" as const, valor: "u1" }];
+  visita.registrar([{ tipo: "pagina" }], async () => {
+    c.passos.push("quem");
+    return { chaves, via: "instagram" };
+  });
+  await c.rodar();
+  assert.deepEqual(c.passos, ["gravar", "quem", "identificar"]);
+  assert.deepEqual(c.pessoas, [{ visitante: visita.visitante, visita: visita.visita, chaves, via: "instagram", leadId: null, quando: AGORA }]);
+
+  visita.registrar([{ tipo: "pagina" }], async () => null);
+  visita.registrar([{ tipo: "pagina" }], async () => ({ chaves: [], via: "instagram" }));
+  await c.rodar();
+  assert.equal(c.pessoas.length, 1);
+});
+
+test("visita que o banco diz ser de outro visitante: não identifica", async () => {
+  const c = cenario({ gravarPacote: async () => ({ visitaId: null, visitanteId: null, pessoaId: null }) });
+  const visita = await visitaDoServidor(pedido(), alvo(novaLoja()), c.deps);
+  visita?.registrar([{ tipo: "pagina" }], async () => ({ chaves: [{ tipo: "instagram", valor: "u1" }], via: "instagram" }));
+  await c.rodar();
+  assert.equal(c.pessoas.length, 0);
+});
+
+test("toda falha depois da resposta é engolida, e o log não leva a chave", async (t) => {
+  const erro = calado(t);
+  const quem = async () => ({ chaves: [{ tipo: "instagram" as const, valor: "u1" }], via: "instagram" as const });
+  const estoura = (chave: string) => {
+    throw new Error(`falhou com ${chave}`);
+  };
+  const loja = novaLoja();
+  const cenarios = [
+    cenario({ limitar: async (id) => estoura(id) }),
+    cenario({ gravarPacote: async (_t, corpo) => estoura(corpo.visitor_key) }),
+    cenario({ identificar: async (_t, i) => estoura(`${i.visitante} ${i.chaves[0].valor}`) }),
+    cenario({ depois: () => estoura("fora do pedido") }),
+  ];
+  for (const c of cenarios) {
+    const visita = await visitaDoServidor(pedido(), alvo(loja), c.deps);
+    assert.ok(visita);
+    const antes = erro.mock.calls.length;
+    visita.registrar([{ tipo: "pagina" }], quem);
+    await c.rodar();
+    assert.equal(erro.mock.calls.length, antes + 1);
+    const log = String(erro.mock.calls[antes].arguments.join(" "));
+    assert.ok(log.includes(loja) && !log.includes(visita.visitante) && !log.includes("falhou com"), log);
+  }
+});

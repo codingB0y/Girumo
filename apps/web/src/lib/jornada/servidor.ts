@@ -1,0 +1,328 @@
+import "server-only";
+
+import { randomBytes } from "node:crypto";
+
+import { after } from "next/server";
+
+import { getPublicSiteUrl } from "@/lib/brand";
+import { lerCookie } from "@/lib/chat/widget/origem";
+import { hostnameFromHostHeader, isFirstPartyHost } from "@/lib/custom-domains/host";
+import { isBotUserAgent } from "@/lib/pages/analytics";
+import { checkRateLimit } from "@/lib/security/rate-limit";
+import { enderecosDaLoja, jornadaLigada, lerSite, marcaDaLoja, type EnderecosDaLoja } from "@/lib/stores/jornada-sites";
+import type { CorpoDaIngestao, Identificacao, VisitaGravada } from "@/lib/stores/jornada-visitas";
+import { USE_SUPABASE } from "@/lib/stores/use-supabase";
+
+import { caminhoLimpo } from "./caminho";
+import { lerGv, novaChave } from "./codigo";
+import { dominioDoCookie, lerChave, lerResposta, sufixoDaLoja, type Armario } from "./medidor/chave";
+import { aparelho, comCookiesDaMeta } from "./medidor/fila";
+import { textoLimpo } from "./medidor/links";
+import { chegar } from "./medidor/visita";
+import type { Aparelho, ChaveDePessoa, Consentimento, FunilPronto, Superficie, TipoDeEvento, ViaDaLigacao } from "./tipos";
+
+/**
+ * A visita nas páginas que a própria Girumo serve (bio, `/r/`, `/c/`): o servidor põe os mesmos cookies e grava o mesmo
+ * corpo que a etiqueta (índice, "Superfícies da Girumo (J5)"). Nada daqui segura nem derruba a página: a loja tem
+ * 150 ms para ser lida, a gravação corre em `after()`, e falhou qualquer coisa a resposta sai como sem Jornada.
+ */
+
+const DEPS = {
+  comBanco: (): boolean => USE_SUPABASE,
+  agora: (): Date => new Date(),
+  jornadaLigada,
+  lerSite,
+  enderecosDaLoja,
+  /** `true` = bloqueado. */
+  limitar: (id: string, max: number, janelaMs: number): Promise<boolean> => checkRateLimit(id, max, janelaMs),
+  // Só depois da resposta: não pesam em quem abre a página.
+  gravarPacote: async (tenantId: string, corpo: CorpoDaIngestao): Promise<VisitaGravada> =>
+    (await import("@/lib/stores/jornada-visitas")).gravarPacote(tenantId, corpo),
+  identificar: async (tenantId: string, i: Identificacao): Promise<string | null> =>
+    (await import("@/lib/stores/jornada-visitas")).identificar(tenantId, i),
+  /** Roda depois da resposta. */
+  depois: (tarefa: () => Promise<unknown>): void => after(tarefa),
+};
+export type DepsDoServidor = typeof DEPS;
+
+const PRAZO_MS = 150;
+/** Loja cuja leitura falhou ou não voltou vale desligada por este tempo. */
+const DESCANSO_MS = 30_000;
+const CACHE_MS = 5 * 60_000;
+const MAX_ENTRADAS = 1000;
+const MINUTO = 60_000;
+const CHAVE_S = 400 * 24 * 3600;
+const VISITA_S = 30 * 60;
+const ROTULO_MAX = 120;
+const PRODUTO_MAX = 80;
+
+const APARELHOS: Record<ReturnType<typeof aparelho>, Aparelho> = { c: "celular", p: "computador", t: "tablet" };
+
+export type EventoDoServidor = { tipo: TipoDeEvento; rotulo?: string | null; produto?: string | null; valor?: number | null };
+/** De quem é o visitante, e por onde se soube. */
+export type DonoDaVisita = { chaves: ChaveDePessoa[]; via: ViaDaLigacao };
+export type VisitaDoServidor = {
+  visitante: string;
+  visita: string;
+  /** Prontos para `set-cookie` (ver `comCookies`). */
+  cookies: string[];
+  enderecos: EnderecosDaLoja;
+  /** `marcaDaLoja`. */
+  loja: string;
+  /** Em `after()`. `quem` corre depois da gravação; se ela não aconteceu, não corre. */
+  registrar(eventos: EventoDoServidor[], quem?: () => Promise<DonoDaVisita | null>): void;
+};
+export type PedidoDeVisita = {
+  tenantId: string;
+  superficie: Superficie;
+  funil: FunilPronto | null;
+  /** O da página, sem query. */
+  caminho: string;
+  /** Aceita `POST` (o aviso do toque) e nunca cria visitante. */
+  soQuemJaVeio?: boolean;
+};
+
+/** Texto fixo e a loja: mensagem de erro pode trazer a chave do visitante. */
+function avisar(tenantId: string, texto: string): void {
+  console.error(`[jornada] servidor ${tenantId}: ${texto}`);
+}
+
+// --- A loja, dentro do prazo --------------------------------------------------------------------
+
+type Contexto = { etiqueta: string; enderecos: EnderecosDaLoja };
+/** Site e endereços juntos: com um site velho, `enderecosDaLoja` guardaria endereço velho para o coletor também. */
+const contextos = new Map<string, { ate: number; valor: Contexto }>();
+/** A leitura que ainda não voltou, ou que falhou: até `ate`, é esta a resposta da loja. */
+const pendentes = new Map<string, { ate: number; resposta: Promise<Contexto | null> }>();
+
+function guardar<V>(mapa: Map<string, V>, chave: string, valor: V): void {
+  if (!mapa.has(chave) && mapa.size >= MAX_ENTRADAS) mapa.delete(mapa.keys().next().value as string);
+  mapa.set(chave, valor);
+}
+
+async function lerContexto(tenantId: string, deps: DepsDoServidor): Promise<Contexto | null> {
+  // Antes de tudo: `lerSite` cria a linha, e loja desligada não ganha uma.
+  if (!(await deps.jornadaLigada(tenantId))) return null;
+  const guardado = contextos.get(tenantId);
+  if (guardado && guardado.ate > deps.agora().getTime()) return guardado.valor;
+  const site = await deps.lerSite(tenantId);
+  const valor = { etiqueta: site.chave, enderecos: await deps.enderecosDaLoja(site) };
+  guardar(contextos, tenantId, { ate: deps.agora().getTime() + CACHE_MS, valor });
+  return valor;
+}
+
+/** `null` = desligada, ou não deu para saber no prazo. O prazo é da leitura: quem chega no meio espera só o resto. */
+function contextoDaLoja(tenantId: string, deps: DepsDoServidor): Promise<Contexto | null> {
+  const agora = deps.agora().getTime();
+  const pendente = pendentes.get(tenantId);
+  if (pendente && pendente.ate > agora) return pendente.resposta;
+  const leitura = lerContexto(tenantId, deps);
+  const esta = {
+    ate: agora + DESCANSO_MS,
+    resposta: new Promise<Contexto | null>((responder) => {
+      const prazo = setTimeout(() => {
+        avisar(tenantId, "loja não lida no prazo");
+        responder(null);
+      }, PRAZO_MS);
+      leitura.then(
+        (contexto) => {
+          clearTimeout(prazo);
+          if (pendentes.get(tenantId) === esta) pendentes.delete(tenantId);
+          responder(contexto);
+        },
+        () => {
+          clearTimeout(prazo);
+          esta.ate = deps.agora().getTime() + DESCANSO_MS;
+          avisar(tenantId, "loja não lida");
+          responder(null);
+        },
+      );
+    }),
+  };
+  guardar(pendentes, tenantId, esta);
+  return esta.resposta;
+}
+
+/** A chave `gs_…` da etiqueta, só de loja ligada. Nunca lança; o mesmo prazo da visita. */
+export async function chaveDaEtiqueta(tenantId: string, deps: DepsDoServidor = DEPS): Promise<string | null> {
+  return deps.comBanco() ? ((await contextoDaLoja(tenantId, deps))?.etiqueta ?? null) : null;
+}
+
+// --- A visita -----------------------------------------------------------------------------------
+
+/** A regra de `ehVisita` da bio, mais o `POST` do toque. */
+function deGente(req: Request, aceitaPost: boolean): boolean {
+  if (req.method !== "GET" && !(aceitaPost && req.method === "POST")) return false;
+  if (/prefetch/i.test(`${req.headers.get("sec-purpose") ?? ""} ${req.headers.get("purpose") ?? ""}`)) return false;
+  return !isBotUserAgent(req.headers.get("user-agent"));
+}
+
+/** Os cookies do pedido como a etiqueta os lê; gravar é com a resposta. */
+function armarioDoPedido(cookies: string, sufixo: string): Armario {
+  return {
+    ler: () => null,
+    gravar: () => {},
+    lerCookie: (nome) => lerCookie(cookies, `_gj${nome}${sufixo}`),
+    gravarCookie: () => {},
+  };
+}
+
+/** O endereço que fica gravado, e onde os cookies valem. `null` = host que não é desta loja. */
+function enderecoDaVisita(req: Request, loja: string, { dominios }: EnderecosDaLoja) {
+  const host = hostnameFromHostHeader(req.headers.get("host"));
+  if (isFirstPartyHost(host)) return { host: new URL(getPublicSiteUrl()).hostname, sufixo: sufixoDaLoja(host, true, loja), dominio: null };
+  return dominios.includes(host) ? { host, sufixo: "", dominio: dominioDoCookie(host, dominios) } : null;
+}
+
+/** Sem HttpOnly: a etiqueta, na página seguinte, lê os dois. */
+function cookie(nome: string, valor: string, segundos: number, dominio: string | null): string {
+  return `${nome}=${valor}; Path=/; Max-Age=${segundos}; ${dominio ? `Domain=${dominio}; ` : ""}SameSite=Lax; Secure`;
+}
+
+/** "Não me rastreie" do navegador vale sobre a resposta guardada. */
+function consentimentoDe(armario: Armario, gpc: boolean): { consent: Consentimento; consent_version: number | null } {
+  if (gpc) return { consent: "so_medir", consent_version: null };
+  const r = lerResposta(armario);
+  return r ? { consent: r.c === 1 ? "pode" : "so_medir", consent_version: r.cv } : { consent: "sem_resposta", consent_version: null };
+}
+
+function montarVisita(req: Request, o: PedidoDeVisita, enderecos: EnderecosDaLoja, deps: DepsDoServidor): VisitaDoServidor | null {
+  const { tenantId } = o;
+  const loja = marcaDaLoja(tenantId);
+  const onde = enderecoDaVisita(req, loja, enderecos);
+  if (!onde) return null;
+  const { sufixo } = onde;
+  const cookies = req.headers.get("cookie") ?? "";
+  const armario = armarioDoPedido(cookies, sufixo);
+  const conhecido = lerChave(armario);
+  if (o.soQuemJaVeio && !conhecido) return null;
+
+  const agora = deps.agora();
+  const { search, searchParams } = new URL(req.url);
+  const href = `https://${onde.host}${o.caminho}${search}`;
+  const pagina = caminhoLimpo(href);
+  if (!pagina) return null;
+  let abriu = false;
+  const v = chegar({
+    armario,
+    href,
+    referrer: req.headers.get("referer") ?? "",
+    superficie: o.superficie,
+    recarga: false,
+    hosts: [...enderecos.dominios, ...enderecos.checkout],
+    gv: lerGv(searchParams.get("gv") ?? "", loja, agora),
+    g: conhecido ?? novaChave(randomBytes),
+    agora: agora.getTime(),
+    nova: () => {
+      abriu = true;
+      return novaChave(randomBytes);
+    },
+  });
+  // Veio do cookie, que qualquer um escreve, e volta num cabeçalho.
+  const marca = /^[0-9a-f]{8}$/.test(v.marca) ? v.marca : "";
+
+  // Só de quem abriu: o banco guarda a primeira entrada, e um "direto" daqui tomaria o lugar da verdadeira.
+  const entrada = abriu && v.o ? comCookiesDaMeta(v.o, cookies).entrada : null;
+  const ua = req.headers.get("user-agent") ?? "";
+  const doVisitante = { device: APARELHOS[aparelho(ua, 0)], ...consentimentoDe(armario, req.headers.get("sec-gpc") === "1") };
+  // O que `doPedido` lê: depois da resposta o pedido já não é nosso.
+  const rede = new Headers();
+  for (const nome of ["x-forwarded-for", "x-vercel-ip-city", "x-vercel-ip-country-region"]) {
+    const valor = req.headers.get(nome);
+    if (valor) rede.set(nome, valor);
+  }
+
+  const gravar = async (eventos: EventoDoServidor[]): Promise<boolean> => {
+    const { doPedido, entradaDaLoja, semContato } = await import("./coletor");
+    const de = doPedido(new Request("https://girumo.invalid/", { headers: rede }));
+    // Os tetos do coletor, na mesma conta: por pessoa antes do da loja.
+    if (await deps.limitar(`jornada-ip:${tenantId}:${de.ip}`, 60, MINUTO)) return false;
+    if (await deps.limitar(`jornada:${tenantId}`, 3_000, MINUTO)) return false;
+    const at = agora.toISOString();
+    // Limpa antes de cortar: telefone partido no corte não seria reconhecido.
+    const rotulo = (t: string) => textoLimpo(semContato(textoLimpo(t, 1000)), ROTULO_MAX);
+    const gravada = await deps.gravarPacote(tenantId, {
+      visitor_key: v.g,
+      visit_key: v.chave,
+      at,
+      ...doVisitante,
+      origin: "servidor",
+      surface: o.superficie,
+      entry: entrada && entradaDaLoja(entrada, enderecos),
+      city: de.cidade,
+      region: de.estado,
+      events: eventos.map((e) => ({
+        event_key: randomBytes(12).toString("base64url"),
+        kind: e.tipo,
+        at,
+        host: pagina.host,
+        path: pagina.caminho,
+        label: e.rotulo ? rotulo(e.rotulo) || null : null,
+        product: e.produto ? textoLimpo(e.produto, PRODUTO_MAX) || null : null,
+        value: e.valor ?? null,
+      })),
+      pages: [{ host: pagina.host, path: pagina.caminho, funnel: o.funil, source: "auto" }],
+    });
+    // Nulo: a visita é de outro visitante (cookie forjado), e ninguém é ligado a ela.
+    return gravada.visitaId !== null;
+  };
+
+  return {
+    visitante: v.g,
+    visita: v.chave,
+    cookies: [
+      cookie(`_gj${sufixo}`, v.g, CHAVE_S, onde.dominio),
+      cookie(`_gjv${sufixo}`, `${v.chave}.${marca}`, VISITA_S, onde.dominio),
+    ],
+    enderecos,
+    loja,
+    registrar(eventos, quem) {
+      try {
+        deps.depois(async () => {
+          try {
+            if (!(await gravar(eventos))) return;
+            const dono = await quem?.();
+            if (!dono || dono.chaves.length === 0) return;
+            await deps.identificar(tenantId, {
+              visitante: v.g,
+              visita: v.chave,
+              chaves: dono.chaves,
+              via: dono.via,
+              leadId: null,
+              quando: agora,
+            });
+          } catch {
+            avisar(tenantId, "visita não gravada");
+          }
+        });
+      } catch {
+        avisar(tenantId, "visita não agendada");
+      }
+    },
+  };
+}
+
+/**
+ * A visita de quem abriu esta página: a do `?gv=`, a dos cookies, ou uma nova. `null` = loja desligada, robô, `HEAD`,
+ * prefetch, host que não é da loja, ou loja que não respondeu no prazo. Nunca lança: chame sem `await`, junto com as
+ * leituras da rota.
+ */
+export async function visitaDoServidor(req: Request, o: PedidoDeVisita, deps: DepsDoServidor = DEPS): Promise<VisitaDoServidor | null> {
+  try {
+    if (!deps.comBanco() || !deGente(req, o.soQuemJaVeio === true)) return null;
+    const contexto = await contextoDaLoja(o.tenantId, deps);
+    return contexto && montarVisita(req, o, contexto.enderecos, deps);
+  } catch {
+    avisar(o.tenantId, "visita não aberta");
+    return null;
+  }
+}
+
+/** A resposta com os cookies da visita depois dos que ela já tem. Sem visita, a mesma resposta. */
+export function comCookies(res: Response, visita: VisitaDoServidor | null): Response {
+  if (!visita) return res;
+  // Cópia: os cabeçalhos de `Response.redirect` são trancados.
+  const headers = new Headers(res.headers);
+  for (const c of visita.cookies) headers.append("set-cookie", c);
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
