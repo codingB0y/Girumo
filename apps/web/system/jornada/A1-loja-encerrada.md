@@ -8,3 +8,9 @@ deixava a Jornada ligada: a loja seguia sendo lida e podia mandar contatos de cl
 (a falha vai para o console com o id da loja).
 
 Reativar a loja **não** religa a Jornada: o admin liga de novo, como o WhatsApp.
+
+## Limite
+
+Chat, links, páginas e Bling continuam no ar para a loja encerrada. Sem a Jornada, o envio deles é o caminho antigo, que
+não confere a resposta ao aviso de cookies nem o pedido de esquecimento (`podeMandar`, `conversoes/troca.ts`). O
+interruptor do admin já se comporta assim.

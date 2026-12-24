@@ -20,9 +20,10 @@ import { desligarMeta } from "@/lib/jornada/gasto/meta-desligar";
  * apaga o login, não suspende) e a loja fica inteira, como estava. Repetir é
  * seguro — assinatura já cancelada é pulada, agendamento apagado não volta.
  *
- * Desliga a Jornada (a loja encerrada não é mais lida nem manda contatos ao Google ou à Meta), a conexão de anúncios
+ * Desliga a Jornada (a loja encerrada deixa de ser lida por ela), a conexão de anúncios
  * da Meta e os números da API oficial do WhatsApp (custo). Reativar a loja não religa nada: o admin liga de novo.
- * Não desconecta o número na Evolution nem apaga os dados da loja.
+ * Não desconecta o número na Evolution nem apaga os dados da loja. Chat, links e Bling seguem no ar, e sem a Jornada
+ * o que eles mandam à Meta e ao Google não confere a resposta ao aviso (`podeMandar`).
  *
  * `stripe` é uma fábrica (`getStripe`) para a loja que nunca assinou não exigir
  * `STRIPE_SECRET_KEY` — em dev sem a chave, `getStripe()` lança.
