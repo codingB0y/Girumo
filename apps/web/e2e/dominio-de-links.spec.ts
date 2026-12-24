@@ -42,7 +42,6 @@ function estavel(t: string): string {
     .replace(/nonce-[A-Za-z0-9+/]{16,}={0,2}/g, "nonce-N")
     .replace(/nonce="[A-Za-z0-9+/]{16,}={0,2}"/g, 'nonce="N"')
     .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, "UUID")
-    .replace(/\/_next\/static\/[^>]+/g, "/_next/static/A")
     .replace(/\bgr_[0-9a-f]{32}/g, "gr_C")
     .replace(/gs_[a-z0-9]{16}/g, "gs_C")
     .replace(/\b(_gjv?)=[^;]+/g, "$1=V")
@@ -58,7 +57,7 @@ function gravavel(r: Resposta) {
   const doBuild = r.corpo.includes("/_next/") || /javascript|image|manifest/.test(tipo);
   return {
     status: r.status,
-    headers: r.headers.filter(([n]) => !PELO_CAMINHO.has(n)).map(([n, v]) => `${n}: ${estavel(v)}`).sort(),
+    headers: r.headers.filter(([n]) => !PELO_CAMINHO.has(n)).map(([n, v]) => `${n}: ${n === "link" ? "(do build)" : estavel(v)}`).sort(),
     corpo: doBuild ? `(do build) ${/<title>[^<]*<\/title>/.exec(r.corpo)?.[0] ?? tipo}` : estavel(r.corpo).replace(/<lastmod>[^<]+/g, "<lastmod>D"),
   };
 }
