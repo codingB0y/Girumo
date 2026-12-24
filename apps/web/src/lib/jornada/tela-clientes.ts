@@ -378,7 +378,7 @@ export function achadasParaUnir(
   return { pessoas, texto: `Só apareceu ${motivos.join(" ou ")}.${proxima ? ` ${REFINE}` : ""}` };
 }
 
-/** Confere com `journey_forget` (20261224200000_jornada_vendas.sql). */
+/** Confere com `journey_forget` (20261225040000_jornada_vendas_acertos.sql). */
 export const AVISO_DE_ESQUECER = {
   apaga: [
     "A ligação na Girumo entre esta pessoa e as visitas e pedidos dela: a ficha some da lista.",
@@ -388,6 +388,7 @@ export const AVISO_DE_ESQUECER = {
   naoApaga: [
     "As vendas continuam com o valor e a origem, e as visitas continuam nos números, sem dizer de quem foram.",
     "O pedido em Vendas e o contato no Bling, na Yampi, no grupo do WhatsApp e em Contatos continuam como estão.",
+    "O cadastro que ela fez no site e a conversa no Chat do site continuam guardados, mas não entram mais no funil.",
   ],
 } as const;
 

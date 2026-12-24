@@ -150,6 +150,7 @@ export async function ultimoCadastroDaPessoa(
       .from(TABLE)
       .select(COLUNAS_DO_CADASTRO)
       .eq("tenant_id", tenantId)
+      .is("forgotten_at", null)
       .gte("created_at", de)
       .lte("created_at", ate.toISOString());
   let telefone: LinhaDoCadastro | null = null;
