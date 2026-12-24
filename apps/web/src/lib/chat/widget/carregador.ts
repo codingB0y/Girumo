@@ -191,6 +191,17 @@ function iniciar(w: Janela): void {
     }
   }
 
+  /** A saída do chat na Jornada. O link `/r/` da campanha não entra: ele registra no servidor. */
+  function contarSaida(https: string): void {
+    const destino = /^https:\/\/(wa\.me|chat\.whatsapp\.com)\//.exec(https);
+    if (!destino) return;
+    try {
+      w.Girumo!.evento(destino[1] === "wa.me" ? "whatsapp" : "grupo", { rotulo: "Chat" });
+    } catch {
+      // Sem a Jornada, ou `window.Girumo` da própria loja.
+    }
+  }
+
   /** A visita nasceu depois do primeiro `ola` (ligada pelo `t.js`) ou trocou (30 minutos parada). */
   function atualizarJornada(): void {
     if (pronto && visitaDaJornada() !== jornadaDita) cumprimentar();
@@ -241,6 +252,7 @@ function iniciar(w: Janela): void {
     } else if (m.tipo === "whatsapp") {
       const plano = aberturaPedida(m, navigator.userAgent);
       if (!plano) return;
+      contarSaida(m.https);
       if (pixelLigado && !contatoAvisado) {
         contatoAvisado = true;
         avisarContato(w as unknown as JanelaDoPixel);

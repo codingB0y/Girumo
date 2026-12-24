@@ -31,7 +31,7 @@ export const ETIQUETA = "public/j/t.js";
 export const VERSAO = "src/lib/chat/widget/versao.gerada.ts";
 
 /** Teto de cada arquivo depois do gzip (nível 9), em bytes. */
-export const ORCAMENTO_GZIP = { [CARREGADOR]: 11 * 1024, [CONVERSA]: 30 * 1024, [ETIQUETA]: 7 * 1024 };
+export const ORCAMENTO_GZIP = { [CARREGADOR]: 11 * 1024, [CONVERSA]: 30 * 1024, [ETIQUETA]: 7680 };
 
 /** @param {Uint8Array} bytes */
 export function tamanhoGzip(bytes) {

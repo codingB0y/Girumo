@@ -73,10 +73,18 @@ export function gravarChave(a: Armario, chave: string): void {
   if (a.lerCookie("") !== chave) a.gravarCookie("", chave, LONGO_S);
 }
 
-/** A resposta do aviso, como fica guardada: `<1|2>.<versão respondida>` (1 pode, 2 só medir). */
+const horaDa = (resposta: string): number => parseInt(resposta.split(".")[2] || "0", 36);
+
+/**
+ * A resposta do aviso, como fica guardada: `<1|2>.<versão respondida>.<segundos em base 36>` (1 pode, 2 só medir; sem
+ * hora vale zero). Entre o cookie e o `localStorage` vale a mais nova; no empate, "só medir".
+ */
 export function lerResposta(a: Armario): string | null {
-  const v = a.lerCookie("c") || a.ler("c") || "";
-  return /^[12]\.\d{1,9}$/.test(v) ? v : null;
+  return (
+    [a.lerCookie("c"), a.ler("c")]
+      .filter((v): v is string => /^[12]\.\d{1,9}(\.[0-9a-z]{1,8})?$/.test(v || ""))
+      .sort((x, y) => horaDa(y) - horaDa(x) || Number(y[0]) - Number(x[0]))[0] || null
+  );
 }
 
 export function gravarResposta(a: Armario, resposta: string): void {

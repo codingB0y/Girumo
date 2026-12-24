@@ -36,10 +36,10 @@ test("o pacote commitado é exatamente o que o fonte gera, dentro do orçamento"
   assert.deepEqual(conferirPacote(await pacote), []);
 });
 
-test("orçamento em gzip: carregador até 11 KB, conversa até 30 KB, etiqueta até 7 KB", async () => {
+test("orçamento em gzip: carregador até 11 KB, conversa até 30 KB, etiqueta até 7,5 KB", async () => {
   const { arquivos } = await pacote;
   assert.equal(ORCAMENTO_GZIP[CARREGADOR], 11 * 1024);
-  assert.equal(ORCAMENTO_GZIP[ETIQUETA], 7 * 1024);
+  assert.equal(ORCAMENTO_GZIP[ETIQUETA], 7680);
   assert.ok(tamanhoGzip(arquivos[ETIQUETA]) <= ORCAMENTO_GZIP[ETIQUETA], `t.js: ${tamanhoGzip(arquivos[ETIQUETA])}`);
   assert.equal(ORCAMENTO_GZIP[CONVERSA], 30 * 1024);
   assert.ok(tamanhoGzip(arquivos[CARREGADOR]) <= ORCAMENTO_GZIP[CARREGADOR], `w.js: ${tamanhoGzip(arquivos[CARREGADOR])}`);

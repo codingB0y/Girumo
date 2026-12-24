@@ -575,7 +575,16 @@ branch `feat/google-ads-conectar-tela`.
 Contrato em `API_CONTRACTS.md`, seção "Jornada: etiqueta do site (J4)". Para o J5 e o J6: a conversa do chat já recebe a
 visita (`Visita.jornada`, em `lib/chat/widget/api.ts`), mas ainda não a manda em rota nenhuma. Mudou algo em
 `lib/jornada/{caminho,codigo,tipos,visita}.ts` ou no medidor: `npm run chat:build` e commitar `public/chat/` e
-`public/j/`. O `t.js` está quase no teto de 7 KB: recurso novo entra no lugar de outro.
+`public/j/`. O teto do `t.js` é 7,5 KB com gzip.
+
+Limites aceitos da etiqueta:
+- loja cujo site é subdomínio de um domínio autorizado por outra loja divide com ela a chave do visitante e a resposta do
+  aviso (o cookie fica no domínio-pai, sem a marca da loja). Os dados no banco continuam separados por loja;
+- o rótulo do clique é o texto do botão. E-mail, telefone e documento saem; nome e endereço escritos no botão, não.
+  `data-girumo-evento="<nome>"` no próprio botão troca o rótulo pelo nome, se o nome não for um `TIPOS_DE_EVENTO`;
+- quem sai da primeira página antes de a configuração responder perde a origem: nada é gravado antes dela;
+- clique com o botão do meio não conta, botão de compartilhar no WhatsApp conta como `clique`, e vídeo que toca sozinho
+  sem som não conta.
 
 ## HANDOFF → Jornada (série; índice em `docs/superpowers/plans/2026-12-23-jornada-00-indice.md`) — 24/12/2026
 

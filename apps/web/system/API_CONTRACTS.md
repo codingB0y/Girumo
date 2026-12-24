@@ -728,7 +728,7 @@ etiqueta dentro). Fonte em `lib/jornada/medidor/`. Instalação:
   `consentimento("pode" | "so_medir")`; `evento(nome, { rotulo?, produto?, valor? })`, em que `nome` é um
   `TIPOS_DE_EVENTO` ou um nome da loja (vira `clique` com o nome no rótulo).
 - Guarda no navegador: `girumo_g` e `_gj` (visitante), `girumo_v` e `_gjv` (visita), `girumo_c` e `_gjc` (resposta do
-  aviso, `<1|2>.<versão>`). No host da Girumo, todos com `_<loja>` no fim. O script tem de poder ler os cookies: quem os
+  aviso, `<1|2>.<versão>.<segundos em base 36>`; sem hora vale zero, e vale a mais nova dos dois lugares). No host da Girumo, todos com `_<loja>` no fim. O script tem de poder ler os cookies: quem os
   grava no servidor não pode marcar `HttpOnly`.
 - `w`: `pagina` quando o script vem do mesmo endereço da página; `site` no resto.
 - A mensagem `ola` do chat ganhou `jornada?: { g, s, c?: 2 }` (`c` só para "só medir"). Se a configuração chega depois do `pronto`, vai um segundo `ola`.

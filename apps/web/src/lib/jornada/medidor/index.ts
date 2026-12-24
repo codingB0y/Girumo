@@ -130,7 +130,7 @@ export function medir(w: JanelaDaGirumo, base: string, chave: string, aoLigar?: 
     w.fetch(url, { method: "POST", body: corpo, mode: "no-cors", keepalive: true }).catch(() => undefined);
   }
 
-  /** `<0|1|2>.<versão>`. A guardada vence a desta página: outra aba pode ter respondido depois. */
+  /** `<0|1|2>.<versão>.<hora>`. A guardada vence a desta página: outra aba pode ter respondido depois. */
   const dita = (): string =>
     (nav as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl === true ? "2" : lerResposta(armario) || resposta || "0";
 
@@ -170,7 +170,7 @@ export function medir(w: JanelaDaGirumo, base: string, chave: string, aoLigar?: 
 
   function responder(): void {
     if (!loja || !resposta) return;
-    resposta = `${resposta[0]}.${loja.aviso ? loja.aviso.versao : 0}`;
+    resposta = `${resposta[0]}.${loja.aviso ? loja.aviso.versao : 0}.${Math.floor(Date.now() / 1000).toString(36)}`;
     gravarResposta(armario, resposta);
     respostaNova = true;
     agendar();

@@ -519,6 +519,11 @@ test("GPC ligado manda `só medir`, e a resposta do aviso vai no pacote", async 
   await soltar(page);
   await expect.poll(() => c.pacotes.length).toBe(1);
   expect(c.pacotes[0]).toMatchObject({ c: 1, cv: 4 });
+  // Com a hora em que respondeu, em segundos; ela ainda não vai no pacote.
+  const guardada = await page.evaluate(() => localStorage.getItem("girumo_c") ?? "");
+  expect(guardada).toMatch(/^1\.4\.[0-9a-z]{6}$/);
+  expect(Math.abs(parseInt(guardada.split(".")[2], 36) - Date.now() / 1000)).toBeLessThan(60);
+  expect((await context.cookies(LOJA)).find((k) => k.name === "_gjc")?.value).toBe(guardada);
   // A resposta que chega com a fila vazia também vai: repete o último evento, que não conta de novo.
   await page.evaluate(() => (window as unknown as { Girumo: { consentimento(v: string): void } }).Girumo.consentimento("so_medir"));
   await soltar(page);
@@ -698,6 +703,23 @@ test.describe("dentro do w.js", () => {
     await ligada(page);
     expect(await visita(page)).toBe(`${g}.${s}.2`);
     await expect.poll(ultima).toEqual({ g, s, c: 2 });
+  });
+
+  test("a pessoa sai do chat para o WhatsApp ou para o grupo: um evento, com o destino certo", async ({ page }) => {
+    c.por(`${LOJA}/`, "<h1>Loja</h1>", WJS);
+    await page.goto(`${LOJA}/`);
+    await ligada(page);
+    await expect.poll(async () => (await recebidas(page)).length).toBeGreaterThan(0);
+    for (const https of ["https://wa.me/5511900000000?text=Oi", "https://chat.whatsapp.com/ABCDEFGHIJ", `${LINKS}/r/grupo`, "http://wa.me/5511900000000"]) {
+      await page.frame({ url: `${GIRUMO}/chat/${CHAT}` })!.evaluate(
+        (h) => parent.postMessage({ girumoChat: 1, tipo: "whatsapp", https: h, deep: null, sozinho: false }, "*"),
+        https,
+      );
+      await page.waitForTimeout(150);
+    }
+    await soltar(page);
+    // O `/r/` já registra no servidor; endereço recusado não abre nem conta.
+    await expect.poll(() => c.eventos.map((e) => [e.t, e.l])).toEqual([["pagina", undefined], ["whatsapp", "Chat"], ["grupo", "Chat"]]);
   });
 
   test("um `window.Girumo` que é da loja não derruba o chat", async ({ page }) => {

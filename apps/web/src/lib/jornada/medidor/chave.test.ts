@@ -87,16 +87,28 @@ test("duas lojas no mesmo host não se enxergam", () => {
   assert.deepEqual(Object.keys(w.potes), ["_gj_aaaaaaaa", "_gj_bbbbbbbb"]);
 });
 
-test("a resposta do aviso: `<1|2>.<versão>` nos dois lugares", () => {
+test("a resposta do aviso: `<1|2>.<versão>.<hora>` nos dois lugares, e vale a mais nova", () => {
   const w = janelaFalsa();
   const a = abrirArmario(w, "", null);
-  gravarResposta(a, "2.7");
-  assert.equal(w.local.girumo_c, "2.7");
-  assert.equal(w.potes._gjc, "2.7");
-  assert.equal(lerResposta(a), "2.7");
-  for (const torta of ["3.1", "1", "1.x", "1.99999999999"]) {
-    w.potes._gjc = torta;
-    w.local.girumo_c = torta;
-    assert.equal(lerResposta(a), null, torta);
-  }
+  gravarResposta(a, "2.7.t0abcd");
+  assert.equal(w.local.girumo_c, "2.7.t0abcd");
+  assert.equal(w.potes._gjc, "2.7.t0abcd");
+  assert.equal(lerResposta(a), "2.7.t0abcd");
+  const caso = (cookie: string, local: string, vale: string | null) => {
+    w.potes._gjc = cookie;
+    w.local.girumo_c = local;
+    assert.equal(lerResposta(a), vale, `${cookie} | ${local}`);
+  };
+  caso("1.4.b", "2.4.a", "1.4.b");
+  caso("1.4.a", "2.4.b", "2.4.b");
+  // "10" em base 36 é maior que "z".
+  caso("1.4.10", "2.4.z", "1.4.10");
+  // Empate, com hora ou sem: "só medir".
+  caso("1.4.a", "2.4.a", "2.4.a");
+  caso("2.4", "1.4", "2.4");
+  caso("1.4", "2.4", "2.4");
+  // Sem hora vale zero.
+  caso("2.4", "1.4.a", "1.4.a");
+  caso("torta", "1.4.a", "1.4.a");
+  for (const torta of ["3.1", "1", "1.x", "1.99999999999", "1.4.", "1.4.A", "1.4.a.b", ""]) caso(torta, torta, null);
 });
