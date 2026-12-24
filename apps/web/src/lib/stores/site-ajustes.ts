@@ -1,0 +1,99 @@
+import "server-only";
+
+import { getSupabaseAdmin } from "@/lib/supabase/server";
+
+/**
+ * Dados da loja para as páginas prontas (`site_settings`, M1 da Jornada). Service-role passa por cima do RLS: o
+ * filtro `tenant_id` é a proteção real. A única leitura sem loja é `ajustesPorEndereco`, a entrada pública por
+ * `/s/<endereço>`: o endereço é único no banco, e o `tenantId` da linha vale dali em diante.
+ */
+
+const TABELA = "site_settings";
+const COLUNAS = "tenant_id, slug, brand, menu, tracking, updated_at";
+const ENDERECO_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+export type AjustesDoSite = {
+  tenantId: string;
+  /** O `<loja>` de `/s/<loja>/<caminho>`. */
+  endereco: string;
+  /** Como está no banco: quem lê passa pelo esquema de `Marca` (`lib/modelos/tipos.ts`, M2). */
+  marca: Record<string, unknown>;
+  menu: unknown[];
+  /** Só ids públicos: o banco recusa qualquer outra chave. */
+  rastreio: { pixel: string | null; ga4: string | null };
+  atualizadoEm: string;
+};
+
+export type MudancaDosAjustes = {
+  endereco?: string;
+  marca?: Record<string, unknown>;
+  menu?: unknown[];
+  rastreio?: { pixel: string | null; ga4: string | null };
+};
+
+export type ResultadoDosAjustes =
+  | { ok: true }
+  | { ok: false; motivo: "sem_endereco" | "endereco_invalido" | "endereco_em_uso" };
+
+type Linha = {
+  tenant_id: string;
+  slug: string;
+  brand: Record<string, unknown>;
+  menu: unknown[];
+  tracking: { pixel?: string | null; ga4?: string | null };
+  updated_at: string;
+};
+
+function paraAjustes(l: Linha): AjustesDoSite {
+  return {
+    tenantId: l.tenant_id,
+    endereco: l.slug,
+    marca: l.brand,
+    menu: l.menu,
+    rastreio: { pixel: l.tracking.pixel ?? null, ga4: l.tracking.ga4 ?? null },
+    atualizadoEm: l.updated_at,
+  };
+}
+
+const enderecoValido = (e: string) => e.length >= 3 && e.length <= 40 && ENDERECO_RE.test(e);
+
+export async function ajustesDoSite(tenantId: string): Promise<AjustesDoSite | null> {
+  const { data, error } = await getSupabaseAdmin().from(TABELA).select(COLUNAS).eq("tenant_id", tenantId).maybeSingle();
+  if (error) throw new Error(error.message);
+  return data ? paraAjustes(data as Linha) : null;
+}
+
+/** Não olha `site_enabled`: quem serve a página confere a liberação (`getSiteEnabled`). */
+export async function ajustesPorEndereco(endereco: string): Promise<AjustesDoSite | null> {
+  if (!enderecoValido(endereco)) return null;
+  const { data, error } = await getSupabaseAdmin().from(TABELA).select(COLUNAS).eq("slug", endereco).maybeSingle();
+  if (error) throw new Error(error.message);
+  return data ? paraAjustes(data as Linha) : null;
+}
+
+/** Muda só o que veio. Na primeira vez da loja a linha é criada, e aí o endereço é obrigatório. */
+export async function salvarAjustesDoSite(tenantId: string, m: MudancaDosAjustes): Promise<ResultadoDosAjustes> {
+  if (m.endereco !== undefined && !enderecoValido(m.endereco)) return { ok: false, motivo: "endereco_invalido" };
+  const campos: Record<string, unknown> = { updated_at: new Date().toISOString() };
+  if (m.endereco !== undefined) campos.slug = m.endereco;
+  if (m.marca !== undefined) campos.brand = m.marca;
+  if (m.menu !== undefined) campos.menu = m.menu;
+  if (m.rastreio !== undefined) campos.tracking = m.rastreio;
+
+  // Duas voltas: se outra aba criar a linha entre o UPDATE e o INSERT, a segunda acha a linha.
+  for (let volta = 0; volta < 2; volta++) {
+    const mudou = await getSupabaseAdmin().from(TABELA).update(campos).eq("tenant_id", tenantId).select("tenant_id");
+    if (mudou.error) {
+      if (mudou.error.message.includes("site_settings_slug_key")) return { ok: false, motivo: "endereco_em_uso" };
+      throw new Error(mudou.error.message);
+    }
+    if ((mudou.data ?? []).length > 0) return { ok: true };
+    if (m.endereco === undefined) return { ok: false, motivo: "sem_endereco" };
+
+    const { error } = await getSupabaseAdmin().from(TABELA).insert({ tenant_id: tenantId, ...campos });
+    if (!error) return { ok: true };
+    if (error.message.includes("site_settings_slug_key")) return { ok: false, motivo: "endereco_em_uso" };
+    if (!error.message.includes("site_settings_pkey")) throw new Error(error.message);
+  }
+  throw new Error("site_settings: a linha da loja não apareceu depois de criada");
+}
