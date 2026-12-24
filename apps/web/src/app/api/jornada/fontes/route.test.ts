@@ -1,0 +1,76 @@
+import assert from "node:assert/strict";
+import { beforeEach, test } from "node:test";
+
+import type { LinhaDaFonte } from "@/lib/jornada/fontes";
+import { servirRastreio, type Chamada, type Resposta } from "@/test/rastreio-painel-falso";
+
+import { GET } from "./route";
+
+/** GET /api/jornada/fontes, com a sessão por Bearer contra um PostgREST de mentira. Dados inventados. */
+
+const chamadas: Chamada[] = [];
+let papel = "owner";
+let tabelas: Record<string, Resposta> = {};
+const { doBanco, escritas } = servirRastreio({ chamadas, papel: () => papel, tabelas: () => tabelas });
+
+const agora = () => new Date().toISOString();
+
+beforeEach(() => {
+  chamadas.length = 0;
+  papel = "operator";
+  tabelas = {
+    "GET /rest/v1/tenant_settings": [{ journey_enabled: true }],
+    "GET /rest/v1/journey_visits": [{ surface: "site", last_at: agora() }],
+    "GET /rest/v1/chat_flows": [{ id: "fluxo-1" }],
+    "GET /rest/v1/chat_sessions": [{ created_at: agora() }],
+    "GET /rest/v1/instances": [],
+    "GET /rest/v1/journey_sources": [
+      { source: "bling", last_ok_at: agora(), last_signal_at: null, last_error: "falhou para ana@loja.test +5511900000000" },
+    ],
+    "GET /rest/v1/yampi_connections": [],
+    "GET /rest/v1/bling_connections": [{ status: "ativa" }],
+    "GET /rest/v1/ig_accounts": [],
+    "GET /rest/v1/googleads_connections": [],
+  };
+});
+
+const pedir = () => GET(new Request("http://painel.test/api/jornada/fontes", { headers: { authorization: "Bearer sessao" } }));
+const fontes = async (r: Response) => Object.fromEntries(((await r.json()) as { fontes: LinhaDaFonte[] }).fontes.map((f) => [f.id, f]));
+
+test("dez fontes, só leitura, toda consulta com a loja da sessão e as visitas numa leitura com teto", async () => {
+  const r = await pedir();
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get("cache-control"), "no-store");
+  const f = await fontes(r);
+  assert.equal(Object.keys(f).length, 10);
+  assert.equal(f.site.situacao, "ok");
+  assert.equal(f.chat.situacao, "ok");
+  assert.equal(f.bling.situacao, "ok");
+  assert.equal(f.yampi.situacao, "nao_ligada");
+  assert.ok(!JSON.stringify(f).includes("loja.test"));
+  assert.ok(!JSON.stringify(f).includes("900000000"));
+  assert.deepEqual(escritas(), []);
+  for (const c of doBanco()) assert.equal(c.url.searchParams.get("tenant_id"), "eq.loja-b", c.url.pathname);
+  const visitas = doBanco().filter((c) => c.url.pathname.endsWith("/journey_visits"));
+  assert.equal(visitas.length, 1);
+  assert.equal(visitas[0].url.searchParams.get("limit"), "1000");
+  assert.equal(visitas[0].url.searchParams.get("order"), "started_at.desc");
+  assert.equal(visitas[0].url.searchParams.get("surface"), null);
+});
+
+test("uma fonte com erro não derruba a tela, e o recado do banco não sai", async () => {
+  tabelas["GET /rest/v1/bling_connections"] = () => ({ status: 500, corpo: { message: "Failing row contains (segredo)" } });
+  const r = await pedir();
+  assert.equal(r.status, 200);
+  const f = await fontes(r);
+  assert.equal(f.bling.situacao, "erro");
+  assert.equal(f.site.situacao, "ok");
+  assert.ok(!JSON.stringify(f).includes("segredo"));
+});
+
+test("Jornada desligada responde 403 sem ler fonte nenhuma", async () => {
+  tabelas["GET /rest/v1/tenant_settings"] = [];
+  const r = await pedir();
+  assert.equal(r.status, 403);
+  assert.deepEqual(doBanco().map((c) => c.url.pathname), ["/rest/v1/tenant_settings"]);
+});
