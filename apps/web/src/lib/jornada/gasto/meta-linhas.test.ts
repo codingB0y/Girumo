@@ -95,3 +95,9 @@ test("conversas em formato inesperado: ficam desconhecidas, o gasto entra, e o a
     assert.equal(linhaDaCampanha({ ...base, actions }).conversas, null);
   }
 });
+
+test("soma de conversas acima do que o banco guarda: desconhecida, e o gasto entra", () => {
+  const um = { action_type: "onsite_conversion.messaging_conversation_started_7d", value: "999999999" };
+  const l = linhaDoAnuncio(anuncio("1", { actions: [um, um, um] }));
+  assert.deepEqual([l.conversas, l.custoMicros], [null, 10_010_000]);
+});

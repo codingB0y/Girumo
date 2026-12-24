@@ -26,6 +26,8 @@ type Opcoes = {
   guardadas?: { id: string }[];
   estado?: Record<string, unknown>;
   semConexao?: boolean;
+  /** O banco ainda sem a coluna das conversas. */
+  semColuna?: boolean;
   status?: "ativa" | "reautorizar" | "pendente";
 };
 
@@ -57,6 +59,7 @@ function mundo(o: Opcoes = {}) {
       insights: async (p) => (w.pedidos.push(p), jogar(o.insights?.(p) ?? (p.nivel === "account" ? [] : [linha(p)]))),
     }),
     ativar: async () => void ((w.status = "ativa"), w.ativadas++),
+    guardaConversas: async () => o.semColuna !== true,
     guardadas: async () => (o.guardadas ?? []).map((c) => c.id),
     marcarCaida: async () => { if (w.status === "ativa") { w.status = "reautorizar"; w.avisos++; } },
     marcarSadia: async () => void ((w.status = "ativa"), w.limpos++),
@@ -297,4 +300,27 @@ test("conversas em formato inesperado: um aviso por janela, só com nomes, e o g
   assert.match(logs[0], new RegExp(`^\\[jornada/meta\\] ${LOJA}: conversas em formato inesperado, campos: actions,`));
   assert.doesNotMatch(logs[0], /valor-secreto|10\.00/);
   assert.deepEqual(w.gravados[0].linhas.map((l) => [l.custo, l.conversas]), [[10, null]]);
+});
+
+test("banco ainda sem a coluna das conversas: não gasta a releitura do histórico, e ela vem depois", async () => {
+  const antigo = { conta: "act_1", ultimo: "2026-12-24", historico: "2026-09-26", alvo: "2026-09-26", trinta: "2026-12-20" };
+  const antes = mundo({ estado: { contas: { act_1: antigo } }, semColuna: true });
+  await antes.rodar();
+  assert.equal(antes.gravados.length, 1);
+  assert.equal((antes.estado as { contas: { act_1: { versao?: number } } }).contas.act_1.versao, undefined);
+  const depois = mundo({ estado: antes.estado });
+  await depois.rodar();
+  assert.equal(depois.gravados.length, 13);
+});
+
+test("releitura do histórico: a conta que já estava lida marca a leitura já na semana atual", async () => {
+  const antigo = { conta: "act_1", ultimo: "2026-12-24", historico: "2026-09-26", alvo: "2026-09-26", trinta: "2026-12-20" };
+  let voltas = 0;
+  const w = mundo({ estado: { contas: { act_1: antigo } } });
+  await w.rodar(() => ++voltas > 2);
+  assert.deepEqual([w.gravados.length < 13, w.leituras.length > 0], [true, true]);
+  // O resto, na rodada seguinte, continua marcando.
+  const resto = mundo({ estado: w.estado });
+  await resto.rodar(() => false);
+  assert.equal(resto.leituras.length > 0, true);
 });

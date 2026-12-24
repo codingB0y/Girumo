@@ -107,6 +107,13 @@ export async function gravarGasto(
   if (error) throw falha("journey_spend_save", error);
 }
 
+/** Falso = o banco ainda sem a coluna (o app sobe antes da migração): o que se ler agora perde as conversas. */
+export async function bancoGuardaConversas(tenantId: string): Promise<boolean> {
+  const dia = "2000-01-01";
+  const { error } = await getSupabaseAdmin().rpc("journey_spend_conversations", { p_tenant: tenantId, p_de: dia, p_ate: dia });
+  return !error;
+}
+
 /**
  * Cria ou atualiza a conta e a volta para `ativa`. O imposto é da loja: não vai aqui, e o upsert o mantém. Moeda ou fuso
  * que não veio também não vai: apagaria o que se sabe, e a conta sairia da soma.

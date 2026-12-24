@@ -73,7 +73,8 @@ function contarConversas(actions: unknown): number | null {
     if (typeof s !== "string" || !CONTAGEM.test(s)) return null;
     soma += Number(s);
   }
-  return soma;
+  // A coluna é `integer`: um estouro aqui derrubaria a gravação do gasto.
+  return soma > 999_999_999 ? null : soma;
 }
 
 function daCampanha(l: Crua, estranho?: Estranho): TotalDaCampanha {

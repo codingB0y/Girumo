@@ -12,6 +12,7 @@ fica ao lado do gasto.
   conversations`; `ad_id` nulo é a linha da campanha; soma zero ou desconhecida não vem.
 - Relatório: o campo `conversas` só existe quando o período tem alguma.
 - Da Meta só entra a ação `onsite_conversion.messaging_conversation_started_7d`.
+- O estado da conta em `meta_ads` ganha `versao: 2` (relê o histórico uma vez) só quando o banco já tem a coluna.
 - A conta guardada como `versao: 2` relê o histórico uma vez.
 - Tela: coluna de conversas. O custo por conversa só aparece com mais conversas que cadastros; o retorno vira "—" quando,
   além disso, não há venda ligada. O retorno da linha de total não muda.

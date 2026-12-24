@@ -559,6 +559,20 @@ test("conversas ilegíveis: os dois avisos de gasto nem abrem nem apagam", async
   assert.deepEqual(tipos(), ["gasto_sem_venda:meta-111"]);
 });
 
+test("conversa sem contagem num anúncio: não abre aviso dele, e o que já estava aberto fica", async () => {
+  anuncio("111");
+  vendiaPorAnuncio();
+  banco.ad_spend_daily.push({ tenant_id: LOJA, platform: "meta", day: data(1), ad_id: "111", conversations: null });
+  await rodar();
+  assert.deepEqual(tipos(), []);
+  const guardado = banco.ad_spend_daily.splice(0);
+  await rodar();
+  assert.deepEqual(tipos(), ["gasto_sem_venda:meta-111"]);
+  banco.ad_spend_daily.push(...guardado);
+  await rodar();
+  assert.deepEqual(tipos(), ["gasto_sem_venda:meta-111"]);
+});
+
 test("sem anúncio da Meta candidato, as conversas não são lidas", async () => {
   anuncio("111", { plataforma: "google" });
   anuncio("222", { custos: [1, 1, 1] });
@@ -865,6 +879,6 @@ test("consultas por loja: 50 anúncios com 90 dias de dado", async () => {
   vendiaPorAnuncio();
   await rodar();
   assert.equal(tipos()[0].split(",").length, 50);
-  // 1.700 visitas de anúncio em 33 dias: duas páginas. Uma das consultas é a das conversas.
-  assert.equal(chamadas.length, 21, chamadas.map((c) => `${c.metodo} ${c.tabela}`).join("\n"));
+  // 1.700 visitas de anúncio em 33 dias: duas páginas. Duas das consultas são as das conversas.
+  assert.equal(chamadas.length, 22, chamadas.map((c) => `${c.metodo} ${c.tabela}`).join("\n"));
 });

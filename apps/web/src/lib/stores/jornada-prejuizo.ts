@@ -170,7 +170,28 @@ function fontesDe(tenantId: string, agora: Date) {
     return { atrasadas, paradas };
   });
 
-  return { banco, dias, janela, desde, visitas, paginas, anuncios, conversas, semLeitura };
+  /** Anúncios da Meta com dia sem contagem (formato que não se leu): não é zero conversa. */
+  const semContagem = umaVez(async () => {
+    const lidas = await todas<{ ad_id: string }>((de, ate) =>
+      banco
+        .from("ad_spend_daily")
+        .select("ad_id")
+        .eq("tenant_id", tenantId)
+        .eq("platform", "meta")
+        .gte("day", dias.d3)
+        .lte("day", dias.d1)
+        .neq("ad_id", "")
+        .is("conversations", null)
+        .order("day")
+        .order("campaign_id")
+        .order("adset_id")
+        .order("ad_id")
+        .range(de, ate),
+    );
+    return new Set(lidas.map((l) => `meta-${l.ad_id}`));
+  });
+
+  return { banco, dias, janela, desde, visitas, paginas, anuncios, conversas, semContagem, semLeitura };
 }
 type Fontes = ReturnType<typeof fontesDe>;
 
@@ -281,10 +302,12 @@ async function medidos(
   const doDestino = comVisita.filter((c) => destinoDoAnuncio(c.dele, (h, p) => funis.get(h + p)) === destino);
   // Só a Meta informa conversa: sem candidato dela, não há o que ler.
   if (!doDestino.some((c) => c.a.plataforma === "meta")) return doDestino.map((c) => c.a);
-  const conversas = await f.conversas();
+  const [conversas, semContagem] = await Promise.all([f.conversas(), f.semContagem()]);
   const hoje = inicioDoDia(f.dias.hoje);
   return doDestino
     .filter((c) => !trazConversa(conversas.get(c.a.id) ?? 0, c.dele.filter((v) => v.em >= f.janela && v.em < hoje).length))
+    // Sem contagem não abre aviso; o que já está aberto segue como estava.
+    .filter((c) => !semContagem.has(c.a.id) || citados.has(c.a.id))
     .map((c) => c.a);
 }
 
