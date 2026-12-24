@@ -713,3 +713,27 @@ Panel only (`lojaDoChatNoPainel(req, "ler")`: owner, admin, operator; seller get
   - `links: { id: string; campanhaId: string; nome: string; mandaLeadNoLink: boolean }[]` — campaign master links (`/r/<campaign slug>`); `mandaLeadNoLink` = the link click already fires Lead.
 - 404 `{ error: "Chat não encontrado." }` — id of another store, unknown or malformed (checked before any other read).
 - 403 `{ error, code: "chat_disabled" }` — module off.
+
+## Jornada: coletor (J3) — 24/12/2026
+
+Rotas da etiqueta da Jornada (`lib/jornada/coletor.ts`), chamadas do site da loja. Públicas, fora do middleware no host
+da Girumo e liberadas no domínio do lojista: o teto mora no handler. Contrato da série em
+`docs/superpowers/plans/2026-12-23-jornada-00-indice.md`, "Coletor (J3)".
+
+`POST /api/p/j` e `POST /api/p/j/contato` respondem **sempre** `204`, corpo vazio, `cache-control: no-store`, aceitando ou
+recusando. Corpo `text/plain` com JSON, até 8.192 bytes, estrito (chave a mais recusa tudo). Antes da resposta só se
+decide robô, tamanho e formato; em `after()`, nesta ordem: loja pela chave (`gs_` ou `gw_`) e ligada, `Origin`, teto,
+gravação. `Origin` aceito: `https://` + site de `journey_sites.allowed_domains` ou de um chat da loja (com o par `www.`),
+domínio próprio ativo, ou o host público da Girumo; `null`, `http`, porta e subdomínio não listado são recusados.
+
+- `POST /api/p/j`: `Pacote` (`lib/jornada/pacote.ts`). 60/min por IP e loja, 3.000/min por loja. Evento de host que não é
+  da loja é jogado fora; sem nenhum evento da loja, nada é gravado. Referrer da loja ou do pagamento não vira origem.
+- `POST /api/p/j/contato`: `PacoteDeContato`, `{ v:1, k, g, s, c, i, h, p, t?, m?, n? }`. 6/min por IP e loja. Só página
+  com `journey_pages.form = 'ligado'`. Telefone ou e-mail inválido é ignorado. Com telefone grava `site_captures`
+  (`source = 'form'`, `event_id = i`); só com e-mail, identifica sem linha. O nome não é guardado.
+- `GET /api/p/j/c/<chave>`: `access-control-allow-origin: *`, `s-maxage=300`. `{ ligado: true, loja, dominios, aviso:
+  null | { versao, texto, link }, forms, checkout }`. Chave torta, desconhecida ou de loja desligada: `{ "ligado": false }`.
+  Falha nossa ou mais de 120/min por IP fora da CDN: o mesmo corpo, com `no-store`.
+
+`POST /api/admin/tenants/[id]/jornada` `{ enabled }` → `200 { enabled }` (admin da Girumo; log `admin.jornada.liberacao`).
+Leva até 10 minutos para valer nos sites.
