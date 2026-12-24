@@ -388,3 +388,10 @@ test("volta terminada de menos de 90 dias não vale: o cron faz a de 90", async 
   await m.automatico();
   assert.deepEqual([m.estado().dias, m.estado().etapa], [90, "fim"]);
 });
+
+test("o utm_id que só está na URL conta, como na visita medida", async () => {
+  const origem = { pagina: "https://loja-exemplo.com.br/?utm_source=ig&utm_medium=feed&utm_id=120210000000000001&fbclid=f1", referrer: null, utm: VAZIA, x: {} };
+  const m = mundo({ site: [cadastro(1, { origem })] });
+  await m.rodar();
+  assert.equal(m.pacotes[0].entry?.kind, "pago");
+});

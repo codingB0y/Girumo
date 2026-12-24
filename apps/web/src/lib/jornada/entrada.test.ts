@@ -211,3 +211,13 @@ test("número no utm_term do Google ou do Bing não conta", () => {
   }
   assert.equal(ler({ u: { t: ID }, r: "www.google.com.br" }).tipo, "organico");
 });
+
+test("bio e grupo escritos de outro jeito também ficam de graça", () => {
+  const casos: [string, Parameters<typeof ler>[0]][] = [
+    ["meio bio", { u: { s: "ig", m: "bio", n: "5511900000000" }, x: FB }],
+    ["fonte instagram-bio", { u: { s: "instagram-bio", n: "5511900000000" }, x: FB }],
+    ["fonte facebook-grupo", { u: { s: "facebook-grupo", t: "5511900000000" }, x: FB }],
+    ["meio grupos", { u: { s: "facebook", m: "grupos", t: "5511900000000" }, x: FB }],
+  ];
+  for (const [nome, e] of casos) assert.notEqual(ler(e).tipo, "pago", nome);
+});

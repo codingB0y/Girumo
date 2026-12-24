@@ -23,6 +23,8 @@ const MEIOS_DE_GRUPO = ["grupo", "privado"];
 const CURTAS_COM_SUFIXO = ["ig", "fb", "wa"];
 /** `ads-…`, `anuncio-…`: a loja marcou o link do anúncio só com a fonte. "adsense" e "bads" são outra palavra. */
 const FONTE_DE_ANUNCIO_RE = /^(?:ads|an[uú]ncio)(?:$|[-_\s\d])/i;
+/** "bio" ou "grupo" como palavra na fonte ou no meio: link que a loja escreveu, e número nele não faz anúncio. */
+const ESCRITO_A_MAO_RE = /(?:^|[-_\s])(?:bio|grupos?|privado)(?:$|[-_\s])/i;
 const FONTE_DO_CHAT = "chat-girumo";
 /** `{{ad.id}}` da Meta ou `{keyword}` do Google que chegou sem ser trocado. */
 const MACRO_RE = /\{\{[^{}]*\}\}|^\{[^{}]*\}$/;
@@ -108,7 +110,7 @@ function canalETipo(e: EntradaDaVisita): { canal: string; tipo: TipoDaEntrada } 
     o = classificarOrigem({ ...sinais, fonte: "whatsapp" });
   }
   // Bio e grupo são links que a loja escreve à mão: continuam como estão.
-  if (!daBio && !meioDeGrupo && x.fbclid && CANAIS_DA_META.has(o.canal) && temNumeroDaMeta(e)) {
+  if (![fonte, meio].some((v) => v && ESCRITO_A_MAO_RE.test(v)) && x.fbclid && CANAIS_DA_META.has(o.canal) && temNumeroDaMeta(e)) {
     return { canal: o.canal, tipo: "pago" };
   }
   if (o.tipo !== "pago" && (o.canal === "WhatsApp" || meioDeGrupo)) return { canal: o.canal, tipo: "grupo" };
