@@ -31,7 +31,7 @@ type Resposta = { status: number; corpo?: unknown };
 const chamadas: Chamada[] = [];
 let estados: EstadoRow[] = [];
 /** O que o `site_captures` falso devolve: [{id}] = cadastro da loja, [] = não é desta loja. */
-let cadastros: { id: string }[] = [];
+let cadastros: { id?: string; source?: string }[] = [];
 /** Rotas do banco que respondem 500 neste teste ("GET /rest/v1/tracked_links"). */
 let foraDoAr = new Set<string>();
 
@@ -426,4 +426,58 @@ test("a Meta não recebe o código do atendimento: nem pelo servidor, nem pelo p
   assert.doesNotMatch(tela, /abcdefghijkl/);
   const limpa = tela.indexOf('searchParams.delete("ig")');
   assert.ok(limpa > 0 && limpa < tela.indexOf("fbq('init'"), "o pixel lê o endereço da página: o código sai antes dele");
+});
+
+const semLead = (res: string, paraMeta: unknown[]) => {
+  assert.doesNotMatch(res, /fbq\(|fbevents/);
+  assert.deepEqual(paraMeta, []);
+};
+
+function cliqueComCidEIp(): Request {
+  const req = cliqueComIp();
+  return new Request(`${req.url}?cid=${CID}`, { headers: req.headers });
+}
+
+test("?cid= de cadastro feito na página-modelo: conta o clique e o grupo, sem Lead no servidor nem na tela", async (t) => {
+  novoTeste();
+  estados = estadosEnchendo();
+  cadastros = [{ source: "pagina" }];
+  const paraMeta = comMeta(t, META);
+
+  const res = await handleShortLinkClick(cliqueComCidEIp(), "moda-kids");
+  await rodarDepois();
+
+  semLead(await res.text(), paraMeta);
+  const evento = chamadas.find((c) => c.url.pathname === "/rest/v1/link_click_events");
+  assert.equal((evento?.corpo as { capture_id: string }).capture_id, CID);
+  assert.equal(chamadas.filter((c) => c.url.pathname === "/rest/v1/site_captures").length, 1);
+});
+
+test("?cid= de outra porta ou de outra loja não cala o Lead; falha na conferência também não", async (t) => {
+  for (const cenario of ["site", "outra-loja", "falha"]) {
+    novoTeste();
+    estados = estadosEnchendo();
+    cadastros = cenario === "site" ? [{ source: "site" }] : [];
+    if (cenario === "falha") {
+      foraDoAr = new Set(["GET /rest/v1/site_captures"]);
+      t.mock.method(console, "warn", () => {});
+    }
+    const paraMeta = comMeta(t, META);
+
+    const res = await handleShortLinkClick(cliqueComCidEIp(), "moda-kids");
+    await rodarDepois();
+
+    assert.equal(res.status, 200, cenario);
+    assert.match(await res.text(), /fbq\('track',"Lead"/, cenario);
+    assert.equal(paraMeta.length, 1, cenario);
+  }
+});
+
+test("link sem cid não lê o cadastro: o clique de anúncio não ganha consulta", async (t) => {
+  novoTeste();
+  estados = estadosEnchendo();
+  comMeta(t, META);
+  await handleShortLinkClick(cliqueComIp(), "moda-kids");
+  await rodarDepois();
+  assert.equal(chamadas.filter((c) => c.url.pathname === "/rest/v1/site_captures").length, 0);
 });
