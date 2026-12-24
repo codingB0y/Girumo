@@ -1,14 +1,15 @@
 /**
  * O medidor da Jornada: roda no site do cliente, dentro do `/chat/w.js` ou sozinho no `/j/t.js`.
  *
- * - Nada lança para fora, nada segura clique ou envio, e de campo não se lê valor.
+ * - Nada lança para fora, nada segura clique ou envio, e de campo não se lê valor. A exceção mora em outro arquivo, o
+ *   `f.js`, baixado só na página cujo formulário a loja ligou.
  * - Até a configuração chegar, os eventos esperam na memória: nada sai do navegador nem é gravado. Loja desligada ou
  *   erro na configuração: solta tudo e não faz mais nada.
  * - A visita é do navegador, não da aba: a cada evento lê de novo o que está guardado.
  */
 import { caminhoLimpo } from "../caminho";
 import { lerGv, montarGv, novaChave } from "../codigo";
-import type { EventoDoPacote } from "../pacote";
+import type { EventoDoPacote, PacoteDeContato } from "../pacote";
 import { abreVisita, type Chegada } from "../visita";
 import {
   abrirArmario,
@@ -18,6 +19,7 @@ import {
   gravarResposta,
   lerChave,
   lerResposta,
+  respostaNoPacote,
   sufixoDaLoja,
   type Armario,
 } from "./chave";
@@ -45,6 +47,11 @@ export type Ouvir = (tipo: string, fn: (e: Event) => void, bolha?: boolean) => v
 /** `daLoja`: o toque foi em link da própria loja. */
 export type Registrar = (t: EventoDoPacote["t"], dados?: DadosDoEvento, daLoja?: boolean) => void;
 
+/** O `f.js`: acha telefone, e-mail e nome no formulário e devolve o corpo do contato; `null` se não há o que mandar. */
+export type LeitorDeFormulario = (form: HTMLFormElement, corpo: Omit<PacoteDeContato, "i" | "t" | "m" | "n">) => string | null;
+/** O `f.js` entrega o leitor pela própria linha de script dele: nada novo em `window`. */
+export type ScriptDoLeitor = HTMLScriptElement & { girumo?: (leitor: LeitorDeFormulario) => void };
+
 const ENVIO_MS = 5000;
 /** Página que gera evento sem parar não enche a memória. */
 const FILA_MAX = 200;
@@ -55,7 +62,7 @@ const VALOR_MAX = 1e9;
 const DESENHO_MS = 1000;
 
 /** `GET /api/p/j/c/<chave>`. O que vier fora disto derruba a etiqueta, não o site. */
-type Configuracao = { ligado: true; loja: string; dominios: string[]; checkout: string[]; aviso: { versao: number } | null };
+type Configuracao = { ligado: true; loja: string; dominios: string[]; checkout: string[]; aviso: { versao: number } | null; forms?: string[] };
 
 /** Liga o medidor. `aoLigar` corre quando a visita já existe. */
 export function medir(w: JanelaDaGirumo, base: string, chave: string, aoLigar?: () => void): void {
@@ -78,6 +85,8 @@ export function medir(w: JanelaDaGirumo, base: string, chave: string, aoLigar?: 
   let relogio = 0;
   let pagina = "";
   let produtoVisto = "";
+  let leitor: LeitorDeFormulario | null = null;
+  let pediuLeitor = false;
   let contarClique = (): void => undefined;
 
   const nova = (): string => novaChave((n) => w.crypto.getRandomValues(new Uint8Array(n)));
@@ -131,8 +140,8 @@ export function medir(w: JanelaDaGirumo, base: string, chave: string, aoLigar?: 
     agendar();
   };
 
-  function mandar(corpo: string): void {
-    const url = `${base}/api/p/j`;
+  function mandar(rota: string, corpo: string): void {
+    const url = `${base}/api/p/j${rota}`;
     // Texto puro: sai como `text/plain`, sem consulta prévia de CORS. Sem `sendBeacon`, ou com a fila dele cheia: `fetch`.
     if (tentar(() => nav.sendBeacon(url, corpo))) return;
     w.fetch(url, { method: "POST", body: corpo, mode: "no-cors", keepalive: true }).catch(() => undefined);
@@ -142,38 +151,34 @@ export function medir(w: JanelaDaGirumo, base: string, chave: string, aoLigar?: 
   const dita = (): string =>
     (nav as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl === true ? "2" : lerResposta(armario) || resposta || "0";
 
+  const cabeca = () => Object.assign({ v: 1 as const, k: chave, g: visita.g, s: visita.chave }, respostaNoPacote(dita()));
+
+  /** A entrada que o coletor ainda não tem. Os cookies da Meta são lidos agora: o pixel os cria depois da etiqueta. */
+  function entradaPendente() {
+    const meta = visita.o && comCookiesDaMeta(visita.o, tentar(() => doc.cookie) || "");
+    return meta && (visita.m === undefined || (meta.sinal !== "" && meta.sinal !== visita.m)) ? meta : null;
+  }
+
   function enviar(): void {
     w.clearTimeout(relogio);
     relogio = 0;
     if (!loja) return;
-    // Os cookies da Meta são lidos agora: o pixel os cria depois da etiqueta.
-    const meta = visita.o && comCookiesDaMeta(visita.o, tentar(() => doc.cookie) || "");
-    const levaEntrada = meta && (visita.m === undefined || (meta.sinal !== "" && meta.sinal !== visita.m));
+    const meta = entradaPendente();
     // Sem evento novo, o cookie ou a resposta que chegou depois vai com o último, que o servidor não conta de novo.
-    const eventos = fila.length || !ultimo || !(levaEntrada || respostaNova) ? fila : [ultimo];
+    const eventos = fila.length || !ultimo || !(meta || respostaNova) ? fila : [ultimo];
     if (!eventos.length) return;
     fila = [];
     respostaNova = false;
-    const [c, cv] = dita().split(".");
     const corpos = montarPacotes(
-      {
-        v: 1,
-        k: chave,
-        g: visita.g,
-        s: visita.chave,
-        c: Number(c) as 0 | 1 | 2,
-        // Zero é loja sem aviso: não há versão a dizer.
-        cv: Number(cv) || undefined,
-        d: aparelho(nav.userAgent, nav.maxTouchPoints),
-      },
-      levaEntrada ? meta.entrada : undefined,
+      Object.assign(cabeca(), { d: aparelho(nav.userAgent, nav.maxTouchPoints) }),
+      meta ? meta.entrada : undefined,
       eventos,
     );
-    if (levaEntrada) {
+    if (meta) {
       visita.m = meta.sinal;
       armario.gravar("v", JSON.stringify(visita));
     }
-    corpos.forEach(mandar);
+    corpos.forEach((c) => mandar("", c));
   }
 
   function responder(): void {
@@ -192,12 +197,40 @@ export function medir(w: JanelaDaGirumo, base: string, chave: string, aoLigar?: 
     registrar("produto", { produto: p });
   }
 
+  /** A página de agora, se a loja ligou a leitura do formulário dela. Página da Girumo já registra o próprio cadastro. */
+  function paginaLida() {
+    const aqui = caminhoLimpo(lugar.href);
+    return aqui && superficie === "site" && loja && Array.isArray(loja.forms) && loja.forms.includes(aqui.host + aqui.caminho) ? aqui : null;
+  }
+
+  function buscarLeitor(): void {
+    if (pediuLeitor || !paginaLida()) return;
+    pediuLeitor = true;
+    const s = doc.createElement("script") as ScriptDoLeitor;
+    s.async = true;
+    s.src = `${base}/j/f.js`;
+    s.girumo = (l) => {
+      leitor = l;
+    };
+    tentar(() => doc.head.appendChild(s));
+  }
+
+  /** O envio, já com a visita renovada pelo evento `form`. */
+  function lerEnvio(form: HTMLFormElement): void {
+    const aqui = paginaLida();
+    if (!leitor || !aqui) return;
+    const meta = entradaPendente();
+    const corpo = leitor(form, Object.assign(cabeca(), { h: aqui.host, p: aqui.caminho, o: meta ? meta.entrada : undefined }));
+    if (corpo) mandar("/contato", corpo);
+  }
+
   /** Página nova: na entrada e na troca de endereço sem recarregar. Só a busca ou o fragmento mudou: a mesma. */
   function verPagina(): void {
     const aqui = caminhoLimpo(lugar.href);
     if (!aqui || aqui.host + aqui.caminho === pagina) return;
     pagina = aqui.host + aqui.caminho;
     registrar("pagina");
+    buscarLeitor();
     w.setTimeout(seguro(verProduto), DESENHO_MS);
   }
 
@@ -253,6 +286,7 @@ export function medir(w: JanelaDaGirumo, base: string, chave: string, aoLigar?: 
     loja = c;
     responder();
     vigiarEndereco();
+    buscarLeitor();
     verProduto();
     doc.addEventListener("DOMContentLoaded", seguro(verProduto));
     agendar();
@@ -288,7 +322,7 @@ export function medir(w: JanelaDaGirumo, base: string, chave: string, aoLigar?: 
     () => produtoDaPagina(doc),
   );
   ouvirVideos(ouvir, registrar);
-  ouvirFormularios(ouvir, registrar);
+  ouvirFormularios(ouvir, registrar, lerEnvio);
   ouvir("pagehide", enviar);
   // Ao esconder, porque no celular a página pode morrer escondida. Ao voltar também, sem mal nenhum.
   ouvir("visibilitychange", enviar);
