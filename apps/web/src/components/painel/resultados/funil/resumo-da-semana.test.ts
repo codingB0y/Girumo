@@ -32,10 +32,16 @@ test("pronto: a semana, os números do resumo e a ação com o link", () => {
   assert.match(html, /Resumo da semana · 14 a 20 de dezembro/);
   for (const texto of [
     /R\$ 1\.234/, /12 pedidos pagos/, /23% a mais que na semana anterior/, /Instagram/, /R\$ 594/,
-    /26 não fizeram pedido/, /Voltou 3,2 vezes/, /Amanhã, chame no WhatsApp/, /href="\/painel\/resultados"/,
+    /26 não fizeram pedido/, /Voltou 3,2 vezes/, /Amanhã, chame no WhatsApp/,
   ]) {
     assert.match(html, texto);
   }
+});
+
+test("a ação leva à tela certa; a que aponta para o próprio funil fica sem botão", () => {
+  assert.doesNotMatch(desenhar(), /Ver o funil|href=/);
+  const acao = { id: "codigo", texto: "Peça o código.", rotulo: "Registrar venda", href: "/painel/vendas" } as const;
+  assert.match(desenhar({ resumo: { ...resumo, acao } }), /href="\/painel\/vendas"[^>]*>Registrar venda/);
 });
 
 test("sem ads:manage: nada de gasto", () => {

@@ -96,9 +96,12 @@ function Pronto({ resumo }: { resumo: ResumoDaSemana }) {
       <div className="space-y-2 md:col-span-2 lg:col-span-1">
         <h3 className={SUBTITULO}>O que fazer amanhã</h3>
         <p className="text-15 text-volt-950">{acao.texto}</p>
-        <Link href={acao.href} className={BOTAO}>
-          {acao.rotulo}
-        </Link>
+        {/* O cartão já mora no funil: "Ver o funil" só faz sentido no e-mail. */}
+        {acao.href !== "/painel/resultados" && (
+          <Link href={acao.href} className={BOTAO}>
+            {acao.rotulo}
+          </Link>
+        )}
       </div>
     </div>
   );
