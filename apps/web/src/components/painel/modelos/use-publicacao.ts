@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import type { useConfirmacao } from "@/components/painel/confirmacao";
+import type { Aviso } from "@/lib/modelos/avisos";
 import type {
   RespostaDaPublicacao, RespostaDasVersoes, RespostaDoEditor, RespostaDoEndereco,
 } from "@/lib/modelos/painel-api";
@@ -23,7 +24,7 @@ export type Retorno = { ok: boolean; mensagem: string; sugestao?: string | null 
 
 export type FolhaDaPublicacao =
   | { tipo: "pendencias"; faltas: Falta[]; marcadas: ReadonlySet<string>; erro: string | null }
-  | { tipo: "publicada"; url: string; aviso: string }
+  | { tipo: "publicada"; url: string; aviso: string; avisos: readonly Aviso[] }
   | {
       tipo: "versoes";
       /** `null` enquanto carrega ou quando falhou. */
@@ -64,6 +65,12 @@ export function depoisDePublicar(c: RespostaDaPublicacao, antes: RespostaDoEdito
 const pendenciasDe = (r: ResultadoDaAcao): Falta[] | null =>
   r.tipo === "recusa" && r.corpo.motivo === "pendencias" ? (r.corpo.faltas ?? []) : null;
 
+const folhaDaPublicada = (c: RespostaDaPublicacao): FolhaDaPublicacao => ({
+  tipo: "publicada", url: c.url, aviso: "",
+  // Na troca de versão do sistema, a resposta pode vir sem a lista.
+  avisos: c.avisos ?? [],
+});
+
 const folhaDePendencias = (faltas: Falta[]): FolhaDaPublicacao => ({ tipo: "pendencias", faltas, marcadas: new Set(), erro: null });
 
 /** Publicar, pausar, versões, endereço e busca de uma página: o que se pede ao servidor e o que a tela mostra. */
@@ -90,7 +97,7 @@ export function usePublicacao(
       aplicar: (c, antes) => depoisDePublicar(c as RespostaDaPublicacao, antes, confirmar),
     });
     setPublicando(false);
-    if (r.tipo === "ok") return setFolha({ tipo: "publicada", url: (r.corpo as RespostaDaPublicacao).url, aviso: "" });
+    if (r.tipo === "ok") return setFolha(folhaDaPublicada(r.corpo as RespostaDaPublicacao));
     const faltas = pendenciasDe(r);
     if (faltas) return setFolha(folhaDePendencias(faltas));
     const erro = mensagemDaFalha(r, "Não deu pra publicar a página.");
@@ -145,7 +152,7 @@ export function usePublicacao(
     const faltas = pendenciasDe(r);
     // Com 422 o rascunho já é o daquela versão; sem resposta, pode ser. Nos dois, só relendo.
     if (r.tipo === "ok" || faltas || r.tipo === "sem_resposta") editor.carregar();
-    if (r.tipo === "ok") return setFolha({ tipo: "publicada", url: (r.corpo as RespostaDaPublicacao).url, aviso: "" });
+    if (r.tipo === "ok") return setFolha(folhaDaPublicada(r.corpo as RespostaDaPublicacao));
     if (faltas) {
       setAviso(`A versão ${versao} está no editor, mas ainda não foi para o ar.`);
       return setFolha(folhaDePendencias(faltas));
@@ -226,9 +233,9 @@ export function usePublicacao(
         else marcadas.delete(chave);
         return { ...f, marcadas };
       }),
-    irPara: (falta: Falta) => {
+    irPara: ({ parte, campo }: Pick<Falta, "parte" | "campo">) => {
       setFolha(null);
-      irParaOCampo(falta.parte, falta.campo);
+      irParaOCampo(parte, campo);
     },
   };
 }

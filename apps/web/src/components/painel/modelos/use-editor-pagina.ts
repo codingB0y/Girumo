@@ -17,7 +17,7 @@ import { authenticatedFetch } from "@/lib/supabase/client";
 
 import { aplicarNaPagina, lerRespostaDaAcao, type Mudancas, type RespostaLida } from "./publicacao-regras";
 import { lerRespostaDosProdutos, type ProdutoDoEditor } from "./formulario";
-import { useMarcaAoVivo } from "./use-marca-ao-vivo";
+import { comMarcaNova, useMarcaAoVivo } from "./use-marca-ao-vivo";
 
 export type CargaDoEditor = "carregando" | "ok" | "erro" | "nao_achou" | "sem_modelo";
 
@@ -195,18 +195,35 @@ export function useEditorPagina(id: string): EditorPagina {
   useEffect(() => {
     carregar();
   }, [carregar]);
-  useMarcaAoVivo(url, setResposta);
+
+  /** Troca o que se sabe do servidor, sem passar pela tela de carregando. */
+  const adotar = useCallback((r: RespostaDoEditor) => {
+    noServidor.current = r;
+    setResposta(r);
+  }, []);
+
+  // Pelo `adotar`: salvar e publicar partem de `noServidor`, e sem isso devolveriam à tela os dados velhos da loja.
+  const juntarDaLoja = useCallback((nova: RespostaDoEditor) => {
+    if (noServidor.current) adotar(comMarcaNova(noServidor.current, nova));
+  }, [adotar]);
+  useMarcaAoVivo(url, juntarDaLoja);
 
   useEffect(() => {
     if (!modelo || !usa(camposDoModelo(modelo), ["produtos", "link"])) return;
     let vale = true;
-    void buscarProdutos().then((lista) => {
-      if (!vale) return;
-      setProdutos(lista ?? []);
+    async function ler(deNovo: boolean) {
+      const lista = await buscarProdutos();
+      // Na releitura que falha, fica o que já estava na tela.
+      if (!vale || (deNovo && !lista)) return;
+      setProdutos((antes) => (lista && JSON.stringify(lista) === JSON.stringify(antes) ? antes : (lista ?? [])));
       setProdutosFalharam(lista === null);
-    });
+    }
+    void ler(false);
+    const aoVoltar = () => void ler(true);
+    window.addEventListener("focus", aoVoltar);
     return () => {
       vale = false;
+      window.removeEventListener("focus", aoVoltar);
     };
   }, [modelo, pedidoDeProdutos]);
 
@@ -224,12 +241,6 @@ export function useEditorPagina(id: string): EditorPagina {
     setSituacao((s) => (s === "salvando" ? s : proximoSalvar(s, evento)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rascunho]);
-
-  /** Troca o que se sabe do servidor, sem passar pela tela de carregando. */
-  const adotar = useCallback((r: RespostaDoEditor) => {
-    noServidor.current = r;
-    setResposta(r);
-  }, []);
 
   /** Depois de ação sem resposta: relê a página e adota o `rev`, se o rascunho ainda é o mesmo. */
   const conferir = useCallback(async (): Promise<"nada_mudou" | "mudou" | "conflito" | "nao_deu"> => {

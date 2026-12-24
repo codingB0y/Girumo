@@ -10,6 +10,7 @@ import { consultaDosUltimos30Dias, origemConhecida } from "@/lib/jornada/tela-ra
 
 import { SecoesDoResultados } from "../secoes-do-resultados";
 import { AvisoDeCookies } from "./aviso";
+import { BuscaDeGraca } from "./busca";
 import { Cartao, useLeitura } from "./comum";
 import { Enderecos } from "./enderecos";
 import { OQueFazer, OrigemDasVendas, TabelaDeFontes } from "./fontes";
@@ -85,6 +86,7 @@ export function RastreamentoDaLoja() {
         <div className="min-w-0 space-y-4">
           {ajustes && <Instalacao instalacao={ajustes.instalacao} />}
           <LinkDoAnuncio />
+          <BuscaDeGraca dominios={ajustes?.dominios.join(" ")} />
           {ajustes && <AvisoDeCookies ajustes={ajustes} aoSalvar={leitura.trocar} />}
         </div>
       </div>

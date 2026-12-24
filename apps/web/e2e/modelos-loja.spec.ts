@@ -1,0 +1,234 @@
+import { randomUUID } from "node:crypto";
+
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+
+import { modeloLoja } from "../src/lib/modelos/loja";
+import { ehBancoDeTeste } from "./banco-de-teste";
+
+/**
+ * A loja com sacola de verdade, com banco (Jornada, M10): a página no ar, o menu, o giro dos destaques, os tamanhos e a
+ * gaveta pela rota real. Fotos e frete são respondidos pelo teste. Loja FIXA própria. Dado todo inventado.
+ */
+
+const URL_SUPABASE = process.env.E2E_SUPABASE_URL ?? process.env.SUPABASE_URL ?? "";
+const CHAVE_SERVICE_ROLE = process.env.E2E_SUPABASE_SERVICE_ROLE_KEY ?? process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
+const TEM_BANCO = Boolean(URL_SUPABASE && CHAVE_SERVICE_ROLE) && ehBancoDeTeste(URL_SUPABASE);
+
+const LOJA = "e2e-loja-fixa";
+const ENDERECO = "e2e-loja";
+const PAGINA = `/s/${ENDERECO}/loja`;
+const PAGAR = "pagar.loja-exemplo.com.br";
+
+type Extra = { product_id?: number; stock?: number; showcase?: Record<string, unknown> };
+const produto = (sku_id: number, name: string, price: number, o: Extra = {}) => ({
+  sku_id, product_id: o.product_id ?? sku_id, name, slug: `p-${o.product_id ?? sku_id}`, category: "Roupas", price, promo_price: null,
+  stock: o.stock ?? 20, active: true, showcase: o.showcase ?? {}, images: [{ url: `https://images.yampi.me/e2e/${sku_id}.jpg`, alt: "" }],
+  checkout_host: PAGAR, checkout_token: `TOKEN${sku_id}`,
+});
+const PRODUTOS = [
+  produto(980001, "Camiseta Listrada Tamanho P", 40, { product_id: 980001 }),
+  produto(980002, "Camiseta Listrada Tamanho M", 42, { product_id: 980001 }),
+  produto(980003, "Camiseta Listrada Tamanho G", 44, { product_id: 980001, stock: 0 }),
+  produto(980010, "Short de Praia", 55),
+  produto(980011, "Boné Azul", 30, { stock: 0 }),
+  produto(980012, "Meia Escondida", 10, { showcase: { visivel: false } }),
+  produto(980020, "Mochila Verde", 90),
+];
+const [P, M, G, SHORT, BONE, MEIA, MOCHILA] = PRODUTOS.map((p) => String(p.sku_id)) as [string, string, string, string, string, string, string];
+const FOTO = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+
+test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 390, height: 800 } });
+test.describe.configure({ mode: "serial" });
+
+let banco: SupabaseClient;
+let loja = "";
+
+function ok<T>(r: { data: T; error: { message: string } | null }): NonNullable<T> {
+  if (r.error) throw new Error(r.error.message);
+  return r.data as NonNullable<T>;
+}
+
+async function semear(): Promise<void> {
+  const existente = ok(await banco.from("organizations").select("id").eq("slug", LOJA).limit(1));
+  loja = existente[0]?.id ?? randomUUID();
+  if (!existente[0]) {
+    ok(await banco.from("organizations").insert({ id: loja, tenant_id: loja, name: "Loja Exemplo Prateleiras", slug: LOJA, status: "active" }).select("id"));
+  }
+  ok(await banco.from("tenant_settings").upsert({ tenant_id: loja, site_enabled: true }, { onConflict: "tenant_id" }).select("tenant_id"));
+  ok(
+    await banco
+      .from("site_settings")
+      .upsert({ tenant_id: loja, slug: ENDERECO, brand: { nome: "Loja Exemplo", whatsapp: "11900000001" } }, { onConflict: "tenant_id" })
+      .select("tenant_id"),
+  );
+  ok(await banco.from("store_products").upsert(PRODUTOS.map((p) => ({ tenant_id: loja, ...p })), { onConflict: "tenant_id,sku_id" }).select("sku_id"));
+
+  const foto = (n: number) => ({ midia: `e2e-loja-${n}`, alt: `Foto de exemplo ${n}` });
+  const conteudo = {
+    ...modeloLoja.exemplo,
+    oferta_foto: foto(1), loja_banner_foto: foto(2), envio_foto: foto(3), loja_capa: foto(4),
+    prova_prints: [{ foto: foto(5), nome: "Cliente" }],
+    destaque_produtos: [P, M, G, SHORT, BONE, MEIA],
+    prateleiras: [
+      { titulo: "Acessórios", menu: "Acessórios", produtos: [MOCHILA] },
+      { titulo: "Prateleira vazia", menu: "Vazia", produtos: [MEIA] },
+    ],
+  };
+  const paginas = ok(await banco.from("site_pages").select("id, rev").eq("tenant_id", loja).eq("path", "/loja").limit(1));
+  const pagina =
+    paginas[0] ??
+    ok(await banco.from("site_pages").insert({ tenant_id: loja, path: "/loja", name: "Loja", model: "loja", model_version: 1 }).select("id, rev").single());
+  ok(await banco.from("site_pages").update({ draft: conteudo, rev: pagina.rev + 1 }).eq("tenant_id", loja).eq("id", pagina.id).select("id"));
+  ok(await banco.rpc("site_publish", { p_tenant: loja, p_page: pagina.id, p_rev: pagina.rev + 1, p_por: null }));
+}
+
+test.beforeAll(async () => {
+  if (!TEM_BANCO) return;
+  banco = createClient(URL_SUPABASE, CHAVE_SERVICE_ROLE, { auth: { autoRefreshToken: false, persistSession: false } });
+  await semear();
+});
+
+let erros: string[] = [];
+test.beforeEach(async ({ page }) => {
+  test.skip(!TEM_BANCO, "precisa do banco de teste (E2E_SUPABASE_URL e a chave service_role)");
+  erros = [];
+  page.on("pageerror", (e) => erros.push(e.message));
+  page.on("console", (m) => m.type() === "error" && erros.push(m.text()));
+  await page.route(/\/(_next\/image|api\/p\/media)|images\.yampi\.me/, (r) => r.fulfill({ contentType: "image/png", body: FOTO }));
+  await page.route(`https://${PAGAR}/**`, (r) => r.fulfill({ contentType: "text/html", body: "<!doctype html><title>Pagamento</title>" }));
+});
+test.afterEach(() => expect(erros).toEqual([]));
+
+const cartao = (page: Page, nome: string) => page.locator("li.cartao", { has: page.getByRole("heading", { name: nome, exact: true }) });
+const gaveta = (page: Page) => page.getByRole("dialog", { name: "Sua sacola" });
+const tamanhos = (page: Page) => page.getByRole("dialog", { name: "Camiseta Listrada" });
+const tamanho = (janela: Locator, t: string) => janela.locator("li", { has: janela.page().locator("b", { hasText: new RegExp(`^${t}$`) }) });
+const semSobra = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+
+test("no ar em 360 px: sem corte; prateleira vazia e produto escondido ficam fora do menu, das bolhas e da compra", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  expect((await page.goto(PAGINA))?.status()).toBe(200);
+  await expect(cartao(page, "Mochila Verde")).toBeVisible();
+  await expect(page.locator(".bolhas a b")).toHaveText(["Acessórios"]);
+  await expect(page.locator(".cab-gaveta ul a")).toHaveText(["Os queridinhos", "Acessórios"]);
+  await expect(page.getByText("Prateleira vazia")).toHaveCount(0);
+  await expect(page.getByText("Meia Escondida")).toHaveCount(0);
+  const html = await page.content();
+  expect(html).not.toContain(`TOKEN${MEIA}`);
+  await expect(cartao(page, "Boné Azul")).toContainText("Acabou");
+  await expect(cartao(page, "Boné Azul").locator("[data-sacola-direto], [data-sacola-por]")).toHaveCount(0);
+  expect(html).not.toContain(`TOKEN${BONE}`);
+  expect(html).not.toContain(`TOKEN${G}`);
+  expect(await semSobra(page)).toBeLessThanOrEqual(0);
+  // A rota também não vende o que a página não mostra como comprável.
+  const res = await page.request.post("/api/p/site/sacola", {
+    headers: { origin: new URL(page.url()).origin },
+    data: { pagina: page.url(), itens: [{ sku: MEIA, quantidade: 1 }, { sku: BONE, quantidade: 1 }, { sku: G, quantidade: 1 }] },
+  });
+  expect((await res.json()).itens.map((i: { situacao: string }) => i.situacao)).toEqual(["saiu", "acabou", "acabou"]);
+});
+
+test("menu: o Tab fica dentro dele e o Esc fecha e devolve o foco", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto(PAGINA);
+  const resumo = page.locator(".cab-menu summary");
+  await resumo.click();
+  const menu = page.locator(".cab-menu");
+  await expect(menu).toHaveAttribute("open", "");
+  const links = await menu.locator("a").count();
+  for (const tecla of ["Tab", "Shift+Tab"]) {
+    for (let i = 0; i <= links + 2; i++) {
+      await page.keyboard.press(tecla);
+      expect(await page.evaluate(() => Boolean(document.activeElement?.closest(".cab-menu")))).toBe(true);
+    }
+  }
+  expect(await semSobra(page)).toBeLessThanOrEqual(0);
+  await page.keyboard.press("Escape");
+  await expect(menu).not.toHaveAttribute("open", "");
+  await expect(resumo).toBeFocused();
+});
+
+const posicao = (page: Page) => page.locator("[data-trilho]").evaluate((t) => Math.round(t.scrollLeft));
+/** Espera a rolagem suave acabar. */
+async function parada(page: Page): Promise<number> {
+  let antes = -1;
+  await expect
+    .poll(async () => {
+      const agora = await posicao(page);
+      const igual = agora === antes;
+      antes = agora;
+      return igual;
+    }, { intervals: [300] })
+    .toBe(true);
+  return antes;
+}
+
+test("destaques: giram sozinhos no celular e param no primeiro toque", async ({ page }) => {
+  await page.clock.install();
+  await page.goto(PAGINA);
+  await expect(page.locator("[data-trilho] article")).toHaveCount(3);
+  await page.clock.runFor(6500);
+  await expect.poll(() => posicao(page)).toBeGreaterThan(100);
+  await page.locator("#bolhas-t").dispatchEvent("pointerdown");
+  const ficou = await parada(page);
+  await page.clock.runFor(20_000);
+  expect(await parada(page)).toBe(ficou);
+});
+
+test("destaques: com movimento reduzido não giram nunca", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.clock.install();
+  await page.goto(PAGINA);
+  await page.clock.runFor(30_000);
+  expect(await parada(page)).toBe(0);
+});
+
+test("produto com tamanhos: o escolhido é o que vai no link; o esgotado não se compra", async ({ page }) => {
+  await page.goto(PAGINA);
+  await cartao(page, "Camiseta Listrada").getByRole("button", { name: "Comprar" }).click();
+  const janela = tamanhos(page);
+  await expect(janela).toBeVisible();
+  await expect(tamanho(janela, "G")).toContainText("Acabou");
+  await expect(tamanho(janela, "G").locator("a")).toHaveCount(0);
+  await expect(tamanho(janela, "M").locator("[data-sacola-direto]")).toHaveAttribute("href", new RegExp(`^https://${PAGAR}/r/TOKEN${M}:1\\?`));
+  await tamanho(janela, "M").locator("[data-sacola-direto]").click();
+  await page.waitForURL(`https://${PAGAR}/r/TOKEN${M}:1?**`);
+});
+
+test("sacola: abre com o foco preso, o frete visível, o tamanho escolhido no pagamento, e devolve o foco ao cartão", async ({ page }) => {
+  await page.route("**/api/p/site/frete", (r) => r.fulfill({ json: { opcoes: [{ nome: "Correios", preco: 19.9, prazo: "5 dias" }] } }));
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto(PAGINA);
+  const abre = cartao(page, "Camiseta Listrada").getByRole("button", { name: /Escolher o tamanho/ });
+  await abre.click();
+  await tamanho(tamanhos(page), "M").getByRole("button", { name: /na sacola/ }).click();
+  await expect(tamanhos(page)).toBeHidden();
+  await expect(gaveta(page)).toContainText("Camiseta Listrada Tamanho M");
+  await expect(gaveta(page).getByRole("link", { name: "Ir para o pagamento" })).toHaveAttribute("href", new RegExp(`/r/TOKEN${M}:1\\?`));
+  const frete = gaveta(page).locator("[data-sacola-frete]");
+  await expect(frete).toBeVisible();
+  await frete.getByLabel("Calcular frete").fill("01001000");
+  await frete.getByRole("button", { name: "Calcular" }).click();
+  await expect(frete).toContainText("19,90");
+  for (const tecla of ["Tab", "Shift+Tab"]) {
+    for (let i = 0; i < 16; i++) {
+      await page.keyboard.press(tecla);
+      expect(await page.evaluate(() => Boolean(document.activeElement?.closest("dialog.gs")))).toBe(true);
+    }
+  }
+  expect(await semSobra(page)).toBeLessThanOrEqual(0);
+  expect(await gaveta(page).evaluate((d) => d.scrollWidth - d.clientWidth)).toBeLessThanOrEqual(0);
+  await page.keyboard.press("Escape");
+  await expect(gaveta(page)).toBeHidden();
+  await expect(abre).toBeFocused();
+});
+
+test("sacola: um produto de prateleira entra e a gaveta soma os dois", async ({ page }) => {
+  await page.goto(PAGINA);
+  await cartao(page, "Short de Praia").getByRole("button", { name: /na sacola/ }).click();
+  await gaveta(page).getByRole("button", { name: "Fechar a sacola" }).click();
+  await cartao(page, "Mochila Verde").getByRole("button", { name: /na sacola/ }).click();
+  await expect(gaveta(page).locator(".gs-total")).toContainText("145,00");
+  await expect(gaveta(page).getByRole("link", { name: "Ir para o pagamento" })).toHaveAttribute("href", new RegExp(`TOKEN${SHORT}:1,TOKEN${MOCHILA}:1`));
+});

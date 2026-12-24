@@ -50,10 +50,14 @@ test("depois de salvar, o campo recusado mantém o que foi digitado", () => {
   assert.deepEqual(nomesDosCampos(["cnpj", "cores.fundo", "politicas.0.url", "politicas.1.nome"]), ["CNPJ", "Cor do fundo", "Políticas"]);
 });
 
-test("marca ao vivo troca só marca e endereço; sem mudança, o mesmo objeto", () => {
-  const atual = { pagina: { rev: 3 }, marca: lerMarca({}), endereco: null } as unknown as RespostaDoEditor;
-  assert.equal(comMarcaNova(atual, { marca: lerMarca({}), endereco: null }), atual);
-  const nova = comMarcaNova(atual, { marca: lerMarca({ nome: "Loja Exemplo" }), endereco: "loja-exemplo" });
+test("dados ao vivo trocam só o que é da loja; sem mudança, o mesmo objeto", () => {
+  const paginas: RespostaDoEditor["paginas"] = [{ caminho: "/contato", nome: "Contato", situacao: "rascunho" }];
+  const daLoja = { marca: lerMarca({}), endereco: null, paginas, redirecionamentos: {} };
+  const atual = { pagina: { rev: 3 }, ...daLoja } as unknown as RespostaDoEditor;
+  assert.equal(comMarcaNova(atual, { ...daLoja, paginas: [{ ...paginas[0] }] }), atual);
+  // Publicou a outra página em outra aba: o aviso do botão some sem recarregar.
+  assert.equal(comMarcaNova(atual, { ...daLoja, paginas: [{ ...paginas[0], situacao: "no_ar" }] }).paginas[0].situacao, "no_ar");
+  const nova = comMarcaNova(atual, { ...daLoja, marca: lerMarca({ nome: "Loja Exemplo" }), endereco: "loja-exemplo" });
   assert.equal(nova.marca.nome, "Loja Exemplo");
   assert.equal(nova.endereco, "loja-exemplo");
   assert.equal(nova.pagina, atual.pagina);

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { AbaAnuncios } from "@/components/painel/resultados/anuncios/aba-anuncios";
+import { CartaoDaMeta } from "@/components/painel/resultados/anuncios/cartao-meta";
 import {
   BotaoLancarGasto,
   DialogoDeGasto,
@@ -106,6 +107,7 @@ export default function PainelResultadosAnuncios() {
           lancaGasto && gasto ? <RodapeDoGasto quantos={gasto.lancamentos.length} onLancar={abrir} /> : undefined
         }
         iniciosDeGasto={lancaGasto ? inicios : undefined}
+        conexoes={lancaGasto ? <CartaoDaMeta aoMudar={carregar} /> : undefined}
       />
       {lancaGasto && lancando && (
         <DialogoDeGasto

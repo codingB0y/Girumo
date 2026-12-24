@@ -173,3 +173,9 @@ test("incluirConta mexe só naquela conta da loja; apontarNome liga e desfaz", a
     { p_tenant: LOJA, p_platform: null, p_id: null, p_name: "Kit" },
   ]);
 });
+
+test("salvarConta: moeda ou fuso que não veio não apaga o que já se sabe", async () => {
+  respostas = [[201, null]];
+  await salvarConta(LOJA, "meta", { id: "act_1", nome: "Conta", moeda: null, fuso: null });
+  assert.deepEqual(Object.keys(chamadas[0].corpo).sort(), ["account_id", "account_name", "last_error", "platform", "status", "tenant_id"]);
+});

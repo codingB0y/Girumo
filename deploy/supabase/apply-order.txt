@@ -728,6 +728,8 @@ apps/web/supabase/migrations/20261225000000_jornada_ingest_ordem.sql
 # [G1a]
 # 25/12: Jornada G1a: ad_accounts, ad_entities, ad_spend_daily e as quatro tabelas da palavra (RLS sem policy: gasto é dado de caixa), journey_spend_save, journey_spend_campaigns e o corpo novo de journey_spend e journey_ad_match (muda a baseline; RLS, ACL e corpo das funções: infra/tests/jornada-gasto-check.sql).
 apps/web/supabase/migrations/20261225030000_jornada_gasto.sql
+# 25/12: Jornada G2: tenant_settings.meta_ads_enabled (com gatilho de guarda) e meta_ads_connections (RLS sem policy). Muda a baseline; RLS, ACL e gatilho: infra/tests/jornada-gasto-meta-check.sql.
+apps/web/supabase/migrations/20261225110000_gasto_da_meta.sql
 
 # [C3]
 
@@ -748,6 +750,10 @@ apps/web/supabase/migrations/20261225040000_jornada_vendas_acertos.sql
 # [C2a]
 # 25/12: Jornada C2a: conversion_outbox (a fila de conversões; RLS sem policy), journey_sites.conversions (nulo = desligado), as quatro funções conversion_* e o corpo novo de journey_merge, journey_forget e journey_clean (muda a baseline; RLS, ACL, CHECK, índices e corpo das funções: infra/tests/jornada-conversoes-check.sql).
 apps/web/supabase/migrations/20261225080000_jornada_conversoes.sql
+# 25/12: Jornada G3: organic_properties (um endereço por loja), organic_host_owners (quem já ligou cada endereço), journey_search_check, _claim e _save (muda a baseline; RLS, ACL e corpo das funções: infra/tests/jornada-busca-check.sql). Depois do V2d e do C2a, e não debaixo do [G1a]: a faxina junta vem logo abaixo.
+apps/web/supabase/migrations/20261225100000_busca_de_graca.sql
+# 25/12: Jornada G3 + C2a: só o corpo de journey_clean, com as conversões e a busca de graça na mesma faxina; a baseline não muda (prova: infra/tests/jornada-busca-check.sql, bloco 6).
+apps/web/supabase/migrations/20261225120000_faxina_busca_e_conversoes.sql
 # 25/12: attribution_report e attribution_people sem laço aninhado (enable_nestloop e jit desligados só dentro delas; corpo igual). Não muda a baseline: o drift não vê os `set` de função (prova: infra/tests/funil-segunda-chave-check.sql e funil-loja-nova-check.sql).
 apps/web/supabase/migrations/20261225060000_funil_sem_laco_aninhado.sql
 
