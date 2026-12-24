@@ -25,7 +25,7 @@ import { getTrackedLinkBySlug } from "@/lib/stores/tracked-links";
 /**
  * O cadastro de quem deixa o WhatsApp numa página-modelo (grupo VIP; o quiz usa o mesmo). Quem chama já achou a loja,
  * a campanha publicada e conferiu o telefone: daqui sai a linha em `site_captures`, a pessoa na Jornada, UM Lead e o
- * link do grupo com o `cid`.
+ * link do grupo com o `cid`. A página que segue nela mesma (quiz) vale sem campanha e nunca leva o link.
  *
  * O grupo não espera a Jornada: a origem dela tem prazo, e identificar roda depois da resposta.
  */
@@ -48,9 +48,10 @@ export type DepsDoCadastro = typeof DEPS;
 
 export type PedidoDeCadastro = {
   tenantId: string;
-  campanhaId: string;
-  /** O slug do link da campanha, lido da página publicada. */
-  grupoSlug: string;
+  /** `grupoSlug`: o slug do link da campanha, lido da página publicada. null só com `naPagina`. */
+  campanha: { id: string; grupoSlug: string } | null;
+  /** Só no modelo com `cadastro`: a pessoa segue na página. `pixel` = o da loja, para quando não há campanha. */
+  naPagina: { paginaId: string; pixel: string | null; etiquetas: readonly string[] } | null;
   /** A página em que o formulário está. */
   pagina: URL;
   /** `document.referrer`, quando há JavaScript. */
@@ -64,13 +65,16 @@ export type PedidoDeCadastro = {
   host: string;
 };
 
-export type Cadastrado = { redirect: string; pixel: string | null; evento: string; eventId: string };
+export type Cadastrado = { redirect: string | null; pixel: string | null; evento: string; eventId: string };
 
 const EVENT_ID_RE = /^[A-Za-z0-9_-]{8,100}$/;
 /** O formato dos cookies do Meta (o mesmo de `cadastro-do-site.ts`). */
 const COOKIE_DO_META = /^fb\.\d\.\d+\.[A-Za-z0-9_.-]{1,200}$/;
 const PIXEL_RE = /^\d{5,20}$/;
 const DIA_MS = 24 * 3_600_000;
+/** Os tetos de `site_captures.tags`. */
+const ETIQUETAS_MAX = 12;
+const ETIQUETA_LETRAS = 40;
 
 export const sha256 = (texto: string): string => createHash("sha256").update(texto).digest("hex");
 
@@ -265,11 +269,26 @@ async function mandarLead(
   if (!r.ok) console.warn(`[cadastro da página] Lead ${p.tenantId}: ${r.error}`);
 }
 
-/** null = o link do grupo não é desta loja (ou sumiu). */
-export async function cadastrar(p: PedidoDeCadastro, deps: DepsDoCadastro = DEPS): Promise<Cadastrado | null> {
-  const [link, campanha] = await Promise.all([deps.linkPeloSlug(p.grupoSlug), deps.campanha(p.tenantId, p.campanhaId)]);
+/** Segunda porta depois do modelo: o banco recusa a linha inteira por uma etiqueta fora do teto. */
+function aparadas(etiquetas: readonly string[]): string[] {
+  return etiquetas
+    .map((e) => [...e.replace(/[\u0000\u001f]/g, "")].slice(0, ETIQUETA_LETRAS).join(""))
+    .filter((e) => e.trim())
+    .slice(0, ETIQUETAS_MAX);
+}
+
+/** O link e a campanha, se os dois são desta loja. */
+async function daCampanha(p: PedidoDeCadastro, deps: DepsDoCadastro) {
+  if (!p.campanha) return null;
+  const [link, campanha] = await Promise.all([deps.linkPeloSlug(p.campanha.grupoSlug), deps.campanha(p.tenantId, p.campanha.id)]);
   if (!link || link.tenant_id !== p.tenantId || !campanha) return null;
-  const { meta } = readIntegracoes(campanha.metadata);
+  return { link, campanha, meta: readIntegracoes(campanha.metadata).meta };
+}
+
+/** null = o link do grupo não é desta loja (ou sumiu), numa página que precisa dele. */
+export async function cadastrar(p: PedidoDeCadastro, deps: DepsDoCadastro = DEPS): Promise<Cadastrado | null> {
+  const c = await daCampanha(p, deps);
+  if (!c && !p.naPagina) return null;
 
   const robo = !p.userAgent || BOT_UA.test(p.userAgent);
   const cookies = lerCookies(p.cookie, p.host, p.tenantId);
@@ -280,7 +299,7 @@ export async function cadastrar(p: PedidoDeCadastro, deps: DepsDoCadastro = DEPS
   const origem = jornada && jornada !== DESLIGADA ? jornada.origem : null;
   const cadastro = linha(p, cookies, daUrl(p, cookies), origem, podeIrAoMeta);
 
-  const gravado = await deps.gravar(p.tenantId, link.id, cadastro);
+  const gravado = await deps.gravar(p.tenantId, c?.link.id ?? null, cadastro, aparadas(p.naPagina?.etiquetas ?? []));
 
   if (!robo) {
     agendar("jornada", p, deps, async () => {
@@ -289,16 +308,18 @@ export async function cadastrar(p: PedidoDeCadastro, deps: DepsDoCadastro = DEPS
   }
 
   // O da campanha ganha; sem ele, o do link, como no /r/ (que vai calar). Só o da campanha tem token para o servidor.
-  const doLink = String(link.metadata?.pixelId ?? "");
-  let pixel = !robo && podeIrAoMeta ? meta.pixel_id || (PIXEL_RE.test(doLink) ? doLink : null) : null;
-  // Um Lead por número e campanha em 24 h. O reenvio (mesmo id) passa: a Meta junta os dois.
+  // No quiz, sem pixel na campanha (ou sem campanha), o da loja: escolher campanha não pode calar o Lead.
+  const reserva = [String(c?.link.metadata?.pixelId ?? ""), p.naPagina?.pixel ?? ""].find((id) => PIXEL_RE.test(id));
+  let pixel = !robo && podeIrAoMeta ? c?.meta.pixel_id || reserva || null : null;
+  // Um Lead por número e campanha (ou página, sem ela) em 24 h. O reenvio (mesmo id) passa: a Meta junta os dois.
   if (pixel && gravado.novo) {
-    const balde = `cadastro-lead:${p.tenantId}:${p.campanhaId}:${sha256(p.whatsapp).slice(0, 32)}`;
+    const balde = `cadastro-lead:${p.tenantId}:${c ? p.campanha?.id : p.naPagina?.paginaId}:${sha256(p.whatsapp).slice(0, 32)}`;
     if (await deps.limitar(balde, 1, DIA_MS)) pixel = null;
   }
-  if (pixel && gravado.novo && meta.pixel_id && meta.capi_token) {
-    agendar("Lead", p, deps, () => mandarLead(p, meta, cadastro, campanha.name, gravado.eventId, deps));
+  if (pixel && gravado.novo && c?.meta.pixel_id && c.meta.capi_token) {
+    agendar("Lead", p, deps, () => mandarLead(p, c.meta, cadastro, c.campanha.name, gravado.eventId, deps));
   }
 
-  return { redirect: `/r/${link.slug}?cid=${gravado.id}`, pixel, evento: meta.evento, eventId: gravado.eventId };
+  const redirect = c && !p.naPagina ? `/r/${c.link.slug}?cid=${gravado.id}` : null;
+  return { redirect, pixel, evento: c?.meta.evento ?? "Lead", eventId: gravado.eventId };
 }

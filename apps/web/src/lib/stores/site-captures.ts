@@ -13,7 +13,13 @@ const UNIQUE_VIOLATION = "23505";
 type Achado = { id: string; source?: string; whatsapp?: string };
 
 /** O mesmo `event_id` na mesma loja: devolve a linha que já está lá. */
-async function inserir(tenantId: string, trackedLinkId: string, cadastro: CadastroDoSite, porta: "site" | "pagina"): Promise<{ id: string } | { ja: Achado }> {
+async function inserir(
+  tenantId: string,
+  trackedLinkId: string | null,
+  cadastro: CadastroDoSite,
+  porta: "site" | "pagina",
+  etiquetas: readonly string[] = [],
+): Promise<{ id: string } | { ja: Achado }> {
   const supabase = getSupabaseAdmin();
   const { data, error } = await supabase
     .from(TABLE)
@@ -33,6 +39,7 @@ async function inserir(tenantId: string, trackedLinkId: string, cadastro: Cadast
       fbp: cadastro.fbp,
       // Só cita a coluna com valor: no merge o deploy e o migrate-prod correm em paralelo.
       ...(cadastro.referrer ? { referrer: cadastro.referrer } : {}),
+      ...(etiquetas.length ? { tags: etiquetas } : {}),
       // 'site' é o padrão da coluna.
       ...(porta === "pagina" ? { source: porta } : {}),
     })
@@ -70,15 +77,17 @@ export async function gravarCadastro(
 /**
  * O cadastro de uma página-modelo (`source = 'pagina'`). O `event_id` vem do navegador: repetido só vale para o mesmo
  * número na mesma porta. Se for de outro, grava com um id derivado: o `cid` de uma pessoa nunca é entregue a outra.
+ * `trackedLinkId` null = a página não tem campanha (quiz).
  */
 export async function gravarCadastroDaPagina(
   tenantId: string,
-  trackedLinkId: string,
+  trackedLinkId: string | null,
   cadastro: CadastroDoSite,
+  etiquetas: readonly string[] = [],
 ): Promise<{ id: string; novo: boolean; eventId: string }> {
   const derivado = createHash("sha256").update(`${cadastro.eventId}|${cadastro.whatsapp}`).digest("hex").slice(0, 32);
   for (const eventId of [cadastro.eventId, derivado]) {
-    const r = await inserir(tenantId, trackedLinkId, { ...cadastro, eventId }, "pagina");
+    const r = await inserir(tenantId, trackedLinkId, { ...cadastro, eventId }, "pagina", etiquetas);
     if ("id" in r) return { id: r.id, novo: true, eventId };
     if (r.ja.source === "pagina" && r.ja.whatsapp === cadastro.whatsapp) return { id: r.ja.id, novo: false, eventId };
   }

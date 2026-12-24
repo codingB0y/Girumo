@@ -7,6 +7,7 @@ import type { PaginaLida } from "./leitura";
 import { responderSite, type DepsDoSite } from "./rota-publica";
 import { problemasDoHtml } from "./teste/conferir";
 import { modeloDeTeste } from "./teste/modelo-de-teste";
+import type { ProdutoNaPagina } from "./tipos";
 
 const A = "11111111-1111-4111-8111-111111111111";
 const B = "22222222-2222-4222-8222-222222222222";
@@ -25,7 +26,7 @@ function pagina(modelo = "grupo-vip", titulo = "Moda na {loja}"): PaginaLida {
 
 type Cenario = {
   paginas?: Record<string, PaginaLida>; pausadas?: string[]; redirecionamentos?: Record<string, string>;
-  desligada?: boolean; quebra?: keyof DepsDoSite;
+  desligada?: boolean; quebra?: keyof DepsDoSite; catalogo?: ProdutoNaPagina[];
   aviso?: number; rastreio?: { pixel: string | null; ga4: string | null };
 };
 
@@ -50,6 +51,11 @@ function cenario(o: Cenario = {}) {
     })),
     medidor: com("medidor", () => ({ chave: "gs_0123456789abcdef" })),
     aviso: async () => (o.aviso ? { versao: o.aviso } : null),
+    produtos: async (tenantId, skus) => {
+      pedidos.push(`produtos:${tenantId}:${skus.join(",")}`);
+      if (o.quebra === "produtos") throw new Error("falhou o sku-1");
+      return o.catalogo ?? [];
+    },
     modelo: (id) => (id === "grupo-vip" ? { modelo: modeloDeTeste } : id === "produto" ? { modelo: { ...modeloDeTeste, filhos: "produto" } } : null),
   };
   const abrir = (caminho: string, host = "www.girumo.com.br", cookie?: string) => {
@@ -243,4 +249,35 @@ test("aviso de cookies: sem 'pode' o Pixel e o GA4 nascem negados; com 'pode' de
   const dada = await abrir(2, pode);
   assert.doesNotMatch(dada, /"consent"/);
   assert.ok(dada.includes("gt=w.gtag=function"));
+});
+
+const PRODUTO: ProdutoNaPagina = {
+  sku: "sku-1", produto: "p1", nome: "Vestido Lua", slug: "vestido-lua", preco: 50, precoPromocional: null,
+  temEstoque: true, fotos: [], categoria: null,
+  vitrine: { resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null },
+};
+const comProdutos = () => {
+  const p = pagina();
+  p.publicada.conteudo.produtos = ["sku-1", "sku-2", "sku-1"];
+  return { "/vip": p };
+};
+
+test("os produtos da página vêm do catálogo da loja, pedidos pelos SKUs do conteúdo", async () => {
+  const c = cenario({ paginas: comProdutos(), catalogo: [PRODUTO] });
+  assert.match(await (await c.abrir("/s/loja-a/vip")).text(), /Vestido Lua/);
+  assert.deepEqual(c.pedidos.filter((p) => p.startsWith("produtos:")), [`produtos:${A}:sku-1,sku-2`]);
+});
+
+test("página sem produtos não consulta o catálogo", async () => {
+  const c = cenario();
+  assert.equal((await c.abrir("/s/loja-a/vip")).status, 200);
+  assert.equal(c.pedidos.some((p) => p.startsWith("produtos:")), false);
+});
+
+test("catálogo fora: a página abre sem produtos e o log não leva SKU nem erro", async (t) => {
+  const log: unknown[][] = [];
+  t.mock.method(console, "error", (...a: unknown[]) => void log.push(a));
+  const r = await cenario({ paginas: comProdutos(), quebra: "produtos" }).abrir("/s/loja-a/vip");
+  assert.equal(r.status, 200);
+  assert.deepEqual(log, [["[site] produtos da página não lidos"]]);
 });
