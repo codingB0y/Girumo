@@ -74,6 +74,7 @@ function mundo(o: Opcoes = {}) {
       return { visitaId: "v", visitanteId: "g", pessoaId: null };
     },
     conversaoNaHora: async () => {},
+    caminho: async () => ({ conversoes: null, loja: null }), pode: async () => true, pelaFila: async () => {},
     guardarResposta: async (...a) => void respostas.push(a),
     identificar: async (tenantId, i) => {
       identificados.push({ tenantId, ...i });

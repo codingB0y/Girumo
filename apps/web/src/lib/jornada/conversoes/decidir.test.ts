@@ -108,20 +108,22 @@ test("a espera cresce, tem teto, e aguenta a plataforma fora do ar por uma hora 
 });
 
 /**
- * Quem fala com a Meta (`/events`) ou com o Google (Data Manager). Os da primeira lista são de antes da fila, e o C2b os traz
- * para a regra. Arquivo novo aqui precisa perguntar a `podeSair` antes de mandar: não basta pôr o nome dele na lista.
+ * Quem fala com a Meta (`/events`) ou com o Google (Data Manager): a fila e o link, em `jornada/conversoes/`; o caminho antigo,
+ * que sai quando todas as lojas trocarem; e os testes de conexão. Arquivo novo aqui precisa perguntar a `podeSair` antes de
+ * mandar: não basta pôr o nome dele na lista.
  */
-const DE_ANTES_DA_FILA = [
-  "lib/chat/lead-meta.ts", "lib/chat/lead-google.ts", "lib/bling/deps.ts", "lib/modelos/cadastro.ts", "lib/links/short-link-click.ts",
-  // Só teste de conexão, a pedido da loja: evento de mentira, ou `validateOnly`.
-  "lib/chat/google-ads-teste.ts", "app/api/campanhas/[slug]/integracoes/teste/route.ts",
-];
+const DE_ANTES_DA_FILA = ["lib/chat/lead-meta.ts", "lib/chat/lead-google.ts", "lib/bling/deps.ts", "lib/modelos/cadastro.ts"];
+/** Só a pedido da loja: evento de mentira, ou `validateOnly`. */
+const TESTE_DE_CONEXAO = ["lib/chat/google-ads-teste.ts", "app/api/campanhas/[slug]/integracoes/teste/route.ts"];
 const PELA_REGRA: Record<string, RegExp> = {
   "lib/jornada/conversoes/enviar.ts": /\bdecidirLinha\(/,
+  "lib/jornada/conversoes/link.ts": /\bdeps\.pode\(/,
   // Os destinos de público só aceitam `Liberada`, e só `liberar` (que chama `podeSair`) cria uma.
   "lib/jornada/publicos/google.ts": /\bLiberada\b/,
   "lib/jornada/publicos/regra.ts": /\bpodeSair\(/,
 };
+/** Quem chama o caminho antigo, e a pergunta que faz antes. */
+const PORTAS_DO_ANTIGO = { "lib/jornada/conversoes/chat.ts": /enviarLeadDoChat|enviarConversaoDoChat/, "lib/bling/processar-meta.ts": /deps\.meta\.enviar/, "lib/modelos/cadastro.ts": /enviarCapi/ };
 /** O remetente de cada plataforma, e quem só monta o evento. */
 const SAO_O_CAMINHO = ["lib/bling/eventos-meta.ts", "lib/campaigns/meta-capi.ts", "lib/google/data-manager.ts"];
 
@@ -131,6 +133,15 @@ test("nenhum outro caminho para fora sem passar por podeSair", () => {
     .map((f) => f.split(path.sep).join("/"))
     .filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f) && !f.startsWith("test/"))
     .filter((f) => /\b(sendCapiEvent|enviarConversao|enviarCorpo|pedirDePublico|as unknown as Liberada|capiEndpoint)\b|datamanager\.googleapis\.com|graph\.facebook\.com[^"'`]*\/events/.test(readFileSync(path.join(raiz, f), "utf8")));
-  assert.deepEqual(achados.filter((f) => ![...DE_ANTES_DA_FILA, ...Object.keys(PELA_REGRA), ...SAO_O_CAMINHO].includes(f)), []);
-  for (const [f, regra] of Object.entries(PELA_REGRA)) assert.match(readFileSync(path.join(raiz, f), "utf8"), regra, f);
+  assert.deepEqual(achados.filter((f) => ![...DE_ANTES_DA_FILA, ...TESTE_DE_CONEXAO, ...Object.keys(PELA_REGRA), ...SAO_O_CAMINHO].includes(f)), []);
+  const ler = (f: string) => readFileSync(path.join(raiz, f), "utf8");
+  for (const [f, regra] of Object.entries(PELA_REGRA)) assert.match(ler(f), regra, f);
+  for (const [f, envio] of Object.entries(PORTAS_DO_ANTIGO)) {
+    assert.match(ler(f), envio, f);
+    assert.match(ler(f), /\.pode\(/, f);
+  }
+  // Ninguém mais chama os emissores do chat.
+  const chamam = readdirSync(raiz, { recursive: true, encoding: "utf8" }).map((f) => f.split(path.sep).join("/"))
+    .filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f) && /\b(enviarLeadDoChat|enviarConversaoDoChat)\b/.test(ler(f)));
+  assert.deepEqual(chamam.sort(), ["lib/chat/lead-google.ts", "lib/chat/lead-meta.ts", "lib/jornada/conversoes/chat.ts"]);
 });

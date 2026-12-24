@@ -767,3 +767,9 @@ apps/web/supabase/migrations/20261225140000_jornada_campanha_pelo_conjunto.sql
 
 # 25/12: Jornada W0: journey_ad_codes (RLS sem policy), journey_sales.ad_code, a via 'anuncio' no crédito e o corpo novo de journey_sale_upsert (muda a baseline; RLS, ACL, CHECK, FK, índice e corpo: infra/tests/jornada-codigo-do-anuncio-check.sql).
 apps/web/supabase/migrations/20261225170000_codigo_do_anuncio.sql
+
+# [C2b]
+# 25/12: Jornada C2b: corpo novo de conversion_collect e a função conversion_mirror (muda a baseline; corpo e ACL: infra/tests/jornada-conversoes-check.sql). Depois da do C2a.
+apps/web/supabase/migrations/20261225160000_jornada_conversoes_troca.sql
+# 25/12: Jornada C2b: os mesmos conversion_collect e conversion_mirror, sem depender da estatística das tabelas (só o corpo; não muda a baseline).
+apps/web/supabase/migrations/20261225180000_jornada_conversoes_volume.sql

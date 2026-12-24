@@ -9,7 +9,12 @@ import type { HashesMeta } from "@/lib/meta/dados-do-cliente";
  */
 
 /** O que só existe no pedido de quem agiu: vive na memória da primeira tentativa e nunca é gravado. */
-export type DaHora = { ip: string | null; userAgent: string };
+export type DaHora = {
+  ip: string | null;
+  userAgent: string;
+  /** A página do formulário, como o navegador a tinha: a do cadastro pode ser a da entrada, de outra página. */
+  pagina?: string;
+};
 
 export type CadastroParaMeta = {
   porta: "chat" | "pagina";
@@ -18,6 +23,8 @@ export type CadastroParaMeta = {
   pagina: string | null;
   etiqueta: string | null;
   fbclid: string | null;
+  /** A campanha do chat ou do link: é dela o nome, o evento, o código de acesso e o de teste, como sempre foi. */
+  campanhaId: string | null;
 };
 export type DadosParaMeta = {
   chave: string;
@@ -52,11 +59,12 @@ function doCadastro(d: DadosParaMeta, c: CadastroParaMeta): CapiEvent {
     if (c.emailHash) evento.user_data.em = [c.emailHash];
     return evento;
   }
+  const pagina = d.daHora?.pagina ?? c.pagina;
   const [evento] = buildCapiPayload({
-    eventName: d.campanha.evento, eventId: d.chave, eventTimeMs: d.em.getTime(), sourceUrl: c.pagina ?? "", clientIp: ip, userAgent,
+    eventName: d.campanha.evento, eventId: d.chave, eventTimeMs: d.em.getTime(), sourceUrl: pagina ?? "", clientIp: ip, userAgent,
     fbclid: c.fbclid, fbp: d.fbp, campaignName: d.campanha.nome, groupId: null,
   }).data;
-  if (!c.pagina) delete evento.event_source_url;
+  if (!pagina) delete evento.event_source_url;
   if (d.fbc) evento.user_data.fbc = d.fbc;
   // Numa tentativa seguinte já não há IP: é o telefone que diz quem é.
   return { ...evento, user_data: { ...evento.user_data, ...(d.hashes.ph?.length ? { ph: d.hashes.ph } : {}), ...(c.emailHash ? { em: [c.emailHash] } : {}) } };

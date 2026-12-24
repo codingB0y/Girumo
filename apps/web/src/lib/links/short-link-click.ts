@@ -14,7 +14,7 @@ import {
   readEntrada,
   readIntegracoes,
 } from "@/lib/campaigns/settings";
-import { buildCapiPayload, firstForwardedIp, sendCapiEvent } from "@/lib/campaigns/meta-capi";
+import { buildCapiPayload, firstForwardedIp } from "@/lib/campaigns/meta-capi";
 import { lotadoRedirect, renderBlockedPage, renderEntryPage } from "@/lib/campaigns/entry-page";
 import { isMobileUa, readCookie, rememberCookieHeader, rememberCookieName, whatsappDeepLink } from "@/lib/links/deep-link";
 import { hostnameFromHostHeader, isFirstPartyHost } from "@/lib/custom-domains/host";
@@ -24,6 +24,7 @@ import { cidDaUrl } from "@/lib/links/cid";
 import { refDaUrl, trazGv, urlSemRef } from "@/lib/links/ig-ref";
 import { markClicked } from "@/lib/stores/ig-runs";
 import { portaDoCadastro } from "@/lib/stores/site-captures";
+import { leadDoLink } from "@/lib/jornada/conversoes/link";
 import { lerLink } from "@/lib/jornada/medidor/links";
 import { avisoDaLoja, comCookies, destinoComVisita, semPermissao, visitaDoServidor, type EventoDoServidor, type VisitaDoServidor } from "@/lib/jornada/servidor";
 import { capiEnvio, pixelDaTela } from "./decisao";
@@ -107,8 +108,8 @@ async function resolveShortLinkClick(req: Request, slug: string): Promise<Respon
     cid ? portaDoClique(link.tenant_id, cid) : null,
   ]);
   // Só cala o clique que o próprio cadastro abriu: o mesmo link, há pouco. Um `cid` repassado não vale para sempre.
-  const leadJaMandado =
-    doCid?.porta === "pagina" && doCid.linkId === link.id && Date.now() - Date.parse(doCid.criadoEm ?? "") < CID_CALA_MS;
+  const cidRecente = Date.now() - Date.parse(doCid?.criadoEm ?? "") < CID_CALA_MS;
+  const leadJaMandado = cidRecente && doCid?.porta === "pagina" && doCid.linkId === link.id;
   const groups = estados.map(toResolvableGroup);
 
   const entrada = campaign ? readEntrada(campaign.metadata) : ENTRADA_DEFAULTS;
@@ -183,9 +184,16 @@ async function resolveShortLinkClick(req: Request, slug: string): Promise<Respon
     semPermissao(req, link.tenant_id, await (avisando ?? avisoDaLoja(link.tenant_id)), host);
 
   if (capiEnvio(integracoes, human) && !leadJaMandado && !negado) {
-    // `after()`: roda DEPOIS da resposta sair. O visitante nunca espera a Meta.
-    after(async () => {
-      const r = await sendCapiEvent({
+    // O pedido já não é nosso depois da resposta.
+    const doPedido = { headers: new Headers(req.headers), url: req.url };
+    // `after()`: roda DEPOIS da resposta sair. O visitante nunca espera a Meta, nem a leitura da permissão dela.
+    after(() =>
+      leadDoLink({
+        tenantId: link.tenant_id,
+        slug,
+        navegador: visita?.visitante ?? null,
+        podeNoCookie: (versao) => !semPermissao(doPedido, link.tenant_id, { versao }, host),
+        cadastroId: cidRecente ? cid : null,
         pixelId: integracoes.meta.pixel_id,
         token: integracoes.meta.capi_token,
         payload: buildCapiPayload({
@@ -201,9 +209,8 @@ async function resolveShortLinkClick(req: Request, slug: string): Promise<Respon
           groupId: target.groupId ?? null,
           testCode: integracoes.meta.test_code || undefined,
         }),
-      });
-      if (!r.ok) console.warn(`[short-link/capi] ${slug}: ${r.error}`);
-    });
+      }),
+    );
   }
 
   if (pixelId || hasIntegracao(integracoes) || deepLinkUrl) {

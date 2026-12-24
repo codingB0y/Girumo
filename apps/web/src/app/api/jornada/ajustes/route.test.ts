@@ -286,7 +286,7 @@ test("PATCH: quem declarou a lista é a sessão; corpo com campo a mais ou de op
 // --- O envio de conversões ----------------------------------------------------------------------
 
 const CAMPANHA = "cccccccc-0000-4000-8000-000000000001";
-const envio = (muda: Record<string, unknown> = {}) => ({ conversoes: { yampi_ja_avisa: false, meta_campaign_id: CAMPANHA, google: null, ...muda } });
+const envio = (muda: Record<string, unknown> = {}) => ({ conversoes: { yampi_ja_avisa: { meta: false, google: false }, meta_campaign_id: CAMPANHA, google: null, ...muda } });
 const comPixel = (id: string, capi_token = "t".repeat(60)) => [{ id, name: "Campanha", metadata: { settings: { integracoes: { meta: { pixel_id: "111111", capi_token, evento: "Lead" } } } } }];
 
 test("PATCH conversoes: grava o que a loja conectou, desliga com null, e o GET devolve sem o código do pixel", async () => {
@@ -300,6 +300,15 @@ test("PATCH conversoes: grava o que a loja conectou, desliga com null, e o GET d
   assert.equal(escritas().at(-1)?.url.searchParams.get("tenant_id"), `eq.${MINHA}`);
   assert.equal(((await (await PATCH(pedir({ conversoes: null }))).json()) as AjustesDaJornada).conversoes, null);
   for (const c of doBanco()) assert.equal(c.url.searchParams.get("tenant_id"), `eq.${MINHA}`, c.url.pathname);
+});
+
+test("PATCH conversoes: a forma antiga de yampi_ja_avisa ainda entra, vale para as duas, e grava-se a nova", async () => {
+  tabelas["GET /rest/v1/campaign_groups"] = comPixel(CAMPANHA);
+  const r = await PATCH(pedir(envio({ yampi_ja_avisa: true })));
+  assert.equal(r.status, 200);
+  const gravado = escritas().at(-1)?.corpo as { conversions: { yampi_ja_avisa: unknown } };
+  assert.deepEqual(gravado.conversions.yampi_ja_avisa, { meta: true, google: true });
+  assert.equal((await PATCH(pedir(envio({ yampi_ja_avisa: { meta: true } })))).status, 400);
 });
 
 test("PATCH conversoes: campanha de fora ou sem código, conta não conectada, operador e corpo torto não gravam", async () => {

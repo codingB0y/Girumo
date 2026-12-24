@@ -103,6 +103,12 @@ export type Esquecimentos = {
   contatos: ReadonlyMap<number, string>;
 };
 
+/** Pedido antigo do mesmo contato, que só chegou agora: é da história que ela mandou apagar. Compra nova é outra. */
+export function pedidoEsquecido(p: { id: number; orderId: string | null; contatoId: number | null }, em: Date, e: Esquecimentos): boolean {
+  const contato = p.contatoId === null ? undefined : e.contatos.get(p.contatoId);
+  return e.pedidos.has(p.id) || (p.orderId !== null && e.orders.has(p.orderId)) || (contato !== undefined && em.getTime() <= Date.parse(contato));
+}
+
 export async function lerEsquecimentos(tenantId: string): Promise<Esquecimentos> {
   type Esquecida = { bling_order_id: Numerico | null; order_id: string | null; forgotten_at: string };
   const vendas: Esquecida[] = [];

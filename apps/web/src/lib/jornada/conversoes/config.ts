@@ -4,8 +4,12 @@ import { z } from "zod";
 
 const ACAO = z.string().regex(/^\d{1,20}$/);
 export const conversoes = z.strictObject({
-  /** A Yampi já avisa a plataforma das vendas dela: a venda com pedido da Yampi não sai daqui. */
-  yampi_ja_avisa: z.boolean(),
+  /** A Yampi já avisa esta plataforma das vendas dela: a venda com pedido da Yampi não sai daqui para ela. */
+  yampi_ja_avisa: z.union([
+    z.strictObject({ meta: z.boolean(), google: z.boolean() }),
+    // A forma antiga, uma resposta para as duas: ainda se lê, e grava-se a nova.
+    z.boolean().transform((v) => ({ meta: v, google: v })),
+  ]),
   /** A campanha de onde sai o pixel; `null` = o único que a loja tiver. */
   meta_campaign_id: z.guid().nullable(),
   google: z
@@ -15,7 +19,7 @@ export const conversoes = z.strictObject({
 });
 export type Conversoes = z.infer<typeof conversoes>;
 
-/** O que está no banco e não tem a forma vale como desligado: na dúvida, nada sai. */
+/** O que está no banco e não tem a forma vale como desligado: a fila não anda, e os emissores de antes seguem. */
 export function lerConversoes(bruto: unknown): Conversoes | null {
   const lido = conversoes.safeParse(bruto);
   return lido.success ? lido.data : null;

@@ -6,7 +6,7 @@ import { ErroGoogleAds } from "@/lib/google-ads/api";
 import type { Conversoes } from "./config";
 import { conferirConversoes, type DepsDaConferencia } from "./conferir";
 
-const c = (contato_bom: string | null, venda: string | null, account_id = "1234567890"): Conversoes => ({ yampi_ja_avisa: false, meta_campaign_id: null, google: { account_id, contato_bom, venda } });
+const c = (contato_bom: string | null, venda: string | null, account_id = "1234567890"): Conversoes => ({ yampi_ja_avisa: { meta: false, google: false }, meta_campaign_id: null, google: { account_id, contato_bom, venda } });
 const acao = (id: string, type = "UPLOAD_CLICKS", status = "ENABLED") => ({ conversionAction: { id, type, status } });
 
 function deps(linhas: unknown[] | Error, customerId = "1234567890") {

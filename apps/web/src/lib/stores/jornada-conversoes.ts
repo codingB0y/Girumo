@@ -105,6 +105,50 @@ export async function enfileirar(tenantId: string, linhas: readonly ParaEnfileir
   return (data as string[] | null) ?? [];
 }
 
+/** Algo na fila ainda vai ser olhado? É o que segura a rodada de uma loja que desligou o envio. */
+export async function restaNaFila(tenantId: string): Promise<boolean> {
+  const { data, error } = await getSupabaseAdmin().from(FILA).select("id").eq("tenant_id", tenantId).not("next_at", "is", null).limit(1);
+  if (error?.code === "42P01") return false;
+  if (error) throw falha(FILA, error);
+  return (data ?? []).length > 0;
+}
+
+/** Os eventos deste pedido do Bling que já são da fila, com a chave dele ou com a da venda (a que saiu pela Yampi). */
+export async function eventosDoPedidoNaFila(tenantId: string, pedidoId: number): Promise<Set<"pedido" | "venda">> {
+  const db = getSupabaseAdmin();
+  const daMeta = () => db.from(FILA).select("event").eq("tenant_id", tenantId).eq("platform", "meta").in("event", ["pedido", "venda"]);
+  const [porChave, vendaId] = await Promise.all([daMeta().in("event_key", [`bling-ic-${pedidoId}`, `bling-${pedidoId}`]), vendaDoPedido(tenantId, pedidoId)]);
+  if (porChave.error) throw falha(FILA, porChave.error);
+  const porVenda = vendaId ? await daMeta().eq("sale_id", vendaId) : null;
+  if (porVenda?.error) throw falha(FILA, porVenda.error);
+  return new Set([...(porChave.data ?? []), ...(porVenda?.data ?? [])].map((l) => l.event as "pedido" | "venda"));
+}
+
+/** A venda da Jornada deste pedido do Bling; `null` = ela ainda não a gravou. */
+export async function vendaDoPedido(tenantId: string, pedidoId: number): Promise<string | null> {
+  const { data, error } = await getSupabaseAdmin().from("journey_sales").select("id").eq("tenant_id", tenantId).eq("bling_order_id", pedidoId).limit(1);
+  if (error) throw falha("journey_sales", error);
+  return (data as { id: string }[] | null)?.[0]?.id ?? null;
+}
+
+/**
+ * A fila mandou à Meta, há menos de 7 dias, uma compra que só tinha a Yampi? Então o pedido que chega pelo Bling pode ser ela, e
+ * só a fila sabe esperar o par.
+ */
+export async function saiuCompraDaYampi(tenantId: string): Promise<boolean> {
+  const { data, error } = await getSupabaseAdmin().from(FILA).select("id").eq("tenant_id", tenantId).eq("platform", "meta").eq("event", "venda")
+    .like("event_key", "yampi-%").gt("occurred_at", new Date(Date.now() - 7 * 24 * 3_600_000).toISOString()).limit(1);
+  if (error) throw falha(FILA, error);
+  return (data ?? []).length > 0;
+}
+
+/** O que a fila fez, escrito onde a loja já olha: a situação do pedido no cartão do Bling e o carimbo da conversa. */
+export async function espelhar(tenantId: string): Promise<void> {
+  const { error } = await getSupabaseAdmin().rpc("conversion_mirror", { p_tenant: tenantId });
+  // O deploy pode chegar antes da migração.
+  if (error && error.code !== "PGRST202") throw falha("conversion_mirror", error);
+}
+
 /** Contato bom e venda paga que ainda não estão na fila. Com `pessoaId`, só o contato bom dela. */
 export async function colher(
   tenantId: string, p: { desde: Date; plataformas: readonly Plataforma[]; semBling: boolean; pessoaId: string | null; limite: number },
