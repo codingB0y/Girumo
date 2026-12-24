@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 import { isCronAuthorized } from "@/lib/cron-auth";
 import { podeEnviar } from "@/lib/email/cron-recipients";
+import { girar } from "@/lib/jornada/gasto/ritmo";
+import { emParalelo } from "@/lib/jornada/rodada";
 import { campanhasParadas, gruposSemConvite } from "@/lib/notifications/alertas";
 import { avisarFontesParadas } from "@/lib/stores/jornada-alertas";
 import { lojasComJornada } from "@/lib/stores/jornada-fontes";
@@ -9,8 +11,11 @@ import { avisarPrejuizos } from "@/lib/stores/jornada-prejuizo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-/** As lojas vão uma a uma, e os avisos de prejuízo leem 33 dias de visitas. */
+/** Os avisos de prejuízo leem 33 dias de visitas por loja. */
 export const maxDuration = 300;
+/** Depois disto não começa outra loja na Jornada: a margem é para as que estão no meio. */
+const ORCAMENTO_MS = 240_000;
+const LOJAS_JUNTAS = 4;
 
 /**
  * GET /api/notifications/alerts
@@ -25,6 +30,8 @@ export const maxDuration = 300;
  * 4. Só com a Jornada ligada: etiqueta, Bling ou Yampi sem sinal há 24 h (`lib/jornada/fonte-parada.ts`)
  * 5. Só com a Jornada ligada: os avisos que evitam prejuízo (`lib/jornada/avisos-prejuizo.ts`), depois do 4, que eles leem
  *
+ * O 4 e o 5 rodam depois dos outros, quatro lojas de cada vez, com teto de tempo.
+ *
  * Leitura com erro pula o aviso: não dá para afirmar "parada" ou "sem convite"
  * sem ter lido, e aviso falso ensina o lojista a ignorar o sino.
  */
@@ -32,6 +39,7 @@ export async function GET(req: Request) {
   if (!isCronAuthorized(req.headers.get("authorization"), process.env.CRON_SECRET ?? "")) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  const inicio = Date.now();
   const supabase = getSupabaseAdmin();
 
   // Get all tenants with active memberships
@@ -52,13 +60,16 @@ export async function GET(req: Request) {
     }),
   );
 
-  for (const tenantId of tenantIds) {
-    totalAlerts += await checkTenantAlerts(supabase, tenantId);
-    if (comJornada.has(tenantId)) {
-      totalAlerts += await avisarFontesParadas(tenantId);
-      totalAlerts += await avisarPrejuizos(tenantId);
-    }
-  }
+  // Os avisos de todo mundo primeiro: a parte da Jornada é a demorada, e não pode deixá-los para trás.
+  for (const tenantId of tenantIds) totalAlerts += await checkTenantAlerts(supabase, tenantId);
+
+  // A lista começa em outra loja a cada rodada: se o tempo acabar, não ficam sempre as mesmas de fora.
+  const daJornada = girar(tenantIds.filter((id) => comJornada.has(id)), inicio);
+  const puladas = await emParalelo(daJornada, LOJAS_JUNTAS, () => Date.now() - inicio < ORCAMENTO_MS, async (tenantId) => {
+    const criados = (await avisarFontesParadas(tenantId)) + (await avisarPrejuizos(tenantId));
+    totalAlerts += criados;
+  });
+  if (puladas) console.error(`[api/notifications/alerts] sem tempo: ${puladas} lojas da Jornada ficaram para a próxima rodada`);
 
   return NextResponse.json({ ok: true, alerts: totalAlerts, tenants: tenantIds.length });
 }

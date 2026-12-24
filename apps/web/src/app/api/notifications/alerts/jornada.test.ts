@@ -201,3 +201,10 @@ test("desligar a Jornada apaga também os avisos de prejuízo, só da loja", asy
     "loja-a /painel/grupos", "loja-b /painel/resultados?periodo=7d&aviso=frete&obj=loja",
   ]);
 });
+
+test("os avisos de todas as lojas saem antes da parte da Jornada, que é a demorada", async () => {
+  await rodar();
+  const primeiraDaJornada = chamadas.findIndex((c) => c.tabela === "journey_sites");
+  const gruposLidos = chamadas.slice(0, primeiraDaJornada).filter((c) => c.tabela === "groups");
+  assert.equal(gruposLidos.length, 2, "as duas lojas");
+});
