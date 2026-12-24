@@ -170,7 +170,8 @@ export const CSS =
   "@media (min-width:900px){.cab-in{gap:10px;height:64px;padding:0 20px}.cab-menu{display:none}.cab-logo{margin-right:18px}.cab-logo img{height:34px}.cab-links{display:flex;gap:4px;margin-right:auto}.cab-links a{padding:8px 12px;border-radius:10px;color:rgb(255 255 255 / .88);font-size:14.5px;font-weight:700;text-decoration:none}.cab-links a:first-child{color:#fff;background:rgb(255 255 255 / .12)}.cab-links a:hover{color:#fff;background:rgb(255 255 255 / .16)}.cab-zap{width:auto;gap:8px;display:inline-flex;padding:0 16px;border-radius:999px;background:var(--zap);color:#0B3D20;font-size:14px;font-weight:800}.cab-zap svg{width:20px;height:20px;color:#0B3D20}.cab-zap span{display:inline}}" +
   "@media (prefers-reduced-motion:reduce){.avisos-trilho{animation:none}.cab-gaveta{animation:none}}" +
   ".kits{padding-top:8px}" +
-  ".chip{position:relative;display:inline-block;line-height:37px;text-decoration:none}" +
+  ".dados-loja{margin-top:22px}" +
+  ".chip{position:relative;display:inline-block;line-height:39px;text-decoration:none}" +
   ".chip::after{content:\"\";position:absolute;inset:-4px 0}" +
   ".cab-logo b{display:block;font-size:17px;line-height:30px;font-weight:800;letter-spacing:-.02em}" +
   ".cab-logo{text-decoration:none;color:inherit}" +
