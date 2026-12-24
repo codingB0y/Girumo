@@ -195,7 +195,7 @@ const igual = (a: Credito, b: Credito | undefined): boolean =>
 
 /**
  * Calcula e grava o crédito destas vendas e das outras das mesmas pessoas (a recompra herda da primeira, e cancelar a
- * primeira faz da segunda a primeira). Devolve quantas gravou. A venda que mudou durante a conta continua na fila.
+ * primeira, ou nunca pagar, faz da segunda a primeira). Devolve quantas gravou. A venda que mudou durante a conta continua na fila.
  */
 export async function creditarVendas(tenantId: string, ids: string[]): Promise<number> {
   const janela = await janelaDaLoja(tenantId);
@@ -245,7 +245,7 @@ async function creditarLote(tenantId: string, ids: string[], janela: number): Pr
       const { ultimo, primeiro } = gravados.get(v.id) ?? {};
       return {
         id: v.id, em: new Date(v.sold_at), visitas: visitasDaVenda(v, visitasDela), entradaNoGrupo: entrada(v), declarada: v.declared,
-        conta: v.status !== "cancelada" && (v.order_id ?? v.bling_order_id ?? v.yampi_order_id) !== null,
+        conta: v.status === "paga" && (v.order_id ?? v.bling_order_id ?? v.yampi_order_id) !== null,
         gravado: ultimo && primeiro ? { ultimo, primeiro } : null,
       };
     }), janela);

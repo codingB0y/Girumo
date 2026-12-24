@@ -608,9 +608,10 @@ branch `feat/google-ads-conectar-tela`.
   nem volta a ter pessoa, mesmo que a fonte mande de novo. V2a: não criar pessoa para pedido que já está esquecido.
   Limite: o esquecimento não guarda o telefone, então o mesmo pedido que só chega depois pela outra fonte, sem número,
   entra como venda nova, com o telefone que a fonte tem. O mesmo vale para venda de `orders` ainda sem linha;
+- compra anterior é a **paga**: pedido aberto e nunca pago não faz da seguinte uma recompra;
 - venda sem `order_id`, `bling_order_id` e `yampi_order_id` não conta em lugar nenhum (T1 filtra);
 - **Página parada (T4):** a faxina apaga a página `auto`, não ignorada, com formulário `nenhum` ou `achado`, sem visita há
-  mais de `p_dias_evento`. A tela que corrige o funil de uma página precisa gravar `source = 'manual'`, senão a correção
+  mais de `p_dias_visita`, ou de `p_dias_evento` em loja com mais de 400 páginas. A tela que corrige o funil de uma página precisa gravar `source = 'manual'`, senão a correção
   some com ela;
 - `journey_clean` devolve também `vendas` e `paginas`;
 - mexeu nas funções: rodar `infra/tests/jornada-vendas-check.sql` e `infra/tests/jornada-vendas-concorrencia.sh`, além

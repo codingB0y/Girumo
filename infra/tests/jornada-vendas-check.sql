@@ -500,7 +500,7 @@ do $$
 declare
   ta constant uuid := '20a70000-0000-4000-8000-00000000000a';
   tb constant uuid := '20a70000-0000-4000-8000-00000000000b';
-  velho constant timestamptz := now() - interval '100 days';
+  velho constant timestamptz := now() - interval '401 days';
   a uuid; b uuid; c uuid; d uuid; e uuid; o uuid; p uuid; q uuid; r uuid; g uuid; v uuid;
   s public.journey_sales;
   v_foto text;
@@ -553,7 +553,7 @@ begin
   delete from public.journey_pages where tenant_id = ta;
   insert into public.journey_pages (tenant_id, host, path, source, ignored, form, last_seen_at) values
     (ta, 'loja-exemplo.com.br', '/some-1', 'auto', false, 'nenhum', velho), (ta, 'loja-exemplo.com.br', '/some-2', 'auto', false, 'achado', velho),
-    (ta, 'loja-exemplo.com.br', '/fica-1', 'auto', false, 'nenhum', now() - interval '89 days'), (ta, 'loja-exemplo.com.br', '/fica-2', 'manual', false, 'nenhum', velho),
+    (ta, 'loja-exemplo.com.br', '/fica-1', 'auto', false, 'nenhum', now() - interval '100 days'), (ta, 'loja-exemplo.com.br', '/fica-2', 'manual', false, 'nenhum', velho),
     (ta, 'loja-exemplo.com.br', '/fica-3', 'modelo', false, 'nenhum', velho), (ta, 'loja-exemplo.com.br', '/fica-4', 'auto', true, 'nenhum', velho),
     (ta, 'loja-exemplo.com.br', '/fica-5', 'auto', false, 'ligado', velho), (ta, 'loja-exemplo.com.br', '/fica-6', 'auto', false, 'desligado', velho);
   v_r := public.journey_clean(90, 400, 1);
@@ -561,6 +561,15 @@ begin
   perform public.journey_clean(90, 400, 100000);
   perform pg_temp.espera((select array_agg(path order by path) from public.journey_pages where tenant_id = ta)
     = array['/fica-1', '/fica-2', '/fica-3', '/fica-4', '/fica-5', '/fica-6'], 'clean: páginas');
+  -- Loja perto do teto de 500: a parada há mais de 90 dias já sai. Com 400 páginas ainda não.
+  insert into public.journey_pages (tenant_id, host, path, last_seen_at)
+  select ta, 'loja-exemplo.com.br', '/ontem-' || n, now() - interval '1 day' from generate_series(1, 394) n;
+  perform public.journey_clean(90, 400, 100000);
+  perform pg_temp.espera((select count(*) from public.journey_pages where tenant_id = ta) = 400, 'clean: 400 páginas ainda não é aperto');
+  insert into public.journey_pages (tenant_id, host, path, last_seen_at) values (ta, 'loja-exemplo.com.br', '/401', velho + interval '301 days');
+  perform public.journey_clean(90, 400, 100000);
+  perform pg_temp.espera((select count(*) filter (where path like '/ontem-%') = 394 and count(*) filter (where path in ('/401', '/fica-1')) = 0
+    and count(*) filter (where path like '/fica-%') = 5 from public.journey_pages where tenant_id = ta), 'clean: loja com mais de 400 páginas');
   perform pg_temp.espera(public.journey_clean(90, 400, 100000) = '{"eventos": 0, "visitas": 0, "visitantes": 0, "vendas": 0, "paginas": 0}', 'clean: a segunda vez devolve zero');
   perform pg_temp.zera(ta);
 end $$;

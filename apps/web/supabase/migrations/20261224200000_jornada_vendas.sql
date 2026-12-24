@@ -823,6 +823,7 @@ declare
   v_visitantes integer := 0;
   v_vendas     integer := 0;
   v_paginas    integer := 0;
+  v_ate_pagina timestamptz;
   v_ate_evento timestamptz;
   v_ate_visita timestamptz;
 begin
@@ -874,12 +875,16 @@ begin
     get diagnostics v_n = row_count;
     v_vendas := v_vendas + v_n;
 
-    -- Página que a etiqueta achou sozinha, em que a loja nunca mexeu e que ninguém visita: libera o teto de 500.
+    -- Página que a etiqueta achou sozinha, em que a loja nunca mexeu e que ninguém visita. Espera a vida da visita, para
+    -- a visita guardada não sair do funil dela; perto do teto de 500 páginas, só a do evento, para liberar o lugar que
+    -- endereço inventado ocupa.
+    v_ate_pagina := case when (select count(*) from public.journey_pages g where g.tenant_id = v_loja) > 400
+                         then v_ate_evento else v_ate_visita end;
     -- "materialized": lida de novo a cada linha, a subconsulta com limite apagaria além dele.
     with paradas as materialized (
       select h.host, h.path from public.journey_pages h
        where h.tenant_id = v_loja and h.source = 'auto' and not h.ignored and h.form in ('nenhum', 'achado')
-         and h.last_seen_at < v_ate_evento
+         and h.last_seen_at < v_ate_pagina
        order by h.host, h.path limit p_limite - v_paginas for update skip locked)
     delete from public.journey_pages g using paradas
      where g.tenant_id = v_loja and g.host = paradas.host and g.path = paradas.path;

@@ -91,7 +91,7 @@ export function creditos(v: VendaParaCredito, janelaDias: number): Creditos {
   };
 }
 
-/** Uma venda entre as da mesma pessoa. `conta` = não cancelada e com algum pedido por trás. */
+/** Uma venda entre as da mesma pessoa. `conta` = paga e com algum pedido por trás: só ela é compra anterior de outra. */
 export type VendaDaPessoa = Pick<VendaParaCredito, "em" | "visitas" | "entradaNoGrupo" | "declarada"> & {
   id: string;
   conta: boolean;

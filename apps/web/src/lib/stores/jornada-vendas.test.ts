@@ -193,6 +193,19 @@ test("venda cancelada ou que perdeu os três ids não é a primeira compra; esqu
   assert.deepEqual(gravados().map((g) => [g.sale_id, g.first_purchase]), [["cancelada", true], ["solta", true], ["boa", true]]);
 });
 
+test("primeira compra é a primeira paga: pedido aberto e nunca pago não faz recompra; pago depois, vira a primeira", async () => {
+  const cenario = (status: string) => ({
+    journey_sales: [venda("antes", { sold_at: "2026-12-02T15:00:00+00:00", status, declared: "google" }), venda("depois")],
+  });
+  const lido = () => gravados().map((g) => [g.sale_id, g.first_purchase, g.credits[0].via]);
+  preparar(cenario("aberta"), { journey_credit_save: 2 });
+  await creditarVendas("loja-a", ["depois"]);
+  assert.deepEqual(lido(), [["antes", true, "declarada"], ["depois", true, "nenhuma"]]);
+  preparar(cenario("paga"), { journey_credit_save: 2 });
+  await creditarVendas("loja-a", ["antes"]);
+  assert.deepEqual(lido(), [["antes", true, "declarada"], ["depois", false, "recompra"]]);
+});
+
 test("mais de 1.000 visitas: lê todas, em páginas de ordem estável", async () => {
   const muitas = Array.from({ length: 1500 }, (_, i) => visita(`d${i}`, { kind: "direto", channel: "Direto" }));
   preparar({ journey_sales: [venda("v1")], journey_visits: [...muitas, visita("anuncio")] }, { journey_credit_save: 1 });
