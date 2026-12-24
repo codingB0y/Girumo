@@ -236,3 +236,15 @@ test("canal: começar de novo abre outra sessão; despejar manda o que sobrou po
   assert.equal(beacons[0][0], "/api/chat/passo");
   assert.deepEqual(JSON.parse(beacons[0][1]), { sessao: SESSAO, escolhas: R2.escolhas, campos: ["n1", "w1", "e1"] });
 });
+
+test("jornada: vai no sessao e no concluir só quando a visita é medida; no passo, nunca", () => {
+  const jornada = { g: "7k3f2abcdefghjkmnpqrstvwxy", s: "8m4g3abcdefghjkmnpqrstvwxy" };
+  const com = { ...visita(), jornada };
+  assert.deepEqual((corpoDaSessao(com, R1) as { jornada?: unknown }).jornada, jornada);
+  assert.deepEqual((corpoDoConcluir(SESSAO, R2, com) as { jornada?: unknown }).jornada, jornada);
+  assert.equal("jornada" in corpoDoPasso(SESSAO, R1), false);
+  for (const sem of [visita(), { ...visita(), jornada: null }]) {
+    assert.equal("jornada" in corpoDaSessao(sem, R1), false);
+    assert.equal("jornada" in corpoDoConcluir(SESSAO, R2, sem), false);
+  }
+});

@@ -28,6 +28,8 @@ export type Visita = {
   site: string | null;
   /** Valor do campo-isca (gente não vê, robô preenche). */
   hp: () => string;
+  /** A visita que a etiqueta da Jornada mede no site da loja. Sem etiqueta, não vai nada. */
+  jornada?: { g: string; s: string } | null;
 };
 
 export const ESPERAS_MS = [1000, 3000, 10000, 30000];
@@ -55,6 +57,7 @@ export function corpoDaSessao(v: Visita, r: Respostas): object {
     hp: v.hp().slice(0, HP_MAX),
   };
   if (v.contexto) corpo.contexto = v.contexto;
+  if (v.jornada) corpo.jornada = v.jornada;
   return corpo;
 }
 
@@ -73,6 +76,7 @@ export function corpoDoConcluir(sessao: string, r: Respostas, v: Visita): object
   }
   const corpo: Solto = { sessao, escolhas: r.escolhas, campos };
   if (v.teste) corpo.token = v.token;
+  if (v.jornada) corpo.jornada = v.jornada;
   return corpo;
 }
 
