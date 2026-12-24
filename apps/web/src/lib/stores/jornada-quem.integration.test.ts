@@ -86,9 +86,15 @@ after(async () => {
 });
 
 test("a lista lê as 2.000 visitas, tira quem comprou depois e não vê a outra loja", { skip: PULAR }, async (t) => {
+  const chamadas = t.mock.method(globalThis, "fetch");
   const inicio = performance.now();
   const linhas = await paraChamarHoje(lojaA, true);
-  t.diagnostic(`lista de ${PESSOAS} pessoas e ${PESSOAS * VISITAS_POR_PESSOA} visitas: ${Math.round(performance.now() - inicio)} ms`);
+  const ms = Math.round(performance.now() - inicio);
+  const leituras = chamadas.mock.callCount();
+  chamadas.mock.restore();
+  t.diagnostic(`lista de ${PESSOAS} pessoas e ${PESSOAS * VISITAS_POR_PESSOA} visitas: ${leituras} leituras, ${ms} ms`);
+  // Em lote: nenhuma consulta por pessoa.
+  assert.ok(leituras > 0 && leituras < 15, `${leituras} leituras`);
   assert.equal(linhas.length, PESSOAS - 1);
   assert.ok(!linhas.some((l) => l.ficha === pessoas[1] || l.ficha === daB.pessoa));
   assert.equal(linhas[0].ficha, pessoas[2]); // já comprou: a mais quente

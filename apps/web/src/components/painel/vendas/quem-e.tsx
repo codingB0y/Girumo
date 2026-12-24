@@ -56,7 +56,7 @@ function Cartao({ cartao }: { cartao: CartaoDaPessoa }) {
   return (
     <div data-testid="cartao-da-pessoa" className={cn(CAIXA, "flex flex-col gap-2.5 break-words px-4 py-3 text-13 text-slate-600")}>
       <div>
-        <p className="text-15 font-semibold text-volt-950">{nome ?? numero ?? "Cliente sem nome"}</p>
+        <p className="text-15 font-semibold text-volt-950">{nome ?? numero ?? "Cliente"}</p>
         {nome && numero && <p className="font-data">{numero}</p>}
       </div>
       {cartao.aviso && <p className="rounded-[var(--radius-control)] bg-aviso-fundo px-3 py-2 text-volt-950">{cartao.aviso}</p>}
