@@ -24,7 +24,7 @@ type Put = { atualizadoEm: string | null; form: ReturnType<typeof formDaLoja> };
 async function interceptarDados(page: Page): Promise<Put[]> {
   const puts: Put[] = [];
   await page.route("**/api/site/loja", (rota) => {
-    const lida = { marca: MARCA, rastreio: RASTREIO, atualizadoEm: null, sugestoes: SUGESTOES };
+    const lida = { marca: MARCA, rastreio: RASTREIO, atualizadoEm: null, sugestoes: SUGESTOES, modelos: [] };
     if (rota.request().method() !== "PUT") return rota.fulfill({ json: lida });
     const corpo = rota.request().postDataJSON() as Put;
     puts.push(corpo);

@@ -292,7 +292,7 @@ export function DadosDaLoja() {
       setSalvo(lido);
       setAtualizadoEm(corpo.atualizadoEm);
       setSugestoes(corpo.sugestoes);
-      setModelos(corpo.modelos);
+      setModelos(corpo.modelos ?? []);
       setConflito(false);
       setAviso(null);
       setCarga("ok");
