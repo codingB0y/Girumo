@@ -699,5 +699,7 @@ apps/web/supabase/migrations/20261220150000_drop_flash_offers.sql
 apps/web/supabase/migrations/20261222120000_drop_promo_relampago_template.sql
 # 24/12: Jornada J1: as sete tabelas journey_*, as cinco funções, tenant_settings.journey_enabled (nasce false) e site_captures.source com form e pagina (muda a baseline; RLS, ACL e corpo das funções: infra/tests/jornada-rastro-check.sql).
 apps/web/supabase/migrations/20261224120000_jornada_rastro.sql
+# 24/12: Jornada M1: site_settings, site_pages, site_page_versions, site_redirects, site_publish, site_captures.tags e tenant_settings.site_enabled (nasce false) (muda a baseline; RLS, ACL, CHECKs e corpo das funções: infra/tests/jornada-modelos-check.sql).
+apps/web/supabase/migrations/20261224180000_modelos_paginas.sql
 # 25/12: Jornada G1a: ad_accounts, ad_entities, ad_spend_daily e as quatro tabelas da palavra (RLS sem policy: gasto é dado de caixa), journey_spend_save, journey_spend_campaigns e o corpo novo de journey_spend e journey_ad_match (muda a baseline; RLS, ACL e corpo das funções: infra/tests/jornada-gasto-check.sql).
 apps/web/supabase/migrations/20261225030000_jornada_gasto.sql
