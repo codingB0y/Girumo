@@ -21,7 +21,7 @@ import { CSS_DA_SACOLA } from "../sacola/css";
 import { botaoDaSacola, comprar, gavetaDaSacola } from "../sacola/marcacao";
 import { SCRIPT_DA_SACOLA } from "../sacola/script.gerado";
 import type { Campo, ContextoDaPagina, ItemDeLista, Modelo, ProdutoNaPagina, ValorDeLink } from "../tipos";
-import { CSS } from "./css";
+import { CSS, CSS_DA_GAVETA } from "./css";
 import { EXEMPLO } from "./exemplo";
 import { ICONE_DA_SACOLA, ICONES_DA_LISTA } from "./icones";
 
@@ -589,7 +589,7 @@ export const modeloLoja: Modelo = {
     },
   ],
   exemplo: EXEMPLO,
-  css: CSS + CSS_DA_SACOLA,
+  css: CSS + CSS_DA_SACOLA + CSS_DA_GAVETA,
   script: SCRIPT_DA_SACOLA,
   corpo(c) {
     const conta = { n: 0 };
