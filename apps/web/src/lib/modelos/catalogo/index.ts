@@ -1,0 +1,411 @@
+/**
+ * Catálogo: chamada, grade por categoria com filtro, ficha do produto com o botão do WhatsApp, como funciona, a loja e
+ * rodapé. Uma linha de `site_pages` atende a página geral e uma por categoria.
+ *
+ * Produto, foto e preço vêm do catálogo da loja na montagem. O filtro é um link (uma página por categoria) e a ficha é
+ * um `popover`: os dois funcionam sem JavaScript.
+ */
+import { escapeHtml } from "@/lib/campaigns/entry-page";
+
+import { caminhoValido, slugDaCategoria } from "../caminho";
+import { valorDe } from "../campos";
+import { ancora, imagemDaFoto, imagemDoProduto, itens, ligado, parte, produtosDoCampo, texto, textoComQuebras, textoCru, videoDoCampo, destinoDoLink } from "../partes";
+import type { ContextoDaPagina, ItemDeLista, Modelo, ValorDeLink } from "../tipos";
+import { CSS } from "./css";
+import { EXEMPLO } from "./exemplo";
+import { ICONE_DO_MENU, ICONE_DO_WHATSAPP, ICONES_DOS_PASSOS, SIMBOLOS } from "./icones";
+import { agruparPorProduto, porCategoria, reais, valorEmReais, type Cartao } from "./produtos";
+import { SCRIPT } from "./script";
+
+/** A esteira sem produto escolhido: os primeiros que têm foto. */
+const NA_ESTEIRA = 16;
+/** Acima disto o navegador só desenha o cartão que está perto da tela. */
+const MUITOS = 40;
+
+type Grupo = { slug: string; nome: string; chip: string; titulo: string; texto: string; cartoes: Cartao[] };
+
+/** `*trecho*` vira destaque. Recebe o texto já escapado. */
+const enfase = (html: string) => html.replace(/\*([^*<>]+)\*/g, "<em>$1</em>");
+const quantos = (c: ContextoDaPagina, n: number) =>
+  `${n} ${textoCru(c.conteudo, n === 1 ? "item_um" : "item_muitos") || (n === 1 ? "produto" : "produtos")}`;
+
+function cartoesDaPagina(c: ContextoDaPagina): Cartao[] {
+  const esconde = textoCru(c.conteudo, "sem_estoque") === "esconder";
+  return agruparPorProduto(c.produtos).filter((p) => p.temEstoque || !esconde);
+}
+
+/** As categorias na ordem da lista da loja; as que ela não citou vêm depois, na ordem dos produtos. */
+function grupos(c: ContextoDaPagina, cartoes: readonly Cartao[]): Grupo[] {
+  const ditos = new Map<string, { posicao: number; item: ItemDeLista }>();
+  itens(c, "grupos").forEach((item, posicao) => {
+    const nome = textoCru(item, "categoria");
+    const slug = nome ? slugDaCategoria(nome) : "";
+    if (slug && !ditos.has(slug)) ditos.set(slug, { posicao, item });
+  });
+  return porCategoria(cartoes)
+    .map((g) => {
+      const item = ditos.get(g.slug)?.item ?? {};
+      return { ...g, chip: textoCru(item, "chip") || g.nome, titulo: textoCru(item, "titulo") || g.nome, texto: textoCru(item, "texto") };
+    })
+    .sort((a, b) => (ditos.get(a.slug)?.posicao ?? Infinity) - (ditos.get(b.slug)?.posicao ?? Infinity));
+}
+
+/** O link geral do WhatsApp; some sem número na marca. */
+function zap(c: ContextoDaPagina, classe: string, html: string, rotulo?: string): string {
+  const link: ValorDeLink = { tipo: "whatsapp", mensagem: textoCru(c.conteudo, "mensagem_geral") };
+  const a = ancora(c, link, { classe }, html);
+  return rotulo ? a.replace("<a", () => `<a aria-label="${escapeHtml(rotulo)}"`) : a;
+}
+
+function avisos(c: ContextoDaPagina): string {
+  const textos = itens(c, "avisos").map((a) => texto(a, "texto")).filter(Boolean);
+  if (!textos.length) return "";
+  const volta = textos.map((t) => `<span>${t}</span>`).join("");
+  return parte(c, "avisos", { tag: "div", classe: "avisos" },
+    `<p class="sr">${textos.join(". ")}.</p><div class="avisos-trilho" aria-hidden="true">${volta}${volta}</div>`);
+}
+
+function topo(c: ContextoDaPagina): string {
+  const links = itens(c, "menu").flatMap((i) => {
+    const link = valorDe(i, "link") as ValorDeLink | null;
+    const nome = texto(i, "texto");
+    return nome && link && (c.modo === "previa" || destinoDoLink(c, link)) ? [{ link, nome }] : [];
+  });
+  const botao = textoCru(c.conteudo, "botao_topo");
+  const gaveta = links.map((l, i) => (i ? ancora(c, l.link, {}, l.nome) : ancora(c, l.link, { classe: "cab-forte" }, `${l.nome} <i aria-hidden="true">→</i>`))).join("");
+  const menu = `<details class="cab-menu"><summary aria-label="Abrir o menu">${ICONE_DO_MENU}</summary><nav class="cab-gaveta" aria-label="Menu da loja">${gaveta}${zap(c, "cab-zap-largo", `${ICONE_DO_WHATSAPP}<span>Falar com a loja no WhatsApp</span>`)}</nav></details>`;
+  const logo = c.marca.logo ? imagemDaFoto({ src: `/_next/image?url=${encodeURIComponent(`/api/p/media/${c.marca.logo}`)}&w=384&q=75`, alt: c.marca.nome, foco: "" }, { sizes: "90px", carregamento: "normal", largura: 68, altura: 30 }) : "";
+  const inicio = ancora(c, { tipo: "pagina", caminho: "/" }, { classe: "cab-logo" }, logo || `<b>${escapeHtml(c.marca.nome)}</b>`);
+  return parte(c, "topo", { tag: "header", classe: "cab" },
+    `<div class="cab-in">${menu}${inicio}<nav class="cab-links" aria-label="Menu">${links.map((l) => ancora(c, l.link, {}, l.nome)).join("")}</nav>${zap(c, "cab-zap", `${ICONE_DO_WHATSAPP}<span>${escapeHtml(botao)}</span>`, "Falar com a loja no WhatsApp")}</div>`);
+}
+
+function esteira(c: ContextoDaPagina, cartoes: readonly Cartao[]): string {
+  const escolhidos = produtosDoCampo(c, "esteira");
+  const fotos = (escolhidos.length ? escolhidos.map((p) => p.fotos[0]) : cartoes.map((p) => p.fotos[0]).slice(0, NA_ESTEIRA)).filter(Boolean);
+  const volta = fotos
+    .map((f) => imagemDoProduto({ url: f.url, alt: "" }, { carregamento: "lazy", largura: 576, altura: 600, sizes: "(min-width:1000px) 230px, 150px" }))
+    .filter(Boolean)
+    .map((img) => `<li>${img}</li>`)
+    .join("");
+  return volta ? `<div class="esteira" aria-hidden="true"><ul>${volta}${volta}</ul></div>` : "";
+}
+
+function chamada(c: ContextoDaPagina, cartoes: readonly Cartao[]): string {
+  const selo = texto(c.conteudo, "selo");
+  const titulo = textoComQuebras(c.conteudo, "titulo");
+  const destaque = texto(c.conteudo, "titulo_destaque");
+  const forte = texto(c.conteudo, "destaque");
+  const fatos = itens(c, "fatos")
+    .map((f) => `<span>${texto(f, "rotulo")}<b>${texto(f, "valor")}</b></span>`)
+    .join("");
+  return parte(c, "chamada", { tag: "header", classe: "hero escuro" },
+    `<div class="in">${selo ? `<span class="eyebrow">${selo}</span>` : ""}<h1>${titulo}${destaque ? ` <em>${destaque}</em>` : ""}</h1>` +
+    `<p class="lead">${forte ? `<b>${forte}</b> ` : ""}${texto(c.conteudo, "texto")}</p>${fatos ? `<div class="fatos">${fatos}</div>` : ""}</div>` +
+    esteira(c, cartoes));
+}
+
+/** O que a loja disse a mais do produto: peças (a conta por peça) e o preço de revenda (o lucro). Todo número sai do preço da tabela. */
+function conta(c: ContextoDaPagina, p: Cartao): { etiqueta: string; linha: string } {
+  if (!ligado(c.conteudo, "mostrar_preco")) return { etiqueta: "", linha: "" };
+  const extra = itens(c, "extras").find((e) => {
+    const skus = valorDe(e, "produto");
+    return Array.isArray(skus) && p.skus.includes(skus[0] as string);
+  });
+  const pecas = Number(/\d+/.exec(extra ? textoCru(extra, "pecas") : "")?.[0] ?? 0);
+  const item = texto(c.conteudo, "item_um") || "produto";
+  const apartir = p.aPartirDe ? "a partir de " : "";
+  if (!extra || !pecas) {
+    return {
+      etiqueta: `<b>${reais(p.preco)}</b><small>${apartir}o ${item}</small>`,
+      linha: p.precoCheio ? `de <s>${reais(p.precoCheio)}</s>` : "",
+    };
+  }
+  const revenda = valorEmReais(textoCru(extra, "revenda"));
+  const lucro = revenda === null ? 0 : revenda * pecas - p.preco;
+  const rotulo = texto(extra, "revenda_rotulo") || "a peça";
+  return {
+    etiqueta: `<b>${reais(p.preco / pecas)}</b><small>${apartir}${texto(extra, "unidade") || "a peça"}</small>`,
+    linha: `<b>${reais(p.preco)}</b> o ${item}${lucro > 0 ? ` <span class="lucro">lucro bruto de <b>${reais(lucro)}</b> vendendo a ${reais(revenda!)} ${rotulo}</span>` : ""}`,
+  };
+}
+
+const idDaFicha = (p: Cartao) => `k-${escapeHtml(p.slug)}`;
+const linhaDoCartao = (p: Cartao) => [p.vitrine.resumo, p.vitrine.idades].filter((v): v is string => Boolean(v)).map(escapeHtml).join(" · ");
+
+function cartao(c: ContextoDaPagina, p: Cartao): string {
+  const nome = escapeHtml(p.nome);
+  const foto = p.fotos[0]
+    ? imagemDoProduto({ url: p.fotos[0].url, alt: "" }, { carregamento: "lazy", largura: 576, altura: 600, sizes: "(min-width:1000px) 340px, (min-width:700px) 48vw, 40vw" })
+    : "";
+  const { etiqueta, linha } = conta(c, p);
+  const resumo = linhaDoCartao(p);
+  const selo = p.vitrine.selo ? `<p class="selo">${escapeHtml(p.vitrine.selo)}</p>` : "";
+  const esgotado = p.temEstoque ? "" : `<p class="selo esgotado">${texto(c.conteudo, "esgotado") || "Esgotado"}</p>`;
+  return (
+    `<article class="card rv"><div class="foto">${foto}</div><div class="info">` +
+    (etiqueta ? `<span class="tag">${etiqueta}</span>` : "") +
+    `<h3>${nome}</h3>${resumo ? `<p class="q">${resumo}</p>` : ""}${selo}${esgotado}<p class="kit">${linha}</p>` +
+    `<button class="ver" type="button" popovertarget="${idDaFicha(p)}">${texto(c.conteudo, "botao_ver")}<span class="sr">: ${nome}</span> <i aria-hidden="true">→</i></button>` +
+    "</div></article>"
+  );
+}
+
+/** A ficha fica fora da grade e fechada: a foto dela só baixa quando abre. */
+function ficha(c: ContextoDaPagina, p: Cartao): string {
+  const id = idDaFicha(p);
+  const titulo = `t-${escapeHtml(p.slug)}`;
+  const nome = escapeHtml(p.nome);
+  const fotos = p.fotos
+    .map((f) => imagemDoProduto({ url: f.url, alt: f.alt || p.nome }, { carregamento: "lazy", largura: 576, altura: 720, sizes: "(min-width:560px) 520px, 92vw" }))
+    .join("");
+  const resumo = linhaDoCartao(p);
+  const noKit = p.vitrine.noKit.map((i) => `<li>${escapeHtml(i)}</li>`).join("");
+  const preco = ligado(c.conteudo, "mostrar_preco")
+    ? `<p class="preco">${p.aPartirDe ? "a partir de " : ""}${p.precoCheio ? `<s>${reais(p.precoCheio)}</s> ` : ""}<b>${reais(p.preco)}</b></p>`
+    : "";
+  const mensagem = textoCru(c.conteudo, "mensagem").replaceAll("{produto}", () => p.nome).replaceAll("{codigo}", () => p.sku);
+  const botao = ancora(c, { tipo: "whatsapp", mensagem }, { classe: "btn-zap" }, `${ICONE_DO_WHATSAPP}<span>${texto(c.conteudo, "botao_ficha")}</span>`);
+  return (
+    `<div class="ficha" id="${id}" popover role="dialog" aria-labelledby="${titulo}" data-girumo-produto="${escapeHtml(p.sku)}">` +
+    `<button class="x" type="button" popovertarget="${id}" popovertargetaction="hide" aria-label="Fechar">✕</button>` +
+    (fotos ? `<div class="fotos-p">${fotos}</div>` : "") +
+    `<div class="corpo"><h3 id="${titulo}">${nome}</h3>${resumo ? `<p>${resumo}</p>` : ""}${p.temEstoque ? "" : `<p>${texto(c.conteudo, "esgotado") || "Esgotado"}</p>`}${preco}` +
+    (noKit ? `<h4>O que vem</h4><ul>${noKit}</ul>` : "") +
+    videoDoCampo(c, "video", { titulo: `Vídeo: ${p.nome}` }, { video: p.vitrine.video }) +
+    botao +
+    "</div></div>"
+  );
+}
+
+/** Sem JavaScript o filtro é o que é: um link para a página de cada categoria, já na altura da grade. */
+function filtro(c: ContextoDaPagina, lista: readonly Grupo[]): string {
+  // Na página inicial da loja não há `/<categoria>`: o endereço seria de outra página.
+  if (c.caminho === "/" || !caminhoValido(c.caminho) || !lista.length) return "";
+  const total = lista.reduce((n, g) => n + g.cartoes.length, 0);
+  const chip = (nome: string, n: number, caminho: string, atual: boolean) => {
+    const href = c.modo === "previa" ? "" : ` href="${escapeHtml(c.endereco(caminho))}#kits"`;
+    return `<a class="chip"${href}${atual ? ' aria-current="page"' : ""}>${escapeHtml(nome)} <small>${n}</small></a>`;
+  };
+  const atual = lista.find((g) => g.slug === c.filho);
+  return (
+    '<nav class="filtro" aria-label="Filtrar por categoria"><div class="in">' +
+    chip("Todos", total, c.caminho, !atual) +
+    lista.map((g) => chip(g.chip, g.cartoes.length, `${c.caminho}/${g.slug}`, g === atual)).join("") +
+    `<span class="conta-kits">${escapeHtml(quantos(c, atual ? atual.cartoes.length : total))}</span></div></nav>`
+  );
+}
+
+function grade(c: ContextoDaPagina, lista: readonly Grupo[]): string {
+  const visiveis = c.filho === null ? lista : lista.filter((g) => g.slug === c.filho);
+  if (!visiveis.length) {
+    const vazio = texto(c.conteudo, "vazio");
+    return parte(c, "grade", { tag: "section", id: "kits", classe: "kits" },
+      `<div class="in"><div class="vazio">${vazio ? `<p class="lead">${vazio}</p>` : ""}${zap(c, "btn-zap", `${ICONE_DO_WHATSAPP}<span>${texto(c.conteudo, "botao_ficha")}</span>`)}</div></div>`);
+  }
+  const muitos = visiveis.reduce((n, g) => n + g.cartoes.length, 0) > MUITOS ? " muitos" : "";
+  const blocos = visiveis
+    .map((g) =>
+      `<div class="grupo-t"><h2>${escapeHtml(g.titulo)}</h2>${g.texto ? `<p>${escapeHtml(g.texto)}</p>` : ""}</div>` +
+      `<div class="cards${muitos}">${g.cartoes.map((p) => cartao(c, p)).join("")}</div>`)
+    .join("");
+  const nota = texto(c.conteudo, "nota");
+  return (
+    filtro(c, lista) +
+    "<main>" +
+    parte(c, "grade", { tag: "section", id: "kits", classe: "kits" },
+      `<div class="in">${blocos}${nota ? `<p class="nota">${nota}</p>` : ""}</div>${visiveis.flatMap((g) => g.cartoes).map((p) => ficha(c, p)).join("")}`)
+  );
+}
+
+function comoFunciona(c: ContextoDaPagina): string {
+  const passos = itens(c, "passos")
+    .map((p, i) =>
+      `<li class="etapa"><span class="no">${ICONES_DOS_PASSOS[i % ICONES_DOS_PASSOS.length]}</span><div><small>${texto(p, "quando")}</small><b>${texto(p, "titulo")}</b><p>${enfase(texto(p, "texto"))}</p></div></li>`)
+    .join("");
+  if (!passos) return "";
+  const selo = texto(c.conteudo, "como_selo");
+  const titulo = texto(c.conteudo, "como_titulo");
+  const sub = texto(c.conteudo, "como_texto");
+  return parte(c, "como-funciona", { tag: "section", id: "como" },
+    `<div class="in">${selo ? `<span class="eyebrow">${selo}</span>` : ""}${titulo ? `<h2>${titulo}</h2>` : ""}${sub ? `<p class="lead">${sub}</p>` : ""}<ol class="jornada rv">${passos}</ol></div>`);
+}
+
+function aLoja(c: ContextoDaPagina): string {
+  const fotos = [1, 2]
+    .map((n) => imagemDaFoto(c.foto(`foto_loja_${n}`), { sizes: "(min-width:860px) 270px, 45vw", carregamento: "lazy" }))
+    .filter(Boolean)
+    .map((img) => `<div class="moldura rv">${img}</div>`)
+    .join("");
+  const dados = itens(c, "dados")
+    .map((d) => {
+      const link = valorDe(d, "link") as ValorDeLink | null;
+      const ir = link && texto(d, "link_texto") ? ancora(c, link, {}, texto(d, "link_texto")) : "";
+      const p = [enfase(texto(d, "texto")), ir].filter(Boolean).join(" · ");
+      return `<div><small>${texto(d, "rotulo")}</small><b>${texto(d, "titulo")}</b>${p ? `<p>${p}</p>` : ""}</div>`;
+    })
+    .join("");
+  if (!fotos && !dados) return "";
+  const selo = texto(c.conteudo, "loja_selo");
+  const titulo = texto(c.conteudo, "loja_titulo");
+  return parte(c, "loja", { tag: "section", classe: "loja escuro" },
+    `<div class="in">${fotos ? `<div class="fotos">${fotos}</div>` : ""}<div>${selo ? `<span class="eyebrow">${selo}</span>` : ""}${titulo ? `<h2>${titulo}</h2>` : ""}<div class="dados dados-loja">${dados}</div></div></div>`);
+}
+
+function rodape(c: ContextoDaPagina): string {
+  const razao = textoCru(c.conteudo, "razao_social") || c.marca.nome;
+  const cnpj = c.marca.cnpj?.replace(/^(.{2})(.{3})(.{3})(.{4})(.{2})$/, "$1.$2.$3/$4-$5");
+  const politicas = c.marca.politicas
+    .map((p) => {
+      const href = p.url.startsWith("/") ? destinoDoLink(c, { tipo: "pagina", caminho: p.url }) : p.url;
+      return c.modo === "previa" || !href ? `<a>${escapeHtml(p.nome)}</a>` : `<a href="${escapeHtml(href)}">${escapeHtml(p.nome)}</a>`;
+    })
+    .join(" · ");
+  const linhas = [
+    [razao ? `<b>${escapeHtml(razao)}</b>` : "", cnpj ? `CNPJ ${cnpj}` : ""].filter(Boolean).join(" · "),
+    escapeHtml(c.marca.endereco ?? ""),
+    politicas,
+  ];
+  return `<div class="in">${linhas.filter(Boolean).map((l) => `<p>${l}</p>`).join("")}</div>`;
+}
+
+const foto = (id: string, nome: string) =>
+  ({ id, nome, tipo: "foto", proporcao: [4, 5], minimo: [480, 600], opcional: true }) as const;
+
+export const modeloCatalogo: Modelo = {
+  id: "catalogo",
+  versao: 1,
+  nome: "Catálogo",
+  descricao: "Os produtos da loja por categoria, com o pedido pelo WhatsApp",
+  funil: "catalogo",
+  filhos: "categoria",
+  partes: [
+    {
+      id: "avisos", nome: "Faixa de avisos", podeEsconder: true,
+      campos: [{ id: "avisos", nome: "Avisos", tipo: "lista", min: 0, max: 8, opcional: true, item: [{ id: "texto", nome: "Aviso", tipo: "texto", max: 60, promessa: true }] }],
+    },
+    {
+      id: "topo", nome: "Topo",
+      campos: [
+        {
+          id: "menu", nome: "Menu", tipo: "lista", min: 0, max: 6, opcional: true,
+          item: [{ id: "texto", nome: "Nome", tipo: "texto", max: 30 }, { id: "link", nome: "Leva para", tipo: "link" }],
+        },
+        { id: "botao_topo", nome: "Botão do WhatsApp", tipo: "texto", max: 24 },
+        { id: "mensagem_geral", nome: "Mensagem do botão", tipo: "texto", max: 200 },
+      ],
+    },
+    {
+      id: "chamada", nome: "Chamada",
+      campos: [
+        { id: "selo", nome: "Linha de cima", tipo: "texto", max: 60, opcional: true },
+        { id: "titulo", nome: "Título", tipo: "texto", max: 60, linhas: 2 },
+        { id: "titulo_destaque", nome: "Destaque do título", tipo: "texto", max: 30, opcional: true },
+        { id: "destaque", nome: "Frase em negrito", tipo: "texto", max: 100, opcional: true, promessa: true },
+        { id: "texto", nome: "Texto", tipo: "texto", max: 300, linhas: 3, promessa: true },
+        {
+          id: "fatos", nome: "Números da loja", tipo: "lista", min: 0, max: 4, opcional: true,
+          item: [{ id: "rotulo", nome: "Nome", tipo: "texto", max: 30 }, { id: "valor", nome: "Valor", tipo: "texto", max: 24, promessa: true }],
+        },
+        { id: "esteira", nome: "Fotos que passam", ajuda: "Vazio = os primeiros produtos com foto.", tipo: "produtos", min: 0, max: 16, opcional: true },
+      ],
+    },
+    {
+      id: "grade", nome: "Produtos",
+      campos: [
+        {
+          id: "grupos", nome: "Categorias", ajuda: "Ordem e texto de cada uma. A que não estiver aqui aparece depois, com o nome dela.", tipo: "lista", min: 0, max: 30, opcional: true,
+          item: [
+            { id: "categoria", nome: "Categoria na Yampi", tipo: "texto", max: 80 },
+            { id: "chip", nome: "Nome no filtro", tipo: "texto", max: 30, opcional: true },
+            { id: "titulo", nome: "Título", tipo: "texto", max: 60, opcional: true },
+            { id: "texto", nome: "Texto", tipo: "texto", max: 140, opcional: true, promessa: true },
+          ],
+        },
+        { id: "item_um", nome: "Como chamar um produto", tipo: "texto", max: 16 },
+        { id: "item_muitos", nome: "Como chamar vários", tipo: "texto", max: 16 },
+        { id: "botao_ver", nome: "Botão do cartão", tipo: "texto", max: 24 },
+        { id: "mostrar_preco", nome: "Mostrar o preço", tipo: "liga" },
+        {
+          id: "sem_estoque", nome: "Produto sem estoque", tipo: "escolha",
+          opcoes: [{ valor: "mostrar", nome: "Aparece como esgotado" }, { valor: "esconder", nome: "Não aparece" }],
+        },
+        { id: "esgotado", nome: "Aviso de esgotado", tipo: "texto", max: 30, opcional: true },
+        {
+          id: "extras", nome: "Conta por peça", ajuda: "Com o número de peças, a etiqueta mostra o preço de cada uma.", tipo: "lista", min: 0, max: 200, opcional: true,
+          item: [
+            { id: "produto", nome: "Produto", tipo: "produtos", min: 1, max: 1 },
+            { id: "pecas", nome: "Quantas peças vêm", tipo: "texto", max: 6 },
+            { id: "unidade", nome: "Embaixo do preço", tipo: "texto", max: 30, opcional: true },
+            { id: "revenda", nome: "Preço de revenda sugerido", tipo: "texto", max: 12, opcional: true, promessa: true },
+            { id: "revenda_rotulo", nome: "Depois do preço de revenda", tipo: "texto", max: 16, opcional: true },
+          ],
+        },
+        { id: "vazio", nome: "Texto quando não há produto", tipo: "texto", max: 200, linhas: 2 },
+        { id: "nota", nome: "Observação embaixo dos produtos", tipo: "texto", max: 300, linhas: 3, opcional: true, promessa: true },
+      ],
+    },
+    {
+      id: "ficha", nome: "Ficha do produto",
+      campos: [
+        { id: "botao_ficha", nome: "Botão do WhatsApp", tipo: "texto", max: 30 },
+        { id: "mensagem", nome: "Mensagem", ajuda: "{produto} e {codigo} são trocados pelos do produto.", tipo: "texto", max: 200 },
+      ],
+    },
+    {
+      id: "como-funciona", nome: "Como funciona", podeEsconder: true,
+      campos: [
+        { id: "como_selo", nome: "Linha de cima", tipo: "texto", max: 40, opcional: true },
+        { id: "como_titulo", nome: "Título", tipo: "texto", max: 60, opcional: true },
+        { id: "como_texto", nome: "Texto", tipo: "texto", max: 200, opcional: true, promessa: true },
+        {
+          id: "passos", nome: "Passos", tipo: "lista", min: 0, max: 5, opcional: true,
+          item: [
+            { id: "quando", nome: "Quando", tipo: "texto", max: 30 },
+            { id: "titulo", nome: "Passo", tipo: "texto", max: 30 },
+            { id: "texto", nome: "Texto", ajuda: "*entre asteriscos* fica em destaque.", tipo: "texto", max: 200, linhas: 2, promessa: true },
+          ],
+        },
+      ],
+    },
+    {
+      id: "loja", nome: "A loja", podeEsconder: true,
+      campos: [
+        { id: "loja_selo", nome: "Linha de cima", tipo: "texto", max: 40, opcional: true },
+        { id: "loja_titulo", nome: "Título", tipo: "texto", max: 60, opcional: true },
+        foto("foto_loja_1", "Foto 1"),
+        foto("foto_loja_2", "Foto 2"),
+        {
+          id: "dados", nome: "Informações", tipo: "lista", min: 0, max: 6, opcional: true,
+          item: [
+            { id: "rotulo", nome: "Nome", tipo: "texto", max: 30 },
+            { id: "titulo", nome: "Destaque", tipo: "texto", max: 80, promessa: true },
+            { id: "texto", nome: "Texto", tipo: "texto", max: 160, opcional: true, promessa: true },
+            { id: "link_texto", nome: "Texto do link", tipo: "texto", max: 30, opcional: true },
+            { id: "link", nome: "Link", tipo: "link", opcional: true },
+          ],
+        },
+      ],
+    },
+    { id: "rodape", nome: "Rodapé", campos: [{ id: "razao_social", nome: "Razão social", tipo: "texto", max: 120, opcional: true }] },
+  ],
+  exemplo: EXEMPLO,
+  css: CSS,
+  script: SCRIPT,
+  corpo(c) {
+    const cartoes = cartoesDaPagina(c);
+    const lista = grupos(c, cartoes);
+    const meio = grade(c, lista);
+    // Sem produto não há filtro, e o `<main>` abre aqui.
+    const abre = meio.includes("<main>") ? "" : "<main>";
+    return (
+      SIMBOLOS + avisos(c) + topo(c) + chamada(c, cartoes) + abre + meio + comoFunciona(c) + aLoja(c) + "</main>" +
+      parte(c, "rodape", { tag: "footer" }, rodape(c))
+    );
+  },
+  resolverFilho(c, conhecidas) {
+    const grupo = grupos(c, cartoesDaPagina(c)).find((g) => g.slug === c.filho);
+    if (grupo) return { titulo: grupo.titulo, descricao: grupo.texto || `${grupo.titulo}: ${quantos(c, grupo.cartoes.length)} no catálogo.` };
+    return conhecidas.includes(c.filho ?? "") ? "vazio" : "nao_existe";
+  },
+};

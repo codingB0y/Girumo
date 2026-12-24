@@ -1,0 +1,106 @@
+/**
+ * Do catálogo (uma linha por SKU) ao que a página mostra (um cartão por produto). Puro: serve também a outros modelos
+ * que listam produto (M10 a M12).
+ */
+import { SEM_CATEGORIA, slugDaCategoria } from "../caminho";
+import type { ProdutoNaPagina, Vitrine } from "../tipos";
+
+export type Cartao = {
+  /** Vai na etiqueta e na mensagem: o primeiro SKU com estoque. */
+  sku: string;
+  skus: string[];
+  nome: string;
+  slug: string;
+  categoria: string;
+  preco: number;
+  /** As variações têm preços diferentes. */
+  aPartirDe: boolean;
+  /** O preço cheio, quando o de cima é promoção. */
+  precoCheio: number | null;
+  temEstoque: boolean;
+  fotos: ProdutoNaPagina["fotos"];
+  vitrine: Vitrine;
+};
+
+const SOBRA_DO_NOME = /(?:[\s\-–—/|,:(]+|\s+(?:tamanho|tam\.?|cor))+$/i;
+
+/** O nome do produto não é guardado, só o título de cada SKU: fica o começo comum, sem o tamanho ou a cor. */
+export function nomeDoProduto(nomes: readonly string[]): string {
+  const [primeiro, ...resto] = nomes.map((n) => n.trim().split(/\s+/));
+  let n = primeiro.length;
+  for (const outro of resto) {
+    let i = 0;
+    while (i < n && outro[i]?.toLowerCase() === primeiro[i].toLowerCase()) i++;
+    n = i;
+  }
+  const comum = primeiro.slice(0, n).join(" ").replace(SOBRA_DO_NOME, "");
+  return resto.length && comum.length >= 3 ? comum : primeiro.join(" ");
+}
+
+const precoDe = (p: ProdutoNaPagina) => p.precoPromocional ?? p.preco;
+const primeiro = <T>(valores: readonly (T | null)[]): T | null => valores.find((v) => v !== null) ?? null;
+
+function cartao(skus: readonly ProdutoNaPagina[]): Cartao {
+  const comEstoque = skus.filter((p) => p.temEstoque);
+  const valendo = comEstoque.length ? comEstoque : skus;
+  const barato = valendo.reduce((a, b) => (precoDe(b) < precoDe(a) ? b : a));
+  const fotos = new Map(skus.flatMap((p) => p.fotos).map((f) => [f.url, f]));
+  const v = <K extends keyof Vitrine>(campo: K) => primeiro(skus.map((p) => p.vitrine[campo] as Vitrine[K] | null));
+  return {
+    sku: valendo[0].sku,
+    skus: skus.map((p) => p.sku),
+    nome: nomeDoProduto(skus.map((p) => p.nome)),
+    slug: skus[0].slug,
+    categoria: skus[0].categoria ?? SEM_CATEGORIA,
+    preco: precoDe(barato),
+    aPartirDe: valendo.some((p) => precoDe(p) !== precoDe(barato)),
+    precoCheio: barato.precoPromocional !== null && barato.preco > barato.precoPromocional ? barato.preco : null,
+    temEstoque: comEstoque.length > 0,
+    fotos: [...fotos.values()],
+    vitrine: {
+      resumo: v("resumo"), selo: v("selo"), ordem: v("ordem"), visivel: true, idades: v("idades"), video: v("video"),
+      noKit: skus.find((p) => p.vitrine.noKit.length)?.vitrine.noKit ?? [],
+    },
+  };
+}
+
+/** Na ordem em que cada produto aparece na lista (a da vitrine). */
+export function agruparPorProduto(produtos: readonly ProdutoNaPagina[]): Cartao[] {
+  const porProduto = new Map<string, ProdutoNaPagina[]>();
+  for (const p of produtos) {
+    const juntos = porProduto.get(p.produto);
+    if (juntos) juntos.push(p);
+    else porProduto.set(p.produto, [p]);
+  }
+  return [...porProduto.values()].map(cartao);
+}
+
+export type Categoria = { slug: string; nome: string; cartoes: Cartao[] };
+
+/** Nomes que dão o mesmo slug são a mesma categoria, com o nome que veio primeiro. */
+export function porCategoria(cartoes: readonly Cartao[]): Categoria[] {
+  const achadas = new Map<string, Categoria>();
+  for (const c of cartoes) {
+    const slug = slugDaCategoria(c.categoria);
+    const categoria = achadas.get(slug);
+    if (categoria) categoria.cartoes.push(c);
+    else achadas.set(slug, { slug, nome: c.categoria, cartoes: [c] });
+  }
+  return [...achadas.values()];
+}
+
+/** `R$ 537`, `R$ 17,90`, `R$ 2.450`. */
+export function reais(valor: number): string {
+  const centavos = Math.round(valor * 100);
+  const inteiro = String(Math.trunc(centavos / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  const resto = Math.abs(centavos % 100);
+  return `R$ ${inteiro}${resto ? `,${String(resto).padStart(2, "0")}` : ""}`;
+}
+
+/** O que a loja digita num campo de valor (`R$ 39,90`, `1.000`); null = não é valor. */
+export function valorEmReais(texto: string): number | null {
+  const limpo = texto.replace(/^\s*R\$/i, "").replace(/\s/g, "");
+  if (!/^(\d{1,3}(\.\d{3})+|\d+)(,\d{1,2})?$/.test(limpo)) return null;
+  const n = Number(limpo.replace(/\./g, "").replace(",", "."));
+  return n > 0 ? n : null;
+}
