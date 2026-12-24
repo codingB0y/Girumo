@@ -143,7 +143,7 @@ export async function lerDadosDaFila(
   const doPar = (v: Venda) => (v.yampi_order_id === null ? [] : [v.yampi_number, v.yampi_order_id].filter((n) => n !== null).map((n) => `yampi-${n}`));
   const comPar = new Set(linhas.filter((l) => l.evento === "venda" && l.chave.startsWith("bling-")).map((l) => l.vendaId));
   const pares = new Set((await buscar<{ platform: string; event: string; event_key: string; status: string; reason: string | null }>(tenantId, "conversion_outbox", "platform, event, event_key, status, reason", "event_key",
-    vendas.filter((v) => comPar.has(v.id)).flatMap(doPar), ["event_key", "platform"])).filter((o) => o.event === "venda" && o.status !== "falhou" && !(o.platform === "google" && o.reason === "cancelada")).map((o) => `${o.platform} ${o.event_key}`));
+    vendas.filter((v) => comPar.has(v.id)).flatMap(doPar), ["event_key", "platform"])).filter((o) => o.event === "venda" && o.status !== "falhou" && !(o.reason === "cancelada" && (o.platform === "google" || o.status !== "enviado"))).map((o) => `${o.platform} ${o.event_key}`));
   const esquecimentos = pedidos.length > 0 ? await lerEsquecimentos(tenantId) : null;
   const contatos = new Map<number, ContatoGuardado>();
   for (const id of new Set(pedidos.flatMap((p) => (p.bling_contact_id === null ? [] : [Number(p.bling_contact_id)])))) {

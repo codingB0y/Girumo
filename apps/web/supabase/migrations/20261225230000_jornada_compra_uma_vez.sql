@@ -75,7 +75,9 @@ begin
     update public.conversion_outbox o set sale_id = s.id, person_id = coalesce(s.person_id, o.person_id), updated_at = now()
       from vendas s
      where o.tenant_id = p_tenant and o.event in ('pedido', 'venda') and o.occurred_at > now() - interval '60 days'
-       and o.event_key like 'yampi-%' and s.chave = o.event_key and s.firme
+       and o.event_key like 'yampi-%' and s.chave = o.event_key
+       -- A que já saiu só muda de venda com o par confirmado. A que não saiu segue o pedido: solta, seria apagada como sobra.
+       and (s.firme or o.sent_at is null)
        and o.sale_id is distinct from s.id
        and ((o.platform, o.event, s.id) in (select x.platform, x.event, x.sale_id from public.conversion_outbox x
                                              where x.tenant_id = p_tenant and x.sale_id is not null)) is not true;
@@ -164,7 +166,7 @@ begin
        -- talvez já entregue, o zero vai na frente.
        and ((o.platform, 'bling-' || s.bling_order_id) in (
          select x.platform, x.event_key from public.conversion_outbox x
-          where x.tenant_id = p_tenant and x.event = 'venda' and x.event_key like 'bling-%' and x.sent_at is null and x.status <> 'falhou'
+          where x.tenant_id = p_tenant and x.event = 'venda' and x.event_key like 'bling-%' and x.sent_at is null
             and not (x.platform = 'google' and (x.claim is not null or (x.status = 'pendente' and x.dest_ref is not null))))) is not true;
 
     -- Cancelada depois do envio, ou lançada à mão e apagada (fica sem nenhum id). O Google aceita corrigir o valor, e vai zero, uma vez; a Meta não tem como. Mais de 28 dias

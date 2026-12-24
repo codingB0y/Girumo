@@ -69,5 +69,6 @@ Uma revisão independente do C2b achou seis casos. Este arquivo vale sobre o `C2
 - **O número da loja só vale depois de 20 iguais seguidos no canal** (V2c). Antes disso, par com telefone ou valor diferente não se forma, e a compra
   pode contar duas vezes.
 - **Pedido cancelado e importado de novo no Bling:** na Meta, a conversão da Yampi continua valendo e a nova não sai.
+- **Par por telefone e valor desfeito depois de 6 h de fila, ou de 2 dias da venda:** a do Bling já saiu da fila, e na Meta não volta.
 - **Par que só aparece depois das 6 h, com as duas já enviadas:** no Google a da Yampi vai a zero; na Meta não há como desfazer.
 - **Desligada, o Google não tem emissor antigo:** a venda paga nesse tempo não entra ao religar. Já era assim.
