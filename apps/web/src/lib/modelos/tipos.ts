@@ -63,6 +63,8 @@ export type Modelo = {
   funil: FunilPronto;
   /** Uma linha de `site_pages` atende `<caminho>/<slug>` de cada um. */
   filhos?: "produto" | "categoria";
+  /** Mostra produto e não vende pela página: a rota da sacola não responde por ela. */
+  semSacola?: true;
   partes: readonly Parte[];
   exemplo: Conteudo;
   /** Igual ao original; nenhum style= no HTML. As cores da marca: ver `variaveisDaMarca`. */
@@ -112,6 +114,14 @@ export type ProdutoNaPagina = {
   temEstoque: boolean; fotos: { url: string; alt: string }[]; categoria: string | null; vitrine: Vitrine;
 };
 
+/** O que a página no ar precisa para vender (`sacola/marcacao.ts`). */
+export type VendaDaPagina = {
+  /** O nome da sacola no navegador; no host da Girumo leva a marca da loja. */
+  sacola: string;
+  /** SKU → link de pagamento com um item. SKU sem link, sem estoque ou escondido fica de fora. */
+  links: Readonly<Record<string, string>>;
+};
+
 export type ModoDaPagina = "publica" | "previa";
 /** Montado por `montarContexto` (contexto.ts), nunca à mão. */
 export type ContextoDaPagina = {
@@ -120,6 +130,8 @@ export type ContextoDaPagina = {
   marca: Marca;
   escondidas: readonly string[];
   produtos: readonly ProdutoNaPagina[];
+  /** null na prévia e no comparador. */
+  venda: VendaDaPagina | null;
   /** O slug do produto ou da categoria. */
   filho: string | null;
   /** O caminho da página (o de cima, na de um filho): é dele que sai o endereço de cada filho. */

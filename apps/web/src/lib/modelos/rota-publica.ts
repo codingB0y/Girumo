@@ -4,7 +4,10 @@ import { urlDaImagem } from "@/lib/bio/render/partes";
 import { getPublicSiteUrl } from "@/lib/brand";
 import { hostnameFromHostHeader, isFirstPartyHost, SITE_DOMINIO } from "@/lib/custom-domains/host";
 import { getActiveDomainTenant } from "@/lib/stores/custom-domains";
-import { listarCatalogo, listarProdutosDaPagina } from "@/lib/stores/store-products";
+import { marcaDaLoja } from "@/lib/stores/jornada-sites";
+import {
+  listarCatalogo, listarItensDoCarrinho, listarProdutosDaPagina, type ItemDoCarrinho,
+} from "@/lib/stores/store-products";
 
 import { ajustesDaLoja, lojaDoEndereco, mapaDaLoja, medidorDaLoja, paginaPublicada } from "./cache";
 import { caminhoValido, enderecoNoLugar, PEDACO_RE, type Lugar } from "./caminho";
@@ -14,7 +17,8 @@ import type { AjustesDaLoja, MapaDoSite, PaginaLida } from "./leitura";
 import { lerMarca } from "./marca";
 import { conteudoNaVersao, modeloPronto } from "./registro";
 import { renderNaoEncontrada, renderPagina } from "./render";
-import type { Busca, Marca, Modelo } from "./tipos";
+import { conferirSacola } from "./sacola/conferir";
+import type { Busca, Marca, Modelo, VendaDaPagina } from "./tipos";
 
 /**
  * `GET|HEAD /s/<loja>/<caminho>` na Girumo e, no domínio de links, `/s/<caminho>` (o middleware reescreve para
@@ -34,6 +38,7 @@ const DEPS = {
   modelo: modeloPronto,
   produtos: listarProdutosDaPagina,
   catalogo: listarCatalogo,
+  itens: listarItensDoCarrinho,
 };
 export type DepsDoSite = typeof DEPS;
 
@@ -63,7 +68,9 @@ export async function responderSite(req: Request, segmentos: readonly string[], 
     const novo = doMapa(loja.mapa.redirecionamentos, caminho);
     // O destino vem do banco e vira Location: fora do formato (`//evil.com`) seria redirecionamento aberto.
     if (caminhoValido(novo) && novo !== caminho) return paraOCaminhoNovo(req, loja.lugar, novo);
-    return (await pelaDeCima(req, loja, caminho, deps)) ?? naoEncontrada(req, loja);
+    const deCima = await paginaDeCima(loja, caminho, deps);
+    if (deCima === "pausada") return seco();
+    return deCima ? await pagina(req, loja, caminho, deCima.pagina, deCima.filho, deps) : naoEncontrada(req, loja);
   } catch (e) {
     // Sem o endereço pedido: a query e o caminho são texto de quem visita.
     console.error("[site] a página não abriu:", e instanceof Error ? e.message : "erro");
@@ -113,14 +120,16 @@ export async function acharLoja(req: Request, primeiro: string, caminho: string,
 }
 
 /** `/produto/<slug>` pela página de `/produto`; a de cima pausada tira os filhos do ar junto. null = nada disso. */
-async function pelaDeCima(req: Request, loja: Loja, caminho: string, deps: DepsDoSite): Promise<Response | null> {
+export async function paginaDeCima(
+  loja: Loja, caminho: string, deps: Pick<DepsDoSite, "pagina" | "modelo">,
+): Promise<{ pagina: PaginaLida; filho: string } | "pausada" | null> {
   const corte = caminho.lastIndexOf("/");
   if (corte <= 0 || !caminhoValido(caminho)) return null;
   const deCima = caminho.slice(0, corte);
   const situacao = doMapa(loja.mapa.paginas, deCima);
-  if (situacao === "pausada") return seco();
+  if (situacao === "pausada") return situacao;
   const p = situacao ? await deps.pagina(loja.tenantId, deCima) : null;
-  return p && deps.modelo(p.modelo)?.modelo.filhos ? pagina(req, loja, caminho, p, caminho.slice(corte + 1), deps) : null;
+  return p && deps.modelo(p.modelo)?.modelo.filhos ? { pagina: p, filho: caminho.slice(corte + 1) } : null;
 }
 
 /** O endereço inteiro da página. `host` já conferido: na Girumo vale o público; no da loja, é dela (`acharLoja`). */
@@ -142,6 +151,12 @@ function lerBusca(bruto: Record<string, unknown>, marca: Marca): Busca {
   };
 }
 
+function vendaDaPagina(loja: Loja, url: string, itens: readonly ItemDoCarrinho[]): VendaDaPagina {
+  const links = itens.flatMap(({ sku }) => conferirSacola([{ sku, quantidade: 1 }], itens, url).pagamentos.map((g) => [sku, g.url] as const));
+  // No host da Girumo, o mesmo para todas as lojas, o nome leva a marca da loja, como os da etiqueta.
+  return { sacola: `girumo_sacola${loja.lugar.uso === "girumo" ? `_${marcaDaLoja(loja.tenantId)}` : ""}`, links: Object.fromEntries(links) };
+}
+
 async function pagina(req: Request, loja: Loja, caminho: string, p: PaginaLida, filho: string | null, deps: DepsDoSite): Promise<Response> {
   const pronto = deps.modelo(p.modelo);
   const conteudo = pronto && conteudoNaVersao(pronto, p.publicada.conteudo, p.publicada.versaoDoModelo);
@@ -150,9 +165,9 @@ async function pagina(req: Request, loja: Loja, caminho: string, p: PaginaLida, 
     console.error("[site] medidor da Jornada não lido");
     return null;
   });
-  // O preço e o estoque vêm do catálogo, nunca do conteúdo. Catálogo fora não derruba a página.
+  // O preço, o estoque e o link vêm do catálogo, nunca do conteúdo. Catálogo fora não derruba a página.
   const porCategoria = pronto.modelo.filhos === "categoria";
-  const { produtos, categorias } = await lerProdutos(loja, pronto.modelo, conteudo, deps);
+  const { produtos, itens, categorias } = await lerProdutos(loja, pronto.modelo, conteudo, deps);
   const daPagina = filho === null ? caminho : caminho.slice(0, caminho.lastIndexOf("/"));
   const contexto = montarContexto({
     modelo: pronto.modelo,
@@ -162,6 +177,7 @@ async function pagina(req: Request, loja: Loja, caminho: string, p: PaginaLida, 
     lugar: loja.lugar,
     escondidas: p.publicada.escondidas,
     grupos: p.grupos,
+    venda: vendaDaPagina(loja, urlDaPagina(loja.lugar, req.headers.get("host") ?? "", caminho), itens),
     filho,
     produtos,
     caminho: daPagina,
@@ -185,16 +201,20 @@ async function pagina(req: Request, loja: Loja, caminho: string, p: PaginaLida, 
   return new Response(html, { status: 200, headers: HTML });
 }
 
-/** `categorias` só na página de categorias; null = não lidas. */
+/** `categorias` só na página de categorias; null = não lidas. Ela não vende pela sacola, então não tem `itens`. */
 async function lerProdutos(loja: Loja, modelo: Modelo, conteudo: Record<string, unknown>, deps: DepsDoSite) {
+  const nada = { produtos: [], itens: [], categorias: null };
   const falhou = () => {
     console.error("[site] produtos da página não lidos");
-    return { produtos: [], categorias: null };
+    return nada;
   };
-  if (modelo.filhos === "categoria") return deps.catalogo(loja.tenantId).catch(falhou);
+  if (modelo.filhos === "categoria") {
+    return deps.catalogo(loja.tenantId).then((c) => ({ ...c, itens: [] }), falhou);
+  }
   const skus = skusDoModelo(modelo, conteudoSeguro(modelo, conteudo));
-  if (!skus.length) return { produtos: [], categorias: null };
-  return deps.produtos(loja.tenantId, skus).then((produtos) => ({ produtos, categorias: null }), falhou);
+  if (!skus.length) return nada;
+  return Promise.all([deps.produtos(loja.tenantId, skus), deps.itens(loja.tenantId, skus)])
+    .then(([produtos, itens]) => ({ produtos, itens, categorias: null }), falhou);
 }
 
 /** Categoria que ficou vazia. 302 sem cache: o produto pode voltar. */

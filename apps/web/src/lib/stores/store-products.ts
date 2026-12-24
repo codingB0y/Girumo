@@ -17,7 +17,7 @@ import type { LinhaDeProduto } from "@/lib/yampi/produtos";
 
 const TABELA = "store_products";
 const COLUNAS = "sku_id, product_id, name, slug, category, price, promo_price, stock, images, active, showcase";
-const COLUNAS_DO_CARRINHO = "sku_id, price, promo_price, stock, checkout_host, checkout_token, weight, height, width, length, active, showcase";
+const COLUNAS_DO_CARRINHO = "sku_id, name, images, price, promo_price, stock, checkout_host, checkout_token, weight, height, width, length, active, showcase";
 const COLUNAS_DO_PAINEL = `${COLUNAS}, synced_at`;
 const POR_PAGINA = 1000;
 const LOTE = 200;
@@ -79,6 +79,8 @@ export function lerVitrine(bruto: unknown): Vitrine {
   return lida.success ? lida.data : esquemaDaVitrine.parse({});
 }
 
+const fotosDaLinha = (l: Linha) => (Array.isArray(l.images) ? (l.images as { url: string; alt: string }[]) : []).map((f) => ({ url: f.url, alt: f.alt }));
+
 /** Monta campo a campo: coluna a mais vinda do banco nunca passa adiante. */
 function paraPagina(l: Linha, vitrine = lerVitrine(l.showcase)): ProdutoNaPagina {
   return {
@@ -89,7 +91,7 @@ function paraPagina(l: Linha, vitrine = lerVitrine(l.showcase)): ProdutoNaPagina
     preco: Number(l.price),
     precoPromocional: numero(l.promo_price),
     temEstoque: l.active && (l.stock === null || l.stock > 0),
-    fotos: (Array.isArray(l.images) ? (l.images as { url: string; alt: string }[]) : []).map((f) => ({ url: f.url, alt: f.alt })),
+    fotos: fotosDaLinha(l),
     categoria: l.category,
     vitrine,
   };
@@ -184,6 +186,8 @@ export async function lerProdutoPorSlug(
 
 export type ItemDoCarrinho = {
   sku: string;
+  nome: string;
+  foto: string | null;
   preco: number;
   precoPromocional: number | null;
   estoque: number | null;
@@ -203,6 +207,8 @@ export async function listarItensDoCarrinho(tenantId: string, skus: readonly str
     if (!l?.active || !lerVitrine(l.showcase).visivel) return [];
     return [{
       sku,
+      nome: l.name,
+      foto: fotosDaLinha(l)[0]?.url ?? null,
       preco: Number(l.price),
       precoPromocional: numero(l.promo_price),
       estoque: l.stock,

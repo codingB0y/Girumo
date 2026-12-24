@@ -279,6 +279,7 @@ export const modeloCatalogo: Modelo = {
   descricao: "Os produtos da loja por categoria, com o pedido pelo WhatsApp",
   funil: "catalogo",
   filhos: "categoria",
+  semSacola: true,
   partes: [
     {
       id: "avisos", nome: "Faixa de avisos", podeEsconder: true,

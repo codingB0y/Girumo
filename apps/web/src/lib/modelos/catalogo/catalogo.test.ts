@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { modeloVende } from "../campos";
 import { montarContexto } from "../contexto";
 import { lerMarca } from "../marca";
 import { renderPagina } from "../render";
@@ -165,4 +166,8 @@ test("texto hostil da loja e do catálogo sai escapado, e não há custo em luga
   const { inteira } = pagina([hostil], { conteudo: { mensagem: `${ruim} {produto} {codigo}` } });
   assert.deepEqual(problemasDoHtml(inteira), []);
   assert.equal(/41[.,]37/.test(inteira), false);
+});
+
+test("o catálogo não vende pela sacola: a rota dela não diz preço nem link por esta página", () => {
+  assert.equal(modeloVende(modeloCatalogo), false);
 });
