@@ -1,0 +1,152 @@
+import assert from "node:assert/strict";
+import { beforeEach, test, type TestContext } from "node:test";
+
+import { ZernioError } from "@/lib/ig/transport/types";
+
+import { emitirEstadoDaMeta, lerEstadoDaMeta } from "./meta-estado";
+import { conectar, desconectar, estado, mudar, volta, type DepsDasRotas } from "./meta-rotas";
+
+const LOJA = "aaaaaaaa-0000-4000-8000-000000000001";
+const OUTRA = "aaaaaaaa-0000-4000-8000-000000000002";
+const PESSOA = "bbbbbbbb-0000-4000-8000-000000000001";
+const SEGREDO = "segredo-do-estado-de-teste";
+const CTX = { tenantId: LOJA, autor: PESSOA };
+const APP = "https://app.girumo.test";
+
+function mundo(o: { liberada?: boolean; jornada?: boolean; conexao?: { perfil: string; status: "ativa" | "reautorizar" } | null; chave?: boolean; zernio?: Error; conexoes?: { id: string; sadia: boolean }[]; jaConectada?: boolean } = {}) {
+  const w = { salvas: [] as unknown[], apagadas: 0, desconectadas: [] as string[], urls: [] as unknown[][], mudancas: [] as unknown[][] };
+  const jogar = () => { if (o.zernio) throw o.zernio; };
+  const deps: DepsDasRotas = {
+    liberada: async (t) => (assert.equal(t, LOJA), o.liberada ?? true) && (o.jornada ?? true),
+    conexao: async () => o.conexao ?? null,
+    salvarConexao: async (t, p) => void w.salvas.push([t, p]),
+    apagarConexao: async () => void w.apagadas++,
+    cliente: () => (o.chave === false ? null : {
+      perfil: async (t) => (jogar(), `perfil-${t}`),
+      urlDeConexao: async (...a) => (jogar(), w.urls.push(a), o.jaConectada ? { jaConectada: true as const } : { authUrl: "https://exemplo.test/oauth" }),
+      conexoes: async () => (jogar(), o.conexoes ?? [{ id: "segredo-conexao", sadia: true }]),
+      desconectar: async (p) => (jogar(), void w.desconectadas.push(p)),
+    }),
+    contas: async (t) => {
+      assert.equal(t, LOJA);
+      const base = { moeda: "BRL", fuso: "America/Sao_Paulo", status: "ativa" as const, ultimaLeitura: null, erro: null, incluida: true, somaNoTotal: true, aviso: null, impostoPct: null };
+      return [{ ...base, plataforma: "meta" as const, id: "act_1", nome: "Conta" }, { ...base, plataforma: "google" as const, id: "123", nome: "Google" }];
+    },
+    campanhas: async () => [{ nome: "Campanha", sete: 1, trinta: 2 }],
+    trocados: async () => [],
+    mudarConta: async (...a) => (w.mudancas.push(a), a[1] === "act_1"),
+    segredo: () => SEGREDO,
+    urlDoApp: () => APP,
+    agora: () => Date.parse("2026-12-24T12:00:00Z"),
+  };
+  return { w, deps };
+}
+
+const corpo = (r: Response) => r.json() as Promise<Record<string, unknown>>;
+const pedirVolta = (query: string) => new Request(`${APP}/api/anuncios/meta/volta?${query}`);
+const destino = (r: Response) => [r.status, r.headers.get("location")?.replace(`${APP}/painel/resultados/anuncios`, "")];
+const AGORA = Date.parse("2026-12-24T12:00:00Z");
+
+beforeEach((t) => void (t as TestContext).mock.method(console, "error", () => {}));
+
+test("estado assinado: outra chave, adulterado ou vencido não vale", () => {
+  const s = emitirEstadoDaMeta(LOJA, PESSOA, SEGREDO, AGORA);
+  assert.deepEqual(lerEstadoDaMeta(s, SEGREDO, AGORA)?.tenantId, LOJA);
+  assert.equal(lerEstadoDaMeta(s, "outra", AGORA), null);
+  assert.equal(lerEstadoDaMeta(`x${s}`, SEGREDO, AGORA), null);
+  assert.equal(lerEstadoDaMeta(s, SEGREDO, AGORA + 31 * 60_000), null);
+});
+
+test("loja não liberada: GET diz só isso e conectar recusa com 403", async () => {
+  const { w, deps } = mundo({ liberada: false });
+  assert.deepEqual(await corpo(await estado(CTX, deps)), { liberada: false, conectada: false });
+  assert.equal((await conectar(CTX, deps)).status, 403);
+  assert.deepEqual(w.urls, []);
+});
+
+test("estado conectado: só contas da Meta, e nenhum id de conexão ou de perfil", async () => {
+  const { deps } = mundo({ conexao: { perfil: "perfil-secreto", status: "ativa" } });
+  const r = await estado(CTX, deps);
+  const texto = await r.text();
+  const j = JSON.parse(texto);
+  assert.deepEqual([j.liberada, j.conectada, j.reautorizar, j.impostoSugerido], [true, true, false, 13.83]);
+  assert.deepEqual(j.contas.map((c: { id: string }) => c.id), ["act_1"]);
+  assert.doesNotMatch(texto, /perfil-secreto|segredo-conexao/);
+  assert.equal(r.headers.get("cache-control"), "no-store");
+});
+
+test("conectar: devolve a URL, com o state da loja e da pessoa; caída pede force", async () => {
+  const { w, deps } = mundo();
+  assert.deepEqual(await corpo(await conectar(CTX, deps)), { authUrl: "https://exemplo.test/oauth" });
+  const [perfil, retorno, forcar] = w.urls[0] as [string, string, boolean];
+  assert.equal(perfil, `perfil-${LOJA}`);
+  const u = new URL(retorno);
+  assert.equal(`${u.origin}${u.pathname}`, `${APP}/api/anuncios/meta/volta`);
+  assert.deepEqual(lerEstadoDaMeta(u.searchParams.get("state"), SEGREDO, AGORA), { tenantId: LOJA, userId: PESSOA, exp: AGORA + 30 * 60_000 });
+  assert.equal(forcar, false);
+  const caida = mundo({ conexao: { perfil: "p", status: "reautorizar" } });
+  await conectar(CTX, caida.deps);
+  assert.equal(caida.w.urls[0][2], true);
+});
+
+test("conectar: já conectada salva a linha; sem chave 503; Zernio fora 502 sem a mensagem dela", async () => {
+  const ja = mundo({ jaConectada: true });
+  assert.deepEqual(await corpo(await conectar(CTX, ja.deps)), { conectada: true });
+  assert.deepEqual(ja.w.salvas, [[LOJA, `perfil-${LOJA}`]]);
+  assert.equal((await conectar(CTX, mundo({ chave: false }).deps)).status, 503);
+  const fora = await conectar(CTX, mundo({ zernio: new ZernioError(500, "x", "y", null, "mensagem-do-provedor") }).deps);
+  assert.equal(fora.status, 502);
+  assert.doesNotMatch(await fora.text(), /mensagem-do-provedor/);
+});
+
+test("volta: state de outra loja ou de outra pessoa não conecta nada", async () => {
+  for (const s of [emitirEstadoDaMeta(OUTRA, PESSOA, SEGREDO, AGORA), emitirEstadoDaMeta(LOJA, "outra-pessoa", SEGREDO, AGORA), "lixo", ""]) {
+    const { w, deps } = mundo();
+    assert.deepEqual(destino(await volta(CTX, pedirVolta(`state=${s}&accountId=forjado`), deps)), [303, "?meta=erro_estado"]);
+    assert.deepEqual(w.salvas, []);
+  }
+});
+
+test("volta: conecta pelo que a Zernio lista no perfil da loja; cancelado, sem conta e não liberada não salvam", async () => {
+  const s = `state=${emitirEstadoDaMeta(LOJA, PESSOA, SEGREDO, AGORA)}`;
+  const ok = mundo();
+  assert.deepEqual(destino(await volta(CTX, pedirVolta(s), ok.deps)), [303, "?meta=conectado"]);
+  assert.deepEqual(ok.w.salvas, [[LOJA, `perfil-${LOJA}`]]);
+  for (const [m, q, fim] of [
+    [mundo(), `${s}&error=oauth_denied`, "erro_cancelado"],
+    [mundo({ conexoes: [] }), s, "erro_conta"],
+    [mundo({ liberada: false }), s, "erro_liberacao"],
+    [mundo({ zernio: new ZernioError(500, "x", "y", null, "z") }), s, "erro_zernio"],
+  ] as const) {
+    assert.deepEqual(destino(await volta(CTX, pedirVolta(q), m.deps)), [303, `?meta=${fim}`]);
+    assert.deepEqual(m.w.salvas, []);
+  }
+});
+
+test("volta sem sessão ou sem permissão vai para a tela certa, sem JSON cru", async () => {
+  const semSessao = await volta(new Response("x", { status: 401 }), pedirVolta(""), mundo().deps);
+  assert.deepEqual([semSessao.status, semSessao.headers.get("location")], [303, `${APP}/login`]);
+  assert.deepEqual(destino(await volta(new Response("x", { status: 403 }), pedirVolta(""), mundo().deps)), [303, "?meta=erro_sessao"]);
+});
+
+test("mudar: só a conta desta loja, e corpo estranho é recusado", async () => {
+  const pedir = (b: unknown) => new Request(APP, { method: "PATCH", body: JSON.stringify(b) });
+  const { w, deps } = mundo();
+  assert.equal((await mudar(CTX, pedir({ contaId: "act_1", impostoPct: 13.83 }), deps)).status, 200);
+  assert.equal((await mudar(CTX, pedir({ contaId: "act_1", incluida: false, impostoPct: null }), deps)).status, 200);
+  assert.deepEqual(w.mudancas, [[LOJA, "act_1", { tax_pct: 13.83 }], [LOJA, "act_1", { included: false, tax_pct: null }]]);
+  assert.equal((await mudar(CTX, pedir({ contaId: "act_9", incluida: true }), deps)).status, 404);
+  for (const ruim of [{ contaId: "act_1" }, { contaId: "act_1", impostoPct: 101 }, { contaId: "act_1", impostoPct: 13.839 }, { contaId: "act_1", incluida: true, tenantId: OUTRA }, null]) {
+    assert.equal((await mudar(CTX, pedir(ruim), deps)).status, 400, JSON.stringify(ruim));
+  }
+});
+
+test("desconectar: apaga na Zernio e depois a linha, mesmo sem liberação; se a Zernio falhar, a linha fica", async () => {
+  const ok = mundo({ liberada: false, conexao: { perfil: "perfil1", status: "ativa" } });
+  assert.equal((await desconectar(CTX, ok.deps)).status, 200);
+  assert.deepEqual([ok.w.desconectadas, ok.w.apagadas], [["perfil1"], 1]);
+  const fora = mundo({ conexao: { perfil: "perfil1", status: "ativa" }, zernio: new ZernioError(500, "x", "y", null, "z") });
+  assert.equal((await desconectar(CTX, fora.deps)).status, 502);
+  assert.equal(fora.w.apagadas, 0);
+  assert.equal((await desconectar(CTX, mundo().deps)).status, 200);
+});
