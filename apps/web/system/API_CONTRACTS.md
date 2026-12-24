@@ -718,20 +718,3 @@ Panel only (`lojaDoChatNoPainel(req, "ler")`: owner, admin, operator; seller get
 
 - `POST /api/admin/tenants/[id]/site` `{ enabled }` → `200 { enabled }` (admin da Girumo; log `admin.site.liberacao`).
   Grava `tenant_settings.site_enabled`, que nasce `false`. `400` corpo inválido, `401` sem admin, `404` loja que não existe.
-
-## Páginas-modelo da loja: rota pública (Jornada, M2) — 24/12/2026
-
-`GET|HEAD /s/<loja>/<caminho>` no `www` (`app.` e o apex respondem 308) e `GET|HEAD /s/<caminho>` no domínio de links da
-loja, que o middleware reescreve para `/s/_dominio/<caminho>` (`lib/modelos/rota-publica.ts`).
-
-- Ordem: página no ar no caminho; `site_redirects`; página do caminho de cima, se o modelo dela tem `filhos`; 404.
-- `200` HTML, `private, no-store`, sempre `noindex` nestes dois endereços. CSP `site`, com nonce, só do middleware.
-- `301` para o caminho novo, com o prefixo do endereço em que a visita está e a query; `no-store`.
-- `404` seco, de texto: loja que não existe, sem `site_enabled`, host que não é dela, página pausada.
-- `404` HTML com nome, logo e cor da loja: caminho que não existe numa loja no ar.
-- `503` de texto, `no-store`: banco fora, ou página de um modelo que este código não conhece.
-- No domínio de links, `/s` sozinho continua sendo o link da campanha de slug "s".
-
-Cache de 5 min por tags (`lib/modelos/cache.ts`). Quem grava invalida: `invalidarPaginaDoSite(loja, [caminhos])` ao
-publicar, pausar ou mudar caminho e busca; `invalidarSiteDaLoja(loja, [enderecos])` ao mudar marca, rastreio,
-redirecionamento, liberação das páginas ou da Jornada, ou o `<loja>` do endereço (o novo e o antigo).
