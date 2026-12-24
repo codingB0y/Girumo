@@ -202,11 +202,15 @@ async function acharLoja(chave: string): Promise<SiteDaJornada | null> {
   return tenantId && (await lerLigada(tenantId)) ? lerSite(tenantId) : null;
 }
 
-/** `gs_` ou `gw_`; `null` se torta, desconhecida ou de loja desligada. Cache de 5 min; erro de banco não entra nele. */
-export async function lojaPelaChave(chave: string): Promise<SiteDaJornada | null> {
+/**
+ * `gs_` ou `gw_`; `null` se torta, desconhecida ou de loja desligada. Cache de 5 min; erro de banco não entra nele.
+ * `podeBuscar` só é chamado quando a chave não está no cache: é o teto de quem inventa chave para gastar banco.
+ */
+export async function lojaPelaChave(chave: string, podeBuscar?: () => Promise<boolean>): Promise<SiteDaJornada | null> {
   if (!CHAVE_DO_SITE_RE.test(chave) && !ID_PUBLICO_RE.test(chave)) return null;
   const guardado = lembrar(porChave, chave) ?? lembrar(semLoja, chave);
   if (guardado) return guardado.valor;
+  if (podeBuscar && !(await podeBuscar())) return null;
   const site = await acharLoja(chave);
   return site ? guardar(porChave, chave, site) : guardar(semLoja, chave, null);
 }

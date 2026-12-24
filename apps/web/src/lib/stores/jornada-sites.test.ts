@@ -280,3 +280,12 @@ test("formulariosLigados devolve host + caminho das páginas ligadas da loja", a
   assert.equal(igual(p.url, "tenant_id"), loja);
   assert.equal(igual(p.url, "form"), "ligado");
 });
+
+test("lojaPelaChave: fora do cache pergunta se pode buscar; o não não vai ao banco nem fica no cache", async () => {
+  const { loja, chave } = nova();
+  assert.equal(await store.lojaPelaChave(chave, async () => false), null);
+  assert.equal(pedidos.length, 0);
+  assert.equal((await store.lojaPelaChave(chave, async () => true))?.tenantId, loja);
+  // No cache, nem pergunta.
+  assert.equal((await store.lojaPelaChave(chave, async () => false))?.tenantId, loja);
+});

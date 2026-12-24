@@ -23,6 +23,7 @@ import {
   gravarPacote,
   identificar,
   origemParaCadastro,
+  respostaDoVisitante,
   type CorpoDaIngestao,
   type OrigemParaCadastro,
 } from "@/lib/stores/jornada-visitas";
@@ -56,6 +57,7 @@ const DEPS = {
   enderecosDaLoja,
   formulariosLigados,
   gravarPacote,
+  respostaDoVisitante,
   identificar,
   origemParaCadastro,
   gravarCadastroDoFormulario,
@@ -65,7 +67,8 @@ const DEPS = {
 export type DepsDoColetor = typeof DEPS;
 
 const MINUTO = 60_000;
-const TETO_DA_LOJA = 3_000;
+/** Chave que não está no cache custa uma ida ao banco. */
+const TETO_DE_CHAVE_NOVA = 120;
 const CIDADE_MAX = 120;
 
 const APARELHOS: Record<Pacote["d"], Aparelho> = { c: "celular", p: "computador", t: "tablet" };
@@ -96,15 +99,15 @@ type Admitido = { site: SiteDaJornada; enderecos: EnderecosDaLoja };
 /** Loja pela chave (ligada) → `Origin` autorizado → teto por IP e loja → teto da loja. `null` = recusado. */
 async function admitir(
   de: { chave: string; origin: string | null; ip: string },
-  teto: { nome: string; porIp: number },
+  teto: { nome: string; porIp: number; porLoja: number },
   deps: DepsDoColetor,
 ): Promise<Admitido | null> {
-  const site = await deps.lojaPelaChave(de.chave);
+  const site = await deps.lojaPelaChave(de.chave, async () => !(await deps.limitar(`jornada-chave:${de.ip}`, TETO_DE_CHAVE_NOVA, MINUTO)));
   if (!site) return null;
   if (!(await deps.origemAutorizadaNaLoja(site, de.origin))) return null;
   // Por pessoa antes do teto da loja: um IP sozinho não esgota a loja para as outras visitas.
   if (await deps.limitar(`${teto.nome}-ip:${site.tenantId}:${de.ip}`, teto.porIp, MINUTO)) return null;
-  if (await deps.limitar(`${teto.nome}:${site.tenantId}`, TETO_DA_LOJA, MINUTO)) return null;
+  if (await deps.limitar(`${teto.nome}:${site.tenantId}`, teto.porLoja, MINUTO)) return null;
   return { site, enderecos: await deps.enderecosDaLoja(site) };
 }
 
@@ -157,6 +160,20 @@ function enderecoDaLoja(host: string, caminho: string, dominios: readonly string
   return limpo && dominios.includes(limpo.host) ? limpo : null;
 }
 
+const EMAIL_RE = /[^\s@|:;,<>()]+@[^\s@|:;,<>()]+\.[a-z]{2,}/gi;
+const CPF_RE = /(?<!\d)\d{3}\.\d{3}\.\d{3}-\d{2}(?!\d)/g;
+/** Com ou sem +55, parênteses, espaço e traço. Colado em mais dígitos é outro número. */
+const TELEFONE_RE = /(?<!\d)(?:\+?55[\s-]?)?(?:\(\d{2}\)|\d{2})[\s.-]?9?\d{4}[\s.-]?\d{4}(?!\d)/g;
+
+/** Texto livre que pode trazer contato: a UTM do e-mail marketing, o botão com o telefone escrito. */
+const semEmail = (texto: string) => texto.replace(EMAIL_RE, ":id");
+/** Só no rótulo: em UTM e em produto, dez ou onze dígitos são id de campanha ou código. */
+const semContato = (texto: string) => semEmail(texto).replace(CPF_RE, ":id").replace(TELEFONE_RE, ":id");
+
+function utmLimpa(u: EntradaDaVisita["u"]): NonNullable<EntradaDaVisita["u"]> {
+  return Object.fromEntries(Object.entries(u ?? {}).map(([nome, valor]) => [nome, valor === undefined ? valor : semEmail(valor)]));
+}
+
 const semWww = (host: string) => host.replace(/^www\./, "");
 
 function entradaDaLoja(o: EntradaDaVisita, e: EnderecosDaLoja): CorpoDaIngestao["entry"] {
@@ -164,8 +181,8 @@ function entradaDaLoja(o: EntradaDaVisita, e: EnderecosDaLoja): CorpoDaIngestao[
   if (!chegada) return null;
   const daLoja = [...e.dominios, ...e.checkout].map(semWww);
   const referrer = o.r && !daLoja.includes(semWww(o.r)) ? o.r : undefined;
-  const c = classificarEntrada({ ...o, h: chegada.host, p: chegada.caminho, r: referrer });
-  const u = o.u ?? {};
+  const u = utmLimpa(o.u);
+  const c = classificarEntrada({ ...o, u, h: chegada.host, p: chegada.caminho, r: referrer });
   const x = o.x ?? {};
   return {
     landing_host: chegada.host,
@@ -230,8 +247,8 @@ function corpoDoPacote(p: Pacote, e: EnderecosDaLoja, de: DoPedido, agora: numbe
       at: new Date(quando).toISOString(),
       host: endereco.host,
       path: endereco.caminho,
-      label: ev.l ?? null,
-      product: ev.r ?? null,
+      label: ev.l === undefined ? null : semContato(ev.l),
+      product: ev.r === undefined ? null : semEmail(ev.r),
       value: ev.n ?? null,
     })),
     pages: [...paginas.values()].map(({ host, caminho }) => ({ host, path: caminho, funnel: funilDoCaminho(caminho), source: "auto" as const })),
@@ -246,7 +263,7 @@ export async function receberPacote(req: Request, deps: DepsDoColetor = DEPS): P
   const { pacote } = lido;
   const de = doPedido(req);
   agendar("pacote", deps, async (loja) => {
-    const admitido = await admitir({ chave: pacote.k, ...de }, { nome: "jornada", porIp: 60 }, deps);
+    const admitido = await admitir({ chave: pacote.k, ...de }, { nome: "jornada", porIp: 60, porLoja: 3_000 }, deps);
     if (!admitido) return;
     loja(admitido.site.tenantId);
     const corpo = corpoDoPacote(pacote, admitido.enderecos, de, deps.agora().getTime());
@@ -268,7 +285,16 @@ function contatoValido(c: PacoteDeContato): { whatsapp: string | null; chaves: C
   return { whatsapp: numero?.ok && telefone ? numero.valor : null, chaves };
 }
 
-/** Quem disse "só medir": o Purchase do Bling lê estes campos do cadastro mais novo e os manda ao Meta. A UTM fica. */
+/**
+ * O Purchase do Bling lê o clique e os cookies do cadastro mais novo e os manda ao Meta. Com o aviso ligado, só com o
+ * "pode" (e a versão a que ele respondeu); sem aviso, sempre, menos para quem disse "só medir", agora ou antes.
+ */
+function podeIrAoMeta(site: SiteDaJornada, c: PacoteDeContato, guardada: Consentimento): boolean {
+  if (c.c === 2 || guardada === "so_medir") return false;
+  return site.aviso.modo !== "aviso" || (c.c === 1 && c.cv !== undefined);
+}
+
+/** A UTM fica: é o que os relatórios da loja usam. */
 function semCliques(o: OrigemParaCadastro | null): OrigemParaCadastro | null {
   return o && { ...o, pagina: o.pagina?.split("?", 1)[0] ?? null, fbclid: null, fbc: null, fbp: null };
 }
@@ -281,7 +307,7 @@ export async function receberContato(req: Request, deps: DepsDoColetor = DEPS): 
   const { contato } = lido;
   const de = doPedido(req);
   agendar("contato", deps, async (loja) => {
-    const admitido = await admitir({ chave: contato.k, ...de }, { nome: "jornada-contato", porIp: 6 }, deps);
+    const admitido = await admitir({ chave: contato.k, ...de }, { nome: "jornada-contato", porIp: 6, porLoja: 300 }, deps);
     if (!admitido) return;
     const { tenantId } = admitido.site;
     loja(tenantId);
@@ -290,6 +316,10 @@ export async function receberContato(req: Request, deps: DepsDoColetor = DEPS): 
     const { whatsapp, chaves } = contatoValido(contato);
     if (chaves.length === 0) return;
 
+    // O cadastro mais novo leva o crédito da venda: ninguém troca o de um telefone à vontade. Por chave, em hash.
+    const telefone = chaves.find((c) => c.tipo === "telefone")?.valor;
+    if (telefone && (await deps.limitar(`jornada-contato-tel:${tenantId}:${sha256Hex(telefone).slice(0, 32)}`, 5, 60 * MINUTO))) return;
+
     const agora = deps.agora();
     // `journey_identify` não cria visitante: a visita antes, sem evento (o `form` vem no pacote da etiqueta).
     const visita = await deps.gravarPacote(tenantId, {
@@ -297,9 +327,10 @@ export async function receberContato(req: Request, deps: DepsDoColetor = DEPS): 
       visit_key: contato.s,
       at: agora.toISOString(),
       device: null,
-      // "Pode" sem a versão do aviso apagaria a versão que a pessoa respondeu.
-      consent: contato.c === 1 && contato.cv === undefined ? "sem_resposta" : CONSENTIMENTOS[contato.c],
-      consent_version: contato.cv ?? null,
+      // O "pode" vai no pacote da etiqueta, com a hora do navegador: gravado aqui, com a do servidor, ele poderia vencer
+      // um "só medir" dito logo depois num aparelho atrasado.
+      consent: contato.c === 2 ? "so_medir" : "sem_resposta",
+      consent_version: contato.c === 2 ? (contato.cv ?? null) : null,
       origin: "etiqueta",
       surface: contato.o?.w ?? superficieDe(pagina),
       entry: contato.o ? entradaDaLoja(contato.o, admitido.enderecos) : null,
@@ -313,12 +344,15 @@ export async function receberContato(req: Request, deps: DepsDoColetor = DEPS): 
 
     if (whatsapp) {
       const emailHash = chaves.find((c) => c.tipo === "email")?.valor;
-      const origem = await deps.origemParaCadastro(tenantId, contato.g, { whatsapp, emailHash });
+      const [origem, guardada] = await Promise.all([
+        deps.origemParaCadastro(tenantId, contato.g, { whatsapp, emailHash }),
+        deps.respostaDoVisitante(tenantId, contato.g),
+      ]);
       await deps.gravarCadastroDoFormulario(tenantId, {
         eventId: contato.i,
         whatsapp,
         pagina: `https://${pagina.host}${pagina.caminho}`,
-        origem: contato.c === 2 ? semCliques(origem) : origem,
+        origem: podeIrAoMeta(admitido.site, contato, guardada) ? origem : semCliques(origem),
       });
     }
     await deps.identificar(tenantId, {

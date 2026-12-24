@@ -75,6 +75,7 @@ function montar(muda: Partial<DepsDoColetor> = {}) {
     enderecosDaLoja: anotar("enderecos", { dominios: DOMINIOS, checkout: SITE.checkout }),
     formulariosLigados: anotar("formularios", ["loja-exemplo.com.br/contato"]),
     gravarPacote: anotar("gravarPacote", { visitaId: "v1", visitanteId: "g1", pessoaId: null } as Awaited<ReturnType<DepsDoColetor["gravarPacote"]>>),
+    respostaDoVisitante: anotar("resposta", "sem_resposta" as Awaited<ReturnType<DepsDoColetor["respostaDoVisitante"]>>),
     identificar: anotar("identificar", "p1" as string | null),
     origemParaCadastro: anotar("origemParaCadastro", null as Awaited<ReturnType<DepsDoColetor["origemParaCadastro"]>>),
     gravarCadastroDoFormulario: anotar("gravarCadastro", undefined),
@@ -358,7 +359,7 @@ test("contato leva a resposta ao aviso com a versão; sem a versão, só o 'só 
   assert.deepEqual(await de({ c: 0 }), ["sem_resposta", null]);
   assert.deepEqual(await de({ c: 1 }), ["sem_resposta", null]);
   assert.deepEqual(await de({ c: 2 }), ["so_medir", null]);
-  assert.deepEqual(await de({ c: 1, cv: 3 }), ["pode", 3]);
+  assert.deepEqual(await de({ c: 1, cv: 3 }), ["sem_resposta", null]);
   assert.deepEqual(await de({ c: 2, cv: 3 }), ["so_medir", 3]);
 });
 
@@ -367,7 +368,66 @@ test("quem disse 'só medir' não deixa no cadastro o que o Purchase mandaria ao
   const gravada = async (c: number) =>
     (await contato({ c }, { origemParaCadastro: async () => origem })).achar("gravarCadastro")[0][2] as { origem: typeof origem };
   assert.deepEqual((await gravada(0)).origem, origem);
+  assert.equal(SITE.aviso.modo, "sem_aviso");
   assert.deepEqual((await gravada(2)).origem, { ...origem, pagina: "https://loja-exemplo.com.br/vip", fbclid: null, fbc: null, fbp: null });
+});
+
+test("com o aviso ligado, os cliques só ficam com o 'pode' e a versão; o 'só medir' do banco vence sempre", async () => {
+  const origem = { pagina: null, referrer: null, utm: { source: null, medium: null, campaign: "C", content: null, term: null }, fbclid: "a", fbc: "b", fbp: "c" };
+  const comAviso = { ...SITE, aviso: { ...SITE.aviso, modo: "aviso" as const } };
+  const fbp = async (site: SiteDaJornada, muda: Record<string, unknown>, resposta: "so_medir" | "sem_resposta" = "sem_resposta") => {
+    const m = await contato(muda, { lojaPelaChave: async () => site, origemParaCadastro: async () => origem, respostaDoVisitante: async () => resposta });
+    return (m.achar("gravarCadastro")[0][2] as { origem: typeof origem }).origem.fbp;
+  };
+  assert.equal(await fbp(comAviso, { c: 0 }), null);
+  assert.equal(await fbp(comAviso, { c: 1 }), null);
+  assert.equal(await fbp(comAviso, { c: 1, cv: 1 }), "c");
+  assert.equal(await fbp(comAviso, { c: 1, cv: 1 }, "so_medir"), null);
+  assert.equal(await fbp(SITE, { c: 0 }), "c");
+  assert.equal(await fbp(SITE, { c: 0 }, "so_medir"), null);
+});
+
+test("contato: teto por telefone, com o número em hash", async () => {
+  const ids: string[] = [];
+  const m = await contato({}, { limitar: async (id) => (ids.push(id), id.startsWith("jornada-contato-tel:")) });
+  assert.equal(ids.length, 3);
+  assert.ok(ids[2].includes(LOJA) && !ids[2].includes("1100000000") && !ids[2].includes("90000"));
+  assert.ok(!m.nomes().some((n) => ESCRITAS.includes(n)));
+});
+
+test("e-mail em rótulo, produto e UTM e telefone em rótulo não são gravados; id de campanha fica", async () => {
+  const corpo = await gravado({
+    ...PACOTE,
+    o: { ...PACOTE.o, u: { s: "email", c: "21034567890", n: "oferta maria@exemplo.com.br|120210000000000000" } },
+    e: [
+      { ...EVENTO, t: "clique", l: "Ligar (11) 90000-0000 ou maria@exemplo.com.br", r: "KIT maria@exemplo.com.br" },
+      { ...EVENTO, i: "evento-012345679", t: "clique", l: "+5511900000000", r: "7890000000000" },
+      { ...EVENTO, i: "evento-012345670", t: "clique", l: "Kit 2024 com 100 peças por R$ 1.299,90" },
+    ],
+  });
+  assert.deepEqual(corpo?.events.map((e) => [e.label, e.product]), [
+    ["Ligar :id ou :id", "KIT :id"],
+    [":id", "7890000000000"],
+    ["Kit 2024 com 100 peças por R$ 1.299,90", null],
+  ]);
+  assert.equal(corpo?.entry?.utm_campaign, "21034567890");
+  assert.equal(corpo?.entry?.utm_content, "oferta :id|120210000000000000");
+  assert.deepEqual([corpo?.entry?.ad, corpo?.entry?.ad_id], ["oferta :id", "120210000000000000"]);
+});
+
+test("chave fora do cache conta num teto por IP antes de ir ao banco", async () => {
+  for (const { rota, corpo } of ROTAS) {
+    const ids: string[] = [];
+    let podia: boolean | undefined;
+    const m = montar({
+      limitar: async (id) => (ids.push(id), true),
+      lojaPelaChave: async (_c, podeBuscar) => ((podia = await podeBuscar?.()), null),
+    });
+    await vazia(await rota(pedido(corpo), m.deps));
+    await m.fim();
+    assert.equal(podia, false);
+    assert.ok(ids.length === 1 && !ids[0].includes(IP));
+  }
 });
 
 test("contato com a entrada: a origem não depende de o primeiro pacote ter chegado", async () => {

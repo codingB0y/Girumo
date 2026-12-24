@@ -722,17 +722,20 @@ da Girumo e liberadas no domínio do lojista: o teto mora no handler. Contrato d
 
 `POST /api/p/j` e `POST /api/p/j/contato` respondem **sempre** `204`, corpo vazio, `cache-control: no-store`, aceitando ou
 recusando. Corpo `text/plain` com JSON, até 8.192 bytes, estrito (chave a mais recusa tudo). Antes da resposta só se
-decide robô, tamanho e formato; em `after()`, nesta ordem: loja pela chave (`gs_` ou `gw_`) e ligada, `Origin`, teto,
+decide robô, tamanho e formato (chave fora do cache: 120/min por IP); em `after()`, nesta ordem: loja pela chave (`gs_` ou `gw_`) e ligada, `Origin`, teto,
 gravação. `Origin` aceito: `https://` + site de `journey_sites.allowed_domains` ou de um chat da loja (com o par `www.`),
 domínio próprio ativo, ou o host público da Girumo; `null`, `http`, porta e subdomínio não listado são recusados.
 
 - `POST /api/p/j`: `Pacote` (`lib/jornada/pacote.ts`). 60/min por IP e loja, 3.000/min por loja. Evento de host que não é
   da loja é jogado fora; sem nenhum evento da loja, nada é gravado. Referrer da loja ou do pagamento não vira origem.
+  E-mail em rótulo, produto e UTM, e telefone e CPF em rótulo, viram `:id`.
 - `POST /api/p/j/contato`: `PacoteDeContato`, `{ v:1, k, g, s, c, cv?, o?, i, h, p, t?, m?, n? }`
-  (`cv` e `o` como no `Pacote`; `o` evita perder a origem se o contato chegar antes do primeiro pacote). 6/min por IP e loja. Só página
+  (`cv` e `o` como no `Pacote`; `o` evita perder a origem se o contato chegar antes do primeiro pacote). 6/min por IP e loja, 300/min por loja,
+  5/h por telefone. Só página
   com `journey_pages.form = 'ligado'`. Telefone ou e-mail inválido é ignorado. Com telefone grava `site_captures`
-  (`source = 'form'`, `event_id = i`); só com e-mail, identifica sem linha. O nome não é guardado. Com
-  `c: 2` a linha sai sem `fbclid`, `fbc` e `fbp`: o Purchase do Bling os mandaria ao Meta.
+  (`source = 'form'`, `event_id = i`); só com e-mail, identifica sem linha. O nome não é guardado. `fbclid`,
+  `fbc` e `fbp` só entram na linha se o consentimento deixa (com o aviso ligado, `c: 1` com `cv`; "só medir", nunca): o
+  Purchase do Bling os manda ao Meta.
 - `GET /api/p/j/c/<chave>`: `access-control-allow-origin: *`, `s-maxage=300`. `{ ligado: true, loja, dominios, aviso:
   null | { versao, texto, link }, forms, checkout }`. Chave torta, desconhecida ou de loja desligada: `{ "ligado": false }`.
   Falha nossa ou mais de 120/min por IP fora da CDN: o mesmo corpo, com `no-store`.

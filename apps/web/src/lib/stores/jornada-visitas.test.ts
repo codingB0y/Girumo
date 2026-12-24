@@ -248,8 +248,11 @@ test("visita sem campanha (busca, link solto) não tira o anúncio do cadastro a
 
 test("o cadastro anterior também é achado pelo e-mail em hash; vale o mais novo", async () => {
   const semCampanha = { utm_campaign: null };
-  comVisita(semCampanha, [], [cadastro({ utm_campaign: "Do e-mail" })]);
-  assert.equal((await store.origemParaCadastro("loja-a", G, { whatsapp: "+5511900000000", emailHash: HASH }))?.utm.campaign, "Do e-mail");
+  comVisita({ ...semCampanha, fbclid: null, fbc: null, fbp: null }, [], [cadastro({ utm_campaign: "Do e-mail", fbclid: "x" })]);
+  const o = await store.origemParaCadastro("loja-a", G, { whatsapp: "+5511900000000", emailHash: HASH });
+  assert.equal(o?.utm.campaign, "Do e-mail");
+  // Pode ser o e-mail de outra pessoa: do cadastro dela só passa a campanha, nunca clique, cookie ou página.
+  assert.deepEqual([o?.fbclid, o?.fbc, o?.fbp, o?.pagina, o?.referrer], [null, null, null, null, null]);
   assert.equal(pedidos.find((p) => p.url.searchParams.has("email_hash"))?.url.searchParams.get("email_hash"), `eq.${HASH}`);
   comVisita(semCampanha, [cadastro({})], [cadastro({ utm_campaign: "Do e-mail", created_at: "2026-12-09T10:00:00Z" })]);
   assert.equal((await store.origemParaCadastro("loja-a", G, { whatsapp: "+5511900000000", emailHash: HASH }))?.utm.campaign, "Antiga");
@@ -280,4 +283,12 @@ test("visitantePeloCodigo: dois visitantes no mesmo degrau não provam nada; que
   assert.equal(await com([{ id: "a", visitor_id: "g1", tocou: false }, { id: "b", visitor_id: "g2", tocou: false }]), null);
   assert.equal((await com([{ id: "a", visitor_id: "g1", tocou: false }, { id: "b", visitor_id: "g2", tocou: true }]))?.visitaId, "b");
   assert.equal((await com([{ id: "a", visitor_id: "g1", tocou: true }, { id: "c", visitor_id: "g1", tocou: true }]))?.visitaId, "a");
+});
+
+test("respostaDoVisitante lê o consentimento guardado, com a loja; visitante novo não respondeu", async () => {
+  responder = () => ({ status: 200, corpo: [{ consent: "so_medir" }] });
+  assert.equal(await store.respostaDoVisitante("loja-a", G), "so_medir");
+  assert.deepEqual([pedidos[0].url.searchParams.get("tenant_id"), pedidos[0].url.searchParams.get("visitor_key")], ["eq.loja-a", `eq.${G}`]);
+  responder = () => ({ status: 200, corpo: [] });
+  assert.equal(await store.respostaDoVisitante("loja-a", G), "sem_resposta");
 });

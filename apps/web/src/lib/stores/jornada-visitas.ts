@@ -128,6 +128,18 @@ export async function esquecer(tenantId: string, pessoaId: string): Promise<bool
   return data === true;
 }
 
+/** O que o visitante respondeu ao aviso, como está guardado: "só medir" dito antes vale mais que o silêncio de agora. */
+export async function respostaDoVisitante(tenantId: string, visitante: string): Promise<Consentimento> {
+  const { data, error } = await getSupabaseAdmin()
+    .from("journey_visitors")
+    .select("consent")
+    .eq("tenant_id", tenantId)
+    .eq("visitor_key", visitante)
+    .limit(1);
+  if (error) throw falha("journey_visitors", error);
+  return (data as { consent: Consentimento }[] | null)?.[0]?.consent ?? "sem_resposta";
+}
+
 // --- Achar --------------------------------------------------------------------------------------
 
 const COLUNAS_DA_VISITA = "id, visit_key, visitor_id, person_id";
@@ -283,6 +295,11 @@ async function doCadastroDaPagina(tenantId: string, whatsapp: string, de: string
   return { em: Date.parse(l.created_at), origem: { pagina: null, referrer: l.referrer, utm: utmDe(l), fbclid: l.fbclid, fbc: null, fbp: null } };
 }
 
+/** O e-mail digitado pode ser de outra pessoa: do cadastro achado só por ele passa a campanha, nunca clique ou cookie. */
+function soCampanha(a: Anterior | null): Anterior | null {
+  return a && { em: a.em, origem: { pagina: null, referrer: null, utm: a.origem.utm, fbclid: null, fbc: null, fbp: null } };
+}
+
 /** O mais novo; empate fica com o primeiro da lista. */
 function maisNovo(lista: (Anterior | null)[]): Anterior | null {
   return lista.reduce((a, b) => (b && (!a || b.em > a.em) ? b : a), null);
@@ -310,8 +327,8 @@ export async function origemParaCadastro(
     pessoa.emailHash ? doCadastroDoSite(tenantId, "email_hash", pessoa.emailHash, de) : null,
     doCadastroDaPagina(tenantId, pessoa.whatsapp, de),
   ]);
-  const site = maisNovo([porTelefone, porEmail])?.origem;
-  const anterior = maisNovo([porTelefone, porEmail, pagina])?.origem ?? null;
+  const site = porTelefone?.origem;
+  const anterior = maisNovo([porTelefone, soCampanha(porEmail), pagina])?.origem ?? null;
   const origem = visita && (visita.utm.campaign || !anterior?.utm.campaign) ? visita : anterior;
   if (!origem) return null;
   // Os cookies do Meta são do navegador, e o Purchase do Bling os lê do cadastro mais novo. O `fbc` é de um clique: o

@@ -66,6 +66,7 @@ async function mandar(rota: typeof receberPacote, corpo: unknown): Promise<void>
     enderecosDaLoja: sites.enderecosDaLoja,
     formulariosLigados: sites.formulariosLigados,
     gravarPacote: visitas.gravarPacote,
+    respostaDoVisitante: visitas.respostaDoVisitante,
     identificar: visitas.identificar,
     origemParaCadastro: visitas.origemParaCadastro,
     gravarCadastroDoFormulario: visitas.gravarCadastroDoFormulario,
