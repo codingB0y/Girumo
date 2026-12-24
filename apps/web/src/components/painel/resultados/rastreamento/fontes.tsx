@@ -13,6 +13,7 @@ const ESTADO: Record<SituacaoDaFonte, { texto: string; cor: string; ponto: strin
   ok: { texto: "Funcionando", cor: "text-success-700", ponto: "bg-success-700" },
   parada: { texto: "Parado", cor: "text-danger-700", ponto: "bg-danger-700" },
   nao_ligada: { texto: "Não ligado", cor: "text-slate-600", ponto: "bg-slate-600" },
+  sem_sinal: { texto: "Sem sinal recente", cor: "text-slate-600", ponto: "bg-slate-600" },
   erro: { texto: "Não deu para ler", cor: "text-slate-600", ponto: "bg-line-200" },
 };
 
@@ -70,10 +71,14 @@ export function OrigemDasVendas({ origem }: { origem: OrigemConhecida | null }) 
           <div aria-hidden="true" className="flex h-2.5 overflow-hidden rounded-full bg-canvas-100">
             <span className="bg-cobalt-500" style={{ width: `${origem.confirmadas}%` }} />
             <span className="bg-cobalt-500/40" style={{ width: `${origem.ligadas}%` }} />
+            <span className="bg-slate-600/30" style={{ width: `${origem.semLigacao}%` }} />
           </div>
           <ul className={cn(AJUDA, "space-y-1")}>
             <li>{origem.confirmadas}% confirmadas por código, clique ou pedido do site</li>
             <li>{origem.ligadas}% ligadas pelo telefone ou contadas pela cliente</li>
+            {origem.valorSemLigacao > 0 && (
+              <li>{origem.semLigacao}% com origem, mas sem ligação com a cliente, {reais(origem.valorSemLigacao)}</li>
+            )}
             <li>{origem.sem}% sem origem, {reais(origem.valorSem)}</li>
           </ul>
         </>

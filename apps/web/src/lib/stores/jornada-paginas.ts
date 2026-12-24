@@ -26,11 +26,13 @@ type Linha = {
 };
 
 /**
- * O que vai no filtro: só letra, número e `._~/-`, para o texto não virar outro filtro. `%` e `_` viram `_` (um
- * caractere qualquer no `like`), que acha os dois.
+ * O que vai no filtro: o banco guarda o caminho codificado (`promo%C3%A7%C3%A3o`), e só passam letra, número e `._~/-`,
+ * para o texto não virar outro filtro. O resto vira `_` (um caractere qualquer no `like`), que acha o original.
  */
 function termo(q: string): string {
-  return q.toLowerCase().replace(/^https?:\/\//, "").replace(/%/g, "_").replace(/[^a-z0-9._~/-]/g, "").slice(0, 100);
+  // Metade de um par substituto faz o `encodeURI` lançar.
+  const semEsquema = q.replace(/[\uD800-\uDFFF]/g, "_").replace(/^https?:\/\//i, "").slice(0, 100);
+  return encodeURI(semEsquema).replace(/%25([0-9a-f]{2})/gi, "%$1").toLowerCase().replace(/[^a-z0-9._~/-]/g, "_");
 }
 
 export async function listarPaginas(

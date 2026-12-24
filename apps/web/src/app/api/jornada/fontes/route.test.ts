@@ -20,7 +20,7 @@ beforeEach(() => {
   papel = "operator";
   tabelas = {
     "GET /rest/v1/tenant_settings": [{ journey_enabled: true }],
-    "GET /rest/v1/journey_visits": [{ surface: "site", last_at: agora() }],
+    "GET /rest/v1/journey_visits": [{ surface: "site", origin: "etiqueta", last_at: agora() }],
     "GET /rest/v1/chat_flows": [{ id: "fluxo-1" }],
     "GET /rest/v1/chat_sessions": [{ created_at: agora() }],
     "GET /rest/v1/instances": [],
@@ -56,6 +56,14 @@ test("dez fontes, só leitura, toda consulta com a loja da sessão e as visitas 
   assert.equal(visitas[0].url.searchParams.get("limit"), "1000");
   assert.equal(visitas[0].url.searchParams.get("order"), "started_at.desc");
   assert.equal(visitas[0].url.searchParams.get("surface"), null);
+});
+
+test("visita montada depois não é sinal, e o site só conta o que a etiqueta mediu", async () => {
+  tabelas["GET /rest/v1/journey_visits"] = [{ surface: "site", origin: "servidor", last_at: agora() }];
+  const f = await fontes(await pedir());
+  assert.equal(f.site.situacao, "nao_ligada");
+  const visitas = doBanco().find((c) => c.url.pathname.endsWith("/journey_visits"))!;
+  assert.equal(visitas.url.searchParams.get("origin"), "in.(etiqueta,servidor)");
 });
 
 test("uma fonte com erro não derruba a tela, e o recado do banco não sai", async () => {

@@ -34,20 +34,24 @@ async function isolada<T>(fonte: string, tenantId: string, ler: () => Promise<T>
 const banco = () => getSupabaseAdmin();
 
 async function visitas(tenantId: string) {
-  const lidas = await linhas<{ surface: Superficie; last_at: string }>(
+  // `retroativo` é visita montada depois: ninguém mediu aquela página.
+  const lidas = await linhas<{ surface: Superficie; origin: string; last_at: string }>(
     banco()
       .from("journey_visits")
-      .select("surface, last_at")
+      .select("surface, origin, last_at")
       .eq("tenant_id", tenantId)
+      .in("origin", ["etiqueta", "servidor"])
       .order("started_at", { ascending: false })
       .limit(AMOSTRA_DE_VISITAS),
   );
   const ultimas: Partial<Record<Superficie, string>> = {};
   let maisAntiga: string | null = null;
   for (const v of lidas) {
+    maisAntiga = v.last_at;
+    // O pedido da Yampi grava uma visita de site pelo servidor: não diz que a etiqueta está no ar.
+    if (v.surface === "site" && v.origin !== "etiqueta") continue;
     const atual = ultimas[v.surface];
     if (!atual || Date.parse(v.last_at) > Date.parse(atual)) ultimas[v.surface] = v.last_at;
-    maisAntiga = v.last_at;
   }
   return { ultimas, maisAntiga, cheia: lidas.length === AMOSTRA_DE_VISITAS };
 }
@@ -75,10 +79,10 @@ async function chat(tenantId: string) {
 }
 
 async function numeros(tenantId: string) {
-  const lidos = await linhas<{ purpose: "privado" | "grupos"; status: string; connected_at: string | null; last_seen_at: string | null }>(
-    banco().from("instances").select("purpose, status, connected_at, last_seen_at").eq("tenant_id", tenantId),
+  const lidos = await linhas<{ purpose: "privado" | "grupos"; status: string; connected_at: string | null; disconnected_at: string | null }>(
+    banco().from("instances").select("purpose, status, connected_at, disconnected_at").eq("tenant_id", tenantId),
   );
-  return lidos.map((n) => ({ uso: n.purpose, status: n.status, conectadoEm: n.connected_at, vistoEm: n.last_seen_at }));
+  return lidos.map((n) => ({ uso: n.purpose, status: n.status, conectadoEm: n.connected_at, caiuEm: n.disconnected_at }));
 }
 
 async function tarefas(tenantId: string) {

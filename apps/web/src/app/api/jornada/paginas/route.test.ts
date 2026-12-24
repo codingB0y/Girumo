@@ -59,9 +59,17 @@ test("lista 50 por vez, da loja da sessão, em ordem estável", async () => {
 test("busca não deixa o texto virar filtro", async () => {
   await GET(pedir(`?q=${encodeURIComponent("https://Loja),tenant_id.eq.x(*%of_erta")}&ignoradas=1&de=50`));
   const q = dePaginas()[0].url.searchParams;
-  assert.equal(q.get("or"), "(path.ilike.*lojatenant_id.eq.x_of_erta*,host.ilike.*lojatenant_id.eq.x_of_erta*)");
+  assert.equal(q.get("or"), "(path.ilike.*loja__tenant_id.eq.x___25of_erta*,host.ilike.*loja__tenant_id.eq.x___25of_erta*)");
   assert.equal(q.get("ignored"), "eq.true");
   assert.equal(q.get("offset"), "50");
+});
+
+test("busca acha endereço com acento e com `:id`", async () => {
+  await GET(pedir(`?q=${encodeURIComponent("/promoção")}`));
+  await GET(pedir(`?q=${encodeURIComponent("/pedido/:id")}`));
+  await GET(pedir(`?q=${encodeURIComponent("/promo%c3%a7")}`));
+  const filtros = dePaginas().map((c) => /path\.ilike\.\*(.*?)\*,/.exec(c.url.searchParams.get("or") ?? "")?.[1]);
+  assert.deepEqual(filtros, ["/promo_c3_a7_c3_a3o", "/pedido/_id", "/promo_c3_a7"]);
 });
 
 test("corrigir o funil grava manual; só UPDATE, nunca cria", async () => {

@@ -16,6 +16,16 @@ export const PRINCIPAL =
   "inline-flex min-h-11 items-center rounded-lg bg-volt-950 px-4 text-15 font-semibold text-paper-0 transition-colors hover:bg-volt-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt-500 disabled:opacity-60";
 export const VALE_NO_SITE = "Salvo. Os sites passam a ver a mudança em até 10 minutos.";
 
+/** A busca espera a pessoa parar de digitar: cada pedido conta no teto da loja. */
+export function useAtrasado<T>(valor: T, ms = 300): T {
+  const [atrasado, setAtrasado] = useState(valor);
+  useEffect(() => {
+    const espera = setTimeout(() => setAtrasado(valor), ms);
+    return () => clearTimeout(espera);
+  }, [valor, ms]);
+  return atrasado;
+}
+
 export function Cartao({ titulo, ajuda, children, className }: { titulo: string; ajuda?: string; children: ReactNode; className?: string }) {
   return (
     <section aria-label={titulo} className={cn(CARTAO, "min-w-0 space-y-3 p-4 sm:p-5", className)}>
@@ -28,11 +38,12 @@ export function Cartao({ titulo, ajuda, children, className }: { titulo: string;
   );
 }
 
-export type Leitura<T> = { dados: T | null; falhou: boolean; carregar: () => void; trocar: (dados: T) => void };
+/** `atual`: os dados são do endereço pedido agora, e não do anterior. */
+export type Leitura<T> = { dados: T | null; atual: boolean; falhou: boolean; carregar: () => void; trocar: (dados: T) => void };
 
 /** Uma rota por bloco: a falha de uma não apaga as outras. Só a resposta do último pedido escreve. */
 export function useLeitura<T>(url: string, valido: (v: unknown) => v is T): Leitura<T> {
-  const [dados, setDados] = useState<T | null>(null);
+  const [lido, setLido] = useState<{ url: string; dados: T } | null>(null);
   const [falhou, setFalhou] = useState(false);
   const ultima = useRef(0);
   const carregar = useCallback(() => {
@@ -42,7 +53,7 @@ export function useLeitura<T>(url: string, valido: (v: unknown) => v is T): Leit
       .then(async (r) => {
         const corpo: unknown = await r.json();
         if (!r.ok || !valido(corpo)) throw new Error("resposta");
-        if (esta === ultima.current) setDados(corpo);
+        if (esta === ultima.current) setLido({ url, dados: corpo });
       })
       .catch(() => {
         if (esta === ultima.current) setFalhou(true);
@@ -51,7 +62,8 @@ export function useLeitura<T>(url: string, valido: (v: unknown) => v is T): Leit
   useEffect(() => {
     carregar();
   }, [carregar]);
-  return { dados, falhou, carregar, trocar: setDados };
+  const trocar = useCallback((dados: T) => setLido({ url, dados }), [url]);
+  return { dados: lido?.dados ?? null, atual: lido?.url === url, falhou, carregar, trocar };
 }
 
 export type Gravado = { ok: true; corpo: unknown } | { ok: false; erro: string };

@@ -7,7 +7,7 @@ import type { Superficie } from "./tipos";
 
 export type IdDaFonte =
   | "site" | "bio" | "links" | "chat" | "whatsapp" | "yampi" | "bling" | "grupos" | "instagram" | "google";
-export type SituacaoDaFonte = "ok" | "parada" | "nao_ligada" | "erro";
+export type SituacaoDaFonte = "ok" | "parada" | "nao_ligada" | "sem_sinal" | "erro";
 
 export type LinhaDaFonte = {
   id: IdDaFonte;
@@ -31,7 +31,7 @@ export type FatosDasFontes = {
     cheia: boolean;
   }>;
   chat: Lido<{ temChat: boolean; ultimaConversa: string | null }>;
-  numeros: Lido<{ uso: "privado" | "grupos"; status: string; conectadoEm: string | null; vistoEm: string | null }[]>;
+  numeros: Lido<{ uso: "privado" | "grupos"; status: string; conectadoEm: string | null; caiuEm: string | null }[]>;
   tarefas: Lido<{ fonte: string; lidoEm: string | null; novidadeEm: string | null; erro: string | null }[]>;
   yampi: Lido<{ status: string; avisoEm: string | null } | null>;
   bling: Lido<{ status: string } | null>;
@@ -119,8 +119,16 @@ function deVisita(id: "site" | "bio" | "links", nome: string, f: FatosDasFontes,
   if (v === "falhou") return falhou(id, nome);
   const em =
     id === "site" ? maisNovo(v.ultimas.site, v.ultimas.pagina) : (v.ultimas[id === "bio" ? "bio" : "link"] ?? null);
-  if (!em) return linha(id, nome, { situacao: "nao_ligada", sinal: semVisita(v, agora), acao: DE_VISITA[id].ligar });
-  const parada = agora.getTime() - Date.parse(em) > (id === "site" ? PRAZO_DO_SITE : PRAZO_DOS_OUTROS);
+  const prazo = id === "site" ? PRAZO_DO_SITE : PRAZO_DOS_OUTROS;
+  if (!em) {
+    const sinal = semVisita(v, agora);
+    if (!v.cheia || !v.maisAntiga) return linha(id, nome, { situacao: "nao_ligada", sinal, acao: DE_VISITA[id].ligar });
+    // A amostra encheu: a fonte pode ter tido visita antes dela. Só dá para dizer que parou se ela já cobre o prazo.
+    return agora.getTime() - Date.parse(v.maisAntiga) > prazo
+      ? linha(id, nome, { situacao: "parada", sinal, acao: DE_VISITA[id].voltar })
+      : linha(id, nome, { situacao: "sem_sinal", sinal });
+  }
+  const parada = agora.getTime() - Date.parse(em) > prazo;
   return linha(id, nome, {
     situacao: parada ? "parada" : "ok", sinalEm: em, sinal: `última visita ${haQuanto(em, agora)}`,
     acao: parada ? DE_VISITA[id].voltar : null,
@@ -146,13 +154,13 @@ function doNumero(id: "whatsapp" | "grupos", nome: string, f: FatosDasFontes, ag
   if (f.numeros === "falhou") return falhou(id, nome);
   const numeros = f.numeros.filter((n) => n.uso === (id === "whatsapp" ? "privado" : "grupos"));
   const ligados = numeros.filter((n) => n.status === "connected");
-  const caidos = numeros.filter((n) => n.status !== "connected" && n.conectadoEm);
-  const quandoCaiu = maisNovo(...caidos.map((n) => n.vistoEm));
+  const caidos = numeros.filter((n) => n.status !== "connected" && (n.conectadoEm || n.caiuEm));
+  const quandoCaiu = maisNovo(...caidos.map((n) => n.caiuEm));
   if (ligados.length > 0) {
-    const em = maisNovo(...ligados.map((n) => n.conectadoEm));
+    // `connected_at` guarda a primeira conexão: como hora, enganaria.
     const um = caidos.length === 1;
     return linha(id, nome, {
-      situacao: "ok", sinalEm: em, sinal: em ? `conectado ${haQuanto(em, agora)}` : "conectado",
+      situacao: "ok", sinal: "conectado",
       detalhe: caidos.length === 0 ? null : `${caidos.length} ${um ? "número desconectado" : "números desconectados"}${quandoCaiu ? ` ${haQuanto(quandoCaiu, agora)}` : ""}.`,
     });
   }
@@ -235,7 +243,7 @@ function doGoogle(f: FatosDasFontes, agora: Date): LinhaDaFonte {
     situacao: parada ? "parada" : "ok",
     sinalEm: em,
     sinal: em ? `gasto lido ${haQuanto(em, agora)}` : "conectado",
-    detalhe: f.google.contas.find((c) => c.aviso)?.aviso ?? null,
+    detalhe: contas.find((c) => c.aviso)?.aviso ?? null,
     acao: parada ? acao("Confira a conexão do Google Ads.") : null,
   });
 }

@@ -21,7 +21,10 @@ export function NumerosDaLoja({
     ...ajustes.telefones.salvos.map((t) => ({ ...t, origem: "salvo" })),
     ...ajustes.telefones.propostos.map((t) => ({ ...t, origem: DE_ONDE[t.de] })),
   ];
-  const [fora, setFora] = useState<string[]>([]);
+  // Proposto só vem marcado enquanto nada foi salvo: depois, desmarcar e salvar tem de valer.
+  const [mexidos, setMexidos] = useState<Record<string, boolean>>({});
+  const semSalvos = ajustes.telefones.salvos.length === 0;
+  const marcado = (t: { chave: string; origem: string }) => mexidos[t.chave] ?? (t.origem === "salvo" || semSalvos);
   const [outros, setOutros] = useState("");
   const [recado, setRecado] = useState<Recado>(null);
   const [salvando, setSalvando] = useState(false);
@@ -29,14 +32,14 @@ export function NumerosDaLoja({
   async function salvar(e: React.FormEvent) {
     e.preventDefault();
     const digitados = outros.split(/[\n,;]+/).map((t) => t.trim()).filter(Boolean);
-    const telefones = [...conhecidos.filter((t) => !fora.includes(t.chave)).map((t) => t.chave), ...digitados];
+    const telefones = [...conhecidos.filter(marcado).map((t) => t.chave), ...digitados];
     if (primeiroPasso && telefones.length === 0) return setRecado({ erro: true, texto: "Marque ou escreva ao menos um número." });
     setSalvando(true);
     const r = await gravar("/api/jornada/ajustes", { telefones });
     setSalvando(false);
     if (!r.ok) return setRecado({ erro: true, texto: r.erro });
     setOutros("");
-    setFora([]);
+    setMexidos({});
     setRecado({ erro: false, texto: "Salvo." });
     aoSalvar(r.corpo as AjustesDaJornada);
   }
@@ -59,12 +62,12 @@ export function NumerosDaLoja({
                     <input
                       type="checkbox"
                       className="h-4 w-4"
-                      checked={!fora.includes(t.chave)}
-                      onChange={(e) => setFora(e.target.checked ? fora.filter((c) => c !== t.chave) : [...fora, t.chave])}
+                      checked={marcado(t)}
+                      onChange={(e) => setMexidos({ ...mexidos, [t.chave]: e.target.checked })}
                     />
                   )}
                   <span className="font-data">{t.texto}</span>
-                  <span className={AJUDA}>{t.origem === "salvo" ? "" : t.origem}</span>
+                  <span className={AJUDA}>{t.origem === "salvo" ? "" : semSalvos ? t.origem : `${t.origem}, ainda não salvo`}</span>
                 </label>
               </li>
             ))}

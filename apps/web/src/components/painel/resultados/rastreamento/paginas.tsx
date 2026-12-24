@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 
 import { ErroDeCarga } from "@/components/painel/erro-de-carga";
 import { PAGINAS_POR_VEZ, type PaginaAchada, type PaginasAchadas } from "@/lib/jornada/ajustes";
@@ -9,7 +9,7 @@ import { FUNIS_PRONTOS } from "@/lib/jornada/funis";
 import { cn } from "@/lib/utils";
 
 import { BOTAO } from "../funil/alternar";
-import { AJUDA, Aviso, CAMPO, Cartao, gravar, useLeitura, VALE_NO_SITE, type Recado } from "./comum";
+import { AJUDA, Aviso, CAMPO, Cartao, gravar, useAtrasado, useLeitura, VALE_NO_SITE, type Recado } from "./comum";
 
 export const ehPaginas = (v: unknown): v is PaginasAchadas =>
   Array.isArray((v as PaginasAchadas | null)?.paginas) && typeof (v as PaginasAchadas).total === "number";
@@ -28,8 +28,13 @@ export function Paginas() {
   const [ignoradas, setIgnoradas] = useState(false);
   const [de, setDe] = useState(0);
   const [recado, setRecado] = useState<Recado>(null);
-  const lista = useLeitura(urlDasPaginas(q, ignoradas, de), ehPaginas);
+  const lista = useLeitura(urlDasPaginas(useAtrasado(q), ignoradas, de), ehPaginas);
   const { dados } = lista;
+  // Ignorar a última linha de uma página da lista deixa o `de` depois do fim: volta uma.
+  const passouDoFim = lista.atual && de > 0 && dados?.paginas.length === 0;
+  useEffect(() => {
+    if (passouDoFim) setDe(Math.max(0, de - PAGINAS_POR_VEZ));
+  }, [passouDoFim, de]);
 
   async function mudar(p: PaginaAchada, muda: Record<string, unknown>, feito: string) {
     const r = await gravar("/api/jornada/paginas", { host: p.host, caminho: p.caminho, ...muda });
@@ -67,7 +72,7 @@ export function Paginas() {
       <Aviso recado={recado} />
       {lista.falhou ? (
         <ErroDeCarga titulo="Não deu para carregar as páginas." aoTentarDeNovo={lista.carregar} />
-      ) : !dados ? (
+      ) : !dados || passouDoFim ? (
         <div role="status" aria-label="Carregando as páginas" className="pn-skeleton h-40 rounded-xl" />
       ) : dados.paginas.length === 0 ? (
         <p className="text-15 text-slate-600">

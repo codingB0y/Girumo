@@ -1,6 +1,6 @@
 import { corpoDosAjustes, lerTelefones, type CorpoDosAjustes } from "@/lib/jornada/ajustes";
 import { lerDominio } from "@/lib/jornada/dominio";
-import { erroDaJornada, lojaDaJornada, recusa, resposta } from "@/lib/jornada/painel-api";
+import { erroDaJornada, limiteDaLoja, lojaDaJornada, recusa, resposta } from "@/lib/jornada/painel-api";
 import { hasPermission } from "@/lib/permissions";
 import { getRouteTenantContext } from "@/lib/route-tenant-context";
 import { dominioDeOutraLoja, lerAjustes } from "@/lib/stores/jornada-ajustes";
@@ -21,35 +21,54 @@ export async function GET(req: Request): Promise<Response> {
   }
 }
 
+/** O PATCH consulta as outras lojas a cada endereço novo: tem teto próprio, menor que o da Jornada. */
+const MUDANCAS_POR_MINUTO = 10;
+
+type Lista = { rotulo: string; hosts: string[] };
+const recusaDoEndereco = (i: number, rotulo: string, motivo: string) => recusa(`O ${i + 1}º ${rotulo} não serve. ${motivo}`);
+
 /**
- * Lista de endereços colados → hosts limpos, sem repetir, ou a recusa. A posição vai no lugar do texto: a mensagem não
- * repete o que foi digitado. O que a loja já tinha salvo não é conferido de novo.
+ * Lista de endereços colados → hosts limpos, ou a recusa, sem ir ao banco. A posição vai no lugar do texto: a mensagem
+ * não repete o que foi digitado.
  */
-async function hosts(tenantId: string, rotulo: string, brutos: string[], jaTinha: string[]): Promise<string[] | Response> {
-  const limpos: string[] = [];
+function limpar(rotulo: string, brutos: string[]): Lista | Response {
+  const hosts: string[] = [];
   for (const [i, bruto] of brutos.entries()) {
-    const recusado = (motivo: string) => recusa(`O ${i + 1}º ${rotulo} não serve. ${motivo}`);
     const lido = lerDominio(bruto);
-    if (!lido.ok) return recusado(lido.motivo);
-    if (limpos.includes(lido.host)) continue;
-    if (!jaTinha.includes(lido.host) && (await dominioDeOutraLoja(tenantId, lido.host))) {
-      return recusado("Esse endereço já está em outra loja. Se é seu, fale com o suporte.");
-    }
-    limpos.push(lido.host);
+    if (!lido.ok) return recusaDoEndereco(i, rotulo, lido.motivo);
+    hosts.push(lido.host);
   }
-  return limpos;
+  return { rotulo, hosts };
+}
+
+/** Sem repetir, e nenhum de outra loja. O que a loja já tinha salvo não é conferido de novo. */
+async function daLoja(tenantId: string, { rotulo, hosts }: Lista, jaTinha: string[]): Promise<string[] | Response> {
+  const aceitos: string[] = [];
+  for (const [i, host] of hosts.entries()) {
+    if (aceitos.includes(host)) continue;
+    if (!jaTinha.includes(host) && (await dominioDeOutraLoja(tenantId, host))) {
+      return recusaDoEndereco(i, rotulo, "Esse endereço já está em outra loja. Se é seu, fale com o suporte.");
+    }
+    aceitos.push(host);
+  }
+  return aceitos;
 }
 
 async function mudancaDe(tenantId: string, c: CorpoDosAjustes): Promise<MudancaDoSite | Response> {
+  // Primeiro a forma de tudo: entrada torta não custa consulta.
+  const dominios = c.dominios && limpar("site", c.dominios);
+  if (dominios instanceof Response) return dominios;
+  const checkout = c.checkout && limpar("endereço de pagamento", c.checkout);
+  if (checkout instanceof Response) return checkout;
   const site = await lerSite(tenantId);
   const muda: MudancaDoSite = {};
-  if (c.dominios) {
-    const lista = await hosts(tenantId, "site", c.dominios, site.dominios);
+  if (dominios) {
+    const lista = await daLoja(tenantId, dominios, site.dominios);
     if (lista instanceof Response) return lista;
     muda.dominios = lista;
   }
-  if (c.checkout) {
-    const lista = await hosts(tenantId, "endereço de pagamento", c.checkout, site.checkout);
+  if (checkout) {
+    const lista = await daLoja(tenantId, checkout, site.checkout);
     if (lista instanceof Response) return lista;
     muda.checkout = lista;
   }
@@ -66,6 +85,8 @@ async function mudancaDe(tenantId: string, c: CorpoDosAjustes): Promise<MudancaD
 export async function PATCH(req: Request): Promise<Response> {
   const loja = await lojaDaJornada(req, "mudar");
   if (loja instanceof Response) return loja;
+  const limitado = await limiteDaLoja("jornada-ajustes", loja.tenantId, MUDANCAS_POR_MINUTO);
+  if (limitado) return limitado;
   const lido = corpoDosAjustes.safeParse(await req.json().catch(() => null));
   if (!lido.success) return recusa("Pedido inválido. Confira o tamanho das listas e o nome dos funis.");
   try {

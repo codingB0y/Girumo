@@ -59,7 +59,7 @@ export function RastreamentoDaLoja() {
         {relatorio.falhou ? (
           <ErroDeCarga titulo="Não deu para carregar as vendas com origem." aoTentarDeNovo={relatorio.carregar} />
         ) : relatorio.dados ? (
-          <OrigemDasVendas origem={origemConhecida(relatorio.dados.relatorio.certeza)} />
+          <OrigemDasVendas origem={origemConhecida(relatorio.dados.relatorio)} />
         ) : (
           <Esperando o="as vendas com origem" />
         )}

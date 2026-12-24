@@ -20,6 +20,7 @@ export const MAX_CHECKOUT = 5;
 export const MAX_TELEFONES = 30;
 export const MAX_FUNIS = 5;
 export const PAGINAS_POR_VEZ = 50;
+export const MAX_PAGINAS_DO_FUNIL = 100;
 
 const FUNIS_DA_PAGINA = ["todos", "vip", "x1", "loja", "catalogo", "quiz", "bio"] as const satisfies readonly FunilPronto[];
 
@@ -30,7 +31,7 @@ const paginaDoFunil = z.string().max(400).regex(/^[a-z0-9.-]+\/[^\s?#]*$/);
 const funilProprio = z.strictObject({
   chave: z.string().regex(/^f_[a-z0-9_-]{1,40}$/),
   nome: z.string().trim().min(1).max(40),
-  paginas: z.array(paginaDoFunil).min(1).max(100),
+  paginas: z.array(paginaDoFunil).min(1).max(MAX_PAGINAS_DO_FUNIL),
 });
 export type FunilProprio = z.infer<typeof funilProprio>;
 

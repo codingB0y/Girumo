@@ -1,6 +1,7 @@
 import { dayBR, dayBRAgo } from "@/lib/date-br";
 
 import type { IdDaFonte, LinhaDaFonte } from "./fontes";
+import type { RelatorioDaJornada } from "./relatorio";
 
 /** Textos e contas da tela Rastreamento. PURO. */
 
@@ -24,17 +25,28 @@ export function acoesPrioritarias(fontes: readonly LinhaDaFonte[]): LinhaDaFonte
     .slice(0, 3);
 }
 
-export type OrigemConhecida = { conhecida: number; confirmadas: number; ligadas: number; sem: number; valorSem: number };
+export type OrigemConhecida = {
+  conhecida: number; confirmadas: number; ligadas: number;
+  /** Tem origem (há visita), mas a visita não está ligada a uma cliente. */
+  semLigacao: number;
+  sem: number; valorSem: number; valorSemLigacao: number;
+};
 
-/** As três partes da venda paga, em porcentagem que soma 100. `null` sem venda: 0% seria um número inventado. */
-export function origemConhecida(c: {
-  confirmada: number; telefone: number; declarada: number; nenhuma: number;
-}): OrigemConhecida | null {
+/**
+ * As partes da venda paga, em porcentagem que soma 100. "Sem origem" é o tipo `sem`, como na aba Funil;
+ * `certeza.nenhuma` é quem não tem ligação com a cliente, e inclui os sem origem. `null` sem venda: 0% seria inventado.
+ */
+export function origemConhecida({ certeza: c, tipos }: Pick<RelatorioDaJornada, "certeza" | "tipos">): OrigemConhecida | null {
   const total = c.confirmada + c.telefone + c.declarada + c.nenhuma;
   if (!(total > 0)) return null;
-  const sem = Math.round((c.nenhuma / total) * 100);
-  const confirmadas = Math.min(100 - sem, Math.round((c.confirmada / total) * 100));
-  return { conhecida: 100 - sem, confirmadas, ligadas: 100 - sem - confirmadas, sem, valorSem: c.nenhuma };
+  const valorSem = tipos.find((t) => t.tipo === "sem")?.valor ?? 0;
+  const valorSemLigacao = Math.max(0, c.nenhuma - valorSem);
+  const sem = Math.min(100, Math.round((valorSem / total) * 100));
+  const semLigacao = Math.min(100 - sem, Math.round((valorSemLigacao / total) * 100));
+  const confirmadas = Math.min(100 - sem - semLigacao, Math.round((c.confirmada / total) * 100));
+  return {
+    conhecida: 100 - sem, confirmadas, ligadas: 100 - sem - semLigacao - confirmadas, semLigacao, sem, valorSem, valorSemLigacao,
+  };
 }
 
 export function consultaDosUltimos30Dias(agora: Date): string {

@@ -18,13 +18,19 @@ test("o que fazer primeiro: parada antes de não ligada, no máximo três, sem l
   assert.deepEqual(acoes.map((a) => a.id), ["chat", "grupos", "bio"]);
 });
 
-test("origem conhecida: confirmada, ligada ou contada, e sem origem, em partes de 100", () => {
-  assert.deepEqual(origemConhecida({ confirmada: 580, telefone: 200, declarada: 30, nenhuma: 190 }), {
-    conhecida: 81, confirmadas: 58, ligadas: 23, sem: 19, valorSem: 190,
+const relatorio = (certeza: [number, number, number, number], sem: number) => ({
+  certeza: { confirmada: certeza[0], telefone: certeza[1], declarada: certeza[2], nenhuma: certeza[3] },
+  tipos: [{ tipo: "pago" as const, valor: 0, pedidos: 1 }, ...(sem ? [{ tipo: "sem" as const, valor: sem, pedidos: 1 }] : [])],
+});
+
+test("origem conhecida: quem é sem origem é o tipo `sem`; o resto sem ligação é linha própria", () => {
+  assert.deepEqual(origemConhecida(relatorio([580, 200, 30, 190], 100)), {
+    conhecida: 90, confirmadas: 58, ligadas: 23, semLigacao: 9, sem: 10, valorSem: 100, valorSemLigacao: 90,
   });
-  assert.equal(origemConhecida({ confirmada: 0, telefone: 0, declarada: 0, nenhuma: 0 }), null);
-  const terco = origemConhecida({ confirmada: 1, telefone: 1, declarada: 0, nenhuma: 1 })!;
-  assert.equal(terco.confirmadas + terco.ligadas + terco.sem, 100);
+  assert.equal(origemConhecida(relatorio([0, 0, 0, 0], 0)), null);
+  const terco = origemConhecida(relatorio([1, 1, 0, 1], 1))!;
+  assert.equal(terco.confirmadas + terco.ligadas + terco.semLigacao + terco.sem, 100);
+  assert.equal(terco.semLigacao, 0);
 });
 
 test("os últimos 30 dias contam hoje, em Brasília", () => {

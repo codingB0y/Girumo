@@ -2,12 +2,12 @@
 
 import React, { useState } from "react";
 
-import { MAX_FUNIS, type AjustesDaJornada, type FunilProprio } from "@/lib/jornada/ajustes";
+import { MAX_FUNIS, MAX_PAGINAS_DO_FUNIL, type AjustesDaJornada, type FunilProprio } from "@/lib/jornada/ajustes";
 import { chaveDoFunilNovo } from "@/lib/jornada/tela-rastreamento";
 import { cn } from "@/lib/utils";
 
 import { BOTAO } from "../funil/alternar";
-import { AJUDA, Aviso, CAMPO, Cartao, gravar, PRINCIPAL, useLeitura, type Recado } from "./comum";
+import { AJUDA, Aviso, CAMPO, Cartao, gravar, PRINCIPAL, useAtrasado, useLeitura, type Recado } from "./comum";
 import { ehPaginas, urlDasPaginas } from "./paginas";
 
 export function FunisProprios({ ajustes, aoSalvar }: { ajustes: AjustesDaJornada; aoSalvar: (a: AjustesDaJornada) => void }) {
@@ -15,8 +15,13 @@ export function FunisProprios({ ajustes, aoSalvar }: { ajustes: AjustesDaJornada
   const [recado, setRecado] = useState<Recado>(null);
   const { funis, podeMudar } = ajustes;
 
-  async function salvar(lista: FunilProprio[]) {
-    const r = await gravar("/api/jornada/ajustes", { funis: lista });
+  /** A lista é relida antes: outra aba ou outra pessoa pode ter criado um funil. */
+  async function salvar(muda: (atuais: FunilProprio[]) => FunilProprio[]) {
+    const agora = await fetch("/api/jornada/ajustes", { cache: "no-store" })
+      .then((r) => (r.ok ? (r.json() as Promise<AjustesDaJornada>) : null))
+      .catch(() => null);
+    if (!agora || !Array.isArray(agora.funis)) return setRecado({ erro: true, texto: "Não deu para salvar. Tente de novo." });
+    const r = await gravar("/api/jornada/ajustes", { funis: muda(agora.funis) });
     if (!r.ok) return setRecado({ erro: true, texto: r.erro });
     setRecado({ erro: false, texto: "Salvo." });
     setEditando(null);
@@ -42,7 +47,7 @@ export function FunisProprios({ ajustes, aoSalvar }: { ajustes: AjustesDaJornada
                   <button
                     type="button"
                     aria-label={`Apagar o funil ${f.nome}`}
-                    onClick={() => window.confirm(`Apagar o funil ${f.nome}?`) && void salvar(funis.filter((x) => x.chave !== f.chave))}
+                    onClick={() => window.confirm(`Apagar o funil ${f.nome}?`) && void salvar((atuais) => atuais.filter((x) => x.chave !== f.chave))}
                     className={cn(BOTAO, "text-13")}
                   >
                     Apagar
@@ -65,9 +70,12 @@ export function FunisProprios({ ajustes, aoSalvar }: { ajustes: AjustesDaJornada
           inicial={editando === "novo" ? null : editando}
           aoCancelar={() => setEditando(null)}
           aoGuardar={(nome, paginas) => {
-            const chave = editando === "novo" ? chaveDoFunilNovo(nome, funis.map((f) => f.chave)) : editando.chave;
-            const funil = { chave, nome, paginas };
-            void salvar(editando === "novo" ? [...funis, funil] : funis.map((f) => (f.chave === chave ? funil : f)));
+            const chaveAtual = editando === "novo" ? null : editando.chave;
+            void salvar((atuais) => {
+              const chave = chaveAtual ?? chaveDoFunilNovo(nome, atuais.map((f) => f.chave));
+              const funil = { chave, nome, paginas };
+              return atuais.some((f) => f.chave === chave) ? atuais.map((f) => (f.chave === chave ? funil : f)) : [...atuais, funil];
+            });
           }}
         />
       )}
@@ -85,7 +93,8 @@ function Editor({
   const [nome, setNome] = useState(inicial?.nome ?? "");
   const [marcadas, setMarcadas] = useState<string[]>(inicial?.paginas ?? []);
   const [q, setQ] = useState("");
-  const achadas = useLeitura(urlDasPaginas(q, false, 0), ehPaginas);
+  const achadas = useLeitura(urlDasPaginas(useAtrasado(q), false, 0), ehPaginas);
+  const cheio = marcadas.length >= MAX_PAGINAS_DO_FUNIL;
   // As já marcadas ficam à vista mesmo quando a busca não as traz.
   const enderecos = [...new Set([...marcadas, ...(achadas.dados?.paginas.map((p) => p.host + p.caminho) ?? [])])];
   const pronto = nome.trim().length > 0 && marcadas.length > 0;
@@ -109,6 +118,7 @@ function Editor({
                 type="checkbox"
                 className="h-4 w-4 shrink-0"
                 checked={marcadas.includes(e)}
+                disabled={cheio && !marcadas.includes(e)}
                 onChange={(ev) => setMarcadas(ev.target.checked ? [...marcadas, e] : marcadas.filter((m) => m !== e))}
               />
               <span className="font-data min-w-0 break-all">{e}</span>
@@ -116,6 +126,7 @@ function Editor({
           </li>
         ))}
       </ul>
+      {cheio && <p role="status" className={AJUDA}>Um funil vai até {MAX_PAGINAS_DO_FUNIL} páginas. Desmarque uma para escolher outra.</p>}
       <div className="flex flex-wrap gap-2">
         <button type="submit" disabled={!pronto} className={PRINCIPAL}>
           Salvar funil

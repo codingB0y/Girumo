@@ -25,7 +25,15 @@ let alheios: { sites: string[]; chats: string[]; proprios: string[] };
 const lista = (url: URL) => (url.searchParams.get("allowed_domains") ?? "").replace(/^ov\.\{|\}$/g, "").split(",");
 const deOutra = (c: Chamada) => c.url.searchParams.get("tenant_id") === `neq.${MINHA}`;
 
+// O teto do PATCH é por minuto e por loja: cada teste cai numa janela própria.
+const relogio = Date.now;
+let janela = 0;
+const outraJanela = () => {
+  const salto = ++janela * 61_000;
+  Date.now = () => relogio() + salto;
+};
 beforeEach(() => {
+  outraJanela();
   chamadas.length = 0;
   papel = "owner";
   alheios = { sites: [], chats: [], proprios: [] };
@@ -108,6 +116,7 @@ test("PATCH: Girumo, IP, localhost e domínio de outra loja não entram, e a rec
     [{ proprios: ["links.outra-exemplo.com.br"] }, "outra-exemplo.com.br"],
     [{ proprios: ["outra-exemplo.com.br"] }, "seguro.outra-exemplo.com.br"],
   ] as const) {
+    outraJanela();
     alheios = { sites: [], chats: [], proprios: [], ...(muda as object) };
     for (const campo of ["dominios", "checkout"]) {
       const r = await PATCH(pedir({ [campo]: ["loja-exemplo.com.br", dominio] }));
@@ -128,6 +137,15 @@ test("PATCH: operador 403, campo a mais 400, telefone torto não volta na mensag
   const r = await PATCH(pedir({ telefones: ["98765432"] }));
   assert.equal(r.status, 400);
   assert.ok(!(await r.text()).includes("98765432"));
+  assert.deepEqual(escritas(), []);
+});
+
+test("PATCH: entrada torta não chega ao banco, e o 11º no minuto leva 429", async () => {
+  const r = await PATCH(pedir({ dominios: ["loja-exemplo.com.br"], checkout: ["localhost"] }));
+  assert.equal(r.status, 400);
+  assert.ok(!doBanco().some((c) => c.url.searchParams.get("tenant_id")?.startsWith("neq.")));
+  for (let i = 0; i < 9; i++) assert.equal((await PATCH(pedir({}))).status, 400);
+  assert.equal((await PATCH(pedir({ dominios: [] }))).status, 429);
   assert.deepEqual(escritas(), []);
 });
 

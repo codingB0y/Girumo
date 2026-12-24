@@ -12,8 +12,8 @@ const tudoCerto = (): FatosDasFontes => ({
   visitas: { ultimas: { site: antes(3), bio: antes(2 * DIA), link: antes(HORA), instagram: antes(5 * HORA) }, maisAntiga: antes(9 * DIA), cheia: false },
   chat: { temChat: true, ultimaConversa: antes(40) },
   numeros: [
-    { uso: "privado", status: "connected", conectadoEm: antes(3 * DIA), vistoEm: antes(3 * DIA) },
-    { uso: "grupos", status: "connected", conectadoEm: antes(DIA), vistoEm: antes(DIA) },
+    { uso: "privado", status: "connected", conectadoEm: antes(3 * DIA), caiuEm: null },
+    { uso: "grupos", status: "connected", conectadoEm: antes(DIA), caiuEm: null },
   ],
   tarefas: [
     { fonte: "bling", lidoEm: antes(3), novidadeEm: antes(2 * HORA), erro: null },
@@ -76,6 +76,12 @@ test("nunca visto é não ligada; com a amostra cheia a tela não diz 'nunca'", 
   f.visitas = { ultimas: { site: antes(1) }, maisAntiga: antes(3 * DIA), cheia: true };
   l = linhas(f);
   assert.equal(l.bio.sinal, "sem visita há mais de 3 dias");
+  // Dentro do prazo de 7 dias não se sabe: nem "não ligada" nem ação.
+  assert.equal(l.bio.situacao, "sem_sinal");
+  assert.equal(l.bio.acao, null);
+  f.visitas = { ultimas: {}, maisAntiga: antes(8 * DIA), cheia: true };
+  l = linhas(f);
+  for (const id of ["site", "bio", "links"] as const) assert.equal(l[id].situacao, "parada", id);
 });
 
 test("chat: vale o mais novo entre a visita e a conversa", () => {
@@ -133,16 +139,18 @@ test("WhatsApp e grupos: nunca conectado, caído e um de dois caído", () => {
   assert.equal(l.whatsapp.situacao, "nao_ligada");
   assert.equal(l.grupos.situacao, "nao_ligada");
   f.numeros = [
-    { uso: "privado", status: "disconnected", conectadoEm: antes(9 * DIA), vistoEm: antes(2 * DIA) },
-    { uso: "grupos", status: "connected", conectadoEm: antes(DIA), vistoEm: antes(DIA) },
-    { uso: "grupos", status: "disconnected", conectadoEm: antes(9 * DIA), vistoEm: antes(5 * HORA) },
+    { uso: "privado", status: "disconnected", conectadoEm: null, caiuEm: antes(2 * DIA) },
+    { uso: "grupos", status: "connected", conectadoEm: antes(DIA), caiuEm: antes(9 * DIA) },
+    { uso: "grupos", status: "disconnected", conectadoEm: antes(9 * DIA), caiuEm: antes(5 * HORA) },
   ];
   l = linhas(f);
   assert.equal(l.whatsapp.situacao, "parada");
   assert.equal(l.whatsapp.sinal, "desconectado há 2 dias");
   assert.equal(l.grupos.situacao, "ok");
-  assert.match(l.grupos.detalhe!, /1 número desconectado/);
-  f.numeros = [{ uso: "grupos", status: "qr", conectadoEm: null, vistoEm: null }];
+  assert.equal(l.grupos.sinal, "conectado");
+  assert.equal(l.grupos.sinalEm, null);
+  assert.match(l.grupos.detalhe!, /1 número desconectado há 5 horas/);
+  f.numeros = [{ uso: "grupos", status: "qr", conectadoEm: null, caiuEm: null }];
   assert.equal(linhas(f).grupos.situacao, "nao_ligada");
 });
 
@@ -177,8 +185,9 @@ test("Google: leitura do gasto, leitura parada e conta fora da soma", () => {
   assert.equal(g.situacao, "ok");
   assert.match(g.detalhe ?? "", /não entra na soma/);
   // Conta que a loja tirou da soma não para a fonte.
-  f.google.contas = [{ ...conta, incluida: false, status: "erro" }];
+  f.google.contas = [conta, { ...conta, incluida: false, status: "erro", aviso: "Esta conta está fora da soma." }];
   assert.equal(linhas(f).google.situacao, "ok");
+  assert.equal(linhas(f).google.detalhe, null);
 });
 
 test("uma leitura que falha só estraga as linhas que dependem dela", () => {
