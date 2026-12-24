@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { escalaDaPrevia, pontoNoIframe, retanguloNaCaixa } from "./geometria";
+import { alturaDoDocumento, escalaDaPrevia, pontoNoIframe, retanguloNaCaixa } from "./geometria";
 
 test("escala: cabe na coluna e nunca aumenta", () => {
   assert.equal(escalaDaPrevia(195, 390), 0.5);
@@ -20,4 +20,9 @@ test("coluna escondida (escala 0) não dá ponto", () => {
 
 test("o retângulo do elemento volta para a escala da caixa", () => {
   assert.deepEqual(retanguloNaCaixa({ left: 10, top: 200, width: 300, height: 100 }, 0.5), { left: 5, top: 100, width: 150, height: 50 });
+});
+
+test("documento do iframe ainda sem elemento raiz não tem altura (e não derruba a tela)", () => {
+  assert.equal(alturaDoDocumento({ documentElement: null }), null);
+  assert.equal(alturaDoDocumento({ documentElement: { scrollHeight: 900 } }), 900);
 });

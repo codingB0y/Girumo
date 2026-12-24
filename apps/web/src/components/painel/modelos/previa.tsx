@@ -7,8 +7,8 @@ import { renderPagina } from "@/lib/modelos/render";
 import type { RespostaDoEditor } from "@/lib/modelos/painel-api";
 import type { Conteudo, Modelo } from "@/lib/modelos/tipos";
 
-import type { ProdutoDoEditor } from "./formulario";
-import { escalaDaPrevia, pontoNoIframe, retanguloNaCaixa, type Retangulo } from "./geometria";
+import { produtosVisiveis, type ProdutoDoEditor } from "./formulario";
+import { alturaDoDocumento, escalaDaPrevia, pontoNoIframe, retanguloNaCaixa, type Retangulo } from "./geometria";
 
 export type Largura = "celular" | "computador";
 /** `daLista` sobe a cada escolha feita na lista de partes: é quando a prévia rola até a parte. */
@@ -39,7 +39,7 @@ function htmlDaPrevia(p: Pick<Props, "modelo" | "resposta" | "conteudo" | "escon
     marca: resposta.marca,
     lugar: { uso: "girumo", loja: resposta.endereco ?? "loja" },
     escondidas,
-    produtos: p.produtos ?? [],
+    produtos: produtosVisiveis(p.produtos),
     grupos: Object.fromEntries(resposta.campanhas.flatMap((c) => (c.slug ? [[c.id, c.slug]] : []))),
   });
   const busca = { titulo: resposta.pagina.nome, descricao: "", imagem: null, indexar: false, canonica: null };
@@ -97,14 +97,16 @@ export function Previa({ modelo, resposta, conteudo, escondidas, produtos, largu
     if (!quadro || !documento || !quadro.clientWidth) return;
     const ajustar = () => {
       quadro.style.height = `${ALTURA_BASE}px`;
-      const medida = Math.max(ALTURA_BASE, documento.documentElement.scrollHeight);
+      const rolagemDoDocumento = alturaDoDocumento(documento);
+      if (rolagemDoDocumento === null) return;
+      const medida = Math.max(ALTURA_BASE, rolagemDoDocumento);
       quadro.style.height = `${medida}px`;
       setAltura(medida);
       setMedicoes((n) => n + 1);
     };
     ajustar();
     // A fonte da página pode chegar depois do `load` e mudar a altura: mede de novo quando ela estiver pronta.
-    void documento.fonts.ready.then(() => {
+    void documento.fonts?.ready.then(() => {
       if (quadro.contentDocument === documento && quadro.clientWidth) ajustar();
     });
   }, []);

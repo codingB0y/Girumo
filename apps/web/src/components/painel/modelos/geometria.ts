@@ -17,3 +17,7 @@ export type Retangulo = { left: number; top: number; width: number; height: numb
 export function retanguloNaCaixa(r: Retangulo, escala: number): Retangulo {
   return { left: r.left * escala, top: r.top * escala, width: r.width * escala, height: r.height * escala };
 }
+
+/** Enquanto o `srcDoc` carrega, o documento do iframe pode não ter elemento raiz: `null` = medir depois, no `load`. */
+export const alturaDoDocumento = (d: { documentElement: { scrollHeight: number } | null }): number | null =>
+  d.documentElement?.scrollHeight ?? null;
