@@ -3,9 +3,11 @@ import { afterEach, beforeEach, test } from "node:test";
 import {
   VercelApiError,
   addProjectDomain,
+  getDomainConfig,
   getProjectDomain,
   isDomainMisconfigured,
   removeProjectDomain,
+  setProjectDomainRedirect,
   vercelConfigured,
   verifyProjectDomain,
 } from "./vercel";
@@ -114,4 +116,36 @@ test("remover domínio que já não está no projeto é sucesso", async () => {
 test("falha inesperada ao remover sobe como erro", async () => {
   respostas.push(json(500, { error: { code: "internal", message: "boom" } }));
   await assert.rejects(removeProjectDomain(HOST), (e: unknown) => e instanceof VercelApiError && e.status === 500);
+});
+
+test("o par entra no projeto já redirecionando com 308", async () => {
+  respostas.push(json(200, { name: "www.loja.com.br", verified: true, redirect: "loja.com.br" }));
+  assert.equal((await addProjectDomain("www.loja.com.br", "loja.com.br")).redirect, "loja.com.br");
+  assert.deepEqual(chamadas[0].body, { name: "www.loja.com.br", redirect: "loja.com.br", redirectStatusCode: 308 });
+});
+
+test("troca e tira o redirecionamento de um host do projeto", async () => {
+  respostas.push(json(200, { name: "www.loja.com.br", verified: true, redirect: "loja.com.br" }));
+  respostas.push(json(200, { name: "loja.com.br", verified: true, redirect: null }));
+  await setProjectDomainRedirect("www.loja.com.br", "loja.com.br");
+  assert.equal("redirect" in (await setProjectDomainRedirect("loja.com.br", null)), false);
+  assert.deepEqual(chamadas.map((c) => [c.method, c.url.pathname]), [
+    ["PATCH", `/v9/projects/${PROJETO}/domains/www.loja.com.br`],
+    ["PATCH", `/v9/projects/${PROJETO}/domains/loja.com.br`],
+  ]);
+  assert.deepEqual(chamadas.map((c) => c.body), [
+    { redirect: "loja.com.br", redirectStatusCode: 308 },
+    { redirect: null, redirectStatusCode: null },
+  ]);
+});
+
+test("configuração: o valor recomendado é o de menor rank; sem recomendação é null", async () => {
+  respostas.push(json(200, {
+    misconfigured: true,
+    recommendedIPv4: [{ rank: 2, value: ["203.0.113.2"] }, { rank: 1, value: ["203.0.113.1", "203.0.113.9"] }],
+    recommendedCNAME: [{ rank: 2, value: "b.exemplo-dns.com" }, { rank: 1, value: "a.exemplo-dns.com" }],
+  }));
+  respostas.push(json(200, { misconfigured: true, recommendedIPv4: [] }));
+  assert.deepEqual(await getDomainConfig("loja.com.br"), { misconfigured: true, ipv4: "203.0.113.1", cname: "a.exemplo-dns.com" });
+  assert.deepEqual(await getDomainConfig("loja.com.br"), { misconfigured: true, ipv4: null, cname: null });
 });

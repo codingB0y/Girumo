@@ -3,8 +3,8 @@
  * o cartão de Configurações e o hook dos links importam daqui — por isso os
  * imports do store e da verificação são SÓ de tipo.
  */
-import type { CustomDomain } from "@/lib/stores/custom-domains";
-import { dnsRecordsFor, type DnsRecord } from "./hostname";
+import type { CustomDomain, DomainPurpose } from "@/lib/stores/custom-domains";
+import { dnsRecordsFor, siteOwnershipRecord, type DnsRecord } from "./hostname";
 import type { VerifyProblem } from "./verify";
 
 export type DominioView = {
@@ -13,16 +13,29 @@ export type DominioView = {
   problema: string | null;
   verificadoEm: string | null;
   registros: DnsRecord[];
+  /** Só no domínio do site: o endereço que redireciona para `hostname`. */
+  par?: string;
 };
 
-export function toDominioView(domain: CustomDomain): DominioView {
+function registrosDe(domain: CustomDomain): Pick<DominioView, "registros" | "par"> {
+  if (domain.purpose === "site") {
+    // O A e o CNAME só depois da posse, com o valor que a Vercel responder (`desafios` da verificação).
+    return {
+      registros: [siteOwnershipRecord(domain.hostname, domain.verificationToken)],
+      ...(domain.aliasHostname ? { par: domain.aliasHostname } : {}),
+    };
+  }
   const { cname, txt } = dnsRecordsFor(domain.hostname, domain.verificationToken);
+  return { registros: [cname, txt] };
+}
+
+export function toDominioView(domain: CustomDomain): DominioView {
   return {
     hostname: domain.hostname,
     status: domain.status,
     problema: domain.lastError,
     verificadoEm: domain.verifiedAt,
-    registros: [cname, txt],
+    ...registrosDe(domain),
   };
 }
 
@@ -34,11 +47,18 @@ const PROBLEMAS: Record<VerifyProblem, string> = {
   "vercel-erro": "Não conseguimos verificar agora. Tente de novo em alguns minutos.",
 };
 
+const PROBLEMAS_DO_SITE: Partial<Record<VerifyProblem, string>> = {
+  dns: "Falta trocar o endereço de lugar. Clique em Verificar agora para ver qual registro falta e com que valor.",
+  "em-uso":
+    "Este endereço, com ou sem www, já está ligado a outro lugar: o seu domínio de links, outra conta ou outro site. Fale com o suporte.",
+};
+
 /** Frase para o lojista; `null` sem problema ou com código que não conhecemos. */
-export function textoDoProblema(problema: string | null): string | null {
+export function textoDoProblema(problema: string | null, uso: DomainPurpose = "links"): string | null {
   // hasOwnProperty, não `in`: "toString" está em todo objeto.
   if (!problema || !Object.prototype.hasOwnProperty.call(PROBLEMAS, problema)) return null;
-  return PROBLEMAS[problema as VerifyProblem];
+  const codigo = problema as VerifyProblem;
+  return (uso === "site" ? PROBLEMAS_DO_SITE[codigo] : undefined) ?? PROBLEMAS[codigo];
 }
 
 /** `https://<host>` quando a resposta de `/api/dominio` traz domínio ATIVO; senão `null`. */

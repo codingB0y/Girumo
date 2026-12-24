@@ -1,12 +1,16 @@
 import "server-only";
 import { resolveTxt } from "node:dns/promises";
-import { dnsRecordsFor, type DnsRecord } from "./hostname";
+import { activeDomainsAt, type CustomDomain } from "@/lib/stores/custom-domains";
+import { apexOf, dnsRecordsFor, siteOwnershipRecord, type DnsRecord } from "./hostname";
 import {
   VercelApiError,
   addProjectDomain,
+  getDomainConfig,
   getProjectDomain,
   isDomainMisconfigured,
+  setProjectDomainRedirect,
   verifyProjectDomain,
+  type VercelChallenge,
 } from "./vercel";
 
 export type VerifyProblem = "txt" | "em-uso" | "vercel-verificacao" | "dns" | "vercel-erro";
@@ -42,6 +46,10 @@ const defaultDeps: VerifyDeps = {
   isDomainMisconfigured,
 };
 
+function toRecords(challenges: VercelChallenge[]): DnsRecord[] {
+  return challenges.map((c) => ({ tipo: "TXT" as const, nome: c.domain, valor: c.value }));
+}
+
 function pending(problem: VerifyProblem, challenges: DnsRecord[] = []): VerifyOutcome {
   return { active: false, problem, challenges };
 }
@@ -69,7 +77,7 @@ export async function verifyCustomDomain(
       // Raro: a raiz do domínio mora em outra conta Vercel e ela pede o desafio dela.
       return pending(
         "vercel-verificacao",
-        domain.verification.map((c) => ({ tipo: "TXT" as const, nome: c.domain, valor: c.value })),
+        toRecords(domain.verification),
       );
     }
     if (await deps.isDomainMisconfigured(hostname)) return pending("dns");
@@ -78,6 +86,69 @@ export async function verifyCustomDomain(
     // 409 = o host está preso a outro projeto Vercel (o site da loja, por exemplo).
     if (err instanceof VercelApiError && err.status === 409) return pending("em-uso");
     console.error(`[custom-domains] verificação de ${hostname}:`, err);
+    return pending("vercel-erro");
+  }
+}
+
+export type VerifySiteDeps = Omit<VerifyDeps, "isDomainMisconfigured"> & {
+  setProjectDomainRedirect: typeof setProjectDomainRedirect;
+  getDomainConfig: typeof getDomainConfig;
+  activeDomainsAt: typeof activeDomainsAt;
+};
+
+const defaultSiteDeps: VerifySiteDeps = {
+  txtRecords,
+  getProjectDomain,
+  addProjectDomain,
+  setProjectDomainRedirect,
+  verifyProjectDomain,
+  getDomainConfig,
+  activeDomainsAt,
+};
+
+/**
+ * O mesmo para o domínio principal: o endereço escolhido serve, e o par com ou sem `www.` redireciona para ele.
+ *
+ * Antes de tocar na Vercel, além da posse (na raiz), confere se o endereço já está ativo em outro lugar. Um domínio de
+ * links em `www.loja.com.br` está no mesmo projeto: sem isto, o par viraria redirecionamento e os links dele cairiam.
+ */
+export async function verifySiteDomain(
+  domain: Pick<CustomDomain, "tenantId" | "hostname" | "aliasHostname" | "verificationToken">,
+  deps: VerifySiteDeps = defaultSiteDeps,
+): Promise<VerifyOutcome> {
+  const { hostname, aliasHostname } = domain;
+  if (!aliasHostname) throw new Error("domínio do site sem o par");
+  const txt = siteOwnershipRecord(hostname, domain.verificationToken);
+  if (!(await deps.txtRecords(txt.nome)).includes(txt.valor)) return pending("txt");
+
+  // Coloca o host no projeto com o destino certo, inclusive o que sobrou de um cadastro antigo.
+  const place = async (name: string, redirectTo: string | null) => {
+    let d = (await deps.getProjectDomain(name)) ?? (await deps.addProjectDomain(name, redirectTo ?? undefined));
+    if ((d.redirect ?? null) !== redirectTo) d = await deps.setProjectDomainRedirect(name, redirectTo);
+    return d.verified ? d : deps.verifyProjectDomain(name);
+  };
+
+  try {
+    if ((await deps.activeDomainsAt(hostname)).length > 0) return pending("em-uso");
+
+    // Em ordem: a Vercel só aceita redirecionar para um host que já está no projeto.
+    const placed = [await place(hostname, null), await place(aliasHostname, hostname)];
+    const challenges = placed.flatMap((d) => (d.verified ? [] : toRecords(d.verification)));
+    if (placed.some((d) => !d.verified)) return pending("vercel-verificacao", challenges);
+
+    const apex = apexOf(hostname);
+    const www = `www.${apex}`;
+    const [apexConfig, wwwConfig] = await Promise.all([deps.getDomainConfig(apex), deps.getDomainConfig(www)]);
+    if (!apexConfig.misconfigured && !wwwConfig.misconfigured) return { active: true };
+
+    const missing: DnsRecord[] = [];
+    if (apexConfig.misconfigured) missing.push({ tipo: "A", nome: apex, valor: apexConfig.ipv4 ?? "" });
+    if (wwwConfig.misconfigured) missing.push({ tipo: "CNAME", nome: www, valor: wwwConfig.cname ?? "" });
+    if (missing.some((r) => !r.valor)) throw new Error("a Vercel não disse o valor do registro");
+    return pending("dns", missing);
+  } catch (err) {
+    if (err instanceof VercelApiError && err.status === 409) return pending("em-uso");
+    console.error(`[custom-domains] verificação do site ${hostname}:`, err);
     return pending("vercel-erro");
   }
 }

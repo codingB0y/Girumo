@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { dnsRecordsFor, normalizeHostname } from "./hostname";
+import { dnsRecordsFor, normalizeHostname, normalizeSiteHostname, siteOwnershipRecord } from "./hostname";
 
 test("aceita subdomínio e limpa URL colada", () => {
   assert.deepEqual(normalizeHostname("links.sualoja.com.br"), { ok: true, hostname: "links.sualoja.com.br" });
@@ -34,4 +34,33 @@ test("registros DNS: CNAME para a Vercel e TXT de posse com o token", () => {
     cname: { tipo: "CNAME", nome: "links.sualoja.com.br", valor: "cname.vercel-dns.com" },
     txt: { tipo: "TXT", nome: "_girumo-verify.links.sualoja.com.br", valor: "girumo-verify=abc123" },
   });
+});
+
+test("domínio do site: a raiz com ou sem www, e o outro vira o par", () => {
+  const raiz = { ok: true, hostname: "loja-exemplo.com.br", aliasHostname: "www.loja-exemplo.com.br" };
+  assert.deepEqual(normalizeSiteHostname("loja-exemplo.com.br"), raiz);
+  assert.deepEqual(normalizeSiteHostname(" https://Loja-Exemplo.com.br/produtos?x=1 "), raiz);
+  assert.deepEqual(normalizeSiteHostname("www.loja-exemplo.com.br"), {
+    ok: true,
+    hostname: "www.loja-exemplo.com.br",
+    aliasHostname: "loja-exemplo.com.br",
+  });
+  for (const host of ["loja-exemplo.com", "loja-exemplo.ind.br", "www.loja-exemplo.ind.br", "loja-exemplo.shop"]) {
+    assert.equal(normalizeSiteHostname(host).ok, true, host);
+  }
+});
+
+test("domínio do site: recusa subdomínio, final público, IP, lixo e host do Girumo", () => {
+  for (const host of [
+    "links.loja-exemplo.com.br", "links.loja-exemplo.com", "www.www.loja-exemplo.com.br", "com.br", "www.com.br", "loja", "",
+    "10.0.0.1", "loja_exemplo.com.br", "girumo.com.br", "www.girumo.com.br", "loja-exemplo.com.br,evil.com",
+  ]) {
+    assert.equal(normalizeSiteHostname(host).ok, false, host);
+  }
+});
+
+test("a posse do site se prova na raiz, digitando com ou sem www", () => {
+  const txt = { tipo: "TXT", nome: "_girumo-verify.loja-exemplo.com.br", valor: "girumo-verify=tok" };
+  assert.deepEqual(siteOwnershipRecord("loja-exemplo.com.br", "tok"), txt);
+  assert.deepEqual(siteOwnershipRecord("www.loja-exemplo.com.br", "tok"), txt);
 });
