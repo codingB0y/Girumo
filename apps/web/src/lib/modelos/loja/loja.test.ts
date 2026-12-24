@@ -234,3 +234,9 @@ test("o script é JavaScript válido e não gira os destaques com movimento redu
   assert.doesNotThrow(() => new Function(script));
   assert.match(script, /prefers-reduced-motion/);
 });
+
+test("a gaveta leva o título, a observação e o botão de voltar, escapados", () => {
+  const h = corpo({ produtos: [sku("101")], conteudo: { sacola_titulo: "Meu <pedido>", sacola_nota: "Nota & tal", sacola_continuar: "Voltar" } });
+  assert.match(h, /id="gs-titulo" tabindex="-1">Meu &lt;pedido&gt;<\/h2>/);
+  assert.match(h, /<button type="button" class="gs-continuar" data-sacola-fechar>Voltar<\/button><p class="gs-nota">Nota &amp; tal<\/p>/);
+});

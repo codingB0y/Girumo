@@ -532,7 +532,7 @@ export const modeloLoja: Modelo = {
         { id: "prova_video", nome: "Vídeo", tipo: "video", opcional: true },
         foto("prova_capa", "Capa do vídeo", [9, 16], [540, 960]),
         campo("prova_video_titulo", "Nome do vídeo", 40),
-        campo("prova_duracao", "Duração do vídeo", 8),
+        campo("prova_duracao", "Duração do vídeo", 30),
         {
           id: "prova_prints", nome: "Prints das mensagens", tipo: "lista", min: 0, max: 12, opcional: true,
           item: [{ id: "foto", nome: "Print", tipo: "foto", proporcao: [4, 3], minimo: [480, 80], semCorte: true }, campo("nome", "Quem escreveu", 30)],
@@ -548,7 +548,7 @@ export const modeloLoja: Modelo = {
         { id: "loja_video", nome: "Vídeo", tipo: "video", opcional: true },
         foto("loja_capa", "Capa do vídeo", [9, 16], [576, 1024]),
         campo("loja_video_titulo", "Nome do vídeo", 30),
-        campo("loja_duracao", "Duração do vídeo", 8),
+        campo("loja_duracao", "Duração do vídeo", 30),
         campo("endereco_titulo", "Nome do lugar", 60),
         campo("endereco", "Endereço", 200, { opcional: true, linhas: 3 }),
         { id: "mapa", nome: "Link do mapa", tipo: "link", opcional: true },

@@ -26,6 +26,13 @@ button{font:inherit;color:inherit}
 .filme .play b{font-size:15px;font-weight:700;line-height:1.2}
 .filme .play small{font-size:12px;color:color-mix(in srgb,var(--claro) 85%,transparent)}
 .selo{margin:0 0 6px;font-size:10.5px;font-weight:700;letter-spacing:.07em;line-height:1.25;text-transform:uppercase;color:var(--carimbo)}
+.qtd{margin:8px 0 0;font-size:13px;font-weight:500;line-height:1.35;color:var(--tinta-2)}
+.preco{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 3px;margin:0;line-height:1}
+.preco small{font-size:13px;font-weight:700}
+.preco b{font-size:clamp(32px,10vw,42px);font-weight:900;letter-spacing:-.045em}
+.preco span{flex-basis:100%;margin-top:5px;font-size:12px;font-weight:600;color:var(--tinta-2)}
+.total{margin:9px 0 0;font-size:13px;color:var(--tinta-2)}
+.total b{font-weight:800;color:var(--tinta)}
 .btn{display:flex;align-items:center;justify-content:center;gap:10px;min-height:58px;padding:0 20px;border-radius:14px;background:var(--laranja);color:var(--tinta-btn);font-size:18px;font-weight:800;letter-spacing:-.01em;line-height:1.15;text-align:center;text-decoration:none;box-shadow:0 6px 0 var(--laranja-escuro),0 18px 30px -12px rgb(8 22 40 / .65);transition:transform .12s var(--ease),box-shadow .12s var(--ease)}
 .btn:active{transform:translateY(4px);box-shadow:0 2px 0 var(--laranja-escuro),0 10px 20px -12px rgb(8 22 40 / .65)}
 .btn i{font-style:normal;font-size:20px}
@@ -56,6 +63,7 @@ button{font:inherit;color:inherit}
 .duvidas details[open] summary::after{transform:rotate(45deg)}
 .duvidas p{margin:0 0 16px;color:var(--tinta-2)}
 .duvidas a{font-weight:700;color:var(--azul)}
+footer{padding:22px 0 calc(104px + env(safe-area-inset-bottom,0px));background:var(--noite);color:color-mix(in srgb,var(--claro) 75%,transparent);font-size:12.5px;line-height:1.5}
 footer p{margin:0 0 6px}
 footer a{color:var(--claro)}
 .player{--claro:#fff;width:100%;max-width:520px;height:100%;max-height:100dvh;margin:auto;padding:0;border:0;background:#0B1626;color:#fff}
@@ -340,6 +348,8 @@ export const CSS_DA_GAVETA = `
 .gs-topo h2{font-size:19px;font-weight:800;letter-spacing:-.01em}
 .gs .gs-fechar{width:44px;min-height:44px;border-radius:12px;background:color-mix(in srgb,var(--claro) 12%,transparent);font-size:24px}
 .gs .gs-itens{padding:6px 16px 0}
+.gs .gf{margin:12px 16px;padding:14px;border:0;border-radius:16px;background:var(--branco);box-shadow:0 1px 0 var(--fio)}
+.gs .gf button{border:0;background:var(--azul);color:var(--claro);font-weight:800}
 .gs-nome{font-size:15.5px;font-weight:800;line-height:1.25}
 .gs-preco{font-weight:800;font-variant-numeric:tabular-nums}
 .gs-preco s{font-weight:500;color:var(--tinta-2)}
