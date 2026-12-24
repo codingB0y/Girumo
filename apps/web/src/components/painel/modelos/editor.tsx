@@ -274,6 +274,7 @@ export function TelaDoEditor({ editor, selecao, aba, largura, aoEscolherParte, a
           <div className="mt-4">
             <CamposDaParte campos={parte.campos} conteudo={rascunho.conteudo} form={form} />
           </div>
+          <Link href="/painel/pages/site/dados" className={cn(SECUNDARIO, "mt-4")}>Dados da loja</Link>
         </section>
       </div>
     </div>

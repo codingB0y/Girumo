@@ -58,7 +58,7 @@ function chat(over: Partial<ChatPublicado> = {}): ChatPublicado {
 
 type Opcoes = { publicado?: ChatPublicado | null | Error; rascunho?: ChatPublicado | null | Error; tokens?: Record<string, { chat: string; versao: number; teste: boolean }> };
 
-function cenario(o: Opcoes = {}) {
+function cenario(o: Opcoes & { paginas?: string[] | Error } = {}) {
   const chamadas: string[] = [];
   const assinados: { chat: string; versao: number; teste: boolean; validade: Date }[] = [];
   const valor = (v: ChatPublicado | null | Error | undefined, padrao: ChatPublicado | null): ChatPublicado | null => {
@@ -77,6 +77,10 @@ function cenario(o: Opcoes = {}) {
     lerToken: (token, agora) => {
       chamadas.push(`token:${token}:${agora?.toISOString()}`);
       return o.tokens?.[token] ?? null;
+    },
+    origensDasPaginas: async () => {
+      if (o.paginas instanceof Error) throw o.paginas;
+      return o.paginas ?? [];
     },
     assinarToken: (t) => {
       assinados.push(t);
@@ -134,6 +138,29 @@ test("publicado: 200, cache de 60 s na CDN, CSP com os sites do chat, sem X-Fram
     pixel: true,
     privacidadeUrl: "https://loja-exemplo.com.br/privacidade",
   });
+});
+
+test("frame-ancestors: a página no ar que usa o chat acrescenta a própria origem e o domínio de links aos sites da lista", async () => {
+  const lista = ancestraisDoChat(["loja-exemplo.com.br"]).join(" ");
+  const pagina = ["'self'", "https://links.loja-exemplo.com.br"];
+  const casos: [string, Parameters<typeof cenario>[0], string][] = [
+    ["página no ar usa o chat", { paginas: pagina }, `${lista} 'self' https://links.loja-exemplo.com.br`],
+    ["sem página que use", {}, lista],
+    ["sem lista, com página", { publicado: chat({ dominios: [] }), paginas: pagina }, pagina.join(" ")],
+    ["sem lista nem página", { publicado: chat({ dominios: [] }) }, "'none'"],
+  ];
+  for (const [nome, o, esperado] of casos) {
+    const res = await responderDocumento(pedido(`/chat/${ID}`), ID, cenario(o).deps);
+    assert.equal(ancestrais(res), `frame-ancestors ${esperado}`, nome);
+  }
+});
+
+test("leitura das páginas falhou: o chat segue abrindo nos sites da lista, sem a Girumo e sem ir para a CDN", async (t) => {
+  t.mock.method(console, "error", () => undefined);
+  const res = await responderDocumento(pedido(`/chat/${ID}`), ID, cenario({ paginas: new Error("banco fora") }).deps);
+  assert.equal(res.status, 200);
+  assert.equal(ancestrais(res), `frame-ancestors ${ancestraisDoChat(["loja-exemplo.com.br"]).join(" ")}`);
+  assert.equal(res.headers.get("cache-control"), "no-store");
 });
 
 test("o ajuste do Google Ads (conta e conversão) não vai no documento para o navegador", async () => {
