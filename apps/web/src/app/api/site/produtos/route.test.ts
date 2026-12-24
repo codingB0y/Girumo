@@ -1,0 +1,148 @@
+import assert from "node:assert/strict";
+import { beforeEach, test } from "node:test";
+
+import { GET as CRON } from "@/app/api/cron/produtos/route";
+import { ENV, linhaDaConexao, servirYampi, type EstadoYampiFalso, type RespostaFalsa } from "@/test/yampi-falso";
+
+import { PATCH } from "./[sku]/route";
+import { POST } from "./atualizar/route";
+import { GET } from "./route";
+
+/** As rotas da tela Produtos e o cron, contra o PostgREST e a Yampi de mentira. */
+
+let papel = "owner";
+let banco: Record<string, RespostaFalsa | RespostaFalsa[]> = {};
+let yampi: Record<string, RespostaFalsa | RespostaFalsa[]> = {};
+const LOJA = "loja-produtos";
+const estado: EstadoYampiFalso = { papel: () => papel, tenant: () => LOJA, banco: () => banco, yampi: () => yampi, chamadas: [], chamadasYampi: [], linhaDoTempo: [] };
+servirYampi(estado);
+
+const CUSTO = 41.37;
+const LINHA = {
+  sku_id: 101, product_id: 11, name: "Conjunto Exemplo", slug: "conjunto-exemplo", category: null, price: 100, promo_price: null,
+  cost: CUSTO, stock: 3, images: [], active: true, showcase: {}, synced_at: "2026-12-25T10:00:00Z",
+};
+const ESTADO = {
+  tenant_id: LOJA, started_at: null, finished_at: null, completed_at: null, round_started_at: null, next_page: 1,
+  read_count: 0, saved_count: 0, skipped_count: 0, odd_fields: [], last_error: null, events_after: null,
+};
+
+beforeEach(() => {
+  Object.assign(process.env, ENV);
+  papel = "owner";
+  banco = {
+    "GET /rest/v1/tenant_settings": [200, [{ tenant_id: LOJA }]],
+    "GET /rest/v1/store_products": [200, [LINHA]],
+    "POST /rest/v1/store_products": [201, []],
+    "PATCH /rest/v1/store_products": [200, [{ sku_id: 101 }]],
+    "GET /rest/v1/store_product_sync": [200, [ESTADO]],
+    "POST /rest/v1/store_product_sync": [201, []],
+    "PATCH /rest/v1/store_product_sync": [200, [ESTADO]],
+    "GET /rest/v1/yampi_connections": [200, [linhaDaConexao({}, LOJA)]],
+    "GET /rest/v1/yampi_events": [200, []],
+  };
+  yampi = {
+    "GET /loja-exemplo/catalog/products": [200, {
+      data: [{ id: 11, name: "Conjunto Exemplo", skus: { data: [{ id: 101, price_sale: 100, price_cost: CUSTO, quantity_managed: false }] } }],
+      meta: { pagination: { total_pages: 1 } },
+    }],
+  };
+  estado.chamadas.length = 0;
+  estado.chamadasYampi.length = 0;
+});
+
+const pedir = (metodo: string, corpo?: unknown) =>
+  new Request("http://girumo.test/api/site/produtos", {
+    method: metodo,
+    headers: { authorization: "Bearer token-falso", "x-tenant-id": LOJA, "content-type": "application/json" },
+    body: corpo === undefined ? undefined : JSON.stringify(corpo),
+  });
+const patch = (corpo: unknown, sku = "101") => PATCH(pedir("PATCH", corpo), { params: Promise.resolve({ sku }) });
+const escritas = (tabela: string) => estado.chamadas.filter((c) => c.metodo !== "GET" && c.url.pathname === `/rest/v1/${tabela}`);
+
+test("custo: dono e administrador veem; operador não, nem o banco é perguntado", async () => {
+  for (const p of ["owner", "admin"]) {
+    papel = p;
+    const corpo = await (await GET(pedir("GET"))).json();
+    assert.equal(corpo.produtos[0].custo, CUSTO, p);
+  }
+  estado.chamadas.length = 0;
+  papel = "operator";
+  const r = await GET(pedir("GET"));
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get("cache-control"), "no-store");
+  assert.doesNotMatch(await r.text(), /41\.37|custo|cost/);
+  const lida = estado.chamadas.find((c) => c.url.pathname === "/rest/v1/store_products")!;
+  assert.doesNotMatch(lida.url.searchParams.get("select")!, /cost|\*/);
+});
+
+test("vendedora: 403 nas três rotas, sem tocar nos produtos", async () => {
+  papel = "seller";
+  for (const r of [await GET(pedir("GET")), await patch({}), await POST(pedir("POST"))]) assert.equal(r.status, 403);
+  assert.equal(estado.chamadas.some((c) => c.url.pathname.startsWith("/rest/v1/store_")), false);
+});
+
+test("site desligado: 403 e nenhuma chamada à Yampi", async () => {
+  banco["GET /rest/v1/tenant_settings"] = [200, []];
+  for (const r of [await GET(pedir("GET")), await patch({}), await POST(pedir("POST"))]) assert.equal(r.status, 403);
+  assert.equal(estado.chamadasYampi.length, 0);
+});
+
+test("vitrine: preço, estoque, custo ou loja no corpo recusam o pedido inteiro", async () => {
+  for (const extra of [{ preco: 1 }, { price: 1 }, { estoque: 9 }, { stock: 9 }, { custo: 1 }, { tenant_id: "outra" }, { active: false }]) {
+    assert.equal((await patch({ selo: "novo", ...extra })).status, 400, JSON.stringify(extra));
+  }
+  assert.equal(escritas("store_products").length, 0);
+  const r = await patch({ selo: "novo" });
+  assert.equal(r.status, 200);
+  const [gravada] = escritas("store_products");
+  assert.deepEqual(Object.keys(gravada.corpo as object), ["showcase"]);
+  assert.equal(gravada.url.searchParams.get("tenant_id"), `eq.${LOJA}`);
+});
+
+test("vitrine de SKU que não é da loja: 404", async () => {
+  banco["PATCH /rest/v1/store_products"] = [200, []];
+  assert.equal((await patch({})).status, 404);
+});
+
+test("Atualizar agora: lê a Yampi, grava com a loja da sessão e responde sem custo", async () => {
+  const r = await POST(pedir("POST", { tenantId: "outra" }));
+  assert.equal(r.status, 200);
+  assert.deepEqual(await r.json(), { parcial: false, lidos: 1, pulados: 0 });
+  const [chamada] = estado.chamadasYampi;
+  assert.equal(chamada.consulta.get("include"), "skus,images,categories");
+  assert.equal(chamada.consulta.get("limit"), "100");
+  const [gravada] = escritas("store_products").filter((c) => c.metodo === "POST");
+  assert.equal((gravada.corpo as Array<{ tenant_id: string }>)[0].tenant_id, LOJA);
+  assert.ok(!("showcase" in (gravada.corpo as object[])[0]));
+});
+
+test("Atualizar agora com a trava ocupada: 429 sem chamar a Yampi", async () => {
+  banco["PATCH /rest/v1/store_product_sync"] = [200, []];
+  assert.equal((await POST(pedir("POST"))).status, 429);
+  assert.equal(estado.chamadasYampi.length, 0);
+});
+
+const cron = (authorization = `Bearer ${ENV.CRON_SECRET}`) =>
+  CRON(new Request("https://app.girumo.test/api/cron/produtos", { headers: { authorization } }));
+
+test("cron sem o secret certo: 401 e nada roda", async () => {
+  assert.equal((await cron("Bearer outro")).status, 401);
+  assert.equal(estado.chamadas.length, 0);
+});
+
+test("cron sem loja com site ligado: não consulta conexão nem chama a Yampi", async () => {
+  banco["GET /rest/v1/tenant_settings"] = [200, []];
+  const r = await cron();
+  assert.deepEqual(await r.json(), { ok: true, atualizadas: 0, baixas: 0, erros: 0 });
+  assert.deepEqual(estado.chamadas.map((c) => c.url.pathname), ["/rest/v1/tenant_settings"]);
+  assert.equal(estado.chamadasYampi.length, 0);
+});
+
+test("cron: atualiza a loja ligada e a resposta só conta", async () => {
+  banco["GET /rest/v1/store_product_sync"] = [200, []];
+  const r = await cron();
+  const corpo = await r.json();
+  assert.deepEqual(corpo, { ok: true, atualizadas: 1, baixas: 0, erros: 0 });
+  assert.equal(estado.chamadasYampi.length, 1);
+});

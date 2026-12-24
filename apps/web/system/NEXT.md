@@ -588,3 +588,15 @@ branch `feat/google-ads-conectar-tela`.
 - quem reescrever `journey_merge`, `journey_forget` ou `journey_identify` (V1, C3) mantém a ordem das travas do topo da
   migração e a pessoa com `for no key update` (`for update` dá impasse com `journey_ingest`), e roda
   `infra/tests/jornada-rastro-check.sql` e `infra/tests/jornada-rastro-concorrencia.sh`.
+
+## HANDOFF → Jornada M7, produtos da Yampi
+
+Contrato em `API_CONTRACTS.md` ("Produtos da Yampi"). Para quem vem depois:
+- M8: a tela usa `GET`/`PATCH`/`POST /api/site/produtos…`; o host das fotos (`images.yampi.me`, conferir no banco) entra
+  no `img-src` do painel;
+- M9a/M9b: preço, estoque, link e medidas saem de `listarItensDoCarrinho`; nunca do navegador;
+- M10–M13: `listarProdutosDaPagina`, `listarProdutosDaCategoria`, `lerProdutoPorSlug`. O slug não muda quando o nome
+  muda na Yampi;
+- o formato do catálogo ainda não foi visto numa loja de verdade (P7). Depois de ligar a primeira, conferir:
+  `select read_count, saved_count, skipped_count, odd_fields, last_error, completed_at from store_product_sync;`
+  `select distinct split_part(f->>'url', '/', 3) from store_products, jsonb_array_elements(images) f;`

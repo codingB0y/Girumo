@@ -92,6 +92,8 @@ export function classifyRequest(pathname: string, method: string): AccessKind {
   //
   // /api/cron/rastreio: importação, varredura e purge do Rastreio a cada 5 min. Fora desta lista a
   // loja nova nunca importa e os pedidos mexidos na Yampi nunca são varridos.
+  // /api/cron/produtos: produtos da Yampi (catálogo de hora em hora e baixa de estoque pelos avisos). Fora desta
+  // lista a vitrine das páginas nunca se atualiza.
   if (
     pathname === "/api/cron/emails" ||
     pathname === "/api/notifications/alerts" ||
@@ -99,7 +101,8 @@ export function classifyRequest(pathname: string, method: string): AccessKind {
     pathname === "/api/cron/ig-rotina" ||
     pathname === "/api/cron/ig-lembretes" ||
     pathname === "/api/cron/yampi" ||
-    pathname === "/api/cron/rastreio"
+    pathname === "/api/cron/rastreio" ||
+    pathname === "/api/cron/produtos"
   ) {
     return "cron";
   }

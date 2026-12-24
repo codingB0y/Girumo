@@ -713,3 +713,45 @@ Panel only (`lojaDoChatNoPainel(req, "ler")`: owner, admin, operator; seller get
   - `links: { id: string; campanhaId: string; nome: string; mandaLeadNoLink: boolean }[]` — campaign master links (`/r/<campaign slug>`); `mandaLeadNoLink` = the link click already fires Lead.
 - 404 `{ error: "Chat não encontrado." }` — id of another store, unknown or malformed (checked before any other read).
 - 403 `{ error, code: "chat_disabled" }` — module off.
+
+## Produtos da Yampi (Jornada M7)
+
+Tabelas `store_products` (uma linha por SKU; **guarda o custo**, sem policy, só `service_role`) e `store_product_sync`
+(trava, cursores e resultado da última rodada). Só `showcase` é escrita pela loja; preço, estoque, fotos e link de
+pagamento vêm da Yampi.
+
+### Leituras do servidor (`lib/stores/store-products.ts`) — sem custo
+
+- `listarProdutosDaPagina(tenantId, skus)` → `ProdutoNaPagina[]` na ordem pedida; fora do catálogo ou escondido não vem.
+- `listarProdutosDaCategoria(tenantId, slugDaCategoria | null)` → visíveis e no catálogo, por `vitrine.ordem` e nome.
+  `slugDaCategoria(nome)` dá o slug de uma categoria.
+- `lerProdutoPorSlug(tenantId, slug)` → `{ skus, saiuDoCatalogo } | null`. `saiuDoCatalogo`: nada dele à venda (vem com
+  `temEstoque: false`). `null`: nunca existiu ou a loja escondeu.
+- `listarItensDoCarrinho(tenantId, skus)` → `ItemDoCarrinho[]` (preço, promoção, estoque, `checkoutHost`,
+  `checkoutToken`, peso e medidas) — para a sacola e o frete.
+
+`sku` é o id do SKU na Yampi (texto); `produto` é o id do produto; `nome` é o título do SKU (com a variação). O `slug` é
+do produto (igual nas variações), único na loja e **não muda** depois de gravado. `estoque: null` = a Yampi não controla.
+
+### GET /api/site/produtos
+
+Painel: dono, admin e operador; vendedora 403. Sem as páginas liberadas → 403. `200`, `cache-control: no-store`:
+`{ conectada, atualizacao: { atualizadoEm, emAndamento, pulados, erro }, produtos: ProdutoDoPainel[] }`.
+`ProdutoDoPainel` = `ProdutoNaPagina` + `ativo`, `estoque`, `atualizadoEm` e, **só para dono e admin**, `custo`.
+Inclui escondidos e os fora do catálogo.
+
+### PATCH /api/site/produtos/[sku]
+
+Corpo = a `Vitrine` inteira do SKU (o que faltar volta ao padrão): `resumo` (≤ 300), `selo` (≤ 30), `ordem` (0–9999),
+`visivel` (padrão `true`), `noKit` (≤ 20 itens de 80), `idades` (≤ 60), `video` (YouTube, Vimeo, .mp4/.webm).
+Estrito: qualquer outra chave (preço, estoque…) → 400. `200 { vitrine }`, `404` SKU de outra loja ou inexistente.
+
+### POST /api/site/produtos/atualizar
+
+"Atualizar agora". `200 { parcial, lidos, pulados }` (`parcial`: o resto continua pelo cron) · `409` sem Yampi ·
+`429` em andamento ou há menos de 2 min · `502` a Yampi falhou · `503` sem a chave de cifra.
+
+### GET /api/cron/produtos
+
+`CRON_SECRET`, a cada 5 min. Só lojas com o site ligado: baixa o estoque pelos avisos de pedido e atualiza o catálogo de
+hora em hora. Resposta só com contagens.
