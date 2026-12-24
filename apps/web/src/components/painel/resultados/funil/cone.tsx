@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, type ReactNode } from "react";
 
 import { faixasDoFunil, type RelatorioDaJornada } from "@/lib/jornada/relatorio";
 import {
@@ -13,7 +13,7 @@ import { CARTAO } from "./alternar";
 /** Do claro ao escuro, de cima para baixo. */
 const RAMPA = ["#92B0FF", "#6E94FF", "#4A78FF", "#2E5CF0", "#1B3FB8"];
 
-const LINHA = "grid w-full grid-cols-[88px_minmax(0,1fr)] items-center gap-x-3 sm:grid-cols-[minmax(0,1fr)_240px] sm:gap-x-5";
+const LINHA = "grid w-full grid-cols-[88px_minmax(0,1fr)] items-stretch gap-x-3 sm:grid-cols-[minmax(0,1fr)_240px] sm:gap-x-5";
 
 /** Trapézio centrado: `cima` e `baixo` são as larguras em porcentagem da coluna. */
 const trapezio = (cima: number, baixo: number) =>
@@ -59,9 +59,17 @@ export function EscolhaDoFunil({
 
 /**
  * O cone e o cartão de quem parou. O número e o texto ficam fora do desenho (que é só enfeite para o leitor de tela):
- * cabem em qualquer largura e a lista se lê sozinha.
+ * cabem em qualquer largura e a lista se lê sozinha. Devolve as duas colunas da grade; `children` fecha a da direita.
  */
-export function Cone({ relatorio, funil }: { relatorio: RelatorioDaJornada; funil: ChaveDoFunil }) {
+export function Cone({
+  relatorio,
+  funil,
+  children,
+}: {
+  relatorio: RelatorioDaJornada;
+  funil: ChaveDoFunil;
+  children: ReactNode;
+}) {
   const [escolhida, setEscolhida] = useState(0);
   const { faixas, doFunil, fora } = relatorio;
   const quandos = faixasDoFunil(funil).faixas.map((f) => f.quando);
@@ -73,13 +81,13 @@ export function Cone({ relatorio, funil }: { relatorio: RelatorioDaJornada; funi
   const dica = faixas.length > 1 ? dicaDeQuemParou(quandos[i], quandos[i + 1]) : "";
 
   return (
-    <div className="space-y-4">
+    <>
       <section aria-label={`Funil: ${nome}`} className={cn(CARTAO, "p-4 sm:p-5")}>
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
           <h2 className="font-brand text-20 font-bold text-volt-950">{nome}</h2>
           <p className="text-13 text-slate-600">Pessoas, não cliques. Toque numa faixa para ver quem parou ali.</p>
         </div>
-        <ol className="mt-4 space-y-1">
+        <ol className="mt-4 space-y-0.5">
           {faixas.map((f, n) => {
             const seguiram = passagem(f.pessoas, n === 0 ? null : faixas[n - 1].pessoas);
             const custo = custoPorPessoa(doFunil.gasto, f.pessoas);
@@ -97,7 +105,7 @@ export function Cone({ relatorio, funil }: { relatorio: RelatorioDaJornada; funi
                 >
                   <span
                     aria-hidden="true"
-                    className="block h-[76px]"
+                    className="block h-full min-h-[76px]"
                     style={{
                       background: RAMPA[Math.min(n, RAMPA.length - 1)],
                       clipPath: trapezio(larguras[n], larguras[n + 1] ?? larguras[n]),
@@ -115,8 +123,12 @@ export function Cone({ relatorio, funil }: { relatorio: RelatorioDaJornada; funi
             );
           })}
         </ol>
-        <div className={cn(LINHA, "mt-1")}>
-          <span aria-hidden="true" className="mx-auto block h-3 w-1/3 rounded-b-lg bg-success-700" />
+        <div className={cn(LINHA, "mt-0.5")}>
+          <span
+            aria-hidden="true"
+            className="block h-full rounded-b-lg bg-success-700"
+            style={{ clipPath: trapezio(larguras.at(-1) ?? 100, larguras.at(-1) ?? 100) }}
+          />
           <p className="flex flex-col py-1">
             <span className="font-brand text-28 font-bold tabular-nums text-success-700">{dinheiro(doFunil.vendido)}</span>
             <span className="text-13 font-semibold text-volt-950">vendidos</span>
@@ -129,7 +141,7 @@ export function Cone({ relatorio, funil }: { relatorio: RelatorioDaJornada; funi
         </div>
       </section>
 
-      <div className="grid gap-4 sm:grid-cols-[repeat(auto-fit,minmax(260px,1fr))]">
+      <div className="min-w-0 space-y-4">
         {faixas.length > 1 && (
           <section aria-live="polite" className={cn(CARTAO, "space-y-2 p-4")}>
             <h2 className="font-brand text-15 font-bold text-volt-950">Quem parou em “{faixas[i].nome}”</h2>
@@ -151,7 +163,8 @@ export function Cone({ relatorio, funil }: { relatorio: RelatorioDaJornada; funi
             </p>
           </section>
         )}
+        {children}
       </div>
-    </div>
+    </>
   );
 }

@@ -86,8 +86,9 @@ function Relatorio(p: PropsDaAbaFunil) {
       <Numeros cartoes={numerosDaLoja(relatorio)} />
       <EscolhaDoFunil funis={relatorio.funis} atual={p.filtros.funil} aoEscolher={(f) => p.aoMudar({ funil: f })} />
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <Cone key={funil} relatorio={relatorio} funil={funil} />
-        <Origens relatorio={relatorio} credito={p.filtros.credito} aoEscolherCredito={(credito) => p.aoMudar({ credito })} />
+        <Cone key={funil} relatorio={relatorio} funil={funil}>
+          <Origens relatorio={relatorio} credito={p.filtros.credito} aoEscolherCredito={(credito) => p.aoMudar({ credito })} />
+        </Cone>
       </div>
       <VendasPorDia key={`${periodo.de}-${periodo.ate}`} dias={diasDoPeriodo(periodo, relatorio.dias)} />
       <Cortes

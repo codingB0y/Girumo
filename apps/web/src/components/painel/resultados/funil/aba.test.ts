@@ -83,7 +83,7 @@ test("o cone diz em texto o que desenha, e o desenho fica fora do leitor de tela
   assert.match(html, />200<\/span><span[^>]*>visitaram</);
   assert.match(html, /25% seguiram/);
   assert.match(html, /R\$\s0,50 por visita/);
-  assert.match(html, /aria-hidden="true" class="block h-\[76px\]"/);
+  assert.match(html, /aria-hidden="true" class="block h-full min-h-\[76px\]"/);
   assert.match(html, /Quem parou em “visitaram”/);
   assert.match(html, />150<\/span> <!-- -->pessoas não passaram|>150<\/span> pessoas não passaram/);
   assert.match(html, /Sem visita medida/);
