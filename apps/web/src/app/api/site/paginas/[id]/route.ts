@@ -7,7 +7,7 @@ import { midiasPublicasDaLoja } from "@/lib/media-store";
 import {
   camposDoModelo, escondidasDoModelo, esquemaDoModelo, fotosDoConteudo, midiasGravadas, UUID_RE,
 } from "@/lib/modelos/campos";
-import { fonteDoSite } from "@/lib/modelos/leitura";
+import { blogDaLoja } from "@/lib/modelos/cache";
 import { lerMarca } from "@/lib/modelos/marca";
 import { lojaDoSite, naoAchou, recusa, type RespostaDoEditor } from "@/lib/modelos/painel-api";
 import { dominiosAtivos } from "@/lib/modelos/publicacao";
@@ -28,6 +28,8 @@ type Contexto = { params: Promise<{ id: string }> };
 /** Salvamentos por minuto por loja: o editor salva sozinho, 800 ms depois da última mudança. */
 const SALVAR_POR_MINUTO = 120;
 const CORPO_MAX = 200 * 1024;
+/** Modelo com texto em blocos: 300 blocos colados passam de 200 KB, e o rascunho ficaria sem salvar. */
+const CORPO_MAX_DO_TEXTO = 1024 * 1024;
 
 const corpoDoPatch = z.strictObject({
   // `site_pages.rev` é integer e a store grava `rev + 1`: acima disso o Postgres daria 22003 (500).
@@ -63,7 +65,8 @@ export async function GET(req: Request, { params }: Contexto): Promise<Response>
       listarRedirecionamentos(tenantId),
       publicadaDaPagina(tenantId, id),
       dominiosAtivos(tenantId),
-      doBlog ? fonteDoSite.blog(tenantId) : undefined,
+      // Do cache das páginas públicas: a lista de artigos não é relida a cada abertura do editor.
+      doBlog ? blogDaLoja(tenantId).then(({ artigos, moldura }) => ({ artigos, moldura })) : undefined,
     ]);
     const corpo: RespostaDoEditor = {
       pagina,
@@ -94,7 +97,7 @@ export async function PATCH(req: Request, { params }: Contexto): Promise<Respons
   const limitado = await limiteDaLoja("site-salvar", tenantId, SALVAR_POR_MINUTO);
   if (limitado) return limitado;
 
-  const bruto = await textoAte(req, CORPO_MAX);
+  const bruto = await textoAte(req, CORPO_MAX_DO_TEXTO);
   if (bruto === null) return recusa("Pedido grande demais.", 413);
   const envelope = corpoDoPatch.safeParse(lerJson(bruto));
   if (!envelope.success) return recusa("Pedido inválido.", 400, { campo: envelope.error.issues[0]?.path.join(".") || undefined });
@@ -105,6 +108,8 @@ export async function PATCH(req: Request, { params }: Contexto): Promise<Respons
     if (!pagina) return naoAchou();
     const modelo = modeloPronto(pagina.modelo)?.modelo;
     if (!modelo) return recusa("O modelo desta página não está mais disponível.", 409);
+    const temTexto = camposDoModelo(modelo).some((c) => c.tipo === "rico");
+    if (!temTexto && Buffer.byteLength(bruto) > CORPO_MAX) return recusa("Pedido grande demais.", 413);
     const lido = esquemaDoModelo(modelo).safeParse(rascunho);
     if (!lido.success) {
       const problema = lido.error.issues[0];

@@ -66,7 +66,8 @@ const publicado = (conteudo: Record<string, unknown>) => ({ conteudo, escondidas
 
 test("o blog: só artigo no ar desta loja, em páginas, mais novo primeiro; a moldura é a página do blog", async () => {
   const artigo = (path: string, data: string) => ({
-    path, published: publicado({ titulo: path, texto: "r", data, corpo: [] }), published_at: "2026-10-01T00:00:00Z", seo: {},
+    path, titulo: path, texto: "r", data, categoria: null, autor: null, capa: null, versao_do_modelo: 1,
+    published_at: "2026-10-03T00:00:00Z", seo: { minutos: 7 },
   });
   tabelas = {
     "GET /rest/v1/site_pages": (c: Chamada) => {
@@ -80,6 +81,15 @@ test("o blog: só artigo no ar desta loja, em páginas, mais novo primeiro; a mo
   const blog = await fonteDoSite.blog(A);
   assert.equal(blog.artigos.length, 1001);
   assert.equal(blog.artigos[0].caminho, "/blog/novo");
+  assert.deepEqual([blog.artigos[0].titulo, blog.artigos[0].minutos], ["/blog/novo", 7]);
+  // A lista nunca traz o texto dos artigos: só os campos do resumo, por caminho do JSON.
+  const daLista = chamadas.filter((c) => c.url.searchParams.get("model") === "eq.artigo");
+  assert.equal(daLista.length, 2);
+  for (const c of daLista) {
+    const select = c.url.searchParams.get("select")!.split(",");
+    assert.ok(select.includes("titulo:published->conteudo->titulo"), String(select));
+    assert.ok(!select.includes("published") && !select.some((s) => /corpo|topicos|->conteudo$/.test(s)), String(select));
+  }
   assert.equal(blog.moldura?.conteudo.selo, "Blog");
   daLoja();
   for (const c of chamadas.filter((x) => x.url.pathname.endsWith("site_pages"))) {

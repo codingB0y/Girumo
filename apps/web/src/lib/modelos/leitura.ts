@@ -100,8 +100,8 @@ export const fonteDoSite: FonteDoSite = {
       return pronto && conteudoNaVersao(pronto, p.conteudo, p.versaoDoModelo);
     };
     const artigos = lidos.flatMap((a) => {
-      const conteudo = naVersao("artigo", a.publicada);
-      return conteudo ? [{ ...a, publicada: { ...a.publicada, conteudo } }] : [];
+      const campos = naVersao("artigo", { conteudo: a.campos, versaoDoModelo: a.versaoDoModelo });
+      return campos ? [{ ...a, campos }] : [];
     });
     const conteudo = pagina && naVersao("blog", pagina);
     return { artigos: resumirArtigos(artigos), moldura: conteudo ? { conteudo, escondidas: pagina.escondidas } : null };

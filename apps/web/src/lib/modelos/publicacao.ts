@@ -14,7 +14,7 @@ import { situacaoDosProdutos } from "@/lib/stores/store-products";
 import { getChatEnabled } from "@/lib/stores/tenant-settings";
 
 import { avisosDaPublicacao } from "./avisos";
-import { ehCaminhoDeRascunho, slugDoTitulo } from "./blog/artigos";
+import { ehCaminhoDeRascunho, minutosDoArtigo, slugDoTitulo } from "./blog/artigos";
 import { invalidarPaginaDoSite } from "./cache";
 import { conteudoSeguro, skusDoModelo } from "./campos";
 import { trocarLoja } from "./contexto";
@@ -102,25 +102,39 @@ async function conferir(tenantId: string, pagina: PaginaDoEditor) {
 const TENTATIVAS = 20;
 
 /**
- * Antes do primeiro publicar de um artigo: grava o dia em que ele foi ao ar (uma vez só) e, se o endereço ainda é o
- * de rascunho, troca pelo do título. A página nunca esteve no ar, então não há o que redirecionar. null = `rev` velho.
+ * O que um artigo grava em `seo` a cada publicação: os minutos de leitura (a lista do blog não lê o texto) e, enquanto
+ * ele nunca foi ao ar, o dia. Uma publicação que não terminou não congela a data.
  */
-async function estrearArtigo(tenantId: string, pagina: PaginaDoEditor, rev: number): Promise<{ rev: number; caminho: string } | null> {
-  const busca = typeof pagina.busca.publicado_em === "string" ? null : { ...pagina.busca, publicado_em: new Date().toISOString() };
+function buscaDoArtigo(pagina: PaginaDoEditor): PaginaDoEditor["busca"] {
+  const pronto = modeloPronto(pagina.modelo)!;
+  const trazido = conteudoNaVersao(pronto, pagina.rascunho, pagina.versaoDoModelo) ?? pagina.rascunho;
+  return {
+    ...pagina.busca,
+    minutos: minutosDoArtigo(conteudoSeguro(pronto.modelo, trazido), pagina.escondidas),
+    ...(pagina.versao === null ? { publicado_em: new Date().toISOString() } : {}),
+  };
+}
+
+/**
+ * Antes do primeiro publicar de um artigo: grava `busca` e, se o endereço ainda é o de rascunho, troca pelo do título.
+ * A página nunca esteve no ar, então não há o que redirecionar. null = `rev` velho.
+ */
+async function estrearArtigo(
+  tenantId: string, pagina: PaginaDoEditor, rev: number, busca: PaginaDoEditor["busca"],
+): Promise<{ rev: number; caminho: string } | null> {
   const titulo = pagina.rascunho.titulo;
   const marca = lerMarca((await ajustesDoSite(tenantId))?.marca);
   const slug = ehCaminhoDeRascunho(pagina.caminho) && typeof titulo === "string" ? slugDoTitulo(trocarLoja(titulo, marca)) : "";
-  const usados = slug ? new Set((await listarPaginas(tenantId)).map((p) => p.caminho)) : new Set<string>();
+  // Endereço antigo que redireciona também está tomado: o artigo novo o roubaria.
+  const usados = new Set(slug
+    ? [...(await listarPaginas(tenantId)).map((p) => p.caminho), ...Object.keys(await listarRedirecionamentos(tenantId))]
+    : []);
 
   for (let n = 1, tentativas = 0; tentativas < TENTATIVAS; n++) {
     const caminho = !slug ? pagina.caminho : `/blog/${slug}${n === 1 ? "" : `-${n}`}`;
     if (slug && usados.has(caminho)) continue;
     tentativas++;
-    if (!busca && caminho === pagina.caminho) return { rev, caminho };
-    const salvo = await salvarPagina(tenantId, pagina.id, rev, {
-      ...(busca ? { busca } : {}),
-      ...(caminho === pagina.caminho ? {} : { caminho }),
-    });
+    const salvo = await salvarPagina(tenantId, pagina.id, rev, { busca, ...(caminho === pagina.caminho ? {} : { caminho }) });
     if (salvo.ok) return { rev: salvo.rev, caminho };
     if (salvo.motivo === "rev") return null;
     // Tomado por outra aba no meio do caminho: tenta o próximo.
@@ -159,10 +173,17 @@ export async function publicarAPagina(o: {
     if (!salvo.ok) return conflito();
     rev = salvo.rev;
   }
-  if (pagina.modelo === "artigo" && pagina.versao === null) {
-    const estreia = await estrearArtigo(tenantId, pagina, rev);
-    if (!estreia) return conflito();
-    ({ rev, caminho } = estreia);
+  if (pagina.modelo === "artigo") {
+    const busca = buscaDoArtigo(pagina);
+    if (pagina.versao === null) {
+      const estreia = await estrearArtigo(tenantId, pagina, rev, busca);
+      if (!estreia) return conflito();
+      ({ rev, caminho } = estreia);
+    } else if (busca.minutos !== pagina.busca.minutos) {
+      const salvo = await salvarPagina(tenantId, id, rev, { busca });
+      if (!salvo.ok) return conflito();
+      rev = salvo.rev;
+    }
   }
 
   const publicada = pagina.versao === null ? null : await publicadaDaPagina(tenantId, id);

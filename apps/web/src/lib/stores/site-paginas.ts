@@ -226,23 +226,36 @@ export async function paginaNoAr(tenantId: string, caminho: string): Promise<Pag
   };
 }
 
+/** Os campos do cartão do artigo: o texto dele nunca é lido para montar a lista. */
+const CAMPOS_DO_RESUMO = ["titulo", "texto", "categoria", "autor", "data", "capa"] as const;
+const COLUNAS_DO_RESUMO = [
+  "path", "published_at", "seo", "versao_do_modelo:published->versao_do_modelo",
+  ...CAMPOS_DO_RESUMO.map((c) => `${c}:published->conteudo->${c}`),
+].join(", ");
+
 /** Os artigos no ar da loja, para a lista do blog e o "continue lendo". */
 export async function artigosNoAr(
   tenantId: string,
-): Promise<{ caminho: string; publicada: FotoPublicada; publicadaEm: string | null; busca: Conteudo }[]> {
-  const artigos: { caminho: string; publicada: FotoPublicada; publicadaEm: string | null; busca: Conteudo }[] = [];
+): Promise<{ caminho: string; campos: Conteudo; versaoDoModelo: number; publicadaEm: string | null; busca: Conteudo }[]> {
+  const artigos: { caminho: string; campos: Conteudo; versaoDoModelo: number; publicadaEm: string | null; busca: Conteudo }[] = [];
   for (let de = 0; ; de += POR_LEITURA) {
     const { data, error } = await getSupabaseAdmin()
       .from(PAGINAS)
-      .select("path, published, published_at, seo")
+      .select(COLUNAS_DO_RESUMO)
       .eq("tenant_id", tenantId)
       .eq("model", "artigo")
       .eq("status", "no_ar")
       .order("path")
       .range(de, de + POR_LEITURA - 1);
     if (error) throw new Error(error.message);
-    const linhas = (data ?? []) as { path: string; published: LinhaDaFoto; published_at: string | null; seo: Conteudo }[];
-    artigos.push(...linhas.map((l) => ({ caminho: l.path, publicada: paraFoto(l.published), publicadaEm: l.published_at, busca: l.seo })));
+    const linhas = (data ?? []) as unknown as ({ path: string; published_at: string | null; seo: Conteudo; versao_do_modelo: number } & Conteudo)[];
+    artigos.push(...linhas.map((l) => ({
+      caminho: l.path,
+      campos: Object.fromEntries(CAMPOS_DO_RESUMO.map((c) => [c, l[c]])),
+      versaoDoModelo: l.versao_do_modelo,
+      publicadaEm: l.published_at,
+      busca: l.seo,
+    })));
     if (linhas.length < POR_LEITURA) return artigos;
   }
 }

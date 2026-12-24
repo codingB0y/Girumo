@@ -4,9 +4,8 @@ import { escapeHtml } from "@/lib/campaigns/entry-page";
 
 import { valorDe } from "../campos";
 import { ancora, imagemDaFoto, itens, parte, textoCru } from "../partes";
-import { minutosDeLeitura } from "../rico/blocos";
 import type { BlocoRico, ContextoDaPagina, Modelo } from "../tipos";
-import { continuarLendo, palavrasDoArtigo } from "./artigos";
+import { continuarLendo, minutosDoArtigo, palavrasDoArtigo } from "./artigos";
 import { blocosDoArtigo, marcado, type EntradaDoIndice } from "./blocos";
 import { PARTES_DO_ARTIGO } from "./campos-artigo";
 import { CSS } from "./css";
@@ -22,8 +21,7 @@ const t = (c: ContextoDaPagina, campo: string) => escapeHtml(cru(c, campo));
 
 const quemEscreveu = (c: ContextoDaPagina) => cru(c, "autor") || textoCru(c.moldura.conteudo, "autor_nome") || nomeDaLoja(c.moldura);
 
-const palavras = (c: ContextoDaPagina) =>
-  palavrasDoArtigo(c.escondidas.includes("resumo") ? { ...c.conteudo, topicos: [] } : c.conteudo);
+const minutos = (c: ContextoDaPagina) => minutosDoArtigo(c.conteudo, c.escondidas);
 
 /** "Início" e "Blog": o nome fica, o link só com a página no ar. */
 const passo = (c: ContextoDaPagina, caminho: string, nome: string) =>
@@ -34,7 +32,7 @@ function cabecalho(c: ContextoDaPagina): string {
   const sub = t(c, "sub") || t(c, "texto");
   const capa = imagemDaFoto(c.foto("capa"), { sizes: "(min-width:900px) 46vw, 100vw", carregamento: "prioridade", largura: 1200, altura: 900 });
   const trilha = `<nav class="trilha" aria-label="Você está em"><ol><li>${passo(c, "/", "Início")}</li><li>${passo(c, "/blog", "Blog")}</li><li aria-current="page">${titulo}</li></ol></nav>`;
-  const linha = linhaDoArtigo(c.moldura, { autor: cru(c, "autor"), publicadoEm: c.datas?.publicadoEm ?? null, minutos: minutosDeLeitura(palavras(c)) });
+  const linha = linhaDoArtigo(c.moldura, { autor: cru(c, "autor"), publicadoEm: c.datas?.publicadoEm ?? null, minutos: minutos(c) });
   return parte(c, "cabecalho", { tag: "header", classe: "p-hero" },
     `<div class="in"><div>${trilha}${t(c, "categoria") ? `<span class="cat">${t(c, "categoria")}</span>` : ""}<h1>${titulo}</h1>` +
     `${sub ? `<p class="sub">${sub}</p>` : ""}${linha}</div>${capa ? `<div class="moldura capa">${capa}</div>` : ""}</div>`);
@@ -77,7 +75,7 @@ function corpo(c: ContextoDaPagina): string {
   const m = c.moldura;
   const v = valorDe(c.conteudo, "corpo");
   const texto = blocosDoArtigo(c, Array.isArray(v) ? (v as BlocoRico[]) : []);
-  const nota = t(c, "nota");
+  const nota = t(c, "nota").replace(/\r?\n/g, "<br>");
   const artigo = parte(c, "texto", { tag: "div", classe: "artigo" },
     `${resumo(c)}\n${texto.html}${nota ? `<p class="nota-preco">${nota}</p>` : ""}${compartilhar(c)}${daMoldura(c, autor(m))}`);
   return (
@@ -91,12 +89,16 @@ function dadosDaBusca(c: ContextoDaPagina): object[] {
   const titulo = cru(c, "titulo").trim();
   if (!titulo) return [];
   const absoluto = (src: string | null | undefined) => (src && c.url ? new URL(src, c.url).href : null);
-  const inicio = c.url ? new URL(c.endereco(c.noAr("/") ?? "/"), c.url).href : null;
+  /** Página fora do ar entra na trilha só com o nome. */
+  const noIndice = (caminho: string) => {
+    const no = c.url ? c.noAr(caminho) : null;
+    return no === null ? null : new URL(c.endereco(no), c.url!).href;
+  };
   const loja = nomeDaLoja(c.moldura);
   const autorNome = quemEscreveu(c);
   const logo = absoluto(c.marca.logo ? urlDaImagem(c.marca.logo, 384) : null);
   const imagem = absoluto(c.foto("capa")?.src);
-  const n = palavras(c);
+  const n = palavrasDoArtigo(c.conteudo, c.escondidas);
   const post = {
     "@context": ESQUEMA,
     "@type": "BlogPosting",
@@ -109,10 +111,9 @@ function dadosDaBusca(c: ContextoDaPagina): object[] {
     publisher: { "@type": "Organization", name: loja, ...(logo ? { logo: { "@type": "ImageObject", url: logo } } : {}) },
     ...(cru(c, "categoria") ? { articleSection: cru(c, "categoria") } : {}),
     wordCount: n,
-    timeRequired: `PT${minutosDeLeitura(n)}M`,
+    timeRequired: `PT${minutos(c)}M`,
   };
-  const blog = c.url ? new URL(c.endereco(c.noAr("/blog") ?? "/blog"), c.url).href : null;
-  const passos = [["Início", inicio], ["Blog", blog], [titulo, null]] as const;
+  const passos = [["Início", noIndice("/")], ["Blog", noIndice("/blog")], [titulo, null]] as const;
   return [post, {
     "@context": ESQUEMA,
     "@type": "BreadcrumbList",

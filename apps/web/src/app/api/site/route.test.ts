@@ -1,7 +1,10 @@
 // apps/web/src/app/api/site/route.test.ts
 import assert from "node:assert/strict";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
+import type { WorkStore } from "next/dist/server/app-render/work-async-storage.external";
+
 import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, test } from "node:test";
 
@@ -206,6 +209,7 @@ before(async () => {
   process.env.SUPABASE_SERVICE_ROLE_KEY = "chave-do-postgrest-falso";
   process.env.SUPABASE_ANON_KEY = "chave-anon-falsa";
   process.env.HUBFLOW_USE_SUPABASE = "1";
+  (globalThis as { AsyncLocalStorage?: unknown }).AsyncLocalStorage = AsyncLocalStorage;
   ({ GET: listar } = await import("./route"));
   ({ POST: criar } = await import("./paginas/route"));
   ({ GET: abrir, PATCH: salvar, DELETE: apagar } = await import("./paginas/[id]/route"));
@@ -435,7 +439,10 @@ test("salvar: envelope torto é 400", async () => {
 });
 
 test("salvar: corpo acima de 200 KB é 413 sem gravar", async () => {
+  const inteiro = registro["grupo-vip"];
+  registro["grupo-vip"] = { modelo: { ...modeloDeTeste, partes: modeloDeTeste.partes.map((p) => ({ ...p, campos: p.campos.filter((c) => c.tipo !== "rico") })) } };
   const r = await PATCHPagina(bom({ rascunho: { titulo: "é".repeat(110_000) } }));
+  registro["grupo-vip"] = inteiro;
   assert.equal(r.status, 413);
   assert.deepEqual(escritas(), []);
 });
@@ -530,7 +537,11 @@ test("GET de um artigo traz o blog no ar e os artigos desta loja; as outras pág
     pagina(OUTRA, randomUUID(), "/blog/alheio", { model: "artigo", ...noAr({ titulo: "Alheio" }) }),
     pagina(LOJA, DA_OUTRA, "/blog/um", { model: "artigo", published_at: AGORA, ...noAr({ titulo: "Artigo um" }) }),
   );
-  const corpo = (await (await GETPagina(DA_OUTRA)).json()) as RespostaDoEditor;
+  // O GET lê o blog pelo cache do Next, que só existe dentro de uma request: aqui, um cache que nunca acha.
+  const { workAsyncStorage } = await import("next/dist/server/app-render/work-async-storage.external");
+  const semCache = { generateSimpleCacheKey: async (k: string) => k, generateCacheKey: async (k: string) => k, get: async () => null, set: async () => {} };
+  const escopo = { route: "/api/site", incrementalCache: semCache } as unknown as WorkStore;
+  const corpo = (await (await workAsyncStorage.run(escopo, () => GETPagina(DA_OUTRA))).json()) as RespostaDoEditor;
   assert.equal(corpo.blog?.moldura?.conteudo.titulo, "Blog da loja");
   assert.deepEqual(corpo.blog?.artigos.map((a) => a.caminho), ["/blog/um"]);
   soDaLoja();

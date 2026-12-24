@@ -1076,3 +1076,47 @@ test("artigo: voltar uma versão", async () => {
   assert.equal((daPagina(id).published as { conteudo: Linha }).conteudo.titulo, DO_ARTIGO.titulo);
   assert.equal(daPagina(id).path, "/blog/como-escolher-o-tamanho");
 });
+
+test("artigo: o endereço antigo de outro artigo também conta como usado", async () => {
+  banco.site_redirects.push({ tenant_id: LOJA, from_path: "/blog/como-escolher-o-tamanho", to_path: "/blog/outro" });
+  const id = rascunhoDeArtigo();
+  assert.equal((await publicarArtigo(id)).caminho, "/blog/como-escolher-o-tamanho-2");
+  assert.equal(banco.site_redirects.length, 1);
+});
+
+test("artigo: publicar que não foi até o fim não congela a data", async () => {
+  const id = rascunhoDeArtigo();
+  daPagina(id).seo = { publicado_em: "2020-01-01T00:00:00.000Z" };
+  await publicarArtigo(id);
+  assert.notEqual(seo(id).publicado_em, "2020-01-01T00:00:00.000Z");
+});
+
+test("artigo: os minutos de leitura são gravados a cada publicação, também ao voltar versão", async () => {
+  const texto = (n: number) => ({ ...DO_ARTIGO, corpo: [{ tipo: "paragrafo", texto: "palavra ".repeat(n).trim() }] });
+  const id = rascunhoDeArtigo("/blog/novo-artigo", texto(500));
+  await publicarArtigo(id);
+  assert.equal(seo(id).minutos, 3);
+  const dia = seo(id).publicado_em;
+  daPagina(id).draft = texto(100);
+  await publicarArtigo(id);
+  assert.deepEqual([seo(id).minutos, seo(id).publicado_em], [1, dia]);
+  assert.equal((await POSTRestaurar("1", rev(id), id)).status, 200);
+  assert.equal(seo(id).minutos, 3);
+  assert.equal((await PUTBusca({}, id)).status, 200);
+  assert.deepEqual([seo(id).minutos, seo(id).publicado_em], [3, dia]);
+});
+
+test("salvar: texto em blocos vai até 1 MB; os outros modelos continuam em 200 KB", async () => {
+  const salvarCom = (id: string, rascunho: unknown) =>
+    noEscopo(() => salvarRota(pedir("PATCH", { rev: rev(id), rascunho, escondidas: [] }), ctx(id)));
+  const blocos = (n: number) => ({ ...DO_ARTIGO, corpo: Array.from({ length: n }, () => ({ tipo: "paragrafo", texto: "a".repeat(5000) })) });
+  const id = rascunhoDeArtigo();
+  assert.equal((await salvarCom(id, blocos(100))).status, 200);
+  assert.equal((await salvarCom(id, blocos(220))).status, 413);
+  const registro = MODELOS_PRONTOS as Record<string, unknown>;
+  const semBlocos = { ...modeloDeTeste, partes: modeloDeTeste.partes.map((p) => ({ ...p, campos: p.campos.filter((c) => c.tipo !== "rico") })) };
+  registro["grupo-vip"] = { modelo: semBlocos };
+  const r = await salvarCom(PAGINA, { ...PRONTO, titulo: "a".repeat(250 * 1024) });
+  registro["grupo-vip"] = { modelo: modeloDeTeste };
+  assert.equal(r.status, 413);
+});

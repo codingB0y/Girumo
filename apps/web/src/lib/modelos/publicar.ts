@@ -4,6 +4,7 @@
  */
 import { caminhoLimpo } from "@/lib/jornada/caminho";
 
+import { dataDoCampo, diaDoCalendario } from "./blog/artigos";
 import { CAMINHO_MAX, caminhoValido, enderecoNoLugar } from "./caminho";
 import { camposDoModelo, escondidasDoModelo, pendencias, valorDe } from "./campos";
 import { trocarLoja } from "./contexto";
@@ -17,7 +18,7 @@ export type Falta = {
   confirmar?: string;
   /** Só em `promessa`: todas as frases que a pessoa está confirmando. */
   frases?: string[];
-  /** Só em `sem_destino`. */
+  /** Em `sem_destino` e na data que não vale. */
   aviso?: string;
 };
 
@@ -77,6 +78,16 @@ export function frasesDaPromessa(c: Conteudo, chave: string): string[] {
   });
 }
 
+/** O campo `data` do artigo, escrito à mão: tem de ser um dia que existe e que já chegou. */
+function problemaNaData(valor: unknown): string | null {
+  if (typeof valor !== "string" || !valor.trim()) return null;
+  const data = dataDoCampo(valor);
+  if (!data) return "Escreva a data como dd/mm/aaaa, por exemplo 05/03/2026, ou deixe em branco.";
+  return diaDoCalendario(data) > diaDoCalendario(new Date().toISOString())
+    ? "Use o dia de hoje ou um que já passou, ou deixe em branco."
+    : null;
+}
+
 /** `pendencias` mais o que aponta para algo que não existe, tudo na ordem da tela. */
 export function faltaParaPublicar(o: Destinos & {
   modelo: Modelo;
@@ -107,7 +118,9 @@ export function faltaParaPublicar(o: Destinos & {
           : semNumero
             ? "Cadastre o WhatsApp da loja."
             : semDestino(campo, valor, o);
+      const data = o.modelo.id === "artigo" && campo.id === "data" ? problemaNaData(valor) : null;
       if (pendente) naOrdem.push(pendente);
+      else if (data) naOrdem.push({ parte, campo: caminho, nome: campo.nome, motivo: "invalido", aviso: data });
       else if (aviso) naOrdem.push({ parte, campo: caminho, nome: campo.nome, motivo: "sem_destino", aviso });
       // As pendências de bloco (`corpo.3`) vêm logo depois do campo.
       if (campo.tipo === "rico" && Array.isArray(valor)) {
