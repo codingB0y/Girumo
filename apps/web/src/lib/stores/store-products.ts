@@ -143,9 +143,10 @@ export async function listarProdutosDaPagina(tenantId: string, skus: readonly st
 
 /** O que a publicação confere de cada SKU escolhido, também do escondido e do que saiu do catálogo. */
 export async function situacaoDosProdutos(tenantId: string, skus: readonly string[]): Promise<ProdutosDosAvisos> {
-  const porSku = await lerPorSkus(tenantId, skus, "sku_id, name, stock, active, showcase, checkout_host, checkout_token");
+  const porSku = await lerPorSkus(tenantId, skus, "sku_id, product_id, name, stock, active, showcase, checkout_host, checkout_token");
   return new Map([...porSku].map(([sku, l]) => [sku, {
     nome: l.name,
+    grupo: String(l.product_id),
     aparece: l.active && lerVitrine(l.showcase).visivel,
     temEstoque: l.stock === null || l.stock > 0,
     temLink: Boolean(l.checkout_host && l.checkout_token),

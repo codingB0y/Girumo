@@ -293,3 +293,15 @@ test("início: o aviso do produto escolhido é o que o cartão faz; esteira e v�
   assert.match(cartoes[1]!, /class="acabou"/);
   assert.match(cartoes[2]!, /href="https:\/\/wa\.me/);
 });
+
+test("um cartão por produto: vários tamanhos sem página de produto vão para a conversa, e o aviso diz", () => {
+  const campo: Campo = { id: "p", nome: "Produtos", tipo: "produtos", min: 0, max: 6, papel: "compra", porProduto: true };
+  const produtos = new Map([["a", P("Kit P", { grupo: "1" })], ["b", P("Kit M", { grupo: "1", temLink: false })]]);
+  const aviso = (o: Partial<DadosDosAvisos>) => avisoDoCampo(campo, ["a", "b"], { ...DADOS, produtos, ...o });
+  assert.equal(aviso({ paginas: [] }), "“Kit P” e “Kit M” são do mesmo produto e a loja não tem página de produto no ar: o botão leva ao WhatsApp da loja.");
+  assert.equal(aviso({ paginas: [], whatsapp: false }),
+    "“Kit P” e “Kit M” são do mesmo produto e a loja não tem página de produto no ar: sem o WhatsApp da loja cadastrado, o botão abre o chat da página ou, sem chat, aparece como “Indisponível”.");
+  assert.equal(aviso({ paginas: emProduto("no_ar") }), null);
+  assert.equal(avisoDoCampo(campo, ["4"], { ...DADOS, whatsapp: false }),
+    "Sem link de pagamento: “Conjunto”. Sem o WhatsApp da loja cadastrado, o botão abre o chat da página ou, sem chat, aparece como “Indisponível”.");
+});

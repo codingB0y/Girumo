@@ -1,3 +1,4 @@
+import { EXEMPLO_DA_GAVETA } from "../loja/gaveta";
 import type { Conteudo } from "../tipos";
 
 /** Texto de partida, neutro: a loja troca pelo dela. `{loja}` vira o nome; `{menor}` e afins saem da tabela de preço. */
@@ -108,4 +109,6 @@ export const EXEMPLO: Conteudo = {
 
   barra_texto: "Atendimento direto",
   barra_botao: "Conversar",
+
+  ...EXEMPLO_DA_GAVETA,
 };

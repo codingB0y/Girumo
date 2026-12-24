@@ -6,6 +6,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { modeloArtigo } from "../src/lib/modelos/blog/artigo";
 import { modeloCatalogo } from "../src/lib/modelos/catalogo";
 import { modeloInicio } from "../src/lib/modelos/inicio";
+import { modeloProduto } from "../src/lib/modelos/produto";
 import { ehBancoDeTeste } from "./banco-de-teste";
 
 /**
@@ -94,6 +95,7 @@ const conteudoDoInicio = () => ({
   chat: CHAT,
   vendidos_produtos: PRODUTOS.map((p) => String(p.sku_id)),
   videos: [{ video: VIDEO, capa: foto(4), titulo: "Os pacotes", legenda: "Do pacote azul, {preco}", produto: ["990001"] }],
+  botao_topo: "Conversar",
   mensagens: [{ foto: foto(5), nome: "Cliente" }],
   onde_video: VIDEO,
   selos: [{ texto: "Resposta humana" }],
@@ -113,10 +115,11 @@ test.beforeAll(async () => {
       .single(),
   );
   if (chat.published_version === null) ok(await banco.rpc("chat_publicar", { p_tenant: loja, p_flow: chat.id, p_roteiro: ROTEIRO, p_por: null }));
+  await publicar(loja, "/produto", "produto", modeloProduto.versao, modeloProduto.exemplo);
   await publicar(loja, "/catalogo", "catalogo", modeloCatalogo.versao, modeloCatalogo.exemplo);
   await publicar(loja, "/blog/um", "artigo", modeloArtigo.versao, { ...modeloArtigo.exemplo, titulo: "Artigo do início", data: "05/03/2026", capa: foto(6) });
   await publicar(loja, "/", "inicio", modeloInicio.versao, conteudoDoInicio());
-  await publicar(lojaB, "/", "inicio", modeloInicio.versao, { ...conteudoDoInicio(), chat: null }, ["videos", "confere", "onde", "perguntas"]);
+  await publicar(lojaB, "/", "inicio", modeloInicio.versao, { ...conteudoDoInicio(), chat: null, botao: "", botao2: "" }, ["videos", "confere", "onde", "perguntas"]);
 });
 
 let erros: string[] = [];
@@ -187,4 +190,32 @@ test("menu no celular: os itens levam à parte certa", async ({ page }) => {
   await page.locator(".cab-menu summary").click();
   await page.locator(".cab-gaveta").getByRole("link", { name: "Endereço" }).click();
   await expect(page.locator("#loja")).toBeInViewport();
+});
+
+test("teclado e toque: o foco do vídeo aparece por dentro e os links miúdos têm 44 px de alvo", async ({ page }) => {
+  await page.goto(PAGINA);
+  const play = page.locator(".videos .play");
+  await play.scrollIntoViewIfNeeded();
+  await page.keyboard.press("Tab");
+  await play.focus();
+  await expect(play).toHaveCSS("outline-offset", "-6px");
+  for (const seletor of [".videos figcaption a", ".vend h4 a"]) {
+    const link = page.locator(seletor).first();
+    await link.evaluate((e) => e.scrollIntoView({ block: "center" }));
+    await expect(page.locator(".rv:has(h4 a), figure.rv").first()).toBeAttached();
+    await page.waitForTimeout(1200);
+    const pegou = await link.evaluate((e) => {
+      const r = e.getClientRects()[0]!;
+      const meio = r.top + r.height / 2;
+      return [-21, 21].map((d) => document.elementFromPoint(r.left + 4, meio + d)?.closest("a") === e);
+    });
+    expect(pegou, seletor).toEqual([true, true]);
+  }
+});
+
+test("chamada sem botão: a barra do celular ainda aparece ao rolar", async ({ page }) => {
+  await page.goto(`/s/${ENDERECO_B}`);
+  await expect(page.locator(".h-hero .ctas")).toHaveCount(0);
+  await page.mouse.wheel(0, 4000);
+  await expect(page.locator(".barra")).not.toHaveClass(/\boff\b/);
 });

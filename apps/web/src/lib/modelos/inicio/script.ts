@@ -13,7 +13,7 @@ ${SCRIPT_DO_MENU}
 
 ${SCRIPT_DO_CHAT}
 
-${scriptDaBarra(".h-hero .ctas")}
+${scriptDaBarra(".h-hero .ctas", ".h-hero h1")}
 
   if ("IntersectionObserver" in window) {
     d.documentElement.classList.add("anima");

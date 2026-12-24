@@ -35,9 +35,9 @@ export const SCRIPT_DO_CHAT = `  // O chat: o carregador da Girumo põe o iframe
     });
   }`;
 
-/** A barra aparece quando o elemento `topo` sai por cima da tela. */
-export const scriptDaBarra = (topo: string): string => `  // A barra do celular aparece quando o botão do topo sai por cima da tela.
-  var barra = document.querySelector(".barra"), topo = document.querySelector("${topo}");
+/** A barra aparece quando o elemento `topo` sai por cima da tela. `reserva`: o que vale se a página não tiver `topo`. */
+export const scriptDaBarra = (topo: string, reserva = ""): string => `  // A barra do celular aparece quando o botão do topo sai por cima da tela.
+  var barra = document.querySelector(".barra"), topo = document.querySelector("${topo}")${reserva && ` || document.querySelector("${reserva}")`};
   if (barra && topo && "IntersectionObserver" in window) {
     new IntersectionObserver(function (es) {
       var fora = es[0].isIntersecting || es[0].boundingClientRect.top >= 0;

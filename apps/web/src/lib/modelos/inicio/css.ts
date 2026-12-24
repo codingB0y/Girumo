@@ -3,7 +3,8 @@
  * relativa). O cabeçalho e a gaveta são os da Loja. No fim, o que o original não tem: os fundos que se alternam quando
  * uma parte some, o chat encaixado e os ajustes para cor da loja.
  */
-import { CSS_DA_GAVETA, CSS_DO_CABECALHO } from "../loja/css";
+import { CSS_DO_CABECALHO } from "../loja/css";
+import { CSS_DA_GAVETA_COMPLETA } from "../loja/gaveta";
 import { CSS_DA_SACOLA } from "../sacola/css";
 
 const FONTE = `@font-face{font-family:"Lexend";font-style:normal;font-weight:100 900;font-display:swap;src:url("/fonts/lexend/lexend-latin-wght-normal.woff2") format("woff2")}`;
@@ -278,6 +279,9 @@ const AJUSTES = `
 .links-2 a{display:inline-flex;align-items:center;min-height:44px;margin:-10px 0}
 .link-mais{min-height:44px;margin:14px 0 -10px}
 .videos figcaption a i{font-style:normal}
+.videos figcaption a,.vend h4 a{position:relative}
+.videos figcaption a::after,.vend h4 a::after{content:"";position:absolute;top:50%;right:0;left:0;height:44px;transform:translateY(-50%)}
+.phone .play:focus-visible{outline-offset:-6px}
 .videos figcaption b{display:block;font-size:16px;font-weight:800;color:var(--marca-principal-no-fundo)}
 .faq p a{display:inline}
 body:has(.barra){padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
@@ -292,4 +296,4 @@ body:has(.barra){padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
 @media (prefers-reduced-motion:reduce){:where(.anima) .rv{opacity:1;transform:none;transition:none}.avisos-trilho,.cab-gaveta,.esteira ul,.faq p,.h-hero *{animation:none}.post-card,.post-card .foto img,.mapa img,.cats a,.btn-compra,.btn-2,.phone .capa{transition:none}.post-card:hover,.cats a:hover,.btn-compra:hover,.btn-2:hover{transform:none}}
 `;
 
-export const CSS = [FONTE, RAIZ, BASE, CSS_DO_CABECALHO, AJUSTES, CSS_DA_SACOLA, CSS_DA_GAVETA].join("");
+export const CSS = [FONTE, RAIZ, BASE, CSS_DO_CABECALHO, AJUSTES, CSS_DA_SACOLA, CSS_DA_GAVETA_COMPLETA].join("");

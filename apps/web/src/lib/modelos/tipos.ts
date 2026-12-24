@@ -38,7 +38,8 @@ export type Campo =
   | (Base & { tipo: "link" })
   | (Base & { tipo: "liga" })
   | (Base & { tipo: "escolha"; opcoes: readonly { valor: string; nome: string }[] })
-  | (Base & { tipo: "produtos"; min: number; max: number; papel?: PapelDosProdutos })
+  /** `porProduto`: a página junta os tamanhos num cartão só, e um cartão tem um botão. */
+  | (Base & { tipo: "produtos"; min: number; max: number; papel?: PapelDosProdutos; porProduto?: true })
   /** Um chat do site da própria loja. */
   | (Base & { tipo: "chat" })
   /** A campanha cujo link leva ao grupo. */
@@ -98,6 +99,8 @@ export type Modelo = {
   blog?: "lista" | "artigo" | "bloco";
   /** Conta as categorias e mostra produtos que a loja não escolheu um a um: a rota lê o catálogo inteiro. */
   catalogoInteiro?: true;
+  /** Os textos da página aceitam marcas: o título e a descrição da busca saem sem elas. */
+  textoComMarcas?: true;
   /** O modelo do blog, que desenha a moldura do artigo. */
   moldura?: Modelo;
   partes: readonly Parte[];

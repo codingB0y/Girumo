@@ -77,7 +77,7 @@ test("loja com tudo: cada parte aparece, o HTML passa na CSP e nenhum fundo se r
   assert.deepEqual(problemasDoHtml(html), []);
   for (const p of modeloInicio.partes) if (p.id !== "gaveta") assert.ok(temParte(html, p.id), p.id);
   assert.deepEqual(fundos(html), ["escuro", "papel", "branco", "papel", "branco", "escuro", "branco", "papel", "branco", "escuro", "branco"]);
-  assert.ok(html.includes('class="gs"'), "gaveta");
+  assert.ok(html.includes('class="gs gs-c"'), "gaveta");
   assert.ok(html.includes("data-girumo-chat-inline"), "chat no bloco");
 });
 
@@ -126,7 +126,7 @@ test("loja sem produto, sem chat, sem endereço e sem artigo: os blocos somem em
     marca: lerMarca({ nome: "Loja Exemplo", whatsapp: "11900000001" }),
   });
   for (const id of ["categorias", "vendidos", "videos", "prova", "onde", "blog"]) assert.ok(!temParte(semNada, id), id);
-  assert.ok(!semNada.includes('class="gs"'));
+  assert.ok(!semNada.includes('class="gs gs-c"'));
   assert.ok(!corpo(semNada).includes("data-girumo-chat-inline"));
   assert.ok(temParte(semNada, "atendimento"), "sem chat o bloco vira WhatsApp");
   assert.match(corpo(semNada), /href="https:\/\/wa\.me\/5511900000001/);
@@ -176,9 +176,8 @@ test("endereço dos Dados da loja e o mapa só num link", () => {
   assert.ok(!/<iframe|maps\.googleapis/.test(html));
 });
 
-test("confiança no Pix: nome e CNPJ dos Dados da loja", () => {
+test("confiança no Pix: CNPJ dos Dados da loja", () => {
   const html = desenhar();
-  assert.match(corpo(html), /Loja Exemplo<\/dd>/);
   assert.match(corpo(html), /00\.000\.000\/0001-91/);
 });
 
@@ -224,4 +223,64 @@ test("prévia: sem vídeo, sem chat de verdade e sem link", () => {
   assert.deepEqual(problemasDoHtml(html), []);
   assert.ok(!html.includes("data-girumo-chat-inline"));
   assert.ok(!html.includes("data-video="));
+});
+
+test("busca: marcas resolvidas ou o texto some; nada de marca no título", () => {
+  const b = buscaPadrao({
+    modelo: modeloInicio, marca, escondidas: [],
+    conteudo: { titulo: "**Forte** na {loja}", titulo_destaque: "desde {menor}", texto: "Veja o [catálogo](/catalogo) da {loja}" },
+  });
+  assert.equal(b.titulo, "Forte na Loja Exemplo");
+  assert.equal(b.descricao, "Veja o catálogo da Loja Exemplo");
+});
+
+const topoDe = (html: string) => /<header class="cab"[\s\S]*?<\/header>/.exec(html)![0];
+
+test("cabeçalho: os botões de conversa abrem o chat publicado, também sem WhatsApp", () => {
+  const semZap = topoDe(desenhar({ marca: lerMarca({ nome: "Loja Exemplo" }) }));
+  assert.match(semZap, /aria-label="Conversar com a loja" class="cab-zap" href="#atendimento" data-girumo-chat-abrir/);
+  assert.match(semZap, /class="cab-zap-largo" href="#atendimento" data-girumo-chat-abrir/);
+  const comZap = topoDe(desenhar());
+  assert.match(comZap, /class="cab-zap" href="https:\/\/wa\.me\/5511900000001\?text=Ol%C3%A1!%20Estou%20no%20site[^"]*" data-girumo-chat-abrir/);
+  const semChat = topoDe(desenhar({ chats: [] }));
+  assert.match(semChat, /aria-label="Conversar pelo WhatsApp" class="cab-zap"/);
+  assert.ok(!semChat.includes("data-girumo-chat"));
+});
+
+test("Pix: o recebedor nunca é o nome fantasia; sem recebedor e sem CNPJ o quadro some", () => {
+  const bloco = (html: string) => /<section[^>]*data-parte="confere"[\s\S]*?<\/section>/.exec(html)?.[0] ?? "";
+  const semNome = bloco(desenhar());
+  assert.ok(!semNome.includes("Quem recebe"));
+  assert.match(semNome, /CNPJ/);
+  assert.match(bloco(desenhar({ conteudo: { ...TUDO, recebedor: "Exemplo Comércio Ltda" } })), /<dd class="ok">Exemplo Comércio Ltda<\/dd>/);
+  assert.match(bloco(desenhar({ conteudo: { ...TUDO, razao_social: "Razão Exemplo Ltda" } })), /<dd class="ok">Razão Exemplo Ltda<\/dd>/);
+  assert.equal(bloco(desenhar({ marca: lerMarca({ nome: "Loja Exemplo" }) })), "");
+  const faltas = faltaParaPublicar({ modelo: modeloInicio, conteudo: TUDO, confirmadas: [], escondidas: [], marca, grupos: {}, chats: [CHAT], caminhos: ["/", "/catalogo"] });
+  assert.ok(faltas.some((f) => f.confirmar === "confere_texto"));
+});
+
+test("cartão nunca fica sem ação: sem página de produto e sem WhatsApp, chat ou o aviso", () => {
+  const produtos = [produto("a1", { produto: "x" }), produto("a2", { produto: "x" })];
+  const sem = { produtos, mapa: { paginas: { "/": "no_ar" as const }, redirecionamentos: {} }, marca: lerMarca({ nome: "Loja Exemplo" }) };
+  const cartao = (o: Opcoes) => /<li class="vend[\s\S]*?<\/li>/.exec(desenhar(o))![0];
+  assert.match(cartao(sem), /class="btn-compra vend-btn zap" href="#atendimento" data-girumo-chat-abrir/);
+  assert.match(cartao({ ...sem, chats: [] }), /<p class="acabou">Indisponível<\/p>/);
+});
+
+test("atendimento escondido sem WhatsApp: publicar trava, porque os outros botões sumiriam", () => {
+  const faltas = (marcaDaLoja: typeof marca, escondidas: string[]) =>
+    faltaParaPublicar({ modelo: modeloInicio, conteudo: TUDO, confirmadas: [], escondidas, marca: marcaDaLoja, grupos: {}, chats: [CHAT], caminhos: ["/", "/catalogo"] })
+      .filter((f) => f.motivo === "sem_destino").map((f) => f.campo);
+  assert.deepEqual(faltas(lerMarca({ nome: "Loja Exemplo" }), ["atendimento"]), ["chat"]);
+  assert.deepEqual(faltas(lerMarca({ nome: "Loja Exemplo" }), []), []);
+  assert.deepEqual(faltas(marca, ["atendimento"]), []);
+});
+
+test("aria-labelledby só quando o título existe", () => {
+  const html = desenhar({ conteudo: { ...TUDO, categorias_titulo: "", vendidos_titulo: "", videos_titulo: "", onde_titulo: "" } });
+  for (const [, id] of corpo(html).matchAll(/aria-labelledby="([^"]+)"/g)) assert.ok(html.includes(` id="${id}"`), id);
+});
+
+test("a gaveta é a das contas", () => {
+  assert.match(desenhar(), /<dialog class="gs gs-c"/);
 });

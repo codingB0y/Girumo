@@ -315,22 +315,23 @@ export const FILHOS: Readonly<Record<NonNullable<Modelo["filhos"]>, Filhos>> = {
 async function lerDoConteudo({ loja, modelo, conteudo, deps }: PedidoDeLeitura): Promise<Lido> {
   const nada = { produtos: [], itens: [] };
   const skus = skusDoModelo(modelo, conteudoSeguro(modelo, conteudo), { semDados: true });
-  const catalogo = modelo.catalogoInteiro
-    ? await deps.catalogo(loja.tenantId).then((c) => c.produtos, () => {
-        console.error("[site] catálogo da página não lido");
-        return [];
-      })
-    : [];
-  if (!skus.length) return { ...nada, produtos: catalogo };
-  return Promise.all([deps.produtos(loja.tenantId, skus), deps.itens(loja.tenantId, skus)])
-    .then(([produtos, itens]) => {
-      // O escolhido vem da leitura direta; o resto do catálogo entra sem repetir.
-      const lidos = new Set(produtos.map((p) => p.sku));
-      return { produtos: [...produtos, ...catalogo.filter((p) => !lidos.has(p.sku))], itens };
-    }, () => {
-      console.error("[site] produtos da página não lidos");
-      return nada;
-    });
+  if (!skus.length && !modelo.catalogoInteiro) return nada;
+  const falhou = (oQue: string) => () => {
+    console.error(`[site] ${oQue} da página não lidos`);
+    return null;
+  };
+  const [catalogo, produtos, itens] = await Promise.all([
+    modelo.catalogoInteiro ? deps.catalogo(loja.tenantId).then((c) => c.produtos, falhou("catálogo")) : null,
+    skus.length ? deps.produtos(loja.tenantId, skus).catch(falhou("produtos")) : null,
+    skus.length ? deps.itens(loja.tenantId, skus).catch(falhou("itens")) : null,
+  ]);
+  // Sem um dos dois, o escolhido não se vende: fica o que o catálogo já trouxe.
+  if (!produtos || !itens) return { ...nada, produtos: catalogo ?? [] };
+  // A ordem é a do catálogo (a da prévia); o escolhido entra no lugar dele com o que a leitura direta trouxe.
+  const frescos = new Map(produtos.map((p) => [p.sku, p]));
+  const noCatalogo = new Set((catalogo ?? []).map((p) => p.sku));
+  const juntos = catalogo ? [...catalogo.map((p) => frescos.get(p.sku) ?? p), ...produtos.filter((p) => !noCatalogo.has(p.sku))] : produtos;
+  return { produtos: juntos, itens };
 }
 
 /** O título, a descrição e a imagem são do produto: os da página valeriam para todos. */

@@ -18,8 +18,8 @@ export function chatDaPagina(c: ContextoDaPagina): { id: string; src: string } |
  * O botão de falar com a loja. Sempre um `<a>` de WhatsApp (a etiqueta põe o código no toque); com o chat no ar, o
  * carregador segura o clique e abre o chat com o assunto. Sem os dois, some. `produto` = o que a pessoa quer saber.
  */
-export function botao(c: ContextoDaPagina, o: { classe: string; produto?: string }, html: string): string {
-  const mensagem = [textoCru(c.conteudo, "mensagem"), o.produto ? textoCru(c.conteudo, "mensagem_produto").replace("{produto}", () => o.produto!) : ""]
+export function botao(c: ContextoDaPagina, o: { classe: string; produto?: string; mensagem?: string }, html: string): string {
+  const mensagem = o.mensagem ?? [textoCru(c.conteudo, "mensagem"), o.produto ? textoCru(c.conteudo, "mensagem_produto").replace("{produto}", () => o.produto!) : ""]
     .filter(Boolean)
     .join(" ");
   if (c.modo === "previa") return `<a class="${o.classe}">${html}</a>`;

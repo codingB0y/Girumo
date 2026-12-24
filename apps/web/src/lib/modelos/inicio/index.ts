@@ -21,7 +21,8 @@ import {
   ancora, destinoDoLink, imagemDaFoto, imagemDoProduto, itens, ligado, linkDoCartao, parte, produtosDoCampo, texto, textoCru,
 } from "../partes";
 import { escaparMarcas, marcasEmHtml, textoPuro } from "../rico/marcas";
-import { comprar, gavetaDaSacola } from "../sacola/marcacao";
+import { gavetaCompleta, PARTE_DA_GAVETA, SCRIPT_DA_GAVETA } from "../loja/gaveta";
+import { comprar } from "../sacola/marcacao";
 import { precoDeVenda } from "../sacola/conferir";
 import { SCRIPT_DA_SACOLA } from "../sacola/script.gerado";
 import type { Campo, ContextoDaPagina, ItemDeLista, Modelo, ProdutoNaPagina, ValorDeLink } from "../tipos";
@@ -121,7 +122,12 @@ function botaoDoProduto(c: ContextoDaPagina, p: Cartao, skus: readonly ProdutoNa
   if (!p.temEstoque) return acabou(c);
   const rotulo = `${texto(c.conteudo, "botao_comprar")} ${SETA}`;
   const classe = "btn-compra vend-btn";
-  const comZap = () => pedir(c, skus.find((s) => s.temEstoque) ?? skus[0]!, p.nome).replace('class="btn zap"', `class="${classe} zap"`);
+  // Sem pagamento: WhatsApp; sem número, o chat; sem os dois, o aviso. Cartão nenhum fica sem resposta.
+  const comZap = () =>
+    pedir(c, skus.find((s) => s.temEstoque) ?? skus[0]!, p.nome).replace('class="btn zap"', `class="${classe} zap"`) ||
+    (chatDaPagina(c)
+      ? botao(c, { classe: `${classe} zap`, produto: p.nome }, `${ZAP}<span>${texto(c.conteudo, "botao_zap") || "Falar com a loja"}</span>`)
+      : '<p class="acabou">Indisponível</p>');
   if (skus.length > 1) return linkDoCartao(c, p.slug, { classe }, rotulo) || comZap();
   return comprar(c, skus[0]!.sku, { classe }, rotulo) || comZap();
 }
@@ -167,6 +173,10 @@ function categorias(c: ContextoDaPagina, cartoes: readonly Cartao[]): string {
     .join("");
   return links ? `<nav class="cats" aria-label="Categorias">${links}</nav>` : "";
 }
+
+/** `aria-labelledby` só quando o título foi escrito. */
+const rotular = (html: string, id: string) =>
+  html.includes(` id="${id}"`) ? html.replace("<section", () => `<section aria-labelledby="${id}"`) : html;
 
 /* Seções */
 
@@ -261,9 +271,10 @@ function prova(c: ContextoDaPagina, trocas: Trocas): string {
   return `<div class="in">${cabeca(c, "prova", trocas, "prova-t")}<div class="provas">${mensagens}</div></div>`;
 }
 
-/** O que dá para conferir antes de pagar: nome e CNPJ saem dos Dados da loja. */
+/** O que dá para conferir antes de pagar: o recebedor é o que a loja escreveu; o CNPJ sai dos Dados da loja. */
 function confere(c: ContextoDaPagina, trocas: Trocas): string {
-  const recebedor = textoCru(c.conteudo, "razao_social") || c.marca.nome;
+  // O banco mostra a razão social, nunca o nome fantasia: sem ela escrita, a linha não sai.
+  const recebedor = textoCru(c.conteudo, "recebedor") || textoCru(c.conteudo, "razao_social");
   if (!recebedor && !c.marca.cnpj) return "";
   const linha = (rotulo: string, valor: string, classe = "") =>
     valor ? `<dt>${texto(c.conteudo, rotulo)}</dt><dd${classe}>${escapeHtml(valor)}</dd>` : "";
@@ -405,6 +416,7 @@ export const modeloInicio: Modelo = {
   funil: "catalogo",
   blog: "bloco",
   catalogoInteiro: true,
+  textoComMarcas: true,
   partes: [
     { id: "avisos", nome: "Faixa de avisos", podeEsconder: true, campos: [lista("avisos", "Avisos", 8, [campo("texto", "Aviso", 70, PROMESSA)])] },
     {
@@ -456,7 +468,7 @@ export const modeloInicio: Modelo = {
       id: "vendidos", nome: "Produtos escolhidos", podeEsconder: true,
       campos: [
         campo("vendidos_titulo", "Título", 60),
-        { id: "vendidos_produtos", nome: "Produtos", tipo: "produtos", min: 0, max: VENDIDOS_MAX, opcional: true, papel: "compra" },
+        { id: "vendidos_produtos", nome: "Produtos", tipo: "produtos", min: 0, max: VENDIDOS_MAX, opcional: true, papel: "compra", porProduto: true },
         campo("botao_comprar", "Botão de compra", 24, {}),
         campo("botao_zap", "Botão sem pagamento (WhatsApp)", 30),
         { ...campo("mensagem_compra", "Mensagem sem pagamento", 200), ajuda: "{produto} e {codigo} são trocados pelos do produto." },
@@ -504,7 +516,10 @@ export const modeloInicio: Modelo = {
     {
       id: "confere", nome: "Confiança no Pix", podeEsconder: true,
       campos: [
-        ...cabecalho("confere"),
+        campo("confere_olho", "Linha de cima", 60),
+        campo("confere_titulo", "Título", 90),
+        campo("confere_texto", "Texto", 300, { opcional: true, promessa: true, linhas: 3 }),
+        campo("recebedor", "Quem aparece como recebedor no Pix", 80, PROMESSA),
         campo("recibo_titulo", "Título do quadro", 40),
         campo("rotulo_recebedor", "Nome da linha do recebedor", 30),
         campo("rotulo_cnpj", "Nome da linha do CNPJ", 30),
@@ -581,14 +596,11 @@ export const modeloInicio: Modelo = {
       id: "barra", nome: "Barra do celular", podeEsconder: true,
       campos: [campo("barra_titulo", "Destaque", 40), campo("barra_texto", "Texto", 60), campo("barra_botao", "Texto do botão", 30)],
     },
-    {
-      id: "gaveta", nome: "Sacola",
-      campos: [campo("sacola_titulo", "Título", 30), campo("sacola_nota", "Observação embaixo do total", 200, PROMESSA), campo("sacola_continuar", "Botão de voltar", 30)],
-    },
+    PARTE_DA_GAVETA,
   ],
   exemplo: EXEMPLO,
   css: CSS,
-  script: `${SCRIPT_DA_SACOLA};${SCRIPT}`,
+  script: `${SCRIPT_DA_SACOLA};${SCRIPT_DA_GAVETA};${SCRIPT}`,
   dadosDaBusca(c) {
     const instagram = c.marca.instagram ? [`https://www.instagram.com/${c.marca.instagram}/`] : [];
     const capa = c.foto("foto_capa");
@@ -629,7 +641,7 @@ export const modeloInicio: Modelo = {
     const trechos: Trecho[] = [
       {
         fundo: "papel",
-        html: (f) => (miolo ? `<section id="destaque" class="fundo-${f}" aria-labelledby="destaque-t"><div class="in">${miolo}</div></section>` : ""),
+        html: (f) => (miolo ? rotular(`<section id="destaque" class="fundo-${f}"><div class="in">${miolo}</div></section>`, "destaque-t") : ""),
       },
       { fundo: "branco", html: (f) => secao(c, "videos", `videos-s fundo-${f}`, "videos", "videos-t", videos(c, trocas)) },
       { fundo: "papel", html: (f) => secao(c, "prova", `fundo-${f}`, "clientes", "prova-t", prova(c, trocas)) },
@@ -649,20 +661,24 @@ export const modeloInicio: Modelo = {
     const credito = texto(c.conteudo, "rodape_credito");
     const pe = rodape(c, { endereco: enderecoJunto(c), extra: credito ? `<p class="mapa-credito">${credito}</p>` : "" })
       .replace("<footer", `<footer class="fundo-${fundoDoRodape}"`);
-    const gaveta = vende
-      ? gavetaDaSacola(c, { titulo: textoCru(c.conteudo, "sacola_titulo"), nota: textoCru(c.conteudo, "sacola_nota"), continuar: textoCru(c.conteudo, "sacola_continuar") })
-      : "";
+    const gaveta = vende ? gavetaCompleta(c) : "";
     const pagina =
-      ICONES + avisos(c) + topo(c, ancoras) + '<main id="topo">' + chamada(c, trocas, cartoes, Boolean(miolo)) + secoes.html + "</main>" +
+      ICONES + avisos(c) + cabecalhoDaPagina(c, ancoras) + '<main id="topo">' + chamada(c, trocas, cartoes, Boolean(miolo)) + secoes.html + "</main>" +
       pe + barra(c) + gaveta;
     const cores = [c.marca.cores.principal && "cor-p", c.marca.cores.destaque && "cor-d", (c.marca.cores.fundo || c.marca.cores.texto) && "cor-f"].filter(Boolean).join(" ");
     return cores ? `<div class="pg ${cores}">${pagina}</div>` : pagina;
   },
 };
 
+/** O cabeçalho da Loja, com os botões de conversa abrindo o chat como os outros da página. */
+function cabecalhoDaPagina(c: ContextoDaPagina, ancoras: Ancoras): string {
+  const mensagem = textoCru(c.conteudo, "mensagem_geral");
+  return topo(c, ancoras, (classe, html) => botao(c, { classe, mensagem }, html), chatDaPagina(c) ? "Conversar com a loja" : undefined);
+}
+
 /** Uma seção opcional com título próprio; "" se a parte está escondida ou não tem o que mostrar. */
 function secao(c: ContextoDaPagina, id: string, classe: string, ancoraDaSecao: string, rotuladaPor: string, html: string): string {
   if (!html) return "";
-  return parte(c, id, { tag: "section", classe, id: ancoraDaSecao }, html)
-    .replace("<section", () => `<section aria-labelledby="${rotuladaPor}"`);
+  const secaoHtml = parte(c, id, { tag: "section", classe, id: ancoraDaSecao }, html);
+  return rotular(secaoHtml, rotuladaPor);
 }
