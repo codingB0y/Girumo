@@ -16,7 +16,7 @@ import { AbaFunil, type RelatorioCarregado } from "./aba";
  * Uma consulta à Jornada por vez: só a resposta do último pedido escreve na tela, e a anterior continua desenhada
  * enquanto a nova não chega.
  */
-function useConsulta<T>(url: string | null, valido: (v: unknown) => v is T) {
+export function useConsulta<T>(url: string | null, valido: (v: unknown) => v is T) {
   const [dados, setDados] = useState<{ url: string; corpo: T } | null>(null);
   const [carga, setCarga] = useState<Carga>("carregando");
   const [erro, setErro] = useState<string | null>(null);

@@ -7,9 +7,9 @@ import { z } from "zod";
 import { celulaDoCsv } from "@/lib/chat/planilha";
 import { dividirPorPalavra, NAO_INFORMADA, OUTRAS_PALAVRAS } from "@/lib/jornada/busca/dividir";
 import { custo as reaisComCentavos, contagem as quantos, dinheiro } from "@/lib/resultados/anuncios-tela";
-import { somarDias, type Periodo } from "@/lib/resultados/periodo-anuncios";
+import { periodoDoAtalho, somarDias, type AtalhoDoPeriodo, type Periodo } from "@/lib/resultados/periodo-anuncios";
 
-import { conferir, contagem, numero } from "./relatorio";
+import { conferir, contagem, numero, type ModeloDeCredito } from "./relatorio";
 
 /** Motivos de visita do Google sem palavra (`motivosSemPalavra`). */
 export type SemPalavraPorMotivo = Record<"iphone" | "sem_palavra" | "link_repetido" | "esperando" | "nao_encontrado", number>;
@@ -346,4 +346,32 @@ export function csvDasPalavras(linhas: readonly LinhaDePalavra[], comGasto: bool
     ];
   });
   return `\uFEFF${[titulos, ...corpo].map((l) => l.map(celulaDoCsv).join(";")).join("\r\n")}\r\n`;
+}
+
+/** O endereço dos dados e o da planilha: os mesmos filtros. */
+export const consultaDasPalavras = (atalho: AtalhoDoPeriodo, credito: ModeloDeCredito, agora: Date): string => {
+  const { de, ate } = periodoDoAtalho(atalho, agora);
+  return new URLSearchParams({ de, ate, credito }).toString();
+};
+
+export function ehRespostaDasPalavras(v: unknown): v is RespostaDasPalavras {
+  const r = v as Partial<RespostaDasPalavras> | null;
+  return !!r && Array.isArray(r.linhas) && Array.isArray(r.recomendacoes) && !!r.resumo && !!r.google && !!r.busca
+    && !!r.periodo && !!r.totais && !!r.semPalavra;
+}
+
+const MOTIVOS: [keyof SemPalavraPorMotivo, string][] = [
+  ["iphone", "de iPhone, que o Google não identifica"],
+  ["link_repetido", "de link repetido"],
+  ["esperando", "de hoje ou ontem, que o Google só entrega no dia seguinte"],
+  ["sem_palavra", "de campanha que não compra palavra"],
+  ["nao_encontrado", "que o Google não reconheceu"],
+];
+
+/** A linha discreta do que ficou sem palavra, com a contagem de cada motivo. `null` = nada faltando. */
+export function notaDoQueFalta(s: SemPalavraPorMotivo): string | null {
+  const partes = MOTIVOS.filter(([m]) => s[m] > 0).map(([m, texto]) => `${s[m].toLocaleString("pt-BR")} ${texto}`);
+  const total = MOTIVOS.reduce((soma, [m]) => soma + s[m], 0);
+  if (total === 0) return null;
+  return `${quantos(total, "visita do Google ficou sem palavra", "visitas do Google ficaram sem palavra")}: ${partes.join("; ")}.`;
 }

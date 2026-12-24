@@ -90,12 +90,12 @@ test("o cone diz em texto o que desenha, e o desenho fica fora do leitor de tela
   assert.match(html, /VISAO GERAL/);
 });
 
-test("Funil, Clientes, Anúncios e Rastreamento; só as abas com tela pronta", () => {
+test("Funil, Clientes, Anúncios, Palavras e Rastreamento; só as abas com tela pronta", () => {
   const html = aba();
   const abas = html.match(/<nav aria-label="Seções do Resultados".*?<\/nav>/)![0];
   assert.deepEqual(
     [...abas.matchAll(/>([^<]+)<\/a>/g)].map((m) => m[1]),
-    ["Funil", "Clientes", "Anúncios", "Rastreamento"],
+    ["Funil", "Clientes", "Anúncios", "Palavras", "Rastreamento"],
   );
 });
 
