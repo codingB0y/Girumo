@@ -207,6 +207,7 @@ create table if not exists public.journey_events (
   constraint journey_events_tenant_key unique (tenant_id, event_key),
   constraint journey_events_visit_fk foreign key (tenant_id, visit_id)
     references public.journey_visits (tenant_id, id) on delete cascade,
+  constraint journey_events_chave_tamanho check (char_length(event_key) between 1 and 64),
   constraint journey_events_tipo_valido check (kind in
     ('pagina', 'clique', 'whatsapp', 'produto', 'sacola', 'frete', 'checkout', 'video', 'form_inicio', 'form', 'grupo',
      'chat', 'conversa'))
@@ -629,10 +630,13 @@ as $$
 declare
   c_teto     constant integer := 5;
   c_boas     constant text[] := array['codigo', 'conversa', 'yampi', 'instagram'];
+  -- E-mail que só chegou por estas portas não é prova: qualquer um digita o de outra pessoa. Não conta no teto das
+  -- provas e não junta com quem tem chave forte.
+  c_digitadas constant text[] := array['cadastro', 'formulario', 'chat'];
   -- Data no futuro ganharia de toda prova seguinte.
   v_quando   constant timestamptz := least(coalesce(p_quando, now()), now());
   -- Porta em que a pessoa digita: não junta, não toma, não marca (5).
-  v_digitada constant boolean := coalesce(p_via in ('cadastro', 'formulario', 'chat'), false);
+  v_digitada constant boolean := coalesce(p_via = any (c_digitadas), false);
   v_tipos    text[];
   v_valores  text[];
   v_trava    bigint;
@@ -740,7 +744,8 @@ begin
           select count(*) as n, bool_or(u.livre) as livres
             from (
               select k.kind, k.value, false as livre from public.journey_keys k
-               where k.tenant_id = p_tenant and k.person_id = any (v_fortes) and not k.shared and k.kind in ('telefone', 'email')
+               where k.tenant_id = p_tenant and k.person_id = any (v_fortes) and not k.shared
+                 and (k.kind = 'telefone' or (k.kind = 'email' and k.source <> all (c_digitadas)))
               union all
               select c.tipo, c.valor, true from unnest(v_tipos, v_valores) as c(tipo, valor)
                where c.tipo in ('telefone', 'email') and not exists (
@@ -805,7 +810,8 @@ begin
     if not found then
       if v_chave.tipo not in ('telefone', 'email') or (
         select count(*) from public.journey_keys k
-         where k.tenant_id = p_tenant and k.person_id = v_pessoa and k.kind = v_chave.tipo and not k.shared) < c_teto then
+         where k.tenant_id = p_tenant and k.person_id = v_pessoa and k.kind = v_chave.tipo and not k.shared
+           and (k.kind = 'telefone' or (k.source = any (c_digitadas)) = v_digitada)) < c_teto then
         insert into public.journey_keys (tenant_id, kind, value, person_id, source, first_seen_at, last_seen_at)
         values (p_tenant, v_chave.tipo, v_chave.valor, v_pessoa, p_via, v_quando, v_quando);
       elsif not v_digitada then
@@ -817,25 +823,33 @@ begin
       end if;
     elsif v_outra = v_pessoa then
       update public.journey_keys k
-         set last_seen_at = greatest(k.last_seen_at, v_quando), first_seen_at = least(k.first_seen_at, v_quando)
+         set last_seen_at = greatest(k.last_seen_at, v_quando), first_seen_at = least(k.first_seen_at, v_quando),
+             source = case when k.source = any (c_digitadas) and not v_digitada then p_via else k.source end
        where k.tenant_id = p_tenant and k.kind = v_chave.tipo and k.value = v_chave.valor;
     elsif v_chave.tipo = 'email' and not v_digitada
       and not (select k.shared from public.journey_keys k
                 where k.tenant_id = p_tenant and k.kind = 'email' and k.value = v_chave.valor) then
       if (select count(distinct k.person_id) from public.journey_keys k
-           where k.tenant_id = p_tenant and k.person_id in (v_pessoa, v_outra) and k.kind = 'telefone') = 2 then
+           where k.tenant_id = p_tenant and k.person_id in (v_pessoa, v_outra) and k.kind = 'telefone') = 2
+         -- E-mail só digitado, na pessoa de quem tem chave forte: pode ter sido outra pessoa que digitou.
+         or exists (
+           select 1 from public.journey_keys k
+             join public.journey_keys f on f.tenant_id = p_tenant and f.person_id = v_outra and f.kind <> 'email'
+            where k.tenant_id = p_tenant and k.kind = 'email' and k.value = v_chave.valor and k.source = any (c_digitadas)) then
         update public.journey_keys k set shared = true
          where k.tenant_id = p_tenant and k.kind = 'email' and k.value = v_chave.valor;
       elsif not exists (
         select 1 from public.journey_keys k
-         where k.tenant_id = p_tenant and k.person_id in (v_pessoa, v_outra) and k.kind in ('telefone', 'email') and not k.shared
+         where k.tenant_id = p_tenant and k.person_id in (v_pessoa, v_outra) and not k.shared
+           and (k.kind = 'telefone' or (k.kind = 'email' and k.source <> all (c_digitadas)))
          group by k.kind having count(*) > c_teto) then
         -- Uma das duas não tem telefone: são a mesma. A mais antiga fica.
         select public.journey_merge(p_tenant, o.ids[1], o.ids[2]) into v_pessoa
           from (select array_agg(p.id order by p.first_seen_at, p.created_at, p.id) as ids
                   from public.journey_people p where p.tenant_id = p_tenant and p.id in (v_pessoa, v_outra)) o;
         update public.journey_keys k
-           set last_seen_at = greatest(k.last_seen_at, v_quando), first_seen_at = least(k.first_seen_at, v_quando)
+           set last_seen_at = greatest(k.last_seen_at, v_quando), first_seen_at = least(k.first_seen_at, v_quando),
+               source = case when k.source = any (c_digitadas) then p_via else k.source end
          where k.tenant_id = p_tenant and k.kind = 'email' and k.value = v_chave.valor;
       end if;
     end if;

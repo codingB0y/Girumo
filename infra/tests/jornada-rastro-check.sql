@@ -730,6 +730,27 @@ begin
   v_foto := pg_temp.foto(ta);
   perform pg_temp.espera(b = a and pg_temp.ident(ta, 'yampi', v_c, t0 + h) = a and pg_temp.foto(ta) = v_foto, 'identify: repetir com e-mail sobrando mudou');
 
+  -- E-mail só digitado num formulário aberto não é prova: não junta duas pessoas nem depois, por uma porta forte.
+  a := pg_temp.ident(ta, 'yampi', jsonb_build_array(jsonb_build_object('tipo', 'telefone', 'valor', '1100000501'), pg_temp.prov('yampi', 'x-1')), t0);
+  perform pg_temp.ident(ta, 'formulario', jsonb_build_array(jsonb_build_object('tipo', 'telefone', 'valor', '1100000501'), pg_temp.mail('ab1')), t0);
+  b := pg_temp.ident(ta, 'instagram', jsonb_build_array(pg_temp.prov('instagram', 'x-2')), t0);
+  c := pg_temp.ident(ta, 'yampi', jsonb_build_array(pg_temp.prov('instagram', 'x-2'), pg_temp.mail('ab1')), t0 + h);
+  perform pg_temp.espera(c = b and a <> b and pg_temp.dividida(ta, pg_temp.mail('ab1'))
+    and (select count(*) from public.journey_people where id in (a, b) and merged_into is null) = 2, 'identify: e-mail plantado em formulário juntou duas pessoas');
+  -- Quem só deixou o e-mail e depois comprou com ele é a mesma pessoa; e a prova forte confirma o que foi digitado.
+  a := pg_temp.ident(ta, 'formulario', jsonb_build_array(pg_temp.mail('ab2')), t0);
+  b := pg_temp.ident(ta, 'bling', jsonb_build_array(jsonb_build_object('tipo', 'telefone', 'valor', '1100000502'), pg_temp.mail('ab2')), t0 + h);
+  perform pg_temp.espera(a = b and (select source from public.journey_keys where tenant_id = ta and kind = 'email' and value = pg_temp.mail('ab2') ->> 'valor') = 'bling',
+    'identify: só o e-mail no formulário e depois a compra');
+  -- Cinco e-mails inventados no telefone de alguém não ocupam o lugar da prova forte.
+  for v_n in 1..6 loop
+    a := pg_temp.ident(ta, 'formulario', jsonb_build_array(jsonb_build_object('tipo', 'telefone', 'valor', '1100000503'), pg_temp.mail('ac' || v_n)), t0);
+  end loop;
+  perform pg_temp.espera((select count(*) from public.journey_keys where person_id = a and kind = 'email') = 5, 'identify: e-mails digitados sem teto');
+  b := pg_temp.ident(ta, 'yampi', jsonb_build_array(jsonb_build_object('tipo', 'telefone', 'valor', '1100000503'), pg_temp.prov('yampi', 'x-3'), pg_temp.mail('ad1')), t0 + h);
+  perform pg_temp.espera(b = a and pg_temp.ident(ta, 'yampi', jsonb_build_array(pg_temp.prov('yampi', 'x-3')), t0 + h) = a
+    and pg_temp.dono(ta, pg_temp.mail('ad1')) = a, 'identify: e-mails digitados queimaram a chave de provedor');
+
   -- Teto na junção por e-mail: quatro e-mails sem telefone, com dois de quem tem telefone.
   a := pg_temp.ident(ta, 'yampi', (select jsonb_agg(pg_temp.mail('c' || n)) from generate_series(1, 4) n), t0);
   b := pg_temp.ident(ta, 'bling', jsonb_build_array(jsonb_build_object('tipo', 'telefone', 'valor', '1100000402'), pg_temp.mail('d8'), pg_temp.mail('d9')), t0);
@@ -779,7 +800,7 @@ begin
   foreach v_c in array array['{"at": "2026-01-01T00:00:00+99:00"}'::jsonb, '{"at": "-infinity"}',
       jsonb_build_object('events', jsonb_build_array(pg_temp.ev('ev-nulo', 'form', null))),
       jsonb_build_object('events', jsonb_build_array(pg_temp.ev('ev-inf', 'form', '-infinity'))),
-      jsonb_build_object('events', jsonb_build_array(pg_temp.ev((select string_agg(md5(n::text), '') from generate_series(1, 2000) n), 'form', t0)))] loop
+      jsonb_build_object('events', jsonb_build_array(pg_temp.ev(repeat('k', 65), 'form', t0)))] loop
     begin
       perform public.journey_ingest(ta, pg_temp.corpo('d0d0d', 'd1', t0, v_c));
       v_msg := 'aceito';

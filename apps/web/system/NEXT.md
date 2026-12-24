@@ -579,6 +579,9 @@ branch `feat/google-ads-conectar-tela`.
 - `journey_identify` não cria visitante: chamar `journey_ingest` antes, senão a pessoa fica sem o navegador. Devolve
   nulo quando nenhuma chave serve (só o telefone da loja, só chave `shared`);
 - `journey_merge` (o botão "Unir") não tem o teto de cinco telefones; o teto vale para o que o `journey_identify` junta;
+- e-mail que só chegou por `cadastro`, `formulario` ou `chat` não é prova: não conta no teto e não junta com quem tem
+  telefone ou provedor (vira `shared`). Quando uma porta forte traz o mesmo e-mail da mesma pessoa, passa a valer;
+- a faxina não apaga página nem visitante que respondeu "só medir": o teto de 500 páginas não se libera sozinho (T4);
 - `journey_clean` roda uma por vez: se outra estiver no ar, devolve zeros;
 - erros têm texto fixo, sem dado: `corpo_invalido`, `chave_invalida`, `via_invalida`, `pessoa_nao_encontrada`,
   `prazo_invalido`. `CHECK` direto na tabela traz a linha no erro do Postgres: gravar sempre pela função;
