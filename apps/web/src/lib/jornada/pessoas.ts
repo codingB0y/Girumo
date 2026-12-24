@@ -51,7 +51,7 @@ const pessoaSchema = z.object({
 const paginaSchema = z.object({ pessoas: z.array(pessoaSchema), proxima: texto });
 
 const creditoSchema = z.object({
-  via: z.enum(["visita", "recompra", "grupo", "declarada", "nenhuma"]),
+  via: z.enum(["visita", "recompra", "grupo", "declarada", "nenhuma", "anuncio"]),
   certeza, visitaId: texto, tipo, canal: texto, campanha: texto, conjunto: texto, anuncio: texto, palavra: texto, pagina: texto,
 });
 

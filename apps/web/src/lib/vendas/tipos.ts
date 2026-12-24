@@ -38,4 +38,8 @@ export type VisitaDoCodigo = {
   anuncio: string | null; produtos: string[]; acoes: string[];
 };
 /** GET /api/jornada/codigo/[codigo]. `antes` é a visita anterior à última. */
-export type CodigoAchado = { ultima: VisitaDoCodigo; antes: Pick<VisitaDoCodigo, "quando" | "canal" | "tipo"> | null };
+/** O anúncio de um código fixo (o que abre o WhatsApp direto): não há visita para mostrar. */
+export type AnuncioDoCodigo = { canal: string; campanha: string; nome: string | null };
+export type CodigoAchado =
+  | { ultima: VisitaDoCodigo; antes: Pick<VisitaDoCodigo, "quando" | "canal" | "tipo"> | null }
+  | { anuncio: AnuncioDoCodigo };

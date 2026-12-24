@@ -24,7 +24,7 @@ export type VisitaDoVisitante = {
   landing_host: string | null; landing_path: string | null; products: string[] | null;
   did: string[] | null;
 };
-export type CreditoDaOrigem = { via: string; channel: string | null; ad: string | null; kind: TipoDaEntrada | null };
+export type CreditoDaOrigem = { via: string; channel: string | null; campaign?: string | null; ad: string | null; kind: TipoDaEntrada | null };
 export type EstadoDaOrigem = { declarada: string | null; esquecida: boolean; credito: CreditoDaOrigem | null };
 
 function falha(onde: string, e: { code?: string }): Error {
@@ -69,11 +69,22 @@ export async function linhaDaVenda(tenantId: string, orderId: string): Promise<L
  * Quem marcou a origem. `journey_sale_upsert` ignora os campos declarados, daí o update direto. A declarada também
  * põe a venda de volta na fila do crédito; no código, o upsert já fez isso.
  */
-export async function marcarOrigem(tenantId: string, saleId: string, userId: string, declarada?: OrigemDeclarada): Promise<void> {
+export async function marcarOrigem(
+  tenantId: string,
+  saleId: string,
+  userId: string,
+  declarada?: OrigemDeclarada,
+  /** Ligaram um código de visita à mão: o do anúncio que a linha tinha sai, e a venda volta à fila. */
+  semAnuncio = false,
+): Promise<void> {
   const agora = new Date().toISOString();
   const { error } = await getSupabaseAdmin()
     .from("journey_sales")
-    .update({ declared_by: userId, declared_at: agora, updated_at: agora, ...(declarada && { declared: declarada, credited_at: null }) })
+    .update({
+      declared_by: userId, declared_at: agora, updated_at: agora,
+      ...(declarada && { declared: declarada, credited_at: null }),
+      ...(semAnuncio && { ad_code: null, credited_at: null }),
+    })
     .eq("tenant_id", tenantId)
     .eq("id", saleId)
     .is("forgotten_at", null);
@@ -122,7 +133,7 @@ export async function estadoDaOrigem(tenantId: string, orderIds: readonly string
     if (linhas.length === 0) continue;
     const creditos = await getSupabaseAdmin()
       .from("journey_sale_credits")
-      .select("sale_id, via, channel, ad, kind")
+      .select("sale_id, via, channel, campaign, ad, kind")
       .eq("tenant_id", tenantId)
       .eq("model", "ultimo")
       .in("sale_id", linhas.map((l) => l.id));

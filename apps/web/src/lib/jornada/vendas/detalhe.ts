@@ -4,6 +4,7 @@ import { obterDetalheDoPedido } from "@/lib/bling/api";
 import { ErroBling, type ClienteBling } from "@/lib/bling/cliente";
 import { ParadaDaRodada } from "@/lib/bling/sincronizar-execucao";
 import type { DetalheDoPedido } from "@/lib/bling/tipos";
+import { codigoDoAnuncio } from "@/lib/stores/jornada-anuncios-codigos";
 import { vendasSemDetalhe, type VendaSemDetalhe } from "@/lib/stores/jornada-detalhe";
 import { abrirFonte, fecharFonte } from "@/lib/stores/jornada-fontes";
 import { jornadaLigada } from "@/lib/stores/jornada-sites";
@@ -36,6 +37,7 @@ export type DepsDoDetalhe = {
   abrir: (tenantId: string, fonte: string) => ReturnType<typeof abrirFonte>;
   fechar: (...a: Parameters<typeof fecharFonte>) => Promise<void>;
   visitante: typeof visitantePeloCodigo;
+  anuncio: typeof codigoDoAnuncio;
   gravarVenda: typeof gravarVenda;
 };
 export const DEPS_DO_DETALHE: DepsDoDetalhe = {
@@ -44,6 +46,7 @@ export const DEPS_DO_DETALHE: DepsDoDetalhe = {
   abrir: (tenantId, fonte) => abrirFonte(tenantId, fonte),
   fechar: fecharFonte,
   visitante: visitantePeloCodigo,
+  anuncio: codigoDoAnuncio,
   gravarVenda,
 };
 
@@ -136,21 +139,34 @@ function fimDoDia(em: Date): number {
   return (Math.floor((em.getTime() - FUSO_MS) / DIA_MS) + 1) * DIA_MS + FUSO_MS - 1;
 }
 
-/** O primeiro candidato que é de um visitante desta loja. Código da loja ("AT123") também sai como candidato, e não acha ninguém. */
-async function acharVisitante(tenantId: string, quando: QuandoLer, deps: DepsDoDetalhe, v: VendaSemDetalhe, codigos: string[]): Promise<VendaParaGravar["visitante"]> {
+/**
+ * O primeiro candidato que é de um anúncio e o primeiro que é de um visitante, os dois desta loja. Código da loja
+ * ("AT123") também sai como candidato, e não acha ninguém.
+ */
+async function acharCodigos(tenantId: string, quando: QuandoLer, deps: DepsDoDetalhe, v: VendaSemDetalhe, codigos: string[]): Promise<Pick<VendaParaGravar, "visitante" | "codigoDeAnuncio">> {
   const ate = new Date(Math.min(quando.agora(), fimDoDia(v.em)));
+  let visitante: VendaParaGravar["visitante"] = null;
+  let codigoDeAnuncio: string | null = null;
   for (const codigo of codigos) {
-    const achado = await deps.visitante(tenantId, codigo, ate);
-    if (achado) return { id: achado.visitanteId, via: "codigo" };
+    // Código de anúncio não é de visitante, mesmo que um navegador tenha chave que comece igual (ela vem de fora).
+    if (await deps.anuncio(tenantId, codigo)) codigoDeAnuncio ??= codigo;
+    else if (!visitante) {
+      const achado = await deps.visitante(tenantId, codigo, ate);
+      if (achado) visitante = { id: achado.visitanteId, via: "codigo" };
+    }
+    if (visitante && codigoDeAnuncio) break;
   }
-  return null;
+  return { visitante, codigoDeAnuncio };
 }
 
 async function gravarDetalhe(tenantId: string, quando: QuandoLer, deps: DepsDoDetalhe, v: VendaSemDetalhe, d: DetalheDoPedido, antes: EstadoDoDetalhe): Promise<EstadoDoDetalhe> {
-  const visitante = await acharVisitante(tenantId, quando, deps, v, d.codigos);
+  const achados = await acharCodigos(tenantId, quando, deps, v, d.codigos);
+  const { visitante } = achados;
+  // Venda que já tem código, talvez ligado à mão depois de entrar na fila: a observação não troca o anúncio dela.
+  const codigoDeAnuncio = v.jaTinhaCodigo ? null : achados.codigoDeAnuncio;
   // Contado antes de decidir: o número diferente zera a conta do canal, e ele mesmo já não vai.
   const estado = contar(antes, v.pedido, {
-    temItens: d.itens.length > 0, temObservacao: d.temObservacao, achouVisita: visitante !== null, jaTinhaCodigo: v.jaTinhaCodigo,
+    temItens: d.itens.length > 0, temObservacao: d.temObservacao, achouVisita: visitante !== null || codigoDeAnuncio !== null, jaTinhaCodigo: v.jaTinhaCodigo,
     canal: d.canal, numeroDaLoja: d.numeroDaLoja, numeroDaYampi: v.numeroNoBling === null ? v.numeroNaYampi : null,
   });
   const manda = d.numeroDaLoja !== null && numeroDaLojaServe(estado, d.canal);
@@ -158,6 +174,7 @@ async function gravarDetalhe(tenantId: string, quando: QuandoLer, deps: DepsDoDe
     fonte: { blingOrderId: v.pedido, ...(manda ? { numeroDaLoja: d.numeroDaLoja } : {}) },
     itens: d.itens.length > 0 ? d.itens : null,
     visitante,
+    ...(codigoDeAnuncio ? { codigoDeAnuncio } : {}),
     detalhePendente: false,
   });
   return estado;

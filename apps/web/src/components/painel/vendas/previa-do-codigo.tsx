@@ -6,7 +6,7 @@ import { frasesDasAcoes, mancheteDaVisita, textoDeAntes } from "@/lib/painel/ori
 import { mensagemDeErro, quandoFoi } from "@/lib/painel/vendas";
 import { authenticatedFetch } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
-import type { CodigoAchado } from "@/lib/vendas/tipos";
+import type { AnuncioDoCodigo, CodigoAchado } from "@/lib/vendas/tipos";
 import { ANEL_DE_FOCO, CLASSE_DO_CAMPO, CLASSE_DO_ROTULO } from "./itens-da-venda";
 
 const ESPERA_MS = 400;
@@ -23,7 +23,20 @@ async function buscarCodigo(codigo: string, sinal: AbortSignal): Promise<Leitura
   return { codigo, erro: res.status === 429 ? mensagemDeErro(corpo, FALHA) : FALHA, repetir: true };
 }
 
-function Visita({ achado }: { achado: CodigoAchado }) {
+/** Código fixo do anúncio que abre o WhatsApp: não há visita para mostrar. */
+function Anuncio({ anuncio }: { anuncio: AnuncioDoCodigo }) {
+  return (
+    <div className="flex flex-col gap-1.5 break-words rounded-xl border border-line-200 bg-paper-0 px-4 py-3 text-13 text-slate-600">
+      <p className="text-[14px] font-semibold text-volt-950">
+        Veio do anúncio “{anuncio.nome ?? anuncio.campanha}” ({anuncio.canal})
+      </p>
+      {anuncio.nome && <p>Campanha: {anuncio.campanha}</p>}
+      <p>O anúncio abre o WhatsApp direto, sem passar por página.</p>
+    </div>
+  );
+}
+
+function Visita({ achado }: { achado: Extract<CodigoAchado, { ultima: unknown }> }) {
   const { ultima, antes } = achado;
   const agora = new Date();
   const acoes = frasesDasAcoes(ultima.acoes);
@@ -86,7 +99,7 @@ export function PreviaDoCodigo({ texto }: { texto: string }) {
     <div ref={regiao} tabIndex={-1} role="status" data-testid="previa-do-codigo" className="empty:hidden">
       {torto && <p className="text-13 text-slate-600">O código tem 5 letras e números, como 7K3F2.</p>}
       {codigo && !atual && <p className="text-13 text-slate-600">Procurando o código…</p>}
-      {atual && "achado" in atual && <Visita achado={atual.achado} />}
+      {atual && "achado" in atual && ("anuncio" in atual.achado ? <Anuncio anuncio={atual.achado.anuncio} /> : <Visita achado={atual.achado} />)}
       {atual && "erro" in atual && (
         <div className="flex flex-wrap items-center gap-2">
           <p className="text-13 text-danger-700">{atual.erro}</p>

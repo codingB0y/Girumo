@@ -11,15 +11,20 @@ export type VisitaParaCredito = {
   palavra: string | null; pagina: string | null;
 };
 export type Credito = {
-  via: "visita" | "recompra" | "grupo" | "declarada" | "nenhuma"; certeza: Certeza; visitaId: string | null;
+  via: "visita" | "recompra" | "grupo" | "declarada" | "nenhuma" | "anuncio"; certeza: Certeza; visitaId: string | null;
   tipo: TipoDaEntrada | null; canal: string | null; campanha: string | null; conjunto: string | null;
   anuncio: string | null; anuncioId: string | null; palavra: string | null; pagina: string | null;
 };
 export type Creditos = { ultimo: Credito; primeiro: Credito };
+export type AnuncioDoPedido = {
+  canal: string; campanha: string; conjunto: string | null; anuncio: string | null; anuncioId: string | null;
+};
 export type VendaParaCredito = {
   em: Date; primeiraCompra: boolean; visitas: VisitaParaCredito[];
   entradaNoGrupo: { em: Date; grupo: string } | null;
   declarada: string | null;
+  /** O anúncio do código fixo colado no pedido (anúncio que abre o WhatsApp direto, sem visita). */
+  anuncioDoPedido: AnuncioDoPedido | null;
   /** O crédito já gravado da primeira compra da pessoa. */
   daPrimeira: Creditos | null;
 };
@@ -54,6 +59,10 @@ function daVisita(v: VisitaParaCredito): Credito {
   };
 }
 
+function doAnuncio(a: AnuncioDoPedido): Credito {
+  return { ...SEM_ORIGEM, via: "anuncio", certeza: "confirmada", tipo: "pago", ...a };
+}
+
 /** A que não é direta vence; só havendo direta, ela. `visitas` já na ordem em que se procura. */
 function escolhida(visitas: VisitaParaCredito[]): VisitaParaCredito | undefined {
   return visitas.find((v) => v.tipo !== "direto") ?? visitas[0];
@@ -76,12 +85,21 @@ function semVisita(v: VendaParaCredito, daPrimeira: Credito | undefined): Credit
   return SEM_ORIGEM;
 }
 
-/** `ultimo`: a visita mais nova dentro da janela. `primeiro`: a mais antiga, sem janela. Até o fim do dia do pedido. */
+/**
+ * `ultimo`: a visita mais nova dentro da janela. `primeiro`: a mais antiga, sem janela. Até o fim do dia do pedido.
+ * Com código de anúncio, `ultimo` é o anúncio; `primeiro`, a visita não direta de antes do dia do pedido (a hora da
+ * conversa não se sabe) e, sem ela, o anúncio.
+ */
 export function creditos(v: VendaParaCredito, janelaDias: number): Creditos {
   const dia = comecoDoDia(v.em);
   const ate = v.visitas
     .filter((x) => x.em.getTime() < dia + DIA_MS)
     .sort((a, b) => a.em.getTime() - b.em.getTime() || (a.id < b.id ? -1 : 1));
+  if (v.anuncioDoPedido) {
+    const anuncio = doAnuncio(v.anuncioDoPedido);
+    const antes = ate.find((x) => x.em.getTime() < dia && x.tipo !== "direto");
+    return { ultimo: anuncio, primeiro: antes ? daVisita(antes) : anuncio };
+  }
   const naJanela = ate.filter((x) => x.em.getTime() >= dia - janelaDias * DIA_MS).reverse();
   const ultima = escolhida(naJanela);
   const primeira = escolhida(ate);
@@ -92,7 +110,7 @@ export function creditos(v: VendaParaCredito, janelaDias: number): Creditos {
 }
 
 /** Uma venda entre as da mesma pessoa. `conta` = paga e com algum pedido por trás: só ela é compra anterior de outra. */
-export type VendaDaPessoa = Pick<VendaParaCredito, "em" | "visitas" | "entradaNoGrupo" | "declarada"> & {
+export type VendaDaPessoa = Pick<VendaParaCredito, "em" | "visitas" | "entradaNoGrupo" | "declarada" | "anuncioDoPedido"> & {
   id: string;
   conta: boolean;
   gravado: Creditos | null;
@@ -105,6 +123,10 @@ export type VendaCreditada = Creditos & { id: string; primeiraCompra: boolean };
  */
 function comMemoria(novo: Credito, gravado: Credito | undefined, modelo: keyof Creditos): Credito {
   if (!gravado || gravado.via !== "visita" || gravado.visitaId !== null) return novo;
+  if (novo.via === "anuncio") {
+    // O código está no pedido: a vencida não segura o último, e a direta não segura o primeiro.
+    return modelo === "ultimo" || gravado.tipo === "direto" ? novo : gravado;
+  }
   if (novo.via !== "visita") return gravado;
   // A que venceu é mais antiga que qualquer uma que existe: ganha no primeiro e perde no último, a não ser pela regra
   // da direta.

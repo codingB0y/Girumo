@@ -10,6 +10,7 @@ import { mensagemDeErro, quandoFoi } from "@/lib/painel/vendas";
 import { formatPhoneBR } from "@/lib/phone";
 import { authenticatedFetch } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
+import type { AnuncioDoCodigo } from "@/lib/vendas/tipos";
 import { ANEL_DE_FOCO, CLASSE_DO_CAMPO, CLASSE_DO_ROTULO } from "./itens-da-venda";
 
 const FALHA_NA_BUSCA = "Não deu pra buscar agora. Tente de novo.";
@@ -18,7 +19,7 @@ const TITULO = "font-brand text-15 font-bold text-volt-950";
 const CAIXA = "rounded-xl border border-line-200 bg-paper-0";
 const LINK_DA_FICHA = cn("inline-flex min-h-11 items-center text-13 font-semibold text-cobalt-500", ANEL_DE_FOCO);
 
-type Resultado = { cartao: CartaoDaPessoa } | { erro: string } | null;
+type Resultado = { cartao: CartaoDaPessoa } | { anuncio: AnuncioDoCodigo } | { erro: string } | null;
 
 function LinkDaFicha({ pessoa, rotulo }: { pessoa: string; rotulo?: string }) {
   return (
@@ -86,6 +87,19 @@ function Cartao({ cartao }: { cartao: CartaoDaPessoa }) {
   );
 }
 
+/** Código de anúncio que abre o WhatsApp: ainda não há pessoa nem visita para mostrar. */
+function CartaoDoAnuncio({ anuncio }: { anuncio: AnuncioDoCodigo }) {
+  return (
+    <div data-testid="cartao-do-anuncio" className={cn(CAIXA, "flex flex-col gap-1.5 break-words px-4 py-3 text-13 text-slate-600 [overflow-wrap:anywhere]")}>
+      <p className="text-[14px] font-semibold text-volt-950">
+        Veio do anúncio “{anuncio.nome ?? anuncio.campanha}” ({anuncio.canal})
+      </p>
+      {anuncio.nome && <p>Campanha: {anuncio.campanha}</p>}
+      <p>Ainda não abriu nenhuma página. Para ver quem é, busque pelo telefone.</p>
+    </div>
+  );
+}
+
 function Busca() {
   const [texto, setTexto] = useState("");
   const [buscando, setBuscando] = useState(false);
@@ -106,7 +120,9 @@ function Busca() {
         cache: "no-store",
       });
       const corpo: unknown = await res.json().catch(() => null);
-      if (res.ok && corpo) setResultado({ cartao: corpo as CartaoDaPessoa });
+      if (res.ok && corpo) {
+        setResultado("anuncio" in (corpo as object) ? (corpo as { anuncio: AnuncioDoCodigo }) : { cartao: corpo as CartaoDaPessoa });
+      }
       else setResultado({ erro: [400, 404, 429].includes(res.status) ? mensagemDeErro(corpo, FALHA_NA_BUSCA) : FALHA_NA_BUSCA });
     } catch {
       setResultado({ erro: FALHA_NA_BUSCA });
@@ -160,6 +176,7 @@ function Busca() {
         {buscando && <p className="text-13 text-slate-600">Procurando…</p>}
         {resultado && "erro" in resultado && <p className="text-13 text-danger-700">{resultado.erro}</p>}
         {resultado && "cartao" in resultado && <Cartao cartao={resultado.cartao} />}
+        {resultado && "anuncio" in resultado && <CartaoDoAnuncio anuncio={resultado.anuncio} />}
       </div>
     </section>
   );
