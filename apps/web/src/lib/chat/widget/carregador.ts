@@ -118,6 +118,7 @@ function iniciar(w: Janela): void {
   let pixelLigado = false;
   let contatoAvisado = false;
   let jornadaDita = "";
+  let saida = "";
   const leads: string[] = [];
 
   function enviar(m: DoCarregador): void {
@@ -194,7 +195,9 @@ function iniciar(w: Janela): void {
   /** A saída do chat na Jornada. O link `/r/` da campanha não entra: ele registra no servidor. */
   function contarSaida(https: string): void {
     const destino = /^https:\/\/(wa\.me|chat\.whatsapp\.com)\//.exec(https);
-    if (!destino) return;
+    // A conversa abre sozinha e, se o app não veio, a pessoa toca no botão: é a mesma saída.
+    if (!destino || https === saida) return;
+    saida = https;
     try {
       w.Girumo!.evento(destino[1] === "wa.me" ? "whatsapp" : "grupo", { rotulo: "Chat" });
     } catch {

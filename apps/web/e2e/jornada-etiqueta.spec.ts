@@ -571,6 +571,57 @@ test("quem disse `só medir` não volta a `pode`: nem pela outra aba, nem no out
   await expect.poll(() => c.pacotes.filter((p) => p.g === g && p.e.some((e) => e.h === "catalogo-exemplo.com.br")).map((p) => p.c)).toEqual([0]);
 });
 
+test("o `pode` de um visitante não passa para o que chegou por `gv`, nem no endereço ao lado nem na aba aberta", async ({ page, context }) => {
+  c.config = { ...CONFIG, aviso: { versao: 4, texto: "Aviso", link: null } };
+  c.por(`${LOJA}/`, `<button id="b">Ver</button>`);
+  c.por(`${LINKS}/`, "<h1>Links</h1>");
+  const [g2, s2] = ["9n5h4abcdefghjkmnpqrstvwxy", "8m4g3abcdefghjkmnpqrstvwxy"];
+  await page.goto(`${LOJA}/`);
+  await ligada(page);
+  await page.evaluate(() => (window as unknown as { Girumo: { consentimento(v: string): void } }).Girumo.consentimento("pode"));
+  await soltar(page);
+  const aba = await context.newPage();
+  await aba.goto(`${LINKS}/?gv=${montarGv(g2, s2, MARCA, new Date())}`);
+  await ligada(aba);
+  await page.locator("#b").click();
+  await soltar(page);
+  await aba.goto(`${LOJA}/`);
+  await ligada(aba);
+  await soltar(aba);
+  const deles = () => c.pacotes.filter((p) => p.g === g2 && p.e.some((e) => e.h === "loja-exemplo.com.br"));
+  await expect.poll(() => deles().length).toBe(2);
+  expect(deles().map((p) => p.c)).toEqual([0, 0]);
+});
+
+test("a recusa dita em outro endereço da loja dura mais que o cookie", async ({ page, context }) => {
+  c.config = { ...CONFIG, aviso: { versao: 4, texto: "Aviso", link: null } };
+  c.por(`${LOJA}/`, "<h1>Loja</h1>");
+  c.por(`${LINKS}/`, "<h1>Links</h1>");
+  for (const [endereco, v] of [[LOJA, "pode"], [LINKS, "so_medir"], [LOJA, ""]]) {
+    await page.goto(`${endereco}/`);
+    await ligada(page);
+    if (v) await page.evaluate((r) => (window as unknown as { Girumo: { consentimento(v: string): void } }).Girumo.consentimento(r), v);
+    await page.waitForTimeout(1100);
+  }
+  await context.clearCookies({ name: "_gjc" });
+  await page.goto(`${LOJA}/`);
+  await ligada(page);
+  expect(await visita(page)).toMatch(/\.2$/);
+});
+
+test("site que troca de endereço no próprio clique: o clique fica na página em que foi dado", async ({ page }) => {
+  c.por(
+    `${LOJA}/lista`,
+    `<a id="ir" href="/produto/x">Ver</a><i id="Girumo"></i>
+     <script>document.getElementById("ir").onclick = function (e) { e.preventDefault(); history.pushState({}, "", this.href); };</script>`,
+  );
+  await page.goto(`${LOJA}/lista`);
+  await ligada(page);
+  await page.locator("#ir").click();
+  await soltar(page);
+  await expect.poll(() => c.eventos.map((e) => [e.t, e.p])).toEqual([["pagina", "/lista"], ["clique", "/lista"], ["pagina", "/produto/x"]]);
+});
+
 test("loja desligada: nem varre a página atrás de produto, nem toca num `window.Girumo` que é dela", async ({ page }) => {
   c.config = { ligado: false };
   await page.addInitScript(() => {
@@ -585,6 +636,7 @@ test("loja desligada: nem varre a página atrás de produto, nem toca num `windo
   c.por(`${LOJA}/`, `<div data-sku="A">A</div>`);
   c.por(`${LOJA}/dela`, "<script>window.Girumo = { menu: 1 }</script>");
   await page.goto(`${LOJA}/`);
+  await expect.poll(() => c.pedidos.length).toBe(1);
   await page.waitForTimeout(1300);
   expect(await page.evaluate(() => (window as unknown as { __varridas: number }).__varridas)).toBe(0);
   await page.goto(`${LOJA}/dela`);
@@ -710,7 +762,9 @@ test.describe("dentro do w.js", () => {
     await page.goto(`${LOJA}/`);
     await ligada(page);
     await expect.poll(async () => (await recebidas(page)).length).toBeGreaterThan(0);
-    for (const https of ["https://wa.me/5511900000000?text=Oi", "https://chat.whatsapp.com/ABCDEFGHIJ", `${LINKS}/r/grupo`, "http://wa.me/5511900000000"]) {
+    // O mesmo destino de novo é a mesma saída: o chat abriu sozinho e a pessoa ainda tocou no botão.
+    const zap = "https://wa.me/5511900000000?text=Oi";
+    for (const https of [zap, zap, "https://chat.whatsapp.com/ABCDEFGHIJ", `${LINKS}/r/grupo`, "http://wa.me/5511900000000"]) {
       await page.frame({ url: `${GIRUMO}/chat/${CHAT}` })!.evaluate(
         (h) => parent.postMessage({ girumoChat: 1, tipo: "whatsapp", https: h, deep: null, sozinho: false }, "*"),
         https,

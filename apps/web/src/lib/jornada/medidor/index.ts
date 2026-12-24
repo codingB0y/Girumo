@@ -12,6 +12,7 @@ import type { EventoDoPacote } from "../pacote";
 import { abreVisita, type Chegada } from "../visita";
 import {
   abrirArmario,
+  conferirResposta,
   dominioDoCookie,
   gravarChave,
   gravarResposta,
@@ -58,8 +59,9 @@ type Configuracao = { ligado: true; loja: string; dominios: string[]; checkout: 
 
 /** Liga o medidor. `aoLigar` corre quando a visita já existe. */
 export function medir(w: JanelaDaGirumo, base: string, chave: string, aoLigar?: () => void): void {
-  // Duas linhas na mesma página (`w.js` e `t.js`): mede uma vez só. Se o nome já é da loja, fica com ela.
-  if (w.Girumo) return;
+  // Duas linhas na mesma página (`w.js` e `t.js`): mede uma vez só. Se o nome já é da loja, fica com ela. Um elemento
+  // com `id="Girumo"` também aparece aqui, mas não é nome de ninguém.
+  if (w.Girumo && !(w.Girumo as unknown as Node).nodeType) return;
   const { document: doc, location: lugar, navigator: nav } = w;
   const inicio = lugar.href;
   const referrer = doc.referrer;
@@ -76,6 +78,7 @@ export function medir(w: JanelaDaGirumo, base: string, chave: string, aoLigar?: 
   let relogio = 0;
   let pagina = "";
   let produtoVisto = "";
+  let contarClique = (): void => undefined;
 
   const nova = (): string => novaChave((n) => w.crypto.getRandomValues(new Uint8Array(n)));
 
@@ -93,6 +96,11 @@ export function medir(w: JanelaDaGirumo, base: string, chave: string, aoLigar?: 
   /** Confere a visita guardada (outra aba pode ter mudado) e renova os 30 minutos dela. */
   function renovar(agora: number, daLoja?: boolean): void {
     const g = lerChave(armario) || visita.g;
+    // Outra aba trocou de visitante: a resposta dada nesta página era do anterior.
+    if (g !== visita.g) {
+      resposta = "";
+      conferirResposta(armario, g);
+    }
     let lida = lerVisita(armario, g, agora);
     if (visita.g === g && (!lida || lida.chave === visita.chave)) lida = Object.assign({}, visita, lida);
     // Ninguém chegou de lugar nenhum: só os 30 minutos contam.
@@ -200,6 +208,8 @@ export function medir(w: JanelaDaGirumo, base: string, chave: string, aoLigar?: 
       tentar(() => {
         const original = w.history[nome];
         w.history[nome] = function (this: History, ...a: Parameters<History["pushState"]>) {
+          // Troca de endereço dentro do clique: ele é da página de antes.
+          tentar(contarClique);
           original.apply(this, a);
           mudou();
         };
@@ -237,8 +247,7 @@ export function medir(w: JanelaDaGirumo, base: string, chave: string, aoLigar?: 
       agora: Date.now(),
       nova,
     });
-    // Visitante trocado pelo `gv`: o "pode" guardado aqui era de outro, e o deste pode ter sido "só medir".
-    if (visita.g !== lerChave(armario) && (lerResposta(armario) || "")[0] === "1") gravarResposta(armario, "");
+    conferirResposta(armario, visita.g);
     gravarChave(armario, visita.g);
     gravarVisita(armario, visita);
     loja = c;
@@ -265,7 +274,7 @@ export function medir(w: JanelaDaGirumo, base: string, chave: string, aoLigar?: 
     }),
   };
 
-  ouvirCliques(
+  contarClique = ouvirCliques(
     ouvir,
     registrar,
     () => ({

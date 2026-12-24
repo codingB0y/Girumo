@@ -44,7 +44,8 @@ function produtoPerto(el: Element): string {
   return "";
 }
 
-export function ouvirCliques(ouvir: Ouvir, registrar: Registrar, contexto: () => ContextoDoLink, daPagina: () => string): void {
+/** Devolve quem conta já o clique que ainda espera os scripts da página. */
+export function ouvirCliques(ouvir: Ouvir, registrar: Registrar, contexto: () => ContextoDoLink, daPagina: () => string): () => void {
   function decorar(a: Element): LinkLido | null {
     const link = lerLink(a.getAttribute("href") || "", contexto());
     if (link && link.href) a.setAttribute("href", link.href);
@@ -104,4 +105,5 @@ export function ouvirCliques(ouvir: Ouvir, registrar: Registrar, contexto: () =>
   });
   ouvir("click", clicou);
   ouvir("click", () => contar(), true);
+  return () => contar();
 }

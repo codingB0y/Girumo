@@ -91,3 +91,16 @@ export function gravarResposta(a: Armario, resposta: string): void {
   a.gravar("c", resposta);
   a.gravarCookie("c", resposta, LONGO_S);
 }
+
+/**
+ * Antes de este navegador passar a ser do visitante `g`: o "pode" guardado de outro não vale para ele, que pode ter dito
+ * "só medir". Cookie e `localStorage` são conferidos cada um com a chave ao lado, porque o cookie é de todos os
+ * endereços da loja. A que vale fica também aqui, para a recusa não acabar junto com o cookie.
+ */
+export function conferirResposta(a: Armario, g: string): void {
+  const pode = (r: string | null): boolean => (r || "")[0] === "1";
+  if (lerChave(a) !== g && pode(a.lerCookie("c"))) a.gravarCookie("c", "", LONGO_S);
+  if (a.ler("g") !== g && pode(a.ler("c"))) a.gravar("c", "");
+  const vale = lerResposta(a);
+  if (vale) a.gravar("c", vale);
+}
