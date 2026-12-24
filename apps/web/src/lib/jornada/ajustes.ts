@@ -1,0 +1,101 @@
+import { z } from "zod";
+
+import { chaveDoTelefone } from "@/lib/pages/phone";
+
+import type { FunilPronto } from "./tipos";
+
+/**
+ * O que a tela Rastreamento manda e recebe (`/api/jornada/ajustes` e `/paginas`). PURO: a tela importa os tipos e as
+ * conversões; a rota recusa qualquer campo a mais.
+ */
+
+/**
+ * Quem lê o formulário é a etiqueta, num PR à parte (J4b). Enquanto ele não estiver no ar, a tela não mostra o
+ * interruptor e a API não deixa ligar.
+ */
+export const ETIQUETA_LE_FORMULARIO: boolean = false;
+
+export const MAX_DOMINIOS = 20;
+export const MAX_CHECKOUT = 5;
+export const MAX_TELEFONES = 30;
+export const MAX_FUNIS = 5;
+export const PAGINAS_POR_VEZ = 50;
+
+const FUNIS_DA_PAGINA = ["todos", "vip", "x1", "loja", "catalogo", "quiz", "bio"] as const satisfies readonly FunilPronto[];
+
+const endereco = z.string().max(500);
+/** `host` + `caminho`, como o relatório compara com `journey_visits.pages`: sem esquema nem o que vem depois do `?`. */
+const paginaDoFunil = z.string().max(400).regex(/^[a-z0-9.-]+\/[^\s?#]*$/);
+
+const funilProprio = z.strictObject({
+  chave: z.string().regex(/^f_[a-z0-9_-]{1,40}$/),
+  nome: z.string().trim().min(1).max(40),
+  paginas: z.array(paginaDoFunil).min(1).max(100),
+});
+export type FunilProprio = z.infer<typeof funilProprio>;
+
+export const corpoDosAjustes = z
+  .strictObject({
+    dominios: z.array(endereco).max(MAX_DOMINIOS),
+    checkout: z.array(endereco).max(MAX_CHECKOUT),
+    telefones: z.array(z.string().max(40)).max(MAX_TELEFONES),
+    funis: z
+      .array(funilProprio)
+      .max(MAX_FUNIS)
+      .refine((f) => new Set(f.map((x) => x.chave)).size === f.length),
+  })
+  .partial()
+  .refine((c) => Object.values(c).some((v) => v !== undefined));
+export type CorpoDosAjustes = z.infer<typeof corpoDosAjustes>;
+
+export const corpoDaPagina = z
+  .strictObject({
+    host: z.string().min(1).max(253),
+    caminho: z.string().min(1).max(200),
+    funil: z.enum(FUNIS_DA_PAGINA).optional(),
+    ignorada: z.boolean().optional(),
+    formulario: z.enum(["ligado", "desligado"]).optional(),
+  })
+  .refine((c) => c.funil !== undefined || c.ignorada !== undefined || c.formulario !== undefined);
+export type CorpoDaPagina = z.infer<typeof corpoDaPagina>;
+
+/** Cada número vira a chave de `chaveDoTelefone`. `posicao` começa em 1; o número nunca sai na recusa. */
+export function lerTelefones(lista: readonly string[]): { ok: true; chaves: string[] } | { ok: false; posicao: number } {
+  const chaves: string[] = [];
+  for (const [i, bruto] of lista.entries()) {
+    const chave = chaveDoTelefone(bruto);
+    if (!chave || !/^[1-9][0-9]{9}$/.test(chave)) return { ok: false, posicao: i + 1 };
+    if (!chaves.includes(chave)) chaves.push(chave);
+  }
+  return { ok: true, chaves };
+}
+
+/** A chave é DDD + 8 finais (o nono dígito não entra). */
+export function textoDaChave(chave: string): string {
+  return `(${chave.slice(0, 2)}) ${chave.slice(2, 6)}-${chave.slice(6)}`;
+}
+
+export type TelefoneDaLoja = { chave: string; texto: string };
+
+/** Corpo de `GET` e `PATCH /api/jornada/ajustes`. */
+export type AjustesDaJornada = {
+  dominios: string[];
+  checkout: string[];
+  telefones: { salvos: TelefoneDaLoja[]; propostos: (TelefoneDaLoja & { de: "numero_da_loja" | "chat" })[] };
+  funis: FunilProprio[];
+  instalacao: { temChat: boolean; chave: string; linha: string };
+  podeMudar: boolean;
+};
+
+export type PaginaAchada = {
+  host: string;
+  caminho: string;
+  funil: FunilPronto;
+  fonte: "auto" | "manual" | "modelo";
+  ignorada: boolean;
+  formulario: "nenhum" | "achado" | "ligado" | "desligado";
+  vistaEm: string;
+};
+
+/** Corpo de `GET /api/jornada/paginas`. */
+export type PaginasAchadas = { paginas: PaginaAchada[]; total: number; podeMudar: boolean; leFormulario: boolean };
