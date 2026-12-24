@@ -60,7 +60,7 @@ function Linha({ pessoa, p }: { pessoa: PessoaNaLista; p: PropsDaLista }) {
         )}
       >
         <span className="min-w-0">
-          <span className="block truncate text-15 font-semibold text-volt-950">{linha.nome}</span>
+          <span className="block break-words text-15 font-semibold text-volt-950">{linha.nome}</span>
           <span className="block text-12 text-slate-600">
             {contagem(pessoa.visitas, "visita", "visitas")} · {quandoFoi(pessoa.ultima, p.agora)}
           </span>
