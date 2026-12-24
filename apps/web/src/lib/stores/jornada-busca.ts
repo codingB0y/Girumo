@@ -75,8 +75,12 @@ export function salvarDia(tenantId: string, propriedade: string, dia: string, li
   return funcao("journey_search_save", { p_tenant: tenantId, p_property: propriedade, p_dia: dia, p_linhas: linhas });
 }
 
-/** `erro` a loja lê: texto fixo, nunca a mensagem do Google. */
-export async function marcarBusca(tenantId: string, m: { status: SituacaoDaBusca; erro: string | null; lidaEm?: Date }): Promise<void> {
+/** `erro` a loja lê: texto fixo, nunca a mensagem do Google. A marca é da propriedade lida: se a loja trocou no meio, não vale. */
+export async function marcarBusca(
+  tenantId: string,
+  propriedade: string,
+  m: { status: SituacaoDaBusca; erro: string | null; lidaEm?: Date },
+): Promise<void> {
   const { error } = await getSupabaseAdmin()
     .from(PROPRIEDADES)
     .update({
@@ -84,7 +88,8 @@ export async function marcarBusca(tenantId: string, m: { status: SituacaoDaBusca
       last_error: m.erro?.slice(0, MAX_ERRO) ?? null,
       ...(m.lidaEm ? { last_sync_at: m.lidaEm.toISOString() } : {}),
     })
-    .eq("tenant_id", tenantId);
+    .eq("tenant_id", tenantId)
+    .eq("property", propriedade);
   if (error) throw falha(PROPRIEDADES, error);
 }
 

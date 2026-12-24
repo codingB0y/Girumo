@@ -10,7 +10,7 @@ import { AJUDA, Aviso, Cartao, CODIGO, Copiar, PRINCIPAL, useLeitura, type Recad
 
 const TITULO_DO_CARTAO = "Busca de graça no Google";
 const AJUDA_DO_CARTAO = "Quais palavras trazem gente sem anúncio, pelo Search Console do Google.";
-const LIGOU = "Pronto, está ligada. A primeira leitura traz até 16 meses e leva algumas horas: chega nas próximas leituras automáticas.";
+const LIGOU = "Pronto, está ligada. A primeira leitura traz até 16 meses e chega nas leituras automáticas, em cerca de um dia.";
 
 const ehBusca = (v: unknown): v is RespostaDaBusca => {
   const b = v as Partial<RespostaDaBusca> | null;

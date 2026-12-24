@@ -30,8 +30,8 @@ function mundo(o: { busca?: typeof LIGADA | null; dominios?: string[]; token?: s
     estado: {} as Record<string, unknown>,
     cursor: null as string | null,
     google: o.google ?? umaLinha,
-    rodar: (acabou: () => boolean = () => false) =>
-      criarTarefaDaBusca(deps).rodar({
+    rodar: (acabou: () => boolean = () => false, troca: Partial<DepsDaBusca> = {}) =>
+      criarTarefaDaBusca({ ...deps, ...troca }).rodar({
         tenantId: LOJA, agora: AGORA, cursor: w.cursor, estado: w.estado, acabou,
         avancar: async (cursor, estado) => {
           w.cursor = cursor;
@@ -55,7 +55,10 @@ function mundo(o: { busca?: typeof LIGADA | null; dominios?: string[]; token?: s
       w.salvos.set(dia, linhas);
       return linhas.length;
     },
-    marcarBusca: async (_t, m) => void w.marcas.push(m),
+    marcarBusca: async (_t, prop, m) => {
+      assert.equal(prop, PROP);
+      w.marcas.push(m);
+    },
     avisarPerdaDeAcesso: async () => void w.avisos++,
     apagarAvisoDaBusca: async () => void w.apagados++,
   };
@@ -135,8 +138,19 @@ test("endereço que saiu dos sites da loja: para sem falar com o Google", async 
   assert.deepEqual([w.pedidos, w.marcas], [[], [{ status: "erro", erro: texto }]]);
 });
 
-test("sem credencial: erro sem dado, e nada é pedido", async () => {
+const NAO_LEU = { status: "erro", erro: "A última leitura não deu certo. A Girumo tenta de novo sozinha." };
+
+test("sem credencial: erro sem dado, nada é pedido e a tela fica sabendo", async () => {
   const w = mundo({ token: null });
   await assert.rejects(w.rodar(), /^Error: busca_de_graca: sem código$/);
-  assert.deepEqual([w.pedidos, w.marcas], [[], []]);
+  assert.deepEqual([w.pedidos, w.marcas], [[], [NAO_LEU]]);
+});
+
+test("banco que falha ao gravar aparece na tela; propriedade trocada no meio, não", async () => {
+  for (const [codigo, marcas] of [["57014", [NAO_LEU]], ["22023", []]] as const) {
+    const w = mundo();
+    const erroDoBanco = new Error(`journey_search_save: ${codigo}`);
+    await assert.rejects(w.rodar(() => false, { salvarDia: async () => Promise.reject(erroDoBanco) }), erroDoBanco);
+    assert.deepEqual(w.marcas, marcas);
+  }
 });

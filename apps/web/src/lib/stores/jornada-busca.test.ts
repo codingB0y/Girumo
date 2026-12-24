@@ -80,9 +80,9 @@ test("conferir, ligar e salvar o dia: o corpo que as funções do banco esperam"
 
 test("marcarBusca: só a loja; a leitura só muda quando informada", async () => {
   respostas = [[200, []], [200, []]];
-  await marcarBusca(LOJA, { status: "erro", erro: "x".repeat(300) });
-  await marcarBusca(LOJA, { status: "ativa", erro: null, lidaEm: new Date("2026-12-24T12:00:00Z") });
-  for (const c of chamadas) assert.deepEqual([c.metodo, c.caminho, c.busca.get("tenant_id")], ["PATCH", "organic_properties", `eq.${LOJA}`]);
+  await marcarBusca(LOJA, PROP, { status: "erro", erro: "x".repeat(300) });
+  await marcarBusca(LOJA, PROP, { status: "ativa", erro: null, lidaEm: new Date("2026-12-24T12:00:00Z") });
+  for (const c of chamadas) assert.deepEqual([c.metodo, c.caminho, c.busca.get("tenant_id"), c.busca.get("property")], ["PATCH", "organic_properties", `eq.${LOJA}`, `eq.${PROP}`]);
   assert.deepEqual(chamadas.map((c) => c.corpo), [
     { status: "erro", last_error: "x".repeat(200) },
     { status: "ativa", last_error: null, last_sync_at: "2026-12-24T12:00:00.000Z" },
