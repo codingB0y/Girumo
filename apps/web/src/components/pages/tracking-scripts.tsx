@@ -128,15 +128,19 @@ export function semGvNaUrl(w: Window, etiqueta: HTMLScriptElement | null, seguir
   w.setTimeout(tirar, ESPERA_DA_ETIQUETA_MS);
 }
 
-/** Pixel e GA4, só com os IDs que o lojista configurou. */
-function porRastreadores(metaPixelId: string | null, ga4Id: string | null, nonce: string | null): void {
+/**
+ * Pixel e GA4, só com os IDs que o lojista configurou. `aviso` só existe com o aviso de cookies ligado: sem `pode`, os
+ * dois nascem com a permissão negada, e a etiqueta a concede depois.
+ */
+export function porRastreadores(metaPixelId: string | null, ga4Id: string | null, nonce: string | null, aviso?: { pode: boolean }): void {
+  const nega = !!aviso && !aviso.pode;
   // 3. Meta Pixel
   if (metaPixelId && !window.fbq) {
     const script = document.createElement("script");
     // Script criado por JS não herda nonce nenhum: precisa ser marcado ANTES
     // de entrar no documento, senão a CSP o bloqueia.
     if (nonce) script.nonce = nonce;
-    script.textContent = `!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('init','${metaPixelId.replace(/[^0-9]/g, "")}');fbq('track','PageView');`;
+    script.textContent = `!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');${nega ? "fbq('consent','revoke');" : ""}fbq('init','${metaPixelId.replace(/[^0-9]/g, "")}');fbq('track','PageView');`;
     document.head.appendChild(script);
   }
 
@@ -150,8 +154,13 @@ function porRastreadores(metaPixelId: string | null, ga4Id: string | null, nonce
     document.head.appendChild(loader);
     window.dataLayer = window.dataLayer || [];
     window.gtag = function gtag(...args: unknown[]) {
-      window.dataLayer?.push(args);
+      // O gtag.js só lê comando de permissão vindo como `arguments`; um array ele ignora.
+      // eslint-disable-next-line prefer-rest-params
+      window.dataLayer?.push(aviso ? arguments : args);
     };
+    if (nega) {
+      window.gtag("consent", "default", { ad_storage: "denied", analytics_storage: "denied", ad_user_data: "denied", ad_personalization: "denied" });
+    }
     window.gtag("js", new Date());
     window.gtag("config", safeId);
   }
@@ -164,6 +173,7 @@ export function TrackingScripts({
   ga4Id,
   nonce,
   etiqueta,
+  aviso,
 }: {
   slug: string;
   renderContext: string;
@@ -173,6 +183,8 @@ export function TrackingScripts({
   nonce: string | null;
   /** Chave `gs_…` da Jornada; ausente em loja desligada. */
   etiqueta?: string;
+  /** Só com o aviso de cookies ligado. */
+  aviso?: { pode: boolean };
 }) {
   useEffect(() => {
     const daJornada = porEtiqueta(document, etiqueta, nonce);
@@ -198,7 +210,7 @@ export function TrackingScripts({
     trackBeacon(slug, renderContext, "page_view");
 
     // 3 e 4. Meta Pixel e GA4
-    semGvNaUrl(window, daJornada, () => porRastreadores(metaPixelId, ga4Id, nonce));
+    semGvNaUrl(window, daJornada, () => porRastreadores(metaPixelId, ga4Id, nonce, aviso));
     // roda 1x por montagem da LP — ids não mudam sem full reload
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

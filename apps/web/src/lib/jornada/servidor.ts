@@ -227,7 +227,7 @@ export function respostaDoAviso(cookies: string, sufixo: string): string | null 
  * Loja com aviso e sem "pode" na versão atual: nada de anúncio. O "não me rastreie" do navegador vale sobre o cookie, e
  * com o `?gv=` de outro visitante o "pode" guardado aqui era de outra pessoa.
  */
-export function semPermissao(req: Request, tenantId: string, aviso: Aviso, host: string): boolean {
+export function semPermissao(req: Pick<Request, "headers" | "url">, tenantId: string, aviso: Aviso, host: string): boolean {
   if (aviso === null) return false;
   if (req.headers.get("sec-gpc") === "1") return true;
   const loja = marcaDaLoja(tenantId);
@@ -236,6 +236,11 @@ export function semPermissao(req: Request, tenantId: string, aviso: Aviso, host:
   if (!podeAnuncio(respostaDoAviso(cookies, sufixo), aviso.versao)) return true;
   const gv = lerGv(new URL(req.url).searchParams.get("gv") ?? "", loja, new Date());
   return gv !== null && gv.visitante !== lerChave(armarioDoPedido(cookies, sufixo));
+}
+
+/** Para as páginas que a Girumo serve: `undefined` = loja sem aviso, e a página sai como sempre. */
+export function permissaoDaPagina(req: Pick<Request, "headers" | "url">, tenantId: string, aviso: Aviso): { pode: boolean } | undefined {
+  return aviso ? { pode: !semPermissao(req, tenantId, aviso, hostnameFromHostHeader(req.headers.get("host"))) } : undefined;
 }
 
 // --- A visita -----------------------------------------------------------------------------------

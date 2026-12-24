@@ -5,7 +5,7 @@ import { marcaDaLoja, type SiteDaJornada } from "@/lib/stores/jornada-sites";
 import type { CorpoDaIngestao, Identificacao } from "@/lib/stores/jornada-visitas";
 
 import { montarGv } from "./codigo";
-import { avisoDaLoja, chaveDaEtiqueta, comCookies, respostaDoAviso, semPermissao, visitaDoServidor, type DepsDoServidor } from "./servidor";
+import { avisoDaLoja, chaveDaEtiqueta, comCookies, permissaoDaPagina, respostaDoAviso, semPermissao, visitaDoServidor, type DepsDoServidor } from "./servidor";
 
 /** Tudo por parâmetro, sem rede. O módulo lembra de cada loja: cada teste usa uma loja só dele. */
 
@@ -668,4 +668,14 @@ test("semPermissao: aviso sem 'pode' na versão atual, GPC ou gv de outro", () =
   assert.equal(sem({ cookies: pode, busca: gv(VISITANTE) }), false);
   assert.equal(sem({ cookies: pode, busca: gv("9".padEnd(26, "c")) }), true);
   assert.equal(sem({ cookies: `_gjc_${m}=1.3`, busca: gv(VISITANTE) }), true, "sem a chave, o 'pode' não é deste visitante");
+});
+
+test("permissaoDaPagina: a resposta dada na bio vale no /s/ da mesma loja e não na de outra", () => {
+  const loja = novaLoja();
+  const cookie = `_gj_${marcaDaLoja(loja)}=${VISITANTE}; _gjc_${marcaDaLoja(loja)}=1.3.t0abcd`;
+  const req = (caminho: string) => new Request(`https://${GIRUMO}${caminho}`, { headers: { host: GIRUMO, cookie } });
+  assert.deepEqual(permissaoDaPagina(req("/bio/a"), loja, { versao: 3 }), { pode: true });
+  assert.deepEqual(permissaoDaPagina(req("/s/a/vip"), loja, { versao: 3 }), { pode: true });
+  assert.deepEqual(permissaoDaPagina(req("/s/b/vip"), novaLoja(), { versao: 3 }), { pode: false });
+  assert.equal(permissaoDaPagina(req("/s/a/vip"), loja, null), undefined);
 });

@@ -3,6 +3,7 @@ import "server-only";
 import { urlDaImagem } from "@/lib/bio/render/partes";
 import { getPublicSiteUrl } from "@/lib/brand";
 import { hostnameFromHostHeader, isFirstPartyHost, SITE_DOMINIO } from "@/lib/custom-domains/host";
+import { avisoDaLoja, permissaoDaPagina } from "@/lib/jornada/servidor";
 import { getActiveDomainTenant } from "@/lib/stores/custom-domains";
 
 import { ajustesDaLoja, lojaDoEndereco, mapaDaLoja, medidorDaLoja, paginaPublicada } from "./cache";
@@ -29,6 +30,7 @@ const DEPS = {
   pagina: paginaPublicada,
   mapa: mapaDaLoja,
   medidor: medidorDaLoja,
+  aviso: avisoDaLoja,
   modelo: modeloPronto,
 };
 export type DepsDoSite = typeof DEPS;
@@ -136,10 +138,13 @@ async function pagina(req: Request, loja: Loja, p: PaginaLida, filho: string | n
   const pronto = deps.modelo(p.modelo);
   const conteudo = pronto && conteudoNaVersao(pronto, p.publicada.conteudo, p.publicada.versaoDoModelo);
   if (!pronto || !conteudo) throw new Error(`modelo ${p.modelo} v${p.publicada.versaoDoModelo} sem como desenhar`);
-  const medidor = await deps.medidor(loja.tenantId).catch(() => {
-    console.error("[site] medidor da Jornada não lido");
-    return null;
-  });
+  const [medidor, aviso] = await Promise.all([
+    deps.medidor(loja.tenantId).catch(() => {
+      console.error("[site] medidor da Jornada não lido");
+      return null;
+    }),
+    deps.aviso(loja.tenantId),
+  ]);
   const contexto = montarContexto({
     modelo: pronto.modelo,
     modo: "publica",
@@ -151,7 +156,14 @@ async function pagina(req: Request, loja: Loja, p: PaginaLida, filho: string | n
     filho,
   });
   const html = renderPagina(
-    { modelo: pronto.modelo, contexto, busca: lerBusca(p.busca, loja.marca), medidor, rastreio: loja.ajustes.rastreio },
+    {
+      modelo: pronto.modelo,
+      contexto,
+      busca: lerBusca(p.busca, loja.marca),
+      medidor,
+      rastreio: loja.ajustes.rastreio,
+      aviso: permissaoDaPagina(req, loja.tenantId, aviso),
+    },
     { modo: "publica", nonce: req.headers.get("x-nonce") },
   );
   return new Response(html, { status: 200, headers: HTML });

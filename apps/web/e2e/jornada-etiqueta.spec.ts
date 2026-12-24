@@ -8,6 +8,7 @@ import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
 import { codigoCurto, montarGv } from "../src/lib/jornada/codigo";
 import { lerContato, lerPacote, type Pacote, type PacoteDeContato } from "../src/lib/jornada/pacote";
+import { buildCsp } from "../src/lib/security/csp";
 
 /**
  * Etiqueta da Jornada (`/j/t.js`, e dentro do `/chat/w.js`), no navegador de verdade, sem banco e sem servidor.
@@ -586,6 +587,47 @@ test("o aviso abre para quem não respondeu, cabe em 360 px e dá lugar ao botã
   await page.getByRole("button", { name: "Pode" }).press("Escape");
   await expect(barra).toHaveCount(0);
 });
+
+/** As CSPs das páginas da Girumo, com a linha da etiqueta como cada uma a põe: relativa na bio e no `/p/`, absoluta no `/s/`. */
+for (const [superficie, origem, src] of [
+  ["bio", LOJA, "/j/t.js"],
+  ["bio", GIRUMO, "/j/t.js"],
+  ["public-lp", LOJA, "/j/t.js"],
+  ["site", LOJA, `${GIRUMO}/j/t.js`],
+  ["site", GIRUMO, `${GIRUMO}/j/t.js`],
+] as const) {
+  test(`CSP ${superficie} em ${new URL(origem).host}: t.js, p.js, a.js, a configuração e o coletor passam`, async ({ page }) => {
+    // O Chromium sem tela se diz `HeadlessChrome`, que a etiqueta trata como robô; e aqui o `sendBeacon` é o de verdade,
+    // para o `connect-src` valer.
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "userAgent", { value: "Mozilla/5.0 Chrome/129.0 Mobile Safari/537.36" });
+      delete (navigator as { sendBeacon?: unknown }).sendBeacon;
+      const w = window as unknown as { __barrados: string[] };
+      w.__barrados = [];
+      document.addEventListener("securitypolicyviolation", (e) => w.__barrados.push(`${e.violatedDirective} ${e.blockedURI}`));
+    });
+    c.config = { ...CONFIG, aviso: { versao: 4, texto: "Aviso", link: null } };
+    const nonce = "bm9uY2UtZG8tdGVzdGUtMTIz";
+    await page.route(`${origem}/csp`, (rota) =>
+      rota.fulfill({
+        contentType: "text/html; charset=utf-8",
+        headers: { "content-security-policy": buildCsp(superficie, nonce, false) },
+        body: `<!doctype html><meta charset="utf-8"><body><h1>Loja</h1><script async src="${src}" data-girumo="${CHAVE}" nonce="${nonce}"></script>`,
+      }),
+    );
+    await page.goto(`${origem}/csp`);
+
+    const barra = page.getByRole("region", { name: "Aviso de cookies" });
+    await expect(barra).toBeVisible();
+    // O estilo posto por `cssText` vale mesmo com `style-src` só por nonce.
+    expect(await barra.evaluate((el) => getComputedStyle(el).position)).toBe("fixed");
+    await barra.getByRole("button", { name: "Pode" }).click();
+    await expect(page.getByRole("button", { name: "Preferências de cookies" })).toBeVisible();
+    await soltar(page);
+    await expect.poll(() => c.pacotes.some((p) => p.c === 1)).toBe(true);
+    expect(await page.evaluate(() => (window as unknown as { __barrados: string[] }).__barrados)).toEqual([]);
+  });
+}
 
 test("quem disse `só medir` não volta a `pode`: nem pela outra aba, nem no outro domínio da loja", async ({ page, context }) => {
   c.config = { ...CONFIG, dominios: [...CONFIG.dominios, "catalogo-exemplo.com.br"], aviso: { versao: 4, texto: "Aviso", link: null } };
