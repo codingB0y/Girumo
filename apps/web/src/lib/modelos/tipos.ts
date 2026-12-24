@@ -15,7 +15,8 @@ export type Campo =
   /** `promessa`: pede "é verdade na minha loja" antes de publicar. Sem `linhas`, o texto é de uma linha só. */
   | (Base & { tipo: "texto"; max: number; linhas?: number; promessa?: true })
   /** `proporcao` e `minimo` (px) são conferidos no envio da foto. */
-  | (Base & { tipo: "foto"; proporcao: readonly [number, number]; minimo: readonly [number, number] })
+  /** `semCorte` (print de conversa, altura livre): nunca é cortada e só a largura mínima vale. */
+  | (Base & { tipo: "foto"; proporcao: readonly [number, number]; minimo: readonly [number, number]; semCorte?: true })
   /** Link do YouTube, do Vimeo ou de um .mp4/.webm já hospedado. */
   | (Base & { tipo: "video" })
   | (Base & { tipo: "link" })
@@ -143,6 +144,8 @@ export type ContextoDaPagina = {
    * de `renderPagina`, porque a CSP não deixa passar `style=`.
    */
   foto(campo: string): { src: string; alt: string; foco: string } | null;
+  /** O `<script>` do carregador para este chat; null se ele não está no ar (pausado, apagado, de outra loja). */
+  srcDoChat(id: string): string | null;
 };
 
 export type Busca = { titulo: string; descricao: string; imagem: string | null; indexar: boolean; canonica: string | null };
@@ -153,6 +156,8 @@ export type DadosDaPagina = {
   /** A linha do `t.js`; null com a Jornada desligada. */
   medidor: { chave: string } | null;
   rastreio: { pixel: string | null; ga4: string | null };
+  /** Só com o aviso de cookies ligado: sem `pode`, o Pixel e o GA4 nascem com a permissão negada. */
+  aviso?: { pode: boolean };
 };
 
 export type MotivoDaPendencia = "falta" | "poucos" | "invalido" | "exemplo" | "sem_descricao" | "promessa";

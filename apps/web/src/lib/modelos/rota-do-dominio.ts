@@ -5,12 +5,10 @@ import { BIO_DOMINIO, hostnameFromHostHeader, isFirstPartyHost, LINK_NAO_ENCONTR
 import { handleShortLinkClick } from "@/lib/links/short-link-click";
 import { buildCsp, generateNonce, type NonceSurface } from "@/lib/security/csp";
 import { activeDomainsAt, type ActiveDomain } from "@/lib/stores/custom-domains";
-import { listarCatalogo, listarItensDoCarrinho, listarProdutosDaPagina } from "@/lib/stores/store-products";
 import { getTrackedLinkBySlug } from "@/lib/stores/tracked-links";
 
-import { ajustesDaLoja, mapaDaLoja, medidorDaLoja, paginaPublicada, paginasDaBusca } from "./cache";
-import { modeloPronto } from "./registro";
-import { caminhoPedido, doMapa, foraDoAr, lerLoja, pagina, PEDIDO_MAX, seco, semPaginaPropria, type DepsDaPagina, type Loja } from "./rota-publica";
+import { paginasDaBusca } from "./cache";
+import { caminhoPedido, DEPS as DEPS_DA_PAGINA, doMapa, foraDoAr, lerLoja, pagina, PEDIDO_MAX, seco, semPaginaPropria, type Loja } from "./rota-publica";
 
 /**
  * O domínio próprio cujo uso só o banco sabe (`/s/_raiz/<caminho>`, Jornada M14b): o middleware manda para cá todo host com
@@ -24,22 +22,16 @@ import { caminhoPedido, doMapa, foraDoAr, lerLoja, pagina, PEDIDO_MAX, seco, sem
  * O nonce e a CSP saem daqui, uma só, conforme o que foi servido.
  */
 const DEPS = {
+  // O que desenhar uma página pede é o mesmo de `/s/…`: modelo que passa a ler outra coisa funciona aqui sem lembrar.
+  ...DEPS_DA_PAGINA,
   dominios: activeDomainsAt,
-  ajustes: ajustesDaLoja,
-  mapa: mapaDaLoja,
-  pagina: paginaPublicada,
-  medidor: medidorDaLoja,
-  modelo: modeloPronto,
-  produtos: listarProdutosDaPagina,
-  itens: listarItensDoCarrinho,
-  catalogo: listarCatalogo,
   paraABusca: paginasDaBusca,
   /** De quem é o link de campanha. */
   donoDoLink: async (slug: string): Promise<string | null> => (await getTrackedLinkBySlug(slug))?.tenant_id ?? null,
   abrirLink: handleShortLinkClick,
   abrirBio: (req: Request): Promise<Response> => responderBio(req, BIO_DOMINIO),
 };
-export type DepsDoDominio = typeof DEPS & DepsDaPagina;
+export type DepsDoDominio = typeof DEPS;
 
 type Servido = { resposta: Response; superficie: NonceSurface };
 const doSite = (resposta: Response): Servido => ({ resposta, superficie: "site" });

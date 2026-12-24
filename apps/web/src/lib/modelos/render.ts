@@ -53,7 +53,7 @@ function dadoEstruturado(c: ContextoDaPagina, d: DadosDaPagina, nonce: string): 
 
 function scripts(c: ContextoDaPagina, d: DadosDaPagina, nonce: string): string {
   const chave = d.medidor?.chave ?? "";
-  const rastreio = scriptDeRastreio(d.rastreio);
+  const rastreio = scriptDeRastreio(d.rastreio, d.aviso);
   return [
     dadoEstruturado(c, d, nonce),
     CHAVE_DO_MEDIDOR_RE.test(chave) ? `<script async src="${escapeHtml(getPublicSiteUrl())}/j/t.js" data-girumo="${chave}"${nonce}></script>` : "",

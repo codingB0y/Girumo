@@ -138,7 +138,7 @@ export function CampoDeFoto({ id, rotulo, nome, ajuda, tipo, formato, valor, aoM
     <div className="grid gap-1.5">
       <div className="flex flex-wrap items-center gap-3">
         <Miniatura valor={valor} formato={formato} />
-        <div className="grid min-w-0 gap-1.5">
+        <div className="grid min-w-0 flex-1 gap-1.5">
           <span className={ROTULO}>{rotulo}</span>
           {ajuda && (
             <span id={`${id}-ajuda`} className={AJUDA}>

@@ -13,7 +13,7 @@
 import { medir, type JanelaDaGirumo } from "../../jornada/medidor";
 import { abrirWhatsapp, ehCelular } from "./abrir-whatsapp";
 import { ID_DO_CHAT_RE, LIMITES_DA_MENSAGEM, jornadaDaVisita, type DaConversa, type DoCarregador } from "./mensagens";
-import { CHAVE_DA_ORIGEM, lerGuardada, origemDaVisita, proximaOrigem, type OrigemGuardada } from "./origem";
+import { chaveDaOrigem, cookiesDaVisita, lerGuardada, origemDaVisita, proximaOrigem, type OrigemGuardada } from "./origem";
 import { avisarContato, avisarLead, avisarParada, type JanelaDoPixel } from "./pixel";
 import {
   ATRIBUTO_DO_QUADRO,
@@ -59,17 +59,17 @@ function pintar(el: HTMLElement, estilo: Estilo): void {
 }
 
 /** Lê e regrava a origem guardada. `localStorage` cheio ou negado: fica só a URL de agora. */
-function origemGuardada(agora: number): OrigemGuardada {
+function origemGuardada(chave: string, agora: number): OrigemGuardada {
   let guardada: OrigemGuardada | null = null;
   try {
-    guardada = lerGuardada(localStorage.getItem(CHAVE_DA_ORIGEM), agora);
+    guardada = lerGuardada(localStorage.getItem(chave), agora);
   } catch {
     // Sem acesso: segue sem.
   }
   const r = proximaOrigem(guardada, { href: location.href, referrer: document.referrer, agora });
   if (r.gravar) {
     try {
-      localStorage.setItem(CHAVE_DA_ORIGEM, JSON.stringify(r.origem));
+      localStorage.setItem(chave, JSON.stringify(r.origem));
     } catch {
       // Cheio ou negado.
     }
@@ -105,7 +105,9 @@ function iniciar(w: Janela): void {
 
   const semBalao = script.getAttribute("data-girumo-chat-balao") === "nao";
   const celular = ehCelular(navigator.userAgent);
-  const origem = origemGuardada(Date.now());
+  // Carregador da mesma origem da página = página pronta, num host da Girumo que todas as lojas dividem.
+  const naGirumo = base === location.origin;
+  const origem = origemGuardada(chaveDaOrigem(id, naGirumo), Date.now());
 
   let quadro: HTMLIFrameElement | null = null;
   let encaixe: HTMLElement | null = null;
@@ -217,7 +219,7 @@ function iniciar(w: Janela): void {
     const ola: DoCarregador = {
       girumoChat: 1,
       tipo: "ola",
-      origem: origemDaVisita(origem, { pagina: location.href, cookies: document.cookie }),
+      origem: origemDaVisita(origem, { pagina: location.href, cookies: cookiesDaVisita(document.cookie, naGirumo) }),
       celular,
       inline: encaixe !== null,
       largura: w.innerWidth,

@@ -44,7 +44,7 @@ async function insertUploadRow(
   }
 }
 
-function encodeMediaId(storagePath: string): string {
+export function encodeMediaId(storagePath: string): string {
   return Buffer.from(storagePath, "utf8").toString("base64url");
 }
 

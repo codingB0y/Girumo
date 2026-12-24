@@ -37,7 +37,8 @@ const securityHeaders = [
       // que renderizam por request usam nonce (src/lib/security/csp.ts).
       `script-src 'self' 'unsafe-inline'${EVAL_IN_DEV} https://js.stripe.com`,
       "style-src 'self' 'unsafe-inline'",
-      `img-src 'self' data: blob: https://*.supabase.co ${CDN_DOS_ANEXOS}`,
+      // i.ytimg.com: a capa do vídeo no editor das páginas-modelo (o campo de vídeo é um link do YouTube).
+      `img-src 'self' data: blob: https://*.supabase.co https://i.ytimg.com ${CDN_DOS_ANEXOS}`,
       // media-src não existia (caía no default-src 'self'): vídeo/áudio do Instagram e a prévia local (blob:) do envio.
       // https://*.supabase.co: o vídeo do bloco Foto ou vídeo, por link assinado do Storage da loja.
       `media-src 'self' blob: https://*.supabase.co ${CDN_DOS_ANEXOS}`,
@@ -268,6 +269,9 @@ const nextConfig: NextConfig = {
       { source: "/chat/w.js", headers: cacheDoCarregador },
       // A etiqueta da Jornada sozinha: mesma regra do carregador, que a leva dentro.
       { source: "/j/t.js", headers: cacheDoCarregador },
+      // A permissão e a barra do aviso de cookies, que a etiqueta baixa.
+      { source: "/j/p.js", headers: cacheDoCarregador },
+      { source: "/j/a.js", headers: cacheDoCarregador },
       { source: "/j/f.js", headers: cacheDoCarregador },
       { source: "/chat/c.js", headers: cacheDaConversa },
       { source: "/chat/c.css", headers: cacheDaConversa },

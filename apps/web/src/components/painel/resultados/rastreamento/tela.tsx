@@ -9,6 +9,7 @@ import { ehRespostaDoRelatorio } from "@/lib/jornada/tela-funil";
 import { consultaDosUltimos30Dias, origemConhecida } from "@/lib/jornada/tela-rastreamento";
 
 import { SecoesDoResultados } from "../secoes-do-resultados";
+import { AvisoDeCookies } from "./aviso";
 import { Cartao, useLeitura } from "./comum";
 import { Enderecos } from "./enderecos";
 import { OQueFazer, OrigemDasVendas, TabelaDeFontes } from "./fontes";
@@ -20,7 +21,7 @@ import { Paginas } from "./paginas";
 const ehFontes = (v: unknown): v is { fontes: LinhaDaFonte[] } => Array.isArray((v as { fontes?: unknown } | null)?.fontes);
 const ehAjustes = (v: unknown): v is AjustesDaJornada => {
   const a = v as Partial<AjustesDaJornada> | null;
-  return Array.isArray(a?.dominios) && Array.isArray(a.telefones?.salvos) && !!a.instalacao;
+  return Array.isArray(a?.dominios) && Array.isArray(a.telefones?.salvos) && !!a.instalacao && !!a.aviso;
 };
 
 function Esperando({ o, altura = "h-48" }: { o: string; altura?: string }) {
@@ -84,6 +85,7 @@ export function RastreamentoDaLoja() {
         <div className="min-w-0 space-y-4">
           {ajustes && <Instalacao instalacao={ajustes.instalacao} />}
           <LinkDoAnuncio />
+          {ajustes && <AvisoDeCookies ajustes={ajustes} aoSalvar={leitura.trocar} />}
         </div>
       </div>
 

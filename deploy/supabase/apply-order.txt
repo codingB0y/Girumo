@@ -734,3 +734,7 @@ apps/web/supabase/migrations/20261225030000_jornada_gasto.sql
 # [X4]
 
 # Fora da Jornada: escreva daqui para baixo.
+
+# [V2d]
+# 25/12: Jornada V2d: forgotten_at em site_captures, lp_captures e chat_sessions, journey_sales.items_source, e o corpo novo de journey_sale_upsert, journey_forget e journey_clean (muda a baseline; CHECK, índice, ACL e corpo das funções: infra/tests/jornada-acertos-check.sql).
+apps/web/supabase/migrations/20261225040000_jornada_vendas_acertos.sql

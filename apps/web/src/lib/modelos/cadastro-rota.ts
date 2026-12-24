@@ -191,6 +191,7 @@ export async function receberCadastro(req: Request, deps: DepsDaRota = DEPS): Pr
         whatsapp,
         eventId,
         cookie: req.headers.get("cookie"),
+        gpc: req.headers.get("sec-gpc") === "1",
         userAgent: req.headers.get("user-agent")?.slice(0, 500) ?? "",
         ip: firstForwardedIp(req.headers.get("x-forwarded-for")),
         host,

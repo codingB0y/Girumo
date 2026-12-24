@@ -6,7 +6,9 @@ import { after } from "next/server";
 import { buildCapiPayload, sendCapiEvent } from "@/lib/campaigns/meta-capi";
 import { readIntegracoes, type Integracoes } from "@/lib/campaigns/settings";
 import { lerCadastro, type CadastroDoSite } from "@/lib/integracoes/cadastro-do-site";
+import { podeAnuncio } from "@/lib/jornada/aviso";
 import { CHAVE_RE } from "@/lib/jornada/codigo";
+import { respostaDoAviso } from "@/lib/jornada/servidor";
 import { BOT_UA } from "@/lib/links/bot-ua";
 import { readCookie } from "@/lib/links/deep-link";
 import { urlSemRef } from "@/lib/links/ig-ref";
@@ -58,6 +60,8 @@ export type PedidoDeCadastro = {
   whatsapp: string;
   eventId: string;
   cookie: string | null;
+  /** `sec-gpc: 1`: o navegador pede para não ser rastreado. */
+  gpc: boolean;
   userAgent: string;
   ip: string | null;
   host: string;
@@ -80,14 +84,23 @@ export function eventIdValido(v: unknown): v is string {
   return typeof v === "string" && EVENT_ID_RE.test(v);
 }
 
-type Cookies = { chave: string | null; visita: string | null; resposta: { c: 1 | 2; versao: number } | null; fbc: string | null; fbp: string | null };
+type Cookies = {
+  chave: string | null;
+  visita: string | null;
+  /** A resposta ao aviso como está no cookie. */
+  dita: string | null;
+  resposta: { c: 1 | 2; versao: number } | null;
+  fbc: string | null;
+  fbp: string | null;
+};
 
 /** No host da Girumo, que é o mesmo para todas as lojas, os cookies da Jornada levam a marca da loja. */
 function lerCookies(cabecalho: string | null, host: string, tenantId: string): Cookies {
   const sufixo = isFirstPartyHost(host) ? `_${marcaDaLoja(tenantId)}` : "";
   const chave = readCookie(cabecalho, `_gj${sufixo}`);
   const visita = readCookie(cabecalho, `_gjv${sufixo}`)?.split(".", 1)[0] ?? null;
-  const resposta = /^([12])\.(\d{1,9})$/.exec(readCookie(cabecalho, `_gjc${sufixo}`) ?? "");
+  const dita = respostaDoAviso(cabecalho ?? "", sufixo);
+  const [qual, versao] = dita?.split(".") ?? [];
   const meta = (nome: string) => {
     const v = readCookie(cabecalho, nome);
     return v && COOKIE_DO_META.test(v) ? v : null;
@@ -95,7 +108,8 @@ function lerCookies(cabecalho: string | null, host: string, tenantId: string): C
   return {
     chave: chave && CHAVE_RE.test(chave) ? chave : null,
     visita: visita && CHAVE_RE.test(visita) ? visita : null,
-    resposta: resposta ? { c: resposta[1] === "1" ? 1 : 2, versao: Number(resposta[2]) } : null,
+    dita,
+    resposta: dita ? { c: qual === "1" ? 1 : 2, versao: Number(versao) } : null,
     fbc: meta("_fbc"),
     fbp: meta("_fbp"),
   };
@@ -132,7 +146,9 @@ async function lerJornada(p: PedidoDeCadastro, c: Cookies, deps: DepsDoCadastro)
     // Sem visitante a busca é só pela pessoa: o anúncio do cadastro anterior dela não some.
     deps.origemParaCadastro(p.tenantId, c.chave ?? "", { whatsapp: p.whatsapp }),
   ]);
-  return { origem, podeIrAoMeta: guardada !== "so_medir" && (site.aviso.modo !== "aviso" || c.resposta?.c === 1) };
+  // Com o aviso ligado, o "não me rastreie" do navegador vale sobre o "pode", como nas páginas.
+  const pode = site.aviso.modo !== "aviso" || (!p.gpc && podeAnuncio(c.dita, site.aviso.versao));
+  return { origem, podeIrAoMeta: guardada !== "so_medir" && pode };
 }
 
 function comPrazo<T>(promessa: Promise<T>, ms: number): Promise<T | null> {
