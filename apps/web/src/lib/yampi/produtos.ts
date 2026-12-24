@@ -107,12 +107,22 @@ export type ResultadoDaAtualizacao = {
 export const ERRO_DA_ATUALIZACAO = "Não foi possível atualizar os produtos.";
 export const ERRO_NADA_LIDO = "A Yampi respondeu, mas nenhum produto pôde ser lido.";
 
+/** Cabe no teto de 80 do banco com o desempate pelo id. */
+const TETO_DO_SLUG = 60;
+
+/** O nome inteiro ou, se não couber, até a última palavra inteira: o endereço não muda depois de gravado. */
+function slugDoNome(nome: string): string {
+  const inteiro = slugify(nome, 300);
+  if (inteiro.length <= TETO_DO_SLUG) return inteiro;
+  return inteiro.slice(0, TETO_DO_SLUG + 1).replace(/-[^-]*$/, "").slice(0, TETO_DO_SLUG);
+}
+
 /** Estável: o slug de um produto, uma vez gravado, não muda. Nome repetido desempata pelo id. */
 function escolherSlug(sku: SkuLido, porProduto: Map<number, string>, usados: Set<string>): string {
   const gravado = porProduto.get(sku.productId);
   if (gravado) return gravado;
   const legivel = /[a-z0-9]/i.test(sku.nomeDoProduto.normalize("NFD"));
-  const base = legivel ? slugify(sku.nomeDoProduto) : "produto";
+  const base = legivel ? slugDoNome(sku.nomeDoProduto) : "produto";
   let slug = base;
   for (let n = 0; usados.has(slug); n++) slug = `${base}-${sku.productId}${n ? `-${n}` : ""}`;
   porProduto.set(sku.productId, slug);

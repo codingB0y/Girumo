@@ -13,14 +13,14 @@ const RESERVED = new Set([
 
 const SUFFIX_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"; // sem 0/O/1/l/i
 
-export function slugify(name: string): string {
+export function slugify(name: string, teto = 40): string {
   const base = name
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
-    .slice(0, 40)
+    .slice(0, teto)
     .replace(/-+$/g, "");
   return base.length >= 3 ? base : `pagina${base ? `-${base}` : ""}`;
 }

@@ -22,7 +22,7 @@ export type Produto = {
   preco: Faixa;
   /** O preço cheio, só quando alguma variação está em promoção. */
   precoCheio: Faixa | null;
-  /** `null` = a Yampi não controla o estoque de alguma variação à venda. */
+  /** `null` = alguma variação à venda não depende do estoque. */
   estoque: number | null;
   semEstoque: boolean;
   foraDoCatalogo: boolean;
