@@ -25,6 +25,7 @@ beforeEach(() => {
   tabelas = {
     "GET /rest/v1/tenant_settings": [{ journey_enabled: true }],
     "GET /rest/v1/journey_pages": [PAGINA],
+    "GET /rest/v1/custom_domains": [],
     "PATCH /rest/v1/journey_pages": [{ path: PAGINA.path }],
   };
 });
@@ -46,7 +47,7 @@ test("lista 50 por vez, da loja da sessão, em ordem estável", async () => {
   assert.equal(corpo.podeMudar, false);
   assert.equal(corpo.leFormulario, true);
   assert.deepEqual(corpo.paginas[0], {
-    host: PAGINA.host, caminho: "/oferta", funil: "todos", fonte: "auto", ignorada: false, formulario: "achado", vistaEm: PAGINA.last_seen_at,
+    host: PAGINA.host, caminho: "/oferta", funil: "todos", fonte: "auto", ignorada: false, formulario: "achado", daGirumo: false, vistaEm: PAGINA.last_seen_at,
   });
   const q = dePaginas()[0].url.searchParams;
   assert.equal(q.get("tenant_id"), "eq.loja-b");
@@ -108,6 +109,23 @@ test("formulário: liga e desliga só na página da loja da sessão, e só onde 
     const q = e[0].url.searchParams;
     assert.deepEqual([q.get("tenant_id"), q.get("host"), q.get("path"), q.get("form")], ["eq.loja-b", `eq.${PAGINA.host}`, "eq./oferta", "neq.nenhum"]);
   }
+});
+
+test("página servida pela Girumo, até no domínio da loja: a tela sabe, e a leitura do formulário não liga", async () => {
+  const dominio = (hostname: string, status: string) => ({ id: hostname, tenant_id: "loja-b", hostname, status, purpose: "links" });
+  const hosts = ["www.girumo.com.br", "links.loja-exemplo.com.br", PAGINA.host];
+  tabelas["GET /rest/v1/journey_pages"] = hosts.map((host) => ({ ...PAGINA, host }));
+  tabelas["GET /rest/v1/custom_domains"] = [dominio("links.loja-exemplo.com.br", "active")];
+  const { paginas } = (await (await GET(pedir(""))).json()) as PaginasAchadas;
+  assert.deepEqual(paginas.map((p) => p.daGirumo), [true, true, false]);
+  for (const host of hosts.slice(0, 2)) {
+    assert.equal((await PATCH(pedir("", { ...ALVO, host, formulario: "ligado" }))).status, 400, host);
+  }
+  assert.deepEqual(escritas(), []);
+  assert.equal((await PATCH(pedir("", { ...ALVO, host: hosts[1], formulario: "desligado" }))).status, 200);
+  // Ainda não verificado: quem serve o endereço é o site da loja.
+  tabelas["GET /rest/v1/custom_domains"] = [dominio("links.loja-exemplo.com.br", "pending")];
+  assert.equal((await PATCH(pedir("", { ...ALVO, host: hosts[1], formulario: "ligado" }))).status, 200);
 });
 
 test("operador não muda: 403; campo a mais: 400; desligada: 403", async () => {

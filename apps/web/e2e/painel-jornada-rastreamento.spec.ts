@@ -37,10 +37,10 @@ const ajustes = (podeMudar: boolean, salvos: string[] = []): AjustesDaJornada =>
 const paginas = (podeMudar: boolean, formulario: "achado" | "ligado" = "achado"): PaginasAchadas => ({
   paginas: [{
     host: "loja-exemplo.com.br", caminho: "/colecao-de-exemplo-com-um-endereco-bem-comprido-para-caber", funil: "todos",
-    fonte: "auto", ignorada: false, formulario, vistaEm: "2026-12-20T12:00:00Z",
+    fonte: "auto", ignorada: false, formulario, daGirumo: false, vistaEm: "2026-12-20T12:00:00Z",
   }, {
     host: "www.girumo.com.br", caminho: "/p/pagina-de-exemplo", funil: "todos",
-    fonte: "auto", ignorada: false, formulario: "achado", vistaEm: "2026-12-20T11:00:00Z",
+    fonte: "auto", ignorada: false, formulario: "achado", daGirumo: true, vistaEm: "2026-12-20T11:00:00Z",
   }],
   total: 2,
   podeMudar,

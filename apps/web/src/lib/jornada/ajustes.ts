@@ -103,6 +103,8 @@ export type PaginaAchada = {
   fonte: "auto" | "manual" | "modelo";
   ignorada: boolean;
   formulario: "nenhum" | "achado" | "ligado" | "desligado";
+  /** Servida pela Girumo: já grava o próprio cadastro, e a leitura do formulário não liga. */
+  daGirumo: boolean;
   vistaEm: string;
 };
 

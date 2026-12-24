@@ -3,7 +3,6 @@
 import React, { useEffect, useState } from "react";
 
 import { ErroDeCarga } from "@/components/painel/erro-de-carga";
-import { isFirstPartyHost } from "@/lib/custom-domains/host";
 import { PAGINAS_POR_VEZ, type PaginaAchada, type PaginasAchadas } from "@/lib/jornada/ajustes";
 import { haQuanto } from "@/lib/jornada/fontes";
 import { FUNIS_PRONTOS } from "@/lib/jornada/funis";
@@ -149,8 +148,7 @@ function Linha({
           </button>
         </div>
       )}
-      {/* Página da Girumo já grava o próprio cadastro: a etiqueta não lê o formulário dela. */}
-      {podeMudar && leFormulario && !p.ignorada && p.formulario !== "nenhum" && !isFirstPartyHost(p.host) && (
+      {podeMudar && leFormulario && !p.ignorada && p.formulario !== "nenhum" && !p.daGirumo && (
         <label className="flex min-h-11 w-full items-center gap-2 text-13 text-volt-950">
           <input
             type="checkbox"
