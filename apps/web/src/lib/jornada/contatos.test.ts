@@ -50,6 +50,17 @@ function dubles(troca: Partial<DepsDosContatos> = {}) {
       chamadas.push(["visitantePeloFbp", ...a]);
       return null;
     },
+    respostaDoVisitante: async (...a) => {
+      chamadas.push(["resposta", ...a]);
+      return "sem_resposta";
+    },
+    lerSite: async (...a) => {
+      chamadas.push(["site", ...a]);
+      return { aviso: { modo: "sem_aviso" } } as Awaited<ReturnType<DepsDosContatos["lerSite"]>>;
+    },
+    juntarCadastroRepetido: async (...a) => {
+      chamadas.push(["juntar", ...a]);
+    },
     depois: (tarefa) => {
       tarefas.push(tarefa);
     },
@@ -319,6 +330,48 @@ function soNaOutraLoja(): ReturnType<typeof dubles> {
   return d;
 }
 
+test("cadastro do site: junta com o que o formulário já gravou, com ou sem visita, e a falha dele não impede a ligação", async () => {
+  for (const visita of [{ g: G, s: S }, null]) {
+    const d = dubles();
+    jornadaCadastroDoSite({ tenantId: LOJA, visita, fbp: null, whatsapp: ZAP }, d.deps);
+    await d.rodar();
+    assert.deepEqual(d.de("juntar").map((c) => c.slice(0, 3)), [["juntar", LOJA, ZAP]]);
+  }
+  const d = dubles({ juntarCadastroRepetido: async () => { throw new Error("site_captures: 57014"); } });
+  jornadaCadastroDoSite({ tenantId: LOJA, visita: { g: G, s: S }, fbp: null, whatsapp: ZAP }, d.deps);
+  await d.rodar();
+  assert.equal(d.ligacoes().length, 1);
+});
+
+test("cadastro do site: quem disse só medir, no pedido ou antes, vai dito para a junção; sem saber, vale a recusa", async () => {
+  const achado = { visitanteId: "v", visitante: G2, visitaId: "x", visita: S2, pessoaId: null };
+  const caso = async (c: { visita: { g: string; s: string; c?: 2 } | null; fbp: string | null }, troca: Partial<DepsDosContatos> = {}) => {
+    const d = dubles(troca);
+    jornadaCadastroDoSite({ tenantId: LOJA, whatsapp: ZAP, ...c }, d.deps);
+    await d.rodar();
+    return { tirarCliques: await (d.de("juntar")[0][3] as () => Promise<boolean>)(), d };
+  };
+  const recusou: Partial<DepsDosContatos> = { respostaDoVisitante: async (_t, g) => (g === G || g === G2 ? "so_medir" : "pode") };
+  const cai = async () => { throw new Error("journey_visits: 57014"); };
+  assert.equal((await caso({ visita: { g: G, s: S, c: 2 }, fbp: null })).tirarCliques, true);
+  assert.equal((await caso({ visita: { g: G, s: S }, fbp: null })).tirarCliques, false);
+  assert.equal((await caso({ visita: { g: G, s: S }, fbp: null }, recusou)).tirarCliques, true);
+  assert.equal((await caso({ visita: null, fbp: "fb.1.1.2" }, { ...recusou, visitantePeloFbp: async () => achado })).tirarCliques, true);
+  assert.equal((await caso({ visita: null, fbp: "fb.1.1.2" })).tirarCliques, false);
+  assert.equal((await caso({ visita: null, fbp: null }, recusou)).tirarCliques, false);
+  assert.equal((await caso({ visita: null, fbp: "fb.1.1.2" }, { visitantePeloFbp: cai })).tirarCliques, true);
+  assert.equal((await caso({ visita: { g: G, s: S }, fbp: null }, { respostaDoVisitante: cai })).tirarCliques, true);
+  // Com o aviso ligado, só o "pode" guardado deixa o clique.
+  const comAviso: Partial<DepsDosContatos> = { lerSite: async () => ({ aviso: { modo: "aviso" } }) as Awaited<ReturnType<DepsDosContatos["lerSite"]>> };
+  assert.equal((await caso({ visita: { g: G, s: S }, fbp: null }, comAviso)).tirarCliques, true);
+  assert.equal((await caso({ visita: null, fbp: null }, comAviso)).tirarCliques, true);
+  assert.equal((await caso({ visita: { g: G, s: S }, fbp: null }, { ...comAviso, respostaDoVisitante: async () => "pode" })).tirarCliques, false);
+  assert.equal((await caso({ visita: { g: G, s: S, c: 2 }, fbp: null }, { ...comAviso, respostaDoVisitante: async () => "pode" })).tirarCliques, true);
+  assert.equal((await caso({ visita: { g: G, s: S }, fbp: null }, { lerSite: cai })).tirarCliques, true);
+  // A ligação que falha não impede a junção.
+  assert.equal((await caso({ visita: { g: G, s: S }, fbp: null }, { gravarPacote: cai })).d.de("juntar").length, 1);
+});
+
 test("cadastro do site sem visita: o fbp é procurado só na loja da porta", async () => {
   const d = soNaOutraLoja();
   jornadaCadastroDoSite({ tenantId: LOJA, visita: null, fbp: "fb.1.1.2", whatsapp: ZAP }, d.deps);
@@ -333,11 +386,11 @@ test("cadastro do site sem visita: o fbp é procurado só na loja da porta", asy
   assert.deepEqual([ligacao.visitante, ligacao.visita, ligacao.via], [G2, S2, "cadastro"]);
 });
 
-test("cadastro do site sem visita e sem fbp: nada", async () => {
+test("cadastro do site sem visita e sem fbp: ninguém é ligado", async () => {
   const d = dubles();
   jornadaCadastroDoSite({ tenantId: LOJA, visita: null, fbp: null, whatsapp: ZAP }, d.deps);
   await d.rodar();
-  assert.deepEqual(d.chamadas.map((c) => c[0]), ["ligada"]);
+  assert.deepEqual(d.chamadas.map((c) => c[0]), ["ligada", "juntar"]);
 });
 
 // --- Formulário da página do Girumo -------------------------------------------------------------

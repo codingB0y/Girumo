@@ -1,9 +1,10 @@
 import { z } from "zod";
 
 import { dayBR, horaSegundoBR } from "@/lib/date-br";
+import { codigosNoTexto } from "@/lib/jornada/codigo";
 
 import { ErroBling, type ClienteBling } from "./cliente";
-import type { CanalBling, ContatoBling, EmpresaBling, PedidoResumo, SituacaoBling } from "./tipos";
+import type { CanalBling, ContatoBling, DetalheDoPedido, EmpresaBling, ItemDoPedido, PedidoResumo, SituacaoBling } from "./tipos";
 
 export type { CanalBling, ContatoBling, EmpresaBling, PedidoResumo, SituacaoBling } from "./tipos";
 
@@ -45,6 +46,18 @@ const pedidoCru = z.looseObject({
   situacao: referencia,
   loja: referencia,
 });
+
+const itemCru = z.looseObject({ codigo: escalar, descricao: escalar, quantidade: escalar, valor: escalar });
+const detalheCru = z.looseObject({
+  id: escalar,
+  numeroLoja: escalar,
+  observacoes: escalar,
+  observacoesInternas: escalar,
+  itens: z.array(z.unknown()).nullish().catch(null),
+});
+/** Acima disso não é quantidade nem preço, e não cabe nas colunas da Jornada. */
+const NUMERO_MAXIMO_DO_ITEM = 1e9;
+const TAMANHO_DO_NUMERO_DA_LOJA = 100;
 
 const contatoCru = z.looseObject({
   id: escalar,
@@ -153,6 +166,26 @@ export async function obterPedido(c: ClienteBling, id: number): Promise<PedidoRe
   return pedido;
 }
 
+/**
+ * GET /pedidos/vendas/{id}, pelos itens, o número da loja e o código que quem vende cola na observação. 404 → null. O
+ * resto do corpo, com nome e endereço, é descartado aqui.
+ */
+export async function obterDetalheDoPedido(c: ClienteBling, id: number, prazo?: number): Promise<DetalheDoPedido | null> {
+  const caminho = `/pedidos/vendas/${id}`;
+  const achado = await buscarOuNada(c, caminho, prazo);
+  if (!achado) return null;
+  const cru = detalheCru.safeParse(dataDaResposta(achado.resposta, caminho));
+  if (!cru.success || !idConfere(cru.data.id, id)) throw invalido(caminho);
+  const observacao = [cru.data.observacoes, cru.data.observacoesInternas].flatMap((o) => texto(o) ?? []).join("\n");
+  const numero = semControle(texto(cru.data.numeroLoja));
+  return {
+    itens: (cru.data.itens ?? []).flatMap(itemDoPedido),
+    numeroDaLoja: numero && numero.length <= TAMANHO_DO_NUMERO_DA_LOJA ? numero : null,
+    temObservacao: observacao !== "",
+    codigos: codigosNoTexto(observacao),
+  };
+}
+
 /** GET /contatos/{id}. 404 → null (contato apagado: o pedido segue sem dados da cliente). Id de outro contato → invalido. */
 export async function obterContato(c: ClienteBling, id: number): Promise<ContatoBling | null> {
   const caminho = `/contatos/${id}`;
@@ -189,9 +222,9 @@ export function diaDoBling(d: Date): string {
 }
 
 /** 404 é resposta, não falha: o pedido ou o contato foi apagado no Bling. */
-async function buscarOuNada(c: ClienteBling, caminho: string): Promise<{ resposta: unknown } | null> {
+async function buscarOuNada(c: ClienteBling, caminho: string, prazo?: number): Promise<{ resposta: unknown } | null> {
   try {
-    return { resposta: await c.get(caminho) };
+    return { resposta: await c.get(caminho, undefined, prazo) };
   } catch (e) {
     if (e instanceof ErroBling && e.tipo === "nao_encontrado") return null;
     throw e;
@@ -228,6 +261,19 @@ function pedidoDe(item: unknown, pedido?: number): PedidoResumo | null {
   const lojaId = canalDe(cru.data.loja?.id);
   // "Não se sabe" fica fora do objeto: o retrato no jsonb também não guarda a chave.
   return lojaId === undefined ? resumo : { ...resumo, lojaId };
+}
+
+function itemDoPedido(item: unknown): ItemDoPedido[] {
+  const i = itemCru.safeParse(item);
+  if (!i.success) return [];
+  const numero = (v: Escalar): number | null => {
+    const n = valor(v);
+    return n !== null && n >= 0 && n < NUMERO_MAXIMO_DO_ITEM ? n : null;
+  };
+  return [{
+    nome: semControle(texto(i.data.descricao)), sku: semControle(texto(i.data.codigo)),
+    quantidade: numero(i.data.quantidade), preco: numero(i.data.valor),
+  }];
 }
 
 /** 0 = lançado direto no Bling (null). Sem loja ou com id torto não se sabe (undefined): não vira "sem canal". */

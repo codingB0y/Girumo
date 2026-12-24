@@ -230,6 +230,8 @@ function depsFalsas(e: Estado): DepsBling {
       return e.limiteToken;
     },
     avisarReconectar: (t) => avisarReconectar(t, avisoFalso(e)),
+    // Sem a Jornada; `sincronizar-detalhe.test.ts` põe a de verdade.
+    detalhes: async () => {},
   };
 }
 
