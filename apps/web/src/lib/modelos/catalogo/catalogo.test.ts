@@ -171,3 +171,31 @@ test("texto hostil da loja e do catálogo sai escapado, e não há custo em luga
 test("o catálogo não vende pela sacola: a rota dela não diz preço nem link por esta página", () => {
   assert.equal(modeloVende(modeloCatalogo), false);
 });
+
+test("nome com muitos separadores não trava o servidor", () => {
+  const sujo = `Kit Festa ${"- ".repeat(100)}Azul`;
+  const antes = Date.now();
+  nomeDoProduto([`Kit Festa ${"-".repeat(180)} Azul`, `Kit Festa ${"-".repeat(180)} Rosa`]);
+  nomeDoProduto([sujo]);
+  assert.ok(Date.now() - antes < 200);
+  assert.equal(nomeDoProduto(["Kit Lua - Tamanho - 2", "Kit Lua - Tamanho - 4"]), "Kit Lua");
+});
+
+test("o código da mensagem é o da variação do preço mostrado", () => {
+  const [cartao] = agruparPorProduto([produto("1", { produto: "p", preco: 120 }), produto("2", { produto: "p", preco: 100 })]);
+  assert.equal(cartao.sku, "2");
+});
+
+test("com cor escolhida pela loja, a página troca os tons fixos do original", () => {
+  const de = (cores: Record<string, string>) => pagina([produto("1")], { marca: lerMarca({ nome: "Loja Exemplo", cores }) }).html;
+  assert.doesNotMatch(de({}), /class="pg[ "]*cor-/);
+  assert.match(de({ principal: "#F2C14E" }), /class="pg cor-p"/);
+  assert.match(de({ destaque: "#5A2A82" }), /class="pg cor-d"/);
+});
+
+test("a foto escolhida para a esteira some junto com o produto que a loja manda esconder", () => {
+  const { html } = pagina([produto("1"), produto("2", { temEstoque: false })], { conteudo: { sem_estoque: "esconder", esteira: ["1", "2"] } });
+  const esteira = /<div class="esteira"[\s\S]*?<\/ul>/.exec(html)![0];
+  assert.match(esteira, /1\.jpg/);
+  assert.doesNotMatch(esteira, /2\.jpg/);
+});

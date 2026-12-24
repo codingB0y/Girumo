@@ -33,7 +33,7 @@ export const CSS =
   ".btn-zap svg{width:26px;height:26px;flex:none}" +
   ".anima .rv{opacity:0;transform:translateY(22px);transition:opacity .8s var(--ease),transform .8s var(--ease)}" +
   ".anima .rv.visto{opacity:1;transform:none}" +
-  "@media (prefers-reduced-motion:reduce){.rv{opacity:1;transform:none;transition:none}html{scroll-behavior:auto}.btn-zap,.card{transition:none}.esteira ul{animation:none}}" +
+  "@media (prefers-reduced-motion:reduce){.rv{opacity:1;transform:none;transition:none}}" +
   ".moldura{background:color-mix(in srgb,var(--marca-principal) 6%,transparent);border-radius:24px;padding:7px;box-shadow:var(--sombra-2)}" +
   ".escuro .moldura{background:rgb(255 255 255 / .1)}" +
   ".moldura img{width:100%;height:100%;object-fit:cover;border-radius:18px;background:var(--gelo)}" +
@@ -51,7 +51,6 @@ export const CSS =
   ".cards .card:nth-child(3){transition-delay:.2s}" +
   ".cards .card:nth-child(4){transition-delay:.3s}" +
   ".cards .card:nth-child(5){transition-delay:.4s}" +
-  "@media (prefers-reduced-motion:reduce){.hero .in *,.btn-zap{animation:none}}" +
   ".hero{background:var(--noite);color:var(--marca-sobre-principal);overflow:hidden;position:relative;padding-block:44px 0}" +
   ".hero::before{content:\"\";position:absolute;inset:0;background:radial-gradient(60% 50% at 100% 0%,color-mix(in srgb,var(--azul) 55%,transparent),transparent 70%),radial-gradient(50% 40% at 0% 100%,color-mix(in srgb,var(--laranja) 18%,transparent),transparent 70%);pointer-events:none}" +
   ".hero .in{position:relative}" +
@@ -72,7 +71,7 @@ export const CSS =
   ".filtro{position:sticky;top:var(--cab);z-index:20;background:color-mix(in srgb,var(--marca-fundo) 90%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--fio)}" +
   ".filtro .in{display:flex;gap:8px;overflow-x:auto;padding-block:12px;scrollbar-width:none;-webkit-overflow-scrolling:touch}" +
   ".filtro .in::-webkit-scrollbar{display:none}" +
-  ".chip{flex:none;height:40px;padding:0 16px;border-radius:999px;border:1.5px solid var(--fio);background:#fff;color:var(--tinta-2);font-family:var(--f);font-size:14px;font-weight:700;cursor:pointer;white-space:nowrap;transition:all .2s}" +
+  ".chip{flex:none;height:40px;padding:0 16px;border-radius:999px;border:1.5px solid var(--fio);background:var(--marca-fundo);color:var(--tinta-2);font-family:var(--f);font-size:14px;font-weight:700;cursor:pointer;white-space:nowrap;transition:all .2s}" +
   ".chip[aria-current=\"page\"]{background:var(--noite);border-color:var(--noite);color:var(--marca-sobre-principal)}" +
   ".chip small{font-weight:600;opacity:.75;margin-left:4px}" +
   ".conta-kits{margin-left:auto;align-self:center;font-size:13px;color:var(--tinta-2);white-space:nowrap;padding-left:10px}" +
@@ -80,7 +79,7 @@ export const CSS =
   ".grupo-t h2{margin:0;font-size:clamp(24px,3.6vw,32px)}" +
   ".grupo-t p{font-size:15px;color:var(--tinta-2)}" +
   ".cards{display:grid;gap:14px;margin-top:18px}" +
-  ".card{display:grid;grid-template-columns:40% 1fr;gap:14px;align-items:stretch;text-decoration:none;color:inherit;background:#fff;border-radius:24px;padding:10px;box-shadow:var(--sombra-2);transition:transform .35s var(--ease),box-shadow .35s var(--ease)}" +
+  ".card{display:grid;grid-template-columns:40% 1fr;gap:14px;align-items:stretch;text-decoration:none;color:inherit;background:var(--marca-fundo);border-radius:24px;padding:10px;box-shadow:var(--sombra-2);transition:transform .35s var(--ease),box-shadow .35s var(--ease)}" +
   ".card:hover{transform:translateY(-4px);box-shadow:var(--sombra)}" +
   ".card .foto{position:relative;border-radius:16px;overflow:hidden;background:var(--gelo)}" +
   ".card .foto img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .6s var(--ease)}" +
@@ -117,7 +116,7 @@ export const CSS =
   ".anima .jornada.visto .etapa:nth-child(4){transition-delay:.75s}" +
   ".anima .jornada.visto .etapa:nth-child(4)::after{transition-delay:.95s}" +
   ".anima .jornada.visto .etapa:nth-child(5){transition-delay:1s}" +
-  ".etapa .no{position:relative;z-index:1;width:56px;height:56px;border-radius:50%;background:#fff;border:3px solid var(--laranja);display:grid;place-items:center;color:var(--noite-no-fundo);box-shadow:0 12px 26px -14px color-mix(in srgb,var(--marca-principal) 60%,transparent)}" +
+  ".etapa .no{position:relative;z-index:1;width:56px;height:56px;border-radius:50%;background:var(--marca-fundo);border:3px solid var(--laranja);display:grid;place-items:center;color:var(--noite-no-fundo);box-shadow:0 12px 26px -14px color-mix(in srgb,var(--marca-principal) 60%,transparent)}" +
   ".etapa .no svg{width:24px;height:24px}" +
   ".etapa:last-child .no{background:var(--laranja);color:var(--tinta-btn)}" +
   ".etapa small{display:block;font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--laranja-escuro)}" +
@@ -153,7 +152,7 @@ export const CSS =
   ".cab-menu summary::-webkit-details-marker{display:none}" +
   ".cab-menu summary svg{width:26px;height:26px}" +
   ".cab-menu[open] summary{background:rgb(255 255 255 / .14)}" +
-  ".cab-gaveta{position:absolute;left:0;right:0;top:100%;max-height:calc(100dvh - 86px);overflow-y:auto;padding:10px 16px 18px;background:#fff;color:var(--tinta);box-shadow:0 24px 40px -18px rgb(8 22 40 / .55);animation:cab-desce .22s var(--ease)}" +
+  ".cab-gaveta{position:absolute;left:0;right:0;top:100%;max-height:calc(100dvh - 86px);overflow-y:auto;padding:10px 16px 18px;background:var(--marca-fundo);color:var(--tinta);box-shadow:0 24px 40px -18px rgb(8 22 40 / .55);animation:cab-desce .22s var(--ease)}" +
   "@keyframes cab-desce{from{opacity:0;transform:translateY(-6px)}}" +
   ".cab-gaveta a{display:flex;align-items:center;justify-content:space-between;min-height:48px;padding:0 4px;border-bottom:1px solid var(--fio);font-size:16px;font-weight:700;text-decoration:none;color:var(--tinta)}" +
   ".cab-gaveta .cab-forte{font-size:18px;font-weight:800;color:var(--noite-no-fundo)}" +
@@ -163,18 +162,17 @@ export const CSS =
   ".cab-gaveta .cab-zap-largo{justify-content:center;gap:10px;margin-top:14px;border:0;border-radius:14px;background:var(--zap);color:#0B3D20}" +
   ".cab-zap-largo svg{width:22px;height:22px}" +
   ".cab-links{display:none}" +
-  ".cab-zap{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;color:#fff;text-decoration:none}" +
+  ".cab-zap{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;color:var(--marca-sobre-principal);text-decoration:none}" +
   ".cab-zap svg{width:24px;height:24px;color:var(--zap)}" +
   ".cab-zap span{display:none}" +
   ".cab a:focus-visible,.cab summary:focus-visible,.cab button:focus-visible{outline:3px solid var(--laranja);outline-offset:2px}" +
-  "@media (min-width:900px){.cab-in{gap:10px;height:64px;padding:0 20px}.cab-menu{display:none}.cab-logo{margin-right:18px}.cab-logo img{height:34px}.cab-links{display:flex;gap:4px;margin-right:auto}.cab-links a{padding:8px 12px;border-radius:10px;color:rgb(255 255 255 / .88);font-size:14.5px;font-weight:700;text-decoration:none}.cab-links a:first-child{color:#fff;background:rgb(255 255 255 / .12)}.cab-links a:hover{color:#fff;background:rgb(255 255 255 / .16)}.cab-zap{width:auto;gap:8px;display:inline-flex;padding:0 16px;border-radius:999px;background:var(--zap);color:#0B3D20;font-size:14px;font-weight:800}.cab-zap svg{width:20px;height:20px;color:#0B3D20}.cab-zap span{display:inline}}" +
-  "@media (prefers-reduced-motion:reduce){.avisos-trilho{animation:none}.cab-gaveta{animation:none}}" +
-  ".kits{padding-top:8px}" +
+  "@media (min-width:900px){.cab-in{gap:10px;height:64px;padding:0 20px}.cab-menu{display:none}.cab-logo{margin-right:18px}.cab-logo img{height:34px}.cab-links{display:flex;gap:4px;margin-right:auto}.cab-links a{padding:8px 12px;border-radius:10px;color:color-mix(in srgb,var(--marca-sobre-principal) 88%,transparent);font-size:14.5px;font-weight:700;text-decoration:none}.cab-links a:first-child{color:var(--marca-sobre-principal);background:rgb(255 255 255 / .12)}.cab-links a:hover{color:var(--marca-sobre-principal);background:rgb(255 255 255 / .16)}.cab-zap{width:auto;gap:8px;display:inline-flex;padding:0 16px;border-radius:999px;background:var(--zap);color:#0B3D20;font-size:14px;font-weight:800}.cab-zap svg{width:20px;height:20px;color:#0B3D20}.cab-zap span{display:inline}}" +
+  ".kits{padding-top:8px;scroll-margin-top:65px}" +
   ".dados-loja{margin-top:22px}" +
   ".chip{position:relative;display:inline-block;line-height:39px;text-decoration:none}" +
   ".chip::after{content:\"\";position:absolute;inset:-4px 0}" +
   ".cab-logo b{display:block;font-size:17px;line-height:30px;font-weight:800;letter-spacing:-.02em}" +
-  ".cab-logo{text-decoration:none;color:inherit}" +
+  ".cab-logo{display:flex;align-items:center;min-height:44px;text-decoration:none;color:inherit}" +
   ".hero .lead b+span{margin-left:0}" +
   ".card{position:relative}" +
   ".card .ver{width:100%;border:0;font-family:var(--f);line-height:1.5;text-align:left;cursor:pointer}" +
@@ -203,4 +201,11 @@ export const CSS =
   ".vazio{display:grid;gap:18px;justify-items:start;padding-block:24px}" +
   ".vazio .btn-zap{width:auto}" +
   ".nota{display:block;margin-top:28px;font-size:13.5px;color:var(--tinta-2);text-align:center}" +
-  ".defs{position:absolute}";
+  ".defs{position:absolute}" +
+  // Cor da loja: o botão do cartão e a faixa usam o par com contraste garantido, e o texto sobre a cor principal também.
+  ".cor-p .card .ver,.cor-p .card:hover .ver{background:var(--marca-principal);color:var(--marca-sobre-principal)}" +
+  ".cor-p .card .ver i{background:var(--marca-sobre-principal);color:var(--marca-principal)}" +
+  ".cor-p .escuro .eyebrow,.cor-p .fatos span,.cor-p .dados small,.cor-p .dados p,.cor-p .hero h1 em,.cor-d .hero h1 em{color:var(--marca-sobre-principal)}" +
+  ".cor-d .avisos{background:var(--marca-destaque);color:var(--marca-sobre-destaque)}" +
+  ".cor-d .card .selo,.cor-d .etapa small{color:var(--tinta-2)}" +
+  "@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.hero .in *,.btn-zap,.esteira ul,.avisos-trilho,.cab-gaveta{animation:none}.btn-zap,.card,.card .foto img,.card .ver,.card .ver i,.chip{transition:none}.btn-zap:hover,.card:hover,.card:hover .foto img{transform:none}}";

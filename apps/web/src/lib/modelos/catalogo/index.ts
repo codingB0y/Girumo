@@ -81,7 +81,9 @@ function topo(c: ContextoDaPagina): string {
 }
 
 function esteira(c: ContextoDaPagina, cartoes: readonly Cartao[]): string {
-  const escolhidos = produtosDoCampo(c, "esteira");
+  // Só o que tem cartão: o que a loja manda esconder também sai daqui.
+  const naPagina = new Set(cartoes.flatMap((p) => p.skus));
+  const escolhidos = produtosDoCampo(c, "esteira").filter((p) => naPagina.has(p.sku));
   const fotos = (escolhidos.length ? escolhidos.map((p) => p.fotos[0]) : cartoes.map((p) => p.fotos[0]).slice(0, NA_ESTEIRA)).filter(Boolean);
   const volta = fotos
     .map((f) => imagemDoProduto({ url: f.url, alt: "" }, { carregamento: "lazy", largura: 576, altura: 600, sizes: "(min-width:1000px) 230px, 150px" }))
@@ -168,7 +170,7 @@ function ficha(c: ContextoDaPagina, p: Cartao): string {
   const botao = ancora(c, { tipo: "whatsapp", mensagem }, { classe: "btn-zap" }, `${ICONE_DO_WHATSAPP}<span>${texto(c.conteudo, "botao_ficha")}</span>`);
   return (
     `<div class="ficha" id="${id}" popover role="dialog" aria-labelledby="${titulo}" data-girumo-produto="${escapeHtml(p.sku)}">` +
-    `<button class="x" type="button" popovertarget="${id}" popovertargetaction="hide" aria-label="Fechar">✕</button>` +
+    `<button class="x" type="button" popovertarget="${id}" popovertargetaction="hide" aria-label="Fechar" autofocus>✕</button>` +
     (fotos ? `<div class="fotos-p">${fotos}</div>` : "") +
     `<div class="corpo"><h3 id="${titulo}">${nome}</h3>${resumo ? `<p>${resumo}</p>` : ""}${p.temEstoque ? "" : `<p>${texto(c.conteudo, "esgotado") || "Esgotado"}</p>`}${preco}` +
     (noKit ? `<h4>O que vem</h4><ul>${noKit}</ul>` : "") +
@@ -399,10 +401,12 @@ export const modeloCatalogo: Modelo = {
     const meio = grade(c, lista);
     // Sem produto não há filtro, e o `<main>` abre aqui.
     const abre = meio.includes("<main>") ? "" : "<main>";
-    return (
+    const pagina =
       SIMBOLOS + avisos(c) + topo(c) + chamada(c, cartoes) + abre + meio + comoFunciona(c) + aLoja(c) + "</main>" +
-      parte(c, "rodape", { tag: "footer" }, rodape(c))
-    );
+      parte(c, "rodape", { tag: "footer" }, rodape(c));
+    // O original tem tons fixos que só contrastam com as cores dele: com cor da loja, o CSS os troca (`.cor-p`, `.cor-d`).
+    const cores = [c.marca.cores.principal && "cor-p", c.marca.cores.destaque && "cor-d"].filter(Boolean).join(" ");
+    return cores ? `<div class="pg ${cores}">${pagina}</div>` : pagina;
   },
   resolverFilho(c, conhecidas) {
     const grupo = grupos(c, cartoesDaPagina(c)).find((g) => g.slug === c.filho);

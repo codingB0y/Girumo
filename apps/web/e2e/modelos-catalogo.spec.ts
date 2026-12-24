@@ -139,6 +139,12 @@ test("pelo teclado: abre a ficha, Esc fecha e o foco volta ao botão", async ({ 
   const ficha = page.getByRole("dialog", { name: "Vestido Exemplo" });
   await expect(ficha).toBeVisible();
   await expect(ficha.getByText("Esgotado")).toBeVisible();
+  await expect(ficha.getByRole("button", { name: "Fechar" })).toBeFocused();
+  for (let i = 0; i < 6; i++) {
+    await page.keyboard.press("Tab");
+    // Fora de um campo o foco pode ir para a barra do navegador; o que não pode é cair atrás da ficha.
+    expect(await ficha.evaluate((f) => document.activeElement === document.body || f.contains(document.activeElement))).toBe(true);
+  }
   await page.keyboard.press("Escape");
   await expect(ficha).toBeHidden();
   await expect(ver).toBeFocused();

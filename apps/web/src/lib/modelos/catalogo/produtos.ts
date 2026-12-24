@@ -6,7 +6,7 @@ import { SEM_CATEGORIA, slugDaCategoria } from "../caminho";
 import type { ProdutoNaPagina, Vitrine } from "../tipos";
 
 export type Cartao = {
-  /** Vai na etiqueta e na mensagem: o primeiro SKU com estoque. */
+  /** Vai na etiqueta e na mensagem: a variação do preço mostrado (a mais barata com estoque). */
   sku: string;
   skus: string[];
   nome: string;
@@ -22,7 +22,20 @@ export type Cartao = {
   vitrine: Vitrine;
 };
 
-const SOBRA_DO_NOME = /(?:[\s\-–—/|,:(]+|\s+(?:tamanho|tam\.?|cor))+$/i;
+/**
+ * Um pedaço por vez: repetição dentro de repetição numa regex só travava o servidor com um nome cheio de traços.
+ */
+const SEPARADOR_NO_FIM = /[\s\-–—/|,:(…]$/;
+const PALAVRA_NO_FIM = /\s(?:tamanho|tam\.?|cor)$/i;
+
+function semSobra(nome: string): string {
+  let fica = nome;
+  for (;;) {
+    const menor = fica.replace(SEPARADOR_NO_FIM, "").replace(PALAVRA_NO_FIM, "");
+    if (menor === fica) return fica;
+    fica = menor;
+  }
+}
 
 /** O nome do produto não é guardado, só o título de cada SKU: fica o começo comum, sem o tamanho ou a cor. */
 export function nomeDoProduto(nomes: readonly string[]): string {
@@ -33,7 +46,7 @@ export function nomeDoProduto(nomes: readonly string[]): string {
     while (i < n && outro[i]?.toLowerCase() === primeiro[i].toLowerCase()) i++;
     n = i;
   }
-  const comum = primeiro.slice(0, n).join(" ").replace(SOBRA_DO_NOME, "");
+  const comum = semSobra(primeiro.slice(0, n).join(" "));
   return resto.length && comum.length >= 3 ? comum : primeiro.join(" ");
 }
 
@@ -47,7 +60,7 @@ function cartao(skus: readonly ProdutoNaPagina[]): Cartao {
   const fotos = new Map(skus.flatMap((p) => p.fotos).map((f) => [f.url, f]));
   const v = <K extends keyof Vitrine>(campo: K) => primeiro(skus.map((p) => p.vitrine[campo] as Vitrine[K] | null));
   return {
-    sku: valendo[0].sku,
+    sku: barato.sku,
     skus: skus.map((p) => p.sku),
     nome: nomeDoProduto(skus.map((p) => p.nome)),
     slug: skus[0].slug,
