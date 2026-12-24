@@ -5,12 +5,16 @@ import { expect, test, type Locator } from "@playwright/test";
  * não tem número: ela abre com o banner de desconectado e os números da loja.
  */
 
-/** Textos do mapa com menos de 13 px (spec G2, decisão 3). O `pn-chip` é a exceção: chip de estado de 12 px. */
+/**
+ * Textos com menos de 13 px (spec G2, decisão 3), menos os dois que têm tamanho próprio: o `pn-chip` (chip de estado, 12 px) e
+ * a `pn-bolha-chat`, que copia a mensagem como ela chega no WhatsApp (grupo em 12 px e hora em 11 px, spec Vitrine Aberta, 9.3).
+ * A bolha só existe com post de hoje: a semente põe um de 5 horas atrás, então ela aparece a partir das 5h de Brasília.
+ */
 function textosAbaixoDe13px(regiao: Locator): Promise<string[]> {
   return regiao.evaluate((el) =>
     [...el.querySelectorAll("*")]
       // nodeType 3 = texto: só os elementos que escrevem alguma coisa direto.
-      .filter((n) => !n.closest(".pn-chip") && [...n.childNodes].some((c) => c.nodeType === 3 && (c.textContent ?? "").trim() !== ""))
+      .filter((n) => !n.closest(".pn-chip, .pn-bolha-chat") && [...n.childNodes].some((c) => c.nodeType === 3 && (c.textContent ?? "").trim() !== ""))
       .filter((n) => parseFloat(getComputedStyle(n).fontSize) < 13)
       .map((n) => (n.textContent ?? "").trim()),
   );
