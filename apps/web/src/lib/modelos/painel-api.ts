@@ -11,6 +11,7 @@ import { getRouteTenantContext } from "@/lib/route-tenant-context";
 import type { FotoPublicada, PaginaDoEditor, SituacaoDaPagina } from "@/lib/stores/site-paginas";
 import { getSiteEnabled } from "@/lib/stores/tenant-settings";
 
+import type { Aviso } from "./avisos";
 import { UUID_RE } from "./campos";
 import type { FormDaLoja, Rastreio, Sugestoes } from "./dados-da-loja";
 import type { Falta } from "./publicar";
@@ -49,7 +50,9 @@ export type RespostaDoEditor = {
   campanhas: CampanhaDoPainel[];
   /** `id` é o público do chat. */
   chats: { id: string; nome: string }[];
-  paginas: { caminho: string; nome: string }[];
+  paginas: { caminho: string; nome: string; situacao: SituacaoDaPagina }[];
+  /** Endereço antigo → novo. */
+  redirecionamentos: Record<string, string>;
   /** O que está publicado (no ar ou pausado); `null` = nunca publicada. */
   publicada: FotoPublicada | null;
   /** Hostname do domínio de links ativo, sem esquema. */
@@ -74,8 +77,8 @@ export type ErroDoSite = {
   rev?: number;
 };
 
-/** Corpo de `POST …/publicar` e `POST …/versoes/[versao]`. */
-export type RespostaDaPublicacao = { rev: number; versao: number; url: string; situacao: "no_ar" };
+/** Corpo de `POST …/publicar` e `POST …/versoes/[versao]`. `avisos` não travam: a página já está no ar. */
+export type RespostaDaPublicacao = { rev: number; versao: number; url: string; situacao: "no_ar"; avisos: Aviso[] };
 /** Corpo de `POST …/situacao`. */
 export type RespostaDaSituacao = { rev: number; situacao: "no_ar" | "pausada" };
 /** Corpo de `PUT …/endereco`. `url` é `null` enquanto a página nunca foi publicada. */
