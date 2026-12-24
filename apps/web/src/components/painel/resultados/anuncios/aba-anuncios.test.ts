@@ -154,3 +154,16 @@ test("gasto escondido: o rodapé do gasto não aparece mesmo se a página o pass
   assert.doesNotMatch(h, /3 lançamentos/);
   assert.match(h, /só o dono e a administração veem o gasto/);
 });
+
+test("loja só com conversa (nenhum cadastro nunca): mostra o relatório, não a tela Vazio", () => {
+  const relatorio = { ...RELATORIO, total: { ...RELATORIO.total, cadastros: 0, conversas: 320 } };
+  const h = html({ resposta: { relatorio, tem_cadastro: false } });
+  assert.match(h, /Do anúncio à venda/);
+  assert.match(h, /aria-label="Período"/);
+});
+
+test("loja só com conversa, período sem nenhuma: a tela Vazio mantém o seletor para voltar", () => {
+  const relatorio = { ...RELATORIO, total: { ...RELATORIO.total, cadastros: 0 } };
+  const h = html({ atalho: "7d", resposta: { relatorio, tem_cadastro: false } });
+  assert.match(h, /aria-label="Período"/);
+});

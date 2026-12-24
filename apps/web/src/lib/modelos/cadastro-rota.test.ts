@@ -76,6 +76,7 @@ function mundo(o: Opcoes = {}) {
     conversaoNaHora: async () => {},
     caminho: async () => ({ conversoes: null, loja: null }), pode: async () => true, pelaFila: async () => {},
     guardarResposta: async (...a) => void respostas.push(a),
+    naLista: async () => false,
     identificar: async (tenantId, i) => {
       identificados.push({ tenantId, ...i });
       return "pessoa";
@@ -298,17 +299,21 @@ test("sem o cookie da visita, a recusa fica com a pessoa: só medir, GPC com o a
   const marca = createHash("sha256").update(A).digest("hex").slice(0, 8);
   const comAviso = async () => ({ aviso: { modo: "aviso", versao: 3 } }) as never;
   const casos: [string, Record<string, string>, boolean, object | null][] = [
-    ["só medir", { cookie: `_gjc_${marca}=2.3` }, false, { soMedir: true, versao: 3 }],
-    ["GPC", { "sec-gpc": "1" }, true, { soMedir: true, versao: null }],
-    ["não respondeu", {}, true, { soMedir: false, versao: null }],
+    ["só medir", { cookie: `_gjc_${marca}=2.3` }, false, { resposta: "so_medir", versao: 3 }],
+    ["GPC", { "sec-gpc": "1" }, true, { resposta: "so_medir", versao: null }],
+    ["GPC com pode no cookie", { "sec-gpc": "1", cookie: `_gjc_${marca}=1.3` }, true, { resposta: "so_medir", versao: 3 }],
+    ["não respondeu", {}, true, { resposta: "sem_resposta", versao: null }],
+    ["pode", { cookie: `_gjc_${marca}=1.3.t0abcd` }, true, { resposta: "pode", versao: 3 }],
+    ["pode a um texto antigo", { cookie: `_gjc_${marca}=1.2` }, true, { resposta: "sem_resposta", versao: null }],
     ["loja sem aviso", {}, false, null],
+    ["loja sem aviso, com pode", { cookie: `_gjc_${marca}=1.3` }, false, null],
   ];
   for (const [nome, headers, aviso, espera] of casos) {
     const m = mundo({ ligada: true, nucleo: { identificar: async () => "p1", ...(aviso ? { lerSite: comAviso } : {}) } });
     await receberCadastro(pedido({ headers }), m.rota);
     await m.rodarDepois();
-    const [r] = m.respostas as [string, string, { soMedir: boolean; versao: number | null }][];
-    assert.deepEqual(r ? [r[0], r[1], { soMedir: r[2].soMedir, versao: r[2].versao }] : null, espera && [A, "p1", espera], nome);
+    const [r] = m.respostas as [string, string, { resposta: string; versao: number | null }][];
+    assert.deepEqual(r ? [r[0], r[1], { resposta: r[2].resposta, versao: r[2].versao }] : null, espera && [A, "p1", espera], nome);
   }
 });
 
@@ -369,9 +374,11 @@ test("a resposta ao aviso vale com e sem hora; com o aviso ligado, só o 'pode' 
     const res = await receberCadastro(pedido({ headers: { cookie: `${COOKIES}; _gjc_${marca}=${resposta}` } }), m.rota);
     assert.equal((await res.json()).pixel, pixel, resposta);
     await m.rodarDepois();
-    const [pacote] = m.pacotes as { consent: string; consent_version: number | null }[];
-    const soMedir = resposta.startsWith("2");
-    assert.deepEqual([pacote.consent, pacote.consent_version], soMedir ? ["so_medir", 3] : ["sem_resposta", null], resposta);
+    const [pacote] = m.pacotes as { consent: string; consent_version: number | null; consent_at?: string }[];
+    // Com o aviso ligado, o "pode" que vale vai junto (C2c), com a hora dele: a etiqueta pode não ter mandado ainda, ou nunca mandar.
+    const pode = resposta.startsWith("1.3") && lerSite === aviso;
+    assert.deepEqual([pacote.consent, pacote.consent_version], resposta.startsWith("2") ? ["so_medir", 3] : pode ? ["pode", 3] : ["sem_resposta", null], resposta);
+    assert.equal(pacote.consent_at, pode ? new Date(resposta === "1.3" ? 1000 : parseInt("t0abcd", 36) * 1000).toISOString() : undefined, resposta);
   }
 });
 
@@ -672,5 +679,38 @@ test("no domínio do site a página é /<caminho>; o mesmo endereço no de links
   assert.deepEqual(await enviar("links.loja-a.com.br", "/s/vip"), { status: 200, lojas: [A] });
   for (const [host, caminho] of [["links.loja-a.com.br", "/vip"], ["loja-a.com.br", "/s/vip"], ["loja-a.com.br", "/"], ["outra.com.br", "/vip"]]) {
     assert.deepEqual(await enviar(host, caminho), { status: 404, lojas: [] }, `${host}${caminho}`);
+  }
+});
+
+test("aviso ligado: a permissão do Lead recebe o 'pode' deste pedido, que o banco pode ainda não ter", async () => {
+  const perguntas: unknown[] = [];
+  const lojaComAviso = { aviso: { modo: "aviso", versao: 3 }, telefonesDaLoja: [] } as never;
+  const m = mundo({ ligada: true, nucleo: {
+    lerSite: async () => lojaComAviso, caminho: async () => ({ conversoes: null, loja: lojaComAviso }),
+    pode: async (_t, _c, q) => { perguntas.push(q.podeNaVersao); return q.podeNaVersao === 3; },
+  } });
+  const res = await receberCadastro(pedido({ headers: { cookie: `${COOKIES}; _gjc_${marca}=1.3.t0abcd` } }), m.rota);
+  await m.rodarDepois();
+  assert.deepEqual([(await res.json()).pixel, perguntas, m.capi.length], ["123456789", [3], 1]);
+});
+
+test("quem saiu da lista: sem pixel na tela, como nos outros motivos; não saber só cala com o aviso ligado", async () => {
+  const semResposta = () => new Promise<boolean>(() => {});
+  const aviso = { lerSite: async () => ({ aviso: { modo: "aviso", versao: 3 } }) as never };
+  const casos: [string, boolean, Partial<DepsDoCadastro>, string | null][] = [
+    ["na lista, Jornada desligada", false, { naLista: async () => true }, null],
+    ["na lista, Jornada ligada", true, { naLista: async () => true }, null],
+    ["fora da lista", false, {}, "123456789"],
+    ["lista lenta, sem aviso", true, { naLista: semResposta }, "123456789"],
+    ["lista com erro, Jornada desligada", false, { naLista: async () => Promise.reject(new Error("fora")) }, "123456789"],
+    ["lista lenta, com aviso", true, { ...aviso, naLista: semResposta }, null],
+  ];
+  for (const [nome, ligada, nucleo, pixel] of casos) {
+    const m = mundo({ ligada, nucleo });
+    const res = await receberCadastro(pedido({ headers: { cookie: `${COOKIES}; _gjc_${marca}=1.3` } }), m.rota);
+    assert.deepEqual(await res.json(), { redirect: `/r/grupo-a?cid=${m.linhas[0].id}`, pixel, evento: "Lead", event_id: "evento-do-teste-1" }, nome);
+    // O do servidor não depende disto: `pode` pergunta por ele, com tempo.
+    await m.rodarDepois();
+    assert.equal(m.capi.length, 1, nome);
   }
 });

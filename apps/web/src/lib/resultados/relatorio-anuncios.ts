@@ -26,6 +26,9 @@ const dia = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
  */
 const pedidosPorEmail = contagem.optional();
 
+/** Conversas que a Meta informa. Não vem do SQL do funil: entra junto do gasto, só quando há alguma no período. */
+const conversas = contagem.optional();
+
 const linhaSchema = z.object({
   nivel: z.enum(["campanha", "conjunto", "anuncio"]),
   campanha: z.string().nullable(),
@@ -40,6 +43,7 @@ const linhaSchema = z.object({
   pedidos_por_email: pedidosPorEmail,
   vendido,
   gasto: gasto.nullable(),
+  conversas,
 });
 
 const relatorioSchema = z.object({
@@ -54,6 +58,7 @@ const relatorioSchema = z.object({
     pedidos_por_email: pedidosPorEmail,
     vendido,
     gasto,
+    conversas,
   }),
   linhas: z.array(linhaSchema),
   por_origem: z.array(z.object({ origem: z.string().nullable(), cadastros: contagem, vendido })),

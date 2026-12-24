@@ -122,11 +122,12 @@ export function lerConclusao(r: Resposta): Conclusao {
   }
   if (r.status !== 200) return { tipo: "falhou" };
   if (corpo.estado === "desqualificado") return { tipo: "desqualificado" };
+  // `-` = sem evento: nada a avisar ao site (sem pixel). A conversa segue igual.
   const evento = texto(corpo.evento, 64);
   if (corpo.estado !== "qualificado" || !evento) return { tipo: "falhou" };
   return {
     tipo: "qualificado",
-    evento,
+    evento: evento === "-" ? "" : evento,
     etiqueta: texto(corpo.etiqueta, 24),
     codigo: texto(corpo.codigo, 12),
     resumo: resumoDe(corpo.resumo),

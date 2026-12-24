@@ -2,7 +2,7 @@ import "server-only";
 
 import {
   anunciosDoGasto, calados, comAvisoCalado, destinoDoAnuncio, diasFechados, esgotados, freteAcima, gastoRelevante, gastouOsTresDias, hrefDoAviso,
-  inicioDoDia, jaPodeAvisar, lerHref, paradoSemVisita, quedaForte, textoDoAviso, virouContato,
+  inicioDoDia, jaPodeAvisar, lerHref, paradoSemVisita, quedaForte, textoDoAviso, trazConversa, virouContato,
   CONTATOS_DE_ANUNCIO_MINIMOS, FRETE_MINIMO, GASTO_MINIMO, GASTO_PARA_FICAR, VENDAS_DE_ANUNCIO_MINIMAS,
   type Anuncio, type Conteudo, type LinhaDeGasto, type Objeto, type Plataforma, type ProdutoDoCatalogo, type TipoDeAviso,
   type VisitaDeAnuncio,
@@ -128,6 +128,25 @@ function fontesDe(tenantId: string, agora: Date) {
     return anunciosDoGasto(porDia);
   });
 
+  /** Conversas que a Meta informa nos três dias fechados, por `meta-<ad_id>`. A linha do resto da campanha fica de fora. */
+  const conversas = umaVez(async () => {
+    const lidas = await todas<{ platform: string; ad_id: string | null; conversations: number | string }>((de, ate) =>
+      banco
+        .rpc("journey_spend_conversations", { p_tenant: tenantId, p_de: dias.d3, p_ate: dias.d1 })
+        .order("platform")
+        .order("campaign_id")
+        .order("ad_id")
+        .range(de, ate),
+    );
+    const porAnuncio = new Map<string, number>();
+    for (const l of lidas) {
+      if (!l.ad_id) continue;
+      const id = `${l.platform}-${l.ad_id}`;
+      porAnuncio.set(id, (porAnuncio.get(id) ?? 0) + Number(l.conversations));
+    }
+    return porAnuncio;
+  });
+
   /**
    * Plataformas cujo gasto não se julga, pelas contas que entram na soma. `atrasadas`: leitura de um ou dois dias atrás,
    * o aviso fica como está. `paradas`: nenhuma conta lida desde D-3, os anúncios saem do aviso. Conta velha assim não
@@ -151,7 +170,28 @@ function fontesDe(tenantId: string, agora: Date) {
     return { atrasadas, paradas };
   });
 
-  return { banco, dias, janela, desde, visitas, paginas, anuncios, semLeitura };
+  /** Anúncios da Meta com dia sem contagem (formato que não se leu): não é zero conversa. */
+  const semContagem = umaVez(async () => {
+    const lidas = await todas<{ ad_id: string }>((de, ate) =>
+      banco
+        .from("ad_spend_daily")
+        .select("ad_id")
+        .eq("tenant_id", tenantId)
+        .eq("platform", "meta")
+        .gte("day", dias.d3)
+        .lte("day", dias.d1)
+        .neq("ad_id", "")
+        .is("conversations", null)
+        .order("day")
+        .order("campaign_id")
+        .order("adset_id")
+        .order("ad_id")
+        .range(de, ate),
+    );
+    return new Set(lidas.map((l) => `meta-${l.ad_id}`));
+  });
+
+  return { banco, dias, janela, desde, visitas, paginas, anuncios, conversas, semContagem, semLeitura };
 }
 type Fontes = ReturnType<typeof fontesDe>;
 
@@ -248,7 +288,7 @@ async function semVisita(tenantId: string, f: Fontes, anuncios: Anuncio[], citad
 
 // ── Gasto sem venda e sem contato ──────────────────────────────────────────
 
-/** Gastou os três dias, tem visita desde D-3 para medir e o destino dele é o pedido. */
+/** Gastou os três dias, tem visita desde D-3 para medir, o destino dele é o pedido e a conversa não explica o gasto. */
 async function medidos(
   f: Fontes, anuncios: Anuncio[], destino: "venda" | "contato", citados: ReadonlySet<string>, agora: Date,
 ): Promise<Anuncio[]> {
@@ -260,7 +300,16 @@ async function medidos(
     .filter((c) => c.dele.some((v) => v.em >= f.janela));
   if (!comVisita.length) return [];
   const funis = new Map((await f.paginas()).filter((p) => !p.ignored).map((p) => [p.host + p.path, p.funnel]));
-  return comVisita.filter((c) => destinoDoAnuncio(c.dele, (h, p) => funis.get(h + p)) === destino).map((c) => c.a);
+  const doDestino = comVisita.filter((c) => destinoDoAnuncio(c.dele, (h, p) => funis.get(h + p)) === destino);
+  // Só a Meta informa conversa: sem candidato dela, não há o que ler.
+  if (!doDestino.some((c) => c.a.plataforma === "meta")) return doDestino.map((c) => c.a);
+  const [conversas, semContagem] = await Promise.all([f.conversas(), f.semContagem()]);
+  const hoje = inicioDoDia(f.dias.hoje);
+  return doDestino
+    .filter((c) => !trazConversa(conversas.get(c.a.id) ?? 0, c.dele.filter((v) => v.em >= f.janela && v.em < hoje).length))
+    // Sem contagem não abre aviso; o que já está aberto segue como estava.
+    .filter((c) => !semContagem.has(c.a.id) || citados.has(c.a.id))
+    .map((c) => c.a);
 }
 
 async function semContato(f: Fontes, anuncios: Anuncio[], citados: ReadonlySet<string>, agora: Date): Promise<Objeto[]> {

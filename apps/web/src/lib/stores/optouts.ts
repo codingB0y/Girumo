@@ -60,6 +60,23 @@ export async function chavesEmOptout(tenantId: string): Promise<Set<string>> {
   }
 }
 
+/**
+ * Esta pessoa pediu para sair? Uma ida ao banco, para quem está segurando a resposta de uma página. Compara como `chavesEmOptout`: o
+ * final acha o número em qualquer formato, e a chave confirma.
+ */
+export async function telefoneEmOptout(tenantId: string, telefone: string): Promise<boolean> {
+  const chave = chaveDoTelefone(telefone);
+  if (!chave) return false;
+  const { data, error } = await getSupabaseAdmin()
+    .from(TABLE)
+    .select("phone")
+    .eq("tenant_id", tenantId)
+    .like("phone", `%${chave.slice(-8)}`)
+    .limit(TAMANHO_DA_PAGINA);
+  if (error) throw new Error(error.message);
+  return (data ?? []).some((l) => chaveDoTelefone(String(l.phone)) === chave);
+}
+
 export async function addOptOut(
   tenantId: string,
   phone: string,

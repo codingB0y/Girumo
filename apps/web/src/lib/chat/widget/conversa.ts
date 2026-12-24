@@ -284,7 +284,7 @@ function iniciar(): void {
 
   function avisarQualificado(): void {
     const f = estado.final;
-    if (avisou || !site || !f || estado.retorno) return;
+    if (avisou || !site || !f || !f.evento || estado.retorno) return;
     enviar({ girumoChat: 1, tipo: "qualificado", evento: f.evento, etiqueta: f.etiqueta, codigo: f.codigo, pixel: dados!.pixel });
     avisou = true;
     salvar();

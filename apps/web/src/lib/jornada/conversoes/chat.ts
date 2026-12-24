@@ -16,6 +16,7 @@ import { caminhoSeguro, insistir, mandarPelaFila, motivoSemDado, obedeceAoAviso,
 const DEPS = {
   caminho: (tenantId: string): Promise<Caminho> => caminhoSeguro(tenantId),
   pode: podeMandar,
+  pausa: (ms: number): Promise<void> => new Promise((ok) => setTimeout(ok, ms)),
   pelaFila: mandarPelaFila,
   campanha: async (tenantId: string, id: string) => {
     const c = await getCampaignGroupById(tenantId, id);
@@ -34,6 +35,8 @@ export type CadastroDoChat = {
   identificada: Promise<boolean>;
   /** O navegador disse "só medir" neste pedido. */
   soMedir: boolean;
+  /** O "pode" no cookie deste pedido: só a conversa aberta numa página da Girumo o traz. */
+  podeNaVersao: number | null;
 };
 
 /** O que segura a espera: a tarefa da Jornada que nunca volta não prende o Lead. */
@@ -46,6 +49,9 @@ function ate(promessa: Promise<boolean>): Promise<boolean> {
   return Promise.race([promessa, teto]).finally(() => clearTimeout(relogio));
 }
 
+/** A etiqueta manda a resposta ao aviso em até 5 s: quem tocou em "Pode" e terminou em seguida ainda não a tem no banco. */
+const ESPERA_DA_RESPOSTA_MS = 7_000;
+
 /** `null` = não pode sair. */
 async function caminhoDoContato(plataforma: "meta" | "google", l: { tenantId: string; quando: Date }, c: CadastroDoChat, deps: DepsDoContatoDoChat): Promise<Caminho | null> {
   const caminho = await deps.caminho(l.tenantId);
@@ -55,8 +61,13 @@ async function caminhoDoContato(plataforma: "meta" | "google", l: { tenantId: st
   if (obedece && c.soMedir && !ligada) return null;
   if (caminho.conversoes) return caminho;
   try {
-    const quem = { evento: "contato" as const, plataforma, em: l.quando, telefone: c.whatsapp, cadastroId: c.cadastroId };
-    return (await insistir(() => deps.pode(l.tenantId, caminho, quem))) ? caminho : null;
+    const quem = { evento: "contato" as const, plataforma, em: l.quando, telefone: c.whatsapp, cadastroId: c.cadastroId, podeNaVersao: c.soMedir ? null : c.podeNaVersao };
+    const perguntar = () => insistir(() => deps.pode(l.tenantId, caminho, quem));
+    if (await perguntar()) return caminho;
+    // Sem a pessoa ligada ao navegador, a resposta dele não chega a ela, e esperar não muda nada.
+    if (!ligada || c.soMedir) return null;
+    await deps.pausa(ESPERA_DA_RESPOSTA_MS);
+    return (await perguntar()) ? caminho : null;
   } catch (e) {
     console.warn(`[jornada/conversoes] loja ${l.tenantId}: permissão do contato não lida: ${motivoSemDado(e)}`);
     // Sem aviso, não saber não muda o que sempre saiu.
