@@ -692,7 +692,111 @@ begin
   end loop;
 end $$;
 
--- 7) As funções: assinatura, search_path vazio, EXECUTE só do service_role.
+-- 7) Casos que a revisão do PR achou: cada um já falhou ou já passou sem prova.
+do $$
+declare
+  ta constant uuid := '10a70000-0000-4000-8000-00000000000a';
+  t0 constant timestamptz := now() - interval '1 day';
+  h constant interval := interval '1 hour';
+  v_foto text;
+  v_msg text;
+  v_n integer;
+  v_c jsonb;
+  v_r record;
+  v public.journey_visits;
+  v_g public.journey_visitors;
+  a uuid; b uuid; c uuid;
+begin
+  -- Pessoa unida à mão acima do teto continua sendo reconhecida pelo provedor; o telefone a mais é que não entra.
+  for v_n in 1..3 loop
+    a := pg_temp.ident(ta, 'yampi', jsonb_build_array(pg_temp.prov('yampi', 'z-1'), jsonb_build_object('tipo', 'telefone', 'valor', '110000020' || v_n)), t0);
+    b := pg_temp.ident(ta, 'yampi', jsonb_build_array(pg_temp.prov('yampi', 'z-2'), jsonb_build_object('tipo', 'telefone', 'valor', '110000021' || v_n)), t0 + h);
+  end loop;
+  perform public.journey_merge(ta, a, b);
+  v_foto := pg_temp.foto(ta);
+  perform pg_temp.espera(pg_temp.ident(ta, 'yampi', jsonb_build_array(pg_temp.prov('yampi', 'z-1')), t0) = a and pg_temp.foto(ta) = v_foto,
+    'identify: seis telefones unidos à mão queimaram a chave de provedor');
+  b := pg_temp.ident(ta, 'yampi', jsonb_build_array(pg_temp.prov('yampi', 'z-1'), jsonb_build_object('tipo', 'telefone', 'valor', '1100000220')), t0);
+  perform pg_temp.espera(b <> a and pg_temp.dividida(ta, pg_temp.prov('yampi', 'z-1')), 'identify: o sétimo telefone entrou');
+
+  -- Regra 8 com o teto: a mesma chamada duas vezes, com telefone ou e-mail sobrando.
+  v_c := (select jsonb_agg(jsonb_build_object('tipo', 'telefone', 'valor', '110000030' || n)) from generate_series(1, 6) n) || pg_temp.prov('yampi', 'z-3');
+  a := pg_temp.ident(ta, 'yampi', v_c, t0);
+  v_foto := pg_temp.foto(ta);
+  perform pg_temp.espera(pg_temp.ident(ta, 'yampi', v_c, t0) = a and pg_temp.foto(ta) = v_foto, 'identify: repetir com seis telefones mudou');
+  a := pg_temp.ident(ta, 'yampi', (select jsonb_agg(pg_temp.mail('b' || n)) from generate_series(1, 5) n), t0);
+  v_c := jsonb_build_array(pg_temp.prov('yampi', 'z-4'), jsonb_build_object('tipo', 'telefone', 'valor', '1100000401'), pg_temp.mail('b1'), pg_temp.mail('b9'));
+  b := pg_temp.ident(ta, 'yampi', v_c, t0 + h);
+  v_foto := pg_temp.foto(ta);
+  perform pg_temp.espera(b = a and pg_temp.ident(ta, 'yampi', v_c, t0 + h) = a and pg_temp.foto(ta) = v_foto, 'identify: repetir com e-mail sobrando mudou');
+
+  -- Teto na junção por e-mail: quatro e-mails sem telefone, com dois de quem tem telefone.
+  a := pg_temp.ident(ta, 'yampi', (select jsonb_agg(pg_temp.mail('c' || n)) from generate_series(1, 4) n), t0);
+  b := pg_temp.ident(ta, 'bling', jsonb_build_array(jsonb_build_object('tipo', 'telefone', 'valor', '1100000402'), pg_temp.mail('d8'), pg_temp.mail('d9')), t0);
+  c := pg_temp.ident(ta, 'bling', jsonb_build_array(jsonb_build_object('tipo', 'telefone', 'valor', '1100000402'), pg_temp.mail('c1')), t0);
+  perform pg_temp.espera(c = b and a <> b and pg_temp.dono(ta, pg_temp.mail('c1')) = a, 'identify: junção por e-mail passou do teto');
+
+  -- Empate de data: a prova que chega depois vale. Data no futuro vira agora e não ganha de tudo para sempre.
+  perform public.journey_ingest(ta, pg_temp.corpo('77777', 'p1', t0));
+  a := pg_temp.ident(ta, 'cadastro', jsonb_build_array(pg_temp.tel('91')), t0, '77777', 'p1');
+  b := pg_temp.ident(ta, 'cadastro', jsonb_build_array(pg_temp.tel('92')), t0, '77777', 'p1');
+  perform pg_temp.espera((select person_id from public.journey_visits where tenant_id = ta and visit_key = pg_temp.k('p1')) = b, 'identify: empate de data');
+  perform pg_temp.ident(ta, 'cadastro', jsonb_build_array(pg_temp.tel('91')), now() + interval '1 year', '77777', 'p1');
+  perform pg_temp.espera((select person_at from public.journey_visitors where tenant_id = ta and visitor_key = pg_temp.k('77777')) = now(), 'identify: data no futuro');
+
+  -- Esquecer a Ana num celular que hoje é da Bia: a visita da Ana não volta para ninguém.
+  perform public.journey_ingest(ta, pg_temp.corpo('88888', 'q1', t0, jsonb_build_object('events', jsonb_build_array(pg_temp.ev('ev-q1', 'pagina', t0)))));
+  a := pg_temp.ident(ta, 'cadastro', jsonb_build_array(pg_temp.tel('93')), t0, '88888', 'q1');
+  perform public.journey_ingest(ta, pg_temp.corpo('88888', 'q2', t0 + h));
+  b := pg_temp.ident(ta, 'cadastro', jsonb_build_array(pg_temp.tel('94')), t0 + h, '88888', 'q2');
+  perform pg_temp.espera(public.journey_forget(ta, a), 'forget: celular dividido');
+  perform pg_temp.ident(ta, 'cadastro', jsonb_build_array(pg_temp.tel('94')), t0 + 2 * h, '88888', 'q2');
+  select * into v from public.journey_visits where tenant_id = ta and visit_key = pg_temp.k('q1');
+  select * into v_g from public.journey_visitors where tenant_id = ta and visitor_key = pg_temp.k('88888');
+  perform pg_temp.espera(v.person_id is null and v.visitor_id <> v_g.id and v_g.person_id = b
+    and (select count(*) from public.journey_events where visit_id = v.id) = 1, 'forget: a visita esquecida virou de quem divide o celular');
+
+  -- *_at guarda o menor nos quatro; pacote atrasado recua o começo; "só medir" atrasado vale.
+  perform public.journey_ingest(ta, pg_temp.corpo('99999', 'r1', t0, jsonb_build_object('consent', 'pode', 'consent_version', 1, 'events', jsonb_build_array(
+    pg_temp.ev('ev-r1', 'form', t0 + h), pg_temp.ev('ev-r2', 'checkout', t0 + h)))));
+  perform public.journey_ingest(ta, pg_temp.corpo('99999', 'r1', t0 + 2 * h, jsonb_build_object('events', jsonb_build_array(
+    pg_temp.ev('ev-r3', 'form', t0 + 2 * h), pg_temp.ev('ev-r4', 'checkout', t0 + 2 * h)))));
+  perform public.journey_ingest(ta, pg_temp.corpo('99999', 'r1', t0 - h));
+  select * into v from public.journey_visits where tenant_id = ta and visit_key = pg_temp.k('r1');
+  perform pg_temp.espera(v.contact_at = t0 + h and v.checkout_at = t0 + h and v.started_at = t0 - h and v.last_at = t0 + 2 * h, 'ingest: *_at, começo ou fim');
+  perform public.journey_ingest(ta, pg_temp.corpo('99999', 'r1', t0 + h, '{"consent": "so_medir", "consent_version": 1}'));
+  perform public.journey_ingest(ta, pg_temp.corpo('99999', 'r1', t0 + h, '{"consent": "pode", "consent_version": 1}'));
+  perform pg_temp.espera((select consent from public.journey_visitors where tenant_id = ta and visitor_key = pg_temp.k('99999')) = 'so_medir', 'ingest: "só medir" atrasado');
+
+  -- Evento que já é de outra visita não conta; entrada repetida com outro endereço não entra na lista de páginas.
+  v_c := jsonb_build_object('landing_host', 'loja-exemplo.com.br', 'landing_path', '/um');
+  perform public.journey_ingest(ta, pg_temp.corpo('99999', 'r2', t0, jsonb_build_object('entry', v_c, 'events', jsonb_build_array(pg_temp.ev('ev-r1', 'form', t0, '/um')))));
+  perform public.journey_ingest(ta, pg_temp.corpo('99999', 'r2', t0, jsonb_build_object('entry', v_c || '{"landing_path": "/dois"}')));
+  select * into v from public.journey_visits where tenant_id = ta and visit_key = pg_temp.k('r2');
+  perform pg_temp.espera(v.did = '{}' and v.contact_at is null and v.pages = array['loja-exemplo.com.br/um'], 'ingest: evento de outra visita ou endereço repetido');
+
+  -- Mais corpo torto, com a mesma mensagem fixa.
+  foreach v_c in array array['{"at": "2026-01-01T00:00:00+99:00"}'::jsonb, '{"at": "-infinity"}',
+      jsonb_build_object('events', jsonb_build_array(pg_temp.ev('ev-nulo', 'form', null))),
+      jsonb_build_object('events', jsonb_build_array(pg_temp.ev('ev-inf', 'form', '-infinity'))),
+      jsonb_build_object('events', jsonb_build_array(pg_temp.ev((select string_agg(md5(n::text), '') from generate_series(1, 2000) n), 'form', t0)))] loop
+    begin
+      perform public.journey_ingest(ta, pg_temp.corpo('d0d0d', 'd1', t0, v_c));
+      v_msg := 'aceito';
+    exception when others then
+      v_msg := sqlerrm;
+    end;
+    perform pg_temp.espera(v_msg = 'corpo_invalido', 'ingest: data ou chave torta → ' || left(v_msg, 80));
+  end loop;
+
+  -- Visita que começou há muito e continuou até ontem fica.
+  perform public.journey_ingest(ta, pg_temp.corpo('66666', 's1', now() - interval '500 days'));
+  perform public.journey_ingest(ta, pg_temp.corpo('66666', 's1', t0));
+  perform public.journey_clean(90, 400, 100000);
+  perform pg_temp.espera(exists (select 1 from public.journey_visits where tenant_id = ta and visit_key = pg_temp.k('s1')), 'clean: apagou visita com last_at novo');
+end $$;
+
+-- 8) As funções: assinatura, search_path vazio, EXECUTE só do service_role.
 do $$
 declare
   v_ruins text;
@@ -717,21 +821,39 @@ begin
   end if;
 end $$;
 
--- 8) Membro de uma loja lê só a dela.
+-- 9) Membro da loja A lê a A e não vê a B; quem não é membro de nenhuma não lê nada.
+insert into auth.users (id) values ('10a70000-0000-4000-8000-0000000000d1');
+insert into public.memberships (tenant_id, user_id, accepted_at)
+values ('10a70000-0000-4000-8000-00000000000a', '10a70000-0000-4000-8000-0000000000d1', now());
+insert into public.journey_sites (tenant_id, site_key) values ('10a70000-0000-4000-8000-00000000000b', 'gs_10a7000000000001');
 do $$
 declare
+  ta constant uuid := '10a70000-0000-4000-8000-00000000000a';
+  tb constant uuid := '10a70000-0000-4000-8000-00000000000b';
   v_t text;
-  v_src text;
+  v_a bigint;
+  v_b bigint;
+  v_user text;
 begin
-  -- A policy é a mesma expressão nas sete tabelas (bloco 1); aqui, que ela recusa quem não é membro de nenhuma.
-  set local role authenticated;
-  foreach v_t in array array['journey_sites', 'journey_visitors', 'journey_visits', 'journey_events', 'journey_people', 'journey_keys', 'journey_pages'] loop
-    execute format('select count(*)::text from public.%I', v_t) into v_src;
-    if v_src <> '0' then
-      raise exception 'FALHOU: authenticated sem loja leu % linha(s) de %', v_src, v_t;
-    end if;
+  perform pg_temp.ident(tb, 'bling', jsonb_build_array(pg_temp.tel('01')));
+  perform public.journey_ingest(tb, pg_temp.corpo('55555', 'x1', now(), jsonb_build_object(
+    'events', jsonb_build_array(pg_temp.ev('ev-u1', 'pagina', now())),
+    'pages', jsonb_build_array(jsonb_build_object('host', 'loja-exemplo.com.br', 'path', '/', 'funnel', null, 'source', 'auto')))));
+  foreach v_user in array array['10a70000-0000-4000-8000-0000000000d1', '10a70000-0000-4000-8000-0000000000d2'] loop
+    perform set_config('request.jwt.claim.sub', v_user, true),
+            set_config('request.jwt.claims', json_build_object('sub', v_user, 'role', 'authenticated')::text, true);
+    foreach v_t in array array['journey_sites', 'journey_visitors', 'journey_visits', 'journey_events', 'journey_people', 'journey_keys', 'journey_pages'] loop
+      execute format('select count(*) from public.%I where tenant_id = $1', v_t) into v_b using tb;
+      if v_b = 0 then raise exception 'FALHOU: a prova de leitura precisa de linha da loja B em %', v_t; end if;
+      set local role authenticated;
+      execute format('select count(*) filter (where tenant_id = $1), count(*) filter (where tenant_id <> $1) from public.%I', v_t)
+        into v_a, v_b using ta;
+      reset role;
+      if v_b <> 0 or (v_a > 0) <> (v_user like '%d1') then
+        raise exception 'FALHOU: leitura de %: % linha(s) da loja A e % de outra', v_t, v_a, v_b;
+      end if;
+    end loop;
   end loop;
-  reset role;
 end $$;
 
 -- Assinaturas para a baseline (dentro da transação, para aparecer também no dry-run).

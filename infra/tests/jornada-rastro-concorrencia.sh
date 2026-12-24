@@ -134,4 +134,33 @@ echo "$FEITAS transações"
             select t.de, p.merged_into, t.n + 1 from t join public.journey_people p on p.id = t.em
              where p.merged_into is not null and t.n < 5000)
           select count(*) from t where de = em or n >= 5000")" = 0 ] || falhou "ciclo em merged_into"
+
+# 5) Esquecer enquanto chega um cadastro do mesmo navegador: a chave já é outra, e nada do esquecido vira de P2.
+sql "delete from public.journey_visitors where tenant_id = '$TA'; delete from public.journey_people where tenant_id = '$TA'"
+sql "select 1 from public.journey_ingest('$TA', '$(corpo $VA $VV)')" >/dev/null
+P=$(sql "select public.journey_identify('$TA', '$VA', '$VV', '[{\"tipo\": \"telefone\", \"valor\": \"1100000001\"}]', 'cadastro', null, now() - interval '1 hour')")
+psql -qXAt -v ON_ERROR_STOP=1 >"$D/1" <<SQL &
+begin;
+select public.journey_forget('$TA', '$P');
+select pg_sleep(1.5) is null;
+commit;
+SQL
+sleep 0.5
+sql "select public.journey_identify('$TA', '$VA', '$VV', '[{\"tipo\": \"telefone\", \"valor\": \"1100000002\"}]', 'cadastro', null, now())" >/dev/null
+wait $!
+[ "$(head -1 "$D/1")" = t ] || falhou "não esqueceu"
+[ "$(sql "select (select count(*) from public.journey_visitors where tenant_id = '$TA' and person_id is not null)
+              + (select count(*) from public.journey_visits where tenant_id = '$TA' and person_id is not null)")" = 0 ] \
+  || falhou "o navegador esquecido foi ligado a outra pessoa"
+
+# 6) Faxinas ao mesmo tempo, com volume vencido: evento e visita apagados por conexões diferentes.
+sql "insert into public.journey_visits (tenant_id, visitor_id, visit_key, started_at, last_at, surface, origin)
+       select '$TA', g.id, 'f' || lpad(n::text, 25, '0'), now() - interval '500 days', now() - interval '500 days', 'site', 'etiqueta'
+         from public.journey_visitors g, generate_series(1, 4000) n where g.tenant_id = '$TA';
+     insert into public.journey_events (tenant_id, visit_id, event_key, kind, at, host, path)
+       select v.tenant_id, v.id, v.visit_key || n, 'pagina', now() - interval '500 days' + abs(hashtext(v.visit_key || n) % 100000) * interval '1 second', 'loja-exemplo.com.br', '/'
+         from public.journey_visits v, generate_series(1, 8) n where v.tenant_id = '$TA' and v.visit_key like 'f%'"
+echo "select public.journey_clean(90, 400, 300);" >"$D/faxina.sql"
+pgbench -n -c 4 -j 4 -t 10 -f "$D/faxina.sql" >"$D/bench" 2>&1 || falhou "faxina: $(grep -m1 ERROR "$D/bench")"
+grep -q 'actually processed: 40/40' "$D/bench" || falhou "faxinas ao mesmo tempo se travaram"
 echo "ok: concorrência"

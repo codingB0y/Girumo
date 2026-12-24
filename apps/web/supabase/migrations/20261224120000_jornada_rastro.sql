@@ -331,7 +331,10 @@ declare
   v_guarda  integer;
   v_novas   integer;
 begin
-  if p_tenant is null or p_corpo ->> 'at' is null then
+  -- least() ignora nulo e aceita -infinity: data ausente ou infinita é recusada aqui.
+  if p_tenant is null or not coalesce(isfinite((p_corpo ->> 'at')::timestamptz), false)
+     or exists (select 1 from jsonb_to_recordset(p_corpo -> 'events') as e(at timestamptz)
+                 where not coalesce(isfinite(e.at), false)) then
     raise exception 'corpo_invalido';
   end if;
   -- Conversão aqui dentro, e não no declare: só o corpo do bloco passa pelo tratamento de erro lá embaixo.
@@ -352,7 +355,8 @@ begin
   -- A resposta ao aviso: silêncio não apaga; vale a mais nova. "Só medir" vale mesmo se o pacote chegou atrasado.
   if v_consent <> 'sem_resposta'
      and (v_consent, v_versao) is distinct from (v_g.consent, v_g.consent_version)
-     and (v_g.consent = 'sem_resposta' or v_at >= v_g.last_seen_at
+     and (v_g.consent = 'sem_resposta'
+          or (v_at >= v_g.last_seen_at and not (v_g.consent = 'so_medir' and v_at = v_g.consent_at))
           or (v_consent = 'so_medir' and v_at >= v_g.consent_at)) then
     update public.journey_visitors g
        set consent = v_consent, consent_at = v_at, consent_version = v_versao
@@ -456,7 +460,8 @@ begin
              min(e.at) filter (where e.kind = 'sacola') as sacola,
              min(e.at) filter (where e.kind = 'checkout') as checkout,
              array(select lower(left(p.host, 253)) || left(p.path, 300)
-                     from (select v_e ->> 'landing_host' as host, v_e ->> 'landing_path' as path, 0 as parte, 0::bigint as n
+                     from (select coalesce(v_v.landing_host, v_e ->> 'landing_host') as host,
+                                  coalesce(v_v.landing_path, v_e ->> 'landing_path') as path, 0 as parte, 0::bigint as n
                            union all
                            select g.x ->> 'host', g.x ->> 'path', 1, g.n
                              from jsonb_array_elements(p_corpo -> 'pages') with ordinality as g(x, n)
@@ -527,7 +532,8 @@ exception
     person_id := null;
     return next;
   when check_violation or not_null_violation or invalid_text_representation or invalid_parameter_value
-    or invalid_datetime_format or datetime_field_overflow or numeric_value_out_of_range then
+    or invalid_datetime_format or datetime_field_overflow or invalid_time_zone_displacement_value
+    or numeric_value_out_of_range or program_limit_exceeded then
     raise exception 'corpo_invalido';
 end;
 $$;
@@ -727,15 +733,16 @@ begin
          select k.person_id from public.journey_keys k
            join unnest(v_tipos, v_valores) as c(tipo, valor) on k.kind = c.tipo and k.value = c.valor
           where k.tenant_id = p_tenant and not k.shared and k.kind <> 'email');
-      -- (6) Quantos telefones e e-mails a pessoa teria, contando os livres desta chamada.
-      select coalesce(bool_or(t.n > c_teto), false) into v_passou
+      -- (6) Quantos telefones e e-mails a pessoa teria, contando os livres desta chamada. Só interessa quando a chamada
+      --     junta gente ou acrescenta chave: quem já passou do teto pelo botão "Unir" continua sendo reconhecida.
+      select coalesce(bool_or(t.n > c_teto and (t.livres or cardinality(v_fortes) > 1)), false) into v_passou
         from (
-          select count(*) as n
+          select count(*) as n, bool_or(u.livre) as livres
             from (
-              select k.kind, k.value from public.journey_keys k
+              select k.kind, k.value, false as livre from public.journey_keys k
                where k.tenant_id = p_tenant and k.person_id = any (v_fortes) and not k.shared and k.kind in ('telefone', 'email')
-              union
-              select c.tipo, c.valor from unnest(v_tipos, v_valores) as c(tipo, valor)
+              union all
+              select c.tipo, c.valor, true from unnest(v_tipos, v_valores) as c(tipo, valor)
                where c.tipo in ('telefone', 'email') and not exists (
                  select 1 from public.journey_keys k
                   where k.tenant_id = p_tenant and k.kind = c.tipo and k.value = c.valor)
@@ -789,9 +796,9 @@ begin
   end if;
 
   -- Cada chave: livre, fica com a pessoa (até o teto); dela, só atualiza a data; de outra, só o e-mail decide algo (4).
-  -- O telefone vem antes do e-mail: é ele que diz se são duas pessoas.
+  -- O provedor vem primeiro (se sobrar chave, é ele que é marcado) e o telefone antes do e-mail (diz se são duas pessoas).
   for v_chave in
-    select c.tipo, c.valor from unnest(v_tipos, v_valores) as c(tipo, valor) order by c.tipo = 'email', c.tipo, c.valor
+    select c.tipo, c.valor from unnest(v_tipos, v_valores) as c(tipo, valor) order by c.tipo = 'email', c.tipo = 'telefone', c.tipo, c.valor
   loop
     select k.person_id into v_outra
       from public.journey_keys k where k.tenant_id = p_tenant and k.kind = v_chave.tipo and k.value = v_chave.valor;
@@ -801,6 +808,12 @@ begin
          where k.tenant_id = p_tenant and k.person_id = v_pessoa and k.kind = v_chave.tipo and not k.shared) < c_teto then
         insert into public.journey_keys (tenant_id, kind, value, person_id, source, first_seen_at, last_seen_at)
         values (p_tenant, v_chave.tipo, v_chave.valor, v_pessoa, p_via, v_quando, v_quando);
+      elsif not v_digitada then
+        -- (6) Sobrou chave: o provedor desta chamada junta gente demais. Marcado já, e não só na próxima chamada igual.
+        update public.journey_keys k set shared = true
+          from unnest(v_tipos, v_valores) as c(tipo, valor)
+         where k.tenant_id = p_tenant and k.kind = c.tipo and k.value = c.valor
+           and k.kind not in ('telefone', 'email') and not k.shared;
       end if;
     elsif v_outra = v_pessoa then
       update public.journey_keys k
@@ -821,6 +834,9 @@ begin
         select public.journey_merge(p_tenant, o.ids[1], o.ids[2]) into v_pessoa
           from (select array_agg(p.id order by p.first_seen_at, p.created_at, p.id) as ids
                   from public.journey_people p where p.tenant_id = p_tenant and p.id in (v_pessoa, v_outra)) o;
+        update public.journey_keys k
+           set last_seen_at = greatest(k.last_seen_at, v_quando), first_seen_at = least(k.first_seen_at, v_quando)
+         where k.tenant_id = p_tenant and k.kind = 'email' and k.value = v_chave.valor;
       end if;
     end if;
   end loop;
@@ -833,7 +849,9 @@ begin
 
   -- (7) O navegador: vale a última prova.
   select g.* into v_g from public.journey_visitors g
-   where g.tenant_id = p_tenant and g.id = v_visitante;
+   where g.tenant_id = p_tenant and g.id = v_visitante
+     -- journey_forget pode ter trocado a chave enquanto a trava era esperada: este navegador já não é aquele.
+     and g.visitor_key = p_visitante;
   if not found then
     return v_pessoa;
   end if;
@@ -879,9 +897,12 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_raiz  uuid;
-  v_prox  uuid;
-  v_todas uuid[];
+  v_raiz   uuid;
+  v_prox   uuid;
+  v_todas  uuid[];
+  v_dela   uuid[];
+  v_alheio record;
+  v_novo   uuid;
 begin
   loop
     begin
@@ -916,6 +937,7 @@ begin
 
   perform 1 from public.journey_visitors g
     where g.tenant_id = p_tenant and g.person_id = any (v_todas) order by g.id for update;
+  v_dela := array(select g.id from public.journey_visitors g where g.tenant_id = p_tenant and g.person_id = any (v_todas));
   -- Hexadecimal cabe no alfabeto da chave (0-9, a-f).
   update public.journey_visitors g
      set visitor_key = left(replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''), 26),
@@ -923,6 +945,23 @@ begin
    where g.tenant_id = p_tenant and g.person_id = any (v_todas);
   perform 1 from public.journey_visits v
     where v.tenant_id = p_tenant and v.person_id = any (v_todas) order by v.id for update;
+  -- Visita dela num navegador que hoje é de outra pessoa (as duas no mesmo celular): sai de lá para um visitante sem
+  -- dona. Ficando, a próxima prova da outra pessoa levaria a visita junto, porque ela agora está sem pessoa.
+  for v_alheio in
+    select g.id, g.device, g.consent, g.consent_at, g.consent_version, min(v.started_at) as de, max(v.last_at) as ate
+      from public.journey_visits v
+      join public.journey_visitors g on g.tenant_id = p_tenant and g.id = v.visitor_id
+     where v.tenant_id = p_tenant and v.person_id = any (v_todas) and g.id <> all (v_dela)
+     group by g.id
+  loop
+    insert into public.journey_visitors
+      (tenant_id, visitor_key, device, consent, consent_at, consent_version, first_seen_at, last_seen_at)
+    values (p_tenant, left(replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''), 26), v_alheio.device,
+            v_alheio.consent, v_alheio.consent_at, v_alheio.consent_version, v_alheio.de, v_alheio.ate)
+    returning id into v_novo;
+    update public.journey_visits v set visitor_id = v_novo
+     where v.tenant_id = p_tenant and v.visitor_id = v_alheio.id and v.person_id = any (v_todas);
+  end loop;
   update public.journey_visits v
      set person_id = null, person_via = null, person_at = null,
          fbclid = null, gclid = null, gbraid = null, wbraid = null, ttclid = null, fbc = null, fbp = null,
@@ -958,6 +997,10 @@ declare
 begin
   if coalesce(p_dias_evento, 0) < 1 or coalesce(p_dias_visita, 0) < 1 or coalesce(p_limite, 0) < 1 then
     raise exception 'prazo_invalido';
+  end if;
+  -- Uma faxina por vez: duas se travariam (uma apaga o evento, a outra apaga a visita, que leva o evento junto).
+  if not pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended('journey_clean', 0)) then
+    return jsonb_build_object('eventos', 0, 'visitas', 0, 'visitantes', 0);
   end if;
   v_ate_evento := now() - make_interval(days => p_dias_evento);
   v_ate_visita := now() - make_interval(days => p_dias_visita);

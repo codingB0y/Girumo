@@ -578,6 +578,8 @@ branch `feat/google-ads-conectar-tela`.
 - as funções **não** olham `journey_enabled`: quem confere é a rota (J3). `journey_sites` também é criada no J3;
 - `journey_identify` não cria visitante: chamar `journey_ingest` antes, senão a pessoa fica sem o navegador. Devolve
   nulo quando nenhuma chave serve (só o telefone da loja, só chave `shared`);
+- `journey_merge` (o botão "Unir") não tem o teto de cinco telefones; o teto vale para o que o `journey_identify` junta;
+- `journey_clean` roda uma por vez: se outra estiver no ar, devolve zeros;
 - erros têm texto fixo, sem dado: `corpo_invalido`, `chave_invalida`, `via_invalida`, `pessoa_nao_encontrada`,
   `prazo_invalido`. `CHECK` direto na tabela traz a linha no erro do Postgres: gravar sempre pela função;
 - quem reescrever `journey_merge`, `journey_forget` ou `journey_identify` (V1, C3) mantém a ordem das travas do topo da
