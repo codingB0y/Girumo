@@ -27,6 +27,8 @@ export async function GET(req: Request): Promise<Response> {
   if (!isCronAuthorized(req.headers.get("authorization"), process.env.CRON_SECRET ?? "")) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
+  // Parada dura da leitura da Meta: sobra folga para gravar antes de a função morrer (`maxDuration`).
+  const corte = Date.now() + 260_000;
   const agenda = req.headers.get("x-vercel-cron-schedule");
   const rodar = (lojas: () => Promise<string[]>, tarefas: Tarefa[]) =>
     executarRodada(
@@ -43,7 +45,7 @@ export async function GET(req: Request): Promise<Response> {
     );
   const rodadas: Promise<ResumoDaRodada>[] = [];
   if (chaveDeIntegracoes() && credenciaisGoogle()) rodadas.push(rodar(lojasParaLerGasto, [criarTarefaGoogle(), criarTarefaPalavras()]));
-  if (zernioApiKey()) rodadas.push(rodar(lojasParaLerMeta, [criarTarefaMeta()]));
+  if (zernioApiKey()) rodadas.push(rodar(lojasParaLerMeta, [criarTarefaMeta(undefined, () => Date.now() >= corte)]));
   if (rodadas.length === 0) return Response.json({ ok: true, pulado: "indisponivel" });
 
   const resumo: ResumoDaRodada = { lojas: 0, feitas: {}, limpos: null, erros: 0 };

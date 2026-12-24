@@ -80,7 +80,7 @@ function mundo(google: (p: Pedido) => Resposta | undefined = () => undefined, o:
     marcarLeitura: async (...a) => void w.leituras.push(a),
     gravarGasto: async (tenantId, plataforma, linhas, janela) => {
       assert.deepEqual([tenantId, plataforma], [LOJA, "google"]);
-      w.gravados.push({ linhas, ...janela! });
+      w.gravados.push({ linhas, ...(janela as { contaId: string; de: string; ate: string }) });
     },
   };
   return w;

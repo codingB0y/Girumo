@@ -6,6 +6,7 @@ import { motivoSemDado } from "@/lib/jornada/vendas/rodada";
 
 import type { LinhaDeGasto } from "./casar";
 import { criarTarefaMeta, RECONECTAR_META, type DepsDaMeta } from "./meta";
+import { Interrompido } from "./meta-zernio";
 import type { ContaDaMeta, ConexaoDaMeta, PedidoDeInsights } from "./meta-zernio";
 
 const LOJA = "aaaaaaaa-0000-4000-8000-000000000001";
@@ -22,6 +23,7 @@ type Opcoes = {
   conexoes?: ConexaoDaMeta[] | Error;
   contas?: Record<string, ContaDaMeta[] | Error>;
   insights?: (p: PedidoDeInsights) => unknown[] | Error;
+  guardadas?: { id: string }[];
   estado?: Record<string, unknown>;
   semConexao?: boolean;
   status?: "ativa" | "reautorizar" | "pendente";
@@ -32,12 +34,13 @@ function mundo(o: Opcoes = {}) {
     pedidos: [] as PedidoDeInsights[],
     contas: [] as unknown[],
     marcas: [] as [string | null, string][],
+    textos: [] as (string | null)[],
     leituras: [] as string[],
     avisos: 0,
     limpos: 0,
     status: o.status ?? ("ativa" as "ativa" | "reautorizar" | "pendente"),
     ativadas: 0,
-    gravados: [] as { linhas: LinhaDeGasto[]; contaId: string; de: string; ate: string }[],
+    gravados: [] as { linhas: LinhaDeGasto[]; contaId: string; de: string | null; ate: string | null }[],
     estado: o.estado ?? { contas: { act_1: EM_DIA("act_1") } },
     rodar: (acabou: () => boolean = () => false) =>
       criarTarefaMeta(deps).rodar({
@@ -51,13 +54,14 @@ function mundo(o: Opcoes = {}) {
     cliente: () => ({
       conexoes: async () => jogar(o.conexoes ?? [{ id: "c1", sadia: true }]),
       contas: async (c) => jogar(o.contas?.[c] ?? [conta("act_1")]),
-      insights: async (p) => (w.pedidos.push(p), jogar(o.insights?.(p) ?? [linha(p)])),
+      insights: async (p) => (w.pedidos.push(p), jogar(o.insights?.(p) ?? (p.nivel === "account" ? [] : [linha(p)]))),
     }),
     ativar: async () => void ((w.status = "ativa"), w.ativadas++),
+    guardadas: async () => (o.guardadas ?? []).map((c) => c.id),
     marcarCaida: async () => { if (w.status === "ativa") { w.status = "reautorizar"; w.avisos++; } },
     marcarSadia: async () => void ((w.status = "ativa"), w.limpos++),
     salvarConta: async (...a) => void w.contas.push(a),
-    marcarConta: async (_t, plataforma, contaId, m) => (assert.equal(plataforma, "meta"), void w.marcas.push([contaId, m.status])),
+    marcarConta: async (_t, plataforma, contaId, m) => (assert.equal(plataforma, "meta"), w.textos.push(m.erro), void w.marcas.push([contaId, m.status])),
     marcarLeitura: async (_t, _p, contaId) => void w.leituras.push(contaId),
     gravarGasto: async (t, p, linhas, janela) => (assert.deepEqual([t, p], [LOJA, "meta"]), void w.gravados.push({ linhas, ...janela! })),
   };
@@ -71,9 +75,10 @@ beforeEach((t) => {
 });
 
 test("rodada comum: relê só os 7 dias, anúncio antes da campanha, grava com a janela e marca a leitura", async () => {
-  const w = mundo({ insights: (p) => [linha(p, p.nivel === "ad" ? "9.00" : "10.00")] });
+  const w = mundo({ insights: (p) => (p.nivel === "account" ? [] : [linha(p, p.nivel === "ad" ? "9.00" : "10.00")]) });
   assert.deepEqual(await w.rodar(), { feitas: 2, aviso: null });
-  assert.deepEqual(w.pedidos.map((p) => [p.conta, p.nivel, p.de, p.ate]), [["act_1", "ad", "2026-12-18", "2026-12-24"], ["act_1", "campaign", "2026-12-18", "2026-12-24"]]);
+  // A conta primeiro: o gasto que cair entre as consultas não faz a conta passar a soma das campanhas.
+  assert.deepEqual(w.pedidos.map((p) => [p.conta, p.nivel, p.de, p.ate]), ["account", "ad", "campaign"].map((n) => ["act_1", n, "2026-12-18", "2026-12-24"]));
   assert.deepEqual(w.gravados[0].linhas.map((l) => l.custo), [9, 1]);
   assert.deepEqual([w.gravados[0].contaId, w.gravados[0].de, w.gravados[0].ate], ["act_1", "2026-12-18", "2026-12-24"]);
   assert.deepEqual(w.contas, [[LOJA, "meta", { id: "act_1", nome: "Conta act_1", moeda: "BRL", fuso: "America/Sao_Paulo" }]]);
@@ -84,7 +89,7 @@ test("primeira vez: 90 dias em fatias; duas contas, cada uma com a sua janela e 
   const w = mundo({ estado: {}, conexoes: [{ id: "c1", sadia: true }, { id: "c2", sadia: true }], contas: { c1: [conta("act_1")], c2: [conta("act_2"), conta("act_1")] } });
   await w.rodar();
   for (const c of ["act_1", "act_2"]) {
-    const dias = new Set(w.gravados.filter((g) => g.contaId === c).flatMap((g) => Array.from({ length: 7 }, (_, i) => new Date(Date.parse(g.de) + i * 86_400_000).toISOString().slice(0, 10)).filter((d) => d <= g.ate)));
+    const dias = new Set(w.gravados.filter((g) => g.contaId === c).flatMap((g) => Array.from({ length: 7 }, (_, i) => new Date(Date.parse(g.de!) + i * 86_400_000).toISOString().slice(0, 10)).filter((d) => d <= g.ate!)));
     assert.equal(dias.size, 90, c);
   }
   assert.equal(w.pedidos.filter((p) => p.conta === "act_2").every((p) => p.conexao === "c2"), true);
@@ -126,16 +131,93 @@ test("a lista de conexões falhou (nossa chave, 429, rede): lança, não marca r
   }
 });
 
-test("429, demora ou 5xx na leitura: lança sem gravar e sem marcar", async () => {
-  for (const status of [429, 0, 503]) {
-    const w = mundo({ insights: () => erro(status) });
-    await assert.rejects(w.rodar());
-    assert.deepEqual([w.gravados, w.leituras, w.marcas], [[], [], []]);
+test("429: para tudo sem gravar e sem marcar", async () => {
+  const w = mundo({ insights: () => erro(429), contas: { c1: [conta("act_1"), conta("act_2")] } });
+  await assert.rejects(w.rodar());
+  assert.deepEqual([w.gravados, w.leituras, w.marcas, w.pedidos.length, w.limpos], [[], [], [], 1, 0]);
+});
+
+test("demora ou 5xx numa conta: ela fica com erro, a outra é lida, a queda é tratada e a tarefa lança no fim", async () => {
+  for (const status of [0, 503]) {
+    const w = mundo({ estado: {}, conexoes: [{ id: "c1", sadia: true }, { id: "c2", sadia: false }], contas: { c1: [conta("act_1"), conta("act_2")] }, insights: (p) => (p.conta === "act_1" ? erro(status) : p.nivel === "account" ? [] : [linha(p)]) });
+    await assert.rejects(w.rodar(), /^Error: meta_ads: sem código$/);
+    assert.deepEqual([w.marcas, w.avisos], [[["act_1", "erro"]], 1]);
+    assert.ok(w.gravados.length > 0 && w.gravados.every((g) => g.contaId === "act_2"));
   }
 });
 
+test("uma conexão caída basta para pedir para reconectar; as sadias são lidas", async () => {
+  const w = mundo({ conexoes: [{ id: "c1", sadia: true }, { id: "c2", sadia: false }] });
+  assert.equal((await w.rodar()).aviso, RECONECTAR_META);
+  assert.deepEqual([w.avisos, w.limpos, w.gravados.length], [1, 0, 1]);
+});
+
+test("conta guardada que a Meta não mostra mais: erro com texto fixo, só quando as conexões estão sadias", async () => {
+  const w = mundo({ guardadas: [{ id: "act_1" }, { id: "act_sumida" }] });
+  await w.rodar();
+  assert.deepEqual(w.marcas, [["act_sumida", "erro"]]);
+  assert.equal(w.textos[0], "A Meta não mostra mais esta conta.");
+  const comQueda = mundo({ guardadas: [{ id: "act_sumida" }], conexoes: [{ id: "c1", sadia: true }, { id: "c2", sadia: false }] });
+  await comQueda.rodar();
+  assert.deepEqual(comQueda.marcas, []);
+});
+
+test("403 de plano ou complemento não é reconectar; reconnect_required e token_expired são, em qualquer status", async () => {
+  const comCodigo = (status: number, codigo: string) => new ZernioError(status, "api_error", codigo, null, "x");
+  const plano = mundo({ insights: () => comCodigo(403, "ADS_ADDON_REQUIRED") });
+  await assert.rejects(plano.rodar());
+  assert.deepEqual([plano.marcas, plano.avisos], [[["act_1", "erro"]], 0]);
+  for (const codigo of ["reconnect_required", "token_expired"]) {
+    const w = mundo({ insights: () => comCodigo(400, codigo) });
+    assert.equal((await w.rodar()).aviso, RECONECTAR_META);
+    assert.deepEqual([w.marcas, w.avisos], [[["act_1", "reautorizar"]], 1]);
+  }
+});
+
+test("prazo da rodada cortou a leitura: não grava, não é erro, lembra `curto` e não dá a conexão por sadia", async () => {
+  const w = mundo({ estado: {}, insights: () => new Interrompido() });
+  assert.deepEqual(await w.rodar(), { feitas: 0, aviso: null });
+  assert.deepEqual([w.gravados, w.marcas, w.limpos, logs], [[], [], 0, []]);
+  assert.equal((w.estado as { contas: { act_1: { curto: boolean } } }).contas.act_1.curto, true);
+});
+
+test("`curto`: dia a dia, o estado avança a cada dia, para trás no histórico e para a frente no resto", async () => {
+  const w = mundo({ estado: { contas: { act_1: { curto: true } } } });
+  await w.rodar(() => w.gravados.length >= 3);
+  assert.deepEqual(w.gravados.map((g) => [g.de, g.ate]), ["24", "23", "22"].map((d) => [`2026-12-${d}`, `2026-12-${d}`]));
+  assert.deepEqual(w.leituras, []);
+  const guardado = () => (w.estado as { contas: { act_1: { ultimo: string; historico: string; curto: boolean } } }).contas.act_1;
+  assert.deepEqual([guardado().ultimo, guardado().historico, guardado().curto], ["2026-12-24", "2026-12-22", true]);
+  w.gravados.length = 0;
+  await w.rodar();
+  assert.ok(w.gravados.every((g) => g.de === g.ate));
+  assert.equal(guardado().historico, "2026-09-26");
+  const dias = w.gravados.map((g) => g.de!);
+  assert.deepEqual(dias.slice(0, 2), ["2026-12-18", "2026-12-19"]);
+  assert.deepEqual(dias.slice(7, 9), ["2026-12-21", "2026-12-20"]);
+  assert.ok(w.leituras.length > 0);
+});
+
+test("mais de 3000 linhas na janela: um dia por gravação, os vazios também", async () => {
+  const muitas = (p: PedidoDeInsights) => Array.from({ length: 3001 }, (_, i) => ({ ...linha(p), ad_id: String(i), spend: "0.01" }));
+  const w = mundo({ insights: (p) => (p.nivel === "account" ? [] : p.nivel === "ad" ? muitas(p) : [linha(p, "30.01")]) });
+  await w.rodar();
+  assert.deepEqual(w.gravados.map((g) => [g.de, g.ate, g.linhas.length > 0]), [18, 19, 20, 21, 22, 23, 24].map((d) => [`2026-12-${d}`, `2026-12-${d}`, d === 18]));
+});
+
+test("a conta gastou mais que as campanhas num dia (campanha apagada): só grava por cima, nada é apagado", async () => {
+  const conta_ = (spend: string) => (p: PedidoDeInsights) => (p.nivel === "account" ? [{ date_start: p.de, spend }] : [linha(p)]);
+  const sumiu = mundo({ insights: conta_("10.06") });
+  await sumiu.rodar();
+  assert.deepEqual(sumiu.gravados.map((g) => [g.contaId, g.de, g.ate]), [["act_1", null, null]]);
+  assert.match(logs.join(), /a conta gastou mais que as campanhas/);
+  const centavos = mundo({ insights: conta_("10.05") });
+  await centavos.rodar();
+  assert.equal(centavos.gravados[0].de, "2026-12-18");
+});
+
 test("401 numa conta: ela vai para reautorizar com aviso, a outra é lida", async () => {
-  const w = mundo({ estado: {}, contas: { c1: [conta("act_1"), conta("act_2")] }, insights: (p) => (p.conta === "act_1" ? erro(401) : [linha(p)]) });
+  const w = mundo({ estado: {}, contas: { c1: [conta("act_1"), conta("act_2")] }, insights: (p) => (p.conta === "act_1" ? erro(401) : p.nivel === "account" ? [] : [linha(p)]) });
   const r = await w.rodar(() => false);
   assert.equal(r.aviso, RECONECTAR_META);
   assert.deepEqual([w.marcas, w.avisos, w.limpos], [[["act_1", "reautorizar"]], 1, 0]);
@@ -143,7 +225,7 @@ test("401 numa conta: ela vai para reautorizar com aviso, a outra é lida", asyn
 });
 
 test("campo faltando numa conta: ela vai para erro sem gravar, a outra é lida, e a tarefa lança no fim", async () => {
-  const w = mundo({ contas: { c1: [conta("act_1"), conta("act_2")] }, estado: {}, insights: (p) => (p.conta === "act_1" ? [{ valor_secreto: "123" }] : [linha(p)]) });
+  const w = mundo({ contas: { c1: [conta("act_1"), conta("act_2")] }, estado: {}, insights: (p) => (p.conta === "act_1" ? [{ valor_secreto: "123" }] : p.nivel === "account" ? [] : [linha(p)]) });
   await assert.rejects(w.rodar(), /^Error: meta_ads: sem código$/);
   assert.deepEqual(w.marcas, [["act_1", "erro"]]);
   assert.ok(w.gravados.length > 0 && w.gravados.every((g) => g.contaId === "act_2"));

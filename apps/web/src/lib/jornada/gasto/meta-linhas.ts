@@ -42,20 +42,31 @@ function numero(l: Crua, campo: string, forma: RegExp): number | null {
 const INTEIRO = /^\d{1,15}$/;
 const DECIMAL = /^\d{1,10}(\.\d{1,10})?$/;
 
-function daCampanha(l: Crua): TotalDaCampanha {
+function diaEGasto(l: Crua): { dia: string; custoMicros: number; impressoes: number } {
   const dia = l.date_start;
   if (typeof dia !== "string" || !dataValida(dia)) throw ruim(l);
   const impressoes = numero(l, "impressions", INTEIRO) ?? 0;
   const gasto = numero(l, "spend", DECIMAL);
   // Sem `spend` com impressão, o nome do campo é outro: gravar zero apagaria o gasto da janela.
   if (gasto === null && impressoes > 0) throw ruim(l);
+  return { dia, custoMicros: Math.round((gasto ?? 0) * 1_000_000), impressoes };
+}
+
+function daCampanha(l: Crua): TotalDaCampanha {
+  const { dia, custoMicros, impressoes } = diaEGasto(l);
   return {
     dia,
     campanha: { id: id(l, "campaign_id"), nome: nome(l.campaign_name), situacao: null },
-    custoMicros: Math.round((gasto ?? 0) * 1_000_000),
+    custoMicros,
     impressoes,
     cliques: numero(l, "clicks", INTEIRO) ?? 0,
   };
+}
+
+/** O total da conta no dia: é por ele que se percebe campanha que sumiu da consulta. */
+export function linhaDaConta(linha: unknown): { dia: string; custoMicros: number } {
+  const { dia, custoMicros } = diaEGasto(objeto(linha));
+  return { dia, custoMicros };
 }
 
 export const linhaDaCampanha = (linha: unknown): TotalDaCampanha => daCampanha(objeto(linha));

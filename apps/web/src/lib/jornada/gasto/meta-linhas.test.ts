@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { linhaDaCampanha, linhaDoAnuncio, LinhaRuim, linhasDaMeta } from "./meta-linhas";
+import { linhaDaCampanha, linhaDaConta, linhaDoAnuncio, LinhaRuim, linhasDaMeta } from "./meta-linhas";
 
 const base = { date_start: "2026-12-20", date_stop: "2026-12-20", campaign_id: "120000000001", campaign_name: "Campanha Exemplo" };
 const anuncio = (id: string, extra: Record<string, unknown> = {}) => ({
@@ -54,4 +54,9 @@ test("3 mil anúncios somam exato", () => {
   );
   assert.equal(linhas.length, n);
   assert.equal(Math.round(linhas.reduce((s, l) => s + l.custo, 0) * 100), 99_000);
+});
+
+test("linha da conta: dia e gasto, sem campanha", () => {
+  assert.deepEqual(linhaDaConta({ date_start: "2026-12-20", spend: "1.5" }), { dia: "2026-12-20", custoMicros: 1_500_000 });
+  assert.throws(() => linhaDaConta({ spend: "1" }), LinhaRuim);
 });

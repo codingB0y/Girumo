@@ -35,9 +35,18 @@ export async function conexaoDaMeta(tenantId: string): Promise<ConexaoDaLoja | n
   return l ? { perfil: l.profile_id, status: l.status } : null;
 }
 
+/** Conectou ou reconectou: o sino da queda sai e as contas caídas voltam. */
 export async function salvarConexaoDaMeta(tenantId: string, perfil: string): Promise<void> {
   const { error } = await getSupabaseAdmin().from(TABELA).upsert({ tenant_id: tenantId, profile_id: perfil, status: "ativa" }, { onConflict: "tenant_id" });
   if (error) throw falha(TABELA, error);
+  await apagarAvisoDaMeta(tenantId);
+  const contas = await getSupabaseAdmin()
+    .from("ad_accounts")
+    .update({ status: "ativa", last_error: null })
+    .eq("tenant_id", tenantId)
+    .eq("platform", "meta")
+    .eq("status", "reautorizar");
+  if (contas.error) throw falha("ad_accounts", contas.error);
 }
 
 /** Antes de mandar a loja para a Zernio. A linha que já existe (ativa ou caída) não é rebaixada. */

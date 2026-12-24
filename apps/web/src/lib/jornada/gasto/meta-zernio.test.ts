@@ -4,9 +4,12 @@ import { test } from "node:test";
 import { ZernioError } from "@/lib/ig/transport/types";
 
 import { LinhaRuim } from "./meta-linhas";
-import { clienteDeAnuncios } from "./meta-zernio";
+import { clienteDeAnuncios, Interrompido } from "./meta-zernio";
 
 type Pedido = { method: string; path: string; query: Record<string, string> };
+
+/** A linha como a Zernio a devolve para o filtro pedido; `profileId` vem como texto ou objeto. */
+const linhaDe = (_id: string, p: Pedido, extra: Record<string, unknown> = {}) => ({ _id, platform: p.query.platform, profileId: { _id: p.query.profileId }, ...extra });
 
 function zernio(responder: (p: Pedido) => unknown) {
   const pedidos: Pedido[] = [];
@@ -40,7 +43,7 @@ test("já conectada, e authUrl que não é https é recusada", async () => {
 test("conexões e contas: conta fora da seleção é pulada; resposta sem a lista lança", async () => {
   const z = zernio((p) =>
     p.path === "v1/accounts"
-      ? { accounts: [{ _id: "c1", isActive: true }, { _id: "c2", isActive: true, needsReconnection: true }] }
+      ? { accounts: [linhaDe("c1", p, { isActive: true }), linhaDe("c2", p, { isActive: true, needsReconnection: true })] }
       : { accounts: [{ id: "act_1", name: "Conta", currency: "BRL", timezoneName: "America/Sao_Paulo" }, { id: "act_2", selected: false }] },
   );
   assert.deepEqual(await z.api.conexoes("perfil1"), [{ id: "c1", sadia: true }, { id: "c2", sadia: false }]);
@@ -73,7 +76,7 @@ test("insights: sem `data`, cursor repetido ou página sem fim lançam: janela p
 test("desconectar apaga só metaads e facebook do perfil, com purge; 404 vale; o Instagram fica", async () => {
   const z = zernio((p) => {
     if (p.method === "DELETE") return p.path.endsWith("/f1") ? new Response("{}", { status: 404 }) : {};
-    return { accounts: p.query.platform === "metaads" ? [{ _id: "m1" }, { _id: "m2" }] : [{ _id: "f1" }] };
+    return { accounts: (p.query.platform === "metaads" ? ["m1", "m2"] : ["f1"]).map((id) => linhaDe(id, p)) };
   });
   await z.api.desconectar("perfil1");
   assert.deepEqual(z.pedidos.filter((p) => p.method === "GET").map((p) => p.query.platform), ["metaads", "facebook"]);
@@ -90,7 +93,7 @@ test("só leitura: conectar, ler e desconectar não fazem nenhuma outra escrita"
   const z = zernio((p) => {
     if (p.path === "v1/profiles") return { profile: { _id: "perfil1" } };
     if (p.path === "v1/connect/facebook/ads") return { authUrl: "https://exemplo.test/oauth" };
-    if (p.path === "v1/accounts") return { accounts: [{ _id: "c1", isActive: true }] };
+    if (p.path === "v1/accounts") return { accounts: [linhaDe("c1", p, { isActive: true })] };
     if (p.path === "v1/ads/accounts") return { accounts: [{ id: "act_1" }] };
     return { data: [] };
   });
@@ -100,4 +103,25 @@ test("só leitura: conectar, ler e desconectar não fazem nenhuma outra escrita"
   await z.api.desconectar(perfil);
   const escritas = z.pedidos.filter((p) => p.method !== "GET").map((p) => `${p.method} ${p.path}`);
   assert.deepEqual(escritas, ["POST v1/profiles", "DELETE v1/accounts/c1", "DELETE v1/accounts/c1"]);
+});
+
+test("linha de outra plataforma ou de outro perfil: lança, e nada é apagado", async () => {
+  for (const ruim of [{ platform: "instagram", profileId: "perfil1" }, { platform: "metaads", profileId: "outro" }, { platform: "metaads", profileId: { _id: "outro" } }, { platform: "metaads" }]) {
+    const z = zernio((p) => ({ accounts: [linhaDe("ok", p), { _id: "x", ...ruim }] }));
+    await assert.rejects(z.api.desconectar("perfil1"), ZernioError);
+    await assert.rejects(z.api.conexoes("perfil1"), ZernioError);
+    assert.equal(z.pedidos.some((p) => p.method !== "GET"), false);
+  }
+  const texto = zernio((p) => ({ accounts: [{ _id: "c1", platform: "metaads", profileId: p.query.profileId }] }));
+  assert.equal((await texto.api.conexoes("perfil1")).length, 1);
+});
+
+test("parada no meio das páginas: lança Interrompido; nível da conta pede só os números", async () => {
+  let n = 0;
+  const z = zernio(() => ({ data: [], paging: { after: String(++n) } }));
+  await assert.rejects(z.api.insights({ ...PEDIDO, parar: () => n >= 2 }), Interrompido);
+  assert.equal(n, 2);
+  const conta = zernio(() => ({ data: [] }));
+  await conta.api.insights({ ...PEDIDO, nivel: "account" });
+  assert.equal(conta.pedidos[0].query.fields, "spend,impressions,clicks");
 });

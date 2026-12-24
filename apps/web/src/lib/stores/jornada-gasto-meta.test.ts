@@ -40,10 +40,11 @@ test("toda leitura e escrita da conexão leva a loja", async () => {
   responder = () => [{ profile_id: "perfil1", status: "ativa" }];
   assert.deepEqual(await conexaoDaMeta(LOJA), { perfil: "perfil1", status: "ativa" });
   await salvarConexaoDaMeta(LOJA, "perfil1");
+  const salvar = chamadas.length;
   await apagarConexaoDaMeta(LOJA);
   assert.equal(chamadas[0].busca.get("tenant_id"), `eq.${LOJA}`);
   assert.deepEqual(chamadas[1].corpo, { tenant_id: LOJA, profile_id: "perfil1", status: "ativa" });
-  const apagadas = chamadas.filter((c) => c.metodo === "DELETE");
+  const apagadas = chamadas.slice(salvar).filter((c) => c.metodo === "DELETE");
   assert.deepEqual(apagadas.map((c) => [c.caminho, c.busca.get("tenant_id")]), [["meta_ads_connections", `eq.${LOJA}`], ["notifications", `eq.${LOJA}`]]);
   assert.equal(apagadas[1].busca.get("type"), "eq.meta_ads");
 });
@@ -118,4 +119,12 @@ test("pendente nunca rebaixa a linha que já existe", async () => {
   assert.deepEqual(chamadas[0].corpo, { tenant_id: LOJA, profile_id: "perfil1", status: "pendente" });
   assert.equal(chamadas[0].busca.get("on_conflict"), "tenant_id");
   assert.match(chamadas[0].prefer, /ignore-duplicates/);
+});
+
+test("reconectar: a conta caída volta para ativa e o sino sai", async () => {
+  await salvarConexaoDaMeta(LOJA, "perfil1");
+  assert.deepEqual(chamadas.map((c) => `${c.metodo} ${c.caminho}`), ["POST meta_ads_connections", "DELETE notifications", "PATCH ad_accounts"]);
+  const c = chamadas[2];
+  assert.deepEqual([c.busca.get("tenant_id"), c.busca.get("platform"), c.busca.get("status")], [`eq.${LOJA}`, "eq.meta", "eq.reautorizar"]);
+  assert.deepEqual(c.corpo, { status: "ativa", last_error: null });
 });
