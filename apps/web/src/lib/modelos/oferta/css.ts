@@ -330,5 +330,11 @@ export const CSS =
   ".cor-f .ficha.k2 .preco .p{color:#fff}" +
   ".cor-f .ficha,.cor-f .hc-kit,.cor-f .recibo,.cor-f .loja-card{border-color:var(--marca-texto)}" +
   "@media (prefers-reduced-motion:reduce){.btn:hover{translate:none}}" +
+  "@media (min-width:860px){.fichas.n2{grid-template-columns:repeat(2,minmax(0,1fr));max-width:760px;margin-inline:auto}.fichas.n4{grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}}" +
+  "@media (min-width:760px){.escolha:has(>:nth-child(2):last-child),.escolha:has(>:nth-child(4)){grid-template-columns:repeat(2,1fr)}}" +
+  ".cor-p .ficha:not(.k2) .eco,.cor-p .recibo dd.ok{color:var(--marca-principal-no-fundo)}" +
+  ".cor-f{--vermelho:color-mix(in srgb,var(--marca-destaque) 50%,var(--marca-texto))}" +
+  ".cor-f .ficha.k1 .tag{color:var(--marca-texto)}" +
+  ".cor-f .ficha:not(.k2) .eco{color:var(--marca-texto)}" +
   ".barra a.btn{line-height:normal}.simbolos{position:absolute}.certo{color:var(--marca-principal)}" +
   CSS_DA_SACOLA;
