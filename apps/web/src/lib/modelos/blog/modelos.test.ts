@@ -9,6 +9,7 @@ import { renderPagina } from "../render";
 import { problemasDoHtml } from "../teste/conferir";
 import type { ArtigoNaLista, BlocoRico, Modelo, ProdutoNaPagina } from "../tipos";
 import { modeloArtigo } from "./artigo";
+import { destinoNoTexto } from "./blocos";
 import { modeloBlog } from "./lista";
 
 type LD = Record<string, unknown> & {
@@ -299,4 +300,10 @@ test("nome da loja e rótulo do botão com `$&` não são expandidos pelo replac
   assert.ok(html.includes(`aria-label="${comEscape(nome)}, página inicial"`), "logo");
   assert.ok(html.includes(`aria-label="${comEscape(rotulo)} no WhatsApp"`), "botão");
   assert.deepEqual(problemasDoHtml(html), []);
+});
+
+test("link de texto para produto segue a regra do botão: só com a página de produto no ar em /produto", () => {
+  const mapa = { paginas: { "/produto": "no_ar" as const }, redirecionamentos: {} };
+  assert.equal(destinoNoTexto(contexto(modeloArtigo, { mapa }), "/produto/kit-1"), null, "outro modelo em /produto");
+  assert.equal(destinoNoTexto(contexto(modeloArtigo, { mapa: { ...mapa, produto: "/produto" } }), "/produto/kit-1?x=1"), "/produto/kit-1?x=1");
 });

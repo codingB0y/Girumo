@@ -1,5 +1,6 @@
 import type { CampanhaDoPainel } from "@/lib/bio/painel-api";
-import type { DadosDosAvisos } from "@/lib/modelos/avisos";
+import { agruparPorProduto } from "@/lib/modelos/catalogo/produtos";
+import { produtosPorSlug, type DadosDosAvisos } from "@/lib/modelos/avisos";
 import type { RespostaDoEditor } from "@/lib/modelos/painel-api";
 import type { Conteudo, ProdutoNaPagina } from "@/lib/modelos/tipos";
 
@@ -51,6 +52,10 @@ const aparece = (p: ProdutoDoEditor): boolean => p.ativo !== false && p.vitrine.
 /** Os que dá para escolher: ativos e visíveis na vitrine. */
 export const produtosVisiveis = (produtos: readonly ProdutoDoEditor[] | null): ProdutoDoEditor[] => (produtos ?? []).filter(aparece);
 
+/** Os produtos que a prévia da página de produto deixa escolher: um por produto visível, na ordem da vitrine. */
+export const produtosDaPrevia = (produtos: readonly ProdutoDoEditor[] | null): { slug: string; nome: string }[] =>
+  agruparPorProduto(produtosVisiveis(produtos)).map((p) => ({ slug: p.slug, nome: p.nome }));
+
 /** O que os avisos dos campos leem, igual ao que a publicação confere no servidor. */
 export function dadosDosAvisos(
   resposta: Pick<RespostaDoEditor, "pagina" | "paginas" | "redirecionamentos" | "marca">,
@@ -63,6 +68,9 @@ export function dadosDosAvisos(
     redirecionamentos: resposta.redirecionamentos ?? {},
     produtos: produtos && !falharam
       ? new Map(produtos.map((p) => [p.sku, { nome: p.nome, aparece: aparece(p), temEstoque: p.temEstoque, temLink: p.temLink !== false }]))
+      : null,
+    produtosDoLink: produtos && !falharam
+      ? produtosPorSlug(produtos.map((p) => ({ slug: p.slug, nome: p.nome, ativo: p.ativo !== false, visivel: p.vitrine.visivel })))
       : null,
     whatsapp: Boolean(resposta.marca.whatsapp),
   };

@@ -190,6 +190,10 @@ export type ContextoDaPagina = {
   endereco(caminho: string): string;
   /** O caminho que abre hoje: ele mesmo ou, se a página mudou de endereço, o novo. null = essa página não está no ar. */
   noAr(caminho: string): string | null;
+  /** O caminho que abre produto: `/produto`, ou para onde ela mudou. null = não há. Sem o mapa (prévia), `/produto`. */
+  caminhoDoProduto: string | null;
+  /** O mapa confirmou a página de produto no ar: só então um cartão que hoje não é link passa a ser. */
+  comProduto: boolean;
   /**
    * `campo` é o id, ou `lista.0.campo` dentro de uma lista. `foco` é uma CLASSE CSS ("" sem foco): a regra dela sai
    * de `renderPagina`, porque a CSP não deixa passar `style=`.

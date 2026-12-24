@@ -51,7 +51,7 @@ test("depois de salvar, o campo recusado mantém o que foi digitado", () => {
 });
 
 test("dados ao vivo trocam só o que é da loja; sem mudança, o mesmo objeto", () => {
-  const paginas: RespostaDoEditor["paginas"] = [{ caminho: "/contato", nome: "Contato", situacao: "rascunho" }];
+  const paginas: RespostaDoEditor["paginas"] = [{ caminho: "/contato", nome: "Contato", modelo: "oferta", situacao: "rascunho" }];
   const daLoja = { marca: lerMarca({}), endereco: null, paginas, redirecionamentos: {} };
   const atual = { pagina: { rev: 3 }, ...daLoja } as unknown as RespostaDoEditor;
   assert.equal(comMarcaNova(atual, { ...daLoja, paginas: [{ ...paginas[0] }] }), atual);

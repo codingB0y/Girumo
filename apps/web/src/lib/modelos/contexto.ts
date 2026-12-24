@@ -32,12 +32,19 @@ export type EntradaDoContexto = {
    * As páginas da loja e os endereços que mudaram. Link para página fora do ar não é desenhado. Sem isto (prévia, galeria,
    * comparador), toda página conta como no ar.
    */
-  mapa?: { paginas: Readonly<Record<string, "no_ar" | "pausada">>; redirecionamentos: Readonly<Record<string, string>> };
+  mapa?: MapaDoContexto;
   /** Só com `modelo.moldura`: o conteúdo publicado da página do blog. null = o blog não está no ar. */
   moldura?: { conteudo: unknown; escondidas: readonly string[] } | null;
   artigos?: readonly ArtigoNaLista[];
   url?: string | null;
   datas?: DatasDoArtigo | null;
+};
+
+/** `produto` = o caminho da página de produto no ar (`paginaDeProdutoDaLoja`). */
+export type MapaDoContexto = {
+  paginas: Readonly<Record<string, "no_ar" | "pausada">>;
+  redirecionamentos: Readonly<Record<string, string>>;
+  produto?: string | null;
 };
 
 const nomeDaLoja = (m: Marca) => m.nome || "nossa loja";
@@ -75,7 +82,7 @@ export function valorNoCaminho(c: Conteudo, campo: string): ValorDeCampo {
 }
 
 /** Na ordem da rota: a página do caminho manda; sem ela, o endereço antigo. */
-function caminhoNoAr({ paginas, redirecionamentos }: NonNullable<EntradaDoContexto["mapa"]>, caminho: string): string | null {
+export function caminhoNoAr({ paginas, redirecionamentos }: MapaDoContexto, caminho: string): string | null {
   const atual = !Object.hasOwn(paginas, caminho) && Object.hasOwn(redirecionamentos, caminho) ? redirecionamentos[caminho] : caminho;
   return Object.hasOwn(paginas, atual) && paginas[atual] === "no_ar" ? atual : null;
 }
@@ -119,6 +126,8 @@ export function montarContexto(e: EntradaDoContexto): ContextoDaPagina {
     caminho: e.caminho ?? "/catalogo",
     endereco: (caminho) => enderecoNoLugar(e.lugar, caminho),
     noAr: (caminho) => (e.mapa ? caminhoNoAr(e.mapa, caminho) : caminho),
+    caminhoDoProduto: e.mapa ? (e.mapa.produto ?? null) : "/produto",
+    comProduto: Boolean(e.mapa?.produto),
     // Na Girumo o carregador é da própria origem; no domínio da loja só o www serve o chat.
     srcDoChat: (id) => (e.chats?.includes(id) ? `${e.lugar.uso === "girumo" ? "" : getPublicSiteUrl()}/chat/w.js` : null),
     fotoDoValor,

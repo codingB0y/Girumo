@@ -9,14 +9,16 @@ import { chatPublicado } from "@/lib/stores/chat-flows";
 import { marcaDaLoja } from "@/lib/stores/jornada-sites";
 import { podeIndexar } from "@/lib/stores/site-paginas";
 import {
-  listarCatalogo, listarItensDoCarrinho, listarProdutosDaPagina, type ItemDoCarrinho,
+  lerProdutoPorSlug, listarCatalogo, listarItensDoCarrinho, listarParecidos, listarProdutosDaPagina,
+  type ItemDoCarrinho,
 } from "@/lib/stores/store-products";
 
 import { ajustesDaLoja, blogDaLoja, hostsDaLoja, lojaDoEndereco, mapaDaLoja, medidorDaLoja, paginaPublicada } from "./cache";
 import { datasDoArtigo } from "./blog/artigos";
 import { caminhoValido, enderecoNoLugar, PEDACO_RE, type Lugar } from "./caminho";
-import { chatsDoModelo, conteudoSeguro, skusDoModelo } from "./campos";
-import { montarContexto, trocarLoja } from "./contexto";
+import { chatsDoModelo, conteudoSeguro, skusDoModelo, urlHttps } from "./campos";
+import { nomeDoProduto } from "./catalogo/produtos";
+import { caminhoNoAr, montarContexto, trocarLoja } from "./contexto";
 import { comHexMaiusculo } from "./enderecos-antigos";
 import type { AjustesDaLoja, MapaDoSite, PaginaLida } from "./leitura";
 import { lerMarca } from "./marca";
@@ -24,8 +26,8 @@ import { buscaPadrao } from "./publicar";
 import { conteudoNaVersao, modeloPronto } from "./registro";
 import { renderNaoEncontrada, renderPagina } from "./render";
 import { conferirSacola } from "./sacola/conferir";
+import type { Busca, Conteudo, ContextoDaPagina, Marca, Modelo, ProdutoNaPagina, VendaDaPagina } from "./tipos";
 import { sortearNaPagina } from "./teste-ab/na-pagina";
-import type { Busca, Conteudo, Marca, Modelo, VendaDaPagina } from "./tipos";
 
 /**
  * `GET|HEAD /s/<loja>/<caminho>` na Girumo e, no domínio de links, `/s/<caminho>` (o middleware reescreve para
@@ -54,6 +56,8 @@ export const DEPS = {
   },
   catalogo: listarCatalogo,
   itens: listarItensDoCarrinho,
+  produtoPorSlug: lerProdutoPorSlug,
+  parecidos: listarParecidos,
   /** Onde o cookie do visitante pode valer. Só lido com teste A/B rodando, em domínio de lojista. */
   hostsDaLoja,
 };
@@ -228,11 +232,146 @@ function naBusca(busca: Busca, bruto: Record<string, unknown>, loja: Loja, camin
   return loja.dominio && podeIndexar(bruto) ? { ...busca, indexar: true, canonica: `https://${loja.dominio}${caminho}` } : busca;
 }
 
+/** Os produtos que uma página desenha e o que o filho muda nela. */
+type Lido = {
+  produtos: readonly ProdutoNaPagina[];
+  itens: readonly ItemDoCarrinho[];
+  /** Só em modelo com `filhos`. `busca` já vem com o endereço desta página como canônica. */
+  busca?(busca: Busca, contexto: ContextoDaPagina): Busca | "nao_existe" | "vazio";
+};
+type PedidoDeLeitura = {
+  loja: Loja; modelo: Modelo; conteudo: Record<string, unknown>; filho: string | null; deps: DepsDaPagina;
+};
+export type EnderecoNaBusca = { caminho: string; publicadaEm: string | null };
+type DepsDaBusca = Pick<DepsDoSite, "modelo"> & { produtosDaBusca(tenantId: string): Promise<{ slug: string; atualizadoEm: string }[]> };
+
+type Filhos = {
+  /**
+   * O que ler para `<caminho>/<filho>` (`filho` null = o próprio caminho). `"nao_existe"` = 404 com a cara da loja;
+   * `"sem_filho"` = o caminho sozinho não é página e leva à vitrine.
+   */
+  ler(o: PedidoDeLeitura): Promise<Lido | "nao_existe" | "sem_filho">;
+  /** Só quando o caminho sozinho não é página: no `sitemap.xml` ele sai, e entram estes endereços. */
+  naBusca?(loja: Loja, paginas: readonly EnderecoNaBusca[], deps: DepsDaBusca): Promise<EnderecoNaBusca[]>;
+};
+
+/**
+ * Cada tipo de `filhos`: o que carregar, quando é 404 ou manda para outro lugar, o que muda na busca e no sitemap. Modelo
+ * novo com páginas embaixo entra aqui, e a rota pública e a do domínio não mudam.
+ */
+export const FILHOS: Readonly<Record<NonNullable<Modelo["filhos"]>, Filhos>> = {
+  produto: {
+    async ler({ loja, modelo, conteudo, filho, deps }) {
+      if (filho === null) return "sem_filho";
+      const achado = await deps.produtoPorSlug(loja.tenantId, filho);
+      if (!achado) return "nao_existe";
+      return {
+        ...(await lerDoProduto(loja, modelo, conteudo, achado.skus, deps)),
+        busca(busca) {
+          const doProduto = buscaDoProduto(busca, achado.skus, loja.marca);
+          // Saiu do catálogo: a página abre ("acabou" e os parecidos), fora da busca. Só esgotado continua nela.
+          return achado.saiuDoCatalogo ? { ...doProduto, indexar: false } : doProduto;
+        },
+      };
+    },
+    // Um endereço por produto à venda. Catálogo fora deixa o mapa só com as páginas (e nada fica guardado).
+    async naBusca(loja, paginas, deps) {
+      const deCima = paginaDeProdutoDaLoja(loja.mapa, deps.modelo);
+      if (!deCima || !paginas.some((p) => p.caminho === deCima)) return [];
+      const produtos = await deps.produtosDaBusca(loja.tenantId).catch(() => {
+        console.error("[site] produtos do sitemap não lidos");
+        return [];
+      });
+      return produtos.map((p) => ({ caminho: `${deCima}/${p.slug}`, publicadaEm: p.atualizadoEm }));
+    },
+  },
+  categoria: {
+    // Ela não vende pela sacola, então não tem `itens`.
+    async ler({ loja, modelo, filho, deps }) {
+      const catalogo = await deps.catalogo(loja.tenantId).catch(() => {
+        console.error("[site] produtos da página não lidos");
+        return null;
+      });
+      return {
+        produtos: catalogo?.produtos ?? [],
+        itens: [],
+        busca(busca, contexto) {
+          // Sem o catálogo não se sabe o que existe: a página abre vazia, e nunca vira 404 nem redirecionamento.
+          const doFilho = filho !== null && catalogo ? modelo.resolverFilho?.(contexto, catalogo.categorias) : undefined;
+          if (!doFilho) return busca;
+          if (typeof doFilho === "string") return doFilho;
+          return {
+            ...busca,
+            titulo: `${doFilho.titulo} · ${busca.titulo}`.slice(0, 120),
+            descricao: doFilho.descricao.slice(0, 300) || busca.descricao,
+          };
+        },
+      };
+    },
+  },
+};
+
+/** Página sem filhos: os produtos que o conteúdo cita. Catálogo fora não derruba a página. */
+async function lerDoConteudo({ loja, modelo, conteudo, deps }: PedidoDeLeitura): Promise<Lido> {
+  const nada = { produtos: [], itens: [] };
+  const skus = skusDoModelo(modelo, conteudoSeguro(modelo, conteudo), { semDados: true });
+  if (!skus.length) return nada;
+  return Promise.all([deps.produtos(loja.tenantId, skus), deps.itens(loja.tenantId, skus)])
+    .then(([produtos, itens]) => ({ produtos, itens }), () => {
+      console.error("[site] produtos da página não lidos");
+      return nada;
+    });
+}
+
+/** O título, a descrição e a imagem são do produto: os da página valeriam para todos. */
+function buscaDoProduto(busca: Busca, skus: readonly ProdutoNaPagina[], marca: Marca): Busca {
+  const nome = nomeDoProduto(skus.map((s) => s.nome));
+  const loja = marca.nome || "nossa loja";
+  const resumo = skus.map((s) => s.vitrine.resumo).find(Boolean);
+  return {
+    ...busca,
+    titulo: `${nome} · ${loja}`.slice(0, 120),
+    descricao: (resumo || `${nome}: fotos, preço e como comprar na ${loja}.`).slice(0, 300),
+    imagem: urlHttps(skus.flatMap((s) => s.fotos)[0]?.url) ?? busca.imagem,
+  };
+}
+
+/**
+ * Os SKUs do produto, os parecidos (mesma categoria, à venda) e o que o conteúdo cita; a venda é só a dos primeiros. O
+ * que não for o produto pode faltar sem derrubar a página.
+ */
+async function lerDoProduto(
+  loja: Loja, modelo: Modelo, conteudo: Record<string, unknown>, skus: ProdutoNaPagina[], deps: DepsDaPagina,
+) {
+  const ou = <T>(leitura: Promise<T[]>): Promise<T[]> =>
+    leitura.catch(() => {
+      console.error("[site] produtos da página não lidos");
+      return [];
+    });
+  const { categoria, slug } = skus[0];
+  const citados = skusDoModelo(modelo, conteudoSeguro(modelo, conteudo), { semDados: true });
+  const [parecidos, doConteudo, itens] = await Promise.all([
+    categoria ? ou(deps.parecidos(loja.tenantId, categoria, slug)) : [],
+    citados.length ? ou(deps.produtos(loja.tenantId, citados)) : [],
+    ou(deps.itens(loja.tenantId, skus.map((s) => s.sku))),
+  ]);
+  // Sem repetir: o produto costuma estar também no conteúdo, e valem as linhas dele.
+  const vistos = new Set<string>();
+  const produtos = [...skus, ...parecidos.filter((p) => p.temEstoque && p.slug !== slug), ...doConteudo].filter((p) => !vistos.has(p.sku) && vistos.add(p.sku));
+  return { produtos, itens };
+}
+
 /** Desenha a página lida. `caminho` é o do pedido. */
 export async function pagina(req: Request, loja: Loja, caminho: string, p: PaginaLida, filho: string | null, deps: DepsDaPagina): Promise<Response> {
   const pronto = deps.modelo(p.modelo);
   const conteudo = pronto && conteudoNaVersao(pronto, p.publicada.conteudo, p.publicada.versaoDoModelo);
   if (!pronto || !conteudo) throw new Error(`modelo ${p.modelo} v${p.publicada.versaoDoModelo} sem como desenhar`);
+  // Antes do resto: filho que não existe não lê mais nada. Leitura que falha lança (503), e nunca vira 404.
+  const ler = pronto.modelo.filhos ? FILHOS[pronto.modelo.filhos].ler : lerDoConteudo;
+  const lido = await ler({ loja, modelo: pronto.modelo, conteudo, filho, deps });
+  if (lido === "sem_filho") return paraAVitrine(req, loja);
+  if (lido === "nao_existe") return naoEncontrada(req, loja);
+  const { produtos, itens } = lido;
   const [medidor, aviso] = await Promise.all([
     deps.medidor(loja.tenantId).catch(() => {
       console.error("[site] medidor da Jornada não lido");
@@ -240,9 +379,6 @@ export async function pagina(req: Request, loja: Loja, caminho: string, p: Pagin
     }),
     deps.aviso(loja.tenantId),
   ]);
-  // O preço, o estoque e o link vêm do catálogo, nunca do conteúdo. Catálogo fora não derruba a página.
-  const porCategoria = pronto.modelo.filhos === "categoria";
-  const { produtos, itens, categorias } = await lerProdutos(loja, pronto.modelo, conteudo, deps);
   const daPagina = filho === null ? caminho : caminho.slice(0, caminho.lastIndexOf("/"));
   // Sem Jornada não há quem conte, e página com filhos não tem teste: a publicada, como sempre.
   const sorteio = p.teste && medidor && filho === null && !pronto.modelo.filhos
@@ -260,7 +396,7 @@ export async function pagina(req: Request, loja: Loja, caminho: string, p: Pagin
   const url = urlDaPagina(loja.lugar, req.headers.get("host") ?? "", caminho);
   const data = pronto.modelo.blog === "artigo" ? conteudoSeguro(pronto.modelo, conteudo).data : null;
   const contexto = montarContexto({
-    mapa: loja.mapa,
+    mapa: { ...loja.mapa, produto: paginaDeProdutoDaLoja(loja.mapa, deps.modelo) },
     ...(doBlog ? { artigos: doBlog.artigos, moldura: doBlog.moldura, url } : {}),
     ...(pronto.modelo.blog === "artigo"
       ? { datas: datasDoArtigo({ data: typeof data === "string" ? data : "", primeira: p.busca.publicado_em, publicadaEm: p.publicadaEm ?? null }) }
@@ -281,16 +417,11 @@ export async function pagina(req: Request, loja: Loja, caminho: string, p: Pagin
   let busca = naBusca(
     lerBusca(p.busca, pronto.modelo, contexto.conteudo, loja.marca, p.publicada.escondidas), p.busca, loja, caminho,
   );
-  if (porCategoria) {
-    busca = { ...busca, canonica: urlDaPagina(loja.lugar, req.headers.get("host") ?? "", caminho) };
-    // Sem o catálogo não se sabe o que existe: a página abre vazia, e nunca vira 404 nem redirecionamento.
-    const doFilho = filho !== null && categorias ? pronto.modelo.resolverFilho?.(contexto, categorias) : undefined;
+  if (lido.busca) {
+    const doFilho = lido.busca({ ...busca, canonica: url }, contexto);
     if (doFilho === "nao_existe") return naoEncontrada(req, loja);
     if (doFilho === "vazio") return paraAGeral(req, loja.lugar, daPagina);
-    if (doFilho) {
-      busca.titulo = `${doFilho.titulo} · ${busca.titulo}`.slice(0, 120);
-      busca.descricao = doFilho.descricao.slice(0, 300) || busca.descricao;
-    }
+    busca = doFilho;
   }
   const html = renderPagina(
     {
@@ -316,20 +447,23 @@ const lerBlog = (loja: Loja, tipo: "lista" | "artigo", deps: DepsDaPagina) =>
     return { artigos: [], moldura: null, grupos: {} };
   });
 
-/** `categorias` só na página de categorias; null = não lidas. Ela não vende pela sacola, então não tem `itens`. */
-async function lerProdutos(loja: Loja, modelo: Modelo, conteudo: Record<string, unknown>, deps: DepsDaPagina) {
-  const nada = { produtos: [], itens: [], categorias: null };
-  const falhou = () => {
-    console.error("[site] produtos da página não lidos");
-    return nada;
-  };
-  if (modelo.filhos === "categoria") {
-    return deps.catalogo(loja.tenantId).then((c) => ({ ...c, itens: [] }), falhou);
+/** `/produto`, ou para onde ela mudou, se quem está lá no ar é um modelo de produto. */
+export function paginaDeProdutoDaLoja(mapa: MapaDoSite, modelo: DepsDoSite["modelo"]): string | null {
+  const caminho = caminhoNoAr(mapa, "/produto");
+  // A página inicial não atende filhos.
+  return caminho && caminho !== "/" && modelo(doMapa(mapa.modelos, caminho) ?? "")?.modelo.filhos === "produto" ? caminho : null;
+}
+
+/** `<caminho>` sem produto leva à Loja; sem ela, ao Catálogo. 302 sem cache: a loja ainda pode pôr a outra no ar. */
+function paraAVitrine(req: Request, loja: Loja): Response {
+  const { paginas, modelos } = loja.mapa;
+  for (const modelo of ["loja", "catalogo"]) {
+    const [caminho] = Object.keys(paginas)
+      .filter((c) => paginas[c] === "no_ar" && doMapa(modelos, c) === modelo)
+      .sort((a, b) => a.length - b.length || a.localeCompare(b));
+    if (caminho) return paraAGeral(req, loja.lugar, caminho);
   }
-  const skus = skusDoModelo(modelo, conteudoSeguro(modelo, conteudo));
-  if (!skus.length) return nada;
-  return Promise.all([deps.produtos(loja.tenantId, skus), deps.itens(loja.tenantId, skus)])
-    .then(([produtos, itens]) => ({ produtos, itens, categorias: null }), falhou);
+  return naoEncontrada(req, loja);
 }
 
 /** Categoria que ficou vazia. 302 sem cache: o produto pode voltar. */

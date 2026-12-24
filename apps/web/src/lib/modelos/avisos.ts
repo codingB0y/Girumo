@@ -1,23 +1,59 @@
 /**
- * O que a loja precisa saber antes de divulgar a página, sem travar a publicação: botão que a página vai esconder e
- * produto que não vai aparecer ou não dá para comprar. Puro: o campo do editor e a publicação dizem a mesma frase.
+ * O que a loja precisa saber antes de divulgar a página, sem travar a publicação: botão que a página vai esconder ou que
+ * não leva a nada, e produto que não vai aparecer ou não dá para comprar. Puro: o campo do editor e a publicação dizem a mesma frase.
  */
 import type { SituacaoDaPagina } from "@/lib/stores/site-paginas";
 
 import { escondidasDoModelo, valorDe } from "./campos";
+import { nomeDoProduto } from "./catalogo/produtos";
+import { modeloPronto } from "./registro";
 import type { BlocoRico, Campo, Conteudo, ItemDeLista, Modelo, ValorDeLink } from "./tipos";
 
 /** `aparece`: está no catálogo e a loja não escondeu. `temLink`: tem link de pagamento. */
 export type SituacaoDoProduto = { nome: string; aparece: boolean; temEstoque: boolean; temLink: boolean };
 export type ProdutosDosAvisos = ReadonlyMap<string, SituacaoDoProduto>;
 
+/** O que há no endereço de um produto. `aparece` false = a página dele é 404; `noCatalogo` false = ela diz "acabou". */
+export type ProdutosDoLink = ReadonlyMap<string, { nome: string; aparece: boolean; noCatalogo: boolean }>;
+
+/** De uma linha por SKU ao que a página do produto faz (`lerProdutoPorSlug`): valem as variações à venda, se houver. */
+export function produtosPorSlug(skus: readonly { slug: string; nome: string; ativo: boolean; visivel: boolean }[]): ProdutosDoLink {
+  const porSlug = new Map<string, (typeof skus)[number][]>();
+  for (const s of skus) porSlug.set(s.slug, [...(porSlug.get(s.slug) ?? []), s]);
+  return new Map([...porSlug].map(([slug, todos]) => {
+    const ativos = todos.filter((s) => s.ativo);
+    const vistos = (ativos.length ? ativos : todos).filter((s) => s.visivel);
+    return [slug, {
+      nome: nomeDoProduto((vistos.length ? vistos : todos).map((s) => s.nome)),
+      aparece: vistos.length > 0,
+      noCatalogo: ativos.length > 0,
+    }];
+  }));
+}
+
+/** Os produtos que os botões do conteúdo citam, onde estiverem. */
+export function slugsDosLinks(conteudo: unknown): string[] {
+  const slugs = new Set<string>();
+  const anda = (v: unknown): void => {
+    if (Array.isArray(v)) return v.forEach(anda);
+    if (typeof v !== "object" || v === null) return;
+    const o = v as Record<string, unknown>;
+    if (o.tipo === "produto" && typeof o.slug === "string") slugs.add(o.slug);
+    Object.values(o).forEach(anda);
+  };
+  anda(conteudo);
+  return [...slugs];
+}
+
 export type DadosDosAvisos = {
   /** A página que está sendo publicada entra como `no_ar`. */
-  paginas: readonly { caminho: string; nome: string; situacao: SituacaoDaPagina }[];
+  paginas: readonly { caminho: string; nome: string; modelo: string; situacao: SituacaoDaPagina }[];
   /** Endereço antigo → novo. */
   redirecionamentos: Readonly<Record<string, string>>;
   /** Por SKU. SKU fora daqui não existe na loja. `null` = não lidos: nada a dizer. */
   produtos: ProdutosDosAvisos | null;
+  /** Por slug, os produtos dos botões. Slug fora daqui não existe na loja. `null` = não lidos: nada a dizer. */
+  produtosDoLink: ProdutosDoLink | null;
   whatsapp: boolean;
 };
 
@@ -38,10 +74,33 @@ function avisoDaPagina(caminho: string, d: DadosDosAvisos): string | null {
     : `“${p.nome}” ainda não está no ar. Este botão só aparece depois que você publicar essa página.`;
 }
 
+/** A página que atende `/produto/<slug>`: a de `/produto`, ou aquela para onde ela mudou. */
+function avisoDaPaginaDeProduto(d: DadosDosAvisos): string | null {
+  const achar = (c: string) => d.paginas.find((p) => p.caminho === c);
+  const nela = achar("/produto");
+  const nova = Object.hasOwn(d.redirecionamentos, "/produto") ? achar(d.redirecionamentos["/produto"]) : undefined;
+  // Rascunho não toma o endereço: até ir ao ar, vale a que mudou dali.
+  const vale = nela && nela.situacao !== "rascunho" ? nela : (nova ?? nela);
+  if (!vale) return "A loja não tem página de produto, e este botão não aparece. Crie uma com o modelo Produto no endereço /produto.";
+  if (modeloPronto(vale.modelo)?.modelo.filhos !== "produto") {
+    return `“${vale.nome}”, no endereço /produto, não é do modelo Produto, e este botão não aparece.`;
+  }
+  return avisoDaPagina("/produto", d);
+}
+
+/** Primeiro a página de produto: sem ela o botão nem aparece. Depois o produto escolhido. */
+function avisoDoProduto(slug: string, d: DadosDosAvisos): string | null {
+  const daPagina = avisoDaPaginaDeProduto(d);
+  if (daPagina || !d.produtosDoLink) return daPagina;
+  const p = d.produtosDoLink.get(slug);
+  if (!p) return "O produto deste botão não existe na loja. Escolha outro.";
+  if (!p.aparece) return `“${p.nome}” está escondido na loja: este botão leva a uma página que não abre.`;
+  return p.noCatalogo ? null : `“${p.nome}” saiu do catálogo: a página dele avisa que acabou.`;
+}
+
 function avisoDoLink(link: ValorDeLink, d: DadosDosAvisos): string | null {
   if (link.tipo === "pagina") return avisoDaPagina(link.caminho, d);
-  // Nenhum modelo de hoje abre `/produto/<slug>`.
-  return link.tipo === "produto" ? "Botão para produto ainda não funciona. Escolha outro destino." : null;
+  return link.tipo === "produto" ? avisoDoProduto(link.slug, d) : null;
 }
 
 const NOMES_NA_FRASE = 3;

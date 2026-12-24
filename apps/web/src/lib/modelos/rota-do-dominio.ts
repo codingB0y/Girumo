@@ -7,8 +7,11 @@ import { buildCsp, generateNonce, type NonceSurface } from "@/lib/security/csp";
 import { activeDomainsAt, type ActiveDomain } from "@/lib/stores/custom-domains";
 import { getTrackedLinkBySlug } from "@/lib/stores/tracked-links";
 
-import { paginasDaBusca } from "./cache";
-import { caminhoPedido, DEPS as DEPS_DA_PAGINA, doMapa, foraDoAr, lerLoja, pagina, PEDIDO_MAX, seco, semPaginaPropria, type Loja } from "./rota-publica";
+import { paginasDaBusca, produtosDaBusca } from "./cache";
+import {
+  caminhoPedido, DEPS as DEPS_DA_PAGINA, doMapa, FILHOS, foraDoAr, lerLoja, pagina, PEDIDO_MAX, seco,
+  semPaginaPropria, type EnderecoNaBusca, type Loja,
+} from "./rota-publica";
 
 /**
  * O domínio próprio cujo uso só o banco sabe (`/s/_raiz/<caminho>`, Jornada M14b): o middleware manda para cá todo host com
@@ -26,6 +29,7 @@ const DEPS = {
   ...DEPS_DA_PAGINA,
   dominios: activeDomainsAt,
   paraABusca: paginasDaBusca,
+  produtosDaBusca,
   /** De quem é o link de campanha. */
   donoDoLink: async (slug: string): Promise<string | null> => (await getTrackedLinkBySlug(slug))?.tenant_id ?? null,
   abrirLink: handleShortLinkClick,
@@ -64,7 +68,7 @@ async function servir(pedido: Request, nonce: string, caminho: string, deps: Dep
   const loja = caminho.length <= PEDIDO_MAX ? await lerLoja(dominio.tenantId, "principal", host, deps) : null;
   if (!loja) return doSite(ninguem());
   if (caminho === "/robots.txt") return doSite(robots(host));
-  if (caminho === "/sitemap.xml") return doSite(sitemap(host, await deps.paraABusca(loja.tenantId)));
+  if (caminho === "/sitemap.xml") return doSite(sitemap(host, await enderecosDaBusca(loja, deps)));
   return noSite(comNonce(pedido, nonce, ""), loja, caminho, slug, deps);
 }
 
@@ -79,6 +83,17 @@ async function noSite(req: Request, loja: Loja, caminho: string, slug: string | 
   // O slug é único no banco inteiro: o link de outra loja não abre neste endereço.
   if (slug && (await deps.donoDoLink(slug)) === loja.tenantId) return { resposta: await deps.abrirLink(req, slug), superficie: "click-redirect" };
   return doSite(await semPaginaPropria(req, loja, caminho, deps));
+}
+
+/** As páginas na busca. Modelo com `filhos` que tem `naBusca` troca o próprio caminho pelos dos filhos. */
+async function enderecosDaBusca(loja: Loja, deps: DepsDoDominio): Promise<EnderecoNaBusca[]> {
+  const paginas = await deps.paraABusca(loja.tenantId);
+  const soPaginas = paginas.filter((p) => {
+    const filhos = deps.modelo(doMapa(loja.mapa.modelos, p.caminho) ?? "")?.modelo.filhos;
+    return !filhos || !FILHOS[filhos].naBusca;
+  });
+  const dosFilhos = await Promise.all(Object.values(FILHOS).map((f) => f.naBusca?.(loja, paginas, deps) ?? []));
+  return [...soPaginas, ...dosFilhos.flat()];
 }
 
 /**
@@ -118,7 +133,7 @@ function robots(host: string): Response {
 }
 
 /** Host e caminho só têm letra, número, hífen, ponto e barra (`normalizeSiteHostname`, CHECK de `site_pages.path`). */
-function sitemap(host: string, paginas: readonly { caminho: string; publicadaEm: string | null }[]): Response {
+function sitemap(host: string, paginas: readonly EnderecoNaBusca[]): Response {
   const urls = paginas.map(({ caminho, publicadaEm }) => {
     const quando = publicadaEm ? `<lastmod>${new Date(publicadaEm).toISOString()}</lastmod>` : "";
     return `<url><loc>https://${host}${caminho}</loc>${quando}</url>\n`;

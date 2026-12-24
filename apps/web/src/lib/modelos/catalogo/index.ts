@@ -9,12 +9,12 @@ import { escapeHtml } from "@/lib/campaigns/entry-page";
 
 import { caminhoValido, slugDaCategoria } from "../caminho";
 import { valorDe } from "../campos";
-import { ancora, imagemDaFoto, imagemDoProduto, itens, ligado, logoDoInicio, parte, produtosDoCampo, texto, textoComQuebras, textoCru, videoDoCampo, destinoDoLink } from "../partes";
+import { ancora, imagemDaFoto, imagemDoProduto, itens, ligado, logoDoInicio, parte, produtosDoCampo, texto, textoComQuebras, textoCru, videoDoCampo, destinoDoLink, linkDoCartao } from "../partes";
 import type { ContextoDaPagina, ItemDeLista, Modelo, ValorDeLink } from "../tipos";
 import { CSS } from "./css";
 import { EXEMPLO } from "./exemplo";
 import { ICONE_DO_MENU, ICONE_DO_WHATSAPP, ICONES_DOS_PASSOS, SIMBOLOS } from "./icones";
-import { agruparPorProduto, porCategoria, reais, valorEmReais, type Cartao } from "./produtos";
+import { agruparPorProduto, porCategoria, reais, valorEmReais, type Cartao, linhaDoSku, pecasDe } from "./produtos";
 import { SCRIPT } from "./script";
 
 /** A esteira sem produto escolhido: os primeiros que têm foto. */
@@ -110,11 +110,8 @@ function chamada(c: ContextoDaPagina, cartoes: readonly Cartao[]): string {
 /** O que a loja disse a mais do produto: peças (a conta por peça) e o preço de revenda (o lucro). Todo número sai do preço da tabela. */
 function conta(c: ContextoDaPagina, p: Cartao): { etiqueta: string; linha: string } {
   if (!ligado(c.conteudo, "mostrar_preco")) return { etiqueta: "", linha: "" };
-  const extra = itens(c, "extras").find((e) => {
-    const skus = valorDe(e, "produto");
-    return Array.isArray(skus) && p.skus.includes(skus[0] as string);
-  });
-  const pecas = Number(/\d+/.exec(extra ? textoCru(extra, "pecas") : "")?.[0] ?? 0);
+  const extra = linhaDoSku(itens(c, "extras"), p.sku);
+  const pecas = extra ? pecasDe(textoCru(extra, "pecas")) : 0;
   const item = texto(c.conteudo, "item_um") || "produto";
   const apartir = p.aPartirDe ? "a partir de " : "";
   if (!extra || !pecas) {
@@ -135,6 +132,17 @@ function conta(c: ContextoDaPagina, p: Cartao): { etiqueta: string; linha: strin
 const idDaFicha = (p: Cartao) => `k-${escapeHtml(p.slug)}`;
 const linhaDoCartao = (p: Cartao) => [p.vitrine.resumo, p.vitrine.idades].filter((v): v is string => Boolean(v)).map(escapeHtml).join(" · ");
 
+/** O que o botão do cartão diz. */
+const rotuloDoCartao = (c: ContextoDaPagina, p: Cartao) =>
+  `${texto(c.conteudo, "botao_ver")}<span class="sr">: ${escapeHtml(p.nome)}</span> <i aria-hidden="true">→</i>`;
+
+/**
+ * Com a página de produto no ar, o cartão leva a ela no lugar de abrir a ficha. Ela mostra o preço: na loja que não o
+ * mostra aqui, fica a ficha. "" = ficha.
+ */
+const paraOProduto = (c: ContextoDaPagina, p: Cartao) =>
+  ligado(c.conteudo, "mostrar_preco") ? linkDoCartao(c, p.slug, { classe: "ver" }, rotuloDoCartao(c, p)) : "";
+
 function cartao(c: ContextoDaPagina, p: Cartao): string {
   const nome = escapeHtml(p.nome);
   const foto = p.fotos[0]
@@ -148,7 +156,7 @@ function cartao(c: ContextoDaPagina, p: Cartao): string {
     `<article class="card rv"><div class="foto">${foto}</div><div class="info">` +
     (etiqueta ? `<span class="tag">${etiqueta}</span>` : "") +
     `<h3>${nome}</h3>${resumo ? `<p class="q">${resumo}</p>` : ""}${selo}${esgotado}<p class="kit">${linha}</p>` +
-    `<button class="ver" type="button" popovertarget="${idDaFicha(p)}">${texto(c.conteudo, "botao_ver")}<span class="sr">: ${nome}</span> <i aria-hidden="true">→</i></button>` +
+    (paraOProduto(c, p) || `<button class="ver" type="button" popovertarget="${idDaFicha(p)}">${rotuloDoCartao(c, p)}</button>`) +
     "</div></article>"
   );
 }
@@ -216,7 +224,7 @@ function grade(c: ContextoDaPagina, lista: readonly Grupo[]): string {
     filtro(c, lista) +
     "<main>" +
     parte(c, "grade", { tag: "section", id: "kits", classe: "kits" },
-      `<div class="in">${blocos}${nota ? `<p class="nota">${nota}</p>` : ""}</div>${visiveis.flatMap((g) => g.cartoes).map((p) => ficha(c, p)).join("")}`)
+      `<div class="in">${blocos}${nota ? `<p class="nota">${nota}</p>` : ""}</div>${visiveis.flatMap((g) => g.cartoes).filter((p) => !paraOProduto(c, p)).map((p) => ficha(c, p)).join("")}`)
   );
 }
 
@@ -335,7 +343,7 @@ export const modeloCatalogo: Modelo = {
         },
         { id: "esgotado", nome: "Aviso de esgotado", tipo: "texto", max: 30, opcional: true },
         {
-          id: "extras", nome: "Conta por peça", ajuda: "Com o número de peças, a etiqueta mostra o preço de cada uma.", tipo: "lista", min: 0, max: 200, opcional: true,
+          id: "extras", nome: "Conta por peça", ajuda: "Com o número de peças, a etiqueta mostra o preço de cada uma. O preço por peça e a conta da revenda precisam de uma linha para cada variação à venda.", tipo: "lista", min: 0, max: 200, opcional: true,
           item: [
             { id: "produto", nome: "Produto", tipo: "produtos", min: 1, max: 1, papel: "dados" },
             { id: "pecas", nome: "Quantas peças vêm", tipo: "texto", max: 6 },

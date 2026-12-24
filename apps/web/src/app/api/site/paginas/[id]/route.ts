@@ -74,7 +74,7 @@ export async function GET(req: Request, { params }: Contexto): Promise<Response>
       endereco: ajustes?.endereco ?? null,
       campanhas,
       chats: chats.map((c) => ({ id: c.publicId, nome: c.nome })),
-      paginas: paginas.map(({ caminho, nome, situacao }) => ({ caminho, nome, situacao })),
+      paginas: paginas.map(({ caminho, nome, modelo, situacao }) => ({ caminho, nome, modelo, situacao })),
       redirecionamentos,
       publicada,
       dominio: dominios.links,

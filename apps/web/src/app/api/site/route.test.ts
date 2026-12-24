@@ -336,7 +336,7 @@ test("GET página: rascunho cru, marca, endereço e as listas da loja", async ()
   assert.equal(corpo.endereco, "loja-exemplo");
   assert.deepEqual(corpo.campanhas, [{ id: VIP, nome: "VIP", slug: "vip" }]);
   assert.deepEqual(corpo.chats, [{ id: "chat-da-loja", nome: "Atendimento" }]);
-  assert.deepEqual(corpo.paginas, [{ caminho: "/inicio", nome: "Página", situacao: "rascunho" }]);
+  assert.deepEqual(corpo.paginas, [{ caminho: "/inicio", nome: "Página", modelo: daPagina().model, situacao: "rascunho" }]);
   assert.deepEqual(corpo.redirecionamentos, { "/antiga": "/inicio" });
   soDaLoja();
 });

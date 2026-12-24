@@ -4,6 +4,7 @@ import { test } from "node:test";
 import type { ItemDoCarrinho } from "@/lib/stores/store-products";
 
 import { modeloGrupoVip } from "../grupo-vip";
+import { modeloProduto } from "../produto";
 import { modeloDeTeste } from "../teste/modelo-de-teste";
 import { ITENS_MAX } from "./guardada";
 import { receberSacola, type DepsDaSacola } from "./rota";
@@ -29,7 +30,7 @@ function mundo(o: Partial<DepsDaSacola> = {}) {
     donoDoHost: async (h, uso) => (h === (uso === "site" ? "loja-a.com.br" : "links.loja-a.com.br") ? A : null),
     ajustes: async (t) => ({ endereco: t === A ? "loja-a" : "loja-b", marca: {}, rastreio: { pixel: null, ga4: null } }),
     pagina: async (_t, c) => ({ id: "p", modelo: ({ "/produto": "produto", "/vip": "grupo-vip" })[c] ?? "loja", publicada: { conteudo: {}, escondidas: [], versaoDoModelo: 1 }, busca: {}, grupos: {} }),
-    mapa: async () => ({ paginas: { "/loja": "no_ar", "/produto": "no_ar", "/vip": "no_ar", "/parada": "pausada" }, redirecionamentos: {} }),
+    mapa: async () => ({ paginas: { "/loja": "no_ar", "/produto": "no_ar", "/vip": "no_ar", "/parada": "pausada" }, redirecionamentos: {}, modelos: {} }),
     modelo: (id) => id === "grupo-vip" ? { modelo: modeloGrupoVip } : ({ modelo: { ...modeloDeTeste, ...(id === "produto" ? { filhos: "produto" as const } : {}) } }),
     limitar: async (id) => { tetos.push(id); return false; },
     itens: async (t, skus) => { lidas.push(`${t}:${skus.join()}`); return TABELA[t].filter((i) => skus.includes(i.sku)); },
@@ -84,6 +85,15 @@ test("no domínio do site a página é o caminho inteiro, e /s não vale", async
 test("página de produto (filho) vale; a busca do endereço não entra no link", async () => {
   const r = await (await receberSacola(pedido({ pagina: `https://${HOST}/s/loja-a/produto/kit-1?utm_source=x#y` }), mundo().deps)).json();
   assert.ok(r.pagamentos[0].url.endsWith(encodeURIComponent(`https://${HOST}/s/loja-a/produto/kit-1`)));
+});
+
+test("página de produto de verdade: o SKU dele tem preço, o de outra loja saiu", async () => {
+  const m = mundo({ modelo: () => ({ modelo: modeloProduto }) });
+  const corpo = { pagina: `https://${HOST}/s/loja-a/produto/kit-1`, itens: [{ sku: "101", quantidade: 1 }, { sku: "202", quantidade: 1 }] };
+  const r = await (await receberSacola(pedido(corpo), m.deps)).json();
+  assert.equal(r.total, 59.9);
+  assert.deepEqual(r.itens.map((i: { sku: string; situacao: string }) => [i.sku, i.situacao]), [["101", "ok"], ["202", "saiu"]]);
+  assert.deepEqual(m.lidas, [`${A}:101,202`]);
 });
 
 test("sem página publicada, ou numa que não vende: 404, sem ler produto nem gastar o teto da loja", async () => {

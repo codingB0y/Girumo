@@ -7,7 +7,7 @@ import { renderPagina } from "@/lib/modelos/render";
 import type { RespostaDoEditor } from "@/lib/modelos/painel-api";
 import type { Conteudo, Modelo } from "@/lib/modelos/tipos";
 
-import { produtosVisiveis, type ProdutoDoEditor } from "./formulario";
+import { ENTRADA, produtosDaPrevia, produtosVisiveis, type ProdutoDoEditor } from "./formulario";
 import { alturaDoDocumento, escalaDaPrevia, pontoNoIframe, retanguloNaCaixa, type Retangulo } from "./geometria";
 
 export type Largura = "celular" | "computador";
@@ -30,7 +30,7 @@ const BASE: Record<Largura, number> = { celular: 390, computador: 1280 };
 const ALTURA_BASE = 780;
 const ESPERA_MS = 300;
 
-function htmlDaPrevia(p: Pick<Props, "modelo" | "resposta" | "conteudo" | "escondidas" | "produtos">): string {
+function htmlDaPrevia(p: Pick<Props, "modelo" | "resposta" | "conteudo" | "escondidas" | "produtos"> & { filho: string | null }): string {
   const { modelo, resposta, conteudo, escondidas } = p;
   const contexto = montarContexto({
     modelo,
@@ -40,6 +40,7 @@ function htmlDaPrevia(p: Pick<Props, "modelo" | "resposta" | "conteudo" | "escon
     lugar: { uso: "girumo", loja: resposta.endereco ?? "loja" },
     escondidas,
     produtos: produtosVisiveis(p.produtos),
+    filho: p.filho,
     caminho: resposta.pagina.caminho,
     moldura: resposta.blog?.moldura,
     artigos: resposta.blog?.artigos,
@@ -55,7 +56,11 @@ function htmlDaPrevia(p: Pick<Props, "modelo" | "resposta" | "conteudo" | "escon
  * dentro do iframe, que o Safari não entrega).
  */
 export function Previa({ modelo, resposta, conteudo, escondidas, produtos, largura, selecao, aoEscolherParte }: Props) {
-  const dados = useMemo(() => ({ modelo, resposta, conteudo, escondidas, produtos }), [modelo, resposta, conteudo, escondidas, produtos]);
+  // A página de produto é uma para todos: a loja escolhe com qual deles ver. Sem catálogo, o modelo mostra o de exemplo.
+  const opcoes = useMemo(() => (modelo.filhos === "produto" ? produtosDaPrevia(produtos) : []), [modelo, produtos]);
+  const [escolhido, setEscolhido] = useState("");
+  const filho = (opcoes.find((o) => o.slug === escolhido) ?? opcoes[0])?.slug ?? null;
+  const dados = useMemo(() => ({ modelo, resposta, conteudo, escondidas, produtos, filho }), [modelo, resposta, conteudo, escondidas, produtos, filho]);
   const [mostrados, setMostrados] = useState(dados);
   useEffect(() => {
     if (mostrados === dados) return;
@@ -138,6 +143,14 @@ export function Previa({ modelo, resposta, conteudo, escondidas, produtos, largu
   const caixa = destaque && retanguloNaCaixa(destaque, escala);
   return (
     <div className="grid justify-items-center gap-2">
+      {opcoes.length > 1 && (
+        <label className="grid w-full max-w-sm gap-1 text-13 font-medium text-slate-600">
+          Ver com o produto
+          <select className={ENTRADA} value={filho ?? ""} onChange={(e) => setEscolhido(e.target.value)}>
+            {opcoes.map((o) => <option key={o.slug} value={o.slug}>{o.nome}</option>)}
+          </select>
+        </label>
+      )}
       <div ref={coluna} className="w-full">
         <div
           className="mx-auto overflow-hidden rounded-xl bg-paper-0 shadow-[0_18px_40px_-26px_rgb(7_25_35/0.45)] ring-1 ring-line-200"

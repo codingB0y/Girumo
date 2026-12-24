@@ -50,6 +50,8 @@ export type BlogDaLoja = {
 export type MapaDoSite = {
   paginas: Record<string, "no_ar" | "pausada">;
   redirecionamentos: Record<string, string>;
+  /** Caminho → modelo da página. Diz se `/produto` abre produto e quais são a Loja e o Catálogo. */
+  modelos: Record<string, string>;
 };
 
 export type FonteDoSite = {
@@ -90,10 +92,12 @@ export const fonteDoSite: FonteDoSite = {
     return p && { id: p.id, modelo: p.modelo, publicada: p.publicada, publicadaEm: p.publicadaEm, busca: p.busca, teste: p.teste };
   },
   async mapa(tenantId) {
-    const [paginas, redirecionamentos] = await Promise.all([listarPaginas(tenantId), listarRedirecionamentos(tenantId)]);
+    const [todas, redirecionamentos] = await Promise.all([listarPaginas(tenantId), listarRedirecionamentos(tenantId)]);
+    const paginas = todas.flatMap((p) => (p.situacao === "rascunho" ? [] : [{ ...p, situacao: p.situacao }]));
     return {
-      paginas: Object.fromEntries(paginas.flatMap((p) => (p.situacao === "rascunho" ? [] : [[p.caminho, p.situacao] as const]))),
+      paginas: Object.fromEntries(paginas.map((p) => [p.caminho, p.situacao])),
       redirecionamentos,
+      modelos: Object.fromEntries(paginas.map((p) => [p.caminho, p.modelo])),
     };
   },
   async blog(tenantId) {

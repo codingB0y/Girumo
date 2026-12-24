@@ -3,11 +3,13 @@ import { test } from "node:test";
 import { runInNewContext } from "node:vm";
 
 import { marcaDaLoja } from "@/lib/stores/jornada-sites";
+import { lerVitrine } from "@/lib/stores/store-products";
 
 import type { PaginaLida } from "./leitura";
 import { responderSite, type DepsDoSite } from "./rota-publica";
 import { opcaoDoSorteio } from "./teste-ab/sorteio";
 import { modeloDeTeste } from "./teste/modelo-de-teste";
+import type { ProdutoNaPagina } from "./tipos";
 
 /** A variação do teste A/B na página pública. Dados inventados. */
 
@@ -28,6 +30,11 @@ function chaveDaOpcao(opcao: number): string {
   throw new Error("sem chave");
 }
 
+const PRODUTO: ProdutoNaPagina = {
+  sku: "101", produto: "p1", nome: "Kit Um", slug: "kit-1", preco: 10, precoPromocional: null, temEstoque: true,
+  fotos: [], categoria: null, vitrine: lerVitrine({}),
+};
+
 function pagina(teste: boolean): PaginaLida {
   return {
     id: "aaaaaaaa-0000-4000-8000-000000000001",
@@ -43,18 +50,28 @@ type Cenario = { semTeste?: boolean; semJornada?: boolean; semHosts?: boolean; f
 
 function cenario(o: Cenario = {}) {
   const pedidos: string[] = [];
+  // O mesmo objeto em toda visita, como o que sai do cache: o sorteio não pode escrever nele.
+  const guardada = pagina(!o.semTeste);
   const deps: DepsDoSite = {
     lojaDoEndereco: async (e) => (e === "loja-a" ? A : null),
     donoDoHost: async () => A,
     ajustes: async () => ({ endereco: "loja-a", marca: { nome: "Loja A" }, rastreio: { pixel: null, ga4: null } }),
-    pagina: async () => pagina(!o.semTeste),
-    mapa: async () => ({ paginas: { "/vip": "no_ar" as const }, redirecionamentos: {} }),
+    pagina: async () => guardada,
+    mapa: async () => ({ paginas: { "/vip": "no_ar" as const }, redirecionamentos: {}, modelos: { "/vip": guardada.modelo } }),
     medidor: async () => (o.semJornada ? null : { chave: "gs_0123456789abcdef" }),
     aviso: async () => null,
     chats: async () => [],
-    produtos: async () => [],
+    produtos: async (_t, skus) => {
+      pedidos.push(`produtos:${skus.join(",")}`);
+      return [];
+    },
     catalogo: async () => ({ produtos: [], categorias: [] }),
-    itens: async () => [],
+    itens: async (_t, skus) => {
+      pedidos.push(`itens:${skus.join(",")}`);
+      return [];
+    },
+    produtoPorSlug: async (_t, slug) => (slug === "kit-1" ? { skus: [PRODUTO], saiuDoCatalogo: false } : null),
+    parecidos: async () => [],
     blog: async () => ({ artigos: [], moldura: null, grupos: {} }),
     modelo: () => ({ modelo: o.filhos ? { ...modeloDeTeste, filhos: "produto" as const } : modeloDeTeste }),
     hostsDaLoja: async (t) => {
@@ -79,7 +96,7 @@ function cenario(o: Cenario = {}) {
     );
     return { r, html: await r.text(), cookies: r.headers.getSetCookie() };
   };
-  return { abrir, pedidos };
+  return { abrir, pedidos, guardada };
 }
 
 const titulo = (html: string) => /<h1[^>]*>([^<]*)<\/h1>/.exec(html)?.[1] ?? "";
@@ -169,7 +186,8 @@ test("robô, HEAD, Jornada desligada e página com filhos: a publicada, sem cook
     ["robô", {}, { headers: { "user-agent": "Googlebot/2.1" } }],
     ["HEAD", {}, { method: "HEAD" }],
     ["sem Jornada", { semJornada: true }, {}],
-    ["com filhos", { filhos: true }, {}],
+    // A de produto sozinha não é página (leva à vitrine): o que abre é o filho.
+    ["com filhos", { filhos: true }, { caminho: "/s/loja-a/vip/kit-1" }],
   ];
   for (const [nome, o, p] of casos) {
     const { html, cookies, r } = await cenario(o).abrir(p);
@@ -287,4 +305,28 @@ test("?gv= que o servidor recusa sai do endereço antes de a etiqueta ler", asyn
   assert.deepEqual(rodar(html, { url, cookies: { [`_gj_${MARCA}`]: chave } }).feito, [
     "url:https://www.girumo.com.br/s/loja-a/vip?utm_source=x",
   ]);
+});
+
+test("teste na página de cima não vaza para as de baixo: nem cookie, nem a opção", async () => {
+  const { abrir } = cenario({ filhos: true });
+  const cookie = `_gj_${MARCA}=${chaveDaOpcao(1)}`;
+  for (const caminho of ["/s/loja-a/vip/kit-1", "/s/loja-a/vip/kit-1"]) {
+    const { html, cookies, r } = await abrir({ caminho, cookie });
+    assert.equal(r.status, 200);
+    assert.deepEqual(cookies, []);
+    assert.ok(titulo(html).includes(PUBLICADA), titulo(html));
+    assert.doesNotMatch(html, CONFERE);
+  }
+});
+
+test("a opção sorteada não fica no que foi lido, e não muda o que se pede ao banco", async () => {
+  const { abrir, pedidos, guardada } = cenario();
+  const antes = structuredClone(guardada);
+  const outra = await abrir({ cookie: `_gj_${MARCA}=${chaveDaOpcao(1)}` });
+  const pedidosDaOutra = pedidos.splice(0);
+  const publicada = await abrir({ cookie: `_gj_${MARCA}=${chaveDaOpcao(0)}` });
+  assert.ok(titulo(outra.html).includes(OUTRA));
+  assert.ok(titulo(publicada.html).includes(PUBLICADA));
+  assert.deepEqual(pedidos, pedidosDaOutra);
+  assert.deepEqual(guardada, antes);
 });

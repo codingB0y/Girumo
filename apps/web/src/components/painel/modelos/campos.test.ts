@@ -9,7 +9,7 @@ import type { Campo, Conteudo } from "@/lib/modelos/tipos";
 
 import { CamposDaParte } from "./campos";
 import { itensDoBloco } from "./campo-rico";
-import { dadosDosAvisos, lerRespostaDosProdutos, type Formulario, type ProdutoDoEditor } from "./formulario";
+import { dadosDosAvisos, lerRespostaDosProdutos, type Formulario, produtosDaPrevia, type ProdutoDoEditor } from "./formulario";
 
 const CAMPANHA = "11111111-1111-4111-8111-111111111111";
 const PRODUTO = (sku: string, nome: string, over: Partial<ProdutoDoEditor> = {}) =>
@@ -25,10 +25,10 @@ const FORM: Formulario = {
   modeloId: "grupo-vip",
   campanhas: [{ id: CAMPANHA, nome: "Grupo de Natal", slug: "natal" }],
   chats: [{ id: "chat_publico_1", nome: "Chat da loja" }],
-  paginas: [{ caminho: "/contato", nome: "Contato", situacao: "no_ar" }],
+  paginas: [{ caminho: "/contato", nome: "Contato", modelo: "oferta", situacao: "no_ar" }],
   produtos: [PRODUTO("sku-1", "Conjunto azul"), PRODUTO("sku-2", "Vestido"), PRODUTO("sku-3", "Oculto", { ativo: false })],
   erros: new Map(),
-  avisos: { paginas: [], redirecionamentos: {}, produtos: null, whatsapp: true },
+  avisos: { paginas: [], redirecionamentos: {}, produtos: null, produtosDoLink: null, whatsapp: true },
   aplicar: () => {},
 };
 
@@ -265,6 +265,15 @@ test("produtos: catálogo grande desenha 50 por vez", () => {
   const h = html(um("produtos"), {}, { produtos });
   assert.equal(h.match(/type="checkbox"/g)?.length, 50);
   assert.match(h, /Mostrar mais \(1950 restantes\)/);
+});
+
+test("prévia da página de produto: uma opção por produto visível, com o nome sem a variação", () => {
+  const sku = (id: string, produto: string, nome: string, o: Record<string, unknown> = {}) =>
+    ({ sku: id, produto, nome, slug: `p-${produto}`, preco: 10, precoPromocional: null, temEstoque: true, fotos: [], categoria: null, ativo: true,
+      vitrine: { resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null }, ...o }) as ProdutoDoEditor;
+  const lista = [sku("1", "9", "Kit Alfa P"), sku("2", "9", "Kit Alfa M"), sku("3", "8", "Kit Beta"), sku("4", "7", "Kit Fora", { ativo: false })];
+  assert.deepEqual(produtosDaPrevia(lista), [{ slug: "p-9", nome: "Kit Alfa" }, { slug: "p-8", nome: "Kit Beta" }]);
+  assert.deepEqual(produtosDaPrevia(null), []);
 });
 
 test("rico: cada tipo de bloco tem os controles dele, com rótulo, e o erro fica no bloco", () => {

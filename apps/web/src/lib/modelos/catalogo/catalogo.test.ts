@@ -103,6 +103,21 @@ test("preço da tabela: só ele, ou a conta por peça e o lucro; escondido quand
   assert.equal(/R\$/.test(sem.split("<main>")[1].split("</main>")[0].replace(/<section id="como"[\s\S]*/, "")), false);
 });
 
+test("conta por peça: vale a linha do SKU do preço mostrado, nunca a de outra variação", () => {
+  const dois = [produto("1", { produto: "9", preco: 200 }), produto("2", { produto: "9", preco: 900 })];
+  const daOutra = { produto: ["2"], pecas: "100", unidade: "a peça" };
+  const semConta = pagina(dois, { conteudo: { extras: [daOutra] } }).html;
+  assert.doesNotMatch(semConta, /<small>[^<]*a peça<\/small>/);
+  assert.match(semConta, /<b>R\$ 200<\/b>/);
+  const asDuas = pagina(dois, { conteudo: { extras: [daOutra, { produto: ["1"], pecas: "20", unidade: "a peça" }] } }).html;
+  assert.match(asDuas, /<b>R\$ 10<\/b><small>[^<]*a peça<\/small>/);
+});
+
+test("conta por peça: \"1.000\" são mil peças", () => {
+  const html = pagina([produto("1", { preco: 2000 })], { conteudo: { extras: [{ produto: ["1"], pecas: "1.000", unidade: "a peça" }] } }).html;
+  assert.match(html, /<b>R\$ 2<\/b><small>a peça<\/small>/);
+});
+
 test("sem estoque: aparece marcado ou some; escondido nunca chega aqui", () => {
   const dois = [produto("1"), produto("2", { temEstoque: false })];
   assert.match(pagina(dois).html, /<p class="selo esgotado">Esgotado<\/p>/);
@@ -212,4 +227,19 @@ test("menu e logo só levam a página que está no ar; o logo fica mesmo sem lin
   assert.match(semInicio, /href="\/s\/loja-exemplo\/contato"/);
   assert.equal(semInicio.includes("Grupo"), false);
   assert.match(topo({ paginas: { "/": "no_ar" }, redirecionamentos: {} }), /<a class="cab-logo" href="\/s\/loja-exemplo">/);
+});
+
+const COM_PRODUTO = { paginas: { "/produto": "no_ar" as const }, redirecionamentos: {}, produto: "/produto" };
+
+test("com a página de produto no ar, o cartão leva a ela com a mesma cara e sem ficha; sem preço à vista, segue a ficha", () => {
+  const um = [produto("7")];
+  const sem = pagina(um).html;
+  const com = pagina(um, { mapa: COM_PRODUTO }).html;
+  assert.match(com, /<a class="ver" href="\/s\/loja-exemplo\/produto\/kit-exemplo-7">/);
+  assert.doesNotMatch(com, /popovertarget="k-|class="ficha"/);
+  assert.match(sem, /<button class="ver" type="button" popovertarget="k-kit-exemplo-7">/);
+  // A loja que não mostra preço aqui não o mostra pela porta de trás.
+  const escondido = pagina(um, { mapa: COM_PRODUTO, conteudo: { mostrar_preco: false } });
+  assert.equal(escondido.html, pagina(um, { mapa: { ...COM_PRODUTO, produto: null }, conteudo: { mostrar_preco: false } }).html);
+  assert.deepEqual(problemasDoHtml(pagina(um, { mapa: COM_PRODUTO }).inteira), []);
 });

@@ -32,8 +32,9 @@ export function destinoNoTexto(c: ContextoDaPagina, destino: string): string | n
   // `/catalogo/<categoria>` e `/produto/<slug>` são atendidos pela página de cima.
   const filho = url ? null : /^(\/(?:catalogo|produto))\/([^/]+)$/.exec(caminho);
   if (filho && PEDACO_RE.test(filho[2])) {
-    const deCima = daPagina(filho[1]);
-    url = deCima && `${deCima}/${filho[2]}`;
+    // Produto segue a regra do botão: só com a página de produto no ar em `/produto`.
+    const deCima = filho[1] === "/produto" ? null : daPagina(filho[1]);
+    url = filho[1] === "/produto" ? destinoDoLink(c, { tipo: "produto", slug: filho[2] }) : deCima && `${deCima}/${filho[2]}`;
   }
   return url && `${url}${resto}`;
 }

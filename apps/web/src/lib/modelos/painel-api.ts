@@ -52,7 +52,7 @@ export type RespostaDoEditor = {
   campanhas: CampanhaDoPainel[];
   /** `id` é o público do chat. */
   chats: { id: string; nome: string }[];
-  paginas: { caminho: string; nome: string; situacao: SituacaoDaPagina }[];
+  paginas: { caminho: string; nome: string; modelo: string; situacao: SituacaoDaPagina }[];
   /** Endereço antigo → novo. */
   redirecionamentos: Record<string, string>;
   /** O que está publicado (no ar ou pausado); `null` = nunca publicada. */

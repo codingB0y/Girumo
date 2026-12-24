@@ -3,7 +3,7 @@ import "server-only";
 import { z } from "zod";
 
 import { lerVideo, MAX_URL_DO_VIDEO } from "@/lib/bio/video";
-import type { ProdutosDosAvisos } from "@/lib/modelos/avisos";
+import { produtosPorSlug, type ProdutosDoLink, type ProdutosDosAvisos } from "@/lib/modelos/avisos";
 import { SEM_CATEGORIA, slugDaCategoria } from "@/lib/modelos/caminho";
 import type { ProdutoNaPagina, Vitrine } from "@/lib/modelos/tipos";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
@@ -166,13 +166,26 @@ export async function listarCatalogo(tenantId: string): Promise<{ produtos: Prod
   };
 }
 
-/** Os visíveis do catálogo (todos, ou os de uma categoria pelo slug dela), na ordem da vitrine. */
-export async function listarProdutosDaCategoria(tenantId: string, categoria: string | null): Promise<ProdutoNaPagina[]> {
-  return (await lerTodas(tenantId, COLUNAS, true))
-    .filter((l) => categoria === null || (l.category !== null && slugDaCategoria(l.category) === categoria))
-    .map((l) => paraPagina(l))
-    .filter((p) => p.vitrine.visivel)
-    .sort(ordenar);
+/** Sobra para os 6 produtos que a página mostra, mesmo com muitas variações em cada um. */
+const PARECIDOS_LIDOS = 300;
+
+/**
+ * Os candidatos a "outros produtos" da página de um produto: a categoria exata dele, à venda, sem o próprio. Uma leitura
+ * com teto, porque roda a cada visita. Grafias que dão o mesmo slug não se juntam aqui.
+ */
+export async function listarParecidos(tenantId: string, categoria: string, slug: string): Promise<ProdutoNaPagina[]> {
+  const { data, error } = await getSupabaseAdmin()
+    .from(TABELA)
+    .select(COLUNAS)
+    .eq("tenant_id", tenantId)
+    .eq("active", true)
+    .eq("category", categoria)
+    .neq("slug", slug)
+    .or("stock.is.null,stock.gt.0")
+    .order("sku_id", { ascending: true })
+    .limit(PARECIDOS_LIDOS);
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as unknown as Linha[]).map((l) => paraPagina(l)).filter((p) => p.vitrine.visivel).sort(ordenar);
 }
 
 /**
@@ -195,6 +208,41 @@ export async function lerProdutoPorSlug(
   const ativas = linhas.filter((l) => l.active);
   const skus = (ativas.length ? ativas : linhas).map((l) => paraPagina(l)).filter((p) => p.vitrine.visivel);
   return skus.length ? { skus, saiuDoCatalogo: ativas.length === 0 } : null;
+}
+
+const PRODUTOS_NA_BUSCA = 5000;
+
+/**
+ * Os endereços de produto do `sitemap.xml`: um por produto visível, no catálogo e com estoque. A data é a da última
+ * leitura na Yampi (`synced_at`), a única que a tabela tem: até ela, preço e estoque da página estão em dia.
+ */
+export async function listarProdutosParaABusca(tenantId: string): Promise<{ slug: string; atualizadoEm: string }[]> {
+  const linhas = await lerTodas(tenantId, "sku_id, product_id, slug, stock, active, showcase, synced_at", true);
+  const porProduto = new Map<number, { slug: string; atualizadoEm: string }>();
+  for (const l of linhas) {
+    if ((l.stock !== null && l.stock <= 0) || !lerVitrine(l.showcase).visivel) continue;
+    const antes = porProduto.get(l.product_id);
+    if (!antes) porProduto.set(l.product_id, { slug: l.slug, atualizadoEm: l.synced_at });
+    else if (Date.parse(l.synced_at) > Date.parse(antes.atualizadoEm)) antes.atualizadoEm = l.synced_at;
+  }
+  return [...porProduto.values()].slice(0, PRODUTOS_NA_BUSCA);
+}
+
+/** Para o aviso de botão que leva a um produto: o que há no endereço dele. Slug sem produto não vem. */
+export async function situacaoDosSlugs(tenantId: string, slugs: readonly string[]): Promise<ProdutosDoLink> {
+  const validos = [...new Set(slugs.filter((s) => SLUG_RE.test(s)))];
+  const linhas: Linha[] = [];
+  for (let i = 0; i < validos.length; i += LOTE) {
+    const { data, error } = await getSupabaseAdmin()
+      .from(TABELA)
+      .select("sku_id, name, slug, active, showcase")
+      .eq("tenant_id", tenantId)
+      .in("slug", validos.slice(i, i + LOTE))
+      .order("sku_id", { ascending: true });
+    if (error) throw new Error(error.message);
+    linhas.push(...((data ?? []) as unknown as Linha[]));
+  }
+  return produtosPorSlug(linhas.map((l) => ({ slug: l.slug, nome: l.name, ativo: l.active, visivel: lerVitrine(l.showcase).visivel })));
 }
 
 export type ItemDoCarrinho = {

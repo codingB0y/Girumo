@@ -6,7 +6,8 @@
   (`site_redirects`). `null` = pausada, nunca publicada ou apagada.
 - `destinoDoLink` e `ancora` já usam: link `pagina` ou `produto` sem página no ar não tem destino. Na página pública o botão some;
   na prévia ele fica, sem `href`, como os outros sem destino.
-- Link `produto` depende da página de produto (`/produto`, ou o endereço para onde ela mudou).
+- Link `produto` depende de uma página do modelo Produto no ar em `/produto` (ou no endereço para onde ela mudou), e leva a
+  `/produto/<slug>` (`M11.md`). Outro modelo nesse caminho não conta.
 - `logoDoInicio(c, classe, html)` (`partes.ts`): o logo que leva à página inicial. Sem ela no ar, sai `<span>` com a mesma classe.
 - `montarContexto({ mapa })`: só a rota pública passa o mapa. Sem ele (prévia, galeria, comparador) toda página conta como no ar.
 

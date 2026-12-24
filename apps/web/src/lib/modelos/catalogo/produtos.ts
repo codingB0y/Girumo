@@ -102,6 +102,14 @@ export function porCategoria(cartoes: readonly Cartao[]): Categoria[] {
   return [...achadas.values()];
 }
 
+/** Quantas peças a loja digitou (`30`, `1.000`, `30 peças`); 0 = não disse. */
+export const pecasDe = (texto: string): number => Number(/\d{1,6}/.exec(texto.replaceAll(".", ""))?.[0] ?? 0);
+
+/** A linha de "detalhes por produto" deste SKU. Peças de outra variação nunca dividem o preço deste. */
+export function linhaDoSku<T extends Record<string, unknown>>(linhas: readonly T[], sku: string): T | null {
+  return linhas.find((l) => Array.isArray(l.produto) && l.produto[0] === sku) ?? null;
+}
+
 /** `R$ 537`, `R$ 17,90`, `R$ 2.450`. */
 export function reais(valor: number): string {
   const centavos = Math.round(valor * 100);

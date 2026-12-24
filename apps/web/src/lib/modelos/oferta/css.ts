@@ -78,6 +78,7 @@ export const CSS =
   ".thumb .play span{position:absolute;left:12px;right:12px;bottom:14px;color:#fff;font-size:14px;font-weight:700;line-height:1.2;text-align:center}" +
   ".ficha .tag{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--noite);background:var(--amarelo);border-radius:6px;padding:4px 8px;margin-bottom:6px}" +
   ".ficha h3{font-size:22px;font-weight:900;letter-spacing:-.03em;line-height:1.05}" +
+  ".ficha h3 a{color:inherit;text-decoration:none}" +
   ".ficha .para{font-size:14px;color:var(--tinta-2);margin-top:6px;line-height:1.35}" +
   ".ficha .qtd{font-size:14px;margin-top:8px;line-height:1.35}" +
   ".ficha .preco{margin-top:10px;line-height:1}" +

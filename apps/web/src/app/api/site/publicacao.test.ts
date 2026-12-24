@@ -13,6 +13,7 @@ import type {
   ErroDoSite, RespostaDaPublicacao, RespostaDasVersoes, RespostaDoEditor, RespostaDoEndereco, RespostaDoTeste,
 } from "@/lib/modelos/painel-api";
 import { MODELOS_PRONTOS } from "@/lib/modelos/registro";
+import { modeloProduto } from "@/lib/modelos/produto";
 import { modeloDeTeste } from "@/lib/modelos/teste/modelo-de-teste";
 
 /**
@@ -1197,6 +1198,17 @@ test("motivo de não poder começar: Jornada desligada, página pausada ou rascu
   assert.equal((await POSTComecar()).status, 409);
   comTeste({ status: "rascunho", published: null, published_version: null });
   assert.equal((await POSTComecar()).status, 409);
+  assert.equal(banco.site_tests.length, 0);
+});
+
+test("página de produto não tem teste: a tela diz o motivo e o servidor recusa", async () => {
+  comTeste({ model: "produto", path: "/produto", draft: structuredClone(modeloProduto.exemplo), published: { conteudo: structuredClone(modeloProduto.exemplo), escondidas: [], versao_do_modelo: 1 } });
+  const lido = await lerTeste(await GETTeste());
+  assert.match(lido.motivo ?? "", /abre outras páginas embaixo dela/);
+  assert.deepEqual(lido.campos, []);
+  const r = await POSTComecar({ campo: "titulo", variacoes: ["Outro"] });
+  assert.equal(r.status, 409);
+  assert.match((await erroDe(r)).error, /abre outras páginas embaixo dela/);
   assert.equal(banco.site_tests.length, 0);
 });
 

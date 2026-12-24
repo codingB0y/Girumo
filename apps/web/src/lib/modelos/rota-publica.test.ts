@@ -12,6 +12,7 @@ import { modeloArtigo } from "./blog/artigo";
 import { modeloBlog } from "./blog/lista";
 import { modeloDaSacola } from "./teste/modelo-da-sacola";
 import { modeloDeTeste } from "./teste/modelo-de-teste";
+import { modeloProduto } from "./produto";
 import type { ArtigoNaLista, Modelo, ProdutoNaPagina } from "./tipos";
 
 const CATEGORIAS: Modelo = {
@@ -51,7 +52,10 @@ const ITENS = PRODUTOS.map((p) => ({
 type Cenario = {
   paginas?: Record<string, PaginaLida>; pausadas?: string[]; redirecionamentos?: Record<string, string>;
   desligada?: boolean; quebra?: keyof DepsDoSite; catalogo?: ProdutoNaPagina[]; chatsNoAr?: Record<string, string[]>;
-  artigos?: ArtigoNaLista[]; aviso?: number; rastreio?: { pixel: string | null; ga4: string | null };
+  aviso?: number; rastreio?: { pixel: string | null; ga4: string | null };
+  /** O catálogo por slug (página de produto). */
+  porSlug?: Record<string, { skus: ProdutoNaPagina[]; saiuDoCatalogo: boolean }>;
+  parecidos?: ProdutoNaPagina[]; modeloDeProduto?: Modelo; artigos?: ArtigoNaLista[];
 };
 
 /** Loja A: `/s/loja-a` e links.loja-a.test. Loja B: `/s/loja-b` e links.loja-b.test, sem página nenhuma. */
@@ -72,6 +76,7 @@ function cenario(o: Cenario = {}) {
     mapa: com("mapa", (t) => ({
       paginas: t === A ? Object.fromEntries([...Object.keys(paginas).map((c) => [c, "no_ar"]), ...(o.pausadas ?? []).map((c) => [c, "pausada"])]) : {},
       redirecionamentos: t === A ? (o.redirecionamentos ?? {}) : {},
+      modelos: t === A ? Object.fromEntries(Object.entries(paginas).map(([c, p]) => [c, p.modelo])) : {},
     })),
     medidor: com("medidor", () => ({ chave: "gs_0123456789abcdef" })),
     blog: com("blog", (t) => ({
@@ -95,7 +100,21 @@ function cenario(o: Cenario = {}) {
       if (o.quebra === "catalogo") throw new Error("falhou o sku-1");
       return tenantId === A ? { produtos: o.catalogo ?? [], categorias: ["conjuntos", "vazia"] } : { produtos: [], categorias: [] };
     },
-    itens: async (tenantId, skus) => ITENS.filter((i) => tenantId === A && skus.includes(i.sku)),
+    itens: async (tenantId, skus) => {
+      pedidos.push(`itens:${tenantId}:${skus.join(",")}`);
+      return ITENS.filter((i) => tenantId === A && skus.includes(i.sku));
+    },
+    produtoPorSlug: async (tenantId, slug) => {
+      pedidos.push(`produtoPorSlug:${tenantId}:${slug}`);
+      if (o.quebra === "produtoPorSlug") throw new Error("falhou");
+      const porSlug = o.porSlug ?? { "kit-1": { skus: PRODUTOS.map((p) => ({ ...p, slug: "kit-1" })), saiuDoCatalogo: false } };
+      return tenantId === A && Object.hasOwn(porSlug, slug) ? porSlug[slug] : null;
+    },
+    parecidos: async (tenantId, categoria, slug) => {
+      pedidos.push(`parecidos:${tenantId}:${categoria}:${slug}`);
+      if (o.quebra === "parecidos") throw new Error("falhou");
+      return tenantId === A ? (o.parecidos ?? []) : [];
+    },
     hostsDaLoja: async () => [],
     modelo: (id) =>
       id === "catalogo" ? { modelo: CATEGORIAS }
@@ -104,7 +123,7 @@ function cenario(o: Cenario = {}) {
       : id === "artigo" ? { modelo: modeloArtigo }
       : id === "blog" ? { modelo: modeloBlog }
       : id === "grupo-vip" ? { modelo: modeloDeTeste }
-      : id === "produto" ? { modelo: { ...modeloDeTeste, filhos: "produto" } }
+      : id === "produto" ? { modelo: o.modeloDeProduto ?? { ...modeloDeTeste, filhos: "produto" } }
       : null,
   };
   const abrir = (caminho: string, host = "www.girumo.com.br", cookie?: string) => {
@@ -194,7 +213,8 @@ test("página com filhos atende <caminho>/<slug>; sem filhos, não; a do caminho
 });
 
 test("produto que mudou de slug: o endereço velho leva ao novo, mesmo com a página que atende todos no ar", async () => {
-  const c = cenario({ redirecionamentos: { "/produto/velho": "/produto/novo" } });
+  const porSlug = { novo: { skus: PRODUTOS.map((p) => ({ ...p, slug: "novo" })), saiuDoCatalogo: false } };
+  const c = cenario({ redirecionamentos: { "/produto/velho": "/produto/novo" }, porSlug });
   assert.equal((await c.abrir("/s/loja-a/produto/velho")).headers.get("location"), "/s/loja-a/produto/novo");
   assert.equal((await c.abrir("/s/loja-a/produto/novo")).status, 200);
 });
@@ -483,6 +503,137 @@ test("foto com o id de mídia de verdade sai na página publicada", async () => 
   const html = await (await c.abrir("/s/loja-a/vip")).text();
   // A imagem da busca, sem a loja escrever nenhuma, é a foto da página.
   assert.match(html, new RegExp(`property="og:image" content="[^"]*${foto}`));
+});
+
+/* Página de produto (M11): uma linha atende `<caminho>/<slug>` pelo catálogo. */
+
+const doProduto = (sku: string, o: Partial<ProdutoNaPagina> = {}): ProdutoNaPagina => ({
+  sku, produto: "p1", nome: `Kit Lua - ${sku}`, slug: "kit-lua", preco: 120, precoPromocional: null, temEstoque: true,
+  fotos: [{ url: `https://fotos.loja-exemplo.com.br/${sku}.jpg`, alt: "Kit" }], categoria: "Kits de Verão",
+  vitrine: lerVitrine({ resumo: "Três peças de algodão" }), ...o,
+});
+const vizinho = (sku: string, slug: string, o: Partial<ProdutoNaPagina> = {}) => doProduto(sku, { produto: slug, slug, nome: `Vizinho ${slug}`, ...o });
+const paginaDeProduto = (busca: Record<string, unknown> = { titulo: "Título da página", descricao: "Texto da página", indexar: true }): PaginaLida => ({
+  ...pagina("produto"), publicada: { conteudo: modeloProduto.exemplo, escondidas: [], versaoDoModelo: 1 }, busca,
+});
+const LUA = { "kit-lua": { skus: [doProduto("101"), doProduto("102")], saiuDoCatalogo: false } };
+const DE_PRODUTO: Cenario = {
+  paginas: { "/produto": paginaDeProduto() }, porSlug: LUA, modeloDeProduto: modeloProduto,
+  parecidos: [doProduto("101"), vizinho("201", "kit-sol"), vizinho("202", "kit-nuvem", { temEstoque: false })],
+};
+
+test("produto: nome, fotos e preço vêm do catálogo; título, descrição, imagem e canônica são do produto", async () => {
+  const c = cenario(DE_PRODUTO);
+  const r = await c.abrir("/s/loja-a/produto/kit-lua?utm_source=x");
+  const html = await r.text();
+  assert.equal(r.status, 200);
+  assert.match(html, /<h1 id="kit-nome">Kit Lua<\/h1>/);
+  assert.match(html, /<title>Kit Lua · Loja A<\/title>/);
+  assert.match(html, /name="description" content="Três peças de algodão"/);
+  assert.match(html, /property="og:image" content="https:\/\/fotos\.loja-exemplo\.com\.br\/101\.jpg"/);
+  assert.match(html, /rel="canonical" href="https:\/\/www\.girumo\.com\.br\/s\/loja-a\/produto\/kit-lua"/);
+  assert.doesNotMatch(html, /Título da página|Texto da página/);
+  assert.deepEqual(problemasDoHtml(html), []);
+  assert.ok(c.pedidos.includes(`produtoPorSlug:${A}:kit-lua`));
+  assert.ok(c.pedidos.includes(`itens:${A}:101,102`), "a venda é dos SKUs do produto");
+  // Só a categoria exata dele, sem o próprio: o catálogo inteiro não é lido a cada visita.
+  assert.ok(c.pedidos.includes(`parecidos:${A}:Kits de Verão:kit-lua`));
+  // Os parecidos: da mesma categoria, à venda, e nunca o próprio.
+  assert.match(html, /href="\/s\/loja-a\/produto\/kit-sol"/);
+  assert.doesNotMatch(html, /produto\/kit-nuvem|produto\/kit-lua"><img/);
+});
+
+test("produto: canônica no domínio de links, e descrição padrão sem resumo", async () => {
+  const skus = [doProduto("101", { vitrine: lerVitrine({}) })];
+  const html = await (await cenario({ ...DE_PRODUTO, porSlug: { "kit-lua": { skus, saiuDoCatalogo: false } } }).abrir("/s/_dominio/produto/kit-lua", "links.loja-a.test")).text();
+  assert.match(html, /rel="canonical" href="https:\/\/links\.loja-a\.test\/s\/produto\/kit-lua"/);
+  assert.match(html, /name="description" content="Kit Lua - 101: fotos, preço e como comprar na Loja A\."/);
+});
+
+test("produto: os SKUs de `extras` não são lidos, nem como produto nem como item", async () => {
+  const p = paginaDeProduto();
+  p.publicada.conteudo = { ...modeloProduto.exemplo, extras: [{ produto: ["101"], pecas: "10" }, { produto: ["900"], pecas: "10" }] };
+  const c = cenario({ ...DE_PRODUTO, paginas: { "/produto": p } });
+  assert.equal((await c.abrir("/s/loja-a/produto/kit-lua")).status, 200);
+  assert.equal(c.pedidos.some((q) => q.startsWith("produtos:")), false);
+  assert.ok(c.pedidos.includes(`itens:${A}:101,102`));
+  assert.equal(c.pedidos.some((q) => q.includes("900")), false);
+});
+
+test("produto sem categoria não tem parecidos nem lê categoria", async () => {
+  const skus = [doProduto("101", { categoria: null })];
+  const c = cenario({ ...DE_PRODUTO, porSlug: { "kit-lua": { skus, saiuDoCatalogo: false } } });
+  assert.equal((await c.abrir("/s/loja-a/produto/kit-lua")).status, 200);
+  assert.equal(c.pedidos.some((p) => p.startsWith("parecidos:")), false);
+});
+
+test("produto que não existe, escondido ou de outra loja: 404 de verdade, com a cara da loja", async () => {
+  const c = cenario(DE_PRODUTO);
+  const r = await c.abrir("/s/loja-a/produto/nada");
+  const html = await r.text();
+  assert.equal(r.status, 404);
+  assert.match(html, /Loja A/);
+  assert.equal(c.pedidos.some((p) => p.startsWith("itens:")), false);
+  const naB = await c.abrir("/s/loja-b/produto/kit-lua");
+  assert.equal(naB.status, 404);
+  assert.doesNotMatch(await naB.text(), /Kit Lua/);
+});
+
+test("produto: catálogo fora é 503, nunca 404; parecidos fora não derrubam a página", async (t) => {
+  t.mock.method(console, "error", () => undefined);
+  const r = await cenario({ ...DE_PRODUTO, quebra: "produtoPorSlug" }).abrir("/s/loja-a/produto/kit-lua");
+  assert.equal(r.status, 503);
+  assert.equal(r.headers.get("cache-control"), "no-store");
+  assert.equal((await cenario({ ...DE_PRODUTO, quebra: "parecidos" }).abrir("/s/loja-a/produto/kit-lua")).status, 200);
+});
+
+test("produto que saiu do catálogo abre com os parecidos e fora da busca; esgotado continua nela", async () => {
+  const saiu = { "kit-lua": { skus: [doProduto("101", { temEstoque: false })], saiuDoCatalogo: true } };
+  const esgotado = { "kit-lua": { skus: [doProduto("101", { temEstoque: false })], saiuDoCatalogo: false } };
+  const html = async (porSlug: Cenario["porSlug"]) => {
+    const r = await cenario({ ...DE_PRODUTO, porSlug }).abrir("/s/loja-a/produto/kit-lua");
+    assert.equal(r.status, 200);
+    return r.text();
+  };
+  assert.match(await html(saiu), /class="acabou"[\s\S]*produto\/kit-sol/);
+  assert.match(await html(esgotado), /class="acabou"/);
+  // A indexação de verdade é do domínio do site: ver rota-do-dominio.test.ts.
+});
+
+test("o caminho da página de produto sem produto leva à Loja; sem ela, ao Catálogo; sem os dois, 404", async () => {
+  const produto = paginaDeProduto();
+  const abrir = async (paginas: Record<string, PaginaLida>, host?: string) =>
+    cenario({ ...DE_PRODUTO, paginas }).abrir(host ? "/s/_dominio/produto?utm_source=x" : "/s/loja-a/produto?utm_source=x", host);
+  const comLoja = await abrir({ "/produto": produto, "/catalogo": pagina("catalogo"), "/atacado": pagina("loja") });
+  assert.equal(comLoja.status, 302);
+  assert.equal(comLoja.headers.get("location"), "/s/loja-a/atacado?utm_source=x");
+  assert.equal(comLoja.headers.get("cache-control"), "no-store");
+  const soCatalogo = await abrir({ "/produto": produto, "/catalogo": pagina("catalogo") }, "links.loja-a.test");
+  assert.equal(soCatalogo.headers.get("location"), "/s/catalogo?utm_source=x");
+  assert.equal((await abrir({ "/produto": produto })).status, 404);
+  const pausada = await cenario({ ...DE_PRODUTO, pausadas: ["/loja"] }).abrir("/s/loja-a/produto");
+  assert.equal(pausada.status, 404, "página pausada não é destino");
+});
+
+test("página de produto que mudou de caminho: o produto vai junto num salto só", async () => {
+  const c = cenario({ ...DE_PRODUTO, paginas: { "/peca": paginaDeProduto() }, redirecionamentos: { "/produto": "/peca" } });
+  const r = await c.abrir("/s/loja-a/produto/kit-lua?utm_source=x");
+  assert.equal(r.status, 301);
+  assert.equal(r.headers.get("location"), "/s/loja-a/peca/kit-lua?utm_source=x");
+  assert.equal((await c.abrir("/s/loja-a/peca/kit-lua")).status, 200);
+});
+
+test("botão para produto só existe quando a página em /produto é do modelo de produto", async () => {
+  const p = pagina();
+  p.publicada.conteudo = { titulo: "Moda", botao: { tipo: "produto", slug: "kit-lua" } };
+  const html = async (o: Cenario) => (await cenario({ modeloDeProduto: modeloProduto, ...o }).abrir("/s/loja-a/vip")).text();
+  assert.match(await html({ paginas: { "/vip": p, "/produto": paginaDeProduto() } }), /class="mt-botao" href="\/s\/loja-a\/produto\/kit-lua"/);
+  assert.match(
+    await html({ paginas: { "/vip": p, "/peca": paginaDeProduto() }, redirecionamentos: { "/produto": "/peca" } }),
+    /class="mt-botao" href="\/s\/loja-a\/peca\/kit-lua"/,
+  );
+  assert.equal((await html({ paginas: { "/vip": p, "/produto": pagina() } })).includes('mt-botao"'), false, "outra página em /produto");
+  assert.equal((await html({ paginas: { "/vip": p }, pausadas: ["/produto"] })).includes('mt-botao"'), false);
 });
 
 const doArtigo = (): PaginaLida => ({

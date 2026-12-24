@@ -23,8 +23,8 @@ export type Frete = {
   desistir(): void;
   /** Os itens mudaram: o que está escrito deixa de valer, já. */
   esquecer(): void;
-  /** Consulta o que ainda não foi consultado. */
-  ver(): void;
+  /** Consulta o que ainda não foi consultado. `trocou`: a peça acabou de aparecer e vale o último CEP da página. */
+  ver(trocou?: boolean): void;
 };
 
 export function calculoDeFrete(onde: HTMLElement, itens: () => ItemGuardado[], pergunta = "Calcular frete"): Frete {
@@ -158,9 +158,13 @@ export function calculoDeFrete(onde: HTMLElement, itens: () => ItemGuardado[], p
       if (!cep || de) return;
       resultado.textContent = NO_PAGAMENTO;
     },
-    ver: () => {
-      // O CEP enviado noutra peça aparece na que ninguém tocou.
-      if (!mexida && !campo.value && ultimo) campo.value = comTraco((cep = ultimo));
+    ver: (trocou) => {
+      // O CEP enviado noutra peça aparece na que ninguém tocou, e na que passou a valer numa troca de variação.
+      if (ultimo && (trocou || (!mexida && !campo.value))) {
+        campo.value = comTraco((cep = ultimo));
+        erro.textContent = "";
+        campo.removeAttribute("aria-invalid");
+      }
       ver();
     },
   };

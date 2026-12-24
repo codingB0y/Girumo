@@ -9,7 +9,8 @@ A loja sabe, no campo e na hora de publicar, qual botão a página vai esconder 
 - `GET /api/site/paginas/[id]` → `paginas[]` ganha `situacao`; novo `redirecionamentos: { "<antigo>": "<novo>" }`.
 - `lib/modelos/avisos.ts` (puro) é a regra única. `avisoDoCampo(campo, valor, dados)` → a frase ou `null`: o editor mostra
   embaixo do campo, a publicação na folha "Sua página está no ar".
-- **Botão:** página em rascunho ou pausada; endereço antigo que não leva a página nenhuma; botão para produto.
+- **Botão:** página em rascunho ou pausada; endereço antigo que não leva a página nenhuma; botão para
+  produto sem página do modelo Produto em `/produto`, ou para um produto que não existe, está escondido ou saiu do catálogo.
 - **Produto:** escondido ou fora do catálogo, em todo campo `produtos`. O resto depende do `papel` do campo no modelo:
 
 | `papel` | O que a página faz | Avisa também |
@@ -24,8 +25,5 @@ A loja sabe, no campo e na hora de publicar, qual botão a página vai esconder 
 
 - **Modelo novo:** todo campo `produtos` ganha o `papel` que tem na página. `avisos.test.ts` monta a página e compara com a frase:
   o modelo novo entra ali.
-- **M11:** com o modelo de produto pronto, trocar a frase fixa de `avisoDoLink` pela da página `/produto` (`avisoDaPagina`), e
-  conferir o produto do link, que pode não existir mais. Hoje um modelo qualquer publicado em `/produto` faz o botão aparecer e cair
-  em 404 (`destinoDoLink` só olha se há página no ar).
 - Voltar para a aba do editor relê páginas, endereços e produtos.
 - Voltar atrás: reverter o PR. Não há migração.

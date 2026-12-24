@@ -73,6 +73,7 @@ test("botão para página que não está no ar some; o de endereço que mudou le
   const mapa = {
     paginas: { "/contato": "no_ar", "/parada": "pausada", "/produto": "no_ar" },
     redirecionamentos: { "/antiga": "/contato", "/velha": "/parada" },
+    produto: "/produto",
   } as const;
   assert.equal(href({ tipo: "pagina", caminho: "/contato" }, mapa), "/s/loja-exemplo/contato");
   assert.equal(href({ tipo: "pagina", caminho: "/antiga" }, mapa), "/s/loja-exemplo/contato");
@@ -82,7 +83,7 @@ test("botão para página que não está no ar some; o de endereço que mudou le
   }
   // Produto abre pela página de produto: sem ela não há para onde ir, e se ela mudou o produto mudou junto.
   assert.equal(href({ tipo: "produto", slug: "kit-1" }, { paginas: {}, redirecionamentos: {} }), undefined);
-  assert.equal(href({ tipo: "produto", slug: "kit-1" }, { paginas: { "/pecas": "no_ar" }, redirecionamentos: { "/produto": "/pecas" } }), "/s/loja-exemplo/pecas/kit-1");
+  assert.equal(href({ tipo: "produto", slug: "kit-1" }, { paginas: { "/pecas": "no_ar" }, redirecionamentos: { "/produto": "/pecas" }, produto: "/pecas" }), "/s/loja-exemplo/pecas/kit-1");
 });
 
 test("parte escondida some; a que o modelo não deixa esconder fica", () => {

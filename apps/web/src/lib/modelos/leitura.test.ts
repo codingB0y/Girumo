@@ -33,12 +33,12 @@ test("loja desligada não tem ajustes, mesmo com tudo preenchido; ligada, tem", 
 });
 
 test("o mapa: rascunho fica de fora, pausada e no ar entram, e os antigos vêm junto", async () => {
-  const pagina = (path: string, status: string) => ({ id: path, path, name: "x", model: "grupo-vip", status, published_version: 1, published_at: null, rev: 1, created_at: "", updated_at: "" });
+  const pagina = (path: string, status: string) => ({ id: path, path, name: "x", model: "oferta", status, published_version: 1, published_at: null, rev: 1, created_at: "", updated_at: "" });
   tabelas = {
     "GET /rest/v1/site_pages": [pagina("/vip", "no_ar"), pagina("/velha", "pausada"), pagina("/nova", "rascunho")],
     "GET /rest/v1/site_redirects": [{ from_path: "/Antigo.html", to_path: "/vip" }],
   };
-  assert.deepEqual(await fonteDoSite.mapa(A), { paginas: { "/vip": "no_ar", "/velha": "pausada" }, redirecionamentos: { "/Antigo.html": "/vip" } });
+  assert.deepEqual(await fonteDoSite.mapa(A), { paginas: { "/vip": "no_ar", "/velha": "pausada" }, redirecionamentos: { "/Antigo.html": "/vip" }, modelos: { "/vip": "oferta", "/velha": "oferta" } });
   daLoja();
 });
 

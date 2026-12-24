@@ -43,7 +43,7 @@ function mundo(o: Partial<DepsDoFrete> = {}) {
     donoDoHost: async (h) => (h === "links.loja-a.com.br" ? A : null),
     ajustes: async (t) => ({ endereco: t === A ? "loja-a" : "loja-b", marca: {}, rastreio: { pixel: null, ga4: null } }),
     pagina: async (_t, c) => ({ id: "p", modelo: c === "/vip" ? "grupo-vip" : "loja", publicada: { conteudo: {}, escondidas: [], versaoDoModelo: 1 }, busca: {}, grupos: {} }),
-    mapa: async () => ({ paginas: { "/loja": "no_ar", "/vip": "no_ar" }, redirecionamentos: {} }),
+    mapa: async () => ({ paginas: { "/loja": "no_ar", "/vip": "no_ar" }, redirecionamentos: {}, modelos: {} }),
     modelo: (id) => (id === "grupo-vip" ? { modelo: modeloGrupoVip } : { modelo: modeloDeTeste }),
     limitar: async (id) => { tetos.push(id); return false; },
     // O corpo nunca escolhe a loja da leitura.
