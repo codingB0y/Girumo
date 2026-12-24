@@ -51,6 +51,20 @@ function dadoEstruturado(c: ContextoDaPagina, d: DadosDaPagina, nonce: string): 
     .join("");
 }
 
+/** O `window.Girumo` de quem fica fora da conta: a etiqueta vê o nome ocupado e não começa. */
+const SEM_ETIQUETA = 'window.Girumo={visita:function(){return""},consentimento:function(){},evento:function(){}};';
+
+/**
+ * O primeiro script da página no teste A/B, antes de o corpo ser pintado: navegador que não guardou o cookie recarrega
+ * com `gsem=1`, que mostra a publicada. Sem piscar, e sem entrar na conta.
+ */
+function doTeste(d: DadosDaPagina, nonce: string): string {
+  if (d.semMedir) return `<script${nonce}>${SEM_ETIQUETA}</script>`;
+  if (!d.confereCookie) return "";
+  const cookie = JSON.stringify(d.confereCookie).replace(/</g, "\\u003c");
+  return `<script${nonce}>if(document.cookie.split("; ").indexOf(${cookie})<0){var u=new URL(location.href);u.searchParams.set("gsem","1");location.replace(u)}</script>`;
+}
+
 function scripts(c: ContextoDaPagina, d: DadosDaPagina, nonce: string): string {
   const chave = d.medidor?.chave ?? "";
   const rastreio = scriptDeRastreio(d.rastreio, d.aviso);
@@ -68,7 +82,7 @@ export function renderPagina(d: DadosDaPagina, o: { modo: ModoDaPagina; nonce: s
   const corpo = d.modelo.corpo(c);
   const css = `${d.modelo.css}${variaveisDaMarca(c.marca, d.modelo.css)}${regrasDoFoco(corpo)}`;
   const publica = o.modo === "publica";
-  return `<!doctype html><html lang="pt-BR"><head>${cabeca(d, publica)}<style${nonce}>${css}</style></head><body>${corpo}${publica ? scripts(c, d, nonce) : ""}</body></html>`;
+  return `<!doctype html><html lang="pt-BR"><head>${publica ? cabeca(d, publica).replace(META_DO_CELULAR, () => META_DO_CELULAR + doTeste(d, nonce)) : cabeca(d, publica)}<style${nonce}>${css}</style></head><body>${corpo}${publica ? scripts(c, d, nonce) : ""}</body></html>`;
 }
 
 const CSS_404 =

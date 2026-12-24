@@ -166,7 +166,9 @@ begin
       from public.journey_visits v
       join public.journey_visitors g on g.tenant_id = p_tenant and g.id = v.visitor_id
      where v.tenant_id = p_tenant and v.started_at >= t.started_at and v.started_at < v_fim
-       and v.origin <> 'retroativo' and v.pages && t.addresses
+       -- Só a visita que a etiqueta mediu: a criada pelo servidor no cadastro pode ser de quem negou o cookie, viu a
+       -- publicada e ganhou outra chave.
+       and v.origin = 'etiqueta' and v.pages && t.addresses
   ),
   pessoas as materialized (
     select w.quem, bool_or(w.conhecida) as conhecida, min(w.opcao) as opcao, count(distinct w.opcao) as opcoes,

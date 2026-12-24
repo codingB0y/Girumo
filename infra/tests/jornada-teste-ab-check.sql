@@ -211,6 +211,7 @@ begin
     (k1[6], ta, null, v_ini - interval '1 hour', 'loja.example/dois', null, 'etiqueta'),
     (k1[6], ta, null, v_fim + interval '1 hour', 'loja.example/dois', null, 'etiqueta'),
     (k1[6], ta, null, v_dentro, 'loja.example/dois', null, 'retroativo'),
+    (k1[6], ta, null, v_dentro, 'loja.example/dois', null, 'servidor'),
     -- A loja B, no mesmo endereço, não entra.
     (k0[1], tb, null, v_dentro, 'loja.example/dois', v_dentro, 'etiqueta');
 

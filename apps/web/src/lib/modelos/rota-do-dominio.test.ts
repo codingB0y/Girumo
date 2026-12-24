@@ -51,6 +51,7 @@ function mundo(o: { desligada?: boolean; quebra?: boolean; pelaUrlInterna?: bool
     medidor: async () => null,
     produtos: async () => [],
     itens: async () => [],
+    hostsDaLoja: async () => [],
     aviso: async () => null,
     chats: async () => [],
     lojaDoEndereco: async () => null,
