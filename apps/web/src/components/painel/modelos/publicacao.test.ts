@@ -89,12 +89,14 @@ test("versões: a atual é marcada e só volta a ela se houver mudança", () => 
 });
 
 test("endereço: prefixo com e sem domínio próprio", () => {
-  const base = { site: "https://www.girumo.com.br", endereco: "loja-exemplo", dominio: null, caminho: "/grupo-vip" };
+  const base = { site: "https://www.girumo.com.br", endereco: "loja-exemplo", dominio: null, dominioDoSite: null, caminho: "/grupo-vip" };
   assert.equal(prefixoDoEndereco(base), "www.girumo.com.br/s/loja-exemplo");
   assert.equal(prefixoDoEndereco({ ...base, endereco: null }), "www.girumo.com.br/s/sua-loja");
   assert.equal(prefixoDoEndereco({ ...base, dominio: "links.loja.com" }), "links.loja.com/s");
   // A inicial não tem endereço no domínio de links.
   assert.equal(prefixoDoEndereco({ ...base, dominio: "links.loja.com", caminho: "/" }), "www.girumo.com.br/s/loja-exemplo");
+  // O do site ganha, e nele a inicial tem endereço.
+  for (const caminho of ["/", "/grupo-vip"]) assert.equal(prefixoDoEndereco({ ...base, dominio: "links.loja.com", dominioDoSite: "loja.com", caminho }), "loja.com");
 });
 
 test("resposta de uma ação", () => {
@@ -115,7 +117,7 @@ const RESPOSTA = {
   },
   marca: { nome: "Loja Exemplo", logo: null, cores: { principal: "", destaque: "", fundo: "", texto: "" }, cnpj: null, endereco: null, whatsapp: null, instagram: null, politicas: [] },
   endereco: "loja-exemplo", campanhas: [], chats: [], paginas: [{ caminho: "/grupo-vip", nome: "Página de Natal" }],
-  publicada: null, dominio: null,
+  publicada: null, dominio: null, dominioDoSite: null,
 } as unknown as RespostaDoEditor;
 
 test("a ação aplica o rev e os campos da página, sem recarregar", () => {

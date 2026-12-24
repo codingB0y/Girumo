@@ -9,7 +9,7 @@ import {
 } from "@/lib/modelos/campos";
 import { lerMarca } from "@/lib/modelos/marca";
 import { lojaDoSite, naoAchou, recusa, type RespostaDoEditor } from "@/lib/modelos/painel-api";
-import { dominioDeLinks } from "@/lib/modelos/publicacao";
+import { dominiosAtivos } from "@/lib/modelos/publicacao";
 import { frasesDaPromessa } from "@/lib/modelos/publicar";
 import { modeloPronto } from "@/lib/modelos/registro";
 import type { Conteudo } from "@/lib/modelos/tipos";
@@ -51,13 +51,13 @@ export async function GET(req: Request, { params }: Contexto): Promise<Response>
   try {
     const pagina = await paginaDaLoja(tenantId, id);
     if (!pagina) return naoAchou();
-    const [ajustes, campanhas, chats, paginas, publicada, dominio] = await Promise.all([
+    const [ajustes, campanhas, chats, paginas, publicada, dominios] = await Promise.all([
       ajustesDoSite(tenantId),
       campanhasDaLoja(tenantId),
       listarChats(tenantId),
       listarPaginas(tenantId),
       publicadaDaPagina(tenantId, id),
-      dominioDeLinks(tenantId),
+      dominiosAtivos(tenantId),
     ]);
     const corpo: RespostaDoEditor = {
       pagina,
@@ -67,7 +67,8 @@ export async function GET(req: Request, { params }: Contexto): Promise<Response>
       chats: chats.map((c) => ({ id: c.publicId, nome: c.nome })),
       paginas: paginas.map(({ caminho, nome }) => ({ caminho, nome })),
       publicada,
-      dominio,
+      dominio: dominios.links,
+      dominioDoSite: dominios.site,
     };
     return resposta(corpo, 200);
   } catch (e) {

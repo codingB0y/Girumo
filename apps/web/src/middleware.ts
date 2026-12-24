@@ -12,12 +12,14 @@ import { isPublicPage, publicPageCaseAlias } from "@/lib/public-pages";
 import {
   BIO_DOMINIO,
   LINK_NAO_ENCONTRADO,
+  RAIZ_DOMINIO,
   RASTREIO_DOMINIO,
   SITE_DOMINIO,
   customHostRoute,
   hostnameFromHostHeader,
   isFirstPartyHost,
   skipsFirstPartyMiddleware,
+  vaiParaARaiz,
 } from "@/lib/custom-domains/host";
 
 // Mesmo valor que o receiver confere (lá via `resolveSecret`, também com trim).
@@ -167,6 +169,16 @@ function siteResponse(req: NextRequest): NextResponse {
   return nonceResponse(req, buildCsp("site", nonce, process.env.NODE_ENV === "development"), nonce, destino);
 }
 
+/**
+ * Host que pode ser o domínio do SITE da loja (Jornada, M14b). Aqui não há banco para saber: a rota acha a loja e o uso pelo
+ * host e responde, com o nonce e a CSP dela. Sem CSP daqui, senão sairiam duas.
+ */
+function raizResponse(req: NextRequest): NextResponse {
+  const destino = req.nextUrl.clone();
+  destino.pathname = `/s/${RAIZ_DOMINIO}${req.nextUrl.pathname === "/" ? "" : req.nextUrl.pathname}`;
+  return NextResponse.rewrite(destino);
+}
+
 /** 404 seco no domínio do lojista: lá não existe painel, login nem API logada. */
 function customHostNotFound(): NextResponse {
   return new NextResponse(LINK_NAO_ENCONTRADO, {
@@ -180,7 +192,8 @@ export async function middleware(req: NextRequest) {
 
   // O host vem do header `Host` (a mesma fonte que o `missing` do matcher
   // compara), não de `nextUrl`.
-  const firstParty = isFirstPartyHost(hostnameFromHostHeader(req.headers.get("host")));
+  const host = hostnameFromHostHeader(req.headers.get("host"));
+  const firstParty = isFirstPartyHost(host);
   // Caminhos que a primeira entrada do matcher exclui: em host do Girumo passam
   // direto, mesmo que a plataforma rode o middleware neles (ver host.ts).
   if (firstParty && skipsFirstPartyMiddleware(pathname)) return NextResponse.next();
@@ -189,6 +202,7 @@ export async function middleware(req: NextRequest) {
   // A checagem de que o link é do DONO do domínio fica no handler, que tem
   // acesso ao banco — aqui só se decide o que pode existir nesse endereço.
   if (!firstParty) {
+    if (vaiParaARaiz(host, pathname)) return raizResponse(req);
     const route = customHostRoute(pathname);
     if (route === "not-found") return customHostNotFound();
     // /api/p/* em host do Girumo nem passa pelo middleware (fora do matcher).

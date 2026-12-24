@@ -2,7 +2,7 @@ import type { NextConfig } from "next";
 
 import { withSentryConfig } from "@sentry/nextjs";
 
-import { FIRST_PARTY_HOST_PATTERN } from "./src/lib/custom-domains/host";
+import { FIRST_PARTY_HOST_PATTERN, RAIZ_DOMINIO, SITE_HOST_PATTERN } from "./src/lib/custom-domains/host";
 import { appDomainRedirects, bioDomainRedirects, chatDomainRedirects, PUBLIC_SITE_HOST, rastreioDomainRedirects, siteDomainRedirects } from "./src/lib/domain-redirects";
 import { SENTRY_CSP_HOST } from "./src/lib/observability/sentry-options";
 
@@ -121,6 +121,34 @@ const cacheDoCarregador = [{ key: "Cache-Control", value: "public, max-age=600, 
  */
 const cacheDaConversa = [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }];
 
+type RegraDeHeaders = Awaited<ReturnType<NonNullable<NextConfig["headers"]>>>[number];
+
+const DO_GIRUMO = { type: "host" as const, value: FIRST_PARTY_HOST_PATTERN };
+const COM_FORMATO_DE_SITE = { type: "host" as const, value: SITE_HOST_PATTERN };
+
+/**
+ * HSTS de host de lojista: NUNCA com `includeSubDomains`. No domínio principal ele obrigaria HTTPS em todos os subdomínios
+ * da loja (e-mail, sistema, site antigo), que não são nossos, e o navegador guarda por um ano.
+ */
+const HSTS_DO_LOJISTA = "max-age=31536000";
+const paraLojista = (headers: RegraDeHeaders["headers"]): RegraDeHeaders["headers"] =>
+  headers.map((h) => (h.key === "Strict-Transport-Security" ? { ...h, value: HSTS_DO_LOJISTA } : h));
+
+/**
+ * Cada regra de segurança por tipo de host, sem uma pisar na outra (Jornada, M14b):
+ * - Girumo: como está escrita;
+ * - lojista, formato de links: a mesma, com o HSTS sem `includeSubDomains`;
+ * - lojista, formato de site: uma regra só, SEM CSP. Quem a põe é a rota (`/s/_raiz`), conforme o que serviu, ou o
+ *   middleware em `/r`, `/c`, `/p`, `/rastreio` e `/s`. A daqui somaria com a delas.
+ */
+function porTipoDeHost(regras: RegraDeHeaders[]): RegraDeHeaders[] {
+  return [
+    ...regras.map((r) => ({ ...r, has: [...(r.has ?? []), DO_GIRUMO] })),
+    ...regras.map((r) => ({ ...r, missing: [...(r.missing ?? []), DO_GIRUMO, COM_FORMATO_DE_SITE], headers: paraLojista(r.headers) })),
+    { source: "/:path*", has: [COM_FORMATO_DE_SITE], missing: [DO_GIRUMO], headers: paraLojista(headersWithoutCsp) },
+  ];
+}
+
 const nextConfig: NextConfig = {
   // Foto de produto das páginas-modelo (`imagemDoProduto`): só o host das fotos da Yampi, nada de `https://**`.
   images: { remotePatterns: [{ protocol: "https", hostname: "images.yampi.me" }] },
@@ -158,8 +186,28 @@ const nextConfig: NextConfig = {
       ...siteDomainRedirects(),
     ];
   },
+  /**
+   * Domínio do site da loja (Jornada, M14b): caminho com ponto não passa pelo middleware. `robots.txt` e `sitemap.xml` vão
+   * para a rota antes de achar os do Girumo; o resto (`/index.php`, `/produto.html` do site antigo) só depois de não ser
+   * arquivo nem rota nossa. O painel, o chat e a API logada têm rota dinâmica que aceita ponto (`/painel/campanhas/x.y`): num domínio
+   * de lojista eles não existem, então vão antes. Em host com formato de links nada disto vale.
+   */
+  async rewrites() {
+    const noSite = { has: [COM_FORMATO_DE_SITE], missing: [DO_GIRUMO] };
+    return {
+      beforeFiles: [
+        ...["robots.txt", "sitemap.xml"].map((arquivo) => ({ source: `/${arquivo}`, destination: `/s/${RAIZ_DOMINIO}/${arquivo}`, ...noSite })),
+        { source: "/:area(painel|admin)/:resto*", destination: `/s/${RAIZ_DOMINIO}/:area/:resto*`, ...noSite },
+        { source: "/chat/:resto((?!w\\.js$|c\\.js$|c\\.css$).+)", destination: `/s/${RAIZ_DOMINIO}/chat/:resto`, ...noSite },
+        { source: "/api/:resto((?!p/).*)", destination: `/s/${RAIZ_DOMINIO}/api/:resto`, ...noSite },
+      ],
+      afterFiles: [],
+      fallback: [{ source: "/:path+", destination: `/s/${RAIZ_DOMINIO}/:path+`, ...noSite }],
+    };
+  },
   async headers() {
     return [
+      ...porTipoDeHost([
       {
         // tudo, exceto /p/*, /r/*, /c/*, /bio/*, /rastreio/*, /s/*, /chat/* e a prévia do editor (todas com
         // regra própria abaixo). Ficam FORA do match global pra não sair header
@@ -216,6 +264,7 @@ const nextConfig: NextConfig = {
         source: "/chat/:path*",
         headers: headersDoChat,
       },
+      ]),
       // Cache dos três arquivos do widget. Chaves diferentes das de `headersDoChat`: as duas
       // regras somam, nenhuma sobrescreve a outra.
       { source: "/chat/w.js", headers: cacheDoCarregador },

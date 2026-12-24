@@ -208,20 +208,27 @@ test("quiz sem WhatsApp da loja não publica: o botão do resultado sumiria", ()
 const SITE = "https://www.girumo.com.br";
 
 test("endereço público: o domínio de links quando há, menos a página inicial", () => {
-  const de = (caminho: string, dominioDeLinks: string | null) => enderecoPublico({ site: SITE, loja: "loja-a", dominioDeLinks, caminho });
+  const de = (caminho: string, links: string | null, site: string | null = null) => enderecoPublico({ site: SITE, loja: "loja-a", dominios: { links, site }, caminho });
   assert.equal(de("/vip", null), `${SITE}/s/loja-a/vip`);
   assert.equal(de("/", null), `${SITE}/s/loja-a`);
   assert.equal(de("/vip", "links.loja-a.test"), "https://links.loja-a.test/s/vip");
   assert.equal(de("/", "links.loja-a.test"), `${SITE}/s/loja-a`);
+  // O do site ganha dos dois, e nele a inicial tem endereço.
+  assert.equal(de("/vip", "links.loja-a.test", "loja-a.test"), "https://loja-a.test/vip");
+  assert.equal(de("/", null, "loja-a.test"), "https://loja-a.test/");
 });
 
 test("páginas do funil: todo endereço vivo, como a Jornada grava", () => {
-  const de = (caminho: string, dominioDeLinks: string | null) => paginasDoFunil({ site: SITE, loja: "loja-a", dominioDeLinks, caminho });
+  const de = (caminho: string, links: string | null, site: string | null = null) => paginasDoFunil({ site: SITE, loja: "loja-a", dominios: { links, site }, caminho });
   assert.deepEqual(de("/vip", "Links.Loja-A.test"), [
     { host: "www.girumo.com.br", path: "/s/loja-a/vip" },
     { host: "links.loja-a.test", path: "/s/vip" },
   ]);
   assert.deepEqual(de("/", "links.loja-a.test"), [{ host: "www.girumo.com.br", path: "/s/loja-a" }]);
+  assert.deepEqual(de("/", "links.loja-a.test", "loja-a.test"), [
+    { host: "www.girumo.com.br", path: "/s/loja-a" },
+    { host: "loja-a.test", path: "/" },
+  ]);
   assert.deepEqual(de("/kit-1234567", null), [{ host: "www.girumo.com.br", path: "/s/loja-a/kit-:id" }]);
 });
 

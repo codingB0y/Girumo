@@ -3,7 +3,7 @@ import "server-only";
 import { linksMestresDasCampanhas } from "@/lib/bio/conferir";
 import { listCampaignGroups } from "@/lib/stores/campaign-groups";
 import { ajustesDoSite, ajustesPorEndereco } from "@/lib/stores/site-ajustes";
-import { listarPaginas, listarRedirecionamentos, paginaNoAr } from "@/lib/stores/site-paginas";
+import { listarPaginas, listarRedirecionamentos, paginaNoAr, paginasParaABusca } from "@/lib/stores/site-paginas";
 import { getSiteEnabled } from "@/lib/stores/tenant-settings";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
@@ -41,6 +41,8 @@ export type FonteDoSite = {
   /** Só página no ar. */
   pagina(tenantId: string, caminho: string): Promise<Omit<PaginaLida, "grupos"> | null>;
   mapa(tenantId: string): Promise<MapaDoSite>;
+  /** Para o `sitemap.xml` do domínio do site. */
+  paraABusca(tenantId: string): Promise<{ caminho: string; publicadaEm: string | null }[]>;
   slugsDosGrupos(tenantId: string, campanhas: readonly string[]): Promise<Record<string, string>>;
   /** null = Jornada desligada. */
   medidor(tenantId: string): Promise<{ chave: string } | null>;
@@ -74,6 +76,7 @@ export const fonteDoSite: FonteDoSite = {
       redirecionamentos,
     };
   },
+  paraABusca: paginasParaABusca,
   async slugsDosGrupos(tenantId, campanhas) {
     const daLoja = await listCampaignGroups(tenantId);
     return linksMestresDasCampanhas(tenantId, daLoja.filter((c) => campanhas.includes(c.id)));
