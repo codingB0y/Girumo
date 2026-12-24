@@ -95,11 +95,18 @@ export function Previa({ modelo, resposta, conteudo, escondidas, produtos, largu
     const quadro = iframe.current;
     const documento = quadro?.contentDocument;
     if (!quadro || !documento || !quadro.clientWidth) return;
-    quadro.style.height = `${ALTURA_BASE}px`;
-    const medida = Math.max(ALTURA_BASE, documento.documentElement.scrollHeight);
-    quadro.style.height = `${medida}px`;
-    setAltura(medida);
-    setMedicoes((n) => n + 1);
+    const ajustar = () => {
+      quadro.style.height = `${ALTURA_BASE}px`;
+      const medida = Math.max(ALTURA_BASE, documento.documentElement.scrollHeight);
+      quadro.style.height = `${medida}px`;
+      setAltura(medida);
+      setMedicoes((n) => n + 1);
+    };
+    ajustar();
+    // A fonte da página pode chegar depois do `load` e mudar a altura: mede de novo quando ela estiver pronta.
+    void documento.fonts.ready.then(() => {
+      if (quadro.contentDocument === documento && quadro.clientWidth) ajustar();
+    });
   }, []);
 
   useEffect(() => {
@@ -109,11 +116,12 @@ export function Previa({ modelo, resposta, conteudo, escondidas, produtos, largu
 
   const vista = useRef(selecao.daLista);
   useEffect(() => {
-    if (selecao.daLista === vista.current || !visivel) return;
+    // Sem medição a caixa ainda tem a altura base, e a rolagem pararia no meio.
+    if (selecao.daLista === vista.current || !visivel || !medicoes) return;
     vista.current = selecao.daLista;
     const r = elementoDaParte(selecao.parte)?.getBoundingClientRect();
     if (r) rolagem.current?.scrollTo({ top: Math.max(0, r.top * escala - 12), behavior: "smooth" });
-  }, [selecao, escala, visivel, elementoDaParte]);
+  }, [selecao, escala, visivel, medicoes, elementoDaParte]);
 
   function aoClicar(e: React.MouseEvent<HTMLDivElement>) {
     const ponto = pontoNoIframe({ x: e.clientX, y: e.clientY }, e.currentTarget.getBoundingClientRect(), escala);
