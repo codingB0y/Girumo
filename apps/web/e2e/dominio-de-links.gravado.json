@@ -1,0 +1,1143 @@
+{
+ "GET / robô": {
+  "status": 200,
+  "headers": [
+   "cache-control: private, no-store",
+   "content-security-policy: default-src 'none'; script-src 'self' 'nonce-N' 'strict-dynamic' https://connect.facebook.net/en_US/fbevents.js https://connect.facebook.net/signals/ https://www.googletagmanager.com/gtag/; style-src 'self' 'nonce-N'; img-src 'self' data: https://www.facebook.com https://*.google-analytics.com https://*.googletagmanager.com; font-src 'self'; media-src https:; frame-src https://www.youtube-nocookie.com https://player.vimeo.com; connect-src 'self' https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+   "content-type: text/html; charset=utf-8",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY",
+   "x-middleware-rewrite: /bio/_dominio",
+   "x-robots-tag: noindex"
+  ],
+  "corpo": "<!doctype html><html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Loja Exemplo A</title><meta name=\"robots\" content=\"noindex\"><meta property=\"og:type\" content=\"website\"><meta property=\"og:title\" content=\"Loja Exemplo A\"><meta name=\"theme-color\" content=\"#286AA6\"><link rel=\"icon\" href=\"data:,\"><link rel=\"preload\" href=\"/fonts/bio/lexend/lexend-latin.woff2\" as=\"font\" crossorigin><style nonce=\"N\">@font-face{font-family:\"Lexend\";font-weight:100 900;font-display:swap;src:url(/fonts/bio/lexend/lexend-latin.woff2)}.lk{--fundo1:#3A80BF;--fundo2:#286AA6;--fundo3:#173F68;--on:#FFFFFF;--on2:#D3DEEA;--chip:#1C4E7E;--chipbd:#5E8DBB;--fio:#D7A85A;--acento:#F2CD8A;--cartao:#FFFFFF;--tinta:#16304F;--tinta2:#4A6285;--icobg:#E9EAE4;--ico:#286AA6;--seta:#5D799E;--prin:#E98B2B;--printinta:#142A44;--papel:#F6F6F2;--linha:#B9C4D1;--foco:#FFFFFF}body{margin:0}.lk{position:relative;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;overflow-wrap:anywhere;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;text-size-adjust:100%}.lk>main{flex:1 0 auto}:where(.lk) *,:where(.lk) *::before,:where(.lk) *::after{box-sizing:border-box}:where(.lk) img{max-width:100%;display:block}:where(.lk) :is(h1,h2,p,figure){margin:0}:where(.lk) :is(ul,ol){margin:0;padding:0;list-style:none}:where(.lk) a{color:inherit}:where(.lk) button{font:inherit}.lk :focus-visible{outline:3px solid var(--foco);outline-offset:3px}.lk-sprite{position:absolute;width:0;height:0;overflow:hidden}.lk svg.i{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.lk details>summary{list-style:none;cursor:pointer}.lk details>summary::-webkit-details-marker{display:none}.lk-feito{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:4px 14px;border-radius:999px;border:1px solid currentColor;font-size:12px;font-weight:600;text-decoration:none;color:inherit}.lk-feito svg.i{width:14px;height:14px}.lk-placa{display:inline-block;padding:8px 18px;border-radius:999px;background:#fff}.lk-placa--escura{background:#141414}.lk-status{position:fixed;left:50%;bottom:16px;z-index:9;max-width:calc(100% - 32px);padding:10px 16px;border-radius:999px;background:var(--tinta);color:var(--papel);font-size:14px;font-weight:600;line-height:1.3;text-align:center;transform:translateX(-50%);box-shadow:0 10px 30px -10px rgb(0 0 0 / .45)}.lk-status:empty{padding:0;box-shadow:none}@media (prefers-reduced-motion:reduce){.lk *,.lk *::before,.lk *::after{animation:none!important;transition:none!important}}.lk{font-family:\"Lexend\",\"Segoe UI\",system-ui,sans-serif}.et{background:radial-gradient(120% 60% at 50% 0%,var(--fundo2) 55%,var(--fundo3) 130%);color:var(--on);font-size:16px;line-height:1.45;padding:18px 16px 28px}.et-col{max-width:460px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr);gap:18px}.et-vitrine{position:relative;border-radius:22px;overflow:hidden;aspect-ratio:5/4;background:var(--fundo3);box-shadow:0 22px 50px -26px rgb(10 30 55 / .7)}.et-vitrine img{width:100%;height:100%;object-fit:cover}.et-onde{position:absolute;left:12px;bottom:12px;right:12px;display:flex;align-items:center;gap:8px;background:rgb(0 0 0 / .62);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);border-radius:12px;padding:8px 12px;font-size:13px;line-height:1.3;color:#fff}.et-onde svg.i,.et-local svg.i{width:16px;height:16px;color:var(--fio)}.et-marca{display:grid;justify-items:center;gap:10px;text-align:center}.et-nome{font-size:26px;font-weight:700;letter-spacing:-.02em;line-height:1.15;max-width:22ch}.et-logo{width:190px;height:84px;object-fit:contain}.lk-placa .et-logo{width:150px;height:66px}.et-frase{font-size:17px;font-weight:500;letter-spacing:-.005em;max-width:30ch;line-height:1.35}.et-local{display:flex;align-items:center;justify-content:center;gap:6px;font-size:13.5px;line-height:1.35}.et-fatos{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}.et-fatos li{font-size:12.5px;font-weight:500;padding:5px 11px;border-radius:999px;background:var(--chip);border:1px solid var(--chipbd)}.et-fatos b{font-weight:700;color:var(--acento)}.et-fio{position:relative;padding:6px 0;display:grid;gap:12px}.et-fio::before{content:\"\";position:absolute;left:21px;top:-10px;bottom:-10px;width:2px;margin-left:-1px;border-radius:2px;background:var(--fio);opacity:.9}.et-fio>li{filter:drop-shadow(0 10px 16px rgb(10 30 55 / .32));transform-origin:21px 50%}.et-tag{position:relative;isolation:isolate;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;min-height:76px;padding:12px 16px 12px 40px;color:var(--tinta);text-decoration:none;border-radius:0 16px 16px 0;transform-origin:21px 50%;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}.et-tag::before{content:\"\";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:var(--cartao);-webkit-mask:radial-gradient(circle 5.5px at 21px 50%,#0000 96%,#000 100%),linear-gradient(135deg,#0000 15px,#000 15.5px),linear-gradient(45deg,#0000 15px,#000 15.5px);-webkit-mask-composite:source-in,source-in;mask:radial-gradient(circle 5.5px at 21px 50%,#0000 96%,#000 100%),linear-gradient(135deg,#0000 15px,#000 15.5px),linear-gradient(45deg,#0000 15px,#000 15.5px);mask-composite:intersect}.et-ico{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--icobg);color:var(--ico)}.et-txt{display:grid;gap:2px;min-width:0}.et-rot{font-size:17px;font-weight:700;letter-spacing:-.01em;line-height:1.2}.et-sub{font-size:13.5px;color:var(--tinta2);line-height:1.3}.lk svg.et-seta{width:20px;height:20px;color:var(--seta);stroke-width:2.4}.et-tag--prin{color:var(--printinta);min-height:88px}.et-tag--prin::before{background:var(--prin)}.et-tag--prin .et-rot{font-size:18.5px}.et-tag--prin .et-sub,.lk .et-tag--prin svg.et-seta{color:var(--printinta)}.et-tag--prin .et-ico{background:rgb(0 0 0 / .1);color:var(--printinta);border-radius:50%}.lk .et-ico--zap,.lk .et-tag--prin .et-ico--zap{background:#25D366;color:#fff;border-radius:50%}.et-capas{display:flex;flex:none}.et-capas img{width:32px;height:42px;object-fit:cover;border-radius:7px;border:2px solid #fff;margin-left:-14px;box-shadow:0 4px 10px -4px rgb(10 30 55 / .5)}.et-capas img:first-child{margin-left:0;rotate:-6deg}.et-capas img:last-child{rotate:6deg}.et-abre[open] svg.et-seta{transform:rotate(90deg)}.et-caminho{margin:10px 0 0 34px;padding:14px;border-radius:16px;background:var(--papel);color:var(--tinta);display:grid;gap:12px}.et-caminho img{width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;object-position:50% 30%;border-radius:12px}.et-caminho address{font-style:normal;font-size:14px;line-height:1.45;white-space:pre-line}.et-hora{font-size:13px}.et-mapa{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;border-radius:12px;background:var(--fundo2);color:var(--on);font-weight:600;text-decoration:none}.et-mapa svg.i{width:18px;height:18px}.et-confere{position:relative;background:var(--papel);color:var(--tinta);border-radius:16px;padding:20px 18px 18px;display:grid;gap:12px}.et-confere::before{content:\"\";position:absolute;left:14px;right:14px;top:9px;border-top:2px dashed var(--linha)}.et-confere h2{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--ico);font-weight:700;margin-top:4px}.et-confere ul{display:grid;gap:10px}.et-confere li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:10px;font-size:14.5px;line-height:1.4}.et-confere li svg.i{width:20px;height:20px;color:var(--ico);margin-top:1px}.et-confere b{font-weight:600}.et-cnpj{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:6px}.et-cnpj>span{font-variant-numeric:tabular-nums;font-weight:600}.et-copiar{font-size:12.5px;font-weight:600;line-height:1;color:var(--ico);background:var(--icobg);border:0;border-radius:999px;min-height:44px;padding:0 14px;cursor:pointer}.et-confere :focus-visible,.et-caminho :focus-visible{outline-color:var(--tinta)}.et-rodape{display:grid;justify-items:center;gap:8px;text-align:center;font-size:13px;color:var(--on2)}.et-rodape small{font-size:11.5px}@media (prefers-reduced-motion:no-preference){.et-tag{transition:transform .45s cubic-bezier(.22,1,.36,1)}.et-tag:active{transform:rotate(-2.4deg) scale(.99);transition-duration:.12s}.lk svg.et-seta{transition:transform .3s cubic-bezier(.22,1,.36,1)}.lk-entra .et-fio>li{animation:et-assenta .9s cubic-bezier(.22,1,.36,1) both}.lk-entra .et-fio>li:nth-child(2){animation-delay:70ms}.lk-entra .et-fio>li:nth-child(3){animation-delay:140ms}.lk-entra .et-fio>li:nth-child(4){animation-delay:210ms}.lk-entra .et-fio>li:nth-child(5){animation-delay:280ms}.lk-entra .et-fio>li:nth-child(6){animation-delay:350ms}.lk-entra .et-fio>li:nth-child(7){animation-delay:420ms}.lk-entra .et-fio>li:nth-child(8){animation-delay:490ms}.lk-entra .et-fio>li:nth-child(9){animation-delay:560ms}.lk-entra .et-fio>li:nth-child(10){animation-delay:630ms}.lk-entra .et-fio>li:nth-child(11){animation-delay:700ms}.lk-entra .et-fio>li:nth-child(12){animation-delay:770ms}.lk-entra .et-fio>li:nth-child(13){animation-delay:840ms}.lk-entra .et-fio>li:nth-child(14){animation-delay:910ms}.lk-entra .et-fio>li:nth-child(15){animation-delay:980ms}.lk-entra .et-fio>li:nth-child(16){animation-delay:1050ms}.lk-entra .et-fio>li:nth-child(17){animation-delay:1120ms}.lk-entra .et-fio>li:nth-child(18){animation-delay:1190ms}.lk-entra .et-fio>li:nth-child(19){animation-delay:1260ms}.lk-entra .et-fio>li:nth-child(20){animation-delay:1330ms}.et-tag.lk-toque{animation:et-balanca .8s cubic-bezier(.22,1,.36,1)}}@media (prefers-reduced-motion:no-preference) and (hover:hover){.et-tag:hover{transform:rotate(-1.2deg)}}@keyframes et-assenta{0%{transform:rotate(7deg) translateY(10px)}55%{transform:rotate(-2deg)}100%{transform:none}}@keyframes et-balanca{0%{transform:rotate(-7deg)}28%{transform:rotate(4deg)}56%{transform:rotate(-1.8deg)}80%{transform:rotate(.6deg)}100%{transform:none}}html{background:#286AA6}</style></head><body data-pagina=\"UUID\"><div class=\"lk lk-entra\"><svg class=\"lk-sprite\" aria-hidden=\"true\"><symbol id=\"i-girumo\" viewBox=\"0 0 24 24\"><path d=\"M12 3a9 9 0 1 0 9 9h-9\"/></symbol></svg><main class=\"et\"><div class=\"et-col\"><header class=\"et-marca\"><h1 class=\"et-nome\">Loja Exemplo A</h1></header><footer class=\"et-rodape\"><a class=\"lk-feito\" href=\"https://www.girumo.com.br/?utm_source=link-da-bio&amp;utm_medium=rodape\"><svg class=\"i\" aria-hidden=\"true\"><use href=\"#i-girumo\"/></svg>Feito com Girumo</a></footer></div></main><p id=\"lk-status\" class=\"lk-status\" role=\"status\"></p></div><script nonce=\"N\">(function(){var d=document,s=d.getElementById(\"lk-status\"),t=0,q=0,M={whatsapp:\"Abrindo o WhatsApp…\",grupo:\"Abrindo o grupo…\",link:\"Abrindo…\"};function diz(x){if(!s)return;s.textContent=x;clearTimeout(t);if(x)t=setTimeout(function(){s.textContent=\"\"},3000)}d.addEventListener(\"click\",function(e){var a=e.target&&e.target.closest?e.target.closest(\"[data-link],[data-copiar]\"):null;if(!a)return;var c=a.getAttribute(\"data-copiar\");if(c!==null){var n=navigator.clipboard,f=function(){diz(\"Não foi possível copiar o CNPJ.\")};if(n&&n.writeText)n.writeText(c).then(function(){a.textContent=\"Copiado\";diz(\"CNPJ copiado.\");clearTimeout(q);q=setTimeout(function(){a.textContent=\"Copiar CNPJ\"},2200)},f);else f();return}a.classList.remove(\"lk-toque\");void a.offsetWidth;a.classList.add(\"lk-toque\");setTimeout(function(){a.classList.remove(\"lk-toque\")},1600);var p=d.body.getAttribute(\"data-pagina\");if(p&&navigator.sendBeacon&&(a.tagName!==\"SUMMARY\"||!a.parentNode.open))navigator.sendBeacon(\"/api/p/bio/toque\",JSON.stringify({p:p,l:a.getAttribute(\"data-link\")}));var k=a.getAttribute(\"data-tipo\");if(k&&M.hasOwnProperty(k))diz(M[k])});addEventListener(\"pageshow\",function(){diz(\"\")})})();</script></body></html>"
+ },
+ "GET / celular": {
+  "status": 200,
+  "headers": [
+   "cache-control: private, no-store",
+   "content-security-policy: default-src 'none'; script-src 'self' 'nonce-N' 'strict-dynamic' https://connect.facebook.net/en_US/fbevents.js https://connect.facebook.net/signals/ https://www.googletagmanager.com/gtag/; style-src 'self' 'nonce-N'; img-src 'self' data: https://www.facebook.com https://*.google-analytics.com https://*.googletagmanager.com; font-src 'self'; media-src https:; frame-src https://www.youtube-nocookie.com https://player.vimeo.com; connect-src 'self' https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+   "content-type: text/html; charset=utf-8",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "set-cookie: _gj=V; Path=/; Max-Age=34560000; Domain=e2e-dominio-a.test; SameSite=Lax; Secure",
+   "set-cookie: _gjv=V; Path=/; Max-Age=1800; Domain=e2e-dominio-a.test; SameSite=Lax; Secure",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY",
+   "x-middleware-rewrite: /bio/_dominio",
+   "x-robots-tag: noindex"
+  ],
+  "corpo": "<!doctype html><html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Loja Exemplo A</title><meta name=\"robots\" content=\"noindex\"><meta property=\"og:type\" content=\"website\"><meta property=\"og:title\" content=\"Loja Exemplo A\"><meta name=\"theme-color\" content=\"#286AA6\"><link rel=\"icon\" href=\"data:,\"><link rel=\"preload\" href=\"/fonts/bio/lexend/lexend-latin.woff2\" as=\"font\" crossorigin><style nonce=\"N\">@font-face{font-family:\"Lexend\";font-weight:100 900;font-display:swap;src:url(/fonts/bio/lexend/lexend-latin.woff2)}.lk{--fundo1:#3A80BF;--fundo2:#286AA6;--fundo3:#173F68;--on:#FFFFFF;--on2:#D3DEEA;--chip:#1C4E7E;--chipbd:#5E8DBB;--fio:#D7A85A;--acento:#F2CD8A;--cartao:#FFFFFF;--tinta:#16304F;--tinta2:#4A6285;--icobg:#E9EAE4;--ico:#286AA6;--seta:#5D799E;--prin:#E98B2B;--printinta:#142A44;--papel:#F6F6F2;--linha:#B9C4D1;--foco:#FFFFFF}body{margin:0}.lk{position:relative;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;overflow-wrap:anywhere;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;text-size-adjust:100%}.lk>main{flex:1 0 auto}:where(.lk) *,:where(.lk) *::before,:where(.lk) *::after{box-sizing:border-box}:where(.lk) img{max-width:100%;display:block}:where(.lk) :is(h1,h2,p,figure){margin:0}:where(.lk) :is(ul,ol){margin:0;padding:0;list-style:none}:where(.lk) a{color:inherit}:where(.lk) button{font:inherit}.lk :focus-visible{outline:3px solid var(--foco);outline-offset:3px}.lk-sprite{position:absolute;width:0;height:0;overflow:hidden}.lk svg.i{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.lk details>summary{list-style:none;cursor:pointer}.lk details>summary::-webkit-details-marker{display:none}.lk-feito{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:4px 14px;border-radius:999px;border:1px solid currentColor;font-size:12px;font-weight:600;text-decoration:none;color:inherit}.lk-feito svg.i{width:14px;height:14px}.lk-placa{display:inline-block;padding:8px 18px;border-radius:999px;background:#fff}.lk-placa--escura{background:#141414}.lk-status{position:fixed;left:50%;bottom:16px;z-index:9;max-width:calc(100% - 32px);padding:10px 16px;border-radius:999px;background:var(--tinta);color:var(--papel);font-size:14px;font-weight:600;line-height:1.3;text-align:center;transform:translateX(-50%);box-shadow:0 10px 30px -10px rgb(0 0 0 / .45)}.lk-status:empty{padding:0;box-shadow:none}@media (prefers-reduced-motion:reduce){.lk *,.lk *::before,.lk *::after{animation:none!important;transition:none!important}}.lk{font-family:\"Lexend\",\"Segoe UI\",system-ui,sans-serif}.et{background:radial-gradient(120% 60% at 50% 0%,var(--fundo2) 55%,var(--fundo3) 130%);color:var(--on);font-size:16px;line-height:1.45;padding:18px 16px 28px}.et-col{max-width:460px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr);gap:18px}.et-vitrine{position:relative;border-radius:22px;overflow:hidden;aspect-ratio:5/4;background:var(--fundo3);box-shadow:0 22px 50px -26px rgb(10 30 55 / .7)}.et-vitrine img{width:100%;height:100%;object-fit:cover}.et-onde{position:absolute;left:12px;bottom:12px;right:12px;display:flex;align-items:center;gap:8px;background:rgb(0 0 0 / .62);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);border-radius:12px;padding:8px 12px;font-size:13px;line-height:1.3;color:#fff}.et-onde svg.i,.et-local svg.i{width:16px;height:16px;color:var(--fio)}.et-marca{display:grid;justify-items:center;gap:10px;text-align:center}.et-nome{font-size:26px;font-weight:700;letter-spacing:-.02em;line-height:1.15;max-width:22ch}.et-logo{width:190px;height:84px;object-fit:contain}.lk-placa .et-logo{width:150px;height:66px}.et-frase{font-size:17px;font-weight:500;letter-spacing:-.005em;max-width:30ch;line-height:1.35}.et-local{display:flex;align-items:center;justify-content:center;gap:6px;font-size:13.5px;line-height:1.35}.et-fatos{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}.et-fatos li{font-size:12.5px;font-weight:500;padding:5px 11px;border-radius:999px;background:var(--chip);border:1px solid var(--chipbd)}.et-fatos b{font-weight:700;color:var(--acento)}.et-fio{position:relative;padding:6px 0;display:grid;gap:12px}.et-fio::before{content:\"\";position:absolute;left:21px;top:-10px;bottom:-10px;width:2px;margin-left:-1px;border-radius:2px;background:var(--fio);opacity:.9}.et-fio>li{filter:drop-shadow(0 10px 16px rgb(10 30 55 / .32));transform-origin:21px 50%}.et-tag{position:relative;isolation:isolate;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;min-height:76px;padding:12px 16px 12px 40px;color:var(--tinta);text-decoration:none;border-radius:0 16px 16px 0;transform-origin:21px 50%;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}.et-tag::before{content:\"\";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:var(--cartao);-webkit-mask:radial-gradient(circle 5.5px at 21px 50%,#0000 96%,#000 100%),linear-gradient(135deg,#0000 15px,#000 15.5px),linear-gradient(45deg,#0000 15px,#000 15.5px);-webkit-mask-composite:source-in,source-in;mask:radial-gradient(circle 5.5px at 21px 50%,#0000 96%,#000 100%),linear-gradient(135deg,#0000 15px,#000 15.5px),linear-gradient(45deg,#0000 15px,#000 15.5px);mask-composite:intersect}.et-ico{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--icobg);color:var(--ico)}.et-txt{display:grid;gap:2px;min-width:0}.et-rot{font-size:17px;font-weight:700;letter-spacing:-.01em;line-height:1.2}.et-sub{font-size:13.5px;color:var(--tinta2);line-height:1.3}.lk svg.et-seta{width:20px;height:20px;color:var(--seta);stroke-width:2.4}.et-tag--prin{color:var(--printinta);min-height:88px}.et-tag--prin::before{background:var(--prin)}.et-tag--prin .et-rot{font-size:18.5px}.et-tag--prin .et-sub,.lk .et-tag--prin svg.et-seta{color:var(--printinta)}.et-tag--prin .et-ico{background:rgb(0 0 0 / .1);color:var(--printinta);border-radius:50%}.lk .et-ico--zap,.lk .et-tag--prin .et-ico--zap{background:#25D366;color:#fff;border-radius:50%}.et-capas{display:flex;flex:none}.et-capas img{width:32px;height:42px;object-fit:cover;border-radius:7px;border:2px solid #fff;margin-left:-14px;box-shadow:0 4px 10px -4px rgb(10 30 55 / .5)}.et-capas img:first-child{margin-left:0;rotate:-6deg}.et-capas img:last-child{rotate:6deg}.et-abre[open] svg.et-seta{transform:rotate(90deg)}.et-caminho{margin:10px 0 0 34px;padding:14px;border-radius:16px;background:var(--papel);color:var(--tinta);display:grid;gap:12px}.et-caminho img{width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;object-position:50% 30%;border-radius:12px}.et-caminho address{font-style:normal;font-size:14px;line-height:1.45;white-space:pre-line}.et-hora{font-size:13px}.et-mapa{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;border-radius:12px;background:var(--fundo2);color:var(--on);font-weight:600;text-decoration:none}.et-mapa svg.i{width:18px;height:18px}.et-confere{position:relative;background:var(--papel);color:var(--tinta);border-radius:16px;padding:20px 18px 18px;display:grid;gap:12px}.et-confere::before{content:\"\";position:absolute;left:14px;right:14px;top:9px;border-top:2px dashed var(--linha)}.et-confere h2{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--ico);font-weight:700;margin-top:4px}.et-confere ul{display:grid;gap:10px}.et-confere li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:10px;font-size:14.5px;line-height:1.4}.et-confere li svg.i{width:20px;height:20px;color:var(--ico);margin-top:1px}.et-confere b{font-weight:600}.et-cnpj{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:6px}.et-cnpj>span{font-variant-numeric:tabular-nums;font-weight:600}.et-copiar{font-size:12.5px;font-weight:600;line-height:1;color:var(--ico);background:var(--icobg);border:0;border-radius:999px;min-height:44px;padding:0 14px;cursor:pointer}.et-confere :focus-visible,.et-caminho :focus-visible{outline-color:var(--tinta)}.et-rodape{display:grid;justify-items:center;gap:8px;text-align:center;font-size:13px;color:var(--on2)}.et-rodape small{font-size:11.5px}@media (prefers-reduced-motion:no-preference){.et-tag{transition:transform .45s cubic-bezier(.22,1,.36,1)}.et-tag:active{transform:rotate(-2.4deg) scale(.99);transition-duration:.12s}.lk svg.et-seta{transition:transform .3s cubic-bezier(.22,1,.36,1)}.lk-entra .et-fio>li{animation:et-assenta .9s cubic-bezier(.22,1,.36,1) both}.lk-entra .et-fio>li:nth-child(2){animation-delay:70ms}.lk-entra .et-fio>li:nth-child(3){animation-delay:140ms}.lk-entra .et-fio>li:nth-child(4){animation-delay:210ms}.lk-entra .et-fio>li:nth-child(5){animation-delay:280ms}.lk-entra .et-fio>li:nth-child(6){animation-delay:350ms}.lk-entra .et-fio>li:nth-child(7){animation-delay:420ms}.lk-entra .et-fio>li:nth-child(8){animation-delay:490ms}.lk-entra .et-fio>li:nth-child(9){animation-delay:560ms}.lk-entra .et-fio>li:nth-child(10){animation-delay:630ms}.lk-entra .et-fio>li:nth-child(11){animation-delay:700ms}.lk-entra .et-fio>li:nth-child(12){animation-delay:770ms}.lk-entra .et-fio>li:nth-child(13){animation-delay:840ms}.lk-entra .et-fio>li:nth-child(14){animation-delay:910ms}.lk-entra .et-fio>li:nth-child(15){animation-delay:980ms}.lk-entra .et-fio>li:nth-child(16){animation-delay:1050ms}.lk-entra .et-fio>li:nth-child(17){animation-delay:1120ms}.lk-entra .et-fio>li:nth-child(18){animation-delay:1190ms}.lk-entra .et-fio>li:nth-child(19){animation-delay:1260ms}.lk-entra .et-fio>li:nth-child(20){animation-delay:1330ms}.et-tag.lk-toque{animation:et-balanca .8s cubic-bezier(.22,1,.36,1)}}@media (prefers-reduced-motion:no-preference) and (hover:hover){.et-tag:hover{transform:rotate(-1.2deg)}}@keyframes et-assenta{0%{transform:rotate(7deg) translateY(10px)}55%{transform:rotate(-2deg)}100%{transform:none}}@keyframes et-balanca{0%{transform:rotate(-7deg)}28%{transform:rotate(4deg)}56%{transform:rotate(-1.8deg)}80%{transform:rotate(.6deg)}100%{transform:none}}html{background:#286AA6}</style></head><body data-pagina=\"UUID\"><div class=\"lk lk-entra\"><svg class=\"lk-sprite\" aria-hidden=\"true\"><symbol id=\"i-girumo\" viewBox=\"0 0 24 24\"><path d=\"M12 3a9 9 0 1 0 9 9h-9\"/></symbol></svg><main class=\"et\"><div class=\"et-col\"><header class=\"et-marca\"><h1 class=\"et-nome\">Loja Exemplo A</h1></header><footer class=\"et-rodape\"><a class=\"lk-feito\" href=\"https://www.girumo.com.br/?utm_source=link-da-bio&amp;utm_medium=rodape\"><svg class=\"i\" aria-hidden=\"true\"><use href=\"#i-girumo\"/></svg>Feito com Girumo</a></footer></div></main><p id=\"lk-status\" class=\"lk-status\" role=\"status\"></p></div><script nonce=\"N\">(function(){var d=document,s=d.getElementById(\"lk-status\"),t=0,q=0,M={whatsapp:\"Abrindo o WhatsApp…\",grupo:\"Abrindo o grupo…\",link:\"Abrindo…\"};function diz(x){if(!s)return;s.textContent=x;clearTimeout(t);if(x)t=setTimeout(function(){s.textContent=\"\"},3000)}d.addEventListener(\"click\",function(e){var a=e.target&&e.target.closest?e.target.closest(\"[data-link],[data-copiar]\"):null;if(!a)return;var c=a.getAttribute(\"data-copiar\");if(c!==null){var n=navigator.clipboard,f=function(){diz(\"Não foi possível copiar o CNPJ.\")};if(n&&n.writeText)n.writeText(c).then(function(){a.textContent=\"Copiado\";diz(\"CNPJ copiado.\");clearTimeout(q);q=setTimeout(function(){a.textContent=\"Copiar CNPJ\"},2200)},f);else f();return}a.classList.remove(\"lk-toque\");void a.offsetWidth;a.classList.add(\"lk-toque\");setTimeout(function(){a.classList.remove(\"lk-toque\")},1600);var p=d.body.getAttribute(\"data-pagina\");if(p&&navigator.sendBeacon&&(a.tagName!==\"SUMMARY\"||!a.parentNode.open))navigator.sendBeacon(\"/api/p/bio/toque\",JSON.stringify({p:p,l:a.getAttribute(\"data-link\")}));var k=a.getAttribute(\"data-tipo\");if(k&&M.hasOwnProperty(k))diz(M[k])});addEventListener(\"pageshow\",function(){diz(\"\")})})();</script></body></html>"
+ },
+ "HEAD / robô": {
+  "status": 200,
+  "headers": [
+   "cache-control: private, no-store",
+   "content-security-policy: default-src 'none'; script-src 'self' 'nonce-N' 'strict-dynamic' https://connect.facebook.net/en_US/fbevents.js https://connect.facebook.net/signals/ https://www.googletagmanager.com/gtag/; style-src 'self' 'nonce-N'; img-src 'self' data: https://www.facebook.com https://*.google-analytics.com https://*.googletagmanager.com; font-src 'self'; media-src https:; frame-src https://www.youtube-nocookie.com https://player.vimeo.com; connect-src 'self' https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+   "content-type: text/html; charset=utf-8",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY",
+   "x-middleware-rewrite: /bio/_dominio",
+   "x-robots-tag: noindex"
+  ],
+  "corpo": ""
+ },
+ "POST / robô": {
+  "status": 405,
+  "headers": [
+   "content-security-policy: default-src 'none'; script-src 'self' 'nonce-N' 'strict-dynamic' https://connect.facebook.net/en_US/fbevents.js https://connect.facebook.net/signals/ https://www.googletagmanager.com/gtag/; style-src 'self' 'nonce-N'; img-src 'self' data: https://www.facebook.com https://*.google-analytics.com https://*.googletagmanager.com; font-src 'self'; media-src https:; frame-src https://www.youtube-nocookie.com https://player.vimeo.com; connect-src 'self' https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY",
+   "x-middleware-rewrite: /bio/_dominio"
+  ],
+  "corpo": ""
+ },
+ "OPTIONS / robô": {
+  "status": 204,
+  "headers": [
+   "allow: GET, HEAD, OPTIONS",
+   "content-security-policy: default-src 'none'; script-src 'self' 'nonce-N' 'strict-dynamic' https://connect.facebook.net/en_US/fbevents.js https://connect.facebook.net/signals/ https://www.googletagmanager.com/gtag/; style-src 'self' 'nonce-N'; img-src 'self' data: https://www.facebook.com https://*.google-analytics.com https://*.googletagmanager.com; font-src 'self'; media-src https:; frame-src https://www.youtube-nocookie.com https://player.vimeo.com; connect-src 'self' https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY",
+   "x-middleware-rewrite: /bio/_dominio"
+  ],
+  "corpo": ""
+ },
+ "GET /?utm_source=x celular": {
+  "status": 200,
+  "headers": [
+   "cache-control: private, no-store",
+   "content-security-policy: default-src 'none'; script-src 'self' 'nonce-N' 'strict-dynamic' https://connect.facebook.net/en_US/fbevents.js https://connect.facebook.net/signals/ https://www.googletagmanager.com/gtag/; style-src 'self' 'nonce-N'; img-src 'self' data: https://www.facebook.com https://*.google-analytics.com https://*.googletagmanager.com; font-src 'self'; media-src https:; frame-src https://www.youtube-nocookie.com https://player.vimeo.com; connect-src 'self' https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+   "content-type: text/html; charset=utf-8",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "set-cookie: _gj=V; Path=/; Max-Age=34560000; Domain=e2e-dominio-a.test; SameSite=Lax; Secure",
+   "set-cookie: _gjv=V; Path=/; Max-Age=1800; Domain=e2e-dominio-a.test; SameSite=Lax; Secure",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY",
+   "x-middleware-rewrite: /bio/_dominio?utm_source=x",
+   "x-robots-tag: noindex"
+  ],
+  "corpo": "<!doctype html><html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Loja Exemplo A</title><meta name=\"robots\" content=\"noindex\"><meta property=\"og:type\" content=\"website\"><meta property=\"og:title\" content=\"Loja Exemplo A\"><meta name=\"theme-color\" content=\"#286AA6\"><link rel=\"icon\" href=\"data:,\"><link rel=\"preload\" href=\"/fonts/bio/lexend/lexend-latin.woff2\" as=\"font\" crossorigin><style nonce=\"N\">@font-face{font-family:\"Lexend\";font-weight:100 900;font-display:swap;src:url(/fonts/bio/lexend/lexend-latin.woff2)}.lk{--fundo1:#3A80BF;--fundo2:#286AA6;--fundo3:#173F68;--on:#FFFFFF;--on2:#D3DEEA;--chip:#1C4E7E;--chipbd:#5E8DBB;--fio:#D7A85A;--acento:#F2CD8A;--cartao:#FFFFFF;--tinta:#16304F;--tinta2:#4A6285;--icobg:#E9EAE4;--ico:#286AA6;--seta:#5D799E;--prin:#E98B2B;--printinta:#142A44;--papel:#F6F6F2;--linha:#B9C4D1;--foco:#FFFFFF}body{margin:0}.lk{position:relative;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;overflow-wrap:anywhere;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;text-size-adjust:100%}.lk>main{flex:1 0 auto}:where(.lk) *,:where(.lk) *::before,:where(.lk) *::after{box-sizing:border-box}:where(.lk) img{max-width:100%;display:block}:where(.lk) :is(h1,h2,p,figure){margin:0}:where(.lk) :is(ul,ol){margin:0;padding:0;list-style:none}:where(.lk) a{color:inherit}:where(.lk) button{font:inherit}.lk :focus-visible{outline:3px solid var(--foco);outline-offset:3px}.lk-sprite{position:absolute;width:0;height:0;overflow:hidden}.lk svg.i{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.lk details>summary{list-style:none;cursor:pointer}.lk details>summary::-webkit-details-marker{display:none}.lk-feito{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:4px 14px;border-radius:999px;border:1px solid currentColor;font-size:12px;font-weight:600;text-decoration:none;color:inherit}.lk-feito svg.i{width:14px;height:14px}.lk-placa{display:inline-block;padding:8px 18px;border-radius:999px;background:#fff}.lk-placa--escura{background:#141414}.lk-status{position:fixed;left:50%;bottom:16px;z-index:9;max-width:calc(100% - 32px);padding:10px 16px;border-radius:999px;background:var(--tinta);color:var(--papel);font-size:14px;font-weight:600;line-height:1.3;text-align:center;transform:translateX(-50%);box-shadow:0 10px 30px -10px rgb(0 0 0 / .45)}.lk-status:empty{padding:0;box-shadow:none}@media (prefers-reduced-motion:reduce){.lk *,.lk *::before,.lk *::after{animation:none!important;transition:none!important}}.lk{font-family:\"Lexend\",\"Segoe UI\",system-ui,sans-serif}.et{background:radial-gradient(120% 60% at 50% 0%,var(--fundo2) 55%,var(--fundo3) 130%);color:var(--on);font-size:16px;line-height:1.45;padding:18px 16px 28px}.et-col{max-width:460px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr);gap:18px}.et-vitrine{position:relative;border-radius:22px;overflow:hidden;aspect-ratio:5/4;background:var(--fundo3);box-shadow:0 22px 50px -26px rgb(10 30 55 / .7)}.et-vitrine img{width:100%;height:100%;object-fit:cover}.et-onde{position:absolute;left:12px;bottom:12px;right:12px;display:flex;align-items:center;gap:8px;background:rgb(0 0 0 / .62);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);border-radius:12px;padding:8px 12px;font-size:13px;line-height:1.3;color:#fff}.et-onde svg.i,.et-local svg.i{width:16px;height:16px;color:var(--fio)}.et-marca{display:grid;justify-items:center;gap:10px;text-align:center}.et-nome{font-size:26px;font-weight:700;letter-spacing:-.02em;line-height:1.15;max-width:22ch}.et-logo{width:190px;height:84px;object-fit:contain}.lk-placa .et-logo{width:150px;height:66px}.et-frase{font-size:17px;font-weight:500;letter-spacing:-.005em;max-width:30ch;line-height:1.35}.et-local{display:flex;align-items:center;justify-content:center;gap:6px;font-size:13.5px;line-height:1.35}.et-fatos{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}.et-fatos li{font-size:12.5px;font-weight:500;padding:5px 11px;border-radius:999px;background:var(--chip);border:1px solid var(--chipbd)}.et-fatos b{font-weight:700;color:var(--acento)}.et-fio{position:relative;padding:6px 0;display:grid;gap:12px}.et-fio::before{content:\"\";position:absolute;left:21px;top:-10px;bottom:-10px;width:2px;margin-left:-1px;border-radius:2px;background:var(--fio);opacity:.9}.et-fio>li{filter:drop-shadow(0 10px 16px rgb(10 30 55 / .32));transform-origin:21px 50%}.et-tag{position:relative;isolation:isolate;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;min-height:76px;padding:12px 16px 12px 40px;color:var(--tinta);text-decoration:none;border-radius:0 16px 16px 0;transform-origin:21px 50%;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}.et-tag::before{content:\"\";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:var(--cartao);-webkit-mask:radial-gradient(circle 5.5px at 21px 50%,#0000 96%,#000 100%),linear-gradient(135deg,#0000 15px,#000 15.5px),linear-gradient(45deg,#0000 15px,#000 15.5px);-webkit-mask-composite:source-in,source-in;mask:radial-gradient(circle 5.5px at 21px 50%,#0000 96%,#000 100%),linear-gradient(135deg,#0000 15px,#000 15.5px),linear-gradient(45deg,#0000 15px,#000 15.5px);mask-composite:intersect}.et-ico{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--icobg);color:var(--ico)}.et-txt{display:grid;gap:2px;min-width:0}.et-rot{font-size:17px;font-weight:700;letter-spacing:-.01em;line-height:1.2}.et-sub{font-size:13.5px;color:var(--tinta2);line-height:1.3}.lk svg.et-seta{width:20px;height:20px;color:var(--seta);stroke-width:2.4}.et-tag--prin{color:var(--printinta);min-height:88px}.et-tag--prin::before{background:var(--prin)}.et-tag--prin .et-rot{font-size:18.5px}.et-tag--prin .et-sub,.lk .et-tag--prin svg.et-seta{color:var(--printinta)}.et-tag--prin .et-ico{background:rgb(0 0 0 / .1);color:var(--printinta);border-radius:50%}.lk .et-ico--zap,.lk .et-tag--prin .et-ico--zap{background:#25D366;color:#fff;border-radius:50%}.et-capas{display:flex;flex:none}.et-capas img{width:32px;height:42px;object-fit:cover;border-radius:7px;border:2px solid #fff;margin-left:-14px;box-shadow:0 4px 10px -4px rgb(10 30 55 / .5)}.et-capas img:first-child{margin-left:0;rotate:-6deg}.et-capas img:last-child{rotate:6deg}.et-abre[open] svg.et-seta{transform:rotate(90deg)}.et-caminho{margin:10px 0 0 34px;padding:14px;border-radius:16px;background:var(--papel);color:var(--tinta);display:grid;gap:12px}.et-caminho img{width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;object-position:50% 30%;border-radius:12px}.et-caminho address{font-style:normal;font-size:14px;line-height:1.45;white-space:pre-line}.et-hora{font-size:13px}.et-mapa{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;border-radius:12px;background:var(--fundo2);color:var(--on);font-weight:600;text-decoration:none}.et-mapa svg.i{width:18px;height:18px}.et-confere{position:relative;background:var(--papel);color:var(--tinta);border-radius:16px;padding:20px 18px 18px;display:grid;gap:12px}.et-confere::before{content:\"\";position:absolute;left:14px;right:14px;top:9px;border-top:2px dashed var(--linha)}.et-confere h2{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--ico);font-weight:700;margin-top:4px}.et-confere ul{display:grid;gap:10px}.et-confere li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:10px;font-size:14.5px;line-height:1.4}.et-confere li svg.i{width:20px;height:20px;color:var(--ico);margin-top:1px}.et-confere b{font-weight:600}.et-cnpj{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:6px}.et-cnpj>span{font-variant-numeric:tabular-nums;font-weight:600}.et-copiar{font-size:12.5px;font-weight:600;line-height:1;color:var(--ico);background:var(--icobg);border:0;border-radius:999px;min-height:44px;padding:0 14px;cursor:pointer}.et-confere :focus-visible,.et-caminho :focus-visible{outline-color:var(--tinta)}.et-rodape{display:grid;justify-items:center;gap:8px;text-align:center;font-size:13px;color:var(--on2)}.et-rodape small{font-size:11.5px}@media (prefers-reduced-motion:no-preference){.et-tag{transition:transform .45s cubic-bezier(.22,1,.36,1)}.et-tag:active{transform:rotate(-2.4deg) scale(.99);transition-duration:.12s}.lk svg.et-seta{transition:transform .3s cubic-bezier(.22,1,.36,1)}.lk-entra .et-fio>li{animation:et-assenta .9s cubic-bezier(.22,1,.36,1) both}.lk-entra .et-fio>li:nth-child(2){animation-delay:70ms}.lk-entra .et-fio>li:nth-child(3){animation-delay:140ms}.lk-entra .et-fio>li:nth-child(4){animation-delay:210ms}.lk-entra .et-fio>li:nth-child(5){animation-delay:280ms}.lk-entra .et-fio>li:nth-child(6){animation-delay:350ms}.lk-entra .et-fio>li:nth-child(7){animation-delay:420ms}.lk-entra .et-fio>li:nth-child(8){animation-delay:490ms}.lk-entra .et-fio>li:nth-child(9){animation-delay:560ms}.lk-entra .et-fio>li:nth-child(10){animation-delay:630ms}.lk-entra .et-fio>li:nth-child(11){animation-delay:700ms}.lk-entra .et-fio>li:nth-child(12){animation-delay:770ms}.lk-entra .et-fio>li:nth-child(13){animation-delay:840ms}.lk-entra .et-fio>li:nth-child(14){animation-delay:910ms}.lk-entra .et-fio>li:nth-child(15){animation-delay:980ms}.lk-entra .et-fio>li:nth-child(16){animation-delay:1050ms}.lk-entra .et-fio>li:nth-child(17){animation-delay:1120ms}.lk-entra .et-fio>li:nth-child(18){animation-delay:1190ms}.lk-entra .et-fio>li:nth-child(19){animation-delay:1260ms}.lk-entra .et-fio>li:nth-child(20){animation-delay:1330ms}.et-tag.lk-toque{animation:et-balanca .8s cubic-bezier(.22,1,.36,1)}}@media (prefers-reduced-motion:no-preference) and (hover:hover){.et-tag:hover{transform:rotate(-1.2deg)}}@keyframes et-assenta{0%{transform:rotate(7deg) translateY(10px)}55%{transform:rotate(-2deg)}100%{transform:none}}@keyframes et-balanca{0%{transform:rotate(-7deg)}28%{transform:rotate(4deg)}56%{transform:rotate(-1.8deg)}80%{transform:rotate(.6deg)}100%{transform:none}}html{background:#286AA6}</style></head><body data-pagina=\"UUID\"><div class=\"lk lk-entra\"><svg class=\"lk-sprite\" aria-hidden=\"true\"><symbol id=\"i-girumo\" viewBox=\"0 0 24 24\"><path d=\"M12 3a9 9 0 1 0 9 9h-9\"/></symbol></svg><main class=\"et\"><div class=\"et-col\"><header class=\"et-marca\"><h1 class=\"et-nome\">Loja Exemplo A</h1></header><footer class=\"et-rodape\"><a class=\"lk-feito\" href=\"https://www.girumo.com.br/?utm_source=link-da-bio&amp;utm_medium=rodape\"><svg class=\"i\" aria-hidden=\"true\"><use href=\"#i-girumo\"/></svg>Feito com Girumo</a></footer></div></main><p id=\"lk-status\" class=\"lk-status\" role=\"status\"></p></div><script nonce=\"N\">(function(){var d=document,s=d.getElementById(\"lk-status\"),t=0,q=0,M={whatsapp:\"Abrindo o WhatsApp…\",grupo:\"Abrindo o grupo…\",link:\"Abrindo…\"};function diz(x){if(!s)return;s.textContent=x;clearTimeout(t);if(x)t=setTimeout(function(){s.textContent=\"\"},3000)}d.addEventListener(\"click\",function(e){var a=e.target&&e.target.closest?e.target.closest(\"[data-link],[data-copiar]\"):null;if(!a)return;var c=a.getAttribute(\"data-copiar\");if(c!==null){var n=navigator.clipboard,f=function(){diz(\"Não foi possível copiar o CNPJ.\")};if(n&&n.writeText)n.writeText(c).then(function(){a.textContent=\"Copiado\";diz(\"CNPJ copiado.\");clearTimeout(q);q=setTimeout(function(){a.textContent=\"Copiar CNPJ\"},2200)},f);else f();return}a.classList.remove(\"lk-toque\");void a.offsetWidth;a.classList.add(\"lk-toque\");setTimeout(function(){a.classList.remove(\"lk-toque\")},1600);var p=d.body.getAttribute(\"data-pagina\");if(p&&navigator.sendBeacon&&(a.tagName!==\"SUMMARY\"||!a.parentNode.open))navigator.sendBeacon(\"/api/p/bio/toque\",JSON.stringify({p:p,l:a.getAttribute(\"data-link\")}));var k=a.getAttribute(\"data-tipo\");if(k&&M.hasOwnProperty(k))diz(M[k])});addEventListener(\"pageshow\",function(){diz(\"\")})})();</script></body></html>"
+ },
+ "GET /e2e-dom-pixel?utm_source=x&fbclid=y celular": {
+  "status": 200,
+  "headers": [
+   "content-security-policy: default-src 'self'; script-src 'self' 'nonce-N' 'strict-dynamic' https://connect.facebook.net/en_US/fbevents.js https://connect.facebook.net/signals/ https://www.googletagmanager.com/gtag/; style-src 'unsafe-inline'; img-src 'self' data: https://www.facebook.com https://www.google.com https://googleads.g.doubleclick.net; connect-src https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.sentry.io; font-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'",
+   "content-type: text/html; charset=utf-8",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "set-cookie: _gj=V; Path=/; Max-Age=34560000; Domain=e2e-dominio-a.test; SameSite=Lax; Secure",
+   "set-cookie: _gjv=V; Path=/; Max-Age=1800; Domain=e2e-dominio-a.test; SameSite=Lax; Secure",
+   "set-cookie: gr_C=120363000000000091%40g.us; Path=/; Max-Age=7776000; HttpOnly; SameSite=Lax",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY",
+   "x-middleware-rewrite: /r/e2e-dom-pixel?utm_source=x&fbclid=y"
+  ],
+  "corpo": "<!doctype html><html lang=\"pt-br\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"robots\" content=\"noindex\"><title>Abrindo o WhatsApp…</title>\n<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#F4F0E7;color:#071923;font-family:system-ui,-apple-system,\"Segoe UI\",sans-serif;padding:24px}\n.card{width:100%;max-width:420px;background:#FFFEFA;border:1px solid rgba(7,25,35,.08);border-radius:20px;padding:28px 24px;box-shadow:0 18px 40px -30px rgba(7,25,35,.35)}\n.loja{font:500 11px/1.4 ui-monospace,Consolas,monospace;letter-spacing:.1em;text-transform:uppercase;color:#52646C}\nh1{font-size:26px;line-height:1.1;letter-spacing:-.02em;margin:10px 0 8px}\np{margin:0;color:#52646C;font-size:15px;line-height:1.5}\n.linha{height:3px;border-radius:3px;background:#E4E0D6;overflow:hidden;margin:18px 0}\n.linha i{display:block;height:100%;width:0;background:#2E66FF;border-radius:3px;animation:enche .6s ease-out forwards}\n@keyframes enche{to{width:100%}}\n.btn{display:flex;align-items:center;justify-content:center;padding:14px 16px;border-radius:14px;background:#25D366;color:#052E16;font-weight:700;font-size:16px;text-decoration:none}\n.dica{margin-top:10px;text-align:center;font-size:12px;color:#52646C}\n.rodape{margin-top:22px;display:flex;justify-content:space-between;font:500 10px/1 ui-monospace,Consolas,monospace;letter-spacing:.08em;text-transform:uppercase;color:#8A979D}\n@media (prefers-reduced-motion:reduce){.linha i{animation:none;width:100%}}</style><script nonce=\"N\">(function(){try{var u=new URL(location.href);if(u.searchParams.has(\"ig\")){u.searchParams.delete(\"ig\");history.replaceState(null,\"\",u)}}catch(e){}})();</script><script nonce=\"N\">!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');\nfbq('init',\"1234567890\");fbq('track','PageView');fbq('track',\"Lead\",{},{eventID:\"UUID\"});</script></head>\n<body><div class=\"card\"><div class=\"loja\">Loja Exemplo</div><h1>Abrindo o WhatsApp…</h1><p>Você vai entrar no grupo <b>Grupo e2e-dom-pixel</b>.</p>\n<div class=\"linha\"><i></i></div><a class=\"btn\" id=\"abrir\" href=\"whatsapp://chat?code=E2ELojaExemplo0010\">Abrir WhatsApp</a><p class=\"dica\">Não abriu? Toque no botão.</p>\n<div class=\"rodape\"><span>girumo</span><span>chat.whatsapp.com</span></div></div>\n<script nonce=\"N\">(function(){var https=\"https://chat.whatsapp.com/E2ELojaExemplo0010\";var deep=\"whatsapp://chat?code=E2ELojaExemplo0010\";\nsetTimeout(function(){if(deep){location.href=deep;setTimeout(function(){if(document.visibilityState===\"visible\")location.replace(https)},1200)}else{location.replace(https)}},600)})();</script><noscript><meta http-equiv=\"refresh\" content=\"0;url=https://chat.whatsapp.com/E2ELojaExemplo0010\"></noscript></body></html>"
+ },
+ "GET /e2e-dom-pixel computador": {
+  "status": 200,
+  "headers": [
+   "content-security-policy: default-src 'self'; script-src 'self' 'nonce-N' 'strict-dynamic' https://connect.facebook.net/en_US/fbevents.js https://connect.facebook.net/signals/ https://www.googletagmanager.com/gtag/; style-src 'unsafe-inline'; img-src 'self' data: https://www.facebook.com https://www.google.com https://googleads.g.doubleclick.net; connect-src https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.sentry.io; font-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'",
+   "content-type: text/html; charset=utf-8",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "set-cookie: _gj=V; Path=/; Max-Age=34560000; Domain=e2e-dominio-a.test; SameSite=Lax; Secure",
+   "set-cookie: _gjv=V; Path=/; Max-Age=1800; Domain=e2e-dominio-a.test; SameSite=Lax; Secure",
+   "set-cookie: gr_C=120363000000000091%40g.us; Path=/; Max-Age=7776000; HttpOnly; SameSite=Lax",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY",
+   "x-middleware-rewrite: /r/e2e-dom-pixel"
+  ],
+  "corpo": "<!doctype html><html lang=\"pt-br\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"robots\" content=\"noindex\"><title>Abrindo o WhatsApp…</title>\n<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#F4F0E7;color:#071923;font-family:system-ui,-apple-system,\"Segoe UI\",sans-serif;padding:24px}\n.card{width:100%;max-width:420px;background:#FFFEFA;border:1px solid rgba(7,25,35,.08);border-radius:20px;padding:28px 24px;box-shadow:0 18px 40px -30px rgba(7,25,35,.35)}\n.loja{font:500 11px/1.4 ui-monospace,Consolas,monospace;letter-spacing:.1em;text-transform:uppercase;color:#52646C}\nh1{font-size:26px;line-height:1.1;letter-spacing:-.02em;margin:10px 0 8px}\np{margin:0;color:#52646C;font-size:15px;line-height:1.5}\n.linha{height:3px;border-radius:3px;background:#E4E0D6;overflow:hidden;margin:18px 0}\n.linha i{display:block;height:100%;width:0;background:#2E66FF;border-radius:3px;animation:enche .6s ease-out forwards}\n@keyframes enche{to{width:100%}}\n.btn{display:flex;align-items:center;justify-content:center;padding:14px 16px;border-radius:14px;background:#25D366;color:#052E16;font-weight:700;font-size:16px;text-decoration:none}\n.dica{margin-top:10px;text-align:center;font-size:12px;color:#52646C}\n.rodape{margin-top:22px;display:flex;justify-content:space-between;font:500 10px/1 ui-monospace,Consolas,monospace;letter-spacing:.08em;text-transform:uppercase;color:#8A979D}\n@media (prefers-reduced-motion:reduce){.linha i{animation:none;width:100%}}</style><script nonce=\"N\">(function(){try{var u=new URL(location.href);if(u.searchParams.has(\"ig\")){u.searchParams.delete(\"ig\");history.replaceState(null,\"\",u)}}catch(e){}})();</script><script nonce=\"N\">!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');\nfbq('init',\"1234567890\");fbq('track','PageView');fbq('track',\"Lead\",{},{eventID:\"UUID\"});</script></head>\n<body><div class=\"card\"><div class=\"loja\">Loja Exemplo</div><h1>Abrindo o WhatsApp…</h1><p>Você vai entrar no grupo <b>Grupo e2e-dom-pixel</b>.</p>\n<div class=\"linha\"><i></i></div><a class=\"btn\" id=\"abrir\" href=\"https://chat.whatsapp.com/E2ELojaExemplo0010\">Abrir WhatsApp</a><p class=\"dica\">Não abriu? Toque no botão.</p>\n<div class=\"rodape\"><span>girumo</span><span>chat.whatsapp.com</span></div></div>\n<script nonce=\"N\">(function(){var https=\"https://chat.whatsapp.com/E2ELojaExemplo0010\";var deep=null;\nsetTimeout(function(){if(deep){location.href=deep;setTimeout(function(){if(document.visibilityState===\"visible\")location.replace(https)},1200)}else{location.replace(https)}},600)})();</script><noscript><meta http-equiv=\"refresh\" content=\"0;url=https://chat.whatsapp.com/E2ELojaExemplo0010\"></noscript></body></html>"
+ },
+ "GET /e2e-dom-pixel robô": {
+  "status": 200,
+  "headers": [
+   "content-security-policy: default-src 'self'; script-src 'self' 'nonce-N' 'strict-dynamic' https://connect.facebook.net/en_US/fbevents.js https://connect.facebook.net/signals/ https://www.googletagmanager.com/gtag/; style-src 'unsafe-inline'; img-src 'self' data: https://www.facebook.com https://www.google.com https://googleads.g.doubleclick.net; connect-src https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.sentry.io; font-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'",
+   "content-type: text/html; charset=utf-8",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY",
+   "x-middleware-rewrite: /r/e2e-dom-pixel"
+  ],
+  "corpo": "<!doctype html><html lang=\"pt-br\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"robots\" content=\"noindex\"><title>Abrindo o WhatsApp…</title>\n<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#F4F0E7;color:#071923;font-family:system-ui,-apple-system,\"Segoe UI\",sans-serif;padding:24px}\n.card{width:100%;max-width:420px;background:#FFFEFA;border:1px solid rgba(7,25,35,.08);border-radius:20px;padding:28px 24px;box-shadow:0 18px 40px -30px rgba(7,25,35,.35)}\n.loja{font:500 11px/1.4 ui-monospace,Consolas,monospace;letter-spacing:.1em;text-transform:uppercase;color:#52646C}\nh1{font-size:26px;line-height:1.1;letter-spacing:-.02em;margin:10px 0 8px}\np{margin:0;color:#52646C;font-size:15px;line-height:1.5}\n.linha{height:3px;border-radius:3px;background:#E4E0D6;overflow:hidden;margin:18px 0}\n.linha i{display:block;height:100%;width:0;background:#2E66FF;border-radius:3px;animation:enche .6s ease-out forwards}\n@keyframes enche{to{width:100%}}\n.btn{display:flex;align-items:center;justify-content:center;padding:14px 16px;border-radius:14px;background:#25D366;color:#052E16;font-weight:700;font-size:16px;text-decoration:none}\n.dica{margin-top:10px;text-align:center;font-size:12px;color:#52646C}\n.rodape{margin-top:22px;display:flex;justify-content:space-between;font:500 10px/1 ui-monospace,Consolas,monospace;letter-spacing:.08em;text-transform:uppercase;color:#8A979D}\n@media (prefers-reduced-motion:reduce){.linha i{animation:none;width:100%}}</style><script nonce=\"N\">(function(){try{var u=new URL(location.href);if(u.searchParams.has(\"ig\")){u.searchParams.delete(\"ig\");history.replaceState(null,\"\",u)}}catch(e){}})();</script><script nonce=\"N\">!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');\nfbq('init',\"1234567890\");fbq('track','PageView');fbq('track',\"Lead\",{},{eventID:\"UUID\"});</script></head>\n<body><div class=\"card\"><div class=\"loja\">Loja Exemplo</div><h1>Abrindo o WhatsApp…</h1><p>Você vai entrar no grupo <b>Grupo e2e-dom-pixel</b>.</p>\n<div class=\"linha\"><i></i></div><a class=\"btn\" id=\"abrir\" href=\"https://chat.whatsapp.com/E2ELojaExemplo0010\">Abrir WhatsApp</a><p class=\"dica\">Não abriu? Toque no botão.</p>\n<div class=\"rodape\"><span>girumo</span><span>chat.whatsapp.com</span></div></div>\n<script nonce=\"N\">(function(){var https=\"https://chat.whatsapp.com/E2ELojaExemplo0010\";var deep=null;\nsetTimeout(function(){if(deep){location.href=deep;setTimeout(function(){if(document.visibilityState===\"visible\")location.replace(https)},1200)}else{location.replace(https)}},600)})();</script><noscript><meta http-equiv=\"refresh\" content=\"0;url=https://chat.whatsapp.com/E2ELojaExemplo0010\"></noscript></body></html>"
+ },
+ "HEAD /e2e-dom-pixel robô": {
+  "status": 200,
+  "headers": [
+   "content-security-policy: default-src 'self'; script-src 'self' 'nonce-N' 'strict-dynamic' https://connect.facebook.net/en_US/fbevents.js https://connect.facebook.net/signals/ https://www.googletagmanager.com/gtag/; style-src 'unsafe-inline'; img-src 'self' data: https://www.facebook.com https://www.google.com https://googleads.g.doubleclick.net; connect-src https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.sentry.io; font-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'",
+   "content-type: text/html; charset=utf-8",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY",
+   "x-middleware-rewrite: /r/e2e-dom-pixel"
+  ],
+  "corpo": ""
+ },
+ "POST /e2e-dom-pixel robô": {
+  "status": 405,
+  "headers": [
+   "content-security-policy: default-src 'self'; script-src 'self' 'nonce-N' 'strict-dynamic' https://connect.facebook.net/en_US/fbevents.js https://connect.facebook.net/signals/ https://www.googletagmanager.com/gtag/; style-src 'unsafe-inline'; img-src 'self' data: https://www.facebook.com https://www.google.com https://googleads.g.doubleclick.net; connect-src https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.sentry.io; font-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY",
+   "x-middleware-rewrite: /r/e2e-dom-pixel"
+  ],
+  "corpo": ""
+ },
+ "OPTIONS /e2e-dom-pixel robô": {
+  "status": 204,
+  "headers": [
+   "allow: GET, HEAD, OPTIONS",
+   "content-security-policy: default-src 'self'; script-src 'self' 'nonce-N' 'strict-dynamic' https://connect.facebook.net/en_US/fbevents.js https://connect.facebook.net/signals/ https://www.googletagmanager.com/gtag/; style-src 'unsafe-inline'; img-src 'self' data: https://www.facebook.com https://www.google.com https://googleads.g.doubleclick.net; connect-src https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.sentry.io; font-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY",
+   "x-middleware-rewrite: /r/e2e-dom-pixel"
+  ],
+  "corpo": ""
+ },
+ "GET /e2e-dom-vip celular": {
+  "status": 200,
+  "headers": [
+   "content-security-policy: default-src 'self'; script-src 'self' 'nonce-N' 'strict-dynamic' https://connect.facebook.net/en_US/fbevents.js https://connect.facebook.net/signals/ https://www.googletagmanager.com/gtag/; style-src 'unsafe-inline'; img-src 'self' data: https://www.facebook.com https://www.google.com https://googleads.g.doubleclick.net; connect-src https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.sentry.io; font-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'",
+   "content-type: text/html; charset=utf-8",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "set-cookie: _gj=V; Path=/; Max-Age=34560000; Domain=e2e-dominio-a.test; SameSite=Lax; Secure",
+   "set-cookie: _gjv=V; Path=/; Max-Age=1800; Domain=e2e-dominio-a.test; SameSite=Lax; Secure",
+   "set-cookie: gr_C=120363000000000092%40g.us; Path=/; Max-Age=7776000; HttpOnly; SameSite=Lax",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY",
+   "x-middleware-rewrite: /r/e2e-dom-vip"
+  ],
+  "corpo": "<!doctype html><html lang=\"pt-br\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"robots\" content=\"noindex\"><title>Abrindo o WhatsApp…</title>\n<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#F4F0E7;color:#071923;font-family:system-ui,-apple-system,\"Segoe UI\",sans-serif;padding:24px}\n.card{width:100%;max-width:420px;background:#FFFEFA;border:1px solid rgba(7,25,35,.08);border-radius:20px;padding:28px 24px;box-shadow:0 18px 40px -30px rgba(7,25,35,.35)}\n.loja{font:500 11px/1.4 ui-monospace,Consolas,monospace;letter-spacing:.1em;text-transform:uppercase;color:#52646C}\nh1{font-size:26px;line-height:1.1;letter-spacing:-.02em;margin:10px 0 8px}\np{margin:0;color:#52646C;font-size:15px;line-height:1.5}\n.linha{height:3px;border-radius:3px;background:#E4E0D6;overflow:hidden;margin:18px 0}\n.linha i{display:block;height:100%;width:0;background:#2E66FF;border-radius:3px;animation:enche .6s ease-out forwards}\n@keyframes enche{to{width:100%}}\n.btn{display:flex;align-items:center;justify-content:center;padding:14px 16px;border-radius:14px;background:#25D366;color:#052E16;font-weight:700;font-size:16px;text-decoration:none}\n.dica{margin-top:10px;text-align:center;font-size:12px;color:#52646C}\n.rodape{margin-top:22px;display:flex;justify-content:space-between;font:500 10px/1 ui-monospace,Consolas,monospace;letter-spacing:.08em;text-transform:uppercase;color:#8A979D}\n@media (prefers-reduced-motion:reduce){.linha i{animation:none;width:100%}}</style><script nonce=\"N\">(function(){try{var u=new URL(location.href);if(u.searchParams.has(\"ig\")){u.searchParams.delete(\"ig\");history.replaceState(null,\"\",u)}}catch(e){}})();</script></head>\n<body><div class=\"card\"><div class=\"loja\">Loja Exemplo</div><h1>Abrindo o WhatsApp…</h1><p>Você vai entrar no grupo <b>Grupo e2e-dom-vip</b>.</p>\n<div class=\"linha\"><i></i></div><a class=\"btn\" id=\"abrir\" href=\"whatsapp://chat?code=E2ELojaExemplo0010\">Abrir WhatsApp</a><p class=\"dica\">Não abriu? Toque no botão.</p>\n<div class=\"rodape\"><span>girumo</span><span>chat.whatsapp.com</span></div></div>\n<script nonce=\"N\">(function(){var https=\"https://chat.whatsapp.com/E2ELojaExemplo0010\";var deep=\"whatsapp://chat?code=E2ELojaExemplo0010\";\nsetTimeout(function(){if(deep){location.href=deep;setTimeout(function(){if(document.visibilityState===\"visible\")location.replace(https)},1200)}else{location.replace(https)}},600)})();</script><noscript><meta http-equiv=\"refresh\" content=\"0;url=https://chat.whatsapp.com/E2ELojaExemplo0010\"></noscript></body></html>"
+ },
+ "GET /e2e-dom-vip robô": {
+  "status": 302,
+  "headers": [
+   "content-security-policy: default-src 'self'; script-src 'self' 'nonce-N' 'strict-dynamic' https://connect.facebook.net/en_US/fbevents.js https://connect.facebook.net/signals/ https://www.googletagmanager.com/gtag/; style-src 'unsafe-inline'; img-src 'self' data: https://www.facebook.com https://www.google.com https://googleads.g.doubleclick.net; connect-src https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.sentry.io; font-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'",
+   "location: https://chat.whatsapp.com/E2ELojaExemplo0010",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY",
+   "x-middleware-rewrite: /r/e2e-dom-vip"
+  ],
+  "corpo": ""
+ },
+ "GET /e2e-dom-direto celular": {
+  "status": 302,
+  "headers": [
+   "content-security-policy: default-src 'self'; script-src 'self' 'nonce-N' 'strict-dynamic' https://connect.facebook.net/en_US/fbevents.js https://connect.facebook.net/signals/ https://www.googletagmanager.com/gtag/; style-src 'unsafe-inline'; img-src 'self' data: https://www.facebook.com https://www.google.com https://googleads.g.doubleclick.net; connect-src https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.sentry.io; font-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'",
+   "location: https://chat.whatsapp.com/E2ELojaExemplo0009",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "set-cookie: _gj=V; Path=/; Max-Age=34560000; Domain=e2e-dominio-a.test; SameSite=Lax; Secure",
+   "set-cookie: _gjv=V; Path=/; Max-Age=1800; Domain=e2e-dominio-a.test; SameSite=Lax; Secure",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY",
+   "x-middleware-rewrite: /r/e2e-dom-direto"
+  ],
+  "corpo": ""
+ },
+ "GET /e2e-dom-direto robô": {
+  "status": 302,
+  "headers": [
+   "content-security-policy: default-src 'self'; script-src 'self' 'nonce-N' 'strict-dynamic' https://connect.facebook.net/en_US/fbevents.js https://connect.facebook.net/signals/ https://www.googletagmanager.com/gtag/; style-src 'unsafe-inline'; img-src 'self' data: https://www.facebook.com https://www.google.com https://googleads.g.doubleclick.net; connect-src https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.sentry.io; font-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'",
+   "location: https://chat.whatsapp.com/E2ELojaExemplo0009",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY",
+   "x-middleware-rewrite: /r/e2e-dom-direto"
+  ],
+  "corpo": ""
+ },
+ "GET /e2e-dom-dobrado robô": {
+  "status": 302,
+  "headers": [
+   "content-security-policy: default-src 'self'; script-src 'self' 'nonce-N' 'strict-dynamic' https://connect.facebook.net/en_US/fbevents.js https://connect.facebook.net/signals/ https://www.googletagmanager.com/gtag/; style-src 'unsafe-inline'; img-src 'self' data: https://www.facebook.com https://www.google.com https://googleads.g.doubleclick.net; connect-src https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.sentry.io; font-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'",
+   "location: https://chat.whatsapp.com/E2ELojaExemplo0009",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY",
+   "x-middleware-rewrite: /r/e2e-dom-dobrado"
+  ],
+  "corpo": ""
+ },
+ "GET /e2e-dom-direto celular com cookie": {
+  "status": 302,
+  "headers": [
+   "content-security-policy: default-src 'self'; script-src 'self' 'nonce-N' 'strict-dynamic' https://connect.facebook.net/en_US/fbevents.js https://connect.facebook.net/signals/ https://www.googletagmanager.com/gtag/; style-src 'unsafe-inline'; img-src 'self' data: https://www.facebook.com https://www.google.com https://googleads.g.doubleclick.net; connect-src https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.sentry.io; font-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'",
+   "location: https://chat.whatsapp.com/E2ELojaExemplo0009",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "set-cookie: _gj=V; Path=/; Max-Age=34560000; Domain=e2e-dominio-a.test; SameSite=Lax; Secure",
+   "set-cookie: _gjv=V; Path=/; Max-Age=1800; Domain=e2e-dominio-a.test; SameSite=Lax; Secure",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY",
+   "x-middleware-rewrite: /r/e2e-dom-direto"
+  ],
+  "corpo": ""
+ },
+ "GET /r/e2e-dom-pixel celular": {
+  "status": 200,
+  "headers": [
+   "content-security-policy: default-src 'self'; script-src 'self' 'nonce-N' 'strict-dynamic' https://connect.facebook.net/en_US/fbevents.js https://connect.facebook.net/signals/ https://www.googletagmanager.com/gtag/; style-src 'unsafe-inline'; img-src 'self' data: https://www.facebook.com https://www.google.com https://googleads.g.doubleclick.net; connect-src https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.sentry.io; font-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'",
+   "content-type: text/html; charset=utf-8",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "set-cookie: _gj=V; Path=/; Max-Age=34560000; Domain=e2e-dominio-a.test; SameSite=Lax; Secure",
+   "set-cookie: _gjv=V; Path=/; Max-Age=1800; Domain=e2e-dominio-a.test; SameSite=Lax; Secure",
+   "set-cookie: gr_C=120363000000000091%40g.us; Path=/; Max-Age=7776000; HttpOnly; SameSite=Lax",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY"
+  ],
+  "corpo": "<!doctype html><html lang=\"pt-br\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"robots\" content=\"noindex\"><title>Abrindo o WhatsApp…</title>\n<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#F4F0E7;color:#071923;font-family:system-ui,-apple-system,\"Segoe UI\",sans-serif;padding:24px}\n.card{width:100%;max-width:420px;background:#FFFEFA;border:1px solid rgba(7,25,35,.08);border-radius:20px;padding:28px 24px;box-shadow:0 18px 40px -30px rgba(7,25,35,.35)}\n.loja{font:500 11px/1.4 ui-monospace,Consolas,monospace;letter-spacing:.1em;text-transform:uppercase;color:#52646C}\nh1{font-size:26px;line-height:1.1;letter-spacing:-.02em;margin:10px 0 8px}\np{margin:0;color:#52646C;font-size:15px;line-height:1.5}\n.linha{height:3px;border-radius:3px;background:#E4E0D6;overflow:hidden;margin:18px 0}\n.linha i{display:block;height:100%;width:0;background:#2E66FF;border-radius:3px;animation:enche .6s ease-out forwards}\n@keyframes enche{to{width:100%}}\n.btn{display:flex;align-items:center;justify-content:center;padding:14px 16px;border-radius:14px;background:#25D366;color:#052E16;font-weight:700;font-size:16px;text-decoration:none}\n.dica{margin-top:10px;text-align:center;font-size:12px;color:#52646C}\n.rodape{margin-top:22px;display:flex;justify-content:space-between;font:500 10px/1 ui-monospace,Consolas,monospace;letter-spacing:.08em;text-transform:uppercase;color:#8A979D}\n@media (prefers-reduced-motion:reduce){.linha i{animation:none;width:100%}}</style><script nonce=\"N\">(function(){try{var u=new URL(location.href);if(u.searchParams.has(\"ig\")){u.searchParams.delete(\"ig\");history.replaceState(null,\"\",u)}}catch(e){}})();</script><script nonce=\"N\">!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');\nfbq('init',\"1234567890\");fbq('track','PageView');fbq('track',\"Lead\",{},{eventID:\"UUID\"});</script></head>\n<body><div class=\"card\"><div class=\"loja\">Loja Exemplo</div><h1>Abrindo o WhatsApp…</h1><p>Você vai entrar no grupo <b>Grupo e2e-dom-pixel</b>.</p>\n<div class=\"linha\"><i></i></div><a class=\"btn\" id=\"abrir\" href=\"whatsapp://chat?code=E2ELojaExemplo0010\">Abrir WhatsApp</a><p class=\"dica\">Não abriu? Toque no botão.</p>\n<div class=\"rodape\"><span>girumo</span><span>chat.whatsapp.com</span></div></div>\n<script nonce=\"N\">(function(){var https=\"https://chat.whatsapp.com/E2ELojaExemplo0010\";var deep=\"whatsapp://chat?code=E2ELojaExemplo0010\";\nsetTimeout(function(){if(deep){location.href=deep;setTimeout(function(){if(document.visibilityState===\"visible\")location.replace(https)},1200)}else{location.replace(https)}},600)})();</script><noscript><meta http-equiv=\"refresh\" content=\"0;url=https://chat.whatsapp.com/E2ELojaExemplo0010\"></noscript></body></html>"
+ },
+ "GET /r/e2e-dom-direto celular": {
+  "status": 302,
+  "headers": [
+   "content-security-policy: default-src 'self'; script-src 'self' 'nonce-N' 'strict-dynamic' https://connect.facebook.net/en_US/fbevents.js https://connect.facebook.net/signals/ https://www.googletagmanager.com/gtag/; style-src 'unsafe-inline'; img-src 'self' data: https://www.facebook.com https://www.google.com https://googleads.g.doubleclick.net; connect-src https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.sentry.io; font-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'",
+   "location: https://chat.whatsapp.com/E2ELojaExemplo0009",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "set-cookie: _gj=V; Path=/; Max-Age=34560000; Domain=e2e-dominio-a.test; SameSite=Lax; Secure",
+   "set-cookie: _gjv=V; Path=/; Max-Age=1800; Domain=e2e-dominio-a.test; SameSite=Lax; Secure",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY"
+  ],
+  "corpo": ""
+ },
+ "GET /c/e2e-dom-direto celular": {
+  "status": 302,
+  "headers": [
+   "content-security-policy: default-src 'self'; script-src 'self' 'nonce-N' 'strict-dynamic' https://connect.facebook.net/en_US/fbevents.js https://connect.facebook.net/signals/ https://www.googletagmanager.com/gtag/; style-src 'unsafe-inline'; img-src 'self' data: https://www.facebook.com https://www.google.com https://googleads.g.doubleclick.net; connect-src https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.sentry.io; font-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'",
+   "location: https://chat.whatsapp.com/E2ELojaExemplo0009",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "set-cookie: _gj=V; Path=/; Max-Age=34560000; Domain=e2e-dominio-a.test; SameSite=Lax; Secure",
+   "set-cookie: _gjv=V; Path=/; Max-Age=1800; Domain=e2e-dominio-a.test; SameSite=Lax; Secure",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY"
+  ],
+  "corpo": ""
+ },
+ "GET /r/nao-existe robô": {
+  "status": 404,
+  "headers": [
+   "content-security-policy: default-src 'self'; script-src 'self' 'nonce-N' 'strict-dynamic' https://connect.facebook.net/en_US/fbevents.js https://connect.facebook.net/signals/ https://www.googletagmanager.com/gtag/; style-src 'unsafe-inline'; img-src 'self' data: https://www.facebook.com https://www.google.com https://googleads.g.doubleclick.net; connect-src https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.sentry.io; font-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'",
+   "content-type: text/html; charset=utf-8",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY"
+  ],
+  "corpo": "<!doctype html><html lang=\"pt-br\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"robots\" content=\"noindex\"><title>Link não encontrado</title>\n<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#F4F0E7;color:#071923;font-family:system-ui,-apple-system,\"Segoe UI\",sans-serif;padding:24px}\n.card{width:100%;max-width:420px;background:#FFFEFA;border:1px solid rgba(7,25,35,.08);border-radius:20px;padding:28px 24px;box-shadow:0 18px 40px -30px rgba(7,25,35,.35)}\n.loja{font:500 11px/1.4 ui-monospace,Consolas,monospace;letter-spacing:.1em;text-transform:uppercase;color:#52646C}\nh1{font-size:26px;line-height:1.1;letter-spacing:-.02em;margin:10px 0 8px}\np{margin:0;color:#52646C;font-size:15px;line-height:1.5}\n.linha{height:3px;border-radius:3px;background:#E4E0D6;overflow:hidden;margin:18px 0}\n.linha i{display:block;height:100%;width:0;background:#2E66FF;border-radius:3px;animation:enche .6s ease-out forwards}\n@keyframes enche{to{width:100%}}\n.btn{display:flex;align-items:center;justify-content:center;padding:14px 16px;border-radius:14px;background:#25D366;color:#052E16;font-weight:700;font-size:16px;text-decoration:none}\n.dica{margin-top:10px;text-align:center;font-size:12px;color:#52646C}\n.rodape{margin-top:22px;display:flex;justify-content:space-between;font:500 10px/1 ui-monospace,Consolas,monospace;letter-spacing:.08em;text-transform:uppercase;color:#8A979D}\n@media (prefers-reduced-motion:reduce){.linha i{animation:none;width:100%}}</style></head>\n<body><div class=\"card\"><h1>Link não encontrado</h1><p>Este link não existe ou foi desativado.</p>\n<div class=\"rodape\"><span>girumo</span><span></span></div></div></body></html>"
+ },
+ "GET /r/com.ponto robô": {
+  "status": 404,
+  "headers": [
+   "content-security-policy: default-src 'self'; script-src 'self' 'nonce-N' 'strict-dynamic' https://connect.facebook.net/en_US/fbevents.js https://connect.facebook.net/signals/ https://www.googletagmanager.com/gtag/; style-src 'unsafe-inline'; img-src 'self' data: https://www.facebook.com https://www.google.com https://googleads.g.doubleclick.net; connect-src https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.sentry.io; font-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'",
+   "content-type: text/html; charset=utf-8",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY"
+  ],
+  "corpo": "<!doctype html><html lang=\"pt-br\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"robots\" content=\"noindex\"><title>Link não encontrado</title>\n<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#F4F0E7;color:#071923;font-family:system-ui,-apple-system,\"Segoe UI\",sans-serif;padding:24px}\n.card{width:100%;max-width:420px;background:#FFFEFA;border:1px solid rgba(7,25,35,.08);border-radius:20px;padding:28px 24px;box-shadow:0 18px 40px -30px rgba(7,25,35,.35)}\n.loja{font:500 11px/1.4 ui-monospace,Consolas,monospace;letter-spacing:.1em;text-transform:uppercase;color:#52646C}\nh1{font-size:26px;line-height:1.1;letter-spacing:-.02em;margin:10px 0 8px}\np{margin:0;color:#52646C;font-size:15px;line-height:1.5}\n.linha{height:3px;border-radius:3px;background:#E4E0D6;overflow:hidden;margin:18px 0}\n.linha i{display:block;height:100%;width:0;background:#2E66FF;border-radius:3px;animation:enche .6s ease-out forwards}\n@keyframes enche{to{width:100%}}\n.btn{display:flex;align-items:center;justify-content:center;padding:14px 16px;border-radius:14px;background:#25D366;color:#052E16;font-weight:700;font-size:16px;text-decoration:none}\n.dica{margin-top:10px;text-align:center;font-size:12px;color:#52646C}\n.rodape{margin-top:22px;display:flex;justify-content:space-between;font:500 10px/1 ui-monospace,Consolas,monospace;letter-spacing:.08em;text-transform:uppercase;color:#8A979D}\n@media (prefers-reduced-motion:reduce){.linha i{animation:none;width:100%}}</style></head>\n<body><div class=\"card\"><h1>Link não encontrado</h1><p>Este link não existe ou foi desativado.</p>\n<div class=\"rodape\"><span>girumo</span><span></span></div></div></body></html>"
+ },
+ "GET /e2e-dom-da-b celular": {
+  "status": 404,
+  "headers": [
+   "content-security-policy: default-src 'self'; script-src 'self' 'nonce-N' 'strict-dynamic' https://connect.facebook.net/en_US/fbevents.js https://connect.facebook.net/signals/ https://www.googletagmanager.com/gtag/; style-src 'unsafe-inline'; img-src 'self' data: https://www.facebook.com https://www.google.com https://googleads.g.doubleclick.net; connect-src https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.sentry.io; font-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'",
+   "content-type: text/html; charset=utf-8",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY",
+   "x-middleware-rewrite: /r/e2e-dom-da-b"
+  ],
+  "corpo": "<!doctype html><html lang=\"pt-br\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"robots\" content=\"noindex\"><title>Link não encontrado</title>\n<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#F4F0E7;color:#071923;font-family:system-ui,-apple-system,\"Segoe UI\",sans-serif;padding:24px}\n.card{width:100%;max-width:420px;background:#FFFEFA;border:1px solid rgba(7,25,35,.08);border-radius:20px;padding:28px 24px;box-shadow:0 18px 40px -30px rgba(7,25,35,.35)}\n.loja{font:500 11px/1.4 ui-monospace,Consolas,monospace;letter-spacing:.1em;text-transform:uppercase;color:#52646C}\nh1{font-size:26px;line-height:1.1;letter-spacing:-.02em;margin:10px 0 8px}\np{margin:0;color:#52646C;font-size:15px;line-height:1.5}\n.linha{height:3px;border-radius:3px;background:#E4E0D6;overflow:hidden;margin:18px 0}\n.linha i{display:block;height:100%;width:0;background:#2E66FF;border-radius:3px;animation:enche .6s ease-out forwards}\n@keyframes enche{to{width:100%}}\n.btn{display:flex;align-items:center;justify-content:center;padding:14px 16px;border-radius:14px;background:#25D366;color:#052E16;font-weight:700;font-size:16px;text-decoration:none}\n.dica{margin-top:10px;text-align:center;font-size:12px;color:#52646C}\n.rodape{margin-top:22px;display:flex;justify-content:space-between;font:500 10px/1 ui-monospace,Consolas,monospace;letter-spacing:.08em;text-transform:uppercase;color:#8A979D}\n@media (prefers-reduced-motion:reduce){.linha i{animation:none;width:100%}}</style></head>\n<body><div class=\"card\"><h1>Link não encontrado</h1><p>Este link não existe ou foi desativado.</p>\n<div class=\"rodape\"><span>girumo</span><span></span></div></div></body></html>"
+ },
+ "GET /r/e2e-dom-da-b robô": {
+  "status": 404,
+  "headers": [
+   "content-security-policy: default-src 'self'; script-src 'self' 'nonce-N' 'strict-dynamic' https://connect.facebook.net/en_US/fbevents.js https://connect.facebook.net/signals/ https://www.googletagmanager.com/gtag/; style-src 'unsafe-inline'; img-src 'self' data: https://www.facebook.com https://www.google.com https://googleads.g.doubleclick.net; connect-src https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.sentry.io; font-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'",
+   "content-type: text/html; charset=utf-8",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY"
+  ],
+  "corpo": "<!doctype html><html lang=\"pt-br\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"robots\" content=\"noindex\"><title>Link não encontrado</title>\n<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#F4F0E7;color:#071923;font-family:system-ui,-apple-system,\"Segoe UI\",sans-serif;padding:24px}\n.card{width:100%;max-width:420px;background:#FFFEFA;border:1px solid rgba(7,25,35,.08);border-radius:20px;padding:28px 24px;box-shadow:0 18px 40px -30px rgba(7,25,35,.35)}\n.loja{font:500 11px/1.4 ui-monospace,Consolas,monospace;letter-spacing:.1em;text-transform:uppercase;color:#52646C}\nh1{font-size:26px;line-height:1.1;letter-spacing:-.02em;margin:10px 0 8px}\np{margin:0;color:#52646C;font-size:15px;line-height:1.5}\n.linha{height:3px;border-radius:3px;background:#E4E0D6;overflow:hidden;margin:18px 0}\n.linha i{display:block;height:100%;width:0;background:#2E66FF;border-radius:3px;animation:enche .6s ease-out forwards}\n@keyframes enche{to{width:100%}}\n.btn{display:flex;align-items:center;justify-content:center;padding:14px 16px;border-radius:14px;background:#25D366;color:#052E16;font-weight:700;font-size:16px;text-decoration:none}\n.dica{margin-top:10px;text-align:center;font-size:12px;color:#52646C}\n.rodape{margin-top:22px;display:flex;justify-content:space-between;font:500 10px/1 ui-monospace,Consolas,monospace;letter-spacing:.08em;text-transform:uppercase;color:#8A979D}\n@media (prefers-reduced-motion:reduce){.linha i{animation:none;width:100%}}</style></head>\n<body><div class=\"card\"><h1>Link não encontrado</h1><p>Este link não existe ou foi desativado.</p>\n<div class=\"rodape\"><span>girumo</span><span></span></div></div></body></html>"
+ },
+ "GET /p/nao-existe robô": {
+  "status": 404,
+  "headers": [
+   "cache-control: private, no-cache, no-store, max-age=0, must-revalidate",
+   "content-security-policy: default-src 'self'; script-src 'self' 'nonce-N' 'strict-dynamic' https://connect.facebook.net/en_US/fbevents.js https://connect.facebook.net/signals/ https://www.googletagmanager.com/gtag/; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self'; connect-src 'self' https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.sentry.io; frame-src https://www.youtube-nocookie.com https://player.vimeo.com; object-src 'none'; base-uri 'self'; form-action 'self'",
+   "content-type: text/html; charset=utf-8",
+   "link: (do build)",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY",
+   "x-powered-by: Next.js"
+  ],
+  "corpo": "(do build) <title>Girumo — Mais grupos lotados. Menos trabalho. Mais vendas.</title>"
+ },
+ "GET /p/girumo-qa-wholesale robô": {
+  "status": 404,
+  "headers": [
+   "cache-control: private, no-cache, no-store, max-age=0, must-revalidate",
+   "content-security-policy: default-src 'self'; script-src 'self' 'nonce-N' 'strict-dynamic' https://connect.facebook.net/en_US/fbevents.js https://connect.facebook.net/signals/ https://www.googletagmanager.com/gtag/; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self'; connect-src 'self' https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.sentry.io; frame-src https://www.youtube-nocookie.com https://player.vimeo.com; object-src 'none'; base-uri 'self'; form-action 'self'",
+   "content-type: text/html; charset=utf-8",
+   "link: (do build)",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY",
+   "x-powered-by: Next.js"
+  ],
+  "corpo": "(do build) <title>Girumo — Mais grupos lotados. Menos trabalho. Mais vendas.</title>"
+ },
+ "GET /p/e2e-dom-lp robô": {
+  "status": 200,
+  "headers": [
+   "cache-control: private, no-cache, no-store, max-age=0, must-revalidate",
+   "content-security-policy: default-src 'self'; script-src 'self' 'nonce-N' 'strict-dynamic' https://connect.facebook.net/en_US/fbevents.js https://connect.facebook.net/signals/ https://www.googletagmanager.com/gtag/; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self'; connect-src 'self' https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.sentry.io; frame-src https://www.youtube-nocookie.com https://player.vimeo.com; object-src 'none'; base-uri 'self'; form-action 'self'",
+   "content-type: text/html; charset=utf-8",
+   "link: (do build)",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY",
+   "x-powered-by: Next.js"
+  ],
+  "corpo": "(do build) <title>Grade do dia · Loja Exemplo A | Girumo</title>"
+ },
+ "GET /s robô": {
+  "status": 404,
+  "headers": [
+   "content-security-policy: default-src 'self'; script-src 'self' 'nonce-N' 'strict-dynamic' https://connect.facebook.net/en_US/fbevents.js https://connect.facebook.net/signals/ https://www.googletagmanager.com/gtag/; style-src 'unsafe-inline'; img-src 'self' data: https://www.facebook.com https://www.google.com https://googleads.g.doubleclick.net; connect-src https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.sentry.io; font-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'",
+   "content-type: text/html; charset=utf-8",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY",
+   "x-middleware-rewrite: /r/s"
+  ],
+  "corpo": "<!doctype html><html lang=\"pt-br\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"robots\" content=\"noindex\"><title>Link não encontrado</title>\n<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#F4F0E7;color:#071923;font-family:system-ui,-apple-system,\"Segoe UI\",sans-serif;padding:24px}\n.card{width:100%;max-width:420px;background:#FFFEFA;border:1px solid rgba(7,25,35,.08);border-radius:20px;padding:28px 24px;box-shadow:0 18px 40px -30px rgba(7,25,35,.35)}\n.loja{font:500 11px/1.4 ui-monospace,Consolas,monospace;letter-spacing:.1em;text-transform:uppercase;color:#52646C}\nh1{font-size:26px;line-height:1.1;letter-spacing:-.02em;margin:10px 0 8px}\np{margin:0;color:#52646C;font-size:15px;line-height:1.5}\n.linha{height:3px;border-radius:3px;background:#E4E0D6;overflow:hidden;margin:18px 0}\n.linha i{display:block;height:100%;width:0;background:#2E66FF;border-radius:3px;animation:enche .6s ease-out forwards}\n@keyframes enche{to{width:100%}}\n.btn{display:flex;align-items:center;justify-content:center;padding:14px 16px;border-radius:14px;background:#25D366;color:#052E16;font-weight:700;font-size:16px;text-decoration:none}\n.dica{margin-top:10px;text-align:center;font-size:12px;color:#52646C}\n.rodape{margin-top:22px;display:flex;justify-content:space-between;font:500 10px/1 ui-monospace,Consolas,monospace;letter-spacing:.08em;text-transform:uppercase;color:#8A979D}\n@media (prefers-reduced-motion:reduce){.linha i{animation:none;width:100%}}</style></head>\n<body><div class=\"card\"><h1>Link não encontrado</h1><p>Este link não existe ou foi desativado.</p>\n<div class=\"rodape\"><span>girumo</span><span></span></div></div></body></html>"
+ },
+ "GET /s/vip robô": {
+  "status": 200,
+  "headers": [
+   "cache-control: private, no-store",
+   "content-security-policy: (a das páginas prontas)",
+   "content-type: text/html; charset=utf-8",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY",
+   "x-middleware-rewrite: /s/_dominio/vip",
+   "x-robots-tag: noindex"
+  ],
+  "corpo": "(do build) <title>VIP A</title>"
+ },
+ "GET /s/nao-existe robô": {
+  "status": 404,
+  "headers": [
+   "cache-control: private, no-store",
+   "content-security-policy: (a das páginas prontas)",
+   "content-type: text/html; charset=utf-8",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY",
+   "x-middleware-rewrite: /s/_dominio/nao-existe",
+   "x-robots-tag: noindex"
+  ],
+  "corpo": "<!doctype html><html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"robots\" content=\"noindex\"><title>Página não encontrada</title><link rel=\"icon\" href=\"data:,\"><style nonce=\"N\">:root{--marca-principal:#1A1A1A;--marca-destaque:#1A1A1A;--marca-fundo:#F4F4F2;--marca-texto:#1A1A1A;--marca-sobre-principal:#FFFFFF;--marca-sobre-destaque:#FFFFFF}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;box-sizing:border-box;background:var(--marca-fundo);color:var(--marca-texto);font:16px/1.5 system-ui,-apple-system,\"Segoe UI\",sans-serif;text-align:center}img{max-width:160px;max-height:96px}h1{margin:16px 0 8px;font-size:22px;line-height:1.25}p{margin:0}a{display:inline-block;margin-top:20px;padding:13px 22px;border-radius:8px;background:var(--marca-principal);color:var(--marca-sobre-principal);text-decoration:none}</style></head><body><main><p>Loja Exemplo A</p><h1>Página não encontrada</h1><p>Ela mudou de endereço ou saiu do ar.</p><a href=\"https://www.girumo.com.br/s/e2e-dominio-a\">Ir para o início</a></main></body></html>"
+ },
+ "GET /s/antiga?a=1 robô": {
+  "status": 301,
+  "headers": [
+   "cache-control: no-store",
+   "content-security-policy: (a das páginas prontas)",
+   "location: /s/vip?a=1",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY",
+   "x-middleware-rewrite: /s/_dominio/antiga?a=1",
+   "x-robots-tag: noindex"
+  ],
+  "corpo": ""
+ },
+ "GET /s/_dominio/vip robô": {
+  "status": 404,
+  "headers": [
+   "cache-control: private, no-store",
+   "content-security-policy: (a das páginas prontas)",
+   "content-type: text/html; charset=utf-8",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY",
+   "x-middleware-rewrite: /s/_dominio/_dominio/vip",
+   "x-robots-tag: noindex"
+  ],
+  "corpo": "<!doctype html><html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"robots\" content=\"noindex\"><title>Página não encontrada</title><link rel=\"icon\" href=\"data:,\"><style nonce=\"N\">:root{--marca-principal:#1A1A1A;--marca-destaque:#1A1A1A;--marca-fundo:#F4F4F2;--marca-texto:#1A1A1A;--marca-sobre-principal:#FFFFFF;--marca-sobre-destaque:#FFFFFF}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;box-sizing:border-box;background:var(--marca-fundo);color:var(--marca-texto);font:16px/1.5 system-ui,-apple-system,\"Segoe UI\",sans-serif;text-align:center}img{max-width:160px;max-height:96px}h1{margin:16px 0 8px;font-size:22px;line-height:1.25}p{margin:0}a{display:inline-block;margin-top:20px;padding:13px 22px;border-radius:8px;background:var(--marca-principal);color:var(--marca-sobre-principal);text-decoration:none}</style></head><body><main><p>Loja Exemplo A</p><h1>Página não encontrada</h1><p>Ela mudou de endereço ou saiu do ar.</p><a href=\"https://www.girumo.com.br/s/e2e-dominio-a\">Ir para o início</a></main></body></html>"
+ },
+ "GET /s/_raiz robô": {
+  "status": 404,
+  "headers": [
+   "cache-control: private, no-store",
+   "content-security-policy: (a das páginas prontas)",
+   "content-type: text/html; charset=utf-8",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY",
+   "x-middleware-rewrite: /s/_dominio/_raiz",
+   "x-robots-tag: noindex"
+  ],
+  "corpo": "<!doctype html><html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"robots\" content=\"noindex\"><title>Página não encontrada</title><link rel=\"icon\" href=\"data:,\"><style nonce=\"N\">:root{--marca-principal:#1A1A1A;--marca-destaque:#1A1A1A;--marca-fundo:#F4F4F2;--marca-texto:#1A1A1A;--marca-sobre-principal:#FFFFFF;--marca-sobre-destaque:#FFFFFF}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;box-sizing:border-box;background:var(--marca-fundo);color:var(--marca-texto);font:16px/1.5 system-ui,-apple-system,\"Segoe UI\",sans-serif;text-align:center}img{max-width:160px;max-height:96px}h1{margin:16px 0 8px;font-size:22px;line-height:1.25}p{margin:0}a{display:inline-block;margin-top:20px;padding:13px 22px;border-radius:8px;background:var(--marca-principal);color:var(--marca-sobre-principal);text-decoration:none}</style></head><body><main><p>Loja Exemplo A</p><h1>Página não encontrada</h1><p>Ela mudou de endereço ou saiu do ar.</p><a href=\"https://www.girumo.com.br/s/e2e-dominio-a\">Ir para o início</a></main></body></html>"
+ },
+ "GET /s/_raiz/vip robô": {
+  "status": 404,
+  "headers": [
+   "cache-control: private, no-store",
+   "content-security-policy: (a das páginas prontas)",
+   "content-type: text/html; charset=utf-8",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY",
+   "x-middleware-rewrite: /s/_dominio/_raiz/vip",
+   "x-robots-tag: noindex"
+  ],
+  "corpo": "<!doctype html><html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"robots\" content=\"noindex\"><title>Página não encontrada</title><link rel=\"icon\" href=\"data:,\"><style nonce=\"N\">:root{--marca-principal:#1A1A1A;--marca-destaque:#1A1A1A;--marca-fundo:#F4F4F2;--marca-texto:#1A1A1A;--marca-sobre-principal:#FFFFFF;--marca-sobre-destaque:#FFFFFF}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;box-sizing:border-box;background:var(--marca-fundo);color:var(--marca-texto);font:16px/1.5 system-ui,-apple-system,\"Segoe UI\",sans-serif;text-align:center}img{max-width:160px;max-height:96px}h1{margin:16px 0 8px;font-size:22px;line-height:1.25}p{margin:0}a{display:inline-block;margin-top:20px;padding:13px 22px;border-radius:8px;background:var(--marca-principal);color:var(--marca-sobre-principal);text-decoration:none}</style></head><body><main><p>Loja Exemplo A</p><h1>Página não encontrada</h1><p>Ela mudou de endereço ou saiu do ar.</p><a href=\"https://www.girumo.com.br/s/e2e-dominio-a\">Ir para o início</a></main></body></html>"
+ },
+ "GET /s/index.php robô": {
+  "status": 301,
+  "headers": [
+   "cache-control: no-store",
+   "content-security-policy: (a das páginas prontas)",
+   "location: https://www.girumo.com.br/s/e2e-dominio-a",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY",
+   "x-middleware-rewrite: /s/_dominio/index.php",
+   "x-robots-tag: noindex"
+  ],
+  "corpo": ""
+ },
+ "GET /nao-existe robô": {
+  "status": 404,
+  "headers": [
+   "content-security-policy: default-src 'self'; script-src 'self' 'nonce-N' 'strict-dynamic' https://connect.facebook.net/en_US/fbevents.js https://connect.facebook.net/signals/ https://www.googletagmanager.com/gtag/; style-src 'unsafe-inline'; img-src 'self' data: https://www.facebook.com https://www.google.com https://googleads.g.doubleclick.net; connect-src https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.sentry.io; font-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'",
+   "content-type: text/html; charset=utf-8",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY",
+   "x-middleware-rewrite: /r/nao-existe"
+  ],
+  "corpo": "<!doctype html><html lang=\"pt-br\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"robots\" content=\"noindex\"><title>Link não encontrado</title>\n<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#F4F0E7;color:#071923;font-family:system-ui,-apple-system,\"Segoe UI\",sans-serif;padding:24px}\n.card{width:100%;max-width:420px;background:#FFFEFA;border:1px solid rgba(7,25,35,.08);border-radius:20px;padding:28px 24px;box-shadow:0 18px 40px -30px rgba(7,25,35,.35)}\n.loja{font:500 11px/1.4 ui-monospace,Consolas,monospace;letter-spacing:.1em;text-transform:uppercase;color:#52646C}\nh1{font-size:26px;line-height:1.1;letter-spacing:-.02em;margin:10px 0 8px}\np{margin:0;color:#52646C;font-size:15px;line-height:1.5}\n.linha{height:3px;border-radius:3px;background:#E4E0D6;overflow:hidden;margin:18px 0}\n.linha i{display:block;height:100%;width:0;background:#2E66FF;border-radius:3px;animation:enche .6s ease-out forwards}\n@keyframes enche{to{width:100%}}\n.btn{display:flex;align-items:center;justify-content:center;padding:14px 16px;border-radius:14px;background:#25D366;color:#052E16;font-weight:700;font-size:16px;text-decoration:none}\n.dica{margin-top:10px;text-align:center;font-size:12px;color:#52646C}\n.rodape{margin-top:22px;display:flex;justify-content:space-between;font:500 10px/1 ui-monospace,Consolas,monospace;letter-spacing:.08em;text-transform:uppercase;color:#8A979D}\n@media (prefers-reduced-motion:reduce){.linha i{animation:none;width:100%}}</style></head>\n<body><div class=\"card\"><h1>Link não encontrado</h1><p>Este link não existe ou foi desativado.</p>\n<div class=\"rodape\"><span>girumo</span><span></span></div></div></body></html>"
+ },
+ "GET /vip robô": {
+  "status": 404,
+  "headers": [
+   "content-security-policy: default-src 'self'; script-src 'self' 'nonce-N' 'strict-dynamic' https://connect.facebook.net/en_US/fbevents.js https://connect.facebook.net/signals/ https://www.googletagmanager.com/gtag/; style-src 'unsafe-inline'; img-src 'self' data: https://www.facebook.com https://www.google.com https://googleads.g.doubleclick.net; connect-src https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.sentry.io; font-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'",
+   "content-type: text/html; charset=utf-8",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY",
+   "x-middleware-rewrite: /r/vip"
+  ],
+  "corpo": "<!doctype html><html lang=\"pt-br\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"robots\" content=\"noindex\"><title>Link não encontrado</title>\n<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#F4F0E7;color:#071923;font-family:system-ui,-apple-system,\"Segoe UI\",sans-serif;padding:24px}\n.card{width:100%;max-width:420px;background:#FFFEFA;border:1px solid rgba(7,25,35,.08);border-radius:20px;padding:28px 24px;box-shadow:0 18px 40px -30px rgba(7,25,35,.35)}\n.loja{font:500 11px/1.4 ui-monospace,Consolas,monospace;letter-spacing:.1em;text-transform:uppercase;color:#52646C}\nh1{font-size:26px;line-height:1.1;letter-spacing:-.02em;margin:10px 0 8px}\np{margin:0;color:#52646C;font-size:15px;line-height:1.5}\n.linha{height:3px;border-radius:3px;background:#E4E0D6;overflow:hidden;margin:18px 0}\n.linha i{display:block;height:100%;width:0;background:#2E66FF;border-radius:3px;animation:enche .6s ease-out forwards}\n@keyframes enche{to{width:100%}}\n.btn{display:flex;align-items:center;justify-content:center;padding:14px 16px;border-radius:14px;background:#25D366;color:#052E16;font-weight:700;font-size:16px;text-decoration:none}\n.dica{margin-top:10px;text-align:center;font-size:12px;color:#52646C}\n.rodape{margin-top:22px;display:flex;justify-content:space-between;font:500 10px/1 ui-monospace,Consolas,monospace;letter-spacing:.08em;text-transform:uppercase;color:#8A979D}\n@media (prefers-reduced-motion:reduce){.linha i{animation:none;width:100%}}</style></head>\n<body><div class=\"card\"><h1>Link não encontrado</h1><p>Este link não existe ou foi desativado.</p>\n<div class=\"rodape\"><span>girumo</span><span></span></div></div></body></html>"
+ },
+ "GET /antiga robô": {
+  "status": 404,
+  "headers": [
+   "content-security-policy: default-src 'self'; script-src 'self' 'nonce-N' 'strict-dynamic' https://connect.facebook.net/en_US/fbevents.js https://connect.facebook.net/signals/ https://www.googletagmanager.com/gtag/; style-src 'unsafe-inline'; img-src 'self' data: https://www.facebook.com https://www.google.com https://googleads.g.doubleclick.net; connect-src https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.sentry.io; font-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'",
+   "content-type: text/html; charset=utf-8",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY",
+   "x-middleware-rewrite: /r/antiga"
+  ],
+  "corpo": "<!doctype html><html lang=\"pt-br\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"robots\" content=\"noindex\"><title>Link não encontrado</title>\n<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#F4F0E7;color:#071923;font-family:system-ui,-apple-system,\"Segoe UI\",sans-serif;padding:24px}\n.card{width:100%;max-width:420px;background:#FFFEFA;border:1px solid rgba(7,25,35,.08);border-radius:20px;padding:28px 24px;box-shadow:0 18px 40px -30px rgba(7,25,35,.35)}\n.loja{font:500 11px/1.4 ui-monospace,Consolas,monospace;letter-spacing:.1em;text-transform:uppercase;color:#52646C}\nh1{font-size:26px;line-height:1.1;letter-spacing:-.02em;margin:10px 0 8px}\np{margin:0;color:#52646C;font-size:15px;line-height:1.5}\n.linha{height:3px;border-radius:3px;background:#E4E0D6;overflow:hidden;margin:18px 0}\n.linha i{display:block;height:100%;width:0;background:#2E66FF;border-radius:3px;animation:enche .6s ease-out forwards}\n@keyframes enche{to{width:100%}}\n.btn{display:flex;align-items:center;justify-content:center;padding:14px 16px;border-radius:14px;background:#25D366;color:#052E16;font-weight:700;font-size:16px;text-decoration:none}\n.dica{margin-top:10px;text-align:center;font-size:12px;color:#52646C}\n.rodape{margin-top:22px;display:flex;justify-content:space-between;font:500 10px/1 ui-monospace,Consolas,monospace;letter-spacing:.08em;text-transform:uppercase;color:#8A979D}\n@media (prefers-reduced-motion:reduce){.linha i{animation:none;width:100%}}</style></head>\n<body><div class=\"card\"><h1>Link não encontrado</h1><p>Este link não existe ou foi desativado.</p>\n<div class=\"rodape\"><span>girumo</span><span></span></div></div></body></html>"
+ },
+ "GET /so/mais/fundo robô": {
+  "status": 404,
+  "headers": [
+   "content-security-policy: (a do painel)",
+   "content-type: text/plain; charset=utf-8",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: Accept-Encoding",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY"
+  ],
+  "corpo": "Link não encontrado."
+ },
+ "GET /Maiuscula robô": {
+  "status": 404,
+  "headers": [
+   "content-security-policy: (a do painel)",
+   "content-type: text/plain; charset=utf-8",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: Accept-Encoding",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY"
+  ],
+  "corpo": "Link não encontrado."
+ },
+ "POST /so/mais/fundo robô": {
+  "status": 404,
+  "headers": [
+   "content-security-policy: (a do painel)",
+   "content-type: text/plain; charset=utf-8",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: Accept-Encoding",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY"
+  ],
+  "corpo": "Link não encontrado."
+ },
+ "GET /vip/ robô": {
+  "status": 308,
+  "headers": [
+   "location: /vip",
+   "refresh: 0;url=/vip"
+  ],
+  "corpo": "/vip"
+ },
+ "GET /com%20espaco robô": {
+  "status": 404,
+  "headers": [
+   "content-security-policy: (a do painel)",
+   "content-type: text/plain; charset=utf-8",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: Accept-Encoding",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY"
+  ],
+  "corpo": "Link não encontrado."
+ },
+ "GET /painel robô": {
+  "status": 404,
+  "headers": [
+   "content-security-policy: default-src 'self'; script-src 'self' 'nonce-N' 'strict-dynamic' https://connect.facebook.net/en_US/fbevents.js https://connect.facebook.net/signals/ https://www.googletagmanager.com/gtag/; style-src 'unsafe-inline'; img-src 'self' data: https://www.facebook.com https://www.google.com https://googleads.g.doubleclick.net; connect-src https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.sentry.io; font-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'",
+   "content-type: text/html; charset=utf-8",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY",
+   "x-middleware-rewrite: /r/painel"
+  ],
+  "corpo": "<!doctype html><html lang=\"pt-br\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"robots\" content=\"noindex\"><title>Link não encontrado</title>\n<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#F4F0E7;color:#071923;font-family:system-ui,-apple-system,\"Segoe UI\",sans-serif;padding:24px}\n.card{width:100%;max-width:420px;background:#FFFEFA;border:1px solid rgba(7,25,35,.08);border-radius:20px;padding:28px 24px;box-shadow:0 18px 40px -30px rgba(7,25,35,.35)}\n.loja{font:500 11px/1.4 ui-monospace,Consolas,monospace;letter-spacing:.1em;text-transform:uppercase;color:#52646C}\nh1{font-size:26px;line-height:1.1;letter-spacing:-.02em;margin:10px 0 8px}\np{margin:0;color:#52646C;font-size:15px;line-height:1.5}\n.linha{height:3px;border-radius:3px;background:#E4E0D6;overflow:hidden;margin:18px 0}\n.linha i{display:block;height:100%;width:0;background:#2E66FF;border-radius:3px;animation:enche .6s ease-out forwards}\n@keyframes enche{to{width:100%}}\n.btn{display:flex;align-items:center;justify-content:center;padding:14px 16px;border-radius:14px;background:#25D366;color:#052E16;font-weight:700;font-size:16px;text-decoration:none}\n.dica{margin-top:10px;text-align:center;font-size:12px;color:#52646C}\n.rodape{margin-top:22px;display:flex;justify-content:space-between;font:500 10px/1 ui-monospace,Consolas,monospace;letter-spacing:.08em;text-transform:uppercase;color:#8A979D}\n@media (prefers-reduced-motion:reduce){.linha i{animation:none;width:100%}}</style></head>\n<body><div class=\"card\"><h1>Link não encontrado</h1><p>Este link não existe ou foi desativado.</p>\n<div class=\"rodape\"><span>girumo</span><span></span></div></div></body></html>"
+ },
+ "GET /painel/x robô": {
+  "status": 404,
+  "headers": [
+   "content-security-policy: (a do painel)",
+   "content-type: text/plain; charset=utf-8",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: Accept-Encoding",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY"
+  ],
+  "corpo": "Link não encontrado."
+ },
+ "GET /login robô": {
+  "status": 404,
+  "headers": [
+   "content-security-policy: default-src 'self'; script-src 'self' 'nonce-N' 'strict-dynamic' https://connect.facebook.net/en_US/fbevents.js https://connect.facebook.net/signals/ https://www.googletagmanager.com/gtag/; style-src 'unsafe-inline'; img-src 'self' data: https://www.facebook.com https://www.google.com https://googleads.g.doubleclick.net; connect-src https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.sentry.io; font-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'",
+   "content-type: text/html; charset=utf-8",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY",
+   "x-middleware-rewrite: /r/login"
+  ],
+  "corpo": "<!doctype html><html lang=\"pt-br\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"robots\" content=\"noindex\"><title>Link não encontrado</title>\n<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#F4F0E7;color:#071923;font-family:system-ui,-apple-system,\"Segoe UI\",sans-serif;padding:24px}\n.card{width:100%;max-width:420px;background:#FFFEFA;border:1px solid rgba(7,25,35,.08);border-radius:20px;padding:28px 24px;box-shadow:0 18px 40px -30px rgba(7,25,35,.35)}\n.loja{font:500 11px/1.4 ui-monospace,Consolas,monospace;letter-spacing:.1em;text-transform:uppercase;color:#52646C}\nh1{font-size:26px;line-height:1.1;letter-spacing:-.02em;margin:10px 0 8px}\np{margin:0;color:#52646C;font-size:15px;line-height:1.5}\n.linha{height:3px;border-radius:3px;background:#E4E0D6;overflow:hidden;margin:18px 0}\n.linha i{display:block;height:100%;width:0;background:#2E66FF;border-radius:3px;animation:enche .6s ease-out forwards}\n@keyframes enche{to{width:100%}}\n.btn{display:flex;align-items:center;justify-content:center;padding:14px 16px;border-radius:14px;background:#25D366;color:#052E16;font-weight:700;font-size:16px;text-decoration:none}\n.dica{margin-top:10px;text-align:center;font-size:12px;color:#52646C}\n.rodape{margin-top:22px;display:flex;justify-content:space-between;font:500 10px/1 ui-monospace,Consolas,monospace;letter-spacing:.08em;text-transform:uppercase;color:#8A979D}\n@media (prefers-reduced-motion:reduce){.linha i{animation:none;width:100%}}</style></head>\n<body><div class=\"card\"><h1>Link não encontrado</h1><p>Este link não existe ou foi desativado.</p>\n<div class=\"rodape\"><span>girumo</span><span></span></div></div></body></html>"
+ },
+ "GET /admin robô": {
+  "status": 404,
+  "headers": [
+   "content-security-policy: default-src 'self'; script-src 'self' 'nonce-N' 'strict-dynamic' https://connect.facebook.net/en_US/fbevents.js https://connect.facebook.net/signals/ https://www.googletagmanager.com/gtag/; style-src 'unsafe-inline'; img-src 'self' data: https://www.facebook.com https://www.google.com https://googleads.g.doubleclick.net; connect-src https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.sentry.io; font-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'",
+   "content-type: text/html; charset=utf-8",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY",
+   "x-middleware-rewrite: /r/admin"
+  ],
+  "corpo": "<!doctype html><html lang=\"pt-br\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"robots\" content=\"noindex\"><title>Link não encontrado</title>\n<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#F4F0E7;color:#071923;font-family:system-ui,-apple-system,\"Segoe UI\",sans-serif;padding:24px}\n.card{width:100%;max-width:420px;background:#FFFEFA;border:1px solid rgba(7,25,35,.08);border-radius:20px;padding:28px 24px;box-shadow:0 18px 40px -30px rgba(7,25,35,.35)}\n.loja{font:500 11px/1.4 ui-monospace,Consolas,monospace;letter-spacing:.1em;text-transform:uppercase;color:#52646C}\nh1{font-size:26px;line-height:1.1;letter-spacing:-.02em;margin:10px 0 8px}\np{margin:0;color:#52646C;font-size:15px;line-height:1.5}\n.linha{height:3px;border-radius:3px;background:#E4E0D6;overflow:hidden;margin:18px 0}\n.linha i{display:block;height:100%;width:0;background:#2E66FF;border-radius:3px;animation:enche .6s ease-out forwards}\n@keyframes enche{to{width:100%}}\n.btn{display:flex;align-items:center;justify-content:center;padding:14px 16px;border-radius:14px;background:#25D366;color:#052E16;font-weight:700;font-size:16px;text-decoration:none}\n.dica{margin-top:10px;text-align:center;font-size:12px;color:#52646C}\n.rodape{margin-top:22px;display:flex;justify-content:space-between;font:500 10px/1 ui-monospace,Consolas,monospace;letter-spacing:.08em;text-transform:uppercase;color:#8A979D}\n@media (prefers-reduced-motion:reduce){.linha i{animation:none;width:100%}}</style></head>\n<body><div class=\"card\"><h1>Link não encontrado</h1><p>Este link não existe ou foi desativado.</p>\n<div class=\"rodape\"><span>girumo</span><span></span></div></div></body></html>"
+ },
+ "GET /editor-preview robô": {
+  "status": 404,
+  "headers": [
+   "content-security-policy: default-src 'self'; script-src 'self' 'nonce-N' 'strict-dynamic' https://connect.facebook.net/en_US/fbevents.js https://connect.facebook.net/signals/ https://www.googletagmanager.com/gtag/; style-src 'unsafe-inline'; img-src 'self' data: https://www.facebook.com https://www.google.com https://googleads.g.doubleclick.net; connect-src https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.sentry.io; font-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'",
+   "content-type: text/html; charset=utf-8",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: SAMEORIGIN",
+   "x-middleware-rewrite: /r/editor-preview"
+  ],
+  "corpo": "<!doctype html><html lang=\"pt-br\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"robots\" content=\"noindex\"><title>Link não encontrado</title>\n<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#F4F0E7;color:#071923;font-family:system-ui,-apple-system,\"Segoe UI\",sans-serif;padding:24px}\n.card{width:100%;max-width:420px;background:#FFFEFA;border:1px solid rgba(7,25,35,.08);border-radius:20px;padding:28px 24px;box-shadow:0 18px 40px -30px rgba(7,25,35,.35)}\n.loja{font:500 11px/1.4 ui-monospace,Consolas,monospace;letter-spacing:.1em;text-transform:uppercase;color:#52646C}\nh1{font-size:26px;line-height:1.1;letter-spacing:-.02em;margin:10px 0 8px}\np{margin:0;color:#52646C;font-size:15px;line-height:1.5}\n.linha{height:3px;border-radius:3px;background:#E4E0D6;overflow:hidden;margin:18px 0}\n.linha i{display:block;height:100%;width:0;background:#2E66FF;border-radius:3px;animation:enche .6s ease-out forwards}\n@keyframes enche{to{width:100%}}\n.btn{display:flex;align-items:center;justify-content:center;padding:14px 16px;border-radius:14px;background:#25D366;color:#052E16;font-weight:700;font-size:16px;text-decoration:none}\n.dica{margin-top:10px;text-align:center;font-size:12px;color:#52646C}\n.rodape{margin-top:22px;display:flex;justify-content:space-between;font:500 10px/1 ui-monospace,Consolas,monospace;letter-spacing:.08em;text-transform:uppercase;color:#8A979D}\n@media (prefers-reduced-motion:reduce){.linha i{animation:none;width:100%}}</style></head>\n<body><div class=\"card\"><h1>Link não encontrado</h1><p>Este link não existe ou foi desativado.</p>\n<div class=\"rodape\"><span>girumo</span><span></span></div></div></body></html>"
+ },
+ "GET /demo robô": {
+  "status": 308,
+  "headers": [
+   "location: /",
+   "refresh: 0;url=/"
+  ],
+  "corpo": "/"
+ },
+ "GET /bio/e2e-dominio-a robô": {
+  "status": 404,
+  "headers": [
+   "content-type: text/plain; charset=utf-8",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: Accept-Encoding",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY"
+  ],
+  "corpo": "Link não encontrado."
+ },
+ "GET /chat robô": {
+  "status": 404,
+  "headers": [
+   "content-security-policy: default-src 'self'; script-src 'self' 'nonce-N' 'strict-dynamic' https://connect.facebook.net/en_US/fbevents.js https://connect.facebook.net/signals/ https://www.googletagmanager.com/gtag/; style-src 'unsafe-inline'; img-src 'self' data: https://www.facebook.com https://www.google.com https://googleads.g.doubleclick.net; connect-src https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.sentry.io; font-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'",
+   "content-type: text/html; charset=utf-8",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY",
+   "x-middleware-rewrite: /r/chat"
+  ],
+  "corpo": "<!doctype html><html lang=\"pt-br\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"robots\" content=\"noindex\"><title>Link não encontrado</title>\n<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#F4F0E7;color:#071923;font-family:system-ui,-apple-system,\"Segoe UI\",sans-serif;padding:24px}\n.card{width:100%;max-width:420px;background:#FFFEFA;border:1px solid rgba(7,25,35,.08);border-radius:20px;padding:28px 24px;box-shadow:0 18px 40px -30px rgba(7,25,35,.35)}\n.loja{font:500 11px/1.4 ui-monospace,Consolas,monospace;letter-spacing:.1em;text-transform:uppercase;color:#52646C}\nh1{font-size:26px;line-height:1.1;letter-spacing:-.02em;margin:10px 0 8px}\np{margin:0;color:#52646C;font-size:15px;line-height:1.5}\n.linha{height:3px;border-radius:3px;background:#E4E0D6;overflow:hidden;margin:18px 0}\n.linha i{display:block;height:100%;width:0;background:#2E66FF;border-radius:3px;animation:enche .6s ease-out forwards}\n@keyframes enche{to{width:100%}}\n.btn{display:flex;align-items:center;justify-content:center;padding:14px 16px;border-radius:14px;background:#25D366;color:#052E16;font-weight:700;font-size:16px;text-decoration:none}\n.dica{margin-top:10px;text-align:center;font-size:12px;color:#52646C}\n.rodape{margin-top:22px;display:flex;justify-content:space-between;font:500 10px/1 ui-monospace,Consolas,monospace;letter-spacing:.08em;text-transform:uppercase;color:#8A979D}\n@media (prefers-reduced-motion:reduce){.linha i{animation:none;width:100%}}</style></head>\n<body><div class=\"card\"><h1>Link não encontrado</h1><p>Este link não existe ou foi desativado.</p>\n<div class=\"rodape\"><span>girumo</span><span></span></div></div></body></html>"
+ },
+ "GET /chat/x robô": {
+  "status": 404,
+  "headers": [
+   "content-type: text/plain; charset=utf-8",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: Accept-Encoding",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on"
+  ],
+  "corpo": "Link não encontrado."
+ },
+ "GET /api/links robô": {
+  "status": 404,
+  "headers": [
+   "content-security-policy: (a do painel)",
+   "content-type: text/plain; charset=utf-8",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: Accept-Encoding",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY"
+  ],
+  "corpo": "Link não encontrado."
+ },
+ "GET /api/health robô": {
+  "status": 404,
+  "headers": [
+   "content-security-policy: (a do painel)",
+   "content-type: text/plain; charset=utf-8",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: Accept-Encoding",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY"
+  ],
+  "corpo": "Link não encontrado."
+ },
+ "GET /api/p/health robô": {
+  "status": 200,
+  "headers": [
+   "content-security-policy: (a do painel)",
+   "content-type: application/json",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY"
+  ],
+  "corpo": "{\"ok\":true,\"db\":\"up\",\"templates_count\":7}"
+ },
+ "GET /api/p/nao-existe/x robô": {
+  "status": 404,
+  "headers": [
+   "cache-control: private, no-cache, no-store, max-age=0, must-revalidate",
+   "content-security-policy: (a do painel)",
+   "content-type: text/html; charset=utf-8",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY",
+   "x-nextjs-cache: HIT",
+   "x-nextjs-prerender: 1",
+   "x-nextjs-prerender: 1",
+   "x-nextjs-stale-time: 300",
+   "x-powered-by: Next.js"
+  ],
+  "corpo": "(do build) <title>404: This page could not be found.</title>"
+ },
+ "GET /rastreio robô": {
+  "status": 404,
+  "headers": [
+   "cache-control: no-store",
+   "content-security-policy: default-src 'none'; script-src 'self' 'nonce-N' 'strict-dynamic'; style-src 'self' 'nonce-N'; img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+   "content-type: text/plain; charset=utf-8",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY",
+   "x-middleware-rewrite: /rastreio/_dominio",
+   "x-robots-tag: noindex"
+  ],
+  "corpo": "Link não encontrado."
+ },
+ "GET /rastreio/nao-existe robô": {
+  "status": 404,
+  "headers": [
+   "cache-control: no-store",
+   "content-security-policy: default-src 'none'; script-src 'self' 'nonce-N' 'strict-dynamic'; style-src 'self' 'nonce-N'; img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+   "content-type: text/plain; charset=utf-8",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY",
+   "x-middleware-rewrite: /rastreio/_dominio/nao-existe",
+   "x-robots-tag: noindex"
+  ],
+  "corpo": "Link não encontrado."
+ },
+ "GET /rastreio/a/b/c robô": {
+  "status": 404,
+  "headers": [
+   "content-type: text/plain; charset=utf-8",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: Accept-Encoding",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY"
+  ],
+  "corpo": "Link não encontrado."
+ },
+ "GET /index.php robô": {
+  "status": 404,
+  "headers": [
+   "cache-control: private, no-cache, no-store, max-age=0, must-revalidate",
+   "content-security-policy: (a do painel)",
+   "content-type: text/html; charset=utf-8",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY",
+   "x-nextjs-cache: HIT",
+   "x-nextjs-prerender: 1",
+   "x-nextjs-prerender: 1",
+   "x-nextjs-stale-time: 300",
+   "x-powered-by: Next.js"
+  ],
+  "corpo": "(do build) <title>404: This page could not be found.</title>"
+ },
+ "GET /a/b.html robô": {
+  "status": 404,
+  "headers": [
+   "cache-control: private, no-cache, no-store, max-age=0, must-revalidate",
+   "content-security-policy: (a do painel)",
+   "content-type: text/html; charset=utf-8",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY",
+   "x-nextjs-cache: HIT",
+   "x-nextjs-prerender: 1",
+   "x-nextjs-prerender: 1",
+   "x-nextjs-stale-time: 300",
+   "x-powered-by: Next.js"
+  ],
+  "corpo": "(do build) <title>404: This page could not be found.</title>"
+ },
+ "GET /robots.txt robô": {
+  "status": 200,
+  "headers": [
+   "cache-control: public, max-age=0, must-revalidate",
+   "content-security-policy: (a do painel)",
+   "content-type: text/plain",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY",
+   "x-nextjs-cache: HIT"
+  ],
+  "corpo": "User-Agent: *\nAllow: /\nDisallow: /painel\nDisallow: /api\nDisallow: /p/\nDisallow: /r/\nDisallow: /c/\nDisallow: /bio/\nDisallow: /rastreio/\nDisallow: /chat/\nDisallow: /s/\n\nHost: https://www.girumo.com.br\nSitemap: https://www.girumo.com.br/sitemap.xml\n"
+ },
+ "GET /sitemap.xml robô": {
+  "status": 200,
+  "headers": [
+   "cache-control: public, max-age=0, must-revalidate",
+   "content-security-policy: (a do painel)",
+   "content-type: application/xml",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY",
+   "x-nextjs-cache: HIT"
+  ],
+  "corpo": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n<url>\n<loc>https://www.girumo.com.br</loc>\n<lastmod>D</lastmod>\n<changefreq>weekly</changefreq>\n<priority>1</priority>\n</url>\n<url>\n<loc>https://www.girumo.com.br/termos</loc>\n<lastmod>D</lastmod>\n<changefreq>yearly</changefreq>\n<priority>0.2</priority>\n</url>\n<url>\n<loc>https://www.girumo.com.br/privacidade</loc>\n<lastmod>D</lastmod>\n<changefreq>yearly</changefreq>\n<priority>0.2</priority>\n</url>\n<url>\n<loc>https://www.girumo.com.br/integracoes/bling</loc>\n<lastmod>D</lastmod>\n<changefreq>monthly</changefreq>\n<priority>0.4</priority>\n</url>\n</urlset>\n"
+ },
+ "GET /favicon.ico robô": {
+  "status": 200,
+  "headers": [
+   "cache-control: public, max-age=0, must-revalidate",
+   "content-security-policy: (a do painel)",
+   "content-type: image/x-icon",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY",
+   "x-nextjs-cache: HIT"
+  ],
+  "corpo": "(do build) image/x-icon"
+ },
+ "GET /icon.svg robô": {
+  "status": 200,
+  "headers": [
+   "cache-control: public, immutable, no-transform, max-age=31536000",
+   "content-security-policy: (a do painel)",
+   "content-type: image/svg+xml",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY",
+   "x-nextjs-cache: HIT"
+  ],
+  "corpo": "(do build) image/svg+xml"
+ },
+ "GET /chat/w.js robô": {
+  "status": 200,
+  "headers": [
+   "accept-ranges: bytes",
+   "cache-control: public, max-age=600, stale-while-revalidate=86400",
+   "content-type: application/javascript; charset=UTF-8",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: Accept-Encoding",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on"
+  ],
+  "corpo": "(do build) application/javascript; charset=UTF-8"
+ },
+ "GET /j/t.js robô": {
+  "status": 200,
+  "headers": [
+   "accept-ranges: bytes",
+   "cache-control: public, max-age=600, stale-while-revalidate=86400",
+   "content-security-policy: (a do painel)",
+   "content-type: application/javascript; charset=UTF-8",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: Accept-Encoding",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY"
+  ],
+  "corpo": "(do build) application/javascript; charset=UTF-8"
+ },
+ "GET /manifest.webmanifest robô": {
+  "status": 200,
+  "headers": [
+   "cache-control: public, max-age=0, must-revalidate",
+   "content-security-policy: (a do painel)",
+   "content-type: application/manifest+json",
+   "permissions-policy: camera=(), microphone=(), geolocation=()",
+   "referrer-policy: strict-origin-when-cross-origin",
+   "strict-transport-security: max-age=31536000; includeSubDomains",
+   "vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+   "x-content-type-options: nosniff",
+   "x-dns-prefetch-control: on",
+   "x-frame-options: DENY",
+   "x-nextjs-cache: HIT"
+  ],
+  "corpo": "(do build) application/manifest+json"
+ }
+}

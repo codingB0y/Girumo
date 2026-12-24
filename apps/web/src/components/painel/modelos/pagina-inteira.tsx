@@ -45,7 +45,7 @@ function Recado({ retorno }: { retorno: Retorno | null }) {
 
 /** O que vale para a página toda: endereço, cara do link na busca e no WhatsApp, e o funil. */
 export function CartaoDaPagina({ modelo, resposta, conteudo, escondidas, podeAgir, aoMudarEndereco, aoSalvarBusca, aoMudarSujo }: Props) {
-  const { pagina, dominio, marca } = resposta;
+  const { pagina, dominio, dominioDoSite, marca } = resposta;
   const salva = buscaSalva(pagina.busca);
   /** `null` = nada digitado: vale o que está salvo. */
   const [endereco, setEndereco] = useState<string | null>(null);
@@ -64,7 +64,7 @@ export function CartaoDaPagina({ modelo, resposta, conteudo, escondidas, podeAgi
     return () => aoMudarSujo(false);
   }, [sujo, aoMudarSujo]);
 
-  const prefixo = prefixoDoEndereco({ site: getPublicSiteUrl(), endereco: resposta.endereco, dominio, caminho: pagina.caminho });
+  const prefixo = prefixoDoEndereco({ site: getPublicSiteUrl(), endereco: resposta.endereco, dominio, dominioDoSite, caminho: pagina.caminho });
   const padrao = buscaPadrao({ modelo, conteudo, marca, escondidas });
   const imagem = b.imagem ?? padrao.imagem;
   const miniatura = imagem ? urlDaImagem(imagem, 640) : null;

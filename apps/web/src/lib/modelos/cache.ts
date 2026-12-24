@@ -71,6 +71,11 @@ export function mapaDaLoja(tenantId: string): Promise<MapaDoSite> {
   return guardado(["mapa", tenantId], [tagDaLoja(tenantId), tagDoMapa(tenantId)], () => fonteDoSite.mapa(tenantId));
 }
 
+/** Mesmas tags do mapa: publicar, pausar e mudar a busca derrubam os dois. */
+export function paginasDaBusca(tenantId: string): Promise<{ caminho: string; publicadaEm: string | null }[]> {
+  return guardado(["busca", tenantId], [tagDaLoja(tenantId), tagDoMapa(tenantId)], () => fonteDoSite.paraABusca(tenantId));
+}
+
 export function medidorDaLoja(tenantId: string): Promise<{ chave: string } | null> {
   return guardado(["medidor", tenantId], [tagDaLoja(tenantId)], () => fonteDoSite.medidor(tenantId));
 }

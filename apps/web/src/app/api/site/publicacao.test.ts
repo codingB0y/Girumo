@@ -429,6 +429,18 @@ test("publicar: com domínio de links ativo, o endereço é o dele e os dois ent
   assert.equal(banco.journey_pages.length, 2);
 });
 
+test("publicar: com o domínio do site ativo, o endereço é o dele e os três entram no funil", async () => {
+  banco.custom_domains = [
+    { id: randomUUID(), tenant_id: LOJA, hostname: "links.loja.test", status: "active", purpose: "links" },
+    { id: randomUUID(), tenant_id: LOJA, hostname: "loja.test", alias_hostname: "www.loja.test", status: "active", purpose: "site" },
+  ];
+  const corpo = (await (await POSTPublicar()).json()) as RespostaDaPublicacao;
+  assert.equal(corpo.url, "https://loja.test/grupo-vip");
+  assert.deepEqual(banco.journey_pages.map((p) => `${p.host}${p.path}`), ["www.girumo.test/s/loja-exemplo/grupo-vip", "links.loja.test/s/grupo-vip", "loja.test/grupo-vip"]);
+  assert.equal(((await (await abrir(pedir("GET"), ctx())).json()) as RespostaDoEditor).dominioDoSite, "loja.test");
+  soDaLoja();
+});
+
 test("publicar: loja sem endereço ganha um na hora", async () => {
   banco.site_settings = banco.site_settings.filter((s) => s.tenant_id !== LOJA);
   const corpo = (await (await POSTPublicar()).json()) as RespostaDaPublicacao;

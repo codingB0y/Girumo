@@ -55,8 +55,11 @@ export function linhasDasVersoes(
 
 const semEsquema = (url: string): string => url.replace(/^https?:\/\//, "");
 
-/** O que vem antes do endereço da página. A página inicial não tem endereço no domínio de links. */
-export function prefixoDoEndereco(o: { site: string; endereco: string | null; dominio: string | null; caminho: string }): string {
+/** O que vem antes do endereço da página, na ordem de `enderecoPublico`. A inicial não tem endereço no domínio de links. */
+export function prefixoDoEndereco(
+  o: { site: string; endereco: string | null; dominio: string | null; dominioDoSite: string | null; caminho: string },
+): string {
+  if (o.dominioDoSite) return o.dominioDoSite;
   return o.dominio && o.caminho !== "/" ? `${o.dominio}/s` : `${semEsquema(o.site)}/s/${o.endereco ?? "sua-loja"}`;
 }
 
