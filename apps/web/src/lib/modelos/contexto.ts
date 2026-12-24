@@ -3,6 +3,7 @@
  * mostram a mesma página: conteúdo conferido, `{loja}` trocado, link do grupo com o endereço de agora. Puro.
  */
 import { urlDaImagem } from "@/lib/bio/render/partes";
+import { getPublicSiteUrl } from "@/lib/brand";
 
 import { enderecoNoLugar, type Lugar } from "./caminho";
 import { conteudoSeguro, escondidasDoModelo, EXEMPLO_RE, valorDe } from "./campos";
@@ -22,6 +23,8 @@ export type EntradaDoContexto = {
   filho?: string | null;
   /** Campanha → slug do link dela agora. Campanha fora daqui não vira botão. */
   grupos?: Readonly<Record<string, string>>;
+  /** Os chats desta loja que estão no ar. Chat fora daqui não é desenhado. */
+  chats?: readonly string[];
 };
 
 const nomeDaLoja = (m: Marca) => m.nome || "nossa loja";
@@ -83,6 +86,8 @@ export function montarContexto(e: EntradaDoContexto): ContextoDaPagina {
     produtos: e.produtos ?? [],
     filho: e.filho ?? null,
     endereco: (caminho) => enderecoNoLugar(e.lugar, caminho),
+    // Na Girumo o carregador é da própria origem; no domínio da loja só o www serve o chat.
+    srcDoChat: (id) => (e.chats?.includes(id) ? `${e.lugar.uso === "girumo" ? "" : getPublicSiteUrl()}/chat/w.js` : null),
     foto(campo) {
       const f = valorNoCaminho(conteudo, campo) as ValorDeFoto | null;
       if (!f || typeof f !== "object") return null;

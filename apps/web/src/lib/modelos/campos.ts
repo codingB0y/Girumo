@@ -199,6 +199,18 @@ export function skusDoModelo(m: Modelo, c: Conteudo): string[] {
   return [...achados];
 }
 
+/** Os chats escolhidos nas partes que aparecem: é o que liga a página ao chat que pode abrir nela. */
+export function chatsDoModelo(m: Modelo, c: Conteudo, escondidas: readonly string[] = []): string[] {
+  const fora = escondidasDoModelo(m, escondidas);
+  return m.partes
+    .filter((p) => !fora.includes(p.id))
+    .flatMap((p) => p.campos)
+    .flatMap((campo) => {
+      const v = campo.tipo === "chat" ? valorDe(c, campo.id) : null;
+      return typeof v === "string" && ID_PUBLICO_RE.test(v) ? [v] : [];
+    });
+}
+
 /** Só as partes que o modelo deixa esconder. */
 export function escondidasDoModelo(m: Modelo, pedidas: readonly string[]): string[] {
   return m.partes.filter((p) => p.podeEsconder && pedidas.includes(p.id)).map((p) => p.id);

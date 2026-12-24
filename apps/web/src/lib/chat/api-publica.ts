@@ -11,6 +11,7 @@ import { origemAutorizada } from "@/lib/chat/dominios";
 import { enviarConversaoDoChat, type ConversaoDoChat } from "@/lib/chat/lead-google";
 import { enviarLeadDoChat, type LeadDoChat } from "@/lib/chat/lead-meta";
 import { andar } from "@/lib/chat/motor";
+import { siteDaPagina } from "@/lib/chat/pagina-do-chat";
 import { montarResumo, TETO_DO_RESUMO } from "@/lib/chat/resumo";
 import { ID_PUBLICO_RE } from "@/lib/chat/schema";
 import type { Andamento, ChatFlow, NoFim, OrigemDaVisita, Resumo } from "@/lib/chat/tipos";
@@ -62,6 +63,7 @@ export const DEPS = {
   roteiroDaVersao,
   abrirSessao,
   lerSessao,
+  siteDaPagina,
   registrarPasso,
   marcarEvento,
   concluirSessao,
@@ -326,7 +328,11 @@ export async function abrir(req: Request, deps: DepsDoChat = DEPS): Promise<Resp
     const site = c.site ?? null;
     if (!token.teste) {
       // Aberto direto (sem iframe) vem `null`. No teste o iframe mora no painel: não confere nem grava.
-      if (site !== null && !origemAutorizada(site, chat.dominios)) return erro("site", 403);
+      // Fora da lista, só a página pronta da própria loja, que mora na Girumo ou no domínio de links dela.
+      const propria = req.headers.get("origin") ?? "";
+      if (site !== null && !origemAutorizada(site, chat.dominios) && !(await deps.siteDaPagina({ tenantId: chat.tenantId, publicId: c.chat }, site, propria))) {
+        return erro("site", 403);
+      }
       // Por pessoa antes do teto do chat: um IP sozinho não esgota o chat para as outras visitas.
       if (await deps.limitar(`chat-sessao-ip:${hashIp(req) ?? "sem-ip"}:${chat.id}`, 20, 600_000)) return erro("limite", 429);
       if (await deps.limitar(`chat-sessao:${chat.id}`, 1_200, 3_600_000)) return erro("limite", 429);

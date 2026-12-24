@@ -4,11 +4,12 @@ import { urlDaImagem } from "@/lib/bio/render/partes";
 import { getPublicSiteUrl } from "@/lib/brand";
 import { hostnameFromHostHeader, isFirstPartyHost, SITE_DOMINIO } from "@/lib/custom-domains/host";
 import { getActiveDomainTenant } from "@/lib/stores/custom-domains";
+import { chatPublicado } from "@/lib/stores/chat-flows";
 import { listarProdutosDaPagina } from "@/lib/stores/store-products";
 
 import { ajustesDaLoja, lojaDoEndereco, mapaDaLoja, medidorDaLoja, paginaPublicada } from "./cache";
 import { caminhoValido, enderecoNoLugar, PEDACO_RE, type Lugar } from "./caminho";
-import { conteudoSeguro, skusDoModelo } from "./campos";
+import { chatsDoModelo, conteudoSeguro, skusDoModelo } from "./campos";
 import { montarContexto, trocarLoja } from "./contexto";
 import type { AjustesDaLoja, MapaDoSite, PaginaLida } from "./leitura";
 import { lerMarca } from "./marca";
@@ -33,6 +34,11 @@ const DEPS = {
   medidor: medidorDaLoja,
   modelo: modeloPronto,
   produtos: listarProdutosDaPagina,
+  /** Dos ids pedidos, os chats no ar DESTA loja. */
+  chats: async (tenantId: string, ids: readonly string[]): Promise<string[]> => {
+    const lidos = await Promise.all(ids.map((id) => chatPublicado(id)));
+    return lidos.flatMap((c) => (c && c.tenantId === tenantId ? [c.publicId] : []));
+  },
 };
 export type DepsDoSite = typeof DEPS;
 
@@ -144,10 +150,19 @@ async function pagina(req: Request, loja: Loja, p: PaginaLida, filho: string | n
     return null;
   });
   // O preço e o estoque vêm do catálogo, nunca do conteúdo. Catálogo fora não derruba a página.
-  const skus = skusDoModelo(pronto.modelo, conteudoSeguro(pronto.modelo, conteudo));
+  const seguro = conteudoSeguro(pronto.modelo, conteudo);
+  const skus = skusDoModelo(pronto.modelo, seguro);
   const produtos = skus.length
     ? await deps.produtos(loja.tenantId, skus).catch(() => {
         console.error("[site] produtos da página não lidos");
+        return [];
+      })
+    : [];
+  // Chat pausado, apagado ou de outra loja vira botão de WhatsApp. Leitura fora não derruba a página.
+  const pedidos = chatsDoModelo(pronto.modelo, seguro, p.publicada.escondidas);
+  const chats = pedidos.length
+    ? await deps.chats(loja.tenantId, pedidos).catch(() => {
+        console.error("[site] chat da página não lido");
         return [];
       })
     : [];
@@ -161,6 +176,7 @@ async function pagina(req: Request, loja: Loja, p: PaginaLida, filho: string | n
     grupos: p.grupos,
     filho,
     produtos,
+    chats,
   });
   const html = renderPagina(
     { modelo: pronto.modelo, contexto, busca: lerBusca(p.busca, loja.marca), medidor, rastreio: loja.ajustes.rastreio },

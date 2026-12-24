@@ -145,6 +145,26 @@ export async function paginaDaLoja(tenantId: string, id: string): Promise<Pagina
   };
 }
 
+/** O que está publicado nas páginas no ar da loja: é por aqui que se sabe qual chat uma delas usa. */
+export async function paginasNoArDaLoja(
+  tenantId: string,
+): Promise<{ modelo: string; conteudo: Conteudo; escondidas: string[] }[]> {
+  const paginas: { modelo: string; conteudo: Conteudo; escondidas: string[] }[] = [];
+  for (let de = 0; ; de += POR_LEITURA) {
+    const { data, error } = await getSupabaseAdmin()
+      .from(PAGINAS)
+      .select("id, model, published")
+      .eq("tenant_id", tenantId)
+      .eq("status", "no_ar")
+      .order("id")
+      .range(de, de + POR_LEITURA - 1);
+    if (error) throw new Error(error.message);
+    const linhas = (data ?? []) as { model: string; published: LinhaDaFoto }[];
+    paginas.push(...linhas.map((l) => ({ modelo: l.model, conteudo: l.published.conteudo, escondidas: l.published.escondidas })));
+    if (linhas.length < POR_LEITURA) return paginas;
+  }
+}
+
 /** O que a visita vê neste caminho exato. Rascunho e página pausada não saem daqui. */
 export async function paginaNoAr(tenantId: string, caminho: string): Promise<PaginaNoAr | null> {
   const { data, error } = await getSupabaseAdmin()
