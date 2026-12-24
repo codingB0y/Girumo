@@ -18,7 +18,8 @@ export const VARIACOES_MAX = 2;
 const ANTES_DO_CONTATO: Readonly<Record<string, readonly string[]>> = { quiz: ["abertura", "captura"] };
 
 const TITULO_OU_BOTAO = /t[ií]tulo|bot[aã]o/i;
-const MENSAGEM = /mensagem/i;
+/** Mensagem pronta, endereço e preço ficam fora mesmo quando o nome do campo diz "título". */
+const FORA_DO_TESTE = /mensagem|endere[cç]o|pre[cç]o/i;
 /** Quebra de linha e qualquer outro caractere de controle. */
 const DE_CONTROLE = /[\p{Cc}\u2028\u2029]/u;
 
@@ -32,7 +33,7 @@ export function camposDoTeste(m: Modelo, escondidas: readonly string[]): CamposD
     .flatMap((p) =>
       p.campos.flatMap((c) => {
         if (c.tipo !== "texto" || c.promessa || c.linhas) return [];
-        const serve = (TITULO_OU_BOTAO.test(c.id) || TITULO_OU_BOTAO.test(c.nome)) && !MENSAGEM.test(c.id) && !MENSAGEM.test(c.nome);
+        const serve = (TITULO_OU_BOTAO.test(c.id) || TITULO_OU_BOTAO.test(c.nome)) && !FORA_DO_TESTE.test(c.id) && !FORA_DO_TESTE.test(c.nome);
         return serve ? [{ campo: c.id, nome: c.nome, parte: p.id, nomeDaParte: p.nome, max: c.max }] : [];
       }),
     );
