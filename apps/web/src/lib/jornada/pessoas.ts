@@ -77,6 +77,10 @@ const fichaSchema = z.object({
       cidade: texto, estado: texto,
     }),
   ),
+  // WhatsApp do atendimento, as 200 mais novas. Nunca o texto. Ausente enquanto a migração não chegou.
+  conversas: z
+    .array(z.object({ em: quando, numero: z.string(), resposta: contagem.nullable(), semResposta: z.boolean() }))
+    .default([]),
   grupos: z.array(z.object({ em: quando, grupo: texto })),
   // Os 200 mais novos, do mais novo para o mais velho.
   pedidos: z.array(

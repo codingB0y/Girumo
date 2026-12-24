@@ -17,6 +17,7 @@ function relatorio(muda: Partial<RelatorioDaJornada> = {}): RelatorioDaJornada {
     doFunil: { vendido: 1000, pedidos: 10, gasto: null },
     faixas: faixas(100, 60, 40, 20, 18),
     fora: null,
+    conversas: null,
     ...muda,
   };
 }

@@ -112,7 +112,8 @@ test("nem o texto, nem o código, nem o telefone saem do aviso: consulta, log e 
   respostas.push(await POST(pedido(cortado)));
   for (const r of respostas) assert.doesNotMatch(await r.text(), segredos);
   assert.doesNotMatch(JSON.stringify(chamadas), segredos);
-  assert.equal(escrito.length, 2);
+  // Duas do banco fora, e uma do `after()`, que não existe fora de um pedido do Next: ligar falha, e a resposta não muda.
+  assert.equal(escrito.length, 3);
   assert.doesNotMatch(escrito.join("\n"), segredos);
 });
 

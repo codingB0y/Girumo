@@ -70,6 +70,7 @@ beforeEach(() => {
     "GET /rest/v1/journey_visits": tabela([visita(1)]),
     "GET /rest/v1/journey_events": tabela([{ ...loja, id: 1, visit_id: uuid(1), kind: "pagina", at: EM, host: "loja-exemplo.com.br", path: "/" }]),
     "GET /rest/v1/journey_keys": tabela([{ ...loja, person_id: ID, kind: "telefone", value: "1100000000", shared: false, source: "cadastro" }]),
+    "GET /rest/v1/journey_talks": tabela([]),
     "GET /rest/v1/journey_sales": tabela([
       VENDA,
       { ...VENDA, id: uuid(9003), order_id: null, bling_order_id: 55 },

@@ -9,6 +9,8 @@ export type VisitaParaCredito = {
   id: string; em: Date; tipo: TipoDaEntrada; canal: string; via: ViaDaLigacao | null;
   campanha: string | null; conjunto: string | null; anuncio: string | null; anuncioId: string | null;
   palavra: string | null; pagina: string | null;
+  /** Conversa que nasceu de um anúncio (visita de superfície `whatsapp`). */
+  conversa?: boolean;
 };
 export type Credito = {
   via: "visita" | "recompra" | "grupo" | "declarada" | "nenhuma" | "anuncio"; certeza: Certeza; visitaId: string | null;
@@ -63,6 +65,13 @@ function doAnuncio(a: AnuncioDoPedido): Credito {
   return { ...SEM_ORIGEM, via: "anuncio", certeza: "confirmada", tipo: "pago", ...a };
 }
 
+/** A conversa e o código no pedido contam o mesmo anúncio: pelo número dele, ou pelos nomes quando falta um dos números. */
+function doMesmoAnuncio(v: VisitaParaCredito, a: AnuncioDoPedido): boolean {
+  if (!v.conversa) return false;
+  if (v.anuncioId && a.anuncioId) return v.anuncioId === a.anuncioId;
+  return v.canal === a.canal && v.campanha === a.campanha && v.anuncio === a.anuncio;
+}
+
 /** A que não é direta vence; só havendo direta, ela. `visitas` já na ordem em que se procura. */
 function escolhida(visitas: VisitaParaCredito[]): VisitaParaCredito | undefined {
   return visitas.find((v) => v.tipo !== "direto") ?? visitas[0];
@@ -88,7 +97,7 @@ function semVisita(v: VendaParaCredito, daPrimeira: Credito | undefined): Credit
 /**
  * `ultimo`: a visita mais nova dentro da janela. `primeiro`: a mais antiga, sem janela. Até o fim do dia do pedido.
  * Com código de anúncio, `ultimo` é o anúncio; `primeiro`, a visita não direta de antes do dia do pedido (a hora da
- * conversa não se sabe) e, sem ela, o anúncio.
+ * conversa não se sabe) e, sem ela, o anúncio. A conversa desse mesmo anúncio não é outra visita: o crédito é um só, o dele.
  */
 export function creditos(v: VendaParaCredito, janelaDias: number): Creditos {
   const dia = comecoDoDia(v.em);
@@ -98,7 +107,7 @@ export function creditos(v: VendaParaCredito, janelaDias: number): Creditos {
   if (v.anuncioDoPedido) {
     const anuncio = doAnuncio(v.anuncioDoPedido);
     const antes = ate.find((x) => x.em.getTime() < dia && x.tipo !== "direto");
-    return { ultimo: anuncio, primeiro: antes ? daVisita(antes) : anuncio };
+    return { ultimo: anuncio, primeiro: antes && !doMesmoAnuncio(antes, v.anuncioDoPedido) ? daVisita(antes) : anuncio };
   }
   const naJanela = ate.filter((x) => x.em.getTime() >= dia - janelaDias * DIA_MS).reverse();
   const ultima = escolhida(naJanela);

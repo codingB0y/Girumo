@@ -793,3 +793,7 @@ apps/web/supabase/migrations/20261225220000_conversas_da_meta.sql
 # [C2c]
 # 25/12: Jornada C2c: só o corpo de conversion_collect, para a mesma compra não contar pela Yampi e pelo Bling (não muda a baseline; prova: infra/tests/jornada-conversoes-check.sql). Depois das do C2b.
 apps/web/supabase/migrations/20261225230000_jornada_compra_uma_vez.sql
+
+# [W2]
+# 25/12: Jornada W2: journey_whatsapp_full (RLS sem policy) com os três gatilhos que a escrevem, ad_at e clid_at em journey_talks, journey_talk_link, journey_talk_absorb, journey_rel_talks e o corpo novo de journey_talk_hit, journey_rel_cone, journey_report, journey_people_page e journey_person; uma condição a mais em conversion_collect e audience_page, no corpo que estiver no banco. Depois do W1, do conjunto e do C2b (muda a baseline; RLS, ACL, gatilhos e corpos: infra/tests/jornada-conversa-check.sql).
+apps/web/supabase/migrations/20261225200000_jornada_conversa.sql

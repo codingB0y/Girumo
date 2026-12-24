@@ -27,7 +27,7 @@ test("pacote mínimo e pacote cheio passam iguais ao que entrou", () => {
   });
   for (const p of [pacote(), cheio]) assert.deepEqual(lerPacote(JSON.stringify(p)), { ok: true, pacote: p });
   for (const t of TIPOS_DE_EVENTO) assert.ok(passa(pacote({ e: [evento({ t })] })), t);
-  for (const w of SUPERFICIES) assert.ok(passa(pacote({ o: { ...ENTRADA, w } })), w);
+  for (const w of SUPERFICIES.filter((s) => s !== "whatsapp")) assert.ok(passa(pacote({ o: { ...ENTRADA, w } })), w);
 });
 
 test("texto que não é um pacote", () => {
@@ -183,4 +183,10 @@ test("hora da resposta: em segundos; torta some sem perder o pacote nem o contat
   for (const ct of [1, 1_798_000_000, 9_000_000_000_000_000]) assert.equal(com(ct), ct);
   for (const ct of [0, -5, 1.5, 1e300, "1798000000", null, true, {}, []]) assert.equal(com(ct), undefined, JSON.stringify(ct));
   assert.equal(passa(pacote({ e: [evento({ ct: 1 })] })), false, "só no pacote, não no evento");
+});
+
+test("conversa de WhatsApp e navegador zzzzz são do servidor: do navegador, recusados", () => {
+  assert.equal(passa(pacote({ o: ENTRADA })), true);
+  assert.equal(passa(pacote({ o: { ...ENTRADA, w: "whatsapp" } })), false);
+  assert.equal(passa(pacote({ g: `zzzzz${"0".repeat(21)}` })), false);
 });

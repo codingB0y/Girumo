@@ -254,7 +254,8 @@ async function paginaPausada(tenantId: string, f: Fontes, anuncios: Anuncio[], a
 
 async function semVisita(tenantId: string, f: Fontes, anuncios: Anuncio[], citados: ReadonlySet<string>): Promise<Objeto[]> {
   if (!anuncios.length) return [];
-  const visitas = await f.visitas();
+  // Conversa não abre página: com o número desligado ela some, e a página não tem culpa.
+  const visitas = (await f.visitas()).filter((v) => v.superficie !== "whatsapp");
   const ontem = inicioDoDia(f.dias.d1);
   const candidatos = anuncios.map((a) => {
     const dele = visitas.filter((v) => v.adId === a.adId);
@@ -397,6 +398,7 @@ function contagem(tenantId: string, f: Fontes, de: string, ate: string) {
     .from("journey_visits")
     .select("id", { count: "exact", head: true })
     .eq("tenant_id", tenantId)
+    .neq("surface", "whatsapp")
     .gte("started_at", em(inicioDoDia(de)))
     .lt("started_at", em(inicioDoDia(ate)));
 }

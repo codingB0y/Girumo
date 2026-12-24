@@ -35,6 +35,14 @@ export async function codigoDoAnuncio(tenantId: string, codigo: string): Promise
   return (data as CodigoDeAnuncio[] | null)?.[0] ?? null;
 }
 
+/** Os anúncios destes códigos nesta loja, também os arquivados: o que `codigoDoAnuncio` faz, para vários de uma vez. */
+export async function anunciosDosCodigos(tenantId: string, codigos: readonly string[]): Promise<Map<string, CodigoDeAnuncio>> {
+  if (codigos.length === 0) return new Map();
+  const { data, error } = await getSupabaseAdmin().from(TABELA).select(COLUNAS).eq("tenant_id", tenantId).in("code", [...codigos]).limit(PAGINA);
+  if (error) throw falha(TABELA, error);
+  return new Map(((data ?? []) as CodigoDeAnuncio[]).map((c) => [c.code, c]));
+}
+
 /** Os códigos da loja, do mais novo para o mais antigo. O teto por loja cabe numa página. */
 export async function codigosDaLoja(tenantId: string): Promise<CodigoDeAnuncio[]> {
   const { data, error } = await getSupabaseAdmin()
@@ -169,6 +177,24 @@ async function entidades(tenantId: string, tipo: "conjunto" | "campanha", ids: s
     for (const e of (data ?? []) as Entidade[]) achadas.set(`${e.platform}:${e.external_id}`, e);
   }
   return achadas;
+}
+
+/** Os nomes de um anúncio da Meta pelo número dele; `null` enquanto a loja não leu esse anúncio (conta não ligada, anúncio de hoje). */
+export async function anuncioDaMeta(tenantId: string, adId: string): Promise<{ campanha: string | null; conjunto: string | null; anuncio: string | null } | null> {
+  const { data, error } = await getSupabaseAdmin()
+    .from("ad_entities")
+    .select("platform, external_id, parent_id, name")
+    .eq("tenant_id", tenantId)
+    .eq("platform", "meta")
+    .eq("kind", "anuncio")
+    .eq("external_id", adId)
+    .limit(1);
+  if (error) throw falha("ad_entities", error);
+  const anuncio = (data as Entidade[] | null)?.[0];
+  if (!anuncio) return null;
+  const conjunto = anuncio.parent_id ? (await entidades(tenantId, "conjunto", [anuncio.parent_id])).get(`meta:${anuncio.parent_id}`) : undefined;
+  const campanha = conjunto?.parent_id ? (await entidades(tenantId, "campanha", [conjunto.parent_id])).get(`meta:${conjunto.parent_id}`) : undefined;
+  return { campanha: campanha?.name ?? null, conjunto: conjunto?.name ?? null, anuncio: anuncio.name };
 }
 
 /** Só cresce nas duas plataformas, e não há data de criação guardada: o id maior é o mais novo (número, e não texto). */
