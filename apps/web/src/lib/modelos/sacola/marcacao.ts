@@ -35,7 +35,18 @@ export function botaoDaSacola(c: ContextoDaPagina, o: { classe?: string }, html:
   return `<button type="button"${o.classe ? ` class="${o.classe}"` : ""} data-sacola-abrir aria-haspopup="dialog"${escondido}>${html} <span class="gs-conta" data-sacola-conta hidden></span></button>`;
 }
 
-/** A gaveta, uma por página, no fim do `corpo`. O script a preenche; `data-sacola-frete` é o lugar do frete (M9b). */
+/**
+ * O frete de um produto só, sem sacola (M11, M12): o campo do CEP e as opções. Dentro de `[data-sacola-ficha]`, segue a
+ * quantidade de `[data-sacola-quantidade]`. Vale o mesmo `CSS_DA_SACOLA` e `SCRIPT_DA_SACOLA`; sem JavaScript não aparece.
+ *
+ * "" na prévia, sem venda ou quando não dá para comprar o produto.
+ */
+export function freteDoProduto(c: ContextoDaPagina, sku: string): string {
+  if (c.modo === "previa" || !c.venda || !Object.hasOwn(c.venda.links, sku) || !c.venda.links[sku]) return "";
+  return `<div data-frete-sku="${escapeHtml(sku)}" hidden></div>`;
+}
+
+/** A gaveta, uma por página, no fim do `corpo`. O script a preenche; o frete (M9b) entra em `data-sacola-frete`. */
 export function gavetaDaSacola(c: ContextoDaPagina): string {
   if (c.modo === "previa" || !c.venda) return "";
   return (

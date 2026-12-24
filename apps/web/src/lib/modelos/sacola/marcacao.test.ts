@@ -8,7 +8,7 @@ import { modeloDaSacola } from "../teste/modelo-da-sacola";
 import type { ModoDaPagina, ProdutoNaPagina, VendaDaPagina } from "../tipos";
 import { lerVitrine } from "@/lib/stores/store-products";
 import { renderPagina } from "../render";
-import { comprar, gavetaDaSacola } from "./marcacao";
+import { comprar, freteDoProduto, gavetaDaSacola } from "./marcacao";
 
 const LINK = "https://pagar.loja-exemplo.com.br/r/ABC1234567:1?metadata[pagina]=https%3A%2F%2Fx";
 const produto = (sku: string, o: Partial<ProdutoNaPagina> = {}): ProdutoNaPagina => ({
@@ -53,4 +53,11 @@ test("a página inteira passa na CSP e no cadastro de modelo, e o script só vai
   );
   assert.deepEqual(problemasDoHtml(html), []);
   assert.ok(html.includes("api/p/site/sacola"));
+});
+
+test("o frete do produto só aparece no ar e para o que dá para comprar", () => {
+  assert.equal(freteDoProduto(contexto(), "101"), '<div data-frete-sku="101" hidden></div>');
+  for (const sku of ["102", "constructor"]) assert.equal(freteDoProduto(contexto(), sku), "", sku);
+  assert.equal(freteDoProduto(contexto("previa"), "101"), "");
+  assert.equal(freteDoProduto(contexto("publica", null), "101"), "");
 });

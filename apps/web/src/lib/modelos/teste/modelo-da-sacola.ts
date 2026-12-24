@@ -3,7 +3,7 @@ import { escapeHtml } from "@/lib/campaigns/entry-page";
 
 import { parte, produtosDoCampo } from "../partes";
 import { CSS_DA_SACOLA } from "../sacola/css";
-import { botaoDaSacola, comprar, gavetaDaSacola } from "../sacola/marcacao";
+import { botaoDaSacola, comprar, freteDoProduto, gavetaDaSacola } from "../sacola/marcacao";
 import { SCRIPT_DA_SACOLA } from "../sacola/script.gerado";
 import type { Modelo } from "../tipos";
 
@@ -37,7 +37,7 @@ export const modeloDaSacola: Modelo = {
     const diretas = produtosDoCampo(c, "direto")
       .map((p) =>
         `<article data-sacola-ficha><h2>Direto: ${escapeHtml(p.nome)}</h2><label>Quantidade <input type="number" min="1" max="99" value="1" data-sacola-quantidade></label>` +
-        `${comprar(c, p.sku, { classe: "ms-comprar", direto: true }, "Comprar agora")}</article>`)
+        `${comprar(c, p.sku, { classe: "ms-comprar", direto: true }, "Comprar agora")}${freteDoProduto(c, p.sku)}</article>`)
       .join("");
     return `<header>${botaoDaSacola(c, {}, "Sacola")}</header><main>${parte(c, "vitrine", { tag: "section" }, fichas + diretas)}</main>${gavetaDaSacola(c)}`;
   },

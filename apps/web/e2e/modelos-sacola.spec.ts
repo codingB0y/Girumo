@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
 
 import { lerPacote, type Pacote } from "../src/lib/jornada/pacote";
 import { montarContexto } from "../src/lib/modelos/contexto";
@@ -39,6 +39,13 @@ class Loja {
   espera = 0;
   esperaDaYampi = 0;
   pedidos: unknown[] = [];
+  opcoes: { nome: string; preco: number; prazo: string | null }[] = [{ nome: "Entrega econômica", preco: 19.9, prazo: "7 dias" }, { nome: "Entrega rápida", preco: 32.5, prazo: null }];
+  falhaDoFrete: number | null = null;
+  /** Uma espera por consulta de frete, na ordem. */
+  esperasDoFrete: number[] = [];
+  fretes: { pagina: string; cep: string; itens: { sku: string; quantidade: number }[] }[] = [];
+  /** Tudo o que saiu do navegador, fora o corpo da consulta de frete. */
+  saidas: string[] = [];
   pacotes: Pacote[] = [];
   pagamentos: string[] = [];
   erros: string[] = [];
@@ -84,6 +91,16 @@ class Loja {
     await context.route("**/*", async (rota) => {
       const pedido = rota.request();
       const u = new URL(pedido.url());
+      const doFrete = u.pathname === "/api/p/site/frete";
+      this.saidas.push(`${pedido.url()} ${JSON.stringify(pedido.headers())} ${doFrete ? "" : (pedido.postData() ?? "")}`);
+      if (doFrete) {
+        const corpo = pedido.postDataJSON();
+        this.fretes.push(corpo);
+        const opcoes = this.opcoes.map((o) => ({ ...o, preco: o.preco && o.preco * corpo.itens.reduce((n: number, i: { quantidade: number }) => n + i.quantidade, 0) }));
+        const espera = this.esperasDoFrete.shift();
+        if (espera) await new Promise((r) => setTimeout(r, espera));
+        return rota.fulfill(this.falhaDoFrete ? { status: this.falhaDoFrete, json: { error: "limite" } } : { json: { opcoes } }).catch(() => undefined);
+      }
       if (u.hostname.endsWith("loja-exemplo.com.br")) {
         this.pagamentos.push(pedido.url());
         if (this.esperaDaYampi) await new Promise((r) => setTimeout(r, this.esperaDaYampi));
@@ -467,5 +484,132 @@ for (const largura of [360, 390, 768, 1280]) {
     }));
     expect(medidas).toEqual({ sobra: 0, fora: [], pequenos: 0, animacao: "none" });
     await page.screenshot({ path: info.outputPath(`gaveta-${largura}.png`) });
+  });
+}
+
+const CEP = "04567891";
+const freteNaGaveta = (page: Page) => gaveta(page).locator("[data-sacola-frete]");
+async function calcular(onde: Locator, cep = CEP): Promise<void> {
+  await onde.getByLabel("Calcular frete").fill(cep);
+  await onde.getByRole("button", { name: "Calcular" }).click();
+}
+const eventosDeFrete = () => loja.pacotes.flatMap((p) => p.e).filter((e) => e.t === "frete").map((e) => e.n);
+
+test("frete na gaveta: CEP, opções, refaz quando a quantidade muda, e o botão de pagar não muda", async ({ page }) => {
+  await abrirComDois(page);
+  const frete = freteNaGaveta(page);
+  const campo = frete.getByLabel("Calcular frete");
+  await expect(campo).toHaveAttribute("inputmode", "numeric");
+  await expect(campo).toHaveAttribute("autocomplete", "postal-code");
+  await expect(frete.locator(".gf-resultado")).toHaveAttribute("aria-live", "polite");
+  await calcular(frete, "0456");
+  await expect(frete.getByRole("alert")).toHaveText("Digite o CEP com 8 números.");
+  await expect(campo).toHaveAttribute("aria-invalid", "true");
+  expect(loja.fretes).toEqual([]);
+  await campo.fill("");
+  await campo.pressSequentially(CEP);
+  await expect(campo).toHaveValue("04567-891");
+  await campo.press("Enter");
+  await expect(frete.locator(".gf-resultado")).toContainText(/Entrega econômica \(7 dias\)\s*R\$\s39,80/);
+  await expect(frete.locator(".gf-resultado")).toContainText(/Entrega rápida\s*R\$\s65,00/);
+  await expect(pagar(page)).toHaveText("Ir para o pagamento");
+  loja.esperasDoFrete = [600];
+  await gaveta(page).getByRole("button", { name: "Aumentar Conjunto Azul" }).click();
+  // O preço da sacola de antes some na hora.
+  await expect(frete).not.toContainText("39,80", { timeout: 250 });
+  await expect(frete.locator(".gf-resultado")).toContainText(/R\$\s59,70/);
+  expect(loja.fretes.map((f) => [f.cep, f.itens.map((i) => i.quantidade)])).toEqual([[CEP, [1, 1]], [CEP, [2, 1]]]);
+  expect(loja.fretes[0].pagina).toBe(PAGINA);
+  // Fechar e abrir não consulta de novo.
+  await gaveta(page).getByRole("button", { name: "Fechar a sacola" }).click();
+  await page.getByRole("button", { name: /^Sacola/ }).click();
+  await expect(frete.locator(".gf-resultado")).toContainText(/R\$\s59,70/);
+  expect(loja.fretes).toHaveLength(2);
+});
+
+test("frete grátis, sem opção e servidor recusando: texto, sem cara de erro", async ({ page }) => {
+  await abrirComDois(page);
+  const frete = freteNaGaveta(page);
+  loja.opcoes = [{ nome: "Entrega", preco: 0, prazo: null }];
+  await calcular(frete);
+  await expect(frete.locator(".gf-resultado")).toContainText("Frete grátis");
+  for (const [n, falha] of [null, 429, 503].entries()) {
+    loja.opcoes = [];
+    loja.falhaDoFrete = falha;
+    await calcular(frete, `0456789${n}`);
+    await expect(frete.locator(".gf-resultado")).toHaveText("O frete aparece no pagamento.");
+    await expect(frete.getByRole("alert")).toBeEmpty();
+  }
+});
+
+test("frete demorado não segura o pagamento", async ({ page }) => {
+  await abrirComDois(page);
+  loja.esperasDoFrete = [6000];
+  await calcular(freteNaGaveta(page));
+  await expect(freteNaGaveta(page).locator(".gf-resultado")).toHaveText("Calculando o frete…");
+  await pagar(page).click();
+  await page.waitForURL(`https://${PAGAR}/**`, { timeout: 3000 });
+});
+
+test("duas consultas de frete trocadas de ordem: vale a última pedida", async ({ page }) => {
+  await abrirComDois(page);
+  const frete = freteNaGaveta(page);
+  loja.esperasDoFrete = [1500, 100];
+  await calcular(frete);
+  await expect.poll(() => loja.fretes.length).toBe(1);
+  await gaveta(page).getByRole("button", { name: "Aumentar Conjunto Azul" }).click();
+  await expect(frete.locator(".gf-resultado")).toContainText(/R\$\s59,70/);
+  await page.waitForTimeout(1800);
+  await expect(frete.locator(".gf-resultado")).toContainText(/R\$\s59,70/);
+  await expect(frete).not.toContainText("39,80");
+});
+
+test("frete na ficha de um produto, sem sacola: segue a quantidade", async ({ page }) => {
+  await page.goto(PAGINA);
+  const ficha = page.locator("article", { has: page.getByRole("heading", { name: "Direto: Conjunto Azul" }) });
+  await calcular(ficha);
+  await expect(ficha.locator(".gf-resultado")).toContainText(/R\$\s19,90/);
+  await ficha.getByLabel("Quantidade").fill("3");
+  await expect(ficha.locator(".gf-resultado")).toContainText(/R\$\s59,70/);
+  expect(loja.fretes.at(-1)?.itens).toEqual([{ sku: "101", quantidade: 3 }]);
+  expect(loja.pedidos).toEqual([]);
+});
+
+test("o CEP não aparece em lugar nenhum fora do corpo da consulta; o evento frete leva só o valor, uma vez", async ({ page, context }) => {
+  const console_: string[] = [];
+  page.on("console", (m) => console_.push(m.text()));
+  await page.goto(PAGINA);
+  await ligada(page);
+  await comprar(page, "Conjunto Azul").click();
+  const frete = freteNaGaveta(page);
+  await calcular(frete);
+  await expect(frete.locator(".gf-resultado")).toContainText("19,90");
+  await calcular(frete);
+  await expect(frete.locator(".gf-resultado")).toContainText("19,90");
+  await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+  await expect.poll(eventosDeFrete).toEqual([19.9]);
+  const guardado = await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, document.cookie, location.href, history.state]));
+  loja.esperaDaYampi = 300;
+  await pagar(page).click();
+  await page.waitForURL(`https://${PAGAR}/**`);
+  const tudo = [guardado, ...loja.saidas, JSON.stringify(loja.pacotes), JSON.stringify(await context.cookies()), ...console_].join("\n");
+  expect(tudo).not.toMatch(/04567-?891|04567%2D891/);
+});
+
+for (const largura of [360, 390, 768, 1280]) {
+  test(`frete na gaveta em ${largura}px: sem corte, alvos de 44 px`, async ({ page }, info) => {
+    await page.setViewportSize({ width: largura, height: 740 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    loja.opcoes = [{ nome: "Entrega econômica com um nome bem comprido de transportadora", preco: 12345.67, prazo: "12 dias" }, { nome: "Rápida", preco: 0, prazo: null }];
+    await abrirComDois(page);
+    await calcular(freteNaGaveta(page));
+    await expect(freteNaGaveta(page).locator(".gf-resultado")).toContainText("Frete grátis");
+    const medidas = await gaveta(page).evaluate((d) => ({
+      sobra: d.scrollWidth - d.clientWidth,
+      fora: [...d.querySelectorAll("*")].filter((e) => e.getClientRects().length).filter((e) => e.getBoundingClientRect().right > innerWidth + 1).length,
+      pequenos: [...d.querySelectorAll("button,a,input")].filter((e) => e.getBoundingClientRect().height < 44 || e.getBoundingClientRect().width < 44).length,
+    }));
+    expect(medidas).toEqual({ sobra: 0, fora: 0, pequenos: 0 });
+    await page.screenshot({ path: info.outputPath(`frete-${largura}.png`) });
   });
 }

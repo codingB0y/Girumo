@@ -73,11 +73,15 @@ test("lerConexaoYampiPorId lê só pelo id (a única leitura sem loja, para o av
 });
 
 test("salvarConexaoYampi: upsert por tenant_id, status aviso_desativado, aviso e erro zerados, devolve a linha com o id", async () => {
-  preparar([200, [LINHA]]);
+  preparar([200, []], [200, [LINHA]]);
   const c = await salvarConexaoYampi("loja-a", { alias: "loja-exemplo", userTokenSelado: "v1.t", userSecretKeySelado: "v1.k" });
-  assert.equal(pedidos[0].metodo, "POST");
-  assert.equal(pedidos[0].url.searchParams.get("on_conflict"), "tenant_id");
-  assert.deepEqual(corpo(0), {
+  // Antes do upsert: o pedido de teste do frete sai só se a conta (alias) mudou.
+  assert.equal(pedidos[0].metodo, "PATCH");
+  assert.deepEqual(filtros(0), { tenant_id: "eq.loja-a", alias: "neq.loja-exemplo" });
+  assert.deepEqual(corpo(0), { quote_order_id: null, quote_checked_at: null });
+  assert.equal(pedidos[1].metodo, "POST");
+  assert.equal(pedidos[1].url.searchParams.get("on_conflict"), "tenant_id");
+  assert.deepEqual(corpo(1), {
     tenant_id: "loja-a", alias: "loja-exemplo", user_token: "v1.t", user_secret_key: "v1.k", status: "aviso_desativado",
     webhook_id: null, webhook_secret: null, last_error: null, last_check_at: null,
   });
@@ -148,7 +152,7 @@ test("erro do PostgREST vira exceção com a mensagem dele", async () => {
 });
 
 test("toda função com loja manda tenant_id=eq.<loja> (CLAUDE.md: o service-role não passa pelo RLS)", async () => {
-  preparar([200, [LINHA]], [200, [LINHA]], [200, []], [200, []], [200, []], [200, [LINHA]], [200, []]);
+  preparar([200, [LINHA]], [200, []], [200, [LINHA]], [200, []], [200, []], [200, []], [200, [LINHA]], [200, []]);
   await lerConexaoYampi("loja-z");
   await salvarConexaoYampi("loja-z", { alias: "loja-exemplo", userTokenSelado: "v1.t", userSecretKeySelado: "v1.k" });
   await salvarAvisoYampi("loja-z", "v1.t", { webhookId: "1", webhookSecretSelado: "v1.s" });
@@ -159,5 +163,5 @@ test("toda função com loja manda tenant_id=eq.<loja> (CLAUDE.md: o service-rol
     const comLoja = p.url.searchParams.get("tenant_id") === "eq.loja-z" || (p.corpo as { tenant_id?: string } | null)?.tenant_id === "loja-z";
     assert.ok(comLoja, `${p.metodo} ${p.url.search}`);
   }
-  assert.equal(pedidos.length, 7);
+  assert.equal(pedidos.length, 8);
 });
