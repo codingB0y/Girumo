@@ -57,6 +57,33 @@ test("origem: UTM, gclid ou pagina; sem nenhum, nula", () => {
   assert.equal(pedido({ ...nada, utm_campaign: "natal", metadata: meta({ utm_campaign: "do-link" }) }).origem?.u?.c, "do-link");
 });
 
+const SEM_UTM = { utm_source: null, utm_medium: null, utm_campaign: null, utm_term: null, utm_content: null };
+
+test("fonte: a primeira com valor entre utm_source, src, source e origem; só `src` já é origem", () => {
+  const fonte = (muda: object, m: Record<string, unknown> = {}) => pedido({ ...SEM_UTM, ...muda, metadata: meta(m) }).origem?.u?.s;
+  assert.equal(fonte({}, { src: "bio" }), "bio");
+  assert.equal(fonte({}, { origem: "d", source: "c", src: "b" }), "b");
+  assert.equal(fonte({}, { origem: "d", source: "c", src: " " }), "c");
+  assert.equal(fonte({}, { origem: "d" }), "d");
+  assert.equal(fonte({ utm_source: "ig" }, { src: "bio" }), "ig");
+  assert.equal(fonte({}, { src: "ana@example.com 123.456.789-09" }), ":id :id");
+  assert.equal(fonte({}, { src: "x".repeat(300) })?.length, 200);
+});
+
+test("recuperação da própria Yampi não é origem: as UTMs dela saem, e fica o que o site mandou", () => {
+  const whats = { ...SEM_UTM, utm_source: "WhatsApp_Yampi", utm_campaign: "recuperacao", utm_content: "x" };
+  const email = { ...SEM_UTM, utm_source: "Email", utm_medium: "frequency_short", utm_term: "x" };
+  for (const r of [whats, email]) {
+    assert.equal(pedido({ ...r, metadata: { data: [] } }).origem, null, "sem mais nada, só o contato");
+    assert.deepEqual(JSON.parse(JSON.stringify(pedido({ ...r, metadata: meta({ src: "bio" }) }).origem?.u)), { s: "bio" });
+    assert.equal(pedido({ ...r, metadata: meta({ gclid: "g1" }) }).origem?.x?.gclid, "g1");
+    assert.equal(pedido({ ...r, metadata: meta({ pagina: "kit" }) }).origem?.u?.s, undefined);
+    assert.equal(carrinho({ ...r, metadata: { data: [] } }).origem, null);
+  }
+  assert.equal(pedido({ ...email, utm_medium: "newsletter", metadata: { data: [] } }).origem?.u?.s, "Email", "o e-mail da loja é origem");
+  assert.equal(pedido({ ...whats, metadata: meta({ utm_source: "ig", utm_campaign: "natal" }) }).origem?.u?.c, "natal", "a UTM do link do site continua");
+});
+
 test("a UTM do cadastro da cliente é de outra compra e não conta", () => {
   const r = ler("aviso-order-created").resource;
   const customer = { data: { ...(r.customer as { data: object }).data, utm_source: "antiga" } };

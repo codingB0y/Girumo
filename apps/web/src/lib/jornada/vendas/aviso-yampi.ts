@@ -8,6 +8,7 @@ import type { EntradaDaVisita } from "@/lib/jornada/pacote";
 import { situacaoDaYampi } from "@/lib/jornada/situacao";
 import type { ChaveDePessoa } from "@/lib/jornada/tipos";
 import { sha256Hex } from "@/lib/meta/dados-do-cliente";
+import { PARAMETROS_DA_FONTE } from "@/lib/origem/fonte";
 import { chaveDoTelefone } from "@/lib/pages/phone";
 import { dataDaYampi, telefoneDe } from "@/lib/rastreio/pedido-yampi";
 import type { ItemDaVenda } from "@/lib/stores/jornada-vendas";
@@ -87,11 +88,21 @@ function lerContato(r: Registro): Contato {
   return { telefone: chave ? telefone : null, chaves };
 }
 
-/** Só com UTM, `gclid` ou `pagina`: sem um deles não há visita a contar. A UTM do cadastro da cliente é de outra compra. */
+/** A mensagem de carrinho abandonado da própria Yampi põe a UTM dela no pedido: diz quem lembrou, não quem trouxe. */
+function daRecuperacao(r: Registro): boolean {
+  const fonte = texto(r.utm_source, 100)?.toLowerCase();
+  return fonte === "whatsapp_yampi" || (fonte === "email" && /^frequency/i.test(texto(r.utm_medium, 100) ?? ""));
+}
+
+/** Só com fonte, outra UTM, `gclid` ou `pagina`: sem um deles não há visita a contar. A UTM do cadastro da cliente é de outra compra. */
 function lerOrigem(r: Registro, meta: ReadonlyMap<string, unknown>): OrigemDoAviso | null {
+  const doPedido = daRecuperacao(r) ? {} : r;
   // O e-mail sai antes do corte: pela metade, ele passaria.
-  const utm = (nome: string) => texto((texto(meta.get(nome), 1000) ?? texto(r[nome], 1000))?.replace(EMAIL_RE, ":id").replace(CPF_RE, ":id"), UTM_MAX) ?? undefined;
-  const u = { s: utm("utm_source"), m: utm("utm_medium"), c: utm("utm_campaign"), t: utm("utm_term"), n: utm("utm_content") };
+  const limpa = (v: unknown) => texto(texto(v, 1000)?.replace(EMAIL_RE, ":id").replace(CPF_RE, ":id"), UTM_MAX);
+  const utm = (nome: string) => limpa(meta.get(nome)) ?? limpa(doPedido[nome]) ?? undefined;
+  // `src`, `source` e `origem` só vêm do link: no pedido da Yampi, seriam outra coisa.
+  const fonte = PARAMETROS_DA_FONTE.map((nome) => (nome === "utm_source" ? utm(nome) : limpa(meta.get(nome)))).find(Boolean) ?? undefined;
+  const u = { s: fonte, m: utm("utm_medium"), c: utm("utm_campaign"), t: utm("utm_term"), n: utm("utm_content") };
   const x: NonNullable<EntradaDaVisita["x"]> = {};
   for (const nome of CLIQUES) {
     // Clique cortado não vale: maior que o teto, fica de fora. Com arroba, é e-mail digitado no lugar dele.
