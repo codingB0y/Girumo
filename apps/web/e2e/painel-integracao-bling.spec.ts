@@ -5,6 +5,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import { MENSAGEM_BLOQUEIO } from "../src/lib/auth/modulos";
 import type { CartaoBling } from "../src/lib/bling/cartao";
+import { ehBancoDeTeste } from "./banco-de-teste";
 import { BASE_URL, ESTADO_LOGADO } from "./caminhos";
 
 /**
@@ -21,7 +22,7 @@ const URL_SUPABASE = process.env.E2E_SUPABASE_URL ?? process.env.SUPABASE_URL ??
 const CHAVE_SERVICE_ROLE = process.env.E2E_SUPABASE_SERVICE_ROLE_KEY ?? process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
 const CHAVE_ANON =
   process.env.E2E_SUPABASE_ANON_KEY ?? process.env.SUPABASE_ANON_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
-const TEM_BANCO = Boolean(URL_SUPABASE && CHAVE_SERVICE_ROLE && CHAVE_ANON);
+const TEM_BANCO = Boolean(URL_SUPABASE && CHAVE_SERVICE_ROLE && CHAVE_ANON) && ehBancoDeTeste(URL_SUPABASE);
 
 const PREFIXO = "e2e-bling-vendedora-";
 const UMA_HORA_MS = 3_600_000;
@@ -243,7 +244,7 @@ async function apagarVendedora(banco: SupabaseClient, userId: string): Promise<v
 test.describe("vendedora no Bling", () => {
   test.skip(
     !TEM_BANCO,
-    "Precisa do Supabase de dev: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY e SUPABASE_ANON_KEY (ou os E2E_*).",
+    "Precisa do banco de teste, dev ou local: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY e SUPABASE_ANON_KEY (ou os E2E_*).",
   );
 
   let banco: SupabaseClient;
