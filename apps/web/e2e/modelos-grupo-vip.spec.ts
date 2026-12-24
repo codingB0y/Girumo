@@ -1,6 +1,6 @@
 import { randomInt, randomUUID } from "node:crypto";
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type APIRequestContext, type PlaywrightWorkerArgs } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import { modeloGrupoVip } from "../src/lib/modelos/grupo-vip";
@@ -55,6 +55,30 @@ async function publicar(titulo: string): Promise<void> {
       .select("id"),
   );
   ok(await banco.rpc("site_publish", { p_tenant: loja, p_page: paginaId, p_rev: rev + 1, p_por: null }));
+}
+
+/** A API como o painel a chama: o usuário de teste, dono desta loja enquanto o arquivo roda. */
+async function apiDaLoja(playwright: PlaywrightWorkerArgs["playwright"], baseURL: string | undefined): Promise<APIRequestContext> {
+  const api = await playwright.request.newContext({
+    baseURL,
+    storageState: ESTADO_LOGADO,
+    // Como o painel escolhe a loja.
+    extraHTTPHeaders: { "x-tenant-id": loja },
+  });
+  const { data } = await banco.auth.admin.listUsers({ perPage: 1000 });
+  const eu = data.users.find((u) => u.email === process.env.E2E_EMAIL);
+  expect(eu, "usuário de teste").toBeTruthy();
+  const jaEra = ok(await banco.from("memberships").select("tenant_id").eq("tenant_id", loja).eq("user_id", eu!.id));
+  if (!jaEra.length) {
+    ok(
+      await banco
+        .from("memberships")
+        .insert({ tenant_id: loja, user_id: eu!.id, role: "owner", accepted_at: new Date().toISOString() })
+        .select("tenant_id"),
+    );
+  }
+  membro = eu!.id;
+  return api;
 }
 
 async function semear(): Promise<void> {
@@ -112,8 +136,16 @@ async function abrir(page: Page): Promise<void> {
   expect(resposta?.status()).toBe(200);
 }
 
-test("a página publicada abre, com a política de segurança dela e sem as fotos de exemplo", async ({ page }) => {
+test("a página publicada abre, com a política de segurança dela e sem as fotos de exemplo", async ({ page, playwright }, info) => {
   await publicar(primeiro);
+  // A RPC não derruba o cache: numa repetição, a página de antes ainda serviria. "No ar" de novo pela rota derruba.
+  if (TEM_CREDENCIAIS) {
+    const api = await apiDaLoja(playwright, info.project.use.baseURL);
+    const { rev } = ok(await banco.from("site_pages").select("rev").eq("tenant_id", loja).eq("id", paginaId).single());
+    const derrubado = await api.post(`/api/site/paginas/${paginaId}/situacao`, { data: { rev, situacao: "no_ar" } });
+    expect(derrubado.status(), await derrubado.text()).toBe(200);
+    await api.dispose();
+  }
   const erros: string[] = [];
   page.on("console", (m) => m.type() === "error" && erros.push(m.text()));
   await abrir(page);
@@ -148,25 +180,7 @@ test("publicar de novo pela rota: a mudança aparece na hora", async ({ page, pl
   // Guarda a página no cache antes: é a rota que tem de derrubá-lo.
   await abrir(page);
 
-  const api = await playwright.request.newContext({
-    baseURL: info.project.use.baseURL,
-    storageState: ESTADO_LOGADO,
-    // Como o painel escolhe a loja.
-    extraHTTPHeaders: { "x-tenant-id": loja },
-  });
-  const { data } = await banco.auth.admin.listUsers({ perPage: 1000 });
-  const eu = data.users.find((u) => u.email === process.env.E2E_EMAIL);
-  expect(eu, "usuário de teste").toBeTruthy();
-  const jaEra = ok(await banco.from("memberships").select("tenant_id").eq("tenant_id", loja).eq("user_id", eu!.id));
-  if (!jaEra.length) {
-    ok(
-      await banco
-        .from("memberships")
-        .insert({ tenant_id: loja, user_id: eu!.id, role: "owner", accepted_at: new Date().toISOString() })
-        .select("tenant_id"),
-    );
-  }
-  membro = eu!.id;
+  const api = await apiDaLoja(playwright, info.project.use.baseURL);
 
   const { rev } = ok(await banco.from("site_pages").select("rev").eq("tenant_id", loja).eq("id", paginaId).single());
   ok(
