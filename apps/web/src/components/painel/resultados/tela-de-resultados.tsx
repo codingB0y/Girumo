@@ -2,7 +2,7 @@
 import React, { type ReactNode } from "react";
 
 import { ResultadosVitrine, type PropsDaVitrine } from "@/components/painel/resultados/vitrine/resultados-vitrine";
-import type { EstadoDaTela } from "@/lib/jornada/tela-funil";
+import type { EstadoDaTela } from "@/lib/jornada/estado-da-tela";
 
 /**
  * Qual Resultados desenhar. Jornada desligada: a Vitrine de sempre, sem nada a mais. Ligada: o funil em cima e os

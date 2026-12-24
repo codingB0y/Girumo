@@ -6,14 +6,11 @@ import { contagem, custo, dinheiro, inteiro, porcentagem } from "@/lib/resultado
 import { ATALHOS, diasEntre, periodoDoAtalho, somarDias, type AtalhoDoPeriodo, type Periodo } from "@/lib/resultados/periodo-anuncios";
 
 import { FUNIS_PRONTOS, type QuandoDaFaixa } from "./funis";
-import {
-  CREDITOS,
-  type Corte, type LinhaDoCorte, type ModeloDeCredito, type RelatorioDaJornada, type RespostaDoRelatorio,
-  type RespostaDosCortes, type TipoNoRelatorio,
+import type {
+  Corte, LinhaDoCorte, ModeloDeCredito, RelatorioDaJornada, RespostaDoRelatorio,
+  RespostaDosCortes, TipoNoRelatorio,
 } from "./relatorio";
 import type { ChaveDoFunil } from "./tipos";
-
-export type EstadoDaTela = { enabled: false } | { enabled: true; temVisita: boolean };
 
 // ── URL ────────────────────────────────────────────────────────────────────
 
@@ -47,7 +44,7 @@ export function lerFiltros(busca: { get(nome: string): string | null }): Filtros
   const funil = busca.get("funil") ?? "";
   return {
     atalho: um(ATALHOS, busca.get("periodo"), FILTROS_PADRAO.atalho),
-    credito: um(CREDITOS, busca.get("credito"), FILTROS_PADRAO.credito),
+    credito: um(["ultimo", "primeiro"] as const, busca.get("credito"), FILTROS_PADRAO.credito),
     funil: ehFunil(funil) ? funil : FILTROS_PADRAO.funil,
     por: um(CORTES_DA_TELA, busca.get("por"), FILTROS_PADRAO.por),
   };
@@ -63,6 +60,10 @@ export function enderecoDosFiltros(f: FiltrosDoFunil): string {
   return q ? `/painel/resultados?${q}` : "/painel/resultados";
 }
 
+/** Parte da URL de agora, não da que a tela desenhou: dois toques seguidos não se apagam. */
+export const enderecoComMudanca = (busca: string, muda: Partial<FiltrosDoFunil>): string =>
+  enderecoDosFiltros({ ...lerFiltros(new URLSearchParams(busca)), ...muda });
+
 export function consultaDoRelatorio(f: FiltrosDoFunil, agora: Date): string {
   const { de, ate } = periodoDoAtalho(f.atalho, agora);
   return new URLSearchParams({ de, ate, funil: f.funil, credito: f.credito }).toString();
@@ -77,11 +78,6 @@ export const enderecoDaPlanilha = (f: FiltrosDoFunil, agora: Date): string =>
 // ── Respostas ──────────────────────────────────────────────────────────────
 
 const objeto = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
-
-export function ehEstadoDaJornada(v: unknown): v is EstadoDaTela {
-  if (!objeto(v)) return false;
-  return v.enabled === false || (v.enabled === true && typeof v.temVisita === "boolean");
-}
 
 export function ehRespostaDoRelatorio(v: unknown): v is RespostaDoRelatorio {
   if (!objeto(v) || !objeto(v.periodo) || !objeto(v.relatorio)) return false;
@@ -124,11 +120,13 @@ export function custoPorPessoa(gasto: number | null, pessoas: number): string | 
   return gasto !== null && gasto > 0 && pessoas > 0 ? custo(gasto / pessoas) : null;
 }
 
+/** O divisor é sempre gente: cada faixa conta pessoas. */
 export const ROTULO_DO_CUSTO: Record<QuandoDaFaixa, string> = {
-  visita: "por visita", interesse: "por interessada", clique: "por toque", produto: "por interessada",
-  sacola: "por sacola", checkout: "por ida ao pagamento", form: "por quiz completo", chat: "por conversa",
-  whatsapp: "por chamada", conversa: "por conversa", grupo: "por ida ao grupo", contato: "por contato",
-  grupo_entrada: "por entrada", pedido: "por pedido", pago: "por compradora",
+  visita: "por visitante", interesse: "por pessoa interessada", clique: "por pessoa que tocou",
+  produto: "por pessoa que viu produto", sacola: "por pessoa com sacola", checkout: "por pessoa no pagamento",
+  form: "por pessoa que respondeu", chat: "por pessoa que conversou", whatsapp: "por pessoa que chamou",
+  conversa: "por pessoa que conversou", grupo: "por pessoa que foi ao grupo", contato: "por contato",
+  grupo_entrada: "por pessoa no grupo", pedido: "por pessoa que pediu", pago: "por pessoa que pagou",
 };
 
 const DICA: Record<QuandoDaFaixa, string> = {
@@ -256,6 +254,12 @@ export function diasDoPeriodo(periodo: Periodo, linhas: RelatorioDaJornada["dias
   });
 }
 
+/** "3 de dezembro, R$ 10. Pago R$ 10": o nome de cada barra e o aviso de quem anda pelos botões. */
+export function resumoDoDia(dia: DiaDeVenda): string {
+  const partes = dia.partes.map((p) => `${NOME_DO_TIPO[p.tipo]} ${dinheiro(p.valor)}`).join(", ");
+  return `${dia.nome}, ${dinheiro(dia.total)}${partes ? `. ${partes}` : ""}`;
+}
+
 // ── Cortes ─────────────────────────────────────────────────────────────────
 
 export type LinhaDaTabela = { chave: string; nome: string; detalhe: string | null; cor: string; celulas: string[] };
@@ -269,7 +273,9 @@ type Coluna = { nome: string; valor: (l: LinhaDoCorte) => string };
 
 const estimavel = (l: LinhaDoCorte, texto: string) => (l.estimado ? `≈ ${texto}` : texto);
 const vezes = (n: number | null) => (n === null ? "–" : `${n.toLocaleString("pt-BR", UMA_CASA)}×`);
-const taxa = (parte: number | null, todo: number | null) => (parte === null || todo === null ? "–" : fatia(parte, todo) ?? "–");
+/** Parte maior que o todo não é taxa (mais pedidos que visitas): travessão, nunca 500%. */
+const taxa = (parte: number | null, todo: number | null) =>
+  parte === null || todo === null || parte > todo ? "–" : fatia(parte, todo) ?? "–";
 
 const PEDIDOS: Coluna = { nome: "Pedidos", valor: (l) => estimavel(l, inteiro(l.pedidos)) };
 const VENDIDO: Coluna = { nome: "Vendido", valor: (l) => estimavel(l, dinheiro(l.vendido)) };

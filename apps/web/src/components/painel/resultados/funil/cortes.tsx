@@ -80,7 +80,7 @@ export function Cortes({
                   {l.celulas.map((v, n) => (
                     <div key={tabela.colunas[n]} className="flex justify-between gap-2">
                       <dt className="font-normal text-slate-600">{tabela.colunas[n]}</dt>
-                      <dd className="font-data tabular-nums">{v}</dd>
+                      <dd className="min-w-0 font-data tabular-nums [overflow-wrap:anywhere]">{v}</dd>
                     </div>
                   ))}
                 </dl>
@@ -102,7 +102,7 @@ function NomeDaLinha({ nome, detalhe, cor }: { nome: string; detalhe: string | n
   return (
     <span className="flex items-center gap-2.5">
       <span aria-hidden="true" className="h-2.5 w-2.5 flex-none rounded-[3px]" style={{ background: cor }} />
-      <span className="min-w-0 break-words">
+      <span className="min-w-0 [overflow-wrap:anywhere]">
         {nome}
         {detalhe && <span className="block font-normal text-slate-600">{detalhe}</span>}
       </span>

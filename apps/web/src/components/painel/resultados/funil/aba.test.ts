@@ -82,7 +82,7 @@ test("o cone diz em texto o que desenha, e o desenho fica fora do leitor de tela
   assert.match(html, /<ol/);
   assert.match(html, />200<\/span><span[^>]*>visitaram</);
   assert.match(html, /25% seguiram/);
-  assert.match(html, /R\$\s0,50 por visita/);
+  assert.match(html, /R\$\s0,50 por visitante/);
   assert.match(html, /aria-hidden="true" class="block h-full min-h-\[76px\]"/);
   assert.match(html, /Quem parou em “visitaram”/);
   assert.match(html, />150<\/span> <!-- -->pessoas não passaram|>150<\/span> pessoas não passaram/);
@@ -102,7 +102,7 @@ test("sem `ads:manage` não há gasto em lugar nenhum", () => {
     dados: { periodo: cortes.periodo, funil: "todos", relatorio: { ...relatorio, gasto: null, doFunil: { ...relatorio.doFunil, gasto: null } } },
     cortes: { ...cortes, linhas: cortes.linhas.map((l) => ({ ...l, gasto: null, retorno: null })) },
   });
-  assert.doesNotMatch(html, /Gasto|Retorno|por visita|em anúncio/);
+  assert.doesNotMatch(html, /Gasto|Retorno|por visitante|em anúncio/);
 });
 
 test("vazio: o aviso de instalar, sem funil nem período, com a visão geral", () => {
@@ -126,4 +126,35 @@ test("carregando, erro e período sem venda", () => {
   const semTabela = aba({ cargaDosCortes: "erro", cortes: null });
   assert.match(semTabela, /Não deu para carregar esta tabela/);
   assert.match(semTabela, /<ol/);
+});
+
+const comRelatorio = (muda: Partial<RelatorioDaJornada>, funil: "todos" | "vip" = "todos") =>
+  aba({ dados: { periodo: cortes.periodo, funil, relatorio: { ...relatorio, ...muda } } });
+
+test("\"sem gasto em anúncio\" só quando a loja toda não gastou", () => {
+  const doFunil = { ...relatorio.doFunil, gasto: 0 };
+  assert.doesNotMatch(comRelatorio({ doFunil }), /sem gasto em anúncio/);
+  assert.match(comRelatorio({ doFunil, gasto: 0 }), /sem gasto em anúncio/);
+});
+
+test("\"Sem visita medida\" some sem pedido e não promete aberto no vendido", () => {
+  assert.doesNotMatch(comRelatorio({ fora: { pedidos: 0, valor: 0 } }), /Sem visita medida/);
+  assert.match(comRelatorio({}), /Só os pagos entram no total vendido/);
+});
+
+test("a última faixa não é botão", () => {
+  const cone = comRelatorio({}).match(/<ol.*?<\/ol>/)![0];
+  assert.equal([...cone.matchAll(/<button/g)].length, relatorio.faixas.length - 1);
+  assert.match(cone, />pagaram</);
+});
+
+test("erro num funil oferece voltar para a loja toda", () => {
+  assert.match(aba({ carga: "erro", filtros: { ...FILTROS_PADRAO, funil: "vip" } }), /Ver a loja toda/);
+  assert.doesNotMatch(aba({ carga: "erro" }), /Ver a loja toda/);
+});
+
+test("no celular há botões de dia anterior e seguinte", () => {
+  const html = aba();
+  assert.match(html, /aria-label="Dia anterior"/);
+  assert.match(html, /aria-label="Dia seguinte"/);
 });

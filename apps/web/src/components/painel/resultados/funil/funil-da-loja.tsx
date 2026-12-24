@@ -1,12 +1,12 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 
 import type { RespostaDosCortes } from "@/lib/jornada/relatorio";
 import {
   consultaDoRelatorio, consultaDosCortes, ehRespostaDoRelatorio, ehRespostaDosCortes, enderecoDaPlanilha,
-  enderecoDosFiltros, lerFiltros, type FiltrosDoFunil,
+  enderecoComMudanca, lerFiltros, type FiltrosDoFunil,
 } from "@/lib/jornada/tela-funil";
 import { buscar } from "@/lib/painel/carregar";
 import type { Carga } from "@/lib/painel/types";
@@ -44,7 +44,6 @@ function useConsulta<T>(url: string | null, valido: (v: unknown) => v is T) {
 /** Período, crédito, funil e corte moram na URL: o "voltar" do navegador desfaz a escolha. */
 export function FunilDaLoja({ temVisita, children }: { temVisita: boolean; children: ReactNode }) {
   const busca = useSearchParams();
-  const router = useRouter();
   const filtros = lerFiltros(busca);
   const agora = new Date();
 
@@ -67,8 +66,9 @@ export function FunilDaLoja({ temVisita, children }: { temVisita: boolean; child
     <AbaFunil
       temVisita={temVisita}
       filtros={filtros}
+      // `pushState` troca a URL na hora (o `useSearchParams` acompanha) e sem rolar a página.
       aoMudar={(muda: Partial<FiltrosDoFunil>) =>
-        router.push(enderecoDosFiltros({ ...filtros, ...muda }), { scroll: false })
+        window.history.pushState(null, "", enderecoComMudanca(window.location.search, muda))
       }
       carga={relatorio.carga}
       dados={carregado}

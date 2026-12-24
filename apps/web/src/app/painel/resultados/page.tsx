@@ -1,13 +1,26 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import { FunilDaLoja } from "@/components/painel/resultados/funil/funil-da-loja";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import { TelaDeResultados } from "@/components/painel/resultados/tela-de-resultados";
 import { useJornada } from "@/components/painel/resultados/use-jornada";
 import { buscar, buscarLista } from "@/lib/painel/carregar";
 import type { carregarContagemDeLeads } from "@/lib/painel/inicio-carga";
 import type { Group } from "@/lib/mock-data";
 import type { Carga } from "@/lib/painel/types";
+
+// Só a loja com a Jornada ligada baixa o funil (e o zod que vem com ele).
+const FunilDaLoja = dynamic(
+  () => import("@/components/painel/resultados/funil/funil-da-loja").then((m) => m.FunilDaLoja),
+  {
+    ssr: false,
+    loading: () => (
+      <div role="status" aria-label="Carregando o funil" className="mx-auto max-w-[1100px] px-4 py-6 sm:px-8 lg:py-8">
+        <div className="pn-skeleton h-96 rounded-xl" />
+      </div>
+    ),
+  },
+);
 
 type Campanha = { id: string; name: string; groupIds: string[]; slug?: string; createdAt: string };
 type TrackedLink = { campaignName?: string; clicks: number };
@@ -20,7 +33,7 @@ function ehContagemDeLeads(corpo: unknown): corpo is ContagemDeLeads {
 }
 
 export default function PainelResultados() {
-  const jornada = useJornada();
+  const { estado: jornada, perguntarDeNovo } = useJornada();
   const [campanhas, setCampanhas] = useState<Campanha[]>([]);
   const [groups, setGroups] = useState<Group[]>([]);
   const [links, setLinks] = useState<TrackedLink[]>([]);
@@ -64,13 +77,13 @@ export default function PainelResultados() {
         leads: { entradas: contagem.total, clientes: contagem.clientes, carga: cargaDosLeads },
         pedidos: { lista: orders, carga: cargaDosPedidos },
         campanhas: { lista: campanhas, carga: cargaDasCampanhas },
-        aoTentarDeNovo: carregar,
+        aoTentarDeNovo: () => {
+          carregar();
+          perguntarDeNovo();
+        },
       }}
       funil={(temVisita, visaoGeral) => (
-        // `FunilDaLoja` lê a URL (`useSearchParams`), que pede `Suspense`.
-        <Suspense fallback={null}>
-          <FunilDaLoja temVisita={temVisita}>{visaoGeral}</FunilDaLoja>
-        </Suspense>
+        <FunilDaLoja temVisita={temVisita}>{visaoGeral}</FunilDaLoja>
       )}
     />
   );

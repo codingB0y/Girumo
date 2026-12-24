@@ -74,7 +74,17 @@ export function AbaFunil(p: PropsDaAbaFunil) {
 
 function Relatorio(p: PropsDaAbaFunil) {
   if (p.carga === "erro") {
-    return <ErroDeCarga titulo="Não deu para carregar o funil." aoTentarDeNovo={p.aoTentarDeNovo} />;
+    return (
+      <div className="space-y-3">
+        <ErroDeCarga titulo="Não deu para carregar o funil." aoTentarDeNovo={p.aoTentarDeNovo} />
+        {/* Funil próprio apagado, por exemplo: tentar de novo não resolve. */}
+        {p.filtros.funil !== "todos" && (
+          <button type="button" onClick={() => p.aoMudar({ funil: "todos" })} className={BOTAO}>
+            Ver a loja toda
+          </button>
+        )}
+      </div>
+    );
   }
   if (!p.dados) return <Esqueleto />;
   const { relatorio, periodo, funil } = p.dados;

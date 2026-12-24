@@ -26,7 +26,7 @@ import type { RespostaAnuncios } from "@/lib/resultados/relatorio-anuncios";
  * cartão e as marcas do gráfico.
  */
 export default function PainelResultadosAnuncios() {
-  const jornada = useJornada();
+  const { estado: jornada } = useJornada();
   const [atalho, setAtalho] = useState<AtalhoDoPeriodo>("30d");
   const [resposta, setResposta] = useState<RespostaAnuncios | null>(null);
   const [carga, setCarga] = useState<Carga>("carregando");

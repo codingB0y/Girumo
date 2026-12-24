@@ -1,11 +1,11 @@
 import React, { useRef, useState, type KeyboardEvent } from "react";
 
-import { COR_DO_TIPO, NOME_DO_TIPO, TIPOS_NA_TELA, type DiaDeVenda } from "@/lib/jornada/tela-funil";
+import { COR_DO_TIPO, NOME_DO_TIPO, resumoDoDia, TIPOS_NA_TELA, type DiaDeVenda } from "@/lib/jornada/tela-funil";
 import { tetoDoEixo } from "@/lib/painel/atividade";
 import { dinheiro } from "@/lib/resultados/anuncios-tela";
 import { cn } from "@/lib/utils";
 
-import { CARTAO } from "./alternar";
+import { BOTAO, CARTAO } from "./alternar";
 
 const ALTURA = 190;
 
@@ -18,11 +18,18 @@ export function VendasPorDia({ dias }: { dias: readonly DiaDeVenda[] }) {
     const ultimo = dias.map((d) => d.total > 0).lastIndexOf(true);
     return ultimo === -1 ? dias.length - 1 : ultimo;
   });
+  // Só os botões de anterior/seguinte avisam: a barra focada já diz o próprio nome.
+  const [aviso, setAviso] = useState("");
   const botoes = useRef<(HTMLButtonElement | null)[]>([]);
   const atual = Math.min(sel, dias.length - 1);
   const dia = dias[atual];
   const teto = tetoDoEixo(Math.max(0, ...dias.map((d) => d.total)));
   const marcas = [...new Set([0, Math.floor((dias.length - 1) / 2), dias.length - 1])].filter((n) => n >= 0);
+
+  const passar = (n: number) => {
+    setSel(n);
+    setAviso(resumoDoDia(dias[n]));
+  };
 
   const andar = (e: KeyboardEvent) => {
     const para: Record<string, number> = {
@@ -49,7 +56,7 @@ export function VendasPorDia({ dias }: { dias: readonly DiaDeVenda[] }) {
         </ul>
       </div>
       {dia && (
-        <p aria-live="polite" className="mt-2 flex min-h-11 flex-wrap items-baseline gap-x-4 gap-y-1 text-13 text-slate-600">
+        <p className="mt-2 flex min-h-11 flex-wrap items-baseline gap-x-4 gap-y-1 text-13 text-slate-600">
           <strong className="text-volt-950">{dia.nome}</strong>
           <span className="font-data tabular-nums text-volt-950">{dinheiro(dia.total)}</span>
           {dia.partes.map((p) => (
@@ -59,6 +66,16 @@ export function VendasPorDia({ dias }: { dias: readonly DiaDeVenda[] }) {
           ))}
         </p>
       )}
+      {/* No celular as barras de 90 dias são finas demais para o dedo. */}
+      <div className="mt-1 flex gap-2 sm:hidden">
+        <button type="button" aria-label="Dia anterior" disabled={atual <= 0} onClick={() => passar(atual - 1)} className={cn(BOTAO, "min-w-11 justify-center disabled:opacity-40")}>
+          ‹
+        </button>
+        <button type="button" aria-label="Dia seguinte" disabled={atual >= dias.length - 1} onClick={() => passar(atual + 1)} className={cn(BOTAO, "min-w-11 justify-center disabled:opacity-40")}>
+          ›
+        </button>
+      </div>
+      <p role="status" className="sr-only">{aviso}</p>
       <div className="mt-2 grid grid-cols-[44px_minmax(0,1fr)] gap-x-2">
         <div aria-hidden="true" className="relative font-data text-12 text-slate-600" style={{ height: ALTURA }}>
           <span className="absolute -top-2 right-0">{noEixo(teto)}</span>
@@ -83,7 +100,7 @@ export function VendasPorDia({ dias }: { dias: readonly DiaDeVenda[] }) {
                 type="button"
                 tabIndex={n === atual ? 0 : -1}
                 aria-pressed={n === atual}
-                aria-label={`${d.nome}, ${dinheiro(d.total)}`}
+                aria-label={resumoDoDia(d)}
                 onMouseEnter={() => setSel(n)}
                 onFocus={() => setSel(n)}
                 onClick={() => setSel(n)}

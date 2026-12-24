@@ -4,8 +4,8 @@ import { test } from "node:test";
 import type { LinhaDoCorte, RelatorioDaJornada } from "./relatorio";
 import {
   comparacaoDoVendido, consultaDoRelatorio, consultaDosCortes, custoPorPessoa, dicaDeQuemParou, diasDoPeriodo,
-  ehRespostaDoRelatorio, ehRespostaDosCortes, ehEstadoDaJornada, enderecoDosFiltros, enderecoDaPlanilha, fatia,
-  FILTROS_PADRAO, larguraDaFaixa, lerFiltros, numerosDaLoja, passagem, semVenda, tabelaDoCorte,
+  ehRespostaDoRelatorio, ehRespostaDosCortes, enderecoDosFiltros, enderecoDaPlanilha, fatia,
+  FILTROS_PADRAO, enderecoComMudanca, resumoDoDia, ROTULO_DO_CUSTO, larguraDaFaixa, lerFiltros, numerosDaLoja, passagem, semVenda, tabelaDoCorte,
 } from "./tela-funil";
 
 const AGORA = new Date("2026-12-24T15:00:00Z");
@@ -142,11 +142,32 @@ test("cortes por página e por produto têm as taxas, em número com base pequen
 });
 
 test("respostas tortas não viram dado", () => {
-  assert.equal(ehEstadoDaJornada({ enabled: true, temVisita: false }), true);
-  assert.equal(ehEstadoDaJornada({ enabled: false }), true);
-  assert.equal(ehEstadoDaJornada({ enabled: "sim" }), false);
   assert.equal(ehRespostaDoRelatorio({ periodo: { de: "a", ate: "b" }, relatorio: relatorio() }), true);
   assert.equal(ehRespostaDoRelatorio({ error: "x" }), false);
   assert.equal(ehRespostaDosCortes({ linhas: [linha()], total: 1, por: "origem", periodo: {} }), true);
   assert.equal(ehRespostaDosCortes([]), false);
+});
+
+test("taxa maior que o todo não é taxa", () => {
+  const pagina = tabelaDoCorte("pagina", [linha({ visitas: 3, contatos: 4, pedidos: 15 })]);
+  assert.deepEqual(pagina.linhas[0].celulas.slice(4), ["–", "–"]);
+  const produto = tabelaDoCorte("produto", [linha({ viram: 100, naSacola: 101, pedidos: 100 })]);
+  assert.deepEqual(produto.linhas[0].celulas.slice(4), ["–", "100%"]);
+});
+
+test("o custo é por pessoa, nunca por coisa", () => {
+  for (const rotulo of Object.values(ROTULO_DO_CUSTO)) assert.match(rotulo, /^por (pessoa|visitante|contato)/);
+  assert.equal(ROTULO_DO_CUSTO.visita, "por visitante");
+  assert.equal(ROTULO_DO_CUSTO.pedido, "por pessoa que pediu");
+});
+
+test("duas escolhas seguidas partem do endereço atual e não se apagam", () => {
+  const um = enderecoComMudanca("", { atalho: "7d" });
+  const dois = enderecoComMudanca(new URL(um, "http://x").search, { funil: "vip" });
+  assert.equal(dois, "/painel/resultados?periodo=7d&funil=vip");
+});
+
+test("o dia em uma frase, com o que veio de cada tipo", () => {
+  const [dia] = diasDoPeriodo({ de: "2026-12-03", ate: "2026-12-03" }, [{ dia: "2026-12-03", tipo: "pago", valor: 10 }]);
+  assert.match(resumoDoDia(dia), /^3 de dezembro, R\$\s10\. Pago R\$\s10$/);
 });

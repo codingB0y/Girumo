@@ -71,11 +71,10 @@ export function Cone({
   children: ReactNode;
 }) {
   const [escolhida, setEscolhida] = useState(0);
-  const { faixas, doFunil, fora } = relatorio;
+  const { faixas, doFunil, gasto, fora } = relatorio;
   const quandos = faixasDoFunil(funil).faixas.map((f) => f.quando);
   const nome = relatorio.funis.find((f) => f.chave === funil)?.nome ?? faixasDoFunil(funil).nome;
   const larguras = faixas.map((f) => larguraDaFaixa(f.pessoas, faixas[0].pessoas));
-  // A última faixa não tem "quem parou": tocar nela mostra a anterior.
   const i = Math.max(0, Math.min(escolhida, faixas.length - 2));
   const parou = faixas.length > 1 ? faixas[i].pessoas - faixas[i + 1].pessoas : 0;
   const dica = faixas.length > 1 ? dicaDeQuemParou(quandos[i], quandos[i + 1]) : "";
@@ -91,34 +90,44 @@ export function Cone({
           {faixas.map((f, n) => {
             const seguiram = passagem(f.pessoas, n === 0 ? null : faixas[n - 1].pessoas);
             const custo = custoPorPessoa(doFunil.gasto, f.pessoas);
+            const conteudo = (
+              <>
+                <span
+                  aria-hidden="true"
+                  className="block h-full min-h-[76px]"
+                  style={{
+                    background: RAMPA[Math.min(n, RAMPA.length - 1)],
+                    clipPath: trapezio(larguras[n], larguras[n + 1] ?? larguras[n]),
+                  }}
+                />
+                <span className="flex min-w-0 flex-col py-1 pr-2">
+                  <span className="font-brand text-28 font-bold tabular-nums text-volt-950">{inteiro(f.pessoas)}</span>
+                  <span className="text-13 font-semibold text-volt-950">{f.nome}</span>
+                  <span className="text-13 text-slate-600">
+                    {[seguiram, custo && `${custo} ${ROTULO_DO_CUSTO[quandos[n]]}`].filter(Boolean).join(" · ")}
+                  </span>
+                </span>
+              </>
+            );
             return (
               <li key={`${n}-${f.nome}`}>
-                <button
-                  type="button"
-                  aria-pressed={n === i}
-                  onClick={() => setEscolhida(n)}
-                  className={cn(
-                    LINHA,
-                    "rounded-lg text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt-500",
-                    n === i ? "bg-porta-ativa" : "hover:bg-hover-ficha",
-                  )}
-                >
-                  <span
-                    aria-hidden="true"
-                    className="block h-full min-h-[76px]"
-                    style={{
-                      background: RAMPA[Math.min(n, RAMPA.length - 1)],
-                      clipPath: trapezio(larguras[n], larguras[n + 1] ?? larguras[n]),
-                    }}
-                  />
-                  <span className="flex min-w-0 flex-col py-1 pr-2">
-                    <span className="font-brand text-28 font-bold tabular-nums text-volt-950">{inteiro(f.pessoas)}</span>
-                    <span className="text-13 font-semibold text-volt-950">{f.nome}</span>
-                    <span className="text-13 text-slate-600">
-                      {[seguiram, custo && `${custo} ${ROTULO_DO_CUSTO[quandos[n]]}`].filter(Boolean).join(" · ")}
-                    </span>
-                  </span>
-                </button>
+                {n === faixas.length - 1 ? (
+                  // Depois da última não há quem parou: não é botão.
+                  <div className={LINHA}>{conteudo}</div>
+                ) : (
+                  <button
+                    type="button"
+                    aria-pressed={n === i}
+                    onClick={() => setEscolhida(n)}
+                    className={cn(
+                      LINHA,
+                      "rounded-lg text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt-500",
+                      n === i ? "bg-porta-ativa" : "hover:bg-hover-ficha",
+                    )}
+                  >
+                    {conteudo}
+                  </button>
+                )}
               </li>
             );
           })}
@@ -135,7 +144,7 @@ export function Cone({
             <span className="text-13 text-slate-600">
               {contagem(doFunil.pedidos, "pedido", "pedidos")}, contando os em aberto
               {doFunil.gasto !== null && doFunil.gasto > 0 && ` · ${dinheiro(doFunil.gasto)} em anúncio`}
-              {doFunil.gasto === 0 && " · sem gasto em anúncio"}
+              {gasto === 0 && " · sem gasto em anúncio"}
             </span>
           </p>
         </div>
@@ -152,14 +161,14 @@ export function Cone({
             {parou > 0 && <p className="text-13 text-slate-600">{dica}</p>}
           </section>
         )}
-        {fora && (
+        {fora && fora.pedidos > 0 && (
           <section className={cn(CARTAO, "space-y-2 p-4")}>
             <h2 className="font-brand text-15 font-bold text-volt-950">Sem visita medida</h2>
             <p className="text-15 text-volt-950">
               {contagem(fora.pedidos, "pedido", "pedidos")} · {dinheiro(fora.valor)} pagos
             </p>
             <p className="text-13 text-slate-600">
-              Compraram sem que a etiqueta visse uma visita antes. Não entram no funil, mas entram no total vendido.
+              Pedidos sem visita vista pela etiqueta antes. Ficam fora do funil. Só os pagos entram no total vendido.
             </p>
           </section>
         )}

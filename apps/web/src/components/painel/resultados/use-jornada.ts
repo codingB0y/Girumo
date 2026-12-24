@@ -1,17 +1,28 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
-import { ehEstadoDaJornada, type EstadoDaTela } from "@/lib/jornada/tela-funil";
-import { buscar } from "@/lib/painel/carregar";
+import { perguntarEstado, type EstadoDaTela } from "@/lib/jornada/estado-da-tela";
 
-/** A loja tem a Jornada? `null` enquanto pergunta. Sem resposta vale desligada: a tela fica a de sempre. */
-export function useJornada(): EstadoDaTela | null {
-  const [estado, setEstado] = useState<EstadoDaTela | null>(null);
+/** A loja tem a Jornada? `estado` é `null` enquanto pergunta. Sem resposta vale desligada: a tela fica a de sempre. */
+export function useJornada() {
+  const [resposta, setResposta] = useState<{ estado: EstadoDaTela; falhou: boolean } | null>(null);
+  const [vez, setVez] = useState(0);
   useEffect(() => {
-    void buscar("/api/jornada/status", ehEstadoDaJornada, setEstado, (carga) => {
-      if (carga === "erro") setEstado({ enabled: false });
+    let cancelado = false;
+    void perguntarEstado().then((r) => {
+      if (!cancelado) setResposta(r);
     });
-  }, []);
-  return estado;
+    return () => {
+      cancelado = true;
+    };
+  }, [vez]);
+  const falhou = resposta?.falhou === true;
+  /** Só quando a pergunta falhou: loja que respondeu não volta ao esqueleto. */
+  const perguntarDeNovo = useCallback(() => {
+    if (!falhou) return;
+    setResposta(null);
+    setVez((v) => v + 1);
+  }, [falhou]);
+  return { estado: resposta?.estado ?? null, perguntarDeNovo };
 }
