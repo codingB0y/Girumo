@@ -7,7 +7,7 @@ import type { SituacaoDaPagina } from "@/lib/stores/site-paginas";
 import { escondidasDoModelo, valorDe } from "./campos";
 import { nomeDoProduto } from "./catalogo/produtos";
 import { modeloPronto } from "./registro";
-import type { Campo, Conteudo, ItemDeLista, Modelo, ValorDeLink } from "./tipos";
+import type { BlocoRico, Campo, Conteudo, ItemDeLista, Modelo, ValorDeLink } from "./tipos";
 
 /** `aparece`: está no catálogo e a loja não escondeu. `temLink`: tem link de pagamento. */
 export type SituacaoDoProduto = { nome: string; aparece: boolean; temEstoque: boolean; temLink: boolean };
@@ -113,9 +113,9 @@ function nomes(lista: readonly string[]): string {
   return citados.length > 1 ? `${citados.slice(0, -1).join(", ")} e ${citados[citados.length - 1]}` : citados.join("");
 }
 
-type CampoDeProdutos = Extract<Campo, { tipo: "produtos" }>;
+type Papel = Extract<Campo, { tipo: "produtos" }>["papel"];
 
-function avisoDosProdutos({ papel }: CampoDeProdutos, skus: readonly string[], d: DadosDosAvisos): string | null {
+function avisoDosProdutos(papel: Papel, skus: readonly string[], d: DadosDosAvisos): string | null {
   const { produtos } = d;
   if (!produtos || papel === "dados") return null;
   const lidos = skus.map((sku) => ({ nome: sku, aparece: false, temEstoque: false, temLink: false, ...produtos.get(sku) }));
@@ -148,7 +148,12 @@ function avisoDosProdutos({ papel }: CampoDeProdutos, skus: readonly string[], d
 export function avisoDoCampo(campo: Campo, valor: unknown, d: DadosDosAvisos): string | null {
   if (!valor) return null;
   if (campo.tipo === "link") return avisoDoLink(valor as ValorDeLink, d);
-  if (campo.tipo === "produtos" && Array.isArray(valor)) return avisoDosProdutos(campo, valor as string[], d);
+  if (campo.tipo === "produtos" && Array.isArray(valor)) return avisoDosProdutos(campo.papel, valor as string[], d);
+  // No texto do artigo cada bloco de produto é um botão de comprar.
+  if (campo.tipo === "rico" && Array.isArray(valor)) {
+    const skus = (valor as BlocoRico[]).flatMap((b) => (b.tipo === "produto" && b.sku ? [b.sku] : []));
+    return skus.length ? avisoDosProdutos("compra", skus, d) : null;
+  }
   return null;
 }
 

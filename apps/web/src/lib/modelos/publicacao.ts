@@ -14,8 +14,10 @@ import { situacaoDosProdutos, situacaoDosSlugs } from "@/lib/stores/store-produc
 import { getChatEnabled } from "@/lib/stores/tenant-settings";
 
 import { avisosDaPublicacao, slugsDosLinks } from "./avisos";
+import { ehCaminhoDeRascunho, minutosDoArtigo, slugDoTitulo } from "./blog/artigos";
 import { invalidarPaginaDoSite } from "./cache";
 import { conteudoSeguro, skusDoModelo } from "./campos";
+import { trocarLoja } from "./contexto";
 import { garantirEnderecoDaLoja } from "./endereco-da-loja";
 import { lerMarca } from "./marca";
 import { conflito, naoAchou, recusa, semModelo, type RespostaDaPublicacao } from "./painel-api";
@@ -98,6 +100,51 @@ async function conferir(tenantId: string, pagina: PaginaDoEditor) {
   };
 }
 
+/** Endereços tentados quando dois artigos têm o mesmo título. */
+const TENTATIVAS = 20;
+
+/**
+ * O que um artigo grava em `seo` a cada publicação: os minutos de leitura (a lista do blog não lê o texto) e, enquanto
+ * ele nunca foi ao ar, o dia. Uma publicação que não terminou não congela a data.
+ */
+function buscaDoArtigo(pagina: PaginaDoEditor): PaginaDoEditor["busca"] {
+  const pronto = modeloPronto(pagina.modelo)!;
+  const trazido = conteudoNaVersao(pronto, pagina.rascunho, pagina.versaoDoModelo) ?? pagina.rascunho;
+  return {
+    ...pagina.busca,
+    minutos: minutosDoArtigo(conteudoSeguro(pronto.modelo, trazido), pagina.escondidas),
+    ...(pagina.versao === null ? { publicado_em: new Date().toISOString() } : {}),
+  };
+}
+
+/**
+ * Antes do primeiro publicar de um artigo: grava `busca` e, se o endereço ainda é o de rascunho, troca pelo do título.
+ * A página nunca esteve no ar, então não há o que redirecionar. null = `rev` velho.
+ */
+async function estrearArtigo(
+  tenantId: string, pagina: PaginaDoEditor, rev: number, busca: PaginaDoEditor["busca"],
+): Promise<{ rev: number; caminho: string } | null> {
+  const titulo = pagina.rascunho.titulo;
+  const marca = lerMarca((await ajustesDoSite(tenantId))?.marca);
+  const slug = ehCaminhoDeRascunho(pagina.caminho) && typeof titulo === "string" ? slugDoTitulo(trocarLoja(titulo, marca)) : "";
+  // Endereço antigo que redireciona também está tomado: o artigo novo o roubaria.
+  const usados = new Set(slug
+    ? [...(await listarPaginas(tenantId)).map((p) => p.caminho), ...Object.keys(await listarRedirecionamentos(tenantId))]
+    : []);
+
+  for (let n = 1, tentativas = 0; tentativas < TENTATIVAS; n++) {
+    const caminho = !slug ? pagina.caminho : `/blog/${slug}${n === 1 ? "" : `-${n}`}`;
+    if (slug && usados.has(caminho)) continue;
+    tentativas++;
+    const salvo = await salvarPagina(tenantId, pagina.id, rev, { busca, ...(caminho === pagina.caminho ? {} : { caminho }) });
+    if (salvo.ok) return { rev: salvo.rev, caminho };
+    if (salvo.motivo === "rev") return null;
+    // Tomado por outra aba no meio do caminho: tenta o próximo.
+    if (salvo.motivo !== "caminho_em_uso") throw new Error(`endereço do artigo: ${salvo.motivo}`);
+  }
+  throw new Error("nenhum endereço livre para o artigo");
+}
+
 export async function publicarAPagina(o: {
   tenantId: string;
   userId: string | null;
@@ -122,10 +169,23 @@ export async function publicarAPagina(o: {
   const loja = await garantirEnderecoDaLoja(tenantId);
   const dominios = await dominiosAtivos(tenantId);
   let rev = pagina.rev;
+  let caminho = pagina.caminho;
   if (novas.length) {
     const salvo = await salvarPagina(tenantId, id, rev, { confirmadas });
     if (!salvo.ok) return conflito();
     rev = salvo.rev;
+  }
+  if (pagina.modelo === "artigo") {
+    const busca = buscaDoArtigo(pagina);
+    if (pagina.versao === null) {
+      const estreia = await estrearArtigo(tenantId, pagina, rev, busca);
+      if (!estreia) return conflito();
+      ({ rev, caminho } = estreia);
+    } else if (busca.minutos !== pagina.busca.minutos) {
+      const salvo = await salvarPagina(tenantId, id, rev, { busca });
+      if (!salvo.ok) return conflito();
+      rev = salvo.rev;
+    }
   }
 
   const publicada = pagina.versao === null ? null : await publicadaDaPagina(tenantId, id);
@@ -148,10 +208,11 @@ export async function publicarAPagina(o: {
     }
   } finally {
     // Mesmo com erro ou conflito: a gravação pode ter acontecido.
-    invalidar(tenantId, [pagina.caminho]);
+    invalidar(tenantId, [pagina.caminho, caminho]);
   }
 
-  await registrarNoFunil(tenantId, pagina);
-  const url = enderecoPublico({ site: getPublicSiteUrl(), loja, dominios, caminho: pagina.caminho });
-  return resposta({ rev, versao, url, situacao: "no_ar", avisos } satisfies RespostaDaPublicacao, 200);
+  await registrarNoFunil(tenantId, { modelo: pagina.modelo, caminho });
+  const url = enderecoPublico({ site: getPublicSiteUrl(), loja, dominios, caminho });
+  const mudou = caminho === pagina.caminho ? {} : { caminho };
+  return resposta({ rev, versao, url, situacao: "no_ar", avisos, ...mudou } satisfies RespostaDaPublicacao, 200);
 }

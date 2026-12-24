@@ -6,7 +6,9 @@
  * O modelo é desenhado direto por `renderPagina`, sem banco. O conteúdo e as fotos reais ficam FORA do repositório,
  * assim como as imagens geradas. O arquivo de conteúdo:
  *   { "conteudo": {…}, "marca": {…}, "escondidas": [], "grupos": {}, "midias": { "<id de mídia>": "<arquivo, relativo a ele>" },
- *     "produtos": [], "venda": { "sacola": "…", "links": { "<sku>": "https://…" } }, "arquivos": { "/<caminho>": "<arquivo>" }, "telas": { "<nome>": { "original": {…}, "modelo": {…} } } }
+ *     "produtos": [], "venda": { "sacola": "…", "links": { "<sku>": "https://…" } },
+ *     "caminho": "/blog/…", "artigos": [], "blog": { <conteúdo da página do blog, a moldura do artigo> }, "url": "https://…",
+ *     "datas": { "publicadoEm": "…", "atualizadoEm": "…" }, "arquivos": { "/<caminho>": "<arquivo>" }, "telas": { "<nome>": { "original": {…}, "modelo": {…} } } }
  * `telas` é para a página com mais de uma tela (quiz): cada lado diz como chegar nela, sem a página publicada ter nada
  * para isso. Por lado: `sessao` ({ chave: valor } no sessionStorage antes de abrir), `clicar` (seletores, em ordem),
  * `avancar` (ms de relógio depois dos cliques) e `esconder` (seletores fora da foto nos dois lados, como um elemento
@@ -76,6 +78,9 @@ const marca = lerMarca(dados.marca);
 const contexto = montarContexto({
   modelo, modo: "publica", conteudo: dados.conteudo, marca, lugar: { uso: "principal", loja: "loja-exemplo" },
   escondidas: dados.escondidas ?? [], grupos: dados.grupos ?? {}, produtos: dados.produtos ?? [], venda: dados.venda ?? null, filho: dados.filho ?? null,
+  // Blog e artigo: a moldura, a lista, o endereço e as datas, que na página pública vêm do banco.
+  moldura: dados.blog ? { conteudo: dados.blog, escondidas: [] } : null,
+  artigos: dados.artigos ?? [], url: dados.url ?? null, datas: dados.datas ?? null, caminho: dados.caminho,
 });
 const html = renderPagina(
   {

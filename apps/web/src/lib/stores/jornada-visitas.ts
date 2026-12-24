@@ -135,15 +135,23 @@ export async function esquecer(tenantId: string, pessoaId: string): Promise<bool
 }
 
 /** O que o visitante respondeu ao aviso, como está guardado: "só medir" dito antes vale mais que o silêncio de agora. */
-export async function respostaDoVisitante(tenantId: string, visitante: string): Promise<Consentimento> {
+export async function respostaDoVisitante(tenantId: string, visitante: string, versaoAtual?: number): Promise<Consentimento> {
+  const navegador = await navegadorPelaChave(tenantId, visitante);
+  if (!navegador) return "sem_resposta";
+  // Com a versão, "pode" a um texto antigo não vale. "Só medir" vale sempre.
+  return versaoAtual !== undefined && navegador.resposta === "pode" && navegador.versao !== versaoAtual ? "sem_resposta" : navegador.resposta;
+}
+
+export async function navegadorPelaChave(tenantId: string, visitante: string): Promise<{ resposta: Consentimento; versao: number | null; pessoaId: string | null } | null> {
   const { data, error } = await getSupabaseAdmin()
     .from("journey_visitors")
-    .select("consent")
+    .select("consent, consent_version, person_id")
     .eq("tenant_id", tenantId)
     .eq("visitor_key", visitante)
     .limit(1);
   if (error) throw falha("journey_visitors", error);
-  return (data as { consent: Consentimento }[] | null)?.[0]?.consent ?? "sem_resposta";
+  const linha = (data as { consent: Consentimento; consent_version: number | null; person_id: string | null }[] | null)?.[0];
+  return linha ? { resposta: linha.consent, versao: linha.consent_version, pessoaId: linha.person_id } : null;
 }
 
 /**

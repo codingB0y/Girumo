@@ -8,10 +8,12 @@ import { lerVitrine } from "@/lib/stores/store-products";
 import { marcaDaLoja } from "@/lib/stores/jornada-sites";
 import { problemasDoHtml } from "./teste/conferir";
 import { modeloAtendimento } from "./atendimento";
+import { modeloArtigo } from "./blog/artigo";
+import { modeloBlog } from "./blog/lista";
 import { modeloDaSacola } from "./teste/modelo-da-sacola";
 import { modeloDeTeste } from "./teste/modelo-de-teste";
 import { modeloProduto } from "./produto";
-import type { Modelo, ProdutoNaPagina } from "./tipos";
+import type { ArtigoNaLista, Modelo, ProdutoNaPagina } from "./tipos";
 
 const CATEGORIAS: Modelo = {
   ...modeloDeTeste,
@@ -53,7 +55,7 @@ type Cenario = {
   aviso?: number; rastreio?: { pixel: string | null; ga4: string | null };
   /** O catálogo por slug (página de produto). */
   porSlug?: Record<string, { skus: ProdutoNaPagina[]; saiuDoCatalogo: boolean }>;
-  parecidos?: ProdutoNaPagina[]; modeloDeProduto?: Modelo;
+  parecidos?: ProdutoNaPagina[]; modeloDeProduto?: Modelo; artigos?: ArtigoNaLista[];
 };
 
 /** Loja A: `/s/loja-a` e links.loja-a.test. Loja B: `/s/loja-b` e links.loja-b.test, sem página nenhuma. */
@@ -77,6 +79,11 @@ function cenario(o: Cenario = {}) {
       modelos: t === A ? Object.fromEntries(Object.entries(paginas).map(([c, p]) => [c, p.modelo])) : {},
     })),
     medidor: com("medidor", () => ({ chave: "gs_0123456789abcdef" })),
+    blog: com("blog", (t) => ({
+      artigos: t === A ? (o.artigos ?? []) : [],
+      moldura: t === A ? { conteudo: { barra_titulo: "Barra da {loja}", barra_botao: "Falar", contato: { tipo: "grupo", campanha: CAMPANHA } }, escondidas: [] } : null,
+      grupos: { [CAMPANHA]: "vip-do-blog" },
+    })),
     aviso: async () => (o.aviso ? { versao: o.aviso } : null),
     chats: async (tenantId, ids) => {
       pedidos.push(`chats:${tenantId}:${ids.join(",")}`);
@@ -108,10 +115,13 @@ function cenario(o: Cenario = {}) {
       if (o.quebra === "parecidos") throw new Error("falhou");
       return tenantId === A ? (o.parecidos ?? []) : [];
     },
+    hostsDaLoja: async () => [],
     modelo: (id) =>
       id === "catalogo" ? { modelo: CATEGORIAS }
       : id === "loja" ? { modelo: modeloDaSacola }
       : id === "atendimento" ? { modelo: modeloAtendimento }
+      : id === "artigo" ? { modelo: modeloArtigo }
+      : id === "blog" ? { modelo: modeloBlog }
       : id === "grupo-vip" ? { modelo: modeloDeTeste }
       : id === "produto" ? { modelo: o.modeloDeProduto ?? { ...modeloDeTeste, filhos: "produto" } }
       : null,
@@ -624,4 +634,47 @@ test("botão para produto só existe quando a página em /produto é do modelo d
   );
   assert.equal((await html({ paginas: { "/vip": p, "/produto": pagina() } })).includes('mt-botao"'), false, "outra página em /produto");
   assert.equal((await html({ paginas: { "/vip": p }, pausadas: ["/produto"] })).includes('mt-botao"'), false);
+});
+
+const doArtigo = (): PaginaLida => ({
+  id: "aaaaaaaa-0000-4000-8000-000000000002",
+  modelo: "artigo",
+  publicada: { conteudo: { titulo: "Meu artigo", texto: "Resumo", corpo: [{ tipo: "paragrafo", texto: "oi" }] }, escondidas: [], versaoDoModelo: 1 },
+  publicadaEm: "2026-11-05T12:00:00Z",
+  busca: { publicado_em: "2026-11-02T12:00:00Z" },
+  grupos: {},
+});
+const naLista = (caminho: string): ArtigoNaLista => ({
+  caminho, titulo: `Título ${caminho}`, texto: "r", categoria: "", autor: "", capa: null, publicadoEm: "2026-11-01T12:00:00Z", minutos: 1,
+});
+
+test("artigo: moldura do blog, continue lendo, endereço inteiro e as duas datas", async () => {
+  const c = cenario({ paginas: { "/blog/meu": doArtigo(), "/blog/outro": doArtigo() }, artigos: [naLista("/blog/meu"), naLista("/blog/outro")] });
+  const html = await (await c.abrir("/s/loja-a/blog/meu")).text();
+  assert.match(html, /<b>Barra da Loja A<\/b>/);
+  assert.match(html, /href="\/r\/vip-do-blog"/);
+  assert.match(html, /class="post-card rv" href="\/s\/loja-a\/blog\/outro"/);
+  assert.doesNotMatch(html, /href="\/s\/loja-a\/blog\/meu"/);
+  assert.match(html, /"url":"[^"]+\/s\/loja-a\/blog\/meu"/);
+  assert.match(html, /"datePublished":"2026-11-02T12:00:00Z","dateModified":"2026-11-05T12:00:00Z"/);
+  assert.ok(c.pedidos.includes(`blog:${A}`));
+  assert.deepEqual(problemasDoHtml(html), []);
+});
+
+test("blog fora do banco: o artigo abre mesmo assim, sem moldura; outra página nem lê o blog", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const quebrado = cenario({ paginas: { "/blog/meu": doArtigo() }, quebra: "blog" });
+  const r = await quebrado.abrir("/s/loja-a/blog/meu");
+  assert.equal(r.status, 200);
+  assert.doesNotMatch(await r.text(), /class="barra off"/);
+  const outra = cenario();
+  await outra.abrir("/s/loja-a/vip");
+  assert.equal(outra.pedidos.some((p) => p.startsWith("blog:")), false);
+});
+
+test("blog fora do banco: a lista responde 503, e não uma lista vazia", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const doBlog: PaginaLida = { ...doArtigo(), modelo: "blog", publicada: { conteudo: { titulo: "Blog" }, escondidas: [], versaoDoModelo: 1 } };
+  const quebrado = cenario({ paginas: { "/blog": doBlog }, quebra: "blog" });
+  assert.equal((await quebrado.abrir("/s/loja-a/blog")).status, 503);
 });

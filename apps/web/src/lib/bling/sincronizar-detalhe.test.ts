@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { FimDaTarefa, FonteAberta } from "@/lib/jornada/vendas/rodada";
+import type { CodigoDeAnuncio } from "@/lib/jornada/anuncio-codigo";
 import { lerDetalhes, type DepsDoDetalhe } from "@/lib/jornada/vendas/detalhe";
 import type { VendaSemDetalhe } from "@/lib/stores/jornada-detalhe";
 import type { VendaParaGravar } from "@/lib/stores/jornada-vendas";
@@ -21,7 +22,7 @@ const VISITANTE = "00000000-0000-4000-8000-0000000000aa";
 
 type Mundo = ReturnType<typeof jornada>;
 /** O lado da Jornada em memória: só a venda gravada com `detalhePendente: false` sai da espera. */
-function jornada(f: BlingFalso, o: { ligada?: boolean; codigos?: Record<string, string>; recusa?: number[]; estado?: Record<string, unknown> } = {}) {
+function jornada(f: BlingFalso, o: { ligada?: boolean; codigos?: Record<string, string>; anuncios?: Record<string, string>; recusa?: number[]; estado?: Record<string, unknown> } = {}) {
   const esperando = new Map<string, VendaSemDetalhe[]>([[LOJA, []]]);
   const leituras: string[] = [];
   const gravadas: { loja: string; v: VendaParaGravar }[] = [];
@@ -37,6 +38,7 @@ function jornada(f: BlingFalso, o: { ligada?: boolean; codigos?: Record<string, 
       buscas.push({ loja, codigo, ate });
       return o.codigos?.[codigo] === loja ? { visitanteId: VISITANTE, visitante: "g", visitaId: "v", visita: "s", pessoaId: null } : null;
     },
+    anuncio: async (loja, codigo) => (o.anuncios?.[codigo] === loja ? ({ code: codigo } as CodigoDeAnuncio) : null),
     gravarVenda: async (loja, v) => {
       const id = (v.fonte as { blingOrderId: number }).blingOrderId;
       if (o.recusa?.includes(id)) throw new Error("venda_invalida: Fulana");
@@ -365,4 +367,43 @@ test("a falha de um pedido que saiu da espera por outro caminho não deixa aviso
   await rodar(f);
   assert.deepEqual(m.fins, [{ ok: true, aviso: null, feitas: 1 }]);
   assert.deepEqual(m.estado().falhas, []);
+});
+
+test("código de anúncio e código de visita na mesma observação: cada um vai para o seu lugar", async () => {
+  const f = criarBlingFalso();
+  const m = jornada(f, { codigos: { "7K3F2": LOJA }, anuncios: { "9M4P1": LOJA } });
+  esperar(f, m, [{ pedido: 5001 }], (id) => json(200, { data: { id, observacoes: "(7K3F2) (9M4P1)" } }));
+  await rodar(f);
+  assert.deepEqual(m.gravadas[0].v, {
+    fonte: { blingOrderId: 5001 }, itens: null, visitante: { id: VISITANTE, via: "codigo" }, codigoDeAnuncio: "9M4P1", detalhePendente: false,
+  });
+  assert.equal(m.estado().com_codigo, 1);
+});
+
+test("só o código do anúncio encerra a espera e conta; o de outra loja não acha nada", async () => {
+  const f = criarBlingFalso();
+  const m = jornada(f, { anuncios: { "9M4P1": LOJA, "8N5Q2": OUTRA } });
+  esperar(f, m, [{ pedido: 5001 }, { pedido: 5002 }], (id) => json(200, { data: { id, observacoes: id === 5001 ? "(9M4P1)" : "(8N5Q2)" } }));
+  await rodar(f);
+  const por = (id: number) => m.gravadas.find((g) => (g.v.fonte as { blingOrderId: number }).blingOrderId === id)!.v;
+  assert.deepEqual(por(5001), { fonte: { blingOrderId: 5001 }, itens: null, visitante: null, codigoDeAnuncio: "9M4P1", detalhePendente: false });
+  assert.deepEqual(por(5002), { fonte: { blingOrderId: 5002 }, itens: null, visitante: null, detalhePendente: false });
+  assert.equal(m.estado().com_codigo, 1);
+});
+
+test("candidato que é de anúncio não é procurado como visitante", async () => {
+  const f = criarBlingFalso();
+  const m = jornada(f, { codigos: { "9M4P1": LOJA }, anuncios: { "9M4P1": LOJA } });
+  esperar(f, m, [{ pedido: 5001 }], (id) => json(200, { data: { id, observacoes: "(9M4P1)" } }));
+  await rodar(f);
+  assert.deepEqual(m.gravadas[0].v, { fonte: { blingOrderId: 5001 }, itens: null, visitante: null, codigoDeAnuncio: "9M4P1", detalhePendente: false });
+  assert.deepEqual(m.buscas, []);
+});
+
+test("venda que já tem código (ligado à mão) não é reescrita pela observação do pedido", async () => {
+  const f = criarBlingFalso();
+  const m = jornada(f, { anuncios: { "9M4P1": LOJA } });
+  esperar(f, m, [{ pedido: 5001, jaTinhaCodigo: true }], (id) => json(200, { data: { id, observacoes: "(9M4P1)" } }));
+  await rodar(f);
+  assert.deepEqual(m.gravadas[0].v, { fonte: { blingOrderId: 5001 }, itens: null, visitante: null, detalhePendente: false });
 });

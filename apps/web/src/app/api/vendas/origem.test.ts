@@ -647,3 +647,85 @@ test("falha ao ler o rastro não muda a lista", async () => {
     log.mock.restore();
   }
 });
+
+// --- Código fixo do anúncio que abre o WhatsApp (W0) ---------------------------------------------
+
+function codigoDeAnuncio(l: Loja, code: string, extra: Row = {}) {
+  table("journey_ad_codes").push({
+    tenant_id: l.id, code, platform: "meta", campaign: "Inverno", adset: null, ad: "Vídeo (11) 90000-0001", ad_id: "123",
+    message: null, created_at: hoursAgo(100), archived_at: null, ...extra,
+  });
+}
+
+test("prévia do código de anúncio: canal, campanha e nome, também arquivado; de outra loja, igual a inexistente", async () => {
+  const l = loja();
+  codigoDeAnuncio(l, "9M4P1", { archived_at: hoursAgo(1) });
+  codigoDeAnuncio(loja(), "8N5Q2");
+
+  const res = await ver("9M4P1", l.vendedora);
+  assert.equal(res.status, 200);
+  const corpo = await res.json();
+  assert.deepEqual(Object.keys(corpo), ["anuncio"]);
+  assert.deepEqual([corpo.anuncio.canal, corpo.anuncio.campanha], ["Meta", "Inverno"]);
+  assert.doesNotMatch(corpo.anuncio.nome, /90000/);
+
+  const outra = await ver("8N5Q2", l.vendedora);
+  assert.deepEqual([outra.status, await outra.json()], [404, NAO_ACHEI]);
+  sempreNaLoja(l);
+});
+
+test("ligar o código de anúncio: a venda fica com o anúncio, na lista também", async () => {
+  const l = loja();
+  codigoDeAnuncio(l, "9M4P1");
+  const id = pedido(l);
+
+  const res = await marcar(id, l.vendedora, { codigo: "(9M4P1)" });
+
+  assert.equal(res.status, 200);
+  assert.equal(sale(id)!.ad_code, "9M4P1");
+  assert.equal(sale(id)!.visitor_id, null);
+  const [ultimo] = table("journey_sale_credits").filter((c) => c.model === "ultimo");
+  assert.deepEqual([ultimo.via, ultimo.certainty, ultimo.kind, ultimo.channel, ultimo.campaign, ultimo.visit_id],
+    ["anuncio", "confirmada", "pago", "Meta", "Inverno", null]);
+  const { rastro } = await res.json();
+  assert.match(rastro.texto, /^Veio do anúncio “Vídeo/);
+  assert.doesNotMatch(rastro.texto, /90000/);
+});
+
+test("código de visita depois do de anúncio tira o anúncio; o de anúncio depois da visita não a apaga", async () => {
+  const l = loja();
+  codigoDeAnuncio(l, "9M4P1");
+  const visitanteId = visitante(l, "7k3f2");
+  const id = pedido(l);
+
+  assert.equal((await marcar(id, l.dono, { codigo: "9M4P1" })).status, 200);
+  assert.equal((await marcar(id, l.dono, { codigo: "7K3F2" })).status, 200);
+  assert.deepEqual([sale(id)!.ad_code, sale(id)!.visitor_id], [null, visitanteId]);
+  assert.equal(table("journey_sale_credits").find((c) => c.model === "ultimo")!.via, "visita");
+
+  assert.equal((await marcar(id, l.dono, { codigo: "9M4P1" })).status, 200);
+  assert.deepEqual([sale(id)!.ad_code, sale(id)!.visitor_id], ["9M4P1", visitanteId]);
+  assert.equal(table("journey_sale_credits").find((c) => c.model === "ultimo")!.via, "anuncio");
+});
+
+test("venda nova com o código do anúncio sai ligada", async () => {
+  const l = loja();
+  codigoDeAnuncio(l, "9M4P1");
+
+  const res = await registrar(l.vendedora, { codigo: "9M4P1" });
+
+  assert.equal(res.status, 201);
+  assert.equal((await res.json()).codigo, "ligado");
+  assert.equal(table("journey_sales")[0].ad_code, "9M4P1");
+});
+
+test("navegador com o mesmo código do anúncio (chave vem de fora): vale o anúncio, na prévia e na venda", async () => {
+  const l = loja();
+  codigoDeAnuncio(l, "9M4P1");
+  visitante(l, "9m4p1");
+  const id = pedido(l);
+
+  assert.deepEqual(Object.keys(await (await ver("9M4P1", l.vendedora)).json()), ["anuncio"]);
+  assert.equal((await marcar(id, l.dono, { codigo: "9M4P1" })).status, 200);
+  assert.deepEqual([sale(id)!.ad_code, sale(id)!.visitor_id], ["9M4P1", null]);
+});

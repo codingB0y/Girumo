@@ -135,6 +135,15 @@ test("id do anúncio: ad_id da URL e nome|id dão o mesmo", () => {
   assert.deepEqual(ler({ u: { ...pago, n: "Kits | Verão" } }).anuncio, "Kits | Verão", "barra sem id é do nome");
   assert.equal(ler({ u: { ...pago, n: `Vídeo 1|${id}` }, a: "999999999999" }).anuncioId, "999999999999", "a URL vence");
   assert.equal(ler({ a: "12a" }).anuncioId, null);
+
+  const soONumero = ler({ u: { ...pago, n: ` ${id} ` } });
+  assert.deepEqual([soONumero.anuncio, soONumero.anuncioId], [null, id]);
+  const nomeEmNumero = ler({ u: { ...pago, n: id }, a: "999999999999" });
+  assert.deepEqual([nomeEmNumero.anuncio, nomeEmNumero.anuncioId], [id, "999999999999"], "a URL vence, e o número é o nome");
+  const curto = ler({ u: { ...pago, n: "2026" } });
+  assert.deepEqual([curto.anuncio, curto.anuncioId], ["2026", null]);
+  const semPagar = ler({ u: { s: "ig", m: "social", n: id } });
+  assert.deepEqual([semPagar.tipo, semPagar.anuncio, semPagar.anuncioId], ["organico", id, null]);
 });
 
 test("macro que chegou sem ser trocada é vazio", () => {

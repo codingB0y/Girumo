@@ -52,6 +52,10 @@ export const CORRECAO_MS = 28 * DIA_MS;
 export type Evento = "contato" | "contato_bom" | "pedido" | "venda";
 export type Plataforma = "meta" | "google";
 
+/** O que saía antes da fila: o Lead e a conversão do cadastro, o InitiateCheckout e o Purchase do Bling. */
+export const eraDoEmissorAntigo = (l: { evento: Evento; plataforma: Plataforma; chave: string }): boolean =>
+  l.evento === "contato" || (l.plataforma === "meta" && (l.evento === "pedido" || l.chave.startsWith("bling-")));
+
 export type FatosDaLinha = {
   em: Date;
   /** Já saiu, e volta só para corrigir o valor. */

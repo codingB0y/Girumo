@@ -74,6 +74,7 @@ function mundo(o: Opcoes = {}) {
       return { visitaId: "v", visitanteId: "g", pessoaId: null };
     },
     conversaoNaHora: async () => {},
+    caminho: async () => ({ conversoes: null, loja: null }), pode: async () => true, pelaFila: async () => {},
     guardarResposta: async (...a) => void respostas.push(a),
     identificar: async (tenantId, i) => {
       identificados.push({ tenantId, ...i });
@@ -407,6 +408,7 @@ test("o script do modelo manda exatamente os campos que a rota lê", () => {
   const html = modeloGrupoVip.corpo({
     modo: "publica", conteudo: {}, marca: { nome: "", logo: null, cores: { principal: "", destaque: "", fundo: "", texto: "" }, cnpj: null, endereco: null, whatsapp: null, instagram: null, politicas: [] },
     escondidas: [], produtos: [], venda: null, filho: null, caminho: "/vip", endereco: (c) => c, foto: () => null, noAr: (c) => c, caminhoDoProduto: null, comProduto: false, srcDoChat: () => null,
+    fotoDoValor: () => null, moldura: null as never, artigos: [], url: null, datas: null,
   });
   for (const campo of ["whatsapp", "event_id", "page_url", "referrer", "site"]) assert.ok(html.includes(`name="${campo}"`), campo);
   assert.ok(html.includes('action="/api/p/site/cadastro"'));

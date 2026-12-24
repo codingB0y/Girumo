@@ -455,4 +455,22 @@ test.describe("prévia do editor", () => {
     // Do painel, não da página: a casca pergunta se há admin (403), e o iframe sem script recusa o `autofocus` das janelas.
     erros = erros.filter((e) => !/status of 403|Blocked autofocusing/.test(e));
   });
+
+  test("o cartão do teste A/B diz por que a página de produto não aceita teste", async ({ page }) => {
+    exigeCredenciais();
+    await publicar(loja, `/e2e-previa-${BASE}`, "produto", modeloProduto.versao, modeloProduto.exemplo);
+    // Com a Jornada desligada o cartão diz isso antes de tudo: ligada, sobra o motivo da página.
+    const ajustes = () => banco.from("tenant_settings");
+    const antes = Boolean(ok(await ajustes().select("journey_enabled").eq("tenant_id", loja).limit(1))[0]?.journey_enabled);
+    ok(await ajustes().update({ journey_enabled: true }).eq("tenant_id", loja).select("tenant_id"));
+    try {
+      await page.goto(`/painel/pages/site/${id}`);
+      const cartao = page.getByRole("region", { name: "Teste A/B" });
+      await expect(cartao.getByText("Essa página abre outras páginas embaixo dela, e por isso ainda não dá para testar.")).toBeVisible({ timeout: 30_000 });
+      await expect(cartao.getByRole("button", { name: "Criar teste" })).toHaveCount(0);
+    } finally {
+      ok(await ajustes().update({ journey_enabled: antes }).eq("tenant_id", loja).select("tenant_id"));
+    }
+    erros = erros.filter((e) => !/status of 403|Blocked autofocusing/.test(e));
+  });
 });

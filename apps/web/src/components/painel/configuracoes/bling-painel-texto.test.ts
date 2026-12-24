@@ -113,7 +113,7 @@ test("Meta por linha: venda no feminino, pedido no masculino, e a data de quem p
     detalhe: "venda de 28/09",
     tom: "neutro",
   });
-  assert.equal(textoDoMeta({ meta: "sem_dados", hora, tipo: "venda" }).texto, "Não enviada: sem telefone nem e-mail");
+  assert.equal(textoDoMeta({ meta: "sem_dados", hora, tipo: "venda" }).texto, "Não enviada: sem contato ou sem permissão");
   assert.equal(textoDoMeta({ meta: "sem_pixel", hora, tipo: "pedido" }).texto, "Não enviado: sem pixel");
   assert.equal(textoDoMeta({ meta: "erro", hora, tipo: "venda" }).tom, "erro");
   assert.equal(textoDoMeta({ meta: null, hora, tipo: "venda" }).texto, "Aguardando");
@@ -130,7 +130,7 @@ test("números: o que não foi ao Meta e as falhas com a fila", () => {
   const zero = { enviado: 0, fora_da_janela: 0, sem_pixel: 0, sem_dados: 0, desligado: 0, erro: 0 };
   assert.equal(
     detalheDoMeta({ ...zero, enviado: 207, fora_da_janela: 6, sem_dados: 1 }),
-    "6 fora da janela de 7 dias do Meta · 1 sem telefone nem e-mail",
+    "6 fora da janela de 7 dias do Meta · 1 sem contato ou sem permissão",
   );
   assert.equal(detalheDoMeta({ ...zero, enviado: 10 }), "nenhuma ficou de fora");
   assert.equal(detalheDasFalhas(0, 0), "nenhuma");

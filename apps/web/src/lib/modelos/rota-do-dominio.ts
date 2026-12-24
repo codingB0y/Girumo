@@ -9,8 +9,8 @@ import { getTrackedLinkBySlug } from "@/lib/stores/tracked-links";
 
 import { paginasDaBusca, produtosDaBusca } from "./cache";
 import {
-  caminhoPedido, DEPS as DEPS_DA_PAGINA, doMapa, foraDoAr, lerLoja, pagina, paginaDeProdutoDaLoja, PEDIDO_MAX, seco,
-  semPaginaPropria, type Loja,
+  caminhoPedido, DEPS as DEPS_DA_PAGINA, doMapa, FILHOS, foraDoAr, lerLoja, pagina, PEDIDO_MAX, seco,
+  semPaginaPropria, type EnderecoNaBusca, type Loja,
 } from "./rota-publica";
 
 /**
@@ -85,22 +85,15 @@ async function noSite(req: Request, loja: Loja, caminho: string, slug: string | 
   return doSite(await semPaginaPropria(req, loja, caminho, deps));
 }
 
-type NaBusca = { caminho: string; publicadaEm: string | null };
-
-/**
- * As páginas na busca. A de produto sai como um endereço por produto à venda: o caminho dela sozinho só redireciona.
- * Catálogo fora deixa o mapa só com as páginas (e nada fica guardado): um 503 esconderia todas.
- */
-async function enderecosDaBusca(loja: Loja, deps: DepsDoDominio): Promise<NaBusca[]> {
+/** As páginas na busca. Modelo com `filhos` que tem `naBusca` troca o próprio caminho pelos dos filhos. */
+async function enderecosDaBusca(loja: Loja, deps: DepsDoDominio): Promise<EnderecoNaBusca[]> {
   const paginas = await deps.paraABusca(loja.tenantId);
-  const semFilho = paginas.filter((p) => deps.modelo(doMapa(loja.mapa.modelos, p.caminho) ?? "")?.modelo.filhos !== "produto");
-  const deProduto = paginaDeProdutoDaLoja(loja.mapa, deps.modelo);
-  if (!deProduto || !paginas.some((p) => p.caminho === deProduto)) return semFilho;
-  const produtos = await deps.produtosDaBusca(loja.tenantId).catch(() => {
-    console.error("[site] produtos do sitemap não lidos");
-    return [];
+  const soPaginas = paginas.filter((p) => {
+    const filhos = deps.modelo(doMapa(loja.mapa.modelos, p.caminho) ?? "")?.modelo.filhos;
+    return !filhos || !FILHOS[filhos].naBusca;
   });
-  return [...semFilho, ...produtos.map((p) => ({ caminho: `${deProduto}/${p.slug}`, publicadaEm: p.atualizadoEm }))];
+  const dosFilhos = await Promise.all(Object.values(FILHOS).map((f) => f.naBusca?.(loja, paginas, deps) ?? []));
+  return [...soPaginas, ...dosFilhos.flat()];
 }
 
 /**
@@ -140,7 +133,7 @@ function robots(host: string): Response {
 }
 
 /** Host e caminho só têm letra, número, hífen, ponto e barra (`normalizeSiteHostname`, CHECK de `site_pages.path`). */
-function sitemap(host: string, paginas: readonly { caminho: string; publicadaEm: string | null }[]): Response {
+function sitemap(host: string, paginas: readonly EnderecoNaBusca[]): Response {
   const urls = paginas.map(({ caminho, publicadaEm }) => {
     const quando = publicadaEm ? `<lastmod>${new Date(publicadaEm).toISOString()}</lastmod>` : "";
     return `<url><loc>https://${host}${caminho}</loc>${quando}</url>\n`;

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { lerCodigoDigitado } from "@/lib/jornada/codigo-digitado";
-import { buscasDemais, comJornada } from "@/lib/jornada/origem";
+import { anuncioDaPrevia, buscasDemais, comJornada } from "@/lib/jornada/origem";
 import { quemPeloCodigo, quemPeloTelefone } from "@/lib/jornada/quem-servidor";
 import { veContato } from "@/lib/jornada/quem-ve-contato";
 import { MESSAGES, getSalesCaller, handleSalesErrors } from "@/lib/vendas/request";
@@ -30,6 +30,9 @@ export async function POST(req: Request) {
     const telefone = codigo ? null : telefoneCanonico(q);
     if (!codigo && !telefone) return resposta({ error: ENTRADA }, 400);
     const ve = veContato({ role: caller.role, modules: [] });
+    // Código de anúncio: a cliente ainda não abriu página nenhuma, não há cartão. Vem antes do navegador, como na venda.
+    const anuncio = codigo ? await anuncioDaPrevia(caller.tenantId, codigo) : null;
+    if (anuncio) return resposta({ anuncio });
     const cartao = codigo
       ? await quemPeloCodigo(caller.tenantId, codigo, ve)
       : await quemPeloTelefone(caller.tenantId, telefone!, ve);

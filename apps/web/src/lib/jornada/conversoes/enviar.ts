@@ -15,9 +15,10 @@ import { lerSite, type AvisoDaLoja } from "@/lib/stores/jornada-sites";
 import { chavesEmOptout } from "@/lib/stores/optouts";
 
 import { destinoDoGoogle, lerDestinoDoGoogle, type Conversoes } from "./config";
-import { decidirLinha, MAX_RECUSAS, MAX_TENTATIVAS, OLHAR_DE_NOVO_MS, proximaTentativa, proximoOlhar, respostaDaPessoa, type Plataforma } from "./decidir";
+import { decidirLinha, eraDoEmissorAntigo, MAX_RECUSAS, MAX_TENTATIVAS, OLHAR_DE_NOVO_MS, proximaTentativa, proximoOlhar, VELHO_MS, type Plataforma } from "./decidir";
 import { corpoDoLote, eventoDoGoogle, idsDoLote, JA_ESTAVA_LA, lerResultadoDoPedido, type DestinoDoGoogle, type EventoDoGoogle } from "./google";
 import { corpoDaMeta, lerFalhaDaMeta, type DaHora, type Falha } from "./meta";
+import { permissaoDe } from "./permissao";
 
 /**
  * Esvazia a fila de uma loja: pega um lote, decide linha a linha (`decidirLinha`), manda o que pode e grava. O dado da
@@ -59,11 +60,12 @@ export type Resumo = { enviadas: number; pulados: number; falhas: number; parada
 const seloDe = (segredo: string): string => sha256Hex(segredo).slice(0, 12);
 
 /** O pixel da vez e um selo do código dele; `null` = a loja não tem, ou tem vários e não escolheu. */
-export function pixelDaLoja(campanhas: readonly CampanhaComMetadata[], c: Conversoes | null, destino: string | null): (PixelEscolhido & { nome: string; evento: string }) | null {
+export function pixelDaLoja(campanhas: readonly CampanhaComMetadata[], c: Conversoes | null, destino: string | null, campanhaId: string | null = null): (PixelEscolhido & { nome: string; evento: string }) | null {
   let pixel: PixelEscolhido | null = null;
   if (destino) {
     const iguais = opcoesDePixel(campanhas).filter((o) => o.pixelId === destino);
-    const escolhida = iguais.find((o) => o.campaignId === c?.meta_campaign_id);
+    // A do chat ou do link vence, com o código de teste dela, como sempre foi.
+    const escolhida = iguais.find((o) => o.campaignId === campanhaId) ?? iguais.find((o) => o.campaignId === c?.meta_campaign_id);
     // Como em `escolherPixel`: só a campanha escolhida leva o código de teste.
     pixel = escolhida ?? (iguais.length > 0 ? { ...iguais.reduce((a, b) => (b.campaignId < a.campaignId ? b : a)), testCode: null } : null);
   } else {
@@ -111,14 +113,18 @@ export async function enviarDividindo<T>(itens: readonly T[], enviar: (lote: rea
 type Pronta<T> = { linha: LinhaDaFila; corpo: T; zerou: boolean };
 type Destino<T> = { ref: string; itens: Pronta<T>[]; enviar: (lote: readonly Pronta<T>[]) => Promise<DoEnvio>; selo: string };
 
-/** Uma rodada na loja. `ids`: só estas linhas (a primeira tentativa, logo depois de a pessoa agir). */
+/**
+ * Uma rodada na loja. `ids`: só estas linhas (a primeira tentativa, logo depois de a pessoa agir). `desligada`: a loja
+ * desligou o envio, e `conversoes` é a última escolha dela. O que estava esperando termina por aqui, porque o emissor antigo
+ * não manda o que já está na fila; o que tinha sido pulado e só existe na fila, não.
+ */
 export async function esvaziarFila(
   tenantId: string,
-  p: { conversoes: Conversoes; plataformas: readonly Plataforma[]; acabou: () => boolean; ids?: readonly string[]; daHora?: DaHora },
+  p: { conversoes: Conversoes; plataformas: readonly Plataforma[]; acabou: () => boolean; ids?: readonly string[]; daHora?: DaHora; desligada?: boolean },
   deps: DepsDoEnvio = DEPS_DO_ENVIO,
 ): Promise<Resumo> {
   const resumo: Resumo = { enviadas: 0, pulados: 0, falhas: 0, paradas: {}, usadas: new Set(), semDestino: false };
-  const vez = criarVez(tenantId, p.conversoes, deps);
+  const vez = criarVez(tenantId, p.conversoes, p.desligada === true, deps);
   while (!p.acabou()) {
     const abertas = p.plataformas.filter((x) => !resumo.paradas[x]);
     if (abertas.length === 0) break;
@@ -148,7 +154,7 @@ async function gravar(tenantId: string, posse: string, linhas: ResultadoDaLinha[
   }
 }
 
-function criarVez(tenantId: string, c: Conversoes, deps: DepsDoEnvio) {
+function criarVez(tenantId: string, c: Conversoes, desligada: boolean, deps: DepsDoEnvio) {
   // Uma leitura por rodada, e só se houver linha.
   let lidos: Promise<{ loja: Awaited<ReturnType<DepsDoEnvio["aviso"]>>; optouts: Set<string>; campanhas: CampanhaComMetadata[] }> | null = null;
   const daLoja = () => (lidos ??= (async () => {
@@ -173,7 +179,11 @@ function criarVez(tenantId: string, c: Conversoes, deps: DepsDoEnvio) {
     for (const linha of linhas) {
       const d = dados.get(linha.id);
       if (!d) continue;
-      const fatos = decisaoDe(linha, d, c, loja.aviso, optouts);
+      if (esperaAVenda(linha, d, c, agora)) {
+        resultados.push(devolvida(linha, agora, null, ESPERA_DA_VENDA_MS));
+        continue;
+      }
+      const fatos = decisaoDe(linha, d, c, desligada, loja.aviso, optouts);
       let destino: { por: "meta"; pixel: NonNullable<ReturnType<typeof pixelDaLoja>>; corpo: CapiEvent | null }
         | { por: "google"; ref: string; alvo: DestinoDoGoogle; credencial: CredencialDoGoogle; corpo: EventoDoGoogle | null } | null = null;
       // A conta e o corpo só depois da permissão: sem ela, nem o hash nasce.
@@ -208,22 +218,34 @@ function criarVez(tenantId: string, c: Conversoes, deps: DepsDoEnvio) {
 const ehCorrecao = (linha: LinhaDaFila, d: DadosDaLinha): boolean =>
   linha.enviadaEm !== null || (linha.plataforma === "google" && linha.evento === "venda" && linha.destino !== null && d.venda?.cancelada === true);
 
-function decisaoDe(linha: LinhaDaFila, d: DadosDaLinha, c: Conversoes, aviso: AvisoDaLoja, optouts: ReadonlySet<string>) {
-  const resposta = respostaDaPessoa(d.navegadores, aviso.versao);
+/**
+ * O pedido do Bling entra na fila antes de a Jornada gravar a venda dele, ou de saber que ela foi paga. Sem isso não se sabe se
+ * é o mesmo pedido que já saiu pela Yampi: espera a rodada seguinte, sem gastar tentativa. Se a Yampi já avisa a plataforma,
+ * espera também o número da loja, que pode mostrar o par.
+ */
+const ESPERA_DA_VENDA_MS = 2 * MINUTO_MS;
+const ESPERA_DO_PAR_MS = 6 * 60 * MINUTO_MS;
+function esperaAVenda(linha: LinhaDaFila, d: DadosDaLinha, c: Conversoes, agora: Date): boolean {
+  if (d.esquecida || linha.enviadaEm !== null || !linha.chave.startsWith("bling-")) return false;
+  const idade = agora.getTime() - linha.em.getTime();
+  if (!d.venda || (linha.evento === "venda" && d.venda.aberta)) return idade <= VELHO_MS;
+  return c.yampi_ja_avisa[linha.plataforma] && !d.venda.daYampi && d.venda.semDetalhe && !d.venda.cancelada && idade <= ESPERA_DO_PAR_MS;
+}
+
+function decisaoDe(linha: LinhaDaFila, d: DadosDaLinha, c: Conversoes, desligada: boolean, aviso: AvisoDaLoja, optouts: ReadonlySet<string>) {
+  const permissao = permissaoDe(d, aviso, optouts);
+  const termina = !desligada || eraDoEmissorAntigo(linha) || linha.motivo === null || linha.enviadaEm !== null;
   return {
-    em: linha.em, correcao: ehCorrecao(linha, d), esquecida: d.esquecida, venda: d.venda, yampiJaAvisa: c.yampi_ja_avisa,
-    ligada: linha.plataforma === "meta" || linha.evento === "contato" || c.google !== null,
-    permissao: {
-      aviso: aviso.modo === "aviso" ? ("aviso" as const) : ("sem_aviso" as const), resposta, visitou: d.visitou,
-      semVisita: aviso.sem_visita === true, declarado: !!aviso.declarado_em, descadastrada: [...d.telefones, ...d.telefonesDeQuemRepete].some((t) => optouts.has(t)),
-    },
-    consentiu: resposta === "pode",
+    em: linha.em, correcao: ehCorrecao(linha, d), esquecida: d.esquecida, venda: d.venda, yampiJaAvisa: c.yampi_ja_avisa[linha.plataforma],
+    ligada: termina && (linha.plataforma === "meta" || linha.evento === "contato" || c.google !== null),
+    permissao,
+    consentiu: permissao.resposta === "pode",
   };
 }
 
 function prepararMeta(linha: LinhaDaFila, d: DadosDaLinha, c: Conversoes, campanhas: CampanhaComMetadata[], daHora: DaHora | null) {
   // O pixel guardado que a loja já não tem não prende a linha: vale o de agora.
-  const pixel = (linha.destino ? pixelDaLoja(campanhas, c, linha.destino) : null) ?? (linha.evento === "contato" && linha.destino ? null : pixelDaLoja(campanhas, c, null));
+  const pixel = (linha.destino ? pixelDaLoja(campanhas, c, linha.destino, linha.evento === "contato" ? d.meta.cadastro?.campanhaId : null) : null) ?? (linha.evento === "contato" && linha.destino ? null : pixelDaLoja(campanhas, c, null));
   if (!pixel) return null;
   const corpo = corpoDaMeta(linha.evento, { chave: linha.chave, em: linha.em, ...d.meta, campanha: { nome: pixel.nome, evento: pixel.evento }, daHora });
   return { por: "meta" as const, pixel, corpo };
@@ -340,8 +362,8 @@ function tentada(linha: LinhaDaFila, ref: string, r: { tipo: Falha; codigo: stri
 }
 
 /** Não foi tentada, ou o código da loja não vale: não gasta tentativa. */
-function devolvida(linha: LinhaDaFila, agora: Date, erro: string | null = null): ResultadoDaLinha {
-  return { id: linha.id, status: "pendente", reason: motivoGuardado(linha), attempts: linha.tentativas, next_at: new Date(agora.getTime() + 5 * MINUTO_MS).toISOString(), last_error: erro };
+function devolvida(linha: LinhaDaFila, agora: Date, erro: string | null = null, esperaMs = 5 * MINUTO_MS): ResultadoDaLinha {
+  return { id: linha.id, status: "pendente", reason: motivoGuardado(linha), attempts: linha.tentativas, next_at: new Date(agora.getTime() + esperaMs).toISOString(), last_error: erro };
 }
 
 function pulada(linha: LinhaDaFila, motivo: NonNullable<ResultadoDaLinha["reason"]>, agora: Date): ResultadoDaLinha {

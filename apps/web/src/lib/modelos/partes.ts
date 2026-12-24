@@ -10,6 +10,7 @@ import { escapeHtml } from "@/lib/campaigns/entry-page";
 
 import { caminhoValido, PEDACO_RE } from "./caminho";
 import { urlHttps, valorDe } from "./campos";
+import { marcasEmHtml } from "./rico/marcas";
 import type { BlocoRico, ContextoDaPagina, Conteudo, ItemDeLista, ProdutoNaPagina, ValorDeLink } from "./tipos";
 
 type Lista = Conteudo | ItemDeLista;
@@ -147,14 +148,29 @@ export function videoDoCampo(c: ContextoDaPagina, campo: string, o: { classe?: s
     : `<iframe${classe} src="${src}" title="${titulo}" loading="lazy" allow="fullscreen; picture-in-picture; encrypted-media" referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
 }
 
-/** Um campo `rico` em HTML simples. */
+/** Destino que o HTML simples desenha: só `https:`. */
+const soHttps = (destino: string): string | null => (/^https:/i.test(destino) ? destino : null);
+
+function blocoEmHtml(b: BlocoRico): string {
+  const marcas = (t: string) => marcasEmHtml(t, soHttps);
+  switch (b.tipo) {
+    case "paragrafo":
+      return `<p>${marcas(b.texto)}</p>`;
+    case "subtitulo":
+      return b.nivel === 3 ? `<h3>${marcas(b.texto)}</h3>` : `<h2>${marcas(b.texto)}</h2>`;
+    case "citacao":
+      return `<blockquote>${marcas(b.texto)}${b.autor ? `<cite>${marcas(b.autor)}</cite>` : ""}</blockquote>`;
+    case "lista": {
+      const tag = b.ordenada ? "ol" : "ul";
+      return `<${tag}>${b.itens.map((i) => `<li>${marcas(i)}</li>`).join("")}</${tag}>`;
+    }
+    default:
+      return "";
+  }
+}
+
+/** Um campo `rico` em HTML simples: só os blocos de texto. */
 export function blocos(c: Lista, campo: string): string {
   const v = valorDe(c, campo);
-  const tags = { paragrafo: "p", subtitulo: "h2", citacao: "blockquote" } as const;
-  return (Array.isArray(v) ? (v as BlocoRico[]) : [])
-    .map((b) =>
-      b.tipo === "lista"
-        ? `<ul>${b.itens.map((i) => `<li>${escapeHtml(i)}</li>`).join("")}</ul>`
-        : `<${tags[b.tipo]}>${escapeHtml(b.texto)}</${tags[b.tipo]}>`)
-    .join("");
+  return (Array.isArray(v) ? (v as BlocoRico[]) : []).map(blocoEmHtml).join("");
 }

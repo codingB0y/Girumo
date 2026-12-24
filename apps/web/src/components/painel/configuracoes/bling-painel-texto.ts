@@ -130,7 +130,7 @@ export function textoDoMeta(u: Pick<UltimaDoCartao, "meta" | "hora" | "tipo">): 
     case "fora_da_janela":
       return { texto: "Fora da janela", detalhe: u.hora ? `${u.tipo} de ${diaMesBR(u.hora)}` : null, tom: "neutro" };
     case "sem_dados":
-      return { texto: `Não enviad${a}: sem telefone nem e-mail`, detalhe: null, tom: "alerta" };
+      return { texto: `Não enviad${a}: sem contato ou sem permissão`, detalhe: null, tom: "alerta" };
     case "sem_pixel":
       return { texto: `Não enviad${a}: sem pixel`, detalhe: null, tom: "alerta" };
     case "desligado":
@@ -155,7 +155,7 @@ export function detalheDoMeta(m: NumerosDoCartao["meta"]): string {
   const partes = (
     [
       [m.fora_da_janela, "fora da janela de 7 dias do Meta"],
-      [m.sem_dados, "sem telefone nem e-mail"],
+      [m.sem_dados, "sem contato ou sem permissão"],
       [m.sem_pixel, "sem pixel"],
       [m.desligado, "com o envio desligado"],
       [m.erro, "com erro"],

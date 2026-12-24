@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { GraphError } from "@/lib/campaigns/meta-capi";
+import type { Caminho } from "@/lib/jornada/conversoes/troca";
 import type { ConexaoBling } from "@/lib/stores/bling-conexoes";
 import type { ContatoGuardado } from "@/lib/stores/bling-contatos";
 import type { LinhaPedidoBling, ResultadoProcessamento, StatusEvento } from "@/lib/stores/bling-pedidos";
@@ -26,6 +27,10 @@ import type { PedidoResumo, TipoPedido } from "./tipos";
  * que ele é pedido ou venda, Purchase na primeira vez que é venda, os dois num envio só. `enviado`
  * nunca sai de novo (a dedup servidor × servidor não é documentada) e `fora_da_janela` é final; os
  * outros estados tentam de novo no próximo processamento do pedido.
+ *
+ * Na loja que trocou para a fila (`journey_sites.conversions`), o que sairia daqui entra nela, com a mesma chave, e o status
+ * fica vazio ("Aguardando") até a fila responder (`conversion_mirror`). O evento que já é da fila nunca sai daqui, nem depois
+ * de a loja desligar: é ela que o termina.
  */
 
 export type ContextoMeta = {
@@ -61,6 +66,7 @@ export type EstadoMeta = Pick<ResultadoProcessamento, "icStatus" | "icSentAt" | 
 export type ResultadoDoMeta = EstadoMeta & { falhou: boolean; enviou: boolean };
 
 type Evento = "ic" | "purchase";
+const DA_FILA = { ic: "pedido", purchase: "venda" } as const;
 type Pendente = { evento: Evento; quando: Date };
 /** `status` null = vai no envio. */
 type Decisao = Pendente & { status: StatusEvento | null };
@@ -81,13 +87,43 @@ export function estadoDaLinha(l: LinhaPedidoBling): EstadoMeta {
 export async function eventosDoMeta(e: EntradaMeta): Promise<ResultadoDoMeta> {
   const pendentes = e.estado ? eventosPendentes(e, e.estado) : [];
   if (!e.estado || pendentes.length === 0) return { ...estadoDaLinha(e.linha), falhou: false, enviou: false };
+  const barrados: Decisao[] = pendentes.flatMap((p) => {
+    const status = barradoPelaLoja(e, p.quando);
+    return status ? [{ ...p, status }] : [];
+  });
+  const livres = pendentes.filter((p) => !barrados.some((b) => b.evento === p.evento));
+  if (livres.length === 0) return resultado(e, barrados, null);
+  const { tenantId, deps: { conversoes } } = e.ctx;
+  // Lido a cada pedido: a loja pode trocar no meio da rodada.
+  const caminho = await conversoes.caminho(tenantId);
+  const naFila = caminho.loja ? await conversoes.naFila(tenantId, e.linha.blingOrderId) : new Set<string>();
+  const daqui = livres.filter((p) => !naFila.has(DA_FILA[p.evento]));
+  if (caminho.conversoes) return comNaFila(resultado(e, barrados, null), await porNaFila(e, e.estado, caminho.conversoes.meta_campaign_id, daqui));
+  // A loja desligou a fila há pouco, e ela mandou compra só da Yampi: esta pode ser uma delas, e só a fila sabe esperar o par.
+  const compra = daqui.filter((p) => p.evento === "purchase");
+  if (caminho.loja && compra.length > 0 && (await conversoes.saiuDaYampi(tenantId))) {
+    const posta = await porNaFila(e, e.estado, null, compra);
+    return comNaFila(await direto(e, e.estado, caminho, barrados, daqui.filter((p) => p.evento === "ic"), pendentes[0].quando), posta);
+  }
+  return direto(e, e.estado, caminho, barrados, daqui, pendentes[0].quando);
+}
+
+/** O caminho antigo. */
+async function direto(
+  e: EntradaMeta, estado: PedidoResumo, caminho: Caminho, barrados: readonly Decisao[], daqui: readonly Pendente[], quando: Date,
+): Promise<ResultadoDoMeta> {
+
   const pixel = umaVez(async () => escolherPixel(await e.ctx.campanhas(), e.ctx.conexao.metaCampaignId));
-  const cadastro = umaVez(() => cadastroDoEvento(e, pendentes[0].quando));
-  const decisoes: Decisao[] = [];
-  for (const p of pendentes) decisoes.push({ ...p, status: await statusDoEvento(e, p.quando, pixel, cadastro) });
+  const cadastro = umaVez(() => cadastroDoEvento(e, quando));
+  const permitido = umaVez(() => e.ctx.deps.conversoes.pode(e.ctx.tenantId, caminho, {
+    evento: "venda", plataforma: "meta", em: quando,
+    bling: { pedidoId: e.linha.blingOrderId, orderId: e.linha.orderId, contato: e.contato },
+  }));
+  const decisoes: Decisao[] = [...barrados];
+  for (const p of daqui) decisoes.push({ ...p, status: await statusDoEvento(e, pixel, cadastro, permitido) });
   const aEnviar = decisoes.filter((d) => d.status === null);
   const escolha = aEnviar.length > 0 ? await pixel() : null;
-  const envio = escolha && escolha.ok ? await enviar(e, e.estado, escolha.pixel, aEnviar, await cadastro()) : null;
+  const envio = escolha && escolha.ok ? await enviar(e, estado, escolha.pixel, aEnviar, await cadastro()) : null;
   return resultado(e, decisoes, envio);
 }
 
@@ -103,28 +139,57 @@ function eventosPendentes(e: EntradaMeta, estado: PedidoResumo): Pendente[] {
 }
 
 /**
- * A ordem da spec §4: desligado → fora da janela → sem pixel → sem dados de casamento. Quem está no
- * descadastro conta como sem dados: nada dela vai ao Meta, e o status não é final (sai da lista, envia).
- * Desligado também vale para o canal de venda que a loja tirou do envio (a Yampi que já manda o evento ao
- * Meta): a venda segue na Girumo, só o evento não sai daqui, e volta a sair se o canal voltar ao envio.
+ * A ordem da spec §4: desligado → fora da janela → sem pixel → sem dados de casamento. Os dois primeiros valem por qualquer
+ * caminho. Desligado também vale para o canal de venda que a loja tirou do envio (a Yampi que já manda o evento ao Meta): a
+ * venda segue na Girumo, só o evento não sai daqui, e volta a sair se o canal voltar ao envio.
  */
-async function statusDoEvento(
-  e: EntradaMeta,
-  quando: Date,
-  pixel: () => Promise<ReturnType<typeof escolherPixel>>,
-  cadastro: () => Promise<CadastroDaVenda | null>,
-): Promise<StatusEvento | null> {
+function barradoPelaLoja(e: EntradaMeta, quando: Date): StatusEvento | null {
   const { metaEnabled, metaSkipStoreIds } = e.ctx.conexao;
   const canal = e.estado?.lojaId ?? null;
   if (!metaEnabled || (canal !== null && metaSkipStoreIds.includes(canal))) return "desligado";
-  if (!dentroDaJanelaMeta(quando, e.ctx.agora())) return "fora_da_janela";
+  return dentroDaJanelaMeta(quando, e.ctx.agora()) ? null : "fora_da_janela";
+}
+
+/**
+ * Quem está no descadastro, pediu para ser esquecida ou não permitiu o envio conta como sem dados: nada dela vai ao Meta, e
+ * o status não é final (sai da lista, envia).
+ */
+async function statusDoEvento(
+  e: EntradaMeta,
+  pixel: () => Promise<ReturnType<typeof escolherPixel>>,
+  cadastro: () => Promise<CadastroDaVenda | null>,
+  permitido: () => Promise<boolean>,
+): Promise<StatusEvento | null> {
   // Vários pixels sem escolha também é "sem pixel": o cartão pede para a loja escolher.
   if (!(await pixel()).ok) return "sem_pixel";
   const chave = e.contato?.phoneKey;
   if (chave && (await e.ctx.optouts()).has(chave)) return "sem_dados";
+  if (!(await permitido())) return "sem_dados";
   const c = await cadastro();
   if (!temDadosDeCasamento(e.contato?.metaHashes ?? {}, c?.fbc ?? null, c?.fbp ?? null)) return "sem_dados";
   return null;
+}
+
+/**
+ * O pixel é o da loja na fila; sem escolha lá, o do cartão do Bling. Sem nenhum, a linha entra assim mesmo e espera a loja
+ * corrigir (`sem_conta`). Permissão e dados são da fila, na hora de enviar.
+ */
+async function porNaFila(e: EntradaMeta, estado: PedidoResumo, daFila: string | null, eventos: readonly Pendente[]): Promise<readonly Evento[]> {
+  if (eventos.length > 0) {
+    const escolha = escolherPixel(await e.ctx.campanhas(), daFila ?? e.ctx.conexao.metaCampaignId);
+    const destino = escolha.ok && (!daFila || escolha.pixel.campaignId === daFila) ? escolha.pixel.pixelId : null;
+    await e.ctx.deps.conversoes.enfileirar(e.ctx.tenantId, eventos.map((p) => ({
+      evento: DA_FILA[p.evento], plataforma: "meta" as const, chave: p.evento === "ic" ? `bling-ic-${e.linha.blingOrderId}` : `bling-${e.linha.blingOrderId}`,
+      em: p.quando, valor: estado.total, destino,
+    })));
+  }
+  return eventos.map((p) => p.evento);
+}
+
+/** O que entrou na fila fica "Aguardando" até ela responder. */
+function comNaFila(r: ResultadoDoMeta, postos: readonly Evento[]): ResultadoDoMeta {
+  const [icStatus, purchaseStatus] = [postos.includes("ic") ? null : r.icStatus, postos.includes("purchase") ? null : r.purchaseStatus];
+  return { ...r, icStatus, purchaseStatus, metaError: icStatus === "erro" || purchaseStatus === "erro" ? r.metaError : null };
 }
 
 /** Venda: o da origem (até a hora da venda). Pedido: o mais recente até a hora do pedido. */

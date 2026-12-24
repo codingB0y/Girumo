@@ -4,6 +4,8 @@
  * Para cadastrar: `lib/modelos/<id>/` com o `Modelo`, as fotos de exemplo em `public/modelos/<id>/` e uma linha abaixo.
  */
 import { modeloAtendimento } from "./atendimento";
+import { modeloArtigo } from "./blog/artigo";
+import { modeloBlog } from "./blog/lista";
 import { modeloCatalogo } from "./catalogo";
 import { modeloGrupoVip } from "./grupo-vip";
 import { modeloLoja } from "./loja";
@@ -27,6 +29,8 @@ export const MODELOS_PRONTOS: Readonly<Partial<Record<IdDoModelo, ModeloPronto>>
   oferta: { modelo: modeloOferta },
   loja: { modelo: modeloLoja },
   produto: { modelo: modeloProduto },
+  blog: { modelo: modeloBlog },
+  artigo: { modelo: modeloArtigo },
 };
 
 export function modeloPronto(id: string): ModeloPronto | null {

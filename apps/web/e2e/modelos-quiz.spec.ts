@@ -122,7 +122,8 @@ test("responder tudo no celular: volta uma pergunta, cadastra com as respostas e
   await responder(page, 6, 1);
   await responder(page, 7, 2);
   await tela(page, "m7").getByRole("button", { name: "Continuar" }).click();
-  await responder(page, 8, 1);
+  // De R$ 700 a R$ 1.300: o orçamento deixa indicar até o 2º produto.
+  await responder(page, 8, 2);
   await responder(page, 9, 2);
   await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "90");
 

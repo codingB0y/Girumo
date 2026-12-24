@@ -7,6 +7,7 @@ import type { FunilPronto } from "@/lib/jornada/tipos";
 
 import type { SacolaConferida } from "./sacola/conferir";
 import type { ItemGuardado } from "./sacola/guardada";
+import type { ConferenciaDoCookie } from "./teste-ab/na-pagina";
 
 export const MODELOS = [
   "grupo-vip", "atendimento", "loja", "produto", "oferta", "catalogo", "quiz", "inicio", "blog", "artigo",
@@ -23,10 +24,12 @@ export type IdDoModelo = (typeof MODELOS)[number];
  */
 export type PapelDosProdutos = "compra" | "compra_junta" | "indica" | "dados";
 
-type Base = { id: string; nome: string; ajuda?: string; opcional?: true };
+/** `oculto`: guardado no conteúdo e nunca mostrado no editor. */
+type Base = { id: string; nome: string; ajuda?: string; opcional?: true; oculto?: true };
 export type Campo =
   /** `promessa`: pede "é verdade na minha loja" antes de publicar. Sem `linhas`, o texto é de uma linha só. */
-  | (Base & { tipo: "texto"; max: number; linhas?: number; promessa?: true })
+  /** `resposta`: guarda o nome estável de uma resposta de um item anterior da lista; o editor mostra a escolha. */
+  | (Base & { tipo: "texto"; max: number; linhas?: number; promessa?: true; resposta?: true })
   /** `proporcao` e `minimo` (px) são conferidos no envio da foto. */
   /** `semCorte` (print de conversa, altura livre): nunca é cortada e só a largura mínima vale. */
   | (Base & { tipo: "foto"; proporcao: readonly [number, number]; minimo: readonly [number, number]; semCorte?: true })
@@ -59,10 +62,22 @@ export type ValorDeLink =
   | { tipo: "whatsapp"; mensagem?: string }
   | { tipo: "produto"; slug: string }
   | { tipo: "url"; url: string };
-/** O conjunto mínimo; o blog (M17) acrescenta os dele. */
+/** Os textos aceitam as marcas de `rico/marcas.ts`; o esquema e os tetos estão em `rico/blocos.ts`. */
 export type BlocoRico =
-  | { tipo: "paragrafo" | "subtitulo" | "citacao"; texto: string }
-  | { tipo: "lista"; itens: string[] };
+  | { tipo: "paragrafo"; texto: string }
+  | { tipo: "subtitulo"; texto: string; nivel?: 2 | 3 }
+  | { tipo: "citacao"; texto: string; autor?: string }
+  | { tipo: "lista"; itens: string[]; ordenada?: true }
+  /** `meia`: meia largura; duas seguidas ficam lado a lado. */
+  | { tipo: "foto"; foto: ValorDeFoto | null; legenda?: string; meia?: true }
+  | { tipo: "tabela"; cabecalho: string[]; linhas: string[][] }
+  /** `sku: ""` = ainda não escolhido. */
+  /** Sem `foto`, vale a primeira do produto. `texto`: a frase da loja embaixo do preço. */
+  /** `compacto`: só o botão, com o nome; os seguidos ficam na mesma linha. */
+  | { tipo: "produto"; sku: string; pecas?: string; foto?: ValorDeFoto | null; texto?: string; compacto?: true }
+  | { tipo: "caixa"; estilo: "nota" | "etiqueta"; titulo: string; itens: string[] }
+  | { tipo: "chamada" }
+  | { tipo: "pergunta"; pergunta: string; resposta: string };
 export type ItemDeLista = Record<string, ValorDeCampo>;
 export type ValorDeCampo =
   | string | boolean | null | ValorDeFoto | ValorDeLink | string[] | BlocoRico[] | ItemDeLista[];
@@ -79,6 +94,10 @@ export type Modelo = {
   filhos?: "produto" | "categoria";
   /** Mostra produto e não vende pela página: a rota da sacola não responde por ela. */
   semSacola?: true;
+  /** A lista do blog e cada artigo: a rota lê os artigos no ar para elas. */
+  blog?: "lista" | "artigo";
+  /** O modelo do blog, que desenha a moldura do artigo. */
+  moldura?: Modelo;
   partes: readonly Parte[];
   exemplo: Conteudo;
   /** Igual ao original; nenhum style= no HTML. As cores da marca: ver `variaveisDaMarca`. */
@@ -139,6 +158,21 @@ export type VendaDaPagina = {
 };
 
 export type ModoDaPagina = "publica" | "previa";
+
+/** Um artigo na lista do blog e no "continue lendo". */
+export type ArtigoNaLista = {
+  caminho: string;
+  titulo: string;
+  /** O resumo curto. */
+  texto: string;
+  categoria: string;
+  autor: string;
+  capa: ValorDeFoto | null;
+  /** ISO 8601. */
+  publicadoEm: string;
+  minutos: number;
+};
+export type DatasDoArtigo = { publicadoEm: string; atualizadoEm: string };
 /** Montado por `montarContexto` (contexto.ts), nunca à mão. */
 export type ContextoDaPagina = {
   modo: ModoDaPagina;
@@ -167,6 +201,18 @@ export type ContextoDaPagina = {
   foto(campo: string): { src: string; alt: string; foco: string } | null;
   /** O `<script>` do carregador para este chat; null se ele não está no ar (pausado, apagado, de outra loja). */
   srcDoChat(id: string): string | null;
+  /** O valor de uma foto que não está no conteúdo desta página (a capa de um artigo da lista). */
+  fotoDoValor(f: ValorDeFoto | null): { src: string; alt: string; foco: string } | null;
+  /**
+   * A página de onde sai a moldura (barra do topo, fecho, rodapé, autor). No artigo, é a do blog publicado; nas outras,
+   * ela mesma.
+   */
+  moldura: ContextoDaPagina;
+  /** Os artigos no ar, do mais novo para o mais velho. */
+  artigos: readonly ArtigoNaLista[];
+  /** O endereço inteiro desta página; null na prévia e na galeria. */
+  url: string | null;
+  datas: DatasDoArtigo | null;
 };
 
 export type Busca = { titulo: string; descricao: string; imagem: string | null; indexar: boolean; canonica: string | null };
@@ -179,6 +225,12 @@ export type DadosDaPagina = {
   rastreio: { pixel: string | null; ga4: string | null };
   /** Só com o aviso de cookies ligado: sem `pode`, o Pixel e o GA4 nascem com a permissão negada. */
   aviso?: { pode: boolean };
+  /** Teste A/B: o cookie que esta resposta põe. Se o navegador o negar, a página abre sem o teste. */
+  confereCookie?: ConferenciaDoCookie;
+  /** Teste A/B: tira da URL o `?gv=` que o servidor recusou. */
+  tirarGv?: boolean;
+  /** Teste A/B: esta visita fica fora da conta, e nenhuma etiqueta começa (nem a que vem dentro do chat). */
+  semMedir?: boolean;
 };
 
 export type MotivoDaPendencia = "falta" | "poucos" | "invalido" | "exemplo" | "sem_descricao" | "promessa";

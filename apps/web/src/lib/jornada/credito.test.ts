@@ -14,7 +14,7 @@ function visita(id: string, em: string, tipo: TipoDaEntrada, mais: Partial<Visit
   };
 }
 function venda(mais: Partial<VendaParaCredito> = {}): VendaParaCredito {
-  return { em: PEDIDO, primeiraCompra: true, visitas: [], entradaNoGrupo: null, declarada: null, daPrimeira: null, ...mais };
+  return { em: PEDIDO, primeiraCompra: true, visitas: [], entradaNoGrupo: null, declarada: null, daPrimeira: null, anuncioDoPedido: null, ...mais };
 }
 const ids = (v: VendaParaCredito) => {
   const c = creditos(v, JANELA);
@@ -112,7 +112,7 @@ test("declarada: o canal é o que ela contou, e só o grupo tem tipo", () => {
 });
 
 function daPessoa(id: string, dia: string, mais: Partial<VendaDaPessoa> = {}): VendaDaPessoa {
-  return { id, em: new Date(`${dia}T12:00:00-03:00`), conta: true, visitas: [], entradaNoGrupo: null, declarada: null, gravado: null, ...mais };
+  return { id, em: new Date(`${dia}T12:00:00-03:00`), conta: true, visitas: [], entradaNoGrupo: null, declarada: null, anuncioDoPedido: null, gravado: null, ...mais };
 }
 
 test("as vendas de uma pessoa: a segunda herda da primeira, em qualquer ordem de entrada", () => {
@@ -172,4 +172,71 @@ test("propriedade: toda venda tem um crédito por modelo, e a soma por tipo é o
     const contam = r.filter((c) => vendas.find((v) => v.id === c.id)?.conta);
     assert.equal(contam.filter((c) => c.primeiraCompra).length, Math.min(contam.length, 1));
   }
+});
+
+// --- código do anúncio que abre o WhatsApp (W0) ---
+
+const DO_ANUNCIO = { canal: "Meta", campanha: "Inverno", conjunto: "Amplo", anuncio: "Carrossel", anuncioId: "987" };
+const CREDITO_DO_ANUNCIO: Credito = {
+  via: "anuncio", certeza: "confirmada", visitaId: null, tipo: "pago", canal: "Meta", campanha: "Inverno", conjunto: "Amplo",
+  anuncio: "Carrossel", anuncioId: "987", palavra: null, pagina: null,
+};
+
+test("código do anúncio sem visita: o anúncio nos dois modelos", () => {
+  assert.deepEqual(creditos(venda({ anuncioDoPedido: DO_ANUNCIO }), JANELA), { ultimo: CREDITO_DO_ANUNCIO, primeiro: CREDITO_DO_ANUNCIO });
+});
+
+test("código do anúncio ganha de qualquer visita no último, mesmo no dia do pedido", () => {
+  const c = creditos(venda({ anuncioDoPedido: DO_ANUNCIO, visitas: [visita("hoje", "2026-12-10T12:00:00-03:00", "pago")] }), JANELA);
+  assert.deepEqual(c.ultimo, CREDITO_DO_ANUNCIO);
+  assert.deepEqual(c.primeiro, CREDITO_DO_ANUNCIO);
+});
+
+test("primeiro é a visita não direta mais antiga de antes do dia do pedido; direta e do dia não contam", () => {
+  const c = creditos(venda({ anuncioDoPedido: DO_ANUNCIO, visitas: [
+    visita("direta", "2026-10-01T10:00:00-03:00", "direto"), visita("velha", "2026-01-05T10:00:00-03:00", "organico"),
+    visita("nova", "2026-12-09T23:59:59-03:00", "pago"), visita("hoje", "2026-12-10T00:00:00-03:00", "pago"),
+  ] }), JANELA);
+  assert.equal(c.ultimo.via, "anuncio");
+  assert.equal(c.primeiro.visitaId, "velha");
+  const sem = creditos(venda({ anuncioDoPedido: DO_ANUNCIO, visitas: [visita("direta", "2026-12-01T10:00:00-03:00", "direto")] }), JANELA);
+  assert.deepEqual(sem.primeiro, CREDITO_DO_ANUNCIO);
+});
+
+function vendaDaPessoa(id: string, em: string, mais: Partial<VendaDaPessoa> = {}): VendaDaPessoa {
+  return { id, em: new Date(em), visitas: [], entradaNoGrupo: null, declarada: null, anuncioDoPedido: null, conta: true, gravado: null, ...mais };
+}
+
+test("recompra sem código herda o anúncio da primeira; a segunda compra com código próprio vale o dela", () => {
+  const outro = { ...DO_ANUNCIO, campanha: "Primavera", anuncioId: "555" };
+  const [primeira, segunda, terceira] = creditosDaPessoa([
+    vendaDaPessoa("1", "2026-12-01T10:00:00-03:00", { anuncioDoPedido: DO_ANUNCIO }),
+    vendaDaPessoa("2", "2026-12-05T10:00:00-03:00"),
+    vendaDaPessoa("3", "2026-12-08T10:00:00-03:00", { anuncioDoPedido: outro }),
+  ], JANELA);
+  assert.equal(primeira.ultimo.via, "anuncio");
+  assert.deepEqual([segunda.ultimo.via, segunda.ultimo.campanha, segunda.primeiro.via], ["recompra", "Inverno", "recompra"]);
+  assert.deepEqual([terceira.ultimo.via, terceira.ultimo.campanha, terceira.primeiro.campanha], ["anuncio", "Primavera", "Primavera"]);
+});
+
+test("crédito de visita vencida não segura o último quando o pedido tem código; no primeiro a vencida continua valendo", () => {
+  const vencida: Credito = {
+    via: "visita", certeza: "telefone", visitaId: null, tipo: "pago", canal: "Google", campanha: "Antiga", conjunto: null,
+    anuncio: null, anuncioId: null, palavra: null, pagina: "loja-exemplo.com.br/",
+  };
+  const roda = (gravado: Credito) => creditosDaPessoa([
+    vendaDaPessoa("1", "2026-12-01T10:00:00-03:00", { anuncioDoPedido: DO_ANUNCIO, gravado: { ultimo: gravado, primeiro: gravado } }),
+  ], JANELA)[0];
+  assert.deepEqual(roda(vencida).ultimo, CREDITO_DO_ANUNCIO);
+  assert.deepEqual(roda(vencida).primeiro, vencida);
+  // A vencida direta não é "visita não direta": o anúncio passa na frente nos dois.
+  assert.deepEqual(roda({ ...vencida, tipo: "direto", canal: "Direto" }).primeiro, CREDITO_DO_ANUNCIO);
+});
+
+test("tirar o código (ligaram a visita à mão) desfaz o crédito do anúncio", () => {
+  const [v] = creditosDaPessoa([vendaDaPessoa("1", "2026-12-10T10:00:00-03:00", {
+    visitas: [visita("v", "2026-12-09T10:00:00-03:00", "organico")],
+    gravado: { ultimo: CREDITO_DO_ANUNCIO, primeiro: CREDITO_DO_ANUNCIO },
+  })], JANELA);
+  assert.deepEqual([v.ultimo.visitaId, v.primeiro.visitaId], ["v", "v"]);
 });

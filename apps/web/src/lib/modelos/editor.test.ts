@@ -8,6 +8,8 @@ import {
   adicionarItem,
   desfazer,
   errosDoRascunho,
+  chaveDoBloco,
+  mudarBloco,
   errosPorParte,
   fecharPasso,
   idDoCampo,
@@ -22,7 +24,7 @@ import {
   removerItem,
   resumoDaParte,
 } from "@/lib/modelos/editor";
-import type { ModeloPronto } from "@/lib/modelos/registro";
+import { modeloPronto, type ModeloPronto } from "@/lib/modelos/registro";
 import { modeloDeTeste } from "@/lib/modelos/teste/modelo-de-teste";
 import type { Campo, Conteudo } from "@/lib/modelos/tipos";
 
@@ -253,4 +255,17 @@ test("foto pequena: mexer no foco ou na descrição não impede usar a nova", ()
   assert.equal(trocarSeIgual(trocado, "fotos.0.foto", visto, nova), trocado);
   const outra = mudarCampo(c, "fotos.0.foto", { midia: "terceira", alt: "" });
   assert.equal(trocarSeIgual(outra, "fotos.0.foto", visto, nova), outra);
+});
+
+test("texto em blocos: o erro aponta o bloco, e reescrever o bloco não troca a chave de tela", () => {
+  const conteudo = { corpo: [{ tipo: "paragrafo" as const, texto: "a" }, { tipo: "paragrafo" as const, texto: "[x](javascript:alert(1))" }] };
+  const modelo = modeloPronto("artigo")!.modelo;
+  assert.deepEqual(errosDoRascunho(modelo, conteudo).map((e) => [e.campo, e.nome]), [["corpo.1", "Texto do artigo, bloco 2"]]);
+
+  const chave = chaveDoBloco(conteudo.corpo[0]);
+  const novo = mudarBloco(conteudo, "corpo", 0, (b) => ({ ...b, texto: "b" }));
+  assert.equal(chaveDoBloco((novo.corpo as object[])[0]), chave);
+  assert.notEqual(chaveDoBloco((novo.corpo as object[])[1]), chave);
+  assert.equal((novo.corpo as object[])[1], conteudo.corpo[1], "o que não mudou é o mesmo objeto");
+  assert.equal(mudarBloco(conteudo, "corpo", 9, (b) => b), conteudo);
 });

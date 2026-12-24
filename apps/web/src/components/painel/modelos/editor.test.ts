@@ -55,6 +55,7 @@ function editor(over: Partial<EditorPagina> = {}): EditorPagina {
     descartar: noop,
     situacao: "salvo",
     falha: null,
+    campoDaFalha: null,
     sujo: false,
     podeDesfazer: false,
     carregar: noop,

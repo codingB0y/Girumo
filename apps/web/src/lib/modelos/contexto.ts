@@ -8,7 +8,7 @@ import { getPublicSiteUrl } from "@/lib/brand";
 import { enderecoNoLugar, type Lugar } from "./caminho";
 import { conteudoSeguro, escondidasDoModelo, EXEMPLO_RE, valorDe } from "./campos";
 import type {
-  Conteudo, ContextoDaPagina, Foco, ItemDeLista, Marca, ModoDaPagina, Modelo, ProdutoNaPagina, ValorDeCampo, ValorDeFoto,
+  ArtigoNaLista, Conteudo, ContextoDaPagina, DatasDoArtigo, Foco, ItemDeLista, Marca, ModoDaPagina, Modelo, ProdutoNaPagina, ValorDeCampo, ValorDeFoto,
   VendaDaPagina,
 } from "./tipos";
 
@@ -33,6 +33,11 @@ export type EntradaDoContexto = {
    * comparador), toda página conta como no ar.
    */
   mapa?: MapaDoContexto;
+  /** Só com `modelo.moldura`: o conteúdo publicado da página do blog. null = o blog não está no ar. */
+  moldura?: { conteudo: unknown; escondidas: readonly string[] } | null;
+  artigos?: readonly ArtigoNaLista[];
+  url?: string | null;
+  datas?: DatasDoArtigo | null;
 };
 
 /** `produto` = o caminho da página de produto no ar (`paginaDeProdutoDaLoja`). */
@@ -99,7 +104,18 @@ export function montarContexto(e: EntradaDoContexto): ContextoDaPagina {
   const conteudo = Object.fromEntries(
     Object.entries(conteudoSeguro(e.modelo, e.conteudo)).map(([id, v]) => [id, acabamento(v, e.marca, e.grupos ?? {})]),
   );
-  return {
+  const fotoDoValor = (f: ValorDeFoto | null) => {
+    if (!f || typeof f !== "object") return null;
+    const foco = classeDoFoco(f.foco);
+    if ("midia" in f) {
+      const src = urlDaImagem(f.midia, 828);
+      return src ? { src, alt: f.alt, foco } : null;
+    }
+    // Foto de exemplo não vai ao ar: publicar já trava (`pendencias`), e aqui é a segunda porta.
+    if (e.modo === "publica" || !EXEMPLO_RE.test(f.exemplo ?? "")) return null;
+    return { src: `/modelos/${e.modelo.id}/${f.exemplo}`, alt: f.alt ?? "", foco };
+  };
+  const contexto: ContextoDaPagina = {
     modo: e.modo,
     conteudo,
     marca: e.marca,
@@ -114,17 +130,27 @@ export function montarContexto(e: EntradaDoContexto): ContextoDaPagina {
     comProduto: Boolean(e.mapa?.produto),
     // Na Girumo o carregador é da própria origem; no domínio da loja só o www serve o chat.
     srcDoChat: (id) => (e.chats?.includes(id) ? `${e.lugar.uso === "girumo" ? "" : getPublicSiteUrl()}/chat/w.js` : null),
-    foto(campo) {
-      const f = valorNoCaminho(conteudo, campo) as ValorDeFoto | null;
-      if (!f || typeof f !== "object") return null;
-      const foco = classeDoFoco(f.foco);
-      if ("midia" in f) {
-        const src = urlDaImagem(f.midia, 828);
-        return src ? { src, alt: f.alt, foco } : null;
-      }
-      // Foto de exemplo não vai ao ar: publicar já trava (`pendencias`), e aqui é a segunda porta.
-      if (e.modo === "publica" || !EXEMPLO_RE.test(f.exemplo ?? "")) return null;
-      return { src: `/modelos/${e.modelo.id}/${f.exemplo}`, alt: f.alt ?? "", foco };
-    },
+    fotoDoValor,
+    foto: (campo) => fotoDoValor(valorNoCaminho(conteudo, campo) as ValorDeFoto | null),
+    // A moldura é ela mesma até alguém dizer o contrário, logo abaixo.
+    moldura: undefined as unknown as ContextoDaPagina,
+    artigos: (e.artigos ?? []).map((a) => ({
+      ...a,
+      titulo: trocarLoja(a.titulo, e.marca),
+      texto: trocarLoja(a.texto, e.marca),
+      categoria: trocarLoja(a.categoria, e.marca),
+      autor: trocarLoja(a.autor, e.marca),
+    })),
+    url: e.url ?? null,
+    datas: e.datas ?? null,
   };
+  contexto.moldura = e.modelo.moldura ? molduraDo(e, e.modelo.moldura) : contexto;
+  return contexto;
+}
+
+/** O blog publicado; sem ele, a página pública fica sem moldura e a prévia mostra a do exemplo. */
+function molduraDo(e: EntradaDoContexto, modelo: Modelo): ContextoDaPagina {
+  const { moldura, ...resto } = e;
+  const conteudo = moldura ? moldura.conteudo : e.modo === "previa" ? modelo.exemplo : {};
+  return montarContexto({ ...resto, modelo, conteudo, escondidas: moldura?.escondidas ?? [], caminho: "/blog" });
 }

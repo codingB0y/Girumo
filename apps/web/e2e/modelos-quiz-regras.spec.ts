@@ -38,9 +38,14 @@ function venda(): VendaDaPagina {
   return { sacola: "girumo_sacola", links: Object.fromEntries(links), conjunto };
 }
 
-function html(vende: VendaDaPagina | null, produtos = PRODUTOS): string {
+type Mudanca = (perguntas: ItemDeLista[]) => void;
+
+function html(vende: VendaDaPagina | null, produtos = PRODUTOS, muda?: Mudanca): string {
+  const perguntas = structuredClone(modeloQuiz.exemplo.perguntas) as ItemDeLista[];
+  muda?.(perguntas);
   const conteudo = {
     ...modeloQuiz.exemplo,
+    perguntas,
     indicados: (modeloQuiz.exemplo.indicados as ItemDeLista[]).map((i, n) => ({ ...i, produto: [produtos[n].sku] })),
   };
   const contexto = montarContexto({
@@ -53,7 +58,7 @@ function html(vende: VendaDaPagina | null, produtos = PRODUTOS): string {
   );
 }
 
-async function abrir(page: Page, vende: VendaDaPagina | null = null, produtos = PRODUTOS): Promise<string[]> {
+async function abrir(page: Page, vende: VendaDaPagina | null = null, produtos = PRODUTOS, muda?: Mudanca): Promise<string[]> {
   const erros: string[] = [];
   page.on("pageerror", (e) => erros.push(e.message));
   page.on("console", (m) => m.type() === "error" && !/Failed to load resource/.test(m.text()) && erros.push(m.text()));
@@ -66,7 +71,7 @@ async function abrir(page: Page, vende: VendaDaPagina | null = null, produtos = 
       },
     };
   });
-  const corpo = html(vende, produtos);
+  const corpo = html(vende, produtos, muda);
   await page.route("**/*", (rota) =>
     rota.request().url().startsWith(URL_DO_QUIZ)
       ? rota.fulfill({ body: corpo, contentType: "text/html; charset=utf-8", headers: { "content-security-policy": buildCsp("site", NONCE, false) } })
@@ -232,4 +237,71 @@ test("vídeo do produto: a foto do cartão abre o player, com o comprar dele; fe
   expect(await page.evaluate(() => [...document.querySelectorAll("video")].every((v) => v.paused))).toBe(true);
   // O vídeo de exemplo não existe: a falha de carga dele não é erro da página.
   expect(erros.filter((e) => !/video|media/i.test(e))).toEqual([]);
+});
+
+test("a resposta de quem está começando: aparece só no perfil, e trocar o perfil na volta refaz a lista", async ({ page }) => {
+  const erros = await abrir(page);
+  const extra = tela(page, "p2").locator('.op[data-i="3"]');
+  await responder(page, 1, 0);
+  await expect(extra).toBeVisible();
+  await responder(page, 2, 3);
+  await expect(tela(page, "p3")).toBeVisible();
+  await page.evaluate(() => history.go(-2));
+  await responder(page, 1, 2);
+  await expect(tela(page, "p2")).toBeVisible();
+  await expect(extra).toBeHidden();
+  // A resposta que sumiu não vale mais: nenhuma fica marcada, e a pergunta seguinte não abre sem outra.
+  await expect(tela(page, "p2").locator('.op[aria-pressed="true"]')).toHaveCount(0);
+  await page.evaluate(() => history.back());
+  await responder(page, 1, 0);
+  await expect(extra).toBeVisible();
+  await expect(extra).toHaveAttribute("aria-pressed", "false");
+  expect(erros).toEqual([]);
+});
+
+test("orçamento: indica dentro da faixa e oferece chegar ao de cima", async ({ page }) => {
+  const erros = await abrir(page, venda());
+  await ateOMedo(page, 1, 1, 2);
+  await seguir(page, 7);
+  // De R$ 500 a R$ 700: indica só o 1º, e o 2º cabe no topo da faixa (R$ 400, o total dele arredondado).
+  await responder(page, 8, 1);
+  await responder(page, 9, 0);
+  await page.locator("#wpp").fill("11900000000");
+  await page.locator("#btn-zap").click();
+  const fim = tela(page, "fim");
+  await expect(fim.locator(".kit-card:visible")).toHaveAttribute("data-cartao", "0");
+  await expect(fim.locator(".outro")).toContainText("Se der pra chegar");
+  await fim.locator(".outro button").click();
+  await expect(fim.locator(".kit-card:visible")).toHaveAttribute("data-cartao", "1");
+  await expect(fim.locator(".outro")).toContainText("Este não é o indicado");
+  await fim.locator(".outro button").click();
+  await expect(fim.locator(".kit-card:visible")).toHaveAttribute("data-cartao", "0");
+  expect(erros).toEqual([]);
+});
+
+test("pergunta sem nenhuma resposta para o perfil é pulada, sem travar o quiz", async ({ page }) => {
+  const erros = await abrir(page, null, PRODUTOS, (p) => (p[1].opcoes as ItemDeLista[]).forEach((o) => (o.so_para = "comecando")));
+  await responder(page, 1, 2);
+  await expect(tela(page, "p3")).toBeVisible();
+  await expect(page.locator(".passo-n")).toHaveText("2 de 8");
+  await page.locator(".voltar").click();
+  await responder(page, 1, 0);
+  await expect(tela(page, "p2")).toBeVisible();
+  expect(erros).toEqual([]);
+});
+
+test("orçamento: nada cabendo, indica o de menor posição, sem sugerir subir nem dizer que cabe", async ({ page }) => {
+  const sem = [{ ...PRODUTOS[0], temEstoque: false }, PRODUTOS[1], PRODUTOS[2]];
+  const erros = await abrir(page, null, sem);
+  await ateOMedo(page, 2, 1, 2);
+  await seguir(page, 7);
+  await responder(page, 8, 0);
+  await responder(page, 9, 0);
+  await page.locator("#wpp").fill("11900000000");
+  await page.locator("#btn-zap").click();
+  const fim = tela(page, "fim");
+  await expect(fim.locator(".kit-card:visible")).toHaveAttribute("data-cartao", "1");
+  await expect(fim.locator(".outro")).toBeHidden();
+  await expect(fim.locator('.porque li[data-cita~="8"]')).toBeHidden();
+  expect(erros).toEqual([]);
 });

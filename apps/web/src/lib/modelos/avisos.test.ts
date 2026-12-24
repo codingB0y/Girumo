@@ -273,3 +273,10 @@ test("os modelos como vêm de exemplo não têm aviso", () => {
     assert.deepEqual(avisosDaPublicacao({ modelo, conteudo: modelo.exemplo, escondidas: [] }, DADOS), [], modelo.id);
   }
 });
+
+test("texto do artigo: o produto ligado num bloco avisa como botão de comprar", () => {
+  const texto: Campo = { id: "corpo", nome: "Texto do artigo", tipo: "rico", max: 300 };
+  const blocos = [{ tipo: "paragrafo", texto: "Antes." }, { tipo: "produto", sku: "2" }, { tipo: "produto", sku: "3" }, { tipo: "produto", sku: "" }];
+  assert.equal(avisoDoCampo(texto, blocos, DADOS), escolha(["2", "3"], "compra"));
+  assert.equal(avisoDoCampo(texto, [{ tipo: "paragrafo", texto: "Sem produto." }], DADOS), null);
+});

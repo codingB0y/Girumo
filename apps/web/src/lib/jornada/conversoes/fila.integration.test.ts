@@ -27,7 +27,7 @@ const HORA = 3_600_000;
 const TELEFONE = "+5511912340001";
 const PIXEL = "123456789";
 const TODAS: Plataforma[] = ["meta", "google"];
-const LIGADA: Conversoes = { yampi_ja_avisa: false, meta_campaign_id: null, google: { account_id: "1234567890", contato_bom: "11", venda: "22" } };
+const LIGADA: Conversoes = { yampi_ja_avisa: { meta: false, google: false }, meta_campaign_id: null, google: { account_id: "1234567890", contato_bom: "11", venda: "22" } };
 
 let [a, b] = ["", ""];
 function pular(): boolean {

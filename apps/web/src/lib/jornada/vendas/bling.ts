@@ -85,12 +85,6 @@ export function telefoneDePessoa(telefone: string | null | undefined, telefonesD
   return chave && !/(\d)\1{7}$/.test(chave) && !telefonesDaLoja.has(chave) ? chave : null;
 }
 
-function foiEsquecida(p: PedidoDoBling, em: Date, e: Esquecimentos): boolean {
-  const contato = p.contatoId === null ? undefined : e.contatos.get(p.contatoId);
-  // Pedido antigo do mesmo contato, que só chegou agora: é da história que ela mandou apagar. Compra nova é outra.
-  return e.pedidos.has(p.id) || (p.orderId !== null && e.orders.has(p.orderId)) || (contato !== undefined && em.getTime() <= Date.parse(contato));
-}
-
 /**
  * Sem telefone nem e-mail ("Consumidor final") não há pessoa. Com o telefone da própria loja também não: é o cadastro
  * de balcão, e o id dele no Bling juntaria todo mundo que comprou sem se identificar.
@@ -121,7 +115,7 @@ export async function gravarPedidoDoBling(deps: DepsDoBling, tenantId: string, p
   }
   const em = venda?.em ?? (p.vendaEm ? new Date(p.vendaEm) : horaDoPedido(p.dia, new Date(p.vistoEm), lote.agora));
   const contato = p.contatoId === null ? undefined : lote.contatos.get(p.contatoId);
-  const esquecida = foiEsquecida(p, em, lote.esquecimentos);
+  const esquecida = pedidos.pedidoEsquecido(p, em, lote.esquecimentos);
   const telefone = contato?.phone ?? venda?.telefone;
   // Quem pediu para ser esquecida não volta porque o pedido mudou.
   const chaves = esquecida ? [] : chavesDoContato(contato, lote.telefonesDaLoja);

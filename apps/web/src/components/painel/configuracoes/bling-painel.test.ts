@@ -114,7 +114,7 @@ test("conectado: estado, números de 30 dias, última venda, listas e resumo dos
   assert.match(h, /última venda há 4 min/);
   assert.match(h, />214</);
   assert.match(h, /Anúncio 61 · Grupo 97/);
-  assert.match(h, /6 fora da janela de 7 dias do Meta · 1 sem telefone nem e-mail/);
+  assert.match(h, /6 fora da janela de 7 dias do Meta · 1 sem contato ou sem permissão/);
   assert.match(h, /\(62\) 9••••-4821/);
   assert.match(h, /Anúncio · VIP Goiânia — Conjunto 2/);
   assert.match(h, /aria-label="Baixar CSV para o Meta: Leads qualificados"/);

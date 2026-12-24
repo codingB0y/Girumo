@@ -30,6 +30,7 @@ const perguntas: ItemDeLista[] = [
     opcoes: [
       op("Tô começando agora", "Vai ser a primeira compra pra revender", [3, 0, 0], {
         ...eco("Primeira Revenda"),
+        chave: "comecando",
         res_resumo: "Seu começo: venda {f3}, {r4}, {r5}, mirando {r6} conjuntos no primeiro mês.",
       }),
       op("Já revendo, de casa", "No status, no Instagram ou pras conhecidas", [0, 3, 0], eco("Giro Rápido")),
@@ -51,6 +52,11 @@ const perguntas: ItemDeLista[] = [
       op("A peça ficar parada no cabide", "Com o dinheiro do mês junto", null, {
         ...eco("a peça ficar parada no cabide.", "Por isso o seu tem o tamanho do seu ritmo e do seu orçamento."),
         ...meio("Eu separo o seu kit na idade que a sua cliente pede. A Carla mandou isso uma semana depois de receber:", "print-curto", "Carla, uma semana depois"),
+      }),
+      op("Escolher mal no primeiro pedido", "Ainda não sei o que tem mais saída", null, {
+        so_para: "comecando",
+        ...eco("escolher mal logo de cara.", "Por isso o seu chega montado, na idade em que você quer começar."),
+        ...meio("Você diz a idade e eu monto o kit sortido pra ela. A Fabi escreveu isto quando começou:", "print-curto", "Fabi, começando a revender"),
       }),
     ],
   },
@@ -126,10 +132,10 @@ const perguntas: ItemDeLista[] = [
     pula_r2: "4",
     dica: "O kit do resultado cabe no que você marcar. O frete aparece no pagamento.",
     opcoes: [
-      op("Até R$ 500", "", [2, 0, 0], eco("até R$ 500")),
-      op("De R$ 500 a R$ 700", "", [2, 0, 0], eco("de R$ 500 a R$ 700")),
-      op("De R$ 700 a R$ 1.300", "", [0, 2, 0], eco("de R$ 700 a R$ 1.300")),
-      op("Mais de R$ 1.300", "", [0, 0, 2], eco("mais de R$ 1.300")),
+      op("Até R$ 500", "", [2, 0, 0], { ...eco("até R$ 500"), teto: "1", ate: "1" }),
+      op("De R$ 500 a R$ 700", "", [2, 0, 0], { ...eco("de R$ 500 a R$ 700"), teto: "1", ate: "2" }),
+      op("De R$ 700 a R$ 1.300", "", [0, 2, 0], { ...eco("de R$ 700 a R$ 1.300"), teto: "2", ate: "3" }),
+      op("Mais de R$ 1.300", "", [0, 0, 2], { ...eco("mais de R$ 1.300"), teto: "3" }),
     ],
   },
   {
@@ -191,6 +197,9 @@ export const EXEMPLO: Conteudo = {
     { texto: "Nada de kit no escuro: a gente confere o estoque e o frete com você antes do Pix." },
   ],
   res_outro_texto: "Se der pra chegar a {outro_total}, o {outro} tem {outro_pecas} conjuntos a {outro_preco} cada, {outro_diferenca} a menos por conjunto.",
+  res_outro_cabe: "Dentro do que você marcou dá pra levar o {outro}, com {outro_pecas} conjuntos a {outro_preco} cada: {outro_diferenca} a menos em cada um.",
+  res_outro_menor: "Prefere um pedido mais enxuto? O {outro} leva {outro_pecas} conjuntos e fica em {outro_total}.",
+  res_outro_vendo: "Este não é o indicado pra você. O que o quiz escolheu foi o {outro}.",
   res_outro_botao: "Ver o {outro}",
   res_voltar: "Voltar pro kit do quiz",
   res_entrega: "{f9}",

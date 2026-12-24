@@ -2,11 +2,12 @@ import "server-only";
 
 import { revalidateTag, unstable_cache } from "next/cache";
 
+import { enderecosDaLoja, lerSite } from "@/lib/stores/jornada-sites";
 import { listarProdutosParaABusca } from "@/lib/stores/store-products";
 
 import { caminhoValido } from "./caminho";
 import { UUID_RE } from "./campos";
-import { fonteDoSite, type AjustesDaLoja, type MapaDoSite, type PaginaLida } from "./leitura";
+import { fonteDoSite, type AjustesDaLoja, type BlogDaLoja, type MapaDoSite, type PaginaLida } from "./leitura";
 
 /**
  * Dado da página pública em cache (5 min); o HTML é montado a cada request, porque o nonce muda. Molde: `lib/bio/cache`.
@@ -74,6 +75,18 @@ export function mapaDaLoja(tenantId: string): Promise<MapaDoSite> {
   return guardado(["mapa2", tenantId], [tagDaLoja(tenantId), tagDoMapa(tenantId)], () => fonteDoSite.mapa(tenantId));
 }
 
+/**
+ * Os resumos dos artigos (não o texto deles: a entrada do cache tem teto) e a moldura. Mesmas tags do mapa, então
+ * publicar, pausar e mudar de endereço derrubam.
+ */
+export function blogDaLoja(tenantId: string): Promise<BlogDaLoja & { grupos: Record<string, string> }> {
+  return guardado(["blog", tenantId], [tagDaLoja(tenantId), tagDoMapa(tenantId)], async () => {
+    const blog = await fonteDoSite.blog(tenantId);
+    const campanhas = campanhasDoConteudo(blog.moldura?.conteudo);
+    return { ...blog, grupos: campanhas.length ? await fonteDoSite.slugsDosGrupos(tenantId, campanhas) : {} };
+  });
+}
+
 /** Mesmas tags do mapa: publicar, pausar e mudar a busca derrubam os dois. */
 export function paginasDaBusca(tenantId: string): Promise<{ caminho: string; publicadaEm: string | null }[]> {
   return guardado(["busca", tenantId], [tagDaLoja(tenantId), tagDoMapa(tenantId)], () => fonteDoSite.paraABusca(tenantId));
@@ -86,6 +99,11 @@ export function produtosDaBusca(tenantId: string): Promise<{ slug: string; atual
 
 export function medidorDaLoja(tenantId: string): Promise<{ chave: string } | null> {
   return guardado(["medidor", tenantId], [tagDaLoja(tenantId)], () => fonteDoSite.medidor(tenantId));
+}
+
+/** Onde o cookie do visitante pode valer. Só o teste A/B pede, em domínio de lojista. */
+export function hostsDaLoja(tenantId: string): Promise<string[]> {
+  return guardado(["hosts", tenantId], [tagDaLoja(tenantId)], async () => (await enderecosDaLoja(await lerSite(tenantId))).dominios);
 }
 
 /** Publicar, pausar, voltar versão, trocar título ou caminho: `caminhos` = o de agora e o de antes. */
