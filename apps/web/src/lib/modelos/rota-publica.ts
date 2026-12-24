@@ -4,7 +4,7 @@ import { urlDaImagem } from "@/lib/bio/render/partes";
 import { getPublicSiteUrl } from "@/lib/brand";
 import { hostnameFromHostHeader, isFirstPartyHost, SITE_DOMINIO } from "@/lib/custom-domains/host";
 import { getActiveDomainTenant } from "@/lib/stores/custom-domains";
-import { listarProdutosDaPagina } from "@/lib/stores/store-products";
+import { listarCatalogo, listarProdutosDaPagina } from "@/lib/stores/store-products";
 
 import { ajustesDaLoja, lojaDoEndereco, mapaDaLoja, medidorDaLoja, paginaPublicada } from "./cache";
 import { caminhoValido, enderecoNoLugar, PEDACO_RE, type Lugar } from "./caminho";
@@ -14,7 +14,7 @@ import type { AjustesDaLoja, MapaDoSite, PaginaLida } from "./leitura";
 import { lerMarca } from "./marca";
 import { conteudoNaVersao, modeloPronto } from "./registro";
 import { renderNaoEncontrada, renderPagina } from "./render";
-import type { Busca, Marca } from "./tipos";
+import type { Busca, Marca, Modelo } from "./tipos";
 
 /**
  * `GET|HEAD /s/<loja>/<caminho>` na Girumo e, no domínio de links, `/s/<caminho>` (o middleware reescreve para
@@ -33,6 +33,7 @@ const DEPS = {
   medidor: medidorDaLoja,
   modelo: modeloPronto,
   produtos: listarProdutosDaPagina,
+  catalogo: listarCatalogo,
 };
 export type DepsDoSite = typeof DEPS;
 
@@ -58,7 +59,7 @@ export async function responderSite(req: Request, segmentos: readonly string[], 
     const situacao = doMapa(loja.mapa.paginas, caminho);
     if (situacao === "pausada") return seco();
     const propria = situacao ? await deps.pagina(loja.tenantId, caminho) : null;
-    if (propria) return await pagina(req, loja, propria, null, deps);
+    if (propria) return await pagina(req, loja, caminho, propria, null, deps);
     const novo = doMapa(loja.mapa.redirecionamentos, caminho);
     // O destino vem do banco e vira Location: fora do formato (`//evil.com`) seria redirecionamento aberto.
     if (caminhoValido(novo) && novo !== caminho) return paraOCaminhoNovo(req, loja.lugar, novo);
@@ -119,7 +120,13 @@ async function pelaDeCima(req: Request, loja: Loja, caminho: string, deps: DepsD
   const situacao = doMapa(loja.mapa.paginas, deCima);
   if (situacao === "pausada") return seco();
   const p = situacao ? await deps.pagina(loja.tenantId, deCima) : null;
-  return p && deps.modelo(p.modelo)?.modelo.filhos ? pagina(req, loja, p, caminho.slice(corte + 1), deps) : null;
+  return p && deps.modelo(p.modelo)?.modelo.filhos ? pagina(req, loja, caminho, p, caminho.slice(corte + 1), deps) : null;
+}
+
+/** O endereço inteiro da página. `host` já conferido: na Girumo vale o público; no da loja, é dela (`acharLoja`). */
+export function urlDaPagina(lugar: Lugar, host: string, caminho: string): string {
+  const base = lugar.uso === "girumo" ? getPublicSiteUrl() : `https://${hostnameFromHostHeader(host)}`;
+  return new URL(enderecoNoLugar(lugar, caminho), base).href;
 }
 
 function lerBusca(bruto: Record<string, unknown>, marca: Marca): Busca {
@@ -135,7 +142,7 @@ function lerBusca(bruto: Record<string, unknown>, marca: Marca): Busca {
   };
 }
 
-async function pagina(req: Request, loja: Loja, p: PaginaLida, filho: string | null, deps: DepsDoSite): Promise<Response> {
+async function pagina(req: Request, loja: Loja, caminho: string, p: PaginaLida, filho: string | null, deps: DepsDoSite): Promise<Response> {
   const pronto = deps.modelo(p.modelo);
   const conteudo = pronto && conteudoNaVersao(pronto, p.publicada.conteudo, p.publicada.versaoDoModelo);
   if (!pronto || !conteudo) throw new Error(`modelo ${p.modelo} v${p.publicada.versaoDoModelo} sem como desenhar`);
@@ -144,13 +151,9 @@ async function pagina(req: Request, loja: Loja, p: PaginaLida, filho: string | n
     return null;
   });
   // O preço e o estoque vêm do catálogo, nunca do conteúdo. Catálogo fora não derruba a página.
-  const skus = skusDoModelo(pronto.modelo, conteudoSeguro(pronto.modelo, conteudo));
-  const produtos = skus.length
-    ? await deps.produtos(loja.tenantId, skus).catch(() => {
-        console.error("[site] produtos da página não lidos");
-        return [];
-      })
-    : [];
+  const porCategoria = pronto.modelo.filhos === "categoria";
+  const { produtos, categorias } = await lerProdutos(loja, pronto.modelo, conteudo, deps);
+  const daPagina = filho === null ? caminho : caminho.slice(0, caminho.lastIndexOf("/"));
   const contexto = montarContexto({
     modelo: pronto.modelo,
     modo: "publica",
@@ -161,12 +164,45 @@ async function pagina(req: Request, loja: Loja, p: PaginaLida, filho: string | n
     grupos: p.grupos,
     filho,
     produtos,
+    caminho: daPagina,
   });
+  let busca = lerBusca(p.busca, loja.marca);
+  if (porCategoria) {
+    busca = { ...busca, canonica: urlDaPagina(loja.lugar, req.headers.get("host") ?? "", caminho) };
+    // Sem o catálogo não se sabe o que existe: a página abre vazia, e nunca vira 404 nem redirecionamento.
+    const doFilho = filho !== null && categorias ? pronto.modelo.resolverFilho?.(contexto, categorias) : undefined;
+    if (doFilho === "nao_existe") return naoEncontrada(req, loja);
+    if (doFilho === "vazio") return paraAGeral(req, loja.lugar, daPagina);
+    if (doFilho) {
+      busca.titulo = `${doFilho.titulo} · ${busca.titulo}`.slice(0, 120);
+      busca.descricao = doFilho.descricao.slice(0, 300) || busca.descricao;
+    }
+  }
   const html = renderPagina(
-    { modelo: pronto.modelo, contexto, busca: lerBusca(p.busca, loja.marca), medidor, rastreio: loja.ajustes.rastreio },
+    { modelo: pronto.modelo, contexto, busca, medidor, rastreio: loja.ajustes.rastreio },
     { modo: "publica", nonce: req.headers.get("x-nonce") },
   );
   return new Response(html, { status: 200, headers: HTML });
+}
+
+/** `categorias` só na página de categorias; null = não lidas. */
+async function lerProdutos(loja: Loja, modelo: Modelo, conteudo: Record<string, unknown>, deps: DepsDoSite) {
+  const falhou = () => {
+    console.error("[site] produtos da página não lidos");
+    return { produtos: [], categorias: null };
+  };
+  if (modelo.filhos === "categoria") return deps.catalogo(loja.tenantId).catch(falhou);
+  const skus = skusDoModelo(modelo, conteudoSeguro(modelo, conteudo));
+  if (!skus.length) return { produtos: [], categorias: null };
+  return deps.produtos(loja.tenantId, skus).then((produtos) => ({ produtos, categorias: null }), falhou);
+}
+
+/** Categoria que ficou vazia. 302 sem cache: o produto pode voltar. */
+function paraAGeral(req: Request, lugar: Lugar, caminho: string): Response {
+  return new Response(null, {
+    status: 302,
+    headers: { location: `${enderecoNoLugar(lugar, caminho)}${new URL(req.url).search}`, "cache-control": "no-store", "x-robots-tag": "noindex" },
+  });
 }
 
 /** `no-store`: a loja pode voltar ao caminho antigo, e um 301 guardado no navegador viraria laço. */

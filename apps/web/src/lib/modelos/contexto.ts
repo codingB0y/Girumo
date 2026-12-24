@@ -20,6 +20,7 @@ export type EntradaDoContexto = {
   escondidas: readonly string[];
   produtos?: readonly ProdutoNaPagina[];
   filho?: string | null;
+  caminho?: string;
   /** Campanha → slug do link dela agora. Campanha fora daqui não vira botão. */
   grupos?: Readonly<Record<string, string>>;
 };
@@ -82,6 +83,7 @@ export function montarContexto(e: EntradaDoContexto): ContextoDaPagina {
     escondidas: escondidasDoModelo(e.modelo, e.escondidas),
     produtos: e.produtos ?? [],
     filho: e.filho ?? null,
+    caminho: e.caminho ?? "/catalogo",
     endereco: (caminho) => enderecoNoLugar(e.lugar, caminho),
     foto(campo) {
       const f = valorNoCaminho(conteudo, campo) as ValorDeFoto | null;

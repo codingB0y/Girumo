@@ -74,6 +74,11 @@ export type Modelo = {
   /** JSON-LD. */
   dadosDaBusca?(c: ContextoDaPagina): object[];
   /**
+   * `filhos: "categoria"`: o título e a descrição da página de `c.filho`. `"vazio"` = a categoria existe e não tem o que
+   * mostrar (leva à geral); `"nao_existe"` = 404. `conhecidas` = os slugs de toda categoria que a loja já teve.
+   */
+  resolverFilho?(c: ContextoDaPagina, conhecidas: readonly string[]): { titulo: string; descricao: string } | "vazio" | "nao_existe";
+  /**
    * Página que grava o cadastro e segue nela mesma (quiz): vale sem campanha e a resposta não leva link de grupo.
    * `etiquetas` confere o que o navegador mandou contra o conteúdo publicado e devolve o que vai em `site_captures.tags`.
    */
@@ -117,6 +122,8 @@ export type ContextoDaPagina = {
   produtos: readonly ProdutoNaPagina[];
   /** O slug do produto ou da categoria. */
   filho: string | null;
+  /** O caminho da página (o de cima, na de um filho): é dele que sai o endereço de cada filho. */
+  caminho: string;
   /** O prefixo certo em cada endereço: Girumo, domínio de links e domínio principal. */
   endereco(caminho: string): string;
   /**
