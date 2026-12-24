@@ -2,18 +2,18 @@
 -- Smoke do fan-out de disparo (20260730100000_dispatch_fanout.sql)
 -- Postgres real, schema real. Cada bloco falha alto (assert) se a regra quebrar.
 --
--- Como rodar: contra um Postgres 16 descartável com o schema completo aplicado
--- (infra/migrations/* na ordem, depois apps/web/supabase/migrations/* na ordem).
--- Precisa dos roles service_role/anon/authenticated e de um stub do schema `auth`
--- (auth.users + auth.uid()), que o Supabase provê e o Postgres cru não.
+-- Como rodar: contra o banco local de infra/e2e (subir-banco-local.sh), que tem a cadeia inteira.
 --
---   psql -d <db> -v ON_ERROR_STOP=1 -f infra/tests/dispatch-fanout-smoke.sql
+--   psql "$banco" -X -v ON_ERROR_STOP=1 -f infra/tests/dispatch-fanout-smoke.sql
 --
--- Usa dois tenants fixos (1111…/2222…) e limpa tudo no fim. NÃO rode em produção.
+-- Usa dois tenants fixos (1111…/2222…), tudo entre begin e rollback. Mesmo assim NÃO rode em
+-- produção: o reconciliador e o promote varrem todas as lojas.
 -- ============================================================
 
 \set ON_ERROR_STOP on
 set client_min_messages = notice;
+
+begin;
 
 -- ------------------------------------------------------------
 -- Fixture
@@ -33,6 +33,11 @@ begin
   -- organizations tem check (tenant_id = id)
   insert into public.organizations (id, tenant_id, name, slug) values
     (t, t, 'Tenant A', 'tenant-a'), (t2, t2, 'Tenant B', 'tenant-b');
+
+  -- loja sem plano não dispara sozinha (20261017123000): sem isto o bloco 11 não promove nada
+  insert into public.subscriptions (tenant_id, plan_id, status)
+  select t, p.id, 'active' from public.plans p limit 1;
+  assert app.tenant_concede_plano(t), 'fixture sem plano (public.plans vazio?)';
 
   -- número conectado e provisionado
   insert into public.instances (id, tenant_id, name, status, provider_instance_id, connected_at)
@@ -419,12 +424,13 @@ declare
   promoted integer;
   prox timestamptz;
 begin
-  -- (a) recorrência 'none' → done
+  -- (a) recorrência 'none' → done. 8 min: passou o atraso sorteado de cada ocorrência (0 a 7 min,
+  -- 20261105140000) e ainda não perdeu a hora (15 min, 20260930120000).
   perform pg_temp.reset_fixture();
   insert into public.broadcasts (tenant_id, name, message, group_ids)
   values (t, 'Agendada', 'oi', '{}') returning id into b;
   insert into public.schedules (tenant_id, broadcast_id, name, scheduled_at, recurrence)
-  values (t, b, 'ag', now() - interval '5 minutes', 'none') returning id into s;
+  values (t, b, 'ag', now() - interval '8 minutes', 'none') returning id into s;
 
   promoted := app.promote_due_schedules(50);
   assert promoted = 1, format('deveria promover 1, promoveu %s', promoted);
@@ -443,23 +449,41 @@ begin
   assert promoted = 0, 'agendamento futuro não pode ser promovido';
   assert (select count(*) from public.engine_commands where origin_id = b) = 0, 'nada deveria enfileirar';
 
-  -- (c) recorrência diária atrasada 3 dias reprograma para o FUTURO (1 disparo, não 3)
+  -- (c) recorrência diária na hora: 1 disparo, e a próxima é a de amanhã
   perform pg_temp.reset_fixture();
   insert into public.broadcasts (tenant_id, name, message, group_ids)
   values (t, 'Diária', 'oi', '{}') returning id into b;
   insert into public.schedules (tenant_id, broadcast_id, name, scheduled_at, recurrence)
-  values (t, b, 'ag', now() - interval '3 days', 'daily') returning id into s;
+  values (t, b, 'ag', now() - interval '8 minutes', 'daily') returning id into s;
 
   promoted := app.promote_due_schedules(50);
-  assert promoted = 1, 'deveria promover 1 vez';
+  assert promoted = 1, format('diária na hora deveria promover 1, promoveu %s', promoted);
   assert (select count(*) from public.engine_commands where origin_id = b) = 3,
-         'worker parado 3 dias não pode gerar 3 disparos';
+         'diária na hora deveria render 1 disparo (3 comandos)';
   select scheduled_at into prox from public.schedules where id = s;
-  assert prox > now(), format('próxima execução deveria estar no futuro, veio %s', prox);
+  assert prox = now() - interval '8 minutes' + interval '1 day',
+         format('a próxima deveria ser a de amanhã no mesmo horário, veio %s', prox);
   assert (select status from public.schedules where id = s) = 'pending',
          'recorrente deveria seguir pending';
 
-  raise notice 'OK 11 — agendamentos (none, futuro, recorrente atrasado)';
+  -- (d) recorrência diária atrasada 3 dias (worker parado): nem 3 disparos, nem 1 fora de hora
+  -- (20260930120000). Só a data anda, para o FUTURO.
+  perform pg_temp.reset_fixture();
+  insert into public.broadcasts (tenant_id, name, message, group_ids)
+  values (t, 'Diária atrasada', 'oi', '{}') returning id into b;
+  insert into public.schedules (tenant_id, broadcast_id, name, scheduled_at, recurrence)
+  values (t, b, 'ag', now() - interval '3 days', 'daily') returning id into s;
+
+  promoted := app.promote_due_schedules(50);
+  assert promoted = 0, format('diária que perdeu a hora não deveria sair, promoveu %s', promoted);
+  assert (select count(*) from public.engine_commands where origin_id = b) = 0,
+         'worker parado 3 dias não pode gerar disparo atrasado';
+  select scheduled_at into prox from public.schedules where id = s;
+  assert prox > now(), format('próxima execução deveria estar no futuro, veio %s', prox);
+  assert (select status from public.schedules where id = s) = 'pending',
+         'recorrente atrasado deveria seguir pending';
+
+  raise notice 'OK 11 — agendamentos (none, futuro, recorrente na hora e atrasado)';
 end $$;
 
 -- ------------------------------------------------------------
@@ -479,12 +503,6 @@ begin
   raise notice 'OK 12 — grants dos wrappers';
 end $$;
 
--- limpeza
-do $$
-begin
-  perform pg_temp.reset_fixture();
-  delete from public.organizations where tenant_id in
-    ('11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222');
-end $$;
-
 select '=== SMOKE DO FAN-OUT: TODAS AS ASSERÇÕES PASSARAM ===' as resultado;
+
+rollback;

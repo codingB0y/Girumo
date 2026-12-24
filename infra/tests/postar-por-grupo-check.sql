@@ -544,7 +544,8 @@ begin
     ('c0c0c0c0-0000-4000-8000-0000000000d8', v_a, v_camp, 'Só não-admin', 'oi', array['pg-e@g.us'], null);
 
   -- Com regra: os JIDs da regra (nem o enchendo a, nem o vazio d, nem o não-admin e). Com regra,
-  -- group_ids não conta.
+  -- group_ids não conta. Cada caso começa com a fila da loja vazia: os quatro miram pg-c, e o teto de 2
+  -- posts por grupo por dia (20261105120000) cortaria os últimos. Aqui se prova o destino, não o teto.
   for v_caso in
     select * from (values
       ('c0c0c0c0-0000-4000-8000-0000000000d1'::uuid, 'pg-b@g.us,pg-c@g.us,pg-f@g.us', 3),
@@ -553,6 +554,7 @@ begin
       ('c0c0c0c0-0000-4000-8000-0000000000d4'::uuid, 'pg-c@g.us', 1)
     ) as t(id, jids, total)
   loop
+    delete from public.engine_commands where tenant_id = v_a;
     v_bc := app.enqueue_broadcast(v_a, v_caso.id);
     v_got := pg_temp.jids_do_run(v_a, v_caso.id);
     if v_bc.status is distinct from 'queued' or v_bc.total <> v_caso.total
