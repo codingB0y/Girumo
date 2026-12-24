@@ -236,6 +236,28 @@ export async function setChatEnabled(tenantId: string, enabled: boolean): Promis
   if (error) throw new Error(error.message);
 }
 
+/** Jornada liberada para a loja. Sem linha em `tenant_settings`: desligada. O caminho vivo usa `jornadaLigada`, com cache. */
+export async function getJourneyEnabled(tenantId: string): Promise<boolean> {
+  const { data, error } = await getSupabaseAdmin()
+    .from("tenant_settings")
+    .select("journey_enabled")
+    .eq("tenant_id", tenantId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return (data as { journey_enabled?: boolean } | null)?.journey_enabled === true;
+}
+
+/**
+ * Liberação da Jornada. Só o servidor chama (a rota do admin): o trigger
+ * `tenant_settings_guard_journey_flag` impede `authenticated` de mexer na coluna.
+ */
+export async function setJourneyEnabled(tenantId: string, enabled: boolean): Promise<void> {
+  const { error } = await getSupabaseAdmin()
+    .from("tenant_settings")
+    .upsert({ tenant_id: tenantId, journey_enabled: enabled, updated_at: new Date().toISOString() }, { onConflict: "tenant_id" });
+  if (error) throw new Error(error.message);
+}
+
 /** Páginas prontas (modelos) liberadas para a loja (M1 da Jornada). Sem linha em `tenant_settings`: desligado. */
 export async function getSiteEnabled(tenantId: string): Promise<boolean> {
   const { data, error } = await getSupabaseAdmin()
