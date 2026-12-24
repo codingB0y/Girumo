@@ -4,8 +4,10 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import { documentoPadrao, type DocumentoBio } from "../src/lib/bio/documento";
 
+import { ehBancoDeTeste } from "./banco-de-teste";
+
 /**
- * Link da bio, página pública (spec 2026-10-19-link-da-bio §2, §6 e §7), sem sessão, contra o banco de dev.
+ * Link da bio, página pública (spec 2026-10-19-link-da-bio §2, §6 e §7), sem sessão, contra o banco de teste (dev ou local).
  *
  * Loja FIXA, como o usuário de QA: `bio_slugs` não aceita DELETE nem da service role (slug usado nunca volta para
  * outra loja), então loja e página por run deixariam slugs presos a cada run. O primeiro run cria; os outros só
@@ -16,8 +18,8 @@ import { documentoPadrao, type DocumentoBio } from "../src/lib/bio/documento";
 const URL_SUPABASE = process.env.E2E_SUPABASE_URL ?? process.env.SUPABASE_URL ?? "";
 const CHAVE_SERVICE_ROLE = process.env.E2E_SUPABASE_SERVICE_ROLE_KEY ?? process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
 const TEM_BANCO = Boolean(URL_SUPABASE && CHAVE_SERVICE_ROLE);
-/** Allowlist, não denylist: só o banco de dev (outro projeto qualquer também fica de fora). */
-const NO_BANCO_DE_DEV = URL_SUPABASE.includes("wfjuwogxaupyadwhvoxy");
+/** Allowlist, não denylist: ver banco-de-teste.ts. */
+const NO_BANCO_DE_TESTE = ehBancoDeTeste(URL_SUPABASE);
 
 const LOJA_SLUG = "e2e-bio-fixa";
 const NOME = "Loja E2E Bio";
@@ -57,7 +59,7 @@ async function conferirNonce(res: APIResponse): Promise<string> {
 }
 
 test.describe("link da bio: página pública", () => {
-  test.skip(!TEM_BANCO || !NO_BANCO_DE_DEV, "Precisa da service role do banco de DEV (SUPABASE_URL/SUPABASE_SERVICE_ROLE_KEY).");
+  test.skip(!TEM_BANCO || !NO_BANCO_DE_TESTE, "Precisa da service role do banco de teste, dev ou local (SUPABASE_URL/SUPABASE_SERVICE_ROLE_KEY).");
 
   let banco: SupabaseClient;
   let lojaId = "";
