@@ -8,7 +8,7 @@ import type { Falta } from "@/lib/modelos/publicar";
 import type { Modelo } from "@/lib/modelos/tipos";
 
 import { PRIMARIO, SECUNDARIO } from "./formulario";
-import { instrucaoDaFalta, linhasDasVersoes, podePublicarDaFolha, type LinhaDaVersao } from "./publicacao-regras";
+import { instrucaoDaFalta, linhasDasVersoes, nomeDaFalta, podePublicarDaFolha, type LinhaDaVersao } from "./publicacao-regras";
 import { ID_LISTA_DE_VERSOES, ID_PERGUNTA_DA_VERSAO, type Publicacao } from "./use-publicacao";
 
 const ERRO = "text-13 font-medium text-danger-700";
@@ -34,14 +34,14 @@ function ItemDoCampo({ item, nomeDaParte, pronto, aoIr, children }: PropsDoItem)
   return (
     <li className="grid gap-2 rounded-lg border border-line-200 p-3">
       <p className="text-15 font-semibold text-volt-950">
-        {item.nome} <span className="font-normal text-slate-600">{onde}</span>
+        {nomeDaFalta(item)} <span className="font-normal text-slate-600">{onde}</span>
       </p>
       {children}
       <button
         type="button"
         className={`${SECUNDARIO} justify-self-start`}
         disabled={!pronto}
-        aria-label={`Ir para ${item.nome} ${onde}`}
+        aria-label={`Ir para ${nomeDaFalta(item)} ${onde}`}
         onClick={aoIr}
       >
         Ir para o campo

@@ -6,7 +6,7 @@ import { enderecosDaLoja, lerSite } from "@/lib/stores/jornada-sites";
 
 import { caminhoValido } from "./caminho";
 import { UUID_RE } from "./campos";
-import { fonteDoSite, type AjustesDaLoja, type MapaDoSite, type PaginaLida } from "./leitura";
+import { fonteDoSite, type AjustesDaLoja, type BlogDaLoja, type MapaDoSite, type PaginaLida } from "./leitura";
 
 /**
  * Dado da página pública em cache (5 min); o HTML é montado a cada request, porque o nonce muda. Molde: `lib/bio/cache`.
@@ -71,6 +71,18 @@ export function paginaPublicada(tenantId: string, caminho: string): Promise<Pagi
 
 export function mapaDaLoja(tenantId: string): Promise<MapaDoSite> {
   return guardado(["mapa", tenantId], [tagDaLoja(tenantId), tagDoMapa(tenantId)], () => fonteDoSite.mapa(tenantId));
+}
+
+/**
+ * Os resumos dos artigos (não o texto deles: a entrada do cache tem teto) e a moldura. Mesmas tags do mapa, então
+ * publicar, pausar e mudar de endereço derrubam.
+ */
+export function blogDaLoja(tenantId: string): Promise<BlogDaLoja & { grupos: Record<string, string> }> {
+  return guardado(["blog", tenantId], [tagDaLoja(tenantId), tagDoMapa(tenantId)], async () => {
+    const blog = await fonteDoSite.blog(tenantId);
+    const campanhas = campanhasDoConteudo(blog.moldura?.conteudo);
+    return { ...blog, grupos: campanhas.length ? await fonteDoSite.slugsDosGrupos(tenantId, campanhas) : {} };
+  });
 }
 
 /** Mesmas tags do mapa: publicar, pausar e mudar a busca derrubam os dois. */

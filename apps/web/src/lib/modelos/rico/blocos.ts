@@ -1,0 +1,103 @@
+/**
+ * O esquema dos blocos de um campo `rico` e o que se calcula deles. Puro: roda no navegador e no servidor.
+ *
+ * Todo objeto é estrito: tipo de bloco ou chave que não está aqui é recusado.
+ */
+import { z } from "zod";
+
+import type { BlocoRico } from "../tipos";
+import { linkSeguro, linksDoTexto, textoPuro } from "./marcas";
+
+/** O id é o caminho no Storage em base64url: passa de 100 caracteres. */
+export const ID_DE_MIDIA_RE = /^[A-Za-z0-9_-]{1,200}$/;
+export const EXEMPLO_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*\.(?:webp|avif|jpg|png|svg)$/;
+export const SKU_RE = /^[A-Za-z0-9._-]{1,64}$/;
+export const ALT_MAX = 200;
+
+/** Texto que aceita marcas: link que `linkSeguro` recusa não é gravado. */
+const marcado = (max: number) =>
+  z.string().max(max).refine(
+    (v) => linksDoTexto(v).every((d) => linkSeguro(d) !== null),
+    "Esse link não é aceito. Use https://, um endereço da sua loja, e-mail ou WhatsApp.",
+  );
+
+const FOCO = z.strictObject({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).nullable().optional();
+const FOTO = z.union([
+  z.strictObject({ midia: z.string().regex(ID_DE_MIDIA_RE), foco: FOCO, alt: z.string().max(ALT_MAX) }),
+  z.strictObject({ exemplo: z.string().regex(EXEMPLO_RE), foco: FOCO, alt: z.string().max(ALT_MAX).optional() }),
+]);
+
+export const BLOCO = z.discriminatedUnion("tipo", [
+  z.strictObject({ tipo: z.literal("paragrafo"), texto: marcado(5000) }),
+  z.strictObject({ tipo: z.literal("subtitulo"), texto: marcado(200), nivel: z.union([z.literal(2), z.literal(3)]).optional() }),
+  z.strictObject({ tipo: z.literal("citacao"), texto: marcado(5000), autor: marcado(120).optional() }),
+  z.strictObject({ tipo: z.literal("lista"), itens: z.array(marcado(2000)).max(50), ordenada: z.literal(true).optional() }),
+  z.strictObject({ tipo: z.literal("foto"), foto: FOTO.nullable(), legenda: marcado(500).optional(), meia: z.literal(true).optional() }),
+  z.strictObject({
+    tipo: z.literal("tabela"),
+    cabecalho: z.array(marcado(120)).max(8),
+    linhas: z.array(z.array(marcado(500)).max(8)).max(60),
+  }),
+  z.strictObject({
+    tipo: z.literal("produto"), sku: z.union([z.literal(""), z.string().regex(SKU_RE)]), pecas: z.string().max(12).optional(),
+    foto: FOTO.nullable().optional(), texto: marcado(500).optional(), compacto: z.literal(true).optional(),
+  }),
+  z.strictObject({ tipo: z.literal("caixa"), estilo: z.enum(["nota", "etiqueta"]), titulo: marcado(120), itens: z.array(marcado(1000)).max(20) }),
+  z.strictObject({ tipo: z.literal("chamada") }),
+  z.strictObject({ tipo: z.literal("pergunta"), pergunta: marcado(300), resposta: marcado(2000) }),
+]);
+
+/** Os textos que o leitor vê, na ordem. Da foto, do produto e da chamada, só o que a loja escreveu neles. */
+function textosDoBloco(b: BlocoRico): string[] {
+  switch (b.tipo) {
+    case "paragrafo":
+    case "subtitulo":
+      return [b.texto];
+    case "citacao":
+      return [b.texto, b.autor ?? ""];
+    case "lista":
+      return b.itens;
+    case "foto":
+      return [b.legenda ?? ""];
+    case "tabela":
+      return [...b.cabecalho, ...b.linhas.flat()];
+    case "caixa":
+      return [b.titulo, ...b.itens];
+    case "pergunta":
+      return [b.pergunta, b.resposta];
+    case "produto":
+      return [b.texto ?? ""];
+    case "chamada":
+      return [];
+  }
+}
+
+/** Bloco de texto sem nada escrito. Foto, produto e chamada contam como conteúdo. */
+export function blocoVazio(b: BlocoRico): boolean {
+  if (b.tipo === "foto" || b.tipo === "produto" || b.tipo === "chamada") return false;
+  return textosDoBloco(b).every((t) => !t.trim());
+}
+
+export function contarPalavras(blocos: readonly BlocoRico[]): number {
+  return blocos
+    .flatMap(textosDoBloco)
+    .reduce((n, t) => n + textoPuro(t).split(/\s+/).filter((p) => /[\p{L}\p{N}]/u.test(p)).length, 0);
+}
+
+export const minutosDeLeitura = (palavras: number): number => Math.max(1, Math.ceil(palavras / 200));
+
+/** Posição do bloco → id da âncora, único no texto. */
+export function ancorasDosSubtitulos(blocos: readonly BlocoRico[]): Map<number, string> {
+  const ancoras = new Map<number, string>();
+  const usadas = new Set<string>();
+  blocos.forEach((b, i) => {
+    if (b.tipo !== "subtitulo") return;
+    const base = textoPuro(b.texto).normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "secao";
+    let id = base;
+    for (let n = 2; usadas.has(id); n++) id = `${base}-${n}`;
+    usadas.add(id);
+    ancoras.set(i, id);
+  });
+  return ancoras;
+}

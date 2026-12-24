@@ -14,6 +14,7 @@ import { getSiteEnabled } from "@/lib/stores/tenant-settings";
 import type { Aviso } from "./avisos";
 import { UUID_RE } from "./campos";
 import type { FormDaLoja, Rastreio, Sugestoes } from "./dados-da-loja";
+import type { BlogDaLoja } from "./leitura";
 import type { Falta } from "./publicar";
 import type { Avaliacao, LadoDoTeste } from "./teste-ab/avaliar";
 import type { Conteudo, IdDoModelo, Marca } from "./tipos";
@@ -60,6 +61,8 @@ export type RespostaDoEditor = {
   dominio: string | null;
   /** O domínio do site ativo: quando existe, é o endereço que a loja mostra. */
   dominioDoSite: string | null;
+  /** Só nas páginas do blog: a moldura no ar e os artigos, para a prévia mostrar o que a visita vai ver. */
+  blog?: BlogDaLoja;
 };
 
 /** Corpo de `PATCH /api/site/paginas/[id]`. */
@@ -78,8 +81,11 @@ export type ErroDoSite = {
   rev?: number;
 };
 
-/** Corpo de `POST …/publicar` e `POST …/versoes/[versao]`. `avisos` não travam: a página já está no ar. */
-export type RespostaDaPublicacao = { rev: number; versao: number; url: string; situacao: "no_ar"; avisos: Aviso[] };
+/**
+ * Corpo de `POST …/publicar` e `POST …/versoes/[versao]`. `avisos` não travam: a página já está no ar. `caminho` só
+ * quando o publicar mudou o endereço (o primeiro de um artigo).
+ */
+export type RespostaDaPublicacao = { rev: number; versao: number; url: string; situacao: "no_ar"; avisos: Aviso[]; caminho?: string };
 /** Corpo de `POST …/situacao`. */
 export type RespostaDaSituacao = { rev: number; situacao: "no_ar" | "pausada" };
 /** Corpo de `PUT …/endereco`. `url` é `null` enquanto a página nunca foi publicada. */

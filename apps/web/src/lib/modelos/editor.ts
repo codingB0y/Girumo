@@ -6,7 +6,7 @@
 import { camposDoModelo, conteudoSeguro, esquemaDoModelo } from "./campos";
 import { valorNoCaminho } from "./contexto";
 import { conteudoNaVersao, type ModeloPronto } from "./registro";
-import type { Campo, Conteudo, ItemDeLista, Modelo, Parte, ValorDeCampo } from "./tipos";
+import type { BlocoRico, Campo, Conteudo, ItemDeLista, Modelo, Parte, ValorDeCampo } from "./tipos";
 
 export type CampoDaLista = Extract<Campo, { tipo: "lista" }>;
 /** `campo` é o caminho (`beneficios.0.texto`); `nome` é o nome do campo na tela. */
@@ -50,6 +50,8 @@ function abrirCampos(
     const lido = c.tipo === "lista" ? {} : conteudoSeguro(so, { [c.id]: v });
     if (Object.hasOwn(lido, c.id)) {
       aberto[c.id] = lido[c.id];
+      // No texto em blocos só o bloco estragado cai: quem edita precisa saber antes de salvar por cima.
+      if (c.tipo === "rico" && Array.isArray(v) && (lido[c.id] as unknown[]).length < v.length) avisa();
       continue;
     }
     avisa();
@@ -101,6 +103,33 @@ function trocar(dono: ItemDeLista, pedacos: readonly string[], muda: (v: ValorDe
   if (novo === item) return dono;
   LINHAGENS.set(novo, linhagem(item)!);
   return { ...dono, [campo]: itens.map((i) => (i === item ? novo : i)) };
+}
+
+const CHAVES = new WeakMap<object, number>();
+let ultimaChave = 0;
+
+/** Chave de tela de um bloco: continua a mesma quando ele é reescrito ou muda de lugar. */
+export function chaveDoBloco(bloco: object): number {
+  const marca = linhagem(bloco as ItemDeLista)!;
+  const chave = CHAVES.get(marca) ?? ++ultimaChave;
+  CHAVES.set(marca, chave);
+  return chave;
+}
+
+/**
+ * Reescreve o bloco `i` de um campo `rico`. Não é `mudarCampo` porque chave opcional sai do bloco (o esquema recusa
+ * `null`), e o bloco novo continua o mesmo para um envio de foto em curso.
+ */
+export function mudarBloco(conteudo: Conteudo, caminho: string, i: number, muda: (b: BlocoRico) => BlocoRico): Conteudo {
+  return trocar(conteudo, caminho.split("."), (v) => {
+    const blocos = (Array.isArray(v) ? v : []) as BlocoRico[];
+    const antigo = blocos[i];
+    if (!antigo) return v as ValorDeCampo;
+    const novo = muda(antigo);
+    if (novo === antigo) return v as ValorDeCampo;
+    LINHAGENS.set(novo as ItemDeLista, linhagem(antigo as ItemDeLista)!);
+    return blocos.map((b) => (b === antigo ? novo : b));
+  });
 }
 
 /** `caminho` = `titulo` ou `beneficios.0.texto`. */
@@ -205,8 +234,11 @@ export function desfazer(h: Historico): Historico {
 
 // ------------------------------------------------------------------- tela
 
-/** O campo de um caminho do zod. O que passa dele (`botao.url`) fica no próprio campo (`botao`). */
-function campoDoErro(modelo: Modelo, pedacos: readonly PropertyKey[]): CampoInvalido {
+/**
+ * O campo de um caminho do zod. O que passa dele (`botao.url`) fica no próprio campo (`botao`); no texto em blocos, o
+ * bloco (`corpo.3`) é onde a tela aponta.
+ */
+export function campoDoErro(modelo: Modelo, pedacos: readonly PropertyKey[]): CampoInvalido {
   let campos: readonly Campo[] = camposDoModelo(modelo);
   const caminho: string[] = [];
   let nome = "";
@@ -216,6 +248,11 @@ function campoDoErro(modelo: Modelo, pedacos: readonly PropertyKey[]): CampoInva
     if (i > 0) caminho.push(String(pedacos[i - 1]));
     caminho.push(c.id);
     nome = c.nome;
+    const bloco = pedacos[i + 1];
+    if (c.tipo === "rico" && typeof bloco === "number") {
+      caminho.push(String(bloco));
+      nome = `${c.nome}, bloco ${bloco + 1}`;
+    }
     if (c.tipo !== "lista") break;
     campos = c.item;
   }

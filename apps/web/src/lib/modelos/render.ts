@@ -90,6 +90,8 @@ function scripts(c: ContextoDaPagina, d: DadosDaPagina, nonce: string): string {
 
 export function renderPagina(d: DadosDaPagina, o: { modo: ModoDaPagina; nonce: string | null }): string {
   const c: ContextoDaPagina = { ...d.contexto, modo: o.modo };
+  // A moldura segue o modo, e continua sendo a própria página quando é ela.
+  c.moldura = d.contexto.moldura === d.contexto ? c : { ...d.contexto.moldura, modo: o.modo };
   const nonce = nonceAttribute(o.nonce);
   const corpo = d.modelo.corpo(c);
   const css = `${d.modelo.css}${variaveisDaMarca(c.marca, d.modelo.css)}${regrasDoFoco(corpo)}`;

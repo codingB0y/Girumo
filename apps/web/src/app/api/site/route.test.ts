@@ -1,7 +1,10 @@
 // apps/web/src/app/api/site/route.test.ts
 import assert from "node:assert/strict";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
+import type { WorkStore } from "next/dist/server/app-render/work-async-storage.external";
+
 import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, test } from "node:test";
 
@@ -12,6 +15,8 @@ import { montarContexto } from "@/lib/modelos/contexto";
 import { lerMarca } from "@/lib/modelos/marca";
 import { renderPagina } from "@/lib/modelos/render";
 import type { ErroDoSite, RespostaDoEditor, RespostaDoSite } from "@/lib/modelos/painel-api";
+import { modeloArtigo } from "@/lib/modelos/blog/artigo";
+import { modeloBlog } from "@/lib/modelos/blog/lista";
 import { MODELOS_PRONTOS } from "@/lib/modelos/registro";
 import { modeloDeTeste } from "@/lib/modelos/teste/modelo-de-teste";
 
@@ -204,6 +209,7 @@ before(async () => {
   process.env.SUPABASE_SERVICE_ROLE_KEY = "chave-do-postgrest-falso";
   process.env.SUPABASE_ANON_KEY = "chave-anon-falsa";
   process.env.HUBFLOW_USE_SUPABASE = "1";
+  (globalThis as { AsyncLocalStorage?: unknown }).AsyncLocalStorage = AsyncLocalStorage;
   ({ GET: listar } = await import("./route"));
   ({ POST: criar } = await import("./paginas/route"));
   ({ GET: abrir, PATCH: salvar, DELETE: apagar } = await import("./paginas/[id]/route"));
@@ -433,7 +439,10 @@ test("salvar: envelope torto é 400", async () => {
 });
 
 test("salvar: corpo acima de 200 KB é 413 sem gravar", async () => {
+  const inteiro = registro["grupo-vip"];
+  registro["grupo-vip"] = { modelo: { ...modeloDeTeste, partes: modeloDeTeste.partes.map((p) => ({ ...p, campos: p.campos.filter((c) => c.tipo !== "rico") })) } };
   const r = await PATCHPagina(bom({ rascunho: { titulo: "é".repeat(110_000) } }));
+  registro["grupo-vip"] = inteiro;
   assert.equal(r.status, 413);
   assert.deepEqual(escritas(), []);
 });
@@ -506,4 +515,48 @@ test("excluir: rascunho é 204; publicada é 409 e fica", async () => {
   assert.equal(publicada.status, 409);
   assert.deepEqual(await publicada.json(), { error: "Só dá para excluir página que nunca foi publicada." });
   assert.ok(daPagina());
+});
+
+test("criar artigo: o rascunho nasce em /blog/novo-artigo, -2 nos seguintes; o blog nasce em /blog", async () => {
+  registro.artigo = { modelo: modeloArtigo };
+  registro.blog = { modelo: modeloBlog };
+  for (const modelo of ["artigo", "artigo", "blog"]) assert.equal((await POSTPagina({ modelo })).status, 201);
+  assert.deepEqual(banco.site_pages.filter((p) => p.model === "artigo" || p.model === "blog").map((p) => p.path), [
+    "/blog/novo-artigo", "/blog/novo-artigo-2", "/blog",
+  ]);
+  delete registro.artigo;
+  delete registro.blog;
+});
+
+test("GET de um artigo traz o blog no ar e os artigos desta loja; as outras páginas não", async () => {
+  registro.artigo = { modelo: modeloArtigo };
+  registro.blog = { modelo: modeloBlog };
+  const noAr = (conteudo: Linha) => ({ status: "no_ar", published: { conteudo, escondidas: [], versaoDoModelo: 1 } });
+  banco.site_pages.push(
+    pagina(LOJA, VIP, "/blog", { model: "blog", ...noAr({ titulo: "Blog da loja" }) }),
+    pagina(OUTRA, randomUUID(), "/blog/alheio", { model: "artigo", ...noAr({ titulo: "Alheio" }) }),
+    pagina(LOJA, DA_OUTRA, "/blog/um", { model: "artigo", published_at: AGORA, ...noAr({ titulo: "Artigo um" }) }),
+  );
+  // O GET lê o blog pelo cache do Next, que só existe dentro de uma request: aqui, um cache que nunca acha.
+  const { workAsyncStorage } = await import("next/dist/server/app-render/work-async-storage.external");
+  const semCache = { generateSimpleCacheKey: async (k: string) => k, generateCacheKey: async (k: string) => k, get: async () => null, set: async () => {} };
+  const escopo = { route: "/api/site", incrementalCache: semCache } as unknown as WorkStore;
+  const corpo = (await (await workAsyncStorage.run(escopo, () => GETPagina(DA_OUTRA))).json()) as RespostaDoEditor;
+  assert.equal(corpo.blog?.moldura?.conteudo.titulo, "Blog da loja");
+  assert.deepEqual(corpo.blog?.artigos.map((a) => a.caminho), ["/blog/um"]);
+  soDaLoja();
+  assert.equal(((await (await GETPagina()).json()) as RespostaDoEditor).blog, undefined);
+  delete registro.artigo;
+  delete registro.blog;
+});
+
+test("PATCH: um artigo grande (300 blocos, 100 mil letras acentuadas em parte) cabe no corpo aceito", async () => {
+  registro.artigo = { modelo: modeloArtigo };
+  banco.site_pages.push(pagina(LOJA, VIP, "/blog/grande", { model: "artigo", draft: {} }));
+  const frase = "Coleção de verão com peças leves. ".repeat(10).slice(0, 334);
+  const corpo = Array.from({ length: 300 }, () => ({ tipo: "paragrafo", texto: frase }));
+  assert.ok(corpo.length * frase.length >= 100_000);
+  const r = await PATCHPagina({ rev: 3, rascunho: { titulo: "Grande", corpo }, escondidas: [] }, VIP);
+  assert.equal(r.status, 200);
+  delete registro.artigo;
 });

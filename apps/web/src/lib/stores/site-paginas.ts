@@ -55,6 +55,8 @@ export type PaginaNoAr = {
   modelo: string;
   versao: number;
   publicada: FotoPublicada;
+  /** Quando a versão no ar foi publicada. */
+  publicadaEm: string | null;
   busca: Conteudo;
   /** O teste A/B rodando nesta página; null = nenhum. */
   teste: TesteNoAr | null;
@@ -213,7 +215,7 @@ export async function paginaNoAr(tenantId: string, caminho: string): Promise<Pag
   const consulta = (colunas: string) =>
     getSupabaseAdmin().from(PAGINAS).select(colunas).eq("tenant_id", tenantId).eq("path", caminho).eq("status", "no_ar");
   // O teste vem junto: sem teste rodando, a página não faz nenhuma consulta a mais.
-  const colunas = "id, path, model, published, published_version, seo";
+  const colunas = "id, path, model, published, published_version, published_at, seo";
   let lida = await consulta(`${colunas}, ${TESTE_DA_PAGINA}`)
     .eq("site_tests.tenant_id", tenantId)
     .eq("site_tests.status", "rodando")
@@ -222,13 +224,62 @@ export async function paginaNoAr(tenantId: string, caminho: string): Promise<Pag
   if (lida.error) throw new Error(lida.error.message);
   if (!lida.data) return null;
   const l = lida.data as unknown as {
-    id: string; path: string; model: string; published: LinhaDaFoto; published_version: number; seo: Conteudo; site_tests?: unknown;
+    id: string; path: string; model: string; published: LinhaDaFoto; published_version: number; published_at: string | null; seo: Conteudo; site_tests?: unknown;
   };
   const publicada = paraFoto(l.published);
   return {
-    id: l.id, caminho: l.path, modelo: l.model, versao: l.published_version, publicada, busca: l.seo,
+    id: l.id, caminho: l.path, modelo: l.model, versao: l.published_version, publicada, publicadaEm: l.published_at, busca: l.seo,
     teste: testeNoAr(l.site_tests, publicada.escondidas),
   };
+}
+
+/** Os campos do cartão do artigo: o texto dele nunca é lido para montar a lista. */
+const CAMPOS_DO_RESUMO = ["titulo", "texto", "categoria", "autor", "data", "capa"] as const;
+const COLUNAS_DO_RESUMO = [
+  "path", "published_at", "seo", "versao_do_modelo:published->versao_do_modelo",
+  ...CAMPOS_DO_RESUMO.map((c) => `${c}:published->conteudo->${c}`),
+].join(", ");
+
+/** Os artigos no ar da loja, para a lista do blog e o "continue lendo". */
+export async function artigosNoAr(
+  tenantId: string,
+): Promise<{ caminho: string; campos: Conteudo; versaoDoModelo: number; publicadaEm: string | null; busca: Conteudo }[]> {
+  const artigos: { caminho: string; campos: Conteudo; versaoDoModelo: number; publicadaEm: string | null; busca: Conteudo }[] = [];
+  for (let de = 0; ; de += POR_LEITURA) {
+    const { data, error } = await getSupabaseAdmin()
+      .from(PAGINAS)
+      .select(COLUNAS_DO_RESUMO)
+      .eq("tenant_id", tenantId)
+      .eq("model", "artigo")
+      .eq("status", "no_ar")
+      .order("path")
+      .range(de, de + POR_LEITURA - 1);
+    if (error) throw new Error(error.message);
+    const linhas = (data ?? []) as unknown as ({ path: string; published_at: string | null; seo: Conteudo; versao_do_modelo: number } & Conteudo)[];
+    artigos.push(...linhas.map((l) => ({
+      caminho: l.path,
+      campos: Object.fromEntries(CAMPOS_DO_RESUMO.map((c) => [c, l[c]])),
+      versaoDoModelo: l.versao_do_modelo,
+      publicadaEm: l.published_at,
+      busca: l.seo,
+    })));
+    if (linhas.length < POR_LEITURA) return artigos;
+  }
+}
+
+/** A página do blog que está no ar, de onde sai a moldura de cada artigo. */
+export async function blogNoAr(tenantId: string): Promise<FotoPublicada | null> {
+  const { data, error } = await getSupabaseAdmin()
+    .from(PAGINAS)
+    .select("published")
+    .eq("tenant_id", tenantId)
+    .eq("model", "blog")
+    .eq("status", "no_ar")
+    .order("path")
+    .limit(1);
+  if (error) throw new Error(error.message);
+  const foto = ((data ?? []) as { published: LinhaDaFoto }[])[0]?.published;
+  return foto ? paraFoto(foto) : null;
 }
 
 /** As páginas no ar que a loja deixa ir para a busca, para o `sitemap.xml`. `seo.indexar` ausente vale sim. */

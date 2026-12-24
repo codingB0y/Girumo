@@ -1,0 +1,72 @@
+/** O que a loja nova recebe no blog e no artigo: texto escrito para o exemplo e fotos neutras. */
+import type { Conteudo } from "../tipos";
+
+const foto = (arquivo: string, alt = "") => ({ exemplo: arquivo, alt });
+const zap = { tipo: "whatsapp", mensagem: "Olá! Vim pelo blog e quero tirar uma dúvida." } as const;
+const pagina = (caminho: string) => ({ tipo: "pagina", caminho }) as const;
+
+export const EXEMPLO_DO_BLOG: Conteudo = {
+  menu: [{ nome: "Blog", destino: pagina("/blog") }],
+  contato: zap,
+  contato_botao: "Chamar no WhatsApp",
+  selo: "Blog da {loja}",
+  titulo: "Ideias para vender",
+  titulo_destaque: "um pouco mais.",
+  texto: "Dicas curtas sobre compra, preço e atendimento, escritas por quem separa pedido todo dia.",
+  fatos: [{ rotulo: "Quem escreve", valor: "A equipe" }, { rotulo: "Assunto", valor: "Revenda" }],
+  destaque_botao: "Abrir o guia",
+  cartao_botao: "Abrir o texto",
+  sem_artigos: "Os primeiros textos estão sendo escritos. Volte em alguns dias.",
+  autor_nome: "Equipe da {loja}",
+  autor_foto: foto("rosto.svg", "Quem escreve"),
+  autor_rotulo: "Autoria",
+  autor_texto: "Escrevemos aqui o que aprendemos atendendo quem compra para revender.",
+  fecho_fotos: [{ foto: foto("loja-1.svg", "Fachada da loja") }, { foto: foto("loja-2.svg", "Interior da loja") }],
+  fecho_selo: "Atendimento",
+  fecho_titulo: "Ficou com alguma dúvida?",
+  fecho_texto: "Diga qual é o seu público e a gente ajuda na escolha.",
+  fecho_botao: "Conversar no WhatsApp",
+  fecho_links: [],
+  razao_social: "{loja}",
+  rodape_blog: "Blog",
+  barra_titulo: "{loja}",
+  barra_texto: "Pedidos · Atendimento",
+  barra_botao: "Conversar",
+};
+
+export const EXEMPLO_DO_ARTIGO: Conteudo = {
+  categoria: "Guia",
+  titulo: "Como organizar o primeiro pedido",
+  sub: "Antes de pagar, vale anotar o que sai mais, quanto dá para investir e onde as peças vão ficar. Este texto é um exemplo: troque pelo seu.",
+  texto: "Um roteiro curto para montar o primeiro pedido sem encalhar peça.",
+  capa: foto("capa.svg", "Peças dobradas sobre uma mesa"),
+  resumo_titulo: "Em poucas linhas",
+  topicos: [{ texto: "Comece pelo que a sua cliente já pede." }, { texto: "Separe o dinheiro da próxima compra antes de gastar." }],
+  indice_titulo: "Neste artigo",
+  corpo: [
+    { tipo: "paragrafo", texto: "O primeiro pedido ensina mais que qualquer planilha. Para ele não virar estoque parado, **decida o teto de gasto antes de olhar as fotos**." },
+    { tipo: "subtitulo", texto: "Escute antes de comprar" },
+    { tipo: "paragrafo", texto: "Pergunte a cinco pessoas o que elas procuraram e não acharam. Anote tamanho, ocasião e quanto pagariam." },
+    { tipo: "lista", itens: ["Tamanhos que mais aparecem", "Ocasiões do próximo mês", "Faixa de preço que cabe no bolso"] },
+    { tipo: "citacao", texto: "Peça que ninguém pediu costuma ser a última a sair.", autor: "Anotação de balcão" },
+    { tipo: "subtitulo", texto: "Faça a conta por peça" },
+    { tipo: "tabela", cabecalho: ["Item", "Exemplo"], linhas: [["Custo da peça", "R$ 10"], ["Embalagem", "R$ 1"], ["Preço de venda", "**R$ 22**"]] },
+    { tipo: "caixa", estilo: "nota", titulo: "Os números são de exemplo", itens: ["Troque pelos valores da sua loja antes de publicar."] },
+    { tipo: "chamada" },
+    { tipo: "caixa", estilo: "etiqueta", titulo: "Antes de fechar", itens: ["Confira o frete | some ao custo das peças", "Guarde a nota | ela mostra quanto cada coisa custou"] },
+    { tipo: "subtitulo", texto: "Perguntas comuns" },
+    { tipo: "pergunta", pergunta: "Quantas peças comprar no começo?", resposta: "As que você consegue mostrar e vender em poucas semanas." },
+    { tipo: "pergunta", pergunta: "Posso trocar o que não vendeu?", resposta: "Combine isso com o fornecedor antes de pagar." },
+  ],
+  chamada_titulo: "Quer ajuda para montar o pedido?",
+  chamada_texto: "Mande o tamanho e o valor que você tem em mente.",
+  chamada_botao: "Conversar no WhatsApp",
+  produto_unidade: "a peça",
+  produto_inteiro: "o pacote",
+  produto_botao: "Comprar por {preco}",
+  nota: "Os preços citados são exemplos.",
+  compartilhar_botao: "Enviar para alguém",
+  copiar_botao: "Copiar o link",
+  leia_selo: "Mais textos",
+  leia_titulo: "Para continuar aprendendo",
+};

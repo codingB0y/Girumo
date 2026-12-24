@@ -55,6 +55,7 @@ function cenario(o: Cenario = {}) {
     produtos: async () => [],
     catalogo: async () => ({ produtos: [], categorias: [] }),
     itens: async () => [],
+    blog: async () => ({ artigos: [], moldura: null, grupos: {} }),
     modelo: () => ({ modelo: o.filhos ? { ...modeloDeTeste, filhos: "produto" as const } : modeloDeTeste }),
     hostsDaLoja: async (t) => {
       pedidos.push(`hostsDaLoja:${t}`);

@@ -17,7 +17,9 @@ type Props = {
   campo: Extract<Campo, { tipo: "foto" }>;
   caminho: string;
   valor: ValorDeFoto | null | undefined;
-  form: Formulario;
+  form: Pick<Formulario, "modeloId" | "aplicar" | "erros">;
+  /** Sem o atalho que usa o nome do campo como descrição: num bloco do texto ele não descreve nada. */
+  semSugestao?: true;
 };
 
 const LINHA = "inline-flex min-h-11 items-center rounded-lg px-3 text-15 font-semibold text-volt-950 underline disabled:opacity-45";
@@ -38,7 +40,7 @@ function dimensoes(arquivo: File): Promise<Dimensoes | null> {
   });
 }
 
-export function CampoFoto({ campo, caminho, valor, form }: Props) {
+export function CampoFoto({ campo, caminho, valor, form, semSugestao }: Props) {
   const id = idDoCampo(caminho);
   const entrada = useRef<HTMLInputElement>(null);
   const [enviando, setEnviando] = useState(false);
@@ -207,18 +209,16 @@ export function CampoFoto({ campo, caminho, valor, form }: Props) {
           <p id={`${id}-alt-dica`} className="text-13 text-slate-600">
             É lida por quem não enxerga a imagem.
           </p>
-          {!minha.alt.trim() && (
-            <>
-              <p className={ERRO}>Falta a descrição: sem ela a página não publica.</p>
-              <button
-                type="button"
-                className={`${SECUNDARIO} max-w-full !whitespace-normal text-left`}
-                disabled={enviando}
-                onClick={() => form.aplicar((c) => mudarCampo(c, caminho, { ...minha, alt: campo.nome }), null)}
-              >
-                {`Usar: ${campo.nome}`}
-              </button>
-            </>
+          {!minha.alt.trim() && <p className={ERRO}>Falta a descrição: sem ela a página não publica.</p>}
+          {!minha.alt.trim() && !semSugestao && (
+            <button
+              type="button"
+              className={`${SECUNDARIO} max-w-full !whitespace-normal text-left`}
+              disabled={enviando}
+              onClick={() => form.aplicar((c) => mudarCampo(c, caminho, { ...minha, alt: campo.nome }), null)}
+            >
+              {`Usar: ${campo.nome}`}
+            </button>
           )}
         </div>
       )}

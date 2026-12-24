@@ -1011,6 +1011,145 @@ test("publicar: aceita a foto e o logo com o id de mídia de verdade, e a versã
   assert.equal(publicada.conteudo.foto_capa.midia, foto);
 });
 
+// ---- artigo do blog ----
+
+const DO_ARTIGO = { titulo: "Como escolher o tamanho", texto: "Resumo curto", corpo: [{ tipo: "paragrafo", texto: "Um texto." }] };
+
+/** Um rascunho de artigo como o "criar" deixa. */
+function rascunhoDeArtigo(caminho = "/blog/novo-artigo", conteudo: Linha = DO_ARTIGO): string {
+  const id = randomUUID();
+  banco.site_pages.push(pagina(LOJA, id, caminho, { model: "artigo", draft: structuredClone(conteudo), confirmed: [] }));
+  return id;
+}
+const publicarArtigo = async (id: string) => {
+  const r = await POSTPublicar({ rev: rev(id) }, id);
+  assert.equal(r.status, 200, await r.clone().text());
+  return (await r.json()) as RespostaDaPublicacao;
+};
+const seo = (id: string) => daPagina(id).seo as Linha;
+
+test("artigo: o primeiro publicar leva ao endereço do título e marca o dia, uma vez só", async () => {
+  const id = rascunhoDeArtigo("/blog/novo-artigo", { ...DO_ARTIGO, titulo: "Peça “nova” 🎉 </script>" });
+  const corpo = await publicarArtigo(id);
+  assert.equal(corpo.caminho, "/blog/peca-nova-script");
+  assert.equal(corpo.url, `${SITE}/s/loja-exemplo/blog/peca-nova-script`);
+  assert.equal(daPagina(id).path, "/blog/peca-nova-script");
+  // Nunca publicada: não há endereço velho para redirecionar.
+  assert.deepEqual(banco.site_redirects, []);
+  assert.ok(tags.includes(noCaminho("/blog/peca-nova-script")));
+  const dia = seo(id).publicado_em as string;
+  assert.ok(!Number.isNaN(Date.parse(dia)));
+
+  daPagina(id).draft = { ...DO_ARTIGO, titulo: "Outro título" };
+  const segundo = await publicarArtigo(id);
+  assert.equal(segundo.caminho, undefined);
+  assert.equal(daPagina(id).path, "/blog/peca-nova-script");
+  assert.equal(seo(id).publicado_em, dia);
+  soDaLoja();
+});
+
+test("artigo: dois com o mesmo título publicam os dois", async () => {
+  const um = rascunhoDeArtigo("/blog/novo-artigo");
+  const dois = rascunhoDeArtigo("/blog/novo-artigo-2");
+  await publicarArtigo(um);
+  await publicarArtigo(dois);
+  assert.deepEqual([daPagina(um).path, daPagina(dois).path], ["/blog/como-escolher-o-tamanho", "/blog/como-escolher-o-tamanho-2"]);
+});
+
+test("artigo: endereço escolhido pela loja fica; título gigante cabe no teto", async () => {
+  const escolhido = rascunhoDeArtigo("/blog/meu-endereco");
+  assert.equal((await publicarArtigo(escolhido)).caminho, undefined);
+  const gigante = rascunhoDeArtigo("/blog/novo-artigo", { ...DO_ARTIGO, titulo: "palavra ".repeat(15) });
+  const caminho = (await publicarArtigo(gigante)).caminho!;
+  assert.ok(caminho.length <= 120 && caminho.startsWith("/blog/palavra-"));
+});
+
+test("artigo: pendência não muda endereço nem grava data", async () => {
+  const id = rascunhoDeArtigo("/blog/novo-artigo", { ...DO_ARTIGO, texto: "" });
+  assert.equal((await POSTPublicar({ rev: 3 }, id)).status, 422);
+  assert.equal(daPagina(id).path, "/blog/novo-artigo");
+  assert.deepEqual(seo(id), {});
+});
+
+test("artigo: salvar a busca não apaga o dia da publicação", async () => {
+  const id = rascunhoDeArtigo();
+  await publicarArtigo(id);
+  const dia = seo(id).publicado_em;
+  assert.equal((await PUTBusca({}, id)).status, 200);
+  assert.equal(seo(id).publicado_em, dia);
+});
+
+test("artigo: fora de /blog/ o endereço é recusado com sugestão; dentro, a troca redireciona sem dois saltos", async () => {
+  const id = rascunhoDeArtigo();
+  await publicarArtigo(id);
+  const r = await PUTEndereco("/natal", undefined, id);
+  assert.equal(r.status, 422);
+  assert.equal((await erroDe(r)).sugestao, "/blog/natal");
+  assert.equal((await PUTEndereco("/blog", undefined, id)).status, 422);
+  assert.equal((await PUTEndereco("/blog/natal", undefined, id)).status, 200);
+  assert.equal((await PUTEndereco("/blog/natal-2026", undefined, id)).status, 200);
+  assert.deepEqual(banco.site_redirects.map((x) => [x.from_path, x.to_path]).sort(), [
+    ["/blog/como-escolher-o-tamanho", "/blog/natal-2026"],
+    ["/blog/natal", "/blog/natal-2026"],
+  ]);
+  semLaco();
+});
+
+test("artigo: voltar uma versão", async () => {
+  const id = rascunhoDeArtigo();
+  await publicarArtigo(id);
+  daPagina(id).draft = { ...DO_ARTIGO, titulo: "Segunda" };
+  await publicarArtigo(id);
+  const r = await POSTRestaurar("1", rev(id), id);
+  assert.equal(r.status, 200);
+  assert.equal((daPagina(id).published as { conteudo: Linha }).conteudo.titulo, DO_ARTIGO.titulo);
+  assert.equal(daPagina(id).path, "/blog/como-escolher-o-tamanho");
+});
+
+test("artigo: o endereço antigo de outro artigo também conta como usado", async () => {
+  banco.site_redirects.push({ tenant_id: LOJA, from_path: "/blog/como-escolher-o-tamanho", to_path: "/blog/outro" });
+  const id = rascunhoDeArtigo();
+  assert.equal((await publicarArtigo(id)).caminho, "/blog/como-escolher-o-tamanho-2");
+  assert.equal(banco.site_redirects.length, 1);
+});
+
+test("artigo: publicar que não foi até o fim não congela a data", async () => {
+  const id = rascunhoDeArtigo();
+  daPagina(id).seo = { publicado_em: "2020-01-01T00:00:00.000Z" };
+  await publicarArtigo(id);
+  assert.notEqual(seo(id).publicado_em, "2020-01-01T00:00:00.000Z");
+});
+
+test("artigo: os minutos de leitura são gravados a cada publicação, também ao voltar versão", async () => {
+  const texto = (n: number) => ({ ...DO_ARTIGO, corpo: [{ tipo: "paragrafo", texto: "palavra ".repeat(n).trim() }] });
+  const id = rascunhoDeArtigo("/blog/novo-artigo", texto(500));
+  await publicarArtigo(id);
+  assert.equal(seo(id).minutos, 3);
+  const dia = seo(id).publicado_em;
+  daPagina(id).draft = texto(100);
+  await publicarArtigo(id);
+  assert.deepEqual([seo(id).minutos, seo(id).publicado_em], [1, dia]);
+  assert.equal((await POSTRestaurar("1", rev(id), id)).status, 200);
+  assert.equal(seo(id).minutos, 3);
+  assert.equal((await PUTBusca({}, id)).status, 200);
+  assert.deepEqual([seo(id).minutos, seo(id).publicado_em], [3, dia]);
+});
+
+test("salvar: texto em blocos vai até 1 MB; os outros modelos continuam em 200 KB", async () => {
+  const salvarCom = (id: string, rascunho: unknown) =>
+    noEscopo(() => salvarRota(pedir("PATCH", { rev: rev(id), rascunho, escondidas: [] }), ctx(id)));
+  const blocos = (n: number) => ({ ...DO_ARTIGO, corpo: Array.from({ length: n }, () => ({ tipo: "paragrafo", texto: "a".repeat(5000) })) });
+  const id = rascunhoDeArtigo();
+  assert.equal((await salvarCom(id, blocos(100))).status, 200);
+  assert.equal((await salvarCom(id, blocos(220))).status, 413);
+  const registro = MODELOS_PRONTOS as Record<string, unknown>;
+  const semBlocos = { ...modeloDeTeste, partes: modeloDeTeste.partes.map((p) => ({ ...p, campos: p.campos.filter((c) => c.tipo !== "rico") })) };
+  registro["grupo-vip"] = { modelo: semBlocos };
+  const r = await salvarCom(PAGINA, { ...PRONTO, titulo: "a".repeat(250 * 1024) });
+  registro["grupo-vip"] = { modelo: modeloDeTeste };
+  assert.equal(r.status, 413);
+});
+
 // ---- teste A/B (X4) ----
 
 const PUBLICADO = { ...PRONTO, titulo: "Título no ar" };

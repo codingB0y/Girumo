@@ -61,3 +61,45 @@ test("medidor: só com a Jornada ligada e a chave criada", async () => {
   assert.equal(await fonteDoSite.medidor(A), null);
   daLoja();
 });
+
+const publicado = (conteudo: Record<string, unknown>) => ({ conteudo, escondidas: [], versao_do_modelo: 1 });
+
+test("o blog: só artigo no ar desta loja, em páginas, mais novo primeiro; a moldura é a página do blog", async () => {
+  const artigo = (path: string, data: string) => ({
+    path, titulo: path, texto: "r", data, categoria: null, autor: null, capa: null, versao_do_modelo: 1,
+    published_at: "2026-10-03T00:00:00Z", seo: { minutos: 7 },
+  });
+  tabelas = {
+    "GET /rest/v1/site_pages": (c: Chamada) => {
+      if (c.url.searchParams.get("model") === "eq.blog") return { status: 200, corpo: [{ published: publicado({ selo: "Blog", fecho_destino2: { tipo: "grupo", campanha: C1 } }) }] };
+      const de = Number(c.url.searchParams.get("offset") ?? 0);
+      return { status: 200, corpo: de ? [artigo("/blog/novo", "02/10/2026")] : Array.from({ length: 1000 }, (_, i) => artigo(`/blog/a${i}`, "01/10/2026")) };
+    },
+    "GET /rest/v1/campaign_groups": [{ id: C1, tenant_id: A, name: "VIP", slug: "vip-a", group_ids: [], metadata: {} }],
+    "GET /rest/v1/tracked_links": [{ slug: "vip-a", campaign_group_id: C1 }],
+  };
+  const blog = await fonteDoSite.blog(A);
+  assert.equal(blog.artigos.length, 1001);
+  assert.equal(blog.artigos[0].caminho, "/blog/novo");
+  assert.deepEqual([blog.artigos[0].titulo, blog.artigos[0].minutos], ["/blog/novo", 7]);
+  // A lista nunca traz o texto dos artigos: só os campos do resumo, por caminho do JSON.
+  const daLista = chamadas.filter((c) => c.url.searchParams.get("model") === "eq.artigo");
+  assert.equal(daLista.length, 2);
+  for (const c of daLista) {
+    const select = c.url.searchParams.get("select")!.split(",");
+    assert.ok(select.includes("titulo:published->conteudo->titulo"), String(select));
+    assert.ok(!select.includes("published") && !select.some((s) => /corpo|topicos|->conteudo$/.test(s)), String(select));
+  }
+  assert.equal(blog.moldura?.conteudo.selo, "Blog");
+  daLoja();
+  for (const c of chamadas.filter((x) => x.url.pathname.endsWith("site_pages"))) {
+    // Rascunho e página pausada não saem daqui, e o rascunho nem é pedido.
+    assert.equal(c.url.searchParams.get("status"), "eq.no_ar");
+    assert.ok(!c.url.searchParams.get("select")?.includes("draft"));
+  }
+});
+
+test("blog sem página no ar: sem moldura; a lista continua", async () => {
+  tabelas = { "GET /rest/v1/site_pages": [] };
+  assert.deepEqual(await fonteDoSite.blog(A), { artigos: [], moldura: null });
+});

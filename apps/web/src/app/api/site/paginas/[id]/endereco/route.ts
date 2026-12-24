@@ -106,6 +106,14 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     const conferido = conferirCaminho(corpo.caminho, paginas.filter((p) => p.id !== id).map((p) => p.caminho));
     if (!conferido.ok) return recusa(conferido.aviso, 422, { motivo: "caminho", sugestao: conferido.sugestao });
     const { caminho } = conferido;
+    // O artigo mora debaixo do blog.
+    if (pagina.modelo === "artigo" && !caminho.startsWith("/blog/")) {
+      const pedaco = caminho.slice(caminho.lastIndexOf("/") + 1) || "artigo";
+      const outro = conferirCaminho(`/blog/${pedaco}`, paginas.filter((p) => p.id !== id).map((p) => p.caminho));
+      return recusa("O endereço de um artigo começa com /blog/.", 422, {
+        motivo: "caminho", sugestao: outro.ok ? outro.caminho : outro.sugestao,
+      });
+    }
     const publicada = pagina.versao !== null;
 
     let rev = pagina.rev;

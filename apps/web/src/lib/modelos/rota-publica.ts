@@ -12,7 +12,8 @@ import {
   listarCatalogo, listarItensDoCarrinho, listarProdutosDaPagina, type ItemDoCarrinho,
 } from "@/lib/stores/store-products";
 
-import { ajustesDaLoja, hostsDaLoja, lojaDoEndereco, mapaDaLoja, medidorDaLoja, paginaPublicada } from "./cache";
+import { ajustesDaLoja, blogDaLoja, hostsDaLoja, lojaDoEndereco, mapaDaLoja, medidorDaLoja, paginaPublicada } from "./cache";
+import { datasDoArtigo } from "./blog/artigos";
 import { caminhoValido, enderecoNoLugar, PEDACO_RE, type Lugar } from "./caminho";
 import { chatsDoModelo, conteudoSeguro, skusDoModelo } from "./campos";
 import { montarContexto, trocarLoja } from "./contexto";
@@ -42,6 +43,7 @@ export const DEPS = {
   pagina: paginaPublicada,
   mapa: mapaDaLoja,
   medidor: medidorDaLoja,
+  blog: blogDaLoja,
   aviso: avisoDaLoja,
   modelo: modeloPronto,
   produtos: listarProdutosDaPagina,
@@ -254,16 +256,23 @@ export async function pagina(req: Request, loja: Loja, caminho: string, p: Pagin
         return [];
       })
     : [];
+  const doBlog = pronto.modelo.blog ? await lerBlog(loja, pronto.modelo.blog, deps) : null;
+  const url = urlDaPagina(loja.lugar, req.headers.get("host") ?? "", caminho);
+  const data = pronto.modelo.blog === "artigo" ? conteudoSeguro(pronto.modelo, conteudo).data : null;
   const contexto = montarContexto({
     mapa: loja.mapa,
+    ...(doBlog ? { artigos: doBlog.artigos, moldura: doBlog.moldura, url } : {}),
+    ...(pronto.modelo.blog === "artigo"
+      ? { datas: datasDoArtigo({ data: typeof data === "string" ? data : "", primeira: p.busca.publicado_em, publicadaEm: p.publicadaEm ?? null }) }
+      : {}),
     modelo: pronto.modelo,
     modo: "publica",
     conteudo: sorteio?.texto ? { ...conteudo, [sorteio.texto.campo]: sorteio.texto.valor } : conteudo,
     marca: loja.marca,
     lugar: loja.lugar,
     escondidas: p.publicada.escondidas,
-    grupos: p.grupos,
-    venda: vendaDaPagina(loja, urlDaPagina(loja.lugar, req.headers.get("host") ?? "", caminho), itens),
+    grupos: { ...doBlog?.grupos, ...p.grupos },
+    venda: vendaDaPagina(loja, url, itens),
     filho,
     produtos,
     chats,
@@ -298,6 +307,14 @@ export async function pagina(req: Request, loja: Loja, caminho: string, p: Pagin
 
 const semNoindex = (headers: Record<string, string>): Record<string, string> =>
   Object.fromEntries(Object.entries(headers).filter(([nome]) => nome !== "x-robots-tag"));
+
+/** Blog fora não derruba o artigo: ele abre sem a moldura e sem a lista. A lista sem os artigos é 503, não vazia. */
+const lerBlog = (loja: Loja, tipo: "lista" | "artigo", deps: DepsDaPagina) =>
+  deps.blog(loja.tenantId).catch((e: unknown) => {
+    if (tipo === "lista") throw e;
+    console.error("[site] artigos do blog não lidos");
+    return { artigos: [], moldura: null, grupos: {} };
+  });
 
 /** `categorias` só na página de categorias; null = não lidas. Ela não vende pela sacola, então não tem `itens`. */
 async function lerProdutos(loja: Loja, modelo: Modelo, conteudo: Record<string, unknown>, deps: DepsDaPagina) {
