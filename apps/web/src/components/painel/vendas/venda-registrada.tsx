@@ -14,7 +14,15 @@ import { ANEL_DE_FOCO } from "./itens-da-venda";
  * montado na página; este cartão é o que se vê. O foco vai para "Registrar
  * outra venda": o botão de envio sumiu, e sem isso o foco cairia no `body`.
  */
-export function VendaRegistrada({ venda, aoNovaVenda }: { venda: VendaDoMes; aoNovaVenda: () => void }) {
+export const TEXTO_DA_LIGACAO = {
+  ligado: "Ligada à conversa",
+  nao_achei: "Não achei esse código. Você pode ligar depois em Minhas vendas.",
+  nao_ligado: "Não deu para ligar o código agora. Ligue depois em Minhas vendas.",
+} as const;
+
+type Props = { venda: VendaDoMes; ligacao?: keyof typeof TEXTO_DA_LIGACAO; aoNovaVenda: () => void };
+
+export function VendaRegistrada({ venda, ligacao, aoNovaVenda }: Props) {
   return (
     <section
       data-testid="venda-registrada"
@@ -34,6 +42,7 @@ export function VendaRegistrada({ venda, aoNovaVenda }: { venda: VendaDoMes; aoN
           </p>
         </div>
       </div>
+      {ligacao && <p className="text-13 font-semibold text-volt-950">{TEXTO_DA_LIGACAO[ligacao]}</p>}
       <p className="text-13 text-slate-600">Dá pra corrigir em Minhas vendas.</p>
       <button
         type="button"
