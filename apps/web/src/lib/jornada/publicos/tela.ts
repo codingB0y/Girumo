@@ -3,11 +3,11 @@ import type { AjustesDaJornada } from "@/lib/jornada/ajustes";
 import type { ResumoDasConversoes } from "@/lib/jornada/conversoes/painel";
 import { FUNIS_PRONTOS } from "@/lib/jornada/funis";
 
-import type { EnvioNaTela, PublicoNaTela } from "./painel";
+import type { ConexaoDaMetaNosPublicos, EnvioDaMetaNaTela, EnvioNaTela, MetaNosPublicos, PublicoNaTela } from "./painel";
 import { BASES, PRONTOS, regra as esquemaDaRegra, type Regra } from "./regra";
 
 export type Plataforma = "meta" | "google";
-export type PublicoDaTela = PublicoNaTela & { meta?: EnvioNaTela | null };
+export type PublicoDaTela = PublicoNaTela;
 
 export const PLATAFORMA: Record<Plataforma, { nome: string; o: string }> = { meta: { nome: "Meta", o: "a Meta" }, google: { nome: "Google", o: "o Google" } };
 
@@ -96,7 +96,7 @@ export function contagemDaLista(p: PublicoDaTela): string[] {
 type AvisoDaTela = Pick<AjustesDaJornada["aviso"], "ligado" | "vendaSemVisita" | "listaDeclaradaEm">;
 
 /** A contagem gravada ainda não viu a declaração da loja. */
-const antesDaDeclaracao = (p: PublicoDaTela, declaradaEm: string): boolean => !!p.contadaEm && Date.parse(p.contadaEm) < Date.parse(declaradaEm);
+export const antesDaDeclaracao = (p: PublicoDaTela, declaradaEm: string): boolean => !!p.contadaEm && Date.parse(p.contadaEm) < Date.parse(declaradaEm);
 
 /** O que a folha de ligar diz sobre o total. Sem a declaração, `liberadas` é zero ou parcial: não vale como total. */
 export function quantasPodemIr(p: PublicoDaTela, declaradaEm: string | null): string {
@@ -143,42 +143,151 @@ export const HREF_DO_GOOGLE_ADS = "/painel/chat-do-site";
 /** Abaixo disto o Google não usa a lista. */
 export const MINIMO = 100;
 
-/** O que dizer de uma lista ligada numa plataforma. `null` = desligada. O último erro aparece junto da situação. */
-export function envioNaCelula(e: EnvioNaTela | null, liberadas: number | null, plataforma: Plataforma, ativa = true): string | null {
+const ehDaMeta = (e: EnvioNaTela): e is EnvioDaMetaNaTela => "pendencia" in e;
+
+/**
+ * O que dizer de uma lista ligada numa plataforma. `null` = desligada. O último erro aparece junto da situação.
+ * `contagemVelha`: `liberadas` é de antes da declaração da loja, e não diz quantas faltam.
+ */
+export function envioNaCelula(e: EnvioNaTela | null, liberadas: number | null, plataforma: Plataforma, ativa = true, contagemVelha = false): string | null {
   if (!e?.ligado) return null;
   const { nome, o } = PLATAFORMA[plataforma];
   const reconheceu = e.casadosAPartirDe === null ? "" : `, reconheceu ${faixaReconhecida(e.casadosAPartirDe)}`;
   const comErro = (situacao: string) => (e.erro ? `${situacao} · ${e.erro}` : situacao);
+  const meta = plataforma === "meta" && ehDaMeta(e) ? e : null;
+  // O que só a loja resolve na Meta: a instrução é a situação, sem prometer rodada.
+  if (meta?.pendencia && e.erro) return e.erro;
+  const faltam = (quantas: number) => `esperando crescer: faltam ${numero(Math.max(0, MINIMO - quantas))}`;
   switch (e.situacao) {
     case "pequena":
       if (!ativa) return comErro(PARADA);
-      return comErro(liberadas === null ? "esperando a contagem" : `esperando crescer: faltam ${numero(Math.max(0, MINIMO - liberadas))}`);
+      if (meta) {
+        return comErro(meta.poucasReconhecidas
+          ? "A Meta reconheceu menos de 100 pessoas desta lista, e ainda não a usa. Continua crescendo sozinha."
+          : "Faltam pessoas: a Meta só usa listas com 100 ou mais. Entra sozinha quando crescer.");
+      }
+      return comErro(liberadas === null ? "esperando a contagem" : faltam(liberadas));
     case "enviando":
-      return comErro(`mandada, ${o} ainda processa${reconheceu}`);
+      return comErro(plataforma === "meta" ? "Mandado. A Meta está processando." : `mandada, ${o} ainda processa${reconheceu}`);
     case "pronta":
-      return comErro(`${plataforma === "meta" ? "na" : "no"} ${nome}${reconheceu}`);
+      return comErro(plataforma === "meta" ? `Atualizado${reconheceu && `, a Meta${reconheceu.slice(1)}`}` : `no ${nome}${reconheceu}`);
     case "erro":
       return e.erro ?? `não deu para mandar para ${o}`;
     default:
-      return comErro(ativa ? "vai na próxima rodada" : PARADA);
+      if (!ativa) return comErro(PARADA);
+      // Antes da primeira rodada: com menos que o mínimo ela não vai sair, e não se promete que vai.
+      if (contagemVelha) return comErro("esperando a contagem");
+      return comErro(liberadas !== null && liberadas < MINIMO ? faltam(liberadas) : "vai na próxima rodada");
   }
 }
 
-export const soExcluir = (publicos: readonly PublicoDaTela[]): boolean => publicos.some((p) => p.google?.uso === "so_excluir" || p.meta?.uso === "so_excluir");
+/** Só o Google diz como a conta pode usar a lista; a Meta não informa. */
+export const soExcluir = (publicos: readonly PublicoDaTela[]): boolean => publicos.some((p) => p.google?.uso === "so_excluir");
 
-export type Recomendacao = { publico: PublicoDaTela; titulo: string; texto: string };
+/** `onde`: as plataformas prontas em que a lista ainda está desligada. Vazio = a loja ainda não conectou nenhuma. */
+export type Recomendacao = { publico: PublicoDaTela; titulo: string; texto: string; onde: Plataforma[] };
 const RECOMENDADAS: Record<string, { titulo: string; frase: (n: string) => string }> = {
   no_grupo: { titulo: "Pare de pagar por quem já está no grupo", frase: (n) => `${n} já nos grupos da loja. Marque a lista como exclusão no anúncio.` },
   comprou_agora: { titulo: "Não pague por quem acabou de comprar", frase: (n) => `${n} nos últimos 30 dias. Marque a lista como exclusão no anúncio.` },
 };
 
-export function recomendacoes(publicos: readonly PublicoDaTela[]): Recomendacao[] {
+export function recomendacoes(publicos: readonly PublicoDaTela[], disponiveis: readonly Plataforma[]): Recomendacao[] {
   return ordenar(publicos).flatMap((p) => {
     const r = p.pronta ? RECOMENDADAS[p.pronta] : undefined;
-    if (!r || !p.achadas || p.google?.ligado) return [];
+    if (!r || !p.achadas) return [];
+    const onde = disponiveis.filter((pl) => !p[pl]?.ligado);
+    if (onde.length === 0 && (disponiveis.length > 0 || p.google?.ligado || p.meta?.ligado)) return [];
     const quantas = `${numero(p.achadas)} ${p.achadas === 1 ? "pessoa" : "pessoas"}${p.pronta === "comprou_agora" ? (p.achadas === 1 ? " comprou" : " compraram") : ""}`;
-    return [{ publico: p, titulo: r.titulo, texto: r.frase(quantas) }];
+    return [{ publico: p, titulo: r.titulo, texto: r.frase(quantas), onde }];
   });
+}
+
+// --- A Meta ---------------------------------------------------------------------------------------
+
+export type PainelDaMeta = { frase: string; botao: "Conectar a Meta" | "Conectar de novo" | null; escolher: boolean };
+
+/** A única etapa que falta agora. `null` = nada a dizer. Botão e lista de contas só para quem pode mudar. */
+export function painelDaMeta(meta: MetaNosPublicos, podeMudar: boolean): PainelDaMeta | null {
+  const etapa = (frase: string, botao: PainelDaMeta["botao"] = null, escolher = false): PainelDaMeta => ({
+    frase, botao: podeMudar ? botao : null, escolher: podeMudar && escolher,
+  });
+  switch (meta.conexao) {
+    case "nao_liberada":
+      return etapa("Os anúncios da Meta não estão liberados para esta loja. Fale com o suporte.");
+    case "sem_conexao":
+      return etapa("Conecte a Meta para mandar seus públicos.", "Conectar a Meta");
+    case "so_leitura":
+      return etapa("A conexão de hoje só lê o gasto. Conecte de novo para ligar públicos.", "Conectar de novo");
+    case "reconectar":
+      return etapa("A Meta pediu para conectar de novo. O que falta sai sozinho depois disso.", "Conectar de novo");
+    case "sem_conta":
+      // Quem não muda recebe a lista vazia: não dá para saber se há conta.
+      return !podeMudar || meta.contas.length > 0
+        ? etapa("Escolha a conta de anúncios que recebe os públicos.", null, true)
+        : etapa("Ainda não vimos nenhuma conta de anúncios nesta conexão. Confira se quem conectou tem acesso a uma.", "Conectar de novo");
+    case "pronta":
+      return meta.conta ? etapa(`Os públicos vão para a conta ${meta.conta.nome ?? meta.conta.id}.`) : null;
+  }
+}
+
+const FALTA_NA_CELULA: Record<ConexaoDaMetaNosPublicos, string | null> = {
+  nao_liberada: "Meta não liberada",
+  sem_conexao: "falta conectar a Meta",
+  so_leitura: "falta conectar a Meta de novo",
+  reconectar: "falta conectar a Meta de novo",
+  sem_conta: "falta escolher a conta de anúncios",
+  pronta: null,
+};
+export const faltaNaCelulaDaMeta = (conexao: ConexaoDaMetaNosPublicos): string | null => FALTA_NA_CELULA[conexao];
+
+const VOLTAS = ["erro_estado", "erro_conta", "erro_liberacao", "erro_zernio", "erro_sessao"];
+/** O `?meta=` da volta da conexão. */
+export function voltaDaMeta(retorno: string | null): string | null {
+  if (retorno === "conectado") return "Meta conectada.";
+  if (retorno === "erro_cancelado") return "Você saiu antes de terminar. Nada mudou.";
+  return retorno && VOLTAS.includes(retorno) ? "Não deu para conectar a Meta. Tente de novo." : null;
+}
+
+/** A versão em hash do C4. Sem a declaração, ou com a contagem de antes dela, o número é o teto. */
+export function frasePendenteDoEnvioNaMeta(p: PublicoDaTela, declaradaEm: string | null): string {
+  const contatos = (n: number) => `${numero(n)} ${n === 1 ? "contato" : "contatos"}`;
+  const semContagem = !declaradaEm || antesDaDeclaracao(p, declaradaEm);
+  const quantos = semContagem
+    ? p.achadas === null ? "os contatos" : `até ${contatos(p.achadas)}`
+    : p.liberadas === null ? "os contatos" : contatos(p.liberadas);
+  return `Vamos mandar à Meta ${quantos} de clientes, embaralhados: ela só reconhece quem já tem conta. Quem se descadastra ou pede para ser esquecida sai sozinho. Se você desconectar a Meta, a lista fica lá até você apagar.`;
+}
+
+export function perguntaAoDesligar(p: PublicoDaTela, plataforma: Plataforma): string {
+  if (plataforma === "google") {
+    return `“${p.nome}”: ninguém mais entra; quem deixa de cumprir a regra ou de permitir ainda sai; o que sobrar no Google vence em 180 dias.`;
+  }
+  return p.meta?.jaExisteLa
+    ? "Ninguém mais entra, e quem se descadastra ainda sai. A lista continua na Meta: para apagar, abra Públicos no Gerenciador de Anúncios."
+    : `“${p.nome}”: ninguém mais entra, e quem se descadastra ainda sai. A lista ainda não foi criada na Meta.`;
+}
+
+/** Antes de desconectar ou de trocar de conta, com alguma lista já na Meta. */
+export const AVISO_LISTAS_NA_META =
+  "As listas que já estão na Meta continuam lá, e não conseguimos mais tirar ninguém delas. Se não quiser isso, apague-as antes no Gerenciador de Anúncios, em Públicos.";
+export const temListaNaMeta = (publicos: readonly PublicoDaTela[]): boolean => publicos.some((p) => p.meta?.jaExisteLa);
+
+/** O que a tela de Anúncios acrescenta antes de desconectar, a partir da leitura dos públicos. `status: null` = sem resposta. */
+export function avisoAoDesconectar(status: number | null, corpo: unknown): string | null {
+  // Sem Jornada ou sem permissão não há o que ler.
+  if (status === 401 || status === 403 || status === 404) return null;
+  const publicos = (corpo as { publicos?: unknown } | null)?.publicos;
+  if (status === 200 && Array.isArray(publicos)) return temListaNaMeta(publicos as PublicoDaTela[]) ? AVISO_LISTAS_NA_META : null;
+  return "Se a loja mandou listas para a Meta, elas continuam lá, e não conseguimos mais tirar ninguém delas. Se não quiser isso, apague-as antes no Gerenciador de Anúncios, em Públicos.";
+}
+
+export function recadoDeLigada(p: PublicoDaTela | undefined, declaradaEm: string | null, plataforma: Plataforma): string {
+  if (p && declaradaEm && antesDaDeclaracao(p, declaradaEm)) return "Lista ligada. A contagem de quem pode ir é refeita em até um dia.";
+  if (p?.liberadas != null && p.liberadas < MINIMO) {
+    const quem = plataforma === "meta" ? "A Meta" : "O Google";
+    return `Lista ligada. ${quem} só usa com ${MINIMO} pessoas ou mais: ela sai quando chegar lá.`;
+  }
+  return "Lista ligada. Ela vai na próxima rodada.";
 }
 
 // --- Montar um público ---------------------------------------------------------------------------

@@ -9,14 +9,15 @@ import type { AjustesDaJornada } from "@/lib/jornada/ajustes";
 import type { ResumoDasConversoes } from "@/lib/jornada/conversoes/painel";
 import type { PublicosDaLoja } from "@/lib/jornada/publicos/painel";
 import {
-  contagemDaLista, envioNaCelula, googlePronto, HREF_DO_GOOGLE_ADS, MINIMO, motivoDeVazia, ninguemPodeIr, NOME_DO_USO, ordenar, PLATAFORMA,
-  recomendacoes, soExcluir, textoDaRegra, type Plataforma, type PublicoDaTela,
+  antesDaDeclaracao, contagemDaLista, envioNaCelula, faltaNaCelulaDaMeta, googlePronto, HREF_DO_GOOGLE_ADS, motivoDeVazia, ninguemPodeIr, NOME_DO_USO, ordenar,
+  perguntaAoDesligar, PLATAFORMA, recadoDeLigada, recomendacoes, soExcluir, textoDaRegra, type Plataforma, type PublicoDaTela,
 } from "@/lib/jornada/publicos/tela";
 import { cn } from "@/lib/utils";
 
 import { BOTAO, CARTAO } from "../funil/alternar";
 import { AJUDA, Aviso, gravar, PRINCIPAL, TITULO, type Recado } from "../rastreamento/comum";
 import { FolhaDeLigar } from "./ligar";
+import { ConexaoDaMeta } from "./meta";
 import { FolhaDeMontar } from "./montar";
 
 const LINK = "inline-flex min-h-11 items-center font-semibold text-cobalt-700 underline sm:min-h-9";
@@ -29,6 +30,7 @@ type Props = {
   google: ResumoDasConversoes["google"] | null;
   aoMudar: (dados: PublicosDaLoja) => void;
   aoMudarAjustes: () => void;
+  recarregar: () => void;
 };
 
 type Contexto = {
@@ -42,11 +44,11 @@ type Contexto = {
 
 function Celula({ p, plataforma, c }: { p: PublicoDaTela; plataforma: Plataforma; c: Contexto }) {
   const envio = p[plataforma];
-  // Sem conexão pronta não há o que ligar; o que já está ligado ainda se desliga.
-  const semConexao = plataforma === "meta" && c.dados.meta.conexao !== "pronta" && !envio?.ligado;
-  if (envio === undefined || semConexao) return <p className={AJUDA}>falta conectar a conta de anúncio</p>;
-  const problema = plataforma === "google" ? googlePronto(c.google) : null;
   const ligado = !!envio?.ligado;
+  // Sem conexão pronta não há o que ligar; o que já está ligado ainda se desliga.
+  const falta = plataforma === "meta" ? faltaNaCelulaDaMeta(c.dados.meta.conexao) : null;
+  if (falta && !ligado) return <p className={AJUDA}>{falta}</p>;
+  const problema = plataforma === "google" ? googlePronto(c.google) : falta;
   if (!p.ativa && !ligado) return <p className={AJUDA}>parada: ninguém entra</p>;
   if (problema && !ligado) {
     return (
@@ -55,7 +57,11 @@ function Celula({ p, plataforma, c }: { p: PublicoDaTela; plataforma: Plataforma
       </p>
     );
   }
-  const situacao = envioNaCelula(envio, p.liberadas, plataforma, p.ativa);
+  const { listaDeclaradaEm } = c.dados;
+  const velha = !!listaDeclaradaEm && antesDaDeclaracao(p, listaDeclaradaEm);
+  // Desligada por nós (apagada duas vezes na Meta): o motivo continua à vista.
+  const situacao = envioNaCelula(envio, p.liberadas, plataforma, p.ativa, velha) ?? (plataforma === "meta" && envio?.situacao === "erro" ? envio.erro : null);
+  const link = ligado && plataforma === "meta" ? p.meta?.link : null;
   return (
     <div className="space-y-1">
       {c.dados.podeMudar ? (
@@ -64,6 +70,11 @@ function Celula({ p, plataforma, c }: { p: PublicoDaTela; plataforma: Plataforma
         <p className="text-13 font-semibold text-volt-950">{ligado ? "Ligada" : "Desligada"}</p>
       )}
       {situacao && <p className={cn("text-13", envio?.situacao === "erro" || envio?.erro ? "text-danger-700" : "text-volt-950")}>{situacao}</p>}
+      {link && (
+        <a href={link} target="_blank" rel="noopener noreferrer" className={ACAO} aria-label={`Abrir na Meta: “${p.nome}”, em outra aba`}>
+          Abrir na Meta
+        </a>
+      )}
       {problema && <p className="text-13 text-danger-700">{problema}</p>}
     </div>
   );
@@ -101,15 +112,19 @@ function Pessoas({ p, aviso }: { p: PublicoDaTela; aviso: Props["aviso"] }) {
   );
 }
 
-export function PublicosProntos({ dados, aviso, google, aoMudar, aoMudarAjustes }: Props) {
+export function PublicosProntos({ dados, aviso, google, aoMudar, aoMudarAjustes, recarregar }: Props) {
   const { pedirConfirmacao, folhaDeConfirmacao } = useConfirmacao();
   const [recado, setRecado] = useState<Recado>(null);
   const [ligando, setLigando] = useState<{ id: string; plataforma: Plataforma } | null>(null);
   const [montando, setMontando] = useState<{ publico: PublicoDaTela | null } | null>(null);
   const publicos = ordenar(dados.publicos);
   const aLigar = ligando && dados.publicos.find((p) => p.id === ligando.id);
-  const sugestoes = recomendacoes(dados.publicos);
-  const semGoogle = googlePronto(google);
+  const metaLiberada = dados.meta.conexao !== "nao_liberada";
+  const disponiveis: Plataforma[] = [
+    ...(dados.meta.conexao === "pronta" ? ["meta" as const] : []),
+    ...(googlePronto(google) ? [] : ["google" as const]),
+  ];
+  const sugestoes = recomendacoes(dados.publicos, disponiveis);
 
   // A volta da conexão e o aviso do sino chegam com a âncora, e o cartão só existe depois da leitura: rola quando ele monta.
   useEffect(() => {
@@ -137,7 +152,7 @@ export function PublicosProntos({ dados, aviso, google, aoMudar, aoMudarAjustes 
       if (ligar) return setLigando({ id: p.id, plataforma });
       const ok = await pedirConfirmacao({
         titulo: "Desligar a lista",
-        texto: `“${p.nome}”: ninguém mais entra; quem deixa de cumprir a regra ou de permitir ainda sai; o que sobrar no ${PLATAFORMA[plataforma].nome} vence em 180 dias.`,
+        texto: perguntaAoDesligar(p, plataforma),
         rotulo: "Desligar",
       });
       if (ok) await mudar("/api/jornada/publicos", { id: p.id, plataforma, ligado: false }, "PATCH", "Lista desligada.");
@@ -163,6 +178,7 @@ export function PublicosProntos({ dados, aviso, google, aoMudar, aoMudarAjustes 
           <h2 className={TITULO}>Públicos prontos</h2>
           {dados.podeMudar && <button type="button" onClick={() => setMontando({ publico: null })} className={BOTAO}>Montar um público</button>}
         </div>
+        <ConexaoDaMeta dados={dados} aoMudar={aoMudar} recarregar={recarregar} />
         {soExcluir(dados.publicos) && (
           <p className="pn-aviso mx-4 mb-3 rounded-lg px-3 py-2 text-13 sm:mx-5">Esta conta do Google só pode observar e excluir com listas.</p>
         )}
@@ -174,11 +190,11 @@ export function PublicosProntos({ dados, aviso, google, aoMudar, aoMudarAjustes 
             <table className="hidden w-full table-fixed border-collapse md:table">
               <thead>
                 <tr className="border-t border-line-200 text-13 text-slate-600">
-                  <th scope="col" className="w-[30%] px-5 py-2 text-left font-medium">Público</th>
-                  <th scope="col" className="w-[24%] px-2 py-2 text-left font-medium">Pessoas</th>
+                  <th scope="col" className="w-[27%] px-5 py-2 text-left font-medium">Público</th>
+                  <th scope="col" className="w-[21%] px-2 py-2 text-left font-medium">Pessoas</th>
                   <th scope="col" className="w-[12%] px-2 py-2 text-left font-medium">Serve para</th>
-                  <th scope="col" className="w-[17%] px-2 py-2 text-left font-medium">Meta</th>
-                  <th scope="col" className="w-[17%] px-2 py-2 pr-5 text-left font-medium">Google</th>
+                  <th scope="col" className="w-[20%] px-2 py-2 text-left font-medium">Meta</th>
+                  <th scope="col" className="w-[20%] px-2 py-2 pr-5 text-left font-medium">Google</th>
                 </tr>
               </thead>
               <tbody>
@@ -219,6 +235,18 @@ export function PublicosProntos({ dados, aviso, google, aoMudar, aoMudarAjustes 
             Criar a lista não tira ninguém do anúncio. No Google Ads, abra a campanha, em Públicos-alvo vá até Exclusões, Editar
             exclusões, e marque a lista que começa com “Girumo ·”. Faça primeiro numa campanha de teste.
           </p>
+          {metaLiberada && (
+            <>
+              <p>
+                Na Meta é parecido: no Gerenciador de Anúncios, abra o conjunto de anúncios e, nos controles de público, exclua o público
+                personalizado que começa com “Girumo ·”. Faça primeiro numa campanha de teste.
+              </p>
+              <p>
+                No Google, o que sobrar numa lista que parou de atualizar vence em 180 dias. Na Meta não vence: a lista fica lá até você
+                apagar, mesmo desligando, desconectando ou trocando de conta.
+              </p>
+            </>
+          )}
           <p>
             Trocar a conta do Google Ads deixa a lista antiga sem atualização, inclusive de quem pediu para ser esquecida: apague a
             lista antiga no Google Ads (Ferramentas, Gerenciador de públicos-alvo). As listas ligadas são criadas de novo e
@@ -235,14 +263,22 @@ export function PublicosProntos({ dados, aviso, google, aoMudar, aoMudarAjustes 
             <section key={s.publico.id} aria-label={s.titulo} className={cn(CARTAO, "space-y-2 p-4 sm:p-5")}>
               <h2 className={TITULO}>{s.titulo}</h2>
               <p className="text-13 text-volt-950">{s.texto}</p>
-              {dados.podeMudar &&
-                (semGoogle ? (
-                  <Link href={HREF_DO_GOOGLE_ADS} className={LINK}>Conectar o Google Ads</Link>
-                ) : (
-                  <button type="button" onClick={() => setLigando({ id: s.publico.id, plataforma: "google" })} className={PRINCIPAL}>
-                    Tirar do anúncio
-                  </button>
-                ))}
+              {dados.podeMudar && (
+                <div className="flex flex-wrap items-center gap-3">
+                  {s.onde.length === 0 ? (
+                    <>
+                      <Link href={HREF_DO_GOOGLE_ADS} className={LINK}>Conectar o Google Ads</Link>
+                      {metaLiberada && <a href="#publicos-meta" className={LINK}>Conectar a Meta</a>}
+                    </>
+                  ) : (
+                    s.onde.map((pl) => (
+                      <button key={pl} type="button" onClick={() => setLigando({ id: s.publico.id, plataforma: pl })} className={PRINCIPAL}>
+                        {disponiveis.length === 1 ? "Tirar do anúncio" : `Tirar do anúncio ${pl === "meta" ? "na" : "no"} ${PLATAFORMA[pl].nome}`}
+                      </button>
+                    ))
+                  )}
+                </div>
+              )}
             </section>
           ))}
         </div>
@@ -256,9 +292,7 @@ export function PublicosProntos({ dados, aviso, google, aoMudar, aoMudarAjustes 
           aoFechar={() => setLigando(null)}
           aoLigar={(novos) => {
             setLigando(null);
-            const liberadas = novos.publicos.find((p) => p.id === ligando.id)?.liberadas;
-            const pequena = liberadas != null && liberadas < MINIMO;
-            feito(novos, pequena ? `Lista ligada. O Google só usa com ${MINIMO} pessoas ou mais: ela sai quando chegar lá.` : "Lista ligada. Ela vai na próxima rodada.");
+            feito(novos, recadoDeLigada(novos.publicos.find((p) => p.id === ligando.id), novos.listaDeclaradaEm, ligando.plataforma));
           }}
           aoMudarAjustes={aoMudarAjustes}
         />
