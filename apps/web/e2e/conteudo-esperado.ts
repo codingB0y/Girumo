@@ -376,6 +376,12 @@ export const CONTEUDO_ESPERADO: Record<string, ConteudoEsperado> = {
       "Agrega cadastros, entradas e pedidos em funil; quem confere o número contra o banco é o teste de integração de attribution_report.",
   },
 
+  "/painel/resultados/rastreamento": {
+    // A loja de QA não tem a Jornada: a rota volta para Resultados. A tela ligada é do painel-jornada-rastreamento.spec.ts.
+    ancora: /Do clique ao cliente/,
+    semLista: "Jornada desligada redireciona; com ela ligada, as listas são conferidas com rota interceptada no spec próprio.",
+  },
+
   "/painel/vendas/entregas": {
     ancora: /Pedidos da Yampi dos últimos 30 dias/,
     indisponivel: rastreioIndisponivel,
