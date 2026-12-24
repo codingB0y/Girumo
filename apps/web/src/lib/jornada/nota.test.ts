@@ -7,7 +7,7 @@ import { notaDoCliente, type EntradaDaNota, type VisitaDaNota } from "./nota";
 const AGORA = new Date("2026-12-24T15:00:00Z");
 
 const visita = (em: string, muda: Partial<VisitaDaNota> = {}): VisitaDaNota => ({
-  em, medida: true, produtos: [], fez: [], sacola: null, pagamento: null, ...muda,
+  em, medida: true, conversa: false, produtos: [], fez: [], sacola: null, pagamento: null, ...muda,
 });
 const nota = (muda: Partial<EntradaDaNota>) =>
   notaDoCliente({ agora: AGORA, visitas: [], compras: [], respondeuQuiz: false, ...muda });

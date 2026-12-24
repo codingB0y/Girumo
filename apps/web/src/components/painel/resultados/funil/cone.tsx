@@ -5,7 +5,7 @@ import Link from "next/link";
 import { faixasDoFunil, type RelatorioDaJornada } from "@/lib/jornada/relatorio";
 import { enderecoDeQuemParou } from "@/lib/jornada/tela-clientes";
 import {
-  custoPorPessoa, dicaDeQuemParou, larguraDaFaixa, passagem, ROTULO_DO_CUSTO,
+  contaDeQuemChamou, custoPorPessoa, dicaDeQuemParou, larguraDaFaixa, passagem, ROTULO_DO_CUSTO,
 } from "@/lib/jornada/tela-funil";
 import type { ChaveDoFunil } from "@/lib/jornada/tipos";
 import { contagem, dinheiro, inteiro } from "@/lib/resultados/anuncios-tela";
@@ -13,6 +13,7 @@ import type { AtalhoDoPeriodo } from "@/lib/resultados/periodo-anuncios";
 import { cn } from "@/lib/utils";
 
 import { BOTAO, CARTAO } from "./alternar";
+import { Conversas } from "./conversas";
 
 /** Do claro ao escuro, de cima para baixo. */
 const RAMPA = ["#92B0FF", "#6E94FF", "#4A78FF", "#2E5CF0", "#1B3FB8"];
@@ -98,6 +99,8 @@ export function Cone({
   const larguras = faixas.map((f) => larguraDaFaixa(f.pessoas, faixas[0].pessoas));
   const i = Math.max(0, Math.min(escolhida, faixas.length - 2));
   const parou = faixas.length > 1 ? faixas[i].pessoas - faixas[i + 1].pessoas : 0;
+  // Só neste funil a faixa muda de conta; no Catálogo ela é mesmo o toque no botão.
+  const quemChamou = funil === "x1" ? contaDeQuemChamou(relatorio.conversas) : null;
   const dica = faixas.length > 1 ? dicaDeQuemParou(quandos[i], quandos[i + 1]) : "";
 
   return (
@@ -153,6 +156,7 @@ export function Cone({
             );
           })}
         </ol>
+        {quemChamou && <p className="mt-3 text-13 text-slate-600">{quemChamou}</p>}
         <div className={cn(LINHA, "mt-0.5")}>
           <span
             aria-hidden="true"
@@ -213,6 +217,7 @@ export function Cone({
             </p>
           </section>
         )}
+        {relatorio.conversas && <Conversas conversas={relatorio.conversas} />}
         {children}
       </div>
     </>

@@ -71,7 +71,7 @@ type VisitaCrua = VisitaDoVisitante & VisitaDaNota;
 
 const crua = (v: VisitaLida): VisitaCrua => ({
   ...v,
-  em: v.started_at, medida: v.origin !== "retroativo", produtos: v.products ?? [], fez: v.did ?? [],
+  em: v.started_at, medida: v.origin !== "retroativo", conversa: v.surface === "whatsapp", produtos: v.products ?? [], fez: v.did ?? [],
   sacola: v.cart_at, pagamento: v.checkout_at,
 });
 
@@ -106,7 +106,7 @@ export function cartaoDaFicha(
   const { nota, motivos, texto } = notaDoCliente({
     agora, respondeuQuiz, compras: pagas.map((p) => instanteDaCompra(p.em, p.origem === "bling")),
     visitas: medidas.map((v) => ({
-      em: v.em, medida: v.medida, produtos: v.produtos, fez: v.fez, sacola: v.sacola, pagamento: v.pagamento,
+      em: v.em, medida: v.medida, conversa: v.superficie === "whatsapp", produtos: v.produtos, fez: v.fez, sacola: v.sacola, pagamento: v.pagamento,
     })),
   });
   const { nome, telefone } = contatoPara({ nome: semContato(ficha.nome), telefone: ficha.telefone }, ve);

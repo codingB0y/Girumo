@@ -55,6 +55,9 @@ export function codigoCurto(visitante: string): string {
   return visitante.slice(0, 5).toUpperCase();
 }
 
+/** O da visita de anúncio no WhatsApp (`journey_talk_link`): só letras, que `novaChave` nunca sorteia. Não acha ninguém. */
+export const CODIGO_DE_NINGUEM = "ZZZZZ";
+
 /** O que foi digitado, no alfabeto do código (O→0, I e L→1), ou `null`. */
 function normalizado(palavra: string): string | null {
   const c = palavra.toUpperCase().replace(/O/g, "0").replace(/[IL]/g, "1");

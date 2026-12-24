@@ -26,6 +26,18 @@ export type RelatorioDaJornada = {
   doFunil: { vendido: number; pedidos: number; gasto: number | null }; // `pedidos` = abertos e pagos
   faixas: { nome: string; pessoas: number }[]; // cumulativas: cada uma ≥ a seguinte
   fora: { pedidos: number; valor: number } | null; // só em `todos`: pedido sem visita medida antes
+  conversas: ConversasNoPeriodo | null; // null em loja que nunca ligou o WhatsApp do atendimento
+};
+
+/** O WhatsApp do atendimento no período (`journey_rel_talks`). */
+export type ConversasNoPeriodo = {
+  dias: number; // do período, até hoje
+  pelaConversa: number; // desses, em quantos "chamaram no WhatsApp" conta quem mandou mensagem, e não quem tocou no botão
+  numeros: number; ligados: number; // agora
+  conversas: number;
+  // Só conversa que a cliente começou de segunda a sábado, das 8h às 18h.
+  respondidas: number; semResposta: number; // sem resposta = nada em 24 horas
+  mediana: number | null; // segundos
 };
 
 export type LinhaDoCorte = {
@@ -70,6 +82,12 @@ const relatorioSchema = z.object({
   doFunil: z.object({ vendido: numero, pedidos: contagem, gasto: numero }),
   faixas: z.array(contagem),
   fora: z.object({ pedidos: contagem, valor: numero }).nullable(),
+  conversas: z
+    .object({
+      dias: contagem, pelaConversa: contagem, numeros: contagem, ligados: contagem, conversas: contagem,
+      respondidas: contagem, semResposta: contagem, mediana: numero.nullish().transform((v) => v ?? null),
+    })
+    .nullish().transform((v) => v ?? null),
 });
 
 const cortesSchema = z.object({

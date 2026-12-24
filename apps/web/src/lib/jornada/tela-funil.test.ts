@@ -75,7 +75,7 @@ const relatorio = (muda: Partial<RelatorioDaJornada> = {}): RelatorioDaJornada =
   anterior: { vendido: 800, pagos: 30 },
   certeza: { confirmada: 500, telefone: 300, declarada: 10, nenhuma: 190 },
   tipos: [{ tipo: "pago", valor: 660, pedidos: 25 }, { tipo: "sem", valor: 340, pedidos: 20 }],
-  dias: [], funis: [], doFunil: { vendido: 1000, pedidos: 45, gasto: 100 }, faixas: [], fora: null,
+  dias: [], funis: [], doFunil: { vendido: 1000, pedidos: 45, gasto: 100 }, faixas: [], fora: null, conversas: null,
   ...muda,
 });
 

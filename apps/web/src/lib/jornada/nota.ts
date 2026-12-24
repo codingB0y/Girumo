@@ -13,6 +13,8 @@ export type VisitaDaNota = {
   em: string;
   /** `false`: montada depois, de um cadastro ou aviso. Não conta como visita. */
   medida: boolean;
+  /** Conversa que nasceu de anúncio: diz de onde a pessoa veio, e não que ela voltou ao site. Não soma ponto. */
+  conversa: boolean;
   produtos: string[];
   fez: string[];
   sacola: string | null;
@@ -67,7 +69,7 @@ function mesDaCompra(em: string, agora: Date): string {
 
 /** `pontos` ordena a lista de quem chamar primeiro; na tela vai só a nota e os motivos. */
 export function notaDoCliente({ agora, visitas, compras, respondeuQuiz }: EntradaDaNota): Nota & { pontos: number } {
-  const medidas = visitas.filter((v) => v.medida && Number.isFinite(Date.parse(v.em)));
+  const medidas = visitas.filter((v) => v.medida && !v.conversa && Number.isFinite(Date.parse(v.em)));
   const recentes = medidas.filter((v) => diasAtras(v.em, agora) <= JANELA_DIAS);
   const datasDeCompra = compras.map((c) => Date.parse(c)).filter(Number.isFinite);
   const ultimaCompra = datasDeCompra.length > 0 ? Math.max(...datasDeCompra) : null;

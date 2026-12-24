@@ -16,6 +16,8 @@ const UNIQUE_VIOLATION = "23505";
 const COLUNA_AUSENTE = "42703";
 /** A Zernio espera o nosso 2xx em 5 s: as duas consultas do aviso cabem, com folga. */
 const PRAZO_DO_AVISO_MS = 2_000;
+/** Já depois da resposta: ninguém espera. */
+const PRAZO_DE_LIGAR_MS = 5_000;
 
 export type SituacaoDoNumero = "pendente" | "ativa" | "caiu" | "cancelada";
 export type MotivoDaQueda = "desconectou" | "app_desconectado" | "outro_provedor" | "sem_aviso" | "removida";
@@ -263,13 +265,48 @@ export async function marcarHistoricoApagado(tenantId: string, id: string): Prom
 
 // --- Conversas ----------------------------------------------------------------------------------
 
-/** Só a direção e a hora vão ao banco: nem telefone, nem código, nem anúncio (isso é o W2). */
+/** Só a direção e a hora vão ao banco. O que a mensagem diz de quem é vai depois da resposta, em `ligarMensagem`. */
 export async function contarMensagem(conta: string, a: AvisoDeConversa): Promise<boolean> {
   const { data, error } = await banco()
     .rpc("journey_talk_hit", { p_tenant: a.tenantId, p_conta: conta, p_contato: a.contato, p_direcao: a.direcao, p_em: a.em.toISOString() })
     .abortSignal(AbortSignal.timeout(PRAZO_DO_AVISO_MS));
   if (error) throw falha("journey_talk_hit", error);
   return data === true;
+}
+
+export type AnuncioDaConversa = {
+  canal: string; campanha: string | null; conjunto: string | null; anuncio: string | null; anuncioId: string | null;
+};
+export type MensagemParaLigar = {
+  contato: string;
+  em: Date;
+  /** Já é a chave (DDD + 8 finais); `null` para quem usa nome de usuário. */
+  telefone: string | null;
+  anuncio: AnuncioDaConversa | null;
+  clique: string | null;
+  /** As chaves do navegador e da visita do código. */
+  visitante: { visitante: string; visita: string } | null;
+};
+export type ComoLigou = "sem_conversa" | "da_loja" | "desconhecida" | "telefone" | "codigo" | "anuncio" | "codigo_e_anuncio";
+
+/** Liga a mensagem já contada à pessoa, à visita e ao anúncio, numa transação só. Repetir dá no mesmo. */
+export async function ligarMensagem(tenantId: string, m: MensagemParaLigar): Promise<ComoLigou> {
+  const { data, error } = await banco()
+    .rpc("journey_talk_link", {
+      p_tenant: tenantId,
+      p_contato: m.contato,
+      p_em: m.em.toISOString(),
+      p_telefone: m.telefone,
+      p_anuncio: m.anuncio && {
+        channel: m.anuncio.canal, campaign: m.anuncio.campanha, adset: m.anuncio.conjunto, ad: m.anuncio.anuncio, ad_id: m.anuncio.anuncioId,
+      },
+      p_clique: m.clique,
+      p_visitante: m.visitante?.visitante ?? null,
+      p_visita: m.visitante?.visita ?? null,
+    })
+    .abortSignal(AbortSignal.timeout(PRAZO_DE_LIGAR_MS));
+  if (error) throw falha("journey_talk_link", error);
+  return data as ComoLigou;
 }
 
 /** Conversas com mensagem da cliente hoje e em 7 dias, pela chave do número. */

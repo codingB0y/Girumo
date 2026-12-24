@@ -3,7 +3,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 
 import { JANELA_VENDA_MS } from "@/lib/integracoes/situacao-do-cadastro";
-import { novaChave } from "@/lib/jornada/codigo";
+import { CODIGO_DE_NINGUEM, novaChave } from "@/lib/jornada/codigo";
 import type { Aparelho, ChaveDePessoa, Consentimento, FunilPronto, Superficie, TipoDaEntrada, TipoDeEvento, ViaDaLigacao } from "@/lib/jornada/tipos";
 import { chaveDoTelefone } from "@/lib/pages/phone";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
@@ -189,7 +189,7 @@ function achado(v: LinhaDaVisita, chaves: Map<string, string>): VisitanteAchado 
  */
 export async function visitantePeloCodigo(tenantId: string, codigo: string, ate: Date): Promise<VisitanteAchado | null> {
   const code = codigo.toUpperCase();
-  if (!CODIGO_RE.test(code)) return null;
+  if (!CODIGO_RE.test(code) || code === CODIGO_DE_NINGUEM) return null;
   const db = getSupabaseAdmin();
   const de = new Date(ate.getTime() - 30 * DIA_MS).toISOString();
   const fim = new Date(ate.getTime() + FOLGA_DO_RELOGIO_MS).toISOString();

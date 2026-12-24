@@ -779,3 +779,7 @@ apps/web/supabase/migrations/20261225210000_jornada_palavras.sql
 # [W1]
 # 25/12: Jornada W1: tenant_settings.whatsapp_api_enabled (com o gatilho de guarda), journey_whatsapp e journey_talks (RLS sem policy), journey_talk_hit, journey_talk_counts e o corpo novo de journey_merge, journey_forget e journey_clean. Depois do C3 e da faxina junta (muda a baseline; RLS, ACL, CHECK, índices e corpos: infra/tests/jornada-whatsapp-check.sql).
 apps/web/supabase/migrations/20261225190000_jornada_whatsapp.sql
+
+# [W2]
+# 25/12: Jornada W2: journey_whatsapp_full (RLS sem policy) com os três gatilhos que a escrevem, ad_at e clid_at em journey_talks, journey_talk_link, journey_talk_absorb, journey_rel_talks e o corpo novo de journey_talk_hit, journey_rel_cone, journey_report, journey_people_page e journey_person; uma condição a mais em conversion_collect e audience_page, no corpo que estiver no banco. Depois do W1, do conjunto e do C2b (muda a baseline; RLS, ACL, gatilhos e corpos: infra/tests/jornada-conversa-check.sql).
+apps/web/supabase/migrations/20261225200000_jornada_conversa.sql
