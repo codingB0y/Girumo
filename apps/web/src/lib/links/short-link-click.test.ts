@@ -48,12 +48,16 @@ const comAviso = new Map<string, number>();
 /** O que o banco sabe do navegador que clicou, e quem saiu da lista. */
 let visitantes: { consent: string; consent_version: number | null; person_id: string | null }[] = [];
 let descadastros: string[] = [];
+let daPessoa: Record<string, unknown[]> = {};
 /** Os atendimentos do Instagram que ainda não foram clicados: ref → de quem é. */
 const semClique = new Map<string, string>();
 /** Na ordem em que o banco falso terminou de responder. */
 const respondidas: string[] = [];
 
+/** Lojas que trocaram para a fila. */
+const comFila = new Set<string>();
 const siteDaJornada = (tenant: string) => ({
+  conversions: comFila.has(tenant) ? { yampi_ja_avisa: { meta: false, google: false }, meta_campaign_id: null, google: null } : null,
   tenant_id: tenant,
   site_key: "gs_abcdefghij012345",
   allowed_domains: ["loja-exemplo.com.br"],
@@ -111,6 +115,9 @@ const postgrest = createServer((req, res) => {
       "GET /rest/v1/custom_domains": { status: 200, corpo: chamada.url.searchParams.has("hostname") ? [{ tenant_id: LINK.tenant_id }] : [] },
       "POST /rest/v1/rpc/journey_ingest": { status: 200, corpo: [{ visit_id: "v1", visitor_id: "g1", person_id: null }] },
       "POST /rest/v1/rpc/journey_identify": { status: 200, corpo: "p1" },
+      ...Object.fromEntries(["journey_people", "journey_keys", "journey_visits", "journey_sales", "chat_sessions", "bling_orders", "journey_sale_credits"].map((t) => [
+        `GET /rest/v1/${t}`, { status: 200, corpo: daPessoa[t] ?? [] },
+      ])),
       "GET /rest/v1/journey_visitors": { status: 200, corpo: visitantes },
       "GET /rest/v1/optouts": { status: 200, corpo: descadastros.map((phone) => ({ phone })) },
       "GET /rest/v1/tracked_links": { status: 200, corpo: [LINK] },
@@ -195,6 +202,7 @@ function novoTeste(): void {
   respondidas.length = 0;
   visitantes = [];
   descadastros = [];
+  daPessoa = {};
 }
 
 const gravacoes = () =>
@@ -981,5 +989,63 @@ test("sem conversions, com a Jornada desligada ou ligada: o mesmo corpo de sempr
       }],
       test_event_code: "TEST1", access_token: META.capi_token,
     });
+  }
+});
+
+/** O navegador que clicou é de alguém conhecido, com este telefone. */
+function conhecida(consent = "pode"): void {
+  visitantes = [{ consent, consent_version: 2, person_id: "p1" }];
+  daPessoa = {
+    journey_people: [{ id: "p1", merged_into: null }],
+    journey_keys: [{ kind: "telefone", value: "1100000001", person_id: "p1", shared: false }],
+  };
+}
+
+test("o que só o banco sabe cala o servidor, e não segura a resposta: só medir, ou saiu da lista", async (t) => {
+  const paraMeta = comTags(t);
+  estados = estadosEnchendo();
+  const casos = [
+    ["pode", false, true, () => conhecida()],
+    ["so-medir", false, true, () => conhecida("so_medir")],
+    ["saiu", false, true, () => { conhecida(); descadastros = ["5511900000001"]; }],
+    ["fila-pode", true, false, () => conhecida()],
+    ["fila-so-medir", true, false, () => conhecida("so_medir")],
+    ["fila-desconhecida", true, false, () => {}],
+    ["sem-aviso-so-medir", false, false, () => conhecida("so_medir")],
+    ["sem-aviso-saiu", false, false, () => { conhecida(); descadastros = ["5511900000001"]; }],
+  ] as const;
+  for (const [nome, fila, aviso, arrumar] of casos) {
+    const loja = naLoja(t, `loja-link-${nome}`);
+    if (fila) comFila.add(loja);
+    if (aviso) comAviso.set(loja, 2);
+    novoTeste();
+    arrumar();
+    paraMeta.length = 0;
+    const m = marcaDaLoja(loja);
+    const res = await handleShortLinkClick(cliqueEm("", { cookie: `_gj_${m}=${"a".repeat(26)}; _gjc_${m}=1.2.t0abcd` }), "moda-kids");
+    assert.equal(res.status, 200);
+    // A permissão só é lida depois da resposta.
+    const lidas = chamadas.filter((c) => /journey_visitors|optouts|journey_keys/.test(c.url.pathname) || c.url.searchParams.get("select") === "conversions");
+    assert.deepEqual(lidas, [], nome);
+    await rodarDepois();
+    // Loja sem aviso e sem a fila continua como hoje; quem saiu da lista não vai por caminho nenhum.
+    const sai = ["pode", "fila-pode", "fila-desconhecida", "sem-aviso-so-medir"].includes(nome);
+    assert.equal(paraMeta.length, sai ? 1 : 0, nome);
+  }
+});
+
+test("banco fora na leitura da permissão: sem aviso, o Lead sai como hoje; com aviso, não", async (t) => {
+  const paraMeta = comTags(t);
+  estados = estadosEnchendo();
+  t.mock.method(console, "warn", () => {});
+  t.mock.method(console, "error", () => {});
+  for (const aviso of [false, true]) {
+    const loja = naLoja(t, `loja-link-fora-${aviso}`);
+    if (aviso) comAviso.set(loja, 2);
+    novoTeste();
+    foraDoAr = new Set(["GET /rest/v1/journey_visitors"]);
+    paraMeta.length = 0;
+    await abrir({ cookie: `_gj_${marcaDaLoja(loja)}=${"a".repeat(26)}; _gjc_${marcaDaLoja(loja)}=1.2.t0abcd` });
+    assert.equal(paraMeta.length, aviso ? 0 : 1);
   }
 });

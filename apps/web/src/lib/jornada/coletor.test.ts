@@ -415,6 +415,8 @@ test("com o aviso ligado, os cliques só ficam com o 'pode' e a versão; o 'só 
   assert.equal(await fbp(comAviso, { c: 0 }), null);
   assert.equal(await fbp(comAviso, { c: 1 }), null);
   assert.equal(await fbp(comAviso, { c: 1, cv: 1 }), "c");
+  // "Pode" a um texto antigo não vale.
+  assert.equal(await fbp({ ...comAviso, aviso: { ...comAviso.aviso, versao: 2 } }, { c: 1, cv: 1 }), null);
   assert.equal(await fbp(comAviso, { c: 1, cv: 1 }, "so_medir"), null);
   assert.equal(await fbp(SITE, { c: 0 }), "c");
   assert.equal(await fbp(SITE, { c: 0 }, "so_medir"), null);

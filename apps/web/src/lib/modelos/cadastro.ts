@@ -31,7 +31,7 @@ import { getTrackedLinkBySlug } from "@/lib/stores/tracked-links";
  *
  * O grupo não espera a Jornada: a origem dela tem prazo, e identificar roda depois da resposta.
  */
-const DEPS = {
+export const DEPS = {
   linkPeloSlug: getTrackedLinkBySlug,
   campanha: getCampaignGroupById,
   gravar: gravarCadastroDaPagina,

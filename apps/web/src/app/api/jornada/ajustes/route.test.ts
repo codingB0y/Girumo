@@ -302,6 +302,15 @@ test("PATCH conversoes: grava o que a loja conectou, desliga com null, e o GET d
   for (const c of doBanco()) assert.equal(c.url.searchParams.get("tenant_id"), `eq.${MINHA}`, c.url.pathname);
 });
 
+test("PATCH conversoes: a forma antiga de yampi_ja_avisa ainda entra, vale para as duas, e grava-se a nova", async () => {
+  tabelas["GET /rest/v1/campaign_groups"] = comPixel(CAMPANHA);
+  const r = await PATCH(pedir(envio({ yampi_ja_avisa: true })));
+  assert.equal(r.status, 200);
+  const gravado = escritas().at(-1)?.corpo as { conversions: { yampi_ja_avisa: unknown } };
+  assert.deepEqual(gravado.conversions.yampi_ja_avisa, { meta: true, google: true });
+  assert.equal((await PATCH(pedir(envio({ yampi_ja_avisa: { meta: true } })))).status, 400);
+});
+
 test("PATCH conversoes: campanha de fora ou sem código, conta não conectada, operador e corpo torto não gravam", async () => {
   tabelas["GET /rest/v1/googleads_connections"] = [];
   for (const [campanhas, corpo] of [

@@ -114,6 +114,31 @@ test("cada motivo de pular", async () => {
   }
 });
 
+test("o pedido do Bling espera a venda dele chegar na Jornada, sem gastar tentativa; velho, desiste", async () => {
+  const semVenda = () => dados({ venda: null });
+  const [nova, velha, enviada] = [linha({ chave: "bling-71" }), linha({ chave: "bling-72", em: new Date(AGORA.getTime() - 8 * 86_400_000) }), linha({ chave: "yampi-9" })];
+  const m = mundo({ linhas: [nova, velha, enviada], dados: semVenda });
+  await m.rodar();
+  assert.deepEqual(m.de(nova.id), { id: nova.id, status: "pendente", reason: null, attempts: 0, next_at: new Date(AGORA.getTime() + 120_000).toISOString(), last_error: null });
+  assert.equal(m.de(velha.id)?.reason, "velho");
+});
+
+test("a Yampi avisa uma plataforma e não a outra: a venda sai só na outra", async () => {
+  const linhas = [linha(), linha({ plataforma: "google" })];
+  const m = mundo({ linhas });
+  await m.rodar({ ...LIGADA, yampi_ja_avisa: { meta: true, google: false } });
+  assert.deepEqual([m.meta.length, m.google.length, m.de(linhas[0].id)?.reason], [0, 1, "ja_avisado_pela_yampi"]);
+});
+
+test("desligada: termina o que esperava e o que era do emissor antigo; o pulado que só existe na fila não volta", async () => {
+  const espera = linha();
+  const pulada = linha({ motivo: "sem_permissao" });
+  const doBling = linha({ chave: "bling-71", motivo: "sem_permissao", destino: "111111" });
+  const m = mundo({ linhas: [espera, pulada, doBling] });
+  await esvaziarFila(LOJA, { conversoes: LIGADA, plataformas: ["meta", "google"], acabou: () => false, desligada: true }, m.deps);
+  assert.deepEqual([espera, pulada, doBling].map((l) => [m.de(l.id)?.status, m.de(l.id)?.reason]), [["enviado", null], ["pulado", "desligado"], ["enviado", null]]);
+});
+
 test("um evento torto não derruba os outros: o lote se divide até achar, e só ele conta tentativa", async () => {
   const linhas = Array.from({ length: 7 }, () => linha());
   const torta = linhas[4];

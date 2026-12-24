@@ -5,7 +5,7 @@ Desligada em todas as lojas. Migração `20261225080000_jornada_conversoes.sql`.
 ## Contrato
 
 - **Liga e desliga:** `journey_sites.conversions` (nulo = desligado: nada entra na fila, nada sai, uma leitura por rodada).
-  `{ yampi_ja_avisa, meta_campaign_id, google: { account_id, contato_bom, venda } | null }`. O que não tem essa forma vale como nulo.
+  `{ yampi_ja_avisa: { meta, google }, meta_campaign_id, google: { account_id, contato_bom, venda } | null }`. O que não tem essa forma vale como nulo.
 - **`GET|PATCH /api/jornada/ajustes`** ganhou `conversoes` (o objeto inteiro, ou `null` para desligar). O pixel tem de ser de uma
   campanha da loja com código de acesso; a conta, a que ela conectou no Google Ads; cada ação, `UPLOAD_CLICKS` e ativa nessa conta.
   O código do pixel nunca volta na resposta.
@@ -53,7 +53,7 @@ Desligada em todas as lojas. Migração `20261225080000_jornada_conversoes.sql`.
   `journey_clean`. Quem os reescrever de novo põe a linha depois desta, e não na própria marca lá em cima.
 - **`journey_clean`** devolve também `conversoes` (400 dias). Prazos do cron: `bling` 70, `yampi` 40, `vendas` 50, `credito` 50, `conversoes` 30.
 - `conversoes` reparte o prazo entre as lojas (`repartir` em `Tarefa`). Uma chamada em curso pode passar do prazo em até 10 s.
-- **`yampi_ja_avisa`** pula a venda da Yampi nas duas plataformas, como está no contrato.
+- **`yampi_ja_avisa`** é por plataforma desde o C2b: `{ meta, google }`. O booleano antigo ainda se lê, e vale para as duas.
 - **`action_source` = `other`** no contato bom e na venda da Yampi: `website` exige o navegador da pessoa, que a fila não guarda.
 - Correção de valor no Google só até 28 dias do acontecido: depois ele pode contar uma conversão nova.
 - Ao ligar cada plataforma, nada de antes sai (`journey_sources`, fonte `conversoes`, `state.desde`); desligar e ligar recomeça. O que já
