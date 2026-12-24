@@ -1,15 +1,17 @@
 import { randomBytes } from "node:crypto";
-import { normalizeHostname } from "@/lib/custom-domains/hostname";
-import { shouldRemoveFromVercel } from "@/lib/custom-domains/removal";
+import { normalizeHostname, normalizeSiteHostname } from "@/lib/custom-domains/hostname";
+import { hostsToRemoveFromVercel } from "@/lib/custom-domains/removal";
+import { usoDoPedido } from "@/lib/custom-domains/uso-do-pedido";
 import { removeProjectDomain, vercelConfigured } from "@/lib/custom-domains/vercel";
 import { toDominioView } from "@/lib/custom-domains/view";
 import { assertPermission } from "@/lib/permissions";
 import {
+  activeDomainsAt,
   claimCustomDomain,
   deleteCustomDomain,
-  getActiveDomainTenant,
   getCustomDomain,
 } from "@/lib/stores/custom-domains";
+import { getSiteEnabled } from "@/lib/stores/tenant-settings";
 import { USE_SUPABASE } from "@/lib/stores/use-supabase";
 import { getTenantContext } from "@/lib/supabase/tenant-context";
 
@@ -26,12 +28,18 @@ function erroInterno(acao: string, error: unknown): Response {
   return Response.json({ error: "Erro ao processar o domínio." }, { status: 500 });
 }
 
+// As três aceitam `?uso=links` (o padrão: o domínio dos links de campanha) ou `?uso=site` (o domínio principal,
+// só com `site_enabled` ligado). Um uso nunca lê nem mexe no domínio do outro.
+
 // GET /api/dominio — estado do domínio da conta. `habilitado: false` esconde o cartão.
 export async function GET(req: Request) {
   try {
     const ctx = await getTenantContext(req);
-    if (!USE_SUPABASE || !vercelConfigured()) return Response.json({ habilitado: false, dominio: null });
-    const domain = await getCustomDomain(ctx.tenantId);
+    const uso = usoDoPedido(req);
+    if (!USE_SUPABASE || !vercelConfigured() || (uso === "site" && !(await getSiteEnabled(ctx.tenantId)))) {
+      return Response.json({ habilitado: false, dominio: null });
+    }
+    const domain = await getCustomDomain(ctx.tenantId, uso);
     return Response.json({ habilitado: true, dominio: domain ? toDominioView(domain) : null });
   } catch (error) {
     return erroInterno("GET", error);
@@ -43,7 +51,9 @@ export async function POST(req: Request) {
   try {
     const ctx = await getTenantContext(req);
     assertPermission(ctx.role, "settings:connection");
+    const uso = usoDoPedido(req);
     if (!USE_SUPABASE || !vercelConfigured()) return indisponivel();
+    if (uso === "site" && !(await getSiteEnabled(ctx.tenantId))) return indisponivel();
 
     let body: unknown;
     try {
@@ -52,12 +62,19 @@ export async function POST(req: Request) {
       return Response.json({ error: "JSON inválido." }, { status: 400 });
     }
     const raw = (body as { hostname?: unknown } | null)?.hostname;
-    const check = normalizeHostname(typeof raw === "string" ? raw : "");
+    const digitado = typeof raw === "string" ? raw : "";
+    const check =
+      uso === "site" ? normalizeSiteHostname(digitado) : { aliasHostname: null, ...normalizeHostname(digitado) };
     if (!check.ok) return Response.json({ error: check.error }, { status: 400 });
 
-    const claim = await claimCustomDomain(ctx.tenantId, check.hostname, randomBytes(16).toString("hex"));
+    const claim = await claimCustomDomain(
+      ctx.tenantId,
+      { purpose: uso, hostname: check.hostname, aliasHostname: check.aliasHostname },
+      randomBytes(16).toString("hex"),
+    );
     if (!claim.ok) {
-      return Response.json({ error: "Sua conta já tem um domínio. Remova o atual para trocar." }, { status: 409 });
+      const qual = uso === "site" ? "um domínio do site" : "um domínio";
+      return Response.json({ error: `Sua conta já tem ${qual}. Remova o atual para trocar.` }, { status: 409 });
     }
     return Response.json({ dominio: toDominioView(claim.domain) }, { status: 201 });
   } catch (error) {
@@ -65,26 +82,26 @@ export async function POST(req: Request) {
   }
 }
 
-// DELETE /api/dominio — tira do projeto Vercel e apaga a linha.
+// DELETE /api/dominio — tira do projeto Vercel e apaga a linha. Vale também com o site desligado: é a saída.
 export async function DELETE(req: Request) {
   try {
     const ctx = await getTenantContext(req);
     assertPermission(ctx.role, "settings:connection");
+    const uso = usoDoPedido(req);
     if (!USE_SUPABASE) return indisponivel();
 
-    const domain = await getCustomDomain(ctx.tenantId);
+    const domain = await getCustomDomain(ctx.tenantId, uso);
     if (!domain) return new Response(null, { status: 204 });
     if (vercelConfigured()) {
-      const dono = await getActiveDomainTenant(domain.hostname);
-      if (shouldRemoveFromVercel(domain, dono, ctx.tenantId)) {
+      for (const host of hostsToRemoveFromVercel(domain, await activeDomainsAt(domain.hostname))) {
         // Falha aqui não segura a remoção: host no projeto sem linha no banco
         // responde 404 em tudo, e um novo cadastro ainda precisa provar posse.
-        await removeProjectDomain(domain.hostname).catch((err) =>
-          console.error(`[api/dominio] remover ${domain.hostname} da Vercel`, err),
+        await removeProjectDomain(host).catch((err) =>
+          console.error(`[api/dominio] remover ${host} da Vercel`, err),
         );
       }
     }
-    await deleteCustomDomain(ctx.tenantId);
+    await deleteCustomDomain(domain);
     return new Response(null, { status: 204 });
   } catch (error) {
     return erroInterno("DELETE", error);

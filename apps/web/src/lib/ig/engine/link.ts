@@ -17,7 +17,7 @@ export function montarLink(origem: string, slug: string, ref: string): string {
 
 /** O domínio próprio ativo da loja, senão o do app. */
 async function origemDaLoja(tenantId: string): Promise<string> {
-  const dominio = await getCustomDomain(tenantId);
+  const dominio = await getCustomDomain(tenantId, "links");
   return dominio?.status === "active" ? `https://${dominio.hostname}` : getAppUrl();
 }
 

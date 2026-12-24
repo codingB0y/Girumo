@@ -4,10 +4,9 @@ import { z } from "zod";
 
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import { escolherConta, marcarReautorizar } from "@/lib/stores/googleads-conexoes";
-import { getChatEnabled } from "@/lib/stores/tenant-settings";
 
 import { ErroGoogleAds, ID_DE_CONTA } from "./api";
-import { CHAT_DESLIGADO } from "./conexao";
+import { CHAT_DESLIGADO, googleAdsLiberado } from "./conexao";
 import { conferirConta, contasDoLogin } from "./contas";
 import type { RespostaDaConta, RespostaDasContas } from "./contrato";
 import { recusaDaApi, recusaDoGoogleAds, recusaDoToken, type RecusaDoGoogleAds } from "./erros";
@@ -15,13 +14,13 @@ import { DEPS_ROTAS, lojaDoDono, resposta, type DepsRotas } from "./rotas";
 import { tokenDaLoja, type TokenDaLoja } from "./token";
 
 /**
- * `GET …/google-ads/contas` e `PUT …/google-ads/conta`. Além de dono/admin com o chat liberado, só quem
+ * `GET …/google-ads/contas` e `PUT …/google-ads/conta`. Além de dono/admin com o chat ou a Jornada liberados, só quem
  * conectou o Google passa: um login de agência alcança contas de outros clientes.
  */
 
 export const DEPS_ROTAS_DE_CONTAS = {
   contexto: DEPS_ROTAS.contexto as DepsRotas["contexto"],
-  ligado: getChatEnabled,
+  ligado: (tenantId: string): Promise<boolean> => googleAdsLiberado(tenantId),
   limite: (chave: string, max: number): Promise<boolean> => checkRateLimit(chave, max, 60_000),
   token: (tenantId: string): Promise<TokenDaLoja> => tokenDaLoja(tenantId),
   contas: (token: string) => contasDoLogin(token),

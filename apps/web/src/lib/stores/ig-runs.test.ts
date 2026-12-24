@@ -172,12 +172,15 @@ test("já clicou alguma vez: procura só na loja e só nos atendimentos desta pe
   assert.equal(await hasClicked("loja-a", "u1"), false);
 });
 
-test("clique no link do grupo: marca o atendimento da loja uma vez só, em qualquer estado", async () => {
+test("clique no link do grupo: marca o atendimento da loja uma vez só, em qualquer estado, e diz de quem é", async () => {
   pedidos.length = 0;
-  await markClicked("loja-a", "abcdefghijkl");
+  assert.equal(await markClicked("loja-a", "abcdefghijkl"), "u1");
+  assert.equal(pedidos[0].url.searchParams.get("select"), "ig_user_id");
   assert.equal(pedidos[0].metodo, "PATCH");
   assert.deepEqual(filtros(pedidos[0].url), { tenant_id: "eq.loja-a", ref: "eq.abcdefghijkl", clicked_at: "is.null" }, "o kit já terminou o atendimento quando ela clica");
   assert.deepEqual(Object.keys(pedidos[0].corpo as object), ["clicked_at"]);
+  proxima = { status: 200, body: [] };
+  assert.equal(await markClicked("loja-a", "abcdefghijkl"), null, "já clicada, ou de outra loja");
   proxima = { status: 500, body: { code: "XX000", message: "caiu", details: null, hint: null } };
   await assert.rejects(() => markClicked("loja-a", "abcdefghijkl"), /caiu/);
 });

@@ -5,6 +5,7 @@ import { unstable_cache } from "next/cache";
 import { getPublishedPageBySlug } from "@/lib/pages/store";
 import { hostnameFromHostHeader } from "@/lib/custom-domains/host";
 import { hostServesTenant } from "@/lib/custom-domains/serves-tenant";
+import { chaveDaEtiqueta } from "@/lib/jornada/servidor";
 import type { ReactNode } from "react";
 import { noticeTextFor, pageSummary, resolveTargetUrl } from "@/lib/pages/schema";
 import { isLpContentV2, isLpContentV3 } from "@/lib/pages/render";
@@ -92,7 +93,13 @@ export default async function PublicLandingPage({ params }: PageProps) {
 
   // Domínio próprio: o host do lojista só mostra página do próprio lojista.
   const requestHeaders = await headers();
-  if (!(await hostServesTenant(hostnameFromHostHeader(requestHeaders.get("host")), page.tenant_id))) notFound();
+  const [daLoja, etiqueta] = await Promise.all([
+    hostServesTenant(hostnameFromHostHeader(requestHeaders.get("host")), page.tenant_id),
+    chaveDaEtiqueta(page.tenant_id),
+  ]);
+  if (!daLoja) notFound();
+  // Loja desligada: nenhuma prop a mais no HTML.
+  const daJornada = etiqueta ? { etiqueta } : null;
 
   // Guarda de integridade (server-only, não vaza no HTML): página publicada sem
   // destino não existe. O destino NUNCA vai pro client — só o POST /api/p/lead o
@@ -162,6 +169,7 @@ export default async function PublicLandingPage({ params }: PageProps) {
         metaPixelId={page.meta_pixel_id}
         ga4Id={page.ga4_id}
         nonce={nonce}
+        {...daJornada}
       />
     </>
   );

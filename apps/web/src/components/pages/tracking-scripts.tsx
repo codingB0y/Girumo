@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 
+import { semGv } from "@/lib/jornada/medidor/links";
 import { ga4TagId } from "@/lib/tracking-ids";
 
 /**
@@ -86,12 +87,83 @@ const ATTRIB_PARAMS = [
   "fbclid", "gclid", "ttclid",
 ] as const;
 
+/** A etiqueta da Jornada, só em loja ligada. Uma por página: o efeito pode rodar de novo na mesma página. */
+export function porEtiqueta(doc: Document, chave: string | undefined, nonce: string | null): HTMLScriptElement | null {
+  if (!chave) return null;
+  const posta = doc.querySelector<HTMLScriptElement>("script[data-girumo]");
+  if (posta) return posta;
+  const script = doc.createElement("script");
+  if (nonce) script.nonce = nonce;
+  script.async = true;
+  script.src = "/j/t.js";
+  script.dataset.girumo = chave;
+  doc.head.appendChild(script);
+  return script;
+}
+
+/** Etiqueta que não chegou neste tempo: o Pixel não espera mais. */
+const ESPERA_DA_ETIQUETA_MS = 1000;
+
+/**
+ * Tira o `?gv=` da Jornada do endereço e segue: o Pixel e o GA4 mandam a URL, e nele vai a chave do visitante. A etiqueta
+ * o lê ao executar, então ele só sai depois disso. Sem `gv`, segue na hora.
+ */
+export function semGvNaUrl(w: Window, etiqueta: HTMLScriptElement | null, seguir: () => void): void {
+  if (!semGv(w.location.href)) return seguir();
+  let feito = false;
+  const tirar = () => {
+    if (feito) return;
+    feito = true;
+    try {
+      const limpa = semGv(w.location.href);
+      if (limpa) w.history.replaceState(w.history.state, "", limpa.href);
+    } catch {
+      /* tracking nunca quebra a página */
+    }
+    seguir();
+  };
+  if (!etiqueta) return tirar();
+  etiqueta.addEventListener("load", tirar);
+  etiqueta.addEventListener("error", tirar);
+  w.setTimeout(tirar, ESPERA_DA_ETIQUETA_MS);
+}
+
+/** Pixel e GA4, só com os IDs que o lojista configurou. */
+function porRastreadores(metaPixelId: string | null, ga4Id: string | null, nonce: string | null): void {
+  // 3. Meta Pixel
+  if (metaPixelId && !window.fbq) {
+    const script = document.createElement("script");
+    // Script criado por JS não herda nonce nenhum: precisa ser marcado ANTES
+    // de entrar no documento, senão a CSP o bloqueia.
+    if (nonce) script.nonce = nonce;
+    script.textContent = `!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('init','${metaPixelId.replace(/[^0-9]/g, "")}');fbq('track','PageView');`;
+    document.head.appendChild(script);
+  }
+
+  // 4. GA4
+  const safeId = ga4TagId(ga4Id);
+  if (safeId && !window.gtag) {
+    const loader = document.createElement("script");
+    if (nonce) loader.nonce = nonce;
+    loader.async = true;
+    loader.src = `https://www.googletagmanager.com/gtag/js?id=${safeId}`;
+    document.head.appendChild(loader);
+    window.dataLayer = window.dataLayer || [];
+    window.gtag = function gtag(...args: unknown[]) {
+      window.dataLayer?.push(args);
+    };
+    window.gtag("js", new Date());
+    window.gtag("config", safeId);
+  }
+}
+
 export function TrackingScripts({
   slug,
   renderContext,
   metaPixelId,
   ga4Id,
   nonce,
+  etiqueta,
 }: {
   slug: string;
   renderContext: string;
@@ -99,8 +171,12 @@ export function TrackingScripts({
   ga4Id: string | null;
   /** Nonce da CSP da request (vem do middleware via a page). */
   nonce: string | null;
+  /** Chave `gs_…` da Jornada; ausente em loja desligada. */
+  etiqueta?: string;
 }) {
   useEffect(() => {
+    const daJornada = porEtiqueta(document, etiqueta, nonce);
+
     // 1. atribuição da visita (persistida pro form)
     const params = new URLSearchParams(window.location.search);
     const attrib: Record<string, string> = {};
@@ -121,31 +197,8 @@ export function TrackingScripts({
     // 2. page_view server-side (nosso — fonte da verdade das métricas)
     trackBeacon(slug, renderContext, "page_view");
 
-    // 3. Meta Pixel
-    if (metaPixelId && !window.fbq) {
-      const script = document.createElement("script");
-      // Script criado por JS não herda nonce nenhum: precisa ser marcado ANTES
-      // de entrar no documento, senão a CSP o bloqueia.
-      if (nonce) script.nonce = nonce;
-      script.textContent = `!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('init','${metaPixelId.replace(/[^0-9]/g, "")}');fbq('track','PageView');`;
-      document.head.appendChild(script);
-    }
-
-    // 4. GA4
-    const safeId = ga4TagId(ga4Id);
-    if (safeId && !window.gtag) {
-      const loader = document.createElement("script");
-      if (nonce) loader.nonce = nonce;
-      loader.async = true;
-      loader.src = `https://www.googletagmanager.com/gtag/js?id=${safeId}`;
-      document.head.appendChild(loader);
-      window.dataLayer = window.dataLayer || [];
-      window.gtag = function gtag(...args: unknown[]) {
-        window.dataLayer?.push(args);
-      };
-      window.gtag("js", new Date());
-      window.gtag("config", safeId);
-    }
+    // 3 e 4. Meta Pixel e GA4
+    semGvNaUrl(window, daJornada, () => porRastreadores(metaPixelId, ga4Id, nonce));
     // roda 1x por montagem da LP — ids não mudam sem full reload
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

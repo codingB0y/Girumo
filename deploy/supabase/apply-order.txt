@@ -701,3 +701,34 @@ apps/web/supabase/migrations/20261222120000_drop_promo_relampago_template.sql
 apps/web/supabase/migrations/20261224120000_jornada_rastro.sql
 # 24/12: Jornada M1: site_settings, site_pages, site_page_versions, site_redirects, site_publish, site_captures.tags e tenant_settings.site_enabled (nasce false) (muda a baseline; RLS, ACL, CHECKs e corpo das funções: infra/tests/jornada-modelos-check.sql).
 apps/web/supabase/migrations/20261224180000_modelos_paginas.sql
+# 24/12: Jornada V1: journey_sales, journey_sale_credits, journey_sources e as funções da venda; reescreve journey_merge, journey_forget e journey_clean do J1 (muda a baseline; RLS, ACL, CHECKs, gatilho e corpo das funções: infra/tests/jornada-vendas-check.sql).
+apps/web/supabase/migrations/20261224200000_jornada_vendas.sql
+
+# Jornada, daqui para baixo: cada PR escreve a linha dele logo abaixo da própria marca. Assim dois abertos juntos não conflitam.
+# [T1]
+# 24/12: Jornada T1: o relatório (seis funções de leitura, as journey_rel_* e journey_campaign_key, só service_role) e um índice em ad_spend (muda a baseline; ACL e números: infra/tests/jornada-relatorio-check.sql).
+apps/web/supabase/migrations/20261224230000_jornada_relatorio.sql
+
+# [M14a]
+# 25/12: Jornada M14a: custom_domains com purpose (links ou site, padrão links) e alias_hostname; a unicidade passa de (loja) para (loja, uso) e o par com e sem www conta como um endereço só (muda a baseline; CHECK, índice e privilégio: infra/tests/jornada-dominio-check.sql).
+apps/web/supabase/migrations/20261225020000_dominio_do_site.sql
+
+# [M7]
+# 25/12: produtos da Yampi: store_products (guarda o custo; sem policy) e store_product_sync, mais o índice de yampi_events por loja (RLS, ACL, CHECK e índices: infra/tests/jornada-produtos-check.sql).
+apps/web/supabase/migrations/20261225010000_produtos_da_yampi.sql
+
+# [J1b]
+
+# [G1a]
+# 25/12: Jornada G1a: ad_accounts, ad_entities, ad_spend_daily e as quatro tabelas da palavra (RLS sem policy: gasto é dado de caixa), journey_spend_save, journey_spend_campaigns e o corpo novo de journey_spend e journey_ad_match (muda a baseline; RLS, ACL e corpo das funções: infra/tests/jornada-gasto-check.sql).
+apps/web/supabase/migrations/20261225030000_jornada_gasto.sql
+
+# [C2a]
+
+# [C3]
+
+# [W1]
+
+# [X4]
+
+# Fora da Jornada: escreva daqui para baixo.

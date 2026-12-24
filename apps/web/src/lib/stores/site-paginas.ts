@@ -296,6 +296,18 @@ export async function redirecionamentoDe(tenantId: string, caminho: string): Pro
   return data ? (data as { to_path: string }).to_path : null;
 }
 
+/** Todos os endereços antigos da loja, velho → novo. O teto do banco é 500: cabe numa leitura. */
+export async function listarRedirecionamentos(tenantId: string): Promise<Record<string, string>> {
+  const { data, error } = await getSupabaseAdmin()
+    .from(REDIRECIONAMENTOS)
+    .select("from_path, to_path")
+    .eq("tenant_id", tenantId)
+    .order("from_path")
+    .limit(500);
+  if (error) throw new Error(error.message);
+  return Object.fromEntries(((data ?? []) as { from_path: string; to_path: string }[]).map((r) => [r.from_path, r.to_path]));
+}
+
 export type ResultadoDoRedirecionamento =
   | { ok: true }
   | { ok: false; motivo: "mesmo_caminho" | "limite" | "circulo" | "caminho_invalido" | "caminho_reservado" };

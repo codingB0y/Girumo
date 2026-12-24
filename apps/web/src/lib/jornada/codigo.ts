@@ -5,7 +5,8 @@
 
 /** Base32 de Crockford: sem i, l, o, u, que se confundem na leitura. */
 const ALFABETO = "0123456789abcdefghjkmnpqrstvwxyz";
-const CHAVE_RE = /^[0-9a-hjkmnp-tv-z]{26}$/;
+/** A chave do visitante e a da visita. */
+export const CHAVE_RE = /^[0-9a-hjkmnp-tv-z]{26}$/;
 const CODIGO_RE = /^[0-9A-HJKMNP-TV-Z]{5}$/;
 const BYTES = 16;
 /** Uma em cada seis chaves é sorteada de novo; duzentas seguidas só com o sorteio quebrado. */
@@ -16,6 +17,8 @@ const TETO_DA_MENSAGEM = 1000;
 const ETIQUETA_MAX = 24;
 const MINUTO_MS = 60_000;
 const GV_MINUTOS = 2;
+/** Um lado é o celular, o outro o servidor: os relógios não batem no segundo, e a virada do minuto conta como 1. */
+const GV_ADIANTADO = 1;
 
 const temLetraENumero = (t: string) => /[a-z]/i.test(t) && /[0-9]/.test(t);
 
@@ -97,11 +100,12 @@ function etiquetaCom(etiqueta: string, codigo: string): string | null {
  * Separa a mensagem no corpo, que pode encolher, e no fim com o código, que não pode. Só o fim é lido: é onde o código é
  * sempre escrito, e "(38X40)" no meio da frase é medida, não código.
  */
+// Nas duas regex, `·` e `ó` vão escapados: a etiqueta é só ASCII, para rodar em site com qualquer codificação.
 function partes(texto: string, codigo: string): { corpo: string; fim: string } {
   if (texto.endsWith(")")) {
     const abre = texto.lastIndexOf("(");
     const dentro = texto.slice(abre + 1, -1).trim();
-    const etiqueta = abre >= 0 && /^[^\s()]+(?:\s*·\s*[^\s()]+)?$/.test(dentro) ? etiquetaCom(dentro, codigo) : null;
+    const etiqueta = abre >= 0 && /^[^\s()\u00b7]+(?:\s*\u00b7\s*[^\s()]+)?$/.test(dentro) ? etiquetaCom(dentro, codigo) : null;
     if (etiqueta) {
       const antes = texto.slice(0, abre);
       const corpo = antes.trimEnd();
@@ -110,7 +114,7 @@ function partes(texto: string, codigo: string): { corpo: string; fim: string } {
   }
   const quebra = texto.lastIndexOf("\n");
   const ultima = texto.slice(quebra + 1).trim();
-  const etiqueta = /^Código \S/.test(ultima) ? etiquetaCom(ultima.slice(7).trim(), codigo) : null;
+  const etiqueta = /^C\u00f3digo \S/.test(ultima) ? etiquetaCom(ultima.slice(7).trim(), codigo) : null;
   if (etiqueta) {
     return { corpo: texto.slice(0, Math.max(quebra, 0)), fim: `${quebra >= 0 ? "\n" : ""}Código ${etiqueta}` };
   }
@@ -140,11 +144,11 @@ export function montarGv(visitante: string, visita: string, loja: string, agora:
   return `${visitante}.${visita}.${Math.floor(agora.getTime() / MINUTO_MS).toString(36)}.${loja}`;
 }
 
-/** `null`: torto, de outra loja, do futuro ou de mais de 2 minutos. */
+/** `null`: torto, de outra loja, de mais de 2 minutos ou mais de 1 minuto no futuro. */
 export function lerGv(gv: string, loja: string, agora: Date): { visitante: string; visita: string } | null {
   const [visitante, visita, minuto, daLoja, ...sobra] = gv.split(".", 5);
   if (!loja || daLoja !== loja || sobra.length > 0) return null;
   if (!CHAVE_RE.test(visitante) || !CHAVE_RE.test(visita) || !/^[0-9a-z]{1,8}$/.test(minuto)) return null;
   const idade = Math.floor(agora.getTime() / MINUTO_MS) - parseInt(minuto, 36);
-  return idade >= 0 && idade <= GV_MINUTOS ? { visitante, visita } : null;
+  return idade >= -GV_ADIANTADO && idade <= GV_MINUTOS ? { visitante, visita } : null;
 }

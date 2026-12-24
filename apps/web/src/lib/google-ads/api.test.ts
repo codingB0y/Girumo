@@ -75,6 +75,29 @@ test("pesquisar: para em 5 páginas", async () => {
   assert.equal(c.pedidos.length, 5);
 });
 
+test("pesquisar com teto de páginas: traz todas as linhas, e com página sobrando ou repetida lança em vez de cortar", async () => {
+  const pagina = (i: number, proxima?: string) => json({ results: [{ i }], nextPageToken: proxima });
+  const p = { conta: CONTA, loginConta: null, query: "q", maximoDePaginas: 7 };
+  const sete = com([1, 2, 3, 4, 5, 6, 7].map((i) => pagina(i, i < 7 ? `p${i + 1}` : undefined)));
+  assert.deepEqual(await pesquisar(TOKEN, p, sete.opcoes), [1, 2, 3, 4, 5, 6, 7].map((i) => ({ i })));
+
+  const demais = (e: unknown) => e instanceof ErroGoogleAds && e.tipo === "outro" && e.status === 200 && e.codigo === "PAGINAS_DEMAIS";
+  const oito = com([1, 2, 3, 4, 5, 6, 7, 8].map((i) => pagina(i, i < 8 ? `p${i + 1}` : undefined)));
+  await assert.rejects(pesquisar(TOKEN, p, oito.opcoes), demais);
+  assert.equal(oito.pedidos.length, 7);
+
+  const presa = com([pagina(1, "p2"), pagina(2, "p2")]);
+  await assert.rejects(pesquisar(TOKEN, p, presa.opcoes), demais);
+  assert.equal(presa.pedidos.length, 2);
+});
+
+test("tetoBytes: a página de 10.000 linhas passa dos 5 MB", async () => {
+  const grande = json({ results: [{ x: "x".repeat(5 * 1024 * 1024) }] });
+  const p = { conta: CONTA, loginConta: null, query: "q" };
+  await assert.rejects(pesquisar(TOKEN, p, com([grande]).opcoes), ErroGoogleAds);
+  assert.equal((await pesquisar(TOKEN, p, { ...com([grande]).opcoes, tetoBytes: 6 * 1024 * 1024 })).length, 1);
+});
+
 test("criarAcaoDeConversao: corpo do contrato e o id do resourceName", async () => {
   const c = com([json({ results: [{ resourceName: `customers/${CONTA}/conversionActions/987654321` }] })]);
   assert.equal(await criarAcaoDeConversao(TOKEN, { conta: CONTA, loginConta: null, nome: "Girumo: conversa do chat" }, c.opcoes), "987654321");
