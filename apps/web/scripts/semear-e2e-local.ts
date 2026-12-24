@@ -65,10 +65,11 @@ async function semear(): Promise<void> {
     { tenant_id: tenantId, auth_user_id: sessaoId, email: sessaoEmail, name: "Sessão Girumo QA", metadata: { fixture: true } },
   ]);
 
-  // Mesmas liberações da loja de QA em dev: Instagram ligado; rastreio e chat, não.
+  // Liberações da loja de QA: Instagram e páginas-modelo ligados (os specs de rota dinâmica precisam abrir os dois);
+  // rastreio e chat, não.
   const { error: erroAjustes } = await banco
     .from("tenant_settings")
-    .upsert({ tenant_id: tenantId, instagram_enabled: true, segment: "moda_atacado" }, { onConflict: "tenant_id" });
+    .upsert({ tenant_id: tenantId, instagram_enabled: true, site_enabled: true, segment: "moda_atacado" }, { onConflict: "tenant_id" });
   if (erroAjustes) throw new Error(`semente de tenant_settings: ${erroAjustes.message}`);
 
   // Um grupo em cada estado (lotado, enchendo, fila, vazio), com e sem admin, aberto e
