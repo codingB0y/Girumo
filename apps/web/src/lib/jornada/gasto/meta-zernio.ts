@@ -17,8 +17,8 @@ const MAXIMO_DE_PAGINAS = 200;
 const NUMEROS = "spend,impressions,clicks";
 const CAMPOS = {
   account: NUMEROS,
-  ad: `campaign_id,campaign_name,adset_id,adset_name,ad_id,ad_name,${NUMEROS}`,
-  campaign: `campaign_id,campaign_name,${NUMEROS}`,
+  ad: `campaign_id,campaign_name,adset_id,adset_name,ad_id,ad_name,${NUMEROS},actions`,
+  campaign: `campaign_id,campaign_name,${NUMEROS},actions`,
 };
 
 export type ConexaoDaMeta = { id: string; sadia: boolean };

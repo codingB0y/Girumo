@@ -91,3 +91,40 @@ test("com dados ao acaso: soma igual ao total até o centavo, e nenhuma chave re
     }
   }
 });
+
+const conversas = (linhas: LinhaDeGasto[]) => linhas.map((l) => [l.anuncio?.id ?? null, l.conversas]);
+
+test("conversas: cada anúncio com as suas e a campanha com o resto do total, até negativo", () => {
+  const anuncios = [anuncio("1", 10_000, { conversas: 5 }), anuncio("2", 10_000, { conversas: 3 })];
+  assert.deepEqual(conversas(linhasDoGasto(anuncios, [total(20_000, { conversas: 10 })], [])), [["1", 5], ["2", 3], [null, 2]]);
+  const menos = linhasDoGasto(anuncios, [total(20_000, { conversas: 7 })], []);
+  assert.deepEqual(conversas(menos), [["1", 5], ["2", 3], [null, -1]]);
+  assert.equal(menos.reduce((s, l) => s + l.conversas!, 0), 7);
+});
+
+test("conversas desconhecidas: do anúncio ficam fora da conta; do total, a campanha fica sem", () => {
+  const anuncios = [anuncio("1", 10_000, { conversas: null }), anuncio("2", 10_000, { conversas: 3 })];
+  assert.deepEqual(conversas(linhasDoGasto(anuncios, [total(30_000, { conversas: 10 })], [])), [["1", null], ["2", 3], [null, 7]]);
+  assert.deepEqual(conversas(linhasDoGasto(anuncios, [total(30_000, { conversas: null })], [])), [["1", null], ["2", 3], [null, null]]);
+});
+
+test("conversas sozinhas, mesmo negativas, mantêm a linha da campanha", () => {
+  const um = [anuncio("1", 10_000, { conversas: 2 })];
+  for (const [doTotal, resto] of [[6, 4], [1, -1]]) {
+    const linhas = linhasDoGasto(um, [total(10_000, { conversas: doTotal })], []);
+    assert.deepEqual(linhas.map((l) => [l.anuncio?.id ?? null, l.custo, l.conversas]), [["1", 0.01, 2], [null, 0, resto]]);
+  }
+  assert.equal(linhasDoGasto(um, [total(10_000, { conversas: 2 })], []).length, 1);
+});
+
+test("conversas da mesma chave somam; uma desconhecida deixa a soma desconhecida", () => {
+  const soma = (a: number | null, b: number | null) =>
+    linhasDoGasto([anuncio("1", 10_000, { conversas: a }), anuncio("1", 10_000, { conversas: b })], [], [])[0].conversas;
+  assert.deepEqual([soma(2, 3), soma(null, 3), soma(2, null)], [5, null, null]);
+});
+
+test("sem conversas na entrada (Google), a saída não tem o campo", () => {
+  const linhas = linhasDoGasto([anuncio("1", 10_000), anuncio("1", 10_000)], [total(50_000)], [{ dia: DIA, campanha: CAMPANHA, parte: 0.5 }]);
+  assert.equal(linhas.length, 2);
+  assert.ok(linhas.every((l) => !("conversas" in l)));
+});

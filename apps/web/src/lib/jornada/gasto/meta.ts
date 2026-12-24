@@ -27,6 +27,8 @@ const MAXIMO_POR_GRAVACAO = 3000;
 /** Centavos de arredondamento entre o total da conta e a soma das campanhas. */
 const SOBRA_DA_CONTA_MICROS = 50_000;
 const SEM_CONTA = "A conexão não liberou nenhuma conta de anúncios.";
+/** Sobe quando a leitura passa a trazer um dado novo: o estado de outra versão relê o histórico. */
+const VERSAO = 2;
 
 /** O formato que `motivoSemDado` deixa passar para a tela. */
 const semCodigo = () => new Error("meta_ads: sem código");
@@ -67,7 +69,7 @@ function estadoDasContas(guardado: Record<string, unknown>): Record<string, Reco
 
 type Conta = ContaDaMeta & { conexao: string };
 /** O estado guardado de uma conta. `curto`: a janela de 7 dias não coube no prazo; daí em diante, dia a dia. */
-type Guardado = EstadoDoGasto & { curto?: boolean };
+type Guardado = EstadoDoGasto & { versao: typeof VERSAO; curto?: boolean };
 
 /** A fatia em dias, cada um com o estado a guardar depois dele, sem deixar buraco se parar no meio. */
 function porDia(f: Fatia, antes: EstadoDoGasto): Fatia[] {
@@ -91,8 +93,11 @@ async function lerJanela(deps: DepsDaMeta, api: Api, c: ContextoDaTarefa, conta:
   // A conta primeiro e os anúncios antes das campanhas: o gasto que cair entre uma consulta e outra não vira sobra da
   // conta nem valor negativo na linha da campanha.
   const daConta = (await api.insights({ ...pedido, nivel: "account" })).map(linhaDaConta);
-  const anuncios = (await api.insights({ ...pedido, nivel: "ad" })).map(linhaDoAnuncio);
-  const campanhas = (await api.insights({ ...pedido, nivel: "campaign" })).map(linhaDaCampanha);
+  const estranhos = new Set<string>();
+  const estranho = (campos: string[]) => campos.forEach((k) => estranhos.add(k));
+  const anuncios = (await api.insights({ ...pedido, nivel: "ad" })).map((l) => linhaDoAnuncio(l, estranho));
+  const campanhas = (await api.insights({ ...pedido, nivel: "campaign" })).map((l) => linhaDaCampanha(l, estranho));
+  if (estranhos.size) console.error(`[jornada/meta] ${c.tenantId}: conversas em formato inesperado, campos: ${[...estranhos].join(",")}`);
   const linhas = linhasDaMeta(anuncios, campanhas);
 
   // Campanha apagada que a Meta deixou de listar: trocar a janela apagaria o gasto dela. Só grava por cima.
@@ -172,9 +177,11 @@ async function rodar(deps: DepsDaMeta, c: ContextoDaTarefa, parar: () => boolean
       break;
     }
     await deps.salvarConta(tenantId, "meta", { id: conta.id, nome: conta.nome, moeda: conta.moeda, fuso: conta.fuso });
-    const curto = estados[conta.id]?.curto === true;
+    const guardado = estados[conta.id] ?? {};
+    const curto = guardado.curto === true;
     // `trinta` já feito: a Meta relê só os 7 dias.
-    let estado: Guardado = { ...lerEstado(estados[conta.id] ?? {}, conta.id), trinta: hoje, ...(curto ? { curto } : {}) };
+    const lido = lerEstado(guardado.versao === VERSAO ? guardado : {}, conta.id);
+    let estado: Guardado = { ...lido, trinta: hoje, versao: VERSAO, ...(curto ? { curto } : {}) };
     try {
       const janelas = fatias(estado, hoje);
       let antes: EstadoDoGasto = estado;
@@ -189,7 +196,7 @@ async function rodar(deps: DepsDaMeta, c: ContextoDaTarefa, parar: () => boolean
           break;
         }
         feitas += await lerJanela(deps, api, c, conta, f, parar);
-        estado = { ...f.depois, ...(curto ? { curto } : {}) };
+        estado = { ...f.depois, versao: VERSAO, ...(curto ? { curto } : {}) };
         estados[conta.id] = estado;
         await c.avancar(hoje, { contas: estados });
         const { ultimo, historico, alvo } = f.depois;

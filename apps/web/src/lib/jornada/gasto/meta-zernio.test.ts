@@ -60,8 +60,15 @@ test("insights: segue todas as páginas", async () => {
   assert.deepEqual(await z.api.insights(PEDIDO), [{ n: 1 }, { n: 2 }]);
   assert.deepEqual(z.pedidos[0].query, {
     accountId: "c1", objectId: "act_1", level: "ad", timeIncrement: "1", fromDate: "2026-12-18", toDate: "2026-12-24", limit: "500",
-    fields: "campaign_id,campaign_name,adset_id,adset_name,ad_id,ad_name,spend,impressions,clicks",
+    fields: "campaign_id,campaign_name,adset_id,adset_name,ad_id,ad_name,spend,impressions,clicks,actions",
   });
+});
+
+test("insights: a campanha também pede as ações, sem filtro", async () => {
+  const z = zernio(() => ({ data: [] }));
+  await z.api.insights({ ...PEDIDO, nivel: "campaign" });
+  assert.equal(z.pedidos[0].query.fields, "campaign_id,campaign_name,spend,impressions,clicks,actions");
+  assert.equal("filtering" in z.pedidos[0].query, false);
 });
 
 test("insights: sem `data`, cursor repetido ou página sem fim lançam: janela pela metade nunca é gravada", async () => {
