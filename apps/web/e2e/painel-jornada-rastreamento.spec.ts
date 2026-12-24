@@ -34,14 +34,17 @@ const ajustes = (podeMudar: boolean, salvos: string[] = []): AjustesDaJornada =>
   podeMudar,
 });
 
-const paginas = (podeMudar: boolean): PaginasAchadas => ({
+const paginas = (podeMudar: boolean, formulario: "achado" | "ligado" = "achado"): PaginasAchadas => ({
   paginas: [{
     host: "loja-exemplo.com.br", caminho: "/colecao-de-exemplo-com-um-endereco-bem-comprido-para-caber", funil: "todos",
-    fonte: "auto", ignorada: false, formulario: "achado", vistaEm: "2026-12-20T12:00:00Z",
+    fonte: "auto", ignorada: false, formulario, daGirumo: false, vistaEm: "2026-12-20T12:00:00Z",
+  }, {
+    host: "www.girumo.com.br", caminho: "/p/pagina-de-exemplo", funil: "todos",
+    fonte: "auto", ignorada: false, formulario: "achado", daGirumo: true, vistaEm: "2026-12-20T11:00:00Z",
   }],
-  total: 1,
+  total: 2,
   podeMudar,
-  leFormulario: false,
+  leFormulario: true,
 });
 
 async function simular(page: Page, { ligada = true, podeMudar = true, fontesFora = false } = {}) {
@@ -66,9 +69,12 @@ async function simular(page: Page, { ligada = true, podeMudar = true, fontesFora
   await page.route("**/api/jornada/ajustes", (r) =>
     r.fulfill({ json: ajustes(podeMudar, r.request().method() === "PATCH" ? ["1100000000"] : []) }),
   );
-  await page.route(/\/api\/jornada\/paginas(\?.*)?$/, (r) =>
-    r.fulfill({ json: r.request().method() === "PATCH" ? { ok: true } : paginas(podeMudar) }),
-  );
+  let formulario: "achado" | "ligado" = "achado";
+  await page.route(/\/api\/jornada\/paginas(\?.*)?$/, (r) => {
+    if (r.request().method() !== "PATCH") return r.fulfill({ json: paginas(podeMudar, formulario) });
+    if (r.request().postDataJSON().formulario === "ligado") formulario = "ligado";
+    return r.fulfill({ json: { ok: true } });
+  });
 }
 
 const abrir = (page: Page) => page.goto("/painel/resultados/rastreamento", { waitUntil: "load" });
@@ -97,8 +103,7 @@ test("ligada: as partes da tela, e o primeiro passo salva os números marcados e
     await expect(page.getByRole("heading", { name: titulo })).toBeVisible();
   }
   await expect(page.getByText("&ad_id={{ad.id}}")).toBeVisible();
-  await expect(page.getByText("formulário achado")).toBeVisible();
-  await expect(page.getByText("Ler o formulário desta página")).toHaveCount(0);
+  await expect(page.getByText("formulário achado")).toHaveCount(2);
 
   const passo = page.getByRole("region", { name: /Primeiro passo/ });
   await expect(passo.getByRole("checkbox")).toBeChecked();
@@ -119,6 +124,22 @@ test("corrigir o funil de uma página manda o PATCH dela", async ({ page }) => {
   expect((await pedido).postDataJSON()).toEqual({
     host: "loja-exemplo.com.br", caminho: "/colecao-de-exemplo-com-um-endereco-bem-comprido-para-caber", funil: "vip",
   });
+});
+
+test("ligar a leitura do formulário diz o que é lido e manda o PATCH da página", async ({ page }) => {
+  await simular(page);
+  await abrir(page);
+  // Uma só: a página da Girumo já grava o próprio cadastro, e a etiqueta não lê o formulário dela.
+  const liga = page.getByRole("checkbox", { name: "Ler o formulário desta página: telefone, e-mail e nome. Senha, documento, cartão e os outros campos, nunca." });
+  await expect(liga).toHaveCount(1);
+  await expect(liga).not.toBeChecked();
+  const pedido = page.waitForRequest(ehPatch("/api/jornada/paginas"));
+  await liga.click();
+  expect((await pedido).postDataJSON()).toEqual({
+    host: "loja-exemplo.com.br", caminho: "/colecao-de-exemplo-com-um-endereco-bem-comprido-para-caber", formulario: "ligado",
+  });
+  await expect(liga).toBeChecked();
+  await expect(page.getByText("Os sites passam a ver a mudança em até 10 minutos.")).toBeVisible();
 });
 
 test("sem permissão: vê e não tem controle de mudança", async ({ page }) => {
