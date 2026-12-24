@@ -7,6 +7,7 @@ import { renomearSlugCampanha } from "@/lib/campaigns/rename-slug";
 import { lerAvisoAoLotar, proximoAviso } from "@/lib/campaigns/aviso-ao-lotar";
 import { assertPlanLimit } from "@/lib/billing/entitlements";
 import { invalidarBioDaLoja } from "@/lib/bio/cache";
+import { invalidarSiteDaLoja } from "@/lib/modelos/cache";
 import { getTenantContext } from "@/lib/supabase/tenant-context";
 import { carregarCampanhas } from "@/lib/painel/inicio-carga";
 import { assertPermission } from "@/lib/permissions";
@@ -264,6 +265,7 @@ export async function PATCH(req: Request) {
     // O botão "Grupo VIP" do link da bio aponta para o link mestre: sem isto a
     // página mostra o link antigo por até 5 min (spec link-da-bio §6).
     invalidarBioDaLoja(tenantId);
+    invalidarSiteDaLoja(tenantId);
   }
 
   let updated: supaStore.CampaignGroup | null;
@@ -315,5 +317,6 @@ export async function DELETE(req: Request) {
   await supaStore.deleteCampaignGroup(tenantId, id);
   // Campanha apagada sai do link da bio já na próxima visita (linksEscondidos).
   invalidarBioDaLoja(tenantId);
+  invalidarSiteDaLoja(tenantId);
   return Response.json({ ok: true });
 }

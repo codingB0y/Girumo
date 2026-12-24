@@ -4,6 +4,8 @@
 > O caminho ativo usa Supabase Auth, Supabase Postgres/RLS e Stripe. As rotas
 > `/api/auth/*`, `/api/plans` e `/api/subscription` foram migradas para Supabase.
 
+> **Série Jornada:** o contrato das rotas novas está em [`jornada/`](jornada/README.md), um arquivo por PR.
+
 ## Existente (devzap-groups, Next route handlers)
 
 ### GET /r/:slug
@@ -645,6 +647,7 @@ Também abre direto. Só nos hosts do Girumo, e só no `www` (`app.` e o apex re
 Arquivos do widget, estáticos em `public/chat/`, gerados por `npm run chat:build` e commitados: `/chat/w.js`
 (carregador, 10 min de cache) e `/chat/c.js` com `/chat/c.css` (conversa, um ano de cache, sempre pedidos com
 `?v=<VERSAO_DO_WIDGET>`). As mensagens entre os dois estão em `lib/chat/widget/mensagens.ts`.
+O `w.js` leva dentro a etiqueta da Jornada (`system/jornada/J4.md`).
 
 ## Chat do site — publicar e conversa de teste (PR 8) — 07/12/2026
 
@@ -714,40 +717,36 @@ Panel only (`lojaDoChatNoPainel(req, "ler")`: owner, admin, operator; seller get
 - 404 `{ error: "Chat não encontrado." }` — id of another store, unknown or malformed (checked before any other read).
 - 403 `{ error, code: "chat_disabled" }` — module off.
 
-## Jornada: a visita medida nas portas de contato (J6) — 24/12/2026
+## Jornada: coletor (J3) — 24/12/2026
 
-A etiqueta dá a cada navegador uma chave de visitante e uma de visita: 26 caracteres cada, base32 de Crockford
-minúsculo (`^[0-9a-hjkmnp-tv-z]{26}$`). Todos os campos abaixo são opcionais e tolerantes: valor torto vale como
-ausente, nunca `400`. O que a Jornada grava roda depois da resposta e só com `journey_enabled` ligado; status e corpo
-das rotas não mudam.
+Rotas da etiqueta da Jornada (`lib/jornada/coletor.ts`), chamadas do site da loja. Públicas, fora do middleware no host
+da Girumo e liberadas no domínio do lojista: o teto mora no handler. Contrato da série em
+`docs/superpowers/plans/2026-12-23-jornada-00-indice.md`, "Coletor (J3)".
 
-### POST /api/integracoes/cadastro — campo `visita`
+`POST /api/p/j` e `POST /api/p/j/contato` respondem **sempre** `204`, corpo vazio, `cache-control: no-store`, aceitando ou
+recusando. Corpo `text/plain` com JSON, até 8.192 bytes, estrito (chave a mais recusa tudo). Antes da resposta só se
+decide robô, tamanho e formato (chave fora do cache: 120/min por IP); em `after()`, nesta ordem: loja pela chave (`gs_` ou `gw_`) e ligada, `Origin`, teto,
+gravação. `Origin` aceito: `https://` + site de `journey_sites.allowed_domains` ou de um chat da loja (com o par `www.`),
+domínio próprio ativo, ou o host público da Girumo; `null`, `http`, porta e subdomínio não listado são recusados.
 
-```jsonc
-{ "whatsapp": "62999998888", "page_url": "https://…", "event_id": "…", "visita": "<visitante>.<visita>" }   // ou "….2"
-```
+- `POST /api/p/j`: `Pacote` (`lib/jornada/pacote.ts`). 60/min por IP e loja, 3.000/min por loja. Evento de host que não é
+  da loja é jogado fora; sem nenhum evento da loja, nada é gravado. Referrer da loja ou do pagamento não vira origem.
+  E-mail em rótulo, produto e UTM, e telefone e CPF em rótulo, viram `:id`.
+- `POST /api/p/j/contato`: `PacoteDeContato`, `{ v:1, k, g, s, c, cv?, o?, i, h, p, t?, m?, n? }`
+  (`cv` e `o` como no `Pacote`; `o` evita perder a origem se o contato chegar antes do primeiro pacote). 6/min por IP e loja, 300/min por loja,
+  5/h por telefone. Só página
+  com `journey_pages.form = 'ligado'`. Telefone ou e-mail inválido é ignorado. Com telefone grava `site_captures`
+  (`source = 'form'`, `event_id = i`); só com e-mail, identifica sem linha. O nome não é guardado. `fbclid`,
+  `fbc` e `fbp` só entram na linha se o consentimento deixa (com o aviso ligado, `c: 1` com `cv`; "só medir", nunca): o
+  Purchase do Bling os manda ao Meta.
+- `GET /api/p/j/c/<chave>`: `access-control-allow-origin: *`, `s-maxage=300`. `{ ligado: true, loja, dominios, aviso:
+  null | { versao, texto, link }, forms, checkout }`. Chave torta, desconhecida ou de loja desligada: `{ "ligado": false }`.
+  Falha nossa ou mais de 120/min por IP fora da CDN: o mesmo corpo, com `no-store`.
 
-- `visita` é uma string, as duas chaves separadas por um ponto: o valor que `window.Girumo.visita()` da etiqueta
-  deve devolver. Um terceiro pedaço `2` (`<visitante>.<visita>.2`) diz que o visitante respondeu "só medir" (ou tem
-  GPC): o pacote do servidor grava `so_medir`. Outro valor é ignorado e a visita vale. "Pode" nunca vem por aqui.
-- Só o cadastro novo (`201`) liga a visita ao telefone. Sem `visita` e com `fbp`, vale o visitante da loja com esse
-  `_fbp` nas últimas 24 horas.
+`POST /api/admin/tenants/[id]/jornada` `{ enabled }` → `200 { enabled }` (admin da Girumo; log `admin.jornada.liberacao`).
+Leva até 10 minutos para valer nos sites.
 
-### Chat do site — campo `jornada` em `sessao` e `concluir`
+## Páginas prontas: liberação por loja (Jornada, M1) — 24/12/2026
 
-```jsonc
-{ "…": "corpo de sempre", "jornada": { "g": "<visitante>", "s": "<visita>", "c": 2 } }   // `c` é opcional
-```
-
-- `c: 2` é a mesma restrição do terceiro pedaço de `visita`; outro valor é ignorado.
-- `sessao`: com `site` presente, registra um evento `chat` na visita. `passo` não aceita o campo.
-- `concluir` qualificado (só o primeiro): liga a visita ao telefone e ao e-mail em hash.
-- `concluir` com destino `whatsapp`: o texto de `destino.https` e `destino.deep` ganha o código curto do visitante
-  (os 5 primeiros caracteres, maiúsculos): última linha `Código AT-Q·7K3F2`, ou `(7K3F2)` no fim quando o roteiro
-  não tem código. O texto continua com no máximo 1.000 caracteres. `resumo` e `codigo` da resposta não mudam.
-- A conversa de teste ignora o campo.
-
-### POST /api/p/lead
-
-Sem campo novo: a visita vem nos cookies do pedido (`_gj_<marca da loja>` e `_gjv_<marca>`). No domínio próprio
-ativo da loja valem também `_gj` e `_gjv`; no domínio de outra loja e no host do Girumo, não.
+- `POST /api/admin/tenants/[id]/site` `{ enabled }` → `200 { enabled }` (admin da Girumo; log `admin.site.liberacao`).
+  Grava `tenant_settings.site_enabled`, que nasce `false`. `400` corpo inválido, `401` sem admin, `404` loja que não existe.

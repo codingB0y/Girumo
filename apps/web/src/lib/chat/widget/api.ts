@@ -12,6 +12,7 @@
  */
 import type { LinhaDoResumo, OrigemDaVisita, Respostas } from "../tipos";
 import type { Conclusao, DestinoFinal } from "./estado";
+import type { JornadaDaVisita } from "./mensagens";
 
 export type Rota = "sessao" | "passo" | "concluir";
 /** `null`: a rede falhou (sem resposta). */
@@ -26,8 +27,8 @@ export type Visita = {
   origem: OrigemDaVisita;
   contexto: string | null;
   site: string | null;
-  /** A visita que a etiqueta da Jornada mede no site da loja. Sem etiqueta, não vai nada. */
-  jornada?: { g: string; s: string; c?: 2 };
+  /** A visita da Jornada, se a loja a tem ligada: vai no `sessao` e no `concluir`. */
+  jornada?: JornadaDaVisita;
   /** Valor do campo-isca (gente não vê, robô preenche). */
   hp: () => string;
 };

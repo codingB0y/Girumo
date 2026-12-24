@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { getPathMatch } from "next/dist/shared/lib/router/utils/path-match";
-import { APEX_HOST, APP_HOST, APP_ONLY_PATHS, PUBLIC_SITE_HOST, appDomainRedirects, bioDomainRedirects, chatDomainRedirects, rastreioDomainRedirects } from "./domain-redirects";
+import { APEX_HOST, APP_HOST, APP_ONLY_PATHS, PUBLIC_SITE_HOST, appDomainRedirects, bioDomainRedirects, chatDomainRedirects, rastreioDomainRedirects, siteDomainRedirects } from "./domain-redirects";
 
 test("manda para o app só quem chega pelo host público", () => {
   const redirects = appDomainRedirects();
@@ -78,6 +78,20 @@ test("o rastreio sai de app. e do apex para o www com 308 (spec rastreio §3.5)"
     assert.equal(r.source, "/rastreio/:path*");
     assert.equal(r.destination, `https://${PUBLIC_SITE_HOST}/rastreio/:path*`);
     assert.equal(r.permanent, true, "308 mantém o POST da busca");
+  }
+});
+
+test("as páginas da loja saem de app. e do apex para o www com 308; /signup e os outros ficam", () => {
+  const regras = siteDomainRedirects();
+  assert.deepEqual(regras.map((r) => r.has[0].value).sort(), [APEX_HOST, APP_HOST].sort());
+  for (const r of regras) {
+    assert.equal(r.has.length, 1);
+    assert.equal(r.destination, `https://${PUBLIC_SITE_HOST}/s/:path*`);
+    assert.equal(r.permanent, true, "308 mantém a query (utm do anúncio)");
+    const casa = getPathMatch(r.source, { strict: true });
+    assert.deepEqual(casa("/s/loja-exemplo/vip"), { path: ["loja-exemplo", "vip"] });
+    // `/s` puro não é página: com `:path*`, quem está logado em app. iria para o www e de lá para um 404.
+    for (const p of ["/s", "/signup", "/sitemap.xml", "/api/s/x"]) assert.equal(casa(p), false, p);
   }
 });
 
