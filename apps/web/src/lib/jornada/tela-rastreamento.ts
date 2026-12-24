@@ -14,7 +14,7 @@ export const O_QUE_CONTA: Record<IdDaFonte, string> = {
   bling: "Pedido que a vendedora digita e o pagamento",
   grupos: "Quem entrou e saiu de cada grupo",
   instagram: "Resposta automática e o toque no link",
-  google: "A venda avisada ao Google Ads",
+  google: "O gasto de cada dia e a venda avisada ao Google Ads",
 };
 
 /** As três coisas que mais mudam o número agora: o que parou antes do que nunca foi ligado. */
