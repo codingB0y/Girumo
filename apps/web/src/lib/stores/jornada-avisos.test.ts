@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, test } from "node:test";
 
-import { avisosDepois, hostDaPagina, pedidosEsquecidos, visitanteDoLink } from "./jornada-avisos";
+import { avisosDepois, esquecidosDaYampi, hostDaPagina, visitanteDoLink } from "./jornada-avisos";
 
 const LOJA = "aaaaaaaa-0000-4000-8000-000000000001";
 const EM = "2026-12-24T10:00:00.123456+00:00";
@@ -49,21 +49,31 @@ test("visitante do link: o da loja, com a visita mais nova até a hora do carrin
   assert.deepEqual(await visitanteDoLink(LOJA, "k", ATE), { visitanteId: "g1", visita: null });
 });
 
-test("esquecidos e host da página: só da loja; sem pedido, nenhuma leitura", async () => {
-  assert.equal((await pedidosEsquecidos(LOJA, [])).size, 0);
-  assert.equal(chamadas.length, 0);
-  respostas = [[200, [{ yampi_order_id: "1" }]], [200, [{ host: "loja-exemplo.com.br" }]], [200, []]];
-  assert.deepEqual([...(await pedidosEsquecidos(LOJA, ["1", "2"]))], ["1"]);
+test("esquecidos: os pedidos e as clientes deles, com a hora do último esquecimento; sem nenhum, uma leitura só", async () => {
+  respostas = [[200, []]];
+  assert.deepEqual(await esquecidosDaYampi(LOJA), { pedidos: new Set(), clientes: new Map() });
+  assert.equal(chamadas.length, 1);
+  respostas = [
+    [200, [{ yampi_order_id: "1", forgotten_at: "2026-12-20T10:00:00+00:00" }, { yampi_order_id: "2", forgotten_at: "2026-12-22T10:00:00+00:00" }]],
+    [200, [{ resource_id: "2", cliente: "9" }, { resource_id: "1", cliente: "9" }, { resource_id: "1", cliente: null }]],
+  ];
+  assert.deepEqual(await esquecidosDaYampi(LOJA), { pedidos: new Set(["1", "2"]), clientes: new Map([["9", "2026-12-22T10:00:00+00:00"]]) });
+  assert.ok(chamadas.every((c) => c.busca.get("tenant_id") === `eq.${LOJA}`));
+  assert.equal(chamadas[2].busca.get("resource_id"), "in.(1,2)");
+  assert.equal(chamadas[2].busca.get("event"), "like.order.%", "carrinho com o mesmo número é outra coisa");
+});
+
+test("host da página: só da loja", async () => {
+  respostas = [[200, [{ host: "loja-exemplo.com.br" }]], [200, []]];
   assert.equal(await hostDaPagina(LOJA, "/kit"), "loja-exemplo.com.br");
   assert.equal(await hostDaPagina(LOJA, "/kit"), null);
   assert.ok(chamadas.every((c) => c.busca.get("tenant_id") === `eq.${LOJA}`));
-  assert.equal(chamadas[0].busca.get("forgotten_at"), "not.is.null");
 });
 
 test("erro do banco sobe só com o código", async () => {
   for (const [tabela, ler] of [
     ["yampi_events", () => avisosDepois(LOJA, null, ATE, 1)], ["journey_visitors", () => visitanteDoLink(LOJA, "k", ATE)],
-    ["journey_sales", () => pedidosEsquecidos(LOJA, ["1"])], ["journey_pages", () => hostDaPagina(LOJA, "/")],
+    ["journey_sales", () => esquecidosDaYampi(LOJA)], ["journey_pages", () => hostDaPagina(LOJA, "/")],
   ] as const) {
     respostas = [[400, { code: "57014", message: "linha com 11900000000" }]];
     await assert.rejects(ler, { message: `${tabela}: 57014` });

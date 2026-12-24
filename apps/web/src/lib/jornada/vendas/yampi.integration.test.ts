@@ -203,10 +203,23 @@ test("esquecida continua esquecida quando o pedido e o carrinho dela voltam", { 
   const origem = { metadata: meta({ pagina: "kit-verde" }) };
   await avisar(b, "order.status.updated", pedido(500, "delivered", 60, { value_total: 500, ...origem }));
   await avisar(b, "cart.reminder", { ...CARRINHO, id: 500, token: "cesta-500", created_at: hora(-5), updated_at: hora(90), ...origem });
+  // O mesmo carrinho com o código do link, e um pedido velho da mesma cliente que só chegou agora.
+  await avisar(b, "cart.reminder", { ...CARRINHO, id: 501, token: "cesta-501", created_at: hora(-9), updated_at: hora(95), metadata: meta({ gj: chave(), pagina: "kit-verde" }) });
+  await avisar(b, "order.created", pedido(502, "paid", 10, { value_total: 502, ...origem }));
   assert.equal((await rodada([b], ["yampi"])).erros, 0);
+  assert.equal((await daYampi(b, 502))[0].person_id, null);
   const [v] = await daYampi(b, 500);
   assert.deepEqual([v.id, v.person_id, v.visitor_id, v.status], [antes.id, null, null, "paga"]);
   assert.deepEqual(await certo(db().from("journey_keys").select("kind").eq("tenant_id", b)), []);
+});
+
+test("duas clientes com o mesmo telefone de enfeite continuam duas", { skip: pular() }, async () => {
+  const cliente = (id: number) => ({ customer: { data: { id, email: `cliente${id}@example.com`, phone: { full_number: "11999999999" } } } });
+  await avisar(semBling, "order.paid", pedido(801, "paid", 10, { value_total: 801, ...cliente(1801) }));
+  await avisar(semBling, "order.paid", pedido(802, "paid", 10, { value_total: 802, ...cliente(1802) }));
+  assert.equal((await rodada([semBling], ["yampi"])).erros, 0);
+  const [[x], [y]] = [await daYampi(semBling, 801), await daYampi(semBling, 802)];
+  assert.ok(x.person_id && y.person_id && x.person_id !== y.person_id);
 });
 
 test("situação desconhecida e aviso torto: aparecem em last_error, sem dado de pessoa, e a fila anda", { skip: pular() }, async () => {

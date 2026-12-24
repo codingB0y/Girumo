@@ -5,18 +5,19 @@ import { caminhoLimpo } from "@/lib/jornada/caminho";
 import { novaChave } from "@/lib/jornada/codigo";
 import { classificarEntrada } from "@/lib/jornada/entrada";
 import { situacaoDaYampi } from "@/lib/jornada/situacao";
+import type { ChaveDePessoa } from "@/lib/jornada/tipos";
 import { sha256Hex } from "@/lib/meta/dados-do-cliente";
 import { chaveDoTelefone } from "@/lib/pages/phone";
 import * as avisos from "@/lib/stores/jornada-avisos";
-import type { AvisoGuardado, PontoDoAviso } from "@/lib/stores/jornada-avisos";
+import type { AvisoGuardado, EsquecidosDaYampi, PontoDoAviso } from "@/lib/stores/jornada-avisos";
 import { enderecosDaLoja, lerSite } from "@/lib/stores/jornada-sites";
 import { gravarVenda, type VendaParaGravar } from "@/lib/stores/jornada-vendas";
 import { gravarPacote, identificar, type CorpoDaIngestao } from "@/lib/stores/jornada-visitas";
 import { lerConexaoYampi } from "@/lib/stores/yampi-conexoes";
 import type { StatusYampi } from "@/lib/yampi/tipos";
 
-import { lerAvisoDaYampi, type CarrinhoDaYampi, type LidoDaYampi, type OrigemDoAviso, type PedidoDaYampi } from "./aviso-yampi";
-import { dadoRecusado } from "./bling";
+import { lerAvisoDaYampi, type CarrinhoDaYampi, type Contato, type LidoDaYampi, type OrigemDoAviso, type PedidoDaYampi } from "./aviso-yampi";
+import { dadoRecusado, telefoneDePessoa } from "./bling";
 import type { Tarefa } from "./rodada";
 
 /**
@@ -38,7 +39,7 @@ export type DepsDaYampi = {
   conexao: (tenantId: string) => Promise<{ status: StatusYampi } | null>;
   loja: (tenantId: string) => Promise<{ dominios: string[]; telefones: string[] }>;
   avisosDepois: typeof avisos.avisosDepois;
-  esquecidos: typeof avisos.pedidosEsquecidos;
+  esquecidos: typeof avisos.esquecidosDaYampi;
   visitanteDoLink: typeof avisos.visitanteDoLink;
   hostDaPagina: typeof avisos.hostDaPagina;
   gravarPacote: typeof gravarPacote;
@@ -53,7 +54,7 @@ export const DEPS_DA_YAMPI: DepsDaYampi = {
     return { dominios: (await enderecosDaLoja(site)).dominios, telefones: site.telefonesDaLoja };
   },
   avisosDepois: avisos.avisosDepois,
-  esquecidos: avisos.pedidosEsquecidos,
+  esquecidos: avisos.esquecidosDaYampi,
   visitanteDoLink: avisos.visitanteDoLink,
   hostDaPagina: avisos.hostDaPagina,
   gravarPacote,
@@ -61,7 +62,7 @@ export const DEPS_DA_YAMPI: DepsDaYampi = {
   gravarVenda,
 };
 
-type Loja = { tenantId: string; dominios: string[]; telefones: string[] };
+type Loja = { tenantId: string; dominios: string[]; telefones: ReadonlySet<string> };
 type Endereco = { host: string | null; caminho: string | null };
 type Ligacao = { pessoaId: string | null; visitante: VendaParaGravar["visitante"] };
 
@@ -116,11 +117,24 @@ function pacote(a: LidoDaYampi, visitante: string, visita: string, muda: Pick<Co
   };
 }
 
+function chavesDaPessoa({ telefone, chaves }: Contato, telefonesDaLoja: ReadonlySet<string>): ChaveDePessoa[] {
+  const daLoja = chaveDoTelefone(telefone);
+  // Com o telefone da própria loja é venda de balcão: o id dela na Yampi juntaria todo mundo.
+  if (daLoja && telefonesDaLoja.has(daLoja)) return [];
+  const servem = telefoneDePessoa(telefone, telefonesDaLoja) ? chaves : chaves.filter((c) => c.tipo !== "telefone");
+  return servem.some((c) => c.tipo !== "yampi") ? servem : [];
+}
+
+/** O pedido dela, ou o que ela fez antes de pedir para sumir e só chegou agora. Compra feita depois é outra história. */
+function foiEsquecida(a: LidoDaYampi, e: EsquecidosDaYampi): boolean {
+  const cliente = a.contato.chaves.find((c) => c.tipo === "yampi")?.valor;
+  const em = cliente ? e.clientes.get(cliente) : undefined;
+  return (a.tipo === "pedido" && e.pedidos.has(a.id)) || (em !== undefined && a.em.getTime() <= Date.parse(em));
+}
+
 async function ligar(deps: DepsDaYampi, loja: Loja, a: LidoDaYampi): Promise<Ligacao> {
   const { tenantId } = loja;
-  const telefone = chaveDoTelefone(a.contato.telefone);
-  // Com o telefone da própria loja é venda de balcão: o id dela na Yampi juntaria todo mundo.
-  const chaves = telefone && loja.telefones.includes(telefone) ? [] : a.contato.chaves;
+  const chaves = chavesDaPessoa(a.contato, loja.telefones);
   const pessoa = async (via: "yampi" | "retroativo", visitante: string | null, visita: string | null) =>
     chaves.length === 0 ? null : deps.identificar(tenantId, { visitante, visita, chaves, via, leadId: null, quando: a.em });
 
@@ -156,7 +170,8 @@ async function gravarPedido(deps: DepsDaYampi, loja: Loja, p: PedidoDaYampi, esq
   }
   const { pessoaId, visitante } = esquecido ? { pessoaId: null, visitante: null } : await ligar(deps, loja, p);
   await deps.gravarVenda(loja.tenantId, {
-    fonte, situacao, em: p.em, pagaEm: p.pagoEm, valor: p.valor, telefone: esquecido ? null : p.contato.telefone, pessoaId, visitante,
+    fonte, situacao, em: p.em, pagaEm: p.pagoEm, valor: p.valor, pessoaId, visitante,
+    telefone: !esquecido && telefoneDePessoa(p.contato.telefone, loja.telefones) ? p.contato.telefone : null,
     itens: p.itens.length > 0 ? p.itens : null,
   });
 }
@@ -199,22 +214,28 @@ export function criarTarefaYampi(deps: DepsDaYampi = DEPS_DA_YAMPI): Tarefa {
       while (!c.acabou()) {
         const lidos = await deps.avisosDepois(c.tenantId, ponto, ate, LOTE);
         if (lidos.length === 0) break;
-        loja ??= { tenantId: c.tenantId, ...(await deps.loja(c.tenantId)) };
+        if (!loja) {
+          const { dominios, telefones } = await deps.loja(c.tenantId);
+          loja = { tenantId: c.tenantId, dominios, telefones: new Set(telefones) };
+        }
         const lote = lidos.map((guardado) => ({ guardado, aviso: lerAvisoDaYampi(guardado.evento, guardado.payload) }));
-        const esquecidos = await deps.esquecidos(c.tenantId, lote.flatMap(({ aviso }) => (aviso?.tipo === "pedido" ? [aviso.id] : [])));
+        const esquecidos = await deps.esquecidos(c.tenantId);
         let ultimo: AvisoGuardado | null = null;
         try {
           for (const { guardado, aviso } of lote) {
             if (c.acabou()) break;
             try {
+              const esquecida = aviso !== null && foiEsquecida(aviso, esquecidos);
               if (aviso?.tipo === "pedido") {
-                await gravarPedido(deps, loja, aviso, esquecidos.has(aviso.id));
+                await gravarPedido(deps, loja, aviso, esquecida);
                 if (!situacaoDaYampi(aviso.alias).conhecida) desconhecidas[nomeDoAlias(aviso.alias)] = c.agora.toISOString();
-              } else if (aviso) await ligar(deps, loja, aviso);
+              } else if (aviso && !esquecida) await ligar(deps, loja, aviso);
               if (aviso) feitas += 1;
               else recusados += 1;
             } catch (e) {
               if (!recusado(e)) throw e;
+              // O id do aviso basta para achar o que o banco recusou, e não diz nada de ninguém.
+              console.warn(`[jornada/cron] yampi loja ${c.tenantId}: aviso ${guardado.id} recusado`);
               recusados += 1;
             }
             ultimo = guardado;

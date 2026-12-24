@@ -72,6 +72,11 @@ test("texto de link forjado: e-mail sai da UTM, emoji não é cortado ao meio, c
   assert.equal(o?.x?.gclid, undefined);
 });
 
+test("dado de pessoa digitado no link: sai da UTM, e o clique com ele fica de fora", () => {
+  const o = pedido({ metadata: meta({ utm_source: "ana%40example.com", utm_campaign: "natal 123.456.789-09", gclid: "ana@example.com", fbclid: "ana%40example.com", pagina: "kit" }) }).origem;
+  assert.deepEqual([o?.u?.s, o?.u?.c, o?.x], [":id", "natal :id", {}]);
+});
+
 test("gj só no formato da chave", () => {
   assert.equal(pedido({ metadata: meta({ gj: GJ }) }).gj, GJ);
   for (const torto of [GJ + "x", GJ.toUpperCase(), "1 or 1=1", "", 5, { a: 1 }]) assert.equal(pedido({ metadata: meta({ gj: torto }) }).gj, null);

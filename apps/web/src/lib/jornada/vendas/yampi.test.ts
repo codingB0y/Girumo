@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { getPublicSiteUrl } from "@/lib/brand";
-import type { AvisoGuardado, VisitanteDoLink } from "@/lib/stores/jornada-avisos";
+import type { AvisoGuardado, EsquecidosDaYampi, VisitanteDoLink } from "@/lib/stores/jornada-avisos";
 import type { VendaParaGravar } from "@/lib/stores/jornada-vendas";
 import type { CorpoDaIngestao, Identificacao } from "@/lib/stores/jornada-visitas";
 import { CONSUMIDORES } from "@/lib/yampi/consumidores";
@@ -30,7 +30,7 @@ const carrinho = (n: number, muda: Record<string, unknown> = {}) =>
 const situacao = (alias: string) => ({ status: { data: { alias } } });
 
 function mundo(avisos: AvisoGuardado[], o: {
-  visitante?: VisitanteDoLink | null; telefones?: string[]; esquecidos?: string[]; status?: StatusYampi | null; dominios?: string[];
+  visitante?: VisitanteDoLink | null; telefones?: string[]; esquecidos?: Partial<EsquecidosDaYampi>; status?: StatusYampi | null; dominios?: string[];
   host?: string; prazo?: number; falhaNo?: Record<number, Error>; semVisita?: boolean; loja?: string; estado?: Record<string, unknown>;
 } = {}) {
   const vendas: VendaParaGravar[] = [];
@@ -46,7 +46,7 @@ function mundo(avisos: AvisoGuardado[], o: {
       buscas.push({ depois, ate });
       return avisos.filter((a) => !depois || a.chegouEm > depois.em || (a.chegouEm === depois.em && a.id > depois.id)).slice(0, limite);
     },
-    esquecidos: async () => new Set(o.esquecidos ?? []),
+    esquecidos: async () => ({ pedidos: new Set(), clientes: new Map(), ...o.esquecidos }),
     visitanteDoLink: async (_t, chave) => (chave === GJ ? (o.visitante ?? null) : null),
     hostDaPagina: async () => o.host ?? null,
     gravarPacote: async (_t, corpo) => {
@@ -174,13 +174,36 @@ test("telefone da própria loja não vira pessoa; a venda entra", async () => {
 
 test("esquecida: o pedido dela não recria pessoa nem visita, e o carrinho antigo também não", async () => {
   const origem = { metadata: meta({ pagina: "kit" }) };
-  const m = mundo([pedido(1, origem)], { esquecidos: ["760528335"] });
+  const m = mundo([pedido(1, origem)], { esquecidos: { pedidos: new Set(["760528335"]) } });
   await m.rodar();
   assert.deepEqual([m.pessoas.length, m.pacotes.length], [0, 0]);
   assert.deepEqual([m.vendas[0].telefone, m.vendas[0].pessoaId, m.vendas[0].visitante], [null, null, null]);
   const c = mundo([carrinho(1, origem)], { semVisita: true });
   await c.rodar();
   assert.deepEqual(c.pessoas, []);
+});
+
+test("o que é de antes do esquecimento não traz a cliente de volta; compra nova é de uma pessoa nova", async () => {
+  const origem = { metadata: meta({ gj: GJ, pagina: "kit" }) };
+  const todos = [carrinho(1, origem), pedido(2, origem), aviso(3, "transaction.payment.refused", { ...fixture("aviso-order-created"), ...origem }), carrinho(4)];
+  const depois = mundo(todos, { esquecidos: { clientes: new Map([["446973491", "2026-08-25T00:00:00+00:00"]]) } });
+  assert.equal((await depois.rodar()).feitas, 4);
+  assert.deepEqual([depois.pessoas.length, depois.pacotes.length, depois.vendas.length], [0, 0, 1]);
+  assert.deepEqual([depois.vendas[0].telefone, depois.vendas[0].pessoaId], [null, null]);
+  const antes = mundo([pedido(1)], { esquecidos: { clientes: new Map([["446973491", "2026-08-20T00:00:00+00:00"]]) } });
+  await antes.rodar();
+  assert.equal(antes.pessoas.length, 1);
+});
+
+test("telefone de enfeite não junta ninguém: some da pessoa e da venda; sobra o e-mail, se houver", async () => {
+  const cliente = (muda: object) => ({ customer: { data: { id: 9, phone: { full_number: "11999999999" }, ...muda } } });
+  const com = mundo([pedido(1, cliente({ email: "cliente.teste@example.com" }))]);
+  await com.rodar();
+  assert.deepEqual(com.pessoas[0].chaves.map((k) => k.tipo), ["email", "yampi"]);
+  assert.equal(com.vendas[0].telefone, null);
+  const sem = mundo([pedido(1, cliente({}))]);
+  await sem.rodar();
+  assert.deepEqual([sem.pessoas.length, sem.vendas[0].pessoaId, sem.vendas[0].telefone], [0, null, null]);
 });
 
 test("pagamento recusado: só o contato, nunca uma visita nova", async () => {

@@ -36,7 +36,8 @@ export type RecusaDaYampi = Comum & { tipo: "recusa" };
 export type LidoDaYampi = CarrinhoDaYampi | PedidoDaYampi | RecusaDaYampi;
 
 const CHAVE_RE = /^[0-9a-hjkmnp-tv-z]{26}$/;
-const EMAIL_RE = /[^\s@|:;,<>()]+@[^\s@|:;,<>()]+\.[a-z]{2,}/gi;
+const EMAIL_RE = /[^\s@|:;,<>()]+(?:@|%40)[^\s@|:;,<>()]+\.[a-z]{2,}/gi;
+const CPF_RE = /(?<!\d)\d{3}\.\d{3}\.\d{3}-\d{2}(?!\d)/g;
 const CONTROLE_RE = /[\u0000-\u001f\u007f-\u009f]/g;
 /** Os tetos do pacote da etiqueta (`pacote.ts`). */
 const UTM_MAX = 200;
@@ -89,13 +90,13 @@ function lerContato(r: Registro): Contato {
 /** Só com UTM, `gclid` ou `pagina`: sem um deles não há visita a contar. A UTM do cadastro da cliente é de outra compra. */
 function lerOrigem(r: Registro, meta: ReadonlyMap<string, unknown>): OrigemDoAviso | null {
   // O e-mail sai antes do corte: pela metade, ele passaria.
-  const utm = (nome: string) => texto((texto(meta.get(nome), 1000) ?? texto(r[nome], 1000))?.replace(EMAIL_RE, ":id"), UTM_MAX) ?? undefined;
+  const utm = (nome: string) => texto((texto(meta.get(nome), 1000) ?? texto(r[nome], 1000))?.replace(EMAIL_RE, ":id").replace(CPF_RE, ":id"), UTM_MAX) ?? undefined;
   const u = { s: utm("utm_source"), m: utm("utm_medium"), c: utm("utm_campaign"), t: utm("utm_term"), n: utm("utm_content") };
   const x: NonNullable<EntradaDaVisita["x"]> = {};
   for (const nome of CLIQUES) {
-    // Clique cortado não vale: maior que o teto, fica de fora.
+    // Clique cortado não vale: maior que o teto, fica de fora. Com arroba, é e-mail digitado no lugar dele.
     const clique = texto(meta.get(nome), CLIQUE_MAX + 1);
-    if (clique && clique.length <= CLIQUE_MAX) x[nome] = clique;
+    if (clique && clique.length <= CLIQUE_MAX && !/@|%40/.test(clique)) x[nome] = clique;
   }
   const pagina = texto(meta.get("pagina"), 500);
   if (!pagina && !x.gclid && Object.values(u).every((v) => v === undefined)) return null;

@@ -10,6 +10,9 @@ import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 /** As datas da visita vêm do relógio do navegador, que o coletor aceita até 5 min adiantado. */
 const FOLGA_DO_RELOGIO_MS = 5 * 60_000;
+/** O PostgREST corta em 1.000 linhas sem erro. */
+const PAGINA = 1000;
+const LOTE = 100;
 
 export type AvisoGuardado = {
   id: string;
@@ -43,17 +46,54 @@ export async function avisosDepois(tenantId: string, depois: PontoDoAviso | null
   return ((data ?? []) as Linha[]).map((l) => ({ id: l.id, evento: l.event, payload: l.payload, chegouEm: l.received_at }));
 }
 
-/** Destes pedidos da Yampi, os de quem pediu para ser esquecida. No máximo um lote de avisos por chamada. */
-export async function pedidosEsquecidos(tenantId: string, ids: readonly string[]): Promise<Set<string>> {
-  if (ids.length === 0) return new Set();
-  const { data, error } = await getSupabaseAdmin()
-    .from("journey_sales")
-    .select("yampi_order_id")
-    .eq("tenant_id", tenantId)
-    .in("yampi_order_id", [...new Set(ids)])
-    .not("forgotten_at", "is", null);
-  if (error) throw falha("journey_sales", error);
-  return new Set(((data ?? []) as { yampi_order_id: string }[]).map((l) => l.yampi_order_id));
+/** Quem pediu para ser esquecida, pelo que ainda a apontaria: os pedidos e o id dela na Yampi. */
+export type EsquecidosDaYampi = {
+  pedidos: ReadonlySet<string>;
+  /** Cliente → a hora do último esquecimento. */
+  clientes: ReadonlyMap<string, string>;
+};
+
+/** O id da cliente sai dos avisos guardados: enquanto houver aviso dela para ler (30 dias), há de onde tirar. */
+export async function esquecidosDaYampi(tenantId: string): Promise<EsquecidosDaYampi> {
+  const db = getSupabaseAdmin();
+  const quando = new Map<string, string>();
+  for (let de = 0; ; de += PAGINA) {
+    const { data, error } = await db
+      .from("journey_sales")
+      .select("yampi_order_id, forgotten_at")
+      .eq("tenant_id", tenantId)
+      .not("forgotten_at", "is", null)
+      .not("yampi_order_id", "is", null)
+      .order("id", { ascending: true })
+      .range(de, de + PAGINA - 1);
+    if (error) throw falha("journey_sales", error);
+    const pagina = (data ?? []) as { yampi_order_id: string; forgotten_at: string }[];
+    for (const l of pagina) quando.set(l.yampi_order_id, l.forgotten_at);
+    if (pagina.length < PAGINA) break;
+  }
+  const clientes = new Map<string, string>();
+  const ids = [...quando.keys()];
+  for (let i = 0; i < ids.length; i += LOTE) {
+    for (let de = 0; ; de += PAGINA) {
+      const { data, error } = await db
+        .from("yampi_events")
+        .select("resource_id, cliente:payload->resource->>customer_id")
+        .eq("tenant_id", tenantId)
+        .in("resource_id", ids.slice(i, i + LOTE))
+        .like("event", "order.%")
+        .order("id", { ascending: true })
+        .range(de, de + PAGINA - 1);
+      if (error) throw falha("yampi_events", error);
+      const pagina = (data ?? []) as unknown as { resource_id: string; cliente: string | null }[];
+      for (const { resource_id, cliente } of pagina) {
+        const em = quando.get(resource_id);
+        const antes = cliente ? clientes.get(cliente) : undefined;
+        if (cliente && em && (!antes || Date.parse(em) > Date.parse(antes))) clientes.set(cliente, em);
+      }
+      if (pagina.length < PAGINA) break;
+    }
+  }
+  return { pedidos: new Set(ids), clientes };
 }
 
 /** `null` = a loja não tem esse visitante. */

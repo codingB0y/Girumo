@@ -124,26 +124,3 @@ index 85c337d..b9afb8d 100644
  - `0 7 * * *`: only `journey_clean(90, 400, …)`.
  
  → `200 { ok: true, lojas, feitas: { <tarefa>: number }, limpos: Record<string, number> | null, erros: 0 }`; any task that failed → `500` with the same body and `ok: false` (the others still ran); store list unavailable → `500 { error: "falhou" }`. Counts only, never a store id.
-diff --git a/apps/web/system/NEXT.md b/apps/web/system/NEXT.md
-index 7b9525b..2438a80 100644
---- a/apps/web/system/NEXT.md
-+++ b/apps/web/system/NEXT.md
-@@ -632,3 +632,18 @@ uma `Tarefa` e uma linha em `TAREFAS` (`rodada.ts`), antes de `credito`. Ela rec
- quando `acabou()` diz, chama `avancar(cursor)` só depois de gravar, e devolve `{ feitas, aviso }`; `aviso` vai para `last_error`,
- que a loja lê: texto fixo, sem dado de pessoa. A soma dos `prazoMs` tem de caber em 240 s: quem chega diminui os outros. O V2a não
- liga `detail_pending`: é do V2c.
-+
-+## HANDOFF → Jornada: vendas da Yampi (V2b) — 24/12/2026
-+
-+Tarefa `yampi` do cron: lê `yampi_events` por cursor (`<received_at>|<id>`), fora de `CONSUMIDORES`. Para quem vem depois:
-+
-+- `lerAvisoDaYampi` (`lib/jornada/vendas/aviso-yampi.ts`) é o único leitor do aviso na Jornada: documento, nome, endereço e IP
-+  não saem dele, e o e-mail só em hash. Campo novo entra ali, com o teste que procura dado de pessoa;
-+- com `metadata[gj]` de um visitante da loja: via `yampi` (confirmada). Sem ele, e com UTM, `gclid` ou `pagina`: visita
-+  `retroativo`, uma por compra (carrinho e pedido caem na mesma), via `retroativo`. Sem nada: só o contato;
-+- a visita `retroativo` nasce com `consent = 'sem_resposta'`: quem manda conversão ou público (C2a) olha a resposta da
-+  **pessoa** em todos os visitantes dela, e não só a da visita;
-+- `landing_host` e `landing_path` podem ser nulos nela: a Yampi manda só o nome da página, e o host sai de `journey_pages` ou do
-+  primeiro site autorizado;
-+- pagamento recusado chega sem carrinho nem pedido: vale só como contato;
-+- situação que a tabela não conhece entra como `aberta` e fica 7 dias em `last_error` (X2).
