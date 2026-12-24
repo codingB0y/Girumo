@@ -4,7 +4,7 @@ import { beforeEach, test, type TestContext } from "node:test";
 import { ZernioError } from "@/lib/ig/transport/types";
 
 import { emitirEstadoDaMeta, lerEstadoDaMeta } from "./meta-estado";
-import { conectar, desconectar, estado, mudar, volta, type DepsDasRotas } from "./meta-rotas";
+import { conectar, desconectar, estado, liberarMeta, mudar, volta, type DepsDasRotas } from "./meta-rotas";
 
 const LOJA = "aaaaaaaa-0000-4000-8000-000000000001";
 const OUTRA = "aaaaaaaa-0000-4000-8000-000000000002";
@@ -149,4 +149,16 @@ test("desconectar: apaga na Zernio e depois a linha, mesmo sem liberação; se a
   assert.equal((await desconectar(CTX, fora.deps)).status, 502);
   assert.equal(fora.w.apagadas, 0);
   assert.equal((await desconectar(CTX, mundo().deps)).status, 200);
+});
+
+test("admin tira a liberação: desliga e desconecta (cada conexão custa); ligar não mexe na conexão", async () => {
+  const w = mundo({ conexao: { perfil: "perfil1", status: "ativa" } });
+  const marcas: unknown[] = [];
+  const liga = async (t: string, v: boolean) => void marcas.push([t, v]);
+  assert.deepEqual(await liberarMeta(LOJA, true, w.deps, liga), { enabled: true, desconectou: true });
+  assert.deepEqual(w.w.desconectadas, []);
+  assert.deepEqual(await liberarMeta(LOJA, false, w.deps, liga), { enabled: false, desconectou: true });
+  assert.deepEqual([w.w.desconectadas, w.w.apagadas, marcas], [["perfil1"], 1, [[LOJA, true], [LOJA, false]]]);
+  const fora = mundo({ conexao: { perfil: "p", status: "ativa" }, zernio: new ZernioError(500, "x", "y", null, "z") });
+  assert.deepEqual(await liberarMeta(LOJA, false, fora.deps, liga), { enabled: false, desconectou: false });
 });

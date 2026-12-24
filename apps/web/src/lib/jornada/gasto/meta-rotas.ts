@@ -14,7 +14,7 @@ import { ZernioError } from "@/lib/ig/transport/types";
 import { resposta } from "@/lib/resultados/contexto-do-gasto";
 import { contasDeAnuncio } from "@/lib/stores/jornada-gasto";
 import { apagarConexaoDaMeta, campanhasDaMeta, conexaoDaMeta, mudarContaDaMeta, salvarConexaoDaMeta, trocadosDaMeta } from "@/lib/stores/jornada-gasto-meta";
-import { getJourneyEnabled, getMetaAdsEnabled } from "@/lib/stores/tenant-settings";
+import { getJourneyEnabled, getMetaAdsEnabled, setMetaAdsEnabled } from "@/lib/stores/tenant-settings";
 
 import { IMPOSTO_SUGERIDO, type EstadoDaMetaNaTela, type RetornoDaMeta } from "./meta-contrato";
 import { emitirEstadoDaMeta, lerEstadoDaMeta } from "./meta-estado";
@@ -163,4 +163,17 @@ export async function desconectar(ctx: ContextoDaRota, deps: DepsDasRotas = DEPS
   } catch (e) {
     return falhou("desconectar", tenantId, e);
   }
+}
+
+/** A liberação do admin. Tirar também desconecta: a conexão é cobrada enquanto existir na Zernio. */
+export async function liberarMeta(
+  tenantId: string,
+  enabled: boolean,
+  deps: DepsDasRotas = DEPS,
+  gravar: (tenantId: string, enabled: boolean) => Promise<void> = setMetaAdsEnabled,
+): Promise<{ enabled: boolean; desconectou: boolean }> {
+  await gravar(tenantId, enabled);
+  if (enabled) return { enabled, desconectou: true };
+  const r = await desconectar({ tenantId, autor: null }, deps);
+  return { enabled, desconectou: r.ok };
 }
