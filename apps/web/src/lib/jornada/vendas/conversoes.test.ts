@@ -60,9 +60,11 @@ test("desligou: o aviso sai do sino e o começo é esquecido", async () => {
 test("desligou com algo na fila: ela termina com a última escolha da loja, sem pôr nada novo, e só depois esquece", async () => {
   const m = mundo({ conversoes: null, resta: true });
   const { r, estado } = await m.rodar({ desde: DESDE, ultima: LIGADA });
-  assert.deepEqual([r, estado], [{ feitas: 2, aviso: null }, { ultima: LIGADA }]);
+  assert.deepEqual([r, estado], [{ feitas: 2, aviso: null }, { ultima: LIGADA, desligou: AGORA.toISOString() }]);
   assert.deepEqual(m.chamadas, [["colher", "", AGORA.toISOString()], ["esvaziar", ["meta", "google"], LIGADA], ["espelhar"]]);
-  assert.deepEqual((await mundo({ conversoes: null }).rodar(estado)).estado, {});
+  // Fila vazia: acompanha por 7 dias, e só o que é da fila; depois esquece.
+  assert.deepEqual((await mundo({ conversoes: null }).rodar(estado)).estado, estado);
+  assert.deepEqual((await mundo({ conversoes: null }).rodar({ ...estado, desligou: "2026-12-17T11:00:00.000Z" })).estado, {});
   // Ligada e desligada antes da primeira rodada: não se sabe a escolha, e na dúvida a Yampi já avisou.
   const n = mundo({ conversoes: null, resta: true });
   assert.deepEqual((await n.rodar()).estado, {});

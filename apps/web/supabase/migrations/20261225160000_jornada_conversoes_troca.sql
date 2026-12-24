@@ -2,8 +2,8 @@
 -- docs/superpowers/plans/2026-12-23-jornada-entregas-3-e-4.md). Nenhuma loja troca aqui: a chave é journey_sites.conversions.
 --
 -- 1. conversion_collect: corpo do C2a mais (a) a linha posta pelo emissor do Bling acha a venda dela, (b) o que o emissor antigo já
---    mandou entra como enviado, e (c) a venda da Yampi que tem par no Bling também é colhida para a Meta. Com p_plataformas vazio
---    nada novo entra: só o acerto do que já está lá.
+--    mandou entra como enviado, (c) a venda da Yampi que tem par no Bling também é colhida para a Meta, e (d) as buscas por
+--    chave deixam de comparar todas as linhas com todas as vendas. Com p_plataformas vazio nada novo entra: só o acerto do que já está lá.
 -- 2. conversion_mirror: o que a fila fez aparece onde a loja já olha (cartão do Bling, conversas do chat).
 --
 -- Idempotente. O drift não vê corpo de função nem ACL: conferir com infra/tests/jornada-conversoes-check.sql.
@@ -38,7 +38,7 @@ begin
       from public.journey_sales s
      where o.tenant_id = p_tenant and o.event in ('pedido', 'venda') and o.occurred_at > now() - interval '60 days'
        and s.tenant_id = p_tenant and s.yampi_order_id is not null and s.sold_at > now() - interval '90 days'
-       and o.event_key in ('yampi-' || s.yampi_number, 'yampi-' || s.yampi_order_id)
+       and o.event_key like 'yampi-%' and (s.yampi_number = substr(o.event_key, 7) or s.yampi_order_id = substr(o.event_key, 7))
        and o.sale_id is distinct from s.id
        and not exists (select 1 from public.conversion_outbox x
                         where x.tenant_id = p_tenant and x.platform = o.platform and x.event = o.event and x.sale_id = s.id);
@@ -59,7 +59,7 @@ begin
 
     -- O que o emissor antigo mandou entra como enviado, para a fila nunca mandar de novo.
     if 'meta' = any (p_plataformas) then
-      with ja as (
+      with enviados as (
         select 'venda' as event, 'bling-' || b.bling_order_id as event_key, b.purchase_sent_at as sent_at, coalesce(b.sale_at, s.sold_at) as em, b.total, s.id, s.person_id
           from public.bling_orders b join public.journey_sales s on s.tenant_id = p_tenant and s.bling_order_id = b.bling_order_id
          where b.tenant_id = p_tenant and b.purchase_status = 'enviado' and b.purchase_sent_at > now() - interval '30 days'
@@ -67,15 +67,23 @@ begin
         select 'pedido', 'bling-ic-' || b.bling_order_id, b.ic_sent_at, s.sold_at, b.total, s.id, s.person_id
           from public.bling_orders b join public.journey_sales s on s.tenant_id = p_tenant and s.bling_order_id = b.bling_order_id
          where b.tenant_id = p_tenant and b.ic_status = 'enviado' and b.ic_sent_at > now() - interval '30 days'
+      ), ja as materialized (
+        -- Uma busca pelo índice por linha, de propósito: como junção, com a fila recém-enchida e sem estatística, o banco compara
+        -- todas com todas.
+        select e.*,
+               (select x.id from public.conversion_outbox x where x.tenant_id = p_tenant and x.platform = 'meta' and x.event = e.event and x.event_key = e.event_key) as por_chave,
+               (select x.id from public.conversion_outbox x where x.tenant_id = p_tenant and x.platform = 'meta' and x.event = e.event and x.sale_id = e.id) as por_venda
+          from enviados e
+      ), abertas as materialized (
+        select x.id from public.conversion_outbox x where x.tenant_id = p_tenant and x.platform = 'meta' and x.event in ('pedido', 'venda') and x.sent_at is null
       ), fechadas as (
-        update public.conversion_outbox o set status = 'enviado', reason = null, sent_at = ja.sent_at, next_at = null, claim = null, updated_at = now()
-          from ja where o.tenant_id = p_tenant and o.platform = 'meta' and o.event = ja.event and (o.event_key = ja.event_key or o.sale_id = ja.id) and o.sent_at is null
+        update public.conversion_outbox o set status = 'enviado', reason = null, sent_at = f.sent_at, next_at = null, claim = null, updated_at = now()
+          from (select a.id, max(ja.sent_at) as sent_at from abertas a join (select ja.por_chave as id, ja.sent_at from ja union all select ja.por_venda, ja.sent_at from ja) ja on ja.id = a.id group by a.id) f
+         where o.tenant_id = p_tenant and o.id = f.id and o.sent_at is null
       )
       insert into public.conversion_outbox (tenant_id, event, platform, event_key, person_id, sale_id, occurred_at, value, status, next_at, sent_at)
       select p_tenant, ja.event, 'meta', ja.event_key, ja.person_id, ja.id, least(ja.em, now()), greatest(round(ja.total, 2), 0), 'enviado', null, ja.sent_at
-        from ja
-       where not exists (select 1 from public.conversion_outbox o where o.tenant_id = p_tenant and o.platform = 'meta' and o.event = ja.event
-                          and (o.event_key = ja.event_key or o.sale_id = ja.id))
+        from ja where ja.por_chave is null and ja.por_venda is null
       on conflict do nothing;
     end if;
 
@@ -84,7 +92,7 @@ begin
     delete from public.conversion_outbox o using public.journey_sales s
      where o.tenant_id = p_tenant and o.event in ('pedido', 'venda') and o.sale_id is null and o.sent_at is null and o.claim is null
        and s.tenant_id = p_tenant and s.yampi_order_id is not null and s.sold_at > now() - interval '90 days'
-       and o.event_key in ('yampi-' || s.yampi_number, 'yampi-' || s.yampi_order_id);
+       and o.event_key like 'yampi-%' and (s.yampi_number = substr(o.event_key, 7) or s.yampi_order_id = substr(o.event_key, 7));
     update public.conversion_outbox o
        set reason = 'cancelada', attempts = 0, updated_at = now(), status = case when o.platform = 'google' then 'pendente' else o.status end,
            next_at = case when o.platform = 'google' then now() end
@@ -92,7 +100,7 @@ begin
      where o.tenant_id = p_tenant and o.event = 'venda' and o.sale_id is null and o.status = 'enviado' and o.reason is null
        and o.occurred_at > now() - interval '28 days'
        and s.tenant_id = p_tenant and s.yampi_order_id is not null and s.sold_at > now() - interval '90 days' and s.forgotten_at is null
-       and o.event_key in ('yampi-' || s.yampi_number, 'yampi-' || s.yampi_order_id);
+       and o.event_key like 'yampi-%' and (s.yampi_number = substr(o.event_key, 7) or s.yampi_order_id = substr(o.event_key, 7));
 
     -- Cancelada depois do envio, ou lançada à mão e apagada (fica sem nenhum id). O Google aceita corrigir o valor, e vai zero, uma vez; a Meta não tem como. Mais de 28 dias
     -- depois, o Google pode tomar a correção por uma conversão nova.
@@ -106,6 +114,12 @@ begin
        and o.occurred_at > now() - interval '28 days'
        and s.tenant_id = p_tenant and s.id = o.sale_id and s.forgotten_at is null
        and (s.status = 'cancelada' or num_nonnulls(s.order_id, s.bling_order_id, s.yampi_order_id) = 0);
+    -- O pedido em aberto cancelado antes de sair, que voltou.
+    update public.conversion_outbox o set status = 'pendente', reason = null, attempts = 0, next_at = now(), updated_at = now()
+      from public.journey_sales s
+     where o.tenant_id = p_tenant and o.event = 'pedido' and o.reason = 'cancelada' and o.sent_at is null and o.claim is null
+       and o.occurred_at > now() - interval '7 days'
+       and s.tenant_id = p_tenant and s.id = o.sale_id and s.status <> 'cancelada' and s.forgotten_at is null;
     -- E a que voltou a valer.
     update public.conversion_outbox o
        set reason = null, updated_at = now(),
@@ -185,14 +199,13 @@ begin
        -- para não virar duas; e o envio desligado no cartão do Bling vale para a que tem par.
        and (p.x = 'google' or (s.yampi_order_id is not null and case when s.bling_order_id is null then coalesce(p_sem_bling, false)
              else not exists (select 1 from public.bling_connections k where k.tenant_id = p_tenant and k.status <> 'desconectada' and not k.meta_enabled)
-              and not exists (select 1 from public.bling_orders b where b.tenant_id = p_tenant and b.bling_order_id = s.bling_order_id
-                               and b.purchase_status = 'enviado') end))
-       and not exists (select 1 from public.conversion_outbox o
-                        where o.tenant_id = p_tenant and o.platform = p.x and o.event = 'venda' and o.sale_id = s.id)
+              and (select b.purchase_status from public.bling_orders b where b.tenant_id = p_tenant and b.bling_order_id = s.bling_order_id) is distinct from 'enviado' end))
+       and (select o.id from public.conversion_outbox o
+             where o.tenant_id = p_tenant and o.platform = p.x and o.event = 'venda' and o.sale_id = s.id) is null
        -- O mesmo pedido já saiu com a chave que tinha antes de ganhar ou trocar o par.
-       and not exists (select 1 from public.conversion_outbox o
-                        where o.tenant_id = p_tenant and o.platform = p.x and o.event = 'venda'
-                          and o.event_key in ('bling-' || s.bling_order_id, 'yampi-' || s.yampi_number, 'yampi-' || s.yampi_order_id))
+       and (select min(o.event_key) from public.conversion_outbox o
+             where o.tenant_id = p_tenant and o.platform = p.x and o.event = 'venda'
+               and o.event_key in ('bling-' || s.bling_order_id, 'yampi-' || s.yampi_number, 'yampi-' || s.yampi_order_id)) is null
   )
   select coalesce(jsonb_agg(to_jsonb(c)), '[]'::jsonb) into v_linhas
     from (select x.* from candidatos x order by x.occurred_at, x.event_key, x.platform limit p_limite) c;

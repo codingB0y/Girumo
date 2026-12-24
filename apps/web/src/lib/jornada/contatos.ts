@@ -201,19 +201,20 @@ export function jornadaChatAbriu(c: ChatAberto, deps: DepsDosContatos = DEPS): v
 }
 
 /**
- * O chat terminou qualificado: a visita passa a ser da pessoa. A promessa resolve quando ela foi ligada, ou quando se sabe que
- * não vai ser, e nunca rejeita: o Lead do servidor espera por ela para ler a resposta ao aviso.
+ * O chat terminou qualificado: a visita passa a ser da pessoa. A promessa diz `true` quando ela foi ligada, `false` quando se
+ * sabe que não vai ser, e nunca rejeita: o Lead do servidor espera por ela para ler a resposta ao aviso.
  */
 export function jornadaChatConcluiu(
   c: { tenantId: string; jornada: Jornada; whatsapp: string; email: string | null },
   deps: DepsDosContatos = DEPS,
-): Promise<void> {
-  return new Promise((ligou) => {
+): Promise<boolean> {
+  return new Promise((responder) => {
+    const ligou = () => responder(true);
     agendar("chat-concluiu", c.tenantId, deps, async () => {
       const chaves = chavesDoContato(c.whatsapp, c.email);
       if (chaves.length === 0) return;
       await gravarEIdentificar(c.tenantId, c.jornada, chaves, "chat", "site", deps, ligou);
-    }, ligou);
+    }, () => responder(false));
   });
 }
 

@@ -191,6 +191,7 @@ function dubles(troca: Partial<DepsDoChat> = {}) {
     },
     jornadaChatConcluiu: async (chat) => {
       chamadas.push(["jornadaChatConcluiu", chat]);
+      return true;
     },
     ...troca,
   };

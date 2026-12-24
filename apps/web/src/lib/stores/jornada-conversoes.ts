@@ -117,16 +117,29 @@ export async function restaNaFila(tenantId: string): Promise<boolean> {
 export async function eventosDoPedidoNaFila(tenantId: string, pedidoId: number): Promise<Set<"pedido" | "venda">> {
   const db = getSupabaseAdmin();
   const daMeta = () => db.from(FILA).select("event").eq("tenant_id", tenantId).eq("platform", "meta").in("event", ["pedido", "venda"]);
-  const [porChave, vendas] = await Promise.all([
-    daMeta().in("event_key", [`bling-ic-${pedidoId}`, `bling-${pedidoId}`]),
-    db.from("journey_sales").select("id").eq("tenant_id", tenantId).eq("bling_order_id", pedidoId).limit(1),
-  ]);
+  const [porChave, vendaId] = await Promise.all([daMeta().in("event_key", [`bling-ic-${pedidoId}`, `bling-${pedidoId}`]), vendaDoPedido(tenantId, pedidoId)]);
   if (porChave.error) throw falha(FILA, porChave.error);
-  if (vendas.error) throw falha("journey_sales", vendas.error);
-  const venda = (vendas.data as { id: string }[] | null)?.[0];
-  const porVenda = venda ? await daMeta().eq("sale_id", venda.id) : null;
+  const porVenda = vendaId ? await daMeta().eq("sale_id", vendaId) : null;
   if (porVenda?.error) throw falha(FILA, porVenda.error);
   return new Set([...(porChave.data ?? []), ...(porVenda?.data ?? [])].map((l) => l.event as "pedido" | "venda"));
+}
+
+/** A venda da Jornada deste pedido do Bling; `null` = ela ainda não a gravou. */
+export async function vendaDoPedido(tenantId: string, pedidoId: number): Promise<string | null> {
+  const { data, error } = await getSupabaseAdmin().from("journey_sales").select("id").eq("tenant_id", tenantId).eq("bling_order_id", pedidoId).limit(1);
+  if (error) throw falha("journey_sales", error);
+  return (data as { id: string }[] | null)?.[0]?.id ?? null;
+}
+
+/**
+ * A fila mandou à Meta, há menos de 7 dias, uma compra que só tinha a Yampi? Então o pedido que chega pelo Bling pode ser ela, e
+ * só a fila sabe esperar o par.
+ */
+export async function saiuCompraDaYampi(tenantId: string): Promise<boolean> {
+  const { data, error } = await getSupabaseAdmin().from(FILA).select("id").eq("tenant_id", tenantId).eq("platform", "meta").eq("event", "venda")
+    .like("event_key", "yampi-%").gt("occurred_at", new Date(Date.now() - 7 * 24 * 3_600_000).toISOString()).limit(1);
+  if (error) throw falha(FILA, error);
+  return (data ?? []).length > 0;
 }
 
 /** O que a fila fez, escrito onde a loja já olha: a situação do pedido no cartão do Bling e o carimbo da conversa. */

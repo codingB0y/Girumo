@@ -9,7 +9,7 @@ import { lerCadastro, type CadastroDoSite } from "@/lib/integracoes/cadastro-do-
 import { podeAnuncio } from "@/lib/jornada/aviso";
 import { CHAVE_RE } from "@/lib/jornada/codigo";
 import { conversaoNaHora } from "@/lib/jornada/conversoes/na-hora";
-import { caminhoDaLoja, insistir, mandarPelaFila, obedeceAoAviso, podeMandar, type Caminho } from "@/lib/jornada/conversoes/troca";
+import { caminhoSeguro, insistir, mandarPelaFila, obedeceAoAviso, podeMandar, type Caminho } from "@/lib/jornada/conversoes/troca";
 import { respostaDoAviso } from "@/lib/jornada/servidor";
 import { BOT_UA } from "@/lib/links/bot-ua";
 import { readCookie } from "@/lib/links/deep-link";
@@ -45,7 +45,7 @@ export const DEPS = {
   /** O contato bom (terminou o quiz), na hora. Nunca lança. */
   conversaoNaHora,
   /** Por onde o Lead do servidor sai nesta loja, e se pode. */
-  caminho: (tenantId: string): Promise<Caminho> => caminhoDaLoja(tenantId),
+  caminho: (tenantId: string): Promise<Caminho> => caminhoSeguro(tenantId),
   pode: podeMandar,
   pelaFila: mandarPelaFila,
   /** O caminho antigo: sai quando todas as lojas trocarem para a fila. */
@@ -276,20 +276,21 @@ type LeadDaPagina = {
   /** Um Lead por número e campanha em 24 h: `true` = já teve. */
   repetido: () => Promise<boolean>;
   /** Resolve quando a pessoa foi ligada ao navegador. */
-  identificada: () => Promise<unknown>;
+  identificada: () => Promise<string | null>;
 };
 
 /** O Lead do servidor: pela fila na loja que trocou, direto nas outras. */
 async function leadPeloCaminho(p: PedidoDeCadastro, l: LeadDaPagina, deps: DepsDoCadastro): Promise<void> {
   const quando = new Date();
-  const caminho = await insistir(() => deps.caminho(p.tenantId));
+  const caminho = await deps.caminho(p.tenantId);
   if (!caminho.conversoes) {
     if (!l.liberado || !(await podeIrDireto(p, l, caminho, quando, deps))) return;
     return mandarLead(p, l.meta, l.cadastro, l.campanha, l.eventId, quando, deps);
   }
-  if (!l.liberado && (await l.repetido())) return;
   // A falha vai para o log da outra tarefa.
-  await l.identificada().catch(() => undefined);
+  const pessoaId = await l.identificada().catch(() => null);
+  // A recusa deste navegador só chega à fila pela pessoa: sem ela ligada, um "pode" antigo valeria no lugar.
+  if (!l.liberado && (!pessoaId || (await l.repetido()))) return;
   await deps.pelaFila(
     p.tenantId, caminho.conversoes,
     [{ evento: "contato", plataforma: "meta", chave: l.eventId, em: quando, destino: l.meta.pixel_id, cadastroId: l.cadastroId }],

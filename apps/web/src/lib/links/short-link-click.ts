@@ -108,8 +108,8 @@ async function resolveShortLinkClick(req: Request, slug: string): Promise<Respon
     cid ? portaDoClique(link.tenant_id, cid) : null,
   ]);
   // Só cala o clique que o próprio cadastro abriu: o mesmo link, há pouco. Um `cid` repassado não vale para sempre.
-  const leadJaMandado =
-    doCid?.porta === "pagina" && doCid.linkId === link.id && Date.now() - Date.parse(doCid.criadoEm ?? "") < CID_CALA_MS;
+  const cidRecente = Date.now() - Date.parse(doCid?.criadoEm ?? "") < CID_CALA_MS;
+  const leadJaMandado = cidRecente && doCid?.porta === "pagina" && doCid.linkId === link.id;
   const groups = estados.map(toResolvableGroup);
 
   const entrada = campaign ? readEntrada(campaign.metadata) : ENTRADA_DEFAULTS;
@@ -184,13 +184,16 @@ async function resolveShortLinkClick(req: Request, slug: string): Promise<Respon
     semPermissao(req, link.tenant_id, await (avisando ?? avisoDaLoja(link.tenant_id)), host);
 
   if (capiEnvio(integracoes, human) && !leadJaMandado && !negado) {
+    // O pedido já não é nosso depois da resposta.
+    const doPedido = { headers: new Headers(req.headers), url: req.url };
     // `after()`: roda DEPOIS da resposta sair. O visitante nunca espera a Meta, nem a leitura da permissão dela.
     after(() =>
       leadDoLink({
         tenantId: link.tenant_id,
         slug,
         navegador: visita?.visitante ?? null,
-        cadastroId: doCid ? cid : null,
+        podeNoCookie: (versao) => !semPermissao(doPedido, link.tenant_id, { versao }, host),
+        cadastroId: cidRecente ? cid : null,
         pixelId: integracoes.meta.pixel_id,
         token: integracoes.meta.capi_token,
         payload: buildCapiPayload({

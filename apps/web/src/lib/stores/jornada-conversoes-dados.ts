@@ -59,7 +59,7 @@ async function buscar<T>(tenantId: string, tabela: string, colunas: string, colu
 
 type Venda = {
   id: string; person_id: string | null; phone_key: string | null; status: string; forgotten_at: string | null; bling_order_id: Valor | null;
-  order_id: string | null; yampi_order_id: string | null; yampi_number: string | null; visitor_id: string | null; value: Valor;
+  detail_pending: boolean; order_id: string | null; yampi_order_id: string | null; yampi_number: string | null; visitor_id: string | null; value: Valor;
 };
 type Cadastro = {
   id: string; whatsapp: string; phone_key: string | null; email_hash: string | null; fbclid: string | null; fbc: string | null; fbp: string | null;
@@ -76,7 +76,14 @@ type PedidoDoBling = { bling_order_id: Valor; numero: string | null; bling_conta
 
 export type DadosDaLinha = {
   esquecida: boolean;
-  venda: { cancelada: boolean; daYampi: boolean } | null;
+  venda: {
+    cancelada: boolean;
+    daYampi: boolean;
+    /** Ainda não está paga na Jornada, e não foi cancelada. */
+    aberta: boolean;
+    /** O número da loja no pedido do Bling ainda não foi lido: pode aparecer o par da Yampi. */
+    semDetalhe: boolean;
+  } | null;
   /** Os de hoje e os de todas as visitas dela. Navegador que hoje é de outra pessoa só conta para o "só medir". */
   navegadores: { resposta: Consentimento; versao: number | null }[];
   visitou: boolean;
@@ -118,7 +125,7 @@ export async function lerDadosDaFila(
   tenantId: string, linhas: readonly LinhaDaFila[], telefonesDaLoja: readonly string[], contatosPorLinha?: ReadonlyMap<string, ContatoGuardado>,
 ): Promise<Map<string, DadosDaLinha>> {
   const [vendas, cadastros] = await Promise.all([
-    buscar<Venda>(tenantId, "journey_sales", "id, person_id, phone_key, status, forgotten_at, order_id, bling_order_id, yampi_order_id, yampi_number, visitor_id, value", "id",
+    buscar<Venda>(tenantId, "journey_sales", "id, person_id, phone_key, status, detail_pending, forgotten_at, order_id, bling_order_id, yampi_order_id, yampi_number, visitor_id, value", "id",
       linhas.map((l) => l.vendaId), ["id"]),
     buscar<Cadastro>(tenantId, "site_captures", "id, whatsapp, phone_key, email_hash, fbclid, fbc, fbp, page_url, source, chat_session_id, tracked_link_id, forgotten_at", "id",
       linhas.map((l) => l.cadastroId), ["id"]),
@@ -223,7 +230,8 @@ export async function lerDadosDaFila(
         || (pedido !== null && esquecimentos !== null && pedidoEsquecido({
           id: Number(pedido.bling_order_id), orderId: venda?.order_id ?? null, contatoId: pedido.bling_contact_id === null ? null : Number(pedido.bling_contact_id),
         }, linha.em, esquecimentos)),
-      venda: venda && { cancelada: semIds(venda) || (linha.evento === "venda" ? venda.status !== "paga" : venda.status === "cancelada"), daYampi: venda.yampi_order_id !== null },
+      venda: venda && { cancelada: semIds(venda) || (linha.evento === "venda" ? venda.status !== "paga" : venda.status === "cancelada"), daYampi: venda.yampi_order_id !== null,
+        aberta: venda.status === "aberta" && !semIds(venda), semDetalhe: venda.detail_pending },
       navegadores: [
         ...meus.map((n) => ({ resposta: n.consent, versao: n.consent_version })),
         ...[...outros, ...visitasDela].filter((x) => x.consent === "so_medir").map(() => ({ resposta: "so_medir" as const, versao: null })),

@@ -345,6 +345,28 @@ begin
   perform pg_temp.espera((select lead_capi_at is not null and gads_sent_at is null from public.chat_sessions where id = v_h), 'carimbo da conversa');
 end $$;
 
+-- 8) Volume: 4.000 pedidos em 30 dias, com a fila recém-enchida e sem ANALYZE. O PostgREST corta em 8 s.
+do $$
+declare
+  tb constant uuid := 'c2a00000-0000-4000-8000-00000000000b';
+  v_de timestamptz; v_n integer;
+begin
+  delete from public.conversion_outbox where tenant_id = tb; delete from public.journey_sales where tenant_id = tb; delete from public.bling_orders where tenant_id = tb;
+  insert into public.bling_orders (tenant_id, bling_order_id, kind, total, purchase_status, purchase_sent_at, ic_status, ic_sent_at)
+  select tb, i, 'venda', 100, 'enviado', now() - interval '1 hour', 'enviado', now() - interval '1 hour' from generate_series(10001, 14000) i;
+  insert into public.journey_sales (tenant_id, bling_order_id, yampi_order_id, yampi_number, yampi_status, yampi_at, status, sold_at, value)
+  select tb, i, case when i % 2 = 0 then 'v' || i end, case when i % 2 = 0 then i::text end, case when i % 2 = 0 then 'paga' end, case when i % 2 = 0 then now() end, 'paga', now() - interval '1 day', 100
+    from generate_series(10001, 14000) i;
+  for v_n in 1..3 loop
+    v_de := clock_timestamp();
+    perform pg_temp.colher(tb, false);
+    perform public.conversion_mirror(tb);
+    perform pg_temp.espera(clock_timestamp() - v_de < interval '4 seconds', 'lento, rodada ' || v_n || ': ' || (clock_timestamp() - v_de)::text);
+    raise notice 'rodada %: %', v_n, clock_timestamp() - v_de;
+  end loop;
+  perform pg_temp.espera((select count(*) = 8000 from public.conversion_outbox where tenant_id = tb and platform = 'meta' and status = 'enviado'), 'volume: os enviados');
+end $$;
+
 -- Assinaturas para a baseline (dentro da transação, para aparecer também no dry-run).
 select json_object_agg(kind || '|' || nome, sig order by kind || '|' || nome collate "C") as r
   from public.schema_signature()

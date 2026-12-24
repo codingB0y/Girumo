@@ -1049,3 +1049,36 @@ test("banco fora na leitura da permissão: sem aviso, o Lead sai como hoje; com 
     assert.equal(paraMeta.length, aviso ? 0 : 1);
   }
 });
+
+test("aviso que a rota não leu a tempo: o servidor lê depois, e sem 'pode' no cookie nada sai", async (t) => {
+  const paraMeta = comTags(t);
+  estados = estadosEnchendo();
+  t.mock.method(console, "error", () => {});
+  for (const [nome, cookie, sai] of [["nada", "", 0], ["so-medir", "2.2", 0], ["pode", "1.2", 1]] as const) {
+    const loja = naLoja(t, `loja-link-lenta-${nome}`);
+    comAviso.set(loja, 2);
+    novoTeste();
+    paraMeta.length = 0;
+    lentas.set("GET /rest/v1/tenant_settings", 300);
+    const res = await handleShortLinkClick(cliqueEm("", { cookie: cookie && `_gjc_${marcaDaLoja(loja)}=${cookie}.t0abcd` }), "moda-kids");
+    assert.equal(res.status, 200);
+    lentas = new Map();
+    await rodarDepois();
+    assert.equal(paraMeta.length, sai, nome);
+  }
+});
+
+test("cid antigo não cala ninguém: só o de há pouco diz quem clicou", async (t) => {
+  const paraMeta = comMeta(t, META);
+  estados = estadosEnchendo();
+  for (const [horas, sai] of [[1, 0], [25, 1]] as const) {
+    const loja = naLoja(t, `loja-link-cid-${horas}`);
+    novoTeste();
+    descadastros = ["5511900000001"];
+    paraMeta.length = 0;
+    cadastros = [{ id: CID, source: "site", whatsapp: "+5511900000001", phone_key: "1100000001", created_at: new Date(Date.now() - horas * 3_600_000).toISOString() } as never];
+    await handleShortLinkClick(cliqueComCidEIp(), "moda-kids");
+    await rodarDepois();
+    assert.equal(paraMeta.length, sai, `${loja}: ${horas} h`);
+  }
+});

@@ -98,19 +98,32 @@ export async function eventosDoMeta(e: EntradaMeta): Promise<ResultadoDoMeta> {
   const caminho = await conversoes.caminho(tenantId);
   const naFila = caminho.loja ? await conversoes.naFila(tenantId, e.linha.blingOrderId) : new Set<string>();
   const daqui = livres.filter((p) => !naFila.has(DA_FILA[p.evento]));
-  if (caminho.conversoes) return porNaFila(e, e.estado, caminho.conversoes, barrados, daqui);
+  if (caminho.conversoes) return comNaFila(resultado(e, barrados, null), await porNaFila(e, e.estado, caminho.conversoes.meta_campaign_id, daqui));
+  // A loja desligou a fila há pouco, e ela mandou compra só da Yampi: esta pode ser uma delas, e só a fila sabe esperar o par.
+  const compra = daqui.filter((p) => p.evento === "purchase");
+  if (caminho.loja && compra.length > 0 && (await conversoes.saiuDaYampi(tenantId))) {
+    const posta = await porNaFila(e, e.estado, null, compra);
+    return comNaFila(await direto(e, e.estado, caminho, barrados, daqui.filter((p) => p.evento === "ic"), pendentes[0].quando), posta);
+  }
+  return direto(e, e.estado, caminho, barrados, daqui, pendentes[0].quando);
+}
+
+/** O caminho antigo. */
+async function direto(
+  e: EntradaMeta, estado: PedidoResumo, caminho: Caminho, barrados: readonly Decisao[], daqui: readonly Pendente[], quando: Date,
+): Promise<ResultadoDoMeta> {
 
   const pixel = umaVez(async () => escolherPixel(await e.ctx.campanhas(), e.ctx.conexao.metaCampaignId));
-  const cadastro = umaVez(() => cadastroDoEvento(e, pendentes[0].quando));
-  const permitido = umaVez(() => conversoes.pode(tenantId, caminho, {
-    evento: "venda", plataforma: "meta", em: pendentes[0].quando,
+  const cadastro = umaVez(() => cadastroDoEvento(e, quando));
+  const permitido = umaVez(() => e.ctx.deps.conversoes.pode(e.ctx.tenantId, caminho, {
+    evento: "venda", plataforma: "meta", em: quando,
     bling: { pedidoId: e.linha.blingOrderId, orderId: e.linha.orderId, contato: e.contato },
   }));
   const decisoes: Decisao[] = [...barrados];
   for (const p of daqui) decisoes.push({ ...p, status: await statusDoEvento(e, pixel, cadastro, permitido) });
   const aEnviar = decisoes.filter((d) => d.status === null);
   const escolha = aEnviar.length > 0 ? await pixel() : null;
-  const envio = escolha && escolha.ok ? await enviar(e, e.estado, escolha.pixel, aEnviar, await cadastro()) : null;
+  const envio = escolha && escolha.ok ? await enviar(e, estado, escolha.pixel, aEnviar, await cadastro()) : null;
   return resultado(e, decisoes, envio);
 }
 
@@ -161,21 +174,21 @@ async function statusDoEvento(
  * O pixel é o da loja na fila; sem escolha lá, o do cartão do Bling. Sem nenhum, a linha entra assim mesmo e espera a loja
  * corrigir (`sem_conta`). Permissão e dados são da fila, na hora de enviar.
  */
-async function porNaFila(
-  e: EntradaMeta, estado: PedidoResumo, c: NonNullable<Caminho["conversoes"]>, barrados: readonly Decisao[], eventos: readonly Pendente[],
-): Promise<ResultadoDoMeta> {
+async function porNaFila(e: EntradaMeta, estado: PedidoResumo, daFila: string | null, eventos: readonly Pendente[]): Promise<readonly Evento[]> {
   if (eventos.length > 0) {
-    const escolhida = c.meta_campaign_id ?? e.ctx.conexao.metaCampaignId;
-    const escolha = escolherPixel(await e.ctx.campanhas(), escolhida);
-    const destino = escolha.ok && (!c.meta_campaign_id || escolha.pixel.campaignId === c.meta_campaign_id) ? escolha.pixel.pixelId : null;
+    const escolha = escolherPixel(await e.ctx.campanhas(), daFila ?? e.ctx.conexao.metaCampaignId);
+    const destino = escolha.ok && (!daFila || escolha.pixel.campaignId === daFila) ? escolha.pixel.pixelId : null;
     await e.ctx.deps.conversoes.enfileirar(e.ctx.tenantId, eventos.map((p) => ({
       evento: DA_FILA[p.evento], plataforma: "meta" as const, chave: p.evento === "ic" ? `bling-ic-${e.linha.blingOrderId}` : `bling-${e.linha.blingOrderId}`,
       em: p.quando, valor: estado.total, destino,
     })));
   }
-  const r = resultado(e, barrados, null);
-  const foi = (evento: Evento) => eventos.some((p) => p.evento === evento);
-  const [icStatus, purchaseStatus] = [foi("ic") ? null : r.icStatus, foi("purchase") ? null : r.purchaseStatus];
+  return eventos.map((p) => p.evento);
+}
+
+/** O que entrou na fila fica "Aguardando" até ela responder. */
+function comNaFila(r: ResultadoDoMeta, postos: readonly Evento[]): ResultadoDoMeta {
+  const [icStatus, purchaseStatus] = [postos.includes("ic") ? null : r.icStatus, postos.includes("purchase") ? null : r.purchaseStatus];
   return { ...r, icStatus, purchaseStatus, metaError: icStatus === "erro" || purchaseStatus === "erro" ? r.metaError : null };
 }
 

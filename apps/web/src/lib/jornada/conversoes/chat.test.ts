@@ -20,7 +20,7 @@ const SO_MEDE: Caminho = { conversoes: null, loja: loja() };
 const COM_AVISO: Caminho = { conversoes: null, loja: loja("aviso") };
 const FILA: Caminho = { conversoes: { yampi_ja_avisa: { meta: false, google: false }, meta_campaign_id: null, google: null }, loja: loja() };
 
-function mundo(caminho: Caminho | Error, o: { pode?: boolean | Error; pixel?: boolean } = {}) {
+function mundo(caminho: Caminho | Error, o: { pode?: boolean | Error; pixel?: boolean; soMedir?: boolean; ligou?: boolean } = {}) {
   const passos: string[] = [];
   const linhas: unknown[] = [];
   const deps: DepsDoContatoDoChat = {
@@ -31,13 +31,14 @@ function mundo(caminho: Caminho | Error, o: { pode?: boolean | Error; pixel?: bo
     leadDeAntes: async (l) => { passos.push("antigo"); assert.equal(l, LEAD); return "enviado"; },
     conversaoDeAntes: async (l) => { passos.push("antigo"); assert.equal(l, CONVERSAO); return "enviado"; },
   };
-  const cadastro: CadastroDoChat = { cadastroId: "cad", whatsapp: LEAD.whatsapp, identificada: { then: (ok: () => void) => { passos.push("esperou"); ok(); } } as never };
+  const cadastro: CadastroDoChat = { cadastroId: "cad", whatsapp: LEAD.whatsapp, soMedir: o.soMedir ?? false,
+    identificada: { then: (ok: (v: boolean) => void) => { passos.push("esperou"); ok(o.ligou ?? true); } } as never };
   return { deps, passos, linhas, cadastro };
 }
 
 test("só a loja com conversions vai pela fila; as outras mandam pelo emissor de sempre, com o mesmo pedido", async (t) => {
   t.mock.method(console, "warn", () => {});
-  const casos: [string, Caminho | Error, { pode?: boolean | Error }, string[]][] = [
+  const casos: [string, Caminho | Error, { pode?: boolean | Error; soMedir?: boolean; ligou?: boolean }, string[]][] = [
     ["Jornada desligada", DESLIGADA, {}, ["pode", "antigo"]],
     ["só mede", SO_MEDE, {}, ["pode", "antigo"]],
     ["só mede, permissão não lida", SO_MEDE, { pode: new Error("x") }, ["pode", "pode", "pode", "antigo"]],
@@ -46,6 +47,9 @@ test("só a loja com conversions vai pela fila; as outras mandam pelo emissor de
     ["aviso, sem pode", COM_AVISO, { pode: false }, ["esperou", "pode"]],
     ["aviso, permissão não lida", COM_AVISO, { pode: new Error("x") }, ["esperou", "pode", "pode", "pode"]],
     ["fila", FILA, {}, ["esperou", "fila"]],
+    ["fila, só medir com a pessoa ligada: a fila decide", FILA, { soMedir: true }, ["esperou", "fila"]],
+    ["fila, só medir que não chegou ao banco", FILA, { soMedir: true, ligou: false }, ["esperou"]],
+    ["aviso, só medir que não chegou ao banco", COM_AVISO, { soMedir: true, ligou: false }, ["esperou"]],
     ["sem saber o caminho", new Error("x"), {}, []],
   ];
   await Promise.all(casos.flatMap(([nome, caminho, o, espera]) => [

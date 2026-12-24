@@ -40,7 +40,9 @@ export type DepsDasConversoes = typeof DEPS_DAS_CONVERSOES;
 
 /** `outro`: o código recusado não é o do pixel escolhido, e sim o da campanha de um chat ou link. */
 type Paradas = Partial<Record<Plataforma, { selo: string; ate: string; outro?: true }>>;
-type Estado = { desde?: Partial<Record<Plataforma, string>>; paradas?: Paradas; ultima?: unknown };
+type Estado = { desde?: Partial<Record<Plataforma, string>>; paradas?: Paradas; ultima?: unknown; desligou?: string };
+/** Quanto a loja que desligou ainda é acompanhada: o mesmo prazo de tudo o que está na fila. */
+const ACOMPANHA_MS = 7 * DIA_MS;
 /** O pixel escolhido continua enviando enquanto o do chat é recusado: o aviso só sai se a recusa não se repetir. */
 const OUTRO_CALADO_MS = 15 * 60_000;
 /** O Lead do chat e o do link levam a conta deles, e saem mesmo sem conta escolhida para as vendas. */
@@ -65,9 +67,11 @@ export function criarTarefaConversoes(deps: DepsDasConversoes = DEPS_DAS_CONVERS
         // Desligou: o aviso de código recusado não fica no sino, e religar começa de novo.
         for (const p of Object.keys(estado.paradas ?? {}) as Plataforma[]) await deps.apagarAviso(c.tenantId, p);
         const resta = await deps.resta(c.tenantId);
-        const novo = resta && estado.ultima ? { ultima: estado.ultima } : {};
+        const desligou = estado.desligou ?? c.agora.toISOString();
+        const segue = estado.ultima !== undefined && (resta || c.agora.getTime() - Date.parse(desligou) < ACOMPANHA_MS);
+        const novo = segue ? { ultima: estado.ultima, desligou } : {};
         if (JSON.stringify(novo) !== JSON.stringify(estado)) await c.avancar(c.cursor, novo);
-        if (!resta) return { feitas: 0, aviso: null };
+        if (!resta && !segue) return { feitas: 0, aviso: null };
         // Sem plataforma, nada novo entra: só liga cada linha à venda dela.
         await deps.colher(c.tenantId, { desde: c.agora, plataformas: [], semBling: false, pessoaId: null, limite: COLHEITA });
         const r = await deps.esvaziar(c.tenantId, { conversoes: lerConversoes(estado.ultima) ?? SEM_ESCOLHA, plataformas: TODAS, acabou: c.acabou, desligada: true });
@@ -76,7 +80,7 @@ export function criarTarefaConversoes(deps: DepsDasConversoes = DEPS_DAS_CONVERS
       }
       const plataformas = plataformasDe(conversoes);
       const desde = Object.fromEntries(plataformas.map((p) => [p, estado.desde?.[p] ?? c.agora.toISOString()])) as Record<Plataforma, string>;
-      await c.avancar(c.cursor, { ...estado, desde, ultima: conversoes });
+      await c.avancar(c.cursor, { desde, ultima: conversoes, ...(estado.paradas ? { paradas: estado.paradas } : {}) });
 
       const semBling = await deps.semBling(c.tenantId);
       for (const p of plataformas) {

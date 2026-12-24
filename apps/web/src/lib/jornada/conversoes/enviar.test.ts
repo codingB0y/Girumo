@@ -22,7 +22,7 @@ const linha = (m: Partial<LinhaDaFila> = {}): LinhaDaFila => ({
   em: AGORA, valor: 100, motivo: null, tentativas: 0, enviadaEm: null, posse: "posse", ...m,
 });
 const dados = (m: Partial<DadosDaLinha> = {}): DadosDaLinha => ({
-  esquecida: false, venda: { cancelada: false, daYampi: true }, navegadores: [], telefones: ["1190000001"], emails: [], clique: null,
+  esquecida: false, venda: { cancelada: false, daYampi: true, aberta: false, semDetalhe: false }, navegadores: [], telefones: ["1190000001"], emails: [], clique: null,
   visitou: (m.navegadores ?? []).length > 0, telefonesDeQuemRepete: [],
   meta: { hashes: { ph: [sha256Hex("5511990000001")] }, fbc: null, fbp: null, cadastro: null, venda: { bling: null, numero: "501", valor: 100, origem: "anuncio", faixa: "normal" } }, ...m,
 });
@@ -97,7 +97,7 @@ test("cada motivo de pular", async () => {
     ["sem_permissao", () => dados({ navegadores: [{ resposta: "pode", versao: 1 }] }), {}, { aviso: { modo: "aviso", versao: 2 } }],
     ["sem_permissao", undefined, {}, { aviso: { modo: "aviso", sem_visita: false } }],
     ["velho", undefined, { em: new Date(AGORA.getTime() - 8 * 86_400_000) }, {}],
-    ["cancelada", () => dados({ venda: { cancelada: true, daYampi: true } }), {}, {}],
+    ["cancelada", () => dados({ venda: { cancelada: true, daYampi: true, aberta: false, semDetalhe: false } }), {}, {}],
     ["ja_avisado_pela_yampi", undefined, {}, {}, { ...LIGADA, yampi_ja_avisa: { meta: true, google: true } }],
     ["desligado", undefined, { plataforma: "google" }, {}, { ...LIGADA, google: null }],
     ["sem_conta", undefined, { plataforma: "google" }, {}, { ...LIGADA, google: { account_id: "1234567890", contato_bom: "11", venda: null } }],
@@ -121,6 +121,24 @@ test("o pedido do Bling espera a venda dele chegar na Jornada, sem gastar tentat
   await m.rodar();
   assert.deepEqual(m.de(nova.id), { id: nova.id, status: "pendente", reason: null, attempts: 0, next_at: new Date(AGORA.getTime() + 120_000).toISOString(), last_error: null });
   assert.equal(m.de(velha.id)?.reason, "velho");
+});
+
+test("espera também a venda que a Jornada ainda vê aberta e, se a Yampi já avisa, o número da loja, por até 6 h", async () => {
+  const venda = (m: object) => () => dados({ venda: { cancelada: false, daYampi: false, aberta: false, semDetalhe: false, ...m } });
+  const avisa: Conversoes = { ...LIGADA, yampi_ja_avisa: { meta: true, google: true } };
+  const velha = { em: new Date(AGORA.getTime() - 7 * 3_600_000) };
+  for (const [nome, v, c, l, status] of [
+    ["aberta", { aberta: true, cancelada: true }, LIGADA, {}, "pendente"],
+    ["aberta, no InitiateCheckout", { aberta: true }, LIGADA, { evento: "pedido", chave: "bling-ic-71" }, "enviado"],
+    ["sem detalhe, a Yampi avisa", { semDetalhe: true }, avisa, {}, "pendente"],
+    ["sem detalhe, a Yampi não avisa", { semDetalhe: true }, LIGADA, {}, "enviado"],
+    ["sem detalhe há 7 h", { semDetalhe: true }, avisa, velha, "enviado"],
+  ] as const) {
+    const x = linha({ chave: "bling-71", ...l });
+    const m = mundo({ linhas: [x], dados: venda(v) });
+    await m.rodar(c);
+    assert.equal(m.de(x.id)?.status, status, nome);
+  }
 });
 
 test("a Yampi avisa uma plataforma e não a outra: a venda sai só na outra", async () => {
@@ -183,7 +201,7 @@ test("código recusado: para a plataforma, não gasta tentativa e não prende o 
 
 test("cancelada depois do envio: o Google recebe zero com a mesma chave; sem permissão, nada vai e fica como estava", async () => {
   const l = linha({ plataforma: "google", motivo: "cancelada", enviadaEm: "2026-12-20T12:00:00Z", em: new Date("2026-12-10T12:00:00Z"), chave: "yampi-9" });
-  const cancelada = () => dados({ venda: { cancelada: true, daYampi: true } });
+  const cancelada = () => dados({ venda: { cancelada: true, daYampi: true, aberta: false, semDetalhe: false } });
   const m = mundo({ linhas: [l], dados: cancelada });
   await m.rodar();
   assert.deepEqual(m.google[0].corpo.events.map((e) => [e.transactionId, e.conversionValue]), [["yampi-9", 0]]);
@@ -279,7 +297,7 @@ test("sem resposta do Google e depois cancelada: vai a zero, porque pode ter che
   const fora = mundo({ linhas: [l], deps: { google: async () => ({ ok: false, status: 503, erro: "x" }) } });
   await fora.rodar();
   assert.equal(fora.de(l.id)?.dest_ref, undefined);
-  const cancelada = () => dados({ venda: { cancelada: true, daYampi: true } });
+  const cancelada = () => dados({ venda: { cancelada: true, daYampi: true, aberta: false, semDetalhe: false } });
   const m = mundo({ linhas: [{ ...l, destino: "1234567890/22", tentativas: 1 }], dados: cancelada });
   await m.rodar();
   assert.equal(m.google[0].corpo.events[0].conversionValue, 0);

@@ -26,7 +26,7 @@ import {
   salvarProcessado,
 } from "@/lib/stores/bling-pedidos";
 import { listCampaignGroups } from "@/lib/stores/campaign-groups";
-import { enfileirar, eventosDoPedidoNaFila } from "@/lib/stores/jornada-conversoes";
+import { enfileirar, eventosDoPedidoNaFila, saiuCompraDaYampi } from "@/lib/stores/jornada-conversoes";
 import { chavesEmOptout } from "@/lib/stores/optouts";
 import { ultimoCadastroDaPessoa } from "@/lib/stores/site-captures";
 import { findLeadByPhones, type SaleLead } from "@/lib/stores/vendas";
@@ -94,6 +94,7 @@ export type DepsBling = {
   conversoes: {
     caminho: (tenantId: string) => Promise<Caminho>;
     naFila: typeof eventosDoPedidoNaFila;
+    saiuDaYampi: typeof saiuCompraDaYampi;
     enfileirar: typeof enfileirar;
     pode: (...p: Parameters<typeof podeMandar>) => Promise<boolean>;
   };
@@ -129,7 +130,7 @@ export function depsDeProducao(): DepsBling {
     optouts: { chaves: chavesEmOptout },
     projetar: projetarPedido,
     meta: { enviar: sendCapiEvent },
-    conversoes: { caminho: (tenantId) => caminhoDaLoja(tenantId), naFila: eventosDoPedidoNaFila, enfileirar, pode: podeMandar },
+    conversoes: { caminho: (tenantId) => caminhoDaLoja(tenantId), naFila: eventosDoPedidoNaFila, saiuDaYampi: saiuCompraDaYampi, enfileirar, pode: podeMandar },
     oauth: { renovar: renovarToken, credenciais: () => credenciaisBling() },
     cifra: { chave: () => chaveDeIntegracoes() },
     limiteTokenGlobal: () =>

@@ -145,7 +145,7 @@ async function terminaOChat(loja: Loja, telefone: string, m: { email?: string; g
     tenantId: loja.id, sessaoId: sessao.id, campaignId: loja.campanha, eventId, quando: agora, whatsapp: telefone, email: m.email ?? null, fbc: FBC, fbp: FBP,
     pagina: "https://loja-exemplo.com.br/kit", ...NAVEGADOR, etiqueta: "Quente",
   };
-  const cadastro = { cadastroId: capture_id, whatsapp: telefone, identificada: Promise.resolve() };
+  const cadastro = { cadastroId: capture_id, whatsapp: telefone, identificada: Promise.resolve(true), soMedir: false };
   return {
     sessao: sessao.id, eventId, cadastroId: capture_id,
     meta: () => leadDoChat(lead, cadastro),
@@ -344,6 +344,60 @@ test("a loja conecta o Bling com a fila ligada: a compra que já saiu pela Yampi
   assert.equal(naMeta.filter((e) => e.event_name === "Purchase").length, 3);
 });
 
+test("desligou a fila e só depois conectou o Bling: a compra que saiu pela Yampi não sai de novo pelo caminho antigo", { skip: pula }, async () => {
+  zerar();
+  const loja = await novaLoja({ conversoes: FILA, bling: false });
+  estados.set(`${loja.id} conversoes`, { cursor: null, estado: { desde: { meta: new Date(Date.now() - 24 * HORA).toISOString() } } });
+  const [t1, t2] = [telefoneNovo(), telefoneNovo()];
+  await gravarVenda(loja.id, { fonte: { yampiOrderId: "1", numero: "N1", em: new Date() }, situacao: "paga", em: new Date(), valor: 101, telefone: t1 });
+  await rodar(loja.id, criarTarefaConversoes());
+  await salvarConversoes(loja.id, null);
+  await rodar(loja.id, criarTarefaConversoes());
+  await conectarBling(loja.id);
+  await chegaDoBling(loja.id, 451, { telefone: t1, total: 101 });
+  await chegaDoBling(loja.id, 452, { telefone: t2, total: 102 });
+  await sincronizar(loja.id);
+  await rodada(loja.id);
+  await rodada(loja.id);
+  assert.deepEqual(ids(), ["bling-452", "bling-ic-451", "bling-ic-452", "yampi-N1"]);
+  assert.deepEqual([(await situacao(loja.id, 451)).purchase_status, (await situacao(loja.id, 452)).purchase_status], ["enviado", "enviado"]);
+});
+
+test("a venda que a Jornada ainda vê aberta espera, e sai mesmo se a loja desligar no meio", { skip: pula }, async () => {
+  zerar();
+  const loja = await novaLoja({ conversoes: FILA });
+  const telefone = telefoneNovo();
+  await chegaDoBling(loja.id, 461, { telefone, situacao: 6 });
+  await sincronizar(loja.id);
+  await rodada(loja.id);
+  await chegaDoBling(loja.id, 461, { telefone, situacao: 9 });
+  await sincronizar(loja.id);
+  // A rodada antes de a tarefa do Bling ver a mudança.
+  await rodar(loja.id, criarTarefaConversoes());
+  assert.deepEqual(ids(), ["bling-ic-461"]);
+  await salvarConversoes(loja.id, null);
+  await rodada(loja.id);
+  assert.deepEqual(ids(), ["bling-461", "bling-ic-461"]);
+  assert.equal((await situacao(loja.id, 461)).purchase_status, "enviado");
+});
+
+test("pedido cancelado antes de sair, e reaberto: o InitiateCheckout volta", { skip: pula }, async () => {
+  zerar();
+  const loja = await novaLoja({ conversoes: FILA });
+  const telefone = telefoneNovo();
+  await chegaDoBling(loja.id, 471, { telefone, situacao: 6 });
+  await sincronizar(loja.id);
+  await rodar(loja.id, criarTarefaBling());
+  await chegaDoBling(loja.id, 471, { telefone, situacao: 12 });
+  await sincronizar(loja.id);
+  await rodada(loja.id);
+  assert.deepEqual(ids(), []);
+  await chegaDoBling(loja.id, 471, { telefone, situacao: 9 });
+  await sincronizar(loja.id);
+  await rodada(loja.id);
+  assert.deepEqual(ids(), ["bling-471", "bling-ic-471"]);
+});
+
 test("a Yampi já avisa a Meta: a venda com par não sai, a que é só do Bling sai", { skip: pula }, async () => {
   zerar();
   const loja = await novaLoja({ conversoes: { ...FILA, yampi_ja_avisa: { meta: true, google: false } } });
@@ -352,6 +406,10 @@ test("a Yampi já avisa a Meta: a venda com par não sai, a que é só do Bling 
   await chegaDoBling(loja.id, 411, { telefone: t1, total: 111 });
   await chegaDoBling(loja.id, 412, { telefone: t2, total: 112 });
   await sincronizar(loja.id);
+  await rodada(loja.id);
+  // O número da loja ainda não foi lido: pode aparecer o par.
+  assert.deepEqual(naMeta.filter((e) => e.event_name === "Purchase"), []);
+  await certo(db().from("journey_sales").update({ detail_pending: false }).eq("tenant_id", loja.id));
   await rodada(loja.id);
   assert.deepEqual(naMeta.filter((e) => e.event_name === "Purchase").map((e) => e.event_id), ["bling-412"]);
   assert.equal((await situacao(loja.id, 411)).purchase_status, "desligado");
@@ -404,6 +462,19 @@ test("página pronta: pela fila sai o mesmo Lead, com o mesmo id do pixel da tel
   assert.ok(ph?.includes(sha256Hex(telefone.slice(1))));
   const semHora = (e: Recebido, user_data: CapiEvent["user_data"]) => ({ ...e, event_id: "", event_time: 0, user_data: { ...user_data, fbc: user_data.fbc?.replace(/^fb\.1\.\d+\./, "") } });
   assert.deepEqual(semHora(fila.evento, resto), semHora(antigo.evento, antigo.evento.user_data));
+  // Recusou neste navegador, com um "pode" antigo noutro, e a Jornada não conseguiu gravar: a recusa vale.
+  const comPode = await novaLoja({ conversoes: FILA, aviso: true });
+  await visitar(comPode.id, telefone, "pode");
+  zerar();
+  const slug = `recusa-${comPode.id.slice(0, 8)}`;
+  await certo(db().from("tracked_links").insert({ tenant_id: comPode.id, campaign_group_id: comPode.campanha, slug, target_url: "https://chat.whatsapp.com/CONVITE", metadata: {} }));
+  const tarefas: (() => Promise<unknown>)[] = [];
+  await cadastrar({
+    tenantId: comPode.id, campanha: { id: comPode.campanha, grupoSlug: slug }, naPagina: null, pagina: new URL("https://www.girumo.com.br/s/loja-exemplo/vip"),
+    referrer: null, whatsapp: telefone, eventId: `recusa-${comPode.id}`, cookie: null, gpc: true, ...NAVEGADOR, host: "www.girumo.com.br",
+  }, { ...DEPS_DO_CADASTRO, identificar: async () => { throw new Error("fora"); }, depois: (t) => void tarefas.push(t) });
+  await Promise.all(tarefas.map((t) => t()));
+  assert.deepEqual([naMeta, await filaDe(comPode.id)], [[], []]);
   // Com aviso e sem resposta, nada sai por nenhum dos dois; pela fila, espera o "pode".
   for (const conversoes of [null, FILA]) {
     const { loja, evento, r } = await mandar(conversoes, true);

@@ -20,12 +20,17 @@ Nenhuma loja trocada. Migração `20261225160000_jornada_conversoes_troca.sql`. 
 - **O aviso de cookies vale nos dois caminhos.** Loja com aviso ligado, mesmo sem `conversions`: `podeMandar` antes de cada envio. Loja sem
   aviso e sem `conversions`: só o descadastro e o esquecimento barram, e o "só medir" continua como era.
 - **Trocar no meio do dia.** O evento que já é da fila nunca sai pelo caminho antigo (`eventosDoPedidoNaFila`), nem depois de desligar:
-  a rodada termina o que ficou (`desligada`), com a última escolha da loja (`journey_sources.state.ultima`). O que o emissor antigo mandou
+  a rodada termina o que ficou (`desligada`), com a última escolha da loja, que fica 7 dias em `journey_sources.state.ultima`. O que o emissor antigo mandou
   entra na fila como `enviado`, a cada rodada (`conversion_collect`).
-- **O pedido do Bling entra na fila sem a venda**, e espera a Jornada gravá-la (até a rodada seguinte): só com ela se sabe se é o mesmo
-  pedido que já saiu pela Yampi. Por isso a Purchase sai uns 5 a 10 min depois do que saía; a hora do evento é a da venda, como antes.
+- **O pedido do Bling entra na fila sem a venda**, e espera a Jornada gravá-la como paga (até a rodada seguinte): só com ela se sabe se é
+  o mesmo pedido que já saiu pela Yampi. Se a Yampi já avisa a plataforma, espera também o número da loja, por até 6 h. Loja que desligou
+  a fila há menos de 7 dias, e mandou compra só da Yampi, ainda põe nela a Purchase do Bling. Por isso a Purchase sai uns 5 a 10 min depois do que saía; a hora do evento é a da venda, como antes.
 - **Purchase da Meta colhida pelo banco:** a venda da Yampi em loja sem Bling e, com Bling, a que tem par. Só da Yampi, em loja com Bling,
   espera o pedido chegar lá.
+- **O link** confere o cookie de novo em `after()`, porque a rota tem 150 ms para saber do aviso. `?cid=` só diz quem clicou por 24 h.
+- **Recusa que não chegou ao banco** (a identificação falhou): o Lead do chat e o da página não saem.
+- **Banco fora na leitura do caminho:** três tentativas, e depois o último caminho que a instância leu da loja. Nunca lido: nada sai. No
+  Bling, o pedido volta à fila dele.
 - **`conversion_mirror`** escreve o resultado no pedido do Bling e na conversa do chat:
 
 | Fila | Cartão do Bling |
@@ -52,6 +57,8 @@ Os testes comparam campo a campo (`corpos-de-hoje.json`, `troca.integration.test
 - **Desligar a Jornada (`journey_enabled`) com algo na fila** para a rodada: desligue `conversions` antes e espere a fila esvaziar.
 - **Aviso trocado de texto:** "pode" ao texto antigo não vale em nenhum emissor, nem no `podeIrAoMeta` das duas portas de cadastro.
 - **Tirar o caminho antigo**, quando todas as lojas trocarem: os quatro primeiros da tabela, `eventosDoPedidoNaFila` e `eraDoEmissorAntigo`.
+- **`conversion_collect` busca por subconsulta, e não por junção**, de propósito: com 4.000 pedidos e a fila sem estatística, a junção levava
+  15 s, e o PostgREST corta em 8. O bloco 8 de `jornada-conversoes-check.sql` mede.
 - `decidir.test.ts` reprova arquivo novo que fale com a Meta ou o Google sem perguntar.
 - **C5:** `sem_permissao` tem palavra própria só na fila; o cartão do Bling junta com `sem_dados`.
 

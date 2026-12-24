@@ -19,7 +19,7 @@ export const conversoes = z.strictObject({
 });
 export type Conversoes = z.infer<typeof conversoes>;
 
-/** O que está no banco e não tem a forma vale como desligado: na dúvida, nada sai. */
+/** O que está no banco e não tem a forma vale como desligado: a fila não anda, e os emissores de antes seguem. */
 export function lerConversoes(bruto: unknown): Conversoes | null {
   const lido = conversoes.safeParse(bruto);
   return lido.success ? lido.data : null;

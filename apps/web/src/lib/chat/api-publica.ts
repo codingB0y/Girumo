@@ -719,8 +719,8 @@ export async function concluir(req: Request, deps: DepsDoChat = DEPS): Promise<R
     // Só o primeiro concluir: o corpo de um repetido é revalidado, mas não é o que foi gravado.
     const identificada = gravado.novo && jornada
       ? Promise.resolve(deps.jornadaChatConcluiu({ tenantId: s.tenantId, jornada, whatsapp: f.whatsapp, email: f.email }))
-      : Promise.resolve();
-    const cadastro: CadastroDoChat = { cadastroId: gravado.captureId, whatsapp: f.whatsapp, identificada };
+      : Promise.resolve(false);
+    const cadastro: CadastroDoChat = { cadastroId: gravado.captureId, whatsapp: f.whatsapp, identificada, soMedir: jornada?.c === 2 };
 
     // Lead no Meta: só no primeiro concluir (quem diz é a RPC) e só depois da resposta. IP e user-agent
     // são os deste pedido, usados na hora e nunca gravados.

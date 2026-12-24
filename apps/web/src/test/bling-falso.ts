@@ -231,7 +231,7 @@ function depsFalsas(e: Estado): DepsBling {
     },
     avisarReconectar: (t) => avisarReconectar(t, avisoFalso(e)),
     // Sem a Jornada; `processar-troca.test.ts` a liga.
-    conversoes: { caminho: async () => ({ conversoes: null, loja: null }), naFila: async () => new Set(), enfileirar: async () => [], pode: async () => true },
+    conversoes: { caminho: async () => ({ conversoes: null, loja: null }), naFila: async () => new Set(), saiuDaYampi: async () => false, enfileirar: async () => [], pode: async () => true },
     // Sem a Jornada; `sincronizar-detalhe.test.ts` põe a de verdade.
     detalhes: async () => {},
   };

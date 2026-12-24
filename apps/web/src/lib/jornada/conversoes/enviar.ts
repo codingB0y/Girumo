@@ -179,7 +179,7 @@ function criarVez(tenantId: string, c: Conversoes, desligada: boolean, deps: Dep
     for (const linha of linhas) {
       const d = dados.get(linha.id);
       if (!d) continue;
-      if (esperaAVenda(linha, d, agora)) {
+      if (esperaAVenda(linha, d, c, agora)) {
         resultados.push(devolvida(linha, agora, null, ESPERA_DA_VENDA_MS));
         continue;
       }
@@ -219,12 +219,18 @@ const ehCorrecao = (linha: LinhaDaFila, d: DadosDaLinha): boolean =>
   linha.enviadaEm !== null || (linha.plataforma === "google" && linha.evento === "venda" && linha.destino !== null && d.venda?.cancelada === true);
 
 /**
- * O pedido do Bling entra na fila antes de a Jornada gravar a venda dele. Sem ela não se sabe se é o mesmo pedido que já saiu
- * pela Yampi: espera a rodada seguinte, sem gastar tentativa.
+ * O pedido do Bling entra na fila antes de a Jornada gravar a venda dele, ou de saber que ela foi paga. Sem isso não se sabe se
+ * é o mesmo pedido que já saiu pela Yampi: espera a rodada seguinte, sem gastar tentativa. Se a Yampi já avisa a plataforma,
+ * espera também o número da loja, que pode mostrar o par.
  */
 const ESPERA_DA_VENDA_MS = 2 * MINUTO_MS;
-const esperaAVenda = (linha: LinhaDaFila, d: DadosDaLinha, agora: Date): boolean =>
-  !d.venda && !d.esquecida && linha.chave.startsWith("bling-") && linha.enviadaEm === null && agora.getTime() - linha.em.getTime() <= VELHO_MS;
+const ESPERA_DO_PAR_MS = 6 * 60 * MINUTO_MS;
+function esperaAVenda(linha: LinhaDaFila, d: DadosDaLinha, c: Conversoes, agora: Date): boolean {
+  if (d.esquecida || linha.enviadaEm !== null || !linha.chave.startsWith("bling-")) return false;
+  const idade = agora.getTime() - linha.em.getTime();
+  if (!d.venda || (linha.evento === "venda" && d.venda.aberta)) return idade <= VELHO_MS;
+  return c.yampi_ja_avisa[linha.plataforma] && !d.venda.daYampi && d.venda.semDetalhe && !d.venda.cancelada && idade <= ESPERA_DO_PAR_MS;
+}
 
 function decisaoDe(linha: LinhaDaFila, d: DadosDaLinha, c: Conversoes, desligada: boolean, aviso: AvisoDaLoja, optouts: ReadonlySet<string>) {
   const permissao = permissaoDe(d, aviso, optouts);

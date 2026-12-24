@@ -6,7 +6,7 @@ import { enviarLeadDoChat, type LeadDoChat, type ResultadoDoLead } from "@/lib/c
 import { getCampaignGroupById } from "@/lib/stores/campaign-groups";
 
 import { destinoDoGoogle, lerDestinoDoGoogle } from "./config";
-import { caminhoDaLoja, insistir, mandarPelaFila, motivoSemDado, obedeceAoAviso, podeMandar, type Caminho } from "./troca";
+import { caminhoSeguro, insistir, mandarPelaFila, motivoSemDado, obedeceAoAviso, podeMandar, type Caminho } from "./troca";
 
 /**
  * O Lead (Meta) e a conversão (Google) do chat do site: pela fila na loja que trocou, pelo emissor de sempre nas outras. Roda
@@ -14,7 +14,7 @@ import { caminhoDaLoja, insistir, mandarPelaFila, motivoSemDado, obedeceAoAviso,
  */
 
 const DEPS = {
-  caminho: (tenantId: string): Promise<Caminho> => caminhoDaLoja(tenantId),
+  caminho: (tenantId: string): Promise<Caminho> => caminhoSeguro(tenantId),
   pode: podeMandar,
   pelaFila: mandarPelaFila,
   campanha: async (tenantId: string, id: string) => {
@@ -30,25 +30,29 @@ export type CadastroDoChat = {
   /** `null` = apagado antes da resposta. */
   cadastroId: string | null;
   whatsapp: string;
-  /** Resolve quando a Jornada ligou o navegador à pessoa: é nele que está a resposta ao aviso. Nunca rejeita. */
-  identificada: Promise<unknown>;
+  /** Resolve quando a Jornada ligou o navegador à pessoa: é nele que está a resposta ao aviso. `false` = não ligou. Nunca rejeita. */
+  identificada: Promise<boolean>;
+  /** O navegador disse "só medir" neste pedido. */
+  soMedir: boolean;
 };
 
 /** O que segura a espera: a tarefa da Jornada que nunca volta não prende o Lead. */
 const ESPERA_MS = 10_000;
-function ate(promessa: Promise<unknown>): Promise<unknown> {
+function ate(promessa: Promise<boolean>): Promise<boolean> {
   let relogio: ReturnType<typeof setTimeout> | undefined;
-  const teto = new Promise((ok) => {
-    relogio = setTimeout(ok, ESPERA_MS);
+  const teto = new Promise<boolean>((ok) => {
+    relogio = setTimeout(() => ok(false), ESPERA_MS);
   });
   return Promise.race([promessa, teto]).finally(() => clearTimeout(relogio));
 }
 
 /** `null` = não pode sair. */
 async function caminhoDoContato(plataforma: "meta" | "google", l: { tenantId: string; quando: Date }, c: CadastroDoChat, deps: DepsDoContatoDoChat): Promise<Caminho | null> {
-  const caminho = await insistir(() => deps.caminho(l.tenantId));
+  const caminho = await deps.caminho(l.tenantId);
   const obedece = obedeceAoAviso(caminho);
-  if (obedece) await ate(c.identificada);
+  const ligada = obedece && (await ate(c.identificada));
+  // A recusa deste navegador só chega à regra pela pessoa: sem ela ligada, um "pode" antigo valeria no lugar.
+  if (obedece && c.soMedir && !ligada) return null;
   if (caminho.conversoes) return caminho;
   try {
     const quem = { evento: "contato" as const, plataforma, em: l.quando, telefone: c.whatsapp, cadastroId: c.cadastroId };
