@@ -125,6 +125,19 @@ function soDaOrigem(origem) {
 
 const avisoDosBloqueados = () => (bloqueados.size ? `\nBloqueados (fora da origem da original): ${[...bloqueados].join(", ")}` : "");
 
+/**
+ * O que a página manda ao fechar (`sendBeacon`, `fetch` com `keepalive`) escapa do `route` do navegador. Na original o
+ * envio é desligado dentro dela: rodado contra um servidor local, nenhum POST chega.
+ */
+function semEnvio() {
+  navigator.sendBeacon = () => true;
+  const buscar = window.fetch;
+  window.fetch = (alvo, opcoes) => {
+    const pedido = new Request(alvo, opcoes);
+    return ["GET", "HEAD"].includes(pedido.method) ? buscar(pedido) : Promise.reject(new TypeError("envio desligado"));
+  };
+}
+
 async function fotografar(navegador, endereco, largura, rotas, passos = {}) {
   const contexto = await navegador.newContext({
     viewport: { width: largura, height: 800 }, deviceScaleFactor: 1, reducedMotion: "reduce", bypassCSP: true,
@@ -134,6 +147,7 @@ async function fotografar(navegador, endereco, largura, rotas, passos = {}) {
   });
   const pagina = await contexto.newPage();
   await pagina.route("**/*", rotas);
+  if (!endereco.startsWith(ORIGEM)) await pagina.addInitScript(semEnvio);
   if (passos.sessao) {
     await pagina.addInitScript((s) => Object.entries(s).forEach(([k, v]) => sessionStorage.setItem(k, v)), passos.sessao);
   }
