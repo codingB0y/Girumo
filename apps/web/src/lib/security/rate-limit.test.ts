@@ -39,13 +39,15 @@ test("sem Upstash configurado usa o balde em memória", async () => {
   assert.equal(await checkRateLimitWith(null, id, 1, WINDOW), true);
 });
 
-test("janela expirada zera o balde em memória", async () => {
+test("janela expirada zera o balde em memória", async (t) => {
+  // Relógio parado: com o de verdade, uma máquina carregada passa da janela entre duas chamadas.
+  t.mock.timers.enable({ apis: ["Date"], now: 0 });
   const id = "janela";
-  assert.equal(await checkRateLimitWith(null, id, 1, 1), false);
-  assert.equal(await checkRateLimitWith(null, id, 1, 1), true);
-  await new Promise((r) => setTimeout(r, 5));
-  // Passada a janela de 1ms, o balde recomeça do zero.
-  assert.equal(await checkRateLimitWith(null, id, 1, 1), false);
+  assert.equal(await checkRateLimitWith(null, id, 1, WINDOW), false);
+  t.mock.timers.tick(WINDOW);
+  assert.equal(await checkRateLimitWith(null, id, 1, WINDOW), true, "no último instante a janela ainda vale");
+  t.mock.timers.tick(1);
+  assert.equal(await checkRateLimitWith(null, id, 1, WINDOW), false, "passada a janela, o balde recomeça do zero");
 });
 
 test("teto degradado: Upstash fora do ar cai no balde em memória com o teto próprio, nem bloqueia tudo nem libera o normal", async (t) => {

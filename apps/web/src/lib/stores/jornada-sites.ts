@@ -228,7 +228,7 @@ async function sitesDoChat(tenantId: string): Promise<string[]> {
 }
 
 /** O de links e o do site, este com o par `www.`: é nele que a etiqueta mede. */
-async function dominiosProprios(tenantId: string): Promise<string[]> {
+export async function dominiosProprios(tenantId: string): Promise<string[]> {
   const dominios = await Promise.all([getCustomDomain(tenantId, "links"), getCustomDomain(tenantId, "site")]).catch(() => {
     throw falha("custom_domains", {});
   });

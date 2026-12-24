@@ -12,10 +12,10 @@ import type { FunilPronto } from "./tipos";
  */
 
 /**
- * Quem lê o formulário é a etiqueta, num PR à parte (J4b). Enquanto ele não estiver no ar, a tela não mostra o
- * interruptor e a API não deixa ligar.
+ * Quem lê o formulário é a etiqueta (`/j/f.js`), só na página que a loja ligou aqui. Em `false`, a tela esconde o
+ * interruptor e a API não deixa ligar outra; as já ligadas continuam.
  */
-export const ETIQUETA_LE_FORMULARIO: boolean = false;
+export const ETIQUETA_LE_FORMULARIO: boolean = true;
 
 export const MAX_DOMINIOS = 20;
 export const MAX_CHECKOUT = 5;
@@ -176,6 +176,8 @@ export type PaginaAchada = {
   fonte: "auto" | "manual" | "modelo";
   ignorada: boolean;
   formulario: "nenhum" | "achado" | "ligado" | "desligado";
+  /** Servida pela Girumo: já grava o próprio cadastro, e a leitura do formulário não liga. */
+  daGirumo: boolean;
   vistaEm: string;
 };
 

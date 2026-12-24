@@ -22,7 +22,7 @@ let aberto: (() => void) | undefined;
   const host = el("div", "display:block");
   const barra = el(
     "div",
-    "position:fixed;top:0;left:0;right:0;z-index:2147483647;max-height:60vh;overflow:auto;box-sizing:border-box;padding:12px;background:#fff;color:#111;border-bottom:1px solid #111;font-size:14px;line-height:1.4;text-align:left",
+    "position:fixed;top:0;left:0;right:0;z-index:2147483647;max-height:60vh;overflow:auto;box-sizing:border-box;padding:12px;background:#fff;color:#111;border-bottom:1px solid #111;font-family:system-ui,-apple-system,sans-serif;font-size:14px;line-height:1.4;text-align:left",
   );
   barra.setAttribute("role", "region");
   barra.setAttribute("aria-label", "Aviso de cookies");

@@ -1,7 +1,8 @@
 import "server-only";
 
+import { isFirstPartyHost } from "@/lib/custom-domains/host";
 import { PAGINAS_POR_VEZ, type CorpoDaPagina, type PaginaAchada } from "@/lib/jornada/ajustes";
-import { esquecerJornada } from "@/lib/stores/jornada-sites";
+import { dominiosProprios, esquecerJornada } from "@/lib/stores/jornada-sites";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 /**
@@ -35,6 +36,15 @@ function termo(q: string): string {
   return encodeURI(semEsquema).replace(/%25([0-9a-f]{2})/gi, "%$1").toLowerCase().replace(/[^a-z0-9._~/-]/g, "_");
 }
 
+/**
+ * Quais endereços a Girumo serve: o host dela e os domínios próprios ativos da loja. A página de lá já grava o próprio
+ * cadastro, e a etiqueta não lê o formulário dela.
+ */
+export async function servidosPelaGirumo(tenantId: string): Promise<(host: string) => boolean> {
+  const proprios = await dominiosProprios(tenantId);
+  return (host) => isFirstPartyHost(host) || proprios.includes(host);
+}
+
 export async function listarPaginas(
   tenantId: string,
   o: { q: string; ignoradas: boolean; de: number },
@@ -46,17 +56,21 @@ export async function listarPaginas(
     .eq("ignored", o.ignoradas);
   const t = termo(o.q);
   if (t) consulta = consulta.or(`path.ilike.*${t}*,host.ilike.*${t}*`);
-  const { data, error, count } = await consulta
-    .order("last_seen_at", { ascending: false })
-    .order("host")
-    .order("path")
-    .range(o.de, o.de + PAGINAS_POR_VEZ - 1);
+  const [{ data, error, count }, daGirumo] = await Promise.all([
+    consulta
+      .order("last_seen_at", { ascending: false })
+      .order("host")
+      .order("path")
+      .range(o.de, o.de + PAGINAS_POR_VEZ - 1),
+    servidosPelaGirumo(tenantId),
+  ]);
   if (error) {
     if (error.code === FORA_DA_FAIXA) return { paginas: [], total: 0 };
     throw falha(error);
   }
   const paginas = ((data ?? []) as Linha[]).map((l) => ({
-    host: l.host, caminho: l.path, funil: l.funnel, fonte: l.source, ignorada: l.ignored, formulario: l.form, vistaEm: l.last_seen_at,
+    host: l.host, caminho: l.path, funil: l.funnel, fonte: l.source, ignorada: l.ignored, formulario: l.form,
+    daGirumo: daGirumo(l.host), vistaEm: l.last_seen_at,
   }));
   return { paginas, total: count ?? paginas.length };
 }

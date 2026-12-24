@@ -3,6 +3,7 @@ import { randomBytes, randomInt } from "node:crypto";
 import { expect, request as novoRequest, test } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
+import { ehBancoDeTeste } from "./banco-de-teste";
 import { BASE_URL, ESTADO_LOGADO } from "./caminhos";
 import { TEM_CREDENCIAIS } from "./sessao-helpers";
 
@@ -19,7 +20,7 @@ import { TEM_CREDENCIAIS } from "./sessao-helpers";
 
 const URL_SUPABASE = process.env.E2E_SUPABASE_URL ?? process.env.SUPABASE_URL ?? "";
 const CHAVE_SERVICE_ROLE = process.env.E2E_SUPABASE_SERVICE_ROLE_KEY ?? process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
-const TEM_BANCO = Boolean(URL_SUPABASE && CHAVE_SERVICE_ROLE);
+const TEM_BANCO = Boolean(URL_SUPABASE && CHAVE_SERVICE_ROLE) && ehBancoDeTeste(URL_SUPABASE);
 /** Só o que este spec cria começa assim: a limpeza não toca em mais nada. */
 const PREFIXO = "e2e-anuncios-";
 const UMA_HORA_MS = 3_600_000;
@@ -50,7 +51,7 @@ async function lojaDeQa(): Promise<string> {
 test.describe("aba Anúncios: cadastro gravado no banco chega ao funil", () => {
   test.skip(
     !TEM_CREDENCIAIS || !TEM_BANCO,
-    "Precisa do usuário de QA (E2E_EMAIL/E2E_PASSWORD) e da service role de dev (SUPABASE_URL/SUPABASE_SERVICE_ROLE_KEY).",
+    "Precisa do usuário de QA (E2E_EMAIL/E2E_PASSWORD) e da service role do banco de teste, dev ou local (SUPABASE_URL/SUPABASE_SERVICE_ROLE_KEY).",
   );
 
   const sufixo = randomBytes(6).toString("hex");
