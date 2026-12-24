@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { conteudoSeguro, esquemaDoModelo, pendencias } from "./campos";
+import { conteudoSeguro, esquemaDoModelo, pendencias, skusDoModelo } from "./campos";
 import { modeloDeTeste as M } from "./teste/modelo-de-teste";
-import type { Conteudo } from "./tipos";
+import type { Conteudo, Modelo } from "./tipos";
 
 const CAMPANHA = "0b9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d";
 const PRONTO: Conteudo = {
@@ -137,4 +137,21 @@ test("parte escondida não trava; conteúdo que não passa no esquema trava", ()
   // "chamada" não pode ser escondida: pedir não adianta.
   assert.equal(pendencias(M, { ...PRONTO, titulo: "" }, TUDO, ["chamada"])[0]?.motivo, "falta");
   assert.equal(pendencias(M, { ...PRONTO, titulo: "x".repeat(81) }, TUDO)[0]?.motivo, "invalido");
+});
+
+test("os SKUs do modelo: todo campo de produtos, inclusive dentro de lista, sem repetir e na ordem", () => {
+  const produtos = (id: string) => ({ id, nome: id, tipo: "produtos", min: 0, max: 4 }) as const;
+  const m: Modelo = {
+    ...M,
+    partes: [
+      { id: "a", nome: "A", campos: [{ id: "topo", nome: "T", tipo: "texto", max: 10 }, produtos("destaques")] },
+      {
+        id: "b", nome: "B",
+        campos: [{ id: "resultados", nome: "R", tipo: "lista", min: 0, max: 3, item: [produtos("pecas")] }],
+      },
+    ],
+  };
+  const c: Conteudo = { topo: "x", destaques: ["b", "a"], resultados: [{ pecas: ["a", "c"] }, {}, { pecas: ["d", "b"] }] };
+  assert.deepEqual(skusDoModelo(m, c), ["b", "a", "c", "d"]);
+  assert.deepEqual(skusDoModelo(m, {}), []);
 });
