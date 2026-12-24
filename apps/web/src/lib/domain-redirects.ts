@@ -98,7 +98,14 @@ export function chatDomainRedirects(): HostRedirect[] {
   return soNoWww("/chat", ":path+");
 }
 
-function soNoWww(prefixo: "/bio" | "/rastreio" | "/chat", resto: ":path*" | ":path+" = ":path*"): HostRedirect[] {
+/**
+ * Páginas-modelo da loja (Jornada, M2): só no www, pelo mesmo motivo do link da bio. `:path+` porque `/s` puro não é página.
+ */
+export function siteDomainRedirects(): HostRedirect[] {
+  return soNoWww("/s", ":path+");
+}
+
+function soNoWww(prefixo: "/bio" | "/rastreio" | "/chat" | "/s", resto: ":path*" | ":path+" = ":path*"): HostRedirect[] {
   return [APP_HOST, APEX_HOST].map((host) => ({
     source: `${prefixo}/${resto}`,
     has: [{ type: "host" as const, value: host }],

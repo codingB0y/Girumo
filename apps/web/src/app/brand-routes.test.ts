@@ -129,6 +129,7 @@ test("mantém as páginas de terceiros fora do rastreio", () => {
   assert.ok(paths.includes("/bio/"), "o link da bio (página do lojista) precisa sair do rastreio");
   assert.ok(paths.includes("/rastreio/"), "a página de pedido da compradora precisa sair do índice");
   assert.ok(paths.includes("/chat/"), "o chat do site (documento do iframe e arquivos do widget) precisa sair do rastreio");
+  assert.ok(paths.includes("/s/"), "as páginas das lojas em girumo.com.br/s/ são sempre noindex");
   assert.ok(paths.includes("/painel"), "a área logada continua fora");
   assert.ok(paths.includes("/api"), "as rotas internas continuam fora");
 });
