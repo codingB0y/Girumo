@@ -7,8 +7,8 @@ export const ATRIBUTOS_DO_PRODUTO = ["data-girumo-produto", "data-sku"];
 
 /** Um só valor diferente na lista; mais de um é vitrine, e a página não é de produto nenhum. */
 function unico(valores: (string | null)[]): string {
-  const achados = valores.filter((v, i) => v && valores.indexOf(v) === i);
-  return achados.length === 1 ? (achados[0] as string) : "";
+  const achados = valores.filter((v) => v);
+  return achados.every((v) => v === achados[0]) ? achados[0] || "" : "";
 }
 
 export function produtoDaPagina(doc: Document): string {

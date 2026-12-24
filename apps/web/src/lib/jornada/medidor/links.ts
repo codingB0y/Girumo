@@ -78,6 +78,8 @@ export function lerLink(bruto: string, c: ContextoDoLink): LinkLido | null {
   const { href, hostname } = u;
   const semEsquema = href.replace(/^https?:\/\/(www\.)?/, "");
   const caminho = decodificado(u.pathname) || "";
+  // A chave do visitante só entra em endereço HTTPS.
+  const segura = u.protocol === "https:";
   let tipo: Tipo = "clique";
   let novo: string | null = null;
   let daLoja = false;
@@ -86,14 +88,14 @@ export function lerLink(bruto: string, c: ContextoDoLink): LinkLido | null {
     tipo = "whatsapp";
     novo = comCodigoNoTexto(href, c.visitante);
   } else if (ZAP_SEM_TEXTO_RE.test(semEsquema)) tipo = "whatsapp";
-  else if (TOKENS_RE.test(caminho) || (c.checkout.indexOf(hostname) >= 0 && /^\/r\/./.test(caminho))) {
+  else if (segura && (TOKENS_RE.test(caminho) || (c.checkout.indexOf(hostname) >= 0 && /^\/r\/./.test(caminho)))) {
     tipo = "checkout";
     if (c.visitante) novo = comParametro(href, GJ, `metadata[gj]=${c.visitante}`);
   } else if (hostname) {
     daLoja = hostname === c.aqui || c.dominios.indexOf(hostname) >= 0;
     const atual = achar(href, "gv");
-    // Só com HTTPS. `gv` que não é nosso é da loja: fica como está.
-    if (daLoja && hostname !== c.aqui && u.protocol === "https:" && c.gv && (!atual || GV_RE.test(atual[2]))) {
+    // `gv` que não é nosso é da loja: fica como está.
+    if (daLoja && hostname !== c.aqui && segura && c.gv && (!atual || GV_RE.test(atual[2]))) {
       novo = comParametro(href, "gv", `gv=${c.gv}`);
     }
   }
@@ -122,7 +124,7 @@ export function textoLimpo(v: string, max: number): string {
 /** O texto do botão, sem e-mail, telefone nem documento que a página tenha escrito nele. */
 export function rotuloLimpo(texto: string): string {
   return textoLimpo(
-    texto.slice(0, 1000).replace(/\S+@\S+/g, " ").replace(/[+(]?\d(?:[\s().-]*\d){7,}/g, " "),
+    texto.slice(0, 1000).replace(/\S+@\S+/g, " ").replace(/[+(]?\d(?:[\s()./\u2010-\u2015-]*\d){7,}/g, " "),
     ROTULO_MAX,
   );
 }

@@ -166,3 +166,9 @@ test("gv torto", () => {
   for (const gv of tortos) assert.equal(lerGv(gv, "loja", agora), null, gv);
   assert.equal(lerGv(`${VISITANTE}.${VISITA}.${minuto}.`, "", agora), null, "sem loja");
 });
+
+test("comCodigo não trava com mensagem gigante cheia de pontos", () => {
+  const inicio = Date.now();
+  comCodigo(`(${"a·".repeat(50_000)}b c)`, "7K3F2");
+  assert.ok(Date.now() - inicio < 1000);
+});

@@ -48,7 +48,8 @@ const ENVIO_MS = 5000;
 /** Página que gera evento sem parar não enche a memória. */
 const FILA_MAX = 200;
 const PRODUTO_MAX = 80;
-const VALOR_MAX = 9_999_999_999.99;
+/** Bem abaixo do teto do coletor, que recusaria o pacote inteiro. */
+const VALOR_MAX = 1e9;
 /** O site que desenha no navegador põe o produto na página depois. */
 const DESENHO_MS = 1000;
 
@@ -57,8 +58,8 @@ type Configuracao = { ligado: true; loja: string; dominios: string[]; checkout: 
 
 /** Liga o medidor. `aoLigar` corre quando a visita já existe. */
 export function medir(w: JanelaDaGirumo, base: string, chave: string, aoLigar?: () => void): void {
-  // Duas linhas na mesma página (`w.js` e `t.js`): mede uma vez só.
-  if (w.Girumo && "visita" in w.Girumo) return;
+  // Duas linhas na mesma página (`w.js` e `t.js`): mede uma vez só. Se o nome já é da loja, fica com ela.
+  if (w.Girumo) return;
   const { document: doc, location: lugar, navigator: nav } = w;
   const inicio = lugar.href;
   const referrer = doc.referrer;
@@ -142,7 +143,8 @@ export function medir(w: JanelaDaGirumo, base: string, chave: string, aoLigar?: 
     if (!eventos.length) return;
     fila = [];
     respostaNova = false;
-    const dita = (resposta || lerResposta(armario) || "0").split(".");
+    // A guardada vence a desta página: outra aba pode ter respondido depois.
+    const dita = (lerResposta(armario) || resposta || "0").split(".");
     const soMedir = (nav as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl === true;
     const corpos = montarPacotes(
       {
@@ -173,7 +175,8 @@ export function medir(w: JanelaDaGirumo, base: string, chave: string, aoLigar?: 
   }
 
   function verProduto(): void {
-    const p = produtoDaPagina(doc);
+    // Só com a loja ligada e a página inteira: metade de uma vitrine passaria por página de um produto só.
+    const p = loja && doc.readyState !== "loading" && produtoDaPagina(doc);
     if (!p || p === produtoVisto) return;
     produtoVisto = p;
     registrar("produto", { produto: p });
@@ -183,13 +186,9 @@ export function medir(w: JanelaDaGirumo, base: string, chave: string, aoLigar?: 
   function verPagina(): void {
     const aqui = caminhoLimpo(lugar.href);
     if (!aqui || aqui.host + aqui.caminho === pagina) return;
-    const primeira = !pagina;
     pagina = aqui.host + aqui.caminho;
     registrar("pagina");
     w.setTimeout(seguro(verProduto), DESENHO_MS);
-    if (!primeira) return;
-    if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", seguro(verProduto));
-    else verProduto();
   }
 
   function vigiarEndereco(): void {
@@ -228,18 +227,23 @@ export function medir(w: JanelaDaGirumo, base: string, chave: string, aoLigar?: 
       href: veio ? veio.href : inicio,
       referrer,
       superficie,
-      recarga: /^(reload|back)/.test(navegacao || ""),
+      // "reload" ou "back_forward"; os outros são "navigate" e "prerender".
+      recarga: /^[rb]/.test(navegacao || ""),
       hosts: c.dominios.concat(c.checkout),
       gv: veio && lerGv(veio.gv, c.loja, new Date()),
       g: lerChave(armario) || nova(),
       agora: Date.now(),
       nova,
     });
+    // Visitante trocado pelo `gv`: o "pode" guardado aqui era de outro, e o deste pode ter sido "só medir".
+    if (visita.g !== lerChave(armario) && (lerResposta(armario) || "")[0] === "1") gravarResposta(armario, "");
     gravarChave(armario, visita.g);
     gravarVisita(armario, visita);
     loja = c;
     responder();
     vigiarEndereco();
+    verProduto();
+    doc.addEventListener("DOMContentLoaded", seguro(verProduto));
     agendar();
     if (aoLigar) aoLigar();
   }
@@ -247,7 +251,7 @@ export function medir(w: JanelaDaGirumo, base: string, chave: string, aoLigar?: 
   w.Girumo = {
     visita: () => (loja ? `${visita.g}.${visita.chave}` : ""),
     consentimento: seguro((v: "pode" | "so_medir") => {
-      if (desligado || (v !== "pode" && v !== "so_medir")) return;
+      if (v !== "pode" && v !== "so_medir") return;
       resposta = v === "pode" ? "1" : "2";
       responder();
     }),

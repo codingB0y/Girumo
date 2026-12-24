@@ -113,7 +113,7 @@ export function chegar(p: NaChegada): Guardada {
   const direta = novaDireta(g, "", p.href, p.superficie, agora);
   const toque = agora - ((lerBruto(armario) || direta).t || 0);
   const chegada = {
-    referrer: p.referrer || null,
+    referrer: p.referrer,
     marca: marcaDaCampanha(cheia),
     cliqueDeAnuncio: !!cheia.x,
     gv: !!gv,

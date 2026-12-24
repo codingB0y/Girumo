@@ -80,6 +80,10 @@ test("Yampi: ganha metadata[gj] e mantém token, quantidade e o que já havia", 
     lerLink("https://seguro.exemplo.com/r/ABC123DEF4?metadata%5Bgj%5D=velha&a=1#x", C)?.href,
     `https://seguro.exemplo.com/r/ABC123DEF4?metadata[gj]=${G}&a=1#x`,
   );
+  // A chave só sai por HTTPS.
+  for (const de of ["http://pagar.loja-exemplo.com.br/r/x", "http://qualquer.exemplo.com/r/ABC123DEF4", "ftp://x.exemplo.com/r/ABC123DEF4"]) {
+    assert.equal(lerLink(de, C)?.href, null, de);
+  }
   // Slug só de números não é token.
   assert.equal(lerLink("https://www.girumo.com.br/r/2026122400", C)?.tipo, "clique");
 });
@@ -131,6 +135,8 @@ test("textos: espaços juntos, sem controle, sem meio emoji e sem dado da pessoa
   assert.equal(textoLimpo("\u0000\u0085", 60), "");
   assert.equal(rotuloLimpo("Olá, ana@exemplo.com"), "Olá,");
   assert.equal(rotuloLimpo("Ligue (11) 90000-0000 já"), "Ligue já");
+  assert.equal(rotuloLimpo("Contato 11 / 90000 / 0000"), "Contato");
+  assert.equal(rotuloLimpo("+55 11 9–0000–0000"), "");
   assert.equal(rotuloLimpo("CPF 123.456.789-09"), "CPF");
   assert.equal(rotuloLimpo("Kit com 10 por R$ 1.299,90"), "Kit com 10 por R$ 1.299,90");
   assert.ok(rotuloLimpo("palavra ".repeat(30)).length <= 60);

@@ -19,8 +19,8 @@ const DE_COMPRA = ["whatsapp", "sacola", "frete", "checkout"];
 
 /** O tipo que o nome diz; nome que não é tipo vira `clique` com o nome no rótulo. */
 export function peloNome(nome: string, rotulo?: string): { t: Parameters<Registrar>[0]; l?: string } {
-  const t = TIPOS_DE_EVENTO.filter((x) => x === nome)[0];
-  return t ? { t, l: rotulo } : { t: "clique", l: nome };
+  const t = nome as (typeof TIPOS_DE_EVENTO)[number];
+  return TIPOS_DE_EVENTO.indexOf(t) >= 0 ? { t, l: rotulo } : { t: "clique", l: nome };
 }
 
 function alvoDe(e: Event): Element | null {

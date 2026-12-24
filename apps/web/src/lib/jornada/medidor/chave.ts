@@ -64,7 +64,7 @@ export function abrirArmario(w: JanelaDoArmario, sufixo: string, dominio: string
 
 /** A chave do visitante. O cookie primeiro: é o que os outros endereços da loja e o servidor leem. */
 export function lerChave(a: Armario): string | null {
-  return [a.lerCookie(""), a.ler("g")].filter((v) => v && CHAVE_RE.test(v))[0] || null;
+  return [a.lerCookie(""), a.ler("g")].filter((v) => CHAVE_RE.test(v || ""))[0] || null;
 }
 
 export function gravarChave(a: Armario, chave: string): void {

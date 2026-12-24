@@ -13,7 +13,7 @@ export function ouvirVideos(ouvir: Ouvir, registrar: Registrar): void {
     ouvir(tipo, (e) => {
       const v = e.target as HTMLVideoElement;
       // Vídeo de fundo toca sozinho e sem som para todo mundo: contar seria chamar toda visita de interessada.
-      if (v && v.tagName === "VIDEO" && !(v.autoplay && v.muted)) fn(v);
+      if (v.tagName === "VIDEO" && !(v.autoplay && v.muted)) fn(v);
     });
   ouvirVideo("timeupdate", (v) => {
     if (v.currentTime >= 3) marcar(v, "3s");

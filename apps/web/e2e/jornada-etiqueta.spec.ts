@@ -535,6 +535,58 @@ test("GPC ligado manda `só medir`, e a resposta do aviso vai no pacote", async 
   expect(c.pacotes[2].c).toBe(2);
 });
 
+test("quem disse `só medir` não volta a `pode`: nem pela outra aba, nem no outro domínio da loja", async ({ page, context }) => {
+  c.config = { ...CONFIG, dominios: [...CONFIG.dominios, "catalogo-exemplo.com.br"], aviso: { versao: 4, texto: "Aviso", link: null } };
+  const outro = "https://catalogo-exemplo.com.br/";
+  c.por(`${LOJA}/`, `<button id="b">Ver</button><a id="ir" href="${outro}">Catálogo</a>`);
+  c.por(outro, "<h1>Catálogo</h1>");
+  const dizer = (p: Page, v: string) =>
+    p.evaluate((r) => (window as unknown as { Girumo: { consentimento(v: string): void } }).Girumo.consentimento(r), v);
+  await page.goto(outro);
+  await ligada(page);
+  await dizer(page, "pode");
+  await soltar(page);
+
+  await page.goto(`${LOJA}/`);
+  await ligada(page);
+  await dizer(page, "pode");
+  const aba = await context.newPage();
+  await aba.goto(`${LOJA}/`);
+  await ligada(aba);
+  await dizer(aba, "so_medir");
+  await page.locator("#b").click();
+  await soltar(page);
+  await expect.poll(() => c.pacotes.filter((p) => p.e.some((e) => e.t === "clique")).map((p) => p.c)).toEqual([2]);
+
+  await page.locator("#ir").click();
+  await page.waitForURL(`${outro}**`);
+  await ligada(page);
+  const g = (await visita(page)).split(".")[0];
+  await soltar(page);
+  await expect.poll(() => c.pacotes.filter((p) => p.g === g && p.e.some((e) => e.h === "catalogo-exemplo.com.br")).map((p) => p.c)).toEqual([0]);
+});
+
+test("loja desligada: nem varre a página atrás de produto, nem toca num `window.Girumo` que é dela", async ({ page }) => {
+  c.config = { ligado: false };
+  await page.addInitScript(() => {
+    const w = window as unknown as { __varridas: number };
+    w.__varridas = 0;
+    const original = Document.prototype.querySelectorAll;
+    Document.prototype.querySelectorAll = function (this: Document, s: string) {
+      if (/sku|produto|ld\+json/.test(s)) w.__varridas++;
+      return original.call(this, s);
+    } as typeof original;
+  });
+  c.por(`${LOJA}/`, `<div data-sku="A">A</div>`);
+  c.por(`${LOJA}/dela`, "<script>window.Girumo = { menu: 1 }</script>");
+  await page.goto(`${LOJA}/`);
+  await page.waitForTimeout(1300);
+  expect(await page.evaluate(() => (window as unknown as { __varridas: number }).__varridas)).toBe(0);
+  await page.goto(`${LOJA}/dela`);
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => JSON.stringify((window as unknown as { Girumo: unknown }).Girumo))).toBe('{"menu":1}');
+});
+
 test("o `_fbp` que o pixel cria depois vai com a entrada, lido na hora de mandar", async ({ page }) => {
   c.por(`${LOJA}/`, `<button id="b">Ver</button>`);
   await page.goto(`${LOJA}/?${ANUNCIO}`);

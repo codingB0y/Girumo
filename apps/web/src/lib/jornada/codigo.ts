@@ -103,7 +103,7 @@ function partes(texto: string, codigo: string): { corpo: string; fim: string } {
   if (texto.endsWith(")")) {
     const abre = texto.lastIndexOf("(");
     const dentro = texto.slice(abre + 1, -1).trim();
-    const etiqueta = abre >= 0 && /^[^\s()]+(?:\s*\u00b7\s*[^\s()]+)?$/.test(dentro) ? etiquetaCom(dentro, codigo) : null;
+    const etiqueta = abre >= 0 && /^[^\s()\u00b7]+(?:\s*\u00b7\s*[^\s()]+)?$/.test(dentro) ? etiquetaCom(dentro, codigo) : null;
     if (etiqueta) {
       const antes = texto.slice(0, abre);
       const corpo = antes.trimEnd();
