@@ -1,0 +1,161 @@
+import { expect, test, type Page } from "@playwright/test";
+
+import { montarContexto } from "../src/lib/modelos/contexto";
+import { lerMarca } from "../src/lib/modelos/marca";
+import { modeloQuiz } from "../src/lib/modelos/quiz";
+import { renderPagina } from "../src/lib/modelos/render";
+import type { ItemDeLista, ProdutoNaPagina } from "../src/lib/modelos/tipos";
+import { buildCsp } from "../src/lib/security/csp";
+
+/**
+ * O quiz no navegador sem banco e sem servidor (Jornada, M16b): o Playwright serve a página com a CSP dela. Título por
+ * perfil, pergunta pulada na ida e na volta e a escada do meio. Nada sai para a internet. Dado todo inventado.
+ */
+
+const URL_DO_QUIZ = "https://www.girumo.com.br/s/loja-a/quiz";
+const NONCE = "bm9uY2UtZG8tdGVzdGUtMTIz";
+
+test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 360, height: 780 } });
+
+const PERGUNTAS = modeloQuiz.exemplo.perguntas as ItemDeLista[];
+const [PADRAO, DO_PERFIL] = [PERGUNTAS[1].pergunta as string, PERGUNTAS[1].pergunta_outra as string];
+
+const produto = (sku: string, nome: string, preco: number): ProdutoNaPagina => ({
+  sku, produto: sku, nome, slug: `p-${sku}`, preco, precoPromocional: null, temEstoque: true, fotos: [], categoria: null,
+  vitrine: { resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null },
+});
+const PRODUTOS = [produto("101", "Kit Exemplo 1", 200), produto("102", "Kit Exemplo 2", 400), produto("103", "Kit Exemplo 3", 800)];
+
+function html(): string {
+  const conteudo = {
+    ...modeloQuiz.exemplo,
+    indicados: (modeloQuiz.exemplo.indicados as ItemDeLista[]).map((i, n) => ({ ...i, produto: [PRODUTOS[n].sku] })),
+  };
+  const contexto = montarContexto({
+    modelo: modeloQuiz, modo: "publica", conteudo, marca: lerMarca({ nome: "Loja Exemplo", whatsapp: "11900000000" }),
+    lugar: { uso: "girumo", loja: "loja-a" }, escondidas: [], produtos: PRODUTOS,
+  });
+  return renderPagina(
+    { modelo: modeloQuiz, contexto, busca: { titulo: "Quiz", descricao: "", imagem: null, indexar: false, canonica: null }, medidor: null, rastreio: { pixel: null, ga4: null } },
+    { modo: "publica", nonce: NONCE },
+  );
+}
+
+async function abrir(page: Page): Promise<string[]> {
+  const erros: string[] = [];
+  page.on("pageerror", (e) => erros.push(e.message));
+  page.on("console", (m) => m.type() === "error" && !/Failed to load resource/.test(m.text()) && erros.push(m.text()));
+  await page.addInitScript(() => {
+    const w = window as unknown as { Girumo: unknown };
+    w.Girumo = {
+      evento: (nome: string, dados?: { rotulo?: string }) => {
+        const antes = JSON.parse(sessionStorage.getItem("e2e_eventos") ?? "[]") as string[];
+        sessionStorage.setItem("e2e_eventos", JSON.stringify([...antes, `${nome}:${dados?.rotulo ?? ""}`]));
+      },
+    };
+  });
+  const corpo = html();
+  await page.route("**/*", (rota) =>
+    rota.request().url().startsWith(URL_DO_QUIZ)
+      ? rota.fulfill({ body: corpo, contentType: "text/html; charset=utf-8", headers: { "content-security-policy": buildCsp("site", NONCE, false) } })
+      : rota.fulfill({ status: 404, body: "" }));
+  await page.goto(URL_DO_QUIZ);
+  return erros;
+}
+
+const tela = (page: Page, id: string) => page.locator(`[data-passo="${id}"]`);
+const responder = (page: Page, q: number, i: number) => tela(page, `p${q}`).locator(`.op[data-i="${i}"]`).click();
+const seguir = (page: Page, q: number) => tela(page, `m${q}`).getByRole("button", { name: "Continuar" }).click();
+const eventos = (page: Page) => page.evaluate(() => JSON.parse(sessionStorage.getItem("e2e_eventos") ?? "[]") as string[]);
+const barra = async (page: Page) => Number(await page.getByRole("progressbar").getAttribute("aria-valuenow"));
+
+/** Até a pergunta 7, com o perfil `perfil` e a idade `idade`. */
+async function ateOMedo(page: Page, perfil: number, idade: number, medo: number): Promise<void> {
+  await responder(page, 1, perfil);
+  await responder(page, 2, 0);
+  await responder(page, 3, idade);
+  await responder(page, 4, 0);
+  await seguir(page, 4);
+  await responder(page, 5, 0);
+  await responder(page, 6, 1);
+  await responder(page, 7, medo);
+}
+
+test("quem está começando lê as perguntas do perfil; os outros, o padrão", async ({ page }) => {
+  const erros = await abrir(page);
+  await responder(page, 1, 0);
+  await expect(page.getByRole("heading", { name: DO_PERFIL })).toBeVisible();
+  await expect(page.getByRole("heading", { name: PADRAO })).toBeHidden();
+  await page.locator(".voltar").click();
+  await responder(page, 1, 1);
+  await expect(page.getByRole("heading", { name: PADRAO })).toBeVisible();
+  await expect(page.getByRole("heading", { name: DO_PERFIL })).toBeHidden();
+  expect(erros).toEqual([]);
+});
+
+test("pergunta pulada: some na ida, na volta, na conta e no resultado; a barra não anda para trás", async ({ page }) => {
+  const erros = await abrir(page);
+  const barras: number[] = [];
+  // Idade da 1ª resposta: a regra do exemplo pula o orçamento (pergunta 8).
+  await ateOMedo(page, 1, 0, 2);
+  barras.push(await barra(page));
+  await seguir(page, 7);
+  await expect(tela(page, "p9")).toBeVisible();
+  await expect(page.locator(".passo-n")).toHaveText("8 de 8");
+  barras.push(await barra(page));
+  await page.locator(".voltar").click();
+  await expect(tela(page, "m7")).toBeVisible();
+  await seguir(page, 7);
+  await page.goBack();
+  await expect(tela(page, "m7")).toBeVisible();
+  await page.goForward();
+  await expect(tela(page, "p9")).toBeVisible();
+  await responder(page, 9, 0);
+  barras.push(await barra(page));
+  expect(barras).toEqual([...barras].sort((a, b) => a - b));
+
+  const lidos = await eventos(page);
+  expect(lidos.filter((e) => e.includes("pergunta:8"))).toEqual([]);
+  expect(lidos.filter((e) => e.includes("pulou:"))).toEqual(["clique:pulou:8"]);
+
+  await page.locator("#wpp").fill("11900000000");
+  await page.locator("#btn-zap").click();
+  await expect(tela(page, "analise").locator('[data-check][data-cita="8"]')).toBeHidden();
+  await expect(tela(page, "fim")).toBeVisible();
+  await expect(tela(page, "fim").locator('li[data-cita="8"]')).toBeHidden();
+  expect(await eventos(page)).toContain("form:");
+  expect(erros).toEqual([]);
+});
+
+test("trocar a idade traz a pergunta de volta, e quem a respondeu antes perde o efeito ao pular", async ({ page }) => {
+  await abrir(page);
+  await ateOMedo(page, 1, 1, 2);
+  await seguir(page, 7);
+  await expect(tela(page, "p8")).toBeVisible();
+  await expect(page.locator(".passo-n")).toHaveText("8 de 9");
+  await responder(page, 8, 3);
+  await page.evaluate(() => history.go(-8));
+  await expect(tela(page, "p3")).toBeVisible();
+  await responder(page, 3, 3);
+  await responder(page, 4, 0);
+  await seguir(page, 4);
+  await responder(page, 5, 0);
+  await responder(page, 6, 1);
+  await responder(page, 7, 2);
+  await seguir(page, 7);
+  await expect(tela(page, "p9")).toBeVisible();
+  await responder(page, 9, 0);
+  await expect(tela(page, "zap")).toBeVisible();
+  await expect(page.locator(".passo-n")).toHaveText("");
+  expect((await eventos(page)).filter((e) => e.includes("pulou:"))).toEqual([]);
+});
+
+test("a escada aparece no medo do dinheiro, com os três produtos e o preço da tabela, em 360 px", async ({ page }) => {
+  await abrir(page);
+  await ateOMedo(page, 0, 1, 3);
+  const degraus = tela(page, "m7").locator(".escada li");
+  await expect(degraus).toHaveCount(3);
+  await expect(degraus.nth(0)).toContainText("Kit Exemplo 1");
+  await expect(degraus.nth(0)).toContainText("R$ 10,00");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+});

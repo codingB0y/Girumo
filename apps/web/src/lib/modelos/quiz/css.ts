@@ -72,6 +72,13 @@ button.link{min-height:44px;padding-block:10px}
 .meio .pergunta{margin-top:18px}
 .meio .lead{font-size:16px}
 .seguir{margin-top:22px}
+.escada{list-style:none;padding:0;margin:4px 0 0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;align-items:end}
+.escada li{background:#fff;border:2px solid var(--noite);border-radius:14px;padding:10px 8px;box-shadow:4px 4px 0 var(--m-azul);text-align:center}
+.escada li:nth-child(2){padding-top:24px;background:var(--noite);color:#fff;box-shadow:4px 4px 0 var(--laranja)}
+.escada li:nth-child(3){padding-top:38px;background:var(--mostarda-claro);box-shadow:4px 4px 0 var(--m-mostarda)}
+.escada small{display:block;font-size:11px;font-weight:700;line-height:1.2;overflow-wrap:anywhere}
+.escada b{display:block;font-size:26px;font-weight:900;letter-spacing:-.04em;line-height:1.1;margin-top:4px}
+.escada span{display:block;font-size:12.5px;font-weight:800;margin-top:4px}
 .captura input[type=tel]{width:100%;font:600 20px/1.2 var(--f);color:var(--tinta);padding:16px 18px;border:2px solid var(--noite);border-radius:14px;background:#fff;margin-top:18px}
 .captura input[aria-invalid=true]{border-color:var(--erro)}
 .erro{min-height:22px;color:var(--erro);font-size:14px;font-weight:600;margin-top:8px}

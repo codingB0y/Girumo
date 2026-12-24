@@ -134,3 +134,74 @@ test("resposta com 'WhatsApp' no texto é clique, não conversa; o convite vai c
   assert.equal([...html.matchAll(/class="op" /g)].length, [...html.matchAll(/class="op" type="button" data-girumo-evento="clique"/g)].length);
   assert.ok(html.includes('data-indica="Deu {produto} pra {r1}"'));
 });
+
+const comPergunta = (n: number, muda: ItemDeLista): Conteudo => {
+  const c = comProdutos();
+  return { ...c, perguntas: (c.perguntas as ItemDeLista[]).map((p, i) => (i === n - 1 ? { ...p, ...muda } : p)) };
+};
+const comOpcao = (q: number, j: number, muda: ItemDeLista): Conteudo => {
+  const c = comProdutos();
+  const p = (c.perguntas as ItemDeLista[])[q - 1];
+  return comPergunta(q, { opcoes: (p.opcoes as ItemDeLista[]).map((o, i) => (i === j ? { ...o, ...muda } : o)) });
+};
+const NOVOS = ["pergunta_outra", "outra_para", "pula_de", "pula_r1", "pula_r2", "res_titulo", "res_resumo", "meio_escada"];
+const sem = (item: ItemDeLista): ItemDeLista => Object.fromEntries(Object.entries(item).filter(([k]) => !NOVOS.includes(k)));
+const semNovidades = (): Conteudo => {
+  const c = comProdutos();
+  return { ...c, perguntas: (c.perguntas as ItemDeLista[]).map((p) => ({ ...sem(p), opcoes: (p.opcoes as ItemDeLista[]).map(sem) })) };
+};
+
+test("conteúdo salvo antes dos campos novos: sem título por perfil, sem pulo e sem escada", () => {
+  const { html } = pagina(semNovidades(), TRES);
+  for (const marca of ["data-perfil", "data-pula", "data-cita", "escada"]) assert.ok(!html.includes(marca), marca);
+});
+
+test("título da pergunta e do resultado por perfil, com o padrão quando vazio", () => {
+  const c = comPergunta(2, { pergunta_outra: "Pergunta de quem começa", outra_para: "1" });
+  const perguntas = (c.perguntas as ItemDeLista[]).map((p, i) => i ? p : {
+    ...p,
+    opcoes: (p.opcoes as ItemDeLista[]).map((o, j) => (j === 0 ? { ...o, res_titulo: "Comece pelo {produto}", res_resumo: "Resumo de quem começa" } : { ...o, res_titulo: "", res_resumo: "" })),
+  });
+  const { html } = pagina({ ...c, perguntas }, TRES);
+  assert.match(html, /id="t-p2" tabindex="-1"><span data-perfil="-">[^<]+<\/span><span data-perfil="0" hidden>Pergunta de quem começa<\/span><\/h2>/);
+  assert.match(html, /id="t-res" tabindex="-1"><span data-perfil="-">Seu kit é o <span data-k="produto">Kit 11<\/span><\/span><span data-perfil="0" hidden>Comece pelo <span data-k="produto">Kit 11<\/span><\/span><\/h2>/);
+  assert.match(html, /<p class="espelho"><span data-perfil="-">.+?<\/span><span data-perfil="0" hidden>Resumo de quem começa<\/span><\/p>/);
+  // Sem texto para a resposta, a pergunta não ganha marcação nenhuma.
+  assert.match(pagina(comPergunta(2, { pergunta_outra: "", outra_para: "1" }), TRES).html, /id="t-p2" tabindex="-1">O que[^<]*<\/h2>/);
+});
+
+test("regra de pulo vai na pergunta; só vale pergunta que vem antes", () => {
+  const base = semNovidades();
+  const com = (n: number, muda: ItemDeLista) => pagina({ ...base, perguntas: (base.perguntas as ItemDeLista[]).map((p, i) => (i === n - 1 ? { ...p, ...muda } : p)) }, TRES).html;
+  assert.match(com(8, { pula_de: "3", pula_r1: "1", pula_r2: "4" }), /data-passo="p8"[^>]* data-pula="3:0,3"/);
+  assert.match(com(8, { pula_de: "3", pula_r2: "2" }), /data-passo="p8"[^>]* data-pula="3:1"/);
+  for (const html of [com(1, { pula_de: "1", pula_r1: "1" }), com(3, { pula_de: "3", pula_r1: "1" }), com(3, { pula_de: "5", pula_r1: "1" }), com(8, { pula_de: "3" })]) {
+    assert.ok(!html.includes("data-pula"));
+  }
+});
+
+test("linha que cita pergunta pulável é marcada, para o script esconder", () => {
+  const { html } = pagina(comPergunta(8, { pula_de: "3", pula_r1: "1" }), TRES);
+  assert.match(html, /<li data-check="" data-cita="8">Orçamento:/);
+  assert.match(html, /<li data-cita="8"><span>Cabe no que/);
+});
+
+test("escada no meio: só com duas ou mais indicações, preço da tabela", () => {
+  const c = comOpcao(7, 3, { meio_escada: true });
+  const { html } = pagina(c, TRES);
+  const escada = /<ul class="escada">(.+?)<\/ul>/.exec(html)?.[1] ?? "";
+  assert.equal([...escada.matchAll(/<li>/g)].length, 3);
+  assert.match(escada, /<li><small>Kit 11<\/small><b>20<\/b><span>R\$\u00a024,00<\/span><\/li>/);
+  assert.ok(html.indexOf('class="escada"') < html.indexOf('id="t-m7-3"'));
+  assert.ok(!pagina(c, [TRES[0]]).html.includes("escada"));
+  // Só a escada, sem texto e sem print, já faz a tela do meio existir.
+  const so = comOpcao(2, 0, { meio_escada: true, meio_texto: "", meio_titulo: "", meio_foto: null });
+  assert.match(pagina({ ...so, perguntas: (so.perguntas as ItemDeLista[]).map((p, i) => (i === 1 ? { ...p, meio: true } : p)) }, TRES).html, /data-passo="m2"[\s\S]*?class="escada"/);
+});
+
+test("o exemplo pula o orçamento nas idades de um kit só e mostra a escada no medo do dinheiro", () => {
+  const { html } = pagina(comProdutos(), TRES);
+  assert.match(html, /data-passo="p8"[^>]* data-pula="3:0,3"/);
+  assert.ok(html.includes('class="escada"'));
+  assert.ok(html.includes('data-perfil="0"'));
+});

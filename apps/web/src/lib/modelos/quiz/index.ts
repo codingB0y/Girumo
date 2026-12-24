@@ -27,6 +27,7 @@ const escolha = (id: string, nome: string, opcoes: readonly (readonly [string, s
   ({ id, nome, tipo: "escolha", opcional: true, opcoes: opcoes.map(([valor, n]) => ({ valor, nome: n })), ...(ajuda ? { ajuda } : {}) });
 
 const NUMERAIS = Array.from({ length: 12 }, (_, i) => [String(i + 1), `Pergunta ${i + 1}`] as const);
+const RESPOSTAS = Array.from({ length: 8 }, (_, i) => [String(i + 1), `A ${i + 1}ª resposta`] as const);
 const PONTOS = [["0", "Nenhum"], ["1", "1 ponto"], ["2", "2 pontos"], ["3", "3 pontos"]] as const;
 
 const OPCAO: Campo[] = [
@@ -38,12 +39,20 @@ const OPCAO: Campo[] = [
   t("meio_texto", "Tela do meio: texto", 320, { linhas: 4, opcional: true, promessa: true }),
   print("meio_foto", "Tela do meio: print ou foto", true),
   t("meio_legenda", "Tela do meio: legenda", 80, { opcional: true }),
+  { id: "meio_escada", nome: "Tela do meio: mostrar os produtos em escada", tipo: "liga", opcional: true },
+  t("res_titulo", "Título do resultado para esta resposta", 80, { opcional: true, ajuda: "Só vale nas respostas da 1ª pergunta. Vazio: o título do resultado." }),
+  t("res_resumo", "Resumo do resultado para esta resposta", 300, { linhas: 3, opcional: true, ajuda: "Só vale nas respostas da 1ª pergunta. Vazio: o resumo do resultado." }),
   ...Array.from({ length: MAX_PRODUTOS }, (_, i) => escolha(`pontos_${i + 1}`, `Pontos no ${i + 1}º produto`, PONTOS)),
 ];
 
 const PERGUNTA: Campo[] = [
   t("pergunta", "Pergunta", 90),
   t("dica", "Dica embaixo da pergunta", 140, { opcional: true }),
+  t("pergunta_outra", "A mesma pergunta, escrita para um perfil", 90, { opcional: true }),
+  escolha("outra_para", "Usar esse texto para quem deu na 1ª pergunta", RESPOSTAS),
+  escolha("pula_de", "Não mostrar esta pergunta se na", NUMERAIS, "Só vale pergunta que vem antes desta."),
+  escolha("pula_r1", "a resposta foi", RESPOSTAS),
+  escolha("pula_r2", "ou foi", RESPOSTAS),
   escolha("colunas", "Respostas em", [["1", "Uma coluna"], ["2", "Duas colunas, curtas"]]),
   { id: "opcoes", nome: "Respostas", tipo: "lista", min: 2, max: 8, item: OPCAO },
   { id: "meio", nome: "Mostrar uma tela do meio depois desta pergunta", tipo: "liga" },
@@ -141,7 +150,7 @@ const partes: Modelo["partes"] = [
           t("frase", "Fala", 240, { linhas: 3, promessa: true }),
           t("autor", "Quem falou", 60),
           print("print", "Print da mensagem", true),
-          escolha("para", "Mostrar para quem respondeu na 1ª pergunta", Array.from({ length: 8 }, (_, i) => [String(i + 1), `A ${i + 1}ª resposta`] as const), "Vazio: para todos."),
+          escolha("para", "Mostrar para quem respondeu na 1ª pergunta", RESPOSTAS, "Vazio: para todos."),
         ],
       },
     ],
@@ -297,8 +306,38 @@ const ICONE_ZAP = '<span class="wpp" aria-hidden="true"><svg viewBox="0 0 24 24"
 const whatsapp = (c: ContextoDaPagina, mensagem?: string): string | null => destinoDoLink(c, { tipo: "whatsapp", mensagem });
 
 /** Atributo da seção de uma tela: na página só a que o script abrir aparece; na prévia, todas. */
-function tela(c: ContextoDaPagina, id: string, classe: string, rotuladaPor: string, html: string): string {
-  return `<section class="passo${classe ? ` ${classe}` : ""}" data-passo="${id}" aria-labelledby="${rotuladaPor}"${c.modo === "publica" ? " hidden" : ""}>${html}</section>`;
+function tela(c: ContextoDaPagina, id: string, classe: string, rotuladaPor: string, html: string, extra = ""): string {
+  return `<section class="passo${classe ? ` ${classe}` : ""}" data-passo="${id}" aria-labelledby="${rotuladaPor}"${extra}${c.modo === "publica" ? " hidden" : ""}>${html}</section>`;
+}
+
+/** O texto padrão e, se houver, o de cada resposta da 1ª pergunta (posição); o script mostra o de quem está lendo. */
+function porPerfil(padrao: string, outros: readonly (readonly [number, string])[]): string {
+  if (!outros.length) return padrao;
+  return `<span data-perfil="-">${padrao}</span>${outros.map(([j, html]) => `<span data-perfil="${j}" hidden>${html}</span>`).join("")}`;
+}
+
+/** "3:0,3" = não mostrar se na pergunta 3 a resposta foi a 1ª ou a 4ª. "" quando não há regra que valha. */
+function regraDePulo(p: ItemDeLista, q: number): string {
+  const de = Number(textoCru(p, "pula_de"));
+  if (!de || de >= q) return "";
+  const respostas = ["pula_r1", "pula_r2"].map((id) => Number(textoCru(p, id))).filter((n) => n >= 1).map((n) => n - 1);
+  return respostas.length ? `${de}:${respostas.join(",")}` : "";
+}
+
+/** Marca a linha que cita uma pergunta que pode ser pulada: sem a resposta, o script a esconde. */
+function citadas(cru: string, perguntas: readonly ItemDeLista[]): string {
+  const n = [...cru.matchAll(/\{[rf](\d{1,2})\}/g)].map((m) => Number(m[1])).filter((q) => perguntas[q - 1] && regraDePulo(perguntas[q - 1], q));
+  return n.length ? ` data-cita="${n.join(" ")}"` : "";
+}
+
+/** Os produtos indicados lado a lado, do primeiro ao terceiro, subindo como degraus. */
+function escada(c: ContextoDaPagina, lista: readonly Indicado[]): string {
+  if (lista.length < 2) return "";
+  const degraus = lista.slice(0, 3).map((x) => {
+    const d = dadosDoIndicado(c, x);
+    return `<li><small>${escapeHtml(d.produto)}</small>${d.pecas ? `<b>${d.pecas}</b>` : ""}<span>${d.preco}</span></li>`;
+  });
+  return `<ul class="escada">${degraus.join("")}</ul>`;
 }
 
 const titulo = (id: string, html: string) => `<h2 class="pergunta" id="${id}" tabindex="-1">${html}</h2>`;
@@ -330,16 +369,19 @@ function pergunta(c: ContextoDaPagina, v: Valores, p: ItemDeLista, q: number): s
   const dica = texto(p, "dica");
   const primeira = q === 1;
   const sob = primeira ? texto(c.conteudo, "sob") : "";
+  const outra = textoCru(p, "pergunta_outra");
+  const para = Number(textoCru(p, "outra_para"));
+  const regra = regraDePulo(p, q);
   const miolo =
-    titulo(`t-p${q}`, vivo(v, textoCru(p, "pergunta"))) +
+    titulo(`t-p${q}`, porPerfil(vivo(v, textoCru(p, "pergunta")), outra && para ? [[para - 1, vivo(v, outra)]] : [])) +
     (dica ? `<p class="dica">${dica}</p>` : "") +
     `<div class="ops${textoCru(p, "colunas") === "2" ? " faixas" : ""}">${opcoes}</div>` +
     (sob ? `<p class="sob">${sob}</p>` : "");
-  return tela(c, `p${q}`, "", `t-p${q}`, (primeira ? abertura(c) : "") + miolo);
+  return tela(c, `p${q}`, "", `t-p${q}`, (primeira ? abertura(c) : "") + miolo, regra ? ` data-pula="${regra}"` : "");
 }
 
 /** A tela do meio depois da pergunta `q`: um bloco por resposta da pergunta de origem. "" se nenhuma tem texto. */
-function meio(c: ContextoDaPagina, v: Valores, p: ItemDeLista, q: number): string {
+function meio(c: ContextoDaPagina, v: Valores, p: ItemDeLista, q: number, lista_: readonly Indicado[]): string {
   if (p.meio !== true) return "";
   const origem = Number(textoCru(p, "meio_de")) || q;
   const comum = textoCru(p, "meio_titulo_comum");
@@ -352,11 +394,13 @@ function meio(c: ContextoDaPagina, v: Valores, p: ItemDeLista, q: number): strin
       const paragrafo = textoCru(o, "meio_texto");
       const h = textoCru(o, "meio_titulo") || comum;
       const print = fotoPequena(c, `perguntas.${origem - 1}.opcoes.${j}.meio_foto`);
-      if (!paragrafo && !print) return "";
+      const degraus = o.meio_escada === true ? escada(c, lista_) : "";
+      if (!paragrafo && !print && !degraus) return "";
       const legenda = texto(o, "meio_legenda");
       const oculto = c.modo === "publica" || achou++ ? " hidden" : "";
       return (
         `<div data-op="${j}"${oculto}>` +
+        degraus +
         (h ? titulo(`t-m${q}-${j}`, vivo(v, h)) : "") +
         (paragrafo ? `<p class="lead">${vivo(v, paragrafo)}</p>` : "") +
         (print ? `<figure class="print">${print}${legenda ? `<figcaption>${legenda}</figcaption>` : ""}</figure>` : "") +
@@ -396,7 +440,9 @@ function captura(c: ContextoDaPagina, v: Valores): string {
 }
 
 function escolhendo(c: ContextoDaPagina, v: Valores): string {
-  const lista = itens(c, "ana_itens").map((i) => `<li data-check="">${vivo(v, textoCru(i, "texto"))}</li>`).join("");
+  const lista = itens(c, "ana_itens")
+    .map((i) => `<li data-check=""${citadas(textoCru(i, "texto"), v.perguntas)}>${vivo(v, textoCru(i, "texto"))}</li>`)
+    .join("");
   return tela(c, "analise", "analise", "t-analise",
     parte(c, "escolhendo", { tag: "div" }, `<div class="roda" aria-hidden="true"></div>${titulo("t-analise", texto(c.conteudo, "ana_titulo"))}<ul class="checks">${lista}</ul>`));
 }
@@ -529,15 +575,20 @@ function resultado(c: ContextoDaPagina, v: Valores, lista: Indicado[]): { html: 
   const resumo = textoCru(c.conteudo, "res_resumo");
   const diag = textoCru(c.conteudo, "res_diag_titulo");
   // O motivo vai num <span> só: o item é `flex`, e cada marcador solto viraria uma coluna.
-  const porque = itens(c, "res_porque").map((i) => `<li><span>${vivo(v, textoCru(i, "texto"))}</span></li>`).join("");
+  const porque = itens(c, "res_porque")
+    .map((i) => `<li${citadas(textoCru(i, "texto"), v.perguntas)}><span>${vivo(v, textoCru(i, "texto"))}</span></li>`)
+    .join("");
   const botao = botaoZap(c, v, { classe: "btn comprar", mensagem: textoCru(c.conteudo, "res_mensagem"), html: vivo(v, textoCru(c.conteudo, "res_botao")) });
   const sobBotao = texto(c.conteudo, "res_botao_sob");
   const outro = textoCru(c.conteudo, "res_outro_texto");
   const entrega = textoCru(c.conteudo, "res_entrega");
+  /** O texto próprio de cada resposta da 1ª pergunta para um pedaço do resultado. */
+  const doPerfil = (campo: string): [number, string][] =>
+    sub(v.perguntas[0] ?? {}, "opcoes").slice(0, 8).flatMap((o, j): [number, string][] => (textoCru(o, campo) ? [[j, vivo(v, textoCru(o, campo))]] : []));
   const topo =
     (selo || seloValor ? `<span class="selo-perfil">${selo} <b>${vivo(v, seloValor)}</b></span>` : "") +
-    titulo("t-res", vivo(v, textoCru(c.conteudo, "res_titulo"))) +
-    (resumo ? `<p class="espelho">${vivo(v, resumo)}</p>` : "") +
+    titulo("t-res", porPerfil(vivo(v, textoCru(c.conteudo, "res_titulo")), doPerfil("res_titulo"))) +
+    (resumo || doPerfil("res_resumo").length ? `<p class="espelho">${porPerfil(vivo(v, resumo), doPerfil("res_resumo"))}</p>` : "") +
     lista.map((x, i) => cartao(c, v, x, i === 0)).join("") +
     botao +
     (sobBotao ? `<p class="sob">${sobBotao}</p>` : "") +
@@ -595,7 +646,7 @@ function corpo(c: ContextoDaPagina): string {
   const marca = logo
     ? `<img class="marca" src="${escapeHtml(logo)}" alt="${escapeHtml(c.marca.nome)}">`
     : `<b class="marca">${escapeHtml(c.marca.nome)}</b>`;
-  const telas = perguntas.map((p, i) => pergunta(c, v, p, i + 1) + meio(c, v, p, i + 1)).join("");
+  const telas = perguntas.map((p, i) => pergunta(c, v, p, i + 1) + meio(c, v, p, i + 1, lista)).join("");
   const fim = resultado(c, v, lista);
   const zap = whatsapp(c);
   const semScript = zap
