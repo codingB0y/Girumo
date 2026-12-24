@@ -73,6 +73,7 @@
     "f|journey_person(p_tenant uuid, p_pessoa uuid)": "e0a7baae3ff3514f0ccc15b9858746c7",
     "f|journey_rel_cone(p_tenant uuid, p_ini timestamp with time zone, p_fim timestamp with time zone, p_paginas text[], p_faixas text[], p_compras text)": "82df45b4ac52f8c99555f56884a0d11f",
     "f|journey_rel_contact(p_tenant uuid, p_pessoa uuid)": "fd36e5a289fe611a4197afba0743d14c",
+    "f|journey_rel_match(p_tenant uuid, p_numeros text[], p_textos text[])": "73349cd837ecce491570dc4844029f95",
     "f|journey_rel_open(p_tenant uuid, p_de date, p_ate date, p_funil text, p_faixas text[], p_credito text, p_compras text)": "06576e482a7782274d48d576516bd0ee",
     "f|journey_rel_pages(p_tenant uuid)": "bd77362f72d16e19787a231846f0c8f1",
     "f|journey_rel_sale_visits(p_tenant uuid, p_ini timestamp with time zone, p_fim timestamp with time zone, p_compras text)": "a0b4b5fe8fb40be0dcff968152f71a98",
