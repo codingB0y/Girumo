@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 import { getAdminContext } from "@/lib/admin-guard";
 import { provisionEntrySubscription } from "@/lib/billing/entry-subscription";
+import { liberarPaginasDaLojaNova } from "@/lib/stores/tenant-settings";
 
 export const dynamic = "force-dynamic";
 
@@ -122,6 +123,7 @@ export async function POST(req: NextRequest) {
   const billing = await provisionEntrySubscription(supabase, String(org.id), "admin", {
     chosenPlanId: planId ?? null,
   });
+  await liberarPaginasDaLojaNova(String(org.id));
 
   // Criar alerta de novo signup
   await supabase.from("admin_alerts").insert({

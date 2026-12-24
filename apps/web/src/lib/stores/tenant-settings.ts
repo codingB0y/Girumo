@@ -294,7 +294,7 @@ export async function getSiteEnabled(tenantId: string): Promise<boolean> {
 }
 
 /**
- * Liberação das páginas prontas. Só o servidor chama (a rota do admin): o trigger
+ * Liberação das páginas prontas. Só o servidor chama (a rota do admin e o cadastro): o trigger
  * `tenant_settings_guard_site_flag` impede `authenticated` de mexer na coluna.
  */
 export async function setSiteEnabled(tenantId: string, enabled: boolean): Promise<void> {
@@ -302,6 +302,18 @@ export async function setSiteEnabled(tenantId: string, enabled: boolean): Promis
     .from("tenant_settings")
     .upsert({ tenant_id: tenantId, site_enabled: enabled, updated_at: new Date().toISOString() }, { onConflict: "tenant_id" });
   if (error) throw new Error(error.message);
+}
+
+/**
+ * Loja nova já nasce com as páginas prontas (decisão do Igor, 24/12/2026). Toda porta que cria loja chama isto; a que
+ * esquecer reprova em `tenant-settings-site.test.ts`. Não impede a conta de nascer: se falhar, o admin liga depois.
+ */
+export async function liberarPaginasDaLojaNova(tenantId: string): Promise<void> {
+  try {
+    await setSiteEnabled(tenantId, true);
+  } catch (e) {
+    console.error(`[loja nova] páginas prontas não ligaram: ${e instanceof Error ? e.message : "erro"}`);
+  }
 }
 
 /**
