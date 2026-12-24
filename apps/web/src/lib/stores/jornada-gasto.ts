@@ -93,7 +93,8 @@ export async function gravarGasto(
   tenantId: string,
   plataforma: Plataforma,
   dias: LinhaDeGasto[],
-  janela?: { contaId: string; de: string; ate: string },
+  /** `de` e `ate` nulos: grava por cima do que veio, na conta dada, sem apagar nada. */
+  janela?: { contaId: string; de: string | null; ate: string | null },
 ): Promise<void> {
   const { error } = await getSupabaseAdmin().rpc("journey_spend_save", {
     p_tenant: tenantId,
@@ -106,15 +107,19 @@ export async function gravarGasto(
   if (error) throw falha("journey_spend_save", error);
 }
 
-/** Cria ou atualiza a conta e a volta para `ativa`. O imposto é da loja: não vai aqui, e o upsert o mantém. */
+/**
+ * Cria ou atualiza a conta e a volta para `ativa`. O imposto é da loja: não vai aqui, e o upsert o mantém. Moeda ou fuso
+ * que não veio também não vai: apagaria o que se sabe, e a conta sairia da soma.
+ */
 export async function salvarConta(
   tenantId: string,
   plataforma: Plataforma,
-  c: { id: string; nome: string | null; moeda: string; fuso: string },
+  c: { id: string; nome: string | null; moeda: string | null; fuso: string | null },
 ): Promise<void> {
   const { error } = await getSupabaseAdmin().from(CONTAS).upsert(
     {
-      tenant_id: tenantId, platform: plataforma, account_id: c.id, account_name: c.nome, currency: c.moeda, timezone: c.fuso,
+      tenant_id: tenantId, platform: plataforma, account_id: c.id, account_name: c.nome,
+      ...(c.moeda === null ? {} : { currency: c.moeda }), ...(c.fuso === null ? {} : { timezone: c.fuso }),
       status: "ativa", last_error: null,
     },
     { onConflict: "tenant_id,platform,account_id" },

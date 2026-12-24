@@ -1,12 +1,15 @@
 import { isCronAuthorized } from "@/lib/cron-auth";
 import { credenciaisGoogle } from "@/lib/google-ads/oauth";
+import { zernioApiKey } from "@/lib/ig/segredos";
 import { criarTarefaGoogle } from "@/lib/jornada/gasto/google";
+import { criarTarefaMeta } from "@/lib/jornada/gasto/meta";
 import { criarTarefaPalavras } from "@/lib/jornada/gasto/palavras";
 import { girar } from "@/lib/jornada/gasto/ritmo";
-import { executarRodada, motivoSemDado } from "@/lib/jornada/vendas/rodada";
+import { executarRodada, motivoSemDado, type ResumoDaRodada, type Tarefa } from "@/lib/jornada/vendas/rodada";
 import { chaveDeIntegracoes } from "@/lib/security/secret-box";
 import { abrirFonte, avancarFonte, fecharFonte } from "@/lib/stores/jornada-fontes";
 import { lojasParaLerGasto } from "@/lib/stores/jornada-gasto";
+import { lojasParaLerMeta } from "@/lib/stores/jornada-gasto-meta";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,29 +20,48 @@ export const maxDuration = 300;
  * GET /api/cron/anuncios: pelo Vercel Cron (vercel.json), 4 vezes por dia, com `Authorization: Bearer <CRON_SECRET>`: o
  * gasto diário do Google Ads das lojas com a Jornada ligada e a conta escolhida e, depois, a palavra comprada de cada
  * clique, o custo por palavra e os termos pesquisados. Fora do cron de 5 min porque a cota do Google é do projeto inteiro. A resposta só conta: nunca leva id de loja.
+ *
+ * O gasto da Meta (G2) roda ao lado, com a sua lista de lojas e a sua credencial: a falta ou a queda de um não segura o outro.
  */
 export async function GET(req: Request): Promise<Response> {
   if (!isCronAuthorized(req.headers.get("authorization"), process.env.CRON_SECRET ?? "")) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
-  if (!chaveDeIntegracoes() || !credenciaisGoogle()) return Response.json({ ok: true, pulado: "indisponivel" });
-  try {
-    const resumo = await executarRodada(
+  // Parada dura da leitura da Meta: sobra folga para gravar antes de a função morrer (`maxDuration`).
+  const corte = Date.now() + 260_000;
+  const agenda = req.headers.get("x-vercel-cron-schedule");
+  const rodar = (lojas: () => Promise<string[]>, tarefas: Tarefa[]) =>
+    executarRodada(
       {
         agora: () => Date.now(),
-        lojas: async () => girar(await lojasParaLerGasto(), Date.now()),
+        lojas: async () => girar(await lojas(), Date.now()),
         abrir: (tenantId, fonte) => abrirFonte(tenantId, fonte),
         avancar: avancarFonte,
         fechar: (f, fim) => fecharFonte(f, fim),
         limpar: async () => ({}),
       },
-      [criarTarefaGoogle(), criarTarefaPalavras()],
-      req.headers.get("x-vercel-cron-schedule"),
+      tarefas,
+      agenda,
     );
-    return Response.json({ ok: resumo.erros === 0, ...resumo }, { status: resumo.erros === 0 ? 200 : 500 });
-  } catch (e) {
-    // Só a lista de lojas lança; daqui a 6 h tenta de novo.
-    console.error(`[anuncios/cron] lojas: ${motivoSemDado(e)}`);
-    return Response.json({ error: "falhou" }, { status: 500 });
+  const rodadas: Promise<ResumoDaRodada>[] = [];
+  if (chaveDeIntegracoes() && credenciaisGoogle()) rodadas.push(rodar(lojasParaLerGasto, [criarTarefaGoogle(), criarTarefaPalavras()]));
+  if (zernioApiKey()) rodadas.push(rodar(lojasParaLerMeta, [criarTarefaMeta(undefined, () => Date.now() >= corte)]));
+  if (rodadas.length === 0) return Response.json({ ok: true, pulado: "indisponivel" });
+
+  const resumo: ResumoDaRodada = { lojas: 0, feitas: {}, limpos: null, erros: 0 };
+  let listasQueFalharam = 0;
+  for (const r of await Promise.allSettled(rodadas)) {
+    if (r.status === "fulfilled") {
+      resumo.lojas += r.value.lojas;
+      resumo.erros += r.value.erros;
+      Object.assign(resumo.feitas, r.value.feitas);
+    } else {
+      // Só a lista de lojas lança; daqui a 6 h tenta de novo.
+      listasQueFalharam += 1;
+      console.error(`[anuncios/cron] lojas: ${motivoSemDado(r.reason)}`);
+    }
   }
+  if (listasQueFalharam === rodadas.length) return Response.json({ error: "falhou" }, { status: 500 });
+  resumo.erros += listasQueFalharam;
+  return Response.json({ ok: resumo.erros === 0, ...resumo }, { status: resumo.erros === 0 ? 200 : 500 });
 }

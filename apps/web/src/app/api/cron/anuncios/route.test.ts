@@ -44,6 +44,7 @@ beforeEach(() => {
   process.env.INTEGRATIONS_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString("base64");
   process.env.GOOGLE_OAUTH_CLIENT_ID = "cliente-exemplo.apps.googleusercontent.com";
   process.env.GOOGLE_OAUTH_CLIENT_SECRET = "segredo-exemplo";
+  delete process.env.ZERNIO_API_KEY;
   chamadas = [];
   ligadas = [];
   foraDoAr = [];
@@ -109,4 +110,23 @@ test("banco fora do ar: 500, sem dado de pessoa no log nem na resposta", async (
   const lista = await GET(pedido());
   assert.deepEqual([lista.status, await lista.json()], [500, { error: "falhou" }]);
   assert.doesNotMatch(corpo + JSON.stringify(log.mock.calls.map((c) => c.arguments)), /pessoa@exemplo/);
+});
+
+test("sem as credenciais do Google, a Meta roda assim mesmo; e nenhuma loja conectada responde 200", async () => {
+  process.env.ZERNIO_API_KEY = "chave-de-teste";
+  delete process.env.GOOGLE_OAUTH_CLIENT_ID;
+  delete process.env.INTEGRATIONS_ENCRYPTION_KEY;
+  const r = await GET(pedido());
+  assert.deepEqual([r.status, await r.json()], [200, { ok: true, lojas: 0, feitas: {}, limpos: null, erros: 0 }]);
+  assert.deepEqual(chamadas, ["GET tenant_settings"]);
+});
+
+test("com as duas, cada uma lista as suas lojas; a da Meta falhar não segura o Google", async (t) => {
+  t.mock.method(console, "error", () => {});
+  process.env.ZERNIO_API_KEY = "chave-de-teste";
+  ligadas = [LOJA];
+  foraDoAr = ["meta_ads_connections"];
+  const r = await GET(pedido());
+  assert.equal(r.status, 500);
+  assert.deepEqual((await r.json()).feitas, { google_ads: 0, google_palavras: 0 });
 });
