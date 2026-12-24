@@ -18,6 +18,7 @@ import { Cone, EscolhaDoFunil } from "./cone";
 import { Cortes } from "./cortes";
 import { Numeros } from "./numeros";
 import { Origens } from "./origens";
+import { QuizPerguntas } from "./quiz-perguntas";
 import { ResumoDaSemanaNoFunil } from "./resumo-da-semana";
 import { VendasPorDia } from "./vendas-por-dia";
 
@@ -104,6 +105,7 @@ function Relatorio(p: PropsDaAbaFunil) {
           <Origens relatorio={relatorio} credito={p.filtros.credito} aoEscolherCredito={(credito) => p.aoMudar({ credito })} />
         </Cone>
       </div>
+      {p.filtros.funil === "quiz" && <QuizPerguntas />}
       <ResumoDaSemanaNoFunil />
       <VendasPorDia key={`${periodo.de}-${periodo.ate}`} dias={diasDoPeriodo(periodo, relatorio.dias)} />
       <Cortes
