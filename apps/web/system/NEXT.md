@@ -569,3 +569,23 @@ Contrato em `API_CONTRACTS.md`, seção "Google Ads — conectar". Rotas novas: 
 `reautorizar`. Tipos em `src/lib/google-ads/contrato.ts` e textos de erro em `src/lib/google-ads/textos.ts` (sem
 `server-only`). A volta do Google agora abre `?aba=instalar&googleads=<motivo>`. A tela é o PR C, em andamento na
 branch `feat/google-ads-conectar-tela`.
+
+## HANDOFF → Jornada, modelos de página: banco (M1) — 24/12/2026
+
+Tabelas `site_settings`, `site_pages`, `site_page_versions` e `site_redirects`, a RPC `site_publish`,
+`site_captures.tags` e `tenant_settings.site_enabled` (nasce `false`). Stores: `lib/stores/site-ajustes.ts` e
+`lib/stores/site-paginas.ts`. Nenhuma página é servida ainda. Para quem vem depois:
+- nem as stores nem `site_publish` olham `site_enabled`: quem confere é a rota (`getSiteEnabled`, M2);
+- `site_pages.published` e `site_page_versions.content` têm a mesma forma: `{ conteudo, escondidas, versao_do_modelo }`.
+  A visita lê só daí (`paginaNoAr`); `draft`, `hidden` e `model_version` são do rascunho. `seo`, `path`, `name` e a pausa
+  valem ao salvar;
+- as stores devolvem `marca`, conteúdo e `busca` crus: o M2 valida com os tipos de `lib/modelos/tipos.ts`;
+- `site_publish` levanta `versao` (rev velho) e `pagina_nao_encontrada`. Voltar versão = gravar o conteúdo dela no
+  rascunho (e as partes escondidas) e publicar;
+- caminho reservado e formato moram no CHECK de `site_pages` (e de `site_redirects.to_path`). Endereço reservado novo pede
+  migração nos dois;
+- mudar endereço de página no ar: `salvarPagina` e depois `gravarRedirecionamento(loja, de, para)`, que aponta os antigos
+  direto para o novo. Lista de endereços do site velho (M14b) grava por upsert, nunca por UPDATE solto: o upsert pega a
+  trava da loja antes da linha. O teto é de 500;
+- `site_redirects.from_path` é comparado letra por letra, como veio na URL (maiúscula e `%20` contam);
+- quem mexer no banco daqui roda `infra/tests/jornada-modelos-check.sql` e `infra/tests/jornada-modelos-concorrencia.sh`.
