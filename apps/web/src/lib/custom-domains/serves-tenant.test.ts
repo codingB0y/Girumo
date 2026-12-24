@@ -2,28 +2,45 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { hostServesTenant } from "./serves-tenant";
 
-test("host do Girumo serve qualquer tenant sem consultar o banco", async () => {
-  let consultas = 0;
-  const lookup = async () => {
-    consultas++;
-    return null;
+type Deps = NonNullable<Parameters<typeof hostServesTenant>[2]>;
+const DOMAINS: Record<string, Awaited<ReturnType<Deps["domain"]>>> = {
+  "links.loja-a.com.br": { tenantId: "loja-a", purpose: "links" },
+  "loja-a.com.br": { tenantId: "loja-a", purpose: "site" },
+};
+function deps(siteEnabled = true) {
+  const calls: string[] = [];
+  const d: Deps = {
+    domain: async (h) => (calls.push(h), DOMAINS[h] ?? null),
+    siteEnabled: async (t) => (calls.push(`site:${t}`), siteEnabled),
   };
-  assert.equal(await hostServesTenant("app.girumo.com.br", "loja-a", lookup), true);
-  assert.equal(await hostServesTenant("localhost", "loja-b", lookup), true);
-  assert.equal(consultas, 0);
+  return { d, calls };
+}
+
+test("host do Girumo serve qualquer tenant sem consultar o banco", async () => {
+  const { d, calls } = deps();
+  assert.equal(await hostServesTenant("app.girumo.com.br", "loja-a", d), true);
+  assert.equal(await hostServesTenant("localhost", "loja-b", d), true);
+  assert.deepEqual(calls, []);
 });
 
-test("domínio de lojista serve só o próprio tenant", async () => {
-  const lookup = async (h: string) => (h === "links.loja-a.com.br" ? "loja-a" : null);
-  assert.equal(await hostServesTenant("Links.Loja-A.com.br", "loja-a", lookup), true);
-  assert.equal(await hostServesTenant("links.loja-a.com.br", "loja-b", lookup), false);
-  assert.equal(await hostServesTenant("desconhecido.loja.com.br", "loja-a", lookup), false);
+test("domínio de links serve só o próprio tenant, com uma consulta só", async () => {
+  const { d, calls } = deps(false);
+  assert.equal(await hostServesTenant("Links.Loja-A.com.br", "loja-a", d), true);
+  assert.deepEqual(calls, ["links.loja-a.com.br"]);
+  assert.equal(await hostServesTenant("links.loja-a.com.br", "loja-b", d), false);
+  assert.equal(await hostServesTenant("desconhecido.loja.com.br", "loja-a", d), false);
+});
+
+test("domínio do site serve só o próprio tenant, e só com as páginas prontas liberadas", async () => {
+  assert.equal(await hostServesTenant("loja-a.com.br", "loja-a", deps().d), true);
+  assert.equal(await hostServesTenant("loja-a.com.br", "loja-b", deps().d), false);
+  assert.equal(await hostServesTenant("loja-a.com.br", "loja-a", deps(false).d), false);
 });
 
 test("erro na consulta nega", async (t) => {
   t.mock.method(console, "error", () => {});
-  const lookup = async (): Promise<string | null> => {
+  const domain: Deps["domain"] = async () => {
     throw new Error("banco fora");
   };
-  assert.equal(await hostServesTenant("links.loja-a.com.br", "loja-a", lookup), false);
+  assert.equal(await hostServesTenant("links.loja-a.com.br", "loja-a", { ...deps().d, domain }), false);
 });

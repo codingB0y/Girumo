@@ -737,6 +737,9 @@ apps/web/supabase/migrations/20261225030000_jornada_gasto.sql
 
 # Fora da Jornada: escreva daqui para baixo.
 
+# 25/12: o e-mail do admin da plataforma sai das linhas antigas de logs (só DML: reescreve message e metadata de quem tem a chave admin_email; a baseline não muda; autorizado em 24/12).
+apps/web/supabase/migrations/20261225070000_logs_sem_email_do_admin.sql
+
 # [V2d]
 # 25/12: Jornada V2d: forgotten_at em site_captures, lp_captures e chat_sessions, journey_sales.items_source, e o corpo novo de journey_sale_upsert, journey_forget e journey_clean (muda a baseline; CHECK, índice, ACL e corpo das funções: infra/tests/jornada-acertos-check.sql).
 apps/web/supabase/migrations/20261225040000_jornada_vendas_acertos.sql
@@ -744,4 +747,6 @@ apps/web/supabase/migrations/20261225040000_jornada_vendas_acertos.sql
 # Fica depois do V2d, e não na ordem das marcas: os dois reescrevem journey_forget e journey_clean, e vale o último.
 # [C2a]
 # 25/12: Jornada C2a: conversion_outbox (a fila de conversões; RLS sem policy), journey_sites.conversions (nulo = desligado), as quatro funções conversion_* e o corpo novo de journey_merge, journey_forget e journey_clean (muda a baseline; RLS, ACL, CHECK, índices e corpo das funções: infra/tests/jornada-conversoes-check.sql).
-apps/web/supabase/migrations/20261225070000_jornada_conversoes.sql
+apps/web/supabase/migrations/20261225080000_jornada_conversoes.sql
+# 25/12: attribution_report e attribution_people sem laço aninhado (enable_nestloop e jit desligados só dentro delas; corpo igual). Não muda a baseline: o drift não vê os `set` de função (prova: infra/tests/funil-segunda-chave-check.sql e funil-loja-nova-check.sql).
+apps/web/supabase/migrations/20261225060000_funil_sem_laco_aninhado.sql

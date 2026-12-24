@@ -12,18 +12,18 @@ import { getSiteEnabled } from "@/lib/stores/tenant-settings";
  *
  * O host da Girumo é o mesmo para todas as lojas, então não entra na lista de sites de chat nenhum
  * (`normalizarDominio` o recusa). Aqui ele passa só para o chat que uma página `no_ar` DA MESMA LOJA usa, conferido no
- * banco a cada vez: `frame-ancestors` do documento e o `site` que a conversa informa. O domínio de links da loja vale
- * pela mesma regra, sem virar item da lista.
+ * banco a cada vez: `frame-ancestors` do documento e o `site` que a conversa informa. Os domínios próprios da loja (links e
+ * site) valem pela mesma regra, sem virarem item da lista.
  *
  * Banco e registro entram por parâmetro para o teste trocá-los.
  */
 const DEPS = {
   ligado: getSiteEnabled,
   paginasNoAr: paginasNoArDaLoja,
-  /** O domínio de links ativo da loja, sem esquema; null sem ele. */
-  linksDaLoja: async (tenantId: string): Promise<string | null> => {
-    const d = await getCustomDomain(tenantId, "links");
-    return d?.status === "active" ? d.hostname : null;
+  /** Os domínios próprios ativos da loja (o de links e o do site), sem esquema. */
+  dominiosDaLoja: async (tenantId: string): Promise<string[]> => {
+    const dominios = await Promise.all([getCustomDomain(tenantId, "links"), getCustomDomain(tenantId, "site")]);
+    return dominios.flatMap((d) => (d?.status === "active" ? [d.hostname] : []));
   },
   modelo: modeloPronto,
 };
@@ -41,17 +41,17 @@ export async function paginaNoArUsaOChat(tenantId: string, publicId: string, dep
   return usa && (await deps.ligado(tenantId));
 }
 
-async function linksDaLoja(tenantId: string, deps: DepsDaPagina): Promise<string | null> {
-  const host = await deps.linksDaLoja(tenantId);
-  const limpo = host ? normalizarDominio(host) : null;
-  return limpo ? `https://${limpo}` : null;
+async function dominiosDaLoja(tenantId: string, deps: DepsDaPagina): Promise<string[]> {
+  return (await deps.dominiosDaLoja(tenantId)).flatMap((host) => {
+    const limpo = normalizarDominio(host);
+    return limpo ? [`https://${limpo}`] : [];
+  });
 }
 
-/** O que o `frame-ancestors` do chat ganha além da lista dele: a própria origem e o domínio de links, ou nada. */
+/** O que o `frame-ancestors` do chat ganha além da lista dele: a própria origem e os domínios próprios, ou nada. */
 export async function origensDasPaginas(chat: DonoDoChat, deps: DepsDaPagina = DEPS): Promise<string[]> {
   if (!(await paginaNoArUsaOChat(chat.tenantId, chat.publicId, deps))) return [];
-  const links = await linksDaLoja(chat.tenantId, deps);
-  return links ? ["'self'", links] : ["'self'"];
+  return ["'self'", ...(await dominiosDaLoja(chat.tenantId, deps))];
 }
 
 /**
@@ -59,6 +59,6 @@ export async function origensDasPaginas(chat: DonoDoChat, deps: DepsDaPagina = D
  * host). Endereço que não é nenhum dos dois nem chega a ler as páginas.
  */
 export async function siteDaPagina(chat: DonoDoChat, site: string, propria: string, deps: DepsDaPagina = DEPS): Promise<boolean> {
-  if (site !== propria && site !== (await linksDaLoja(chat.tenantId, deps))) return false;
+  if (site !== propria && !(await dominiosDaLoja(chat.tenantId, deps)).includes(site)) return false;
   return paginaNoArUsaOChat(chat.tenantId, chat.publicId, deps);
 }

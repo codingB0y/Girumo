@@ -12,10 +12,14 @@ import {
   hostnameFromHostHeader,
   isFirstPartyHost,
   LINK_NAO_ENCONTRADO,
+  podeSerDoSite,
+  slugDaRaiz,
+  vaiParaARaiz,
   RASTREIO_DOMINIO,
   SITE_DOMINIO,
   skipsFirstPartyMiddleware,
 } from "./host";
+import { normalizeSiteHostname } from "./hostname";
 
 const MIDDLEWARE = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "middleware.ts");
 
@@ -138,4 +142,26 @@ test("no domínio do lojista não existe chat do site: /chat/<id> é 404 e /chat
   }
   // Um segmento solto continua sendo link de campanha, como qualquer outro slug.
   assert.equal(customHostRoute("/chat"), "root-link");
+});
+
+test("só host com formato de site vai para a rota que decide; o de links de verdade nunca", () => {
+  for (const h of ["loja-exemplo.com.br", "www.loja-exemplo.com.br", "loja.com", "www.loja.com", "loja.ind.br", "loja.shop"]) {
+    const site = normalizeSiteHostname(h);
+    assert.ok(site.ok, h);
+    // O que o cadastro aceita, e o par dele, tem que caber no formato: senão o site da loja nunca abriria.
+    for (const host of [site.hostname, site.aliasHostname]) assert.equal(podeSerDoSite(host), true, host);
+  }
+  for (const h of ["links.loja-exemplo.com.br", "links.loja.com", "vip.loja.shop", "a.b.loja.com.br", "girumo.com.br", "www.girumo.com.br", "hubflow.com.br", "x.vercel.app", "localhost", "127.0.0.1", ""]) {
+    assert.equal(podeSerDoSite(h), false, h);
+    for (const p of ["/", "/vip", "/a/b", "/Maiuscula"]) assert.equal(vaiParaARaiz(h, p), false, `${h}${p}`);
+  }
+});
+
+test("no formato de site, a rota decide a raiz, o slug e o que o domínio de links não tem", () => {
+  const site = "loja-exemplo.com.br";
+  for (const p of ["/", "/vip", "/a/b", "/Maiuscula", "/painel/x", "/bio/x", "/produto/kit-1"]) assert.equal(vaiParaARaiz(site, p), true, p);
+  // Superfície, API pública e páginas de sempre seguem a CSP do middleware; API logada não existe em domínio de lojista.
+  for (const p of ["/r/vip", "/c/vip", "/p/x", "/api/p/site/cadastro", "/api", "/api/links", "/rastreio", "/s/vip"]) assert.equal(vaiParaARaiz(site, p), false, p);
+  assert.equal(slugDaRaiz("/vip"), "vip");
+  for (const p of ["/", "/a/b", "/r", "/Vip", "/robots.txt"]) assert.equal(slugDaRaiz(p), null, p);
 });

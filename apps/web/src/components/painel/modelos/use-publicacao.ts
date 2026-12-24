@@ -53,7 +53,7 @@ export function mensagemDaFalha(r: ResultadoDaAcao, padrao: string): string | nu
 export function depoisDePublicar(c: RespostaDaPublicacao, antes: RespostaDoEditor, confirmar: readonly string[]): Mudancas {
   const { rascunho, escondidas, versaoDoModelo, confirmadas } = antes.pagina;
   // Na primeira publicação a loja ganha o endereço dela, que só aparece na url.
-  const loja = antes.endereco ?? (antes.dominio ? null : (/\/s\/([^/]+)/.exec(c.url)?.[1] ?? null));
+  const loja = antes.endereco ?? (antes.dominio || antes.dominioDoSite ? null : (/\/s\/([^/]+)/.exec(c.url)?.[1] ?? null));
   return {
     pagina: { situacao: "no_ar", versao: c.versao, confirmadas: [...new Set([...confirmadas, ...confirmar])] },
     publicada: { conteudo: rascunho, escondidas, versaoDoModelo },

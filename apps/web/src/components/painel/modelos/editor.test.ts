@@ -37,6 +37,7 @@ const RESPOSTA: RespostaDoEditor = {
   paginas: [],
   publicada: null,
   dominio: null,
+  dominioDoSite: null,
 };
 
 function editor(over: Partial<EditorPagina> = {}): EditorPagina {

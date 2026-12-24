@@ -65,6 +65,7 @@ async function abrirEditor(page: Page, id: "grupo-vip" | "quiz", parte: RegExp):
         paginas: [{ caminho: "/exemplo", nome: "Página de exemplo" }],
         publicada: null,
         dominio: null,
+        dominioDoSite: null,
       },
     });
   });

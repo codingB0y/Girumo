@@ -236,28 +236,37 @@ export function buscaPadrao(o: { modelo: Modelo; conteudo: Conteudo; marca: Marc
   };
 }
 
+/** Os domínios próprios ativos da loja, sem esquema. */
+export type DominiosAtivos = { links: string | null; site: string | null };
+
 type Endereco = {
   /** `getPublicSiteUrl()`. */
   site: string;
   loja: string;
-  dominioDeLinks: string | null;
+  dominios: DominiosAtivos;
   caminho: string;
 };
 
 const naGirumo = (o: Endereco): string => `${o.site}${enderecoNoLugar({ uso: "girumo", loja: o.loja }, o.caminho)}`;
 
 /** A página inicial não tem endereço no domínio de links: lá, `/s` é o link de uma campanha. */
-const noDominio = (o: Endereco): string | null =>
-  o.dominioDeLinks && caminhoValido(o.caminho) && o.caminho !== "/"
-    ? `https://${o.dominioDeLinks}${enderecoNoLugar({ uso: "links", loja: o.loja }, o.caminho)}`
+const noDeLinks = (o: Endereco): string | null =>
+  o.dominios.links && caminhoValido(o.caminho) && o.caminho !== "/"
+    ? `https://${o.dominios.links}${enderecoNoLugar({ uso: "links", loja: o.loja }, o.caminho)}`
     : null;
 
-/** O endereço para mostrar e copiar. */
-export const enderecoPublico = (o: Endereco): string => noDominio(o) ?? naGirumo(o);
+/** No domínio do site toda página tem endereço, a inicial também. */
+const noDoSite = (o: Endereco): string | null =>
+  o.dominios.site && caminhoValido(o.caminho)
+    ? `https://${o.dominios.site}${enderecoNoLugar({ uso: "principal", loja: o.loja }, o.caminho)}`
+    : null;
+
+/** O endereço para mostrar e copiar: o do site, que é o que vai para a busca; senão o de links; senão o da Girumo. */
+export const enderecoPublico = (o: Endereco): string => noDoSite(o) ?? noDeLinks(o) ?? naGirumo(o);
 
 /** Todo endereço vivo da página, como o medidor da Jornada grava. */
 export function paginasDoFunil(o: Endereco): { host: string; path: string }[] {
-  return [naGirumo(o), noDominio(o)].flatMap((url) => {
+  return [naGirumo(o), noDeLinks(o), noDoSite(o)].flatMap((url) => {
     const limpo = url ? caminhoLimpo(url) : null;
     return limpo ? [{ host: limpo.host, path: limpo.caminho }] : [];
   });

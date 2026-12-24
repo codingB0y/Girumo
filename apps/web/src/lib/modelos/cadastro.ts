@@ -210,7 +210,7 @@ async function identificarNaJornada(p: PedidoDeCadastro, c: Cookies, j: Jornada,
   if (!telefone) return;
   const agora = new Date();
   // Cookie da visita vencido: liga só o navegador, sem inventar visita.
-  let visitante: string | null = c.chave;
+  const visitante = c.chave;
   let visita: string | null = null;
   if (c.chave && c.visita) {
     const gravada = await deps.gravarPacote(p.tenantId, {

@@ -15,8 +15,13 @@ import type { FlowRow } from "@/lib/stores/ig-flows";
 
 type Corpo = { name?: string; draft?: FlowDef };
 
-function patch(id: string, corpo: Corpo, keepalive = false): Promise<Response> {
-  return fetch(`/api/ig/flows/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo), keepalive });
+/** O navegador recusa `keepalive` acima de 64 KiB: um fluxo grande vai num envio comum, que ainda chega ao trocar de tela. */
+const MAX_KEEPALIVE_BYTES = 60_000;
+
+function patch(id: string, corpo: Corpo, aoSair = false): Promise<Response> {
+  const body = JSON.stringify(corpo);
+  const keepalive = aoSair && new Blob([body]).size <= MAX_KEEPALIVE_BYTES;
+  return fetch(`/api/ig/flows/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body, keepalive });
 }
 
 /**

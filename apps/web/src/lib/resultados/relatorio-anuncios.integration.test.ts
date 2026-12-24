@@ -110,6 +110,21 @@ function regraDe(sqlBruto: string, nome: string): { regra: string; constantes: s
   return { regra, constantes };
 }
 
+/**
+ * O cabeçalho com que a função fica depois da apply-order inteira: recriar apaga os `set` que não forem reescritos,
+ * `alter function` acrescenta.
+ */
+function cabecalhoFinal(funcao: string): string {
+  const raiz = path.join(process.cwd(), "..", "..");
+  const comando = new RegExp(`(?:create(?: or replace)?|alter) function public\\.${funcao}\\s*\\([^;]*?(?:as \\$\\w*\\$|;)`, "g");
+  return readFileSync(path.join(raiz, "deploy", "supabase", "apply-order.txt"), "utf8")
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l !== "" && !l.startsWith("#"))
+    .flatMap((rel) => readFileSync(path.join(raiz, rel), "utf8").toLowerCase().replace(/--[^\n]*/g, "").match(comando) ?? [])
+    .reduce((antes, c) => (c.startsWith("create") ? c : `${antes} ${c}`), "");
+}
+
 function linha(r: RelatorioAnuncios, nivel: LinhaRelatorio["nivel"], campanha: string | null, conjunto: string | null = null, anuncio: string | null = null): LinhaRelatorio {
   const achada = r.linhas.find(
     (l) => l.nivel === nivel && l.campanha === campanha && l.conjunto === conjunto && l.anuncio === anuncio,
@@ -292,6 +307,20 @@ test("espelho da regra (sem banco): attribution_people copia attribution_report 
   assert.equal(gaveta.regra, relatorio.regra);
   // A segunda chave está nas duas: o braço do e-mail e o desempate pelo telefone.
   assert.match(relatorio.regra, /pedido_candidato/);
+});
+
+// O caso com banco (estatística velha e carga grande) precisa de ANALYZE na hora certa, que o REST não dá:
+// infra/tests/funil-loja-nova-check.sql.
+test("sem laço aninhado (sem banco): depois da última migração as duas funções seguem com enable_nestloop e jit desligados", () => {
+  for (const funcao of ["attribution_report", "attribution_people"]) {
+    for (const ajuste of ["enable_nestloop", "jit"]) {
+      assert.match(
+        cabecalhoFinal(funcao),
+        new RegExp(`set ${ajuste} (?:=|to) off\\b`),
+        `${funcao} ficou sem "set ${ajuste} = off": quem recria a função repete os set de 20261225060000, ou a loja que acabou de importar contatos volta a passar dos 8 s`,
+      );
+    }
+  }
 });
 
 test("pessoas do A1: Maria comprou com nome e grupo; Bia entrou e não comprou", { skip: pular() }, async () => {

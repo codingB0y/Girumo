@@ -23,9 +23,14 @@
  * aqui. `metadata.manual_grant` é o rastro que explica de onde veio o acesso.
  */
 
-/** O que fica registrado em `subscriptions.metadata.manual_grant`. */
+/**
+ * O que fica registrado em `subscriptions.metadata.manual_grant`. A loja lê esta
+ * linha (policy `subscriptions_select_owner_admin` e `GET /api/subscription`),
+ * então quem fez entra pelo id do Auth, nunca pelo e-mail.
+ */
 export type ManualGrantTrail = {
-  granted_by: string;
+  /** Ausente quando a concessão revogada era antiga e só tinha o e-mail. */
+  granted_by?: string;
   granted_at: string;
   reason: string | null;
   revoked_by?: string;
@@ -59,14 +64,14 @@ export type ManualGrantRow = {
 export function buildManualGrant(input: {
   tenantId: string;
   planId: string;
-  adminEmail: string;
+  adminUserId: string;
   reason?: string | null;
   currentMetadata?: unknown;
   now: Date;
 }): ManualGrantRow {
   const metadata = metadataBase(input.currentMetadata);
   const trail: ManualGrantTrail = {
-    granted_by: input.adminEmail,
+    granted_by: input.adminUserId,
     granted_at: input.now.toISOString(),
     reason: limparRazao(input.reason),
   };
@@ -120,20 +125,18 @@ export type ManualRevokeRow = {
  * a coluna é NOT NULL — zerar exigiria escolher outro plano arbitrário.
  */
 export function buildManualRevoke(input: {
-  adminEmail: string;
+  adminUserId: string;
   currentMetadata?: unknown;
   now: Date;
 }): ManualRevokeRow {
   const metadata = metadataBase(input.currentMetadata);
-  const anterior = metadata.manual_grant;
-  const base: Record<string, unknown> =
-    anterior && typeof anterior === "object" && !Array.isArray(anterior)
-      ? { ...(anterior as Record<string, unknown>) }
-      : {};
+  const base = metadataBase(metadata.manual_grant);
+  // Rastro antigo tem o e-mail do admin no lugar do id: não volta para a linha.
+  if (String(base.granted_by).includes("@")) delete base.granted_by;
 
   metadata.manual_grant = {
     ...base,
-    revoked_by: input.adminEmail,
+    revoked_by: input.adminUserId,
     revoked_at: input.now.toISOString(),
   };
 

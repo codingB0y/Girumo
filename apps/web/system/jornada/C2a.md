@@ -1,6 +1,6 @@
 # Jornada C2a: fila de conversões
 
-Desligada em todas as lojas. Migração `20261225070000_jornada_conversoes.sql`. Sem rota nova.
+Desligada em todas as lojas. Migração `20261225080000_jornada_conversoes.sql`. Sem rota nova.
 
 ## Contrato
 

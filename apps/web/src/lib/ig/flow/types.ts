@@ -9,7 +9,7 @@
 export type ChoiceOut = "v0" | "v1" | "v2" | "v3" | "v4" | "v5" | "v6" | "v7" | "v8" | "v9" | "v10" | "v11" | "v12";
 /** Uma saída por botão "vai para outro bloco" de uma mensagem com botões, na ordem: `b0` … `b2`. */
 export type ButtonOut = "b0" | "b1" | "b2";
-export type FlowOut = "next" | "replied" | "timeout" | "yes" | "no" | "clicked" | "not_clicked" | "other" | ChoiceOut | ButtonOut;
+export type FlowOut = "next" | "replied" | "timeout" | "yes" | "no" | "clicked" | "not_clicked" | "other" | "reminder" | ChoiceOut | ButtonOut;
 
 export const MAX_CHOICES = 13;
 export const MAX_CHOICE_LENGTH = 20;
@@ -93,8 +93,10 @@ export type MessageNode = {
    * Recebe `text` uma vez, `minutes` depois, com os mesmos botões ou escolhas: com `wait`, quem não respondeu (e o
    * bloco segue esperando); sem `wait`, no último bloco do caminho e com botão do grupo, quem não clicou no link.
    * Nos outros não vale. Um lembrete por atendimento. Ausente ou `null` = sem lembrete.
+   * `button` (só com `wait`): o lembrete sai com este botão no lugar dos da pergunta, e o toque leva à saída `reminder`.
+   * A pergunta continua esperando: os botões dela, mais acima na conversa, ainda valem.
    */
-  reminder?: { minutes: number; text: string } | null;
+  reminder?: { minutes: number; text: string; button?: string | null } | null;
 };
 
 export type InviteNode = {
@@ -143,15 +145,21 @@ export const gotoButtons = (node: MessageNode): number[] =>
 
 const choiceOuts = (n: number): FlowOut[] => Array.from({ length: Math.min(n, MAX_CHOICES) }, (_, i) => choiceOut(i));
 
+/** O botão próprio do lembrete; `null` quando ele repete os botões da pergunta. Texto vazio conta: o lojista ainda está escrevendo. */
+export const botaoDoLembrete = (node: FlowNode): string | null => (node.type === "message" && node.wait ? (node.reminder?.button ?? null) : null);
+
+/** O que sobra para quem não respondeu: o botão do lembrete e o fim da espera. */
+const outsDaEspera = (node: MessageNode): FlowOut[] => (node.wait ? [...(botaoDoLembrete(node) !== null ? (["reminder"] as const) : []), "timeout"] : []);
+
 export function outsOf(node: FlowNode): FlowOut[] {
   switch (node.type) {
     case "trigger":
       return ["next"];
     case "message":
-      if (node.choices && node.choices.length > 0) return [...choiceOuts(node.choices.length), "other", ...(node.wait ? (["timeout"] as const) : [])];
+      if (node.choices && node.choices.length > 0) return [...choiceOuts(node.choices.length), "other", ...outsDaEspera(node)];
       // Só com botão de ir há o que esperar; só com links a mensagem segue direto.
-      if (gotoButtons(node).length > 0) return [...gotoButtons(node).map(buttonOut), "other", ...(node.wait ? (["timeout"] as const) : [])];
-      return node.wait ? ["replied", "timeout"] : ["next"];
+      if (gotoButtons(node).length > 0) return [...gotoButtons(node).map(buttonOut), "other", ...outsDaEspera(node)];
+      return node.wait ? ["replied", ...outsDaEspera(node)] : ["next"];
     case "invite":
       return ["clicked", "not_clicked"];
     case "tag":
@@ -176,6 +184,12 @@ export const MAX_BUTTON_LABEL = 20;
 export const MAX_KEYWORDS = 10;
 export const MAX_KEYWORD_LENGTH = 40;
 export const MAX_PUBLIC_REPLY = 300;
-export const MAX_NODES = 60;
+/** Um catálogo inteiro em vídeo pede dois blocos por kit (vídeo e texto). */
+export const MAX_NODES = 150;
+/**
+ * Vídeos que saem em seguida, sem esperar a pessoa. Cada um leva até uns 31 s para o Instagram aceitar e o envio todo
+ * cabe nos 300 s do webhook (`maxDuration`): mais que isso, ele seria cortado no meio, sem aviso.
+ */
+export const MAX_VIDEOS_SEGUIDOS = 8;
 /** Uma pergunta cheia tem 13 escolhas + `other` + `timeout`. */
 export const MAX_EDGES = MAX_NODES * (MAX_CHOICES + 2);

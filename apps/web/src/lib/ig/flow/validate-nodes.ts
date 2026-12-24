@@ -3,7 +3,7 @@ import { levaLinkDoGrupo } from "./buttons";
 import { alternativesOf } from "./choices";
 import { TAG_RE, isValidFieldKey } from "./names";
 import { utf8Bytes } from "./bytes";
-import { MAX_CHOICE_LENGTH, MAX_CHOICES, MAX_MESSAGE_BYTES, MAX_TEXT_WITH_BUTTON, MAX_WAIT_MINUTES, type ConditionNode, type HandoffNode, type MessageNode, type TagNode } from "./types";
+import { MAX_BUTTON_LABEL, MAX_CHOICE_LENGTH, MAX_CHOICES, MAX_MESSAGE_BYTES, MAX_TEXT_WITH_BUTTON, MAX_WAIT_MINUTES, botaoDoLembrete, type ConditionNode, type FlowOut, type HandoffNode, type MessageNode, type TagNode } from "./types";
 import type { IssueCode } from "./validate";
 
 export type AddIssue = (code: IssueCode, nodeId: string | null, text: string) => void;
@@ -46,16 +46,22 @@ export function validateChoices(node: MessageNode, add: AddIssue): void {
   }
 }
 
-/** O lembrete leva os mesmos botões do bloco, então obedece aos mesmos limites de texto. `temSaida` = o caminho segue depois dele. */
-export function validateReminder(node: MessageNode, temSaida: boolean, add: AddIssue): void {
+/** O lembrete leva os botões do bloco, ou um próprio, então obedece aos mesmos limites de texto. `ligadas` = as saídas do bloco que levam a algum lugar. */
+export function validateReminder(node: MessageNode, ligadas: readonly FlowOut[], add: AddIssue): void {
   if (!node.reminder || (!node.wait && !levaLinkDoGrupo(node))) return;
   const { minutes, text } = node.reminder;
   if (text.trim() === "") add("texto_vazio", node.id, "Escreva a mensagem do lembrete ou desligue a opção.");
   if (!node.wait) {
-    if (temSaida) add("lembrete_no_meio", node.id, "O lembrete de quem não clicar só funciona no último bloco do caminho. Desligue o lembrete ou tire o que vem depois.");
+    if (ligadas.length > 0) add("lembrete_no_meio", node.id, "O lembrete de quem não clicar só funciona no último bloco do caminho. Desligue o lembrete ou tire o que vem depois.");
     if (minutes > MAX_WAIT_MINUTES) add("espera_longa", node.id, "O lembrete vai de 1 minuto a 23 horas.");
   } else if (minutes >= node.wait.minutes) add("espera_longa", node.id, "O lembrete tem que sair antes de acabar a espera pela resposta.");
-  const comBotao = node.button !== null || (node.buttons?.length ?? 0) > 0;
+  const proprio = botaoDoLembrete(node);
+  if (proprio !== null) {
+    if (proprio.trim() === "") add("botao_vazio", node.id, "Escreva o texto do botão do lembrete ou desligue o botão.");
+    else if ([...proprio].length > MAX_BUTTON_LABEL) add("botoes_invalidos", node.id, `O botão do lembrete vai até ${MAX_BUTTON_LABEL} caracteres.`);
+    if (!ligadas.includes("reminder")) add("botoes_invalidos", node.id, "Escolha para onde vai o botão do lembrete.");
+  }
+  const comBotao = proprio !== null || node.button !== null || (node.buttons?.length ?? 0) > 0;
   if (comBotao && [...text].length > MAX_TEXT_WITH_BUTTON) add("texto_longo", node.id, `Com botão, o lembrete vai até ${MAX_TEXT_WITH_BUTTON} caracteres.`);
   else if (utf8Bytes(text) > MAX_MESSAGE_BYTES) add("texto_longo", node.id, `Lembrete longo demais: ${utf8Bytes(text)} de ${MAX_MESSAGE_BYTES} bytes.`);
 }
