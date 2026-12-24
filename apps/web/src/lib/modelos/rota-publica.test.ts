@@ -1,0 +1,183 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import type { PaginaLida } from "./leitura";
+import { responderSite, type DepsDoSite } from "./rota-publica";
+import { problemasDoHtml } from "./teste/conferir";
+import { modeloDeTeste } from "./teste/modelo-de-teste";
+
+const A = "11111111-1111-4111-8111-111111111111";
+const B = "22222222-2222-4222-8222-222222222222";
+const NONCE = "bm9uY2UtZG8tdGVzdGUtMTIz";
+const CAMPANHA = "0b9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d";
+
+function pagina(modelo = "grupo-vip", titulo = "Moda na {loja}"): PaginaLida {
+  return {
+    id: "aaaaaaaa-0000-4000-8000-000000000001",
+    modelo,
+    publicada: { conteudo: { titulo, botao: { tipo: "grupo", campanha: CAMPANHA } }, escondidas: [], versaoDoModelo: 1 },
+    busca: { titulo: "Atacado", descricao: "Peças", imagem: "abc", indexar: true },
+    grupos: { [CAMPANHA]: "vip-atacado" },
+  };
+}
+
+type Cenario = {
+  paginas?: Record<string, PaginaLida>; pausadas?: string[]; redirecionamentos?: Record<string, string>;
+  desligada?: boolean; quebra?: keyof DepsDoSite;
+};
+
+/** Loja A: `/s/loja-a` e links.loja-a.test. Loja B: `/s/loja-b` e links.loja-b.test, sem página nenhuma. */
+function cenario(o: Cenario = {}) {
+  const pedidos: string[] = [];
+  const paginas = o.paginas ?? { "/vip": pagina(), "/produto": pagina("produto") };
+  const com = <T>(nome: keyof DepsDoSite, f: (...a: string[]) => T) => async (...a: string[]): Promise<T> => {
+    pedidos.push(`${nome}:${a.join(":")}`);
+    if (o.quebra === nome) throw new Error("banco fora");
+    return f(...a);
+  };
+  const deps: DepsDoSite = {
+    lojaDoEndereco: com("lojaDoEndereco", (e) => ({ "loja-a": A, "loja-b": B, "endereco-velho": A })[e] ?? null),
+    donoDoHost: com("donoDoHost", (h) => ({ "links.loja-a.test": A, "links.loja-b.test": B })[h] ?? null),
+    ajustes: com("ajustes", (t) =>
+      o.desligada ? null : { endereco: t === A ? "loja-a" : "loja-b", marca: { nome: t === A ? "Loja A" : "Loja B" }, rastreio: { pixel: null, ga4: null } }),
+    pagina: com("pagina", (t, c) => (t === A ? (paginas[c] ?? null) : null)),
+    pausada: com("pausada", (t, c) => t === A && (o.pausadas ?? []).includes(c)),
+    redirecionamento: com("redirecionamento", (t, c) => (t === A ? (o.redirecionamentos?.[c] ?? null) : null)),
+    medidor: com("medidor", () => ({ chave: "gs_0123456789abcdef" })),
+    modelo: (id) => (id === "grupo-vip" ? { modelo: modeloDeTeste } : id === "produto" ? { modelo: { ...modeloDeTeste, filhos: "produto" } } : null),
+  };
+  const abrir = (caminho: string, host = "www.girumo.com.br") => {
+    const url = new URL(caminho, "https://interno.test");
+    return responderSite(new Request(url, { headers: { host, "x-nonce": NONCE } }), url.pathname.split("/").slice(2), deps);
+  };
+  return { abrir, pedidos };
+}
+
+async function seco(r: Response, nome = "") {
+  assert.equal(r.status, 404, nome);
+  assert.equal(await r.text(), "Página não encontrada.", nome);
+  assert.match(r.headers.get("content-type") ?? "", /^text\/plain/, nome);
+  assert.equal(r.headers.get("x-robots-tag"), "noindex", nome);
+  assert.equal(r.headers.get("cache-control"), "private, no-store", nome);
+}
+
+test("a página abre no endereço da Girumo, com nonce, noindex e fora de cache compartilhado", async () => {
+  const r = await cenario().abrir("/s/loja-a/vip?utm_source=x");
+  const html = await r.text();
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get("x-robots-tag"), "noindex");
+  assert.equal(r.headers.get("cache-control"), "private, no-store");
+  assert.equal(r.headers.get("content-security-policy"), null, "a CSP é do middleware: aqui sairiam duas");
+  assert.match(html, /Moda na Loja A/);
+  assert.match(html, /<title>Atacado<\/title>/);
+  // A loja pediu para indexar, mas em girumo.com.br é sempre noindex.
+  assert.match(html, /<meta name="robots" content="noindex">/);
+  assert.match(html, /href="\/r\/vip-atacado"/);
+  assert.match(html, /data-girumo="gs_0123456789abcdef"/);
+  assert.deepEqual(problemasDoHtml(html), []);
+});
+
+test("no domínio de links, a página é a da loja dona do host", async () => {
+  const { abrir } = cenario();
+  const r = await abrir("/s/_dominio/vip", "links.loja-a.test");
+  assert.equal(r.status, 200);
+  await seco(await abrir("/s/_dominio/vip", "links.ninguem.test"), "host sem dono");
+  await seco(await abrir("/s/_dominio/vip"), "caminho interno digitado na Girumo");
+  await seco(await abrir("/s/_dominio", "links.loja-a.test"), "sem caminho");
+  // B é dona do host dela: a página de A não aparece lá.
+  const naB = await abrir("/s/_dominio/vip", "links.loja-b.test");
+  assert.equal(naB.status, 404);
+  assert.equal((await naB.text()).includes("Loja A"), false);
+});
+
+test("a rota chamada direto num domínio de loja, sem passar pelo middleware, não serve outra loja", async () => {
+  await seco(await cenario().abrir("/s/loja-b/vip", "links.loja-a.test"));
+  await seco(await cenario().abrir("/s/loja-a/vip", "links.loja-a.test"));
+});
+
+test("404 seco: loja que não existe, loja desligada, endereço que a loja largou e página pausada", async () => {
+  const c = cenario();
+  await seco(await c.abrir("/s/loja-que-nao-existe/vip"), "não existe");
+  await seco(await c.abrir("/s/Loja_A/vip"), "formato");
+  assert.equal(c.pedidos.some((p) => p.includes("Loja_A")), false, "endereço torto não vira chave de cache");
+  await seco(await c.abrir("/s/endereco-velho/vip"), "largou");
+  await seco(await cenario({ desligada: true }).abrir("/s/loja-a/vip"), "desligada");
+  await seco(await cenario({ desligada: true }).abrir("/s/_dominio/vip", "links.loja-a.test"), "desligada no domínio");
+  await seco(await cenario({ paginas: {}, pausadas: ["/vip"], redirecionamentos: { "/vip": "/outra" } }).abrir("/s/loja-a/vip"), "pausada");
+});
+
+test("loja no ar, caminho que não existe: 404 com a cara da loja, e o botão de início só se houver início", async () => {
+  const r = await cenario().abrir("/s/loja-a/nada");
+  const html = await r.text();
+  assert.equal(r.status, 404);
+  assert.match(html, /Loja A/);
+  assert.equal(html.includes("<a "), false);
+  assert.deepEqual(problemasDoHtml(html), []);
+  const comInicio = await cenario({ paginas: { "/": pagina() } }).abrir("/s/loja-a/nada");
+  assert.match(await comInicio.text(), /<a href="\/s\/loja-a">/);
+});
+
+test("a página inicial é o caminho / da loja", async () => {
+  assert.equal((await cenario({ paginas: { "/": pagina() } }).abrir("/s/loja-a")).status, 200);
+});
+
+test("página com filhos atende <caminho>/<slug>; sem filhos, não; a do caminho inteiro ganha", async () => {
+  assert.equal((await cenario().abrir("/s/loja-a/produto/kit-1")).status, 200);
+  assert.equal((await cenario().abrir("/s/loja-a/vip/kit-1")).status, 404);
+  assert.equal((await cenario().abrir("/s/loja-a/produto/kit-1/mais")).status, 404);
+  const propria = await cenario({ paginas: { "/produto": pagina("produto"), "/produto/kit-1": pagina("grupo-vip", "Só dela") } }).abrir("/s/loja-a/produto/kit-1");
+  assert.match(await propria.text(), /Só dela/);
+});
+
+test("endereço antigo: 301 com o prefixo de onde a visita está, e a query junto", async () => {
+  const c = cenario({ redirecionamentos: { "/Antigo.html": "/vip", "/promoção": "/vip", "/ruim": "//exemplo.com", "/ruim2": "https://exemplo.com" } });
+  const naGirumo = await c.abrir("/s/loja-a/Antigo.html?utm_source=x");
+  assert.equal(naGirumo.status, 301);
+  assert.equal(naGirumo.headers.get("location"), "/s/loja-a/vip?utm_source=x");
+  assert.equal(naGirumo.headers.get("cache-control"), "no-store");
+  assert.equal((await c.abrir("/s/_dominio/Antigo.html", "links.loja-a.test")).headers.get("location"), "/s/vip");
+  assert.equal((await c.abrir("/s/loja-a/promo%C3%A7%C3%A3o")).headers.get("location"), "/s/loja-a/vip");
+  for (const ruim of ["/ruim", "/ruim2"]) {
+    const r = await c.abrir(`/s/loja-a${ruim}`);
+    assert.equal(r.status, 404, ruim);
+    assert.equal(r.headers.get("location"), null, ruim);
+  }
+});
+
+test("caminho torto não consulta o banco e não quebra", async () => {
+  for (const ruim of ["/s/loja-a/%2F%2Fexemplo.com", "/s/loja-a/a%5Cb", "/s/loja-a/%00", `/s/loja-a/${"a".repeat(301)}`]) {
+    const c = cenario();
+    await seco(await c.abrir(ruim), ruim);
+    assert.deepEqual(c.pedidos, [], ruim);
+  }
+});
+
+test("banco fora: 503 sem cache e sem detalhe; medidor fora não derruba a página", async () => {
+  const erro = console.error;
+  const logs: string[] = [];
+  console.error = (...a: unknown[]) => void logs.push(a.join(" "));
+  try {
+    for (const quebra of ["lojaDoEndereco", "ajustes", "pagina", "redirecionamento"] as const) {
+      const r = await cenario({ quebra, paginas: quebra === "redirecionamento" ? {} : undefined }).abrir("/s/loja-a/vip?tel=5511900000000");
+      assert.equal(r.status, 503, quebra);
+      assert.equal(r.headers.get("cache-control"), "no-store", quebra);
+      assert.equal((await r.text()).includes("banco"), false);
+    }
+    const r = await cenario({ quebra: "medidor" }).abrir("/s/loja-a/vip");
+    assert.equal(r.status, 200);
+    assert.equal((await r.text()).includes("t.js"), false);
+  } finally {
+    console.error = erro;
+  }
+  assert.equal(logs.join().includes("5511900000000"), false);
+});
+
+test("modelo que este código não conhece: 503, e não um 404 que tiraria a página da busca", async () => {
+  const erro = console.error;
+  console.error = () => {};
+  try {
+    assert.equal((await cenario({ paginas: { "/vip": pagina("quiz") } }).abrir("/s/loja-a/vip")).status, 503);
+  } finally {
+    console.error = erro;
+  }
+});

@@ -1,0 +1,182 @@
+import "server-only";
+
+import { urlDaImagem } from "@/lib/bio/render/partes";
+import { getPublicSiteUrl } from "@/lib/brand";
+import { hostnameFromHostHeader, isFirstPartyHost, SITE_DOMINIO } from "@/lib/custom-domains/host";
+import { getActiveDomainTenant } from "@/lib/stores/custom-domains";
+
+import { ajustesDaLoja, lojaDoEndereco, medidorDaLoja, paginaPausada, paginaPublicada, redirecionamentoDaLoja } from "./cache";
+import { caminhoValido, enderecoNoLugar, PEDACO_RE, type Lugar } from "./caminho";
+import { montarContexto } from "./contexto";
+import type { AjustesDaLoja, PaginaLida } from "./leitura";
+import { lerMarca } from "./marca";
+import { conteudoNaVersao, modeloPronto } from "./registro";
+import { renderNaoEncontrada, renderPagina } from "./render";
+import type { Busca, Marca } from "./tipos";
+
+/**
+ * `GET|HEAD /s/<loja>/<caminho>` na Girumo e, no domínio de links, `/s/<caminho>` (o middleware reescreve para
+ * `/s/_dominio/<caminho>`). Ordem: a página do caminho; a do caminho de cima, se o modelo dela tem `filhos`; o endereço
+ * antigo; o 404 com a cara da loja. A CSP sai do middleware e o 308 de `app.`/apex do next.config.
+ *
+ * Cache, banco e modelos entram por parâmetro para o teste trocá-los sem rede.
+ */
+const DEPS = {
+  lojaDoEndereco,
+  donoDoHost: getActiveDomainTenant,
+  ajustes: ajustesDaLoja,
+  pagina: paginaPublicada,
+  pausada: paginaPausada,
+  redirecionamento: redirecionamentoDaLoja,
+  medidor: medidorDaLoja,
+  modelo: modeloPronto,
+};
+export type DepsDoSite = typeof DEPS;
+
+const HTML = {
+  "content-type": "text/html; charset=utf-8",
+  // O HTML leva o nonce desta request: guardado num cache compartilhado, valeria para todo mundo.
+  "cache-control": "private, no-store",
+  // Girumo e domínio de links nunca vão para a busca; o domínio principal chega no M14b.
+  "x-robots-tag": "noindex",
+};
+/** O teto de `site_redirects.from_path`. */
+const PEDIDO_MAX = 300;
+
+type Loja = { tenantId: string; ajustes: AjustesDaLoja; marca: Marca; lugar: Lugar };
+type Achada = { pagina: PaginaLida; filho: string | null };
+
+export async function responderSite(req: Request, segmentos: readonly string[], deps: DepsDoSite = DEPS): Promise<Response> {
+  const [primeiro, ...resto] = segmentos;
+  const caminho = caminhoPedido(resto);
+  if (!primeiro || caminho === null) return seco();
+  try {
+    const loja = await acharLoja(req, primeiro, caminho, deps);
+    if (!loja) return seco();
+    if (caminhoValido(caminho)) {
+      const achada = await acharPagina(loja.tenantId, caminho, deps);
+      if (achada) return await pagina(req, loja, achada, deps);
+      if (await deps.pausada(loja.tenantId, caminho)) return seco();
+    }
+    const novo = await deps.redirecionamento(loja.tenantId, caminho);
+    // O destino vem do banco e vira Location: fora do formato (`//evil.com`) seria redirecionamento aberto.
+    if (caminhoValido(novo) && novo !== caminho) return paraOCaminhoNovo(req, loja.lugar, novo);
+    return await naoEncontrada(req, loja, deps);
+  } catch (e) {
+    // Sem o endereço pedido: a query e o caminho são texto de quem visita.
+    console.error("[site] a página não abriu:", e instanceof Error ? e.message : "erro");
+    return new Response("Não conseguimos abrir agora. Tente de novo em instantes.", {
+      status: 503,
+      headers: { "content-type": "text/plain; charset=utf-8", "x-robots-tag": "noindex", "cache-control": "no-store" },
+    });
+  }
+}
+
+/** O caminho dentro da loja, decodificado; null se tem pedaço que nenhum endereço tem (barra escapada, controle). */
+function caminhoPedido(pedacos: readonly string[]): string | null {
+  const lidos: string[] = [];
+  for (const p of pedacos) {
+    let lido: string;
+    try {
+      lido = decodeURIComponent(p);
+    } catch {
+      return null;
+    }
+    if (!lido || /[/\\?#\u0000-\u001f\u007f]/.test(lido)) return null;
+    lidos.push(lido);
+  }
+  const caminho = `/${lidos.join("/")}`;
+  return caminho.length <= PEDIDO_MAX ? caminho : null;
+}
+
+/**
+ * Na Girumo, a loja vem do endereço; no domínio de lojista, só do host. Nenhum dos dois aceita o outro: `/s/<loja>` num
+ * domínio de lojista mostraria a loja B no endereço da A.
+ */
+async function acharLoja(req: Request, primeiro: string, caminho: string, deps: DepsDoSite): Promise<Loja | null> {
+  const host = hostnameFromHostHeader(req.headers.get("host"));
+  const naGirumo = isFirstPartyHost(host);
+  if (naGirumo !== (primeiro !== SITE_DOMINIO)) return null;
+  // Fora do formato nem consulta: endereço inventado não vira chave de cache. No domínio de links, `/s` é de campanha.
+  if (naGirumo ? !PEDACO_RE.test(primeiro) || primeiro.length > 40 : caminho === "/") return null;
+  const tenantId = naGirumo ? await deps.lojaDoEndereco(primeiro) : await deps.donoDoHost(host);
+  const ajustes = tenantId ? await deps.ajustes(tenantId) : null;
+  // O endereço em cache pode ser um que a loja já largou.
+  if (!tenantId || !ajustes || (naGirumo && ajustes.endereco !== primeiro)) return null;
+  return {
+    tenantId,
+    ajustes,
+    marca: lerMarca(ajustes.marca),
+    lugar: { uso: naGirumo ? "girumo" : "links", loja: ajustes.endereco },
+  };
+}
+
+async function acharPagina(tenantId: string, caminho: string, deps: DepsDoSite): Promise<Achada | null> {
+  const propria = await deps.pagina(tenantId, caminho);
+  if (propria) return { pagina: propria, filho: null };
+  const corte = caminho.lastIndexOf("/");
+  if (corte <= 0) return null;
+  const deCima = await deps.pagina(tenantId, caminho.slice(0, corte));
+  return deCima && deps.modelo(deCima.modelo)?.modelo.filhos ? { pagina: deCima, filho: caminho.slice(corte + 1) } : null;
+}
+
+function lerBusca(bruto: Record<string, unknown>, marca: Marca): Busca {
+  const linha = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+  const imagem = urlDaImagem(linha(bruto.imagem, 64), 1200);
+  return {
+    titulo: linha(bruto.titulo, 120) || marca.nome || "Loja",
+    descricao: linha(bruto.descricao, 300),
+    imagem: imagem ? `${getPublicSiteUrl()}${imagem}` : null,
+    // `seo.indexar` só vale no domínio principal (M14b).
+    indexar: false,
+    canonica: null,
+  };
+}
+
+async function pagina(req: Request, loja: Loja, { pagina: p, filho }: Achada, deps: DepsDoSite): Promise<Response> {
+  const pronto = deps.modelo(p.modelo);
+  const conteudo = pronto && conteudoNaVersao(pronto, p.publicada.conteudo, p.publicada.versaoDoModelo);
+  if (!pronto || !conteudo) throw new Error(`modelo ${p.modelo} v${p.publicada.versaoDoModelo} sem como desenhar`);
+  const medidor = await deps.medidor(loja.tenantId).catch(() => {
+    console.error("[site] medidor da Jornada não lido");
+    return null;
+  });
+  const contexto = montarContexto({
+    modelo: pronto.modelo,
+    modo: "publica",
+    conteudo,
+    marca: loja.marca,
+    lugar: loja.lugar,
+    escondidas: p.publicada.escondidas,
+    grupos: p.grupos,
+    filho,
+  });
+  const html = renderPagina(
+    { modelo: pronto.modelo, contexto, busca: lerBusca(p.busca, loja.marca), medidor, rastreio: loja.ajustes.rastreio },
+    { modo: "publica", nonce: req.headers.get("x-nonce") },
+  );
+  return new Response(html, { status: 200, headers: HTML });
+}
+
+/** `no-store`: a loja pode voltar ao caminho antigo, e um 301 guardado no navegador viraria laço. */
+function paraOCaminhoNovo(req: Request, lugar: Lugar, novo: string): Response {
+  return new Response(null, {
+    status: 301,
+    headers: { location: `${enderecoNoLugar(lugar, novo)}${new URL(req.url).search}`, "cache-control": "no-store", "x-robots-tag": "noindex" },
+  });
+}
+
+async function naoEncontrada(req: Request, loja: Loja, deps: DepsDoSite): Promise<Response> {
+  const temInicio = (await deps.pagina(loja.tenantId, "/")) !== null;
+  const html = renderNaoEncontrada({
+    marca: loja.marca,
+    inicio: temInicio ? enderecoNoLugar(loja.lugar, "/") : null,
+    nonce: req.headers.get("x-nonce"),
+  });
+  return new Response(html, { status: 404, headers: HTML });
+}
+
+/** Sem dizer se a loja existe, está desligada ou pausou a página. */
+function seco(): Response {
+  return new Response("Página não encontrada.", { status: 404, headers: { ...HTML, "content-type": "text/plain; charset=utf-8" } });
+}
