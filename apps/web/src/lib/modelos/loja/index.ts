@@ -11,7 +11,7 @@ import { escapeHtml } from "@/lib/campaigns/entry-page";
 
 import { valorDe } from "../campos";
 import { ICONE_DO_MENU, ICONE_DO_WHATSAPP, SIMBOLOS } from "../catalogo/icones";
-import { agruparPorProduto, reais, type Cartao } from "../catalogo/produtos";
+import { agruparPorProduto, pecasDe, reais, type Cartao } from "../catalogo/produtos";
 import {
   ancora, destinoDoLink, imagemDaFoto, imagemDoProduto, itens, ligado, logoDoInicio, parte, produtosDoCampo, texto,
   textoComQuebras, textoCru, videoDoCampo,
@@ -50,8 +50,8 @@ function extraDe(c: ContextoDaPagina, p: Cartao): ItemDeLista {
   };
 }
 
-const pecasDe = (extra: ItemDeLista) => Number(/\d{1,6}/.exec(textoCru(extra, "pecas").replaceAll(".", ""))?.[0] ?? 0);
-const precoDaPeca = (c: ContextoDaPagina, p: Cartao) => p.preco / (pecasDe(extraDe(c, p)) || 1);
+const pecasDaLinha = (extra: ItemDeLista) => pecasDe(textoCru(extra, "pecas"));
+const precoDaPeca = (c: ContextoDaPagina, p: Cartao) => p.preco / (pecasDaLinha(extraDe(c, p)) || 1);
 
 type Item = { cartao: Cartao; skus: ProdutoNaPagina[]; n: number };
 type Prateleira = { id: string; olho: ItemDeLista; titulo: string; menu: string; classe: string; itens: Item[]; de: ItemDeLista };
@@ -284,7 +284,7 @@ function janelasDo(c: ContextoDaPagina, i: Item): string {
 
 /** O preço da etiqueta: por peça e o total, quando a loja disse quantas vêm; senão, o do produto. */
 function preco(c: ContextoDaPagina, p: Cartao, extra: ItemDeLista): string {
-  const pecas = pecasDe(extra);
+  const pecas = pecasDaLinha(extra);
   const unidade = texto(extra, "unidade") || texto(c.conteudo, "unidade");
   const rotulo = [p.aPartirDe ? "a partir de" : "", unidade].filter(Boolean).join(" · ");
   const cheio = p.precoCheio ? `<s>${reais(p.precoCheio)}</s> ` : "";

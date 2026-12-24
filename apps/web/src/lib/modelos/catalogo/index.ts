@@ -14,7 +14,7 @@ import type { ContextoDaPagina, ItemDeLista, Modelo, ValorDeLink } from "../tipo
 import { CSS } from "./css";
 import { EXEMPLO } from "./exemplo";
 import { ICONE_DO_MENU, ICONE_DO_WHATSAPP, ICONES_DOS_PASSOS, SIMBOLOS } from "./icones";
-import { agruparPorProduto, porCategoria, reais, valorEmReais, type Cartao } from "./produtos";
+import { agruparPorProduto, porCategoria, reais, valorEmReais, type Cartao, linhaDoSku, pecasDe } from "./produtos";
 import { SCRIPT } from "./script";
 
 /** A esteira sem produto escolhido: os primeiros que têm foto. */
@@ -110,11 +110,8 @@ function chamada(c: ContextoDaPagina, cartoes: readonly Cartao[]): string {
 /** O que a loja disse a mais do produto: peças (a conta por peça) e o preço de revenda (o lucro). Todo número sai do preço da tabela. */
 function conta(c: ContextoDaPagina, p: Cartao): { etiqueta: string; linha: string } {
   if (!ligado(c.conteudo, "mostrar_preco")) return { etiqueta: "", linha: "" };
-  const extra = itens(c, "extras").find((e) => {
-    const skus = valorDe(e, "produto");
-    return Array.isArray(skus) && p.skus.includes(skus[0] as string);
-  });
-  const pecas = Number(/\d+/.exec(extra ? textoCru(extra, "pecas") : "")?.[0] ?? 0);
+  const extra = linhaDoSku(itens(c, "extras"), p.sku);
+  const pecas = extra ? pecasDe(textoCru(extra, "pecas")) : 0;
   const item = texto(c.conteudo, "item_um") || "produto";
   const apartir = p.aPartirDe ? "a partir de " : "";
   if (!extra || !pecas) {

@@ -9,7 +9,7 @@ import { lerVideo } from "@/lib/bio/video";
 import { escapeHtml } from "@/lib/campaigns/entry-page";
 
 import { valorDe } from "../campos";
-import { agruparPorProduto, reais } from "../catalogo/produtos";
+import { agruparPorProduto, pecasDe, reais } from "../catalogo/produtos";
 import { ancora, destinoDoLink, imagemDaFoto, imagemDoProduto, itens, ligado, logoDoInicio, parte, texto, textoCru, videoDoCampo } from "../partes";
 import { precoDeVenda } from "../sacola/conferir";
 import { botaoDaSacola, comprar, gavetaDaSacola, freteDasOpcoes } from "../sacola/marcacao";
@@ -65,7 +65,7 @@ function ofertas(c: ContextoDaPagina): Oferta[] {
       item,
       nome: textoCru(item, "nome") || titulo,
       produtos,
-      pecas: Number(/\d{1,6}/.exec(textoCru(item, "pecas").replaceAll(".", ""))?.[0] ?? 0),
+      pecas: pecasDe(textoCru(item, "pecas")),
       total,
       cheio: semPromocao > total ? semPromocao : null,
       ...(completo ? estadoDoConjunto(c, produtos) : { estado: "comprar" as const, pagamentos: [] }),

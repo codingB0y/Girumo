@@ -103,6 +103,21 @@ test("preço da tabela: só ele, ou a conta por peça e o lucro; escondido quand
   assert.equal(/R\$/.test(sem.split("<main>")[1].split("</main>")[0].replace(/<section id="como"[\s\S]*/, "")), false);
 });
 
+test("conta por peça: vale a linha do SKU do preço mostrado, nunca a de outra variação", () => {
+  const dois = [produto("1", { produto: "9", preco: 200 }), produto("2", { produto: "9", preco: 900 })];
+  const daOutra = { produto: ["2"], pecas: "100", unidade: "a peça" };
+  const semConta = pagina(dois, { conteudo: { extras: [daOutra] } }).html;
+  assert.doesNotMatch(semConta, /<small>[^<]*a peça<\/small>/);
+  assert.match(semConta, /<b>R\$ 200<\/b>/);
+  const asDuas = pagina(dois, { conteudo: { extras: [daOutra, { produto: ["1"], pecas: "20", unidade: "a peça" }] } }).html;
+  assert.match(asDuas, /<b>R\$ 10<\/b><small>[^<]*a peça<\/small>/);
+});
+
+test("conta por peça: \"1.000\" são mil peças", () => {
+  const html = pagina([produto("1", { preco: 2000 })], { conteudo: { extras: [{ produto: ["1"], pecas: "1.000", unidade: "a peça" }] } }).html;
+  assert.match(html, /<b>R\$ 2<\/b><small>a peça<\/small>/);
+});
+
 test("sem estoque: aparece marcado ou some; escondido nunca chega aqui", () => {
   const dois = [produto("1"), produto("2", { temEstoque: false })];
   assert.match(pagina(dois).html, /<p class="selo esgotado">Esgotado<\/p>/);

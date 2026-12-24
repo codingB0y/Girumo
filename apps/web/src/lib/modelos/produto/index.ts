@@ -9,7 +9,7 @@
 import { escapeHtml } from "@/lib/campaigns/entry-page";
 
 import { urlHttps, valorDe } from "../campos";
-import { agruparPorProduto, reais, valorEmReais, type Cartao } from "../catalogo/produtos";
+import { agruparPorProduto, reais, valorEmReais, type Cartao, pecasDe } from "../catalogo/produtos";
 import { SIMBOLOS } from "../catalogo/icones";
 import {
   acabou, aLoja, avisos, campo, duvidas, foto, frase, pedir, PROMESSA, rico, rodape, tag, tamanhoDe, temVideo, topo, fechar,
@@ -46,18 +46,16 @@ const posicaoDoExtra = (c: ContextoDaPagina, sku: string) =>
   itens(c, "extras").findIndex((e) => (valorDe(e, "produto") as string[] | null)?.[0] === sku);
 
 /**
- * O que a loja disse deste SKU; o que faltar, de outra variação do produto. As peças só valem de outra quando o preço é o
- * mesmo: senão o preço por peça sairia errado.
+ * O que a loja disse deste SKU; o texto que faltar, de outra variação do produto. As peças nunca: senão o preço por peça
+ * sairia errado.
  */
 function extraDe(c: ContextoDaPagina, p: ProdutoNaPagina, skus: readonly ProdutoNaPagina[], exemplo: boolean): ItemDeLista {
   if (exemplo) return DETALHE_DE_EXEMPLO;
   const de = (q: ProdutoNaPagina) => itens(c, "extras")[posicaoDoExtra(c, q.sku)] ?? {};
   const juntos = skus.filter((q) => q !== p);
-  const primeiro = (nome: string, quais: readonly ProdutoNaPagina[] = juntos) =>
-    textoCru(de(p), nome) || quais.map((q) => textoCru(de(q), nome)).find(Boolean) || "";
-  const mesmoPreco = juntos.filter((q) => precoDeVenda(q) === precoDeVenda(p));
+  const primeiro = (nome: string) => textoCru(de(p), nome) || juntos.map((q) => textoCru(de(q), nome)).find(Boolean) || "";
   return {
-    pecas: primeiro("pecas", mesmoPreco),
+    pecas: textoCru(de(p), "pecas"),
     unidade: primeiro("unidade") || textoCru(c.conteudo, "unidade"),
     chamada: primeiro("chamada"),
     revenda: primeiro("revenda"),
@@ -68,7 +66,6 @@ function extraDe(c: ContextoDaPagina, p: ProdutoNaPagina, skus: readonly Produto
 /** `R$ 537` sem quebrar no meio. */
 const dinheiro = (n: number) => reais(n).replace(" ", "\u00a0");
 const centavos = (n: number) => Math.round(n * 100);
-const pecasDe = (extra: ItemDeLista) => Number(/\d{1,6}/.exec(textoCru(extra, "pecas").replaceAll(".", ""))?.[0] ?? 0);
 
 const noKit = (p: Produto, i: number) => (p.skus[i]!.vitrine.noKit.length ? p.skus[i]!.vitrine.noKit : p.cartao.vitrine.noKit);
 const idades = (p: Produto, i: number) => p.skus[i]!.vitrine.idades ?? p.cartao.vitrine.idades ?? "";
@@ -80,7 +77,7 @@ function marcasDo(c: ContextoDaPagina, p: Produto, i: number): Trocas {
   const sku = p.skus[i]!;
   const extra = p.extras[i]!;
   const total = precoDeVenda(sku);
-  const pecas = pecasDe(extra);
+  const pecas = pecasDe(textoCru(extra, "pecas"));
   const porPeca = pecas ? centavos(total / pecas) / 100 : 0;
   const revenda = valorEmReais(textoCru(extra, "revenda")) ?? 0;
   // Sem revenda acima do custo não há conta a mostrar.
