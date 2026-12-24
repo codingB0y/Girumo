@@ -83,3 +83,11 @@ export function scriptDaPagina(o: { rastreio: { metaPixelId: string; ga4Id: stri
   const ga4 = r && typeof r.ga4Id === "string" && ID_GA4.test(r.ga4Id) ? r.ga4Id : "";
   return montar(noToque(pixel, ga4), `${o.video ? PARA_O_VIDEO : ""}${aoAbrir(pixel, ga4)}`);
 }
+
+/** Só o Pixel (PageView) e o GA4 (page_view) ao abrir, para as páginas-modelo (`lib/modelos/render.ts`); "" sem id válido. */
+export function scriptDeRastreio(r: { pixel: string | null; ga4: string | null }): string {
+  const pixel = typeof r.pixel === "string" && ID_PIXEL.test(r.pixel) ? r.pixel : "";
+  const ga4 = typeof r.ga4 === "string" && ID_GA4.test(r.ga4) ? r.ga4 : "";
+  const abrir = aoAbrir(pixel, ga4);
+  return abrir ? `(function(){var d=document${abrir}})()` : "";
+}

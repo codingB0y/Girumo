@@ -70,7 +70,8 @@ e `infra/tests/chat-do-site-check.sql`.
   tamanho ("P M G 10") não são código.
 - `comCodigo`: os quatro formatos do contrato; é idempotente e troca código velho por novo; mensagem do chat com
   `Código X` na última linha vira `Código X·7K3F2`; mensagem no teto de 1.000 caracteres perde texto, nunca o código.
-- `gv`: devolve o visitante e a visita; vale por 2 minutos; de outra loja, do futuro ou torto devolve `null`.
+- `gv`: devolve o visitante e a visita; vale por 2 minutos e aceita relógio 1 minuto adiantado; de outra loja, mais no
+  futuro que isso ou torto devolve `null`.
 - `visita.ts`, uma tabela de casos: link da própria loja com `utm_source` diferente continua a visita; o mesmo link sem
   referrer, com o toque visto há 1 minuto, também; anúncio novo no meio da visita abre outra; recarregar a página do
   anúncio não abre; link do grupo (sem referrer, sem toque, campanha diferente) abre; busca do Google sem campanha no meio
@@ -127,6 +128,29 @@ e `infra/tests/chat-do-site-check.sql`.
 
 ---
 
+## J1b — Coletor: pacote fora de ordem e hora da resposta
+
+**Objetivo.** Quatro acertos em `journey_ingest` e no coletor, achados pelo J4 e pelo J6, e uma regra em
+`classificarEntrada`. PR pequeno, com uma migração (`create or replace`).
+
+**O que muda.**
+1. **Aparelho:** o pacote atrasado completa o que falta (`else coalesce(g.device, excluded.device)`). O servidor grava a
+   visita sem aparelho quando chega antes da etiqueta.
+2. **Entrada:** `direto` ou vazia não tranca a visita. Se depois chega, na mesma visita, uma entrada com origem, o bloco
+   inteiro da entrada é trocado (página de chegada, referrer, UTM, cliques e o que `classificarEntrada` leu), nunca coluna por
+   coluna: metade de uma e metade de outra é uma origem que não existiu.
+3. **Resposta do aviso pela hora dela** (`ct`, no índice), e não pela do pacote: aba aberta com a resposta velha não pode
+   desfazer a nova.
+4. "Só medir" sem versão não apaga a `consent_version` guardada.
+5. **Fonte que começa com `ads` ou `anuncio` é anúncio**, mesmo sem `utm_medium`. O canal sai do clique ou do referrer; sem
+   eles, fica o próprio nome. Link de anúncio marcado só com `src=ads-…` hoje sairia como orgânico.
+
+**O que provar.** Cada par de pacotes na ordem e trocado dá a mesma linha; "só medir" e "pode" no mesmo segundo; `ct` no
+futuro vale agora, e torto é ignorado, sem perder o pacote; pacote sem `ct` se comporta como antes; `ads` no meio do nome
+(`bads-loja`) não é anúncio.
+
+---
+
 ## J4 — Etiqueta
 
 **Objetivo.** Tudo de "Etiqueta (J4)" do índice, dentro do `w.js` e no `t.js`.
@@ -164,10 +188,30 @@ resto.
 - `w.js` tem cache de 10 minutos mais 1 dia de `stale-while-revalidate`: versão velha e nova convivem. Mudança de
   mensagem entre `w.js` e `c.js` só com campo opcional, e `mensagens.ts` tem de **ler o campo novo pelo nome**: o
   validador do `ola` monta o objeto na mão e joga fora o que não conhece.
-- Teto do `w.js` sobe para 11 KB com gzip, e o PR diz no corpo quanto ocupou. Passou disso, corta recurso, não o teto.
+- Teto do `w.js` sobe para 11 KB com gzip, e o do `t.js` é 7,5 KB; o PR diz no corpo quanto ocupou. Passou disso, corta recurso, não o teto.
 - O pixel cria o `_fbp` depois da etiqueta: ler na hora de mandar, não ao começar. É por ele que o cadastro acha a visita.
 - Não pôr `preventDefault` em link nenhum. Decorar no `pointerdown` e no `click`, na fase de captura.
 - Ler só `href`, `data-*` e o texto do botão. Nunca `value` de campo.
+- `lerPacote` recusa o pacote **inteiro** se um texto tem quebra de linha, tab ou meio emoji: juntar os espaços e cortar o
+  rótulo em 60 caracteres sem partir um emoji ao meio.
+
+---
+
+## J4b — O contato digitado num formulário do site
+
+**Objetivo.** Quem escreve telefone ou e-mail num formulário que a loja ligou na tela Rastreamento vira contato da Jornada.
+
+**Arquivos.** `src/lib/jornada/medidor/formulario-contato.ts` → `public/j/f.js` (arquivo à parte, para não pesar no `w.js` nem
+no `t.js`) · `scripts/build-chat-widget.mjs` · o carregamento em `medidor/index.ts` · `src/lib/jornada/medidor/chave.ts` (`ct`).
+
+**Como.** A etiqueta só carrega o `f.js` quando a página aberta (`host` + `caminho`) está em `forms`. No `submit`, lê
+**apenas** telefone, e-mail e nome, achados por `type`, `autocomplete`, `name` e rótulo, e manda uma vez, por
+`sendBeacon`, para `POST /api/p/j/contato`. A partir daqui a etiqueta também manda `ct`.
+
+**O que provar.** Senha, campo escondido, CPF, CNPJ, cartão e qualquer outro campo nunca saem do navegador (olhar a rede, e não
+só a função); sem `preventDefault` e sem atraso; envio duplo, formulário que valida e recusa, e site que troca de página sem
+recarregar; formulário dentro de `shadow DOM` ou `iframe` não quebra nada; telefone que o servidor da loja já mandou minutos
+antes (`/api/integracoes/cadastro`) não vira dois cadastros; página fora de `forms` não baixa o arquivo.
 
 ---
 
@@ -211,11 +255,12 @@ resto.
 `src/lib/chat/widget/{mensagens,origem,api}.ts` · `src/app/api/p/lead/route.ts`.
 
 **Como.**
-- **Cadastro do site:** campo opcional `visita` (`<visitante>.<visita>`); sem ele, procura o visitante com o mesmo `fbp`
+- **Cadastro do site:** campo opcional `visita` (`<visitante>.<visita>`, com `.2` no fim em "só medir"; torto é ignorado);
+  sem ele, procura o visitante com o mesmo `fbp`
   nas últimas 24 horas. O site da loja não muda nada.
 - **Chat:** `abrir` (a sessão nasce na primeira resposta) e `concluir` aceitam `jornada: { g, s }` opcional, vindo do
-  `ola`. `abrir` grava o evento `chat` na visita; `concluir` identifica a pessoa. A mensagem pronta do WhatsApp sai com o
-  código junto do que a loja já põe na última linha (`comCodigo`). Conversa desqualificada não identifica ninguém.
+  `ola`. `abrir` grava o evento `chat` na visita; `concluir` identifica a pessoa. A mensagem pronta do WhatsApp ganha o
+  código no fim (`Código LOJ·7K3F2`, ou `(7K3F2)` em loja sem código próprio), sem mexer no que a loja escreveu. Conversa desqualificada não identifica ninguém.
   Conversa de teste não grava nada.
 - **`/api/p/lead`:** identifica pelo telefone, via `formulario`.
 
@@ -246,9 +291,11 @@ no teto de tamanho não perde o código; falha da Jornada não muda a resposta d
   mais antiga no primeiro; visita depois do pedido não conta, mas no mesmo dia conta; fora da janela não conta para o
   último e conta para o primeiro; sem visita: recompra herda origem e certeza; recompra cuja primeira não tem origem cai
   para o grupo; grupo antes do pedido; declarada; nada → nenhuma. Recompra com visita nova credita a visita.
-- Cancelar a primeira compra faz da segunda `first_purchase`.
+- Cancelar a primeira compra faz da segunda `first_purchase`; pedido aberto e nunca pago não conta como compra anterior.
 - Propriedade: para qualquer conjunto de vendas, a soma dos créditos por tipo é igual ao total.
 - `journey_merge` e `journey_forget` com venda: a venda muda de dono, ou fica sem dono com `forgotten_at` e o crédito.
+- `journey_clean` apaga a página automática sem visita há mais de `p_dias_visita` (`p_dias_evento` em loja com mais de 400
+  páginas) e não toca nas outras (a regra está no índice, "Banco do rastro").
 
 ---
 
@@ -283,7 +330,8 @@ no teto de tamanho não perde o código; falha da Jornada não muda a resposta d
 
 **O que provar.** Com os avisos de `lib/yampi/__fixtures__` e os da fase 0 do Recuperar:
 - carrinho com `metadata[gj]` vira contato e sacola na visita certa; sem `gj`, visita `retroativo` só quando o aviso tem
-  UTM, `gclid` ou `pagina`; sem nada disso, só o contato;
+  UTM, `src`, clique ou `pagina`; sem nada disso, só o contato;
+- pedido recuperado por mensagem da própria Yampi fica com a origem do carrinho, e não com "WhatsApp";
 - pedido criado, pago, separado, enviado e entregue, na ordem e embaralhados, dão a mesma linha; reembolso e recusa
   cancelam; alias que não existe na tabela fica `aberta` e aparece em `last_error`;
 - loja com Bling: pago na Yampi sem venda no Bling não soma no vendido; loja sem Bling: soma, e a mesma venda lançada à mão
@@ -302,8 +350,9 @@ no teto de tamanho não perde o código; falha da Jornada não muda a resposta d
 
 **Objetivo.** O passo `detalhe` no fim de `sincronizarLoja`, e o `reprocessar`.
 
-**Primeira tarefa: prova P6** (arquivo da fase 0). Ela decide se `store_number` é preenchido ou se o casamento fica só em
-telefone, valor e data, que hoje já resolve todos os casos medidos.
+**A prova P6 é o próprio passo.** Ele compara o número da loja com o da Yampi e guarda só as contagens, em
+`journey_sources.state`. `store_number` passa a ser mandado depois de 20 iguais e nenhum diferente naquela loja; até lá, o
+casamento fica em telefone, valor e data, que já resolve todos os casos medidos.
 
 **Arquivos.** `src/lib/bling/sincronizar.ts` (um passo a mais, isolado) · `src/lib/bling/api.ts` (leitura do detalhe) ·
 `src/lib/jornada/vendas/{detalhe,reprocessar}.ts` · `src/app/api/admin/tenants/[id]/jornada/reprocessar/route.ts`.
@@ -311,7 +360,8 @@ telefone, valor e data, que hoje já resolve todos os casos medidos.
 **O que provar.**
 - O detalhe corre **depois** da fila de pedidos, dentro da mesma trava, com teto por rodada; sem tempo, fica para a
   próxima, e a sincronização de hoje não atrasa.
-- Lido uma vez por venda; pedido que some ou dá erro não trava os outros nem o Bling.
+- Lido uma vez por versão do pedido: se ele muda, relê, por até 7 dias e enquanto não achou visitante pelo código. Pedido que
+  some ou dá erro não trava os outros, não conta contra a conexão do Bling, e vinte ruins não seguram o próximo.
 - O código na observação é achado (com texto em volta, em minúscula, com `O` no lugar de `0`); a observação **não
   aparece** em linha, log ou erro.
 - Loja com a Jornada desligada: nenhuma chamada a mais ao Bling.
@@ -437,7 +487,8 @@ mandar o número depois de editado. Link velho, sem `ad_id`, continua valendo.
 
 **Regras de tela.** Uma linha por fonte (site, bio, links, chat, WhatsApp, Yampi, Bling, grupos, Instagram, Google) com
 o último sinal em palavras ("há 3 minutos") e o que fazer quando parou. Páginas achadas no site, com o funil escolhido
-num seletor e "não é da loja" para ignorar. Números da própria loja, domínios autorizados, domínio do pagamento e
+num seletor (grava `source = 'manual'`, senão a faxina leva a correção junto) e "não é da loja" para ignorar. Números da própria loja (`own_keys`), que já vêm com os que estão conectados na
+Girumo (`instances`) e o WhatsApp do chat do site e que a loja completa; domínios autorizados, domínio do pagamento e
 formulários achados (cada um com liga e desliga). A linha de instalação para site sem chat; com o chat instalado, diz
 que não falta nada. Para site que abre o WhatsApp pelo próprio servidor, o passo do cookie `_gj` com o texto pronto para
 mandar a quem cuida do site. "Reprocessar 90 dias" é só do admin da Girumo.

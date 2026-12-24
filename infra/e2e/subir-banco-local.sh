@@ -12,11 +12,29 @@ SUPABASE_CLI=${SUPABASE_CLI:-supabase@2.122.1}
 raiz=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$raiz"
 
+# As portas de infra/e2e/supabase/config.toml. Quem reserva e o primeiro passo do job.
+[ "$(cat /proc/sys/net/ipv4/ip_local_reserved_ports)" = 54320-54329 ] ||
+  { echo "::error::portas 54320-54329 sem reserva: outra conexao pode ocupa-las"; exit 1; }
+
 export SUPABASE_TELEMETRY_DISABLED=1
 npx --yes "$SUPABASE_CLI" start --workdir infra/e2e
 
 estado=$(npx --yes "$SUPABASE_CLI" status --workdir infra/e2e -o json)
 banco=$(jq -er .DB_URL <<<"$estado")
+
+# Autovacuum desligado: o banco vive minutos, e o ANALYZE dele cai na hora que quiser. Se pega
+# `leads` antes de um teste carregar 1.500 linhas (e `site_captures` ainda nao), o planejador
+# acha que a loja tem uma linha so, escolhe laco aninhado e `attribution_people` passa dos 8 s
+# do statement_timeout; sem estatistica nenhuma ele leva 0,2 s (medido em 24/12/2026, #707).
+# O teto de 8 s fica como esta: e o de producao. `jit` desligado tambem e o de producao.
+#
+# Pede superusuario; e o unico passo que nao usa o papel `postgres`.
+admin=${banco/postgres:postgres@/supabase_admin:postgres@}
+psql "$admin" -X -q -v ON_ERROR_STOP=1 -c "alter system set autovacuum = off" \
+  -c "alter system set jit = off" -c "select pg_reload_conf()" >/dev/null
+sleep 1 # o reload e assincrono
+[ "$(psql "$banco" -X -At -c "select current_setting('autovacuum') || current_setting('jit')")" = offoff ] ||
+  { echo "::error::autovacuum ou jit seguem ligados no banco local"; exit 1; }
 
 # `postgres` nao e superusuario na imagem do Supabase, igual a nuvem: e o mesmo papel com
 # que a Management API aplica as migracoes em dev e em prod.

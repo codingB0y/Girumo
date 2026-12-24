@@ -42,7 +42,7 @@ jobs:
             { echo "::error::faltam os segredos E2E_* no repositorio"; exit 1; }
 
       - run: npm ci
-      - run: npm --workspace apps/web exec -- playwright install --with-deps chromium
+      - run: npm --workspace apps/web exec -- playwright install --with-deps chromium webkit
 
       - uses: ./.github/actions/suite-e2e
         with:
