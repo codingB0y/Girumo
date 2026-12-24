@@ -100,6 +100,24 @@ O app fala com o Supabase local por `https://girumo-e2e-local.supabase.co`, um n
 existe no runner. A CSP do app só libera `https://*.supabase.co`, e `http://127.0.0.1` seria
 barrado; assim a CSP de produção é exercitada sem mudar o app.
 
+### As conferências do banco (`infra/tests/*.sql`)
+
+Só no check do PR: com o banco montado e a loja semeada, `infra/e2e/conferencias-sql.sh` roda todo
+`.sql` de `infra/tests/`. Cada um cria dado falso, levanta `FALHOU: …` se a regra quebrou e desfaz
+tudo. O CI nunca roda esses arquivos contra dev nem produção. Script novo entra sozinho; o que fica
+de fora está em `infra/tests/fora-do-ci.txt`, com o motivo.
+
+Reprovou? Se a migração do PR mudou a regra de propósito, o script muda no mesmo PR, inclusive o md5
+quando ele prende o corpo da função. Se não mudou, é defeito.
+
+Ao escrever um:
+
+- Tudo entre `begin` e `rollback`, com ids só dele: o banco é o mesmo para todos, e a suíte vem logo
+  depois.
+- Reprova com `raise exception 'FALHOU: …'`. Script que só mostra o resultado passa sempre.
+- O resultado não pode depender da hora (à meia-noite de Brasília as contagens do dia zeram) nem de
+  id sorteado (um uuid pode terminar com o número que o script procura).
+
 ### O que vale para os dois
 
 - O alvo é `next start` sobre um build (`E2E_WEB_COMMAND`), não `next dev`. O dev
