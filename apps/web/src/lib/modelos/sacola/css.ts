@@ -29,8 +29,8 @@ export const CSS_DA_SACOLA =
   ".gs .gs-pagar:focus-visible{outline-color:var(--gs-texto,var(--marca-texto))}" +
   ".gs-pagar[aria-busy=true]{cursor:progress}" +
   // O frete (M9b), na gaveta e na ficha do produto.
-  ".gf:not([hidden]){display:grid;gap:6px;text-align:left}.gf input,.gf button{box-sizing:border-box;min-height:44px;border:1px solid rgb(128 128 128/.6);border-radius:var(--gs-raio,10px);background:none;color:inherit;font:inherit;font-size:16px}" +
-  ".gf-linha{display:flex;gap:8px}.gf input{flex:1;min-width:0;padding:0 12px}.gf button{min-width:44px;padding:0 16px;cursor:pointer}.gf :focus-visible{outline:3px solid;outline-offset:2px}" +
+  ".gf:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr);gap:6px;text-align:left}.gf input,.gf button,.gf select{box-sizing:border-box;min-height:44px;border:1px solid rgb(128 128 128/.6);border-radius:var(--gs-raio,10px);background:none;color:inherit;font:inherit;font-size:16px}" +
+  ".gf-linha{display:flex;gap:8px}.gf select{width:100%;min-width:0;padding:0 8px}.gf input{flex:1;min-width:0;padding:0 12px}.gf button{min-width:44px;padding:0 16px;cursor:pointer}.gf :focus-visible{outline:3px solid;outline-offset:2px}" +
   ".gf p,.gf ul{margin:0;padding:0;list-style:none}.gf-erro{font-weight:600}.gf li{display:flex;justify-content:space-between;gap:12px;padding:4px 0}.gf li strong{white-space:nowrap}" +
   ".gs .gf{max-height:34vh;overflow-y:auto;padding:12px 20px;border-top:1px solid var(--gs-l)}" +
   "@media (prefers-reduced-motion:no-preference){.gs[open]{animation:gs-entra .22s ease-out}@keyframes gs-entra{from{transform:translateX(100%)}}}";

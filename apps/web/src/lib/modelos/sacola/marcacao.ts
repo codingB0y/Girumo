@@ -42,8 +42,26 @@ export function botaoDaSacola(c: ContextoDaPagina, o: { classe?: string }, html:
  * "" na prévia, sem venda ou quando não dá para comprar o produto.
  */
 export function freteDoProduto(c: ContextoDaPagina, sku: string): string {
-  if (c.modo === "previa" || !c.venda || !Object.hasOwn(c.venda.links, sku) || !c.venda.links[sku]) return "";
-  return `<div data-frete-sku="${escapeHtml(sku)}" hidden></div>`;
+  return freteDasOpcoes(c, [{ nome: "", skus: [sku] }]);
+}
+
+/**
+ * O frete de uma página que vende conjuntos (M12): cada opção é cotada inteira, e com mais de uma a pessoa escolhe qual.
+ * Fora de uma ficha, cada SKU segue a quantidade da ficha em que ele é vendido. `rotulo` troca "Calcular frete".
+ *
+ * Opção que não dá para comprar fica de fora; sem nenhuma, "".
+ */
+export function freteDasOpcoes(c: ContextoDaPagina, opcoes: readonly { nome: string; skus: readonly string[] }[], rotulo = ""): string {
+  const links = c.modo === "previa" ? undefined : c.venda?.links;
+  const aVenda = opcoes.filter((o) => links && o.skus.length && o.skus.every((sku) => Object.hasOwn(links, sku) && links[sku]));
+  if (!aVenda.length) return "";
+  const valor = (o: (typeof aVenda)[number]) => escapeHtml(o.skus.join(","));
+  const uma = aVenda.length === 1;
+  const lista = uma
+    ? ""
+    : `<select aria-label="Qual opção">${aVenda.map((o) => `<option value="${valor(o)}">${escapeHtml(o.nome)}</option>`).join("")}</select>`;
+  const nome = rotulo ? ` data-frete-rotulo="${escapeHtml(rotulo)}"` : "";
+  return `<div data-frete-sku="${uma ? valor(aVenda[0]!) : ""}"${nome} hidden>${lista}</div>`;
 }
 
 /** A gaveta, uma por página, no fim do `corpo`. O script a preenche; o frete (M9b) entra em `data-sacola-frete`. */

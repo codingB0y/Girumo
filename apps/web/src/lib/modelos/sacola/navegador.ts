@@ -473,13 +473,24 @@ doc.addEventListener("change", acompanhar);
 // O navegador pode devolver o campo preenchido ao recarregar ou voltar.
 window.addEventListener("pageshow", () => doc.querySelectorAll("[data-sacola-quantidade]").forEach((c) => acompanhar({ target: c } as unknown as Event)));
 
-/** O frete de um produto só, sem sacola (M11, M12): acompanha a quantidade da ficha. */
+/** A quantidade de um SKU do frete: a da ficha em volta; fora de ficha (o topo da Oferta), a da ficha que o vende. */
+function quantidadeDoFrete(onde: Element, sku: string): number {
+  if (onde.closest("[data-sacola-ficha]")) return quantidadeDaFicha(onde);
+  const botao = [...doc.querySelectorAll("[data-sacola-ficha] [data-sacola-direto]")].find((a) => a.getAttribute("data-girumo-produto") === sku);
+  return quantidadeDaFicha(botao || onde);
+}
+
+/** O frete sem sacola: um produto, ou a opção escolhida com o conjunto inteiro dela. */
 doc.querySelectorAll<HTMLElement>("[data-frete-sku]").forEach((onde) => {
-  const frete = calculoDeFrete(onde, () => [{ sku: onde.getAttribute("data-frete-sku") || "", quantidade: quantidadeDaFicha(onde) }]);
+  const opcoes = onde.querySelector("select");
+  const itens = () =>
+    ((opcoes ? opcoes.value : onde.getAttribute("data-frete-sku")) || "").split(",").map((sku) => ({ sku, quantidade: quantidadeDoFrete(onde, sku) }));
+  const frete = calculoDeFrete(onde, itens, onde.getAttribute("data-frete-rotulo") || undefined);
   let relogio = 0;
   const mudou = (e: Event): void => {
     const alvo = e.target as Element;
-    if (!alvo.matches("[data-sacola-quantidade]") || alvo.closest("[data-sacola-ficha]") !== onde.closest("[data-sacola-ficha]")) return;
+    if (alvo !== opcoes && !alvo.matches("[data-sacola-quantidade]")) return;
+    // Apaga na hora o que deixou de valer; a consulta só sai se os itens mudaram mesmo.
     frete.esquecer();
     clearTimeout(relogio);
     relogio = window.setTimeout(frete.ver, TOQUES_SEGUIDOS_MS);

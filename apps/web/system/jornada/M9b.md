@@ -67,3 +67,10 @@ Limites aceitos:
   pedido entre os 50 primeiros da lista;
 - o cartão mostra "Pedido de teste salvo, conferido há X", não o número (só o código interno é guardado);
 - o prazo sai como "N dias", sem afirmar se são úteis.
+
+## Oferta (M12)
+
+O CEP é pedido na chamada, depois do texto sob as opções (`freteDasOpcoes`): com mais de uma opção à venda há uma lista
+para escolher, e a opção vai inteira na consulta. SKU vendido em ficha com campo de quantidade segue essa quantidade.
+Conjunto com dois hosts de pagamento responde com o texto. O comparador não tem arquivo de conteúdo no repositório: quem
+medir a Oferta tira o `esconder` desse bloco do arquivo dele.

@@ -8,7 +8,7 @@ import { modeloDaSacola } from "../teste/modelo-da-sacola";
 import type { ModoDaPagina, ProdutoNaPagina, VendaDaPagina } from "../tipos";
 import { lerVitrine } from "@/lib/stores/store-products";
 import { renderPagina } from "../render";
-import { comprar, freteDoProduto, gavetaDaSacola } from "./marcacao";
+import { comprar, freteDasOpcoes, freteDoProduto, gavetaDaSacola } from "./marcacao";
 
 const LINK = "https://pagar.loja-exemplo.com.br/r/ABC1234567:1?metadata[pagina]=https%3A%2F%2Fx";
 const produto = (sku: string, o: Partial<ProdutoNaPagina> = {}): ProdutoNaPagina => ({
@@ -60,4 +60,17 @@ test("o frete do produto só aparece no ar e para o que dá para comprar", () =>
   for (const sku of ["102", "constructor"]) assert.equal(freteDoProduto(contexto(), sku), "", sku);
   assert.equal(freteDoProduto(contexto("previa"), "101"), "");
   assert.equal(freteDoProduto(contexto("publica", null), "101"), "");
+});
+
+test("o frete de várias opções: uma lista para escolher, o conjunto inteiro em cada uma e só o que dá para comprar", () => {
+  const c = contexto("publica", { ...VENDA, links: { "101": LINK, "103": LINK } });
+  const opcoes = [{ nome: 'Um "a"', skus: ["101"] }, { nome: "Dois", skus: ["101", "103"] }, { nome: "Fora", skus: ["102"] }];
+  assert.equal(
+    freteDasOpcoes(c, opcoes, "Quanto fica?"),
+    '<div data-frete-sku="" data-frete-rotulo="Quanto fica?" hidden><select aria-label="Qual opção">' +
+      '<option value="101">Um &quot;a&quot;</option><option value="101,103">Dois</option></select></div>',
+  );
+  assert.equal(freteDasOpcoes(c, [opcoes[1]!]), '<div data-frete-sku="101,103" hidden></div>');
+  assert.equal(freteDasOpcoes(c, [opcoes[2]!, { nome: "Vazia", skus: [] }]), "");
+  assert.equal(freteDasOpcoes(contexto("previa"), [opcoes[0]!]), "");
 });

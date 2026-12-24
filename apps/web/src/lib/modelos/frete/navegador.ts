@@ -27,7 +27,7 @@ export type Frete = {
   ver(): void;
 };
 
-export function calculoDeFrete(onde: HTMLElement, itens: () => ItemGuardado[]): Frete {
+export function calculoDeFrete(onde: HTMLElement, itens: () => ItemGuardado[], pergunta = "Calcular frete"): Frete {
   const id = `gf-${++pecas}`;
   const criar = <K extends keyof HTMLElementTagNameMap>(tag: K, atributos: Record<string, string>, texto = ""): HTMLElementTagNameMap[K] => {
     const e = doc.createElement(tag);
@@ -35,7 +35,7 @@ export function calculoDeFrete(onde: HTMLElement, itens: () => ItemGuardado[]): 
     e.textContent = texto;
     return e;
   };
-  const rotulo = criar("label", { for: id }, "Calcular frete");
+  const rotulo = criar("label", { for: id }, pergunta);
   const campo = criar("input", { id, type: "text", inputmode: "numeric", autocomplete: "postal-code", placeholder: "CEP", "aria-describedby": `${id}-erro` });
   const botao = criar("button", { type: "button" }, "Calcular");
   const linha = criar("div", { class: "gf-linha" });
@@ -43,7 +43,8 @@ export function calculoDeFrete(onde: HTMLElement, itens: () => ItemGuardado[]): 
   const resultado = criar("div", { class: "gf-resultado", "aria-live": "polite" });
   linha.append(campo, botao);
   onde.classList.add("gf");
-  onde.append(rotulo, linha, erro, resultado);
+  onde.prepend(rotulo);
+  onde.append(linha, erro, resultado);
 
   /** O CEP desta peça: o último que ela enviou, e só enquanto o campo o mostra. */
   let cep = "";
