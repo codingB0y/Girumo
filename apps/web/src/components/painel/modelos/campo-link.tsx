@@ -1,0 +1,112 @@
+import React from "react";
+
+import { idDoCampo, mudarCampo } from "@/lib/modelos/editor";
+import type { Campo, ValorDeLink } from "@/lib/modelos/tipos";
+
+import { ENTRADA, produtosVisiveis, type Formulario } from "./formulario";
+import { Moldura } from "./moldura-do-campo";
+
+type Tipo = ValorDeLink["tipo"];
+type Props = {
+  campo: Extract<Campo, { tipo: "link" }>;
+  caminho: string;
+  valor: ValorDeLink | null | undefined;
+  form: Formulario;
+};
+
+const MENSAGEM_MAX = 300;
+const TIPOS: readonly [Tipo, string][] = [
+  ["pagina", "Página da loja"],
+  ["grupo", "Grupo de uma campanha"],
+  ["whatsapp", "WhatsApp da loja"],
+  ["produto", "Produto"],
+  ["url", "Outro endereço"],
+];
+
+export function CampoLink({ campo, caminho, valor, form }: Props) {
+  const id = idDoCampo(caminho);
+  const erro = form.erros.get(caminho);
+  const produtos = produtosVisiveis(form.produtos);
+  const semOpcao: Partial<Record<Tipo, boolean>> = { grupo: form.campanhas.length === 0, produto: produtos.length === 0 };
+
+  /** O valor com que cada tipo nasce; `null` = sem link. */
+  function inicial(tipo: string): ValorDeLink | null {
+    switch (tipo as Tipo) {
+      case "pagina":
+        return { tipo: "pagina", caminho: form.paginas[0]?.caminho ?? "/" };
+      case "grupo":
+        return { tipo: "grupo", campanha: form.campanhas[0]?.id ?? "" };
+      case "whatsapp":
+        return { tipo: "whatsapp" };
+      case "produto":
+        return { tipo: "produto", slug: produtos[0]?.slug ?? "" };
+      case "url":
+        return { tipo: "url", url: "" };
+      default:
+        return null;
+    }
+  }
+  const gravar = (link: ValorDeLink | null, chave: string | null) => form.aplicar((c) => mudarCampo(c, caminho, link), chave);
+
+  function destino() {
+    const comum = {
+      id: `${id}-destino`,
+      className: ENTRADA,
+      "aria-invalid": erro ? true : undefined,
+      "aria-describedby": erro ? `${id}-erro` : undefined,
+    } as const;
+    switch (valor?.tipo) {
+      case "pagina":
+        return (
+          <select {...comum} aria-label={`${campo.nome}: página`} value={valor.caminho} onChange={(e) => gravar({ tipo: "pagina", caminho: e.target.value }, null)}>
+            {form.paginas.map((p) => <option key={p.caminho} value={p.caminho}>{`${p.nome} (${p.caminho})`}</option>)}
+            {!form.paginas.some((p) => p.caminho === valor.caminho) && <option value={valor.caminho}>{valor.caminho}</option>}
+          </select>
+        );
+      case "grupo":
+        return (
+          <select {...comum} aria-label={`${campo.nome}: campanha`} value={valor.campanha} onChange={(e) => gravar({ tipo: "grupo", campanha: e.target.value }, null)}>
+            {form.campanhas.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+            {!form.campanhas.some((c) => c.id === valor.campanha) && <option value={valor.campanha}>Não existe mais</option>}
+          </select>
+        );
+      case "whatsapp":
+        return (
+          <textarea
+            {...comum}
+            aria-label={`${campo.nome}: mensagem que já vem escrita`}
+            placeholder="Mensagem que já vem escrita (opcional)"
+            rows={2}
+            maxLength={MENSAGEM_MAX}
+            value={valor.mensagem ?? ""}
+            onChange={(e) => gravar({ tipo: "whatsapp", mensagem: e.target.value }, caminho)}
+          />
+        );
+      case "produto":
+        return (
+          <select {...comum} aria-label={`${campo.nome}: produto`} value={valor.slug} onChange={(e) => gravar({ tipo: "produto", slug: e.target.value }, null)}>
+            {produtos.map((p) => <option key={p.sku} value={p.slug}>{p.nome}</option>)}
+            {!produtos.some((p) => p.slug === valor.slug) && <option value={valor.slug}>{valor.slug || "Escolha um produto"}</option>}
+          </select>
+        );
+      case "url":
+        return (
+          <input {...comum} type="url" inputMode="url" aria-label={`${campo.nome}: endereço`} placeholder="https://" value={valor.url} onChange={(e) => gravar({ tipo: "url", url: e.target.value }, caminho)} />
+        );
+      default:
+        return null;
+    }
+  }
+
+  return (
+    <Moldura campo={campo} caminho={caminho} erro={erro}>
+      <select id={id} className={ENTRADA} value={valor?.tipo ?? ""} onChange={(e) => gravar(inicial(e.target.value), null)}>
+        {(campo.opcional || !valor) && <option value="">{campo.opcional ? "Nenhum" : "Escolha para onde vai"}</option>}
+        {TIPOS.map(([tipo, nome]) => (
+          <option key={tipo} value={tipo} disabled={semOpcao[tipo] && valor?.tipo !== tipo}>{nome}</option>
+        ))}
+      </select>
+      {destino()}
+    </Moldura>
+  );
+}

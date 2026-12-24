@@ -1,0 +1,177 @@
+import React from "react";
+import Link from "next/link";
+
+import { idDoCampo, mudarCampo } from "@/lib/modelos/editor";
+import type { Campo, Conteudo, ItemDeLista, ValorDeCampo, ValorDeFoto, ValorDeLink, BlocoRico } from "@/lib/modelos/tipos";
+
+import { CampoFoto } from "./campo-foto";
+import { CampoLink } from "./campo-link";
+import { CampoLista } from "./campo-lista";
+import { CampoProdutos } from "./campo-produtos";
+import { CampoRico } from "./campo-rico";
+import { CampoVideo } from "./campo-video";
+import { ENTRADA, type Formulario } from "./formulario";
+import { Erro, Moldura, Nome } from "./moldura-do-campo";
+
+type CampoDe<T extends Campo["tipo"]> = Extract<Campo, { tipo: T }>;
+type Props<T extends Campo["tipo"]> = { campo: CampoDe<T>; caminho: string; valor: ValorDeCampo | undefined; form: Formulario };
+
+const descrito = (...ids: (string | false | undefined)[]) => ids.filter(Boolean).join(" ") || undefined;
+
+function CampoTexto({ campo, caminho, valor, form }: Props<"texto">) {
+  const id = idDoCampo(caminho);
+  const texto = typeof valor === "string" ? valor : "";
+  const erro = form.erros.get(caminho);
+  const controle = {
+    id,
+    value: texto,
+    maxLength: campo.max,
+    className: ENTRADA,
+    "aria-invalid": erro ? true : undefined,
+    "aria-describedby": descrito(`${id}-contador`, Boolean(erro) && `${id}-erro`),
+    onChange: (e: { target: { value: string } }) => form.aplicar((c) => mudarCampo(c, caminho, e.target.value), caminho),
+  };
+  return (
+    <Moldura
+      campo={campo}
+      caminho={caminho}
+      erro={erro}
+      direita={<span id={`${id}-contador`} className="flex-none text-13 text-slate-600">{`${texto.length} de ${campo.max}`}</span>}
+    >
+      {campo.linhas ? <textarea rows={campo.linhas} {...controle} /> : <input type="text" {...controle} />}
+      {campo.promessa && <p className="text-13 text-slate-600">Vai pedir sua confirmação ao publicar.</p>}
+    </Moldura>
+  );
+}
+
+function CampoLiga({ campo, caminho, valor, form }: Props<"liga">) {
+  const id = idDoCampo(caminho);
+  return (
+    <div className="grid gap-1">
+      <label htmlFor={id} className="flex min-h-11 items-center gap-3 text-15 text-volt-950">
+        <input
+          id={id}
+          type="checkbox"
+          className="h-5 w-5 flex-none accent-volt-950"
+          checked={valor === true}
+          onChange={(e) => form.aplicar((c) => mudarCampo(c, caminho, e.target.checked), null)}
+        />
+        <span><Nome campo={campo} /></span>
+      </label>
+      {campo.ajuda && <p className="text-13 text-slate-600">{campo.ajuda}</p>}
+      <Erro caminho={caminho} erro={form.erros.get(caminho)} />
+    </div>
+  );
+}
+
+/** A base de `escolha`, `campanha` e `chat`. `vazia` = o rótulo da opção sem valor; `null` = não oferecer. */
+function Selecao({
+  campo, caminho, valor, form, opcoes, vazia,
+}: {
+  campo: Campo;
+  caminho: string;
+  valor: ValorDeCampo | undefined;
+  form: Formulario;
+  opcoes: readonly { valor: string; nome: string }[];
+  vazia: string | null;
+}) {
+  const id = idDoCampo(caminho);
+  const atual = typeof valor === "string" ? valor : "";
+  const erro = form.erros.get(caminho);
+  return (
+    <Moldura campo={campo} caminho={caminho} erro={erro}>
+      <select
+        id={id}
+        className={ENTRADA}
+        value={atual}
+        aria-invalid={erro ? true : undefined}
+        aria-describedby={descrito(Boolean(erro) && `${id}-erro`)}
+        onChange={(e) => form.aplicar((c) => mudarCampo(c, caminho, e.target.value || null), null)}
+      >
+        {vazia !== null && <option value="">{vazia}</option>}
+        {opcoes.map((o) => (
+          <option key={o.valor} value={o.valor}>{o.nome}</option>
+        ))}
+        {atual && !opcoes.some((o) => o.valor === atual) && <option value={atual}>Não existe mais</option>}
+      </select>
+    </Moldura>
+  );
+}
+
+function SemOpcoes({ campo, texto, href, link }: { campo: Campo; texto: string; href: string; link: string }) {
+  return (
+    <div className="grid gap-1">
+      <span className="text-13 font-semibold text-volt-950"><Nome campo={campo} /></span>
+      <p className="text-13 text-slate-600">
+        {texto}{" "}
+        <Link href={href} className="font-semibold text-volt-950 underline">{link}</Link>
+      </p>
+    </div>
+  );
+}
+
+function CampoEscolha({ campo, ...resto }: Props<"escolha">) {
+  return <Selecao campo={campo} {...resto} opcoes={campo.opcoes} vazia={campo.opcional || !resto.valor ? "Nenhuma" : null} />;
+}
+
+function CampoCampanha({ campo, ...resto }: Props<"campanha">) {
+  const { campanhas } = resto.form;
+  if (campanhas.length === 0 && !resto.valor) {
+    return <SemOpcoes campo={campo} texto="A loja ainda não tem campanha." href="/painel/campanhas" link="Criar em Campanhas" />;
+  }
+  const opcoes = campanhas.map((c) => ({ valor: c.id, nome: c.nome }));
+  return <Selecao campo={campo} {...resto} opcoes={opcoes} vazia={campo.opcional || !resto.valor ? "Nenhuma" : null} />;
+}
+
+function CampoChat({ campo, ...resto }: Props<"chat">) {
+  const { chats } = resto.form;
+  if (chats.length === 0 && !resto.valor) {
+    return <SemOpcoes campo={campo} texto="A loja ainda não tem chat." href="/painel/chat-do-site" link="Criar em Chat do site" />;
+  }
+  const opcoes = chats.map((c) => ({ valor: c.id, nome: c.nome }));
+  return <Selecao campo={campo} {...resto} opcoes={opcoes} vazia={campo.opcional || !resto.valor ? "Nenhum" : null} />;
+}
+
+/** Um componente por tipo de campo. O `switch` é exaustivo: tipo novo sem componente não compila. */
+export function CampoDoTipo({ campo, caminho, valor, form }: { campo: Campo; caminho: string; valor: ValorDeCampo | undefined; form: Formulario }): React.ReactElement {
+  const comum = { caminho, form };
+  switch (campo.tipo) {
+    case "texto":
+      return <CampoTexto campo={campo} valor={valor} {...comum} />;
+    case "liga":
+      return <CampoLiga campo={campo} valor={valor} {...comum} />;
+    case "escolha":
+      return <CampoEscolha campo={campo} valor={valor} {...comum} />;
+    case "campanha":
+      return <CampoCampanha campo={campo} valor={valor} {...comum} />;
+    case "chat":
+      return <CampoChat campo={campo} valor={valor} {...comum} />;
+    case "link":
+      return <CampoLink campo={campo} valor={valor as ValorDeLink | null | undefined} {...comum} />;
+    case "foto":
+      return <CampoFoto campo={campo} valor={valor as ValorDeFoto | null | undefined} {...comum} />;
+    case "video":
+      return <CampoVideo campo={campo} valor={typeof valor === "string" ? valor : ""} {...comum} />;
+    case "produtos":
+      return <CampoProdutos campo={campo} valor={Array.isArray(valor) ? (valor as string[]) : []} {...comum} />;
+    case "rico":
+      return <CampoRico campo={campo} valor={Array.isArray(valor) ? (valor as BlocoRico[]) : []} {...comum} />;
+    case "lista":
+      return <CampoLista campo={campo} valor={Array.isArray(valor) ? (valor as ItemDeLista[]) : []} Campo={CampoDoTipo} {...comum} />;
+  }
+}
+
+const temLoja = (v: unknown): boolean =>
+  typeof v === "string" ? v.includes("{loja}") : typeof v === "object" && v !== null && Object.values(v).some(temLoja);
+
+/** Os campos de uma parte, na ordem do modelo. A dica do `{loja}` aparece uma vez só. */
+export function CamposDaParte({ campos, conteudo, form }: { campos: readonly Campo[]; conteudo: Conteudo; form: Formulario }) {
+  return (
+    <div className="grid gap-5">
+      {campos.map((c) => (
+        <CampoDoTipo key={c.id} campo={c} caminho={c.id} valor={conteudo[c.id]} form={form} />
+      ))}
+      {campos.some((c) => temLoja(conteudo[c.id])) && <p className="text-13 text-slate-600">{"{loja} vira o nome da loja."}</p>}
+    </div>
+  );
+}
