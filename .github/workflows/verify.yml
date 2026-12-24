@@ -296,6 +296,11 @@ jobs:
       group: e2e-${{ github.ref }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     steps:
+      # As portas do Supabase local caem na faixa efemera do Linux (32768 a 60999): um download
+      # de imagem pode ocupar a 54322 como porta de SAIDA, e o banco nao sobe ("address already in
+      # use", #707). Primeiro passo de proposito: a reserva nao derruba conexao ja aberta.
+      - name: Reservar as portas do Supabase local
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
