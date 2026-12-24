@@ -6,13 +6,13 @@ import { hostnameFromHostHeader, isFirstPartyHost, RAIZ_DOMINIO, SITE_DOMINIO } 
 import { avisoDaLoja, permissaoDaPagina } from "@/lib/jornada/servidor";
 import { getActiveDomainTenant } from "@/lib/stores/custom-domains";
 import { chatPublicado } from "@/lib/stores/chat-flows";
-import { enderecosDaLoja, lerSite, marcaDaLoja } from "@/lib/stores/jornada-sites";
+import { marcaDaLoja } from "@/lib/stores/jornada-sites";
 import { podeIndexar } from "@/lib/stores/site-paginas";
 import {
   listarCatalogo, listarItensDoCarrinho, listarProdutosDaPagina, type ItemDoCarrinho,
 } from "@/lib/stores/store-products";
 
-import { ajustesDaLoja, lojaDoEndereco, mapaDaLoja, medidorDaLoja, paginaPublicada } from "./cache";
+import { ajustesDaLoja, hostsDaLoja, lojaDoEndereco, mapaDaLoja, medidorDaLoja, paginaPublicada } from "./cache";
 import { caminhoValido, enderecoNoLugar, PEDACO_RE, type Lugar } from "./caminho";
 import { chatsDoModelo, conteudoSeguro, skusDoModelo } from "./campos";
 import { montarContexto, trocarLoja } from "./contexto";
@@ -53,7 +53,7 @@ export const DEPS = {
   catalogo: listarCatalogo,
   itens: listarItensDoCarrinho,
   /** Onde o cookie do visitante pode valer. Só lido com teste A/B rodando, em domínio de lojista. */
-  hostsDaLoja: async (tenantId: string): Promise<string[]> => (await enderecosDaLoja(await lerSite(tenantId))).dominios,
+  hostsDaLoja,
 };
 export type DepsDoSite = typeof DEPS;
 /** O que desenhar uma página pede, venha a loja de onde vier. */
@@ -287,11 +287,12 @@ export async function pagina(req: Request, loja: Loja, caminho: string, p: Pagin
     {
       modelo: pronto.modelo, contexto, busca, medidor: sorteio?.semMedidor ? null : medidor, rastreio: loja.ajustes.rastreio,
       aviso: permissaoDaPagina(req, loja.tenantId, aviso), semMedir: sorteio?.semMedidor, confereCookie: sorteio?.confere,
+      tirarGv: sorteio?.tirarGv,
     },
     { modo: "publica", nonce: req.headers.get("x-nonce") },
   );
   const headers = new Headers(busca.indexar ? semNoindex(HTML) : HTML);
-  if (sorteio?.cookie) headers.append("set-cookie", sorteio.cookie);
+  for (const cookie of sorteio?.cookies ?? []) headers.append("set-cookie", cookie);
   return new Response(html, { status: 200, headers });
 }
 

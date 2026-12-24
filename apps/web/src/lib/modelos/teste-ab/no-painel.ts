@@ -52,15 +52,39 @@ async function enderecosDaPagina(tenantId: string, caminho: string): Promise<str
   return paginasDoFunil({ site: getPublicSiteUrl(), loja: ajustes.endereco, dominios, caminho }).map((p) => `${p.host}${p.path}`);
 }
 
-async function noPainel(tenantId: string, pagina: PaginaDoEditor, t: LinhaDoTeste): Promise<TesteNoPainel> {
-  // Domínio que a loja ligou com o teste no ar: as visitas dele também contam.
-  if (t.status === "rodando") {
-    const agora = await enderecosDaPagina(tenantId, pagina.caminho);
-    const todos = [...new Set([...t.addresses, ...agora])].slice(0, ENDERECOS_MAX);
-    if (todos.length > t.addresses.length) await gravarEnderecosDoTeste(tenantId, t.id, todos);
+/**
+ * Domínio ligado ou endereço mudado com o teste no ar: as visitas de lá também contam. Devolve os endereços como ficaram.
+ */
+async function somarEnderecos(tenantId: string, t: LinhaDoTeste, caminho: string): Promise<void> {
+  const agora = await enderecosDaPagina(tenantId, caminho);
+  const todos = [...new Set([...t.addresses, ...agora])].slice(0, ENDERECOS_MAX);
+  if (todos.length > t.addresses.length) await gravarEnderecosDoTeste(tenantId, t.id, todos);
+}
+
+/** Para quem muda o endereço da página. Nunca derruba quem chamou. */
+export async function levarTesteAoEndereco(tenantId: string, pageId: string, caminho: string): Promise<void> {
+  try {
+    const t = await ultimoTesteDaPagina(tenantId, pageId);
+    if (t?.status === "rodando") await somarEnderecos(tenantId, t, caminho);
+  } catch (e) {
+    console.error(`[site] teste ${tenantId}: endereço novo não entrou na conta: ${(e as Error).message}`);
   }
-  const lido = await resultadoDoTeste(tenantId, t.id);
-  const opcoes = lido?.opcoes ?? t.options.map(() => ({ pessoas: 0, converteram: 0 }));
+}
+
+/** null = não deu para calcular agora: a tela ainda mostra o teste, e dá para parar. */
+async function resultado(tenantId: string, t: LinhaDoTeste, caminho: string): Promise<TesteNoPainel["resultado"]> {
+  try {
+    if (t.status === "rodando") await somarEnderecos(tenantId, t, caminho);
+    const lido = await resultadoDoTeste(tenantId, t.id);
+    const opcoes = lido?.opcoes ?? t.options.map(() => ({ pessoas: 0, converteram: 0 }));
+    return { opcoes, fora: lido?.fora ?? 0, veredito: avaliar(opcoes) };
+  } catch (e) {
+    console.error(`[site] teste ${tenantId}: resultado não calculado: ${(e as Error).message}`);
+    return null;
+  }
+}
+
+async function noPainel(tenantId: string, pagina: PaginaDoEditor, t: LinhaDoTeste): Promise<TesteNoPainel> {
   const modelo = modeloPronto(pagina.modelo)?.modelo;
   return {
     id: t.id,
@@ -72,7 +96,7 @@ async function noPainel(tenantId: string, pagina: PaginaDoEditor, t: LinhaDoTest
     terminadoEm: t.ended_at,
     vencedorEscolhido: t.winner,
     motivoDaParada: t.reason,
-    resultado: { opcoes, fora: lido?.fora ?? 0, veredito: avaliar(opcoes) },
+    resultado: await resultado(tenantId, t, pagina.caminho),
   };
 }
 
@@ -140,6 +164,9 @@ export async function parar(o: {
   if (teste.status !== "rodando") return recusa(JA_PARADO, 409);
   if (opcao >= teste.options.length) return recusa("Esse teste não tem essa opção.", 400, { campo: "opcao" });
 
+  // O que a página tem de endereço agora fica no teste: depois de parado ninguém mais soma.
+  await levarTesteAoEndereco(tenantId, id, pagina.caminho);
+
   if (opcao === 0) {
     if (!(await encerrarTeste(tenantId, teste.id))) return recusa(JA_PARADO, 409);
     invalidar(tenantId, [pagina.caminho]);
@@ -183,6 +210,11 @@ export async function parar(o: {
       throw erro;
     }
   }
-  await marcarEscolha(tenantId, teste.id, opcao);
+  try {
+    await marcarEscolha(tenantId, teste.id, opcao);
+  } catch (e) {
+    // A página já está com a escolhida: responder erro diria o contrário.
+    console.error(`[site] teste ${tenantId}: escolha não anotada: ${(e as Error).message}`);
+  }
   return resposta({ opcao } satisfies RespostaDaParada, 200);
 }

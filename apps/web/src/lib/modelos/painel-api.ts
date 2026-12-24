@@ -154,8 +154,8 @@ export type TesteNoPainel = {
   terminadoEm: string | null;
   vencedorEscolhido: number | null;
   motivoDaParada: MotivoDaParada | null;
-  /** `fora` = quem viu duas opções e saiu da conta. */
-  resultado: { opcoes: LadoDoTeste[]; fora: number; veredito: Avaliacao };
+  /** `fora` = quem viu duas opções e saiu da conta. null = não deu para calcular agora. */
+  resultado: { opcoes: LadoDoTeste[]; fora: number; veredito: Avaliacao } | null;
 };
 /** Corpo de `GET /api/site/paginas/[id]/teste`. `motivo` = por que não dá para começar um teste agora. */
 export type RespostaDoTeste = {

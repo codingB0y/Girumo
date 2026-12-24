@@ -4,6 +4,7 @@
  *
  * A CSP da superfície `site` só aceita estilo e script com nonce: nenhum `style=` e nenhum `on…=` no HTML.
  */
+import { CHAVE_RE } from "@/lib/jornada/codigo";
 import { urlDaImagem } from "@/lib/bio/render/partes";
 import { scriptDeRastreio } from "@/lib/bio/render/script";
 import { getPublicSiteUrl } from "@/lib/brand";
@@ -54,15 +55,26 @@ function dadoEstruturado(c: ContextoDaPagina, d: DadosDaPagina, nonce: string): 
 /** O `window.Girumo` de quem fica fora da conta: a etiqueta vê o nome ocupado e não começa. */
 const SEM_ETIQUETA = 'window.Girumo={visita:function(){return""},consentimento:function(){},evento:function(){}};';
 
+const paraScript = (v: unknown): string => JSON.stringify(v).replace(/</g, "\\u003c");
+
 /**
- * O primeiro script da página no teste A/B, antes de o corpo ser pintado: navegador que não guardou o cookie recarrega
- * com `gsem=1`, que mostra a publicada. Sem piscar, e sem entrar na conta.
+ * O primeiro script da página no teste A/B, antes de o corpo ser pintado. Navegador que não guardou o cookie para a
+ * leitura e recarrega com `gsem=1` (a publicada, fora da conta). Chave sorteada agora, com a antiga ainda no
+ * `localStorage`: a antiga volta ao cookie e a página recarrega com o texto dela.
  */
 function doTeste(d: DadosDaPagina, nonce: string): string {
   if (d.semMedir) return `<script${nonce}>${SEM_ETIQUETA}</script>`;
-  if (!d.confereCookie) return "";
-  const cookie = JSON.stringify(d.confereCookie).replace(/</g, "\\u003c");
-  return `<script${nonce}>if(document.cookie.split("; ").indexOf(${cookie})<0){var u=new URL(location.href);u.searchParams.set("gsem","1");location.replace(u)}</script>`;
+  const tirar = d.tirarGv ? 'var s=new URL(location.href);s.searchParams.delete("gv");history.replaceState(history.state,"",s);' : "";
+  const c = d.confereCookie;
+  if (!c) return tirar ? `<script${nonce}>${tirar}</script>` : "";
+  const tem = (par: string): string => `document.cookie.split("; ").indexOf(${par})`;
+  const r = c.restaurar;
+  const volta = r
+    ? `else{try{var v=localStorage.getItem(${paraScript(r.local)}),p=${paraScript(`${r.nome}=`)}+v,a=${paraScript(r.atributos)};` +
+      `if(v&&/${CHAVE_RE.source}/.test(v)&&p!==k){document.cookie=p+a;if(${tem("p")}>=0){` +
+      `${r.aviso ? `document.cookie=${paraScript(r.aviso)}+a;` : ""}window.stop();location.reload()}}}catch(e){}}`
+    : "";
+  return `<script${nonce}>${tirar}var k=${paraScript(c.cookie)};if(${tem("k")}<0){window.stop();var u=new URL(location.href);u.searchParams.set("gsem","1");location.replace(u)}${volta}</script>`;
 }
 
 function scripts(c: ContextoDaPagina, d: DadosDaPagina, nonce: string): string {

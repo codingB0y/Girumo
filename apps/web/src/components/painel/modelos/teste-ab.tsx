@@ -136,7 +136,7 @@ export function CartaoDoTesteAb(p: Props) {
 function Resultado({ teste, jornadaLigada }: { teste: TesteNoPainel; jornadaLigada: boolean }) {
   const { resultado } = teste;
   const rodando = teste.situacao === "rodando";
-  const veredito = resultado.veredito;
+  const veredito = resultado?.veredito;
   return (
     <div className="grid gap-2">
       <h3 className={ROTULO}>
@@ -156,31 +156,38 @@ function Resultado({ teste, jornadaLigada }: { teste: TesteNoPainel; jornadaLiga
       )}
       <ul className="grid gap-2">
         {teste.opcoes.map((texto, i) => {
-          const lado = resultado.opcoes[i] ?? { pessoas: 0, converteram: 0 };
+          const lado = resultado?.opcoes[i] ?? (resultado && { pessoas: 0, converteram: 0 });
           return (
             <li key={i} className="grid gap-1 rounded-[var(--radius-control)] border border-line-200 p-3">
               <p className="text-13 font-semibold text-slate-600">{nomeDaOpcao(i, true)}</p>
               <p className="text-15 text-volt-950 [overflow-wrap:anywhere]">{texto}</p>
-              <p className="text-13 text-volt-950">
-                {`${pessoas(lado.pessoas)} · ${lado.converteram.toLocaleString("pt-BR")} com contato ou venda (${porcento(lado.converteram, lado.pessoas)})`}
-              </p>
+              {lado && (
+                <p className="text-13 text-volt-950">
+                  {`${pessoas(lado.pessoas)} · ${lado.converteram.toLocaleString("pt-BR")} com contato ou venda (${porcento(lado.converteram, lado.pessoas)})`}
+                </p>
+              )}
             </li>
           );
         })}
       </ul>
-      <p role="status" className="text-15 font-semibold text-volt-950">
-        {veredito.estado === "vencedor"
-          ? `${nomeDaOpcao(veredito.opcao, true)} está na frente com folga.`
-          : veredito.estado === "poucas"
-            ? `Ainda não dá para dizer. Faltam ${pessoas(veredito.faltam)}.`
-            : "Ainda não dá para dizer: nenhum texto está claramente na frente."}
-      </p>
-      {veredito.estado !== "vencedor" && rodando && (
+      {!veredito && <p role="alert" className="pn-aviso rounded-[var(--radius-control)]">Não deu para calcular os números agora.</p>}
+      {veredito && (
+        <p role="status" className="text-15 font-semibold text-volt-950">
+          {veredito.estado === "vencedor"
+            ? `${nomeDaOpcao(veredito.opcao, true)} está na frente com folga.`
+            : !rodando
+              ? "O teste parou antes de dar para dizer."
+              : veredito.estado === "poucas"
+                ? `Ainda não dá para dizer. Faltam ${pessoas(veredito.faltam)}.`
+                : "Ainda não dá para dizer: nenhum texto está claramente na frente."}
+        </p>
+      )}
+      {veredito && veredito.estado !== "vencedor" && rodando && (
         <p className="text-13 text-slate-600">
           Diferença pequena pede milhares de pessoas por texto. Olhar todo dia não atrapalha a conta.
         </p>
       )}
-      {resultado.fora > 0 && (
+      {resultado && resultado.fora > 0 && (
         <p className="text-13 text-slate-600">
           {`${pessoas(resultado.fora)} fora da conta por ${resultado.fora === 1 ? "ter visto" : "terem visto"} dois textos diferentes, em aparelhos diferentes.`}
         </p>
@@ -191,7 +198,7 @@ function Resultado({ teste, jornadaLigada }: { teste: TesteNoPainel; jornadaLiga
 
 function Parar(p: Props & { url: string; teste: TesteNoPainel; aoParar: () => Promise<void> }) {
   const { teste } = p;
-  const vencedor = teste.resultado.veredito.estado === "vencedor" ? teste.resultado.veredito.opcao : 0;
+  const vencedor = teste.resultado?.veredito.estado === "vencedor" ? teste.resultado.veredito.opcao : 0;
   const [escolhida, setEscolhida] = useState<number | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);

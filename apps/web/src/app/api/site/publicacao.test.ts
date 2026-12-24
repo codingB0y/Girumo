@@ -1119,3 +1119,42 @@ test("loja B não lê, não começa e não para o teste da A; vendedora leva 403
   papel = "seller";
   for (const r of await Promise.all([GETTeste(), POSTComecar(), POSTParar(0, daA)])) assert.equal(r.status, 403);
 });
+
+test("conta que falha: o teste volta sem números, e ainda dá para parar", async () => {
+  comTeste();
+  await POSTComecar();
+  quebrado["POST rpc/site_test_results"] = "antes";
+  const lido = await lerTeste(await GETTeste());
+  assert.equal(lido.teste?.situacao, "rodando");
+  assert.equal(lido.teste?.resultado, null);
+  assert.equal((await POSTParar(0)).status, 200);
+});
+
+test("mudar o endereço com o teste no ar: o endereço novo entra na conta", async () => {
+  comTeste();
+  await POSTComecar();
+  assert.equal((await PUTEndereco("/natal", daPagina().rev as number)).status, 200);
+  assert.deepEqual(banco.site_tests[0].addresses, [
+    "www.girumo.test/s/loja-exemplo/grupo-vip", "www.girumo.test/s/loja-exemplo/natal",
+  ]);
+  soDaLoja();
+});
+
+test("parar grava os endereços que a página tem na hora", async () => {
+  comTeste();
+  await POSTComecar();
+  banco.custom_domains.push({ tenant_id: LOJA, purpose: "links", hostname: "links.loja-exemplo.com.br", status: "active" });
+  assert.equal((await POSTParar(0)).status, 200);
+  assert.equal((banco.site_tests[0].addresses as string[]).length, 2);
+  soDaLoja();
+});
+
+test("publicou a escolhida e não deu para anotar quem venceu: a resposta continua 200", async () => {
+  comTeste();
+  await POSTComecar();
+  antesDe["PATCH site_tests"] = () => {
+    if (daPagina().published_version === 2) quebrado["PATCH site_tests"] = "antes";
+  };
+  assert.equal((await POSTParar(1)).status, 200);
+  assert.equal((daPagina().published as { conteudo: Linha }).conteudo.titulo, "Outro título");
+});

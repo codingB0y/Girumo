@@ -211,15 +211,22 @@ begin
     (k1[6], ta, null, v_ini - interval '1 hour', 'loja.example/dois', null, 'etiqueta'),
     (k1[6], ta, null, v_fim + interval '1 hour', 'loja.example/dois', null, 'etiqueta'),
     (k1[6], ta, null, v_dentro, 'loja.example/dois', null, 'retroativo'),
-    (k1[6], ta, null, v_dentro, 'loja.example/dois', null, 'servidor'),
+    (k1[6], ta, null, v_dentro, 'loja.example/dois', null, 'semevento'),
     -- A loja B, no mesmo endereço, não entra.
     (k0[1], tb, null, v_dentro, 'loja.example/dois', v_dentro, 'etiqueta');
 
   insert into public.journey_visits (tenant_id, visitor_id, visit_key, person_id, started_at, last_at, surface, pages, contact_at, origin)
   select z.loja, g.id, lpad((row_number() over ())::text, 26, '0'),
          case when z.pessoa is null then null else ('5a7e0000-0000-4000-8000-00000000' || lpad(z.pessoa::text, 4, '0'))::uuid end,
-         z.em, z.em, 'pagina', array[z.pagina], z.contato, z.origem
+         z.em, z.em, 'pagina', array[z.pagina], z.contato, case z.origem when 'semevento' then 'servidor' else z.origem end
     from zz_visitas z join public.journey_visitors g on g.tenant_id = z.loja and g.visitor_key = z.chave;
+
+  -- O evento "pagina" da etiqueta, um por visita; a visita só do servidor não tem.
+  insert into public.journey_events (tenant_id, visit_id, event_key, kind, at, host, path)
+  select w.tenant_id, w.id, 'ev-' || w.visit_key, 'pagina', w.started_at,
+         split_part(w.pages[1], '/', 1), substr(w.pages[1], strpos(w.pages[1], '/'))
+    from public.journey_visits w
+   where w.tenant_id in (ta, tb) and w.origin = 'etiqueta';
 
   insert into public.journey_keys (tenant_id, kind, value, person_id, source, first_seen_at, shared)
   select ta, 'telefone', '11900000' || lpad(c.pessoa::text, 2, '0'),
@@ -268,7 +275,77 @@ begin
   end if;
 end $$;
 
--- 6) Apagar a página leva o teste junto.
+-- 6) Quem chega pela bio e segue para a página conta; o que veio antes de ver a página não; contato do chat que o Bling
+--    confirmou continua contando.
+do $$
+declare
+  ta constant uuid := '5a7e0000-0000-4000-8000-00000000000a';
+  t  constant uuid := '5a7e0000-0000-4000-8000-0000000000f2';
+  v_ini constant timestamptz := now() - interval '10 days';
+  v_em constant timestamptz := now() - interval '2 days';
+  k text[];
+  v_r jsonb;
+  i int;
+  v_visitante uuid;
+  v_visita uuid;
+  v_pessoa uuid;
+begin
+  insert into public.site_tests (id, tenant_id, page_id, field, part, options, addresses, status, started_at, ended_at)
+  values (t, ta, '5a7e0000-0000-4000-8000-0000000000a2', 'titulo', 'chamada', '["Antigo", "Novo"]',
+          array['loja.example/seis'], 'parado', v_ini, now() - interval '1 day');
+  select array_agg(c.k order by c.k) into k
+    from (select lpad((5000 + n)::text, 26, '0') as k from generate_series(1, 200) n) c
+   where public.site_test_option(c.k, t, 2) = 0;
+
+  -- q1: bio (servidor) e depois a página, sem contato. q2: deixou o contato no chat ANTES de ver. q3: chat depois de ver,
+  -- e o Bling confirmou a chave. q4: só o navegador ligado pelo cadastro depois de ver.
+  for i in 1..4 loop
+    insert into public.journey_visitors (tenant_id, visitor_key) values (ta, k[i]) returning id into v_visitante;
+    v_pessoa := ('5a7e0000-0000-4000-8000-00000000' || lpad((600 + i)::text, 4, '0'))::uuid;
+    insert into public.journey_people (id, tenant_id) values (v_pessoa, ta);
+    update public.journey_visitors set person_id = v_pessoa,
+           person_via = case i when 1 then 'bling' when 4 then 'cadastro' else 'chat' end,
+           person_at = case i when 2 then v_em - interval '10 minutes' when 1 then v_em - interval '30 days'
+                              else v_em + interval '1 minute' end
+     where id = v_visitante;
+    insert into public.journey_visits (tenant_id, visitor_id, visit_key, person_id, started_at, last_at, surface, pages, origin,
+                                       person_via, person_at)
+    select ta, v_visitante, lpad((7000 + i)::text, 26, '0'), v_pessoa, v_em - interval '20 minutes', v_em, 'bio',
+           array['loja.example/bio', 'loja.example/seis'], 'servidor', g.person_via, g.person_at
+      from public.journey_visitors g where g.id = v_visitante
+    returning id into v_visita;
+    insert into public.journey_events (tenant_id, visit_id, event_key, kind, at, host, path) values
+      (ta, v_visita, 'bio-' || i, 'pagina', v_em - interval '20 minutes', 'loja.example', '/bio'),
+      (ta, v_visita, 'seis-' || i, 'pagina', v_em, 'loja.example', '/seis');
+    insert into public.journey_keys (tenant_id, kind, value, person_id, source, first_seen_at)
+    values (ta, 'telefone', '11900006' || lpad(i::text, 2, '0'), v_pessoa,
+            case i when 2 then 'chat' else 'bling' end,
+            case i when 2 then v_em - interval '10 minutes' else v_em - interval '30 days' end);
+  end loop;
+
+  v_r := public.site_test_results(ta, t);
+  if v_r is distinct from '{"fora": 0, "opcoes": [{"pessoas": 4, "converteram": 2}, {"pessoas": 0, "converteram": 0}]}'::jsonb then
+    raise exception 'FALHOU: resultado da bio/chat %', v_r;
+  end if;
+  delete from public.site_tests where id = t;
+
+  -- Depois de 89 dias os eventos já foram apagados: vale a visita da etiqueta, sem evento.
+  insert into public.site_tests (id, tenant_id, page_id, field, part, options, addresses, status, started_at, ended_at)
+  values (t, ta, '5a7e0000-0000-4000-8000-0000000000a2', 'titulo', 'chamada', '["Antigo", "Novo"]',
+          array['loja.example/velho'], 'parado', now() - interval '120 days', now() - interval '1 day');
+  insert into public.journey_visits (tenant_id, visitor_id, visit_key, started_at, last_at, surface, pages, origin)
+  select ta, g.id, lpad('8001', 26, '0'), now() - interval '100 days', now(), 'pagina', array['loja.example/velho'], 'etiqueta'
+    from public.journey_visitors g where g.tenant_id = ta and g.visitor_key = k[1];
+  insert into public.journey_visits (tenant_id, visitor_id, visit_key, started_at, last_at, surface, pages, origin)
+  select ta, g.id, lpad('8002', 26, '0'), now() - interval '10 days', now(), 'pagina', array['loja.example/velho'], 'etiqueta'
+    from public.journey_visitors g where g.tenant_id = ta and g.visitor_key = k[2];
+  if (select sum((o ->> 'pessoas')::int) from jsonb_array_elements(public.site_test_results(ta, t) -> 'opcoes') o) <> 1 then
+    raise exception 'FALHOU: visita antiga sem evento %', public.site_test_results(ta, t);
+  end if;
+  delete from public.site_tests where id = t;
+end $$;
+
+-- 7) Apagar a página leva o teste junto.
 do $$
 begin
   delete from public.site_pages where id = '5a7e0000-0000-4000-8000-0000000000a2';

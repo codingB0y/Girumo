@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { runInNewContext } from "node:vm";
 
 import { marcaDaLoja } from "@/lib/stores/jornada-sites";
 
@@ -111,7 +112,7 @@ test("na Girumo, a primeira visita é sorteada e leva o cookie com o nome da loj
     // O primeiro script do head, antes do corpo: troca sem piscar para quem nega cookie.
     const primeiro = html.indexOf("<script");
     assert.ok(primeiro > 0 && primeiro < html.indexOf("</head>"));
-    assert.ok(html.slice(primeiro).startsWith(`<script nonce="${NONCE}">if(document.cookie.split("; ").indexOf("_gj_${MARCA}=${m[1]}")<0)`), html.slice(primeiro, primeiro + 200));
+    assert.ok(html.slice(primeiro).startsWith(`<script nonce="${NONCE}">var k="_gj_${MARCA}=${m[1]}";if(document.cookie.split("; ").indexOf(k)<0){window.stop();`), html.slice(primeiro, primeiro + 200));
     assert.match(html, MEDIDOR);
     vistas.add(titulo(html));
   }
@@ -193,12 +194,96 @@ test("gsem=1 (navegador que nega cookie): publicada, sem cookie e sem medir", as
   foraDaConta(html, "gsem");
 });
 
-test("prefetch sem chave e domínios que não deram para ler: publicada e fora da conta", async () => {
-  const pre = await cenario().abrir({ headers: { "sec-purpose": "prefetch;prerender" } });
-  assert.deepEqual(pre.cookies, []);
-  foraDaConta(pre.html, "prefetch");
+test("domínios que não deram para ler: publicada e fora da conta", async () => {
   const sem = await cenario({ semHosts: true }).abrir({ caminho: "/s/_raiz/vip", host: "www.loja-exemplo.com.br" });
   assert.equal(sem.r.status, 200);
   assert.deepEqual(sem.cookies, []);
   foraDaConta(sem.html, "sem hosts");
+});
+
+test("página pré-carregada é sorteada como qualquer outra: aberta depois, é medida", async () => {
+  const { abrir } = cenario();
+  const { html, cookies } = await abrir({ headers: { "sec-purpose": "prefetch;prerender" }, cookie: `_gj_${MARCA}=${chaveDaOpcao(1)}` });
+  assert.ok(titulo(html).includes(OUTRA));
+  assert.match(html, MEDIDOR);
+  assert.deepEqual(cookies, []);
+});
+
+const gvDe = (chave: string) => `${chave}.${"1".repeat(26)}.${Math.floor(Date.now() / 60_000).toString(36)}.${MARCA}`;
+
+test("?gv= de outro visitante não herda o \"pode\" guardado aqui", async () => {
+  const { abrir } = cenario();
+  const caminho = `/s/loja-a/vip?gv=${gvDe(chaveDaOpcao(1))}`;
+  const com = await abrir({ caminho, cookie: `_gj_${MARCA}=${chaveDaOpcao(0)}; _gjc_${MARCA}=1.3.abc` });
+  assert.ok(com.cookies.includes(`_gjc_${MARCA}=0; path=/; max-age=34560000; samesite=lax; secure`), com.cookies.join("|"));
+  const soMedir = await abrir({ caminho, cookie: `_gj_${MARCA}=${chaveDaOpcao(0)}; _gjc_${MARCA}=2.3.abc` });
+  assert.equal(soMedir.cookies.length, 1);
+  const mesmo = await abrir({ caminho: `/s/loja-a/vip?gv=${gvDe(chaveDaOpcao(0))}`, cookie: `_gj_${MARCA}=${chaveDaOpcao(0)}; _gjc_${MARCA}=1.3.abc` });
+  assert.deepEqual(mesmo.cookies, []);
+});
+
+/** Roda o primeiro script da página num navegador de mentira. */
+function rodar(html: string, o: { cookies?: Record<string, string>; local?: Record<string, string>; negaCookie?: boolean; url?: string }) {
+  const script = /<script nonce="[^"]+">([^]*?)<\/script>/.exec(html)![1];
+  const jarra = new Map(Object.entries(o.cookies ?? {}));
+  const feito: string[] = [];
+  runInNewContext(script, {
+    URL,
+    document: {
+      get cookie() { return [...jarra].map(([k, v]) => `${k}=${v}`).join("; "); },
+      set cookie(v: string) {
+        const [par] = v.split("; ");
+        if (!o.negaCookie) jarra.set(par.slice(0, par.indexOf("=")), par.slice(par.indexOf("=") + 1));
+        feito.push(`cookie:${v}`);
+      },
+    },
+    localStorage: { getItem: (k: string) => o.local?.[k] ?? null },
+    history: { state: null, replaceState: (_s: unknown, _t: string, u: URL) => feito.push(`url:${u}`) },
+    location: {
+      href: o.url ?? "https://www.girumo.com.br/s/loja-a/vip?utm_source=x",
+      replace: (u: URL) => feito.push(`replace:${u}`),
+      reload: () => feito.push("reload"),
+    },
+    window: { stop: () => feito.push("stop") },
+  });
+  return { feito, jarra };
+}
+
+const chaveDoCookie = (cookies: string[]) => cookies[0].split(";")[0].split("=")[1];
+
+test("quem nega cookie para a leitura e recarrega com gsem=1; quem aceita segue", async () => {
+  const { html, cookies } = await cenario().abrir();
+  assert.deepEqual(rodar(html, { negaCookie: true }).feito, [
+    "stop", "replace:https://www.girumo.com.br/s/loja-a/vip?utm_source=x&gsem=1",
+  ]);
+  assert.deepEqual(rodar(html, { cookies: { [`_gj_${MARCA}`]: chaveDoCookie(cookies) } }).feito, []);
+});
+
+test("cookie vencido com a chave ainda no localStorage: volta a chave (e a resposta do aviso) e recarrega", async () => {
+  const antiga = chaveDaOpcao(1);
+  const { html, cookies } = await cenario().abrir({ cookie: `_gjc_${MARCA}=1.3.abc` });
+  const postos = { [`_gj_${MARCA}`]: chaveDoCookie(cookies), [`_gjc_${MARCA}`]: "0" };
+  const { feito, jarra } = rodar(html, { cookies: postos, local: { [`girumo_g_${MARCA}`]: antiga } });
+  assert.equal(jarra.get(`_gj_${MARCA}`), antiga);
+  assert.equal(jarra.get(`_gjc_${MARCA}`), "1.3.abc");
+  assert.deepEqual(feito.slice(-2), ["stop", "reload"]);
+  // Lixo no armário não vira cookie.
+  assert.deepEqual(rodar(html, { cookies: postos, local: { [`girumo_g_${MARCA}`]: "x;domain=.br" } }).feito, []);
+});
+
+test("a chave que veio do ?gv= não é trocada pela do localStorage", async () => {
+  const doGv = chaveDaOpcao(1);
+  const { html } = await cenario().abrir({ caminho: `/s/loja-a/vip?gv=${gvDe(doGv)}` });
+  const { feito } = rodar(html, { cookies: { [`_gj_${MARCA}`]: doGv }, local: { [`girumo_g_${MARCA}`]: chaveDaOpcao(0) } });
+  assert.deepEqual(feito, []);
+});
+
+test("?gv= que o servidor recusa sai do endereço antes de a etiqueta ler", async () => {
+  const chave = chaveDaOpcao(0);
+  const vencido = `${chave}.${"1".repeat(26)}.1.${MARCA}`;
+  const url = `https://www.girumo.com.br/s/loja-a/vip?utm_source=x&gv=${vencido}`;
+  const { html } = await cenario().abrir({ caminho: `/s/loja-a/vip?utm_source=x&gv=${vencido}`, cookie: `_gj_${MARCA}=${chave}` });
+  assert.deepEqual(rodar(html, { url, cookies: { [`_gj_${MARCA}`]: chave } }).feito, [
+    "url:https://www.girumo.com.br/s/loja-a/vip?utm_source=x",
+  ]);
 });

@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { MODELOS_PRONTOS } from "../registro";
 import type { Modelo } from "../tipos";
+import { modeloPronto } from "../registro";
 import { camposDoTeste, lerVariacoes } from "./campos";
 
 const modelo = {
@@ -76,4 +77,11 @@ test("variações recusadas: nenhuma, três, vazia, duas linhas, grande, repetid
   }
   assert.equal(lerVariacoes("", ["a"], 30).ok, false);
   assert.equal(lerVariacoes("   ", ["a"], 30).ok, false);
+});
+
+test("no quiz, só o que vem antes do contato: depois dele a conversão já aconteceu", () => {
+  const quiz = modeloPronto("quiz")!.modelo;
+  const r = camposDoTeste(quiz, []);
+  assert.ok(r.ok);
+  assert.deepEqual([...new Set(r.campos.map((c) => c.parte))].sort(), ["abertura", "captura"]);
 });

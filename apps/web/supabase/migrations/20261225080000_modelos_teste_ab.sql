@@ -158,23 +158,32 @@ begin
   v_fim := coalesce(t.ended_at, now());
   v_n := jsonb_array_length(t.options);
 
+  -- Viu = o evento "pagina" da etiqueta num endereço do teste, dentro do período; `em` é a hora dele. O cadastro de quem
+  -- negou o cookie cria visita no servidor sem esse evento, e por isso não entra.
   with vistas as materialized (
     select coalesce(v.person_id, g.person_id, v.visitor_id) as quem,
            num_nonnulls(v.person_id, g.person_id) > 0 as conhecida,
            public.site_test_option(g.visitor_key, t.id, v_n) as opcao,
-           v.started_at as em
+           coalesce(
+             (select min(e.at) from public.journey_events e
+               where e.tenant_id = p_tenant and e.visit_id = v.id and e.kind = 'pagina'
+                 and e.host || e.path = any (t.addresses) and e.at >= t.started_at and e.at < v_fim),
+             -- journey_clean apaga o evento aos 90 dias: dali para trás vale a visita que a etiqueta mediu.
+             case when v.started_at < now() - interval '89 days' and v.started_at >= t.started_at
+                   and v.origin = 'etiqueta' then v.started_at end) as em
       from public.journey_visits v
       join public.journey_visitors g on g.tenant_id = p_tenant and g.id = v.visitor_id
-     where v.tenant_id = p_tenant and v.started_at >= t.started_at and v.started_at < v_fim
-       -- Só a visita que a etiqueta mediu: a criada pelo servidor no cadastro pode ser de quem negou o cookie, viu a
-       -- publicada e ganhou outra chave.
-       and v.origin = 'etiqueta' and v.pages && t.addresses
+     -- A visita que começou antes do teste pode ter visto a página depois: um dia de folga.
+     where v.tenant_id = p_tenant and v.started_at >= t.started_at - interval '1 day' and v.started_at < v_fim
+       and v.pages && t.addresses
   ),
   pessoas as materialized (
     select w.quem, bool_or(w.conhecida) as conhecida, min(w.opcao) as opcao, count(distinct w.opcao) as opcoes,
            min(w.em) as primeira
-      from vistas w group by w.quem
+      from vistas w where w.em is not null group by w.quem
   ),
+  -- Contato de verdade: existe telefone ou e-mail E algo mostra que foi deixado depois de ver a página. A fonte da chave
+  -- muda para "bling" quando o Bling a confirma, então ela sozinha não decide.
   com_contato as (
     select p.quem from pessoas p
      where p.conhecida
@@ -184,7 +193,13 @@ begin
             and ((k.source not in ('retroativo', 'bling') and k.first_seen_at >= p.primeira and k.first_seen_at < v_fim)
                  or exists (select 1 from public.journey_visits c
                              where c.tenant_id = p_tenant and c.person_id = p.quem
-                               and c.contact_at >= p.primeira and c.contact_at < v_fim)))
+                               and ((c.contact_at >= p.primeira and c.contact_at < v_fim)
+                                    or (c.person_via in ('cadastro', 'chat', 'formulario', 'codigo', 'conversa')
+                                        and c.person_at >= p.primeira and c.person_at < v_fim)))
+                 or exists (select 1 from public.journey_visitors o
+                             where o.tenant_id = p_tenant and o.person_id = p.quem
+                               and o.person_via in ('cadastro', 'chat', 'formulario', 'codigo', 'conversa')
+                               and o.person_at >= p.primeira and o.person_at < v_fim)))
   ),
   -- Pela data da venda: a que chega depois do fim, com data dentro do período, conta.
   vendas as materialized (

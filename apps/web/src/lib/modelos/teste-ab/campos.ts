@@ -11,6 +11,12 @@ export type Variacoes = { ok: true; opcoes: string[] } | { ok: false; aviso: str
 
 export const VARIACOES_MAX = 2;
 
+/**
+ * Modelo que pede o contato no meio da própria página: só estas partes são vistas antes dele. Depois, quem lê já
+ * converteu, e o teste não mediria nada.
+ */
+const ANTES_DO_CONTATO: Readonly<Record<string, readonly string[]>> = { quiz: ["abertura", "captura"] };
+
 const TITULO_OU_BOTAO = /t[ií]tulo|bot[aã]o/i;
 const MENSAGEM = /mensagem/i;
 /** Quebra de linha e qualquer outro caractere de controle. */
@@ -22,7 +28,7 @@ export function camposDoTeste(m: Modelo, escondidas: readonly string[]): CamposD
   }
   const fora = escondidasDoModelo(m, escondidas);
   const campos = m.partes
-    .filter((p) => !fora.includes(p.id))
+    .filter((p) => !fora.includes(p.id) && (!Object.hasOwn(ANTES_DO_CONTATO, m.id) || ANTES_DO_CONTATO[m.id].includes(p.id)))
     .flatMap((p) =>
       p.campos.flatMap((c) => {
         if (c.tipo !== "texto" || c.promessa || c.linhas) return [];

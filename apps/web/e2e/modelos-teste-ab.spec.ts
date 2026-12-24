@@ -222,6 +222,28 @@ test.describe("no navegador", () => {
     });
   }
 
+  test("cookie vencido com a chave ainda no localStorage: a chave volta antes de pintar", async ({ browser }) => {
+    test.setTimeout(90_000);
+    const { contexto, page } = await novoNavegador(browser);
+    await page.goto(`${GIRUMO}/s/${SLUG}/vip`);
+    const nome = `_gj_${marca}`;
+    const doCookie = async () => (await contexto.cookies()).find((c) => c.name === nome)?.value;
+    const chave = (await doCookie())!;
+    await expect.poll(() => visitasDe(chave), { timeout: 20_000 }).toBeGreaterThan(0);
+    const antes = await visitantesDaLoja();
+    // O Safari vence o cookie escrito por script antes do `localStorage`. Várias vezes, para a chave sorteada cair nas duas.
+    for (let n = 0; n < 4; n++) {
+      await contexto.clearCookies();
+      await page.goto(`${GIRUMO}/s/${SLUG}/vip`, { waitUntil: "commit" });
+      await expect.poll(doCookie, { timeout: 15_000 }).toBe(chave);
+      await expect(titulo(page)).toContainText(OPCOES[opcaoDoSorteio(chave, testeProprio, OPCOES.length)]);
+      // Tempo de a etiqueta mandar o pacote.
+      await page.waitForTimeout(6_000);
+    }
+    expect(await visitantesDaLoja()).toBe(antes);
+    await contexto.close();
+  });
+
   test("quem nega cookie vê sempre a publicada e não é contado", async ({ browser }) => {
     test.setTimeout(90_000);
     const antes = await visitantesDaLoja();
@@ -337,10 +359,21 @@ test.describe("no painel", () => {
         while (opcaoDoSorteio(chave, linha.id, 2) !== quer);
         const { id } = ok(await banco.from("journey_visitors").insert({ tenant_id: daQa, visitor_key: chave }).select("id").single()) as { id: string };
         visitantes.push(id);
-        ok(
+        const visita = ok(
           await banco
             .from("journey_visits")
             .insert({ tenant_id: daQa, visitor_id: id, visit_key: chave.split("").reverse().join(""), surface: "pagina", origin: "etiqueta", pages: [linha.addresses[0]] })
+            .select("id")
+            .single(),
+        ) as { id: string };
+        const barra = linha.addresses[0].indexOf("/");
+        ok(
+          await banco
+            .from("journey_events")
+            .insert({
+              tenant_id: daQa, visit_id: visita.id, event_key: `e2e-ab-${chave}`, kind: "pagina", at: new Date().toISOString(),
+              host: linha.addresses[0].slice(0, barra), path: linha.addresses[0].slice(barra),
+            })
             .select("id"),
         );
       }
