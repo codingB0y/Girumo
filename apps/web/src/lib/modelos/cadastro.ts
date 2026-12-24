@@ -10,7 +10,7 @@ import { podeAnuncio } from "@/lib/jornada/aviso";
 import { CHAVE_RE } from "@/lib/jornada/codigo";
 import { conversaoNaHora } from "@/lib/jornada/conversoes/na-hora";
 import { caminhoSeguro, insistir, mandarPelaFila, obedeceAoAviso, podeMandar, type Caminho } from "@/lib/jornada/conversoes/troca";
-import { respostaDoAviso } from "@/lib/jornada/servidor";
+import { horaDaResposta, respostaDoAviso } from "@/lib/jornada/servidor";
 import { BOT_UA } from "@/lib/links/bot-ua";
 import { readCookie } from "@/lib/links/deep-link";
 import { urlSemRef } from "@/lib/links/ig-ref";
@@ -213,12 +213,6 @@ function linha(p: PedidoDeCadastro, c: Cookies, url: CadastroDoSite, o: OrigemPa
   return podeIrAoMeta ? cadastro : { ...cadastro, pageUrl: cadastro.pageUrl.split("?", 1)[0], fbclid: null, fbc: null, fbp: null };
 }
 
-/** A hora guardada no cookie. Sem ela, a mais velha que existe, como na etiqueta: não passa na frente de um "só medir" com hora. */
-function horaDoPode(dita: string | null, agora: Date): string {
-  const segundos = parseInt(dita?.split(".")[2] ?? "", 36) || 1;
-  return new Date(Math.min(segundos * 1000, agora.getTime())).toISOString();
-}
-
 /**
  * Liga a pessoa ao navegador, e devolve quem ela é. `journey_identify` não cria visitante: a visita vai antes, sem evento.
  */
@@ -231,7 +225,7 @@ async function identificarNaJornada(p: PedidoDeCadastro, c: Cookies, j: Jornada,
   let visita: string | null = null;
   // O pacote da etiqueta pode não ter chegado, ou nunca chegar: a resposta vai junto, com a hora em que foi dada, como iria nele.
   const daResposta = c.resposta?.c === 2 ? { consent: "so_medir" as const, consent_version: c.resposta.versao }
-    : j.disse && c.resposta ? { consent: "pode" as const, consent_version: c.resposta.versao, consent_at: horaDoPode(c.dita, agora) }
+    : j.disse && c.resposta ? { consent: "pode" as const, consent_version: c.resposta.versao, consent_at: horaDaResposta(c.dita, agora).toISOString() }
     : { consent: "sem_resposta" as const, consent_version: null };
   if (c.chave && c.visita) {
     const gravada = await deps.gravarPacote(p.tenantId, {
@@ -263,7 +257,10 @@ async function identificarNaJornada(p: PedidoDeCadastro, c: Cookies, j: Jornada,
   // Sem a visita, a resposta (ou a falta dela) não chegaria à pessoa.
   if (pessoaId && (j.recusou || (j.aviso && !visita))) {
     const resposta = j.recusou ? "so_medir" : j.disse ? "pode" : "sem_resposta";
-    await deps.guardarResposta(p.tenantId, pessoaId, { resposta, versao: resposta === "sem_resposta" ? null : (c.resposta?.versao ?? null), quando: agora });
+    await deps.guardarResposta(p.tenantId, pessoaId, {
+      resposta, versao: resposta === "sem_resposta" ? null : (c.resposta?.versao ?? null), quando: agora,
+      ...(resposta === "pode" ? { dita: horaDaResposta(c.dita, agora), visitante: c.chave } : {}),
+    });
   }
   return pessoaId;
 }

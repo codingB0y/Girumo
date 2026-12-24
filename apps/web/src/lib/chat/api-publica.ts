@@ -8,6 +8,7 @@ import { z } from "zod";
 import { firstForwardedIp } from "@/lib/campaigns/meta-capi";
 import { validarCampo } from "@/lib/chat/campos";
 import { origemAutorizada } from "@/lib/chat/dominios";
+import { lerCookie } from "@/lib/chat/widget/origem";
 import type { ConversaoDoChat } from "@/lib/chat/lead-google";
 import type { LeadDoChat } from "@/lib/chat/lead-meta";
 import { andar } from "@/lib/chat/motor";
@@ -19,8 +20,8 @@ import { lerToken } from "@/lib/chat/token";
 import { redirectDoCadastro } from "@/lib/integracoes/redirect-do-cadastro";
 import { codigoCurto } from "@/lib/jornada/codigo";
 import { conversaoDoChat, leadDoChat, type CadastroDoChat } from "@/lib/jornada/conversoes/chat";
-import { jornadaChatAbriu, jornadaChatConcluiu, lerJornada, noPrazo, perguntarLigada } from "@/lib/jornada/contatos";
-import { avisoDaLoja, respostaDoAviso } from "@/lib/jornada/servidor";
+import { jornadaChatAbriu, jornadaChatConcluiu, lerJornada, noPrazo, perguntarLigada, type PodeDoPedido } from "@/lib/jornada/contatos";
+import { horaDaResposta, respostaDoAviso } from "@/lib/jornada/servidor";
 import { whatsappSendLinks } from "@/lib/links/deep-link";
 import { sha256Hex } from "@/lib/meta/dados-do-cliente";
 import { hashIp } from "@/lib/pages/analytics";
@@ -36,7 +37,8 @@ import {
   type SessaoDoChat,
 } from "@/lib/stores/chat-sessions";
 import { getCustomDomain } from "@/lib/stores/custom-domains";
-import { jornadaLigada, marcaDaLoja } from "@/lib/stores/jornada-sites";
+import { jornadaLigada, lerSite, marcaDaLoja } from "@/lib/stores/jornada-sites";
+import { telefoneDoCadastro } from "@/lib/stores/site-captures";
 import { telefoneEmOptout } from "@/lib/stores/optouts";
 import { getTrackedLinkById } from "@/lib/stores/tracked-links";
 import { USE_SUPABASE } from "@/lib/stores/use-supabase";
@@ -87,7 +89,8 @@ export const DEPS = {
   jornadaChatConcluiu,
   /** Quem pediu para sair não vira evento nem no navegador. */
   naLista: telefoneEmOptout,
-  avisoDaLoja: (tenantId: string): Promise<{ versao: number } | null> => avisoDaLoja(tenantId),
+  telefoneDoCadastro,
+  temAviso: async (tenantId: string): Promise<boolean> => (await jornadaLigada(tenantId)) && (await lerSite(tenantId)).aviso.modo === "aviso",
 };
 export type DepsDoChat = typeof DEPS;
 
@@ -599,30 +602,48 @@ function destinoDaResposta(chat: ChatPublicado, resumo: Resumo, link: LinkDoGrup
   return { tipo: "mensagem" };
 }
 
-/** O que a resposta espera pela lista de descadastro. */
+/** O que a resposta espera por cada pergunta sobre o descadastro. */
 const PRAZO_DA_LISTA_MS = 600;
 
 /** `null` = não deu para saber no prazo. Nunca rejeita. */
-function perguntarLista(tenantId: string, whatsapp: string, deps: DepsDoChat): Promise<boolean | null> {
+function noTempo(pergunta: Promise<boolean>): Promise<boolean | null> {
   return new Promise((responder) => {
     const relogio = setTimeout(() => responder(null), PRAZO_DA_LISTA_MS);
     const acabar = (v: boolean | null): void => {
       clearTimeout(relogio);
       responder(v);
     };
-    deps.naLista(tenantId, whatsapp).then(acabar, () => acabar(null));
+    pergunta.then(acabar, () => acabar(null));
   });
 }
 
-/** O "pode" no cookie deste pedido, que só vem da conversa aberta numa página da Girumo. O "não me rastreie" vale sobre ele. */
-function podeNoCookie(req: Request, tenantId: string): number | null {
-  if (req.headers.get("sec-gpc") === "1") return null;
-  const [qual, versao] = respostaDoAviso(req.headers.get("cookie") ?? "", `_${marcaDaLoja(tenantId)}`)?.split(".") ?? [];
-  return qual === "1" ? Number(versao) : null;
+/**
+ * A pessoa saiu da lista, e a tela não avisa nada? No repetido vale o telefone gravado, e não o do corpo: senão, quem já terminou uma
+ * conversa perguntaria por qualquer número. Sem saber da lista, só a loja com aviso cala; sem saber nem do aviso, cala.
+ */
+async function telaCalada(tenantId: string, whatsapp: string, gravado: { captureId: string | null; novo: boolean }, deps: DepsDoChat): Promise<boolean> {
+  const perguntar = async (): Promise<boolean> => {
+    const telefone = gravado.novo ? whatsapp : gravado.captureId && (await deps.telefoneDoCadastro(tenantId, gravado.captureId));
+    return telefone ? deps.naLista(tenantId, telefone) : false;
+  };
+  return (await noTempo(perguntar())) ?? (await noTempo(deps.temAviso(tenantId))) ?? true;
 }
 
-/** `evento` nulo: a tela não avisa nada ao site. */
-function respostaQualificada(q: Qualificado, evento: string | null, destino: DestinoDaResposta): Response {
+type RespostaDoCookie = { soMedir: boolean; pode: (PodeDoPedido & { visitante: string | null }) | null };
+/** A resposta ao aviso no cookie deste pedido, que só vem da conversa aberta numa página da Girumo. O "não me rastreie" vale sobre o "pode". */
+function respostaNoCookie(req: Request, tenantId: string, agora: Date): RespostaDoCookie {
+  const cookies = req.headers.get("cookie") ?? "";
+  const sufixo = `_${marcaDaLoja(tenantId)}`;
+  const dita = respostaDoAviso(cookies, sufixo);
+  const [qual, versao] = dita?.split(".") ?? [];
+  const pode = qual === "1" && req.headers.get("sec-gpc") !== "1";
+  return { soMedir: qual === "2", pode: pode ? { versao: Number(versao), em: horaDaResposta(dita, agora), visitante: lerCookie(cookies, `_gj${sufixo}`) } : null };
+}
+
+/** O que vai no lugar do evento quando a tela não deve avisar nada. Texto, e não vazio: a página aberta antes do deploy mostraria erro. */
+const SEM_EVENTO = "-";
+
+function respostaQualificada(q: Qualificado, evento: string, destino: DestinoDaResposta): Response {
   return resposta({
     estado: "qualificado",
     evento,
@@ -721,7 +742,6 @@ export async function concluir(req: Request, deps: DepsDoChat = DEPS): Promise<R
     const jornada = lerJornada(c.jornada);
     const comVisita = jornada && chat.ajustes.destino.tipo === "whatsapp" ? perguntarLigada(s.tenantId, deps.jornadaLigada) : null;
 
-    const naLista = perguntarLista(s.tenantId, f.whatsapp, deps);
     const link = await linkDoDestino(chat, deps);
     let gravado: { captureId: string | null; novo: boolean };
     try {
@@ -746,10 +766,12 @@ export async function concluir(req: Request, deps: DepsDoChat = DEPS): Promise<R
     }
 
     // Só o primeiro concluir: o corpo de um repetido é revalidado, mas não é o que foi gravado.
+    const calada = telaCalada(s.tenantId, f.whatsapp, gravado, deps);
+    const { soMedir, pode } = respostaNoCookie(req, s.tenantId, deps.agora());
     const identificada = gravado.novo && jornada
-      ? Promise.resolve(deps.jornadaChatConcluiu({ tenantId: s.tenantId, jornada, whatsapp: f.whatsapp, email: f.email }))
+      ? Promise.resolve(deps.jornadaChatConcluiu({ tenantId: s.tenantId, jornada, whatsapp: f.whatsapp, email: f.email, ...(pode && pode.visitante === jornada.g ? { pode: { versao: pode.versao, em: pode.em } } : {}) }))
       : Promise.resolve(false);
-    const cadastro: CadastroDoChat = { cadastroId: gravado.captureId, whatsapp: f.whatsapp, identificada, soMedir: jornada?.c === 2, podeNaVersao: podeNoCookie(req, s.tenantId) };
+    const cadastro: CadastroDoChat = { cadastroId: gravado.captureId, whatsapp: f.whatsapp, identificada, soMedir: soMedir || jornada?.c === 2, podeNaVersao: pode?.versao ?? null };
 
     // Lead no Meta: só no primeiro concluir (quem diz é a RPC) e só depois da resposta. IP e user-agent
     // são os deste pedido, usados na hora e nunca gravados.
@@ -795,9 +817,7 @@ export async function concluir(req: Request, deps: DepsDoChat = DEPS): Promise<R
     // O código curto do visitante vai na mensagem do WhatsApp: é por ele que a conversa acha a visita.
     const resumo =
       jornada && comVisita && (await noPrazo(comVisita)) ? { ...f.resumo, texto: f.mensagemCom(codigoCurto(jornada.g)) } : f.resumo;
-    // Sem saber da lista, só a loja com aviso cala: nas outras, não saber não muda o que sempre saiu.
-    const calada = (await naLista) ?? (await deps.avisoDaLoja(s.tenantId)) !== null;
-    return respostaQualificada(f, calada ? null : s.eventId, destinoDaResposta(chat, resumo, link, gravado.captureId));
+    return respostaQualificada(f, (await calada) ? SEM_EVENTO : s.eventId, destinoDaResposta(chat, resumo, link, gravado.captureId));
   } catch (e) {
     return falha("concluir", e);
   }

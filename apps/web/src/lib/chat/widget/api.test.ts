@@ -112,9 +112,9 @@ test("lerConclusao: qualificado com destino conferido; 422 campo; desqualificado
   });
   assert.deepEqual(semDeep.tipo === "qualificado" && semDeep.destino, { tipo: "grupo", https: "https://www.girumo.com.br/r/vip?cid=1", deep: null });
   assert.deepEqual(lerConclusao({ status: 422, corpo: { error: "campo", no: "w1", motivo: "formato" } }), { tipo: "campo", no: "w1", motivo: "formato" });
-  // Sem evento de propósito (`null`): a conversa segue, e nada é avisado ao site. Evento que falta continua sendo resposta torta.
+  // Sem evento de propósito (`-`): a conversa segue, e nada é avisado ao site. Evento que falta continua sendo resposta torta.
   const calado = { estado: "qualificado", etiqueta: null, codigo: null, resumo: [], destino: { tipo: "mensagem" } };
-  const semEvento = lerConclusao({ status: 200, corpo: { ...calado, evento: null } });
+  const semEvento = lerConclusao({ status: 200, corpo: { ...calado, evento: "-" } });
   assert.equal(semEvento.tipo === "qualificado" && semEvento.evento, "");
   assert.deepEqual(lerConclusao({ status: 200, corpo: calado }), { tipo: "falhou" });
   assert.deepEqual(lerConclusao({ status: 200, corpo: { estado: "desqualificado" } }), { tipo: "desqualificado" });

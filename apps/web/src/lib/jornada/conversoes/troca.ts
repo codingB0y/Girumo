@@ -102,11 +102,17 @@ export type DepsDaPermissao = typeof DEPS_DA_PERMISSAO;
 const repetidas = new Map<string, { ate: number; pode: Promise<boolean> }>();
 const REPETE_MS = 60_000;
 const MAX_REPETIDAS = 1000;
+const PRAZO_DA_PERGUNTA_MS = 8_000;
 /** A mesma pergunta em menos de um minuto tem a mesma resposta, sem voltar ao banco. A que falhou não fica guardada. */
 function repetir(pergunta: string, responder: () => Promise<boolean>): Promise<boolean> {
   const guardada = repetidas.get(pergunta);
   if (guardada && guardada.ate > Date.now()) return guardada.pode;
-  const pode = responder();
+  // Com prazo: uma leitura que nunca volta não prende os cliques de um minuto inteiro.
+  let relogio: ReturnType<typeof setTimeout> | undefined;
+  const prazo = new Promise<never>((_, falhar) => {
+    relogio = setTimeout(() => falhar(new Error("permissao: sem resposta")), PRAZO_DA_PERGUNTA_MS);
+  });
+  const pode = Promise.race([responder(), prazo]).finally(() => clearTimeout(relogio));
   repetidas.delete(pergunta);
   if (repetidas.size >= MAX_REPETIDAS) repetidas.delete(repetidas.keys().next().value as string);
   repetidas.set(pergunta, { ate: Date.now() + REPETE_MS, pode });
