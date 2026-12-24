@@ -79,6 +79,14 @@ test("texto de uma linha junta a quebra colada; o de várias linhas guarda", () 
   assert.equal(lido.apoio, "um\ndois");
 });
 
+test("texto cheio de espaço não trava o servidor: o tempo cresce com o tamanho, e não com o quadrado dele", () => {
+  const titulo = `a${" ".repeat(400_000)}b`;
+  const antes = performance.now();
+  conteudoSeguro(M, { titulo });
+  assert.equal(aceita({ titulo }), false);
+  assert.ok(performance.now() - antes < 1000);
+});
+
 test("conteudoSeguro: um campo estragado some sozinho, o resto da página fica", () => {
   const c = conteudoSeguro(M, {
     titulo: "Fica",

@@ -4,14 +4,16 @@ import { revalidateTag, unstable_cache } from "next/cache";
 
 import { caminhoValido } from "./caminho";
 import { UUID_RE } from "./campos";
-import { fonteDoSite, type AjustesDaLoja, type PaginaLida } from "./leitura";
+import { fonteDoSite, type AjustesDaLoja, type MapaDoSite, type PaginaLida } from "./leitura";
 
 /**
  * Dado da página pública em cache (5 min); o HTML é montado a cada request, porque o nonce muda. Molde: `lib/bio/cache`.
  *
  * Dois passos: as tags de um `unstable_cache` são fixas ANTES de a função rodar, e a loja só se conhece depois do
- * endereço. O passo 1 acha a loja (tag do endereço); o passo 2 lê o que é dela, já com a tag da loja. A tag da página é
- * loja + caminho, e não o id: assim, publicar derruba também o "não existe" que ficou guardado no caminho novo.
+ * endereço. O passo 1 acha a loja (tag do endereço); o passo 2 lê o que é dela, já com a tag da loja.
+ *
+ * O mapa da loja diz quais caminhos existem, numa chave só. Sem ele, cada caminho que alguém inventa seria uma leitura no
+ * banco e uma entrada nova, e o caminho (que pode ter o e-mail de alguém) iria para o log do Next quando ela falha.
  *
  * O que vai para o cache é o dado cru do banco: ele sobrevive a um deploy, e quem confere é o código de agora. Erro de
  * banco lança, e o que lança não fica guardado.
@@ -23,8 +25,10 @@ export const tagDoEndereco = (endereco: string): string => `site-endereco:${ende
 export const tagDaLoja = (tenantId: string): string => `site-loja:${tenantId}`;
 export const tagDaPagina = (tenantId: string, caminho: string): string => `site-pagina:${tenantId}:${caminho}`;
 
+export const tagDoMapa = (tenantId: string): string => `site-mapa:${tenantId}`;
+
 export function tagsDaPagina(tenantId: string, caminhos: readonly string[]): string[] {
-  return [...new Set(caminhos.filter(caminhoValido).map((c) => tagDaPagina(tenantId, c)))];
+  return [tagDoMapa(tenantId), ...new Set(caminhos.filter(caminhoValido).map((c) => tagDaPagina(tenantId, c)))];
 }
 
 function guardado<T>(chave: string[], tags: string[], ler: () => Promise<T>): Promise<T> {
@@ -53,6 +57,7 @@ export function ajustesDaLoja(tenantId: string): Promise<AjustesDaLoja | null> {
   return guardado(["ajustes", tenantId], [tagDaLoja(tenantId)], () => fonteDoSite.ajustes(tenantId));
 }
 
+/** Só para caminho que o mapa tem. */
 export function paginaPublicada(tenantId: string, caminho: string): Promise<PaginaLida | null> {
   return guardado(["pagina", tenantId, caminho], [tagDaLoja(tenantId), tagDaPagina(tenantId, caminho)], async () => {
     const p = await fonteDoSite.pagina(tenantId, caminho);
@@ -62,13 +67,8 @@ export function paginaPublicada(tenantId: string, caminho: string): Promise<Pagi
   });
 }
 
-export function paginaPausada(tenantId: string, caminho: string): Promise<boolean> {
-  return guardado(["pausada", tenantId, caminho], [tagDaLoja(tenantId), tagDaPagina(tenantId, caminho)], () =>
-    fonteDoSite.pausada(tenantId, caminho));
-}
-
-export function redirecionamentoDaLoja(tenantId: string, caminho: string): Promise<string | null> {
-  return guardado(["redirecionamento", tenantId, caminho], [tagDaLoja(tenantId)], () => fonteDoSite.redirecionamento(tenantId, caminho));
+export function mapaDaLoja(tenantId: string): Promise<MapaDoSite> {
+  return guardado(["mapa", tenantId], [tagDaLoja(tenantId), tagDoMapa(tenantId)], () => fonteDoSite.mapa(tenantId));
 }
 
 export function medidorDaLoja(tenantId: string): Promise<{ chave: string } | null> {

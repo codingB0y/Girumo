@@ -41,8 +41,10 @@ function cenario(o: Cenario = {}) {
     ajustes: com("ajustes", (t) =>
       o.desligada ? null : { endereco: t === A ? "loja-a" : "loja-b", marca: { nome: t === A ? "Loja A" : "Loja B" }, rastreio: { pixel: null, ga4: null } }),
     pagina: com("pagina", (t, c) => (t === A ? (paginas[c] ?? null) : null)),
-    pausada: com("pausada", (t, c) => t === A && (o.pausadas ?? []).includes(c)),
-    redirecionamento: com("redirecionamento", (t, c) => (t === A ? (o.redirecionamentos?.[c] ?? null) : null)),
+    mapa: com("mapa", (t) => ({
+      paginas: t === A ? Object.fromEntries([...Object.keys(paginas).map((c) => [c, "no_ar"]), ...(o.pausadas ?? []).map((c) => [c, "pausada"])]) : {},
+      redirecionamentos: t === A ? (o.redirecionamentos ?? {}) : {},
+    })),
     medidor: com("medidor", () => ({ chave: "gs_0123456789abcdef" })),
     modelo: (id) => (id === "grupo-vip" ? { modelo: modeloDeTeste } : id === "produto" ? { modelo: { ...modeloDeTeste, filhos: "produto" } } : null),
   };
@@ -182,13 +184,19 @@ test("caminho torto: 404, sem ir para lugar nenhum; comprido demais nem consulta
   assert.deepEqual(c.pedidos, []);
 });
 
+test("caminho inventado não vira leitura nem chave de cache: só o mapa da loja decide", async () => {
+  const c = cenario();
+  for (const p of ["/inv/abc", "/fulano%40mail.com", "/constructor", "/__proto__"]) assert.equal((await c.abrir(`/s/loja-a${p}`)).status, 404, p);
+  assert.deepEqual([...new Set(c.pedidos)], ["lojaDoEndereco:loja-a", `ajustes:${A}`, `mapa:${A}`]);
+});
+
 test("banco fora: 503 sem cache e sem detalhe; medidor fora não derruba a página", async () => {
   const erro = console.error;
   const logs: string[] = [];
   console.error = (...a: unknown[]) => void logs.push(a.join(" "));
   try {
-    for (const quebra of ["lojaDoEndereco", "ajustes", "pagina", "redirecionamento"] as const) {
-      const r = await cenario({ quebra, paginas: quebra === "redirecionamento" ? {} : undefined }).abrir("/s/loja-a/vip?tel=5511900000000");
+    for (const quebra of ["lojaDoEndereco", "ajustes", "mapa", "pagina"] as const) {
+      const r = await cenario({ quebra }).abrir("/s/loja-a/vip?tel=5511900000000");
       assert.equal(r.status, 503, quebra);
       assert.equal(r.headers.get("cache-control"), "no-store", quebra);
       assert.equal((await r.text()).includes("banco"), false);

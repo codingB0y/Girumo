@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { campanhasDoConteudo, tagDaLoja, tagDaPagina, tagDoEndereco, tagsDaPagina } from "./cache";
+import { campanhasDoConteudo, tagDaLoja, tagDaPagina, tagDoEndereco, tagDoMapa, tagsDaPagina } from "./cache";
 
 /** `unstable_cache` e `revalidateTag` só rodam dentro do Next: aqui se provam as tags e o que decide a leitura. */
 
@@ -18,8 +18,8 @@ test("as tags separam lojas e páginas, e cabem no teto de 256 do Next", () => {
   assert.equal(tagDoEndereco("loja-a"), "site-endereco:loja-a");
 });
 
-test("trocar o caminho de uma página derruba o velho e o novo; caminho torto fica de fora", () => {
-  assert.deepEqual(tagsDaPagina(A, ["/novo", "/velho", "/novo", "//x"]), [tagDaPagina(A, "/novo"), tagDaPagina(A, "/velho")]);
+test("mexer numa página derruba o mapa da loja, o caminho velho e o novo; caminho torto fica de fora", () => {
+  assert.deepEqual(tagsDaPagina(A, ["/novo", "/velho", "/novo", "//x"]), [tagDoMapa(A), tagDaPagina(A, "/novo"), tagDaPagina(A, "/velho")]);
 });
 
 test("acha as campanhas usadas em qualquer lugar do conteúdo, sem repetir e sem lixo", () => {

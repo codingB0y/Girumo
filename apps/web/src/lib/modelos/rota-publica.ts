@@ -5,10 +5,10 @@ import { getPublicSiteUrl } from "@/lib/brand";
 import { hostnameFromHostHeader, isFirstPartyHost, SITE_DOMINIO } from "@/lib/custom-domains/host";
 import { getActiveDomainTenant } from "@/lib/stores/custom-domains";
 
-import { ajustesDaLoja, lojaDoEndereco, medidorDaLoja, paginaPausada, paginaPublicada, redirecionamentoDaLoja } from "./cache";
+import { ajustesDaLoja, lojaDoEndereco, mapaDaLoja, medidorDaLoja, paginaPublicada } from "./cache";
 import { caminhoValido, enderecoNoLugar, PEDACO_RE, type Lugar } from "./caminho";
 import { montarContexto, trocarLoja } from "./contexto";
-import type { AjustesDaLoja, PaginaLida } from "./leitura";
+import type { AjustesDaLoja, MapaDoSite, PaginaLida } from "./leitura";
 import { lerMarca } from "./marca";
 import { conteudoNaVersao, modeloPronto } from "./registro";
 import { renderNaoEncontrada, renderPagina } from "./render";
@@ -27,8 +27,7 @@ const DEPS = {
   donoDoHost: getActiveDomainTenant,
   ajustes: ajustesDaLoja,
   pagina: paginaPublicada,
-  pausada: paginaPausada,
-  redirecionamento: redirecionamentoDaLoja,
+  mapa: mapaDaLoja,
   medidor: medidorDaLoja,
   modelo: modeloPronto,
 };
@@ -44,7 +43,7 @@ const HTML = {
 /** O teto de `site_redirects.from_path`. */
 const PEDIDO_MAX = 300;
 
-type Loja = { tenantId: string; ajustes: AjustesDaLoja; marca: Marca; lugar: Lugar };
+type Loja = { tenantId: string; ajustes: AjustesDaLoja; marca: Marca; lugar: Lugar; mapa: MapaDoSite };
 
 export async function responderSite(req: Request, segmentos: readonly string[], deps: DepsDoSite = DEPS): Promise<Response> {
   const [primeiro, ...resto] = segmentos;
@@ -53,15 +52,14 @@ export async function responderSite(req: Request, segmentos: readonly string[], 
   try {
     const loja = await acharLoja(req, primeiro, caminho, deps);
     if (!loja) return seco();
-    if (caminhoValido(caminho)) {
-      const propria = await deps.pagina(loja.tenantId, caminho);
-      if (propria) return await pagina(req, loja, propria, null, deps);
-      if (await deps.pausada(loja.tenantId, caminho)) return seco();
-    }
-    const novo = await deps.redirecionamento(loja.tenantId, caminho);
+    const situacao = doMapa(loja.mapa.paginas, caminho);
+    if (situacao === "pausada") return seco();
+    const propria = situacao ? await deps.pagina(loja.tenantId, caminho) : null;
+    if (propria) return await pagina(req, loja, propria, null, deps);
+    const novo = doMapa(loja.mapa.redirecionamentos, caminho);
     // O destino vem do banco e vira Location: fora do formato (`//evil.com`) seria redirecionamento aberto.
     if (caminhoValido(novo) && novo !== caminho) return paraOCaminhoNovo(req, loja.lugar, novo);
-    return (await pelaDeCima(req, loja, caminho, deps)) ?? (await naoEncontrada(req, loja, deps));
+    return (await pelaDeCima(req, loja, caminho, deps)) ?? naoEncontrada(req, loja);
   } catch (e) {
     // Sem o endereço pedido: a query e o caminho são texto de quem visita.
     console.error("[site] a página não abriu:", e instanceof Error ? e.message : "erro");
@@ -70,6 +68,11 @@ export async function responderSite(req: Request, segmentos: readonly string[], 
       headers: { "content-type": "text/plain; charset=utf-8", "x-robots-tag": "noindex", "cache-control": "no-store" },
     });
   }
+}
+
+/** O caminho vem de fora: `/constructor` não pode achar o que o objeto herda. */
+function doMapa<T>(mapa: Record<string, T>, caminho: string): T | null {
+  return Object.hasOwn(mapa, caminho) ? mapa[caminho] : null;
 }
 
 /**
@@ -101,6 +104,7 @@ async function acharLoja(req: Request, primeiro: string, caminho: string, deps: 
     ajustes,
     marca: lerMarca(ajustes.marca),
     lugar: { uso: naGirumo ? "girumo" : "links", loja: ajustes.endereco },
+    mapa: await deps.mapa(tenantId),
   };
 }
 
@@ -109,9 +113,10 @@ async function pelaDeCima(req: Request, loja: Loja, caminho: string, deps: DepsD
   const corte = caminho.lastIndexOf("/");
   if (corte <= 0 || !caminhoValido(caminho)) return null;
   const deCima = caminho.slice(0, corte);
-  const p = await deps.pagina(loja.tenantId, deCima);
-  if (!p) return (await deps.pausada(loja.tenantId, deCima)) ? seco() : null;
-  return deps.modelo(p.modelo)?.modelo.filhos ? pagina(req, loja, p, caminho.slice(corte + 1), deps) : null;
+  const situacao = doMapa(loja.mapa.paginas, deCima);
+  if (situacao === "pausada") return seco();
+  const p = situacao ? await deps.pagina(loja.tenantId, deCima) : null;
+  return p && deps.modelo(p.modelo)?.modelo.filhos ? pagina(req, loja, p, caminho.slice(corte + 1), deps) : null;
 }
 
 function lerBusca(bruto: Record<string, unknown>, marca: Marca): Busca {
@@ -160,8 +165,8 @@ function paraOCaminhoNovo(req: Request, lugar: Lugar, novo: string): Response {
   });
 }
 
-async function naoEncontrada(req: Request, loja: Loja, deps: DepsDoSite): Promise<Response> {
-  const temInicio = (await deps.pagina(loja.tenantId, "/")) !== null;
+function naoEncontrada(req: Request, loja: Loja): Response {
+  const temInicio = doMapa(loja.mapa.paginas, "/") === "no_ar";
   const html = renderNaoEncontrada({
     marca: loja.marca,
     inicio: temInicio ? enderecoNoLugar(loja.lugar, "/") : null,

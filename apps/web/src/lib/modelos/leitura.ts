@@ -20,6 +20,12 @@ export type PaginaLida = {
   grupos: Record<string, string>;
 };
 
+/** Os endereços que a loja tem: página no ar ou pausada (rascunho não entra) e, no máximo 500, os antigos. */
+export type MapaDoSite = {
+  paginas: Record<string, "no_ar" | "pausada">;
+  redirecionamentos: Record<string, string>;
+};
+
 export type FonteDoSite = {
   /** Loja dona do endereço, ligada ou não. */
   lojaDoEndereco(endereco: string): Promise<string | null>;
@@ -27,8 +33,7 @@ export type FonteDoSite = {
   ajustes(tenantId: string): Promise<AjustesDaLoja | null>;
   /** Só página no ar. */
   pagina(tenantId: string, caminho: string): Promise<Omit<PaginaLida, "grupos"> | null>;
-  pausada(tenantId: string, caminho: string): Promise<boolean>;
-  redirecionamento(tenantId: string, caminho: string): Promise<string | null>;
+  mapa(tenantId: string): Promise<MapaDoSite>;
   slugsDosGrupos(tenantId: string, campanhas: readonly string[]): Promise<Record<string, string>>;
   /** null = Jornada desligada. */
   medidor(tenantId: string): Promise<{ chave: string } | null>;
@@ -39,8 +44,7 @@ export const fonteDoSite: FonteDoSite = {
   lojaDoEndereco: async () => null,
   ajustes: async () => null,
   pagina: async () => null,
-  pausada: async () => false,
-  redirecionamento: async () => null,
+  mapa: async () => ({ paginas: {}, redirecionamentos: {} }),
   slugsDosGrupos: async () => ({}),
   medidor: async () => null,
 };

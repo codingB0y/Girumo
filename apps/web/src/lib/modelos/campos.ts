@@ -61,7 +61,8 @@ const BLOCO = z.discriminatedUnion("tipo", [
 
 /** Texto de uma linha: quebra colada vira espaço. O de várias guarda `\n`. */
 function semQuebra(v: string, linhas: number | undefined): string {
-  return linhas ? v.replace(/\r\n?/g, "\n") : v.replace(/\s*[\r\n]+\s*/g, " ");
+  // Dois passos, e não `\s*[\r\n]+\s*`: aquele é quadrático em texto cheio de espaço.
+  return linhas ? v.replace(/\r\n?/g, "\n") : v.replace(/\s+/g, (m) => (/[\r\n]/.test(m) ? " " : m));
 }
 
 function esquemaDoCampo(c: Campo): z.ZodType {
