@@ -24,6 +24,7 @@ import type { Campo, ContextoDaPagina, ItemDeLista, Modelo, ProdutoNaPagina, Val
 import { CSS, CSS_DA_GAVETA } from "./css";
 import { EXEMPLO } from "./exemplo";
 import { ICONE_DA_SACOLA, ICONES_DA_LISTA } from "./icones";
+import { SCRIPT } from "./script";
 
 const PERGUNTAS_MAX = 12;
 const PRATELEIRAS_MAX = 4;
@@ -590,7 +591,7 @@ export const modeloLoja: Modelo = {
   ],
   exemplo: EXEMPLO,
   css: CSS + CSS_DA_SACOLA + CSS_DA_GAVETA,
-  script: SCRIPT_DA_SACOLA,
+  script: `${SCRIPT_DA_SACOLA};${SCRIPT}`,
   corpo(c) {
     const conta = { n: 0 };
     const principais = c.escondidas.includes("destaque") ? [] : montar(produtosDoCampo(c, "destaque_produtos"), conta);

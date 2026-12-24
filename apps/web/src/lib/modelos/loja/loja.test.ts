@@ -228,3 +228,9 @@ test("publicar: título e texto na busca; sem WhatsApp há pendência", () => {
   });
   assert.ok(faltas.some((f) => f.campo === "botao_topo" && f.motivo === "sem_destino"));
 });
+
+test("o script é JavaScript válido e não gira os destaques com movimento reduzido", () => {
+  const script = modeloLoja.script!;
+  assert.doesNotThrow(() => new Function(script));
+  assert.match(script, /prefers-reduced-motion/);
+});
