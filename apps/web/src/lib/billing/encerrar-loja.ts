@@ -2,6 +2,8 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type Stripe from "stripe";
 
+import { desligarMeta } from "@/lib/jornada/gasto/meta-desligar";
+
 /**
  * Para de cobrar e de postar em nome de uma loja: cancela no Stripe toda
  * assinatura viva do customer dela (plano e add-on do Instagram), apaga os
@@ -16,7 +18,7 @@ import type Stripe from "stripe";
  * apaga o login, não suspende) e a loja fica inteira, como estava. Repetir é
  * seguro — assinatura já cancelada é pulada, agendamento apagado não volta.
  *
- * Não desconecta o número na Evolution nem apaga os dados da loja.
+ * Desliga a conexão de anúncios da Meta (custo). Não desconecta o número na Evolution nem apaga os dados da loja.
  *
  * `stripe` é uma fábrica (`getStripe`) para a loja que nunca assinou não exigir
  * `STRIPE_SECRET_KEY` — em dev sem a chave, `getStripe()` lança.
@@ -33,6 +35,8 @@ export async function encerrarLoja(i: {
   supabase: SupabaseClient;
   stripe: () => Stripe;
   tenantId: string;
+  /** Desliga a conexão de anúncios da Meta, que é cobrada da Girumo. Melhor esforço. */
+  desligarMeta?: (tenantId: string) => Promise<unknown>;
 }): Promise<EncerramentoDaLoja> {
   const { supabase, tenantId } = i;
 
@@ -79,6 +83,9 @@ export async function encerrarLoja(i: {
     .eq("status", "queued")
     .select("id");
   if (enviosError) return { error: `Falha ao cancelar envios na fila: ${enviosError.message}` };
+
+  // Depois do que pode falhar: se algo acima desistiu, a loja fica inteira.
+  await (i.desligarMeta ?? desligarMeta)(tenantId);
 
   return { error: null, assinaturas, agendamentos: agendamentos?.length ?? 0, envios: envios?.length ?? 0 };
 }

@@ -54,6 +54,11 @@ const supabase = createServer(async (req, res) => {
     res.end(JSON.stringify({ stripe_customer_id: null }));
     return;
   }
+  // Loja sem anúncios da Meta conectados: o encerramento só pergunta.
+  if (caminho === "meta_ads_connections") {
+    res.end("[]");
+    return;
+  }
   // schedules (DELETE), engine_commands (PATCH) e o deleteUser do Auth admin.
   res.end(JSON.stringify(caminho.startsWith("/auth/") ? {} : [{ id: "linha-1" }]));
 });
@@ -95,6 +100,7 @@ test("DELETE do dono: encerra a loja (agendamentos e fila) antes de apagar o log
     "GET organizations",
     "DELETE schedules",
     "PATCH engine_commands",
+    "GET meta_ads_connections",
     `DELETE ${APAGA_LOGIN}`,
   ]);
   // A loja encerrada é a de quem pediu, não outra.

@@ -260,6 +260,28 @@ export async function setJourneyEnabled(tenantId: string, enabled: boolean): Pro
   if (!enabled) await apagarAvisosDeFonte(tenantId);
 }
 
+/** Conexão de anúncios da Meta liberada para a loja (G2). Sem linha em `tenant_settings`: desligada. */
+export async function getMetaAdsEnabled(tenantId: string): Promise<boolean> {
+  const { data, error } = await getSupabaseAdmin()
+    .from("tenant_settings")
+    .select("meta_ads_enabled")
+    .eq("tenant_id", tenantId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return (data as { meta_ads_enabled?: boolean } | null)?.meta_ads_enabled === true;
+}
+
+/**
+ * Liberação da conexão da Meta: cada conexão custa para a Girumo. Só o servidor chama (a rota do admin): o trigger
+ * `tenant_settings_guard_meta_ads_flag` impede `authenticated` de mexer na coluna.
+ */
+export async function setMetaAdsEnabled(tenantId: string, enabled: boolean): Promise<void> {
+  const { error } = await getSupabaseAdmin()
+    .from("tenant_settings")
+    .upsert({ tenant_id: tenantId, meta_ads_enabled: enabled, updated_at: new Date().toISOString() }, { onConflict: "tenant_id" });
+  if (error) throw new Error(error.message);
+}
+
 /** Páginas prontas (modelos) liberadas para a loja (M1 da Jornada). Sem linha em `tenant_settings`: desligado. */
 export async function getSiteEnabled(tenantId: string): Promise<boolean> {
   const { data, error } = await getSupabaseAdmin()
