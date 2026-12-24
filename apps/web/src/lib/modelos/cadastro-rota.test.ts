@@ -9,6 +9,8 @@ import type { DepsDoCadastro } from "./cadastro";
 import { receberCadastro, type DepsDaRota } from "./cadastro-rota";
 import { modeloGrupoVip } from "./grupo-vip";
 import type { PaginaLida } from "./leitura";
+import { modeloPronto } from "./registro";
+import type { Modelo } from "./tipos";
 
 const A = "tenant-a";
 const B = "tenant-b";
@@ -20,7 +22,7 @@ const CHROME = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/129.0 
 const HOST = "www.girumo.com.br";
 const PAGINA_A = `https://${HOST}/s/loja-a/vip`;
 
-type Linha = { tenantId: string; linkId: string; eventId: string; cadastro: CadastroDoSite; id: string };
+type Linha = { tenantId: string; linkId: string | null; eventId: string; cadastro: CadastroDoSite; id: string; tags?: readonly string[] };
 
 const paginaDe = (campanha: string, slug: string): PaginaLida => ({
   id: `pagina-${slug}`,
@@ -51,11 +53,11 @@ function mundo(o: Opcoes = {}) {
     linkPeloSlug: async (slug) => (LINKS[slug] ? ({ id: `link-${slug}`, tenant_id: LINKS[slug], slug } as never) : null),
     campanha: async (tenantId, id) =>
       ({ id, tenant_id: tenantId, name: "Campanha", metadata: { settings: { integracoes: { meta: { pixel_id: "123456789", capi_token: "t".repeat(60), evento: "Lead", enviar_no_link: false } } } } }) as never,
-    gravar: async (tenantId, linkId, cadastro) => {
+    gravar: async (tenantId, linkId, cadastro, tags) => {
       const ja = linhas.find((l) => l.tenantId === tenantId && l.eventId === cadastro.eventId);
       if (ja) return { id: ja.id, novo: false, eventId: ja.eventId };
       const id = `00000000-0000-4000-8000-${String(linhas.length + 1).padStart(12, "0")}`;
-      linhas.push({ tenantId, linkId, eventId: cadastro.eventId, cadastro, id });
+      linhas.push({ tenantId, linkId, eventId: cadastro.eventId, cadastro, id, tags });
       return { id, novo: true, eventId: cadastro.eventId };
     },
     jornadaLigada: async () => o.ligada ?? false,
@@ -90,6 +92,7 @@ function mundo(o: Opcoes = {}) {
     ajustes: async (tenantId) => ({ endereco: tenantId === A ? "loja-a" : "loja-b", marca: {}, rastreio: { pixel: null, ga4: null } }),
     pagina: async (tenantId, caminho) => PAGINAS[`${tenantId}${caminho}`] ?? null,
     mapa: async () => ({ paginas: { "/vip": "no_ar" }, redirecionamentos: {} }),
+    modelo: modeloPronto,
     limitar: async () => false,
     nucleo,
     ...o.rota,
@@ -470,4 +473,133 @@ test("página pausada não cadastra", async () => {
   const m = mundo({ rota: { mapa: async () => ({ paginas: { "/vip": "pausada" }, redirecionamentos: {} }) } });
   assert.equal((await receberCadastro(pedido(), m.rota)).status, 404);
   assert.equal(m.linhas.length, 0);
+});
+
+/** Um modelo que grava o cadastro e segue na página (o quiz), sem depender do de verdade. */
+function quiz(campanha: string | null = null, etiquetas: NonNullable<Modelo["cadastro"]>["etiquetas"] = (_c, r) => r.split(",")) {
+  const modelo: Modelo = {
+    ...modeloGrupoVip,
+    id: "quiz",
+    partes: [{ id: "p", nome: "P", campos: [{ id: "campanha", nome: "Campanha", tipo: "campanha", opcional: true }] }],
+    cadastro: { etiquetas },
+  };
+  const lida: PaginaLida = {
+    ...PAGINAS[`${A}/vip`],
+    id: "pagina-quiz",
+    modelo: "quiz",
+    publicada: { conteudo: campanha ? { campanha } : {}, escondidas: [], versaoDoModelo: 1 },
+    grupos: campanha === CAMPANHA_A ? { [CAMPANHA_A]: "grupo-a" } : {},
+  };
+  return { modelo: () => ({ modelo }), pagina: async () => lida } satisfies Partial<DepsDaRota>;
+}
+const comPixelDaLoja = (pixel: string | null) => ({
+  ajustes: async () => ({ endereco: "loja-a", marca: {}, rastreio: { pixel, ga4: null } }),
+});
+const VAZIO = { redirect: null, pixel: null, evento: "", event_id: "" };
+
+test("quiz sem campanha: grava sem link, leva o pixel da loja e nunca um link de grupo, sem CAPI", async () => {
+  const m = mundo({ rota: { ...quiz(), ...comPixelDaLoja("555555555") } });
+  const res = await receberCadastro(pedido(), m.rota);
+  await m.rodarDepois();
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { redirect: null, pixel: "555555555", evento: "Lead", event_id: "evento-do-teste-1" });
+  assert.equal(m.linhas[0].linkId, null);
+  assert.equal(m.capi.length, 0);
+});
+
+test("quiz sem campanha: pixel torto, robô e 'só medir' não recebem pixel", async () => {
+  for (const [pixel, headers] of [
+    ['1");x', {}],
+    ["555555555", { "user-agent": "Googlebot/2.1" }],
+    ["555555555", { cookie: `_gjc_${marca}=2.1` }],
+  ] as [string, Record<string, string>][]) {
+    const m = mundo({ rota: { ...quiz(), ...comPixelDaLoja(pixel) } });
+    assert.equal((await (await receberCadastro(pedido({ headers }), m.rota)).json()).pixel, null, pixel);
+  }
+});
+
+test("quiz sem campanha: um Lead por número e página em 24 h", async () => {
+  const usadas: string[] = [];
+  const m = mundo({
+    rota: { ...quiz(), ...comPixelDaLoja("555555555") },
+    nucleo: { limitar: async (id) => (usadas.push(id), usadas.length > 1) },
+  });
+  const um = await (await receberCadastro(pedido(), m.rota)).json();
+  const dois = await (await receberCadastro(pedido({ corpo: { event_id: "evento-do-teste-2" } }), m.rota)).json();
+  assert.deepEqual([um.pixel, dois.pixel], ["555555555", null]);
+  assert.match(usadas[0], new RegExp(`^cadastro-lead:${A}:pagina-quiz:[0-9a-f]{32}$`));
+});
+
+test("quiz com campanha: pixel e CAPI dela, linha no link dela, redirect null", async () => {
+  const m = mundo({ rota: { ...quiz(CAMPANHA_A), ...comPixelDaLoja("555555555") } });
+  const res = await receberCadastro(pedido(), m.rota);
+  await m.rodarDepois();
+  assert.deepEqual(await res.json(), { redirect: null, pixel: "123456789", evento: "Lead", event_id: "evento-do-teste-1" });
+  assert.equal(m.linhas[0].linkId, "link-grupo-a");
+  assert.equal(m.capi.length, 1);
+});
+
+test("quiz com campanha sem pixel: vale o da loja", async () => {
+  const m = mundo({ rota: { ...quiz(CAMPANHA_A), ...comPixelDaLoja("555555555") }, nucleo: { campanha: async () => ({ name: "Sem pixel", metadata: {} }) as never } });
+  const res = await receberCadastro(pedido(), m.rota);
+  assert.equal((await res.json()).pixel, "555555555");
+});
+
+test("quiz com campanha que sumiu ou não é da loja: segue sem ela, nunca 409", async () => {
+  const casos: Opcoes[] = [
+    { rota: quiz(CAMPANHA_B) },
+    { rota: quiz(CAMPANHA_A), nucleo: { linkPeloSlug: async () => null } },
+    { rota: quiz(CAMPANHA_A), nucleo: { linkPeloSlug: async () => ({ id: "l", tenant_id: B }) as never } },
+    { rota: quiz(CAMPANHA_A), nucleo: { campanha: async () => null as never } },
+  ];
+  for (const o of casos) {
+    const m = mundo({ ...o, rota: { ...o.rota, ...comPixelDaLoja("555555555") } });
+    const res = await receberCadastro(pedido(), m.rota);
+    await m.rodarDepois();
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), { redirect: null, pixel: "555555555", evento: "Lead", event_id: "evento-do-teste-1" });
+    assert.equal(m.linhas[0].linkId, null);
+    assert.equal(m.capi.length, 0);
+  }
+});
+
+test("quiz: teto do telefone e honeypot respondem sem link de grupo", async () => {
+  const m = mundo({ rota: { ...quiz(CAMPANHA_A), limitar: async (id) => id.startsWith("cadastro-tel:") } });
+  assert.deepEqual(await (await receberCadastro(pedido(), m.rota)).json(), VAZIO);
+  const semJs = await (await receberCadastro(pedido({ formulario: true, corpo: { page_url: "" }, headers: { referer: PAGINA_A } }), m.rota)).text();
+  assert.equal(semJs.includes("/r/"), false, semJs);
+  assert.deepEqual(await (await receberCadastro(pedido({ corpo: { site: "x" } }), m.rota)).json(), VAZIO);
+  assert.equal(m.linhas.length, 0);
+});
+
+test("quiz sem JavaScript: página de recebido, sem botão de grupo", async () => {
+  const m = mundo({ rota: quiz(CAMPANHA_A) });
+  const res = await receberCadastro(pedido({ formulario: true, corpo: { page_url: "" }, headers: { referer: PAGINA_A } }), m.rota);
+  const html = await res.text();
+  assert.equal(res.status, 200);
+  assert.ok(html.includes("Recebido"), html);
+  assert.equal(html.includes("<a "), false, html);
+  assert.equal(m.linhas.length, 1);
+});
+
+test("quiz: as respostas viram etiquetas do modelo, com conteúdo publicado e marca, aparadas em 12 de 40", async () => {
+  const vistos: unknown[][] = [];
+  const longa = "é".repeat(39) + "😀x";
+  const m = mundo({
+    rota: quiz(CAMPANHA_A, (...a) => {
+      vistos.push(a);
+      return ["", "  ", "a\u001fb\u0000", longa, ...Array.from({ length: 20 }, (_, i) => `t${i}`)];
+    }),
+  });
+  await receberCadastro(pedido({ corpo: { respostas: "1,2" } }), m.rota);
+  assert.deepEqual(vistos[0].slice(0, 2), [{ campanha: CAMPANHA_A }, "1,2"]);
+  assert.equal(typeof (vistos[0][2] as { nome: string }).nome, "string");
+  assert.deepEqual(m.linhas[0].tags, ["ab", "é".repeat(39) + "😀", ...Array.from({ length: 10 }, (_, i) => `t${i}`)]);
+});
+
+test("grupo VIP ignora as respostas", async () => {
+  const m = mundo();
+  const res = await receberCadastro(pedido({ corpo: { respostas: "1,2" } }), m.rota);
+  assert.match((await res.json()).redirect, /^\/r\/grupo-a\?cid=/);
+  assert.deepEqual(m.linhas[0].tags, []);
 });

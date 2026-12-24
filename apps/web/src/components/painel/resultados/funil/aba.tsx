@@ -19,6 +19,7 @@ import { Cortes } from "./cortes";
 import { GruposDesconectados } from "./grupos-desconectados";
 import { Numeros } from "./numeros";
 import { Origens } from "./origens";
+import { QuizPerguntas } from "./quiz-perguntas";
 import { ResumoDaSemanaNoFunil } from "./resumo-da-semana";
 import { VendasPorDia } from "./vendas-por-dia";
 
@@ -115,6 +116,11 @@ function Relatorio(p: PropsDaAbaFunil) {
           <Origens relatorio={relatorio} credito={p.filtros.credito} aoEscolherCredito={(credito) => p.aoMudar({ credito })} />
         </Cone>
       </div>
+      {p.filtros.funil === "quiz" && (
+        <div className="max-sm:order-5">
+          <QuizPerguntas />
+        </div>
+      )}
       <div className="max-sm:order-6">
         <ResumoDaSemanaNoFunil />
       </div>
