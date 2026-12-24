@@ -605,7 +605,9 @@ branch `feat/google-ads-conectar-tela`.
   pedidas e as outras das mesmas pessoas. Quem mudar `declared*` ou o visitante direto na tabela (V3) zera
   `credited_at` e troca `updated_at`, e chama `creditarVendas`;
 - crédito gravado de visita que já venceu não se perde ao recalcular. Venda esquecida (`forgotten_at`) não se recalcula
-  nem volta a ter pessoa, mesmo que a fonte mande de novo. V2a: não criar pessoa para pedido que já está esquecido;
+  nem volta a ter pessoa, mesmo que a fonte mande de novo. V2a: não criar pessoa para pedido que já está esquecido.
+  Limite: o esquecimento não guarda o telefone, então o mesmo pedido que só chega depois pela outra fonte, sem número,
+  entra como venda nova, com o telefone que a fonte tem. O mesmo vale para venda de `orders` ainda sem linha;
 - venda sem `order_id`, `bling_order_id` e `yampi_order_id` não conta em lugar nenhum (T1 filtra);
 - **Página parada (T4):** a faxina apaga a página `auto`, não ignorada, com formulário `nenhum` ou `achado`, sem visita há
   mais de `p_dias_evento`. A tela que corrige o funil de uma página precisa gravar `source = 'manual'`, senão a correção

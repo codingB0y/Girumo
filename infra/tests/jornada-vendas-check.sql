@@ -565,6 +565,70 @@ begin
   perform pg_temp.zera(ta);
 end $$;
 
+-- 5b) O que a revisão de segurança achou no esquecer e nos tetos.
+do $$
+declare
+  ta constant uuid := '20a70000-0000-4000-8000-00000000000a';
+  a uuid; b uuid; c uuid; p uuid; q uuid; g uuid; v uuid;
+  s public.journey_sales;
+  v_msg text;
+  v_x text;
+begin
+  -- A venda é da Bia, mas guardava o navegador, a visita e o telefone da Ana. Esquecer a Ana solta os três.
+  insert into public.journey_people (tenant_id) values (ta) returning id into p;
+  insert into public.journey_people (tenant_id) values (ta) returning id into q;
+  insert into public.journey_keys (tenant_id, kind, value, person_id, source) values (ta, 'telefone', '1100000001', p, 'bling');
+  insert into public.journey_visitors (tenant_id, visitor_key, person_id) values (ta, rpad('aaaaa', 26, '0'), p) returning id into g;
+  insert into public.journey_visits (tenant_id, visitor_id, visit_key, person_id, surface, origin) values (ta, g, rpad('v3', 26, '0'), p, 'site', 'etiqueta') returning id into v;
+  a := pg_temp.venda(ta, '{"bling_order_id": 1}', jsonb_build_object('person_id', q, 'visitor_id', g, 'visitor_via', 'codigo'));
+  b := pg_temp.venda(ta, '{"bling_order_id": 2}', jsonb_build_object('person_id', q, 'phone_key', '1100000002', 'value', 7));
+  insert into public.journey_sale_credits (tenant_id, sale_id, model, via, certainty, visit_id, kind)
+  values (ta, a, 'ultimo', 'visita', 'confirmada', v, 'pago'), (ta, b, 'ultimo', 'declarada', 'declarada', null, 'indefinido');
+  update public.journey_sales set credited_at = now() where tenant_id = ta;
+  perform public.journey_forget(ta, p);
+  s := pg_temp.linha(a);
+  perform pg_temp.espera(s.person_id = q and s.forgotten_at is null and num_nonnulls(s.visitor_id, s.visitor_via, s.phone_key, s.credited_at) = 0
+    and not exists (select 1 from public.journey_sale_credits where sale_id = a), 'forget: a venda da outra pessoa ainda leva à esquecida');
+  s := pg_temp.linha(b);
+  perform pg_temp.espera(s.phone_key = '1100000002' and s.credited_at is not null
+    and exists (select 1 from public.journey_sale_credits where sale_id = b), 'forget: mexeu numa venda que não tinha nada dela');
+  -- Quem gravava com a pessoa lida antes de ela ser esquecida não leva o telefone nem o navegador dela.
+  c := pg_temp.venda(ta, '{"bling_order_id": 3}', jsonb_build_object('person_id', p, 'visitor_id', g, 'visitor_via', 'codigo'));
+  s := pg_temp.linha(c);
+  perform pg_temp.espera(num_nonnulls(s.person_id, s.phone_key, s.visitor_id, s.visitor_via) = 0, 'gravação atrasada religou a pessoa esquecida');
+
+  -- Par esquecido, e o número diz que a Yampi é de outro pedido do Bling: o esquecimento vai com ela.
+  delete from public.journey_sales where tenant_id = ta;
+  a := pg_temp.venda(ta, '{"bling_order_id": 30}');
+  perform pg_temp.venda(ta, '{"yampi_order_id": "y3", "yampi_number": "503"}');
+  update public.journey_sales set forgotten_at = now(), phone_key = null where id = a;
+  b := pg_temp.venda(ta, '{"bling_order_id": 31, "store_number": "503"}', jsonb_build_object('person_id', q));
+  perform pg_temp.venda(ta, '{"yampi_order_id": "y3", "yampi_number": "503"}', jsonb_build_object('person_id', q, 'yampi_at', '2026-12-11T15:00:00Z'));
+  s := pg_temp.linha(b);
+  perform pg_temp.espera(s.yampi_order_id = 'y3' and s.forgotten_at is not null and num_nonnulls(s.person_id, s.phone_key) = 0, 'a Yampi esquecida voltou a ter telefone');
+  perform pg_temp.zera(ta);
+
+  -- Tetos: número sem fim no item, corpo gigante, cursor e estado gigantes.
+  foreach v_x in array array[jsonb_build_object('items', jsonb_build_array(jsonb_build_object('preco', repeat('9', 1000))))::text,
+                             jsonb_build_object('items', (select jsonb_agg(md5(n::text)) from generate_series(1, 20000) n))::text] loop
+    begin
+      perform pg_temp.venda(ta, '{"bling_order_id": 1}', v_x::jsonb);
+      v_msg := 'aceito';
+    exception when others then v_msg := sqlerrm;
+    end;
+    perform pg_temp.espera(v_msg = 'venda_invalida', 'corpo grande demais → ' || left(v_msg, 80));
+  end loop;
+  foreach v_x in array array['cursor', 'state'] loop
+    begin
+      insert into public.journey_sources (tenant_id, source, cursor, state)
+      values (ta, 'teste', case when v_x = 'cursor' then repeat('x', 501) end, case when v_x = 'state' then jsonb_build_object('x', repeat('x', 20001)) else '{}' end);
+      v_msg := 'aceito';
+    exception when check_violation then v_msg := 'recusado';
+    end;
+    perform pg_temp.espera(v_msg = 'recusado', 'journey_sources sem teto em ' || v_x);
+  end loop;
+end $$;
+
 -- 6) As funções: assinatura, search_path vazio, EXECUTE só do service_role.
 do $$
 declare

@@ -126,10 +126,12 @@ create table if not exists public.journey_sources (
   constraint journey_sources_pkey primary key (tenant_id, source),
   constraint journey_sources_fonte_formato check (source ~ '^[a-z][a-z0-9_]{0,39}$'),
   constraint journey_sources_erro_tamanho check (char_length(last_error) <= 500),
-  constraint journey_sources_estado_objeto check (jsonb_typeof(state) = 'object')
+  constraint journey_sources_cursor_tamanho check (char_length(cursor) <= 500),
+  constraint journey_sources_estado_objeto check (jsonb_typeof(state) = 'object'),
+  constraint journey_sources_estado_tamanho check (octet_length(state::text) <= 20000)
 );
 comment on table public.journey_sources is
-  'Jornada: cursor e saúde de cada tarefa (bling, vendas, yampi…) por loja. last_error sem dado pessoal: a loja lê.';
+  'Jornada: cursor e saúde de cada tarefa (bling, vendas, yampi…) por loja. Sem dado pessoal em coluna nenhuma: a loja lê.';
 
 -- 4) RLS e privilégios, como no J1.
 do $$
@@ -203,6 +205,9 @@ declare
   v_raiz   uuid;
   v_prox   uuid;
 begin
+  if octet_length(p_venda::text) > 200000 then
+    raise exception 'venda_invalida';
+  end if;
   n := jsonb_populate_record(null::public.journey_sales, p_venda);
   n.yampi_order_id := nullif(btrim(n.yampi_order_id), '');
   n.yampi_number := nullif(btrim(n.yampi_number), '');
@@ -221,8 +226,8 @@ begin
   -- Só estes quatro campos de cada item: o pedido inteiro da fonte traz dado da pessoa.
   n.items := case when jsonb_typeof(n.items) = 'array' then coalesce((
     select jsonb_agg(jsonb_build_object('nome', left(i.x ->> 'nome', 200), 'sku', left(i.x ->> 'sku', 80),
-                                        'quantidade', (i.x ->> 'quantidade')::numeric,
-                                        'preco', (i.x ->> 'preco')::numeric) order by i.n)
+                                        'quantidade', (i.x ->> 'quantidade')::numeric(12,3),
+                                        'preco', (i.x ->> 'preco')::numeric(12,2)) order by i.n)
       from jsonb_array_elements(n.items) with ordinality as i(x, n) where i.n <= 200), '[]'::jsonb) end;
 
   -- Travas, na ordem do topo do arquivo. O que não é desta loja, ou já não existe, vira nulo.
@@ -251,6 +256,11 @@ begin
       null;
     end;
   end loop;
+  -- Esquecida entre a leitura de quem chama e esta gravação: o telefone e o navegador lidos eram dela.
+  if n.person_id is not null and v_raiz is null then
+    n.phone_key := null;
+    n.visitor_id := null;
+  end if;
   n.person_id := v_raiz;
   -- O telefone da própria loja não diz quem comprou: não casa pedido nem fica na linha.
   if exists (select 1 from public.journey_sites s where s.tenant_id = p_tenant and n.phone_key = any (s.own_keys)) then
@@ -274,7 +284,7 @@ begin
                                                    or e.yampi_order_id = n.yampi_order_id)) eu
           join public.journey_sales s on s.tenant_id = p_tenant
            and (s.id = eu.id or s.phone_key = eu.phone_key or s.yampi_number = eu.store_number or s.store_number = eu.yampi_number)
-         where s.visitor_id <> all (v_travados));
+         where s.visitor_id is not null and s.visitor_id <> all (v_travados));
       if v_todos <> v_travados then
         raise exception 'mudou' using errcode = 'JV002';
       end if;
@@ -433,9 +443,18 @@ begin
         -- Só com a Yampi que saiu de v_a: os dados de v_a são o que se sabe dela, até o próximo aviso.
         update public.journey_sales s
            set status = s.yampi_status, value = v_a.value, sold_at = v_a.sold_at, paid_at = v_a.paid_at,
-               phone_key = v_a.phone_key, person_id = v_a.person_id, forgotten_at = v_a.forgotten_at
+               phone_key = v_a.phone_key, person_id = v_a.person_id
          where s.id = v_y.id;
       end if;
+      -- O esquecimento também vai com a Yampi: senão o próximo aviso dela traria o telefone de volta na outra linha.
+      update public.journey_sales s set forgotten_at = v_y.forgotten_at
+       where s.id = v_a.id and v_vai and s.forgotten_at is null and v_y.forgotten_at is not null;
+      update public.journey_sales s
+         set forgotten_at = case when num_nonnulls(v_y.bling_order_id, v_y.order_id) = 0 then v_a.forgotten_at
+                                 else coalesce(s.forgotten_at, case when v_volta then v_a.forgotten_at end) end
+       where s.id = v_y.id;
+      update public.journey_sales s set person_id = null, phone_key = null, visitor_id = null, visitor_via = null
+       where s.id = v_y.id and s.forgotten_at is not null;
     end if;
     select s.* into v_r from public.journey_sales s where s.id = v_a.id;
   end loop;
@@ -675,6 +694,7 @@ declare
   v_prox   uuid;
   v_todas  uuid[];
   v_dela   uuid[];
+  v_vistas uuid[];
   v_alheio record;
   v_novo   uuid;
 begin
@@ -719,6 +739,7 @@ begin
    where g.tenant_id = p_tenant and g.person_id = any (v_todas);
   perform 1 from public.journey_visits v
     where v.tenant_id = p_tenant and v.person_id = any (v_todas) order by v.id for update;
+  v_vistas := array(select v.id from public.journey_visits v where v.tenant_id = p_tenant and v.person_id = any (v_todas));
   -- Visita dela num navegador que hoje é de outra pessoa (as duas no mesmo celular): sai de lá para um visitante sem
   -- dona. Ficando, a próxima prova da outra pessoa levaria a visita junto, porque ela agora está sem pessoa.
   for v_alheio in
@@ -758,6 +779,25 @@ begin
     returning s.id)
   update public.journey_sale_credits c set visit_id = null
     from dela where c.tenant_id = p_tenant and c.sale_id = dela.id and c.visit_id is not null;
+  -- Venda de outra pessoa que guardava o navegador, o telefone ou uma visita dela (casal, código colado no pedido
+  -- errado): solta, e o crédito é refeito sem isso.
+  with alheias as (
+    update public.journey_sales s
+       set visitor_via = case when s.visitor_id = any (v_dela) then null else s.visitor_via end,
+           visitor_id = case when s.visitor_id = any (v_dela) then null else s.visitor_id end,
+           phone_key = case when s.phone_key in (select k.value from public.journey_keys k
+                                                  where k.tenant_id = p_tenant and k.person_id = any (v_todas)
+                                                    and k.kind = 'telefone' and not k.shared) then null else s.phone_key end,
+           credited_at = null, updated_at = clock_timestamp()
+     where s.tenant_id = p_tenant and s.forgotten_at is null
+       and (s.visitor_id = any (v_dela)
+            or s.phone_key in (select k.value from public.journey_keys k
+                                where k.tenant_id = p_tenant and k.person_id = any (v_todas)
+                                  and k.kind = 'telefone' and not k.shared)
+            or exists (select 1 from public.journey_sale_credits c
+                        where c.tenant_id = p_tenant and c.sale_id = s.id and c.visit_id = any (v_vistas)))
+    returning s.id)
+  delete from public.journey_sale_credits c using alheias where c.tenant_id = p_tenant and c.sale_id = alheias.id;
   delete from public.journey_keys k where k.tenant_id = p_tenant and k.person_id = any (v_todas);
   delete from public.journey_people p where p.tenant_id = p_tenant and p.id = any (v_todas);
   return true;
