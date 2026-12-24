@@ -41,7 +41,7 @@ export function hostnameFromHostHeader(host: string | null): string {
   return (host ?? "").split(":", 1)[0].trim().toLowerCase();
 }
 
-export type CustomHostRoute = "surface" | "public-api" | "root-link" | "bio-root" | "rastreio" | "not-found";
+export type CustomHostRoute = "surface" | "public-api" | "root-link" | "bio-root" | "rastreio" | "site" | "not-found";
 
 /**
  * Slug interno que a raiz do domínio do lojista vira (`/bio/_dominio`, spec
@@ -55,6 +55,12 @@ export const BIO_DOMINIO = "_dominio";
  */
 export const RASTREIO_DOMINIO = "_dominio";
 
+/**
+ * Pedaço interno que `/s/…` do domínio do lojista ganha (`/s/_dominio/…`, Jornada M2). Fora do formato do endereço da
+ * loja: nenhuma tem esse.
+ */
+export const SITE_DOMINIO = "_dominio";
+
 /** O 404 seco do domínio do lojista: middleware e raiz sem página. */
 export const LINK_NAO_ENCONTRADO = "Link não encontrado.";
 
@@ -67,9 +73,11 @@ const ROOT_RESERVED = new Set(["/r", "/c", "/p", "/api", "/rastreio"]);
 /**
  * O que um domínio de lojista serve: os links (/r, /c), as páginas (/p) e as
  * APIs públicas que essas páginas chamam (/api/p — lead, track e mídia), e o
- * rastreio do pedido em /rastreio.
+ * rastreio do pedido em /rastreio, e as páginas-modelo em /s/<caminho>.
  * Painel, login e API logada não existem nesse endereço; a raiz é o link da
  * bio da loja.
+ *
+ * `/s` sozinho continua `root-link`: `/api/links` aceita slug de uma letra, e a campanha "s" já abre ali.
  *
  * `root-link`: `/<slug>` é o mesmo que `/r/<slug>`. Só aqui — no host do Girumo
  * a raiz é do app (/login, /painel…) e um slug `login` brigaria com a rota.
@@ -79,6 +87,7 @@ export function customHostRoute(pathname: string): CustomHostRoute {
   if (/^\/[rcp]\//.test(pathname)) return "surface";
   if (pathname.startsWith("/api/p/")) return "public-api";
   if (/^\/rastreio(?:\/[^/]+(?:\/parar)?)?$/.test(pathname)) return "rastreio";
+  if (/^\/s\/./.test(pathname)) return "site";
   if (ROOT_LINK_RE.test(pathname) && !ROOT_RESERVED.has(pathname)) return "root-link";
   return "not-found";
 }

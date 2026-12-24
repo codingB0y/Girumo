@@ -4,10 +4,11 @@ import { randomInt } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
+import { ehBancoDeTeste } from "./banco-de-teste";
 import { BASE_URL } from "./caminhos";
 
 /**
- * Chat do site, carregador (PR 6), sem sessão, contra o banco de dev.
+ * Chat do site, carregador (PR 6), sem sessão, contra o banco de teste (dev ou local).
  *
  * Dois sites falsos servidos pelo próprio Playwright (`page.route`, nada sai para a internet):
  * `https://loja-exemplo.com.br` está nos sites autorizados do chat; `https://outro-site.com.br` não está.
@@ -22,8 +23,8 @@ import { BASE_URL } from "./caminhos";
 const URL_SUPABASE = process.env.E2E_SUPABASE_URL ?? process.env.SUPABASE_URL ?? "";
 const CHAVE_SERVICE_ROLE = process.env.E2E_SUPABASE_SERVICE_ROLE_KEY ?? process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
 const TEM_BANCO = Boolean(URL_SUPABASE && CHAVE_SERVICE_ROLE);
-/** Allowlist, não denylist: só o banco de dev. */
-const NO_BANCO_DE_DEV = URL_SUPABASE.includes("wfjuwogxaupyadwhvoxy");
+/** Allowlist, não denylist: ver banco-de-teste.ts. */
+const NO_BANCO_DE_TESTE = ehBancoDeTeste(URL_SUPABASE);
 
 const LOJA_SLUG = "e2e-chat-fixa";
 const NOME = "Loja Exemplo E2E";
@@ -85,7 +86,7 @@ async function servirSite(page: Page, origem: string): Promise<void> {
 test.use({ storageState: { cookies: [], origins: [] }, permissions: ["local-network-access"] });
 
 test.describe("chat do site: carregador", () => {
-  test.skip(!TEM_BANCO || !NO_BANCO_DE_DEV, "Precisa da service role do banco de DEV.");
+  test.skip(!TEM_BANCO || !NO_BANCO_DE_TESTE, "Precisa da service role do banco de teste (dev ou local).");
 
   let banco: SupabaseClient;
   let lojaId = "";

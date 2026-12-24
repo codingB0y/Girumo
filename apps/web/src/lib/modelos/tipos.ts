@@ -1,0 +1,144 @@
+/**
+ * O que é um modelo de página (contrato: docs/superpowers/plans/2026-12-23-jornada-entrega-2-modelos.md).
+ *
+ * Só tipos e a lista dos ids. Puro: o painel, a rota pública e o comparador de foto importam daqui.
+ */
+import type { FunilPronto } from "@/lib/jornada/tipos";
+
+export const MODELOS = [
+  "grupo-vip", "atendimento", "loja", "produto", "oferta", "catalogo", "quiz", "inicio", "blog", "artigo",
+] as const;
+export type IdDoModelo = (typeof MODELOS)[number];
+
+type Base = { id: string; nome: string; ajuda?: string; opcional?: true };
+export type Campo =
+  /** `promessa`: pede "é verdade na minha loja" antes de publicar. Sem `linhas`, o texto é de uma linha só. */
+  | (Base & { tipo: "texto"; max: number; linhas?: number; promessa?: true })
+  /** `proporcao` e `minimo` (px) são conferidos no envio da foto. */
+  | (Base & { tipo: "foto"; proporcao: readonly [number, number]; minimo: readonly [number, number] })
+  /** Link do YouTube, do Vimeo ou de um .mp4/.webm já hospedado. */
+  | (Base & { tipo: "video" })
+  | (Base & { tipo: "link" })
+  | (Base & { tipo: "liga" })
+  | (Base & { tipo: "escolha"; opcoes: readonly { valor: string; nome: string }[] })
+  | (Base & { tipo: "produtos"; min: number; max: number })
+  /** Um chat do site da própria loja. */
+  | (Base & { tipo: "chat" })
+  /** A campanha cujo link leva ao grupo. */
+  | (Base & { tipo: "campanha" })
+  /** Lista de blocos, nunca HTML. `max` = quantos blocos. */
+  | (Base & { tipo: "rico"; max: number })
+  | (Base & { tipo: "lista"; min: number; max: number; item: readonly Campo[] });
+
+export type Parte = { id: string; nome: string; podeEsconder?: true; campos: readonly Campo[] };
+
+export type Foco = { x: number; y: number }; // 0..1, como no link da bio
+export type ValorDeFoto =
+  | { midia: string; foco?: Foco | null; alt: string }
+  /** Foto de exemplo: um arquivo de `public/modelos/<modelo>/`. Só aparece na prévia. */
+  | { exemplo: string; foco?: Foco | null; alt?: string };
+export type ValorDeLink =
+  | { tipo: "pagina"; caminho: string }
+  /** `slug` nunca é gravado: quem põe é `montarContexto`, com o link que a campanha tem agora. */
+  | { tipo: "grupo"; campanha: string; slug?: string }
+  /** Abre o WhatsApp de `Marca`. */
+  | { tipo: "whatsapp"; mensagem?: string }
+  | { tipo: "produto"; slug: string }
+  | { tipo: "url"; url: string };
+/** O conjunto mínimo; o blog (M17) acrescenta os dele. */
+export type BlocoRico =
+  | { tipo: "paragrafo" | "subtitulo" | "citacao"; texto: string }
+  | { tipo: "lista"; itens: string[] };
+export type ItemDeLista = Record<string, ValorDeCampo>;
+export type ValorDeCampo =
+  | string | boolean | null | ValorDeFoto | ValorDeLink | string[] | BlocoRico[] | ItemDeLista[];
+/** Plano, por id de campo: `{ titulo: "…", beneficios: [{ texto: "…" }], foto_capa: { midia, foco, alt } }`. */
+export type Conteudo = Record<string, ValorDeCampo>;
+
+export type Modelo = {
+  id: IdDoModelo;
+  versao: number;
+  nome: string;
+  descricao: string;
+  funil: FunilPronto;
+  /** Uma linha de `site_pages` atende `<caminho>/<slug>` de cada um. */
+  filhos?: "produto" | "categoria";
+  partes: readonly Parte[];
+  exemplo: Conteudo;
+  /** Igual ao original; nenhum style= no HTML. As cores da marca: ver `variaveisDaMarca`. */
+  css: string;
+  /** HTML por concatenação, tudo por `escapeHtml` (ou pelas funções de `partes.ts`). */
+  corpo(c: ContextoDaPagina): string;
+  /** Um arquivo pequeno por modelo, com nonce. */
+  script: string | null;
+  /** JSON-LD. */
+  dadosDaBusca?(c: ContextoDaPagina): object[];
+};
+
+export type NomeDaCor = "principal" | "destaque" | "fundo" | "texto";
+export type Marca = {
+  nome: string;
+  /** Id de mídia da loja. */
+  logo: string | null;
+  /** `#RRGGBB`, ou "" enquanto a loja não escolheu (vale a cor do modelo). */
+  cores: Record<NomeDaCor, string>;
+  cnpj: string | null;
+  endereco: string | null;
+  /** Só dígitos, com o 55. */
+  whatsapp: string | null;
+  /** Sem a arroba. */
+  instagram: string | null;
+  politicas: { nome: string; url: string }[];
+};
+
+/** O que a loja escreve por produto (`store_products.showcase`). O preço nunca está aqui. */
+export type Vitrine = {
+  resumo: string | null; selo: string | null; ordem: number | null; visivel: boolean;
+  noKit: string[]; idades: string | null; video: string | null;
+};
+/** O que o navegador pode ver de um produto. **Não existe custo aqui**, e é de propósito. */
+export type ProdutoNaPagina = {
+  sku: string; produto: string; nome: string; slug: string; preco: number; precoPromocional: number | null;
+  temEstoque: boolean; fotos: { url: string; alt: string }[]; categoria: string | null; vitrine: Vitrine;
+};
+
+export type ModoDaPagina = "publica" | "previa";
+/** Montado por `montarContexto` (contexto.ts), nunca à mão. */
+export type ContextoDaPagina = {
+  modo: ModoDaPagina;
+  conteudo: Conteudo;
+  marca: Marca;
+  escondidas: readonly string[];
+  produtos: readonly ProdutoNaPagina[];
+  /** O slug do produto ou da categoria. */
+  filho: string | null;
+  /** O prefixo certo em cada endereço: Girumo, domínio de links e domínio principal. */
+  endereco(caminho: string): string;
+  /**
+   * `campo` é o id, ou `lista.0.campo` dentro de uma lista. `foco` é uma CLASSE CSS ("" sem foco): a regra dela sai
+   * de `renderPagina`, porque a CSP não deixa passar `style=`.
+   */
+  foto(campo: string): { src: string; alt: string; foco: string } | null;
+};
+
+export type Busca = { titulo: string; descricao: string; imagem: string | null; indexar: boolean; canonica: string | null };
+export type DadosDaPagina = {
+  modelo: Modelo;
+  contexto: ContextoDaPagina;
+  busca: Busca;
+  /** A linha do `t.js`; null com a Jornada desligada. */
+  medidor: { chave: string } | null;
+  rastreio: { pixel: string | null; ga4: string | null };
+};
+
+export type MotivoDaPendencia = "falta" | "poucos" | "invalido" | "exemplo" | "sem_descricao" | "promessa";
+export type Pendencia = {
+  parte: string;
+  /** Onde a tela põe o foco: `titulo` ou `fotos.0.foto`. */
+  campo: string;
+  /** O nome do campo na tela. */
+  nome: string;
+  motivo: MotivoDaPendencia;
+  /** Só em `promessa`: o que entra em `confirmadas` (`site_pages.confirmed`). */
+  confirmar?: string;
+};
