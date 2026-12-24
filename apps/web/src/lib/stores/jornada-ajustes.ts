@@ -9,7 +9,9 @@ import {
   type TelefoneDaLoja,
 } from "@/lib/jornada/ajustes";
 import { TEXTO_PADRAO } from "@/lib/jornada/aviso";
+import type { Conversoes } from "@/lib/jornada/conversoes/config";
 import { chaveDoTelefone } from "@/lib/pages/phone";
+import { conversoesDaLoja } from "@/lib/stores/jornada-conversoes";
 import { lerSite, type SiteDaJornada } from "@/lib/stores/jornada-sites";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
@@ -78,8 +80,9 @@ async function respostasDoAviso(tenantId: string): Promise<RespostasDoAviso> {
 }
 
 export async function lerAjustes(tenantId: string, podeMudar: boolean): Promise<AjustesDaJornada> {
-  const [site, chats, numeros] = await Promise.all([
+  const [site, conversoes, chats, numeros] = await Promise.all([
     lerSite(tenantId),
+    conversoesDaLoja(tenantId),
     chatsDaLoja(tenantId),
     linhas<{ phone: string | null }>("instances", banco().from("instances").select("phone").eq("tenant_id", tenantId)),
   ]);
@@ -87,7 +90,7 @@ export async function lerAjustes(tenantId: string, podeMudar: boolean): Promise<
     temChatNoSite(tenantId, chats),
     site.aviso?.modo === "aviso" ? respostasDoAviso(tenantId) : null,
   ]);
-  return montar(site, podeMudar, temChat, respostas, [
+  return montar(site, conversoes, podeMudar, temChat, respostas, [
     ...numeros.map((n) => [n.phone, "numero_da_loja"] as const),
     ...chats.map((c) => [c.settings?.destino?.tipo === "whatsapp" ? c.settings.destino.numero : null, "chat"] as const),
   ]);
@@ -95,6 +98,7 @@ export async function lerAjustes(tenantId: string, podeMudar: boolean): Promise<
 
 function montar(
   site: SiteDaJornada,
+  conversoes: Conversoes | null,
   podeMudar: boolean,
   temChat: boolean,
   respostas: RespostasDoAviso | null,
@@ -127,6 +131,7 @@ function montar(
       listaDeclaradaEm: site.aviso?.declarado_em ?? null,
       respostas,
     },
+    conversoes,
     podeMudar,
   };
 }

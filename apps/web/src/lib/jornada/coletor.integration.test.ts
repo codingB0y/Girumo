@@ -71,6 +71,7 @@ async function mandar(rota: typeof receberPacote, corpo: unknown): Promise<void>
     origemParaCadastro: visitas.origemParaCadastro,
     gravarCadastroDoFormulario: visitas.gravarCadastroDoFormulario,
     juntarCadastroRepetido: visitas.juntarCadastroRepetido,
+    conversaoNaHora: async () => {},
     depois: (t) => void tarefas.push(t()),
   };
   const r = await rota(

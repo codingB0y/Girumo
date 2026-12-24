@@ -59,8 +59,8 @@ export type CapiEvent = {
   event_name: string;
   event_time: number;
   event_id: string;
-  /** "website" = clique do /r/; "chat" = venda fechada pela vendedora no WhatsApp. */
-  action_source: "website" | "chat";
+  /** "website" = clique do /r/; "chat" = venda fechada pela vendedora no WhatsApp; "other" = da fila, sem o navegador da pessoa. */
+  action_source: "website" | "chat" | "other";
   event_source_url?: string;
   user_data: CapiUserData;
   custom_data: Record<string, string | number>;

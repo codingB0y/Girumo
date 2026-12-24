@@ -1,9 +1,11 @@
 import { corpoDosAjustes, lerTelefones, mudarAviso, type CorpoDosAjustes } from "@/lib/jornada/ajustes";
+import { conferirConversoes } from "@/lib/jornada/conversoes/conferir";
 import { lerDominio } from "@/lib/jornada/dominio";
 import { erroDaJornada, limiteDaLoja, lojaDaJornada, recusa, resposta } from "@/lib/jornada/painel-api";
 import { hasPermission } from "@/lib/permissions";
 import { getRouteTenantContext } from "@/lib/route-tenant-context";
 import { dominioDeOutraLoja, lerAjustes } from "@/lib/stores/jornada-ajustes";
+import { salvarConversoes } from "@/lib/stores/jornada-conversoes";
 import { calarAviso } from "@/lib/stores/jornada-prejuizo";
 import { lerSite, salvarSite, type MudancaDoSite } from "@/lib/stores/jornada-sites";
 
@@ -88,7 +90,7 @@ async function mudancaDe(tenantId: string, usuarioId: string | null, c: CorpoDos
 }
 
 /**
- * PATCH /api/jornada/ajustes { dominios?, checkout?, telefones?, funis?, aviso? } — cada lista enviada substitui a salva.
+ * PATCH /api/jornada/ajustes { dominios?, checkout?, telefones?, funis?, aviso?, conversoes? } — cada lista enviada substitui a salva.
  * { calar: <id do aviso> } — cala por 7 dias o que o aviso cita e o tira do sino.
  */
 export async function PATCH(req: Request): Promise<Response> {
@@ -108,7 +110,11 @@ export async function PATCH(req: Request): Promise<Response> {
     const { authUserId } = await getRouteTenantContext(req, { allowEngine: false });
     const muda = await mudancaDe(loja.tenantId, authUserId, lido.data);
     if (muda instanceof Response) return muda;
+    const { conversoes } = lido.data;
+    const naoServe = conversoes ? await conferirConversoes(loja.tenantId, conversoes) : null;
+    if (naoServe) return recusa(naoServe);
     await salvarSite(loja.tenantId, muda);
+    if (conversoes !== undefined) await salvarConversoes(loja.tenantId, conversoes);
     return resposta(await lerAjustes(loja.tenantId, true), 200);
   } catch (e) {
     return erroDaJornada("ajustes", loja.tenantId, e, "Não deu para salvar os ajustes.");

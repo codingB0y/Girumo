@@ -61,6 +61,7 @@ function dubles(troca: Partial<DepsDosContatos> = {}) {
     juntarCadastroRepetido: async (...a) => {
       chamadas.push(["juntar", ...a]);
     },
+    conversaoNaHora: async () => {},
     depois: (tarefa) => {
       tarefas.push(tarefa);
     },
