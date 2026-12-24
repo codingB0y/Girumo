@@ -3,6 +3,7 @@
 --
 -- E a colheita não depende mais do plano que o banco escolhe: a venda da Yampi é achada pela chave, por igualdade, e não por "número ou id", e
 -- "já tem a conversão dela" é uma lista em memória. Com 5 mil pares novos ela levava de 7 a 38 s; o resultado é o mesmo.
+-- A conversa do WhatsApp (surface 'whatsapp', do W2) não é volta ao site: já fica de fora do contato bom, para a ordem dos dois PRs não importar.
 --
 -- Idempotente. Conferir com infra/tests/jornada-conversoes-check.sql (blocos 3, 8 e 9).
 
@@ -203,7 +204,7 @@ begin
     select v.id, v.person_id, v.started_at, v.last_at, v.person_at, v.cart_at, v.origin, 'frete' = any (v.did) as frete,
            (v.started_at at time zone c_fuso)::date as dia
       from public.journey_visits v
-     where v.tenant_id = p_tenant and v.person_id is not null
+     where v.tenant_id = p_tenant and v.surface <> 'whatsapp' and v.person_id is not null
        and v.started_at > v_bons - interval '1 day'
        and (p_pessoa is null or v.person_id = p_pessoa)
   ), sinais as (
@@ -219,7 +220,7 @@ begin
       from visitas v
      where v.origin <> 'retroativo' and exists (
        select 1 from public.journey_visits a
-        where a.tenant_id = p_tenant and a.person_id = v.person_id and a.origin <> 'retroativo'
+        where a.tenant_id = p_tenant and a.person_id = v.person_id and a.surface <> 'whatsapp' and a.origin <> 'retroativo'
           and a.started_at < v.started_at and (a.started_at at time zone c_fuso)::date < v.dia)
     union all
     -- Terminou o chat sem ser desqualificada, ou terminou o quiz. A pessoa é a dona do telefone.
