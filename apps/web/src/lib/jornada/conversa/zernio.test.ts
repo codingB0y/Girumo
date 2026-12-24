@@ -51,13 +51,13 @@ test("perfil que já existe é conferido e acertado; se a Zernio não aceita o m
 
 test("conectar: número esperado, continua no aplicativo, página em português; endereço que não é https é recusado", async () => {
   const z = zernio(() => ({ authUrl: "https://exemplo.test/pagina" }));
-  assert.deepEqual(await z.api.urlDeConexao(PERFIL, "https://app.test/volta?state=x", "1190000009"), { authUrl: "https://exemplo.test/pagina" });
+  assert.deepEqual(await z.api.urlDeConexao(PERFIL, "https://app.test/volta?state=x", "1190000009", "Loja Exemplo"), { authUrl: "https://exemplo.test/pagina" });
   assert.deepEqual([z.pedidos[0].caminho, z.pedidos[0].query], ["v1/connect/whatsapp", {
     profileId: PERFIL, redirect_url: "https://app.test/volta?state=x", onboarding: "business_app", signup: "hosted", language: "pt-BR",
-    brandName: "Girumo", expectedPhoneNumber: "+5511990000009",
+    brandName: "Girumo · Loja Exemplo", expectedPhoneNumber: "+5511990000009",
   }]);
-  await assert.rejects(zernio(() => ({ authUrl: "javascript:alert(1)" })).api.urlDeConexao(PERFIL, "u", "1100000009"), ZernioError);
-  assert.deepEqual(await zernio(() => ({ account: {} })).api.urlDeConexao(PERFIL, "u", "1100000009"), { jaLigada: true });
+  await assert.rejects(zernio(() => ({ authUrl: "javascript:alert(1)" })).api.urlDeConexao(PERFIL, "u", "1100000009", ""), ZernioError);
+  assert.deepEqual(await zernio(() => ({ account: {} })).api.urlDeConexao(PERFIL, "u", "1100000009", ""), { jaLigada: true });
 });
 
 test("a chave vira número: celular ganha o nono dígito, fixo não", () => {
@@ -113,16 +113,17 @@ test("endereço de aviso nunca sai sem perfil: lista vazia lá é a conta inteir
 
 test("erro nunca leva a mensagem do provedor nem o endereço", async () => {
   const z = zernio(() => Response.json({ error: "o número +5511900000009 já existe", code: "com espaço" }, { status: 400 }));
-  await assert.rejects(z.api.urlDeConexao(PERFIL, "u", "1100000009"), (e) => e instanceof ZernioError && e.message === "Zernio: http_400" && e.code === "http_400");
+  await assert.rejects(z.api.urlDeConexao(PERFIL, "u", "1100000009", ""), (e) => e instanceof ZernioError && e.message === "Zernio: http_400" && e.code === "http_400");
   const semRede = clienteDoWhatsapp({ apiKey: "x", fetchImpl: (async () => { throw new Error("https://zernio.com/api?expectedPhoneNumber=+5511900000009"); }) as typeof fetch });
-  await assert.rejects(semRede.urlDeConexao(PERFIL, "u", "1100000009"), (e) => e instanceof ZernioError && !/5511/.test(e.message));
+  await assert.rejects(semRede.urlDeConexao(PERFIL, "u", "1100000009", ""), (e) => e instanceof ZernioError && !/5511/.test(e.message));
 });
 
 /** Uma chamada de cada função do cliente. Função nova sem linha aqui não passa no `tsc`. */
 const TODAS: { [F in keyof ClienteDoWhatsapp]: (api: ClienteDoWhatsapp) => Promise<unknown> } = {
   perfil: (a) => a.perfil("loja-1", "1100000009"),
-  urlDeConexao: (a) => a.urlDeConexao(PERFIL, "https://app.test", "1100000009"),
+  urlDeConexao: (a) => a.urlDeConexao(PERFIL, "https://app.test", "1100000009", "Loja Exemplo com um nome comprido demais para caber na página da Meta"),
   contas: (a) => a.contas(PERFIL),
+  perfilExiste: (a) => a.perfilExiste(PERFIL),
   apagarConta: (a) => a.apagarConta("c1"),
   saude: (a) => a.saude("c1"),
   apagarHistorico: (a) => a.apagarHistorico("c1", "x"),
@@ -159,4 +160,16 @@ test("id com caminho dentro não vira outro endereço: nem sai pedido", async ()
     await assert.rejects(z.api.apagarConta(torto), ZernioError);
   }
   assert.equal(z.pedidos.length, 0);
+});
+
+test("perfil apagado no painel da Zernio: sem conta; qualquer outra recusa continua sendo erro", async () => {
+  const z = (perfil: number) => zernio((p) => Response.json({}, { status: p.caminho === "v1/accounts" ? 400 : perfil })).api;
+  assert.deepEqual(await z(404).contas(PERFIL), []);
+  await z(404).desligar(PERFIL);
+  await assert.rejects(z(200).contas(PERFIL), ZernioError);
+  await assert.rejects(z(500).contas(PERFIL), ZernioError);
+});
+
+test("conta que a Zernio diz que não apagou não conta como desligada", async () => {
+  await assert.rejects(zernio((p) => (p.metodo === "DELETE" ? { purged: false } : { accounts: [linha("c1")] })).api.desligar(PERFIL), (e) => e instanceof ZernioError && e.code === "account_not_purged");
 });

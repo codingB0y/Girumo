@@ -88,6 +88,10 @@ export async function POST(req: NextRequest, { params }: Params) {
       if (encerrada.error !== null) {
         return NextResponse.json({ error: `Nada foi excluído. ${encerrada.error}` }, { status: 502 });
       }
+      // Os números caem junto com a loja, e sem a linha deles ninguém mais desligaria a conta na Zernio.
+      if (!encerrada.whatsappSaiu) {
+        return NextResponse.json({ error: "A loja não foi excluída: um número do WhatsApp do atendimento não desligou na Zernio. Tente de novo." }, { status: 502 });
+      }
 
       // Um delete só: memberships, subscriptions, instances, funnel_events, logs e
       // o resto caem pela FK `on delete cascade`. Os deletes em sequência de antes

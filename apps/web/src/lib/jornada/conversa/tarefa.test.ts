@@ -4,7 +4,7 @@ import { mock, test } from "node:test";
 import { ZernioError } from "@/lib/ig/transport/types";
 import type { NumeroLigado } from "@/lib/stores/jornada-whatsapp";
 
-import { garantirEnderecoDeAviso } from "./acertar";
+import { garantirEnderecoDeAviso, nomeDoAviso } from "./acertar";
 import { desligarWhatsapp } from "./desligar";
 import { conferirWhatsapps, type DepsDaConferencia } from "./tarefa";
 import { EVENTOS_DO_AVISO, type EnderecoDeAviso, type SaudeDaConta } from "./zernio";
@@ -20,14 +20,14 @@ const numero = (extra: Partial<NumeroLigado> = {}): NumeroLigado => ({
   ligadoEm: "2026-12-20T12:00:00Z", ultimoSinal: null, motivo: null, historicoApagadoEm: null, ...extra,
 });
 const endereco = (extra: Partial<EnderecoDeAviso> = {}): EnderecoDeAviso => ({
-  id: "w1", url: URL_DO_AVISO, ativo: true, eventos: [...EVENTOS_DO_AVISO], perfis: ["p1"], segredo: null, ...extra,
+  id: "w1", nome: nomeDoAviso(SEGREDO), url: URL_DO_AVISO, ativo: true, eventos: [...EVENTOS_DO_AVISO], perfis: ["p1"], ...extra,
 });
 const SAUDAVEL: SaudeDaConta = { conexao: "ligada", semAviso: false, outroProvedor: false, historicoVeio: false };
 
-type Mundo = { numeros: NumeroLigado[]; contas: { id: string; sadia: boolean; chave: string | null }[]; saude: SaudeDaConta; liberada: boolean; enderecos: EnderecoDeAviso[]; ligar: boolean };
+type Mundo = { numeros: NumeroLigado[]; contas: { id: string; sadia: boolean; chave: string | null }[]; saude: SaudeDaConta; liberada: boolean; enderecos: EnderecoDeAviso[]; agoraNoBanco: Partial<NumeroLigado> };
 
 async function rodar(m: Partial<Mundo>) {
-  const mundo: Mundo = { numeros: [numero()], contas: [{ id: "c1", sadia: true, chave: "1100000009" }], saude: SAUDAVEL, liberada: true, enderecos: [endereco()], ligar: true, ...m };
+  const mundo: Mundo = { numeros: [numero()], contas: [{ id: "c1", sadia: true, chave: "1100000009" }], saude: SAUDAVEL, liberada: true, enderecos: [endereco()], agoraNoBanco: {}, ...m };
   const feito: unknown[][] = [];
   const anotar = (nome: string, volta: unknown = undefined) => async (...a: unknown[]) => {
     feito.push([nome, ...a]);
@@ -36,12 +36,12 @@ async function rodar(m: Partial<Mundo>) {
   const deps: DepsDaConferencia = {
     cliente: () => ({
       contas: async () => mundo.contas, saude: async () => mundo.saude, enderecosDeAviso: async () => mundo.enderecos,
-      apagarConta: anotar("apagarConta"), apagarHistorico: anotar("apagarHistorico"), desligar: anotar("desligarPerfil"),
+      apagarConta: anotar("apagarConta"), apagarHistorico: anotar("apagarHistorico"), desligar: anotar("desligarPerfil"), perfilExiste: async () => true,
       criarEnderecoDeAviso: anotar("criarEndereco"), acertarEnderecoDeAviso: anotar("acertarEndereco"),
     }),
     numeros: async () => mundo.numeros,
     chaves: async () => ({ jornada: true, whatsapp: mundo.liberada }),
-    desligar: anotar("desligar", true), ligar: anotar("ligar", mundo.ligar), apagar: anotar("apagar"), queda: anotar("queda", true), volta: anotar("volta", true),
+    desligar: anotar("desligar", true), numero: async () => ({ ...mundo.numeros[0], ...mundo.agoraNoBanco }), cancelar: anotar("cancelar"), apagarCancelada: anotar("apagarCancelada"), queda: anotar("queda", true), volta: anotar("volta", true),
     historicoApagado: anotar("historicoApagado"),
     url: () => URL_DO_AVISO, segredo: () => SEGREDO, agora: () => AGORA,
   };
@@ -82,19 +82,24 @@ test("histórico que veio é apagado uma vez por conexão", async () => {
   assert.deepEqual((await rodar({ saude, numeros: [numero({ historicoApagadoEm: "2026-12-21T00:00:00Z" })] })).feito, []);
 });
 
-test("pendente: liga se a conta apareceu; sem conta, some depois de um dia", async () => {
+test("pendente: o cron não liga ninguém; passou a hora da página, cancela e limpa a Zernio", async () => {
   const pendente = (situacaoEm: string) => [numero({ situacao: "pendente", conta: null, situacaoEm })];
-  assert.deepEqual((await rodar({ numeros: pendente("2026-12-24T11:00:00Z") })).feito, [["ligar", "loja-1", "n1", "c1"]]);
-  assert.deepEqual((await rodar({ numeros: pendente("2026-12-24T11:00:00Z"), contas: [] })).feito, []);
-  assert.deepEqual((await rodar({ numeros: pendente("2026-12-23T11:00:00Z"), contas: [] })).feito, [["apagar", "loja-1", "n1"]]);
-  // Entrou outro número no perfil: sai de lá.
-  assert.deepEqual((await rodar({ numeros: pendente("2026-12-24T11:00:00Z"), contas: [{ id: "c7", sadia: true, chave: "1100000007" }] })).feito, [["apagarConta", "c7"]]);
-  // Já é de outra loja.
-  assert.deepEqual((await rodar({ numeros: pendente("2026-12-24T11:00:00Z"), ligar: false })).feito.map((f) => f[0]), ["ligar", "apagarConta", "apagar"]);
+  assert.deepEqual((await rodar({ numeros: pendente("2026-12-24T11:00:00Z") })).feito, []);
+  assert.deepEqual((await rodar({ numeros: pendente("2026-12-24T09:00:00Z") })).feito, [["cancelar", "loja-1", "n1"], ["desligarPerfil", "p1"]]);
+  // A loja tentou de novo depois de a rodada ler a lista.
+  assert.deepEqual((await rodar({ numeros: pendente("2026-12-24T09:00:00Z"), agoraNoBanco: { situacaoEm: "2026-12-24T11:59:00Z" } })).feito, []);
 });
 
-test("conectou de novo com outro id: segue o novo", async () => {
-  assert.deepEqual((await rodar({ contas: [{ id: "c2", sadia: true, chave: "1100000009" }] })).feito, [["ligar", "loja-1", "n1", "c2"]]);
+test("cancelada: repete o desligar por um dia, com ou sem liberação, e só depois solta a linha", async () => {
+  const cancelada = (situacaoEm: string) => [numero({ situacao: "cancelada", conta: null, situacaoEm })];
+  for (const liberada of [true, false]) {
+    const nova = await rodar({ liberada, numeros: cancelada("2026-12-24T09:00:00Z") });
+    assert.deepEqual([nova.feito, nova.resumo.erros], [[["desligarPerfil", "p1"]], 0]);
+  }
+  const velha = "2026-12-23T09:00:00Z";
+  assert.deepEqual((await rodar({ numeros: cancelada(velha) })).feito, [["desligarPerfil", "p1"], ["apagarCancelada", "loja-1", "n1", velha]]);
+  // Conectou de novo no meio da rodada: o perfil é o mesmo, e a conta nova não pode cair.
+  assert.deepEqual((await rodar({ numeros: cancelada(velha), agoraNoBanco: { situacao: "pendente", situacaoEm: "2026-12-24T11:59:00Z" } })).feito, []);
 });
 
 test("loja sem a liberação: desliga, e mais nada", async () => {
@@ -103,7 +108,7 @@ test("loja sem a liberação: desliga, e mais nada", async () => {
 
 test("endereço de aviso: cria, acerta o que saiu do lugar e guarda os perfis das outras lojas", async () => {
   assert.deepEqual((await rodar({ enderecos: [endereco({ url: "https://app.test/api/ig/webhook" })] })).feito.map((f) => f[0]), ["criarEndereco"]);
-  const tortos: Partial<EnderecoDeAviso>[] = [{ ativo: false }, { perfis: ["p9"] }, { perfis: [] }, { eventos: ["message.received"] }, { segredo: "b".repeat(64) }];
+  const tortos: Partial<EnderecoDeAviso>[] = [{ ativo: false }, { perfis: ["p9"] }, { perfis: [] }, { eventos: ["message.received"] }, { nome: "Girumo WhatsApp 00000000" }];
   for (const torto of tortos) {
     const { feito } = await rodar({ enderecos: [endereco(torto)] });
     assert.deepEqual(feito.map((f) => f.slice(0, 2)), [["acertarEndereco", "w1"]], JSON.stringify(torto));
@@ -111,13 +116,15 @@ test("endereço de aviso: cria, acerta o que saiu do lugar e guarda os perfis da
     assert.deepEqual(pedido.perfis, [...new Set([...(torto.perfis ?? ["p1"]), "p1"])]);
     assert.equal(pedido.segredo, SEGREDO);
   }
-  for (const certo of [{ segredo: SEGREDO }, { segredo: "whsec_••••" }, { perfis: ["p9", "p1"] }]) assert.deepEqual((await rodar({ enderecos: [endereco(certo)] })).feito, []);
+  assert.deepEqual((await rodar({ enderecos: [endereco({ perfis: ["p9", "p1"] })] })).feito, []);
 });
 
 test("perfil velho que não existe mais não trava o endereço", async () => {
   const pedidos: string[][] = [];
-  await garantirEnderecoDeAviso(["p1"], { url: URL_DO_AVISO, segredo: SEGREDO }, {
+  // O morto pode estar na lista de lá ou na de hoje: a linha da loja dele continua na tabela.
+  await garantirEnderecoDeAviso(["p1", "morto"], { url: URL_DO_AVISO, segredo: SEGREDO }, {
     enderecosDeAviso: async () => [endereco({ perfis: ["morto"] })],
+    perfilExiste: async (q) => q !== "morto",
     criarEnderecoDeAviso: async () => {},
     acertarEnderecoDeAviso: async (_id, p) => {
       pedidos.push(p.perfis);
@@ -127,15 +134,20 @@ test("perfil velho que não existe mais não trava o endereço", async () => {
   assert.deepEqual(pedidos, [["morto", "p1"], ["p1"]]);
 });
 
-test("desligar a loja: um número que falha não segura os outros, e continua na lista", async () => {
-  const apagados: string[] = [];
+test("desligar a loja: para de contar antes da Zernio, e um número que falha não segura os outros", async () => {
+  const feito: string[] = [];
   const deps = {
     numeros: async () => [numero(), numero({ id: "n2", perfil: "p2" })],
-    apagar: async (_t: string, id: string) => { apagados.push(id); },
-    cliente: () => ({ desligar: async (p: string) => { if (p === "p1") throw new ZernioError(500, "x", "http_500", null, "x"); } }),
+    cancelar: async (_t: string, id: string) => { feito.push(`cancelar ${id}`); },
+    cliente: () => ({
+      desligar: async (p: string) => {
+        feito.push(`desligar ${p}`);
+        if (p === "p1") throw new ZernioError(500, "x", "http_500", null, "x");
+      },
+    }),
   };
   assert.equal(await desligarWhatsapp("loja-1", deps), false);
-  assert.deepEqual(apagados, ["n2"]);
+  assert.deepEqual(feito, ["cancelar n1", "cancelar n2", "desligar p1", "desligar p2"]);
   assert.equal(await desligarWhatsapp("loja-1", { ...deps, cliente: () => null }), false);
   assert.equal(await desligarWhatsapp("loja-1", { ...deps, numeros: async () => [], cliente: () => null }), true);
 });

@@ -12,6 +12,9 @@ export const maxDuration = 10;
 /** A Zernio corta o aviso em cerca de 125 KB. */
 const CORPO_MAX = 160 * 1024;
 
+/** A Zernio desiste em 5 s. O que ficar rodando depois disto termina ou não, e a repetição dá no mesmo. */
+const PRAZO_MS = 4_000;
+
 const recebido = () => new Response(null, { status: 202 });
 const grandeDemais = () => new Response("Corpo grande demais.", { status: 413 });
 
@@ -32,13 +35,25 @@ export async function POST(req: Request): Promise<Response> {
     if (!assinaturaConfere(cru, req.headers.get("x-zernio-signature"), segredoDoAviso(connectStateSecret()))) {
       return new Response("Assinatura inválida.", { status: 401 });
     }
-    await tratar(lerJson(cru));
+    await noPrazo(tratar(lerJson(cru)));
     return recebido();
   } catch (e) {
     // As stores só lançam "lugar: código"; o que não tem essa forma não é escrito.
     const mensagem = e instanceof Error && /^[a-z_]{1,60}: [\w ó]{1,20}$/.test(e.message) ? e.message : "erro inesperado";
     console.error(`[whatsapp/aviso] ${mensagem}`);
     return new Response("Tente de novo.", { status: 500 });
+  }
+}
+
+async function noPrazo(tarefa: Promise<void>): Promise<void> {
+  let relogio: NodeJS.Timeout | undefined;
+  const estouro = new Promise<never>((_, falhar) => {
+    relogio = setTimeout(() => falhar(new Error("prazo: estourou")), PRAZO_MS);
+  });
+  try {
+    await Promise.race([tarefa, estouro]);
+  } finally {
+    clearTimeout(relogio);
   }
 }
 

@@ -2,7 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type Stripe from "stripe";
 
-import { desligarWhatsapp } from "@/lib/jornada/conversa/desligar";
+import { encerrarWhatsapp } from "@/lib/jornada/conversa/desligar";
 import { desligarMeta } from "@/lib/jornada/gasto/meta-desligar";
 
 /**
@@ -30,7 +30,8 @@ const STATUS_FINAIS: ReadonlySet<Stripe.Subscription.Status> = new Set(["cancele
 
 export type EncerramentoDaLoja =
   | { error: string }
-  | { error: null; assinaturas: number; agendamentos: number; envios: number };
+  /** `whatsappSaiu: false`: algum número pode ter ficado na Zernio; quem apaga a loja de vez não pode seguir. */
+  | { error: null; assinaturas: number; agendamentos: number; envios: number; whatsappSaiu: boolean };
 
 export async function encerrarLoja(i: {
   supabase: SupabaseClient;
@@ -39,7 +40,7 @@ export async function encerrarLoja(i: {
   /** Desliga a conexão de anúncios da Meta, que é cobrada da Girumo. Melhor esforço. */
   desligarMeta?: (tenantId: string) => Promise<unknown>;
   /** O mesmo para os números do WhatsApp do atendimento ligados pela API oficial. */
-  desligarWhatsapp?: (tenantId: string) => Promise<unknown>;
+  encerrarWhatsapp?: (tenantId: string) => Promise<boolean>;
 }): Promise<EncerramentoDaLoja> {
   const { supabase, tenantId } = i;
 
@@ -88,9 +89,9 @@ export async function encerrarLoja(i: {
   if (enviosError) return { error: `Falha ao cancelar envios na fila: ${enviosError.message}` };
 
   // Depois do que pode falhar: se algo acima desistiu, a loja fica inteira.
-  await Promise.all([(i.desligarMeta ?? desligarMeta)(tenantId), (i.desligarWhatsapp ?? desligarWhatsapp)(tenantId)]);
+  const [, whatsappSaiu] = await Promise.all([(i.desligarMeta ?? desligarMeta)(tenantId), (i.encerrarWhatsapp ?? encerrarWhatsapp)(tenantId)]);
 
-  return { error: null, assinaturas, agendamentos: agendamentos?.length ?? 0, envios: envios?.length ?? 0 };
+  return { error: null, assinaturas, agendamentos: agendamentos?.length ?? 0, envios: envios?.length ?? 0, whatsappSaiu };
 }
 
 /** O que o encerramento fez, para a resposta do admin. */

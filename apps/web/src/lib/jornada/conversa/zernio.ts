@@ -44,7 +44,7 @@ export type SaudeDaConta = {
   outroProvedor: boolean;
   historicoVeio: boolean;
 };
-export type EnderecoDeAviso = { id: string; url: string; ativo: boolean; eventos: string[]; perfis: string[]; segredo: string | null };
+export type EnderecoDeAviso = { id: string; nome: string; url: string; ativo: boolean; eventos: string[]; perfis: string[] };
 export type PedidoDeAviso = { nome: string; url: string; segredo: string; perfis: string[] };
 
 type Solto = Record<string, unknown>;
@@ -108,9 +108,30 @@ export function clienteDoWhatsapp(deps: { apiKey: string; fetchImpl?: typeof fet
     if (!soIdentificadores(perfilDe(await chamar("GET", `v1/profiles/${perfil}`)))) throw falhou(502, "retention_refused");
   }
 
-  /** Toda linha tem de ser do WhatsApp e do perfil pedido: uma fora disso derruba tudo, antes de qualquer apagar. */
+  /** Falso só com a Zernio dizendo que o perfil não existe (alguém o apagou no painel dela). */
+  async function perfilExiste(perfil: string): Promise<boolean> {
+    try {
+      await chamar("GET", `v1/profiles/${perfil}`);
+      return true;
+    } catch (e) {
+      if (e instanceof ZernioError && e.status === 404) return false;
+      throw e;
+    }
+  }
+
+  /**
+   * Toda linha tem de ser do WhatsApp e do perfil pedido: uma fora disso derruba tudo, antes de qualquer apagar. Perfil que
+   * não existe mais não tem conta: sem isto, o número dele nunca mais sairia da tela.
+   */
   async function contas(perfil: string): Promise<ContaDoWhatsapp[]> {
-    const lista = objeto(await chamar("GET", "v1/accounts", { query: { profileId: perfil, platform: "whatsapp" } })).accounts;
+    let r: unknown;
+    try {
+      r = await chamar("GET", "v1/accounts", { query: { profileId: perfil, platform: "whatsapp" } });
+    } catch (e) {
+      if (!(e instanceof ZernioError) || e.status < 400 || e.status >= 500 || (await perfilExiste(perfil))) throw e;
+      return [];
+    }
+    const lista = objeto(r).accounts;
     if (!Array.isArray(lista)) throw falhou(502, "accounts_missing");
     return lista.map((x) => {
       const c = objeto(x);
@@ -127,7 +148,9 @@ export function clienteDoWhatsapp(deps: { apiKey: string; fetchImpl?: typeof fet
   async function apagarConta(conta: string): Promise<void> {
     try {
       // `purge`: conta parada na carência ainda é cobrada, e o histórico ficaria 30 dias lá.
-      await chamar("DELETE", `v1/accounts/${conta}`, { query: { purge: "true" } });
+      const r = objeto(await chamar("DELETE", `v1/accounts/${conta}`, { query: { purge: "true" } }));
+      // Religada entre o pedido e o apagar: continua viva e cobrada.
+      if (r.purged === false) throw falhou(409, "account_not_purged");
     } catch (e) {
       if (!(e instanceof ZernioError) || e.status !== 404) throw e;
     }
@@ -151,12 +174,12 @@ export function clienteDoWhatsapp(deps: { apiKey: string; fetchImpl?: typeof fet
     },
 
     /** `jaLigada`: a Zernio reativou a conta que existia, sem mandar ninguém para a página. */
-    async urlDeConexao(perfil: string, volta: string, chave: string): Promise<{ authUrl: string } | { jaLigada: true }> {
+    async urlDeConexao(perfil: string, volta: string, chave: string, loja: string): Promise<{ authUrl: string } | { jaLigada: true }> {
       const r = objeto(
         await chamar("GET", "v1/connect/whatsapp", {
           query: {
             profileId: perfil, redirect_url: volta, onboarding: "business_app", signup: "hosted", language: "pt-BR",
-            brandName: "Girumo", expectedPhoneNumber: e164DaChave(chave),
+            brandName: (loja ? `Girumo · ${loja}` : "Girumo").slice(0, 60).trim(), expectedPhoneNumber: e164DaChave(chave),
           },
         }),
       );
@@ -169,6 +192,7 @@ export function clienteDoWhatsapp(deps: { apiKey: string; fetchImpl?: typeof fet
 
     contas,
     apagarConta,
+    perfilExiste,
 
     async saude(conta: string): Promise<SaudeDaConta> {
       const r = objeto(await chamar("GET", `v1/accounts/${conta}/health`));
@@ -199,7 +223,7 @@ export function clienteDoWhatsapp(deps: { apiKey: string; fetchImpl?: typeof fet
         const w = objeto(x);
         const url = texto(w.url);
         if (!ehId(w._id) || !url) return [];
-        return [{ id: w._id, url, ativo: w.isActive === true, eventos: textos(w.events), perfis: textos(w.profileIds), segredo: texto(w.secret) }];
+        return [{ id: w._id, nome: texto(w.name) ?? "", url, ativo: w.isActive === true, eventos: textos(w.events), perfis: textos(w.profileIds) }];
       });
     },
 

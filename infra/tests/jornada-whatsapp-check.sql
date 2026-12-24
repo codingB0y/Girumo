@@ -32,7 +32,7 @@ begin
   end loop;
   foreach v_f in array array[
     'public.tenant_settings_guard_whatsapp_api_flag()', 'public.journey_talk_hit(uuid,text,text,text,timestamptz)',
-    'public.journey_talk_counts(uuid)', 'public.journey_merge(uuid,uuid,uuid)', 'public.journey_forget(uuid,uuid)',
+    'public.journey_talk_counts(uuid)', 'public.journey_whatsapp_turn(uuid,uuid,boolean,text,timestamptz,text,text,text)', 'public.journey_merge(uuid,uuid,uuid)', 'public.journey_forget(uuid,uuid)',
     'public.journey_clean(integer,integer,integer)'] loop
     if to_regprocedure(v_f) is null then raise exception 'FALHOU: % ausente', v_f; end if;
     if has_function_privilege('anon', v_f, 'execute') or has_function_privilege('authenticated', v_f, 'execute') then

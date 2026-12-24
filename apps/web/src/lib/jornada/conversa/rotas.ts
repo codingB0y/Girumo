@@ -17,11 +17,11 @@ import { hasPermission } from "@/lib/permissions";
 import { getRouteTenantContext } from "@/lib/route-tenant-context";
 import { lerSite } from "@/lib/stores/jornada-sites";
 import {
-  apagarNumero, chavesDaLoja, conversasPorNumero, ligadoEmOutraLoja, ligarNumero, marcarHistoricoApagado, numeroPeloId, numerosDaLoja,
-  salvarPendente, todosOsNumeros, type NumeroLigado,
+  cancelarNumero, chavesDaLoja, conversasPorNumero, ligadoEmOutraLoja, ligarNumero, marcarHistoricoApagado, marcarQueda, nomeDaLoja,
+  numeroPeloId, numerosDaLoja, salvarPendente, todosOsNumeros, type NumeroLigado,
 } from "@/lib/stores/jornada-whatsapp";
 
-import { apagarHistoricoSeVeio, CAMINHO_DO_AVISO, garantirEnderecoDeAviso, ligarPelaZernio, motivoDoErro, type Ligou } from "./acertar";
+import { apagarHistoricoSeVeio, CAMINHO_DO_AVISO, garantirEnderecoDeAviso, ligarPelaZernio, motivoDaSaude, motivoDoErro, type Ligou } from "./acertar";
 import { lerRecusa, MOTIVO_NA_TELA, type EstadoDoWhatsappNaTela, type NumeroNaTela, type RetornoDoWhatsapp } from "./contrato";
 import { desligarWhatsapp } from "./desligar";
 import { emitirEstado, lerEstado, segredoDoAviso } from "./estado";
@@ -40,7 +40,9 @@ export const DEPS = {
   deOutra: ligadoEmOutraLoja,
   salvarPendente,
   ligar: ligarNumero,
-  apagar: apagarNumero,
+  cancelar: cancelarNumero,
+  queda: marcarQueda,
+  nome: nomeDaLoja,
   historicoApagado: marcarHistoricoApagado,
   contexto: contextoDeQuemConecta,
   cliente: (): ClienteDoWhatsapp | null => {
@@ -71,8 +73,10 @@ function falhou(rota: string, tenantId: string, e: unknown): Response {
 }
 
 const SITUACAO = { pendente: "conectando", ativa: "ligado", caiu: "caiu" } as const;
+/** A cancelada só existe para a limpeza: na tela, o número nunca foi ligado. */
+const viva = (n: NumeroLigado): n is NumeroLigado & { situacao: keyof typeof SITUACAO } => n.situacao !== "cancelada";
 
-function naTela(chave: string, n: NumeroLigado | undefined, conta: { hoje: number; sete: number } | undefined): NumeroNaTela {
+function naTela(chave: string, n: (NumeroLigado & { situacao: keyof typeof SITUACAO }) | undefined, conta: { hoje: number; sete: number } | undefined): NumeroNaTela {
   return {
     chave,
     texto: textoDaChave(chave),
@@ -93,12 +97,13 @@ export async function estado(req: Request, deps: DepsDasRotas = DEPS): Promise<R
   const { tenantId } = loja;
   try {
     if (!(await deps.chaves(tenantId)).whatsapp) return resposta({ liberada: false } satisfies EstadoDoWhatsappNaTela, 200);
-    const [{ role }, daLoja, ligados, conversas] = await Promise.all([
+    const [{ role }, daLoja, todas, conversas] = await Promise.all([
       getRouteTenantContext(req, { allowEngine: false }),
       deps.daLoja(tenantId),
       deps.numeros(tenantId),
       deps.conversas(tenantId),
     ]);
+    const ligados = todas.filter(viva);
     const chaves = [...new Set([...ligados.map((n) => n.chave), ...daLoja])];
     const corpo: EstadoDoWhatsappNaTela = {
       liberada: true,
@@ -119,17 +124,21 @@ const PEDIDO = z.strictObject({
 
 const DEPOIS_DE_LIGAR: Record<Ligou, RetornoDoWhatsapp> = {
   ligou: "conectado", sem_conta: "erro_conta", outro_numero: "erro_outro_numero", outra_loja: "erro_outra_loja",
+  sumiu: "erro_estado",
 };
 
 /** Liga pela lista da Zernio. O que vem depois de ligar é melhor esforço: a conferência do cron repete. */
-async function concluir(numero: NumeroLigado, api: ClienteDoWhatsapp, deps: DepsDasRotas): Promise<RetornoDoWhatsapp> {
-  const { como, conta } = await ligarPelaZernio(numero, api, deps.ligar);
-  if (como === "outra_loja") await deps.apagar(numero.tenantId, numero.id);
+async function concluir(numero: NumeroLigado, api: ClienteDoWhatsapp, deps: DepsDasRotas, soEsta?: string | null): Promise<RetornoDoWhatsapp> {
+  const { como, conta } = await ligarPelaZernio(numero, api, deps.ligar, soEsta);
+  if (como === "outra_loja") await deps.cancelar(numero.tenantId, numero.id);
   if (conta) {
     try {
       await garantirAviso(numero, api, deps);
       const saude = await api.saude(conta);
-      await apagarHistoricoSeVeio({ ...numero, historicoApagadoEm: null }, conta, saude.historicoVeio, api, deps.historicoApagado);
+      const motivo = motivoDaSaude(saude);
+      if (motivo) await deps.queda(numero.tenantId, numero.id, motivo, new Date());
+      await apagarHistoricoSeVeio({ ...numero, historicoApagadoEm: null, ligadoEm: null }, conta, saude.historicoVeio, api, deps.historicoApagado);
+      if (motivo) return "erro_sem_mensagens";
     } catch (e) {
       console.warn(`[jornada/whatsapp/concluir] ${numero.tenantId}: ${motivoDoErro(e)}`);
     }
@@ -137,8 +146,18 @@ async function concluir(numero: NumeroLigado, api: ClienteDoWhatsapp, deps: Deps
   return DEPOIS_DE_LIGAR[como];
 }
 
+/** O que ficou pela metade não segue: para de contar aqui, e sai da Zernio. Se ela falhar, a conferência repete. */
+async function largar(numero: NumeroLigado, deps: DepsDasRotas): Promise<void> {
+  await deps.cancelar(numero.tenantId, numero.id);
+  try {
+    await deps.cliente()?.desligar(numero.perfil);
+  } catch (e) {
+    console.warn(`[jornada/whatsapp/largar] ${numero.tenantId}: ${motivoDoErro(e)}`);
+  }
+}
+
 async function garantirAviso(numero: NumeroLigado, api: ClienteDoWhatsapp, deps: DepsDasRotas): Promise<void> {
-  const perfis = [numero.perfil, ...(await deps.todos()).map((n) => n.perfil)];
+  const perfis = [numero.perfil, ...(await deps.todos()).filter(viva).map((n) => n.perfil)];
   await garantirEnderecoDeAviso(perfis, { url: `${deps.urlDoApp()}${CAMINHO_DO_AVISO}`, segredo: segredoDoAviso(deps.segredo()) }, api);
 }
 
@@ -159,13 +178,19 @@ export async function conectar(req: Request, deps: DepsDasRotas = DEPS): Promise
     if (!(await deps.daLoja(tenantId)).includes(chave)) return recusa("Primeiro salve este telefone em Números da sua loja, nesta página.");
     const atual = (await deps.numeros(tenantId)).find((n) => n.chave === chave);
     if (atual?.situacao === "ativa") return recusa("Este número já está ligado.", 409);
-    if (await deps.deOutra(tenantId, chave)) return recusa("Este número já está ligado em outro lugar. Desligue lá primeiro, ou fale com o suporte.", 409);
+    if (await deps.deOutra(tenantId, chave)) {
+      // Qualquer loja escreve qualquer telefone nos seus números: a frase não diz de quem ele é.
+      console.warn(`[jornada/whatsapp/conectar] ${tenantId}: número ligado em outra loja`);
+      return recusa("Não deu para conectar este número. Fale com o suporte.", 409);
+    }
 
     const numero = await deps.salvarPendente(tenantId, chave, await api.perfil(tenantId, chave), autor);
+    // Conta que outra tentativa deixou no perfil sai antes: só vale a que esta pessoa vai terminar agora.
+    if (numero.situacao === "pendente") await api.desligar(numero.perfil);
     // Antes de a loja sair: sem o endereço de pé, as primeiras conversas se perderiam.
     await garantirAviso(numero, api, deps);
     const estadoDaVolta = emitirEstado({ tenantId, userId: autor, numeroId: numero.id }, deps.segredo(), deps.agora());
-    const r = await api.urlDeConexao(numero.perfil, `${deps.urlDoApp()}/api/jornada/whatsapp/volta?state=${encodeURIComponent(estadoDaVolta)}`, chave);
+    const r = await api.urlDeConexao(numero.perfil, `${deps.urlDoApp()}/api/jornada/whatsapp/volta?state=${encodeURIComponent(estadoDaVolta)}`, chave, await deps.nome(tenantId));
     if ("authUrl" in r) return resposta({ authUrl: r.authUrl }, 200);
     const como = await concluir(numero, api, deps);
     return como === "conectado" ? resposta({ ligado: true }, 200) : recusa(FALHOU_FORA, 502);
@@ -177,7 +202,8 @@ export async function conectar(req: Request, deps: DepsDasRotas = DEPS): Promise
 /**
  * A volta é navegação do navegador: sempre 303 para a tela, nunca JSON. A loja é a do `state` assinado; a sessão é
  * conferida NELA (quem tem duas lojas cai na outra por padrão), com `settings:connection` e a mesma pessoa que começou.
- * Os ids que a Zernio põe na URL são ignorados: vale o que ela lista no perfil deste número.
+ * Quem diz qual conta entrou é a lista da Zernio no perfil deste número; o `accountId` da URL só confere que esta volta é a de
+ * quem terminou o cadastro. Volta que não pode ligar larga a conexão, para a conta não ficar lá sem dono.
  */
 export async function volta(req: Request, deps: DepsDasRotas = DEPS): Promise<Response> {
   const ir = (r: RetornoDoWhatsapp) => Response.redirect(`${deps.urlDoApp()}/painel/resultados/rastreamento?whatsapp=${r}#whatsapp-do-atendimento`, 303);
@@ -189,11 +215,21 @@ export async function volta(req: Request, deps: DepsDasRotas = DEPS): Promise<Re
     tenantId = e.tenantId;
     const headers = new Headers(req.headers);
     headers.set("x-tenant-id", tenantId);
-    const ctx = await deps.contexto(new Request(req.url, { headers }));
-    if (ctx instanceof Response) return ctx.status === 401 ? Response.redirect(`${deps.urlDoApp()}/login`, 303) : ir("erro_sessao");
-    if (ctx.tenantId !== tenantId || ctx.autor !== e.userId) return ir("erro_estado");
     const numero = await deps.numero(tenantId, e.numeroId);
     if (!numero) return ir("erro_estado");
+    const liberada = (await deps.chaves(tenantId)).whatsapp;
+    // Só o que ainda não é ligação: a volta repetida não derruba número que está de pé.
+    const noMeio = numero.situacao === "pendente" || numero.situacao === "cancelada";
+    if (!liberada || numero.situacao === "cancelada") {
+      await largar(numero, deps);
+      return ir(liberada ? "erro_estado" : "erro_liberacao");
+    }
+    const ctx = await deps.contexto(new Request(req.url, { headers }));
+    const outra = ctx instanceof Response || ctx.tenantId !== tenantId || ctx.autor !== e.userId;
+    // Terminou em outra sessão: pode ser a dona do número, com um link que outra loja mandou.
+    if (outra && noMeio) await largar(numero, deps);
+    if (ctx instanceof Response) return ctx.status === 401 ? Response.redirect(`${deps.urlDoApp()}/login`, 303) : ir("erro_sessao");
+    if (outra) return ir("erro_estado");
     const recusado = lerRecusa(query);
     if (recusado) {
       const nome = query.get("error") ?? "";
@@ -202,13 +238,7 @@ export async function volta(req: Request, deps: DepsDasRotas = DEPS): Promise<Re
     }
     const api = deps.cliente();
     if (!api) return ir("erro_servico");
-    if (!(await deps.chaves(tenantId)).whatsapp) {
-      // A liberação saiu no meio: o que a volta acabou de criar seria cobrado sem ninguém ver.
-      await api.desligar(numero.perfil);
-      await deps.apagar(tenantId, numero.id);
-      return ir("erro_liberacao");
-    }
-    return ir(await concluir(numero, api, deps));
+    return ir(await concluir(numero, api, deps, noMeio ? query.get("accountId") : undefined));
   } catch (e) {
     falhou("volta", tenantId, e);
     return ir("erro_servico");
@@ -225,11 +255,7 @@ export async function desligar(req: Request, deps: DepsDasRotas = DEPS): Promise
   try {
     const numero = await deps.numero(tenantId, id);
     if (!numero) return recusa("Número não encontrado.", 404);
-    const api = deps.cliente();
-    if (!api) return recusa(INDISPONIVEL, 503);
-    // Primeiro na Zernio: apagar só aqui deixaria o número avisando e sendo cobrado sem ninguém ver.
-    await api.desligar(numero.perfil);
-    await deps.apagar(tenantId, numero.id);
+    await largar(numero, deps);
     return resposta({ ok: true }, 200);
   } catch (e) {
     return falhou("desligar", tenantId, e);

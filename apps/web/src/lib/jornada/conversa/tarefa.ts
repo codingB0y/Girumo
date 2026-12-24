@@ -3,31 +3,34 @@ import "server-only";
 /**
  * A conferência dos números ligados, na rodada do gasto (4 vezes por dia): uma leitura do endereço de aviso para todas as
  * lojas e duas por número. Acha o que nenhum aviso conta: a conta apagada no painel da Zernio, o número solto no
- * aplicativo, a conexão que terminou sem a volta e a loja que perdeu a liberação.
+ * aplicativo, a conexão que ficou no meio, o desligar que falhou e a loja que perdeu a liberação.
  */
 import { getAppUrl } from "@/lib/environment";
 import { connectStateSecret, zernioApiKey } from "@/lib/ig/segredos";
+import { girar } from "@/lib/jornada/gasto/ritmo";
 import type { ResumoDaRodada } from "@/lib/jornada/vendas/rodada";
 import {
-  apagarNumero, chavesDaLoja, ligarNumero, marcarHistoricoApagado, marcarQueda, marcarVolta, todosOsNumeros,
-  type MotivoDaQueda, type NumeroLigado,
+  apagarCancelada, cancelarNumero, chavesDaLoja, marcarHistoricoApagado, marcarQueda, marcarVolta, numeroPeloId, todosOsNumeros,
+  type NumeroLigado,
 } from "@/lib/stores/jornada-whatsapp";
 
-import { apagarHistoricoSeVeio, CAMINHO_DO_AVISO, ehDoNumero, garantirEnderecoDeAviso, ligarPelaZernio, motivoDoErro } from "./acertar";
+import { apagarHistoricoSeVeio, CAMINHO_DO_AVISO, garantirEnderecoDeAviso, motivoDaSaude, motivoDoErro } from "./acertar";
 import { desligarWhatsapp } from "./desligar";
 import { segredoDoAviso } from "./estado";
-import { clienteDoWhatsapp, type ClienteDoWhatsapp, type SaudeDaConta } from "./zernio";
+import { clienteDoWhatsapp, type ClienteDoWhatsapp } from "./zernio";
 
-/** A página da Zernio vale 60 min, e ela ainda pode terminar o cadastro depois de o navegador fechar. */
-const PENDENTE_VENCE_MS = 24 * 3_600_000;
+/** A página da Zernio vale 60 min, e o `state` da volta, 90. */
+const PENDENTE_VENCE_MS = 2 * 3_600_000;
+const CANCELADA_SAI_MS = 24 * 3_600_000;
 
 export const DEPS = {
   cliente: (): Omit<ClienteDoWhatsapp, "perfil" | "urlDeConexao"> => clienteDoWhatsapp({ apiKey: zernioApiKey() }),
   numeros: todosOsNumeros,
   chaves: chavesDaLoja,
   desligar: (tenantId: string) => desligarWhatsapp(tenantId),
-  ligar: ligarNumero,
-  apagar: apagarNumero,
+  numero: numeroPeloId,
+  cancelar: cancelarNumero,
+  apagarCancelada,
   queda: marcarQueda,
   volta: marcarVolta,
   historicoApagado: marcarHistoricoApagado,
@@ -37,28 +40,30 @@ export const DEPS = {
 };
 export type DepsDaConferencia = typeof DEPS;
 
-function motivoDaSaude(s: SaudeDaConta): MotivoDaQueda | null {
-  if (s.outroProvedor) return "outro_provedor";
-  if (s.conexao === "desligada") return "app_desconectado";
-  return s.semAviso ? "sem_aviso" : null;
+type Api = ReturnType<DepsDaConferencia["cliente"]>;
+
+/** Repete o desligar até passar o prazo em que a Zernio ainda pode terminar um cadastro, e só então solta a linha. */
+async function limparCancelada(n: NumeroLigado, api: Api, deps: DepsDaConferencia): Promise<void> {
+  // A lista é do começo da rodada: se a loja voltou a conectar, o perfil é o mesmo, e apagaria a conta nova.
+  if ((await deps.numero(n.tenantId, n.id))?.situacaoEm !== n.situacaoEm) return;
+  await api.desligar(n.perfil);
+  if (deps.agora().getTime() - Date.parse(n.situacaoEm) > CANCELADA_SAI_MS) await deps.apagarCancelada(n.tenantId, n.id, n.situacaoEm);
 }
 
-async function conferir(n: NumeroLigado, api: ReturnType<DepsDaConferencia["cliente"]>, deps: DepsDaConferencia): Promise<void> {
+async function conferir(n: NumeroLigado, api: Api, deps: DepsDaConferencia): Promise<void> {
   // A hora de antes da pergunta: quem conectou no meio tem uma mais nova, e não é derrubado pela resposta velha.
   const em = deps.agora();
   if (n.situacao === "pendente") {
-    const { como } = await ligarPelaZernio(n, api, deps.ligar);
-    const venceu = em.getTime() - Date.parse(n.situacaoEm) > PENDENTE_VENCE_MS;
-    if (como === "outra_loja" || (como !== "ligou" && venceu)) await deps.apagar(n.tenantId, n.id);
+    // Quem liga é só a volta, com a sessão de quem começou. O cron ligar sozinho deixaria uma loja ficar com o número de
+    // quem terminou o cadastro por um link que recebeu.
+    if (em.getTime() - Date.parse(n.situacaoEm) <= PENDENTE_VENCE_MS) return;
+    if ((await deps.numero(n.tenantId, n.id))?.situacaoEm !== n.situacaoEm) return;
+    await deps.cancelar(n.tenantId, n.id);
+    await api.desligar(n.perfil);
     return;
   }
   const contas = await api.contas(n.perfil);
   const conta = contas.find((c) => c.id === n.conta);
-  if (!conta && contas.some((c) => c.sadia && ehDoNumero(c, n.chave))) {
-    // Conectou de novo e a Zernio deu outro id.
-    if ((await ligarPelaZernio(n, api, deps.ligar)).como !== "ligou") await deps.queda(n.tenantId, n.id, "removida", em);
-    return;
-  }
   if (!conta || !conta.sadia) {
     await deps.queda(n.tenantId, n.id, conta ? "desconectou" : "removida", em);
     return;
@@ -78,7 +83,21 @@ export async function conferirWhatsapps(acabou: () => boolean = () => false, dep
   if (!numeros.length) return resumo;
   const api = deps.cliente();
   const porLoja = new Map<string, NumeroLigado[]>();
-  for (const n of numeros) porLoja.set(n.tenantId, [...(porLoja.get(n.tenantId) ?? []), n]);
+  // Quem vem primeiro muda a cada rodada: com a Zernio lenta, o corte não cai sempre nos mesmos.
+  const ids = girar(numeros.map((n) => n.id), deps.agora().getTime());
+  const vez = new Map(ids.map((id, i) => [id, i]));
+  const naVez = [...numeros].sort((a, b) => vez.get(a.id)! - vez.get(b.id)!);
+  for (const n of naVez) {
+    if (n.situacao !== "cancelada") continue;
+    if (acabou()) break;
+    try {
+      await limparCancelada(n, api, deps);
+    } catch (e) {
+      resumo.erros += 1;
+      console.error(`[jornada/whatsapp] ${n.tenantId}: cancelado ${n.id}: ${motivoDoErro(e)}`);
+    }
+  }
+  for (const n of naVez) if (n.situacao !== "cancelada") porLoja.set(n.tenantId, [...(porLoja.get(n.tenantId) ?? []), n]);
   const daLiberada: NumeroLigado[] = [];
   for (const [tenantId, dela] of porLoja) {
     try {

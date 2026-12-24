@@ -61,21 +61,21 @@ create table if not exists public.journey_whatsapp (
   constraint journey_whatsapp_id_key unique (id),
   constraint journey_whatsapp_telefone_valido check (phone_key ~ '^[1-9][0-9]{9}$'),
   constraint journey_whatsapp_provedor_valido check (provider in ('zernio')),
-  constraint journey_whatsapp_situacao_valida check (status in ('pendente', 'ativa', 'caiu')),
-  constraint journey_whatsapp_ligada_tem_conta check (status = 'pendente' or (account_ref is not null and connected_at is not null)),
+  constraint journey_whatsapp_situacao_valida check (status in ('pendente', 'ativa', 'caiu', 'cancelada')),
+  constraint journey_whatsapp_ligada_tem_conta check (status in ('pendente', 'cancelada') or (account_ref is not null and connected_at is not null)),
   constraint journey_whatsapp_perfil_tamanho check (char_length(profile_ref) between 1 and 64),
   constraint journey_whatsapp_conta_tamanho check (char_length(account_ref) between 1 and 64),
   constraint journey_whatsapp_erro_valido check (last_error in ('desconectou', 'app_desconectado', 'outro_provedor', 'sem_aviso', 'removida'))
 );
 comment on table public.journey_whatsapp is
-  'Jornada: números do atendimento ligados pela API oficial. pendente = a loja saiu para conectar. Só service_role.';
+  'Jornada: números do atendimento ligados pela API oficial. pendente = a loja saiu para conectar; cancelada = desligada ou desistida, guardada até o cron confirmar que nada ficou no provedor. Só service_role.';
 comment on column public.journey_whatsapp.status_at is
   'A hora do fato que pôs a situação: um aviso mais velho que ela, atrasado ou repetido, não muda nada.';
 comment on column public.journey_whatsapp.lists_ack_at is
   'Quando a loja marcou que entendeu que as listas de transmissão deste número param; lists_ack_by é quem.';
 -- Um número só entra numa loja da Girumo. A pendente não conta: qualquer uma pode escrever o telefone de outra, e quem prova
 -- que é dono é o cadastro da Meta.
-create unique index if not exists journey_whatsapp_um_dono_key on public.journey_whatsapp (phone_key) where status <> 'pendente';
+create unique index if not exists journey_whatsapp_um_dono_key on public.journey_whatsapp (phone_key) where status in ('ativa', 'caiu');
 create unique index if not exists journey_whatsapp_conta_key on public.journey_whatsapp (account_ref) where account_ref is not null;
 alter table public.journey_whatsapp enable row level security;
 revoke all on table public.journey_whatsapp from public, anon, authenticated;
@@ -126,7 +126,8 @@ grant select, insert, update, delete on table public.journey_talks to service_ro
 
 -- 4) Uma mensagem. O que fica depende só de QUAIS mensagens existiram, nunca da ordem nem de quantas vezes o aviso veio:
 --    conversa é um grupo de mensagens sem 7 dias de silêncio no meio, e a primeira resposta é a primeira saída a partir da
---    primeira entrada. Falso = não é deste número, ou é de antes de ele ser ligado, ou do futuro.
+--    primeira entrada. O limite é reply_marks: passou de 200 respostas sem nenhuma pergunta antes, as mais velhas saem da conta.
+--    Falso = não é deste número, ou é de antes de ele ser ligado, ou do futuro.
 create or replace function public.journey_talk_hit(p_tenant uuid, p_conta text, p_contato text, p_direcao text, p_em timestamptz)
 returns boolean
 language plpgsql
@@ -148,7 +149,7 @@ begin
   select w.phone_key, w.last_signal_at into v_numero
     from public.journey_whatsapp w
     join public.tenant_settings s on s.tenant_id = w.tenant_id and s.journey_enabled and s.whatsapp_api_enabled
-   where w.tenant_id = p_tenant and w.account_ref = p_conta and w.status <> 'pendente' and w.connected_at <= p_em;
+   where w.tenant_id = p_tenant and w.account_ref = p_conta and w.status in ('ativa', 'caiu') and w.connected_at <= p_em;
   if not found then return false; end if;
 
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('journey_talks:' || p_tenant::text || ':' || p_contato, 0));
@@ -239,6 +240,38 @@ comment on function public.journey_talk_counts(uuid) is
   'Jornada: conversas de WhatsApp com mensagem da cliente hoje e em 7 dias, por número da loja. Só service_role.';
 revoke all on function public.journey_talk_counts(uuid) from public, anon, authenticated;
 grant execute on function public.journey_talk_counts(uuid) to service_role;
+
+-- 5b) A queda e a volta de um número, com o aviso do sino na mesma transação: sem isso, um erro no meio deixaria o número
+--     caído sem ninguém saber. Só vira quem está em p_de e com um fato mais velho que p_em. '{final}' no texto vira os 4
+--     últimos dígitos.
+create or replace function public.journey_whatsapp_turn(
+  p_tenant uuid, p_id uuid, p_caiu boolean, p_motivo text, p_em timestamptz, p_titulo text, p_corpo text, p_href text)
+returns boolean
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_chave text;
+begin
+  update public.journey_whatsapp w
+     set status = case when p_caiu then 'caiu' else 'ativa' end, last_error = case when p_caiu then p_motivo end, status_at = p_em
+   where w.tenant_id = p_tenant and w.id = p_id and w.status = case when p_caiu then 'ativa' else 'caiu' end and w.status_at <= p_em
+  returning w.phone_key into v_chave;
+  if not found then return false; end if;
+  delete from public.notifications n where n.tenant_id = p_tenant and n.type = 'whatsapp_api' and n.href = p_href;
+  if p_caiu then
+    insert into public.notifications (tenant_id, type, title, body, href)
+      values (p_tenant, 'whatsapp_api', p_titulo, replace(p_corpo, '{final}', right(v_chave, 4)), p_href);
+  end if;
+  return true;
+end;
+$$;
+comment on function public.journey_whatsapp_turn(uuid, uuid, boolean, text, timestamptz, text, text, text) is
+  'Jornada: o número do WhatsApp do atendimento caiu ou voltou, com o aviso do sino junto. Só service_role.';
+revoke all on function public.journey_whatsapp_turn(uuid, uuid, boolean, text, timestamptz, text, text, text) from public, anon, authenticated;
+grant execute on function public.journey_whatsapp_turn(uuid, uuid, boolean, text, timestamptz, text, text, text) to service_role;
 
 -- 6) Junção. Corpo do C3 (20261225090000) mais as conversas.
 create or replace function public.journey_merge(p_tenant uuid, p_fica uuid, p_sai uuid)

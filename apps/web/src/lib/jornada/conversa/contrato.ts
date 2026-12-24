@@ -42,6 +42,7 @@ export const VOLTA = {
   erro_outro_numero: { erro: true, texto: "O número escolhido na Meta não é o que você pediu para conectar. Tente de novo e escolha o mesmo número." },
   erro_outra_loja: { erro: true, texto: "Este número já está ligado em outro lugar. Desligue lá primeiro, ou fale com o suporte." },
   erro_aplicativo: { erro: true, texto: "A Meta não achou este número no WhatsApp Business. Confira se o aplicativo está atualizado e aberto no celular e tente de novo." },
+  erro_sem_mensagens: { erro: true, texto: "O número entrou, mas as mensagens ainda não estão chegando à Girumo. Ela confere de novo em até 6 horas; se continuar assim, conecte de novo." },
   erro_conta: { erro: true, texto: "Nenhum número veio da Meta. Conecte de novo e vá até o fim." },
   erro_servico: { erro: true, texto: "Não deu para concluir a conexão agora. Tente de novo." },
 } as const satisfies Record<string, { erro: boolean; texto: string }>;

@@ -11,12 +11,13 @@ import { getSupabaseAdmin } from "@/lib/supabase/server";
 const TABELA = "journey_whatsapp";
 const COLUNAS = "tenant_id, phone_key, id, profile_ref, account_ref, status, status_at, connected_at, last_signal_at, last_error, history_purged_at";
 const PAGINA = 1000;
+const LIGADAS = ["ativa", "caiu"];
 const UNIQUE_VIOLATION = "23505";
 const COLUNA_AUSENTE = "42703";
 /** A Zernio espera o nosso 2xx em 5 s: as duas consultas do aviso cabem, com folga. */
 const PRAZO_DO_AVISO_MS = 2_000;
 
-export type SituacaoDoNumero = "pendente" | "ativa" | "caiu";
+export type SituacaoDoNumero = "pendente" | "ativa" | "caiu" | "cancelada";
 export type MotivoDaQueda = "desconectou" | "app_desconectado" | "outro_provedor" | "sem_aviso" | "removida";
 export type NumeroLigado = {
   tenantId: string;
@@ -69,6 +70,19 @@ export async function gravarLiberacao(tenantId: string, enabled: boolean): Promi
   if (error) throw falha("tenant_settings", error);
 }
 
+/** A loja foi encerrada: a liberação sai, para ninguém ligar de novo. Só escreve em quem tinha. */
+export async function tirarLiberacao(tenantId: string): Promise<void> {
+  const { error } = await banco().from("tenant_settings").update({ whatsapp_api_enabled: false }).eq("tenant_id", tenantId).eq("whatsapp_api_enabled", true);
+  if (error) throw falha("tenant_settings", error);
+}
+
+/** O nome que a página da Meta mostra: quem conecta tem de ver a que loja está dando o número. */
+export async function nomeDaLoja(tenantId: string): Promise<string> {
+  const { data, error } = await banco().from("organizations").select("name").eq("id", tenantId).maybeSingle();
+  if (error) throw falha("organizations", error);
+  return (data as { name?: string | null } | null)?.name?.trim() ?? "";
+}
+
 /** Para o cartão do admin. */
 export async function lerLiberacao(tenantId: string): Promise<boolean> {
   const { data, error } = await banco().from("tenant_settings").select("whatsapp_api_enabled").eq("tenant_id", tenantId).maybeSingle();
@@ -96,7 +110,7 @@ export async function numeroPelaConta(conta: string): Promise<{ tenantId: string
     .from(TABELA)
     .select("tenant_id, id")
     .eq("account_ref", conta)
-    .neq("status", "pendente")
+    .in("status", LIGADAS)
     .limit(1)
     .abortSignal(AbortSignal.timeout(PRAZO_DO_AVISO_MS));
   if (error) throw falha(TABELA, error);
@@ -106,7 +120,7 @@ export async function numeroPelaConta(conta: string): Promise<{ tenantId: string
 
 /** O número já está ligado em outra loja? A pendente não conta: ali ninguém provou que é dono. */
 export async function ligadoEmOutraLoja(tenantId: string, chave: string): Promise<boolean> {
-  const { data, error } = await banco().from(TABELA).select("id").eq("phone_key", chave).neq("tenant_id", tenantId).neq("status", "pendente").limit(1);
+  const { data, error } = await banco().from(TABELA).select("id").eq("phone_key", chave).neq("tenant_id", tenantId).in("status", LIGADAS).limit(1);
   if (error) throw falha(TABELA, error);
   return (data ?? []).length > 0;
 }
@@ -149,27 +163,45 @@ export async function salvarPendente(tenantId: string, chave: string, perfil: st
     .single();
   if (error) throw falha(TABELA, error);
   const numero = paraNumero(data as Linha);
-  if (numero.situacao !== "pendente") return numero;
-  // A tentativa nova adia a limpeza da pendente.
-  const { error: hora } = await banco().from(TABELA).update({ status_at: agora }).eq("tenant_id", tenantId).eq("id", numero.id).eq("status", "pendente");
+  if (numero.situacao === "ativa" || numero.situacao === "caiu") return numero;
+  // A tentativa nova adia a limpeza da pendente e reabre a cancelada.
+  const { error: hora } = await banco()
+    .from(TABELA)
+    .update({ status: "pendente", status_at: agora, connected_by: quem })
+    .eq("tenant_id", tenantId)
+    .eq("id", numero.id)
+    .in("status", ["pendente", "cancelada"]);
   if (hora) throw falha(TABELA, hora);
-  return { ...numero, situacaoEm: agora };
+  return { ...numero, situacao: "pendente", situacaoEm: agora };
 }
 
-/** Ligou, ou ligou de novo. Falso: o número (ou a conta) já é de outra loja. */
-export async function ligarNumero(tenantId: string, id: string, conta: string): Promise<boolean> {
+export type Ligacao = "ligou" | "outra_loja" | "sumiu";
+
+/**
+ * Ligou, ou ligou de novo. Quem já está ligado nesta conta fica como está: refazer a hora jogaria fora mensagem que vem
+ * chegando. `sumiu`: a loja cancelou no meio, e quem chama apaga a conta que nasceu.
+ */
+export async function ligarNumero(tenantId: string, id: string, conta: string): Promise<Ligacao> {
   const agora = new Date().toISOString();
+  const atual = await numeroPeloId(tenantId, id);
+  if (!atual || atual.situacao === "cancelada") return "sumiu";
+  if (atual.situacao === "ativa" && atual.conta === conta) return "ligou";
   const { data, error } = await banco()
     .from(TABELA)
     .update({ account_ref: conta, status: "ativa", status_at: agora, connected_at: agora, last_error: null, history_purged_at: null })
     .eq("tenant_id", tenantId)
     .eq("id", id)
+    .eq("status", atual.situacao)
     .select("id");
-  if (error?.code === UNIQUE_VIOLATION) return false;
+  if (error?.code === UNIQUE_VIOLATION) return "outra_loja";
   if (error) throw falha(TABELA, error);
-  if ((data ?? []).length === 0) throw falha(TABELA, { code: "PGRST116" });
+  if ((data ?? []).length === 0) {
+    // Mudou entre a leitura e a escrita: ou a outra volta ligou esta mesma conta, ou a loja cancelou.
+    const depois = await numeroPeloId(tenantId, id);
+    return depois?.situacao === "ativa" && depois.conta === conta ? "ligou" : "sumiu";
+  }
   await apagarAviso(tenantId, id);
-  return true;
+  return "ligou";
 }
 
 const AVISO = "whatsapp_api";
@@ -183,51 +215,50 @@ async function apagarAviso(tenantId: string, id: string): Promise<void> {
 
 /**
  * Só vira quem está na situação de partida e com um fato mais velho que `em`: aviso repetido, atrasado ou duas rodadas
- * juntas não viram de novo, e a queda de antes da reconexão não derruba o número.
+ * juntas não viram de novo, e a queda de antes da reconexão não derruba o número. O sino vai na mesma transação.
  */
-async function virar(tenantId: string, id: string, de: SituacaoDoNumero, em: Date, muda: { status: SituacaoDoNumero; last_error: MotivoDaQueda | null }): Promise<string | null> {
-  const { data, error } = await banco()
+async function virar(tenantId: string, id: string, motivo: MotivoDaQueda | null, em: Date): Promise<boolean> {
+  const { data, error } = await banco().rpc("journey_whatsapp_turn", {
+    p_tenant: tenantId,
+    p_id: id,
+    p_caiu: motivo !== null,
+    p_motivo: motivo,
+    p_em: em.toISOString(),
+    p_titulo: "Um WhatsApp do atendimento caiu",
+    p_corpo: "O número com final {final} parou de avisar a Girumo, e as conversas novas não contam. Abra o WhatsApp Business no celular e conecte de novo em Resultados, Rastreamento.",
+    p_href: hrefDoNumero(id),
+  });
+  if (error) throw falha("journey_whatsapp_turn", error);
+  return data === true;
+}
+
+export const marcarQueda = (tenantId: string, id: string, motivo: MotivoDaQueda, em: Date): Promise<boolean> => virar(tenantId, id, motivo, em);
+export const marcarVolta = (tenantId: string, id: string, em: Date): Promise<boolean> => virar(tenantId, id, null, em);
+
+/**
+ * Desligada ou desistida. A linha fica por um dia: a página da Meta pode estar aberta, e a Zernio termina o cadastro mesmo
+ * com o navegador fechado. É por ela que a conferência acha e apaga o que nascer. Já para de contar aqui, e solta o número.
+ */
+export async function cancelarNumero(tenantId: string, id: string): Promise<void> {
+  const { error } = await banco()
     .from(TABELA)
-    .update({ ...muda, status_at: em.toISOString() })
+    .update({ status: "cancelada", status_at: new Date().toISOString(), account_ref: null, connected_at: null, last_error: null })
     .eq("tenant_id", tenantId)
     .eq("id", id)
-    .eq("status", de)
-    .lte("status_at", em.toISOString())
-    .select("phone_key");
+    .neq("status", "cancelada");
   if (error) throw falha(TABELA, error);
-  return ((data ?? []) as { phone_key: string }[])[0]?.phone_key ?? null;
-}
-
-export async function marcarQueda(tenantId: string, id: string, motivo: MotivoDaQueda, em: Date): Promise<boolean> {
-  const chave = await virar(tenantId, id, "ativa", em, { status: "caiu", last_error: motivo });
-  if (!chave) return false;
-  const { error } = await banco().from("notifications").insert({
-    tenant_id: tenantId,
-    type: AVISO,
-    title: "Um WhatsApp do atendimento caiu",
-    body: `O número com final ${chave.slice(-4)} parou de avisar a Girumo, e as conversas novas não contam. Abra o WhatsApp Business no celular e conecte de novo em Resultados, Rastreamento.`,
-    href: hrefDoNumero(id),
-  });
-  if (error) throw falha("notifications", error);
-  return true;
-}
-
-export async function marcarVolta(tenantId: string, id: string, em: Date): Promise<boolean> {
-  if (!(await virar(tenantId, id, "caiu", em, { status: "ativa", last_error: null }))) return false;
   await apagarAviso(tenantId, id);
-  return true;
+}
+
+/** A cancelada que já não tem nada na Zernio. Se a loja voltou a conectar nesse meio, a linha não é mais esta, e fica. */
+export async function apagarCancelada(tenantId: string, id: string, situacaoEm: string): Promise<void> {
+  const { error } = await banco().from(TABELA).delete().eq("tenant_id", tenantId).eq("id", id).eq("status", "cancelada").eq("status_at", situacaoEm);
+  if (error) throw falha(TABELA, error);
 }
 
 export async function marcarHistoricoApagado(tenantId: string, id: string): Promise<void> {
   const { error } = await banco().from(TABELA).update({ history_purged_at: new Date().toISOString() }).eq("tenant_id", tenantId).eq("id", id);
   if (error) throw falha(TABELA, error);
-}
-
-/** A linha e o aviso dela. As conversas contadas ficam. */
-export async function apagarNumero(tenantId: string, id: string): Promise<void> {
-  const { error } = await banco().from(TABELA).delete().eq("tenant_id", tenantId).eq("id", id);
-  if (error) throw falha(TABELA, error);
-  await apagarAviso(tenantId, id);
 }
 
 // --- Conversas ----------------------------------------------------------------------------------

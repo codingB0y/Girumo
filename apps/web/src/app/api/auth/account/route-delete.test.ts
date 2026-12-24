@@ -101,6 +101,7 @@ test("DELETE do dono: encerra a loja (agendamentos e fila) antes de apagar o log
     "DELETE schedules",
     "PATCH engine_commands",
     "GET meta_ads_connections",
+    "PATCH tenant_settings",
     "GET journey_whatsapp",
     `DELETE ${APAGA_LOGIN}`,
   ]);

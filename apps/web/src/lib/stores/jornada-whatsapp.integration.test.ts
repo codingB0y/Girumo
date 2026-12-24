@@ -9,7 +9,7 @@ import { getSupabaseAdmin } from "@/lib/supabase/server";
 import { conta as avisoDaConta, mensagem } from "@/test/aviso-whatsapp";
 
 import {
-  apagarNumero, chavesDaLoja, conversasPorNumero, ligadoEmOutraLoja, ligarNumero, marcarQueda, marcarVolta, numeroPelaConta, numeroPeloId,
+  apagarCancelada, cancelarNumero, chavesDaLoja, conversasPorNumero, ligadoEmOutraLoja, ligarNumero, marcarQueda, marcarVolta, numeroPelaConta, numeroPeloId,
   numerosDaLoja, salvarPendente,
 } from "./jornada-whatsapp";
 
@@ -86,7 +86,7 @@ before(async () => {
   ]);
   await loja("tenant_settings", [lojaA, lojaB].map((tenant_id) => ({ tenant_id, journey_enabled: true, whatsapp_api_enabled: true })));
   const n = await salvarPendente(lojaA, chaveA, `perfil-a-${RUN}`, quem);
-  assert.equal(await ligarNumero(lojaA, n.id, contaA), true);
+  assert.equal(await ligarNumero(lojaA, n.id, contaA), "ligou");
   await banco().from("journey_whatsapp").update({ connected_at: iso(agora - 100 * DIA) }).eq("tenant_id", lojaA);
 });
 after(async () => {
@@ -216,7 +216,8 @@ test("contagem de hoje e de 7 dias: só conversa em que a cliente escreveu, por 
   await bater("c-so-loja", { saiu: true, em: agora }, conta);
   assert.deepEqual((await conversasPorNumero(lojaA)).get(outra), { hoje: 1, sete: 2 });
   assert.equal((await conversasPorNumero(lojaB)).size, 0);
-  await apagarNumero(lojaA, n.id);
+  await cancelarNumero(lojaA, n.id);
+  assert.equal(await bater("c-hoje", { saiu: false, em: agora + 1000 }, conta), false, "desligado não conta mais");
   assert.equal((await conversas("c-hoje")).length, 1, "desligar não apaga o que já contou");
 });
 
@@ -224,25 +225,38 @@ test("um número só entra numa loja; a tentativa de outra não o segura", { ski
   const daB = await salvarPendente(lojaB, chaveA, `perfil-b-${RUN}`, quem);
   assert.equal(await ligadoEmOutraLoja(lojaB, chaveA), true);
   assert.equal(await ligadoEmOutraLoja(lojaA, chaveA), false);
-  assert.equal(await ligarNumero(lojaB, daB.id, `conta-b-${RUN}`), false);
+  assert.equal(await ligarNumero(lojaB, daB.id, `conta-b-${RUN}`), "outra_loja");
   assert.equal((await numeroPeloId(lojaB, daB.id))?.situacao, "pendente");
   assert.equal(await numeroPeloId(lojaA, daB.id), null);
   assert.equal((await numeroPelaConta(contaA))?.tenantId, lojaA);
   // Conectar de novo não rebaixa a ligada.
   assert.equal((await salvarPendente(lojaA, chaveA, `perfil-a-${RUN}`, quem)).situacao, "ativa");
-  await apagarNumero(lojaB, daB.id);
+  // Ligar de novo a mesma conta não refaz a hora: a mensagem que vem chegando continua valendo.
+  const antes = (await numerosDaLoja(lojaA)).find((x) => x.chave === chaveA)!;
+  assert.equal(await ligarNumero(lojaA, antes.id, contaA), "ligou");
+  assert.equal((await numeroPeloId(lojaA, antes.id))?.ligadoEm, antes.ligadoEm);
+  // Cancelada: não liga, a tentativa nova a reabre, e a limpeza com a hora velha não a apaga.
+  await cancelarNumero(lojaB, daB.id);
+  assert.equal(await ligarNumero(lojaB, daB.id, `conta-b-${RUN}`), "sumiu");
+  const velha = (await numeroPeloId(lojaB, daB.id))!;
+  assert.equal((await salvarPendente(lojaB, chaveA, `perfil-b-${RUN}`, quem)).situacao, "pendente");
+  await apagarCancelada(lojaB, daB.id, velha.situacaoEm);
+  assert.equal((await numeroPeloId(lojaB, daB.id))?.situacao, "pendente");
+  await cancelarNumero(lojaB, daB.id);
+  await apagarCancelada(lojaB, daB.id, (await numeroPeloId(lojaB, daB.id))!.situacaoEm);
+  assert.equal(await numeroPeloId(lojaB, daB.id), null);
 });
 
 test("queda e volta: um aviso no sino por queda, e fato velho não muda nada", { skip: PULAR }, async () => {
   const sino = async () => ((await banco().from("notifications").select("title, body, href").eq("tenant_id", lojaA).eq("type", "whatsapp_api")).data ?? []) as { body: string }[];
-  const [{ id }] = await numerosDaLoja(lojaA);
+  const { id } = (await numerosDaLoja(lojaA)).find((x) => x.chave === chaveA)!;
   const t = (s: number) => new Date(Date.now() + s * 1000);
   assert.equal(await marcarQueda(lojaA, id, "desconectou", t(-3600)), false, "queda de antes de ligar");
   assert.equal(await marcarQueda(lojaB, id, "desconectou", t(10)), false, "de outra loja");
   const quedas = await Promise.all([marcarQueda(lojaA, id, "desconectou", t(10)), marcarQueda(lojaA, id, "app_desconectado", t(10))]);
   assert.equal(quedas.filter(Boolean).length, 1);
   assert.equal((await sino()).length, 1);
-  assert.ok(!(await sino())[0].body.includes(chaveA));
+  assert.ok(!(await sino())[0].body.includes(chaveA) && (await sino())[0].body.includes(`final ${chaveA.slice(-4)}`));
   assert.equal(await marcarVolta(lojaA, id, t(5)), false, "volta de antes da queda");
   assert.equal(await marcarVolta(lojaA, id, t(20)), true);
   assert.equal(await marcarQueda(lojaA, id, "desconectou", t(15)), false, "queda atrasada, de antes da volta");

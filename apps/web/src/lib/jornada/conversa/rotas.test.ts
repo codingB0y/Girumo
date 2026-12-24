@@ -27,10 +27,11 @@ function mundo(extra: Partial<DepsDasRotas> = {}, api: Partial<ClienteDoWhatsapp
   const feito: string[] = [];
   const cliente = {
     perfil: async () => "p1",
-    urlDeConexao: async (_p: string, v: string) => { feito.push(`url ${v}`); return { authUrl: "https://exemplo.test/pagina" }; },
+    urlDeConexao: async (_p: string, v: string, _c: string, loja: string) => { feito.push(`url ${v}`, `marca ${loja}`); return { authUrl: "https://exemplo.test/pagina" }; },
     contas: async () => [{ id: "c1", sadia: true, chave: CHAVE }],
     apagarConta: async (c: string) => { feito.push(`apagarConta ${c}`); },
     saude: async () => ({ conexao: "ligada", semAviso: false, outroProvedor: false, historicoVeio: false }),
+    perfilExiste: async () => true,
     apagarHistorico: async () => { feito.push("apagarHistorico"); },
     desligar: async (p: string) => { feito.push(`desligar ${p}`); },
     enderecosDeAviso: async () => [],
@@ -48,8 +49,10 @@ function mundo(extra: Partial<DepsDasRotas> = {}, api: Partial<ClienteDoWhatsapp
     daLoja: async () => [CHAVE],
     deOutra: async () => false,
     salvarPendente: async (_t, chave, perfil, quem) => { feito.push(`pendente ${chave} ${perfil} ${quem}`); return numero(); },
-    ligar: async (_t, _id, conta) => { feito.push(`ligar ${conta}`); return true; },
-    apagar: async (_t, id) => { feito.push(`apagar ${id}`); },
+    ligar: async (_t, _id, conta) => { feito.push(`ligar ${conta}`); return "ligou"; },
+    cancelar: async (_t, id) => { feito.push(`cancelar ${id}`); },
+    queda: async (_t, _id, motivo) => { feito.push(`queda ${motivo}`); return true; },
+    nome: async () => "Loja Exemplo",
     historicoApagado: async () => { feito.push("historicoApagado"); },
     contexto: async () => ({ tenantId: LOJA, autor: EU }),
     cliente: () => cliente,
@@ -64,14 +67,15 @@ function mundo(extra: Partial<DepsDasRotas> = {}, api: Partial<ClienteDoWhatsapp
 const pedir = (corpo: unknown = { chave: CHAVE, entendiAsListas: true }) => new Request("https://app.test/api/jornada/whatsapp/conectar", { method: "POST", body: JSON.stringify(corpo) });
 const naVolta = (query = "", quem = { tenantId: LOJA, userId: EU, numeroId: NUMERO }, em = AGORA) =>
   new Request(`https://app.test/api/jornada/whatsapp/volta?state=${encodeURIComponent(emitirEstado(quem, SEGREDO, em))}${query}`);
+const OK = "&connected=whatsapp&accountId=c1";
 const retorno = (r: Response) => new URL(r.headers.get("location") ?? "").searchParams.get("whatsapp");
 
 test("conectar: guarda quem entendeu, põe o aviso de pé e só então manda para a página", async () => {
   const { deps, feito } = mundo();
   const r = await conectar(pedir(), deps);
   assert.deepEqual([r.status, await r.json()], [200, { authUrl: "https://exemplo.test/pagina" }]);
-  assert.deepEqual(feito.map((f) => f.split("?")[0]), [`pendente ${CHAVE} p1 ${EU}`, "endereco p1", "url https://app.test/api/jornada/whatsapp/volta"]);
-  assert.doesNotMatch(Buffer.from(decodeURIComponent(feito[2].split("state=")[1]).split(".")[0], "base64url").toString(), new RegExp(CHAVE));
+  assert.deepEqual(feito.map((f) => f.split("?")[0]), [`pendente ${CHAVE} p1 ${EU}`, "desligar p1", "endereco p1", "url https://app.test/api/jornada/whatsapp/volta", "marca Loja Exemplo"]);
+  assert.doesNotMatch(Buffer.from(decodeURIComponent(feito[3].split("state=")[1]).split(".")[0], "base64url").toString(), new RegExp(CHAVE));
 });
 
 test("conectar é recusado, e nada nasce na Zernio", async () => {
@@ -104,11 +108,47 @@ test("a Zernio não aceitou guardar só identificadores: a conexão não segue, 
   assert.match(String(avisos.mock.calls[0].arguments[0]), /403 insufficient_permissions$/);
 });
 
-test("volta: ignora os ids da URL e liga a conta que a Zernio lista", async () => {
+test("volta: liga a conta que a Zernio lista, e só se for a desta volta", async () => {
   const { deps, feito } = mundo();
-  const r = await volta(naVolta("&connected=whatsapp&accountId=c666&profileId=p666"), deps);
+  const r = await volta(naVolta("&connected=whatsapp&accountId=c1&profileId=p666"), deps);
   assert.deepEqual([r.status, retorno(r)], [303, "conectado"]);
   assert.deepEqual(feito, ["ligar c1", "endereco p1"]);
+  // Quem não terminou o cadastro não tem o id: abrir a própria volta não fica com o número de outra pessoa.
+  for (const q of ["", "&accountId=c666"]) {
+    const sem = mundo();
+    assert.notEqual(retorno(await volta(naVolta(q), sem.deps)), "conectado");
+    assert.deepEqual(sem.feito, ["apagarConta c1"]);
+  }
+});
+
+test("volta em outra sessão, sem sessão, ou de conexão cancelada: larga o que nasceu; número de pé não cai", async () => {
+  const largou = ["cancelar " + NUMERO, "desligar p1"];
+  for (const contexto of [async () => ({ tenantId: LOJA, autor: "pessoa-2" }), async () => new Response(null, { status: 401 }), async () => new Response(null, { status: 403 })]) {
+    const m = mundo({ contexto });
+    await volta(naVolta(OK), m.deps);
+    assert.deepEqual(m.feito, largou);
+    const dePe = mundo({ contexto, numero: async () => numero({ situacao: "ativa", conta: "c1" }) });
+    await volta(naVolta(OK), dePe.deps);
+    assert.deepEqual(dePe.feito, []);
+  }
+  const cancelada = mundo({ numero: async () => numero({ situacao: "cancelada" }) });
+  assert.equal(retorno(await volta(naVolta(OK), cancelada.deps)), "erro_estado");
+  assert.deepEqual(cancelada.feito, largou);
+  // A Zernio fora não vira tela quebrada: a conferência repete.
+  const fora = mundo({ numero: async () => numero({ situacao: "cancelada" }) }, { desligar: async () => { throw new ZernioError(500, "x", "http_500", null, "x"); } });
+  assert.equal((await volta(naVolta(OK), fora.deps)).status, 303);
+});
+
+test("cancelou enquanto ligava: a conta que nasceu é apagada", async () => {
+  const m = mundo({ ligar: async () => "sumiu" });
+  assert.equal(retorno(await volta(naVolta(OK), m.deps)), "erro_estado");
+  assert.deepEqual(m.feito, ["apagarConta c1"]);
+});
+
+test("entrou, mas as mensagens não chegam: não diz que está pronto", async () => {
+  const m = mundo({}, { saude: async () => ({ conexao: "ligada", semAviso: true, outroProvedor: false, historicoVeio: false }) });
+  assert.equal(retorno(await volta(naVolta(OK), m.deps)), "erro_sem_mensagens");
+  assert.equal(m.feito.at(-1), "queda sem_aviso");
 });
 
 test("volta com `state` vencido, mexido, de outra pessoa, de outra loja ou de número que saiu: nada liga", async () => {
@@ -117,7 +157,6 @@ test("volta com `state` vencido, mexido, de outra pessoa, de outra loja ou de n�
     naVolta("", eu, AGORA - 91 * 60_000),
     new Request("https://app.test/volta?state=x.y"),
     new Request("https://app.test/volta"),
-    naVolta("", { ...eu, userId: "pessoa-2" }),
     naVolta("", { ...eu, tenantId: "outra-loja" }),
     naVolta("", { ...eu, numeroId: "outro" }),
   ];
@@ -126,7 +165,7 @@ test("volta com `state` vencido, mexido, de outra pessoa, de outra loja ou de n�
     assert.equal(retorno(await volta(req, deps)), "erro_estado", String(i));
     assert.deepEqual(feito, []);
   }
-  const semSessao = await volta(naVolta(), mundo({ contexto: async () => new Response(null, { status: 401 }) }).deps);
+  const semSessao = await volta(naVolta(OK), mundo({ contexto: async () => new Response(null, { status: 401 }) }).deps);
   assert.equal(semSessao.headers.get("location"), "https://app.test/login");
   assert.equal(retorno(await volta(naVolta(), mundo({ contexto: async () => new Response(null, { status: 403 }) }).deps)), "erro_sessao");
 });
@@ -140,26 +179,26 @@ test("volta confere a sessão na loja do `state`, e não na que o navegador traz
 
 test("entrou outro número, nenhum, ou um que já é de outra loja: o que nasceu lá é apagado", async () => {
   const outro = mundo({}, { contas: async () => [{ id: "c7", sadia: true, chave: "1100000007" }] });
-  assert.equal(retorno(await volta(naVolta(), outro.deps)), "erro_outro_numero");
+  assert.equal(retorno(await volta(naVolta("&accountId=c7"), outro.deps)), "erro_outro_numero");
   assert.deepEqual(outro.feito, ["apagarConta c7"]);
   assert.equal(retorno(await volta(naVolta(), mundo({}, { contas: async () => [] }).deps)), "erro_conta");
-  const deOutra = mundo({ ligar: async () => false });
-  assert.equal(retorno(await volta(naVolta(), deOutra.deps)), "erro_outra_loja");
-  assert.deepEqual(deOutra.feito, ["apagarConta c1", `apagar ${NUMERO}`]);
+  const deOutra = mundo({ ligar: async () => "outra_loja" });
+  assert.equal(retorno(await volta(naVolta(OK), deOutra.deps)), "erro_outra_loja");
+  assert.deepEqual(deOutra.feito, ["apagarConta c1", `cancelar ${NUMERO}`]);
 });
 
 test("a liberação saiu no meio: desliga o que acabou de nascer", async () => {
   const { deps, feito } = mundo({ chaves: async () => ({ jornada: true, whatsapp: false }) });
-  assert.equal(retorno(await volta(naVolta(), deps)), "erro_liberacao");
-  assert.deepEqual(feito, ["desligar p1", `apagar ${NUMERO}`]);
+  assert.equal(retorno(await volta(naVolta(OK), deps)), "erro_liberacao");
+  assert.deepEqual(feito, [`cancelar ${NUMERO}`, "desligar p1"]);
 });
 
 test("o histórico que vier mesmo assim é apagado; falha depois de ligar não desfaz a ligação", async () => {
   const veio = mundo({}, { saude: async () => ({ conexao: "ligada", semAviso: false, outroProvedor: false, historicoVeio: true }) });
-  assert.equal(retorno(await volta(naVolta(), veio.deps)), "conectado");
+  assert.equal(retorno(await volta(naVolta(OK), veio.deps)), "conectado");
   assert.deepEqual(veio.feito.slice(-2), ["apagarHistorico", "historicoApagado"]);
   const falha = mundo({}, { saude: async () => { throw new ZernioError(500, "x", "http_500", null, "x"); } });
-  assert.equal(retorno(await volta(naVolta(), falha.deps)), "conectado");
+  assert.equal(retorno(await volta(naVolta(OK), falha.deps)), "conectado");
 });
 
 test("recusas da Meta e da Zernio viram frase com o que fazer, e o log não leva a mensagem", async () => {
@@ -180,15 +219,15 @@ test("recusas da Meta e da Zernio viram frase com o que fazer, e o log não leva
   assert.doesNotMatch(String(recados.mock.calls[0].arguments[0]), /5511|recusado$/);
 });
 
-test("desligar: primeiro na Zernio; número de outra loja é 404", async () => {
+test("desligar: para de contar aqui e sai da Zernio; se ela falhar, a conferência repete; número de outra loja é 404", async () => {
   const pedido = (id: unknown) => new Request("https://app.test/x", { method: "DELETE", body: JSON.stringify({ id }) });
   const { deps, feito } = mundo();
   assert.equal((await desligar(pedido(NUMERO), deps)).status, 200);
-  assert.deepEqual(feito, ["desligar p1", `apagar ${NUMERO}`]);
+  assert.deepEqual(feito, [`cancelar ${NUMERO}`, "desligar p1"]);
   for (const id of ["aaaaaaaa-0000-4000-8000-000000000008", "x", null]) assert.equal((await desligar(pedido(id), deps)).status, 404);
   const fora = mundo({}, { desligar: async () => { throw new ZernioError(500, "x", "http_500", null, "x"); } });
-  assert.equal((await desligar(pedido(NUMERO), fora.deps)).status, 502);
-  assert.deepEqual(fora.feito, []);
+  assert.equal((await desligar(pedido(NUMERO), fora.deps)).status, 200);
+  assert.deepEqual(fora.feito, [`cancelar ${NUMERO}`]);
 });
 
 test("admin: tirar a liberação desliga; dar não mexe em número nenhum", async () => {

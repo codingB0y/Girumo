@@ -22,6 +22,7 @@ let chamadas: { alvo: string; busca: string; corpo: string }[] = [];
 let conhecida = true;
 let liberada = true;
 let foraDoAr: string[] = [];
+let lentas: string[] = [];
 let escrito: string[] = [];
 
 const servidor = createServer((req, res) => {
@@ -31,6 +32,7 @@ const servidor = createServer((req, res) => {
   req.on("data", (p) => { corpo += p; }).on("end", () => {
     chamadas.push({ alvo: `${req.method} ${tabela}`, busca: url.search, corpo });
     const responder = (status: number, dados: unknown) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(dados));
+    if (lentas.includes(tabela)) return void setTimeout(() => responder(200, null), 8_000).unref();
     if (foraDoAr.includes(tabela)) return responder(500, { code: "57014", message: `falhou com ${corpo}` });
     if (tabela === "tenant_settings") return responder(200, { journey_enabled: true, whatsapp_api_enabled: liberada });
     if (tabela === "journey_whatsapp" && req.method === "GET") return responder(200, conhecida ? [{ tenant_id: LOJA, id: NUMERO }] : []);
@@ -47,12 +49,13 @@ before(async () => {
   process.env.ZERNIO_WEBHOOK_SECRET = DO_INSTAGRAM;
   for (const nivel of ["log", "info", "warn", "error", "debug"] as const) mock.method(console, nivel, (...a: unknown[]) => { escrito.push(a.map(String).join(" ")); });
 });
-after(() => servidor.close());
+after(() => { servidor.closeAllConnections(); servidor.close(); });
 beforeEach(() => {
   chamadas = [];
   conhecida = true;
   liberada = true;
   foraDoAr = [];
+  lentas = [];
   escrito = [];
 });
 
@@ -151,23 +154,33 @@ test("corpo de 200 KB: recusado sem ler, e também sem o tamanho declarado", asy
 
 test("queda e volta: só mudam a situação de um fato mais novo, e com a loja liberada", async () => {
   await mandar(conta("account.disconnected", EM));
-  const queda = chamadas.find((c) => c.alvo === "PATCH journey_whatsapp");
-  assert.match(queda?.busca ?? "", new RegExp(`tenant_id=eq\\.${LOJA}`));
-  assert.match(decodeURIComponent(queda?.busca ?? ""), /status=eq\.ativa&status_at=lte\.2026-12-24T12:00:00\.000Z/);
-  assert.deepEqual(JSON.parse(queda?.corpo ?? ""), { status: "caiu", last_error: "desconectou", status_at: "2026-12-24T12:00:00.000Z" });
-  const sino = JSON.parse(chamadas.find((c) => c.alvo === "POST notifications")?.corpo ?? "{}");
-  assert.equal(sino.tenant_id, LOJA);
-  assert.match(sino.body, /final 0009/);
-  assert.doesNotMatch(JSON.stringify(sino), /1100000009|Token/);
+  const virou = () => JSON.parse(chamadas.find((c) => c.alvo === "POST rpc/journey_whatsapp_turn")?.corpo ?? "{}");
+  assert.deepEqual([virou().p_tenant, virou().p_id, virou().p_caiu, virou().p_motivo, virou().p_em], [LOJA, NUMERO, true, "desconectou", "2026-12-24T12:00:00.000Z"]);
+  assert.doesNotMatch(JSON.stringify(virou()), /1100000009|Token/);
 
   chamadas = [];
   await mandar(conta("account.connected", EM));
-  assert.deepEqual(chamadas.map((c) => c.alvo), ["GET journey_whatsapp", "GET tenant_settings", "PATCH journey_whatsapp", "DELETE notifications"]);
+  assert.deepEqual(chamadas.map((c) => c.alvo), ["GET journey_whatsapp", "GET tenant_settings", "POST rpc/journey_whatsapp_turn"]);
+  assert.equal(virou().p_caiu, false);
 
   chamadas = [];
   liberada = false;
   await mandar(conta("account.disconnected", EM));
   liberada = true;
   await mandar(conta("account.disconnected", new Date(Date.now() + 3_600_000).toISOString()));
-  assert.ok(!chamadas.some((c) => c.alvo.startsWith("PATCH")));
+  assert.ok(!chamadas.some((c) => c.alvo.includes("rpc/")));
+});
+
+test("banco lento em qualquer passo da queda: responde antes dos 5 s da Zernio", async () => {
+  const demora = await Promise.all(["journey_whatsapp", "tenant_settings", "rpc/journey_whatsapp_turn"].map(async (_, i, todas) => {
+    lentas = todas;
+    const antes = Date.now();
+    assert.equal((await mandar(conta("account.disconnected", EM))).status, 500, String(i));
+    return Date.now() - antes;
+  }));
+  assert.ok(Math.max(...demora) < 4_700, String(demora));
+  lentas = ["tenant_settings"];
+  const antes = Date.now();
+  assert.equal((await mandar(conta("account.disconnected", EM))).status, 500);
+  assert.ok(Date.now() - antes < 4_700);
 });
