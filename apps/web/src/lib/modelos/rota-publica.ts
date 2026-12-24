@@ -10,9 +10,10 @@ import { caminhoValido, enderecoNoLugar, PEDACO_RE, type Lugar } from "./caminho
 import { montarContexto, trocarLoja } from "./contexto";
 import type { AjustesDaLoja, MapaDoSite, PaginaLida } from "./leitura";
 import { lerMarca } from "./marca";
+import { buscaPadrao } from "./publicar";
 import { conteudoNaVersao, modeloPronto } from "./registro";
 import { renderNaoEncontrada, renderPagina } from "./render";
-import type { Busca, Marca } from "./tipos";
+import type { Busca, Conteudo, Marca, Modelo } from "./tipos";
 
 /**
  * `GET|HEAD /s/<loja>/<caminho>` na Girumo e, no domínio de links, `/s/<caminho>` (o middleware reescreve para
@@ -119,12 +120,14 @@ async function pelaDeCima(req: Request, loja: Loja, caminho: string, deps: DepsD
   return p && deps.modelo(p.modelo)?.modelo.filhos ? pagina(req, loja, p, caminho.slice(corte + 1), deps) : null;
 }
 
-function lerBusca(bruto: Record<string, unknown>, marca: Marca): Busca {
+/** O que a loja não escreveu sai do conteúdo da página. */
+function lerBusca(bruto: Record<string, unknown>, modelo: Modelo, conteudo: Conteudo, marca: Marca): Busca {
   const linha = (v: unknown, max: number) => (typeof v === "string" ? trocarLoja(v.trim(), marca).slice(0, max) : "");
-  const imagem = urlDaImagem(linha(bruto.imagem, 64), 1200);
+  const padrao = buscaPadrao({ modelo, conteudo, marca });
+  const imagem = urlDaImagem(linha(bruto.imagem, 200) || (padrao.imagem ?? ""), 1200);
   return {
-    titulo: linha(bruto.titulo, 120) || marca.nome || "Loja",
-    descricao: linha(bruto.descricao, 300),
+    titulo: linha(bruto.titulo, 120) || padrao.titulo,
+    descricao: linha(bruto.descricao, 300) || padrao.descricao,
     imagem: imagem ? `${getPublicSiteUrl()}${imagem}` : null,
     // `seo.indexar` só vale no domínio principal (M14b).
     indexar: false,
@@ -151,7 +154,7 @@ async function pagina(req: Request, loja: Loja, p: PaginaLida, filho: string | n
     filho,
   });
   const html = renderPagina(
-    { modelo: pronto.modelo, contexto, busca: lerBusca(p.busca, loja.marca), medidor, rastreio: loja.ajustes.rastreio },
+    { modelo: pronto.modelo, contexto, busca: lerBusca(p.busca, pronto.modelo, contexto.conteudo, loja.marca), medidor, rastreio: loja.ajustes.rastreio },
     { modo: "publica", nonce: req.headers.get("x-nonce") },
   );
   return new Response(html, { status: 200, headers: HTML });

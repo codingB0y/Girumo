@@ -1,0 +1,245 @@
+/**
+ * O que a publicação de uma página decide: o que falta, se mudou, o caminho, o título da busca e os endereços. Puro:
+ * roda no editor e no servidor.
+ */
+import { caminhoLimpo } from "@/lib/jornada/caminho";
+
+import { CAMINHO_MAX, caminhoValido, enderecoNoLugar } from "./caminho";
+import { camposDoModelo, escondidasDoModelo, pendencias, valorDe } from "./campos";
+import { trocarLoja } from "./contexto";
+import type { Campo, Conteudo, ItemDeLista, Marca, Modelo, Pendencia, ValorDeFoto, ValorDeLink } from "./tipos";
+
+export type Falta = {
+  parte: string;
+  campo: string;
+  nome: string;
+  motivo: Pendencia["motivo"] | "sem_destino";
+  confirmar?: string;
+  /** Só em `promessa`: todas as frases que a pessoa está confirmando. */
+  frases?: string[];
+  /** Só em `sem_destino`. */
+  aviso?: string;
+};
+
+type Destinos = {
+  marca: Marca;
+  /** Campanha → slug do link, só as que têm link ativo. */
+  grupos: Readonly<Record<string, string>>;
+  chats: readonly string[];
+  caminhos: readonly string[];
+};
+
+const SEM_GRUPO = "Essa campanha está sem link ativo. Escolha outra ou ative o link dela.";
+
+/** Por que o que está preenchido não leva a lugar nenhum; null = leva (ou o campo não aponta para nada). */
+function semDestino(campo: Campo, valor: unknown, d: Destinos): string | null {
+  if (!valor) return null;
+  if (campo.tipo === "campanha") return Object.hasOwn(d.grupos, valor as string) ? null : SEM_GRUPO;
+  if (campo.tipo === "chat") {
+    return d.chats.includes(valor as string) ? null : "Esse chat não existe mais. Escolha um chat do site da loja.";
+  }
+  if (campo.tipo !== "link") return null;
+  const link = valor as ValorDeLink;
+  if (link.tipo === "whatsapp" && !d.marca.whatsapp) {
+    return "Cadastre o WhatsApp da loja ou escolha outro destino.";
+  }
+  if (link.tipo === "grupo" && !Object.hasOwn(d.grupos, link.campanha)) return SEM_GRUPO;
+  if (link.tipo === "pagina" && !d.caminhos.includes(link.caminho)) {
+    return "Essa página não existe mais. Escolha outra página da loja.";
+  }
+  return null;
+}
+
+/** Os textos de uma chave de promessa (`beneficios.texto` = o `texto` de todo item de `beneficios`). */
+function frasesDe(c: Conteudo, chave: string, marca: Marca): string[] {
+  const pedacos = chave.split(".");
+  const campo = pedacos.pop()!;
+  let donos: (Conteudo | ItemDeLista)[] = [c];
+  for (const lista of pedacos) {
+    donos = donos.flatMap((dono) => {
+      const itens = valorDe(dono, lista);
+      return Array.isArray(itens) ? (itens as ItemDeLista[]).filter((i) => typeof i === "object" && i !== null) : [];
+    });
+  }
+  return donos.flatMap((dono) => {
+    const v = valorDe(dono, campo);
+    return typeof v === "string" && v.trim() ? [trocarLoja(v, marca)] : [];
+  });
+}
+
+/** `pendencias` mais o que aponta para algo que não existe, tudo na ordem da tela. */
+export function faltaParaPublicar(o: Destinos & {
+  modelo: Modelo;
+  conteudo: Conteudo;
+  confirmadas: readonly string[];
+  escondidas: readonly string[];
+}): Falta[] {
+  const faltas = new Map<string, Falta>(
+    pendencias(o.modelo, o.conteudo, o.confirmadas, o.escondidas).map((p) => [
+      p.campo,
+      p.confirmar ? { ...p, frases: frasesDe(o.conteudo, p.confirmar, o.marca) } : p,
+    ]),
+  );
+  const naOrdem: Falta[] = [];
+
+  function vistoriar(parte: string, campos: readonly Campo[], c: Conteudo | ItemDeLista, onde: string): void {
+    for (const campo of campos) {
+      const caminho = onde + campo.id;
+      const valor = valorDe(c, campo.id);
+      const pendente = faltas.get(caminho);
+      const aviso = pendente ? null : semDestino(campo, valor, o);
+      if (pendente) naOrdem.push(pendente);
+      else if (aviso) naOrdem.push({ parte, campo: caminho, nome: campo.nome, motivo: "sem_destino", aviso });
+      // Lista com pendência própria: os itens só são conferidos depois que ela estiver certa. A promessa não é dela.
+      if (campo.tipo === "lista" && !pendente && Array.isArray(valor)) {
+        (valor as ItemDeLista[]).forEach((item, i) => vistoriar(parte, campo.item, item, `${caminho}.${i}.`));
+      }
+    }
+  }
+
+  const fora = escondidasDoModelo(o.modelo, o.escondidas);
+  for (const p of o.modelo.partes) {
+    if (!fora.includes(p.id)) vistoriar(p.id, p.campos, o.conteudo, "");
+  }
+  return naOrdem;
+}
+
+type Foto = { conteudo: unknown; escondidas: readonly string[]; versaoDoModelo: number };
+
+/** Chaves em ordem; `JSON.stringify` já descarta as `undefined`. */
+function assinatura(f: Foto): string {
+  return JSON.stringify([f.versaoDoModelo, [...new Set(f.escondidas)].sort(), f.conteudo], (_, v: unknown) =>
+    typeof v === "object" && v !== null && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : v);
+}
+
+export const mesmaFoto = (a: Foto, b: Foto): boolean => assinatura(a) === assinatura(b);
+
+/** Os mesmos do CHECK `site_pages_path_reservado`. */
+const RESERVADO_RE = /^\/(api|s|r|c|p|j|bio|chat|rastreio|painel|login|fonts)(\/|$)/;
+
+export type CaminhoConferido =
+  | { ok: true; caminho: string }
+  | { ok: false; motivo: "formato" | "reservado" | "em_uso"; aviso: string; sugestao: string | null };
+
+const semPontas = (c: string): string => {
+  let fim = c.length;
+  while (fim > 0 && (c[fim - 1] === "/" || c[fim - 1] === "-")) fim--;
+  return c.slice(0, fim);
+};
+
+/** Um endereço livre e válido parecido com o pedido; null se não sobrar letra nem número. */
+function sugerir(pedido: string, usados: readonly string[]): string | null {
+  const pedacos = pedido
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .split("/")
+    .map((p) => p.replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""))
+    .filter(Boolean);
+  if (!pedacos.length) return null;
+  let base = `/${pedacos.join("/")}`;
+  if (RESERVADO_RE.test(base)) base = `/loja-${base.slice(1)}`;
+  base = semPontas(base.slice(0, CAMINHO_MAX));
+  let livre = base;
+  for (let n = 2; usados.includes(livre); n++) livre = `${semPontas(base.slice(0, CAMINHO_MAX - `-${n}`.length))}-${n}`;
+  return livre;
+}
+
+/** O endereço que a loja digitou. Só apara as pontas: acento, maiúscula e espaço voltam como sugestão. */
+export function conferirCaminho(pedido: string, usados: readonly string[]): CaminhoConferido {
+  let resto = pedido.trim();
+  const vazio = !resto;
+  if (resto.startsWith("/")) resto = resto.slice(1);
+  while (resto.endsWith("/")) resto = resto.slice(0, -1);
+  const caminho = `/${resto}`;
+
+  if (vazio || !caminhoValido(caminho)) {
+    const aviso = vazio
+      ? "Escreva o endereço da página."
+      : caminho.length > CAMINHO_MAX
+        ? `Use até ${CAMINHO_MAX} caracteres.`
+        : "Use só letras sem acento, números e hífen.";
+    return { ok: false, motivo: "formato", aviso, sugestao: vazio ? null : sugerir(caminho, usados) };
+  }
+  if (RESERVADO_RE.test(caminho)) {
+    return { ok: false, motivo: "reservado", aviso: "Esse endereço é usado pelo sistema. Escolha outro.", sugestao: sugerir(caminho, usados) };
+  }
+  if (usados.includes(caminho)) {
+    const sugestao = sugerir(caminho === "/" ? "/inicio" : caminho, usados);
+    return { ok: false, motivo: "em_uso", aviso: "Outra página da loja já usa esse endereço.", sugestao };
+  }
+  return { ok: true, caminho };
+}
+
+const TITULO_MAX = 60;
+const DESCRICAO_MAX = 155;
+
+/** Corta no fim de uma palavra; palavra maior que o teto é cortada no meio, sem partir emoji. */
+function cortar(texto: string, max: number): string {
+  const limpo = texto.replace(/\s+/g, " ").trim();
+  if (limpo.length <= max) return limpo;
+  const espaco = limpo.lastIndexOf(" ", max);
+  return limpo.slice(0, espaco > 0 ? espaco : max).replace(/[\uD800-\uDBFF]$/, "");
+}
+
+function primeiraFoto(campos: readonly Campo[], c: Conteudo | ItemDeLista): string | null {
+  for (const campo of campos) {
+    const valor = valorDe(c, campo.id);
+    if (campo.tipo === "foto") {
+      const foto = valor as ValorDeFoto | null;
+      if (foto && "midia" in foto && foto.midia) return foto.midia;
+    }
+    if (campo.tipo === "lista" && Array.isArray(valor)) {
+      for (const item of valor as ItemDeLista[]) {
+        const midia = primeiraFoto(campo.item, item);
+        if (midia) return midia;
+      }
+    }
+  }
+  return null;
+}
+
+/** O título, a descrição e a imagem da busca quando a loja não escreveu os dela. `imagem` é o id da mídia. */
+export function buscaPadrao(o: { modelo: Modelo; conteudo: Conteudo; marca: Marca }): {
+  titulo: string; descricao: string; imagem: string | null;
+} {
+  const escrito = (campo: string) => {
+    const v = valorDe(o.conteudo, campo);
+    return typeof v === "string" ? trocarLoja(v, o.marca).trim() : "";
+  };
+  const titulo = [escrito("titulo"), escrito("titulo_destaque")].filter(Boolean).join(" ");
+  return {
+    titulo: cortar(titulo || o.marca.nome || o.modelo.nome, TITULO_MAX),
+    descricao: cortar(escrito("texto") || escrito("faixa"), DESCRICAO_MAX),
+    imagem: primeiraFoto(camposDoModelo(o.modelo), o.conteudo) ?? o.marca.logo,
+  };
+}
+
+type Endereco = {
+  /** `getPublicSiteUrl()`. */
+  site: string;
+  loja: string;
+  dominioDeLinks: string | null;
+  caminho: string;
+};
+
+const naGirumo = (o: Endereco): string => `${o.site}${enderecoNoLugar({ uso: "girumo", loja: o.loja }, o.caminho)}`;
+
+/** A página inicial não tem endereço no domínio de links: lá, `/s` é o link de uma campanha. */
+const noDominio = (o: Endereco): string | null =>
+  o.dominioDeLinks && caminhoValido(o.caminho) && o.caminho !== "/"
+    ? `https://${o.dominioDeLinks}${enderecoNoLugar({ uso: "links", loja: o.loja }, o.caminho)}`
+    : null;
+
+/** O endereço para mostrar e copiar. */
+export const enderecoPublico = (o: Endereco): string => noDominio(o) ?? naGirumo(o);
+
+/** Todo endereço vivo da página, como o medidor da Jornada grava. */
+export function paginasDoFunil(o: Endereco): { host: string; path: string }[] {
+  return [naGirumo(o), noDominio(o)].flatMap((url) => {
+    const limpo = url ? caminhoLimpo(url) : null;
+    return limpo ? [{ host: limpo.host, path: limpo.caminho }] : [];
+  });
+}

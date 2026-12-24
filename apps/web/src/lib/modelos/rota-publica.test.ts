@@ -153,6 +153,13 @@ test("{loja} também vira o nome no título e na descrição da busca", async ()
   assert.match(html, /name="description" content="Na Loja A"/);
 });
 
+test("sem título e descrição escritos pela loja, a busca sai do conteúdo da página", async () => {
+  const p = pagina();
+  p.busca = {};
+  const html = await (await cenario({ paginas: { "/vip": p } }).abrir("/s/loja-a/vip")).text();
+  assert.match(html, /<title>Moda na Loja A<\/title>/);
+});
+
 test("endereço antigo: 301 com o prefixo de onde a visita está, e a query junto", async () => {
   const c = cenario({ redirecionamentos: { "/Antigo.html": "/vip", "/promo%C3%A7%C3%A3o": "/vip", "/a%2520b": "/vip", "/ruim": "//exemplo.com", "/ruim2": "https://exemplo.com" } });
   const naGirumo = await c.abrir("/s/loja-a/Antigo.html?utm_source=x");

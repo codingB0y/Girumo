@@ -1,0 +1,192 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
+import { CAMINHO_MAX, caminhoValido } from "./caminho";
+import { lerMarca } from "./marca";
+import {
+  buscaPadrao, conferirCaminho, enderecoPublico, faltaParaPublicar, mesmaFoto, paginasDoFunil,
+} from "./publicar";
+import { modeloDeTeste as M } from "./teste/modelo-de-teste";
+import type { Conteudo, Modelo } from "./tipos";
+
+const CAMPANHA = "0b9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d";
+const CHAT = "gw_0123456789abcdef";
+const MARCA = lerMarca({ nome: "Loja A", whatsapp: "11900000000", logo: "logo_1" });
+const PRONTO: Conteudo = {
+  ...M.exemplo,
+  foto_capa: { midia: "capa_1", alt: "Capa" },
+  galeria: [],
+};
+const entrada = {
+  modelo: M,
+  conteudo: PRONTO,
+  confirmadas: ["beneficios.texto"],
+  escondidas: [],
+  marca: MARCA,
+  grupos: { [CAMPANHA]: "vip" } as Record<string, string>,
+  chats: [CHAT],
+  caminhos: ["/contato"],
+};
+
+test("página pronta: nada falta", () => {
+  assert.deepEqual(faltaParaPublicar(entrada), []);
+});
+
+test("a promessa mostra todas as frases que estão sendo confirmadas, com o nome da loja", () => {
+  const conteudo = { ...PRONTO, beneficios: [{ texto: "" }, { texto: "Troca na {loja}" }, { texto: "Entrega em 24 horas" }] };
+  const faltas = faltaParaPublicar({ ...entrada, conteudo, confirmadas: [] });
+  const promessa = faltas.filter((f) => f.motivo === "promessa");
+  assert.equal(promessa.length, 1);
+  assert.equal(promessa[0].confirmar, "beneficios.texto");
+  assert.deepEqual(promessa[0].frases, ["Troca na Loja A", "Entrega em 24 horas"]);
+});
+
+test("destino que não existe: WhatsApp, grupo, chat, campanha e página", () => {
+  const um = (conteudo: Conteudo, o: Partial<typeof entrada> = {}) =>
+    faltaParaPublicar({ ...entrada, ...o, conteudo: { ...PRONTO, ...conteudo } });
+  const casos = [
+    um({ botao: { tipo: "whatsapp" } }, { marca: lerMarca({ nome: "Loja A" }) }),
+    um({ botao: { tipo: "grupo", campanha: CAMPANHA } }, { grupos: {} }),
+    um({ botao: { tipo: "pagina", caminho: "/sumiu" } }),
+    um({ chat: CHAT }, { chats: [] }),
+    um({ campanha: CAMPANHA }, { grupos: {} }),
+  ];
+  assert.deepEqual(casos.map((f) => f.map((x) => `${x.parte}:${x.campo}:${x.motivo}`)), [
+    ["chamada:botao:sem_destino"],
+    ["chamada:botao:sem_destino"],
+    ["chamada:botao:sem_destino"],
+    ["vitrine:chat:sem_destino"],
+    ["vitrine:campanha:sem_destino"],
+  ]);
+  for (const [f] of casos) assert.ok(f.aviso && f.nome);
+  assert.deepEqual(um({ botao: { tipo: "whatsapp" }, chat: CHAT, campanha: CAMPANHA }), []);
+});
+
+test("parte escondida não conta; campo com outra pendência não repete", () => {
+  const conteudo = { ...PRONTO, campanha: CAMPANHA };
+  assert.deepEqual(faltaParaPublicar({ ...entrada, conteudo, grupos: {}, escondidas: ["vitrine"] }), []);
+  const torto = faltaParaPublicar({ ...entrada, conteudo: { ...PRONTO, campanha: "x" }, grupos: {} });
+  assert.deepEqual(torto.map((f) => f.motivo), ["invalido"]);
+});
+
+const COM_LISTA: Modelo = {
+  ...M,
+  partes: [
+    {
+      id: "um", nome: "Um",
+      campos: [{
+        id: "cards", nome: "Cartões", tipo: "lista", min: 1, max: 4,
+        item: [{ id: "botao", nome: "Botão", tipo: "link" }, { id: "nome", nome: "Nome", tipo: "texto", max: 20 }],
+      }],
+    },
+    { id: "dois", nome: "Dois", campos: [{ id: "titulo", nome: "Título", tipo: "texto", max: 20 }] },
+  ],
+};
+
+test("dentro de lista também, e tudo na ordem da tela", () => {
+  const conteudo: Conteudo = {
+    cards: [
+      { botao: { tipo: "pagina", caminho: "/sumiu" }, nome: "" },
+      { botao: { tipo: "pagina", caminho: "/outra" }, nome: "B" },
+    ],
+  };
+  const faltas = faltaParaPublicar({ ...entrada, modelo: COM_LISTA, conteudo });
+  assert.deepEqual(faltas.map((f) => `${f.campo}:${f.motivo}`), [
+    "cards.0.botao:sem_destino", "cards.0.nome:falta", "cards.1.botao:sem_destino", "titulo:falta",
+  ]);
+});
+
+test("mesmaFoto ignora a ordem das chaves, undefined e a ordem das escondidas", () => {
+  const a = { conteudo: { a: "1", b: [{ c: 1, d: undefined }] }, escondidas: ["x", "y"], versaoDoModelo: 1 };
+  const b = { versaoDoModelo: 1, escondidas: ["y", "x"], conteudo: { b: [{ c: 1 }], a: "1" } };
+  assert.equal(mesmaFoto(a, b), true);
+  assert.equal(mesmaFoto(a, { ...b, versaoDoModelo: 2 }), false);
+  assert.equal(mesmaFoto(a, { ...b, escondidas: ["x"] }), false);
+  assert.equal(mesmaFoto(a, { ...b, conteudo: { b: [{ c: 2 }], a: "1" } }), false);
+  assert.equal(mesmaFoto(a, { ...b, conteudo: { b: [{ c: 1 }], a: "1", z: null } }), false);
+});
+
+test("caminho: aceita com ou sem barra e apara as pontas", () => {
+  for (const [pedido, caminho] of [["vip", "/vip"], ["  /vip/ ", "/vip"], ["/", "/"], ["a/b-2", "/a/b-2"], ["/r-de-roupa", "/r-de-roupa"]]) {
+    assert.deepEqual(conferirCaminho(pedido, []), { ok: true, caminho }, pedido);
+  }
+});
+
+function recusa(pedido: string, usados: string[] = []) {
+  const r = conferirCaminho(pedido, usados);
+  assert.ok(!r.ok, pedido);
+  assert.ok(r.aviso, pedido);
+  if (r.sugestao !== null) assert.deepEqual(conferirCaminho(r.sugestao, usados), { ok: true, caminho: r.sugestao }, pedido);
+  return [r.motivo, r.sugestao];
+}
+
+test("caminho fora do formato não é consertado calado: volta com sugestão", () => {
+  assert.deepEqual(recusa("Promoção de Verão"), ["formato", "/promocao-de-verao"]);
+  assert.deepEqual(recusa("/VIP"), ["formato", "/vip"]);
+  assert.deepEqual(recusa("a//b__c"), ["formato", "/a/b-c"]);
+  assert.deepEqual(recusa("!!!"), ["formato", null]);
+  assert.deepEqual(recusa("   "), ["formato", null]);
+  assert.deepEqual(recusa("API"), ["formato", "/loja-api"]);
+  assert.deepEqual(recusa("Vip", ["/vip"]), ["formato", "/vip-2"]);
+  const [motivo, sugestao] = recusa("a".repeat(CAMINHO_MAX + 30));
+  assert.equal(motivo, "formato");
+  assert.equal(sugestao?.length, CAMINHO_MAX);
+});
+
+test("caminho reservado: a mesma lista do CHECK da migração", () => {
+  const sql = readFileSync(new URL("../../../supabase/migrations/20261224180000_modelos_paginas.sql", import.meta.url), "utf8");
+  const nomes = /site_pages_path_reservado\s+check \(path !~ '\^\/\(([^)]+)\)/.exec(sql)?.[1].split("|") ?? [];
+  assert.ok(nomes.length > 5);
+  for (const n of nomes) {
+    assert.deepEqual(recusa(`/${n}`), ["reservado", `/loja-${n}`], n);
+    assert.equal(recusa(`/${n}/x`)[0], "reservado", n);
+  }
+});
+
+test("caminho em uso: tenta -2, -3, sem passar do tamanho", () => {
+  assert.deepEqual(recusa("/vip", ["/vip", "/vip-2"]), ["em_uso", "/vip-3"]);
+  assert.deepEqual(recusa("/", ["/"]), ["em_uso", "/inicio"]);
+  const cheio = `/${"a".repeat(CAMINHO_MAX - 1)}`;
+  const [, sugestao] = recusa(cheio, [cheio]);
+  assert.ok(sugestao && caminhoValido(sugestao) && sugestao.endsWith("-2"));
+});
+
+test("busca padrão: título, texto e a primeira foto da loja", () => {
+  const b = buscaPadrao({
+    modelo: M,
+    conteudo: { titulo: "Moda na {loja}", titulo_destaque: "no atacado", texto: "Kits da {loja}", foto_capa: { exemplo: "capa.webp" }, galeria: [{ foto: { midia: "g_1", alt: "" } }] },
+    marca: MARCA,
+  });
+  assert.deepEqual(b, { titulo: "Moda na Loja A no atacado", descricao: "Kits da Loja A", imagem: "g_1" });
+});
+
+test("busca padrão vazia: nome da loja ou do modelo, faixa, logo; corta na palavra", () => {
+  assert.deepEqual(buscaPadrao({ modelo: M, conteudo: { faixa: "Entre no grupo" }, marca: MARCA }),
+    { titulo: "Loja A", descricao: "Entre no grupo", imagem: "logo_1" });
+  assert.deepEqual(buscaPadrao({ modelo: M, conteudo: {}, marca: lerMarca({}) }),
+    { titulo: "Modelo de teste", descricao: "", imagem: null });
+  const longo = buscaPadrao({ modelo: M, conteudo: { titulo: "palavra ".repeat(20), texto: "palavra ".repeat(40) }, marca: MARCA });
+  assert.equal(longo.titulo, "palavra ".repeat(7).trim());
+  assert.equal(longo.descricao, "palavra ".repeat(19).trim());
+});
+
+const SITE = "https://www.girumo.com.br";
+
+test("endereço público: o domínio de links quando há, menos a página inicial", () => {
+  const de = (caminho: string, dominioDeLinks: string | null) => enderecoPublico({ site: SITE, loja: "loja-a", dominioDeLinks, caminho });
+  assert.equal(de("/vip", null), `${SITE}/s/loja-a/vip`);
+  assert.equal(de("/", null), `${SITE}/s/loja-a`);
+  assert.equal(de("/vip", "links.loja-a.test"), "https://links.loja-a.test/s/vip");
+  assert.equal(de("/", "links.loja-a.test"), `${SITE}/s/loja-a`);
+});
+
+test("páginas do funil: todo endereço vivo, como a Jornada grava", () => {
+  const de = (caminho: string, dominioDeLinks: string | null) => paginasDoFunil({ site: SITE, loja: "loja-a", dominioDeLinks, caminho });
+  assert.deepEqual(de("/vip", "Links.Loja-A.test"), [
+    { host: "www.girumo.com.br", path: "/s/loja-a/vip" },
+    { host: "links.loja-a.test", path: "/s/vip" },
+  ]);
+  assert.deepEqual(de("/", "links.loja-a.test"), [{ host: "www.girumo.com.br", path: "/s/loja-a" }]);
+  assert.deepEqual(de("/kit-1234567", null), [{ host: "www.girumo.com.br", path: "/s/loja-a/kit-:id" }]);
+});
