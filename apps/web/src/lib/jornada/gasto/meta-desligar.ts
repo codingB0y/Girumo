@@ -7,11 +7,13 @@ import "server-only";
  */
 import { zernioApiKey } from "@/lib/ig/segredos";
 import { apagarAvisoDaMeta, apagarConexaoDaMeta, conexaoDaMeta } from "@/lib/stores/jornada-gasto-meta";
+import { pararPublicosDaMeta } from "@/lib/stores/jornada-publicos";
 
 import { clienteDeAnuncios, type ClienteDeAnuncios } from "./meta-zernio";
 
 export const DEPS = {
   conexao: conexaoDaMeta,
+  pararPublicos: pararPublicosDaMeta,
   cliente: (): Pick<ClienteDeAnuncios, "desconectar"> | null => {
     const apiKey = zernioApiKey();
     return apiKey ? clienteDeAnuncios({ apiKey }) : null;
@@ -26,6 +28,8 @@ export async function desligarMeta(tenantId: string, deps: DepsDoDesligar = DEPS
   try {
     const conexao = await deps.conexao(tenantId);
     if (!conexao) return true;
+    // Antes da Zernio: se ela não responder, a conexão sobra, e por ela não pode ir mais ninguém.
+    await deps.pararPublicos(tenantId).catch((e) => console.error(`[jornada/meta] ${tenantId}: não parou os públicos: ${(e as Error).message}`));
     try {
       const api = deps.cliente();
       if (!api) throw new Error("sem chave");

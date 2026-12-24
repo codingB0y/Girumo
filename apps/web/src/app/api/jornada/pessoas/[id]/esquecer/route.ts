@@ -1,5 +1,6 @@
 // apps/web/src/app/api/jornada/pessoas/[id]/esquecer/route.ts
 import { ehId, erroDaJornada, lojaDaJornada, pessoaNaoEncontrada, resposta } from "@/lib/jornada/painel-api";
+import { tirarDaMetaComContato } from "@/lib/jornada/publicos/esquecer";
 import { esquecerPessoa } from "@/lib/stores/jornada-relatorio";
 
 export const runtime = "nodejs";
@@ -14,6 +15,8 @@ export async function POST(req: Request, { params }: Params): Promise<Response> 
   const { id } = await params;
   if (!ehId(id)) return pessoaNaoEncontrada();
   try {
+    // Antes de apagar: depois não há mais de onde tirar o telefone.
+    await tirarDaMetaComContato(loja.tenantId, id);
     return (await esquecerPessoa(loja.tenantId, id)) ? resposta({ ok: true }, 200) : pessoaNaoEncontrada();
   } catch (e) {
     return erroDaJornada("pessoas/[id]/esquecer", loja.tenantId, e, "Não deu para esquecer esta pessoa.");

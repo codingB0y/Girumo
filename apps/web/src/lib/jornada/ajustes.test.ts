@@ -120,4 +120,9 @@ test("termos do Google: quem e quando, uma vez; mudar o resto do aviso não os p
   assert.deepEqual(mudado(deAntes, { termosDoGoogle: true }), deAntes);
   assert.deepEqual(mudado(deAntes, { vendaSemVisita: false }), { ...deAntes, sem_visita: false });
   assert.deepEqual(mudado(deAntes, { termosDoGoogle: false }), DESLIGADO);
+  // Os da Meta são outros: um não vale pelo outro.
+  const daMeta = mudado(DESLIGADO, { termosDaMeta: true });
+  assert.deepEqual([daMeta.termos_meta_em, daMeta.termos_meta_por, daMeta.termos_google_em], [QUEM.agora, QUEM.id, undefined]);
+  assert.deepEqual(mudado(daMeta, { termosDoGoogle: false }), daMeta);
+  assert.deepEqual(mudado(daMeta, { termosDaMeta: false }), DESLIGADO);
 });
