@@ -148,7 +148,7 @@ function Linha({
           </button>
         </div>
       )}
-      {podeMudar && leFormulario && !p.ignorada && p.formulario !== "nenhum" && (
+      {podeMudar && leFormulario && !p.ignorada && p.formulario !== "nenhum" && !p.daGirumo && (
         <label className="flex min-h-11 w-full items-center gap-2 text-13 text-volt-950">
           <input
             type="checkbox"
@@ -156,7 +156,7 @@ function Linha({
             checked={p.formulario === "ligado"}
             onChange={(e) => aoMudar(p, { formulario: e.target.checked ? "ligado" : "desligado" }, VALE_NO_SITE)}
           />
-          Ler o formulário desta página: lê telefone, e-mail e nome, nada mais.
+          Ler o formulário desta página: telefone, e-mail e nome. Senha, documento, cartão e os outros campos, nunca.
         </label>
       )}
     </li>

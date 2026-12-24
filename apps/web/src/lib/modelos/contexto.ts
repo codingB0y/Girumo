@@ -8,6 +8,7 @@ import { enderecoNoLugar, type Lugar } from "./caminho";
 import { conteudoSeguro, escondidasDoModelo, EXEMPLO_RE, valorDe } from "./campos";
 import type {
   Conteudo, ContextoDaPagina, Foco, ItemDeLista, Marca, ModoDaPagina, Modelo, ProdutoNaPagina, ValorDeCampo, ValorDeFoto,
+  VendaDaPagina,
 } from "./tipos";
 
 export type EntradaDoContexto = {
@@ -19,6 +20,7 @@ export type EntradaDoContexto = {
   lugar: Lugar;
   escondidas: readonly string[];
   produtos?: readonly ProdutoNaPagina[];
+  venda?: VendaDaPagina | null;
   filho?: string | null;
   /** Campanha → slug do link dela agora. Campanha fora daqui não vira botão. */
   grupos?: Readonly<Record<string, string>>;
@@ -81,6 +83,7 @@ export function montarContexto(e: EntradaDoContexto): ContextoDaPagina {
     marca: e.marca,
     escondidas: escondidasDoModelo(e.modelo, e.escondidas),
     produtos: e.produtos ?? [],
+    venda: e.venda ?? null,
     filho: e.filho ?? null,
     endereco: (caminho) => enderecoNoLugar(e.lugar, caminho),
     foto(campo) {
