@@ -4,7 +4,7 @@ import "server-only";
 import { falhou, limiteDaLoja, resposta } from "@/lib/bio/painel-api";
 import { assertPermission, hasPermission } from "@/lib/permissions";
 import { getRouteTenantContext } from "@/lib/route-tenant-context";
-import { PedidoRecusado } from "@/lib/stores/jornada-relatorio";
+import { ConsultaDemorada, PedidoRecusado } from "@/lib/stores/jornada-relatorio";
 import { getJourneyEnabled } from "@/lib/stores/tenant-settings";
 
 /** O que as rotas `app/api/jornada/*` do painel repartem. */
@@ -50,8 +50,12 @@ export async function lojaDaJornada(
   }
 }
 
-/** Funil que a loja apagou: 400. O resto: 500 com a nossa mensagem, e no log só o código do banco. */
+/** Funil que a loja apagou: 400. Tempo esgotado no banco: 503. O resto: 500 com a nossa mensagem, e no log só o código do banco. */
 export function erroDaJornada(onde: string, tenantId: string, e: unknown, mensagem: string): Response {
   if (e instanceof PedidoRecusado) return recusa("Esse funil não existe mais. Escolha outro.");
+  if (e instanceof ConsultaDemorada) {
+    console.error(`[api/jornada/${onde}] ${tenantId}: tempo esgotado em ${e.message}`);
+    return recusa("A consulta demorou demais. Tente um período menor.", 503);
+  }
   return falhou(`api/jornada/${onde}`, tenantId, e, mensagem);
 }

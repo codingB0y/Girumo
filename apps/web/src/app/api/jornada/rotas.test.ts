@@ -179,6 +179,18 @@ test("funil que a loja apagou: 400; erro do banco: 500 sem a mensagem dele na re
   assert.doesNotMatch(JSON.stringify(log.mock.calls.map((c) => c.arguments)), /Ana/);
 });
 
+test("passou do tempo do banco: 503 com o que fazer, em todas as leituras", async (t) => {
+  t.mock.method(console, "error", () => {});
+  for (const f of ["report", "breakdown", "people_page", "person"]) {
+    tabelas[`POST /rest/v1/rpc/journey_${f}`] = () => ({ status: 500, corpo: { code: "57014", message: "canceling statement due to statement timeout" } });
+  }
+  for (const [nome, chamar] of TODAS.slice(0, 6)) {
+    const r = await chamar();
+    assert.equal(r.status, 503, nome);
+    assert.match((await r.json()).error, /demorou demais/, nome);
+  }
+});
+
 test("planilha: célula que vira fórmula é neutralizada, e o nome do arquivo não tem nada da loja", async () => {
   const r = await planilha(pedir(`planilha?por=origem&${PERIODO}`));
   assert.equal(r.status, 200);

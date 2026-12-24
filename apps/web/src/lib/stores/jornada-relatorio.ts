@@ -17,12 +17,15 @@ import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 /** O banco recusou um parâmetro (22023): a rota já conferiu a forma, então é funil que a loja apagou. Vira 400. */
 export class PedidoRecusado extends Error {}
+/** Passou do `statement_timeout` do banco (57014; 8 s em produção). */
+export class ConsultaDemorada extends Error {}
 
 /** Só o código do erro: a mensagem do Postgres pode repetir o que a pessoa digitou na busca. */
 async function chamar(funcao: string, parametros: Record<string, unknown>): Promise<unknown> {
   const { data, error } = await getSupabaseAdmin().rpc(funcao, parametros);
   if (!error) return data;
   if (error.code === "22023") throw new PedidoRecusado(funcao);
+  if (error.code === "57014") throw new ConsultaDemorada(funcao);
   if (error.message === "pessoa_nao_encontrada") return null;
   throw new Error(`${funcao}: ${error.code || "sem código"}`);
 }

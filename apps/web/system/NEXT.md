@@ -588,14 +588,3 @@ branch `feat/google-ads-conectar-tela`.
 - quem reescrever `journey_merge`, `journey_forget` ou `journey_identify` (V1, C3) mantém a ordem das travas do topo da
   migração e a pessoa com `for no key update` (`for update` dá impasse com `journey_ingest`), e roda
   `infra/tests/jornada-rastro-check.sql` e `infra/tests/jornada-rastro-concorrencia.sh`.
-
-**T1, relatório.** Contrato em `API_CONTRACTS.md`, "Jornada — relatório (T1)". Seis funções de leitura, só de
-`service_role`, e as `journey_rel_*`, que elas repartem. Para quem vem depois:
-- **T2, T3:** importar os tipos de `lib/jornada/relatorio.ts` e `lib/jornada/pessoas.ts`. A lista de `parou_N` traz também os
-  navegadores anônimos, e por isso bate com o cone; unir e esquecer não valem para eles;
-- **T4:** o formato de `custom_funnels` está no contrato. Página `ignored` não conta em funil nem no corte por página;
-- **V3:** `pedidos[].pedidoId` da ficha é o `orders.id` que `POST /api/vendas/[id]/origem` recebe;
-- **G1a:** troca só o corpo de `journey_spend` e `journey_ad_match`. `journey_ad_match` devolve o mesmo texto de
-  `journey_spend.campaign` (é por ele que os dois se juntam) ou nulo; `journey_spend` pode devolver várias linhas por campanha;
-- "Primeira compra" e "recompra" só contam venda com o crédito já calculado; a que ainda não tem aparece só em "todas";
-- mudou a regra? `infra/tests/jornada-relatorio-check.sql` compara o banco com uma conta ingênua, em dados sorteados.
