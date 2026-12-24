@@ -53,6 +53,8 @@ export type PaginaNoAr = {
   modelo: string;
   versao: number;
   publicada: FotoPublicada;
+  /** Quando a versão no ar foi publicada. */
+  publicadaEm: string | null;
   busca: Conteudo;
 };
 
@@ -208,15 +210,56 @@ export async function paginasNoArDaLoja(
 export async function paginaNoAr(tenantId: string, caminho: string): Promise<PaginaNoAr | null> {
   const { data, error } = await getSupabaseAdmin()
     .from(PAGINAS)
-    .select("id, path, model, published, published_version, seo")
+    .select("id, path, model, published, published_version, published_at, seo")
     .eq("tenant_id", tenantId)
     .eq("path", caminho)
     .eq("status", "no_ar")
     .maybeSingle();
   if (error) throw new Error(error.message);
   if (!data) return null;
-  const l = data as { id: string; path: string; model: string; published: LinhaDaFoto; published_version: number; seo: Conteudo };
-  return { id: l.id, caminho: l.path, modelo: l.model, versao: l.published_version, publicada: paraFoto(l.published), busca: l.seo };
+  const l = data as {
+    id: string; path: string; model: string; published: LinhaDaFoto; published_version: number; published_at: string | null; seo: Conteudo;
+  };
+  return {
+    id: l.id, caminho: l.path, modelo: l.model, versao: l.published_version, publicada: paraFoto(l.published),
+    publicadaEm: l.published_at, busca: l.seo,
+  };
+}
+
+/** Os artigos no ar da loja, para a lista do blog e o "continue lendo". */
+export async function artigosNoAr(
+  tenantId: string,
+): Promise<{ caminho: string; publicada: FotoPublicada; publicadaEm: string | null; busca: Conteudo }[]> {
+  const artigos: { caminho: string; publicada: FotoPublicada; publicadaEm: string | null; busca: Conteudo }[] = [];
+  for (let de = 0; ; de += POR_LEITURA) {
+    const { data, error } = await getSupabaseAdmin()
+      .from(PAGINAS)
+      .select("path, published, published_at, seo")
+      .eq("tenant_id", tenantId)
+      .eq("model", "artigo")
+      .eq("status", "no_ar")
+      .order("path")
+      .range(de, de + POR_LEITURA - 1);
+    if (error) throw new Error(error.message);
+    const linhas = (data ?? []) as { path: string; published: LinhaDaFoto; published_at: string | null; seo: Conteudo }[];
+    artigos.push(...linhas.map((l) => ({ caminho: l.path, publicada: paraFoto(l.published), publicadaEm: l.published_at, busca: l.seo })));
+    if (linhas.length < POR_LEITURA) return artigos;
+  }
+}
+
+/** A página do blog que está no ar, de onde sai a moldura de cada artigo. */
+export async function blogNoAr(tenantId: string): Promise<FotoPublicada | null> {
+  const { data, error } = await getSupabaseAdmin()
+    .from(PAGINAS)
+    .select("published")
+    .eq("tenant_id", tenantId)
+    .eq("model", "blog")
+    .eq("status", "no_ar")
+    .order("path")
+    .limit(1);
+  if (error) throw new Error(error.message);
+  const foto = ((data ?? []) as { published: LinhaDaFoto }[])[0]?.published;
+  return foto ? paraFoto(foto) : null;
 }
 
 /** As páginas no ar que a loja deixa ir para a busca, para o `sitemap.xml`. `seo.indexar` ausente vale sim. */

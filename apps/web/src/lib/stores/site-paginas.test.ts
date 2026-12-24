@@ -82,6 +82,7 @@ test("a página no ar vem da foto publicada, nunca do rascunho, e só com situa�
     modelo: "grupo-vip",
     versao: 3,
     publicada: { conteudo: { titulo: "Oi" }, escondidas: ["prova"], versaoDoModelo: 1 },
+    publicadaEm: LINHA.published_at,
     busca: { titulo: "Grupo" },
   });
   assert.equal(filtro(chamadas[0], "status"), "eq.no_ar");

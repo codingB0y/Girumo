@@ -3,9 +3,15 @@ import "server-only";
 import { linksMestresDasCampanhas } from "@/lib/bio/conferir";
 import { listCampaignGroups } from "@/lib/stores/campaign-groups";
 import { ajustesDoSite, ajustesPorEndereco } from "@/lib/stores/site-ajustes";
-import { listarPaginas, listarRedirecionamentos, paginaNoAr, paginasParaABusca } from "@/lib/stores/site-paginas";
+import {
+  artigosNoAr, blogNoAr, listarPaginas, listarRedirecionamentos, paginaNoAr, paginasParaABusca,
+} from "@/lib/stores/site-paginas";
 import { getSiteEnabled } from "@/lib/stores/tenant-settings";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
+
+import { resumirArtigos } from "./blog/artigos";
+import { conteudoNaVersao, modeloPronto } from "./registro";
+import type { ArtigoNaLista } from "./tipos";
 
 /**
  * O que o motor lê do banco, sempre com a loja explícita. Service-role passa por cima do RLS: o filtro `tenant_id` das
@@ -22,9 +28,19 @@ export type PaginaLida = {
   id: string;
   modelo: string;
   publicada: { conteudo: Record<string, unknown>; escondidas: string[]; versaoDoModelo: number };
+  /** Quando a versão no ar foi publicada. */
+  publicadaEm?: string | null;
   busca: Record<string, unknown>;
   /** Campanha → slug do link dela agora. */
   grupos: Record<string, string>;
+};
+
+/** O que a lista do blog e cada artigo leem além da própria página. */
+export type BlogDaLoja = {
+  /** Os artigos no ar, do mais novo para o mais velho. */
+  artigos: ArtigoNaLista[];
+  /** A página do blog no ar, já na versão de hoje; null = não há. */
+  moldura: { conteudo: Record<string, unknown>; escondidas: string[] } | null;
 };
 
 /** Os endereços que a loja tem: página no ar ou pausada (rascunho não entra) e, no máximo 500, os antigos. */
@@ -41,6 +57,7 @@ export type FonteDoSite = {
   /** Só página no ar. */
   pagina(tenantId: string, caminho: string): Promise<Omit<PaginaLida, "grupos"> | null>;
   mapa(tenantId: string): Promise<MapaDoSite>;
+  blog(tenantId: string): Promise<BlogDaLoja>;
   /** Para o `sitemap.xml` do domínio do site. */
   paraABusca(tenantId: string): Promise<{ caminho: string; publicadaEm: string | null }[]>;
   slugsDosGrupos(tenantId: string, campanhas: readonly string[]): Promise<Record<string, string>>;
@@ -75,6 +92,19 @@ export const fonteDoSite: FonteDoSite = {
       paginas: Object.fromEntries(paginas.flatMap((p) => (p.situacao === "rascunho" ? [] : [[p.caminho, p.situacao] as const]))),
       redirecionamentos,
     };
+  },
+  async blog(tenantId) {
+    const [lidos, pagina] = await Promise.all([artigosNoAr(tenantId), blogNoAr(tenantId)]);
+    const naVersao = (modelo: "blog" | "artigo", p: { conteudo: Record<string, unknown>; versaoDoModelo: number }) => {
+      const pronto = modeloPronto(modelo);
+      return pronto && conteudoNaVersao(pronto, p.conteudo, p.versaoDoModelo);
+    };
+    const artigos = lidos.flatMap((a) => {
+      const conteudo = naVersao("artigo", a.publicada);
+      return conteudo ? [{ ...a, publicada: { ...a.publicada, conteudo } }] : [];
+    });
+    const conteudo = pagina && naVersao("blog", pagina);
+    return { artigos: resumirArtigos(artigos), moldura: conteudo ? { conteudo, escondidas: pagina.escondidas } : null };
   },
   paraABusca: paginasParaABusca,
   async slugsDosGrupos(tenantId, campanhas) {
