@@ -149,6 +149,12 @@ test("cliques, primeira vez: ontem, hoje e o histórico para trás até 89 dias"
   assert.deepEqual(cliques({ de: "ontem", ate: 3 }, HOJE).dias, r.dias);
 });
 
+test("cliques: os dias para a frente vêm antes e não são histórico; os de trás são", () => {
+  const dias = diasDeCliques({ de: "2026-12-01", ate: "2026-12-18" }, HOJE);
+  assert.deepEqual(dias.map((d) => d.historico), dias.map((d) => d.dia < "2026-12-01"));
+  assert.ok(dias.findIndex((d) => d.historico) === 6);
+});
+
 test("cliques, rodada comum: só ontem e hoje; hoje não conta como lido por inteiro", () => {
   const r = cliques({ de: MAIS_VELHO, ate: ONTEM }, HOJE);
   assert.deepEqual(r.dias, [ONTEM, HOJE]);

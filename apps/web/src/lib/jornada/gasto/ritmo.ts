@@ -82,7 +82,13 @@ const JANELA_DE_CLIQUES = 90;
 
 /** Todo dia de `de` a `ate` já foi lido por inteiro. Hoje nunca entra: ainda está acontecendo. */
 export type CliquesLidos = { de: string; ate: string };
-export type DiaDeCliques = { dia: string; /** O que guardar depois de gravar o dia. */ depois: CliquesLidos };
+export type DiaDeCliques = {
+  dia: string;
+  /** Para trás do que já foi lido: pode ficar para depois do resto. */
+  historico: boolean;
+  /** O que guardar depois de gravar o dia. */
+  depois: CliquesLidos;
+};
 
 /**
  * Um dia por consulta. Primeiro para a frente, do que falta até hoje (ontem e hoje voltam sempre); depois o histórico,
@@ -102,11 +108,11 @@ export function diasDeCliques(guardado: unknown, hoje: string): DiaDeCliques[] {
   const feitos: DiaDeCliques[] = [];
   for (let d = maior(proximo, maisVelho); d <= hoje; d = somarDias(d, 1)) {
     if (d < hoje) lidos = lidos ? { de: lidos.de, ate: maior(lidos.ate, d) } : { de: d, ate: d };
-    feitos.push({ dia: d, depois: lidos! });
+    feitos.push({ dia: d, historico: false, depois: lidos! });
   }
   while (lidos && lidos.de > maisVelho) {
     lidos = { de: somarDias(lidos.de, -1), ate: lidos.ate };
-    feitos.push({ dia: lidos.de, depois: lidos });
+    feitos.push({ dia: lidos.de, historico: true, depois: lidos });
   }
   return feitos;
 }

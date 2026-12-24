@@ -47,7 +47,7 @@ const erro = (status: number, codigo: string) =>
 
 function mundo(
   google: (p: Pedido) => Resposta | undefined = () => undefined,
-  o: { token?: (vez: number) => TokenDaLoja; estado?: Record<string, unknown>; recentes?: string[] } = {},
+  o: { token?: (vez: number) => TokenDaLoja; estado?: Record<string, unknown>; sabidos?: string[] } = {},
 ) {
   const w = {
     pedidos: [] as Pedido[],
@@ -55,7 +55,7 @@ function mundo(
     /** A ordem do que foi feito no banco. */
     passos: [] as string[],
     cliques: [] as Clique[],
-    preenchidas: [] as [string, string][][],
+    preenchidas: [] as [string, { palavra: string; dia: string }][][],
     trocas: [] as { tabela: string; conta: string; de: string; ate: string; linhas: readonly (LinhaDaPalavra | LinhaDoTermo)[] }[],
     marcas: [] as unknown[],
     reautorizar: [] as unknown[],
@@ -90,18 +90,16 @@ function mundo(
     },
     marcarReautorizar: async (...a) => void w.reautorizar.push(a),
     marcarConta: async (...a) => void w.marcas.push(a),
-    cliquesRecentes: async (tenantId, desde) => {
+    cliquesSabidos: async (tenantId, desdeDia) => {
       assert.equal(tenantId, LOJA);
-      w.passos.push(`recentes ${desde.toISOString()}`);
-      return o.recentes ?? [];
+      w.passos.push(`sabidos ${desdeDia}`);
+      return new Map((o.sabidos ?? []).map((g) => [g, { palavra: `guardada-${g}`, dia: desdeDia }]));
     },
-    palavrasDosCliques: async (_t, gclids) =>
-      new Map(gclids.map((g) => [g, { palavra: `guardada-${g}`, campanhaId: "11", conjuntoId: "21", anuncioId: "31" }])),
     gravarCliques: async (tenantId, cliques) => {
       assert.equal(tenantId, LOJA);
       w.passos.push("gravarCliques");
       w.cliques.push(...cliques);
-      return new Map(cliques.flatMap((c) => (c.palavra ? [[c.gclid, c.palavra] as const] : [])));
+      return new Map(cliques.flatMap((c) => (c.palavra ? [[c.gclid, { palavra: c.palavra, dia: c.dia }] as const] : [])));
     },
     preencherPalavras: async (_t, palavras) => {
       w.passos.push("preencher");
@@ -129,13 +127,13 @@ test("prazo: cabe junto com o do gasto nos 240 s da rodada", () => {
 });
 
 test("rodada comum: primeiro o que o banco já sabe, depois ontem, hoje e a fatia do custo", async () => {
-  const w = mundo(({ consulta, de }) => (consulta === "cliques" ? { results: [doClique(de, `g-${de}`, "vestido"), doClique(de, `p-${de}`)] } : undefined), { recentes: ["velho"] });
+  const w = mundo(({ consulta, de }) => (consulta === "cliques" ? { results: [doClique(de, `g-${de}`, "vestido"), doClique(de, `p-${de}`)] } : undefined), { sabidos: ["velho"] });
   assert.deepEqual(await w.rodar(), { feitas: 4, aviso: null });
   assert.deepEqual(w.passos.slice(0, 8), [
-    "recentes 2026-12-21T12:00:00.000Z", "preencher",
+    "sabidos 2026-12-21", "preencher",
     "google cliques", "gravarCliques", "preencher", "avancar", "google cliques", "gravarCliques",
   ]);
-  assert.deepEqual(w.preenchidas.slice(0, 2), [[["velho", "guardada-velho"]], [["g-2026-12-23", "vestido"]]]);
+  assert.deepEqual(w.preenchidas.slice(0, 2), [[["velho", { palavra: "guardada-velho", dia: "2026-12-21" }]], [["g-2026-12-23", { palavra: "vestido", dia: "2026-12-23" }]]]);
   assert.deepEqual(w.pedidos.map((p) => [p.consulta, p.de, p.ate]), [
     ["cliques", "2026-12-23", "2026-12-23"], ["cliques", "2026-12-24", "2026-12-24"],
     ["palavras", "2026-12-18", "2026-12-24"], ["termos", "2026-12-18", "2026-12-24"],
@@ -184,25 +182,33 @@ test("palavra e termo: repetidos somam em micros, linha zerada sai, telefone som
   assert.doesNotMatch(JSON.stringify(w.trocas), /90000/);
 });
 
-test("primeira vez: um dia por consulta até 89 dias atrás, e depois o custo; o estado guarda os dois ritmos", async () => {
+test("primeira vez: ontem, hoje, o custo, e só depois o histórico de cliques; o estado guarda os dois ritmos", async () => {
   const w = mundo(undefined, { estado: {} });
   await w.rodar();
   const dias = w.pedidos.filter((p) => p.consulta === "cliques").map((p) => p.de);
   assert.equal(new Set(dias).size, 90);
   assert.equal(dias.length, 90);
   assert.deepEqual(dias.slice(0, 3), ["2026-12-23", "2026-12-24", "2026-12-22"]);
+  const ordem = w.pedidos.map((p) => p.consulta);
+  assert.deepEqual(ordem.slice(0, 3), ["cliques", "cliques", "palavras"]);
+  assert.ok(ordem.lastIndexOf("termos") < ordem.indexOf("cliques", 2));
   assert.deepEqual(w.estado.cliques, { de: "2026-09-26", ate: "2026-12-23" });
   assert.deepEqual([w.estado.conta, w.estado.historico, w.estado.ultimo, w.cursor], [CONTA, "2026-09-26", "2026-12-24", "2026-12-24"]);
   for (const t of w.trocas) assert.ok(diasEntre(t.de, t.ate) <= 6);
 });
 
-test("dia que falha no meio não fica como lido, e a rodada seguinte recomeça nele", async () => {
-  const PARADO = { ...EM_DIA, cliques: { de: "2026-09-26", ate: "2026-12-19" } };
+test("dia que falha no meio não fica como lido; o custo e o histórico seguem, e a rodada seguinte recomeça nele", async () => {
+  const PARADO = { ...EM_DIA, cliques: { de: "2026-09-28", ate: "2026-12-19" } };
   let cair = true;
   const w = mundo(({ consulta, de }) => (cair && consulta === "cliques" && de === "2026-12-22" ? erro(503, "INTERNAL_ERROR") : undefined), { estado: PARADO });
   await assert.rejects(w.rodar(), (e) => motivoSemDado(e) === "google_palavras: sem código");
+  // Para a frente, parou no dia que caiu; o histórico andou sem levar o `ate` junto.
   assert.deepEqual(w.estado.cliques, { de: "2026-09-26", ate: "2026-12-21" });
-  assert.deepEqual([w.marcas, w.trocas], [[], []]);
+  assert.deepEqual(w.pedidos.map((p) => [p.consulta, p.de]), [
+    ["cliques", "2026-12-20"], ["cliques", "2026-12-21"], ["cliques", "2026-12-22"],
+    ["palavras", "2026-12-18"], ["termos", "2026-12-18"], ["cliques", "2026-09-27"], ["cliques", "2026-09-26"],
+  ]);
+  assert.equal(w.marcas.length, 0);
   assert.match(logs.join(), /transitorio INTERNAL_ERROR/);
   assert.doesNotMatch(logs.join(), /mensagem-do-google|1000000001|secreto/);
 
@@ -210,6 +216,41 @@ test("dia que falha no meio não fica como lido, e a rodada seguinte recomeça n
   w.pedidos.length = 0;
   await w.rodar();
   assert.deepEqual(w.pedidos.filter((p) => p.consulta === "cliques").map((p) => p.de), ["2026-12-22", "2026-12-23", "2026-12-24"]);
+});
+
+test("custo que falha não segura o histórico; primeira vez sem ontem não lê o histórico", async () => {
+  const w = mundo(({ consulta }) => (consulta === "termos" ? erro(400, "UNRECOGNIZED_FIELD") : undefined), { estado: {} });
+  await assert.rejects(w.rodar(), /^Error: google_palavras: sem código$/);
+  assert.deepEqual(w.estado.cliques, { de: "2026-09-26", ate: "2026-12-23" });
+  assert.deepEqual([w.estado.historico, w.trocas], [undefined, []]);
+
+  const semOntem = mundo(({ de, consulta }) => (consulta === "cliques" && de === "2026-12-23" ? erro(503, "INTERNAL_ERROR") : undefined), { estado: {} });
+  await assert.rejects(semOntem.rodar());
+  assert.equal(semOntem.estado.cliques, undefined);
+  assert.equal(semOntem.pedidos.filter((p) => p.consulta === "cliques").length, 1);
+  assert.equal(semOntem.estado.historico, "2026-09-26");
+});
+
+test("cota estourada para na hora", async () => {
+  const w = mundo(() => erro(429, "RESOURCE_EXHAUSTED"), { estado: {} });
+  await assert.rejects(w.rodar(), /^Error: google_palavras: sem código$/);
+  assert.equal(w.pedidos.length, 1);
+});
+
+test("clique sem gclid é pulado", async () => {
+  const w = mundo(({ consulta, de }) =>
+    consulta === "cliques" && de === "2026-12-24" ? { results: [{ clickView: {}, segments: { date: de } }, doClique(de, "g")] } : undefined);
+  await w.rodar();
+  assert.deepEqual(w.cliques.map((c) => c.gclid), ["g"]);
+});
+
+test("termo: sem NUL, sem par de emoji cortado ao meio e sem palavra com @", async () => {
+  const w = mundo(({ consulta }) =>
+    consulta === "termos"
+      ? { results: ["vestido%00 azul", `${"a".repeat(59)}\u{1F600}`, "loja @fulana_exemplo saia"].map((t) => doTermo("2026-12-20", t, numeros("1000000"))) }
+      : undefined);
+  await w.rodar();
+  assert.deepEqual((w.trocas[1].linhas as LinhaDoTermo[]).map((l) => l.termo), ["vestido azul", `${"a".repeat(59)}\uFFFD`, "loja … saia"]);
 });
 
 test("ontem e hoje voltam em toda rodada", async () => {

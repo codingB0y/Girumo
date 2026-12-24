@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, test } from "node:test";
 
 import {
-  cliquesRecentes, gravarCliques, motivoSemPalavra, motivosSemPalavra, preencherPalavras, trocarDias,
+  cliquesSabidos, gravarCliques, motivoSemPalavra, motivosSemPalavra, preencherPalavras, trocarDias,
 } from "./jornada-palavras";
 
 const LOJA = "aaaaaaaa-0000-4000-8000-000000000001";
@@ -62,12 +62,16 @@ test("gravarCliques: gclid repetido é uma linha; palavras que discordam viram n
   const r = await gravarCliques(LOJA, [clique("igual"), clique("igual"), clique("briga"), clique("briga", "saia"), clique("briga"), clique("sem", null)]);
   const linhas = chamadas[0].corpo as { gclid: string; keyword: string | null; match_type: string | null }[];
   assert.deepEqual(linhas.map((l) => [l.gclid, l.keyword, l.match_type]), [["igual", "vestido", "BROAD"], ["briga", null, null], ["sem", null, null]]);
-  assert.deepEqual([...r], [["igual", "vestido"]]);
+  assert.deepEqual([...r], [["igual", { palavra: "vestido", dia: "2026-12-23" }]]);
   assert.equal((await gravarCliques(LOJA, [])).size, 0);
   assert.equal(chamadas.length, 1);
 });
 
-const visita = (id: string, visitor_id: string, gclid: string, keyword: string | null = null) => ({ id, visitor_id, gclid, keyword });
+const visita = (id: string, visitor_id: string, gclid: string, keyword: string | null = null, started_at = "2026-12-23T15:00:00+00:00") => ({
+  id, visitor_id, gclid, keyword, started_at,
+});
+/** Clique de 23/12: o dono sai das visitas de 22/12 00:00 a 25/12 00:00 em São Paulo. */
+const doDia = (palavra: string, dia = "2026-12-23") => ({ palavra, dia });
 
 test("preencherPalavras: link copiado só preenche o navegador mais velho; a palavra do link fica; a venda volta para a fila", async () => {
   responder = ({ metodo, caminho }) => {
@@ -78,13 +82,14 @@ test("preencherPalavras: link copiado só preenche o navegador mais velho; a pal
     if (caminho === "journey_sale_credits") return [200, [{ sale_id: "s1" }, { sale_id: "s1" }]];
     return undefined;
   };
-  const marcadas = await preencherPalavras(LOJA, new Map([["g1", "vestido"], ["g2", "x".repeat(400)], ["a,b", "nada"]]));
+  const marcadas = await preencherPalavras(LOJA, new Map([["g1", doDia("vestido")], ["g2", doDia("x".repeat(400))], ["a,b", doDia("nada")]]));
   assert.equal(marcadas, 1);
   daLoja();
 
   const [leitura] = chamadas;
   assert.equal(leitura.busca.get("gclid"), "in.(g1,g2)");
   assert.equal(leitura.busca.get("order"), "started_at.asc,id.asc");
+  assert.equal(leitura.busca.get("started_at"), "gte.2026-12-22T00:00:00-03:00");
 
   const nas = chamadas.filter((c) => c.metodo === "PATCH" && c.caminho === "journey_visits");
   assert.deepEqual(nas.map((c) => [c.busca.get("id"), c.busca.get("keyword"), c.corpo]), [
@@ -106,55 +111,97 @@ test("preencherPalavras: link copiado só preenche o navegador mais velho; a pal
   assert.ok(!Number.isNaN(Date.parse(String(corpo.updated_at))));
 });
 
-test("preencherPalavras: lê as visitas em páginas, e sem palavra não consulta", async () => {
+test("preencherPalavras: o dono é a visita mais velha perto do dia do clique; sem visita ali, ninguém", async () => {
+  responder = ({ metodo, caminho }) =>
+    metodo === "GET" && caminho === "journey_visits"
+      ? [200, [
+          // Antes da janela de g1 (mas dentro da leitura, por causa de g0).
+          visita("velha", "forjado", "g1", null, "2026-12-22T02:59:59+00:00"),
+          visita("dono", "dono", "g1", null, "2026-12-22T03:00:00+00:00"),
+          visita("copia", "amigo", "g1", null, "2026-12-23T15:00:00+00:00"),
+          visita("volta", "dono", "g1", null, "2027-01-10T15:00:00+00:00"),
+          // g2: a primeira visita chega depois da janela, que fecha em 25/12 00:00 SP.
+          visita("tarde", "tarde", "g2", null, "2026-12-25T03:00:00+00:00"),
+          visita("tarde2", "tarde", "g2", null, "2026-12-26T03:00:00+00:00"),
+        ]]
+      : undefined;
+  await preencherPalavras(LOJA, new Map([["g0", doDia("meia", "2026-12-20")], ["g1", doDia("vestido")], ["g2", doDia("saia")]]));
+  assert.equal(chamadas[0].busca.get("started_at"), "gte.2026-12-19T00:00:00-03:00");
+  assert.deepEqual(chamadas.filter((c) => c.metodo === "PATCH").map((c) => [c.busca.get("id"), c.corpo]), [["in.(dono,volta)", { keyword: "vestido" }]]);
+});
+
+test("preencherPalavras: lê as visitas em páginas, para em 5 mil, e sem palavra não consulta", async () => {
   assert.equal(await preencherPalavras(LOJA, new Map()), 0);
   assert.equal(chamadas.length, 0);
   const pagina = Array.from({ length: 1000 }, (_, i) => visita(`v${i}`, "dono", "g1", "da-url"));
   responder = ({ caminho, busca }) => (caminho === "journey_visits" ? [200, busca.get("offset") === "0" ? pagina : [visita("fim", "dono", "g1")]] : undefined);
-  await preencherPalavras(LOJA, new Map([["g1", "vestido"]]));
+  await preencherPalavras(LOJA, new Map([["g1", doDia("vestido")]]));
   assert.deepEqual(chamadas.filter((c) => c.metodo === "GET" && c.caminho === "journey_visits").map((c) => c.busca.get("offset")), ["0", "1000"]);
   assert.equal(chamadas.find((c) => c.metodo === "PATCH")?.busca.get("id"), "in.(fim)");
   // 1.001 visitas do dono: os créditos em lotes de 100.
   assert.equal(chamadas.filter((c) => c.caminho === "journey_sale_credits").length, 11);
+
+  chamadas = [];
+  responder = ({ caminho }) => (caminho === "journey_visits" ? [200, pagina] : undefined);
+  await preencherPalavras(LOJA, new Map([["g1", doDia("vestido")]]));
+  assert.equal(chamadas.filter((c) => c.metodo === "GET" && c.caminho === "journey_visits").length, 5);
 });
 
-test("cliquesRecentes: desde a data, sem repetir, com ou sem palavra", async () => {
-  responder = () => [200, [{ gclid: "g1" }, { gclid: "g1" }, { gclid: "g2" }]];
-  assert.deepEqual(await cliquesRecentes(LOJA, new Date("2026-12-21T12:00:00Z")), ["g1", "g2"]);
+test("cliquesSabidos: só os cliques com palavra desde o dia, da tabela do Google, em páginas", async () => {
+  const linha = (gclid: string) => ({ gclid, keyword: "vestido", day: "2026-12-22" });
+  responder = ({ busca }) => [200, busca.get("offset") === "0" ? Array.from({ length: 1000 }, (_, i) => linha(`g${i}`)) : [linha("fim")]];
+  const r = await cliquesSabidos(LOJA, "2026-12-21");
+  assert.equal(r.size, 1001);
+  assert.deepEqual(r.get("fim"), { palavra: "vestido", dia: "2026-12-22" });
   const [c] = chamadas;
-  assert.equal(c.busca.get("started_at"), "gte.2026-12-21T12:00:00.000Z");
-  assert.equal(c.busca.get("gclid"), "not.is.null");
-  assert.equal(c.busca.get("keyword"), null);
+  assert.equal(c.caminho, "google_click_keywords");
+  assert.deepEqual([c.busca.get("day"), c.busca.get("keyword"), c.busca.get("order")], ["gte.2026-12-21", "not.is.null", "day.asc,gclid.asc"]);
   daLoja();
 });
 
 const palavra = (campanhaId: string) => ({ dia: "2026-12-20", campanhaId, conjuntoId: "21", palavra: "vestido", correspondencia: "BROAD", custo: 1.5, impressoes: 10, cliques: 2 });
 
-test("trocarDias: apaga só as campanhas desta conta (guardadas e as que vieram) e grava", async () => {
-  responder = ({ caminho }) => (caminho === "ad_entities" ? [200, [{ external_id: "11" }, { external_id: "12" }]] : undefined);
+/** O texto é de quem pesquisa: tem de ir só em `.eq`. */
+const ESTRANHO = 'saia "curta", (nova).';
+const guardada = (keyword: string, o: object = {}) => ({ day: "2026-12-20", campaign_id: "11", adset_id: "21", keyword, match_type: "BROAD", ...o });
+
+test("trocarDias: grava por cima primeiro, depois apaga só o que não veio, linha a linha", async () => {
+  responder = ({ metodo, caminho }) => {
+    if (caminho === "ad_entities") return [200, [{ external_id: "11" }, { external_id: "12" }]];
+    if (metodo === "GET") return [200, [guardada("vestido"), guardada(ESTRANHO), guardada("vestido", { match_type: "EXACT", campaign_id: "13" })]];
+    return undefined;
+  };
   await trocarDias(LOJA, "ad_keywords_daily", CONTA, "2026-12-18", "2026-12-24", [palavra("11"), palavra("13")]);
   daLoja();
-  const [entidades, apaga, grava] = chamadas;
-  assert.deepEqual(
-    ["platform", "kind", "account_id"].map((k) => entidades.busca.get(k)),
-    ["eq.google", "eq.campanha", `eq.${CONTA}`],
-  );
-  assert.deepEqual([apaga.metodo, apaga.caminho, apaga.busca.getAll("day"), apaga.busca.get("campaign_id")],
-    ["DELETE", "ad_keywords_daily", ["gte.2026-12-18", "lte.2026-12-24"], "in.(11,12,13)"]);
+  const [grava, entidades, le, ...apaga] = chamadas;
+  assert.deepEqual([grava.metodo, grava.caminho, grava.busca.get("on_conflict")], ["POST", "ad_keywords_daily", "tenant_id,day,campaign_id,adset_id,keyword,match_type"]);
   assert.deepEqual((grava.corpo as unknown[])[0], {
     tenant_id: LOJA, day: "2026-12-20", campaign_id: "11", adset_id: "21", keyword: "vestido", match_type: "BROAD", cost: 1.5, impressions: 10, clicks: 2,
   });
+  assert.deepEqual(["platform", "kind", "account_id"].map((k) => entidades.busca.get(k)), ["eq.google", "eq.campanha", `eq.${CONTA}`]);
+  assert.deepEqual([le.metodo, le.busca.getAll("day"), le.busca.get("campaign_id")], ["GET", ["gte.2026-12-18", "lte.2026-12-24"], "in.(11,12,13)"]);
+  assert.deepEqual(apaga.map((c) => [c.metodo, ...["day", "campaign_id", "adset_id", "keyword", "match_type"].map((k) => c.busca.get(k))]), [
+    ["DELETE", "eq.2026-12-20", "eq.11", "eq.21", `eq.${ESTRANHO}`, "eq.BROAD"],
+    ["DELETE", "eq.2026-12-20", "eq.13", "eq.21", "eq.vestido", "eq.EXACT"],
+  ]);
 });
 
-test("trocarDias: termos em lotes de 500; sem campanha nenhuma, não apaga", async () => {
+const termo = (texto: string) => ({ dia: "2026-12-20", campanhaId: "11", conjuntoId: "21", termo: texto, custo: 1, impressoes: 2, cliques: 1 });
+
+test("trocarDias: termos em lotes de 500; a gravação que falha não apaga nada; sem campanha, não lê", async () => {
   await trocarDias(LOJA, "search_terms_daily", CONTA, "2026-12-18", "2026-12-24", []);
   assert.deepEqual(chamadas.map((c) => c.caminho), ["ad_entities"]);
   chamadas = [];
-  const termo = { dia: "2026-12-20", campanhaId: "11", conjuntoId: "21", termo: "vestido de festa", custo: 1, impressoes: 2, cliques: 1 };
-  await trocarDias(LOJA, "search_terms_daily", CONTA, "2026-12-18", "2026-12-24", Array.from({ length: 501 }, () => termo));
+  await trocarDias(LOJA, "search_terms_daily", CONTA, "2026-12-18", "2026-12-24", Array.from({ length: 501 }, (_, i) => termo(`vestido ${i}`)));
   const gravou = chamadas.filter((c) => c.metodo === "POST");
   assert.deepEqual(gravou.map((c) => (c.corpo as unknown[]).length), [500, 1]);
-  assert.equal((gravou[0].corpo as { term: string }[])[0].term, "vestido de festa");
+  assert.equal(gravou[0].busca.get("on_conflict"), "tenant_id,day,campaign_id,adset_id,term");
+  assert.equal((gravou[0].corpo as { term: string }[])[0].term, "vestido 0");
+
+  chamadas = [];
+  responder = ({ metodo }) => (metodo === "POST" ? [500, { code: "57014" }] : undefined);
+  await assert.rejects(trocarDias(LOJA, "search_terms_daily", CONTA, "2026-12-18", "2026-12-24", [termo("saia")]), /^Error: search_terms_daily: 57014$/);
+  assert.deepEqual(chamadas.map((c) => c.metodo), ["POST"]);
 });
 
 const AGORA = new Date("2026-12-24T12:00:00Z");
@@ -167,8 +214,9 @@ test("motivoSemPalavra: cada caso", () => {
   assert.equal(motivoSemPalavra(de({ gclid: null, wbraid: "w" }), undefined, AGORA), "iphone");
   assert.equal(motivoSemPalavra(de(), { keyword: null }, AGORA), "sem_palavra");
   assert.equal(motivoSemPalavra(de(), { keyword: "vestido" }, AGORA), "link_repetido");
-  assert.equal(motivoSemPalavra(de({ em: "2026-12-21T12:00:00Z" }), undefined, AGORA), "esperando");
-  assert.equal(motivoSemPalavra(de({ em: "2026-12-21T11:59:59Z" }), undefined, AGORA), "nao_encontrado");
+  // Só ontem e hoje (dias de São Paulo) voltam a ser lidos.
+  assert.equal(motivoSemPalavra(de({ em: "2026-12-23T03:00:00Z" }), undefined, AGORA), "esperando");
+  assert.equal(motivoSemPalavra(de({ em: "2026-12-23T02:59:59Z" }), undefined, AGORA), "nao_encontrado");
 });
 
 test("motivosSemPalavra: conta as visitas do período sem palavra com algum id do Google", async () => {
@@ -190,6 +238,6 @@ test("motivosSemPalavra: conta as visitas do período sem palavra com algum id d
 test("erro do banco sobe só com a tabela e o código", async () => {
   responder = () => [400, { code: "22023", message: "dado de Loja Exemplo" }];
   await assert.rejects(gravarCliques(LOJA, [clique("g")]), /^Error: google_click_keywords: 22023$/);
-  await assert.rejects(preencherPalavras(LOJA, new Map([["g", "x"]])), /^Error: journey_visits: 22023$/);
+  await assert.rejects(preencherPalavras(LOJA, new Map([["g", doDia("x")]])), /^Error: journey_visits: 22023$/);
   await assert.rejects(trocarDias(LOJA, "search_terms_daily", CONTA, "2026-12-18", "2026-12-24", []), /^Error: ad_entities: 22023$/);
 });

@@ -4,7 +4,7 @@ import { after, before, test } from "node:test";
 
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
-import { cliquesRecentes, gravarCliques, motivosSemPalavra, preencherPalavras, trocarDias } from "./jornada-palavras";
+import { cliquesSabidos, gravarCliques, motivosSemPalavra, preencherPalavras, trocarDias } from "./jornada-palavras";
 import { creditarVendas } from "./jornada-vendas";
 
 /**
@@ -74,10 +74,11 @@ after(async () => {
 });
 
 test("a palavra entra só no navegador dono, a do link fica, e a venda volta à fila sem mudar o valor", { skip: PULAR }, async () => {
-  assert.deepEqual(await cliquesRecentes(id.lojaA, new Date("2026-12-21T12:00:00Z")), [GCLID]);
   const gravadas = await gravarCliques(id.lojaA, [
     { gclid: GCLID, dia: "2026-12-23", campanhaId: "11", conjuntoId: "21", anuncioId: "31", palavra: "vestido", correspondencia: "BROAD" },
   ]);
+  assert.deepEqual(await cliquesSabidos(id.lojaA, "2026-12-21"), gravadas);
+  assert.deepEqual(await cliquesSabidos(id.lojaB, "2026-12-21"), new Map());
   assert.equal(await preencherPalavras(id.lojaA, gravadas), 1);
 
   assert.deepEqual(
@@ -115,7 +116,10 @@ test("trocarDias não apaga a outra conta da loja", { skip: PULAR }, async () =>
   const trocar = (conta: string, linhas: ReturnType<typeof termo>[]) => trocarDias(id.lojaA, "search_terms_daily", conta, "2026-12-18", "2026-12-24", linhas);
   await trocar(contas[0], [termo("c0", "vestido")]);
   await trocar(contas[1], [termo("c1", "saia")]);
-  await trocar(contas[0], [termo("c0", "blusa")]);
-  assert.deepEqual((await ler("search_terms_daily", "term", id.lojaA, "term")).map((l) => l.term), ["blusa", "saia"]);
+  const estranho = 'saia "curta", (nova). *&=%';
+  await trocar(contas[0], [termo("c0", estranho), termo("c0", "vestido")]);
+  await trocar(contas[0], [termo("c0", "blusa"), { ...termo("c0", "vestido"), custo: 9 }]);
+  const linhas = await ler("search_terms_daily", "term, cost", id.lojaA, "term");
+  assert.deepEqual(linhas.map((l) => [l.term, Number(l.cost)]), [["blusa", 1.5], ["saia", 1.5], ["vestido", 9]]);
   assert.deepEqual(await ler("search_terms_daily", "term", id.lojaB, "term"), []);
 });
