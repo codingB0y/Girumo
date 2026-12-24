@@ -169,6 +169,20 @@ morrer entre aplicar e registrar, o próximo run reaplica o arquivo.
 - Rodar build/lint após mudanças pra validar
 - Commits atômicos com mensagens descritivas (feat/fix/refactor)
 
+## Sessões automáticas (padrão do Igor desde 24/12/2026)
+
+Pedido dele: "deixe padronizado pra sempre deixar automizado a criação das sessões e fazer oque voce mais recomenda pra
+precisar o minimo de mim." Vale para todo trabalho neste repo, sem ele pedir de novo:
+
+- **Mais de um PR:** quem planejou coordena. Abre sozinho uma sessão por PR assim que a dependência entra na `main`, com o
+  modelo pelo peso da tarefa, acompanha até o merge e retoma quem parou no limite de uso. Passo a passo em
+  `docs/agents/sessoes-automaticas.md`. Tarefa de um PR só continua na própria sessão.
+- **Decisão no caminho:** seguir a opção que o Claude mais recomenda e contar depois, em uma linha. Antes de deixar algo para
+  ele, procurar um jeito de provar ou de automatizar.
+- **O que ainda é dele:** o que só uma pessoa faz (entrar numa conta, pagar, celular, falar com o cliente) e o que não tem volta
+  ou sai da casa (apagar dado, gastar, mandar dado de cliente para fora, mudar algo na conta de um cliente). Vai tudo numa
+  mensagem só, com link e texto prontos, e o resto do trabalho não espera.
+
 ## Regra de PR (não-negociável)
 
 > Escrita depois da drenagem de 30/07/2026, que fechou 13 PRs abertos. **5 dos 13 não
