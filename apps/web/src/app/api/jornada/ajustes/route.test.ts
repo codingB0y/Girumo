@@ -54,6 +54,7 @@ beforeEach(() => {
           ? alheios.chats.filter((d) => lista(c.url).includes(d)).map(() => ({ tenant_id: "outra" }))
           : [{ id: "fluxo-1", settings: { destino: { tipo: "whatsapp", numero: "+5511911112222" } } }],
       ),
+    "POST /rest/v1/journey_sources": [],
     "GET /rest/v1/chat_sessions": [{ id: "s" }],
     "GET /rest/v1/custom_domains": (c: Chamada) => {
       const filtro = c.url.searchParams.get("or") ?? "";
@@ -299,7 +300,12 @@ test("PATCH conversoes: grava o que a loja conectou, desliga com null, e o GET d
   assert.ok(!texto.includes("tttttttttt"));
   assert.equal(escritas().at(-1)?.url.searchParams.get("tenant_id"), `eq.${MINHA}`);
   assert.equal(((await (await PATCH(pedir({ conversoes: null }))).json()) as AjustesDaJornada).conversoes, null);
-  for (const c of doBanco()) assert.equal(c.url.searchParams.get("tenant_id"), `eq.${MINHA}`, c.url.pathname);
+  // A escolha fica guardada antes de ligar, e desligar não a apaga (C2c).
+  const guardadas = doBanco().filter((c) => c.url.pathname.endsWith("journey_sources"));
+  assert.deepEqual(guardadas.map((c) => { const { tenant_id, source, state } = c.corpo as { tenant_id: string; source: string; state: { conversoes: unknown } }; return [tenant_id, source, state.conversoes]; }),
+    [[MINHA, "conversoes_escolha", envio().conversoes]]);
+  assert.ok(doBanco().indexOf(guardadas[0]) < doBanco().findIndex((c) => c.metodo === "PATCH" && c.corpo && "conversions" in (c.corpo as object)));
+  for (const c of doBanco()) if (!guardadas.includes(c)) assert.equal(c.url.searchParams.get("tenant_id"), `eq.${MINHA}`, c.url.pathname);
 });
 
 test("PATCH conversoes: a forma antiga de yampi_ja_avisa ainda entra, vale para as duas, e grava-se a nova", async () => {
