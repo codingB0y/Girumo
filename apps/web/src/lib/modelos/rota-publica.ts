@@ -249,7 +249,7 @@ export async function pagina(req: Request, loja: Loja, caminho: string, p: Pagin
         return [];
       })
     : [];
-  const doBlog = pronto.modelo.blog ? await lerBlog(loja, deps) : null;
+  const doBlog = pronto.modelo.blog ? await lerBlog(loja, pronto.modelo.blog, deps) : null;
   const url = urlDaPagina(loja.lugar, req.headers.get("host") ?? "", caminho);
   const data = pronto.modelo.blog === "artigo" ? conteudoSeguro(pronto.modelo, conteudo).data : null;
   const contexto = montarContexto({
@@ -295,9 +295,10 @@ export async function pagina(req: Request, loja: Loja, caminho: string, p: Pagin
 const semNoindex = (headers: Record<string, string>): Record<string, string> =>
   Object.fromEntries(Object.entries(headers).filter(([nome]) => nome !== "x-robots-tag"));
 
-/** Blog fora não derruba o artigo: ele abre sem a moldura e sem a lista. */
-const lerBlog = (loja: Loja, deps: DepsDaPagina) =>
-  deps.blog(loja.tenantId).catch(() => {
+/** Blog fora não derruba o artigo: ele abre sem a moldura e sem a lista. A lista sem os artigos é 503, não vazia. */
+const lerBlog = (loja: Loja, tipo: "lista" | "artigo", deps: DepsDaPagina) =>
+  deps.blog(loja.tenantId).catch((e: unknown) => {
+    if (tipo === "lista") throw e;
     console.error("[site] artigos do blog não lidos");
     return { artigos: [], moldura: null, grupos: {} };
   });

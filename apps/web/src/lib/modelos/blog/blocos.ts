@@ -7,7 +7,7 @@ import { escapeHtml } from "@/lib/campaigns/entry-page";
 import { reais } from "../catalogo/produtos";
 import { PEDACO_RE } from "../caminho";
 import { ancora, destinoDoLink, imagemDaFoto, imagemDoProduto, textoCru } from "../partes";
-import { ancorasDosSubtitulos } from "../rico/blocos";
+import { ancorasDosSubtitulos, blocoVazio } from "../rico/blocos";
 import { marcasEmHtml, textoPuro } from "../rico/marcas";
 import { precoDeVenda } from "../sacola/conferir";
 import type { BlocoRico, ContextoDaPagina, ProdutoNaPagina, ValorDeLink } from "../tipos";
@@ -39,6 +39,8 @@ export function destinoNoTexto(c: ContextoDaPagina, destino: string): string | n
 }
 
 export const marcado = (c: ContextoDaPagina, t: string): string => marcasEmHtml(t, (d) => destinoNoTexto(c, d));
+/** O mesmo, num texto corrido: a quebra de linha digitada aparece (o texto já saiu escapado). */
+export const emLinhas = (c: ContextoDaPagina, t: string): string => marcado(c, t).replace(/\n/g, "<br>");
 
 export type EntradaDoIndice = { id: string; html: string };
 
@@ -70,7 +72,7 @@ function botaoDoProduto(c: ContextoDaPagina, p: ProdutoNaPagina, total: number, 
   if (!p.temEstoque) return antes ? "" : '<span class="acabou">Acabou</span>';
   const comNome = (rotulo: string) =>
     antes ? `<span>${antes} · <span class="rotulo">${rotulo}</span></span>` : `<span class="rotulo">${rotulo}</span>`;
-  const rotulo = comNome(escapeHtml(textoCru(c.conteudo, "produto_botao") || "Comprar por {preco}").replaceAll("{preco}", () => reais(total)));
+  const rotulo = comNome(escapeHtml(textoCru(c.conteudo, "produto_botao") || "Comprar por {preco}").replaceAll("{preco}", () => `<span class="preco">${reais(total)}</span>`));
   if (c.modo === "previa") return `<a class="btn-comprar">${rotulo}</a>`;
   const link = c.venda && Object.hasOwn(c.venda.links, p.sku) ? c.venda.links[p.sku] : null;
   if (link) return `<a class="btn-comprar" href="${escapeHtml(link)}" data-girumo-produto="${escapeHtml(p.sku)}">${rotulo}</a>`;
@@ -118,24 +120,28 @@ function figura(c: ContextoDaPagina, b: Bloco<"foto">): string {
   return `<figure class="rv">${img}${b.legenda ? `<figcaption>${marcado(c, b.legenda)}</figcaption>` : ""}</figure>`;
 }
 
+/** Item ou linha em branco não vai para a página. */
+const escrito = (t: string) => t.trim() !== "";
+const preenchida = (linha: readonly string[]) => linha.some(escrito);
+
 function tabela(c: ContextoDaPagina, b: Bloco<"tabela">): string {
-  const celula = (tag: "th" | "td", t: string) => `<${tag}>${marcado(c, t).replace(/\n/g, "<br>")}</${tag}>`;
+  const celula = (tag: "th" | "td", t: string) => `<${tag}>${emLinhas(c, t)}</${tag}>`;
   const linha = (tag: "th" | "td", celulas: readonly string[]) => `<tr>${celulas.map((t) => celula(tag, t)).join("")}</tr>`;
   const cabeca = b.cabecalho.some((t) => t.trim()) ? `<thead>${linha("th", b.cabecalho)}</thead>` : "";
-  return `<div class="tabela-rolo rv" tabindex="0" role="region" aria-label="Tabela"><table>${cabeca}<tbody>${b.linhas.map((l) => linha("td", l)).join("")}</tbody></table></div>`;
+  return `<div class="tabela-rolo rv" tabindex="0" role="region" aria-label="Tabela"><table>${cabeca}<tbody>${b.linhas.filter(preenchida).map((l) => linha("td", l)).join("")}</tbody></table></div>`;
 }
 
 /** Na etiqueta, `texto | detalhe` põe o detalhe embaixo, menor. */
 function caixa(c: ContextoDaPagina, b: Bloco<"caixa">, tag: "h2" | "h3"): string {
   const titulo = marcado(c, b.titulo);
   if (b.estilo === "nota") {
-    return `<aside class="nota rv">${titulo ? `<b class="t">${titulo}</b>` : ""}${b.itens.map((i) => `<p>${marcado(c, i)}</p>`).join("")}</aside>`;
+    return `<aside class="nota rv">${titulo ? `<b class="t">${titulo}</b>` : ""}${b.itens.filter(escrito).map((i) => `<p>${emLinhas(c, i)}</p>`).join("")}</aside>`;
   }
-  const itens = b.itens.map((i) => {
+  const itens = b.itens.filter(escrito).map((i) => {
     const corte = i.indexOf(" | ");
     return corte < 0 ? `<li>${marcado(c, i)}</li>` : `<li>${marcado(c, i.slice(0, corte))}<small>${marcado(c, i.slice(corte + 3))}</small></li>`;
   });
-  return `<aside class="kraft rv">${titulo ? `<${tag}>${titulo}</${tag}>` : ""}<ul>${itens.join("")}</ul></aside>`;
+  return `<aside class="kraft rv">${titulo ? `<${tag}>${titulo}</${tag}>` : ""}${itens.length ? `<ul>${itens.join("")}</ul>` : ""}</aside>`;
 }
 
 /** O convite do meio do texto, escrito na parte `chamada`; "" sem título. */
@@ -161,7 +167,9 @@ function seguidos(blocos: readonly BlocoRico[], i: number, passa: (b: BlocoRico)
   return blocos.slice(i, fim);
 }
 
-export function blocosDoArtigo(c: ContextoDaPagina, blocos: readonly BlocoRico[]): { html: string; indice: EntradaDoIndice[] } {
+export function blocosDoArtigo(c: ContextoDaPagina, todos: readonly BlocoRico[]): { html: string; indice: EntradaDoIndice[] } {
+  // Bloco sem nada escrito não vai para a página nem para o índice.
+  const blocos = todos.filter((b) => !blocoVazio(b));
   const ancoras = ancorasDosSubtitulos(blocos);
   const base = precoBase(c, blocos);
   const indice: EntradaDoIndice[] = [];
@@ -175,7 +183,7 @@ export function blocosDoArtigo(c: ContextoDaPagina, blocos: readonly BlocoRico[]
     const b = blocos[i];
     switch (b.tipo) {
       case "paragrafo":
-        saida.push(`<p>${marcado(c, b.texto)}</p>`);
+        saida.push(`<p>${emLinhas(c, b.texto)}</p>`);
         break;
       case "subtitulo": {
         const nome = ancoras.get(i)!;
@@ -192,11 +200,11 @@ export function blocosDoArtigo(c: ContextoDaPagina, blocos: readonly BlocoRico[]
         break;
       }
       case "citacao":
-        saida.push(`<blockquote><p>${marcado(c, b.texto)}</p>${b.autor ? `<cite>${marcado(c, b.autor)}</cite>` : ""}</blockquote>`);
+        saida.push(`<blockquote><p>${emLinhas(c, b.texto)}</p>${b.autor ? `<cite>${marcado(c, b.autor)}</cite>` : ""}</blockquote>`);
         break;
       case "lista": {
         const tag = b.ordenada ? "ol" : "ul";
-        saida.push(`<${tag}>${b.itens.map((t) => `<li>${marcado(c, t)}</li>`).join("")}</${tag}>`);
+        saida.push(`<${tag}>${b.itens.filter(escrito).map((t) => `<li>${marcado(c, t)}</li>`).join("")}</${tag}>`);
         break;
       }
       case "foto": {
@@ -230,7 +238,7 @@ export function blocosDoArtigo(c: ContextoDaPagina, blocos: readonly BlocoRico[]
         i += grupo.length - 1;
         // A primeira pergunta do artigo já vem aberta.
         const caixas = grupo.map((q) =>
-          `<details class="rv"${perguntas++ ? "" : " open"}><summary>${marcado(c, q.pergunta)}</summary><p>${marcado(c, q.resposta)}</p></details>`);
+          `<details class="rv"${perguntas++ ? "" : " open"}><summary>${marcado(c, q.pergunta)}</summary><p>${emLinhas(c, q.resposta)}</p></details>`);
         saida.push(`<div class="faq">${caixas.join("")}</div>`);
         break;
       }

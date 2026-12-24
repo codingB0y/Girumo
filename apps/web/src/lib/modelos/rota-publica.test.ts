@@ -519,3 +519,10 @@ test("blog fora do banco: o artigo abre mesmo assim, sem moldura; outra página 
   await outra.abrir("/s/loja-a/vip");
   assert.equal(outra.pedidos.some((p) => p.startsWith("blog:")), false);
 });
+
+test("blog fora do banco: a lista responde 503, e não uma lista vazia", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const doBlog: PaginaLida = { ...doArtigo(), modelo: "blog", publicada: { conteudo: { titulo: "Blog" }, escondidas: [], versaoDoModelo: 1 } };
+  const quebrado = cenario({ paginas: { "/blog": doBlog }, quebra: "blog" });
+  assert.equal((await quebrado.abrir("/s/loja-a/blog")).status, 503);
+});

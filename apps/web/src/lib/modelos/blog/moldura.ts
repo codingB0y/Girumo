@@ -40,9 +40,9 @@ export function topo(m: ContextoDaPagina): string {
     })
     .join("");
   const nome = escapeHtml(nomeDaLoja(m));
-  const marca = logoDoInicio(m, "logo", logo(m)).replace('class="logo"', `class="logo" aria-label="${nome}, página inicial"`);
+  const marca = logoDoInicio(m, "logo", logo(m)).replace('class="logo"', () => `class="logo" aria-label="${nome}, página inicial"`);
   const rotulo = texto(m.conteudo, "contato_botao");
-  const botao = contato(m, "pill-zap", rotulo).replace("<a", `<a aria-label="${rotulo} no WhatsApp"`);
+  const botao = contato(m, "pill-zap", rotulo).replace("<a", () => `<a aria-label="${rotulo} no WhatsApp"`);
   return parte(m, "topo", { tag: "header", classe: "topo" },
     `<div class="in">${marca}${menu ? `<nav class="nav-blog" aria-label="Seções do site">${menu}</nav>` : ""}${botao}</div>`);
 }

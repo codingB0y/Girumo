@@ -144,7 +144,7 @@ test("cartões de produto: preço por peça, economia contra o primeiro, esgotad
   assert.match(html, /<p class="kit-site-preco"><b>R\$ 20<\/b> a unidade · <span>R\$ 200<\/span> o pacote<\/p>/);
   assert.equal(contar(miolo(html), /class="kit-site-eco"/g), 1);
   assert.match(html, /<p class="kit-site-eco">Economize R\$ 40<\/p>/);
-  assert.match(html, /<a class="btn-comprar" href="https:\/\/pagar\.loja-exemplo\.com\.br\/a" data-girumo-produto="a"><span class="rotulo">Levar por R\$ 200<\/span><\/a>/);
+  assert.match(html, /<a class="btn-comprar" href="https:\/\/pagar\.loja-exemplo\.com\.br\/a" data-girumo-produto="a"><span class="rotulo">Levar por <span class="preco">R\$ 200<\/span><\/span><\/a>/);
   assert.match(html, /<span class="acabou">Acabou<\/span>/);
   assert.match(html, /<a class="btn-comprar" href="https:\/\/wa\.me\/5511900000001\?text=[^"]*Pacote%20d/);
   assert.deepEqual(problemasDoHtml(html), []);
@@ -157,7 +157,7 @@ test("produtos compactos viram uma linha de botões; o que sumiu não deixa nada
   const compacto = (sku: string): BlocoRico => ({ tipo: "produto", sku, compacto: true });
   const venda = { sacola: "s", links: { a: "https://pagar.loja-exemplo.com.br/a" } };
   const html = desenhar(modeloArtigo, { conteudo: corpo([compacto("a"), compacto("sumiu")]), produtos: [produto("a")], venda });
-  assert.match(html, /<div class="kits-botoes"><a class="btn-comprar" href="[^"]+" data-girumo-produto="a"><span>Pacote a · <span class="rotulo">Comprar por R\$ 20<\/span><\/span><\/a><\/div>/);
+  assert.match(html, /<div class="kits-botoes"><a class="btn-comprar" href="[^"]+" data-girumo-produto="a"><span>Pacote a · <span class="rotulo">Comprar por <span class="preco">R\$ 20<\/span><\/span><\/span><\/a><\/div>/);
   assert.doesNotMatch(miolo(desenhar(modeloArtigo, { conteudo: corpo([p("x"), compacto("sumiu")]) })), /kits-botoes/);
 });
 
@@ -251,4 +251,52 @@ test("o exemplo não aponta para página que a loja nova não tem: publicar não
     assert.deepEqual(caminhos.filter((c) => c !== "/blog"), [], m.id);
     assert.deepEqual(pendencias(m, m.exemplo, []).filter((p) => !["exemplo"].includes(p.motivo)).map((p) => p.campo), [], m.id);
   }
+});
+
+test("a quebra de linha digitada aparece na página, sempre depois de escapar", () => {
+  const html = desenhar(modeloArtigo, {
+    conteudo: corpo([
+      p("um\n<b>"), { tipo: "citacao", texto: "dois\ntrês" },
+      { tipo: "caixa", estilo: "nota", titulo: "N", itens: ["quatro\ncinco"] },
+      { tipo: "pergunta", pergunta: "Q?", resposta: "seis\nsete" },
+    ], { nota: "oito\nnove" }),
+  });
+  for (const trecho of ["um<br>&lt;b&gt;", "dois<br>três", "quatro<br>cinco", "seis<br>sete", "oito<br>nove"]) assert.ok(html.includes(trecho), trecho);
+});
+
+test("bloco sem nada escrito e item em branco não vão para a página nem para o índice", () => {
+  const html = desenhar(modeloArtigo, {
+    conteudo: corpo([
+      { tipo: "subtitulo", texto: "  " }, p(""), { tipo: "citacao", texto: "" },
+      { tipo: "tabela", cabecalho: [], linhas: [] }, { tipo: "tabela", cabecalho: [""], linhas: [[" "]] },
+      { tipo: "pergunta", pergunta: "", resposta: "" },
+      { tipo: "caixa", estilo: "nota", titulo: "", itens: [] }, { tipo: "caixa", estilo: "etiqueta", titulo: "", itens: [""] },
+      { tipo: "lista", itens: [""] }, { tipo: "lista", itens: ["", "cheio", " "] },
+      { tipo: "caixa", estilo: "nota", titulo: "T", itens: ["", "linha"] },
+    ]),
+  });
+  const texto = /<article>[\s\S]*<\/article>/.exec(html)![0];
+  assert.doesNotMatch(texto, /<(h2 id|blockquote|details|table)|class="(tabela-rolo|kraft|indice|faq)|<(p|li|ul)><\/(p|li|ul)>/);
+  assert.match(texto, /<ul><li>cheio<\/li><\/ul>/);
+  assert.match(texto, /<aside class="nota rv"><b class="t">T<\/b><p>linha<\/p><\/aside>/);
+});
+
+test("trilha da busca: página fora do ar entra sem endereço", () => {
+  const html = desenhar(modeloArtigo, { mapa: { paginas: {}, redirecionamentos: {} }, url: "https://loja-exemplo.com.br/blog/atual" });
+  const ld = [...html.matchAll(/<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)].flatMap((m) => [JSON.parse(m[1])].flat() as LD[]);
+  const trilha = ld.find((o) => o["@type"] === "BreadcrumbList")!.itemListElement as { name: string; item?: string }[];
+  assert.deepEqual(trilha.map((i) => [i.name, i.item]).slice(0, 2), [["Início", undefined], ["Blog", undefined]]);
+});
+
+test("nome da loja e rótulo do botão com `$&` não são expandidos pelo replace", () => {
+  const nome = "Loja $& $` $' $$ Fim";
+  const rotulo = "Chame $& $` $' $$";
+  const html = desenhar(modeloBlog, {
+    marca: lerMarca({ nome, whatsapp: "11900000001" }), caminho: "/blog",
+    conteudo: { ...modeloBlog.exemplo, contato_botao: rotulo },
+  });
+  const comEscape = (t: string) => t.replaceAll("&", "&amp;").replaceAll("'", "&#39;");
+  assert.ok(html.includes(`aria-label="${comEscape(nome)}, página inicial"`), "logo");
+  assert.ok(html.includes(`aria-label="${comEscape(rotulo)} no WhatsApp"`), "botão");
+  assert.deepEqual(problemasDoHtml(html), []);
 });
