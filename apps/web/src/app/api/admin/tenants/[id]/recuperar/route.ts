@@ -69,8 +69,8 @@ export async function POST(req: NextRequest, { params }: Params) {
       actor_user_id: admin.authUserId,
       level: "warn",
       event: `admin.recuperar.${acao}`,
-      message: `Admin ${admin.email} ${acao === "ligar" ? "liberou" : "desligou"} o Recuperar à mão.`,
-      metadata: { admin_email: admin.email },
+      // Sem o e-mail do admin: a dona da loja lê os logs dela (policy logs_select_admin).
+      message: `Admin ${acao === "ligar" ? "liberou" : "desligou"} o Recuperar à mão.`,
     });
     // A liberação já mudou: falhar a resposta faria o admin repetir. Fica no console.
     if (logError) console.error("[admin/tenants/recuperar] log de auditoria falhou:", logError.message);
