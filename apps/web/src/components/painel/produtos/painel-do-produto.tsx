@@ -101,13 +101,13 @@ export function PainelDoProduto({ produto: p, paginas, rascunho, aoMudar, aoSalv
         </div>
       </div>
 
-      <section aria-label="O que vem da Yampi" className="rounded-lg bg-canvas-100 p-3 text-13 text-slate-600">
+      <section aria-label="O que vem da Yampi" className="rounded-lg border border-line-200 p-3 text-13 text-slate-600">
         <p className="flex flex-wrap items-center gap-2">
           <SeloDoProduto>vem da Yampi</SeloDoProduto>
           <span>{`Atualizado ${haQuanto(p.atualizadoEm, new Date())}`}</span>
         </p>
         <p className="mt-2">
-          <strong className="font-semibold text-volt-950">{`Preço ${faixaEmReais(p.preco)}, da Yampi.`}</strong> Para mudar o preço,
+          <strong className="font-semibold text-volt-950">{p.preco.ate > 0 ? `Preço ${faixaEmReais(p.preco)}, da Yampi.` : "O preço vem da Yampi."}</strong> Para mudar o preço,
           mude na Yampi. Assim a página nunca promete um valor e cobra outro.
         </p>
         <p className="mt-1">Foto, promoção, estoque e link de pagamento também vêm de lá, um para cada variação.</p>
@@ -142,16 +142,19 @@ export function PainelDoProduto({ produto: p, paginas, rascunho, aoMudar, aoSalv
             Visível nas páginas
           </label>
         </fieldset>
-        {aviso && (
-          <p role={aviso.erro ? "alert" : "status"} className={aviso.erro ? "text-13 font-medium text-danger-700" : "text-13 font-medium text-volt-950"}>
-            {aviso.texto}
-          </p>
-        )}
-        {podeEditar ? (
-          <button type="submit" className={BOTAO} disabled={salvando}>{salvando ? "Salvando…" : "Salvar"}</button>
-        ) : (
-          <p className="text-13 text-slate-600">Seu acesso só permite ver.</p>
-        )}
+        {/* Sempre à vista: o painel ao lado rola por dentro, e a folha do celular também. */}
+        <div className="sticky bottom-0 grid gap-2 bg-paper-0 py-2">
+          {aviso && (
+            <p role={aviso.erro ? "alert" : "status"} className={aviso.erro ? "text-13 font-medium text-danger-700" : "text-13 font-medium text-volt-950"}>
+              {aviso.texto}
+            </p>
+          )}
+          {podeEditar ? (
+            <button type="submit" className={BOTAO} disabled={salvando}>{salvando ? "Salvando…" : "Salvar"}</button>
+          ) : (
+            <p className="text-13 text-slate-600">Seu acesso só permite ver.</p>
+          )}
+        </div>
       </form>
 
       <section aria-label="Onde o produto aparece" className="text-13 text-slate-600">

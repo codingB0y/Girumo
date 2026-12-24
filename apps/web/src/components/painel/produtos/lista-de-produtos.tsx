@@ -10,12 +10,14 @@ import { cn } from "@/lib/utils";
 
 import { CartaoDoProduto, SelosDoProduto } from "./cartao-do-produto";
 
+const inteiro = (n: number) => n.toLocaleString("pt-BR");
+
 const BOTAO_DE_ORDEM =
   "grid h-11 w-11 place-items-center rounded-lg text-slate-600 hover:bg-canvas-100 hover:text-volt-950 disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-cobalt-500";
 
 const COLUNAS = ["Viram", "Na sacola", "Compraram", "Vendido"] as const;
 /** Os quatro números em colunas quando a lista é larga; embaixo do nome quando é estreita. */
-const NUMEROS = "grid w-full grid-cols-2 gap-x-4 gap-y-1 @3xl:w-[22rem] @3xl:flex-none @3xl:grid-cols-[1fr_1fr_1fr_1.4fr] @3xl:gap-x-2 @3xl:text-right";
+const NUMEROS = "grid w-full grid-cols-2 gap-x-4 gap-y-1 @2xl:w-[22rem] @2xl:flex-none @2xl:grid-cols-[1fr_1fr_1fr_1.5fr] @2xl:gap-x-2 @2xl:text-right";
 
 export function ListaDeProdutos({ produtos, escolhido, aoEscolher, mover, numeros }: {
   produtos: readonly Produto[];
@@ -40,7 +42,7 @@ export function ListaDeProdutos({ produtos, escolhido, aoEscolher, mover, numero
   return (
     <div className="@container">
       {numeros && (
-        <div aria-hidden="true" className="hidden items-center justify-end gap-3 border-b border-line-200 px-4 py-2 text-13 text-slate-600 @3xl:flex">
+        <div aria-hidden="true" className="hidden items-center justify-end gap-3 border-b border-line-200 px-4 py-2 text-13 text-slate-600 @2xl:flex">
           <div className={NUMEROS}>
             {COLUNAS.map((c) => <span key={c}>{c}</span>)}
           </div>
@@ -96,9 +98,9 @@ export function ListaDeProdutos({ produtos, escolhido, aoEscolher, mover, numero
                 </button>
                 {numeros && (
                   <dl className={cn(NUMEROS, "text-13 tabular-nums")}>
-                    {[n?.viram, n?.naSacola, n?.pedidos, n ? reais(n.vendido) : undefined].map((v, c) => (
-                      <div key={COLUNAS[c]} className="flex justify-between gap-2 @3xl:block">
-                        <dt className="text-slate-600 @3xl:sr-only">{COLUNAS[c]}</dt>
+                    {[n && inteiro(n.viram), n && inteiro(n.naSacola), n && inteiro(n.pedidos), n && reais(n.vendido)].map((v, c) => (
+                      <div key={COLUNAS[c]} className="flex min-w-0 flex-wrap justify-between gap-x-2 @2xl:block">
+                        <dt className="text-slate-600 @2xl:sr-only">{COLUNAS[c]}</dt>
                         <dd className="whitespace-nowrap font-data text-volt-950">{v ?? "—"}</dd>
                       </div>
                     ))}

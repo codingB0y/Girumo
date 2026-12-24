@@ -4,8 +4,9 @@ const BRL = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" 
 
 export const reais = (v: number): string => BRL.format(v);
 
+/** Preço zerado é produto sem preço na Yampi, e não de graça. */
 export const faixaEmReais = (f: { de: number; ate: number }): string =>
-  f.de === f.ate ? reais(f.de) : `${reais(f.de)} a ${reais(f.ate)}`;
+  f.ate <= 0 ? "Sem preço" : f.de === f.ate ? reais(f.de) : `${reais(f.de)} a ${reais(f.ate)}`;
 
 /** `null` = a Yampi não controla o estoque. */
 export const estoqueEmPalavras = (estoque: number | null): string =>
