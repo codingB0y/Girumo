@@ -129,9 +129,15 @@ function deVisita(id: "site" | "bio" | "links", nome: string, f: FatosDasFontes,
       : linha(id, nome, { situacao: "sem_sinal", sinal });
   }
   const parada = agora.getTime() - Date.parse(em) > prazo;
+  // Visita em página da Girumo mantém a linha de pé, mas não esconde que a etiqueta do site calou (o aviso do sino).
+  const doSite = id === "site" ? v.ultimas.site : undefined;
+  const etiquetaCalada = !parada && !!doSite && agora.getTime() - Date.parse(doSite) > prazo;
   return linha(id, nome, {
     situacao: parada ? "parada" : "ok", sinalEm: em, sinal: `última visita ${haQuanto(em, agora)}`,
-    acao: parada ? DE_VISITA[id].voltar : null,
+    detalhe: etiquetaCalada
+      ? `A etiqueta do seu site está sem visita ${haQuanto(doSite, agora)}. As visitas recentes são das páginas da Girumo.`
+      : null,
+    acao: parada || etiquetaCalada ? DE_VISITA[id].voltar : null,
   });
 }
 

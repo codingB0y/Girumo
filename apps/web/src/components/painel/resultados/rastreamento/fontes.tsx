@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect } from "react";
 
 import Link from "next/link";
 
@@ -20,6 +20,13 @@ const ESTADO: Record<SituacaoDaFonte, { texto: string; cor: string; ponto: strin
 const COLUNAS = "md:grid md:grid-cols-[1.1fr_1.8fr_1fr_0.9fr] md:gap-x-4";
 
 export function TabelaDeFontes({ fontes }: { fontes: LinhaDaFonte[] }) {
+  // O aviso do sino chega com `#fonte-bling`: a linha só existe depois da leitura, então quem rola é a tela.
+  useEffect(() => {
+    const alvo = window.location.hash.startsWith("#fonte-") && document.getElementById(window.location.hash.slice(1));
+    if (!alvo) return;
+    alvo.scrollIntoView({ block: "center" });
+    alvo.focus({ preventScroll: true });
+  }, []);
   return (
     <div role="table" aria-label="De onde vêm os dados">
       <div role="row" className={cn("hidden border-b border-line-200 pb-2 text-13 text-slate-600", COLUNAS)}>
@@ -30,7 +37,14 @@ export function TabelaDeFontes({ fontes }: { fontes: LinhaDaFonte[] }) {
       {fontes.map((f) => {
         const e = ESTADO[f.situacao];
         return (
-          <div role="row" key={f.id} data-fonte={f.id} className={cn("border-b border-line-200 py-3 last:border-b-0", COLUNAS)}>
+          <div
+            role="row"
+            key={f.id}
+            id={`fonte-${f.id}`}
+            tabIndex={-1}
+            data-fonte={f.id}
+            className={cn("border-b border-line-200 py-3 last:border-b-0 focus:outline-2 focus:outline-cobalt-500", COLUNAS)}
+          >
             <span role="rowheader" className="block text-15 font-medium text-volt-950">{f.nome}</span>
             <span role="cell" className="block text-13 text-slate-600">
               {O_QUE_CONTA[f.id]}
@@ -38,7 +52,7 @@ export function TabelaDeFontes({ fontes }: { fontes: LinhaDaFonte[] }) {
               {f.acao && (
                 <span className="mt-1 block">
                   {f.acao.href ? (
-                    <Link href={f.acao.href} className="inline-flex min-h-9 items-center font-semibold text-cobalt-500 underline">
+                    <Link href={f.acao.href} className="inline-flex min-h-11 items-center font-semibold text-cobalt-500 underline md:min-h-9">
                       {f.acao.texto}
                     </Link>
                   ) : (

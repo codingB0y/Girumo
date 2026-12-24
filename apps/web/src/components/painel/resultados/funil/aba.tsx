@@ -16,6 +16,7 @@ import { Alternar, BOTAO } from "./alternar";
 import { Esqueleto, SemVendaNoPeriodo, SemVisita } from "./avisos";
 import { Cone, EscolhaDoFunil } from "./cone";
 import { Cortes } from "./cortes";
+import { GruposDesconectados } from "./grupos-desconectados";
 import { Numeros } from "./numeros";
 import { Origens } from "./origens";
 import { ResumoDaSemanaNoFunil } from "./resumo-da-semana";
@@ -98,6 +99,11 @@ function Relatorio(p: PropsDaAbaFunil) {
     // No celular a ordem é: funil, cone, números, vendas do dia e depois o resto. Só CSS: a página é a mesma.
     <div aria-busy={trocando} className={cn("flex flex-col gap-5 *:min-w-0", trocando && "opacity-60")}>
       {semVenda(relatorio) && <SemVendaNoPeriodo />}
+      {funil === "vip" && (
+        <div className="empty:hidden max-sm:order-1">
+          <GruposDesconectados />
+        </div>
+      )}
       <div className="max-sm:order-3">
         <Numeros cartoes={numerosDaLoja(relatorio)} />
       </div>
