@@ -84,7 +84,7 @@ export function AreaMarcada({ id, rotulo, rotuloEscondido, valor, max, linhas = 
       />
       <div role="group" aria-label={`Formatar: ${rotulo}`} className="flex flex-wrap gap-1">
         <button type="button" className={`${BOTAO} font-bold`} onClick={() => marcar("**", selecao())}>Negrito</button>
-        <button type="button" className={`${BOTAO} italic`} onClick={() => marcar("*", selecao())}>Itálico</button>
+        <button type="button" className={BOTAO} onClick={() => marcar("*", selecao())}>Itálico</button>
         <button
           type="button"
           className={`${BOTAO} underline`}
