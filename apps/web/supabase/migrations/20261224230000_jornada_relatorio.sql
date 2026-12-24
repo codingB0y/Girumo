@@ -823,20 +823,33 @@ $$;
 comment on function public.journey_person(uuid, uuid) is
   'Jornada: a ficha de uma pessoa ou de um visitante sem pessoa. Leva nome e telefone: só service_role, e a rota confere o papel.';
 
--- 14) Privilégios: função nova nasce executável por authenticated (default privilege do Supabase).
-do $$
-declare
-  v_f regprocedure;
-begin
-  for v_f in
-    select p.oid::regprocedure from pg_catalog.pg_proc p
-     where p.pronamespace = 'public'::regnamespace
-       and p.proname = any (array['journey_campaign_key', 'journey_spend', 'journey_ad_match', 'journey_rel_pages', 'journey_rel_open',
-             'journey_rel_sales', 'journey_rel_sale_visits', 'journey_rel_cone', 'journey_rel_visit_cost', 'journey_rel_contact',
-             'journey_report', 'journey_breakdown', 'journey_people_page', 'journey_person'])
-  loop
-    execute format('revoke all on function %s from public, anon, authenticated', v_f);
-    execute format('grant execute on function %s to service_role', v_f);
-  end loop;
-end
-$$;
+-- 14) Privilégios: função nova nasce executável por authenticated (default privilege do Supabase). Uma por uma, escritas:
+--     é o que apps/web/src/lib/supabase/privilegio-definer.test.ts lê.
+revoke all on function public.journey_campaign_key(text) from public, anon, authenticated;
+grant execute on function public.journey_campaign_key(text) to service_role;
+revoke all on function public.journey_spend(uuid, date, date) from public, anon, authenticated;
+grant execute on function public.journey_spend(uuid, date, date) to service_role;
+revoke all on function public.journey_ad_match(uuid, text, text) from public, anon, authenticated;
+grant execute on function public.journey_ad_match(uuid, text, text) to service_role;
+revoke all on function public.journey_rel_pages(uuid) from public, anon, authenticated;
+grant execute on function public.journey_rel_pages(uuid) to service_role;
+revoke all on function public.journey_rel_open(uuid, date, date, text, text[], text, text) from public, anon, authenticated;
+grant execute on function public.journey_rel_open(uuid, date, date, text, text[], text, text) to service_role;
+revoke all on function public.journey_rel_sales(uuid, timestamptz, timestamptz, text, text) from public, anon, authenticated;
+grant execute on function public.journey_rel_sales(uuid, timestamptz, timestamptz, text, text) to service_role;
+revoke all on function public.journey_rel_sale_visits(uuid, timestamptz, timestamptz, text) from public, anon, authenticated;
+grant execute on function public.journey_rel_sale_visits(uuid, timestamptz, timestamptz, text) to service_role;
+revoke all on function public.journey_rel_cone(uuid, timestamptz, timestamptz, text[], text[], text) from public, anon, authenticated;
+grant execute on function public.journey_rel_cone(uuid, timestamptz, timestamptz, text[], text[], text) to service_role;
+revoke all on function public.journey_rel_visit_cost(uuid, date, date) from public, anon, authenticated;
+grant execute on function public.journey_rel_visit_cost(uuid, date, date) to service_role;
+revoke all on function public.journey_report(uuid, date, date, text, text[], text, text) from public, anon, authenticated;
+grant execute on function public.journey_report(uuid, date, date, text, text[], text, text) to service_role;
+revoke all on function public.journey_breakdown(uuid, date, date, text, text, text, text) from public, anon, authenticated;
+grant execute on function public.journey_breakdown(uuid, date, date, text, text, text, text) to service_role;
+revoke all on function public.journey_rel_contact(uuid, uuid) from public, anon, authenticated;
+grant execute on function public.journey_rel_contact(uuid, uuid) to service_role;
+revoke all on function public.journey_people_page(uuid, date, date, text, text[], text, text, text, int) from public, anon, authenticated;
+grant execute on function public.journey_people_page(uuid, date, date, text, text[], text, text, text, int) to service_role;
+revoke all on function public.journey_person(uuid, uuid) from public, anon, authenticated;
+grant execute on function public.journey_person(uuid, uuid) to service_role;
