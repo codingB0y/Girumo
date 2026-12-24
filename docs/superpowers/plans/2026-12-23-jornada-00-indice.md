@@ -28,6 +28,7 @@ risca. Mudou o contrato? Pare e avise a sessão coordenadora.
 
 | Arquivo | Conteúdo |
 |---|---|
+| `2026-12-23-jornada-executora.md` | Como uma sessão executora trabalha: o que é igual em todo PR |
 | `2026-12-23-jornada-fase-0-provas.md` | O que provar antes, o critério e o que muda se falhar |
 | `2026-12-23-jornada-entrega-1-funil.md` | J1 a J6, V1 a V3, T1 a T5 |
 | `2026-12-23-jornada-entrega-2-modelos.md` | M1 a M17 (com o contrato dos modelos) |
@@ -367,8 +368,9 @@ veio por `cadastro`, `formulario` ou `chat` não é prova; `journey_clean` roda 
 ar.
 
 **Regras do `journey_identify`** (é o que a revisão confere primeiro):
-1. **Travas.** Trava consultiva por loja e chave, sempre na mesma ordem; depois, as pessoas envolvidas com `for no key update` (`for update` trava com o `journey_ingest`),
-   em ordem de id, seguindo `merged_into` até o fim. Sem impasse e sem ciclo.
+1. **Travas.** Trava consultiva por loja e chave, sempre na mesma ordem; depois, as pessoas envolvidas com `for no key
+   update` (`for update` dá impasse com o `journey_ingest`), em ordem de id, seguindo `merged_into` até o fim. Sem impasse e
+   sem ciclo.
 2. Chave que está em `own_keys` da loja é ignorada.
 3. **Chave forte** é o telefone e o id de um provedor (`whatsapp`, `instagram`, `yampi`, `bling`). Ninguém com ela: cria a
    pessoa. Uma: é ela. Mais de uma, na mesma chamada: **junta**. A mais antiga fica, as outras apontam `merged_into`, e
@@ -378,7 +380,8 @@ ar.
    da família, ou o da loja).
 5. **Porta em que a pessoa digita não junta nem toma.** Com `p_via` `cadastro`, `formulario` ou `chat`, qualquer um digita
    o telefone de um e o e-mail de outro. Vale a pessoa do telefone (ou a do e-mail, se só ele veio); chave que já tem dono
-   não muda de dono nem vira `shared`.
+   não muda de dono nem vira `shared`. E-mail que só chegou assim não conta no teto da regra 6 e não junta com quem tem
+   telefone ou provedor (vira `shared`); porta forte que traz o mesmo e-mail da mesma pessoa o confirma.
 6. Junção que deixaria a pessoa com mais de cinco telefones ou cinco e-mails não acontece: a chave de provedor que ligou
    as duas vira `shared`.
 7. `p_visitante` pode ser nulo (contato do Bling). Com visitante, vale **a última prova** (`p_quando` ≥ `person_at`): o
@@ -412,7 +415,8 @@ export type CorpoDaIngestao = {
 
 `journey_forget` apaga as chaves e a pessoa, troca a `visitor_key` por outra aleatória, limpa cliques de anúncio e
 cidade das visitas, e tira pessoa, telefone e visitante das vendas (o valor e o crédito ficam, sem dono, com
-`forgotten_at`). `journey_ingest` guarda no máximo 200 eventos por visita. `journey_clean` nunca apaga o visitante de uma
+`forgotten_at`). A visita dela num navegador que hoje é de outra pessoa vai para um visitante novo, sem dona.
+`journey_ingest` guarda no máximo 200 eventos por visita. `journey_clean` nunca apaga o visitante de uma
 pessoa que respondeu "só medir": a resposta dela tem de durar mais que a visita.
 
 ### Coletor (J3)
@@ -455,7 +459,8 @@ export async function origemParaCadastro(tenantId: string, visitante: string): P
 export async function esquecer(tenantId: string, pessoaId: string): Promise<boolean>;
 ```
 
-- `visitantePeloCodigo`: nos 30 dias antes de `ate`, primeiro quem tocou no WhatsApp, depois o mais recente.
+- `visitantePeloCodigo`: nos 30 dias antes de `ate`, primeiro quem tocou no WhatsApp. Dois visitantes empatados no mesmo
+  degrau devolvem nulo: o código é curto, pode repetir ou ser imitado, e empate não é prova.
 - `origemParaCadastro` existe porque os relatórios de hoje usam o cadastro **mais novo** da pessoa
   (`attribution_report` e `origemDaVenda`, em `lib/bling/processar-pedido.ts`): uma linha nova sem UTM apagaria o anúncio
   que trouxe a cliente. Toda linha que a Jornada grava em `site_captures` (`form` no J3, `pagina` no M3) usa ela.
