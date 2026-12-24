@@ -5,7 +5,7 @@ import { after, before, test } from "node:test";
 
 import {
   listarItensDoCarrinho, listarProdutosDaCategoria, listarProdutosDaPagina, listarProdutosDoPainel,
-  lerProdutoPorSlug, lerVitrine, salvarVitrine,
+  lerProdutoPorSlug, lerVitrine, listarCatalogo, salvarVitrine,
 } from "./store-products";
 import { pegarTravaDosProdutos, gravarAndamentoDosProdutos } from "./store-product-sync";
 
@@ -141,4 +141,16 @@ test("andamento só com a trava na mão", async () => {
   assert.equal(await gravarAndamentoDosProdutos("loja-a", "tok", { nextPage: 2 }), false);
   assert.equal(pedidos[0].url.searchParams.get("lock_token"), "eq.tok");
   assert.deepEqual(pedidos[0].corpo, { next_page: 2 });
+});
+
+test("catálogo inteiro: só os visíveis à venda, e o slug de toda categoria que já existiu, sem custo", async () => {
+  preparar([
+    linha({ sku_id: 1 }), linha({ sku_id: 2, category: "Bebê", active: false }), linha({ sku_id: 3, category: "Meninos/Meninas", showcase: { visivel: false } }),
+    linha({ sku_id: 4, category: null, active: false }),
+  ]);
+  const r = await listarCatalogo("loja-a");
+  semCusto(r);
+  assert.deepEqual(r.produtos.map((p) => p.sku), ["1"]);
+  assert.deepEqual(r.categorias.sort(), ["bebe", "conjuntos", "meninos-meninas", "outros"]);
+  assert.equal(pedidos[0].url.searchParams.get("active"), null);
 });
