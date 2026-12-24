@@ -27,7 +27,7 @@ export type Visita = {
   origem: OrigemDaVisita;
   contexto: string | null;
   site: string | null;
-  /** A visita da Jornada, se a loja a tem ligada. Ainda não vai em rota nenhuma. */
+  /** A visita da Jornada, se a loja a tem ligada: vai no `sessao` e no `concluir`. */
   jornada?: JornadaDaVisita;
   /** Valor do campo-isca (gente não vê, robô preenche). */
   hp: () => string;
@@ -58,6 +58,7 @@ export function corpoDaSessao(v: Visita, r: Respostas): object {
     hp: v.hp().slice(0, HP_MAX),
   };
   if (v.contexto) corpo.contexto = v.contexto;
+  if (v.jornada) corpo.jornada = v.jornada;
   return corpo;
 }
 
@@ -76,6 +77,7 @@ export function corpoDoConcluir(sessao: string, r: Respostas, v: Visita): object
   }
   const corpo: Solto = { sessao, escolhas: r.escolhas, campos };
   if (v.teste) corpo.token = v.token;
+  if (v.jornada) corpo.jornada = v.jornada;
   return corpo;
 }
 

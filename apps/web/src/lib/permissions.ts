@@ -12,7 +12,8 @@ export type Action =
   | "settings:account"
   | "account:delete"
   | "message:send"
-  | "ads:manage";
+  | "ads:manage"
+  | "product:cost";
 
 /**
  * O que cada papel faz DENTRO de uma rota. Quais rotas a vendedora (`seller`)
@@ -35,6 +36,8 @@ const PERMISSIONS: Record<Action, TenantRole[]> = {
   "message:send": ["owner", "admin", "operator", "seller"],
   // Gasto de anúncio é dado de caixa (spec 2026-10-10-funil-anuncios §3): lançar e ler.
   "ads:manage": ["owner", "admin"],
+  // Custo do produto (tela Produtos): margem da loja.
+  "product:cost": ["owner", "admin"],
 };
 
 export function hasPermission(role: TenantRole, action: Action): boolean {

@@ -5,6 +5,7 @@ import { z } from "zod";
 import { parseValorDoPedido } from "@/lib/orders/valor-do-pedido";
 import { getRouteTenantContext } from "@/lib/route-tenant-context";
 import { toCents, type RpcItem, type SalesCaller } from "@/lib/stores/vendas";
+import { ORIGENS_DECLARADAS } from "@/lib/vendas/tipos";
 
 /** Frases de tela (pt-BR). "phone" e "items" são as do mockup; "window", a da spec. */
 export const MESSAGES = {
@@ -19,6 +20,12 @@ export const MESSAGES = {
   tooManySearches: "Muitas buscas seguidas. Espere um minuto e tente de novo.",
   tooManySales: "Muitas vendas seguidas. Espere um minuto e tente de novo.",
   failure: "Não deu para concluir agora. Tente de novo.",
+  journeyOff: "Não encontrado.",
+  codeNotFound: "Não achei esse código.",
+  tooManyCodes: "Muitas buscas de código. Espere um minuto e tente de novo.",
+  laterVisit: "Essa visita é de depois da venda: não foi ela que trouxe essa compra.",
+  otherPerson: "Esse código é de outro cadastro: não dá para ligar a esta venda.",
+  forgotten: "Essa cliente pediu para ser esquecida: a origem não pode ser marcada.",
 } as const;
 
 /** Teto de `order_items.unit_price` (check do PR 2). */
@@ -47,11 +54,19 @@ export const saleBody = z
     telefone: z.string().max(30).optional(),
     nome: z.string().trim().max(80).optional(),
     itens: bodyItems,
+    /** Só vale em loja com a Jornada: nas outras a rota registra a venda e ignora o campo. */
+    codigo: z.string().max(40).optional(),
   })
   .refine((body) => body.leadId !== undefined || body.telefone !== undefined, {
     message: MESSAGES.phone,
     path: ["telefone"],
   });
+
+/** POST /api/vendas/[id]/origem: o código da conversa ou o que a cliente contou, nunca os dois. */
+export const originBody = z.union([
+  z.strictObject({ codigo: z.string().max(40) }),
+  z.strictObject({ declarada: z.enum(ORIGENS_DECLARADAS) }),
+]);
 
 /** PATCH /api/vendas/[id]. */
 export const correctionBody = z.strictObject({ itens: bodyItems });

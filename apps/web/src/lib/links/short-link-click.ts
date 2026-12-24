@@ -2,7 +2,7 @@ import { USE_SUPABASE } from "@/lib/stores/use-supabase";
 import * as linksStore from "@/lib/stores/tracked-links";
 import * as campaignsStore from "@/lib/stores/campaign-groups";
 import { listCampaignGroupStates } from "@/lib/stores/campaign-group-states";
-import { resolveClickTarget, toResolvableGroup, type BlockedReason } from "@/lib/links/resolve-click-target";
+import { resolveClickTarget, toResolvableGroup, type BlockedReason, type ClickTarget } from "@/lib/links/resolve-click-target";
 import { getLink, recordClick, clickCounts, type ClickEvent } from "@/lib/store";
 import { findCampanhaBySlug } from "@/lib/campanhas-store";
 import { listGroups as listLegacyGroups, nextAvailableGroup as legacyNextGroup } from "@/lib/groups-store";
@@ -21,9 +21,11 @@ import { hostnameFromHostHeader, isFirstPartyHost } from "@/lib/custom-domains/h
 import { hostServesTenant } from "@/lib/custom-domains/serves-tenant";
 import { BOT_UA } from "@/lib/links/bot-ua";
 import { cidDaUrl } from "@/lib/links/cid";
-import { refDaUrl, urlSemRef } from "@/lib/links/ig-ref";
+import { refDaUrl, trazGv, urlSemRef } from "@/lib/links/ig-ref";
 import { markClicked } from "@/lib/stores/ig-runs";
 import { portaDoCadastro } from "@/lib/stores/site-captures";
+import { lerLink } from "@/lib/jornada/medidor/links";
+import { comCookies, destinoComVisita, visitaDoServidor, type EventoDoServidor, type VisitaDoServidor } from "@/lib/jornada/servidor";
 import { capiEnvio, pixelDaTela } from "./decisao";
 
 // Mensagem por motivo de bloqueio. "Sem convite"/"sem grupo" NÃO podem dizer
@@ -78,6 +80,10 @@ async function resolveShortLinkClick(req: Request, slug: string): Promise<Respon
 
   const link = await linksStore.getTrackedLinkBySlug(slug);
   if (!link) return notFoundPage();
+  // Sem `await`: a Jornada corre junto com as leituras abaixo, tem prazo próprio e nunca lança.
+  const visitando = human
+    ? visitaDoServidor(req, { tenantId: link.tenant_id, superficie: "link", funil: "vip", caminho: new URL(req.url).pathname })
+    : null;
   // Domínio próprio: o host do lojista só abre link do próprio lojista. O slug
   // é global, então sem isto qualquer loja abriria o link de outra no endereço dela.
   if (!(await hostServesTenant(host, link.tenant_id))) return notFoundPage();
@@ -119,17 +125,25 @@ async function resolveShortLinkClick(req: Request, slug: string): Promise<Respon
 
   // Link que saiu num direct: ela clicou, mesmo que a campanha esteja cheia e ela só veja o aviso.
   const ref = human ? refDaUrl(reqUrl) : null;
+  let marcacao: Promise<string | null> | undefined;
+  const marcar = (r: string) => (marcacao ??= markClicked(link.tenant_id, r));
   if (ref) {
-    after(() => markClicked(link.tenant_id, ref).catch((e) => console.error(`[short-link] ${slug}: clique do direct não gravado`, e)));
+    after(() => marcar(ref).catch((e) => console.error(`[short-link] ${slug}: clique do direct não gravado`, e)));
   }
 
   const target = resolveClickTarget({ link, campaign, groups, entrada, rememberedGroupId });
+  const visita = await visitando;
+  visita?.registrar([eventoDaJornada(target, visita, req.url)], async () => {
+    // A falha já vai para o log na marcação acima.
+    const valor = ref ? await marcar(ref).catch(() => null) : null;
+    return valor ? { chaves: [{ tipo: "instagram", valor }], via: "instagram" } : null;
+  });
   if (target.kind === "blocked") {
     // Lotado/encerrada pode ir para a lista de espera; campanha não configurada
     // mostra a mensagem honesta (ver lotadoRedirect).
     const destino = lotadoRedirect(target.reason, entrada.lotado, reqUrl.origin);
-    if (destino) return Response.redirect(destino, 302);
-    return html(renderBlockedPage({ loja, title: "Grupo cheio", message: BLOCKED_MESSAGE[target.reason] }), 200);
+    if (destino) return comCookies(Response.redirect(destinoComVisita(destino, host, visita), 302), visita);
+    return comCookies(html(renderBlockedPage({ loja, title: "Grupo cheio", message: BLOCKED_MESSAGE[target.reason] }), 200), visita);
   }
 
   if (human) {
@@ -190,12 +204,12 @@ async function resolveShortLinkClick(req: Request, slug: string): Promise<Respon
     // Tela de entrada: dispara as tags e/ou tenta o app. Nonce da CSP desta
     // request, posto pelo middleware — sem ele os scripts inline morrem.
     headers.set("content-type", "text/html; charset=utf-8");
-    return new Response(
+    const tela = new Response(
       renderEntryPage({
         loja,
         campaignName: campaign?.name ?? "",
         groupName: target.groupName ?? null,
-        httpsUrl: target.url,
+        httpsUrl: destinoComVisita(target.url, host, visita),
         deepLinkUrl,
         nonce: req.headers.get("x-nonce"),
         pixelId,
@@ -203,12 +217,21 @@ async function resolveShortLinkClick(req: Request, slug: string): Promise<Respon
         eventId,
         ga4Id: integracoes.ga4.id || undefined,
         googleAds: integracoes.google_ads.id ? integracoes.google_ads : undefined,
+        comGv: trazGv(reqUrl),
       }),
       { headers },
     );
+    return comCookies(tela, visita);
   }
-  headers.set("location", target.url);
-  return new Response(null, { status: 302, headers });
+  headers.set("location", destinoComVisita(target.url, host, visita));
+  return comCookies(new Response(null, { status: 302, headers }), visita);
+}
+
+/** Grupo com o nome, nunca o JID: os antigos levam o telefone de quem criou. */
+function eventoDaJornada(target: ClickTarget, visita: VisitaDoServidor, pagina: string): EventoDoServidor {
+  if (target.kind === "blocked") return { tipo: "pagina" };
+  if (target.groupId) return { tipo: "grupo", rotulo: target.groupName };
+  return { tipo: lerLink(target.url, { ...visita.enderecos, base: pagina, aqui: "", visitante: "", gv: "" })?.tipo ?? "clique" };
 }
 
 /** Por quanto tempo depois do cadastro o `cid` dele cala o Lead do link. */

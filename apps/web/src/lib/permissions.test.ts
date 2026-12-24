@@ -17,6 +17,7 @@ const ACOES: Record<Action, true> = {
   "account:delete": true,
   "message:send": true,
   "ads:manage": true,
+  "product:cost": true,
 };
 
 test("a vendedora só tem message:send na matriz", () => {

@@ -42,7 +42,15 @@ function rotuloDe(label: string, texto: string): string {
   return cortar(emUmaLinha(texto).replace(/[?:\s]+$/, ""), ROTULO_MAX) || "Resposta";
 }
 
-export function montarResumo(flow: ChatFlow, trilha: string[], r: Respostas, fim: NoFim, contexto: string | null): Resumo {
+/** `teto` menor que o padrão: quem chama ainda vai acrescentar algo ao texto. */
+export function montarResumo(
+  flow: ChatFlow,
+  trilha: string[],
+  r: Respostas,
+  fim: NoFim,
+  contexto: string | null,
+  teto: number = TETO_DO_RESUMO,
+): Resumo {
   const nos = new Map<string, ChatNode>();
   for (const no of flow.nodes) if (!nos.has(no.id)) nos.set(no.id, no);
 
@@ -84,19 +92,19 @@ export function montarResumo(flow: ChatFlow, trilha: string[], r: Respostas, fim
   let texto = escrever();
 
   // Passou do teto: primeiro encolhe o texto livre, do maior para o menor.
-  while (texto.length > TETO_DO_RESUMO) {
+  while (texto.length > teto) {
     let maior: Item | null = null;
     for (const item of itens) {
       if (item.tipo === "livre" && item.valor.length > LIVRE_MIN && (!maior || item.valor.length > maior.valor.length)) maior = item;
     }
     if (!maior) break;
-    const sobra = texto.length - TETO_DO_RESUMO;
+    const sobra = texto.length - teto;
     maior.valor = cortar(maior.valor, Math.max(LIVRE_MIN, maior.valor.length - sobra));
     texto = escrever();
   }
 
   // Ainda não coube: caem linhas inteiras, da última para a primeira, e o interesse por último.
-  while (texto.length > TETO_DO_RESUMO && itens.length > 0) {
+  while (texto.length > teto && itens.length > 0) {
     let cai = itens.length - 1;
     while (cai >= 0 && itens[cai].tipo === "interesse") cai -= 1;
     itens.splice(cai < 0 ? itens.length - 1 : cai, 1);

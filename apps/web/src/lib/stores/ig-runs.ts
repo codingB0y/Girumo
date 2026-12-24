@@ -188,10 +188,14 @@ export async function hasClicked(tenantId: string, igUserId: string): Promise<bo
   return (data ?? []).length > 0;
 }
 
-/** Abriu o link do grupo que foi neste atendimento. Vale o primeiro clique; código que não é desta loja não acha ninguém. */
-export async function markClicked(tenantId: string, ref: string): Promise<void> {
-  const { error } = await getSupabaseAdmin().from("ig_runs").update({ clicked_at: new Date().toISOString() }).eq("tenant_id", tenantId).eq("ref", ref).is("clicked_at", null);
+/**
+ * Abriu o link do grupo que foi neste atendimento. Vale o primeiro clique; código que não é desta loja não acha ninguém.
+ * Devolve de quem é o atendimento (`ig_user_id`) só a quem marcou: link repassado a uma amiga dá `null`.
+ */
+export async function markClicked(tenantId: string, ref: string): Promise<string | null> {
+  const { data, error } = await getSupabaseAdmin().from("ig_runs").update({ clicked_at: new Date().toISOString() }).eq("tenant_id", tenantId).eq("ref", ref).is("clicked_at", null).select("ig_user_id");
   if (error) throw new Error(error.message);
+  return (data as { ig_user_id: string }[] | null)?.[0]?.ig_user_id ?? null;
 }
 
 /** O run que este direct já retomou: o reenvio da Zernio cai aqui. */

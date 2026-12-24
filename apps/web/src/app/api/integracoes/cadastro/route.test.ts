@@ -195,3 +195,28 @@ test("referrer: grava origin + pathname quando vem; sem ele o insert nem cita a 
   assert.ok(!("referrer" in c));
   assert.equal((await POST(enviar({ ...CORPO, referer: "https://google.com/" }))).status, 400);
 });
+
+test("Jornada: cadastro novo agenda a ligação, repetido não; com visita boa ou torta a resposta é a mesma", async (t) => {
+  // Fora de um pedido o `after()` lança: o aviso dele no log é a prova de que a porta chamou o agendamento.
+  const avisos: string[] = [];
+  t.mock.method(console, "warn", (m: unknown) => avisos.push(String(m)));
+  const daJornada = () => avisos.filter((a) => a.startsWith("[jornada] cadastro loja-a:")).length;
+  const esperada = { redirect: `https://app.girumo.com.br/r/vip-atacado?cid=${CID}`, capture_id: CID };
+
+  bancoFeliz();
+  const visita = "7k3f2abcdefghjkmnpqrstvwxy.8m4g3abcdefghjkmnpqrstvwxy";
+  for (const [i, corpo] of [CORPO, { ...CORPO, visita }, { ...CORPO, visita: { torta: true } }].entries()) {
+    const resposta = await POST(enviar(corpo));
+    assert.equal(resposta.status, 201);
+    assert.deepEqual(await resposta.json(), esperada);
+    assert.equal(daJornada(), i + 1);
+  }
+  assert.ok(!avisos.join("\n").includes("999998888"));
+
+  bancoFeliz({
+    "POST /rest/v1/site_captures": () => ({ status: 409, corpo: { code: "23505", message: "duplicate key", details: null, hint: null } }),
+    "GET /rest/v1/site_captures": () => ({ status: 200, corpo: [{ id: CID }] }),
+  });
+  assert.equal((await POST(enviar({ ...CORPO, visita }))).status, 200);
+  assert.equal(daJornada(), 3);
+});

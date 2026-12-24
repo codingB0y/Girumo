@@ -4,6 +4,7 @@ import { customLinkOrigin, textoDoProblema, toDominioView } from "./view";
 
 test("visão do domínio traz o estado e os dois registros, sem campos internos", () => {
   const view = toDominioView({
+    id: "id-1",
     tenantId: "loja-a",
     hostname: "links.loja.com.br",
     verificationToken: "tok",
