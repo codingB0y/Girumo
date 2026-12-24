@@ -535,3 +535,336 @@ comment on function public.journey_ingest(uuid, jsonb) is
   'Jornada: grava um pacote (visitante, visita, eventos, páginas) numa transação. Repetido não conta. Só service_role; a rota confere a loja e a origem.';
 revoke all on function public.journey_ingest(uuid, jsonb) from public, anon, authenticated;
 grant execute on function public.journey_ingest(uuid, jsonb) to service_role;
+
+-- 12) Juntar duas pessoas. Segue merged_into dos dois lados e só mexe em quem está no fim da corrente, com as duas
+--     travadas em ordem de id: nunca fecha ciclo. Se alguém mudou enquanto a trava era esperada, solta (o bloco com
+--     exception desfaz as travas) e recomeça: esperar segurando a trava velha é o que daria impasse.
+create or replace function public.journey_merge(p_tenant uuid, p_fica uuid, p_sai uuid)
+returns uuid
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_fica uuid;
+  v_sai  uuid;
+  v_prox uuid;
+begin
+  loop
+    begin
+      v_prox := p_fica;
+      while v_prox is not null loop
+        v_fica := v_prox;
+        select p.merged_into into v_prox from public.journey_people p where p.tenant_id = p_tenant and p.id = v_fica;
+        if not found then raise exception 'pessoa_nao_encontrada'; end if;
+      end loop;
+      v_prox := p_sai;
+      while v_prox is not null loop
+        v_sai := v_prox;
+        select p.merged_into into v_prox from public.journey_people p where p.tenant_id = p_tenant and p.id = v_sai;
+        if not found then raise exception 'pessoa_nao_encontrada'; end if;
+      end loop;
+      if v_fica is null or v_sai is null then raise exception 'pessoa_nao_encontrada'; end if;
+      if v_fica = v_sai then return v_fica; end if;
+
+      perform 1 from public.journey_people p
+        where p.tenant_id = p_tenant and p.id in (v_fica, v_sai) order by p.id for no key update;
+      if (select count(*) from public.journey_people p
+           where p.tenant_id = p_tenant and p.id in (v_fica, v_sai) and p.merged_into is null) <> 2 then
+        raise exception 'mudou' using errcode = 'JV002';
+      end if;
+      exit;
+    exception when sqlstate 'JV002' then
+      null;
+    end;
+  end loop;
+
+  -- Visitantes antes das visitas: quem está gravando uma visita segura o visitante, então a visita nova dele já aparece
+  -- no update seguinte.
+  perform 1 from public.journey_visitors g
+    where g.tenant_id = p_tenant and g.person_id = v_sai order by g.id for update;
+  update public.journey_visitors g set person_id = v_fica where g.tenant_id = p_tenant and g.person_id = v_sai;
+  perform 1 from public.journey_visits v
+    where v.tenant_id = p_tenant and v.person_id = v_sai order by v.id for update;
+  update public.journey_visits v set person_id = v_fica where v.tenant_id = p_tenant and v.person_id = v_sai;
+  update public.journey_keys k set person_id = v_fica where k.tenant_id = p_tenant and k.person_id = v_sai;
+
+  update public.journey_people p
+     set first_seen_at = least(p.first_seen_at, s.first_seen_at), lead_id = coalesce(p.lead_id, s.lead_id)
+    from public.journey_people s
+   where p.tenant_id = p_tenant and p.id = v_fica and s.tenant_id = p_tenant and s.id = v_sai;
+  update public.journey_people p set merged_into = v_fica, lead_id = null where p.tenant_id = p_tenant and p.id = v_sai;
+  return v_fica;
+end;
+$$;
+comment on function public.journey_merge(uuid, uuid, uuid) is
+  'Jornada: a pessoa p_sai passa a ser a p_fica (chaves, visitantes, visitas) e aponta para ela. Só service_role.';
+revoke all on function public.journey_merge(uuid, uuid, uuid) from public, anon, authenticated;
+grant execute on function public.journey_merge(uuid, uuid, uuid) to service_role;
+
+-- 13) Identificar: de quem são estas chaves, e de quem é este navegador. As regras estão no índice da série
+--     ("Regras do journey_identify"); os números entre parênteses são os de lá. Nulo quando nenhuma chave serve.
+create or replace function public.journey_identify(
+  p_tenant    uuid,
+  p_visitante text,
+  p_visita    text,
+  p_chaves    jsonb,
+  p_via       text,
+  p_lead      uuid,
+  p_quando    timestamptz
+)
+returns uuid
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  c_teto     constant integer := 5;
+  c_boas     constant text[] := array['codigo', 'conversa', 'yampi', 'instagram'];
+  -- Data no futuro ganharia de toda prova seguinte.
+  v_quando   constant timestamptz := least(coalesce(p_quando, now()), now());
+  -- Porta em que a pessoa digita: não junta, não toma, não marca (5).
+  v_digitada constant boolean := coalesce(p_via in ('cadastro', 'formulario', 'chat'), false);
+  v_tipos    text[];
+  v_valores  text[];
+  v_trava    bigint;
+  v_donos    uuid[];
+  v_fortes   uuid[];
+  v_passou   boolean;
+  v_pessoa   uuid;
+  v_outra    uuid;
+  v_chave    record;
+  v_lead     uuid;
+  v_visitante uuid;
+  v_g        public.journey_visitors;
+begin
+  if p_via is null or p_via not in
+     ('cadastro', 'chat', 'formulario', 'codigo', 'conversa', 'yampi', 'instagram', 'bling', 'retroativo') then
+    raise exception 'via_invalida';
+  end if;
+  -- Conferida antes de gravar: o erro do CHECK traria o valor da chave na mensagem.
+  if p_chaves is null or jsonb_typeof(p_chaves) <> 'array' then
+    raise exception 'chave_invalida';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(p_chaves) as c(x)
+     where case c.x ->> 'tipo'
+             when 'telefone' then c.x ->> 'valor' ~ '^[0-9]{10}$'
+             when 'email' then c.x ->> 'valor' ~ '^[0-9a-f]{64}$'
+             when 'whatsapp' then char_length(c.x ->> 'valor') between 1 and 200
+             when 'instagram' then char_length(c.x ->> 'valor') between 1 and 200
+             when 'yampi' then char_length(c.x ->> 'valor') between 1 and 200
+             when 'bling' then char_length(c.x ->> 'valor') between 1 and 200
+           end is not true) then
+    raise exception 'chave_invalida';
+  end if;
+
+  -- (2) O telefone da própria loja não conta.
+  select array_agg(t.tipo order by t.tipo, t.valor), array_agg(t.valor order by t.tipo, t.valor)
+    into v_tipos, v_valores
+    from (select distinct c.x ->> 'tipo' as tipo, c.x ->> 'valor' as valor from jsonb_array_elements(p_chaves) as c(x)) t
+   where not (t.tipo = 'telefone' and exists (
+           select 1 from public.journey_sites s where s.tenant_id = p_tenant and t.valor = any (s.own_keys)));
+  if v_tipos is null then
+    return null;
+  end if;
+
+  -- (1) Travas: as chaves, sempre na mesma ordem; depois as donas delas, em ordem de id. Dona que mudou enquanto a
+  --     trava era esperada: solta as pessoas e recomeça.
+  for v_trava in
+    select distinct pg_catalog.hashtextextended('journey_keys:' || p_tenant::text || ':' || c.tipo || ':' || c.valor, 0)
+      from unnest(v_tipos, v_valores) as c(tipo, valor) order by 1
+  loop
+    perform pg_catalog.pg_advisory_xact_lock(v_trava);
+  end loop;
+  loop
+    begin
+      v_donos := array(
+        select distinct k.person_id from public.journey_keys k
+          join unnest(v_tipos, v_valores) as c(tipo, valor) on k.kind = c.tipo and k.value = c.valor
+         where k.tenant_id = p_tenant order by 1);
+      perform 1 from public.journey_people p
+        where p.tenant_id = p_tenant and p.id = any (v_donos) order by p.id for no key update;
+      if v_donos is distinct from array(
+        select distinct k.person_id from public.journey_keys k
+          join unnest(v_tipos, v_valores) as c(tipo, valor) on k.kind = c.tipo and k.value = c.valor
+         where k.tenant_id = p_tenant order by 1) then
+        raise exception 'mudou' using errcode = 'JV002';
+      end if;
+      exit;
+    exception when sqlstate 'JV002' then
+      null;
+    end;
+  end loop;
+
+  -- Todos os visitantes e, depois, todas as visitas que esta chamada pode mexer, antes de mexer em qualquer um: a
+  -- junção travaria os da outra pessoa primeiro e este navegador por último, fora de ordem.
+  select g.id into v_visitante from public.journey_visitors g where g.tenant_id = p_tenant and g.visitor_key = p_visitante;
+  perform 1 from public.journey_visitors g
+    where g.tenant_id = p_tenant and (g.person_id = any (v_donos) or g.id = v_visitante) order by g.id for update;
+  perform 1 from public.journey_visits v
+    where v.tenant_id = p_tenant
+      and (v.person_id = any (v_donos) or (v.visitor_id = v_visitante and (v.person_id is null or v.visit_key = p_visita)))
+    order by v.id for update;
+
+  if v_digitada then
+    -- (5) A pessoa do telefone; telefone sem dona é pessoa nova; sem telefone, a do provedor ou a do e-mail.
+    select k.person_id into v_pessoa
+      from unnest(v_tipos, v_valores) as c(tipo, valor)
+      join public.journey_keys k on k.tenant_id = p_tenant and k.kind = c.tipo and k.value = c.valor and not k.shared
+      join public.journey_people p on p.tenant_id = p_tenant and p.id = k.person_id
+     where c.tipo = 'telefone' or not ('telefone' = any (v_tipos))
+     order by c.tipo = 'email', p.first_seen_at, p.created_at, p.id
+     limit 1;
+  else
+    loop
+      -- (3) As donas das chaves fortes, da mais antiga para a mais nova.
+      select array_agg(p.id order by p.first_seen_at, p.created_at, p.id) into v_fortes
+        from public.journey_people p
+       where p.tenant_id = p_tenant and p.id in (
+         select k.person_id from public.journey_keys k
+           join unnest(v_tipos, v_valores) as c(tipo, valor) on k.kind = c.tipo and k.value = c.valor
+          where k.tenant_id = p_tenant and not k.shared and k.kind <> 'email');
+      -- (6) Quantos telefones e e-mails a pessoa teria, contando os livres desta chamada.
+      select coalesce(bool_or(t.n > c_teto), false) into v_passou
+        from (
+          select count(*) as n
+            from (
+              select k.kind, k.value from public.journey_keys k
+               where k.tenant_id = p_tenant and k.person_id = any (v_fortes) and not k.shared and k.kind in ('telefone', 'email')
+              union
+              select c.tipo, c.valor from unnest(v_tipos, v_valores) as c(tipo, valor)
+               where c.tipo in ('telefone', 'email') and not exists (
+                 select 1 from public.journey_keys k
+                  where k.tenant_id = p_tenant and k.kind = c.tipo and k.value = c.valor)
+            ) u
+           group by u.kind
+        ) t;
+      exit when v_fortes is null or not v_passou;
+      -- Passou do teto: a chave de provedor é a da loja, ou de quem compra por muita gente. Não liga mais ninguém, e a
+      -- conta é refeita sem ela, como numa chamada repetida.
+      insert into public.journey_keys as k (tenant_id, kind, value, person_id, shared, source, first_seen_at, last_seen_at)
+      select p_tenant, c.tipo, c.valor, v_fortes[1], true, p_via, v_quando, v_quando
+        from unnest(v_tipos, v_valores) as c(tipo, valor)
+       where c.tipo not in ('telefone', 'email') and not exists (
+         select 1 from public.journey_keys j
+          where j.tenant_id = p_tenant and j.kind = c.tipo and j.value = c.valor and j.shared)
+      on conflict (tenant_id, kind, value) do update set shared = true;
+      exit when not found;
+    end loop;
+
+    if v_fortes is not null then
+      v_pessoa := v_fortes[1];
+      if not v_passou then
+        foreach v_outra in array v_fortes[2:] loop
+          v_pessoa := public.journey_merge(p_tenant, v_pessoa, v_outra);
+        end loop;
+      end if;
+    elsif not exists (
+      select 1 from unnest(v_tipos, v_valores) as c(tipo, valor)
+       where c.tipo <> 'email' and not exists (
+         select 1 from public.journey_keys k
+          where k.tenant_id = p_tenant and k.kind = c.tipo and k.value = c.valor and k.shared)) then
+      -- Só e-mail: a dona dele.
+      select k.person_id into v_pessoa
+        from unnest(v_tipos, v_valores) as c(tipo, valor)
+        join public.journey_keys k on k.tenant_id = p_tenant and k.kind = c.tipo and k.value = c.valor and not k.shared
+        join public.journey_people p on p.tenant_id = p_tenant and p.id = k.person_id
+       order by p.first_seen_at, p.created_at, p.id
+       limit 1;
+    end if;
+  end if;
+
+  if v_pessoa is null then
+    -- Só sobrou chave que não identifica mais ninguém.
+    if not exists (
+      select 1 from unnest(v_tipos, v_valores) as c(tipo, valor)
+       where not exists (
+         select 1 from public.journey_keys k where k.tenant_id = p_tenant and k.kind = c.tipo and k.value = c.valor)) then
+      return null;
+    end if;
+    insert into public.journey_people (tenant_id, first_seen_at) values (p_tenant, v_quando) returning id into v_pessoa;
+  end if;
+
+  -- Cada chave: livre, fica com a pessoa (até o teto); dela, só atualiza a data; de outra, só o e-mail decide algo (4).
+  -- O telefone vem antes do e-mail: é ele que diz se são duas pessoas.
+  for v_chave in
+    select c.tipo, c.valor from unnest(v_tipos, v_valores) as c(tipo, valor) order by c.tipo = 'email', c.tipo, c.valor
+  loop
+    select k.person_id into v_outra
+      from public.journey_keys k where k.tenant_id = p_tenant and k.kind = v_chave.tipo and k.value = v_chave.valor;
+    if not found then
+      if v_chave.tipo not in ('telefone', 'email') or (
+        select count(*) from public.journey_keys k
+         where k.tenant_id = p_tenant and k.person_id = v_pessoa and k.kind = v_chave.tipo and not k.shared) < c_teto then
+        insert into public.journey_keys (tenant_id, kind, value, person_id, source, first_seen_at, last_seen_at)
+        values (p_tenant, v_chave.tipo, v_chave.valor, v_pessoa, p_via, v_quando, v_quando);
+      end if;
+    elsif v_outra = v_pessoa then
+      update public.journey_keys k
+         set last_seen_at = greatest(k.last_seen_at, v_quando), first_seen_at = least(k.first_seen_at, v_quando)
+       where k.tenant_id = p_tenant and k.kind = v_chave.tipo and k.value = v_chave.valor;
+    elsif v_chave.tipo = 'email' and not v_digitada
+      and not (select k.shared from public.journey_keys k
+                where k.tenant_id = p_tenant and k.kind = 'email' and k.value = v_chave.valor) then
+      if (select count(distinct k.person_id) from public.journey_keys k
+           where k.tenant_id = p_tenant and k.person_id in (v_pessoa, v_outra) and k.kind = 'telefone') = 2 then
+        update public.journey_keys k set shared = true
+         where k.tenant_id = p_tenant and k.kind = 'email' and k.value = v_chave.valor;
+      elsif not exists (
+        select 1 from public.journey_keys k
+         where k.tenant_id = p_tenant and k.person_id in (v_pessoa, v_outra) and k.kind in ('telefone', 'email') and not k.shared
+         group by k.kind having count(*) > c_teto) then
+        -- Uma das duas não tem telefone: são a mesma. A mais antiga fica.
+        select public.journey_merge(p_tenant, o.ids[1], o.ids[2]) into v_pessoa
+          from (select array_agg(p.id order by p.first_seen_at, p.created_at, p.id) as ids
+                  from public.journey_people p where p.tenant_id = p_tenant and p.id in (v_pessoa, v_outra)) o;
+      end if;
+    end if;
+  end loop;
+
+  select l.id into v_lead from public.leads l where l.id = p_lead and l.tenant_id = p_tenant;
+  update public.journey_people p
+     set first_seen_at = least(p.first_seen_at, v_quando), lead_id = coalesce(p.lead_id, v_lead)
+   where p.tenant_id = p_tenant and p.id = v_pessoa
+     and (p.first_seen_at > v_quando or (p.lead_id is null and v_lead is not null));
+
+  -- (7) O navegador: vale a última prova.
+  select g.* into v_g from public.journey_visitors g
+   where g.tenant_id = p_tenant and g.id = v_visitante;
+  if not found then
+    return v_pessoa;
+  end if;
+  if v_g.person_id = v_pessoa then
+    update public.journey_visitors g
+       set person_via = case when p_via = any (c_boas) and not (g.person_via = any (c_boas)) then p_via
+                             else coalesce(g.person_via, p_via) end,
+           person_at = greatest(g.person_at, v_quando)
+     where g.id = v_g.id returning g.* into v_g;
+  elsif v_g.person_id is null or v_g.person_at is null or v_quando >= v_g.person_at then
+    update public.journey_visitors g set person_id = v_pessoa, person_via = p_via, person_at = v_quando
+     where g.id = v_g.id returning g.* into v_g;
+  else
+    return v_pessoa;
+  end if;
+
+  -- A visita informada, só se for deste visitante e a prova for a última, e as que ainda não tinham pessoa.
+  update public.journey_visits v
+     set person_id = v_pessoa, person_via = case when v.person_id is null then v_g.person_via else p_via end,
+         person_at = v_quando
+   where v.tenant_id = p_tenant and v.visitor_id = v_g.id
+     and (v.person_id is null
+          or (v.visit_key = p_visita and v.person_id <> v_pessoa and v_quando >= coalesce(v.person_at, v_quando)));
+  -- Prova melhor da mesma pessoa sobe a via das visitas dela neste navegador; pior nunca desce.
+  update public.journey_visits v set person_via = p_via
+   where v.tenant_id = p_tenant and v.visitor_id = v_g.id and v.person_id = v_pessoa
+     and p_via = any (c_boas) and not (coalesce(v.person_via, '') = any (c_boas));
+  return v_pessoa;
+end;
+$$;
+comment on function public.journey_identify(uuid, text, text, jsonb, text, uuid, timestamptz) is
+  'Jornada: acha ou cria a pessoa das chaves, junta por prova forte e liga o navegador e a visita a ela. Só service_role.';
+revoke all on function public.journey_identify(uuid, text, text, jsonb, text, uuid, timestamptz) from public, anon, authenticated;
+grant execute on function public.journey_identify(uuid, text, text, jsonb, text, uuid, timestamptz) to service_role;

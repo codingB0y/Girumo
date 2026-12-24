@@ -407,3 +407,215 @@ begin
   perform pg_temp.espera(v_r.visit_id is not null, 'ingest: texto gigante derrubou o pacote');
 end $$;
 
+-- 5) journey_merge e journey_identify. ident() poupa os argumentos que quase nunca mudam; dono() diz de quem é a chave.
+create function pg_temp.ident(p_tenant uuid, p_via text, p_chaves jsonb, p_quando timestamptz default now(),
+                              p_visitante text default null, p_visita text default null, p_lead uuid default null)
+returns uuid language sql as $$
+  select public.journey_identify(p_tenant, pg_temp.k(p_visitante), pg_temp.k(p_visita), p_chaves, p_via, p_lead, p_quando) $$;
+create function pg_temp.dono(p_tenant uuid, p_chave jsonb) returns uuid language sql as $$
+  select person_id from public.journey_keys
+   where tenant_id = p_tenant and kind = p_chave ->> 'tipo' and value = p_chave ->> 'valor' $$;
+create function pg_temp.dividida(p_tenant uuid, p_chave jsonb) returns boolean language sql as $$
+  select shared from public.journey_keys
+   where tenant_id = p_tenant and kind = p_chave ->> 'tipo' and value = p_chave ->> 'valor' $$;
+
+do $$
+declare
+  ta constant uuid := '10a70000-0000-4000-8000-00000000000a';
+  tb constant uuid := '10a70000-0000-4000-8000-00000000000b';
+  t0 constant timestamptz := now() - interval '1 day';
+  h constant interval := interval '1 hour';
+  v_porta text;
+  v_n integer := 0;
+  v_foto text;
+  v_fotob text;
+  v_msg text;
+  v_lead uuid;
+  v_leadb uuid;
+  v public.journey_visits;
+  v_g public.journey_visitors;
+  a uuid; b uuid; c uuid; d uuid; x uuid;
+begin
+  -- Regra 3: ninguém com a chave forte cria; uma, é ela; mais de uma, junta, e a mais antiga fica.
+  a := pg_temp.ident(ta, 'bling', jsonb_build_array(pg_temp.tel('01'), pg_temp.prov('bling', 'b-1')), t0);
+  perform pg_temp.espera(a is not null and pg_temp.dono(ta, pg_temp.tel('01')) = a, 'identify: chave nova cria a pessoa');
+  perform pg_temp.espera(pg_temp.ident(ta, 'bling', jsonb_build_array(pg_temp.prov('bling', 'b-1')), t0) = a, 'identify: a mesma chave é a mesma pessoa');
+  b := pg_temp.ident(ta, 'yampi', jsonb_build_array(pg_temp.tel('02'), pg_temp.prov('yampi', 'y-1')), t0 + h);
+  perform pg_temp.espera(b <> a, 'identify: outro telefone é outra pessoa');
+  c := pg_temp.ident(ta, 'yampi', jsonb_build_array(pg_temp.prov('yampi', 'y-1'), pg_temp.prov('bling', 'b-1')), t0 + 2 * h);
+  perform pg_temp.espera(c = a and (select merged_into from public.journey_people where id = b) = a
+    and pg_temp.dono(ta, pg_temp.tel('02')) = a and pg_temp.dono(ta, pg_temp.prov('yampi', 'y-1')) = a, 'identify: duas chaves fortes juntam na mais antiga');
+
+  -- Regra 8: repetir não muda nada.
+  v_foto := pg_temp.foto(ta);
+  perform pg_temp.ident(ta, 'yampi', jsonb_build_array(pg_temp.prov('yampi', 'y-1'), pg_temp.prov('bling', 'b-1')), t0 + 2 * h);
+  perform pg_temp.espera(pg_temp.foto(ta) = v_foto, 'identify: repetir mudou alguma coisa');
+
+  -- Regra 2: telefone da própria loja não vira pessoa e não atrapalha a outra chave.
+  update public.journey_sites set own_keys = array['1100000099'] where tenant_id = ta;
+  perform pg_temp.espera(pg_temp.ident(ta, 'bling', jsonb_build_array(pg_temp.tel('99')), t0) is null
+    and pg_temp.dono(ta, pg_temp.tel('99')) is null, 'identify: telefone da loja virou pessoa');
+  perform pg_temp.espera(pg_temp.ident(ta, 'bling', jsonb_build_array(pg_temp.tel('99'), pg_temp.tel('01')), t0) = a, 'identify: telefone da loja atrapalhou');
+
+  -- Regra 4: e-mail livre fica; de pessoa sem telefone junta; de pessoa com outro telefone vira shared.
+  c := pg_temp.ident(ta, 'yampi', jsonb_build_array(pg_temp.mail('e1')), t0);
+  d := pg_temp.ident(ta, 'bling', jsonb_build_array(pg_temp.tel('03'), pg_temp.mail('e1')), t0 + h);
+  perform pg_temp.espera(d = c and pg_temp.dono(ta, pg_temp.tel('03')) = c and not pg_temp.dividida(ta, pg_temp.mail('e1')),
+    'identify: e-mail de pessoa sem telefone deveria juntar');
+  d := pg_temp.ident(ta, 'bling', jsonb_build_array(pg_temp.tel('04')), t0);
+  x := pg_temp.ident(ta, 'bling', jsonb_build_array(pg_temp.tel('04'), pg_temp.mail('e1')), t0 + h);
+  perform pg_temp.espera(x = d and d <> c and pg_temp.dividida(ta, pg_temp.mail('e1')) and pg_temp.dono(ta, pg_temp.tel('03')) = c,
+    'identify: e-mail de quem tem outro telefone deveria virar shared');
+  perform pg_temp.espera(pg_temp.ident(ta, 'yampi', jsonb_build_array(pg_temp.mail('e1')), t0 + h) is null, 'identify: e-mail shared identificou alguém');
+
+  -- Regra 5: porta em que a pessoa digita não junta, não toma e não marca.
+  foreach v_porta in array array['cadastro', 'formulario', 'chat'] loop
+    v_n := v_n + 1;
+    -- (i) e-mail de pessoa sem telefone, com telefone de outra pessoa.
+    a := pg_temp.ident(ta, 'yampi', jsonb_build_array(pg_temp.mail('f' || v_n)), t0);
+    b := pg_temp.ident(ta, 'bling', jsonb_build_array(pg_temp.tel('1' || v_n)), t0);
+    x := pg_temp.ident(ta, v_porta, jsonb_build_array(pg_temp.tel('1' || v_n), pg_temp.mail('f' || v_n)), t0 + h);
+    perform pg_temp.espera(x = b and a <> b and pg_temp.dono(ta, pg_temp.mail('f' || v_n)) = a
+      and not pg_temp.dividida(ta, pg_temp.mail('f' || v_n))
+      and (select count(*) from public.journey_people where id in (a, b) and merged_into is null) = 2, v_porta || ': juntou ou tomou o e-mail');
+    -- (ii) e-mail de quem tem outro telefone.
+    c := pg_temp.ident(ta, 'bling', jsonb_build_array(pg_temp.tel('2' || v_n), pg_temp.mail('d' || v_n)), t0);
+    x := pg_temp.ident(ta, v_porta, jsonb_build_array(pg_temp.tel('1' || v_n), pg_temp.mail('d' || v_n)), t0 + h);
+    perform pg_temp.espera(x = b and pg_temp.dono(ta, pg_temp.mail('d' || v_n)) = c and not pg_temp.dividida(ta, pg_temp.mail('d' || v_n)),
+      v_porta || ': marcou shared ou trocou de dono');
+    -- (iii) telefone novo com e-mail alheio: pessoa nova, e o e-mail fica onde está. Só o e-mail: a pessoa dele.
+    x := pg_temp.ident(ta, v_porta, jsonb_build_array(pg_temp.tel('3' || v_n), pg_temp.mail('d' || v_n)), t0 + h);
+    perform pg_temp.espera(x not in (a, b, c) and pg_temp.dono(ta, pg_temp.mail('d' || v_n)) = c, v_porta || ': telefone novo entrou na pessoa do e-mail');
+    perform pg_temp.espera(pg_temp.ident(ta, v_porta, jsonb_build_array(pg_temp.mail('d' || v_n)), t0 + h) = c, v_porta || ': só o e-mail');
+    -- (iv) dois telefones com dono, na mesma chamada.
+    x := pg_temp.ident(ta, v_porta, jsonb_build_array(pg_temp.tel('1' || v_n), pg_temp.tel('2' || v_n)), t0 + h);
+    perform pg_temp.espera(x in (b, c) and pg_temp.dono(ta, pg_temp.tel('1' || v_n)) = b and pg_temp.dono(ta, pg_temp.tel('2' || v_n)) = c,
+      v_porta || ': dois telefones juntaram');
+  end loop;
+
+  -- Regra 6: a sexta chave não junta e marca shared a chave de provedor.
+  for v_n in 1..5 loop
+    a := pg_temp.ident(ta, 'bling', jsonb_build_array(pg_temp.prov('bling', 'loja'), pg_temp.tel('4' || v_n)), t0);
+  end loop;
+  perform pg_temp.espera((select count(*) from public.journey_keys where person_id = a and kind = 'telefone') = 5, 'identify: cinco telefones cabem');
+  b := pg_temp.ident(ta, 'bling', jsonb_build_array(pg_temp.prov('bling', 'loja'), pg_temp.tel('46')), t0);
+  perform pg_temp.espera(b <> a and pg_temp.dono(ta, pg_temp.tel('46')) = b and pg_temp.dividida(ta, pg_temp.prov('bling', 'loja'))
+    and pg_temp.dono(ta, pg_temp.tel('41')) = a, 'identify: o sexto telefone entrou');
+  perform pg_temp.espera(pg_temp.ident(ta, 'bling', jsonb_build_array(pg_temp.prov('bling', 'loja'), pg_temp.tel('46')), t0) = b, 'identify: repetir a sexta');
+  -- Duas pessoas que somam seis: não se juntam, e o provedor que as ligou não liga mais.
+  c := pg_temp.ident(ta, 'yampi', jsonb_build_array(pg_temp.prov('yampi', 'y-6'), pg_temp.tel('41')), t0);
+  x := pg_temp.ident(ta, 'yampi', jsonb_build_array(pg_temp.prov('yampi', 'y-6'), pg_temp.tel('46')), t0);
+  perform pg_temp.espera(c = a and x = b and pg_temp.dividida(ta, pg_temp.prov('yampi', 'y-6')), 'identify: junção acima do teto');
+  -- Seis e-mails, idem.
+  for v_n in 1..5 loop
+    a := pg_temp.ident(ta, 'yampi', jsonb_build_array(pg_temp.prov('yampi', 'y-7'), pg_temp.mail('a' || v_n)), t0);
+  end loop;
+  b := pg_temp.ident(ta, 'yampi', jsonb_build_array(pg_temp.prov('yampi', 'y-7'), pg_temp.mail('a6')), t0);
+  perform pg_temp.espera(b <> a and pg_temp.dividida(ta, pg_temp.prov('yampi', 'y-7'))
+    and (select count(*) from public.journey_keys where person_id = a and kind = 'email') = 5, 'identify: o sexto e-mail entrou');
+
+  -- Regra 7: duas clientes no mesmo celular. Ana se cadastra na visita v1; Bia, na v2.
+  perform public.journey_ingest(ta, pg_temp.corpo('ccccc', 'v0', t0));
+  perform public.journey_ingest(ta, pg_temp.corpo('ccccc', 'v1', t0 + h));
+  a := pg_temp.ident(ta, 'cadastro', jsonb_build_array(pg_temp.tel('51')), t0 + h, 'ccccc', 'v1');
+  perform pg_temp.espera((select count(*) from public.journey_visits where tenant_id = ta and person_id = a and person_via = 'cadastro'
+    and visit_key in (pg_temp.k('v0'), pg_temp.k('v1'))) = 2, 'identify: a visita anterior sem pessoa deveria virar dela');
+  perform public.journey_ingest(ta, pg_temp.corpo('ccccc', 'v2', t0 + 2 * h));
+  b := pg_temp.ident(ta, 'cadastro', jsonb_build_array(pg_temp.tel('52')), t0 + 2 * h, 'ccccc', 'v2');
+  select * into v_g from public.journey_visitors where tenant_id = ta and visitor_key = pg_temp.k('ccccc');
+  perform pg_temp.espera(a <> b and v_g.person_id = b
+    and (select count(*) from public.journey_visits where tenant_id = ta and person_id = a) = 2
+    and (select person_id from public.journey_visits where tenant_id = ta and visit_key = pg_temp.k('v2')) = b, 'identify: duas clientes no mesmo celular');
+  -- Chamada velha repetida depois da nova não desfaz.
+  v_foto := pg_temp.foto(ta);
+  perform pg_temp.ident(ta, 'cadastro', jsonb_build_array(pg_temp.tel('51')), t0 + h, 'ccccc', 'v1');
+  perform pg_temp.espera(pg_temp.foto(ta) = v_foto, 'identify: chamada velha desfez a nova');
+  -- Prova melhor da mesma pessoa sobe, só nas visitas dela; pior não desce.
+  perform pg_temp.ident(ta, 'codigo', jsonb_build_array(pg_temp.tel('52')), t0 + 3 * h, 'ccccc', 'v2');
+  select * into v_g from public.journey_visitors where tenant_id = ta and visitor_key = pg_temp.k('ccccc');
+  perform pg_temp.espera(v_g.person_via = 'codigo'
+    and (select person_via from public.journey_visits where tenant_id = ta and visit_key = pg_temp.k('v2')) = 'codigo'
+    and (select person_via from public.journey_visits where tenant_id = ta and visit_key = pg_temp.k('v1')) = 'cadastro', 'identify: o código deveria subir a via');
+  perform pg_temp.ident(ta, 'cadastro', jsonb_build_array(pg_temp.tel('52')), t0 + 4 * h, 'ccccc', 'v2');
+  select * into v_g from public.journey_visitors where tenant_id = ta and visitor_key = pg_temp.k('ccccc');
+  select * into v from public.journey_visits where tenant_id = ta and visit_key = pg_temp.k('v2');
+  perform pg_temp.espera(v_g.person_via = 'codigo' and v.person_via = 'codigo' and v_g.person_at = t0 + 4 * h, 'identify: o cadastro desceu a via');
+  -- Telefone digitado errado na primeira vez, na mesma visita: a última prova conserta.
+  x := pg_temp.ident(ta, 'cadastro', jsonb_build_array(pg_temp.tel('53')), t0 + 5 * h, 'ccccc', 'v2');
+  perform pg_temp.espera((select person_id from public.journey_visits where tenant_id = ta and visit_key = pg_temp.k('v2')) = x, 'identify: a última prova vale');
+  -- Visita de outro visitante não muda de pessoa; visitante que não existe não derruba.
+  perform pg_temp.ident(ta, 'cadastro', jsonb_build_array(pg_temp.tel('54')), t0 + 6 * h, 'c0c0c', 'v2');
+  perform pg_temp.espera((select person_id from public.journey_visits where tenant_id = ta and visit_key = pg_temp.k('v2')) = x, 'identify: mexeu na visita de outro visitante');
+  perform pg_temp.espera(pg_temp.ident(ta, 'cadastro', jsonb_build_array(pg_temp.tel('54')), t0 + 6 * h, 'nnnnn', 'n1') is not null, 'identify: visitante desconhecido');
+
+  -- Lead: só o da loja, e o primeiro fica.
+  insert into public.leads (tenant_id, phone) values (ta, '+5511900000000') returning id into v_lead;
+  insert into public.leads (tenant_id, phone) values (tb, '+5511900000000') returning id into v_leadb;
+  x := pg_temp.ident(ta, 'bling', jsonb_build_array(pg_temp.tel('55')), t0, null, null, v_leadb);
+  perform pg_temp.espera((select lead_id from public.journey_people where id = x) is null, 'identify: gravou lead de outra loja');
+  perform pg_temp.ident(ta, 'bling', jsonb_build_array(pg_temp.tel('55')), t0, null, null, v_lead);
+  perform pg_temp.espera((select lead_id from public.journey_people where id = x) = v_lead, 'identify: não gravou o lead');
+
+  -- Loja B com o mesmo telefone, o mesmo provedor e a mesma chave de visitante: nada da A aparece nem muda.
+  v_foto := pg_temp.foto(ta);
+  x := pg_temp.ident(tb, 'bling', jsonb_build_array(pg_temp.tel('52'), pg_temp.prov('bling', 'b-1')), now(), 'ccccc', 'v2');
+  perform pg_temp.espera(pg_temp.foto(ta) = v_foto and (select tenant_id from public.journey_people where id = x) = tb
+    and not exists (select 1 from public.journey_keys where tenant_id = ta and person_id = x), 'identify: a loja B mexeu na A');
+
+  -- Chave ou via torta: recusada sem repetir o valor.
+  foreach v_msg in array array['[{"tipo": "telefone", "valor": "+5511900000000"}]', '[{"tipo": "email", "valor": "ana@exemplo.com.br"}]',
+                               '[{"tipo": "cpf", "valor": "1"}]', '[{"tipo": "telefone"}]', '{"tipo": "telefone"}'] loop
+    begin
+      perform pg_temp.ident(ta, 'bling', v_msg::jsonb);
+      v_msg := 'aceito';
+    exception when others then
+      v_msg := sqlerrm;
+    end;
+    perform pg_temp.espera(v_msg = 'chave_invalida', 'identify: chave torta → ' || v_msg);
+  end loop;
+  begin
+    perform pg_temp.ident(ta, 'palpite', jsonb_build_array(pg_temp.tel('01')));
+    v_msg := 'aceito';
+  exception when others then
+    v_msg := sqlerrm;
+  end;
+  perform pg_temp.espera(v_msg = 'via_invalida', 'identify: via torta → ' || v_msg);
+
+  -- journey_merge direto: nada se perde, trocadas, a mesma dos dois lados, já junta antes, e de outra loja.
+  a := pg_temp.ident(ta, 'bling', jsonb_build_array(pg_temp.tel('61')), t0 + h);
+  b := pg_temp.ident(ta, 'bling', jsonb_build_array(pg_temp.tel('62')), t0, null, null, v_lead);
+  c := pg_temp.ident(ta, 'bling', jsonb_build_array(pg_temp.tel('63')), t0);
+  perform public.journey_ingest(ta, pg_temp.corpo('mmmmm', 'm1', t0));
+  perform pg_temp.ident(ta, 'codigo', jsonb_build_array(pg_temp.tel('62')), t0, 'mmmmm', 'm1');
+  perform pg_temp.espera(public.journey_merge(ta, a, b) = a, 'merge: devolve quem ficou');
+  select * into v from public.journey_visits where tenant_id = ta and visit_key = pg_temp.k('m1');
+  select * into v_g from public.journey_visitors where tenant_id = ta and visitor_key = pg_temp.k('mmmmm');
+  perform pg_temp.espera(v.person_id = a and v.person_via = 'codigo' and v_g.person_id = a and pg_temp.dono(ta, pg_temp.tel('62')) = a
+    and (select first_seen_at = t0 and lead_id = v_lead from public.journey_people where id = a), 'merge: perdeu visita, chave, lead ou data');
+  v_foto := pg_temp.foto(ta);
+  perform pg_temp.espera(public.journey_merge(ta, b, a) = a and public.journey_merge(ta, a, a) = a and public.journey_merge(ta, a, b) = a
+    and public.journey_merge(ta, b, b) = a and pg_temp.foto(ta) = v_foto, 'merge: trocadas ou repetidas mudaram alguma coisa');
+  perform pg_temp.espera(public.journey_merge(ta, c, b) = c and pg_temp.dono(ta, pg_temp.tel('61')) = c
+    and pg_temp.dono(ta, pg_temp.tel('62')) = c, 'merge: quem já foi juntada leva a pessoa inteira');
+  perform pg_temp.espera(public.journey_merge(ta, b, a) = c, 'merge: a corrente chega em quem ficou');
+  v_foto := pg_temp.foto(ta);
+  v_fotob := pg_temp.foto(tb);
+  foreach d in array array[x, gen_random_uuid()] loop
+    begin
+      perform public.journey_merge(ta, c, d);
+      v_msg := 'aceito';
+    exception when others then
+      v_msg := sqlerrm;
+    end;
+    perform pg_temp.espera(v_msg = 'pessoa_nao_encontrada', 'merge: pessoa de outra loja → ' || v_msg);
+  end loop;
+  perform pg_temp.espera(pg_temp.foto(ta) = v_foto and pg_temp.foto(tb) = v_fotob, 'merge: recusa mudou alguma coisa');
+
+  -- Quem foi juntada não tem mais nada, e toda corrente termina.
+  perform pg_temp.espera(not exists (
+    select 1 from public.journey_people p where p.tenant_id = ta and p.merged_into is not null and (
+      exists (select 1 from public.journey_keys k where k.person_id = p.id)
+      or exists (select 1 from public.journey_visitors g where g.person_id = p.id)
+      or exists (select 1 from public.journey_visits w where w.person_id = p.id))), 'merge: sobrou coisa em quem saiu');
+end $$;
+
