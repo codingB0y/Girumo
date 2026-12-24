@@ -750,3 +750,6 @@ apps/web/supabase/migrations/20261225040000_jornada_vendas_acertos.sql
 apps/web/supabase/migrations/20261225080000_jornada_conversoes.sql
 # 25/12: attribution_report e attribution_people sem laço aninhado (enable_nestloop e jit desligados só dentro delas; corpo igual). Não muda a baseline: o drift não vê os `set` de função (prova: infra/tests/funil-segunda-chave-check.sql e funil-loja-nova-check.sql).
 apps/web/supabase/migrations/20261225060000_funil_sem_laco_aninhado.sql
+
+# 25/12: Jornada W0: journey_ad_codes (RLS sem policy), journey_sales.ad_code, a via 'anuncio' no crédito e o corpo novo de journey_sale_upsert (muda a baseline; RLS, ACL, CHECK, FK, índice e corpo: infra/tests/jornada-codigo-do-anuncio-check.sql).
+apps/web/supabase/migrations/20261225170000_codigo_do_anuncio.sql

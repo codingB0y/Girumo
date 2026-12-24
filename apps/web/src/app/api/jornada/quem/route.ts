@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { lerCodigoDigitado } from "@/lib/jornada/codigo-digitado";
-import { buscasDemais, comJornada } from "@/lib/jornada/origem";
+import { anuncioDaPrevia, buscasDemais, comJornada } from "@/lib/jornada/origem";
 import { quemPeloCodigo, quemPeloTelefone } from "@/lib/jornada/quem-servidor";
 import { veContato } from "@/lib/jornada/quem-ve-contato";
 import { MESSAGES, getSalesCaller, handleSalesErrors } from "@/lib/vendas/request";
@@ -33,6 +33,9 @@ export async function POST(req: Request) {
     const cartao = codigo
       ? await quemPeloCodigo(caller.tenantId, codigo, ve)
       : await quemPeloTelefone(caller.tenantId, telefone!, ve);
-    return cartao ? resposta(cartao) : resposta({ error: codigo ? MESSAGES.codeNotFound : SEM_NUMERO }, 404);
+    if (cartao) return resposta(cartao);
+    // Código de anúncio: a cliente ainda não abriu página nenhuma, não há cartão.
+    const anuncio = codigo ? await anuncioDaPrevia(caller.tenantId, codigo) : null;
+    return anuncio ? resposta({ anuncio }) : resposta({ error: codigo ? MESSAGES.codeNotFound : SEM_NUMERO }, 404);
   });
 }

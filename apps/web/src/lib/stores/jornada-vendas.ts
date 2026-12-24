@@ -1,5 +1,6 @@
 import "server-only";
 
+import { anuncioDoCodigo, type CodigoDeAnuncio } from "@/lib/jornada/anuncio-codigo";
 import { creditosDaPessoa, type Credito, type Creditos, type VendaDaPessoa, type VisitaParaCredito } from "@/lib/jornada/credito";
 import type { SituacaoDaVenda } from "@/lib/jornada/situacao";
 import { certezaDaVia, type Certeza, type TipoDaEntrada, type ViaDaLigacao } from "@/lib/jornada/tipos";
@@ -46,6 +47,8 @@ export type VendaParaGravar = {
   itens?: ItemDaVenda[] | null;
   visitante?: { id: string; via: ViaDaLigacao } | null;
   detalhePendente?: boolean;
+  /** O código fixo de um anúncio desta loja, colado no pedido. Grava por cima e refaz o crédito. */
+  codigoDeAnuncio?: string | null;
 };
 
 function idsDaFonte(f: FonteDaVenda): Record<string, unknown> {
@@ -71,6 +74,7 @@ export async function gravarVenda(tenantId: string, v: VendaParaGravar): Promise
       visitor_id: v.visitante?.id,
       visitor_via: v.visitante?.via,
       detail_pending: v.detalhePendente,
+      ad_code: v.codigoDeAnuncio,
     },
   });
   if (error) throw new Error(error.message);
@@ -119,7 +123,7 @@ export async function vendasParaCreditar(tenantId: string, limite: number): Prom
 type LinhaDaVenda = {
   id: string; person_id: string | null; order_id: string | null; bling_order_id: number | null; yampi_order_id: string | null;
   status: SituacaoDaVenda; sold_at: string; visitor_id: string | null; visitor_via: ViaDaLigacao | null; declared: string | null;
-  first_purchase: boolean | null; credited_at: string | null; updated_at: string;
+  first_purchase: boolean | null; credited_at: string | null; updated_at: string; ad_code: string | null;
 };
 type LinhaDaVisita = {
   id: string; visitor_id: string; person_id: string | null; person_via: ViaDaLigacao | null; started_at: string;
@@ -134,7 +138,7 @@ type LinhaDoCredito = {
 type LinhaDoLead = { id: string; entered_at: string; source_group_id: string | null; source_group_name: string | null };
 
 const COLUNAS_DA_VENDA =
-  "id, person_id, order_id, bling_order_id, yampi_order_id, status, sold_at, visitor_id, visitor_via, declared, first_purchase, credited_at, updated_at";
+  "id, person_id, order_id, bling_order_id, yampi_order_id, status, sold_at, visitor_id, visitor_via, declared, first_purchase, credited_at, updated_at, ad_code";
 const COLUNAS_DA_VISITA =
   "id, visitor_id, person_id, person_via, started_at, kind, channel, campaign, adset, ad, ad_id, keyword, landing_host, landing_path";
 const COLUNAS_DO_CREDITO =
@@ -224,6 +228,10 @@ async function creditarLote(tenantId: string, ids: string[], janela: number): Pr
     buscar<{ id: string; lead_id: string | null }>(tenantId, "journey_people", "id, lead_id", "id", pessoas),
     buscar<{ id: string; lead_id: string | null }>(tenantId, "orders", "id, lead_id", "id", vendas.map((v) => v.order_id)),
   ]);
+  // Também o arquivado: o código continua valendo.
+  const anuncios = await buscar<CodigoDeAnuncio>(tenantId, "journey_ad_codes", "code, platform, campaign, adset, ad, ad_id", "code",
+    vendas.map((v) => v.ad_code), ["code"]);
+  const anuncioPorCodigo = new Map(anuncios.map((a) => [a.code, anuncioDoCodigo(a)]));
   const leads = await buscar<LinhaDoLead>(tenantId, "leads", "id, entered_at, source_group_id, source_group_name", "id",
     [...gente, ...pedidos].map((l) => l.lead_id));
 
@@ -251,6 +259,7 @@ async function creditarLote(tenantId: string, ids: string[], janela: number): Pr
       const { ultimo, primeiro } = gravados.get(v.id) ?? {};
       return {
         id: v.id, em: new Date(v.sold_at), visitas: visitasDaVenda(v, visitasDela), entradaNoGrupo: entrada(v), declarada: v.declared,
+        anuncioDoPedido: (v.ad_code && anuncioPorCodigo.get(v.ad_code)) || null,
         conta: v.status === "paga" && (v.order_id ?? v.bling_order_id ?? v.yampi_order_id) !== null,
         gravado: ultimo && primeiro ? { ultimo, primeiro } : null,
       };

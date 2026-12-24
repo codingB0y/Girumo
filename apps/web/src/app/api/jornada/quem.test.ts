@@ -53,6 +53,10 @@ function semear(): void {
   proxima = 100;
   banco = {
     tenant_settings: [{ tenant_id: "loja-a", journey_enabled: true }, { tenant_id: "loja-b", journey_enabled: true }],
+    journey_ad_codes: [
+      { tenant_id: "loja-a", code: "9M4P1", platform: "meta", campaign: "Inverno (11) 90000-0001", adset: null, ad: "Vídeo", ad_id: null },
+      { tenant_id: "loja-b", code: "8N5Q2", platform: "google", campaign: "Da outra loja", adset: null, ad: null, ad_id: null },
+    ],
     journey_visitors: [
       visitante("loja-a", V1, chave("7k3f2"), P1),
       visitante("loja-a", V2, chave("8m4g3"), P2),
@@ -250,6 +254,17 @@ test("código vencido, de navegador esquecido, desconhecido: 404 igual", async (
     assert.equal(r.status, 404, q);
     assert.deepEqual(await r.json(), { error: "Não achei esse código." }, q);
   }
+});
+
+test("código de anúncio: diz o anúncio, sem cartão; o de outra loja responde como o que não existe", async () => {
+  const r = await buscar("9M4P1");
+  assert.equal(r.status, 200);
+  const corpo = await r.json();
+  assert.deepEqual(Object.keys(corpo), ["anuncio"]);
+  assert.deepEqual([corpo.anuncio.canal, corpo.anuncio.nome], ["Meta", "Vídeo"]);
+  assert.doesNotMatch(corpo.anuncio.campanha, /90000/);
+  const outra = await buscar("8N5Q2");
+  assert.deepEqual([outra.status, await outra.json()], [404, { error: "Não achei esse código." }]);
 });
 
 test("pessoa esquecida não volta pelo telefone", async () => {

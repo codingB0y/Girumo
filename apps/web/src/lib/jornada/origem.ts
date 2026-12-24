@@ -1,17 +1,19 @@
 import "server-only";
 
 import { situacoesOuPadrao } from "@/lib/bling/classificar";
+import { CANAL_DA_PLATAFORMA } from "@/lib/jornada/anuncio-codigo";
 import { abrirLote, DEPS_DO_BLING, gravarPedidoDoBling, telefoneDePessoa } from "@/lib/jornada/vendas/bling";
 import { semContato } from "@/lib/jornada/sem-contato";
 import { gravarManual, type DepsDasVendas } from "@/lib/jornada/vendas/manuais";
 import { checkRateLimit } from "@/lib/security/rate-limit";
+import { codigoDoAnuncio } from "@/lib/stores/jornada-anuncios-codigos";
 import * as origem from "@/lib/stores/jornada-origem";
 import type { EstadoDaOrigem, PedidoDaVenda, VisitaDoVisitante } from "@/lib/stores/jornada-origem";
 import { pedidosDoBlingPorId } from "@/lib/stores/jornada-pedidos";
 import { creditarVendas, vendasSemLinha } from "@/lib/stores/jornada-vendas";
 import { visitantePeloCodigo } from "@/lib/stores/jornada-visitas";
 import { getJourneyEnabled } from "@/lib/stores/tenant-settings";
-import type { CodigoAchado, OrigemDeclarada, RastroDaVenda, VisitaDoCodigo } from "@/lib/vendas/tipos";
+import type { AnuncioDoCodigo, CodigoAchado, OrigemDeclarada, RastroDaVenda, VisitaDoCodigo } from "@/lib/vendas/tipos";
 
 /**
  * A origem de uma venda marcada por quem vende: o código que veio na conversa ou o que a cliente contou. Quem confere
@@ -29,6 +31,7 @@ const ACOES = new Set(["produto", "video", "sacola", "frete", "checkout", "whats
 export type DepsDaOrigem = {
   vendas: DepsDasVendas;
   visitante: typeof visitantePeloCodigo;
+  anuncio: typeof codigoDoAnuncio;
   pessoaDoVisitante: typeof origem.pessoaDoVisitante;
   visitas: typeof origem.visitasDoVisitante;
   linha: typeof origem.linhaDaVenda;
@@ -40,6 +43,7 @@ export type DepsDaOrigem = {
 export const DEPS_DA_ORIGEM: DepsDaOrigem = {
   vendas: { ...DEPS_DO_BLING, semLinha: vendasSemLinha, pedidosPorId: pedidosDoBlingPorId },
   visitante: visitantePeloCodigo,
+  anuncio: codigoDoAnuncio,
   pessoaDoVisitante: origem.pessoaDoVisitante,
   visitas: origem.visitasDoVisitante,
   linha: origem.linhaDaVenda,
@@ -124,8 +128,11 @@ export async function ligarCodigo(
   const em = new Date(pedido.created_at);
   const fimDoDia = new Date((Math.floor((em.getTime() - FUSO_MS) / DIA_MS) + 1) * DIA_MS + FUSO_MS - 1);
   const achado = await deps.visitante(tenantId, codigo, fimDoDia);
-  // A prévia busca até agora: um código que ela mostrou não pode "não existir" só porque a visita é posterior.
-  if (!achado) return (await deps.visitante(tenantId, codigo, new Date())) ? "depois_da_venda" : "nao_achei";
+  if (!achado) {
+    if (await deps.anuncio(tenantId, codigo)) return ligarAnuncio(tenantId, userId, pedido, codigo, deps);
+    // A prévia busca até agora: um código que ela mostrou não pode "não existir" só porque a visita é posterior.
+    return (await deps.visitante(tenantId, codigo, new Date())) ? "depois_da_venda" : "nao_achei";
+  }
   const linha = await garantirLinha(tenantId, pedido, deps);
   if (!linha) return "esquecida";
   // Visita de um cadastro e venda de outro: o crédito a ignoraria, então não se diz "ligada".
@@ -149,6 +156,23 @@ export async function ligarCodigo(
     visitante: { id: achado.visitanteId, via: "codigo" },
     pessoaId: linha.personId ? undefined : pessoaId,
   });
+  // Quem liga à mão corrige: a visita toma o lugar do código de anúncio que a venda tinha.
+  await deps.marcar(tenantId, linha.id, userId, undefined, true);
+  await creditarJa(deps, tenantId, linha.id);
+  return "ligado";
+}
+
+/** O código fixo do anúncio: vai para a venda, e o navegador que ela já tinha fica. */
+async function ligarAnuncio(
+  tenantId: string,
+  userId: string,
+  pedido: PedidoDaVenda,
+  codigo: string,
+  deps: DepsDaOrigem,
+): Promise<"ligado" | "esquecida"> {
+  const linha = await garantirLinha(tenantId, pedido, deps);
+  if (!linha) return "esquecida";
+  await deps.vendas.gravarVenda(tenantId, { fonte: { orderId: pedido.id }, codigoDeAnuncio: codigo });
   await deps.marcar(tenantId, linha.id, userId);
   await creditarJa(deps, tenantId, linha.id);
   return "ligado";
@@ -181,13 +205,24 @@ export function daVisita(v: VisitaDoVisitante): VisitaDoCodigo {
   };
 }
 
+/** O anúncio de um código fixo, como a tela de quem vende o vê: texto de fora limpo. */
+export async function anuncioDaPrevia(tenantId: string, codigo: string, deps: DepsDaOrigem = DEPS_DA_ORIGEM): Promise<AnuncioDoCodigo | null> {
+  const a = await deps.anuncio(tenantId, codigo);
+  if (!a) return null;
+  return { canal: CANAL_DA_PLATAFORMA[a.platform], campanha: semContato(a.campaign) ?? "", nome: semContato(a.ad) };
+}
+
 /** A prévia antes de ligar: de onde veio e o que fez, sem dizer quem é. */
 export async function verCodigo(tenantId: string, codigo: string, deps: DepsDaOrigem = DEPS_DA_ORIGEM): Promise<CodigoAchado | null> {
   const achado = await deps.visitante(tenantId, codigo, new Date());
-  if (!achado) return null;
+  const doAnuncio = async (): Promise<CodigoAchado | null> => {
+    const anuncio = await anuncioDaPrevia(tenantId, codigo, deps);
+    return anuncio && { anuncio };
+  };
+  if (!achado) return doAnuncio();
   const pessoaId = (await deps.pessoaDoVisitante(tenantId, achado.visitanteId)) ?? achado.pessoaId;
   const [ultima, antes] = (await deps.visitas(tenantId, achado.visitanteId, pessoaId)).map(daVisita);
-  if (!ultima) return null;
+  if (!ultima) return doAnuncio();
   return { ultima, antes: antes ? { quando: antes.quando, canal: antes.canal, tipo: antes.tipo } : null };
 }
 
@@ -202,7 +237,9 @@ function textoCru(estado: EstadoDaOrigem | undefined): string | null {
     return direto ? "Recompra: veio direto" : `Recompra: veio de ${c.channel}`;
   }
   if (doGrupo) return "Veio de um grupo do WhatsApp";
-  if (c.ad) return `Veio do anúncio “${c.ad}” (${c.channel})`;
+  // Pelo código do anúncio a campanha é sempre sabida; o nome do anúncio, nem sempre.
+  const anuncio = c.ad ?? (c.via === "anuncio" ? c.campaign : null);
+  if (anuncio) return `Veio do anúncio “${anuncio}” (${c.channel})`;
   return direto ? "Veio direto" : `Veio de ${c.channel}`;
 }
 
@@ -210,7 +247,9 @@ const texto = (estado: EstadoDaOrigem | undefined): string | null => {
   const cru = textoCru(estado);
   // O prefixo é nosso; canal e anúncio vieram do site. O corte é maior: a frase inteira cabe.
   const c = estado?.credito;
-  return cru && c ? cru.replace(c.ad ?? "\0", semContato(c.ad) ?? "").replace(c.channel ?? "\0", semContato(c.channel) ?? "") : cru;
+  if (!cru || !c) return cru;
+  const nome = c.ad ?? c.campaign ?? null;
+  return cru.replace(nome ?? "\0", () => semContato(nome) ?? "").replace(c.channel ?? "\0", () => semContato(c.channel) ?? "");
 };
 
 /** O rastro de cada venda, pelo id do pedido. `podeMarcar` é a permissão de quem pergunta. */
