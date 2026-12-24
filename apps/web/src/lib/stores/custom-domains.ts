@@ -67,14 +67,13 @@ export async function getCustomDomain(tenantId: string, purpose: DomainPurpose):
 }
 
 /**
- * Dono de um domínio de LINKS ativo — `null` para host desconhecido, ainda pendente ou do site (que só passa a
- * servir página no M14b).
+ * De quem é este endereço ativo, e para que ele serve. `null` = desconhecido ou ainda pendente.
  *
  * Consulta SEM `.eq("tenant_id")`, e de propósito: é ela que descobre o tenant a
- * partir do host. Devolve só o id, e só de linha ativa — o índice único parcial
+ * partir do host. Devolve só o id e o uso, e só de linha ativa — o índice único parcial
  * `custom_domains_hostname_ativo` garante no máximo uma.
  */
-export async function getActiveDomainTenant(hostname: string): Promise<string | null> {
+export async function getActiveDomain(hostname: string): Promise<Pick<CustomDomain, "tenantId" | "purpose"> | null> {
   const { data, error } = await getSupabaseAdmin()
     .from(TABLE)
     .select(COLS)
@@ -82,7 +81,14 @@ export async function getActiveDomainTenant(hostname: string): Promise<string | 
     .eq("status", "active")
     .maybeSingle();
   if (error) throw new Error(error.message);
-  const domain = data ? toDomain(data as Row) : null;
+  if (!data) return null;
+  const { tenantId, purpose } = toDomain(data as Row);
+  return { tenantId, purpose };
+}
+
+/** Dono de um domínio de LINKS ativo: o do site não tem link da bio, `/s/…` nem `/rastreio`. */
+export async function getActiveDomainTenant(hostname: string): Promise<string | null> {
+  const domain = await getActiveDomain(hostname);
   return domain?.purpose === "links" ? domain.tenantId : null;
 }
 

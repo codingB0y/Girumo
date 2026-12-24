@@ -1,0 +1,134 @@
+import "server-only";
+
+import { responderBio } from "@/lib/bio/rota-publica";
+import { BIO_DOMINIO, hostnameFromHostHeader, isFirstPartyHost, LINK_NAO_ENCONTRADO, RAIZ_DOMINIO, slugDaRaiz } from "@/lib/custom-domains/host";
+import { handleShortLinkClick } from "@/lib/links/short-link-click";
+import { buildCsp, generateNonce, type NonceSurface } from "@/lib/security/csp";
+import { activeDomainsAt, type ActiveDomain } from "@/lib/stores/custom-domains";
+import { listarProdutosDaPagina } from "@/lib/stores/store-products";
+import { getTrackedLinkBySlug } from "@/lib/stores/tracked-links";
+
+import { ajustesDaLoja, mapaDaLoja, medidorDaLoja, paginaPublicada, paginasDaBusca } from "./cache";
+import { modeloPronto } from "./registro";
+import { caminhoPedido, doMapa, foraDoAr, lerLoja, pagina, PEDIDO_MAX, seco, semPaginaPropria, type DepsDaPagina, type Loja } from "./rota-publica";
+
+/**
+ * O domínio próprio cujo uso só o banco sabe (`/s/_raiz/<caminho>`, Jornada M14b): o middleware manda para cá todo host com
+ * formato de site (`podeSerDoSite`), e o next.config, o que tem ponto. Aqui se acha a loja e o uso pelo host:
+ *
+ * - `site`: página no ar → link de campanha → endereço antigo → página de cima → 404 com a cara da loja;
+ * - `links` (só em `www.loja.com.br`, ou `links.loja.io`): o link da bio na raiz e o de campanha em `/<slug>`, como nos
+ *   outros domínios de links, que nem passam por aqui;
+ * - sem dono, não verificado ou com as páginas prontas desligadas: 404 seco.
+ *
+ * O nonce e a CSP saem daqui, uma só, conforme o que foi servido.
+ */
+const DEPS = {
+  dominios: activeDomainsAt,
+  ajustes: ajustesDaLoja,
+  mapa: mapaDaLoja,
+  pagina: paginaPublicada,
+  medidor: medidorDaLoja,
+  modelo: modeloPronto,
+  produtos: listarProdutosDaPagina,
+  paraABusca: paginasDaBusca,
+  /** De quem é o link de campanha. */
+  donoDoLink: async (slug: string): Promise<string | null> => (await getTrackedLinkBySlug(slug))?.tenant_id ?? null,
+  abrirLink: handleShortLinkClick,
+  abrirBio: (req: Request): Promise<Response> => responderBio(req, BIO_DOMINIO),
+};
+export type DepsDoDominio = typeof DEPS & DepsDaPagina;
+
+type Servido = { resposta: Response; superficie: NonceSurface };
+const doSite = (resposta: Response): Servido => ({ resposta, superficie: "site" });
+
+export async function responderNoDominio(pedido: Request, pedacos: readonly string[], deps: DepsDoDominio = DEPS): Promise<Response> {
+  const nonce = generateNonce();
+  const { resposta, superficie } = await servir(pedido, nonce, caminhoPedido(pedido, pedacos.length), deps).catch((e: unknown) => doSite(foraDoAr(e)));
+  // Cópia: os cabeçalhos de `Response.redirect` não se mudam. `Headers` guarda cada `set-cookie` separado.
+  const headers = new Headers(resposta.headers);
+  headers.set("content-security-policy", buildCsp(superficie, nonce, process.env.NODE_ENV === "development"));
+  return new Response(resposta.body, { status: resposta.status, headers });
+}
+
+async function servir(pedido: Request, nonce: string, caminho: string, deps: DepsDoDominio): Promise<Servido> {
+  const host = hostnameFromHostHeader(pedido.headers.get("host"));
+  // `/s/_raiz` digitado na Girumo.
+  if (isFirstPartyHost(host)) return doSite(seco());
+  const dominio = doHost(await deps.dominios(host), host);
+  if (!dominio) return doSite(ninguem());
+  const slug = slugDaRaiz(caminho);
+
+  if (dominio.purpose === "links") {
+    if (caminho === "/") return { resposta: await deps.abrirBio(comNonce(pedido, nonce, `/bio/${BIO_DOMINIO}`)), superficie: "bio" };
+    if (slug) return { resposta: await deps.abrirLink(comNonce(pedido, nonce, "/r"), slug), superficie: "click-redirect" };
+    return doSite(ninguem());
+  }
+
+  // A Vercel já manda o par para o principal; se ele chegar aqui, continua sendo um endereço só.
+  if (dominio.hostname !== host) return doSite(paraOPrincipal(pedido, dominio.hostname, caminho));
+  const loja = caminho.length <= PEDIDO_MAX ? await lerLoja(dominio.tenantId, "principal", host, deps) : null;
+  if (!loja) return doSite(ninguem());
+  if (caminho === "/robots.txt") return doSite(robots(host));
+  if (caminho === "/sitemap.xml") return doSite(sitemap(host, await deps.paraABusca(loja.tenantId)));
+  return noSite(comNonce(pedido, nonce, ""), loja, caminho, slug, deps);
+}
+
+/** O host exato, ou o par do domínio do site. `www.` de um domínio de links é outro endereço. */
+function doHost(ativos: readonly ActiveDomain[], host: string): ActiveDomain | null {
+  return ativos.find((d) => d.hostname === host) ?? ativos.find((d) => d.purpose === "site" && d.aliasHostname === host) ?? null;
+}
+
+async function noSite(req: Request, loja: Loja, caminho: string, slug: string | null, deps: DepsDoDominio): Promise<Servido> {
+  const propria = doMapa(loja.mapa.paginas, caminho) === "no_ar" ? await deps.pagina(loja.tenantId, caminho) : null;
+  if (propria) return doSite(await pagina(req, loja, caminho, propria, null, deps));
+  // O slug é único no banco inteiro: o link de outra loja não abre neste endereço.
+  if (slug && (await deps.donoDoLink(slug)) === loja.tenantId) return { resposta: await deps.abrirLink(req, slug), superficie: "click-redirect" };
+  return doSite(await semPaginaPropria(req, loja, caminho, deps));
+}
+
+/**
+ * O pedido como a rota de sempre o recebe: com o nonce daqui no lugar do que veio de fora e, se a plataforma mostrar o
+ * endereço reescrito em `req.url`, com `dentro` no lugar de `/s/_raiz`.
+ */
+function comNonce(pedido: Request, nonce: string, dentro: string): Request {
+  const url = new URL(pedido.url);
+  const interno = `/s/${RAIZ_DOMINIO}`;
+  if (url.pathname === interno || url.pathname.startsWith(`${interno}/`)) url.pathname = `${dentro}${url.pathname.slice(interno.length)}` || "/";
+  const headers = new Headers(pedido.headers);
+  headers.set("x-nonce", nonce);
+  return new Request(url, { method: pedido.method, headers });
+}
+
+/** O mesmo texto do 404 do middleware: nada a dizer sobre a loja. */
+function ninguem(): Response {
+  return new Response(LINK_NAO_ENCONTRADO, {
+    status: 404,
+    headers: { "content-type": "text/plain; charset=utf-8", "x-robots-tag": "noindex", "cache-control": "no-store" },
+  });
+}
+
+function paraOPrincipal(pedido: Request, hostname: string, caminho: string): Response {
+  return new Response(null, {
+    status: 308,
+    headers: { location: `https://${hostname}${caminho}${new URL(pedido.url).search}`, "cache-control": "no-store" },
+  });
+}
+
+const DA_BUSCA = { "cache-control": "public, max-age=0, must-revalidate" };
+
+/** `/r/` e `/c/` são contagem de clique, e `/api/` não é página. */
+function robots(host: string): Response {
+  const texto = `User-Agent: *\nAllow: /\nDisallow: /api/\nDisallow: /r/\nDisallow: /c/\n\nSitemap: https://${host}/sitemap.xml\n`;
+  return new Response(texto, { status: 200, headers: { ...DA_BUSCA, "content-type": "text/plain; charset=utf-8" } });
+}
+
+/** Host e caminho só têm letra, número, hífen, ponto e barra (`normalizeSiteHostname`, CHECK de `site_pages.path`). */
+function sitemap(host: string, paginas: readonly { caminho: string; publicadaEm: string | null }[]): Response {
+  const urls = paginas.map(({ caminho, publicadaEm }) => {
+    const quando = publicadaEm ? `<lastmod>${new Date(publicadaEm).toISOString()}</lastmod>` : "";
+    return `<url><loc>https://${host}${caminho}</loc>${quando}</url>\n`;
+  });
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("")}</urlset>\n`;
+  return new Response(xml, { status: 200, headers: { ...DA_BUSCA, "content-type": "application/xml; charset=utf-8" } });
+}

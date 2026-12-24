@@ -89,6 +89,7 @@ function mundo(o: Opcoes = {}) {
     comBanco: () => true,
     lojaDoEndereco: async (e) => LOJAS[e] ?? null,
     donoDoHost: async (host) => (host === "links.loja-a.com.br" ? A : null),
+    dominio: async (host) => (host === "loja-a.com.br" ? { tenantId: A, purpose: "site" } : host === "links.loja-a.com.br" ? { tenantId: A, purpose: "links" } : null),
     ajustes: async (tenantId) => ({ endereco: tenantId === A ? "loja-a" : "loja-b", marca: {}, rastreio: { pixel: null, ga4: null } }),
     pagina: async (tenantId, caminho) => PAGINAS[`${tenantId}${caminho}`] ?? null,
     mapa: async () => ({ paginas: { "/vip": "no_ar" }, redirecionamentos: {} }),
@@ -602,4 +603,17 @@ test("grupo VIP ignora as respostas", async () => {
   const res = await receberCadastro(pedido({ corpo: { respostas: "1,2" } }), m.rota);
   assert.match((await res.json()).redirect, /^\/r\/grupo-a\?cid=/);
   assert.deepEqual(m.linhas[0].tags, []);
+});
+
+test("no domínio do site a página é /<caminho>; o mesmo endereço no de links, ou /s no do site, não é página", async () => {
+  const enviar = async (host: string, caminho: string) => {
+    const m = mundo();
+    const res = await receberCadastro(pedido({ host, corpo: { page_url: `https://${host}${caminho}` } }), m.rota);
+    return { status: res.status, lojas: m.linhas.map((l) => l.tenantId) };
+  };
+  assert.deepEqual(await enviar("loja-a.com.br", "/vip"), { status: 200, lojas: [A] });
+  assert.deepEqual(await enviar("links.loja-a.com.br", "/s/vip"), { status: 200, lojas: [A] });
+  for (const [host, caminho] of [["links.loja-a.com.br", "/vip"], ["loja-a.com.br", "/s/vip"], ["loja-a.com.br", "/"], ["outra.com.br", "/vip"]]) {
+    assert.deepEqual(await enviar(host, caminho), { status: 404, lojas: [] }, `${host}${caminho}`);
+  }
 });

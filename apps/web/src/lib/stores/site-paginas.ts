@@ -160,6 +160,27 @@ export async function paginaNoAr(tenantId: string, caminho: string): Promise<Pag
   return { id: l.id, caminho: l.path, modelo: l.model, versao: l.published_version, publicada: paraFoto(l.published), busca: l.seo };
 }
 
+/** As páginas no ar que a loja deixa ir para a busca, para o `sitemap.xml`. `seo.indexar` ausente vale sim. */
+export async function paginasParaABusca(tenantId: string): Promise<{ caminho: string; publicadaEm: string | null }[]> {
+  const paginas: { caminho: string; publicadaEm: string | null }[] = [];
+  for (let de = 0; ; de += POR_LEITURA) {
+    const { data, error } = await getSupabaseAdmin()
+      .from(PAGINAS)
+      .select("path, published_at, seo")
+      .eq("tenant_id", tenantId)
+      .eq("status", "no_ar")
+      .order("path")
+      .range(de, de + POR_LEITURA - 1);
+    if (error) throw new Error(error.message);
+    const linhas = (data ?? []) as { path: string; published_at: string | null; seo: Conteudo }[];
+    paginas.push(...linhas.filter((l) => podeIndexar(l.seo)).map((l) => ({ caminho: l.path, publicadaEm: l.published_at })));
+    if (linhas.length < POR_LEITURA) return paginas;
+  }
+}
+
+/** `site_pages.seo.indexar`: só o `false` escrito tira a página da busca. */
+export const podeIndexar = (busca: Record<string, unknown>): boolean => busca.indexar !== false;
+
 export async function criarPagina(
   tenantId: string,
   n: { caminho: string; nome: string; modelo: string; versaoDoModelo: number; rascunho: Conteudo },
@@ -308,9 +329,34 @@ export async function listarRedirecionamentos(tenantId: string): Promise<Record<
   return Object.fromEntries(((data ?? []) as { from_path: string; to_path: string }[]).map((r) => [r.from_path, r.to_path]));
 }
 
+/** A mesma recusa do banco, dita de um jeito só para quem grava um endereço e para quem importa a lista. */
+function motivoDoRedirecionamento(mensagem: string): MotivoDoRedirecionamento | null {
+  if (mensagem === "limite_de_redirecionamentos") return "limite";
+  if (mensagem === "redirecionamento_em_circulo") return "circulo";
+  if (mensagem.includes("site_redirects_to_reservado")) return "caminho_reservado";
+  return /site_redirects_(from|to)_formato/.test(mensagem) ? "caminho_invalido" : null;
+}
+
+type MotivoDoRedirecionamento = "limite" | "circulo" | "caminho_invalido" | "caminho_reservado";
+
+/** Grava a lista num comando só: ou entra inteira, ou nada. Quem monta os destinos finais é `planejarEnderecos`. */
+export async function gravarRedirecionamentos(
+  tenantId: string,
+  novos: readonly { de: string; para: string }[],
+): Promise<{ ok: true } | { ok: false; motivo: MotivoDoRedirecionamento }> {
+  if (!novos.length) return { ok: true };
+  const { error } = await getSupabaseAdmin()
+    .from(REDIRECIONAMENTOS)
+    .upsert(novos.map(({ de, para }) => ({ tenant_id: tenantId, from_path: de, to_path: para })), { onConflict: "tenant_id,from_path" });
+  if (!error) return { ok: true };
+  const motivo = motivoDoRedirecionamento(error.message);
+  if (motivo) return { ok: false, motivo };
+  throw new Error(error.message);
+}
+
 export type ResultadoDoRedirecionamento =
   | { ok: true }
-  | { ok: false; motivo: "mesmo_caminho" | "limite" | "circulo" | "caminho_invalido" | "caminho_reservado" };
+  | { ok: false; motivo: "mesmo_caminho" | MotivoDoRedirecionamento };
 
 /**
  * A página que está em `de` vai morar em `para`. Quem já apontava para `de` passa a apontar direto para `para`
@@ -326,16 +372,5 @@ export async function gravarRedirecionamento(tenantId: string, de: string, para:
   if (apagado.error) throw new Error(apagado.error.message);
 
   const origens = ((antigos.data ?? []) as { from_path: string }[]).map((r) => r.from_path).filter((o) => o !== para);
-  const { error } = await getSupabaseAdmin()
-    .from(REDIRECIONAMENTOS)
-    .upsert(
-      [...origens, de].map((origem) => ({ tenant_id: tenantId, from_path: origem, to_path: para })),
-      { onConflict: "tenant_id,from_path" },
-    );
-  if (!error) return { ok: true };
-  if (error.message === "limite_de_redirecionamentos") return { ok: false, motivo: "limite" };
-  if (error.message === "redirecionamento_em_circulo") return { ok: false, motivo: "circulo" };
-  if (error.message.includes("site_redirects_to_reservado")) return { ok: false, motivo: "caminho_reservado" };
-  if (/site_redirects_(from|to)_formato/.test(error.message)) return { ok: false, motivo: "caminho_invalido" };
-  throw new Error(error.message);
+  return gravarRedirecionamentos(tenantId, [...origens, de].map((origem) => ({ de: origem, para })));
 }

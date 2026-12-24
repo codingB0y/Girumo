@@ -2,12 +2,12 @@ import "server-only";
 
 import { escapeHtml } from "@/lib/campaigns/entry-page";
 import { firstForwardedIp } from "@/lib/campaigns/meta-capi";
-import { hostnameFromHostHeader, isFirstPartyHost, SITE_DOMINIO } from "@/lib/custom-domains/host";
+import { hostnameFromHostHeader, isFirstPartyHost, RAIZ_DOMINIO, SITE_DOMINIO } from "@/lib/custom-domains/host";
 import { textoAte } from "@/lib/chat/api-publica";
 import { hashIp } from "@/lib/pages/analytics";
 import { normalizeWhatsappBR } from "@/lib/pages/phone";
 import { checkRateLimit } from "@/lib/security/rate-limit";
-import { getActiveDomainTenant } from "@/lib/stores/custom-domains";
+import { getActiveDomain, getActiveDomainTenant } from "@/lib/stores/custom-domains";
 import { USE_SUPABASE } from "@/lib/stores/use-supabase";
 
 import { cadastrar, eventIdValido, sha256, type Cadastrado, type DepsDoCadastro } from "./cadastro";
@@ -15,7 +15,7 @@ import { ajustesDaLoja, lojaDoEndereco, mapaDaLoja, paginaPublicada } from "./ca
 import { caminhoValido } from "./caminho";
 import { conteudoSeguro, UUID_RE } from "./campos";
 import { conteudoNaVersao, modeloPronto } from "./registro";
-import { acharLoja } from "./rota-publica";
+import { acharLoja, lerLoja, type Loja } from "./rota-publica";
 
 /**
  * `POST /api/p/site/cadastro`: o formulário de uma página-modelo (grupo VIP e quiz). A loja sai do endereço da página
@@ -30,6 +30,7 @@ const DEPS = {
   comBanco: () => USE_SUPABASE,
   lojaDoEndereco,
   donoDoHost: getActiveDomainTenant,
+  dominio: getActiveDomain,
   ajustes: ajustesDaLoja,
   pagina: paginaPublicada,
   mapa: mapaDaLoja,
@@ -102,13 +103,22 @@ function paginaDoPedido(corpo: Record<string, string>, req: Request, host: strin
   }
 }
 
-/** `/s/<loja>/<caminho>` na Girumo, `/s/<caminho>` no domínio de lojista. */
+/** `/s/<loja>/<caminho>` na Girumo, `/s/<caminho>` no domínio de links, `/<caminho>` no domínio do site. */
 function pedacos(url: URL): { primeiro: string; caminho: string } | null {
-  const [vazio, s, ...resto] = url.pathname.replace(/\/+$/, "").split("/");
-  if (vazio !== "" || s !== "s") return null;
-  if (!isFirstPartyHost(hostnameFromHostHeader(url.host))) return { primeiro: SITE_DOMINIO, caminho: `/${resto.join("/")}` };
+  const inteiro = url.pathname.replace(/\/+$/, "") || "/";
+  const [vazio, s, ...resto] = inteiro.split("/");
+  const naGirumo = isFirstPartyHost(hostnameFromHostHeader(url.host));
+  if (vazio !== "" || s !== "s") return naGirumo ? null : { primeiro: RAIZ_DOMINIO, caminho: inteiro };
+  if (!naGirumo) return { primeiro: SITE_DOMINIO, caminho: `/${resto.join("/")}` };
   const [loja, ...caminho] = resto;
   return loja ? { primeiro: loja, caminho: `/${caminho.join("/")}` } : null;
+}
+
+async function lojaDaPagina(req: Request, { primeiro, caminho }: { primeiro: string; caminho: string }, deps: DepsDaRota): Promise<Loja | null> {
+  if (primeiro !== RAIZ_DOMINIO) return acharLoja(req, primeiro, caminho, deps);
+  const host = hostnameFromHostHeader(req.headers.get("host"));
+  const dominio = await deps.dominio(host);
+  return dominio?.purpose === "site" ? lerLoja(dominio.tenantId, "principal", host, deps) : null;
 }
 
 export async function receberCadastro(req: Request, deps: DepsDaRota = DEPS): Promise<Response> {
@@ -142,7 +152,7 @@ export async function receberCadastro(req: Request, deps: DepsDaRota = DEPS): Pr
     const muitos = () => volta.falha("limite", "Muitas tentativas. Aguarde um pouco.", 429);
     // Antes de qualquer leitura: endereço inventado não vira consulta sem teto.
     if (await deps.limitar(`cadastro-ip-geral:${ip}`, 30, MINUTO)) return muitos();
-    const loja = await acharLoja(req, partes.primeiro, partes.caminho, deps);
+    const loja = await lojaDaPagina(req, partes, deps);
     if (!loja || (Object.hasOwn(loja.mapa.paginas, partes.caminho) && loja.mapa.paginas[partes.caminho] === "pausada")) return semPaginaAchada();
     tenantId = loja.tenantId;
 

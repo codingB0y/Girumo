@@ -12,6 +12,8 @@ import {
   listarVersoes,
   paginaDaLoja,
   paginaNoAr,
+  paginasParaABusca,
+  gravarRedirecionamentos,
   publicarPagina,
   redirecionamentoDe,
   salvarPagina,
@@ -187,4 +189,25 @@ test("redirecionar: para ele mesmo nem consulta; teto, círculo e formato viram 
     };
     assert.deepEqual(await gravarRedirecionamento(LOJA, "/b", "/c"), { ok: false, motivo });
   }
+});
+
+test("para a busca: só no ar, da loja, e sai a que a loja tirou", async () => {
+  tabelas = { [`GET ${PAGINAS}`]: [
+    { path: "/", published_at: "2026-12-24T12:00:00Z", seo: {} },
+    { path: "/fora", published_at: "2026-12-24T12:00:00Z", seo: { indexar: false } },
+    { path: "/vip", published_at: null, seo: { indexar: true } },
+  ] };
+  assert.deepEqual(await paginasParaABusca(LOJA), [{ caminho: "/", publicadaEm: "2026-12-24T12:00:00Z" }, { caminho: "/vip", publicadaEm: null }]);
+  assert.equal(filtro(chamadas[0], "tenant_id"), "eq.loja-a");
+  assert.equal(filtro(chamadas[0], "status"), "eq.no_ar");
+});
+
+test("a lista de endereços antigos entra num comando só, com a loja em cada linha", async () => {
+  tabelas = { "POST /rest/v1/site_redirects": [] };
+  assert.deepEqual(await gravarRedirecionamentos(LOJA, []), { ok: true });
+  assert.equal(chamadas.length, 0);
+  await gravarRedirecionamentos(LOJA, [{ de: "/a.html", para: "/vip" }, { de: "/b", para: "/" }]);
+  assert.equal(chamadas.length, 1);
+  assert.equal(filtro(chamadas[0], "on_conflict"), "tenant_id,from_path");
+  assert.deepEqual(chamadas[0].corpo, [{ tenant_id: LOJA, from_path: "/a.html", to_path: "/vip" }, { tenant_id: LOJA, from_path: "/b", to_path: "/" }]);
 });
