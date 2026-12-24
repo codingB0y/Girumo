@@ -619,3 +619,123 @@ begin
       or exists (select 1 from public.journey_visits w where w.person_id = p.id))), 'merge: sobrou coisa em quem saiu');
 end $$;
 
+-- 6) journey_forget e journey_clean.
+do $$
+declare
+  ta constant uuid := '10a70000-0000-4000-8000-00000000000a';
+  tb constant uuid := '10a70000-0000-4000-8000-00000000000b';
+  t0 constant timestamptz := now() - interval '1 hour';
+  velho constant timestamptz := now() - interval '500 days';
+  v_foto text;
+  v_msg text;
+  v_n integer;
+  v_r jsonb;
+  v public.journey_visits;
+  v_g public.journey_visitors;
+  a uuid; b uuid; c uuid;
+begin
+  -- Esquecer pela pessoa que já tinha sido juntada: vai a corrente inteira.
+  perform public.journey_ingest(ta, pg_temp.corpo('fffff', 'f1', t0, jsonb_build_object('city', 'São Paulo', 'region', 'SP',
+    'entry', jsonb_build_object('utm_campaign', 'c9', 'fbclid', 'x', 'gclid', 'x', 'gbraid', 'x', 'wbraid', 'x', 'ttclid', 'x', 'fbc', 'x', 'fbp', 'x'),
+    'events', jsonb_build_array(pg_temp.ev('ev-f1', 'pagina', t0)))));
+  a := pg_temp.ident(ta, 'cadastro', jsonb_build_array(pg_temp.tel('71'), pg_temp.mail('c7')), t0, 'fffff', 'f1');
+  b := pg_temp.ident(ta, 'bling', jsonb_build_array(pg_temp.tel('72')), t0);
+  perform public.journey_merge(ta, b, a);
+  c := pg_temp.ident(ta, 'cadastro', jsonb_build_array(pg_temp.tel('73')), t0);
+  v_foto := pg_temp.foto(ta);
+  perform pg_temp.espera(not public.journey_forget(tb, a) and pg_temp.foto(ta) = v_foto, 'forget: a loja B esqueceu pessoa da A');
+  perform pg_temp.espera(public.journey_forget(ta, a), 'forget: devolve verdadeiro');
+  perform pg_temp.espera(not exists (select 1 from public.journey_people where id in (a, b))
+    and not exists (select 1 from public.journey_keys where person_id in (a, b))
+    and pg_temp.dono(ta, pg_temp.tel('71')) is null and pg_temp.dono(ta, pg_temp.tel('72')) is null, 'forget: sobrou pessoa ou chave');
+  select * into v from public.journey_visits where tenant_id = ta and visit_key = pg_temp.k('f1');
+  select * into v_g from public.journey_visitors where id = v.visitor_id;
+  perform pg_temp.espera(v.person_id is null and v.person_via is null and v.person_at is null
+    and num_nonnulls(v.fbclid, v.gclid, v.gbraid, v.wbraid, v.ttclid, v.fbc, v.fbp, v.city, v.region) = 0, 'forget: sobrou clique, cidade ou ligação na visita');
+  perform pg_temp.espera(v.utm_campaign = 'c9' and v.did = array['pagina'], 'forget: a visita tinha de continuar contando');
+  perform pg_temp.espera(v_g.visitor_key <> pg_temp.k('fffff') and v_g.person_id is null and v_g.person_via is null and v_g.person_at is null
+    and v_g.code = upper(left(v_g.visitor_key, 5)), 'forget: a chave do navegador não mudou');
+  perform pg_temp.espera(exists (select 1 from public.journey_people where id = c), 'forget: levou outra pessoa junto');
+  v_foto := pg_temp.foto(ta);
+  perform pg_temp.espera(not public.journey_forget(ta, a) and not public.journey_forget(ta, b) and pg_temp.foto(ta) = v_foto, 'forget: a segunda vez devolve falso');
+
+  -- Faxina. O banco pode ter dado de verdade das outras lojas: conta só o que é daqui.
+  delete from public.journey_visitors where tenant_id in (ta, tb);
+  perform public.journey_ingest(ta, pg_temp.corpo('aaaaa', 'g1', velho, jsonb_build_object('events', jsonb_build_array(pg_temp.ev('ev-g1', 'pagina', velho)))));
+  perform public.journey_ingest(ta, pg_temp.corpo('bbbbb', 'g2', velho, '{"consent": "so_medir", "consent_version": 1}'));
+  perform public.journey_ingest(ta, pg_temp.corpo('ddddd', 'g3', now() - interval '100 days', jsonb_build_object('events', jsonb_build_array(
+    pg_temp.ev('ev-g3', 'produto', now() - interval '100 days'), pg_temp.ev('ev-g4', 'sacola', now() - interval '89 days')))));
+  perform pg_temp.ident(ta, 'cadastro', jsonb_build_array(pg_temp.tel('81')), velho, 'bbbbb', 'g2');
+  v_r := public.journey_clean(90, 400, 100000);
+  perform pg_temp.espera((v_r ->> 'eventos')::int >= 2 and (v_r ->> 'visitas')::int >= 2 and (v_r ->> 'visitantes')::int >= 1, 'clean: devolve o que apagou: ' || v_r::text);
+  perform pg_temp.espera(not exists (select 1 from public.journey_visitors where tenant_id = ta and visitor_key = pg_temp.k('aaaaa'))
+    and not exists (select 1 from public.journey_visits where tenant_id = ta and visit_key in (pg_temp.k('g1'), pg_temp.k('g2'))), 'clean: sobrou visita velha');
+  perform pg_temp.espera((select consent from public.journey_visitors where tenant_id = ta and visitor_key = pg_temp.k('bbbbb')) = 'so_medir'
+    and pg_temp.dono(ta, pg_temp.tel('81')) is not null, 'clean: apagou quem respondeu "só medir"');
+  select * into v from public.journey_visits where tenant_id = ta and visit_key = pg_temp.k('g3');
+  perform pg_temp.espera(v.did = array['produto', 'sacola']
+    and (select array_agg(event_key) from public.journey_events where tenant_id = ta) = array['ev-g4'], 'clean: visita nova ou evento novo sumiu, ou did mudou');
+  perform pg_temp.espera(public.journey_clean(90, 400, 100000) = '{"eventos": 0, "visitas": 0, "visitantes": 0}', 'clean: a segunda vez devolve zero');
+
+  -- O limite vale por tipo; prazo torto não apaga tudo.
+  perform public.journey_ingest(ta, pg_temp.corpo('h' || n, 'h' || n, velho)) from generate_series(1, 3) n;
+  v_r := public.journey_clean(90, 400, 2);
+  perform pg_temp.espera((v_r ->> 'visitas')::int = 2 and (select count(*) from public.journey_visits where tenant_id = ta and visit_key like 'h%') = 1, 'clean: limite');
+  for v_n in 1..3 loop
+    begin
+      perform public.journey_clean(case v_n when 1 then 0 when 2 then null else 90 end, case v_n when 3 then 0 else 400 end, 10);
+      v_msg := 'aceito';
+    exception when others then
+      v_msg := sqlerrm;
+    end;
+    perform pg_temp.espera(v_msg = 'prazo_invalido', 'clean: prazo torto → ' || v_msg);
+  end loop;
+end $$;
+
+-- 7) As funções: assinatura, search_path vazio, EXECUTE só do service_role.
+do $$
+declare
+  v_ruins text;
+begin
+  select string_agg(f.sig, ', ') into v_ruins
+    from (values
+      ('public.journey_ingest(uuid,jsonb)', true, 'TABLE(visit_id uuid, visitor_id uuid, person_id uuid)'),
+      ('public.journey_identify(uuid,text,text,jsonb,text,uuid,timestamp with time zone)', true, 'uuid'),
+      ('public.journey_merge(uuid,uuid,uuid)', true, 'uuid'),
+      ('public.journey_forget(uuid,uuid)', true, 'boolean'),
+      ('public.journey_clean(integer,integer,integer)', true, 'jsonb'),
+      ('public.tenant_settings_guard_journey_flag()', false, 'trigger')) as f(sig, definer, devolve)
+    left join pg_proc p on p.oid = to_regprocedure(f.sig)
+   where p.oid is null or p.prosecdef <> f.definer
+      or not coalesce('search_path=""' = any (p.proconfig), false)
+      or pg_get_function_result(p.oid) <> f.devolve
+      or has_function_privilege('anon', p.oid, 'EXECUTE')
+      or has_function_privilege('authenticated', p.oid, 'EXECUTE')
+      or (f.definer and not has_function_privilege('service_role', p.oid, 'EXECUTE'));
+  if v_ruins is not null then
+    raise exception 'FALHOU: funções fora do contrato: %', v_ruins;
+  end if;
+end $$;
+
+-- 8) Membro de uma loja lê só a dela.
+do $$
+declare
+  v_t text;
+  v_src text;
+begin
+  -- A policy é a mesma expressão nas sete tabelas (bloco 1); aqui, que ela recusa quem não é membro de nenhuma.
+  set local role authenticated;
+  foreach v_t in array array['journey_sites', 'journey_visitors', 'journey_visits', 'journey_events', 'journey_people', 'journey_keys', 'journey_pages'] loop
+    execute format('select count(*)::text from public.%I', v_t) into v_src;
+    if v_src <> '0' then
+      raise exception 'FALHOU: authenticated sem loja leu % linha(s) de %', v_src, v_t;
+    end if;
+  end loop;
+  reset role;
+end $$;
+
+-- Assinaturas para a baseline (dentro da transação, para aparecer também no dry-run).
+select json_object_agg(kind || '|' || nome, sig order by kind || '|' || nome collate "C") as r
+  from public.schema_signature()
+ where nome like 'journey\_%' or nome in ('site_captures', 'tenant_settings', 'tenant_settings_guard_journey_flag()');
+rollback;

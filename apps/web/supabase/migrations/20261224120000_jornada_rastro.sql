@@ -868,3 +868,129 @@ comment on function public.journey_identify(uuid, text, text, jsonb, text, uuid,
   'Jornada: acha ou cria a pessoa das chaves, junta por prova forte e liga o navegador e a visita a ela. Só service_role.';
 revoke all on function public.journey_identify(uuid, text, text, jsonb, text, uuid, timestamptz) from public, anon, authenticated;
 grant execute on function public.journey_identify(uuid, text, text, jsonb, text, uuid, timestamptz) to service_role;
+
+-- 14) Esquecer uma pessoa: ela, quem já foi juntada nela, as chaves de todas. As visitas ficam para a conta, sem dona,
+--     sem clique de anúncio e sem cidade; o navegador ganha outra chave, então o que está guardado nele não leva a nada.
+create or replace function public.journey_forget(p_tenant uuid, p_pessoa uuid)
+returns boolean
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_raiz  uuid;
+  v_prox  uuid;
+  v_todas uuid[];
+begin
+  loop
+    begin
+      v_prox := p_pessoa;
+      while v_prox is not null loop
+        v_raiz := v_prox;
+        select p.merged_into into v_prox from public.journey_people p where p.tenant_id = p_tenant and p.id = v_raiz;
+        if not found then return false; end if;
+      end loop;
+      if v_raiz is null then return false; end if;
+
+      v_todas := array(
+        with recursive t as (
+          select v_raiz as id
+          union
+          select p.id from public.journey_people p join t on p.merged_into = t.id where p.tenant_id = p_tenant)
+        select t.id from t order by 1);
+      perform 1 from public.journey_people p
+        where p.tenant_id = p_tenant and p.id = any (v_todas) order by p.id for no key update;
+      -- Alguém entrou na corrente, ou a raiz deixou de ser raiz, enquanto a trava era esperada: solta e recomeça.
+      if not exists (select 1 from public.journey_people p
+                      where p.tenant_id = p_tenant and p.id = v_raiz and p.merged_into is null)
+         or exists (select 1 from public.journey_people p
+                     where p.tenant_id = p_tenant and p.merged_into = any (v_todas) and p.id <> all (v_todas)) then
+        raise exception 'mudou' using errcode = 'JV002';
+      end if;
+      exit;
+    exception when sqlstate 'JV002' then
+      null;
+    end;
+  end loop;
+
+  perform 1 from public.journey_visitors g
+    where g.tenant_id = p_tenant and g.person_id = any (v_todas) order by g.id for update;
+  -- Hexadecimal cabe no alfabeto da chave (0-9, a-f).
+  update public.journey_visitors g
+     set visitor_key = left(replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''), 26),
+         person_id = null, person_via = null, person_at = null
+   where g.tenant_id = p_tenant and g.person_id = any (v_todas);
+  perform 1 from public.journey_visits v
+    where v.tenant_id = p_tenant and v.person_id = any (v_todas) order by v.id for update;
+  update public.journey_visits v
+     set person_id = null, person_via = null, person_at = null,
+         fbclid = null, gclid = null, gbraid = null, wbraid = null, ttclid = null, fbc = null, fbp = null,
+         city = null, region = null
+   where v.tenant_id = p_tenant and v.person_id = any (v_todas);
+  delete from public.journey_keys k where k.tenant_id = p_tenant and k.person_id = any (v_todas);
+  delete from public.journey_people p where p.tenant_id = p_tenant and p.id = any (v_todas);
+  return true;
+end;
+$$;
+comment on function public.journey_forget(uuid, uuid) is
+  'Jornada: apaga a pessoa e as chaves dela e solta as visitas. Falso quando ela não existe nesta loja. Só service_role.';
+revoke all on function public.journey_forget(uuid, uuid) from public, anon, authenticated;
+grant execute on function public.journey_forget(uuid, uuid) to service_role;
+
+-- 15) Faxina, chamada pelo cron: até p_limite linhas de cada tipo por vez, em todas as lojas. Quem respondeu "só medir"
+--     nunca sai: a resposta dura mais que a visita. Linha em uso é pulada e fica para a próxima.
+create or replace function public.journey_clean(p_dias_evento int, p_dias_visita int, p_limite int)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_loja       uuid;
+  v_n          integer;
+  v_eventos    integer := 0;
+  v_visitas    integer := 0;
+  v_visitantes integer := 0;
+  v_ate_evento timestamptz;
+  v_ate_visita timestamptz;
+begin
+  if coalesce(p_dias_evento, 0) < 1 or coalesce(p_dias_visita, 0) < 1 or coalesce(p_limite, 0) < 1 then
+    raise exception 'prazo_invalido';
+  end if;
+  v_ate_evento := now() - make_interval(days => p_dias_evento);
+  v_ate_visita := now() - make_interval(days => p_dias_visita);
+
+  -- Loja por loja para usar os índices, que começam por tenant_id.
+  for v_loja in select o.id from public.organizations o order by o.id loop
+    delete from public.journey_events e where e.id in (
+      select j.id from public.journey_events j
+       where j.tenant_id = v_loja and j.at < v_ate_evento
+       order by j.at limit p_limite - v_eventos for update skip locked);
+    get diagnostics v_n = row_count;
+    v_eventos := v_eventos + v_n;
+
+    delete from public.journey_visits v where v.id in (
+      select w.id from public.journey_visits w
+       where w.tenant_id = v_loja and w.started_at < v_ate_visita and w.last_at < v_ate_visita
+       order by w.started_at limit p_limite - v_visitas for update skip locked);
+    get diagnostics v_n = row_count;
+    v_visitas := v_visitas + v_n;
+
+    delete from public.journey_visitors g where g.id in (
+      select h.id from public.journey_visitors h
+       where h.tenant_id = v_loja and h.last_seen_at < v_ate_visita and h.consent <> 'so_medir'
+         and not exists (select 1 from public.journey_visits v where v.tenant_id = v_loja and v.visitor_id = h.id)
+       order by h.id limit p_limite - v_visitantes for update skip locked);
+    get diagnostics v_n = row_count;
+    v_visitantes := v_visitantes + v_n;
+  end loop;
+
+  return jsonb_build_object('eventos', v_eventos, 'visitas', v_visitas, 'visitantes', v_visitantes);
+end;
+$$;
+comment on function public.journey_clean(int, int, int) is
+  'Jornada: apaga evento e visita vencidos e o visitante que ficou sem visita, menos o de quem respondeu "só medir". Só service_role (cron).';
+revoke all on function public.journey_clean(int, int, int) from public, anon, authenticated;
+grant execute on function public.journey_clean(int, int, int) to service_role;
