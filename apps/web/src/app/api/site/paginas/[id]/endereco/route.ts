@@ -4,7 +4,7 @@ import { z } from "zod";
 import { falhou, resposta } from "@/lib/bio/painel-api";
 import { getPublicSiteUrl } from "@/lib/brand";
 import { conflito, naoAchou, pedidoDeEscrita, recusa, REV_MAX, type RespostaDoEndereco } from "@/lib/modelos/painel-api";
-import { dominioDeLinks, invalidar, registrarNoFunil } from "@/lib/modelos/publicacao";
+import { dominiosAtivos, invalidar, registrarNoFunil } from "@/lib/modelos/publicacao";
 import { conferirCaminho, enderecoPublico } from "@/lib/modelos/publicar";
 import { ajustesDoSite } from "@/lib/stores/site-ajustes";
 import {
@@ -122,8 +122,8 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
 
     let url: string | null = null;
     if (publicada) {
-      const [ajustes, dominio] = await Promise.all([ajustesDoSite(tenantId), dominioDeLinks(tenantId)]);
-      if (ajustes) url = enderecoPublico({ site: getPublicSiteUrl(), loja: ajustes.endereco, dominioDeLinks: dominio, caminho });
+      const [ajustes, dominios] = await Promise.all([ajustesDoSite(tenantId), dominiosAtivos(tenantId)]);
+      if (ajustes) url = enderecoPublico({ site: getPublicSiteUrl(), loja: ajustes.endereco, dominios, caminho });
     }
     return resposta({ rev, caminho, url } satisfies RespostaDoEndereco, 200);
   } catch (e) {

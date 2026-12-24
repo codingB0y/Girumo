@@ -17,6 +17,14 @@ const base = { verification_token: "tok", status: "active", last_error: null, ch
 const DE_LINKS: Linha = { ...base, id: "id-links", tenant_id: "loja-a", hostname: "links.loja-exemplo.com.br", alias_hostname: null, purpose: "links" };
 const DO_SITE: Linha = { ...base, id: "id-site", tenant_id: "loja-a", hostname: "loja-exemplo.com.br", alias_hostname: "www.loja-exemplo.com.br", purpose: "site" };
 
+const PAGINAS_DA_A = [
+  { path: "/", model: "grupo-vip", status: "no_ar" }, { path: "/vip", model: "grupo-vip", status: "no_ar" },
+  { path: "/perguntas", model: "quiz", status: "no_ar" }, { path: "/rascunho", model: "grupo-vip", status: "rascunho" },
+  { path: "/parada", model: "grupo-vip", status: "pausada" }, { path: "/nova", model: "modelo-que-nao-existe", status: "no_ar" },
+];
+let noFunil: { metodo: string; filtros: Record<string, string>; corpo: unknown }[] = [];
+let funilFora = false;
+
 let linhas: Linha[] = [];
 let semColunaNova = false;
 let siteLigado = true;
@@ -48,6 +56,11 @@ const supabase = createServer((req, res) => {
       return responder(200, [{ tenant_id: pedida, role: papel }]);
     }
     if (url.pathname === "/rest/v1/tenant_settings") return responder(200, [{ site_enabled: siteLigado }]);
+    if (url.pathname === "/rest/v1/site_pages") return responder(200, url.searchParams.get("tenant_id") === "eq.loja-a" ? PAGINAS_DA_A : []);
+    if (url.pathname === "/rest/v1/journey_pages") {
+      noFunil.push({ metodo: req.method ?? "", filtros: Object.fromEntries(url.searchParams), corpo: JSON.parse(bruto) as unknown });
+      return funilFora ? responder(500, { message: "fora" }) : responder(200, []);
+    }
     if (url.pathname !== "/rest/v1/custom_domains") return responder(500, { message: `inesperado: ${url.pathname}` });
 
     // Banco ainda sem a migração: citar a coluna nova, em filtro ou no corpo, é erro.
@@ -133,6 +146,7 @@ beforeEach(() => {
     ["links.loja-exemplo.com.br", null], ["loja-exemplo.com.br", null], ["www.loja-exemplo.com.br", "loja-exemplo.com.br"],
   ]);
   [siteLigado, papel, dnsTrocado, semColunaNova, pedidosVercel] = [true, "owner", false, false, []];
+  [noFunil, funilFora] = [[], false];
 });
 
 function pedir(metodo: string, caminho: string, corpo?: unknown, loja = "loja-a"): Request {
@@ -335,4 +349,27 @@ test("teto de verificações por loja: 429 sem ir à Vercel, e a outra loja não
   } finally {
     consulta.mock.restore();
   }
+});
+
+test("ao ativar o domínio do site, as páginas no ar entram no funil com o host novo; funil corrigido pela loja não é tocado", async (t) => {
+  const pendente = { ...DO_SITE, status: "pending", verified_at: null };
+  const ativar = async () => {
+    linhas = [{ ...DE_LINKS }, { ...pendente }];
+    dnsTrocado = true;
+    t.mock.method(dns, "resolveTxt", async () => [["girumo-verify=tok"]]);
+    return (await (await VERIFICAR(pedir("POST", "/verificar?uso=site"))).json()).dominio.status;
+  };
+  assert.equal(await ativar(), "active");
+  const gravadas = noFunil.filter((c) => c.metodo === "POST").flatMap((c) => c.corpo as Record<string, string>[]);
+  assert.deepEqual(gravadas.map((l) => [l.tenant_id, l.host, l.path, l.funnel, l.source]), [
+    ["loja-a", "loja-exemplo.com.br", "/", "vip", "modelo"],
+    ["loja-a", "loja-exemplo.com.br", "/vip", "vip", "modelo"],
+    ["loja-a", "loja-exemplo.com.br", "/perguntas", "quiz", "modelo"],
+  ]);
+  for (const c of noFunil.filter((x) => x.metodo === "PATCH")) assert.equal(c.filtros.source, "in.(auto,modelo)");
+
+  // Funil fora não desfaz a ativação.
+  t.mock.method(console, "error", () => {});
+  funilFora = true;
+  assert.equal(await ativar(), "active");
 });

@@ -16,12 +16,12 @@ const GIRUMO = "https://www.girumo.com.br";
 type Pagina = { modelo: string; conteudo: Record<string, unknown>; escondidas: string[] };
 const pagina = (chat: string, modelo = "atendimento"): Pagina => ({ modelo, conteudo: { chat }, escondidas: [] });
 
-function deps(o: { paginas?: Record<string, Pagina[]>; desligadas?: string[]; links?: Record<string, string> } = {}): DepsDaPagina {
+function deps(o: { paginas?: Record<string, Pagina[]>; desligadas?: string[]; links?: Record<string, string>; site?: Record<string, string> } = {}): DepsDaPagina {
   const paginas = o.paginas ?? { a: [pagina(CHAT_A)], b: [pagina(CHAT_B)] };
   return {
     ligado: async (t) => !o.desligadas?.includes(t),
     paginasNoAr: async (t, trecho) => (paginas[t] ?? []).filter((p) => JSON.stringify(p.conteudo).includes(trecho)),
-    linksDaLoja: async (t) => o.links?.[t] ?? null,
+    dominiosDaLoja: async (t) => [o.links?.[t], o.site?.[t]].filter((h): h is string => !!h),
     modelo: modeloPronto,
   };
 }
@@ -61,6 +61,13 @@ test("o site que a conversa informa: a origem do pedido ou o domínio de links d
   assert.equal(await siteDaPagina(chat("a", CHAT_A), "https://inventado.com.br", GIRUMO, d), false);
   assert.equal(await siteDaPagina(chat("a", CHAT_A), "http://links.loja-exemplo.com.br", GIRUMO, d), false);
   assert.equal(await siteDaPagina(chat("a", CHAT_A), GIRUMO, GIRUMO, deps({ paginas: { a: [] } })), false);
+});
+
+test("o domínio do site da loja vale como o de links, e o de outra loja não", async () => {
+  const d = deps({ links: { a: "links.loja-exemplo.com.br" }, site: { a: "loja-exemplo.com.br", b: "outra.com.br" } });
+  assert.deepEqual(await origensDasPaginas(chat("a", CHAT_A), d), ["'self'", "https://links.loja-exemplo.com.br", "https://loja-exemplo.com.br"]);
+  assert.equal(await siteDaPagina(chat("a", CHAT_A), "https://loja-exemplo.com.br", GIRUMO, d), true);
+  assert.equal(await siteDaPagina(chat("a", CHAT_A), "https://outra.com.br", GIRUMO, d), false);
 });
 
 test("endereço que não é o da loja nem chega a ler páginas", async () => {

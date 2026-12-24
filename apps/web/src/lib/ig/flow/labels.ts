@@ -1,5 +1,5 @@
 import { fieldLabel } from "./names";
-import { MAX_WAIT_MINUTES, buttonIndex, choiceIndex, outsOf, type FlowButton, type FlowNode, type FlowOut } from "./types";
+import { MAX_WAIT_MINUTES, botaoDoLembrete, buttonIndex, choiceIndex, outsOf, type FlowButton, type FlowNode, type FlowOut } from "./types";
 
 export function horas(minutos: number): string {
   if (minutos < 60) return `${minutos} min`;
@@ -86,6 +86,8 @@ export function rotuloDaSaida(out: FlowOut, node: FlowNode): string {
   switch (out) {
     case "other":
       return "Outra resposta";
+    case "reminder":
+      return `${botaoDoLembrete(node)?.trim() || "Botão"} (no lembrete)`;
     case "next":
       return "Segue";
     case "replied":

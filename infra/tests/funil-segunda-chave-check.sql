@@ -3,7 +3,8 @@
 --   supabase link --project-ref <ref> --yes      # dev wfjuwogxaupyadwhvoxy / prod nidoatbxaylrkcgbszns
 --   supabase db query --linked -o json -f ..\..\infra\tests\funil-segunda-chave-check.sql
 --
--- Existe porque o gate de drift não vê corpo de função nem índice. Tudo o que escreve fica entre begin e
+-- Existe porque o gate de drift não vê corpo de função, índice nem os `set` da função (o bloco 1 confere também os de
+-- 20261225060000_funil_sem_laco_aninhado.sql). Tudo o que escreve fica entre begin e
 -- rollback: duas lojas falsas (TA, TB, ids 5e9c0000-…), cadastros, entradas, pedidos e contatos do Bling.
 -- Cada bloco levanta 'FALHOU: …' e o script para ali. Leitura sempre num comando separado da escrita
 -- (função stable lê o snapshot do começo do comando). Datas fixas de janeiro de 2026; nada usa now().
@@ -20,8 +21,8 @@ insert into public.organizations (id, tenant_id, name, slug) values
   ('5e9c0000-0000-4000-8000-00000000000b', '5e9c0000-0000-4000-8000-00000000000b',
    'Loja Exemplo TB', 'check-segunda-chave-5e9c-tb');
 
--- 1) Contrato: índice parcial, as duas funções com a regra nova, security definer, search_path vazio,
---    stable, devolvendo jsonb, e EXECUTE só do service_role.
+-- 1) Contrato: índice parcial, as duas funções com a regra nova, security definer, search_path vazio, laço
+--    aninhado e JIT desligados, stable, devolvendo jsonb, e EXECUTE só do service_role.
 do $$
 declare
   v_funcao regprocedure;
@@ -46,9 +47,9 @@ begin
       select 1 from pg_proc p
        where p.oid = v_funcao and p.prosecdef and p.provolatile = 's'
          and p.prorettype = 'jsonb'::regtype
-         and p.proconfig @> array['search_path=""']
+         and p.proconfig @> array['search_path=""', 'enable_nestloop=off', 'jit=off']
     ) then
-      raise exception 'FALHOU: % fora do contrato (security definer, stable, jsonb, search_path vazio)', v_funcao;
+      raise exception 'FALHOU: % fora do contrato (security definer, stable, jsonb, search_path vazio, enable_nestloop e jit off)', v_funcao;
     end if;
     if position('pedido_candidato' in pg_get_functiondef(v_funcao)) = 0
        or position('bc.tenant_id = p_tenant' in pg_get_functiondef(v_funcao)) = 0

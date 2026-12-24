@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { INPUT, PRIMARIO, Registros, SECUNDARIO, erroDa } from "@/components/painel/configuracoes/dominio-partes";
+import { EnderecosAntigos } from "@/components/painel/configuracoes/enderecos-antigos";
 import { useRole } from "@/components/painel/role-provider";
 import { useToast } from "@/components/toast";
 import type { DnsRecord } from "@/lib/custom-domains/hostname";
@@ -32,11 +33,11 @@ function NaoMexa() {
 }
 
 /** Antes de qualquer registro que faça o endereço passar a abrir no Girumo. */
-function SoQuandoAvisar() {
+function OQueMuda() {
   return (
     <p role="alert" className="mt-1 text-13 text-danger-700">
-      Só faça este passo quando a Girumo avisar que as páginas estão prontas. Assim que você trocar, o site de hoje deixa de
-      abrir neste endereço.
+      Assim que você trocar, o site de hoje deixa de abrir neste endereço e entram as páginas do Girumo. Antes, publique a
+      página inicial, com o endereço <span className="font-data">/</span>.
     </p>
   );
 }
@@ -210,7 +211,7 @@ export function DominioDoSite() {
               {faltam.length > 0 && dominio.problema === "vercel-verificacao" && (
                 <>
                   <p className="mt-5 text-15 font-semibold text-volt-950">Falta uma confirmação extra</p>
-                  <SoQuandoAvisar />
+                  <OQueMuda />
                   <p className="mt-2 text-13 text-slate-600">Crie também este registro novo e verifique de novo.</p>
                   <Registros registros={faltam} />
                 </>
@@ -218,7 +219,7 @@ export function DominioDoSite() {
               {faltam.length > 0 && dominio.problema === "dns" && (
                 <>
                   <p className="mt-5 text-15 font-semibold text-volt-950">2. Aponte o endereço para o Girumo</p>
-                  <SoQuandoAvisar />
+                  <OQueMuda />
                   <p className="mt-2 text-13 text-slate-600">
                     {faltam.length > 1 ? "Troque só estes dois registros" : "Falta só este registro"}. Se já existir um do mesmo
                     nome, dos tipos <span className="font-data">A</span>, <span className="font-data">AAAA</span> ou{" "}
@@ -236,6 +237,8 @@ export function DominioDoSite() {
               )}
             </>
           )}
+
+          {podeEditar && <EnderecosAntigos />}
 
           {podeEditar && (
             <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-line-200 pt-5">

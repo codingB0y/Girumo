@@ -17,15 +17,16 @@ import { conteudoSeguro } from "./campos";
 import { garantirEnderecoDaLoja } from "./endereco-da-loja";
 import { lerMarca } from "./marca";
 import { conflito, naoAchou, recusa, semModelo, type RespostaDaPublicacao } from "./painel-api";
-import { enderecoPublico, faltaParaPublicar, mesmaFoto, paginasDoFunil } from "./publicar";
+import { enderecoPublico, faltaParaPublicar, mesmaFoto, paginasDoFunil, type DominiosAtivos } from "./publicar";
 import { conteudoNaVersao, modeloPronto } from "./registro";
 
 /** Pôr uma página no ar. Publicar e voltar versão passam por aqui. */
 
-/** Hostname do domínio de links ativo; pendente não conta. */
-export async function dominioDeLinks(tenantId: string): Promise<string | null> {
-  const dominio = await getCustomDomain(tenantId, "links");
-  return dominio?.status === "active" ? dominio.hostname : null;
+/** Os domínios próprios ativos da loja; pendente não conta. */
+export async function dominiosAtivos(tenantId: string): Promise<DominiosAtivos> {
+  const [links, site] = await Promise.all([getCustomDomain(tenantId, "links"), getCustomDomain(tenantId, "site")]);
+  const ativo = (d: typeof links) => (d?.status === "active" ? d.hostname : null);
+  return { links: ativo(links), site: ativo(site) };
 }
 
 /** O cache alcança em 5 min: falha aqui não desfaz o que já está gravado. */
@@ -41,10 +42,10 @@ export function invalidar(tenantId: string, caminhos: readonly string[]): void {
 export async function registrarNoFunil(tenantId: string, pagina: { modelo: string; caminho: string }): Promise<void> {
   try {
     const funil = modeloPronto(pagina.modelo)?.modelo.funil;
-    const [ajustes, dominio] = await Promise.all([ajustesDoSite(tenantId), dominioDeLinks(tenantId)]);
+    const [ajustes, dominios] = await Promise.all([ajustesDoSite(tenantId), dominiosAtivos(tenantId)]);
     if (!funil || !ajustes) return;
     const enderecos = paginasDoFunil({
-      site: getPublicSiteUrl(), loja: ajustes.endereco, dominioDeLinks: dominio, caminho: pagina.caminho,
+      site: getPublicSiteUrl(), loja: ajustes.endereco, dominios, caminho: pagina.caminho,
     });
     await registrarPaginasDoModelo(tenantId, enderecos, funil);
   } catch (e) {
@@ -101,7 +102,7 @@ export async function publicarAPagina(o: {
   if (faltas.length) return recusa("Ainda falta preencher.", 422, { motivo: "pendencias", faltas, rev: pagina.rev });
 
   const loja = await garantirEnderecoDaLoja(tenantId);
-  const dominio = await dominioDeLinks(tenantId);
+  const dominios = await dominiosAtivos(tenantId);
   let rev = pagina.rev;
   if (novas.length) {
     const salvo = await salvarPagina(tenantId, id, rev, { confirmadas });
@@ -133,6 +134,6 @@ export async function publicarAPagina(o: {
   }
 
   await registrarNoFunil(tenantId, pagina);
-  const url = enderecoPublico({ site: getPublicSiteUrl(), loja, dominioDeLinks: dominio, caminho: pagina.caminho });
+  const url = enderecoPublico({ site: getPublicSiteUrl(), loja, dominios, caminho: pagina.caminho });
   return resposta({ rev, versao, url, situacao: "no_ar" } satisfies RespostaDaPublicacao, 200);
 }
