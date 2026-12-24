@@ -731,8 +731,6 @@ apps/web/supabase/migrations/20261225030000_jornada_gasto.sql
 # 25/12: Jornada G2: tenant_settings.meta_ads_enabled (com gatilho de guarda) e meta_ads_connections (RLS sem policy). Muda a baseline; RLS, ACL e gatilho: infra/tests/jornada-gasto-meta-check.sql.
 apps/web/supabase/migrations/20261225110000_gasto_da_meta.sql
 
-# [C3]
-
 # [W1]
 
 # [X4]
@@ -752,6 +750,12 @@ apps/web/supabase/migrations/20261225040000_jornada_vendas_acertos.sql
 # [C2a]
 # 25/12: Jornada C2a: conversion_outbox (a fila de conversões; RLS sem policy), journey_sites.conversions (nulo = desligado), as quatro funções conversion_* e o corpo novo de journey_merge, journey_forget e journey_clean (muda a baseline; RLS, ACL, CHECK, índices e corpo das funções: infra/tests/jornada-conversoes-check.sql).
 apps/web/supabase/migrations/20261225080000_jornada_conversoes.sql
+
+# Depois do C2a: reescreve journey_merge e journey_forget, e vale a última.
+# [C3]
+# 25/12: Jornada C3: audiences, audience_syncs, audience_members, audience_removals e audience_blocks (RLS sem policy), as funções audience_* e o corpo novo de journey_merge e journey_forget (muda a baseline; RLS, ACL, CHECK, índices e corpo das funções: infra/tests/jornada-publicos-check.sql).
+apps/web/supabase/migrations/20261225090000_jornada_publicos.sql
+
 # 25/12: Jornada G3: organic_properties (um endereço por loja), organic_host_owners (quem já ligou cada endereço), journey_search_check, _claim e _save (muda a baseline; RLS, ACL e corpo das funções: infra/tests/jornada-busca-check.sql). Depois do V2d e do C2a, e não debaixo do [G1a]: a faxina junta vem logo abaixo.
 apps/web/supabase/migrations/20261225100000_busca_de_graca.sql
 # 25/12: Jornada G3 + C2a: só o corpo de journey_clean, com as conversões e a busca de graça na mesma faxina; a baseline não muda (prova: infra/tests/jornada-busca-check.sql, bloco 6).

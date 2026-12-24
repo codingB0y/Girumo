@@ -112,3 +112,12 @@ test("corpo do aviso: nada a mais e ao menos um campo", () => {
     assert.equal(corpoDosAjustes.safeParse({ aviso }).success, false, JSON.stringify(aviso));
   }
 });
+
+test("termos do Google: quem e quando, uma vez; mudar o resto do aviso não os perde; desfazer apaga", () => {
+  const aceito = mudado(DESLIGADO, { termosDoGoogle: true });
+  assert.deepEqual([aceito.termos_google_em, aceito.termos_google_por], [QUEM.agora, QUEM.id]);
+  const deAntes = { ...aceito, termos_google_em: "2026-01-01T00:00:00.000Z", termos_google_por: "outro" };
+  assert.deepEqual(mudado(deAntes, { termosDoGoogle: true }), deAntes);
+  assert.deepEqual(mudado(deAntes, { vendaSemVisita: false }), { ...deAntes, sem_visita: false });
+  assert.deepEqual(mudado(deAntes, { termosDoGoogle: false }), DESLIGADO);
+});

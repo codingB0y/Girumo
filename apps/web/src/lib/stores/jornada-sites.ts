@@ -37,6 +37,9 @@ export type AvisoDaLoja = {
   sem_visita: boolean;
   declarado_em: string | null;
   declarado_por: string | null;
+  /** Quem aceitou, pela loja, os termos do Google para listas de clientes. Ausente = ninguém. */
+  termos_google_em?: string | null;
+  termos_google_por?: string | null;
 };
 export type SiteDaJornada = {
   tenantId: string;
