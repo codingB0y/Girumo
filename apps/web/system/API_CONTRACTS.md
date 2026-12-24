@@ -718,18 +718,3 @@ Panel only (`lojaDoChatNoPainel(req, "ler")`: owner, admin, operator; seller get
 
 - `POST /api/admin/tenants/[id]/site` `{ enabled }` → `200 { enabled }` (admin da Girumo; log `admin.site.liberacao`).
   Grava `tenant_settings.site_enabled`, que nasce `false`. `400` corpo inválido, `401` sem admin, `404` loja que não existe.
-
-## Jornada — Google Ads daily spend (G1a) — 2026-12-24
-
-### GET /api/cron/anuncios
-
-Vercel Cron, 4x/day (`17 3,9,15,21 * * *` UTC), `Authorization: Bearer <CRON_SECRET>`. Reads the daily spend of the Google
-Ads account chosen by each store with `journey_enabled` and writes it with `journey_spend_save`. Google calls are read-only.
-
-- 200 `{ ok: true, lojas, feitas: { google_ads: <rows saved> }, limpos: null, erros: 0 }` — counts only, never a store id.
-- 200 `{ ok: true, pulado: "indisponivel" }` — `INTEGRATIONS_ENCRYPTION_KEY` or the Google OAuth credentials are missing; the database is not read.
-- 401 `{ error: "Unauthorized" }` — missing or wrong secret.
-- 500 same body with `ok: false` and `erros > 0` — some store failed; the others ran. 500 `{ error: "falhou" }` — the store list could not be read.
-
-What each store sees: `ad_accounts.status` (`ativa`, `reautorizar`, `erro`), `last_error` (fixed text, never Google's message)
-and `last_sync_at`; the task notice goes to `journey_sources.last_error` (`source = google_ads`). An error never deletes spend.
