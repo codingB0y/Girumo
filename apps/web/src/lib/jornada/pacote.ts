@@ -71,7 +71,7 @@ const VALOR_MAX = 9_999_999_999.99;
 const INTEIRO_MAX = 2_147_483_647;
 
 /** Controle (C0, DEL, C1) ou metade de um par UTF-16, que o Postgres não guarda. */
-const PROIBIDO_RE = /[\u0000-\u001f\u007f-\u009f]|[\ud800-\udbff](?![\udc00-\udfff])|(?:^|[^\ud800-\udbff])[\udc00-\udfff]/;
+export const PROIBIDO_RE = /[\u0000-\u001f\u007f-\u009f]|[\ud800-\udbff](?![\udc00-\udfff])|(?:^|[^\ud800-\udbff])[\udc00-\udfff]/;
 
 const texto = (max: number) => z.string().max(max).refine((t) => !PROIBIDO_RE.test(t));
 const chave = z.string().regex(/^[0-9a-hjkmnp-tv-z]{26}$/);
