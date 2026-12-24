@@ -252,6 +252,8 @@ no teto de tamanho não perde o código; falha da Jornada não muda a resposta d
 - Cancelar a primeira compra faz da segunda `first_purchase`.
 - Propriedade: para qualquer conjunto de vendas, a soma dos créditos por tipo é igual ao total.
 - `journey_merge` e `journey_forget` com venda: a venda muda de dono, ou fica sem dono com `forgotten_at` e o crédito.
+- `journey_clean` apaga a página automática sem visita há mais de `p_dias_evento` e não toca nas outras (a regra está no
+  índice, "Banco do rastro").
 
 ---
 

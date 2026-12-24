@@ -38,14 +38,16 @@ achados já estão aqui dentro.
 
 ## Entregas e pontos de parada
 
-Cada entrega termina com a prova na loja-piloto e um "segue" do Igor antes da próxima. São 53 PRs.
+Cada entrega termina com a prova na loja-piloto. São 53 PRs. **Construir não espera** entre uma entrega e outra (OK do Igor
+em 24/12/2026, para seguir até o fim): tudo nasce desligado por loja. O que espera o OK dele é **ligar na loja** o que manda
+dado para conta de anúncio ou usa o número do atendimento, além de conta nova, gasto e migração que apaga dado.
 
 1. **De onde vem cada venda** (16 PRs). Etiqueta, pessoa, venda, cone, clientes e rastreamento. Prova: vendido da
    Jornada = vendido de hoje, no centavo, em 90 dias; origem conhecida medida antes e depois.
 2. **Modelos e loja** (20 PRs). Motor, editor, produtos da Yampi, sacola e os modelos, um por PR. Prova: comparação
    ponto a ponto com a página original. Corre em paralelo com a entrega 1.
 3. **Verba no lugar certo** (11 PRs). Gasto, palavra, aviso de cookies, conversões e públicos.
-4. **Atendimento ligado e extras** (6 PRs). WhatsApp oficial ligado à visita e as ideias que o Igor escolher. W1 e W2
+4. **Atendimento ligado e extras** (6 PRs). WhatsApp oficial ligado à visita e as quatro ideias (X1 a X4). W1 e W2
    sobem para logo depois da entrega 1 se a prova P1 passar: é o elo que mais aumenta a origem conhecida.
 
 ## Ordem e dependências
@@ -121,28 +123,21 @@ pessoal, dinheiro, dono de rota viva) ou **padrão** (tela com mockup, cópia fi
 | X3 | `feat/jornada-quem-e` | V3, T3 | | sim | padrão | "Quem é essa pessoa?" e nota do contato |
 | X4 | `feat/modelos-teste-ab` | M5b, T1 | sim | sim | padrão | Teste A/B |
 
-**Vez de cada um** (no máximo dois executores ao mesmo tempo e **uma migração aberta por vez**; `*` = tem migração):
+**Como a fila anda** (desde 24/12/2026; antes era uma tabela de vezes com dois executores):
 
-```
- 1  J1* ∥ J2         9  T2 ∥ V3        17  M14b ∥ M16
- 2  J3 ∥ M1*        10  T3 ∥ M5b       18  M15 ∥ M17
- 3  J4 ∥ M2         11  T4 ∥ M7*           — parada 2 —
- 4  J6 ∥ M3         12  T5 ∥ M6        19  G1a* ∥ C1
- 5  V1* ∥ J5            — conferência 1 —  20  C2a* ∥ G1b
- 6  V2a ∥ M4        13  M9a ∥ M8       21  C2b ∥ G2
- 7  T1* ∥ V2b       14  M9b ∥ M13      22  C3* ∥ G3
- 8  V2c ∥ M5a       15  M10 ∥ M12      23  G4 ∥ C4
-                    16  M11 ∥ M14a*    24  C5 ∥ X1
-                                           — parada 3 —
-                                       25  W1* ∥ X2
-                                       26  W2 ∥ X3
-                                       27  X4*
-```
-
-O J5 vem depois do M3 de propósito: os dois mexem em `short-link-click.ts`.
-
-Conferência 1: o Igor olha o cone com os dados da piloto; não segura a fila. Parada 2: daqui em diante mexe com verba.
-Parada 3: daqui em diante mexe com o número do atendimento.
+- **Começar é uma coisa, entrar é outra.** O PR pode começar quando a dependência já tem código na branch dela (ler com
+  `git show origin/<branch>:<arquivo>`; nunca fazer branch nem merge a partir dela). Só **abre** com todas as dependências
+  na `main`, depois de `git merge origin/main` e do gate refeito com as funções de verdade.
+- **Prioridade** pelo caminho mais longo de dependências: J3, M1, J4, V1, M2, V2a, T1, M3, V2b, M4, V2c, T2, T4, M5a, M7,
+  M5b, C1, M9a, C2a, M14a, G1a, W1, M9b, V3, M14b, C3, C2b, M6, M10, G2, T3, G3, G1b, T5, J5, W2, M17, M16, X4, J6, M11, M15,
+  C4, M12, M13, G4, C5, X2, X3, M8, X1.
+- **PR só depois das duas revisões:** uma rodada de CI por PR. Enquanto o `e2e` de todos usar o mesmo banco de dev, **uma
+  rodada por vez**: em 85 rodadas medidas, sozinha falhou 7%; com outra junto, 30%.
+- **Uma migração aberta por vez**, na ordem em que ficam prontas. PR com migração, em 24/12: J1, V1, T1, M1, M7, M14a, G1a,
+  C2a, C3, W1 e X4.
+- **Mesmo arquivo:** J5 e M3 mexem em `short-link-click.ts`, J4 e M2 em `next.config.ts`, J3 e M1 em `tenant-settings.ts`.
+  Quem entra depois puxa a `main` e adapta.
+- **Conferência 1**, depois das telas do funil: o Igor olha o cone com os dados da piloto. Não segura a fila.
 
 **Por que uma migração por vez.** O `drift` já tolera o objeto que veio da migração de outro PR aberto
 (`infra/scripts/migracoes-outros-prs.ts`), então PR sem migração não fica vermelho por causa dos outros. Dois PRs **com**
@@ -362,8 +357,17 @@ No J1 estas funções só conhecem as tabelas do J1. **O V1 reescreve `journey_m
 para alcançar as vendas, e o C3 reescreve as duas primeiras para os públicos: quem cria tabela com `person_id` cuida
 delas no mesmo PR.
 
+**O V1 também limpa página velha.** O teto de 500 páginas por loja nunca se libera sozinho, então `journey_clean` apaga a
+linha de `journey_pages` com `source = 'auto'`, `ignored = false`, `form` em `nenhum` ou `achado` e `last_seen_at` mais velho
+que `p_dias_evento`. Nunca apaga página `manual`, `modelo`, ignorada ou com formulário `ligado` ou `desligado` pela loja.
+
+**O que o J1 ensinou a quem vem depois:** as funções não olham `journey_enabled` (quem confere é a rota ou o cron);
+`journey_identify` não cria visitante (chamar `journey_ingest` antes) e devolve nulo quando nenhuma chave serve; e-mail que só
+veio por `cadastro`, `formulario` ou `chat` não é prova; `journey_clean` roda uma por vez e devolve zeros se outra estiver no
+ar.
+
 **Regras do `journey_identify`** (é o que a revisão confere primeiro):
-1. **Travas.** Trava consultiva por loja e chave, sempre na mesma ordem; depois, as pessoas envolvidas com `for update`,
+1. **Travas.** Trava consultiva por loja e chave, sempre na mesma ordem; depois, as pessoas envolvidas com `for no key update` (`for update` trava com o `journey_ingest`),
    em ordem de id, seguindo `merged_into` até o fim. Sem impasse e sem ciclo.
 2. Chave que está em `own_keys` da loja é ignorada.
 3. **Chave forte** é o telefone e o id de um provedor (`whatsapp`, `instagram`, `yampi`, `bling`). Ninguém com ela: cria a
@@ -735,7 +739,8 @@ export type LinhaDoCorte = {
 1. Tarefas com teste que falha antes do código; push depois de cada uma.
 2. Revisão do diff por um revisor novo com a ficha, o contrato e o "Review Focus"; nos marcados `Seg`, revisão de
    segurança (RLS, privilégio, `security definer`, isolamento, dado pessoal, injeção).
-3. PR em draft, CI, cinco checks verdes, sair do draft, squash. Migração que apaga dado: perguntar antes.
+3. PR só depois das revisões, fora do draft e com o merge automático ligado: cinco checks verdes, squash. Migração que
+   apaga dado: perguntar antes.
 4. Card no quadro no mesmo passo:
    `select public.move_card('jornada', '<status>', '<motivo>', 'PR #N');` (na entrega 2, `modelos-da-loja`).
    `no_ar_verificado` só com prova da hora.
@@ -744,9 +749,9 @@ export type LinhaDoCorte = {
 
 ## Decisões em aberto para o Igor
 
-1. **Ordem:** a recomendação é tocar as entregas 1 e 2 juntas e parar para olhar. Trocar a ordem não muda contrato.
+1. ~~**Ordem**~~: decidida em 24/12/2026, seguir até o fim ("Como a fila anda").
 2. **WhatsApp oficial no número do atendimento:** depende da prova P1 e do "sim" da loja.
-3. **Ideias da entrega 4:** X1 (resumo de segunda) e X2 (avisos de prejuízo) recomendadas primeiro.
+3. **Ideias da entrega 4:** entram as quatro; X1 (resumo de segunda) e X2 (avisos de prejuízo) primeiro.
 4. **Venda de quem nunca abriu o site** (só existe no Bling): hoje a Girumo já avisa a Meta. A recomendação é manter até
    o jurídico da loja dizer outra coisa, com um interruptor dela. Quem respondeu "só medir" não sai em caso nenhum.
 5. **Preço:** decidir depois de 30 dias na piloto (spec, "O que depende do Igor").

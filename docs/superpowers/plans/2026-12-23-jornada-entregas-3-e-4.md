@@ -1,7 +1,9 @@
 # Jornada — entregas 3 e 4: verba no lugar certo, atendimento ligado e extras (17 PRs)
 
 > Índice: `2026-12-23-jornada-00-indice.md` (regras gerais, revisão, fechamento). Aqui estão os contratos destas duas
-> entregas e uma ficha por PR. Card do quadro: `jornada`. Começam depois da entrega 1 no ar e do "segue" do Igor.
+> entregas e uma ficha por PR. Card do quadro: `jornada`. Cada PR começa quando a
+> dependência dele deixa. Tudo nasce desligado; **ligar** numa loja o envio de conversão, de público ou o número do
+> atendimento é só com o OK do Igor.
 
 **Aceite da entrega 3** (na loja-piloto):
 1. Gasto de 7 dias na Girumo igual ao do Google Ads e ao do Gerenciador da Meta, por campanha, com até 1% de diferença.
