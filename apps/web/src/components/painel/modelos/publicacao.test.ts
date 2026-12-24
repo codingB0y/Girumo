@@ -1,0 +1,178 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+
+import type { RespostaDoEditor } from "@/lib/modelos/painel-api";
+import type { Falta } from "@/lib/modelos/publicar";
+import { modeloDeTeste } from "@/lib/modelos/teste/modelo-de-teste";
+
+import { AcoesDePublicacao } from "./acoes-de-publicacao";
+import { ListaDePendencias, ListaDeVersoes, PaginaPublicada } from "./folhas-de-publicacao";
+import { CartaoDaPagina } from "./pagina-inteira";
+import {
+  aplicarNaPagina, instrucaoDaFalta, lerRespostaDaAcao, linhasDasVersoes, podePublicarDaFolha, prefixoDoEndereco,
+  statusDaPagina, temMudancas,
+} from "./publicacao-regras";
+
+const noop = () => {};
+const foto = { conteudo: { titulo: "Olá" }, escondidas: ["b", "a"], versaoDoModelo: 1 };
+
+test("situação da página em uma frase", () => {
+  assert.equal(statusDaPagina({ versao: null, situacao: "rascunho" }, true), "Rascunho");
+  assert.equal(statusDaPagina({ versao: 1, situacao: "no_ar" }, false), "No ar");
+  assert.equal(statusDaPagina({ versao: 1, situacao: "no_ar" }, true), "No ar, com mudanças não publicadas");
+  assert.equal(statusDaPagina({ versao: 2, situacao: "pausada" }, true), "Pausada");
+});
+
+test("mudanças não publicadas comparam o conteúdo, não a ordem", () => {
+  assert.equal(temMudancas(null, foto.conteudo, [], 1), false);
+  assert.equal(temMudancas(foto, { titulo: "Olá" }, ["a", "b"], 1), false);
+  assert.equal(temMudancas(foto, { titulo: "Outro" }, ["a", "b"], 1), true);
+  assert.equal(temMudancas(foto, { titulo: "Olá" }, ["a"], 1), true);
+});
+
+const FALTAS: Falta[] = [
+  { parte: "chamada", campo: "titulo", nome: "Título", motivo: "promessa", confirmar: "titulo", frases: ["Frete grátis", "Troca em 30 dias"] },
+  { parte: "chamada", campo: "texto", nome: "Texto", motivo: "promessa", confirmar: "texto", frases: ["Envio no mesmo dia"] },
+];
+const COM_FOTO: Falta[] = [...FALTAS, { parte: "chamada", campo: "foto", nome: "Foto", motivo: "exemplo" }];
+
+test("o botão da folha só libera quando só restam promessas, todas marcadas", () => {
+  assert.equal(podePublicarDaFolha(FALTAS, new Set()), false);
+  assert.equal(podePublicarDaFolha(FALTAS, new Set(["titulo"])), false);
+  assert.equal(podePublicarDaFolha(FALTAS, new Set(["titulo", "texto"])), true);
+  assert.equal(podePublicarDaFolha(COM_FOTO, new Set(["titulo", "texto"])), false);
+});
+
+test("instrução de cada pendência; sem destino usa o aviso do servidor", () => {
+  assert.equal(instrucaoDaFalta(COM_FOTO[2]), "Troque a foto de exemplo por uma foto sua.");
+  assert.equal(instrucaoDaFalta({ ...COM_FOTO[2], motivo: "sem_destino", aviso: "Escolha outro." }), "Escolha outro.");
+});
+
+function pendencias(faltas: Falta[], marcadas: string[] = [], erro: string | null = null): string {
+  return renderToStaticMarkup(createElement(ListaDePendencias, {
+    faltas, nomeDaParte: () => "Chamada", marcadas: new Set(marcadas), aoMarcar: noop, aoIr: noop, aoPublicar: noop,
+    publicando: false, pronto: true, erro,
+  }));
+}
+
+test("lista do que falta mostra todas as frases e um botão por item", () => {
+  const h = pendencias(COM_FOTO);
+  for (const frase of ["Frete grátis", "Troca em 30 dias", "Envio no mesmo dia"]) assert.match(h, new RegExp(frase));
+  assert.equal(h.match(/type="checkbox"/g)?.length, 2);
+  assert.equal(h.match(/É verdade na minha loja/g)?.length, 2);
+  assert.match(h, /aria-label="Ir para Foto em Chamada"/);
+  assert.match(h, /Troque a foto de exemplo/);
+  assert.match(h, /<button[^>]*disabled=""[^>]*>Publicar</);
+  assert.doesNotMatch(pendencias(FALTAS, ["titulo", "texto"]), /<button[^>]*disabled=""[^>]*>Publicar</);
+  assert.match(pendencias(FALTAS, [], "Sem conexão."), /role="alert"[^>]*>Sem conexão\./);
+});
+
+test("versões: a atual é marcada e só volta a ela se houver mudança", () => {
+  const versoes = [{ versao: 2, publicadaEm: "2026-12-24T15:00:00.000Z" }, { versao: 1, publicadaEm: "2026-12-20T15:00:00.000Z" }];
+  const linhas = linhasDasVersoes(versoes, 2, false);
+  assert.match(linhas[0].rotulo, /^Versão 2 · 24\/12\/2026/);
+  assert.deepEqual(linhas.map((l) => [l.atual, l.podeVoltar]), [[true, false], [false, true]]);
+  assert.equal(linhasDasVersoes(versoes, 2, true)[0].podeVoltar, true);
+
+  const lista = (escolhida: number | null, pausada = false) => renderToStaticMarkup(createElement(ListaDeVersoes, {
+    linhas, pausada, escolhida, aoEscolher: noop, aoConfirmar: noop, ocupado: false, erro: null,
+  }));
+  assert.match(lista(null), /Versão atual/);
+  assert.equal(lista(null).match(/>Voltar para esta</g)?.length, 1);
+  assert.match(lista(1), /mudanças que não foram publicadas se perdem[\s\S]*entra no ar como uma versão nova/);
+  assert.doesNotMatch(lista(1), /volta ao ar/);
+  assert.match(lista(1, true), /está pausada e volta ao ar/);
+});
+
+test("endereço: prefixo com e sem domínio próprio", () => {
+  const base = { site: "https://www.girumo.com.br", endereco: "loja-exemplo", dominio: null, caminho: "/grupo-vip" };
+  assert.equal(prefixoDoEndereco(base), "www.girumo.com.br/s/loja-exemplo");
+  assert.equal(prefixoDoEndereco({ ...base, endereco: null }), "www.girumo.com.br/s/sua-loja");
+  assert.equal(prefixoDoEndereco({ ...base, dominio: "links.loja.com" }), "links.loja.com/s");
+  // A inicial não tem endereço no domínio de links.
+  assert.equal(prefixoDoEndereco({ ...base, dominio: "links.loja.com", caminho: "/" }), "www.girumo.com.br/s/loja-exemplo");
+});
+
+test("resposta de uma ação", () => {
+  assert.deepEqual(lerRespostaDaAcao(200, { rev: 3 }), { tipo: "ok", corpo: { rev: 3 } });
+  assert.deepEqual(lerRespostaDaAcao(409, { motivo: "rev" }), { tipo: "conflito" });
+  assert.equal(lerRespostaDaAcao(409, { error: "Publique a página antes." }).tipo, "recusa");
+  assert.equal(lerRespostaDaAcao(422, { motivo: "pendencias", faltas: [], rev: 4 }).tipo, "recusa");
+  assert.equal(lerRespostaDaAcao(500, null).tipo, "sem_resposta");
+  assert.equal(lerRespostaDaAcao(null, null).tipo, "sem_resposta");
+  assert.equal(lerRespostaDaAcao(200, null).tipo, "sem_resposta");
+});
+
+const RESPOSTA = {
+  pagina: {
+    id: "22222222-2222-4222-8222-222222222222", modelo: "grupo-vip", nome: "Página de Natal", caminho: "/grupo-vip",
+    situacao: "rascunho", versao: null, rev: 1, versaoDoModelo: 1, rascunho: modeloDeTeste.exemplo, escondidas: [],
+    confirmadas: [], busca: {},
+  },
+  marca: { nome: "Loja Exemplo", logo: null, cores: { principal: "", destaque: "", fundo: "", texto: "" }, cnpj: null, endereco: null, whatsapp: null, instagram: null, politicas: [] },
+  endereco: "loja-exemplo", campanhas: [], chats: [], paginas: [{ caminho: "/grupo-vip", nome: "Página de Natal" }],
+  publicada: null, dominio: null,
+} as unknown as RespostaDoEditor;
+
+test("a ação aplica o rev e os campos da página, sem recarregar", () => {
+  const r = aplicarNaPagina(RESPOSTA, 5, { pagina: { situacao: "no_ar", versao: 1, caminho: "/novo" }, publicada: foto });
+  assert.equal(r.pagina.rev, 5);
+  assert.equal(r.pagina.versao, 1);
+  assert.equal(r.publicada, foto);
+  assert.deepEqual(r.paginas, [{ caminho: "/novo", nome: "Página de Natal" }]);
+  assert.equal(RESPOSTA.pagina.rev, 1);
+});
+
+function acoes(over: Record<string, unknown> = {}): string {
+  return renderToStaticMarkup(createElement(AcoesDePublicacao, {
+    versao: null, situacao: "rascunho" as const, podePublicar: true, podeAgir: true, publicando: false,
+    aoPublicar: noop, aoVerVersoes: noop, aoPausar: noop, aoVoltarAoAr: noop, ...over,
+  }));
+}
+
+test("botões do cabeçalho em cada situação", () => {
+  assert.match(acoes(), />Publicar</);
+  assert.doesNotMatch(acoes(), /Versões|Pausar|Voltar ao ar/);
+  assert.match(acoes({ podePublicar: false }), /<button[^>]*disabled=""[^>]*>Publicar</);
+  const noAr = acoes({ versao: 1, situacao: "no_ar" });
+  assert.match(noAr, />Publicar mudanças</);
+  assert.match(noAr, />Versões</);
+  assert.match(noAr, />Pausar</);
+  const pausada = acoes({ versao: 1, situacao: "pausada" });
+  assert.match(pausada, />Voltar ao ar</);
+  assert.doesNotMatch(pausada, />Pausar</);
+});
+
+function cartao(resposta = RESPOSTA): string {
+  return renderToStaticMarkup(createElement(CartaoDaPagina, {
+    modelo: modeloDeTeste, resposta, conteudo: modeloDeTeste.exemplo, podeAgir: true,
+    aoMudarEndereco: async () => ({ ok: true, mensagem: "" }), aoSalvarBusca: async () => ({ ok: true, mensagem: "" }),
+    aoMudarSujo: noop,
+  }));
+}
+
+test("cartão da página: endereço, busca com o padrão como sugestão e funil", () => {
+  const h = cartao();
+  assert.match(h, />Página inteira</);
+  assert.match(h, /www\.girumo\.com\.br\/s\/loja-exemplo\//);
+  assert.match(h, /value="grupo-vip"/);
+  assert.match(h, />Mudar endereço</);
+  assert.doesNotMatch(h, /passa a levar/);
+  assert.match(h, /Como aparece na busca e no WhatsApp/);
+  assert.match(h, /maxLength="120"[^>]*placeholder="[^"]+"|placeholder="[^"]+"[^>]*maxLength="120"/i);
+  assert.match(h, /0 de 120/);
+  assert.match(h, /0 de 300/);
+  assert.match(h, /Conta no funil /);
+  const publicada = { ...RESPOSTA, pagina: { ...RESPOSTA.pagina, versao: 1 } };
+  assert.match(cartao(publicada), /endereço antigo passa a levar para o novo/);
+});
+
+test("página publicada: endereço, abrir e copiar", () => {
+  const h = renderToStaticMarkup(createElement(PaginaPublicada, { url: "https://exemplo.com/s/a", aviso: "Endereço copiado", aoCopiar: noop }));
+  assert.match(h, /https:\/\/exemplo\.com\/s\/a/);
+  assert.match(h, /<a[^>]*href="https:\/\/exemplo\.com\/s\/a"[^>]*target="_blank"[^>]*rel="noopener"/);
+  assert.match(h, />Copiar</);
+  assert.match(h, /role="status"[^>]*>Endereço copiado/);
+});

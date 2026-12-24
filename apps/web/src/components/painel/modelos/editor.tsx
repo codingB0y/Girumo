@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, type KeyboardEvent } from "react";
+import React, { useState, type KeyboardEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 
@@ -10,11 +10,16 @@ import { useGuardaDeSaida } from "@/components/painel/link-da-bio/guarda-de-said
 import { errosPorParte, idDoCampo, parteDoCampo } from "@/lib/modelos/editor";
 import { cn } from "@/lib/utils";
 
+import { AcoesDePublicacao } from "./acoes-de-publicacao";
 import { CamposDaParte } from "./campos";
 import { focarDepois, SECUNDARIO, type Formulario } from "./formulario";
+import { FolhasDePublicacao } from "./folhas-de-publicacao";
+import { CartaoDaPagina } from "./pagina-inteira";
 import { PartesDaPagina } from "./partes-da-pagina";
 import { Previa, type Largura, type Selecao } from "./previa";
+import { statusDaPagina, temMudancas } from "./publicacao-regras";
 import { useEditorPagina, type EditorPagina } from "./use-editor-pagina";
+import { usePublicacao } from "./use-publicacao";
 
 export type Aba = "campos" | "previa";
 
@@ -25,7 +30,8 @@ const ABAS: readonly [Aba, string][] = [["campos", "Campos"], ["previa", "Prévi
 export function EditorDaPagina({ id }: { id: string }) {
   const editor = useEditorPagina(id);
   const { pedirConfirmacao, folhaDeConfirmacao } = useConfirmacao();
-  const folhaDeSaida = useGuardaDeSaida(editor.sujo, "O que você mudou nesta página e ainda não foi salvo vai se perder.", editor.descartar);
+  const [cartaoSujo, setCartaoSujo] = useState(false);
+  const folhaDeSaida = useGuardaDeSaida(editor.sujo || cartaoSujo, "O que você mudou nesta página e ainda não foi salvo vai se perder.", editor.descartar);
   const [selecao, setSelecao] = useState<Selecao>({ parte: "", daLista: 0 });
   const [aba, setAba] = useState<Aba>("campos");
   const [largura, setLargura] = useState<Largura>("celular");
@@ -36,6 +42,12 @@ export function EditorDaPagina({ id }: { id: string }) {
     setAba("campos");
     focarDepois(campo ? idDoCampo(campo) : ID_DA_PARTE);
   }
+
+  const publicacao = usePublicacao(editor, pedirConfirmacao, (parte, campo) => escolherParte(parte, true, campo));
+  const { resposta, modelo, rascunho } = editor;
+  const pagina = resposta?.pagina;
+  const mudou = !!resposta && !!rascunho &&
+    temMudancas(resposta.publicada, rascunho.conteudo, rascunho.escondidas, resposta.pagina.versaoDoModelo);
 
   async function excluir() {
     const ok = await pedirConfirmacao({
@@ -60,6 +72,35 @@ export function EditorDaPagina({ id }: { id: string }) {
   return (
     <>
       <TelaDoEditor
+        publicacao={resposta && modelo && rascunho && pagina ? {
+          situacao: statusDaPagina(pagina, mudou),
+          aviso: publicacao.aviso,
+          botoes: (
+            <AcoesDePublicacao
+              versao={pagina.versao}
+              situacao={pagina.situacao}
+              podePublicar={publicacao.podePublicar}
+              podeAgir={publicacao.podeAgir}
+              publicando={publicacao.publicando}
+              aoPublicar={() => void publicacao.publicar()}
+              aoVerVersoes={() => void publicacao.abrirVersoes()}
+              aoPausar={() => void publicacao.pausar()}
+              aoVoltarAoAr={() => void publicacao.voltarAoAr()}
+            />
+          ),
+          cartao: (
+            <CartaoDaPagina
+              key={pagina.id}
+              modelo={modelo}
+              resposta={resposta}
+              conteudo={rascunho.conteudo}
+              podeAgir={publicacao.podeAgir}
+              aoMudarEndereco={publicacao.mudarEndereco}
+              aoSalvarBusca={publicacao.salvarBusca}
+              aoMudarSujo={setCartaoSujo}
+            />
+          ),
+        } : undefined}
         editor={{ ...editor, excluir: () => void excluir(), carregarASalva: () => void carregarASalva() }}
         selecao={selecao}
         aba={aba}
@@ -67,6 +108,14 @@ export function EditorDaPagina({ id }: { id: string }) {
         aoEscolherParte={escolherParte}
         aoEscolherAba={setAba}
         aoTrocarLargura={() => setLargura((l) => (l === "celular" ? "computador" : "celular"))}
+      />
+      <FolhasDePublicacao
+        publicacao={publicacao}
+        modelo={modelo}
+        mudou={mudou}
+        pausada={pagina?.situacao === "pausada"}
+        pronto={editor.carga === "ok"}
+        ocupado={editor.emAcao}
       />
       {folhaDeConfirmacao}
       {folhaDeSaida}
@@ -143,10 +192,12 @@ type PropsDaTela = {
   aoEscolherParte: (parte: string, daLista: boolean, campo?: string) => void;
   aoEscolherAba: (aba: Aba) => void;
   aoTrocarLargura: () => void;
+  /** O que a publicação põe na tela. */
+  publicacao?: { situacao: string; aviso: string | null; botoes: ReactNode; cartao: ReactNode };
 };
 
 /** A tela (mockup "Editor"). Só desenha: o estado vem de `useEditorPagina`. */
-export function TelaDoEditor({ editor, selecao, aba, largura, aoEscolherParte, aoEscolherAba, aoTrocarLargura }: PropsDaTela) {
+export function TelaDoEditor({ editor, selecao, aba, largura, aoEscolherParte, aoEscolherAba, aoTrocarLargura, publicacao }: PropsDaTela) {
   const { resposta, modelo, rascunho, situacao } = editor;
   const moldura = "mx-auto w-full max-w-[1440px] px-4 pb-24 pt-4 lg:px-8";
   if (editor.carga !== "ok" || !resposta || !modelo || !rascunho) {
@@ -186,6 +237,11 @@ export function TelaDoEditor({ editor, selecao, aba, largura, aoEscolherParte, a
       <header className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <Voltar />
         <h1 className="min-w-0 break-words font-brand text-[22px] font-bold leading-tight text-volt-950">{resposta.pagina.nome}</h1>
+        {publicacao && (
+          <p role="status" className="rounded-full border border-line-200 bg-paper-0 px-3 py-1 text-13 font-semibold text-volt-950">
+            {publicacao.situacao}
+          </p>
+        )}
         <p aria-live="polite" className={cn("text-13", problema ? "font-semibold text-danger-700" : "text-slate-600")}>
           <Situacao editor={editor} aoEscolherParte={aoEscolherParte} />
         </p>
@@ -197,10 +253,15 @@ export function TelaDoEditor({ editor, selecao, aba, largura, aoEscolherParte, a
             {largura === "celular" ? "Ver no computador" : "Ver no celular"}
           </button>
           {resposta.pagina.versao === null && (
-            <button type="button" className={SECUNDARIO} onClick={editor.excluir}>Excluir rascunho</button>
+            <button type="button" className={SECUNDARIO} disabled={editor.emAcao} onClick={editor.excluir}>Excluir rascunho</button>
           )}
+          {publicacao?.botoes}
         </div>
       </header>
+
+      {publicacao?.aviso && (
+        <p role="status" className="pn-aviso mt-3 rounded-[var(--radius-control)]">{publicacao.aviso}</p>
+      )}
 
       {situacao === "conflito" && (
         <div role="alert" className="pn-aviso mt-3 flex flex-wrap items-center gap-3 rounded-[var(--radius-control)]">
@@ -259,12 +320,8 @@ export function TelaDoEditor({ editor, selecao, aba, largura, aoEscolherParte, a
             aoEscolherParte={(p) => aoEscolherParte(p, false)}
           />
         </div>
-        <section
-          id="modelo-painel-campos"
-          role="tabpanel"
-          aria-labelledby="modelo-aba-campos"
-          className={cn("pn-card min-w-0 rounded-xl p-4", aba !== "campos" && "max-xl:hidden")}
-        >
+        <div className={cn("grid min-w-0 gap-4", aba !== "campos" && "max-xl:hidden")}>
+        <section id="modelo-painel-campos" role="tabpanel" aria-labelledby="modelo-aba-campos" className="pn-card min-w-0 rounded-xl p-4">
           <h2 id={ID_DA_PARTE} tabIndex={-1} className="font-brand text-20 font-bold text-volt-950 focus:outline-none">{parte.nome}</h2>
           {parte.podeEsconder && (
             <button type="button" className={cn(SECUNDARIO, "mt-2")} onClick={() => editor.alternarEscondida(parte.id)}>
@@ -275,6 +332,8 @@ export function TelaDoEditor({ editor, selecao, aba, largura, aoEscolherParte, a
             <CamposDaParte campos={parte.campos} conteudo={rascunho.conteudo} form={form} />
           </div>
         </section>
+        {publicacao?.cartao}
+        </div>
       </div>
     </div>
   );

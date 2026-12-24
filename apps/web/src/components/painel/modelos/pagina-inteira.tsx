@@ -1,0 +1,202 @@
+"use client";
+
+/* eslint-disable @next/next/no-img-element */
+import React, { useEffect, useState, type FormEvent } from "react";
+
+import { CampoDeFoto } from "@/components/painel/link-da-bio/campo-de-foto";
+import { urlDaImagem } from "@/lib/bio/render/partes";
+import { getPublicSiteUrl } from "@/lib/brand";
+import type { RespostaDoEditor } from "@/lib/modelos/painel-api";
+import { buscaPadrao } from "@/lib/modelos/publicar";
+import type { Conteudo, Modelo } from "@/lib/modelos/tipos";
+
+import { ENTRADA, SECUNDARIO } from "./formulario";
+import { nomeDoFunil } from "./prontas";
+import { prefixoDoEndereco } from "./publicacao-regras";
+import type { Busca, Retorno } from "./use-publicacao";
+
+const ROTULO = "text-13 font-semibold text-volt-950";
+const TITULO = "font-brand text-15 font-bold text-volt-950";
+
+type Props = {
+  modelo: Modelo;
+  resposta: RespostaDoEditor;
+  conteudo: Conteudo;
+  podeAgir: boolean;
+  aoMudarEndereco: (caminho: string) => Promise<Retorno>;
+  aoSalvarBusca: (busca: Busca) => Promise<Retorno>;
+  /** Há texto digitado aqui que ainda não foi enviado. */
+  aoMudarSujo: (sujo: boolean) => void;
+};
+
+function buscaSalva(b: Record<string, unknown>): Busca {
+  const texto = (v: unknown) => (typeof v === "string" ? v : "");
+  return { titulo: texto(b.titulo), descricao: texto(b.descricao), imagem: texto(b.imagem) || null };
+}
+
+function Recado({ retorno }: { retorno: Retorno | null }) {
+  return (
+    <p role="status" className={`text-13 [overflow-wrap:anywhere] ${retorno && !retorno.ok ? "font-medium text-danger-700" : "text-slate-600"}`}>
+      {retorno?.mensagem}
+    </p>
+  );
+}
+
+/** O que vale para a página toda: endereço, cara do link na busca e no WhatsApp, e o funil. */
+export function CartaoDaPagina({ modelo, resposta, conteudo, podeAgir, aoMudarEndereco, aoSalvarBusca, aoMudarSujo }: Props) {
+  const { pagina, dominio, marca } = resposta;
+  const salva = buscaSalva(pagina.busca);
+  /** `null` = nada digitado: vale o que está salvo. */
+  const [endereco, setEndereco] = useState<string | null>(null);
+  const [busca, setBusca] = useState<Busca | null>(null);
+  const [doEndereco, setDoEndereco] = useState<Retorno | null>(null);
+  const [daBusca, setDaBusca] = useState<Retorno | null>(null);
+  const [enviandoFoto, setEnviandoFoto] = useState(false);
+
+  const digitado = endereco ?? pagina.caminho.slice(1);
+  const enderecoMudou = digitado !== pagina.caminho.slice(1);
+  const b = busca ?? salva;
+  const buscaMudou = b.titulo !== salva.titulo || b.descricao !== salva.descricao || b.imagem !== salva.imagem;
+  const sujo = enderecoMudou || buscaMudou;
+  useEffect(() => {
+    aoMudarSujo(sujo);
+    return () => aoMudarSujo(false);
+  }, [sujo, aoMudarSujo]);
+
+  const prefixo = prefixoDoEndereco({ site: getPublicSiteUrl(), endereco: resposta.endereco, dominio, caminho: pagina.caminho });
+  const padrao = buscaPadrao({ modelo, conteudo, marca });
+  const imagem = b.imagem ?? padrao.imagem;
+  const miniatura = imagem ? urlDaImagem(imagem, 640) : null;
+
+  async function mudarEndereco(caminho: string) {
+    setDoEndereco(null);
+    const r = await aoMudarEndereco(caminho);
+    if (r.ok) setEndereco(null);
+    setDoEndereco(r);
+  }
+
+  async function salvar(e: FormEvent) {
+    e.preventDefault();
+    setDaBusca(null);
+    const r = await aoSalvarBusca(b);
+    if (r.ok) setBusca(null);
+    setDaBusca(r);
+  }
+
+  const mudar = (parte: Partial<Busca>) => {
+    setBusca({ ...b, ...parte });
+    setDaBusca(null);
+  };
+
+  return (
+    <section aria-labelledby="modelo-pagina-inteira" className="pn-card grid min-w-0 gap-5 rounded-xl p-4">
+      <h2 id="modelo-pagina-inteira" className="font-brand text-20 font-bold text-volt-950">Página inteira</h2>
+
+      <form
+        className="grid gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (enderecoMudou && podeAgir) void mudarEndereco(digitado);
+        }}
+      >
+        <label htmlFor="modelo-endereco" className={ROTULO}>Endereço da página</label>
+        <p id="modelo-endereco-prefixo" className="text-13 text-slate-600 [overflow-wrap:anywhere]">{`${prefixo}/`}</p>
+        <input
+          id="modelo-endereco"
+          className={ENTRADA}
+          value={digitado}
+          maxLength={120}
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          aria-describedby="modelo-endereco-prefixo"
+          onChange={(e) => {
+            setEndereco(e.target.value);
+            setDoEndereco(null);
+          }}
+        />
+        {pagina.versao !== null && <p className="text-13 text-slate-600">O endereço antigo passa a levar para o novo.</p>}
+        <button type="submit" className={`${SECUNDARIO} justify-self-start`} disabled={!podeAgir || !enderecoMudou}>
+          Mudar endereço
+        </button>
+        <Recado retorno={doEndereco} />
+        {doEndereco?.sugestao && (
+          <button
+            type="button"
+            className={`${SECUNDARIO} justify-self-start !whitespace-normal`}
+            disabled={!podeAgir}
+            onClick={() => {
+              const sugestao = doEndereco.sugestao!.slice(1);
+              setEndereco(sugestao);
+              void mudarEndereco(sugestao);
+            }}
+          >
+            {`Usar ${doEndereco.sugestao}`}
+          </button>
+        )}
+      </form>
+
+      <form className="grid gap-3 border-t border-line-200 pt-4" onSubmit={(e) => void salvar(e)}>
+        <h3 className={TITULO}>Como aparece na busca e no WhatsApp</h3>
+        <div className="grid gap-1.5">
+          <div className="flex items-baseline justify-between gap-2">
+            <label htmlFor="modelo-busca-titulo" className={ROTULO}>Título</label>
+            <span id="modelo-busca-titulo-contador" className="text-13 text-slate-600">{`${b.titulo.length} de 120`}</span>
+          </div>
+          <input
+            id="modelo-busca-titulo"
+            className={ENTRADA}
+            value={b.titulo}
+            maxLength={120}
+            placeholder={padrao.titulo}
+            aria-describedby="modelo-busca-titulo-contador"
+            onChange={(e) => mudar({ titulo: e.target.value })}
+          />
+        </div>
+        <div className="grid gap-1.5">
+          <div className="flex items-baseline justify-between gap-2">
+            <label htmlFor="modelo-busca-descricao" className={ROTULO}>Descrição</label>
+            <span id="modelo-busca-descricao-contador" className="text-13 text-slate-600">{`${b.descricao.length} de 300`}</span>
+          </div>
+          <textarea
+            id="modelo-busca-descricao"
+            rows={3}
+            className={ENTRADA}
+            value={b.descricao}
+            maxLength={300}
+            placeholder={padrao.descricao}
+            aria-describedby="modelo-busca-descricao-contador"
+            onChange={(e) => mudar({ descricao: e.target.value })}
+          />
+        </div>
+        <CampoDeFoto
+          id="modelo-busca-imagem"
+          rotulo="Imagem"
+          nome="imagem do link"
+          tipo="lp-media"
+          formato="foto"
+          valor={b.imagem ? { id: b.imagem, foco: null } : null}
+          aoMudar={(foto) => mudar({ imagem: foto?.id ?? null })}
+          aoEnviando={setEnviandoFoto}
+        />
+        <figure className="grid gap-1">
+          <figcaption className="text-13 text-slate-600">Assim o link aparece numa conversa</figcaption>
+          <div className="overflow-hidden rounded-lg border border-line-200 bg-canvas-100">
+            {miniatura && <img src={miniatura} alt="" className="aspect-[1.91/1] w-full object-cover" />}
+            <div className="grid gap-0.5 p-3 [overflow-wrap:anywhere]">
+              <p className="text-15 font-semibold text-volt-950">{b.titulo.trim() || padrao.titulo}</p>
+              <p className="line-clamp-3 text-13 text-slate-600">{b.descricao.trim() || padrao.descricao}</p>
+              <p className="text-13 text-slate-600">{prefixo.split("/")[0]}</p>
+            </div>
+          </div>
+        </figure>
+        <button type="submit" className={`${SECUNDARIO} justify-self-start`} disabled={!podeAgir || !buscaMudou || enviandoFoto}>
+          Salvar
+        </button>
+        <Recado retorno={daBusca} />
+      </form>
+
+      <p className="border-t border-line-200 pt-4 text-15 text-volt-950">Conta no funil {nomeDoFunil(modelo.funil)}</p>
+    </section>
+  );
+}

@@ -12,11 +12,32 @@ import { modeloPronto } from "@/lib/modelos/registro";
 import { camposDoModelo } from "@/lib/modelos/campos";
 import { envioAoSair, gravacaoPerdida, resultadoDesconhecido, type EstadoAoSair } from "@/lib/modelos/salvar";
 import type { Campo, Conteudo, Modelo } from "@/lib/modelos/tipos";
+import { mesmaFoto } from "@/lib/modelos/publicar";
 import { authenticatedFetch } from "@/lib/supabase/client";
 
+import { aplicarNaPagina, lerRespostaDaAcao, type Mudancas, type RespostaLida } from "./publicacao-regras";
 import { lerRespostaDosProdutos, type ProdutoDoEditor } from "./formulario";
 
 export type CargaDoEditor = "carregando" | "ok" | "erro" | "nao_achou" | "sem_modelo";
+
+/** Uma escrita que não é o salvar: publicar, pausar, endereço, busca, voltar versão. O `rev` entra no corpo. */
+export type Acao = {
+  /** Depois de `/api/site/paginas/[id]`. */
+  rota: string;
+  metodo: "POST" | "PUT";
+  corpo: Record<string, unknown>;
+  /** O que a resposta boa muda na página. `antes` = a página como o servidor a tinha no envio. */
+  aplicar?: (corpo: { rev: number }, antes: RespostaDoEditor) => Mudancas;
+  /** Voltar versão: o rascunho muda no servidor, e sem resposta só recarregando. */
+  trocaRascunho?: boolean;
+};
+
+export type ResultadoDaAcao =
+  | Exclude<RespostaLida, { tipo: "sem_resposta" }>
+  /** `conferido`: o que a releitura mostrou. */
+  | { tipo: "sem_resposta"; conferido: "nada_mudou" | "mudou" | "nao_deu" }
+  /** Outra ação ou um salvamento no ar: nada foi enviado. */
+  | { tipo: "ocupado" };
 
 /** Tudo o que a tela lê e faz. */
 export type EditorPagina = {
@@ -45,6 +66,9 @@ export type EditorPagina = {
   tentarDeNovo: () => void;
   carregarASalva: () => void;
   excluir: () => void;
+  /** Uma ação está no ar: o salvar espera. */
+  emAcao: boolean;
+  acao: (a: Acao) => Promise<ResultadoDaAcao>;
 };
 
 export type RespostaDoSalvar = { tipo: "ok"; rev: number } | { tipo: "conflito" } | { tipo: "falhou"; mensagem: string | null };
@@ -91,10 +115,10 @@ async function enviarPatch(url: string, corpo: string, keepalive = false): Promi
 }
 
 /** A página como está no banco, ou `null` se não deu para ler. */
-async function lerGravada(url: string): Promise<RespostaDoEditor["pagina"] | null> {
+async function lerGravada(url: string): Promise<RespostaDoEditor | null> {
   try {
     const r = await authenticatedFetch(url, { cache: "no-store", signal: AbortSignal.timeout(PRAZO_DO_PEDIDO_MS) });
-    return r.ok ? ((await r.json()) as RespostaDoEditor).pagina : null;
+    return r.ok ? ((await r.json()) as RespostaDoEditor) : null;
   } catch {
     return null;
   }
@@ -125,6 +149,11 @@ export function useEditorPagina(id: string): EditorPagina {
   const descartado = useRef(false);
   const saiu = useRef(false);
   const paraSair = useRef<Pick<EstadoAoSair, "modelo" | "atual" | "salvo" | "situacao"> & { url: string } | null>(null);
+  const [emAcao, setEmAcao] = useState(false);
+  /** A página como o servidor a tem, para ler dentro dos pedidos. */
+  const noServidor = useRef<RespostaDoEditor | null>(null);
+  /** Uma ação ficou sem resposta e a releitura falhou: conferir o `rev` antes da próxima escrita. */
+  const duvida = useRef(false);
   const rascunho = historico?.atual ?? null;
 
   const carregar = useCallback(() => {
@@ -145,6 +174,8 @@ export function useEditorPagina(id: string): EditorPagina {
         rev.current = corpo.pagina.rev;
         atual.current = null;
         perdidos.current = [];
+        duvida.current = false;
+        noServidor.current = corpo;
         setResposta(corpo);
         setModelo(pronto.modelo);
         setInvalidos(aberto.invalidos);
@@ -192,6 +223,30 @@ export function useEditorPagina(id: string): EditorPagina {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rascunho]);
 
+  /** Troca o que se sabe do servidor, sem passar pela tela de carregando. */
+  const adotar = useCallback((r: RespostaDoEditor) => {
+    noServidor.current = r;
+    setResposta(r);
+  }, []);
+
+  /** Depois de ação sem resposta: relê a página e adota o `rev`, se o rascunho ainda é o mesmo. */
+  const conferir = useCallback(async (): Promise<"nada_mudou" | "mudou" | "conflito" | "nao_deu"> => {
+    const lida = await lerGravada(url);
+    const sabida = noServidor.current;
+    if (!lida || !sabida) return "nao_deu";
+    duvida.current = false;
+    if (lida.pagina.rev === rev.current) return "nada_mudou";
+    const foto = (p: RespostaDoEditor["pagina"]) => ({ conteudo: p.rascunho, escondidas: p.escondidas, versaoDoModelo: p.versaoDoModelo });
+    // O banco guarda o texto como o esquema o deixa: a segunda conferência compara os dois já lidos por ele.
+    const { rascunho: conteudo, escondidas } = sabida.pagina;
+    const mesmo = mesmaFoto(foto(lida.pagina), foto(sabida.pagina)) ||
+      (modelo !== null && gravacaoPerdida(modelo, [{ conteudo, escondidas } as Rascunho], lida.pagina.rev - 1, lida.pagina) !== null);
+    if (!mesmo) return "conflito";
+    rev.current = lida.pagina.rev;
+    adotar(lida);
+    return "mudou";
+  }, [url, adotar, modelo]);
+
   const salvar = useCallback(async () => {
     const enviado = atual.current;
     if (!enviado || !modelo || emVoo.current) return;
@@ -203,13 +258,22 @@ export function useEditorPagina(id: string): EditorPagina {
     const carregada = ultima.current;
     setSituacao((s) => proximoSalvar(s, { tipo: "enviar" }));
     setFalha(null);
+    if (duvida.current) {
+      const visto = await conferir();
+      if (visto === "conflito" || visto === "nao_deu") {
+        emVoo.current = false;
+        const evento = { tipo: visto === "conflito" ? ("conflito" as const) : ("falhou" as const) };
+        setSituacao((s) => proximoSalvar(s, evento));
+        return;
+      }
+    }
     const corpo: CorpoDoPatchSite = { rev: rev.current, rascunho: enviado.conteudo, escondidas: enviado.escondidas };
     const { status, lida: recebida } = await enviarPatch(url, JSON.stringify(corpo));
     let lida = recebida;
     /** O que o banco passou a ter: o envio de agora, ou um anterior cuja resposta se perdeu. */
     let gravado = enviado;
     if (lida.tipo === "conflito" && perdidos.current.length) {
-      const pagina = await lerGravada(url);
+      const pagina = (await lerGravada(url))?.pagina;
       const nosso = pagina && gravacaoPerdida(modelo, perdidos.current, rev.current, pagina);
       if (nosso) {
         gravado = nosso;
@@ -234,6 +298,11 @@ export function useEditorPagina(id: string): EditorPagina {
         return;
       }
       setSalvo(gravado);
+      const sabida = noServidor.current;
+      if (sabida) {
+        const { conteudo, escondidas } = gravado;
+        adotar({ ...sabida, pagina: { ...sabida.pagina, rascunho: conteudo, escondidas, versaoDoModelo: modelo.versao, rev: lida.rev } });
+      }
       setHistorico((h) => h && fecharPasso(h));
       const evento = { tipo: "salvou", emDia: agora === gravado, valido: errosDoRascunho(modelo, agora.conteudo).length === 0 } as const;
       setSituacao((s) => proximoSalvar(s, evento));
@@ -249,7 +318,68 @@ export function useEditorPagina(id: string): EditorPagina {
       const evento = { tipo: lida.tipo };
       setSituacao((s) => proximoSalvar(s, evento));
     }
-  }, [modelo, url]);
+  }, [modelo, url, adotar, conferir]);
+
+  const acao = useCallback(async (a: Acao): Promise<ResultadoDaAcao> => {
+    const antes = noServidor.current;
+    if (!antes || emVoo.current) return { tipo: "ocupado" };
+    emVoo.current = true;
+    setEmAcao(true);
+    setFalha(null);
+    const carregada = ultima.current;
+    try {
+      if (duvida.current) {
+        const visto = await conferir();
+        if (visto === "nao_deu") return { tipo: "sem_resposta", conferido: "nao_deu" };
+        if (visto === "conflito") {
+          setSituacao((s) => proximoSalvar(s, { tipo: "conflito" }));
+          return { tipo: "conflito" };
+        }
+      }
+      let status: number | null = null;
+      let json: unknown = null;
+      try {
+        const r = await authenticatedFetch(url + a.rota, {
+          method: a.metodo,
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ rev: rev.current, ...a.corpo }),
+          signal: AbortSignal.timeout(PRAZO_DO_PEDIDO_MS),
+        });
+        status = r.status;
+        json = await r.json().catch(() => null);
+      } catch {
+        // Sem resposta: tratado abaixo.
+      }
+      const lida = lerRespostaDaAcao(status, json);
+      if (carregada !== ultima.current) return { tipo: "ocupado" };
+      if (lida.tipo === "sem_resposta") {
+        if (a.trocaRascunho) return { tipo: "sem_resposta", conferido: "nao_deu" };
+        duvida.current = true;
+        const visto = await conferir();
+        if (visto !== "conflito") return { tipo: "sem_resposta", conferido: visto };
+        setSituacao((s) => proximoSalvar(s, { tipo: "conflito" }));
+        return { tipo: "conflito" };
+      }
+      if (lida.tipo === "conflito") setSituacao((s) => proximoSalvar(s, { tipo: "conflito" }));
+      // A recusa também pode vir com `rev` novo (voltar versão troca o rascunho antes de recusar).
+      const novo = lida.tipo === "ok" ? lida.corpo.rev : lida.tipo === "recusa" ? lida.corpo.rev : undefined;
+      if (novo !== undefined) {
+        rev.current = novo;
+        const base = noServidor.current ?? antes;
+        adotar(aplicarNaPagina(base, novo, lida.tipo === "ok" ? (a.aplicar?.(lida.corpo, base) ?? {}) : {}));
+      }
+      return lida;
+    } finally {
+      emVoo.current = false;
+      setEmAcao(false);
+      // A tela fechou com a ação no ar: manda o que ficou por salvar.
+      const estado = paraSair.current;
+      if (saiu.current && estado) {
+        const envio = envioAoSair({ ...estado, emVoo: false, descartado: descartado.current, rev: rev.current });
+        if (envio) void enviarPatch(estado.url, envio.corpo, envio.keepalive);
+      }
+    }
+  }, [url, adotar, conferir]);
 
   useEffect(() => {
     paraSair.current = { modelo, atual: rascunho, salvo, situacao, url };
@@ -269,10 +399,10 @@ export function useEditorPagina(id: string): EditorPagina {
 
   // 800 ms depois da última mudança.
   useEffect(() => {
-    if (situacao !== "pendente") return;
+    if (situacao !== "pendente" || emAcao) return;
     const espera = setTimeout(() => void salvar(), ESPERA_PARA_SALVAR_MS);
     return () => clearTimeout(espera);
-  }, [situacao, rascunho, salvar]);
+  }, [situacao, rascunho, salvar, emAcao]);
 
   const mudar = useCallback((muda: (r: Rascunho) => Rascunho, chave: string | null) => {
     setHistorico((h) => (h ? registrar(h, muda(h.atual), chave) : h));
@@ -337,5 +467,7 @@ export function useEditorPagina(id: string): EditorPagina {
     tentarDeNovo: () => void salvar(),
     carregarASalva: carregar,
     excluir: () => void excluir(),
+    emAcao,
+    acao,
   };
 }
