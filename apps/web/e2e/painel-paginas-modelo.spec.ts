@@ -134,7 +134,7 @@ test.describe("páginas-modelo: galeria e editor", () => {
     await expect(previa(page)).toHaveAttribute("sandbox", "allow-same-origin");
 
     await page.getByRole("navigation", { name: "Partes da página" }).getByRole("button", { name: /^Chamada/ }).click();
-    await page.getByLabel("Título", { exact: true }).fill("Coleção nova da {loja}");
+    await page.locator("#campo-titulo").fill("Coleção nova da {loja}");
 
     await expect.poll(() => htmlDaPrevia(page)).toContain("Coleção nova da Loja Exemplo");
     await expect.poll(() => patches.length).toBeGreaterThan(0);
@@ -165,7 +165,7 @@ test.describe("páginas-modelo: galeria e editor", () => {
       await page.mouse.click(p!.x, p!.y);
       await expect(page.getByRole("heading", { level: 2, name: "Chamada" })).toBeFocused({ timeout: 1_000 });
     }).toPass();
-    await expect(page.getByLabel("Título", { exact: true })).toBeVisible();
+    await expect(page.locator("#campo-titulo")).toBeVisible();
   });
 
   test("se outra pessoa salvou antes, o que foi escrito continua na tela", async ({ page }) => {

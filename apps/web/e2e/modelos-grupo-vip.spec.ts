@@ -5,7 +5,8 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import { modeloGrupoVip } from "../src/lib/modelos/grupo-vip";
 import { ehBancoDeTeste } from "./banco-de-teste";
-import { CREDENCIAIS_ADMIN, TEM_CREDENCIAIS_ADMIN } from "./sessao-helpers";
+import { comFotosDaLoja } from "./modelos-fotos";
+import { ESTADO_LOGADO, TEM_CREDENCIAIS } from "./sessao-helpers";
 
 /**
  * A página pronta "Grupo VIP" de verdade, com banco: publicar, abrir, cadastrar e publicar de novo (Jornada, M3).
@@ -13,8 +14,8 @@ import { CREDENCIAIS_ADMIN, TEM_CREDENCIAIS_ADMIN } from "./sessao-helpers";
  * Loja FIXA própria (criada no primeiro run, regravada nos outros), nunca a loja de QA: o cadastro cria linhas em
  * `site_captures`, que as telas de anúncios da loja de QA contam. Dado todo inventado.
  *
- * Ainda não existe rota de publicar (M5b): aqui publica a mesma RPC que ela vai chamar, e quem derruba o cache é a
- * liberação das páginas no admin, que usa o mesmo `invalidarSiteDaLoja`.
+ * A primeira publicação vai direto na RPC, com as fotos de exemplo que a rota recusaria: é o que prova que elas não
+ * aparecem no ar. A segunda passa pela rota de publicar, com o usuário de teste membro da loja fixa só durante o spec.
  */
 
 const URL_SUPABASE = process.env.E2E_SUPABASE_URL ?? process.env.SUPABASE_URL ?? "";
@@ -34,13 +35,15 @@ let loja = "";
 let campanha = "";
 let paginaId = "";
 const numeros: string[] = [];
+/** Usuário de teste posto como membro da loja fixa; sai no fim. */
+let membro = "";
 
 function ok<T>(r: { data: T; error: { message: string } | null }): NonNullable<T> {
   if (r.error) throw new Error(r.error.message);
   return r.data as NonNullable<T>;
 }
 
-/** Grava o rascunho e publica, como o editor vai fazer. */
+/** Grava o rascunho e publica pela RPC, sem as conferências da rota. */
 async function publicar(titulo: string): Promise<void> {
   const { rev } = ok(await banco.from("site_pages").select("rev").eq("tenant_id", loja).eq("id", paginaId).single());
   ok(
@@ -95,8 +98,9 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
-  if (!TEM_BANCO || !numeros.length) return;
-  ok(await banco.from("site_captures").delete().eq("tenant_id", loja).in("whatsapp", numeros).select("id"));
+  if (!TEM_BANCO) return;
+  if (membro) ok(await banco.from("memberships").delete().eq("tenant_id", loja).eq("user_id", membro).select("tenant_id"));
+  if (numeros.length) ok(await banco.from("site_captures").delete().eq("tenant_id", loja).in("whatsapp", numeros).select("id"));
 });
 
 test.beforeEach(() => test.skip(!TEM_BANCO, "precisa do banco de teste (E2E_SUPABASE_URL e a chave service_role)"));
@@ -138,22 +142,46 @@ test("número errado avisa e foca o campo; número certo cadastra uma vez e leva
   expect(linhas).toEqual([{ id: cid, source: "pagina" }]);
 });
 
-test("publicar de novo: a mudança aparece assim que o cache da loja cai", async ({ page, browser }) => {
-  test.skip(!TEM_CREDENCIAIS_ADMIN, "precisa do admin de teste para derrubar o cache pela rota de verdade");
+test("publicar de novo pela rota: a mudança aparece na hora", async ({ page, playwright }, info) => {
+  test.skip(!TEM_CREDENCIAIS, "precisa do usuário de teste para publicar pela rota");
   const segundo = `Segundo título ${randomInt(1_000_000)}`;
+  // Guarda a página no cache antes: é a rota que tem de derrubá-lo.
   await abrir(page);
-  await publicar(segundo);
 
-  const admin = await browser.newContext({ storageState: { cookies: [], origins: [] } });
-  const tela = await admin.newPage();
-  await tela.goto("/login?next=%2Fadmin");
-  await tela.getByTestId("login-email").fill(CREDENCIAIS_ADMIN.email);
-  await tela.getByTestId("login-senha").fill(CREDENCIAIS_ADMIN.senha);
-  await tela.getByRole("button", { name: "Entrar", exact: true }).click();
-  await tela.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 30_000 });
-  const liberacao = await tela.request.post(`/api/admin/tenants/${loja}/site`, { data: { enabled: true } });
-  expect(liberacao.status()).toBe(200);
-  await admin.close();
+  const api = await playwright.request.newContext({
+    baseURL: info.project.use.baseURL,
+    storageState: ESTADO_LOGADO,
+    // Como o painel escolhe a loja.
+    extraHTTPHeaders: { "x-tenant-id": loja },
+  });
+  const { data } = await banco.auth.admin.listUsers({ perPage: 1000 });
+  const eu = data.users.find((u) => u.email === process.env.E2E_EMAIL);
+  expect(eu, "usuário de teste").toBeTruthy();
+  const jaEra = ok(await banco.from("memberships").select("tenant_id").eq("tenant_id", loja).eq("user_id", eu!.id));
+  if (!jaEra.length) {
+    ok(
+      await banco
+        .from("memberships")
+        .insert({ tenant_id: loja, user_id: eu!.id, role: "owner", accepted_at: new Date().toISOString() })
+        .select("tenant_id"),
+    );
+  }
+  membro = eu!.id;
+
+  const { rev } = ok(await banco.from("site_pages").select("rev").eq("tenant_id", loja).eq("id", paginaId).single());
+  ok(
+    await banco
+      .from("site_pages")
+      .update({ draft: comFotosDaLoja({ ...modeloGrupoVip.exemplo, titulo: segundo, campanha }), rev: rev + 1 })
+      .eq("tenant_id", loja)
+      .eq("id", paginaId)
+      .select("id"),
+  );
+  const publicada = await api.post(`/api/site/paginas/${paginaId}/publicar`, {
+    data: { rev: rev + 1, confirmar: ["titulo_destaque", "texto", "beneficios.texto"] },
+  });
+  expect(publicada.status(), await publicada.text()).toBe(200);
+  await api.dispose();
 
   await abrir(page);
   await expect(page.getByRole("heading", { level: 1 })).toContainText(segundo);
