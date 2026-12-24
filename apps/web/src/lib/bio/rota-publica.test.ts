@@ -5,8 +5,15 @@ import { before, test } from "node:test";
 
 import type { WorkStore } from "next/dist/server/app-render/work-async-storage.external";
 
-import type { BuscaPorSlug } from "@/lib/bio/cache";
-import { documentoPadrao, type DadosRender } from "@/lib/bio/documento";
+import type { BuscaPorSlug, DadosDaPagina, PaginaAchada } from "@/lib/bio/cache";
+import type { DepsBio } from "@/lib/bio/rota-publica";
+import { documentoPadrao } from "@/lib/bio/documento";
+import { renderPaginaBio } from "@/lib/bio/render";
+import { montarGv } from "@/lib/jornada/codigo";
+import type { DepsDoServidor } from "@/lib/jornada/servidor";
+import { marcaDaLoja } from "@/lib/stores/jornada-sites";
+import type { CorpoDaIngestao } from "@/lib/stores/jornada-visitas";
+import { IDS, dadosFalsos } from "@/test/bio-dados-falsos";
 
 /**
  * `responderBio` com cache e banco trocados por funções (`DepsBio`). A visita vai
@@ -22,6 +29,7 @@ const NONCE = "bm9uY2UtZG8tdGVzdGUtMTIz"; // base64 de "nonce-do-teste-123": pas
 const GENTE = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148";
 
 let modulo: typeof import("./rota-publica");
+let servidorDaJornada: typeof import("@/lib/jornada/servidor");
 let noEscopo: (fn: () => Promise<Response>) => Promise<Response>;
 const depois: (() => Promise<unknown>)[] = [];
 
@@ -32,10 +40,13 @@ before(async () => {
   } as unknown as WorkStore;
   noEscopo = (fn) => workAsyncStorage.run(escopo, fn);
   modulo = await import("./rota-publica");
+  servidorDaJornada = await import("@/lib/jornada/servidor");
 });
 
-function dados(): DadosRender {
+function dados(): DadosDaPagina {
   return {
+    tenantId: "loja-a",
+    slug: "atelie-da-ana",
     documento: documentoPadrao({ nome: "Ateliê da Ana", campanhaId: null }),
     paginaId: PAGINA,
     campanhas: {},
@@ -45,7 +56,7 @@ function dados(): DadosRender {
   };
 }
 
-type Opcoes = { busca?: BuscaPorSlug | Error; dono?: string | null | Error; loja?: DadosRender | null | Error };
+type Opcoes = { busca?: BuscaPorSlug | Error; dono?: string | null | Error; loja?: DadosDaPagina | null | Error };
 
 function cenario(o: Opcoes = {}) {
   depois.length = 0;
@@ -53,7 +64,7 @@ function cenario(o: Opcoes = {}) {
   const contados: [string, string][] = [];
   const consultas: string[] = [];
   const busca = o.busca === undefined ? { tipo: "pagina" as const, dados: dados() } : o.busca;
-  const deps = {
+  const deps: DepsBio = {
     porSlug: async (slug: string): Promise<BuscaPorSlug> => {
       buscados.push(slug);
       if (busca instanceof Error) throw busca;
@@ -64,7 +75,7 @@ function cenario(o: Opcoes = {}) {
       if (o.dono instanceof Error) throw o.dono;
       return o.dono ?? null;
     },
-    daLoja: async (tenantId: string, origem: string): Promise<DadosRender | null> => {
+    daLoja: async (tenantId: string, origem: string): Promise<DadosDaPagina | null> => {
       consultas.push(`loja:${tenantId}:${origem}`);
       if (o.loja instanceof Error) throw o.loja;
       return o.loja ?? null;
@@ -72,6 +83,7 @@ function cenario(o: Opcoes = {}) {
     contar: async (paginaId: string, alvo: string): Promise<void> => {
       contados.push([paginaId, alvo]);
     },
+    visita: async () => null,
   };
   return { deps, buscados, contados, consultas };
 }
@@ -258,4 +270,207 @@ test("raiz do domínio com o banco fora do ar: 503, sem cache", async (t) => {
     assert.match(await res.text(), /Tente de novo/);
   }
   assert.equal(erros.mock.callCount(), casos.length);
+});
+
+// ---------------------------------------------------------------- Jornada
+
+const GIRUMO = "www.girumo.com.br";
+const DOMINIO = "links.loja-exemplo.com.br";
+const VISITANTE = "7k3f2".padEnd(26, "a");
+const VISITA = "8m4g3".padEnd(26, "b");
+const AGORA = new Date("2026-12-24T12:00:00.000Z");
+let lojas = 0;
+
+/** A página de uma loja com a Jornada de verdade por trás, sem rede. O servidor lembra de cada loja: uma nova por vez. */
+function comJornada(muda: Partial<DepsDoServidor> = {}) {
+  const loja = `loja-da-jornada-${++lojas}`;
+  const falsos = dadosFalsos();
+  const links = falsos.documento.links.map((l) => {
+    if (l.id === IDS.whatsapp && l.tipo === "whatsapp") return { ...l, numero: "5511900000000" };
+    if (l.id === IDS.catalogo && l.tipo === "link") return { ...l, url: "https://loja-exemplo.com.br/kits?cor=azul" };
+    if (l.id === IDS.canal && l.tipo === "link") return { ...l, url: "https://seguro.loja-exemplo.com.br/r/ABCDE12345" };
+    return l;
+  });
+  const pagina: DadosDaPagina = { ...falsos, documento: { ...falsos.documento, links }, tenantId: loja, slug: "loja-exemplo" };
+  const corpos: CorpoDaIngestao[] = [];
+  const passos: string[] = [];
+  const servidor: DepsDoServidor = {
+    comBanco: () => true,
+    agora: () => AGORA,
+    jornadaLigada: async () => {
+      passos.push("jornada");
+      return true;
+    },
+    lerSite: async (tenantId) => ({
+      tenantId,
+      chave: "gs_abcdefghij012345",
+      dominios: ["loja-exemplo.com.br"],
+      checkout: ["seguro.loja-exemplo.com.br"],
+      aviso: { modo: "sem_aviso", versao: 1, texto: null, link: null, sem_visita: false, declarado_em: null, declarado_por: null },
+      telefonesDaLoja: [],
+      janelaDias: 30,
+      funis: [],
+      avisosCalados: {},
+    }),
+    enderecosDaLoja: async (s) => ({ dominios: [...s.dominios, DOMINIO, GIRUMO], checkout: s.checkout }),
+    limitar: async () => false,
+    gravarPacote: async (_t, corpo) => {
+      corpos.push(corpo);
+      return { visitaId: "v1", visitanteId: "g1", pessoaId: null };
+    },
+    identificar: async () => null,
+    depois: (tarefa) => void depois.push(tarefa),
+    ...muda,
+  };
+  const base = cenario({ dono: loja });
+  const deps: DepsBio = {
+    ...base.deps,
+    porSlug: async (slug: string, aoAchar?: (a: PaginaAchada) => void): Promise<BuscaPorSlug> => {
+      if (slug !== pagina.slug) return { tipo: "mudou", slugAtual: pagina.slug };
+      aoAchar?.({ id: pagina.paginaId, tenantId: loja, slug });
+      await new Promise((r) => setImmediate(r));
+      passos.push("pagina");
+      return { tipo: "pagina", dados: pagina };
+    },
+    daLoja: async (_t: string, origem: string): Promise<DadosDaPagina | null> => {
+      await new Promise((r) => setImmediate(r));
+      passos.push("pagina");
+      return { ...pagina, origem, dominioProprio: true };
+    },
+    visita: (req, o) => servidorDaJornada.visitaDoServidor(req, o, servidor),
+  };
+  const semRecurso = (d: DadosDaPagina = pagina) => renderPaginaBio(d, { modo: "publica", nonce: NONCE, animarEntrada: d.documento.animar });
+  return { deps, loja, pagina, corpos, passos, semRecurso, contados: base.contados };
+}
+const cookiesDe = (res: Response) => res.headers.getSetCookie();
+const cabecalhosDe = (res: Response) => Object.fromEntries(res.headers);
+const O_SCRIPT = /<script[\s\S]*<\/script>/;
+const CABECALHOS = { "cache-control": "private, no-store", "content-type": "text/html; charset=utf-8", "x-robots-tag": "noindex" };
+
+test("Jornada desligada, falhando ou pendurada: a página e os cabeçalhos de sempre, sem cookie", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const casos: Partial<DepsDoServidor>[] = [
+    { jornadaLigada: async () => false },
+    { comBanco: () => false },
+    { lerSite: async () => Promise.reject(new Error("banco caiu")) },
+    { lerSite: () => new Promise(() => {}) },
+  ];
+  for (const muda of casos) {
+    const c = comJornada(muda);
+    const inicio = performance.now();
+    const res = await responder(pedido("/bio/loja-exemplo"), "loja-exemplo", c.deps);
+    assert.ok(performance.now() - inicio < 400);
+    assert.equal(res.status, 200);
+    assert.equal(await res.text(), c.semRecurso());
+    assert.deepEqual(cabecalhosDe(res), CABECALHOS);
+    await rodarDepois();
+    assert.equal(c.corpos.length, 0);
+    assert.equal(c.contados.length, 1, "a contagem de hoje fica igual");
+  }
+});
+
+test("Jornada ligada: só o script muda, os dois cookies saem, e a loja não aparece em lugar nenhum", async () => {
+  const c = comJornada();
+  const res = await responder(pedido("/bio/loja-exemplo?utm_source=ig"), "loja-exemplo", c.deps);
+  const html = await res.text();
+  assert.notEqual(html, c.semRecurso());
+  assert.equal(html.replace(O_SCRIPT, ""), c.semRecurso().replace(O_SCRIPT, ""));
+  const marca = marcaDaLoja(c.loja);
+  assert.deepEqual(cookiesDe(res).map((l) => l.split("=")[0]), [`_gj_${marca}`, `_gjv_${marca}`]);
+  assert.ok(!`${html}${JSON.stringify([...res.headers])}`.includes(c.loja), "o id da loja vazou");
+  const visitante = cookiesDe(res)[0].split(/[=;]/)[1];
+  const script = html.match(O_SCRIPT)?.[0] ?? "";
+  assert.ok(script.includes(encodeURIComponent(`(${visitante.slice(0, 5).toUpperCase()})`)), "sem o código no WhatsApp");
+  assert.ok(script.includes(`https://loja-exemplo.com.br/kits?cor=azul&gv=${visitante}.`));
+  assert.ok(script.includes(`/r/ABCDE12345?metadata[gj]=${visitante}`));
+  assert.ok(script.includes(`.${marca}"`), "o gv leva a marca da loja");
+  assert.doesNotMatch(script, /vip-exemplo|google\.com\/maps|replaceState/);
+});
+
+test("Jornada: grava uma `pagina` do funil bio, no caminho de cada host, e a contagem de hoje também", async () => {
+  const casos = [
+    { req: pedido("/bio/loja-exemplo?utm_source=ig"), slug: "loja-exemplo", host: GIRUMO, caminho: "/bio/loja-exemplo" },
+    { req: pedido("/bio/_dominio", { host: DOMINIO }), slug: "_dominio", host: DOMINIO, caminho: "/" },
+  ];
+  for (const { req, slug, host, caminho } of casos) {
+    const c = comJornada();
+    const res = await responder(req, slug, c.deps);
+    assert.equal(cookiesDe(res).length, 2, host);
+    await rodarDepois();
+    assert.equal(c.corpos.length, 1, host);
+    const [corpo] = c.corpos;
+    assert.equal(corpo.surface, "bio");
+    assert.deepEqual(corpo.events.map((e) => [e.kind, e.host, e.path]), [["pagina", host, caminho]]);
+    assert.deepEqual(corpo.pages, [{ host, path: caminho, funnel: "bio", source: "auto" }]);
+    assert.equal(c.contados.length, 1);
+  }
+});
+
+test("Jornada: a visita é lida junto com o segundo passo da página, nos dois hosts", async () => {
+  for (const [req, slug] of [[pedido("/bio/loja-exemplo"), "loja-exemplo"], [pedido("/bio/_dominio", { host: DOMINIO }), "_dominio"]] as const) {
+    const c = comJornada();
+    await responder(req, slug, c.deps);
+    assert.deepEqual(c.passos, ["jornada", "pagina"], slug);
+  }
+});
+
+test("Jornada: 301, 404 e 503 não levam cookie nem gravam visita", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const mudou = comJornada();
+  const some = comJornada();
+  const cai = comJornada();
+  const semPagina = comJornada();
+  const casos: [Response, number][] = [
+    [await responder(pedido("/bio/loja-antiga"), "loja-antiga", mudou.deps), 301],
+    [await responder(pedido("/bio/nao-existe"), "nao-existe", { ...some.deps, porSlug: async () => null }), 404],
+    [
+      await responder(pedido("/bio/loja-exemplo"), "loja-exemplo", {
+        ...cai.deps,
+        porSlug: async (_s: string, aoAchar?: (a: PaginaAchada) => void) => {
+          aoAchar?.({ id: PAGINA, tenantId: cai.loja, slug: "loja-exemplo" });
+          throw new Error("banco caiu");
+        },
+      }),
+      503,
+    ],
+    [await responder(pedido("/bio/_dominio", { host: DOMINIO }), "_dominio", { ...semPagina.deps, daLoja: async () => null }), 404],
+  ];
+  for (const [res, status] of casos) {
+    assert.equal(res.status, status);
+    assert.deepEqual(cookiesDe(res), [], String(status));
+  }
+  assert.equal(depois.length, 0);
+});
+
+test("Jornada: robô, HEAD e prefetch recebem a página de sempre, sem visita", async () => {
+  const c = comJornada();
+  for (const req of [
+    pedido("/bio/loja-exemplo", { ua: "WhatsApp/2.23.20.0" }),
+    pedido("/bio/loja-exemplo", { metodo: "HEAD" }),
+    pedido("/bio/loja-exemplo", { extra: { "sec-purpose": "prefetch" } }),
+  ]) {
+    const res = await responder(req, "loja-exemplo", c.deps);
+    assert.equal(await res.text(), c.semRecurso());
+    assert.deepEqual(cookiesDe(res), []);
+  }
+  await rodarDepois();
+  assert.equal(c.corpos.length, 0);
+});
+
+test("Jornada: `gv` na URL continua a visita e sai do endereço; vencido, ou com a loja fora do ar, sai do mesmo jeito", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const c = comJornada();
+  const gv = montarGv(VISITANTE, VISITA, marcaDaLoja(c.loja), AGORA);
+  const res = await responder(pedido(`/bio/loja-exemplo?gv=${gv}`), "loja-exemplo", c.deps);
+  assert.match(await res.text(), /replaceState/);
+  assert.ok(cookiesDe(res)[0].includes(VISITANTE) && cookiesDe(res)[1].includes(VISITA));
+
+  const vencido = montarGv(VISITANTE, VISITA, "00000000", new Date(0));
+  assert.match(await (await responder(pedido(`/bio/loja-exemplo?gv=${vencido}`), "loja-exemplo", c.deps)).text(), /replaceState/);
+  const caiu = comJornada({ jornadaLigada: async () => Promise.reject(new Error("banco caiu")) });
+  const semVisita = await responder(pedido(`/bio/loja-exemplo?gv=${gv}`), "loja-exemplo", caiu.deps);
+  assert.match(await semVisita.text(), /replaceState/, "o Pixel mandaria a chave do visitante para a Meta");
+  assert.deepEqual(cookiesDe(semVisita), []);
+  const daLoja = await responder(pedido("/bio/loja-exemplo?gv=promo"), "loja-exemplo", c.deps);
+  assert.doesNotMatch(await daLoja.text(), /replaceState/);
 });

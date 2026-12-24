@@ -3,7 +3,8 @@
  * embrulha em `<script nonce>`). Nenhum texto do lojista entra aqui: o script
  * só lê `data-*` que o renderizador emite (uuid da página e do link, tipo de
  * lista fechada, CNPJ sem pontuação, só [0-9A-Z]) e, com rastreio, os dois ids que passam nas
- * regras abaixo. PR 3a: "Abrindo…", balanço do toque e "Copiado"; PR 4b: o
+ * regras abaixo. A exceção é a Jornada: os endereços dos links, em JSON sem "<".
+ * PR 3a: "Abrindo…", balanço do toque e "Copiado"; PR 4b: o
  * beacon do toque; PR 7: Pixel da Meta (PageView, Contact, BioToque) e GA4
  * (page_view, bio_toque) — nunca Lead, que é do /r/ (spec §4, §14.8).
  */
@@ -76,12 +77,34 @@ function montar(toque: string, fim: string): string {
   ].join("");
 }
 
-export function scriptDaPagina(o: { rastreio: { metaPixelId: string; ga4Id: string } | null; video?: boolean }): string {
+/** A visita da Jornada: o endereço de cada link que muda com ela, por id do link, e se a URL da página trouxe `gv`. */
+export type JornadaDaPagina = { links: Record<string, string>; tirarGv: boolean };
+
+/** No toque, e não no HTML: o `gv` vale 2 minutos, e a página fica aberta mais que isso. */
+function comVisita(links: Record<string, string>): string {
+  if (Object.keys(links).length === 0) return "";
+  const mapa = JSON.stringify(links).replace(/</g, "\\u003c");
+  return `;var h=(${mapa})[a.getAttribute("data-link")];if(h)a.href=h.replace(/([?&]gv=\\w{26}\\.\\w{26}\\.)\\w+/,function(x,y){return y+Math.floor(Date.now()/6e4).toString(36)})`;
+}
+
+/** O `gv` da Girumo (o formato do `GV_RE` de `medidor/links.ts`) sai do endereço; o resto da busca fica byte a byte. */
+const TIRA_O_GV =
+  ';try{var l=location,b=l.search.slice(1).split("&").filter(function(p){return!/^gv=[0-9a-hjkmnp-tv-z]{26}\\.[0-9a-hjkmnp-tv-z]{26}\\.[0-9a-z]{1,8}\\.[\\w-]+$/.test(p)}).join("&");history.replaceState(null,"",l.pathname+(b?"?"+b:"")+l.hash)}catch(x){}';
+
+export function scriptDaPagina(o: {
+  rastreio: { metaPixelId: string; ga4Id: string } | null;
+  video?: boolean;
+  jornada?: JornadaDaPagina;
+}): string {
   const r = o.rastreio;
   // typeof: o RegExp.test converte array/número em string e deixaria passar um valor que não é texto.
   const pixel = r && typeof r.metaPixelId === "string" && ID_PIXEL.test(r.metaPixelId) ? r.metaPixelId : "";
   const ga4 = r && typeof r.ga4Id === "string" && ID_GA4.test(r.ga4Id) ? r.ga4Id : "";
-  return montar(noToque(pixel, ga4), `${o.video ? PARA_O_VIDEO : ""}${aoAbrir(pixel, ga4)}`);
+  return montar(
+    `${comVisita(o.jornada?.links ?? {})}${noToque(pixel, ga4)}`,
+    // Antes do Pixel e do GA4, que mandam o endereço da página.
+    `${o.video ? PARA_O_VIDEO : ""}${o.jornada?.tirarGv ? TIRA_O_GV : ""}${aoAbrir(pixel, ga4)}`,
+  );
 }
 
 /** Só o Pixel (PageView) e o GA4 (page_view) ao abrir, para as páginas-modelo (`lib/modelos/render.ts`); "" sem id válido. */

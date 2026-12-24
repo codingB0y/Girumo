@@ -112,7 +112,7 @@ async function admitir(
 }
 
 /** O que se tira do pedido antes da resposta. O IP já sai em hash. */
-function doPedido(req: Request) {
+export function doPedido(req: Request) {
   return {
     origin: req.headers.get("origin"),
     ip: hashIp(req) ?? "sem-ip",
@@ -168,7 +168,7 @@ const TELEFONE_RE = /(?<!\d)(?:\+?55[\s-]?)?(?:\(\d{2}\)|\d{2})[\s.-]?9?\d{4}[\s
 /** Texto livre que pode trazer contato: a UTM do e-mail marketing, o botão com o telefone escrito. */
 const semEmail = (texto: string) => texto.replace(EMAIL_RE, ":id");
 /** Só no rótulo: em UTM e em produto, dez ou onze dígitos são id de campanha ou código. */
-const semContato = (texto: string) => semEmail(texto).replace(CPF_RE, ":id").replace(TELEFONE_RE, ":id");
+export const semContato = (texto: string) => semEmail(texto).replace(CPF_RE, ":id").replace(TELEFONE_RE, ":id");
 
 function utmLimpa(u: EntradaDaVisita["u"]): NonNullable<EntradaDaVisita["u"]> {
   return Object.fromEntries(Object.entries(u ?? {}).map(([nome, valor]) => [nome, valor === undefined ? valor : semEmail(valor)]));
@@ -176,7 +176,7 @@ function utmLimpa(u: EntradaDaVisita["u"]): NonNullable<EntradaDaVisita["u"]> {
 
 const semWww = (host: string) => host.replace(/^www\./, "");
 
-function entradaDaLoja(o: EntradaDaVisita, e: EnderecosDaLoja): CorpoDaIngestao["entry"] {
+export function entradaDaLoja(o: EntradaDaVisita, e: EnderecosDaLoja): CorpoDaIngestao["entry"] {
   const chegada = enderecoDaLoja(o.h, o.p, e.dominios);
   if (!chegada) return null;
   const daLoja = [...e.dominios, ...e.checkout].map(semWww);
