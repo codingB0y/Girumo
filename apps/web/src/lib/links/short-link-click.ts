@@ -20,10 +20,10 @@ import { isMobileUa, readCookie, rememberCookieHeader, rememberCookieName, whats
 import { hostnameFromHostHeader, isFirstPartyHost } from "@/lib/custom-domains/host";
 import { hostServesTenant } from "@/lib/custom-domains/serves-tenant";
 import { cidConferido } from "@/lib/links/cid";
-import { refDaUrl, urlSemRef } from "@/lib/links/ig-ref";
+import { refDaUrl, trazGv, urlSemRef } from "@/lib/links/ig-ref";
 import { markClicked } from "@/lib/stores/ig-runs";
 import { cadastroDaLoja } from "@/lib/stores/site-captures";
-import { lerLink, semGv } from "@/lib/jornada/medidor/links";
+import { lerLink } from "@/lib/jornada/medidor/links";
 import { comCookies, visitaDoServidor, type EventoDoServidor, type VisitaDoServidor } from "@/lib/jornada/servidor";
 import { capiEnvio, pixelDaTela } from "./decisao";
 
@@ -215,7 +215,7 @@ async function resolveShortLinkClick(req: Request, slug: string): Promise<Respon
         eventId,
         ga4Id: integracoes.ga4.id || undefined,
         googleAds: integracoes.google_ads.id ? integracoes.google_ads : undefined,
-        comGv: semGv(req.url) !== null,
+        comGv: trazGv(reqUrl),
       }),
       { headers },
     );
@@ -229,7 +229,7 @@ async function resolveShortLinkClick(req: Request, slug: string): Promise<Respon
 function eventoDaJornada(target: ClickTarget, visita: VisitaDoServidor, pagina: string): EventoDoServidor {
   if (target.kind === "blocked") return { tipo: "pagina" };
   if (target.groupId) return { tipo: "grupo", rotulo: target.groupName };
-  return { tipo: lerLink(target.url, { ...visita.enderecos, pagina, visitante: "", gv: "" })?.tipo ?? "clique" };
+  return { tipo: lerLink(target.url, { ...visita.enderecos, base: pagina, aqui: "", visitante: "", gv: "" })?.tipo ?? "clique" };
 }
 
 /**

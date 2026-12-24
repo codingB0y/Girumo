@@ -14,6 +14,10 @@ Dois modos, nesta ordem:
 - **slug de CAMPANHA** (link mestre) → `302` → convite do **próximo grupo disponível** do pool
   (preenchimento sequencial, pula cheios e sem-convite). Todos cheios → `200` página "grupos cheios".
 - slug inexistente → `404`. O clique do mestre grava `target` (JID do grupo escolhido) p/ atribuição.
+- **Jornada** (também em `/c/:slug`, `/bio/:slug` e na raiz do domínio da loja): só em loja ligada, a resposta leva dois
+  `Set-Cookie`, `_gj` (visitante, 400 dias) e `_gjv` (visita, 30 min), sem HttpOnly; no host da Girumo o nome leva `_<marca da
+  loja>`. `?gv=` válido continua a visita. Loja desligada, robô, `HEAD`, prefetch ou banco lento: a resposta de sempre.
+  `POST /api/p/bio/toque` renova os dois cookies no 204, para quem já os tem.
 
 ### GET /api/links
 → `200` `TrackedLink[]` com `clicks: number`, ordenado por cliques desc.

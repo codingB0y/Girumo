@@ -588,3 +588,17 @@ branch `feat/google-ads-conectar-tela`.
 - quem reescrever `journey_merge`, `journey_forget` ou `journey_identify` (V1, C3) mantém a ordem das travas do topo da
   migração e a pessoa com `for no key update` (`for update` dá impasse com `journey_ingest`), e roda
   `infra/tests/jornada-rastro-check.sql` e `infra/tests/jornada-rastro-concorrencia.sh`.
+
+**J5, superfícies da Girumo.** `lib/jornada/servidor.ts` abre a visita na bio, no `/r/` e no `/c/`, e o `/p/` carrega
+`/j/t.js`. Nenhuma loja ligada. Para quem vem depois:
+- `visitaDoServidor(req, …)` nunca lança: chamar **sem `await`** junto das leituras da rota, esperar só na hora da resposta e
+  devolver por `comCookies(res, visita)`, que serve a 302, tela e `Response.redirect`;
+- `registrar(eventos, quem?)` uma vez por pedido (cada chamada conta nos tetos do coletor). `quem` corre depois da gravação e
+  diz de quem é o visitante;
+- visita que continua vai com `entry: null`: o banco guarda a primeira origem, e um "direto" daqui tomaria o lugar da certa;
+- só a primeira leitura de cada loja na instância espera, até 150 ms. Depois vale a resposta guardada (1 min), renovada por
+  trás. Loja recém-ligada pode perder um acesso por instância;
+- `?ig=` identifica só no primeiro clique do atendimento: link repassado não junta duas pessoas;
+- o toque no WhatsApp da bio grava `clique` **e** `whatsapp`; o de grupo grava `clique`, e o `/r/` grava `grupo`;
+- `gv` sai da URL antes do Pixel e nunca vai no CAPI (`urlSemRef`).
+

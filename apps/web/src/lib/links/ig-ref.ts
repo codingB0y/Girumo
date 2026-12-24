@@ -12,12 +12,16 @@ export function refDaUrl(url: URL): string | null {
   return REF.test(ref) ? ref : null;
 }
 
+/** A URL traz o `gv` da Jornada? O `gv` com outra forma é da própria loja. */
+export function trazGv(url: URL): boolean {
+  return url.searchParams.getAll("gv").some((v) => semGv(`?gv=${v}`) !== null);
+}
+
 /** A URL sem o código e sem o `gv` da Jornada, para o que sai do Girumo (Meta): lá eles não servem para nada. */
 export function urlSemRef(url: URL): string {
-  let href = url.toString();
-  for (let sem = semGv(href); sem; sem = semGv(href)) href = sem.href;
-  if (!url.searchParams.has("ig")) return href;
-  const limpa = new URL(href);
-  limpa.searchParams.delete("ig");
+  const nossos = [...(url.searchParams.has("ig") ? ["ig"] : []), ...(trazGv(url) ? ["gv"] : [])];
+  if (nossos.length === 0) return url.toString();
+  const limpa = new URL(url);
+  for (const nome of nossos) limpa.searchParams.delete(nome);
   return limpa.toString();
 }

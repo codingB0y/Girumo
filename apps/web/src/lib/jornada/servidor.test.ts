@@ -451,10 +451,26 @@ test("resposta ao aviso: a do cookie desta loja; Sec-GPC vale sobre tudo", async
   for (const { cookie, gpc, esperado } of casos) {
     const loja = novaLoja();
     const c = cenario();
-    const cookies = cookie ? `_gjc_${marcaDaLoja(loja)}=${cookie}` : undefined;
+    const m = marcaDaLoja(loja);
+    const cookies = cookie ? `_gj_${m}=${VISITANTE}; _gjc_${m}=${cookie}` : undefined;
     (await visitaDoServidor(pedido({ cookies, cabecalhos: gpc ? { "sec-gpc": "1" } : {} }), alvo(loja), c.deps))?.registrar([{ tipo: "pagina" }]);
     await c.rodar();
     assert.deepEqual([c.corpos[0].consent, c.corpos[0].consent_version], esperado);
+  }
+});
+
+test("gv de outro visitante: o \"pode\" guardado aqui não vale para ele; o \"só medir\" vale", async () => {
+  for (const [guardada, esperado, cookies] of [["1.3", "sem_resposta", 3], ["2.3", "so_medir", 2]] as const) {
+    const c = cenario();
+    const loja = novaLoja();
+    const m = marcaDaLoja(loja);
+    const busca = `?gv=${montarGv(VISITANTE, VISITA, m, AGORA)}`;
+    const visita = await visitaDoServidor(pedido({ busca, cookies: `_gj_${m}=${"9n5h4".padEnd(26, "c")}; _gjc_${m}=${guardada}` }), alvo(loja), c.deps);
+    visita?.registrar([{ tipo: "pagina" }]);
+    await c.rodar();
+    assert.equal(c.corpos[0].consent, esperado);
+    assert.equal(visita?.cookies.length, cookies);
+    if (cookies === 3) assert.match(visita!.cookies[2], new RegExp(`^_gjc_${m}=0; `));
   }
 });
 

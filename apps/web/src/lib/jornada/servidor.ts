@@ -5,7 +5,6 @@ import { randomBytes } from "node:crypto";
 import { after } from "next/server";
 
 import { getPublicSiteUrl } from "@/lib/brand";
-import { lerCookie } from "@/lib/chat/widget/origem";
 import { hostnameFromHostHeader, isFirstPartyHost } from "@/lib/custom-domains/host";
 import { isBotUserAgent } from "@/lib/pages/analytics";
 import { checkRateLimit } from "@/lib/security/rate-limit";
@@ -15,7 +14,7 @@ import { USE_SUPABASE } from "@/lib/stores/use-supabase";
 
 import { caminhoLimpo } from "./caminho";
 import { lerGv, novaChave } from "./codigo";
-import { dominioDoCookie, lerChave, lerResposta, sufixoDaLoja, type Armario } from "./medidor/chave";
+import { dominioDoCookie, lerChave, lerCookie, lerResposta, sufixoDaLoja, type Armario } from "./medidor/chave";
 import { aparelho, comCookiesDaMeta } from "./medidor/fila";
 import { textoLimpo } from "./medidor/links";
 import { chegar } from "./medidor/visita";
@@ -191,11 +190,12 @@ function cookie(nome: string, valor: string, segundos: number, dominio: string |
   return `${nome}=${valor}; Path=/; Max-Age=${segundos}; ${dominio ? `Domain=${dominio}; ` : ""}SameSite=Lax; Secure`;
 }
 
-/** "Não me rastreie" do navegador vale sobre a resposta guardada. */
-function consentimentoDe(armario: Armario, gpc: boolean): { consent: Consentimento; consent_version: number | null } {
+/** "Não me rastreie" do navegador vale sobre a resposta guardada (`<1|2>.<versão>`). */
+function consentimentoDe(resposta: string | null, gpc: boolean): { consent: Consentimento; consent_version: number | null } {
   if (gpc) return { consent: "so_medir", consent_version: null };
-  const r = lerResposta(armario);
-  return r ? { consent: r.c === 1 ? "pode" : "so_medir", consent_version: r.cv } : { consent: "sem_resposta", consent_version: null };
+  if (!resposta) return { consent: "sem_resposta", consent_version: null };
+  const [dita, versao] = resposta.split(".");
+  return { consent: dita === "1" ? "pode" : "so_medir", consent_version: Number(versao) };
 }
 
 function montarVisita(req: Request, o: PedidoDeVisita, enderecos: EnderecosDaLoja, deps: DepsDoServidor): VisitaDoServidor | null {
@@ -235,8 +235,11 @@ function montarVisita(req: Request, o: PedidoDeVisita, enderecos: EnderecosDaLoj
 
   // Só de quem abriu: o banco guarda a primeira entrada, e um "direto" daqui tomaria o lugar da verdadeira.
   const entrada = abriu && v.o ? comCookiesDaMeta(v.o, cookies).entrada : null;
+  const resposta = lerResposta(armario);
+  // Visitante trocado pelo `gv`: o "pode" guardado aqui era de outro, e o deste pode ter sido "só medir".
+  const podeDeOutro = resposta?.[0] === "1" && v.g !== conhecido;
   const ua = req.headers.get("user-agent") ?? "";
-  const doVisitante = { device: APARELHOS[aparelho(ua, 0)], ...consentimentoDe(armario, req.headers.get("sec-gpc") === "1") };
+  const doVisitante = { device: APARELHOS[aparelho(ua, 0)], ...consentimentoDe(podeDeOutro ? null : resposta, req.headers.get("sec-gpc") === "1") };
   // O que `doPedido` lê: depois da resposta o pedido já não é nosso.
   const rede = new Headers();
   for (const nome of ["x-forwarded-for", "x-vercel-ip-city", "x-vercel-ip-country-region"]) {
@@ -285,6 +288,8 @@ function montarVisita(req: Request, o: PedidoDeVisita, enderecos: EnderecosDaLoj
     cookies: [
       cookie(`_gj${sufixo}`, v.g, CHAVE_S, onde.dominio),
       cookie(`_gjv${sufixo}`, `${v.chave}.${marca}`, VISITA_S, onde.dominio),
+      // "0", e não vazio: sem o cookie, a etiqueta voltaria a ler a resposta do `localStorage`.
+      ...(podeDeOutro ? [cookie(`_gjc${sufixo}`, "0", CHAVE_S, onde.dominio)] : []),
     ],
     enderecos,
     loja,
