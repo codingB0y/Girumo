@@ -589,6 +589,19 @@ branch `feat/google-ads-conectar-tela`.
   migração e a pessoa com `for no key update` (`for update` dá impasse com `journey_ingest`), e roda
   `infra/tests/jornada-rastro-check.sql` e `infra/tests/jornada-rastro-concorrencia.sh`.
 
+**J3, coletor.** `POST /api/p/j`, `POST /api/p/j/contato`, `GET /api/p/j/c/<chave>` (contrato em `API_CONTRACTS.md`), stores
+`jornada-sites.ts` e `jornada-visitas.ts`, e o botão "Jornada" na tela da loja no admin. Nenhuma loja ligada. Para quem vem
+depois:
+- as duas rotas de escrita respondem 204 antes de olhar a loja: recusa só se vê no banco (nada gravado) ou no log;
+- `dominios` da configuração traz também os sites dos chats da loja e o par `www.` de cada um. O domínio próprio vai exato;
+- `origemParaCadastro(loja, visitante, { whatsapp, emailHash })`: **passe a pessoa** sempre que for gravar em
+  `site_captures` (M3), senão a volta sem campanha apaga o anúncio do cadastro anterior nos relatórios de hoje. A linha
+  nova que herda a origem conta 90 dias de novo a partir dela;
+- `identificar` devolve `null` quando nenhuma chave serve (só o telefone da própria loja, só chave repartida);
+- `contato` aceita `cv` e `o` opcionais: a etiqueta (J4) deve mandar `o` se o primeiro pacote ainda não saiu;
+- `lojaPelaChave`, `jornadaLigada` e `enderecosDaLoja` têm cache de 5 min por instância; quem muda configuração chama
+  `esquecerJornada` (`salvarSite` já chama). `journey_sites.own_keys` ainda não é preenchida por ninguém (T4).
+
 ## HANDOFF → Jornada, modelos de página: banco (M1) — 24/12/2026
 
 Tabelas `site_settings`, `site_pages`, `site_page_versions` e `site_redirects`, a RPC `site_publish`,
