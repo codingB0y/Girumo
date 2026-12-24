@@ -2,6 +2,7 @@ import { expect, test, type Page, type Request } from "@playwright/test";
 
 import { exigeCredenciais } from "./sessao-helpers";
 import type { AjustesDaJornada, PaginasAchadas } from "../src/lib/jornada/ajustes";
+import type { RespostaDaBusca } from "../src/lib/jornada/busca/testar";
 import { TEXTO_PADRAO } from "../src/lib/jornada/aviso";
 import type { LinhaDaFonte } from "../src/lib/jornada/fontes";
 
@@ -53,6 +54,12 @@ const paginas = (podeMudar: boolean, formulario: "achado" | "ligado" = "achado")
   leFormulario: true,
 });
 
+const EMAIL_DA_BUSCA = "girumo-exemplo-com-nome-bem-comprido@projeto-exemplo-da-girumo.iam.gserviceaccount.com";
+const busca = (ligada: boolean): RespostaDaBusca => ({
+  disponivel: true, email: EMAIL_DA_BUSCA, podeMudar: true, sites: ["loja-exemplo.com.br"],
+  conexao: ligada ? { endereco: "loja-exemplo.com.br", tipo: "dominio", status: "ativa", lidaEm: null, aviso: null } : null,
+});
+
 async function simular(page: Page, { ligada = true, podeMudar = true, fontesFora = false } = {}) {
   await page.route("**/api/jornada/status", (r) =>
     r.fulfill({ json: ligada ? { enabled: true, temVisita: true } : { enabled: false } }),
@@ -75,6 +82,7 @@ async function simular(page: Page, { ligada = true, podeMudar = true, fontesFora
   await page.route("**/api/jornada/ajustes", (r) =>
     r.fulfill({ json: ajustes(podeMudar, r.request().method() === "PATCH" ? ["1100000000"] : []) }),
   );
+  await page.route("**/api/jornada/busca", (r) => r.fulfill({ json: { ...busca(false), podeMudar, email: podeMudar ? EMAIL_DA_BUSCA : null } }));
   let formulario: "achado" | "ligado" = "achado";
   await page.route(/\/api\/jornada\/paginas(\?.*)?$/, (r) => {
     if (r.request().method() !== "PATCH") return r.fulfill({ json: paginas(podeMudar, formulario) });
@@ -171,7 +179,10 @@ test("ligar a leitura do formulário diz o que é lido e manda o PATCH da págin
 test("sem permissão: vê e não tem controle de mudança", async ({ page }) => {
   await simular(page, { podeMudar: false });
   await abrir(page);
-  await expect(page.getByText("Só o dono ou a administração")).toBeVisible();
+  await expect(page.getByText("Só o dono ou a administração da loja pode mudar.")).toBeVisible();
+  const cartao = page.getByRole("region", { name: "Busca de graça no Google" });
+  await expect(cartao.getByText("Só o dono ou a administração da loja pode ligar.")).toBeVisible();
+  await expect(cartao.getByRole("button")).toHaveCount(0);
   await expect(page.getByText("loja-exemplo.com.br", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /Salvar|Criar funil|Não é da loja|Ligar aviso|Desligar aviso/ })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Aviso de cookies" }).getByRole("textbox")).toHaveCount(0);
@@ -185,6 +196,38 @@ test("fontes fora do ar não derrubam o resto da tela", async ({ page }) => {
   await expect(page.getByText("Não deu para carregar as fontes.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Páginas achadas no site" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Endereços da loja" })).toBeVisible();
+});
+
+test("busca de graça: os passos, o que faltou no teste e depois ligada, em 390 px", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await simular(page);
+  const falta = 'Ainda não há acesso a loja-exemplo.com.br. Confira se o e-mail da Girumo foi adicionado como usuário "Restrito" na propriedade desse site.';
+  let testes = 0;
+  // Registrada depois da de `simular`: esta é a que vale.
+  await page.route("**/api/jornada/busca", (r) => {
+    if (r.request().method() !== "POST") return r.fulfill({ json: busca(testes >= 2) });
+    testes += 1;
+    return r.fulfill({
+      json: testes === 1
+        ? { ok: false, motivo: "sem_acesso", texto: falta }
+        : { ok: true, endereco: "loja-exemplo.com.br", tipo: "dominio" },
+    });
+  });
+  await abrir(page);
+  const cartao = page.getByRole("region", { name: "Busca de graça no Google" });
+  await expect(cartao.getByRole("listitem")).toHaveCount(4);
+  await expect(cartao.getByText(EMAIL_DA_BUSCA)).toBeVisible();
+  await expect(cartao.getByRole("button", { name: "Copiar o e-mail da Girumo" })).toBeVisible();
+  const testar = cartao.getByRole("button", { name: "Testar" });
+  await testar.click();
+  await expect(cartao.getByRole("alert")).toHaveText(falta);
+  await testar.click();
+  await expect(cartao.getByRole("status")).toContainText("até 16 meses");
+  await expect(cartao.getByText("Ligada: loja-exemplo.com.br")).toBeVisible();
+  await expect(cartao.getByText("aguardando a primeira leitura")).toBeVisible();
+  await expect(cartao.getByText(EMAIL_DA_BUSCA)).toBeHidden();
+  const sobra = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(sobra).toBeLessThanOrEqual(0);
 });
 
 test("cabe em 390 px", async ({ page }) => {

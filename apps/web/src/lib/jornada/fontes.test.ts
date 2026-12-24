@@ -23,6 +23,7 @@ const tudoCerto = (): FatosDasFontes => ({
   bling: { status: "ativa" },
   instagram: { status: "active" },
   google: { status: "ativa", temConta: true, contas: [] },
+  busca: null,
 });
 
 const linhas = (f: FatosDasFontes) => Object.fromEntries(situacaoDasFontes(f, AGORA).map((l) => [l.id, l]));
@@ -206,10 +207,40 @@ test("etiqueta do site calada com página da Girumo recebendo visita: a linha di
   const ha = (h: number) => new Date(agora.getTime() - h * 3_600_000).toISOString();
   const fatos = {
     visitas: { ultimas: { site: ha(30), pagina: ha(1) }, maisAntiga: ha(100), cheia: false },
-    chat: "falhou", numeros: "falhou", tarefas: "falhou", yampi: "falhou", bling: "falhou", instagram: "falhou", google: "falhou",
+    chat: "falhou", numeros: "falhou", tarefas: "falhou", yampi: "falhou", bling: "falhou", instagram: "falhou", google: "falhou", busca: "falhou",
   } as const;
   const site = situacaoDasFontes(fatos, agora).find((l) => l.id === "site")!;
   assert.equal(site.situacao, "ok");
   assert.match(site.detalhe ?? "", /etiqueta do seu site está sem visita há 30 horas/);
   assert.ok(site.acao);
+});
+
+test("a busca de graça entra no detalhe do Google sem mudar a situação do Ads", () => {
+  const f = tudoCerto();
+  const semBusca = linhas(f).google;
+  f.busca = "falhou";
+  assert.deepEqual(linhas(f).google, semBusca);
+  f.busca = { status: "ativa", lidaEm: antes(3 * HORA), aviso: null };
+  assert.deepEqual(linhas(f).google, { ...semBusca, detalhe: "Busca de graça: lida há 3 horas." });
+  f.busca = { status: "ativa", lidaEm: null, aviso: null };
+  assert.equal(linhas(f).google.detalhe, "Busca de graça: aguardando a primeira leitura.");
+  f.busca = { status: "erro", lidaEm: antes(DIA), aviso: "O Google não respondeu. A leitura tenta de novo sozinha." };
+  assert.equal(linhas(f).google.detalhe, "Busca de graça: O Google não respondeu. A leitura tenta de novo sozinha.");
+  assert.equal(linhas(f).google.situacao, "ok");
+  f.google = null;
+  f.busca = { status: "ativa", lidaEm: antes(HORA), aviso: null };
+  const l = linhas(f).google;
+  assert.deepEqual([l.nome, l.situacao, l.sinal, l.detalhe], ["Google Ads", "nao_ligada", "não conectado", "Busca de graça: lida há 1 hora."]);
+});
+
+test("acesso à busca perdido: a linha do Google para e leva ao cartão, depois do aviso do Ads", () => {
+  const f = tudoCerto();
+  f.google = { status: "ativa", temConta: true, contas: [{ status: "ativa", ultimaLeitura: antes(HORA), incluida: true, aviso: "Conta em USD." }] };
+  f.busca = { status: "reautorizar", lidaEm: antes(3 * DIA), aviso: "A Girumo perdeu o acesso no Search Console. Adicione o e-mail de novo." };
+  const l = linhas(f).google;
+  assert.equal(l.situacao, "parada");
+  assert.equal(l.detalhe, "Conta em USD. Busca de graça: A Girumo perdeu o acesso no Search Console. Adicione o e-mail de novo.");
+  assert.deepEqual(l.acao, {
+    texto: "Adicione de novo o e-mail da Girumo no Search Console.", href: "/painel/resultados/rastreamento#busca-de-graca",
+  });
 });

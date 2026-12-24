@@ -7,6 +7,7 @@ import { lerMarca } from "./marca";
 import {
   buscaPadrao, conferirCaminho, enderecoPublico, faltaParaPublicar, mesmaFoto, paginasDoFunil,
 } from "./publicar";
+import type { ItemDeLista } from "./tipos";
 import { modeloAtendimento } from "./atendimento";
 import { modeloCatalogo } from "./catalogo";
 import { modeloQuiz } from "./quiz";
@@ -260,4 +261,17 @@ test("atendimento sem chat e sem WhatsApp não publica: nenhum botão sobraria",
     }).filter((f) => f.campo === "chat");
   assert.equal(faltam({ nome: "Loja Exemplo" })[0]?.motivo, "sem_destino");
   assert.deepEqual(faltam({ nome: "Loja Exemplo", whatsapp: "11900000001" }), []);
+});
+
+test("quantidade escrita que não é só o número trava a publicação", () => {
+  const de = (quantidade: string) => {
+    const [primeiro, ...resto] = modeloQuiz.exemplo.indicados as ItemDeLista[];
+    const conteudo = { ...modeloQuiz.exemplo, indicados: [{ ...primeiro, quantidade, mais: [{ produto: ["2"], quantidade }] }, ...resto] };
+    return faltaParaPublicar({ ...entrada, modelo: modeloQuiz, conteudo, confirmadas: [] })
+      .filter((f) => f.campo.endsWith("quantidade"))
+      .map((f) => `${f.campo}:${f.motivo}`);
+  };
+  assert.deepEqual(de("3x"), ["indicados.0.quantidade:sem_destino", "indicados.0.mais.0.quantidade:sem_destino"]);
+  assert.deepEqual(de("99"), []);
+  assert.deepEqual(de(""), []);
 });

@@ -65,6 +65,9 @@ function Conteudo({ estado, aoTentarDeNovo }: { estado: Estado; aoTentarDeNovo: 
           <div aria-hidden className="h-2 overflow-hidden rounded-full bg-canvas-100">
             <div className="h-full rounded-full bg-cobalt-500" style={{ width: `${l.largura}%` }} />
           </div>
+          {Boolean(l.puladas) && (
+            <p className="text-13 text-slate-600">{contagem(l.puladas!, "pulou", "pularam")} esta pergunta</p>
+          )}
           {l.pararam !== null && (
             <p className="text-13 text-slate-600">
               {contagem(l.pararam, "parou", "pararam")} desde a pergunta {l.n - 1}

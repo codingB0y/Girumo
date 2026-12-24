@@ -191,6 +191,18 @@ test("quiz: sem estoque ou escondido, o produto sai do resultado", () => {
   });
 });
 
+test("quiz: num pedido com mais de um produto, o que falta leva a indicação inteira", () => {
+  const [item] = modeloQuiz.exemplo.indicados as ItemDeLista[];
+  const pedido = (extra: string) => ({ ...item, produto: ["1"], mais: [{ produto: [extra], quantidade: "2" }] });
+  const { html, avisos } = noAr(modeloQuiz, { ...modeloQuiz.exemplo, indicados: [pedido("3"), pedido("2"), pedido("4")] });
+  // Sem estoque e escondido tiram o pedido; sem link de pagamento ele continua, só pelo WhatsApp, e não há o que avisar.
+  assert.deepEqual([...html.matchAll(/data-cartao="(\d+)"/g)].map((m) => m[1]), ["2"]);
+  assert.deepEqual(avisos, {
+    "indicados.0.mais.0.produto": "Sem estoque agora: “Vestido”. Não aparece na página até o estoque voltar.",
+    "indicados.1.mais.0.produto": "“Kit Moletom”: escondido ou fora do catálogo. Não aparece na página.",
+  });
+});
+
 test("catálogo: nas fotos que passam só o escondido sai; na conta por peça, nada a dizer", () => {
   const conteudo: Conteudo = { ...modeloCatalogo.exemplo, esteira: ["1", "2", "3"], extras: [{ produto: ["2"], pecas: "10" }, { produto: ["3"], pecas: "10" }] };
   const { html, avisos } = noAr(modeloCatalogo, conteudo);
