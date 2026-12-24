@@ -9,11 +9,11 @@ import { contatoDosCampos, corpoDoContato, idDoEnvio, telefoneDoValor, type Camp
 
 const campo = (sinais: string, valor: string, tipo = "text", perto = ""): Campo => ({ sinais, valor, tipo, perto: () => perto });
 const CEL = "(11) 90000-0000";
-/** Passa nos dígitos de conferência e tem forma de celular. */
+/** Um CPF inventado que tem forma de celular: passa nos dígitos de conferência. */
 const CPF_COM_CARA_DE_CELULAR = "11900000083";
 
 test("telefone como a pessoa escreve; o que não é telefone do Brasil fica de fora", () => {
-  for (const v of [CEL, "11900000000", "+55 11 90000-0000", "+5511900000000", "5511900000000", " 11 90000 0000", "(11)90000.0000", "11 90000\u20130000"]) {
+  for (const v of [CEL, "11900000000", "+55 11 90000-0000", "+5511900000000", "5511900000000", " 11 90000 0000", "(011) 90000-0000", "011 90000-0000", "+55 (0)11 90000-0000", "(11)90000.0000", "11 90000\u20130000"]) {
     assert.equal(telefoneDoValor(v), "11900000000", v);
   }
   assert.equal(telefoneDoValor("(11) 3000-0000"), "1130000000");
@@ -25,7 +25,8 @@ test("telefone como a pessoa escreve; o que não é telefone do Brasil fica de f
 test("o campo diz que é telefone: tipo, autocomplete, nome ou rótulo", () => {
   for (const c of [
     campo("telefone", CEL), campo("userPhone", CEL), campo("tel-national", CEL), campo("contato[fone]", CEL), campo("Seu WhatsApp com DDD", CEL),
-    campo("customerCelular1", CEL), campo("Telefone (com código de área)", CEL), campo("field_3", CEL, "tel"), campo("E-mail ou telefone", CEL),
+    campo("customerCelular1", CEL), campo("Telefone (com código de área)", CEL), campo("E-mail ou telefone", CEL), campo("user_phone", CEL), campo("field_3cc81b2 telefone", CEL),
+    campo("Inscrição na lista: WhatsApp", CEL), campo("WhatsApp para receber seu cupom", CEL), campo("account_phone", CEL), campo("order[phone]", CEL), campo("lead-card-phone", CEL),
   ]) {
     assert.deepEqual(contatoDosCampos([c]), { t: "+5511900000000" }, c.sinais);
   }
@@ -36,37 +37,61 @@ test("sem sinal claro, ou com qualquer sinal de outra coisa, não é lido", () =
     "campo_7", "Número", "cpf", "CPF ou telefone", "Telefone ou CPF/CNPJ", "numcpf", "CPFCliente", "documento", "rg", "Telefone do cartão", "cardNumber phone",
     "cc-number tel", "senha telefone", "phone_code", "Código recebido no celular", "sms phone", "one-time-code tel", "Chave Pix (celular)", "conta telefone",
     "telefone de um amigo", "Telefone para recado", "Contato de emergência telefone", "Quem indicou? WhatsApp", "endereço telefone", "cep celular", "nao preencha telefone",
+    "Telefone da empresa", "company_phone", "Celular da mãe", "WhatsApp do marido", "WhatsApp da vendedora", "Telefone do responsável", "celular da filha", "Telefone do titular", "telefone irmão",
+    "telefone de referência", "Renavam telefone", "Habilitação celular", "NIT telefone", "Convênio telefone", "Carteirinha celular", "Registro Geral celular", "R.G. telefone", "C.P.F. ou telefone", "telefone 000.000.000-00",
+    "telefone 00.000.000/0000-00", "Inscrição estadual telefone", "cc-number telefone", "cc_num phone", "ccnumber phone", "conta telefone", "Número do pedido telefone", "card number phone", "Cupom telefone",
   ]) {
     assert.deepEqual(contatoDosCampos([campo(s, CEL)]), {}, s);
   }
   for (const s of ["cpf", "CEP", "Número da casa", "código", "Cartão de crédito", "otp"]) assert.deepEqual(contatoDosCampos([campo(s, CEL, "tel")]), {}, s);
 });
 
-test("`type=tel` sem nome que ajude: o texto em volta e os dígitos do CPF decidem", () => {
-  assert.deepEqual(contatoDosCampos([campo("field_3", CEL, "tel", "Seus dados")]), { t: "+5511900000000" });
-  assert.deepEqual(contatoDosCampos([campo("field_3", CEL, "tel", "CPF *")]), {});
-  assert.deepEqual(contatoDosCampos([campo("field_3", CEL, "tel", "Endereço de entrega")]), {});
-  assert.equal(telefoneDoValor(CPF_COM_CARA_DE_CELULAR), CPF_COM_CARA_DE_CELULAR);
-  assert.deepEqual(contatoDosCampos([campo("field_3", CPF_COM_CARA_DE_CELULAR, "tel")]), {});
-  assert.deepEqual(contatoDosCampos([campo("telefone", CPF_COM_CARA_DE_CELULAR, "tel")]), { t: `+55${CPF_COM_CARA_DE_CELULAR}` });
+test("`type=tel` sem nome que ajude: só com o telefone escrito em volta", () => {
+  assert.deepEqual(contatoDosCampos([campo("field_3", CEL, "tel", "Seu WhatsApp *")]), { t: "+5511900000000" });
+  for (const perto of ["", "Seus dados", "CPF *", "Endereço de entrega", "Telefone ou CPF", "Celular do seu amigo", "Código enviado ao celular"]) {
+    assert.deepEqual(contatoDosCampos([campo("field_3", CEL, "tel", perto)]), {}, perto);
+  }
+});
+
+test("o texto em volta também derruba o campo que se diz telefone, e-mail ou nome", () => {
+  for (const perto of ["CPF", "Senha", "Número do cartão", "R.G.", "WhatsApp da vendedora", "Telefone da empresa", "Celular da mãe", "Marido", "E-mail do responsável", "Nome do titular"]) {
+    const campos = [campo("telefone", CEL, "tel", perto), campo("email", "ana@exemplo.com.br", "email", perto), campo("nome", "Ana", "text", perto)];
+    assert.deepEqual(contatoDosCampos(campos), {}, perto);
+  }
+  for (const perto of ["Receba seu cupom de presente e o código de desconto", "Nossa consultora fala com você", "Dia das mães: ofertas da semana", "A empresa que mais cresce", "Acreditamos em você"]) {
+    assert.deepEqual(contatoDosCampos([campo("telefone", CEL, "tel", perto)]), { t: "+5511900000000" }, perto);
+  }
+});
+
+test("número que passa na conferência de CPF: só vale escrito como telefone", () => {
+  for (const v of [CPF_COM_CARA_DE_CELULAR, "119 000 000 83"]) assert.deepEqual(contatoDosCampos([campo("telefone", v, "tel")]), {}, v);
+  for (const v of ["(11) 90000-0083", "+55 11 90000-0083"]) assert.deepEqual(contatoDosCampos([campo("telefone", v, "tel")]), { t: `+55${CPF_COM_CARA_DE_CELULAR}` }, v);
+});
+
+test("o telefone de outra pessoa não toma o lugar do dela, em qualquer ordem", () => {
+  const dela = campo("Seu telefone", CEL);
+  for (const outro of ["WhatsApp do marido", "Celular da mãe", "WhatsApp da vendedora"]) {
+    const alheio = campo(outro, "(11) 98888-0000");
+    for (const ordem of [[dela, alheio], [alheio, dela]]) assert.deepEqual(contatoDosCampos(ordem), { t: "+5511900000000" }, outro);
+  }
 });
 
 test("dois telefones: o WhatsApp ou celular ganha do fixo, e o campo claro ganha do que só tem o teclado", () => {
   const fixo = campo("telefone", "(11) 3000-0000", "tel");
   const zap = campo("whatsapp", CEL, "tel");
-  const vago = campo("x", "11 90000-0009", "tel");
+  const vago = campo("x", "(11) 90000-0009", "tel", "Telefone");
   for (const ordem of [[fixo, zap, vago], [vago, zap, fixo], [zap, vago, fixo]]) assert.equal(contatoDosCampos(ordem).t, "+5511900000000");
   assert.equal(contatoDosCampos([vago, fixo]).t, "+551130000000");
 });
 
 test("e-mail e nome: só os da pessoa", () => {
   const m = "ana@exemplo.com.br";
-  for (const c of [campo("x", m, "email"), campo("E-mail", m), campo("email address", m), campo("user_email", m)]) assert.deepEqual(contatoDosCampos([c]), { m }, c.sinais);
-  for (const c of [campo("x", m), campo("x", "ana@exemplo", "email"), campo("E-mail ou CPF", m), campo("e-mail do seu amigo", m, "email"), campo("nome", m)]) {
+  for (const c of [campo("x", m, "email"), campo("E-mail", m), campo("email address", m), campo("user_email", m), campo("order_email", m), campo("E-mail para receber o cupom", m)]) assert.deepEqual(contatoDosCampos([c]), { m }, c.sinais);
+  for (const c of [campo("x", m), campo("x", "ana@exemplo", "email"), campo("E-mail ou CPF", m), campo("e-mail do seu amigo", m, "email"), campo("E-mail do responsável", m, "email"), campo("company_email", m, "email"), campo("nome", m)]) {
     assert.deepEqual(contatoDosCampos([c]), {}, c.sinais);
   }
   for (const s of ["nome", "Nome completo", "firstName", "given-name", "your-name"]) assert.deepEqual(contatoDosCampos([campo(s, "Ana  Exemplo")]), { n: "Ana Exemplo" }, s);
-  for (const s of ["username", "user_name", "Nome da empresa", "Nome da mãe", "sobrenome", "last_name", "Nome no cartão", "cc-name", "Nome da rua", "Razão social", "Nome do produto", "mensagem"]) {
+  for (const s of ["username", "user_name", "Nome da empresa", "Nome da mãe", "Nome do filho", "Nome do titular", "Nome do responsável", "Nome do paciente", "sobrenome", "last_name", "Nome no cartão", "cc-name", "Nome da rua", "Razão social", "Nome do produto", "mensagem"]) {
     assert.deepEqual(contatoDosCampos([campo(s, "Ana Exemplo")]), {}, s);
   }
   assert.deepEqual(contatoDosCampos([campo("nome", "123.456.789-09"), campo("nome", "Ana 1234")]), {});

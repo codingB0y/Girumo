@@ -15,7 +15,7 @@ export type Campo = {
   /** Nome, id, rótulos, `placeholder`, `autocomplete`: tudo o que o descreve, junto. */
   sinais: string;
   valor: string;
-  /** O texto em volta, lido só quando os sinais não bastam. */
+  /** O texto em volta: o rótulo que o site não ligou ao campo. */
   perto: () => string;
 };
 
@@ -26,34 +26,57 @@ const TEXTO_MAX = 300;
 
 // Tudo em `palavras()`: minúsculas, sem acento, separadas por um espaço. Entre espaços vale a palavra inteira; solto, o
 // pedaço, porque nome de campo vem colado ("numcpf", "creditcard").
-/** Documento, dinheiro, senha, código e outra pessoa: vale para os três. */
+/** Documento, cartão e senha. Vale nos sinais do campo e no texto em volta. */
+const DOCUMENTO_RE =
+  /cpf|cnpj|document|identidade|passaport|passport|cartao|credito|creditcard|cardn|card n|cvv|cvc|senha|passw|pwd|renavam|habilitacao|convenio|carteirinha|registro geral|cc(num|name|exp)| cc (num|name|exp|type|csc)| (rg|cnh|pis|nis|nit|doc|csc|credit) /;
+/** A família. No texto em volta basta a palavra. */
+const FAMILIA_RE = / (mae|pai|mother|father|filh[oa]|marido|esposa|husband|wife|conjuge|noiv[oa]|namorad[oa]|irma|irmao) /;
+/** Os outros: no texto em volta só como dono do campo ("da vendedora"), porque "nossa vendedora te chama" é convite. */
+const OUTROS = "parente|bebe|crianca|alun[oa]|paciente|responsavel|titular|vendedora?|consultora?|soci[oa]|empresa|company|amig[oa]|recado|emergencia";
+const OUTRO_RE = new RegExp(` (${OUTROS}|filh[oa]s|amig[oa]s|referencia|friend|gift|presente) |emergenc|destinat|indic(ou|a[cdr])|indique`);
+const DE_OUTRO_RE = new RegExp(` (d[eoa]|para) (seu |sua |um |uma )?(${OUTROS}) `);
+/** O resto que nunca é contato. */
 const NUNCA_RE =
-  /cpf|cnpj|document|identidade|passaport|passport|cartao|credit|cardn|cvv|cvc|validade|expir|senha|passw|pwd|token|codigo|cupom|coupon|captcha|verific|nascimento|birth|amig[oa]|indic|indiq|emergenc|destinat|conjuge|inscricao|honeypot|nao preench| (rg|cnh|pis|nis|card|cc|csc|pin|otp|code|sms|pix|conta|account|agencia|iban|bday|pedido|order|protocolo|matricula|recado|presente|gift|friend|em branco) /;
+  /validade|expir|token|codigo|cupom|coupon|captcha|verific|nascimento|birth|honeypot|nao preench|inscricao (estad|munic)| (card|pin|otp|code|sms|pix|conta|account|agencia|iban|bday|pedido|order|protocolo|matricula|beneficio|em branco) /;
 /** Endereço também tem número. "Email address" é e-mail. */
 const LUGAR_RE = /endereco|address|bairro|cidade|postal|complemento|logradouro| (rua|street|city|cep|zip|numero da casa) /;
-const NAO_E_DA_PESSOA_RE =
-  /usuario|username|empresa|company|organiza|razao social|fantasia|sobrenome|surname|lastname|produto|product| (user|login|mae|mother|pai|father|last|family) /;
+/** Só contra o nome: `user_phone` e `user_email` são dela. */
+const NAO_E_O_NOME_RE = /usuario|username|organiza|razao social|fantasia|sobrenome|surname|lastname|produto|product| (user|login|last|family) /;
 const CELULAR_RE = /whats|celular|mobile| (cel|zap) /;
 const TELEFONE_RE = /telefone|phone| (tel|fone|fones) /;
 const EMAIL_RE = /email| e mail /;
 const NOME_RE = /nomecompleto|fullname|firstname| (nome|name|fname) /;
 /** O DDD pedido no próprio campo do telefone não é código de nada. */
 const DDD_RE = /codigo d[eo] (area|pais)|(area|country) code/g;
+/** `order[phone]`, `account_email`: o prefixo é o nome do formulário. */
+const PREFIXO_RE = / (account|order|card) (?=((customer|contact|billing|shipping) )?(phone|e ?mail|tel|telefone|fone|celular|whats))/g;
+/** A máscara de CPF, RG ou CNPJ escrita como exemplo. */
+const MASCARA_RE = /[\dx_#]{2,3}\.[\dx_#]{3}\.[\dx_#]{3}/i;
+/** `cc` solto. Pelo texto cru: em `palavras()`, um id como "3cc81b2" também o deixaria solto. */
+const CC_RE = /(^|[^a-z\d])cc([^a-z\d]|$)/i;
 
 const VALOR_DE_EMAIL_RE = /^[^\s@<>"(),;:]+@[^\s@<>"(),;:]+\.[^\s@<>"(),;:.]{2,}$/;
 
 export function palavras(texto: string): string {
   const t = texto
+    .replace(/\b[a-z](\.[a-z])+\b/gi, (sigla) => sigla.replace(/\./g, ""))
     .replace(/([a-z\d])([A-Z])|([A-Z])(?=[A-Z][a-z])/g, "$1$3 $2")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .replace(/([a-z])(?=\d)|(\d)(?=[a-z])/g, "$1$2 ")
     .replace(/[^a-z0-9]+/g, " ");
-  return ` ${t.trim()} `.replace(DDD_RE, "ddd");
+  return ` ${t.trim()} `.replace(DDD_RE, "ddd").replace(PREFIXO_RE, " ");
 }
 
-/** Os dois dígitos de conferência. Um celular em cada cem também passa: só serve onde o campo não se explica. */
+/** Os sinais (ou o texto em volta) dizem que o número, o e-mail ou o nome é de outra coisa ou de outra pessoa. */
+function deOutraCoisa(cru: string, p: string): boolean {
+  // "WhatsApp para receber seu cupom" pede o WhatsApp.
+  const semOferta = /receber|receba|ganhar|ganhe|receive|get /.test(p) ? p.replace(/cupom|coupon/g, "") : p;
+  return [DOCUMENTO_RE, FAMILIA_RE, OUTRO_RE, NUNCA_RE].some((re) => re.test(semOferta)) || MASCARA_RE.test(cru) || CC_RE.test(cru);
+}
+
+/** Os dois dígitos de conferência. */
 function pareceCpf(d: string): boolean {
   const confere = (ate: number): boolean => {
     let soma = 0;
@@ -63,25 +86,29 @@ function pareceCpf(d: string): boolean {
   return d.length === 11 && confere(9) && confere(10);
 }
 
-/** DDD e número do Brasil, só os dígitos; `null` para qualquer outra coisa. */
+/**
+ * DDD e número do Brasil, só os dígitos; `null` para qualquer outra coisa. Um celular em cada cem também passa na
+ * conferência de CPF: aí só vale escrito como telefone, com o DDD entre parênteses ou o +55.
+ */
 export function telefoneDoValor(valor: string): string | null {
   if (!/^[\d\s()+./\u2010-\u2015-]+$/.test(valor) || /\d{3}\.\d{3}\.\d{3}/.test(valor)) return null;
-  let d = valor.replace(/\D/g, "");
+  const digitos = valor.replace(/\D/g, "");
+  if (pareceCpf(digitos) && !/\(\s*0?\d\d\s*\)/.test(valor)) return null;
+  let d = digitos.replace(/^0/, "");
   if (valor.includes("+") || d.length > 11) {
     if (d.slice(0, 2) !== "55") return null;
-    d = d.slice(2);
+    d = d.slice(2).replace(/^0/, "");
   }
   return /^[1-9][1-9](9\d{8}|[2-9]\d{7})$/.test(d) ? d : null;
 }
 
-/** Quanto o campo se parece com o do telefone dela: 3 WhatsApp ou celular, 2 telefone, 1 só o teclado de números, 0 não é. */
-function forcaDoTelefone(c: Campo, p: string, numero: string): number {
+/** Quanto o campo se parece com o do telefone dela: 3 WhatsApp ou celular, 2 telefone, 1 só o texto em volta diz, 0 não é. */
+function forcaDoTelefone(c: Campo, p: string, volta: string): number {
   if (LUGAR_RE.test(p)) return 0;
   if (CELULAR_RE.test(p)) return 3;
   if (TELEFONE_RE.test(p)) return 2;
-  if (c.tipo !== "tel" || pareceCpf(numero)) return 0;
-  const volta = palavras(c.perto());
-  return NUNCA_RE.test(volta) || LUGAR_RE.test(volta) ? 0 : 1;
+  const diz = c.tipo === "tel" && (CELULAR_RE.test(volta) || TELEFONE_RE.test(volta));
+  return diz && !deOutraCoisa(c.perto(), volta) && !LUGAR_RE.test(volta) ? 1 : 0;
 }
 
 export function contatoDosCampos(campos: readonly Campo[]): { t?: string; m?: string; n?: string } {
@@ -90,17 +117,19 @@ export function contatoDosCampos(campos: readonly Campo[]): { t?: string; m?: st
   campos.forEach((c) => {
     const p = palavras(c.sinais);
     const valor = c.valor.trim();
-    if (!valor || NUNCA_RE.test(p)) return;
+    if (!valor || deOutraCoisa(c.sinais, p)) return;
+    const volta = palavras(c.perto());
+    if (DOCUMENTO_RE.test(volta) || FAMILIA_RE.test(volta) || DE_OUTRO_RE.test(volta) || MASCARA_RE.test(c.perto())) return;
     const numero = telefoneDoValor(valor);
     if (numero) {
-      const f = forcaDoTelefone(c, p, numero);
+      const f = forcaDoTelefone(c, p, volta);
       if (f > forca) {
         forca = f;
         achado.t = `+55${numero}`;
       }
     } else if (valor.length <= EMAIL_MAX && VALOR_DE_EMAIL_RE.test(valor)) {
       if (!achado.m && (c.tipo === "email" || EMAIL_RE.test(p))) achado.m = valor;
-    } else if (!achado.n && c.tipo === "text" && NOME_RE.test(p) && !NAO_E_DA_PESSOA_RE.test(p) && !LUGAR_RE.test(p) && !/[\d@]/.test(valor)) {
+    } else if (!achado.n && c.tipo === "text" && NOME_RE.test(p) && !NAO_E_O_NOME_RE.test(p) && !LUGAR_RE.test(p) && !/[\d@]/.test(valor)) {
       achado.n = textoLimpo(valor, NOME_MAX) || undefined;
     }
   });
@@ -144,17 +173,31 @@ export function corpoDoContato(campos: readonly Campo[], base: Parameters<Leitor
 
 // --- A página -------------------------------------------------------------------------------------
 
-type ComVisibilidade = HTMLInputElement & { checkVisibility?: (o: Record<string, boolean>) => boolean };
+type ComVisibilidade = HTMLInputElement & { checkVisibility?: () => boolean };
 
 /** Campo que a pessoa não vê é armadilha de robô ou coisa do site: o preenchimento automático pode ter escrito nele. */
-function aVista(el: ComVisibilidade, w: Window): boolean {
-  if (el.getAttribute("tabindex") === "-1" || el.closest('[aria-hidden="true"]')) return false;
+function aVista(el: ComVisibilidade): boolean {
+  if (el.getAttribute("tabindex") === "-1" || el.closest('[aria-hidden="true"]') || (el.checkVisibility && !el.checkVisibility())) return false;
   const r = el.getBoundingClientRect();
-  // Para cima há folga: dentro de uma janela que rola, o campo do começo também fica acima da página.
-  if (r.width < 2 || r.height < 2 || r.right + w.scrollX <= 0 || r.bottom + w.scrollY < -3000) return false;
-  const css = w.getComputedStyle(el);
-  if (css.visibility !== "visible" || css.opacity === "0") return false;
-  return !el.checkVisibility || el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
+  if (r.width < 2 || r.height < 2 || getComputedStyle(el).visibility !== "visible") return false;
+  let opaco = 1;
+  let rola = false;
+  let fixo = false;
+  for (let e: Element | null = el; e; e = e.parentElement) {
+    const css = getComputedStyle(e);
+    opaco *= Number(css.opacity);
+    if ((css.clip && css.clip !== "auto") || /inset\((50|100)%|circle\(0/.test(css.clipPath)) return false;
+    if (css.position === "fixed") fixo = true;
+    // O `overflow` do `body` vale para a janela, não para ele.
+    if (e !== el && e !== document.body && e !== document.documentElement && css.display !== "contents" && css.overflow !== "visible") {
+      const caixa = e.getBoundingClientRect();
+      if (caixa.width < 2 || caixa.height < 2) return false;
+      if (/auto|scroll/.test(css.overflowY)) rola = true;
+    }
+  }
+  if (opaco < 0.1 || r.right + scrollX <= 0 || r.left >= innerWidth) return false;
+  // Numa janela que rola, o campo do começo do formulário também fica acima da página.
+  return rola || r.bottom + (fixo ? 0 : scrollY) > 0;
 }
 
 const cortado = (n: Node | null): string => ((n && n.textContent) || "").slice(0, TEXTO_MAX);
@@ -168,22 +211,30 @@ function sinaisDe(el: HTMLInputElement): string {
   return partes.join(" | ");
 }
 
-/** O texto de até três elementos em volta, sem passar do formulário. */
+const CAMPOS = 'input:not([type="hidden"])';
+
+/**
+ * O rótulo que o site só pôs ao lado: o texto dos elementos em volta, enquanto eles têm só este campo, e o do que vem logo
+ * antes de cada um. O texto do formulário inteiro é dos outros campos também.
+ */
 function emVolta(el: HTMLInputElement, form: HTMLFormElement): string {
-  let texto = "";
-  let pai: Element = el;
-  for (let i = 0; i < 3 && pai !== form && pai.parentElement; i++) {
-    pai = pai.parentElement;
-    texto += ` | ${pai.textContent || ""}`;
+  const partes: string[] = [];
+  let e: Element | null = el;
+  while (e && e !== form && e !== document.body && (e === el || e.querySelectorAll(CAMPOS).length === 1)) {
+    if (e !== el) partes.push(cortado(e));
+    let antes: Node | null = e.previousSibling;
+    while (antes && !cortado(antes).trim()) antes = antes.previousSibling;
+    if (antes && !(antes instanceof Element && (antes.matches("script,style") || antes.querySelector(CAMPOS)))) partes.push(cortado(antes));
+    e = e.parentElement;
   }
-  return texto;
+  return partes.join(" | ");
 }
 
 export const lerFormulario: LeitorDeFormulario = (form, base) => {
   const campos: Campo[] = [];
   // Nada de `form.elements` nem `form.ownerDocument`: um campo com esse `name` toma o lugar da propriedade.
   document.querySelectorAll("input").forEach((el) => {
-    if (el.form !== form || !/^(text|tel|email)$/.test(el.type) || el.disabled || el.readOnly || !aVista(el, window)) return;
+    if (el.form !== form || !/^(text|tel|email)$/.test(el.type) || el.disabled || el.readOnly || !aVista(el)) return;
     campos.push({ tipo: el.type, sinais: sinaisDe(el), valor: el.value, perto: () => emVolta(el, form) });
   });
   return corpoDoContato(campos, base);
