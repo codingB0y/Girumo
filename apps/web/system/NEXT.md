@@ -615,3 +615,20 @@ Tabelas `site_settings`, `site_pages`, `site_page_versions` e `site_redirects`, 
   rota. `brand` e `menu` aceitam qualquer JSON: ao desenhar, validar e recusar link `javascript:`. Quando a loja puder
   escolher o endereço (`slug`), recusar nome da casa (`girumo`, `suporte`, `login`);
 - quem mexer no banco daqui roda `infra/tests/jornada-modelos-check.sql` e `infra/tests/jornada-modelos-concorrencia.sh`.
+
+## HANDOFF → Jornada M4: galeria e editor dos modelos — 24/12/2026
+
+Com `site_enabled`, Páginas (`/painel/pages`) mostra os modelos do registro e as páginas prontas, e
+`/painel/pages/site/[id]` edita o rascunho e salva sozinho. Contrato: fim de `system/API_CONTRACTS.md`. Nada vai ao ar
+ainda. Telas em `components/painel/modelos/`; lógica pura em `lib/modelos/editor.ts`.
+- **M5a, fotos e vídeo:** o envio entra em `campo-foto.tsx` (`CampoFoto`) e `campo-video.tsx` (`CampoVideo`), que hoje só
+  mostram o valor. Gravar pelo `form.aplicar`, como os outros campos. `proporcao` e `minimo` conferidos no envio;
+- **M5a, dados da loja:** gravar em `site_settings.brand`; o editor já lê por `lerMarca` (`GET /api/site/paginas/[id]`).
+  A miniatura do modelo na galeria usa marca vazia, porque `GET /api/site` não traz a marca;
+- **M5b, publicar, versões e endereço:** os botões entram no cabeçalho da `TelaDoEditor` (`editor.tsx`). Publicar só com o
+  salvar em `salvo` e com o `rev` devolvido pelo último PATCH. Endereço e SEO ainda não têm tela. "Excluir rascunho" some
+  sozinho quando `pagina.versao` deixa de ser `null`;
+- **M8, produtos:** trocar `campo-produtos.tsx` (`CampoProdutos`). A lista vem de `buscarProdutos` em
+  `use-editor-pagina.ts` (`GET /api/site/produtos`; qualquer falha vira lista vazia);
+- o e2e `painel-paginas-modelo.spec.ts` responde `/api/site*` no navegador e precisa do modelo `grupo-vip` no registro;
+- a prévia é um `<iframe sandbox="allow-same-origin">`: nunca ligar `allow-scripts`.
