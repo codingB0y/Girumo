@@ -1,0 +1,206 @@
+/**
+ * Os campos de um modelo viram esquema, leitura e lista do que falta para publicar. Tudo sai de `partes`, então o
+ * formulário e a validação nunca divergem. Puro: roda no servidor e no editor.
+ *
+ * O esquema confere FORMA e teto, e deixa salvar rascunho incompleto. O que trava publicar é `pendencias`.
+ */
+import { z } from "zod";
+
+import { lerVideo } from "@/lib/bio/video";
+import { ID_PUBLICO_RE } from "@/lib/chat/schema";
+
+import { caminhoValido, PEDACO_RE } from "./caminho";
+import type { Campo, Conteudo, ItemDeLista, Modelo, Pendencia, ValorDeCampo } from "./tipos";
+
+export const ID_DE_MIDIA_RE = /^[A-Za-z0-9_-]{1,64}$/;
+export const EXEMPLO_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*\.(?:webp|avif|jpg|png|svg)$/;
+export const UUID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const SKU_RE = /^[A-Za-z0-9._-]{1,64}$/;
+const ALT_MAX = 200;
+const MENSAGEM_MAX = 300;
+const URL_MAX = 500;
+const BLOCO_MAX = 5000;
+const ITENS_DO_BLOCO_MAX = 50;
+
+/** `https:` inteiro, sem usuário e senha; o `href` normalizado, ou null. */
+export function urlHttps(bruto: unknown): string | null {
+  if (typeof bruto !== "string") return null;
+  let u: URL;
+  try {
+    u = new URL(bruto.trim());
+  } catch {
+    return null;
+  }
+  return u.protocol === "https:" && !u.username && !u.password && u.href.length <= URL_MAX ? u.href : null;
+}
+
+function normalizado(ler: (v: string) => string | null, mensagem: string) {
+  return z.string().transform((v, ctx) => {
+    const lido = ler(v);
+    if (lido === null) ctx.addIssue({ code: "custom", message: mensagem });
+    return lido ?? "";
+  });
+}
+
+const FOCO = z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).nullable().optional();
+const FOTO = z.union([
+  z.object({ midia: z.string().regex(ID_DE_MIDIA_RE), foco: FOCO, alt: z.string().max(ALT_MAX) }),
+  z.object({ exemplo: z.string().regex(EXEMPLO_RE), foco: FOCO, alt: z.string().max(ALT_MAX).optional() }),
+]);
+const LINK = z.discriminatedUnion("tipo", [
+  z.object({ tipo: z.literal("pagina"), caminho: z.string().refine(caminhoValido, "Escolha uma página da loja.") }),
+  z.object({ tipo: z.literal("grupo"), campanha: z.string().regex(UUID_RE) }),
+  z.object({ tipo: z.literal("whatsapp"), mensagem: z.string().max(MENSAGEM_MAX).optional() }),
+  z.object({ tipo: z.literal("produto"), slug: z.string().max(120).regex(PEDACO_RE) }),
+  z.object({ tipo: z.literal("url"), url: normalizado(urlHttps, "Use um endereço que comece com https://.") }),
+]);
+const BLOCO = z.discriminatedUnion("tipo", [
+  z.object({ tipo: z.enum(["paragrafo", "subtitulo", "citacao"]), texto: z.string().max(BLOCO_MAX) }),
+  z.object({ tipo: z.literal("lista"), itens: z.array(z.string().max(BLOCO_MAX)).max(ITENS_DO_BLOCO_MAX) }),
+]);
+
+/** Texto de uma linha: quebra colada vira espaço. O de várias guarda `\n`. */
+function semQuebra(v: string, linhas: number | undefined): string {
+  return linhas ? v.replace(/\r\n?/g, "\n") : v.replace(/\s*[\r\n]+\s*/g, " ");
+}
+
+function esquemaDoCampo(c: Campo): z.ZodType {
+  switch (c.tipo) {
+    case "texto":
+      return z.string().transform((v) => semQuebra(v, c.linhas)).pipe(z.string().max(c.max, `Até ${c.max} caracteres.`));
+    case "foto":
+      return FOTO;
+    case "video":
+      return normalizado((v) => (v.trim() ? (lerVideo(v)?.href ?? null) : ""), "Use um link do YouTube, do Vimeo ou de um arquivo .mp4 ou .webm.");
+    case "link":
+      return LINK;
+    case "liga":
+      return z.boolean();
+    case "escolha":
+      return z.string().refine((v) => c.opcoes.some((o) => o.valor === v), "Escolha uma das opções.");
+    case "produtos":
+      return z.array(z.string().regex(SKU_RE)).max(c.max);
+    case "chat":
+      return z.string().regex(ID_PUBLICO_RE);
+    case "campanha":
+      return z.string().regex(UUID_RE);
+    case "rico":
+      return z.array(BLOCO).max(c.max);
+    case "lista":
+      return z.array(objetoDosCampos(c.item)).max(c.max);
+  }
+}
+
+function objetoDosCampos(campos: readonly Campo[]) {
+  return z.object(Object.fromEntries(campos.map((c) => [c.id, esquemaDoCampo(c).nullable().optional()])));
+}
+
+export function camposDoModelo(m: Modelo): Campo[] {
+  return m.partes.flatMap((p) => p.campos);
+}
+
+export function esquemaDoModelo(m: Modelo): z.ZodType<Conteudo> {
+  return objetoDosCampos(camposDoModelo(m)) as unknown as z.ZodType<Conteudo>;
+}
+
+function objeto(v: unknown): Record<string, unknown> | null {
+  return typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+}
+
+function lerCampos(campos: readonly Campo[], bruto: Record<string, unknown>): ItemDeLista {
+  const lido: ItemDeLista = {};
+  for (const c of campos) {
+    if (!Object.hasOwn(bruto, c.id)) continue;
+    const v = bruto[c.id];
+    if (c.tipo === "lista") {
+      if (!Array.isArray(v)) continue;
+      lido[c.id] = v.map(objeto).filter((i) => i !== null).slice(0, c.max).map((i) => lerCampos(c.item, i));
+      continue;
+    }
+    const r = esquemaDoCampo(c).safeParse(v);
+    if (r.success) lido[c.id] = r.data as ValorDeCampo;
+  }
+  return lido;
+}
+
+/**
+ * O que está no banco, pronto para desenhar. Um campo estragado some sozinho: a página que já está no ar não cai por
+ * causa dele. Quem salva usa `esquemaDoModelo`, que recusa.
+ */
+export function conteudoSeguro(m: Modelo, bruto: unknown): Conteudo {
+  return lerCampos(camposDoModelo(m), objeto(bruto) ?? {});
+}
+
+export function valorDe(c: Conteudo | ItemDeLista, campo: string): ValorDeCampo {
+  return Object.hasOwn(c, campo) ? c[campo] : null;
+}
+
+function vazio(v: ValorDeCampo): boolean {
+  return v === null || v === undefined || (typeof v === "string" && !v.trim()) || (Array.isArray(v) && v.length === 0);
+}
+
+type Vistoria = { parte: string; confirmadas: readonly string[]; vistas: Set<string>; achadas: Pendencia[] };
+
+/** `onde` = prefixo com a posição (`fotos.0.`); `chave` = sem ela (`fotos.`), que é o que a promessa usa. */
+function vistoriar(campos: readonly Campo[], c: Conteudo | ItemDeLista, onde: string, chave: string, v: Vistoria): void {
+  for (const campo of campos) {
+    if (campo.tipo === "liga") continue;
+    const valor = valorDe(c, campo.id);
+    const aponta = (motivo: Pendencia["motivo"], confirmar?: string) =>
+      v.achadas.push({ parte: v.parte, campo: onde + campo.id, nome: campo.nome, motivo, ...(confirmar ? { confirmar } : {}) });
+
+    if (campo.tipo === "lista" || campo.tipo === "produtos") {
+      const quantos = Array.isArray(valor) ? valor.length : 0;
+      if (quantos < campo.min && !(campo.opcional && quantos === 0)) {
+        aponta("poucos");
+        continue;
+      }
+    } else if (vazio(valor)) {
+      if (!campo.opcional) aponta("falta");
+      continue;
+    }
+    if (vazio(valor)) continue;
+    if (!esquemaDoCampo(campo).safeParse(valor).success) {
+      aponta("invalido");
+      continue;
+    }
+    if (campo.tipo === "lista") {
+      (valor as ItemDeLista[]).forEach((item, i) =>
+        vistoriar(campo.item, item, `${onde}${campo.id}.${i}.`, `${chave}${campo.id}.`, v));
+    }
+    if (campo.tipo === "foto") {
+      const foto = valor as { exemplo?: string; alt?: string };
+      if (foto.exemplo !== undefined) aponta("exemplo");
+      else if (!foto.alt?.trim()) aponta("sem_descricao");
+    }
+    const promessa = chave + campo.id;
+    if (campo.tipo === "texto" && campo.promessa && !v.confirmadas.includes(promessa) && !v.vistas.has(promessa)) {
+      v.vistas.add(promessa);
+      aponta("promessa", promessa);
+    }
+  }
+}
+
+/** Só as partes que o modelo deixa esconder. */
+export function escondidasDoModelo(m: Modelo, pedidas: readonly string[]): string[] {
+  return m.partes.filter((p) => p.podeEsconder && pedidas.includes(p.id)).map((p) => p.id);
+}
+
+/**
+ * O que trava publicar, na ordem da tela. Parte escondida não conta. `confirmadas` é `site_pages.confirmed`: a
+ * promessa dentro de lista é uma só para a lista toda (`beneficios.texto`), porque a posição muda ao reordenar.
+ */
+export function pendencias(
+  m: Modelo,
+  c: Conteudo,
+  confirmadas: readonly string[],
+  escondidas: readonly string[] = [],
+): Pendencia[] {
+  const fora = escondidasDoModelo(m, escondidas);
+  const achadas: Pendencia[] = [];
+  const vistas = new Set<string>();
+  for (const p of m.partes) {
+    if (!fora.includes(p.id)) vistoriar(p.campos, c, "", "", { parte: p.id, confirmadas, vistas, achadas });
+  }
+  return achadas;
+}
