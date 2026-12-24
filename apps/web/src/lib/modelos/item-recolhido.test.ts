@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { faltaNoItem, recolhe, temErroNoItem, tituloDoItem } from "./item-recolhido";
+import { faltaNoItem, puladaPorRegra, recolhe, temErroNoItem, tituloDoItem } from "./item-recolhido";
 import type { CampoDaLista } from "./editor";
 import type { Campo } from "./tipos";
 
@@ -43,4 +43,13 @@ test("erro de um campo dentro do item marca o item, sem confundir o 1 com o 10",
   assert.equal(temErroNoItem(erros, "perguntas.10"), true);
   assert.equal(temErroNoItem(erros, "perguntas.1"), false);
   assert.equal(temErroNoItem(new Map([["perguntas.1", "x"]]), "perguntas.1"), true);
+});
+
+test("a nota de pulada só aparece quando a regra vale", () => {
+  const regra = { pula_de: "2", pula_r1: "1" };
+  assert.equal(puladaPorRegra(regra, 2), true);
+  assert.equal(puladaPorRegra(regra, 1), false);
+  assert.equal(puladaPorRegra(regra, 0), false);
+  assert.equal(puladaPorRegra({ pula_de: "2" }, 2), false);
+  assert.equal(puladaPorRegra({}, 2), false);
 });

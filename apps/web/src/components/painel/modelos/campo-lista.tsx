@@ -2,7 +2,7 @@ import React, { useState, type ComponentType } from "react";
 import { ChevronDown, TriangleAlert } from "lucide-react";
 
 import { adicionarItem, idDoCampo, linhagem, moverItem, podeRemover, removerItem, type CampoDaLista } from "@/lib/modelos/editor";
-import { faltaNoItem, recolhe, temErroNoItem, tituloDoItem } from "@/lib/modelos/item-recolhido";
+import { faltaNoItem, recolhe, temErroNoItem, tituloDoItem, puladaPorRegra } from "@/lib/modelos/item-recolhido";
 import type { Campo as TipoDoCampo, ItemDeLista, ValorDeCampo } from "@/lib/modelos/tipos";
 import { cn } from "@/lib/utils";
 
@@ -87,8 +87,8 @@ export function CampoLista({ campo, caminho, valor, form, Campo }: Props) {
                   titulo={tituloDoItem(campo, item, i, produtos)}
                   aberto={estaAberto}
                   aviso={temErroNoItem(form.erros, doItem) ? "Tem campo para corrigir" : faltaNoItem(campo.item, item) ? "Falta preencher" : ""}
-                  // Só a pergunta do quiz tem estes dois.
-                  nota={item.pula_de && (item.pula_r1 || item.pula_r2) ? "Pulada conforme a resposta" : ""}
+                  // Só a pergunta do quiz tem regra de pular.
+                  nota={puladaPorRegra(item, i) ? "Pulada conforme a resposta" : ""}
                   aoTocar={() => setAberto(estaAberto ? null : linhagem(item))}
                 />
               )}

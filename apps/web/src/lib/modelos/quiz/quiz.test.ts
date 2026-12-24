@@ -194,7 +194,8 @@ test("escada no meio: só com duas ou mais indicações, preço da tabela", () =
   const escada = /<ul class="escada">(.+?)<\/ul>/.exec(html)?.[1] ?? "";
   assert.equal([...escada.matchAll(/<li>/g)].length, 3);
   assert.match(escada, /<li><small>Kit 11<\/small><b>20<\/b><span>R\$\u00a024,00<\/span><\/li>/);
-  assert.ok(html.indexOf('class="escada"') < html.indexOf('id="t-m7-3"'));
+  // O título vem antes no documento (leitor de tela e foco); o CSS é que põe a escada em cima.
+  assert.match(html, /<div data-op="3" class="com-escada"[^>]*><h2 class="pergunta" id="t-m7-3"[\s\S]*?<ul class="escada">/);
   assert.ok(!pagina(c, [TRES[0]]).html.includes("escada"));
   // Só a escada, sem texto e sem print, já faz a tela do meio existir.
   const so = comOpcao(2, 0, { meio_escada: true, meio_texto: "", meio_titulo: "", meio_foto: null });
@@ -319,4 +320,51 @@ test("vídeo do produto: o cartão vira botão com o player e o mesmo comprar; s
   assert.ok(!/<video[^>]*autoplay/.test(html));
   assert.equal([...html.matchAll(/<span class="thumb">/g)].length, 2);
   assert.ok(!pagina(comProdutos(), TRES).html.includes('data-abre="kit-'));
+});
+
+test("quantidade que não é um número de 1 a 99: a indicação não é oferecida, nunca vendida como uma", () => {
+  for (const quantidade of ["3x", "0", "-1", "1,"]) {
+    const conteudo = comProdutos();
+    const [primeiro, segundo, ...resto] = conteudo.indicados as ItemDeLista[];
+    conteudo.indicados = [{ ...primeiro, quantidade }, { ...segundo, mais: [{ produto: ["33"], quantidade }] }, ...resto];
+    assert.deepEqual(indicados(pagina(conteudo, TRES).contexto).map((x) => x.i), [2], quantidade);
+  }
+  const conteudo = comProdutos();
+  (conteudo.indicados as ItemDeLista[])[0].quantidade = " 1 ";
+  assert.equal(indicados(pagina(conteudo, TRES).contexto).length, 3);
+});
+
+test("conjunto diz o que vai nele; um produto só continua com o nome puro", () => {
+  const conteudo = comProdutos();
+  const [primeiro, segundo, ...resto] = conteudo.indicados as ItemDeLista[];
+  conteudo.indicados = [{ ...primeiro, pecas: "", mais: [{ produto: ["22"], quantidade: "2" }] }, { ...segundo, quantidade: "3" }, ...resto];
+  const { contexto, html } = pagina(conteudo, TRES, "publica", [], VENDA);
+  assert.deepEqual(indicados(contexto).map((x) => x.nome), ["Kit 11 + 2× Kit 22", "3× Kit 22", "Kit 33"]);
+  assert.match(html, /data-v-produto="Kit 11 \+ 2× Kit 22"/);
+  assert.match(html, /<p class="qtd"><b>Kit 11 \+ 2× Kit 22<\/b>/);
+});
+
+test("escada só quando todos os degraus têm peças: os preços são todos por peça", () => {
+  const c = comOpcao(7, 3, { meio_escada: true });
+  const [primeiro, ...resto] = c.indicados as ItemDeLista[];
+  assert.ok(!pagina({ ...c, indicados: [{ ...primeiro, pecas: "" }, ...resto] }, TRES).html.includes('class="escada"'));
+});
+
+test("tela só com a escada tem um título para o leitor de tela", () => {
+  const so = comOpcao(2, 0, { meio_escada: true, meio_texto: "", meio_titulo: "", meio_foto: null });
+  const perguntas = (so.perguntas as ItemDeLista[]).map((p, i) => (i === 1 ? { ...p, meio: true, meio_titulo_comum: "" } : p));
+  assert.match(pagina({ ...so, perguntas }, TRES).html, /data-passo="m2"[\s\S]*?<h2 class="pergunta sr" id="t-m2-0" tabindex="-1">[^<]+<\/h2><ul class="escada">/);
+});
+
+test("na prévia a linha do pagamento não fica com o endereço em branco", () => {
+  const { html } = pagina(comProdutos(), TRES, "previa");
+  assert.ok(!html.includes("<b></b>"));
+  assert.match(html, /<b>o endereço de pagamento<\/b>/);
+});
+
+test("quadros do resultado que citam pergunta pulada somem junto", () => {
+  const conteudo = { ...comProdutos(), res_diag_titulo: "Você marcou: {r8}", res_entrega: "Vai {f8}" };
+  const { html } = pagina(conteudo, TRES);
+  assert.match(html, /<p class="caixa diag" data-cita="8">/);
+  assert.match(html, /<div class="caixa entrega" data-cita="8">/);
 });

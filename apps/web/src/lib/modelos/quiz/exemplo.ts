@@ -120,7 +120,7 @@ const perguntas: ItemDeLista[] = [
   },
   {
     pergunta: "Quanto você quer investir neste pedido?",
-    // Nas idades que na loja têm um kit só, o orçamento não muda a indicação.
+    // Nas pontas da faixa de idade o orçamento não muda a indicação.
     pula_de: "3",
     pula_r1: "1",
     pula_r2: "4",

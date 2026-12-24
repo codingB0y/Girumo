@@ -43,3 +43,9 @@ export function faltaNoItem(campos: readonly Campo[], item: ItemDeLista): boolea
 export function temErroNoItem(erros: ReadonlyMap<string, string>, caminho: string): boolean {
   return [...erros.keys()].some((k) => k === caminho || k.startsWith(`${caminho}.`));
 }
+
+/** A regra de pular do quiz vale: aponta para uma pergunta anterior e tem resposta escolhida. `i` é a posição do item. */
+export function puladaPorRegra(item: ItemDeLista, i: number): boolean {
+  const de = Number(item.pula_de);
+  return de >= 1 && de <= i && Boolean(item.pula_r1 || item.pula_r2);
+}

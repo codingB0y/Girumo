@@ -266,8 +266,10 @@ const reaisCheios = (centavos: number) => (centavos % 100 ? reais(centavos) : `$
 export type Indicado = {
   /** Posição na lista do modelo: é o que os pontos usam. */
   i: number;
-  /** O primeiro produto: dá o nome e a foto. */
+  /** O primeiro produto: dá a foto e o vídeo. */
   produto: ProdutoNaPagina;
+  /** O nome oferecido: o do produto ou, num pedido com mais de uma unidade, tudo o que vai nele. */
+  nome: string;
   /** O que entra no pagamento: o produto e os "outros" do item, cada um uma vez, com a quantidade somada. */
   itens: ItemGuardado[];
   unidade: string;
@@ -279,9 +281,11 @@ export type Indicado = {
   cheio: number;
 };
 
-const quantidade = (item: ItemDeLista): number => {
-  const n = Number(textoCru(item, "quantidade"));
-  return Number.isInteger(n) && n > 1 ? Math.min(n, QUANTIDADE_MAX) : 1;
+/** Vazio é uma; o que não é um número de 1 a 99 é null: vender uma no lugar do que a loja quis dizer seria pior. */
+const quantidade = (item: ItemDeLista): number | null => {
+  const cru = textoCru(item, "quantidade").trim();
+  if (!cru) return 1;
+  return /^[1-9]\d?$/.test(cru) ? Number(cru) : null;
 };
 
 /** Os pedidos da lista que dão para montar hoje, com tudo à venda e em estoque, na ordem do modelo. */
@@ -293,17 +297,23 @@ export function indicados(c: ContextoDaPagina): Indicado[] {
       for (const linha of [item, ...sub(item, "mais")]) {
         const [sku] = Array.isArray(linha.produto) ? (linha.produto as string[]) : [];
         // Linha a mais sem produto escolhido ainda não é nada; sem o primeiro, o item não existe.
-        if (sku) pedido.set(sku, Math.min((pedido.get(sku) ?? 0) + quantidade(linha), QUANTIDADE_MAX));
-        else if (linha === item) return [];
+        if (sku) {
+          const n = quantidade(linha);
+          if (n === null) return [];
+          pedido.set(sku, Math.min((pedido.get(sku) ?? 0) + n, QUANTIDADE_MAX));
+        } else if (linha === item) return [];
       }
       const lidos = [...pedido].map(([sku, n]) => ({ sku, n, produto: c.produtos.find((p) => p.sku === sku) }));
       if (lidos.some(({ produto }) => !produto || !produto.temEstoque || !produto.vitrine.visivel)) return [];
       const soma = (preco: (p: ProdutoNaPagina) => number) => lidos.reduce((t, x) => t + Math.round(preco(x.produto!) * 100) * x.n, 0);
       const total = soma(precoDeVenda);
+      const nome = lidos.length === 1 && lidos[0].n === 1
+        ? lidos[0].produto!.nome
+        : lidos.map((x) => (x.n > 1 ? `${x.n}× ${x.produto!.nome}` : x.produto!.nome)).join(" + ");
       const n = Number(textoCru(item, "pecas"));
       const pecas = Number.isInteger(n) && n > 1 && n <= 100_000 ? n : 0;
       return [{
-        i, produto: lidos[0].produto!, itens: lidos.map((x) => ({ sku: x.sku, quantidade: x.n })), unidade: textoCru(item, "unidade"), pecas,
+        i, produto: lidos[0].produto!, nome, itens: lidos.map((x) => ({ sku: x.sku, quantidade: x.n })), unidade: textoCru(item, "unidade"), pecas,
         cada: pecas ? Math.round(total / pecas) : total, total, cheio: soma((p) => p.preco),
       }];
     });
@@ -352,12 +362,12 @@ function botaoDeCompra(c: ContextoDaPagina, x: Indicado, o: Compra, miolo: strin
 function sobCompra(c: ContextoDaPagina, v: Valores, o: Compra): string {
   const hosts = [...new Set(o.pagamentos.map((p) => new URL(p.url).host))].join(" e ");
   const cru = textoCru(c.conteudo, "res_botao_sob_comprar") || (hosts ? "Você paga em **{pagamento}**." : "O pagamento abre em outra tela.");
-  return vivo(v, cru).replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replaceAll("{pagamento}", () => escapeHtml(hosts));
+  return vivo(v, cru).replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replaceAll("{pagamento}", () => escapeHtml(hosts || "o endereço de pagamento"));
 }
 
 function dadosDoIndicado(c: ContextoDaPagina, x: Indicado): Record<string, string> {
   return {
-    produto: x.produto.nome,
+    produto: x.nome,
     preco: x.pecas ? reaisCheios(x.cada) : reais(x.total),
     total: reais(x.total),
     pecas: x.pecas ? String(x.pecas) : "",
@@ -420,10 +430,12 @@ function citadas(cru: string, perguntas: readonly ItemDeLista[]): string {
 
 /** Os produtos indicados lado a lado, do primeiro ao terceiro, subindo como degraus. */
 function escada(c: ContextoDaPagina, lista: readonly Indicado[]): string {
-  if (lista.length < 2) return "";
-  const degraus = lista.slice(0, 3).map((x) => {
+  const tres = lista.slice(0, 3);
+  // Sem as peças o preço seria o do pedido inteiro, ao lado de preços por peça.
+  if (tres.length < 2 || tres.some((x) => !x.pecas)) return "";
+  const degraus = tres.map((x) => {
     const d = dadosDoIndicado(c, x);
-    return `<li><small>${escapeHtml(d.produto)}</small>${d.pecas ? `<b>${d.pecas}</b>` : ""}<span>${d.preco}</span></li>`;
+    return `<li><small>${escapeHtml(d.produto)}</small><b>${d.pecas}</b><span>${d.preco}</span></li>`;
   });
   return `<ul class="escada">${degraus.join("")}</ul>`;
 }
@@ -486,10 +498,14 @@ function meio(c: ContextoDaPagina, v: Valores, p: ItemDeLista, q: number, lista_
       if (!paragrafo && !print && !degraus) return "";
       const legenda = texto(o, "meio_legenda");
       const oculto = c.modo === "publica" || achou++ ? " hidden" : "";
+      const cabeca = h
+        ? titulo(`t-m${q}-${j}`, vivo(v, h))
+        : degraus ? `<h2 class="pergunta sr" id="t-m${q}-${j}" tabindex="-1">Os produtos em escada</h2>` : "";
       return (
-        `<div data-op="${j}"${oculto}>` +
+        // O título vem antes no documento; o CSS põe a escada em cima dele.
+        `<div data-op="${j}"${degraus ? ' class="com-escada"' : ""}${oculto}>` +
+        cabeca +
         degraus +
-        (h ? titulo(`t-m${q}-${j}`, vivo(v, h)) : "") +
         (paragrafo ? `<p class="lead">${vivo(v, paragrafo)}</p>` : "") +
         (print ? `<figure class="print">${print}${legenda ? `<figcaption>${legenda}</figcaption>` : ""}</figure>` : "") +
         "</div>"
@@ -551,7 +567,7 @@ function capaDoCartao(c: ContextoDaPagina, x: Indicado): string {
   if (!videoDoProduto(x)) return `<span class="thumb">${capa}</span>`;
   const rotulo = textoCru(c.conteudo, "res_ver_kit") || "Ver em vídeo";
   return (
-    `<button class="thumb" type="button" data-abre="kit-${x.i}" aria-label="${escapeHtml(`${rotulo}: ${x.produto.nome}`)}">` +
+    `<button class="thumb" type="button" data-abre="kit-${x.i}" aria-label="${escapeHtml(`${rotulo}: ${x.nome}`)}">` +
     `${capa}<span class="play"><i>▶</i>${escapeHtml(rotulo)}</span></button>`
   );
 }
@@ -562,14 +578,14 @@ function janelaDoCartao(c: ContextoDaPagina, x: Indicado, botao: string): string
   const d = dadosDoIndicado(c, x);
   const preco = x.pecas ? `${d.preco} ${textoCru(c.conteudo, "res_por_peca")} · ${d.total} ${textoCru(c.conteudo, "res_total_legenda")}` : d.total;
   const foto = x.produto.fotos[0]?.url;
-  const player = videoDoCampo(c, "video", { titulo: x.produto.nome }, { video: x.produto.vitrine.video });
-  return janela(`kit-${x.i}`, x.produto.nome, preco, (foto ? player.replace("<video", () => `<video poster="${escapeHtml(foto)}"`) : player) + botao);
+  const player = videoDoCampo(c, "video", { titulo: x.nome }, { video: x.produto.vitrine.video });
+  return janela(`kit-${x.i}`, x.nome, preco, (foto ? player.replace("<video", () => `<video poster="${escapeHtml(foto)}"`) : player) + botao);
 }
 
 function cartao(c: ContextoDaPagina, v: Valores, x: Indicado, base: Indicado, visivel: boolean): string {
   const d = dadosDoIndicado(c, x);
   const de: Valores = { perguntas: v.perguntas, atual: d };
-  const quantos = x.pecas ? `${x.pecas} ${x.unidade}`.trim() : x.produto.vitrine.resumo ?? x.produto.nome;
+  const quantos = x.pecas ? `${x.pecas} ${x.unidade}`.trim() : (x.nome === x.produto.nome ? x.produto.vitrine.resumo ?? x.nome : x.nome);
   const porPeca = x.pecas ? texto(c.conteudo, "res_por_peca") : x.cheio > x.total ? `de ${reais(x.cheio)}` : "";
   const total = x.pecas ? `<p class="total"><b>${d.total}</b> ${texto(c.conteudo, "res_total_legenda")}</p>` : "";
   const rotulo = textoCru(c.conteudo, "res_grade_rotulo");
@@ -735,13 +751,13 @@ function resultado(c: ContextoDaPagina, v: Valores, lista: Indicado[]): { html: 
     lista.map((x, i) => cartao(c, v, x, lista[0], i === 0)).join("") +
     botao +
     sobTopo +
-    (diag ? `<p class="caixa diag"><b>${vivo(v, diag)}</b><span>${vivo(v, textoCru(c.conteudo, "res_diag_texto"))}</span></p>` : "");
+    (diag ? `<p class="caixa diag"${citadas(`${diag} ${textoCru(c.conteudo, "res_diag_texto")}`, v.perguntas)}><b>${vivo(v, diag)}</b><span>${vivo(v, textoCru(c.conteudo, "res_diag_texto"))}</span></p>` : "");
   const meioDoResultado =
     (porque ? `<ul class="porque">${porque}</ul>` : "") +
     (outro && lista.length > 1
       ? `<div class="caixa outro" hidden data-modelo="${escapeHtml(outro)}" data-botao="${texto(c.conteudo, "res_outro_botao")}" data-voltar="${texto(c.conteudo, "res_voltar")}"><p></p><button class="link" type="button"></button></div>`
       : "") +
-    (entrega ? `<div class="caixa entrega">${ICONE_ENTREGA}<p>${vivo(v, entrega)}</p></div>` : "");
+    (entrega ? `<div class="caixa entrega"${citadas(entrega, v.perguntas)}>${ICONE_ENTREGA}<p>${vivo(v, entrega)}</p></div>` : "");
 
   const sucesso = textoCru(c.conteudo, "fecho_sucesso");
   const resumoDoFecho = textoCru(c.conteudo, "fecho_resumo");

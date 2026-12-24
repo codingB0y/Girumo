@@ -72,6 +72,8 @@ button.link{min-height:44px;padding-block:10px}
 .meio .pergunta{margin-top:18px}
 .meio .lead{font-size:16px}
 .seguir{margin-top:22px}
+.com-escada{display:flex;flex-direction:column}
+.com-escada .escada{order:-1}
 .escada{list-style:none;padding:0;margin:4px 0 0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;align-items:end}
 .escada li{background:#fff;border:2px solid var(--noite);border-radius:14px;padding:10px 8px;box-shadow:4px 4px 0 var(--m-azul);text-align:center}
 .escada li:nth-child(2){padding-top:24px;background:var(--noite);color:#fff;box-shadow:4px 4px 0 var(--laranja)}
