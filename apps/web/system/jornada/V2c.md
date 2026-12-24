@@ -1,8 +1,17 @@
-<!-- Vira as duas seções abaixo depois do merge das dependências; este arquivo e o .patch saem antes do PR. -->
+# Jornada V2c: detalhe do pedido do Bling e reprocessar
 
-# Para `apps/web/system/NEXT.md`
+## `POST /api/admin/tenants/[id]/jornada/reprocessar`
 
-## HANDOFF → Jornada: itens, código do pedido do Bling e reprocessar (V2c) — 24/12/2026
+Platform admin only (`getAdminContext`, else 401). Body `{ dias: 1..90 }`, integer and nothing else (else 400). Unknown store → 404.
+Turns the store's sign-ups (`site_captures`, `lp_captures`) and chat sessions of the last `dias` days into `retroativo` visits and
+recomputes the credit of the sales in the period. Repeating gives the same result.
+
+→ `200 { terminou: boolean, visitas: number, puladas: number, vendas: number }`, counts of this call only (`visitas` includes the
+ones that already existed). `terminou: false` = out of time (240 s): call again with the same `dias` to continue (within one day;
+after that it starts over). `409` when the Jornada is off for the store or another run is in progress; `500` keeps the position.
+Writes one row in `logs` (`admin.jornada.reprocessar`) with the admin's id, never the e-mail.
+
+## Passagem de bastão
 
 - `detalhe` é o último passo de `sincronizarLoja`, só no cron, com a fila vazia e 20 s de sobra. Usa o cliente da rodada: nunca criar
   outro. Até 20 pedidos por execução, do mais novo para o mais antigo. Erro dele não chega ao cartão nem ao disjuntor do Bling;
@@ -17,16 +26,3 @@
   do telefone: o e-mail foi digitado, e a via `retroativo` junta como porta forte. Visita com `consent = 'sem_resposta'` (C2a);
 - quem pediu para ser esquecida é pulada pelo que ainda a aponta (contato do Bling, venda em `orders`). Quem só tinha visita, sem
   venda, não deixa marca: o cadastro dela em `site_captures` a traria de volta. Esquecer precisa apagar o cadastro também.
-
-# Para `apps/web/system/API_CONTRACTS.md`
-
-### `POST /api/admin/tenants/[id]/jornada/reprocessar`
-
-Platform admin only (`getAdminContext`, else 401). Body `{ dias: 1..90 }`, integer and nothing else (else 400). Unknown store → 404.
-Turns the store's sign-ups (`site_captures`, `lp_captures`) and chat sessions of the last `dias` days into `retroativo` visits and
-recomputes the credit of the sales in the period. Repeating gives the same result.
-
-→ `200 { terminou: boolean, visitas: number, puladas: number, vendas: number }`, counts of this call only (`visitas` includes the
-ones that already existed). `terminou: false` = out of time (240 s): call again with the same `dias` to continue (within one day;
-after that it starts over). `409` when the Jornada is off for the store or another run is in progress; `500` keeps the position.
-Writes one row in `logs` (`admin.jornada.reprocessar`) with the admin's id, never the e-mail.

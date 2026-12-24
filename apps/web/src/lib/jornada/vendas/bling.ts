@@ -7,12 +7,14 @@ import type { ChaveDePessoa } from "@/lib/jornada/tipos";
 import { chaveDoTelefone } from "@/lib/pages/phone";
 import { lerConexao, type StatusConexao } from "@/lib/stores/bling-conexoes";
 import { lerContatosPorIds, type ContatoGuardado } from "@/lib/stores/bling-contatos";
+import { vendasConhecidas } from "@/lib/stores/jornada-detalhe";
 import * as pedidos from "@/lib/stores/jornada-pedidos";
 import type { Esquecimentos, PedidoDoBling, PontoDaLeitura, VendaEmOrders } from "@/lib/stores/jornada-pedidos";
 import { lerSite } from "@/lib/stores/jornada-sites";
 import { gravarVenda } from "@/lib/stores/jornada-vendas";
 import { identificar } from "@/lib/stores/jornada-visitas";
 
+import { precisaDoDetalhe } from "./detalhe-regras";
 import type { Tarefa } from "./rodada";
 
 /**
@@ -31,6 +33,7 @@ export type DepsDoBling = {
   pedidosDepois: typeof pedidos.pedidosDoBlingDepois;
   contatos: (tenantId: string, ids: readonly number[]) => Promise<ContatoGuardado[]>;
   orders: typeof pedidos.vendasEmOrders;
+  conhecidas: typeof vendasConhecidas;
   esquecimentos: typeof pedidos.lerEsquecimentos;
   identificar: typeof identificar;
   gravarVenda: typeof gravarVenda;
@@ -42,6 +45,7 @@ export const DEPS_DO_BLING: DepsDoBling = {
   pedidosDepois: pedidos.pedidosDoBlingDepois,
   contatos: lerContatosPorIds,
   orders: pedidos.vendasEmOrders,
+  conhecidas: vendasConhecidas,
   esquecimentos: pedidos.lerEsquecimentos,
   identificar,
   gravarVenda,
@@ -54,6 +58,8 @@ export type LoteDoBling = {
   telefonesDaLoja: ReadonlySet<string>;
   contatos: ReadonlyMap<number, ContatoGuardado>;
   orders: ReadonlyMap<string, VendaEmOrders>;
+  /** As que a Jornada já tem. */
+  conhecidas: Awaited<ReturnType<typeof vendasConhecidas>>;
   esquecimentos: Esquecimentos;
 };
 
@@ -64,12 +70,13 @@ export async function abrirLote(
   comum: Pick<LoteDoBling, "agora" | "situacoes" | "telefonesDaLoja">,
 ): Promise<LoteDoBling> {
   const semNulos = <T>(v: (T | null)[]) => [...new Set(v.filter((x): x is T => x !== null))];
-  const [contatos, orders, esquecimentos] = await Promise.all([
+  const [contatos, orders, conhecidas, esquecimentos] = await Promise.all([
     deps.contatos(tenantId, semNulos(lidos.map((p) => p.contatoId))),
     deps.orders(tenantId, semNulos(lidos.map((p) => p.orderId))),
+    deps.conhecidas(tenantId, lidos.map((p) => p.id)),
     deps.esquecimentos(tenantId),
   ]);
-  return { ...comum, contatos: new Map(contatos.map((c) => [c.blingContactId, c])), orders, esquecimentos };
+  return { ...comum, contatos: new Map(contatos.map((c) => [c.blingContactId, c])), orders, conhecidas, esquecimentos };
 }
 
 /** O telefone que diz quem é a pessoa. O de enfeite (oito dígitos iguais) é de todo mundo, e o da loja é o do balcão. */
@@ -127,6 +134,8 @@ export async function gravarPedidoDoBling(deps: DepsDoBling, tenantId: string, p
   await deps.gravarVenda(tenantId, {
     fonte: venda && p.orderId ? { blingOrderId: p.id, orderId: p.orderId } : { blingOrderId: p.id },
     situacao, em, valor, telefone: serve ? telefone : null, pessoaId, ...(semPessoa ? { semPessoa } : {}),
+    // O passo do fim da sincronização do Bling (`detalhe.ts`) lê os itens e o código.
+    ...(!esquecida && tipo !== "excluido" && precisaDoDetalhe(lote.conhecidas.get(p.id), em, lote.agora) ? { detalhePendente: true } : {}),
   });
 }
 
