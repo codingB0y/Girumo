@@ -155,9 +155,9 @@ jobs:
 
   # Gate de drift de schema dev x prod (D.4 da auditoria de 22/08/2026).
   #
-  # Precisa existir porque o job `e2e` abaixo roda contra o Supabase de DEV:
-  # enquanto os dois schemas divergirem, a suite verde nao e evidencia sobre
-  # producao. Em 22/08 dev tinha `plans.price_cents` e prod nao, e o E2E ficou
+  # Precisa existir porque o job `e2e` abaixo nao olha banco nenhum da nuvem:
+  # ele monta o schema a partir das migracoes. So vale como evidencia sobre
+  # producao enquanto dev, prod e a baseline forem iguais. Em 22/08 dev tinha `plans.price_cents` e prod nao, e o E2E ficou
   # verde enquanto /admin/billing mostrava MRR R$ 0,00 em producao.
   #
   # Conecta so em DEV: a assinatura de prod e versionada em
@@ -192,7 +192,7 @@ jobs:
           node-version: 22
           cache: npm
 
-      # Mesmo padrao do job e2e: sem segredo o job vira aviso, nao vermelho.
+      # Sem segredo o job vira aviso, nao vermelho.
       # PR de fork nao recebe segredo, e CI vermelho por falta de credencial
       # ensina o time a ignorar o gate.
       - id: credenciais
@@ -240,7 +240,7 @@ jobs:
           node-version: 22
           cache: npm
 
-      # Mesmo padrao de `drift` e `e2e`: sem segredo o job vira aviso, nao
+      # Mesmo padrao de `drift`: sem segredo o job vira aviso, nao
       # vermelho. O proprio script ja sai 0 quando falta credencial; este passo
       # existe so para o aviso aparecer no resumo do run.
       - id: credenciais
