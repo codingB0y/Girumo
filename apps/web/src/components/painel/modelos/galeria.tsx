@@ -1,14 +1,14 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import Link from "next/link";
 import { Loader2 } from "lucide-react";
 
 import { montarContexto } from "@/lib/modelos/contexto";
-import { lerMarca } from "@/lib/modelos/marca";
 import type { ModeloDaGaleria } from "@/lib/modelos/painel-api";
 import { modeloPronto } from "@/lib/modelos/registro";
 import { renderPagina } from "@/lib/modelos/render";
-import type { Modelo } from "@/lib/modelos/tipos";
+import type { Marca, Modelo } from "@/lib/modelos/tipos";
 import { cn } from "@/lib/utils";
 
 import { SECUNDARIO } from "./formulario";
@@ -18,13 +18,13 @@ const LARGURA = 390;
 const ALTURA = 600;
 const ESCALA = 0.5;
 
-/** O conteúdo de exemplo do modelo, sem os dados da loja: a lista de modelos não os traz. */
-function htmlDoExemplo(modelo: Modelo): string {
+/** O conteúdo de exemplo do modelo com os dados da loja. */
+function htmlDoExemplo(modelo: Modelo, marca: Marca): string {
   const contexto = montarContexto({
     modelo,
     modo: "previa",
     conteudo: modelo.exemplo,
-    marca: lerMarca({}),
+    marca,
     lugar: { uso: "girumo", loja: "loja" },
     escondidas: [],
   });
@@ -33,8 +33,8 @@ function htmlDoExemplo(modelo: Modelo): string {
 }
 
 /** Figura parada do começo da página: `sandbox=""` (nada roda, nada se clica) e só o topo aparece. */
-function Miniatura({ modelo }: { modelo: Modelo }) {
-  const html = useMemo(() => htmlDoExemplo(modelo), [modelo]);
+function Miniatura({ modelo, marca }: { modelo: Modelo; marca: Marca }) {
+  const html = useMemo(() => htmlDoExemplo(modelo, marca), [modelo, marca]);
   return (
     <div aria-hidden="true" className="relative overflow-hidden rounded-lg bg-canvas-100" style={{ height: ALTURA * ESCALA }}>
       <iframe
@@ -53,20 +53,24 @@ function Miniatura({ modelo }: { modelo: Modelo }) {
 
 type Props = {
   modelos: readonly ModeloDaGaleria[];
+  marca: Marca;
   criando: string | null;
   erro: string | null;
   aoUsar: (modelo: string) => void;
 };
 
 /** A seção "Modelos" da tela Páginas. */
-export function GaleriaDeModelos({ modelos, criando, erro, aoUsar }: Props) {
+export function GaleriaDeModelos({ modelos, marca, criando, erro, aoUsar }: Props) {
   const [filtro, setFiltro] = useState<string | null>(null);
   const funis = grupoDosFunis(modelos);
   const mostrados = filtro ? modelos.filter((m) => m.funil === filtro) : modelos;
 
   return (
     <section aria-labelledby="paginas-modelos" className="space-y-3">
-      <h2 id="paginas-modelos" className="font-brand text-20 font-bold text-volt-950">Modelos</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="paginas-modelos" className="font-brand text-20 font-bold text-volt-950">Modelos</h2>
+        <Link href="/painel/pages/site/dados" className={SECUNDARIO}>Dados da loja</Link>
+      </div>
       <p className="text-13 text-slate-600">O desenho já vem pronto. Você troca os textos e as opções.</p>
       {funis.length > 1 && (
         <div role="group" aria-label="Filtrar os modelos por funil" className="flex flex-wrap gap-2">
@@ -89,7 +93,7 @@ export function GaleriaDeModelos({ modelos, criando, erro, aoUsar }: Props) {
           const modelo = modeloPronto(m.id)?.modelo;
           return (
             <li key={m.id} className="pn-card flex flex-col gap-2 rounded-xl p-3">
-              {modelo && <Miniatura modelo={modelo} />}
+              {modelo && <Miniatura modelo={modelo} marca={marca} />}
               <h3 className="font-brand text-15 font-bold text-volt-950">{m.nome}</h3>
               <p className="text-13 text-slate-600">{m.descricao}</p>
               <p className="text-13 text-slate-600">Conta no funil {nomeDoFunil(m.funil)}</p>

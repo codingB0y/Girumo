@@ -3,6 +3,8 @@ import { test } from "node:test";
 
 import {
   abrirConteudo,
+  donoDoCampo,
+  trocarSeIgual,
   adicionarItem,
   desfazer,
   errosDoRascunho,
@@ -202,4 +204,53 @@ test("o erro diz em que parte está", () => {
     [...errosPorParte(modeloDeTeste, [{ campo: "titulo" }, { campo: "beneficios.0.texto" }, { campo: "beneficios.1.texto" }])],
     [["chamada", 1], ["beneficios", 2]],
   );
+});
+
+test("envio de foto: só entra se o caminho ainda guarda o que foi visto na hora de escolher", () => {
+  const foto = { midia: "antiga", alt: "Antiga" };
+  const nova = { midia: "nova", alt: "" };
+  const c = { capa: foto, fotos: [{ foto, legenda: "A" }, { foto: { midia: "outra", alt: "" }, legenda: "B" }] };
+  const visto = { valor: foto, dono: donoDoCampo(c, "fotos.0.foto") };
+
+  assert.equal(donoDoCampo(c, "capa"), null);
+  assert.deepEqual((trocarSeIgual(c, "fotos.0.foto", visto, nova).fotos as { foto: unknown }[])[0].foto, nova);
+  // Reordenou: o caminho agora é de outra foto.
+  const trocado = moverItem(c, "fotos", 0, 1);
+  assert.equal(trocarSeIgual(trocado, "fotos.0.foto", visto, nova), trocado);
+  // Outra mudança no resto da página não atrapalha.
+  assert.equal(trocarSeIgual({ ...c, titulo: "x" }, "capa", { valor: foto, dono: null }, nova).capa, nova);
+});
+
+test("envio de foto em espaço vazio: confere também o item, para não cair no vizinho", () => {
+  const c = { fotos: [{ legenda: "A" }, { legenda: "B" }] };
+  const visto = { valor: undefined, dono: donoDoCampo(c, "fotos.0.foto") };
+  const nova = { midia: "nova", alt: "" };
+  const reordenado = moverItem(c, "fotos", 0, 1);
+  assert.equal(trocarSeIgual(reordenado, "fotos.0.foto", visto, nova), reordenado);
+  assert.notEqual(trocarSeIgual(c, "fotos.0.foto", visto, nova), c);
+});
+
+test("envio de foto em item novo: escrever a legenda durante o envio não descarta a foto", () => {
+  const c = { fotos: [{ legenda: "A" }, { legenda: "" }] };
+  const visto = { valor: undefined, dono: donoDoCampo(c, "fotos.1.foto") };
+  const digitado = mudarCampo(mudarCampo(c, "fotos.1.legenda", "B"), "fotos.1.legenda", "Bo");
+  const nova = { midia: "nova", alt: "" };
+  assert.notEqual(trocarSeIgual(digitado, "fotos.1.foto", visto, nova), digitado);
+  // Reordenado ou removido continua recusado.
+  for (const mexido of [moverItem(digitado, "fotos", 1, -1), { fotos: [digitado.fotos] as never }]) {
+    assert.equal(trocarSeIgual(mexido, "fotos.1.foto", visto, nova), mexido);
+  }
+});
+
+test("foto pequena: mexer no foco ou na descrição não impede usar a nova", () => {
+  const c = { fotos: [{ foto: { midia: "antiga", alt: "A" } }, { foto: { midia: "antiga", alt: "A" } }] };
+  const visto = { valor: c.fotos[0].foto, dono: donoDoCampo(c, "fotos.0.foto") };
+  const mexido = mudarCampo(c, "fotos.0.foto", { midia: "antiga", foco: null, alt: "Outra descrição" });
+  const nova = { midia: "nova", alt: "" };
+  assert.notEqual(trocarSeIgual(mexido, "fotos.0.foto", visto, nova), mexido);
+  // A mesma foto no vizinho não engana.
+  const trocado = moverItem(mexido, "fotos", 0, 1);
+  assert.equal(trocarSeIgual(trocado, "fotos.0.foto", visto, nova), trocado);
+  const outra = mudarCampo(c, "fotos.0.foto", { midia: "terceira", alt: "" });
+  assert.equal(trocarSeIgual(outra, "fotos.0.foto", visto, nova), outra);
 });

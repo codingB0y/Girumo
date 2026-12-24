@@ -21,6 +21,8 @@ const t = (id: string, nome: string, max: number, o: { linhas?: number; promessa
   ({ id, nome, tipo: "texto", max, ...o });
 const foto = (id: string, nome: string, proporcao: readonly [number, number], minimo: readonly [number, number], opcional?: true, ajuda?: string): Campo =>
   ({ id, nome, tipo: "foto", proporcao, minimo, ...(opcional ? { opcional } : {}), ...(ajuda ? { ajuda } : {}) });
+/** Print de conversa: a altura é livre, então não se corta (só a largura tem mínimo). */
+const print = (id: string, nome: string, opcional?: true): Campo => ({ ...foto(id, nome, [3, 1], [480, 160], opcional), semCorte: true }) as Campo;
 const escolha = (id: string, nome: string, opcoes: readonly (readonly [string, string])[], ajuda?: string): Campo =>
   ({ id, nome, tipo: "escolha", opcional: true, opcoes: opcoes.map(([valor, n]) => ({ valor, nome: n })), ...(ajuda ? { ajuda } : {}) });
 
@@ -34,7 +36,7 @@ const OPCAO: Campo[] = [
   t("frase", "Como aparece numa frase", 140, { opcional: true, ajuda: "Entra onde o texto tiver {f1}, {f2}…" }),
   t("meio_titulo", "Tela do meio: título só desta resposta", 90, { opcional: true }),
   t("meio_texto", "Tela do meio: texto", 320, { linhas: 4, opcional: true, promessa: true }),
-  foto("meio_foto", "Tela do meio: print ou foto", [3, 1], [480, 160], true),
+  print("meio_foto", "Tela do meio: print ou foto", true),
   t("meio_legenda", "Tela do meio: legenda", 80, { opcional: true }),
   ...Array.from({ length: MAX_PRODUTOS }, (_, i) => escolha(`pontos_${i + 1}`, `Pontos no ${i + 1}º produto`, PONTOS)),
 ];
@@ -138,7 +140,7 @@ const partes: Modelo["partes"] = [
         item: [
           t("frase", "Fala", 240, { linhas: 3, promessa: true }),
           t("autor", "Quem falou", 60),
-          foto("print", "Print da mensagem", [3, 1], [480, 160], true),
+          print("print", "Print da mensagem", true),
           escolha("para", "Mostrar para quem respondeu na 1ª pergunta", Array.from({ length: 8 }, (_, i) => [String(i + 1), `A ${i + 1}ª resposta`] as const), "Vazio: para todos."),
         ],
       },
@@ -157,7 +159,7 @@ const partes: Modelo["partes"] = [
       t("prova_fala", "Fala embaixo do vídeo", 160, { opcional: true, promessa: true }),
       t("prova_autor", "Quem falou", 80, { opcional: true }),
       t("prova_mais", "Botão para ver mais mensagens", 50, { opcional: true }),
-      { id: "prova_prints", nome: "Mensagens", tipo: "lista", min: 0, max: 12, opcional: true, item: [foto("foto", "Print", [3, 1], [480, 160]), t("legenda", "Quem mandou", 60)] },
+      { id: "prova_prints", nome: "Mensagens", tipo: "lista", min: 0, max: 12, opcional: true, item: [print("foto", "Print"), t("legenda", "Quem mandou", 60)] },
       t("prova_nota", "Nota sobre os prints", 160, { opcional: true, promessa: true }),
     ],
   },

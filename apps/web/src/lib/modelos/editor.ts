@@ -4,6 +4,7 @@
  * `esquemaDoModelo` do PATCH.
  */
 import { camposDoModelo, conteudoSeguro, esquemaDoModelo } from "./campos";
+import { valorNoCaminho } from "./contexto";
 import { conteudoNaVersao, type ModeloPronto } from "./registro";
 import type { Campo, Conteudo, ItemDeLista, Modelo, Parte, ValorDeCampo } from "./tipos";
 
@@ -74,6 +75,16 @@ export function abrirConteudo(
 
 // ------------------------------------------------------------------- mudar
 
+/** Item de lista reescrito (digitar na legenda) continua o mesmo item: a marca passa do antigo para o novo. */
+const LINHAGENS = new WeakMap<ItemDeLista, object>();
+
+function linhagem(item: ItemDeLista | null): object | null {
+  if (!item) return null;
+  const marca = LINHAGENS.get(item) ?? {};
+  LINHAGENS.set(item, marca);
+  return marca;
+}
+
 /** Troca o que está no caminho; devolve o MESMO objeto quando nada muda ou o caminho não existe. */
 function trocar(dono: ItemDeLista, pedacos: readonly string[], muda: (v: ValorDeCampo | undefined) => ValorDeCampo): ItemDeLista {
   const [campo, posicao, ...resto] = pedacos;
@@ -86,12 +97,44 @@ function trocar(dono: ItemDeLista, pedacos: readonly string[], muda: (v: ValorDe
   const item = itens[Number(posicao)];
   if (!item) return dono;
   const novo = trocar(item, resto, muda);
-  return novo === item ? dono : { ...dono, [campo]: itens.map((i) => (i === item ? novo : i)) };
+  if (novo === item) return dono;
+  LINHAGENS.set(novo, linhagem(item)!);
+  return { ...dono, [campo]: itens.map((i) => (i === item ? novo : i)) };
 }
 
 /** `caminho` = `titulo` ou `beneficios.0.texto`. */
 export function mudarCampo(conteudo: Conteudo, caminho: string, valor: ValorDeCampo | undefined): Conteudo {
   return trocar(conteudo, caminho.split("."), () => valor ?? null);
+}
+
+/** O item de lista que guarda o campo; null no campo solto da página. */
+export function donoDoCampo(conteudo: Conteudo, caminho: string): ItemDeLista | null {
+  const pedacos = caminho.split(".");
+  if (pedacos.length < 3) return null;
+  const [lista, posicao] = pedacos.slice(-3);
+  const itens = valorNoCaminho(conteudo, [...pedacos.slice(0, -3), lista].join("."));
+  return Array.isArray(itens) ? ((itens as ItemDeLista[])[Number(posicao)] ?? null) : null;
+}
+
+/** O que estava no campo quando um envio começou. */
+export type Visto = { valor: ValorDeCampo | undefined; dono: ItemDeLista | null };
+
+/** Mesma imagem, mesmo com o foco ou a descrição mudados depois. */
+function mesmoValor(agora: unknown, visto: ValorDeCampo): boolean {
+  if (agora === visto) return true;
+  const a = objeto(agora);
+  const v = objeto(visto);
+  return !!a && !!v && (v.midia !== undefined || v.exemplo !== undefined) && a.midia === v.midia && a.exemplo === v.exemplo;
+}
+
+/** Como `mudarCampo`, mas só se o campo continua como foi visto; senão devolve o MESMO conteúdo. */
+export function trocarSeIgual(conteudo: Conteudo, caminho: string, visto: Visto, valor: ValorDeCampo): Conteudo {
+  const agora = valorNoCaminho(conteudo, caminho);
+  // O valor não distingue do vizinho (vazio, ou a mesma foto): confere o item também.
+  const igual =
+    linhagem(donoDoCampo(conteudo, caminho)) === linhagem(visto.dono) &&
+    (visto.valor == null ? agora == null : mesmoValor(agora, visto.valor));
+  return igual ? mudarCampo(conteudo, caminho, valor) : conteudo;
 }
 
 function mudarLista(conteudo: Conteudo, caminho: string, muda: (itens: ItemDeLista[]) => ItemDeLista[] | null): Conteudo {

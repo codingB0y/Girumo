@@ -12,7 +12,8 @@ import { ID_PUBLICO_RE } from "@/lib/chat/schema";
 import { caminhoValido, PEDACO_RE } from "./caminho";
 import type { Campo, Conteudo, ItemDeLista, Modelo, Pendencia, ValorDeCampo } from "./tipos";
 
-export const ID_DE_MIDIA_RE = /^[A-Za-z0-9_-]{1,64}$/;
+/** O id é o caminho no Storage em base64url: passa de 100 caracteres. */
+export const ID_DE_MIDIA_RE = /^[A-Za-z0-9_-]{1,200}$/;
 export const EXEMPLO_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*\.(?:webp|avif|jpg|png|svg)$/;
 export const UUID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const SKU_RE = /^[A-Za-z0-9._-]{1,64}$/;
@@ -188,6 +189,30 @@ function vistoriar(campos: readonly Campo[], c: Conteudo | ItemDeLista, onde: st
       aponta("promessa", promessa);
     }
   }
+}
+
+/** As fotos da biblioteca no conteúdo, com o caminho do campo (`galeria.0.foto`), dentro das listas também. */
+export function fotosDoConteudo(campos: readonly Campo[], c: Conteudo | ItemDeLista, onde = ""): { campo: string; midia: string }[] {
+  return campos.flatMap((campo) => {
+    const valor = valorDe(c, campo.id);
+    if (campo.tipo === "lista") {
+      return Array.isArray(valor)
+        ? (valor as ItemDeLista[]).flatMap((item, i) => fotosDoConteudo(campo.item, item, `${onde}${campo.id}.${i}.`))
+        : [];
+    }
+    const midia = campo.tipo === "foto" ? objeto(valor)?.midia : undefined;
+    return typeof midia === "string" ? [{ campo: onde + campo.id, midia }] : [];
+  });
+}
+
+/** Todo `midia` que já está num rascunho gravado, sem depender dos campos do modelo de hoje. */
+export function midiasGravadas(bruto: unknown, achadas = new Set<string>()): Set<string> {
+  if (typeof bruto !== "object" || bruto === null) return achadas;
+  for (const [chave, v] of Object.entries(bruto)) {
+    if (chave === "midia" && typeof v === "string") achadas.add(v);
+    else midiasGravadas(v, achadas);
+  }
+  return achadas;
 }
 
 /** Os SKUs de todo campo `produtos`, também os de dentro de lista: sem repetir, na ordem da tela. */
