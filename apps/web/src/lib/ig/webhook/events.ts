@@ -88,6 +88,14 @@ export type MensagemEnviada = z.infer<typeof mensagemEnviada>;
 export type ContaConectada = z.infer<typeof contaConectada>;
 export type ContaDesconectada = z.infer<typeof contaDesconectada>;
 
+const deFora = (v: unknown) => typeof (v as { platform?: unknown } | null | undefined)?.platform === "string" && (v as { platform: string }).platform !== "instagram";
+
+/** Aviso de outra plataforma (o endereço do Instagram recebe os da conta inteira): sai antes de qualquer leitura. */
+export function ehDeOutraPlataforma(json: unknown): boolean {
+  const e = json as { message?: unknown; comment?: unknown; account?: unknown } | null;
+  return typeof e === "object" && e !== null && (deFora(e.message) || deFora(e.comment) || deFora(e.account));
+}
+
 /** `null` = não é nosso (outro tipo de evento) ou fora do contrato: a rota responde 202 e esquece. */
 export function lerEvento(json: unknown): EventoZernio | null {
   const r = eventoZernio.safeParse(json);

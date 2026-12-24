@@ -25,6 +25,12 @@ export const SENTRY_CSP_HOST = "https://*.sentry.io";
 const CHAVES_SENSIVEIS =
   /^(authorization|cookie|set-cookie|x-engine-token|password|senha|token|secret|apikey|api_key|access_token|refresh_token|.*secret.*|.*token.*)$/i;
 
+/**
+ * Endereços cujo corpo é a conversa de uma cliente. O SDK guarda o começo do corpo de toda request no relatório de erro, e
+ * o texto não tem chave com nome de segredo para o filtro achar: aqui o corpo sai inteiro.
+ */
+const CORPO_E_CONVERSA = /\/api\/(whatsapp\/aviso|ig\/webhook)(?:[/?#]|$)/;
+
 const FILTRADO = "[Filtrado]";
 
 type Registro = Record<string, unknown>;
@@ -86,6 +92,7 @@ export function scrubEvent<T>(evento: T): T {
       // Cookies vão inteiros: não há cookie nosso que ajude a depurar, e o de
       // sessão dá acesso à conta de quem sofreu o erro.
       delete request.cookies;
+      if (typeof request.url === "string" && CORPO_E_CONVERSA.test(request.url)) delete request.data;
       filtrarRegistro(request.headers);
       filtrarRegistro(request.data);
     }

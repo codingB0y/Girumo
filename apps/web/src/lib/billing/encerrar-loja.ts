@@ -2,6 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type Stripe from "stripe";
 
+import { desligarWhatsapp } from "@/lib/jornada/conversa/desligar";
 import { desligarMeta } from "@/lib/jornada/gasto/meta-desligar";
 
 /**
@@ -18,7 +19,7 @@ import { desligarMeta } from "@/lib/jornada/gasto/meta-desligar";
  * apaga o login, não suspende) e a loja fica inteira, como estava. Repetir é
  * seguro — assinatura já cancelada é pulada, agendamento apagado não volta.
  *
- * Desliga a conexão de anúncios da Meta (custo). Não desconecta o número na Evolution nem apaga os dados da loja.
+ * Desliga a conexão de anúncios da Meta e os números da API oficial do WhatsApp (custo). Não desconecta o número na Evolution nem apaga os dados da loja.
  *
  * `stripe` é uma fábrica (`getStripe`) para a loja que nunca assinou não exigir
  * `STRIPE_SECRET_KEY` — em dev sem a chave, `getStripe()` lança.
@@ -37,6 +38,8 @@ export async function encerrarLoja(i: {
   tenantId: string;
   /** Desliga a conexão de anúncios da Meta, que é cobrada da Girumo. Melhor esforço. */
   desligarMeta?: (tenantId: string) => Promise<unknown>;
+  /** O mesmo para os números do WhatsApp do atendimento ligados pela API oficial. */
+  desligarWhatsapp?: (tenantId: string) => Promise<unknown>;
 }): Promise<EncerramentoDaLoja> {
   const { supabase, tenantId } = i;
 
@@ -85,7 +88,7 @@ export async function encerrarLoja(i: {
   if (enviosError) return { error: `Falha ao cancelar envios na fila: ${enviosError.message}` };
 
   // Depois do que pode falhar: se algo acima desistiu, a loja fica inteira.
-  await (i.desligarMeta ?? desligarMeta)(tenantId);
+  await Promise.all([(i.desligarMeta ?? desligarMeta)(tenantId), (i.desligarWhatsapp ?? desligarWhatsapp)(tenantId)]);
 
   return { error: null, assinaturas, agendamentos: agendamentos?.length ?? 0, envios: envios?.length ?? 0 };
 }
