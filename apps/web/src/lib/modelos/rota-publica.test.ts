@@ -3,7 +3,10 @@ import { test } from "node:test";
 
 import type { PaginaLida } from "./leitura";
 import { responderSite, type DepsDoSite } from "./rota-publica";
+import { lerVitrine } from "@/lib/stores/store-products";
+import { marcaDaLoja } from "@/lib/stores/jornada-sites";
 import { problemasDoHtml } from "./teste/conferir";
+import { modeloDaSacola } from "./teste/modelo-da-sacola";
 import { modeloDeTeste } from "./teste/modelo-de-teste";
 import type { ProdutoNaPagina } from "./tipos";
 
@@ -21,6 +24,15 @@ function pagina(modelo = "grupo-vip", titulo = "Moda na {loja}"): PaginaLida {
     grupos: { [CAMPANHA]: "vip-atacado" },
   };
 }
+
+const CUSTO = 41.37;
+const PRODUTOS = ["101", "102"].map((sku) => ({
+  sku, produto: "1", nome: `Produto ${sku}`, slug: `p-${sku}`, preco: 100, precoPromocional: null, temEstoque: sku === "101", fotos: [], categoria: null, vitrine: lerVitrine({}), custo: CUSTO,
+}));
+const ITENS = PRODUTOS.map((p) => ({
+  sku: p.sku, nome: p.nome, foto: null, preco: 100, precoPromocional: null, estoque: p.temEstoque ? 3 : 0, checkoutHost: "pagar.loja-exemplo.com.br", checkoutToken: `TOKEN00${p.sku}`,
+  peso: null, altura: null, largura: null, comprimento: null, custo: CUSTO,
+}));
 
 type Cenario = {
   paginas?: Record<string, PaginaLida>; pausadas?: string[]; redirecionamentos?: Record<string, string>;
@@ -50,9 +62,10 @@ function cenario(o: Cenario = {}) {
     produtos: async (tenantId, skus) => {
       pedidos.push(`produtos:${tenantId}:${skus.join(",")}`);
       if (o.quebra === "produtos") throw new Error("falhou o sku-1");
-      return o.catalogo ?? [];
+      return o.catalogo ?? PRODUTOS.filter((p) => tenantId === A && skus.includes(p.sku));
     },
-    modelo: (id) => (id === "grupo-vip" ? { modelo: modeloDeTeste } : id === "produto" ? { modelo: { ...modeloDeTeste, filhos: "produto" } } : null),
+    itens: async (tenantId, skus) => ITENS.filter((i) => tenantId === A && skus.includes(i.sku)),
+    modelo: (id) => id === "loja" ? { modelo: modeloDaSacola } : (id === "grupo-vip" ? { modelo: modeloDeTeste } : id === "produto" ? { modelo: { ...modeloDeTeste, filhos: "produto" } } : null),
   };
   const abrir = (caminho: string, host = "www.girumo.com.br") => {
     const url = new URL(caminho, "https://interno.test");
@@ -262,4 +275,29 @@ test("catálogo fora: a página abre sem produtos e o log não leva SKU nem erro
   const r = await cenario({ paginas: comProdutos(), quebra: "produtos" }).abrir("/s/loja-a/vip");
   assert.equal(r.status, 200);
   assert.deepEqual(log, [["[site] produtos da página não lidos"]]);
+});
+
+const daSacola = (): Cenario => ({ paginas: { "/loja": { ...pagina("loja"), publicada: { conteudo: { produtos: ["101", "102"] }, escondidas: [], versaoDoModelo: 1 } }, "/vip": pagina() } });
+
+test("página com sacola: o Comprar leva ao pagamento com um item, o sem estoque não tem link, e nenhum custo no HTML", async () => {
+  const c = cenario(daSacola());
+  const html = await (await c.abrir("/s/loja-a/loja?utm_source=x")).text();
+  const link = `https://pagar.loja-exemplo.com.br/r/TOKEN00101:1?metadata[pagina]=${encodeURIComponent("https://www.girumo.com.br/s/loja-a/loja")}`;
+  assert.ok(html.includes(`href="${link}"`), html);
+  assert.equal(html.includes("TOKEN00102"), false);
+  assert.ok(html.includes("Acabou"));
+  assert.equal(/41[.,]37/.test(html), false);
+  assert.ok(html.includes(`data-girumo-sacola="girumo_sacola_${marcaDaLoja(A)}"`));
+  assert.deepEqual(problemasDoHtml(html), []);
+});
+
+test("no domínio da loja a sacola não leva a marca; página sem produto não lê a tabela nem ganha o script", async () => {
+  const c = cenario(daSacola());
+  const html = await (await c.abrir("/s/_dominio/loja", "links.loja-a.test")).text();
+  assert.ok(html.includes('data-girumo-sacola="girumo_sacola"'));
+  assert.ok(html.includes(encodeURIComponent("https://links.loja-a.test/s/loja")));
+  c.pedidos.length = 0;
+  const vip = await (await c.abrir("/s/loja-a/vip")).text();
+  assert.equal(c.pedidos.some((p) => p.startsWith("produtos:")), false);
+  assert.equal(vip.includes("site/sacola"), false);
 });

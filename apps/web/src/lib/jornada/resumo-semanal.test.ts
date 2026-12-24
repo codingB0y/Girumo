@@ -215,3 +215,18 @@ test("ação: poucas visitas para saber onde param", () => {
   assert.equal(a.id, "poucas_visitas");
   assert.equal(a.href, "/painel/campanhas");
 });
+
+test("ações de quem para num passo levam a Clientes já filtrado nesse passo (7 dias, loja toda)", () => {
+  const casos = [
+    { faixas: faixas(100, 20, 18, 15, 12), filtro: "parou_1", id: "chegam_nao_falam" },
+    { faixas: faixas(100, 90, 20, 15, 12), filtro: "parou_2", id: "chegam_nao_falam" },
+    { faixas: faixas(100, 90, 80, 10, 9), filtro: "parou_3", id: "falam_nao_compram" },
+    { faixas: faixas(100, 90, 80, 70, 10), filtro: "parou_4", id: "sem_pagamento" },
+  ];
+  for (const c of casos) {
+    const a = acao({ faixas: c.faixas });
+    assert.equal(a.id, c.id);
+    assert.equal(a.href, `/painel/resultados/clientes?periodo=7d&filtro=${c.filtro}`);
+    assert.equal(a.rotulo, "Ver quem parou");
+  }
+});
