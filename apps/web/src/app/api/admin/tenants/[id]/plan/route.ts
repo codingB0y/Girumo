@@ -78,7 +78,7 @@ export async function POST(req: NextRequest, { params }: Params) {
 
     const { error } = await supabase
       .from("subscriptions")
-      .update(buildManualRevoke({ adminEmail: admin.email, currentMetadata: atual.metadata, now }))
+      .update(buildManualRevoke({ adminUserId: admin.authUserId, currentMetadata: atual.metadata, now }))
       .eq("id", atual.id);
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
@@ -104,7 +104,7 @@ export async function POST(req: NextRequest, { params }: Params) {
   const row = buildManualGrant({
     tenantId: id,
     planId: plan.id,
-    adminEmail: admin.email,
+    adminUserId: admin.authUserId,
     reason,
     currentMetadata: atual?.metadata,
     now,

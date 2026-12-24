@@ -119,7 +119,7 @@ export function podeSair(p: {
 |---|---|
 | `audiences` (pk `id`) | `name`; `rule jsonb`; `use` (`parecidas`, `volta`, `fora`); `active`; `people_count`, `counted_at` |
 | `audience_syncs` (pk `audience_id, platform`) | `enabled`; `external_id`; `status` (`pequena`, `enviando`, `pronta`, `erro`); `matched_pct`; `last_ok_at`, `last_error` |
-| `audience_members` (pk `audience_id, platform, person_id`) | `sent_hashes text[]` (o que foi mandado, já em hash), `sent_at`: é o que permite mandar só a diferença e tirar quem saiu |
+| `audience_members` (pk `audience_id, platform, member`) | `member text` (a pessoa, ou o hash do telefone de quem está no grupo e ainda não é pessoa); `person_id` (nulo no segundo caso); `sent_hashes text[]` (o que foi mandado, já em hash), `sent_at`: é o que permite mandar só a diferença e tirar quem saiu |
 | `audience_removals` (pk `id`) | `audience_id`, `platform`, `hashes text[]`; `asked_at`, `done_at`, `attempts`: quem sai da lista ou é esquecido entra aqui **antes** de a pessoa ser apagada. A linha some 7 dias depois de confirmada |
 
 ```ts
@@ -130,9 +130,13 @@ export type Regra = {
 };
 ```
 
-`audience_people(p_tenant uuid, p_regra jsonb) returns table (person_id uuid)` é a única definição de cada lista: a
-contagem da tela, o envio e o teste usam a mesma, e cada pessoa ainda passa por `podeSair`. As oito prontas são as do
-quadro `Publicos`. "Montar um público" escolhe base, período e um filtro; não há fórmula livre.
+`audience_people(p_tenant uuid, p_regra jsonb) returns table (person_id uuid, telefone text)` é a única definição de cada
+lista: a contagem da tela, o envio e o teste usam a mesma, e cada pessoa ainda passa por `podeSair`. As oito prontas são
+as do quadro `Publicos`. "Montar um público" escolhe base, período e um filtro; não há fórmula livre.
+
+**Quem está no grupo quase nunca é pessoa na Jornada** (só vira quem visitou ou comprou). Na base `no_grupo`, quem ainda
+não é vem com `person_id` nulo e a chave do telefone; nas outras bases, `telefone` é nulo. Não se cria `journey_people`
+para o grupo inteiro. Quem depois vira pessoa não sai nem entra de novo na lista: o hash é o mesmo.
 
 ---
 
@@ -174,9 +178,10 @@ crédito sem mudar o valor; `gbraid` e `wbraid` (iPhone) não têm palavra, e a 
 
 ## G2 — Gasto da Meta
 
-**Depende da prova P4.** Aprovada: conexão de anúncios pela Zernio, leitura por dia, campanha, conjunto e anúncio, nas
-mesmas tabelas. Reprovada: a tela aceita a planilha exportada do Gerenciador (CSV em português e em inglês), com prévia
-antes de gravar.
+**Prova P4 depois do merge:** a documentação da Zernio já responde a forma dos dados, e o PR sobe sem loja conectada. A
+primeira conexão confere 7 dias com o Gerenciador. Aprovada: conexão de anúncios pela Zernio, leitura por dia, campanha,
+conjunto e anúncio, nas mesmas tabelas. Reprovada: a tela aceita a planilha exportada do Gerenciador (CSV em português e
+em inglês), com prévia antes de gravar.
 
 **Provar:** 7 dias iguais ao Gerenciador; campanha apagada mantém o histórico; duas contas de anúncio na mesma loja;
 planilha com ponto e vírgula, vírgula decimal e cabeçalho traduzido; a mesma planilha enviada duas vezes não dobra.
@@ -184,9 +189,10 @@ A taxa de imposto da conta vem sugerida (Meta: 13,83% por cima do gasto) e a loj
 
 ## G3 — Palavra de graça
 
-**Depende da prova P2.** O dono da propriedade no Search Console soma o e-mail de leitura da Girumo; a tela mostra o
-passo a passo com o e-mail pronto para copiar e testa na hora. Leitura diária de página e palavra (os dados fecham com 2
-a 3 dias de atraso: relê 5 dias), 16 meses para trás na primeira vez, em fatias.
+**Prova P2 depois do merge:** o PR sobe sem loja ligada, e o "Testar" da tela é quem responde. O dono da propriedade no
+Search Console soma o e-mail de leitura da Girumo; a tela mostra o passo a passo com o e-mail pronto para copiar e testa
+na hora. Leitura diária de página e palavra (os dados fecham com 2 a 3 dias de atraso: relê 5 dias), 16 meses para trás
+na primeira vez, em fatias.
 
 **A estimativa**, função pura `dividirPorPalavra(vendas, consultas)`: as vendas com crédito na busca de graça que
 entraram por uma página são divididas pelas palavras que deram clique **naquela página** nos 28 dias anteriores, na
@@ -261,20 +267,23 @@ a conta, e o id é conferido contra o que ela conectou.
 
 ## C2b — Troca dos emissores de hoje
 
-**Por loja:** com a Jornada desligada, tudo sai como hoje; ligada, o emissor antigo passa a vez para a fila:
-`enviarLeadDoChat`, `enviarConversaoDoChat`, o do Bling em `processar-meta.ts` e o Lead do cadastro da página (M3). O Lead
-do link de campanha (`short-link-click.ts`) continua saindo dele, mas passa por `podeSair`, em `after()`.
+**Por loja, e só com `conversions` preenchido:** sem ele, tudo sai como hoje, com a Jornada ligada ou não (há loja que
+só mede). Com ele, o emissor antigo passa a vez para a fila: `enviarLeadDoChat`, `enviarConversaoDoChat`, o do Bling em
+`processar-meta.ts` e o Lead do cadastro da página (M3). O Lead do link de campanha (`short-link-click.ts`) continua
+saindo dele, mas passa por `podeSair`, em `after()`.
 
 **Provar:** troca no meio do dia, nos dois sentidos: nenhum evento em dobro e nenhum perdido (mesmo `event_key`; o que saiu
 pelo antigo entra na fila como `enviado`); os estados que o emissor do Bling já tinha (`fora_da_janela`, `sem_pixel`,
-`sem_dados`) viram os motivos certos; loja com a Jornada desligada manda **o mesmo corpo de hoje**, comparado campo a
+`sem_dados`) viram os motivos certos; loja sem `conversions` manda **o mesmo corpo de hoje**, comparado campo a
 campo; o tempo do `/r/` não muda.
 
 ## C3 — Públicos e o envio para o Google
 
-**Primeira tarefa: prova P9.** As quatro tabelas, `audience_people`, a contagem diária e o envio pelo Data Manager
-(incluir e remover), com a permissão que a conexão já tem. Reescreve `journey_merge` e `journey_forget` para alcançarem as
-listas.
+**Prova P9, respondida pela documentação:** a conexão que a loja já fez (escopo `datamanager`) cria, enche e esvazia a
+lista; mínimo de 100 pessoas; até 540 dias; conta pequena só observa e exclui; e o pedido exige que a loja tenha
+aceitado os termos do Google, então o aceite dela é gravado antes. As quatro tabelas, `audience_people`, a contagem
+diária e o envio pelo Data Manager (incluir e remover), com a permissão que a conexão já tem. Reescreve `journey_merge`
+e `journey_forget` para alcançarem as listas.
 
 **Provar:** só entra quem `podeSair` deixa; saiu da regra, sai da lista no envio seguinte; **esquecer a pessoa põe a
 remoção na fila antes de apagar a chave**, e ela sai das plataformas mesmo depois de apagada; pessoa juntada não vai duas
