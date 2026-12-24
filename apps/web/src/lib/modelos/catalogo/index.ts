@@ -343,7 +343,7 @@ export const modeloCatalogo: Modelo = {
         },
         { id: "esgotado", nome: "Aviso de esgotado", tipo: "texto", max: 30, opcional: true },
         {
-          id: "extras", nome: "Conta por peça", ajuda: "Com o número de peças, a etiqueta mostra o preço de cada uma.", tipo: "lista", min: 0, max: 200, opcional: true,
+          id: "extras", nome: "Conta por peça", ajuda: "Com o número de peças, a etiqueta mostra o preço de cada uma. O preço por peça e a conta da revenda precisam de uma linha para cada variação à venda.", tipo: "lista", min: 0, max: 200, opcional: true,
           item: [
             { id: "produto", nome: "Produto", tipo: "produtos", min: 1, max: 1, papel: "dados" },
             { id: "pecas", nome: "Quantas peças vêm", tipo: "texto", max: 6 },

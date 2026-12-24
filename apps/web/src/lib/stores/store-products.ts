@@ -166,13 +166,26 @@ export async function listarCatalogo(tenantId: string): Promise<{ produtos: Prod
   };
 }
 
-/** Os visíveis do catálogo (todos, ou os de uma categoria pelo slug dela), na ordem da vitrine. */
-export async function listarProdutosDaCategoria(tenantId: string, categoria: string | null): Promise<ProdutoNaPagina[]> {
-  return (await lerTodas(tenantId, COLUNAS, true))
-    .filter((l) => categoria === null || (l.category !== null && slugDaCategoria(l.category) === categoria))
-    .map((l) => paraPagina(l))
-    .filter((p) => p.vitrine.visivel)
-    .sort(ordenar);
+/** Sobra para os 6 produtos que a página mostra, mesmo com muitas variações em cada um. */
+const PARECIDOS_LIDOS = 300;
+
+/**
+ * Os candidatos a "outros produtos" da página de um produto: a categoria exata dele, à venda, sem o próprio. Uma leitura
+ * com teto, porque roda a cada visita. Grafias que dão o mesmo slug não se juntam aqui.
+ */
+export async function listarParecidos(tenantId: string, categoria: string, slug: string): Promise<ProdutoNaPagina[]> {
+  const { data, error } = await getSupabaseAdmin()
+    .from(TABELA)
+    .select(COLUNAS)
+    .eq("tenant_id", tenantId)
+    .eq("active", true)
+    .eq("category", categoria)
+    .neq("slug", slug)
+    .or("stock.is.null,stock.gt.0")
+    .order("sku_id", { ascending: true })
+    .limit(PARECIDOS_LIDOS);
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as unknown as Linha[]).map((l) => paraPagina(l)).filter((p) => p.vitrine.visivel).sort(ordenar);
 }
 
 /**

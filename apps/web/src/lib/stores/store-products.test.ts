@@ -6,7 +6,7 @@ import { after, before, test } from "node:test";
 import type { LinhaDeProduto } from "@/lib/yampi/produtos";
 
 import {
-  gravarProdutos, listarItensDoCarrinho, listarProdutosDaCategoria, listarProdutosDaPagina, listarProdutosDoPainel,
+  gravarProdutos, listarItensDoCarrinho, listarParecidos, listarProdutosDaPagina, listarProdutosDoPainel,
   lerProdutoPorSlug, lerVitrine, listarCatalogo, listarProdutosParaABusca, salvarVitrine, situacaoDosSlugs,
 } from "./store-products";
 import { pegarTravaDosProdutos, gravarAndamentoDosProdutos } from "./store-product-sync";
@@ -68,14 +68,20 @@ test("escondido ou fora do catálogo não sai na leitura por SKU", async () => {
   assert.deepEqual(await listarProdutosDaPagina("loja-a", ["101", "102"]), []);
 });
 
-test("categoria pelo slug, ordenada pela ordem da vitrine e depois pelo nome", async () => {
+test("parecidos: a categoria exata, à venda, sem o próprio, com teto e sem custo; na ordem da vitrine", async () => {
   preparar([
     linha({ sku_id: 1, name: "B" }), linha({ sku_id: 2, name: "A" }), linha({ sku_id: 3, showcase: { ordem: 1 } }),
-    linha({ sku_id: 4, category: "Outra Coisa" }),
+    linha({ sku_id: 4, showcase: { visivel: false } }),
   ]);
-  const r = await listarProdutosDaCategoria("loja-a", "conjuntos");
+  const r = await listarParecidos("loja-a", "Conjuntos, Kits", "conjunto-exemplo");
   semCusto(r);
   assert.deepEqual(r.map((p) => p.sku), ["3", "2", "1"]);
+  assert.equal(pedidos.length, 1, "uma leitura só, sem paginar o catálogo");
+  const q = pedidos[0].url.searchParams;
+  assert.deepEqual(
+    ["tenant_id", "active", "category", "slug", "or", "order", "limit"].map((k) => q.get(k)),
+    ["eq.loja-a", "eq.true", "eq.Conjuntos, Kits", "neq.conjunto-exemplo", "(stock.is.null,stock.gt.0)", "sku_id.asc", "300"],
+  );
 });
 
 test("produto pelo slug: as variações; o que saiu do catálogo vem sem estoque; escondido é null", async () => {

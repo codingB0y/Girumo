@@ -154,4 +154,12 @@ test("os SKUs do modelo: todo campo de produtos, inclusive dentro de lista, sem 
   const c: Conteudo = { topo: "x", destaques: ["b", "a"], resultados: [{ pecas: ["a", "c"] }, {}, { pecas: ["d", "b"] }] };
   assert.deepEqual(skusDoModelo(m, c), ["b", "a", "c", "d"]);
   assert.deepEqual(skusDoModelo(m, {}), []);
+  // O campo só de dados não põe produto na página.
+  const extras: Modelo = {
+    ...M,
+    partes: [{ id: "a", nome: "A", campos: [produtos("destaques"), { id: "extras", nome: "E", tipo: "lista", min: 0, max: 3, item: [{ ...produtos("produto"), papel: "dados" }] }] }],
+  };
+  const com: Conteudo = { destaques: ["a"], extras: [{ produto: ["b"] }] };
+  assert.deepEqual(skusDoModelo(extras, com), ["a", "b"]);
+  assert.deepEqual(skusDoModelo(extras, com, { semDados: true }), ["a"]);
 });

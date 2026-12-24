@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { agruparProdutos, type Variacao } from "../../produtos/tela";
 import { montarContexto } from "../contexto";
 import { lerMarca } from "../marca";
 import { renderPagina } from "../render";
@@ -219,4 +220,64 @@ test("o `hidden` vale mesmo onde o CSS dá outro `display`: sem JavaScript não 
 
 test("sem foto e sem vídeo não sobra a moldura vazia", () => {
   assert.doesNotMatch(corpo({ produtos: [sku("u1", { fotos: [] })] }), /class="filme"|class="trilho/);
+});
+
+test("o nome no dado da busca é o que a tela Produtos calcula: é por ele que o número casa", () => {
+  for (const titulos of [
+    ["Vestido Exemplo Tamanho 2/4", "Vestido Exemplo Tamanho 6/8"],
+    ["Body Tam. P/M", "Body Tam. G/GG"],
+    ["Kit A: Cor Azul/Rosa", "Kit A: Cor Verde"],
+  ]) {
+    const produtos = titulos.map((nome, i) => sku(`n${i}`, { nome }));
+    const [daTela] = agruparProdutos(produtos.map((p) => ({ ...p, ativo: true, estoque: 5, atualizadoEm: "", temLink: true }) as Variacao));
+    assert.equal(dados({ produtos })[0]!.name, daTela!.nome, titulos[0]);
+  }
+});
+
+test("galeria: fotos iguais em várias variações saem uma vez, com os SKUs todos no `data-v`", () => {
+  const fotos = VARIOS[0]!.fotos;
+  const iguais = VARIOS.map((p) => ({ ...p, fotos }));
+  assert.equal([...corpo({ produtos: iguais }).matchAll(/class="trilho"/g)].length, 1);
+  const dois = [VARIOS[0]!, { ...VARIOS[1]!, fotos }, { ...VARIOS[2]!, fotos: VARIOS[2]!.fotos }, sku("v-x", { nome: "Kit Teste X", fotos })];
+  const html = secao(corpo({ produtos: dois }), "galeria");
+  assert.equal([...html.matchAll(/class="trilho"/g)].length, 2);
+  assert.match(html, /<g-v data-v="v-p v-m v-x"><div class="trilho-caixa">/);
+  assert.match(html, /<g-v data-v="v-g" hidden><div class="trilho-caixa">/);
+  assert.match(modeloProduto.script!, /split\(" "\)/);
+});
+
+test("variação esgotada sem as peças não apaga os textos das que estão à venda", () => {
+  const com = (skus: string[]) => ({ ...BASE, duvidas_titulo: "Sai a {preco_peca}.", extras: skus.map((id) => extra(id)) });
+  const titulo = (o: Cenario) => visivel(secao(corpo(o), "duvidas"));
+  assert.match(titulo({ produtos: VARIOS, conteudo: com(["v-m", "v-g"]) }), /Sai a R\$ 17,90 ?\./);
+  // À venda sem as peças: o texto cai, como antes.
+  assert.doesNotMatch(titulo({ produtos: VARIOS, conteudo: com(["v-m"]) }), /Sai a/);
+  // Nada à venda: vale para todas.
+  const esgotadas = VARIOS.map((p) => ({ ...p, temEstoque: false }));
+  assert.doesNotMatch(titulo({ produtos: esgotadas, conteudo: com(["v-m", "v-g"]) }), /Sai a/);
+  assert.match(titulo({ produtos: esgotadas, conteudo: com(["v-p", "v-m", "v-g"]) }), /Sai a/);
+});
+
+test("preço riscado é lido como de … por …", () => {
+  const promo = { produtos: [sku("u1", { precoPromocional: 500 })] };
+  assert.match(visivel(corpo(promo)), /Preço do pacote de R\$ 537 por R\$ 500/);
+  assert.match(visivel(corpo({ ...promo, conteudo: { ...BASE, extras: [] } })), /de R\$ 537 por R\$ 500/);
+  assert.match(corpo(promo), /<span class="gs-sr">de <\/span><s>/);
+});
+
+test("a troca é dita a quem ouve a tela: aviso vazio, com a frase em cada opção", () => {
+  const html = corpo({ produtos: VARIOS, conteudo: { ...BASE, extras: [extra("v-m")] } });
+  assert.match(html, /<p class="gs-sr" role="status" data-aviso><\/p>/);
+  assert.match(html, /value="v-g"[^>]*data-diz="G: [^"]*R\$\u00a0597[^"]*disponível"/);
+  assert.doesNotMatch(corpo(), /role="status" data-aviso/);
+});
+
+test("preço comprido ganha letra menor", () => {
+  assert.match(corpo({ produtos: [sku("u1", { preco: 12345.6 })], conteudo: { ...BASE, extras: [] } }), /class="preco longo"/);
+  assert.doesNotMatch(corpo(), /class="preco longo"/);
+});
+
+test("a prévia sem catálogo mostra parecidos de exemplo; no ar, nunca", () => {
+  const html = secao(corpo({ produtos: [], modo: "previa", filho: null, conteudo: BASE }), "parecidos");
+  assert.equal([...html.matchAll(/<li>/g)].length, 2);
 });

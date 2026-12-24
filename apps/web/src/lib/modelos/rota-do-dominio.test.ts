@@ -64,7 +64,7 @@ function mundo(o: { desligada?: boolean; quebra?: boolean; pelaUrlInterna?: bool
     donoDoHost: async () => null,
     catalogo: async () => ({ produtos: [], categorias: [] }),
     produtoPorSlug: async (t, slug) => (t === A && slug === "kit-1" ? { skus: [KIT], saiuDoCatalogo: Boolean(o.saiu) } : null),
-    daCategoria: async () => [],
+    parecidos: async () => [],
     produtosDaBusca: async (t) => {
       if (o.semCatalogo) throw new Error("banco fora");
       return t === A ? [{ slug: "kit-1", atualizadoEm: "2026-12-20T10:00:00+00:00" }, { slug: "kit-2", atualizadoEm: "2026-12-21T10:00:00+00:00" }] : [];

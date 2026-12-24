@@ -4,9 +4,10 @@
  *
  * Nome, foto, preço, estoque e link vêm do catálogo. A loja escreve os textos uma vez e, por produto, só o que o
  * catálogo não sabe (`extras`). As marcas como `{preco_peca}` são contas sobre o preço da tabela. O que muda com a
- * variação sai uma vez por SKU, em `<g-v data-v>`: o script só mostra a escolhida.
+ * variação sai em `<g-v data-v>`, uma vez por SKU (as fotos, uma vez por conjunto): o script só mostra a escolhida.
  */
 import { escapeHtml } from "@/lib/campaigns/entry-page";
+import { nomeComum } from "@/lib/produtos/tela";
 
 import { slugDaCategoria } from "../caminho";
 import { urlHttps, valorDe } from "../campos";
@@ -23,7 +24,7 @@ import { comprar, freteDasOpcoes, gavetaDaSacola } from "../sacola/marcacao";
 import { SCRIPT_DA_SACOLA } from "../sacola/script.gerado";
 import type { Campo, ContextoDaPagina, ItemDeLista, Modelo, Parte, ProdutoNaPagina } from "../tipos";
 import { CSS } from "./css";
-import { DETALHE_DE_EXEMPLO, EXEMPLO, PRODUTO_DE_EXEMPLO } from "./exemplo";
+import { DETALHE_DE_EXEMPLO, EXEMPLO, PARECIDOS_DE_EXEMPLO, PRODUTO_DE_EXEMPLO } from "./exemplo";
 import { ICONES_DOS_FATOS } from "./icones";
 import { SCRIPT } from "./script";
 
@@ -31,7 +32,11 @@ const PASTA_DO_EXEMPLO = "/modelos/produto/";
 const PARECIDOS_MAX = 6;
 
 /** O produto da página: os SKUs dele, o que abre marcado e o que a loja escreveu sobre ele. */
-type Produto = { skus: ProdutoNaPagina[]; cartao: Cartao; marcado: number; extras: ItemDeLista[]; exemplo: boolean };
+type Produto = {
+  skus: ProdutoNaPagina[]; cartao: Cartao; marcado: number; extras: ItemDeLista[]; exemplo: boolean;
+  /** SKU → a posição dele em `extras`. */
+  posicoes: ReadonlyMap<string, number>;
+};
 
 function produtoDaPagina(c: ContextoDaPagina): Produto | null {
   let skus = c.filho ? c.produtos.filter((p) => p.slug === c.filho) : c.produtos.filter((p) => p.produto === c.produtos[0]?.produto);
@@ -39,29 +44,31 @@ function produtoDaPagina(c: ContextoDaPagina): Produto | null {
   if (exemplo) skus = [PRODUTO_DE_EXEMPLO];
   if (!skus.length) return null;
   const marcado = Math.max(0, skus.findIndex((p) => p.temEstoque));
-  const extras = skus.map((p) => extraDe(c, p, skus, exemplo));
-  return { skus, cartao: agruparPorProduto(skus)[0]!, marcado, extras, exemplo };
+  const posicoes = new Map<string, number>();
+  itens(c, "extras").forEach((e, n) => {
+    const sku = (valorDe(e, "produto") as string[] | null)?.[0];
+    if (sku !== undefined && !posicoes.has(sku)) posicoes.set(sku, n);
+  });
+  const extras = exemplo ? [DETALHE_DE_EXEMPLO] : extrasDe(c, skus, posicoes);
+  return { skus, cartao: agruparPorProduto(skus)[0]!, marcado, extras, exemplo, posicoes };
 }
 
-const posicaoDoExtra = (c: ContextoDaPagina, sku: string) =>
-  itens(c, "extras").findIndex((e) => (valorDe(e, "produto") as string[] | null)?.[0] === sku);
-
 /**
- * O que a loja disse deste SKU; o texto que faltar, de outra variação do produto. As peças nunca: senão o preço por peça
- * sairia errado.
+ * O que a loja disse de cada SKU; o texto que faltar, de outra variação do produto. As peças nunca: senão o preço por
+ * peça sairia errado.
  */
-function extraDe(c: ContextoDaPagina, p: ProdutoNaPagina, skus: readonly ProdutoNaPagina[], exemplo: boolean): ItemDeLista {
-  if (exemplo) return DETALHE_DE_EXEMPLO;
-  const de = (q: ProdutoNaPagina) => itens(c, "extras")[posicaoDoExtra(c, q.sku)] ?? {};
-  const juntos = skus.filter((q) => q !== p);
-  const primeiro = (nome: string) => textoCru(de(p), nome) || juntos.map((q) => textoCru(de(q), nome)).find(Boolean) || "";
-  return {
-    pecas: textoCru(de(p), "pecas"),
-    unidade: primeiro("unidade") || textoCru(c.conteudo, "unidade"),
-    chamada: primeiro("chamada"),
-    revenda: primeiro("revenda"),
-    duracao: primeiro("duracao"),
-  };
+function extrasDe(c: ContextoDaPagina, skus: readonly ProdutoNaPagina[], posicoes: ReadonlyMap<string, number>): ItemDeLista[] {
+  const lista = itens(c, "extras");
+  const deles = skus.map((p) => lista[posicoes.get(p.sku) ?? -1] ?? {});
+  const emprestado = (nome: string) => deles.reduce((achado, e) => achado || textoCru(e, nome), "");
+  const [unidade, chamada, revenda, duracao] = ["unidade", "chamada", "revenda", "duracao"].map(emprestado) as [string, string, string, string];
+  return deles.map((e) => ({
+    pecas: textoCru(e, "pecas"),
+    unidade: textoCru(e, "unidade") || unidade || textoCru(c.conteudo, "unidade"),
+    chamada: textoCru(e, "chamada") || chamada,
+    revenda: textoCru(e, "revenda") || revenda,
+    duracao: textoCru(e, "duracao") || duracao,
+  }));
 }
 
 /** `R$ 537` sem quebrar no meio. */
@@ -115,10 +122,28 @@ function porSku(p: Produto, de: (i: number) => string): string {
     .join("");
 }
 
-/** As marcas para um texto escrito uma vez: falta em um SKU, falta no texto. */
+/** Como `porSku`, mas o pedaço repetido sai uma vez só, com todos os SKUs dele: é o caso das fotos. */
+function porConjunto(p: Produto, de: (i: number) => string): string {
+  const grupos = new Map<string, number[]>();
+  p.skus.forEach((_s, i) => {
+    const html = de(i);
+    grupos.set(html, [...(grupos.get(html) ?? []), i]);
+  });
+  if (grupos.size === 1) return [...grupos.keys()][0]!;
+  return [...grupos]
+    .map(([html, dos]) =>
+      html ? `<g-v data-v="${escapeHtml(dos.map((i) => p.skus[i]!.sku).join(" "))}"${dos.includes(p.marcado) ? "" : " hidden"}>${html}</g-v>` : "")
+    .join("");
+}
+
+/** As marcas para um texto escrito uma vez: falta em um SKU à venda (em qualquer um, sem venda), falta no texto. */
 function marcasDaPagina(marcas: readonly Trocas[], p: Produto): Trocas {
+  const vale = (i: number) => !p.cartao.temEstoque || p.skus[i]!.temEstoque;
   return Object.fromEntries(
-    Object.keys(marcas[0]!).map((k) => [k, marcas.every((m) => m[k]) ? porSku(p, (i) => marcas[i]![k]!) : ""]),
+    Object.keys(marcas[0]!).map((k) => [
+      k,
+      marcas.every((m, i) => !vale(i) || m[k]) ? porSku(p, (i) => marcas[vale(i) ? i : p.marcado]![k]!) : "",
+    ]),
   );
 }
 
@@ -155,7 +180,7 @@ function botaoCurto(c: ContextoDaPagina, p: Produto, i: number): string {
 function capaDo(c: ContextoDaPagina, p: Produto): string {
   const o = { largura: 480, altura: 853, sizes: "(min-width:600px) 250px, 46vw" } as const;
   for (const sku of p.skus) {
-    const enviada = c.foto(`extras.${posicaoDoExtra(c, sku.sku)}.capa`);
+    const enviada = c.foto(`extras.${p.posicoes.get(sku.sku) ?? -1}.capa`);
     if (enviada) return imagemDaFoto({ ...enviada, alt: "" }, { ...o, carregamento: "prioridade" });
   }
   const fotos = p.skus.map((s) => (s.fotos[0] ?? p.cartao.fotos[0])?.url ?? "");
@@ -174,13 +199,15 @@ function etiqueta(c: ContextoDaPagina, p: Produto, marcas: readonly Trocas[]): s
   const preco = porSku(p, (i) => {
     const sku = p.skus[i]!;
     const m = marcas[i]!;
-    const cheio = sku.precoPromocional !== null && sku.preco > sku.precoPromocional ? `<s>${dinheiro(sku.preco)}</s> ` : "";
+    const cheio = sku.precoPromocional !== null && sku.preco > sku.precoPromocional ? dinheiro(sku.preco) : "";
+    // O risco não é lido em voz alta.
+    const antes = cheio && `<span class="gs-sr">de </span><s>${cheio}</s>`;
     const [moeda, numero] = (m.preco_peca || m.preco!).split("\u00a0") as [string, string];
     const embaixo = m.preco_peca && m.unidade ? `<span>${m.unidade}</span>` : "";
     const total = m.preco_peca
-      ? `<p class="total">${texto(c.conteudo, "etiqueta_total")} ${cheio}<b>${m.preco}</b></p>`
-      : cheio && `<p class="total">${cheio}</p>`;
-    return `<p class="preco"><small>${moeda}</small><b>${numero}</b>${embaixo}</p>${total}`;
+      ? `<p class="total">${texto(c.conteudo, "etiqueta_total")} ${antes && `${antes} <span class="gs-sr">por </span>`}<b>${m.preco}</b></p>`
+      : antes && `<p class="total">${antes}<span class="gs-sr"> por ${m.preco}</span></p>`;
+    return `<p class="preco${numero.length > 6 ? " longo" : ""}"><small>${moeda}</small><b>${numero}</b>${embaixo}</p>${total}`;
   });
   return `<div class="pendura"><div class="etiqueta">${rotulo}<h1 id="kit-nome">${escapeHtml(p.cartao.nome)}</h1>${linhas}<hr class="picote">${preco}</div></div>`;
 }
@@ -198,15 +225,21 @@ function filme(c: ContextoDaPagina, p: Produto): string {
 }
 
 /** Só com mais de uma variação à venda. Sem JavaScript o grupo não aparece, e vale a marcada. */
-function escolha(c: ContextoDaPagina, p: Produto): string {
+function escolha(c: ContextoDaPagina, p: Produto, marcas: readonly Trocas[]): string {
   if (p.skus.length < 2 || !p.cartao.temEstoque) return "";
   const opcoes = p.skus
     .map((s, i) => {
       const estado = (i === p.marcado ? " checked" : "") + (s.temEstoque ? "" : " disabled");
-      return `<label><input type="radio" name="variacao" value="${escapeHtml(s.sku)}"${estado}>${escapeHtml(tamanhoDe(p.cartao, p.skus, i))}</label>`;
+      const tamanho = escapeHtml(tamanhoDe(p.cartao, p.skus, i));
+      const m = marcas[i]!;
+      const porPeca = m.preco_peca ? ` (${m.preco_peca} ${m.unidade})`.replace(" )", ")") : "";
+      const diz = `${tamanho}: ${m.preco}${porPeca}, ${s.temEstoque ? "disponível" : "esgotado"}`;
+      return `<label><input type="radio" name="variacao" value="${escapeHtml(s.sku)}" data-diz="${diz}"${estado}>${tamanho}</label>`;
     })
     .join("");
-  return `<fieldset class="opcoes" hidden><legend>${texto(c.conteudo, "variacao_rotulo") || "Opção"}</legend>${opcoes}</fieldset>`;
+  const grupo = `<fieldset class="opcoes" hidden><legend>${texto(c.conteudo, "variacao_rotulo") || "Opção"}</legend>${opcoes}</fieldset>`;
+  // Preenchido pelo script só na troca, para não ser lido na abertura.
+  return `${grupo}<p class="gs-sr" role="status" data-aviso></p>`;
 }
 
 function fatos(c: ContextoDaPagina, marcas: Trocas): string {
@@ -230,7 +263,7 @@ function capa(c: ContextoDaPagina, p: Produto | null, marcas: readonly Trocas[],
     p.skus[i]!.temEstoque ? freteDasOpcoes(c, [{ nome: "", skus: [p.skus[i]!.sku] }], textoCru(c.conteudo, "frete_pergunta")) : "");
   return parte(c, "capa", { tag: "section", classe: "hero" },
     `<div class="in">${status ? `<p class="status"><i aria-hidden="true"></i><span>${status}</span></p>` : ""}` +
-    `<div class="vitrine">${filme(c, p)}${etiqueta(c, p, marcas)}</div>${escolha(c, p)}` +
+    `<div class="vitrine">${filme(c, p)}${etiqueta(c, p, marcas)}</div>${escolha(c, p, marcas)}` +
     `<div class="acao" data-vigia="topo">${acao}</div>${frete}${fatos(c, daPagina)}</div>`);
 }
 
@@ -259,7 +292,7 @@ function galeria(c: ContextoDaPagina, p: Produto, marcas: readonly Trocas[], daP
   const olho = frase(c, "galeria_olho", daPagina);
   const titulo = porSku(p, (i) => tag("h2", "", frase(c, "galeria_titulo", marcas[i]!)));
   const lead = porSku(p, (i) => tag("p", ' class="lead"', rico(c, textoCru(p.extras[i]!, "chamada"), marcas[i]!)));
-  const fotos = porSku(p, (i) => trilho(c, p, todas, i));
+  const fotos = porConjunto(p, (i) => trilho(c, p, todas, i));
   const sufixo = texto(c.conteudo, "tamanhos_sufixo");
   const linhas =
     linhaDaTabela(p, "Quantidade", (i) => marcas[i]!.kit!) +
@@ -319,7 +352,8 @@ function prova(c: ContextoDaPagina, marcas: Trocas) {
 function parecidos(c: ContextoDaPagina, p: Produto | null): string {
   // Sem categoria não há parecido.
   if (p && !p.skus[0]!.categoria) return "";
-  const outros = agruparPorProduto(c.produtos.filter((q) => q.slug !== (p?.cartao.slug ?? c.filho)))
+  const daLoja = p?.exemplo ? PARECIDOS_DE_EXEMPLO : c.produtos;
+  const outros = agruparPorProduto(daLoja.filter((q) => q.slug !== (p?.cartao.slug ?? c.filho)))
     .filter((o) => o.temEstoque && (!p || slugDaCategoria(o.categoria) === slugDaCategoria(p.cartao.categoria)));
   const cartoes = outros
     .flatMap((o) => {
@@ -423,7 +457,7 @@ const PARTES: readonly Parte[] = [
   {
     id: "produtos", nome: "Detalhes por produto",
     campos: [{
-      id: "extras", nome: "Detalhes por produto", ajuda: "Com o número de peças, a página mostra o preço de cada uma.", tipo: "lista", min: 0, max: 200, opcional: true,
+      id: "extras", nome: "Detalhes por produto", ajuda: "Com o número de peças, a página mostra o preço de cada uma. O preço por peça e a conta da revenda precisam de uma linha para cada variação à venda.", tipo: "lista", min: 0, max: 200, opcional: true,
       item: [
         { id: "produto", nome: "Produto", tipo: "produtos", min: 1, max: 1, papel: "dados" },
         t("pecas", "Quantas peças vêm", 6),
@@ -557,7 +591,8 @@ export const modeloProduto: Modelo = {
     return [{
       "@context": "https://schema.org",
       "@type": "Product",
-      name: p.cartao.nome,
+      // O mesmo da tela Produtos: é por este nome que a visita casa com o produto lá.
+      name: nomeComum(p.skus.map((s) => s.nome)),
       ...(unico ? { sku: p.skus[0]!.sku } : {}),
       ...(descricao ? { description: descricao } : {}),
       ...(imagem ? { image: imagem } : {}),

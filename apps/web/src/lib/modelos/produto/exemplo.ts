@@ -102,12 +102,18 @@ const PECAS = [1, 2, 3, 4, 5, 6];
 export const PRODUTO_DE_EXEMPLO: ProdutoNaPagina = {
   sku: "exemplo", produto: "exemplo", nome: "Pacote de exemplo", slug: "exemplo", preco: 360, precoPromocional: null, temEstoque: true,
   fotos: PECAS.map((n) => ({ url: `/modelos/produto/peca-${n}.svg`, alt: `Peça de exemplo ${n}` })),
-  categoria: null,
+  categoria: "Exemplo",
   vitrine: {
     resumo: "Peças variadas em cores e estampas, separadas no dia do pedido.", selo: "Primeiro pedido", ordem: null, visivel: true,
     noKit: ["20 peças"], idades: "2 a 8 anos", video: null,
   },
 };
+
+/** Os "outros produtos" da prévia sem catálogo, para a parte aparecer enquanto a loja a escreve. */
+export const PARECIDOS_DE_EXEMPLO: readonly ProdutoNaPagina[] = [4, 5].map((n) => ({
+  ...PRODUTO_DE_EXEMPLO, sku: `exemplo-${n}`, produto: `exemplo-${n}`, nome: `Outro pacote de exemplo ${n - 3}`, slug: `exemplo-${n}`,
+  preco: 60 * n, fotos: [{ url: `/modelos/produto/peca-${n}.svg`, alt: "" }],
+}));
 
 /** O que a loja teria digitado sobre ele. */
 export const DETALHE_DE_EXEMPLO = {

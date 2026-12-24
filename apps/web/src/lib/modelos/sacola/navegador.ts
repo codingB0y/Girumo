@@ -497,6 +497,8 @@ doc.querySelectorAll<HTMLElement>("[data-frete-sku]").forEach((onde) => {
   };
   doc.addEventListener("input", mudou);
   doc.addEventListener("change", mudou);
+  // A página avisa a peça que uma troca de variação acabou de mostrar.
+  onde.addEventListener("girumo:frete", () => frete.ver(true));
   frete.ver();
 });
 

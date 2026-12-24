@@ -9,12 +9,12 @@ import { chatPublicado } from "@/lib/stores/chat-flows";
 import { marcaDaLoja } from "@/lib/stores/jornada-sites";
 import { podeIndexar } from "@/lib/stores/site-paginas";
 import {
-  lerProdutoPorSlug, listarCatalogo, listarItensDoCarrinho, listarProdutosDaCategoria, listarProdutosDaPagina,
+  lerProdutoPorSlug, listarCatalogo, listarItensDoCarrinho, listarParecidos, listarProdutosDaPagina,
   type ItemDoCarrinho,
 } from "@/lib/stores/store-products";
 
 import { ajustesDaLoja, lojaDoEndereco, mapaDaLoja, medidorDaLoja, paginaPublicada } from "./cache";
-import { caminhoValido, enderecoNoLugar, PEDACO_RE, slugDaCategoria, type Lugar } from "./caminho";
+import { caminhoValido, enderecoNoLugar, PEDACO_RE, type Lugar } from "./caminho";
 import { chatsDoModelo, conteudoSeguro, skusDoModelo, urlHttps } from "./campos";
 import { nomeDoProduto } from "./catalogo/produtos";
 import { caminhoNoAr, montarContexto, trocarLoja } from "./contexto";
@@ -54,7 +54,7 @@ export const DEPS = {
   catalogo: listarCatalogo,
   itens: listarItensDoCarrinho,
   produtoPorSlug: lerProdutoPorSlug,
-  daCategoria: listarProdutosDaCategoria,
+  parecidos: listarParecidos,
 };
 export type DepsDoSite = typeof DEPS;
 /** O que desenhar uma página pede, venha a loja de onde vier. */
@@ -329,16 +329,15 @@ async function lerDoProduto(
       return [];
     });
   const { categoria, slug } = skus[0];
-  const citados = skusDoModelo(modelo, conteudoSeguro(modelo, conteudo));
-  const [daCategoria, doConteudo, itens] = await Promise.all([
-    categoria ? ou(deps.daCategoria(loja.tenantId, slugDaCategoria(categoria))) : [],
+  const citados = skusDoModelo(modelo, conteudoSeguro(modelo, conteudo), { semDados: true });
+  const [parecidos, doConteudo, itens] = await Promise.all([
+    categoria ? ou(deps.parecidos(loja.tenantId, categoria, slug)) : [],
     citados.length ? ou(deps.produtos(loja.tenantId, citados)) : [],
     ou(deps.itens(loja.tenantId, skus.map((s) => s.sku))),
   ]);
-  const parecidos = daCategoria.filter((p) => p.temEstoque && p.slug !== slug);
   // Sem repetir: o produto costuma estar também no conteúdo, e valem as linhas dele.
   const vistos = new Set<string>();
-  const produtos = [...skus, ...parecidos, ...doConteudo].filter((p) => !vistos.has(p.sku) && vistos.add(p.sku));
+  const produtos = [...skus, ...parecidos.filter((p) => p.temEstoque && p.slug !== slug), ...doConteudo].filter((p) => !vistos.has(p.sku) && vistos.add(p.sku));
   return { produtos, itens, categorias: null };
 }
 
@@ -352,7 +351,7 @@ async function lerProdutos(loja: Loja, modelo: Modelo, conteudo: Record<string, 
   if (modelo.filhos === "categoria") {
     return deps.catalogo(loja.tenantId).then((c) => ({ ...c, itens: [] }), falhou);
   }
-  const skus = skusDoModelo(modelo, conteudoSeguro(modelo, conteudo));
+  const skus = skusDoModelo(modelo, conteudoSeguro(modelo, conteudo), { semDados: true });
   if (!skus.length) return nada;
   return Promise.all([deps.produtos(loja.tenantId, skus), deps.itens(loja.tenantId, skus)])
     .then(([produtos, itens]) => ({ produtos, itens, categorias: null }), falhou);

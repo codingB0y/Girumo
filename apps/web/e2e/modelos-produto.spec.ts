@@ -55,7 +55,9 @@ const TORTOS = [
   produto(970501, `${NOME_TORTO} P`, "kit-aspas", 70, { product_id: 970501 }),
   produto(970502, `${NOME_TORTO} M`, "kit-aspas", 75, { product_id: 970501 }),
 ];
-const DA_A = [SOLO, ...VESTIDOS, ...ESGOTADO, SEM_FOTO, ...TORTOS];
+/** Sem as peças: o preço comprido é o da etiqueta. */
+const CARO = produto(970601, "Kit Supercalifragilisticoexpialidocioso", "kit-caro", 12345.6);
+const DA_A = [SOLO, ...VESTIDOS, ...ESGOTADO, SEM_FOTO, ...TORTOS, CARO];
 const SO_DA_C = produto(970901, "Produto de Outra Loja", "de-outra-loja", 50);
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 390, height: 800 }, userAgent: NAVEGADOR });
@@ -74,7 +76,7 @@ const conteudoDoProduto = (skus: readonly { sku_id: number }[]) => ({
   ...modeloProduto.exemplo,
   loja_capa: foto(1),
   prova_fotos: [{ foto: foto(2), legenda: "Identificado" }],
-  extras: skus.map((s) => ({ produto: [String(s.sku_id)], pecas: "10", revenda: "R$ 35,00" })),
+  extras: skus.filter((s) => s.sku_id !== CARO.sku_id).map((s) => ({ produto: [String(s.sku_id)], pecas: "10", revenda: "R$ 35,00" })),
 });
 
 async function publicar(loja: string, path: string, model: string, versao: number, conteudo: unknown): Promise<void> {
@@ -209,6 +211,7 @@ test("seis variações: trocar muda preço, link, foto e frete sem buscar o prod
   // A primeira acabou: abre na segunda.
   await expect(page.getByRole("radio", { name: "4", exact: true })).toBeChecked();
   await expect(page.getByRole("radio", { name: "2", exact: true })).toBeDisabled();
+  await expect(page.locator(".hero [data-aviso]")).toHaveText("");
   const preco = visivel(page, ".etiqueta .preco");
   const total = visivel(page, ".etiqueta .total");
   const fotos = visivel(page, ".trilho img");
@@ -245,14 +248,36 @@ test("seis variações: trocar muda preço, link, foto e frete sem buscar o prod
   expect(fretes.at(-1)).toContain("970203");
   expect(fretes.at(-1)).not.toContain("970202");
 
+  // Trocar de variação não perde o frete: a nova é cotada com o mesmo CEP, sem digitar de novo.
+  const frete = visivel(page, ".hero [data-frete-sku]");
+  for (const [tamanho, sku] of [["8", "970204"], ["6", "970203"], ["8", "970204"]] as const) {
+    await escolher(page, tamanho);
+    await expect(frete).toHaveAttribute("data-frete-sku", sku);
+    await expect(frete).toContainText("19,90");
+    await expect(frete.locator("input")).toHaveValue("01001-000");
+    await expect.poll(() => fretes.some((f) => f.includes(sku))).toBe(true);
+  }
+  // CEP novo numa variação vale também na que já tinha sido cotada com o antigo.
+  await frete.locator("input").fill("20040020");
+  await frete.getByRole("button", { name: "Calcular" }).click();
+  await expect.poll(() => fretes.at(-1)).toContain("20040020");
+  await escolher(page, "6");
+  await expect(frete.locator("input")).toHaveValue("20040-020");
+  await expect.poll(() => fretes.at(-1)).toMatch(/20040020.*970203/);
+  // E quem ouve a tela fica sabendo do preço novo.
+  await expect(page.locator(".hero [data-aviso]")).toHaveText(/^6: R\$\s99 .*disponível$/);
+  await escolher(page, "8");
+  await expect(page.locator(".hero [data-aviso]")).toHaveText(/^8: R\$\s140 .*disponível$/);
+
   const [dados] = await dadosDaBusca(page);
-  expect(dados!.name).toBe("Vestido Exemplo");
+  // O mesmo nome da tela Produtos.
+  expect(dados!.name).toBe("Vestido Exemplo Tamanho");
   expect(dados!.sku).toBeUndefined();
   expect(dados!.offers.map((o) => [o.sku, o.price, o.availability.split("/").pop()])).toEqual(
     [["970201", "100.00", "OutOfStock"], ["970202", "120.00", "InStock"], ["970203", "99.00", "InStock"], ["970204", "140.00", "InStock"], ["970205", "160.00", "InStock"], ["970206", "180.00", "InStock"]],
   );
   // Trocar de variação não conta o produto de novo.
-  await expect.poll(() => eventos.filter((e) => e.t === "produto").map((e) => e.r)).toEqual(["Vestido Exemplo"]);
+  await expect.poll(() => eventos.filter((e) => e.t === "produto").map((e) => e.r)).toEqual(["Vestido Exemplo Tamanho"]);
 });
 
 test("a escolhida vai para a sacola e dela ao pagamento", async ({ page }) => {
@@ -307,6 +332,23 @@ test("nome com aspas e </script>: o dado da busca é lido, um Offer por SKU, e n
   expect(dados!.name).toBe(NOME_TORTO);
   expect(dados!.offers.map((o) => o.sku)).toEqual(["970501", "970502"]);
   await semSobra(page);
+});
+
+test("em 360px, nome sem espaço e preço comprido cabem na etiqueta", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await abrir(page, "kit-caro");
+  await expect(page.locator(".etiqueta .preco")).toContainText("12.345,60");
+  // A seção corta o que sobra: a medida é a de cada caixa contra a tela e contra a etiqueta.
+  const medidas = await page.locator(".etiqueta").evaluate((e) => {
+    const direita = (s: string) => Math.max(...[...e.querySelectorAll(s)].map((n) => n.getBoundingClientRect().right));
+    const h1 = e.querySelector("h1")!;
+    return { etiqueta: e.getBoundingClientRect().right, preco: direita(".preco b"), h1: h1.scrollWidth - h1.clientWidth, tela: window.innerWidth };
+  });
+  expect(medidas.etiqueta).toBeLessThanOrEqual(medidas.tela - 8);
+  expect(medidas.preco).toBeLessThanOrEqual(medidas.etiqueta - 8);
+  expect(medidas.h1).toBeLessThanOrEqual(0);
+  await semSobra(page);
+  await page.screenshot({ path: test.info().outputPath("preco-comprido.png") });
 });
 
 test("slug inventado e produto de outra loja: 404 com a cara da loja", async ({ page }) => {

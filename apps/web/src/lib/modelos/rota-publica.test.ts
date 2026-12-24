@@ -53,7 +53,7 @@ type Cenario = {
   aviso?: number; rastreio?: { pixel: string | null; ga4: string | null };
   /** O catálogo por slug (página de produto). */
   porSlug?: Record<string, { skus: ProdutoNaPagina[]; saiuDoCatalogo: boolean }>;
-  daCategoria?: ProdutoNaPagina[]; modeloDeProduto?: Modelo;
+  parecidos?: ProdutoNaPagina[]; modeloDeProduto?: Modelo;
 };
 
 /** Loja A: `/s/loja-a` e links.loja-a.test. Loja B: `/s/loja-b` e links.loja-b.test, sem página nenhuma. */
@@ -103,10 +103,10 @@ function cenario(o: Cenario = {}) {
       const porSlug = o.porSlug ?? { "kit-1": { skus: PRODUTOS.map((p) => ({ ...p, slug: "kit-1" })), saiuDoCatalogo: false } };
       return tenantId === A && Object.hasOwn(porSlug, slug) ? porSlug[slug] : null;
     },
-    daCategoria: async (tenantId, categoria) => {
-      pedidos.push(`daCategoria:${tenantId}:${categoria}`);
-      if (o.quebra === "daCategoria") throw new Error("falhou");
-      return tenantId === A ? (o.daCategoria ?? []) : [];
+    parecidos: async (tenantId, categoria, slug) => {
+      pedidos.push(`parecidos:${tenantId}:${categoria}:${slug}`);
+      if (o.quebra === "parecidos") throw new Error("falhou");
+      return tenantId === A ? (o.parecidos ?? []) : [];
     },
     modelo: (id) =>
       id === "catalogo" ? { modelo: CATEGORIAS }
@@ -509,7 +509,7 @@ const paginaDeProduto = (busca: Record<string, unknown> = { titulo: "Título da 
 const LUA = { "kit-lua": { skus: [doProduto("101"), doProduto("102")], saiuDoCatalogo: false } };
 const DE_PRODUTO: Cenario = {
   paginas: { "/produto": paginaDeProduto() }, porSlug: LUA, modeloDeProduto: modeloProduto,
-  daCategoria: [doProduto("101"), vizinho("201", "kit-sol"), vizinho("202", "kit-nuvem", { temEstoque: false })],
+  parecidos: [doProduto("101"), vizinho("201", "kit-sol"), vizinho("202", "kit-nuvem", { temEstoque: false })],
 };
 
 test("produto: nome, fotos e preço vêm do catálogo; título, descrição, imagem e canônica são do produto", async () => {
@@ -526,7 +526,8 @@ test("produto: nome, fotos e preço vêm do catálogo; título, descrição, ima
   assert.deepEqual(problemasDoHtml(html), []);
   assert.ok(c.pedidos.includes(`produtoPorSlug:${A}:kit-lua`));
   assert.ok(c.pedidos.includes(`itens:${A}:101,102`), "a venda é dos SKUs do produto");
-  assert.ok(c.pedidos.includes(`daCategoria:${A}:kits-de-verao`));
+  // Só a categoria exata dele, sem o próprio: o catálogo inteiro não é lido a cada visita.
+  assert.ok(c.pedidos.includes(`parecidos:${A}:Kits de Verão:kit-lua`));
   // Os parecidos: da mesma categoria, à venda, e nunca o próprio.
   assert.match(html, /href="\/s\/loja-a\/produto\/kit-sol"/);
   assert.doesNotMatch(html, /produto\/kit-nuvem|produto\/kit-lua"><img/);
@@ -539,11 +540,21 @@ test("produto: canônica no domínio de links, e descrição padrão sem resumo"
   assert.match(html, /name="description" content="Kit Lua - 101: fotos, preço e como comprar na Loja A\."/);
 });
 
+test("produto: os SKUs de `extras` não são lidos, nem como produto nem como item", async () => {
+  const p = paginaDeProduto();
+  p.publicada.conteudo = { ...modeloProduto.exemplo, extras: [{ produto: ["101"], pecas: "10" }, { produto: ["900"], pecas: "10" }] };
+  const c = cenario({ ...DE_PRODUTO, paginas: { "/produto": p } });
+  assert.equal((await c.abrir("/s/loja-a/produto/kit-lua")).status, 200);
+  assert.equal(c.pedidos.some((q) => q.startsWith("produtos:")), false);
+  assert.ok(c.pedidos.includes(`itens:${A}:101,102`));
+  assert.equal(c.pedidos.some((q) => q.includes("900")), false);
+});
+
 test("produto sem categoria não tem parecidos nem lê categoria", async () => {
   const skus = [doProduto("101", { categoria: null })];
   const c = cenario({ ...DE_PRODUTO, porSlug: { "kit-lua": { skus, saiuDoCatalogo: false } } });
   assert.equal((await c.abrir("/s/loja-a/produto/kit-lua")).status, 200);
-  assert.equal(c.pedidos.some((p) => p.startsWith("daCategoria:")), false);
+  assert.equal(c.pedidos.some((p) => p.startsWith("parecidos:")), false);
 });
 
 test("produto que não existe, escondido ou de outra loja: 404 de verdade, com a cara da loja", async () => {
@@ -563,7 +574,7 @@ test("produto: catálogo fora é 503, nunca 404; parecidos fora não derrubam a 
   const r = await cenario({ ...DE_PRODUTO, quebra: "produtoPorSlug" }).abrir("/s/loja-a/produto/kit-lua");
   assert.equal(r.status, 503);
   assert.equal(r.headers.get("cache-control"), "no-store");
-  assert.equal((await cenario({ ...DE_PRODUTO, quebra: "daCategoria" }).abrir("/s/loja-a/produto/kit-lua")).status, 200);
+  assert.equal((await cenario({ ...DE_PRODUTO, quebra: "parecidos" }).abrir("/s/loja-a/produto/kit-lua")).status, 200);
 });
 
 test("produto que saiu do catálogo abre com os parecidos e fora da busca; esgotado continua nela", async () => {

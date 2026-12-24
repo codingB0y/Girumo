@@ -34,12 +34,18 @@ ${SCRIPT_DO_MENU}
 
   var opcoes = d.querySelector(".opcoes");
   function mostrar(sku) {
-    todos("g-v[data-v]").forEach(function (g) { g.hidden = g.getAttribute("data-v") !== sku; });
+    todos("g-v[data-v]").forEach(function (g) { g.hidden = g.getAttribute("data-v").split(" ").indexOf(sku) < 0; });
   }
   if (opcoes) {
     opcoes.hidden = false;
     var marcada = function () { var i = opcoes.querySelector("input:checked"); if (i) mostrar(i.value); };
-    opcoes.addEventListener("change", marcada);
+    opcoes.addEventListener("change", function () {
+      marcada();
+      var i = opcoes.querySelector("input:checked"), aviso = d.querySelector("[data-aviso]");
+      if (i && aviso) aviso.textContent = i.getAttribute("data-diz");
+      // O frete que acabou de aparecer é cotado com o último CEP (quem cuida é o script da sacola).
+      todos("g-v:not([hidden]) > [data-frete-sku]").forEach(function (f) { f.dispatchEvent(new Event("girumo:frete")); });
+    });
     // Na volta pelo navegador a escolha vem marcada como ficou.
     window.addEventListener("pageshow", marcada);
   }
