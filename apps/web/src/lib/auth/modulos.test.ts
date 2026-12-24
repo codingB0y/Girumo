@@ -34,6 +34,16 @@ const TABELA: ReadonlyArray<readonly [string, string, boolean, boolean]> = [
   ["POST", "/api/jornada/codigo/7K3F2", false, false],
   ["GET", "/api/jornada/codigo", false, false],
   ["GET", "/api/jornada/codigo/CAT%C2%B77K3F2", false, false],
+  // "Quem é essa pessoa?" e "Para chamar hoje": só o método de cada uma
+  ["POST", "/api/jornada/quem", true, true],
+  ["GET", "/api/jornada/quem", false, false],
+  ["PATCH", "/api/jornada/quem", false, false],
+  ["DELETE", "/api/jornada/quem", false, false],
+  ["GET", "/api/jornada/hoje", true, true],
+  ["POST", "/api/jornada/hoje", false, false],
+  ["DELETE", "/api/jornada/hoje", false, false],
+  ["GET", "/api/jornada/hoje/extra", false, false],
+  ["GET", "/api/jornada/pessoas", false, false],
   // método errado
   ["DELETE", "/api/vendas", false, false],
   ["GET", "/api/vendas/0b6c1d2e-7f80-4a1b-9c3d-5e6f7a8b9c0d", false, false],

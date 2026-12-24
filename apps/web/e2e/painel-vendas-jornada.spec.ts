@@ -39,6 +39,7 @@ async function simular(page: Page, lista: Partial<VendasDoMes> = {}) {
     };
     await rota.fulfill({ json: resposta });
   });
+  await page.route("**/api/jornada/hoje", (rota) => rota.fulfill({ json: { linhas: [] } }));
   await page.route("**/api/jornada/codigo/*", async (rota) => {
     buscas.push(new URL(rota.request().url()).pathname);
     await rota.fulfill({ json: ACHADO });
@@ -46,10 +47,11 @@ async function simular(page: Page, lista: Partial<VendasDoMes> = {}) {
   return { posts, buscas };
 }
 
-test("a busca só chama a rota com um código completo e mostra o que o cliente viu", async ({ page }) => {
+test("a prévia do código só chama a rota com um código completo e mostra o que o cliente viu", async ({ page }) => {
   const { buscas } = await simular(page);
   await page.goto("/painel/vendas");
-  const campo = page.getByRole("region", { name: "Buscar pelo código" }).getByLabel("Código da conversa");
+  await page.getByRole("button", { name: "Origem da venda de Cliente Exemplo" }).click();
+  const campo = page.locator(`#origem-${VENDA.id}-codigo`);
 
   await campo.fill("7K3");
   await expect(page.getByText("O código tem 5 letras e números, como 7K3F2.")).toBeVisible();
@@ -90,12 +92,18 @@ test("loja com Bling não tem campo no registro, só a orientação", async ({ p
   await expect(page.locator("#venda-codigo")).toHaveCount(0);
 });
 
-test("sem a Jornada a tela não ganha nada", async ({ page }) => {
+test("sem a Jornada a tela não ganha nada nem chama as rotas dela", async ({ page }) => {
+  const daJornada: string[] = [];
+  page.on("request", (r) => {
+    if (new URL(r.url()).pathname.startsWith("/api/jornada/")) daJornada.push(r.url());
+  });
   await simular(page, { jornada: undefined, vendas: [{ ...VENDA, rastro: undefined }] });
   await page.goto("/painel/vendas");
   await expect(page.getByRole("button", { name: "Corrigir venda de Cliente Exemplo" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Buscar pelo código" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Quem é essa pessoa?" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Para chamar hoje" })).toHaveCount(0);
   await expect(page.getByTestId("origem-da-venda")).toHaveCount(0);
+  expect(daJornada).toEqual([]);
 });
 
 test("o registro manda o código normalizado e diz quando não achou", async ({ page }) => {
@@ -112,7 +120,7 @@ test("o registro manda o código normalizado e diz quando não achou", async ({ 
   });
   await page.goto("/painel/vendas");
   // Antes da hidratação o texto digitado se perde; esta seção só existe depois dela.
-  await expect(page.getByRole("region", { name: "Buscar pelo código" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Quem é essa pessoa?" })).toBeVisible();
   await page.getByLabel("WhatsApp do cliente").fill("11900000000");
   await page.getByRole("button", { name: "Buscar", exact: true }).click();
   await page.locator("#venda-codigo").fill("(7k3f2)");
@@ -131,7 +139,7 @@ test("trocar o cliente limpa o código digitado", async ({ page }) => {
     rota.fulfill({ json: { contato: { id: "c1", nome: "Cliente Exemplo", telefone: VENDA.telefone }, optout: false } }),
   );
   await page.goto("/painel/vendas");
-  await expect(page.getByRole("region", { name: "Buscar pelo código" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Quem é essa pessoa?" })).toBeVisible();
   const buscar = async () => {
     await page.getByLabel("WhatsApp do cliente").fill("11900000000");
     await page.getByRole("button", { name: "Buscar", exact: true }).click();

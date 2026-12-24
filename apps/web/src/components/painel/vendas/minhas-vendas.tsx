@@ -15,6 +15,7 @@ import {
   resumoDosItens,
   rotuloDeVendas,
 } from "@/lib/painel/vendas";
+import { authenticatedFetch } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import type { ItemDeVenda, VendaDoMes, VendasDoMes } from "@/lib/vendas/tipos";
 import { ANEL_DE_FOCO, FormularioDeItens } from "./itens-da-venda";
@@ -43,7 +44,7 @@ export function useMinhasVendas(): MinhasVendasEstado {
   const recarregar = useCallback(async () => {
     const esta = ++ultima.current;
     try {
-      const res = await fetch("/api/vendas", { cache: "no-store" });
+      const res = await authenticatedFetch("/api/vendas", { cache: "no-store" });
       if (!res.ok) throw new Error(`GET /api/vendas ${res.status}`);
       const lidos = (await res.json()) as VendasDoMes;
       if (esta === ultima.current) {
@@ -109,7 +110,7 @@ function CorrecaoDaVenda({ venda, cliente, aoFechar, aoSumir, aoMudou, avisar }:
     setSalvando(true);
     setErro("");
     try {
-      const res = await fetch(`/api/vendas/${venda.id}`, {
+      const res = await authenticatedFetch(`/api/vendas/${venda.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ itens }),
@@ -146,7 +147,7 @@ function CorrecaoDaVenda({ venda, cliente, aoFechar, aoSumir, aoMudou, avisar }:
     setApagando(true);
     setErro("");
     try {
-      const res = await fetch(`/api/vendas/${venda.id}`, { method: "DELETE" });
+      const res = await authenticatedFetch(`/api/vendas/${venda.id}`, { method: "DELETE" });
       if (!res.ok) {
         const corpo: unknown = await res.json().catch(() => null);
         if (res.status === 404) {
