@@ -409,19 +409,17 @@ $$;
 comment on function public.journey_ad_match(uuid, text, text) is
   'Jornada: o journey_spend.campaign a que uma visita ou um crédito pertence; nulo sem gasto ou com nome repetido. Só service_role.';
 
--- 10) Privilégios: função nova nasce executável por authenticated (default privilege do Supabase).
-do $$
-declare
-  v_f regprocedure;
-begin
-  for v_f in
-    select p.oid::regprocedure from pg_catalog.pg_proc p
-     where p.pronamespace = 'public'::regnamespace
-       and p.proname = any (array['journey_spend', 'journey_ad_match', 'journey_spend_campaigns', 'journey_spend_save',
-             'journey_spend_label', 'journey_name_keys'])
-  loop
-    execute format('revoke all on function %s from public, anon, authenticated', v_f);
-    execute format('grant execute on function %s to service_role', v_f);
-  end loop;
-end
-$$;
+-- 10) Privilégios: função nova nasce executável por authenticated (default privilege do Supabase). Uma a uma, e não num
+--     laço: é o que privilegio-definer.test.ts lê.
+revoke all on function public.journey_name_keys(text[], text, text) from public, anon, authenticated;
+grant execute on function public.journey_name_keys(text[], text, text) to service_role;
+revoke all on function public.journey_spend_save(uuid, text, text, date, date, jsonb) from public, anon, authenticated;
+grant execute on function public.journey_spend_save(uuid, text, text, date, date, jsonb) to service_role;
+revoke all on function public.journey_spend_label(uuid, text, text, text) from public, anon, authenticated;
+grant execute on function public.journey_spend_label(uuid, text, text, text) to service_role;
+revoke all on function public.journey_spend_campaigns(uuid) from public, anon, authenticated;
+grant execute on function public.journey_spend_campaigns(uuid) to service_role;
+revoke all on function public.journey_spend(uuid, date, date) from public, anon, authenticated;
+grant execute on function public.journey_spend(uuid, date, date) to service_role;
+revoke all on function public.journey_ad_match(uuid, text, text) from public, anon, authenticated;
+grant execute on function public.journey_ad_match(uuid, text, text) to service_role;
