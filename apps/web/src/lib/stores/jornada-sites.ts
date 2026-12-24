@@ -40,6 +40,9 @@ export type AvisoDaLoja = {
   /** Quem aceitou, pela loja, os termos do Google para listas de clientes. Ausente = ninguém. */
   termos_google_em?: string | null;
   termos_google_por?: string | null;
+  /** O mesmo para os termos de Públicos Personalizados da Meta. */
+  termos_meta_em?: string | null;
+  termos_meta_por?: string | null;
 };
 export type SiteDaJornada = {
   tenantId: string;

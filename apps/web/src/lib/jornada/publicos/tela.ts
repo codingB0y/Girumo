@@ -7,7 +7,6 @@ import type { EnvioNaTela, PublicoNaTela } from "./painel";
 import { BASES, PRONTOS, regra as esquemaDaRegra, type Regra } from "./regra";
 
 export type Plataforma = "meta" | "google";
-/** `meta` só vem depois do C4: sem a chave, a loja ainda não pode mandar a lista à Meta. */
 export type PublicoDaTela = PublicoNaTela & { meta?: EnvioNaTela | null };
 
 export const PLATAFORMA: Record<Plataforma, { nome: string; o: string }> = { meta: { nome: "Meta", o: "a Meta" }, google: { nome: "Google", o: "o Google" } };
