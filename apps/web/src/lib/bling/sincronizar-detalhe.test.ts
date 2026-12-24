@@ -55,9 +55,9 @@ function esperar(f: BlingFalso, m: Mundo, pedidos: (Partial<VendaSemDetalhe> & {
   for (const { pedido } of pedidos) f.bling.forcadas.push({ caminho: new RegExp(`^/pedidos/vendas/${pedido}$`), vezes: Infinity, resposta: () => detalhe(pedido) });
 }
 
-async function rodar(f: BlingFalso, gatilho: Gatilho = "cron", orcamento = 60_000) {
+async function rodar(f: BlingFalso, gatilho: Gatilho = "cron", orcamento = 60_000, detalhes?: number) {
   const logs = capturarLogs();
-  const r = await sincronizarLoja(LOJA, gatilho, orcamento, VIDA[gatilho], f.deps).finally(logs.restaurar);
+  const r = await sincronizarLoja(LOJA, gatilho, orcamento, VIDA[gatilho], f.deps, detalhes).finally(logs.restaurar);
   return { r, logs: logs.linhas.join("\n") };
 }
 const lidos = (f: BlingFalso, de = 5000) => f.bling.chamadas.map((c) => Number(/^\/pedidos\/vendas\/(\d+)$/.exec(c.caminho)?.[1])).filter((id) => id >= de);
@@ -170,6 +170,17 @@ test("teto de 20 por execução, e o prazo de 20 s encerra antes", async () => {
   assert.ok(g.agora - inicio < 25_000);
   assert.equal(n.gravadas.length, lidos(g).length, "o que leu, gravou");
   assert.ok(n.gravadas.length < 6);
+});
+
+test("o tempo que o cron deu ao detalhe é o teto dele, e com zero nem começa", async () => {
+  const f = criarBlingFalso();
+  const m = jornada(f);
+  esperar(f, m, faixa(5000, 20), (id) => { f.agora += 1_000; return json(200, { data: { id } }); });
+  await rodar(f, "cron", 60_000, 0);
+  assert.deepEqual(m.leituras, []);
+  const inicio = f.agora;
+  await rodar(f, "cron", 60_000, 8_000);
+  assert.ok(m.gravadas.length >= 2 && f.agora - inicio < 10_000, `${m.gravadas.length} em ${f.agora - inicio} ms`);
 });
 
 const RUINS: [string, () => Response][] = [
@@ -292,6 +303,21 @@ test("número da loja: só vai depois de 20 iguais, e um diferente para de manda
   await rodar(f);
   assert.deepEqual(mandados(), [5019, 5020, 5021, 5022]);
   assert.equal(m.estado().diferentes, 1);
+  // O par errado não trava a loja: vinte iguais depois, volta a mandar.
+  esperar(f, m, [...par(5200, 20), { pedido: 5220 }], numero(() => true));
+  await rodar(f);
+  await rodar(f);
+  assert.deepEqual(mandados(), [5019, 5020, 5021, 5022, 5219, 5220]);
+});
+
+test("número da loja: o de outro canal do Bling não vai junto", async () => {
+  const f = criarBlingFalso();
+  const m = jornada(f);
+  esperar(f, m, [...faixa(5000, 20).map((p) => ({ ...p, numeroNaYampi: String(p.pedido) })), { pedido: 5020 }, { pedido: 5021 }],
+    (id) => json(200, { data: { id, numeroLoja: String(id), loja: { id: id === 5020 ? 9 : 7 } } }));
+  await rodar(f);
+  await rodar(f);
+  assert.deepEqual(m.gravadas.flatMap(({ v }) => ("blingOrderId" in v.fonte && v.fonte.numeroDaLoja ? [v.fonte.blingOrderId] : [])), [5019, 5021]);
 });
 
 test("duas lojas com o mesmo pedido e o mesmo código: cada uma só mexe no seu", async () => {

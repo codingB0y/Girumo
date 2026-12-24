@@ -27,7 +27,8 @@ export async function GET(req: Request): Promise<Response> {
     const resumo = await executarCron({
       agora: () => Date.now(),
       listar: listarConexoesParaSincronizar,
-      sincronizar: sincronizarLoja,
+      sincronizar: (tenantId, gatilho, orcamentoMs, vidaMs, detalhesMs) =>
+        sincronizarLoja(tenantId, gatilho, orcamentoMs, vidaMs, undefined, detalhesMs),
       listarSemAlerta: listarReconectarSemAlerta,
       avisarReconectar: (tenantId) => avisarReconectar(tenantId),
     });

@@ -148,12 +148,12 @@ async function acharVisitante(tenantId: string, quando: QuandoLer, deps: DepsDoD
 
 async function gravarDetalhe(tenantId: string, quando: QuandoLer, deps: DepsDoDetalhe, v: VendaSemDetalhe, d: DetalheDoPedido, antes: EstadoDoDetalhe): Promise<EstadoDoDetalhe> {
   const visitante = await acharVisitante(tenantId, quando, deps, v, d.codigos);
-  // Contado antes de decidir: se este é o primeiro número diferente, ele mesmo já não vai.
+  // Contado antes de decidir: o número diferente zera a conta do canal, e ele mesmo já não vai.
   const estado = contar(antes, v.pedido, {
     temItens: d.itens.length > 0, temObservacao: d.temObservacao, achouVisita: visitante !== null, jaTinhaCodigo: v.jaTinhaCodigo,
-    numeroDaLoja: d.numeroDaLoja, numeroDaYampi: v.numeroNoBling === null ? v.numeroNaYampi : null,
+    canal: d.canal, numeroDaLoja: d.numeroDaLoja, numeroDaYampi: v.numeroNoBling === null ? v.numeroNaYampi : null,
   });
-  const manda = d.numeroDaLoja !== null && numeroDaLojaServe(estado);
+  const manda = d.numeroDaLoja !== null && numeroDaLojaServe(estado, d.canal);
   await deps.gravarVenda(tenantId, {
     fonte: { blingOrderId: v.pedido, ...(manda ? { numeroDaLoja: d.numeroDaLoja } : {}) },
     itens: d.itens.length > 0 ? d.itens : null,

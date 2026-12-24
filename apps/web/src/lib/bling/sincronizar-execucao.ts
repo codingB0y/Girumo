@@ -56,6 +56,8 @@ export type Execucao = {
   readonly orcamento: number;
   /** Quando a função morre (o `maxDuration` da rota), no relógio de `deps.agora`: nada que mexe fora pode estar no ar depois. */
   readonly morte: number;
+  /** Quanto o detalhe da Jornada pode gastar (ms). */
+  readonly detalhes: number;
   trava: boolean;
   processados: number;
   falhas: number;
