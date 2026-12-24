@@ -138,7 +138,10 @@ function achado(v: LinhaDaVisita, chaves: Map<string, string>): VisitanteAchado 
   return visitante ? { visitanteId: v.visitor_id, visitante, visitaId: v.id, visita: v.visit_key, pessoaId: v.person_id } : null;
 }
 
-/** Nos 30 dias antes de `ate`: primeiro quem tocou no WhatsApp, depois a visita mais recente. */
+/**
+ * Nos 30 dias antes de `ate`: primeiro quem tocou no WhatsApp, depois a visita mais recente. Dois visitantes no mesmo
+ * degrau: `null`. O código é curto, repete por acaso e dá para imitar; empate não serve de prova.
+ */
 export async function visitantePeloCodigo(tenantId: string, codigo: string, ate: Date): Promise<VisitanteAchado | null> {
   const code = codigo.toUpperCase();
   if (!CODIGO_RE.test(code)) return null;
@@ -159,15 +162,18 @@ export async function visitantePeloCodigo(tenantId: string, codigo: string, ate:
   if (chaves.size === 0) return null;
 
   const visitas = () => db.from("journey_visits").select(COLUNAS_DA_VISITA).eq("tenant_id", tenantId).in("visitor_id", [...chaves.keys()]);
-  const tocou = await visitas().gte("whatsapp_at", de).lte("whatsapp_at", fim).order("whatsapp_at", { ascending: false }).limit(1);
-  if (tocou.error) throw falha("journey_visits", tocou.error);
-  let visita = (tocou.data as LinhaDaVisita[] | null)?.[0];
-  if (!visita) {
-    const recente = await visitas().gte("last_at", de).lte("started_at", fim).order("last_at", { ascending: false }).limit(1);
-    if (recente.error) throw falha("journey_visits", recente.error);
-    visita = (recente.data as LinhaDaVisita[] | null)?.[0];
+  const tocaram = () => visitas().gte("whatsapp_at", de).lte("whatsapp_at", fim).order("whatsapp_at", { ascending: false }).limit(1);
+  const vieram = () => visitas().gte("last_at", de).lte("started_at", fim).order("last_at", { ascending: false }).limit(1);
+  for (const degrau of [tocaram, vieram]) {
+    const primeira = await degrau();
+    if (primeira.error) throw falha("journey_visits", primeira.error);
+    const visita = (primeira.data as LinhaDaVisita[] | null)?.[0];
+    if (!visita) continue;
+    const outro = await degrau().neq("visitor_id", visita.visitor_id);
+    if (outro.error) throw falha("journey_visits", outro.error);
+    return (outro.data ?? []).length > 0 ? null : achado(visita, chaves);
   }
-  return visita ? achado(visita, chaves) : null;
+  return null;
 }
 
 /** O visitante com este `_fbp` nas 24 horas antes de `em`; dois, o mais recente. */

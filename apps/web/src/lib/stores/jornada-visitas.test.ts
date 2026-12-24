@@ -115,6 +115,8 @@ test("visitantePeloCodigo: primeiro quem tocou no WhatsApp; sem ninguém, a visi
   const linha = (id: string) => ({ id, visit_key: S, visitor_id: "g1", person_id: null });
   responder = (p) => {
     if (p.caminho === "journey_visitors") return { status: 200, corpo: [{ id: "g1", visitor_key: G }] };
+    // A segunda pergunta de cada degrau: há outro visitante aqui?
+    if (p.url.searchParams.getAll("visitor_id").some((v) => v.startsWith("neq."))) return { status: 200, corpo: [] };
     return { status: 200, corpo: p.url.searchParams.has("whatsapp_at") ? [linha("tocou")] : [linha("recente")] };
   };
   const achado = await store.visitantePeloCodigo("loja-a", "7k3f2", ate);
@@ -260,4 +262,22 @@ test("clique novo não leva o fbc do clique antigo; o fbp do navegador, sim. gcl
   assert.equal(o?.pagina, "https://loja-exemplo.com.br/vip?gclid=Cj0%2Fx");
   comVisita({ fbclid: null, fbc: null, fbp: null }, [cadastro({})]);
   assert.equal((await store.origemParaCadastro("loja-a", G, { whatsapp: "+5511900000000" }))?.fbc, "fb.1.1.velho");
+});
+
+test("visitantePeloCodigo: dois visitantes no mesmo degrau não provam nada; quem tocou no WhatsApp desempata", async () => {
+  const G2 = "7k3f2zzzzzzzzzzzzzzzzzzzzz";
+  type Visita = { id: string; visitor_id: string; tocou: boolean };
+  const com = (visitas: Visita[]) => {
+    responder = (p) => {
+      if (p.caminho === "journey_visitors") return { status: 200, corpo: [{ id: "g1", visitor_key: G }, { id: "g2", visitor_key: G2 }] };
+      const menos = p.url.searchParams.getAll("visitor_id").find((v) => v.startsWith("neq."))?.slice(4);
+      const degrau = visitas.filter((v) => (v.tocou || !p.url.searchParams.has("whatsapp_at")) && v.visitor_id !== menos);
+      return { status: 200, corpo: degrau.slice(0, 1).map((v) => ({ id: v.id, visitor_id: v.visitor_id, visit_key: S, person_id: null })) };
+    };
+    return store.visitantePeloCodigo("loja-a", "7K3F2", new Date("2026-12-24T12:00:00.000Z"));
+  };
+  assert.equal(await com([{ id: "a", visitor_id: "g1", tocou: true }, { id: "b", visitor_id: "g2", tocou: true }]), null);
+  assert.equal(await com([{ id: "a", visitor_id: "g1", tocou: false }, { id: "b", visitor_id: "g2", tocou: false }]), null);
+  assert.equal((await com([{ id: "a", visitor_id: "g1", tocou: false }, { id: "b", visitor_id: "g2", tocou: true }]))?.visitaId, "b");
+  assert.equal((await com([{ id: "a", visitor_id: "g1", tocou: true }, { id: "c", visitor_id: "g1", tocou: true }]))?.visitaId, "a");
 });
