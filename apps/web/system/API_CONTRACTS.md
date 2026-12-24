@@ -729,7 +729,8 @@ Parâmetros comuns: `de` e `ate` (`AAAA-MM-DD`, até 400 dias; sem os dois, 30 d
 
 - `GET /api/jornada/relatorio` → `200 { periodo, relatorio: RelatorioDaJornada }`. `pedidos` conta abertos e pagos;
   `vendido` e `valor`, só os pagos. `funis[todos].vendido` e `doFunil` em `todos` são só o que tem visita medida antes:
-  somados a `fora`, dão a loja toda. `dias` traz só dia e origem com venda.
+  somados a `fora`, dão a loja toda. "Origem conhecida" sai de `tipos` (tudo menos `sem`), e não de `certeza.nenhuma`: visita
+  de navegador sem pessoa tem origem e nenhuma certeza. `dias` traz só dia e origem com venda.
 - `GET /api/jornada/cortes?por=origem|campanha|pagina|funil|palavra|produto` → `200 { periodo, por, linhas: LinhaDoCorte[], total }`.
   Até 500 linhas, das que mais venderam; `total` é quantas existem. `origem` soma o vendido (em `todos`); `pagina`, `funil` e
   `produto` repetem a venda em cada um por onde passou. `por=funil` ignora `funil`. `detalhe`: o canal (campanha, palavra), o

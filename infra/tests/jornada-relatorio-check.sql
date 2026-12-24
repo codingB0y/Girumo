@@ -293,6 +293,9 @@ begin
   perform pg_temp.igual('busca fora do período', pg_temp.ids(public.journey_people_page(pg_temp.ta(), '2026-01-01', '2026-01-31', 'todos',
     pg_temp.faixas('todos'), 'todos', '7K3FA', null, 50)), '108');
 
+  perform pg_temp.igual('busca num funil acha quem comprou fora dele', pg_temp.ids(pg_temp.lista(pg_temp.ta(), 'todos', '100%', 'vip')), '107');
+  perform pg_temp.igual('com filtro, a busca fica no funil', pg_temp.ids(pg_temp.lista(pg_temp.ta(), 'comprou', '100%', 'vip')), '');
+
   a := pg_temp.lista(pg_temp.ta(), 'todos', n => 5);
   b := pg_temp.lista(pg_temp.ta(), 'todos', depois => a ->> 'proxima', n => 5);
   perform pg_temp.igual('páginas', array[jsonb_array_length(a -> 'pessoas'), jsonb_array_length(b -> 'pessoas')], array[5, 3]);
@@ -308,6 +311,39 @@ begin
   perform pg_temp.igual('pessoa de outra loja', public.journey_person(pg_temp.tb(), pg_temp.i(101)), null::jsonb);
   perform pg_temp.igual('visitante de outra loja', public.journey_person(pg_temp.tb(), pg_temp.i(204)), null::jsonb);
   if f::text like '%fb.1.1%' or f::text like '%7k3f2000%' then raise exception 'FALHOU: a ficha leva cookie ou chave do visitante'; end if;
+end $$;
+
+-- Venda sem pessoa, ligada só ao navegador: conta para a dona dele, na lista e na ficha. Visita sem pessoa dá origem com
+-- certeza 'nenhuma': não é "sem origem". Cliente do Bling sem telefone tem nome. Página ignorada não conta em funil nenhum.
+do $$
+declare
+  p jsonb;
+begin
+  insert into public.journey_sales (id, tenant_id, bling_order_id, visitor_id, visitor_via, status, sold_at, value) values
+    (pg_temp.i(531), pg_temp.ta(), 31, pg_temp.i(201), 'codigo', 'aberta', pg_temp.sp('2026-12-11 12:00'), 33),
+    (pg_temp.i(532), pg_temp.ta(), 32, pg_temp.i(205), 'codigo', 'aberta', pg_temp.sp('2026-12-11 12:00'), 44);
+  insert into public.journey_sale_credits (tenant_id, sale_id, model, via, certainty, visit_id, kind, channel)
+    values (pg_temp.ta(), pg_temp.i(532), 'ultimo', 'visita', 'nenhuma', pg_temp.i(305), 'pago', 'Instagram');
+  p := pg_temp.lista(pg_temp.ta(), 'todos', 'exemplo um');
+  perform pg_temp.igual('pedidos na lista', p #>> '{pessoas,0,pedidos}', '2');
+  perform pg_temp.igual('os mesmos na ficha, mais o cancelado', jsonb_array_length(public.journey_person(pg_temp.ta(), pg_temp.i(101)) -> 'pedidos'), 3);
+  perform pg_temp.igual('sem origem é pelo crédito', pg_temp.ids(pg_temp.lista(pg_temp.ta(), 'sem_origem')), '101,105,107,108');
+
+  insert into public.bling_contacts (tenant_id, bling_contact_id, name) values (pg_temp.ta(), 777, 'Contato Só do Bling');
+  insert into public.journey_keys (tenant_id, kind, value, person_id, source) values (pg_temp.ta(), 'bling', '777', pg_temp.i(105), 'bling');
+  p := pg_temp.lista(pg_temp.ta(), 'todos', 'só do bling');
+  perform pg_temp.igual('nome pelo contato do Bling', array[pg_temp.ids(p), p #>> '{pessoas,0,nome}'], array['105', 'Contato Só do Bling']);
+
+  update public.journey_sites set custom_funnels = '[{"chave": "f_natal", "nome": "Natal", "paginas": ["loja-exemplo.com.br/fora"]},
+    {"chave": "f_Torta", "nome": "Torta", "paginas": ["loja-exemplo.com.br/x"]}]' where tenant_id = pg_temp.ta();
+  perform pg_temp.igual('ignorada no funil da loja', pg_temp.rel(pg_temp.ta(), 'f_natal') -> 'faixas', '[0, 0, 0, 0, 0]'::jsonb);
+  perform pg_temp.igual('chave fora do formato não aparece', jsonb_array_length(pg_temp.rel(pg_temp.ta()) -> 'funis'), 8);
+
+  -- Apagada de orders com o id do Bling ainda na linha: sai do vendido e fica em aberto até a fonte falar de novo.
+  p := pg_temp.rel(pg_temp.ta());
+  delete from public.orders where id = pg_temp.i(401);
+  perform pg_temp.igual('apagada com linha na Jornada', array[(pg_temp.rel(pg_temp.ta()) ->> 'vendido')::numeric, (pg_temp.rel(pg_temp.ta()) ->> 'abertos')::numeric],
+    array[(p ->> 'vendido')::numeric - 100.10, (p ->> 'abertos')::numeric + 1]);
 end $$;
 
 -- 5) Parâmetro errado é erro, com a mensagem sem dado.
@@ -361,6 +397,9 @@ insert into public.orders (id, tenant_id, phone, value, created_at)
 insert into public.journey_sales (id, tenant_id, order_id, yampi_order_id, person_id, status, sold_at, value, first_purchase)
   select pg_temp.i(4000 + n), pg_temp.i(9), case when n <= 120 then pg_temp.i(3000 + n) end, 'y' || n, case when random() < 0.85 then pg_temp.i(1001 + n % 60) end,
          (array['aberta', 'paga', 'cancelada'])[1 + n % 3], pg_temp.sp('2026-09-01') + random() * interval '121 days', 10.01, n % 2 = 0 from generate_series(1, 160) n;
+-- A venda sem pessoa vem ligada a um navegador, de alguém ou anônimo.
+update public.journey_sales s set visitor_id = pg_temp.i(2001 + (('x' || right(replace(s.id::text, '-', ''), 4))::bit(16)::int * 7) % 120)
+ where s.tenant_id = pg_temp.i(9) and s.person_id is null;
 insert into public.journey_sale_credits (tenant_id, sale_id, model, via, certainty, kind, channel)
   select pg_temp.i(9), pg_temp.i(4000 + n), m, 'visita', 'telefone', 'pago', 'Canal' || n % 3 from generate_series(1, 110) n, unnest(array['ultimo', 'primeiro']) m;
 insert into public.ad_spend (tenant_id, utm_campaign, starts_on, ends_on, amount) values (pg_temp.i(9), 'C1', '2026-07-01', '2026-12-31', 1000), (pg_temp.i(9), 'C2', '2026-10-01', '2026-10-31', 77.77);
@@ -369,9 +408,9 @@ create function pg_temp.ingenua(p_funil text, de date, ate date) returns jsonb l
   with ini as (select de::timestamp at time zone 'America/Sao_Paulo' as i, (ate + 1)::timestamp at time zone 'America/Sao_Paulo' as f),
   v as (select coalesce(w.person_id, w.visitor_id) as quem, w.* from public.journey_visits w
          where w.tenant_id = pg_temp.i(9) and w.origin <> 'retroativo' and (p_funil = 'todos' or 'h/' || p_funil = any (w.pages))),
-  s as (select x.person_id as quem, coalesce(o.created_at, x.sold_at) as em, coalesce(o.value, x.value) as valor,
+  s as (select coalesce(x.person_id, g.person_id, x.visitor_id) as quem, coalesce(o.created_at, x.sold_at) as em, coalesce(o.value, x.value) as valor,
                o.id is not null or x.status = 'paga' as paga
-          from public.journey_sales x left join public.orders o on o.id = x.order_id
+          from public.journey_sales x left join public.orders o on o.id = x.order_id left join public.journey_visitors g on g.id = x.visitor_id
          where x.tenant_id = pg_temp.i(9) and (o.id is not null or x.status <> 'cancelada')
         union all select null, o.created_at, o.value, true from public.orders o
          where o.tenant_id = pg_temp.i(9) and not exists (select 1 from public.journey_sales x where x.order_id = o.id)),
@@ -423,6 +462,8 @@ begin
       perform pg_temp.igual('sorteio: certeza soma', (select sum(value::numeric) from jsonb_each_text(r -> 'certeza')), (n ->> 'vendido')::numeric);
       perform pg_temp.igual('sorteio: funis', (select (x ->> 'vendido')::numeric from jsonb_array_elements(r -> 'funis') x where x ->> 'chave' = v_f), (n ->> 'do_funil')::numeric);
       if v_f = 'todos' then
+        perform pg_temp.igual('sorteio: corte origem soma', (select sum((x ->> 'vendido')::numeric) from jsonb_array_elements(
+          public.journey_breakdown(pg_temp.i(9), v_p.de, v_p.ate, 'origem', 'todos', 'ultimo', 'todas') -> 'linhas') x), (n ->> 'vendido')::numeric);
         perform pg_temp.igual('sorteio: com visita + fora', (r #>> '{doFunil,vendido}')::numeric + (r #>> '{fora,valor}')::numeric, (n ->> 'vendido')::numeric);
         perform pg_temp.igual('sorteio: pedidos com visita + fora', (r #>> '{doFunil,pedidos}')::int + (r #>> '{fora,pedidos}')::int, (n ->> 'pedidos')::int);
       else

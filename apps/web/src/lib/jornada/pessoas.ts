@@ -19,7 +19,7 @@ export const FILTROS = [
 ] as const;
 /**
  * `parou_N`: chegou na faixa N do funil e não na seguinte. `voltou`: tem visita medida em mais de um dia, a última no
- * período. `sem_origem`: tem pedido do período sem origem.
+ * período. `sem_origem`: tem pedido do período sem origem nenhuma (o `sem` de `tipos`).
  */
 export type FiltroDePessoas = (typeof FILTROS)[number];
 
@@ -37,7 +37,7 @@ const pessoaSchema = z.object({
   nome: texto,
   telefone: texto,
   codigo: texto, // o do navegador mais recente
-  // De onde veio a visita mais nova que não é direta, entre as contadas.
+  // De onde veio a visita medida mais nova que não é direta, até o fim do período, em qualquer funil.
   tipo, canal: texto, campanha: texto,
   via, // como essa visita foi ligada à pessoa; a `certeza` sai daqui
   faixa: z.number().int().positive().nullable(), // até onde chegou no funil, contando de 1; null = sem visita medida

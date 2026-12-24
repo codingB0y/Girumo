@@ -18,7 +18,7 @@ export type RelatorioDaJornada = {
   // da loja toda: não mudam com o funil escolhido
   vendido: number; pagos: number; abertos: number; gasto: number | null; // gasto null sem `ads:manage`
   anterior: { vendido: number; pagos: number };
-  certeza: { confirmada: number; telefone: number; declarada: number; nenhuma: number }; // em R$; somam o vendido
+  certeza: { confirmada: number; telefone: number; declarada: number; nenhuma: number }; // em R$; somam o vendido. `nenhuma` não é "sem origem": isso é o `sem` de `tipos`
   tipos: { tipo: TipoNoRelatorio; valor: number; pedidos: number }[]; // `valor` soma o vendido; `pedidos` = abertos e pagos
   dias: { dia: string; tipo: TipoNoRelatorio; valor: number }[]; // só dia e tipo com venda
   funis: { chave: ChaveDoFunil; nome: string; vendido: number }[]; // a escolha do funil

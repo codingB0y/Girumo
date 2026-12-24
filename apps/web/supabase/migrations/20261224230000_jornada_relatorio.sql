@@ -21,6 +21,10 @@ as $$
   select nullif(lower(btrim(regexp_replace(p_campaign, '\s+', ' ', 'g'))), '');
 $$;
 
+-- journey_ad_match roda uma vez por campanha distinta das visitas, que vem da URL: sem o índice, cada uma relia todo o gasto.
+create index if not exists ad_spend_campaign_key_idx
+  on public.ad_spend (tenant_id, public.journey_campaign_key(utm_campaign), utm_campaign);
+
 -- 2) O gasto. campaign é uma grafia só por campanha, a mesma que journey_ad_match devolve: é por ela que os dois se juntam.
 create or replace function public.journey_spend(p_tenant uuid, p_de date, p_ate date)
 returns table (platform text, campaign_id text, campaign text, adset_id text, adset text, ad_id text, ad text, cost numeric)
@@ -72,7 +76,8 @@ as $$
     cross join lateral jsonb_array_elements(s.custom_funnels) as f(x)
     cross join lateral jsonb_array_elements_text(
       case when jsonb_typeof(f.x -> 'paginas') = 'array' then f.x -> 'paginas' else '[]'::jsonb end) as p(pagina)
-   where s.tenant_id = p_tenant and f.x ->> 'chave' like 'f\_%';
+   where s.tenant_id = p_tenant and f.x ->> 'chave' ~ '^f_[a-z0-9_-]{1,40}$'
+     and not exists (select 1 from public.journey_pages g where g.tenant_id = p_tenant and g.ignored and g.host || g.path = p.pagina);
 $$;
 
 -- 4) Confere os parâmetros e devolve o período em instantes e as páginas do funil (nulo = a loja toda).
@@ -106,7 +111,7 @@ begin
   end if;
   if (p_funil in ('todos', 'vip', 'x1', 'loja', 'catalogo', 'quiz', 'bio')) is not true and not exists (
        select 1 from public.journey_sites s, jsonb_array_elements(s.custom_funnels) as f(x)
-        where s.tenant_id = p_tenant and f.x ->> 'chave' = p_funil and p_funil like 'f\_%') then
+        where s.tenant_id = p_tenant and f.x ->> 'chave' = p_funil and p_funil ~ '^f_[a-z0-9_-]{1,40}$') then
     raise exception 'funil invalido' using errcode = '22023';
   end if;
   ini := p_de::timestamp at time zone 'America/Sao_Paulo';
@@ -330,7 +335,7 @@ begin
     union all
     select f.x ->> 'chave', left(f.x ->> 'nome', 80), 100 + f.ordem
       from public.journey_sites s cross join lateral jsonb_array_elements(s.custom_funnels) with ordinality as f(x, ordem)
-     where s.tenant_id = p_tenant and f.x ->> 'chave' like 'f\_%'
+     where s.tenant_id = p_tenant and f.x ->> 'chave' ~ '^f_[a-z0-9_-]{1,40}$'
   ),
   do_funil as (
     select count(*) as pedidos, coalesce(sum(v.valor) filter (where v.paga), 0) as vendido
@@ -566,6 +571,10 @@ as $$
      where k.tenant_id = p_tenant and k.person_id = p_pessoa and k.kind = 'telefone' and not k.shared
      order by k.last_seen_at desc, k.value limit 5
   ),
+  do_bling as (
+    select case when k.value ~ '^[0-9]{1,18}$' then k.value::bigint end as id from public.journey_keys k
+     where k.tenant_id = p_tenant and k.person_id = p_pessoa and k.kind = 'bling' and not k.shared
+  ),
   fontes as (
     select 1 as ordem, l.name as nome, l.phone as telefone, l.entered_at as em from public.leads l
       join public.journey_people p on p.tenant_id = p_tenant and p.id = p_pessoa and p.lead_id = l.id where l.tenant_id = p_tenant
@@ -573,6 +582,8 @@ as $$
     select 2, l.name, l.phone, l.entered_at from chaves c join public.leads l on l.tenant_id = p_tenant and public.phone_key(l.phone) = c.value
     union all
     select 3, b.name, b.phone, b.fetched_at from chaves c join public.bling_contacts b on b.tenant_id = p_tenant and b.phone_key = c.value
+    union all
+    select 3, b.name, b.phone, b.fetched_at from do_bling d join public.bling_contacts b on b.tenant_id = p_tenant and b.bling_contact_id = d.id
     union all
     select 4, l.name, l.whatsapp, l.created_at from chaves c join public.lp_contacts l on l.tenant_id = p_tenant and public.phone_key(l.whatsapp) = c.value
     union all
@@ -637,6 +648,10 @@ begin
            union all
            select public.phone_key(l.whatsapp) from public.lp_contacts l where l.tenant_id = p_tenant and strpos(lower(l.name), v_busca) > 0)
       union
+      select k.person_id from public.bling_contacts b
+        join public.journey_keys k on k.tenant_id = p_tenant and k.kind = 'bling' and not k.shared and k.value = b.bling_contact_id::text
+       where b.tenant_id = p_tenant and strpos(lower(b.name), v_busca) > 0
+      union
       select p.id from public.journey_people p join public.leads l on l.id = p.lead_id and l.tenant_id = p_tenant
        where p.tenant_id = p_tenant and strpos(lower(l.name), v_busca) > 0);
   end if;
@@ -646,7 +661,7 @@ begin
     select * from public.journey_rel_cone(p_tenant, a.ini, a.fim, a.paginas, p_faixas, 'todas')),
   vendas as materialized (
     select v.quem, bool_or(v.conhecida) as conhecida, count(*) as pedidos, coalesce(sum(v.valor) filter (where v.paga), 0) as vendido,
-           bool_or(v.paga) as comprou, bool_or(v.certeza = 'nenhuma') as sem_origem, max(v.em) as ultima
+           bool_or(v.paga) as comprou, bool_or(v.tipo = 'sem') as sem_origem, max(v.em) as ultima
       from public.journey_rel_sales(p_tenant, a.ini, a.fim, 'ultimo', 'todas') v where v.quem is not null group by v.quem
   ),
   achadas as (
@@ -666,7 +681,7 @@ begin
            greatest(c.ultima, v.ultima) as ultima, c.ultima as ultima_visita, coalesce(v.pedidos, 0) as pedidos,
            coalesce(v.vendido, 0) as vendido, coalesce(v.comprou, false) as comprou, coalesce(v.sem_origem, false) as sem_origem
       from cone c full join vendas v using (quem)
-     where c.quem is not null or p_funil = 'todos'
+     where c.quem is not null or p_funil = 'todos' or (p_filtro = 'todos' and quem = any (v_achadas))
     union all
     select x.quem, x.conhecida, null, 0, x.primeira, x.ultima, null, 0, 0, false, false from achadas x
   ),
@@ -766,7 +781,7 @@ begin
                  from public.order_items i where i.tenant_id = p_tenant and i.order_id = o.id)) as itens
         from public.journey_sales s
         left join public.orders o on o.id = s.order_id and o.tenant_id = p_tenant
-       where s.tenant_id = p_tenant and (s.person_id = v_id or (s.person_id is null and s.visitor_id = v_id))
+       where s.tenant_id = p_tenant and (s.person_id = v_id or (s.person_id is null and s.visitor_id in (select n.id from navegadores n)))
          and num_nonnulls(s.order_id, s.bling_order_id, s.yampi_order_id) > 0
        order by 3 desc, s.id desc limit 200
     ),
