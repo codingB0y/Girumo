@@ -58,7 +58,7 @@ export const DEPS_DOS_PUBLICOS = {
 export type DepsDosPublicos = typeof DEPS_DOS_PUBLICOS;
 
 /** `chave` diz de que passagem é: a lista, para onde e se podia entrar gente. Mudou alguma, começa do início. */
-type Passo = { publico: string; chave: string; depois: string | null; achadas: number; liberadas: number; presas: number; em: string };
+type Passo = { publico: string; chave: string; depois: string | null; achadas: number; liberadas: number; presas: number; /** O último avanço. */ em: string; falha?: { tipo: "espera" | "recusa"; codigo: string } };
 type Estado = { avisadas?: Partial<Record<Plataforma, true>>; passo?: Passo };
 type Loja = Awaited<ReturnType<DepsDosPublicos["loja"]>>;
 /** A plataforma aberta nesta rodada, nesta loja. */
@@ -69,6 +69,17 @@ const AVISO_DA_CONEXAO: Record<Plataforma, string> = {
   google: "O Google precisa ser conectado de novo para atualizar os públicos.",
 };
 const vencido = (em: string | null, agora: Date) => em === null || agora.getTime() - Date.parse(em) > DE_NOVO_MS;
+
+/**
+ * A loja que abre a rodada muda a cada hora. `executarRodada` já gira uma a cada 5 min, 12 por hora: com 2, 3, 4, 6 ou 12
+ * lojas a primeira seria sempre a mesma. Aqui se desconta o giro dele.
+ */
+export function deHoraEmHora(lojas: readonly string[], agora: number): string[] {
+  const n = lojas.length;
+  if (n === 0) return [];
+  const i = (((Math.floor(agora / HORA_MS) - Math.floor(agora / (5 * 60_000))) % n) + n) % n;
+  return [...lojas.slice(i), ...lojas.slice(0, i)];
+}
 
 export function criarTarefaPublicos(destinos: readonly Destino[], deps: DepsDosPublicos = DEPS_DOS_PUBLICOS, porPagina = PAGINA): Tarefa {
   return {
@@ -95,7 +106,7 @@ export function criarTarefaPublicos(destinos: readonly Destino[], deps: DepsDosP
         const p = destino.plataforma;
         const meus = listas.filter((l) => envioDe(l, p));
         if (meus.length === 0) continue;
-        const devida = ligada && meus.some((l) => precisaPassar(l, p, c.agora));
+        const devida = meus.some((l) => precisaPassar(l, p, c.agora, ligada));
         if (!devida && !(await deps.temPendencia(c.tenantId, p))) {
           // Desligou tudo e não falta tirar ninguém: a conexão caída já não importa.
           if (estado.avisadas?.[p] && !meus.some((l) => envioDe(l, p)?.ligado)) await r.apagarAviso(p);
@@ -120,10 +131,19 @@ export function criarTarefaPublicos(destinos: readonly Destino[], deps: DepsDosP
         abertos.set(p, aberto);
         await r.conferir(aberto, listas);
         await r.tirar(aberto, listas);
+        // Voltou: o motivo passageiro sai da tela. O da recusa fica até a lista passar.
+        if (!aberto.parou) {
+          for (const l of listas) {
+            const e = envioDe(l, p);
+            if (e?.erro && e.situacao !== "erro") await deps.gravarEnvio(c.tenantId, l.id, p, { erro: null });
+          }
+        }
       }
       await c.avancar(c.cursor, estado);
+      // Uma lista pode ter sumido lá e recomeçado aqui.
+      if (abertos.size > 0) listas = await deps.listas(c.tenantId);
 
-      if (ligada) await r.passarPorTodas(listas, loja, abertos, destinos);
+      await r.passarPorTodas(listas, loja, abertos, destinos, ligada);
       // Quem saiu das regras agora há pouco vai na mesma rodada.
       for (const aberto of abertos.values()) if (r.novasSaidas.has(aberto.destino.plataforma)) await r.tirar(aberto, await deps.listas(c.tenantId));
       await deps.limpar(c.tenantId);
@@ -133,10 +153,10 @@ export function criarTarefaPublicos(destinos: readonly Destino[], deps: DepsDosP
 }
 
 const envioDe = (l: Publico, p: Plataforma): Envio | undefined => l.envios.find((e) => e.plataforma === p);
-/** Ligada, ou com lista lá fora: desligada, quem deixou de cumprir a regra ou de permitir ainda sai. */
-const precisaPassar = (l: Publico, p: Plataforma, agora: Date): boolean => {
+/** Ligada, ou com lista lá fora: desligada (a lista ou a Jornada), quem deixou de cumprir a regra ou de permitir ainda sai. */
+const precisaPassar = (l: Publico, p: Plataforma, agora: Date, jornada: boolean): boolean => {
   const e = envioDe(l, p);
-  return !!e && (e.ligado || e.lista !== null) && vencido(e.passadoEm, agora);
+  return !!e && ((e.ligado && jornada) || e.lista !== null) && vencido(e.passadoEm, agora);
 };
 
 class Rodada {
@@ -150,20 +170,24 @@ class Rodada {
     if (this.estado.avisadas) delete this.estado.avisadas[p];
   }
 
-  /** Uma falha de rede ou de conexão para a plataforma nesta rodada; a recusa é da lista, e ela pode ter sido apagada lá. */
-  private async falhou(a: Aberto, publicoId: string, lista: string | null, f: FalhaDoDestino): Promise<void> {
+  /**
+   * Uma falha de rede ou de conexão para a plataforma nesta rodada; a recusa é da lista, e ela pode ter sido apagada lá.
+   * `adia`: a passagem espera duas horas. Só para a falha de entrada: a de uma saída não pode segurar as outras.
+   */
+  private async falhou(a: Aberto, publicoId: string, lista: string | null, f: FalhaDoDestino, adia: boolean): Promise<"segue" | "sumiu"> {
     const { deps, c } = this;
     const p = a.destino.plataforma;
     if (f.tipo !== "recusa") {
       a.parou = true;
       await deps.gravarEnvio(c.tenantId, publicoId, p, { erro: f.codigo });
-      return;
+      return "segue";
     }
     if (lista !== null && !(await a.destino.existe(a.acesso, lista))) {
       await deps.recomecar(c.tenantId, publicoId, p, "lista_apagada");
-      return;
+      return "sumiu";
     }
-    await deps.gravarEnvio(c.tenantId, publicoId, p, { situacao: "erro", erro: f.codigo, passadoEm: this.voltaLogo() });
+    await deps.gravarEnvio(c.tenantId, publicoId, p, { situacao: "erro", erro: f.codigo, ...(adia ? { passadoEm: this.voltaLogo() } : {}) });
+    return "segue";
   }
 
   private voltaLogo = (): Date => new Date(this.c.agora.getTime() - DE_NOVO_MS + VOLTA_EM_MS);
@@ -173,6 +197,11 @@ class Rodada {
     const { deps, c } = this;
     const p = a.destino.plataforma;
     for (const pedido of await deps.pedidos(c.tenantId, p)) {
+      // Desta rodada ainda não foi nada: é de uma que morreu, há uma hora ou mais. Solta quem esperava, e a entrada vai de novo.
+      if (pedido.pedido === store.INDO) {
+        await deps.resolver(c.tenantId, p, pedido, { valeu: true, recusados: [], motivo: null });
+        continue;
+      }
       const idade = c.agora.getTime() - pedido.em.getTime();
       if (idade < ESPERA_DO_RESULTADO_MS) continue;
       if (c.acabou() || a.parou) return;
@@ -211,31 +240,31 @@ class Rodada {
         const lista = (dono && envioDe(dono, p)?.lista) ?? null;
         if (a.parou || c.acabou()) return;
         const r = lista === null ? null : await a.destino.tirar(a.acesso, lista, delas.map((s) => s.hashes));
-        if (r?.ok && r.pedido !== null) {
+        if (r?.ok) {
           await deps.marcarSaidas(c.tenantId, delas.map((s) => s.id), r.pedido);
           this.feitas += delas.length;
           continue;
         }
         falharam.push(publicoId);
-        if (r && !r.ok) await this.falhou(a, publicoId, lista, r);
+        if (r) await this.falhou(a, publicoId, lista, r, false);
       }
     }
   }
 
   /** Cada lista: as plataformas em que ela está ligada ou ainda tem gente, ou só a contagem do dia. */
-  async passarPorTodas(listas: readonly Publico[], loja: Loja, abertos: ReadonlyMap<Plataforma, Aberto>, destinos: readonly Destino[]): Promise<void> {
+  async passarPorTodas(listas: readonly Publico[], loja: Loja, abertos: ReadonlyMap<Plataforma, Aberto>, destinos: readonly Destino[], jornada: boolean): Promise<void> {
     const { c, estado, deps } = this;
     // A que parou no meio primeiro; depois, a contada há mais tempo.
     const vez = (l: Publico) => (estado.passo?.publico === l.id ? "" : l.contadaEm ?? "0");
     const usos = new Map<Plataforma, Awaited<ReturnType<Destino["uso"]>>>();
     for (const l of [...listas].sort((x, y) => vez(x).localeCompare(vez(y)))) {
       if (c.acabou()) return;
-      let contada = !l.ativa || !vencido(l.contadaEm, c.agora);
+      let contada = !jornada || !l.ativa || !vencido(l.contadaEm, c.agora);
       for (const { plataforma: p } of destinos) {
         const a = abertos.get(p);
-        if (!a || a.parou || c.acabou() || !precisaPassar(l, p, c.agora)) continue;
+        if (!a || a.parou || c.acabou() || !precisaPassar(l, p, c.agora, jornada)) continue;
         const e = envioDe(l, p) as Envio;
-        const quer = e.ligado && l.ativa;
+        const quer = e.ligado && l.ativa && jornada;
         const podeEntrar = quer && loja.termos[p] === true;
         let { lista } = e;
         if (lista === null) {
@@ -253,7 +282,7 @@ class Rodada {
           }
           const criada = await a.destino.criar(a.acesso, { nome: l.nome, chave: e.chave });
           if (!criada.ok) {
-            await this.falhou(a, l.id, null, criada);
+            await this.falhou(a, l.id, null, criada, true);
             continue;
           }
           lista = criada.lista;
@@ -261,11 +290,13 @@ class Rodada {
         }
         const n = await this.passar(l, loja, { a, lista, podeEntrar });
         if (!n) {
-          // Parou a plataforma, ou esta lista foi recusada: a contagem do dia ainda vale para as outras.
+          // Acabou o prazo, ou a lista sumiu lá: começa outra na próxima rodada.
           if (c.acabou()) return;
           continue;
         }
         contada = true;
+        // O que a falha deixou para trás já está anotado: a rodada seguinte (ou a de daqui a duas horas) passa de novo.
+        if (n.falha) continue;
         if (!usos.has(p)) usos.set(p, await a.destino.uso(a.acesso));
         const uso = usos.get(p) ?? null;
         await deps.gravarEnvio(c.tenantId, l.id, p, {
@@ -280,7 +311,7 @@ class Rodada {
   /** A lista inteira, de página em página. `null` = não chegou ao fim: o que faltou fica para a próxima rodada, de onde parou. */
   private async passar(
     l: Publico, loja: Loja, envio: { a: Aberto; lista: string; podeEntrar: boolean } | null,
-  ): Promise<{ liberadas: number; presas: number; mandadas: number } | null> {
+  ): Promise<{ liberadas: number; presas: number; mandadas: number; falha: boolean } | null> {
     const { c, deps, estado } = this;
     const plataforma = envio?.a.destino.plataforma ?? null;
     const chave = envio ? `${plataforma}/${envio.lista}/${envio.podeEntrar}` : "contagem";
@@ -293,14 +324,20 @@ class Rodada {
       const linhas = await deps.pagina(c.tenantId, l.id, plataforma, passo.depois, this.porPagina);
       const pessoas = linhas.map((x) => liberar(x, loja.permissao));
       if (envio) {
-        const r = await this.mandarPagina(l, linhas, pessoas, envio);
-        if (r === null) return null;
+        // Falhou uma entrada: ninguém mais entra, e as saídas das outras páginas ainda vão para a fila.
+        const r = await this.mandarPagina(l, linhas, pessoas, { ...envio, podeEntrar: envio.podeEntrar && !envio.a.parou && passo.falha?.tipo !== "recusa" });
+        if (r === "sumiu") {
+          delete estado.passo;
+          return null;
+        }
+        if (r.falha) passo.falha = r.falha;
         passo.presas += r.presas;
         mandadas += r.mandadas;
       }
       passo.achadas += linhas.filter((x) => x.d).length;
       passo.liberadas += pessoas.filter((x) => x !== null).length;
       passo.depois = linhas.at(-1)?.m ?? passo.depois;
+      passo.em = new Date(Math.max(c.agora.getTime(), Date.parse(passo.em))).toISOString();
       const fim = linhas.length < this.porPagina;
       if (fim) delete estado.passo;
       else estado.passo = passo;
@@ -308,12 +345,12 @@ class Rodada {
       if (fim) break;
     }
     await deps.gravarContagem(c.tenantId, l.id, passo.achadas, passo.liberadas, c.agora);
-    return { liberadas: passo.liberadas, presas: passo.presas, mandadas };
+    return { liberadas: passo.liberadas, presas: passo.presas, mandadas, falha: passo.falha !== undefined };
   }
 
   private async mandarPagina(
     l: Publico, linhas: Awaited<ReturnType<DepsDosPublicos["pagina"]>>, pessoas: readonly (Liberada | null)[], envio: { a: Aberto; lista: string; podeEntrar: boolean },
-  ): Promise<{ presas: number; mandadas: number } | null> {
+  ): Promise<{ presas: number; mandadas: number; falha?: Passo["falha"] } | "sumiu"> {
     const { c, deps } = this;
     const { a, lista, podeEntrar } = envio;
     const { destino } = a;
@@ -338,13 +375,12 @@ class Rodada {
     const prontas = vao.flatMap((m) => porMembro.get(m) ?? []);
     for (let i = 0; i < prontas.length; i += destino.lote) {
       const lote = prontas.slice(i, i + destino.lote);
-      const inicio = new Date();
       const r = await destino.incluir(a.acesso, lista, lote);
       if (!r.ok) {
-        await this.falhou(a, l.id, lista, r);
-        return null;
+        if ((await this.falhou(a, l.id, lista, r, true)) === "sumiu") return "sumiu";
+        return { presas: 0, mandadas: i, falha: { tipo: r.tipo === "recusa" ? "recusa" : "espera", codigo: r.codigo } };
       }
-      await deps.marcarMandados(c.tenantId, l.id, p, lote.map((x) => x.membro), r.pedido, inicio);
+      await deps.marcarMandados(c.tenantId, l.id, p, lote.map((x) => x.membro), r.pedido);
       this.feitas += lote.length;
     }
     return { presas: entram.length - prontas.length, mandadas: prontas.length };

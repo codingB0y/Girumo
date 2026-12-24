@@ -75,7 +75,7 @@ begin
       and column_name ~ 'phone|mail|telefone'), v_y || ': coluna de dado pessoal');
   end loop;
   foreach v_x in array array['audience_people(uuid,jsonb)', 'audience_page(uuid,uuid,text,text,integer)', 'audience_apply(uuid,uuid,text,text,jsonb,text[])',
-    'audience_move(uuid,uuid,text,text,uuid)', 'audience_drop(uuid,uuid,text,text[])', 'audience_sent(uuid,uuid,text,text[],text,timestamp with time zone)',
+    'audience_move(uuid,uuid,text,text,uuid)', 'audience_drop(uuid,uuid,text,text[])', 'audience_sent(uuid,uuid,text,text[],text)',
     'audience_removals_sent(uuid,uuid[],text)', 'audience_requests(uuid,text)', 'audience_settle(uuid,text,text,boolean,boolean,integer[],text)',
     'audience_reset(uuid,uuid,text,text)', 'audience_clean(uuid,integer)', 'audience_stores()', 'journey_merge(uuid,uuid,uuid)', 'journey_forget(uuid,uuid)'] loop
     perform pg_temp.espera((select p.prosecdef and 'search_path=""' = any (p.proconfig) from pg_proc p where p.oid = to_regprocedure('public.' || v_x))
@@ -165,6 +165,10 @@ do $$
 declare
   ta constant uuid := 'c3000000-0000-4000-8000-00000000000a'; tb constant uuid := 'c3000000-0000-4000-8000-00000000000b';
 begin
+  insert into public.groups (tenant_id, whatsapp_group_id, name, is_admin)
+  select l, x.g, x.g, x.g <> 'g4' from unnest(array[ta, tb]) l, unnest(array['g1', 'g2', 'g3', 'g4']) x(g);
+  -- Grupo que a loja não administra (g4), e o que já nem está na lista dela (g5).
+  perform pg_temp.grupo(ta, 'g4', 'l51', '551100000051@s.whatsapp.net'), pg_temp.grupo(ta, 'g5', 'l52', '551100000052@s.whatsapp.net');
   perform pg_temp.grupo(ta, 'g1', 'l01', '551100000001@s.whatsapp.net'),       -- pessoa, sem o nono dígito
           pg_temp.grupo(ta, 'g2', 'l01', '5511900000001@s.whatsapp.net'),      -- a mesma, com ele, noutro grupo
           pg_temp.grupo(ta, 'g1', 'l31', '551100000031@s.whatsapp.net'),
@@ -234,7 +238,7 @@ begin
     jsonb_build_object('m', (select person_id from public.journey_keys where tenant_id = tb and value = '1100000001'), 'h', array[pg_temp.h('x')])), '{}')), 2, 'só entra quem existe na loja');
   perform public.audience_apply(ta, lb, 'google', 'L2', jsonb_build_array(jsonb_build_object('m', v_1, 'h', array[pg_temp.h('1')])), '{}');
   perform pg_temp.espera((select bool_and(sent_at is null) from public.audience_members where audience_id = la), 'entrou como mandado antes de ir');
-  perform public.audience_sent(ta, la, 'google', array[v_1::text, v_f31], 'R1', now());
+  perform public.audience_sent(ta, la, 'google', array[v_1::text, v_f31], 'R1');
 
   -- Virou pessoa: troca a chave, não sai nem entra. E a mesma página diz que já foi mandada.
   v_31 := pg_temp.pessoa(ta, '31');
@@ -268,10 +272,12 @@ begin
   perform pg_temp.igual(pg_temp.estado(la), '0 dentro, 2 a sair', 'esquecida com a linha do telefone');
 
   -- O resultado: a entrada solta quem esperava; a saída só acaba confirmada.
-  perform pg_temp.igual((select string_agg(request_id || entrada, ' ') from public.audience_requests(ta, 'google')), 'R1true', 'pedido por conferir');
+  perform pg_temp.igual((select string_agg(request_id || entrada, ' ' order by request_id desc) from public.audience_requests(ta, 'google') where audience_id = la), 'R1true indotrue', 'pedido por conferir');
   perform public.audience_settle(tb, 'google', 'R1', true, true, null, null);
-  perform pg_temp.igual((select count(*)::int from public.audience_requests(ta, 'google')), 1, 'a loja B mexeu no pedido da A');
+  perform pg_temp.igual((select count(*)::int from public.audience_requests(ta, 'google') where request_id = 'R1'), 1, 'a loja B mexeu no pedido da A');
   perform public.audience_settle(ta, 'google', 'R1', true, true, null, null);
+  perform pg_temp.igual((select count(*)::int from public.audience_removals where audience_id = la and wait_request = 'indo'), 1, 'soltou a de outro pedido');
+  perform public.audience_settle(ta, 'google', 'indo', true, true, null, null);
   perform pg_temp.igual((select count(*)::int from public.audience_removals where tenant_id = ta and wait_request is not null), 0, 'soltou a espera');
   perform public.audience_removals_sent(ta, array(select id from public.audience_removals where audience_id = la order by asked_at, id), 'R2');
   perform public.audience_settle(ta, 'google', 'R2', false, true, '{1}', 'google X');
@@ -283,15 +289,24 @@ begin
   perform pg_temp.igual(public.audience_apply(ta, la, 'google', 'L1', jsonb_build_array(jsonb_build_object('m', v_id, 'h', array[v_t])), '{}'), '{}'::text[], 'entrou com a saída aberta');
   update public.audience_removals set done_at = now() where audience_id = la;
   perform pg_temp.igual(public.audience_apply(ta, la, 'google', 'L1', jsonb_build_array(jsonb_build_object('m', v_id, 'h', array[v_t])), '{}'), array[v_id::text], 'não voltou depois da saída');
+  -- Uma recusada dentro de um pedido que valeu vai de novo; a outra, não.
+  perform public.audience_sent(ta, la, 'google', array['quem-saiu', v_id::text], 'R5');
+  perform public.audience_settle(ta, 'google', 'R5', true, true, '{0}', 'google X');
+  perform pg_temp.espera((select sent_at is not null from public.audience_members where audience_id = la), 'recusou a posição errada');
+  perform public.audience_sent(ta, la, 'google', array['quem-saiu', v_id::text], 'R6');
+  perform public.audience_settle(ta, 'google', 'R6', true, true, '{1}', 'google X');
+  perform pg_temp.espera((select sent_at is null and request_index is null from public.audience_members where audience_id = la), 'a recusada não volta');
   -- A entrada recusada vai de novo.
   update public.audience_syncs set synced_at = now() where audience_id = la;
-  perform public.audience_sent(ta, la, 'google', array[v_id::text], 'R3', now());
+  perform public.audience_sent(ta, la, 'google', array[v_id::text], 'R3');
   perform public.audience_settle(ta, 'google', 'R3', true, false, null, 'google Y');
   perform pg_temp.espera((select m.sent_at is null and m.request_id is null and y.synced_at is null from public.audience_members m
     join public.audience_syncs y using (audience_id, platform) where m.audience_id = la), 'a entrada recusada não volta');
   -- Quem saiu enquanto o pedido ia espera por ele.
+  perform public.audience_apply(ta, la, 'google', 'L1', jsonb_build_array(jsonb_build_object('m', v_id, 'h', array[v_t])), '{}');
   perform public.audience_apply(ta, la, 'google', 'L1', '[]', array[v_id::text]);
-  perform public.audience_sent(ta, la, 'google', array[v_id::text], 'R4', now() - interval '1 second');
+  perform pg_temp.igual((select wait_request from public.audience_removals where audience_id = la and done_at is null), 'indo', 'saiu com o pedido por mandar');
+  perform public.audience_sent(ta, la, 'google', array[v_id::text], 'R4');
   perform pg_temp.igual((select wait_request from public.audience_removals where audience_id = la and done_at is null), 'R4', 'saiu com o pedido no ar');
 
   -- O hash que outra ainda usa fica; os demais saem de dez em dez.

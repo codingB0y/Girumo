@@ -1,6 +1,6 @@
 import { isCronAuthorized } from "@/lib/cron-auth";
 import { destinoGoogle } from "@/lib/jornada/publicos/google";
-import { criarTarefaPublicos } from "@/lib/jornada/publicos/tarefa";
+import { criarTarefaPublicos, deHoraEmHora } from "@/lib/jornada/publicos/tarefa";
 import { executarRodada, motivoSemDado } from "@/lib/jornada/vendas/rodada";
 import { abrirFonte, avancarFonte, fecharFonte, lojasComJornada } from "@/lib/stores/jornada-fontes";
 import { lojasComSaida } from "@/lib/stores/jornada-publicos";
@@ -9,8 +9,6 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 /** Nada começa depois de 235 s; o resto é a folga para o pedido que está no ar. */
 export const maxDuration = 300;
-
-const HORA_MS = 3_600_000;
 
 /**
  * GET /api/cron/publicos: pelo Vercel Cron (vercel.json), de hora em hora, com `Authorization: Bearer <CRON_SECRET>`. Conta
@@ -28,9 +26,7 @@ export async function GET(req: Request): Promise<Response> {
         agora: () => Date.now(),
         lojas: async () => {
           const lojas = [...new Set([...(await lojasComJornada()), ...(await lojasComSaida())])].sort();
-          // O rodízio de `executarRodada` anda de 5 em 5 min: numa agenda de hora em hora, a primeira seria sempre a mesma.
-          const i = lojas.length > 0 ? Math.floor(Date.now() / HORA_MS) % lojas.length : 0;
-          return [...lojas.slice(i), ...lojas.slice(0, i)];
+          return deHoraEmHora(lojas, Date.now());
         },
         abrir: (tenantId, fonte) => abrirFonte(tenantId, fonte),
         avancar: avancarFonte,

@@ -29,9 +29,9 @@ export type Destino<A extends Acesso = Acesso> = {
   hashes(p: Pick<Liberada, "telefones" | "emails">): { vao: string[]; dela: string[] };
   /** `chave` torna o nome único e deixa achar a lista que nasceu numa rodada que morreu antes de gravar. */
   criar(a: A, p: { nome: string; chave: string }): Promise<{ ok: true; lista: string } | FalhaDoDestino>;
-  incluir(a: A, lista: string, pessoas: readonly Liberada[]): Promise<{ ok: true; pedido: string | null } | FalhaDoDestino>;
+  incluir(a: A, lista: string, pessoas: readonly Liberada[]): Promise<{ ok: true; pedido: string } | FalhaDoDestino>;
   /** Um item por saída, na ordem de `audience_removals`. */
-  tirar(a: A, lista: string, hashes: readonly (readonly string[])[]): Promise<{ ok: true; pedido: string | null } | FalhaDoDestino>;
+  tirar(a: A, lista: string, hashes: readonly (readonly string[])[]): Promise<{ ok: true; pedido: string } | FalhaDoDestino>;
   conferir(a: A, pedido: string): Promise<({ ok: true } & ResultadoDoPedido) | FalhaDoDestino>;
   /** `false` só quando a plataforma disse que a lista não existe. */
   existe(a: A, lista: string): Promise<boolean>;

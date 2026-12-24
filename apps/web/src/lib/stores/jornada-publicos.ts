@@ -112,7 +112,7 @@ export async function ligarPublico(tenantId: string, publicoId: string, platafor
 
 // --- A rodada -----------------------------------------------------------------------------------
 
-/** As lojas que ainda têm saída por fazer ou por limpar, mesmo com a Jornada desligada. */
+/** As lojas com lista numa plataforma ou saída por fazer, mesmo com a Jornada desligada. */
 export const lojasComSaida = async (): Promise<string[]> => (await chamar<string[] | null>("audience_stores", {})) ?? [];
 
 /** Vai em ordem de membro; menos que `limite` = acabou. Traz telefone (só a chave): não sai do servidor. */
@@ -125,8 +125,8 @@ export const aplicar = (
 ): Promise<string[]> =>
   chamar("audience_apply", { p_tenant: tenantId, p_audience: publicoId, p_platform: plataforma, p_lista: lista, p_entram: entram, p_saem: saem });
 
-export const marcarMandados = (tenantId: string, publicoId: string, plataforma: Plataforma, membros: readonly string[], pedido: string | null, inicio: Date): Promise<number> =>
-  chamar("audience_sent", { p_tenant: tenantId, p_audience: publicoId, p_platform: plataforma, p_members: membros, p_pedido: pedido, p_inicio: inicio.toISOString() });
+export const marcarMandados = (tenantId: string, publicoId: string, plataforma: Plataforma, membros: readonly string[], pedido: string): Promise<number> =>
+  chamar("audience_sent", { p_tenant: tenantId, p_audience: publicoId, p_platform: plataforma, p_members: membros, p_pedido: pedido });
 
 export type Saida = { id: string; publicoId: string; hashes: string[] };
 
@@ -157,6 +157,8 @@ export async function temPendencia(tenantId: string, plataforma: Plataforma): Pr
 export const marcarSaidas = (tenantId: string, ids: readonly string[], pedido: string): Promise<number> =>
   chamar("audience_removals_sent", { p_tenant: tenantId, p_ids: ids, p_pedido: pedido });
 
+/** O pedido foi, ou ia, e a rodada morreu antes de gravar o id dele. */
+export const INDO = "indo";
 export type PedidoNoAr = { publicoId: string; pedido: string; entrada: boolean; em: Date };
 export async function pedidosNoAr(tenantId: string, plataforma: Plataforma): Promise<PedidoNoAr[]> {
   const linhas = await chamar<{ audience_id: string; request_id: string; entrada: boolean; sent_at: string }[] | null>("audience_requests", { p_tenant: tenantId, p_platform: plataforma });

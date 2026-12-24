@@ -12,7 +12,7 @@ import { getSupabaseAdmin } from "@/lib/supabase/server";
 import type { FalhaDoDestino } from "./destino";
 import { destinoGoogle, type AcessoAoGoogle } from "./google";
 import type { Liberada } from "./regra";
-import { criarTarefaPublicos, DEPS_DOS_PUBLICOS, type DepsDosPublicos } from "./tarefa";
+import { criarTarefaPublicos, deHoraEmHora, DEPS_DOS_PUBLICOS, type DepsDosPublicos } from "./tarefa";
 
 /**
  * A rodada contra o banco de verdade (dev ou o local do PR). O Google é de mentira, mas guarda a lista: o que se prova é quem
@@ -43,6 +43,7 @@ let [a, b] = ["", ""];
 let leitura = 0;
 async function noGrupo(loja: string, ns: readonly number[]) {
   const em = new Date(Date.now() + ++leitura * 2 * HORA).toISOString();
+  await certo(db().from("groups").upsert({ tenant_id: loja, whatsapp_group_id: "g1", name: "Grupo", is_admin: true }, { onConflict: "tenant_id,whatsapp_group_id" }));
   await certo(db().from("group_participants").upsert(
     // Metade sem o nono dígito, como o WhatsApp entrega.
     ns.map((n) => ({ tenant_id: loja, whatsapp_group_id: "g1", participant_lid: `l${n}`, phone: `55${n % 2 ? chave(n) : `119${chave(n).slice(2)}`}@s.whatsapp.net`, is_admin: false, last_seen_at: em })),
@@ -70,7 +71,7 @@ function mundo() {
   let aberta = false;
   const g = {
     conta: "1000000001", cai: null as FalhaDoDestino | null, agora: Date.now(), nomes: [] as string[], antesDeResponder: null as (() => Promise<unknown>) | null,
-    recusar: null as string | null, sumiu: false, demora: false,
+    recusar: null as string | null, sumiu: false, demora: false, recusaEntrada: false,
   };
   const real = destinoGoogle({ pedidos: 0, parado: false });
   const acesso = (tenantId: string): { ok: true } & AcessoAoGoogle => ({ ok: true, tenantId, conta: g.conta, token: "t", loginConta: null, selo: "s" });
@@ -94,7 +95,7 @@ function mundo() {
       chamadas.push("criar");
       return { ok: true, lista };
     },
-    incluir: (_a, lista, pessoas: readonly Liberada[]) => pedir(`+${pessoas.length}`, lista, () => pessoas.forEach((p) => real.hashes(p).vao.forEach((h) => listas.get(lista)?.add(h)))),
+    incluir: async (_a, lista, pessoas: readonly Liberada[]) => g.recusaEntrada ? { ok: false, tipo: "recusa", codigo: "google 400" } : pedir(`+${pessoas.length}`, lista, () => pessoas.forEach((p) => real.hashes(p).vao.forEach((h) => listas.get(lista)?.add(h)))),
     tirar: (_a, lista, hashes) => pedir(`-${hashes.length}`, lista, () => hashes.flat().forEach((h) => listas.get(lista)?.delete(h))),
     conferir: async (_a, pedido) => {
       if (g.cai) return g.cai;
@@ -330,8 +331,10 @@ test("desligou com saída pendente: as saídas terminam, ninguém entra, e quem 
   const outra = await pessoa(a, 2);
   await esquecer(a, outra);
   assert.ok((await lojasComSaida()).includes(a));
+  await certo(db().from("optouts").insert({ tenant_id: a, phone: `55${chave(3)}` }));
+  m.outroDia();
   await m.assentar(a, { ligada: async () => false });
-  assert.deepEqual([m.tem("1", 2), m.tem("1", 300)], [false, false]);
+  assert.deepEqual([m.tem("1", 2), m.tem("1", 3), m.tem("1", 300)], [false, false, false]);
 });
 
 test("Google fora do ar por um dia: nada se perde, nada dobra, e a contagem do dia sai", async () => {
@@ -486,6 +489,127 @@ test("o prazo acaba no meio da lista: a próxima continua de onde parou, e a con
   assert.equal(m.quantos("1"), 150);
 });
 
+/** Uma lista de `n` já assentada no Google. */
+async function assentada(n: number) {
+  await noGrupo(a, ate(n));
+  const m = mundo();
+  await m.rodar(a);
+  await ligar(a);
+  await m.rodar(a);
+  await m.assentar(a);
+  return m;
+}
+
+test("uma saída que o Google recusa não segura as outras, nem a passagem do dia", async () => {
+  if (pular()) return;
+  const m = await assentada(115);
+  const primeira = await pessoa(a, 1);
+  await esquecer(a, primeira);
+  m.g.cai = { ok: false, tipo: "recusa", codigo: "google 400" };
+  await noGrupo(a, ate(115, 4));
+  for (let i = 0; i < 24; i++) { m.g.agora += HORA; await m.rodar(a, {}, () => false, {}, undefined, true); }
+  assert.equal((await saidas(a)).length, 3);
+});
+
+test("entrada recusada na primeira página: quem tem de sair nas outras ainda vai para a fila", async () => {
+  if (pular()) return;
+  const m = await assentada(130);
+  await certo(db().from("optouts").insert(ate(130, 101).map((n) => ({ tenant_id: a, phone: `55${chave(n)}` }))));
+  await noGrupo(a, ate(230));
+  m.g.recusaEntrada = true;
+  m.outroDia();
+  await m.rodar(a, {}, () => false, {}, 40);
+  assert.equal((await saidas(a)).length, 30);
+  assert.deepEqual([(await envio(a)).situacao, (await publico(a)).achadas], ["erro", 230]);
+  m.g.recusaEntrada = false;
+  await m.assentar(a);
+  await m.assentar(a);
+  assert.deepEqual([m.quantos("1"), (await envio(a)).situacao, (await envio(a)).erro], [200, "pronta", null]);
+});
+
+test("uma página por hora: a passagem longa chega ao fim", async () => {
+  if (pular()) return;
+  const m = await assentada(130);
+  m.outroDia();
+  await noGrupo(a, ate(130, 31));
+  let lidas = 0;
+  const pagina: DepsDosPublicos["pagina"] = (...x) => { lidas += 1; return DEPS_DOS_PUBLICOS.pagina(...x); };
+  let estado: Record<string, unknown> = {};
+  for (let i = 0; i < 9; i++) {
+    const antes = lidas;
+    m.g.agora += HORA;
+    ({ estado } = await m.rodar(a, { pagina }, () => lidas > antes, estado, 20));
+  }
+  assert.equal((await saidas(a)).length, 30);
+  assert.equal((await publico(a)).achadas, 100);
+});
+
+test("esquecida entre a escrita e o envio: a saída espera a entrada valer", async () => {
+  if (pular()) return;
+  await noGrupo(a, ate(101));
+  const id = await pessoa(a, 9);
+  const m = mundo();
+  await m.rodar(a);
+  await ligar(a);
+  await m.rodar(a, { aplicar: async (...x) => { const vao = await DEPS_DOS_PUBLICOS.aplicar(...x); await esquecer(a, id); return vao; } });
+  assert.deepEqual(m.chamadas, ["criar", "+101"]);
+  await m.assentar(a);
+  assert.deepEqual([m.tem("1", 9), m.quantos("1")], [false, 100]);
+});
+
+test("a lista sumiu lá, e quem descobre é uma saída: a rodada segue e começa outra", async () => {
+  if (pular()) return;
+  const m = await assentada(110);
+  await esquecer(a, await pessoa(a, 1));
+  Object.assign(m.g, { sumiu: true, cai: { ok: false, tipo: "recusa", codigo: "google NOT_FOUND" } });
+  m.outroDia();
+  await m.rodar(a, {}, () => false, {}, undefined, true);
+  Object.assign(m.g, { sumiu: false, cai: null });
+  await m.assentar(a);
+  await m.assentar(a);
+  assert.deepEqual([m.listas.size, m.quantos("2"), m.tem("2", 1)], [2, 109, false]);
+});
+
+test("viram pessoa no meio da passagem: nada viaja", async () => {
+  if (pular()) return;
+  const m = await assentada(130);
+  m.outroDia();
+  let n = 0;
+  const pagina: DepsDosPublicos["pagina"] = async (...x) => {
+    const linhas = await DEPS_DOS_PUBLICOS.pagina(...x);
+    if (x[2] && ++n === 1) await Promise.all(ate(12).map((i) => pessoa(a, i)));
+    return linhas;
+  };
+  const antes = m.chamadas.length;
+  await m.rodar(a, { pagina }, () => false, {}, 50);
+  assert.ok(n >= 3);
+  assert.deepEqual([m.chamadas.length, (await saidas(a)).length], [antes, 0]);
+});
+
+test("o motivo passageiro some assim que o Google volta", async () => {
+  if (pular()) return;
+  const m = await assentada(110);
+  await esquecer(a, await pessoa(a, 1));
+  m.g.cai = { ok: false, tipo: "espera", codigo: "google sem resposta" };
+  await m.rodar(a);
+  assert.equal((await envio(a)).erro, "google sem resposta");
+  m.g.cai = null;
+  await m.rodar(a);
+  assert.equal((await envio(a)).erro, null);
+});
+
+test("a primeira loja muda a cada hora, com qualquer número de lojas", () => {
+  const AGORA = Date.parse("2026-12-24T12:43:00Z");
+  for (const n of [1, 2, 3, 4, 6, 12, 13, 26]) {
+    const lojas = Array.from({ length: n }, (_, i) => `l${i}`);
+    const primeiras = Array.from({ length: n }, (_, h) => {
+      const agora = AGORA + h * HORA;
+      return deHoraEmHora(lojas, agora)[Math.floor(agora / 300_000) % n];
+    });
+    assert.equal(new Set(primeiras).size, n, String(n));
+  }
+});
+
 test("no grupo hoje: o banco e naUltimaLeitura dizem o mesmo", async () => {
   if (pular()) return;
   const base = Date.now();
@@ -493,6 +617,7 @@ test("no grupo hoje: o banco e naUltimaLeitura dizem o mesmo", async () => {
     tenant_id: a, whatsapp_group_id: `g${n % 4}`, participant_lid: `l${n}`, phone: `55${chave(n)}@s.whatsapp.net`, is_admin: false,
     last_seen_at: new Date(base - (n % 7) * 25 * 60_000 - (n % 4) * 90 * HORA).toISOString(),
   }));
+  await certo(db().from("groups").insert(ate(3, 0).map((n) => ({ tenant_id: a, whatsapp_group_id: `g${n}`, name: `g${n}`, is_admin: true }))));
   await certo(db().from("group_participants").insert(linhas));
   const noBanco = (await certo(db().rpc("audience_people", { p_tenant: a, p_regra: { base: "no_grupo", dias: 1 } }))) as { person_id: string | null; telefone: string }[];
   const noApp = naUltimaLeitura(linhas.map((l) => ({ whatsappGroupId: l.whatsapp_group_id, lastSeenAt: l.last_seen_at, chave: chaveDoTelefone(l.phone) })));

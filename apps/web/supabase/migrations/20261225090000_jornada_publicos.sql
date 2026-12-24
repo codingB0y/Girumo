@@ -86,6 +86,7 @@ create table if not exists public.audience_members (
   sent_hashes text[] not null,
   sent_at     timestamptz,
   request_id  text,
+  request_index integer,
   constraint audience_members_pkey primary key (audience_id, platform, member),
   constraint audience_members_audience_fk foreign key (tenant_id, audience_id) references public.audiences (tenant_id, id),
   constraint audience_members_person_fk foreign key (tenant_id, person_id)
@@ -217,8 +218,11 @@ begin
     -- Quem está no grupo na última leitura DELE: lib/groups/participantes-de-hoje.ts, com a mesma folga de uma hora.
     return query
     with ultima as (
+      -- Só grupo que a loja administra: o que ela deixou de administrar sai de groups, e os participantes dele ficam.
       select g.whatsapp_group_id, max(g.last_seen_at) as em
-        from public.group_participants g where g.tenant_id = p_tenant group by g.whatsapp_group_id
+        from public.group_participants g
+        join public.groups r on r.tenant_id = p_tenant and r.whatsapp_group_id = g.whatsapp_group_id and r.is_admin
+       where g.tenant_id = p_tenant group by g.whatsapp_group_id
     ), fones as materialized (
       -- O mesmo de phone_key, sem as três trocas de texto por linha: são dezenas de milhares.
       select left(l.numero, 2) || right(l.numero, 8) as chave
@@ -337,7 +341,11 @@ as $$
   on conflict (audience_id, platform, member) do update
      set sent_hashes = array(select distinct h.x from unnest(m.sent_hashes || excluded.sent_hashes) as h(x) order by 1),
          sent_at = case when m.sent_at is null or excluded.sent_at is null then null else least(m.sent_at, excluded.sent_at) end,
-         request_id = coalesce(m.request_id, excluded.request_id);
+         -- Dois pedidos no ar: quem for tirada espera o que foi por último.
+         request_id = case when m.request_id is null or excluded.request_id = 'indo'
+                             or (m.request_id <> 'indo' and excluded.request_id is not null and excluded.sent_at > m.sent_at)
+                           then excluded.request_id else m.request_id end,
+         request_index = null;
 $$;
 comment on function public.audience_move(uuid, uuid, text, text, uuid) is
   'Jornada: o membro passa a ser a pessoa p_para, com o que já foi mandado dos dois. Só service_role.';
@@ -403,25 +411,35 @@ set plan_cache_mode = force_custom_plan
 as $$
 declare
   v_regra jsonb;
-  v_vira  record;
   v_todos jsonb;
 begin
   if coalesce(p_limite, 0) not between 1 and 10000 then raise exception 'pedido_invalido'; end if;
   select a.rule into v_regra from public.audiences a where a.tenant_id = p_tenant and a.id = p_audience;
   if not found then raise exception 'lista_nao_encontrada'; end if;
 
-  if p_platform is not null and p_depois is null then
-    -- Quem era só telefone e virou pessoa troca de chave, e não sai nem entra de novo.
+  if p_platform is not null then
+    -- Quem era só telefone e virou pessoa troca de chave, e não sai nem entra de novo. Em toda página: pode virar no meio.
+    -- Num comando só: a loja que importa o Bling com a lista ligada troca milhares de uma vez.
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('audiences:' || p_tenant::text, 0));
-    for v_vira in
-      select m.member, k.person_id
-        from (select k.person_id, public.audience_member_key(p_tenant, k.value) as member
-                from public.journey_keys k where k.tenant_id = p_tenant and k.kind = 'telefone' and not k.shared) k
-        join public.audience_members m on m.member = k.member
-       where m.tenant_id = p_tenant and m.audience_id = p_audience and m.platform = p_platform and m.person_id is null
-    loop
-      perform public.audience_move(p_tenant, p_audience, p_platform, v_vira.member, v_vira.person_id);
-    end loop;
+    with donas as materialized (
+      select k.person_id, public.audience_member_key(p_tenant, k.value) as member
+        from public.journey_keys k where k.tenant_id = p_tenant and k.kind = 'telefone' and not k.shared
+    ), viram as (
+      delete from public.audience_members m using donas d
+       where m.tenant_id = p_tenant and m.audience_id = p_audience and m.platform = p_platform and m.person_id is null and m.member = d.member
+      returning d.person_id as pessoa, m.sent_hashes, m.sent_at, m.request_id, m.request_index
+    ), juntas as (
+      select v.pessoa, array_agg(distinct h.x order by h.x) as hashes,
+             case when bool_and(v.sent_at is not null) then min(v.sent_at) end as sent_at,
+             (array_agg(v.request_id order by v.request_id = 'indo' desc nulls last, v.sent_at desc))[1] as request_id
+        from viram v cross join lateral unnest(v.sent_hashes) as h(x) group by v.pessoa
+    )
+    insert into public.audience_members as m (tenant_id, audience_id, platform, member, person_id, sent_hashes, sent_at, request_id)
+    select p_tenant, p_audience, p_platform, j.pessoa::text, j.pessoa, j.hashes, j.sent_at, j.request_id from juntas j
+    on conflict (audience_id, platform, member) do update
+       set sent_hashes = array(select distinct h.x from unnest(m.sent_hashes || excluded.sent_hashes) as h(x) order by 1),
+           sent_at = case when m.sent_at is null or excluded.sent_at is null then null else least(m.sent_at, excluded.sent_at) end,
+           request_id = coalesce(m.request_id, excluded.request_id), request_index = null;
   end if;
 
   with regra as materialized (
@@ -491,6 +509,7 @@ grant execute on function public.audience_page(uuid, uuid, text, text, integer) 
 -- 10) O que muda na lista: quem sai vira remoção, e quem entra fica escrito antes de ser mandado. Devolve quem pode ir.
 --     p_entram: [{ "m": membro, "h": [hashes] }]. Não vai: a pessoa apagada ou juntada no meio, o telefone esquecido no meio,
 --     e quem ainda tem uma saída sem confirmação (volta quando ela for confirmada).
+--     request_id 'indo' = o pedido pode estar no ar. Quem é tirada nessa hora leva a marca para wait_request, e espera.
 create or replace function public.audience_apply(p_tenant uuid, p_audience uuid, p_platform text, p_lista text, p_entram jsonb, p_saem text[])
 returns text[]
 language plpgsql
@@ -529,15 +548,16 @@ begin
   ), presas as materialized (
     select distinct p.m from pedidos p join saindo s on s.hash = p.hash
   ), postas as (
-    insert into public.audience_members as m (tenant_id, audience_id, platform, member, person_id, sent_hashes)
-    select p_tenant, p_audience, p_platform, e.m, e.pessoa, e.h
+    insert into public.audience_members as m (tenant_id, audience_id, platform, member, person_id, sent_hashes, request_id)
+    select p_tenant, p_audience, p_platform, e.m, e.pessoa, e.h, 'indo'
       from entram e
      where not exists (select 1 from presas s where s.m = e.m)
        and case when e.pessoa is not null then e.pessoa in (select v.id from vivas v)
                 else e.m not in (select b.member from public.audience_blocks b where b.tenant_id = p_tenant) end
     on conflict (audience_id, platform, member) do update
        set sent_hashes = excluded.sent_hashes,
-           sent_at = case when m.sent_hashes @> excluded.sent_hashes then m.sent_at end
+           sent_at = case when m.sent_hashes @> excluded.sent_hashes then m.sent_at end,
+           request_id = excluded.request_id, request_index = null
     returning m.member)
   select array_agg(p.member) into v_vao from postas p;
   return coalesce(v_vao, '{}');
@@ -548,8 +568,8 @@ comment on function public.audience_apply(uuid, uuid, text, text, jsonb, text[])
 revoke all on function public.audience_apply(uuid, uuid, text, text, jsonb, text[]) from public, anon, authenticated;
 grant execute on function public.audience_apply(uuid, uuid, text, text, jsonb, text[]) to service_role;
 
--- 11) A plataforma aceitou o pedido. Quem saiu enquanto ele ia (p_inicio) espera o resultado antes de ser tirada.
-create or replace function public.audience_sent(p_tenant uuid, p_audience uuid, p_platform text, p_members text[], p_pedido text, p_inicio timestamptz)
+-- 11) A plataforma aceitou o pedido. Quem saiu enquanto ele ia espera o resultado dele antes de ser tirada.
+create or replace function public.audience_sent(p_tenant uuid, p_audience uuid, p_platform text, p_members text[], p_pedido text)
 returns integer
 language plpgsql
 volatile
@@ -560,21 +580,19 @@ declare
   v_n integer;
 begin
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('audiences:' || p_tenant::text, 0));
-  update public.audience_members m set sent_at = now(), request_id = p_pedido
-   where m.tenant_id = p_tenant and m.audience_id = p_audience and m.platform = p_platform and m.member = any (p_members);
+  update public.audience_members m set sent_at = now(), request_id = p_pedido, request_index = x.i - 1
+    from unnest(p_members) with ordinality as x(id, i)
+   where m.tenant_id = p_tenant and m.audience_id = p_audience and m.platform = p_platform and m.member = x.id;
   get diagnostics v_n = row_count;
-  if p_pedido is not null then
-    update public.audience_removals r set wait_request = p_pedido
-     where r.tenant_id = p_tenant and r.audience_id = p_audience and r.platform = p_platform
-       and r.done_at is null and r.request_id is null and r.asked_at >= p_inicio;
-  end if;
+  update public.audience_removals r set wait_request = p_pedido
+   where r.tenant_id = p_tenant and r.audience_id = p_audience and r.platform = p_platform and r.done_at is null and r.wait_request = 'indo';
   return v_n;
 end;
 $$;
-comment on function public.audience_sent(uuid, uuid, text, text[], text, timestamptz) is
-  'Jornada: marca como mandados os membros de um pedido aceito. Só service_role.';
-revoke all on function public.audience_sent(uuid, uuid, text, text[], text, timestamptz) from public, anon, authenticated;
-grant execute on function public.audience_sent(uuid, uuid, text, text[], text, timestamptz) to service_role;
+comment on function public.audience_sent(uuid, uuid, text, text[], text) is
+  'Jornada: marca como mandados os membros de um pedido aceito, na ordem em que estavam nele. Só service_role.';
+revoke all on function public.audience_sent(uuid, uuid, text, text[], text) from public, anon, authenticated;
+grant execute on function public.audience_sent(uuid, uuid, text, text[], text) to service_role;
 
 create or replace function public.audience_removals_sent(p_tenant uuid, p_ids uuid[], p_pedido text)
 returns integer
@@ -624,7 +642,7 @@ revoke all on function public.audience_requests(uuid, text) from public, anon, a
 grant execute on function public.audience_requests(uuid, text) to service_role;
 
 --     p_valeu falso: a entrada vai de novo na próxima rodada, e a saída também. p_recusados: as posições recusadas num pedido
---     de saída que valeu para o resto. Uma saída nunca se perde: só deixa a fila confirmada.
+--     que valeu para o resto. Uma saída nunca se perde: só deixa a fila confirmada.
 create or replace function public.audience_settle(p_tenant uuid, p_platform text, p_pedido text, p_entrada boolean, p_valeu boolean, p_recusados integer[], p_erro text)
 returns void
 language plpgsql
@@ -640,7 +658,10 @@ begin
        where y.tenant_id = p_tenant and y.platform = p_platform and y.audience_id in (
          select m.audience_id from public.audience_members m where m.tenant_id = p_tenant and m.platform = p_platform and m.request_id = p_pedido);
     end if;
-    update public.audience_members m set request_id = null, sent_at = case when p_valeu then m.sent_at end
+    -- A recusada dentro de um pedido que valeu vai de novo na próxima passagem.
+    update public.audience_members m
+       set request_id = null, request_index = null,
+           sent_at = case when p_valeu and coalesce(m.request_index <> all (p_recusados), true) then m.sent_at end
      where m.tenant_id = p_tenant and m.platform = p_platform and m.request_id = p_pedido;
     update public.audience_removals r set wait_request = null
      where r.tenant_id = p_tenant and r.platform = p_platform and r.wait_request = p_pedido;
@@ -682,7 +703,8 @@ comment on function public.audience_reset(uuid, uuid, text, text) is
 revoke all on function public.audience_reset(uuid, uuid, text, text) from public, anon, authenticated;
 grant execute on function public.audience_reset(uuid, uuid, text, text) to service_role;
 
--- 14) A limpeza, chamada pela tarefa do cron, e as lojas que ainda têm saída na fila (a Jornada pode ter sido desligada).
+-- 14) A limpeza, chamada pela tarefa do cron, e as lojas com lista lá fora ou saída na fila: mesmo com a Jornada desligada,
+--     quem se descadastra ou deixa de cumprir a regra tem de sair.
 create or replace function public.audience_clean(p_tenant uuid, p_limite integer)
 returns integer
 language plpgsql
@@ -714,9 +736,10 @@ stable
 security definer
 set search_path = ''
 as $$
-  select coalesce(array_agg(distinct r.tenant_id), '{}') from public.audience_removals r;
+  select coalesce(array_agg(t.tenant_id), '{}') from (
+    select r.tenant_id from public.audience_removals r union select y.tenant_id from public.audience_syncs y where y.external_id is not null) t;
 $$;
-comment on function public.audience_stores() is 'Jornada: as lojas com saída de público por fazer ou por limpar. Só service_role.';
+comment on function public.audience_stores() is 'Jornada: as lojas com lista numa plataforma, ou saída por fazer ou por limpar. Só service_role.';
 revoke all on function public.audience_stores() from public, anon, authenticated;
 grant execute on function public.audience_stores() to service_role;
 
