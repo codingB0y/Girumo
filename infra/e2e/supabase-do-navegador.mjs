@@ -9,12 +9,13 @@
 import { readFileSync } from "node:fs";
 import http from "node:http";
 import https from "node:https";
+import net from "node:net";
 
 const [certificado, chave, destino] = process.argv.slice(2);
 const { hostname, port } = new URL(destino);
 const agent = new http.Agent({ keepAlive: true });
 
-https
+const servidor = https
   .createServer({ cert: readFileSync(certificado), key: readFileSync(chave) }, (req, res) => {
     const repasse = http.request(
       { hostname, port, agent, method: req.method, path: req.url, headers: req.headers },
@@ -30,3 +31,16 @@ https
     req.pipe(repasse);
   })
   .listen(443, "127.0.0.1");
+
+// Realtime: WebSocket nao passa pelo handler acima. Refaz o handshake e liga os dois sockets.
+servidor.on("upgrade", (req, socket, inicio) => {
+  const repasse = net.connect(Number(port), hostname, () => {
+    const cabecalhos = [];
+    for (let i = 0; i < req.rawHeaders.length; i += 2) cabecalhos.push(`${req.rawHeaders[i]}: ${req.rawHeaders[i + 1]}`);
+    repasse.write(`${req.method} ${req.url} HTTP/1.1\r\n${cabecalhos.join("\r\n")}\r\n\r\n`);
+    repasse.write(inicio);
+    socket.pipe(repasse).pipe(socket);
+  });
+  repasse.on("error", () => socket.destroy());
+  socket.on("error", () => repasse.destroy());
+});

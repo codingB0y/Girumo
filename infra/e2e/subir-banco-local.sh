@@ -73,7 +73,11 @@ sortear() {
   echo "$valor"
 }
 {
-  echo "SUPABASE_URL=$api"
+  # O app usa o nome publico tambem no servidor, como na nuvem: link assinado do Storage sai
+  # com o host de SUPABASE_URL, e a CSP barraria 127.0.0.1. Ja semente, integracao e specs
+  # escrevem direto com a service role, e so por 127.0.0.1 (E2E_SUPABASE_URL).
+  echo "SUPABASE_URL=https://$host_navegador"
+  echo "E2E_SUPABASE_URL=$api"
   echo "SUPABASE_ANON_KEY=$(jq -er .ANON_KEY <<<"$estado")"
   echo "SUPABASE_SERVICE_ROLE_KEY=$(jq -er .SERVICE_ROLE_KEY <<<"$estado")"
   echo "NEXT_PUBLIC_SUPABASE_URL=https://$host_navegador"

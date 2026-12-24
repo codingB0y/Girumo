@@ -83,7 +83,7 @@ PR, e cada run é cobrado à parte (a cota de 2.000 min/mês acabou em 28/08/202
 ### Como o banco do run nasce
 
 1. `infra/e2e/subir-banco-local.sh` sobe o Supabase com o CLI em versão fixa e só o que a suíte
-   usa: banco (Postgres 17), REST, Auth e Storage. O teto de 1.000 linhas do PostgREST é o da
+   usa: banco (Postgres 17), REST, Auth, Storage e Realtime. O teto de 1.000 linhas do PostgREST é o da
    nuvem, porque há teste que prova a leitura acima dele.
 2. Aplica `deploy/supabase/apply-order.txt` inteiro, com o papel `postgres` (sem superusuário,
    como na nuvem). Não há pasta `migrations` do CLI: ele aplicaria em ordem de nome, que não é a
@@ -95,7 +95,7 @@ PR, e cada run é cobrado à parte (a cota de 2.000 min/mês acabou em 28/08/202
 **Spec novo que procura dado já existente** (`test.skip(!alvo, ...)`) precisa da linha
 correspondente nessa semente; senão ele se pula em todo PR e ninguém percebe.
 
-O navegador fala com o Supabase local por `https://girumo-e2e-local.supabase.co`, um nome que só
+O app fala com o Supabase local por `https://girumo-e2e-local.supabase.co`, um nome que só
 existe no runner. A CSP do app só libera `https://*.supabase.co`, e `http://127.0.0.1` seria
 barrado; assim a CSP de produção é exercitada sem mudar o app.
 

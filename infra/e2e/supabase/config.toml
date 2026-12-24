@@ -1,5 +1,6 @@
 # Supabase local do job `e2e` (infra/e2e/subir-banco-local.sh). So o que a suite usa:
-# banco, REST, Auth e Storage. O resto fica desligado para o runner baixar menos imagem.
+# banco, REST, Auth, Storage e Realtime (o sino do painel abre um canal em toda tela, e ha spec
+# que cobra console sem erro). O resto fica desligado para o runner baixar menos imagem.
 #
 # NAO existe pasta `migrations` aqui, de proposito: o CLI aplicaria em ordem de NOME, e a
 # ordem certa e a de deploy/supabase/apply-order.txt. Quem aplica e o script, depois de subir.
@@ -55,7 +56,7 @@ enable_signup = true
 enable_confirmations = false
 
 [realtime]
-enabled = false
+enabled = true
 
 [studio]
 enabled = false

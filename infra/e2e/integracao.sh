@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Testes de integracao das stores (`*.integration.test.ts`), contra o banco apontado por
-# SUPABASE_URL. Sao os unicos que provam leitura acima do teto de 1000 linhas do PostgREST,
+# E2E_SUPABASE_URL (o local, no PR) ou SUPABASE_URL (o de dev, no diario). Sao os unicos que provam leitura acima do teto de 1000 linhas do PostgREST,
 # que corta SEM erro (PRs #300 e #337). No `verify` eles se pulam: la nao ha banco.
 #
 # O tenant e aquele em que o usuario de E2E cai ao logar: a rota de login pega a membership
 # aceita mais antiga, e aqui tambem.
 set -euo pipefail
 
+export SUPABASE_URL=${E2E_SUPABASE_URL:-$SUPABASE_URL}
 url=${SUPABASE_URL%/}
 user=$(jq -n '{email: env.E2E_EMAIL, password: env.E2E_PASSWORD}' |
   curl -sSf "$url/auth/v1/token?grant_type=password" \

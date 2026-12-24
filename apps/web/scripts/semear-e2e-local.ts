@@ -23,6 +23,7 @@ const convite = (n: number) => `https://chat.whatsapp.com/E2ELojaExemplo${String
 async function semear(): Promise<void> {
   const env = {
     ...process.env,
+    SUPABASE_URL: exigir("E2E_SUPABASE_URL"),
     GIRUMO_QA_USER_EMAIL: exigir("E2E_EMAIL"),
     GIRUMO_QA_USER_PASSWORD: exigir("E2E_PASSWORD"),
     // A segunda pessoa da loja. Nenhum spec entra com ela: conta como membro da equipe.
@@ -91,6 +92,9 @@ async function semear(): Promise<void> {
     lotado_por: lotado ? "auto" : null,
   }));
   await inserir("groups", grupos);
+  // A comemoração do grupo lotado já foi vista, como em dev. Sem isto o modal dela abre por
+  // cima do /painel em todo teste (e no lugar do da meta, em painel-cartao-compartilhavel).
+  await inserir("celebrations", [{ tenant_id: tenantId, marker_key: `group_full:${grupos[0].whatsapp_group_id}` }]);
   const daCampanha = grupos.slice(0, 5).map((g) => g.whatsapp_group_id);
 
   // A API lista da mais nova para a mais velha, e o Postar abre na primeira: a mais nova não
