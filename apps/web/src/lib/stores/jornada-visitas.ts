@@ -14,6 +14,8 @@ import { variantesDoTelefone } from "@/lib/vendas/telefone";
  */
 
 const DIA_MS = 24 * 3_600_000;
+/** As datas da visita vêm do relógio do navegador, que o coletor aceita até 5 min adiantado. */
+const FOLGA_DO_RELOGIO_MS = 5 * 60_000;
 const CODIGO_RE = /^[0-9A-HJKMNP-TV-Z]{5}$/;
 /** Visitantes com o mesmo código: na loja, um ou dois. O teto é para código forjado em massa. */
 const MAX_DO_CODIGO = 50;
@@ -142,7 +144,7 @@ export async function visitantePeloCodigo(tenantId: string, codigo: string, ate:
   if (!CODIGO_RE.test(code)) return null;
   const db = getSupabaseAdmin();
   const de = new Date(ate.getTime() - 30 * DIA_MS).toISOString();
-  const fim = ate.toISOString();
+  const fim = new Date(ate.getTime() + FOLGA_DO_RELOGIO_MS).toISOString();
   const { data, error } = await db
     .from("journey_visitors")
     .select("id, visitor_key")
@@ -178,7 +180,7 @@ export async function visitantePeloFbp(tenantId: string, fbp: string, em: Date):
     .eq("tenant_id", tenantId)
     .eq("fbp", fbp)
     .gte("last_at", new Date(em.getTime() - DIA_MS).toISOString())
-    .lte("started_at", em.toISOString())
+    .lte("started_at", new Date(em.getTime() + FOLGA_DO_RELOGIO_MS).toISOString())
     .order("last_at", { ascending: false })
     .limit(1);
   if (error) throw falha("journey_visits", error);
@@ -206,7 +208,7 @@ async function daUltimaVisita(tenantId: string, visitante: string): Promise<Orig
   if (!id) return null;
   const { data, error } = await db
     .from("journey_visits")
-    .select(`landing_host, landing_path, referrer_host, ${UTMS}, fbclid, fbc, fbp`)
+    .select(`landing_host, landing_path, referrer_host, ${UTMS}, gclid, fbclid, fbc, fbp`)
     .eq("tenant_id", tenantId)
     .eq("visitor_id", id)
     // Visita sem origem lida ainda tem `kind` nulo e fica de fora também.
@@ -214,11 +216,13 @@ async function daUltimaVisita(tenantId: string, visitante: string): Promise<Orig
     .order("started_at", { ascending: false })
     .limit(1);
   if (error) throw falha("journey_visits", error);
-  type Visita = Utms & { landing_host: string | null; landing_path: string | null; referrer_host: string | null } & Pick<OrigemParaCadastro, "fbclid" | "fbc" | "fbp">;
+  type Visita = Utms & { landing_host: string | null; landing_path: string | null; referrer_host: string | null; gclid: string | null } & Pick<OrigemParaCadastro, "fbclid" | "fbc" | "fbp">;
   const v = (data as unknown as Visita[] | null)?.[0];
   if (!v) return null;
+  // `site_captures` não tem coluna de `gclid`: a tela de hoje o lê da `page_url`.
+  const clique = v.gclid ? `?gclid=${encodeURIComponent(v.gclid)}` : "";
   return {
-    pagina: v.landing_host ? `https://${v.landing_host}${v.landing_path ?? "/"}` : null,
+    pagina: v.landing_host ? `https://${v.landing_host}${v.landing_path ?? "/"}${clique}` : null,
     referrer: v.referrer_host ? `https://${v.referrer_host}` : null,
     utm: utmDe(v),
     fbclid: v.fbclid,
@@ -229,12 +233,12 @@ async function daUltimaVisita(tenantId: string, visitante: string): Promise<Orig
 
 type Anterior = { em: number; origem: OrigemParaCadastro };
 
-async function doCadastroDoSite(tenantId: string, chave: string, de: string): Promise<Anterior | null> {
+async function doCadastroDoSite(tenantId: string, coluna: "phone_key" | "email_hash", chave: string, de: string): Promise<Anterior | null> {
   const { data, error } = await getSupabaseAdmin()
     .from("site_captures")
     .select(`created_at, page_url, referrer, ${UTMS}, fbclid, fbc, fbp`)
     .eq("tenant_id", tenantId)
-    .eq("phone_key", chave)
+    .eq(coluna, chave)
     .gte("created_at", de)
     .order("created_at", { ascending: false })
     .order("id", { ascending: false })
@@ -273,26 +277,40 @@ async function doCadastroDaPagina(tenantId: string, whatsapp: string, de: string
   return { em: Date.parse(l.created_at), origem: { pagina: null, referrer: l.referrer, utm: utmDe(l), fbclid: l.fbclid, fbc: null, fbp: null } };
 }
 
+/** O mais novo; empate fica com o primeiro da lista. */
+function maisNovo(lista: (Anterior | null)[]): Anterior | null {
+  return lista.reduce((a, b) => (b && (!a || b.em > a.em) ? b : a), null);
+}
+
 /**
  * UTM, cliques e página da última visita não direta do visitante, para a linha nova de `site_captures`.
  *
- * Os relatórios de hoje (`attribution_report`, `origemDaVenda`) usam o cadastro mais novo da pessoa: uma linha nova sem
- * origem apagaria o anúncio que trouxe a cliente. Por isso, com `whatsapp`, quem só tem visita direta herda a origem do
- * último cadastro do mesmo telefone na janela da venda. Toda porta que grava a linha deve passar o número.
+ * Os relatórios de hoje (`attribution_report`, `origemDaVenda`) usam o cadastro mais novo da pessoa, pelo telefone ou
+ * pelo e-mail: uma linha nova sem campanha apagaria o anúncio que trouxe a cliente. Por isso, com `pessoa`, visita que
+ * não traz campanha (ou nenhuma) cede a vez ao último cadastro dela, se ele tiver campanha, na janela da venda. Toda
+ * porta que grava a linha deve passar a pessoa.
  */
-export async function origemParaCadastro(tenantId: string, visitante: string, whatsapp?: string): Promise<OrigemParaCadastro | null> {
-  const chave = whatsapp ? chaveDoTelefone(whatsapp) : null;
-  if (!whatsapp || !chave) return daUltimaVisita(tenantId, visitante);
+export async function origemParaCadastro(
+  tenantId: string,
+  visitante: string,
+  pessoa?: { whatsapp: string; emailHash?: string | null },
+): Promise<OrigemParaCadastro | null> {
+  const chave = pessoa ? chaveDoTelefone(pessoa.whatsapp) : null;
+  if (!pessoa || !chave) return daUltimaVisita(tenantId, visitante);
   const de = new Date(Date.now() - JANELA_VENDA_MS).toISOString();
-  const [visita, site, pagina] = await Promise.all([
+  const [visita, porTelefone, porEmail, pagina] = await Promise.all([
     daUltimaVisita(tenantId, visitante),
-    doCadastroDoSite(tenantId, chave, de),
-    doCadastroDaPagina(tenantId, whatsapp, de),
+    doCadastroDoSite(tenantId, "phone_key", chave, de),
+    pessoa.emailHash ? doCadastroDoSite(tenantId, "email_hash", pessoa.emailHash, de) : null,
+    doCadastroDaPagina(tenantId, pessoa.whatsapp, de),
   ]);
-  const anterior = site && pagina ? (pagina.em > site.em ? pagina : site) : (site ?? pagina);
-  const origem = visita ?? anterior?.origem ?? null;
-  // Os cookies do Meta são do navegador, não da visita: o Purchase do Bling os lê do cadastro mais novo.
-  return origem && { ...origem, fbc: origem.fbc ?? site?.origem.fbc ?? null, fbp: origem.fbp ?? site?.origem.fbp ?? null };
+  const site = maisNovo([porTelefone, porEmail])?.origem;
+  const anterior = maisNovo([porTelefone, porEmail, pagina])?.origem ?? null;
+  const origem = visita && (visita.utm.campaign || !anterior?.utm.campaign) ? visita : anterior;
+  if (!origem) return null;
+  // Os cookies do Meta são do navegador, e o Purchase do Bling os lê do cadastro mais novo. O `fbc` é de um clique: o
+  // antigo não vale para um clique novo.
+  return { ...origem, fbc: origem.fbc ?? (origem.fbclid ? null : (site?.fbc ?? null)), fbp: origem.fbp ?? site?.fbp ?? null };
 }
 
 export type CadastroDoFormulario = {

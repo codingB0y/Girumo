@@ -302,7 +302,7 @@ test("contato com telefone: visita, depois a origem, a linha e a pessoa, nesta o
   const origem = { pagina: "https://loja-exemplo.com.br/vip", referrer: null, utm: { source: "ig", medium: "paid", campaign: "C", content: "A", term: null }, fbclid: null, fbc: null, fbp: null };
   const m = await contato({}, {});
   assert.deepEqual(m.nomes().filter((n) => [...ESCRITAS, "origemParaCadastro"].includes(n)), ["gravarPacote", "origemParaCadastro", "gravarCadastro", "identificar"]);
-  assert.deepEqual(m.achar("origemParaCadastro")[0], ["origemParaCadastro", LOJA, G, "+5511900000000"]);
+  assert.deepEqual(m.achar("origemParaCadastro")[0], ["origemParaCadastro", LOJA, G, { whatsapp: "+5511900000000", emailHash: sha256Hex("cliente@exemplo.com.br") }]);
   const corpo = m.achar("gravarPacote")[0][2] as CorpoDaIngestao;
   assert.deepEqual([corpo.visitor_key, corpo.visit_key, corpo.events, corpo.pages, corpo.entry, corpo.device], [G, S, [], [], null, null]);
 
@@ -350,9 +350,29 @@ test("contato só em página ligada; visita de outro visitante não identifica",
   assert.ok(!alheia.nomes().some((n) => ["identificar", "gravarCadastro"].includes(n)));
 });
 
-test("contato não troca a versão do aviso já respondida: só o 'só medir' vai junto", async () => {
-  const de = async (c: number) => ((await contato({ c })).achar("gravarPacote")[0][2] as CorpoDaIngestao).consent;
-  assert.deepEqual([await de(0), await de(1), await de(2)], ["sem_resposta", "sem_resposta", "so_medir"]);
+test("contato leva a resposta ao aviso com a versão; sem a versão, só o 'só medir' vai junto", async () => {
+  const de = async (muda: Record<string, unknown>) => {
+    const corpo = (await contato(muda)).achar("gravarPacote")[0][2] as CorpoDaIngestao;
+    return [corpo.consent, corpo.consent_version];
+  };
+  assert.deepEqual(await de({ c: 0 }), ["sem_resposta", null]);
+  assert.deepEqual(await de({ c: 1 }), ["sem_resposta", null]);
+  assert.deepEqual(await de({ c: 2 }), ["so_medir", null]);
+  assert.deepEqual(await de({ c: 1, cv: 3 }), ["pode", 3]);
+  assert.deepEqual(await de({ c: 2, cv: 3 }), ["so_medir", 3]);
+});
+
+test("quem disse 'só medir' não deixa no cadastro o que o Purchase mandaria ao Meta", async () => {
+  const origem = { pagina: "https://loja-exemplo.com.br/vip?gclid=x", referrer: null, utm: { source: "ig", medium: "paid", campaign: "C", content: "A", term: null }, fbclid: "a", fbc: "b", fbp: "c" };
+  const gravada = async (c: number) =>
+    (await contato({ c }, { origemParaCadastro: async () => origem })).achar("gravarCadastro")[0][2] as { origem: typeof origem };
+  assert.deepEqual((await gravada(0)).origem, origem);
+  assert.deepEqual((await gravada(2)).origem, { ...origem, pagina: "https://loja-exemplo.com.br/vip", fbclid: null, fbc: null, fbp: null });
+});
+
+test("contato com a entrada: a origem não depende de o primeiro pacote ter chegado", async () => {
+  const corpo = (await contato({ o: PACOTE.o })).achar("gravarPacote")[0][2] as CorpoDaIngestao;
+  assert.deepEqual([corpo.entry?.utm_campaign, corpo.entry?.kind, corpo.surface], ["Campanha Exemplo", "pago", "site"]);
 });
 
 // --- configuração pública -----------------------------------------------------------------------

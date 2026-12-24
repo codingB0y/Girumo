@@ -24,6 +24,7 @@ import {
   identificar,
   origemParaCadastro,
   type CorpoDaIngestao,
+  type OrigemParaCadastro,
 } from "@/lib/stores/jornada-visitas";
 import { USE_SUPABASE } from "@/lib/stores/use-supabase";
 
@@ -267,6 +268,11 @@ function contatoValido(c: PacoteDeContato): { whatsapp: string | null; chaves: C
   return { whatsapp: numero?.ok && telefone ? numero.valor : null, chaves };
 }
 
+/** Quem disse "só medir": o Purchase do Bling lê estes campos do cadastro mais novo e os manda ao Meta. A UTM fica. */
+function semCliques(o: OrigemParaCadastro | null): OrigemParaCadastro | null {
+  return o && { ...o, pagina: o.pagina?.split("?", 1)[0] ?? null, fbclid: null, fbc: null, fbp: null };
+}
+
 /** `POST /api/p/j/contato`: o único com dado pessoal, e só de página que a loja ligou na tela Rastreamento. */
 export async function receberContato(req: Request, deps: DepsDoColetor = DEPS): Promise<Response> {
   const texto = await corpoDe(req, deps);
@@ -291,12 +297,12 @@ export async function receberContato(req: Request, deps: DepsDoColetor = DEPS): 
       visit_key: contato.s,
       at: agora.toISOString(),
       device: null,
-      // Este corpo não traz a versão do aviso: gravar "pode" apagaria a versão que a pessoa respondeu.
-      consent: contato.c === 2 ? "so_medir" : "sem_resposta",
-      consent_version: null,
+      // "Pode" sem a versão do aviso apagaria a versão que a pessoa respondeu.
+      consent: contato.c === 1 && contato.cv === undefined ? "sem_resposta" : CONSENTIMENTOS[contato.c],
+      consent_version: contato.cv ?? null,
       origin: "etiqueta",
-      surface: superficieDe(pagina),
-      entry: null,
+      surface: contato.o?.w ?? superficieDe(pagina),
+      entry: contato.o ? entradaDaLoja(contato.o, admitido.enderecos) : null,
       city: de.cidade,
       region: de.estado,
       events: [],
@@ -306,11 +312,13 @@ export async function receberContato(req: Request, deps: DepsDoColetor = DEPS): 
     if (!visita.visitaId) return;
 
     if (whatsapp) {
+      const emailHash = chaves.find((c) => c.tipo === "email")?.valor;
+      const origem = await deps.origemParaCadastro(tenantId, contato.g, { whatsapp, emailHash });
       await deps.gravarCadastroDoFormulario(tenantId, {
         eventId: contato.i,
         whatsapp,
         pagina: `https://${pagina.host}${pagina.caminho}`,
-        origem: await deps.origemParaCadastro(tenantId, contato.g, whatsapp),
+        origem: contato.c === 2 ? semCliques(origem) : origem,
       });
     }
     await deps.identificar(tenantId, {

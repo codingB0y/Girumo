@@ -145,6 +145,9 @@ const CONTATO = {
 test("lerContato aceita o formato e o contato opcional; telefone torto passa, quem confere é a rota", () => {
   assert.deepEqual(lerContato(JSON.stringify(CONTATO)), { ok: true, contato: CONTATO });
   assert.equal(lerContato(JSON.stringify({ ...CONTATO, t: "abc", m: undefined, n: undefined })).ok, true);
+  const entrada = { w: "site", h: "loja-exemplo.com.br", p: "/vip" };
+  assert.equal(lerContato(JSON.stringify({ ...CONTATO, cv: 3, o: entrada })).ok, true);
+  assert.equal(lerContato(JSON.stringify({ ...CONTATO, o: { ...entrada, extra: 1 } })).ok, false);
 });
 
 test("lerContato recusa inteiro o que não é o formato", () => {

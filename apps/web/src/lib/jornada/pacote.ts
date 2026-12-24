@@ -45,8 +45,11 @@ export type EventoDoPacote = {
   l?: string; r?: string; n?: number;
 };
 
-/** O corpo de `POST /api/p/j/contato`: o envio de um formulário que a loja ligou. */
-export type PacoteDeContato = Pick<Pacote, "v" | "k" | "g" | "s" | "c"> & {
+/**
+ * O corpo de `POST /api/p/j/contato`: o envio de um formulário que a loja ligou. `o` vai quando a etiqueta ainda a tem:
+ * o contato pode ser gravado antes do primeiro pacote, e a origem do cadastro sai da visita.
+ */
+export type PacoteDeContato = Pick<Pacote, "v" | "k" | "g" | "s" | "c" | "cv" | "o"> & {
   /** O id do envio, 16 caracteres; repetir não cria outro cadastro. */
   i: string;
   /** A página do formulário. */
@@ -94,6 +97,8 @@ const daVisita = {
   g: chave,
   s: chave,
   c: z.union([z.literal(0), z.literal(1), z.literal(2)]),
+  cv: z.number().int().min(0).max(INTEIRO_MAX).optional(),
+  o: entradaSchema.optional(),
 };
 
 const eventoSchema = z.strictObject({
@@ -109,9 +114,7 @@ const eventoSchema = z.strictObject({
 
 const pacoteSchema: z.ZodType<Pacote> = z.strictObject({
   ...daVisita,
-  cv: z.number().int().min(0).max(INTEIRO_MAX).optional(),
   d: z.enum(["c", "p", "t"]),
-  o: entradaSchema.optional(),
   e: z.array(eventoSchema).min(1).max(EVENTOS_MAX),
 });
 

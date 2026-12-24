@@ -123,6 +123,8 @@ test("visita, formulário e pessoa; repetir não duplica; o anúncio do cadastro
   const s = chave();
   const base = { v: 1, k: site.chave, g, s, c: 0 };
   const pacote = { ...base, d: "c", o: { w: "site", h: HOST, p: "/contato" }, e: [evento(), evento({ t: "form" })] };
+  // Volta pela busca, sem campanha: também não pode tirar a venda do anúncio.
+  const organica = { ...base, s: chave(), d: "c", o: { w: "site", h: HOST, p: "/contato", r: "www.google.com" }, e: [evento()] };
   await mandar(receberPacote, pacote);
   await mandar(receberPacote, pacote);
   const [visita] = await ler("journey_visits", "channel, kind, did, person_id, origin", loja);
@@ -140,14 +142,21 @@ test("visita, formulário e pessoa; repetir não duplica; o anúncio do cadastro
   assert.equal(error, null);
   await mandar(receberContato, contato);
   await mandar(receberContato, contato);
+  await mandar(receberPacote, organica);
+  await mandar(receberContato, { ...contato, s: organica.s, i: `envio${RUN}001` });
 
   const novos = (await ler("site_captures", "source, event_id, whatsapp, utm_campaign, utm_content, fbp", loja)).filter((c) => c.source === "form");
-  assert.deepEqual(novos, [{ source: "form", event_id: contato.i, whatsapp: TELEFONE, utm_campaign: "Campanha Exemplo", utm_content: "Anúncio 1", fbp: "fb.1.1.1" }]);
+  const esperado = { source: "form", whatsapp: TELEFONE, utm_campaign: "Campanha Exemplo", utm_content: "Anúncio 1", fbp: "fb.1.1.1" };
+  assert.deepEqual(novos.sort((x, y) => String(x.event_id).localeCompare(String(y.event_id))), [
+    { ...esperado, event_id: contato.i },
+    { ...esperado, event_id: `envio${RUN}001` },
+  ]);
   const chaves = (await ler("journey_keys", "kind, value", loja)).sort((x, y) => String(x.kind).localeCompare(String(y.kind)));
   assert.deepEqual(chaves, [{ kind: "email", value: sha256Hex(EMAIL) }, { kind: "telefone", value: "1100000000" }]);
-  const [depois] = await ler("journey_visits", "person_id, person_via", loja);
-  assert.ok(depois.person_id);
-  assert.equal(depois.person_via, "formulario");
+  const depois = await ler("journey_visits", "person_id, person_via", loja);
+  assert.equal(depois.length, 2);
+  assert.ok(depois[0].person_id && depois[0].person_id === depois[1].person_id);
+  assert.ok(depois.every((v) => v.person_via === "formulario"));
 
   // A venda depois do formulário: os dois relatórios de hoje dão a origem do cadastro antigo.
   await inserir("orders", [{ tenant_id: loja, phone: "5511900000000", value: 100, created_at: new Date(Date.now() + 1000).toISOString() }]);

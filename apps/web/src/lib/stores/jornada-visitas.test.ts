@@ -121,7 +121,7 @@ test("visitantePeloCodigo: primeiro quem tocou no WhatsApp; sem ninguém, a visi
   assert.deepEqual(achado, { visitanteId: "g1", visitante: G, visitaId: "tocou", visita: S, pessoaId: null });
   assert.ok(pedidos.every((p) => p.url.searchParams.get("tenant_id") === "eq.loja-a"));
   assert.equal(pedidos[0].url.searchParams.get("code"), "eq.7K3F2");
-  assert.deepEqual(pedidos[1].url.searchParams.getAll("whatsapp_at"), ["gte.2026-11-24T12:00:00.000Z", "lte.2026-12-24T12:00:00.000Z"]);
+  assert.deepEqual(pedidos[1].url.searchParams.getAll("whatsapp_at"), ["gte.2026-11-24T12:00:00.000Z", "lte.2026-12-24T12:05:00.000Z"]);
 
   const semToque = responder;
   responder = (p) => (p.url.searchParams.has("whatsapp_at") ? { status: 200, corpo: [] } : semToque(p));
@@ -144,7 +144,7 @@ test("visitantePeloFbp: 24 horas antes, o mais recente, com a loja", async () =>
   const [q] = pedidos;
   assert.equal(q.url.searchParams.get("fbp"), "eq.fb.1.1.b");
   assert.equal(q.url.searchParams.get("last_at"), "gte.2026-12-23T12:00:00.000Z");
-  assert.equal(q.url.searchParams.get("started_at"), "lte.2026-12-24T12:00:00.000Z");
+  assert.equal(q.url.searchParams.get("started_at"), "lte.2026-12-24T12:05:00.000Z");
   assert.ok(pedidos.every((p) => p.url.searchParams.get("tenant_id") === "eq.loja-a"));
 });
 
@@ -175,7 +175,7 @@ test("sem visita não direta: herda o cadastro mais novo do mesmo telefone, do s
     if (p.caminho === "lp_captures") return { status: 200, corpo: captures };
     return { status: 200, corpo: [] };
   };
-  const o = await store.origemParaCadastro("loja-a", G, "+5511900000000");
+  const o = await store.origemParaCadastro("loja-a", G, { whatsapp: "+5511900000000" });
   assert.equal(o?.utm.campaign, "Antiga");
   assert.equal(o?.fbc, "fb.1.1.velho");
   const q = pedidos.find((p) => p.caminho === "site_captures")!;
@@ -183,7 +183,7 @@ test("sem visita não direta: herda o cadastro mais novo do mesmo telefone, do s
   assert.ok(pedidos.every((p) => p.url.searchParams.get("tenant_id") === "eq.loja-a"));
 
   captures = [daPagina];
-  assert.equal((await store.origemParaCadastro("loja-a", G, "+5511900000000"))?.utm.campaign, "Da página");
+  assert.equal((await store.origemParaCadastro("loja-a", G, { whatsapp: "+5511900000000" }))?.utm.campaign, "Da página");
 
   pedidos.length = 0;
   assert.equal(await store.origemParaCadastro("loja-a", G), null);
@@ -219,4 +219,45 @@ test("gravarCadastroDoFormulario: source form, event_id do envio e a origem rece
   });
   await store.gravarCadastroDoFormulario("loja-a", { ...c, origem: null });
   assert.equal(pedidos[1].corpo?.page_url, "https://loja-exemplo.com.br/contato");
+});
+
+const HASH = "a".repeat(64);
+const cadastro = (muda: Record<string, unknown>) => ({
+  created_at: "2026-12-10T10:00:00Z", page_url: "https://loja-exemplo.com.br/", referrer: null, utm_source: "fb", utm_medium: "paid",
+  utm_campaign: "Antiga", utm_term: null, utm_content: "A1", fbclid: null, fbc: "fb.1.1.velho", fbp: "fb.1.1.velho", ...muda,
+});
+function comVisita(visita: Record<string, unknown>, porTelefone: unknown[], porEmail: unknown[] = []): void {
+  responder = (p) => {
+    if (p.caminho === "journey_visitors") return { status: 200, corpo: [{ id: "g1" }] };
+    if (p.caminho === "journey_visits") return { status: 200, corpo: [{ ...VISITA, gclid: null, ...visita }] };
+    if (p.caminho === "site_captures") return { status: 200, corpo: p.url.searchParams.has("email_hash") ? porEmail : porTelefone };
+    return { status: 200, corpo: [] };
+  };
+}
+
+test("visita sem campanha (busca, link solto) não tira o anúncio do cadastro anterior; com campanha, vale a visita", async () => {
+  comVisita({ utm_source: null, utm_medium: null, utm_campaign: null }, [cadastro({})]);
+  assert.equal((await store.origemParaCadastro("loja-a", G, { whatsapp: "+5511900000000" }))?.utm.campaign, "Antiga");
+  comVisita({ utm_source: null, utm_medium: null, utm_campaign: null }, [cadastro({ utm_campaign: null })]);
+  assert.equal((await store.origemParaCadastro("loja-a", G, { whatsapp: "+5511900000000" }))?.referrer, "https://l.instagram.com");
+  comVisita({}, [cadastro({})]);
+  assert.equal((await store.origemParaCadastro("loja-a", G, { whatsapp: "+5511900000000" }))?.utm.campaign, "Campanha Exemplo");
+});
+
+test("o cadastro anterior também é achado pelo e-mail em hash; vale o mais novo", async () => {
+  const semCampanha = { utm_campaign: null };
+  comVisita(semCampanha, [], [cadastro({ utm_campaign: "Do e-mail" })]);
+  assert.equal((await store.origemParaCadastro("loja-a", G, { whatsapp: "+5511900000000", emailHash: HASH }))?.utm.campaign, "Do e-mail");
+  assert.equal(pedidos.find((p) => p.url.searchParams.has("email_hash"))?.url.searchParams.get("email_hash"), `eq.${HASH}`);
+  comVisita(semCampanha, [cadastro({})], [cadastro({ utm_campaign: "Do e-mail", created_at: "2026-12-09T10:00:00Z" })]);
+  assert.equal((await store.origemParaCadastro("loja-a", G, { whatsapp: "+5511900000000", emailHash: HASH }))?.utm.campaign, "Antiga");
+});
+
+test("clique novo não leva o fbc do clique antigo; o fbp do navegador, sim. gclid vai na página", async () => {
+  comVisita({ fbc: null, fbp: null, gclid: "Cj0/x" }, [cadastro({})]);
+  const o = await store.origemParaCadastro("loja-a", G, { whatsapp: "+5511900000000" });
+  assert.deepEqual([o?.fbclid, o?.fbc, o?.fbp], ["IwAR0exemplo", null, "fb.1.1.velho"]);
+  assert.equal(o?.pagina, "https://loja-exemplo.com.br/vip?gclid=Cj0%2Fx");
+  comVisita({ fbclid: null, fbc: null, fbp: null }, [cadastro({})]);
+  assert.equal((await store.origemParaCadastro("loja-a", G, { whatsapp: "+5511900000000" }))?.fbc, "fb.1.1.velho");
 });
