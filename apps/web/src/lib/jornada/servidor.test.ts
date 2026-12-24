@@ -5,7 +5,7 @@ import { marcaDaLoja, type SiteDaJornada } from "@/lib/stores/jornada-sites";
 import type { CorpoDaIngestao, Identificacao } from "@/lib/stores/jornada-visitas";
 
 import { montarGv } from "./codigo";
-import { chaveDaEtiqueta, comCookies, visitaDoServidor, type DepsDoServidor } from "./servidor";
+import { avisoDaLoja, chaveDaEtiqueta, comCookies, respostaDoAviso, semPermissao, visitaDoServidor, type DepsDoServidor } from "./servidor";
 
 /** Tudo por parâmetro, sem rede. O módulo lembra de cada loja: cada teste usa uma loja só dele. */
 
@@ -565,4 +565,104 @@ test("toda falha depois da resposta é engolida, e o log não leva a chave", asy
     const log = String(erro.mock.calls[antes].arguments.join(" "));
     assert.ok(log.includes(loja) && !log.includes(visita.visitante) && !log.includes("falhou com"), log);
   }
+});
+
+// --- O aviso de cookies -------------------------------------------------------------------------
+
+const comAviso = (versao = 3) => async (t: string): Promise<SiteDaJornada> => ({ ...site(t), aviso: { ...site(t).aviso, modo: "aviso", versao } });
+
+test("respostaDoAviso: os dois formatos, o nome com o sufixo, e lixo é sem resposta", () => {
+  assert.equal(respostaDoAviso("_gjc=1.3", ""), "1.3");
+  assert.equal(respostaDoAviso("a=1; _gjc_abc=2.3.t0abcd", "_abc"), "2.3.t0abcd");
+  assert.equal(respostaDoAviso("_gjc_abc=1.3", ""), null);
+  assert.equal(respostaDoAviso("_gjc=0", ""), null);
+});
+
+test("avisoDaLoja: a versão do aviso; sem aviso, desligada ou sem banco é null", async () => {
+  assert.deepEqual(await avisoDaLoja(novaLoja(), cenario({ lerSite: comAviso() }).deps), { versao: 3 });
+  assert.equal(await avisoDaLoja(novaLoja(), cenario().deps), null);
+  assert.equal(await avisoDaLoja(novaLoja(), cenario({ jornadaLigada: async () => false }).deps), null);
+  assert.equal(await avisoDaLoja(novaLoja(), { ...cenario({ lerSite: comAviso() }).deps, comBanco: () => false }), null);
+});
+
+test("avisoDaLoja e visitaDoServidor juntas leem a loja uma vez só", async () => {
+  const c = cenario();
+  const loja = novaLoja();
+  await Promise.all([visitaDoServidor(pedido(), alvo(loja), c.deps), avisoDaLoja(loja, c.deps)]);
+  assert.deepEqual(c.passos, ["ligada", "site", "enderecos"]);
+});
+
+test("avisoDaLoja espera a loja lenta além do prazo da visita, que não muda", async (t) => {
+  calado(t);
+  const lento = comAviso();
+  const c = cenario({ lerSite: (l) => new Promise((ok) => setTimeout(() => ok(lento(l)), 300)) });
+  const loja = novaLoja();
+  const inicio = performance.now();
+  const visita = visitaDoServidor(pedido(), alvo(loja), c.deps);
+  const aviso = avisoDaLoja(loja, c.deps);
+  assert.equal(await visita, null);
+  assert.ok(performance.now() - inicio < 280);
+  assert.deepEqual(await aviso, { versao: 3 });
+});
+
+test("avisoDaLoja: liberação que falha ou pendura é como hoje", async (t) => {
+  calado(t);
+  const falha = async () => Promise.reject(new Error("fora"));
+  assert.equal(await avisoDaLoja(novaLoja(), cenario({ jornadaLigada: falha }).deps), null);
+  const inicio = performance.now();
+  assert.equal(await avisoDaLoja(novaLoja(), cenario({ jornadaLigada: nunca }).deps), null);
+  assert.ok(performance.now() - inicio < 2_000);
+});
+
+test("avisoDaLoja: loja ligada que não deu para ler fica fechada, no erro e no teto", async (t) => {
+  calado(t);
+  const falha = async () => Promise.reject(new Error("fora"));
+  for (const muda of [{ lerSite: falha }, { enderecosDaLoja: falha }]) {
+    const c = cenario(muda);
+    const loja = novaLoja();
+    assert.deepEqual(await avisoDaLoja(loja, c.deps), { versao: -1 });
+    // A falha fica lembrada: continua fechada sem ler de novo.
+    assert.deepEqual(await avisoDaLoja(loja, c.deps), { versao: -1 });
+  }
+  const inicio = performance.now();
+  assert.deepEqual(await avisoDaLoja(novaLoja(), cenario({ lerSite: nunca }).deps), { versao: -1 });
+  const tempo = performance.now() - inicio;
+  assert.ok(tempo > 1_300 && tempo < 2_000, `${tempo} ms`);
+});
+
+test("avisoDaLoja: depois de uma leitura boa, a falha devolve o último valor", async (t) => {
+  calado(t);
+  let agora = AGORA.getTime();
+  const relogio = () => new Date(agora);
+  const falha = async () => Promise.reject(new Error("fora"));
+  const loja = novaLoja();
+  assert.deepEqual(await avisoDaLoja(loja, cenario({ agora: relogio, lerSite: comAviso() }).deps), { versao: 3 });
+  agora += 61_000;
+  assert.deepEqual(await avisoDaLoja(loja, cenario({ agora: relogio, lerSite: falha }).deps), { versao: 3 });
+  agora += 31_000;
+  assert.deepEqual(await avisoDaLoja(loja, cenario({ agora: relogio, jornadaLigada: falha }).deps), { versao: 3 });
+  agora += 31_000;
+  assert.deepEqual(await avisoDaLoja(loja, cenario({ agora: relogio, lerSite: comAviso(4) }).deps), { versao: 4 }, "vencida, espera a nova");
+});
+
+test("semPermissao: aviso sem 'pode' na versão atual, GPC ou gv de outro", () => {
+  const loja = novaLoja();
+  const m = marcaDaLoja(loja);
+  const aviso = { versao: 3 };
+  const sem = (p: Pedido, a: { versao: number } | null = aviso) => semPermissao(pedido(p), loja, a, p.host ?? GIRUMO);
+  assert.equal(sem({}, null), false);
+  assert.equal(sem({ cabecalhos: { "sec-gpc": "1" } }, null), false);
+  assert.equal(sem({}), true);
+  const pode = `_gj_${m}=${VISITANTE}; _gjc_${m}=1.3.t0abcd`;
+  assert.equal(sem({ cookies: pode }), false);
+  assert.equal(sem({ cookies: `_gjc_${m}=1.3` }), false);
+  assert.equal(sem({ cookies: `_gjc_${m}=1.2` }), true);
+  assert.equal(sem({ cookies: `_gjc_${m}=2.3` }), true);
+  assert.equal(sem({ cookies: "_gjc=1.3" }), true, "no host da Girumo o nome leva a loja");
+  assert.equal(sem({ host: DA_LOJA, cookies: "_gjc=1.3" }), false);
+  assert.equal(sem({ cookies: pode, cabecalhos: { "sec-gpc": "1" } }), true);
+  const gv = (visitante: string) => `?gv=${montarGv(visitante, VISITA, m, new Date())}`;
+  assert.equal(sem({ cookies: pode, busca: gv(VISITANTE) }), false);
+  assert.equal(sem({ cookies: pode, busca: gv("9".padEnd(26, "c")) }), true);
+  assert.equal(sem({ cookies: `_gjc_${m}=1.3`, busca: gv(VISITANTE) }), true, "sem a chave, o 'pode' não é deste visitante");
 });

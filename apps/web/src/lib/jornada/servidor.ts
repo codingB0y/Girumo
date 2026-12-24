@@ -12,6 +12,7 @@ import { enderecosDaLoja, jornadaLigada, lerSite, marcaDaLoja, type EnderecosDaL
 import type { CorpoDaIngestao, Identificacao, VisitaGravada } from "@/lib/stores/jornada-visitas";
 import { USE_SUPABASE } from "@/lib/stores/use-supabase";
 
+import { podeAnuncio } from "./aviso";
 import { caminhoLimpo } from "./caminho";
 import { lerGv, montarGv, novaChave } from "./codigo";
 import { dominioDoCookie, lerChave, lerCookie, lerResposta, sufixoDaLoja, type Armario } from "./medidor/chave";
@@ -45,6 +46,8 @@ const DEPS = {
 export type DepsDoServidor = typeof DEPS;
 
 const PRAZO_MS = 150;
+/** O aviso corre junto com as leituras da rota, e errar para menos solta o pixel sem permissão: espera mais. */
+const PRAZO_DO_AVISO_MS = 1500;
 /** Loja cuja leitura falhou ou não voltou vale desligada por este tempo. */
 const DESCANSO_MS = 30_000;
 /** Curto: `jornadaLigada` e `enderecosDaLoja` já guardam por 5 min, e um prazo soma ao outro. */
@@ -89,23 +92,37 @@ function avisar(tenantId: string, texto: string): void {
 
 // --- A loja, dentro do prazo --------------------------------------------------------------------
 
-type Contexto = { etiqueta: string; enderecos: EnderecosDaLoja };
+/** `null` = loja sem aviso de cookies. */
+export type Aviso = { versao: number } | null;
+type Contexto = { etiqueta: string; enderecos: EnderecosDaLoja; aviso: Aviso };
+/** Ninguém pode: loja ligada cujo aviso não deu para ler. */
+const FECHADO = { versao: -1 };
 /** A última resposta de cada loja, `null` = desligada. Vencida, ainda serve enquanto a nova é lida por trás. */
 const contextos = new Map<string, { ate: number; valor: Contexto | null }>();
+type Pendente = {
+  ate: number;
+  resposta: Promise<Contexto | null>;
+  /** A leitura em si, sem o prazo. */
+  leitura: Promise<Contexto | null>;
+  /** A liberação voltou ligada: daqui em diante, falhar é não saber do aviso. */
+  ligada: boolean;
+};
 /** A leitura que ainda não voltou, ou que falhou: até `ate`, é esta a resposta da loja. */
-const pendentes = new Map<string, { ate: number; resposta: Promise<Contexto | null> }>();
+const pendentes = new Map<string, Pendente>();
 
 function guardar<V>(mapa: Map<string, V>, chave: string, valor: V): void {
   if (!mapa.has(chave) && mapa.size >= MAX_ENTRADAS) mapa.delete(mapa.keys().next().value as string);
   mapa.set(chave, valor);
 }
 
-async function lerContexto(tenantId: string, deps: DepsDoServidor): Promise<Contexto | null> {
+async function lerContexto(tenantId: string, deps: DepsDoServidor, aoLigar: () => void): Promise<Contexto | null> {
   // Antes de tudo: `lerSite` cria a linha, e loja desligada não ganha uma.
   let valor: Contexto | null = null;
   if (await deps.jornadaLigada(tenantId)) {
+    aoLigar();
     const site = await deps.lerSite(tenantId);
-    valor = { etiqueta: site.chave, enderecos: await deps.enderecosDaLoja(site) };
+    const aviso = site.aviso?.modo === "aviso" ? { versao: site.aviso.versao } : null;
+    valor = { etiqueta: site.chave, enderecos: await deps.enderecosDaLoja(site), aviso };
   }
   guardar(contextos, tenantId, { ate: deps.agora().getTime() + CACHE_MS, valor });
   return valor;
@@ -127,9 +144,16 @@ function lerNoPrazo(tenantId: string, deps: DepsDoServidor): Promise<Contexto | 
   const agora = deps.agora().getTime();
   const pendente = pendentes.get(tenantId);
   if (pendente && pendente.ate > agora) return pendente.resposta;
-  const leitura = lerContexto(tenantId, deps);
-  const esta = {
+  let ligada = false;
+  const leitura = lerContexto(tenantId, deps, () => {
+    ligada = true;
+  });
+  const esta: Pendente = {
     ate: agora + DESCANSO_MS,
+    leitura,
+    get ligada() {
+      return ligada;
+    },
     resposta: new Promise<Contexto | null>((responder) => {
       const prazo = setTimeout(() => {
         avisar(tenantId, "loja não lida no prazo");
@@ -157,6 +181,61 @@ function lerNoPrazo(tenantId: string, deps: DepsDoServidor): Promise<Contexto | 
 /** A chave `gs_…` da etiqueta, só de loja ligada. Nunca lança; o mesmo prazo da visita. */
 export async function chaveDaEtiqueta(tenantId: string, deps: DepsDoServidor = DEPS): Promise<string | null> {
   return deps.comBanco() ? ((await contextoDaLoja(tenantId, deps))?.etiqueta ?? null) : null;
+}
+
+// --- O aviso de cookies -------------------------------------------------------------------------
+
+/**
+ * O aviso da loja, `null` = sem aviso. Chame sem `await`, junto com as leituras da rota. Com um valor já lido, vale
+ * ele; na primeira leitura da instância não desiste nos 150 ms, e se ela falhar vale `FECHADO` para loja ligada e
+ * `null` se nem isso se sabe. Nunca lança.
+ */
+export async function avisoDaLoja(tenantId: string, deps: DepsDoServidor = DEPS): Promise<Aviso> {
+  let pendente: Pendente | undefined;
+  try {
+    if (!deps.comBanco()) return null;
+    const lido = contextos.get(tenantId);
+    if (lido) {
+      // Vencido serve como na visita, com a releitura por trás: loja sem aviso não espera mais que hoje.
+      if (lido.ate <= deps.agora().getTime()) void lerNoPrazo(tenantId, deps);
+      return lido.valor?.aviso ?? null;
+    }
+    void lerNoPrazo(tenantId, deps);
+    pendente = pendentes.get(tenantId);
+    if (!pendente) return null;
+    let relogio: NodeJS.Timeout | undefined;
+    const teto = new Promise<never>((_, desistir) => {
+      relogio = setTimeout(() => desistir(new Error("aviso não lido no prazo")), PRAZO_DO_AVISO_MS);
+    });
+    try {
+      return (await Promise.race([pendente.leitura, teto]))?.aviso ?? null;
+    } finally {
+      clearTimeout(relogio);
+    }
+  } catch {
+    avisar(tenantId, "aviso não lido");
+    return pendente?.ligada ? FECHADO : null;
+  }
+}
+
+/** A resposta ao aviso guardada nos cookies, como a etiqueta a escreve. */
+export function respostaDoAviso(cookies: string, sufixo: string): string | null {
+  return lerResposta(armarioDoPedido(cookies, sufixo));
+}
+
+/**
+ * Loja com aviso e sem "pode" na versão atual: nada de anúncio. O "não me rastreie" do navegador vale sobre o cookie, e
+ * com o `?gv=` de outro visitante o "pode" guardado aqui era de outra pessoa.
+ */
+export function semPermissao(req: Request, tenantId: string, aviso: Aviso, host: string): boolean {
+  if (aviso === null) return false;
+  if (req.headers.get("sec-gpc") === "1") return true;
+  const loja = marcaDaLoja(tenantId);
+  const sufixo = isFirstPartyHost(host) ? sufixoDaLoja(host, true, loja) : "";
+  const cookies = req.headers.get("cookie") ?? "";
+  if (!podeAnuncio(respostaDoAviso(cookies, sufixo), aviso.versao)) return true;
+  const gv = lerGv(new URL(req.url).searchParams.get("gv") ?? "", loja, new Date());
+  return gv !== null && gv.visitante !== lerChave(armarioDoPedido(cookies, sufixo));
 }
 
 // --- A visita -----------------------------------------------------------------------------------

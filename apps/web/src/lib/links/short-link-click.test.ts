@@ -43,6 +43,8 @@ let penduradas = new Set<string>();
 let lentas = new Map<string, number>();
 /** Lojas com a Jornada ligada. O módulo lembra 5 min de cada loja: cada teste usa uma só dele. */
 const comJornada = new Set<string>();
+/** Lojas com o aviso de cookies ligado: loja → versão do texto. */
+const comAviso = new Map<string, number>();
 /** Os atendimentos do Instagram que ainda não foram clicados: ref → de quem é. */
 const semClique = new Map<string, string>();
 /** Na ordem em que o banco falso terminou de responder. */
@@ -53,7 +55,7 @@ const siteDaJornada = (tenant: string) => ({
   site_key: "gs_abcdefghij012345",
   allowed_domains: ["loja-exemplo.com.br"],
   checkout_hosts: [],
-  consent: { modo: "sem_aviso", versao: 1, texto: null, link: null, sem_visita: false, declarado_em: null, declarado_por: null },
+  consent: { modo: comAviso.has(tenant) ? "aviso" : "sem_aviso", versao: comAviso.get(tenant) ?? 1, texto: null, link: null, sem_visita: false, declarado_em: null, declarado_por: null },
   own_keys: [],
   window_days: 30,
   custom_funnels: [],
@@ -852,4 +854,92 @@ test("robô em loja ligada: nem cookie nem visita", async (t) => {
   assert.deepEqual([res.status, res.headers.getSetCookie()], [302, []]);
   assert.deepEqual(daJornada(), []);
   assert.equal(chamadas.filter((c) => c.url.pathname === "/rest/v1/tenant_settings").length, 0);
+});
+
+// --- O aviso de cookies -------------------------------------------------------------------------
+
+const INTEGRACOES = { meta: META, ga4: { id: "G-ABC123DEF4" }, google_ads: { id: "AW-123456789", label: "AbCdEfGh" } };
+
+/** A campanha com pixel, GA4 e Google Ads; devolve o que foi à Meta pelo servidor. */
+function comTags(t: TestContext): string[] {
+  const paraMeta = comMeta(t, META);
+  CAMPANHA.metadata = { settings: { integracoes: INTEGRACOES } };
+  return paraMeta;
+}
+
+async function abrir(cabecalhos: Record<string, string> = {}, busca = "") {
+  const res = await handleShortLinkClick(cliqueEm(busca, cabecalhos), "moda-kids");
+  const corpo = await res.text();
+  await rodarDepois();
+  return { res, corpo };
+}
+
+const TAGS = /fbq\(|fbevents|gtag|googletagmanager/;
+
+test("aviso ligado sem 'pode': a mesma tela, sem pixel, GA4 nem Google Ads, e nada ao CAPI", async (t) => {
+  const loja = naLoja(t, "loja-aviso");
+  const m = marcaDaLoja(loja);
+  comAviso.set(loja, 2);
+  estados = estadosEnchendo();
+  const paraMeta = comTags(t);
+
+  for (const cabecalhos of [
+    {} as Record<string, string>,
+    { cookie: `_gjc_${m}=2.2.t0abcd` },
+    { cookie: `_gjc_${m}=1.1.t0abcd` },
+    { cookie: `_gj_${m}=${"a".repeat(26)}; _gjc_${m}=1.2`, "sec-gpc": "1" },
+    { "user-agent": "facebookexternalhit/1.1" },
+  ]) {
+    novoTeste();
+    const { res, corpo } = await abrir(cabecalhos);
+    assert.equal(res.status, 200, JSON.stringify(cabecalhos));
+    assert.match(corpo, /Abrindo o WhatsApp/);
+    assert.match(corpo, /CONVITE2/);
+    assert.doesNotMatch(corpo, TAGS);
+  }
+  assert.deepEqual(paraMeta, []);
+});
+
+test("aviso ligado com 'pode' na versão atual: pixel, tags e CAPI como sem aviso", async (t) => {
+  const loja = naLoja(t, "loja-aviso-pode");
+  const m = marcaDaLoja(loja);
+  comAviso.set(loja, 2);
+  estados = estadosEnchendo();
+  const paraMeta = comTags(t);
+  novoTeste();
+
+  const { corpo } = await abrir({ cookie: `_gj_${m}=${"a".repeat(26)}; _gjc_${m}=1.2.t0abcd` });
+  assert.match(corpo, /fbq\('track',"Lead"/);
+  assert.match(corpo, /googletagmanager/);
+  assert.match(corpo, /AW-123456789/);
+  assert.equal(paraMeta.length, 1);
+});
+
+test("loja sem aviso: status, cabeçalhos e corpo iguais aos da Jornada desligada", async (t) => {
+  estados = estadosEnchendo();
+  comTags(t);
+  const ver = async (loja: string, ligada: boolean) => {
+    naLoja(t, loja, ligada);
+    novoTeste();
+    const { res, corpo } = await abrir({ "sec-gpc": "1" });
+    const cabecalhos = [...res.headers].filter(([nome, valor]) => !(nome === "set-cookie" && valor.startsWith("_gj")));
+    return { status: res.status, cabecalhos, corpo: corpo.replace(/eventID:"[^"]+"/g, "eventID") };
+  };
+  const desligada = await ver("loja-igual-off", false);
+  assert.match(desligada.corpo, /fbq\(/);
+  assert.deepEqual(await ver("loja-igual-on", true), desligada);
+});
+
+test("loja com aviso que não deu para ler: a tela sai sem as tags", async (t) => {
+  naLoja(t, "loja-aviso-fora");
+  estados = estadosEnchendo();
+  const paraMeta = comTags(t);
+  t.mock.method(console, "error", () => {});
+  novoTeste();
+  foraDoAr = new Set(["GET /rest/v1/journey_sites"]);
+
+  const { res, corpo } = await abrir();
+  assert.equal(res.status, 200);
+  assert.doesNotMatch(corpo, TAGS);
+  assert.deepEqual(paraMeta, []);
 });
