@@ -8,6 +8,7 @@ import { readIntegracoes, type Integracoes } from "@/lib/campaigns/settings";
 import { lerCadastro, type CadastroDoSite } from "@/lib/integracoes/cadastro-do-site";
 import { podeAnuncio } from "@/lib/jornada/aviso";
 import { CHAVE_RE } from "@/lib/jornada/codigo";
+import { conversaoNaHora } from "@/lib/jornada/conversoes/na-hora";
 import { respostaDoAviso } from "@/lib/jornada/servidor";
 import { BOT_UA } from "@/lib/links/bot-ua";
 import { readCookie } from "@/lib/links/deep-link";
@@ -39,6 +40,8 @@ const DEPS = {
   origemParaCadastro,
   gravarPacote,
   identificar,
+  /** O contato bom (terminou o quiz), na hora. Nunca lança. */
+  conversaoNaHora,
   enviarCapi: sendCapiEvent,
   limitar: checkRateLimit,
   depois: (tarefa: () => Promise<unknown>): void => after(tarefa),
@@ -226,7 +229,7 @@ async function identificarNaJornada(p: PedidoDeCadastro, c: Cookies, deps: DepsD
     visitante = c.chave;
     visita = c.visita;
   }
-  await deps.identificar(p.tenantId, {
+  const pessoaId = await deps.identificar(p.tenantId, {
     visitante,
     visita,
     chaves: [{ tipo: "telefone", valor: telefone }],
@@ -234,6 +237,7 @@ async function identificarNaJornada(p: PedidoDeCadastro, c: Cookies, deps: DepsD
     leadId: null,
     quando: agora,
   });
+  await deps.conversaoNaHora(p.tenantId, pessoaId);
 }
 
 /** Roda depois da resposta e nunca lança: o log não leva telefone nem endereço. */

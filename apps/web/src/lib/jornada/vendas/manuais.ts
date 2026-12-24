@@ -34,7 +34,7 @@ export async function gravarManual(deps: DepsDasVendas, tenantId: string, v: Ven
 export function criarTarefaVendas(deps: DepsDasVendas = { ...DEPS_DO_BLING, semLinha: vendasSemLinha, pedidosPorId: pedidosDoBlingPorId }): Tarefa {
   return {
     fonte: "vendas",
-    prazoMs: 60_000,
+    prazoMs: 50_000,
     async rodar(c) {
       let desde = new Date(c.agora.getTime() - JANELA_DIAS * DIA_MS);
       const vistas = new Set<string>();

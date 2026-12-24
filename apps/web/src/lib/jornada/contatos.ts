@@ -14,6 +14,7 @@ import { USE_SUPABASE } from "@/lib/stores/use-supabase";
 
 import { caminhoLimpo } from "./caminho";
 import { CHAVE_RE } from "./codigo";
+import { conversaoNaHora } from "./conversoes/na-hora";
 import { podeIrAoMeta } from "./ir-ao-meta";
 import type { ChaveDePessoa, Superficie, ViaDaLigacao } from "./tipos";
 
@@ -34,6 +35,8 @@ const DEPS = {
   lerSite,
   respostaDoVisitante,
   juntarCadastroRepetido,
+  /** O contato bom, na hora. Nunca lança. */
+  conversaoNaHora,
   depois: (tarefa: () => Promise<unknown>): void => after(tarefa),
   hostDaLoja: (hostname: string, tenantId: string): Promise<boolean> => hostServesTenant(hostname, tenantId),
 };
@@ -146,7 +149,8 @@ async function gravarEIdentificar(
   const agora = deps.agora();
   const visita = await deps.gravarPacote(tenantId, pacote(jornada, surface, agora));
   if (!visita.visitaId) return;
-  await deps.identificar(tenantId, { visitante: jornada.g, visita: jornada.s, chaves, via, leadId: null, quando: agora });
+  const pessoaId = await deps.identificar(tenantId, { visitante: jornada.g, visita: jornada.s, chaves, via, leadId: null, quando: agora });
+  await deps.conversaoNaHora(tenantId, pessoaId);
 }
 
 export type ChatAberto = {

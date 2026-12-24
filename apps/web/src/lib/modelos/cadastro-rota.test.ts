@@ -71,6 +71,7 @@ function mundo(o: Opcoes = {}) {
       pacotes.push(corpo);
       return { visitaId: "v", visitanteId: "g", pessoaId: null };
     },
+    conversaoNaHora: async () => {},
     identificar: async (tenantId, i) => {
       identificados.push({ tenantId, ...i });
       return "pessoa";
