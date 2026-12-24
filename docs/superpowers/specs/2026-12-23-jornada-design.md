@@ -82,6 +82,7 @@ Bling sem nenhum rastro antes. **O elo que falta é visita → conversa → pedi
 | D18 | **O site inteiro pode morar no domínio principal da loja**, escolhido pelo lojista. O site atual da piloto fica no ar até a versão nova bater em tudo | Trocar o site no primeiro dia |
 | D19 | **Liberação por loja** (`journey_enabled`), ligada pelo admin; a piloto primeiro | Ligar para todos sem ninguém ter olhado |
 | D20 | **Prazo de guarda:** evento 90 dias, visita 400 dias, venda sempre. "Esquecer esta pessoa" apaga a ligação com ela | Guardar tudo para sempre |
+| D21 | **Link de dentro não muda a origem.** Botão da bio, link do chat ou menu do site com UTM própria continua a mesma visita; o crédito fica com quem trouxe a pessoa | Toda UTM abre visita nova: o link do chat tomaria o crédito do anúncio |
 
 ## O que cada número quer dizer
 
