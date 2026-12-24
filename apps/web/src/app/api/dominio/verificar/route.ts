@@ -29,16 +29,16 @@ export async function POST(req: Request) {
 
     const outcome = await verifyCustomDomain(domain.hostname, domain.verificationToken);
     let saved = await saveVerification(
-      ctx.tenantId,
+      domain,
       outcome.active ? { status: "active", lastError: null } : { status: "pending", lastError: outcome.problem },
     );
     // Outra conta já ativou este host (posse provada lá também): fica pendente.
     if (!saved.ok && saved.reason === "taken") {
-      saved = await saveVerification(ctx.tenantId, { status: "pending", lastError: "em-uso" });
+      saved = await saveVerification(domain, { status: "pending", lastError: "em-uso" });
     }
     if (!saved.ok) {
-      // `gone`: a linha sumiu ou já não está pendente (outra verificação ativou
-      // antes). Devolve o estado atual em vez de erro.
+      // `gone`: a linha verificada sumiu, foi trocada ou já não está pendente
+      // (outra verificação ativou antes). Devolve o estado atual em vez de erro.
       const atual = await getCustomDomain(ctx.tenantId);
       if (!atual) return Response.json({ error: NAO_ENCONTRADO }, { status: 404 });
       return Response.json({ dominio: toDominioView(atual), desafios: [] });
