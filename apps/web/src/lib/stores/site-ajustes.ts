@@ -29,11 +29,13 @@ export type MudancaDosAjustes = {
   marca?: Record<string, unknown>;
   menu?: unknown[];
   rastreio?: { pixel: string | null; ga4: string | null };
+  /** Trava de quem edita: o `atualizadoEm` lido, ou `null` se a loja não tinha linha. Sem a chave, grava por cima. */
+  seAtualizadoEm?: string | null;
 };
 
 export type ResultadoDosAjustes =
   | { ok: true }
-  | { ok: false; motivo: "sem_endereco" | "endereco_invalido" | "endereco_em_uso" };
+  | { ok: false; motivo: "sem_endereco" | "endereco_invalido" | "endereco_em_uso" | "mudou" };
 
 type Linha = {
   tenant_id: string;
@@ -80,20 +82,27 @@ export async function salvarAjustesDoSite(tenantId: string, m: MudancaDosAjustes
   if (m.menu !== undefined) campos.menu = m.menu;
   if (m.rastreio !== undefined) campos.tracking = m.rastreio;
 
+  const lida = m.seAtualizadoEm;
   // Duas voltas: se outra aba criar a linha entre o UPDATE e o INSERT, a segunda acha a linha.
   for (let volta = 0; volta < 2; volta++) {
-    const mudou = await getSupabaseAdmin().from(TABELA).update(campos).eq("tenant_id", tenantId).select("tenant_id");
-    if (mudou.error) {
-      if (mudou.error.message.includes("site_settings_slug_key")) return { ok: false, motivo: "endereco_em_uso" };
-      throw new Error(mudou.error.message);
+    if (lida !== null) {
+      let mudanca = getSupabaseAdmin().from(TABELA).update(campos).eq("tenant_id", tenantId);
+      if (lida !== undefined) mudanca = mudanca.eq("updated_at", lida);
+      const mudou = await mudanca.select("tenant_id");
+      if (mudou.error) {
+        if (mudou.error.message.includes("site_settings_slug_key")) return { ok: false, motivo: "endereco_em_uso" };
+        throw new Error(mudou.error.message);
+      }
+      if ((mudou.data ?? []).length > 0) return { ok: true };
+      if (lida !== undefined) return { ok: false, motivo: "mudou" };
     }
-    if ((mudou.data ?? []).length > 0) return { ok: true };
     if (m.endereco === undefined) return { ok: false, motivo: "sem_endereco" };
 
     const { error } = await getSupabaseAdmin().from(TABELA).insert({ tenant_id: tenantId, ...campos });
     if (!error) return { ok: true };
     if (error.message.includes("site_settings_slug_key")) return { ok: false, motivo: "endereco_em_uso" };
     if (!error.message.includes("site_settings_pkey")) throw new Error(error.message);
+    if (lida === null) return { ok: false, motivo: "mudou" };
   }
   throw new Error("site_settings: a linha da loja não apareceu depois de criada");
 }
