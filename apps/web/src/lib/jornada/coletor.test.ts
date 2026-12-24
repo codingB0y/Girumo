@@ -346,11 +346,15 @@ test("contato com telefone: visita, depois a origem, a linha e a pessoa, nesta o
 test("contato: junta com a linha do servidor da loja depois de gravar; um dos dois falhar não derruba o outro", async () => {
   const m = await contato();
   assert.deepEqual(m.achar("juntar").map((a) => a.slice(0, 3)), [["juntar", LOJA, "+5511900000000"]]);
-  const soMedir = async (r: typeof m) => (r.achar("juntar")[0][3] as () => Promise<boolean>)();
-  assert.equal(await soMedir(m), false);
-  assert.equal(await soMedir(await contato({ c: 2 })), true);
-  assert.equal(await soMedir(await contato({}, { respostaDoVisitante: async () => "so_medir" })), true);
+  const tirarCliques = async (r: typeof m) => (r.achar("juntar")[0][3] as () => Promise<boolean>)();
+  assert.equal(await tirarCliques(m), false);
+  assert.equal(await tirarCliques(await contato({ c: 2 })), true);
+  assert.equal(await tirarCliques(await contato({}, { respostaDoVisitante: async () => "so_medir" })), true);
   assert.ok(m.nomes().indexOf("juntar") > m.nomes().indexOf("gravarCadastro"));
+  // Com o aviso ligado, sem resposta é como na linha do formulário: nada que vá à Meta.
+  const comAviso = { lojaPelaChave: async () => ({ ...SITE, aviso: { ...SITE.aviso, modo: "aviso" as const } }) };
+  assert.equal(await tirarCliques(await contato({}, comAviso)), true);
+  assert.equal(await tirarCliques(await contato({ c: 1, cv: 1 }, comAviso)), false);
   const falhou = await contato({}, { juntarCadastroRepetido: async () => { throw new Error("site_captures: 57014"); } });
   assert.equal(falhou.achar("identificar").length, 1);
   assert.deepEqual((await contato({ t: undefined })).achar("juntar"), []);

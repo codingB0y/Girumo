@@ -8,12 +8,13 @@ import { hostnameFromHostHeader, isFirstPartyHost } from "@/lib/custom-domains/h
 import { hostServesTenant } from "@/lib/custom-domains/serves-tenant";
 import { sha256Hex } from "@/lib/meta/dados-do-cliente";
 import { chaveDoTelefone } from "@/lib/pages/phone";
-import { jornadaLigada, marcaDaLoja } from "@/lib/stores/jornada-sites";
+import { jornadaLigada, lerSite, marcaDaLoja } from "@/lib/stores/jornada-sites";
 import { gravarPacote, identificar, juntarCadastroRepetido, respostaDoVisitante, visitantePeloFbp, type CorpoDaIngestao, type VisitanteAchado } from "@/lib/stores/jornada-visitas";
 import { USE_SUPABASE } from "@/lib/stores/use-supabase";
 
 import { caminhoLimpo } from "./caminho";
 import { CHAVE_RE } from "./codigo";
+import { podeIrAoMeta } from "./ir-ao-meta";
 import type { ChaveDePessoa, Superficie, ViaDaLigacao } from "./tipos";
 
 /**
@@ -30,6 +31,7 @@ const DEPS = {
   gravarPacote,
   identificar,
   visitantePeloFbp,
+  lerSite,
   respostaDoVisitante,
   juntarCadastroRepetido,
   depois: (tarefa: () => Promise<unknown>): void => after(tarefa),
@@ -212,18 +214,18 @@ export function jornadaCadastroDoSite(
     if (chaves.length === 0) return;
     const agora = deps.agora();
     const peloFbp = !c.visita && c.fbp ? deps.visitantePeloFbp(c.tenantId, c.fbp, agora) : Promise.resolve(null);
-    const soMedir = async (): Promise<boolean> => {
-      if (c.visita?.c === 2) return true;
+    const tirarCliques = async (): Promise<boolean> => {
       try {
         const g = c.visita?.g ?? (await peloFbp)?.visitante;
-        return !!g && (await deps.respostaDoVisitante(c.tenantId, g)) === "so_medir";
+        const [{ aviso }, guardada] = await Promise.all([deps.lerSite(c.tenantId), g ? deps.respostaDoVisitante(c.tenantId, g) : "sem_resposta"]);
+        return !podeIrAoMeta(aviso.modo, { soMedir: c.visita?.c === 2 || guardada === "so_medir", pode: guardada === "pode" });
       } catch {
         // Sem saber, vale a recusa: nada do navegador vai à Meta.
         return true;
       }
     };
     // O formulário do site pode já ter gravado este telefone. Juntos: a falha de um não impede o outro.
-    await Promise.all([ligarCadastro(c, chaves, peloFbp, agora, deps), deps.juntarCadastroRepetido(c.tenantId, c.whatsapp, soMedir)]);
+    await Promise.all([ligarCadastro(c, chaves, peloFbp, agora, deps), deps.juntarCadastroRepetido(c.tenantId, c.whatsapp, tirarCliques)]);
   });
 }
 

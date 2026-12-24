@@ -401,10 +401,10 @@ function semFbclid(pagina: string | null): string | null {
  * (UTM, página e referrer) quando só ele tem campanha, ou quando ela não trouxe origem nenhuma; clique e cookie, nunca.
  *
  * As duas portas gravam primeiro e chamam isto depois. O normal é as duas chegarem juntas: quem termina por último já vê
- * as duas linhas, sem trava. Por isso `soMedir` é uma pergunta, feita só depois de ver a linha do formulário: a essa
- * altura a resposta do contato já está gravada. Com ela, a linha que fica perde o que iria à Meta.
+ * as duas linhas, sem trava. Por isso `tirarCliques` é uma pergunta, feita só depois de ver a linha do formulário: a essa
+ * altura a resposta do contato já está gravada. Com `true`, a linha que fica perde o que iria à Meta.
  */
-export async function juntarCadastroRepetido(tenantId: string, whatsapp: string, soMedir: () => Promise<boolean>): Promise<void> {
+export async function juntarCadastroRepetido(tenantId: string, whatsapp: string, tirarCliques: () => Promise<boolean>): Promise<void> {
   const chave = chaveDoTelefone(whatsapp);
   if (!chave) return;
   const db = getSupabaseAdmin();
@@ -432,7 +432,7 @@ export async function juntarCadastroRepetido(tenantId: string, whatsapp: string,
     const { utm_source, utm_medium, utm_campaign, utm_content, utm_term, referrer } = melhor;
     Object.assign(muda, { utm_source, utm_medium, utm_campaign, utm_content, utm_term, referrer, page_url: semFbclid(melhor.page_url) });
   }
-  if (await soMedir()) {
+  if (await tirarCliques()) {
     const pagina = melhor ? melhor.page_url : doSite.page_url;
     Object.assign(muda, { fbclid: null, fbc: null, fbp: null, page_url: pagina?.split(/[?#]/, 1)[0] ?? null });
   }

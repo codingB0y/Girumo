@@ -33,6 +33,7 @@ import { USE_SUPABASE } from "@/lib/stores/use-supabase";
 import { caminhoLimpo } from "./caminho";
 import { classificarEntrada } from "./entrada";
 import { funilDoCaminho } from "./funis";
+import { podeIrAoMeta } from "./ir-ao-meta";
 import { BYTES_MAX, lerContato, lerPacote, tempoDoEvento, type EntradaDaVisita, type Pacote, type PacoteDeContato } from "./pacote";
 import type { Aparelho, ChaveDePessoa, Consentimento, Superficie } from "./tipos";
 
@@ -293,15 +294,6 @@ function contatoValido(c: PacoteDeContato): { whatsapp: string | null; chaves: C
   return { whatsapp: numero?.ok && telefone ? numero.valor : null, chaves };
 }
 
-/**
- * O Purchase do Bling lê o clique e os cookies do cadastro mais novo e os manda ao Meta. Com o aviso ligado, só com o
- * "pode" (e a versão a que ele respondeu); sem aviso, sempre, menos para quem disse "só medir", agora ou antes.
- */
-function podeIrAoMeta(site: SiteDaJornada, c: PacoteDeContato, guardada: Consentimento): boolean {
-  if (c.c === 2 || guardada === "so_medir") return false;
-  return site.aviso.modo !== "aviso" || (c.c === 1 && c.cv !== undefined);
-}
-
 /** A UTM fica: é o que os relatórios da loja usam. */
 function semCliques(o: OrigemParaCadastro | null): OrigemParaCadastro | null {
   return o && { ...o, pagina: o.pagina?.split("?", 1)[0] ?? null, fbclid: null, fbc: null, fbp: null };
@@ -351,19 +343,23 @@ export async function receberContato(req: Request, deps: DepsDoColetor = DEPS): 
     // Visita que é de outro visitante: pedido forjado.
     if (!visita.visitaId) return;
 
-    let soMedir = contato.c === 2;
+    let vaiAoMeta = false;
     if (whatsapp) {
       const emailHash = chaves.find((c) => c.tipo === "email")?.valor;
       const [origem, guardada] = await Promise.all([
         deps.origemParaCadastro(tenantId, contato.g, { whatsapp, emailHash }),
         deps.respostaDoVisitante(tenantId, contato.g),
       ]);
-      soMedir ||= guardada === "so_medir";
+      vaiAoMeta = podeIrAoMeta(admitido.site.aviso.modo, {
+        soMedir: contato.c === 2 || guardada === "so_medir",
+        // Com a versão do aviso a que ela respondeu.
+        pode: contato.c === 1 && contato.cv !== undefined,
+      });
       await deps.gravarCadastroDoFormulario(tenantId, {
         eventId: contato.i,
         whatsapp,
         pagina: `https://${pagina.host}${pagina.caminho}`,
-        origem: podeIrAoMeta(admitido.site, contato, guardada) ? origem : semCliques(origem),
+        origem: vaiAoMeta ? origem : semCliques(origem),
       });
     }
     // Juntos: a falha de um não impede o outro.
@@ -376,7 +372,7 @@ export async function receberContato(req: Request, deps: DepsDoColetor = DEPS): 
         leadId: null,
         quando: agora,
       }),
-      whatsapp && deps.juntarCadastroRepetido(tenantId, whatsapp, async () => soMedir),
+      whatsapp && deps.juntarCadastroRepetido(tenantId, whatsapp, async () => !vaiAoMeta),
     ]);
   });
   return vazio();
