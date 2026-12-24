@@ -750,4 +750,6 @@ Leva até 10 minutos para valer nos sites.
 ## Páginas prontas: liberação por loja (Jornada, M1) — 24/12/2026
 
 - `POST /api/admin/tenants/[id]/site` `{ enabled }` → `200 { enabled }` (admin da Girumo; log `admin.site.liberacao`).
-  Grava `tenant_settings.site_enabled`, que nasce `false`. `400` corpo inválido, `401` sem admin, `404` loja que não existe.
+  Grava `tenant_settings.site_enabled`. `400` corpo inválido, `401` sem admin, `404` loja que não existe.
+- Desde 24/12/2026 está ligada em todas as lojas, e loja nova nasce com ela: as três portas que criam loja (cadastro por
+  senha, entrada com o Google e admin) chamam `liberarPaginasDaLojaNova`. A coluna continua nascendo `false` no banco.

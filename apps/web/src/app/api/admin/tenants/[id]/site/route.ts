@@ -11,7 +11,7 @@ type Params = { params: Promise<{ id: string }> };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// POST { enabled } — libera ou tira as páginas prontas (modelos) da loja. Nasce desligado.
+// POST { enabled } — libera ou tira as páginas prontas (modelos) da loja. Loja nova já nasce com elas.
 export async function POST(req: NextRequest, { params }: Params) {
   const admin = await getAdminContext();
   if (!admin) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

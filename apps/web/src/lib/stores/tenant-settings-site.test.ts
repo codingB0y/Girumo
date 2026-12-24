@@ -1,5 +1,6 @@
 // apps/web/src/lib/stores/tenant-settings-site.test.ts
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, test } from "node:test";
@@ -76,6 +77,28 @@ test("setSiteEnabled faz upsert por tenant_id (a linha pode não existir)", asyn
   const corpo = p.corpo as Record<string, unknown>;
   assert.deepEqual(Object.keys(corpo).sort(), ["site_enabled", "tenant_id", "updated_at"]);
   assert.equal(corpo.site_enabled, true);
+});
+
+test("loja nova nasce com as páginas ligadas, e o banco fora do ar não impede o cadastro", async (t) => {
+  status = 201;
+  await store.liberarPaginasDaLojaNova("loja-nova");
+  assert.equal((pedidos[0].corpo as Record<string, unknown>).site_enabled, true);
+  assert.equal((pedidos[0].corpo as Record<string, unknown>).tenant_id, "loja-nova");
+
+  const avisos = t.mock.method(console, "error", () => {});
+  status = 500;
+  await store.liberarPaginasDaLojaNova("loja-nova");
+  assert.equal(avisos.mock.callCount(), 1);
+});
+
+test("toda rota que cria loja liga as páginas prontas", () => {
+  const criam = readdirSync("src/app/api", { recursive: true, encoding: "utf8" })
+    // As sementes de teste escolhem o que ligar.
+    .filter((f) => /[\\/]route\.ts$/.test(f) && !/[\\/]seed[\\/]/.test(f))
+    .map((arquivo) => ({ arquivo, fonte: readFileSync(`src/app/api/${arquivo}`, "utf8") }))
+    .filter(({ fonte }) => /from\("organizations"\)\s*\.insert\(/.test(fonte));
+  assert.ok(criam.length >= 3, "o padrão deixou de achar as rotas que criam loja");
+  for (const { arquivo, fonte } of criam) assert.match(fonte, /^\s*await liberarPaginasDaLojaNova\(/m, arquivo);
 });
 
 test("erro do banco rejeita com a mensagem", async () => {

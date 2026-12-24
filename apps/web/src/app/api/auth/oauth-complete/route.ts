@@ -7,6 +7,7 @@ import { googleOwnershipProof } from "@/lib/auth/pending-invite";
 import { getAppUrl } from "@/lib/environment";
 import { getSupabaseAdmin, getSupabaseServerAnon } from "@/lib/supabase/server";
 import { provisionEntrySubscription } from "@/lib/billing/entry-subscription";
+import { liberarPaginasDaLojaNova } from "@/lib/stores/tenant-settings";
 import { FIRST_TOUCH_COOKIE, parseFirstTouch } from "@/lib/analytics/first-touch";
 import { trackFunnelEvent } from "@/lib/analytics/funnel-events";
 import { sendEmail } from "@/lib/email/send";
@@ -209,6 +210,7 @@ export async function POST(req: Request) {
   // despercebida quando o login social virou tambem um caminho de CRIACAO de
   // conta: a checagem de plano ficou aqui, copiada, e divergiu.
   await provisionEntrySubscription(supabase, tenantId, "google_oauth");
+  await liberarPaginasDaLojaNova(tenantId);
 
   await setSessionCookie(authUser.id);
 
