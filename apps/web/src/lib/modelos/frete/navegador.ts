@@ -58,11 +58,15 @@ export function calculoDeFrete(onde: HTMLElement, itens: () => ItemGuardado[], p
 
   const chave = (): string => `${cep}|${JSON.stringify(itens())}`;
 
+  /** A gaveta com contas soma a entrega escolhida: `null` quando o que estava escrito deixou de valer. */
+  const avisar = (opcoes: Opcao[] | null): void => void onde.dispatchEvent(new CustomEvent("girumo:opcoes", { detail: opcoes }));
+
   /** Apaga o que está escrito e joga fora o que está a caminho. */
   function limpar(): void {
     vez++;
     if (corte) corte.abort();
     de = resultado.textContent = "";
+    avisar(null);
   }
 
   function esquecer(): void {
@@ -71,6 +75,7 @@ export function calculoDeFrete(onde: HTMLElement, itens: () => ItemGuardado[], p
 
   function escrever(opcoes: Opcao[]): void {
     resultado.textContent = "";
+    avisar(opcoes);
     if (!opcoes.length) {
       resultado.textContent = NO_PAGAMENTO;
       return;
@@ -100,6 +105,7 @@ export function calculoDeFrete(onde: HTMLElement, itens: () => ItemGuardado[], p
     const prazo = setTimeout(() => meu.abort(), ESPERA_MS);
     const pedida = (de = chave());
     resultado.textContent = "Calculando o frete…";
+    avisar(null);
     fetch("/api/p/site/frete", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -157,6 +163,7 @@ export function calculoDeFrete(onde: HTMLElement, itens: () => ItemGuardado[], p
     desistir: () => {
       if (!cep || de) return;
       resultado.textContent = NO_PAGAMENTO;
+      avisar([]);
     },
     ver: (trocou) => {
       // O CEP enviado noutra peça aparece na que ninguém tocou, e na que passou a valer numa troca de variação.
