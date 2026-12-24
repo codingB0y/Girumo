@@ -88,6 +88,10 @@ export default defineConfig({
       dependencies: ["setup-admin"],
       testMatch: /admin-rotas\.spec\.ts/,
     },
+    // Safari: só a etiqueta da Jornada, que roda no site do cliente e depende de como cada navegador trata cookie,
+    // clique e saída da página. Não usa sessão nem banco. O resto da suíte segue só em Chromium.
+    // `launchOptions` vazio: opção de linha de comando do Chromium não serve para o WebKit.
+    { name: "webkit-etiqueta", use: { ...devices["Desktop Safari"], launchOptions: {} }, testMatch: /jornada-etiqueta\.spec\.ts/ },
   ],
   webServer: usaServidorExterno
     ? undefined
