@@ -27,7 +27,7 @@ export function Alternar<T extends string>({
           aria-pressed={atual === valor}
           onClick={() => aoEscolher(valor)}
           className={cn(
-            "min-h-9 rounded-md px-3 text-13 font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-cobalt-500",
+            "min-h-11 rounded-md px-3 text-13 font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-cobalt-500 sm:min-h-9",
             atual === valor ? "bg-paper-0 text-volt-950 shadow-card" : "text-slate-600 hover:text-volt-950",
           )}
         >

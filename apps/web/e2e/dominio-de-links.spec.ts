@@ -53,8 +53,9 @@ const PELO_CAMINHO = new Set(["date", "connection", "keep-alive", "transfer-enco
 
 function gravavel(r: Resposta) {
   const tipo = r.headers.find(([n]) => n === "content-type")?.[1] ?? "";
-  // Arquivo e página do Next levam o nome dos pedaços do build: deles, o texto não se compara.
-  const doBuild = r.corpo.includes("/_next/") || /javascript|image|manifest/.test(tipo);
+  // Arquivo e página do Next levam o nome dos pedaços do build, e o HTML de um modelo (`data-parte`) muda quando o modelo
+  // melhora: deles, o texto não se compara.
+  const doBuild = r.corpo.includes("/_next/") || r.corpo.includes('data-parte="') || /javascript|image|manifest/.test(tipo);
   return {
     status: r.status,
     headers: r.headers.filter(([n]) => !PELO_CAMINHO.has(n)).map(([n, v]) => `${n}: ${n === "link" ? "(do build)" : estavel(v)}`).sort(),

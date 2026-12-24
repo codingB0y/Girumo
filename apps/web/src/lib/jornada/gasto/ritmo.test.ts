@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { diasEntre, somarDias } from "@/lib/resultados/periodo-anuncios";
 
-import { fatias, lerEstado, type EstadoDoGasto, girar } from "./ritmo";
+import { diasDeCliques, fatias, lerEstado, type EstadoDoGasto, girar } from "./ritmo";
 
 const CONTA = "1000000001";
 const HOJE = "2026-12-24";
@@ -129,4 +129,66 @@ test("com a agenda de 6 em 6 h, toda loja passa pela frente, também com 2, 3, 4
     assert.equal(naFrente.size, n);
   }
   assert.deepEqual(girar([], 0), []);
+});
+
+/** Roda os dias até `limite`, como a tarefa, e devolve o que ficou guardado. */
+function cliques(guardado: unknown, hoje: string, limite = Infinity) {
+  const feitos = diasDeCliques(guardado, hoje).slice(0, limite);
+  return { dias: feitos.map((d) => d.dia), estado: feitos.length ? JSON.parse(JSON.stringify(feitos.at(-1)!.depois)) : guardado };
+}
+const faixa = (de: string, ate: string) => Array.from({ length: diasEntre(de, ate) + 1 }, (_, i) => somarDias(de, i));
+const ONTEM = "2026-12-23";
+const MAIS_VELHO = "2026-09-26";
+
+test("cliques, primeira vez: ontem, hoje e o histórico para trás até 89 dias", () => {
+  const r = cliques(undefined, HOJE);
+  assert.deepEqual(r.dias.slice(0, 4), [ONTEM, HOJE, "2026-12-22", "2026-12-21"]);
+  assert.equal(r.dias.at(-1), MAIS_VELHO);
+  assert.deepEqual([...r.dias].sort(), faixa(MAIS_VELHO, HOJE));
+  assert.deepEqual(r.estado, { de: MAIS_VELHO, ate: ONTEM });
+  assert.deepEqual(cliques({ de: "ontem", ate: 3 }, HOJE).dias, r.dias);
+});
+
+test("cliques: os dias para a frente vêm antes e não são histórico; os de trás são", () => {
+  const dias = diasDeCliques({ de: "2026-12-01", ate: "2026-12-18" }, HOJE);
+  assert.deepEqual(dias.map((d) => d.historico), dias.map((d) => d.dia < "2026-12-01"));
+  assert.ok(dias.findIndex((d) => d.historico) === 6);
+});
+
+test("cliques, rodada comum: só ontem e hoje; hoje não conta como lido por inteiro", () => {
+  const r = cliques({ de: MAIS_VELHO, ate: ONTEM }, HOJE);
+  assert.deepEqual(r.dias, [ONTEM, HOJE]);
+  assert.deepEqual(r.estado, { de: MAIS_VELHO, ate: ONTEM });
+});
+
+test("cliques, parada de dias: lê do primeiro que falta, sem pular", () => {
+  const r = cliques({ de: "2026-11-01", ate: "2026-12-18" }, HOJE);
+  assert.deepEqual(r.dias.slice(0, 6), faixa("2026-12-19", HOJE));
+  assert.deepEqual(r.dias.slice(6), faixa(MAIS_VELHO, "2026-10-31").reverse());
+  assert.deepEqual(r.estado, { de: MAIS_VELHO, ate: ONTEM });
+});
+
+test("cliques, falha no meio: a rodada seguinte recomeça no mesmo dia, e nenhum dia fica sem ler", () => {
+  for (const inicial of [undefined, { de: "2026-11-01", ate: "2026-12-18" }]) {
+    let estado: unknown = inicial;
+    const lidos = new Set<string>(inicial ? faixa(inicial.de, inicial.ate) : []);
+    let rodadas = 0;
+    while ((estado as { de?: string } | undefined)?.de !== MAIS_VELHO) {
+      const todos = diasDeCliques(estado, HOJE);
+      const r = cliques(estado, HOJE, 4);
+      r.dias.forEach((d) => lidos.add(d));
+      estado = r.estado;
+      // O primeiro que não leu volta na próxima.
+      if (todos[4]) assert.ok(cliques(estado, HOJE).dias.includes(todos[4].dia), `sumiu ${todos[4].dia}`);
+      assert.ok(++rodadas < 60);
+    }
+    assert.deepEqual([...lidos].sort(), faixa(MAIS_VELHO, HOJE));
+  }
+});
+
+test("cliques, parada maior que 90 dias: começa no dia mais velho que o Google aceita e não finge que leu o resto", () => {
+  const r = cliques({ de: "2026-01-01", ate: "2026-05-01" }, HOJE, 1);
+  assert.deepEqual(r.dias, [MAIS_VELHO]);
+  assert.deepEqual(r.estado, { de: MAIS_VELHO, ate: MAIS_VELHO });
+  assert.deepEqual(cliques({ de: "2026-01-01", ate: "2026-05-01" }, HOJE).dias, faixa(MAIS_VELHO, HOJE));
 });
