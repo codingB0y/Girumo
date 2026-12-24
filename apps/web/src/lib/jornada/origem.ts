@@ -168,7 +168,8 @@ export async function declararOrigem(
   return "marcada";
 }
 
-function daVisita(v: VisitaDoVisitante): VisitaDoCodigo {
+/** A visita como a tela de quem vende a vê: texto de fora limpo, ações conhecidas. */
+export function daVisita(v: VisitaDoVisitante): VisitaDoCodigo {
   return {
     quando: v.started_at,
     pagina: semContato(v.landing_host === null ? null : v.landing_host + (v.landing_path ?? "/")),
