@@ -647,6 +647,7 @@ Também abre direto. Só nos hosts do Girumo, e só no `www` (`app.` e o apex re
 Arquivos do widget, estáticos em `public/chat/`, gerados por `npm run chat:build` e commitados: `/chat/w.js`
 (carregador, 10 min de cache) e `/chat/c.js` com `/chat/c.css` (conversa, um ano de cache, sempre pedidos com
 `?v=<VERSAO_DO_WIDGET>`). As mensagens entre os dois estão em `lib/chat/widget/mensagens.ts`.
+O `w.js` leva dentro a etiqueta da Jornada (`system/jornada/J4.md`).
 
 ## Chat do site — publicar e conversa de teste (PR 8) — 07/12/2026
 

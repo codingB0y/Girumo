@@ -706,6 +706,8 @@ apps/web/supabase/migrations/20261224200000_jornada_vendas.sql
 
 # Jornada, daqui para baixo: cada PR escreve a linha dele logo abaixo da própria marca. Assim dois abertos juntos não conflitam.
 # [T1]
+# 24/12: Jornada T1: o relatório (seis funções de leitura, as journey_rel_* e journey_campaign_key, só service_role) e um índice em ad_spend (muda a baseline; ACL e números: infra/tests/jornada-relatorio-check.sql).
+apps/web/supabase/migrations/20261224230000_jornada_relatorio.sql
 
 # [M14a]
 

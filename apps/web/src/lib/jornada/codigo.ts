@@ -5,7 +5,8 @@
 
 /** Base32 de Crockford: sem i, l, o, u, que se confundem na leitura. */
 const ALFABETO = "0123456789abcdefghjkmnpqrstvwxyz";
-const CHAVE_RE = /^[0-9a-hjkmnp-tv-z]{26}$/;
+/** A chave do visitante e a da visita. */
+export const CHAVE_RE = /^[0-9a-hjkmnp-tv-z]{26}$/;
 const CODIGO_RE = /^[0-9A-HJKMNP-TV-Z]{5}$/;
 const BYTES = 16;
 /** Uma em cada seis chaves é sorteada de novo; duzentas seguidas só com o sorteio quebrado. */
@@ -99,11 +100,12 @@ function etiquetaCom(etiqueta: string, codigo: string): string | null {
  * Separa a mensagem no corpo, que pode encolher, e no fim com o código, que não pode. Só o fim é lido: é onde o código é
  * sempre escrito, e "(38X40)" no meio da frase é medida, não código.
  */
+// Nas duas regex, `·` e `ó` vão escapados: a etiqueta é só ASCII, para rodar em site com qualquer codificação.
 function partes(texto: string, codigo: string): { corpo: string; fim: string } {
   if (texto.endsWith(")")) {
     const abre = texto.lastIndexOf("(");
     const dentro = texto.slice(abre + 1, -1).trim();
-    const etiqueta = abre >= 0 && /^[^\s()]+(?:\s*·\s*[^\s()]+)?$/.test(dentro) ? etiquetaCom(dentro, codigo) : null;
+    const etiqueta = abre >= 0 && /^[^\s()\u00b7]+(?:\s*\u00b7\s*[^\s()]+)?$/.test(dentro) ? etiquetaCom(dentro, codigo) : null;
     if (etiqueta) {
       const antes = texto.slice(0, abre);
       const corpo = antes.trimEnd();
@@ -112,7 +114,7 @@ function partes(texto: string, codigo: string): { corpo: string; fim: string } {
   }
   const quebra = texto.lastIndexOf("\n");
   const ultima = texto.slice(quebra + 1).trim();
-  const etiqueta = /^Código \S/.test(ultima) ? etiquetaCom(ultima.slice(7).trim(), codigo) : null;
+  const etiqueta = /^C\u00f3digo \S/.test(ultima) ? etiquetaCom(ultima.slice(7).trim(), codigo) : null;
   if (etiqueta) {
     return { corpo: texto.slice(0, Math.max(quebra, 0)), fim: `${quebra >= 0 ? "\n" : ""}Código ${etiqueta}` };
   }

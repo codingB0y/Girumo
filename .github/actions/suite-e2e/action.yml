@@ -3,7 +3,7 @@ description: >-
   Integracao das stores + build + Playwright + relatorio redigido. Uma lista de passos so, para
   o e2e do PR (Supabase local) e o diario (Supabase de dev) nunca rodarem suites diferentes.
   Quem chama entrega por `env` (ou GITHUB_ENV): SUPABASE_*, NEXT_PUBLIC_SUPABASE_URL,
-  AUTH_SECRET, E2E_*. Precisa de `npm ci` e do Chromium do Playwright ja instalados.
+  AUTH_SECRET, E2E_*. Precisa de `npm ci` e do Chromium e do WebKit do Playwright ja instalados.
 
 inputs:
   integracao-minutos:
