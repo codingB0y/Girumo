@@ -26,6 +26,8 @@ export function servirAdmin(tabelas: Record<string, Linha[]>) {
     conta: "admin" as Conta,
     /** O que `logs` aceitou, na ordem. */
     logs: [] as Linha[],
+    /** O que mandaram gravar em `subscriptions`, na ordem: insert, upsert e update. */
+    assinaturas: [] as Linha[],
     comoAdmin: null as unknown as <T>(fn: () => Promise<T>) => Promise<T>,
   };
 
@@ -40,8 +42,9 @@ export function servirAdmin(tabelas: Record<string, Linha[]>) {
     };
     const tabela = url.pathname.replace("/rest/v1/", "");
     if (!(tabela in banco)) return { status: 500, corpo: { message: `inesperado: ${chave}` } };
-    if (metodo !== "POST") return { status: 200, corpo: filtrar(banco[tabela], url) };
     const novas = [corpo].flat() as Linha[];
+    if (tabela === "subscriptions" && corpo) mundo.assinaturas.push(...novas);
+    if (metodo !== "POST") return { status: 200, corpo: filtrar(banco[tabela], url) };
     if (tabela === "logs") {
       if (mundo.conta === "apagada" && novas.some((l) => l.actor_user_id === ADMIN.id)) {
         return { status: 409, corpo: { code: "23503", message: "logs_actor_user_id_fkey" } };
@@ -88,6 +91,7 @@ export function servirAdmin(tabelas: Record<string, Linha[]>) {
   beforeEach(() => {
     mundo.conta = "admin";
     mundo.logs.length = 0;
+    mundo.assinaturas.length = 0;
   });
   return mundo;
 }
