@@ -7,10 +7,12 @@ import { brl } from "@/components/painel/home/format";
 import { BuscaDoCliente, ClienteDaVenda, type ClienteBuscado } from "@/components/painel/vendas/busca-do-cliente";
 import { FormularioDeItens, LISTA_DE_PRODUTOS } from "@/components/painel/vendas/itens-da-venda";
 import { MinhasVendas, useMinhasVendas } from "@/components/painel/vendas/minhas-vendas";
-import { VendaRegistrada } from "@/components/painel/vendas/venda-registrada";
+import { BuscaPeloCodigo, CampoDoCodigo } from "@/components/painel/vendas/previa-do-codigo";
+import { TEXTO_DA_LIGACAO, VendaRegistrada } from "@/components/painel/vendas/venda-registrada";
+import { lerCodigoDigitado } from "@/lib/jornada/codigo-digitado";
 import { LINHA_VAZIA, mensagemDeErro, nomeDoCliente, nomesDeProdutos, totalDosItens, vendaDaResposta } from "@/lib/painel/vendas";
 import { telefoneCanonico } from "@/lib/vendas/telefone";
-import type { ItemDeVenda, VendaDoMes } from "@/lib/vendas/tipos";
+import type { ItemDeVenda, VendaRegistrada as RespostaDoRegistro } from "@/lib/vendas/tipos";
 
 const ERRO_AO_REGISTRAR = "Não deu pra registrar a venda. Tente de novo.";
 // Sem idempotência no POST: depois de rede caída ou 5xx a venda pode ter sido gravada, e "tente de novo" a duplicaria.
@@ -31,10 +33,14 @@ export default function PainelVendas() {
   const rastreioLiberado = useRastreioLiberado();
   const [cliente, setCliente] = useState<ClienteBuscado | null>(null);
   const [nome, setNome] = useState("");
-  const [venda, setVenda] = useState<VendaDoMes | null>(null);
+  const [venda, setVenda] = useState<RespostaDoRegistro | null>(null);
+  const [codigo, setCodigo] = useState("");
   const [focarBusca, setFocarBusca] = useState(false);
   const [anuncio, setAnuncio] = useState("");
   const produtos = nomesDeProdutos(minhas.dados?.vendas ?? []);
+  const jornada = minhas.dados?.jornada === true;
+  // Venda no Bling leva o código na observação do pedido, não aqui.
+  const pedeCodigo = jornada && !minhas.dados?.blingAtivo;
   // O formulário de produtos já está montado (escondido): `autoFocus` não serve, o foco vai depois do commit.
   const produtosRef = useRef<HTMLDivElement>(null);
   const focarProdutos = useRef(false);
@@ -49,12 +55,14 @@ export default function PainelVendas() {
     if (!cliente) return "Busque o cliente pelo número primeiro.";
     const clienteNovo = !cliente.contato && !cliente.optout;
     const nomeNovo = clienteNovo ? nome.trim() || undefined : undefined;
+    // Código torto não segura a venda: só não vai.
+    const codigoLido = pedeCodigo ? (lerCodigoDigitado(codigo) ?? undefined) : undefined;
     let res: Response;
     try {
       res = await fetch("/api/vendas", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ leadId: cliente.contato?.id, telefone: cliente.telefone, nome: nomeNovo, itens }),
+        body: JSON.stringify({ leadId: cliente.contato?.id, telefone: cliente.telefone, nome: nomeNovo, itens, codigo: codigoLido }),
       });
     } catch {
       // Rede caída ou tempo esgotado: o pedido pode ter chegado. A lista recarregada mostra se entrou.
@@ -68,7 +76,7 @@ export default function PainelVendas() {
     // 403 do guard é texto puro: o parse falha e cai no erro padrão.
     const corpo: unknown = await res.json().catch(() => null);
     if (!res.ok) return mensagemDeErro(corpo, ERRO_AO_REGISTRAR);
-    const salva = vendaDaResposta(corpo, {
+    const salva: RespostaDoRegistro = vendaDaResposta(corpo, {
       id: "",
       cliente: cliente.contato?.nome ?? nomeNovo ?? null,
       telefone: cliente.contato?.telefone ?? telefoneCanonico(cliente.telefone) ?? cliente.telefone,
@@ -79,7 +87,8 @@ export default function PainelVendas() {
       origem: "manual",
     });
     setVenda(salva);
-    setAnuncio(`Venda registrada: ${nomeDoCliente(salva)}, ${brl.format(salva.total)}.`);
+    const ligacao = salva.codigo ? ` ${TEXTO_DA_LIGACAO[salva.codigo]}` : "";
+    setAnuncio(`Venda registrada: ${nomeDoCliente(salva)}, ${brl.format(salva.total)}.${ligacao}`);
     void minhas.recarregar();
     return null;
   }
@@ -110,6 +119,7 @@ export default function PainelVendas() {
     setVenda(null);
     setCliente(null);
     setNome("");
+    setCodigo("");
     setAnuncio("");
     setFocarBusca(true);
   }
@@ -128,6 +138,11 @@ export default function PainelVendas() {
           Esta loja recebe as vendas do Bling: registre aqui só o que não passa pelo Bling.
         </p>
       )}
+      {jornada && minhas.dados?.blingAtivo && (
+        <p role="note" className="rounded-xl border border-line-200 bg-paper-0 px-4 py-3 text-13 text-volt-950">
+          Venda no Bling: escreva o código na observação do pedido, entre parênteses. Exemplo: (7K3F2)
+        </p>
+      )}
 
       {/* Sempre montado: região viva inserida já com texto não é anunciada (trial-banner.tsx:14-15). */}
       <p role="status" className="sr-only">
@@ -135,13 +150,24 @@ export default function PainelVendas() {
       </p>
 
       {venda ? (
-        <VendaRegistrada venda={venda} aoNovaVenda={novaVenda} />
+        <VendaRegistrada venda={venda} ligacao={venda.codigo} aoNovaVenda={novaVenda} />
       ) : (
         <>
           {cliente ? (
             <ClienteDaVenda cliente={cliente} nome={nome} aoMudarNome={setNome} aoTrocar={trocarCliente} />
           ) : (
             <BuscaDoCliente aoEncontrar={escolher} focar={focarBusca} />
+          )}
+
+          {cliente && pedeCodigo && (
+            <CampoDoCodigo
+              id="venda-codigo"
+              rotulo="Código da conversa"
+              complemento="(opcional)"
+              valor={codigo}
+              aoMudar={setCodigo}
+              ajuda="Sem um código completo, a venda é registrada sem ligar à conversa."
+            />
           )}
 
           <div ref={produtosRef} hidden={!cliente}>
@@ -161,6 +187,8 @@ export default function PainelVendas() {
           <option key={produto} value={produto} />
         ))}
       </datalist>
+
+      {jornada && <BuscaPeloCodigo />}
 
       <MinhasVendas estado={minhas} />
     </div>
