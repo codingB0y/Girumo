@@ -5,9 +5,12 @@ import { podeEnviar } from "@/lib/email/cron-recipients";
 import { campanhasParadas, gruposSemConvite } from "@/lib/notifications/alertas";
 import { avisarFontesParadas } from "@/lib/stores/jornada-alertas";
 import { lojasComJornada } from "@/lib/stores/jornada-fontes";
+import { avisarPrejuizos } from "@/lib/stores/jornada-prejuizo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+/** As lojas vão uma a uma, e os avisos de prejuízo leem 33 dias de visitas. */
+export const maxDuration = 300;
 
 /**
  * GET /api/notifications/alerts
@@ -20,6 +23,7 @@ export const dynamic = "force-dynamic";
  * 2. Campanha sem cliques em 3 dias → "Campanha parada"
  * 3. Campanha sem link de convite em grupos → "Configure convites"
  * 4. Só com a Jornada ligada: etiqueta, Bling ou Yampi sem sinal há 24 h (`lib/jornada/fonte-parada.ts`)
+ * 5. Só com a Jornada ligada: os avisos que evitam prejuízo (`lib/jornada/avisos-prejuizo.ts`), depois do 4, que eles leem
  *
  * Leitura com erro pula o aviso: não dá para afirmar "parada" ou "sem convite"
  * sem ter lido, e aviso falso ensina o lojista a ignorar o sino.
@@ -50,7 +54,10 @@ export async function GET(req: Request) {
 
   for (const tenantId of tenantIds) {
     totalAlerts += await checkTenantAlerts(supabase, tenantId);
-    if (comJornada.has(tenantId)) totalAlerts += await avisarFontesParadas(tenantId);
+    if (comJornada.has(tenantId)) {
+      totalAlerts += await avisarFontesParadas(tenantId);
+      totalAlerts += await avisarPrejuizos(tenantId);
+    }
   }
 
   return NextResponse.json({ ok: true, alerts: totalAlerts, tenants: tenantIds.length });

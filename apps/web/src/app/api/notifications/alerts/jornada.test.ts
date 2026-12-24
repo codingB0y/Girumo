@@ -3,6 +3,8 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, test } from "node:test";
 
+import { apagarAvisosDeFonte } from "@/lib/stores/jornada-alertas";
+
 import { GET } from "./route";
 
 /**
@@ -177,4 +179,25 @@ test("loja de poucas visitas não recebe aviso", async () => {
     return { tenant_id: "loja-a", surface: "site", origin: "etiqueta", started_at: em, last_at: em };
   });
   assert.deepEqual((await rodar()).avisos, []);
+});
+
+test("os avisos de prejuízo só rodam na loja com a Jornada ligada", async () => {
+  banco = { ...lojas(["loja-a", "loja-b"], ["loja-a"]), notifications: [], journey_visits: [] };
+  await rodar();
+  const deQuem = chamadas.filter((c) => c.tabela === "journey_sites").map((c) => c.url.searchParams.get("tenant_id"));
+  assert.deepEqual(deQuem, ["eq.loja-a"]);
+});
+
+test("desligar a Jornada apaga também os avisos de prejuízo, só da loja", async () => {
+  const aviso = (tenant_id: string, href: string) => ({ tenant_id, type: "warning", href });
+  banco.notifications = [
+    aviso("loja-a", "/painel/resultados?periodo=7d&aviso=frete&obj=loja"),
+    aviso("loja-a", "/painel/resultados/rastreamento#fonte-site"),
+    aviso("loja-a", "/painel/grupos"),
+    aviso("loja-b", "/painel/resultados?periodo=7d&aviso=frete&obj=loja"),
+  ];
+  await apagarAvisosDeFonte("loja-a");
+  assert.deepEqual(resumo(banco.notifications), [
+    "loja-a /painel/grupos", "loja-b /painel/resultados?periodo=7d&aviso=frete&obj=loja",
+  ]);
 });

@@ -154,13 +154,15 @@ export async function avisarFontesParadas(tenantId: string, agora: Date = new Da
   return criados.reduce<number>((s, n) => s + n, 0);
 }
 
-/** Loja com a Jornada desligada não é mais avaliada: o aviso aberto sairia só à mão. */
+/** Loja com a Jornada desligada não é mais avaliada: o aviso aberto (fonte parada ou prejuízo) sairia só à mão. */
 export async function apagarAvisosDeFonte(tenantId: string): Promise<void> {
-  const { error } = await getSupabaseAdmin()
-    .from("notifications")
-    .delete()
-    .eq("tenant_id", tenantId)
-    .eq("type", TIPO)
-    .in("href", Object.values(HREF_DA_FONTE));
-  if (error) console.error(`[jornada/alertas] limpar loja ${tenantId}: ${error.code || "sem código"}`);
+  const avisos = () => getSupabaseAdmin().from("notifications").delete().eq("tenant_id", tenantId).eq("type", TIPO);
+  const feitos = await Promise.all([
+    avisos().in("href", Object.values(HREF_DA_FONTE)),
+    // Só os avisos de prejuízo (`jornada-prejuizo.ts`) levam `aviso=` no endereço.
+    avisos().like("href", "%aviso=%"),
+  ]);
+  for (const { error } of feitos) {
+    if (error) console.error(`[jornada/alertas] limpar loja ${tenantId}: ${error.code || "sem código"}`);
+  }
 }
