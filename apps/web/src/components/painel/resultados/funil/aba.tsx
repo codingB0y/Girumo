@@ -18,6 +18,7 @@ import { Cone, EscolhaDoFunil } from "./cone";
 import { Cortes } from "./cortes";
 import { Numeros } from "./numeros";
 import { Origens } from "./origens";
+import { ResumoDaSemanaNoFunil } from "./resumo-da-semana";
 import { VendasPorDia } from "./vendas-por-dia";
 
 /** O relatório na tela e o funil a que ele pertence, que pode ainda não ser o marcado. */
@@ -103,6 +104,7 @@ function Relatorio(p: PropsDaAbaFunil) {
           <Origens relatorio={relatorio} credito={p.filtros.credito} aoEscolherCredito={(credito) => p.aoMudar({ credito })} />
         </Cone>
       </div>
+      <ResumoDaSemanaNoFunil />
       <VendasPorDia key={`${periodo.de}-${periodo.ate}`} dias={diasDoPeriodo(periodo, relatorio.dias)} />
       <Cortes
         por={p.filtros.por}

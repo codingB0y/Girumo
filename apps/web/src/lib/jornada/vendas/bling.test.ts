@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { ContatoGuardado } from "@/lib/stores/bling-contatos";
+import type { ViaDaLigacao } from "@/lib/jornada/tipos";
 import type { Esquecimentos, PedidoDoBling, VendaEmOrders } from "@/lib/stores/jornada-pedidos";
 import type { Identificacao } from "@/lib/stores/jornada-visitas";
 import type { VendaParaGravar } from "@/lib/stores/jornada-vendas";
@@ -25,7 +26,7 @@ const contato = (id: number, muda: Partial<ContatoGuardado> = {}): ContatoGuarda
 
 function mundo(o: {
   pedidos?: PedidoDoBling[]; contatos?: ContatoGuardado[]; orders?: Record<string, VendaEmOrders>; esquecidas?: Partial<Esquecimentos>;
-  telefonesDaLoja?: string[]; status?: "ativa" | "reconectar" | null; falhaNo?: Record<number, Error>; prazo?: number;
+  conhecidas?: [number, ViaDaLigacao | null][]; telefonesDaLoja?: string[]; status?: "ativa" | "reconectar" | null; falhaNo?: Record<number, Error>; prazo?: number;
 } = {}) {
   const pedidos = o.pedidos ?? [pedido(1)];
   const vendas: VendaParaGravar[] = [];
@@ -44,6 +45,8 @@ function mundo(o: {
       const v = o.orders ? o.orders[id] : { valor: 120.5, em: new Date("2026-12-20T15:00:00Z"), leadId: "l1", telefone: TELEFONE };
       return v ? [[id, v] as const] : [];
     })),
+    // Sem dizer, a Jornada já tem todas e nenhuma precisa de releitura.
+    conhecidas: async (_t, ids) => new Map((o.conhecidas ?? ids.map((id) => [id, "codigo"] as const)).map(([id, viaDoVisitante]) => [id, { viaDoVisitante }])),
     esquecimentos: async () => ({ pedidos: new Set(), orders: new Set(), contatos: new Map(), ...o.esquecidas }),
     identificar: async (_t, i) => { pessoas.push(i); return "p1"; },
     gravarVenda: async (_t, v) => {
@@ -219,4 +222,20 @@ test("cursor torto recomeça do início, em vez de travar", async () => {
   const m = mundo();
   await m.rodar("lixo");
   assert.equal(m.buscas[0].depois, null);
+});
+
+test("detalhe do pedido: pede ao nascer e na mudança da primeira semana sem código; esquecida e pedido apagado, não", async () => {
+  const pede = async (o: Parameters<typeof mundo>[0]) => {
+    const m = mundo(o);
+    await m.rodar();
+    return m.vendas.map((v) => v.detalhePendente);
+  };
+  assert.deepEqual(await pede({ conhecidas: [] }), [true]);
+  assert.deepEqual(await pede({ conhecidas: [[1, null]] }), [true]);
+  assert.deepEqual(await pede({ conhecidas: [[1, "codigo"]] }), [undefined], "ausente não mexe no que já esperava");
+  const antiga = { o1: { valor: 10, em: new Date("2026-12-10T15:00:00Z"), leadId: null, telefone: TELEFONE } };
+  assert.deepEqual(await pede({ conhecidas: [[1, null]], orders: antiga }), [undefined]);
+  assert.deepEqual(await pede({ conhecidas: [], orders: antiga }), [true]);
+  assert.deepEqual(await pede({ conhecidas: [], esquecidas: { pedidos: new Set([1]) } }), [undefined]);
+  assert.deepEqual(await pede({ conhecidas: [], pedidos: [pedido(1, { tipo: "excluido", orderId: null })] }), [undefined]);
 });
