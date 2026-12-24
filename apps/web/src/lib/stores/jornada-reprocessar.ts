@@ -216,6 +216,23 @@ export async function telefonesEsquecidos(tenantId: string): Promise<Map<string,
   return telefones;
 }
 
+/**
+ * Das lojas, as que o cron ainda tem de reprocessar: fora as com a volta terminada ou parada em `journey_sources`
+ * (fonte `reprocessar`). Sem linha = por fazer. Uma leitura por lote de 100, e nenhuma escrita.
+ */
+export async function lojasComReprocessoPendente(lojas: string[]): Promise<string[]> {
+  const encerradas = new Set<string>();
+  for (let i = 0; i < lojas.length; i += LOTE) {
+    const { data, error } = await getSupabaseAdmin()
+      .from("journey_sources").select("tenant_id, state").eq("source", "reprocessar").in("tenant_id", lojas.slice(i, i + LOTE));
+    if (error) throw falha("journey_sources", error);
+    for (const l of (data ?? []) as { tenant_id: string; state: { etapa?: unknown; parou?: unknown } | null }[]) {
+      if (l.state?.etapa === "fim" || l.state?.parou === true) encerradas.add(l.tenant_id);
+    }
+  }
+  return lojas.filter((l) => !encerradas.has(l));
+}
+
 /** Dos navegadores com estas chaves, a pessoa de cada um. Para a varredura de quem foi esquecida no meio de um lote. */
 export async function visitantesDasChaves(tenantId: string, chaves: string[]): Promise<{ chave: string; pessoaId: string | null }[]> {
   const achados: { chave: string; pessoaId: string | null }[] = [];

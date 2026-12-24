@@ -5,7 +5,7 @@ import { after, before, beforeEach, test } from "node:test";
 
 import { sha256Hex } from "@/lib/meta/dados-do-cliente";
 
-import { cadastrosDaPagina, cadastrosDoSite, apagarVisitantesSemPessoa, comVisitaMedida, conversas, telefonesEsquecidos, visitantesDasChaves, type CadastroAntigo } from "./jornada-reprocessar";
+import { cadastrosDaPagina, cadastrosDoSite, apagarVisitantesSemPessoa, comVisitaMedida, conversas, lojasComReprocessoPendente, telefonesEsquecidos, visitantesDasChaves, type CadastroAntigo } from "./jornada-reprocessar";
 
 const LOJA = "aaaaaaaa-0000-4000-8000-000000000001";
 const EM = "2026-12-24T10:00:00.123456+00:00";
@@ -139,4 +139,15 @@ test("os navegadores das chaves do reprocessamento, e apagar os sem pessoa: tudo
   erro = "journey_visitors";
   await assert.rejects(visitantesDasChaves(LOJA, ["a"]), { message: "journey_visitors: 57014" });
   await assert.rejects(apagarVisitantesSemPessoa(LOJA, ["a"]), { message: "journey_visitors: 57014" });
+});
+
+test("lojas com a volta por fazer: uma leitura por lote de 100, sem as terminadas e as paradas, na mesma ordem", async () => {
+  const lojas = Array.from({ length: 101 }, (_, i) => `l${i}`);
+  tabelas.journey_sources = [{ tenant_id: "l1", state: { etapa: "fim" } }, { tenant_id: "l2", state: { etapa: "site", parou: true } }, { tenant_id: "l3", state: { etapa: "site" } }];
+  const pendentes = await lojasComReprocessoPendente(lojas);
+  assert.deepEqual([pendentes.length, pendentes.slice(0, 3)], [99, ["l0", "l3", "l4"]]);
+  assert.equal(chamadas.length, 2);
+  assert.ok(chamadas.every((c) => c.metodo === "GET" && c.busca.get("source") === "eq.reprocessar" && c.busca.get("tenant_id")?.startsWith("in.(")));
+  erro = "journey_sources";
+  await assert.rejects(lojasComReprocessoPendente(lojas), { message: "journey_sources: 57014" });
 });

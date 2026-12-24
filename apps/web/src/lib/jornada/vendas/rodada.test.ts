@@ -169,9 +169,41 @@ test("motivoSemDado deixa passar só `lugar: código`", () => {
   assert.equal(motivoSemDado("x"), "erro inesperado");
 });
 
-test("as tarefas: crédito depois das vendas, e conversões por último, uma fonte cada, e a soma dos prazos cabe na rodada", () => {
-  assert.deepEqual(TAREFAS.map((t) => t.fonte), ["bling", "yampi", "vendas", "credito", "conversoes"]);
-  assert.ok(TAREFAS.reduce((s, t) => s + t.prazoMs, 0) <= 240_000);
+test("as tarefas: crédito depois das vendas, conversões depois dele, o reprocessamento por último, uma fonte cada", () => {
+  assert.deepEqual(TAREFAS.map((t) => t.fonte), ["bling", "yampi", "vendas", "credito", "conversoes", "reprocessar"]);
+  // Os prazos das outras já somam os 240 s da rodada. O reprocessamento, por último, só leva o que sobrar: o prazo da
+  // rodada o segura.
+  const reprocessar = TAREFAS.at(-1)!;
+  assert.ok(TAREFAS.slice(0, -1).reduce((s, t) => s + t.prazoMs, 0) <= 240_000);
+  assert.ok(reprocessar.prazoMs <= 120_000);
+});
+
+test("`pendentes`: perguntada uma vez, e só as lojas devolvidas são abertas, na ordem do rodízio", async () => {
+  const m = mundo({ lojas: [A, B], inicio: 300_000 });
+  const perguntas: string[][] = [];
+  await executarRodada(m.deps, [{ ...tarefa("reprocessar", nada), pendentes: async (l) => (perguntas.push(l), [A, B]) }], null);
+  assert.deepEqual(perguntas, [[B, A]]);
+  assert.deepEqual(m.chamadas, ["lojas", `abrir reprocessar ${B}`, `abrir reprocessar ${A}`]);
+  const so = mundo({ lojas: [A, B] });
+  await executarRodada(so.deps, [{ ...tarefa("reprocessar", nada), pendentes: async () => [B] }], null);
+  assert.deepEqual(so.chamadas, ["lojas", `abrir reprocessar ${B}`]);
+});
+
+test("`pendentes` sem loja ou sem tempo não é chamada; quando falha, conta um erro e a tarefa é pulada", async (t) => {
+  const log = t.mock.method(console, "error", () => {});
+  let vezes = 0;
+  const pendentes = async () => (vezes++, [] as string[]);
+  await executarRodada(mundo({ lojas: [] }).deps, [{ ...tarefa("reprocessar", nada), pendentes }], null);
+  const cheia = mundo();
+  await executarRodada(cheia.deps, [
+    tarefa("bling", async () => ((cheia.relogio.agora += 245_000), { feitas: 0, aviso: null })),
+    { ...tarefa("reprocessar", nada), pendentes },
+  ], null);
+  assert.equal(vezes, 0);
+  const m = mundo();
+  const r = await executarRodada(m.deps, [{ ...tarefa("reprocessar", nada), pendentes: async () => { throw new Error("journey_sources: 57014"); } }], null);
+  assert.deepEqual([r.erros, m.chamadas], [1, ["lojas"]]);
+  assert.deepEqual(log.mock.calls.at(-1)?.arguments, ["[jornada/cron] reprocessar: journey_sources: 57014"]);
 });
 
 test("tarefa que reparte: a loja de fila cheia leva só a parte dela, e a última ainda tem vez", async () => {
