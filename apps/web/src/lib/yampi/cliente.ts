@@ -43,9 +43,15 @@ export class YampiErro extends Error {
 
 export type Query = Record<string, string | number>;
 
+/**
+ * Para quem responde uma visita na hora (frete): prazo próprio e, no 429 ou com a rota bloqueada, erro já, sem
+ * esperar nem repetir. Só o POST aceita, que já não repete no resto.
+ */
+export type OpcoesDaChamada = { prazoMs?: number };
+
 export type ClienteYampi = {
   get<T>(caminho: string, query?: Query): Promise<T>;
-  post<T>(caminho: string, corpo: unknown): Promise<T>;
+  post<T>(caminho: string, corpo: unknown, opcoes?: OpcoesDaChamada): Promise<T>;
   apagar(caminho: string): Promise<void>;
 };
 
@@ -86,10 +92,10 @@ export function criarClienteYampi(o: OpcoesClienteYampi): ClienteYampi {
   /** A rota do limite: o 1º segmento (`/orders/123` → `orders`), o mesmo para todas as lojas. */
   const rotaDe = (caminho: string) => caminho.split("/")[1];
 
-  async function respeitarBloqueio(caminho: string): Promise<void> {
+  async function respeitarBloqueio(caminho: string, semEsperar: boolean): Promise<void> {
     const falta = (bloqueios.get(rotaDe(caminho)) ?? 0) - agora();
     if (falta <= 0) return;
-    if (falta > ESPERA_MAXIMA_MS) throw new YampiErro(429, `Yampi: limite em ${caminho}`, falta);
+    if (semEsperar || falta > ESPERA_MAXIMA_MS) throw new YampiErro(429, `Yampi: limite em ${caminho}`, falta);
     await esperar(falta);
   }
 
@@ -97,7 +103,8 @@ export function criarClienteYampi(o: OpcoesClienteYampi): ClienteYampi {
     bloqueios.set(rotaDe(caminho), agora() + ms);
   }
 
-  async function chamar(metodo: "GET" | "POST" | "DELETE", caminhoComConsulta: string, query?: Query, corpo?: unknown): Promise<unknown> {
+  async function chamar(metodo: "GET" | "POST" | "DELETE", caminhoComConsulta: string, query?: Query, corpo?: unknown, opcoes: OpcoesDaChamada = {}): Promise<unknown> {
+    const semEsperar = opcoes.prazoMs !== undefined;
     const caminho = caminhoComConsulta.split("?")[0];
     if (!CAMINHO_VALIDO.test(caminho)) throw new Error("Yampi: caminho inválido");
     const consulta = query ? `?${new URLSearchParams(Object.entries(query).map(([k, v]) => [k, String(v)]))}` : "";
@@ -108,7 +115,7 @@ export function criarClienteYampi(o: OpcoesClienteYampi): ClienteYampi {
     let repetiuLimite = false;
 
     for (;;) {
-      await respeitarBloqueio(caminho);
+      await respeitarBloqueio(caminho, semEsperar);
       let res: Response;
       try {
         res = await (o.fetchImpl ?? fetch)(url, {
@@ -116,7 +123,7 @@ export function criarClienteYampi(o: OpcoesClienteYampi): ClienteYampi {
           headers: cabecalhos,
           body: corpo === undefined ? undefined : JSON.stringify(corpo),
           redirect: "error",
-          signal: AbortSignal.timeout(TIMEOUT_MS),
+          signal: AbortSignal.timeout(opcoes.prazoMs ?? TIMEOUT_MS),
         });
       } catch {
         const espera = esperasTransitorio.shift();
@@ -132,7 +139,7 @@ export function criarClienteYampi(o: OpcoesClienteYampi): ClienteYampi {
       if (res.status === 429) {
         const espera = retry ?? RETRY_AFTER_PADRAO_MS;
         bloquear(caminho, espera);
-        if (espera > ESPERA_MAXIMA_MS || repetiuLimite) throw new YampiErro(429, `Yampi: HTTP 429 em ${caminho}`, espera);
+        if (semEsperar || espera > ESPERA_MAXIMA_MS || repetiuLimite) throw new YampiErro(429, `Yampi: HTTP 429 em ${caminho}`, espera);
         repetiuLimite = true;
         continue; // a espera é a do bloqueio, no início da volta
       }
@@ -159,7 +166,7 @@ export function criarClienteYampi(o: OpcoesClienteYampi): ClienteYampi {
 
   return {
     get: async <T>(caminho: string, query?: Query) => (await chamar("GET", caminho, query)) as T,
-    post: async <T>(caminho: string, corpo: unknown) => (await chamar("POST", caminho, undefined, corpo)) as T,
+    post: async <T>(caminho: string, corpo: unknown, opcoes?: OpcoesDaChamada) => (await chamar("POST", caminho, undefined, corpo, opcoes)) as T,
     apagar: async (caminho: string) => {
       await chamar("DELETE", caminho);
     },

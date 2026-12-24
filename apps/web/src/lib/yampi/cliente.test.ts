@@ -169,3 +169,16 @@ test("o 429 vale para o IP inteiro: segura a mesma rota das outras lojas, e as o
   assert.deepEqual(await outra.c.get("/orders"), { data: [] }, "outra rota segue");
   assert.equal(outra.pedidos.length, 1);
 });
+
+test("POST com prazo curto: o sinal aborta, e a falta de resposta vira status 0 sem repetir", async () => {
+  let chamadas = 0;
+  const cliente = criarClienteYampi({
+    alias: "loja-exemplo", token: "t", secretKey: "s", bloqueios: new Map(),
+    fetchImpl: ((_url: string, init?: RequestInit) => {
+      chamadas++;
+      return new Promise((_ok, falhar) => init?.signal?.addEventListener("abort", () => falhar(new Error("abortado"))));
+    }) as typeof fetch,
+  });
+  await assert.rejects(cliente.post("/logistics/shipping-costs", {}, { prazoMs: 10 }), (e: unknown) => e instanceof YampiErro && e.status === 0);
+  assert.equal(chamadas, 1);
+});
