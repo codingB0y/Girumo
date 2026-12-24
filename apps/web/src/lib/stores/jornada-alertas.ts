@@ -1,5 +1,6 @@
 import "server-only";
 
+import { HREF_DA_BUSCA } from "@/lib/jornada/busca/aviso";
 import {
   avaliarBling, avaliarEtiqueta, avaliarYampi, avisoDaFonte, HREF_DA_FONTE, SEM_SINAL_MS, SINAIS_NO_MESMO_DIA,
   type Avaliacao, type FonteComAviso,
@@ -158,7 +159,7 @@ export async function avisarFontesParadas(tenantId: string, agora: Date = new Da
 export async function apagarAvisosDeFonte(tenantId: string): Promise<void> {
   const avisos = () => getSupabaseAdmin().from("notifications").delete().eq("tenant_id", tenantId).eq("type", TIPO);
   const feitos = await Promise.all([
-    avisos().in("href", Object.values(HREF_DA_FONTE)),
+    avisos().in("href", [...Object.values(HREF_DA_FONTE), HREF_DA_BUSCA]),
     // Só os avisos de prejuízo (`jornada-prejuizo.ts`) levam `aviso=` no endereço.
     avisos().like("href", "%aviso=%"),
   ]);
