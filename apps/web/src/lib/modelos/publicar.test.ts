@@ -7,6 +7,7 @@ import { lerMarca } from "./marca";
 import {
   buscaPadrao, conferirCaminho, enderecoPublico, faltaParaPublicar, mesmaFoto, paginasDoFunil,
 } from "./publicar";
+import { modeloCatalogo } from "./catalogo";
 import { modeloQuiz } from "./quiz";
 import { modeloDeTeste as M } from "./teste/modelo-de-teste";
 import type { Conteudo, Modelo } from "./tipos";
@@ -221,4 +222,18 @@ test("páginas do funil: todo endereço vivo, como a Jornada grava", () => {
   ]);
   assert.deepEqual(de("/", "links.loja-a.test"), [{ host: "www.girumo.com.br", path: "/s/loja-a" }]);
   assert.deepEqual(de("/kit-1234567", null), [{ host: "www.girumo.com.br", path: "/s/loja-a/kit-:id" }]);
+});
+
+test("catálogo sem o WhatsApp da loja não publica: o botão de cada produto sumiria", () => {
+  const faltas = faltaParaPublicar({
+    modelo: modeloCatalogo,
+    conteudo: modeloCatalogo.exemplo,
+    confirmadas: [],
+    escondidas: [],
+    marca: lerMarca({ nome: "Loja Exemplo" }),
+    grupos: {},
+    chats: [],
+    caminhos: ["/catalogo"],
+  });
+  assert.ok(faltas.some((f) => f.campo === "botao_ficha" && f.motivo === "sem_destino"));
 });

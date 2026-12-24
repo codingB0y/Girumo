@@ -102,10 +102,18 @@ export function imagemDaFoto(f: ReturnType<ContextoDaPagina["foto"]>, o: OpcoesD
   return `<img${classes ? ` class="${classes}"` : ""} src="${escapeHtml(f.src)}"${srcset}${tamanho} alt="${escapeHtml(f.alt)}"${carga} decoding="async">`;
 }
 
-/** Foto de produto: mora no catálogo da loja (Yampi), só `https:`. */
-export function imagemDoProduto(foto: { url: string; alt: string }, o: Omit<OpcoesDaFoto, "sizes">): string {
-  const src = urlHttps(foto.url);
-  return src ? imagemDaFoto({ src, alt: foto.alt, foco: "" }, { ...o, sizes: "" }) : "";
+/** O host das fotos da Yampi: o único de fora que o otimizador aceita (`images.remotePatterns`, next.config). */
+const HOST_DA_YAMPI = "images.yampi.me";
+
+/**
+ * Foto de produto: mora no catálogo da loja (Yampi), só `https:`. A da Yampi passa pelo otimizador, na largura que o
+ * `sizes` pedir; a Yampi guarda só o tamanho grande.
+ */
+export function imagemDoProduto(foto: { url: string; alt: string }, o: Omit<OpcoesDaFoto, "sizes"> & { sizes?: string }): string {
+  const url = urlHttps(foto.url);
+  if (!url) return "";
+  const src = new URL(url).hostname === HOST_DA_YAMPI ? `/_next/image?url=${encodeURIComponent(url)}&w=640&q=75` : url;
+  return imagemDaFoto({ src, alt: foto.alt, foco: "" }, { ...o, sizes: o.sizes ?? "100vw" });
 }
 
 /**
