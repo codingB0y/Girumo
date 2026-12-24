@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState, type FormEvent } from "react";
 
 import {
-  LIMITE_DA_MENSAGEM, LIMITE_DO_NOME, MENSAGEM_SUGERIDA, PLATAFORMAS,
+  LIMITE_DA_MENSAGEM, MENSAGEM_SUGERIDA, PLATAFORMAS,
   type AnuncioLido, type CodigoDeAnuncio, type CorpoDoCodigo, type Plataforma,
 } from "@/lib/jornada/anuncio-codigo";
 import { cn } from "@/lib/utils";
@@ -36,7 +36,8 @@ function CampoDeNome({ rotulo, valor, aoMudar, obrigatorio }: { rotulo: string; 
   return (
     <label className={ROTULO}>
       {rotulo}
-      <input type="text" value={valor} required={obrigatorio} maxLength={LIMITE_DO_NOME} onChange={(e) => aoMudar(e.target.value)} className={CAMPO} />
+      {/* Sem `maxLength`: ele cortaria o nome colado sem avisar, e o nome cortado não casa com o gasto. */}
+      <input type="text" value={valor} required={obrigatorio} onChange={(e) => aoMudar(e.target.value)} className={CAMPO} />
     </label>
   );
 }
@@ -61,8 +62,10 @@ function Escolha({ anuncios, escolhido, aoEscolher, aoBuscar }: {
   const [texto, setTexto] = useState("");
   const primeira = useRef(true);
   useEffect(() => {
+    // A caixa nasce vazia: a lista também, mesmo que a última busca tenha filtrado.
     if (primeira.current) {
       primeira.current = false;
+      aoBuscar("");
       return;
     }
     const espera = setTimeout(() => aoBuscar(texto.trim()), 300);

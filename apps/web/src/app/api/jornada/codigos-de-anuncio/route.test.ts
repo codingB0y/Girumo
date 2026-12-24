@@ -141,3 +141,34 @@ test("trocar o anúncio devolve as vendas à fila; arquivar e mudar a mensagem, 
   assert.equal(vendas.url.searchParams.get("tenant_id"), "eq.loja-b");
   assert.equal((codigo.corpo as { code?: unknown }).code, undefined, "o código não muda");
 });
+
+test("anúncio escolhido da lista com nome maior que 200: corta (o id casa com o gasto); digitado, recusa", async () => {
+  const longo = "🧥".repeat(230);
+  const r = await POST(pedir("", "POST", { plataforma: "meta", campanha: longo, anuncio: longo, anuncioId: "123" }));
+  assert.equal(r.status, 201);
+  const corpo = escritas()[0].corpo as { campaign: string; ad: string };
+  assert.deepEqual([[...corpo.campaign].length, [...corpo.ad].length], [200, 200]);
+  assert.equal((await POST(pedir("", "POST", { plataforma: "meta", campanha: longo }))).status, 400);
+});
+
+test("venda à mão apagada (linha sem pedido nenhum) não conta; a paga na Yampi sem Bling conta", async () => {
+  tabelas["GET /rest/v1/journey_ad_codes"] = [LINHA];
+  const base = { ad_code: CODIGO, status: "paga", sold_at: agoraMenos(2), value: 100, bling_order_id: null, orders: null };
+  tabelas["GET /rest/v1/journey_sales"] = [{ ...base, id: "a", yampi_order_id: null }, { ...base, id: "b", yampi_order_id: "y1", value: 40 }];
+  const { codigos } = await (await GET(pedir("", "GET"))).json();
+  assert.deepEqual([codigos[0].vendas30, codigos[0].valor30], [1, 40]);
+});
+
+test("anúncios lidos: os mais novos primeiro pelo número do id, não pelo texto", async () => {
+  const ads = ["712345678901", "120231234567890123", "23851234567890123"].map((id) => ({
+    platform: "meta", external_id: id, parent_id: "s1", name: `a-${id.length}`,
+  }));
+  tabelas["GET /rest/v1/ad_entities"] = ((c: Chamada) => ({
+    status: 200,
+    corpo: c.url.searchParams.get("kind") === "eq.anuncio" ? ads
+      : c.url.searchParams.get("kind") === "eq.conjunto" ? [{ platform: "meta", external_id: "s1", parent_id: "c1", name: "Conj" }]
+      : [{ platform: "meta", external_id: "c1", parent_id: null, name: "Camp" }],
+  })) as never;
+  const { anuncios } = await (await GET(pedir("", "GET"))).json();
+  assert.deepEqual(anuncios.map((a: { anuncio: string }) => a.anuncio), ["a-18", "a-17", "a-12"]);
+});

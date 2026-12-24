@@ -390,3 +390,20 @@ test("só o código do anúncio encerra a espera e conta; o de outra loja não a
   assert.deepEqual(por(5002), { fonte: { blingOrderId: 5002 }, itens: null, visitante: null, detalhePendente: false });
   assert.equal(m.estado().com_codigo, 1);
 });
+
+test("candidato que é de anúncio não é procurado como visitante", async () => {
+  const f = criarBlingFalso();
+  const m = jornada(f, { codigos: { "9M4P1": LOJA }, anuncios: { "9M4P1": LOJA } });
+  esperar(f, m, [{ pedido: 5001 }], (id) => json(200, { data: { id, observacoes: "(9M4P1)" } }));
+  await rodar(f);
+  assert.deepEqual(m.gravadas[0].v, { fonte: { blingOrderId: 5001 }, itens: null, visitante: null, codigoDeAnuncio: "9M4P1", detalhePendente: false });
+  assert.deepEqual(m.buscas, []);
+});
+
+test("venda que já tem código (ligado à mão) não é reescrita pela observação do pedido", async () => {
+  const f = criarBlingFalso();
+  const m = jornada(f, { anuncios: { "9M4P1": LOJA } });
+  esperar(f, m, [{ pedido: 5001, jaTinhaCodigo: true }], (id) => json(200, { data: { id, observacoes: "(9M4P1)" } }));
+  await rodar(f);
+  assert.deepEqual(m.gravadas[0].v, { fonte: { blingOrderId: 5001 }, itens: null, visitante: null, detalhePendente: false });
+});

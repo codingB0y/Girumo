@@ -117,7 +117,11 @@ async function creditarJa(deps: DepsDaOrigem, tenantId: string, saleId: string):
   }
 }
 
-/** A visita com o código até o fim do dia do pedido. Só identifica navegador que ainda não é de ninguém. */
+/**
+ * O código de um anúncio ou o de uma visita (a até o fim do dia do pedido). O anúncio vem antes: o código da visita sai
+ * da chave que o navegador manda, e o do anúncio é público, então quem o copiasse tomaria a venda. A visita só identifica
+ * navegador que ainda não é de ninguém.
+ */
 export async function ligarCodigo(
   tenantId: string,
   userId: string,
@@ -125,14 +129,12 @@ export async function ligarCodigo(
   codigo: string,
   deps: DepsDaOrigem = DEPS_DA_ORIGEM,
 ): Promise<"ligado" | "nao_achei" | "depois_da_venda" | "outra_pessoa" | "esquecida"> {
+  if (await deps.anuncio(tenantId, codigo)) return ligarAnuncio(tenantId, userId, pedido, codigo, deps);
   const em = new Date(pedido.created_at);
   const fimDoDia = new Date((Math.floor((em.getTime() - FUSO_MS) / DIA_MS) + 1) * DIA_MS + FUSO_MS - 1);
   const achado = await deps.visitante(tenantId, codigo, fimDoDia);
-  if (!achado) {
-    if (await deps.anuncio(tenantId, codigo)) return ligarAnuncio(tenantId, userId, pedido, codigo, deps);
-    // A prévia busca até agora: um código que ela mostrou não pode "não existir" só porque a visita é posterior.
-    return (await deps.visitante(tenantId, codigo, new Date())) ? "depois_da_venda" : "nao_achei";
-  }
+  // A prévia busca até agora: um código que ela mostrou não pode "não existir" só porque a visita é posterior.
+  if (!achado) return (await deps.visitante(tenantId, codigo, new Date())) ? "depois_da_venda" : "nao_achei";
   const linha = await garantirLinha(tenantId, pedido, deps);
   if (!linha) return "esquecida";
   // Visita de um cadastro e venda de outro: o crédito a ignoraria, então não se diz "ligada".
@@ -214,15 +216,13 @@ export async function anuncioDaPrevia(tenantId: string, codigo: string, deps: De
 
 /** A prévia antes de ligar: de onde veio e o que fez, sem dizer quem é. */
 export async function verCodigo(tenantId: string, codigo: string, deps: DepsDaOrigem = DEPS_DA_ORIGEM): Promise<CodigoAchado | null> {
+  const anuncio = await anuncioDaPrevia(tenantId, codigo, deps);
+  if (anuncio) return { anuncio };
   const achado = await deps.visitante(tenantId, codigo, new Date());
-  const doAnuncio = async (): Promise<CodigoAchado | null> => {
-    const anuncio = await anuncioDaPrevia(tenantId, codigo, deps);
-    return anuncio && { anuncio };
-  };
-  if (!achado) return doAnuncio();
+  if (!achado) return null;
   const pessoaId = (await deps.pessoaDoVisitante(tenantId, achado.visitanteId)) ?? achado.pessoaId;
   const [ultima, antes] = (await deps.visitas(tenantId, achado.visitanteId, pessoaId)).map(daVisita);
-  if (!ultima) return doAnuncio();
+  if (!ultima) return null;
   return { ultima, antes: antes ? { quando: antes.quando, canal: antes.canal, tipo: antes.tipo } : null };
 }
 

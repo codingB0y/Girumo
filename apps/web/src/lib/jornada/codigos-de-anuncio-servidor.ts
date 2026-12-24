@@ -27,21 +27,39 @@ const texto = (max: number) =>
   z.string().transform((v) => v.trim()).refine((v) => [...v].length <= max && !v.includes("\0"), { message: "longo" });
 const opcional = (max: number) => texto(max).nullish().transform((v) => v || null);
 
-const campos = {
+/** O nome que a plataforma guarda: `journey_spend_save` aceita até 500 letras. */
+const NOME_LIDO = 500;
+
+const doAnuncio = {
   plataforma: z.enum(PLATAFORMAS),
-  campanha: texto(LIMITE_DO_NOME).refine((v) => v.length > 0),
-  conjunto: opcional(LIMITE_DO_NOME),
-  anuncio: opcional(LIMITE_DO_NOME),
+  campanha: texto(NOME_LIDO).refine((v) => v.length > 0),
+  conjunto: opcional(NOME_LIDO),
+  anuncio: opcional(NOME_LIDO),
   anuncioId: z.string().regex(/^[0-9]{1,25}$/).nullish().transform((v) => v ?? null),
-  mensagem: opcional(LIMITE_DA_MENSAGEM),
 };
-const novo = z.strictObject(campos);
+const cortado = (v: string) => [...v].slice(0, LIMITE_DO_NOME).join("").trimEnd();
+
+/**
+ * Nome maior que o da tabela: o escolhido da lista é cortado, porque o gasto casa pelo id; o digitado é recusado,
+ * porque é pelo nome que ele casa.
+ */
+function nomesNoTeto<T extends { campanha: string; conjunto: string | null; anuncio: string | null; anuncioId: string | null }>(
+  a: T, ctx: z.RefinementCtx,
+): T {
+  const longo = [a.campanha, a.conjunto, a.anuncio].some((v) => v !== null && [...v].length > LIMITE_DO_NOME);
+  if (!longo) return a;
+  if (a.anuncioId === null) {
+    ctx.addIssue({ code: "custom", message: "longo" });
+    return z.NEVER;
+  }
+  return { ...a, campanha: cortado(a.campanha), conjunto: a.conjunto && cortado(a.conjunto), anuncio: a.anuncio && cortado(a.anuncio) };
+}
+
+const novo = z.strictObject({ ...doAnuncio, mensagem: opcional(LIMITE_DA_MENSAGEM) }).transform(nomesNoTeto);
 /** O anúncio troca inteiro (os cinco campos juntos); a mensagem e o arquivo, cada um por si. */
 const mudanca = z
   .strictObject({
-    anuncioDoCodigo: z.strictObject({
-      plataforma: campos.plataforma, campanha: campos.campanha, conjunto: campos.conjunto, anuncio: campos.anuncio, anuncioId: campos.anuncioId,
-    }).optional(),
+    anuncioDoCodigo: z.strictObject(doAnuncio).transform(nomesNoTeto).optional(),
     mensagem: texto(LIMITE_DA_MENSAGEM).nullish(),
     arquivado: z.boolean().optional(),
   })

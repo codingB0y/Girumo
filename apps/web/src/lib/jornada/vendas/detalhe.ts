@@ -148,8 +148,9 @@ async function acharCodigos(tenantId: string, quando: QuandoLer, deps: DepsDoDet
   let visitante: VendaParaGravar["visitante"] = null;
   let codigoDeAnuncio: string | null = null;
   for (const codigo of codigos) {
-    if (!codigoDeAnuncio && (await deps.anuncio(tenantId, codigo))) codigoDeAnuncio = codigo;
-    if (!visitante) {
+    // Código de anúncio não é de visitante, mesmo que um navegador tenha chave que comece igual (ela vem de fora).
+    if (await deps.anuncio(tenantId, codigo)) codigoDeAnuncio ??= codigo;
+    else if (!visitante) {
       const achado = await deps.visitante(tenantId, codigo, ate);
       if (achado) visitante = { id: achado.visitanteId, via: "codigo" };
     }
@@ -159,7 +160,10 @@ async function acharCodigos(tenantId: string, quando: QuandoLer, deps: DepsDoDet
 }
 
 async function gravarDetalhe(tenantId: string, quando: QuandoLer, deps: DepsDoDetalhe, v: VendaSemDetalhe, d: DetalheDoPedido, antes: EstadoDoDetalhe): Promise<EstadoDoDetalhe> {
-  const { visitante, codigoDeAnuncio } = await acharCodigos(tenantId, quando, deps, v, d.codigos);
+  const achados = await acharCodigos(tenantId, quando, deps, v, d.codigos);
+  const { visitante } = achados;
+  // Venda que já tem código, talvez ligado à mão depois de entrar na fila: a observação não troca o anúncio dela.
+  const codigoDeAnuncio = v.jaTinhaCodigo ? null : achados.codigoDeAnuncio;
   // Contado antes de decidir: o número diferente zera a conta do canal, e ele mesmo já não vai.
   const estado = contar(antes, v.pedido, {
     temItens: d.itens.length > 0, temObservacao: d.temObservacao, achouVisita: visitante !== null || codigoDeAnuncio !== null, jaTinhaCodigo: v.jaTinhaCodigo,

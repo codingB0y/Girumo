@@ -718,3 +718,14 @@ test("venda nova com o código do anúncio sai ligada", async () => {
   assert.equal((await res.json()).codigo, "ligado");
   assert.equal(table("journey_sales")[0].ad_code, "9M4P1");
 });
+
+test("navegador com o mesmo código do anúncio (chave vem de fora): vale o anúncio, na prévia e na venda", async () => {
+  const l = loja();
+  codigoDeAnuncio(l, "9M4P1");
+  visitante(l, "9m4p1");
+  const id = pedido(l);
+
+  assert.deepEqual(Object.keys(await (await ver("9M4P1", l.vendedora)).json()), ["anuncio"]);
+  assert.equal((await marcar(id, l.dono, { codigo: "9M4P1" })).status, 200);
+  assert.deepEqual([sale(id)!.ad_code, sale(id)!.visitor_id], ["9M4P1", null]);
+});

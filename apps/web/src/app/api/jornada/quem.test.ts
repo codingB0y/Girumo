@@ -503,3 +503,8 @@ test("telefone cadastrado de novo depois do esquecimento: as respostas antigas n
   assert.deepEqual((await (await buscar("11900000001")).json()).respostas, ["vestidos", "Pra quê: Tenho loja"]);
   assert.match((await lista()).find((l) => l.ficha === P1)!.motivo, /quiz/);
 });
+
+test("código que é de anúncio e de um navegador: diz o anúncio", async () => {
+  banco.journey_ad_codes.push({ tenant_id: "loja-a", code: "7K3F2", platform: "meta", campaign: "Inverno", adset: null, ad: null, ad_id: null });
+  assert.deepEqual(Object.keys(await (await buscar("7K3F2")).json()), ["anuncio"]);
+});

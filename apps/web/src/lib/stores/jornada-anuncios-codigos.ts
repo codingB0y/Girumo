@@ -13,6 +13,7 @@ const COLUNAS = "code, platform, campaign, adset, ad, ad_id, message, created_at
 const PAGINA = 1000;
 const LOTE = 100;
 const DIA_MS = 24 * 3_600_000;
+const ANUNCIOS_LIDOS_MAX = 5_000;
 
 export type CamposDoCodigo = {
   platform: Plataforma;
@@ -96,6 +97,7 @@ type VendaDoCodigo = {
   sold_at: string;
   value: number | string;
   bling_order_id: number | null;
+  yampi_order_id: string | null;
   orders: { value: number | string; created_at: string } | null;
 };
 
@@ -109,7 +111,7 @@ export async function vendasDosCodigos(tenantId: string, agora: Date): Promise<M
   for (let de = 0; ; de += PAGINA) {
     const { data, error } = await getSupabaseAdmin()
       .from("journey_sales")
-      .select("id, ad_code, status, sold_at, value, bling_order_id, orders(value, created_at)")
+      .select("id, ad_code, status, sold_at, value, bling_order_id, yampi_order_id, orders(value, created_at)")
       .eq("tenant_id", tenantId)
       .not("ad_code", "is", null)
       // `orders.created_at` é a data que vale; `sold_at` segue de perto, com folga de um mês na leitura.
@@ -134,7 +136,8 @@ export async function vendasDosCodigos(tenantId: string, agora: Date): Promise<M
 
   const totais = new Map<string, VendasDoCodigo>();
   for (const l of linhas) {
-    const paga = l.orders !== null || (l.status === "paga" && l.bling_order_id === null && !comBling);
+    // Sem `orders`, só a da Yampi: venda lançada à mão e apagada deixa a linha sem pedido nenhum.
+    const paga = l.orders !== null || (l.status === "paga" && l.bling_order_id === null && l.yampi_order_id !== null && !comBling);
     if (!paga) continue;
     const em = Date.parse(l.orders?.created_at ?? l.sold_at);
     if (em < desde(90)) continue;
@@ -168,15 +171,25 @@ async function entidades(tenantId: string, tipo: "conjunto" | "campanha", ids: s
   return achadas;
 }
 
+/** Só cresce nas duas plataformas, e não há data de criação guardada: o id maior é o mais novo (número, e não texto). */
+const maisNovoPrimeiro = (a: Entidade, b: Entidade) =>
+  b.external_id.length - a.external_id.length || b.external_id.localeCompare(a.external_id) || a.platform.localeCompare(b.platform);
+
 /** Os anúncios que a loja já leu da plataforma, os mais novos primeiro, com busca pelo nome. */
 export async function anunciosLidos(tenantId: string, busca: string, limite: number): Promise<AnuncioLido[]> {
-  let consulta = getSupabaseAdmin().from("ad_entities").select("platform, external_id, parent_id, name").eq("tenant_id", tenantId).eq("kind", "anuncio");
-  // `%`, `_` e `\` da busca valem como letra.
-  if (busca) consulta = consulta.ilike("name", `%${busca.replace(/[\\%_]/g, "\\$&")}%`);
-  // Sem data de criação guardada: o id das duas plataformas só cresce.
-  const { data, error } = await consulta.order("external_id", { ascending: false }).order("platform", { ascending: true }).limit(limite);
-  if (error) throw falha("ad_entities", error);
-  const anuncios = (data ?? []) as Entidade[];
+  const lidos: Entidade[] = [];
+  // O PostgREST não ordena por tamanho: a ordem é feita aqui, com todos na mão.
+  for (let de = 0; de < ANUNCIOS_LIDOS_MAX; de += PAGINA) {
+    let consulta = getSupabaseAdmin().from("ad_entities").select("platform, external_id, parent_id, name").eq("tenant_id", tenantId).eq("kind", "anuncio");
+    // `%`, `_` e `\` da busca valem como letra.
+    if (busca) consulta = consulta.ilike("name", `%${busca.replace(/[\\%_]/g, "\\$&")}%`);
+    const { data, error } = await consulta.order("external_id", { ascending: true }).order("platform", { ascending: true }).range(de, de + PAGINA - 1);
+    if (error) throw falha("ad_entities", error);
+    const pagina = (data ?? []) as Entidade[];
+    lidos.push(...pagina);
+    if (pagina.length < PAGINA) break;
+  }
+  const anuncios = lidos.sort(maisNovoPrimeiro).slice(0, limite);
   const ids = (linhas: Iterable<Entidade>) => [...new Set([...linhas].flatMap((e) => (e.parent_id ? [e.parent_id] : [])))];
   const conjuntos = await entidades(tenantId, "conjunto", ids(anuncios));
   const campanhas = await entidades(tenantId, "campanha", ids(conjuntos.values()));
