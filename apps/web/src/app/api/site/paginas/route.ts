@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { falhou, limiteDaLoja, resposta } from "@/lib/bio/painel-api";
 import { textoAte } from "@/lib/chat/api-publica";
+import { CAMINHO_DE_RASCUNHO } from "@/lib/modelos/blog/artigos";
 import { lojaDoSite, recusa } from "@/lib/modelos/painel-api";
 import { modeloPronto } from "@/lib/modelos/registro";
 import { criarPagina, listarPaginas } from "@/lib/stores/site-paginas";
@@ -45,7 +46,9 @@ export async function POST(req: Request): Promise<Response> {
     if (paginas.length >= MAX_PAGINAS) return recusa(`A loja já tem ${MAX_PAGINAS} páginas. Exclua um rascunho para criar outra.`, 409);
     const usados = new Set(paginas.map((p) => p.caminho));
     for (let n = 1, tentativas = 0; tentativas < TENTATIVAS; n++) {
-      const caminho = n === 1 ? `/${id}` : `/${id}-${n}`;
+      // Artigo nasce debaixo do blog; o endereço dele sai do título quando for publicado.
+      const base = id === "artigo" ? CAMINHO_DE_RASCUNHO : `/${id}`;
+      const caminho = n === 1 ? base : `${base}-${n}`;
       if (usados.has(caminho)) continue;
       tentativas++;
       const criada = await criarPagina(tenantId, {

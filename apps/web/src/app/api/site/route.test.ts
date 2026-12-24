@@ -12,6 +12,8 @@ import { montarContexto } from "@/lib/modelos/contexto";
 import { lerMarca } from "@/lib/modelos/marca";
 import { renderPagina } from "@/lib/modelos/render";
 import type { ErroDoSite, RespostaDoEditor, RespostaDoSite } from "@/lib/modelos/painel-api";
+import { modeloArtigo } from "@/lib/modelos/blog/artigo";
+import { modeloBlog } from "@/lib/modelos/blog/lista";
 import { MODELOS_PRONTOS } from "@/lib/modelos/registro";
 import { modeloDeTeste } from "@/lib/modelos/teste/modelo-de-teste";
 
@@ -501,4 +503,15 @@ test("excluir: rascunho é 204; publicada é 409 e fica", async () => {
   assert.equal(publicada.status, 409);
   assert.deepEqual(await publicada.json(), { error: "Só dá para excluir página que nunca foi publicada." });
   assert.ok(daPagina());
+});
+
+test("criar artigo: o rascunho nasce em /blog/novo-artigo, -2 nos seguintes; o blog nasce em /blog", async () => {
+  registro.artigo = { modelo: modeloArtigo };
+  registro.blog = { modelo: modeloBlog };
+  for (const modelo of ["artigo", "artigo", "blog"]) assert.equal((await POSTPagina({ modelo })).status, 201);
+  assert.deepEqual(banco.site_pages.filter((p) => p.model === "artigo" || p.model === "blog").map((p) => p.path), [
+    "/blog/novo-artigo", "/blog/novo-artigo-2", "/blog",
+  ]);
+  delete registro.artigo;
+  delete registro.blog;
 });

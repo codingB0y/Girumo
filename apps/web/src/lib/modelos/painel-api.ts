@@ -75,7 +75,8 @@ export type ErroDoSite = {
 };
 
 /** Corpo de `POST …/publicar` e `POST …/versoes/[versao]`. */
-export type RespostaDaPublicacao = { rev: number; versao: number; url: string; situacao: "no_ar" };
+/** `caminho` só quando o publicar mudou o endereço (o primeiro de um artigo). */
+export type RespostaDaPublicacao = { rev: number; versao: number; url: string; situacao: "no_ar"; caminho?: string };
 /** Corpo de `POST …/situacao`. */
 export type RespostaDaSituacao = { rev: number; situacao: "no_ar" | "pausada" };
 /** Corpo de `PUT …/endereco`. `url` é `null` enquanto a página nunca foi publicada. */

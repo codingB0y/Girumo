@@ -89,6 +89,10 @@ export function resumirArtigos(lidos: readonly ArtigoLido[]): ArtigoNaLista[] {
 export const continuarLendo = (artigos: readonly ArtigoNaLista[], caminho: string): ArtigoNaLista[] =>
   artigos.filter((a) => a.caminho !== caminho).slice(0, 3);
 
+/** Onde o rascunho novo nasce; o primeiro publicar troca pelo endereço do título. */
+export const CAMINHO_DE_RASCUNHO = "/blog/novo-artigo";
+export const ehCaminhoDeRascunho = (caminho: string): boolean => /^\/blog\/novo-artigo(-\d+)?$/.test(caminho);
+
 /** Cabe em `/blog/<slug>-999`, com o teto de 120 de `site_pages.path`. */
 const SLUG_MAX = 100;
 

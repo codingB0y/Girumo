@@ -29,11 +29,16 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     if (imagem && !(await midiasPublicasDaLoja(tenantId, [imagem])).has(imagem)) {
       return recusa("Essa imagem não está na sua loja. Envie de novo.", 400, { campo: "imagem" });
     }
-    const { indexar } = pagina.busca;
+    // O que a tela não mostra é preservado: `indexar` e o dia em que o artigo foi ao ar.
+    const { indexar, publicado_em } = pagina.busca;
     let salvo;
     try {
       salvo = await salvarPagina(tenantId, id, rev, {
-        busca: { titulo, descricao, imagem, ...(indexar === undefined ? {} : { indexar }) },
+        busca: {
+          titulo, descricao, imagem,
+          ...(indexar === undefined ? {} : { indexar }),
+          ...(publicado_em === undefined ? {} : { publicado_em }),
+        },
       });
     } finally {
       if (pagina.versao !== null) invalidar(tenantId, [pagina.caminho]);

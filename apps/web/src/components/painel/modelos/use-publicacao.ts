@@ -55,7 +55,10 @@ export function depoisDePublicar(c: RespostaDaPublicacao, antes: RespostaDoEdito
   // Na primeira publicação a loja ganha o endereço dela, que só aparece na url.
   const loja = antes.endereco ?? (antes.dominio || antes.dominioDoSite ? null : (/\/s\/([^/]+)/.exec(c.url)?.[1] ?? null));
   return {
-    pagina: { situacao: "no_ar", versao: c.versao, confirmadas: [...new Set([...confirmadas, ...confirmar])] },
+    pagina: {
+      situacao: "no_ar", versao: c.versao, confirmadas: [...new Set([...confirmadas, ...confirmar])],
+      ...(c.caminho ? { caminho: c.caminho } : {}),
+    },
     publicada: { conteudo: rascunho, escondidas, versaoDoModelo },
     endereco: loja,
   };
