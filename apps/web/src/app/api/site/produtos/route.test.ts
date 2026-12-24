@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 
 import { GET as CRON } from "@/app/api/cron/produtos/route";
+import { GET as STATUS } from "@/app/api/site/status/route";
 import { ENV, linhaDaConexao, servirYampi, type EstadoYampiFalso, type RespostaFalsa } from "@/test/yampi-falso";
 
 import { PATCH } from "./[sku]/route";
@@ -40,6 +41,7 @@ beforeEach(() => {
     "PATCH /rest/v1/store_product_sync": [200, [ESTADO]],
     "GET /rest/v1/yampi_connections": [200, [linhaDaConexao({}, LOJA)]],
     "GET /rest/v1/yampi_events": [200, []],
+    "GET /rest/v1/site_pages": [200, []],
   };
   yampi = {
     "GET /loja-exemplo/catalog/products": [200, {
@@ -74,6 +76,27 @@ test("custo: dono e administrador veem; operador não, nem o banco é perguntado
   assert.doesNotMatch(await r.text(), /41\.37|custo|cost/);
   const lida = estado.chamadas.find((c) => c.url.pathname === "/rest/v1/store_products")!;
   assert.doesNotMatch(lida.url.searchParams.get("select")!, /cost|\*/);
+});
+
+test("onde aparece: as páginas da loja da sessão que usam produtos", async () => {
+  banco["GET /rest/v1/site_pages"] = [200, [{
+    id: "pg-1", path: "/quiz", name: "Quiz de exemplo", model: "grupo-vip", status: "rascunho", draft: {}, published: null, hidden: [],
+  }]];
+  const r = await GET(pedir("GET"));
+  assert.equal(r.status, 200);
+  assert.deepEqual((await r.json()).paginas, [], "página sem produto não entra");
+  const lida = estado.chamadas.find((c) => c.url.pathname === "/rest/v1/site_pages")!;
+  assert.equal(lida.url.searchParams.get("tenant_id"), `eq.${LOJA}`);
+});
+
+test("status das páginas prontas: ligado, desligado e vendedora", async () => {
+  assert.deepEqual(await (await STATUS(pedir("GET"))).json(), { enabled: true });
+  banco["GET /rest/v1/tenant_settings"] = [200, []];
+  const r = await STATUS(pedir("GET"));
+  assert.equal(r.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await r.json(), { enabled: false });
+  papel = "seller";
+  assert.equal((await STATUS(pedir("GET"))).status, 403);
 });
 
 test("vendedora: 403 nas três rotas, sem tocar nos produtos", async () => {
@@ -145,4 +168,21 @@ test("cron: atualiza a loja ligada e a resposta só conta", async () => {
   const corpo = await r.json();
   assert.deepEqual(corpo, { ok: true, atualizadas: 1, baixas: 0, erros: 0 });
   assert.equal(estado.chamadasYampi.length, 1);
+});
+
+test("em andamento só enquanto a rodada não falhou", async () => {
+  banco["GET /rest/v1/store_product_sync"] = [200, [{ ...ESTADO, round_started_at: "2026-12-25T10:00:00Z" }]];
+  assert.equal((await (await GET(pedir("GET"))).json()).atualizacao.emAndamento, true);
+  banco["GET /rest/v1/store_product_sync"] = [200, [{ ...ESTADO, round_started_at: "2026-12-25T10:00:00Z", last_error: "x" }]];
+  assert.equal((await (await GET(pedir("GET"))).json()).atualizacao.emAndamento, false);
+});
+
+test("link de pagamento: a tela só sabe se existe, nunca o host ou o token", async () => {
+  banco["GET /rest/v1/store_products"] = [200, [
+    { ...LINHA, checkout_host: "seguro.loja-exemplo.com.br", checkout_token: "TOKENSECRETO" },
+    { ...LINHA, sku_id: 102, checkout_host: null, checkout_token: null },
+  ]];
+  const texto = await (await GET(pedir("GET"))).text();
+  assert.doesNotMatch(texto, /TOKENSECRETO|seguro\.loja-exemplo|checkout/);
+  assert.deepEqual(JSON.parse(texto).produtos.map((p: { temLink: boolean }) => p.temLink), [true, false]);
 });

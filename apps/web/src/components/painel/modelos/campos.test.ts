@@ -13,7 +13,10 @@ import { lerRespostaDosProdutos, type Formulario, type ProdutoDoEditor } from ".
 
 const CAMPANHA = "11111111-1111-4111-8111-111111111111";
 const PRODUTO = (sku: string, nome: string, over: Partial<ProdutoDoEditor> = {}) =>
-  ({ sku, nome, slug: nome.toLowerCase().replaceAll(" ", "-"), fotos: [], vitrine: { visivel: true }, ...over }) as ProdutoDoEditor;
+  ({
+    sku, nome, slug: nome.toLowerCase().replaceAll(" ", "-"), preco: 100, precoPromocional: null, temEstoque: true, categoria: null,
+    fotos: [], vitrine: { visivel: true }, ...over,
+  }) as ProdutoDoEditor;
 
 const FORM: Formulario = {
   produtosFalharam: false,
@@ -84,20 +87,57 @@ test("link: os cinco tipos e o campo que acompanha cada um", () => {
   assert.match(html(um("botao"), { botao: { tipo: "url", url: "https://loja-exemplo.com.br" } }), /type="url"[^>]*value="https:\/\/loja-exemplo\.com\.br"/);
 });
 
-test("foto: miniatura, selo de exemplo e texto alternativo, sem botão de envio", () => {
+test("foto de exemplo: miniatura com selo, descrição, escolher e remover, sem foco", () => {
   const h = html(um("foto_capa"), modeloDeTeste.exemplo);
   assert.match(h, /<img[^>]*src="\/modelos\/grupo-vip\/capa\.webp"/);
+  assert.match(h, /aspect-ratio:0\.8/);
   assert.match(h, />exemplo</);
   assert.match(h, /Peças dobradas/);
-  assert.doesNotMatch(h, /<button|type="file"/);
-  assert.match(html(um("foto_capa"), { foto_capa: { midia: "abc123", alt: "Fachada" } }), /src="\/_next\/image\?url=%2Fapi%2Fp%2Fmedia%2Fabc123&amp;w=384/);
+  assert.match(h, /Trocar foto/);
+  assert.match(h, /Remover/);
+  assert.match(h, /<input[^>]*type="file"[^>]*accept="image\/png,image\/jpeg,image\/webp"/);
+  assert.doesNotMatch(h, /capture=|role="application"|Falta a descrição/);
 });
 
-test("vídeo: só mostra o link", () => {
-  assert.match(html(um("video"), {}), /Sem vídeo/);
+test("foto vazia: só escolher", () => {
+  const h = html(um("foto_capa"), {});
+  assert.match(h, /Escolher foto/);
+  assert.doesNotMatch(h, /Remover|<img/);
+});
+
+test("foto da loja: foco na miniatura, corte na proporção e descrição obrigatória", () => {
+  const h = html(um("foto_capa"), { foto_capa: { midia: "abc123", foco: { x: 0.25, y: 0.75 }, alt: "" } });
+  assert.match(h, /src="\/_next\/image\?url=%2Fapi%2Fp%2Fmedia%2Fabc123&amp;w=384/);
+  assert.match(h, /object-position:25% 75%/);
+  assert.match(h, /role="application"/);
+  assert.match(h, />Descrição da foto</);
+  assert.match(h, /<input[^>]*maxLength="200"/i);
+  assert.match(h, />Usar: Foto da capa</);
+  assert.match(h, /Falta a descrição: sem ela a página não publica\./);
+  const cheia = html(um("foto_capa"), { foto_capa: { midia: "abc123", alt: "Fachada" } });
+  assert.match(cheia, /value="Fachada"/);
+  assert.doesNotMatch(cheia, /Falta a descrição/);
+});
+
+test("foto sem corte: inteira, sem proporção e sem foco", () => {
+  const c = um("foto_capa")[0] as Extract<Campo, { tipo: "foto" }>;
+  const h = html([{ ...c, semCorte: true }], { foto_capa: { midia: "abc123", alt: "Conversa" } });
+  assert.match(h, /object-contain/);
+  assert.doesNotMatch(h, /role="application"|aspect-ratio|object-cover/);
+});
+
+test("vídeo: campo de link, aviso de que o arquivo não vem para cá e capa", () => {
+  const vazio = html(um("video"), {});
+  assert.match(vazio, /<input[^>]*id="campo-video"[^>]*type="url"/);
+  assert.match(vazio, /não recebe arquivo de vídeo/);
+  assert.doesNotMatch(vazio, /<img|role="alert"/);
   const h = html(um("video"), { video: "https://youtu.be/dQw4w9WgXcQ" });
-  assert.match(h, /https:\/\/youtu\.be\/dQw4w9WgXcQ/);
-  assert.doesNotMatch(h, /<input|<button/);
+  assert.match(h, /value="https:\/\/youtu\.be\/dQw4w9WgXcQ"/);
+  assert.match(h, /src="https:\/\/i\.ytimg\.com\/vi\/dQw4w9WgXcQ\/hqdefault\.jpg"/);
+  assert.match(html(um("video"), { video: "https://vimeo.com/123456" }), /Vídeo do Vimeo/);
+  const recusado = html(um("video"), { video: "https://loja-exemplo.com.br/pagina" });
+  assert.match(recusado, /role="alert"/);
+  assert.match(recusado, /https:\/\/www\.youtube\.com\/watch\?v=XXXXXXXXXXX/);
 });
 
 test("produtos: ordem escolhida, fora do catálogo, ocultos não aparecem e lista vazia", () => {
@@ -167,4 +207,26 @@ test("texto rico: não passa do limite do servidor digitando", () => {
   assert.match(h, /<textarea[^>]*maxLength="5000"/);
   assert.equal(itensDoBloco(Array.from({ length: 60 }, (_, i) => `i${i}`).join("\n")).length, 50);
   assert.equal(itensDoBloco("a".repeat(6000))[0].length, 5000);
+});
+
+test("produtos: foto, preço e aviso de escondido ou sem estoque, e busca", () => {
+  const produtos = [
+    PRODUTO("1", "Macacão Sol", { precoPromocional: 80, fotos: [{ url: "https://images.yampi.me/a.jpg", alt: "" }] }),
+    PRODUTO("2", "Vestido Lua", { temEstoque: false }),
+    PRODUTO("3", "Body Mar", { vitrine: { visivel: false } as ProdutoDoEditor["vitrine"] }),
+  ];
+  const h = html(um("produtos"), { produtos: ["2", "3"] }, { produtos });
+  assert.match(h, /<img[^>]*src="https:\/\/images\.yampi\.me\/a\.jpg"/);
+  assert.match(h, /R\$\s80,00/);
+  const escolhidos = h.slice(h.indexOf("Produtos escolhidos"), h.indexOf("2 de "));
+  assert.match(escolhidos, /Vestido Lua[\s\S]*sem estoque[\s\S]*Body Mar[\s\S]*escondido/);
+  assert.doesNotMatch(escolhidos, /fora do catálogo/i, "escondido não é fora do catálogo");
+  assert.match(h, /type="search"[^>]*aria-label="Buscar produto para escolher"|aria-label="Buscar produto para escolher"[^>]*type="search"/);
+});
+
+test("produtos: catálogo grande desenha 50 por vez", () => {
+  const produtos = Array.from({ length: 2000 }, (_, i) => PRODUTO(String(i + 1), `Peça ${i + 1}`));
+  const h = html(um("produtos"), {}, { produtos });
+  assert.equal(h.match(/type="checkbox"/g)?.length, 50);
+  assert.match(h, /Mostrar mais \(1950 restantes\)/);
 });

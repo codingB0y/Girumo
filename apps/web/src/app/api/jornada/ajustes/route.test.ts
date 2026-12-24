@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 
 import type { AjustesDaJornada } from "@/lib/jornada/ajustes";
+import { TEXTO_PADRAO } from "@/lib/jornada/aviso";
 import { servirRastreio, type Chamada, type Resposta } from "@/test/rastreio-painel-falso";
 
 import { GET, PATCH } from "./route";
@@ -171,7 +172,9 @@ function comAviso(aviso: { type: string; href: string } | null, muda: Record<str
 }
 
 test("PATCH calar: os objetos do aviso ficam 7 dias calados, a chave vencida sai e a linha é apagada", async (t) => {
-  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-24T12:00:00Z") });
+  // Parado na hora corrente: uma data fixa à frente prenderia a janela do limite dos testes seguintes.
+  const agora = Date.now();
+  t.mock.timers.enable({ apis: ["Date"], now: agora });
   comAviso({ type: "warning", href: HREF }, {
     muted_alerts: { "frete:loja": "2026-01-01T00:00:00.000Z", "sem_estoque:9": "2999-01-01T00:00:00.000Z" },
   });
@@ -180,7 +183,7 @@ test("PATCH calar: os objetos do aviso ficam 7 dias calados, a chave vencida sai
   const [gravado, apagado] = escritas();
   const calados = (gravado.corpo as { muted_alerts: Record<string, string> }).muted_alerts;
   assert.deepEqual(Object.keys(calados).sort(), ["gasto_sem_venda:meta-1", "gasto_sem_venda:meta-2", "sem_estoque:9"]);
-  assert.equal(calados["gasto_sem_venda:meta-1"], "2026-12-31T12:00:00.000Z");
+  assert.equal(calados["gasto_sem_venda:meta-1"], new Date(agora + 7 * 86_400_000).toISOString());
   assert.equal(gravado.url.searchParams.get("tenant_id"), `eq.${MINHA}`);
   const lido = doBanco().find((c) => c.url.pathname === "/rest/v1/notifications")!;
   assert.deepEqual([lido.url.searchParams.get("type"), lido.url.searchParams.get("id")], ["eq.warning", `eq.${AVISO}`]);
@@ -209,4 +212,73 @@ test("PATCH calar: operador 403; id torto ou junto com outra mudança 400", asyn
   papel = "owner";
   for (const corpo of [{ calar: "1" }, { calar: AVISO, funis: [] }]) assert.equal((await PATCH(pedir(corpo))).status, 400);
   assert.deepEqual(escritas(), []);
+});
+
+// --- O aviso de cookies -------------------------------------------------------------------------
+
+const LINK = "https://loja-exemplo.com.br/privacidade";
+
+/** O que foi gravado em `consent`, o último primeiro. */
+const consentGravado = () => (escritas().at(-1)?.corpo as { consent: Record<string, unknown> }).consent;
+const avisoDe = async (r: Response) => {
+  assert.equal(r.status, 200);
+  return ((await r.json()) as AjustesDaJornada).aviso;
+};
+
+test("GET: aviso desligado, com o texto padrão e sem contar respostas", async () => {
+  assert.deepEqual(await avisoDe(await GET(pedir())), {
+    ligado: false, texto: TEXTO_PADRAO, link: null, vendaSemVisita: false, listaDeclaradaEm: null, respostas: null,
+  });
+});
+
+test("PATCH: ligar pede a declaração e o link, e conta as respostas só da loja da sessão", async () => {
+  tabelas["HEAD /rest/v1/journey_visitors"] = (c: Chamada) => ({
+    status: 200,
+    contentRange: `*/${{ "eq.pode": 5, "eq.so_medir": 3, "eq.sem_resposta": 2 }[c.url.searchParams.get("consent")!]}`,
+  });
+  for (const aviso of [{ ligado: true, link: LINK }, { ligado: true, politica: true }]) {
+    assert.equal((await PATCH(pedir({ aviso }))).status, 400, JSON.stringify(aviso));
+  }
+  assert.deepEqual(escritas(), []);
+  const a = await avisoDe(await PATCH(pedir({ aviso: { ligado: true, politica: true, link: LINK } })));
+  assert.deepEqual(consentGravado(), {
+    modo: "aviso", versao: 1, texto: TEXTO_PADRAO, link: LINK, sem_visita: false, declarado_em: null, declarado_por: null,
+  });
+  assert.deepEqual(a.respostas, { pode: 5, soMedir: 3, semResposta: 2 });
+  const contagens = doBanco().filter((c) => c.url.pathname === "/rest/v1/journey_visitors");
+  assert.equal(contagens.length, 3);
+  for (const c of contagens) {
+    assert.equal(c.url.searchParams.get("tenant_id"), `eq.${MINHA}`);
+    assert.match(c.url.searchParams.get("last_seen_at") ?? "", /^gte\./);
+  }
+  assert.equal(escritas()[0].url.searchParams.get("tenant_id"), `eq.${MINHA}`);
+
+  assert.equal((await avisoDe(await PATCH(pedir({ aviso: { texto: "Podemos anotar?" } })))).texto, "Podemos anotar?");
+  assert.equal(consentGravado().versao, 2);
+  await PATCH(pedir({ aviso: { link: `${LINK}-nova` } }));
+  assert.equal(consentGravado().versao, 2);
+  assert.equal((await PATCH(pedir({ aviso: { link: "" } }))).status, 400);
+});
+
+test("PATCH: link só https, e a recusa não repete o digitado", async () => {
+  for (const link of ["http://loja-exemplo.com.br/segredo", "javascript:segredo", "https://segredo@loja-exemplo.com.br"]) {
+    const r = await PATCH(pedir({ aviso: { link } }));
+    assert.equal(r.status, 400, link);
+    assert.ok(!(await r.text()).includes("segredo"));
+  }
+  assert.deepEqual(escritas(), []);
+});
+
+test("PATCH: quem declarou a lista é a sessão; corpo com campo a mais ou de operador não grava", async () => {
+  for (const corpo of [{ aviso: {} }, { aviso: { lista: true, declarado_por: "x" } }, { aviso: { versao: 9 } }]) {
+    assert.equal((await PATCH(pedir(corpo))).status, 400, JSON.stringify(corpo));
+  }
+  papel = "operator";
+  assert.equal((await PATCH(pedir({ aviso: { lista: true } }))).status, 403);
+  assert.deepEqual(escritas(), []);
+  papel = "owner";
+  const a = await avisoDe(await PATCH(pedir({ aviso: { lista: true, vendaSemVisita: true } })));
+  assert.equal(consentGravado().declarado_por, "usuario-1");
+  assert.equal(a.listaDeclaradaEm, consentGravado().declarado_em);
+  assert.equal(a.vendaSemVisita, true);
 });

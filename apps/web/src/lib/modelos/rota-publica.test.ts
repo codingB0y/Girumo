@@ -7,6 +7,7 @@ import { responderSite, type DepsDoSite } from "./rota-publica";
 import { lerVitrine } from "@/lib/stores/store-products";
 import { marcaDaLoja } from "@/lib/stores/jornada-sites";
 import { problemasDoHtml } from "./teste/conferir";
+import { modeloAtendimento } from "./atendimento";
 import { modeloDaSacola } from "./teste/modelo-da-sacola";
 import { modeloDeTeste } from "./teste/modelo-de-teste";
 import type { Modelo, ProdutoNaPagina } from "./tipos";
@@ -47,7 +48,8 @@ const ITENS = PRODUTOS.map((p) => ({
 
 type Cenario = {
   paginas?: Record<string, PaginaLida>; pausadas?: string[]; redirecionamentos?: Record<string, string>;
-  desligada?: boolean; quebra?: keyof DepsDoSite; catalogo?: ProdutoNaPagina[];
+  desligada?: boolean; quebra?: keyof DepsDoSite; catalogo?: ProdutoNaPagina[]; chatsNoAr?: Record<string, string[]>;
+  aviso?: number; rastreio?: { pixel: string | null; ga4: string | null };
 };
 
 /** Loja A: `/s/loja-a` e links.loja-a.test. Loja B: `/s/loja-b` e links.loja-b.test, sem página nenhuma. */
@@ -63,13 +65,19 @@ function cenario(o: Cenario = {}) {
     lojaDoEndereco: com("lojaDoEndereco", (e) => ({ "loja-a": A, "loja-b": B, "endereco-velho": A })[e] ?? null),
     donoDoHost: com("donoDoHost", (h) => ({ "links.loja-a.test": A, "links.loja-b.test": B })[h] ?? null),
     ajustes: com("ajustes", (t) =>
-      o.desligada ? null : { endereco: t === A ? "loja-a" : "loja-b", marca: { nome: t === A ? "Loja A" : "Loja B" }, rastreio: { pixel: null, ga4: null } }),
+      o.desligada ? null : { endereco: t === A ? "loja-a" : "loja-b", marca: { nome: t === A ? "Loja A" : "Loja B" }, rastreio: o.rastreio ?? { pixel: null, ga4: null } }),
     pagina: com("pagina", (t, c) => (t === A ? (paginas[c] ?? null) : null)),
     mapa: com("mapa", (t) => ({
       paginas: t === A ? Object.fromEntries([...Object.keys(paginas).map((c) => [c, "no_ar"]), ...(o.pausadas ?? []).map((c) => [c, "pausada"])]) : {},
       redirecionamentos: t === A ? (o.redirecionamentos ?? {}) : {},
     })),
     medidor: com("medidor", () => ({ chave: "gs_0123456789abcdef" })),
+    aviso: async () => (o.aviso ? { versao: o.aviso } : null),
+    chats: async (tenantId, ids) => {
+      pedidos.push(`chats:${tenantId}:${ids.join(",")}`);
+      if (o.quebra === "chats") throw new Error("falhou");
+      return ids.filter((id) => o.chatsNoAr?.[tenantId]?.includes(id));
+    },
     produtos: async (tenantId, skus) => {
       pedidos.push(`produtos:${tenantId}:${skus.join(",")}`);
       if (o.quebra === "produtos") throw new Error("falhou o sku-1");
@@ -84,16 +92,17 @@ function cenario(o: Cenario = {}) {
     modelo: (id) =>
       id === "catalogo" ? { modelo: CATEGORIAS }
       : id === "loja" ? { modelo: modeloDaSacola }
+      : id === "atendimento" ? { modelo: modeloAtendimento }
       : id === "grupo-vip" ? { modelo: modeloDeTeste }
       : id === "produto" ? { modelo: { ...modeloDeTeste, filhos: "produto" } }
       : null,
   };
-  const abrir = (caminho: string, host = "www.girumo.com.br") => {
+  const abrir = (caminho: string, host = "www.girumo.com.br", cookie?: string) => {
     const url = new URL(caminho, "https://interno.test");
     // Como o Next: `params` chega decodificado, `req.url` não. No domínio de lojista, `req.url` ainda é o que a pessoa digitou.
     const segmentos = url.pathname.split("/").slice(2).map(decodeURIComponent);
     if (segmentos[0] === "_dominio" && host !== "www.girumo.com.br") url.pathname = url.pathname.replace("/_dominio", "");
-    return responderSite(new Request(url, { headers: { host, "x-nonce": NONCE } }), segmentos, deps);
+    return responderSite(new Request(url, { headers: { host, "x-nonce": NONCE, ...(cookie ? { cookie } : {}) } }), segmentos, deps);
   };
   return { abrir, pedidos };
 }
@@ -260,6 +269,27 @@ test("modelo que este código não conhece: 503, e não um 404 que tiraria a pá
   }
 });
 
+test("aviso de cookies: sem 'pode' o Pixel e o GA4 nascem negados; com 'pode' desta loja, não", async () => {
+  const rastreio = { pixel: "123456789012345", ga4: "G-ABC123DEF4" };
+  const abrir = async (aviso: number | undefined, cookie?: string) =>
+    (await cenario({ aviso, rastreio }).abrir("/s/loja-a/vip", undefined, cookie)).text();
+  const pode = `_gjc_${marcaDaLoja(A)}=1.2.t0abcd`;
+
+  const sem = await abrir(undefined);
+  assert.doesNotMatch(sem, /consent|gtag=/);
+  assert.equal(await abrir(undefined, pode), sem, "sem aviso, o cookie não muda nada");
+
+  const negada = await abrir(2);
+  assert.ok(negada.includes('window.fbq("consent","revoke");window.fbq("set"'));
+  assert.ok(negada.includes('gt("consent","default"'));
+  assert.ok(negada.includes("/j/t.js"));
+  for (const outro of [`_gjc_${marcaDaLoja(B)}=1.2`, `_gjc_${marcaDaLoja(A)}=1.1`]) assert.equal(await abrir(2, outro), negada, outro);
+
+  const dada = await abrir(2, pode);
+  assert.doesNotMatch(dada, /"consent"/);
+  assert.ok(dada.includes("gt=w.gtag=function"));
+});
+
 const PRODUTO: ProdutoNaPagina = {
   sku: "sku-1", produto: "p1", nome: "Vestido Lua", slug: "vestido-lua", preco: 50, precoPromocional: null,
   temEstoque: true, fotos: [], categoria: null,
@@ -289,6 +319,34 @@ test("catálogo fora: a página abre sem produtos e o log não leva SKU nem erro
   const r = await cenario({ paginas: comProdutos(), quebra: "produtos" }).abrir("/s/loja-a/vip");
   assert.equal(r.status, 200);
   assert.deepEqual(log, [["[site] produtos da página não lidos"]]);
+});
+
+const CHAT = "gw_abcdefgh23456789";
+const comChat = () => ({
+  "/vip": { ...pagina("atendimento"), publicada: { conteudo: { ...modeloAtendimento.exemplo, chat: CHAT }, escondidas: [], versaoDoModelo: 1 } },
+});
+
+test("o chat da página só é desenhado quando está no ar na própria loja", async () => {
+  const noAr = cenario({ paginas: comChat(), chatsNoAr: { [A]: [CHAT] } });
+  const html = await (await noAr.abrir("/s/loja-a/vip")).text();
+  assert.match(html, new RegExp(`data-chat="${CHAT}" data-src="/chat/w\\.js"`));
+  assert.deepEqual(noAr.pedidos.filter((p) => p.startsWith("chats:")), [`chats:${A}:${CHAT}`]);
+  // O mesmo id no ar, mas em outra loja: não desenha.
+  const deOutra = await (await cenario({ paginas: comChat(), chatsNoAr: { [B]: [CHAT] } }).abrir("/s/loja-a/vip")).text();
+  assert.equal(deOutra.includes(CHAT), false);
+});
+
+test("leitura do chat falhou: a página abre com o botão de WhatsApp, sem o chat", async (t) => {
+  t.mock.method(console, "error", () => undefined);
+  const r = await cenario({ paginas: comChat(), quebra: "chats" }).abrir("/s/loja-a/vip");
+  assert.equal(r.status, 200);
+  assert.equal((await r.text()).includes(CHAT), false);
+});
+
+test("página sem campo de chat não consulta chat nenhum", async () => {
+  const c = cenario();
+  await c.abrir("/s/loja-a/vip");
+  assert.equal(c.pedidos.some((p) => p.startsWith("chats:")), false);
 });
 
 const DO_CATALOGO: Cenario = { paginas: { "/catalogo": pagina("catalogo") }, catalogo: [{ ...PRODUTO, categoria: "Conjuntos" }] };

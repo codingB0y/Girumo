@@ -3,7 +3,9 @@ import "server-only";
 import { urlDaImagem } from "@/lib/bio/render/partes";
 import { getPublicSiteUrl } from "@/lib/brand";
 import { hostnameFromHostHeader, isFirstPartyHost, SITE_DOMINIO } from "@/lib/custom-domains/host";
+import { avisoDaLoja, permissaoDaPagina } from "@/lib/jornada/servidor";
 import { getActiveDomainTenant } from "@/lib/stores/custom-domains";
+import { chatPublicado } from "@/lib/stores/chat-flows";
 import { marcaDaLoja } from "@/lib/stores/jornada-sites";
 import {
   listarCatalogo, listarItensDoCarrinho, listarProdutosDaPagina, type ItemDoCarrinho,
@@ -11,7 +13,7 @@ import {
 
 import { ajustesDaLoja, lojaDoEndereco, mapaDaLoja, medidorDaLoja, paginaPublicada } from "./cache";
 import { caminhoValido, enderecoNoLugar, PEDACO_RE, type Lugar } from "./caminho";
-import { conteudoSeguro, skusDoModelo } from "./campos";
+import { chatsDoModelo, conteudoSeguro, skusDoModelo } from "./campos";
 import { montarContexto, trocarLoja } from "./contexto";
 import type { AjustesDaLoja, MapaDoSite, PaginaLida } from "./leitura";
 import { lerMarca } from "./marca";
@@ -35,8 +37,14 @@ const DEPS = {
   pagina: paginaPublicada,
   mapa: mapaDaLoja,
   medidor: medidorDaLoja,
+  aviso: avisoDaLoja,
   modelo: modeloPronto,
   produtos: listarProdutosDaPagina,
+  /** Dos ids pedidos, os chats no ar DESTA loja. */
+  chats: async (tenantId: string, ids: readonly string[]): Promise<string[]> => {
+    const lidos = await Promise.all(ids.map((id) => chatPublicado(id)));
+    return lidos.flatMap((c) => (c && c.tenantId === tenantId ? [c.publicId] : []));
+  },
   catalogo: listarCatalogo,
   itens: listarItensDoCarrinho,
 };
@@ -140,7 +148,7 @@ export function urlDaPagina(lugar: Lugar, host: string, caminho: string): string
 
 function lerBusca(bruto: Record<string, unknown>, marca: Marca): Busca {
   const linha = (v: unknown, max: number) => (typeof v === "string" ? trocarLoja(v.trim(), marca).slice(0, max) : "");
-  const imagem = urlDaImagem(linha(bruto.imagem, 64), 1200);
+  const imagem = urlDaImagem(linha(bruto.imagem, 200), 1200);
   return {
     titulo: linha(bruto.titulo, 120) || marca.nome || "Loja",
     descricao: linha(bruto.descricao, 300),
@@ -154,21 +162,36 @@ function lerBusca(bruto: Record<string, unknown>, marca: Marca): Busca {
 function vendaDaPagina(loja: Loja, url: string, itens: readonly ItemDoCarrinho[]): VendaDaPagina {
   const links = itens.flatMap(({ sku }) => conferirSacola([{ sku, quantidade: 1 }], itens, url).pagamentos.map((g) => [sku, g.url] as const));
   // No host da Girumo, o mesmo para todas as lojas, o nome leva a marca da loja, como os da etiqueta.
-  return { sacola: `girumo_sacola${loja.lugar.uso === "girumo" ? `_${marcaDaLoja(loja.tenantId)}` : ""}`, links: Object.fromEntries(links) };
+  return {
+    sacola: `girumo_sacola${loja.lugar.uso === "girumo" ? `_${marcaDaLoja(loja.tenantId)}` : ""}`,
+    links: Object.fromEntries(links),
+    conjunto: (pedido) => conferirSacola(pedido, itens, url),
+  };
 }
 
 async function pagina(req: Request, loja: Loja, caminho: string, p: PaginaLida, filho: string | null, deps: DepsDoSite): Promise<Response> {
   const pronto = deps.modelo(p.modelo);
   const conteudo = pronto && conteudoNaVersao(pronto, p.publicada.conteudo, p.publicada.versaoDoModelo);
   if (!pronto || !conteudo) throw new Error(`modelo ${p.modelo} v${p.publicada.versaoDoModelo} sem como desenhar`);
-  const medidor = await deps.medidor(loja.tenantId).catch(() => {
-    console.error("[site] medidor da Jornada não lido");
-    return null;
-  });
+  const [medidor, aviso] = await Promise.all([
+    deps.medidor(loja.tenantId).catch(() => {
+      console.error("[site] medidor da Jornada não lido");
+      return null;
+    }),
+    deps.aviso(loja.tenantId),
+  ]);
   // O preço, o estoque e o link vêm do catálogo, nunca do conteúdo. Catálogo fora não derruba a página.
   const porCategoria = pronto.modelo.filhos === "categoria";
   const { produtos, itens, categorias } = await lerProdutos(loja, pronto.modelo, conteudo, deps);
   const daPagina = filho === null ? caminho : caminho.slice(0, caminho.lastIndexOf("/"));
+  // Chat pausado, apagado ou de outra loja vira botão de WhatsApp. Leitura fora não derruba a página.
+  const pedidos = chatsDoModelo(pronto.modelo, conteudoSeguro(pronto.modelo, conteudo), p.publicada.escondidas);
+  const chats = pedidos.length
+    ? await deps.chats(loja.tenantId, pedidos).catch(() => {
+        console.error("[site] chat da página não lido");
+        return [];
+      })
+    : [];
   const contexto = montarContexto({
     modelo: pronto.modelo,
     modo: "publica",
@@ -180,6 +203,7 @@ async function pagina(req: Request, loja: Loja, caminho: string, p: PaginaLida, 
     venda: vendaDaPagina(loja, urlDaPagina(loja.lugar, req.headers.get("host") ?? "", caminho), itens),
     filho,
     produtos,
+    chats,
     caminho: daPagina,
   });
   let busca = lerBusca(p.busca, loja.marca);
@@ -195,7 +219,7 @@ async function pagina(req: Request, loja: Loja, caminho: string, p: PaginaLida, 
     }
   }
   const html = renderPagina(
-    { modelo: pronto.modelo, contexto, busca, medidor, rastreio: loja.ajustes.rastreio },
+    { modelo: pronto.modelo, contexto, busca, medidor, rastreio: loja.ajustes.rastreio, aviso: permissaoDaPagina(req, loja.tenantId, aviso) },
     { modo: "publica", nonce: req.headers.get("x-nonce") },
   );
   return new Response(html, { status: 200, headers: HTML });

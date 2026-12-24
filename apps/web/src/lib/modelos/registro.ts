@@ -3,8 +3,10 @@
  *
  * Para cadastrar: `lib/modelos/<id>/` com o `Modelo`, as fotos de exemplo em `public/modelos/<id>/` e uma linha abaixo.
  */
+import { modeloAtendimento } from "./atendimento";
 import { modeloCatalogo } from "./catalogo";
 import { modeloGrupoVip } from "./grupo-vip";
+import { modeloOferta } from "./oferta";
 import { modeloQuiz } from "./quiz";
 import type { IdDoModelo, Modelo } from "./tipos";
 
@@ -17,8 +19,10 @@ export type ModeloPronto = {
 
 export const MODELOS_PRONTOS: Readonly<Partial<Record<IdDoModelo, ModeloPronto>>> = {
   "grupo-vip": { modelo: modeloGrupoVip },
+  atendimento: { modelo: modeloAtendimento },
   quiz: { modelo: modeloQuiz },
   catalogo: { modelo: modeloCatalogo },
+  oferta: { modelo: modeloOferta },
 };
 
 export function modeloPronto(id: string): ModeloPronto | null {

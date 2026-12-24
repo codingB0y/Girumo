@@ -427,6 +427,7 @@ test("horaDoBling e diaDoBling em São Paulo (UTC−3), com meia-noite em 00", (
 
 const DETALHE = {
   ...PEDIDO,
+  loja: { id: 205 },
   numeroLoja: " 98765 ",
   observacoes: "Entregar para Fulana Exemplo, Rua Inventada 10, combinado no zap (7k3f2)",
   observacoesInternas: "Veio com o codigo 8M4G3 ou AT123",
@@ -448,6 +449,7 @@ test("detalhe do pedido: só itens, número da loja e códigos; a observação e
       { nome: "Saia", sku: null, quantidade: null, preco: null },
     ],
     numeroDaLoja: "98765",
+    canal: 205,
     temObservacao: true,
     codigos: ["7K3F2", "8M4G3", "AT123"],
   });
@@ -461,7 +463,7 @@ test("detalhe do pedido: campos que faltam, 404 e corpo de outro pedido", async 
     new ErroBling("nao_encontrado", 404, "x"),
     { data: { ...DETALHE, id: 999 } },
   ]);
-  assert.deepEqual(await obterDetalheDoPedido(cliente, PEDIDO.id), { itens: [], numeroDaLoja: null, temObservacao: false, codigos: [] });
+  assert.deepEqual(await obterDetalheDoPedido(cliente, PEDIDO.id), { itens: [], numeroDaLoja: null, canal: null, temObservacao: false, codigos: [] });
   assert.equal(await obterDetalheDoPedido(cliente, PEDIDO.id), null);
   await assert.rejects(obterDetalheDoPedido(cliente, PEDIDO.id), (e: unknown) => e instanceof ErroBling && e.tipo === "invalido" && !/Fulana/.test(e.message));
 });

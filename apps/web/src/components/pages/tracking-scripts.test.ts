@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { montarGv } from "@/lib/jornada/codigo";
 
-import { porEtiqueta, semGvNaUrl } from "./tracking-scripts";
+import { porEtiqueta, porRastreadores, semGvNaUrl } from "./tracking-scripts";
 
 type Falso = { src?: string; async?: boolean; nonce?: string; dataset: Record<string, string> };
 
@@ -80,4 +80,47 @@ test("Pixel: com gv e sem etiqueta (loja desligada ou não lida), tira na hora",
   const j = janelaFalsa(`?utm_source=ig&gv=${GV}&q=a%20b`);
   semGvNaUrl(j.w, null, j.seguir);
   assert.deepEqual(j.vistos, [LIMPA]);
+});
+
+// --- O aviso de cookies -------------------------------------------------------------------------
+
+/** `window` e `document` de mentira para o que `porRastreadores` toca. */
+function rastreadores(aviso?: { pode: boolean }) {
+  const postos: { textContent?: string; src?: string }[] = [];
+  const janela: { dataLayer?: ArrayLike<unknown>[] } = {};
+  const antes = { window: globalThis.window, document: globalThis.document };
+  Object.assign(globalThis, {
+    window: janela,
+    document: { createElement: () => ({}), head: { appendChild: (s: { src?: string }) => postos.push(s) } },
+  });
+  try {
+    porRastreadores("123456789012345", "G-ABC123DEF4", null, aviso);
+  } finally {
+    Object.assign(globalThis, antes);
+  }
+  const fila = janela.dataLayer ?? [];
+  return { pixel: postos[0].textContent ?? "", fila, comandos: fila.map((a) => Array.from(a)[0]) };
+}
+
+test("sem aviso, o Pixel e o GA4 entram como antes", () => {
+  const r = rastreadores();
+  assert.ok(r.pixel.includes("'https://connect.facebook.net/en_US/fbevents.js');fbq('init','123456789012345');fbq('track','PageView');"));
+  assert.doesNotMatch(r.pixel, /consent/);
+  assert.deepEqual(r.comandos, ["js", "config"]);
+  assert.ok(Array.isArray(r.fila[0]));
+});
+
+test("com aviso sem 'pode', revoga antes do init e nega o GA4 antes do config, como `arguments`", () => {
+  const r = rastreadores({ pode: false });
+  assert.ok(r.pixel.includes("fbq('consent','revoke');fbq('init',"));
+  assert.deepEqual(r.comandos, ["consent", "js", "config"]);
+  // Array o gtag.js ignora: a permissão tem de ir como `arguments`.
+  assert.equal(Array.isArray(r.fila[0]), false);
+});
+
+test("com aviso e 'pode', nada negado, e o gtag aceita o update da etiqueta", () => {
+  const r = rastreadores({ pode: true });
+  assert.doesNotMatch(r.pixel, /consent/);
+  assert.deepEqual(r.comandos, ["js", "config"]);
+  assert.equal(Array.isArray(r.fila[0]), false);
 });

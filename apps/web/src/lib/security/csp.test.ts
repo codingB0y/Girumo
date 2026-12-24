@@ -297,7 +297,8 @@ test("CSP das páginas da loja (contrato M2)", () => {
     "media-src https:",
     "font-src 'self'",
     `connect-src 'self' https://${PUBLIC_SITE_HOST} https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com`,
-    `frame-src https://${PUBLIC_SITE_HOST} https://www.youtube-nocookie.com https://player.vimeo.com`,
+    // 'self': o chat encaixado numa página no próprio www (ou num preview, onde a origem é outra).
+    `frame-src 'self' https://${PUBLIC_SITE_HOST} https://www.youtube-nocookie.com https://player.vimeo.com`,
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",
@@ -422,7 +423,9 @@ test("cache dos arquivos do widget: carregador 10 min, conversa um ano, cada um 
   assert.match(NEXT_CONFIG, /const cacheDaConversa = \[\{ key: "Cache-Control", value: "public, max-age=31536000, immutable" \}\];/);
   // Cada regra casa só o seu arquivo (o ponto é literal, não "qualquer caractere").
   assert.match(NEXT_CONFIG, /\{ source: "\/j\/t\.js", headers: cacheDoCarregador \}/);
-  const arquivos = ["/chat/w.js", "/j/t.js", "/chat/c.js", "/chat/c.css"];
+  assert.match(NEXT_CONFIG, /\{ source: "\/j\/a\.js", headers: cacheDoCarregador \}/);
+  assert.match(NEXT_CONFIG, /\{ source: "\/j\/p\.js", headers: cacheDoCarregador \}/);
+  const arquivos = ["/chat/w.js", "/j/t.js", "/j/a.js", "/j/p.js", "/j/f.js", "/chat/c.js", "/chat/c.css"];
   for (const arquivo of arquivos) {
     const casa = regra(arquivo);
     for (const p of [...arquivos, "/chat/wxjs", "/chat/cxjs", "/chat/gw_0123456789abcdef", `${arquivo}/x`]) {
@@ -438,4 +441,13 @@ test("a CSP estática do painel deixa embutir o www (prévia do Chat do site) e 
   assert.match(NEXT_CONFIG, /import \{[^}]*\bPUBLIC_SITE_HOST\b[^}]*\} from "\.\/src\/lib\/domain-redirects"/);
   assert.equal(PUBLIC_SITE_HOST, "www.girumo.com.br");
   assert.match(NEXT_CONFIG, /\{ key: "X-Frame-Options", value: "DENY" \}/);
+});
+
+// --- Fotos dos produtos (Jornada M8) ---
+
+test("a CSP do painel deixa a foto da Yampi entrar, e só aquele host dela", () => {
+  const lista = NEXT_CONFIG.match(/`img-src 'self' data: blob: [^`]*\$\{CDN_DOS_ANEXOS\}[^`]*`/)?.[0];
+  assert.ok(lista, "img-src da CSP do painel não encontrada no next.config.ts");
+  assert.match(lista, /\shttps:\/\/images\.yampi\.me(\s|`)/);
+  assert.doesNotMatch(lista, /\shttps:(\s|`)|\*\.yampi/);
 });

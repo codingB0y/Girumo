@@ -1,4 +1,4 @@
-import { corpoDosAjustes, lerTelefones, type CorpoDosAjustes } from "@/lib/jornada/ajustes";
+import { corpoDosAjustes, lerTelefones, mudarAviso, type CorpoDosAjustes } from "@/lib/jornada/ajustes";
 import { lerDominio } from "@/lib/jornada/dominio";
 import { erroDaJornada, limiteDaLoja, lojaDaJornada, recusa, resposta } from "@/lib/jornada/painel-api";
 import { hasPermission } from "@/lib/permissions";
@@ -55,7 +55,7 @@ async function daLoja(tenantId: string, { rotulo, hosts }: Lista, jaTinha: strin
   return aceitos;
 }
 
-async function mudancaDe(tenantId: string, c: CorpoDosAjustes): Promise<MudancaDoSite | Response> {
+async function mudancaDe(tenantId: string, usuarioId: string | null, c: CorpoDosAjustes): Promise<MudancaDoSite | Response> {
   // Primeiro a forma de tudo: entrada torta não custa consulta.
   const dominios = c.dominios && limpar("site", c.dominios);
   if (dominios instanceof Response) return dominios;
@@ -79,11 +79,16 @@ async function mudancaDe(tenantId: string, c: CorpoDosAjustes): Promise<MudancaD
     muda.telefonesDaLoja = lido.chaves;
   }
   if (c.funis) muda.funis = c.funis;
+  if (c.aviso) {
+    const lido = mudarAviso(site.aviso, c.aviso, { id: usuarioId, agora: new Date().toISOString() });
+    if (!lido.ok) return recusa(lido.erro);
+    muda.aviso = lido.aviso;
+  }
   return muda;
 }
 
 /**
- * PATCH /api/jornada/ajustes { dominios?, checkout?, telefones?, funis? } — cada lista enviada substitui a salva.
+ * PATCH /api/jornada/ajustes { dominios?, checkout?, telefones?, funis?, aviso? } — cada lista enviada substitui a salva.
  * { calar: <id do aviso> } — cala por 7 dias o que o aviso cita e o tira do sino.
  */
 export async function PATCH(req: Request): Promise<Response> {
@@ -100,7 +105,8 @@ export async function PATCH(req: Request): Promise<Response> {
       if (feito === "sem_permissao") return recusa("Sem permissão para esta ação.", 403);
       return resposta({ ok: true }, 200);
     }
-    const muda = await mudancaDe(loja.tenantId, lido.data);
+    const { authUserId } = await getRouteTenantContext(req, { allowEngine: false });
+    const muda = await mudancaDe(loja.tenantId, authUserId, lido.data);
     if (muda instanceof Response) return muda;
     await salvarSite(loja.tenantId, muda);
     return resposta(await lerAjustes(loja.tenantId, true), 200);

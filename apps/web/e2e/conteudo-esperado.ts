@@ -93,6 +93,12 @@ async function chatIndisponivel(request: APIRequestContext): Promise<string | nu
   return liberado ? null : "A loja de QA não tem chat_enabled; libere em Admin › Loja › Chat do site.";
 }
 
+async function produtosIndisponivel(request: APIRequestContext): Promise<string | null> {
+  const res = await request.get("/api/site/status");
+  const liberado = res.ok() && ((await res.json()) as { enabled?: boolean }).enabled === true;
+  return liberado ? null : "A loja de QA não tem site_enabled; libere em Admin › Loja.";
+}
+
 /**
  * Pega o primeiro texto util de uma lista de registros da API.
  *
@@ -186,6 +192,12 @@ export const CONTEUDO_ESPERADO: Record<string, ConteudoEsperado> = {
       marca: (j) => primeiroTexto((j as { conflitos?: unknown } | null)?.conflitos, "nome"),
       vazio: /Nenhum grupo está em duas campanhas/,
     },
+  },
+
+  "/painel/produtos": {
+    ancora: /vêm da Yampi/,
+    semLista: "A lista vem da Yampi, que a loja de QA não tem; painel-produtos.spec.ts cobre a lista com a rota respondida.",
+    indisponivel: produtosIndisponivel,
   },
 
   "/painel/comunidades": {
@@ -361,6 +373,12 @@ export const CONTEUDO_ESPERADO: Record<string, ConteudoEsperado> = {
   "/painel/pages/nova": {
     ancora: /Nova página/,
     semLista: "Formulario de criacao; nao lista registro existente.",
+  },
+
+  "/painel/pages/site/dados": {
+    // A loja de QA não tem `site_enabled`: a rota responde 404 e a tela diz isso. Com a liberação, o formulário.
+    ancora: /Nome da loja|Página não encontrada/,
+    semLista: "Formulário dos dados da loja; não lista registro existente.",
   },
 
   "/painel/resultados": {

@@ -1,18 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import {
-  CHAVE_DA_ORIGEM,
-  VALIDADE_DA_ORIGEM_MS,
-  anuncioDaUrl,
-  lerCookie,
-  lerGuardada,
-  origemDaAberturaDireta,
-  origemDaVisita,
-  proximaOrigem,
-  referrerDeFora,
-  type OrigemGuardada,
-} from "./origem";
+import { CHAVE_DA_ORIGEM, VALIDADE_DA_ORIGEM_MS, anuncioDaUrl, lerCookie, lerGuardada, origemDaAberturaDireta, origemDaVisita, proximaOrigem, referrerDeFora, type OrigemGuardada, chaveDaOrigem, cookiesDaVisita } from "./origem";
 
 const AGORA = Date.UTC(2026, 11, 7, 12, 0, 0);
 const DIA = 24 * 60 * 60 * 1000;
@@ -229,4 +218,14 @@ test("origemDaAberturaDireta lê UTMs e gclid da própria URL, sem query na pág
   assert.equal(v.utm.source, null);
   assert.equal(v.referrer, null);
   assert.equal(v.gclid, null);
+});
+
+test("na Girumo o host é de todas as lojas: a origem é guardada por chat e o _fbc de outra loja não vale", () => {
+  assert.equal(chaveDaOrigem("gw_aaaaaaaaaaaaaaaa", false), CHAVE_DA_ORIGEM);
+  assert.equal(chaveDaOrigem("gw_aaaaaaaaaaaaaaaa", true), `${CHAVE_DA_ORIGEM}_gw_aaaaaaaaaaaaaaaa`);
+  const cookies = "a=1; _fbc=fb.1.1.DE_OUTRA; _fbp=fb.1.1.NAVEGADOR";
+  assert.equal(cookiesDaVisita(cookies, false), cookies);
+  const limpos = cookiesDaVisita(cookies, true);
+  assert.equal(lerCookie(limpos, "_fbc"), null);
+  assert.equal(lerCookie(limpos, "_fbp"), "fb.1.1.NAVEGADOR");
 });
