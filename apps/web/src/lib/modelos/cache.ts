@@ -2,12 +2,9 @@ import "server-only";
 
 import { revalidateTag, unstable_cache } from "next/cache";
 
-import { listarItensDoCarrinho, listarProdutosDaPagina, type ItemDoCarrinho } from "@/lib/stores/store-products";
-
 import { caminhoValido } from "./caminho";
 import { UUID_RE } from "./campos";
 import { fonteDoSite, type AjustesDaLoja, type MapaDoSite, type PaginaLida } from "./leitura";
-import type { ProdutoNaPagina } from "./tipos";
 
 /**
  * Dado da página pública em cache (5 min); o HTML é montado a cada request, porque o nonce muda. Molde: `lib/bio/cache`.
@@ -23,8 +20,6 @@ import type { ProdutoNaPagina } from "./tipos";
  */
 
 const REVALIDATE = 300;
-/** Preço e estoque da página. A sacola não passa por aqui: confere na tabela a cada abertura. */
-const REVALIDATE_DOS_PRODUTOS = 60;
 
 export const tagDoEndereco = (endereco: string): string => `site-endereco:${endereco}`;
 export const tagDaLoja = (tenantId: string): string => `site-loja:${tenantId}`;
@@ -36,8 +31,8 @@ export function tagsDaPagina(tenantId: string, caminhos: readonly string[]): str
   return [tagDoMapa(tenantId), ...new Set(caminhos.filter(caminhoValido).map((c) => tagDaPagina(tenantId, c)))];
 }
 
-function guardado<T>(chave: string[], tags: string[], ler: () => Promise<T>, revalidate = REVALIDATE): Promise<T> {
-  return unstable_cache(ler, ["site", ...chave], { revalidate, tags })();
+function guardado<T>(chave: string[], tags: string[], ler: () => Promise<T>): Promise<T> {
+  return unstable_cache(ler, ["site", ...chave], { revalidate: REVALIDATE, tags })();
 }
 
 /** Os ids de campanha do conteúdo: campo `campanha` e link de grupo, onde estiverem. */
@@ -78,28 +73,6 @@ export function mapaDaLoja(tenantId: string): Promise<MapaDoSite> {
 
 export function medidorDaLoja(tenantId: string): Promise<{ chave: string } | null> {
   return guardado(["medidor", tenantId], [tagDaLoja(tenantId)], () => fonteDoSite.medidor(tenantId));
-}
-
-export type ProdutosDaLoja = { produtos: ProdutoNaPagina[]; itens: ItemDoCarrinho[] };
-
-/**
- * O `unstable_cache` entrega o que venceu e renova por trás: em página parada, a primeira visita do dia veria o preço, o
- * link e o produto escondido de ontem. Passou da idade, lê agora.
- */
-export async function naIdade<T>(guardada: () => Promise<T & { em: number }>, ler: () => Promise<T>, agora = Date.now()): Promise<T> {
-  const g = await guardada();
-  return agora - g.em <= REVALIDATE_DOS_PRODUTOS * 1000 ? g : ler();
-}
-
-/** Os produtos escolhidos na página: o que ela mostra e o que monta o link de pagamento. */
-export function produtosDaLoja(tenantId: string, skus: readonly string[]): Promise<ProdutosDaLoja> {
-  const ler = async (): Promise<ProdutosDaLoja> => {
-    const [produtos, itens] = await Promise.all([listarProdutosDaPagina(tenantId, skus), listarItensDoCarrinho(tenantId, skus)]);
-    return { produtos, itens };
-  };
-  const guardada = () =>
-    guardado(["produtos", tenantId, skus.join()], [tagDaLoja(tenantId)], async () => ({ ...(await ler()), em: Date.now() }), REVALIDATE_DOS_PRODUTOS);
-  return naIdade(guardada, ler);
 }
 
 /** Publicar, pausar, voltar versão, trocar título ou caminho: `caminhos` = o de agora e o de antes. */

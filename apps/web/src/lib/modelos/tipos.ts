@@ -73,6 +73,11 @@ export type Modelo = {
   script: string | null;
   /** JSON-LD. */
   dadosDaBusca?(c: ContextoDaPagina): object[];
+  /**
+   * Página que grava o cadastro e segue nela mesma (quiz): vale sem campanha e a resposta não leva link de grupo.
+   * `etiquetas` confere o que o navegador mandou contra o conteúdo publicado e devolve o que vai em `site_captures.tags`.
+   */
+  cadastro?: { etiquetas(conteudo: Conteudo, respostas: string, marca: Marca): string[] };
 };
 
 export type NomeDaCor = "principal" | "destaque" | "fundo" | "texto";

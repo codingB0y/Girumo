@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { campanhasDoConteudo, naIdade, tagDaLoja, tagDaPagina, tagDoEndereco, tagDoMapa, tagsDaPagina } from "./cache";
+import { campanhasDoConteudo, tagDaLoja, tagDaPagina, tagDoEndereco, tagDoMapa, tagsDaPagina } from "./cache";
 
 /** `unstable_cache` e `revalidateTag` só rodam dentro do Next: aqui se provam as tags e o que decide a leitura. */
 
@@ -29,11 +29,4 @@ test("acha as campanhas usadas em qualquer lugar do conteúdo, sem repetir e sem
   };
   assert.deepEqual(campanhasDoConteudo(conteudo), [C1, C2]);
   assert.deepEqual(campanhasDoConteudo(null), []);
-});
-
-test("produto guardado há mais de 60 s não serve: lê agora", async () => {
-  const ler = async () => ({ v: "agora" });
-  const guardada = async () => ({ v: "guardado", em: 1_000 });
-  assert.equal((await naIdade(guardada, ler, 61_000)).v, "guardado");
-  assert.equal((await naIdade(guardada, ler, 61_001)).v, "agora");
 });

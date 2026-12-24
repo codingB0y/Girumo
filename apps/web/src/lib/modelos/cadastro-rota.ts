@@ -13,7 +13,7 @@ import { USE_SUPABASE } from "@/lib/stores/use-supabase";
 import { cadastrar, eventIdValido, sha256, type Cadastrado, type DepsDoCadastro } from "./cadastro";
 import { ajustesDaLoja, lojaDoEndereco, mapaDaLoja, paginaPublicada } from "./cache";
 import { caminhoValido } from "./caminho";
-import { UUID_RE } from "./campos";
+import { conteudoSeguro, UUID_RE } from "./campos";
 import { conteudoNaVersao, modeloPronto } from "./registro";
 import { acharLoja } from "./rota-publica";
 
@@ -23,6 +23,8 @@ import { acharLoja } from "./rota-publica";
  *
  * Com JavaScript o corpo é JSON e a resposta leva o link e o pixel. Sem, é um formulário comum e a resposta é uma
  * página curta com o botão: redirecionar para o WhatsApp bateria na `form-action` da CSP.
+ *
+ * Modelo com `cadastro` (quiz): a pessoa segue na página. A campanha é opcional e o link nunca vai na resposta.
  */
 const DEPS = {
   comBanco: () => USE_SUPABASE,
@@ -32,6 +34,7 @@ const DEPS = {
   pagina: paginaPublicada,
   mapa: mapaDaLoja,
   limitar: checkRateLimit,
+  modelo: modeloPronto,
   nucleo: undefined as DepsDoCadastro | undefined,
 };
 export type DepsDaRota = typeof DEPS;
@@ -64,7 +67,7 @@ function respostas(querJson: boolean, voltar: string | null): Volta {
 
 function pronto(querJson: boolean, c: Cadastrado | null): Response {
   if (querJson) return json(c ? { redirect: c.redirect, pixel: c.pixel, evento: c.evento, event_id: c.eventId } : { redirect: null, pixel: null, evento: "", event_id: "" });
-  return c
+  return c?.redirect
     ? pagina("Quase lá", `<p>Toque no botão para entrar no grupo.</p><a href="${escapeHtml(c.redirect)}">Entrar no grupo do WhatsApp</a>`, 200)
     : pagina("Recebido", "", 200);
 }
@@ -148,17 +151,22 @@ export async function receberCadastro(req: Request, deps: DepsDaRota = DEPS): Pr
     if (await deps.limitar(`cadastro:${tenantId}`, 300, MINUTO)) return muitos();
 
     const lida = await deps.pagina(tenantId, partes.caminho);
-    const modelo = lida && modeloPronto(lida.modelo);
+    const modelo = lida && deps.modelo(lida.modelo);
     const conteudo = modelo && conteudoNaVersao(modelo, lida.publicada.conteudo, lida.publicada.versaoDoModelo);
     if (!lida || !conteudo) return semPaginaAchada();
     const campanhaId = conteudo.campanha;
     const semCampanha = () => volta.falha("campanha", "Esta página ainda não tem grupo.", 409);
-    if (typeof campanhaId !== "string" || !UUID_RE.test(campanhaId) || !Object.hasOwn(lida.grupos, campanhaId)) return semCampanha();
+    const campanha =
+      typeof campanhaId === "string" && UUID_RE.test(campanhaId) && Object.hasOwn(lida.grupos, campanhaId)
+        ? { id: campanhaId, grupoSlug: lida.grupos[campanhaId] }
+        : null;
+    const noMeio = modelo.modelo.cadastro;
+    if (!campanha && !noMeio) return semCampanha();
 
     // O cadastro mais novo leva o crédito da venda: ninguém troca o de um telefone à vontade. Estourou o teto, a pessoa
     // ainda entra no grupo, sem cadastro: assim ninguém trava o número de outra fora dele.
     if (await deps.limitar(`cadastro-tel:${tenantId}:${sha256(whatsapp).slice(0, 32)}`, 5, 60 * MINUTO)) {
-      return pronto(querJson, { redirect: `/r/${lida.grupos[campanhaId]}`, pixel: null, evento: "", eventId: "" });
+      return pronto(querJson, noMeio || !campanha ? null : { redirect: `/r/${campanha.grupoSlug}`, pixel: null, evento: "", eventId: "" });
     }
 
     // Sem JavaScript não há id da página: o mesmo número na mesma página e hora é o mesmo envio.
@@ -168,8 +176,14 @@ export async function receberCadastro(req: Request, deps: DepsDaRota = DEPS): Pr
     const feito = await cadastrar(
       {
         tenantId,
-        campanhaId,
-        grupoSlug: lida.grupos[campanhaId],
+        campanha,
+        naPagina: noMeio
+          ? {
+              paginaId: lida.id,
+              pixel: loja.ajustes.rastreio.pixel,
+              etiquetas: noMeio.etiquetas(conteudoSeguro(modelo.modelo, conteudo), corpo.respostas ?? "", loja.marca),
+            }
+          : null,
         pagina: url,
         referrer: corpo.referrer || null,
         whatsapp,

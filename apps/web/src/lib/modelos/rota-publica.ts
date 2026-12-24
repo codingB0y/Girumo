@@ -5,10 +5,11 @@ import { getPublicSiteUrl } from "@/lib/brand";
 import { hostnameFromHostHeader, isFirstPartyHost, SITE_DOMINIO } from "@/lib/custom-domains/host";
 import { getActiveDomainTenant } from "@/lib/stores/custom-domains";
 import { marcaDaLoja } from "@/lib/stores/jornada-sites";
+import { listarItensDoCarrinho, listarProdutosDaPagina, type ItemDoCarrinho } from "@/lib/stores/store-products";
 
-import { ajustesDaLoja, lojaDoEndereco, mapaDaLoja, medidorDaLoja, paginaPublicada, produtosDaLoja, type ProdutosDaLoja } from "./cache";
+import { ajustesDaLoja, lojaDoEndereco, mapaDaLoja, medidorDaLoja, paginaPublicada } from "./cache";
 import { caminhoValido, enderecoNoLugar, PEDACO_RE, type Lugar } from "./caminho";
-import { camposDoModelo, skusDoConteudo } from "./campos";
+import { conteudoSeguro, skusDoModelo } from "./campos";
 import { montarContexto, trocarLoja } from "./contexto";
 import type { AjustesDaLoja, MapaDoSite, PaginaLida } from "./leitura";
 import { lerMarca } from "./marca";
@@ -32,8 +33,9 @@ const DEPS = {
   pagina: paginaPublicada,
   mapa: mapaDaLoja,
   medidor: medidorDaLoja,
-  produtos: produtosDaLoja,
   modelo: modeloPronto,
+  produtos: listarProdutosDaPagina,
+  itens: listarItensDoCarrinho,
 };
 export type DepsDoSite = typeof DEPS;
 
@@ -146,9 +148,7 @@ function lerBusca(bruto: Record<string, unknown>, marca: Marca): Busca {
   };
 }
 
-const SEM_PRODUTOS: ProdutosDaLoja = { produtos: [], itens: [] };
-
-function vendaDaPagina(loja: Loja, url: string, itens: ProdutosDaLoja["itens"]): VendaDaPagina {
+function vendaDaPagina(loja: Loja, url: string, itens: readonly ItemDoCarrinho[]): VendaDaPagina {
   const links = itens.flatMap(({ sku }) => conferirSacola([{ sku, quantidade: 1 }], itens, url).pagamentos.map((g) => [sku, g.url] as const));
   // No host da Girumo, o mesmo para todas as lojas, o nome leva a marca da loja, como os da etiqueta.
   return { sacola: `girumo_sacola${loja.lugar.uso === "girumo" ? `_${marcaDaLoja(loja.tenantId)}` : ""}`, links: Object.fromEntries(links) };
@@ -158,14 +158,18 @@ async function pagina(req: Request, loja: Loja, caminho: string, p: PaginaLida, 
   const pronto = deps.modelo(p.modelo);
   const conteudo = pronto && conteudoNaVersao(pronto, p.publicada.conteudo, p.publicada.versaoDoModelo);
   if (!pronto || !conteudo) throw new Error(`modelo ${p.modelo} v${p.publicada.versaoDoModelo} sem como desenhar`);
-  const skus = skusDoConteudo(camposDoModelo(pronto.modelo), conteudo);
-  const [medidor, { produtos, itens }] = await Promise.all([
-    deps.medidor(loja.tenantId).catch(() => {
-      console.error("[site] medidor da Jornada não lido");
-      return null;
-    }),
-    skus.length ? deps.produtos(loja.tenantId, skus) : SEM_PRODUTOS,
-  ]);
+  const medidor = await deps.medidor(loja.tenantId).catch(() => {
+    console.error("[site] medidor da Jornada não lido");
+    return null;
+  });
+  // O preço, o estoque e o link vêm do catálogo, nunca do conteúdo. Catálogo fora não derruba a página.
+  const skus = skusDoModelo(pronto.modelo, conteudoSeguro(pronto.modelo, conteudo));
+  const [produtos, itens] = skus.length
+    ? await Promise.all([deps.produtos(loja.tenantId, skus), deps.itens(loja.tenantId, skus)]).catch(() => {
+        console.error("[site] produtos da página não lidos");
+        return [[], []];
+      })
+    : [[], []];
   const contexto = montarContexto({
     modelo: pronto.modelo,
     modo: "publica",
@@ -174,9 +178,9 @@ async function pagina(req: Request, loja: Loja, caminho: string, p: PaginaLida, 
     lugar: loja.lugar,
     escondidas: p.publicada.escondidas,
     grupos: p.grupos,
-    produtos,
     venda: vendaDaPagina(loja, urlDaPagina(loja.lugar, req.headers.get("host") ?? "", caminho), itens),
     filho,
+    produtos,
   });
   const html = renderPagina(
     { modelo: pronto.modelo, contexto, busca: lerBusca(p.busca, loja.marca), medidor, rastreio: loja.ajustes.rastreio },

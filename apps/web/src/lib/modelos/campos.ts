@@ -138,17 +138,6 @@ export function modeloVende(m: Modelo): boolean {
   return Boolean(m.filhos) || tem(camposDoModelo(m));
 }
 
-/** Os SKUs que a loja escolheu nos campos `produtos`, também dentro de lista. */
-export function skusDoConteudo(campos: readonly Campo[], conteudo: unknown): string[] {
-  const c = objeto(conteudo) ?? {};
-  const skus = campos.flatMap((campo): unknown[] => {
-    const v = Object.hasOwn(c, campo.id) ? c[campo.id] : null;
-    if (!Array.isArray(v)) return [];
-    return campo.tipo === "produtos" ? v : campo.tipo === "lista" ? v.flatMap((i) => skusDoConteudo(campo.item, i)) : [];
-  });
-  return [...new Set(skus.filter((s): s is string => typeof s === "string"))];
-}
-
 export function valorDe(c: Conteudo | ItemDeLista, campo: string): ValorDeCampo {
   return Object.hasOwn(c, campo) ? c[campo] : null;
 }
@@ -199,6 +188,21 @@ function vistoriar(campos: readonly Campo[], c: Conteudo | ItemDeLista, onde: st
       aponta("promessa", promessa);
     }
   }
+}
+
+/** Os SKUs de todo campo `produtos`, também os de dentro de lista: sem repetir, na ordem da tela. */
+export function skusDoModelo(m: Modelo, c: Conteudo): string[] {
+  const achados = new Set<string>();
+  const andar = (campos: readonly Campo[], dono: Conteudo | ItemDeLista): void => {
+    for (const campo of campos) {
+      const v = valorDe(dono, campo.id);
+      if (!Array.isArray(v)) continue;
+      if (campo.tipo === "produtos") (v as string[]).forEach((sku) => achados.add(sku));
+      if (campo.tipo === "lista") (v as ItemDeLista[]).forEach((item) => andar(campo.item, item));
+    }
+  };
+  andar(camposDoModelo(m), c);
+  return [...achados];
 }
 
 /** Só as partes que o modelo deixa esconder. */

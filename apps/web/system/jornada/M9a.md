@@ -40,7 +40,7 @@ gaveta, `e2e/modelos-sacola.spec.ts`, sem banco. Quando o primeiro modelo com sa
 Fonte do script em `sacola/navegador.ts`; mudou, `npm run chat:build` (teto de 6 KB com gzip, conferido no `chat:check`).
 
 **De onde vêm os produtos:** a rota pública lê os SKUs dos campos `produtos` do modelo (também em lista) e preenche
-`c.produtos` e `c.venda`, com no máximo 60 s de idade. Página sem produto não lê nada. Produto que não está num campo (o filho
+`c.produtos` e `c.venda`, direto do catálogo, sem cache; catálogo fora, a página abre sem os produtos. Página sem produto não lê nada. Produto que não está num campo (o filho
 do M11, a categoria do M13) o PR do modelo acrescenta ali, em `rota-publica.ts`.
 
 **Eventos:** saem dos atributos que a etiqueta já lê. Não chamar `Girumo.evento` junto: contaria dobrado. `sacola` no toque em
