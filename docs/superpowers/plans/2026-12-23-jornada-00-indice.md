@@ -421,16 +421,19 @@ pessoa que respondeu "só medir": a resposta dela tem de durar mais que a visita
 
 ### Coletor (J3)
 
-- `POST /api/p/j` — `text/plain`, até 8 KB. Ordem: robô fora (`isBotUserAgent`) → `lerPacote` → loja pela chave (cache
-  5 min) → Jornada ligada → `Origin` autorizado → teto (60 por minuto por IP e loja, 3.000 por minuto por loja) →
-  responde **204** → `after()`: joga fora evento com `host` que não é da loja e referrer que é dela (`dominios` ou
-  `checkout`), classifica a entrada, lê cidade e estado dos cabeçalhos da Vercel e chama `journey_ingest`. Recusa também
-  é 204, sem dica. Nunca grava IP nem user-agent.
-- `POST /api/p/j/contato` — `{ v:1, k, g, s, c, i, h, p, t?, m?, n? }`: `i` é o id do envio (16 caracteres), `h` e `p` a
-  página, `t`, `m` e `n` telefone, e-mail e nome. Mesma ordem, teto de 6 por minuto por IP. **Com telefone:** grava
-  `site_captures` (`source = 'form'`, `event_id = i`) com a origem de `origemParaCadastro` e chama `journey_identify`.
-  **Só com e-mail:** identifica e não grava linha (`site_captures.whatsapp` é obrigatória). Só para formulário que a loja
-  ligou na tela Rastreamento.
+- `POST /api/p/j` — `text/plain`, até 8 KB. Robô (`isBotUserAgent`), tamanho e formato (`lerPacote`) são vistos antes da
+  resposta, que é sempre **204**; o resto corre em `after()`, nesta ordem: loja pela chave (cache 5 min) e ligada →
+  `Origin` autorizado → teto (60 por minuto por IP e loja, 3.000 por minuto por loja) → joga fora evento com `host` que
+  não é da loja e referrer que é dela (`dominios` ou `checkout`), classifica a entrada, lê cidade e estado dos cabeçalhos
+  da Vercel e chama `journey_ingest`. Recusa não dá dica, nem pelo tempo. Nunca grava IP nem user-agent; e-mail em
+  rótulo, produto e UTM, e telefone e CPF em rótulo, viram `:id`.
+- `POST /api/p/j/contato` — `{ v:1, k, g, s, c, cv?, o?, i, h, p, t?, m?, n? }`: `i` é o id do envio (16 caracteres), `h` e
+  `p` a página, `t`, `m` e `n` telefone, e-mail e nome. `cv` vai sempre que a pessoa respondeu ao aviso (com o aviso
+  ligado, sem `c: 1` e `cv` o cadastro sai sem `fbclid`, `fbc` e `fbp`), e `o` enquanto o primeiro pacote não saiu, senão
+  a origem se perde. Mesma ordem; tetos de 6 por minuto por IP e loja, 300 por minuto por loja e 5 por hora por telefone.
+  **Com telefone:** grava `site_captures` (`source = 'form'`, `event_id = i`) com a origem de `origemParaCadastro` e chama
+  `journey_identify`. **Só com e-mail:** identifica e não grava linha (`site_captures.whatsapp` é obrigatória). Só para
+  formulário que a loja ligou na tela Rastreamento.
 - `GET /api/p/j/c/<chave>` — público, `Access-Control-Allow-Origin: *`, CDN 5 min: `{ ligado: boolean, loja: string,
   dominios: string[], aviso: null | { versao, texto, link }, forms: string[], checkout: string[] }`. Loja desligada:
   `{ "ligado": false }`. `loja` são os 8 primeiros caracteres do sha256 do `tenant_id`; `dominios`, os hosts que trocam
@@ -443,19 +446,25 @@ pessoa que respondeu "só medir": a resposta dela tem de durar mais que a visita
 
 ```ts
 // jornada-sites.ts
-export async function lojaPelaChave(chave: string): Promise<SiteDaJornada | null>;  // gs_ ou gw_; null se desligada
+export async function lojaPelaChave(                                               // gs_ ou gw_; null se desligada
+  chave: string, podeBuscar?: () => Promise<boolean>): Promise<SiteDaJornada | null>;  // só chamado fora do cache
 export async function lerSite(tenantId: string): Promise<SiteDaJornada>;            // cria na primeira vez
 export async function salvarSite(tenantId: string, muda: MudancaDoSite): Promise<SiteDaJornada>;
 export async function jornadaLigada(tenantId: string): Promise<boolean>;            // cache de 5 min; é a do caminho vivo
 export async function origemAutorizadaNaLoja(site: SiteDaJornada, origin: string | null): Promise<boolean>;
+export async function enderecosDaLoja(site: SiteDaJornada): Promise<EnderecosDaLoja>;  // com o par www; cache de 5 min
+export async function formulariosLigados(tenantId: string): Promise<string[]>;      // host + caminho
+export function esquecerJornada(tenantId: string): void;                            // derruba o cache desta instância
 export function marcaDaLoja(tenantId: string): string;                              // o `loja` da configuração pública
 // jornada-visitas.ts
 export async function gravarPacote(tenantId: string, corpo: CorpoDaIngestao): Promise<VisitaGravada>;
-export async function identificar(tenantId: string, i: Identificacao): Promise<string>;
+export async function identificar(tenantId: string, i: Identificacao): Promise<string | null>;  // null: nenhuma chave serve
+export async function respostaDoVisitante(tenantId: string, visitante: string): Promise<Consentimento>;
 export async function visitantePeloCodigo(tenantId: string, codigo: string, ate: Date): Promise<VisitanteAchado | null>;
 export async function visitantePeloFbp(tenantId: string, fbp: string, em: Date): Promise<VisitanteAchado | null>;  // 24 h
 /** UTM, cliques e página da última visita não direta do visitante, para a linha nova de `site_captures`. */
-export async function origemParaCadastro(tenantId: string, visitante: string): Promise<OrigemParaCadastro | null>;
+export async function origemParaCadastro(tenantId: string, visitante: string,
+  pessoa?: { whatsapp: string; emailHash?: string | null }): Promise<OrigemParaCadastro | null>;
 export async function esquecer(tenantId: string, pessoaId: string): Promise<boolean>;
 ```
 
@@ -463,7 +472,13 @@ export async function esquecer(tenantId: string, pessoaId: string): Promise<bool
   degrau devolvem nulo: o código é curto, pode repetir ou ser imitado, e empate não é prova.
 - `origemParaCadastro` existe porque os relatórios de hoje usam o cadastro **mais novo** da pessoa
   (`attribution_report` e `origemDaVenda`, em `lib/bling/processar-pedido.ts`): uma linha nova sem UTM apagaria o anúncio
-  que trouxe a cliente. Toda linha que a Jornada grava em `site_captures` (`form` no J3, `pagina` no M3) usa ela.
+  que trouxe a cliente. Toda linha que a Jornada grava em `site_captures` (`form` no J3, `pagina` no M3) usa ela, **e
+  passa a pessoa**: visita sem campanha cede a vez ao último cadastro dela, se ele tiver campanha e até 90 dias.
+- **Aceito de propósito.** A linha que herda a origem conta 90 dias de novo, e um formulário forjado com o telefone de uma
+  cliente pode mudar o crédito da próxima venda. As duas coisas só alcançam os relatórios de hoje e já valem para o
+  formulário público que existe; o funil novo usa a data e a origem da visita. O teto por telefone segura o abuso.
+- Página inventada não ocupa o teto de 500 para sempre: o V1 limpa (ver `journey_clean`). `own_keys` começa vazio, e quem
+  preenche é a tela Rastreamento (T4).
 
 ### Etiqueta (J4)
 

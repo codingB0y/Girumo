@@ -442,7 +442,8 @@ mandar o número depois de editado. Link velho, sem `ad_id`, continua valendo.
 
 **Regras de tela.** Uma linha por fonte (site, bio, links, chat, WhatsApp, Yampi, Bling, grupos, Instagram, Google) com
 o último sinal em palavras ("há 3 minutos") e o que fazer quando parou. Páginas achadas no site, com o funil escolhido
-num seletor e "não é da loja" para ignorar. Números da própria loja, domínios autorizados, domínio do pagamento e
+num seletor e "não é da loja" para ignorar. Números da própria loja (`own_keys`), que já vêm com os que estão conectados na
+Girumo (`instances`) e o WhatsApp do chat do site e que a loja completa; domínios autorizados, domínio do pagamento e
 formulários achados (cada um com liga e desliga). A linha de instalação para site sem chat; com o chat instalado, diz
 que não falta nada. Para site que abre o WhatsApp pelo próprio servidor, o passo do cookie `_gj` com o texto pronto para
 mandar a quem cuida do site. "Reprocessar 90 dias" é só do admin da Girumo.
