@@ -86,13 +86,13 @@ const partes: Modelo["partes"] = [
         id: "indicados", nome: "Produtos indicados", tipo: "lista", min: 1, max: MAX_PRODUTOS,
         ajuda: "A ordem vale: é ela que os pontos das respostas usam, e é o desempate.",
         item: [
-          { id: "produto", nome: "Produto", tipo: "produtos", min: 1, max: 1 },
+          { id: "produto", nome: "Produto", tipo: "produtos", min: 1, max: 1, papel: "indica" },
           t("quantidade", "Quantas unidades deste produto", 2, { opcional: true, ajuda: "Vazio: uma." }),
           {
             id: "mais", nome: "Outros produtos no mesmo pedido", tipo: "lista", min: 0, max: 5, opcional: true,
             ajuda: "Para vender um conjunto num botão só. O preço é a soma da tabela.",
             item: [
-              { id: "produto", nome: "Produto", tipo: "produtos", min: 1, max: 1 },
+              { id: "produto", nome: "Produto", tipo: "produtos", min: 1, max: 1, papel: "indica" },
               t("quantidade", "Quantidade", 2, { opcional: true, ajuda: "Vazio: uma." }),
             ],
           },

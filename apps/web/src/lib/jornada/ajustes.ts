@@ -3,6 +3,7 @@ import { z } from "zod";
 import { chaveDoTelefone } from "@/lib/pages/phone";
 import type { AvisoDaLoja } from "@/lib/stores/jornada-sites";
 
+import { conversoes, type Conversoes } from "./conversoes/config";
 import { lerLinkDaPolitica, TEXTO_MAX, TEXTO_PADRAO } from "./aviso";
 import type { FunilPronto } from "./tipos";
 
@@ -71,6 +72,8 @@ export const corpoDosAjustes = z
     /** O id de um aviso de prejuízo do sino: cala os objetos dele por 7 dias (X2). Vai sozinho no pedido. */
     calar: z.guid(),
     aviso: corpoDoAviso,
+    /** O envio de conversões inteiro, ou `null` para desligar. Os ids são conferidos contra o que a loja conectou. */
+    conversoes: conversoes.nullable(),
   })
   .partial()
   .refine((c) => Object.values(c).some((v) => v !== undefined) && (c.calar === undefined || Object.keys(c).length === 1));
@@ -168,6 +171,8 @@ export type AjustesDaJornada = {
     /** Visitantes dos últimos 30 dias; `null` com o aviso desligado. */
     respostas: RespostasDoAviso | null;
   };
+  /** O envio de conversões; `null` = desligado. */
+  conversoes: Conversoes | null;
   podeMudar: boolean;
 };
 
