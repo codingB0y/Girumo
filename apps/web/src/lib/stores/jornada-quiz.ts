@@ -12,21 +12,25 @@ const DIAS = 90;
  */
 export async function perguntasDoQuiz(tenantId: string, agora = new Date()): Promise<RespostaDoQuiz> {
   const desde = new Date(agora.getTime() - DIAS * 86_400_000).toISOString();
+  const contar = async (rotulo: string) => {
+    const r = await getSupabaseAdmin()
+      .from("journey_events")
+      .select("*", { head: true, count: "exact" })
+      .eq("tenant_id", tenantId)
+      .gte("at", desde)
+      .eq("kind", "clique")
+      .eq("label", rotulo);
+    // Resposta a HEAD não tem corpo: sobra o status para o log.
+    if (r.error) throw new Error(`journey_events respondeu ${r.status}`);
+    return r.count ?? 0;
+  };
   const perguntas = await Promise.all(
     Array.from({ length: MAXIMO_DE_PERGUNTAS }, async (_, i) => {
       const n = i + 1;
-      const r = await getSupabaseAdmin()
-        .from("journey_events")
-        .select("*", { head: true, count: "exact" })
-        .eq("tenant_id", tenantId)
-        .gte("at", desde)
-        .eq("kind", "clique")
-        .eq("label", `pergunta:${n}`);
-      // Resposta a HEAD não tem corpo: sobra o status para o log.
-      if (r.error) throw new Error(`journey_events respondeu ${r.status}`);
-      return { n, pessoas: r.count ?? 0 };
+      const [pessoas, puladas] = await Promise.all([contar(`pergunta:${n}`), contar(`pulou:${n}`)]);
+      return puladas ? { n, pessoas, puladas } : { n, pessoas };
     }),
   );
-  const ate = perguntas.reduce((ultima, p) => (p.pessoas > 0 ? p.n : ultima), 0);
+  const ate = perguntas.reduce((ultima, p) => (p.pessoas > 0 || "puladas" in p ? p.n : ultima), 0);
   return { desde, perguntas: perguntas.slice(0, ate) };
 }

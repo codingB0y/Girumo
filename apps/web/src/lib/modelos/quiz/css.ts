@@ -72,6 +72,15 @@ button.link{min-height:44px;padding-block:10px}
 .meio .pergunta{margin-top:18px}
 .meio .lead{font-size:16px}
 .seguir{margin-top:22px}
+.com-escada{display:flex;flex-direction:column}
+.com-escada .escada{order:-1}
+.escada{list-style:none;padding:0;margin:4px 0 0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;align-items:end}
+.escada li{background:#fff;border:2px solid var(--noite);border-radius:14px;padding:10px 8px;box-shadow:4px 4px 0 var(--m-azul);text-align:center}
+.escada li:nth-child(2){padding-top:24px;background:var(--noite);color:#fff;box-shadow:4px 4px 0 var(--laranja)}
+.escada li:nth-child(3){padding-top:38px;background:var(--mostarda-claro);box-shadow:4px 4px 0 var(--m-mostarda)}
+.escada small{display:block;font-size:11px;font-weight:700;line-height:1.2;overflow-wrap:anywhere}
+.escada b{display:block;font-size:26px;font-weight:900;letter-spacing:-.04em;line-height:1.1;margin-top:4px}
+.escada span{display:block;font-size:12.5px;font-weight:800;margin-top:4px}
 .captura input[type=tel]{width:100%;font:600 20px/1.2 var(--f);color:var(--tinta);padding:16px 18px;border:2px solid var(--noite);border-radius:14px;background:#fff;margin-top:18px}
 .captura input[aria-invalid=true]{border-color:var(--erro)}
 .erro{min-height:22px;color:var(--erro);font-size:14px;font-weight:600;margin-top:8px}
@@ -92,6 +101,9 @@ button.link{min-height:44px;padding-block:10px}
 .kit-card{display:grid;grid-template-columns:40% 1fr;gap:14px;align-items:start;margin-top:18px;background:var(--noite);color:#fff;border-radius:22px;padding:14px;box-shadow:6px 6px 0 var(--laranja)}
 .thumb{position:relative;display:block;width:100%;border:0;padding:0;border-radius:14px;overflow:hidden;aspect-ratio:4/5;background:#0d2440}
 .thumb img{width:100%;height:100%;object-fit:cover}
+button.thumb{aspect-ratio:9/16;cursor:pointer}
+.play{position:absolute;left:8px;right:8px;bottom:8px;display:flex;align-items:center;gap:6px;background:rgb(255 255 255 / .94);color:var(--tinta);border-radius:999px;padding:5px 8px;font-size:11.5px;font-weight:700;line-height:1.2}
+.play i{font-style:normal;flex:none;width:22px;height:22px;border-radius:50%;background:var(--laranja);display:grid;place-items:center;font-size:10px;color:var(--tinta-btn)}
 .qtd{font-size:13.5px;color:var(--claro);line-height:1.3}
 .qtd b{color:#fff;font-size:15px}
 .preco{margin-top:10px;font-size:clamp(28px,8vw,36px);font-weight:900;letter-spacing:-.03em;line-height:1}
@@ -103,6 +115,8 @@ button.link{min-height:44px;padding-block:10px}
 .eco{margin-top:8px;font-size:12.5px;font-weight:700;color:var(--m-mostarda)}
 .eco:empty{display:none}
 .comprar{margin-top:18px;font-size:16px;padding-inline:18px}
+.pagamentos{font-size:13px;color:var(--tinta-2);margin-top:14px;text-align:center}
+.varios .comprar{margin-top:10px}
 .porque{list-style:none;padding:0;margin:22px 0 0;display:grid;gap:12px}
 .porque li{display:flex;gap:10px;font-size:15px;line-height:1.45}
 .porque li::before{content:"";flex:none;width:22px;height:22px;margin-top:1px;border-radius:50%;background:var(--m-azul) var(--ok) center/13px no-repeat}
@@ -184,6 +198,7 @@ details.mais[open] summary{display:none}
 .zap-fala{margin-top:16px;font-size:14px;color:var(--tinta-2);text-align:center}
 .zap-fala b{color:var(--tinta)}
 .sucesso{font-weight:700;color:#fff}
+.fecho .pagamentos{color:#E7EEF7}
 .fecho .video-1a{margin-top:10px;font-size:13px;color:#E7EEF7}
 dialog.ver-print{padding:0;border:0;background:transparent;max-width:min(440px,94vw);width:100%}
 dialog.ver-print::backdrop{background:rgb(9 20 36 / .82)}

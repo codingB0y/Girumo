@@ -21,17 +21,24 @@ const meio = (meio_texto: string, arquivo: "print-curto" | "print-longo", meio_l
   ...(meio_titulo ? { meio_titulo } : {}),
 });
 
+/** A mesma pergunta para quem marcou a 1ª resposta (está começando). */
+const comecando = (pergunta_outra: string): ItemDeLista => ({ pergunta_outra, outra_para: "1" });
+
 const perguntas: ItemDeLista[] = [
   {
     pergunta: "Pra começar: você já revende roupa?",
     opcoes: [
-      op("Tô começando agora", "Vai ser a primeira compra pra revender", [3, 0, 0], eco("Primeira Revenda")),
+      op("Tô começando agora", "Vai ser a primeira compra pra revender", [3, 0, 0], {
+        ...eco("Primeira Revenda"),
+        res_resumo: "Seu começo: venda {f3}, {r4}, {r5}, mirando {r6} conjuntos no primeiro mês.",
+      }),
       op("Já revendo, de casa", "No status, no Instagram ou pras conhecidas", [0, 3, 0], eco("Giro Rápido")),
       op("Tenho loja", "Física ou online", [0, 0, 3], eco("Arara Cheia")),
     ],
   },
   {
     pergunta: "O que mais te tira o sono na revenda?",
+    ...comecando("Começando agora, qual é o seu maior receio?"),
     opcoes: [
       op("A cliente pedir um tamanho e eu não ter", "E ela comprar de outra", null, {
         ...eco("não ter o tamanho que a cliente pede.", "Por isso o seu vem separado na idade que ela mais pede."),
@@ -49,6 +56,7 @@ const perguntas: ItemDeLista[] = [
   },
   {
     pergunta: "A sua cliente mais pede roupa de que idade?",
+    ...comecando("Você quer vender roupa para qual idade?"),
     dica: "Marca a faixa que mais sai. É por ela que o seu kit é escolhido e separado.",
     colunas: "2",
     opcoes: [
@@ -63,6 +71,7 @@ const perguntas: ItemDeLista[] = [
   },
   {
     pergunta: "E ela pede mais de menina ou de menino?",
+    ...comecando("Vai puxar mais pra menina ou pra menino?"),
     meio: true,
     meio_de: "2",
     meio_titulo_comum: "Anotado: {r3}, {r4}.",
@@ -74,6 +83,7 @@ const perguntas: ItemDeLista[] = [
   },
   {
     pergunta: "Onde você mostra a peça pra vender?",
+    ...comecando("Por onde você pretende vender?"),
     opcoes: [
       op("No status e nos grupos do WhatsApp", "", [0, 1, 0], eco("pelo WhatsApp")),
       op("No Instagram", "", [0, 1, 0], eco("pelo Instagram")),
@@ -83,6 +93,7 @@ const perguntas: ItemDeLista[] = [
   },
   {
     pergunta: "Quantos conjuntos você vende num mês?",
+    ...comecando("Quantos conjuntos dá pra girar logo de cara?"),
     dica: "Pode chutar. É pra acertar o tamanho do kit.",
     opcoes: [
       op("Até 20", "", [3, 0, 0], eco("até 20", "até 20 conjuntos por mês")),
@@ -101,12 +112,18 @@ const perguntas: ItemDeLista[] = [
         "Os conjuntos são de algodão. Quem recebe abre a caixa e manda foto:", "print-longo", "Elisa, quando abriu o kit", "Eu sei: no vídeo é uma coisa, na mão é outra.")),
       op("Só ver o frete depois de pagar", "", null, meio(
         "No pagamento você escolhe: retirar na loja, mandar por transportadora ou receber no seu CEP, com o frete calculado ali mesmo. Já mandei kit para vários estados.", "print-curto", "Uma lojista, quando o kit chegou", "Você vê o frete antes de pagar.")),
-      op("Travar o dinheiro todo num pedido só", "", null, meio(
-        "Começa no tamanho que cabe e repõe quando girar. O kit do resultado cabe no que você marcar na próxima pergunta.", "print-curto", "Fabi, começando a revender", "Eu sei: travar o dinheiro todo num pedido aperta.")),
+      op("Travar o dinheiro todo num pedido só", "", null, {
+        ...meio("Começa no tamanho que cabe e repõe quando girar. O kit do resultado cabe no que você marcar na próxima pergunta.", "print-curto", "Fabi, começando a revender", "Eu sei: travar o dinheiro todo num pedido aperta."),
+        meio_escada: true,
+      }),
     ],
   },
   {
     pergunta: "Quanto você quer investir neste pedido?",
+    // Nas pontas da faixa de idade o orçamento não muda a indicação.
+    pula_de: "3",
+    pula_r1: "1",
+    pula_r2: "4",
     dica: "O kit do resultado cabe no que você marcar. O frete aparece no pagamento.",
     opcoes: [
       op("Até R$ 500", "", [2, 0, 0], eco("até R$ 500")),
@@ -156,10 +173,14 @@ export const EXEMPLO: Conteudo = {
   res_total_legenda: "o kit",
   res_grade_rotulo: "Pra",
   res_grade_valor: "{r3}",
+  res_economia: "Poupa {economia} comparando peça a peça com o kit de {base_pecas}.",
   res_botao: "Pedir meu kit no WhatsApp",
   res_mensagem: "Oi! Fiz o quiz e deu o {produto} ({total}). Quero pedir esse kit.",
   res_botao_sob: "A conversa abre com o seu resultado. A gente confere o estoque e o frete com você antes do Pix.",
+  res_botao_comprar: "Comprar este kit por {total}",
+  res_botao_sob_comprar: "Você paga em **{pagamento}**, vendo o frete antes de fechar.",
   barra_botao: "Pedir",
+  barra_comprar: "Comprar",
   res_diag_titulo: "Você marcou: {r2}",
   res_diag_texto: "{f2}",
   res_porque: [
@@ -210,6 +231,11 @@ export const EXEMPLO: Conteudo = {
     { titulo: "Você toca em Pedir no WhatsApp", texto: "A conversa abre com o seu resultado, e a gente já sabe a idade que você vende." },
     { titulo: "A gente confere o estoque e o frete", texto: "E te manda o Pix ou o link do cartão pra fechar o pedido." },
     { titulo: "O seu pedido sai com o seu nome", texto: "Com nota fiscal. Pro CEP, com rastreio; por transportadora, no dia combinado." },
+  ],
+  como_passos_compra: [
+    { titulo: "Toque em comprar aqui na tela", texto: "O pagamento abre no endereço da própria loja, com CPF ou CNPJ." },
+    { titulo: "Depois a gente confirma as idades", texto: "Chamamos no WhatsApp para acertar os tamanhos do seu kit." },
+    { titulo: "O pacote vai identificado pra você", texto: "Leva nota fiscal e, quando vai pelos Correios ou transportadora, o código de rastreio." },
   ],
   fecho_titulo: "Seu kit: {produto}",
   fecho_resumo: "{pecas} {unidade} · {total}",
