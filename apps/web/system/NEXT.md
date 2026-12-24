@@ -589,21 +589,29 @@ branch `feat/google-ads-conectar-tela`.
   migração e a pessoa com `for no key update` (`for update` dá impasse com `journey_ingest`), e roda
   `infra/tests/jornada-rastro-check.sql` e `infra/tests/jornada-rastro-concorrencia.sh`.
 
-**J5, superfícies da Girumo.** `lib/jornada/servidor.ts` abre a visita na bio, no `/r/` e no `/c/`, e o `/p/` carrega
-`/j/t.js`. Nenhuma loja ligada. Para quem vem depois:
-- `visitaDoServidor(req, …)` nunca lança: chamar **sem `await`** junto das leituras da rota, esperar só na hora da resposta e
-  devolver por `comCookies(res, visita)`, que serve a 302, tela e `Response.redirect`;
-- `registrar(eventos, quem?)` uma vez por pedido (cada chamada conta nos tetos do coletor). `quem` corre depois da gravação e
-  diz de quem é o visitante;
-- visita que continua vai com `entry: null`: o banco guarda a primeira origem, e um "direto" daqui tomaria o lugar da certa;
-- só a primeira leitura de cada loja na instância espera, até 150 ms. Depois vale a resposta guardada (1 min), renovada por
-  trás. As três leituras de loja ligada
-  dividem esses 150 ms: com o banco lento, a primeira visita da loja numa instância nova sai sem cookie;
-- `/r/` que leva a um site da própria loja põe `?gv=` no destino (`destinoComVisita`). Link de WhatsApp e da Yampi no `/r/` sai
-  como a loja escreveu;
-- bio aberta há mais de 30 minutos: o toque abre visita nova, e o `gv` do botão continua a antiga, com a origem certa;
-- `?ig=` identifica só no primeiro clique do atendimento. Quem repassa o link sem abrir ainda liga a amiga ao próprio Instagram;
-- o toque no WhatsApp da bio grava `clique` **e** `whatsapp`; o de grupo grava `clique`, e o `/r/` grava `grupo`;
-- `gv` sai da URL antes do Pixel e nunca vai no CAPI (`urlSemRef`). No `/p/`, o Pixel espera a etiqueta lê-lo, até 1 s. O `gv`
-  não é assinado: quem o forja põe o próprio visitante no navegador de outro. Ele não prova quem é a pessoa.
+## HANDOFF → Jornada, modelos de página: banco (M1) — 24/12/2026
 
+Tabelas `site_settings`, `site_pages`, `site_page_versions` e `site_redirects`, a RPC `site_publish`,
+`site_captures.tags` e `tenant_settings.site_enabled` (nasce `false`). Stores: `lib/stores/site-ajustes.ts` e
+`lib/stores/site-paginas.ts`. Nenhuma página é servida ainda. Para quem vem depois:
+- nem as stores nem `site_publish` olham `site_enabled`: quem confere é a rota (`getSiteEnabled`, M2);
+- `site_pages.published` e `site_page_versions.content` têm a mesma forma: `{ conteudo, escondidas, versao_do_modelo }`.
+  A visita lê só daí (`paginaNoAr`); `draft`, `hidden` e `model_version` são do rascunho. `seo`, `path`, `name` e a pausa
+  valem ao salvar;
+- as stores devolvem `marca`, conteúdo e `busca` crus: o M2 valida com os tipos de `lib/modelos/tipos.ts`;
+- `site_publish` levanta `versao` (rev velho) e `pagina_nao_encontrada`. Voltar versão = gravar o conteúdo dela no
+  rascunho (e as partes escondidas) e publicar;
+- caminho reservado e formato moram no CHECK de `site_pages` (e de `site_redirects.to_path`). Endereço reservado novo pede
+  migração nos dois;
+- mudar endereço de página no ar: **primeiro** `gravarRedirecionamento(loja, de, para)`, que aponta os antigos direto para
+  o novo, e só com `ok` o `salvarPagina`. A rota procura a página antes do redirecionamento, então o velho segue no ar até
+  o fim; na ordem inversa, teto cheio ou queda de rede deixaria o endereço velho em 404. São três comandos, sem transação:
+  duas trocas da mesma página ao mesmo tempo podem perder um redirecionamento;
+- lista de endereços do site velho (M14b): resolver cada destino até o fim e gravar só destino final, por upsert, nunca por
+  UPDATE solto (o upsert pega a trava da loja antes da linha). O gatilho confere linha a linha: um lote que passa por um
+  círculo no meio é recusado inteiro. O teto é de 500;
+- `site_redirects.from_path` é comparado letra por letra, como veio na URL (maiúscula e `%20` contam);
+- o banco não limita o tamanho de `draft`, `brand`, `menu`, `seo`, `hidden` e `confirmed`, nem páginas por loja: o teto é da
+  rota. `brand` e `menu` aceitam qualquer JSON: ao desenhar, validar e recusar link `javascript:`. Quando a loja puder
+  escolher o endereço (`slug`), recusar nome da casa (`girumo`, `suporte`, `login`);
+- quem mexer no banco daqui roda `infra/tests/jornada-modelos-check.sql` e `infra/tests/jornada-modelos-concorrencia.sh`.

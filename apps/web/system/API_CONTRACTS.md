@@ -14,10 +14,6 @@ Dois modos, nesta ordem:
 - **slug de CAMPANHA** (link mestre) → `302` → convite do **próximo grupo disponível** do pool
   (preenchimento sequencial, pula cheios e sem-convite). Todos cheios → `200` página "grupos cheios".
 - slug inexistente → `404`. O clique do mestre grava `target` (JID do grupo escolhido) p/ atribuição.
-- **Jornada** (também em `/c/:slug`, `/bio/:slug` e na raiz do domínio da loja): só em loja ligada, a resposta leva dois
-  `Set-Cookie`, `_gj` (visitante, 400 dias) e `_gjv` (visita, 30 min), sem HttpOnly; no host da Girumo o nome leva `_<marca da
-  loja>`. `?gv=` válido continua a visita. Loja desligada, robô, `HEAD`, prefetch ou banco lento: a resposta de sempre.
-  `POST /api/p/bio/toque` renova os dois cookies no 204, para quem já os tem.
 
 ### GET /api/links
 → `200` `TrackedLink[]` com `clicks: number`, ordenado por cliques desc.
@@ -717,3 +713,8 @@ Panel only (`lojaDoChatNoPainel(req, "ler")`: owner, admin, operator; seller get
   - `links: { id: string; campanhaId: string; nome: string; mandaLeadNoLink: boolean }[]` — campaign master links (`/r/<campaign slug>`); `mandaLeadNoLink` = the link click already fires Lead.
 - 404 `{ error: "Chat não encontrado." }` — id of another store, unknown or malformed (checked before any other read).
 - 403 `{ error, code: "chat_disabled" }` — module off.
+
+## Páginas prontas: liberação por loja (Jornada, M1) — 24/12/2026
+
+- `POST /api/admin/tenants/[id]/site` `{ enabled }` → `200 { enabled }` (admin da Girumo; log `admin.site.liberacao`).
+  Grava `tenant_settings.site_enabled`, que nasce `false`. `400` corpo inválido, `401` sem admin, `404` loja que não existe.
