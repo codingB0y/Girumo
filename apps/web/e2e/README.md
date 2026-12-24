@@ -88,7 +88,8 @@ PR, e cada run é cobrado à parte (a cota de 2.000 min/mês acabou em 28/08/202
 2. Aplica `deploy/supabase/apply-order.txt` inteiro, com o papel `postgres` (sem superusuário,
    como na nuvem). Não há pasta `migrations` do CLI: ele aplicaria em ordem de nome, que não é a
    certa. O que existe na nuvem e não está na ordem entra por `infra/e2e/fora-da-ordem.txt` e
-   `infra/e2e/objetos-da-nuvem.sql`; com isso o schema fica igual à `schema-baseline.json`.
+   `infra/e2e/objetos-da-nuvem.sql`; o passo `Schema local x baseline`
+   avisa (sem reprovar) se o resultado deixar de ser igual à `schema-baseline.json`.
 3. `apps/web/scripts/semear-e2e-local.ts` cria as contas e a loja de teste. Só aceita
    `http://127.0.0.1`.
 

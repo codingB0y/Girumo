@@ -15,7 +15,7 @@ import { entrar, TEM_CREDENCIAIS } from "./sessao-helpers";
  * aparece no menu ao recarregar, sem relogar.
  *
  * Usuário próprio, criado por execução: logout ou troca de módulo de um run não
- * derruba outro (local e CI dividem o banco de dev). Entra na loja de QA (a do
+ * derruba outro (local e o workflow diário dividem o banco de dev). Entra na loja de QA (a do
  * usuário E2E) como `seller` e sai no afterAll levando pedidos, contato criado
  * pela venda, mídia, membership e usuário. Resto de execução que morreu no meio
  * é varrido no começo da próxima (mais de uma hora de idade). A senha é

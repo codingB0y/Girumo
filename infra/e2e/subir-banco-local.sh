@@ -27,6 +27,8 @@ inicio=$SECONDS
 total=0
 erro=$(mktemp)
 aplicar() {
+  # Sem isto, arquivo inexistente viraria consulta vazia: psql sai 0 e a migracao some calada.
+  [ -s "$1" ] || { echo "::error::arquivo SQL ausente ou vazio: $1"; exit 1; }
   if ! psql "$banco" -X -q -v ON_ERROR_STOP=1 -c "$(cat "$1")" >/dev/null 2>"$erro"; then
     echo "::error::migracao falhou no banco local: $1"
     cat "$erro"
@@ -36,14 +38,21 @@ aplicar() {
 }
 
 aplicar infra/e2e/objetos-da-nuvem.sql
-while IFS= read -r arquivo; do
+fora_aplicadas=0
+# `read` sem IFS vazio tira os espacos das pontas; o `||` le a ultima linha mesmo sem \n no fim,
+# e e ali que entra a migracao do PR. Mesma leitura de `lerOrdem`, em apply-migrations.ts.
+while read -r arquivo || [ -n "$arquivo" ]; do
   arquivo=${arquivo%$'\r'}
   case $arquivo in ''|'#'*) continue ;; esac
   while read -r fora antes; do
-    if [ "$antes" = "$arquivo" ]; then aplicar "$fora"; fi
+    if [ "$antes" = "$arquivo" ]; then aplicar "$fora"; fora_aplicadas=$((fora_aplicadas + 1)); fi
   done < <(grep -v '^#' infra/e2e/fora-da-ordem.txt)
   aplicar "$arquivo"
 done < deploy/supabase/apply-order.txt
+if [ "$fora_aplicadas" -ne "$(grep -vc '^#' infra/e2e/fora-da-ordem.txt)" ]; then
+  echo "::error::linha de infra/e2e/fora-da-ordem.txt aponta para arquivo que saiu de apply-order.txt"
+  exit 1
+fi
 echo "$total arquivos SQL aplicados em $((SECONDS - inicio))s"
 
 # O PostgREST guarda o schema em cache.

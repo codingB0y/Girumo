@@ -9,6 +9,7 @@
  */
 import { createClient } from "@supabase/supabase-js";
 
+import { RECIPES } from "../src/lib/ig/flow/recipes";
 import { prepareLocalQaState, readLocalQaConfig } from "./prepare-girumo-qa-state";
 
 function exigir(nome: string): string {
@@ -31,7 +32,7 @@ async function semear(): Promise<void> {
     GIRUMO_QA_ADMIN_PASSWORD: exigir("E2E_PASSWORD"),
   };
   const config = readLocalQaConfig(env);
-  const { tenantId } = await prepareLocalQaState(env);
+  const { tenantId, userId } = await prepareLocalQaState(env);
 
   const banco = createClient(config.supabaseUrl, config.serviceRoleKey, {
     auth: { autoRefreshToken: false, persistSession: false },
@@ -108,10 +109,12 @@ async function semear(): Promise<void> {
     { tenant_id: tenantId, campaign_group_id: semGrupos.id, slug: "pre-lancamento-exemplo", target_url: convite(6) },
   ]);
 
-  // Contatos: com nome e sem nome (quem entra no grupo chega sem), todos com telefone.
+  // Contatos: com nome e sem nome (quem entra no grupo chega sem), todos com telefone. Passam
+  // de uma página de /painel/contatos (50): os specs de busca e de contagem provam que a
+  // resposta vem do banco, e com a lista inteira na tela provariam nada. O mais antigo tem nome.
   const leads = await inserir(
     "leads",
-    Array.from({ length: 30 }, (_, i) => ({
+    Array.from({ length: 61 }, (_, i) => ({
       tenant_id: tenantId,
       name: i % 3 === 2 ? null : `Cliente Exemplo ${String.fromCharCode(65 + (i % 26))}${i}`,
       phone: `55119000000${String(i).padStart(2, "0")}`,
@@ -122,8 +125,31 @@ async function semear(): Promise<void> {
     })),
   );
   await inserir("orders", [
-    { tenant_id: tenantId, lead_id: leads[0].id, phone: "5511900000000", group_name: "Loja Exemplo Prata", value: 349.9 },
+    { tenant_id: tenantId, lead_id: leads[0].id, phone: "5511900000000", group_name: "Loja Exemplo Prata", value: 349.9, created_by: userId },
   ]);
+
+  // Uma linha em cada lista do painel que só afirma "está vazio" quando não acha nada
+  // (painel-rotas.spec.ts). Ficam de fora as conversas do Instagram, que exigem conta conectada.
+  await inserir("broadcasts", [
+    {
+      tenant_id: tenantId,
+      campaign_group_id: comGrupos.id,
+      name: "Grade do dia Exemplo",
+      message: "Chegou a grade do dia, dado de exemplo",
+      group_ids: daCampanha.slice(1, 3),
+      status: "sent",
+      sent: 2,
+      total: 2,
+      dispatched_at: atras(60 * 5),
+      funnel_template_id: "grade-do-dia",
+      funnel_run_id: crypto.randomUUID(),
+    },
+  ]);
+  const receita = RECIPES.comment_invite;
+  await inserir("ig_flows", [
+    { tenant_id: tenantId, name: "Fluxo Exemplo", recipe: receita.id, draft: receita.build() },
+  ]);
+  await inserir("ig_contacts", [{ tenant_id: tenantId, ig_user_id: "e2e-pessoa-exemplo", username: "cliente.exemplo" }]);
 
   // Uma segunda loja, para as listas do /admin terem o que mostrar. O número fica nela e não
   // na loja de QA: a de dev não tem número conectado, e os specs contam com isso.

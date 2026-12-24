@@ -18,6 +18,13 @@ jobs:
       # migracao do PR. Entrega URL, chaves e as contas de teste aos passos seguintes.
       - name: Supabase local
         run: bash infra/e2e/subir-banco-local.sh
+      # Aviso, e nao reprovacao: quem trava por schema e o `drift`, contra o banco de verdade.
+      # Aqui diz se o banco montado do zero ainda e igual ao da nuvem. Vermelho neste passo com
+      # `drift` verde = alguem criou objeto a mao; entra em infra/e2e/.
+      - name: Schema local x baseline
+        continue-on-error: true
+        run: SUPABASE_URL="$E2E_SUPABASE_URL" npm run check:drift
+
       - name: Loja de teste
         run: npm --workspace apps/web exec tsx -- scripts/semear-e2e-local.ts
 
