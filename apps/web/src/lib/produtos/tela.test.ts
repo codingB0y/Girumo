@@ -172,3 +172,9 @@ test("respostas do Buscar na Yampi agora, em palavras simples", () => {
   assert.doesNotMatch(semRecarga.texto, /atualizados/);
   assert.match(fraseDaAtualizacao(500, {}).texto, /Não deu/);
 });
+
+test("preço torto da Yampi (promocional zerado ou acima do cheio) vale o cheio, como na sacola", () => {
+  const [p] = agruparProdutos([sku(1, { precoPromocional: 0 }), sku(2, { precoPromocional: 150 })]);
+  assert.deepEqual(p.preco, { de: 100, ate: 100 });
+  assert.equal(p.precoCheio, null);
+});

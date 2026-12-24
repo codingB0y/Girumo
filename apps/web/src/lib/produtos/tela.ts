@@ -3,6 +3,7 @@
  * a tela agrupa as variações numa linha. O editor de páginas usa a busca daqui.
  */
 
+import { precoDeVenda } from "@/lib/modelos/sacola/conferir";
 import type { Vitrine } from "@/lib/modelos/tipos";
 import type { ProdutoDoPainel } from "@/lib/stores/store-products";
 
@@ -105,8 +106,8 @@ export function agruparProdutos(skus: readonly Variacao[]): Produto[] {
       categoria: variacoes.find((v) => v.categoria)?.categoria ?? null,
       variacoes: variacoes.map((v) => ({ ...v, rotulo: rotuloDaVariacao(v.nome, nome) })),
       foto: [...vale, ...variacoes].find((v) => v.fotos.length)?.fotos[0] ?? null,
-      preco: faixa(vale.map((v) => v.precoPromocional ?? v.preco))!,
-      precoCheio: vale.some((v) => v.precoPromocional !== null) ? faixa(vale.map((v) => v.preco)) : null,
+      preco: faixa(vale.map(precoDeVenda))!,
+      precoCheio: vale.some((v) => precoDeVenda(v) < v.preco) ? faixa(vale.map((v) => v.preco)) : null,
       estoque: vale.some((v) => v.estoque === null) ? null : vale.reduce((total, v) => total + Math.max(0, v.estoque ?? 0), 0),
       semEstoque: ativas.length > 0 && !ativas.some((v) => v.temEstoque),
       foraDoCatalogo: ativas.length === 0,

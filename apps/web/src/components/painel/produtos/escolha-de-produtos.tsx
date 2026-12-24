@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 
+import { precoDeVenda } from "@/lib/modelos/sacola/conferir";
 import { ENTRADA, SECUNDARIO, type ProdutoDoEditor } from "@/components/painel/modelos/formulario";
 import { casaBusca } from "@/lib/produtos/tela";
 
@@ -18,7 +19,7 @@ export function CartaoDoSku({ produto, sku }: { produto: ProdutoDoEditor | null;
       </CartaoDoProduto>
     );
   }
-  const preco = produto.precoPromocional ?? produto.preco;
+  const preco = precoDeVenda(produto);
   return (
     <CartaoDoProduto nome={produto.nome} foto={produto.fotos[0]?.url} preco={{ de: preco, ate: preco }}>
       <SelosDoProduto

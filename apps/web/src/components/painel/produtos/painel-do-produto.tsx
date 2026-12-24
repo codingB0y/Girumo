@@ -3,6 +3,7 @@
 import Link from "next/link";
 import React from "react";
 
+import { precoDeVenda } from "@/lib/modelos/sacola/conferir";
 import { ENTRADA } from "@/components/painel/modelos/formulario";
 import { lerVideo } from "@/lib/bio/video";
 import { haQuanto } from "@/lib/jornada/fontes";
@@ -106,8 +107,8 @@ export function PainelDoProduto({ produto: p, paginas, rascunho, envio, aoMudar,
             <li key={v.sku} className="flex flex-wrap justify-between gap-x-3 py-1.5 tabular-nums">
               <span className="min-w-0 font-medium text-volt-950 [overflow-wrap:anywhere]">{v.rotulo}</span>
               <span>
-                {v.precoPromocional !== null && <s className="mr-1">{reais(v.preco)}</s>}
-                {reais(v.precoPromocional ?? v.preco)} · {v.ativo ? estoqueEmPalavras(v.estoque) : "Fora do catálogo"} ·{" "}
+                {precoDeVenda(v) < v.preco && <s className="mr-1">{reais(v.preco)}</s>}
+                {reais(precoDeVenda(v))} · {v.ativo ? estoqueEmPalavras(v.estoque) : "Fora do catálogo"} ·{" "}
                 {v.temLink ? "com link de pagamento" : "sem link de pagamento"}
               </span>
             </li>
