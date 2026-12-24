@@ -36,14 +36,14 @@ const CONTAS = "ad_accounts";
 const LOTE = 100;
 /** O filtro vai na URL, e o gclid é comprido. */
 const MAX_LETRAS = 10_000;
-const GCLID = /^[\w-]{1,500}$/;
+export const GCLID = /^[\w-]{1,500}$/;
 const MAX_ERRO = 200;
 
 function falha(onde: string, e: { code?: string }): Error {
   return new Error(`${onde}: ${e.code || "sem código"}`);
 }
 
-function emLotes(ids: readonly string[]): string[][] {
+export function emLotes(ids: readonly string[]): string[][] {
   const lotes: string[][] = [];
   let letras = 0;
   for (const id of ids) {
