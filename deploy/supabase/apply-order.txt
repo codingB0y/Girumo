@@ -773,3 +773,7 @@ apps/web/supabase/migrations/20261225170000_codigo_do_anuncio.sql
 apps/web/supabase/migrations/20261225160000_jornada_conversoes_troca.sql
 # 25/12: Jornada C2b: os mesmos conversion_collect e conversion_mirror, sem depender da estatística das tabelas (só o corpo; não muda a baseline).
 apps/web/supabase/migrations/20261225180000_jornada_conversoes_volume.sql
+
+# [G4]
+# 25/12: Jornada G4: journey_word_key e journey_words (só leitura; a tela Palavras). Muda a baseline pelas duas funções (prova: infra/tests/jornada-palavras-check.sql).
+apps/web/supabase/migrations/20261225210000_jornada_palavras.sql
