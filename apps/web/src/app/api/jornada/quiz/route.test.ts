@@ -13,14 +13,16 @@ let papel = "owner";
 let ligada = true;
 let porPergunta: Record<number, number> = {};
 let quebrado = false;
+let puladas: Record<number, number> = {};
 
-const numeroDe = (c: Chamada) => Number(c.url.searchParams.get("label")?.replace(/^eq\.pergunta:/, ""));
+const rotuloDe = (c: Chamada) => c.url.searchParams.get("label")?.replace(/^eq\./, "") ?? "";
+const numeroDe = (c: Chamada) => Number(rotuloDe(c).split(":")[1]);
 
 const tabelas: Record<string, Resposta> = {
   "GET /rest/v1/tenant_settings": () => ({ status: 200, corpo: [{ journey_enabled: ligada }] }),
   "HEAD /rest/v1/journey_events": (c: Chamada) => {
     if (quebrado) return { status: 500, corpo: { code: "XX000", message: "falhou com Ana Exemplo" } };
-    const total = porPergunta[numeroDe(c)] ?? 0;
+    const total = (rotuloDe(c).startsWith("pulou:") ? puladas : porPergunta)[numeroDe(c)] ?? 0;
     return { status: 200, contentRange: `*/${total}` };
   },
 };
@@ -33,6 +35,7 @@ beforeEach(() => {
   ligada = true;
   porPergunta = { 1: 40, 2: 30, 4: 12 };
   quebrado = false;
+  puladas = {};
 });
 
 const pedir = (loja = "loja-a", consulta = "") =>
@@ -55,17 +58,27 @@ test("conta por pergunta e corta depois da última que alguém viu", async () =>
   assert.equal(escritas().length, 0);
 });
 
-test("doze consultas só de contagem, sempre com a loja da sessão, nunca a da URL", async () => {
+test("só contagens, pergunta e pulo, sempre com a loja da sessão, nunca a da URL", async () => {
   const r = await pedir("loja-b", "?tenant_id=loja-x");
   const { desde } = await r.json();
-  assert.equal(eventos().length, 12);
-  assert.deepEqual(eventos().map(numeroDe).sort((a, b) => a - b), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  assert.deepEqual(
+    eventos().map(rotuloDe).sort(),
+    ["pergunta", "pulou"].flatMap((p) => Array.from({ length: 12 }, (_, i) => `${p}:${i + 1}`)).sort(),
+  );
   for (const c of eventos()) {
     assert.equal(c.metodo, "HEAD");
     assert.equal(c.url.searchParams.get("tenant_id"), "eq.loja-b");
     assert.equal(c.url.searchParams.get("kind"), "eq.clique");
     assert.equal(c.url.searchParams.get("at"), `gte.${desde}`);
   }
+});
+
+test("pergunta pulada vem com a contagem de quem pulou, e segura o corte no fim", async () => {
+  porPergunta = { 1: 40, 2: 30 };
+  puladas = { 2: 5, 3: 7 };
+  assert.deepEqual((await (await pedir()).json()).perguntas, [
+    { n: 1, pessoas: 40 }, { n: 2, pessoas: 30, puladas: 5 }, { n: 3, pessoas: 0, puladas: 7 },
+  ]);
 });
 
 test("sem evento nenhum: lista vazia", async () => {
