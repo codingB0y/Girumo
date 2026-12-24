@@ -26,8 +26,10 @@ const OK = (over: Partial<Extract<Prontas, { tipo: "ok" }>> = {}): Prontas => ({
   tipo: "ok", modelos: [...MODELOS], paginas: [PAGINA], marca: MARCA, criando: null, erro: null, aoUsar: () => {}, ...over,
 });
 
-// Só o modelo de teste no registro: o card de id desconhecido fica sem prévia.
-(MODELOS_PRONTOS as Record<string, unknown>)["grupo-vip"] = { modelo: modeloDeTeste };
+// Só o modelo de teste no registro: o card de id desconhecido fica sem prévia, e modelo novo não muda o que se confere aqui.
+const registro = MODELOS_PRONTOS as Record<string, unknown>;
+for (const id of Object.keys(registro)) delete registro[id];
+registro["grupo-vip"] = { modelo: modeloDeTeste };
 
 function html(prontas: Prontas | undefined, over: Record<string, unknown> = {}): string {
   return renderToStaticMarkup(createElement(PagesVitrine, {
