@@ -55,9 +55,9 @@ async function bater(contato: string, m: Dita, conta = contaA, tenantId = lojaA)
   if (error) throw new Error(error.message);
   return data as boolean;
 }
-const iso = (t: number | null) => (t === null ? null : new Date(t).toISOString());
+const iso = (t: number | string | null) => (t === null ? null : new Date(t).toISOString());
 const resumo = (c: Conversa) => ({
-  comeco: iso(Date.parse(c.started_at)), entrou: iso(c.last_in_at && Date.parse(c.last_in_at)), saiu: iso(c.last_out_at && Date.parse(c.last_out_at)), resposta: c.first_reply_seconds,
+  comeco: iso(c.started_at), entrou: iso(c.last_in_at), saiu: iso(c.last_out_at), resposta: c.first_reply_seconds,
 });
 
 /** A mesma regra, escrita de outro jeito: a partir da lista inteira de mensagens, em ordem. */

@@ -22,11 +22,15 @@ const RastreamentoDaLoja = dynamic(
 export default function PainelResultadosRastreamento() {
   const router = useRouter();
   const [estado, setEstado] = useState<"perguntando" | "ligada" | "falhou">("perguntando");
+  const [whatsapp, setWhatsapp] = useState(false);
 
   const perguntar = useCallback(() => {
     void perguntarEstado().then(({ estado: jornada, falhou }) => {
       if (falhou) setEstado("falhou");
-      else if (jornada.enabled) setEstado("ligada");
+      else if (jornada.enabled) {
+        setWhatsapp(jornada.whatsapp === true);
+        setEstado("ligada");
+      }
       else router.replace("/painel/resultados");
     });
   }, [router]);
@@ -34,7 +38,7 @@ export default function PainelResultadosRastreamento() {
     perguntar();
   }, [perguntar]);
 
-  if (estado === "ligada") return <RastreamentoDaLoja />;
+  if (estado === "ligada") return <RastreamentoDaLoja whatsapp={whatsapp} />;
   if (estado === "perguntando") return esqueleto();
   return (
     <div className="mx-auto max-w-[1100px] px-4 py-6 sm:px-8 lg:py-8">

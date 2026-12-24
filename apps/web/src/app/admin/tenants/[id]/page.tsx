@@ -8,12 +8,14 @@ import { TenantRastreio } from "@/components/admin/tenant-rastreio";
 import { TenantChat } from "@/components/admin/tenant-chat";
 import { TenantJornada } from "@/components/admin/tenant-jornada";
 import { TenantMetaAds } from "@/components/admin/tenant-meta-ads";
+import { TenantWhatsapp } from "@/components/admin/tenant-whatsapp";
 import { TenantSite } from "@/components/admin/tenant-site";
 import { TenantPlanGrant } from "@/components/admin/tenant-plan-grant";
 import { TenantRecuperar } from "@/components/admin/tenant-recuperar";
 import { requireAdmin } from "@/lib/admin-guard";
 import { rastreioLigado } from "@/lib/stores/rastreio-config";
 import { avisoConfirmadoEm } from "@/lib/recuperar/aviso";
+import { lerLiberacao } from "@/lib/stores/jornada-whatsapp";
 import { getChatEnabled, getJourneyEnabled, getMetaAdsEnabled, getSiteEnabled, getTenantSettings } from "@/lib/stores/tenant-settings";
 
 export const dynamic = "force-dynamic";
@@ -46,6 +48,7 @@ export default async function AdminTenantDetailPage({ params }: Props) {
   const chat = await getChatEnabled(id).catch(() => null);
   const jornada = await getJourneyEnabled(id).catch(() => null);
   const metaAds = await getMetaAdsEnabled(id).catch(() => null);
+  const whatsapp = await lerLiberacao(id).catch(() => null);
   const site = await getSiteEnabled(id).catch(() => null);
 
   // Membros
@@ -268,6 +271,7 @@ export default async function AdminTenantDetailPage({ params }: Props) {
           <TenantChat tenantId={org.id} enabled={chat} />
           <TenantJornada tenantId={org.id} enabled={jornada} />
           <TenantMetaAds tenantId={org.id} enabled={metaAds} />
+          <TenantWhatsapp tenantId={org.id} enabled={whatsapp} />
           <TenantSite tenantId={org.id} enabled={site} />
           {recuperar && <TenantRecuperar tenantId={org.id} ligado={recuperar.ligado} avisoEm={recuperar.avisoEm} />}
         </section>

@@ -103,3 +103,11 @@ test("scrub sobrevive a evento que explode ao ser lido", () => {
 
   assert.doesNotThrow(() => scrubEvent(hostil));
 });
+
+test("o corpo do aviso de mensagem não sai no relatório de erro: é a conversa da cliente", () => {
+  const evento = (url: string) => ({ request: { url, data: '{"message":{"text":"abacaxi"}}' } }) as Parameters<typeof scrubEvent>[0];
+  for (const url of ["https://app.girumo.test/api/whatsapp/aviso", "https://app.girumo.test/api/ig/webhook?x=1"]) {
+    assert.doesNotMatch(JSON.stringify(scrubEvent(evento(url))), /abacaxi/);
+  }
+  assert.match(JSON.stringify(scrubEvent(evento("https://app.girumo.test/api/whatsapp/avisos"))), /abacaxi/);
+});

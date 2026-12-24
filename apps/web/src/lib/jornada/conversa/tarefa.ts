@@ -74,7 +74,7 @@ async function conferir(n: NumeroLigado, api: ReturnType<DepsDaConferencia["clie
 /** Nunca lança por causa de uma loja; sem número nenhum, custa uma leitura do banco. */
 export async function conferirWhatsapps(acabou: () => boolean = () => false, deps: DepsDaConferencia = DEPS): Promise<ResumoDaRodada> {
   const numeros = await deps.numeros();
-  const resumo: ResumoDaRodada = { lojas: 0, feitas: { whatsapp: 0 }, limpos: null, erros: 0 };
+  const resumo: ResumoDaRodada = { lojas: 0, feitas: {}, limpos: null, erros: 0 };
   if (!numeros.length) return resumo;
   const api = deps.cliente();
   const porLoja = new Map<string, NumeroLigado[]>();
@@ -91,6 +91,7 @@ export async function conferirWhatsapps(acabou: () => boolean = () => false, dep
   }
   resumo.lojas = new Set(daLiberada.map((n) => n.tenantId)).size;
   if (!daLiberada.length) return resumo;
+  resumo.feitas.whatsapp = 0;
   try {
     const feito = await garantirEnderecoDeAviso(daLiberada.map((n) => n.perfil), { url: deps.url(), segredo: deps.segredo() }, api);
     if (feito !== "igual") console.warn(`[jornada/whatsapp] endereço de aviso ${feito} pela conferência`);
