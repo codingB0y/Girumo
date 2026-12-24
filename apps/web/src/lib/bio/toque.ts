@@ -2,8 +2,11 @@ import "server-only";
 
 import { paginaPublicaPorId } from "@/lib/bio/cache";
 import { UUID_BIO } from "@/lib/bio/documento";
+import { eventosDoToque, pedidoDaBio } from "@/lib/bio/jornada";
 import { linksVisiveis } from "@/lib/bio/render/partes";
 import { lerTextoComTeto } from "@/lib/bling/cliente";
+import { hostnameFromHostHeader, isFirstPartyHost } from "@/lib/custom-domains/host";
+import { comCookies, visitaDoServidor } from "@/lib/jornada/servidor";
 import { isBotUserAgent, isRateLimited } from "@/lib/pages/analytics";
 import { contarBio } from "@/lib/stores/bio-pages";
 
@@ -23,7 +26,7 @@ import { contarBio } from "@/lib/stores/bio-pages";
  * do `responderBio`): o `paginaPublicaPorId` usa `unstable_cache`, que só roda
  * dentro do Next.
  */
-const DEPS = { porId: paginaPublicaPorId, contar: contarBio };
+const DEPS = { porId: paginaPublicaPorId, contar: contarBio, visita: visitaDoServidor };
 export type DepsToque = typeof DEPS;
 
 /** O beacon tem 87 bytes. Medido no que foi lido: o `Content-Length` nem é olhado. */
@@ -50,7 +53,8 @@ export async function responderToque(req: Request, deps: DepsToque = DEPS): Prom
     }
     // Só conta botão que a página mostra agora: a regra do renderizador (ativo,
     // fora de `linksEscondidos` e com destino válido).
-    if (!linksVisiveis(dados).some((v) => v.link.id === alvo.link)) {
+    const tocado = linksVisiveis(dados).find((v) => v.link.id === alvo.link);
+    if (!tocado) {
       console.warn(`[bio/toque] ${alvo.pagina}: o link ${alvo.link} não está na página publicada`);
       return semConteudo();
     }
@@ -58,7 +62,18 @@ export async function responderToque(req: Request, deps: DepsToque = DEPS): Prom
     // cada id novo custa 1 leitura no Supabase e 1 null no cache (300 s), como o GET /bio/<slug>, mais 1 warn.
     // Se a varredura aparecer no log: limite por IP no firewall da Vercel em /api/p/* e /bio/* (antes da função).
     if (await isRateLimited("bio-toque", req, TOQUES_POR_MINUTO, dados.paginaId)) return semConteudo();
-    await deps.contar(dados.paginaId, alvo.link);
+    // O beacon vai no host da página, e o endereço gravado é o dela.
+    const daGirumo = isFirstPartyHost(hostnameFromHostHeader(req.headers.get("host")));
+    const pedido = pedidoDaBio(dados.tenantId, daGirumo ? `/bio/${dados.slug}` : "/");
+    const aberta = deps.visita(req, { ...pedido, soQuemJaVeio: true });
+    try {
+      await deps.contar(dados.paginaId, alvo.link);
+    } catch (e) {
+      console.error("[bio/toque] toque não contado", e);
+    }
+    const visita = await aberta;
+    visita?.registrar(eventosDoToque(tocado, dados.origem, visita));
+    return comCookies(semConteudo(), visita);
   } catch (e) {
     console.error("[bio/toque] toque não contado", e);
   }

@@ -84,8 +84,14 @@ function gtagScript(ga4Id: string, ads: { id: string; label: string } | undefine
 <script${nonceAttr}>${linhas.join("")}</script>`;
 }
 
-/** O pixel e o gtag mandam o endereço da página: o código do atendimento do Instagram (`?ig=`) sai dele antes. */
-function semRefScript(nonceAttr: string): string {
+/**
+ * O pixel e o gtag mandam o endereço da página: o código do atendimento do Instagram (`?ig=`) e o `?gv=` da Jornada saem
+ * dele antes.
+ */
+function semRefScript(nonceAttr: string, comGv: boolean): string {
+  if (comGv) {
+    return `<script${nonceAttr}>(function(){try{var u=new URL(location.href);u.searchParams.delete("ig");u.searchParams.delete("gv");history.replaceState(null,"",u)}catch(e){}})();</script>`;
+  }
   return `<script${nonceAttr}>(function(){try{var u=new URL(location.href);if(u.searchParams.has("ig")){u.searchParams.delete("ig");history.replaceState(null,"",u)}}catch(e){}})();</script>`;
 }
 
@@ -101,6 +107,8 @@ export function renderEntryPage(i: {
   eventId?: string;
   ga4Id?: string;
   googleAds?: { id: string; label: string };
+  /** A URL desta visita traz o `?gv=` da Jornada. */
+  comGv?: boolean;
   /** Painel: mesma tela, zero script — ver comentário abaixo. */
   preview?: boolean;
 }): string {
@@ -114,7 +122,7 @@ export function renderEntryPage(i: {
   // para segurar os scripts — eles têm de não existir no HTML.
   const head = i.preview
     ? ""
-    : `${semRefScript(nonceAttr)}${i.pixelId ? pixelScript(i.pixelId, i.evento ?? "Lead", i.eventId, nonceAttr) : ""}${gtagScript(i.ga4Id ?? "", i.googleAds, nonceAttr)}`;
+    : `${semRefScript(nonceAttr, i.comGv === true)}${i.pixelId ? pixelScript(i.pixelId, i.evento ?? "Lead", i.eventId, nonceAttr) : ""}${gtagScript(i.ga4Id ?? "", i.googleAds, nonceAttr)}`;
   // JSON.stringify: as URLs viram literais JS seguros (escapa aspas, barras e <).
   const nav = i.preview
     ? ""

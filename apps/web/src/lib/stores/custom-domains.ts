@@ -2,12 +2,13 @@ import "server-only";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 const TABLE = "custom_domains";
-const COLS = "tenant_id, hostname, verification_token, status, last_error, checked_at, verified_at";
+const COLS = "id, tenant_id, hostname, verification_token, status, last_error, checked_at, verified_at";
 const UNIQUE_VIOLATION = "23505";
 
 export type CustomDomainStatus = "pending" | "active";
 
 export type CustomDomain = {
+  id: string;
   tenantId: string;
   hostname: string;
   verificationToken: string;
@@ -18,6 +19,7 @@ export type CustomDomain = {
 };
 
 type Row = {
+  id: string;
   tenant_id: string;
   hostname: string;
   verification_token: string;
@@ -29,6 +31,7 @@ type Row = {
 
 function toDomain(r: Row): CustomDomain {
   return {
+    id: r.id,
     tenantId: r.tenant_id,
     hostname: r.hostname,
     verificationToken: r.verification_token,
@@ -94,11 +97,14 @@ export type SaveResult = { ok: true; domain: CustomDomain } | { ok: false; reaso
  * host (o índice parcial recusou); `gone` = a linha sumiu no meio do caminho ou
  * já não está pendente.
  *
+ * A verificação grava na linha que conferiu (pelo `id`): o cadastro pode mudar
+ * enquanto o DNS e a Vercel respondem.
+ *
  * Só mexe em linha pendente: verificar só promove — corrida entre duas
  * verificações nunca rebaixa um domínio ativo (vira `gone`).
  */
 export async function saveVerification(
-  tenantId: string,
+  { tenantId, id }: Pick<CustomDomain, "tenantId" | "id">,
   patch: { status: CustomDomainStatus; lastError: string | null },
 ): Promise<SaveResult> {
   const now = new Date().toISOString();
@@ -111,6 +117,7 @@ export async function saveVerification(
       verified_at: patch.status === "active" ? now : null,
     })
     .eq("tenant_id", tenantId)
+    .eq("id", id)
     .eq("status", "pending")
     .select(COLS)
     .maybeSingle();
@@ -121,7 +128,7 @@ export async function saveVerification(
   return data ? { ok: true, domain: toDomain(data as Row) } : { ok: false, reason: "gone" };
 }
 
-export async function deleteCustomDomain(tenantId: string): Promise<void> {
-  const { error } = await getSupabaseAdmin().from(TABLE).delete().eq("tenant_id", tenantId);
+export async function deleteCustomDomain({ tenantId, id }: Pick<CustomDomain, "tenantId" | "id">): Promise<void> {
+  const { error } = await getSupabaseAdmin().from(TABLE).delete().eq("tenant_id", tenantId).eq("id", id);
   if (error) throw new Error(error.message);
 }

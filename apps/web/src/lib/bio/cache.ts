@@ -25,7 +25,9 @@ import { lerPublicadaDaLoja, lerPublicadaPorId, lerPublicadaPorSlug, type Pagina
 
 const REVALIDATE = 300;
 
-export type BuscaPorSlug = { tipo: "pagina"; dados: DadosRender } | { tipo: "mudou"; slugAtual: string } | null;
+/** `tenantId` é só do servidor: nunca chega ao HTML. */
+export type DadosDaPagina = DadosRender & Pick<PaginaBio, "tenantId" | "slug">;
+export type BuscaPorSlug = { tipo: "pagina"; dados: DadosDaPagina } | { tipo: "mudou"; slugAtual: string } | null;
 /** O que o passo 1 guarda: só a chave da página. */
 export type PaginaAchada = Pick<PaginaBio, "id" | "tenantId" | "slug">;
 /** O que o passo 2 guarda: o `DadosRender` sem o que depende de por onde se chegou. */
@@ -65,29 +67,31 @@ function nucleo(a: PaginaAchada): Promise<NucleoBio | null> {
 /**
  * `/bio/<slug>`. Slug antigo da página = `mudou` (a rota responde 301 para o atual) — mas só se
  * o passo 2 confirma que ela ainda está no ar: o passo 1 pode estar velho (despublicada, bloqueada).
+ * `aoAchar` roda entre os dois passos: a visita é lida junto com o segundo.
  */
-export async function paginaPublicaPorSlug(slug: string): Promise<BuscaPorSlug> {
+export async function paginaPublicaPorSlug(slug: string, aoAchar?: (a: PaginaAchada) => void): Promise<BuscaPorSlug> {
   if (!SLUG_BIO.test(slug)) return null;
   const a = await achar(["bio-slug", slug], tagDoSlug(slug), () => lerPublicadaPorSlug(slug));
   if (!a) return null;
   if (a.slug !== slug) return (await nucleo(a)) ? { tipo: "mudou", slugAtual: a.slug } : null;
+  aoAchar?.(a);
   const n = await nucleo(a);
-  return n ? { tipo: "pagina", dados: { ...n, origem: getPublicSiteUrl(), dominioProprio: false } } : null;
+  return n ? { tipo: "pagina", dados: { ...n, tenantId: a.tenantId, slug: a.slug, origem: getPublicSiteUrl(), dominioProprio: false } } : null;
 }
 
 /** Raiz do domínio próprio: `origem` = `https://<host ativo>`, que vem da rota. */
-export async function paginaPublicaDaLoja(tenantId: string, origem: string): Promise<DadosRender | null> {
+export async function paginaPublicaDaLoja(tenantId: string, origem: string): Promise<DadosDaPagina | null> {
   const a = await achar(["bio-loja", tenantId], tagDaLoja(tenantId), () => lerPublicadaDaLoja(tenantId));
   const n = a && (await nucleo(a));
-  return n ? { ...n, origem, dominioProprio: true } : null;
+  return a && n ? { ...n, tenantId: a.tenantId, slug: a.slug, origem, dominioProprio: true } : null;
 }
 
 /** Rota do toque: confere que a página está no ar e lê `linksEscondidos`. */
-export async function paginaPublicaPorId(id: string): Promise<DadosRender | null> {
+export async function paginaPublicaPorId(id: string): Promise<DadosDaPagina | null> {
   if (!UUID_BIO.test(id)) return null;
   const a = await achar(["bio-id", id], tagDaPagina(id), () => lerPublicadaPorId(id));
   const n = a && (await nucleo(a));
-  return n ? { ...n, origem: getPublicSiteUrl(), dominioProprio: false } : null;
+  return a && n ? { ...n, tenantId: a.tenantId, slug: a.slug, origem: getPublicSiteUrl(), dominioProprio: false } : null;
 }
 
 export function invalidarBio(i: { tenantId: string; paginaId: string; slugs: string[] }): void {
