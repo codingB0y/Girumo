@@ -17,6 +17,18 @@ import { fonteDaBusca } from "../../origem/fonte";
 import { LIMITES_DA_MENSAGEM, origemLimpa } from "./mensagens";
 
 export const CHAVE_DA_ORIGEM = "girumo_chat_origem";
+/**
+ * Na página pronta, hospedada pela Girumo, o `localStorage` e os cookies são de todas as lojas: a origem é guardada por
+ * chat, e o `_fbc` (o clique de um anúncio, talvez de outra loja) não vale. No site da loja nada muda.
+ */
+export function chaveDaOrigem(chat: string, naGirumo: boolean): string {
+  return naGirumo ? `${CHAVE_DA_ORIGEM}_${chat}` : CHAVE_DA_ORIGEM;
+}
+
+export function cookiesDaVisita(cookies: string, naGirumo: boolean): string {
+  return naGirumo ? cookies.split(";").filter((c) => c.split("=")[0].trim() !== "_fbc").join(";") : cookies;
+}
+
 /** 90 dias. Número pronto: conta feita aqui iria, sem uso, para o pacote da etiqueta. */
 export const VALIDADE_DA_ORIGEM_MS = 7_776_000_000;
 
