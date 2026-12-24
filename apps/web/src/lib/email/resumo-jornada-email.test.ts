@@ -15,7 +15,7 @@ const semVenda: ResumoDaSemana = {
 test("semana sem venda: assunto e corpo sem porcentagem, sem lista vazia e sem gasto", () => {
   const { subject, html } = resumoDaJornadaEmail("Ana Exemplo", "https://loja-exemplo.com.br", "14 a 20 de dezembro", semVenda);
   assert.equal(subject, "Nenhuma venda paga de 14 a 20 de dezembro");
-  assert.doesNotMatch(html, /100%|De onde vieram|Onde mais gente parou|Anúncios|<script|<img/);
+  assert.doesNotMatch(html, /\d% a (mais|menos)|De onde vieram|Onde mais gente parou|Anúncios|<script|<img/);
   assert.match(html, /href="https:\/\/loja-exemplo\.com\.br\/painel\/campanhas"/);
   assert.match(html, /secao=notificacoes/);
 });
