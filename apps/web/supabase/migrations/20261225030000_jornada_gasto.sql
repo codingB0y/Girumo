@@ -39,7 +39,8 @@ comment on table public.ad_accounts is
 comment on column public.ad_accounts.tax_pct is 'Imposto por cima do gasto, em %. Nulo = sem imposto. journey_spend já devolve com ele.';
 
 -- 2) Campanha, conjunto e anúncio, com todo nome já visto. keys sai sozinha dos nomes: é o que, no texto do link, quer
---    dizer esta campanha. Fica gravada porque os relatórios procuram por ela uma vez por anúncio.
+--    dizer esta campanha. O nome com o id entra porque é o que a tela
+--    mostra (journey_spend_label), e a loja pode lançar gasto com ele. Fica gravada porque os relatórios procuram por ela uma vez por anúncio.
 create or replace function public.journey_name_keys(p_names text[], p_name text, p_id text)
 returns text[]
 language sql
@@ -47,7 +48,7 @@ immutable
 set search_path = ''
 as $$
   select coalesce(array_agg(distinct k.chave), '{}')
-    from (select public.journey_campaign_key(x.nome) as chave from unnest(p_names || array[p_name, p_id]) as x(nome)) k
+    from (select public.journey_campaign_key(x.nome) as chave from unnest(p_names || array[p_name, p_id, p_name || ' (' || p_id || ')']) as x(nome)) k
    where k.chave is not null;
 $$;
 create table if not exists public.ad_entities (
@@ -190,8 +191,9 @@ begin
   end if;
   perform pg_advisory_xact_lock(hashtextextended('journey_spend:' || p_tenant::text || ':' || p_platform, 0));
 
-  -- Dias mais velhos que os guardados (planilha de um mês passado) não trocam o nome de quem já existe.
-  v_antigo := exists (
+  -- Dias mais velhos que os guardados (planilha de um mês passado) não trocam o nome de quem já existe. O Google manda o
+  -- nome de hoje em qualquer dia.
+  v_antigo := p_platform <> 'google' and exists (
     select 1 from public.ad_spend_daily d
      where d.tenant_id = p_tenant and d.platform = p_platform and d.account_id = p_account
        and d.day > (select max((l.x ->> 'dia')::date) from jsonb_array_elements(p_linhas) as l(x)));
@@ -282,7 +284,13 @@ begin
      and (e.platform, e.external_id) is distinct from (p_platform, p_id);
   update public.ad_entities e set picks = e.picks || v_chave
    where e.tenant_id = p_tenant and e.platform = p_platform and e.kind = 'campanha' and e.external_id = p_id
-     and not e.picks @> array[v_chave];
+     and not e.picks @> array[v_chave] and cardinality(e.picks) < 50;
+  if p_id is not null and not found and not exists (
+       select 1 from public.ad_entities e
+        where e.tenant_id = p_tenant and e.platform = p_platform and e.kind = 'campanha' and e.external_id = p_id
+          and e.picks @> array[v_chave]) then
+    raise exception 'nomes demais nesta campanha' using errcode = '22023';
+  end if;
 end;
 $$;
 comment on function public.journey_spend_pick(uuid, text, text, text) is
@@ -379,6 +387,11 @@ as $$
      -- O nome apontado à mão ganha dos que a campanha já teve.
      where c.apontado or not exists (select 1 from textos o where o.chave = c.chave and o.apontado)
   ),
+  -- Antes de juntar com os lançamentos: com a estatística velha, o banco relia o histórico inteiro a cada um.
+  dias_com_gasto as materialized (
+    select distinct d.platform, d.campaign_id, d.day from public.ad_spend_daily d
+     where d.tenant_id = p_tenant and d.day between p_de and p_ate
+  ),
   -- union: o dia que duas campanhas de mesmo nome leram sai uma vez só.
   trocados as (
     select x.id, count(*) as dias from (
@@ -390,8 +403,7 @@ as $$
       union
       select m.id, d.day
         from lancamentos m join candidatas c on c.chave = m.chave
-        join public.ad_spend_daily d on d.tenant_id = p_tenant and d.platform = c.platform and d.campaign_id = c.campaign_id
-                                    and d.day between m.de and m.ate) x
+        join dias_com_gasto d on d.platform = c.platform and d.campaign_id = c.campaign_id and d.day between m.de and m.ate) x
      group by x.id
   ),
   -- Lançamento de 30 dias num período que pega 7 deles entra como valor × 7/30, como em attribution_report.
@@ -431,6 +443,7 @@ declare
   v_plataforma text;
   v_id    text;
   v_nome  text;
+  v_fora  boolean := false;
 begin
   -- Buscas em sequência, cada uma num índice: os relatórios chamam isto uma vez por anúncio.
   if p_ad_id <> '' then
@@ -441,6 +454,8 @@ begin
       join public.ad_accounts a on a.tenant_id = p_tenant and a.platform = c.platform and a.account_id = c.account_id
      where n.tenant_id = p_tenant and n.kind = 'anuncio' and n.external_id = p_ad_id
        and a.counts;
+    v_fora := v_n = 0 and exists (
+      select 1 from public.ad_entities n where n.tenant_id = p_tenant and n.kind = 'anuncio' and n.external_id = p_ad_id);
   end if;
   if v_n <> 1 then
     if v_chave is null then return null; end if;
@@ -457,6 +472,8 @@ begin
      where c.tenant_id = p_tenant and c.kind = 'campanha' and c.keys @> array[v_chave]
        and a.counts;
   end if;
+  -- O anúncio é conhecido e a conta dele não soma: o texto não pode dá-lo a uma campanha de outra conta.
+  if v_n > 0 and v_fora then return null; end if;
   if v_n = 1 then return public.journey_spend_label(p_tenant, v_plataforma, v_id, v_nome); end if;
   if v_n > 1 then return null; end if;
   return (select min(s.utm_campaign) from public.ad_spend s

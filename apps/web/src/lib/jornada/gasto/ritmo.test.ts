@@ -80,12 +80,15 @@ test("cron parado 20 dias: volta do último dia lido, do mais velho para o mais 
   }
 });
 
-test("cron parado 120 dias: relê 90, não 120", () => {
+test("cron parado 120 dias: lê todos, porque dia pulado contaria como lido sem gasto; o teto é 400", () => {
   const hoje = somarDias(HOJE, 120);
   const lidos = new Set<string>();
   rodada(completo(HOJE), hoje, lidos);
-  assert.equal(lidos.size, 90);
-  semBuraco(lidos, hoje, 90);
+  assert.equal(lidos.size, 121);
+  semBuraco(lidos, hoje, 121);
+  const depois = new Set<string>();
+  rodada(completo(HOJE), somarDias(HOJE, 900), depois);
+  assert.equal(depois.size, 400);
 });
 
 test("a releitura de 30 dias que parou no meio recomeça", () => {

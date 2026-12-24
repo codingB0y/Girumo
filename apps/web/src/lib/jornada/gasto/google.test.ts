@@ -245,3 +245,13 @@ test("depois de uma parada longa, a leitura só é marcada quando chega em hoje;
   await w.rodar();
   assert.ok(w.leituras.length > 0);
 });
+
+test("conta nova ou que voltou: só conta como lida quando o histórico termina", async () => {
+  const w = mundo(undefined, { estado: {} });
+  let fatia = 0;
+  await w.rodar(() => fatia++ >= 3);
+  assert.equal(w.gravados.length, 3);
+  assert.deepEqual(w.leituras, []);
+  await w.rodar();
+  assert.ok(w.leituras.length > 0);
+});

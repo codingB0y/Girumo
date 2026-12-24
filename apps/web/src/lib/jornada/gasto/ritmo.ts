@@ -8,6 +8,8 @@ import { dataValida, somarDias } from "@/lib/resultados/periodo-anuncios";
 const FATIA = 7;
 const RELEITURA = 30;
 const HISTORICO = 90;
+/** Quanto recuperar depois de uma parada: dia pulado contaria como lido sem gasto. O relatório alcança 400 dias. */
+const PARADA = 400;
 
 /** O `state` da fonte. Vale para uma conta: trocou, começa do zero. */
 export type EstadoDoGasto = {
@@ -53,7 +55,7 @@ export function fatias(estado: EstadoDoGasto, hoje: string): Fatia[] {
     ler(semana, hoje, { ultimo: hoje, historico: semana, alvo: somarDias(hoje, 1 - HISTORICO), trinta: hoje });
   } else {
     const parado = e.ultimo < somarDias(hoje, -FATIA);
-    let de = parado ? maior(e.ultimo, somarDias(hoje, 1 - HISTORICO)) : semana;
+    let de = parado ? maior(e.ultimo, somarDias(hoje, 1 - PARADA)) : semana;
     for (; de <= hoje; de = somarDias(de, FATIA)) {
       const ate = menor(somarDias(de, FATIA - 1), hoje);
       ler(de, ate, { ultimo: ate });

@@ -34,7 +34,7 @@ Rota `GET /api/cron/anuncios` (contrato acima), tarefa `lib/jornada/gasto/google
   já visto e o id). Nome repetido em duas campanhas: `journey_ad_match` devolve nulo pelo texto, e a tela pede para ligar à mão;
 - **à mão e automático nunca somam:** nos dias que a conta já leu (do primeiro dia guardado até `last_sync_at`), o
   lançamento à mão da campanha dela é ignorado, também quando ela não gastou: a plataforma não manda linha zerada. Fora
-  desses dias entra pela proporção. O G2 com planilha só chama `marcarLeitura` se os dias lidos forem contínuos. `ad_spend`
+  desses dias entra pela proporção. Conta que ficou mais de 90 dias trocada e voltou tem um buraco no meio que conta como lido. O G2 com planilha só chama `marcarLeitura` se os dias lidos forem contínuos. `ad_spend`
   não diz a plataforma: lançamento do TikTok com o nome de uma campanha do Google também é trocado, e a tela precisa avisar;
 - **conta trocada ou errada:** o gasto da antiga continua somando até a loja a desligar: `incluirConta(tenantId, plataforma,
   contaId, false)`. Quem decide se a conta soma é a coluna `ad_accounts.counts` (moeda, fuso do Brasil em UTC-3 e

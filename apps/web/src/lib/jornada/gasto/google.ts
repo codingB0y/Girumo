@@ -162,8 +162,11 @@ async function rodar(deps: DepsDoGoogle, c: ContextoDaTarefa): Promise<Resultado
       if (semPerdidos) aviso = SEM_PERDIDOS;
       await deps.gravarGasto(tenantId, "google", linhas, { contaId: conta, de: f.de, ate: f.ate });
       await c.avancar(f.depois.ultimo, f.depois);
-      // `journey_spend` toma como lidos todos os dias até aqui: enquanto faltar dia de uma parada longa, não marca.
-      if (f.depois.ultimo === hoje) await deps.marcarLeitura(tenantId, "google", conta, c.agora);
+      // `journey_spend` toma como lidos todos os dias até aqui: enquanto faltar dia (parada longa, histórico), não marca.
+      const { ultimo, historico, alvo } = f.depois;
+      if (ultimo === hoje && historico !== null && alvo !== null && historico <= alvo) {
+        await deps.marcarLeitura(tenantId, "google", conta, c.agora);
+      }
       feitas += linhas.length;
     }
     return { feitas, aviso };

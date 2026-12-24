@@ -198,9 +198,13 @@ begin
   v_corte := public.journey_breakdown(pg_temp.ta(), '2026-12-14', '2026-12-15', 'campanha', 'todos', 'ultimo', 'todas');
   perform pg_temp.igual('no corte, a visita sem dono não leva gasto',
     (select count(*) from jsonb_array_elements(v_corte -> 'linhas') x where (x ->> 'visitas')::int > 0 and coalesce((x ->> 'gasto')::numeric, 0) > 0), 0::bigint);
-  -- Planilha de dias mais velhos não troca o nome de hoje.
-  perform public.journey_spend_save(pg_temp.ta(), 'google', '1000000001', '2026-11-01', '2026-11-01', jsonb_build_array(pg_temp.l('2026-11-01', '12', 'Vitrine velha', 1)));
-  perform pg_temp.igual('nome de hoje fica', public.journey_ad_match(pg_temp.ta(), null, 'vitrine velha'), 'Vitrine');
+  -- Planilha de dias mais velhos não troca o nome de hoje; o Google manda o nome de hoje em qualquer dia.
+  insert into public.ad_accounts (tenant_id, platform, account_id, currency, timezone) values (pg_temp.ta(), 'meta', '2000000001', 'BRL', 'America/Sao_Paulo');
+  perform public.journey_spend_save(pg_temp.ta(), 'meta', '2000000001', '2026-11-02', '2026-11-02', jsonb_build_array(pg_temp.l('2026-11-02', '61', 'Coleção', 0)));
+  perform public.journey_spend_save(pg_temp.ta(), 'meta', '2000000001', '2026-11-01', '2026-11-01', jsonb_build_array(pg_temp.l('2026-11-01', '61', 'Coleção velha', 0)));
+  perform pg_temp.igual('nome de hoje fica', public.journey_ad_match(pg_temp.ta(), null, 'coleção velha'), 'Coleção');
+  perform public.journey_spend_save(pg_temp.ta(), 'google', '1000000001', '2026-11-01', '2026-11-01', jsonb_build_array(pg_temp.l('2026-11-01', '12', 'Vitrine nova', 1)));
+  perform pg_temp.igual('no Google, o nome que chegou é o de hoje', public.journey_ad_match(pg_temp.ta(), null, 'vitrine'), 'Vitrine nova');
 end $$;
 
 -- 7c) Nome repetido, ligado à mão: vale a escolha, no texto do link e no lançamento à mão, e um nome é de uma campanha só.
@@ -225,6 +229,13 @@ begin
     raise exception 'FALHOU: apontou para campanha de outra loja';
   exception when sqlstate '22023' then null; end;
   perform pg_temp.igual('a outra loja não mexeu', public.journey_ad_match(pg_temp.ta(), null, 'Kit'), 'Kit (13)');
+  begin
+    for i in 1..51 loop perform public.journey_spend_pick(pg_temp.ta(), 'google', '13', 'nome ' || i); end loop;
+    raise exception 'FALHOU: passou do teto de nomes';
+  exception when sqlstate '22023' then null; end;
+  -- Lançamento com o nome que a tela mostra não soma com o gasto lido.
+  insert into public.ad_spend (tenant_id, utm_campaign, starts_on, ends_on, amount) values (pg_temp.ta(), 'Kit (13)', '2026-12-13', '2026-12-13', 7);
+  perform pg_temp.igual('lançado com o rótulo da tela', (select sum(s.cost) from public.journey_spend(pg_temp.ta(), '2026-12-13', '2026-12-13') s where s.campaign = 'Kit (13)'), 7.00);
   perform public.journey_spend_pick(pg_temp.ta(), null, null, 'kit');
   perform pg_temp.igual('desfeito volta a ser repetido', public.journey_ad_match(pg_temp.ta(), null, 'Kit'), null::text);
 end $$;
@@ -241,6 +252,11 @@ begin
     (public.attribution_report(pg_temp.ta(), '2026-12-01', '2026-12-31') #>> '{total,gasto}')::numeric);
   update public.ad_accounts set included = true where tenant_id = pg_temp.ta() and account_id = '1000000001';
   perform pg_temp.igual('ligada de novo', pg_temp.soma(pg_temp.ta()), v_antes);
+  -- Anúncio de conta que não soma não vira de outra campanha só porque o nome é igual.
+  perform public.journey_spend_save(pg_temp.ta(), 'google', '1000000002', '2026-12-10', '2026-12-10', jsonb_build_array(pg_temp.l('2026-12-10', '18', 'Nome comum', 9, '28', '72')));
+  perform public.journey_spend_save(pg_temp.ta(), 'google', '1000000001', '2026-12-19', '2026-12-19', jsonb_build_array(pg_temp.l('2026-12-19', '41', 'Nome comum', 0)));
+  perform pg_temp.igual('anúncio de conta fora da soma', public.journey_ad_match(pg_temp.ta(), '72', 'nome comum'), null::text);
+  perform pg_temp.igual('o mesmo texto sem o anúncio', public.journey_ad_match(pg_temp.ta(), null, 'nome comum'), 'Nome comum');
   update public.ad_accounts set timezone = 'America/Bahia' where tenant_id = pg_temp.ta() and account_id = '1000000003';
   perform pg_temp.igual('fuso da Bahia soma', pg_temp.soma(pg_temp.ta()), v_antes + 999);
   update public.ad_accounts set timezone = 'America/Manaus' where tenant_id = pg_temp.ta() and account_id = '1000000003';
