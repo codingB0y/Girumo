@@ -2,8 +2,9 @@
  * Gate de drift de schema entre os dois bancos Supabase (D.4 da auditoria de
  * 22/08/2026).
  *
- * O problema que ele resolve: o E2E roda contra o Supabase de DEV. Enquanto o
- * schema de dev diferir do de prod, a suite verde nao e evidencia sobre
+ * O problema que ele resolve: o E2E dos PRs monta o schema a partir das
+ * migracoes (ate 24/12/2026 usava o banco de DEV). Enquanto os bancos de
+ * verdade diferirem dele e entre si, a suite verde nao e evidencia sobre
  * producao — e mover card para `no_ar_verificado` com base nela e falso
  * positivo por construcao. Foi assim que passou o B.1 (duas colunas que so
  * existiam em dev; em prod a tela mostrava MRR R$ 0,00 sem nenhum erro).
