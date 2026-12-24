@@ -34,7 +34,7 @@ export type FatosDasFontes = {
   numeros: Lido<{ uso: "privado" | "grupos"; status: string; conectadoEm: string | null; caiuEm: string | null }[]>;
   tarefas: Lido<{ fonte: string; lidoEm: string | null; novidadeEm: string | null; erro: string | null }[]>;
   yampi: Lido<{ status: string; avisoEm: string | null } | null>;
-  bling: Lido<{ status: string } | null>;
+  bling: Lido<{ status: string; varridoEm?: string | null } | null>;
   instagram: Lido<{ status: string } | null>;
   /** `contas` vem vazia para quem não tem `ads:manage`. */
   google: Lido<{
@@ -129,9 +129,20 @@ function deVisita(id: "site" | "bio" | "links", nome: string, f: FatosDasFontes,
       : linha(id, nome, { situacao: "sem_sinal", sinal });
   }
   const parada = agora.getTime() - Date.parse(em) > prazo;
+  // Amostra cheia de páginas e links sem nenhuma do site: a última dele é mais velha que a amostra.
+  const antesDaAmostra =
+    id === "site" && !v.ultimas.site && v.cheia && !!v.maisAntiga && agora.getTime() - Date.parse(v.maisAntiga) > prazo;
+  // Visita em página da Girumo mantém a linha de pé, mas não esconde que a etiqueta do site calou (o aviso do sino).
+  const doSite = id === "site" ? v.ultimas.site : undefined;
+  const etiquetaCalada = !parada && !!doSite && agora.getTime() - Date.parse(doSite) > prazo;
   return linha(id, nome, {
     situacao: parada ? "parada" : "ok", sinalEm: em, sinal: `última visita ${haQuanto(em, agora)}`,
-    acao: parada ? DE_VISITA[id].voltar : null,
+    detalhe: etiquetaCalada
+      ? `A etiqueta do seu site está sem visita ${haQuanto(doSite, agora)}. As visitas recentes são das páginas da Girumo.`
+      : antesDaAmostra
+        ? "Nas visitas recentes não há nenhuma da etiqueta do seu site, só das páginas da Girumo."
+        : null,
+    acao: parada || etiquetaCalada ? DE_VISITA[id].voltar : null,
   });
 }
 
@@ -201,14 +212,17 @@ function deVenda(id: "bling" | "yampi", nome: string, f: FatosDasFontes, agora: 
   const leitura = minhas.find((t) => t.fonte === id);
   const avisoEm = "avisoEm" in conexao ? conexao.avisoEm : null;
   const atrasada = !!leitura?.lidoEm && agora.getTime() - Date.parse(leitura.lidoEm) > LEITURA_ATRASADA;
+  const varridoEm = "varridoEm" in conexao ? conexao.varridoEm : null;
+  const semVarredura = !!varridoEm && agora.getTime() - Date.parse(varridoEm) > PRAZO_DO_SITE;
   const detalhe = [
+    semVarredura ? `A Girumo não lê o Bling ${haQuanto(varridoEm, agora)}. Ela tenta de novo sozinha.` : null,
     atrasada ? "A Girumo não está conseguindo ler. Ela tenta de novo sozinha; se passar de um dia, fale com o suporte." : null,
     avisoEm ? `Último aviso da Yampi ${haQuanto(avisoEm, agora)}.` : null,
     id === "bling" && leitura?.novidadeEm ? `Última novidade ${haQuanto(leitura.novidadeEm, agora)}.` : null,
     ...new Set(minhas.map((t) => avisoSemDado(t.erro))),
   ].filter(Boolean).join(" ");
   return linha(id, nome, {
-    situacao: atrasada || (!leitura?.lidoEm && minhas.some((t) => t.erro)) ? "parada" : "ok",
+    situacao: atrasada || semVarredura || (!leitura?.lidoEm && minhas.some((t) => t.erro)) ? "parada" : "ok",
     sinalEm: leitura?.lidoEm ?? null,
     sinal: leitura?.lidoEm ? `lido ${haQuanto(leitura.lidoEm, agora)}` : "aguardando a primeira leitura",
     detalhe: detalhe || null,

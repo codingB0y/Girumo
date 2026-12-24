@@ -81,12 +81,12 @@ test("nenhuma loja ligada: uma leitura só", async () => {
   assert.deepEqual(chamadas, ["GET tenant_settings"]);
 });
 
-test("loja ligada: a tarefa roda, e a resposta só conta", async () => {
+test("loja ligada: as duas tarefas rodam, e a resposta só conta", async () => {
   ligadas = [LOJA];
   const r = await GET(pedido());
   const corpo = await r.text();
   assert.equal(r.status, 200);
-  assert.deepEqual(JSON.parse(corpo), { ok: true, lojas: 1, feitas: { google_ads: 0 }, limpos: null, erros: 0 });
+  assert.deepEqual(JSON.parse(corpo), { ok: true, lojas: 1, feitas: { google_ads: 0, google_palavras: 0 }, limpos: null, erros: 0 });
   assert.doesNotMatch(corpo, new RegExp(LOJA));
   assert.ok(chamadas.includes("PATCH ad_accounts"), "a conta fica marcada para reautorizar");
 });
@@ -104,7 +104,7 @@ test("banco fora do ar: 500, sem dado de pessoa no log nem na resposta", async (
   const umaLoja = await GET(pedido());
   const corpo = await umaLoja.text();
   assert.equal(umaLoja.status, 500);
-  assert.equal(JSON.parse(corpo).erros, 1);
+  assert.equal(JSON.parse(corpo).erros, 2);
   foraDoAr = ["tenant_settings"];
   const lista = await GET(pedido());
   assert.deepEqual([lista.status, await lista.json()], [500, { error: "falhou" }]);

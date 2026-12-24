@@ -200,3 +200,16 @@ test("uma leitura que falha só estraga as linhas que dependem dela", () => {
   assert.deepEqual(erradas({ bling: "falhou" }), ["bling"]);
   assert.deepEqual(erradas({ google: "falhou" }), ["google"]);
 });
+
+test("etiqueta do site calada com página da Girumo recebendo visita: a linha diz", () => {
+  const agora = new Date("2026-12-23T12:00:00Z");
+  const ha = (h: number) => new Date(agora.getTime() - h * 3_600_000).toISOString();
+  const fatos = {
+    visitas: { ultimas: { site: ha(30), pagina: ha(1) }, maisAntiga: ha(100), cheia: false },
+    chat: "falhou", numeros: "falhou", tarefas: "falhou", yampi: "falhou", bling: "falhou", instagram: "falhou", google: "falhou",
+  } as const;
+  const site = situacaoDasFontes(fatos, agora).find((l) => l.id === "site")!;
+  assert.equal(site.situacao, "ok");
+  assert.match(site.detalhe ?? "", /etiqueta do seu site está sem visita há 30 horas/);
+  assert.ok(site.acao);
+});
