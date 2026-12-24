@@ -37,7 +37,7 @@ test("desenha todos os campos do modelo, com o nome de cada um", () => {
 
 test("texto: {loja} cru, contador ligado ao campo, dica uma vez, opcional e promessa", () => {
   const h = html(um("titulo"), { titulo: "Moda na {loja}" });
-  assert.match(h, /<input[^>]*id="campo-titulo"[^>]*value="Moda na \{loja\}"/);
+  assert.match(h, /<textarea[^>]*id="campo-titulo"[^>]*>Moda na \{loja\}<\/textarea>/);
   assert.match(h, /maxLength="80"/i);
   assert.match(h, /aria-describedby="campo-titulo-contador"/);
   assert.match(h, /id="campo-titulo-contador"[^>]*>14 de 80</);
