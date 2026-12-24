@@ -90,11 +90,17 @@ test("o cone diz em texto o que desenha, e o desenho fica fora do leitor de tela
   assert.match(html, /VISAO GERAL/);
 });
 
-test("só as abas com tela pronta; nada de link para tela que não existe", () => {
+test("Funil, Clientes, Anúncios e Rastreamento; só as abas com tela pronta", () => {
   const html = aba();
   const abas = html.match(/<nav aria-label="Seções do Resultados".*?<\/nav>/)![0];
-  assert.deepEqual([...abas.matchAll(/>([^<]+)<\/a>/g)].map((m) => m[1]), ["Funil", "Anúncios", "Rastreamento"]);
-  assert.doesNotMatch(html, /resultados\/clientes/);
+  assert.deepEqual(
+    [...abas.matchAll(/>([^<]+)<\/a>/g)].map((m) => m[1]),
+    ["Funil", "Clientes", "Anúncios", "Rastreamento"],
+  );
+});
+
+test("quem parou na faixa marcada abre Clientes já filtrado", () => {
+  assert.match(aba(), /href="\/painel\/resultados\/clientes\?filtro=parou_1"[^>]*>Ver quem parou</);
 });
 
 test("sem `ads:manage` não há gasto em lugar nenhum", () => {
