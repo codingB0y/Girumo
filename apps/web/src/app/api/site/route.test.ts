@@ -15,7 +15,10 @@ import { modeloDeTeste } from "@/lib/modelos/teste/modelo-de-teste";
  * Prova liberação, papel, loja em toda consulta e o que cada rota grava. Dados fictícios.
  */
 
-(MODELOS_PRONTOS as Record<string, unknown>)["grupo-vip"] = { modelo: modeloDeTeste };
+// Só o modelo de teste no registro: cada modelo novo que entra não muda o que estes testes conferem.
+const registro = MODELOS_PRONTOS as Record<string, unknown>;
+for (const id of Object.keys(registro)) delete registro[id];
+registro["grupo-vip"] = { modelo: modeloDeTeste };
 
 type Linha = Record<string, unknown>;
 type Chamada = { metodo: string; url: URL; corpo: unknown };
