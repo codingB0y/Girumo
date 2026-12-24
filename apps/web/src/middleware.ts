@@ -42,6 +42,9 @@ const RATE_LIMITS: Record<string, number> = {
   // Webhook da Zernio (Instagram): mesmo raciocínio. O gate real é a assinatura
   // HMAC no handler; isto só barra flood ingênuo.
   "/api/ig/webhook": 300,
+  // WhatsApp do atendimento (Zernio): o gate real também é o HMAC. O dobro do Instagram porque aqui vem cada
+  // mensagem que chega e que sai, de todas as lojas, dos poucos IPs da Zernio. O 429 só atrasa: ela repete.
+  "/api/whatsapp/aviso": 600,
   // Aviso de pedido do Bling: o gate real é o HMAC no handler; isto só barra
   // flood ingênuo. O Bling manda de poucos IPs para TODAS as lojas, então o teto
   // é do volume somado: passou dele, o 429 só atrasa (o Bling retenta por 3 dias

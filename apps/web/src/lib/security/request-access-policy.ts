@@ -41,6 +41,9 @@ const ENGINE_ONLY = new Set([
 const PROVIDER_WEBHOOKS = new Set([
   "POST /api/webhooks/evolution",
   "POST /api/ig/webhook",
+  // Aviso de mensagem do WhatsApp do atendimento (Zernio). O handler confere o HMAC do corpo cru, com segredo
+  // próprio, antes de tocar no banco.
+  "POST /api/whatsapp/aviso",
   // Aviso de pedido do Bling: vem do servidor do Bling, que não tem sessão nem Bearer. O
   // handler confere o HMAC do corpo cru (X-Bling-Signature-256) antes de tocar no banco.
   "POST /api/integracoes/bling/webhook",
