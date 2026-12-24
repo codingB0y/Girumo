@@ -13,6 +13,7 @@ import {
   isFirstPartyHost,
   LINK_NAO_ENCONTRADO,
   RASTREIO_DOMINIO,
+  SITE_DOMINIO,
   skipsFirstPartyMiddleware,
 } from "./host";
 
@@ -78,6 +79,15 @@ test("no domínio do lojista, /rastreio é a página de rastreio da loja dona do
   for (const p of [`/rastreio/${t}/outra`, "/rastreio/a/b/parar"]) assert.equal(customHostRoute(p), "not-found", p);
   assert.equal(customHostRoute("/rastreios"), "root-link"); // slug de campanha, como antes
   assert.equal(RASTREIO_DOMINIO, "_dominio");
+});
+
+test("no domínio do lojista, /s/<caminho> é página da loja dona do host; /s sozinho segue link de campanha", () => {
+  for (const p of ["/s/vip", "/s/grupo/vip", "/s/Antigo.html", "/s/loja-b/vip"]) assert.equal(customHostRoute(p), "site", p);
+  // `/api/links` aceita slug de uma letra: a campanha "s" já abre em /s, e nada do que funciona pode mudar.
+  assert.equal(customHostRoute("/s"), "root-link");
+  assert.equal(customHostRoute("/s/"), "not-found");
+  for (const p of ["/sacola", "/site", "/s-vip"]) assert.equal(customHostRoute(p), "root-link", p);
+  assert.equal(SITE_DOMINIO, "_dominio");
 });
 
 test("no domínio do lojista, /<slug> é o link da campanha (vira /r/<slug>)", () => {

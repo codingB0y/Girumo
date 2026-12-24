@@ -30,6 +30,9 @@ export type PropsDaAbaFunil = {
   carga: Carga;
   dados: RelatorioCarregado | null;
   aoTentarDeNovo: () => void;
+  /** A mensagem da rota, quando ela diz o que fazer. */
+  erro?: string | null;
+  erroDosCortes?: string | null;
   cargaDosCortes: Carga;
   cortes: RespostaDosCortes | null;
   aoTentarCortes: () => void;
@@ -76,7 +79,7 @@ function Relatorio(p: PropsDaAbaFunil) {
   if (p.carga === "erro") {
     return (
       <div className="space-y-3">
-        <ErroDeCarga titulo="Não deu para carregar o funil." aoTentarDeNovo={p.aoTentarDeNovo} />
+        <ErroDeCarga titulo={p.erro ?? "Não deu para carregar o funil."} aoTentarDeNovo={p.aoTentarDeNovo} />
         {/* Funil próprio apagado, por exemplo: tentar de novo não resolve. */}
         {p.filtros.funil !== "todos" && (
           <button type="button" onClick={() => p.aoMudar({ funil: "todos" })} className={BOTAO}>
@@ -106,6 +109,7 @@ function Relatorio(p: PropsDaAbaFunil) {
         aoEscolher={(por) => p.aoMudar({ por })}
         carga={p.cargaDosCortes}
         resposta={p.cortes}
+        erro={p.erroDosCortes}
         aoTentarDeNovo={p.aoTentarCortes}
       />
     </div>

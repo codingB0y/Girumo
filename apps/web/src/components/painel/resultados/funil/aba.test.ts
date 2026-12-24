@@ -172,3 +172,9 @@ test("\"Loja toda\" mostra o vendido da loja, e o cone diz que soma só o medido
   assert.match(html, /vendidos com visita medida/);
   assert.doesNotMatch(comRelatorio({ fora: null }), /com visita medida/);
 });
+
+test("o erro que diz o que fazer vira o título, no funil e na tabela", () => {
+  const demorou = "A consulta demorou demais. Tente um período menor.";
+  assert.match(aba({ carga: "erro", erro: demorou }), new RegExp(demorou));
+  assert.match(aba({ cargaDosCortes: "erro", erroDosCortes: demorou, cortes: null }), new RegExp(demorou));
+});

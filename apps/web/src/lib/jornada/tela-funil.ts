@@ -96,6 +96,15 @@ export function ehRespostaDosCortes(v: unknown): v is RespostaDosCortes {
 // ── Contas ─────────────────────────────────────────────────────────────────
 
 /** Abaixo disto uma porcentagem engana: vai o número. */
+/**
+ * A mensagem da rota que diz à lojista o que fazer: funil apagado (400), pedidos demais (429) e consulta demorada (503).
+ * O resto fica com o texto genérico da tela.
+ */
+export function mensagemDoErro(status: number, corpo: unknown): string | null {
+  const erro = (corpo as { error?: unknown } | null)?.error;
+  return [400, 429, 503].includes(status) && typeof erro === "string" ? erro : null;
+}
+
 export const MINIMO_PARA_PORCENTAGEM = 20;
 
 /** "34%", "2,5%" ou "5 de 19". Sem base: `null`. */

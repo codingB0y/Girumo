@@ -151,7 +151,8 @@ test("gv: leva visitante e visita, por 2 minutos, só na mesma loja", () => {
   assert.deepEqual(lerGv(gv, "abcd1234", agora), certo);
   assert.deepEqual(lerGv(gv, "abcd1234", mais(120)), certo);
   assert.equal(lerGv(gv, "abcd1234", mais(180)), null);
-  assert.equal(lerGv(gv, "abcd1234", mais(-60)), null, "do futuro");
+  assert.deepEqual(lerGv(gv, "abcd1234", mais(-60)), certo, "celular 1 minuto adiantado em relação ao servidor");
+  assert.equal(lerGv(gv, "abcd1234", mais(-120)), null, "do futuro");
   assert.equal(lerGv(gv, "outra123", agora), null, "de outra loja");
 });
 
@@ -165,4 +166,10 @@ test("gv torto", () => {
   ];
   for (const gv of tortos) assert.equal(lerGv(gv, "loja", agora), null, gv);
   assert.equal(lerGv(`${VISITANTE}.${VISITA}.${minuto}.`, "", agora), null, "sem loja");
+});
+
+test("comCodigo não trava com mensagem gigante cheia de pontos", () => {
+  const inicio = Date.now();
+  comCodigo(`(${"a·".repeat(50_000)}b c)`, "7K3F2");
+  assert.ok(Date.now() - inicio < 1000);
 });

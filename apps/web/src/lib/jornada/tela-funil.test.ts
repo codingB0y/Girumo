@@ -5,7 +5,7 @@ import type { LinhaDoCorte, RelatorioDaJornada } from "./relatorio";
 import {
   comparacaoDoVendido, consultaDoRelatorio, consultaDosCortes, custoPorPessoa, dicaDeQuemParou, diasDoPeriodo,
   ehRespostaDoRelatorio, ehRespostaDosCortes, enderecoDosFiltros, enderecoDaPlanilha, fatia,
-  FILTROS_PADRAO, enderecoComMudanca, resumoDoDia, ROTULO_DO_CUSTO, larguraDaFaixa, lerFiltros, numerosDaLoja, passagem, semVenda, tabelaDoCorte,
+  FILTROS_PADRAO, enderecoComMudanca, resumoDoDia, ROTULO_DO_CUSTO, larguraDaFaixa, lerFiltros, numerosDaLoja, passagem, semVenda, tabelaDoCorte, mensagemDoErro,
 } from "./tela-funil";
 
 const AGORA = new Date("2026-12-24T15:00:00Z");
@@ -179,4 +179,13 @@ test("origem conhecida sai de `tipos`, não da certeza", () => {
   assert.match(origem.nota, /340 ainda sem origem/);
   const semNada = numerosDaLoja(relatorio({ tipos: [{ tipo: "pago", valor: 1000, pedidos: 40 }] }))[2];
   assert.deepEqual([semNada.valor, semNada.nota], ["100%", "Toda venda tem origem"]);
+});
+
+test("a mensagem da rota aparece quando ela diz o que fazer", () => {
+  const demorou = "A consulta demorou demais. Tente um período menor.";
+  assert.equal(mensagemDoErro(503, { error: demorou }), demorou);
+  assert.equal(mensagemDoErro(429, { error: "Muitas tentativas." }), "Muitas tentativas.");
+  assert.equal(mensagemDoErro(400, { error: "Esse funil não existe mais. Escolha outro." }), "Esse funil não existe mais. Escolha outro.");
+  assert.equal(mensagemDoErro(500, { error: "x" }), null);
+  assert.equal(mensagemDoErro(503, null), null);
 });

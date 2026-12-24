@@ -279,6 +279,44 @@ test("o rastreio sai da CSP estática, roda no middleware e fica só no www", ()
   assert.match(MIDDLEWARE, /"\/rastreio\/:path\*"/);
 });
 
+const SITE = ["/s", "/s/loja-exemplo", "/s/loja-exemplo/grupo/vip", "/s/loja-exemplo/antigo.html"];
+
+test("páginas da loja: superfície com nonce própria; prefixo parecido não entra", () => {
+  for (const p of SITE) assert.equal(surfaceForPath(p), "site", p);
+  for (const p of ["/signup", "/sitemap", "/site", "/api/s/x", "/S/x"]) assert.equal(surfaceForPath(p), null, p);
+});
+
+test("CSP das páginas da loja (contrato M2)", () => {
+  const nonce = generateNonce();
+  const csp = buildCsp("site", nonce, false);
+  assert.deepEqual(csp.split("; "), [
+    "default-src 'none'",
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' https://connect.facebook.net/en_US/fbevents.js https://connect.facebook.net/signals/ https://www.googletagmanager.com/gtag/`,
+    `style-src 'nonce-${nonce}'`,
+    "img-src 'self' data: https:",
+    "media-src https:",
+    "font-src 'self'",
+    `connect-src 'self' https://${PUBLIC_SITE_HOST} https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com`,
+    `frame-src https://${PUBLIC_SITE_HOST} https://www.youtube-nocookie.com https://player.vimeo.com`,
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ]);
+  assert.equal(nonceSeenByNext(csp), nonce);
+  assert.ok(buildCsp("site", nonce, true).includes("'unsafe-eval'"));
+});
+
+test("as páginas da loja saem da CSP estática, rodam no middleware e ficam só no www", () => {
+  const casa = regraGlobal();
+  for (const p of SITE) assert.equal(casa(p), false, `${p} sairia com duas CSP`);
+  for (const p of ["/signup", "/sitemap", "/site"]) assert.equal(casa(p), true, `${p} ficou sem a CSP estática`);
+  assert.match(NEXT_CONFIG, /source:\s*"\/s\/:path\*",\s*headers:\s*headersWithoutCsp/);
+  assert.match(NEXT_CONFIG, /\.\.\.siteDomainRedirects\(\)/);
+  assert.match(MIDDLEWARE, /"\/s\/:path\*"/);
+  assert.match(MIDDLEWARE, /route === "site"\) return siteResponse\(req\)/);
+});
+
 const diretiva = (csp: string, nome: string): string => csp.split("; ").find((d) => d.startsWith(`${nome} `)) ?? "";
 
 test("CSP do chat do site: sem nonce, sem inline, sem terceiros, e quem embute são os sites do chat", () => {
@@ -383,7 +421,8 @@ test("cache dos arquivos do widget: carregador 10 min, conversa um ano, cada um 
   assert.match(NEXT_CONFIG, /const cacheDoCarregador = \[\{ key: "Cache-Control", value: "public, max-age=600, stale-while-revalidate=86400" \}\];/);
   assert.match(NEXT_CONFIG, /const cacheDaConversa = \[\{ key: "Cache-Control", value: "public, max-age=31536000, immutable" \}\];/);
   // Cada regra casa só o seu arquivo (o ponto é literal, não "qualquer caractere").
-  const arquivos = ["/chat/w.js", "/chat/c.js", "/chat/c.css"];
+  assert.match(NEXT_CONFIG, /\{ source: "\/j\/t\.js", headers: cacheDoCarregador \}/);
+  const arquivos = ["/chat/w.js", "/j/t.js", "/chat/c.js", "/chat/c.css"];
   for (const arquivo of arquivos) {
     const casa = regra(arquivo);
     for (const p of [...arquivos, "/chat/wxjs", "/chat/cxjs", "/chat/gw_0123456789abcdef", `${arquivo}/x`]) {

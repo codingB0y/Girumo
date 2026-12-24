@@ -17,7 +17,8 @@ import { fonteDaBusca } from "../../origem/fonte";
 import { LIMITES_DA_MENSAGEM, origemLimpa } from "./mensagens";
 
 export const CHAVE_DA_ORIGEM = "girumo_chat_origem";
-export const VALIDADE_DA_ORIGEM_MS = 90 * 24 * 60 * 60 * 1000;
+/** 90 dias. Número pronto: conta feita aqui iria, sem uso, para o pacote da etiqueta. */
+export const VALIDADE_DA_ORIGEM_MS = 7_776_000_000;
 
 /** O `COOKIE_DO_META` de `lib/integracoes/cadastro-do-site.ts`: só sai `fbc`/`fbp` que o servidor aceitaria. */
 export const COOKIE_DO_META_RE = /^fb\.\d\.\d+\.[A-Za-z0-9_.-]{1,200}$/;

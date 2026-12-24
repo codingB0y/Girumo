@@ -18,12 +18,14 @@ export function Cortes({
   aoEscolher,
   carga,
   resposta,
+  erro,
   aoTentarDeNovo,
 }: {
   por: CorteDaTela;
   aoEscolher: (por: CorteDaTela) => void;
   carga: Carga;
   resposta: RespostaDosCortes | null;
+  erro?: string | null;
   aoTentarDeNovo: () => void;
 }) {
   // A tabela é a da resposta que chegou: durante a troca, os títulos não se adiantam aos números.
@@ -38,7 +40,7 @@ export function Cortes({
       </div>
       {carga === "erro" ? (
         <div className="p-4">
-          <ErroDeCarga titulo="Não deu para carregar esta tabela." aoTentarDeNovo={aoTentarDeNovo} />
+          <ErroDeCarga titulo={erro ?? "Não deu para carregar esta tabela."} aoTentarDeNovo={aoTentarDeNovo} />
         </div>
       ) : !resposta || !tabela ? (
         <div role="status" aria-label="Carregando a tabela" className="p-4">
