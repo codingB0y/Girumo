@@ -63,9 +63,13 @@ export default defineConfig({
     video: "off",
     // Só no job `e2e`: o Supabase local atende o navegador com um certificado gerado na hora.
     // Aceita ESTE certificado (pela impressão digital), não certificado inválido em geral.
-    launchOptions: process.env.E2E_CERTIFICADO_LOCAL
-      ? { args: [`--ignore-certificate-errors-spki-list=${process.env.E2E_CERTIFICADO_LOCAL}`] }
-      : {},
+    launchOptions: {
+      ...(process.env.E2E_CERTIFICADO_LOCAL
+        ? { args: [`--ignore-certificate-errors-spki-list=${process.env.E2E_CERTIFICADO_LOCAL}`] }
+        : {}),
+      // Sessão na nuvem: o Chromium já instalado, em vez do que esta versão do Playwright baixaria.
+      ...(process.env.E2E_CHROMIUM ? { executablePath: process.env.E2E_CHROMIUM } : {}),
+    },
   },
   projects: [
     // Loga uma vez e grava o estado; os specs autenticados dependem deste passo.

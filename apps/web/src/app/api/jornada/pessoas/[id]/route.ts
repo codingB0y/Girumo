@@ -1,6 +1,7 @@
 // apps/web/src/app/api/jornada/pessoas/[id]/route.ts
 import { ehId, erroDaJornada, lojaDaJornada, pessoaNaoEncontrada, resposta } from "@/lib/jornada/painel-api";
 import type { RespostaDaFicha } from "@/lib/jornada/pessoas";
+import { contatoPara } from "@/lib/jornada/quem-ve-contato";
 import { fichaDaPessoa } from "@/lib/stores/jornada-relatorio";
 
 export const runtime = "nodejs";
@@ -16,7 +17,8 @@ export async function GET(req: Request, { params }: Params): Promise<Response> {
   if (!ehId(id)) return pessoaNaoEncontrada();
   try {
     const pessoa = await fichaDaPessoa(loja.tenantId, id);
-    return pessoa ? resposta({ pessoa } satisfies RespostaDaFicha, 200) : pessoaNaoEncontrada();
+    if (!pessoa) return pessoaNaoEncontrada();
+    return resposta({ pessoa: contatoPara(pessoa, loja.veContato) } satisfies RespostaDaFicha, 200);
   } catch (e) {
     return erroDaJornada("pessoas/[id]", loja.tenantId, e, "Não deu para abrir esta pessoa.");
   }

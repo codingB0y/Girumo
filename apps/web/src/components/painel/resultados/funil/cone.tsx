@@ -1,14 +1,18 @@
 import React, { useState, type ReactNode } from "react";
 
+import Link from "next/link";
+
 import { faixasDoFunil, type RelatorioDaJornada } from "@/lib/jornada/relatorio";
+import { enderecoDeQuemParou } from "@/lib/jornada/tela-clientes";
 import {
   custoPorPessoa, dicaDeQuemParou, larguraDaFaixa, passagem, ROTULO_DO_CUSTO,
 } from "@/lib/jornada/tela-funil";
 import type { ChaveDoFunil } from "@/lib/jornada/tipos";
 import { contagem, dinheiro, inteiro } from "@/lib/resultados/anuncios-tela";
+import type { AtalhoDoPeriodo } from "@/lib/resultados/periodo-anuncios";
 import { cn } from "@/lib/utils";
 
-import { CARTAO } from "./alternar";
+import { BOTAO, CARTAO } from "./alternar";
 
 /** Do claro ao escuro, de cima para baixo. */
 const RAMPA = ["#92B0FF", "#6E94FF", "#4A78FF", "#2E5CF0", "#1B3FB8"];
@@ -67,10 +71,12 @@ export function EscolhaDoFunil({
 export function Cone({
   relatorio,
   funil,
+  atalho,
   children,
 }: {
   relatorio: RelatorioDaJornada;
   funil: ChaveDoFunil;
+  atalho: AtalhoDoPeriodo;
   children: ReactNode;
 }) {
   const [escolhida, setEscolhida] = useState(0);
@@ -165,6 +171,11 @@ export function Cone({
               {parou === 1 ? "pessoa não passou" : "pessoas não passaram"} para “{faixas[i + 1].nome}”.
             </p>
             {parou > 0 && <p className="text-13 text-slate-600">{dica}</p>}
+            {parou > 0 && (
+              <Link href={enderecoDeQuemParou(atalho, funil, i)} className={BOTAO}>
+                Ver quem parou
+              </Link>
+            )}
           </section>
         )}
         {fora && fora.pedidos > 0 && (
