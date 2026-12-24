@@ -16,14 +16,14 @@ const ATIVA: CartaoYampi = {
   disponivel: true,
   conexao: {
     status: "ativa", alias: "loja-exemplo", token_final: "9aZ4",
-    ultimo_aviso_em: "2026-10-29T17:48:00.000Z", ultima_conferencia_em: "2026-10-29T17:30:00.000Z", ultimo_erro: null,
+    ultimo_aviso_em: "2026-10-29T17:48:00.000Z", ultima_conferencia_em: "2026-10-29T17:30:00.000Z", ultimo_erro: null, frete_conferido_em: null,
   },
 };
 const comStatus = (status: NonNullable<CartaoYampi["conexao"]>["status"]): CartaoYampi => ({ ...ATIVA, conexao: { ...ATIVA.conexao!, status } });
 
 function html(cartao: CartaoYampi, over: Partial<PropsDaYampi> = {}): string {
   return renderToStaticMarkup(
-    createElement(PainelDaYampi, { cartao, agora: AGORA, ocupado: null, erroDoFormulario: null, onConectar: noop, onTestar: noop, onDesconectar: noop, ...over }),
+    createElement(PainelDaYampi, { cartao, agora: AGORA, ocupado: null, erroDoFormulario: null, onConectar: noop, onTestar: noop, onDesconectar: noop, erroDoFrete: null, onSalvarPedido: noop, ...over }),
   );
 }
 /** O texto que o leitor de tela lê: sem as tags (o subtítulo do h2 vem num span). */
@@ -72,7 +72,28 @@ test("conectada: chip, alias, token só com o final, último aviso e conferênci
   for (const t of ["Conectada", "Yampi · loja-exemplo", "Token ••••9aZ4", "Último aviso: há 4 min", "Última conferência: há 22 min", "Testar conexão", "Desconectar"]) {
     assert.match(texto(h), new RegExp(t));
   }
-  assert.doesNotMatch(h, /<input/);
+  // O único campo é o do pedido de teste do frete.
+  assert.equal(h.match(/<input/g)?.length, 1);
+});
+
+test("pedido de teste do frete: rótulo, o que é, e o estado sem pedido e com pedido", () => {
+  const sem = html(ATIVA);
+  assert.match(sem, /<label[^>]*for="yampi-frete"[^>]*>Pedido de teste para calcular o frete/);
+  assert.match(campo(sem, "yampi-frete"), /inputMode="numeric"|inputmode="numeric"/i);
+  assert.match(campo(sem, "yampi-frete"), /aria-describedby="yampi-frete-ajuda"/);
+  for (const t of ["um pedido seu, de teste, já cancelado", "O frete aparece no pagamento"]) assert.match(texto(sem), new RegExp(t, "i"));
+  assert.doesNotMatch(texto(sem), /Parar de mostrar o frete/);
+  const com = html({ ...ATIVA, conexao: { ...ATIVA.conexao!, frete_conferido_em: "2026-10-29T17:30:00.000Z" } });
+  assert.match(texto(com), /Pedido de teste salvo, conferido há 22 min/);
+  assert.match(texto(com), /Parar de mostrar o frete/);
+});
+
+test("pedido de teste: o erro fica ligado ao campo; com o acesso recusado o campo não aparece", () => {
+  const h = html(ATIVA, { erroDoFrete: "Esse pedido não está cancelado." });
+  assert.match(campo(h, "yampi-frete"), /aria-invalid="true"/);
+  assert.match(campo(h, "yampi-frete"), /aria-describedby="yampi-frete-erro yampi-frete-ajuda"/);
+  assert.match(h, /<p id="yampi-frete-erro" role="alert"/);
+  assert.doesNotMatch(html(comStatus("credencial_invalida")), /yampi-frete/);
 });
 
 test("ainda sem aviso nem conferência: 'ainda nenhum' e 'ainda não'", () => {

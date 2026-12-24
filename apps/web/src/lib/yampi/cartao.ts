@@ -1,7 +1,7 @@
 import "server-only";
 
 import { abrir, chaveDeIntegracoes } from "@/lib/security/secret-box";
-import { lerConexaoYampi } from "@/lib/stores/yampi-conexoes";
+import { lerConexaoYampi, lerFreteConferidoEm } from "@/lib/stores/yampi-conexoes";
 
 import { AVISO_NAO_CRIADO } from "./conectar";
 import { NAO_RELIGOU, YAMPI_FORA } from "./conferir";
@@ -19,6 +19,8 @@ export type CartaoYampi = {
     ultimo_aviso_em: string | null;
     ultima_conferencia_em: string | null;
     ultimo_erro: string | null;
+    /** O pedido de teste do frete; null = o site não mostra o frete. */
+    frete_conferido_em: string | null;
   };
 };
 
@@ -47,6 +49,7 @@ export async function montarCartaoYampi(tenantId: string): Promise<CartaoYampi> 
       ultimo_aviso_em: c.lastEventAt,
       ultima_conferencia_em: c.lastCheckAt,
       ultimo_erro: c.lastError && ERROS_DA_TELA.has(c.lastError) ? c.lastError : null,
+      frete_conferido_em: await lerFreteConferidoEm(tenantId),
     },
   };
 }

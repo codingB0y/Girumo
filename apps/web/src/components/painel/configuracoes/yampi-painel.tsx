@@ -12,7 +12,7 @@ import type { Tom } from "./bling-painel-texto";
 import { haQuanto } from "./site-proprio-painel";
 import { chipDaYampi } from "./yampi-painel-texto";
 
-export type OcupadoDaYampi = "conectar" | "testar" | "desconectar" | null;
+export type OcupadoDaYampi = "conectar" | "testar" | "desconectar" | "frete" | null;
 export type CredenciaisDaYampi = { alias: string; user_token: string; user_secret_key: string };
 
 export type PropsDaYampi = {
@@ -24,6 +24,9 @@ export type PropsDaYampi = {
   onConectar: (c: CredenciaisDaYampi) => void;
   onTestar: () => void;
   onDesconectar: () => void;
+  erroDoFrete: string | null;
+  /** Vazio = tirar o pedido salvo. */
+  onSalvarPedido: (numero: string) => void;
   /** Blocos de cada módulo (Rastreio, Recuperar); só aparecem com conexão. */
   children?: React.ReactNode;
 };
@@ -123,6 +126,54 @@ function BotaoDesconectar({ p }: { p: PropsDaYampi }) {
   );
 }
 
+/** O pedido de teste com que o site pergunta o frete à Yampi (M9b). Sem ele: "O frete aparece no pagamento". */
+function PedidoDoFrete({ c, p }: { c: ConexaoDaYampi; p: PropsDaYampi }) {
+  const [numero, setNumero] = useState("");
+  const salvo = c.frete_conferido_em;
+  return (
+    <form
+      className="mt-6 max-w-[480px] space-y-2 border-t border-slate-200 pt-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (numero.trim()) p.onSalvarPedido(numero.trim());
+      }}
+    >
+      <label htmlFor="yampi-frete" className="block text-13 font-semibold text-volt-950">Pedido de teste para calcular o frete</label>
+      <p className="text-13 text-volt-950">
+        {salvo ? `Pedido de teste salvo, conferido ${haQuanto(salvo, p.agora)}. O site mostra o frete.` : "Hoje o site diz “O frete aparece no pagamento”."}
+      </p>
+      <input
+        id="yampi-frete"
+        value={numero}
+        onChange={(e) => setNumero(e.target.value)}
+        inputMode="numeric"
+        autoComplete="off"
+        maxLength={30}
+        aria-invalid={p.erroDoFrete ? true : undefined}
+        aria-describedby={p.erroDoFrete ? "yampi-frete-erro yampi-frete-ajuda" : "yampi-frete-ajuda"}
+        className={cn(CAMPO, ANEL, "w-full")}
+      />
+      {p.erroDoFrete && (
+        <p id="yampi-frete-erro" role="alert" className="text-13 text-danger-700">{p.erroDoFrete}</p>
+      )}
+      <p id="yampi-frete-ajuda" className={AJUDA}>
+        O número de um pedido seu, de teste, já cancelado, como aparece na Yampi. É com ele que perguntamos o frete; nunca use o pedido de uma cliente.
+      </p>
+      <div className="flex flex-wrap gap-3 pt-1">
+        <button type="submit" disabled={!numero.trim() || p.ocupado !== null} className={cn(SECUNDARIO, ANEL)}>
+          {p.ocupado === "frete" && <Carregando />}
+          Salvar pedido
+        </button>
+        {salvo && (
+          <button type="button" onClick={() => p.onSalvarPedido("")} disabled={p.ocupado !== null} className={cn(SECUNDARIO, ANEL)}>
+            Parar de mostrar o frete
+          </button>
+        )}
+      </div>
+    </form>
+  );
+}
+
 function Conectada({ c, p }: { c: ConexaoDaYampi; p: PropsDaYampi }) {
   return (
     <>
@@ -144,6 +195,7 @@ function Conectada({ c, p }: { c: ConexaoDaYampi; p: PropsDaYampi }) {
         </button>
         <BotaoDesconectar p={p} />
       </div>
+      <PedidoDoFrete c={c} p={p} />
     </>
   );
 }

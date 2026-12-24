@@ -145,6 +145,13 @@ export async function lerPedidoDeFrete(tenantId: string): Promise<number | null>
   return Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
+/** Quando o pedido de teste foi conferido; null = não há pedido salvo. */
+export async function lerFreteConferidoEm(tenantId: string): Promise<string | null> {
+  const { data, error } = await getSupabaseAdmin().from(TABLE).select("quote_checked_at").eq("tenant_id", tenantId).limit(1);
+  if (error) throw new Error(error.message);
+  return (data as Array<{ quote_checked_at: string | null }> | null)?.[0]?.quote_checked_at ?? null;
+}
+
 /** Grava (ou limpa, com null) o pedido de teste. false = a conexão mudou no meio. */
 export function salvarPedidoDeFrete(tenantId: string, userTokenSelado: string | null, pedidoId: number | null): Promise<boolean> {
   return atualizarMesmaConexaoYampi(tenantId, userTokenSelado, {

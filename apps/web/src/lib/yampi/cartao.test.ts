@@ -26,7 +26,7 @@ test("o cartão devolve só o final do token, nunca o token, a chave nem o segre
     disponivel: true,
     conexao: {
       status: "aviso_desativado", alias: "loja-exemplo", token_final: TOKEN.slice(-4),
-      ultimo_aviso_em: "2026-10-29T17:48:00.000Z", ultima_conferencia_em: "2026-10-29T17:30:00.000Z", ultimo_erro: NAO_RELIGOU,
+      ultimo_aviso_em: "2026-10-29T17:48:00.000Z", ultima_conferencia_em: "2026-10-29T17:30:00.000Z", ultimo_erro: NAO_RELIGOU, frete_conferido_em: null,
     },
   });
   assert.doesNotMatch(JSON.stringify(c), new RegExp(`${TOKEN}|${CHAVE_SECRETA}|${SEGREDO_DO_AVISO}|v1\\.`));
