@@ -736,6 +736,8 @@ apps/web/supabase/migrations/20261225110000_gasto_da_meta.sql
 # [W1]
 
 # [X4]
+# 25/12: Jornada X4: site_tests (RLS sem policy), o gatilho que para o teste quando a página muda, site_test_option, site_test_start e site_test_results (muda a baseline; RLS, ACL e corpo das funções: infra/tests/jornada-teste-ab-check.sql).
+apps/web/supabase/migrations/20261225080000_modelos_teste_ab.sql
 
 # Fora da Jornada: escreva daqui para baixo.
 
