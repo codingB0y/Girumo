@@ -40,3 +40,35 @@ Uma revisão independente do C2b achou seis casos. Este arquivo vale sobre o `C2
   do cadastro; o do servidor não sai.
 - **Trocou "só medir" por "pode" e enviou em seguida:** o Lead do caminho antigo não sai; na fila, sai. Na dúvida, não manda.
 - Mais de 20 instâncias perguntando pela mesma pessoa no mesmo minuto: as seguintes negam, como antes.
+
+## PR 2: a mesma compra conta uma vez (25/12/2026, migração `20261225230000_jornada_compra_uma_vez.sql`)
+
+### Contrato
+
+- **Loja com Yampi** (conectada, ou com venda de lá nos últimos 7 dias): `bling-<id>` espera o número da loja também quando a Yampi **não** avisa a
+  plataforma, por até 6 h **contadas da entrada na fila** (`created_at`), e não da venda: o Bling data de ontem ao meio-dia o pedido que só viu hoje. Loja sem
+  Yampi não espera. O `InitiateCheckout` só espera como antes.
+- **O par apareceu e a conversão da Yampi já saiu:** ela fica, inteira, e a do Bling que não saiu é apagada por `conversion_collect`. Enquanto as duas
+  estão na fila, a do Bling não sai (`parNaFila`). No Google: a do Bling que pode ter chegado (sem resposta, ou na mão de uma rodada) continua, e a
+  da Yampi vai a zero; e nada se apaga antes de ele dizer se contou a da Yampi (`request_id`).
+- **Par só por telefone e valor, com o detalhe por ler, não decide nada:** pode ser outra compra. Só vale com o número lido, igual, venda cancelada ou
+  2 dias passados; a do Bling que esperou 6 h por ele sai da fila.
+- **`conversion_collect` não depende mais do plano que o banco escolhe:** a venda da Yampi é achada pela chave, por igualdade, e o laço fica desligado só
+  no bloco que olha a loja inteira. 10 mil linhas com 5 mil pares novos: de 7 a 38 s antes, 0,7 s agora (bloco 9 do check).
+- **A escolha da loja fica guardada ao ligar,** em `journey_sources`, fonte `conversoes_escolha`: linha própria, sem trava, e a rodada nunca a escreve.
+  Loja que ligou e desligou antes da primeira rodada termina a fila com ela.
+
+### O que deixou de valer
+
+- `C2b.md`: "Se a Yampi já avisa a plataforma, espera também o número da loja, por até 6 h". Agora, também se ela não avisa. Nessas lojas a Purchase do
+  Bling sai quando o detalhe do pedido é lido, e não em 5 a 10 min.
+- `C2a.md`: "nulo = desligado: (…) uma leitura por rodada". São três.
+
+### Limites
+
+- **O número da loja só vale depois de 20 iguais seguidos no canal** (V2c). Antes disso, par com telefone ou valor diferente não se forma, e a compra
+  pode contar duas vezes.
+- **Pedido cancelado e importado de novo no Bling:** na Meta, a conversão da Yampi continua valendo e a nova não sai.
+- **Par por telefone e valor desfeito depois de 6 h de fila, ou de 2 dias da venda:** a do Bling já saiu da fila, e na Meta não volta.
+- **Par que só aparece depois das 6 h, com as duas já enviadas:** no Google a da Yampi vai a zero; na Meta não há como desfazer.
+- **Desligada, o Google não tem emissor antigo:** a venda paga nesse tempo não entra ao religar. Já era assim.

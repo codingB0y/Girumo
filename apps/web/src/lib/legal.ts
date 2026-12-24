@@ -10,8 +10,8 @@
  * `LEGAL_EFFECTIVE_DATE` no mesmo commit.
  */
 
-export const LEGAL_VERSION = "2026-12-21.1";
-export const LEGAL_EFFECTIVE_DATE = "21 de dezembro de 2026";
+export const LEGAL_VERSION = "2026-12-24.1";
+export const LEGAL_EFFECTIVE_DATE = "24 de dezembro de 2026";
 
 /**
  * Identificação do responsável pela plataforma.
@@ -82,9 +82,10 @@ export function controllerSentence(): string {
 export const SUBPROCESSORS: ReadonlyArray<{ name: string; role: string; where: string }> = [
   { name: "Supabase", role: "Banco de dados e autenticação", where: "Estados Unidos" },
   { name: "Vercel", role: "Hospedagem da aplicação", where: "Estados Unidos e Brasil" },
+  { name: "Contabo", role: "Servidor da conexão do WhatsApp dos grupos e dos envios", where: "França (União Europeia)" },
   { name: "Stripe", role: "Processamento de pagamentos", where: "Estados Unidos" },
-  { name: "Resend", role: "Envio de e-mails da plataforma", where: "Estados Unidos" },
+  { name: "Resend", role: "Envio de e-mails da plataforma e dos avisos de entrega", where: "Estados Unidos" },
   { name: "Upstash", role: "Controle de uso e limites de requisição", where: "Estados Unidos" },
   { name: "Sentry", role: "Registro de erros da aplicação", where: "Estados Unidos" },
-  { name: "Zernio (ARBICHAT, S.L.)", role: "Conexão com o Instagram: recebe comentários e mensagens da conta conectada e envia as respostas dos fluxos", where: "Espanha (União Europeia)" },
+  { name: "Zernio (ARBICHAT, S.L.)", role: "Conexão com o Instagram (comentários, mensagens e respostas dos fluxos), com os anúncios da Meta e com o WhatsApp do atendimento pela API oficial", where: "Espanha (União Europeia)" },
 ];

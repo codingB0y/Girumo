@@ -25,8 +25,8 @@
 
 /**
  * O que fica registrado em `subscriptions.metadata.manual_grant`. A loja lê esta
- * linha (policy `subscriptions_select_owner_admin` e `GET /api/subscription`),
- * então quem fez entra pelo id do Auth, nunca pelo e-mail.
+ * linha (policy `subscriptions_select_owner_admin`), então quem fez entra pelo id
+ * do Auth, nunca pelo e-mail.
  */
 export type ManualGrantTrail = {
   /** Ausente quando a concessão revogada era antiga e só tinha o e-mail. */

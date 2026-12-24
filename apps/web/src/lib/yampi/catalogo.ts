@@ -17,7 +17,7 @@ export type SkuLido = {
   preco: number;
   precoPromocional: number | null;
   custo: number | null;
-  /** null = a Yampi não controla (ou não disse) o estoque. */
+  /** null = a venda não depende do estoque (a Yampi não controla, não disse, ou a loja vende mesmo sem ele). */
   estoque: number | null;
   peso: number | null;
   altura: number | null;
@@ -84,9 +84,14 @@ function positivo(o: Obj, campo: string, estranhos: Set<string>): number | null 
   return n !== null && n > 0 ? n : null;
 }
 
+/**
+ * `availability_soldout` diz o que a loja faz quando o estoque acaba: -1 para de vender; 0 ou mais continua vendendo,
+ * com esse tanto de dias a mais na entrega. Quem continua vendendo não tem limite, e 0 em estoque não é "acabou".
+ */
 function estoqueDe(sku: Obj, estranhos: Set<string>): number | null {
   if (sku.blocked_sale === true || sku.blocked_sale === 1) return 0;
   if (sku.quantity_managed === false || sku.quantity_managed === 0) return null;
+  if ((numero(sku.availability_soldout) ?? -1) >= 0) return null;
   const n = numero(sku.total_in_stock);
   if (n === null) {
     estranhos.add("skus.total_in_stock");

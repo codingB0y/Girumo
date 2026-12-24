@@ -53,6 +53,19 @@ test("estoque: sem controle é null, venda bloqueada é 0, negativo é 0, campo 
   assert.deepEqual(semCampo.estranhos, ["skus.total_in_stock"]);
 });
 
+test("loja que vende mesmo sem estoque: 0 não é acabou, e não há limite de quantidade", () => {
+  for (const availability_soldout of [0, 5, "0"]) {
+    assert.equal(comSku({ total_in_stock: 0, availability_soldout }).skus[0].estoque, null, String(availability_soldout));
+    assert.equal(comSku({ total_in_stock: 3, availability_soldout }).skus[0].estoque, null, String(availability_soldout));
+  }
+  // -1 para de vender quando acaba; sem o campo, vale o estoque.
+  for (const availability_soldout of [-1, "-1", null, undefined, "talvez"]) {
+    assert.equal(comSku({ total_in_stock: 0, availability_soldout }).skus[0].estoque, 0, String(availability_soldout));
+    assert.equal(comSku({ total_in_stock: 3, availability_soldout }).skus[0].estoque, 3, String(availability_soldout));
+  }
+  assert.equal(comSku({ blocked_sale: true, availability_soldout: 0 }).skus[0].estoque, 0);
+});
+
 test("campo em formato inesperado vira nulo, não derruba o produto e só o NOME é anotado", () => {
   const r = comSku({ price_cost: "quarenta", weight: {}, token: "a/b?x", purchase_url: "http://10.0.0.1/r/1" });
   const s = r.skus[0];
@@ -128,6 +141,8 @@ test("host do pagamento só vem de um link de compra que bate com o token", () =
 test("item do aviso de pedido: SKU e estoque de agora", () => {
   assert.deepEqual(lerSkuDoItem({ sku_id: 101, sku: { data: { ...SKU, total_in_stock: 2 } } }), { skuId: 101, estoque: 2 });
   assert.deepEqual(lerSkuDoItem({ sku_id: 101, sku: { data: { quantity_managed: false } } }), { skuId: 101, estoque: null });
+  const vendeSem = { ...SKU, total_in_stock: 0, availability_soldout: 0 };
+  assert.deepEqual(lerSkuDoItem({ sku_id: 101, sku: { data: vendeSem } }), { skuId: 101, estoque: null });
   // Sem o estoque no aviso, não se mexe no que está gravado.
   assert.equal(lerSkuDoItem({ sku_id: 101, sku: { data: { quantity_managed: true } } }), null);
   assert.equal(lerSkuDoItem({ sku: { data: {} } }), null);

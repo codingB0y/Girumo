@@ -42,6 +42,7 @@ export const DEPS_DO_ENVIO = {
   credencial: (tenantId: string, conta: string): Promise<CredencialDoGoogle> => credencialDoGoogle(tenantId, conta),
   marcarReautorizar,
   dados: lerDadosDaFila,
+  temYampi: fila.lojaComYampi,
   pegar: fila.pegar,
   gravar: fila.gravarResultados,
   paraConferir: fila.paraConferir,
@@ -161,6 +162,8 @@ function criarVez(tenantId: string, c: Conversoes, desligada: boolean, deps: Dep
     const [loja, optouts, campanhas] = await Promise.all([deps.aviso(tenantId), deps.optouts(tenantId), deps.campanhas(tenantId)]);
     return { loja, optouts, campanhas };
   })());
+  let yampi: Promise<boolean> | null = null;
+  const temYampi = () => (yampi ??= deps.temYampi(tenantId));
   const credenciais = new Map<string, Promise<CredencialDoGoogle>>();
   const credencial = (conta: string) => {
     const guardada = credenciais.get(conta) ?? deps.credencial(tenantId, conta);
@@ -179,7 +182,7 @@ function criarVez(tenantId: string, c: Conversoes, desligada: boolean, deps: Dep
     for (const linha of linhas) {
       const d = dados.get(linha.id);
       if (!d) continue;
-      if (esperaAVenda(linha, d, c, agora)) {
+      if (await esperaAVenda(linha, d, c, agora, temYampi)) {
         resultados.push(devolvida(linha, agora, null, ESPERA_DA_VENDA_MS));
         continue;
       }
@@ -220,16 +223,21 @@ const ehCorrecao = (linha: LinhaDaFila, d: DadosDaLinha): boolean =>
 
 /**
  * O pedido do Bling entra na fila antes de a Jornada gravar a venda dele, ou de saber que ela foi paga. Sem isso não se sabe se
- * é o mesmo pedido que já saiu pela Yampi: espera a rodada seguinte, sem gastar tentativa. Se a Yampi já avisa a plataforma,
- * espera também o número da loja, que pode mostrar o par.
+ * é o mesmo pedido que já saiu pela Yampi: espera a rodada seguinte, sem gastar tentativa. Na loja com Yampi,
+ * espera também o número da loja, que pode mostrar o par: o Bling e a Yampi podem ter o telefone ou o valor diferentes. E, com o par à
+ * mostra e a conversão da Yampi ainda à parte na fila, espera `conversion_collect` ficar com uma só.
  */
 const ESPERA_DA_VENDA_MS = 2 * MINUTO_MS;
 const ESPERA_DO_PAR_MS = 6 * 60 * MINUTO_MS;
-function esperaAVenda(linha: LinhaDaFila, d: DadosDaLinha, c: Conversoes, agora: Date): boolean {
+async function esperaAVenda(linha: LinhaDaFila, d: DadosDaLinha, c: Conversoes, agora: Date, temYampi: () => Promise<boolean>): Promise<boolean> {
   if (d.esquecida || linha.enviadaEm !== null || !linha.chave.startsWith("bling-")) return false;
   const idade = agora.getTime() - linha.em.getTime();
   if (!d.venda || (linha.evento === "venda" && d.venda.aberta)) return idade <= VELHO_MS;
-  return c.yampi_ja_avisa[linha.plataforma] && !d.venda.daYampi && d.venda.semDetalhe && !d.venda.cancelada && idade <= ESPERA_DO_PAR_MS;
+  if (d.venda.cancelada) return false;
+  if (d.venda.daYampi) return d.venda.parNaFila && idade <= VELHO_MS;
+  if (agora.getTime() - linha.criadaEm.getTime() > ESPERA_DO_PAR_MS) return false;
+  // O InitiateCheckout não tem gêmeo da Yampi na fila: só espera se ela já o avisa.
+  return d.venda.semDetalhe && (c.yampi_ja_avisa[linha.plataforma] || (linha.evento === "venda" && (await temYampi())));
 }
 
 function decisaoDe(linha: LinhaDaFila, d: DadosDaLinha, c: Conversoes, desligada: boolean, aviso: AvisoDaLoja, optouts: ReadonlySet<string>) {

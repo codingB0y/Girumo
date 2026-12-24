@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useState } from "react";
 
 import { useConfirmacao } from "@/components/painel/confirmacao";
 import type { ContaDaTela, EstadoDaMetaNaTela, RetornoDaMeta } from "@/lib/jornada/gasto/meta-contrato";
+import { avisoAoDesconectar } from "@/lib/jornada/publicos/tela";
 import { custo } from "@/lib/resultados/anuncios-tela";
 import { authenticatedFetch } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
@@ -173,7 +174,8 @@ export function VistaDaMeta({ estado, ocupado, erro, mensagem, acoes }: {
       )}
       {estado.conectada && (
         <div>
-          <button type="button" disabled={ocupado} onClick={acoes.desconectar} className={SECUNDARIO}>
+          {/* `aria-disabled`: o foco fica no botão enquanto as listas são lidas. */}
+          <button type="button" aria-disabled={ocupado} onClick={ocupado ? undefined : acoes.desconectar} className={cn(SECUNDARIO, "aria-disabled:cursor-not-allowed aria-disabled:opacity-45")}>
             Desconectar
           </button>
         </div>
@@ -184,6 +186,16 @@ export function VistaDaMeta({ estado, ocupado, erro, mensagem, acoes }: {
 
 const temForma = (v: unknown): v is EstadoDaMetaNaTela =>
   typeof v === "object" && v !== null && typeof (v as { conectada?: unknown }).conectada === "boolean";
+
+/** Desconectar deixa na Meta as listas de públicos que já foram mandadas: a pergunta avisa antes. */
+async function avisoDasListas(): Promise<string | null> {
+  try {
+    const r = await authenticatedFetch("/api/jornada/publicos", { cache: "no-store" });
+    return avisoAoDesconectar(r.status, await r.json().catch(() => null));
+  } catch {
+    return avisoAoDesconectar(null, null);
+  }
+}
 
 /** Só quem tem `ads:manage` monta este cartão. Loja sem liberação não vê nada; falha de leitura também não quebra a aba. */
 export function CartaoDaMeta({ aoMudar }: { aoMudar: () => void }) {
@@ -251,9 +263,12 @@ export function CartaoDaMeta({ aoMudar }: { aoMudar: () => void }) {
       else await mudou(r);
     },
     desconectar: async () => {
+      setOcupado(true);
+      const listas = await avisoDasListas();
+      setOcupado(false);
       const ok = await pedirConfirmacao({
         titulo: "Desconectar a Meta",
-        texto: "O gasto para de atualizar. O que já foi lido continua guardado.",
+        texto: ["O gasto para de atualizar. O que já foi lido continua guardado.", listas].filter(Boolean).join(" "),
         rotulo: "Desconectar",
         destrutivo: true,
       });

@@ -2,7 +2,7 @@ import type { NextConfig } from "next";
 
 import { withSentryConfig } from "@sentry/nextjs";
 
-import { FIRST_PARTY_HOST_PATTERN, RAIZ_DOMINIO, SITE_HOST_PATTERN } from "./src/lib/custom-domains/host";
+import { FIRST_PARTY_HOST_PATTERN, LINK_NA_CONFIG, RAIZ_DOMINIO, SITE_HOST_PATTERN } from "./src/lib/custom-domains/host";
 import { appDomainRedirects, bioDomainRedirects, chatDomainRedirects, PUBLIC_SITE_HOST, rastreioDomainRedirects, siteDomainRedirects } from "./src/lib/domain-redirects";
 import { SENTRY_CSP_HOST } from "./src/lib/observability/sentry-options";
 
@@ -134,17 +134,34 @@ const HSTS_DO_LOJISTA = "max-age=31536000";
 const paraLojista = (headers: RegraDeHeaders["headers"]): RegraDeHeaders["headers"] =>
   headers.map((h) => (h.key === "Strict-Transport-Security" ? { ...h, value: HSTS_DO_LOJISTA } : h));
 
+const semCsp = (headers: RegraDeHeaders["headers"]) => headers.filter((h) => h.key !== "Content-Security-Policy");
+
+/**
+ * No domínio de links, `/<slug>` e a prévia do editor viram link na raiz, com a CSP com nonce do middleware (Jornada, A1).
+ * A CSP daqui sairia junto na Vercel, e o navegador exigiria as duas: o Pixel e a etiqueta do Google ficavam barrados.
+ * Os outros headers continuam os mesmos.
+ */
+function noDominioDeLinks(r: RegraDeHeaders): RegraDeHeaders[] {
+  if (r.source === "/editor-preview") return [{ ...r, headers: semCsp(r.headers) }];
+  if (!r.source.startsWith("/((?!")) return [r]; // só a regra geral é uma lista do que fica de fora
+  return [
+    { ...r, source: r.source.replace("(?!", `(?!${LINK_NA_CONFIG}$|`) },
+    // `editor-preview…` a regra geral já não pegava: não ganha headers aqui.
+    { ...r, source: `/:link((?!editor-preview)${LINK_NA_CONFIG})`, headers: semCsp(r.headers) },
+  ];
+}
+
 /**
  * Cada regra de segurança por tipo de host, sem uma pisar na outra (Jornada, M14b):
  * - Girumo: como está escrita;
- * - lojista, formato de links: a mesma, com o HSTS sem `includeSubDomains`;
+ * - lojista, formato de links: a mesma, com o HSTS sem `includeSubDomains` e sem CSP no que vira link na raiz;
  * - lojista, formato de site: uma regra só, SEM CSP. Quem a põe é a rota (`/s/_raiz`), conforme o que serviu, ou o
  *   middleware em `/r`, `/c`, `/p`, `/rastreio` e `/s`. A daqui somaria com a delas.
  */
 function porTipoDeHost(regras: RegraDeHeaders[]): RegraDeHeaders[] {
   return [
     ...regras.map((r) => ({ ...r, has: [...(r.has ?? []), DO_GIRUMO] })),
-    ...regras.map((r) => ({ ...r, missing: [...(r.missing ?? []), DO_GIRUMO, COM_FORMATO_DE_SITE], headers: paraLojista(r.headers) })),
+    ...regras.flatMap(noDominioDeLinks).map((r) => ({ ...r, missing: [...(r.missing ?? []), DO_GIRUMO, COM_FORMATO_DE_SITE], headers: paraLojista(r.headers) })),
     { source: "/:path*", has: [COM_FORMATO_DE_SITE], missing: [DO_GIRUMO], headers: paraLojista(headersWithoutCsp) },
   ];
 }

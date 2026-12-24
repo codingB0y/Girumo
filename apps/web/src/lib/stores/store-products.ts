@@ -296,7 +296,7 @@ export async function listarItensDoCarrinho(tenantId: string, skus: readonly str
 
 export type ProdutoDoPainel = ProdutoNaPagina & {
   ativo: boolean;
-  /** null = a Yampi não controla o estoque. */
+  /** null = a venda não depende do estoque (a Yampi não controla, ou a loja vende mesmo sem ele). */
   estoque: number | null;
   atualizadoEm: string;
   /** Há link de pagamento. O host e o token não saem do servidor. */

@@ -8,8 +8,8 @@ import { TEM_CREDENCIAIS } from "./sessao-helpers";
 
 /**
  * Resultados › Públicos (Jornada C5), com o app e o banco de verdade na loja de QA: listas, ligar, montar, avisos de venda.
- * O Google conectado é uma linha inventada; só as rotas que falariam com o Google ou a Meta são simuladas. A Jornada da
- * loja de QA é ligada aqui e devolvida no fim. Dado todo inventado.
+ * O Google e a Meta conectados são linhas inventadas; só as rotas que falariam com eles (ou com a Zernio) são simuladas,
+ * no navegador. A Jornada e a liberação da Meta da loja de QA são ligadas aqui e devolvidas no fim. Dado todo inventado.
  */
 
 const URL_SUPABASE = process.env.E2E_SUPABASE_URL ?? process.env.SUPABASE_URL ?? "";
@@ -23,6 +23,11 @@ test.skip(!TEM_CREDENCIAIS || !TEM_BANCO, "Precisa de E2E_EMAIL e do banco de de
 let banco: SupabaseClient;
 let loja = "";
 let jornadaAntes = false;
+let metaAntes = false;
+const CONTAS = [
+  { tenant_id: "", platform: "meta", account_id: "act_e2e_publicos_1", account_name: "Conta Exemplo A" },
+  { tenant_id: "", platform: "meta", account_id: "act_e2e_publicos_2", account_name: "Conta Exemplo B" },
+];
 let consentimentoAntes: unknown = null;
 let criouSite = false;
 
@@ -54,7 +59,12 @@ const CONTAGENS: Record<string, [number, number]> = {
   no_grupo: [42, 40], comprou_agora: [5, 0], pagou: [130, 120], acima_de: [0, 0], contato_sem_compra: [8, 8], sacola: [0, 0], sumiu: [3, 3], fora_do_perfil: [0, 0],
 };
 
+const liberarMeta = async (meta_ads_enabled: boolean) =>
+  ok("meta", await banco.from("tenant_settings").update({ meta_ads_enabled }).eq("tenant_id", loja).select("tenant_id"));
+
 async function limpar() {
+  ok("meta_conexao", await banco.from("meta_ads_connections").delete().eq("tenant_id", loja).select("tenant_id"));
+  ok("contas", await banco.from("ad_accounts").delete().eq("tenant_id", loja).in("account_id", CONTAS.map((c) => c.account_id)).select("tenant_id"));
   for (const tabela of ["audience_removals", "audience_members", "audience_syncs", "audiences", "conversion_outbox", "googleads_connections"]) {
     ok(tabela, await banco.from(tabela).delete().eq("tenant_id", loja).select("tenant_id"));
   }
@@ -64,9 +74,10 @@ test.beforeAll(async () => {
   if (!TEM_CREDENCIAIS || !TEM_BANCO) return;
   banco = createClient(URL_SUPABASE, CHAVE, { auth: { autoRefreshToken: false, persistSession: false } });
   loja = await lojaDeQa();
-  const ajustes = ok("tenant_settings", await banco.from("tenant_settings").select("journey_enabled").eq("tenant_id", loja).maybeSingle());
+  const ajustes = ok("tenant_settings", await banco.from("tenant_settings").select("journey_enabled, meta_ads_enabled").eq("tenant_id", loja).maybeSingle());
   jornadaAntes = ajustes?.journey_enabled === true;
-  ok("ligar", await banco.from("tenant_settings").upsert({ tenant_id: loja, journey_enabled: true }, { onConflict: "tenant_id" }).select("tenant_id"));
+  metaAntes = ajustes?.meta_ads_enabled === true;
+  ok("ligar", await banco.from("tenant_settings").upsert({ tenant_id: loja, journey_enabled: true, meta_ads_enabled: false }, { onConflict: "tenant_id" }).select("tenant_id"));
   const site = ok("journey_sites", await banco.from("journey_sites").select("consent").eq("tenant_id", loja).maybeSingle());
   consentimentoAntes = site?.consent ?? null;
   criouSite = !site;
@@ -89,7 +100,7 @@ test.afterAll(async () => {
   await limpar();
   if (criouSite) ok("site", await banco.from("journey_sites").delete().eq("tenant_id", loja).select("tenant_id"));
   else ok("consent", await banco.from("journey_sites").update({ consent: consentimentoAntes }).eq("tenant_id", loja).select("tenant_id"));
-  ok("jornada", await banco.from("tenant_settings").update({ journey_enabled: jornadaAntes }).eq("tenant_id", loja).select("tenant_id"));
+  ok("jornada", await banco.from("tenant_settings").update({ journey_enabled: jornadaAntes, meta_ads_enabled: metaAntes }).eq("tenant_id", loja).select("tenant_id"));
 });
 
 async function abrir(page: Page, largura = 1280) {
@@ -116,7 +127,9 @@ test("sem conta conectada: a ordem, as vazias no fim e nenhuma chave", async ({ 
   expect(nomes).not.toContain("Fora do perfil");
   await expect(linha(page, "Largou a sacola")).toContainText("Ninguém largou a sacola no período.");
   await expect(linha(page, "Já está no grupo")).toContainText("falta conectar o Google Ads");
-  await expect(linha(page, "Já está no grupo")).toContainText("falta conectar a conta de anúncio");
+  await expect(linha(page, "Já está no grupo")).toContainText("Meta não liberada");
+  await expect(page.getByText("Os anúncios da Meta não estão liberados para esta loja. Fale com o suporte.")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Conectar a Meta|Conectar de novo/ })).toHaveCount(0);
   await expect(linha(page, "Comprou nos últimos 30 dias")).toContainText("falta a loja declarar");
   await expect(page.getByRole("switch")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Conectar o Google Ads" }).first()).toBeVisible();
@@ -150,7 +163,8 @@ test("ligar pede a confirmação em palavras, grava; desligar também pergunta",
   await expect(folha).toBeHidden();
   const chave = page.getByRole("switch", { name: "Mandar “Já está no grupo” para o Google" });
   await expect(chave).toHaveAttribute("aria-checked", "true");
-  await expect(linha(page, "Já está no grupo")).toContainText("vai na próxima rodada");
+  // A contagem gravada é de antes da declaração: não promete a rodada.
+  await expect(linha(page, "Já está no grupo")).toContainText("esperando a contagem");
 
   const gravado = ok("syncs", await banco.from("audience_syncs").select("platform, enabled").eq("tenant_id", loja));
   expect(gravado).toEqual([{ platform: "google", enabled: true }]);
@@ -284,6 +298,127 @@ test("escolher para onde vai: ligar só depois do teste, com a confirmação", a
   expect(gravados).toEqual([
     { conversoes: { yampi_ja_avisa: { meta: false, google: false }, meta_campaign_id: null, google: { account_id: "1234567890", contato_bom: null, venda: "22" } } },
   ]);
+});
+
+const celulaDaMeta = (page: Page, nome: string) => linha(page, nome).locator("td").nth(2);
+const painelDaMeta = (page: Page) => page.getByRole("group", { name: "Meta", exact: true });
+const conexao = async (m: object) =>
+  ok("meta_conexao", await banco.from("meta_ads_connections").upsert({ tenant_id: loja, profile_id: "perfil-inventado", status: "ativa", can_write: true, ...m }, { onConflict: "tenant_id" }).select("tenant_id"));
+const envioDaMeta = async (m: object) => {
+  const lista = ok("lista", await banco.from("audiences").select("id").eq("tenant_id", loja).eq("preset", "no_grupo").single());
+  ok("sync", await banco.from("audience_syncs").update(m).eq("tenant_id", loja).eq("audience_id", lista!.id).eq("platform", "meta").select("tenant_id"));
+};
+
+test("Meta: conectar uma etapa por vez, voltar da Zernio e escolher a conta", async ({ page }) => {
+  await liberarMeta(true);
+  const pedidos: unknown[] = [];
+  await page.route("**/api/anuncios/meta/conectar", (r) => {
+    pedidos.push(r.request().postDataJSON());
+    return r.fulfill({ json: { authUrl: `${BASE_URL}/painel/resultados/publicos?meta=erro_cancelado#publicos-meta` } });
+  });
+  await abrir(page);
+  await expect(painelDaMeta(page)).toContainText("Conecte a Meta para mandar seus públicos.");
+  await expect(celulaDaMeta(page, "Já está no grupo")).toHaveText("falta conectar a Meta");
+  await painelDaMeta(page).getByRole("button", { name: "Conectar a Meta" }).click();
+  await expect(painelDaMeta(page).getByRole("status")).toHaveText("Você saiu antes de terminar. Nada mudou.");
+  await expect(page).not.toHaveURL(/meta=/);
+  await expect(page.getByRole("heading", { name: "Públicos prontos" })).toBeInViewport();
+  expect(pedidos).toEqual([{ publicos: true }]);
+
+  await conexao({ can_write: false });
+  await abrir(page);
+  await expect(painelDaMeta(page)).toContainText("A conexão de hoje só lê o gasto. Conecte de novo para ligar públicos.");
+  await expect(painelDaMeta(page).getByRole("button", { name: "Conectar de novo" })).toBeVisible();
+
+  await conexao({ status: "reautorizar" });
+  await abrir(page);
+  await expect(painelDaMeta(page)).toContainText("A Meta pediu para conectar de novo. O que falta sai sozinho depois disso.");
+
+  await conexao({});
+  await abrir(page);
+  await expect(painelDaMeta(page)).toContainText("Ainda não vimos nenhuma conta de anúncios nesta conexão.");
+  await expect(painelDaMeta(page).getByRole("button", { name: "Conectar de novo" })).toBeVisible();
+
+  ok("contas", await banco.from("ad_accounts").insert(CONTAS.map((c) => ({ ...c, tenant_id: loja }))).select("tenant_id"));
+  await abrir(page);
+  await expect(painelDaMeta(page)).toContainText("Escolha a conta de anúncios que recebe os públicos.");
+  await expect(page.getByRole("switch", { name: /para a Meta/ })).toHaveCount(0);
+  await painelDaMeta(page).getByRole("button", { name: "Usar a conta Conta Exemplo A" }).press("Enter");
+  await expect(painelDaMeta(page)).toContainText("Os públicos vão para a conta Conta Exemplo A.");
+  await expect(page.getByRole("switch", { name: "Mandar “Já está no grupo” para a Meta" })).toBeVisible();
+  await expect(painelDaMeta(page).getByText("Os públicos vão para a conta Conta Exemplo A.")).toBeFocused();
+});
+
+test("Meta: ligar com os termos, cada situação na célula e os avisos antes de largar a lista", async ({ page }) => {
+  await abrir(page);
+  const chave = page.getByRole("switch", { name: "Mandar “Já está no grupo” para a Meta" });
+  await chave.click();
+  const folha = page.getByRole("dialog", { name: "Mandar para a Meta" });
+  await expect(folha).toContainText("Vai para a conta de anúncios Conta Exemplo A da Meta.");
+  await expect(folha).toContainText("Vamos mandar à Meta até 42 contatos de clientes, embaralhados: ela só reconhece quem já tem conta.");
+  await expect(folha).toContainText("Se você desconectar a Meta, a lista fica lá até você apagar.");
+  await expect(folha).not.toContainText("observar e excluir");
+  const ligar = folha.getByRole("button", { name: "Ligar a lista" });
+  await expect(ligar).toBeDisabled();
+  await folha.getByRole("checkbox", { name: "A loja aceitou os termos de Públicos Personalizados da Meta." }).check();
+  // Um teste acima regrava o consentimento sem a declaração: aqui ela vai junto dos termos.
+  await folha.getByRole("checkbox", { name: /declara que pode usar/ }).check();
+  await page.screenshot({ path: `${FOTOS}/meta-folha-ligar.png` });
+  await ligar.click();
+  await expect(folha).toBeHidden();
+  await expect(chave).toHaveAttribute("aria-checked", "true");
+  const site = ok("consent", await banco.from("journey_sites").select("consent").eq("tenant_id", loja).single());
+  expect(site!.consent.termos_meta_em).toBeTruthy();
+
+  // Recontada depois da declaração, com menos de 100: não promete a rodada.
+  ok("contagem", await banco.from("audiences").update({ counted_at: new Date(Date.now() + 60_000).toISOString() }).eq("tenant_id", loja).eq("preset", "no_grupo").select("id"));
+  await abrir(page);
+  await expect(celulaDaMeta(page, "Já está no grupo")).toContainText("esperando crescer: faltam 60");
+
+  await envioDaMeta({ status: "erro", last_error: "meta termos" });
+  await abrir(page);
+  await expect(celulaDaMeta(page, "Já está no grupo")).toContainText("aceite os termos de Públicos Personalizados");
+  await expect(celulaDaMeta(page, "Já está no grupo").getByRole("link", { name: /Abrir na Meta/ })).toHaveAttribute(
+    "href", "https://business.facebook.com/ads/manage/customaudiences/tos/?act=e2e_publicos_1",
+  );
+
+  await envioDaMeta({ status: "pronta", last_error: null, external_id: "lista-inventada", matched_pct: 40 });
+  for (const largura of [390, 1280]) {
+    await abrir(page, largura);
+    await expect(chave).toBeVisible();
+    await semRolagem(page);
+    await page.screenshot({ path: `${FOTOS}/meta-pronta-${largura}.png`, fullPage: true });
+  }
+  await expect(celulaDaMeta(page, "Já está no grupo")).toContainText("Atualizado, a Meta reconheceu pelo menos 40%");
+
+  await painelDaMeta(page).getByRole("button", { name: "Trocar de conta" }).click();
+  await painelDaMeta(page).getByRole("button", { name: "Usar a conta Conta Exemplo B" }).click();
+  const troca = page.getByRole("dialog", { name: "Trocar de conta" });
+  await expect(troca).toContainText("As listas que já estão na Meta continuam lá, e não conseguimos mais tirar ninguém delas.");
+  await expect(troca).toContainText("1 lista ligada será criada e mandada para a conta Conta Exemplo B na próxima rodada.");
+  await troca.getByRole("button", { name: "Cancelar" }).click();
+  await expect(painelDaMeta(page)).toContainText("Os públicos vão para a conta Conta Exemplo A.");
+
+  await chave.click();
+  const pergunta = page.getByRole("dialog", { name: "Desligar a lista" });
+  await expect(pergunta).toContainText("A lista continua na Meta: para apagar, abra Públicos no Gerenciador de Anúncios.");
+  await expect(pergunta).not.toContainText("180 dias");
+  await pergunta.getByRole("button", { name: "Desligar" }).click();
+  await expect(chave).toHaveAttribute("aria-checked", "false");
+});
+
+test("Meta: desconectar em Anúncios avisa das listas que ficam lá", async ({ page }) => {
+  const escritas: string[] = [];
+  await page.route(/\/api\/anuncios\/meta(\?.*)?$/, (r) => {
+    if (r.request().method() !== "GET") escritas.push(r.request().method());
+    return r.fulfill({ json: { liberada: true, conectada: true, reautorizar: false, contas: [], impostoSugerido: 13.83, campanhas: [], trocados: [] } });
+  });
+  await page.goto("/painel/resultados/anuncios", { waitUntil: "load" });
+  await page.getByRole("button", { name: "Desconectar", exact: true }).click();
+  const pergunta = page.getByRole("dialog", { name: "Desconectar a Meta" });
+  await expect(pergunta).toContainText("As listas que já estão na Meta continuam lá, e não conseguimos mais tirar ninguém delas.");
+  await pergunta.getByRole("button", { name: "Cancelar" }).click();
+  expect(escritas).toEqual([]);
 });
 
 test("quem só opera vê tudo, sem chave nem botão", async ({ page }) => {

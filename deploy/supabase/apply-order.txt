@@ -790,6 +790,10 @@ apps/web/supabase/migrations/20261225130000_publicos_da_meta.sql
 # 25/12: Jornada W0b: ad_spend_daily.conversations, o corpo novo de journey_spend_save e journey_spend_conversations (muda a baseline; coluna, ACL e corpo: infra/tests/jornada-conversas-check.sql).
 apps/web/supabase/migrations/20261225220000_conversas_da_meta.sql
 
+# [C2c]
+# 25/12: Jornada C2c: só o corpo de conversion_collect, para a mesma compra não contar pela Yampi e pelo Bling (não muda a baseline; prova: infra/tests/jornada-conversoes-check.sql). Depois das do C2b.
+apps/web/supabase/migrations/20261225230000_jornada_compra_uma_vez.sql
+
 # [A1]
 # 25/12: Jornada A1: journey_product_order e journey_product_showcase (a ordem e os textos da vitrine gravados separados). Muda a baseline pelas duas funções (ACL e corpo: infra/tests/jornada-ordem-dos-produtos-check.sql).
 apps/web/supabase/migrations/20261225240000_jornada_ordem_dos_produtos.sql

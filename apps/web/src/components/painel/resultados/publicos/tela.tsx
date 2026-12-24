@@ -72,6 +72,7 @@ export function PublicosDaTela() {
           google={resumo.dados?.google ?? null}
           aoMudar={publicos.trocar}
           aoMudarAjustes={ajustes.carregar}
+          recarregar={publicos.carregar}
         />
       ) : (
         <Esperando o="os públicos" altura="h-96" />

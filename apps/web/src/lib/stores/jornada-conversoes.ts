@@ -39,8 +39,25 @@ export async function conversoesNoCache(tenantId: string): Promise<Conversoes | 
   return valor;
 }
 
+/** Linha à parte da de `conversoes` em `journey_sources`: aquela é da rodada, com trava, e quem grava por cima a perde. */
+const ESCOLHA = "conversoes_escolha";
+
+/** A última escolha da loja, e quando a fez: quem desliga antes da primeira rodada não deixa outra marca. */
+export async function ultimaEscolha(tenantId: string): Promise<{ conversoes: unknown; em: string } | null> {
+  const { data, error } = await getSupabaseAdmin().from("journey_sources").select("state").eq("tenant_id", tenantId).eq("source", ESCOLHA).limit(1);
+  if (error) throw falha("journey_sources", error);
+  const estado = (data as { state: { conversoes?: unknown; em?: unknown } }[] | null)?.[0]?.state;
+  return estado && typeof estado.em === "string" ? { conversoes: estado.conversoes, em: estado.em } : null;
+}
+
 /** Quem chama já conferiu cada id contra o que a loja conectou. A linha de `journey_sites` já existe. */
 export async function salvarConversoes(tenantId: string, conversoes: Conversoes | null): Promise<void> {
+  // Antes de ligar: a partir daí uma venda já pode entrar na fila, e a loja desligar em seguida.
+  if (conversoes) {
+    const { error: erro } = await getSupabaseAdmin().from("journey_sources")
+      .upsert({ tenant_id: tenantId, source: ESCOLHA, state: { conversoes, em: new Date().toISOString() } }, { onConflict: "tenant_id,source" });
+    if (erro) throw falha("journey_sources", erro);
+  }
   const { error } = await getSupabaseAdmin()
     .from("journey_sites")
     .update({ conversions: conversoes, updated_at: new Date().toISOString() })
@@ -56,6 +73,18 @@ export async function lojaSemBling(tenantId: string): Promise<boolean> {
   return (data ?? []).length === 0;
 }
 
+/** A loja vende pela Yampi, ou vendia há menos de 7 dias: o pedido que chega pelo Bling pode ser um de lá. */
+export async function lojaComYampi(tenantId: string): Promise<boolean> {
+  const db = getSupabaseAdmin();
+  const { data, error } = await db.from("yampi_connections").select("status").eq("tenant_id", tenantId).neq("status", "desconectada").limit(1);
+  if (error) throw falha("yampi_connections", error);
+  if ((data ?? []).length > 0) return true;
+  const desde = new Date(Date.now() - 7 * 24 * 3_600_000).toISOString();
+  const vendas = await db.from("journey_sales").select("id").eq("tenant_id", tenantId).not("yampi_order_id", "is", null).gt("sold_at", desde).limit(1);
+  if (vendas.error) throw falha("journey_sales", vendas.error);
+  return (vendas.data ?? []).length > 0;
+}
+
 // --- A fila -------------------------------------------------------------------------------------
 
 export type LinhaDaFila = {
@@ -68,6 +97,8 @@ export type LinhaDaFila = {
   vendaId: string | null;
   cadastroId: string | null;
   em: Date;
+  /** Quando entrou na fila. O pedido visto no dia seguinte entra com a hora de ontem em `em`. */
+  criadaEm: Date;
   valor: number | null;
   motivo: string | null;
   tentativas: number;
@@ -77,11 +108,11 @@ export type LinhaDaFila = {
 };
 type Linha = {
   id: string; event: Evento; platform: Plataforma; event_key: string; dest_ref: string | null; person_id: string | null; sale_id: string | null;
-  capture_id: string | null; occurred_at: string; value: number | string | null; reason: string | null; attempts: number; sent_at: string | null; claim: string;
+  capture_id: string | null; occurred_at: string; created_at: string; value: number | string | null; reason: string | null; attempts: number; sent_at: string | null; claim: string;
 };
 const ler = (l: Linha): LinhaDaFila => ({
   id: l.id, evento: l.event, plataforma: l.platform, chave: l.event_key, destino: l.dest_ref, pessoaId: l.person_id, vendaId: l.sale_id,
-  cadastroId: l.capture_id, em: new Date(l.occurred_at), valor: l.value === null ? null : Number(l.value), motivo: l.reason, tentativas: l.attempts,
+  cadastroId: l.capture_id, em: new Date(l.occurred_at), criadaEm: new Date(l.created_at), valor: l.value === null ? null : Number(l.value), motivo: l.reason, tentativas: l.attempts,
   enviadaEm: l.sent_at, posse: l.claim,
 });
 
@@ -241,13 +272,13 @@ export async function gravarConferencia(
 const AVISO: Record<Plataforma, { title: string; body: string; href: string }> = {
   meta: {
     title: "A Meta recusou o código de acesso do pixel",
-    body: "As conversões da loja estão paradas. Gere um código novo na Meta e cole na campanha: o que tiver até 7 dias sai sozinho.",
-    href: "/painel/resultados/rastreamento#conversoes-meta",
+    body: "As conversões da loja estão paradas. Gere um código novo na Meta e cole na campanha do pixel, na aba Integrações: o que tiver até 7 dias sai sozinho.",
+    href: "/painel/campanhas#conversoes-meta",
   },
   google: {
     title: "O Google precisa ser conectado de novo",
-    body: "As conversões da loja estão paradas. Conecte o Google Ads de novo em Integrações: o que tiver até 7 dias sai sozinho.",
-    href: "/painel/resultados/rastreamento#conversoes-google",
+    body: "As conversões da loja estão paradas. Conecte o Google Ads de novo em Chat do site: o que tiver até 7 dias sai sozinho.",
+    href: "/painel/chat-do-site#conversoes-google",
   },
 };
 
