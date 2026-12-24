@@ -421,7 +421,8 @@ test("cache dos arquivos do widget: carregador 10 min, conversa um ano, cada um 
   assert.match(NEXT_CONFIG, /const cacheDoCarregador = \[\{ key: "Cache-Control", value: "public, max-age=600, stale-while-revalidate=86400" \}\];/);
   assert.match(NEXT_CONFIG, /const cacheDaConversa = \[\{ key: "Cache-Control", value: "public, max-age=31536000, immutable" \}\];/);
   // Cada regra casa só o seu arquivo (o ponto é literal, não "qualquer caractere").
-  const arquivos = ["/chat/w.js", "/chat/c.js", "/chat/c.css"];
+  assert.match(NEXT_CONFIG, /\{ source: "\/j\/t\.js", headers: cacheDoCarregador \}/);
+  const arquivos = ["/chat/w.js", "/j/t.js", "/chat/c.js", "/chat/c.css"];
   for (const arquivo of arquivos) {
     const casa = regra(arquivo);
     for (const p of [...arquivos, "/chat/wxjs", "/chat/cxjs", "/chat/gw_0123456789abcdef", `${arquivo}/x`]) {

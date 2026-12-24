@@ -40,7 +40,8 @@ export async function POST(req: NextRequest, { params }: Params) {
       level: "warn",
       event: "admin.jornada.liberacao",
       message: enabled ? "Jornada ligada" : "Jornada desligada",
-      metadata: { admin_email: admin.email, enabled },
+      // Sem o e-mail do admin: a dona da loja lê os logs dela (policy logs_select_admin).
+      metadata: { enabled },
     });
     // A liberação já mudou: falhar a resposta faria o admin repetir. Fica no console.
     if (error) console.error("[admin/tenants/jornada] log de auditoria falhou:", error.message);

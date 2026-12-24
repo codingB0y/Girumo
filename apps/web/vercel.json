@@ -39,6 +39,14 @@
     {
       "path": "/api/cron/rastreio",
       "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/jornada",
+      "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/jornada",
+      "schedule": "0 7 * * *"
     }
   ]
 }

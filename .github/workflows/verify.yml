@@ -317,7 +317,7 @@ jobs:
       - name: Loja de teste
         run: npm --workspace apps/web exec tsx -- scripts/semear-e2e-local.ts
 
-      - run: npm --workspace apps/web exec -- playwright install --with-deps chromium
+      - run: npm --workspace apps/web exec -- playwright install --with-deps chromium webkit
 
       - uses: ./.github/actions/suite-e2e
         with:

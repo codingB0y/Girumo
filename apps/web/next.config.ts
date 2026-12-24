@@ -215,6 +215,8 @@ const nextConfig: NextConfig = {
       // Cache dos três arquivos do widget. Chaves diferentes das de `headersDoChat`: as duas
       // regras somam, nenhuma sobrescreve a outra.
       { source: "/chat/w.js", headers: cacheDoCarregador },
+      // A etiqueta da Jornada sozinha: mesma regra do carregador, que a leva dentro.
+      { source: "/j/t.js", headers: cacheDoCarregador },
       { source: "/chat/c.js", headers: cacheDaConversa },
       { source: "/chat/c.css", headers: cacheDaConversa },
       {

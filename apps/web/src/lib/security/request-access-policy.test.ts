@@ -292,6 +292,11 @@ test("o cron da Yampi usa a autenticação do próprio handler, em path exato", 
   assert.equal(classifyRequest("/api/cron/yampi/outra", "GET"), "user");
 });
 
+test("o cron da Jornada usa a autenticação do próprio handler, em path exato", () => {
+  assert.equal(classifyRequest("/api/cron/jornada", "GET"), "cron");
+  assert.equal(classifyRequest("/api/cron/jornada/outra", "GET"), "user");
+});
+
 test("todo cron do vercel.json está na lista de crons da política — fora dela o cron leva 401 do gate de sessão em produção", () => {
   const crons = JSON.parse(readFileSync(join(AQUI, "..", "..", "..", "vercel.json"), "utf8")).crons as Array<{ path: string }>;
   assert.ok(crons.length >= 6); // emails, alertas, bling, ig-rotina e as duas agendas da Yampi: o laço não pode passar vazio
