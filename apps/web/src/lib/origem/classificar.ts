@@ -100,7 +100,8 @@ function canalDoHost(host: string): string | null {
   if (ehOuSubdomino(host, "youtube.com") || host === "youtu.be") return "YouTube";
   if (host === "t.co" || host === "twitter.com" || host === "x.com") return "X";
   if (ehMarcaComTld(host, "pinterest")) return "Pinterest";
-  if (ehOuSubdomino(host, "whatsapp.com") || host === "wa.me") return "WhatsApp";
+  // `l.wl.co` é a passagem dos links tocados no WhatsApp, como `l.instagram.com` é a do Instagram.
+  if (ehOuSubdomino(host, "whatsapp.com") || host === "wa.me" || host === "l.wl.co") return "WhatsApp";
   if (host === "chatgpt.com" || host === "chat.openai.com") return "ChatGPT";
   if (host === "linktr.ee") return "Linktree";
   return null;
