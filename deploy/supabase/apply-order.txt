@@ -697,3 +697,5 @@ apps/web/supabase/migrations/20261220120000_googleads_conexao.sql
 apps/web/supabase/migrations/20261220150000_drop_flash_offers.sql
 # 22/12: a linha promo-relampago sai de landing_page_templates (so DML; so apaga se nenhuma pagina usa; autorizado pelo Igor).
 apps/web/supabase/migrations/20261222120000_drop_promo_relampago_template.sql
+# 24/12: Jornada J1: as sete tabelas journey_*, as cinco funções, tenant_settings.journey_enabled (nasce false) e site_captures.source com form e pagina (muda a baseline; RLS, ACL e corpo das funções: infra/tests/jornada-rastro-check.sql).
+apps/web/supabase/migrations/20261224120000_jornada_rastro.sql
