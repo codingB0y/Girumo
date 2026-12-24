@@ -1,2 +1,0 @@
-import base from "./playwright.config";
-export default { ...base, projects: base.projects!.map((p) => p.name === "chromium" ? { ...p, use: { ...p.use, launchOptions: { executablePath: "/opt/pw-browsers/chromium" } } } : p) };
