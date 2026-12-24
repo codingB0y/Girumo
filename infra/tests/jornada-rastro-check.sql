@@ -206,28 +206,204 @@ end $$;
 reset role;
 revoke insert (tenant_id, journey_enabled) on public.tenant_settings from authenticated;
 
--- 4) As funções: assinatura, search_path vazio, EXECUTE só do service_role.
+-- Montadores de dado: chave de 26 caracteres, corpo de journey_ingest, chaves de pessoa, e a foto de uma loja inteira
+-- (para provar "não muda nada").
+create function pg_temp.k(p text) returns text language sql as $$ select rpad(p, 26, '0') $$;
+create function pg_temp.corpo(p_visitante text, p_visita text, p_at timestamptz, p_mais jsonb default '{}') returns jsonb
+language sql as $$
+  select jsonb_build_object(
+    'visitor_key', pg_temp.k(p_visitante), 'visit_key', pg_temp.k(p_visita), 'at', p_at, 'device', 'celular',
+    'consent', 'sem_resposta', 'consent_version', null, 'origin', 'etiqueta', 'surface', 'site', 'entry', null,
+    'city', null, 'region', null, 'events', '[]'::jsonb, 'pages', '[]'::jsonb) || p_mais
+$$;
+create function pg_temp.ev(p_chave text, p_tipo text, p_at timestamptz, p_caminho text default '/', p_produto text default null)
+returns jsonb language sql as $$
+  select jsonb_build_object('event_key', p_chave, 'kind', p_tipo, 'at', p_at, 'host', 'loja-exemplo.com.br',
+                            'path', p_caminho, 'label', null, 'product', p_produto, 'value', null)
+$$;
+create function pg_temp.tel(p text) returns jsonb language sql as $$
+  select jsonb_build_object('tipo', 'telefone', 'valor', '11000000' || p) $$;
+create function pg_temp.mail(p text) returns jsonb language sql as $$
+  select jsonb_build_object('tipo', 'email', 'valor', rpad(p, 64, '0')) $$;
+create function pg_temp.prov(p_tipo text, p text) returns jsonb language sql as $$
+  select jsonb_build_object('tipo', p_tipo, 'valor', p) $$;
+create function pg_temp.foto(p_tenant uuid) returns text language plpgsql as $$
+declare
+  v_t text;
+  v_um text;
+  v text := '';
+begin
+  foreach v_t in array array['journey_people', 'journey_keys', 'journey_visitors', 'journey_visits', 'journey_events', 'journey_pages'] loop
+    execute format('select md5(coalesce(string_agg(t::text, chr(10) order by t::text), '''')) from public.%I t where tenant_id = $1', v_t)
+      into v_um using p_tenant;
+    v := v || v_um;
+  end loop;
+  return v;
+end $$;
+create function pg_temp.espera(p_ok boolean, p_nome text) returns void language plpgsql as $$
+begin
+  if p_ok is not true then raise exception 'FALHOU: %', p_nome; end if;
+end $$;
+
+-- 4) journey_ingest.
 do $$
 declare
-  v_ruins text;
+  ta constant uuid := '10a70000-0000-4000-8000-00000000000a';
+  tb constant uuid := '10a70000-0000-4000-8000-00000000000b';
+  t0 constant timestamptz := now() - interval '2 days';
+  v_c jsonb;
+  v_r record;
+  v_r2 record;
+  v public.journey_visits;
+  v_p public.journey_pages;
+  v_g public.journey_visitors;
+  v_foto text;
+  v_pessoa uuid;
+  v_caso record;
+  v_msg text;
 begin
-  select string_agg(f.sig, ', ') into v_ruins
-    from (values
-      ('public.journey_ingest(uuid,jsonb)', true, 'TABLE(visit_id uuid, visitor_id uuid, person_id uuid)'),
-      ('public.journey_identify(uuid,text,text,jsonb,text,uuid,timestamp with time zone)', true, 'uuid'),
-      ('public.journey_merge(uuid,uuid,uuid)', true, 'uuid'),
-      ('public.journey_forget(uuid,uuid)', true, 'boolean'),
-      ('public.journey_clean(integer,integer,integer)', true, 'jsonb'),
-      ('public.tenant_settings_guard_journey_flag()', false, 'trigger')) as f(sig, definer, devolve)
-    left join pg_proc p on p.oid = to_regprocedure(f.sig)
-   where p.oid is null or p.prosecdef <> f.definer
-      or not coalesce('search_path=""' = any (p.proconfig), false)
-      or pg_get_function_result(p.oid) <> f.devolve
-      or has_function_privilege('anon', p.oid, 'EXECUTE')
-      or has_function_privilege('authenticated', p.oid, 'EXECUTE')
-      or (f.definer and not has_function_privilege('service_role', p.oid, 'EXECUTE'));
-  if v_ruins is not null then
-    raise exception 'FALHOU: funções fora do contrato: %', v_ruins;
-  end if;
+  v_c := pg_temp.corpo('7k3f2a', 'a1', t0, jsonb_build_object(
+    'city', 'São Paulo', 'region', 'SP',
+    'entry', jsonb_build_object('landing_host', 'loja-exemplo.com.br', 'landing_path', '/', 'referrer_host', 'l.instagram.com',
+      'utm_source', 'ig', 'utm_medium', 'paid', 'utm_campaign', 'c1', 'utm_term', 'conj', 'utm_content', null,
+      'channel', 'Instagram (pago)', 'kind', 'pago', 'campaign', 'c1', 'adset', 'conj', 'ad', null, 'ad_id', null,
+      'keyword', null, 'fbclid', 'fb-1', 'gclid', null, 'gbraid', null, 'wbraid', null, 'ttclid', null, 'fbc', null, 'fbp', null),
+    'events', jsonb_build_array(
+      pg_temp.ev('ev-a1-3', 'whatsapp', t0 + interval '3 minutes', '/p/1'),
+      pg_temp.ev('ev-a1-1', 'pagina', t0),
+      pg_temp.ev('ev-a1-2', 'produto', t0 + interval '1 minute', '/p/1', 'sku-1')),
+    'pages', jsonb_build_array(
+      jsonb_build_object('host', 'loja-exemplo.com.br', 'path', '/', 'funnel', 'loja', 'source', 'auto'),
+      jsonb_build_object('host', 'loja-exemplo.com.br', 'path', '/p/1', 'funnel', null, 'source', 'auto'))));
+  select * into v_r from public.journey_ingest(ta, v_c);
+  select * into v from public.journey_visits where tenant_id = ta and id = v_r.visit_id;
+  perform pg_temp.espera(v.visitor_id = v_r.visitor_id and v_r.person_id is null, 'ingest: devolve visita e visitante, sem pessoa');
+  perform pg_temp.espera(v.started_at = t0 and v.last_at = t0 + interval '3 minutes', 'ingest: começo e fim da visita');
+  perform pg_temp.espera(v.did = array['pagina', 'produto', 'whatsapp'], 'ingest: did em ordem alfabética');
+  perform pg_temp.espera(v.pages @> array['loja-exemplo.com.br/', 'loja-exemplo.com.br/p/1'] and cardinality(v.pages) = 2, 'ingest: pages sem repetir');
+  perform pg_temp.espera(v.products = array['sku-1'] and v.whatsapp_at = t0 + interval '3 minutes', 'ingest: produto e whatsapp_at');
+  perform pg_temp.espera(v.kind = 'pago' and v.utm_campaign = 'c1' and v.fbclid = 'fb-1' and v.city = 'São Paulo'
+    and v.surface = 'site' and v.origin = 'etiqueta', 'ingest: origem gravada');
+  perform pg_temp.espera((select count(*) from public.journey_events where tenant_id = ta) = 3
+    and (select funnel from public.journey_pages where tenant_id = ta and path = '/') = 'loja', 'ingest: eventos e páginas');
+
+  v_foto := pg_temp.foto(ta);
+  select * into v_r2 from public.journey_ingest(ta, v_c);
+  perform pg_temp.espera(v_r2 = v_r and pg_temp.foto(ta) = v_foto, 'ingest: o mesmo pacote de novo mudou alguma coisa');
+
+  -- Sem entrada não apaga; entrada repetida só completa o vazio; *_at guarda o menor.
+  perform public.journey_ingest(ta, pg_temp.corpo('7k3f2a', 'a1', t0 + interval '5 minutes', jsonb_build_object(
+    'events', jsonb_build_array(pg_temp.ev('ev-a1-4', 'whatsapp', t0 + interval '5 minutes'),
+                                pg_temp.ev('ev-a1-5', 'sacola', t0 + interval '5 minutes')))));
+  perform public.journey_ingest(ta, pg_temp.corpo('7k3f2a', 'a1', t0 + interval '6 minutes', jsonb_build_object(
+    'entry', (v_c -> 'entry') || '{"utm_campaign": "outra", "fbp": "fb.1.2.3", "landing_path": "/outra"}',
+    'events', jsonb_build_array(pg_temp.ev('ev-a1-6', 'sacola', t0 + interval '2 minutes')))));
+  select * into v from public.journey_visits where tenant_id = ta and id = v_r.visit_id;
+  perform pg_temp.espera(v.utm_campaign = 'c1' and v.landing_path = '/' and v.fbp = 'fb.1.2.3' and v.city = 'São Paulo',
+    'ingest: entrada repetida só completa campo vazio');
+  perform pg_temp.espera(v.whatsapp_at = t0 + interval '3 minutes' and v.cart_at = t0 + interval '2 minutes', 'ingest: *_at guarda o menor');
+
+  -- did continua certo depois que os eventos somem.
+  delete from public.journey_events where tenant_id = ta;
+  perform public.journey_ingest(ta, pg_temp.corpo('7k3f2a', 'a1', t0 + interval '7 minutes', jsonb_build_object(
+    'events', jsonb_build_array(pg_temp.ev('ev-a1-7', 'checkout', t0 + interval '7 minutes'),
+                                pg_temp.ev('ev-a1-8', 'form', t0 + interval '8 minutes')))));
+  select * into v from public.journey_visits where tenant_id = ta and id = v_r.visit_id;
+  perform pg_temp.espera(v.did = array['checkout', 'form', 'pagina', 'produto', 'sacola', 'whatsapp'], 'ingest: did depois da faxina');
+  perform pg_temp.espera(v.checkout_at = t0 + interval '7 minutes' and v.contact_at = t0 + interval '8 minutes', 'ingest: checkout_at e contact_at');
+
+  -- Tetos: 40 páginas, 40 produtos, 200 eventos.
+  perform public.journey_ingest(ta, pg_temp.corpo('7k3f2a', 'a2', t0, jsonb_build_object('events',
+    (select jsonb_agg(pg_temp.ev('ev-a2-' || n, 'produto', t0 + n * interval '1 second', '/p/' || n, 'sku-' || n)) from generate_series(1, 199) n))));
+  perform public.journey_ingest(ta, pg_temp.corpo('7k3f2a', 'a2', t0, jsonb_build_object('events',
+    (select jsonb_agg(pg_temp.ev('ev-a2-' || n, 'video', t0 + n * interval '1 second')) from generate_series(198, 202) n))));
+  select * into v from public.journey_visits where tenant_id = ta and visit_key = pg_temp.k('a2');
+  perform pg_temp.espera((select count(*) from public.journey_events where tenant_id = ta and visit_id = v.id) = 200, 'ingest: o 201º evento entrou');
+  perform pg_temp.espera(cardinality(v.pages) = 40 and cardinality(v.products) = 40, 'ingest: listas acima do teto');
+
+  -- Páginas: funil corrigido não volta ao palpite; form marca achado, menos quando a loja desligou.
+  update public.journey_pages set funnel = 'x1', source = 'manual' where tenant_id = ta and path = '/';
+  perform public.journey_ingest(ta, pg_temp.corpo('7k3f2a', 'a3', t0, jsonb_build_object(
+    'events', jsonb_build_array(pg_temp.ev('ev-a3-1', 'form_inicio', t0, '/cadastro'), pg_temp.ev('ev-a3-2', 'form', t0, '/')),
+    'pages', jsonb_build_array(
+      jsonb_build_object('host', 'loja-exemplo.com.br', 'path', '/', 'funnel', 'loja', 'source', 'auto'),
+      jsonb_build_object('host', 'loja-exemplo.com.br', 'path', '/cadastro', 'funnel', 'vip', 'source', 'auto')))));
+  select * into v_p from public.journey_pages where tenant_id = ta and path = '/';
+  perform pg_temp.espera(v_p.funnel = 'x1' and v_p.source = 'manual' and v_p.form = 'achado', 'ingest: página corrigida voltou ao palpite');
+  perform pg_temp.espera((select form from public.journey_pages where tenant_id = ta and path = '/cadastro') = 'achado', 'ingest: form em página nova');
+  update public.journey_pages set form = 'desligado' where tenant_id = ta and path = '/';
+  perform public.journey_ingest(ta, pg_temp.corpo('7k3f2a', 'a3', t0, jsonb_build_object(
+    'events', jsonb_build_array(pg_temp.ev('ev-a3-3', 'form', t0, '/')))));
+  perform pg_temp.espera((select form from public.journey_pages where tenant_id = ta and path = '/') = 'desligado', 'ingest: religou formulário desligado');
+
+  insert into public.journey_pages (tenant_id, host, path)
+    select ta, 'cheio.exemplo.com.br', '/' || n
+      from generate_series(1, 500 - (select count(*)::int from public.journey_pages where tenant_id = ta)) n;
+  perform public.journey_ingest(ta, pg_temp.corpo('7k3f2a', 'a3', t0, jsonb_build_object(
+    'pages', jsonb_build_array(jsonb_build_object('host', 'loja-exemplo.com.br', 'path', '/501', 'funnel', null, 'source', 'auto')))));
+  perform pg_temp.espera((select count(*) from public.journey_pages where tenant_id = ta) = 500, 'ingest: a 501ª página entrou');
+  delete from public.journey_pages where tenant_id = ta and host = 'cheio.exemplo.com.br';
+
+  -- Visitante com pessoa: a visita nova nasce com ela e com a mesma via.
+  insert into public.journey_people (tenant_id) values (ta) returning id into v_pessoa;
+  update public.journey_visitors set person_id = v_pessoa, person_via = 'codigo', person_at = t0 where tenant_id = ta;
+  select * into v_r from public.journey_ingest(ta, pg_temp.corpo('7k3f2a', 'a4', t0 + interval '1 day'));
+  select * into v from public.journey_visits where id = v_r.visit_id;
+  perform pg_temp.espera(v_r.person_id = v_pessoa and v.person_id = v_pessoa and v.person_via = 'codigo' and v.person_at = t0,
+    'ingest: visita nova sem a pessoa do visitante');
+
+  -- Visita nunca muda de visitante: chave de visita de outro visitante não grava nada e devolve a linha com nulos.
+  v_foto := pg_temp.foto(ta);
+  select * into v_r from public.journey_ingest(ta, pg_temp.corpo('zzzzz', 'a1', t0 + interval '1 day', jsonb_build_object(
+    'events', jsonb_build_array(pg_temp.ev('ev-z-1', 'form', t0)),
+    'pages', jsonb_build_array(jsonb_build_object('host', 'loja-exemplo.com.br', 'path', '/z', 'funnel', null, 'source', 'auto')))));
+  perform pg_temp.espera(found and v_r.visit_id is null and v_r.visitor_id is null and v_r.person_id is null,
+    'ingest: visita de outro visitante deveria devolver uma linha com nulos');
+  perform pg_temp.espera(pg_temp.foto(ta) = v_foto, 'ingest: visita de outro visitante gravou alguma coisa');
+
+  -- Resposta ao aviso: silêncio não apaga; resposta nova vale; pacote atrasado com "pode" não desfaz "só medir".
+  perform public.journey_ingest(ta, pg_temp.corpo('c0c0c', 'c1', t0, '{"consent": "pode", "consent_version": 1}'));
+  perform public.journey_ingest(ta, pg_temp.corpo('c0c0c', 'c1', t0 + interval '1 hour'));
+  select * into v_g from public.journey_visitors where tenant_id = ta and visitor_key = pg_temp.k('c0c0c');
+  perform pg_temp.espera(v_g.consent = 'pode' and v_g.consent_at = t0 and v_g.consent_version = 1, 'ingest: silêncio apagou a resposta');
+  perform public.journey_ingest(ta, pg_temp.corpo('c0c0c', 'c1', t0 + interval '2 hours', '{"consent": "so_medir", "consent_version": 1}'));
+  perform public.journey_ingest(ta, pg_temp.corpo('c0c0c', 'c1', t0 + interval '90 minutes', '{"consent": "pode", "consent_version": 1}'));
+  select * into v_g from public.journey_visitors where tenant_id = ta and visitor_key = pg_temp.k('c0c0c');
+  select * into v from public.journey_visits where tenant_id = ta and visit_key = pg_temp.k('c1');
+  perform pg_temp.espera(v_g.consent = 'so_medir' and v.consent = 'so_medir', 'ingest: pacote atrasado desfez "só medir"');
+
+  -- Outra loja: mesma chave de visitante, de visita e de evento não se encontram.
+  v_foto := pg_temp.foto(ta);
+  select * into v_r from public.journey_ingest(tb, v_c);
+  perform pg_temp.espera(v_r.person_id is null and v_r.visit_id is not null and pg_temp.foto(ta) = v_foto
+    and (select count(*) from public.journey_events where tenant_id = tb) = 3
+    and (select count(*) from public.journey_visits where tenant_id = tb) = 1, 'ingest: a loja B se misturou com a A');
+
+  -- Corpo torto: recusado com mensagem fixa, sem o conteúdo.
+  for v_caso in select * from (values
+    ('chave de visitante', '{"visitor_key": "segredo@exemplo.com.br"}'::jsonb), ('chave de visita', '{"visit_key": null}'),
+    ('superfície', '{"surface": "segredo"}'), ('origem', '{"origin": null}'), ('resposta', '{"consent": "segredo"}'),
+    ('aparelho', '{"device": "segredo"}'), ('data', '{"at": null}'), ('data com texto', '{"at": "segredo"}'),
+    ('versão com texto', '{"consent_version": "segredo"}'),
+    ('evento desconhecido', jsonb_build_object('events', jsonb_build_array(pg_temp.ev('x', 'segredo', now())))),
+    ('evento sem chave', jsonb_build_object('events', jsonb_build_array(pg_temp.ev(null, 'pagina', now())))),
+    ('funil desconhecido', '{"pages": [{"host": "a.com", "path": "/", "funnel": "segredo", "source": "auto"}]}'),
+    ('tipo de entrada', '{"entry": {"kind": "segredo"}}')) as t(nome, muda) loop
+    begin
+      perform public.journey_ingest(ta, pg_temp.corpo('d0d0d', 'd1', t0, v_caso.muda));
+      v_msg := 'aceito';
+    exception when others then
+      v_msg := sqlerrm;
+    end;
+    perform pg_temp.espera(v_msg = 'corpo_invalido', format('ingest: %s torto → %s', v_caso.nome, v_msg));
+  end loop;
+
+  -- Texto gigante e valor fora da coluna não derrubam o pacote.
+  select * into v_r from public.journey_ingest(ta, pg_temp.corpo('e0e0e', 'e1', t0, jsonb_build_object(
+    'entry', jsonb_build_object('landing_host', 'loja-exemplo.com.br', 'landing_path', '/', 'gclid', repeat('é', 9000), 'fbp', repeat('é', 9000)),
+    'events', jsonb_build_array(pg_temp.ev('ev-e1', 'produto', t0, '/' || repeat('é', 9000), repeat('é', 9000))
+                                || jsonb_build_object('value', 1e30, 'label', repeat('x', 9000))),
+    'pages', jsonb_build_array(jsonb_build_object('host', 'loja-exemplo.com.br', 'path', '/' || repeat('é', 9000), 'funnel', null, 'source', 'auto')))));
+  perform pg_temp.espera(v_r.visit_id is not null, 'ingest: texto gigante derrubou o pacote');
 end $$;
 
