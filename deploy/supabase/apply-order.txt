@@ -718,6 +718,8 @@ apps/web/supabase/migrations/20261225010000_produtos_da_yampi.sql
 # [J1b]
 
 # [G1a]
+# 25/12: Jornada G1a: ad_accounts, ad_entities, ad_spend_daily e as quatro tabelas da palavra (RLS sem policy: gasto é dado de caixa), journey_spend_save, journey_spend_campaigns e o corpo novo de journey_spend e journey_ad_match (muda a baseline; RLS, ACL e corpo das funções: infra/tests/jornada-gasto-check.sql).
+apps/web/supabase/migrations/20261225030000_jornada_gasto.sql
 
 # [C2a]
 
