@@ -7,6 +7,7 @@ import { midiasPublicasDaLoja } from "@/lib/media-store";
 import {
   camposDoModelo, escondidasDoModelo, esquemaDoModelo, fotosDoConteudo, midiasGravadas, UUID_RE,
 } from "@/lib/modelos/campos";
+import { fonteDoSite } from "@/lib/modelos/leitura";
 import { lerMarca } from "@/lib/modelos/marca";
 import { lojaDoSite, naoAchou, recusa, type RespostaDoEditor } from "@/lib/modelos/painel-api";
 import { dominiosAtivos } from "@/lib/modelos/publicacao";
@@ -51,13 +52,15 @@ export async function GET(req: Request, { params }: Contexto): Promise<Response>
   try {
     const pagina = await paginaDaLoja(tenantId, id);
     if (!pagina) return naoAchou();
-    const [ajustes, campanhas, chats, paginas, publicada, dominios] = await Promise.all([
+    const doBlog = modeloPronto(pagina.modelo)?.modelo.blog;
+    const [ajustes, campanhas, chats, paginas, publicada, dominios, blog] = await Promise.all([
       ajustesDoSite(tenantId),
       campanhasDaLoja(tenantId),
       listarChats(tenantId),
       listarPaginas(tenantId),
       publicadaDaPagina(tenantId, id),
       dominiosAtivos(tenantId),
+      doBlog ? fonteDoSite.blog(tenantId) : undefined,
     ]);
     const corpo: RespostaDoEditor = {
       pagina,
@@ -69,6 +72,7 @@ export async function GET(req: Request, { params }: Contexto): Promise<Response>
       publicada,
       dominio: dominios.links,
       dominioDoSite: dominios.site,
+      ...(blog ? { blog } : {}),
     };
     return resposta(corpo, 200);
   } catch (e) {

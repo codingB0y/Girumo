@@ -515,3 +515,32 @@ test("criar artigo: o rascunho nasce em /blog/novo-artigo, -2 nos seguintes; o b
   delete registro.artigo;
   delete registro.blog;
 });
+
+test("GET de um artigo traz o blog no ar e os artigos desta loja; as outras páginas não", async () => {
+  registro.artigo = { modelo: modeloArtigo };
+  registro.blog = { modelo: modeloBlog };
+  const noAr = (conteudo: Linha) => ({ status: "no_ar", published: { conteudo, escondidas: [], versaoDoModelo: 1 } });
+  banco.site_pages.push(
+    pagina(LOJA, VIP, "/blog", { model: "blog", ...noAr({ titulo: "Blog da loja" }) }),
+    pagina(OUTRA, randomUUID(), "/blog/alheio", { model: "artigo", ...noAr({ titulo: "Alheio" }) }),
+    pagina(LOJA, DA_OUTRA, "/blog/um", { model: "artigo", published_at: AGORA, ...noAr({ titulo: "Artigo um" }) }),
+  );
+  const corpo = (await (await GETPagina(DA_OUTRA)).json()) as RespostaDoEditor;
+  assert.equal(corpo.blog?.moldura?.conteudo.titulo, "Blog da loja");
+  assert.deepEqual(corpo.blog?.artigos.map((a) => a.caminho), ["/blog/um"]);
+  soDaLoja();
+  assert.equal(((await (await GETPagina()).json()) as RespostaDoEditor).blog, undefined);
+  delete registro.artigo;
+  delete registro.blog;
+});
+
+test("PATCH: um artigo grande (300 blocos, 100 mil letras acentuadas em parte) cabe no corpo aceito", async () => {
+  registro.artigo = { modelo: modeloArtigo };
+  banco.site_pages.push(pagina(LOJA, VIP, "/blog/grande", { model: "artigo", draft: {} }));
+  const frase = "Coleção de verão com peças leves. ".repeat(10).slice(0, 334);
+  const corpo = Array.from({ length: 300 }, () => ({ tipo: "paragrafo", texto: frase }));
+  assert.ok(corpo.length * frase.length >= 100_000);
+  const r = await PATCHPagina({ rev: 3, rascunho: { titulo: "Grande", corpo }, escondidas: [] }, VIP);
+  assert.equal(r.status, 200);
+  delete registro.artigo;
+});

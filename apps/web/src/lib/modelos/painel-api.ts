@@ -13,6 +13,7 @@ import { getSiteEnabled } from "@/lib/stores/tenant-settings";
 
 import { UUID_RE } from "./campos";
 import type { FormDaLoja, Rastreio, Sugestoes } from "./dados-da-loja";
+import type { BlogDaLoja } from "./leitura";
 import type { Falta } from "./publicar";
 import type { Conteudo, IdDoModelo, Marca } from "./tipos";
 
@@ -56,6 +57,8 @@ export type RespostaDoEditor = {
   dominio: string | null;
   /** O domínio do site ativo: quando existe, é o endereço que a loja mostra. */
   dominioDoSite: string | null;
+  /** Só nas páginas do blog: a moldura no ar e os artigos, para a prévia mostrar o que a visita vai ver. */
+  blog?: BlogDaLoja;
 };
 
 /** Corpo de `PATCH /api/site/paginas/[id]`. */
