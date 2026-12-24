@@ -130,7 +130,7 @@ test("ligar a leitura do formulário diz o que é lido e manda o PATCH da págin
   await simular(page);
   await abrir(page);
   // Uma só: a página da Girumo já grava o próprio cadastro, e a etiqueta não lê o formulário dela.
-  const liga = page.getByRole("checkbox", { name: "Ler o formulário desta página: lê telefone, e-mail e nome, nada mais." });
+  const liga = page.getByRole("checkbox", { name: "Ler o formulário desta página: telefone, e-mail e nome. Senha, documento, cartão e os outros campos, nunca." });
   await expect(liga).toHaveCount(1);
   await expect(liga).not.toBeChecked();
   const pedido = page.waitForRequest(ehPatch("/api/jornada/paginas"));
