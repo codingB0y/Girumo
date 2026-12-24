@@ -94,7 +94,15 @@ export function faltaParaPublicar(o: Destinos & {
       const valor = valorDe(c, campo.id);
       const pendente = faltas.get(caminho);
       const semNumero = campo.id === BOTAO_DO_WHATSAPP[o.modelo.id] && !o.marca.whatsapp;
-      const aviso = pendente ? null : semNumero ? "Cadastre o WhatsApp da loja." : semDestino(campo, valor, o);
+      // Atendimento: os botões abrem o chat ou o WhatsApp. Sem os dois, somem da página.
+      const semBotao = o.modelo.id === "atendimento" && campo.id === "chat" && !valor && !o.marca.whatsapp;
+      const aviso = pendente
+        ? null
+        : semBotao
+          ? "Escolha um chat ou cadastre o WhatsApp da loja."
+          : semNumero
+            ? "Cadastre o WhatsApp da loja."
+            : semDestino(campo, valor, o);
       if (pendente) naOrdem.push(pendente);
       else if (aviso) naOrdem.push({ parte, campo: caminho, nome: campo.nome, motivo: "sem_destino", aviso });
       // Lista com pendência própria: os itens só são conferidos depois que ela estiver certa. A promessa não é dela.

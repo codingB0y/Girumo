@@ -7,6 +7,7 @@ import { lerMarca } from "./marca";
 import {
   buscaPadrao, conferirCaminho, enderecoPublico, faltaParaPublicar, mesmaFoto, paginasDoFunil,
 } from "./publicar";
+import { modeloAtendimento } from "./atendimento";
 import { modeloCatalogo } from "./catalogo";
 import { modeloQuiz } from "./quiz";
 import { modeloDeTeste as M } from "./teste/modelo-de-teste";
@@ -236,4 +237,20 @@ test("catálogo sem o WhatsApp da loja não publica: o botão de cada produto su
     caminhos: ["/catalogo"],
   });
   assert.ok(faltas.some((f) => f.campo === "botao_ficha" && f.motivo === "sem_destino"));
+});
+
+test("atendimento sem chat e sem WhatsApp não publica: nenhum botão sobraria", () => {
+  const faltam = (marca: Parameters<typeof lerMarca>[0]) =>
+    faltaParaPublicar({
+      modelo: modeloAtendimento,
+      conteudo: modeloAtendimento.exemplo,
+      confirmadas: [],
+      escondidas: [],
+      marca: lerMarca(marca),
+      grupos: {},
+      chats: [],
+      caminhos: ["/atendimento"],
+    }).filter((f) => f.campo === "chat");
+  assert.equal(faltam({ nome: "Loja Exemplo" })[0]?.motivo, "sem_destino");
+  assert.deepEqual(faltam({ nome: "Loja Exemplo", whatsapp: "11900000001" }), []);
 });
