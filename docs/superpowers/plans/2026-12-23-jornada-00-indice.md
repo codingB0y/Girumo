@@ -706,8 +706,9 @@ export type LinhaDoCorte = {
 - `tipos` e o corte `origem` são exclusivos e somam o vendido. `pagina` e `produto` não são: a mesma venda aparece em
   cada um por onde passou. `produto` usa o valor do item; venda sem itens lidos aparece como "itens não lidos".
   `naSacola` sai de `journey_events`, que dura 90 dias: em período maior, conta só o que ainda existe, e a tela avisa.
-- Rotas do T1: `GET /api/jornada/relatorio`, `/cortes`, `/pessoas`, `/pessoas/[id]`, `/planilha`;
-  `POST /api/jornada/pessoas/[id]/esquecer` e `/unir`. Do T4: `GET /api/jornada/fontes`, `GET`/`PATCH
+- Rotas do T1: `GET /api/jornada/relatorio`, `/cortes`, `/pessoas`, `/pessoas/[id]`, `/planilha` (os parâmetros de
+  `/cortes`); `POST /api/jornada/pessoas/[id]/esquecer` e `/unir`. Do T2: `GET /api/jornada/status` → `{ enabled,
+  temVisita }`, a única que responde também com a Jornada desligada. Do T4: `GET /api/jornada/fontes`, `GET`/`PATCH
   /api/jornada/paginas` e `/ajustes`. Do V3: `GET /api/jornada/codigo/[codigo]` e `POST /api/vendas/[id]/origem`, que
   entram também no acesso da vendedora (`ROTAS.vendas` em `lib/auth/modulos.ts`), sem telefone e sem gasto na resposta. A
   loja sai sempre da sessão.
