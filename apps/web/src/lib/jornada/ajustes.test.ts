@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { corpoDosAjustes, corpoDaPagina, lerTelefones, textoDaChave } from "./ajustes";
+import { corpoDosAjustes, corpoDaPagina, lerTelefones, mudarAviso, textoDaChave } from "./ajustes";
+import { TEXTO_MAX, TEXTO_PADRAO } from "./aviso";
 
 test("telefone em qualquer formato vira a chave, sem repetir, e a chave salva continua igual", () => {
   const r = lerTelefones(["+55 (11) 90000-0000", "11 0000-0000", "1100000000", "(21) 3333-4444"]);
@@ -46,5 +47,68 @@ test("corpo da página: pede o que mudar, e nada além", () => {
   assert.ok(corpoDaPagina.safeParse({ ...p, formulario: "desligado" }).success);
   for (const corpo of [p, { ...p, funil: "f_natal" }, { ...p, formulario: "achado" }, { ...p, ignorada: true, source: "auto" }]) {
     assert.equal(corpoDaPagina.safeParse(corpo).success, false, JSON.stringify(corpo));
+  }
+});
+
+const DESLIGADO = {
+  modo: "sem_aviso" as const, versao: 1, texto: null, link: null, sem_visita: true, declarado_em: null, declarado_por: null,
+};
+const QUEM = { id: "usuario-1", agora: "2026-12-24T12:00:00.000Z" };
+const LINK = "https://loja-exemplo.com.br/privacidade";
+
+const mudado = (atual: Parameters<typeof mudarAviso>[0], pedido: Parameters<typeof mudarAviso>[1]) => {
+  const r = mudarAviso(atual, pedido, QUEM);
+  assert.ok(r.ok, JSON.stringify(pedido));
+  return r.aviso;
+};
+
+test("aviso: só texto diferente do que vale sobe a versão; ligar grava o texto", () => {
+  const ligado = mudado(DESLIGADO, { ligado: true, politica: true, link: LINK });
+  assert.deepEqual(ligado, { ...DESLIGADO, modo: "aviso", texto: TEXTO_PADRAO, link: LINK });
+  assert.equal(mudado(ligado, { texto: `  ${TEXTO_PADRAO}  ` }).versao, 1);
+  assert.equal(mudado(DESLIGADO, { texto: TEXTO_PADRAO }).versao, 1);
+  const outro = mudado(ligado, { texto: "Podemos\r\nanotar?\u0000" });
+  assert.equal(outro.versao, 2);
+  assert.equal(outro.texto, "Podemos anotar?");
+  assert.equal(mudado(outro, { link: `${LINK}-2`, vendaSemVisita: false }).versao, 2);
+  assert.equal(mudado(outro, { ligado: false }).versao, 2);
+  // Linha velha ou torta.
+  assert.equal(mudado({} as typeof DESLIGADO, { vendaSemVisita: true }).versao, 1);
+});
+
+test("aviso: ligar pede política declarada e link; ligado não fica sem link", () => {
+  const ligado = { ...DESLIGADO, modo: "aviso" as const, link: LINK };
+  for (const [atual, pedido] of [
+    [DESLIGADO, { ligado: true, link: LINK }],
+    [DESLIGADO, { ligado: true, politica: true }],
+    [DESLIGADO, { ligado: true, politica: false, link: LINK }],
+    [ligado, { link: "" }],
+    [DESLIGADO, { link: "http://loja-exemplo.com.br/segredo" }],
+    [DESLIGADO, { texto: " \n " }],
+    [DESLIGADO, { texto: "a".repeat(TEXTO_MAX + 1) }],
+  ] as const) {
+    const r = mudarAviso(atual, pedido, QUEM);
+    assert.equal(r.ok, false, JSON.stringify(pedido).slice(0, 80));
+    assert.ok(!r.ok && !r.erro.includes("segredo"));
+  }
+  assert.equal(mudado(ligado, { ligado: true }).modo, "aviso");
+  assert.equal(mudado(ligado, { ligado: false, link: "" }).link, null);
+});
+
+test("aviso: a declaração da lista guarda quem e quando, uma vez", () => {
+  const declarado = mudado(DESLIGADO, { lista: true });
+  assert.equal(declarado.declarado_em, QUEM.agora);
+  assert.equal(declarado.declarado_por, QUEM.id);
+  const de_antes = { ...declarado, declarado_em: "2026-01-01T00:00:00.000Z", declarado_por: "outro" };
+  assert.deepEqual(mudado(de_antes, { lista: true }), de_antes);
+  const desfeita = mudado(de_antes, { lista: false });
+  assert.equal(desfeita.declarado_em, null);
+  assert.equal(desfeita.declarado_por, null);
+});
+
+test("corpo do aviso: nada a mais e ao menos um campo", () => {
+  assert.ok(corpoDosAjustes.safeParse({ aviso: { ligado: false } }).success);
+  for (const aviso of [{}, { versao: 9 }, { ligado: true, declarado_por: "x" }, { texto: 1 }, { ligado: "sim" }]) {
+    assert.equal(corpoDosAjustes.safeParse({ aviso }).success, false, JSON.stringify(aviso));
   }
 });

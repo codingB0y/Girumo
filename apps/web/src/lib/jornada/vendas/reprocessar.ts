@@ -186,7 +186,7 @@ export async function reprocessar(
           if (acabou()) break;
           let entrou = false;
           try {
-            entrou = !l.daConversa && !medidas.has(l.id) && (await gravarCadastro(deps, loja, etapa, l));
+            entrou = !l.esquecido && !l.daConversa && !medidas.has(l.id) && (await gravarCadastro(deps, loja, etapa, l));
           } catch (e) {
             if (!recusado(e)) throw e;
             console.warn(`[jornada/reprocessar] loja ${tenantId}: ${etapa} ${l.id} recusado`);

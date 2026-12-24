@@ -51,6 +51,7 @@ const itemCru = z.looseObject({ codigo: escalar, descricao: escalar, quantidade:
 const detalheCru = z.looseObject({
   id: escalar,
   numeroLoja: escalar,
+  loja: referencia,
   observacoes: escalar,
   observacoesInternas: escalar,
   itens: z.array(z.unknown()).nullish().catch(null),
@@ -181,6 +182,7 @@ export async function obterDetalheDoPedido(c: ClienteBling, id: number, prazo?: 
   return {
     itens: (cru.data.itens ?? []).flatMap(itemDoPedido),
     numeroDaLoja: numero && numero.length <= TAMANHO_DO_NUMERO_DA_LOJA ? numero : null,
+    canal: canalDe(cru.data.loja?.id) ?? null,
     temObservacao: observacao !== "",
     codigos: codigosNoTexto(observacao),
   };

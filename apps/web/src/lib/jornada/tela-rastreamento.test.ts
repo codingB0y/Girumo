@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { test } from "node:test";
 
 import type { LinhaDaFonte } from "./fontes";
 import {
-  acoesPrioritarias, chaveDoFunilNovo, consultaDosUltimos30Dias, O_QUE_CONTA, origemConhecida, TEXTO_DO_COOKIE,
+  acoesPrioritarias, chaveDoFunilNovo, consultaDosUltimos30Dias, O_QUE_CONTA, origemConhecida, TEXTO_DO_COOKIE, textoDasRespostas,
 } from "./tela-rastreamento";
 
 const fonte = (id: LinhaDaFonte["id"], situacao: LinhaDaFonte["situacao"], texto: string | null = `Arrume ${id}.`): LinhaDaFonte => ({
@@ -50,4 +52,25 @@ test("há uma frase para cada fonte, e o texto do cookie diz o que fazer", () =>
   assert.match(TEXTO_DO_COOKIE, /5 primeiros/);
   assert.match(TEXTO_DO_COOKIE, /parênteses/);
   assert.match(TEXTO_DO_COOKIE, /HttpOnly/);
+});
+
+test("respostas do aviso: fecha em 100 e diz quando não há nenhuma", () => {
+  assert.equal(textoDasRespostas({ pode: 0, soMedir: 0, semResposta: 0 }), "Ainda sem respostas");
+  assert.equal(
+    textoDasRespostas({ pode: 1, soMedir: 1, semResposta: 1 }),
+    "Últimos 30 dias: 34% escolheram Pode · 33% só medir · 33% sem resposta",
+  );
+  assert.equal(
+    textoDasRespostas({ pode: 101, soMedir: 99, semResposta: 0 }),
+    "Últimos 30 dias: 51% escolheram Pode · 49% só medir · 0% sem resposta",
+  );
+});
+
+test("o texto do efeito do aviso diz o que ainda avisa a Meta e o Google", () => {
+  const tela = readFileSync(path.join(process.cwd(), "src/components/painel/resultados/rastreamento/aviso.tsx"), "utf8");
+  assert.ok(
+    tela.includes(
+      '"Com o aviso ligado, quem não responder deixa de virar evento de anúncio nas páginas e nos links da Girumo (Pixel, Google e envio para a Meta). O chat do site e as vendas do Bling ainda avisam a Meta e o Google como hoje. Quem chega direto pelo link do anúncio (/r/) não vê o aviso, então esse clique só conta se a pessoa já tiver respondido Pode."',
+    ),
+  );
 });

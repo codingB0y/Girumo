@@ -3,6 +3,7 @@ import "server-only";
 import { urlDaImagem } from "@/lib/bio/render/partes";
 import { getPublicSiteUrl } from "@/lib/brand";
 import { hostnameFromHostHeader, isFirstPartyHost, SITE_DOMINIO } from "@/lib/custom-domains/host";
+import { avisoDaLoja, permissaoDaPagina } from "@/lib/jornada/servidor";
 import { getActiveDomainTenant } from "@/lib/stores/custom-domains";
 import { chatPublicado } from "@/lib/stores/chat-flows";
 import { marcaDaLoja } from "@/lib/stores/jornada-sites";
@@ -36,6 +37,7 @@ const DEPS = {
   pagina: paginaPublicada,
   mapa: mapaDaLoja,
   medidor: medidorDaLoja,
+  aviso: avisoDaLoja,
   modelo: modeloPronto,
   produtos: listarProdutosDaPagina,
   /** Dos ids pedidos, os chats no ar DESTA loja. */
@@ -160,17 +162,24 @@ function lerBusca(bruto: Record<string, unknown>, marca: Marca): Busca {
 function vendaDaPagina(loja: Loja, url: string, itens: readonly ItemDoCarrinho[]): VendaDaPagina {
   const links = itens.flatMap(({ sku }) => conferirSacola([{ sku, quantidade: 1 }], itens, url).pagamentos.map((g) => [sku, g.url] as const));
   // No host da Girumo, o mesmo para todas as lojas, o nome leva a marca da loja, como os da etiqueta.
-  return { sacola: `girumo_sacola${loja.lugar.uso === "girumo" ? `_${marcaDaLoja(loja.tenantId)}` : ""}`, links: Object.fromEntries(links) };
+  return {
+    sacola: `girumo_sacola${loja.lugar.uso === "girumo" ? `_${marcaDaLoja(loja.tenantId)}` : ""}`,
+    links: Object.fromEntries(links),
+    conjunto: (pedido) => conferirSacola(pedido, itens, url),
+  };
 }
 
 async function pagina(req: Request, loja: Loja, caminho: string, p: PaginaLida, filho: string | null, deps: DepsDoSite): Promise<Response> {
   const pronto = deps.modelo(p.modelo);
   const conteudo = pronto && conteudoNaVersao(pronto, p.publicada.conteudo, p.publicada.versaoDoModelo);
   if (!pronto || !conteudo) throw new Error(`modelo ${p.modelo} v${p.publicada.versaoDoModelo} sem como desenhar`);
-  const medidor = await deps.medidor(loja.tenantId).catch(() => {
-    console.error("[site] medidor da Jornada não lido");
-    return null;
-  });
+  const [medidor, aviso] = await Promise.all([
+    deps.medidor(loja.tenantId).catch(() => {
+      console.error("[site] medidor da Jornada não lido");
+      return null;
+    }),
+    deps.aviso(loja.tenantId),
+  ]);
   // O preço, o estoque e o link vêm do catálogo, nunca do conteúdo. Catálogo fora não derruba a página.
   const porCategoria = pronto.modelo.filhos === "categoria";
   const { produtos, itens, categorias } = await lerProdutos(loja, pronto.modelo, conteudo, deps);
@@ -210,7 +219,7 @@ async function pagina(req: Request, loja: Loja, caminho: string, p: PaginaLida, 
     }
   }
   const html = renderPagina(
-    { modelo: pronto.modelo, contexto, busca, medidor, rastreio: loja.ajustes.rastreio },
+    { modelo: pronto.modelo, contexto, busca, medidor, rastreio: loja.ajustes.rastreio, aviso: permissaoDaPagina(req, loja.tenantId, aviso) },
     { modo: "publica", nonce: req.headers.get("x-nonce") },
   );
   return new Response(html, { status: 200, headers: HTML });

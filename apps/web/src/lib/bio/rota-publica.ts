@@ -7,7 +7,15 @@ import { SLUG_BIO } from "@/lib/bio/documento";
 import { pedidoDaBio, trechoDaVisita } from "@/lib/bio/jornada";
 import { renderPaginaBio, renderPaginaNaoEncontrada } from "@/lib/bio/render";
 import { BIO_DOMINIO, LINK_NAO_ENCONTRADO, hostnameFromHostHeader, isFirstPartyHost } from "@/lib/custom-domains/host";
-import { comCookies, visitaDoServidor, type VisitaDoServidor } from "@/lib/jornada/servidor";
+import {
+  avisoDaLoja,
+  comCookies,
+  etiquetaDoAviso,
+  permissaoDaPagina,
+  visitaDoServidor,
+  type Aviso,
+  type VisitaDoServidor,
+} from "@/lib/jornada/servidor";
 import { isBotUserAgent, isRateLimited } from "@/lib/pages/analytics";
 import { contarBio } from "@/lib/stores/bio-pages";
 import { getActiveDomainTenant } from "@/lib/stores/custom-domains";
@@ -28,6 +36,8 @@ const DEPS = {
   donoDoHost: getActiveDomainTenant,
   contar: contarBio,
   visita: visitaDoServidor,
+  aviso: avisoDaLoja,
+  etiqueta: etiquetaDoAviso,
 };
 export type DepsBio = typeof DEPS;
 
@@ -47,12 +57,14 @@ export async function responderBio(req: Request, slug: string, deps: DepsBio = D
     // Fora do formato nem consulta: slug inventado não vira chave de cache.
     if (!SLUG_BIO.test(slug)) return naoEncontrada(req); // o SLUG_BIO do PR 2 já conta 3–40
     let visita: Promise<VisitaDoServidor | null> | null = null;
+    let avisando: Promise<Aviso> | null = null;
     const busca = await deps.porSlug(slug, (a) => {
       visita = deps.visita(req, pedidoDaBio(a.tenantId, `/bio/${a.slug}`));
+      avisando = deps.aviso(a.tenantId);
     });
     if (!busca) return naoEncontrada(req);
     if (busca.tipo === "mudou") return paraOSlugAtual(req, busca.slugAtual);
-    return await pagina(req, busca.dados, visita, deps);
+    return await pagina(req, busca.dados, visita, avisando, deps);
   } catch (e) {
     console.error(`[bio] ${slug}: página não abriu`, e);
     return new Response("Não conseguimos abrir agora. Tente de novo em instantes.", {
@@ -73,23 +85,30 @@ async function raizDoDominio(req: Request, deps: DepsBio): Promise<Response> {
   if (isFirstPartyHost(host)) return naoEncontrada(req);
   const tenantId = await deps.donoDoHost(host);
   const visita = tenantId ? deps.visita(req, pedidoDaBio(tenantId, "/")) : null;
+  const avisando = tenantId ? deps.aviso(tenantId) : null;
   const dados = tenantId ? await deps.daLoja(tenantId, `https://${host}`) : null;
   if (!dados) return new Response(LINK_NAO_ENCONTRADO, { status: 404, headers: CABECALHO_TEXTO });
-  return pagina(req, dados, visita, deps);
+  return pagina(req, dados, visita, avisando, deps);
 }
 
 async function pagina(
   req: Request,
   dados: DadosDaPagina,
   aberta: Promise<VisitaDoServidor | null> | null,
+  avisando: Promise<Aviso> | null,
   deps: DepsBio,
 ): Promise<Response> {
   const visita = await aberta;
+  const aviso = await (avisando ?? deps.aviso(dados.tenantId));
+  // Depois do aviso: a chave veio na mesma leitura. Robô não ganha a etiqueta.
+  const etiqueta = aviso && !isBotUserAgent(req.headers.get("user-agent")) ? await deps.etiqueta(dados.tenantId) : null;
   const html = renderPaginaBio(dados, {
     modo: "publica",
     nonce: req.headers.get("x-nonce"),
     animarEntrada: dados.documento.animar,
     jornada: trechoDaVisita(dados, visita, new Date(), req.url),
+    aviso: permissaoDaPagina(req, dados.tenantId, aviso),
+    etiqueta,
   });
   if (ehVisita(req)) {
     // Depois da resposta: a contagem nunca segura a página, e falha aqui só vai pro log.

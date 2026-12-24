@@ -23,6 +23,7 @@ import {
   sufixoDaLoja,
   type Armario,
 } from "./chave";
+import type { AvisoDaConfiguracao, Escolha, LigarAviso } from "./aviso";
 import { ouvirCliques, peloNome } from "./cliques";
 import { aparelho, comCookiesDaMeta, montarPacotes } from "./fila";
 import { ouvirFormularios } from "./formulario";
@@ -47,10 +48,13 @@ export type Ouvir = (tipo: string, fn: (e: Event) => void, bolha?: boolean) => v
 /** `daLoja`: o toque foi em link da própria loja. */
 export type Registrar = (t: EventoDoPacote["t"], dados?: DadosDoEvento, daLoja?: boolean) => void;
 
+/** O `w.js` é montado com `SEM_SO_AVISO` (`build-chat-widget.mjs`): a opção é só do `t.js` e sai do pacote. */
+declare const SEM_SO_AVISO: boolean | undefined;
 /** O `f.js`: acha telefone, e-mail e nome no formulário e devolve o corpo do contato; `null` se não há o que mandar. */
 export type LeitorDeFormulario = (form: HTMLFormElement, corpo: Omit<PacoteDeContato, "i" | "t" | "m" | "n">) => string | null;
-/** O `f.js` entrega o leitor pela própria linha de script dele: nada novo em `window`. */
-export type ScriptDoLeitor = HTMLScriptElement & { girumo?: (leitor: LeitorDeFormulario) => void };
+/** Os arquivos à parte (`f.js`, `p.js`) entregam a peça pela própria linha de script deles: nada novo em `window`. */
+export type ScriptDaPeca<P> = HTMLScriptElement & { girumo?: (peca: P) => void };
+export type ScriptDoLeitor = ScriptDaPeca<LeitorDeFormulario>;
 
 const ENVIO_MS = 5000;
 /** Página que gera evento sem parar não enche a memória. */
@@ -62,10 +66,13 @@ const VALOR_MAX = 1e9;
 const DESENHO_MS = 1000;
 
 /** `GET /api/p/j/c/<chave>`. O que vier fora disto derruba a etiqueta, não o site. */
-type Configuracao = { ligado: true; loja: string; dominios: string[]; checkout: string[]; aviso: { versao: number } | null; forms?: string[] };
+type Configuracao = { ligado: true; loja: string; dominios: string[]; checkout: string[]; aviso: AvisoDaConfiguracao | null; forms?: string[] };
 
-/** Liga o medidor. `aoLigar` corre quando a visita já existe. */
-export function medir(w: JanelaDaGirumo, base: string, chave: string, aoLigar?: () => void): void {
+/**
+ * Liga o medidor. `aoLigar` corre quando a visita já existe. `soAviso` (página que o servidor já mede): só a entrada, a
+ * visita, o aviso e o envio, sem ouvir toques, vídeos e formulários nem vigiar o endereço.
+ */
+export function medir(w: JanelaDaGirumo, base: string, chave: string, aoLigar?: () => void, soAviso?: boolean): void {
   // Duas linhas na mesma página (`w.js` e `t.js`): mede uma vez só. Se o nome já é da loja, fica com ela. Um elemento
   // com `id="Girumo"` também aparece aqui, mas não é nome de ninguém.
   if (w.Girumo && !(w.Girumo as unknown as Node).nodeType) return;
@@ -82,6 +89,9 @@ export function medir(w: JanelaDaGirumo, base: string, chave: string, aoLigar?: 
   let resposta = "";
   let respostaNova = false;
   let desligado = false;
+  let aviso: ReturnType<LigarAviso> | undefined;
+  /** O site respondeu pelo aviso dele: o nosso não aparece, chegue o `p.js` antes ou depois. */
+  let propria = false;
   let relogio = 0;
   let pagina = "";
   let produtoVisto = "";
@@ -109,6 +119,7 @@ export function medir(w: JanelaDaGirumo, base: string, chave: string, aoLigar?: 
     if (g !== visita.g) {
       resposta = "";
       conferirResposta(armario, g);
+      if (aviso) aviso();
     }
     let lida = lerVisita(armario, g, agora);
     if (visita.g === g && (!lida || lida.chave === visita.chave)) lida = Object.assign({}, visita, lida);
@@ -186,15 +197,29 @@ export function medir(w: JanelaDaGirumo, base: string, chave: string, aoLigar?: 
     resposta = `${resposta[0]}.${loja.aviso ? loja.aviso.versao : 0}.${Math.floor(Date.now() / 1000).toString(36)}`;
     gravarResposta(armario, resposta);
     respostaNova = true;
+    if (aviso) aviso();
     agendar();
+  }
+
+  function escolher(v: Escolha): void {
+    resposta = v === "pode" ? "1" : "2";
+    responder();
   }
 
   function verProduto(): void {
     // Só com a loja ligada e a página inteira: metade de uma vitrine passaria por página de um produto só.
-    const p = loja && doc.readyState !== "loading" && produtoDaPagina(doc);
+    const p = !(typeof SEM_SO_AVISO === "undefined" && soAviso) && loja && doc.readyState !== "loading" && produtoDaPagina(doc);
     if (!p || p === produtoVisto) return;
     produtoVisto = p;
     registrar("produto", { produto: p });
+  }
+
+  function baixar<P>(nome: string, receber: (peca: P) => void): void {
+    const s = doc.createElement("script") as ScriptDaPeca<P>;
+    s.async = true;
+    s.src = `${base}/j/${nome}.js`;
+    s.girumo = receber;
+    tentar(() => doc.head.appendChild(s));
   }
 
   /** A página de agora, se a loja ligou a leitura do formulário dela. Página da Girumo já registra o próprio cadastro. */
@@ -206,13 +231,9 @@ export function medir(w: JanelaDaGirumo, base: string, chave: string, aoLigar?: 
   function buscarLeitor(): void {
     if (pediuLeitor || !paginaLida()) return;
     pediuLeitor = true;
-    const s = doc.createElement("script") as ScriptDoLeitor;
-    s.async = true;
-    s.src = `${base}/j/f.js`;
-    s.girumo = (l) => {
+    baixar<LeitorDeFormulario>("f", (l) => {
       leitor = l;
-    };
-    tentar(() => doc.head.appendChild(s));
+    });
   }
 
   /** O envio, já com a visita renovada pelo evento `form`. */
@@ -285,8 +306,16 @@ export function medir(w: JanelaDaGirumo, base: string, chave: string, aoLigar?: 
     gravarVisita(armario, visita);
     loja = c;
     responder();
-    vigiarEndereco();
-    buscarLeitor();
+    const doAviso = c.aviso;
+    // Só a loja com aviso baixa o `p.js`. Ele lê a resposta de quando chega, não a de agora.
+    if (doAviso)
+      baixar<LigarAviso>("p", (ligarAviso) => {
+        aviso = ligarAviso(w, base, doAviso, dita, propria, escolher);
+      });
+    if (!(typeof SEM_SO_AVISO === "undefined" && soAviso)) {
+      vigiarEndereco();
+      buscarLeitor();
+    }
     verProduto();
     doc.addEventListener("DOMContentLoaded", seguro(verProduto));
     agendar();
@@ -297,8 +326,9 @@ export function medir(w: JanelaDaGirumo, base: string, chave: string, aoLigar?: 
     visita: () => (loja ? `${visita.g}.${visita.chave}${dita()[0] === "2" ? ".2" : ""}` : ""),
     consentimento: seguro((v: "pode" | "so_medir") => {
       if (v !== "pode" && v !== "so_medir") return;
-      resposta = v === "pode" ? "1" : "2";
-      responder();
+      propria = true;
+      if (aviso) aviso(true);
+      escolher(v);
     }),
     evento: seguro((nome: string, dados?: DadosDoEvento) => {
       if (!nome) return;
@@ -308,21 +338,23 @@ export function medir(w: JanelaDaGirumo, base: string, chave: string, aoLigar?: 
     }),
   };
 
-  contarClique = ouvirCliques(
-    ouvir,
-    registrar,
-    () => ({
-      base: doc.baseURI,
-      aqui: lugar.hostname,
-      dominios: loja ? loja.dominios : [],
-      checkout: loja ? loja.checkout : [],
-      visitante: visita.g,
-      gv: loja ? montarGv(visita.g, visita.chave, loja.loja, new Date()) : "",
-    }),
-    () => produtoDaPagina(doc),
-  );
-  ouvirVideos(ouvir, registrar);
-  ouvirFormularios(ouvir, registrar, lerEnvio);
+  if (!(typeof SEM_SO_AVISO === "undefined" && soAviso)) {
+    contarClique = ouvirCliques(
+      ouvir,
+      registrar,
+      () => ({
+        base: doc.baseURI,
+        aqui: lugar.hostname,
+        dominios: loja ? loja.dominios : [],
+        checkout: loja ? loja.checkout : [],
+        visitante: visita.g,
+        gv: loja ? montarGv(visita.g, visita.chave, loja.loja, new Date()) : "",
+      }),
+      () => produtoDaPagina(doc),
+    );
+    ouvirVideos(ouvir, registrar);
+    ouvirFormularios(ouvir, registrar, lerEnvio);
+  }
   ouvir("pagehide", enviar);
   // Ao esconder, porque no celular a página pode morrer escondida. Ao voltar também, sem mal nenhum.
   ouvir("visibilitychange", enviar);

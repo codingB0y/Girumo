@@ -59,6 +59,9 @@ export RASTREIO_DOC_PEPPER=ci-pepper-do-rastreio-so-para-o-e2e-000000
 [ $# -gt 0 ] || RUNNER_TEMP="$guardado" bash infra/e2e/integracao.sh
 [ -n "${SEM_BUILD:-}" ] || npm run web:build
 
+# O servidor guarda em disco o que leu do banco. No CI ele nasce vazio; aqui a rodada anterior deixa resposta velha.
+rm -rf apps/web/.next/cache/fetch-cache
+
 export CI=1 E2E_WEB_COMMAND="npm run start"
 [ -n "${E2E_CHROMIUM:-}" ] || [ ! -x /opt/pw-browsers/chromium ] || export E2E_CHROMIUM=/opt/pw-browsers/chromium
 # Os arquivos vem antes: `--project` engole tudo o que vier depois dele.

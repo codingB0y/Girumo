@@ -295,9 +295,15 @@ test("lojasComBling (o /admin, todas as lojas): conectadas, com o nome da loja e
 });
 
 test("listarConexoesParaSincronizar: ativas fora da pausa, quem varreu há mais tempo primeiro", async () => {
-  preparar([200, [{ tenant_id: "loja-a", backfill_done_at: null }, { tenant_id: "loja-b", backfill_done_at: "2026-10-01T00:00:00+00:00" }]]);
+  preparar([200, [
+    { tenant_id: "loja-a", backfill_done_at: null, last_scan_at: null },
+    { tenant_id: "loja-b", backfill_done_at: "2026-10-01T00:00:00+00:00", last_scan_at: "2026-10-13T11:55:00+00:00" },
+  ]]);
   const lojas = await listarConexoesParaSincronizar(new Date("2026-10-13T12:00:00Z"));
-  assert.deepEqual(lojas, [{ tenantId: "loja-a", historicoPendente: true }, { tenantId: "loja-b", historicoPendente: false }]);
+  assert.deepEqual(lojas, [
+    { tenantId: "loja-a", historicoPendente: true, varridaEm: null },
+    { tenantId: "loja-b", historicoPendente: false, varridaEm: "2026-10-13T11:55:00+00:00" },
+  ]);
   assert.deepEqual(filtros(0), {
     status: "eq.ativa",
     or: "(paused_until.is.null,paused_until.lte.2026-10-13T12:00:00.000Z)",

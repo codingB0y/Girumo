@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { IDS, dadosCheios, dadosFalsos } from "@/test/bio-dados-falsos";
 import { renderPaginaBio } from "./index";
-import { scriptDaPagina } from "./script";
+import { scriptDaPagina, scriptDeRastreio } from "./script";
 
 const JS = scriptDaPagina({ rastreio: null });
 
@@ -496,4 +496,46 @@ test("Jornada: endereço hostil não fecha o <script>; o JS segue ES5 e sem '<'"
 
 test("Jornada: sem nada a trocar nem a tirar, o JS é o de sempre", () => {
   assert.equal(scriptDaPagina({ rastreio: null, jornada: { links: {}, tirarGv: false } }), JS);
+});
+
+// --- O aviso de cookies -------------------------------------------------------------------------
+
+const RASTREIO = { metaPixelId: "123456789012345", ga4Id: "G-ABC123DEF4" };
+const PAR = { pixel: RASTREIO.metaPixelId, ga4: RASTREIO.ga4Id };
+
+/** Roda o script de abertura e devolve o que foi para a fila do Pixel e para o `dataLayer`. */
+function abrirComFilas(js: string) {
+  const janela: { fbq?: { queue: ArrayLike<unknown>[] }; dataLayer?: ArrayLike<unknown>[]; gtag?: (...a: unknown[]) => void } = {};
+  const novo = () => ({});
+  const d = { createElement: novo, getElementsByTagName: () => [{ parentNode: { insertBefore: () => {} } }], head: { appendChild: () => {} } };
+  new Function("window", "document", "fbq", js)(janela, d, undefined);
+  const lista = (f: ArrayLike<unknown>[] | undefined) => (f ?? []).map((a) => Array.from(a));
+  return { fbq: lista(janela.fbq?.queue), dataLayer: lista(janela.dataLayer), gtag: janela.gtag };
+}
+
+const NEGADO = { ad_storage: "denied", analytics_storage: "denied", ad_user_data: "denied", ad_personalization: "denied" };
+
+test("sem aviso, o JS do rastreio é byte a byte o de antes", () => {
+  const js = scriptDeRastreio(PAR);
+  assert.ok(js.includes(`'https://connect.facebook.net/en_US/fbevents.js');window.fbq("set","autoConfig",false,"123456789012345");window.fbq("init","123456789012345");`), js);
+  assert.ok(js.includes(`try{var w=window,gt=function(){w.dataLayer.push(arguments)};w.dataLayer=w.dataLayer||[];gt("js",new Date());gt("config","G-ABC123DEF4");`), js);
+  assert.doesNotMatch(js, /consent|gtag=/);
+  assert.equal(scriptDeRastreio(PAR, undefined), js);
+  assert.equal(scriptDaPagina({ rastreio: RASTREIO, aviso: undefined }), scriptDaPagina({ rastreio: RASTREIO }));
+});
+
+test("aviso sem 'pode': revoga antes do init do Pixel e nega o GA4 antes do config, com o gtag no window", () => {
+  const r = abrirComFilas(scriptDeRastreio(PAR, { pode: false }));
+  assert.deepEqual(r.fbq.map((a) => a.slice(0, 2)), [["consent", "revoke"], ["set", "autoConfig"], ["init", RASTREIO.metaPixelId], ["track", "PageView"]]);
+  assert.deepEqual(r.dataLayer[0], ["consent", "default", NEGADO]);
+  assert.deepEqual(r.dataLayer.map((a) => a[0]), ["consent", "js", "config"]);
+  assert.equal(typeof r.gtag, "function");
+});
+
+test("aviso com 'pode': nada negado, e o gtag fica no window para a etiqueta atualizar", () => {
+  const r = abrirComFilas(scriptDeRastreio(PAR, { pode: true }));
+  assert.deepEqual(r.fbq.map((a) => a[0]), ["set", "init", "track"]);
+  assert.deepEqual(r.dataLayer.map((a) => a[0]), ["js", "config"]);
+  assert.equal(typeof r.gtag, "function");
+  assert.equal(scriptDaPagina({ rastreio: RASTREIO, aviso: { pode: true } }).includes('"consent"'), false);
 });

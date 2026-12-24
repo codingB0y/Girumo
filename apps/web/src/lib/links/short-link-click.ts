@@ -25,7 +25,7 @@ import { refDaUrl, trazGv, urlSemRef } from "@/lib/links/ig-ref";
 import { markClicked } from "@/lib/stores/ig-runs";
 import { portaDoCadastro } from "@/lib/stores/site-captures";
 import { lerLink } from "@/lib/jornada/medidor/links";
-import { comCookies, destinoComVisita, visitaDoServidor, type EventoDoServidor, type VisitaDoServidor } from "@/lib/jornada/servidor";
+import { avisoDaLoja, comCookies, destinoComVisita, semPermissao, visitaDoServidor, type EventoDoServidor, type VisitaDoServidor } from "@/lib/jornada/servidor";
 import { capiEnvio, pixelDaTela } from "./decisao";
 
 // Mensagem por motivo de bloqueio. "Sem convite"/"sem grupo" NÃO podem dizer
@@ -84,6 +84,8 @@ async function resolveShortLinkClick(req: Request, slug: string): Promise<Respon
   const visitando = human
     ? visitaDoServidor(req, { tenantId: link.tenant_id, superficie: "link", funil: "vip", caminho: new URL(req.url).pathname })
     : null;
+  // Também sem `await`. Robô não manda cookie nem cria visita: só se pergunta o aviso se houver tag para tirar.
+  const avisando = human ? avisoDaLoja(link.tenant_id) : null;
   // Domínio próprio: o host do lojista só abre link do próprio lojista. O slug
   // é global, então sem isto qualquer loja abriria o link de outra no endereço dela.
   if (!(await hostServesTenant(host, link.tenant_id))) return notFoundPage();
@@ -175,8 +177,12 @@ async function resolveShortLinkClick(req: Request, slug: string): Promise<Respon
   // UM id por clique: o mesmo vai no fbq do HTML e no CAPI. É ele que faz a
   // Meta juntar navegador e servidor num Lead só, em vez de contar dois.
   const eventId = crypto.randomUUID();
+  // Aviso ligado e sem "pode": a tela é a mesma, sem pixel, GA4 nem Google Ads, e nada vai ao CAPI. Sem tag, nem espera.
+  const negado =
+    (pixelId !== undefined || hasIntegracao(integracoes)) &&
+    semPermissao(req, link.tenant_id, await (avisando ?? avisoDaLoja(link.tenant_id)), host);
 
-  if (capiEnvio(integracoes, human) && !leadJaMandado) {
+  if (capiEnvio(integracoes, human) && !leadJaMandado && !negado) {
     // `after()`: roda DEPOIS da resposta sair. O visitante nunca espera a Meta.
     after(async () => {
       const r = await sendCapiEvent({
@@ -212,11 +218,11 @@ async function resolveShortLinkClick(req: Request, slug: string): Promise<Respon
         httpsUrl: destinoComVisita(target.url, host, visita),
         deepLinkUrl,
         nonce: req.headers.get("x-nonce"),
-        pixelId,
+        pixelId: negado ? undefined : pixelId,
         evento: integracoes.meta.evento,
         eventId,
-        ga4Id: integracoes.ga4.id || undefined,
-        googleAds: integracoes.google_ads.id ? integracoes.google_ads : undefined,
+        ga4Id: (!negado && integracoes.ga4.id) || undefined,
+        googleAds: !negado && integracoes.google_ads.id ? integracoes.google_ads : undefined,
         comGv: trazGv(reqUrl),
       }),
       { headers },

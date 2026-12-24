@@ -1,4 +1,7 @@
+import { modeloPronto } from "@/lib/modelos/registro";
 import { hasPermission } from "@/lib/permissions";
+import { paginasQueUsam } from "@/lib/produtos/uso";
+import { listarConteudoDasPaginas } from "@/lib/stores/site-paginas";
 import { lerEstadoDosProdutos } from "@/lib/stores/store-product-sync";
 import { listarProdutosDoPainel } from "@/lib/stores/store-products";
 import { conexaoYampiAtiva } from "@/lib/yampi/conexao";
@@ -14,22 +17,24 @@ export async function GET(req: Request): Promise<Response> {
   const loja = await lojaDosProdutos(req, null);
   if (loja instanceof Response) return loja;
   try {
-    const [produtos, estado, conexao] = await Promise.all([
+    const [produtos, estado, conexao, paginas] = await Promise.all([
       listarProdutosDoPainel(loja.tenantId, { verCusto: hasPermission(loja.role, "product:cost") }),
       lerEstadoDosProdutos(loja.tenantId),
       conexaoYampiAtiva(loja.tenantId),
+      listarConteudoDasPaginas(loja.tenantId),
     ]);
     return respostaYampi(
       {
         conectada: conexao !== null,
         atualizacao: {
           atualizadoEm: estado?.completedAt ?? null,
-          emAndamento: Boolean(estado?.roundStartedAt),
+          emAndamento: Boolean(estado?.roundStartedAt) && !estado?.lastError,
           pulados: estado?.pulados ?? 0,
           // O texto técnico fica no banco; a tela recebe frase em português.
           erro: !estado?.lastError ? null : estado.lastError === ERRO_NADA_LIDO ? ERRO_NADA_LIDO : ERRO_DA_ATUALIZACAO,
         },
         produtos,
+        paginas: paginasQueUsam(paginas, produtos, (id) => modeloPronto(id)?.modelo ?? null),
       },
       200,
     );

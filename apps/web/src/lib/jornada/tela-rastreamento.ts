@@ -1,5 +1,6 @@
 import { dayBR, dayBRAgo } from "@/lib/date-br";
 
+import type { RespostasDoAviso } from "./ajustes";
 import type { IdDaFonte, LinhaDaFonte } from "./fontes";
 import type { RelatorioDaJornada } from "./relatorio";
 
@@ -70,3 +71,14 @@ export const TEXTO_DO_COOKIE = [
   "3. Colocar no fim da mensagem, entre parênteses. Exemplo: Olá, quero comprar (7K3F2)",
   "Sem o cookie, a mensagem segue sem nada. Se o servidor gravar ou renovar esse cookie, ele não pode ser HttpOnly.",
 ].join("\n");
+
+/** A sobra do arredondamento vai para os maiores restos: as três somam 100. */
+export function textoDasRespostas({ pode, soMedir, semResposta }: RespostasDoAviso): string {
+  const numeros = [pode, soMedir, semResposta];
+  const total = pode + soMedir + semResposta;
+  if (!total) return "Ainda sem respostas";
+  const partes = numeros.map((n) => Math.floor((n * 100) / total));
+  const porResto = [0, 1, 2].sort((a, b) => ((numeros[b] * 100) % total) - ((numeros[a] * 100) % total));
+  for (const i of porResto.slice(0, 100 - partes[0] - partes[1] - partes[2])) partes[i] += 1;
+  return `Últimos 30 dias: ${partes[0]}% escolheram Pode · ${partes[1]}% só medir · ${partes[2]}% sem resposta`;
+}

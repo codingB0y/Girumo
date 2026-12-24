@@ -5,6 +5,9 @@
  */
 import type { FunilPronto } from "@/lib/jornada/tipos";
 
+import type { SacolaConferida } from "./sacola/conferir";
+import type { ItemGuardado } from "./sacola/guardada";
+
 export const MODELOS = [
   "grupo-vip", "atendimento", "loja", "produto", "oferta", "catalogo", "quiz", "inicio", "blog", "artigo",
 ] as const;
@@ -121,6 +124,8 @@ export type VendaDaPagina = {
   sacola: string;
   /** SKU → link de pagamento com um item. SKU sem link, sem estoque ou escondido fica de fora. */
   links: Readonly<Record<string, string>>;
+  /** Vários SKUs num botão só: preço, estoque e um pagamento por host, conferidos no servidor (`conferirSacola`). */
+  conjunto?(itens: readonly ItemGuardado[]): SacolaConferida;
 };
 
 export type ModoDaPagina = "publica" | "previa";
@@ -156,6 +161,8 @@ export type DadosDaPagina = {
   /** A linha do `t.js`; null com a Jornada desligada. */
   medidor: { chave: string } | null;
   rastreio: { pixel: string | null; ga4: string | null };
+  /** Só com o aviso de cookies ligado: sem `pode`, o Pixel e o GA4 nascem com a permissão negada. */
+  aviso?: { pode: boolean };
 };
 
 export type MotivoDaPendencia = "falta" | "poucos" | "invalido" | "exemplo" | "sem_descricao" | "promessa";
