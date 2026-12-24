@@ -19,7 +19,7 @@ import { fatias, lerEstado } from "./ritmo";
  * (mensagem, id de conta) vai para log ou tela.
  */
 
-const RECONECTAR = "O Google pediu para conectar de novo.";
+export const RECONECTAR = "O Google pediu para conectar de novo.";
 const SEM_PERDIDOS = "O Google não informou as buscas perdidas por falta de verba.";
 const TEXTO_DO_ERRO: Record<Exclude<TipoErroGoogleAds, "nao_autenticado">, string> = {
   sem_permissao: "O Google não deixou ler esta conta de anúncios.",
@@ -37,7 +37,7 @@ const semCodigo = () => new Error("google_ads: sem código");
 
 export const DEPS = { token: tokenDaLoja as (tenantId: string) => Promise<TokenDaLoja>, pesquisar, marcarReautorizar, salvarConta, marcarConta, marcarLeitura, gravarGasto };
 export type DepsDoGoogle = typeof DEPS;
-type Aberta = Extract<TokenDaLoja, { ok: true }>;
+export type Aberta = Extract<TokenDaLoja, { ok: true }>;
 
 const NUMEROS = "metrics.cost_micros, metrics.impressions, metrics.clicks";
 const CAMPANHA = "segments.date, campaign.id, campaign.name, campaign.status";
@@ -51,8 +51,8 @@ const CONSULTAS = {
 };
 
 /** O JSON do Google manda int64 como texto e omite o que é zero ou vazio. */
-const id = z.string().regex(/^\d{1,20}$/);
-const inteiro = z.string().regex(/^\d{1,15}$/).transform(Number).optional();
+export const id = z.string().regex(/^\d{1,20}$/);
+export const inteiro = z.string().regex(/^\d{1,15}$/).transform(Number).optional();
 const entidade = z.object({ id, name: z.string().optional(), status: z.string().optional() });
 const linhaDaConta = z.object({
   customer: z.object({ id, descriptiveName: z.string().optional(), currencyCode: z.string().min(1), timeZone: z.string().min(1) }),
@@ -74,7 +74,7 @@ const paraTotal = (l: z.output<typeof linhaDoTotal>) => ({
   cliques: l.metrics?.clicks ?? 0,
 });
 
-async function consultar<S extends z.ZodType>(deps: DepsDoGoogle, a: Aberta, conta: string, schema: S, query: string): Promise<z.output<S>[]> {
+export async function consultar<S extends z.ZodType>(deps: Pick<DepsDoGoogle, "pesquisar">, a: Aberta, conta: string, schema: S, query: string): Promise<z.output<S>[]> {
   const linhas = await deps.pesquisar(
     a.token,
     { conta, loginConta: a.conexao.loginCustomerId, query, maximoDePaginas: MAXIMO_DE_PAGINAS },
@@ -94,7 +94,7 @@ async function lerConta(deps: DepsDoGoogle, a: Aberta, conta: string) {
   return { id: conta, nome: c.descriptiveName ?? null, moeda: c.currencyCode, fuso: c.timeZone };
 }
 
-const registrar = (tenantId: string, e: ErroGoogleAds) => console.error(`[jornada/gasto] ${tenantId}: ${e.tipo} ${e.codigo ?? ""}`.trimEnd());
+export const registrar = (tenantId: string, e: ErroGoogleAds) => console.error(`[jornada/gasto] ${tenantId}: ${e.tipo} ${e.codigo ?? ""}`.trimEnd());
 
 async function lerFatia(deps: DepsDoGoogle, a: Aberta, conta: string, de: string, ate: string) {
   if (!dataValida(de) || !dataValida(ate)) throw semCodigo();
@@ -126,11 +126,15 @@ async function lerFatia(deps: DepsDoGoogle, a: Aberta, conta: string, de: string
 }
 
 /** O token e a conexão de agora, ou o aviso com que a rodada para. */
-async function abrir(deps: DepsDoGoogle, tenantId: string): Promise<Aberta | { ok: false; aviso: string | null }> {
+export async function abrir(
+  deps: Pick<DepsDoGoogle, "token" | "marcarConta">,
+  tenantId: string,
+  falhou: () => Error = semCodigo,
+): Promise<Aberta | { ok: false; aviso: string | null }> {
   const t = await deps.token(tenantId);
   if (t.ok) return t;
   if (t.motivo === "sem_conexao") return { ok: false, aviso: null };
-  if (t.motivo !== "reautorizar") throw semCodigo();
+  if (t.motivo !== "reautorizar") throw falhou();
   await deps.marcarConta(tenantId, "google", null, { status: "reautorizar", erro: RECONECTAR });
   return { ok: false, aviso: RECONECTAR };
 }
@@ -184,5 +188,5 @@ async function rodar(deps: DepsDoGoogle, c: ContextoDaTarefa): Promise<Resultado
 }
 
 export function criarTarefaGoogle(deps: DepsDoGoogle = DEPS): Tarefa {
-  return { fonte: "google_ads", prazoMs: 200_000, rodar: (c) => rodar(deps, c) };
+  return { fonte: "google_ads", prazoMs: 140_000, rodar: (c) => rodar(deps, c) };
 }
