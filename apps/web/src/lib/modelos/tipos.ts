@@ -7,6 +7,7 @@ import type { FunilPronto } from "@/lib/jornada/tipos";
 
 import type { SacolaConferida } from "./sacola/conferir";
 import type { ItemGuardado } from "./sacola/guardada";
+import type { ConferenciaDoCookie } from "./teste-ab/na-pagina";
 
 export const MODELOS = [
   "grupo-vip", "atendimento", "loja", "produto", "oferta", "catalogo", "quiz", "inicio", "blog", "artigo",
@@ -175,6 +176,12 @@ export type DadosDaPagina = {
   rastreio: { pixel: string | null; ga4: string | null };
   /** Só com o aviso de cookies ligado: sem `pode`, o Pixel e o GA4 nascem com a permissão negada. */
   aviso?: { pode: boolean };
+  /** Teste A/B: o cookie que esta resposta põe. Se o navegador o negar, a página abre sem o teste. */
+  confereCookie?: ConferenciaDoCookie;
+  /** Teste A/B: tira da URL o `?gv=` que o servidor recusou. */
+  tirarGv?: boolean;
+  /** Teste A/B: esta visita fica fora da conta, e nenhuma etiqueta começa (nem a que vem dentro do chat). */
+  semMedir?: boolean;
 };
 
 export type MotivoDaPendencia = "falta" | "poucos" | "invalido" | "exemplo" | "sem_descricao" | "promessa";
