@@ -1,7 +1,9 @@
 import "server-only";
 
 import type { Plataforma } from "@/lib/jornada/conversoes/decidir";
+import type { MudancaDoPublico, NovoPublico } from "@/lib/jornada/publicos/montar";
 import type { LinhaDaPagina, PublicoPronto, Regra, UsoDoPublico } from "@/lib/jornada/publicos/regra";
+import { ConsultaDemorada } from "@/lib/stores/jornada-relatorio";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 /**
@@ -108,6 +110,72 @@ export async function ligarPublico(tenantId: string, publicoId: string, platafor
   );
   if (erro) throw falha(ENVIOS, erro);
   return true;
+}
+
+// --- As montadas pela loja ----------------------------------------------------------------------
+
+export type ListaDaLoja = { id: string; pronta: string | null; nome: string; regra: Regra };
+
+/** Todas, para conferir o nome, o teto e se é pronta. */
+export async function nomesDasListas(tenantId: string): Promise<ListaDaLoja[]> {
+  const { data, error } = await getSupabaseAdmin().from(LISTAS).select("id, preset, name, rule").eq("tenant_id", tenantId).order("id").limit(MAX_LISTAS);
+  if (error) throw falha(LISTAS, error);
+  return (data as unknown as Pick<LinhaDaLista, "id" | "preset" | "name" | "rule">[]).map((l) => ({ id: l.id, pronta: l.preset, nome: l.name, regra: l.rule }));
+}
+
+export async function criarPublico(tenantId: string, p: NovoPublico): Promise<void> {
+  const { error } = await getSupabaseAdmin().from(LISTAS).insert({ tenant_id: tenantId, name: p.nome, rule: p.regra, use: p.uso });
+  if (error) throw falha(LISTAS, error);
+}
+
+/** `regraMudou`: zera a contagem e faz a próxima rodada passar pela lista em cada plataforma. */
+export async function mudarPublico(tenantId: string, publicoId: string, m: MudancaDoPublico, regraMudou: boolean): Promise<void> {
+  const db = getSupabaseAdmin();
+  const agora = new Date().toISOString();
+  // Os envios primeiro: se a lista não gravar, passar de novo por eles não faz mal.
+  if (regraMudou) {
+    const { error } = await db.from(ENVIOS).update({ synced_at: null, updated_at: agora }).eq("tenant_id", tenantId).eq("audience_id", publicoId);
+    if (error) throw falha(ENVIOS, error);
+  }
+  const { error } = await db.from(LISTAS)
+    .update({
+      updated_at: agora,
+      ...(m.nome !== undefined ? { name: m.nome } : {}), ...(m.uso !== undefined ? { use: m.uso } : {}), ...(m.ativa !== undefined ? { active: m.ativa } : {}),
+      ...(regraMudou ? { rule: m.regra, counted_at: null, people_count: null, allowed_count: null } : {}),
+    })
+    .eq("tenant_id", tenantId).eq("id", publicoId);
+  if (error) throw falha(LISTAS, error);
+}
+
+const CHAVE_ESTRANGEIRA = "23503";
+
+/** `usada`: a lista já foi a uma plataforma, ou está ligada, ou o banco não deixa. */
+export async function apagarPublico(tenantId: string, publicoId: string): Promise<"apagada" | "usada"> {
+  const db = getSupabaseAdmin();
+  const { data, error } = await db.from(ENVIOS).select("enabled, external_id").eq("tenant_id", tenantId).eq("audience_id", publicoId).limit(PAGINA);
+  if (error) throw falha(ENVIOS, error);
+  const envios = (data ?? []) as { enabled: boolean; external_id: string | null }[];
+  if (envios.some((e) => e.enabled || e.external_id !== null)) return "usada";
+  if (envios.length > 0) {
+    // Os mesmos filtros de novo: a rodada pode ter criado a lista lá fora no meio.
+    const { error: erro } = await db.from(ENVIOS).delete().eq("tenant_id", tenantId).eq("audience_id", publicoId).eq("enabled", false).is("external_id", null);
+    if (erro) throw falha(ENVIOS, erro);
+  }
+  const { error: erro } = await db.from(LISTAS).delete().eq("tenant_id", tenantId).eq("id", publicoId).is("preset", null);
+  if (erro?.code === CHAVE_ESTRANGEIRA) return "usada";
+  if (erro) throw falha(LISTAS, erro);
+  return "apagada";
+}
+
+/** Só o número. `person_id` e uma linha: nenhum telefone chega aqui. */
+export async function contarPessoas(tenantId: string, regraDaLista: Regra): Promise<number> {
+  const { count, error } = await getSupabaseAdmin()
+    .rpc("audience_people", { p_tenant: tenantId, p_regra: regraDaLista }, { count: "exact" })
+    .select("person_id")
+    .limit(1);
+  if (error?.code === "57014") throw new ConsultaDemorada("audience_people");
+  if (error) throw falha("audience_people", error);
+  return count ?? 0;
 }
 
 // --- A rodada -----------------------------------------------------------------------------------

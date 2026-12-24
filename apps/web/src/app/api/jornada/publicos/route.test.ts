@@ -85,6 +85,8 @@ test("PATCH: sem os termos, sem o Google ou sem a conta, não liga; desligar sem
   assert.match(String((await ligar())[1]), /não está conectado/);
   tabelas["GET /rest/v1/googleads_connections"] = [{ ...(conexao as object[])[0], customer_id: null }];
   assert.match(String((await ligar())[1]), /Escolha a conta/);
+  tabelas["GET /rest/v1/journey_sites"] = site({ termos_google_em: "2026-12-02T00:00:00Z" });
+  assert.deepEqual(await ligar(), [400, "Antes de ligar, declare que a loja pode usar a lista de clientes em anúncios."]);
   tabelas["GET /rest/v1/journey_sites"] = site({});
   assert.deepEqual(await ligar(), [400, "Antes de ligar, aceite os termos do Google para listas de clientes."]);
   assert.deepEqual(gravado(), []);
