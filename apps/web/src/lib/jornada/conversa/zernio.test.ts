@@ -151,3 +151,12 @@ test("não existe caminho de mandar mensagem: cada função só fala com a lista
     for (const m of ["GET", "POST", "PUT", "DELETE"]) assert.ok(!PERMITIDOS.some(([pm, c]) => pm === m && c.test(caminho)), `${m} ${caminho}`);
   }
 });
+
+test("id com caminho dentro não vira outro endereço: nem sai pedido", async () => {
+  const z = zernio(() => ({}));
+  for (const torto of ["c1/../../inbox/conversations/x/messages", "c1?x=1", "", "c 1"]) {
+    await assert.rejects(z.api.saude(torto), (e) => e instanceof ZernioError && e.code === "path_not_allowed", torto);
+    await assert.rejects(z.api.apagarConta(torto), ZernioError);
+  }
+  assert.equal(z.pedidos.length, 0);
+});
