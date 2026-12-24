@@ -140,7 +140,9 @@ async function semear(): Promise<void> {
       status: "sent",
       sent: 2,
       total: 2,
-      dispatched_at: atras(60 * 5),
+      // Sempre em ontem ou antes: com "5 horas atrás" o post era de ontem até as 5h de Brasília e de hoje depois, e a
+      // Início mostrava outra coisa conforme a hora do CI.
+      dispatched_at: atras(60 * 26),
       funnel_template_id: "grade-do-dia",
       funnel_run_id: crypto.randomUUID(),
     },
