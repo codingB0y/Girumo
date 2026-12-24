@@ -269,11 +269,12 @@ begin
     select s.* into v_y from public.journey_sales s
      where s.id = case when v_yampi then v_r.id else v_outra end for update;
     v_largou := v_largou || v_a.person_id || v_y.person_id;
-    -- Linha de antes de items_source: vale a regra antiga, em que só store_number dizia que os itens eram do Bling.
+    -- Linha de antes de items_source: sem par, os itens só podem ser dela; com par, vale a regra antiga, em que
+    -- store_number dizia que eram do Bling.
     v_de_a := case when v_a.items is not null then
-                coalesce(v_a.items_source, case when v_a.store_number is not null then 'bling' else 'yampi' end) end;
+                coalesce(v_a.items_source, case when v_a.store_number is not null or v_a.yampi_order_id is null then 'bling' else 'yampi' end) end;
     v_de_y := case when v_y.items is not null then
-                coalesce(v_y.items_source, case when v_y.store_number is not null then 'bling' else 'yampi' end) end;
+                coalesce(v_y.items_source, case when v_y.store_number is not null or v_y.yampi_order_id is null then 'bling' else 'yampi' end) end;
     if v_y.yampi_order_id is not null then
       update public.journey_sales s set yampi_order_id = null where s.id = v_y.id;
       update public.journey_sales s
@@ -292,7 +293,7 @@ begin
       update public.journey_sales s
          set person_id = coalesce(s.person_id, v_y.person_id), phone_key = coalesce(s.phone_key, v_y.phone_key),
              paid_at = coalesce(s.paid_at, v_y.paid_at), items = coalesce(s.items, v_y.items),
-             items_source = case when s.items is null then v_de_y else s.items_source end,
+             items_source = case when s.items is null then v_de_y else v_de_a end,
              visitor_via = case when s.visitor_id is null then v_y.visitor_via else s.visitor_via end,
              visitor_id = coalesce(s.visitor_id, v_y.visitor_id),
              declared_by = case when s.declared is null then v_y.declared_by else s.declared_by end,
@@ -514,10 +515,17 @@ begin
      set visitor_key = left(replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''), 26),
          person_id = null, person_via = null, person_at = null
    where g.tenant_id = p_tenant and g.person_id = any (v_todas);
+  -- Os telefones e os navegadores dela, lidos antes de saírem das visitas e das chaves.
+  v_fones := array(select k.value from public.journey_keys k
+                    where k.tenant_id = p_tenant and k.person_id = any (v_todas) and k.kind = 'telefone' and not k.shared);
+  v_fbps := array(
+    select v.fbp from public.journey_visits v where v.tenant_id = p_tenant and v.person_id = any (v_todas) and v.fbp is not null
+    union
+    select c.fbp from public.site_captures c where c.tenant_id = p_tenant and c.phone_key = any (v_fones) and c.fbp is not null);
   perform 1 from public.journey_visits v
-    where v.tenant_id = p_tenant and v.person_id = any (v_todas) order by v.id for update;
+    where v.tenant_id = p_tenant and (v.person_id = any (v_todas) or (v.person_id is null and v.fbp = any (v_fbps)))
+    order by v.id for update;
   v_vistas := array(select v.id from public.journey_visits v where v.tenant_id = p_tenant and v.person_id = any (v_todas));
-  v_fbps := array(select distinct v.fbp from public.journey_visits v where v.id = any (v_vistas) and v.fbp is not null);
   -- Visita dela num navegador que hoje é de outra pessoa (as duas no mesmo celular): sai de lá para um visitante sem
   -- dona. Ficando, a próxima prova da outra pessoa levaria a visita junto, porque ela agora está sem pessoa.
   for v_alheio in
@@ -540,7 +548,7 @@ begin
      set person_id = null, person_via = null, person_at = null,
          fbclid = null, gclid = null, gbraid = null, wbraid = null, ttclid = null, fbc = null, fbp = null,
          city = null, region = null
-   where v.tenant_id = p_tenant and v.person_id = any (v_todas);
+   where v.tenant_id = p_tenant and (v.person_id = any (v_todas) or (v.person_id is null and v.fbp = any (v_fbps)));
   -- As vendas dela, e as sem pessoa que só o telefone ou o navegador dela explicam. O valor e a origem ficam; a visita
   -- sai do crédito, senão o pedido (que tem o telefone em orders) levaria de volta ao que ela viu.
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('journey_sales:' || p_tenant::text, 0));
@@ -583,16 +591,13 @@ begin
       where k.tenant_id = p_tenant and k.person_id = any (v_todas) and k.kind = 'telefone' and not k.shared);
   -- Os cadastros e as conversas dela ficam, marcados: sem isto, reprocessar montaria de novo a visita e a pessoa com o
   -- telefone que está neles. A marca é só a hora. A conversa sem cadastro não tem telefone: vale a do navegador dela.
-  v_fones := array(select k.value from public.journey_keys k
-                    where k.tenant_id = p_tenant and k.person_id = any (v_todas) and k.kind = 'telefone' and not k.shared);
   perform 1 from public.site_captures c
     where c.tenant_id = p_tenant and c.phone_key = any (v_fones) order by c.id for no key update;
   with dela as (
     update public.site_captures c set forgotten_at = now()
      where c.tenant_id = p_tenant and c.phone_key = any (v_fones)
-    returning c.id, c.fbp)
-  select coalesce(array_agg(d.id), '{}'), v_fbps || coalesce(array_agg(d.fbp) filter (where d.fbp is not null), '{}')
-    into v_cads, v_fbps from dela d;
+    returning c.id)
+  select coalesce(array_agg(d.id), '{}') into v_cads from dela d;
   perform 1 from public.chat_sessions h
     where h.tenant_id = p_tenant and (h.capture_id = any (v_cads) or (h.capture_id is null and h.fbp = any (v_fbps)))
     order by h.id for no key update;

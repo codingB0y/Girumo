@@ -2,7 +2,7 @@ import { DETALHES_MS, type Parada, type Resultado } from "@/lib/bling/sincroniza
 
 /**
  * As lojas de uma execução do cron do Bling (spec §3 "Varredura, histórico e drenagem"): em
- * sequência (quem ficou para trás primeiro, o resto em rodízio), cada uma com uma fatia do
+ * sequência (a da vez, quem ficou para trás, o resto em rodízio), cada uma com uma fatia do
  * orçamento e uma parte igual do tempo que sobra para o detalhe da Jornada; depois, se sobrar tempo, o e-mail de reconectar que não saiu. Fora do `route.ts`
  * porque rota do Next só exporta handler e config: aqui o teste troca o motor e o relógio.
  */
@@ -19,8 +19,8 @@ const FOLGA_DA_LOJA_MS = 5_000;
 /** Menos que isso não vale abrir outra loja (trava, token, situações), nem reenviar e-mail: fica para daqui a 5 min. */
 const MINIMO_PARA_COMECAR_MS = 10_000;
 const CADENCIA_MS = 5 * 60_000;
-/** Varrida há menos que isto = rodou na execução passada. Quem ficou de fora dela já passa disso na seguinte. */
-const EM_DIA_MS = 1.5 * CADENCIA_MS;
+/** Varrida da execução passada para cá (com folga para o cron que atrasa). Quem ficou de fora dela tem mais que 330 s. */
+const EM_DIA_MS = CADENCIA_MS + 15_000;
 /**
  * O detalhe da Jornada é o último passo de cada loja, e com a fila cheia usa todo o tempo que lhe derem: sem conta, 14
  * lojas gastavam a execução e as últimas ficavam sempre sem. O fim da execução fica fora da divisão (o motor não começa o
@@ -54,28 +54,49 @@ export type ResumoDoCron = {
   paradas: Partial<Record<Parada, number>>;
 };
 
+type Fila = { ordem: LojaParaSincronizar[]; comDetalhe: Set<string>; daVez: string | null };
+
 /**
- * Quem ficou para trás primeiro, na ordem da lista. As que rodaram na execução passada giram uma posição por execução: na
- * ordem da lista, a última seria sempre a mesma, e é ela que fica sem tempo.
+ * A ordem das lojas e quais leem detalhe nesta execução. Tudo sai do relógio e do id da loja, e não da ordem do banco: nela
+ * a última seria quase sempre a mesma, e é a que fica sem tempo.
+ * - quando o tempo não dá para todas, um bloco lê por vez, e o bloco seguinte lê na próxima;
+ * - uma loja, a da vez, abre a execução: por mais cheias que estejam as outras, em N execuções cada uma foi a primeira;
+ * - depois dela, quem ficou para trás, na ordem da lista (há mais tempo sem varrer primeiro).
  */
-function naOrdem(lojas: LojaParaSincronizar[], agora: number): LojaParaSincronizar[] {
+function montarFila(lojas: LojaParaSincronizar[], agora: number): Fila {
+  const execucao = Math.floor(agora / CADENCIA_MS);
+  const n = lojas.length;
+  const porId = [...lojas].sort((a, b) => (a.tenantId < b.tenantId ? -1 : 1));
+  const livre = ORCAMENTO_DA_EXECUCAO_MS - FORA_DO_DETALHE_MS - n * TRABALHO_DA_LOJA_MS;
+  // Menos uma: a da vez pode não ser do bloco, e a última dele ficaria sempre sem.
+  const bloco = Math.min(n, Math.max(0, Math.floor(livre / DETALHE_MINIMO_MS) - 1));
+  const inicio = n === 0 ? 0 : (execucao * (bloco < n ? bloco : 1)) % n;
+  const giradas = [...porId.slice(inicio), ...porId.slice(0, inicio)];
+  const comDetalhe = new Set(giradas.slice(0, bloco).map((l) => l.tenantId));
+  // A que nunca foi varrida já vem na frente pela lista.
+  const daVez = porId.find((l, i) => i === execucao % n && l.varridaEm != null) ?? null;
+  if (daVez) comDetalhe.add(daVez.tenantId);
   const emDia = (l: LojaParaSincronizar) => l.varridaEm != null && agora - Date.parse(l.varridaEm) < EM_DIA_MS;
-  const giram = lojas.filter(emDia).sort((a, b) => (a.tenantId < b.tenantId ? -1 : 1));
-  const i = giram.length > 0 ? Math.floor(agora / CADENCIA_MS) % giram.length : 0;
-  return [...lojas.filter((l) => !emDia(l)), ...giram.slice(i), ...giram.slice(0, i)];
+  const resto = [...lojas.filter((l) => !emDia(l)), ...giradas.filter(emDia)].filter((l) => l !== daVez);
+  return { ordem: daVez ? [daVez, ...resto] : resto, comDetalhe, daVez: daVez?.tenantId ?? null };
 }
 
-/** A parte desta loja no tempo do detalhe, contando as que ainda faltam (ela inclusive). O que uma não usa passa adiante. */
-function tempoDoDetalhe(restante: number, faltam: number): number {
-  const livre = restante - FORA_DO_DETALHE_MS - faltam * TRABALHO_DA_LOJA_MS;
-  if (livre < DETALHE_MINIMO_MS) return 0;
-  return Math.floor(Math.min(Math.max(livre / faltam, DETALHE_MINIMO_MS), DETALHES_MS));
+/** A parte desta loja no tempo do detalhe. O que uma não usa passa às seguintes. */
+function tempoDoDetalhe({ ordem, comDetalhe, daVez }: Fila, posicao: number, restante: number): number {
+  const { tenantId } = ordem[posicao];
+  if (!comDetalhe.has(tenantId)) return 0;
+  const faltam = ordem.slice(posicao);
+  const livre = restante - FORA_DO_DETALHE_MS - faltam.length * TRABALHO_DA_LOJA_MS;
+  if (livre < DETALHE_MINIMO_MS) return tenantId === daVez ? DETALHE_MINIMO_MS : 0;
+  const parte = livre / faltam.filter((l) => comDetalhe.has(l.tenantId)).length;
+  return Math.floor(Math.min(Math.max(parte, DETALHE_MINIMO_MS), DETALHES_MS));
 }
 
 export async function executarCron(motor: MotorDoCron): Promise<ResumoDoCron> {
   const inicio = motor.agora();
   const fim = inicio + ORCAMENTO_DA_EXECUCAO_MS;
-  const lojas = naOrdem(await motor.listar(new Date(inicio)), inicio);
+  const fila = montarFila(await motor.listar(new Date(inicio)), inicio);
+  const lojas = fila.ordem;
   let resumo: ResumoDoCron = { lojas: 0, adiadas: 0, processados: 0, falhas: 0, paradas: {} };
   for (const loja of lojas) {
     const agora = motor.agora();
@@ -84,7 +105,7 @@ export async function executarCron(motor: MotorDoCron): Promise<ResumoDoCron> {
     const fatia = loja.historicoPendente ? FATIA_COM_HISTORICO_MS : FATIA_DA_LOJA_MS;
     const vida = inicio + VIDA_DA_FUNCAO_MS - agora;
     // A loja que falhou já escreveu a linha dela (`sincronizarLoja`), com o id: aqui só soma.
-    const resultado = await motor.sincronizar(loja.tenantId, "cron", Math.min(restante - FOLGA_DA_LOJA_MS, fatia), vida, tempoDoDetalhe(restante, lojas.length - resumo.lojas));
+    const resultado = await motor.sincronizar(loja.tenantId, "cron", Math.min(restante - FOLGA_DA_LOJA_MS, fatia), vida, tempoDoDetalhe(fila, resumo.lojas, restante));
     resumo = somar(resumo, resultado);
   }
   const adiadas = lojas.length - resumo.lojas;

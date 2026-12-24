@@ -63,11 +63,12 @@ test("conversas: a primeira página da visita, e telefone só na qualificada com
   const sessao = { created_at: EM, page_url: "https://loja-exemplo.com.br/b", entry_url: "https://loja-exemplo.com.br/a", referrer: null, ...UTMS, fbclid: null, gclid: null, fbc: null, fbp: null };
   tabelas.chat_sessions = [
     { id: "s1", status: "qualificado", capture_id: "c1", ...sessao, forgotten_at: EM }, { id: "s2", status: "desqualificado", capture_id: null, ...sessao, entry_url: null, forgotten_at: null },
+    { id: "s3", status: "qualificado", capture_id: "c1", ...sessao, ended_at: "2026-12-24T11:00:00+00:00", forgotten_at: EM },
   ];
   tabelas.site_captures = [{ id: "c1", whatsapp: "+5511900000001" }];
   const lidas = await conversas(LOJA, JANELA, null, 100);
-  assert.deepEqual(lidas.map((l) => l.esquecido), [true, false]);
-  assert.deepEqual(lidas.map((l) => [l.telefone, l.origem.pagina]), [["+5511900000001", "https://loja-exemplo.com.br/a"], [null, "https://loja-exemplo.com.br/b"]]);
+  assert.deepEqual(lidas.map((l) => l.esquecido), [true, false, false], "a que terminou com cadastro depois do esquecimento vale");
+  assert.deepEqual(lidas.map((l) => [l.telefone, l.origem.pagina]), [["+5511900000001", "https://loja-exemplo.com.br/a"], [null, "https://loja-exemplo.com.br/b"], ["+5511900000001", "https://loja-exemplo.com.br/a"]]);
   soDaLoja();
 });
 

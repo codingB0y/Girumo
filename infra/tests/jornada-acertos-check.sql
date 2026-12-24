@@ -106,6 +106,14 @@ begin
   update public.journey_sales set items_source = null where id = a;
   b := pg_temp.venda('{"bling_order_id": 2, "store_number": "501"}');
   perform pg_temp.espera(pg_temp.de_quem(a) = '/' and pg_temp.de_quem(b) = 'Antigos/yampi', 'linha antiga: ' || pg_temp.de_quem(a) || ' ' || pg_temp.de_quem(b));
+  -- Antiga e ainda sem par: os itens só podem ser dela, e a troca seguinte não os leva.
+  delete from public.journey_sales where tenant_id = ta;
+  a := pg_temp.venda('{"bling_order_id": 1}', pg_temp.itens('Antigos'));
+  update public.journey_sales set items_source = null where id = a;
+  perform pg_temp.venda('{"yampi_order_id": "y1"}', '{"status": "aberta"}' || pg_temp.itens('Yampi 1'));
+  perform pg_temp.venda('{"yampi_order_id": "y1"}', '{"status": "cancelada", "yampi_at": "2026-12-10T15:01:00Z"}');
+  perform pg_temp.venda('{"yampi_order_id": "y2"}', '{"yampi_at": "2026-12-10T15:06:00Z"}' || pg_temp.itens('Yampi 2'));
+  perform pg_temp.espera(pg_temp.de_quem(a) = 'Antigos/bling', 'antiga sem par: ' || pg_temp.de_quem(a));
   -- A fonte não se aceita do corpo da chamada.
   c := pg_temp.venda('{"bling_order_id": 3}', '{"value": 7, "items_source": "yampi"}' || pg_temp.itens('Bling 3'));
   perform pg_temp.espera(pg_temp.de_quem(c) = 'Bling 3/bling', 'a fonte veio do corpo');
@@ -145,6 +153,11 @@ begin
   insert into public.journey_visitors (tenant_id, visitor_key, person_id) values (ta, rpad('ccccc', 26, '0'), p) returning id into g;
   insert into public.journey_visits (tenant_id, visitor_id, visit_key, person_id, surface, origin, fbp)
   values (ta, g, rpad('v5', 26, '0'), p, 'site', 'etiqueta', 'fb.1.1.visita');
+  -- Visitas sem pessoa (a conversa que um reprocessamento já tinha montado) e a de outra pessoa no mesmo navegador.
+  insert into public.journey_visitors (tenant_id, visitor_key) values (ta, rpad('ddddd', 26, '0')) returning id into g;
+  insert into public.journey_visits (tenant_id, visitor_id, visit_key, person_id, surface, origin, fbp, fbclid) values
+    (ta, g, rpad('v6', 26, '0'), null, 'chat', 'retroativo', 'fb.1.1.cadastro', 'x'), (ta, g, rpad('v7', 26, '0'), null, 'chat', 'retroativo', 'fb.1.1.outro', 'x'),
+    (ta, g, rpad('v8', 26, '0'), q, 'chat', 'retroativo', 'fb.1.1.visita', 'x');
   insert into public.site_captures (tenant_id, event_id, whatsapp, fbp) values
     (ta, 'c1', '+5511900000001', 'fb.1.1.cadastro'), (ta, 'c2', '+5511900000002', null), (ta, 'c3', '+5511900000003', null),
     (ta, 'c4', '+5511900000004', 'fb.1.1.visita'), (tb, 'c1', '+5511900000001', null);
@@ -172,6 +185,8 @@ begin
     union all
     select right(l.tenant_id::text, 1) || l.idem_key from public.lp_captures l where l.tenant_id in (ta, tb) and l.forgotten_at is not null) m;
   perform pg_temp.espera(v_marcados = 'ac1,ac2,ak1,ak2,as1,as2,as3', 'marcados: ' || coalesce(v_marcados, 'nenhum'));
+  perform pg_temp.espera((select string_agg(left(v.visit_key, 2), ',' order by v.visit_key) from public.journey_visits v
+    where v.tenant_id = ta and num_nonnulls(v.fbp, v.fbclid) > 0) = 'v7,v8', 'o clique ou o navegador dela ficou numa visita, ou saiu da de outra pessoa');
   -- Marcar, sem apagar nem mexer no resto.
   perform pg_temp.espera((select count(*) = 5 and count(whatsapp) = 5 from public.site_captures where tenant_id in (ta, tb))
     and v_antes = (select md5(string_agg((to_jsonb(c) || '{"forgotten_at": null}')::text, '' order by c.id)) from public.site_captures c where c.tenant_id in (ta, tb)), 'forget mexeu no cadastro');

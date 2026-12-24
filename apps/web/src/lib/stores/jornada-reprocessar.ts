@@ -109,12 +109,14 @@ export const cadastrosDaPagina: LerCadastros = async (tenantId, janela, depois, 
 
 export const conversas: LerCadastros = async (tenantId, janela, depois, limite) => {
   type Linha = Base & Required<Pick<Cliques, "fbclid" | "gclid" | "fbc">> & {
-    status: string; capture_id: string | null; page_url: string | null; entry_url: string | null; fbp: string | null;
+    status: string; ended_at: string | null; capture_id: string | null; page_url: string | null; entry_url: string | null; fbp: string | null;
   };
-  const linhas = await lerPagina<Linha>("chat_sessions", `id, created_at, status, capture_id, page_url, entry_url, referrer, ${UTMS}, fbclid, gclid, fbc, fbp`, tenantId, janela, depois, limite);
+  const linhas = await lerPagina<Linha>("chat_sessions", `id, created_at, status, ended_at, capture_id, page_url, entry_url, referrer, ${UTMS}, fbclid, gclid, fbc, fbp`, tenantId, janela, depois, limite);
   const telefones = await porId("site_captures", "whatsapp", tenantId, linhas.map((l) => (l.status === "qualificado" ? l.capture_id : null)));
   return linhas.map((l) => ({
-    id: l.id, em: l.created_at, telefone: (l.capture_id && telefones.get(l.capture_id)) || null, fbp: l.fbp, daConversa: false, esquecido: l.forgotten_at !== null,
+    // Aberta quando ela pediu para ser esquecida, e terminada com cadastro depois: voltou por vontade própria.
+    id: l.id, em: l.created_at, telefone: (l.capture_id && telefones.get(l.capture_id)) || null, fbp: l.fbp, daConversa: false,
+    esquecido: l.forgotten_at !== null && !(l.status === "qualificado" && Date.parse(l.ended_at ?? "") > Date.parse(l.forgotten_at)),
     origem: { pagina: l.entry_url ?? l.page_url, referrer: l.referrer, utm: utmDe(l), x: cliquesDe(l) },
   }));
 };
