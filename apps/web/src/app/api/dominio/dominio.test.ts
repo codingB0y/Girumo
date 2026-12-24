@@ -258,9 +258,9 @@ test("operador não cadastra, não verifica e não remove o do site", async () =
 });
 
 test("a verificação só grava na linha que ela conferiu", async () => {
-  for (const [uso, meu, alheio] of [
-    ["", "links.meu-exemplo.com.br", "links.vitima-exemplo.com.br"],
-    ["?uso=site", "meu-exemplo.com.br", "vitima-exemplo.com.br"],
+  for (const [uso, meu, trocado] of [
+    ["", "links.meu-exemplo.com.br", "links.outra-exemplo.com.br"],
+    ["?uso=site", "meu-exemplo.com.br", "outra-exemplo.com.br"],
   ]) {
     linhas = [];
     dnsTrocado = true;
@@ -268,7 +268,7 @@ test("a verificação só grava na linha que ela conferiu", async () => {
     const txt = (criado.dominio.registros as { tipo: string; valor: string }[]).find((r) => r.tipo === "TXT")!.valor;
     const consulta = mock.method(dns, "resolveTxt", async () => {
       assert.equal((await DELETE(pedir("DELETE", uso))).status, 204);
-      assert.equal((await POST(pedir("POST", uso, { hostname: alheio }))).status, 201);
+      assert.equal((await POST(pedir("POST", uso, { hostname: trocado }))).status, 201);
       return [[txt]];
     });
     try {
@@ -276,7 +276,7 @@ test("a verificação só grava na linha que ela conferiu", async () => {
     } finally {
       consulta.mock.restore();
     }
-    assert.deepEqual(linhas.map((l) => [l.hostname, l.status, l.last_error]), [[alheio, "pending", null]]);
+    assert.deepEqual(linhas.map((l) => [l.hostname, l.status, l.last_error]), [[trocado, "pending", null]]);
   }
 });
 

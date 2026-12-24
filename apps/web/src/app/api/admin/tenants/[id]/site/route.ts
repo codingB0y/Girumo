@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminContext } from "@/lib/admin-guard";
+import { invalidarSiteDaLoja } from "@/lib/modelos/cache";
 import { setSiteEnabled } from "@/lib/stores/tenant-settings";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
@@ -30,6 +31,8 @@ export async function POST(req: NextRequest, { params }: Params) {
     if (!loja) return NextResponse.json({ error: "Tenant não encontrado." }, { status: 404 });
 
     await setSiteEnabled(id, enabled);
+    // Sem isto a loja desligada ficaria no ar por até 5 min.
+    invalidarSiteDaLoja(id);
 
     const { error } = await supabase.from("logs").insert({
       tenant_id: id,

@@ -1,11 +1,26 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ResultadosVitrine } from "@/components/painel/resultados/vitrine/resultados-vitrine";
+import dynamic from "next/dynamic";
+import { TelaDeResultados } from "@/components/painel/resultados/tela-de-resultados";
+import { useJornada } from "@/components/painel/resultados/use-jornada";
 import { buscar, buscarLista } from "@/lib/painel/carregar";
 import type { carregarContagemDeLeads } from "@/lib/painel/inicio-carga";
 import type { Group } from "@/lib/mock-data";
 import type { Carga } from "@/lib/painel/types";
+
+// Só a loja com a Jornada ligada baixa o funil (e o zod que vem com ele).
+const FunilDaLoja = dynamic(
+  () => import("@/components/painel/resultados/funil/funil-da-loja").then((m) => m.FunilDaLoja),
+  {
+    ssr: false,
+    loading: () => (
+      <div role="status" aria-label="Carregando o funil" className="mx-auto max-w-[1100px] px-4 py-6 sm:px-8 lg:py-8">
+        <div className="pn-skeleton h-96 rounded-xl" />
+      </div>
+    ),
+  },
+);
 
 type Campanha = { id: string; name: string; groupIds: string[]; slug?: string; createdAt: string };
 type TrackedLink = { campaignName?: string; clicks: number };
@@ -18,6 +33,7 @@ function ehContagemDeLeads(corpo: unknown): corpo is ContagemDeLeads {
 }
 
 export default function PainelResultados() {
+  const { estado: jornada, perguntarDeNovo } = useJornada();
   const [campanhas, setCampanhas] = useState<Campanha[]>([]);
   const [groups, setGroups] = useState<Group[]>([]);
   const [links, setLinks] = useState<TrackedLink[]>([]);
@@ -53,13 +69,22 @@ export default function PainelResultados() {
   // PR 11 da Vitrine Aberta: o quadro de giz do balcão. Cada número sabe de
   // qual consulta veio, e quem não respondeu mostra travessão em vez de zero.
   return (
-    <ResultadosVitrine
-      links={{ cliques: totalClicks, carga: cargaDosLinks }}
-      grupos={{ lista: groups, carga: cargaDosGrupos }}
-      leads={{ entradas: contagem.total, clientes: contagem.clientes, carga: cargaDosLeads }}
-      pedidos={{ lista: orders, carga: cargaDosPedidos }}
-      campanhas={{ lista: campanhas, carga: cargaDasCampanhas }}
-      aoTentarDeNovo={carregar}
+    <TelaDeResultados
+      jornada={jornada}
+      vitrine={{
+        links: { cliques: totalClicks, carga: cargaDosLinks },
+        grupos: { lista: groups, carga: cargaDosGrupos },
+        leads: { entradas: contagem.total, clientes: contagem.clientes, carga: cargaDosLeads },
+        pedidos: { lista: orders, carga: cargaDosPedidos },
+        campanhas: { lista: campanhas, carga: cargaDasCampanhas },
+        aoTentarDeNovo: () => {
+          carregar();
+          perguntarDeNovo();
+        },
+      }}
+      funil={(temVisita, visaoGeral) => (
+        <FunilDaLoja temVisita={temVisita}>{visaoGeral}</FunilDaLoja>
+      )}
     />
   );
 }

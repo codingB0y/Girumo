@@ -4,8 +4,10 @@ import { createHmac, randomInt } from "node:crypto";
 import { expect, test, type APIResponse } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
+import { ehBancoDeTeste } from "./banco-de-teste";
+
 /**
- * Rastreio de pedidos, página pública (PR 3), sem sessão, contra o banco de dev.
+ * Rastreio de pedidos, página pública (PR 3), sem sessão, contra o banco de teste (dev ou local).
  *
  * Loja FIXA (criada no primeiro run, regravada nos outros), como a da bio; nunca a loja de QA. Os PEDIDOS são por
  * run: external_id, CPF e celular saem de números sorteados, então a busca só enxerga os do próprio run e dois runs
@@ -18,8 +20,8 @@ const URL_SUPABASE = process.env.E2E_SUPABASE_URL ?? process.env.SUPABASE_URL ??
 const CHAVE_SERVICE_ROLE = process.env.E2E_SUPABASE_SERVICE_ROLE_KEY ?? process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
 const PEPPER = (process.env.RASTREIO_DOC_PEPPER ?? "").trim();
 const TEM_BANCO = Boolean(URL_SUPABASE && CHAVE_SERVICE_ROLE);
-/** Allowlist, não denylist: só o banco de dev. */
-const NO_BANCO_DE_DEV = URL_SUPABASE.includes("wfjuwogxaupyadwhvoxy");
+/** Allowlist, não denylist: ver banco-de-teste.ts. */
+const NO_BANCO_DE_TESTE = ehBancoDeTeste(URL_SUPABASE);
 /** Mesmo mínimo de `pepperDoRastreio`: abaixo disso o servidor nem busca. */
 const PEPPER_OK = PEPPER.length >= 32;
 
@@ -64,8 +66,8 @@ function csps(res: APIResponse): string[] {
 
 test.describe("rastreio: página pública", () => {
   test.skip(
-    !TEM_BANCO || !NO_BANCO_DE_DEV || !PEPPER_OK,
-    "Precisa da service role do banco de DEV e de RASTREIO_DOC_PEPPER (32+ caracteres).",
+    !TEM_BANCO || !NO_BANCO_DE_TESTE || !PEPPER_OK,
+    "Precisa da service role do banco de teste (dev ou local) e de RASTREIO_DOC_PEPPER (32+ caracteres).",
   );
 
   let banco: SupabaseClient;

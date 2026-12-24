@@ -13,6 +13,7 @@ import {
   BIO_DOMINIO,
   LINK_NAO_ENCONTRADO,
   RASTREIO_DOMINIO,
+  SITE_DOMINIO,
   customHostRoute,
   hostnameFromHostHeader,
   isFirstPartyHost,
@@ -155,6 +156,17 @@ function rastreioResponse(req: NextRequest): NextResponse {
   return nonceResponse(req, buildCsp("rastreio", nonce, process.env.NODE_ENV === "development"), nonce, destino);
 }
 
+/**
+ * `/s/<caminho>` no domínio do lojista: a página-modelo da loja dona do host, sem mudar a URL (Jornada, M2). Irmã de
+ * bioRootResponse; quem acha a loja pelo host é o handler.
+ */
+function siteResponse(req: NextRequest): NextResponse {
+  const nonce = generateNonce();
+  const destino = req.nextUrl.clone();
+  destino.pathname = `/s/${SITE_DOMINIO}${req.nextUrl.pathname.slice("/s".length)}`;
+  return nonceResponse(req, buildCsp("site", nonce, process.env.NODE_ENV === "development"), nonce, destino);
+}
+
 /** 404 seco no domínio do lojista: lá não existe painel, login nem API logada. */
 function customHostNotFound(): NextResponse {
   return new NextResponse(LINK_NAO_ENCONTRADO, {
@@ -184,6 +196,7 @@ export async function middleware(req: NextRequest) {
     if (route === "root-link") return rootLinkResponse(req);
     if (route === "bio-root") return bioRootResponse(req);
     if (route === "rastreio") return rastreioResponse(req);
+    if (route === "site") return siteResponse(req);
     // "surface" (/r, /c, /p) segue o fluxo de sempre: CSP com nonce logo abaixo.
   }
 
@@ -313,7 +326,7 @@ export const config = {
   // públicas de lead/track — sessão 4)
   // lp = landing experimental de conversão (/lp) — pública, sem sessão
   //
-  // As entradas dedicadas (/p/, /r/, /c/, /bio/ e /rastreio/) existem porque a regra geral exclui
+  // As entradas dedicadas (/p/, /r/, /c/, /bio/, /rastreio/ e /s/) existem porque a regra geral exclui
   // QUALQUER path com ponto (`.*\.`, pra não rodar em asset), e sem elas
   // `/p/foo.bar` sairia SEM CSP nenhuma — falha aberta. Entradas próprias
   // garantem que toda request dessas superfícies recebe a política, inclusive
@@ -326,6 +339,7 @@ export const config = {
     "/c/:path*",
     "/bio/:path*",
     "/rastreio/:path*",
+    "/s/:path*",
     // Domínio próprio do lojista: o middleware roda em TODO path de host que
     // não é do Girumo — inclusive os que a primeira entrada exclui (/login,
     // /api/p/...) — para o ramo de host de lojista barrar o que não é link nem

@@ -42,6 +42,8 @@ export type PropsDaAbaAnuncios = {
   acoesDoCabecalho?: ReactNode;
   /** Troca o rodapé do cartão "Gasto lançado" (PR 7: "3 lançamentos · lançar"). */
   rodapeDoGasto?: ReactNode;
+  /** Loja com a Jornada ligada: a primeira aba é "Funil". */
+  jornada?: boolean;
 };
 
 const CARTAO = "rounded-xl border border-line-200 bg-paper-0";
@@ -63,6 +65,7 @@ export function AbaAnuncios({
   iniciosDeGasto = [],
   acoesDoCabecalho,
   rodapeDoGasto,
+  jornada,
 }: PropsDaAbaAnuncios) {
   return (
     <div className="mx-auto max-w-[1100px] space-y-5 px-4 py-6 sm:px-8 lg:py-8">
@@ -80,7 +83,7 @@ export function AbaAnuncios({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line-200">
-        <SecoesDoResultados atual="anuncios" />
+        <SecoesDoResultados atual="anuncios" jornada={jornada} />
         {resposta?.tem_cadastro && <SeletorDePeriodo atalho={atalho} onAtalho={onAtalho} />}
       </div>
 

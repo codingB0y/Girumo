@@ -3,6 +3,8 @@
 > Status 2026-06-24: plano legado. A migracao atual usa Supabase Auth, Supabase Postgres/RLS/Storage,
 > Stripe e engine em VPS/Coolify. Prisma, Neon e Asaas nao sao mais o caminho alvo.
 
+> **Série Jornada:** a passagem de cada PR está em [`jornada/`](jornada/README.md), um arquivo por PR.
+
 ---
 
 # 📍 COMECE AQUI — estado em 2026-07-29
@@ -581,13 +583,26 @@ branch `feat/google-ads-conectar-tela`.
 - `journey_merge` (o botão "Unir") não tem o teto de cinco telefones; o teto vale para o que o `journey_identify` junta;
 - e-mail que só chegou por `cadastro`, `formulario` ou `chat` não é prova: não conta no teto e não junta com quem tem
   telefone ou provedor (vira `shared`). Quando uma porta forte traz o mesmo e-mail da mesma pessoa, passa a valer;
-- a faxina não apaga página nem visitante que respondeu "só medir": o teto de 500 páginas não se libera sozinho (T4);
+- a faxina não apaga o visitante que respondeu "só medir" (a página parada, desde o V1, ela apaga);
 - `journey_clean` roda uma por vez: se outra estiver no ar, devolve zeros;
 - erros têm texto fixo, sem dado: `corpo_invalido`, `chave_invalida`, `via_invalida`, `pessoa_nao_encontrada`,
   `prazo_invalido`. `CHECK` direto na tabela traz a linha no erro do Postgres: gravar sempre pela função;
 - quem reescrever `journey_merge`, `journey_forget` ou `journey_identify` (V1, C3) mantém a ordem das travas do topo da
   migração e a pessoa com `for no key update` (`for update` dá impasse com `journey_ingest`), e roda
   `infra/tests/jornada-rastro-check.sql` e `infra/tests/jornada-rastro-concorrencia.sh`.
+
+**J3, coletor.** `POST /api/p/j`, `POST /api/p/j/contato`, `GET /api/p/j/c/<chave>` (contrato em `API_CONTRACTS.md`), stores
+`jornada-sites.ts` e `jornada-visitas.ts`, e o botão "Jornada" na tela da loja no admin. Nenhuma loja ligada. Para quem vem
+depois:
+- as duas rotas de escrita respondem 204 antes de olhar a loja: recusa só se vê no banco (nada gravado) ou no log;
+- `dominios` da configuração traz também os sites dos chats da loja e o par `www.` de cada um. O domínio próprio vai exato;
+- `origemParaCadastro(loja, visitante, { whatsapp, emailHash })`: **passe a pessoa** sempre que for gravar em
+  `site_captures` (M3), senão a volta sem campanha apaga o anúncio do cadastro anterior nos relatórios de hoje. A linha
+  nova que herda a origem conta 90 dias de novo a partir dela;
+- `identificar` devolve `null` quando nenhuma chave serve (só o telefone da própria loja, só chave repartida);
+- `contato` aceita `cv` e `o` opcionais: a etiqueta (J4) deve mandar `o` se o primeiro pacote ainda não saiu;
+- `lojaPelaChave`, `jornadaLigada` e `enderecosDaLoja` têm cache de 5 min por instância; quem muda configuração chama
+  `esquecerJornada` (`salvarSite` já chama). `journey_sites.own_keys` ainda não é preenchida por ninguém (T4).
 
 ## HANDOFF → Jornada, modelos de página: banco (M1) — 24/12/2026
 
@@ -615,25 +630,3 @@ Tabelas `site_settings`, `site_pages`, `site_page_versions` e `site_redirects`, 
   rota. `brand` e `menu` aceitam qualquer JSON: ao desenhar, validar e recusar link `javascript:`. Quando a loja puder
   escolher o endereço (`slug`), recusar nome da casa (`girumo`, `suporte`, `login`);
 - quem mexer no banco daqui roda `infra/tests/jornada-modelos-check.sql` e `infra/tests/jornada-modelos-concorrencia.sh`.
-
-## HANDOFF → Jornada, domínio principal: banco, raiz e DNS (M14a) — 24/12/2026
-
-A loja pode ter um domínio de links e um do site: `custom_domains.purpose` e `alias_hostname`, único por (loja, uso). O do
-site ainda **não atende página**: `/`, `/r`, `/p`, bio e rastreio nele respondem 404. Para o M14b:
-- `getActiveDomainTenant(host)` só acha domínio de **links**, e `hostServesTenant` depende dela. A rota nova precisa de uma
-  consulta por host que diga a loja **e** o uso; `activeDomainsAt(host)` já devolve isso, com e sem `www`;
-- o par nunca chega ao app: a Vercel responde 308. `alias_hostname` serve para reconhecer o host, não para servir;
-- `getCustomDomain(loja, uso)` pede o uso. Todo chamador de hoje pede `"links"`; quem quiser o do site pede `"site"`;
-- as duas leituras do caminho vivo não citam `purpose` na consulta, para funcionar com o deploy antes da migração;
-- com e sem `www` é um endereço só entre os ativos (`custom_domains_endereco_ativo`), em qualquer loja e nos dois usos: a loja
-  com links em `www.loja.com.br` precisa removê-lo antes de ativar o site;
-- o cartão "Domínio do site" (`dominio-do-site.tsx`) avisa para só trocar o DNS quando a Girumo disser. Tirar esse aviso
-  quando a rota estiver no ar;
-- **voltar o deploy** para antes deste PR com alguma loja de dois domínios quebra os links dela (o código velho espera uma
-  linha por loja, e o "remover" dele apaga as duas): tirar antes as linhas `purpose = 'site'`.
-  Para saber se existe alguma: `select tenant_id, status from public.custom_domains where purpose = 'site';`
-- `saveVerification` e `deleteCustomDomain` recebem o domínio lido e gravam pelo `id`: nunca voltar a filtrar só pela loja,
-  porque a prova de posse vale para um cadastro só;
-- o HSTS com `includeSubDomains` do `next.config.ts` ainda vale para host de lojista. Tirar **antes** de a primeira loja
-  apontar o domínio principal: o navegador guarda por um ano;
-- quem mexer na tabela roda `infra/tests/jornada-dominio-check.sql`.

@@ -23,6 +23,8 @@ const eslintConfig = defineConfig([
     // Pacote do widget do chat do site: saída minificada do esbuild (scripts/build-chat-widget.mjs).
     // O fonte, em src/lib/chat/widget/, é que passa pelo lint.
     "public/chat/**",
+    // A etiqueta da Jornada, do mesmo script (fonte em src/lib/jornada/medidor/).
+    "public/j/**",
   ]),
 ]);
 
