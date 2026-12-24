@@ -38,7 +38,7 @@ beforeEach(() => {
 
 test("toda leitura e escrita da conexão leva a loja", async () => {
   responder = () => [{ profile_id: "perfil1", status: "ativa" }];
-  assert.deepEqual(await conexaoDaMeta(LOJA), { perfil: "perfil1", status: "ativa" });
+  assert.deepEqual(await conexaoDaMeta(LOJA), { perfil: "perfil1", status: "ativa", escreve: false, contaDosPublicos: null });
   await salvarConexaoDaMeta(LOJA, "perfil1");
   const salvar = chamadas.length;
   await apagarConexaoDaMeta(LOJA);
