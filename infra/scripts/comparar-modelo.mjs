@@ -5,7 +5,12 @@
  *
  * O modelo é desenhado direto por `renderPagina`, sem banco. O conteúdo e as fotos reais ficam FORA do repositório,
  * assim como as imagens geradas. O arquivo de conteúdo:
- *   { "conteudo": {…}, "marca": {…}, "escondidas": [], "grupos": {}, "midias": { "<id de mídia>": "<arquivo, relativo a ele>" } }
+ *   { "conteudo": {…}, "marca": {…}, "escondidas": [], "grupos": {}, "midias": { "<id de mídia>": "<arquivo, relativo a ele>" },
+ *     "produtos": [], "arquivos": { "/<caminho>": "<arquivo>" }, "telas": { "<nome>": { "original": {…}, "modelo": {…} } } }
+ * `telas` é para a página com mais de uma tela (quiz): cada lado diz como chegar nela, sem a página publicada ter nada
+ * para isso. Por lado: `sessao` ({ chave: valor } no sessionStorage antes de abrir), `clicar` (seletores, em ordem),
+ * `avancar` (ms de relógio depois dos cliques) e `esconder` (seletores fora da foto nos dois lados, como um elemento
+ * fixo que está fora da tela de quem visita). Sem `telas`, a página é fotografada como abre.
  * Sai com 1 se alguma largura tiver 0,5% ou mais de pontos diferentes, e com 2 se a comparação não vale: página que não
  * respondeu, imagem que não abriu ou mídia que faltou (dois buracos iguais dariam 0%).
  */
@@ -96,6 +101,7 @@ function servirModelo(rota) {
   const url = new URL(rota.request().url());
   if (url.origin !== ORIGEM) return rota.abort();
   if (url.pathname === "/") return rota.fulfill({ body: html, contentType: "text/html; charset=utf-8" });
+  if (Object.hasOwn(dados.arquivos ?? {}, url.pathname)) return doDisco(rota, resolve(dirname(arquivo), dados.arquivos[url.pathname]));
   const daMidia = url.pathname === "/_next/image" ? url.searchParams.get("url") : url.pathname;
   const id = /^\/api\/p\/media\/([A-Za-z0-9_-]+)$/.exec(daMidia ?? "")?.[1];
   if (id) return doDisco(rota, resolve(dirname(arquivo), dados.midias?.[id] ?? `sem-midia-${id}`));
@@ -103,39 +109,54 @@ function servirModelo(rota) {
   return publico.startsWith(join(WEB, "public") + sep) ? doDisco(rota, publico) : rota.abort();
 }
 
-/** A original no ar: só o que é da própria origem. Widget, pixel e medição de fora não são desenho da página. */
+/**
+ * A original no ar só se lê: só GET e HEAD da própria origem, e nada de `/api/`. Medição, contagem e formulário dela
+ * ficariam nas métricas da loja; widget e pixel de fora não são desenho da página.
+ */
 function soDaOrigem(origem) {
   return (rota) => {
     const de = new URL(rota.request().url());
-    if (de.origin === origem) return rota.continue();
-    bloqueados.add(de.host);
+    const leitura = ["GET", "HEAD"].includes(rota.request().method()) && !de.pathname.startsWith("/api/");
+    if (de.origin === origem && leitura) return rota.continue();
+    bloqueados.add(de.origin === origem ? `${de.host}${de.pathname}` : de.host);
     return rota.abort();
   };
 }
 
 const avisoDosBloqueados = () => (bloqueados.size ? `\nBloqueados (fora da origem da original): ${[...bloqueados].join(", ")}` : "");
 
-async function fotografar(navegador, endereco, largura, rotas) {
+async function fotografar(navegador, endereco, largura, rotas, passos = {}) {
   const contexto = await navegador.newContext({
     viewport: { width: largura, height: 800 }, deviceScaleFactor: 1, reducedMotion: "reduce", bypassCSP: true,
     ...(process.env.HTTPS_PROXY && endereco.startsWith("http") && !endereco.startsWith(ORIGEM)
-      ? { proxy: { server: process.env.HTTPS_PROXY } }
+      ? { proxy: { server: process.env.HTTPS_PROXY, bypass: "localhost,127.0.0.1" } }
       : {}),
   });
   const pagina = await contexto.newPage();
   await pagina.route("**/*", rotas);
+  if (passos.sessao) {
+    await pagina.addInitScript((s) => Object.entries(s).forEach(([k, v]) => sessionStorage.setItem(k, v)), passos.sessao);
+  }
+  if (passos.avancar) await pagina.clock.install();
   const resposta = await pagina.goto(endereco, { waitUntil: "load" });
   if (!resposta?.ok()) sair(`A página respondeu ${resposta?.status() ?? "nada"}: ${endereco}`);
   await pagina.addStyleTag({ content: "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}" });
+  // Parado antes do clique: senão o relógio segue sozinho e a tela passa antes da foto.
+  if (passos.avancar) await pagina.clock.pauseAt(Date.now() + 60_000);
+  for (const seletor of passos.clicar ?? []) await pagina.click(seletor);
+  if (passos.avancar) await pagina.clock.runFor(passos.avancar);
+  if (passos.esconder) await pagina.addStyleTag({ content: `${passos.esconder.join(",")}{display:none!important}` });
   await pagina.evaluate(async () => {
-    const imagens = [...document.images];
+    // Imagem sem endereço (a moldura vazia de uma janela) não é imagem da página.
+    const imagens = [...document.images].filter((i) => i.getAttribute("src"));
     imagens.forEach((i) => (i.loading = "eager"));
     await Promise.all(imagens.map((i) => i.decode().catch(() => {})));
     await document.fonts.ready;
   });
   await pagina.waitForLoadState("networkidle");
   await pagina.waitForTimeout(500);
-  const quebradas = await pagina.evaluate(() => [...document.images].filter((i) => !i.naturalWidth).map((i) => i.currentSrc || i.src));
+  const quebradas = await pagina.evaluate(() =>
+    [...document.images].filter((i) => i.getAttribute("src") && !i.naturalWidth).map((i) => i.currentSrc || i.src));
   if (quebradas.length) sair(`Imagem que não abriu em ${largura}px: ${quebradas.join(", ")}${avisoDosBloqueados()}`);
   if (faltando.size) sair(`Faltou arquivo: ${[...faltando].join(", ")}`);
   const png = await pagina.screenshot({ fullPage: true, animations: "disabled" });
@@ -183,18 +204,25 @@ const conta = await navegador.newPage();
 const origem = new URL(op.original).origin;
 const linhas = [];
 let passou = true;
-for (const largura of LARGURAS) {
-  const original = await fotografar(navegador, op.original, largura, soDaOrigem(origem));
-  const nosso = await fotografar(navegador, `${ORIGEM}/`, largura, servirModelo);
-  const r = await comparar(conta, original, nosso);
-  writeFileSync(join(saida, `${largura}-original.png`), original);
-  writeFileSync(join(saida, `${largura}-modelo.png`), nosso);
-  writeFileSync(join(saida, `${largura}-diferenca.png`), Buffer.from(r.png, "base64"));
-  passou &&= r.porcento < LIMITE;
-  linhas.push(`| ${largura} | ${r.porcento.toFixed(3)}% | ${r.alturas[0]} | ${r.alturas[1]} |`);
+const telas = Object.entries(dados.telas ?? { "": {} });
+for (const [tela, lados] of telas) {
+  for (const largura of LARGURAS) {
+    const esconder = [...(lados.original?.esconder ?? []), ...(lados.modelo?.esconder ?? [])];
+    const passos = (lado) => (esconder.length ? { ...lado, esconder } : (lado ?? {}));
+    const original = await fotografar(navegador, op.original, largura, soDaOrigem(origem), passos(lados.original));
+    const nosso = await fotografar(navegador, `${ORIGEM}/`, largura, servirModelo, passos(lados.modelo));
+    const r = await comparar(conta, original, nosso);
+    const nome = tela ? `${tela}-${largura}` : `${largura}`;
+    writeFileSync(join(saida, `${nome}-original.png`), original);
+    writeFileSync(join(saida, `${nome}-modelo.png`), nosso);
+    writeFileSync(join(saida, `${nome}-diferenca.png`), Buffer.from(r.png, "base64"));
+    passou &&= r.porcento < LIMITE;
+    linhas.push(`| ${tela ? `${tela} | ` : ""}${largura} | ${r.porcento.toFixed(3)}% | ${r.alturas[0]} | ${r.alturas[1]} |`);
+  }
 }
 await navegador.close();
 
-console.log(`| Largura | Pontos diferentes (folga ${FOLGA}/255) | Altura original | Altura modelo |\n|---|---|---|---|\n${linhas.join("\n")}`);
+const comTela = Boolean(dados.telas);
+console.log(`| ${comTela ? "Tela | " : ""}Largura | Pontos diferentes (folga ${FOLGA}/255) | Altura original | Altura modelo |\n|${comTela ? "---|" : ""}---|---|---|---|\n${linhas.join("\n")}`);
 console.log(`\nImagens em ${saida}${avisoDosBloqueados()}`);
 process.exit(passou ? 0 : 1);
