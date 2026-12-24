@@ -2,7 +2,7 @@
  * De onde a visita veio, com os nomes que a loja reconhece. A regra de canal e de pago é a de `classificarOrigem`, que
  * telas no ar já usam; aqui mora só o que é da Jornada: fonte com sufixo, bio, grupo e o link do próprio chat.
  */
-import { canalDaFonte, classificarOrigem } from "../origem/classificar";
+import { CANAIS_DA_META, canalDaFonte, classificarOrigem } from "../origem/classificar";
 import type { EntradaDaVisita } from "./pacote";
 import type { TipoDaEntrada } from "./tipos";
 
@@ -47,6 +47,15 @@ function lerAnuncio(conteudo: string | undefined, soNumero: boolean): { nome: st
     if (id || MACRO_RE.test(direita)) return { nome: limpo(t.slice(0, barra)), id };
   }
   return { nome: limpo(t), id: null };
+}
+
+/**
+ * Número que só a Meta preenche (`utm_id`, `utm_term` com o conjunto, o id do anúncio). Sozinho não diz nada: vale junto
+ * com o `fbclid` e na família da Meta, porque no Google o número do `utm_term` é outra coisa.
+ */
+function temNumeroDaMeta(e: EntradaDaVisita): boolean {
+  const numeros = [e.u?.i, e.u?.t, e.a, lerAnuncio(e.u?.n, true).id];
+  return numeros.some((n) => ID_NO_NOME_RE.test(n?.trim() ?? ""));
 }
 
 /** A fonte que `classificarOrigem` entende: a inteira, se ele a conhece, ou o começo dela, até o primeiro "-" ou "_". */
@@ -97,6 +106,10 @@ function canalETipo(e: EntradaDaVisita): { canal: string; tipo: TipoDaEntrada } 
     if (o.tipo === "indefinido") return { canal, tipo: "organico" };
   } else if (meioDeGrupo && o.canal === "Direto") {
     o = classificarOrigem({ ...sinais, fonte: "whatsapp" });
+  }
+  // Bio e grupo são links que a loja escreve à mão: continuam como estão.
+  if (!daBio && !meioDeGrupo && x.fbclid && CANAIS_DA_META.has(o.canal) && temNumeroDaMeta(e)) {
+    return { canal: o.canal, tipo: "pago" };
   }
   if (o.tipo !== "pago" && (o.canal === "WhatsApp" || meioDeGrupo)) return { canal: o.canal, tipo: "grupo" };
   return { canal: o.canal, tipo: o.tipo };

@@ -17,7 +17,7 @@ const PARADA_S = 1800;
 /** 2 minutos. */
 const TOQUE_MS = 120_000;
 const CLIQUES = ["fbclid", "gclid", "gbraid", "wbraid", "ttclid"] as const;
-const UTMS = { m: "medium", c: "campaign", t: "term", n: "content" };
+const UTMS = { m: "medium", c: "campaign", t: "term", n: "content", i: "id" };
 /** Os tetos de `pacote.ts`. */
 const UTM_MAX = 200;
 const CLIQUE_MAX = 300;
@@ -52,7 +52,7 @@ export function entradaDaUrl(href: string, referrer: string, w: Superficie): Ent
     });
     return Object.keys(o).length ? o : null;
   };
-  const u = comValor(["s", "m", "c", "t", "n"], UTM_MAX, (k) => (k === "s" ? fonteDaBusca(busca, UTM_MAX) : busca.get(`utm_${UTMS[k]}`)));
+  const u = comValor(["s", "m", "c", "t", "n", "i"], UTM_MAX, (k) => (k === "s" ? fonteDaBusca(busca, UTM_MAX) : busca.get(`utm_${UTMS[k]}`)));
   const x = comValor(CLIQUES, CLIQUE_MAX, (k) => busca.get(k));
   const anuncio = busca.get("ad_id") || "";
   if (u) e.u = u;
