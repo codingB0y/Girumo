@@ -1,5 +1,12 @@
 import "server-only";
 
+import { linksMestresDasCampanhas } from "@/lib/bio/conferir";
+import { listCampaignGroups } from "@/lib/stores/campaign-groups";
+import { ajustesDoSite, ajustesPorEndereco } from "@/lib/stores/site-ajustes";
+import { listarPaginas, listarRedirecionamentos, paginaNoAr } from "@/lib/stores/site-paginas";
+import { getSiteEnabled } from "@/lib/stores/tenant-settings";
+import { getSupabaseAdmin } from "@/lib/supabase/server";
+
 /**
  * O que o motor lê do banco, sempre com a loja explícita. Service-role passa por cima do RLS: o filtro `tenant_id` das
  * stores é a proteção real.
@@ -39,12 +46,37 @@ export type FonteDoSite = {
   medidor(tenantId: string): Promise<{ chave: string } | null>;
 };
 
-/** Fechada até as stores do M1 entrarem: nenhuma loja existe para a rota. */
+async function medidor(tenantId: string): Promise<{ chave: string } | null> {
+  const ligada = await getSupabaseAdmin().from("tenant_settings").select("journey_enabled").eq("tenant_id", tenantId).maybeSingle();
+  if (ligada.error) throw new Error(ligada.error.message);
+  if ((ligada.data as { journey_enabled?: boolean } | null)?.journey_enabled !== true) return null;
+  const site = await getSupabaseAdmin().from("journey_sites").select("site_key").eq("tenant_id", tenantId).maybeSingle();
+  if (site.error) throw new Error(site.error.message);
+  const chave = (site.data as { site_key: string } | null)?.site_key;
+  return chave ? { chave } : null;
+}
+
 export const fonteDoSite: FonteDoSite = {
-  lojaDoEndereco: async () => null,
-  ajustes: async () => null,
-  pagina: async () => null,
-  mapa: async () => ({ paginas: {}, redirecionamentos: {} }),
-  slugsDosGrupos: async () => ({}),
-  medidor: async () => null,
+  lojaDoEndereco: async (endereco) => (await ajustesPorEndereco(endereco))?.tenantId ?? null,
+  async ajustes(tenantId) {
+    // As stores do site não olham a liberação: quem confere é aqui.
+    const [ligado, a] = await Promise.all([getSiteEnabled(tenantId), ajustesDoSite(tenantId)]);
+    return ligado && a ? { endereco: a.endereco, marca: a.marca, rastreio: a.rastreio } : null;
+  },
+  async pagina(tenantId, caminho) {
+    const p = await paginaNoAr(tenantId, caminho);
+    return p && { id: p.id, modelo: p.modelo, publicada: p.publicada, busca: p.busca };
+  },
+  async mapa(tenantId) {
+    const [paginas, redirecionamentos] = await Promise.all([listarPaginas(tenantId), listarRedirecionamentos(tenantId)]);
+    return {
+      paginas: Object.fromEntries(paginas.flatMap((p) => (p.situacao === "rascunho" ? [] : [[p.caminho, p.situacao] as const]))),
+      redirecionamentos,
+    };
+  },
+  async slugsDosGrupos(tenantId, campanhas) {
+    const daLoja = await listCampaignGroups(tenantId);
+    return linksMestresDasCampanhas(tenantId, daLoja.filter((c) => campanhas.includes(c.id)));
+  },
+  medidor,
 };
