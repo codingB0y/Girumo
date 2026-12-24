@@ -15,7 +15,12 @@ import { destinoInterno } from "@/lib/bio/editor";
  * e o `<Link>` do Next não navega porque vê `defaultPrevented`. Confirmou → `router.push`.
  * Devolve a folha da pergunta, que a tela renderiza.
  */
-export function useGuardaDeSaida(sujo: boolean, texto = "As alterações do link da bio que você não salvou vão se perder."): ReactNode {
+export function useGuardaDeSaida(
+  sujo: boolean,
+  texto = "As alterações do link da bio que você não salvou vão se perder.",
+  /** Chamado quando a pessoa confirma que quer sair sem salvar. */
+  aoDescartar?: () => void,
+): ReactNode {
   const router = useRouter();
   const { pedirConfirmacao, folhaDeConfirmacao } = useConfirmacao();
 
@@ -47,7 +52,9 @@ export function useGuardaDeSaida(sujo: boolean, texto = "As alterações do link
         rotulo: "Sair sem salvar",
         destrutivo: true,
       }).then((ok) => {
-        if (ok) router.push(destino);
+        if (!ok) return;
+        aoDescartar?.();
+        router.push(destino);
       });
     };
 
@@ -57,7 +64,7 @@ export function useGuardaDeSaida(sujo: boolean, texto = "As alterações do link
       window.removeEventListener("beforeunload", aoSair);
       document.removeEventListener("click", aoClicar, true);
     };
-  }, [sujo, texto, pedirConfirmacao, router]);
+  }, [sujo, texto, aoDescartar, pedirConfirmacao, router]);
 
   return folhaDeConfirmacao;
 }

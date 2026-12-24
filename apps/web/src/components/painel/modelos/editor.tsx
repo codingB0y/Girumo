@@ -7,6 +7,7 @@ import { ArrowLeft } from "lucide-react";
 import { useConfirmacao } from "@/components/painel/confirmacao";
 import { ErroDeCarga } from "@/components/painel/erro-de-carga";
 import { useGuardaDeSaida } from "@/components/painel/link-da-bio/guarda-de-saida";
+import { errosPorParte, idDoCampo, parteDoCampo } from "@/lib/modelos/editor";
 import { cn } from "@/lib/utils";
 
 import { CamposDaParte } from "./campos";
@@ -24,15 +25,16 @@ const ABAS: readonly [Aba, string][] = [["campos", "Campos"], ["previa", "Prévi
 export function EditorDaPagina({ id }: { id: string }) {
   const editor = useEditorPagina(id);
   const { pedirConfirmacao, folhaDeConfirmacao } = useConfirmacao();
-  const folhaDeSaida = useGuardaDeSaida(editor.sujo, "O que você mudou nesta página e ainda não foi salvo vai se perder.");
+  const folhaDeSaida = useGuardaDeSaida(editor.sujo, "O que você mudou nesta página e ainda não foi salvo vai se perder.", editor.descartar);
   const [selecao, setSelecao] = useState<Selecao>({ parte: "", daLista: 0 });
   const [aba, setAba] = useState<Aba>("campos");
   const [largura, setLargura] = useState<Largura>("celular");
 
-  function escolherParte(parte: string, daLista: boolean) {
+  /** `campo` = o caminho a focar; sem ele, o título do painel de campos. */
+  function escolherParte(parte: string, daLista: boolean, campo?: string) {
     setSelecao((s) => ({ parte, daLista: daLista ? s.daLista + 1 : s.daLista }));
     setAba("campos");
-    focarDepois(ID_DA_PARTE);
+    focarDepois(campo ? idDoCampo(campo) : ID_DA_PARTE);
   }
 
   async function excluir() {
@@ -72,6 +74,18 @@ export function EditorDaPagina({ id }: { id: string }) {
   );
 }
 
+/** Com campo inválido, a situação diz qual e onde, e leva até lá. */
+function Situacao({ editor, aoEscolherParte }: { editor: EditorPagina; aoEscolherParte: PropsDaTela["aoEscolherParte"] }) {
+  const erro = editor.situacao === "invalido" ? editor.erros[0] : undefined;
+  const parte = erro && editor.modelo ? parteDoCampo(editor.modelo, erro.campo) : undefined;
+  if (!erro || !parte) return textoDaSituacao(editor);
+  return (
+    <button type="button" className="min-h-11 text-left font-semibold underline" onClick={() => aoEscolherParte(parte.id, true, erro.campo)}>
+      {`Corrija ${erro.nome || "o campo marcado"} em ${parte.nome}`}
+    </button>
+  );
+}
+
 function textoDaSituacao(editor: EditorPagina): string {
   switch (editor.situacao) {
     case "salvo":
@@ -81,7 +95,7 @@ function textoDaSituacao(editor: EditorPagina): string {
     case "salvando":
       return "Salvando…";
     case "invalido":
-      return `Corrija ${editor.erros[0]?.nome || "o campo marcado"} para salvar`;
+      return "Corrija o campo marcado para salvar";
     case "conflito":
       return "Não salvou: outra pessoa salvou antes";
     case "falhou":
@@ -126,7 +140,7 @@ type PropsDaTela = {
   selecao: Selecao;
   aba: Aba;
   largura: Largura;
-  aoEscolherParte: (parte: string, daLista: boolean) => void;
+  aoEscolherParte: (parte: string, daLista: boolean, campo?: string) => void;
   aoEscolherAba: (aba: Aba) => void;
   aoTrocarLargura: () => void;
 };
@@ -152,6 +166,8 @@ export function TelaDoEditor({ editor, selecao, aba, largura, aoEscolherParte, a
     chats: resposta.chats,
     paginas: resposta.paginas,
     produtos: editor.produtos,
+    produtosFalharam: editor.produtosFalharam,
+    recarregarProdutos: editor.recarregarProdutos,
     erros: new Map(editor.erros.map((e) => [e.campo, e.mensagem])),
     aplicar: editor.aplicar,
   };
@@ -171,7 +187,7 @@ export function TelaDoEditor({ editor, selecao, aba, largura, aoEscolherParte, a
         <Voltar />
         <h1 className="min-w-0 break-words font-brand text-[22px] font-bold leading-tight text-volt-950">{resposta.pagina.nome}</h1>
         <p aria-live="polite" className={cn("text-13", problema ? "font-semibold text-danger-700" : "text-slate-600")}>
-          {textoDaSituacao(editor)}
+          <Situacao editor={editor} aoEscolherParte={aoEscolherParte} />
         </p>
         <div className="ml-auto flex flex-wrap gap-2">
           <button type="button" className={SECUNDARIO} disabled={!editor.podeDesfazer} onClick={editor.desfazer} title="Desfazer a última mudança">
@@ -201,7 +217,7 @@ export function TelaDoEditor({ editor, selecao, aba, largura, aoEscolherParte, a
       {editor.invalidos.length > 0 && (
         <p className="pn-aviso mt-3 rounded-[var(--radius-control)]">
           Estes campos tinham um valor que não abre e voltaram ao texto de exemplo:{" "}
-          {[...new Set(editor.invalidos.map((i) => i.nome))].join(", ")}. Confira antes de publicar.
+          {[...new Set(editor.invalidos.map((i) => i.nome))].join(", ")}. A troca é salva na sua próxima mudança. Confira antes de publicar.
         </p>
       )}
 
@@ -229,7 +245,7 @@ export function TelaDoEditor({ editor, selecao, aba, largura, aoEscolherParte, a
 
       <div className="mt-4 grid gap-4 xl:grid-cols-[230px_minmax(0,1fr)_360px] xl:items-start">
         <div className={cn(aba !== "campos" && "max-xl:hidden")}>
-          <PartesDaPagina partes={modelo.partes} escondidas={rascunho.escondidas} escolhida={parte.id} aoEscolher={(p) => aoEscolherParte(p, true)} />
+          <PartesDaPagina partes={modelo.partes} escondidas={rascunho.escondidas} comErro={errosPorParte(modelo, editor.erros)} escolhida={parte.id} aoEscolher={(p) => aoEscolherParte(p, true)} />
         </div>
         <div id="modelo-painel-previa" role="tabpanel" aria-labelledby="modelo-aba-previa" className={cn("min-w-0", aba !== "previa" && "max-xl:hidden")}>
           <Previa

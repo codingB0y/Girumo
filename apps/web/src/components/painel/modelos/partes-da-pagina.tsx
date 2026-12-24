@@ -5,10 +5,12 @@ import type { Parte } from "@/lib/modelos/tipos";
 import { cn } from "@/lib/utils";
 
 export function PartesDaPagina({
-  partes, escondidas, escolhida, aoEscolher,
+  partes, escondidas, comErro, escolhida, aoEscolher,
 }: {
   partes: readonly Parte[];
   escondidas: readonly string[];
+  /** Parte → quantos campos dela precisam de correção. */
+  comErro: ReadonlyMap<string, number>;
   escolhida: string;
   aoEscolher: (parte: string) => void;
 }) {
@@ -30,6 +32,11 @@ export function PartesDaPagina({
             >
               <span className="text-15 font-semibold text-volt-950">{p.nome}</span>
               <span className="text-13 text-slate-600">{resumoDaParte(p, escondidas)}</span>
+              {comErro.has(p.id) && (
+                <span className="text-13 font-semibold text-danger-700">
+                  {`corrigir ${comErro.get(p.id)} ${comErro.get(p.id) === 1 ? "campo" : "campos"}`}
+                </span>
+              )}
             </button>
           </li>
         ))}

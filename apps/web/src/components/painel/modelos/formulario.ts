@@ -13,11 +13,33 @@ export type Formulario = {
   paginas: RespostaDoEditor["paginas"];
   /** `null` enquanto carrega. */
   produtos: readonly ProdutoDoEditor[] | null;
+  /** O pedido dos produtos falhou: a lista vazia não quer dizer catálogo vazio. */
+  produtosFalharam: boolean;
+  recarregarProdutos: () => void;
   /** Caminho do campo → mensagem. */
   erros: ReadonlyMap<string, string>;
   /** `chave` = caminho do campo digitado; `null` = mudança de estrutura (ver `registrar`). */
   aplicar: (muda: (c: Conteudo) => Conteudo, chave: string | null) => void;
 };
+
+/**
+ * A resposta de `GET /api/site/produtos`, só com o que a página usa (custo e estoque não ficam no navegador).
+ * 404 = rota desligada, lista vazia. `null` = o pedido falhou.
+ */
+export function lerRespostaDosProdutos(status: number, corpo: unknown): ProdutoDoEditor[] | null {
+  if (status === 404) return [];
+  const lista = (corpo as { produtos?: unknown } | null)?.produtos;
+  if (status !== 200 || !Array.isArray(lista)) return null;
+  return (lista as (ProdutoDoEditor | null)[]).flatMap((p) =>
+    p?.sku && p.vitrine && Array.isArray(p.fotos)
+      ? [{
+          sku: p.sku, produto: p.produto, nome: p.nome, slug: p.slug, preco: p.preco,
+          precoPromocional: p.precoPromocional, temEstoque: p.temEstoque,
+          fotos: p.fotos.map((f) => ({ url: f.url, alt: f.alt })), categoria: p.categoria, vitrine: p.vitrine, ativo: p.ativo,
+        }]
+      : [],
+  );
+}
 
 /** Os que dá para escolher: ativos e visíveis na vitrine. */
 export const produtosVisiveis = (produtos: readonly ProdutoDoEditor[] | null): ProdutoDoEditor[] =>

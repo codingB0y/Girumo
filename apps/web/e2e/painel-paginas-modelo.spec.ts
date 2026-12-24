@@ -15,8 +15,12 @@ const CONFLITO = { error: "Outra pessoa salvou antes.", motivo: "rev" };
 
 type Patch = { rev: number; rascunho: Record<string, unknown>; escondidas: string[] };
 
-async function interceptar(page: Page, o: { liberada?: boolean; conflito?: boolean } = {}): Promise<Patch[]> {
+type Opcoes = { liberada?: boolean; conflito?: boolean; perderPrimeiraResposta?: boolean };
+
+async function interceptar(page: Page, o: Opcoes = {}): Promise<Patch[]> {
   const patches: Patch[] = [];
+  /** O que o "banco" tem. */
+  let gravado = { rev: 1, rascunho: undefined as Record<string, unknown> | undefined, escondidas: [] as string[] };
   const modelo = modeloPronto("grupo-vip")?.modelo;
   expect(modelo, "o modelo grupo-vip precisa estar no registro").toBeTruthy();
 
@@ -33,13 +37,18 @@ async function interceptar(page: Page, o: { liberada?: boolean; conflito?: boole
     if (rota.request().method() === "PATCH") {
       const corpo = rota.request().postDataJSON() as Patch;
       patches.push(corpo);
-      return o.conflito ? rota.fulfill({ status: 409, json: CONFLITO }) : rota.fulfill({ json: { rev: corpo.rev + 1 } });
+      if (o.conflito || corpo.rev !== gravado.rev) return rota.fulfill({ status: 409, json: CONFLITO });
+      gravado = { rev: corpo.rev + 1, rascunho: corpo.rascunho, escondidas: corpo.escondidas };
+      // Gravou, mas a resposta não chega ao navegador.
+      if (o.perderPrimeiraResposta && patches.length === 1) return rota.abort("failed");
+      return rota.fulfill({ json: { rev: gravado.rev } });
     }
     return rota.fulfill({
       json: {
         pagina: {
           id: ID, caminho: "/grupo-vip", nome: "Página de exemplo", modelo: "grupo-vip", situacao: "rascunho",
-          rascunho: modelo!.exemplo, escondidas: [], rev: 1, versaoDoModelo: modelo!.versao, versao: null,
+          rascunho: gravado.rascunho ?? modelo!.exemplo, escondidas: gravado.escondidas, rev: gravado.rev,
+          versaoDoModelo: modelo!.versao, versao: null,
         },
         marca: {
           nome: "Loja Exemplo", logo: null, cores: { principal: "", destaque: "", fundo: "", texto: "" },
@@ -135,6 +144,42 @@ test.describe("páginas-modelo: galeria e editor", () => {
     await expect(page.getByRole("button", { name: "Carregar a versão salva" })).toBeVisible();
     await expect(page.getByLabel("Texto da faixa")).toHaveValue("Faixa que não pode sumir");
     expect(patches).toHaveLength(1);
+  });
+
+  test("resposta perdida não vira conflito: o que foi escrito depois é salvo", async ({ page }) => {
+    const patches = await interceptar(page, { perderPrimeiraResposta: true });
+    await abrirEditor(page);
+    const faixa = page.getByLabel("Texto da faixa");
+    await faixa.fill("Primeira frase");
+    await expect(page.getByText("Não salvou", { exact: true })).toBeVisible();
+
+    await faixa.fill("Segunda frase");
+    await expect(page.getByText("Rascunho salvo", { exact: true })).toBeVisible();
+    await expect(page.getByText("Outra pessoa salvou antes", { exact: false })).toHaveCount(0);
+    await expect(faixa).toHaveValue("Segunda frase");
+    // O envio com o `rev` antigo leva 409; a conferência adota o 2 e manda de novo.
+    expect(patches.map((p) => p.rev)).toEqual([1, 1, 2]);
+    expect(patches.at(-1)?.rascunho).toMatchObject({ faixa: "Segunda frase" });
+  });
+
+  test("campo inválido em outra parte: a situação diz onde e leva até lá", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const patches = await interceptar(page);
+    await abrirEditor(page);
+    const faixa = page.getByLabel("Texto da faixa");
+    // O `maxlength` não deixa passar digitando: tirado aqui para produzir o erro.
+    await faixa.evaluate((el) => el.removeAttribute("maxlength"));
+    await faixa.fill("a".repeat(91));
+
+    const partes = page.getByRole("navigation", { name: "Partes da página" });
+    await expect(partes.getByRole("button", { name: /^Faixa do topo.*corrigir 1 campo/ })).toBeVisible();
+    await partes.getByRole("button", { name: /^Chamada/ }).click();
+    await page.getByRole("tab", { name: "Prévia" }).click();
+
+    await page.getByRole("button", { name: "Corrija Texto da faixa em Faixa do topo" }).click();
+    await expect(page.getByRole("tab", { name: "Campos" })).toHaveAttribute("aria-selected", "true");
+    await expect(faixa).toBeFocused();
+    expect(patches).toHaveLength(0);
   });
 
   test("no celular, Campos e Prévia são abas", async ({ page }) => {

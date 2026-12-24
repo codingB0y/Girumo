@@ -46,6 +46,9 @@ function editor(over: Partial<EditorPagina> = {}): EditorPagina {
     invalidos: [],
     erros: [],
     produtos: [],
+    produtosFalharam: false,
+    recarregarProdutos: noop,
+    descartar: noop,
     situacao: "salvo",
     falha: null,
     sujo: false,
@@ -98,10 +101,10 @@ test("página publicada não oferece excluir; parte que pode esconder oferece", 
 test("situação do salvamento", () => {
   assert.match(html({ situacao: "pendente" }), /Alterações não salvas/);
   assert.match(html({ situacao: "salvando" }), /Salvando…/);
-  assert.match(
-    html({ situacao: "invalido", erros: [{ campo: "titulo", nome: "Título", mensagem: "Até 80 caracteres." }] }),
-    /Corrija Título para salvar[\s\S]*id="campo-titulo-erro"/,
-  );
+  const invalido = html({ situacao: "invalido", erros: [{ campo: "titulo", nome: "Título", mensagem: "Até 80 caracteres." }] });
+  assert.match(invalido, /aria-live="polite"[^>]*><button[^>]*>Corrija Título em Chamada<\/button>/);
+  assert.match(invalido, />Chamada<\/span><span[^>]*>[^<]*<\/span><span[^>]*>corrigir 1 campo</);
+  assert.match(invalido, /id="campo-titulo-erro"/);
   const conflito = html({ situacao: "conflito" });
   assert.match(conflito, /Outra pessoa salvou antes\. O que você digitou continua na tela\./);
   assert.match(conflito, />Carregar a versão salva</);
@@ -111,7 +114,7 @@ test("situação do salvamento", () => {
 });
 
 test("campo que voltou ao exemplo é avisado", () => {
-  assert.match(html({ invalidos: [{ campo: "titulo", nome: "Título" }] }), /pn-aviso[\s\S]*voltaram ao texto de exemplo[\s\S]*Título/);
+  assert.match(html({ invalidos: [{ campo: "titulo", nome: "Título" }] }), /pn-aviso[\s\S]*voltaram ao texto de exemplo[\s\S]*Título[\s\S]*A troca é salva na sua próxima mudança\./);
 });
 
 test("carregando, erro, página que não existe e modelo desconhecido", () => {

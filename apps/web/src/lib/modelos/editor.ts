@@ -110,9 +110,13 @@ export function adicionarItem(conteudo: Conteudo, caminho: string, campo: CampoD
   return mudarLista(conteudo, caminho, (itens) => (itens.length < campo.max ? [...itens, vazio] : null));
 }
 
+/** Só trava no mínimo de uma lista obrigatória: abaixo dele, tirar continua valendo. */
+export const podeRemover = (campo: { min: number; opcional?: boolean }, quantos: number): boolean =>
+  campo.opcional === true || quantos !== campo.min;
+
 export function removerItem(conteudo: Conteudo, caminho: string, i: number, campo: CampoDaLista): Conteudo {
   return mudarLista(conteudo, caminho, (itens) =>
-    itens.length > campo.min && itens[i] ? itens.filter((_, n) => n !== i) : null);
+    podeRemover(campo, itens.length) && itens[i] ? itens.filter((_, n) => n !== i) : null);
 }
 
 export function moverItem(conteudo: Conteudo, caminho: string, i: number, passo: -1 | 1): Conteudo {
@@ -146,6 +150,9 @@ export function registrar(h: Historico, proximo: Rascunho, chave: string | null)
   const junta = chave !== null && chave === h.chave;
   return { atual: proximo, passado: junta ? h.passado : [...h.passado, h.atual].slice(-PASSOS_MAX), chave };
 }
+
+/** Depois de salvar: o que for digitado a seguir é outro passo, mesmo no mesmo campo. */
+export const fecharPasso = (h: Historico): Historico => (h.chave === null ? h : { ...h, chave: null });
 
 export function desfazer(h: Historico): Historico {
   const anterior = h.passado.at(-1);
@@ -202,6 +209,22 @@ export function resumoDaParte(parte: Parte, escondidas: readonly string[]): stri
   }
   const pedacos = [...quantos].map(([[um, varios], n]) => `${n} ${n === 1 ? um : varios}`);
   return pedacos.length > 1 ? `${pedacos.slice(0, -1).join(", ")} e ${pedacos.at(-1)}` : (pedacos[0] ?? "");
+}
+
+/** A parte que desenha o campo de um caminho (`beneficios.0.texto`). */
+export function parteDoCampo(modelo: Modelo, caminho: string): Parte | undefined {
+  const id = caminho.split(".")[0];
+  return modelo.partes.find((p) => p.campos.some((c) => c.id === id));
+}
+
+/** Parte → quantos campos dela têm erro. */
+export function errosPorParte(modelo: Modelo, erros: readonly { campo: string }[]): Map<string, number> {
+  const quantos = new Map<string, number>();
+  for (const campo of new Set(erros.map((e) => e.campo))) {
+    const parte = parteDoCampo(modelo, campo);
+    if (parte) quantos.set(parte.id, (quantos.get(parte.id) ?? 0) + 1);
+  }
+  return quantos;
 }
 
 export const idDoCampo = (caminho: string): string => `campo-${caminho.replaceAll(".", "-")}`;

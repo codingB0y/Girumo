@@ -8,13 +8,16 @@ import { modeloDeTeste } from "@/lib/modelos/teste/modelo-de-teste";
 import type { Campo, Conteudo } from "@/lib/modelos/tipos";
 
 import { CamposDaParte } from "./campos";
-import type { Formulario, ProdutoDoEditor } from "./formulario";
+import { itensDoBloco } from "./campo-rico";
+import { lerRespostaDosProdutos, type Formulario, type ProdutoDoEditor } from "./formulario";
 
 const CAMPANHA = "11111111-1111-4111-8111-111111111111";
 const PRODUTO = (sku: string, nome: string, over: Partial<ProdutoDoEditor> = {}) =>
-  ({ sku, nome, slug: nome.toLowerCase().replaceAll(" ", "-"), vitrine: { visivel: true }, ...over }) as ProdutoDoEditor;
+  ({ sku, nome, slug: nome.toLowerCase().replaceAll(" ", "-"), fotos: [], vitrine: { visivel: true }, ...over }) as ProdutoDoEditor;
 
 const FORM: Formulario = {
+  produtosFalharam: false,
+  recarregarProdutos: () => {},
   modeloId: "grupo-vip",
   campanhas: [{ id: CAMPANHA, nome: "Grupo de Natal", slug: "natal" }],
   chats: [{ id: "chat_publico_1", nome: "Chat da loja" }],
@@ -134,4 +137,34 @@ test("lista: botões com nome, limites de mínimo e máximo", () => {
   assert.match(um_so, /<button[^>]*disabled=""[^>]*aria-label="Tirar benefício 1"/);
   const cheio = html(um("beneficios"), { beneficios: Array.from({ length: 4 }, () => ({ texto: "a" })) });
   assert.match(cheio, /<button[^>]*disabled=""[^>]*>Adicionar benefício</);
+});
+
+test("produtos: falha ao carregar não parece catálogo vazio", () => {
+  const h = html(um("produtos"), { produtos: ["sku-2"] }, { produtos: [], produtosFalharam: true });
+  assert.match(h, /Não deu para carregar os produtos\./);
+  assert.match(h, />Tentar de novo</);
+  assert.match(h, /sku-2/);
+  assert.doesNotMatch(h, /fora do catálogo|Nenhum produto para escolher/);
+});
+
+test("produtos: só os campos da página e `ativo` ficam no navegador", () => {
+  const daPagina: ProdutoDoEditor = {
+    ...PRODUTO("sku-1", "Conjunto azul"), produto: "1", preco: 59.9, precoPromocional: null, temEstoque: true,
+    categoria: null, ativo: true,
+  };
+  const vindo = { ...daPagina, custo: 9.9, estoque: 4, atualizadoEm: "2026-12-24" };
+  const lido = lerRespostaDosProdutos(200, { produtos: [vindo, { nome: "sem sku" }] });
+  assert.deepEqual(lido, [daPagina]);
+  assert.doesNotMatch(JSON.stringify(lido), /custo|"estoque"|atualizadoEm/);
+  assert.deepEqual(lerRespostaDosProdutos(404, null), []);
+  assert.equal(lerRespostaDosProdutos(500, null), null);
+  assert.equal(lerRespostaDosProdutos(200, "<html>"), null);
+});
+
+test("texto rico: não passa do limite do servidor digitando", () => {
+  const rico = todos.filter((c) => c.tipo === "rico");
+  const h = html(rico, { [rico[0].id]: [{ tipo: "paragrafo", texto: "a" }] });
+  assert.match(h, /<textarea[^>]*maxLength="5000"/);
+  assert.equal(itensDoBloco(Array.from({ length: 60 }, (_, i) => `i${i}`).join("\n")).length, 50);
+  assert.equal(itensDoBloco("a".repeat(6000))[0].length, 5000);
 });

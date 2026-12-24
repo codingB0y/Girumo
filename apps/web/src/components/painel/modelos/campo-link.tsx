@@ -3,6 +3,7 @@ import React from "react";
 import { idDoCampo, mudarCampo } from "@/lib/modelos/editor";
 import type { Campo, ValorDeLink } from "@/lib/modelos/tipos";
 
+import { FalhaDosProdutos } from "./campo-produtos";
 import { ENTRADA, produtosVisiveis, type Formulario } from "./formulario";
 import { Moldura } from "./moldura-do-campo";
 
@@ -107,6 +108,7 @@ export function CampoLink({ campo, caminho, valor, form }: Props) {
         ))}
       </select>
       {destino()}
+      {form.produtosFalharam && <FalhaDosProdutos form={form} />}
     </Moldura>
   );
 }

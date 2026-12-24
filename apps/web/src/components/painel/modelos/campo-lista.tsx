@@ -1,6 +1,6 @@
 import React, { type ComponentType } from "react";
 
-import { adicionarItem, idDoCampo, moverItem, removerItem, type CampoDaLista } from "@/lib/modelos/editor";
+import { adicionarItem, idDoCampo, moverItem, podeRemover, removerItem, type CampoDaLista } from "@/lib/modelos/editor";
 import type { Campo as TipoDoCampo, ItemDeLista, ValorDeCampo } from "@/lib/modelos/tipos";
 
 import { BotoesDeOrdem } from "./botoes-de-ordem";
@@ -32,7 +32,7 @@ export function CampoLista({ campo, caminho, valor, form, Campo }: Props) {
                 base={id}
                 posicao={i}
                 total={valor.length}
-                podeTirar={valor.length > campo.min}
+                podeTirar={podeRemover(campo, valor.length)}
                 mover={(passo) => form.aplicar((c) => moverItem(c, caminho, i, passo), null)}
                 tirar={() => form.aplicar((c) => removerItem(c, caminho, i, campo), null)}
                 depoisDeTirar={adicionar}

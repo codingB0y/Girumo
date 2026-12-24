@@ -17,6 +17,14 @@ const BLOCOS: readonly [BlocoRico["tipo"], string][] = [
 ];
 const NOMES = Object.fromEntries(BLOCOS) as Record<BlocoRico["tipo"], string>;
 
+/** Os tetos do servidor para um bloco (`campos.ts`). */
+const BLOCO_MAX = 5000;
+const LINHAS_MAX = 50;
+
+/** O que foi digitado num bloco de lista, um item por linha, dentro dos tetos. */
+export const itensDoBloco = (texto: string): string[] =>
+  texto.split("\n", LINHAS_MAX).map((linha) => linha.slice(0, BLOCO_MAX));
+
 export function CampoRico({ campo, caminho, valor, form }: Props) {
   const id = idDoCampo(caminho);
   const gravar = (blocos: BlocoRico[], chave: string | null) => form.aplicar((c) => mudarCampo(c, caminho, blocos), chave);
@@ -51,10 +59,11 @@ export function CampoRico({ campo, caminho, valor, form }: Props) {
             <textarea
               id={`${id}-${i}`}
               rows={3}
+              maxLength={bloco.tipo === "lista" ? undefined : BLOCO_MAX}
               className={ENTRADA}
               value={bloco.tipo === "lista" ? bloco.itens.join("\n") : bloco.texto}
               onChange={(e) =>
-                trocar(i, bloco.tipo === "lista" ? { tipo: "lista", itens: e.target.value.split("\n") } : { tipo: bloco.tipo, texto: e.target.value })}
+                trocar(i, bloco.tipo === "lista" ? { tipo: "lista", itens: itensDoBloco(e.target.value) } : { tipo: bloco.tipo, texto: e.target.value })}
             />
           </li>
         ))}

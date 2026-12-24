@@ -6,7 +6,11 @@ import {
   adicionarItem,
   desfazer,
   errosDoRascunho,
+  errosPorParte,
+  fecharPasso,
   idDoCampo,
+  parteDoCampo,
+  podeRemover,
   iniciarHistorico,
   moverItem,
   mudarCampo,
@@ -170,4 +174,32 @@ test("situação do salvamento automático", () => {
   assert.equal(proximoSalvar("salvando", { tipo: "falhou" }), "falhou");
   assert.equal(proximoSalvar("salvando", { tipo: "conflito" }), "conflito");
   assert.equal(proximoSalvar("conflito", { tipo: "mudou", valido: true }), "conflito");
+});
+
+test("abaixo do mínimo dá para tirar; só trava no mínimo de lista obrigatória", () => {
+  assert.equal(podeRemover({ min: 2 }, 3), true);
+  assert.equal(podeRemover({ min: 2 }, 2), false);
+  assert.equal(podeRemover({ min: 2 }, 1), true);
+  assert.equal(podeRemover({ min: 2, opcional: true }, 2), true);
+  const tres = { ...beneficios, min: 3 };
+  assert.deepEqual(removerItem({ beneficios: [{ texto: "1" }, { texto: "2" }] }, "beneficios", 0, tres).beneficios, [{ texto: "2" }]);
+});
+
+test("depois de salvar, voltar a digitar no mesmo campo abre passo novo", () => {
+  let h = iniciarHistorico({ conteudo: { titulo: "" }, escondidas: [] });
+  h = registrar(h, { ...h.atual, conteudo: { titulo: "a" } }, "titulo");
+  h = fecharPasso(h);
+  h = registrar(h, { ...h.atual, conteudo: { titulo: "ab" } }, "titulo");
+  assert.equal(h.passado.length, 2);
+  assert.deepEqual(desfazer(h).atual.conteudo, { titulo: "a" });
+});
+
+test("o erro diz em que parte está", () => {
+  assert.equal(parteDoCampo(modeloDeTeste, "beneficios.0.texto")?.id, "beneficios");
+  assert.equal(parteDoCampo(modeloDeTeste, "titulo")?.id, "chamada");
+  assert.equal(parteDoCampo(modeloDeTeste, "nada"), undefined);
+  assert.deepEqual(
+    [...errosPorParte(modeloDeTeste, [{ campo: "titulo" }, { campo: "beneficios.0.texto" }, { campo: "beneficios.1.texto" }])],
+    [["chamada", 1], ["beneficios", 2]],
+  );
 });
