@@ -11,7 +11,8 @@ import type { OrigemDeclarada } from "@/lib/vendas/tipos";
 
 import { FUNIS_PRONTOS } from "./funis";
 import {
-  FILTROS, type BuscaDePessoas, type FichaDaPessoa, type FiltroDePessoas, type PessoaNaLista,
+  FILTROS, lerFicha, lerPaginaDePessoas, type BuscaDePessoas, type FichaDaPessoa, type FiltroDePessoas,
+  type PessoaNaLista, type RespostaDaFicha, type RespostaDePessoas,
 } from "./pessoas";
 import { faixasDoFunil } from "./relatorio";
 import { FILTROS_PADRAO, lerFiltros, NOME_DO_TIPO } from "./tela-funil";
@@ -126,6 +127,31 @@ export function linhaDaLista(p: PessoaNaLista, funil: ChaveDoFunil): LinhaDaList
           : faixa ? `Parou em “${faixa.nome}”` : "Sem visita no período",
   };
 }
+
+// ── Respostas ──────────────────────────────────────────────────────────────
+
+const passa = (ler: () => unknown): boolean => {
+  try {
+    return ler() !== null;
+  } catch {
+    return false;
+  }
+};
+
+export const ehRespostaDePessoas = (v: unknown): v is RespostaDePessoas => passa(() => lerPaginaDePessoas(v));
+
+export const ehRespostaDaFicha = (v: unknown): v is RespostaDaFicha =>
+  passa(() => lerFicha((v as { pessoa?: unknown } | null)?.pessoa));
+
+/** A página seguinte pode repetir quem mudou de lugar entre um pedido e outro. */
+export function juntarPessoas(antes: readonly PessoaNaLista[], novas: readonly PessoaNaLista[]): PessoaNaLista[] {
+  const vistas = new Set(antes.map((p) => p.id));
+  return [...antes, ...novas.filter((p) => !vistas.has(p.id))];
+}
+
+/** Do `content-disposition`. Só um nome simples de `.json`: nada de caminho. */
+export const nomeDoArquivo = (disposicao: string | null): string =>
+  disposicao?.match(/filename="([A-Za-z0-9][A-Za-z0-9._-]*\.json)"/)?.[1] ?? "dados-da-pessoa.json";
 
 // ── Certeza ────────────────────────────────────────────────────────────────
 

@@ -2,6 +2,7 @@
 import "server-only";
 
 import { falhou, limiteDaLoja, resposta } from "@/lib/bio/painel-api";
+import { veContato } from "@/lib/jornada/quem-ve-contato";
 import { assertPermission, hasPermission } from "@/lib/permissions";
 import { getRouteTenantContext } from "@/lib/route-tenant-context";
 import { ConsultaDemorada, PedidoRecusado } from "@/lib/stores/jornada-relatorio";
@@ -29,11 +30,12 @@ export const pessoaNaoEncontrada = (): Response => recusa("Pessoa não encontrad
  * Sessão, loja, liberação e teto de uso. A vendedora para antes, no guard de módulo do `getTenantContext`: `/api/jornada` não está em
  * `lib/auth/modulos.ts`. Ler é de dono, administração e operação; unir e esquecer pedem `settings:connection`.
  * `veGasto`: gasto e retorno só saem do servidor para quem tem `ads:manage`.
+ * `veContato`: nome e telefone só saem para quem `quem-ve-contato.ts` diz.
  */
 export async function lojaDaJornada(
   req: Request,
   acao: "ler" | "mudar" = "ler",
-): Promise<{ tenantId: string; veGasto: boolean } | Response> {
+): Promise<{ tenantId: string; veGasto: boolean; veContato: boolean } | Response> {
   try {
     const ctx = await getRouteTenantContext(req, { allowEngine: false });
     // `role` só é nulo para a engine, que `allowEngine: false` já recusou.
@@ -42,7 +44,11 @@ export async function lojaDaJornada(
     if (!(await getJourneyEnabled(ctx.tenantId))) return resposta(JORNADA_DESLIGADA, 403);
     const limitado = await limiteDaLoja("jornada", ctx.tenantId, POR_MINUTO);
     if (limitado) return limitado;
-    return { tenantId: ctx.tenantId, veGasto: hasPermission(ctx.role, "ads:manage") };
+    return {
+      tenantId: ctx.tenantId,
+      veGasto: hasPermission(ctx.role, "ads:manage"),
+      veContato: veContato({ role: ctx.role, modules: ctx.modules }),
+    };
   } catch (e) {
     if (e instanceof Response) return e;
     console.error(`[api/jornada] sessão: ${(e as Error).message}`);
