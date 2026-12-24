@@ -171,3 +171,13 @@ test("com as duas, cada uma lista as suas lojas; a da Meta falhar não segura o 
   assert.equal(r.status, 500);
   assert.deepEqual((await r.json()).feitas, { google_ads: 0, google_palavras: 0 });
 });
+
+test("com as três, a lista de uma cai e as outras duas terminam", async (t) => {
+  t.mock.method(console, "error", () => {});
+  process.env.ZERNIO_API_KEY = "chave-de-teste";
+  comContaDeServico();
+  ligadas = [LOJA];
+  foraDoAr = ["meta_ads_connections"];
+  const r = await GET(pedido());
+  assert.deepEqual([r.status, await r.json()], [500, { ok: false, lojas: 2, feitas: { google_ads: 0, google_palavras: 0, busca_de_graca: 0 }, limpos: null, erros: 1 }]);
+});

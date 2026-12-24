@@ -16,7 +16,10 @@ import { lojasParaLerMeta } from "@/lib/stores/jornada-gasto-meta";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-/** Nada começa depois de 240 s (140 s do gasto, 100 s das palavras; a busca de graça tem 200 s, em paralelo); o resto é folga. */
+/**
+ * Nada começa depois de 240 s em cada rodada (Google: 140 s do gasto e 100 s das palavras; Meta: 200 s; busca de graça:
+ * 200 s), e as três correm em paralelo; o resto é folga.
+ */
 export const maxDuration = 300;
 
 /**
@@ -53,6 +56,7 @@ export async function GET(req: Request): Promise<Response> {
   if (contaDeServico()) rodadas.push(rodar(lojasParaLerBusca, [criarTarefaDaBusca()]));
   if (rodadas.length === 0) return Response.json({ ok: true, pulado: "indisponivel" });
 
+  // `lojas` é a soma das rodadas: a mesma loja pode estar nas três.
   const resumo: ResumoDaRodada = { lojas: 0, feitas: {}, limpos: null, erros: 0 };
   let listasQueFalharam = 0;
   for (const r of await Promise.allSettled(rodadas)) {
