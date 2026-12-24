@@ -221,7 +221,8 @@ export async function pagina(req: Request, loja: Loja, caminho: string, p: Pagin
   return new Response(html, { status: 200, headers: busca.indexar ? semNoindex(HTML) : HTML });
 }
 
-const semNoindex = ({ "x-robots-tag": _, ...resto }: Record<string, string>): Record<string, string> => resto;
+const semNoindex = (headers: Record<string, string>): Record<string, string> =>
+  Object.fromEntries(Object.entries(headers).filter(([nome]) => nome !== "x-robots-tag"));
 
 /** `no-store`: a loja pode voltar ao caminho antigo, e um 301 guardado no navegador viraria laço. */
 function paraOCaminhoNovo(req: Request, { lugar, dominio }: Loja, novo: string): Response {

@@ -42,6 +42,8 @@ function estavel(t: string): string {
     .replace(/nonce-[A-Za-z0-9+/]{16,}={0,2}/g, "nonce-N")
     .replace(/nonce="[A-Za-z0-9+/]{16,}={0,2}"/g, 'nonce="N"')
     .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, "UUID")
+    .replace(/\/_next\/static\/[^>]+/g, "/_next/static/A")
+    .replace(/\bgr_[0-9a-f]{32}/g, "gr_C")
     .replace(/gs_[a-z0-9]{16}/g, "gs_C")
     .replace(/\b(_gjv?)=[^;]+/g, "$1=V")
     .replace(/([?&](?:amp;)?gv=)[^&"'\\]+/g, "$1V")

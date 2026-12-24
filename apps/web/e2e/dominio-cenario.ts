@@ -56,8 +56,15 @@ async function loja(banco: SupabaseClient, letra: "a" | "b"): Promise<string> {
   return id;
 }
 
+const GRUPO_DE: Record<string, string> = { "e2e-dom-pixel": "120363000000000091", "e2e-dom-vip": "120363000000000092", "e2e-dom-vip-b": "120363000000000093" };
+
 async function campanha(banco: SupabaseClient, tenantId: string, slug: string, settings: Record<string, unknown>): Promise<string> {
-  const id = await acharOuCriar(banco, "campaign_groups", { tenant_id: tenantId, slug }, { name: `Campanha ${slug}`, group_ids: [], metadata: { loja: "Loja Exemplo", settings } });
+  // Com grupo aberto: sem ele o link mostra "ainda não está aberta", e a tela do pixel nunca sai.
+  const grupo = `${GRUPO_DE[slug]}@g.us`;
+  await acharOuCriar(banco, "groups", { tenant_id: tenantId, whatsapp_group_id: grupo }, {
+    name: `Grupo ${slug}`, members: 10, capacity: 1024, is_admin: true, send_state: "open", invite_url: "https://chat.whatsapp.com/E2ELojaExemplo0010",
+  });
+  const id = await acharOuCriar(banco, "campaign_groups", { tenant_id: tenantId, slug }, { name: `Campanha ${slug}`, group_ids: [grupo], metadata: { loja: "Loja Exemplo", settings } });
   await link(banco, tenantId, slug, { campaign_group_id: id });
   return id;
 }
