@@ -14,6 +14,7 @@ import { getSiteEnabled } from "@/lib/stores/tenant-settings";
 import { UUID_RE } from "./campos";
 import type { FormDaLoja, Rastreio, Sugestoes } from "./dados-da-loja";
 import type { Falta } from "./publicar";
+import type { Avaliacao, LadoDoTeste } from "./teste-ab/avaliar";
 import type { Conteudo, IdDoModelo, Marca } from "./tipos";
 
 /**
@@ -139,3 +140,32 @@ export async function pedidoDeEscrita<T>(
   if (!lido.success) return recusa("Pedido inválido.", 400, { campo: lido.error.issues[0]?.path.join(".") || undefined });
   return { ...loja, corpo: lido.data };
 }
+
+export type CampoParaTestar = { campo: string; nome: string; nomeDaParte: string; max: number; publicada: string };
+export type MotivoDaParada = "escolhida" | "campo_mudou" | "parte_escondida" | "pausada";
+export type TesteNoPainel = {
+  id: string;
+  campo: string;
+  nomeDoCampo: string;
+  /** `[0]` é a que estava publicada quando o teste começou. */
+  opcoes: string[];
+  situacao: "rodando" | "parado";
+  iniciadoEm: string;
+  terminadoEm: string | null;
+  vencedorEscolhido: number | null;
+  motivoDaParada: MotivoDaParada | null;
+  /** `fora` = quem viu duas opções e saiu da conta. */
+  resultado: { opcoes: LadoDoTeste[]; fora: number; veredito: Avaliacao };
+};
+/** Corpo de `GET /api/site/paginas/[id]/teste`. `motivo` = por que não dá para começar um teste agora. */
+export type RespostaDoTeste = {
+  motivo: string | null;
+  jornadaLigada: boolean;
+  campos: CampoParaTestar[];
+  /** O que está rodando ou o último parado. */
+  teste: TesteNoPainel | null;
+};
+/** Corpo de `POST …/teste`. */
+export type RespostaDoInicio = { id: string };
+/** Corpo de `POST …/teste/parar`. */
+export type RespostaDaParada = { opcao: number };
