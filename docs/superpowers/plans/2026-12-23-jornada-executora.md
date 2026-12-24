@@ -79,7 +79,12 @@ ou um duplo com a assinatura do contrato. O PR só abre com **todas** as depend�
 ## Regras que não se quebram
 
 - Repo público: nada de nome, endereço, foto, produto, telefone ou número da loja-piloto em código, teste, commit, print ou
-  PR. Dado de teste inventado ("Loja Exemplo", `loja-exemplo.com.br`, `+5511900000000`).
+  PR. Dado de teste inventado ("Loja Exemplo", `loja-exemplo.com.br`, `+5511900000001`; telefone com oito dígitos iguais a
+  venda ignora de propósito).
+- **Página original de uma loja no ar só se lê.** Cada visita entra nas métricas e nos testes dela, e enviar um formulário cria
+  cadastro falso. No navegador, `route` em tudo: nada que não seja GET ou HEAD, nenhum `/api/*` do próprio site, nada de
+  terceiro (pixel, gtag, GTM, chat). Tela que vem depois de um envio: responda você mesma a chamada, com dado inventado
+  (`fulfill`). Baixe uma vez para fora do repo e trabalhe na cópia.
 - Loja com `journey_enabled = false` (ou `site_enabled = false`, nos modelos) não muda em nada.
 - Nada da Jornada segura a resposta de `/r/`, bio, chat ou cadastro.
 - Toda store com `.eq("tenant_id", …)`. A loja sai da sessão, nunca do corpo nem da URL. Nenhum dado pessoal, credencial ou
