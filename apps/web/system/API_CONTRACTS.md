@@ -718,3 +718,28 @@ Panel only (`lojaDoChatNoPainel(req, "ler")`: owner, admin, operator; seller get
 
 - `POST /api/admin/tenants/[id]/site` `{ enabled }` → `200 { enabled }` (admin da Girumo; log `admin.site.liberacao`).
   Grava `tenant_settings.site_enabled`, que nasce `false`. `400` corpo inválido, `401` sem admin, `404` loja que não existe.
+
+## Páginas-modelo: galeria e editor (Jornada M4)
+
+Painel (dono, admin e operador; vendedora 403, pelo mapa de módulos). Loja com `site_enabled` desligado → `404
+{ error: "Não encontrado." }` em todas. A loja sai da sessão. `cache-control: no-store`. Tipos em
+`lib/modelos/painel-api.ts`.
+
+- `GET /api/site` → `200 RespostaDoSite` `{ modelos: { id, nome, descricao, funil }[], paginas: PaginaDaLista[] }`.
+  `modelos` = os do registro. `PaginaDaLista` = `{ id, caminho, nome, modelo, situacao, atualizadaEm }`. Erro depois de
+  conferida a liberação → `500 { error, ligado: true }`.
+- `POST /api/site/paginas` `{ modelo }` → `201 { id }`. Nasce rascunho com o conteúdo de exemplo, o nome do modelo e o
+  primeiro caminho livre (`/<modelo>`, `/<modelo>-2`…). `400` modelo desconhecido; `409` com 500 páginas; `429` acima de
+  20/min por loja.
+- `GET /api/site/paginas/[id]` → `200 RespostaDoEditor` `{ pagina, marca, endereco, campanhas, chats, paginas }`:
+  `pagina` = `PaginaDoEditor` da store (rascunho cru, como está no banco), `marca` = `lerMarca(site_settings.brand)`,
+  `endereco` = slug da loja ou `null`, `campanhas` = `{ id, nome, slug }[]`, `chats` = `{ id (público), nome }[]`,
+  `paginas` = `{ caminho, nome }[]` da loja. `404` de outra loja, inexistente ou id torto.
+- `PATCH /api/site/paginas/[id]` `{ rev, rascunho, escondidas }` (estrito) → `200 { rev }`. Só o rascunho: nada muda no ar
+  antes de publicar (M5b). `rascunho` é validado por `esquemaDoModelo` → `400 { error, campo }`; `409 { error,
+  motivo: "rev" }` se outra pessoa salvou antes; `413` corpo acima de 200 KB; `429` acima de 120/min por loja. Grava
+  `model_version` atual. `404` como no GET.
+- `DELETE /api/site/paginas/[id]` → `204`. Só página que nunca foi publicada; senão `409 { error }`. `404` como no GET.
+
+Produtos do campo `produtos`: o editor lê `GET /api/site/produtos` (M7) pelo navegador; sem a rota ou sem produto, o
+campo diz que não há o que escolher.
