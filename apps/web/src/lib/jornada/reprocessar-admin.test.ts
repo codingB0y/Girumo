@@ -43,6 +43,7 @@ test("a situação dos 90 dias: sem começar, fazendo, feito em dia de São Paul
   const linha = { etapa: null as string | null, parou: false, ultimoOk: null as string | null, erro: null as string | null };
   assert.equal(situacaoDoReprocesso(null), "Começa em até 5 minutos");
   assert.equal(situacaoDoReprocesso(linha), "Começa em até 5 minutos", "a linha que só tem a trava");
+  assert.equal(situacaoDoReprocesso({ ...linha, erro: "site_captures: 57014" }), "Tentando de novo");
   assert.equal(situacaoDoReprocesso({ ...linha, etapa: "chat", ultimoOk: "2026-12-24T12:00:00Z" }), "Fazendo");
   assert.equal(situacaoDoReprocesso({ ...linha, etapa: "fim", ultimoOk: "2026-12-25T02:00:00+00:00" }), "Feito em 24/12");
   assert.equal(situacaoDoReprocesso({ ...linha, etapa: "fim" }), "Feito");

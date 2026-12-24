@@ -58,6 +58,7 @@ function mundo(o: Partial<Record<"site" | "pagina" | "chat", CadastroAntigo[]>> 
       for (const [c, p] of navegadores) if (p === pessoa) navegadores.delete(c);
       return true;
     },
+    conversasMarcadas: async () => (o.chat ?? []).filter((l) => l.esquecido && l.telefone === null).map((l) => l.id),
     apagarSemPessoa: async (_t, chaves) => { for (const c of chaves) if (navegadores.get(c) === null) navegadores.delete(c); },
     medidas: async (_t, _e, linhas) => new Set(linhas.map((l) => l.id).filter((x) => o.medidas?.includes(x))),
     gravarPacote: async (_t, p) => {
@@ -358,4 +359,32 @@ test("nada gravado no lote: não relê", async () => {
   const m = mundo({ site: [cadastro(1, { daConversa: true })] });
   await m.rodar();
   assert.deepEqual(m.leituras, ["site", "pagina", "chat"]);
+});
+
+test("voltou por vontade própria e o pedido antigo foi pago depois: refazer não a esquece de novo", async () => {
+  const m = mundo({ site: [cadastro(1)] });
+  await m.automatico();
+  // Da venda em `orders` não se sabe a hora: o telefone passa a valer para sempre.
+  m.deps.esquecidos = async () => new Map([["1100000001", Infinity]]);
+  assert.deepEqual(conta(await m.rodar()), [true, 0, 1, 0]);
+  assert.deepEqual([m.esquecidas, m.navegadores.size], [[], 1]);
+});
+
+test("esquecer que ainda corria quando o lote foi relido: a conversa sem telefone sai antes do fim", async () => {
+  const linhas = [cadastro(6, { telefone: null }), cadastro(8, { telefone: null })];
+  const m = mundo({ chat: linhas, vendas: 1 });
+  const creditar = m.deps.creditar;
+  m.deps.creditar = async (t, ids) => {
+    linhas[0].esquecido = true;
+    return creditar(t, ids);
+  };
+  await m.rodar();
+  assert.deepEqual([m.estado().etapa, sobraram(m)], ["fim", [8]]);
+});
+
+test("volta terminada de menos de 90 dias não vale: o cron faz a de 90", async () => {
+  const m = mundo({ site: [cadastro(1)] });
+  await m.rodar(7);
+  await m.automatico();
+  assert.deepEqual([m.estado().dias, m.estado().etapa], [90, "fim"]);
 });

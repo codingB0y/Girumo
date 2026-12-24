@@ -3,7 +3,8 @@ import type { LinhaDoReprocesso } from "@/lib/stores/jornada-reprocessar";
 /** O que o cartão do admin diz dos 90 dias de antes. `null` = a loja ainda não tem a linha. */
 export function situacaoDoReprocesso(l: LinhaDoReprocesso | null): string {
   if (l?.parou) return `Parou: ${l.erro ?? "sem motivo registrado"}`;
-  if (!l?.etapa) return "Começa em até 5 minutos";
+  // Caiu antes de andar: há erro e ainda não há etapa.
+  if (!l?.etapa) return l?.erro ? "Tentando de novo" : "Começa em até 5 minutos";
   if (l.etapa !== "fim") return "Fazendo";
   if (!l.ultimoOk) return "Feito";
   return `Feito em ${new Date(l.ultimoOk).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit" })}`;

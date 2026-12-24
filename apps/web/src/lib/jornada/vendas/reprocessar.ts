@@ -49,6 +49,7 @@ export type DepsDoReprocesso = {
   identificar: typeof identificar;
   visitantes: typeof antigos.visitantesDasChaves;
   esquecer: typeof esquecer;
+  conversasMarcadas: typeof antigos.conversasMarcadasSemCadastro;
   apagarSemPessoa: typeof antigos.apagarVisitantesSemPessoa;
   vendasDesde: typeof vendasDesde;
   creditar: typeof creditarVendas;
@@ -69,6 +70,7 @@ export const DEPS_DO_REPROCESSO: DepsDoReprocesso = {
   identificar,
   visitantes: antigos.visitantesDasChaves,
   esquecer,
+  conversasMarcadas: antigos.conversasMarcadasSemCadastro,
   apagarSemPessoa: antigos.apagarVisitantesSemPessoa,
   vendasDesde,
   creditar: creditarVendas,
@@ -181,8 +183,10 @@ async function gravarCadastro(deps: DepsDoReprocesso, loja: Loja, etapa: EtapaDe
 /**
  * `journey_forget` pode rodar entre a leitura do lote e a gravação, e a linha recriaria a pessoa. Depois de gravar, o lote é
  * relido: do que foi percorrido e está esquecido, o navegador com a chave da linha foi escrito depois do esquecimento
- * (`journey_forget` troca a chave dos dela). Com pessoa, esquece de novo; sem pessoa, apaga. Vale também para quem já vinha
- * marcada: é o que recupera a volta que morreu entre gravar e varrer. Lança = o ponto não anda.
+ * (`journey_forget` troca a chave dos dela). Com pessoa, esquece de novo; sem pessoa, apaga. A marca vale em qualquer
+ * tempo: é o que recupera a volta que morreu entre gravar e varrer. O telefone só vale se entrou na lista durante o lote:
+ * o que já estava nela pode ser de quem voltou por vontade própria (venda em `orders` não diz a hora). Lança = o ponto
+ * não anda.
  */
 async function varrer(
   deps: DepsDoReprocesso,
@@ -204,7 +208,8 @@ async function varrer(
     .filter((l) => {
       const agora = frescas.get(l.id) ?? l;
       const chave = telefoneDePessoa(agora.telefone, loja.telefones);
-      return agora.esquecido || (chave !== null && esquecidaPeloTelefone(chave, agora, esquecidos));
+      const noMeio = chave !== null && esquecidaPeloTelefone(chave, agora, esquecidos) && !esquecidaPeloTelefone(chave, agora, loja.esquecidos);
+      return agora.esquecido || noMeio;
     })
     .map((l) => chaveDaLinha("visitante", loja.tenantId, etapa, l.id));
   if (chaves.length === 0) return;
@@ -212,6 +217,15 @@ async function varrer(
   for (const pessoa of new Set(achados.flatMap((g) => g.pessoaId ?? []))) await deps.esquecer(loja.tenantId, pessoa);
   const soltos = achados.filter((g) => g.pessoaId === null).map((g) => g.chave);
   if (soltos.length > 0) await deps.apagarSemPessoa(loja.tenantId, soltos);
+}
+
+/**
+ * Antes do fim: um esquecer que ainda corria quando o lote foi relido deixa a conversa sem cadastro com o navegador dela
+ * na visita. Só sai visitante sem pessoa.
+ */
+async function varrerConversas(deps: DepsDoReprocesso, tenantId: string, a: Andamento): Promise<void> {
+  const ids = await deps.conversasMarcadas(tenantId, a);
+  if (ids.length > 0) await deps.apagarSemPessoa(tenantId, ids.map((id) => chaveDaLinha("visitante", tenantId, "chat", id)));
 }
 
 /** O banco recusou o dado desta linha, e recusaria sempre. `22P0x` = nem virou jsonb. */
@@ -236,8 +250,9 @@ export async function percorrer(
   deps: DepsDoReprocesso = DEPS_DO_REPROCESSO,
 ): Promise<Reprocesso & { andamento: Andamento | null }> {
   const conta: Reprocesso = { terminou: false, visitas: 0, puladas: 0, vendas: 0 };
-  if (automatico && (estado.etapa === "fim" || estado.parou === true)) {
-    return { ...conta, terminou: estado.etapa === "fim", andamento: null };
+  const feita = estado.etapa === "fim" && estado.dias === dias;
+  if (automatico && (feita || estado.parou === true)) {
+    return { ...conta, terminou: feita, andamento: null };
   }
   let a = lerAndamento(estado, dias, agora(), automatico);
   const antes = a;
@@ -262,6 +277,7 @@ export async function percorrer(
       const vendas = await deps.vendasDesde(tenantId, new Date(a.desde), a.depois, LOTE);
       if (vendas.length > 0) await deps.creditar(tenantId, vendas.map((v) => v.id));
       conta.vendas += vendas.length;
+      if (vendas.length < LOTE) await varrerConversas(deps, tenantId, a);
       await avancar(vendas.length < LOTE ? ultimaDaEtapa : { depois: vendas[vendas.length - 1] });
       continue;
     }

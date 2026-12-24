@@ -61,6 +61,7 @@ function mundo(o: { cadastros?: number } = {}) {
     identificar: async () => "p",
     visitantes: async () => [],
     esquecer: async () => true,
+    conversasMarcadas: async () => [],
     apagarSemPessoa: async () => {},
     vendasDesde: async () => [],
     creditar: async () => 0,

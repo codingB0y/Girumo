@@ -5,7 +5,7 @@ import { after, before, beforeEach, test } from "node:test";
 
 import { sha256Hex } from "@/lib/meta/dados-do-cliente";
 
-import { cadastrosDaPagina, cadastrosDoSite, apagarVisitantesSemPessoa, comVisitaMedida, conversas, lerReprocesso, lojasComReprocessoPendente, telefonesEsquecidos, visitantesDasChaves, type CadastroAntigo } from "./jornada-reprocessar";
+import { cadastrosDaPagina, cadastrosDoSite, apagarVisitantesSemPessoa, comVisitaMedida, conversasMarcadasSemCadastro, conversas, lerReprocesso, lojasComReprocessoPendente, telefonesEsquecidos, visitantesDasChaves, type CadastroAntigo } from "./jornada-reprocessar";
 
 const LOJA = "aaaaaaaa-0000-4000-8000-000000000001";
 const EM = "2026-12-24T10:00:00.123456+00:00";
@@ -143,7 +143,7 @@ test("os navegadores das chaves do reprocessamento, e apagar os sem pessoa: tudo
 
 test("lojas com a volta por fazer: uma leitura por lote de 100, sem as terminadas e as paradas, na mesma ordem", async () => {
   const lojas = Array.from({ length: 101 }, (_, i) => `l${i}`);
-  tabelas.journey_sources = [{ tenant_id: "l1", state: { etapa: "fim" } }, { tenant_id: "l2", state: { etapa: "site", parou: true } }, { tenant_id: "l3", state: { etapa: "site" } }];
+  tabelas.journey_sources = [{ tenant_id: "l1", state: { etapa: "fim", dias: 90 } }, { tenant_id: "l4", state: { etapa: "fim", dias: 7 } }, { tenant_id: "l2", state: { etapa: "site", parou: true } }, { tenant_id: "l3", state: { etapa: "site" } }];
   const pendentes = await lojasComReprocessoPendente(lojas);
   assert.deepEqual([pendentes.length, pendentes.slice(0, 3)], [99, ["l0", "l3", "l4"]]);
   assert.equal(chamadas.length, 2);
@@ -154,8 +154,17 @@ test("lojas com a volta por fazer: uma leitura por lote de 100, sem as terminada
 
 test("a linha do reprocessamento de uma loja, para o admin", async () => {
   assert.equal(await lerReprocesso(LOJA), null);
-  tabelas.journey_sources = [{ state: { etapa: "fim", trava: "t" }, last_ok_at: EM, last_error: null }];
+  tabelas.journey_sources = [{ state: { etapa: "fim", dias: 90, trava: "t" }, last_ok_at: EM, last_error: null }];
   assert.deepEqual(await lerReprocesso(LOJA), { etapa: "fim", parou: false, ultimoOk: EM, erro: null });
   assert.equal(chamadas.at(-1)?.busca.get("source"), "eq.reprocessar");
+  soDaLoja();
+});
+
+test("conversas marcadas e sem cadastro: da loja, na janela", async () => {
+  tabelas.chat_sessions = [{ id: "c1" }];
+  assert.deepEqual(await conversasMarcadasSemCadastro(LOJA, JANELA), ["c1"]);
+  const { busca } = chamadas[0];
+  assert.deepEqual([busca.get("forgotten_at"), busca.get("capture_id")], ["not.is.null", "is.null"]);
+  assert.deepEqual(busca.getAll("created_at"), [`gte.${JANELA.desde}`, `lte.${JANELA.ate}`]);
   soDaLoja();
 });

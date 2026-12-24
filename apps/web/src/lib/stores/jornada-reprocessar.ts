@@ -226,8 +226,8 @@ export async function lojasComReprocessoPendente(lojas: string[]): Promise<strin
     const { data, error } = await getSupabaseAdmin()
       .from("journey_sources").select("tenant_id, state").eq("source", "reprocessar").in("tenant_id", lojas.slice(i, i + LOTE));
     if (error) throw falha("journey_sources", error);
-    for (const l of (data ?? []) as { tenant_id: string; state: { etapa?: unknown; parou?: unknown } | null }[]) {
-      if (l.state?.etapa === "fim" || l.state?.parou === true) encerradas.add(l.tenant_id);
+    for (const l of (data ?? []) as { tenant_id: string; state: { etapa?: unknown; dias?: unknown; parou?: unknown } | null }[]) {
+      if ((l.state?.etapa === "fim" && l.state.dias === 90) || l.state?.parou === true) encerradas.add(l.tenant_id);
     }
   }
   return lojas.filter((l) => !encerradas.has(l));
@@ -240,10 +240,26 @@ export async function lerReprocesso(tenantId: string): Promise<LinhaDoReprocesso
   const { data, error } = await getSupabaseAdmin()
     .from("journey_sources").select("state, last_ok_at, last_error").eq("tenant_id", tenantId).eq("source", "reprocessar").limit(1);
   if (error) throw falha("journey_sources", error);
-  const l = (data as { state: { etapa?: unknown; parou?: unknown } | null; last_ok_at: string | null; last_error: string | null }[] | null)?.[0];
+  const l = (data as { state: { etapa?: unknown; dias?: unknown; parou?: unknown } | null; last_ok_at: string | null; last_error: string | null }[] | null)?.[0];
   if (!l) return null;
-  const etapa = typeof l.state?.etapa === "string" ? l.state.etapa : null;
+  // A volta terminada de menos de 90 dias (chamada à rota) não é a dos 90: o cron ainda vai fazer.
+  const curta = l.state?.etapa === "fim" && l.state.dias !== 90;
+  const etapa = typeof l.state?.etapa === "string" && !curta ? l.state.etapa : null;
   return { etapa, parou: l.state?.parou === true, ultimoOk: l.last_ok_at, erro: l.last_error };
+}
+
+/** As conversas sem cadastro que `journey_forget` marcou, na janela. */
+export async function conversasMarcadasSemCadastro(tenantId: string, janela: JanelaDoReprocesso): Promise<string[]> {
+  const ids: string[] = [];
+  for (;;) {
+    const { data, error } = await getSupabaseAdmin()
+      .from("chat_sessions").select("id").eq("tenant_id", tenantId).not("forgotten_at", "is", null).is("capture_id", null)
+      .gte("created_at", janela.desde).lte("created_at", janela.ate).order("id", { ascending: true }).range(ids.length, ids.length + PAGINA - 1);
+    if (error) throw falha("chat_sessions", error);
+    const pagina = (data ?? []) as { id: string }[];
+    ids.push(...pagina.map((l) => l.id));
+    if (pagina.length < PAGINA) return ids;
+  }
 }
 
 /** Dos navegadores com estas chaves, a pessoa de cada um. Para a varredura de quem foi esquecida no meio de um lote. */
