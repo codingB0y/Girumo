@@ -97,7 +97,7 @@ export function avisoDaFonte(fonte: FonteComAviso, desde: string): { title: stri
   if (fonte === "bling") {
     return {
       title: "O Bling parou de ser lido",
-      body: `Sem leitura desde ${quando}. As vendas novas não entram no funil até voltar.`,
+      body: `Sem leitura desde ${quando}. Vendas novas podem faltar no funil até voltar.`,
       href: HREF_DA_FONTE.bling,
     };
   }
