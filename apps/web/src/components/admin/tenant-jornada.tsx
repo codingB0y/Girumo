@@ -5,8 +5,8 @@ import React, { useState } from "react";
 
 import { reprocessarTudo } from "@/lib/jornada/reprocessar-admin";
 
-/** Liga e desliga a Jornada por loja. `enabled === null`: a leitura falhou. */
-export function TenantJornada({ tenantId, enabled }: { tenantId: string; enabled: boolean | null }) {
+/** Liga e desliga a Jornada por loja. `enabled === null`: a leitura falhou. `situacao`, dos 90 dias de antes: idem. */
+export function TenantJornada({ tenantId, enabled, situacao }: { tenantId: string; enabled: boolean | null; situacao: string | null }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -19,6 +19,7 @@ export function TenantJornada({ tenantId, enabled }: { tenantId: string; enabled
     setFeito(null);
     setFeito(await reprocessarTudo(tenantId));
     setRodando(false);
+    router.refresh();
   }
 
   async function alternar() {
@@ -79,9 +80,10 @@ export function TenantJornada({ tenantId, enabled }: { tenantId: string; enabled
             onClick={reprocessar}
             className="inline-flex min-h-11 items-center rounded-[var(--radius-control)] border border-line-200 px-4 text-15 font-semibold disabled:opacity-60"
           >
-            {rodando ? "Reprocessando" : "Reprocessar 90 dias"}
+            {rodando ? "Refazendo" : "Refazer os 90 dias"}
           </button>
-          <p className="text-13 text-neutral-600">Monta as visitas dos cadastros e conversas antigas e refaz o crédito das vendas.</p>
+          <p className="text-13 text-neutral-600">Os 90 dias de antes entram sozinhos logo depois de ligar.</p>
+          {situacao && <p className="w-full text-13 text-neutral-600">{situacao}</p>}
           {feito && (
             <p role={feito.ok ? "status" : "alert"} className={feito.ok ? "w-full text-13 text-success-700" : "w-full text-13 text-danger-700"}>
               {feito.texto}
