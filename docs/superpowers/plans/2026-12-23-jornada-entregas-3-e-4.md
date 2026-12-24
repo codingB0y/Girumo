@@ -1,7 +1,9 @@
 # Jornada — entregas 3 e 4: verba no lugar certo, atendimento ligado e extras (17 PRs)
 
 > Índice: `2026-12-23-jornada-00-indice.md` (regras gerais, revisão, fechamento). Aqui estão os contratos destas duas
-> entregas e uma ficha por PR. Card do quadro: `jornada`. Começam depois da entrega 1 no ar e do "segue" do Igor.
+> entregas e uma ficha por PR. Card do quadro: `jornada`. Cada PR começa quando a
+> dependência dele deixa. Tudo nasce desligado; **ligar** numa loja o envio de conversão, de público ou o número do
+> atendimento é só com o OK do Igor.
 
 **Aceite da entrega 3** (na loja-piloto):
 1. Gasto de 7 dias na Girumo igual ao do Google Ads e ao do Gerenciador da Meta, por campanha, com até 1% de diferença.
@@ -25,8 +27,8 @@ Todas com RLS ligado e **sem policy para `authenticated`**: gasto é dado de cai
 
 | Tabela | Colunas além de `tenant_id` |
 |---|---|
-| `ad_accounts` (pk `tenant_id, platform, account_id`) | `platform` (`google`, `meta`); `account_name`; `currency`, `timezone`; `tax_pct numeric(5,2)` (vazio = "sem imposto" escrito na tela); `status` (`ativa`, `reautorizar`, `erro`); `last_sync_at`, `last_error` |
-| `ad_entities` (pk `tenant_id, platform, kind, external_id`) | `account_id`; `kind` (`campanha`, `conjunto`, `anuncio`); `parent_id`; `name`; `known_names text[]` ≤ 20 (todo nome já visto, mais os que a loja ligar à mão); `status`; `synced_at` |
+| `ad_accounts` (pk `tenant_id, platform, account_id`) | `platform` (`google`, `meta`); `account_name`; `currency`, `timezone`; `tax_pct numeric(5,2)` (vazio = "sem imposto" escrito na tela); `included boolean` (conta entra na soma; a loja desliga a que foi escolhida errada); `status` (`ativa`, `reautorizar`, `erro`); `last_sync_at`, `last_error` |
+| `ad_entities` (pk `tenant_id, platform, kind, external_id`) | `account_id`; `kind` (`campanha`, `conjunto`, `anuncio`); `parent_id`; `name`; `known_names text[]` ≤ 20 (todo nome já visto); `picks text[]` (nome que a loja apontou à mão para esta: um nome aponta para uma só em toda a loja); `status`; `synced_at` |
 | `ad_spend_daily` (pk `tenant_id, platform, day, campaign_id, adset_id, ad_id`) | `account_id`; `cost numeric(12,2)`, `impressions`, `clicks`; `lost_budget numeric(5,2)` (parte das buscas perdida por falta de verba; só Google, só na linha da campanha). Conjunto e anúncio vazios = `''` |
 | `ad_keywords_daily` (pk `tenant_id, day, campaign_id, adset_id, keyword, match_type`) | `cost`, `impressions`, `clicks`: quanto custou cada palavra comprada |
 | `google_click_keywords` (pk `tenant_id, gclid`) | `day`; `campaign_id`, `adset_id`, `ad_id`; `keyword`, `match_type` |
@@ -34,8 +36,8 @@ Todas com RLS ligado e **sem policy para `authenticated`**: gasto é dado de cai
 | `organic_queries_daily` (pk `tenant_id, day, page, query`) | `impressions`, `clicks`, `position numeric(6,2)` |
 
 **Como o gasto acha a venda.** Pelo `ad_id` do crédito; sem ele, pelo texto do link em `known_names` (sem diferença de
-maiúscula e de espaço nas pontas). Dois candidatos com o mesmo nome: não escolhe, mostra "nome repetido" e a loja liga à
-mão. Gasto sem venda aparece; venda paga sem gasto aparece com `–`, nunca com zero.
+maiúscula e de espaço nas pontas). Dois candidatos com o mesmo nome: vale o que está em `picks`; sem ele, não escolhe,
+mostra "nome repetido" e a loja liga à mão. Gasto sem venda aparece; venda paga sem gasto aparece com `–`, nunca com zero.
 
 **Automático e lançado à mão nunca somam.** Campanha com gasto diário num dia ignora o lançamento à mão daquele dia, e a
 tela diz "trocado pelo automático". Plataforma sem conexão (TikTok, Kwai) continua à mão.
@@ -151,7 +153,8 @@ rodada e 30 uma vez por dia, porque o Google corrige o gasto para trás; na prim
   palavra, como a Performance Max): o total bate com o do Google.
 - Mais de 5 páginas de resposta não perde linha em silêncio.
 - Campanha renomeada continua ligada; dois anúncios com o mesmo nome não são escolhidos no chute.
-- Moeda diferente de real ou fuso diferente de São Paulo: a tela avisa e não soma.
+- Moeda diferente de real, ou fuso que não é o de São Paulo nem outro do Brasil em UTC−3 (Bahia, Fortaleza, Recife, Maceió,
+  Belém, Araguaína, Santarém): a tela avisa e não soma. Conta trocada continua somando até a loja desligar.
 - Automático e à mão no mesmo dia: conta um só.
 - Token recusado marca `reautorizar` e não apaga gasto antigo.
 - A aba Anúncios de hoje continua com o gasto que ela já mostrava para quem não ligou a Jornada.
@@ -237,6 +240,10 @@ A fila, `podeSair`, o envio para a Meta e o Google e os eventos que **não exist
 venda paga na Yampi de loja sem Bling. Os emissores de hoje não mudam neste PR.
 
 **Primeira tarefa: prova P11** (dá para desfazer uma conversão no Google?).
+
+**Decidido:** o "pode" de quem ligou o telefone pelo formulário vale para a pessoa, como em qualquer formulário de hoje.
+Quem barra é "só medir" em qualquer navegador dela. A visita `retroativo` nasce `sem_resposta`: a resposta se olha em todos
+os visitantes da pessoa, e não na visita.
 
 **Provar.**
 - A tabela de `podeSair` inteira, com venda que chega pelo Bling de quem respondeu "só medir" no site, e com a pessoa que
