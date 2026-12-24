@@ -42,10 +42,20 @@ test("o lembrete com botão próprio sai só com ele, no lugar dos botões da pe
 test("tocar ou digitar o botão do lembrete segue por `reminder` sem gravar a resposta; a pergunta continua valendo", () => {
   for (const q of [pergunta(), pergunta({ buttons: undefined, choices: ["Bebê", "Juvenil"] }), pergunta({ buttons: undefined })]) {
     assert.deepEqual(decidir(q, "Ver todos os kits", "run-1:q:lembrete"), { nodeId: "q", out: "reminder" });
-    assert.deepEqual(decidir(q, "quero ver todos os kits"), { nodeId: "q", out: "reminder" });
+    assert.deepEqual(decidir(q, "ver todos os KITS"), { nodeId: "q", out: "reminder" });
   }
+  assert.equal(decidir(pergunta(), "quero ver todos os kits")?.out, "reminder");
   assert.deepEqual(decidir(pergunta(), null, "run-1:q:b1"), { nodeId: "q", out: "b1", guardar: { campo: "idade", valor: "Juvenil" } });
   assert.equal(decidir(pergunta(), "bebê, ver todos os kits")?.out, "b0", "respondeu à pergunta: a resposta vale mais que o lembrete");
+});
+
+test("texto digitado que responde à pergunta não cai no lembrete, mesmo parecido com o botão dele", () => {
+  const livre = (button: string, extra: Partial<MessageNode> = {}) => pergunta({ buttons: undefined, reminder: { ...LEMBRETE, button }, ...extra });
+  const saida = (q: MessageNode, texto: string) => decidir(q, texto)?.out;
+  assert.equal(saida(livre("Sim, ver todos", { wait: { minutes: 1380, keywords: ["sim", "quero"] } }), "sim"), "replied");
+  assert.equal(saida(livre("Sim, ver todos"), "sim, tenho loja"), "replied");
+  assert.equal(saida(livre("Sim"), "sim, tenho loja"), "replied");
+  assert.equal(saida(livre("Quero ver", { button: "Quero ver" }), "quero ver"), "replied");
 });
 
 test("toque no lembrete de outro bloco, de outro run ou que perdeu o botão não vira resposta", () => {

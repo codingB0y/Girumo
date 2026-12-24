@@ -5,6 +5,7 @@ import {
   LINK_RESERVE_BYTES,
   MAX_MESSAGE_BYTES,
   MAX_TEXT_WITH_BUTTON,
+  MAX_VIDEOS_SEGUIDOS,
   MAX_WAIT_MINUTES,
   buttonIndex,
   choiceIndex,
@@ -14,6 +15,7 @@ import {
   type TriggerNode,
 } from "./types";
 import { validateButtons } from "./buttons";
+import { videosAlemDoLimite } from "./videos-seguidos";
 import { validateChoices, validateCondition, validateHandoff, validateReminder, validateTag } from "./validate-nodes";
 
 export type IssueCode =
@@ -38,6 +40,7 @@ export type IssueCode =
   | "botao_no_primeiro_direct"
   | "midia_vazia"
   | "midia_invalida"
+  | "videos_demais"
   | "midia_no_primeiro_direct"
   | "lembrete_no_primeiro_direct"
   | "lembrete_no_meio"
@@ -206,6 +209,10 @@ export function validateFlow(def: FlowDef, ctx: ValidateContext): Issue[] {
     add("ciclo_sem_condicao", ciclo[0], "O fluxo volta pra um bloco sem passar por uma condição.");
   }
 
+  for (const id of videosAlemDoLimite(def, (e) => esperaResposta(def, e))) {
+    add("videos_demais", id, `São mais de ${MAX_VIDEOS_SEGUIDOS} vídeos seguidos até aqui, e o envio pode parar no meio. Ponha antes uma mensagem com botão, como “Ver mais”.`);
+  }
+
   if (ctx.accountConnected === false) add("sem_conta", null, "Conecte o Instagram pra publicar.");
   return issues;
 }
@@ -275,7 +282,7 @@ const GRUPOS = [
   { chave: "palavras", rotulo: "Palavras que disparam", codes: ["sem_gatilho", "gatilhos_demais", "sem_palavra", "palavra_repetida", "palavra_em_uso", "qualquer_em_uso"] },
   { chave: "textos", rotulo: "Texto de cada direct", codes: ["texto_vazio", "texto_longo", "botao_vazio", "botao_sem_espera", "botoes_invalidos", "escolhas_invalidas", "midia_vazia", "midia_invalida"] },
   { chave: "campanha", rotulo: "Campanha do convite", codes: ["sem_convite", "sem_campanha", "campanha_inexistente"] },
-  { chave: "regras", rotulo: "Regras do Instagram", codes: ["botao_no_primeiro_direct", "midia_no_primeiro_direct", "lembrete_no_primeiro_direct", "lembrete_no_meio", "segundo_direct_sem_resposta", "condicao_cedo", "espera_longa", "fase_seguinte"] },
+  { chave: "regras", rotulo: "Regras do Instagram", codes: ["botao_no_primeiro_direct", "midia_no_primeiro_direct", "lembrete_no_primeiro_direct", "lembrete_no_meio", "segundo_direct_sem_resposta", "condicao_cedo", "espera_longa", "videos_demais", "fase_seguinte"] },
   { chave: "ligacoes", rotulo: "Blocos ligados", codes: ["bloco_solto", "ciclo_sem_condicao", "aresta_invalida", "id_duplicado", "campo_invalido", "etiqueta_invalida", "condicao_incompleta"] },
   { chave: "conta", rotulo: "Conta do Instagram conectada", codes: ["sem_conta"] },
 ] as const satisfies readonly { chave: GrupoChave; rotulo: string; codes: readonly IssueCode[] }[];

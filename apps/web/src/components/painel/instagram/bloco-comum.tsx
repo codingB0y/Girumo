@@ -1,4 +1,7 @@
 import type { NodePatch } from "@/lib/ig/flow/edit";
+import { blocosSoltos } from "@/lib/ig/flow/buttons-edit";
+import { nodeById } from "@/lib/ig/flow/graph";
+import { tituloDoBloco } from "@/lib/ig/flow/labels";
 import type { FlowDef, FlowNode } from "@/lib/ig/flow/types";
 import type { Issue } from "@/lib/ig/flow/validate";
 
@@ -6,6 +9,17 @@ export type CampanhaOpcao = { slug: string; name: string };
 
 /** O que cada formulário de bloco recebe. `editarDef` serve às operações que mexem nas ligações. */
 export type Confirmar = (pedido: { titulo: string; texto: string; rotulo: string; destrutivo?: boolean }) => Promise<boolean>;
+
+const MAX_NOMES = 5;
+
+/** Se a troca deixa algum bloco sem caminho, pergunta antes. `true` = pode trocar. */
+export async function confirmarSoltos(antes: FlowDef, depois: FlowDef, confirmar: Confirmar, titulo: string, rotuloOk: string): Promise<boolean> {
+  const soltos = blocosSoltos(antes, depois);
+  if (soltos.length === 0) return true;
+  const nomes = soltos.slice(0, MAX_NOMES).map((id) => { const n = nodeById(antes, id); return n ? `“${tituloDoBloco(n)}”` : id; }).join(", ");
+  const resto = soltos.length > MAX_NOMES ? ` e mais ${soltos.length - MAX_NOMES}` : "";
+  return confirmar({ titulo, texto: `Assim, ${nomes}${resto} ficam sem caminho e vão para “Blocos soltos”.`, rotulo: rotuloOk, destrutivo: true });
+}
 
 export type FormProps = {
   node: FlowNode;

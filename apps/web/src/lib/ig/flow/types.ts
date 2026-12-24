@@ -186,5 +186,10 @@ export const MAX_KEYWORD_LENGTH = 40;
 export const MAX_PUBLIC_REPLY = 300;
 /** Um catálogo inteiro em vídeo pede dois blocos por kit (vídeo e texto). */
 export const MAX_NODES = 150;
+/**
+ * Vídeos que saem em seguida, sem esperar a pessoa. Cada um leva até uns 31 s para o Instagram aceitar e o envio todo
+ * cabe nos 300 s do webhook (`maxDuration`): mais que isso, ele seria cortado no meio, sem aviso.
+ */
+export const MAX_VIDEOS_SEGUIDOS = 8;
 /** Uma pergunta cheia tem 13 escolhas + `other` + `timeout`. */
 export const MAX_EDGES = MAX_NODES * (MAX_CHOICES + 2);

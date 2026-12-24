@@ -1,6 +1,6 @@
-import { choiceFromPayload, matchChoice } from "@/lib/ig/flow/choices";
+import { alternativesOf, choiceFromPayload, matchChoice } from "@/lib/ig/flow/choices";
 import { botaoDoLembrete, buttonOut, choiceOut, gotoButtons, MAX_BUTTONS, type FlowDef, type FlowOut, type MessageNode } from "@/lib/ig/flow/types";
-import { matchKeyword } from "@/lib/ig/match-keyword";
+import { matchKeyword, normalizeForMatch } from "@/lib/ig/match-keyword";
 import type { MensagemRecebida } from "@/lib/ig/webhook/events";
 import { payloadDoBotao, payloadDoLembrete, type Retomada } from "./advance";
 
@@ -20,13 +20,18 @@ function botaoDoPayload(payload: string, runId: string, nodeId: string): number 
   return /^\d$/.test(resto) && Number(resto) < MAX_BUTTONS ? Number(resto) : null;
 }
 
-/** Ela tocou no botão próprio do lembrete, ou digitou o rótulo dele (sem casar também com uma opção da pergunta)? */
+/**
+ * Ela tocou no botão próprio do lembrete, ou digitou o rótulo dele? Digitado, a resposta à pergunta vale mais: não pode
+ * casar com nenhuma opção dela, e onde qualquer texto é resposta só o rótulo inteiro conta.
+ */
 function aceitouOLembrete(no: MessageNode, runId: string, payload: string | undefined, texto: string): boolean {
   const rotulo = botaoDoLembrete(no);
   if (!rotulo?.trim()) return false;
   if (payload) return payload === payloadDoLembrete(runId, no.id);
-  const opcoes = [...gotoButtons(no).map((i) => no.buttons?.[i]?.label ?? ""), ...(no.choices ?? [])];
-  return matchChoice(texto, [rotulo, ...opcoes]) === 0;
+  const escolhas = [...gotoButtons(no).map((i) => no.buttons?.[i]?.label ?? ""), ...(no.choices ?? [])].flatMap(alternativesOf);
+  const respostas = [...escolhas, ...(no.wait?.keywords ?? [])].filter((r) => r.trim());
+  if (matchKeyword(texto, [...respostas, no.button ?? ""].filter(Boolean)) !== null) return false;
+  return respostas.length > 0 ? matchKeyword(texto, [rotulo]) !== null : normalizeForMatch(texto) === normalizeForMatch(rotulo);
 }
 
 /**

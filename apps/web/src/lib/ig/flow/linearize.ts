@@ -52,6 +52,20 @@ export function linearize(def: FlowDef): Passo[] {
   });
 }
 
+/**
+ * O desvio em lista reta: enquanto o bloco só segue em frente (`next`), o próximo é irmão, não filho. Sem isso, um
+ * catálogo de vídeos num desvio desceria um nível por bloco e os formulários ficariam sem largura.
+ */
+export function emLinha(passo: Passo): Passo[] {
+  const lista: Passo[] = [];
+  for (let atual: Passo | null = passo; atual; ) {
+    const unico: Ramo | null = atual.ramos.length === 1 && atual.ramos[0].out === "next" ? atual.ramos[0] : null;
+    lista.push(unico?.alvo ? { ...atual, ramos: [] } : atual);
+    atual = unico?.alvo ?? null;
+  }
+  return lista;
+}
+
 /** `jaAparece` é acumulado de propósito entre todos os desvios da trilha. */
 function ramo(def: FlowDef, from: string, out: FlowOut, jaAparece: Set<string>): Ramo {
   const alvoId = targetOf(def, from, out);
