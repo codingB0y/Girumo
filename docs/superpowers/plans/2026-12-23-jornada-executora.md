@@ -88,7 +88,9 @@ ou um duplo com a assinatura do contrato. O PR só abre com **todas** as depend�
 - `.select()` corta em 1.000 linhas sem erro: paginar com ordem estável. `numeric` pode chegar como texto pelo PostgREST.
 - Cursor por data com empate pula linha: desempate por id, e avance só depois de gravar.
 - `jsonb_agg` sem `order by` muda de ordem entre bancos.
-- Conflito no fim de `API_CONTRACTS.md` ou `NEXT.md` com outro PR: ficam as duas seções.
+- **Rota nova e passagem de bastão vão em `apps/web/system/jornada/<PR>.md`** (`V1.md`, `T2.md`…), com as seções "Contrato" e
+  "Passagem", o que se aplicar. Nada no fim de `API_CONTRACTS.md` nem de `NEXT.md`: todos escreviam na mesma linha, e cada PR
+  que entrava obrigava os outros a outra rodada de CI. Já escreveu lá? Mova antes de abrir.
 - Tela: foto em 390, 768 e 1280 px, comparada com o quadro do mockup. O CSS do mockup vira classe do painel; os números dele
   são exemplo.
 

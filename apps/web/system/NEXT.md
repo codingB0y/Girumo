@@ -3,6 +3,8 @@
 > Status 2026-06-24: plano legado. A migracao atual usa Supabase Auth, Supabase Postgres/RLS/Storage,
 > Stripe e engine em VPS/Coolify. Prisma, Neon e Asaas nao sao mais o caminho alvo.
 
+> **Série Jornada:** a passagem de cada PR está em [`jornada/`](jornada/README.md), um arquivo por PR.
+
 ---
 
 # 📍 COMECE AQUI — estado em 2026-07-29

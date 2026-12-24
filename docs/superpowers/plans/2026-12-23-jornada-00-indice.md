@@ -63,7 +63,9 @@ pessoal, dinheiro, dono de rota viva) ou **padrão** (tela com mockup, cópia fi
 | J1 | `feat/jornada-banco` | — | sim | sim | alto | Tabelas de visita, evento, pessoa e chave; RPCs de gravar, identificar, juntar, esquecer e limpar; liberação por loja |
 | J2 | `feat/jornada-nucleo` | — | | | alto | Funções puras: código, pacote, entrada, funis, caminho |
 | J3 | `feat/jornada-coletor` | J1, J2 | | sim | alto | `POST /api/p/j`, configuração pública, stores, liga e desliga no admin |
+| J1b | `feat/jornada-coletor` | J3 | sim | sim | alto | Pacote fora de ordem, hora da resposta do aviso e fonte `ads-…` |
 | J4 | `feat/jornada-etiqueta` | J3 | | sim | alto | Medidor no `w.js` e no `t.js`: visita, cliques, WhatsApp, Yampi, troca de domínio |
+| J4b | `feat/jornada-etiqueta` | J4, J1b | | sim | alto | O contato digitado num formulário do site da loja |
 | J5 | `feat/jornada-superficies` | J4 | | sim | alto | Bio, `/r/`, `/c/` e `/p/` carregam a visita |
 | J6 | `feat/jornada-contatos` | J4 | | sim | padrão | Chat, cadastro do site e formulário viram pessoa |
 | V1 | `feat/jornada-vendas-banco` | J1, J2 | sim | sim | alto | Venda, crédito, fontes; função pura do crédito |
@@ -129,13 +131,16 @@ pessoal, dinheiro, dono de rota viva) ou **padrão** (tela com mockup, cópia fi
 - **Começar é uma coisa, entrar é outra.** O PR pode começar quando a dependência já tem código na branch dela (ler com
   `git show origin/<branch>:<arquivo>`; nunca fazer branch nem merge a partir dela). Só **abre** com todas as dependências
   na `main`, depois de `git merge origin/main` e do gate refeito com as funções de verdade.
-- **Prioridade** pelo caminho mais longo de dependências: J3, M1, J4, V1, M2, V2a, T1, M3, V2b, M4, V2c, T2, T4, M5a, M7,
-  M5b, C1, M9a, C2a, M14a, G1a, W1, M9b, V3, M14b, C3, C2b, M6, M10, G2, T3, G3, G1b, T5, J5, W2, M17, M16, X4, J6, M11, M15,
+- **Prioridade** pelo caminho mais longo de dependências: J3, M1, J4, V1, M2, V2a, T1, M3, V2b, M4, V2c, T2, J1b, T4, M5a, M7,
+  M5b, J4b, C1, M9a, C2a, M14a, G1a, W1, M9b, V3, M14b, C3, C2b, M6, M10, G2, T3, G3, G1b, T5, J5, W2, M17, M16, X4, J6, M11, M15,
   C4, M12, M13, G4, C5, X2, X3, M8, X1.
 - **PR só depois das duas revisões:** uma rodada de CI por PR. Enquanto o `e2e` de todos usar o mesmo banco de dev, **uma
   rodada por vez**: em 85 rodadas medidas, sozinha falhou 7%; com outra junto, 30%.
-- **Uma migração aberta por vez**, na ordem em que ficam prontas. PR com migração, em 24/12: J1, V1, T1, M1, M7, M14a, G1a,
-  C2a, C3, W1 e X4.
+- **Uma migração aberta por vez**, na ordem em que ficam prontas. PR com migração, em 24/12: J1, V1, J1b, T1, M1, M7, M14a,
+  G1a, C2a, C3, W1 e X4.
+- **Contrato e passagem em arquivo próprio.** Cada PR escreve em `apps/web/system/jornada/<PR>.md`, e não mais no fim de
+  `API_CONTRACTS.md` e `NEXT.md`: com todos escrevendo na mesma linha, cada PR que entra põe os outros em conflito, e cada
+  conflito custa outra rodada de CI.
 - **Mesmo arquivo:** J5 e M3 mexem em `short-link-click.ts`, J4 e M2 em `next.config.ts`, J3 e M1 em `tenant-settings.ts`.
   Quem entra depois puxa a `main` e adapta.
 - **Conferência 1**, depois das telas do funil: o Igor olha o cone com os dados da piloto. Não segura a fila.
@@ -260,7 +265,8 @@ export function tempoDoEvento(a: number, agora: number): number;
 
 // entrada.ts — usa classificarOrigem. Fonte que ele não conhece inteira vale pelo começo, até o primeiro "-" ou "_":
 // `google-perfil` é Google, `ig_stories` é Instagram (de duas letras, só `ig`, `fb` e `wa`). `bio` e `bio-…` são orgânico,
-// na rede do referrer ou, sem ele, no Instagram. `grupo` e `grupo-…` são WhatsApp. `chat-girumo` é link do próprio chat:
+// na rede do referrer ou, sem ele, no Instagram. `ads-…` e `anuncio-…` são pago (J1b), no canal do clique ou do referrer
+// ou, sem eles, com o próprio nome. `grupo` e `grupo-…` são WhatsApp. `chat-girumo` é link do próprio chat:
 // `direto`. (Link de loja de verdade vem assim, quase sempre sem `utm_medium`.)
 // Vira "grupo" quando o canal é WhatsApp ou o meio é grupo/privado, **e o clique não é pago** ("WhatsApp (pago)" continua
 // `pago`).
@@ -437,6 +443,9 @@ pessoa que respondeu "só medir": a resposta dela tem de durar mais que a visita
   **Com telefone:** grava `site_captures` (`source = 'form'`, `event_id = i`) com a origem de `origemParaCadastro` e chama
   `journey_identify`. **Só com e-mail:** identifica e não grava linha (`site_captures.whatsapp` é obrigatória). Só para
   formulário que a loja ligou na tela Rastreamento.
+- **Hora da resposta (J1b).** Pacote e contato ganham `ct?: number`: segundos desde 1970, sempre ao lado de `cv`. Vale a
+  resposta mais nova, e empate vale "só medir"; sem `ct`, vale a hora do pacote. GPC manda `c: 2` sem `cv` nem `ct`.
+  `lerPacote` recusa o pacote inteiro com campo que não conhece: a etiqueta só manda `ct` depois do J1b no ar (J4b).
 - `GET /api/p/j/c/<chave>` — público, `Access-Control-Allow-Origin: *`, CDN 5 min: `{ ligado: boolean, loja: string,
   dominios: string[], aviso: null | { versao, texto, link }, forms: string[], checkout: string[] }`. Loja desligada:
   `{ "ligado": false }`. `loja` são os 8 primeiros caracteres do sha256 do `tenant_id`; `dominios`, os hosts que trocam
@@ -486,7 +495,7 @@ export async function esquecer(tenantId: string, pessoaId: string): Promise<bool
 ### Etiqueta (J4)
 
 Fonte em `lib/jornada/medidor/`, empacotada por `scripts/build-chat-widget.mjs`: dentro de `public/chat/w.js` (teto
-sobe de 6 para 11 KB com gzip) e sozinha em `public/j/t.js` (até 7 KB). A linha do `t.js`:
+sobe de 6 para 11 KB com gzip) e sozinha em `public/j/t.js` (até 7,5 KB). A linha do `t.js`:
 `<script async src="https://www.girumo.com.br/j/t.js" data-girumo="gs_…"></script>`.
 
 - **Começa** lendo `GET /api/p/j/c/<chave>`. `ligado: false` → não faz mais nada. Até a resposta, os eventos esperam na
@@ -496,6 +505,8 @@ sobe de 6 para 11 KB com gzip) e sozinha em `public/j/t.js` (até 7 KB). A linha
   `girumo_g_<loja>`, `_gj_<loja>` e a sacola (M9a).
 - **Visita** em `localStorage["girumo_v"]` (`VisitaGuardada`) e no cookie `_gjv` (`<visita>.<marca>`, 30 minutos
   renovados a cada evento), com o mesmo domínio e o mesmo sufixo da chave. Quando nasce outra: `abreVisita`.
+- **Resposta do aviso** no cookie `_gjc`: `<1|2>.<versão>.<segundos em base 36>`, com o mesmo domínio e sufixo. Na leitura a
+  hora é opcional; entre duas respostas vale a mais nova, e empate vale "só medir".
 - **Link de dentro não muda a origem.** Quem chega de dentro (`chegouDeDentro`) continua a visita, e a UTM e o referrer
   da URL não contam; se a visita já parou há 30 minutos, a nova nasce `direto`. É o caso do link do chat com `utm_source`
   próprio e do botão da bio: sem isso, eles tomariam o crédito do anúncio que trouxe a pessoa. O toque em link da própria
@@ -503,7 +514,7 @@ sobe de 6 para 11 KB com gzip) e sozinha em `public/j/t.js` (até 7 KB). A linha
 - **Página**: entrada e troca de endereço sem recarregar. **Clique**: link, botão e `[data-girumo-evento]`, com o texto
   até 60 caracteres (nunca valor de campo).
 - **WhatsApp**: link `wa.me`, `api.whatsapp.com` ou `whatsapp://` ganha o código no texto na hora do toque
-  (`comCodigo`), sem impedir o clique. **Grupo**: link `chat.whatsapp.com` vira `grupo`; o `/r/` e o `/c/` da Girumo já
+  (`comCodigo`), sem impedir o clique. O toque no WhatsApp de dentro do chat do site é o mesmo evento `whatsapp`. **Grupo**: link `chat.whatsapp.com` vira `grupo`; o `/r/` e o `/c/` da Girumo já
   registram no servidor.
 - **Yampi**: link de pagamento (`/r/<TOKEN>` nos hosts de `checkout`, ou token de 10 maiúsculas e números em qualquer
   host; também `TOKEN:2,TOKEN:1`, que é a sacola) ganha `metadata[gj]=<chave do visitante>`; o que já existe na URL fica.
@@ -514,6 +525,8 @@ sobe de 6 para 11 KB com gzip) e sozinha em `public/j/t.js` (até 7 KB). A linha
   loja lê o cookie `_gj` e põe os 5 primeiros caracteres, em maiúsculas, no fim da mensagem.
 - **Produto e sacola**: `data-girumo-produto`, depois `data-sku`, depois `Product` do dado estruturado da página.
 - **Vídeo**: 3 s, 50% e fim. **Formulário**: começou e enviou (sem conteúdo).
+- **Contato do formulário (J4b):** só na página que a loja ligou (`forms`), um segundo arquivo, `public/j/f.js`, lê telefone,
+  e-mail e nome no envio e manda a `POST /api/p/j/contato`. Nenhum outro campo.
 - **Troca de domínio**: link para outro host de `dominios` ganha `?gv=` (`montarGv`); quem recebe confere a loja e o
   tempo (`lerGv`), guarda o visitante e a visita no lugar dos que tinha e tira da URL.
 - **Envio**: `sendBeacon`, com `fetch` `keepalive` de reserva; a cada 5 s com fila, ao esconder a página e antes de sair.
@@ -642,7 +655,10 @@ uma com trava, cursor em `journey_sources` e prazo próprio; falha de uma não s
    passada, que um cursor por data perderia.
 3. `yampi` (V2b): `yampi_events` por `received_at`. Carrinho → contato e sacola; pedido → venda, com itens (nome, SKU,
    quantidade, preço) e o visitante de `metadata[gj]` (no aviso, `metadata.data[]` com `{ key, value }`). Sem `gj`: com
-   `utm_*`, `gclid` ou `pagina` no aviso, vira uma visita `retroativo`; sem nada disso, só o contato. **A Girumo guarda
+   `utm_*`, `src`, clique ou `pagina` no aviso, vira uma visita `retroativo` (uma por compra, `sem_resposta`, e às vezes
+   sem `landing_host`); sem nada disso, só o contato. A fonte é a primeira de `PARAMETROS_DA_FONTE` com valor. Mensagem de
+   recuperação da própria Yampi (`WhatsApp_Yampi`; `Email` com meio `frequency…`) não é origem: vale o `src` que o carrinho
+   já tinha. **A Girumo guarda
    esses avisos só 30 dias:** o cursor nunca pode ficar parado tanto tempo.
 4. `credito` (V2a): vendas novas ou mudadas, e as dos últimos 7 dias uma vez por dia (contato que chegou depois).
 5. `faxina` (V2a): `journey_clean(90, 400, …)`.
@@ -651,7 +667,8 @@ uma com trava, cursor em `journey_sources` e prazo próprio; falha de uma não s
 roda com a trava da loja: um segundo renovaria o token por fora e derrubaria a conexão. `detalhe` é o **último passo de
 `sincronizarLoja`** (`lib/bling/sincronizar.ts`), depois da fila de pedidos e dentro da mesma trava, com teto por rodada:
 venda com `detail_pending` → `GET /pedidos/vendas/{id}` → itens, número da loja e observação;
-`codigosNoTexto(observação)` → `visitantePeloCodigo`. A observação **não é guardada**.
+`codigosNoTexto(observação)` → `visitantePeloCodigo`. A observação **não é guardada**. O número da loja só passa a ser
+gravado depois de 20 pedidos em que ele é igual ao da Yampi e nenhum em que é diferente, contados loja por loja (prova P6).
 
 `reprocessar(tenantId, dias)` (V2c): cria visita `retroativo` para cada `site_captures`, `lp_captures` e sessão de chat com
 origem, e refaz as vendas. Pula o cadastro que já tem visita medida e o que nasceu do chat (`chat_session_id`), para não
@@ -739,7 +756,7 @@ export type LinhaDoCorte = {
 - Texto de tela em português simples, sem termo de marketing ("retorno", não "ROAS"; "visitas", não "sessões").
 - Host público só `www`, por `getPublicSiteUrl()`. Ler `apps/web/node_modules/next/dist/docs/` antes de mexer em route
   handler, middleware ou `next.config`.
-- Rota nova: `apps/web/system/API_CONTRACTS.md`; passagem de bastão em `apps/web/system/NEXT.md`.
+- Rota nova e passagem de bastão: `apps/web/system/jornada/<PR>.md`, um arquivo por PR.
 - Migração idempotente, linha no fim de `deploy/supabase/apply-order.txt`, baseline no mesmo PR, e um
   `infra/tests/jornada-*-check.sql` com o que o `drift` não vê (RLS, policy, ACL, CHECK, índice, corpo de função).
 - Função nova em `public` nasce executável por `authenticated`, e nem o `drift` nem o gatilho de `anon` pegam:
