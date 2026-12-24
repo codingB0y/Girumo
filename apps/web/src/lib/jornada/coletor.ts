@@ -219,6 +219,11 @@ function superficieDe({ host, caminho }: Endereco): Superficie {
   return caminho.startsWith("/chat/") ? "chat" : "site";
 }
 
+/** A hora em que o aviso foi respondido, no corpo da ingestão. Sem ela, o banco usa a do pacote. */
+function horaDaResposta(ct: number | undefined, agora: number): Pick<CorpoDaIngestao, "consent_at"> {
+  return ct === undefined ? {} : { consent_at: new Date(Math.min(ct * 1000, agora)).toISOString() };
+}
+
 type DoPedido = ReturnType<typeof doPedido>;
 
 /** `null` = nenhum evento é de um endereço da loja: não há visita. */
@@ -236,6 +241,7 @@ function corpoDoPacote(p: Pacote, e: EnderecosDaLoja, de: DoPedido, agora: numbe
     device: APARELHOS[p.d],
     consent: CONSENTIMENTOS[p.c],
     consent_version: p.cv ?? null,
+    ...(p.c === 0 ? {} : horaDaResposta(p.ct, agora)),
     origin: "etiqueta",
     surface: p.o?.w ?? superficieDe(eventos[0].endereco),
     entry: p.o ? entradaDaLoja(p.o, e) : null,
@@ -327,10 +333,11 @@ export async function receberContato(req: Request, deps: DepsDoColetor = DEPS): 
       visit_key: contato.s,
       at: agora.toISOString(),
       device: null,
-      // O "pode" vai no pacote da etiqueta, com a hora do navegador: gravado aqui, com a do servidor, ele poderia vencer
-      // um "só medir" dito logo depois num aparelho atrasado.
+      // O "pode" vai no pacote da etiqueta, com a hora do navegador: gravado aqui sem `ct`, com a do servidor, ele poderia
+      // vencer um "só medir" dito logo depois num aparelho atrasado.
       consent: contato.c === 2 ? "so_medir" : "sem_resposta",
       consent_version: contato.c === 2 ? (contato.cv ?? null) : null,
+      ...(contato.c === 2 ? horaDaResposta(contato.ct, agora.getTime()) : {}),
       origin: "etiqueta",
       surface: contato.o?.w ?? superficieDe(pagina),
       entry: contato.o ? entradaDaLoja(contato.o, admitido.enderecos) : null,
