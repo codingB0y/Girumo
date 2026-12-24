@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 
 import { useConfirmacao } from "@/components/painel/confirmacao";
@@ -108,6 +108,11 @@ export function PublicosProntos({ dados, aviso, google, aoMudar, aoMudarAjustes 
   const sugestoes = recomendacoes(dados.publicos);
   const semGoogle = googlePronto(google);
 
+  // A volta da conexão da Meta chega com a âncora, e o cartão só existe depois da leitura: rola quando ele monta.
+  useEffect(() => {
+    if (window.location.hash === "#publicos-meta") document.getElementById("publicos-meta")?.scrollIntoView();
+  }, []);
+
   function feito(novos: PublicosDaLoja, texto: string) {
     aoMudar(novos);
     setRecado({ erro: false, texto });
@@ -147,7 +152,7 @@ export function PublicosProntos({ dados, aviso, google, aoMudar, aoMudarAjustes 
 
   return (
     <div className="space-y-4">
-      <section aria-label="Públicos prontos" className={cn(CARTAO, "min-w-0")}>
+      <section id="publicos-meta" aria-label="Públicos prontos" className={cn(CARTAO, "min-w-0 scroll-mt-20")}>
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-5">
           <h2 className={TITULO}>Públicos prontos</h2>
           {dados.podeMudar && <button type="button" onClick={() => setMontando({ publico: null })} className={BOTAO}>Montar um público</button>}

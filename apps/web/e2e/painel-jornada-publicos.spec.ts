@@ -121,6 +121,11 @@ test("sem conta conectada: a ordem, as vazias no fim e nenhuma chave", async ({ 
   await expect(page.getByRole("switch")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Conectar o Google Ads" }).first()).toBeVisible();
   await semRolagem(page);
+
+  // A volta da conexão da Meta cai no cartão das listas.
+  await page.setViewportSize({ width: 390, height: 600 });
+  await page.goto("/painel/resultados/publicos#publicos-meta", { waitUntil: "load" });
+  await expect(page.getByRole("heading", { name: "Públicos prontos" })).toBeInViewport();
 });
 
 test("ligar pede a confirmação em palavras, grava; desligar também pergunta", async ({ page }) => {
