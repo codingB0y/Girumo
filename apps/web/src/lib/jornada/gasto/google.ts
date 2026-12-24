@@ -146,8 +146,12 @@ async function rodar(deps: DepsDoGoogle, c: ContextoDaTarefa): Promise<Resultado
   let feitas = 0;
   let aviso: string | null = null;
   try {
-    await deps.salvarConta(tenantId, "google", await lerConta(deps, a, conta));
-    for (const f of fatias(lerEstado(c.estado, conta), dayBR(c.agora))) {
+    const dados = await lerConta(deps, a, conta);
+    // O login voltou a valer: a conta que a loja usava antes também sai do `reautorizar`.
+    await deps.marcarConta(tenantId, "google", null, { status: "ativa", erro: null });
+    await deps.salvarConta(tenantId, "google", dados);
+    const hoje = dayBR(c.agora);
+    for (const f of fatias(lerEstado(c.estado, conta), hoje)) {
       if (c.acabou()) break;
       a = await abrir(deps, tenantId);
       if (!a.ok) return { feitas, aviso: a.aviso };
@@ -158,7 +162,8 @@ async function rodar(deps: DepsDoGoogle, c: ContextoDaTarefa): Promise<Resultado
       if (semPerdidos) aviso = SEM_PERDIDOS;
       await deps.gravarGasto(tenantId, "google", linhas, { contaId: conta, de: f.de, ate: f.ate });
       await c.avancar(f.depois.ultimo, f.depois);
-      await deps.marcarLeitura(tenantId, "google", conta, c.agora);
+      // `journey_spend` toma como lidos todos os dias até aqui: enquanto faltar dia de uma parada longa, não marca.
+      if (f.depois.ultimo === hoje) await deps.marcarLeitura(tenantId, "google", conta, c.agora);
       feitas += linhas.length;
     }
     return { feitas, aviso };
@@ -176,5 +181,5 @@ async function rodar(deps: DepsDoGoogle, c: ContextoDaTarefa): Promise<Resultado
 }
 
 export function criarTarefaGoogle(deps: DepsDoGoogle = DEPS): Tarefa {
-  return { fonte: "google_ads", prazoMs: 230_000, rodar: (c) => rodar(deps, c) };
+  return { fonte: "google_ads", prazoMs: 200_000, rodar: (c) => rodar(deps, c) };
 }

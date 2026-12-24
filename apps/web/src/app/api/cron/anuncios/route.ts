@@ -1,6 +1,7 @@
 import { isCronAuthorized } from "@/lib/cron-auth";
 import { credenciaisGoogle } from "@/lib/google-ads/oauth";
 import { criarTarefaGoogle } from "@/lib/jornada/gasto/google";
+import { girar } from "@/lib/jornada/gasto/ritmo";
 import { executarRodada, motivoSemDado } from "@/lib/jornada/vendas/rodada";
 import { chaveDeIntegracoes } from "@/lib/security/secret-box";
 import { abrirFonte, avancarFonte, fecharFonte } from "@/lib/stores/jornada-fontes";
@@ -8,7 +9,7 @@ import { lojasParaLerGasto } from "@/lib/stores/jornada-gasto";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-/** Nenhuma fatia começa depois de 230 s (`gasto/google.ts`); o resto é a folga para a do meio terminar e responder. */
+/** Nenhuma fatia começa depois de 200 s (`gasto/google.ts`); o resto é a folga para a do meio terminar e responder. */
 export const maxDuration = 300;
 
 /**
@@ -25,7 +26,7 @@ export async function GET(req: Request): Promise<Response> {
     const resumo = await executarRodada(
       {
         agora: () => Date.now(),
-        lojas: lojasParaLerGasto,
+        lojas: async () => girar(await lojasParaLerGasto(), Date.now()),
         abrir: (tenantId, fonte) => abrirFonte(tenantId, fonte),
         avancar: avancarFonte,
         fechar: (f, fim) => fecharFonte(f, fim),

@@ -44,6 +44,8 @@ function mundo(google: (p: Pedido) => Resposta | undefined = () => undefined, o:
     consultas: [] as string[],
     contas: [] as unknown[],
     marcas: [] as unknown[],
+    /** A marca `ativa`, que toda rodada com o login valendo faz em todas as contas. */
+    reativadas: [] as unknown[],
     leituras: [] as unknown[],
     reautorizar: [] as unknown[],
     gravados: [] as { linhas: LinhaDeGasto[]; de: string; ate: string; contaId: string }[],
@@ -74,7 +76,7 @@ function mundo(google: (p: Pedido) => Resposta | undefined = () => undefined, o:
     pesquisar: (token, p, opcoes) => pesquisar(token, p, { ...opcoes, fetchImpl, env: {} }),
     marcarReautorizar: async (...a) => void w.reautorizar.push(a),
     salvarConta: async (...a) => void w.contas.push(a),
-    marcarConta: async (...a) => void w.marcas.push(a),
+    marcarConta: async (...a) => void (a[3].status === "ativa" ? w.reativadas : w.marcas).push(a),
     marcarLeitura: async (...a) => void w.leituras.push(a),
     gravarGasto: async (tenantId, plataforma, linhas, janela) => {
       assert.deepEqual([tenantId, plataforma], [LOJA, "google"]);
@@ -231,4 +233,15 @@ test("a consulta não filtra situação: campanha removida também gastou", asyn
   await w.rodar();
   assert.equal(w.consultas.length, 4);
   for (const q of w.consultas.slice(1)) assert.match(q, /WHERE segments\.date BETWEEN '2026-12-18' AND '2026-12-24'$/);
+});
+
+test("depois de uma parada longa, a leitura só é marcada quando chega em hoje; reconectar tira a conta antiga do reautorizar", async () => {
+  const w = mundo(undefined, { estado: { ...EM_DIA, ultimo: "2026-12-01" } });
+  let fatia = 0;
+  await w.rodar(() => fatia++ >= 2);
+  assert.equal(w.gravados.length, 2);
+  assert.deepEqual(w.leituras, []);
+  assert.deepEqual(w.reativadas, [[LOJA, "google", null, { status: "ativa", erro: null }]]);
+  await w.rodar();
+  assert.ok(w.leituras.length > 0);
 });

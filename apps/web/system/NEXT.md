@@ -606,8 +606,13 @@ Rota `GET /api/cron/anuncios` (contrato em `API_CONTRACTS.md`), tarefa `lib/jorn
 - **chaves:** `ad_spend_daily` tem conjunto e anúncio `''` na linha da campanha, que é o que falta para o total dela e pode
   ser negativa em centavos. `journey_spend_campaigns.chaves` são os textos de link que apontam para a campanha (todo nome
   já visto e o id). Nome repetido em duas campanhas: `journey_ad_match` devolve nulo pelo texto, e a tela pede para ligar à mão;
-- **à mão e automático nunca somam:** no dia em que a campanha tem gasto lido, o lançamento à mão dela é ignorado; nos
-  outros dias entra pela proporção;
+- **à mão e automático nunca somam:** nos dias que a conta já leu (do primeiro dia guardado até `last_sync_at`), o
+  lançamento à mão da campanha dela é ignorado, também quando ela não gastou: a plataforma não manda linha zerada. Fora
+  desses dias entra pela proporção. O G2 com planilha só chama `marcarLeitura` se os dias lidos forem contínuos. `ad_spend`
+  não diz a plataforma: lançamento do TikTok com o nome de uma campanha do Google também é trocado, e a tela precisa avisar;
+- **conta trocada:** o gasto da conta antiga fica guardado e continua somando;
+- **nome:** `ad_entities.keys` sai sozinha de `known_names`, `name` e do id. Ligar à mão um nome que duas campanhas têm não
+  desempata (as duas já o têm): falta decidir onde guardar a escolha antes do G4;
 - **limites do Google:** página fixa de 10.000 linhas (`page_size` é recusado); 15.000 operações por dia no projeto inteiro
   (cada fatia de 7 dias gasta três consultas); linha com todas as métricas zeradas não vem; número inteiro vem como texto e
   zero pode ser omitido; a parte de buscas perdidas vai até 0,9, e acima disso vem 0,9001.

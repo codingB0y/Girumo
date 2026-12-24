@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { diasEntre, somarDias } from "@/lib/resultados/periodo-anuncios";
 
-import { fatias, lerEstado, type EstadoDoGasto } from "./ritmo";
+import { fatias, lerEstado, type EstadoDoGasto, girar } from "./ritmo";
 
 const CONTA = "1000000001";
 const HOJE = "2026-12-24";
@@ -111,4 +111,19 @@ test("estado de outra conta, vazio ou estragado: começa do zero na conta de ago
     assert.deepEqual(lerEstado(ruim, CONTA), vazio);
   }
   assert.deepEqual(lerEstado({ ...completo(HOJE) }, CONTA), completo(HOJE));
+});
+
+test("com a agenda de 6 em 6 h, toda loja passa pela frente, também com 2, 3, 4 e 72 lojas", () => {
+  /** O mesmo giro de `emRodizio`, em `vendas/rodada.ts`. */
+  const daRodada = (l: string[], agora: number) => l[Math.floor(agora / 300_000) % l.length];
+  for (const n of [1, 2, 3, 4, 6, 8, 12, 24, 72]) {
+    const lojas = Array.from({ length: n }, (_, i) => `loja-${i}`);
+    const naFrente = new Set<string>();
+    for (let r = 0; r < n; r++) {
+      const agora = Date.parse("2026-12-24T03:17:00Z") + r * 6 * 3_600_000;
+      naFrente.add(daRodada(girar(lojas, agora), agora));
+    }
+    assert.equal(naFrente.size, n);
+  }
+  assert.deepEqual(girar([], 0), []);
 });

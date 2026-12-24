@@ -32,7 +32,18 @@ comment on table public.ad_accounts is
   'Jornada: conta de anúncios de onde o gasto é lido. Fora de BRL ou de America/Sao_Paulo o gasto fica guardado e journey_spend não soma. Só service_role.';
 comment on column public.ad_accounts.tax_pct is 'Imposto por cima do gasto, em %. Nulo = sem imposto. journey_spend já devolve com ele.';
 
--- 2) Campanha, conjunto e anúncio, com todo nome já visto.
+-- 2) Campanha, conjunto e anúncio, com todo nome já visto. keys sai sozinha dos nomes: é o que, no texto do link, quer
+--    dizer esta campanha. Fica gravada porque os relatórios procuram por ela uma vez por anúncio.
+create or replace function public.journey_name_keys(p_names text[], p_name text, p_id text)
+returns text[]
+language sql
+immutable
+set search_path = ''
+as $$
+  select coalesce(array_agg(distinct k.chave), '{}')
+    from (select public.journey_campaign_key(x.nome) as chave from unnest(p_names || array[p_name, p_id]) as x(nome)) k
+   where k.chave is not null;
+$$;
 create table if not exists public.ad_entities (
   tenant_id   uuid not null references public.organizations(id) on delete cascade,
   platform    text not null,
@@ -44,6 +55,7 @@ create table if not exists public.ad_entities (
   known_names text[] not null default '{}',
   status      text,
   synced_at   timestamptz not null default now(),
+  keys        text[] not null generated always as (public.journey_name_keys(known_names, name, external_id)) stored,
   constraint ad_entities_pkey primary key (tenant_id, platform, kind, external_id),
   constraint ad_entities_conta_fk foreign key (tenant_id, platform, account_id)
     references public.ad_accounts (tenant_id, platform, account_id) on delete cascade,
@@ -53,6 +65,10 @@ create table if not exists public.ad_entities (
 );
 comment on column public.ad_entities.known_names is
   'Todo nome já visto, mais os que a loja ligar à mão. É por eles que o texto do link acha a campanha renomeada.';
+
+-- O id do anúncio chega sem a plataforma, que vem antes dele na chave primária.
+create index if not exists ad_entities_external_idx on public.ad_entities (tenant_id, external_id, kind);
+create index if not exists ad_entities_keys_idx on public.ad_entities using gin (keys) where kind = 'campanha';
 
 -- 3) O gasto por dia. Conjunto e anúncio vazios ('') = a linha da campanha: o que o Google cobrou nela e não está em
 --    nenhum anúncio (campanha sem anúncio por palavra, arredondamento). Por isso o valor pode ser negativo em centavos.
@@ -152,6 +168,7 @@ set search_path = ''
 as $$
 declare
   v_n integer;
+  v_antigo boolean;
 begin
   if p_tenant is null or p_platform is null or p_account is null or jsonb_typeof(p_linhas) is distinct from 'array'
      or (p_de is null) <> (p_ate is null) or p_de > p_ate then
@@ -162,6 +179,12 @@ begin
     raise exception 'gasto invalido: linha fora da janela' using errcode = '22023';
   end if;
   perform pg_advisory_xact_lock(hashtextextended('journey_spend:' || p_tenant::text || ':' || p_platform, 0));
+
+  -- Dias mais velhos que os guardados (planilha de um mês passado) não trocam o nome de quem já existe.
+  v_antigo := exists (
+    select 1 from public.ad_spend_daily d
+     where d.tenant_id = p_tenant and d.platform = p_platform and d.account_id = p_account
+       and d.day > (select max((l.x ->> 'dia')::date) from jsonb_array_elements(p_linhas) as l(x)));
 
   -- Os nomes. O atual é o do dia mais novo; known_names guarda os outros, na ordem em que apareceram, até 20.
   with
@@ -201,7 +224,7 @@ begin
     from atual a left join nomes n on n.kind = a.kind and n.id = a.id
   on conflict (tenant_id, platform, kind, external_id) do update
     set account_id = excluded.account_id, parent_id = coalesce(excluded.parent_id, t.parent_id),
-        name = coalesce(excluded.name, t.name), known_names = excluded.known_names,
+        name = case when v_antigo then coalesce(t.name, excluded.name) else coalesce(excluded.name, t.name) end, known_names = excluded.known_names,
         status = coalesce(excluded.status, t.status), synced_at = excluded.synced_at;
 
   if p_de is not null then
@@ -224,30 +247,57 @@ comment on function public.journey_spend_save(uuid, text, text, date, date, json
   'Jornada: grava o gasto diário de uma conta e os nomes de campanha, conjunto e anúncio, numa transação. Só service_role.';
 
 -- 7) As campanhas com gasto lido que podem entrar na soma, com um nome só de cada uma: é por ele que os relatórios juntam
---    gasto e visita. Nome igual em duas campanhas ganha o id, para uma não receber o gasto da outra. chaves = tudo que, no
---    texto do link, quer dizer esta campanha: os nomes já vistos e o id dela.
-create or replace function public.journey_spend_campaigns(p_tenant uuid)
-returns table (platform text, campaign_id text, campaign text, tax_pct numeric, chaves text[])
+--    gasto e visita. Nome que também serve, ou já serviu, a outra campanha ganha o id: sem isso o texto repetido, que
+--    não escolhe ninguém, cairia na que se chama assim hoje.
+create or replace function public.journey_spend_label(p_tenant uuid, p_platform text, p_id text, p_name text)
+returns text
 language sql
 stable
 security definer
 set search_path = ''
 as $$
-  select c.platform, c.external_id,
-         case when count(*) over (partition by public.journey_campaign_key(c.nome)) > 1 then c.nome || ' (' || c.external_id || ')' else c.nome end,
-         c.tax_pct,
-         array(select distinct public.journey_campaign_key(k.nome) from unnest(c.known_names || array[c.nome, c.external_id]) as k(nome)
-                where public.journey_campaign_key(k.nome) is not null)
-    from (select e.platform, e.external_id, e.known_names, a.tax_pct, coalesce(nullif(btrim(e.name), ''), e.external_id) as nome
-            from public.ad_entities e
-            join public.ad_accounts a on a.tenant_id = e.tenant_id and a.platform = e.platform and a.account_id = e.account_id
-           where e.tenant_id = p_tenant and e.kind = 'campanha' and a.currency = 'BRL' and a.timezone = 'America/Sao_Paulo') c;
+  -- materialized: a chave uma vez por chamada, e não uma vez por campanha.
+  with n as materialized (
+    select x.nome, array[public.journey_campaign_key(x.nome)] as chave from (select coalesce(nullif(btrim(p_name), ''), p_id) as nome) x)
+  select case when exists (
+                select 1 from public.ad_entities o
+                  join public.ad_accounts a on a.tenant_id = o.tenant_id and a.platform = o.platform and a.account_id = o.account_id
+                 where o.tenant_id = p_tenant and o.kind = 'campanha' and (o.platform <> p_platform or o.external_id <> p_id)
+                   and o.keys @> n.chave
+                   and a.currency = 'BRL' and a.timezone = 'America/Sao_Paulo')
+              then n.nome || ' (' || p_id || ')' else n.nome end
+    from n;
+$$;
+comment on function public.journey_spend_label(uuid, text, text, text) is
+  'Jornada: o nome único de uma campanha nos relatórios. Só service_role.';
+
+create or replace function public.journey_spend_campaigns(p_tenant uuid)
+returns table (platform text, campaign_id text, campaign text, tax_pct numeric, chaves text[], lido_de date, lido_ate date)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  -- Os dias que a conta já leu: a leitura é contínua, do dia mais velho guardado até a última que deu certo.
+  with contas as materialized (
+    select a.platform, a.account_id, a.tax_pct, (a.last_sync_at at time zone 'America/Sao_Paulo')::date as lido_ate,
+           (select min(d.day) from public.ad_spend_daily d
+             where d.tenant_id = p_tenant and d.platform = a.platform and d.account_id = a.account_id) as lido_de
+      from public.ad_accounts a
+     where a.tenant_id = p_tenant and a.currency = 'BRL' and a.timezone = 'America/Sao_Paulo'
+  )
+  select e.platform, e.external_id, public.journey_spend_label(p_tenant, e.platform, e.external_id, e.name), c.tax_pct, e.keys,
+         c.lido_de, c.lido_ate
+    from public.ad_entities e
+    join contas c on c.platform = e.platform and c.account_id = e.account_id
+   where e.tenant_id = p_tenant and e.kind = 'campanha';
 $$;
 comment on function public.journey_spend_campaigns(uuid) is
-  'Jornada: campanhas com gasto lido, o nome único de cada uma e os textos de link que apontam para ela. Só service_role.';
+  'Jornada: campanhas com gasto lido, o nome único de cada uma, os textos de link que apontam para ela e os dias que a conta dela já leu. Só service_role.';
 
--- 8) O gasto dos relatórios: o lido, com o imposto da conta, mais o lançado à mão nos dias em que a campanha dele não tem
---    gasto lido. Loja sem conta conectada: igual a antes.
+-- 8) O gasto dos relatórios: o lido, com o imposto da conta, mais o lançado à mão nos dias que a conta da campanha dele não
+--    leu. Dia lido sem linha é gasto zero (a plataforma não manda linha zerada), e não falta de leitura: contar o
+--    lançamento nele somaria os dois. Loja sem conta conectada: igual a antes.
 create or replace function public.journey_spend(p_tenant uuid, p_de date, p_ate date)
 returns table (platform text, campaign_id text, campaign text, adset_id text, adset text, ad_id text, ad text, cost numeric)
 language sql
@@ -259,24 +309,46 @@ as $$
   campanhas as materialized (select * from public.journey_spend_campaigns(p_tenant)),
   lido as (
     select d.platform, d.campaign_id, c.campaign, d.adset_id, d.ad_id,
-           round(sum(d.cost) * (1 + coalesce(min(c.tax_pct), 0) / 100), 2) as cost
+           -- Quatro casas: com duas, o imposto de centavos sumiria no arredondamento de cada anúncio.
+           round(sum(d.cost) * (1 + coalesce(min(c.tax_pct), 0) / 100), 4) as cost
       from public.ad_spend_daily d
       join campanhas c on c.platform = d.platform and c.campaign_id = d.campaign_id
      where d.tenant_id = p_tenant and d.day between p_de and p_ate
      group by d.platform, d.campaign_id, c.campaign, d.adset_id, d.ad_id
   ),
   -- Lançamento de 30 dias num período que pega 7 deles entra como valor × 7/30, como em attribution_report.
-  a_mao as (
-    select g.chave, g.nome, g.amount, g.ends_on - g.starts_on + 1 as dias_do_lancamento,
-           least(g.ends_on, p_ate) - greatest(g.starts_on, p_de) + 1
-           - (select count(distinct d.day)
-                from campanhas c
-                join public.ad_spend_daily d on d.tenant_id = p_tenant and d.platform = c.platform and d.campaign_id = c.campaign_id
-               where g.chave = any (c.chaves) and d.day between greatest(g.starts_on, p_de) and least(g.ends_on, p_ate)) as dias
+  lancamentos as materialized (
+    select g.id, g.chave, g.nome, g.amount, g.ends_on - g.starts_on + 1 as dias_do_lancamento,
+           greatest(g.starts_on, p_de) as de, least(g.ends_on, p_ate) as ate
       from (select s.*, public.journey_campaign_key(s.utm_campaign) as chave,
                    min(s.utm_campaign) over (partition by public.journey_campaign_key(s.utm_campaign)) as nome
               from public.ad_spend s where s.tenant_id = p_tenant) g
      where g.starts_on <= p_ate and g.ends_on >= p_de
+  ),
+  candidatas as materialized (
+    select m.chave, c.platform, c.campaign_id, c.campaign, c.lido_de, c.lido_ate
+      from (select distinct x.chave from lancamentos x) m
+      join (select y.*, k.chave from campanhas y cross join lateral unnest(y.chaves) as k(chave)) c on c.chave = m.chave
+  ),
+  -- union: o dia que duas campanhas de mesmo nome leram sai uma vez só.
+  trocados as (
+    select x.id, count(*) as dias from (
+      select m.id, t.dia::date as dia
+        from lancamentos m join candidatas c on c.chave = m.chave
+        cross join lateral generate_series(greatest(m.de, c.lido_de)::timestamp, least(m.ate, c.lido_ate)::timestamp, interval '1 day') as t(dia)
+       -- least e greatest pulam nulo: conta que nunca leu passaria por lida inteira.
+       where num_nulls(c.lido_de, c.lido_ate) = 0
+      union
+      select m.id, d.day
+        from lancamentos m join candidatas c on c.chave = m.chave
+        join public.ad_spend_daily d on d.tenant_id = p_tenant and d.platform = c.platform and d.campaign_id = c.campaign_id
+                                    and d.day between m.de and m.ate) x
+     group by x.id
+  ),
+  -- Lançamento de 30 dias num período que pega 7 deles entra como valor × 7/30, como em attribution_report.
+  a_mao as (
+    select m.chave, m.nome, m.amount, m.dias_do_lancamento, m.ate - m.de + 1 - coalesce(t.dias, 0) as dias
+      from lancamentos m left join trocados t on t.id = m.id
   )
   select l.platform, l.campaign_id, l.campaign, nullif(l.adset_id, ''), j.name, nullif(l.ad_id, ''), a.name, l.cost
     from lido l
@@ -285,7 +357,7 @@ as $$
   union all
   select 'manual', null,
          -- O mesmo nome da campanha lida, quando só uma pode ser a dele.
-         coalesce((select min(c.campaign) from campanhas c where m.chave = any (c.chaves) having count(*) = 1), min(m.nome)),
+         coalesce((select min(c.campaign) from candidatas c where c.chave = m.chave having count(*) = 1), min(m.nome)),
          null, null, null, null, round(sum(m.amount * (m.dias::numeric / m.dias_do_lancamento)), 2)
     from a_mao m
    where m.dias > 0
@@ -298,30 +370,41 @@ comment on function public.journey_spend(uuid, date, date) is
 --    campanhas não escolhe nenhuma.
 create or replace function public.journey_ad_match(p_tenant uuid, p_ad_id text, p_campaign text)
 returns text
-language sql
+language plpgsql
 stable
 security definer
 set search_path = ''
 as $$
-  with
-  alvo as materialized (select public.journey_campaign_key(p_campaign) as chave),
-  campanhas as materialized (select * from public.journey_spend_campaigns(p_tenant)),
-  pelo_anuncio as (
-    select min(c.campaign) as campaign, count(*) as n
-      from public.ad_entities a
-      join public.ad_entities j on j.tenant_id = a.tenant_id and j.platform = a.platform and j.kind = 'conjunto' and j.external_id = a.parent_id
-      join campanhas c on c.platform = j.platform and c.campaign_id = j.parent_id
-     where a.tenant_id = p_tenant and a.kind = 'anuncio' and a.external_id = p_ad_id
-  ),
-  pelo_texto as (
-    select min(c.campaign) as campaign, count(*) as n from campanhas c, alvo where alvo.chave = any (c.chaves)
-  )
-  select case when i.n = 1 then i.campaign
-              when t.n = 1 then t.campaign
-              when t.n > 1 then null
-              else (select min(s.utm_campaign) from public.ad_spend s, alvo
-                     where s.tenant_id = p_tenant and public.journey_campaign_key(s.utm_campaign) = alvo.chave) end
-    from pelo_anuncio i, pelo_texto t;
+declare
+  v_chave text := public.journey_campaign_key(p_campaign);
+  v_n     bigint := 0;
+  v_plataforma text;
+  v_id    text;
+  v_nome  text;
+begin
+  -- Buscas em sequência, cada uma num índice: os relatórios chamam isto uma vez por anúncio.
+  if p_ad_id <> '' then
+    select count(*), min(c.platform), min(c.external_id), min(c.name) into v_n, v_plataforma, v_id, v_nome
+      from public.ad_entities n
+      join public.ad_entities j on j.tenant_id = p_tenant and j.platform = n.platform and j.kind = 'conjunto' and j.external_id = n.parent_id
+      join public.ad_entities c on c.tenant_id = p_tenant and c.platform = j.platform and c.kind = 'campanha' and c.external_id = j.parent_id
+      join public.ad_accounts a on a.tenant_id = p_tenant and a.platform = c.platform and a.account_id = c.account_id
+     where n.tenant_id = p_tenant and n.kind = 'anuncio' and n.external_id = p_ad_id
+       and a.currency = 'BRL' and a.timezone = 'America/Sao_Paulo';
+  end if;
+  if v_n <> 1 then
+    if v_chave is null then return null; end if;
+    select count(*), min(c.platform), min(c.external_id), min(c.name) into v_n, v_plataforma, v_id, v_nome
+      from public.ad_entities c
+      join public.ad_accounts a on a.tenant_id = p_tenant and a.platform = c.platform and a.account_id = c.account_id
+     where c.tenant_id = p_tenant and c.kind = 'campanha' and c.keys @> array[v_chave]
+       and a.currency = 'BRL' and a.timezone = 'America/Sao_Paulo';
+  end if;
+  if v_n = 1 then return public.journey_spend_label(p_tenant, v_plataforma, v_id, v_nome); end if;
+  if v_n > 1 then return null; end if;
+  return (select min(s.utm_campaign) from public.ad_spend s
+           where s.tenant_id = p_tenant and public.journey_campaign_key(s.utm_campaign) = v_chave);
+end;
 $$;
 comment on function public.journey_ad_match(uuid, text, text) is
   'Jornada: o journey_spend.campaign a que uma visita ou um crédito pertence; nulo sem gasto ou com nome repetido. Só service_role.';
@@ -334,7 +417,8 @@ begin
   for v_f in
     select p.oid::regprocedure from pg_catalog.pg_proc p
      where p.pronamespace = 'public'::regnamespace
-       and p.proname = any (array['journey_spend', 'journey_ad_match', 'journey_spend_campaigns', 'journey_spend_save'])
+       and p.proname = any (array['journey_spend', 'journey_ad_match', 'journey_spend_campaigns', 'journey_spend_save',
+             'journey_spend_label', 'journey_name_keys'])
   loop
     execute format('revoke all on function %s from public, anon, authenticated', v_f);
     execute format('grant execute on function %s to service_role', v_f);

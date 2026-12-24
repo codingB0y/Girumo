@@ -74,3 +74,14 @@ export function fatias(estado: EstadoDoGasto, hoje: string): Fatia[] {
   }
   return feitas;
 }
+
+const ENTRE_RODADAS_MS = 6 * 60 * 60_000;
+
+/**
+ * `executarRodada` gira a lista de 5 em 5 min, o que de 6 em 6 h dá 72 casas: com 2, 3, 4, 6… lojas a primeira seria
+ * sempre a mesma. Mais uma casa por rodada (73, primo) faz todas passarem pela frente.
+ */
+export function girar(lojas: string[], agora: number): string[] {
+  const i = lojas.length > 0 ? Math.floor(agora / ENTRE_RODADAS_MS) % lojas.length : 0;
+  return [...lojas.slice(i), ...lojas.slice(0, i)];
+}

@@ -43,12 +43,14 @@ begin
 
   select string_agg(x.f, ', ') into v_ruins from unnest(array[
     'journey_spend(uuid, date, date)', 'journey_ad_match(uuid, text, text)', 'journey_spend_campaigns(uuid)',
-    'journey_spend_save(uuid, text, text, date, date, jsonb)']) as x(f)
+    'journey_spend_save(uuid, text, text, date, date, jsonb)', 'journey_spend_label(uuid, text, text, text)',
+    'journey_name_keys(text[], text, text)']) as x(f)
    where to_regprocedure('public.' || x.f) is null;
   if v_ruins is not null then raise exception 'FALHOU: funções ausentes: %', v_ruins; end if;
   select string_agg(p.oid::regprocedure::text, ', ') into v_ruins from pg_proc p
    where p.pronamespace = 'public'::regnamespace
-     and p.proname in ('journey_spend', 'journey_ad_match', 'journey_spend_campaigns', 'journey_spend_save')
+     and p.proname in ('journey_spend', 'journey_ad_match', 'journey_spend_campaigns', 'journey_spend_save', 'journey_spend_label',
+                       'journey_name_keys')
      and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute')
           or not has_function_privilege('service_role', p.oid, 'execute')
           or exists (select 1 from aclexplode(p.proacl) a where a.grantee = 0)
@@ -171,9 +173,34 @@ begin
   -- Plataforma sem conexão continua à mão.
   insert into public.ad_spend (tenant_id, utm_campaign, starts_on, ends_on, amount) values (pg_temp.ta(), 'TikTok', '2026-12-13', '2026-12-13', 3);
   perform pg_temp.igual('sem conexão continua à mão', pg_temp.soma(pg_temp.ta(), '2026-12-13', '2026-12-13'), 18.00);
+  -- O dia 11 a conta leu e a campanha não gastou: o Google não manda linha zerada, e o lançamento não entra no lugar.
+  update public.ad_accounts set last_sync_at = '2026-12-11 12:00-03' where tenant_id = pg_temp.ta() and account_id = '1000000001';
+  perform pg_temp.igual('dia lido com gasto zero', pg_temp.soma(pg_temp.ta(), '2026-12-09', '2026-12-12', 'manual'), 10.00);
+  update public.ad_accounts set last_sync_at = null where tenant_id = pg_temp.ta();
   -- A aba Anúncios de hoje não lê as tabelas novas.
   perform pg_temp.igual('attribution_report só soma o lançado à mão',
     (public.attribution_report(pg_temp.ta(), '2026-12-01', '2026-12-31') #>> '{total,gasto}')::numeric, 83.00);
+end $$;
+
+-- 7b) Campanha nova que reaproveita o nome de uma renomeada não herda as visitas dela, nem no relatório.
+do $$
+declare
+  v_corte jsonb;
+begin
+  perform public.journey_spend_save(pg_temp.ta(), 'google', '1000000001', '2026-12-14', '2026-12-14', jsonb_build_array(pg_temp.l('2026-12-14', '16', 'Promo', 100, '26', '36')));
+  perform public.journey_spend_save(pg_temp.ta(), 'google', '1000000001', '2026-12-15', '2026-12-15', jsonb_build_array(
+    pg_temp.l('2026-12-15', '16', 'Promo antiga', 1, '26', '36'), pg_temp.l('2026-12-15', '17', 'Promo', 40, '27', '37')));
+  perform pg_temp.igual('nome reaproveitado não é escolhido', public.journey_ad_match(pg_temp.ta(), null, 'promo'), null::text);
+  perform pg_temp.igual('a nova, pelo anúncio', public.journey_ad_match(pg_temp.ta(), '37', 'promo'), 'Promo (17)');
+  insert into public.journey_visitors (id, tenant_id, visitor_key) values ('91a70000-0000-4000-8000-000000000201', pg_temp.ta(), repeat('a', 26));
+  insert into public.journey_visits (tenant_id, visitor_id, visit_key, started_at, last_at, origin, surface, kind, channel, campaign, landing_host, landing_path)
+  values (pg_temp.ta(), '91a70000-0000-4000-8000-000000000201', repeat('b', 26), '2026-12-15 12:00-03', '2026-12-15 12:00-03', 'etiqueta', 'site', 'pago', 'Google', 'promo', 'loja-exemplo.com.br', '/');
+  v_corte := public.journey_breakdown(pg_temp.ta(), '2026-12-14', '2026-12-15', 'campanha', 'todos', 'ultimo', 'todas');
+  perform pg_temp.igual('no corte, a visita sem dono não leva gasto',
+    (select count(*) from jsonb_array_elements(v_corte -> 'linhas') x where (x ->> 'visitas')::int > 0 and coalesce((x ->> 'gasto')::numeric, 0) > 0), 0::bigint);
+  -- Planilha de dias mais velhos não troca o nome de hoje.
+  perform public.journey_spend_save(pg_temp.ta(), 'google', '1000000001', '2026-11-01', '2026-11-01', jsonb_build_array(pg_temp.l('2026-11-01', '12', 'Vitrine velha', 1)));
+  perform pg_temp.igual('nome de hoje fica', public.journey_ad_match(pg_temp.ta(), null, 'vitrine velha'), 'Vitrine');
 end $$;
 
 -- 8) known_names para em 20 e o nome atual está sempre lá; imposto por cima do gasto quando a loja informa.
@@ -185,6 +212,9 @@ begin
   perform pg_temp.igual('teto de nomes', (select cardinality(e.known_names) from public.ad_entities e where e.tenant_id = pg_temp.ta() and e.kind = 'campanha' and e.external_id = '15'), 20);
   perform pg_temp.igual('nome atual', public.journey_ad_match(pg_temp.ta(), null, 'nome 25'), 'Nome 25');
   update public.ad_accounts set tax_pct = 13.83 where tenant_id = pg_temp.ta() and account_id = '1000000001';
+  perform public.journey_spend_save(pg_temp.ta(), 'google', '1000000001', '2026-12-21', '2026-12-21',
+    (select jsonb_agg(pg_temp.l('2026-12-21', '15', 'Nome 25', 0.03, '25', (5000 + n)::text)) from generate_series(1, 300) n));
+  perform pg_temp.igual('imposto não some em centavos', round(pg_temp.soma(pg_temp.ta(), '2026-12-21', '2026-12-21'), 2), 10.23);
   perform pg_temp.igual('com imposto', pg_temp.soma(pg_temp.ta(), '2026-12-20', '2026-12-20'), 113.83);
 end $$;
 
