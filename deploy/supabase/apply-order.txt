@@ -777,3 +777,7 @@ apps/web/supabase/migrations/20261225180000_jornada_conversoes_volume.sql
 # [G4]
 # 25/12: Jornada G4: journey_word_key e journey_words (só leitura; a tela Palavras). Muda a baseline pelas duas funções (prova: infra/tests/jornada-palavras-check.sql).
 apps/web/supabase/migrations/20261225210000_jornada_palavras.sql
+
+# [W0b]
+# 25/12: Jornada W0b: ad_spend_daily.conversations, o corpo novo de journey_spend_save e journey_spend_conversations (muda a baseline; coluna, ACL e corpo: infra/tests/jornada-conversas-check.sql).
+apps/web/supabase/migrations/20261225220000_conversas_da_meta.sql

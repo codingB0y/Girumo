@@ -51,6 +51,23 @@ export async function relatorioComGastoDaJornada(
   );
 }
 
+/** Conversas que a plataforma informa. `ad_id` nulo = a linha da campanha (total menos anúncios), que pode ser negativa. */
+export type ConversasInformadas = {
+  platform: string;
+  campaign_id: string;
+  /** O mesmo nome de `journey_spend.campaign`. */
+  campaign: string;
+  ad_id: string | null;
+  conversations: number;
+};
+
+export async function conversasDaJornada(tenantId: string, periodo: Periodo): Promise<ConversasInformadas[]> {
+  const linhas = await paginado<ConversasInformadas>(
+    "journey_spend_conversations", { p_tenant: tenantId, p_de: periodo.de, p_ate: periodo.ate }, ["platform", "campaign_id", "ad_id"],
+  );
+  return linhas.map((l) => ({ ...l, conversations: Number(l.conversations) }));
+}
+
 /** Os lançamentos à mão que o automático substituiu em algum dia: `id` → de quando até quando. */
 export async function lancamentosTrocadosDaLoja(
   tenantId: string,
