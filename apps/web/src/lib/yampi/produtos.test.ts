@@ -216,6 +216,17 @@ test("slug estável por loja: nome igual desempata pelo id, e renomear não muda
   assert.equal(f.produtos.get(10)!.slug, "conjunto-exemplo");
 });
 
+test("nome comprido: o endereço para na última palavra inteira, e o desempate ainda cabe no banco", async () => {
+  const comprido = "Conjunto Exemplo Infantil com Bermuda que Muda de Cor 30 Peças - 2 a 10 anos";
+  const f = fake(() => pagina([produto(1, "Conjunto Exemplo 2 a 10 anos Feminino - 30 Peças"), produto(2, comprido), produto(3, comprido), produto(4, "x".repeat(90))]));
+  await rodar(f);
+  const [curto, inteiro, repetido, semEspaco] = [10, 20, 30, 40].map((i) => f.produtos.get(i)!.slug);
+  assert.equal(curto, "conjunto-exemplo-2-a-10-anos-feminino-30-pecas");
+  assert.equal(inteiro, "conjunto-exemplo-infantil-com-bermuda-que-muda-de-cor-30");
+  assert.equal(repetido, `${inteiro}-3`);
+  assert.equal(semEspaco, "x".repeat(60));
+});
+
 test("SKU repetido na página entra uma vez só", async () => {
   const f = fake(() => pagina([produto(1, "A", [sku(10), sku(10)])]));
   const gravadas: number[] = [];

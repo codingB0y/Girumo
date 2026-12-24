@@ -8,6 +8,6 @@ export const reais = (v: number): string => BRL.format(v);
 export const faixaEmReais = (f: { de: number; ate: number }): string =>
   f.ate <= 0 ? "Sem preço" : f.de === f.ate ? reais(f.de) : `${reais(f.de)} a ${reais(f.ate)}`;
 
-/** `null` = a Yampi não controla o estoque. */
+/** `null` = a venda não depende do estoque: a Yampi não controla, ou a loja deixa vender sem ele. */
 export const estoqueEmPalavras = (estoque: number | null): string =>
-  estoque === null ? "Estoque sem controle" : estoque <= 0 ? "Sem estoque" : `${estoque} em estoque`;
+  estoque === null ? "Vende mesmo sem estoque" : estoque <= 0 ? "Sem estoque" : `${estoque} em estoque`;
