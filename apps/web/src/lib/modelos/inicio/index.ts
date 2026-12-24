@@ -175,6 +175,7 @@ type Trecho = { fundo: "papel" | "branco" | "escuro"; html: (fundo: string) => s
 function chamada(c: ContextoDaPagina, trocas: Trocas, cartoes: readonly Cartao[], temProdutos: boolean): string {
   const selo = frase(c, "selo", trocas);
   const destaque = frase(c, "titulo_destaque", trocas);
+  const fim = frase(c, "titulo_fim", trocas);
   const forte = frase(c, "destaque", trocas);
   const corpo = frase(c, "texto", trocas);
   const rotulo = texto(c.conteudo, "botao");
@@ -196,7 +197,7 @@ function chamada(c: ContextoDaPagina, trocas: Trocas, cartoes: readonly Cartao[]
   const legenda = frase(c, "legenda", trocas);
   return parte(c, "chamada", { tag: "header", classe: "h-hero escuro fundo-escuro" },
     `<div class="in"><div>${selo ? `<span class="eyebrow">${selo}</span>` : ""}` +
-    `<h1>${frase(c, "titulo", trocas)}${destaque ? ` <em>${destaque}</em>` : ""}</h1>` +
+    `<h1>${frase(c, "titulo", trocas)}${destaque ? ` <em>${destaque}</em>` : ""}${fim ? ` ${fim}` : ""}</h1>` +
     (forte || corpo ? `<p class="lead">${forte ? `<b>${forte}</b> ` : ""}${corpo}</p>` : "") +
     (comprarAqui || falar ? `<div class="ctas">${comprarAqui}${falar}</div>` : "") +
     (fatos ? `<div class="fatos">${fatos}</div>` : "") +
@@ -235,7 +236,9 @@ function videos(c: ContextoDaPagina, trocas: Trocas): string {
       const sku = valorDe(item, "produto");
       const p = Array.isArray(sku) ? c.produtos.find((x) => x.sku === sku[0]) : undefined;
       const nome = texto(item, "titulo");
-      const link = p ? linkDoCartao(c, p.slug, {}, `${nome} ${SETA}`) : "";
+      const destino = valorDe(item, "destino") as ValorDeLink | null;
+      const rotulo = `${nome} ${SETA}`;
+      const link = destino ? ancora(c, destino, {}, rotulo) : p ? linkDoCartao(c, p.slug, {}, rotulo) : "";
       const sobre = rico(c, textoCru(item, "legenda"), { preco: p ? reais(precoDeVenda(p)) : "" });
       return `<figure class="rv"><div class="phone">${imagemDaFoto(capa && { ...capa, alt: "" }, { classe: "capa", sizes: "360px", carregamento: "lazy", largura: 480, altura: 853 })}` +
         `<button type="button" class="play"${dados}><i aria-hidden="true">▶</i><b>${nome}</b><small>${texto(c.conteudo, "video_dica")}</small></button></div>` +
@@ -271,10 +274,11 @@ function confere(c: ContextoDaPagina, trocas: Trocas): string {
     linha("rotulo_instagram", c.marca.instagram ? `@${c.marca.instagram}` : "");
   const aviso = frase(c, "aviso", trocas);
   const forte = frase(c, "aviso_forte", trocas);
+  const depois = frase(c, "aviso_depois", trocas);
   const titulo = texto(c.conteudo, "recibo_titulo");
   return `<div class="in">${cabeca(c, "confere", trocas, "confere-t")}<div class="confere recibo rv">` +
     `${titulo ? `<div class="cab">${titulo}</div>` : ""}<dl>${dados}</dl>` +
-    (aviso || forte ? `<p class="av">${aviso}${forte ? ` <b>${forte}</b>` : ""}</p>` : "") +
+    (aviso || forte || depois ? `<p class="av">${[aviso, forte && `<b>${forte}</b>`, depois].filter(Boolean).join(" ")}</p>` : "") +
     "</div></div>";
 }
 
@@ -433,6 +437,7 @@ export const modeloInicio: Modelo = {
         campo("selo", "Linha de cima", 80),
         campo("titulo", "Título", 70, {}),
         campo("titulo_destaque", "Destaque do título", 60),
+        campo("titulo_fim", "Resto do título", 40),
         campo("destaque", "Frase em negrito", 200, PROMESSA),
         { ...campo("texto", "Texto", 320, { opcional: true, promessa: true, linhas: 3 }), ajuda: AJUDA_DAS_CONTAS },
         campo("botao", "Botão principal", 40),
@@ -482,6 +487,7 @@ export const modeloInicio: Modelo = {
           campo("titulo", "Título", 60, {}),
           { id: "produto", nome: "Produto do vídeo", tipo: "produtos", min: 0, max: 1, opcional: true },
           { ...campo("legenda", "Legenda", 120), ajuda: "{preco} é o preço do produto escolhido." },
+          link("destino", "O nome leva para (sem isto, a página do produto)"),
         ]),
       ],
     },
@@ -506,6 +512,7 @@ export const modeloInicio: Modelo = {
         campo("rotulo_instagram", "Nome da linha do Instagram", 30),
         campo("aviso", "Aviso antes de pagar", 300, { opcional: true, promessa: true, linhas: 3 }),
         campo("aviso_forte", "Parte em destaque do aviso", 160, PROMESSA),
+        campo("aviso_depois", "Depois do destaque", 160, PROMESSA),
       ],
     },
     {

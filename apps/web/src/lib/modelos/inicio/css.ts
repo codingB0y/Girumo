@@ -136,7 +136,7 @@ footer p{margin:0 0 4px}
 .mapa img{width:100%;height:100%;object-fit:cover;transition:transform .6s var(--ease)}
 .mapa:hover img{transform:scale(1.03)}
 .mapa .abrir{position:absolute;left:14px;bottom:14px;display:inline-flex;align-items:center;gap:8px;background:var(--noite);color:var(--claro);padding:10px 16px;border-radius:999px;font-size:14px;font-weight:800;box-shadow:0 10px 24px -10px rgb(0 0 0 / .6)}
-.mapa .credito{position:absolute;right:8px;bottom:6px;font-size:10px;color:var(--tinta);background:rgb(255 255 255 / .75);padding:1px 6px;border-radius:6px}
+.mapa .credito{position:absolute;right:8px;bottom:6px;font-size:10px;color:#223;background:rgb(255 255 255 / .75);padding:1px 6px;border-radius:6px}
 .endereco{background:var(--papel);border-radius:24px;padding:22px}
 .endereco .dados div{border-top-color:var(--fio)}
 .endereco .dados small{color:var(--tinta-2)}
@@ -238,13 +238,13 @@ footer .mapa-credito{font-size:11.5px}
 @media(hover:hover){.btn-l:hover{background:color-mix(in srgb,var(--laranja) 88%,#fff);transform:translateY(-1px);box-shadow:0 18px 32px -16px rgb(150 74 0 / .8)}.btn-l:hover .ico{transform:translateX(3px)}}
 .btn-wa .wa{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--marca-fundo);flex:none}
 .btn-wa .wa svg{width:18px;height:18px;color:#1DA851}
-.selos{display:flex;flex-wrap:wrap;gap:8px 18px;margin:24px 0 0;padding:0;list-style:none;font-size:14px;line-height:1.3;color:color-mix(in srgb,var(--claro) 85%,var(--marca-principal))}
+.selos{display:flex;flex-wrap:wrap;gap:8px 18px;margin:24px 0 0;padding:0;list-style:none;font-size:14px;line-height:1.3;color:#DCE6F1}
 .selos li{display:inline-flex;align-items:center;gap:7px}
 .selos .ico{width:17px;height:17px;color:var(--mostarda);stroke-width:2.1}
 .at-atende{background:var(--noite);color:var(--claro);text-align:center}
 .atende-in{width:min(100%,600px);margin-inline:auto;padding-inline:16px}
 .at-atende h2{color:var(--claro)}
-.at-atende .lead{margin-inline:auto;color:color-mix(in srgb,var(--claro) 78%,var(--marca-principal))}
+.at-atende .lead{margin-inline:auto;color:#C9D6E6}
 .at-atende .selos{justify-content:center;margin-top:20px}
 .at-atende .btn-l{max-width:440px;margin-top:28px}
 @media(prefers-reduced-motion:reduce){.btn-l,.btn-l .ico{transition:none}}
@@ -265,7 +265,7 @@ const AJUSTES = `
 .chat{max-width:440px;margin:28px auto 0}
 .chat:empty{display:none}
 .reserva[hidden]{display:none}
-.vend-t:first-child{margin-top:0}
+.in>div:first-child>.vend-t{margin-top:0}
 .vend-foto a{display:block;height:100%}
 .vend h4 a{color:inherit;text-decoration:none}
 .vend-btn.zap{background:var(--zap);color:#0B3D20;box-shadow:0 5px 0 #179E4D,0 18px 30px -16px rgb(0 0 0 / .6)}
@@ -276,17 +276,18 @@ const AJUSTES = `
 .mapa.sem-foto{aspect-ratio:auto;min-height:96px}
 .phone iframe{width:100%;height:100%;border:0}
 .phone video,.phone iframe{position:relative;z-index:3}
-.endereco .dados a.inteiro,.links-2 a{display:inline-flex;align-items:center;min-height:44px}
-.fecho .links-2{margin-top:6px}
-.link-mais{min-height:44px;margin-top:14px}
+.endereco .dados a.inteiro,footer a{padding:12px 0}
+.links-2 a{display:inline-flex;align-items:center;min-height:44px;margin:-10px 0}
+.link-mais{min-height:44px;margin:14px 0 -10px}
+.videos figcaption a i{font-style:normal}
+.videos figcaption b{display:block;font-size:16px;font-weight:800;color:var(--marca-principal-no-fundo)}
 .faq p a{display:inline}
-footer a{display:inline-block;padding:6px 0}
 body:has(.barra){padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
 @media (min-width:900px){body:has(.barra){padding-bottom:0}}
 .defs{position:absolute}
 .cab .saco svg{stroke-width:2}
 .in,.atende-in,.post-card,.vend-tag,.endereco,.recibo{overflow-wrap:anywhere}
-.cor-p .escuro .eyebrow,.cor-p .fatos span,.cor-p .h-hero h1 em,.cor-d .h-hero h1 em{color:var(--claro)}
+.cor-p .selos,.cor-p .at-atende .lead,.cor-p .escuro .eyebrow,.cor-p .fatos span,.cor-p .h-hero h1 em,.cor-d .h-hero h1 em{color:var(--claro)}
 .cor-d .avisos{background:var(--marca-destaque);color:var(--marca-sobre-destaque)}
 .cor-d .vend-selo,.cor-d .post-card .cat{color:var(--tinta-2)}
 .cor-d .recibo .av b{color:var(--tinta)}
