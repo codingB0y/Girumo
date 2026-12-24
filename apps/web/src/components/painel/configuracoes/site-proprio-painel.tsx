@@ -44,7 +44,7 @@ export type PropsDoPainel = {
 
 /** O que o lojista cola em anúncio › Rastreamento › Parâmetros de URL (spec §1). */
 export const PARAMETROS_DE_URL =
-  "utm_source={{site_source_name}}&utm_medium=paid&utm_campaign={{campaign.name}}&utm_term={{adset.name}}&utm_content={{ad.name}}";
+  "utm_source={{site_source_name}}&utm_medium=paid&utm_campaign={{campaign.name}}&utm_term={{adset.name}}&utm_content={{ad.name}}&ad_id={{ad.id}}";
 
 const MINUTO_MS = 60_000;
 const HORA_MS = 60 * MINUTO_MS;

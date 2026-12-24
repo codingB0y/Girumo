@@ -1,0 +1,157 @@
+import assert from "node:assert/strict";
+import { beforeEach, test } from "node:test";
+
+import type { AjustesDaJornada } from "@/lib/jornada/ajustes";
+import { servirRastreio, type Chamada, type Resposta } from "@/test/rastreio-painel-falso";
+
+import { GET, PATCH } from "./route";
+
+/** Domínios, pagamento, telefones da loja e funis próprios, contra um PostgREST de mentira. Dados inventados. */
+
+const chamadas: Chamada[] = [];
+let papel = "owner";
+let tabelas: Record<string, Resposta> = {};
+const { doBanco, escritas } = servirRastreio({ chamadas, papel: () => papel, tabelas: () => tabelas });
+
+const MINHA = "loja-b";
+const site = (muda: Record<string, unknown> = {}) => ({
+  tenant_id: MINHA, site_key: "gs_exemplo000000000", allowed_domains: [], checkout_hosts: [], consent: {}, own_keys: ["1100000000"],
+  window_days: 90, custom_funnels: [], muted_alerts: {}, ...muda,
+});
+
+/** Linhas de outras lojas, para o teste do domínio que já é de alguém. */
+let alheios: { sites: string[]; chats: string[]; proprios: string[] };
+
+const lista = (url: URL) => (url.searchParams.get("allowed_domains") ?? "").replace(/^ov\.\{|\}$/g, "").split(",");
+const deOutra = (c: Chamada) => c.url.searchParams.get("tenant_id") === `neq.${MINHA}`;
+
+// O teto do PATCH é por minuto e por loja: cada teste cai numa janela própria.
+const relogio = Date.now;
+let janela = 0;
+const outraJanela = () => {
+  const salto = ++janela * 61_000;
+  Date.now = () => relogio() + salto;
+};
+beforeEach(() => {
+  outraJanela();
+  chamadas.length = 0;
+  papel = "owner";
+  alheios = { sites: [], chats: [], proprios: [] };
+  let atual = site();
+  const respostaDe = (corpo: unknown) => ({ status: 200, corpo });
+  tabelas = {
+    "GET /rest/v1/tenant_settings": [{ journey_enabled: true }],
+    "GET /rest/v1/journey_sites": (c: Chamada) =>
+      respostaDe(deOutra(c) ? alheios.sites.filter((d) => lista(c.url).includes(d)).map(() => ({ tenant_id: "outra" })) : [atual]),
+    "PATCH /rest/v1/journey_sites": (c: Chamada) => {
+      atual = { ...atual, ...(c.corpo as object) };
+      return respostaDe(atual);
+    },
+    "GET /rest/v1/chat_flows": (c: Chamada) =>
+      respostaDe(
+        deOutra(c)
+          ? alheios.chats.filter((d) => lista(c.url).includes(d)).map(() => ({ tenant_id: "outra" }))
+          : [{ id: "fluxo-1", settings: { destino: { tipo: "whatsapp", numero: "+5511911112222" } } }],
+      ),
+    "GET /rest/v1/chat_sessions": [{ id: "s" }],
+    "GET /rest/v1/custom_domains": (c: Chamada) => {
+      const filtro = c.url.searchParams.get("or") ?? "";
+      const exatos = /hostname\.in\.\(([^)]*)\)/.exec(filtro)?.[1].split(",") ?? [];
+      const sufixo = /hostname\.like\.\*([a-z0-9.-]+)/.exec(filtro)?.[1];
+      return respostaDe(
+        alheios.proprios.filter((h) => exatos.includes(h) || (sufixo && h.endsWith(sufixo))).map(() => ({ tenant_id: "outra" })),
+      );
+    },
+    "GET /rest/v1/instances": [{ phone: "5511933334444" }, { phone: null }, { phone: "5511900000000" }],
+  };
+});
+
+const pedir = (corpo?: unknown) =>
+  new Request("http://painel.test/api/jornada/ajustes", {
+    method: corpo === undefined ? "GET" : "PATCH",
+    headers: { authorization: "Bearer sessao", "content-type": "application/json" },
+    body: corpo === undefined ? undefined : typeof corpo === "string" ? corpo : JSON.stringify(corpo),
+  });
+
+test("GET: o salvo, o proposto e a linha de instalação; operador vê e não muda", async () => {
+  papel = "operator";
+  const r = await GET(pedir());
+  assert.equal(r.status, 200);
+  const a = (await r.json()) as AjustesDaJornada;
+  assert.equal(a.podeMudar, false);
+  assert.deepEqual(a.telefones.salvos, [{ chave: "1100000000", texto: "(11) 0000-0000" }]);
+  assert.deepEqual(a.telefones.propostos, [
+    { chave: "1133334444", texto: "(11) 3333-4444", de: "numero_da_loja" },
+    { chave: "1111112222", texto: "(11) 1111-2222", de: "chat" },
+  ]);
+  assert.equal(a.instalacao.temChat, true);
+  assert.match(a.instalacao.linha, /\/j\/t\.js" data-girumo="gs_exemplo000000000"><\/script>$/);
+  for (const c of doBanco()) assert.equal(c.url.searchParams.get("tenant_id"), `eq.${MINHA}`, c.url.pathname);
+});
+
+test("PATCH: domínio colado vira host, telefone vira chave, tudo na loja da sessão", async () => {
+  const r = await PATCH(
+    pedir({
+      dominios: ["https://WWW.Loja-Exemplo.com.br/x", "loja-exemplo.com.br"],
+      checkout: ["https://seguro.loja-exemplo.com.br/"],
+      telefones: ["(11) 90000-0000", "11 3333-4444"],
+      funis: [{ chave: "f_natal", nome: "Natal", paginas: ["loja-exemplo.com.br/natal"] }],
+    }),
+  );
+  assert.equal(r.status, 200);
+  const [gravado] = escritas();
+  const corpo = gravado.corpo as Record<string, unknown>;
+  assert.deepEqual(corpo.allowed_domains, ["www.loja-exemplo.com.br", "loja-exemplo.com.br"]);
+  assert.deepEqual(corpo.checkout_hosts, ["seguro.loja-exemplo.com.br"]);
+  assert.deepEqual(corpo.own_keys, ["1100000000", "1133334444"]);
+  assert.equal(gravado.url.searchParams.get("tenant_id"), `eq.${MINHA}`);
+  assert.equal(((await r.json()) as AjustesDaJornada).podeMudar, true);
+});
+
+test("PATCH: Girumo, IP, localhost e domínio de outra loja não entram, e a recusa diz qual", async () => {
+  for (const [muda, dominio] of [
+    [{}, "girumo.com.br"], [{}, "192.168.0.1"], [{}, "localhost"],
+    [{ sites: ["www.outra-exemplo.com.br"] }, "outra-exemplo.com.br"],
+    [{ chats: ["outra-exemplo.com.br"] }, "www.outra-exemplo.com.br"],
+    [{ proprios: ["links.outra-exemplo.com.br"] }, "outra-exemplo.com.br"],
+    [{ proprios: ["outra-exemplo.com.br"] }, "seguro.outra-exemplo.com.br"],
+  ] as const) {
+    outraJanela();
+    alheios = { sites: [], chats: [], proprios: [], ...(muda as object) };
+    for (const campo of ["dominios", "checkout"]) {
+      const r = await PATCH(pedir({ [campo]: ["loja-exemplo.com.br", dominio] }));
+      assert.equal(r.status, 400, `${campo} ${dominio}`);
+      assert.match(((await r.json()) as { error: string }).error, /2º/);
+    }
+  }
+  assert.deepEqual(escritas(), []);
+});
+
+test("PATCH: operador 403, campo a mais 400, telefone torto não volta na mensagem", async () => {
+  papel = "operator";
+  assert.equal((await PATCH(pedir({ dominios: [] }))).status, 403);
+  papel = "owner";
+  for (const corpo of [{ dominios: [], tenant_id: "x" }, { site_key: "gs_x" }, {}, "["]) {
+    assert.equal((await PATCH(pedir(corpo))).status, 400, JSON.stringify(corpo));
+  }
+  const r = await PATCH(pedir({ telefones: ["98765432"] }));
+  assert.equal(r.status, 400);
+  assert.ok(!(await r.text()).includes("98765432"));
+  assert.deepEqual(escritas(), []);
+});
+
+test("PATCH: entrada torta não chega ao banco, e o 11º no minuto leva 429", async () => {
+  const r = await PATCH(pedir({ dominios: ["loja-exemplo.com.br"], checkout: ["localhost"] }));
+  assert.equal(r.status, 400);
+  assert.ok(!doBanco().some((c) => c.url.searchParams.get("tenant_id")?.startsWith("neq.")));
+  for (let i = 0; i < 9; i++) assert.equal((await PATCH(pedir({}))).status, 400);
+  assert.equal((await PATCH(pedir({ dominios: [] }))).status, 429);
+  assert.deepEqual(escritas(), []);
+});
+
+test("erro do banco não sai no corpo", async () => {
+  tabelas["GET /rest/v1/instances"] = () => ({ status: 500, corpo: { message: "Failing row contains (segredo)" } });
+  const r = await GET(pedir());
+  assert.equal(r.status, 500);
+  assert.ok(!(await r.text()).includes("segredo"));
+});

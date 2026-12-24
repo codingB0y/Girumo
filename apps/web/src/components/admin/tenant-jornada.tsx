@@ -3,11 +3,23 @@
 import { useRouter } from "next/navigation";
 import React, { useState } from "react";
 
+import { reprocessarTudo } from "@/lib/jornada/reprocessar-admin";
+
 /** Liga e desliga a Jornada por loja. `enabled === null`: a leitura falhou. */
 export function TenantJornada({ tenantId, enabled }: { tenantId: string; enabled: boolean | null }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+
+  const [rodando, setRodando] = useState(false);
+  const [feito, setFeito] = useState<{ ok: boolean; texto: string } | null>(null);
+
+  async function reprocessar() {
+    setRodando(true);
+    setFeito(null);
+    setFeito(await reprocessarTudo(tenantId));
+    setRodando(false);
+  }
 
   async function alternar() {
     if (enabled === null) return;
@@ -59,6 +71,24 @@ export function TenantJornada({ tenantId, enabled }: { tenantId: string; enabled
           <span className="pn-interruptor__bolinha" />
         </button>
       </div>
+      {enabled === true && (
+        <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-line-200 pt-3">
+          <button
+            type="button"
+            disabled={rodando}
+            onClick={reprocessar}
+            className="inline-flex min-h-11 items-center rounded-[var(--radius-control)] border border-line-200 px-4 text-15 font-semibold disabled:opacity-60"
+          >
+            {rodando ? "Reprocessando" : "Reprocessar 90 dias"}
+          </button>
+          <p className="text-13 text-neutral-600">Monta as visitas dos cadastros e conversas antigas e refaz o crédito das vendas.</p>
+          {feito && (
+            <p role={feito.ok ? "status" : "alert"} className={feito.ok ? "w-full text-13 text-success-700" : "w-full text-13 text-danger-700"}>
+              {feito.texto}
+            </p>
+          )}
+        </div>
+      )}
     </section>
   );
 }
