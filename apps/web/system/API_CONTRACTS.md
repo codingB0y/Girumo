@@ -645,7 +645,7 @@ Também abre direto. Só nos hosts do Girumo, e só no `www` (`app.` e o apex re
 Arquivos do widget, estáticos em `public/chat/`, gerados por `npm run chat:build` e commitados: `/chat/w.js`
 (carregador, 10 min de cache) e `/chat/c.js` com `/chat/c.css` (conversa, um ano de cache, sempre pedidos com
 `?v=<VERSAO_DO_WIDGET>`). As mensagens entre os dois estão em `lib/chat/widget/mensagens.ts`.
-O `w.js` leva dentro a etiqueta da Jornada (seção "Jornada: etiqueta do site").
+O `w.js` leva dentro a etiqueta da Jornada (`system/jornada/J4.md`).
 
 ## Chat do site — publicar e conversa de teste (PR 8) — 07/12/2026
 
@@ -714,24 +714,6 @@ Panel only (`lojaDoChatNoPainel(req, "ler")`: owner, admin, operator; seller get
   - `links: { id: string; campanhaId: string; nome: string; mandaLeadNoLink: boolean }[]` — campaign master links (`/r/<campaign slug>`); `mandaLeadNoLink` = the link click already fires Lead.
 - 404 `{ error: "Chat não encontrado." }` — id of another store, unknown or malformed (checked before any other read).
 - 403 `{ error, code: "chat_disabled" }` — module off.
-
-## Jornada: etiqueta do site (J4) — 24/12/2026
-
-`/j/t.js`, estático, gerado por `npm run chat:build` e commitado (10 min de cache, como o `/chat/w.js`, que leva a mesma
-etiqueta dentro). Fonte em `lib/jornada/medidor/`. Instalação:
-`<script async src="https://www.girumo.com.br/j/t.js" data-girumo="gs_…"></script>`.
-
-- Pede `GET /api/p/j/c/<chave>`. Sem `ligado: true`, não manda nem grava nada. Com ele, manda os pacotes de
-  `lib/jornada/pacote.ts` a `POST /api/p/j` (`sendBeacon`, ou `fetch` com `keepalive`), a cada 5 s e ao sair da página.
-- `window.Girumo`: `visita()` devolve `<visitante>.<visita>`, com `.2` no fim quando a resposta é "só medir" (dita ou por
-  GPC), ou `""` com a Jornada desligada;
-  `consentimento("pode" | "so_medir")`; `evento(nome, { rotulo?, produto?, valor? })`, em que `nome` é um
-  `TIPOS_DE_EVENTO` ou um nome da loja (vira `clique` com o nome no rótulo).
-- Guarda no navegador: `girumo_g` e `_gj` (visitante), `girumo_v` e `_gjv` (visita), `girumo_c` e `_gjc` (resposta do
-  aviso, `<1|2>.<versão>.<segundos em base 36>`; sem hora vale zero, e vale a mais nova dos dois lugares). No host da Girumo, todos com `_<loja>` no fim. O script tem de poder ler os cookies: quem os
-  grava no servidor não pode marcar `HttpOnly`.
-- `w`: `pagina` quando o script vem do mesmo endereço da página; `site` no resto.
-- A mensagem `ola` do chat ganhou `jornada?: { g, s, c?: 2 }` (`c` só para "só medir"). Se a configuração chega depois do `pronto`, vai um segundo `ola`.
 
 ## Páginas prontas: liberação por loja (Jornada, M1) — 24/12/2026
 
