@@ -3,8 +3,10 @@ import { BRAND, BRAND_COLORS, getBrandAssetUrl } from "@/lib/brand";
 import { broadcastFailedCopy } from "@/lib/email/broadcast-failed-copy";
 import { listaDeGrupos, type ConviteQuebrado } from "@/lib/email/convite-quebrado-aviso";
 import { escapeHtml, inviteCopy } from "@/lib/email/invite-copy";
+import type { ResumoDaSemana } from "@/lib/jornada/resumo-semanal";
 import type { LinkParado } from "@/lib/email/link-parado-aviso";
 import { trialEndingCopy, type TrialEndingCopyInput } from "@/lib/email/trial-ending-copy";
+import { contagem, dinheiro } from "@/lib/resultados/anuncios-tela";
 
 /**
  * Templates de email transacional da Girumo.
@@ -595,4 +597,111 @@ export function weeklyReportEmail(
       </p>
     `),
   };
+}
+
+// --- Resumo de segunda da loja com a Jornada ---
+
+const UMA_CASA = { minimumFractionDigits: 1, maximumFractionDigits: 1 } as const;
+
+function blocoDoResumo(titulo: string, conteudo: string): string {
+  return `
+        <tr><td style="padding:16px 0 0;border-top:1px solid ${BRAND_COLORS.line}">
+          <h2 style="margin:0 0 8px;font-size:15px;color:${BRAND_COLORS.volt}">${titulo}</h2>
+          ${conteudo}
+        </td></tr>`;
+}
+
+const paragrafoDoResumo = (texto: string) =>
+  `<p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:${BRAND_COLORS.volt}">${texto}</p>`;
+
+/**
+ * Só tabela e texto: sem script e sem imagem de fora. Não passa pelo `layout` dos outros e-mails, que tem o logo por
+ * URL e margem larga demais para o celular.
+ */
+export function resumoDaJornadaEmail(
+  name: string,
+  appUrl: string,
+  semana: string,
+  resumo: ResumoDaSemana,
+): { subject: string; html: string } {
+  const subject =
+    resumo.pagos > 0
+      ? `${dinheiro(resumo.vendido)} vendidos de ${semana}`
+      : `Nenhuma venda paga de ${semana}`;
+  const tom = { alta: BRAND_COLORS.success, queda: BRAND_COLORS.danger, neutro: BRAND_COLORS.slate }[resumo.comparacao.tom];
+
+  const vendido = `
+        <tr><td style="padding:0 0 16px">
+          <p style="margin:0;font-size:13px;color:${BRAND_COLORS.slate}">Vendido</p>
+          <p style="margin:0;font-size:30px;font-weight:700;color:${BRAND_COLORS.volt}">${dinheiro(resumo.vendido)}</p>
+          <p style="margin:0;font-size:13px;line-height:1.6;color:${BRAND_COLORS.slate}">${contagem(resumo.pagos, "pedido pago", "pedidos pagos")}. <span style="color:${tom}">${resumo.comparacao.texto}</span></p>
+        </td></tr>`;
+
+  const origens = resumo.origens.length
+    ? blocoDoResumo(
+        "De onde vieram as vendas",
+        `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin-bottom:12px">${resumo.origens
+          .map(
+            (o) => `
+            <tr>
+              <td style="padding:4px 8px 4px 0;font-size:14px;color:${BRAND_COLORS.volt};word-break:break-word">${escapeHtml(o.nome)}${
+                o.detalhe ? `<br><span style="font-size:12px;color:${BRAND_COLORS.slate}">${escapeHtml(o.detalhe)}</span>` : ""
+              }</td>
+              <td style="padding:4px 0;font-size:14px;font-weight:700;color:${BRAND_COLORS.volt};text-align:right;white-space:nowrap;vertical-align:top">${dinheiro(o.vendido)}</td>
+            </tr>`,
+          )
+          .join("")}
+          </table>`,
+      )
+    : "";
+
+  const perda = resumo.perda ? blocoDoResumo("O passo que mais perde gente", paragrafoDoResumo(resumo.perda)) : "";
+
+  const { anuncios } = resumo;
+  const gasto = anuncios
+    ? blocoDoResumo(
+        "Anúncios",
+        paragrafoDoResumo(
+          `Gasto em anúncio: ${dinheiro(anuncios.gasto)}. Vendas que vieram de anúncio: ${dinheiro(anuncios.vendido)}.` +
+            (anuncios.vezes === null ? "" : ` Voltou ${anuncios.vezes.toLocaleString("pt-BR", UMA_CASA)} vezes.`),
+        ),
+      )
+    : "";
+
+  const acao = blocoDoResumo(
+    "O que fazer amanhã",
+    `<p style="margin:0;font-size:15px;line-height:1.6;color:${BRAND_COLORS.volt}">${escapeHtml(resumo.acao.texto)}</p>
+          ${button(resumo.acao.rotulo, `${appUrl}${resumo.acao.href}`)}`,
+  );
+
+  const html = `
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:0;background:${BRAND_COLORS.canvas};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:${BRAND_COLORS.volt}">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${BRAND_COLORS.canvas}">
+    <tr><td align="center" style="padding:16px 8px">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:${BRAND_COLORS.paper};border:1px solid ${BRAND_COLORS.line};border-radius:12px">
+        <tr><td style="padding:24px 20px">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+        <tr><td style="padding:0 0 16px">
+          <p style="margin:0 0 12px;font-size:18px;font-weight:800;color:${BRAND_COLORS.volt}">${BRAND.name}</p>
+          <h1 style="margin:0 0 8px;font-size:21px;color:${BRAND_COLORS.volt}">Sua semana, de ${semana}</h1>
+          <p style="margin:0;font-size:14px;color:${BRAND_COLORS.volt}">Oi ${escapeHtml(primeiroNome(name))}! Estes são os números da loja.</p>
+        </td></tr>${vendido}${origens}${perda}${gasto}${acao}
+        <tr><td style="padding:24px 0 0">
+          <p style="margin:0;font-size:12px;line-height:1.6;color:${BRAND_COLORS.slate}">
+            Não quer mais receber esse resumo? Desative em
+            <a href="${appUrl}/painel/configuracoes?secao=notificacoes" style="color:${BRAND_COLORS.slate}">Configurações</a>.
+          </p>
+        </td></tr>
+          </table>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>`;
+
+  return { subject, html };
 }
