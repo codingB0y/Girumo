@@ -30,3 +30,34 @@ test("sem gasto nenhum, nada de linha só com o lançamento antigo", () => {
   assert.equal(r.total.gasto, 0);
   assert.deepEqual(r.linhas.map((l) => l.gasto), [null, null]);
 });
+
+test("conversas entram pela mesma chave e pela mesma linha do gasto, sem dividir", () => {
+  const r = comGastoDaJornada(
+    { ...RELATORIO, linhas: [linha("id-1", 2), linha("Natal", 7), { ...linha("Natal", 7), nivel: "conjunto", conjunto: "c" }] },
+    [{ campaign: "Natal", cost: 10 }, { campaign: "Outra", cost: 5 }],
+    new Map([["id-1", "Natal"]]),
+    [
+      { campaign: "Natal", conversations: 12 },
+      { campaign: " natal ", conversations: -2 },
+      { campaign: "Só conversa", conversations: 4 },
+      { campaign: "Sobra", conversations: -3 },
+    ],
+  );
+  assert.deepEqual(r.linhas.map((l) => [l.nivel, l.campanha, l.gasto, l.conversas]), [
+    ["campanha", "id-1", null, 0],
+    ["campanha", "Natal", 10, 10],
+    ["conjunto", "Natal", null, undefined],
+    ["campanha", "Outra", 5, 0],
+    ["campanha", "Só conversa", null, 4],
+  ]);
+  assert.equal(r.total.conversas, 14, "a soma negativa de uma campanha conta zero");
+  assert.equal(r.total.cadastros, 9);
+});
+
+test("sem conversa nenhuma no período, o relatório sai igual ao de sempre", () => {
+  const gastos = [{ campaign: "Natal", cost: 10 }];
+  const antes = comGastoDaJornada(RELATORIO, gastos, new Map());
+  for (const conversas of [[], [{ campaign: "Natal", conversations: -1 }, { campaign: "X", conversations: 0 }]]) {
+    assert.equal(JSON.stringify(comGastoDaJornada(RELATORIO, gastos, new Map(), conversas)), JSON.stringify(antes));
+  }
+});

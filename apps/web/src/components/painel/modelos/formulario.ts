@@ -67,7 +67,7 @@ export function dadosDosAvisos(
     paginas: resposta.paginas.map((p) => (p.caminho === caminho ? { ...p, situacao: "no_ar" as const } : p)),
     redirecionamentos: resposta.redirecionamentos ?? {},
     produtos: produtos && !falharam
-      ? new Map(produtos.map((p) => [p.sku, { nome: p.nome, aparece: aparece(p), temEstoque: p.temEstoque, temLink: p.temLink !== false }]))
+      ? new Map(produtos.map((p) => [p.sku, { nome: p.nome, aparece: aparece(p), temEstoque: p.temEstoque, temLink: p.temLink !== false, grupo: p.produto }]))
       : null,
     produtosDoLink: produtos && !falharam
       ? produtosPorSlug(produtos.map((p) => ({ slug: p.slug, nome: p.nome, ativo: p.ativo !== false, visivel: p.vitrine.visivel })))

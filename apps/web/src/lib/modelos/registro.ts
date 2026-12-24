@@ -8,6 +8,7 @@ import { modeloArtigo } from "./blog/artigo";
 import { modeloBlog } from "./blog/lista";
 import { modeloCatalogo } from "./catalogo";
 import { modeloGrupoVip } from "./grupo-vip";
+import { modeloInicio } from "./inicio";
 import { modeloLoja } from "./loja";
 import { modeloOferta } from "./oferta";
 import { modeloProduto } from "./produto";
@@ -29,6 +30,7 @@ export const MODELOS_PRONTOS: Readonly<Partial<Record<IdDoModelo, ModeloPronto>>
   oferta: { modelo: modeloOferta },
   loja: { modelo: modeloLoja },
   produto: { modelo: modeloProduto },
+  inicio: { modelo: modeloInicio },
   blog: { modelo: modeloBlog },
   artigo: { modelo: modeloArtigo },
 };

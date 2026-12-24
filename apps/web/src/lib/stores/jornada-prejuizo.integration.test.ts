@@ -61,10 +61,20 @@ before(async () => {
     p_tenant: id.comAnuncio, p_platform: "meta", p_account: "1", p_de: dia(90).slice(0, 10), p_ate: dia(1).slice(0, 10),
     p_linhas: Array.from({ length: 90 }, (_, d) => anuncios.map((ad) => ({
       dia: dia(d + 1).slice(0, 10), custo: 20, impressoes: 100, cliques: 10, campanha: { id: "c1", nome: "Natal" },
-      conjunto: { id: CONJUNTO, nome: "Conjunto" }, anuncio: { id: ad, nome: `Anúncio ${ad}` },
+      conjunto: { id: CONJUNTO, nome: "Conjunto" }, anuncio: { id: ad, nome: `Anúncio ${ad}` }, conversas: 0,
     }))).flat(),
   });
   if (error) throw new Error(`journey_spend_save: ${error.message}`);
+  // Conversas ontem: o 900002 traz tantas quantas as visitas da janela (9) e sai; o 900003, uma a menos, e fica.
+  const { error: erroDaConversa } = await getSupabaseAdmin().rpc("journey_spend_save", {
+    p_tenant: id.comAnuncio, p_platform: "meta", p_account: "1", p_de: dia(1).slice(0, 10), p_ate: dia(1).slice(0, 10),
+    p_linhas: anuncios.map((ad) => ({
+      dia: dia(1).slice(0, 10), custo: 20, impressoes: 100, cliques: 10, campanha: { id: "c1", nome: "Natal" },
+      conjunto: { id: CONJUNTO, nome: "Conjunto" }, anuncio: { id: ad, nome: `Anúncio ${ad}` },
+      conversas: ad === "900002" ? 9 : ad === "900003" ? 8 : 0,
+    })),
+  });
+  if (erroDaConversa) throw new Error(`journey_spend_save: ${erroDaConversa.message}`);
   // Cinco vendas de anúncio antes da janela, para a falta de venda dizer alguma coisa.
   const vendas = Array.from({ length: 5 }, (_, i) => ({
     id: randomUUID(), tenant_id: id.comAnuncio, status: "paga", sold_at: dia(10 + i), credited_at: dia(10 + i), value: 100,
@@ -108,7 +118,7 @@ test("loja sem anúncio: 14 consultas e nenhum aviso", { skip: PULAR }, async (t
   assert.deepEqual([r.criados, r.consultas], [0, 14]);
 });
 
-test("50 anúncios com 90 dias: um aviso só, com 49 deles, e a segunda rodada não grava", { skip: PULAR }, async (t) => {
+test("50 anúncios com 90 dias: um aviso só, com 48 deles, e a segunda rodada não grava", { skip: PULAR }, async (t) => {
   const primeira = await medir(id.comAnuncio);
   const segunda = await medir(id.comAnuncio);
   t.diagnostic(`50 anúncios: ${primeira.consultas} consultas, ${primeira.ms} ms; de novo: ${segunda.consultas}, ${segunda.ms} ms`);
@@ -116,9 +126,11 @@ test("50 anúncios com 90 dias: um aviso só, com 49 deles, e a segunda rodada n
   const { data } = await getSupabaseAdmin().from("notifications").select("title, body, href").eq("tenant_id", id.comAnuncio);
   assert.equal(data?.length, 1);
   const [aviso] = data!;
-  // O da venda na janela fica de fora.
-  assert.equal(aviso.title, "49 anúncios gastando sem venda");
+  // Ficam de fora o da venda na janela e o que traz conversa.
+  assert.equal(aviso.title, "48 anúncios gastando sem venda");
   assert.ok(!aviso.href.includes("meta-900001"));
+  assert.ok(!aviso.href.includes("meta-900002"));
+  assert.ok(aviso.href.includes("meta-900003"));
   assert.match(corpoAberto(id.comAnuncio, aviso.href, aviso.body) ?? "", /nenhuma venda foi ligada a eles/);
 });
 

@@ -84,6 +84,9 @@ function rpc(funcao: string, p: Parametros): unknown {
   if (funcao === "journey_spend") {
     return banco.gasto.filter((g) => g.tenant_id === p.p_tenant && g.day === p.p_de && g.day === p.p_ate);
   }
+  if (funcao === "journey_spend_conversations") {
+    return banco.conversas.filter((c) => c.tenant_id === p.p_tenant && String(c.day) >= p.p_de && String(c.day) <= p.p_ate);
+  }
   // Decide o primeiro número conhecido (o anúncio com gasto ou o conjunto de `ad_match`); sem ele, o texto.
   if (funcao === "journey_rel_match") {
     const conhecidos = new Map<unknown, unknown>([
@@ -190,7 +193,7 @@ beforeEach(() => {
   banco = {
     journey_sites: [{ tenant_id: LOJA, created_at: ha(90), muted_alerts: {} }, { tenant_id: OUTRA, created_at: ha(90), muted_alerts: {} }],
     journey_visits: [visita({ started_at: ha(60) }), visita({ tenant_id: OUTRA, started_at: ha(60) })],
-    notifications: [], gasto: [], ad_match: [],
+    notifications: [], gasto: [], conversas: [], ad_match: [],
     ad_accounts: [{ tenant_id: LOJA, platform: "meta", counts: true, last_sync_at: ha(0.1) }],
     journey_sales: [], ad_spend_daily: [], journey_pages: [], site_pages: [], site_settings: [{ tenant_id: LOJA, slug: "loja-exemplo" }],
     custom_domains: [], store_products: [], store_product_sync: [],
@@ -497,6 +500,89 @@ test("etiqueta parada: anúncio de contato medido por ela não se julga; o que e
   }
 });
 
+// ── Conversas que a Meta informa ───────────────────────────────────────────
+
+function conversa(diasAtras: number, adId: string | null, conversations: number, muda: Linha = {}) {
+  banco.conversas.push({
+    tenant_id: LOJA, day: data(diasAtras), platform: "meta", campaign_id: "c1", ad_id: adId, conversations, ...muda,
+  });
+}
+const leiturasDeConversa = () => chamadas.filter((c) => c.tabela === "rpc/journey_spend_conversations").length;
+
+test("anúncio com tantas conversas quantas visitas sai do gasto sem venda; com uma a menos, fica", async () => {
+  anuncio("111");
+  anuncio("222");
+  // A visita que `anuncio` põe é de anteontem; mais duas em cada um: três na janela.
+  for (const ad of ["111", "222"]) for (const n of [1, 3]) banco.journey_visits.push(doAnuncio(ad, { started_at: dia(n) }));
+  // Visita de hoje e de D-4 não entram na conta.
+  banco.journey_visits.push(doAnuncio("111", { started_at: dia(0) }), doAnuncio("111", { started_at: dia(4) }));
+  vendiaPorAnuncio();
+  await rodar();
+  assert.deepEqual(tipos(), ["gasto_sem_venda:meta-111,meta-222"]);
+  conversa(1, "111", 2);
+  conversa(3, "111", 1);
+  conversa(1, "222", 2);
+  conversa(4, "222", 50); // antes da janela
+  conversa(1, null, 50); // resto da campanha
+  conversa(1, "222", 50, { platform: "google" });
+  conversa(1, "222", 50, { tenant_id: OUTRA });
+  chamadas.length = 0;
+  await rodar();
+  assert.deepEqual(tipos(), ["gasto_sem_venda:meta-222"]);
+  assert.equal(leiturasDeConversa(), 1);
+  conversa(2, "222", 1);
+  await rodar();
+  assert.deepEqual(tipos(), []);
+});
+
+test("anúncio que traz conversa sai do gasto sem contato", async () => {
+  lojaDeGrupo();
+  await rodar();
+  assert.deepEqual(tipos(), ["gasto_sem_contato:meta-111"]);
+  conversa(2, "111", 1);
+  await rodar();
+  assert.deepEqual(tipos(), []);
+});
+
+test("conversas ilegíveis: os dois avisos de gasto nem abrem nem apagam", async () => {
+  anuncio("111");
+  vendiaPorAnuncio();
+  quebradas = ["rpc/journey_spend_conversations"];
+  await rodar();
+  assert.deepEqual(tipos(), []);
+  quebradas = [];
+  await rodar();
+  assert.deepEqual(tipos(), ["gasto_sem_venda:meta-111"]);
+  quebradas = ["rpc/journey_spend_conversations"];
+  banco.journey_sales.push({ ...banco.journey_sales[0], id: "s-nova", journey_sale_credits: [{ tenant_id: LOJA, ad_id: "111" }] });
+  await rodar();
+  assert.deepEqual(tipos(), ["gasto_sem_venda:meta-111"]);
+});
+
+test("conversa sem contagem num anúncio: não abre aviso dele, e o que já estava aberto fica", async () => {
+  anuncio("111");
+  vendiaPorAnuncio();
+  banco.ad_spend_daily.push({ tenant_id: LOJA, platform: "meta", day: data(1), ad_id: "111", conversations: null });
+  await rodar();
+  assert.deepEqual(tipos(), []);
+  const guardado = banco.ad_spend_daily.splice(0);
+  await rodar();
+  assert.deepEqual(tipos(), ["gasto_sem_venda:meta-111"]);
+  banco.ad_spend_daily.push(...guardado);
+  await rodar();
+  assert.deepEqual(tipos(), ["gasto_sem_venda:meta-111"]);
+});
+
+test("sem anúncio da Meta candidato, as conversas não são lidas", async () => {
+  anuncio("111", { plataforma: "google" });
+  anuncio("222", { custos: [1, 1, 1] });
+  banco.ad_accounts.push({ tenant_id: LOJA, platform: "google", counts: true, last_sync_at: ha(0.1) });
+  vendiaPorAnuncio();
+  await rodar();
+  assert.deepEqual(tipos(), ["gasto_sem_venda:google-111"]);
+  assert.equal(leiturasDeConversa(), 0);
+});
+
 // ── Clique sem visita ──────────────────────────────────────────────────────
 
 function paradoDesdeOntem(adId = "111", cliques = 30) {
@@ -793,6 +879,6 @@ test("consultas por loja: 50 anúncios com 90 dias de dado", async () => {
   vendiaPorAnuncio();
   await rodar();
   assert.equal(tipos()[0].split(",").length, 50);
-  // 1.700 visitas de anúncio em 33 dias: duas páginas.
-  assert.equal(chamadas.length, 20, chamadas.map((c) => `${c.metodo} ${c.tabela}`).join("\n"));
+  // 1.700 visitas de anúncio em 33 dias: duas páginas. Duas das consultas são as das conversas.
+  assert.equal(chamadas.length, 22, chamadas.map((c) => `${c.metodo} ${c.tabela}`).join("\n"));
 });

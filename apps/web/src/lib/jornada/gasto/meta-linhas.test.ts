@@ -12,7 +12,7 @@ test("valor em texto ou número vira milionésimos inteiros", () => {
   assert.equal(linhaDoAnuncio(anuncio("1")).custoMicros, 10_010_000);
   assert.deepEqual(
     linhaDaCampanha({ ...base, spend: 12.5, impressions: 7, clicks: 1 }),
-    { dia: "2026-12-20", campanha: { id: "120000000001", nome: "Campanha Exemplo", situacao: null }, custoMicros: 12_500_000, impressoes: 7, cliques: 1 },
+    { dia: "2026-12-20", campanha: { id: "120000000001", nome: "Campanha Exemplo", situacao: null }, custoMicros: 12_500_000, impressoes: 7, cliques: 1, conversas: 0 },
   );
 });
 
@@ -59,4 +59,45 @@ test("3 mil anúncios somam exato", () => {
 test("linha da conta: dia e gasto, sem campanha", () => {
   assert.deepEqual(linhaDaConta({ date_start: "2026-12-20", spend: "1.5" }), { dia: "2026-12-20", custoMicros: 1_500_000 });
   assert.throws(() => linhaDaConta({ spend: "1" }), LinhaRuim);
+});
+
+const CONVERSA = "onsite_conversion.messaging_conversation_started_7d";
+const comConversas = (value: unknown) => [{ action_type: CONVERSA, value }];
+
+test("conversas iniciadas: ausente, vazio ou só outros tipos valem zero", () => {
+  for (const actions of [undefined, null, [], [{ action_type: "onsite_conversion.messaging_first_reply", value: "9" }, { action_type: "link_click", value: "x" }]]) {
+    assert.equal(linhaDoAnuncio(anuncio("1", { actions })).conversas, 0);
+    assert.equal(linhaDaCampanha({ ...base, actions }).conversas, 0);
+  }
+});
+
+test("conversas iniciadas: valor em texto ou número, entre outros tipos", () => {
+  for (const [value, esperado] of [["12", 12], [7, 7], ["0", 0], ["999999999", 999_999_999]] as const) {
+    const actions = [{ action_type: "link_click", value: "3" }, ...comConversas(value)];
+    assert.equal(linhaDoAnuncio(anuncio("1", { actions })).conversas, esperado);
+    assert.equal(linhaDaCampanha({ ...base, actions }).conversas, esperado);
+  }
+});
+
+test("conversas em formato inesperado: ficam desconhecidas, o gasto entra, e o aviso leva só nomes de campos", () => {
+  const ruins = [
+    "segredo", 5, {}, ["segredo"], [null], [[]], [...comConversas("1"), 3], [{ action_type: CONVERSA }],
+    ...[null, "", -1, "-1", 1.5, "1.5", "segredo", "1000000000", 1_000_000_000, Number.NaN].map(comConversas),
+  ];
+  for (const actions of ruins) {
+    const avisos: string[][] = [];
+    const linha = linhaDoAnuncio(anuncio("1", { actions }), (campos) => void avisos.push(campos));
+    assert.deepEqual([linha.conversas, linha.custoMicros], [null, 10_010_000], JSON.stringify(actions));
+    assert.equal(avisos.length, 1);
+    assert.ok(avisos[0].includes("actions") && avisos[0].includes("spend"));
+    assert.doesNotMatch(avisos[0].join(), /segredo|10\.01/);
+    assert.equal(linhaDaCampanha({ ...base, actions }, () => {}).conversas, null);
+    assert.equal(linhaDaCampanha({ ...base, actions }).conversas, null);
+  }
+});
+
+test("soma de conversas acima do que o banco guarda: desconhecida, e o gasto entra", () => {
+  const um = { action_type: "onsite_conversion.messaging_conversation_started_7d", value: "999999999" };
+  const l = linhaDoAnuncio(anuncio("1", { actions: [um, um, um] }));
+  assert.deepEqual([l.conversas, l.custoMicros], [null, 10_010_000]);
 });

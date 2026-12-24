@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { avisoDoCampo, avisosDaPublicacao, produtosPorSlug, type DadosDosAvisos, type SituacaoDoProduto } from "./avisos";
 import { modeloCatalogo } from "./catalogo";
+import { modeloInicio } from "./inicio";
 import { modeloLoja } from "./loja";
 import { montarContexto } from "./contexto";
 import { lerMarca } from "./marca";
@@ -279,4 +280,28 @@ test("texto do artigo: o produto ligado num bloco avisa como botão de comprar",
   const blocos = [{ tipo: "paragrafo", texto: "Antes." }, { tipo: "produto", sku: "2" }, { tipo: "produto", sku: "3" }, { tipo: "produto", sku: "" }];
   assert.equal(avisoDoCampo(texto, blocos, DADOS), escolha(["2", "3"], "compra"));
   assert.equal(avisoDoCampo(texto, [{ tipo: "paragrafo", texto: "Sem produto." }], DADOS), null);
+});
+
+test("início: o aviso do produto escolhido é o que o cartão faz; esteira e vídeo só mostram", () => {
+  const conteudo: Conteudo = { ...modeloInicio.exemplo, vendidos_produtos: ["1", "3", "4"], esteira: ["3"] };
+  const { html, avisos } = noAr(modeloInicio, conteudo);
+  assert.equal(avisos["vendidos_produtos"], "Sem estoque agora: “Vestido”. Não dá para comprar até o estoque voltar. Sem link de pagamento: “Conjunto”. O botão leva ao WhatsApp da loja.");
+  assert.equal(avisos["esteira"], undefined);
+  const cartoes = html.match(/<li class="vend[\s\S]*?<\/li>/g) ?? [];
+  assert.equal(cartoes.length, 3);
+  assert.match(cartoes[0]!, /href="https:\/\/pagar\.loja-exemplo\.com\.br/);
+  assert.match(cartoes[1]!, /class="acabou"/);
+  assert.match(cartoes[2]!, /href="https:\/\/wa\.me/);
+});
+
+test("um cartão por produto: vários tamanhos sem página de produto vão para a conversa, e o aviso diz", () => {
+  const campo: Campo = { id: "p", nome: "Produtos", tipo: "produtos", min: 0, max: 6, papel: "compra", porProduto: true };
+  const produtos = new Map([["a", P("Kit P", { grupo: "1" })], ["b", P("Kit M", { grupo: "1", temLink: false })]]);
+  const aviso = (o: Partial<DadosDosAvisos>) => avisoDoCampo(campo, ["a", "b"], { ...DADOS, produtos, ...o });
+  assert.equal(aviso({ paginas: [] }), "“Kit P” e “Kit M” são do mesmo produto e a loja não tem página de produto no ar: o botão leva ao WhatsApp da loja.");
+  assert.equal(aviso({ paginas: [], whatsapp: false }),
+    "“Kit P” e “Kit M” são do mesmo produto e a loja não tem página de produto no ar: sem o WhatsApp da loja cadastrado, o botão abre o chat da página ou, sem chat, aparece como “Indisponível”.");
+  assert.equal(aviso({ paginas: emProduto("no_ar") }), null);
+  assert.equal(avisoDoCampo(campo, ["4"], { ...DADOS, whatsapp: false }),
+    "Sem link de pagamento: “Conjunto”. Sem o WhatsApp da loja cadastrado, o botão abre o chat da página ou, sem chat, aparece como “Indisponível”.");
 });

@@ -2,11 +2,11 @@
  * Página de atendimento (WhatsApp 1 a 1): chamada, produtos em faixas, como funciona, vídeos, prova, a loja, perguntas
  * e o chat da loja encaixado. Sem chat no ar, todo botão é um link de WhatsApp.
  */
-import { lerVideo } from "@/lib/bio/video";
 import { escapeHtml } from "@/lib/campaigns/entry-page";
 
+import { botao, chatDaPagina, dadosDoVideo } from "../chat-na-pagina";
 import { rodape } from "../grupo-vip";
-import { ancora, destinoDoLink, imagemDaFoto, itens, parte, texto, textoCru } from "../partes";
+import { ancora, imagemDaFoto, itens, parte, texto, textoCru } from "../partes";
 import type { ContextoDaPagina, ItemDeLista, Modelo } from "../tipos";
 import { valorDe } from "../campos";
 import { CSS } from "./css";
@@ -32,35 +32,6 @@ const h2 = (c: ContextoDaPagina, campo: string) => (textoCru(c.conteudo, campo) 
 const lead = (c: ContextoDaPagina, campo: string) => (textoCru(c.conteudo, campo) ? `<p class="lead">${texto(c.conteudo, campo)}</p>` : "");
 /** Botão nunca fica sem nome. */
 const rotuloDe = (c: ContextoDaPagina, campo: string, padrao: string) => texto(c.conteudo, campo) || padrao;
-
-function chatDaPagina(c: ContextoDaPagina): { id: string; src: string } | null {
-  const id = textoCru(c.conteudo, "chat");
-  const src = id ? c.srcDoChat(id) : null;
-  return src ? { id, src } : null;
-}
-
-/**
- * O botão de falar com a loja. Sempre um `<a>` de WhatsApp (a etiqueta põe o código no toque); com o chat no ar, o
- * carregador segura o clique e abre o chat com o assunto. Sem os dois, some. `produto` = o que a pessoa quer saber.
- */
-function botao(c: ContextoDaPagina, o: { classe: string; produto?: string }, html: string): string {
-  const mensagem = [textoCru(c.conteudo, "mensagem"), o.produto ? textoCru(c.conteudo, "mensagem_produto").replace("{produto}", () => o.produto!) : ""]
-    .filter(Boolean)
-    .join(" ");
-  if (c.modo === "previa") return `<a class="${o.classe}">${html}</a>`;
-  const zap = destinoDoLink(c, { tipo: "whatsapp", mensagem });
-  const chat = chatDaPagina(c);
-  if (!zap && !chat) return "";
-  const abre = chat ? ` data-girumo-chat-abrir="" data-girumo-chat-contexto="${escapeHtml(o.produto ?? "")}"` : "";
-  return `<a class="${o.classe}" href="${escapeHtml(zap ?? "#atendimento")}"${abre}>${html}</a>`;
-}
-
-/** O que o toque abre no visor; "" na prévia ou sem vídeo. */
-function dadosDoVideo(c: ContextoDaPagina, endereco: string, titulo: string, poster: string): string {
-  const lido = lerVideo(endereco);
-  if (!lido || c.modo === "previa") return "";
-  return ` data-video="${escapeHtml(lido.video.src)}" data-tipo="${lido.video.tipo}" data-titulo="${escapeHtml(titulo)}" data-poster="${escapeHtml(poster)}"`;
-}
 
 function chamada(c: ContextoDaPagina): string {
   const capa = c.foto("foto_capa");

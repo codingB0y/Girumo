@@ -12,6 +12,7 @@ import { sha256Hex } from "@/lib/meta/dados-do-cliente";
 import { hashIp } from "@/lib/pages/analytics";
 import type { ChatPublicado } from "@/lib/stores/chat-flows";
 import { ErroDeConclusao, type SessaoDoChat } from "@/lib/stores/chat-sessions";
+import { marcaDaLoja } from "@/lib/stores/jornada-sites";
 
 import { abrir, concluir, passo, type DepsDoChat } from "./api-publica";
 
@@ -186,6 +187,9 @@ function dubles(troca: Partial<DepsDoChat> = {}) {
       chamadas.push(["jornadaLigada", tenantId]);
       return true;
     },
+    naLista: async () => false,
+    temAviso: async () => false,
+    telefoneDoCadastro: async () => validado(ZAP),
     jornadaChatAbriu: (chat) => {
       chamadas.push(["jornadaChatAbriu", chat]);
     },
@@ -858,6 +862,60 @@ test("concluir: caminho qualificado vira cadastro e devolve resumo e destino", a
   assert.deepEqual(d.de("limitar"), [["limitar", `chat-concluir:${hashIp(req)}:${CHAT_ID}`, 5, 600_000]]);
   assert.ok(!String(d.de("limitar")[0][1]).includes("203.0.113.7"));
   assert.deepEqual(d.de("linkDoGrupo"), [], "destino whatsapp não procura link");
+});
+
+test("concluir: quem saiu da lista recebe a mesma resposta sem o evento, e a tela não dispara nada; não saber só cala com o aviso ligado", async () => {
+  const fora = async () => Promise.reject(new Error("fora"));
+  const casos: [string, Partial<DepsDoChat>, string][] = [
+    ["na lista", { naLista: async () => true }, "-"],
+    ["fora da lista", {}, EVENTO],
+    ["lista com erro", { naLista: fora }, EVENTO],
+    ["lista com erro, aviso ligado", { naLista: fora, temAviso: async () => true }, "-"],
+    ["nem a lista nem o aviso", { naLista: fora, temAviso: fora }, "-"],
+  ];
+  const inteira = await (await concluir(pedido("concluir", FINAL), paraConcluir().deps)).json();
+  for (const [nome, troca, evento] of casos) {
+    const d = paraConcluir({}, troca);
+    const r = await concluir(pedido("concluir", FINAL), d.deps);
+    assert.deepEqual(await r.json(), { ...inteira, evento }, nome);
+    assert.equal(d.de("concluirSessao").length, 1, nome);
+  }
+});
+
+test("concluir repetido com outro telefone: a resposta é a de quem foi gravado, e não diz quem está na lista", async () => {
+  const perguntados: string[] = [];
+  const d = paraConcluir({}, { concluirSessao: async () => ({ captureId: CADASTRO, novo: false }), naLista: async (_t, z) => { perguntados.push(z); return z !== validado(ZAP); } });
+  const r = await lida(await concluir(pedido("concluir", { ...FINAL, campos: { ...FINAL.campos, zap: "(11) 92222-2222" } }), d.deps));
+  assert.deepEqual([r.corpo.evento, perguntados], [EVENTO, [validado(ZAP)]]);
+});
+
+test("concluir: o 'pode' do cookie vai à Jornada só se é do mesmo visitante", async () => {
+  const [g, outro, s] = ["0", "1", "2"].map((x) => x.repeat(26));
+  const marca = marcaDaLoja(LOJA);
+  for (const [dono, espera] of [[g, { versao: 3, em: new Date(1000) }], [outro, undefined]] as const) {
+    const d = paraConcluir();
+    await concluir(pedido("concluir", { ...FINAL, jornada: { g, s } }, { cookie: `_gj_${marca}=${dono}; _gjc_${marca}=1.3` }), d.deps);
+    assert.deepEqual((d.de("jornadaChatConcluiu")[0][1] as { pode?: unknown }).pode, espera);
+  }
+});
+
+test("concluir: o 'pode' do cookie deste pedido vai com o cadastro; GPC e cookie de outra loja, não", async () => {
+  const marca = marcaDaLoja(LOJA);
+  const casos: [string, Record<string, string>, number | null][] = [
+    ["pode", { cookie: `_gjc_${marca}=1.3.t0abcd` }, 3],
+    ["só medir", { cookie: `_gjc_${marca}=2.3.t0abcd` }, null],
+    ["GPC", { cookie: `_gjc_${marca}=1.3`, "sec-gpc": "1" }, null],
+    ["outra loja", { cookie: "_gjc_00000000=1.3" }, null],
+    ["sem cookie", {}, null],
+  ];
+  for (const [nome, headers, espera] of casos) {
+    let visto: number | null | undefined;
+    let soMedir = false;
+    const d = paraConcluir({}, { enviarLead: async (_l, c) => { visto = c.podeNaVersao; soMedir = c.soMedir; return "enviado"; } });
+    await concluir(pedido("concluir", FINAL, headers), d.deps);
+    await d.tarefas[0]();
+    assert.deepEqual([visto, soMedir], [espera, nome === "só medir"], nome);
+  }
 });
 
 test("concluir: o Lead vai para o Meta depois da resposta, com o evento da sessão e os dados do pedido", async () => {

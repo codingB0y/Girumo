@@ -25,6 +25,13 @@ const CATEGORIAS: Modelo = {
   corpo: (c) => `<main data-caminho="${c.caminho}">${c.produtos.map((p) => `<b>${p.nome}</b>`).join("")}</main>`,
 };
 
+/** Vende pela sacola e ainda lê o catálogo inteiro, como o Início. */
+const INTEIRO: Modelo = {
+  ...modeloDaSacola,
+  catalogoInteiro: true,
+  corpo: (c) => c.produtos.map((p) => `<i>${p.nome}</i>`).join(""),
+};
+
 const A = "11111111-1111-4111-8111-111111111111";
 const B = "22222222-2222-4222-8222-222222222222";
 const NONCE = "bm9uY2UtZG8tdGVzdGUtMTIz";
@@ -119,6 +126,7 @@ function cenario(o: Cenario = {}) {
     modelo: (id) =>
       id === "catalogo" ? { modelo: CATEGORIAS }
       : id === "loja" ? { modelo: modeloDaSacola }
+      : id === "inicio" ? { modelo: INTEIRO }
       : id === "atendimento" ? { modelo: modeloAtendimento }
       : id === "artigo" ? { modelo: modeloArtigo }
       : id === "blog" ? { modelo: modeloBlog }
@@ -133,7 +141,7 @@ function cenario(o: Cenario = {}) {
     if (segmentos[0] === "_dominio" && host !== "www.girumo.com.br") url.pathname = url.pathname.replace("/_dominio", "");
     return responderSite(new Request(url, { headers: { host, "x-nonce": NONCE, ...(cookie ? { cookie } : {}) } }), segmentos, deps);
   };
-  return { abrir, pedidos };
+  return { abrir, pedidos, deps };
 }
 
 async function seco(r: Response, nome = "") {
@@ -677,4 +685,28 @@ test("blog fora do banco: a lista responde 503, e não uma lista vazia", async (
   const doBlog: PaginaLida = { ...doArtigo(), modelo: "blog", publicada: { conteudo: { titulo: "Blog" }, escondidas: [], versaoDoModelo: 1 } };
   const quebrado = cenario({ paginas: { "/blog": doBlog }, quebra: "blog" });
   assert.equal((await quebrado.abrir("/s/loja-a/blog")).status, 503);
+});
+
+const inteiro = () => {
+  const p = pagina("inicio");
+  p.publicada.conteudo.produtos = ["101", "102"];
+  return { "/vip": p };
+};
+const doCatalogo = (sku: string, nome: string): ProdutoNaPagina => ({ ...PRODUTO, sku, produto: sku, nome });
+const nomes = async (r: Response) => [...(await r.text()).matchAll(/<i>([^<]*)<\/i>/g)].map((m) => m[1]);
+
+test("catálogo inteiro: vale a ordem do catálogo, com a leitura direta no lugar de cada escolhido e o que faltou no fim", async () => {
+  const c = cenario({ paginas: inteiro(), catalogo: [doCatalogo("999", "Primeiro"), doCatalogo("102", "Velho 102")] });
+  // A leitura direta devolve 101 e 102; o catálogo, 999 e 102.
+  c.deps.produtos = async () => PRODUTOS;
+  assert.deepEqual(await nomes(await c.abrir("/s/loja-a/vip")), ["Primeiro", "Produto 102", "Produto 101"]);
+});
+
+test("catálogo inteiro: se a leitura dos escolhidos falha, o catálogo lido fica", async () => {
+  const c = cenario({ paginas: inteiro(), catalogo: [doCatalogo("999", "Primeiro")], quebra: "itens" });
+  c.deps.itens = async () => {
+    throw new Error("banco fora");
+  };
+  c.deps.produtos = async () => PRODUTOS;
+  assert.deepEqual(await nomes(await c.abrir("/s/loja-a/vip")), ["Primeiro"]);
 });

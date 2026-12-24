@@ -237,7 +237,7 @@ test("cadastro sem o cookie da visita: o só medir fica com a pessoa, uma vez, e
   const telefone = "+5511912340031";
   const pessoa = await identificar(b, { visitante: null, visita: null, chaves: [{ tipo: "telefone", valor: "1112340031" }], via: "formulario", leadId: null, quando: antes(1) });
   assert.ok(pessoa);
-  for (let i = 0; i < 2; i++) await guardarResposta(b, pessoa, { soMedir: true, versao: 1, quando: antes(1) });
+  for (let i = 0; i < 2; i++) await guardarResposta(b, pessoa, { resposta: "so_medir", versao: 1, quando: antes(1) });
   const navegadores = (await certo(db().from("journey_visitors").select("consent").eq("tenant_id", b).eq("person_id", pessoa))) as unknown as { consent: string }[];
   assert.deepEqual(navegadores, [{ consent: "so_medir" }]);
   await gravarVenda(b, { fonte: { blingOrderId: 82 }, situacao: "paga", em: antes(1), valor: 41, telefone });
