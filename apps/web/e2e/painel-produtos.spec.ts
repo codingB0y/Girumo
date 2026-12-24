@@ -15,7 +15,8 @@ const PONTO = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M/wHwAEBQIBqxGZ7wAAAABJRU5ErkJggg==",
   "base64",
 );
-const VITRINE = { resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null };
+const SEM_ORDEM = { resumo: null, selo: null, visivel: true, noKit: [], idades: null, video: null };
+const VITRINE = { ...SEM_ORDEM, ordem: null as number | null };
 
 type Sku = Record<string, unknown> & { sku: string; vitrine: typeof VITRINE };
 
@@ -46,6 +47,7 @@ type Gravacao = { sku: string; corpo: Record<string, unknown> };
 async function interceptar(page: Page, o: Opcoes = {}) {
   const gravacoes: Gravacao[] = [];
   const cortes: string[] = [];
+  const ordens: { sku: string; ordem: number }[] = [];
   const liberada = o.liberada !== false;
   await page.route("https://images.yampi.me/**", (r) => r.fulfill({ body: PONTO, contentType: "image/png" }));
   await page.route("**/api/site/status", (r) => r.fulfill({ json: { enabled: liberada } }));
@@ -75,10 +77,15 @@ async function interceptar(page: Page, o: Opcoes = {}) {
       return r.fulfill({ status: a.status, json: a.corpo });
     }
     const corpo = r.request().postDataJSON() as Record<string, unknown>;
+    if (id === "ordem") {
+      const { ordens: pedidas } = corpo as { ordens: { sku: string; ordem: number }[] };
+      ordens.push(...pedidas);
+      return r.fulfill({ json: { salvos: pedidas.map((p) => p.sku) } });
+    }
     gravacoes.push({ sku: id, corpo });
-    return id === o.falha ? r.fulfill({ status: 500, json: { error: "x" } }) : r.fulfill({ json: { vitrine: corpo } });
+    return id === o.falha ? r.fulfill({ status: 500, json: { error: "x" } }) : r.fulfill({ json: { vitrine: { ordem: null, ...corpo } } });
   });
-  return { gravacoes, cortes };
+  return { gravacoes, cortes, ordens };
 }
 
 async function abrir(page: Page) {
@@ -138,7 +145,8 @@ test.describe("tela Produtos", () => {
     await editar(page).getByRole("button", { name: "Salvar" }).click();
     await expect(editar(page).getByText("Salvo nas 5 variações.")).toBeVisible();
     expect(gravacoes.map((g) => g.sku).sort()).toEqual(["101", "102", "103", "104", "105"]);
-    for (const g of gravacoes) expect(g.corpo).toEqual({ ...VITRINE, selo: "Mais vendido", noKit: ["1 blusa", "1 short"] });
+    // O salvar de textos não leva `ordem`: não passa por cima da que outra aba salvou.
+    for (const g of gravacoes) expect(g.corpo).toEqual({ ...SEM_ORDEM, selo: "Mais vendido", noKit: ["1 blusa", "1 short"] });
   });
 
   test("diz qual variação não salvou", async ({ page }) => {
@@ -189,7 +197,7 @@ test.describe("tela Produtos", () => {
   });
 
   test("ordena pelo teclado e arrastando; com busca ou filtro, não ordena", async ({ page }) => {
-    const { gravacoes } = await interceptar(page);
+    const { gravacoes, ordens } = await interceptar(page);
     await abrir(page);
     const nomes = () => lista(page).getByRole("listitem").evaluateAll((ls) => ls.map((l) => l.getAttribute("data-produto")));
     const antes = await nomes();
@@ -199,8 +207,10 @@ test.describe("tela Produtos", () => {
     await expect.poll(nomes).toEqual([antes[1], antes[0], antes[2]]);
     // O foco acompanha o produto que mudou de lugar.
     await expect(page.locator(`#produto-${antes[0]}-descer`)).toBeFocused();
-    await expect.poll(() => gravacoes.length).toBeGreaterThan(0);
-    for (const g of gravacoes) expect(typeof g.corpo.ordem).toBe("number");
+    // Só a ordem sai da tela: nenhum texto é regravado.
+    await expect.poll(() => ordens.length).toBeGreaterThan(0);
+    for (const o of ordens) expect(Object.keys(o).sort()).toEqual(["ordem", "sku"]);
+    expect(gravacoes).toEqual([]);
 
     await lista(page).locator(`[data-produto="${antes[2]}"]`).dragTo(lista(page).locator(`[data-produto="${antes[1]}"]`));
     await expect.poll(nomes).toEqual([antes[2], antes[1], antes[0]]);

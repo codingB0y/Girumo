@@ -1,12 +1,15 @@
 /**
- * O que o servidor tem de vitrine, por SKU, e a ordem pedida na tela que ainda não chegou lá. O `PATCH` troca a vitrine
- * inteira, então tudo o que é gravado sai daqui. Sem React.
+ * O que o servidor tem de vitrine, por SKU, e a ordem pedida na tela que ainda não chegou lá. Textos e ordem são
+ * gravados separados: um nunca leva o valor antigo do outro por cima do que outra aba salvou. Sem React.
  */
 
 import type { Vitrine } from "@/lib/modelos/tipos";
 
 /** O que o formulário grava. `visivel: null` = não se mexeu: cada SKU guarda o seu. */
 export type Textos = Pick<Vitrine, "resumo" | "selo" | "noKit" | "idades" | "video"> & { visivel: boolean | null };
+
+/** Teto de SKUs num pedido de ordem; a tela manda em partes e a rota recusa mais que isso. */
+export const ORDENS_POR_PEDIDO = 500;
 
 export function criarGravacao() {
   let gravadas = new Map<string, Vitrine>();
@@ -28,17 +31,20 @@ export function criarGravacao() {
     ordensPendentes(): [string, number][] {
       return [...ordens];
     },
-    comTextos(sku: string, textos: Textos): Vitrine {
-      const atual = gravadas.get(sku)!;
-      return { ...textos, visivel: textos.visivel ?? atual.visivel, ordem: ordens.get(sku) ?? atual.ordem };
+    /** O pedido de texto, sem a chave `ordem`: o servidor guarda a dele. */
+    comTextos(sku: string, textos: Textos): Omit<Vitrine, "ordem"> {
+      return { ...textos, visivel: textos.visivel ?? gravadas.get(sku)!.visivel };
     },
-    comOrdem(sku: string, ordem: number): Vitrine {
-      return { ...gravadas.get(sku)!, ordem };
-    },
-    /** O servidor gravou: o pedido de ordem sai da frente, a não ser que já haja um mais novo. */
+    /** A vitrine que o servidor devolveu depois de gravar os textos. */
     confirmar(sku: string, vitrine: Vitrine): void {
       gravadas.set(sku, vitrine);
       if (ordens.get(sku) === vitrine.ordem) ordens.delete(sku);
+    },
+    /** O servidor gravou a ordem: o pedido sai da frente, a não ser que já haja um mais novo. */
+    confirmarOrdem(sku: string, ordem: number): void {
+      const atual = gravadas.get(sku);
+      if (atual) gravadas.set(sku, { ...atual, ordem });
+      if (ordens.get(sku) === ordem) ordens.delete(sku);
     },
   };
 }
