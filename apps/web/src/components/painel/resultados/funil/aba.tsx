@@ -16,6 +16,7 @@ import { Alternar, BOTAO } from "./alternar";
 import { Esqueleto, SemVendaNoPeriodo, SemVisita } from "./avisos";
 import { Cone, EscolhaDoFunil } from "./cone";
 import { Cortes } from "./cortes";
+import { GruposDesconectados } from "./grupos-desconectados";
 import { Numeros } from "./numeros";
 import { Origens } from "./origens";
 import { QuizPerguntas } from "./quiz-perguntas";
@@ -52,7 +53,7 @@ export function AbaFunil(p: PropsDaAbaFunil) {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-brand text-28 font-bold tracking-[-0.4px] text-volt-950">Resultados</h1>
-          <p className="mt-1 text-15 text-slate-600">
+          <p className="mt-1 text-15 text-slate-600 max-sm:hidden">
             Do primeiro clique até a venda paga, somando todas as páginas da loja.
           </p>
         </div>
@@ -96,26 +97,46 @@ function Relatorio(p: PropsDaAbaFunil) {
   const trocando = p.carga === "carregando";
 
   return (
-    <div aria-busy={trocando} className={cn("space-y-5", trocando && "opacity-60")}>
+    // No celular a ordem é: funil, cone, números, vendas do dia e depois o resto. Só CSS: a página é a mesma.
+    <div aria-busy={trocando} className={cn("flex flex-col gap-5 *:min-w-0", trocando && "opacity-60")}>
       {semVenda(relatorio) && <SemVendaNoPeriodo />}
-      <Numeros cartoes={numerosDaLoja(relatorio)} />
-      <EscolhaDoFunil funis={relatorio.funis} vendidoDaLoja={relatorio.vendido} atual={p.filtros.funil} aoEscolher={(f) => p.aoMudar({ funil: f })} />
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+      {funil === "vip" && (
+        <div className="empty:hidden max-sm:order-1">
+          <GruposDesconectados />
+        </div>
+      )}
+      <div className="max-sm:order-3">
+        <Numeros cartoes={numerosDaLoja(relatorio)} />
+      </div>
+      <div className="max-sm:order-1">
+        <EscolhaDoFunil funis={relatorio.funis} vendidoDaLoja={relatorio.vendido} atual={p.filtros.funil} aoEscolher={(f) => p.aoMudar({ funil: f })} />
+      </div>
+      <div className="grid items-start gap-4 *:min-w-0 max-sm:contents lg:grid-cols-[minmax(0,1fr)_340px]">
         <Cone key={funil} relatorio={relatorio} funil={funil} atalho={p.filtros.atalho}>
           <Origens relatorio={relatorio} credito={p.filtros.credito} aoEscolherCredito={(credito) => p.aoMudar({ credito })} />
         </Cone>
       </div>
-      {p.filtros.funil === "quiz" && <QuizPerguntas />}
-      <ResumoDaSemanaNoFunil />
-      <VendasPorDia key={`${periodo.de}-${periodo.ate}`} dias={diasDoPeriodo(periodo, relatorio.dias)} />
-      <Cortes
-        por={p.filtros.por}
-        aoEscolher={(por) => p.aoMudar({ por })}
-        carga={p.cargaDosCortes}
-        resposta={p.cortes}
-        erro={p.erroDosCortes}
-        aoTentarDeNovo={p.aoTentarCortes}
-      />
+      {p.filtros.funil === "quiz" && (
+        <div className="max-sm:order-5">
+          <QuizPerguntas />
+        </div>
+      )}
+      <div className="max-sm:order-6">
+        <ResumoDaSemanaNoFunil />
+      </div>
+      <div className="max-sm:order-4">
+        <VendasPorDia key={`${periodo.de}-${periodo.ate}`} dias={diasDoPeriodo(periodo, relatorio.dias)} />
+      </div>
+      <div className="max-sm:order-7">
+        <Cortes
+          por={p.filtros.por}
+          aoEscolher={(por) => p.aoMudar({ por })}
+          carga={p.cargaDosCortes}
+          resposta={p.cortes}
+          erro={p.erroDosCortes}
+          aoTentarDeNovo={p.aoTentarCortes}
+        />
+      </div>
     </div>
   );
 }

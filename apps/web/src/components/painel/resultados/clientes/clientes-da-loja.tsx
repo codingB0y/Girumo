@@ -175,7 +175,7 @@ export function ClientesDaLoja() {
                 aria-pressed={chip.ativo}
                 onClick={() => mudar(chip.muda)}
                 className={cn(
-                  "min-h-9 rounded-full border px-3.5 text-13 font-semibold transition-colors",
+                  "min-h-11 sm:min-h-9 rounded-full border px-3.5 text-13 font-semibold transition-colors",
                   chip.ativo
                     ? "border-volt-950 bg-volt-950 text-white"
                     : "border-line-200 bg-paper-0 text-volt-950 hover:bg-hover-ficha",
