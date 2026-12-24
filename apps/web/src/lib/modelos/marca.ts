@@ -38,7 +38,7 @@ export function lerMarca(bruto: unknown): Marca {
   const politicas = Array.isArray(b.politicas) ? b.politicas : [];
   return {
     nome: linha(b.nome, 80),
-    logo: noFormato(linha(b.logo, 64), ID_DE_MIDIA_RE),
+    logo: noFormato(linha(b.logo, 200), ID_DE_MIDIA_RE),
     cores: Object.fromEntries(
       CORES.map((c) => [c, noFormato(linha(cores[c], 7), COR_RE)?.toUpperCase() ?? ""]),
     ) as Marca["cores"],

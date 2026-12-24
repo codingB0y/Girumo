@@ -12,7 +12,8 @@ import { ID_PUBLICO_RE } from "@/lib/chat/schema";
 import { caminhoValido, PEDACO_RE } from "./caminho";
 import type { Campo, Conteudo, ItemDeLista, Modelo, Pendencia, ValorDeCampo } from "./tipos";
 
-export const ID_DE_MIDIA_RE = /^[A-Za-z0-9_-]{1,64}$/;
+/** O id é o caminho no Storage em base64url: passa de 100 caracteres. */
+export const ID_DE_MIDIA_RE = /^[A-Za-z0-9_-]{1,200}$/;
 export const EXEMPLO_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*\.(?:webp|avif|jpg|png|svg)$/;
 export const UUID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const SKU_RE = /^[A-Za-z0-9._-]{1,64}$/;

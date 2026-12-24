@@ -121,7 +121,7 @@ async function pelaDeCima(req: Request, loja: Loja, caminho: string, deps: DepsD
 
 function lerBusca(bruto: Record<string, unknown>, marca: Marca): Busca {
   const linha = (v: unknown, max: number) => (typeof v === "string" ? trocarLoja(v.trim(), marca).slice(0, max) : "");
-  const imagem = urlDaImagem(linha(bruto.imagem, 64), 1200);
+  const imagem = urlDaImagem(linha(bruto.imagem, 200), 1200);
   return {
     titulo: linha(bruto.titulo, 120) || marca.nome || "Loja",
     descricao: linha(bruto.descricao, 300),
