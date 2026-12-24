@@ -61,6 +61,9 @@ function semDestino(campo: Campo, valor: unknown, d: Destinos): string | null {
  */
 const BOTAO_DO_WHATSAPP: Readonly<Record<string, string>> = { quiz: "res_botao", catalogo: "botao_ficha", loja: "botao_topo", produto: "botao_topo" };
 
+/** Os botões destas páginas abrem o chat ou o WhatsApp da loja: sem os dois, somem. */
+const COM_CHAT_OU_WHATSAPP = new Set(["atendimento", "inicio"]);
+
 /** Os textos de uma chave de promessa (`beneficios.texto` = o `texto` de todo item de `beneficios`). */
 export function frasesDaPromessa(c: Conteudo, chave: string): string[] {
   const pedacos = chave.split(".");
@@ -109,8 +112,7 @@ export function faltaParaPublicar(o: Destinos & {
       const valor = valorDe(c, campo.id);
       const pendente = faltas.get(caminho);
       const semNumero = campo.id === BOTAO_DO_WHATSAPP[o.modelo.id] && !o.marca.whatsapp;
-      // Atendimento: os botões abrem o chat ou o WhatsApp. Sem os dois, somem da página.
-      const semBotao = o.modelo.id === "atendimento" && campo.id === "chat" && !valor && !o.marca.whatsapp;
+      const semBotao = COM_CHAT_OU_WHATSAPP.has(o.modelo.id) && campo.id === "chat" && !valor && !o.marca.whatsapp;
       const aviso = pendente
         ? null
         : semBotao

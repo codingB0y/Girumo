@@ -94,8 +94,10 @@ export type Modelo = {
   filhos?: "produto" | "categoria";
   /** Mostra produto e não vende pela página: a rota da sacola não responde por ela. */
   semSacola?: true;
-  /** A lista do blog e cada artigo: a rota lê os artigos no ar para elas. */
-  blog?: "lista" | "artigo";
+  /** A lista do blog, cada artigo e a página que mostra alguns (`bloco`): a rota lê os artigos no ar para elas. */
+  blog?: "lista" | "artigo" | "bloco";
+  /** Conta as categorias e mostra produtos que a loja não escolheu um a um: a rota lê o catálogo inteiro. */
+  catalogoInteiro?: true;
   /** O modelo do blog, que desenha a moldura do artigo. */
   moldura?: Modelo;
   partes: readonly Parte[];

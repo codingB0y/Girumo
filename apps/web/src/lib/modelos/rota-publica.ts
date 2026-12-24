@@ -315,9 +315,19 @@ export const FILHOS: Readonly<Record<NonNullable<Modelo["filhos"]>, Filhos>> = {
 async function lerDoConteudo({ loja, modelo, conteudo, deps }: PedidoDeLeitura): Promise<Lido> {
   const nada = { produtos: [], itens: [] };
   const skus = skusDoModelo(modelo, conteudoSeguro(modelo, conteudo), { semDados: true });
-  if (!skus.length) return nada;
+  const catalogo = modelo.catalogoInteiro
+    ? await deps.catalogo(loja.tenantId).then((c) => c.produtos, () => {
+        console.error("[site] catálogo da página não lido");
+        return [];
+      })
+    : [];
+  if (!skus.length) return { ...nada, produtos: catalogo };
   return Promise.all([deps.produtos(loja.tenantId, skus), deps.itens(loja.tenantId, skus)])
-    .then(([produtos, itens]) => ({ produtos, itens }), () => {
+    .then(([produtos, itens]) => {
+      // O escolhido vem da leitura direta; o resto do catálogo entra sem repetir.
+      const lidos = new Set(produtos.map((p) => p.sku));
+      return { produtos: [...produtos, ...catalogo.filter((p) => !lidos.has(p.sku))], itens };
+    }, () => {
       console.error("[site] produtos da página não lidos");
       return nada;
     });
@@ -439,8 +449,8 @@ export async function pagina(req: Request, loja: Loja, caminho: string, p: Pagin
 const semNoindex = (headers: Record<string, string>): Record<string, string> =>
   Object.fromEntries(Object.entries(headers).filter(([nome]) => nome !== "x-robots-tag"));
 
-/** Blog fora não derruba o artigo: ele abre sem a moldura e sem a lista. A lista sem os artigos é 503, não vazia. */
-const lerBlog = (loja: Loja, tipo: "lista" | "artigo", deps: DepsDaPagina) =>
+/** Blog fora não derruba o artigo nem o início: eles abrem sem o que viria dele. A lista sem os artigos é 503, não vazia. */
+const lerBlog = (loja: Loja, tipo: NonNullable<Modelo["blog"]>, deps: DepsDaPagina) =>
   deps.blog(loja.tenantId).catch((e: unknown) => {
     if (tipo === "lista") throw e;
     console.error("[site] artigos do blog não lidos");
