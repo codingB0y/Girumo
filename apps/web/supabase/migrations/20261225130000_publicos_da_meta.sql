@@ -32,7 +32,7 @@ comment on column public.audience_removals.contact_sealed is
 alter table public.audience_removals drop constraint if exists audience_removals_selado_formato;
 alter table public.audience_removals add constraint audience_removals_selado_formato
   check (case when contact_sealed is null then contact_sealed_at is null
-         else contact_sealed ~ '^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{1,4000}$' and contact_sealed_at is not null and done_at is null end);
+         else contact_sealed ~ '^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]+$' and char_length(contact_sealed) <= 4000 and contact_sealed_at is not null and done_at is null end);
 create index if not exists audience_removals_seladas_idx on public.audience_removals (tenant_id, contact_sealed_at) where contact_sealed is not null;
 
 -- Confirmada (ou com a lista trocada), o contato some na mesma escrita, venha ela de onde vier.

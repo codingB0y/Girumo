@@ -255,7 +255,7 @@ test("contato selado: só abre na loja dele, e o que não abre vale como nenhum"
   try {
     const selado = selarContato(LOJA, [FONE]);
     // A forma que o CHECK do banco aceita.
-    assert.match(selado, /^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{1,4000}$/);
+    assert.match(selado, /^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]+$/);
     assert.doesNotMatch(selado, /12340001/);
     assert.deepEqual(abrirContato(LOJA, selado), [FONE]);
     assert.deepEqual([abrirContato("outra", selado), abrirContato(LOJA, `${selado}x`)], [[], []]);
