@@ -584,8 +584,12 @@ Tabelas `site_settings`, `site_pages`, `site_page_versions` e `site_redirects`, 
   rascunho (e as partes escondidas) e publicar;
 - caminho reservado e formato moram no CHECK de `site_pages` (e de `site_redirects.to_path`). Endereço reservado novo pede
   migração nos dois;
-- mudar endereço de página no ar: `salvarPagina` e depois `gravarRedirecionamento(loja, de, para)`, que aponta os antigos
-  direto para o novo. Lista de endereços do site velho (M14b) grava por upsert, nunca por UPDATE solto: o upsert pega a
-  trava da loja antes da linha. O teto é de 500;
+- mudar endereço de página no ar: **primeiro** `gravarRedirecionamento(loja, de, para)`, que aponta os antigos direto para
+  o novo, e só com `ok` o `salvarPagina`. A rota procura a página antes do redirecionamento, então o velho segue no ar até
+  o fim; na ordem inversa, teto cheio ou queda de rede deixaria o endereço velho em 404. São três comandos, sem transação:
+  duas trocas da mesma página ao mesmo tempo podem perder um redirecionamento;
+- lista de endereços do site velho (M14b): resolver cada destino até o fim e gravar só destino final, por upsert, nunca por
+  UPDATE solto (o upsert pega a trava da loja antes da linha). O gatilho confere linha a linha: um lote que passa por um
+  círculo no meio é recusado inteiro. O teto é de 500;
 - `site_redirects.from_path` é comparado letra por letra, como veio na URL (maiúscula e `%20` contam);
 - quem mexer no banco daqui roda `infra/tests/jornada-modelos-check.sql` e `infra/tests/jornada-modelos-concorrencia.sh`.

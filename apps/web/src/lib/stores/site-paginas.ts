@@ -199,7 +199,8 @@ export type MudancaDaPagina = {
 /**
  * Trava otimista: o `UPDATE` leva `rev=eq.<lido>` e grava `rev + 1`. Nenhuma linha = `rev` (outra pessoa salvou, a
  * página sumiu, ou é situação em página nunca publicada). `caminho`, `nome`, `busca` e `situacao` valem na hora; o
- * resto, só ao publicar. Mudar o caminho de página no ar pede `gravarRedirecionamento` depois.
+ * resto, só ao publicar. Mudar o caminho de página no ar pede `gravarRedirecionamento` ANTES: se ele falhar (teto), o
+ * endereço velho continua servindo.
  */
 export async function salvarPagina(
   tenantId: string,
@@ -300,8 +301,8 @@ export type ResultadoDoRedirecionamento =
   | { ok: false; motivo: "mesmo_caminho" | "limite" | "circulo" | "caminho_invalido" | "caminho_reservado" };
 
 /**
- * A página que estava em `de` agora mora em `para`. Quem já apontava para `de` passa a apontar direto para `para`
- * (nunca dois saltos), e o que saía de `para` é apagado: ele voltou a ser página. Tudo por upsert, que pega a trava
+ * A página que está em `de` vai morar em `para`. Quem já apontava para `de` passa a apontar direto para `para`
+ * (nunca dois saltos), e o que saía de `para` é apagado: ele volta a ser página. Tudo por upsert, que pega a trava
  * da loja antes das linhas (`site_redirects_guard`).
  */
 export async function gravarRedirecionamento(tenantId: string, de: string, para: string): Promise<ResultadoDoRedirecionamento> {
