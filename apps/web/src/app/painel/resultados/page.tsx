@@ -1,7 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { ResultadosVitrine } from "@/components/painel/resultados/vitrine/resultados-vitrine";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { FunilDaLoja } from "@/components/painel/resultados/funil/funil-da-loja";
+import { TelaDeResultados } from "@/components/painel/resultados/tela-de-resultados";
+import { useJornada } from "@/components/painel/resultados/use-jornada";
 import { buscar, buscarLista } from "@/lib/painel/carregar";
 import type { carregarContagemDeLeads } from "@/lib/painel/inicio-carga";
 import type { Group } from "@/lib/mock-data";
@@ -18,6 +20,7 @@ function ehContagemDeLeads(corpo: unknown): corpo is ContagemDeLeads {
 }
 
 export default function PainelResultados() {
+  const jornada = useJornada();
   const [campanhas, setCampanhas] = useState<Campanha[]>([]);
   const [groups, setGroups] = useState<Group[]>([]);
   const [links, setLinks] = useState<TrackedLink[]>([]);
@@ -53,13 +56,22 @@ export default function PainelResultados() {
   // PR 11 da Vitrine Aberta: o quadro de giz do balcão. Cada número sabe de
   // qual consulta veio, e quem não respondeu mostra travessão em vez de zero.
   return (
-    <ResultadosVitrine
-      links={{ cliques: totalClicks, carga: cargaDosLinks }}
-      grupos={{ lista: groups, carga: cargaDosGrupos }}
-      leads={{ entradas: contagem.total, clientes: contagem.clientes, carga: cargaDosLeads }}
-      pedidos={{ lista: orders, carga: cargaDosPedidos }}
-      campanhas={{ lista: campanhas, carga: cargaDasCampanhas }}
-      aoTentarDeNovo={carregar}
+    <TelaDeResultados
+      jornada={jornada}
+      vitrine={{
+        links: { cliques: totalClicks, carga: cargaDosLinks },
+        grupos: { lista: groups, carga: cargaDosGrupos },
+        leads: { entradas: contagem.total, clientes: contagem.clientes, carga: cargaDosLeads },
+        pedidos: { lista: orders, carga: cargaDosPedidos },
+        campanhas: { lista: campanhas, carga: cargaDasCampanhas },
+        aoTentarDeNovo: carregar,
+      }}
+      funil={(temVisita, visaoGeral) => (
+        // `FunilDaLoja` lê a URL (`useSearchParams`), que pede `Suspense`.
+        <Suspense fallback={null}>
+          <FunilDaLoja temVisita={temVisita}>{visaoGeral}</FunilDaLoja>
+        </Suspense>
+      )}
     />
   );
 }

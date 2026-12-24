@@ -1,0 +1,129 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+
+import { TelaDeResultados } from "@/components/painel/resultados/tela-de-resultados";
+import { ResultadosVitrine, type PropsDaVitrine } from "@/components/painel/resultados/vitrine/resultados-vitrine";
+import type { RelatorioDaJornada, RespostaDosCortes } from "@/lib/jornada/relatorio";
+import { FILTROS_PADRAO } from "@/lib/jornada/tela-funil";
+
+import { AbaFunil, type PropsDaAbaFunil } from "./aba";
+
+const vitrine: PropsDaVitrine = {
+  links: { cliques: 40, carga: "ok" },
+  grupos: { lista: [], carga: "ok" },
+  leads: { entradas: 8, clientes: 3, carga: "ok" },
+  pedidos: { lista: [{ value: 100 }], carga: "ok" },
+  campanhas: { lista: [], carga: "ok" },
+  aoTentarDeNovo: () => {},
+};
+const tela = (props: Parameters<typeof TelaDeResultados>[0]) =>
+  renderToStaticMarkup(React.createElement(TelaDeResultados, props));
+const funil = () => "FUNIL";
+
+test("Jornada desligada: o mesmo HTML da Vitrine de hoje, sem aba nem bloco novo", () => {
+  const hoje = renderToStaticMarkup(React.createElement(ResultadosVitrine, vitrine));
+  assert.equal(tela({ jornada: { enabled: false }, vitrine, funil }), hoje);
+  assert.match(hoje, /Do clique ao cliente/);
+  assert.match(hoje, /Visão geral/);
+  assert.doesNotMatch(hoje, /Funil/);
+});
+
+test("enquanto pergunta: o esqueleto, sem número de nenhuma das duas telas", () => {
+  const html = tela({ jornada: null, vitrine, funil });
+  assert.match(html, /aria-label="Carregando os resultados"/);
+  assert.doesNotMatch(html, /Vendas desde o início|FUNIL/);
+});
+
+test("ligada: a visão geral vai para o funil com todos os blocos, sem segundo cabeçalho", () => {
+  const html = tela({
+    jornada: { enabled: true, temVisita: true },
+    vitrine,
+    funil: (_temVisita, visaoGeral) => React.createElement("div", null, visaoGeral),
+  });
+  for (const bloco of ["Cliques", "Membros", "Clientes", "Vendas desde o início", "O caminho até a venda", "Quem mais juntou gente", "R\\$ por campanha", "De onde veio cada venda"]) {
+    assert.match(html, new RegExp(bloco));
+  }
+  assert.doesNotMatch(html, /<h1|Do clique ao cliente|Seções do Resultados/);
+});
+
+const relatorio: RelatorioDaJornada = {
+  vendido: 1000, pagos: 40, abertos: 5, gasto: 100,
+  anterior: { vendido: 800, pagos: 30 },
+  certeza: { confirmada: 500, telefone: 300, declarada: 10, nenhuma: 190 },
+  tipos: [{ tipo: "pago", valor: 660, pedidos: 25 }, { tipo: "sem", valor: 340, pedidos: 20 }],
+  dias: [{ dia: "2026-12-02", tipo: "pago", valor: 660 }],
+  funis: [{ chave: "todos", nome: "Loja toda", vendido: 1000 }, { chave: "vip", nome: "Grupo VIP", vendido: 90 }],
+  doFunil: { vendido: 1000, pedidos: 45, gasto: 100 },
+  faixas: [
+    { nome: "visitaram", pessoas: 200 }, { nome: "mostraram interesse", pessoas: 50 }, { nome: "deixaram contato", pessoas: 10 },
+    { nome: "fizeram pedido", pessoas: 8 }, { nome: "pagaram", pessoas: 4 },
+  ],
+  fora: { pedidos: 3, valor: 90 },
+};
+const cortes: RespostaDosCortes = {
+  periodo: { de: "2026-12-01", ate: "2026-12-03" }, por: "origem", total: 1,
+  linhas: [{
+    chave: "g", nome: "Google", detalhe: "anúncio", tipo: "pago", estimado: false, visitas: 100, contatos: 10, pedidos: 5,
+    vendido: 500, viram: null, naSacola: null, gasto: 100, retorno: 5,
+  }],
+};
+const base: PropsDaAbaFunil = {
+  temVisita: true, filtros: FILTROS_PADRAO, aoMudar: () => {}, carga: "ok",
+  dados: { periodo: cortes.periodo, relatorio, funil: "todos" }, aoTentarDeNovo: () => {},
+  cargaDosCortes: "ok", cortes, aoTentarCortes: () => {}, planilha: "/api/jornada/planilha?x=1", children: "VISAO GERAL",
+};
+const aba = (muda: Partial<PropsDaAbaFunil> = {}) =>
+  renderToStaticMarkup(React.createElement(AbaFunil, { ...base, ...muda }));
+
+test("o cone diz em texto o que desenha, e o desenho fica fora do leitor de tela", () => {
+  const html = aba();
+  assert.match(html, /<ol/);
+  assert.match(html, />200<\/span><span[^>]*>visitaram</);
+  assert.match(html, /25% seguiram/);
+  assert.match(html, /R\$\s0,50 por visita/);
+  assert.match(html, /aria-hidden="true" class="block h-\[76px\]"/);
+  assert.match(html, /Quem parou em “visitaram”/);
+  assert.match(html, />150<\/span> <!-- -->pessoas não passaram|>150<\/span> pessoas não passaram/);
+  assert.match(html, /Sem visita medida/);
+  assert.match(html, /VISAO GERAL/);
+});
+
+test("só a primeira aba e Anúncios; nada de link para tela que não existe", () => {
+  const html = aba();
+  const abas = html.match(/<nav aria-label="Seções do Resultados".*?<\/nav>/)![0];
+  assert.deepEqual([...abas.matchAll(/>([^<]+)<\/a>/g)].map((m) => m[1]), ["Funil", "Anúncios"]);
+  assert.doesNotMatch(html, /resultados\/clientes|resultados\/rastreamento/);
+});
+
+test("sem `ads:manage` não há gasto em lugar nenhum", () => {
+  const html = aba({
+    dados: { periodo: cortes.periodo, funil: "todos", relatorio: { ...relatorio, gasto: null, doFunil: { ...relatorio.doFunil, gasto: null } } },
+    cortes: { ...cortes, linhas: cortes.linhas.map((l) => ({ ...l, gasto: null, retorno: null })) },
+  });
+  assert.doesNotMatch(html, /Gasto|Retorno|por visita|em anúncio/);
+});
+
+test("vazio: o aviso de instalar, sem funil nem período, com a visão geral", () => {
+  const html = aba({ temVisita: false, dados: null, cortes: null });
+  assert.match(html, /A etiqueta ainda não mandou visita/);
+  assert.match(html, /href="\/painel\/configuracoes\?secao=integracoes"/);
+  assert.doesNotMatch(html, /Baixar planilha|<ol/);
+  assert.match(html, /VISAO GERAL/);
+});
+
+test("carregando, erro e período sem venda", () => {
+  assert.match(aba({ carga: "carregando", dados: null }), /aria-label="Carregando o funil"/);
+  const erro = aba({ carga: "erro" });
+  assert.match(erro, /Não deu para carregar o funil/);
+  assert.doesNotMatch(erro, /<ol/);
+  const semVenda = aba({
+    dados: { periodo: cortes.periodo, funil: "todos", relatorio: { ...relatorio, vendido: 0, pagos: 0, tipos: [], dias: [] } },
+  });
+  assert.match(semVenda, /Nenhuma venda paga neste período/);
+  assert.match(semVenda, /<ol/);
+  const semTabela = aba({ cargaDosCortes: "erro", cortes: null });
+  assert.match(semTabela, /Não deu para carregar esta tabela/);
+  assert.match(semTabela, /<ol/);
+});
