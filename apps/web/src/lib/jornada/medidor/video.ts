@@ -2,11 +2,10 @@
 import type { Ouvir, Registrar } from "./index";
 
 export function ouvirVideos(ouvir: Ouvir, registrar: Registrar): void {
-  const vistos = new WeakMap<object, string[]>();
+  const vistos: [HTMLVideoElement, string][] = [];
   const marcar = (v: HTMLVideoElement, marco: string): void => {
-    const feitos = vistos.get(v) || [];
-    if (feitos.indexOf(marco) >= 0) return;
-    vistos.set(v, feitos.concat(marco));
+    if (vistos.some((x) => x[0] === v && x[1] === marco)) return;
+    vistos.push([v, marco]);
     registrar("video", { rotulo: marco });
   };
   const ouvirVideo = (tipo: string, fn: (v: HTMLVideoElement) => void): void =>

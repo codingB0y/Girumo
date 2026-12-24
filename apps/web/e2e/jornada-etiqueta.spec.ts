@@ -672,6 +672,34 @@ test.describe("dentro do w.js", () => {
     ]);
   });
 
+  test("a recusa viaja junto da visita, respondida ou por GPC; o `pode` não", async ({ page }) => {
+    c.por(`${LOJA}/`, "<h1>Loja</h1>", WJS);
+    await page.goto(`${LOJA}/`);
+    await ligada(page);
+    const [g, s] = (await visita(page)).split(".");
+    const dizer = (v: string) =>
+      page.evaluate((r) => {
+        const w = window as unknown as { Girumo: { consentimento(v: string): void }; GirumoChat: { abrir(): void } };
+        w.Girumo.consentimento(r);
+        w.GirumoChat.abrir();
+      }, v);
+    const ultima = async () => (await recebidas(page)).filter((m) => m.tipo === "ola").pop()?.jornada;
+    await expect.poll(ultima).toEqual({ g, s });
+    await dizer("pode");
+    expect(await visita(page)).toBe(`${g}.${s}`);
+    await dizer("so_medir");
+    expect(await visita(page)).toBe(`${g}.${s}.2`);
+    await expect.poll(ultima).toEqual({ g, s, c: 2 });
+    await dizer("pode");
+    await expect.poll(ultima).toEqual({ g, s });
+
+    await page.addInitScript(() => Object.defineProperty(navigator, "globalPrivacyControl", { value: true, configurable: true }));
+    await page.reload();
+    await ligada(page);
+    expect(await visita(page)).toBe(`${g}.${s}.2`);
+    await expect.poll(ultima).toEqual({ g, s, c: 2 });
+  });
+
   test("um `window.Girumo` que é da loja não derruba o chat", async ({ page }) => {
     c.por(`${LOJA}/`, "<script>window.Girumo = 'grupo'</script>", WJS);
     await page.goto(`${LOJA}/`);

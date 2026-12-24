@@ -81,11 +81,13 @@ test("ola: a visita da Jornada é opcional, lida pelo nome, e torta não derruba
   const s = "8m4g3abcdefghjkmnpqrstvwxy";
   assert.ok(CHAVE_RE.test(g) && CHAVE_RE.test(s));
   assert.deepEqual(lerDoCarregador({ ...ola, jornada: { g, s, x: 1 } }), { ...ola, jornada: { g, s } });
-  for (const jornada of [null, "x", {}, { g }, { g, s: "curta" }, { g: s.toUpperCase(), s }, { g: 1, s: 2 }, { g: `${g}.${s}`, s }]) {
+  assert.deepEqual(lerDoCarregador({ ...ola, jornada: { g, s, c: 2 } }), { ...ola, jornada: { g, s, c: 2 } });
+  for (const jornada of [null, "x", {}, { g, s, c: 1 }, { g, s, c: "2.2" }, { g, s, c: null }, { g }, { g, s: "curta" }, { g: s.toUpperCase(), s }, { g: 1, s: 2 }, { g: `${g}.${s}`, s }]) {
     assert.deepEqual(lerDoCarregador({ ...ola, jornada }), ola, JSON.stringify(jornada));
   }
   assert.deepEqual(jornadaDaVisita(`${g}.${s}`), { g, s });
-  assert.equal(jornadaDaVisita(""), null);
+  assert.deepEqual(jornadaDaVisita(`${g}.${s}.2`), { g, s, c: 2 });
+  for (const v of ["", `${g}.${s}.1`, `${g}.${s}.`, `${g}.${s}.2.2`]) assert.equal(jornadaDaVisita(v), null, v);
 });
 
 test("origem: sempre com todas as chaves, texto cortado no teto, o que não é texto vira null", () => {

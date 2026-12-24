@@ -723,14 +723,15 @@ etiqueta dentro). Fonte em `lib/jornada/medidor/`. Instalação:
 
 - Pede `GET /api/p/j/c/<chave>`. Sem `ligado: true`, não manda nem grava nada. Com ele, manda os pacotes de
   `lib/jornada/pacote.ts` a `POST /api/p/j` (`sendBeacon`, ou `fetch` com `keepalive`), a cada 5 s e ao sair da página.
-- `window.Girumo`: `visita()` devolve `<visitante>.<visita>`, ou `""` com a Jornada desligada;
+- `window.Girumo`: `visita()` devolve `<visitante>.<visita>`, com `.2` no fim quando a resposta é "só medir" (dita ou por
+  GPC), ou `""` com a Jornada desligada;
   `consentimento("pode" | "so_medir")`; `evento(nome, { rotulo?, produto?, valor? })`, em que `nome` é um
   `TIPOS_DE_EVENTO` ou um nome da loja (vira `clique` com o nome no rótulo).
 - Guarda no navegador: `girumo_g` e `_gj` (visitante), `girumo_v` e `_gjv` (visita), `girumo_c` e `_gjc` (resposta do
   aviso, `<1|2>.<versão>`). No host da Girumo, todos com `_<loja>` no fim. O script tem de poder ler os cookies: quem os
   grava no servidor não pode marcar `HttpOnly`.
 - `w`: `pagina` quando o script vem do mesmo endereço da página; `site` no resto.
-- A mensagem `ola` do chat ganhou `jornada?: { g, s }`. Se a configuração chega depois do `pronto`, vai um segundo `ola`.
+- A mensagem `ola` do chat ganhou `jornada?: { g, s, c?: 2 }` (`c` só para "só medir"). Se a configuração chega depois do `pronto`, vai um segundo `ola`.
 
 ## Páginas prontas: liberação por loja (Jornada, M1) — 24/12/2026
 

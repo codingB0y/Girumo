@@ -10,8 +10,8 @@
  */
 import type { Aparencia, OrigemDaVisita } from "../tipos";
 
-/** Chave do visitante e da visita (`lib/jornada/codigo.ts`). */
-export type JornadaDaVisita = { g: string; s: string };
+/** Chave do visitante e da visita (`lib/jornada/codigo.ts`). `c: 2` = "só medir"; sem ele, sem resposta. */
+export type JornadaDaVisita = { g: string; s: string; c?: 2 };
 
 export type DoCarregador =
   | { girumoChat: 1; tipo: "ola"; origem: OrigemDaVisita; celular: boolean; inline: boolean; largura: number;
@@ -173,10 +173,11 @@ export function aparenciaLimpa(bruto: unknown): Aparencia | null {
   };
 }
 
-/** `<visitante>.<visita>` separado, ou `null`. As duas chaves no formato de `lib/jornada/codigo.ts` (o teste trava). */
+/** `<visitante>.<visita>`, com `.2` no fim para "só medir", separado, ou `null`. As duas chaves no formato de `lib/jornada/codigo.ts` (o teste trava). */
 export function jornadaDaVisita(visita: string): JornadaDaVisita | null {
-  const m = /^([0-9a-hjkmnp-tv-z]{26})\.([0-9a-hjkmnp-tv-z]{26})$/.exec(visita);
-  return m ? { g: m[1], s: m[2] } : null;
+  const m = /^([0-9a-hjkmnp-tv-z]{26})\.([0-9a-hjkmnp-tv-z]{26})(\.2)?$/.exec(visita);
+  if (!m) return null;
+  return m[3] ? { g: m[1], s: m[2], c: 2 } : { g: m[1], s: m[2] };
 }
 
 /** O que a conversa aceita do carregador. */
@@ -189,7 +190,7 @@ export function lerDoCarregador(dado: unknown): DoCarregador | null {
     const ola: DoCarregador = { girumoChat: 1, tipo: "ola", origem: origemLimpa(m.origem), celular: m.celular, inline: m.inline, largura };
     // Campo que chegou torto não derruba a conversa: ela segue sem a visita.
     const j = objeto(m.jornada);
-    const jornada = j && jornadaDaVisita(`${j.g}.${j.s}`);
+    const jornada = j && jornadaDaVisita(`${j.g}.${j.s}${j.c === undefined ? "" : `.${j.c}`}`);
     if (jornada) ola.jornada = jornada;
     return ola;
   }

@@ -31,7 +31,7 @@ import { chegar, gravarVisita, lerVisita, novaDireta, type Guardada } from "./vi
 
 export type DadosDoEvento = { rotulo?: string; produto?: string; valor?: number };
 export type Girumo = {
-  /** `<visitante>.<visita>`; "" enquanto a Jornada não está ligada. */
+  /** `<visitante>.<visita>`, com `.2` no fim para quem disse "só medir" (ou por GPC); "" enquanto a Jornada não está ligada. */
   visita(): string;
   consentimento(v: "pode" | "so_medir"): void;
   /** Um dos `TIPOS_DE_EVENTO`, ou um nome da loja, que vira `clique` com o nome no rótulo. */
@@ -84,11 +84,10 @@ export function medir(w: JanelaDaGirumo, base: string, chave: string, aoLigar?: 
   };
 
   const ouvir: Ouvir = (tipo, fn, bolha) => {
-    const f = seguro((e: Event) => {
-      if (desligado) w.removeEventListener(tipo, f, !bolha);
-      else fn(e);
-    });
-    w.addEventListener(tipo, f, !bolha);
+    const f = (e: Event): void => {
+      if (!desligado) fn(e);
+    };
+    w.addEventListener(tipo, seguro(f), !bolha);
   };
 
   /** Confere a visita guardada (outra aba pode ter mudado) e renova os 30 minutos dela. */
@@ -128,8 +127,12 @@ export function medir(w: JanelaDaGirumo, base: string, chave: string, aoLigar?: 
     const url = `${base}/api/p/j`;
     // Texto puro: sai como `text/plain`, sem consulta prévia de CORS. Sem `sendBeacon`, ou com a fila dele cheia: `fetch`.
     if (tentar(() => nav.sendBeacon(url, corpo))) return;
-    w.fetch(url, { method: "POST", body: corpo, mode: "no-cors", credentials: "omit", keepalive: true }).catch(() => undefined);
+    w.fetch(url, { method: "POST", body: corpo, mode: "no-cors", keepalive: true }).catch(() => undefined);
   }
+
+  /** `<0|1|2>.<versão>`. A guardada vence a desta página: outra aba pode ter respondido depois. */
+  const dita = (): string =>
+    (nav as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl === true ? "2" : lerResposta(armario) || resposta || "0";
 
   function enviar(): void {
     w.clearTimeout(relogio);
@@ -143,17 +146,16 @@ export function medir(w: JanelaDaGirumo, base: string, chave: string, aoLigar?: 
     if (!eventos.length) return;
     fila = [];
     respostaNova = false;
-    // A guardada vence a desta página: outra aba pode ter respondido depois.
-    const dita = (lerResposta(armario) || resposta || "0").split(".");
-    const soMedir = (nav as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl === true;
+    const [c, cv] = dita().split(".");
     const corpos = montarPacotes(
       {
         v: 1,
         k: chave,
         g: visita.g,
         s: visita.chave,
-        c: soMedir ? 2 : (Number(dita[0]) as 0 | 1 | 2),
-        cv: dita[1] ? Number(dita[1]) : undefined,
+        c: Number(c) as 0 | 1 | 2,
+        // Zero é loja sem aviso: não há versão a dizer.
+        cv: Number(cv) || undefined,
         d: aparelho(nav.userAgent, nav.maxTouchPoints),
       },
       levaEntrada ? meta.entrada : undefined,
@@ -249,7 +251,7 @@ export function medir(w: JanelaDaGirumo, base: string, chave: string, aoLigar?: 
   }
 
   w.Girumo = {
-    visita: () => (loja ? `${visita.g}.${visita.chave}` : ""),
+    visita: () => (loja ? `${visita.g}.${visita.chave}${dita()[0] === "2" ? ".2" : ""}` : ""),
     consentimento: seguro((v: "pode" | "so_medir") => {
       if (v !== "pode" && v !== "so_medir") return;
       resposta = v === "pode" ? "1" : "2";
@@ -283,7 +285,8 @@ export function medir(w: JanelaDaGirumo, base: string, chave: string, aoLigar?: 
   ouvir("visibilitychange", enviar);
   verPagina();
 
-  w.fetch(`${base}/api/p/j/c/${chave}`, { credentials: "omit" })
+  // Para outra origem o `fetch` já vai sem cookie.
+  w.fetch(`${base}/api/p/j/c/${chave}`)
     .then((r) => (r.ok ? r.json() : null))
     .then(ligar)
     .catch(seguro(desligar));
