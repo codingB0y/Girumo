@@ -7,7 +7,7 @@ import { BASE_URL, ESTADO_ADMIN, ESTADO_LOGADO } from "./e2e/caminhos";
 /**
  * Credenciais do usuario de QA vivem em `.env.local` (fora do git). O processo
  * do Playwright nao e o do Next, entao nao herda esse arquivo sozinho.
- * `override: false` mantem o CI mandando: la os E2E_* vem dos secrets.
+ * `override: false` mantem o CI mandando: la os E2E_* vem do ambiente do job (e2e/README.md).
  */
 carregaEnv({ path: resolvePath(__dirname, ".env.local"), override: false });
 
@@ -61,6 +61,11 @@ export default defineConfig({
     trace: process.env.CI ? "off" : "retain-on-failure",
     screenshot: "only-on-failure",
     video: "off",
+    // Só no job `e2e`: o Supabase local atende o navegador com um certificado gerado na hora.
+    // Aceita ESTE certificado (pela impressão digital), não certificado inválido em geral.
+    launchOptions: process.env.E2E_CERTIFICADO_LOCAL
+      ? { args: [`--ignore-certificate-errors-spki-list=${process.env.E2E_CERTIFICADO_LOCAL}`] }
+      : {},
   },
   projects: [
     // Loga uma vez e grava o estado; os specs autenticados dependem deste passo.
@@ -83,6 +88,10 @@ export default defineConfig({
       dependencies: ["setup-admin"],
       testMatch: /admin-rotas\.spec\.ts/,
     },
+    // Safari: só a etiqueta da Jornada, que roda no site do cliente e depende de como cada navegador trata cookie,
+    // clique e saída da página. Não usa sessão nem banco. O resto da suíte segue só em Chromium.
+    // `launchOptions` vazio: opção de linha de comando do Chromium não serve para o WebKit.
+    { name: "webkit-etiqueta", use: { ...devices["Desktop Safari"], launchOptions: {} }, testMatch: /jornada-etiqueta\.spec\.ts/ },
   ],
   webServer: usaServidorExterno
     ? undefined

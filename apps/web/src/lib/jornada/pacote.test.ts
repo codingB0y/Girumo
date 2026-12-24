@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { lerPacote, tempoDoEvento, type EventoDoPacote, type Pacote } from "./pacote";
+import { lerContato, lerPacote, tempoDoEvento, type EventoDoPacote, type Pacote } from "./pacote";
 import { SUPERFICIES, TIPOS_DE_EVENTO, TIPOS_DO_SERVIDOR } from "./tipos";
 
 const evento = (o: Record<string, unknown> = {}): EventoDoPacote =>
@@ -126,4 +126,45 @@ test("tempo do evento é limitado, não recusado", () => {
     assert.ok(passa(pacote({ e: [evento({ a })] })), String(a));
     assert.equal(tempoDoEvento(a, agora), esperado, String(a));
   }
+});
+
+const CONTATO = {
+  v: 1,
+  k: "gs_abcdefgh12345678",
+  g: "7k3f2abcdefghjkmnpqrstvwxy",
+  s: "9abcdefghjkmnpqrstvwxyz012",
+  c: 0,
+  i: "envio-0123456789",
+  h: "loja-exemplo.com.br",
+  p: "/contato",
+  t: "(11) 90000-0000",
+  m: "cliente@exemplo.com.br",
+  n: "Cliente Exemplo",
+};
+
+test("lerContato aceita o formato e o contato opcional; telefone torto passa, quem confere é a rota", () => {
+  assert.deepEqual(lerContato(JSON.stringify(CONTATO)), { ok: true, contato: CONTATO });
+  assert.equal(lerContato(JSON.stringify({ ...CONTATO, t: "abc", m: undefined, n: undefined })).ok, true);
+  const entrada = { w: "site", h: "loja-exemplo.com.br", p: "/vip" };
+  assert.equal(lerContato(JSON.stringify({ ...CONTATO, cv: 3, o: entrada })).ok, true);
+  assert.equal(lerContato(JSON.stringify({ ...CONTATO, o: { ...entrada, extra: 1 } })).ok, false);
+});
+
+test("lerContato recusa inteiro o que não é o formato", () => {
+  const tortos: unknown[] = [
+    { ...CONTATO, v: 2 },
+    { ...CONTATO, k: "gs_curta" },
+    { ...CONTATO, g: "x" },
+    { ...CONTATO, i: "curto" },
+    { ...CONTATO, p: "/contato?email=a@b.co" },
+    { ...CONTATO, t: 11900000000 },
+    { ...CONTATO, n: "a".repeat(300) },
+    { ...CONTATO, extra: 1 },
+    [],
+    null,
+  ];
+  for (const t of tortos) assert.deepEqual(lerContato(JSON.stringify(t)), { ok: false });
+  assert.deepEqual(lerContato("{"), { ok: false });
+  assert.deepEqual(lerContato(`{"__proto__":{"x":1},${JSON.stringify(CONTATO).slice(1)}`), { ok: false });
+  assert.deepEqual(lerContato(JSON.stringify({ ...CONTATO, n: "é".repeat(5000) })), { ok: false });
 });
