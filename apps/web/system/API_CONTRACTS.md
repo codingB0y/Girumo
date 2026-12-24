@@ -4,6 +4,8 @@
 > O caminho ativo usa Supabase Auth, Supabase Postgres/RLS e Stripe. As rotas
 > `/api/auth/*`, `/api/plans` e `/api/subscription` foram migradas para Supabase.
 
+> **Série Jornada:** o contrato das rotas novas está em [`jornada/`](jornada/README.md), um arquivo por PR.
+
 ## Existente (devzap-groups, Next route handlers)
 
 ### GET /r/:slug

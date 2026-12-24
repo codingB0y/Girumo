@@ -151,7 +151,8 @@ test("gv: leva visitante e visita, por 2 minutos, só na mesma loja", () => {
   assert.deepEqual(lerGv(gv, "abcd1234", agora), certo);
   assert.deepEqual(lerGv(gv, "abcd1234", mais(120)), certo);
   assert.equal(lerGv(gv, "abcd1234", mais(180)), null);
-  assert.equal(lerGv(gv, "abcd1234", mais(-60)), null, "do futuro");
+  assert.deepEqual(lerGv(gv, "abcd1234", mais(-60)), certo, "celular 1 minuto adiantado em relação ao servidor");
+  assert.equal(lerGv(gv, "abcd1234", mais(-120)), null, "do futuro");
   assert.equal(lerGv(gv, "outra123", agora), null, "de outra loja");
 });
 

@@ -17,6 +17,8 @@ const TETO_DA_MENSAGEM = 1000;
 const ETIQUETA_MAX = 24;
 const MINUTO_MS = 60_000;
 const GV_MINUTOS = 2;
+/** Um lado é o celular, o outro o servidor: os relógios não batem no segundo, e a virada do minuto conta como 1. */
+const GV_ADIANTADO = 1;
 
 const temLetraENumero = (t: string) => /[a-z]/i.test(t) && /[0-9]/.test(t);
 
@@ -142,11 +144,11 @@ export function montarGv(visitante: string, visita: string, loja: string, agora:
   return `${visitante}.${visita}.${Math.floor(agora.getTime() / MINUTO_MS).toString(36)}.${loja}`;
 }
 
-/** `null`: torto, de outra loja, do futuro ou de mais de 2 minutos. */
+/** `null`: torto, de outra loja, de mais de 2 minutos ou mais de 1 minuto no futuro. */
 export function lerGv(gv: string, loja: string, agora: Date): { visitante: string; visita: string } | null {
   const [visitante, visita, minuto, daLoja, ...sobra] = gv.split(".", 5);
   if (!loja || daLoja !== loja || sobra.length > 0) return null;
   if (!CHAVE_RE.test(visitante) || !CHAVE_RE.test(visita) || !/^[0-9a-z]{1,8}$/.test(minuto)) return null;
   const idade = Math.floor(agora.getTime() / MINUTO_MS) - parseInt(minuto, 36);
-  return idade >= 0 && idade <= GV_MINUTOS ? { visitante, visita } : null;
+  return idade >= -GV_ADIANTADO && idade <= GV_MINUTOS ? { visitante, visita } : null;
 }
