@@ -12,6 +12,7 @@ import {
   broadcastFailedEmail,
   inactivityRiskEmail,
   groupAdminRiskEmail,
+  resumoDaJornadaEmail,
   type WeeklyReportStats,
 } from "@/lib/email/templates";
 import { activationMarkerForAge, activationNotificationType, type ActivationMarker } from "@/lib/email/activation-cadence";
@@ -27,6 +28,9 @@ import { ALERTA_DO_NUMERO, numerosCaidos, type NumeroDaLoja } from "@/lib/email/
 import { getAppUrl } from "@/lib/environment";
 import { avisarLinksParados } from "@/lib/email/cron-link-parado";
 import { avisarConvitesQuebrados } from "@/lib/email/cron-convite-quebrado";
+import { orcamentoDoResumo } from "@/lib/email/cron-resumo-jornada";
+import { nomeDaSemana, ultimaSemanaFechada } from "@/lib/jornada/resumo-semanal";
+import { hasPermission, type TenantRole } from "@/lib/permissions";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -42,7 +46,9 @@ const SP_TZ = "America/Sao_Paulo";
  * 1. Nudge: 24h sem conectar WhatsApp → envia email
  * 2. Cadência de ativação: por idade da conta (D3/D7/D14/D21) → envia email
  * 3. Disconnect alert: número dos grupos ou do atendimento desconectado há mais de 2h → envia email
- * 4. Relatório semanal: só às segundas (America/Sao_Paulo) → envia resumo da semana anterior
+ * 4. Relatório semanal: só às segundas (America/Sao_Paulo) → envia resumo da semana anterior.
+ *    Loja com a Jornada recebe o resumo dela (vendido, origens, onde pararam e uma ação); se o
+ *    relatório falhar ou passar do tempo, recebe o mesmo das outras
  * 5. Disparo falho: broadcast que virou `failed` nas últimas 24h → envia email
  * 6. Risco dos 14 dias: sessão conectada mas em silêncio → avisa antes do corte
  * 7. Grupo sem segundo admin: se o número cair, a lista fica órfã → avisa
@@ -507,6 +513,8 @@ export async function GET(req: Request) {
   // --- Job 4: Relatório semanal (só segundas, America/Sao_Paulo) ---
   if (isMondayInSaoPaulo(now)) {
     const windows = weekWindowsInSaoPaulo(now);
+    const semana = ultimaSemanaFechada(now);
+    const resumoDaJornada = orcamentoDoResumo();
 
     const { data: allOrgs } = await supabase.from("organizations").select("id");
 
@@ -517,7 +525,7 @@ export async function GET(req: Request) {
       // leitura = não envia. A regra vive em canSendAlert (ver alert-optout.ts).
       const { data: settings, error: settingsError } = await supabase
         .from("tenant_settings")
-        .select("weekly_report_enabled")
+        .select("weekly_report_enabled, journey_enabled")
         .eq("tenant_id", org.id)
         .maybeSingle();
 
@@ -541,7 +549,7 @@ export async function GET(req: Request) {
 
       const { data: owner } = await supabase
         .from("memberships")
-        .select("user_id")
+        .select("user_id, role")
         .eq("tenant_id", org.id)
         .eq("role", "owner")
         .maybeSingle();
@@ -554,17 +562,28 @@ export async function GET(req: Request) {
 
       if (!email) continue;
 
-      // Sem os números da semana não manda: número errado no e-mail é pior que
-      // atrasar o relatório. Sem notificação gravada, a próxima rodada tenta de novo.
-      let stats: WeeklyReportStats;
-      try {
-        stats = await buildWeeklyStats(supabase, org.id, windows);
-      } catch (e) {
-        console.error(`[cron] weekly_report: falha montando o resumo de ${org.id}:`, (e as Error).message);
-        results.errors++;
-        continue;
+      // Gasto só para quem tem `ads:manage`; papel que não veio conta como sem.
+      const resumo =
+        settings?.journey_enabled === true
+          ? await resumoDaJornada(org.id, semana, !!owner.role && hasPermission(owner.role as TenantRole, "ads:manage"))
+          : null;
+
+      let tpl: { subject: string; html: string };
+      if (resumo) {
+        tpl = resumoDaJornadaEmail(name, appUrl, nomeDaSemana(semana), resumo);
+      } else {
+        // Sem os números da semana não manda: número errado no e-mail é pior que
+        // atrasar o relatório. Sem notificação gravada, a próxima rodada tenta de novo.
+        let stats: WeeklyReportStats;
+        try {
+          stats = await buildWeeklyStats(supabase, org.id, windows);
+        } catch (e) {
+          console.error(`[cron] weekly_report: falha montando o resumo de ${org.id}:`, (e as Error).message);
+          results.errors++;
+          continue;
+        }
+        tpl = weeklyReportEmail(name, appUrl, stats);
       }
-      const tpl = weeklyReportEmail(name, appUrl, stats);
       const sent = await sendEmail({
         to: email,
         subject: tpl.subject,
