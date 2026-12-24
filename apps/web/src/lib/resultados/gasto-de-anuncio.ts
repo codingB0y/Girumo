@@ -22,7 +22,10 @@ export type LancamentoDeGasto = {
   amount: number;
 };
 export type CorpoDoGasto = Omit<LancamentoDeGasto, "id">;
-export type RespostaDoGasto = { lancamentos: LancamentoDeGasto[]; campanhas: string[] };
+/** `trocados` só vem para a loja com a Jornada: o lançamento que o gasto automático substituiu. */
+export type RespostaDoGasto = {
+  lancamentos: LancamentoDeGasto[]; campanhas: string[]; trocados?: Record<string, { de: string; ate: string }>;
+};
 export type FormularioDeGasto = { campanha: string; valor: string; de: string; ate: string };
 export type FormularioLido = { ok: true; corpo: CorpoDoGasto } | { ok: false; erro: string };
 /** Só o que a lista de campanhas lê: vale para `RelatorioAnuncios` e para `RelatorioParaTela` (saída de `semGasto`). */

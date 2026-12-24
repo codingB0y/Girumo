@@ -2,7 +2,9 @@ import { hasPermission } from "@/lib/permissions";
 import { periodoDaBusca } from "@/lib/resultados/periodo-anuncios";
 import { semGasto, type RelatorioParaTela, type RespostaAnuncios } from "@/lib/resultados/relatorio-anuncios";
 import { getRouteTenantContext } from "@/lib/route-tenant-context";
+import { relatorioComGastoDaJornada } from "@/lib/stores/jornada-gasto-dos-anuncios";
 import { PeriodoRecusado, relatorioDeAnuncios, temCadastroComOrigem } from "@/lib/stores/relatorio-de-anuncios";
+import { getJourneyEnabled } from "@/lib/stores/tenant-settings";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,6 +21,9 @@ function resposta(corpo: unknown, status: number): Response {
  * A vendedora não chega aqui: a rota não está em `lib/auth/modulos.ts`, e o guard
  * de `getTenantContext` responde 403 a tudo que não está no mapa dela. O operador lê
  * o funil, mas sem nenhum gasto (`semGasto`): gasto exige `ads:manage` (spec §3).
+ *
+ * `?jornada=1` é a tela da loja com a Jornada ligada pedindo o gasto do funil (conferido aqui). Sem o parâmetro, nada muda,
+ * nem o número de consultas.
  */
 export async function GET(req: Request): Promise<Response> {
   let tenantId: string;
@@ -33,11 +38,15 @@ export async function GET(req: Request): Promise<Response> {
     return resposta({ error: "erro" }, 500);
   }
 
-  const lido = periodoDaBusca(new URL(req.url).searchParams, new Date());
+  const busca = new URL(req.url).searchParams;
+  const lido = periodoDaBusca(busca, new Date());
   if (!lido.ok) return resposta({ error: lido.erro }, 400);
 
   try {
-    const relatorio = await relatorioDeAnuncios(tenantId, lido.periodo);
+    let relatorio = await relatorioDeAnuncios(tenantId, lido.periodo);
+    if (veGasto && busca.get("jornada") === "1" && (await getJourneyEnabled(tenantId))) {
+      relatorio = await relatorioComGastoDaJornada(tenantId, lido.periodo, relatorio);
+    }
     // Cadastro no período já prova que a loja tem: a segunda consulta só roda no zero.
     const tem_cadastro = relatorio.total.cadastros > 0 || (await temCadastroComOrigem(tenantId));
     const paraTela: RelatorioParaTela = veGasto ? relatorio : semGasto(relatorio);

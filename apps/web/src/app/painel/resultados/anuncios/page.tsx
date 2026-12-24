@@ -29,6 +29,9 @@ import type { RespostaAnuncios } from "@/lib/resultados/relatorio-anuncios";
  */
 export default function PainelResultadosAnuncios() {
   const { estado: jornada } = useJornada();
+  // Loja com a Jornada: o gasto é o do funil. Desligada, os pedidos saem como sempre.
+  const daJornada = jornada?.enabled === true;
+  const doFunil = daJornada ? "jornada=1" : "";
   const [atalho, setAtalho] = useState<AtalhoDoPeriodo>("30d");
   const [resposta, setResposta] = useState<RespostaAnuncios | null>(null);
   const [carga, setCarga] = useState<Carga>("carregando");
@@ -40,7 +43,7 @@ export default function PainelResultadosAnuncios() {
     const esta = ++ultima.current;
     const { de, ate } = periodoDoAtalho(atalho, new Date());
     void buscar(
-      `/api/resultados/anuncios?de=${de}&ate=${ate}`,
+      `/api/resultados/anuncios?de=${de}&ate=${ate}${doFunil && `&${doFunil}`}`,
       ehRespostaAnuncios,
       (r) => {
         if (esta === ultima.current) setResposta(r);
@@ -49,7 +52,7 @@ export default function PainelResultadosAnuncios() {
         if (esta === ultima.current) setCarga(c);
       },
     );
-  }, [atalho]);
+  }, [atalho, doFunil]);
 
   useEffect(() => {
     carregar();
@@ -68,7 +71,7 @@ export default function PainelResultadosAnuncios() {
   const carregarGasto = useCallback(() => {
     const esta = ++ultimaDoGasto.current;
     void buscar(
-      "/api/anuncios/gasto",
+      `/api/anuncios/gasto${doFunil && `?${doFunil}`}`,
       ehRespostaDoGasto,
       (r) => {
         if (esta === ultimaDoGasto.current) setGasto(r);
@@ -77,7 +80,7 @@ export default function PainelResultadosAnuncios() {
         if (esta === ultimaDoGasto.current) setCargaDoGasto(c);
       },
     );
-  }, []);
+  }, [doFunil]);
 
   useEffect(() => {
     if (lancaGasto) carregarGasto();
@@ -96,10 +99,11 @@ export default function PainelResultadosAnuncios() {
   return (
     <>
       <AbaAnuncios
-        jornada={jornada?.enabled === true}
+        jornada={daJornada}
         atalho={atalho}
         onAtalho={setAtalho}
-        carga={carga}
+        // Sem saber da Jornada, o gasto na tela podia ser o errado por um instante.
+        carga={jornada === null ? "carregando" : carga}
         resposta={resposta}
         hoje={dayBR()}
         aoTentarDeNovo={carregar}

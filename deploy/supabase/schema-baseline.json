@@ -104,6 +104,8 @@
     "f|journey_spend_label(p_tenant uuid, p_platform text, p_id text, p_name text)": "b57652a098c8f66e3d50f1df1f26e576",
     "f|journey_spend_pick(p_tenant uuid, p_platform text, p_id text, p_name text)": "88c7d4485a52fccae1e448cd2eca880e",
     "f|journey_spend_save(p_tenant uuid, p_platform text, p_account text, p_de date, p_ate date, p_linhas jsonb)": "230eb6b5304a2bb1f0668777e23a16b0",
+    "f|journey_word_key(p_texto text)": "36786136c053ca013f13b2f9f409ed63",
+    "f|journey_words(p_tenant uuid, p_de date, p_ate date, p_credito text, p_compras text, p_limite integer)": "e0a7baae3ff3514f0ccc15b9858746c7",
     "f|limpar_dados_vencidos_comuns()": "230eb6b5304a2bb1f0668777e23a16b0",
     "f|limpar_dados_vencidos_recuperar()": "230eb6b5304a2bb1f0668777e23a16b0",
     "f|marcar_grupo_lotado(p_tenant uuid, p_group uuid)": "d4ffc60314bdf07f7c4305f397ecb073",

@@ -21,7 +21,7 @@ export class PedidoRecusado extends Error {}
 export class ConsultaDemorada extends Error {}
 
 /** Só o código do erro: a mensagem do Postgres pode repetir o que a pessoa digitou na busca. */
-async function chamar(funcao: string, parametros: Record<string, unknown>): Promise<unknown> {
+export async function chamar(funcao: string, parametros: Record<string, unknown>): Promise<unknown> {
   const { data, error } = await getSupabaseAdmin().rpc(funcao, parametros);
   if (!error) return data;
   if (error.code === "22023") throw new PedidoRecusado(funcao);

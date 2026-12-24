@@ -231,12 +231,24 @@ export function motivoSemPalavra(v: IdsDaVisita & { em: string }, clique: { keyw
   return dayBR(new Date(v.em)) >= somarDias(dayBR(agora), -1) ? "esperando" : "nao_encontrado";
 }
 
-/** Para a tela de Palavras: quantas visitas do Google no período estão sem palavra, por motivo. `ate` fica de fora. */
-export async function motivosSemPalavra(tenantId: string, desde: Date, ate: Date, agora: Date): Promise<Record<Motivo, number>> {
+/** Visita com gclid inventado entra pelo coletor público: a tela não pode ler sem fim. */
+const PAGINAS_DE_MOTIVOS = 10;
+
+/**
+ * Para a tela de Palavras: quantas visitas do Google no período estão sem palavra, por motivo. `ate` fica de fora.
+ * `parcial`: passou do teto de leitura, e os números são o mínimo.
+ */
+export async function motivosSemPalavra(
+  tenantId: string,
+  desde: Date,
+  ate: Date,
+  agora: Date,
+): Promise<Record<Motivo, number> & { parcial?: true }> {
   const visitas = await paginar<IdsDaVisita & { started_at: string }>(VISITAS, (de, fim) =>
     getSupabaseAdmin().from(VISITAS).select("gclid, gbraid, wbraid, started_at").eq("tenant_id", tenantId)
       .gte("started_at", desde.toISOString()).lt("started_at", ate.toISOString()).is("keyword", null)
-      .or("gclid.not.is.null,gbraid.not.is.null,wbraid.not.is.null").order("started_at").order("id").range(de, fim));
+      .or("gclid.not.is.null,gbraid.not.is.null,wbraid.not.is.null").order("started_at").order("id").range(de, fim),
+  PAGINAS_DE_MOTIVOS);
 
   const cliques = new Map<string, { keyword: string | null }>();
   const gclids = new Set(visitas.flatMap((v) => (v.gclid && GCLID.test(v.gclid) ? [v.gclid] : [])));
@@ -246,7 +258,8 @@ export async function motivosSemPalavra(tenantId: string, desde: Date, ate: Date
     for (const l of (data ?? []) as { gclid: string; keyword: string | null }[]) cliques.set(l.gclid, l);
   }
 
-  const total: Record<Motivo, number> = { iphone: 0, sem_palavra: 0, link_repetido: 0, esperando: 0, nao_encontrado: 0 };
+  const total: Record<Motivo, number> & { parcial?: true } = { iphone: 0, sem_palavra: 0, link_repetido: 0, esperando: 0, nao_encontrado: 0 };
   for (const v of visitas) total[motivoSemPalavra({ ...v, em: v.started_at }, v.gclid ? cliques.get(v.gclid) : undefined, agora)] += 1;
+  if (visitas.length >= PAGINAS_DE_MOTIVOS * PAGINA) total.parcial = true;
   return total;
 }
