@@ -1,7 +1,7 @@
 import "server-only";
 
 import {
-  anunciosDoGasto, calados, destinoDoAnuncio, diasFechados, esgotados, freteAcima, gastoRelevante, gastouOsTresDias, hrefDoAviso,
+  anunciosDoGasto, calados, comAvisoCalado, destinoDoAnuncio, diasFechados, esgotados, freteAcima, gastoRelevante, gastouOsTresDias, hrefDoAviso,
   inicioDoDia, jaPodeAvisar, lerHref, paradoSemVisita, quedaForte, textoDoAviso, virouContato,
   CONTATOS_DE_ANUNCIO_MINIMOS, FRETE_MINIMO, VENDAS_DE_ANUNCIO_MINIMAS,
   type Anuncio, type Conteudo, type LinhaDeGasto, type Objeto, type Plataforma, type ProdutoDoCatalogo, type TipoDeAviso,
@@ -12,6 +12,7 @@ import { HREF_DA_FONTE } from "@/lib/jornada/fonte-parada";
 import { somarDias } from "@/lib/resultados/periodo-anuncios";
 import { abrir, chaveDeIntegracoes, selar } from "@/lib/security/secret-box";
 import { getCustomDomain } from "@/lib/stores/custom-domains";
+import { lerSite, salvarSite } from "@/lib/stores/jornada-sites";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 /**
@@ -379,7 +380,7 @@ function redigir(tenantId: string, tipo: TipoDeAviso, conteudo: Conteudo) {
   };
 }
 
-async function apagar(tenantId: string, linhasAbertas: Aberto[]): Promise<void> {
+async function apagar(tenantId: string, linhasAbertas: Pick<Aberto, "id">[]): Promise<void> {
   if (!linhasAbertas.length) return;
   const { error } = await getSupabaseAdmin()
     .from("notifications")
@@ -421,6 +422,34 @@ async function gravar(tenantId: string, tipo: TipoDeAviso, julgado: Exclude<Julg
     if (error) throw falha(error.code);
   }
   return 0;
+}
+
+/** O corpo como a tela o mostra: o selado sai aberto, e o que não abrir sai nulo, nunca a cifra. */
+export function corpoAberto(tenantId: string, href: string | null, body: string | null): string | null {
+  const tipo = lerHref(href)?.tipo;
+  if (!tipo || !SELADOS.has(tipo) || !body?.startsWith("v1.")) return body;
+  const chave = chaveDeIntegracoes();
+  try {
+    return chave ? abrir(body, contexto(tenantId, tipo), chave) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Cala por 7 dias os objetos que o aviso cita (`journey_sites.muted_alerts`) e apaga a linha dele. */
+export async function calarAviso(
+  tenantId: string, id: string, veGasto: boolean, agora: Date = new Date(),
+): Promise<"ok" | "nao_achado" | "sem_permissao"> {
+  const [aviso] = await linhas<{ href: string | null }>(
+    getSupabaseAdmin().from("notifications").select("href").eq("tenant_id", tenantId).eq("type", TIPO).eq("id", id).limit(1),
+  );
+  const lido = lerHref(aviso?.href);
+  if (!lido) return "nao_achado";
+  if (lido.tipo.startsWith("gasto_") && !veGasto) return "sem_permissao";
+  const site = await lerSite(tenantId);
+  await salvarSite(tenantId, { avisosCalados: comAvisoCalado(site.avisosCalados, lido.tipo, lido.ids, agora) });
+  await apagar(tenantId, [{ id }]);
+  return "ok";
 }
 
 // ── A rodada ───────────────────────────────────────────────────────────────

@@ -4,6 +4,7 @@ import { erroDaJornada, limiteDaLoja, lojaDaJornada, recusa, resposta } from "@/
 import { hasPermission } from "@/lib/permissions";
 import { getRouteTenantContext } from "@/lib/route-tenant-context";
 import { dominioDeOutraLoja, lerAjustes } from "@/lib/stores/jornada-ajustes";
+import { calarAviso } from "@/lib/stores/jornada-prejuizo";
 import { lerSite, salvarSite, type MudancaDoSite } from "@/lib/stores/jornada-sites";
 
 export const runtime = "nodejs";
@@ -81,7 +82,10 @@ async function mudancaDe(tenantId: string, c: CorpoDosAjustes): Promise<MudancaD
   return muda;
 }
 
-/** PATCH /api/jornada/ajustes { dominios?, checkout?, telefones?, funis? } — cada lista enviada substitui a salva. */
+/**
+ * PATCH /api/jornada/ajustes { dominios?, checkout?, telefones?, funis? } — cada lista enviada substitui a salva.
+ * { calar: <id do aviso> } — cala por 7 dias o que o aviso cita e o tira do sino.
+ */
 export async function PATCH(req: Request): Promise<Response> {
   const loja = await lojaDaJornada(req, "mudar");
   if (loja instanceof Response) return loja;
@@ -90,6 +94,12 @@ export async function PATCH(req: Request): Promise<Response> {
   const lido = corpoDosAjustes.safeParse(await req.json().catch(() => null));
   if (!lido.success) return recusa("Pedido inválido. Confira o tamanho das listas e o nome dos funis.");
   try {
+    if (lido.data.calar) {
+      const feito = await calarAviso(loja.tenantId, lido.data.calar, loja.veGasto);
+      if (feito === "nao_achado") return recusa("Aviso não encontrado.", 404);
+      if (feito === "sem_permissao") return recusa("Sem permissão para esta ação.", 403);
+      return resposta({ ok: true }, 200);
+    }
     const muda = await mudancaDe(loja.tenantId, lido.data);
     if (muda instanceof Response) return muda;
     await salvarSite(loja.tenantId, muda);
