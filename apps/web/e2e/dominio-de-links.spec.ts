@@ -51,6 +51,20 @@ function estavel(t: string): string {
 
 const PELO_CAMINHO = new Set(["date", "connection", "keep-alive", "transfer-encoding", "content-length", "etag", "last-modified"]);
 
+/**
+ * A CSP da bio, do link e da LP é comparada inteira: é o que está nos anúncios. A do painel (404, arquivos) e a das páginas
+ * prontas mudam por conta de outras telas; delas, importa que sejam elas.
+ */
+function politica(v: string): string {
+  if (v.startsWith("default-src 'self'; script-src 'self' 'unsafe-inline'")) return "(a do painel)";
+  return v.includes("style-src 'nonce-N'; img-src") ? "(a das páginas prontas)" : v;
+}
+
+function valor(nome: string, v: string): string {
+  if (nome === "link") return "(do build)";
+  return nome === "content-security-policy" ? politica(estavel(v)) : estavel(v);
+}
+
 function gravavel(r: Resposta) {
   const tipo = r.headers.find(([n]) => n === "content-type")?.[1] ?? "";
   // Arquivo e página do Next levam o nome dos pedaços do build, e o HTML de um modelo (`data-parte`) muda quando o modelo
@@ -58,7 +72,7 @@ function gravavel(r: Resposta) {
   const doBuild = r.corpo.includes("/_next/") || r.corpo.includes('data-parte="') || /javascript|image|manifest/.test(tipo);
   return {
     status: r.status,
-    headers: r.headers.filter(([n]) => !PELO_CAMINHO.has(n)).map(([n, v]) => `${n}: ${n === "link" ? "(do build)" : estavel(v)}`).sort(),
+    headers: r.headers.filter(([n]) => !PELO_CAMINHO.has(n)).map(([n, v]) => `${n}: ${valor(n, v)}`).sort(),
     corpo: doBuild ? `(do build) ${/<title>[^<]*<\/title>/.exec(r.corpo)?.[0] ?? tipo}` : estavel(r.corpo).replace(/<lastmod>[^<]+/g, "<lastmod>D"),
   };
 }

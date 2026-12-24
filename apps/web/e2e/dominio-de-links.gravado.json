@@ -497,7 +497,7 @@
   "status": 200,
   "headers": [
    "cache-control: private, no-store",
-   "content-security-policy: default-src 'none'; script-src 'self' 'nonce-N' 'strict-dynamic' https://connect.facebook.net/en_US/fbevents.js https://connect.facebook.net/signals/ https://www.googletagmanager.com/gtag/; style-src 'nonce-N'; img-src 'self' data: https:; media-src https:; font-src 'self'; connect-src 'self' https://www.girumo.com.br https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com; frame-src https://www.girumo.com.br https://www.youtube-nocookie.com https://player.vimeo.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+   "content-security-policy: (a das páginas prontas)",
    "content-type: text/html; charset=utf-8",
    "permissions-policy: camera=(), microphone=(), geolocation=()",
    "referrer-policy: strict-origin-when-cross-origin",
@@ -515,7 +515,7 @@
   "status": 404,
   "headers": [
    "cache-control: private, no-store",
-   "content-security-policy: default-src 'none'; script-src 'self' 'nonce-N' 'strict-dynamic' https://connect.facebook.net/en_US/fbevents.js https://connect.facebook.net/signals/ https://www.googletagmanager.com/gtag/; style-src 'nonce-N'; img-src 'self' data: https:; media-src https:; font-src 'self'; connect-src 'self' https://www.girumo.com.br https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com; frame-src https://www.girumo.com.br https://www.youtube-nocookie.com https://player.vimeo.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+   "content-security-policy: (a das páginas prontas)",
    "content-type: text/html; charset=utf-8",
    "permissions-policy: camera=(), microphone=(), geolocation=()",
    "referrer-policy: strict-origin-when-cross-origin",
@@ -533,7 +533,7 @@
   "status": 301,
   "headers": [
    "cache-control: no-store",
-   "content-security-policy: default-src 'none'; script-src 'self' 'nonce-N' 'strict-dynamic' https://connect.facebook.net/en_US/fbevents.js https://connect.facebook.net/signals/ https://www.googletagmanager.com/gtag/; style-src 'nonce-N'; img-src 'self' data: https:; media-src https:; font-src 'self'; connect-src 'self' https://www.girumo.com.br https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com; frame-src https://www.girumo.com.br https://www.youtube-nocookie.com https://player.vimeo.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+   "content-security-policy: (a das páginas prontas)",
    "location: /s/vip?a=1",
    "permissions-policy: camera=(), microphone=(), geolocation=()",
    "referrer-policy: strict-origin-when-cross-origin",
@@ -551,7 +551,7 @@
   "status": 404,
   "headers": [
    "cache-control: private, no-store",
-   "content-security-policy: default-src 'none'; script-src 'self' 'nonce-N' 'strict-dynamic' https://connect.facebook.net/en_US/fbevents.js https://connect.facebook.net/signals/ https://www.googletagmanager.com/gtag/; style-src 'nonce-N'; img-src 'self' data: https:; media-src https:; font-src 'self'; connect-src 'self' https://www.girumo.com.br https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com; frame-src https://www.girumo.com.br https://www.youtube-nocookie.com https://player.vimeo.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+   "content-security-policy: (a das páginas prontas)",
    "content-type: text/html; charset=utf-8",
    "permissions-policy: camera=(), microphone=(), geolocation=()",
    "referrer-policy: strict-origin-when-cross-origin",
@@ -569,7 +569,7 @@
   "status": 404,
   "headers": [
    "cache-control: private, no-store",
-   "content-security-policy: default-src 'none'; script-src 'self' 'nonce-N' 'strict-dynamic' https://connect.facebook.net/en_US/fbevents.js https://connect.facebook.net/signals/ https://www.googletagmanager.com/gtag/; style-src 'nonce-N'; img-src 'self' data: https:; media-src https:; font-src 'self'; connect-src 'self' https://www.girumo.com.br https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com; frame-src https://www.girumo.com.br https://www.youtube-nocookie.com https://player.vimeo.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+   "content-security-policy: (a das páginas prontas)",
    "content-type: text/html; charset=utf-8",
    "permissions-policy: camera=(), microphone=(), geolocation=()",
    "referrer-policy: strict-origin-when-cross-origin",
@@ -587,7 +587,7 @@
   "status": 404,
   "headers": [
    "cache-control: private, no-store",
-   "content-security-policy: default-src 'none'; script-src 'self' 'nonce-N' 'strict-dynamic' https://connect.facebook.net/en_US/fbevents.js https://connect.facebook.net/signals/ https://www.googletagmanager.com/gtag/; style-src 'nonce-N'; img-src 'self' data: https:; media-src https:; font-src 'self'; connect-src 'self' https://www.girumo.com.br https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com; frame-src https://www.girumo.com.br https://www.youtube-nocookie.com https://player.vimeo.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+   "content-security-policy: (a das páginas prontas)",
    "content-type: text/html; charset=utf-8",
    "permissions-policy: camera=(), microphone=(), geolocation=()",
    "referrer-policy: strict-origin-when-cross-origin",
@@ -605,7 +605,7 @@
   "status": 301,
   "headers": [
    "cache-control: no-store",
-   "content-security-policy: default-src 'none'; script-src 'self' 'nonce-N' 'strict-dynamic' https://connect.facebook.net/en_US/fbevents.js https://connect.facebook.net/signals/ https://www.googletagmanager.com/gtag/; style-src 'nonce-N'; img-src 'self' data: https:; media-src https:; font-src 'self'; connect-src 'self' https://www.girumo.com.br https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com; frame-src https://www.girumo.com.br https://www.youtube-nocookie.com https://player.vimeo.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+   "content-security-policy: (a das páginas prontas)",
    "location: https://www.girumo.com.br/s/e2e-dominio-a",
    "permissions-policy: camera=(), microphone=(), geolocation=()",
    "referrer-policy: strict-origin-when-cross-origin",
@@ -670,7 +670,7 @@
  "GET /so/mais/fundo robô": {
   "status": 404,
   "headers": [
-   "content-security-policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://js.stripe.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co https://lookaside.fbsbx.com; media-src 'self' blob: https://*.supabase.co https://lookaside.fbsbx.com; font-src 'self'; connect-src 'self' https://*.supabase.co https://api.stripe.com wss://*.supabase.co https://*.sentry.io; frame-src 'self' https://www.girumo.com.br https://js.stripe.com https://hooks.stripe.com https://player.vimeo.com; object-src 'none'; base-uri 'self'; form-action 'self'",
+   "content-security-policy: (a do painel)",
    "content-type: text/plain; charset=utf-8",
    "permissions-policy: camera=(), microphone=(), geolocation=()",
    "referrer-policy: strict-origin-when-cross-origin",
@@ -685,7 +685,7 @@
  "GET /Maiuscula robô": {
   "status": 404,
   "headers": [
-   "content-security-policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://js.stripe.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co https://lookaside.fbsbx.com; media-src 'self' blob: https://*.supabase.co https://lookaside.fbsbx.com; font-src 'self'; connect-src 'self' https://*.supabase.co https://api.stripe.com wss://*.supabase.co https://*.sentry.io; frame-src 'self' https://www.girumo.com.br https://js.stripe.com https://hooks.stripe.com https://player.vimeo.com; object-src 'none'; base-uri 'self'; form-action 'self'",
+   "content-security-policy: (a do painel)",
    "content-type: text/plain; charset=utf-8",
    "permissions-policy: camera=(), microphone=(), geolocation=()",
    "referrer-policy: strict-origin-when-cross-origin",
@@ -700,7 +700,7 @@
  "POST /so/mais/fundo robô": {
   "status": 404,
   "headers": [
-   "content-security-policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://js.stripe.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co https://lookaside.fbsbx.com; media-src 'self' blob: https://*.supabase.co https://lookaside.fbsbx.com; font-src 'self'; connect-src 'self' https://*.supabase.co https://api.stripe.com wss://*.supabase.co https://*.sentry.io; frame-src 'self' https://www.girumo.com.br https://js.stripe.com https://hooks.stripe.com https://player.vimeo.com; object-src 'none'; base-uri 'self'; form-action 'self'",
+   "content-security-policy: (a do painel)",
    "content-type: text/plain; charset=utf-8",
    "permissions-policy: camera=(), microphone=(), geolocation=()",
    "referrer-policy: strict-origin-when-cross-origin",
@@ -723,7 +723,7 @@
  "GET /com%20espaco robô": {
   "status": 404,
   "headers": [
-   "content-security-policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://js.stripe.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co https://lookaside.fbsbx.com; media-src 'self' blob: https://*.supabase.co https://lookaside.fbsbx.com; font-src 'self'; connect-src 'self' https://*.supabase.co https://api.stripe.com wss://*.supabase.co https://*.sentry.io; frame-src 'self' https://www.girumo.com.br https://js.stripe.com https://hooks.stripe.com https://player.vimeo.com; object-src 'none'; base-uri 'self'; form-action 'self'",
+   "content-security-policy: (a do painel)",
    "content-type: text/plain; charset=utf-8",
    "permissions-policy: camera=(), microphone=(), geolocation=()",
    "referrer-policy: strict-origin-when-cross-origin",
@@ -754,7 +754,7 @@
  "GET /painel/x robô": {
   "status": 404,
   "headers": [
-   "content-security-policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://js.stripe.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co https://lookaside.fbsbx.com; media-src 'self' blob: https://*.supabase.co https://lookaside.fbsbx.com; font-src 'self'; connect-src 'self' https://*.supabase.co https://api.stripe.com wss://*.supabase.co https://*.sentry.io; frame-src 'self' https://www.girumo.com.br https://js.stripe.com https://hooks.stripe.com https://player.vimeo.com; object-src 'none'; base-uri 'self'; form-action 'self'",
+   "content-security-policy: (a do painel)",
    "content-type: text/plain; charset=utf-8",
    "permissions-policy: camera=(), microphone=(), geolocation=()",
    "referrer-policy: strict-origin-when-cross-origin",
@@ -868,7 +868,7 @@
  "GET /api/links robô": {
   "status": 404,
   "headers": [
-   "content-security-policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://js.stripe.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co https://lookaside.fbsbx.com; media-src 'self' blob: https://*.supabase.co https://lookaside.fbsbx.com; font-src 'self'; connect-src 'self' https://*.supabase.co https://api.stripe.com wss://*.supabase.co https://*.sentry.io; frame-src 'self' https://www.girumo.com.br https://js.stripe.com https://hooks.stripe.com https://player.vimeo.com; object-src 'none'; base-uri 'self'; form-action 'self'",
+   "content-security-policy: (a do painel)",
    "content-type: text/plain; charset=utf-8",
    "permissions-policy: camera=(), microphone=(), geolocation=()",
    "referrer-policy: strict-origin-when-cross-origin",
@@ -883,7 +883,7 @@
  "GET /api/health robô": {
   "status": 404,
   "headers": [
-   "content-security-policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://js.stripe.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co https://lookaside.fbsbx.com; media-src 'self' blob: https://*.supabase.co https://lookaside.fbsbx.com; font-src 'self'; connect-src 'self' https://*.supabase.co https://api.stripe.com wss://*.supabase.co https://*.sentry.io; frame-src 'self' https://www.girumo.com.br https://js.stripe.com https://hooks.stripe.com https://player.vimeo.com; object-src 'none'; base-uri 'self'; form-action 'self'",
+   "content-security-policy: (a do painel)",
    "content-type: text/plain; charset=utf-8",
    "permissions-policy: camera=(), microphone=(), geolocation=()",
    "referrer-policy: strict-origin-when-cross-origin",
@@ -898,7 +898,7 @@
  "GET /api/p/health robô": {
   "status": 200,
   "headers": [
-   "content-security-policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://js.stripe.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co https://lookaside.fbsbx.com; media-src 'self' blob: https://*.supabase.co https://lookaside.fbsbx.com; font-src 'self'; connect-src 'self' https://*.supabase.co https://api.stripe.com wss://*.supabase.co https://*.sentry.io; frame-src 'self' https://www.girumo.com.br https://js.stripe.com https://hooks.stripe.com https://player.vimeo.com; object-src 'none'; base-uri 'self'; form-action 'self'",
+   "content-security-policy: (a do painel)",
    "content-type: application/json",
    "permissions-policy: camera=(), microphone=(), geolocation=()",
    "referrer-policy: strict-origin-when-cross-origin",
@@ -914,7 +914,7 @@
   "status": 404,
   "headers": [
    "cache-control: private, no-cache, no-store, max-age=0, must-revalidate",
-   "content-security-policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://js.stripe.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co https://lookaside.fbsbx.com; media-src 'self' blob: https://*.supabase.co https://lookaside.fbsbx.com; font-src 'self'; connect-src 'self' https://*.supabase.co https://api.stripe.com wss://*.supabase.co https://*.sentry.io; frame-src 'self' https://www.girumo.com.br https://js.stripe.com https://hooks.stripe.com https://player.vimeo.com; object-src 'none'; base-uri 'self'; form-action 'self'",
+   "content-security-policy: (a do painel)",
    "content-type: text/html; charset=utf-8",
    "permissions-policy: camera=(), microphone=(), geolocation=()",
    "referrer-policy: strict-origin-when-cross-origin",
@@ -985,7 +985,7 @@
   "status": 404,
   "headers": [
    "cache-control: private, no-cache, no-store, max-age=0, must-revalidate",
-   "content-security-policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://js.stripe.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co https://lookaside.fbsbx.com; media-src 'self' blob: https://*.supabase.co https://lookaside.fbsbx.com; font-src 'self'; connect-src 'self' https://*.supabase.co https://api.stripe.com wss://*.supabase.co https://*.sentry.io; frame-src 'self' https://www.girumo.com.br https://js.stripe.com https://hooks.stripe.com https://player.vimeo.com; object-src 'none'; base-uri 'self'; form-action 'self'",
+   "content-security-policy: (a do painel)",
    "content-type: text/html; charset=utf-8",
    "permissions-policy: camera=(), microphone=(), geolocation=()",
    "referrer-policy: strict-origin-when-cross-origin",
@@ -1006,7 +1006,7 @@
   "status": 404,
   "headers": [
    "cache-control: private, no-cache, no-store, max-age=0, must-revalidate",
-   "content-security-policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://js.stripe.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co https://lookaside.fbsbx.com; media-src 'self' blob: https://*.supabase.co https://lookaside.fbsbx.com; font-src 'self'; connect-src 'self' https://*.supabase.co https://api.stripe.com wss://*.supabase.co https://*.sentry.io; frame-src 'self' https://www.girumo.com.br https://js.stripe.com https://hooks.stripe.com https://player.vimeo.com; object-src 'none'; base-uri 'self'; form-action 'self'",
+   "content-security-policy: (a do painel)",
    "content-type: text/html; charset=utf-8",
    "permissions-policy: camera=(), microphone=(), geolocation=()",
    "referrer-policy: strict-origin-when-cross-origin",
@@ -1027,7 +1027,7 @@
   "status": 200,
   "headers": [
    "cache-control: public, max-age=0, must-revalidate",
-   "content-security-policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://js.stripe.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co https://lookaside.fbsbx.com; media-src 'self' blob: https://*.supabase.co https://lookaside.fbsbx.com; font-src 'self'; connect-src 'self' https://*.supabase.co https://api.stripe.com wss://*.supabase.co https://*.sentry.io; frame-src 'self' https://www.girumo.com.br https://js.stripe.com https://hooks.stripe.com https://player.vimeo.com; object-src 'none'; base-uri 'self'; form-action 'self'",
+   "content-security-policy: (a do painel)",
    "content-type: text/plain",
    "permissions-policy: camera=(), microphone=(), geolocation=()",
    "referrer-policy: strict-origin-when-cross-origin",
@@ -1044,7 +1044,7 @@
   "status": 200,
   "headers": [
    "cache-control: public, max-age=0, must-revalidate",
-   "content-security-policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://js.stripe.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co https://lookaside.fbsbx.com; media-src 'self' blob: https://*.supabase.co https://lookaside.fbsbx.com; font-src 'self'; connect-src 'self' https://*.supabase.co https://api.stripe.com wss://*.supabase.co https://*.sentry.io; frame-src 'self' https://www.girumo.com.br https://js.stripe.com https://hooks.stripe.com https://player.vimeo.com; object-src 'none'; base-uri 'self'; form-action 'self'",
+   "content-security-policy: (a do painel)",
    "content-type: application/xml",
    "permissions-policy: camera=(), microphone=(), geolocation=()",
    "referrer-policy: strict-origin-when-cross-origin",
@@ -1061,7 +1061,7 @@
   "status": 200,
   "headers": [
    "cache-control: public, max-age=0, must-revalidate",
-   "content-security-policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://js.stripe.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co https://lookaside.fbsbx.com; media-src 'self' blob: https://*.supabase.co https://lookaside.fbsbx.com; font-src 'self'; connect-src 'self' https://*.supabase.co https://api.stripe.com wss://*.supabase.co https://*.sentry.io; frame-src 'self' https://www.girumo.com.br https://js.stripe.com https://hooks.stripe.com https://player.vimeo.com; object-src 'none'; base-uri 'self'; form-action 'self'",
+   "content-security-policy: (a do painel)",
    "content-type: image/x-icon",
    "permissions-policy: camera=(), microphone=(), geolocation=()",
    "referrer-policy: strict-origin-when-cross-origin",
@@ -1078,7 +1078,7 @@
   "status": 200,
   "headers": [
    "cache-control: public, immutable, no-transform, max-age=31536000",
-   "content-security-policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://js.stripe.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co https://lookaside.fbsbx.com; media-src 'self' blob: https://*.supabase.co https://lookaside.fbsbx.com; font-src 'self'; connect-src 'self' https://*.supabase.co https://api.stripe.com wss://*.supabase.co https://*.sentry.io; frame-src 'self' https://www.girumo.com.br https://js.stripe.com https://hooks.stripe.com https://player.vimeo.com; object-src 'none'; base-uri 'self'; form-action 'self'",
+   "content-security-policy: (a do painel)",
    "content-type: image/svg+xml",
    "permissions-policy: camera=(), microphone=(), geolocation=()",
    "referrer-policy: strict-origin-when-cross-origin",
@@ -1111,7 +1111,7 @@
   "headers": [
    "accept-ranges: bytes",
    "cache-control: public, max-age=600, stale-while-revalidate=86400",
-   "content-security-policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://js.stripe.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co https://lookaside.fbsbx.com; media-src 'self' blob: https://*.supabase.co https://lookaside.fbsbx.com; font-src 'self'; connect-src 'self' https://*.supabase.co https://api.stripe.com wss://*.supabase.co https://*.sentry.io; frame-src 'self' https://www.girumo.com.br https://js.stripe.com https://hooks.stripe.com https://player.vimeo.com; object-src 'none'; base-uri 'self'; form-action 'self'",
+   "content-security-policy: (a do painel)",
    "content-type: application/javascript; charset=UTF-8",
    "permissions-policy: camera=(), microphone=(), geolocation=()",
    "referrer-policy: strict-origin-when-cross-origin",
@@ -1127,7 +1127,7 @@
   "status": 200,
   "headers": [
    "cache-control: public, max-age=0, must-revalidate",
-   "content-security-policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://js.stripe.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co https://lookaside.fbsbx.com; media-src 'self' blob: https://*.supabase.co https://lookaside.fbsbx.com; font-src 'self'; connect-src 'self' https://*.supabase.co https://api.stripe.com wss://*.supabase.co https://*.sentry.io; frame-src 'self' https://www.girumo.com.br https://js.stripe.com https://hooks.stripe.com https://player.vimeo.com; object-src 'none'; base-uri 'self'; form-action 'self'",
+   "content-security-policy: (a do painel)",
    "content-type: application/manifest+json",
    "permissions-policy: camera=(), microphone=(), geolocation=()",
    "referrer-policy: strict-origin-when-cross-origin",
