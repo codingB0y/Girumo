@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { isFirstPartyHost } from "../../custom-domains/host";
-import { abrirArmario, dominioDoCookie, gravarChave, gravarResposta, lerChave, lerResposta, sufixoDaLoja } from "./chave";
+import { abrirArmario, dominioDoCookie, gravarChave, gravarResposta, lerChave, lerResposta, respostaNoPacote, sufixoDaLoja } from "./chave";
 import { G, S, janelaFalsa } from "./falsos";
 
 test("sufixo: só no host da Girumo, que é o mesmo para todas as lojas", () => {
@@ -111,4 +111,16 @@ test("a resposta do aviso: `<1|2>.<versão>.<hora>` nos dois lugares, e vale a m
   caso("2.4", "1.4.a", "1.4.a");
   caso("torta", "1.4.a", "1.4.a");
   for (const torta of ["3.1", "1", "1.x", "1.99999999999", "1.4.", "1.4.A", "1.4.a.b", ""]) caso(torta, torta, null);
+});
+
+test("a resposta no pacote: a hora vai junto; `pode` sem hora é o mais velho de todos, e `só medir` sem hora vale a do pacote", () => {
+  assert.deepEqual(respostaNoPacote("1.4.t0abcd"), { c: 1, cv: 4, ct: parseInt("t0abcd", 36) });
+  assert.deepEqual(respostaNoPacote("2.4.t0abcd"), { c: 2, cv: 4, ct: parseInt("t0abcd", 36) });
+  assert.deepEqual(respostaNoPacote("1.4"), { c: 1, cv: 4, ct: 1 });
+  assert.deepEqual(respostaNoPacote("2.4"), { c: 2, cv: 4, ct: undefined });
+  // Loja sem aviso: não há versão a dizer, mas a hora vale.
+  assert.deepEqual(respostaNoPacote("1.0.a"), { c: 1, cv: undefined, ct: 10 });
+  // GPC e ninguém respondeu.
+  assert.deepEqual(respostaNoPacote("2"), { c: 2, cv: undefined, ct: undefined });
+  assert.deepEqual(respostaNoPacote("0"), { c: 0, cv: undefined, ct: undefined });
 });

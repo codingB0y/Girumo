@@ -1,6 +1,7 @@
 /**
- * O aviso de cookies na etiqueta: diz ao pixel e ao gtag da página o que a pessoa permitiu, abre o aviso (`/j/a.js`, só
- * para quem falta responder) e deixa o botão que reabre. Loja sem aviso nem chega aqui.
+ * O aviso de cookies na etiqueta (`/j/p.js`, baixado só quando a loja tem aviso): diz ao pixel e ao gtag da página o que a pessoa permitiu, abre o aviso (`/j/a.js`, só
+ * para quem falta responder) e deixa o botão que reabre. Entra no `w.js`
+ * e no `t.js` só como tipo.
  */
 import { tentar } from "./tentar";
 
@@ -14,6 +15,8 @@ export type JanelaDoAviso = Window & {
 };
 
 const ROBO_RE = /bot|crawl|spider|slurp|lighthouse|headless/i;
+
+export type LigarAviso = typeof ligarAviso;
 
 /**
  * `dita`: a resposta que vale, já conferida (`<0|1|2>.<versão>.<hora>`, "2" só com GPC); como `podeAnuncio`, o "pode" só

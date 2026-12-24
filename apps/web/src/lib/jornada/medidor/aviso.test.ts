@@ -3,7 +3,8 @@ import { webcrypto } from "node:crypto";
 import { test } from "node:test";
 
 import { ElementoFalso, G, janelaFalsa } from "./falsos";
-import { medir, type JanelaDaGirumo } from "./index";
+import { ligarAviso } from "./aviso";
+import { medir, type JanelaDaGirumo, type ScriptDaPeca } from "./index";
 
 const BASE = "https://www.girumo.com.br";
 const CHROME = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/129.0 Mobile Safari/537.36";
@@ -12,7 +13,7 @@ const LOJA = { ligado: true, loja: "abc123", dominios: ["loja-exemplo.com.br"], 
 const AVISO = { versao: 3, texto: TEXTO, link: "https://loja-exemplo.com.br/privacidade" };
 
 type Escolher = (v: "pode" | "so_medir") => void;
-type Opcoes = { aviso?: typeof AVISO | null; cookie?: string; ua?: string; gpc?: boolean; soAviso?: boolean; antes?: "pode" | "so_medir" };
+type Opcoes = { aviso?: typeof AVISO | null; cookie?: string; ua?: string; gpc?: boolean; soAviso?: boolean; antes?: "pode" | "so_medir"; semP?: boolean };
 
 async function pagina(o: Opcoes = {}) {
   const guarda = janelaFalsa();
@@ -64,6 +65,9 @@ async function pagina(o: Opcoes = {}) {
   medir(w as unknown as JanelaDaGirumo, BASE, "gs_abcdefghij012345", undefined, o.soAviso);
   if (o.antes) w.Girumo!.consentimento(o.antes);
   await new Promise(setImmediate);
+  /** O `p.js` chega como no navegador: entrega-se pela linha de script dele. */
+  const chegarP = () => (head.filhos as unknown as ScriptDaPeca<typeof ligarAviso>[]).forEach((s) => s.src.endsWith("/j/p.js") && s.girumo!(ligarAviso));
+  if (!o.semP) chegarP();
 
   const scripts = () => body.filhos.filter((f) => f.tag === "script");
   /** O `a.js` chegou: põe o `GirumoAviso` de mentira e dispara o `onload`. */
@@ -77,7 +81,7 @@ async function pagina(o: Opcoes = {}) {
   const botoes = () => body.filhos.filter((f) => f.tag === "button");
   const disparar = (tipo: string) => (ouvintes[tipo] || []).forEach((fn) => fn({ target: null }));
   const pode = () => [fbq.at(-1)?.[1], (gtag.at(-1)?.[2] as Record<string, string> | undefined)?.ad_storage];
-  return { w, guarda, body, head, ouvintes, fbq, gtag, corpos, abertos, scripts, carregar, botoes, disparar, pode, original, fechados: () => fechados };
+  return { chegarP, w, guarda, body, head, ouvintes, fbq, gtag, corpos, abertos, scripts, carregar, botoes, disparar, pode, original, fechados: () => fechados };
 }
 
 const NEGADO = ["revoke", "denied"];
@@ -185,6 +189,27 @@ test("site com aviso próprio, depois: o nosso fecha ou não abre, o botão sai 
   const respondido = await pagina({ cookie: "1.3.abc" });
   respondido.w.Girumo!.consentimento("so_medir");
   assert.deepEqual([respondido.botoes().length, respondido.pode()], [0, NEGADO]);
+});
+
+test("o p.js só em loja com aviso; antes dele chegar nada é tocado, e depois vale a resposta de agora", async () => {
+  const p = await pagina({ semP: true });
+  assert.deepEqual(p.head.filhos.map((s) => s.src), [`${BASE}/j/p.js`]);
+  assert.deepEqual([p.fbq, p.scripts().length, p.botoes().length], [[], 0, 0]);
+  p.chegarP();
+  assert.deepEqual([p.pode(), p.scripts().length], [NEGADO, 1]);
+});
+
+test("consentimento antes de o p.js chegar não se perde e conta como aviso próprio", async () => {
+  for (const [antes, esperado] of [["pode", DADO], ["so_medir", NEGADO]] as const) {
+    for (const depois of [false, true]) {
+      const p = await pagina({ semP: true, antes: depois ? undefined : antes });
+      // `depois`: com a configuração já aqui, só o p.js a caminho.
+      if (depois) p.w.Girumo!.consentimento(antes);
+      assert.match(p.guarda.potes._gjc, /^[12]\.3\./);
+      p.chegarP();
+      assert.deepEqual([p.pode(), p.scripts().length, p.botoes().length], [esperado, 0, 0], `${antes} ${depois}`);
+    }
+  }
 });
 
 test("data-so='aviso': entrada, visita e aviso, sem ouvir cliques, vídeo ou formulário nem vigiar o history", async () => {

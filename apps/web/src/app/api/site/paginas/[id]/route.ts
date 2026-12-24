@@ -1,0 +1,120 @@
+// apps/web/src/app/api/site/paginas/[id]/route.ts
+import { z } from "zod";
+
+import { campanhasDaLoja, falhou, limiteDaLoja, resposta } from "@/lib/bio/painel-api";
+import { textoAte } from "@/lib/chat/api-publica";
+import { escondidasDoModelo, esquemaDoModelo, UUID_RE } from "@/lib/modelos/campos";
+import { lerMarca } from "@/lib/modelos/marca";
+import { lojaDoSite, naoAchou, recusa, type RespostaDoEditor } from "@/lib/modelos/painel-api";
+import { modeloPronto } from "@/lib/modelos/registro";
+import { listarChats } from "@/lib/stores/chat-flows";
+import { ajustesDoSite } from "@/lib/stores/site-ajustes";
+import { excluirPagina, listarPaginas, paginaDaLoja, salvarPagina } from "@/lib/stores/site-paginas";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+type Contexto = { params: Promise<{ id: string }> };
+
+/** Salvamentos por minuto por loja: o editor salva sozinho, 800 ms depois da última mudança. */
+const SALVAR_POR_MINUTO = 120;
+const CORPO_MAX = 200 * 1024;
+
+const corpoDoPatch = z.strictObject({
+  // `site_pages.rev` é integer e a store grava `rev + 1`: acima disso o Postgres daria 22003 (500).
+  rev: z.number().int().positive().max(2147483646),
+  rascunho: z.unknown(),
+  escondidas: z.array(z.string()).max(40),
+});
+
+function lerJson(bruto: string): unknown {
+  try {
+    return JSON.parse(bruto);
+  } catch {
+    return undefined;
+  }
+}
+
+/** GET /api/site/paginas/[id] — a página (rascunho cru) e as listas que o formulário usa. */
+export async function GET(req: Request, { params }: Contexto): Promise<Response> {
+  const loja = await lojaDoSite(req);
+  if (loja instanceof Response) return loja;
+  const { tenantId } = loja;
+  const { id } = await params;
+  if (!UUID_RE.test(id)) return naoAchou();
+  try {
+    const pagina = await paginaDaLoja(tenantId, id);
+    if (!pagina) return naoAchou();
+    const [ajustes, campanhas, chats, paginas] = await Promise.all([
+      ajustesDoSite(tenantId),
+      campanhasDaLoja(tenantId),
+      listarChats(tenantId),
+      listarPaginas(tenantId),
+    ]);
+    const corpo: RespostaDoEditor = {
+      pagina,
+      marca: lerMarca(ajustes?.marca),
+      endereco: ajustes?.endereco ?? null,
+      campanhas,
+      chats: chats.map((c) => ({ id: c.publicId, nome: c.nome })),
+      paginas: paginas.map(({ caminho, nome }) => ({ caminho, nome })),
+    };
+    return resposta(corpo, 200);
+  } catch (e) {
+    return falhou("api/site/paginas/[id] GET", tenantId, e, "Não deu pra abrir a página.");
+  }
+}
+
+/** PATCH /api/site/paginas/[id] — salva o rascunho, com trava por `rev`. Nada muda no ar. */
+export async function PATCH(req: Request, { params }: Contexto): Promise<Response> {
+  const loja = await lojaDoSite(req);
+  if (loja instanceof Response) return loja;
+  const { tenantId } = loja;
+  const { id } = await params;
+  if (!UUID_RE.test(id)) return naoAchou();
+  const limitado = await limiteDaLoja("site-salvar", tenantId, SALVAR_POR_MINUTO);
+  if (limitado) return limitado;
+
+  const bruto = await textoAte(req, CORPO_MAX);
+  if (bruto === null) return recusa("Pedido grande demais.", 413);
+  const envelope = corpoDoPatch.safeParse(lerJson(bruto));
+  if (!envelope.success) return recusa("Pedido inválido.", 400, { campo: envelope.error.issues[0]?.path.join(".") || undefined });
+  const { rev, rascunho, escondidas } = envelope.data;
+
+  try {
+    const pagina = await paginaDaLoja(tenantId, id);
+    if (!pagina) return naoAchou();
+    const modelo = modeloPronto(pagina.modelo)?.modelo;
+    if (!modelo) return recusa("O modelo desta página não está mais disponível.", 409);
+    const lido = esquemaDoModelo(modelo).safeParse(rascunho);
+    if (!lido.success) {
+      const problema = lido.error.issues[0];
+      return recusa(problema?.message ?? "Conteúdo inválido.", 400, { campo: problema?.path.join(".") || "rascunho" });
+    }
+    const salvo = await salvarPagina(tenantId, id, rev, {
+      rascunho: lido.data,
+      escondidas: escondidasDoModelo(modelo, escondidas),
+      versaoDoModelo: modelo.versao,
+    });
+    if (!salvo.ok) return recusa("Outra pessoa salvou antes.", 409, { motivo: "rev" });
+    return resposta({ rev: salvo.rev }, 200);
+  } catch (e) {
+    return falhou("api/site/paginas/[id] PATCH", tenantId, e, "Não deu pra salvar a página.");
+  }
+}
+
+/** DELETE /api/site/paginas/[id] — só o rascunho que nunca foi publicado. */
+export async function DELETE(req: Request, { params }: Contexto): Promise<Response> {
+  const loja = await lojaDoSite(req);
+  if (loja instanceof Response) return loja;
+  const { tenantId } = loja;
+  const { id } = await params;
+  if (!UUID_RE.test(id)) return naoAchou();
+  try {
+    if (await excluirPagina(tenantId, id)) return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
+    if (!(await paginaDaLoja(tenantId, id))) return naoAchou();
+    return recusa("Só dá para excluir página que nunca foi publicada.", 409);
+  } catch (e) {
+    return falhou("api/site/paginas/[id] DELETE", tenantId, e, "Não deu pra excluir a página.");
+  }
+}

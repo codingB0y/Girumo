@@ -6,6 +6,7 @@ import { buildDuplicatePayload } from "@/lib/pages/duplicate";
 import type { LandingPage } from "@/lib/pages/schema";
 import { PagesVitrine } from "@/components/painel/pages/vitrine/pages-vitrine";
 import type { Carga } from "@/lib/painel/types";
+import { usePaginasProntas } from "@/components/painel/modelos/use-paginas-prontas";
 
 export default function PagesListPage() {
   const router = useRouter();
@@ -14,6 +15,7 @@ export default function PagesListPage() {
   const [erroDaDuplicacao, setErroDaDuplicacao] = useState<string | null>(null);
   const [duplicando, setDuplicando] = useState<string | null>(null);
   const [origin, setOrigin] = useState("");
+  const prontas = usePaginasProntas();
 
   /**
    * Falhar ao carregar troca a cena; falhar ao duplicar é um aviso que
@@ -82,6 +84,7 @@ export default function PagesListPage() {
       duplicando={duplicando}
       aoDuplicar={(id) => void duplicar(id)}
       aoTentarDeNovo={carregar}
+      prontas={prontas}
     />
   );
 }

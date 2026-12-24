@@ -70,6 +70,7 @@ async function mandar(rota: typeof receberPacote, corpo: unknown): Promise<void>
     identificar: visitas.identificar,
     origemParaCadastro: visitas.origemParaCadastro,
     gravarCadastroDoFormulario: visitas.gravarCadastroDoFormulario,
+    juntarCadastroRepetido: visitas.juntarCadastroRepetido,
     depois: (t) => void tarefas.push(t()),
   };
   const r = await rota(
@@ -191,6 +192,34 @@ test("achar o visitante pelo código e pelo fbp, só na loja dele; a última vis
   const origem = await visitas.origemParaCadastro(loja, g);
   assert.deepEqual([origem?.utm.campaign, origem?.pagina, origem?.fbp], ["Campanha Nova", `https://${HOST}/vip`, `fb.1.1.${RUN}`]);
   assert.equal(await visitas.origemParaCadastro(outra, g), null);
+});
+
+test("o servidor da loja e o formulário mandam o mesmo telefone: um cadastro só, nas duas ordens", { skip: pular() }, async () => {
+  const site = await sites.lerSite(loja);
+  const enviar = (i: string, numero: string) =>
+    mandar(receberContato, { v: 1, k: site.chave, g: chave(), s: chave(), c: 0, i, h: HOST, p: "/contato", t: numero, o: { w: "site", h: HOST, p: "/contato", u: { s: "ig", m: "paid", c: "Do formulário" } } });
+  const doServidor = (event_id: string, whatsapp: string) => inserir("site_captures", [{ tenant_id: loja, event_id, whatsapp, fbp: "fb.1.1.site" }]);
+  const linhas = async (whatsapp: string) =>
+    (await ler("site_captures", "source, whatsapp, utm_campaign, fbp", loja)).filter((l) => l.whatsapp === whatsapp);
+  const esperado = (whatsapp: string) => [{ source: "site", whatsapp, utm_campaign: "Do formulário", fbp: "fb.1.1.site" }];
+
+  await doServidor(`site-antes-${RUN}`, "+5511900000011");
+  // O mesmo número na outra loja não junta nem some.
+  await inserir("site_captures", [{ tenant_id: outra, event_id: `form-outra-${RUN}`, whatsapp: "+5511900000011", source: "form" }]);
+  await enviar(`envio${RUN}011`, "(11) 90000-0011");
+  assert.deepEqual(await linhas("+5511900000011"), esperado("+5511900000011"));
+
+  await enviar(`envio${RUN}012`, "(11) 90000-0012");
+  assert.equal((await linhas("+5511900000012"))[0].source, "form");
+  await doServidor(`site-depois-${RUN}`, "+5511900000012");
+  await visitas.juntarCadastroRepetido(loja, "+5511900000012", async () => false);
+  assert.deepEqual(await linhas("+5511900000012"), esperado("+5511900000012"));
+
+  // Quem disse "só medir": a linha que fica não leva cookie, venha ela antes ou depois.
+  await doServidor(`site-so-medir-${RUN}`, "+5511900000013");
+  await mandar(receberContato, { v: 1, k: site.chave, g: chave(), s: chave(), c: 2, i: `envio${RUN}013`, h: HOST, p: "/contato", t: "(11) 90000-0013" });
+  assert.deepEqual((await linhas("+5511900000013")).map((l) => [l.source, l.fbp]), [["site", null]]);
+  assert.equal((await ler("site_captures", "event_id", outra)).filter((l) => l.event_id === `form-outra-${RUN}`).length, 1);
 });
 
 test("loja desligada: nada é gravado", { skip: pular() }, async () => {
