@@ -96,7 +96,7 @@ test("itens do carrinho: preço, estoque, link e medidas da tabela, sem custo", 
   const r = await listarItensDoCarrinho("loja-a", ["101", "102"]);
   semCusto(r);
   assert.deepEqual(r, [{
-    sku: "101", preco: 100, precoPromocional: null, estoque: 2, checkoutHost: "pag.exemplo.com", checkoutToken: "ABC1234567",
+    sku: "101", nome: "Conjunto Exemplo - P", foto: "https://images.yampi.me/a.jpg", preco: 100, precoPromocional: null, estoque: 2, checkoutHost: "pag.exemplo.com", checkoutToken: "ABC1234567",
     peso: 0.3, altura: null, largura: null, comprimento: null,
   }]);
 });

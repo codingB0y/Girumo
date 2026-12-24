@@ -2,7 +2,7 @@ import { corpoDaPagina, ETIQUETA_LE_FORMULARIO, type PaginasAchadas } from "@/li
 import { erroDaJornada, lojaDaJornada, recusa, resposta } from "@/lib/jornada/painel-api";
 import { hasPermission } from "@/lib/permissions";
 import { getRouteTenantContext } from "@/lib/route-tenant-context";
-import { listarPaginas, mudarPagina } from "@/lib/stores/jornada-paginas";
+import { listarPaginas, mudarPagina, servidosPelaGirumo } from "@/lib/stores/jornada-paginas";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -40,6 +40,9 @@ export async function PATCH(req: Request): Promise<Response> {
     return recusa("A leitura de formulário ainda não está disponível.");
   }
   try {
+    if (lido.data.formulario === "ligado" && (await servidosPelaGirumo(loja.tenantId))(lido.data.host)) {
+      return recusa("Esta página é da Girumo e já grava o cadastro sozinha.");
+    }
     if (!(await mudarPagina(loja.tenantId, lido.data))) return recusa("Página não encontrada.", 404);
     return resposta({ ok: true }, 200);
   } catch (e) {

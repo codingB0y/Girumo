@@ -14,7 +14,7 @@ const CODIGO_TORTO = "Digite o código de 5 letras e números, como 7K3F2.";
 const BOTAO = "min-h-11 rounded-[var(--radius-control)] px-3 text-13 font-semibold aria-disabled:opacity-50";
 
 type PainelProps = {
-  venda: VendaDoMes;
+  venda: Pick<VendaDoMes, "id">;
   rastro: RastroDaVenda;
   cliente: string;
   aoFechar: () => void;
@@ -131,7 +131,7 @@ function PainelDaOrigem({ venda, rastro, cliente, aoFechar, aoSalvar, aoMudou }:
 }
 
 type Props = {
-  venda: VendaDoMes;
+  venda: Pick<VendaDoMes, "id">;
   rastro: RastroDaVenda;
   cliente: string;
   aberta: boolean;
