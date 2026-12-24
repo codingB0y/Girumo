@@ -27,6 +27,7 @@ function mundo(faltando: VendaSemLinha[], o: { recusa?: string[]; daLoja?: strin
     pedidosDepois: async () => [],
     contatos: async () => [{ blingContactId: 1, name: null, personType: null, phone: null, phoneKey: null, metaHashes: { em: ["b".repeat(64)] }, lista: null, fetchedAt: "" }],
     orders: async (_t, ids) => new Map(ids.map((id) => [id, { valor: 77, em: AGORA, leadId: null, telefone: "" }])),
+    conhecidas: async (_t, ids) => new Map(ids.map((id) => [id, { viaDoVisitante: "codigo" as const }])),
     esquecimentos: async () => ({ pedidos: new Set(), orders: new Set(), contatos: new Map() }),
     identificar: async (_t, i) => { pessoas.push(i); return "p1"; },
     gravarVenda: async (_t, v) => {

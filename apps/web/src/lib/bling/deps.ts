@@ -3,6 +3,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 
 import { sendCapiEvent } from "@/lib/campaigns/meta-capi";
+import { lerDetalhes, type QuandoLer } from "@/lib/jornada/vendas/detalhe";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import { chaveDeIntegracoes } from "@/lib/security/secret-box";
 import {
@@ -29,6 +30,7 @@ import { ultimoCadastroDaPessoa } from "@/lib/stores/site-captures";
 import { findLeadByPhones, type SaleLead } from "@/lib/stores/vendas";
 
 import { avisarReconectar } from "./avisar-reconectar";
+import type { ClienteBling } from "./cliente";
 import type { CampanhaComMetadata } from "./eventos-meta";
 import { credenciaisBling, renovarToken, type CredenciaisBling } from "./oauth";
 import { projetarPedido } from "./pedido-girumo";
@@ -90,6 +92,8 @@ export type DepsBling = {
   /** true = bloqueado (`checkRateLimit` de `LIMITE_DE_TOKEN`; com o Upstash fora, 1 por minuto por instância). */
   limiteTokenGlobal: () => Promise<boolean>;
   avisarReconectar: (tenantId: string) => Promise<void>;
+  /** Jornada: itens e código dos pedidos, com o cliente da rodada. Loja sem a Jornada não faz nada. */
+  detalhes: (tenantId: string, cliente: ClienteBling, quando: QuandoLer) => Promise<void>;
 };
 
 export function depsDeProducao(): DepsBling {
@@ -120,6 +124,7 @@ export function depsDeProducao(): DepsBling {
     limiteTokenGlobal: () =>
       checkRateLimit(LIMITE_DE_TOKEN.id, LIMITE_DE_TOKEN.max, LIMITE_DE_TOKEN.janelaMs, { maxSeFalhar: LIMITE_DE_TOKEN.maxSeFalhar }),
     avisarReconectar: (tenantId) => avisarReconectar(tenantId),
+    detalhes: (tenantId, cliente, quando) => lerDetalhes(tenantId, cliente, quando),
   };
 }
 
