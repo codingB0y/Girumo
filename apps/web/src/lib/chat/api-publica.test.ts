@@ -127,6 +127,10 @@ function dubles(troca: Partial<DepsDoChat> = {}) {
       return false;
     },
     lerToken: (token) => TOKENS[token] ?? null,
+    siteDaPagina: async (...a) => {
+      chamadas.push(["siteDaPagina", ...a]);
+      return false;
+    },
     chatPublicado: async (publicId) => {
       chamadas.push(["chatPublicado", publicId]);
       return publicId === PUBLICO ? CHAT : null;
@@ -422,6 +426,23 @@ test("sessao: chat pausado, apagado ou de loja desligada é 404", async () => {
   const r = await lida(await abrir(pedido("sessao", primeira()), d.deps));
   assert.deepEqual(r, { status: 404, corpo: { error: "chat" } });
   assert.deepEqual(d.escritas(), []);
+});
+
+test("sessao: o host da Girumo só passa quando uma página no ar da loja usa o chat", async () => {
+  const nao = dubles();
+  const r = await lida(await abrir(pedido("sessao", primeira({ site: ORIGEM })), nao.deps));
+  assert.deepEqual(r, { status: 403, corpo: { error: "site" } });
+  assert.deepEqual(nao.de("siteDaPagina"), [["siteDaPagina", { tenantId: LOJA, publicId: PUBLICO }, ORIGEM, ORIGEM]]);
+  assert.deepEqual(nao.de("limitar"), [], "site recusado não gasta o teto do chat");
+
+  const sim = dubles({ siteDaPagina: async () => true });
+  assert.equal((await lida(await abrir(pedido("sessao", primeira({ site: ORIGEM })), sim.deps))).status, 200);
+});
+
+test("sessao: site da lista do chat não consulta página nenhuma (quem usa hoje não muda)", async () => {
+  const d = dubles();
+  assert.equal((await lida(await abrir(pedido("sessao", primeira()), d.deps))).status, 200);
+  assert.deepEqual(d.de("siteDaPagina"), []);
 });
 
 test("sessao: site que não está na lista do chat é 403; aberto direto (sem iframe) passa", async () => {

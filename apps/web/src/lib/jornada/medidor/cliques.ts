@@ -80,8 +80,10 @@ export function ouvirCliques(ouvir: Ouvir, registrar: Registrar, contexto: () =>
       if (contou) return;
       contou = true;
       const link = a && decorar(a);
-      // O botão que abre o nosso chat pode dizer "WhatsApp", mas ainda não leva para lá.
-      const tipo = clicado.hasAttribute("data-girumo-chat-abrir") ? "clique" : link ? link.tipo : tipoDoTexto(rotulo);
+      // O botão que abre o nosso chat pode dizer "WhatsApp", mas ainda não leva para lá. Se é um link e o chat não
+      // segurou o toque (não carregou ou desistiu), vale o destino dele.
+      const abreChat = clicado.hasAttribute("data-girumo-chat-abrir") && (e.defaultPrevented || !link);
+      const tipo = abreChat ? "clique" : link ? link.tipo : tipoDoTexto(rotulo);
       const nome = marcado && (marcado === clicado || tipo === "clique") ? marcado.getAttribute("data-girumo-evento") : "";
       const { t, l } = nome ? peloNome(nome, rotulo) : { t: tipo, l: rotulo };
       registrar(t, { rotulo: l, produto: perto || (DE_COMPRA.indexOf(t) >= 0 ? daPagina() : "") }, !!link && link.daLoja);
