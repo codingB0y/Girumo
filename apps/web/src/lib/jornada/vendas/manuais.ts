@@ -22,7 +22,7 @@ export type DepsDasVendas = DepsDoBling & {
   pedidosPorId: typeof pedidosDoBlingPorId;
 };
 
-async function gravarManual(deps: DepsDasVendas, tenantId: string, v: VendaSemLinha, telefonesDaLoja: ReadonlySet<string>): Promise<void> {
+export async function gravarManual(deps: DepsDasVendas, tenantId: string, v: VendaSemLinha, telefonesDaLoja: ReadonlySet<string>): Promise<void> {
   const chave = telefoneDePessoa(v.telefone, telefonesDaLoja);
   // A vendedora digitou o telefone: é porta de digitação, que não junta nem toma.
   const pessoaId = !chave ? null : await deps.identificar(tenantId, {

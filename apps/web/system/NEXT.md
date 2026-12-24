@@ -588,11 +588,3 @@ branch `feat/google-ads-conectar-tela`.
 - quem reescrever `journey_merge`, `journey_forget` ou `journey_identify` (V1, C3) mantém a ordem das travas do topo da
   migração e a pessoa com `for no key update` (`for update` dá impasse com `journey_ingest`), e roda
   `infra/tests/jornada-rastro-check.sql` e `infra/tests/jornada-rastro-concorrencia.sh`.
-
-## HANDOFF → Jornada: cron das vendas (V2a) — 24/12/2026
-
-`GET /api/cron/jornada` (contrato em `API_CONTRACTS.md`). Tarefa nova (V2b, G1a): um arquivo em `lib/jornada/vendas/` que devolve
-uma `Tarefa` e uma linha em `TAREFAS` (`rodada.ts`), antes de `credito`. Ela recebe `cursor` e `estado` de `journey_sources`, para
-quando `acabou()` diz, chama `avancar(cursor)` só depois de gravar, e devolve `{ feitas, aviso }`; `aviso` vai para `last_error`,
-que a loja lê: texto fixo, sem dado de pessoa. A soma dos `prazoMs` tem de caber em 240 s: quem chega diminui os outros. O V2a não
-liga `detail_pending`: é do V2c.
