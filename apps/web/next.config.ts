@@ -120,6 +120,8 @@ const cacheDoCarregador = [{ key: "Cache-Control", value: "public, max-age=600, 
 const cacheDaConversa = [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }];
 
 const nextConfig: NextConfig = {
+  // Foto de produto das páginas-modelo (`imagemDoProduto`): só o host das fotos da Yampi, nada de `https://**`.
+  images: { remotePatterns: [{ protocol: "https", hostname: "images.yampi.me" }] },
   turbopack: {
     root: process.cwd(),
   },

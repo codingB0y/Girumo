@@ -3,6 +3,8 @@ import { getSupabaseAdmin } from "@/lib/supabase/server";
 import { isCronAuthorized } from "@/lib/cron-auth";
 import { podeEnviar } from "@/lib/email/cron-recipients";
 import { campanhasParadas, gruposSemConvite } from "@/lib/notifications/alertas";
+import { avisarFontesParadas } from "@/lib/stores/jornada-alertas";
+import { lojasComJornada } from "@/lib/stores/jornada-fontes";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,6 +19,7 @@ export const dynamic = "force-dynamic";
  * 1. Grupo ≥ 90% capacidade → "Grupo quase cheio"
  * 2. Campanha sem cliques em 3 dias → "Campanha parada"
  * 3. Campanha sem link de convite em grupos → "Configure convites"
+ * 4. Só com a Jornada ligada: etiqueta, Bling ou Yampi sem sinal há 24 h (`lib/jornada/fonte-parada.ts`)
  *
  * Leitura com erro pula o aviso: não dá para afirmar "parada" ou "sem convite"
  * sem ter lido, e aviso falso ensina o lojista a ignorar o sino.
@@ -37,9 +40,17 @@ export async function GET(req: Request) {
   const tenantIds = [...new Set((tenants ?? []).map((t) => t.tenant_id))];
   let totalAlerts = 0;
 
+  // Uma consulta para todas: a loja com a Jornada desligada não custa mais nada.
+  const comJornada = new Set(
+    await lojasComJornada().catch((e: Error) => {
+      console.error("[api/notifications/alerts] falha lendo as lojas com Jornada:", e.message);
+      return [] as string[];
+    }),
+  );
+
   for (const tenantId of tenantIds) {
-    const alerts = await checkTenantAlerts(supabase, tenantId);
-    totalAlerts += alerts;
+    totalAlerts += await checkTenantAlerts(supabase, tenantId);
+    if (comJornada.has(tenantId)) totalAlerts += await avisarFontesParadas(tenantId);
   }
 
   return NextResponse.json({ ok: true, alerts: totalAlerts, tenants: tenantIds.length });

@@ -23,6 +23,7 @@ export type EntradaDoContexto = {
   produtos?: readonly ProdutoNaPagina[];
   venda?: VendaDaPagina | null;
   filho?: string | null;
+  caminho?: string;
   /** Campanha → slug do link dela agora. Campanha fora daqui não vira botão. */
   grupos?: Readonly<Record<string, string>>;
   /** Os chats desta loja que estão no ar. Chat fora daqui não é desenhado. */
@@ -88,6 +89,7 @@ export function montarContexto(e: EntradaDoContexto): ContextoDaPagina {
     produtos: e.produtos ?? [],
     venda: e.venda ?? null,
     filho: e.filho ?? null,
+    caminho: e.caminho ?? "/catalogo",
     endereco: (caminho) => enderecoNoLugar(e.lugar, caminho),
     // Na Girumo o carregador é da própria origem; no domínio da loja só o www serve o chat.
     srcDoChat: (id) => (e.chats?.includes(id) ? `${e.lugar.uso === "girumo" ? "" : getPublicSiteUrl()}/chat/w.js` : null),

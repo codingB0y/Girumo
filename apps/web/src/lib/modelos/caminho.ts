@@ -7,6 +7,16 @@ export const CAMINHO_MAX = 120;
 /** Pedaço único: slug de produto, de categoria e de loja. */
 export const PEDACO_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
+/** O grupo dos produtos sem categoria na Yampi. */
+export const SEM_CATEGORIA = "Outros";
+
+/** O pedaço de `/catalogo/<categoria>`. Nomes que dão o mesmo slug são a mesma categoria. */
+export function slugDaCategoria(nome: string): string {
+  const slug = nome.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "");
+  return slug || "categoria";
+}
+
 export function caminhoValido(caminho: unknown): caminho is string {
   return typeof caminho === "string" && caminho.length <= CAMINHO_MAX && CAMINHO_RE.test(caminho);
 }
