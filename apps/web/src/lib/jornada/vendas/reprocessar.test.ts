@@ -21,7 +21,7 @@ const cadastro = (n: number, muda: Partial<CadastroAntigo> = {}): CadastroAntigo
 });
 
 function mundo(o: Partial<Record<"site" | "pagina" | "chat", CadastroAntigo[]>> & {
-  medidas?: string[]; esquecidos?: [string, number][]; esquecidaAntes?: string[]; recusa?: string[]; quebra?: string; vendas?: number;
+  medidas?: string[]; esquecidos?: [string, number][]; esquecidaAntes?: string[]; recusa?: string[]; quebra?: string; vendas?: number; codigoDaRecusa?: string;
 } = {}) {
   const pacotes: CorpoDaIngestao[] = [];
   const pessoas: Identificacao[] = [];
@@ -47,7 +47,7 @@ function mundo(o: Partial<Record<"site" | "pagina" | "chat", CadastroAntigo[]>> 
     gravarPacote: async (_t, p) => {
       if (o.quebra && pacotes.length === 3 && o.quebra === "banco") throw new Error("journey_ingest: 57014");
       pacotes.push(p);
-      if (o.recusa?.includes(p.at)) throw new Error("journey_ingest: P0001");
+      if (o.recusa?.includes(p.at)) throw new Error(`journey_ingest: ${o.codigoDaRecusa ?? "P0001"}`);
       return o.esquecidaAntes?.includes(p.at) ? { visitaId: null, visitanteId: null, pessoaId: null } : { visitaId: "v", visitanteId: "g", pessoaId: null };
     },
     identificar: async (_t, i) => { pessoas.push(i); return "p"; },
@@ -164,4 +164,24 @@ test("parado há mais de um dia: recomeça, para não deixar os dias novos de fo
   const m = mundo({ site: [cadastro(1), cadastro(2, { em: "2026-12-25T10:00:00+00:00" })] });
   await m.rodar(90, 2);
   assert.deepEqual(conta(await m.rodar(90, Infinity, AGORA + 2 * 24 * 3_600_000)), [true, 2, 0, 0]);
+});
+
+test("caractere que o banco não guarda, escondido na URL, some; a linha e as seguintes entram", async () => {
+  const origem = { pagina: "https://loja-exemplo.com.br/kit?gclid=%00&utm_source=ig%00&utm_medium=bio", referrer: null, utm: VAZIA, x: {} };
+  const m = mundo({ site: [cadastro(1, { origem }), cadastro(2)] });
+  assert.deepEqual(conta(await m.rodar()), [true, 2, 0, 0]);
+  const e = m.pacotes[0].entry!;
+  assert.deepEqual([e.gclid, e.utm_source, e.utm_medium], [null, null, "bio"]);
+});
+
+test("dado que o banco não converte é da linha, não do lote", async () => {
+  const m = mundo({ site: [cadastro(1), cadastro(2)], recusa: [cadastro(1).em], codigoDaRecusa: "22P05" });
+  assert.deepEqual(conta(await m.rodar()), [true, 1, 1, 0]);
+});
+
+test("esquecida no meio do reprocessamento: o lote seguinte já não a traz", async () => {
+  const m = mundo({ site: Array.from({ length: 101 }, (_, i) => cadastro(i, { em: `2026-12-01T10:00:00.${String(i).padStart(6, "0")}+00:00` })) });
+  let lidas = 0;
+  m.deps.esquecidos = async () => new Map((lidas++ === 0 ? [] : [["1100000001", AGORA]]) as [string, number][]);
+  assert.deepEqual(conta(await m.rodar()), [true, 100, 1, 0]);
 });

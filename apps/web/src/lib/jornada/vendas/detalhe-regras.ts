@@ -65,6 +65,8 @@ export type Leitura = {
   temItens: boolean;
   temObservacao: boolean;
   achouVisita: boolean;
+  /** A venda já tinha a visita do código: foi contada quando achou. */
+  jaTinhaCodigo?: boolean;
   numeroDaLoja: string | null;
   /** Só do par feito por telefone, valor e data: o par feito pelo próprio número não prova nada. */
   numeroDaYampi: string | null;
@@ -80,7 +82,7 @@ export function contar(antes: EstadoDoDetalhe, pedido: number, l: Leitura): Esta
     if (l.temObservacao) e.com_observacao += 1;
     if (l.numeroDaLoja !== null) e.com_numero += 1;
   }
-  if (l.achouVisita) e.com_codigo += 1;
+  if (l.achouVisita && !l.jaTinhaCodigo) e.com_codigo += 1;
   if (l.numeroDaLoja !== null && l.numeroDaYampi !== null && !e.comparados.includes(pedido)) {
     e.comparados = [...e.comparados, pedido].slice(-MAX_COMPARADOS);
     if (l.numeroDaLoja.trim() === l.numeroDaYampi.trim()) e.iguais += 1;

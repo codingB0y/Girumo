@@ -16,6 +16,8 @@ import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 /** 100 UUIDs numa URL dão ~4 KB; o servidor aceita ~8 KB. */
 const LOTE = 100;
+/** O `_fbp` vem do navegador, com até ~210 caracteres. */
+const LOTE_DE_FBP = 25;
 /** O PostgREST corta em 1.000 linhas sem erro. */
 const PAGINA = 1000;
 const DIA_MS = 24 * 3_600_000;
@@ -120,13 +122,14 @@ type Medida = { id: string; person_id: string | null; fbp: string | null; starte
 /** As visitas que alguém mediu, da pessoa ou do navegador, que podem conter algum dos cadastros. */
 async function medidasDe(tenantId: string, coluna: "person_id" | "fbp", valores: string[], de: number, ate: number): Promise<Medida[]> {
   const medidas: Medida[] = [];
-  for (let i = 0; i < valores.length; i += LOTE) {
+  const lote = coluna === "fbp" ? LOTE_DE_FBP : LOTE;
+  for (let i = 0; i < valores.length; i += lote) {
     for (let inicio = 0; ; inicio += PAGINA) {
       const { data, error } = await getSupabaseAdmin()
         .from("journey_visits")
         .select("id, person_id, fbp, started_at, last_at")
         .eq("tenant_id", tenantId)
-        .in(coluna, valores.slice(i, i + LOTE))
+        .in(coluna, valores.slice(i, i + lote))
         .neq("origin", "retroativo")
         .lte("started_at", new Date(ate).toISOString())
         .gte("last_at", new Date(de).toISOString())

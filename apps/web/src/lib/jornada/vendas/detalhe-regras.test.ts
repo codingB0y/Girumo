@@ -31,6 +31,8 @@ test("cada pedido conta uma vez; a releitura só soma o código achado e a compa
   assert.deepEqual([e.iguais, e.diferentes], [1, 0], "o mesmo pedido não compara duas vezes");
   e = contar(e, 2, lida({ numeroDaLoja: "#10", numeroDaYampi: "10" }));
   assert.equal(e.diferentes, 1);
+  e = contar(e, 1, lida({ achouVisita: true, jaTinhaCodigo: true }));
+  assert.equal(e.com_codigo, 1, "o código que a venda já tinha não conta de novo");
 });
 
 test("falha: espera crescente, e a sexta desiste", () => {

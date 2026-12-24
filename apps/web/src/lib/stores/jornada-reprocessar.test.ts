@@ -117,3 +117,10 @@ test("erro do banco sobe só com o código", async () => {
     await assert.rejects(ler, { message: `${tabela}: 57014` });
   }
 });
+
+test("`_fbp` comprido vai em lotes que cabem na URL", async () => {
+  await comVisitaMedida(LOJA, "site", Array.from({ length: 100 }, (_, i) => linha(`l${i}`, { fbp: `fb.1.${"9".repeat(200)}${i}` })));
+  const tamanhos = chamadas.filter((c) => c.tabela === "journey_visits").map((c) => String(c.busca).length);
+  assert.ok(tamanhos.length > 1);
+  assert.ok(Math.max(...tamanhos) < 8_000, String(Math.max(...tamanhos)));
+});

@@ -13,7 +13,7 @@ Writes one row in `logs` (`admin.jornada.reprocessar`) with the admin's id, neve
 
 ## Passagem de bastão
 
-- `detalhe` é o último passo de `sincronizarLoja`, só no cron, com a fila vazia e 20 s de sobra. Usa o cliente da rodada: nunca criar
+- `detalhe` é o último passo de `sincronizarLoja`, só no cron, com a fila vazia. Deixa 25 s livres para outra rodada da fila. Usa o cliente da rodada: nunca criar
   outro. Até 20 pedidos por execução, do mais novo para o mais antigo. Erro dele não chega ao cartão nem ao disjuntor do Bling;
 - quem pede a leitura é a tarefa `bling` (`detail_pending`): ao nascer (vendas de até 90 dias) e, a cada mudança do pedido, até 7
   dias e sem a visita do código (`precisaDoDetalhe`, `lib/jornada/vendas/detalhe-regras.ts`);
@@ -26,3 +26,8 @@ Writes one row in `logs` (`admin.jornada.reprocessar`) with the admin's id, neve
   do telefone: o e-mail foi digitado, e a via `retroativo` junta como porta forte. Visita com `consent = 'sem_resposta'` (C2a);
 - quem pediu para ser esquecida é pulada pelo que ainda a aponta (contato do Bling, venda em `orders`). Quem só tinha visita, sem
   venda, não deixa marca: o cadastro dela em `site_captures` a traria de volta. Esquecer precisa apagar o cadastro também.
+- **antes de rodar `reprocessar` em loja que já usou "esquecer"**, resolver o item acima. Vale também para quem tinha dois telefones:
+  só o do contato do Bling é reconhecido;
+- limite do V1: numa troca de par, `journey_sale_upsert` decide de quem são os itens por `store_number`. Enquanto ele não é gravado, a
+  venda do Bling que perde o par da Yampi perde também os itens lidos, e só volta a lê-los se o pedido mudar em 7 dias. Pede migração;
+- venda gravada antes deste PR não nasce pedindo a leitura: loja ligada antes dele precisaria de `detail_pending = true` à mão.

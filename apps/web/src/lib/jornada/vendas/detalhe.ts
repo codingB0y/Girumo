@@ -59,7 +59,13 @@ export async function lerDetalhes(tenantId: string, cliente: ClienteBling, quand
     if (pendentes.length === 0) return;
     const aberta = await deps.abrir(tenantId, FONTE);
     if (!aberta) return;
-    const volta = await lerPendentes(tenantId, cliente, quando, deps, pendentes, lerEstado(aberta.estado));
+    const estado = lerEstado(aberta.estado);
+    // A lista veio inteira: falha de pedido que não está nela é de um que já saiu da espera (esquecida, apagada).
+    if (pendentes.length < TETO + MAX_FALHAS) {
+      const esperando = new Set(pendentes.map((v) => v.pedido));
+      for (const id of [...estado.falhas.keys()]) if (!esperando.has(id)) estado.falhas.delete(id);
+    }
+    const volta = await lerPendentes(tenantId, cliente, quando, deps, pendentes, estado);
     await deps.fechar({ ...aberta, estado: guardarEstado(volta.estado) }, { ok: volta.parou === null, aviso: avisoDa(volta), feitas: volta.feitas });
   } catch (e) {
     console.warn(`[jornada/detalhe] loja ${tenantId}: ${motivo(e)}`);
@@ -144,7 +150,7 @@ async function gravarDetalhe(tenantId: string, quando: QuandoLer, deps: DepsDoDe
   const visitante = await acharVisitante(tenantId, quando, deps, v, d.codigos);
   // Contado antes de decidir: se este é o primeiro número diferente, ele mesmo já não vai.
   const estado = contar(antes, v.pedido, {
-    temItens: d.itens.length > 0, temObservacao: d.temObservacao, achouVisita: visitante !== null,
+    temItens: d.itens.length > 0, temObservacao: d.temObservacao, achouVisita: visitante !== null, jaTinhaCodigo: v.jaTinhaCodigo,
     numeroDaLoja: d.numeroDaLoja, numeroDaYampi: v.numeroNoBling === null ? v.numeroNaYampi : null,
   });
   const manda = d.numeroDaLoja !== null && numeroDaLojaServe(estado);

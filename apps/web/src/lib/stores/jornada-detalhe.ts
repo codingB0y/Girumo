@@ -18,6 +18,7 @@ export type VendaSemDetalhe = {
   numeroNaYampi: string | null;
   /** O número da loja já gravado na linha. */
   numeroNoBling: string | null;
+  jaTinhaCodigo: boolean;
 };
 
 function falha(e: { code?: string }): Error {
@@ -28,7 +29,7 @@ function falha(e: { code?: string }): Error {
 export async function vendasSemDetalhe(tenantId: string, limite: number): Promise<VendaSemDetalhe[]> {
   const { data, error } = await getSupabaseAdmin()
     .from(TABELA)
-    .select("bling_order_id, sold_at, yampi_number, store_number")
+    .select("bling_order_id, sold_at, yampi_number, store_number, visitor_via")
     .eq("tenant_id", tenantId)
     .is("detail_pending", true)
     .not("bling_order_id", "is", null)
@@ -37,9 +38,10 @@ export async function vendasSemDetalhe(tenantId: string, limite: number): Promis
     .order("id", { ascending: true })
     .limit(limite);
   if (error) throw falha(error);
-  type Linha = { bling_order_id: number | string; sold_at: string; yampi_number: string | null; store_number: string | null };
+  type Linha = { bling_order_id: number | string; sold_at: string; yampi_number: string | null; store_number: string | null; visitor_via: ViaDaLigacao | null };
   return ((data ?? []) as Linha[]).map((l) => ({
     pedido: Number(l.bling_order_id), em: new Date(l.sold_at), numeroNaYampi: l.yampi_number, numeroNoBling: l.store_number,
+    jaTinhaCodigo: l.visitor_via === "codigo",
   }));
 }
 

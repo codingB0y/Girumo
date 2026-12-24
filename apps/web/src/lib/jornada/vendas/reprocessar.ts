@@ -3,7 +3,7 @@ import "server-only";
 import { caminhoLimpo } from "@/lib/jornada/caminho";
 import { novaChave } from "@/lib/jornada/codigo";
 import { classificarEntrada } from "@/lib/jornada/entrada";
-import type { EntradaDaVisita } from "@/lib/jornada/pacote";
+import { PROIBIDO_RE, type EntradaDaVisita } from "@/lib/jornada/pacote";
 import type { Superficie } from "@/lib/jornada/tipos";
 import { sha256Hex } from "@/lib/meta/dados-do-cliente";
 import * as fontes from "@/lib/stores/jornada-fontes";
@@ -91,16 +91,19 @@ function queryDe(url: string | null): URLSearchParams {
   }
 }
 
+/** `?gclid=%00`: o que o banco não guarda faria a linha, e tudo depois dela, parar sempre no mesmo lugar. */
+const queServe = (v: string | null | undefined): string | undefined => (v && !PROIBIDO_RE.test(v) ? v : undefined);
+
 /** Coluna antes, URL depois. `null` = nada diz de onde veio. */
 function entradaDe(o: OrigemAntiga, w: Superficie, dominios: readonly string[]): CorpoDaIngestao["entry"] {
   const q = queryDe(o.pagina);
-  const de = (coluna: string | null | undefined, nome: string) => coluna || q.get(nome) || undefined;
+  const de = (coluna: string | null | undefined, nome: string) => queServe(coluna) ?? queServe(q.get(nome));
   const u = {
     s: de(o.utm.source, "utm_source"), m: de(o.utm.medium, "utm_medium"), c: de(o.utm.campaign, "utm_campaign"),
     t: de(o.utm.term, "utm_term"), n: de(o.utm.content, "utm_content"),
   };
   const x: NonNullable<EntradaDaVisita["x"]> = { ...o.x };
-  for (const k of ["fbclid", "gclid", "gbraid", "wbraid", "ttclid"] as const) x[k] ??= q.get(k) || undefined;
+  for (const k of ["fbclid", "gclid", "gbraid", "wbraid", "ttclid"] as const) x[k] ??= queServe(q.get(k));
   const pagina = o.pagina ? caminhoLimpo(o.pagina) : null;
   const vindoDe = o.referrer ? caminhoLimpo(o.referrer)?.host : undefined;
   const r = vindoDe && !dominios.includes(vindoDe) && vindoDe !== pagina?.host ? vindoDe : undefined;
@@ -142,8 +145,8 @@ async function gravarCadastro(deps: DepsDoReprocesso, loja: Loja, etapa: EtapaDe
   return true;
 }
 
-/** O banco recusou o dado desta linha, e recusaria sempre. */
-const recusado = (e: unknown): boolean => e instanceof Error && /^journey_(?:ingest|identify): P0001$/.test(e.message);
+/** O banco recusou o dado desta linha, e recusaria sempre. `22P0x` = nem virou jsonb. */
+const recusado = (e: unknown): boolean => e instanceof Error && /^journey_(?:ingest|identify): (?:P0001|22P0[25])$/.test(e.message);
 
 export async function reprocessar(
   tenantId: string,
@@ -173,6 +176,8 @@ export async function reprocessar(
         continue;
       }
       loja ??= await abrirLoja(deps, tenantId);
+      // A cada lote: quem pede para ser esquecida no meio não pode voltar pelo lote seguinte.
+      loja.esquecidos = await deps.esquecidos(tenantId);
       const linhas = await deps.ler[etapa](tenantId, a, a.depois, LOTE);
       const medidas = await deps.medidas(tenantId, etapa, linhas);
       let ultima: CadastroAntigo | null = null;
@@ -207,6 +212,6 @@ export async function reprocessar(
 }
 
 async function abrirLoja(deps: DepsDoReprocesso, tenantId: string): Promise<Loja> {
-  const [{ dominios, telefones }, esquecidos] = await Promise.all([deps.loja(tenantId), deps.esquecidos(tenantId)]);
-  return { tenantId, dominios, telefones: new Set(telefones), esquecidos };
+  const { dominios, telefones } = await deps.loja(tenantId);
+  return { tenantId, dominios, telefones: new Set(telefones), esquecidos: new Map() };
 }

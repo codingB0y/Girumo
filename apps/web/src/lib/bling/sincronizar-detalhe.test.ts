@@ -51,7 +51,7 @@ function jornada(f: BlingFalso, o: { ligada?: boolean; codigos?: Record<string, 
 
 /** Pedidos à espera na loja (o primeiro é o mais novo) e o detalhe que o Bling devolve de cada um. */
 function esperar(f: BlingFalso, m: Mundo, pedidos: (Partial<VendaSemDetalhe> & { pedido: number })[], detalhe: (id: number) => Response = (id) => json(200, { data: { id, itens: [] } }), loja = LOJA): void {
-  m.esperando.set(loja, [...(m.esperando.get(loja) ?? []), ...pedidos.map((p) => ({ em: new Date(AGORA - HORA), numeroNaYampi: null, numeroNoBling: null, ...p }))]);
+  m.esperando.set(loja, [...(m.esperando.get(loja) ?? []), ...pedidos.map((p) => ({ em: new Date(AGORA - HORA), numeroNaYampi: null, numeroNoBling: null, jaTinhaCodigo: false, ...p }))]);
   for (const { pedido } of pedidos) f.bling.forcadas.push({ caminho: new RegExp(`^/pedidos/vendas/${pedido}$`), vezes: Infinity, resposta: () => detalhe(pedido) });
 }
 
@@ -206,7 +206,7 @@ test("401 no detalhe: renova uma vez pela rodada, e o par novo vai para o banco"
   const m = jornada(f);
   const passo = f.deps.detalhes;
   f.deps.detalhes = (...a) => { f.bling.aceitos = new Set(); return passo(...a); };
-  m.esperando.set(LOJA, [{ pedido: 5001, em: new Date(AGORA), numeroNaYampi: null, numeroNoBling: null }]);
+  m.esperando.set(LOJA, [{ pedido: 5001, em: new Date(AGORA), numeroNaYampi: null, numeroNoBling: null, jaTinhaCodigo: false }]);
   f.bling.pedidos.set(5001, pedidoDoBling(5001));
   const versao = f.conexao!.tokenVersion;
   const { r } = await rodar(f);
@@ -221,7 +221,7 @@ test("renovação que falha no detalhe: o resultado não conta falha, e o pedido
   const m = jornada(f);
   const passo = f.deps.detalhes;
   f.deps.detalhes = (...a) => { f.bling.aceitos = new Set(); f.bling.oauth = () => json(500, {}); return passo(...a); };
-  m.esperando.set(LOJA, [{ pedido: 5001, em: new Date(AGORA), numeroNaYampi: null, numeroNoBling: null }]);
+  m.esperando.set(LOJA, [{ pedido: 5001, em: new Date(AGORA), numeroNaYampi: null, numeroNoBling: null, jaTinhaCodigo: false }]);
   const { r } = await rodar(f);
   assert.deepEqual([r.falhas, r.parou], [0, undefined]);
   assert.deepEqual(m.estado().falhas, []);
@@ -312,4 +312,31 @@ test("a visita vale até o fim do dia do pedido em São Paulo", async () => {
   esperar(f, m, [{ pedido: 5001, em: new Date("2026-10-11T01:30:00Z") }], (id) => json(200, { data: { id, observacoesInternas: "(7K3F2)" } }));
   await rodar(f);
   assert.equal(m.buscas[0].ate.toISOString(), "2026-10-11T02:59:59.999Z");
+});
+
+test("sobra tempo para outra rodada: o pedido avisado durante o detalhe não espera o próximo cron", async () => {
+  const f = criarBlingFalso();
+  const m = jornada(f);
+  esperar(f, m, faixa(5000, 20), (id) => {
+    f.agora += 4_000;
+    if (id === 5000) { f.bling.pedidos.set(1002, pedidoDoBling(1002)); avisar(f, 1002); }
+    return json(200, { data: { id } });
+  });
+  const { r } = await rodar(f, "cron", 40_000);
+  assert.ok(m.gravadas.length > 0);
+  assert.equal(r.processados, 1);
+  const curto = criarBlingFalso();
+  const n = jornada(curto);
+  esperar(curto, n, [{ pedido: 5001 }]);
+  await rodar(curto, "cron", 28_000);
+  assert.deepEqual(n.leituras, [], "sem essa sobra, nem começa");
+});
+
+test("a falha de um pedido que saiu da espera por outro caminho não deixa aviso", async () => {
+  const f = criarBlingFalso();
+  const m = jornada(f, { estado: { falhas: [[4000, 1, 1]] } });
+  esperar(f, m, [{ pedido: 5001 }]);
+  await rodar(f);
+  assert.deepEqual(m.fins, [{ ok: true, aviso: null, feitas: 1 }]);
+  assert.deepEqual(m.estado().falhas, []);
 });

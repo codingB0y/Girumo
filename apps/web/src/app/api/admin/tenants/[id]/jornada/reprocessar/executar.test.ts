@@ -70,6 +70,13 @@ test("erro: 500 sem a mensagem, nem na resposta nem no log; registro que falha n
   assert.doesNotMatch(JSON.stringify([r, log.mock.calls.map((c) => c.arguments)]), /5511900000001/);
 });
 
+test("a rodada que cai no meio também fica registrada: ela pode ter gravado", async (t) => {
+  t.mock.method(console, "error", () => undefined);
+  const m = montar({ reprocessar: async () => { throw new Error("journey_ingest: 57014"); } });
+  assert.equal((await m.pedir({ dias: 90 }))[0], 500);
+  assert.deepEqual(m.logs, [{ tenantId: LOJA, adminId: "admin-1", dias: 90, terminou: false, visitas: null }]);
+});
+
 test("o prazo é de 240 s", async () => {
   let agora = 0;
   const vistos: boolean[] = [];
