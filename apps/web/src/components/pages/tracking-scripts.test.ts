@@ -107,20 +107,22 @@ test("sem aviso, o Pixel e o GA4 entram como antes", () => {
   assert.ok(r.pixel.includes("'https://connect.facebook.net/en_US/fbevents.js');fbq('init','123456789012345');fbq('track','PageView');"));
   assert.doesNotMatch(r.pixel, /consent/);
   assert.deepEqual(r.comandos, ["js", "config"]);
-  assert.ok(Array.isArray(r.fila[0]));
+});
+
+test("GA4: todo comando vai como `arguments`, com ou sem aviso; array o gtag.js descarta calado", () => {
+  for (const aviso of [undefined, { pode: true }, { pode: false }]) {
+    for (const comando of rastreadores(aviso).fila) assert.equal(Object.prototype.toString.call(comando), "[object Arguments]");
+  }
 });
 
 test("com aviso sem 'pode', revoga antes do init e nega o GA4 antes do config, como `arguments`", () => {
   const r = rastreadores({ pode: false });
   assert.ok(r.pixel.includes("fbq('consent','revoke');fbq('init',"));
   assert.deepEqual(r.comandos, ["consent", "js", "config"]);
-  // Array o gtag.js ignora: a permissão tem de ir como `arguments`.
-  assert.equal(Array.isArray(r.fila[0]), false);
 });
 
 test("com aviso e 'pode', nada negado, e o gtag aceita o update da etiqueta", () => {
   const r = rastreadores({ pode: true });
   assert.doesNotMatch(r.pixel, /consent/);
   assert.deepEqual(r.comandos, ["js", "config"]);
-  assert.equal(Array.isArray(r.fila[0]), false);
 });

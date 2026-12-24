@@ -153,10 +153,10 @@ export function porRastreadores(metaPixelId: string | null, ga4Id: string | null
     loader.src = `https://www.googletagmanager.com/gtag/js?id=${safeId}`;
     document.head.appendChild(loader);
     window.dataLayer = window.dataLayer || [];
-    window.gtag = function gtag(...args: unknown[]) {
-      // O gtag.js só lê comando de permissão vindo como `arguments`; um array ele ignora.
+    window.gtag = function gtag() {
+      // Tem de ser `arguments`, como no trecho do Google: comando em array o gtag.js descarta calado.
       // eslint-disable-next-line prefer-rest-params
-      window.dataLayer?.push(aviso ? arguments : args);
+      window.dataLayer?.push(arguments);
     };
     if (nega) {
       window.gtag("consent", "default", { ad_storage: "denied", analytics_storage: "denied", ad_user_data: "denied", ad_personalization: "denied" });
