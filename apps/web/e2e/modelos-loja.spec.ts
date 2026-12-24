@@ -104,6 +104,8 @@ const cartao = (page: Page, nome: string) => page.locator("li.cartao", { has: pa
 const gaveta = (page: Page) => page.getByRole("dialog", { name: "Sua sacola" });
 const tamanhos = (page: Page) => page.getByRole("dialog", { name: "Camiseta Listrada" });
 const tamanho = (janela: Locator, t: string) => janela.locator("li", { has: janela.page().locator("b", { hasText: new RegExp(`^${t}$`) }) });
+/** O valor de uma linha das contas (produtos, entrega, total). */
+const linhaDe = (page: Page, nome: string) => gaveta(page).locator(".gs-contas div", { has: page.locator("dt", { hasText: new RegExp(`^${nome}$`) }) }).locator("dd");
 const semSobra = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 
 test("no ar em 360 px: sem corte; prateleira vazia e produto escondido ficam fora do menu, das bolhas e da compra", async ({ page }) => {
@@ -205,12 +207,13 @@ test("sacola: abre com o foco preso, o frete visível, o tamanho escolhido no pa
   await tamanho(tamanhos(page), "M").getByRole("button", { name: /na sacola/ }).click();
   await expect(tamanhos(page)).toBeHidden();
   await expect(gaveta(page)).toContainText("Camiseta Listrada Tamanho M");
-  await expect(gaveta(page).getByRole("link", { name: "Ir para o pagamento" })).toHaveAttribute("href", new RegExp(`/r/TOKEN${M}:1\\?`));
+  await expect(gaveta(page).getByRole("link", { name: "Fechar o pedido" })).toHaveAttribute("href", new RegExp(`/r/TOKEN${M}:1\\?`));
   const frete = gaveta(page).locator("[data-sacola-frete]");
   await expect(frete).toBeVisible();
-  await frete.getByLabel("Calcular frete").fill("01001000");
+  await frete.getByLabel("Para onde vai a entrega?").fill("01001000");
   await frete.getByRole("button", { name: "Calcular" }).click();
   await expect(frete).toContainText("19,90");
+  await expect(frete).toContainText("Entrega em 5 dias");
   for (const tecla of ["Tab", "Shift+Tab"]) {
     for (let i = 0; i < 16; i++) {
       await page.keyboard.press(tecla);
@@ -229,6 +232,53 @@ test("sacola: um produto de prateleira entra e a gaveta soma os dois", async ({ 
   await cartao(page, "Short de Praia").getByRole("button", { name: /na sacola/ }).click();
   await gaveta(page).getByRole("button", { name: "Fechar a sacola" }).click();
   await cartao(page, "Mochila Verde").getByRole("button", { name: /na sacola/ }).click();
-  await expect(gaveta(page).locator(".gs-total")).toContainText("145,00");
-  await expect(gaveta(page).getByRole("link", { name: "Ir para o pagamento" })).toHaveAttribute("href", new RegExp(`TOKEN${SHORT}:1,TOKEN${MOCHILA}:1`));
+  await expect(linhaDe(page, "Total")).toHaveText("R$\u00a0145 + frete");
+  await expect(gaveta(page).getByRole("link", { name: "Fechar o pedido" })).toHaveAttribute("href", new RegExp(`TOKEN${SHORT}:1,TOKEN${MOCHILA}:1`));
+});
+
+test("sacola: mudar quantidade, cotar, escolher a entrega, ver o total e chegar ao pagamento", async ({ page }) => {
+  const opcoes = [{ nome: "Econômica", preco: 20, prazo: "8 dias" }, { nome: "Expressa", preco: 35.5, prazo: "3 dias" }];
+  await page.route("**/api/p/site/frete", (r) => r.fulfill({ json: { opcoes } }));
+  await page.goto(PAGINA);
+  await cartao(page, "Short de Praia").getByRole("button", { name: /na sacola/ }).click();
+  const g = gaveta(page);
+  await expect(linhaDe(page, "Produtos")).toHaveText("R$\u00a055");
+  await expect(linhaDe(page, "Entrega")).toHaveText("informe o CEP");
+  await expect(linhaDe(page, "Total")).toHaveText("R$\u00a055 + frete");
+  // Deu certo: o recado fica para o leitor de tela, sem ocupar lugar.
+  await expect(g.locator(".gs-aviso")).toHaveText("Produto na sacola.");
+  expect((await g.locator(".gs-aviso").boundingBox())!.width).toBeLessThanOrEqual(1);
+  await g.getByRole("button", { name: "Aumentar Short de Praia" }).click();
+  await expect(g.getByRole("button", { name: "Aumentar Short de Praia" })).toBeFocused();
+  await expect(linhaDe(page, "Produtos")).toHaveText("R$\u00a0110");
+  await expect(g.locator(".gs-nome small")).toHaveText("R$\u00a055 cada");
+
+  const cep = g.getByLabel("Para onde vai a entrega?");
+  await cep.fill("01001000");
+  await g.getByRole("button", { name: "Calcular" }).click();
+  await expect(g.getByRole("radio", { name: /Econômica/ })).toBeChecked();
+  await expect(linhaDe(page, "Total")).toHaveText("R$\u00a0130");
+  await g.getByRole("radio", { name: /Expressa/ }).check();
+  await expect(linhaDe(page, "Entrega")).toHaveText("R$\u00a035,50");
+  await expect(linhaDe(page, "Total")).toHaveText("R$\u00a0145,50");
+  await expect(g.locator("p.gs-sr[aria-live]")).toHaveText("Total: R$\u00a0145,50 (Expressa)");
+
+  // CEP trocado e não enviado: a entrega de antes não vale mais.
+  await cep.fill("0200");
+  await expect(g.getByRole("radio")).toHaveCount(0);
+  await expect(linhaDe(page, "Entrega")).toHaveText("informe o CEP");
+  await expect(linhaDe(page, "Total")).toHaveText("R$\u00a0110 + frete");
+
+  await g.getByRole("link", { name: "Fechar o pedido" }).click();
+  await page.waitForURL(`https://${PAGAR}/r/TOKEN${SHORT}:2?**`);
+});
+
+test("sacola vazia: o texto da loja, sem contas nem frete", async ({ page }) => {
+  await page.goto(PAGINA);
+  await page.getByRole("button", { name: "Abrir a sacola" }).click();
+  const g = gaveta(page);
+  await expect(g).toContainText("Nada por aqui ainda.");
+  await expect(g.locator(".gs-pe")).toBeHidden();
+  await expect(g.locator("[data-sacola-frete]")).toBeHidden();
+  await expect(g.getByRole("button", { name: "Fechar a sacola" })).toBeVisible();
 });

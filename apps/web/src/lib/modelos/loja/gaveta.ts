@@ -36,6 +36,9 @@ export const PARTE_DA_GAVETA: Parte = {
   ],
 };
 
+/** Para o `exemplo` do modelo: os textos já vêm escritos no editor. */
+export const EXEMPLO_DA_GAVETA = Object.fromEntries(Object.entries(TEXTOS).map(([id, [, , texto]]) => [`sacola_${id}`, texto]));
+
 export function gavetaCompleta(c: ContextoDaPagina): string {
   const contas = Object.fromEntries(Object.entries(TEXTOS).map(([id, [, , padrao]]) => [id, textoCru(c.conteudo, `sacola_${id}`) || padrao]));
   return gavetaDaSacola(c, {
@@ -133,7 +136,7 @@ export const SCRIPT_DA_GAVETA = `(function () {
       linha.appendChild(el("dd", "", l[1]));
       contas.appendChild(linha);
     });
-    var frase = t.total + ": " + escrito;
+    var frase = t.total + ": " + escrito + (e ? " (" + e.nome + ")" : "");
     if (frase !== dito) falado.textContent = dito = frase;
   }
 
@@ -155,18 +158,17 @@ export const SCRIPT_DA_GAVETA = `(function () {
   g.addEventListener("girumo:desenho", function (ev) {
     sacola = ev.detail;
     contas = null;
+    if (!sacola) dito = falado.textContent = "";
     var vazia = lista.querySelector(".gs-vazia");
     if (vazia) {
       vazia.textContent = "";
       t.vazia.split("**").forEach(function (parte, i) { vazia.appendChild(i % 2 ? el("b", "", parte) : d.createTextNode(parte)); });
-      dito = falado.textContent = "";
     }
     [].forEach.call(lista.querySelectorAll("li"), function (li) {
       var botao = li.querySelector("[data-acao=tirar]");
       if (!botao) return;
       var sku = botao.getAttribute("data-de");
       var item = sacola.itens.filter(function (i) { return i.sku === sku; })[0];
-      botao.textContent = "Tirar";
       linha(li, item);
     });
     var total = fim.querySelector(".gs-total");
