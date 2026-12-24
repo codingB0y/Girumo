@@ -260,6 +260,14 @@ test("chat aberto: página de host não autorizado (ou sem página) vira a raiz 
   }
 });
 
+test("chat aberto na página pronta, fora da lista: vale a página do mesmo endereço do site conferido", async () => {
+  const d = dubles();
+  jornadaChatAbriu({ ...ABERTURA, pagina: "https://www.girumo.com.br/s/loja-exemplo/atendimento", site: "https://www.girumo.com.br" }, d.deps);
+  await d.rodar();
+  const [evento] = d.pacotes()[0].events;
+  assert.deepEqual([evento.host, evento.path], ["www.girumo.com.br", "/s/loja-exemplo/atendimento"]);
+});
+
 test("chat concluído: visita antes, depois a pessoa por telefone e e-mail em hash", async () => {
   const d = dubles();
   jornadaChatConcluiu({ tenantId: LOJA, jornada: { g: G, s: S }, whatsapp: ZAP, email: EMAIL }, d.deps);
