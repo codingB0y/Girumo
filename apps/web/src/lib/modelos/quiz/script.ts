@@ -64,12 +64,24 @@ export const SCRIPT = `(function () {
     var par = so.split(":"), dada = opcao(Number(par[0]));
     return Boolean(dada) && dada.getAttribute("data-i") === par[1];
   }
-  // data-pula="3:0,3": não mostrar se na pergunta 3 a resposta foi a 1ª ou a 4ª. Pulada, ela vale como sem resposta.
+  // data-pula="3:0,3": não mostrar se na pergunta 3 a resposta foi a 1ª ou a 4ª. Também é pulada a pergunta que ficou sem
+  // nenhuma resposta à vista. Pulada, ela vale como sem resposta.
   function pulada(q) {
-    var t = telas["p" + q], regra = t && t.getAttribute("data-pula");
-    if (!regra) return false;
-    var par = regra.split(":"), dada = opcao(Number(par[0]));
-    return Boolean(dada) && par[1].split(",").indexOf(dada.getAttribute("data-i")) >= 0;
+    var t = telas["p" + q];
+    if (!t) return false;
+    var regra = t.getAttribute("data-pula");
+    if (regra) {
+      var par = regra.split(":"), dada = opcao(Number(par[0]));
+      if (dada && par[1].split(",").indexOf(dada.getAttribute("data-i")) >= 0) return true;
+    }
+    // Enquanto a pergunta de que uma resposta depende não foi respondida nem pulada, ainda não se sabe.
+    var ops = todos(".op", t);
+    return ops.length > 0 && ops.every(function (b) {
+      var so = b.getAttribute("data-so");
+      if (!so || aVista(b)) return false;
+      var de = Number(so.split(":")[0]);
+      return Boolean(opcao(de)) || pulada(de);
+    });
   }
   function visiveis() { return perguntas.filter(function (id) { return !pulada(num(id)); }); }
   function marcadas() {
@@ -148,26 +160,27 @@ export const SCRIPT = `(function () {
     });
   }
 
-  // O orçamento das respostas dadas: o menor teto e o menor "até" valem.
+  // O orçamento das respostas dadas. O preço de cada posição vem do servidor, também o do que não está à venda.
   var porOrcamento = Boolean(main.querySelector(".op[data-teto], .op[data-ate]"));
-  function faixa() {
-    var teto = Infinity, ate = Infinity;
+  function orcamento() {
+    var dadas = [];
     perguntas.forEach(function (id) {
       var o = opcao(num(id));
-      if (!o) return;
-      teto = Math.min(teto, Number(o.getAttribute("data-teto")) || Infinity);
-      ate = Math.min(ate, Number(o.getAttribute("data-ate")) || Infinity);
+      if (o) dadas.push({ teto: Number(o.getAttribute("data-teto")), ate: Number(o.getAttribute("data-ate")) });
     });
-    var cartao = cartaoDe(ate - 1);
-    return { teto: teto, topo: cartao ? Math.ceil(Number(cartao.getAttribute("data-centavos")) / 10000) * 10000 : Infinity };
+    var caixa = telas.fim.querySelector(".outro");
+    var precos = ((caixa && caixa.getAttribute("data-precos")) || "").split(",").map(Number);
+    return faixa(dadas, precos);
   }
 
   function outro(x, ordenados) {
     var caixa = telas.fim.querySelector(".outro");
     if (!caixa) return;
     var meu = cartaoDe(x.i), voltando, alvo, modelo, botaoCerto = true;
-    if (porOrcamento) {
-      var f = faixa();
+    var f = orcamento();
+    // Quem não declarou orçamento (pergunta pulada) vê a caixa como num quiz sem faixas.
+    var comFaixa = porOrcamento && f.limitado;
+    if (comFaixa) {
       var posicoes = cartoes().map(function (c) { return { i: Number(c.getAttribute("data-cartao")), total: Number(c.getAttribute("data-centavos")) }; });
       var s = sugestao(posicoes, x.i, ordenados[0].i, f.teto, f.topo);
       voltando = Boolean(s) && s.tipo === "vendo";
@@ -181,7 +194,7 @@ export const SCRIPT = `(function () {
     }
     var c = alvo && cartaoDe(alvo.i);
     var diferenca = c ? Number(meu.getAttribute("data-cada")) - Number(c.getAttribute("data-cada")) : 0;
-    var vale = porOrcamento
+    var vale = comFaixa
       ? botaoCerto && (modelo.indexOf("{outro_diferenca}") < 0 || diferenca > 0)
       : alvo && alvo.pontos > 0 && (modelo.indexOf("{outro_diferenca}") < 0 || (diferenca > 0 && c && Number(c.getAttribute("data-centavos")) > Number(meu.getAttribute("data-centavos"))));
     var mostra = Boolean(c) && (voltando || Boolean(vale));
@@ -209,7 +222,19 @@ export const SCRIPT = `(function () {
     ecos();
     var ordenados = ranking();
     var primeiro = e.r[perguntas.length ? num(perguntas[0]) : 1];
-    if (porOrcamento) ordenados = recomenda(ordenados, faixa().teto, Number(primeiro));
+    if (porOrcamento) {
+      var f = orcamento();
+      ordenados = recomenda(ordenados, f.teto, Number(primeiro));
+      // Nada coube: a linha que cita a resposta do orçamento diria que cabe.
+      if (ordenados.length && ordenados[0].i >= f.teto) {
+        todos("[data-cita]", telas.fim).forEach(function (el) {
+          if (el.getAttribute("data-cita").split(" ").some(function (q) {
+            var o = opcao(Number(q));
+            return o && (o.hasAttribute("data-teto") || o.hasAttribute("data-ate"));
+          })) el.hidden = true;
+        });
+      }
+    }
     todos(".depo", telas.fim).forEach(function (d) {
       var para = Number(d.getAttribute("data-para"));
       d.hidden = Boolean(para) && para !== Number(primeiro) + 1;
