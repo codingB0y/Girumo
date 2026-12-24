@@ -32,7 +32,8 @@ function rotuloDe(el: Element): string {
   const dito = el.getAttribute("aria-label");
   if (dito) return rotuloLimpo(dito);
   if (el.matches(CAMPOS) || el.querySelector(CAMPOS) || (el as HTMLElement).isContentEditable) return "";
-  return rotuloLimpo(el.textContent || "");
+  // `innerText` separa os blocos: no `textContent`, o preço do cartão gruda no nome do produto.
+  return rotuloLimpo((el as HTMLElement).innerText || el.textContent || "");
 }
 
 function produtoPerto(el: Element): string {

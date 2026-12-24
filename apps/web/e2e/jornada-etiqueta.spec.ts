@@ -209,6 +209,7 @@ test("página, troca de endereço e cada clique: um evento cada, sem valor de ca
     `${LOJA}/kit`,
     `<a id="menu" href="#tabela">  Ver
        tabela </a>
+     <a id="cartao" href="#kit"><div>R$ 17,90</div><div>conjunto e vestido</div><h3>Kit 30 peças</h3></a>
      <a id="zap" href="https://wa.me/5511900000000">Chamar</a>
      <a id="grupo" href="https://chat.whatsapp.com/ABCDEFGHIJ">Entrar</a>
      <a id="pagar" href="${PAGAR}/r/ABC123DEF4">Comprar</a>
@@ -221,7 +222,7 @@ test("página, troca de endereço e cada clique: um evento cada, sem valor de ca
   await page.goto(`${LOJA}/kit?email=ana@exemplo.com`);
   await ligada(page);
   await page.evaluate(() => window.addEventListener("click", (e) => { if ((e.target as Element).closest("a")) e.preventDefault(); }));
-  for (const id of ["menu", "zap", "grupo", "pagar", "sacola", "frete", "abre", "medida"]) await page.locator(`#${id}`).click();
+  for (const id of ["menu", "cartao", "zap", "grupo", "pagar", "sacola", "frete", "abre", "medida"]) await page.locator(`#${id}`).click();
   await page.evaluate(() => {
     history.pushState({}, "", "/kit?cor=azul");
     history.pushState({}, "", "/kit/tabela");
@@ -237,6 +238,7 @@ test("página, troca de endereço e cada clique: um evento cada, sem valor de ca
     "pagina|||/kit",
     "produto||KIT-1|/kit",
     "clique|Ver tabela||/kit",
+    "clique|R$ 17,90 conjunto e vestido Kit 30 peças||/kit",
     "whatsapp|Chamar|KIT-1|/kit",
     "grupo|Entrar||/kit",
     "checkout|Comprar|KIT-1|/kit",
@@ -253,6 +255,40 @@ test("página, troca de endereço e cada clique: um evento cada, sem valor de ca
   // A entrada foi uma vez só, e o pacote diz de que chave é.
   expect(c.pacotes.filter((p) => p.o)).toHaveLength(1);
   expect(c.pacotes[0]).toMatchObject({ k: CHAVE, c: 0, o: { w: "site", h: "loja-exemplo.com.br", p: "/kit" } });
+});
+
+test("o formulário que só pede o CEP é a conta do frete, não um cadastro", async ({ page }) => {
+  c.por(
+    `${LOJA}/kit`,
+    `<form id="a"><input id="kit-cep" inputmode="numeric" maxlength="9"><button>Calcular</button></form>
+     <form id="b"><select><option>30 peças</option><option>60 peças</option></select><input type="hidden" name="loja" value="1">
+       <input type="tel" autocomplete="postal-code"><input type="submit" value="Ver"></form>
+     <form id="c"><input name="cep"><input name="nome"><button>Enviar</button></form>
+     <form id="d"><input type="tel" name="celular"><input type="hidden" name="cep"><button>Entrar</button></form>
+     <script>document.addEventListener("submit", function (e) { e.preventDefault(); });</script>`,
+  );
+  await page.goto(`${LOJA}/kit`);
+  await ligada(page);
+  await page.locator("#a input").fill("01310-100");
+  await page.locator("#a button").click();
+  await page.locator("#b select").selectOption("60 peças");
+  await page.locator("#b [type=tel]").fill("01310-100");
+  await page.locator("#b [type=submit]").click();
+  await page.locator("#c [name=cep]").fill("01310-100");
+  await page.locator("#c [name=nome]").fill("Maria Segredo");
+  await page.locator("#c button").click();
+  await page.locator("#d [type=tel]").fill("11900000000");
+  await page.locator("#d button").click();
+  await soltar(page);
+  await expect.poll(() => c.tipos().filter((t) => t === "form")).toHaveLength(2);
+  expect(c.eventos.map((e) => [e.t, e.l ?? ""].join("|"))).toEqual([
+    "pagina|",
+    "clique|Calcular", "frete|",
+    "clique|", "frete|",
+    "form_inicio|", "clique|Enviar", "form|",
+    "form_inicio|", "clique|Entrar", "form|",
+  ]);
+  for (const cru of c.crus) for (const proibido of ["01310", "Segredo", "11900000000"]) expect(cru).not.toContain(proibido);
 });
 
 test("o tipo do clique é o do destino final, e o que abre o chat não é WhatsApp", async ({ page }) => {

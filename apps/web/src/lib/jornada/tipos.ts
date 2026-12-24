@@ -9,7 +9,7 @@ export type Superficie = (typeof SUPERFICIES)[number];
 /** `TipoDeOrigem` de `lib/origem/classificar.ts` mais "grupo" (link postado em grupo ou mandado na conversa). */
 export type TipoDaEntrada = "pago" | "organico" | "grupo" | "direto" | "indefinido";
 
-/** O que o navegador pode mandar. form_inicio = começou a preencher; form = enviou; grupo = saiu para o grupo. */
+/** O que o navegador pode mandar. form_inicio = começou a preencher; form = enviou (o que só pede o CEP é `frete`); grupo = saiu para o grupo. */
 export const TIPOS_DE_EVENTO = [
   "pagina", "clique", "whatsapp", "produto", "sacola", "frete", "checkout", "video", "form_inicio", "form", "grupo",
 ] as const;
