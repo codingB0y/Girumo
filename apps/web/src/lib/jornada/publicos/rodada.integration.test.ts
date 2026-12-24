@@ -535,7 +535,8 @@ test("uma página por hora: a passagem longa chega ao fim", async () => {
   let lidas = 0;
   const pagina: DepsDosPublicos["pagina"] = (...x) => { lidas += 1; return DEPS_DOS_PUBLICOS.pagina(...x); };
   let estado: Record<string, unknown> = {};
-  for (let i = 0; i < 9; i++) {
+  // Sete páginas dela e uma de cada outra lista, na ordem que vier.
+  for (let i = 0; i < 15; i++) {
     const antes = lidas;
     m.g.agora += HORA;
     ({ estado } = await m.rodar(a, { pagina }, () => lidas > antes, estado, 20));
