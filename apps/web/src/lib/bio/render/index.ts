@@ -16,7 +16,7 @@ import { etiqueta } from "./etiqueta";
 import type { ContextoRender, FonteDoModelo, ModeloRender, ModoRender } from "./modelo";
 import { CSS_BASE, CSS_VIDEO, linksVisiveis, logoDaPagina, regrasDoFoco, sprite, tokensValidos, urlDaImagem } from "./partes";
 import { romaneio } from "./romaneio";
-import { scriptDaPagina } from "./script";
+import { scriptDaPagina, type JornadaDaPagina, type PermissaoDaPagina } from "./script";
 import { vitrine } from "./vitrine";
 
 const MODELOS_RENDER: Record<Modelo, ModeloRender> = {
@@ -27,6 +27,8 @@ const MODELOS_RENDER: Record<Modelo, ModeloRender> = {
 };
 
 const COR = /^#[0-9A-F]{6}$/;
+/** `journey_sites.site_key`, como em `lib/modelos/render.ts`. */
+const CHAVE_DO_MEDIDOR = /^gs_[a-z0-9]{16}$/;
 
 function fontes(lista: readonly FonteDoModelo[]): { css: string; preload: string } {
   const unicas = [...new Map(lista.map((f) => [`${f.familia}|${f.arquivo}`, f])).values()];
@@ -87,7 +89,16 @@ function cabeca(c: ContextoRender, m: ModeloRender, preload: string): string {
  */
 export function renderPaginaBio(
   d: DadosRender,
-  o: { modo: ModoRender; nonce: string | null; animarEntrada: boolean },
+  o: {
+    modo: ModoRender;
+    nonce: string | null;
+    animarEntrada: boolean;
+    jornada?: JornadaDaPagina;
+    /** Só com o aviso de cookies ligado. */
+    aviso?: PermissaoDaPagina;
+    /** A chave da etiqueta, para o aviso aparecer na página; a visita quem mede é o servidor (`data-so="aviso"`). */
+    etiqueta?: string | null;
+  },
 ): string {
   const doc = d.documento;
   const modelo = MODELOS_RENDER[doc.modelo];
@@ -112,8 +123,13 @@ export function renderPaginaBio(
   // Rastreio (PR 7): o documento já passou pelo zod, e o scriptDaPagina revalida cada id antes de pô-lo no JS.
   // `?.`: documento gravado à mão pode não ter a chave `rastreio` (o banco não passa pelo zod na leitura).
   const rastreio = doc.rastreio?.metaPixelId || doc.rastreio?.ga4Id ? doc.rastreio : null;
-  const script = o.modo === "publica" ? `<script${nonce}>${scriptDaPagina({ rastreio, video: temVideo })}</script>` : "";
-  return `<!doctype html><html lang="pt-BR"><head>${cabeca(c, modelo, f.preload)}<style${nonce}>${css}</style></head><body data-pagina="${escapeHtml(d.paginaId)}"><div class="lk${entra}">${sprite(corpo)}${corpo}<p id="lk-status" class="lk-status" role="status"></p></div>${script}</body></html>`;
+  const script = o.modo === "publica" ? `<script${nonce}>${scriptDaPagina({ rastreio, video: temVideo, jornada: o.jornada, aviso: o.aviso })}</script>` : "";
+  // Endereço relativo, como no /p/: no domínio da loja a CSP da bio só conecta em 'self'.
+  const etiqueta =
+    o.modo === "publica" && o.aviso && CHAVE_DO_MEDIDOR.test(o.etiqueta ?? "")
+      ? `<script async src="/j/t.js" data-girumo="${o.etiqueta}" data-so="aviso"${nonce}></script>`
+      : "";
+  return `<!doctype html><html lang="pt-BR"><head>${cabeca(c, modelo, f.preload)}<style${nonce}>${css}</style></head><body data-pagina="${escapeHtml(d.paginaId)}"><div class="lk${entra}">${sprite(corpo)}${corpo}<p id="lk-status" class="lk-status" role="status"></p></div>${script}${etiqueta}</body></html>`;
 }
 
 const CSS_404 =

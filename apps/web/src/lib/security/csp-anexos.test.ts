@@ -23,3 +23,8 @@ test("media-src existe com blob: (prévia local do envio) e sem curinga amplo; i
   }
   assert.ok(HOST.startsWith("https://"));
 });
+
+test("img-src do painel libera a capa dos vídeos do YouTube (editor das páginas-modelo)", () => {
+  const painel = NEXT_CONFIG.split("\n").find((l) => l.includes("img-src") && l.includes("CDN_DOS_ANEXOS"));
+  assert.match(painel ?? "", /https:\/\/i\.ytimg\.com/);
+});

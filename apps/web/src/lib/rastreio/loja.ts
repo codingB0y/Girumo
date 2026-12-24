@@ -17,7 +17,12 @@ export type LojaDoRastreio = {
   vipLinkId: string | null;
 };
 
-export const DEPS = { lerConfig, dominio: getCustomDomain, perfil: getOrganizationProfile, bio: lerPublicadaDaLoja };
+export const DEPS = {
+  lerConfig,
+  dominio: (tenantId: string) => getCustomDomain(tenantId, "links"),
+  perfil: getOrganizationProfile,
+  bio: lerPublicadaDaLoja,
+};
 export type DepsLoja = typeof DEPS;
 
 /**

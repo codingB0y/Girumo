@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 
 import type { CadastroDoSite } from "@/lib/integracoes/cadastro-do-site";
-import { cadastroDaLoja, gravarCadastro, pessoaDoContato, TETO_DE_EMAILS, ultimoCadastroDaPessoa } from "./site-captures";
+import { gravarCadastro, gravarCadastroDaPagina, portaDoCadastro, pessoaDoContato, TETO_DE_EMAILS, ultimoCadastroDaPessoa } from "./site-captures";
 import { integracaoPelaChave, salvarChave } from "./site-integrations";
 import { getTrackedLinkById } from "./tracked-links";
 
@@ -46,6 +46,7 @@ const CADASTRO: CadastroDoSite = {
   fbc: "fb.1.1.abc",
   fbp: null,
   referrer: null,
+  visita: null,
 };
 
 test("grava o cadastro com a loja e o link da integração, sem IP nem user-agent", async () => {
@@ -95,12 +96,51 @@ test("outro erro do banco estoura com a mensagem", async () => {
   await assert.rejects(gravarCadastro("loja-a", "link-1", CADASTRO), /caiu/);
 });
 
-test("cadastroDaLoja filtra pela loja e pelo id", async () => {
+test("portaDoCadastro filtra pela loja e pelo id e diz a porta, o link e a data", async () => {
   pedidos.length = 0;
-  respostas = [{ status: 200, body: [{ id: "cad-1" }] }, { status: 200, body: [] }];
-  assert.equal(await cadastroDaLoja("loja-a", "cad-1"), true);
-  assert.equal(await cadastroDaLoja("loja-b", "cad-1"), false);
+  respostas = [
+    { status: 200, body: [{ source: "pagina", tracked_link_id: "link-1", created_at: "2026-10-01T00:00:00Z" }] },
+    { status: 200, body: [] },
+    { status: 200, body: [{}] },
+  ];
+  assert.deepEqual(await portaDoCadastro("loja-a", "cad-1"), { porta: "pagina", linkId: "link-1", criadoEm: "2026-10-01T00:00:00Z" });
+  assert.equal(await portaDoCadastro("loja-b", "cad-1"), null);
+  assert.deepEqual(await portaDoCadastro("loja-a", "cad-1"), { porta: "site", linkId: null, criadoEm: null });
   assert.deepEqual(filtros(pedidos[0].url), { tenant_id: "eq.loja-a", id: "eq.cad-1", limit: "1" });
+});
+
+const duplicado = { status: 409, body: { code: "23505", message: "duplicate key" } };
+
+test("cadastro da página grava com source 'pagina'; repetido do mesmo número devolve o mesmo", async () => {
+  pedidos.length = 0;
+  respostas = [{ status: 201, body: { id: "cad-1" } }];
+  assert.deepEqual(await gravarCadastroDaPagina("loja-a", "link-1", CADASTRO), { id: "cad-1", novo: true, eventId: CADASTRO.eventId });
+  assert.equal((pedidos[0].corpo as Record<string, unknown>).source, "pagina");
+
+  respostas = [duplicado, { status: 200, body: [{ id: "cad-1", source: "pagina", whatsapp: CADASTRO.whatsapp }] }];
+  assert.deepEqual(await gravarCadastroDaPagina("loja-a", "link-1", CADASTRO), { id: "cad-1", novo: false, eventId: CADASTRO.eventId });
+});
+
+test("cadastro da página sem campanha vai com o link nulo; etiquetas só entram quando há", async () => {
+  pedidos.length = 0;
+  respostas = [{ status: 201, body: { id: "cad-4" } }, { status: 201, body: { id: "cad-5" } }];
+  await gravarCadastroDaPagina("loja-a", null, CADASTRO, ["Tamanho: M"]);
+  await gravarCadastroDaPagina("loja-a", null, CADASTRO, []);
+  const [com, sem] = pedidos.map((p) => p.corpo as Record<string, unknown>);
+  assert.equal(com.tracked_link_id, null);
+  assert.deepEqual(com.tags, ["Tamanho: M"]);
+  assert.ok(!("tags" in sem));
+});
+
+test("event_id já usado por outro número ou outra porta: grava outra linha, nunca devolve o cid alheio", async () => {
+  for (const outro of [{ source: "pagina", whatsapp: "+5511900000000" }, { source: "site", whatsapp: CADASTRO.whatsapp }]) {
+    pedidos.length = 0;
+    respostas = [duplicado, { status: 200, body: [{ id: "alheio", ...outro }] }, { status: 201, body: { id: "cad-2" } }];
+    const r = await gravarCadastroDaPagina("loja-a", "link-1", CADASTRO);
+    assert.equal(r.id, "cad-2");
+    assert.notEqual(r.eventId, CADASTRO.eventId);
+    assert.equal((pedidos[2].corpo as Record<string, unknown>).event_id, r.eventId);
+  }
 });
 
 const H1 = "a".repeat(64);
@@ -133,6 +173,7 @@ test("último cadastro da pessoa só com telefone: uma consulta, na loja, nos 90
   assert.equal(url.searchParams.get("tenant_id"), "eq.loja-a");
   assert.equal(url.searchParams.get("phone_key"), "eq.6299998888");
   assert.equal(url.searchParams.get("email_hash"), null);
+  assert.equal(url.searchParams.get("forgotten_at"), "is.null", "quem pediu para ser esquecida não volta com a venda");
   // Bordas inclusivas, como a regra do funil (attribution_report): cadastro até 90 dias antes.
   assert.deepEqual(url.searchParams.getAll("created_at"), ["gte.2026-07-15T15:00:00.000Z", "lte.2026-10-13T15:00:00.000Z"]);
   assert.equal(url.searchParams.get("order"), "created_at.desc,id.desc");
@@ -153,6 +194,7 @@ test("último cadastro da pessoa com telefone e e-mail: o mais novo vence; empat
   assert.deepEqual(filtros(pedidos[1].url), {
     tenant_id: "eq.loja-a",
     created_at: "lte.2026-10-13T15:00:00.000Z",
+    forgotten_at: "is.null",
     email_hash: `in.(${H1},${H2})`,
     order: "created_at.desc,id.desc",
     limit: "1",

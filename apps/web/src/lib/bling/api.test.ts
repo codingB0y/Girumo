@@ -8,6 +8,7 @@ import {
   listarPedidos,
   listarSituacoesDeVenda,
   obterContato,
+  obterDetalheDoPedido,
   obterEmpresa,
   obterPedido,
   type ContatoBling,
@@ -420,4 +421,49 @@ test("horaDoBling e diaDoBling em São Paulo (UTC−3), com meia-noite em 00", (
   assert.equal(diaDoBling(new Date("2026-10-13T03:00:00Z")), "2026-10-13");
   assert.equal(diaDoBling(new Date("2026-10-13T02:59:59Z")), "2026-10-12");
   assert.equal(diaDoBling(new Date("2026-12-31T23:30:00Z")), "2026-12-31");
+});
+
+// --- O detalhe do pedido (Jornada) -----------------------------------------------------------------
+
+const DETALHE = {
+  ...PEDIDO,
+  loja: { id: 205 },
+  numeroLoja: " 98765 ",
+  observacoes: "Entregar para Fulana Exemplo, Rua Inventada 10, combinado no zap (7k3f2)",
+  observacoesInternas: "Veio com o codigo 8M4G3 ou AT123",
+  itens: [
+    { id: 1, codigo: "VEST-1", descricao: "Vestido\u0000 azul", quantidade: 2, valor: 99.9, desconto: 5, produto: { id: 7 }, descricaoDetalhada: "x" },
+    { codigo: "", descricao: "Blusa", quantidade: "1.5", valor: "20.00" },
+    "torto",
+    { quantidade: 1e12, valor: -3, descricao: "Saia" },
+  ],
+};
+
+test("detalhe do pedido: só itens, número da loja e códigos; a observação e o resto não saem da função", async () => {
+  const { cliente, chamadas } = clienteFalso([{ data: DETALHE }]);
+  const lido = await obterDetalheDoPedido(cliente, PEDIDO.id, 123);
+  assert.deepEqual(lido, {
+    itens: [
+      { nome: "Vestido azul", sku: "VEST-1", quantidade: 2, preco: 99.9 },
+      { nome: "Blusa", sku: null, quantidade: 1.5, preco: 20 },
+      { nome: "Saia", sku: null, quantidade: null, preco: null },
+    ],
+    numeroDaLoja: "98765",
+    canal: 205,
+    temObservacao: true,
+    codigos: ["7K3F2", "8M4G3", "AT123"],
+  });
+  assert.doesNotMatch(JSON.stringify(lido), /Fulana|Rua/);
+  assert.deepEqual(chamadas, [{ caminho: `/pedidos/vendas/${PEDIDO.id}`, query: {}, prazo: 123 }]);
+});
+
+test("detalhe do pedido: campos que faltam, 404 e corpo de outro pedido", async () => {
+  const { cliente } = clienteFalso([
+    { data: { id: PEDIDO.id, observacoes: "  ", itens: null } },
+    new ErroBling("nao_encontrado", 404, "x"),
+    { data: { ...DETALHE, id: 999 } },
+  ]);
+  assert.deepEqual(await obterDetalheDoPedido(cliente, PEDIDO.id), { itens: [], numeroDaLoja: null, canal: null, temObservacao: false, codigos: [] });
+  assert.equal(await obterDetalheDoPedido(cliente, PEDIDO.id), null);
+  await assert.rejects(obterDetalheDoPedido(cliente, PEDIDO.id), (e: unknown) => e instanceof ErroBling && e.tipo === "invalido" && !/Fulana/.test(e.message));
 });

@@ -60,6 +60,7 @@ const testar = () => TESTAR(pedir("POST", undefined, "/api/integracoes/yampi/tes
 const tocouNaYampi = () => estado.chamadas.some((c) => c.url.pathname.startsWith("/rest/v1/yampi_"));
 const conectando = () => {
   banco = {
+    "GET /rest/v1/yampi_connections": [200, []],
     "POST /rest/v1/yampi_connections": [200, [linhaDaConexao({ status: "aviso_desativado", webhook_id: null, webhook_secret: null }, loja)]],
     "PATCH /rest/v1/yampi_connections": [200, [{ tenant_id: loja }]],
   };

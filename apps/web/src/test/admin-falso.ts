@@ -1,0 +1,93 @@
+/**
+ * Um admin da plataforma logado (cookie de sessão de verdade) contra um Supabase de mentira, para rota e tela de `/admin`.
+ * A leitura sai de `tabelas`, com os filtros do PostgREST; a escrita volta como foi mandada. Tabela ausente responde 500,
+ * para o teste ver o que pediram sem querer.
+ */
+import { AsyncLocalStorage } from "node:async_hooks";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { after, before, beforeEach } from "node:test";
+
+import type { WorkStore } from "next/dist/server/app-render/work-async-storage.external";
+import type { WorkUnitStore } from "next/dist/server/app-render/work-unit-async-storage.external";
+
+import { filtrar, type Linha } from "./postgrest-filtrante";
+
+// O Next lê este global uma vez, quando carrega: rota, tela e `next/server` entram no teste por `import()`.
+(globalThis as { AsyncLocalStorage?: unknown }).AsyncLocalStorage = AsyncLocalStorage;
+
+export const ADMIN = { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", email: "quem-administra@girumo.test" };
+
+/** `comum` saiu de `platform_admins`; `apagada` saiu também do Auth, e a FK de `logs.actor_user_id` recusa o id dela. */
+export type Conta = "admin" | "comum" | "apagada";
+
+export function servirAdmin(tabelas: Record<string, Linha[]>) {
+  const mundo = {
+    conta: "admin" as Conta,
+    /** O que `logs` aceitou, na ordem. */
+    logs: [] as Linha[],
+    comoAdmin: null as unknown as <T>(fn: () => Promise<T>) => Promise<T>,
+  };
+
+  function responder(metodo: string, url: URL, corpo: unknown): { status: number; corpo: unknown } {
+    const chave = `${metodo} ${url.pathname}`;
+    if (chave === "GET /auth/v1/admin/users") return { status: 200, corpo: { users: [ADMIN] } };
+    if (chave === `GET /auth/v1/admin/users/${ADMIN.id}`) return { status: 200, corpo: ADMIN };
+    const banco: Record<string, Linha[]> = {
+      session_revocations: [],
+      platform_admins: mundo.conta === "admin" ? [{ auth_user_id: ADMIN.id, email: ADMIN.email, created_at: "2026-10-01T00:00:00Z" }] : [],
+      ...tabelas,
+    };
+    const tabela = url.pathname.replace("/rest/v1/", "");
+    if (!(tabela in banco)) return { status: 500, corpo: { message: `inesperado: ${chave}` } };
+    if (metodo !== "POST") return { status: 200, corpo: filtrar(banco[tabela], url) };
+    const novas = [corpo].flat() as Linha[];
+    if (tabela === "logs") {
+      if (mundo.conta === "apagada" && novas.some((l) => l.actor_user_id === ADMIN.id)) {
+        return { status: 409, corpo: { code: "23503", message: "logs_actor_user_id_fkey" } };
+      }
+      mundo.logs.push(...novas);
+    }
+    return { status: 201, corpo: novas };
+  }
+
+  const supabase = createServer((req, res) => {
+    let bruto = "";
+    req.on("data", (parte: Buffer) => (bruto += parte));
+    req.on("end", () => {
+      const url = new URL(req.url ?? "/", "http://supabase.falso");
+      const { status, corpo } = responder(req.method ?? "", url, bruto ? JSON.parse(bruto) : undefined);
+      const umSo = Array.isArray(corpo) && String(req.headers.accept).includes("vnd.pgrst.object");
+      if (Array.isArray(corpo)) res.setHeader("Content-Range", `0-${corpo.length}/${corpo.length}`);
+      res.setHeader("Content-Type", "application/json");
+      res.statusCode = status;
+      res.end(JSON.stringify(umSo ? corpo[0] : corpo));
+    });
+  });
+
+  before(async () => {
+    await new Promise<void>((pronto) => supabase.listen(0, "127.0.0.1", pronto));
+    const { port } = supabase.address() as AddressInfo;
+    process.env.SUPABASE_URL = `http://127.0.0.1:${port}`;
+    process.env.SUPABASE_SERVICE_ROLE_KEY = "chave-do-postgrest-falso";
+    process.env.AUTH_SECRET ??= "segredo-do-teste";
+
+    const { workAsyncStorage } = await import("next/dist/server/app-render/work-async-storage.external");
+    const { workUnitAsyncStorage } = await import("next/dist/server/app-render/work-unit-async-storage.external");
+    const { RequestCookies } = await import("next/dist/server/web/spec-extension/cookies");
+    const { signSession, SESSION_COOKIE } = await import("@/lib/auth");
+    const cookies = new RequestCookies(new Headers({ cookie: `${SESSION_COOKIE}=${await signSession(ADMIN.id)}` }));
+    const trabalho = { route: "/admin", incrementalCache: {} } as unknown as WorkStore;
+    // `action` é a fase de uma rota de verdade: em `render` o `revalidateTag` lança.
+    const requisicao = { type: "request", phase: "action", cookies, userspaceMutableCookies: cookies } as unknown as WorkUnitStore;
+    mundo.comoAdmin = (fn) => workAsyncStorage.run(trabalho, () => workUnitAsyncStorage.run(requisicao, fn));
+  });
+  after(() => {
+    supabase.close();
+  });
+  beforeEach(() => {
+    mundo.conta = "admin";
+    mundo.logs.length = 0;
+  });
+  return mundo;
+}

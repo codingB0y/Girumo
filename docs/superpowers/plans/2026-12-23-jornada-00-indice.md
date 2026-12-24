@@ -28,6 +28,7 @@ risca. Mudou o contrato? Pare e avise a sessão coordenadora.
 
 | Arquivo | Conteúdo |
 |---|---|
+| `2026-12-23-jornada-executora.md` | Como uma sessão executora trabalha: o que é igual em todo PR |
 | `2026-12-23-jornada-fase-0-provas.md` | O que provar antes, o critério e o que muda se falhar |
 | `2026-12-23-jornada-entrega-1-funil.md` | J1 a J6, V1 a V3, T1 a T5 |
 | `2026-12-23-jornada-entrega-2-modelos.md` | M1 a M17 (com o contrato dos modelos) |
@@ -38,14 +39,16 @@ achados já estão aqui dentro.
 
 ## Entregas e pontos de parada
 
-Cada entrega termina com a prova na loja-piloto e um "segue" do Igor antes da próxima. São 53 PRs.
+Cada entrega termina com a prova na loja-piloto. São 53 PRs. **Construir não espera** entre uma entrega e outra (OK do Igor
+em 24/12/2026, para seguir até o fim): tudo nasce desligado por loja. O que espera o OK dele é **ligar na loja** o que manda
+dado para conta de anúncio ou usa o número do atendimento, além de conta nova, gasto e migração que apaga dado.
 
 1. **De onde vem cada venda** (16 PRs). Etiqueta, pessoa, venda, cone, clientes e rastreamento. Prova: vendido da
    Jornada = vendido de hoje, no centavo, em 90 dias; origem conhecida medida antes e depois.
 2. **Modelos e loja** (20 PRs). Motor, editor, produtos da Yampi, sacola e os modelos, um por PR. Prova: comparação
    ponto a ponto com a página original. Corre em paralelo com a entrega 1.
 3. **Verba no lugar certo** (11 PRs). Gasto, palavra, aviso de cookies, conversões e públicos.
-4. **Atendimento ligado e extras** (6 PRs). WhatsApp oficial ligado à visita e as ideias que o Igor escolher. W1 e W2
+4. **Atendimento ligado e extras** (6 PRs). WhatsApp oficial ligado à visita e as quatro ideias (X1 a X4). W1 e W2
    sobem para logo depois da entrega 1 se a prova P1 passar: é o elo que mais aumenta a origem conhecida.
 
 ## Ordem e dependências
@@ -60,7 +63,9 @@ pessoal, dinheiro, dono de rota viva) ou **padrão** (tela com mockup, cópia fi
 | J1 | `feat/jornada-banco` | — | sim | sim | alto | Tabelas de visita, evento, pessoa e chave; RPCs de gravar, identificar, juntar, esquecer e limpar; liberação por loja |
 | J2 | `feat/jornada-nucleo` | — | | | alto | Funções puras: código, pacote, entrada, funis, caminho |
 | J3 | `feat/jornada-coletor` | J1, J2 | | sim | alto | `POST /api/p/j`, configuração pública, stores, liga e desliga no admin |
+| J1b | `feat/jornada-coletor` | J3 | sim | sim | alto | Pacote fora de ordem, hora da resposta do aviso e fonte `ads-…` |
 | J4 | `feat/jornada-etiqueta` | J3 | | sim | alto | Medidor no `w.js` e no `t.js`: visita, cliques, WhatsApp, Yampi, troca de domínio |
+| J4b | `feat/jornada-etiqueta` | J4, J1b | | sim | alto | O contato digitado num formulário do site da loja |
 | J5 | `feat/jornada-superficies` | J4 | | sim | alto | Bio, `/r/`, `/c/` e `/p/` carregam a visita |
 | J6 | `feat/jornada-contatos` | J4 | | sim | padrão | Chat, cadastro do site e formulário viram pessoa |
 | V1 | `feat/jornada-vendas-banco` | J1, J2 | sim | sim | alto | Venda, crédito, fontes; função pura do crédito |
@@ -121,33 +126,30 @@ pessoal, dinheiro, dono de rota viva) ou **padrão** (tela com mockup, cópia fi
 | X3 | `feat/jornada-quem-e` | V3, T3 | | sim | padrão | "Quem é essa pessoa?" e nota do contato |
 | X4 | `feat/modelos-teste-ab` | M5b, T1 | sim | sim | padrão | Teste A/B |
 
-**Vez de cada um** (no máximo dois executores ao mesmo tempo e **uma migração aberta por vez**; `*` = tem migração):
+**Como a fila anda** (desde 24/12/2026; antes era uma tabela de vezes com dois executores):
 
-```
- 1  J1* ∥ J2         9  T2 ∥ V3        17  M14b ∥ M16
- 2  J3 ∥ M1*        10  T3 ∥ M5b       18  M15 ∥ M17
- 3  J4 ∥ M2         11  T4 ∥ M7*           — parada 2 —
- 4  J6 ∥ M3         12  T5 ∥ M6        19  G1a* ∥ C1
- 5  V1* ∥ J5            — conferência 1 —  20  C2a* ∥ G1b
- 6  V2a ∥ M4        13  M9a ∥ M8       21  C2b ∥ G2
- 7  T1* ∥ V2b       14  M9b ∥ M13      22  C3* ∥ G3
- 8  V2c ∥ M5a       15  M10 ∥ M12      23  G4 ∥ C4
-                    16  M11 ∥ M14a*    24  C5 ∥ X1
-                                           — parada 3 —
-                                       25  W1* ∥ X2
-                                       26  W2 ∥ X3
-                                       27  X4*
-```
+- **Começar é uma coisa, entrar é outra.** O PR pode começar quando a dependência já tem código na branch dela (ler com
+  `git show origin/<branch>:<arquivo>`; nunca fazer branch nem merge a partir dela). Só **abre** com todas as dependências
+  na `main`, depois de `git merge origin/main` e do gate refeito com as funções de verdade.
+- **Prioridade** pelo caminho mais longo de dependências: J3, M1, J4, V1, M2, V2a, T1, M3, V2b, M4, V2c, T2, J1b, T4, M5a, M7,
+  M5b, J4b, C1, M9a, C2a, M14a, G1a, W1, M9b, V3, M14b, C3, C2b, M6, M10, G2, T3, G3, G1b, T5, J5, W2, M17, M16, X4, J6, M11, M15,
+  C4, M12, M13, G4, C5, X2, X3, M8, X1.
+- **PR só depois das duas revisões:** uma rodada de CI por PR. Desde o #706 cada PR monta o próprio banco no `e2e`, então
+  quantos estiverem prontos abrem juntos. Antes, dividindo o banco de dev, uma rodada sozinha falhava 7% e duas juntas, 30%.
+- **Migrações podem ficar abertas juntas** quando uma não depende da outra nem mexe no mesmo objeto. Cada PR escreve a linha
+  dele embaixo da própria marca (`# [T1]`, `# [M7]`…) em `apply-order.txt`, e na baseline só as chaves dos objetos dele. PR com
+  migração: J1, V1, J1b, T1, M1, M7, M14a, G1a, C2a, C3, W1 e X4.
+- **Contrato e passagem em arquivo próprio.** Cada PR escreve em `apps/web/system/jornada/<PR>.md`, e não mais no fim de
+  `API_CONTRACTS.md` e `NEXT.md`: com todos escrevendo na mesma linha, cada PR que entra põe os outros em conflito, e cada
+  conflito custa outra rodada de CI.
+- **Mesmo arquivo:** J5 e M3 mexem em `short-link-click.ts`, J4 e M2 em `next.config.ts`, J3 e M1 em `tenant-settings.ts`.
+  Quem entra depois puxa a `main` e adapta.
+- **Conferência 1**, depois das telas do funil: o Igor olha o cone com os dados da piloto. Não segura a fila.
 
-O J5 vem depois do M3 de propósito: os dois mexem em `short-link-click.ts`.
-
-Conferência 1: o Igor olha o cone com os dados da piloto; não segura a fila. Parada 2: daqui em diante mexe com verba.
-Parada 3: daqui em diante mexe com o número do atendimento.
-
-**Por que uma migração por vez.** O `drift` já tolera o objeto que veio da migração de outro PR aberto
-(`infra/scripts/migracoes-outros-prs.ts`), então PR sem migração não fica vermelho por causa dos outros. Dois PRs **com**
-migração ao mesmo tempo ainda se atrapalham: a baseline lida em dev levaria o objeto do outro, e as duas linhas no fim do
-`apply-order.txt` conflitam.
+**Por que as marcas.** O `drift` já tolera o objeto que veio da migração de outro PR aberto
+(`infra/scripts/migracoes-outros-prs.ts`), e o `migrate-dev` aplica pelo nome do arquivo, sem olhar a posição. O que ainda
+obrigava a uma por vez eram as duas linhas no fim do mesmo `apply-order.txt`, que conflitavam. A ordem das marcas é a ordem
+em que um banco novo aplica: T1 antes do G1a.
 
 ## Contrato entre os PRs
 
@@ -210,7 +212,7 @@ export function comCodigo(mensagem: string, codigo: string, teto?: number): stri
  * Quem chega com ele continua a mesma visita, com a origem da primeira página.
  */
 export function montarGv(visitante: string, visita: string, loja: string, agora: Date): string;
-/** null: torto, de outra loja ou > 2 min */
+/** null: torto, de outra loja, > 2 min ou > 1 min no futuro (o relógio do celular não bate com o do servidor) */
 export function lerGv(gv: string, loja: string, agora: Date): { visitante: string; visita: string } | null;
 
 // visita.ts — link de dentro não muda a origem. A mesma regra na etiqueta (J4) e no servidor (J5)
@@ -259,10 +261,13 @@ export type EventoDoPacote = {
   l?: string; r?: string; n?: number;         // rótulo (até 120), produto (até 80), valor
 };
 export function lerPacote(texto: string): { ok: true; pacote: Pacote } | { ok: false };
+/** A hora do evento em [agora − 24 h, agora + 5 min]. `lerPacote` não sabe que horas são: quem grava (J3) chama. */
+export function tempoDoEvento(a: number, agora: number): number;
 
 // entrada.ts — usa classificarOrigem. Fonte que ele não conhece inteira vale pelo começo, até o primeiro "-" ou "_":
 // `google-perfil` é Google, `ig_stories` é Instagram (de duas letras, só `ig`, `fb` e `wa`). `bio` e `bio-…` são orgânico,
-// na rede do referrer ou, sem ele, no Instagram. `grupo` e `grupo-…` são WhatsApp. `chat-girumo` é link do próprio chat:
+// na rede do referrer ou, sem ele, no Instagram. `ads-…` e `anuncio-…` são pago (J1b), no canal do clique ou do referrer
+// ou, sem eles, com o próprio nome. `grupo` e `grupo-…` são WhatsApp. `chat-girumo` é link do próprio chat:
 // `direto`. (Link de loja de verdade vem assim, quase sempre sem `utm_medium`.)
 // Vira "grupo" quando o canal é WhatsApp ou o meio é grupo/privado, **e o clique não é pago** ("WhatsApp (pago)" continua
 // `pago`).
@@ -360,9 +365,22 @@ No J1 estas funções só conhecem as tabelas do J1. **O V1 reescreve `journey_m
 para alcançar as vendas, e o C3 reescreve as duas primeiras para os públicos: quem cria tabela com `person_id` cuida
 delas no mesmo PR.
 
+**O V1 também limpa página velha.** O teto de 500 páginas por loja nunca se libera sozinho, então `journey_clean` apaga a
+linha de `journey_pages` com `source = 'auto'`, `ignored = false`, `form` em `nenhum` ou `achado` e `last_seen_at` mais velho
+que `p_dias_visita`, que é quanto a visita vive: antes disso, a visita antiga sairia do funil dela nos relatórios de período
+longo. Loja com mais de 400 páginas usa `p_dias_evento` no lugar, para liberar o teto de quem inventa caminho. Nunca apaga
+página `manual`, `modelo`, ignorada ou com formulário `ligado` ou `desligado` pela loja. Por isso, a tela que corrige o funil
+de uma página grava `source = 'manual'` (T4).
+
+**O que o J1 ensinou a quem vem depois:** as funções não olham `journey_enabled` (quem confere é a rota ou o cron);
+`journey_identify` não cria visitante (chamar `journey_ingest` antes) e devolve nulo quando nenhuma chave serve; e-mail que só
+veio por `cadastro`, `formulario` ou `chat` não é prova; `journey_clean` roda uma por vez e devolve zeros se outra estiver no
+ar.
+
 **Regras do `journey_identify`** (é o que a revisão confere primeiro):
-1. **Travas.** Trava consultiva por loja e chave, sempre na mesma ordem; depois, as pessoas envolvidas com `for update`,
-   em ordem de id, seguindo `merged_into` até o fim. Sem impasse e sem ciclo.
+1. **Travas.** Trava consultiva por loja e chave, sempre na mesma ordem; depois, as pessoas envolvidas com `for no key
+   update` (`for update` dá impasse com o `journey_ingest`), em ordem de id, seguindo `merged_into` até o fim. Sem impasse e
+   sem ciclo.
 2. Chave que está em `own_keys` da loja é ignorada.
 3. **Chave forte** é o telefone e o id de um provedor (`whatsapp`, `instagram`, `yampi`, `bling`). Ninguém com ela: cria a
    pessoa. Uma: é ela. Mais de uma, na mesma chamada: **junta**. A mais antiga fica, as outras apontam `merged_into`, e
@@ -372,7 +390,8 @@ delas no mesmo PR.
    da família, ou o da loja).
 5. **Porta em que a pessoa digita não junta nem toma.** Com `p_via` `cadastro`, `formulario` ou `chat`, qualquer um digita
    o telefone de um e o e-mail de outro. Vale a pessoa do telefone (ou a do e-mail, se só ele veio); chave que já tem dono
-   não muda de dono nem vira `shared`.
+   não muda de dono nem vira `shared`. E-mail que só chegou assim não conta no teto da regra 6 e não junta com quem tem
+   telefone ou provedor (vira `shared`); porta forte que traz o mesmo e-mail da mesma pessoa o confirma.
 6. Junção que deixaria a pessoa com mais de cinco telefones ou cinco e-mails não acontece: a chave de provedor que ligou
    as duas vira `shared`.
 7. `p_visitante` pode ser nulo (contato do Bling). Com visitante, vale **a última prova** (`p_quando` ≥ `person_at`): o
@@ -406,21 +425,29 @@ export type CorpoDaIngestao = {
 
 `journey_forget` apaga as chaves e a pessoa, troca a `visitor_key` por outra aleatória, limpa cliques de anúncio e
 cidade das visitas, e tira pessoa, telefone e visitante das vendas (o valor e o crédito ficam, sem dono, com
-`forgotten_at`). `journey_ingest` guarda no máximo 200 eventos por visita. `journey_clean` nunca apaga o visitante de uma
+`forgotten_at`). A visita dela num navegador que hoje é de outra pessoa vai para um visitante novo, sem dona.
+`journey_ingest` guarda no máximo 200 eventos por visita. `journey_clean` nunca apaga o visitante de uma
 pessoa que respondeu "só medir": a resposta dela tem de durar mais que a visita.
 
 ### Coletor (J3)
 
-- `POST /api/p/j` — `text/plain`, até 8 KB. Ordem: robô fora (`isBotUserAgent`) → `lerPacote` → loja pela chave (cache
-  5 min) → Jornada ligada → `Origin` autorizado → teto (60 por minuto por IP e loja, 3.000 por minuto por loja) →
-  responde **204** → `after()`: joga fora evento com `host` que não é da loja e referrer que é dela (`dominios` ou
-  `checkout`), classifica a entrada, lê cidade e estado dos cabeçalhos da Vercel e chama `journey_ingest`. Recusa também
-  é 204, sem dica. Nunca grava IP nem user-agent.
-- `POST /api/p/j/contato` — `{ v:1, k, g, s, c, i, h, p, t?, m?, n? }`: `i` é o id do envio (16 caracteres), `h` e `p` a
-  página, `t`, `m` e `n` telefone, e-mail e nome. Mesma ordem, teto de 6 por minuto por IP. **Com telefone:** grava
-  `site_captures` (`source = 'form'`, `event_id = i`) com a origem de `origemParaCadastro` e chama `journey_identify`.
-  **Só com e-mail:** identifica e não grava linha (`site_captures.whatsapp` é obrigatória). Só para formulário que a loja
-  ligou na tela Rastreamento.
+- `POST /api/p/j` — `text/plain`, até 8 KB. Robô (`isBotUserAgent`), tamanho e formato (`lerPacote`) são vistos antes da
+  resposta, que é sempre **204**; o resto corre em `after()`, nesta ordem: loja pela chave (cache 5 min) e ligada →
+  `Origin` autorizado → teto (60 por minuto por IP e loja, 3.000 por minuto por loja) → joga fora evento com `host` que
+  não é da loja e referrer que é dela (`dominios` ou `checkout`), classifica a entrada, lê cidade e estado dos cabeçalhos
+  da Vercel e chama `journey_ingest`. Recusa não dá dica, nem pelo tempo. Nunca grava IP nem user-agent; e-mail em
+  rótulo, produto e UTM, e telefone e CPF em rótulo, viram `:id`.
+- `POST /api/p/j/contato` — `{ v:1, k, g, s, c, cv?, o?, i, h, p, t?, m?, n? }`: `i` é o id do envio (16 caracteres), `h` e
+  `p` a página, `t`, `m` e `n` telefone, e-mail e nome. `cv` vai sempre que a pessoa respondeu ao aviso (com o aviso
+  ligado, sem `c: 1` e `cv` o cadastro sai sem `fbclid`, `fbc` e `fbp`), e `o` enquanto o primeiro pacote não saiu, senão
+  a origem se perde. Mesma ordem; tetos de 6 por minuto por IP e loja, 300 por minuto por loja e 5 por hora por telefone.
+  **Com telefone:** grava `site_captures` (`source = 'form'`, `event_id = i`) com a origem de `origemParaCadastro` e chama
+  `journey_identify`. **Só com e-mail:** identifica e não grava linha (`site_captures.whatsapp` é obrigatória). Só para
+  formulário que a loja ligou na tela Rastreamento.
+- **Hora da resposta (J1b).** Pacote e contato ganham `ct?: number`: segundos desde 1970, sempre ao lado de `cv`. Vale a
+  resposta mais nova, limitada a agora (a hora é do relógio do aparelho), e empate vale "só medir"; sem `ct`, vale a hora
+  do pacote. GPC manda `c: 2` sem `cv` nem `ct`.
+  `lerPacote` recusa o pacote inteiro com campo que não conhece: a etiqueta só manda `ct` depois do J1b no ar (J4b).
 - `GET /api/p/j/c/<chave>` — público, `Access-Control-Allow-Origin: *`, CDN 5 min: `{ ligado: boolean, loja: string,
   dominios: string[], aviso: null | { versao, texto, link }, forms: string[], checkout: string[] }`. Loja desligada:
   `{ "ligado": false }`. `loja` são os 8 primeiros caracteres do sha256 do `tenant_id`; `dominios`, os hosts que trocam
@@ -433,31 +460,44 @@ pessoa que respondeu "só medir": a resposta dela tem de durar mais que a visita
 
 ```ts
 // jornada-sites.ts
-export async function lojaPelaChave(chave: string): Promise<SiteDaJornada | null>;  // gs_ ou gw_; null se desligada
+export async function lojaPelaChave(                                               // gs_ ou gw_; null se desligada
+  chave: string, podeBuscar?: () => Promise<boolean>): Promise<SiteDaJornada | null>;  // só chamado fora do cache
 export async function lerSite(tenantId: string): Promise<SiteDaJornada>;            // cria na primeira vez
 export async function salvarSite(tenantId: string, muda: MudancaDoSite): Promise<SiteDaJornada>;
 export async function jornadaLigada(tenantId: string): Promise<boolean>;            // cache de 5 min; é a do caminho vivo
 export async function origemAutorizadaNaLoja(site: SiteDaJornada, origin: string | null): Promise<boolean>;
+export async function enderecosDaLoja(site: SiteDaJornada): Promise<EnderecosDaLoja>;  // com o par www; cache de 5 min
+export async function formulariosLigados(tenantId: string): Promise<string[]>;      // host + caminho
+export function esquecerJornada(tenantId: string): void;                            // derruba o cache desta instância
 export function marcaDaLoja(tenantId: string): string;                              // o `loja` da configuração pública
 // jornada-visitas.ts
 export async function gravarPacote(tenantId: string, corpo: CorpoDaIngestao): Promise<VisitaGravada>;
-export async function identificar(tenantId: string, i: Identificacao): Promise<string>;
+export async function identificar(tenantId: string, i: Identificacao): Promise<string | null>;  // null: nenhuma chave serve
+export async function respostaDoVisitante(tenantId: string, visitante: string): Promise<Consentimento>;
 export async function visitantePeloCodigo(tenantId: string, codigo: string, ate: Date): Promise<VisitanteAchado | null>;
 export async function visitantePeloFbp(tenantId: string, fbp: string, em: Date): Promise<VisitanteAchado | null>;  // 24 h
 /** UTM, cliques e página da última visita não direta do visitante, para a linha nova de `site_captures`. */
-export async function origemParaCadastro(tenantId: string, visitante: string): Promise<OrigemParaCadastro | null>;
+export async function origemParaCadastro(tenantId: string, visitante: string,
+  pessoa?: { whatsapp: string; emailHash?: string | null }): Promise<OrigemParaCadastro | null>;
 export async function esquecer(tenantId: string, pessoaId: string): Promise<boolean>;
 ```
 
-- `visitantePeloCodigo`: nos 30 dias antes de `ate`, primeiro quem tocou no WhatsApp, depois o mais recente.
+- `visitantePeloCodigo`: nos 30 dias antes de `ate`, primeiro quem tocou no WhatsApp. Dois visitantes empatados no mesmo
+  degrau devolvem nulo: o código é curto, pode repetir ou ser imitado, e empate não é prova.
 - `origemParaCadastro` existe porque os relatórios de hoje usam o cadastro **mais novo** da pessoa
   (`attribution_report` e `origemDaVenda`, em `lib/bling/processar-pedido.ts`): uma linha nova sem UTM apagaria o anúncio
-  que trouxe a cliente. Toda linha que a Jornada grava em `site_captures` (`form` no J3, `pagina` no M3) usa ela.
+  que trouxe a cliente. Toda linha que a Jornada grava em `site_captures` (`form` no J3, `pagina` no M3) usa ela, **e
+  passa a pessoa**: visita sem campanha cede a vez ao último cadastro dela, se ele tiver campanha e até 90 dias.
+- **Aceito de propósito.** A linha que herda a origem conta 90 dias de novo, e um formulário forjado com o telefone de uma
+  cliente pode mudar o crédito da próxima venda. As duas coisas só alcançam os relatórios de hoje e já valem para o
+  formulário público que existe; o funil novo usa a data e a origem da visita. O teto por telefone segura o abuso.
+- Página inventada não ocupa o teto de 500 para sempre: o V1 limpa (ver `journey_clean`). `own_keys` começa vazio, e quem
+  preenche é a tela Rastreamento (T4).
 
 ### Etiqueta (J4)
 
 Fonte em `lib/jornada/medidor/`, empacotada por `scripts/build-chat-widget.mjs`: dentro de `public/chat/w.js` (teto
-sobe de 6 para 11 KB com gzip) e sozinha em `public/j/t.js` (até 7 KB). A linha do `t.js`:
+sobe de 6 para 11 KB com gzip) e sozinha em `public/j/t.js` (até 7,5 KB). A partir do J4b, 11,5 e 8 KB. A linha do `t.js`:
 `<script async src="https://www.girumo.com.br/j/t.js" data-girumo="gs_…"></script>`.
 
 - **Começa** lendo `GET /api/p/j/c/<chave>`. `ligado: false` → não faz mais nada. Até a resposta, os eventos esperam na
@@ -467,6 +507,8 @@ sobe de 6 para 11 KB com gzip) e sozinha em `public/j/t.js` (até 7 KB). A linha
   `girumo_g_<loja>`, `_gj_<loja>` e a sacola (M9a).
 - **Visita** em `localStorage["girumo_v"]` (`VisitaGuardada`) e no cookie `_gjv` (`<visita>.<marca>`, 30 minutos
   renovados a cada evento), com o mesmo domínio e o mesmo sufixo da chave. Quando nasce outra: `abreVisita`.
+- **Resposta do aviso** no cookie `_gjc`: `<1|2>.<versão>.<segundos em base 36>`, com o mesmo domínio e sufixo. Na leitura a
+  hora é opcional; entre duas respostas vale a mais nova, e empate vale "só medir".
 - **Link de dentro não muda a origem.** Quem chega de dentro (`chegouDeDentro`) continua a visita, e a UTM e o referrer
   da URL não contam; se a visita já parou há 30 minutos, a nova nasce `direto`. É o caso do link do chat com `utm_source`
   próprio e do botão da bio: sem isso, eles tomariam o crédito do anúncio que trouxe a pessoa. O toque em link da própria
@@ -474,7 +516,7 @@ sobe de 6 para 11 KB com gzip) e sozinha em `public/j/t.js` (até 7 KB). A linha
 - **Página**: entrada e troca de endereço sem recarregar. **Clique**: link, botão e `[data-girumo-evento]`, com o texto
   até 60 caracteres (nunca valor de campo).
 - **WhatsApp**: link `wa.me`, `api.whatsapp.com` ou `whatsapp://` ganha o código no texto na hora do toque
-  (`comCodigo`), sem impedir o clique. **Grupo**: link `chat.whatsapp.com` vira `grupo`; o `/r/` e o `/c/` da Girumo já
+  (`comCodigo`), sem impedir o clique. O toque no WhatsApp de dentro do chat do site é o mesmo evento `whatsapp`. **Grupo**: link `chat.whatsapp.com` vira `grupo`; o `/r/` e o `/c/` da Girumo já
   registram no servidor.
 - **Yampi**: link de pagamento (`/r/<TOKEN>` nos hosts de `checkout`, ou token de 10 maiúsculas e números em qualquer
   host; também `TOKEN:2,TOKEN:1`, que é a sacola) ganha `metadata[gj]=<chave do visitante>`; o que já existe na URL fica.
@@ -485,10 +527,15 @@ sobe de 6 para 11 KB com gzip) e sozinha em `public/j/t.js` (até 7 KB). A linha
   loja lê o cookie `_gj` e põe os 5 primeiros caracteres, em maiúsculas, no fim da mensagem.
 - **Produto e sacola**: `data-girumo-produto`, depois `data-sku`, depois `Product` do dado estruturado da página.
 - **Vídeo**: 3 s, 50% e fim. **Formulário**: começou e enviou (sem conteúdo).
+- **Contato do formulário (J4b):** só na página que a loja ligou (`forms`), um segundo arquivo, `public/j/f.js`, lê telefone,
+  e-mail e nome no envio e manda a `POST /api/p/j/contato`. Nenhum outro campo.
 - **Troca de domínio**: link para outro host de `dominios` ganha `?gv=` (`montarGv`); quem recebe confere a loja e o
   tempo (`lerGv`), guarda o visitante e a visita no lugar dos que tinha e tira da URL.
 - **Envio**: `sendBeacon`, com `fetch` `keepalive` de reserva; a cada 5 s com fila, ao esconder a página e antes de sair.
 - `window.Girumo = { visita(): string; consentimento(v: "pode" | "so_medir"): void; evento(nome: string, dados?): void }`.
+  `visita()` é `<visitante>.<visita>`, com `.2` no fim quando a resposta é "só medir" (ou há GPC); no chat,
+  `jornada: { g, s, c?: 2 }`. Só a restrição viaja: se o pacote da etiqueta se perder, o contato de quem disse "só medir"
+  não vira conversão. "Pode" não viaja, e a falta dele vale como sem resposta.
 - Nada lança para fora; `navigator.globalPrivacyControl` ligado vale como "só medir".
 
 ### Superfícies da Girumo (J5)
@@ -525,18 +572,20 @@ a faxina a leva. O Bling apaga a linha de `orders` quando o pedido deixa de ser 
 
 ```
 journey_sale_upsert(p_tenant uuid, p_venda jsonb) returns uuid
+journey_credit_save(p_tenant uuid, p_creditos jsonb) returns integer                -- os dois créditos de uma vez, por venda
 journey_orders_missing(p_tenant uuid, p_desde timestamptz, p_limite int)
   returns table (order_id uuid, bling_order_id bigint, phone text, lead_id uuid, value numeric, created_at timestamptz, source text)
   -- as linhas de `orders` ainda sem venda na Jornada; `bling_order_id` sai de `bling_orders.order_id`, para a venda que o
   -- Bling recriou reencontrar a linha dela
 ```
 
-**Uma linha por pedido.** `journey_sale_upsert`, com trava consultiva por loja e telefone, procura nesta ordem:
+**Uma linha por pedido.** `journey_sale_upsert`, com trava consultiva por loja, procura nesta ordem:
 1. o próprio id (`bling_order_id`, `yampi_order_id` ou `order_id`);
 2. `store_number` do Bling = `yampi_number`, quando existir;
 3. a mesma `phone_key`, o mesmo valor e até 3 dias de diferença, só entre linhas que **ainda não têm par**. Mais de uma: a
    de data mais perto; empate, a mais antiga. Como quem já tem par sai da procura, dois pedidos iguais da mesma pessoa
-   formam dois pares.
+   formam dois pares. Dois números conhecidos e diferentes nunca casam por aqui, e pedido recusado e refeito na Yampi casa
+   com o que valeu, antes da data mais perto.
 
 O passo 3 casa Yampi com Bling. Em loja sem Bling, casa Yampi com a venda lançada à mão. Se o número chegar depois e
 mostrar que duas linhas são o mesmo pedido, a que tem `order_id` **absorve** a outra: visitante, itens, origem contada e
@@ -551,7 +600,12 @@ crédito passam para ela, e a outra sai.
 | Lançada à mão (`orders`) | sempre | – | – | – |
 
 Os avisos da Yampi não chegam em ordem: vale o de `updated_at` mais novo (`yampi_at`), e o mais velho é ignorado. Linha
-com os dois lados: vale a situação do Bling.
+com os dois lados: vale a situação do Bling, e a da Yampi fica em `yampi_status`. Apagada a venda lançada à mão, um gatilho
+faz `status` voltar a seguir a Yampi.
+
+**Campo ausente ou nulo é "não mexe".** Para dizer que o pedido não tem dona (o contato virou "Consumidor final"), quem
+chama manda `sem_pessoa: true` (`semPessoa` em `gravarVenda`): a linha sem par na Yampi perde a pessoa e o telefone, e o
+crédito é refeito. Com par na Yampi não muda, porque lá a pessoa veio de outra prova.
 
 **Quem manda no vendido.** `orders` é a lista de vendas que a Girumo já mostra, e o relatório **parte dela**: valor e data
 saem de `orders`, com ou sem linha na Jornada (sem linha, conta como "sem origem"). A linha guarda a situação da fonte, e
@@ -588,8 +642,9 @@ export function creditos(v: VendaParaCredito, janelaDias: number): { ultimo: Cre
 - **grupo**: `tipo` = `grupo`, canal "WhatsApp", certeza `telefone`. **declarada**: o canal é o que a cliente contou;
   `tipo` = `grupo` se ela disse grupo e `indefinido` no resto (quem conta não sabe dizer se era anúncio). **nenhuma**:
   `tipo` nulo, "sem origem".
-- `first_purchase` = não há venda anterior, não cancelada, da mesma pessoa. É refeito junto com o crédito: cancelar a
-  primeira compra faz da segunda a primeira.
+- `first_purchase` = não há venda anterior **paga** da mesma pessoa: pedido aberto e nunca pago não faz da compra seguinte
+  uma recompra. É refeito junto com o crédito, nas outras vendas da pessoa também: cancelar a primeira faz da segunda a
+  primeira, e pagar uma aberta mais antiga faz dela a primeira.
 
 ### Vendas (V2a, V2b, V2c)
 
@@ -602,7 +657,10 @@ uma com trava, cursor em `journey_sources` e prazo próprio; falha de uma não s
    passada, que um cursor por data perderia.
 3. `yampi` (V2b): `yampi_events` por `received_at`. Carrinho → contato e sacola; pedido → venda, com itens (nome, SKU,
    quantidade, preço) e o visitante de `metadata[gj]` (no aviso, `metadata.data[]` com `{ key, value }`). Sem `gj`: com
-   `utm_*`, `gclid` ou `pagina` no aviso, vira uma visita `retroativo`; sem nada disso, só o contato. **A Girumo guarda
+   `utm_*`, `src`, clique ou `pagina` no aviso, vira uma visita `retroativo` (uma por compra, `sem_resposta`, e às vezes
+   sem `landing_host`); sem nada disso, só o contato. A fonte é a primeira de `PARAMETROS_DA_FONTE` com valor. Mensagem de
+   recuperação da própria Yampi (`WhatsApp_Yampi`; `Email` com meio `frequency…`) não é origem: vale o `src` que o carrinho
+   já tinha. **A Girumo guarda
    esses avisos só 30 dias:** o cursor nunca pode ficar parado tanto tempo.
 4. `credito` (V2a): vendas novas ou mudadas, e as dos últimos 7 dias uma vez por dia (contato que chegou depois).
 5. `faxina` (V2a): `journey_clean(90, 400, …)`.
@@ -611,7 +669,8 @@ uma com trava, cursor em `journey_sources` e prazo próprio; falha de uma não s
 roda com a trava da loja: um segundo renovaria o token por fora e derrubaria a conexão. `detalhe` é o **último passo de
 `sincronizarLoja`** (`lib/bling/sincronizar.ts`), depois da fila de pedidos e dentro da mesma trava, com teto por rodada:
 venda com `detail_pending` → `GET /pedidos/vendas/{id}` → itens, número da loja e observação;
-`codigosNoTexto(observação)` → `visitantePeloCodigo`. A observação **não é guardada**.
+`codigosNoTexto(observação)` → `visitantePeloCodigo`. A observação **não é guardada**. O número da loja só passa a ser
+gravado depois de 20 pedidos em que ele é igual ao da Yampi e nenhum em que é diferente, contados loja por loja (prova P6).
 
 `reprocessar(tenantId, dias)` (V2c): cria visita `retroativo` para cada `site_captures`, `lp_captures` e sessão de chat com
 origem, e refaz as vendas. Pula o cadastro que já tem visita medida e o que nasceu do chat (`chat_session_id`), para não
@@ -680,8 +739,9 @@ export type LinhaDoCorte = {
 - `tipos` e o corte `origem` são exclusivos e somam o vendido. `pagina` e `produto` não são: a mesma venda aparece em
   cada um por onde passou. `produto` usa o valor do item; venda sem itens lidos aparece como "itens não lidos".
   `naSacola` sai de `journey_events`, que dura 90 dias: em período maior, conta só o que ainda existe, e a tela avisa.
-- Rotas do T1: `GET /api/jornada/relatorio`, `/cortes`, `/pessoas`, `/pessoas/[id]`, `/planilha`;
-  `POST /api/jornada/pessoas/[id]/esquecer` e `/unir`. Do T4: `GET /api/jornada/fontes`, `GET`/`PATCH
+- Rotas do T1: `GET /api/jornada/relatorio`, `/cortes`, `/pessoas`, `/pessoas/[id]`, `/planilha` (os parâmetros de
+  `/cortes`); `POST /api/jornada/pessoas/[id]/esquecer` e `/unir`. Do T2: `GET /api/jornada/status` → `{ enabled,
+  temVisita }`, a única que responde também com a Jornada desligada. Do T4: `GET /api/jornada/fontes`, `GET`/`PATCH
   /api/jornada/paginas` e `/ajustes`. Do V3: `GET /api/jornada/codigo/[codigo]` e `POST /api/vendas/[id]/origem`, que
   entram também no acesso da vendedora (`ROTAS.vendas` em `lib/auth/modulos.ts`), sem telefone e sem gasto na resposta. A
   loja sai sempre da sessão.
@@ -692,14 +752,16 @@ export type LinhaDoCorte = {
 - **Nunca** dado pessoal em log, URL, evento ou mensagem de erro. Telefone e e-mail só em `site_captures`, `leads` e
   contatos do Bling, onde já estão; na Jornada só a chave.
 - Toda store com `.eq("tenant_id", …)`. Id vindo do navegador nunca é confiado sem conferir a loja.
+- **A chave do visitante diz qual navegador é, não prova quem é a pessoa.** O `gv` não é assinado, e um link pode pôr a chave
+  de um navegador em outro. Nenhuma resposta pública traz nome, contato, sacola ou pedido por causa dela.
 - O caminho vivo não espera a Jornada: tudo dela em `after()` ou no cron, com `try/catch` e log sem dado pessoal.
 - **Loja com `journey_enabled = false` não muda em nada**: mesma tela, mesma resposta, mesmo peso de página.
 - Dado de teste inventado: "Loja Exemplo", `loja-exemplo.com.br`, `+5511900000000`. Nada da loja-piloto.
 - Texto de tela em português simples, sem termo de marketing ("retorno", não "ROAS"; "visitas", não "sessões").
 - Host público só `www`, por `getPublicSiteUrl()`. Ler `apps/web/node_modules/next/dist/docs/` antes de mexer em route
   handler, middleware ou `next.config`.
-- Rota nova: `apps/web/system/API_CONTRACTS.md`; passagem de bastão em `apps/web/system/NEXT.md`.
-- Migração idempotente, linha no fim de `deploy/supabase/apply-order.txt`, baseline no mesmo PR, e um
+- Rota nova e passagem de bastão: `apps/web/system/jornada/<PR>.md`, um arquivo por PR.
+- Migração idempotente, linha embaixo da marca do PR em `deploy/supabase/apply-order.txt`, baseline no mesmo PR, e um
   `infra/tests/jornada-*-check.sql` com o que o `drift` não vê (RLS, policy, ACL, CHECK, índice, corpo de função).
 - Função nova em `public` nasce executável por `authenticated`, e nem o `drift` nem o gatilho de `anon` pegam:
   `revoke all … from public, anon, authenticated` e `grant execute … to service_role` na mesma migração.
@@ -733,7 +795,8 @@ export type LinhaDoCorte = {
 1. Tarefas com teste que falha antes do código; push depois de cada uma.
 2. Revisão do diff por um revisor novo com a ficha, o contrato e o "Review Focus"; nos marcados `Seg`, revisão de
    segurança (RLS, privilégio, `security definer`, isolamento, dado pessoal, injeção).
-3. PR em draft, CI, cinco checks verdes, sair do draft, squash. Migração que apaga dado: perguntar antes.
+3. PR só depois das revisões, fora do draft e com o merge automático ligado: cinco checks verdes, squash. Migração que
+   apaga dado: perguntar antes.
 4. Card no quadro no mesmo passo:
    `select public.move_card('jornada', '<status>', '<motivo>', 'PR #N');` (na entrega 2, `modelos-da-loja`).
    `no_ar_verificado` só com prova da hora.
@@ -742,9 +805,9 @@ export type LinhaDoCorte = {
 
 ## Decisões em aberto para o Igor
 
-1. **Ordem:** a recomendação é tocar as entregas 1 e 2 juntas e parar para olhar. Trocar a ordem não muda contrato.
+1. ~~**Ordem**~~: decidida em 24/12/2026, seguir até o fim ("Como a fila anda").
 2. **WhatsApp oficial no número do atendimento:** depende da prova P1 e do "sim" da loja.
-3. **Ideias da entrega 4:** X1 (resumo de segunda) e X2 (avisos de prejuízo) recomendadas primeiro.
+3. **Ideias da entrega 4:** entram as quatro; X1 (resumo de segunda) e X2 (avisos de prejuízo) primeiro.
 4. **Venda de quem nunca abriu o site** (só existe no Bling): hoje a Girumo já avisa a Meta. A recomendação é manter até
    o jurídico da loja dizer outra coisa, com um interruptor dela. Quem respondeu "só medir" não sai em caso nenhum.
 5. **Preço:** decidir depois de 30 dias na piloto (spec, "O que depende do Igor").

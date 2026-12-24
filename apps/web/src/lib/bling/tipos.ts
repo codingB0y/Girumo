@@ -25,6 +25,19 @@ export type PedidoResumo = {
   lojaId?: number | null;
 };
 
+/** Um item do pedido. Só o que a Jornada mostra. */
+export type ItemDoPedido = { nome: string | null; sku: string | null; quantidade: number | null; preco: number | null };
+
+/** O detalhe do pedido para a Jornada. A observação é texto livre, com dado da cliente: dela só saem os candidatos a código. */
+export type DetalheDoPedido = {
+  itens: ItemDoPedido[];
+  numeroDaLoja: string | null;
+  /** O canal de venda; `null` = lançado direto no Bling, ou não se sabe. */
+  canal: number | null;
+  temObservacao: boolean;
+  codigos: string[];
+};
+
 export type ContatoBling = {
   id: number;
   nome: string | null;

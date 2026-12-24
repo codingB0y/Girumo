@@ -1,0 +1,206 @@
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { after, before, test } from "node:test";
+
+import type { LinhaDeProduto } from "@/lib/yampi/produtos";
+
+import {
+  gravarProdutos, listarItensDoCarrinho, listarProdutosDaCategoria, listarProdutosDaPagina, listarProdutosDoPainel,
+  lerProdutoPorSlug, lerVitrine, listarCatalogo, salvarVitrine,
+} from "./store-products";
+import { pegarTravaDosProdutos, gravarAndamentoDosProdutos } from "./store-product-sync";
+
+/** O cliente real do Supabase contra um PostgREST de mentira (molde de yampi-conexoes.test.ts). */
+type Pedido = { metodo: string; url: URL; corpo: unknown };
+const pedidos: Pedido[] = [];
+let respostas: unknown[] = [];
+
+const postgrest = createServer((req, res) => {
+  let bruto = "";
+  req.on("data", (p: Buffer) => { bruto += p.toString("utf8"); });
+  req.on("end", () => {
+    pedidos.push({ metodo: req.method ?? "", url: new URL(req.url ?? "/", "http://x"), corpo: bruto ? JSON.parse(bruto) : null });
+    res.setHeader("Content-Type", "application/json");
+    res.end(JSON.stringify(respostas.shift() ?? []));
+  });
+});
+before(async () => {
+  await new Promise<void>((ok) => postgrest.listen(0, "127.0.0.1", ok));
+  process.env.SUPABASE_URL = `http://127.0.0.1:${(postgrest.address() as AddressInfo).port}`;
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "chave-do-postgrest-falso";
+});
+after(() => { postgrest.close(); });
+const preparar = (...lista: unknown[]) => { pedidos.length = 0; respostas = lista; };
+
+const CUSTO = 41.37;
+const linha = (extra: object = {}) => ({
+  sku_id: 101, product_id: 11, name: "Conjunto Exemplo - P", slug: "conjunto-exemplo", category: "Conjuntos",
+  price: "100.00", promo_price: null, cost: CUSTO, stock: 2, images: [{ url: "https://images.yampi.me/a.jpg", alt: "Conjunto" }],
+  checkout_host: "pag.exemplo.com", checkout_token: "ABC1234567", active: true, showcase: {}, synced_at: "2026-12-25T10:00:00Z",
+  weight: "0.300", height: null, width: null, length: null, ...extra,
+});
+
+/** Toda leitura que vai ao navegador: filtra a loja e nunca pede o custo ao banco. */
+function semCusto(resultado: unknown) {
+  for (const p of pedidos) {
+    assert.equal(p.url.searchParams.get("tenant_id"), "eq.loja-a", "sem filtro de loja");
+    assert.doesNotMatch(p.url.searchParams.get("select") ?? "", /cost|\*/);
+  }
+  assert.doesNotMatch(JSON.stringify(resultado), /41\.37|cost|custo/i);
+}
+
+test("leitura por SKUs: ProdutoNaPagina, na ordem pedida, sem custo mesmo se o banco devolvesse", async () => {
+  preparar([linha(), linha({ sku_id: 102, stock: null, showcase: { selo: "novo" } })]);
+  const r = await listarProdutosDaPagina("loja-a", ["102", "101", "999", "abc"]);
+  semCusto(r);
+  assert.deepEqual(r.map((p) => p.sku), ["102", "101"]);
+  assert.deepEqual(r[1], {
+    sku: "101", produto: "11", nome: "Conjunto Exemplo - P", slug: "conjunto-exemplo", preco: 100, precoPromocional: null,
+    temEstoque: true, fotos: [{ url: "https://images.yampi.me/a.jpg", alt: "Conjunto" }], categoria: "Conjuntos",
+    vitrine: { resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null },
+  });
+  assert.equal(pedidos[0].url.searchParams.get("sku_id"), "in.(102,101,999)");
+});
+
+test("escondido ou fora do catálogo não sai na leitura por SKU", async () => {
+  preparar([linha({ showcase: { visivel: false } }), linha({ sku_id: 102, active: false })]);
+  assert.deepEqual(await listarProdutosDaPagina("loja-a", ["101", "102"]), []);
+});
+
+test("categoria pelo slug, ordenada pela ordem da vitrine e depois pelo nome", async () => {
+  preparar([
+    linha({ sku_id: 1, name: "B" }), linha({ sku_id: 2, name: "A" }), linha({ sku_id: 3, showcase: { ordem: 1 } }),
+    linha({ sku_id: 4, category: "Outra Coisa" }),
+  ]);
+  const r = await listarProdutosDaCategoria("loja-a", "conjuntos");
+  semCusto(r);
+  assert.deepEqual(r.map((p) => p.sku), ["3", "2", "1"]);
+});
+
+test("produto pelo slug: as variações; o que saiu do catálogo vem sem estoque; escondido é null", async () => {
+  preparar([linha(), linha({ sku_id: 102, active: false })]);
+  const vivo = await lerProdutoPorSlug("loja-a", "conjunto-exemplo");
+  semCusto(vivo);
+  assert.deepEqual([vivo!.saiuDoCatalogo, vivo!.skus.map((s) => s.sku)], [false, ["101"]]);
+  assert.equal(pedidos[0].url.searchParams.get("slug"), "eq.conjunto-exemplo");
+  preparar([linha({ active: false })]);
+  const fora = await lerProdutoPorSlug("loja-a", "conjunto-exemplo");
+  assert.deepEqual([fora!.saiuDoCatalogo, fora!.skus[0].temEstoque], [true, false]);
+  preparar([linha({ showcase: { visivel: false } })]);
+  assert.equal(await lerProdutoPorSlug("loja-a", "conjunto-exemplo"), null);
+  preparar([]);
+  assert.equal(await lerProdutoPorSlug("loja-a", "../x"), null);
+});
+
+test("itens do carrinho: preço, estoque, link e medidas da tabela, sem custo", async () => {
+  preparar([linha(), linha({ sku_id: 102, active: false })]);
+  const r = await listarItensDoCarrinho("loja-a", ["101", "102"]);
+  semCusto(r);
+  assert.deepEqual(r, [{
+    sku: "101", nome: "Conjunto Exemplo - P", foto: "https://images.yampi.me/a.jpg", preco: 100, precoPromocional: null, estoque: 2, checkoutHost: "pag.exemplo.com", checkoutToken: "ABC1234567",
+    peso: 0.3, altura: null, largura: null, comprimento: null,
+  }]);
+});
+
+test("painel: o custo só é pedido ao banco, e devolvido, para quem pode ver", async () => {
+  preparar([linha()]);
+  const sem = await listarProdutosDoPainel("loja-a", { verCusto: false });
+  semCusto(sem);
+  assert.ok(!("custo" in sem[0]));
+  preparar([linha()]);
+  const com = await listarProdutosDoPainel("loja-a", { verCusto: true });
+  assert.equal(com[0].custo, CUSTO);
+  assert.match(pedidos[0].url.searchParams.get("select")!, /cost/);
+});
+
+test("vitrine: grava só a coluna showcase, da loja e do SKU", async () => {
+  preparar([{ sku_id: 101 }]);
+  const vitrine = lerVitrine({ selo: "novo" });
+  assert.equal(await salvarVitrine("loja-a", "101", vitrine), true);
+  assert.equal(pedidos[0].metodo, "PATCH");
+  assert.deepEqual(pedidos[0].corpo, { showcase: vitrine });
+  assert.deepEqual([pedidos[0].url.searchParams.get("tenant_id"), pedidos[0].url.searchParams.get("sku_id")], ["eq.loja-a", "eq.101"]);
+  preparar([]);
+  assert.equal(await salvarVitrine("loja-a", "101", vitrine), false);
+  assert.equal(await salvarVitrine("loja-a", "1 or 1", vitrine), false);
+});
+
+/** A linha que a atualização grava: a do banco, sem a vitrine. */
+function lida(sku_id: number, product_id = 11): LinhaDeProduto {
+  const { showcase, ...resto } = linha({ sku_id, product_id });
+  void showcase;
+  return { ...resto, tenant_id: "loja-a", price: 100, weight: 0.3 };
+}
+const irmao = (sku_id: number, showcase: object, extra: object = {}) => ({ sku_id, product_id: 11, active: true, showcase, ...extra });
+/** SKU → a vitrine que foi no corpo; `undefined` = a coluna não foi. */
+const gravadas = () =>
+  new Map(pedidos.filter((p) => p.metodo === "POST").flatMap((p) => (p.corpo as { sku_id: number; showcase?: unknown }[]).map((l) => [l.sku_id, l.showcase])));
+
+test("atualização: tamanho novo nasce com a vitrine dos irmãos; o que já existe não tem a dele tocada", async () => {
+  const arrumada = lerVitrine({ resumo: "Malha macia", selo: "Novo", ordem: 20, visivel: false, noKit: ["1 blusa"] });
+  preparar([irmao(101, arrumada)]);
+  await gravarProdutos("loja-a", [lida(101), lida(102), lida(201, 12)]);
+  const leitura = pedidos[0].url.searchParams;
+  assert.deepEqual([leitura.get("tenant_id"), leitura.get("product_id")], ["eq.loja-a", "in.(11,12)"]);
+  assert.deepEqual(gravadas(), new Map<number, unknown>([[101, undefined], [201, undefined], [102, arrumada]]));
+  for (const p of pedidos.slice(1)) assert.equal(p.url.searchParams.get("on_conflict"), "tenant_id,sku_id");
+});
+
+test("atualização: só some o tamanho novo se todos os irmãos à venda estão escondidos", async () => {
+  const visivel = async (...irmaos: object[]) => {
+    preparar(irmaos);
+    await gravarProdutos("loja-a", [lida(109)]);
+    return (gravadas().get(109) as { visivel: boolean } | undefined)?.visivel ?? "padrão";
+  };
+  assert.equal(await visivel(irmao(101, { visivel: false }), irmao(102, { visivel: false })), false);
+  assert.equal(await visivel(irmao(101, { visivel: false }), irmao(102, {})), "padrão");
+  assert.equal(await visivel(irmao(101, { visivel: false }), irmao(102, {}, { active: false })), false);
+  assert.equal(await visivel(irmao(101, { visivel: false }, { active: false })), false);
+});
+
+test("atualização: os textos vêm do irmão preenchido e a ordem de quem tem", async () => {
+  preparar([irmao(101, {}), irmao(102, { selo: "Novo" }), irmao(103, { ordem: 30 })]);
+  await gravarProdutos("loja-a", [lida(109)]);
+  assert.deepEqual(gravadas().get(109), lerVitrine({ selo: "Novo", ordem: 30 }));
+});
+
+test("atualização: produto novo, ou irmãos sem nada escrito, uma gravação só e sem a coluna", async () => {
+  for (const irmaos of [[], [irmao(101, {})]]) {
+    preparar(irmaos);
+    await gravarProdutos("loja-a", [lida(101), lida(102)]);
+    assert.deepEqual(pedidos.map((p) => p.metodo), ["GET", "POST"]);
+    assert.deepEqual(gravadas(), new Map([[101, undefined], [102, undefined]]));
+  }
+});
+
+test("trava: um UPDATE condicional na própria loja; sem linha de volta, está ocupada", async () => {
+  preparar([], []);
+  assert.equal(await pegarTravaDosProdutos("loja-a", 120_000, Date.parse("2026-12-25T10:00:00Z")), null);
+  const update = pedidos[1];
+  assert.equal(update.metodo, "PATCH");
+  assert.equal(update.url.searchParams.get("tenant_id"), "eq.loja-a");
+  assert.deepEqual(update.url.searchParams.getAll("or"), [
+    "(locked_until.is.null,locked_until.lt.2026-12-25T10:00:00.000Z)",
+    "(started_at.is.null,started_at.lt.2026-12-25T09:58:00.000Z)",
+  ]);
+});
+
+test("andamento só com a trava na mão", async () => {
+  preparar([]);
+  assert.equal(await gravarAndamentoDosProdutos("loja-a", "tok", { nextPage: 2 }), false);
+  assert.equal(pedidos[0].url.searchParams.get("lock_token"), "eq.tok");
+  assert.deepEqual(pedidos[0].corpo, { next_page: 2 });
+});
+
+test("catálogo inteiro: só os visíveis à venda, e o slug de toda categoria que já existiu, sem custo", async () => {
+  preparar([
+    linha({ sku_id: 1 }), linha({ sku_id: 2, category: "Bebê", active: false }), linha({ sku_id: 3, category: "Meninos/Meninas", showcase: { visivel: false } }),
+    linha({ sku_id: 4, category: null, active: false }),
+  ]);
+  const r = await listarCatalogo("loja-a");
+  semCusto(r);
+  assert.deepEqual(r.produtos.map((p) => p.sku), ["1"]);
+  assert.deepEqual(r.categorias.sort(), ["bebe", "conjuntos", "meninos-meninas", "outros"]);
+  assert.equal(pedidos[0].url.searchParams.get("active"), null);
+});

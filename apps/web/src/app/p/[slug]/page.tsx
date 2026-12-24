@@ -5,6 +5,7 @@ import { unstable_cache } from "next/cache";
 import { getPublishedPageBySlug } from "@/lib/pages/store";
 import { hostnameFromHostHeader } from "@/lib/custom-domains/host";
 import { hostServesTenant } from "@/lib/custom-domains/serves-tenant";
+import { avisoDaLoja, chaveDaEtiqueta, etiquetaDoAviso, permissaoDaPagina, urlComGv } from "@/lib/jornada/servidor";
 import type { ReactNode } from "react";
 import { noticeTextFor, pageSummary, resolveTargetUrl } from "@/lib/pages/schema";
 import { isLpContentV2, isLpContentV3 } from "@/lib/pages/render";
@@ -47,7 +48,7 @@ function getCachedPage(slug: string) {
   )();
 }
 
-type PageProps = { params: Promise<{ slug: string }> };
+type PageProps = { params: Promise<{ slug: string }>; searchParams?: Promise<{ gv?: string | string[] }> };
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params;
@@ -83,7 +84,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   };
 }
 
-export default async function PublicLandingPage({ params }: PageProps) {
+export default async function PublicLandingPage({ params, searchParams }: PageProps) {
   const { slug } = await params;
   if (!SLUG_RE.test(slug)) notFound();
 
@@ -92,7 +93,16 @@ export default async function PublicLandingPage({ params }: PageProps) {
 
   // Domínio próprio: o host do lojista só mostra página do próprio lojista.
   const requestHeaders = await headers();
-  if (!(await hostServesTenant(hostnameFromHostHeader(requestHeaders.get("host")), page.tenant_id))) notFound();
+  const [daLoja, aviso, noPrazo] = await Promise.all([
+    hostServesTenant(hostnameFromHostHeader(requestHeaders.get("host")), page.tenant_id),
+    avisoDaLoja(page.tenant_id),
+    chaveDaEtiqueta(page.tenant_id),
+  ]);
+  // Com aviso, a etiqueta é quem o mostra: a chave veio na leitura que `avisoDaLoja` esperou.
+  const etiqueta = noPrazo ?? (aviso ? await etiquetaDoAviso(page.tenant_id) : null);
+  if (!daLoja) notFound();
+  // Loja desligada: nenhuma prop a mais no HTML.
+  const daJornada = etiqueta ? { etiqueta } : null;
 
   // Guarda de integridade (server-only, não vaza no HTML): página publicada sem
   // destino não existe. O destino NUNCA vai pro client — só o POST /api/p/lead o
@@ -103,6 +113,10 @@ export default async function PublicLandingPage({ params }: PageProps) {
   // vendors em runtime via createElement — sem o nonce neles o browser bloqueia
   // e o lojista perde Pixel/GA4 sem nenhum erro visível.
   const nonce = requestHeaders.get("x-nonce");
+
+  // O `?gv=` de outro visitante derruba o "pode" guardado aqui.
+  const url = urlComGv(`/p/${slug}`, (await searchParams)?.gv);
+  const permissao = permissaoDaPagina({ headers: requestHeaders, url }, page.tenant_id, aviso);
 
   const content = page.content;
   const noticeText = noticeTextFor(content);
@@ -162,6 +176,8 @@ export default async function PublicLandingPage({ params }: PageProps) {
         metaPixelId={page.meta_pixel_id}
         ga4Id={page.ga4_id}
         nonce={nonce}
+        {...daJornada}
+        {...(permissao ? { aviso: permissao } : null)}
       />
     </>
   );

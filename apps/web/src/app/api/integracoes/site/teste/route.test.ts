@@ -13,6 +13,9 @@ const chamadas: Chamada[] = [];
 let papel = "owner";
 let integrada = true;
 let dominio: "active" | "pending" | null = null;
+/** O domínio principal, ativo ao lado do de links: os links nunca saem por ele (M14a). */
+const DO_SITE = { tenant_id: "loja-b", hostname: "loja-exemplo.com.br", alias_hostname: "www.loja-exemplo.com.br", purpose: "site", verification_token: "s", status: "active", last_error: null, checked_at: null, verified_at: null };
+let comSite = false;
 
 const supabase = createServer((req, res) => {
   const url = new URL(req.url ?? "/", "http://supabase.falso");
@@ -27,9 +30,9 @@ const supabase = createServer((req, res) => {
   else if (chave === "GET /rest/v1/tracked_links")
     corpo = [{ id: LINK, tenant_id: "loja-b", slug: "vip-atacado", campaign_group_id: null, target_url: "x", clicks: 0, metadata: {}, created_at: "t", updated_at: "t" }];
   else if (chave === "GET /rest/v1/custom_domains")
-    corpo = dominio
-      ? [{ tenant_id: "loja-b", hostname: "links.loja.com.br", verification_token: "v", status: dominio, last_error: null, checked_at: null, verified_at: null }]
-      : [];
+    corpo = [...(comSite ? [DO_SITE] : []), ...(dominio
+      ? [{ purpose: "links", alias_hostname: null, tenant_id: "loja-b", hostname: "links.loja.com.br", verification_token: "v", status: dominio, last_error: null, checked_at: null, verified_at: null }]
+      : [])];
   else [status, corpo] = [500, { message: `inesperado: ${chave}` }];
   res.setHeader("Content-Type", "application/json");
   res.statusCode = status;
@@ -54,11 +57,12 @@ function pedir(): Request {
   });
 }
 
-function reiniciar(over: { papel?: string; integrada?: boolean; dominio?: "active" | "pending" | null } = {}): void {
+function reiniciar(over: { papel?: string; integrada?: boolean; dominio?: "active" | "pending" | null; comSite?: boolean } = {}): void {
   chamadas.length = 0;
   papel = over.papel ?? "owner";
   integrada = over.integrada ?? true;
   dominio = over.dominio ?? null;
+  comSite = over.comSite ?? false;
 }
 
 test("dono testa: vê o que o site mandaria e a resposta, e nada é gravado", async () => {
@@ -91,6 +95,13 @@ test("domínio próprio ativo sai no redirect; pendente não", async () => {
   reiniciar({ dominio: "pending" });
   const pendente = await (await POST(pedir())).json();
   assert.equal(pendente.resposta.corpo.redirect, `https://app.girumo.com.br/r/vip-atacado?cid=${CID_ZERO}`);
+});
+
+test("com o domínio do site também ativo, o redirect segue no de links; sem o de links, no app", async () => {
+  reiniciar({ dominio: "active", comSite: true });
+  assert.equal((await (await POST(pedir())).json()).resposta.corpo.redirect, `https://links.loja.com.br/vip-atacado?cid=${CID_ZERO}`);
+  reiniciar({ comSite: true });
+  assert.equal((await (await POST(pedir())).json()).resposta.corpo.redirect, `https://app.girumo.com.br/r/vip-atacado?cid=${CID_ZERO}`);
 });
 
 test("sem chave: 409 pedindo para gerar antes", async () => {

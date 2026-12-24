@@ -38,7 +38,8 @@ export async function POST(req: NextRequest, { params }: Params) {
       level: "warn",
       event: "admin.chat.liberacao",
       message: enabled ? "Chat do site liberado" : "Chat do site retirado",
-      metadata: { admin_email: admin.email, enabled },
+      // Sem o e-mail do admin: a dona da loja lê os logs dela (policy logs_select_admin).
+      metadata: { enabled },
     });
     // A liberação já mudou: falhar a resposta faria o admin repetir. Fica no console.
     if (error) console.error("[admin/tenants/chat] log de auditoria falhou:", error.message);

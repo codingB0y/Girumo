@@ -23,6 +23,8 @@ type LogEntry = {
   message?: string;
   tenantId?: string;
   tenantName?: string;
+  /** Admin que fez a ação. Só o servidor de `/admin/logs` preenche. */
+  actor?: string;
   createdAt: string;
 };
 
@@ -86,16 +88,17 @@ export function AdminLogsClient({ logs, tenants, pagination, filters }: Props) {
       return (
         log.event.toLowerCase().includes(q) ||
         log.message?.toLowerCase().includes(q) ||
-        log.tenantName?.toLowerCase().includes(q)
+        log.tenantName?.toLowerCase().includes(q) ||
+        log.actor?.toLowerCase().includes(q)
       );
     });
   }, [logs, search]);
 
   function handleExport() {
     const csv = [
-      "timestamp,level,event,message,tenant",
+      "timestamp,level,event,message,tenant,actor",
       ...filtered.map((l) =>
-        `"${l.createdAt}","${l.level}","${l.event}","${l.message ?? ""}","${l.tenantName ?? ""}"`,
+        `"${l.createdAt}","${l.level}","${l.event}","${l.message ?? ""}","${l.tenantName ?? ""}","${l.actor ?? ""}"`,
       ),
     ].join("\n");
     const blob = new Blob([csv], { type: "text/csv" });
@@ -217,6 +220,11 @@ export function AdminLogsClient({ logs, tenants, pagination, filters }: Props) {
                     {log.tenantName && (
                       <p className="mt-0.5 font-data text-[10px] text-aco/40">
                         Tenant: {log.tenantName}
+                      </p>
+                    )}
+                    {log.actor && (
+                      <p className="mt-0.5 font-data text-[10px] text-aco/40">
+                        Por: {log.actor}
                       </p>
                     )}
                   </div>

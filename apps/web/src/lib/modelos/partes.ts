@@ -1,0 +1,155 @@
+/**
+ * As peças que o `corpo` de um modelo usa. Puro: roda na página pública e na prévia do editor.
+ *
+ * Confiança: tudo que vem da loja sai daqui já escapado, sempre entre aspas duplas, e endereço só sai de lista
+ * fechada ou de `https:` conferido. O que entra SEM escapar (`classe`, `tag`, `sizes`, `html`) é constante do modelo ou
+ * HTML que estas funções montaram, nunca texto da loja.
+ */
+import { lerVideo } from "@/lib/bio/video";
+import { escapeHtml } from "@/lib/campaigns/entry-page";
+
+import { caminhoValido, PEDACO_RE } from "./caminho";
+import { urlHttps, valorDe } from "./campos";
+import type { BlocoRico, ContextoDaPagina, Conteudo, ItemDeLista, ProdutoNaPagina, ValorDeLink } from "./tipos";
+
+type Lista = Conteudo | ItemDeLista;
+const TELEFONE_RE = /^\d{10,15}$/;
+
+/** Só a parte `&w=…` muda entre as larguras do otimizador (`fotoDoCampo`, em contexto.ts). */
+const LARGURA_RE = /&w=\d+&/;
+const LARGURAS = [384, 640, 828, 1200, 1920] as const;
+
+export function textoCru(c: Lista, campo: string): string {
+  const v = valorDe(c, campo);
+  return typeof v === "string" ? v : "";
+}
+export const texto = (c: Lista, campo: string): string => escapeHtml(textoCru(c, campo));
+export const textoComQuebras = (c: Lista, campo: string): string => texto(c, campo).replace(/\n/g, "<br>");
+/** Só `true` gravado liga. */
+export const ligado = (c: Lista, campo: string): boolean => valorDe(c, campo) === true;
+
+export function itens(c: ContextoDaPagina, campo: string): ItemDeLista[] {
+  const v = valorDe(c.conteudo, campo);
+  return Array.isArray(v) ? (v as ItemDeLista[]).filter((i) => typeof i === "object" && i !== null) : [];
+}
+
+/** Os produtos escolhidos no campo, na ordem da loja. O que saiu do catálogo some. */
+export function produtosDoCampo(c: ContextoDaPagina, campo: string): ProdutoNaPagina[] {
+  const v = valorDe(c.conteudo, campo);
+  const skus = Array.isArray(v) ? (v as unknown[]) : [];
+  return skus.flatMap((sku) => c.produtos.find((p) => p.sku === sku) ?? []);
+}
+
+/** O elemento de uma parte, com o `data-parte` que liga a prévia ao campo; "" se a loja escondeu. */
+export function parte(c: ContextoDaPagina, id: string, o: { tag: string; classe?: string; id?: string }, html: string): string {
+  if (c.escondidas.includes(id)) return "";
+  const classe = o.classe ? ` class="${o.classe}"` : "";
+  return `<${o.tag}${o.id ? ` id="${o.id}"` : ""}${classe} data-parte="${escapeHtml(id)}">${html}</${o.tag}>`;
+}
+
+/** O destino, sem escapar; null = não há para onde ir (página fora do ar, campanha apagada, loja sem WhatsApp). */
+export function destinoDoLink(c: ContextoDaPagina, link: ValorDeLink): string | null {
+  switch (link.tipo) {
+    case "pagina": {
+      const caminho = caminhoValido(link.caminho) ? c.noAr(link.caminho) : null;
+      return caminho ? c.endereco(caminho) : null;
+    }
+    case "grupo":
+      // `/r/<slug>` abre igual nos três endereços, e é por onde a campanha conta o clique.
+      return link.slug && PEDACO_RE.test(link.slug) ? `/r/${link.slug}` : null;
+    case "whatsapp": {
+      if (!c.marca.whatsapp || !TELEFONE_RE.test(c.marca.whatsapp)) return null;
+      const mensagem = link.mensagem?.trim();
+      return `https://wa.me/${c.marca.whatsapp}${mensagem ? `?text=${encodeURIComponent(mensagem.toWellFormed())}` : ""}`;
+    }
+    case "produto": {
+      // Quem abre o produto é a página de produto.
+      const deCima = PEDACO_RE.test(link.slug) ? c.noAr("/produto") : null;
+      return deCima ? c.endereco(`${deCima}/${link.slug}`) : null;
+    }
+    case "url":
+      return urlHttps(link.url);
+  }
+}
+
+/**
+ * `<a>` de um campo `link` (ou de um valor já lido, dentro de lista). Sem destino, some na página; na prévia fica, sem
+ * `href`, para a loja ver o botão e poder tocar nele.
+ */
+export function ancora(c: ContextoDaPagina, link: string | ValorDeLink | null, o: { classe?: string }, html: string): string {
+  const v = typeof link === "string" ? (valorDe(c.conteudo, link) as ValorDeLink | null) : link;
+  const destino = v && typeof v === "object" && "tipo" in v ? destinoDoLink(c, v) : null;
+  const classe = o.classe ? ` class="${o.classe}"` : "";
+  if (c.modo === "previa") return `<a${classe}>${html}</a>`;
+  if (!destino) return "";
+  const fora = v?.tipo === "url" ? ' rel="noopener"' : "";
+  return `<a${classe} href="${escapeHtml(destino)}"${fora}>${html}</a>`;
+}
+
+/** O logo que leva à página inicial. Sem página inicial no ar, fica o logo e some o link. */
+export function logoDoInicio(c: ContextoDaPagina, classe: string, html: string): string {
+  return ancora(c, { tipo: "pagina", caminho: "/" }, { classe }, html) || `<span class="${classe}">${html}</span>`;
+}
+
+export type OpcoesDaFoto = {
+  classe?: string;
+  sizes: string;
+  /** `prioridade` = a foto do topo. */
+  carregamento: "prioridade" | "normal" | "lazy";
+  largura?: number;
+  altura?: number;
+};
+
+/** `<img>` de `c.foto(…)`, com `srcset` do otimizador; "" sem foto. */
+export function imagemDaFoto(f: ReturnType<ContextoDaPagina["foto"]>, o: OpcoesDaFoto): string {
+  if (!f) return "";
+  const classes = [o.classe, f.foco].filter(Boolean).join(" ");
+  const srcset = LARGURA_RE.test(f.src)
+    ? ` srcset="${LARGURAS.map((w) => `${escapeHtml(f.src.replace(LARGURA_RE, `&w=${w}&`))} ${w}w`).join(", ")}" sizes="${o.sizes}"`
+    : "";
+  const carga = o.carregamento === "prioridade" ? ' fetchpriority="high"' : o.carregamento === "lazy" ? ' loading="lazy"' : "";
+  const tamanho = o.largura && o.altura ? ` width="${o.largura}" height="${o.altura}"` : "";
+  return `<img${classes ? ` class="${classes}"` : ""} src="${escapeHtml(f.src)}"${srcset}${tamanho} alt="${escapeHtml(f.alt)}"${carga} decoding="async">`;
+}
+
+/** O host das fotos da Yampi: o único de fora que o otimizador aceita (`images.remotePatterns`, next.config). */
+const HOST_DA_YAMPI = "images.yampi.me";
+
+/**
+ * Foto de produto: mora no catálogo da loja (Yampi), só `https:`. A da Yampi passa pelo otimizador, na largura que o
+ * `sizes` pedir; a Yampi guarda só o tamanho grande.
+ */
+export function imagemDoProduto(foto: { url: string; alt: string }, o: Omit<OpcoesDaFoto, "sizes"> & { sizes?: string }): string {
+  const url = urlHttps(foto.url);
+  if (!url) return "";
+  const src = new URL(url).hostname === HOST_DA_YAMPI ? `/_next/image?url=${encodeURIComponent(url)}&w=640&q=75` : url;
+  return imagemDaFoto({ src, alt: foto.alt, foco: "" }, { ...o, sizes: o.sizes ?? "100vw" });
+}
+
+/**
+ * Arquivo em `<video>`, YouTube e Vimeo em `<iframe>`; nunca toca sozinho. "" sem vídeo. Na prévia sai só o lugar dele: a
+ * CSP do painel não deixa o player abrir. `de` = o item, quando o vídeo está dentro de uma lista.
+ */
+export function videoDoCampo(c: ContextoDaPagina, campo: string, o: { classe?: string; titulo: string }, de: Lista = c.conteudo): string {
+  const lido = lerVideo(textoCru(de, campo));
+  if (!lido) return "";
+  const classe = o.classe ? ` class="${o.classe}"` : "";
+  const src = escapeHtml(lido.video.src);
+  const titulo = escapeHtml(o.titulo);
+  if (c.modo === "previa") return `<div${classe} data-video="" role="img" aria-label="${titulo}"></div>`;
+  return lido.video.tipo === "arquivo"
+    ? `<video${classe} src="${src}" aria-label="${titulo}" controls playsinline preload="none"></video>`
+    : `<iframe${classe} src="${src}" title="${titulo}" loading="lazy" allow="fullscreen; picture-in-picture; encrypted-media" referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+}
+
+/** Um campo `rico` em HTML simples. */
+export function blocos(c: Lista, campo: string): string {
+  const v = valorDe(c, campo);
+  const tags = { paragrafo: "p", subtitulo: "h2", citacao: "blockquote" } as const;
+  return (Array.isArray(v) ? (v as BlocoRico[]) : [])
+    .map((b) =>
+      b.tipo === "lista"
+        ? `<ul>${b.itens.map((i) => `<li>${escapeHtml(i)}</li>`).join("")}</ul>`
+        : `<${tags[b.tipo]}>${escapeHtml(b.texto)}</${tags[b.tipo]}>`)
+    .join("");
+}

@@ -7,6 +7,7 @@ import {
   UserPlus,
   PanelsTopLeft,
   Link2,
+  Package,
   MessagesSquare,
   TrendingUp,
   Settings,
@@ -53,7 +54,7 @@ import type { RecuperarNaCasca } from "@/lib/painel/casca";
 export type NavGrupo = "vender" | "lotar" | "loja";
 
 /** Add-ons: o item só aparece pra loja com a liberação ligada. */
-export type Liberacao = "instagram" | "recuperar" | "rastreio" | "chat";
+export type Liberacao = "instagram" | "recuperar" | "rastreio" | "chat" | "site";
 export type Liberacoes = Record<Liberacao, boolean>;
 
 export const NAV_GRUPOS_ORDEM: NavGrupo[] = ["vender", "lotar", "loja"];
@@ -102,6 +103,8 @@ const COMUNIDADES: NavItem = { href: "/painel/comunidades", label: "Comunidades"
 const GRUPOS: NavItem = { href: "/painel/grupos", label: "Grupos", icon: Users, grupo: "loja" };
 const CONTATOS: NavItem = { href: "/painel/contatos", label: "Contatos", icon: UserPlus, grupo: "loja" };
 const PAGINAS: NavItem = { href: "/painel/pages", label: "Páginas", icon: PanelsTopLeft, grupo: "lotar" };
+/** Produtos da Yampi (Jornada M8): em Lotar, depois do Chat do site; só com as páginas prontas liberadas. */
+const PRODUTOS: NavItem = { href: "/painel/produtos", label: "Produtos", icon: Package, grupo: "lotar", requer: "site" };
 /** Link da bio (spec 2026-10-19 §8): em Lotar, logo depois de Páginas; nunca nas barras. */
 const LINK_DA_BIO: NavItem = { href: "/painel/link-da-bio", label: "Link da bio", icon: Link2, grupo: "lotar" };
 
@@ -112,7 +115,7 @@ const CONFIGURACOES: NavItem = { href: "/painel/configuracoes", label: "Configur
 
 export const NAV_GROUPS: NavGroup[] = [
   { title: null, items: [INICIO, VENDAS, ENTREGAS, CAMPANHAS, INSTAGRAM, DISPAROS, BIBLIOTECA, FUNIS, RECUPERAR, COMUNIDADES, GRUPOS, CONTATOS] },
-  { title: "Crescimento", items: [PAGINAS, LINK_DA_BIO, CHAT_DO_SITE, RESULTADOS] },
+  { title: "Crescimento", items: [PAGINAS, LINK_DA_BIO, CHAT_DO_SITE, PRODUTOS, RESULTADOS] },
 ];
 
 /** Itens do rodapé da sidebar, abaixo do status de conexão. */

@@ -4,6 +4,8 @@
 > O caminho ativo usa Supabase Auth, Supabase Postgres/RLS e Stripe. As rotas
 > `/api/auth/*`, `/api/plans` e `/api/subscription` foram migradas para Supabase.
 
+> **Série Jornada:** o contrato das rotas novas está em [`jornada/`](jornada/README.md), um arquivo por PR.
+
 ## Existente (devzap-groups, Next route handlers)
 
 ### GET /r/:slug
@@ -470,14 +472,14 @@ sobre os pedidos postados nos últimos 7 dias.
 
 Spec: `docs/superpowers/specs/2026-12-20-google-ads-conectar-design.md`. Entra apagado: sem `GOOGLE_OAUTH_CLIENT_ID` e `GOOGLE_OAUTH_CLIENT_SECRET`, ou com o ID fora do formato do Google (`….apps.googleusercontent.com`), o `conectar` responde `503` (`code: "indisponivel"`) e o retorno volta com `indisponivel`; o estado e o desconectar funcionam sem elas. Tipos das respostas em `src/lib/google-ads/contrato.ts` e textos em `textos.ts` (os dois podem ser importados pela tela).
 
-- `POST /api/integracoes/google-ads/conectar` (corpo opcional `{ chat: "<id do chat da loja>" }`) → `200 { url }` + cookie `googleads_oauth_state` (Path `/api/integracoes/google-ads`, 10 min) · `400` corpo inválido · `403` sem `settings:connection` ou chat do site não liberado (`code: "chat_disabled"`) · `404` chat que não é desta loja · `429` (10 por 10 min por loja) · `503 { error, code: "indisponivel" }`. A tela do Google pede para escolher a conta (`prompt=select_account consent`).
+- `POST /api/integracoes/google-ads/conectar` (corpo opcional `{ chat: "<id do chat da loja>" }`) → `200 { url }` + cookie `googleads_oauth_state` (Path `/api/integracoes/google-ads`, 10 min) · `400` corpo inválido · `403` sem `settings:connection` ou loja sem o chat do site nem a Jornada liberados (`code: "chat_disabled"`) · `404` chat que não é desta loja · `429` (10 por 10 min por loja) · `503 { error, code: "indisponivel" }`. A tela do Google pede para escolher a conta (`prompt=select_account consent`).
 - `GET /api/integracoes/google-ads/retorno` (público, 20/min por IP) → sempre `302`, apagando o cookie: com chat para `/painel/chat-do-site/<id>?aba=instalar&googleads=<motivo>`, sem chat para `/painel/configuracoes?secao=integracoes&googleads=<motivo>`; motivo em `conectado | recusado | faltou_permissao | sessao | erro | indisponivel`. Autentica por state + cookie; nada da query vira destino. Recusar na tela do Google volta ao chat de origem quando state e cookie conferem.
-- `GET /api/integracoes/google-ads` → `200 { disponivel, conexao: null | { status: "ativa" | "reautorizar", email, conta: { id, nome } | null, conectadaPorMim } }`. Nunca traz token. Quem pode editar o chat (a guarda do painel do Chat do site).
+- `GET /api/integracoes/google-ads` → `200 { disponivel, conexao: null | { status: "ativa" | "reautorizar", email, conta: { id, nome } | null, conectadaPorMim } }`. Nunca traz token. Quem pode editar o chat (`campaign:edit`), com o chat ou a Jornada liberados.
 - `DELETE /api/integracoes/google-ads` → `200 { ok: true }`; apaga a linha e revoga no Google (melhor esforço) só se nenhuma outra loja usa o mesmo login. `settings:connection`; não exige o chat liberado.
 
 Contas, ação de conversão e envio (PR B). Erro: `{ error, code, detalhe? }` (`ErroDoGoogleAds`); `error` já é o texto da tela. Códigos: `indisponivel` 503 · `acesso_pendente` 503 · `sem_conexao` 409 · `reautorizar` 409 · `outra_pessoa` 403 · `sem_conta` 409 · `conta_invalida` 422 · `google` 502 (`detalhe` = código do Google ou `HTTP <status>`).
 
-- `GET /api/integracoes/google-ads/contas` → `200 { contas: [{ id, nome, viaGerente }], truncado }`. `settings:connection` + chat liberado (`403 chat_disabled`) + ser quem conectou (`403 outra_pessoa`). `429 { error }` acima de 6 por minuto por loja.
+- `GET /api/integracoes/google-ads/contas` → `200 { contas: [{ id, nome, viaGerente }], truncado }`. `settings:connection` + chat ou Jornada liberados (`403 chat_disabled`) + ser quem conectou (`403 outra_pessoa`). `429 { error }` acima de 6 por minuto por loja.
 - `PUT /api/integracoes/google-ads/conta` (`{ conta, viaGerente? }`, ids de 10 dígitos) → `200 { conta: { id, nome } }`. Mesmas guardas. `400` corpo inválido · `422 conta_invalida` (o login não alcança, ou é gerente) · `429` acima de 10 por minuto por loja.
 - `POST /api/chat-do-site/[id]/google-ads/ativar` (sem corpo) → `200 { googleAds: { conta, conversao }, rev, acao: { id, nome, criada } }`; cria ou reaproveita a ação `Girumo: conversa do chat` (importação por clique, secundária) e grava nos ajustes do chat. Quem edita o chat · `404` chat · `409` `sem_conexao` | `reautorizar` | `sem_conta` | `rev` · `429` acima de 6 por minuto por loja.
 - `POST …/google-ads/teste`: resultado novo `reautorizar` ("O Google pediu para conectar de novo."). Quando a conta do chat é a conectada pela loja, o teste e o envio usam a autorização dela, e `sem_acesso` diz "O Google recusou o acesso. Confira se a conta escolhida é a certa ou conecte de novo."
@@ -645,6 +647,7 @@ Também abre direto. Só nos hosts do Girumo, e só no `www` (`app.` e o apex re
 Arquivos do widget, estáticos em `public/chat/`, gerados por `npm run chat:build` e commitados: `/chat/w.js`
 (carregador, 10 min de cache) e `/chat/c.js` com `/chat/c.css` (conversa, um ano de cache, sempre pedidos com
 `?v=<VERSAO_DO_WIDGET>`). As mensagens entre os dois estão em `lib/chat/widget/mensagens.ts`.
+O `w.js` leva dentro a etiqueta da Jornada (`system/jornada/J4.md`).
 
 ## Chat do site — publicar e conversa de teste (PR 8) — 07/12/2026
 
@@ -713,3 +716,37 @@ Panel only (`lojaDoChatNoPainel(req, "ler")`: owner, admin, operator; seller get
   - `links: { id: string; campanhaId: string; nome: string; mandaLeadNoLink: boolean }[]` — campaign master links (`/r/<campaign slug>`); `mandaLeadNoLink` = the link click already fires Lead.
 - 404 `{ error: "Chat não encontrado." }` — id of another store, unknown or malformed (checked before any other read).
 - 403 `{ error, code: "chat_disabled" }` — module off.
+
+## Jornada: coletor (J3) — 24/12/2026
+
+Rotas da etiqueta da Jornada (`lib/jornada/coletor.ts`), chamadas do site da loja. Públicas, fora do middleware no host
+da Girumo e liberadas no domínio do lojista: o teto mora no handler. Contrato da série em
+`docs/superpowers/plans/2026-12-23-jornada-00-indice.md`, "Coletor (J3)".
+
+`POST /api/p/j` e `POST /api/p/j/contato` respondem **sempre** `204`, corpo vazio, `cache-control: no-store`, aceitando ou
+recusando. Corpo `text/plain` com JSON, até 8.192 bytes, estrito (chave a mais recusa tudo). Antes da resposta só se
+decide robô, tamanho e formato (chave fora do cache: 120/min por IP); em `after()`, nesta ordem: loja pela chave (`gs_` ou `gw_`) e ligada, `Origin`, teto,
+gravação. `Origin` aceito: `https://` + site de `journey_sites.allowed_domains` ou de um chat da loja (com o par `www.`),
+domínio próprio ativo, ou o host público da Girumo; `null`, `http`, porta e subdomínio não listado são recusados.
+
+- `POST /api/p/j`: `Pacote` (`lib/jornada/pacote.ts`). 60/min por IP e loja, 3.000/min por loja. Evento de host que não é
+  da loja é jogado fora; sem nenhum evento da loja, nada é gravado. Referrer da loja ou do pagamento não vira origem.
+  E-mail em rótulo, produto e UTM, e telefone e CPF em rótulo, viram `:id`.
+- `POST /api/p/j/contato`: `PacoteDeContato`, `{ v:1, k, g, s, c, cv?, o?, i, h, p, t?, m?, n? }`
+  (`cv` e `o` como no `Pacote`; `o` evita perder a origem se o contato chegar antes do primeiro pacote). 6/min por IP e loja, 300/min por loja,
+  5/h por telefone. Só página
+  com `journey_pages.form = 'ligado'`. Telefone ou e-mail inválido é ignorado. Com telefone grava `site_captures`
+  (`source = 'form'`, `event_id = i`); só com e-mail, identifica sem linha. O nome não é guardado. `fbclid`,
+  `fbc` e `fbp` só entram na linha se o consentimento deixa (com o aviso ligado, `c: 1` com `cv`; "só medir", nunca): o
+  Purchase do Bling os manda ao Meta.
+- `GET /api/p/j/c/<chave>`: `access-control-allow-origin: *`, `s-maxage=300`. `{ ligado: true, loja, dominios, aviso:
+  null | { versao, texto, link }, forms, checkout }`. Chave torta, desconhecida ou de loja desligada: `{ "ligado": false }`.
+  Falha nossa ou mais de 120/min por IP fora da CDN: o mesmo corpo, com `no-store`.
+
+`POST /api/admin/tenants/[id]/jornada` `{ enabled }` → `200 { enabled }` (admin da Girumo; log `admin.jornada.liberacao`).
+Leva até 10 minutos para valer nos sites.
+
+## Páginas prontas: liberação por loja (Jornada, M1) — 24/12/2026
+
+- `POST /api/admin/tenants/[id]/site` `{ enabled }` → `200 { enabled }` (admin da Girumo; log `admin.site.liberacao`).
+  Grava `tenant_settings.site_enabled`, que nasce `false`. `400` corpo inválido, `401` sem admin, `404` loja que não existe.

@@ -1,0 +1,87 @@
+/**
+ * Os dados da loja (`site_settings.brand`), uma vez só para todas as páginas, e as cores dela no CSS do modelo. Puro.
+ *
+ * O CSS do modelo declara no topo as cores do original: `:root{--marca-principal:#…;…}` (`CORES_DO_CSS`). Aqui sai só o
+ * que muda com a cor da loja; loja que não escolheu cor fica com a página igual à original.
+ */
+import { garante } from "@/lib/bio/cores";
+import { parseHex } from "@/lib/pages/palette";
+
+import { caminhoValido } from "./caminho";
+import { ID_DE_MIDIA_RE, urlHttps } from "./campos";
+import type { Marca, NomeDaCor } from "./tipos";
+
+const CORES: readonly NomeDaCor[] = ["principal", "destaque", "fundo", "texto"];
+const COR_RE = /^#[0-9A-Fa-f]{6}$/;
+const MAX_POLITICAS = 8;
+
+function objeto(v: unknown): Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+}
+function linha(v: unknown, max: number): string {
+  return typeof v === "string" ? v.trim().slice(0, max) : "";
+}
+function noFormato(v: string, re: RegExp): string | null {
+  return re.test(v) ? v : null;
+}
+
+/** DDD e número, com ou sem o 55; número de outro país vem com o código dele. */
+function lerWhatsapp(v: string): string | null {
+  const digitos = v.replace(/\D/g, "");
+  return noFormato(/^\d{10,11}$/.test(digitos) && !v.startsWith("+") ? `55${digitos}` : digitos, /^\d{10,15}$/);
+}
+
+/** Tolerante: o que não está no formato vira vazio, e a página abre igual. Quem salva (M5a) é que recusa. */
+export function lerMarca(bruto: unknown): Marca {
+  const b = objeto(bruto);
+  const cores = objeto(b.cores);
+  const politicas = Array.isArray(b.politicas) ? b.politicas : [];
+  return {
+    nome: linha(b.nome, 80),
+    logo: noFormato(linha(b.logo, 200), ID_DE_MIDIA_RE),
+    cores: Object.fromEntries(
+      CORES.map((c) => [c, noFormato(linha(cores[c], 7), COR_RE)?.toUpperCase() ?? ""]),
+    ) as Marca["cores"],
+    cnpj: noFormato(linha(b.cnpj, 20).toUpperCase().replace(/[^0-9A-Z]/g, ""), /^[0-9A-Z]{12}\d{2}$/),
+    endereco: linha(b.endereco, 200) || null,
+    whatsapp: lerWhatsapp(linha(b.whatsapp, 25)),
+    instagram: noFormato(linha(b.instagram, 31).replace(/^@/, ""), /^[A-Za-z0-9._]{1,30}$/),
+    politicas: politicas
+      .map(objeto)
+      .flatMap((p) => {
+        const nome = linha(p.nome, 60);
+        const url = caminhoValido(p.url) ? p.url : urlHttps(p.url);
+        return nome && url ? [{ nome, url }] : [];
+      })
+      .slice(0, MAX_POLITICAS),
+  };
+}
+
+/** `[texto, fundo]`: todo par passa em 4,5:1. O último só existe em modelo que escreve com a cor principal no fundo. */
+const PARES = [
+  ["texto", "fundo"],
+  ["sobre-principal", "principal"],
+  ["sobre-destaque", "destaque"],
+  ["principal-no-fundo", "fundo"],
+] as const;
+const MIN_TEXTO = 4.5;
+
+export function doOriginal(css: string, nome: string): string | null {
+  const cor = new RegExp(`--marca-${nome}:(#[0-9A-Fa-f]{6})\\b`).exec(css)?.[1];
+  return cor && parseHex(cor) ? cor.toUpperCase() : null;
+}
+
+/** As variáveis que mudam, prontas para o `<style>`: só `--marca-*` do modelo com `#RRGGBB`. "" se a loja não escolheu cor. */
+export function variaveisDaMarca(marca: Pick<Marca, "cores">, css: string): string {
+  if (!CORES.some((c) => COR_RE.test(marca.cores[c]))) return "";
+  const cor: Record<string, string> = {};
+  for (const c of CORES) cor[c] = noFormato(marca.cores[c], COR_RE) ?? doOriginal(css, c) ?? (c === "texto" ? "#000000" : "#FFFFFF");
+  for (const [texto, fundo] of PARES) {
+    const original = texto === "principal-no-fundo" ? (doOriginal(css, texto) ? cor.principal : null) : (cor[texto] ?? doOriginal(css, texto));
+    // Par que a loja não tocou fica como o original desenhou.
+    const tocado = original !== doOriginal(css, texto) || cor[fundo] !== doOriginal(css, fundo);
+    if (original && tocado) cor[texto] = garante(original, cor[fundo], MIN_TEXTO);
+  }
+  const mudou = Object.entries(cor).filter(([nome, valor]) => doOriginal(css, nome) !== valor.toUpperCase());
+  return mudou.length ? `:root{${mudou.map(([nome, valor]) => `--marca-${nome}:${valor.toUpperCase()}`).join(";")}}` : "";
+}

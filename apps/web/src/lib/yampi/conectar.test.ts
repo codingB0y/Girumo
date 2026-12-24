@@ -40,6 +40,7 @@ beforeEach(() => {
   Object.assign(process.env, ENV);
   gravadaNoBanco = recemGravada();
   banco = {
+    "GET /rest/v1/yampi_connections": [200, []],
     "POST /rest/v1/yampi_connections": [200, [gravadaNoBanco]],
     "PATCH /rest/v1/yampi_connections": [200, [{ tenant_id: TENANT }]],
   };
@@ -59,6 +60,7 @@ test("conecta: testa a credencial, grava selada, cria o aviso e fica ativa — n
   assert.deepEqual(await conectarYampi(TENANT, ENTRADA), { ok: true });
   assert.deepEqual(estado.linhaDoTempo, [
     "yampi GET /loja-exemplo/orders",
+    "db GET yampi_connections", // a conta mudou? o pedido de teste do frete sai no mesmo upsert
     "db POST yampi_connections",
     "yampi GET /loja-exemplo/webhooks",
     "yampi POST /loja-exemplo/webhooks",

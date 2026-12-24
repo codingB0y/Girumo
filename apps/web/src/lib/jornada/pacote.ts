@@ -18,6 +18,8 @@ export type Pacote = {
   c: 0 | 1 | 2;
   /** Versão do aviso respondido. */
   cv?: number;
+  /** Quando ele foi respondido, em segundos desde 1970. Sem ela (GPC, etiqueta antiga), vale a hora do pacote. */
+  ct?: number;
   /** Celular, computador, tablet. */
   d: "c" | "p" | "t";
   /** No primeiro pacote da visita; vai de novo se `fbp` ou `fbc` aparecerem depois. */
@@ -45,17 +47,31 @@ export type EventoDoPacote = {
   l?: string; r?: string; n?: number;
 };
 
-const BYTES_MAX = 8192;
+/**
+ * O corpo de `POST /api/p/j/contato`: o envio de um formulário que a loja ligou. `o` vai quando a etiqueta ainda a tem:
+ * o contato pode ser gravado antes do primeiro pacote, e a origem do cadastro sai da visita.
+ */
+export type PacoteDeContato = Pick<Pacote, "v" | "k" | "g" | "s" | "c" | "cv" | "ct" | "o"> & {
+  /** O id do envio, 16 caracteres; repetir não cria outro cadastro. */
+  i: string;
+  /** A página do formulário. */
+  h: string; p: string;
+  /** Telefone, e-mail e nome, como a pessoa digitou. */
+  t?: string; m?: string; n?: string;
+};
+
+export const BYTES_MAX = 8192;
 const EVENTOS_MAX = 20;
 // Os tetos de `LIMITES_DA_MENSAGEM` do chat do site.
 const UTM_MAX = 200;
 const CLIQUE_MAX = 300;
+const CONTATO_MAX = 254;
 /** `journey_events.value` é `numeric(12,2)`. */
 const VALOR_MAX = 9_999_999_999.99;
 const INTEIRO_MAX = 2_147_483_647;
 
 /** Controle (C0, DEL, C1) ou metade de um par UTF-16, que o Postgres não guarda. */
-const PROIBIDO_RE = /[\u0000-\u001f\u007f-\u009f]|[\ud800-\udbff](?![\udc00-\udfff])|(?:^|[^\ud800-\udbff])[\udc00-\udfff]/;
+export const PROIBIDO_RE = /[\u0000-\u001f\u007f-\u009f]|[\ud800-\udbff](?![\udc00-\udfff])|(?:^|[^\ud800-\udbff])[\udc00-\udfff]/;
 
 const texto = (max: number) => z.string().max(max).refine((t) => !PROIBIDO_RE.test(t));
 const chave = z.string().regex(/^[0-9a-hjkmnp-tv-z]{26}$/);
@@ -76,8 +92,21 @@ const entradaSchema = z.strictObject({
     .optional(),
 });
 
+const id = z.string().regex(/^[A-Za-z0-9_-]{16}$/);
+const daVisita = {
+  v: z.literal(1),
+  k: z.string().regex(/^g[sw]_[a-z0-9]{16}$/),
+  g: chave,
+  s: chave,
+  c: z.union([z.literal(0), z.literal(1), z.literal(2)]),
+  cv: z.number().int().min(0).max(INTEIRO_MAX).optional(),
+  // Torta é como se não viesse: o relógio do aparelho não pode custar o pacote.
+  ct: z.number().int().min(1).optional().catch(undefined),
+  o: entradaSchema.optional(),
+};
+
 const eventoSchema = z.strictObject({
-  i: z.string().regex(/^[A-Za-z0-9_-]{16}$/),
+  i: id,
   t: z.enum(TIPOS_DE_EVENTO),
   a: z.number(),
   h: host,
@@ -88,20 +117,24 @@ const eventoSchema = z.strictObject({
 });
 
 const pacoteSchema: z.ZodType<Pacote> = z.strictObject({
-  v: z.literal(1),
-  k: z.string().regex(/^g[sw]_[a-z0-9]{16}$/),
-  g: chave,
-  s: chave,
-  c: z.union([z.literal(0), z.literal(1), z.literal(2)]),
-  cv: z.number().int().min(0).max(INTEIRO_MAX).optional(),
+  ...daVisita,
   d: z.enum(["c", "p", "t"]),
-  o: entradaSchema.optional(),
   e: z.array(eventoSchema).min(1).max(EVENTOS_MAX),
 });
 
-export function lerPacote(texto: string): { ok: true; pacote: Pacote } | { ok: false } {
+const contatoSchema: z.ZodType<PacoteDeContato> = z.strictObject({
+  ...daVisita,
+  i: id,
+  h: host,
+  p: caminho,
+  t: texto(CONTATO_MAX).optional(),
+  m: texto(CONTATO_MAX).optional(),
+  n: texto(CONTATO_MAX).optional(),
+});
+
+function lerJson<T>(texto: string, schema: z.ZodType<T>): T | null {
   // Um caractere ocupa ao menos um byte: o texto gigante nem chega a ser codificado.
-  if (texto.length > BYTES_MAX || new TextEncoder().encode(texto).length > BYTES_MAX) return { ok: false };
+  if (texto.length > BYTES_MAX || new TextEncoder().encode(texto).length > BYTES_MAX) return null;
   let bruto: unknown;
   try {
     bruto = JSON.parse(texto, (nome, valor) => {
@@ -110,10 +143,20 @@ export function lerPacote(texto: string): { ok: true; pacote: Pacote } | { ok: f
       return valor;
     });
   } catch {
-    return { ok: false };
+    return null;
   }
-  const lido = pacoteSchema.safeParse(bruto);
-  return lido.success ? { ok: true, pacote: lido.data } : { ok: false };
+  const lido = schema.safeParse(bruto);
+  return lido.success ? lido.data : null;
+}
+
+export function lerPacote(texto: string): { ok: true; pacote: Pacote } | { ok: false } {
+  const pacote = lerJson(texto, pacoteSchema);
+  return pacote ? { ok: true, pacote } : { ok: false };
+}
+
+export function lerContato(texto: string): { ok: true; contato: PacoteDeContato } | { ok: false } {
+  const contato = lerJson(texto, contatoSchema);
+  return contato ? { ok: true, contato } : { ok: false };
 }
 
 /** A hora do evento dentro de [agora − 24 h, agora + 5 min], em ms inteiros: relógio errado não perde o evento. */

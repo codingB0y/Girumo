@@ -1,0 +1,64 @@
+name: E2E no banco de dev
+
+# A mesma suite do check `e2e` dos PRs, contra o Supabase de DEV em vez do local. Pega o que so
+# a nuvem mostra: versao do PostgREST/Auth, ajuste feito no painel do Supabase, objeto criado a
+# mao, latencia. NAO e check de PR: quem protege o merge e o `e2e` do verify.yml.
+on:
+  schedule:
+    # 04h23 em Brasilia: sem gente mexendo em dev, e fora do minuto cheio.
+    - cron: "23 7 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Um banco so: dois runs juntos se atrapalham. Sem cancelar, porque run cortado no meio deixa
+# lixo na loja de QA.
+concurrency:
+  group: e2e-dev
+  cancel-in-progress: false
+
+jobs:
+  e2e-dev:
+    runs-on: ubuntu-latest
+    # Folga em relacao ao do PR (25 e 3): dev passa por minutos de lentidao, e aqui a pergunta e
+    # "funciona na nuvem?", nao "foi rapido?".
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      # Aqui segredo ausente REPROVA: sem ele o run nao prova nada, e este workflow nao trava
+      # PR de ninguem.
+      - name: Conferir segredos
+        env:
+          SUPABASE_URL: ${{ secrets.E2E_SUPABASE_URL }}
+          E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
+        run: |
+          [ -n "$SUPABASE_URL" ] && [ -n "$E2E_EMAIL" ] ||
+            { echo "::error::faltam os segredos E2E_* no repositorio"; exit 1; }
+
+      - run: npm ci
+      - run: bash infra/e2e/instalar-navegadores.sh
+
+      - uses: ./.github/actions/suite-e2e
+        with:
+          integracao-minutos: 10
+        env:
+          SUPABASE_URL: ${{ secrets.E2E_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.E2E_SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.E2E_SUPABASE_SERVICE_ROLE_KEY }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.E2E_SUPABASE_URL }}
+          AUTH_SECRET: ${{ secrets.E2E_AUTH_SECRET }}
+          E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
+          E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+          # Admin de plataforma, so para a cobertura de /admin (D.2).
+          E2E_ADMIN_EMAIL: ${{ secrets.E2E_ADMIN_EMAIL }}
+          E2E_ADMIN_PASSWORD: ${{ secrets.E2E_ADMIN_PASSWORD }}
+          # So o sessao.spec.ts: o logout revoga o usuario inteiro, e com a conta
+          # compartilhada derrubava com 401 os outros runs (23/09/2026).
+          E2E_SESSAO_EMAIL: ${{ secrets.E2E_SESSAO_EMAIL }}
+          E2E_SESSAO_PASSWORD: ${{ secrets.E2E_SESSAO_PASSWORD }}

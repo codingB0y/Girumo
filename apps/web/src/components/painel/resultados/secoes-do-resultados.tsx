@@ -5,21 +5,30 @@ import Link from "next/link";
 
 import { cn } from "@/lib/utils";
 
-export type SecaoDoResultados = "visao-geral" | "anuncios";
+export type SecaoDoResultados = "visao-geral" | "funil" | "clientes" | "anuncios" | "rastreamento";
 
-const SECOES: ReadonlyArray<{ chave: SecaoDoResultados; rotulo: string; href: string }> = [
-  { chave: "visao-geral", rotulo: "Visão geral", href: "/painel/resultados" },
-  { chave: "anuncios", rotulo: "Anúncios", href: "/painel/resultados/anuncios" },
+type Secao = { chave: SecaoDoResultados; rotulo: string; href: string };
+
+const ANUNCIOS: Secao = { chave: "anuncios", rotulo: "Anúncios", href: "/painel/resultados/anuncios" };
+
+const SECOES: readonly Secao[] = [{ chave: "visao-geral", rotulo: "Visão geral", href: "/painel/resultados" }, ANUNCIOS];
+
+/** Loja com a Jornada ligada. Aba nova (Clientes no T3, Rastreamento no T4) entra aqui, só com a tela pronta. */
+const SECOES_DA_JORNADA: readonly Secao[] = [
+  { chave: "funil", rotulo: "Funil", href: "/painel/resultados" },
+  { chave: "clientes", rotulo: "Clientes", href: "/painel/resultados/clientes" },
+  ANUNCIOS,
+  { chave: "rastreamento", rotulo: "Rastreamento", href: "/painel/resultados/rastreamento" },
 ];
 
 /**
  * As seções do Resultados (spec 2026-10-10-funil-anuncios §4). Links, não abas:
  * cada seção tem URL própria, que dá para mandar e para voltar no navegador.
  */
-export function SecoesDoResultados({ atual }: { atual: SecaoDoResultados }) {
+export function SecoesDoResultados({ atual, jornada = false }: { atual: SecaoDoResultados; jornada?: boolean }) {
   return (
-    <nav aria-label="Seções do Resultados" className="flex gap-1">
-      {SECOES.map((s) => (
+    <nav aria-label="Seções do Resultados" className={jornada ? "flex flex-wrap gap-x-1" : "flex gap-1"}>
+      {(jornada ? SECOES_DA_JORNADA : SECOES).map((s) => (
         <Link
           key={s.chave}
           href={s.href}

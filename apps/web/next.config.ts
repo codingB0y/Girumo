@@ -3,7 +3,7 @@ import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs";
 
 import { FIRST_PARTY_HOST_PATTERN } from "./src/lib/custom-domains/host";
-import { appDomainRedirects, bioDomainRedirects, chatDomainRedirects, PUBLIC_SITE_HOST, rastreioDomainRedirects } from "./src/lib/domain-redirects";
+import { appDomainRedirects, bioDomainRedirects, chatDomainRedirects, PUBLIC_SITE_HOST, rastreioDomainRedirects, siteDomainRedirects } from "./src/lib/domain-redirects";
 import { SENTRY_CSP_HOST } from "./src/lib/observability/sentry-options";
 
 /**
@@ -37,7 +37,9 @@ const securityHeaders = [
       // que renderizam por request usam nonce (src/lib/security/csp.ts).
       `script-src 'self' 'unsafe-inline'${EVAL_IN_DEV} https://js.stripe.com`,
       "style-src 'self' 'unsafe-inline'",
-      `img-src 'self' data: blob: https://*.supabase.co ${CDN_DOS_ANEXOS}`,
+      // images.yampi.me: fotos dos produtos (tela Produtos e prévia do editor, que herda esta CSP).
+      // i.ytimg.com: a capa do vídeo no editor das páginas-modelo (o campo de vídeo é um link do YouTube).
+      `img-src 'self' data: blob: https://*.supabase.co https://images.yampi.me https://i.ytimg.com ${CDN_DOS_ANEXOS}`,
       // media-src não existia (caía no default-src 'self'): vídeo/áudio do Instagram e a prévia local (blob:) do envio.
       // https://*.supabase.co: o vídeo do bloco Foto ou vídeo, por link assinado do Storage da loja.
       `media-src 'self' blob: https://*.supabase.co ${CDN_DOS_ANEXOS}`,
@@ -120,6 +122,8 @@ const cacheDoCarregador = [{ key: "Cache-Control", value: "public, max-age=600, 
 const cacheDaConversa = [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }];
 
 const nextConfig: NextConfig = {
+  // Foto de produto das páginas-modelo (`imagemDoProduto`): só o host das fotos da Yampi, nada de `https://**`.
+  images: { remotePatterns: [{ protocol: "https", hostname: "images.yampi.me" }] },
   turbopack: {
     root: process.cwd(),
   },
@@ -150,19 +154,21 @@ const nextConfig: NextConfig = {
       ...rastreioDomainRedirects(),
       // Chat do site só no www: documento e arquivos do widget. Lista e teste em domain-redirects.ts.
       ...chatDomainRedirects(),
+      // Páginas-modelo das lojas só no www (Jornada, M2). Lista e teste em domain-redirects.ts.
+      ...siteDomainRedirects(),
     ];
   },
   async headers() {
     return [
       {
-        // tudo, exceto /p/*, /r/*, /c/*, /bio/*, /rastreio/*, /chat/* e a prévia do editor (todas com
+        // tudo, exceto /p/*, /r/*, /c/*, /bio/*, /rastreio/*, /s/*, /chat/* e a prévia do editor (todas com
         // regra própria abaixo). Ficam FORA do match global pra não sair header
-        // duplicado. `p$`/`r$`/`c$`/`bio$`/`rastreio$` cobrem os paths exatos: `:path*` na
+        // duplicado. `p$`/`r$`/`c$`/`bio$`/`rastreio$`/`s$` cobrem os paths exatos: `:path*` na
         // regra dedicada casa zero segmentos, então sem eles esses sairiam com
         // dois headers de CSP. `$` tira a raiz, que se divide por host logo abaixo.
         // `chat/` entra SEM `chat$` de propósito: `/chat` puro não é o chat do site (no domínio do
         // lojista é o link da campanha de slug "chat") e continua com `X-Frame-Options: DENY`.
-        source: "/((?!$|p/|p$|r/|r$|c/|c$|bio/|bio$|rastreio/|rastreio$|chat/|editor-preview).*)",
+        source: "/((?!$|p/|p$|r/|r$|c/|c$|bio/|bio$|rastreio/|rastreio$|s/|s$|chat/|editor-preview).*)",
         headers: securityHeaders,
       },
       // A raiz se divide pelo host (mesmo padrão do matcher do middleware): no
@@ -199,6 +205,11 @@ const nextConfig: NextConfig = {
         headers: headersWithoutCsp,
       },
       {
+        // Páginas-modelo da loja (Jornada, M2): CSP com nonce, do middleware.
+        source: "/s/:path*",
+        headers: headersWithoutCsp,
+      },
+      {
         // Chat do site: sem X-Frame-Options e sem CSP estática (a CSP sai do handler, por chat).
         // Em `/chat` puro esta regra também casa (`:path*` aceita zero segmentos), mas só repete,
         // com o mesmo valor, headers que a regra global já pôs.
@@ -208,6 +219,12 @@ const nextConfig: NextConfig = {
       // Cache dos três arquivos do widget. Chaves diferentes das de `headersDoChat`: as duas
       // regras somam, nenhuma sobrescreve a outra.
       { source: "/chat/w.js", headers: cacheDoCarregador },
+      // A etiqueta da Jornada sozinha: mesma regra do carregador, que a leva dentro.
+      { source: "/j/t.js", headers: cacheDoCarregador },
+      // A permissão e a barra do aviso de cookies, que a etiqueta baixa.
+      { source: "/j/p.js", headers: cacheDoCarregador },
+      { source: "/j/a.js", headers: cacheDoCarregador },
+      { source: "/j/f.js", headers: cacheDoCarregador },
       { source: "/chat/c.js", headers: cacheDaConversa },
       { source: "/chat/c.css", headers: cacheDaConversa },
       {

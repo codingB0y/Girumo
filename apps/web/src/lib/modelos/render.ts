@@ -1,0 +1,86 @@
+/**
+ * O HTML de uma página-modelo, montado por concatenação (sem React), como o link da bio. A MESMA função desenha a
+ * página pública e a prévia do editor. Puro: roda no servidor e no navegador.
+ *
+ * A CSP da superfície `site` só aceita estilo e script com nonce: nenhum `style=` e nenhum `on…=` no HTML.
+ */
+import { urlDaImagem } from "@/lib/bio/render/partes";
+import { scriptDeRastreio } from "@/lib/bio/render/script";
+import { getPublicSiteUrl } from "@/lib/brand";
+import { escapeHtml } from "@/lib/campaigns/entry-page";
+import { nonceAttribute } from "@/lib/security/csp";
+
+import { urlHttps } from "./campos";
+import { regrasDoFoco } from "./contexto";
+import { variaveisDaMarca } from "./marca";
+import type { ContextoDaPagina, DadosDaPagina, Marca, ModoDaPagina } from "./tipos";
+
+/** A chave pública da etiqueta (`journey_sites.site_key`). */
+export const CHAVE_DO_MEDIDOR_RE = /^gs_[a-z0-9]{16}$/;
+
+const META_DO_CELULAR = '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">';
+
+function icone(marca: Marca): string {
+  const src = marca.logo ? urlDaImagem(marca.logo, 384) : null;
+  return `<link rel="icon" href="${src ? escapeHtml(src) : "data:,"}">`;
+}
+
+function cabeca(d: DadosDaPagina, publica: boolean): string {
+  const titulo = escapeHtml(d.busca.titulo);
+  const descricao = escapeHtml(d.busca.descricao);
+  const canonica = d.busca.canonica ? urlHttps(d.busca.canonica) : null;
+  const imagem = d.busca.imagem ? urlHttps(d.busca.imagem) : null;
+  // A prévia é um iframe que ninguém indexa nem compartilha.
+  const paraFora = publica
+    ? [
+        descricao ? `<meta name="description" content="${descricao}">` : "",
+        canonica ? `<link rel="canonical" href="${escapeHtml(canonica)}">` : "",
+        '<meta property="og:type" content="website">',
+        `<meta property="og:title" content="${titulo}">`,
+        descricao ? `<meta property="og:description" content="${descricao}">` : "",
+        imagem ? `<meta property="og:image" content="${escapeHtml(imagem)}">` : "",
+      ].join("")
+    : "";
+  return `${META_DO_CELULAR}<title>${titulo}</title>${publica && d.busca.indexar ? "" : '<meta name="robots" content="noindex">'}${paraFora}${icone(d.contexto.marca)}`;
+}
+
+/** `<` vira `\u003c`: nenhum texto da loja fecha o `<script>`. */
+function dadoEstruturado(c: ContextoDaPagina, d: DadosDaPagina, nonce: string): string {
+  return (d.modelo.dadosDaBusca?.(c) ?? [])
+    .map((o) => `<script type="application/ld+json"${nonce}>${JSON.stringify(o).replace(/</g, "\\u003c")}</script>`)
+    .join("");
+}
+
+function scripts(c: ContextoDaPagina, d: DadosDaPagina, nonce: string): string {
+  const chave = d.medidor?.chave ?? "";
+  const rastreio = scriptDeRastreio(d.rastreio, d.aviso);
+  return [
+    dadoEstruturado(c, d, nonce),
+    CHAVE_DO_MEDIDOR_RE.test(chave) ? `<script async src="${escapeHtml(getPublicSiteUrl())}/j/t.js" data-girumo="${chave}"${nonce}></script>` : "",
+    rastreio ? `<script${nonce}>${rastreio}</script>` : "",
+    d.modelo.script ? `<script${nonce}>${d.modelo.script}</script>` : "",
+  ].join("");
+}
+
+export function renderPagina(d: DadosDaPagina, o: { modo: ModoDaPagina; nonce: string | null }): string {
+  const c: ContextoDaPagina = { ...d.contexto, modo: o.modo };
+  const nonce = nonceAttribute(o.nonce);
+  const corpo = d.modelo.corpo(c);
+  const css = `${d.modelo.css}${variaveisDaMarca(c.marca, d.modelo.css)}${regrasDoFoco(corpo)}`;
+  const publica = o.modo === "publica";
+  return `<!doctype html><html lang="pt-BR"><head>${cabeca(d, publica)}<style${nonce}>${css}</style></head><body>${corpo}${publica ? scripts(c, d, nonce) : ""}</body></html>`;
+}
+
+const CSS_404 =
+  ':root{--marca-principal:#1A1A1A;--marca-destaque:#1A1A1A;--marca-fundo:#F4F4F2;--marca-texto:#1A1A1A;--marca-sobre-principal:#FFFFFF;--marca-sobre-destaque:#FFFFFF}' +
+  'body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;box-sizing:border-box;background:var(--marca-fundo);color:var(--marca-texto);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;text-align:center}' +
+  "img{max-width:160px;max-height:96px}h1{margin:16px 0 8px;font-size:22px;line-height:1.25}p{margin:0}" +
+  "a{display:inline-block;margin-top:20px;padding:13px 22px;border-radius:8px;background:var(--marca-principal);color:var(--marca-sobre-principal);text-decoration:none}";
+
+/** O 404 de uma loja que está no ar: nome, logo e cor dela. `inicio` = endereço da página inicial, se ela existe. */
+export function renderNaoEncontrada(o: { marca: Marca; inicio: string | null; nonce: string | null }): string {
+  const nonce = nonceAttribute(o.nonce);
+  const nome = escapeHtml(o.marca.nome);
+  const logo = o.marca.logo ? urlDaImagem(o.marca.logo, 384) : null;
+  return `<!doctype html><html lang="pt-BR"><head>${META_DO_CELULAR}<meta name="robots" content="noindex"><title>Página não encontrada</title>${icone(o.marca)}<style${nonce}>${CSS_404}${variaveisDaMarca(o.marca, CSS_404)}</style></head><body><main>${logo ? `<img src="${escapeHtml(logo)}" alt="${nome}">` : nome ? `<p>${nome}</p>` : ""}<h1>Página não encontrada</h1><p>Ela mudou de endereço ou saiu do ar.</p>${o.inicio ? `<a href="${escapeHtml(o.inicio)}">Ir para o início</a>` : ""}</main></body></html>`;
+}

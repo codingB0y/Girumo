@@ -1,0 +1,326 @@
+import "server-only";
+
+import { z } from "zod";
+
+import { lerVideo, MAX_URL_DO_VIDEO } from "@/lib/bio/video";
+import { SEM_CATEGORIA, slugDaCategoria } from "@/lib/modelos/caminho";
+import type { ProdutoNaPagina, Vitrine } from "@/lib/modelos/tipos";
+import { getSupabaseAdmin } from "@/lib/supabase/server";
+import type { LinhaDeProduto } from "@/lib/yampi/produtos";
+
+/**
+ * `store_products` (M7): o catálogo copiado da Yampi. Service-role: o `.eq("tenant_id")` é a proteção.
+ *
+ * `cost` é segredo da loja. Toda leitura escolhe as colunas pelo nome; o custo só entra em `listarProdutosDoPainel`
+ * com `verCusto`. A loja só escreve `showcase`.
+ */
+
+const TABELA = "store_products";
+const COLUNAS = "sku_id, product_id, name, slug, category, price, promo_price, stock, images, active, showcase";
+const COLUNAS_DO_CARRINHO = "sku_id, name, images, price, promo_price, stock, checkout_host, checkout_token, weight, height, width, length, active, showcase";
+const COLUNAS_DO_PAINEL = `${COLUNAS}, synced_at, checkout_host, checkout_token`;
+const POR_PAGINA = 1000;
+const LOTE = 200;
+const SKU_RE = /^[1-9][0-9]{0,15}$/;
+const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+type Linha = {
+  sku_id: number;
+  product_id: number;
+  name: string;
+  slug: string;
+  category: string | null;
+  price: number | string;
+  promo_price: number | string | null;
+  cost?: number | string | null;
+  stock: number | null;
+  images: unknown;
+  checkout_host: string | null;
+  checkout_token: string | null;
+  weight: number | string | null;
+  height: number | string | null;
+  width: number | string | null;
+  length: number | string | null;
+  active: boolean;
+  showcase: unknown;
+  synced_at: string;
+};
+
+const numero = (v: number | string | null | undefined): number | null => (v === null || v === undefined ? null : Number(v));
+
+const textoDaVitrine = (max: number) => z.string().trim().max(max).transform((t) => t || null).nullable().default(null);
+
+/** O que a loja pode escrever. Estrito: preço, estoque ou qualquer chave de fora é recusada, não ignorada. */
+export const esquemaDaVitrine = z.strictObject({
+  resumo: textoDaVitrine(300),
+  selo: textoDaVitrine(30),
+  ordem: z.number().int().min(0).max(9999).nullable().default(null),
+  visivel: z.boolean().default(true),
+  noKit: z.array(z.string().trim().min(1).max(80)).max(20).default([]),
+  idades: textoDaVitrine(60),
+  video: z
+    .string()
+    .trim()
+    .max(MAX_URL_DO_VIDEO)
+    .transform((v, ctx) => {
+      if (!v) return null;
+      const lido = lerVideo(v);
+      if (lido) return lido.href;
+      ctx.addIssue({ code: "custom", message: "Vídeo inválido: use um link do YouTube, do Vimeo ou um .mp4/.webm." });
+      return z.NEVER;
+    })
+    .nullable()
+    .default(null),
+});
+
+/** A vitrine como está no banco; o que estiver torto cai no padrão. */
+export function lerVitrine(bruto: unknown): Vitrine {
+  const lida = esquemaDaVitrine.safeParse(bruto ?? {});
+  return lida.success ? lida.data : esquemaDaVitrine.parse({});
+}
+
+const fotosDaLinha = (l: Linha) => (Array.isArray(l.images) ? (l.images as { url: string; alt: string }[]) : []).map((f) => ({ url: f.url, alt: f.alt }));
+
+/** Monta campo a campo: coluna a mais vinda do banco nunca passa adiante. */
+function paraPagina(l: Linha, vitrine = lerVitrine(l.showcase)): ProdutoNaPagina {
+  return {
+    sku: String(l.sku_id),
+    produto: String(l.product_id),
+    nome: l.name,
+    slug: l.slug,
+    preco: Number(l.price),
+    precoPromocional: numero(l.promo_price),
+    temEstoque: l.active && (l.stock === null || l.stock > 0),
+    fotos: fotosDaLinha(l),
+    categoria: l.category,
+    vitrine,
+  };
+}
+
+const ordenar = (a: ProdutoNaPagina, b: ProdutoNaPagina) =>
+  (a.vitrine.ordem ?? Infinity) - (b.vitrine.ordem ?? Infinity) || a.nome.localeCompare(b.nome, "pt-BR") || Number(a.sku) - Number(b.sku);
+
+async function lerTodas(tenantId: string, colunas: string, soAtivos: boolean, produtos?: readonly number[]): Promise<Linha[]> {
+  const todas: Linha[] = [];
+  for (let de = 0; ; de += POR_PAGINA) {
+    let q = getSupabaseAdmin().from(TABELA).select(colunas).eq("tenant_id", tenantId);
+    if (soAtivos) q = q.eq("active", true);
+    if (produtos) q = q.in("product_id", produtos);
+    const { data, error } = await q.order("sku_id", { ascending: true }).range(de, de + POR_PAGINA - 1);
+    if (error) throw new Error(error.message);
+    const linhas = (data ?? []) as unknown as Linha[];
+    todas.push(...linhas);
+    if (linhas.length < POR_PAGINA) return todas;
+  }
+}
+
+async function lerPorSkus(tenantId: string, skus: readonly string[], colunas: string): Promise<Map<string, Linha>> {
+  const validos = [...new Set(skus.filter((s) => SKU_RE.test(s)))];
+  const porSku = new Map<string, Linha>();
+  for (let i = 0; i < validos.length; i += LOTE) {
+    const { data, error } = await getSupabaseAdmin()
+      .from(TABELA)
+      .select(colunas)
+      .eq("tenant_id", tenantId)
+      .in("sku_id", validos.slice(i, i + LOTE));
+    if (error) throw new Error(error.message);
+    for (const l of (data ?? []) as unknown as Linha[]) porSku.set(String(l.sku_id), l);
+  }
+  return porSku;
+}
+
+/** Os produtos de uma lista de SKUs, na ordem pedida. Fora do catálogo ou escondido não vem. */
+export async function listarProdutosDaPagina(tenantId: string, skus: readonly string[]): Promise<ProdutoNaPagina[]> {
+  const porSku = await lerPorSkus(tenantId, skus, COLUNAS);
+  return skus.flatMap((sku) => {
+    const l = porSku.get(sku);
+    if (!l?.active) return [];
+    const p = paraPagina(l);
+    return p.vitrine.visivel ? [p] : [];
+  });
+}
+
+export { slugDaCategoria };
+
+/**
+ * O catálogo da página de categorias: os visíveis à venda e o slug de TODA categoria que a loja já teve (também a de
+ * produto escondido ou fora do catálogo). É o que separa categoria vazia (leva à geral) de categoria inventada (404).
+ */
+export async function listarCatalogo(tenantId: string): Promise<{ produtos: ProdutoNaPagina[]; categorias: string[] }> {
+  const linhas = await lerTodas(tenantId, COLUNAS, false);
+  return {
+    produtos: linhas.filter((l) => l.active).map((l) => paraPagina(l)).filter((p) => p.vitrine.visivel).sort(ordenar),
+    categorias: [...new Set(linhas.map((l) => slugDaCategoria(l.category ?? SEM_CATEGORIA)))],
+  };
+}
+
+/** Os visíveis do catálogo (todos, ou os de uma categoria pelo slug dela), na ordem da vitrine. */
+export async function listarProdutosDaCategoria(tenantId: string, categoria: string | null): Promise<ProdutoNaPagina[]> {
+  return (await lerTodas(tenantId, COLUNAS, true))
+    .filter((l) => categoria === null || (l.category !== null && slugDaCategoria(l.category) === categoria))
+    .map((l) => paraPagina(l))
+    .filter((p) => p.vitrine.visivel)
+    .sort(ordenar);
+}
+
+/**
+ * As variações de um produto pelo endereço. `saiuDoCatalogo`: nada dele está mais à venda (vem sem estoque, para a
+ * página dizer "acabou"). null = nunca existiu ou a loja escondeu.
+ */
+export async function lerProdutoPorSlug(
+  tenantId: string,
+  slug: string,
+): Promise<{ skus: ProdutoNaPagina[]; saiuDoCatalogo: boolean } | null> {
+  if (!SLUG_RE.test(slug)) return null;
+  const { data, error } = await getSupabaseAdmin()
+    .from(TABELA)
+    .select(COLUNAS)
+    .eq("tenant_id", tenantId)
+    .eq("slug", slug)
+    .order("sku_id", { ascending: true });
+  if (error) throw new Error(error.message);
+  const linhas = (data ?? []) as unknown as Linha[];
+  const ativas = linhas.filter((l) => l.active);
+  const skus = (ativas.length ? ativas : linhas).map((l) => paraPagina(l)).filter((p) => p.vitrine.visivel);
+  return skus.length ? { skus, saiuDoCatalogo: ativas.length === 0 } : null;
+}
+
+export type ItemDoCarrinho = {
+  sku: string;
+  nome: string;
+  foto: string | null;
+  preco: number;
+  precoPromocional: number | null;
+  estoque: number | null;
+  checkoutHost: string | null;
+  checkoutToken: string | null;
+  peso: number | null;
+  altura: number | null;
+  largura: number | null;
+  comprimento: number | null;
+};
+
+/** Para a sacola e o frete (M9a, M9b): preço, estoque, link de pagamento e medidas, sempre da tabela. */
+export async function listarItensDoCarrinho(tenantId: string, skus: readonly string[]): Promise<ItemDoCarrinho[]> {
+  const porSku = await lerPorSkus(tenantId, skus, COLUNAS_DO_CARRINHO);
+  return skus.flatMap((sku) => {
+    const l = porSku.get(sku);
+    if (!l?.active || !lerVitrine(l.showcase).visivel) return [];
+    return [{
+      sku,
+      nome: l.name,
+      foto: fotosDaLinha(l)[0]?.url ?? null,
+      preco: Number(l.price),
+      precoPromocional: numero(l.promo_price),
+      estoque: l.stock,
+      checkoutHost: l.checkout_host,
+      checkoutToken: l.checkout_token,
+      peso: numero(l.weight),
+      altura: numero(l.height),
+      largura: numero(l.width),
+      comprimento: numero(l.length),
+    }];
+  });
+}
+
+export type ProdutoDoPainel = ProdutoNaPagina & {
+  ativo: boolean;
+  /** null = a Yampi não controla o estoque. */
+  estoque: number | null;
+  atualizadoEm: string;
+  /** Há link de pagamento. O host e o token não saem do servidor. */
+  temLink: boolean;
+  /** Só com `verCusto`. */
+  custo?: number | null;
+};
+
+/** Tela Produtos (M8): tudo, inclusive escondido e fora do catálogo. */
+export async function listarProdutosDoPainel(tenantId: string, o: { verCusto: boolean }): Promise<ProdutoDoPainel[]> {
+  const linhas = await lerTodas(tenantId, o.verCusto ? `${COLUNAS_DO_PAINEL}, cost` : COLUNAS_DO_PAINEL, false);
+  return linhas
+    .map((l) => ({
+      ...paraPagina(l),
+      ativo: l.active,
+      estoque: l.stock,
+      atualizadoEm: l.synced_at,
+      temLink: Boolean(l.checkout_host && l.checkout_token),
+      ...(o.verCusto ? { custo: numero(l.cost) } : {}),
+    }))
+    .sort(ordenar);
+}
+
+/** false = a loja não tem esse SKU. */
+export async function salvarVitrine(tenantId: string, sku: string, vitrine: Vitrine): Promise<boolean> {
+  if (!SKU_RE.test(sku)) return false;
+  const { data, error } = await getSupabaseAdmin()
+    .from(TABELA)
+    .update({ showcase: vitrine })
+    .eq("tenant_id", tenantId)
+    .eq("sku_id", sku)
+    .select("sku_id");
+  if (error) throw new Error(error.message);
+  return (data ?? []).length > 0;
+}
+
+/* Escrita da atualização (só `lib/yampi/produtos-servidor.ts` usa). */
+
+export async function lerSlugsDosProdutos(tenantId: string): Promise<Map<number, string>> {
+  return new Map((await lerTodas(tenantId, "sku_id, product_id, slug", false)).map((l) => [Number(l.product_id), l.slug]));
+}
+
+/**
+ * O que um tamanho novo herda do produto: os textos do irmão que os tem, a ordem, e escondido só se todos os irmãos à
+ * venda estão (foi a loja que escondeu o produto). null = nada a herdar.
+ */
+function vitrineDosIrmaos(irmaos: readonly Linha[]): Vitrine | null {
+  if (!irmaos.length) return null;
+  const ativos = irmaos.filter((l) => l.active);
+  const vitrines = (ativos.length ? ativos : irmaos).map((l) => lerVitrine(l.showcase));
+  const comTexto = vitrines.find((v) => v.resumo || v.selo || v.idades || v.video || v.noKit.length);
+  const ordens = vitrines.flatMap((v) => (v.ordem === null ? [] : [v.ordem]));
+  const visivel = vitrines.some((v) => v.visivel);
+  if (!comTexto && !ordens.length && visivel) return null;
+  return { ...(comTexto ?? vitrines[0]), ordem: ordens.length ? Math.min(...ordens) : null, visivel };
+}
+
+/** Upsert sem `showcase` no que já existe: a coluna que não vai no corpo não é tocada. Tamanho novo nasce com a dos irmãos. */
+export async function gravarProdutos(tenantId: string, linhas: LinhaDeProduto[]): Promise<void> {
+  for (let i = 0; i < linhas.length; i += LOTE) {
+    const lote = linhas.slice(i, i + LOTE).map((l) => ({ ...l, tenant_id: tenantId }));
+    const gravadas = await lerTodas(tenantId, "sku_id, product_id, active, showcase", false, [...new Set(lote.map((l) => l.product_id))]);
+    const existentes = new Set(gravadas.map((l) => Number(l.sku_id)));
+    const semVitrine: LinhaDeProduto[] = [];
+    const comVitrine: (LinhaDeProduto & { showcase: Vitrine })[] = [];
+    for (const l of lote) {
+      const showcase = existentes.has(l.sku_id) ? null : vitrineDosIrmaos(gravadas.filter((g) => Number(g.product_id) === l.product_id));
+      if (showcase) comVitrine.push({ ...l, showcase });
+      else semVitrine.push(l);
+    }
+    // Separadas: num corpo só, a coluna que falta em algumas linhas iria vazia para elas.
+    for (const parte of [semVitrine, comVitrine]) {
+      if (!parte.length) continue;
+      const { error } = await getSupabaseAdmin().from(TABELA).upsert(parte, { onConflict: "tenant_id,sku_id" });
+      if (error) throw new Error(error.message);
+    }
+  }
+}
+
+export async function desativarProdutosNaoVistos(tenantId: string, antesDe: string): Promise<void> {
+  const { error } = await getSupabaseAdmin()
+    .from(TABELA)
+    .update({ active: false })
+    .eq("tenant_id", tenantId)
+    .eq("active", true)
+    .lt("synced_at", antesDe);
+  if (error) throw new Error(error.message);
+}
+
+export async function baixarEstoqueDoProduto(tenantId: string, skuId: number, estoque: number | null, antesDe: string): Promise<void> {
+  const { error } = await getSupabaseAdmin()
+    .from(TABELA)
+    .update({ stock: estoque })
+    .eq("tenant_id", tenantId)
+    .eq("sku_id", skuId)
+    .lt("synced_at", antesDe);
+  if (error) throw new Error(error.message);
+}

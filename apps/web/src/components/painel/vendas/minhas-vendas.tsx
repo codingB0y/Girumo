@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Lock } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useConfirmacao } from "@/components/painel/confirmacao";
 import { brl } from "@/components/painel/home/format";
 import { monthBR } from "@/lib/date-br";
@@ -14,9 +15,13 @@ import {
   resumoDosItens,
   rotuloDeVendas,
 } from "@/lib/painel/vendas";
+import { authenticatedFetch } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import type { ItemDeVenda, VendaDoMes, VendasDoMes } from "@/lib/vendas/tipos";
 import { ANEL_DE_FOCO, FormularioDeItens } from "./itens-da-venda";
+
+// Só a loja com a Jornada baixa este.
+const OrigemDaVendaNaLista = dynamic(() => import("./origem-da-venda").then((m) => m.OrigemDaVendaNaLista));
 
 export type MinhasVendasEstado = {
   dados: VendasDoMes | null;
@@ -39,7 +44,7 @@ export function useMinhasVendas(): MinhasVendasEstado {
   const recarregar = useCallback(async () => {
     const esta = ++ultima.current;
     try {
-      const res = await fetch("/api/vendas", { cache: "no-store" });
+      const res = await authenticatedFetch("/api/vendas", { cache: "no-store" });
       if (!res.ok) throw new Error(`GET /api/vendas ${res.status}`);
       const lidos = (await res.json()) as VendasDoMes;
       if (esta === ultima.current) {
@@ -105,7 +110,7 @@ function CorrecaoDaVenda({ venda, cliente, aoFechar, aoSumir, aoMudou, avisar }:
     setSalvando(true);
     setErro("");
     try {
-      const res = await fetch(`/api/vendas/${venda.id}`, {
+      const res = await authenticatedFetch(`/api/vendas/${venda.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ itens }),
@@ -142,7 +147,7 @@ function CorrecaoDaVenda({ venda, cliente, aoFechar, aoSumir, aoMudou, avisar }:
     setApagando(true);
     setErro("");
     try {
-      const res = await fetch(`/api/vendas/${venda.id}`, { method: "DELETE" });
+      const res = await authenticatedFetch(`/api/vendas/${venda.id}`, { method: "DELETE" });
       if (!res.ok) {
         const corpo: unknown = await res.json().catch(() => null);
         if (res.status === 404) {
@@ -217,13 +222,20 @@ type VendaNaListaProps = {
   aoFocarTitulo: () => void;
   aoMudou: () => Promise<boolean>;
   avisar: (aviso: string) => void;
+  /** A loja tem a Jornada (`VendasDoMes.jornada`): a linha ganha a origem. */
+  jornada: boolean;
+  origemAberta: boolean;
+  aoAbrirOrigem: () => void;
+  aoFecharOrigem: () => void;
+  anunciar: (aviso: string) => void;
 };
 
 /**
  * Uma venda: quem, o quê, quando, quanto; "Corrigir" até 24h (`editavel` vem do servidor), depois "Fechada".
  * A do Bling leva o selo e nunca se corrige aqui: "Altere no Bling" (ele é a fonte da verdade).
  */
-function VendaNaLista({ venda, agora, corrigindo, aoAbrir, aoFechar, aoFocarTitulo, aoMudou, avisar }: VendaNaListaProps) {
+function VendaNaLista(props: VendaNaListaProps) {
+  const { venda, agora, corrigindo, aoAbrir, aoFechar, aoFocarTitulo, aoMudou, avisar, jornada } = props;
   const cliente = nomeDoCliente(venda);
   const doBling = venda.origem === "bling";
   const idPainel = `painel-corrigir-${venda.id}`;
@@ -300,6 +312,19 @@ function VendaNaLista({ venda, agora, corrigindo, aoAbrir, aoFechar, aoFocarTitu
           />
         </div>
       )}
+      {jornada && venda.rastro && (
+        <OrigemDaVendaNaLista
+          venda={venda}
+          rastro={venda.rastro}
+          cliente={cliente}
+          aberta={props.origemAberta}
+          aoAbrir={props.aoAbrirOrigem}
+          aoFechar={props.aoFecharOrigem}
+          aoFocarTitulo={aoFocarTitulo}
+          aoMudou={aoMudou}
+          anunciar={props.anunciar}
+        />
+      )}
     </li>
   );
 }
@@ -314,6 +339,9 @@ function VendaNaLista({ venda, agora, corrigindo, aoAbrir, aoFechar, aoFocarTitu
 export function MinhasVendas({ estado }: { estado: MinhasVendasEstado }) {
   const { dados, erro, recarregar } = estado;
   const [corrigindo, setCorrigindo] = useState<string | null>(null);
+  // Um painel por vez: abrir "Origem" fecha "Corrigir" e vice-versa.
+  const [origemAberta, setOrigemAberta] = useState<string | null>(null);
+  const [anuncio, setAnuncio] = useState("");
   const [aviso, setAviso] = useState("");
   const tituloRef = useRef<HTMLHeadingElement>(null);
   const agora = new Date();
@@ -323,7 +351,7 @@ export function MinhasVendas({ estado }: { estado: MinhasVendasEstado }) {
     <section aria-labelledby="minhas-vendas-titulo" className="mt-2 flex flex-col gap-2.5">
       <div className="flex items-baseline justify-between gap-3">
         <h2 id="minhas-vendas-titulo" ref={tituloRef} tabIndex={-1} className="font-brand text-15 font-bold text-volt-950">
-          Minhas vendas · {nomeDoMes(dados?.mes ?? monthBR(agora))}
+          {dados?.daLoja ? "Vendas da loja" : "Minhas vendas"} · {nomeDoMes(dados?.mes ?? monthBR(agora))}
         </h2>
         {dados && <span className="text-13 text-slate-600">{rotuloDeVendas(dados.quantidade)}</span>}
       </div>
@@ -333,10 +361,16 @@ export function MinhasVendas({ estado }: { estado: MinhasVendasEstado }) {
         {aviso}
       </p>
 
+      {dados?.jornada && (
+        <p role="status" className="sr-only">
+          {anuncio}
+        </p>
+      )}
+
       {dados ? (
         <>
           <div className="flex items-baseline justify-between gap-3 rounded-xl bg-volt-950 px-4 py-3.5">
-            <span className="text-13 text-canvas-100">{comBling ? "Vendido no mês" : "Vendido por você no mês"}</span>
+            <span className="text-13 text-canvas-100">{comBling || dados.daLoja ? "Vendido no mês" : "Vendido por você no mês"}</span>
             <span data-testid="vendas-total-do-mes" className="font-data text-20 font-semibold tabular-nums text-paper-0">
               {brl.format(dados.total)}
             </span>
@@ -363,6 +397,7 @@ export function MinhasVendas({ estado }: { estado: MinhasVendasEstado }) {
                   corrigindo={corrigindo === venda.id}
                   aoAbrir={() => {
                     setAviso("");
+                    setOrigemAberta(null);
                     setCorrigindo(venda.id);
                   }}
                   // Só fecha o painel DESTA venda: uma resposta atrasada não fecha o que ela abriu depois.
@@ -370,6 +405,16 @@ export function MinhasVendas({ estado }: { estado: MinhasVendasEstado }) {
                   aoFocarTitulo={() => tituloRef.current?.focus()}
                   aoMudou={recarregar}
                   avisar={setAviso}
+                  jornada={dados.jornada === true}
+                  origemAberta={origemAberta === venda.id}
+                  aoAbrirOrigem={() => {
+                    setAviso("");
+                    setAnuncio("");
+                    setCorrigindo(null);
+                    setOrigemAberta(venda.id);
+                  }}
+                  aoFecharOrigem={() => setOrigemAberta((atual) => (atual === venda.id ? null : atual))}
+                  anunciar={setAnuncio}
                 />
               ))}
             </ul>

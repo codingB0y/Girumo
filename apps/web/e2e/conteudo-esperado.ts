@@ -93,6 +93,12 @@ async function chatIndisponivel(request: APIRequestContext): Promise<string | nu
   return liberado ? null : "A loja de QA não tem chat_enabled; libere em Admin › Loja › Chat do site.";
 }
 
+async function produtosIndisponivel(request: APIRequestContext): Promise<string | null> {
+  const res = await request.get("/api/site/status");
+  const liberado = res.ok() && ((await res.json()) as { enabled?: boolean }).enabled === true;
+  return liberado ? null : "A loja de QA não tem site_enabled; libere em Admin › Loja.";
+}
+
 /**
  * Pega o primeiro texto util de uma lista de registros da API.
  *
@@ -188,6 +194,12 @@ export const CONTEUDO_ESPERADO: Record<string, ConteudoEsperado> = {
     },
   },
 
+  "/painel/produtos": {
+    ancora: /vêm da Yampi/,
+    semLista: "A lista vem da Yampi, que a loja de QA não tem; painel-produtos.spec.ts cobre a lista com a rota respondida.",
+    indisponivel: produtosIndisponivel,
+  },
+
   "/painel/comunidades": {
     // NAO "Comunidades": e o rotulo do item de menu (painel-nav.ts), entao
     // casaria em qualquer tela do painel. O subtitulo e do cabecalho desta
@@ -249,7 +261,8 @@ export const CONTEUDO_ESPERADO: Record<string, ConteudoEsperado> = {
     ancora: /Disparos/,
     lista: {
       api: "/api/disparos",
-      marca: (j) => primeiroTexto(j, ...NOME),
+      // O disparo nao tem nome: a linha do historico mostra o texto do post.
+      marca: (j) => primeiroTexto(j, "body"),
       // "disparo" na casca antiga, "post" na Vitrine — a tela nova fala como a
       // lojista fala. Vale nas duas ate o PR 10.
       vazio: /Nenhum (disparo|post)/i,
@@ -362,6 +375,12 @@ export const CONTEUDO_ESPERADO: Record<string, ConteudoEsperado> = {
     semLista: "Formulario de criacao; nao lista registro existente.",
   },
 
+  "/painel/pages/site/dados": {
+    // A loja de QA não tem `site_enabled`: a rota responde 404 e a tela diz isso. Com a liberação, o formulário.
+    ancora: /Nome da loja|Página não encontrada/,
+    semLista: "Formulário dos dados da loja; não lista registro existente.",
+  },
+
   "/painel/resultados": {
     ancora: /Resultados/,
     semLista:
@@ -373,6 +392,18 @@ export const CONTEUDO_ESPERADO: Record<string, ConteudoEsperado> = {
     ancora: /Do anúncio à venda|Ainda não chegou nenhum cadastro com origem/,
     semLista:
       "Agrega cadastros, entradas e pedidos em funil; quem confere o número contra o banco é o teste de integração de attribution_report.",
+  },
+
+  "/painel/resultados/clientes": {
+    // A loja de QA não tem a Jornada: a rota volta para Resultados. A tela ligada é do painel-jornada-clientes.spec.ts.
+    ancora: /Do clique ao cliente/,
+    semLista: "Jornada desligada redireciona; com ela ligada, a lista é conferida com rota interceptada no spec próprio.",
+  },
+
+  "/painel/resultados/rastreamento": {
+    // A loja de QA não tem a Jornada: a rota volta para Resultados. A tela ligada é do painel-jornada-rastreamento.spec.ts.
+    ancora: /Do clique ao cliente/,
+    semLista: "Jornada desligada redireciona; com ela ligada, as listas são conferidas com rota interceptada no spec próprio.",
   },
 
   "/painel/vendas/entregas": {

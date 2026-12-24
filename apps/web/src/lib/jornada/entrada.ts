@@ -21,6 +21,8 @@ const CANAIS_DE_BUSCA = ["Google", "Bing"];
 const MEIOS_DE_GRUPO = ["grupo", "privado"];
 /** De duas letras, só estas valem com sufixo: "an-…" e "tt-…" são começo de nome de loja. */
 const CURTAS_COM_SUFIXO = ["ig", "fb", "wa"];
+/** `ads-…`, `anuncio-…`: a loja marcou o link do anúncio só com a fonte. "adsense" e "bads" são outra palavra. */
+const FONTE_DE_ANUNCIO_RE = /^(?:ads|an[uú]ncio)(?:$|[-_\s\d])/i;
 const FONTE_DO_CHAT = "chat-girumo";
 /** `{{ad.id}}` da Meta ou `{keyword}` do Google que chegou sem ser trocado. */
 const MACRO_RE = /\{\{[^{}]*\}\}|^\{[^{}]*\}$/;
@@ -74,6 +76,13 @@ function canalETipo(e: EntradaDaVisita): { canal: string; tipo: TipoDaEntrada } 
     pagina: `https://${e.h}`,
   };
   if (doTikTok) sinais.fonte = "tiktok";
+  if (fonte && FONTE_DE_ANUNCIO_RE.test(fonte)) {
+    // A fonte só diz que é anúncio. A rede é a do clique ou, sem ele, a do referrer; sem os dois, fica o nome da fonte.
+    const doClique = sinais.gclid ? null : x.ttclid ? "tiktok" : x.fbclid ? "meta" : null;
+    const anuncio = classificarOrigem({ ...sinais, fonte: doClique, meio: "paid" });
+    const { canal } = anuncio.canal === "Direto" ? classificarOrigem({ ...sinais, fonte, meio: "paid" }) : anuncio;
+    return { canal, tipo: "pago" };
+  }
   let o = classificarOrigem(sinais);
 
   if (daBio) {

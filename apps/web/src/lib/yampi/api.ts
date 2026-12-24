@@ -2,7 +2,7 @@ import "server-only";
 
 import { chaveDeIntegracoes } from "@/lib/security/secret-box";
 
-import { criarClienteYampi, YampiErro, type ClienteYampi, type Query } from "./cliente";
+import { criarClienteYampi, YampiErro, type ClienteYampi, type OpcoesDaChamada, type Query } from "./cliente";
 import { marcarCredencialInvalida } from "./credencial-invalida";
 import { abrirCredenciais } from "./credenciais";
 import type { ConexaoYampi } from "./tipos";
@@ -32,8 +32,8 @@ export function yampiGet<T>(conexao: ConexaoYampi, caminho: string, query?: Quer
   return comCliente(conexao, (c) => c.get<T>(caminho, query));
 }
 
-export function yampiPost<T>(conexao: ConexaoYampi, caminho: string, corpo: unknown): Promise<T> {
-  return comCliente(conexao, (c) => c.post<T>(caminho, corpo));
+export function yampiPost<T>(conexao: ConexaoYampi, caminho: string, corpo: unknown, opcoes?: OpcoesDaChamada): Promise<T> {
+  return comCliente(conexao, (c) => c.post<T>(caminho, corpo, opcoes));
 }
 
 export function yampiApagar(conexao: ConexaoYampi, caminho: string): Promise<void> {

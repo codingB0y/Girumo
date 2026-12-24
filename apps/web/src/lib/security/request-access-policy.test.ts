@@ -79,6 +79,10 @@ test("cron endpoints use handler-level authentication", () => {
   assert.equal(classifyRequest("/api/cron/ig-lembretes/outra", "GET"), "user");
   assert.equal(classifyRequest("/api/cron/rastreio", "GET"), "cron");
   assert.equal(classifyRequest("/api/cron/rastreio/outra", "GET"), "user");
+  assert.equal(classifyRequest("/api/cron/produtos", "GET"), "cron");
+  assert.equal(classifyRequest("/api/cron/produtos/outra", "GET"), "user");
+  assert.equal(classifyRequest("/api/cron/anuncios", "GET"), "cron");
+  assert.equal(classifyRequest("/api/cron/anuncios/outra", "GET"), "user");
   // Path exato: um sufixo não herda a isenção do gate de sessão.
   assert.equal(classifyRequest("/api/cron/bling/outra", "GET"), "user");
 });
@@ -288,6 +292,11 @@ test("acertar so um prefixo do token nao passa", () => {
 test("o cron da Yampi usa a autenticação do próprio handler, em path exato", () => {
   assert.equal(classifyRequest("/api/cron/yampi", "GET"), "cron");
   assert.equal(classifyRequest("/api/cron/yampi/outra", "GET"), "user");
+});
+
+test("o cron da Jornada usa a autenticação do próprio handler, em path exato", () => {
+  assert.equal(classifyRequest("/api/cron/jornada", "GET"), "cron");
+  assert.equal(classifyRequest("/api/cron/jornada/outra", "GET"), "user");
 });
 
 test("todo cron do vercel.json está na lista de crons da política — fora dela o cron leva 401 do gate de sessão em produção", () => {

@@ -61,13 +61,19 @@ const FOLGA_PARA_OUTRA_RODADA_MS = 10_000;
 /** O Bling para a 5 s do fim: dá para gravar o que chegou e soltar a trava. */
 const FOLGA_DO_BLING_MS = 5_000;
 const LOTE_DA_FILA = 20;
+/** O teto do detalhe da Jornada numa loja. O cron do Bling dá menos quando há muitas lojas para o mesmo tempo. */
+export const DETALHES_MS = 20_000;
+/** O detalhe da Jornada deixa livre o que outra rodada pede: o aviso que chega durante ele encontra a trava ocupada. */
+const RESERVA_DA_FILA_MS = MINIMO_PARA_UMA_LINHA_MS + FOLGA_DO_BLING_MS;
+const DETALHES_MINIMO_MS = 5_000;
 const SITUACOES_VALEM_MS = 24 * 3_600_000;
 /** Paradas que não pedem atenção de ninguém: sem as variáveis, loja desligada, orçamento acabou. */
 const PARADAS_DE_ROTINA: ReadonlySet<Parada> = new Set(["indisponivel", "inativa", "orcamento"]);
 
 /**
  * `orcamentoMs`: quanto a execução trabalha. `vidaMs`: quanto resta à função que a roda (o `maxDuration`
- * da rota menos o que ela já gastou) — a chamada com efeito que não termina antes disso nem começa.
+ * da rota menos o que ela já gastou) — a chamada com efeito que não termina antes disso nem começa. `detalhesMs`:
+ * quanto o detalhe da Jornada, o último passo, pode gastar; 0 = nesta execução ele não roda.
  */
 export async function sincronizarLoja(
   tenantId: string,
@@ -75,6 +81,7 @@ export async function sincronizarLoja(
   orcamentoMs: number,
   vidaMs: number,
   deps: DepsBling = depsDeProducao(),
+  detalhesMs: number = DETALHES_MS,
 ): Promise<Resultado> {
   const credenciais = deps.oauth.credenciais();
   const chave = deps.cifra.chave();
@@ -84,7 +91,7 @@ export async function sincronizarLoja(
   const agora = deps.agora().getTime();
   const prazos = { fim: agora + orcamentoMs, orcamento: orcamentoMs, morte: agora + vidaMs };
   const novos = { falhasSeguidas: 0, historicoTerminou: false, listagemRespondeu: false, ultimoErro: null, renovouPor401: false, parNaoGravado: null };
-  const ex: Execucao = { ...vazio, ...novos, ...prazos, gatilho, deps, credenciais, chave, podeRelerSituacoes: soNaPrimeiraVez() };
+  const ex: Execucao = { ...vazio, ...novos, ...prazos, detalhes: detalhesMs, gatilho, deps, credenciais, chave, podeRelerSituacoes: soNaPrimeiraVez() };
   try {
     await rodadas(ex);
   } catch (e) {
@@ -176,6 +183,26 @@ async function passos(r: Rodada, primeira: boolean): Promise<void> {
     await semSegurarAFila(r, () => importarHistorico(r, cliente));
   }
   await drenar(r, cliente);
+  if (primeira && r.ex.gatilho === "cron") await lerDetalhesDaJornada(r, cliente);
+}
+
+/**
+ * Último passo, só com a fila vazia e tempo de sobra. O que der errado nele não é falha da integração: não conta no
+ * disjuntor, não vai ao cartão nem ao resultado. A renovação do token que falhar no meio já deixou na conexão o que é
+ * verdade para a próxima execução.
+ */
+async function lerDetalhesDaJornada(r: Rodada, cliente: ClienteBling): Promise<void> {
+  const { ex } = r;
+  if (ex.detalhes < DETALHES_MINIMO_MS || resto(ex) < RESERVA_DA_FILA_MS + DETALHES_MINIMO_MS) return;
+  const { falhas, ultimoErro } = ex;
+  try {
+    const agora = () => agoraMs(ex);
+    await ex.deps.detalhes(ex.tenantId, cliente, { agora, prazo: Math.min(agora() + ex.detalhes, ex.fim - RESERVA_DA_FILA_MS) });
+  } catch {
+    console.warn(`[bling/sincronizar] ${rotulo(ex.tenantId)}: o detalhe da Jornada foi interrompido`);
+  }
+  ex.falhas = falhas;
+  ex.ultimoErro = ultimoErro;
 }
 
 /**
