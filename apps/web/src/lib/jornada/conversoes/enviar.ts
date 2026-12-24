@@ -15,7 +15,7 @@ import { lerSite, type AvisoDaLoja } from "@/lib/stores/jornada-sites";
 import { chavesEmOptout } from "@/lib/stores/optouts";
 
 import { destinoDoGoogle, lerDestinoDoGoogle, type Conversoes } from "./config";
-import { decidirLinha, MAX_RECUSAS, MAX_TENTATIVAS, proximaTentativa, proximoOlhar, respostaDaPessoa, type Plataforma } from "./decidir";
+import { decidirLinha, MAX_RECUSAS, MAX_TENTATIVAS, OLHAR_DE_NOVO_MS, proximaTentativa, proximoOlhar, respostaDaPessoa, type Plataforma } from "./decidir";
 import { corpoDoLote, eventoDoGoogle, idsDoLote, JA_ESTAVA_LA, lerResultadoDoPedido, type DestinoDoGoogle, type EventoDoGoogle } from "./google";
 import { corpoDaMeta, lerFalhaDaMeta, type DaHora, type Falha } from "./meta";
 
@@ -54,7 +54,7 @@ export type DepsDoEnvio = typeof DEPS_DO_ENVIO;
 
 /** Uma plataforma que parou nesta rodada: nada mais vai a ela. `selo` diz qual código foi recusado. */
 export type Parada = { tipo: "credencial"; selo: string } | { tipo: "espera" };
-export type Resumo = { enviadas: number; pulados: number; falhas: number; paradas: Partial<Record<Plataforma, Parada>>; usadas: Set<Plataforma> };
+export type Resumo = { enviadas: number; pulados: number; falhas: number; paradas: Partial<Record<Plataforma, Parada>>; usadas: Set<Plataforma>; /** Um lote inteiro recusado: o problema é a conta ou a ação. */ semDestino: boolean };
 
 const seloDe = (segredo: string): string => sha256Hex(segredo).slice(0, 12);
 
@@ -82,8 +82,9 @@ export async function selosDaLoja(tenantId: string, c: Conversoes, deps: DepsDoE
   return { meta: pixel ? seloDe(pixel.token) : null, google: credencial?.tipo === "loja" ? seloDe(credencial.selo) : (credencial?.tipo ?? null) };
 }
 
-type DoEnvio = { ok: true; pedido: string | null } | { ok: false; tipo: Falha; codigo: string };
-type DoItem = { ok: true; pedido: string | null; indice: number } | { ok: false; tipo: Falha; codigo: string } | { ok: false; tipo: "sem_tempo" };
+/** `incerto`: não veio resposta, e pode ter chegado. */
+type DoEnvio = { ok: true; pedido: string | null } | { ok: false; tipo: Falha; codigo: string; incerto?: boolean };
+type DoItem = { ok: true; pedido: string | null; indice: number } | { ok: false; tipo: Falha | "destino"; codigo: string; incerto?: boolean } | { ok: false; tipo: "sem_tempo" };
 
 /** Um evento torto derruba o pedido inteiro: recusado, o lote se divide até sobrar só ele. */
 export async function enviarDividindo<T>(itens: readonly T[], enviar: (lote: readonly T[]) => Promise<DoEnvio>, acabou: () => boolean): Promise<DoItem[]> {
@@ -101,10 +102,13 @@ export async function enviarDividindo<T>(itens: readonly T[], enviar: (lote: rea
     const meio = Math.ceil(lote.length / 2);
     return [...(await mandar(lote.slice(0, meio))), ...(await mandar(lote.slice(meio)))];
   };
-  return itens.length === 0 ? [] : mandar(itens);
+  const feitos = itens.length === 0 ? [] : await mandar(itens);
+  // Nenhum serviu: o torto é o destino (ação apagada, conta com problema), e não cada evento.
+  if (feitos.length > 1 && feitos.every((r) => !r.ok && r.tipo === "recusa")) return feitos.map((r) => ({ ...r, tipo: "destino" }) as DoItem);
+  return feitos;
 }
 
-type Pronta<T> = { linha: LinhaDaFila; corpo: T };
+type Pronta<T> = { linha: LinhaDaFila; corpo: T; zerou: boolean };
 type Destino<T> = { ref: string; itens: Pronta<T>[]; enviar: (lote: readonly Pronta<T>[]) => Promise<DoEnvio>; selo: string };
 
 /** Uma rodada na loja. `ids`: só estas linhas (a primeira tentativa, logo depois de a pessoa agir). */
@@ -113,7 +117,7 @@ export async function esvaziarFila(
   p: { conversoes: Conversoes; plataformas: readonly Plataforma[]; acabou: () => boolean; ids?: readonly string[]; daHora?: DaHora },
   deps: DepsDoEnvio = DEPS_DO_ENVIO,
 ): Promise<Resumo> {
-  const resumo: Resumo = { enviadas: 0, pulados: 0, falhas: 0, paradas: {}, usadas: new Set() };
+  const resumo: Resumo = { enviadas: 0, pulados: 0, falhas: 0, paradas: {}, usadas: new Set(), semDestino: false };
   const vez = criarVez(tenantId, p.conversoes, deps);
   while (!p.acabou()) {
     const abertas = p.plataformas.filter((x) => !resumo.paradas[x]);
@@ -182,12 +186,12 @@ function criarVez(tenantId: string, c: Conversoes, deps: DepsDoEnvio) {
       } else if (destino?.por === "meta" && destino.corpo) {
         const { pixel, corpo } = destino;
         const grupo = daMeta.get(pixel.pixelId) ?? { ref: pixel.pixelId, itens: [], selo: seloDe(pixel.token), enviar: paraMeta(tenantId, pixel, deps) };
-        grupo.itens.push({ linha, corpo });
+        grupo.itens.push({ linha, corpo, zerou: false });
         daMeta.set(pixel.pixelId, grupo);
       } else if (destino?.por === "google" && destino.corpo) {
         const { ref, alvo, corpo } = destino;
         const grupo = doGoogle.get(ref) ?? { ref, itens: [], selo: seloDoGoogle(destino.credencial), enviar: paraGoogle(tenantId, alvo, destino.credencial, deps) };
-        grupo.itens.push({ linha, corpo });
+        grupo.itens.push({ linha, corpo, zerou: linha.evento === "venda" && corpo.conversionValue === 0 && (linha.motivo === "cancelada" || d.venda?.cancelada === true) });
         doGoogle.set(ref, grupo);
       }
     }
@@ -197,21 +201,29 @@ function criarVez(tenantId: string, c: Conversoes, deps: DepsDoEnvio) {
   };
 }
 
+/**
+ * Já saiu, e volta para corrigir o valor. Também a cancelada cujo envio ficou sem resposta (`destino` guardado): pode ter
+ * chegado, e no Google o zero desfaz o valor; se não tinha chegado, conta uma conversão que vale zero.
+ */
+const ehCorrecao = (linha: LinhaDaFila, d: DadosDaLinha): boolean =>
+  linha.enviadaEm !== null || (linha.plataforma === "google" && linha.evento === "venda" && linha.destino !== null && d.venda?.cancelada === true);
+
 function decisaoDe(linha: LinhaDaFila, d: DadosDaLinha, c: Conversoes, aviso: AvisoDaLoja, optouts: ReadonlySet<string>) {
   const resposta = respostaDaPessoa(d.navegadores, aviso.versao);
   return {
-    em: linha.em, correcao: linha.enviadaEm !== null, esquecida: d.esquecida, venda: d.venda, yampiJaAvisa: c.yampi_ja_avisa,
+    em: linha.em, correcao: ehCorrecao(linha, d), esquecida: d.esquecida, venda: d.venda, yampiJaAvisa: c.yampi_ja_avisa,
     ligada: linha.plataforma === "meta" || linha.evento === "contato" || c.google !== null,
     permissao: {
-      aviso: aviso.modo === "aviso" ? ("aviso" as const) : ("sem_aviso" as const), resposta, visitou: d.navegadores.length > 0,
-      semVisita: aviso.sem_visita === true, declarado: !!aviso.declarado_em, descadastrada: d.telefones.some((t) => optouts.has(t)),
+      aviso: aviso.modo === "aviso" ? ("aviso" as const) : ("sem_aviso" as const), resposta, visitou: d.visitou,
+      semVisita: aviso.sem_visita === true, declarado: !!aviso.declarado_em, descadastrada: [...d.telefones, ...d.telefonesDeQuemRepete].some((t) => optouts.has(t)),
     },
     consentiu: resposta === "pode",
   };
 }
 
 function prepararMeta(linha: LinhaDaFila, d: DadosDaLinha, c: Conversoes, campanhas: CampanhaComMetadata[], daHora: DaHora | null) {
-  const pixel = pixelDaLoja(campanhas, c, linha.destino);
+  // O pixel guardado que a loja já não tem não prende a linha: vale o de agora.
+  const pixel = (linha.destino ? pixelDaLoja(campanhas, c, linha.destino) : null) ?? (linha.evento === "contato" && linha.destino ? null : pixelDaLoja(campanhas, c, null));
   if (!pixel) return null;
   const corpo = corpoDaMeta(linha.evento, { chave: linha.chave, em: linha.em, ...d.meta, campanha: { nome: pixel.nome, evento: pixel.evento }, daHora });
   return { por: "meta" as const, pixel, corpo };
@@ -219,7 +231,9 @@ function prepararMeta(linha: LinhaDaFila, d: DadosDaLinha, c: Conversoes, campan
 
 async function prepararGoogle(linha: LinhaDaFila, d: DadosDaLinha, c: Conversoes, credencial: (conta: string) => Promise<CredencialDoGoogle>, consentiu: boolean) {
   const acao = linha.evento === "venda" ? c.google?.venda : linha.evento === "contato_bom" ? c.google?.contato_bom : null;
-  const ref = linha.destino ?? (c.google && acao ? destinoDoGoogle(c.google.account_id, acao) : null);
+  // A conta guardada que a loja trocou não prende a linha: vale a de agora. A do chat vem de quem enfileirou.
+  const guardado = linha.evento === "contato" || lerDestinoDoGoogle(linha.destino)?.conta === c.google?.account_id ? linha.destino : null;
+  const ref = guardado ?? (c.google && acao ? destinoDoGoogle(c.google.account_id, acao) : null);
   const alvo = lerDestinoDoGoogle(ref);
   if (!ref || !alvo) return null;
   const da = await credencial(alvo.conta);
@@ -227,8 +241,10 @@ async function prepararGoogle(linha: LinhaDaFila, d: DadosDaLinha, c: Conversoes
   if (da.tipo === "girumo" && linha.evento !== "contato") return null;
   const contato = linha.evento === "contato";
   // Cancelada: o mesmo evento, com a mesma chave, valendo zero.
-  const valor = linha.evento === "venda" ? (linha.motivo === "cancelada" ? 0 : linha.valor) : null;
-  const corpo = eventoDoGoogle({
+  const valor = linha.evento === "venda" ? (linha.motivo === "cancelada" || d.venda?.cancelada ? 0 : linha.valor) : null;
+  // Venda que sumiu (absorvida pela do par): nada sai pela primeira vez sem saber se ela ainda vale.
+  const semVenda = !contato && linha.evento !== "contato_bom" && !d.venda && linha.enviadaEm === null;
+  const corpo = semVenda ? null : eventoDoGoogle({
     chave: linha.chave, em: linha.em, clique: d.clique, valor,
     // O do chat leva só o clique, como hoje.
     telefones: contato ? [] : d.telefones, emails: contato ? [] : d.emails, consentiu: consentiu && !contato,
@@ -247,7 +263,7 @@ function paraMeta(tenantId: string, pixel: PixelEscolhido, deps: DepsDoEnvio) {
     if (r.ok) return { ok: true, pedido: null };
     const falha = lerFalhaDaMeta(r.raw);
     console.warn(`[jornada/conversoes] loja ${tenantId}: ${falha.codigo}, lote de ${lote.length}`);
-    return { ok: false, ...falha };
+    return { ok: false, ...falha, incerto: r.raw === undefined };
   };
 }
 
@@ -264,12 +280,13 @@ function paraGoogle(tenantId: string, alvo: DestinoDoGoogle, credencial: Credenc
     const r = await deps.google(corpoDoLote(alvo, corpos, false), idsDoLote(alvo, corpos), credencial.tipo === "loja" ? credencial.token : undefined);
     if (r.ok) return { ok: true, pedido: r.requestId };
     // Sem a chave da Girumo nenhum pedido saiu: é problema nosso, e a loja não é avisada.
+    const incerto = !r.semToken && (r.status === 0 || r.status === 504);
     const falha = r.semToken ? { tipo: "espera" as const, codigo: "google sem token" } : lerFalhaDoGoogle(r.status);
     console.warn(`[jornada/conversoes] loja ${tenantId}: ${falha.codigo}, lote de ${lote.length}: ${r.status === 0 ? "" : r.erro}`);
     if (r.status === 401 && credencial.tipo === "loja") {
       await deps.marcarReautorizar(tenantId, "api_401", credencial.selo).catch(() => console.warn(`[jornada/conversoes] loja ${tenantId}: não marcou reautorizar`));
     }
-    return { ok: false, ...falha };
+    return { ok: false, ...falha, incerto };
   };
 }
 
@@ -284,11 +301,18 @@ async function mandarDestinos<T>(por: Plataforma, destinos: Destino<T>[], acabou
     }
     const itens = await enviarDividindo(d.itens, d.enviar, acabou);
     itens.forEach((r, i) => {
-      const { linha } = d.itens[i];
+      const { linha, zerou } = d.itens[i];
       if (r.ok) resumo.usadas.add(por);
       else if (r.tipo === "credencial") resumo.paradas[por] = { tipo: "credencial", selo: d.selo };
       else if (r.tipo === "espera") resumo.paradas[por] = { tipo: "espera" };
-      resultados.push(r.ok ? enviada(linha, d.ref, r, agora) : r.tipo === "sem_tempo" || r.tipo === "credencial" ? devolvida(linha, agora, r.tipo === "credencial" ? r.codigo : null) : tentada(linha, d.ref, r, agora));
+      if (r.ok) resultados.push(enviada(linha, d.ref, { ...r, zerou }, agora));
+      else if (r.tipo === "sem_tempo") resultados.push(devolvida(linha, agora));
+      else if (r.tipo === "credencial") resultados.push(devolvida(linha, agora, r.codigo));
+      else if (r.tipo === "destino") {
+        resumo.semDestino = true;
+        resultados.push({ ...pulada(linha, "sem_conta", agora), last_error: r.codigo });
+      }
+      else resultados.push(tentada(linha, d.ref, { ...r, tipo: r.tipo }, agora));
     });
   }
   return resultados;
@@ -296,22 +320,22 @@ async function mandarDestinos<T>(por: Plataforma, destinos: Destino<T>[], acabou
 
 const motivoGuardado = (linha: LinhaDaFila): "cancelada" | null => (linha.motivo === "cancelada" ? "cancelada" : null);
 
-function enviada(linha: LinhaDaFila, ref: string, r: { pedido: string | null; indice: number }, agora: Date): ResultadoDaLinha {
-  const cancelada = motivoGuardado(linha);
+function enviada(linha: LinhaDaFila, ref: string, r: { pedido: string | null; indice: number; zerou: boolean }, agora: Date): ResultadoDaLinha {
+  const cancelada = r.zerou ? "cancelada" : motivoGuardado(linha);
   return {
     id: linha.id, status: "enviado", reason: cancelada, attempts: linha.tentativas, next_at: null, sent_at: agora.toISOString(), dest_ref: ref,
-    ...(cancelada && linha.enviadaEm ? { value: 0 } : {}), last_error: null, request_id: r.pedido, request_index: r.pedido === null ? null : r.indice,
+    ...(r.zerou ? { value: 0 } : {}), last_error: null, request_id: r.pedido, request_index: r.pedido === null ? null : r.indice,
   };
 }
 
-function tentada(linha: LinhaDaFila, ref: string, r: { tipo: Falha; codigo: string }, agora: Date): ResultadoDaLinha {
+function tentada(linha: LinhaDaFila, ref: string, r: { tipo: Falha; codigo: string; incerto?: boolean }, agora: Date): ResultadoDaLinha {
   const attempts = linha.tentativas + 1;
   const desiste = attempts >= (r.tipo === "recusa" ? MAX_RECUSAS : MAX_TENTATIVAS);
   return {
     id: linha.id, status: desiste ? "falhou" : "pendente", reason: motivoGuardado(linha), attempts,
     next_at: desiste ? null : proximaTentativa(attempts, agora).toISOString(), last_error: r.codigo,
     // Sem resposta, pode ter chegado: a nova tentativa vai ao mesmo lugar, que junta as duas pela chave.
-    ...(r.tipo === "espera" ? { dest_ref: ref } : {}),
+    ...(r.incerto ? { dest_ref: ref } : {}),
   };
 }
 
@@ -334,13 +358,16 @@ const ESPERA_DO_RESULTADO_MS = 30 * MINUTO_MS;
 const DESISTE_DO_RESULTADO_MS = 48 * 60 * MINUTO_MS;
 const MAX_A_CONFERIR = 200;
 /** A ação que a loja acabou de criar, ou um erro do Google: a mesma conversão vale mais tarde. */
-const PASSAGEIRAS = new Set(["DESTINATION_TOO_RECENTLY_CREATED", "INTERNAL_ERROR"]);
+const PASSAGEIRAS = new Set(["DESTINATION_TOO_RECENTLY_CREATED", "INTERNAL_ERROR", "TOO_RECENT_CLICK"]);
+/** O problema é da conta ou da ação (termos por assinar, ação desligada), e não do evento: volta quando a loja corrigir. */
+const DA_CONTA = /TERMS_NOT_SIGNED|DESTINATION|ACCOUNT|PERMISSION|CONVERSION_ACTION/;
 
-/** "Aceito" não é "contado": pergunta o resultado e marca o que o Google recusou. Devolve quantas recusou. */
-export async function conferirGoogle(tenantId: string, acabou: () => boolean, deps: DepsDoEnvio = DEPS_DO_ENVIO): Promise<number> {
+/** "Aceito" não é "contado": pergunta o resultado e marca o que o Google recusou. `daConta`: alguma, por problema da conta. */
+export async function conferirGoogle(tenantId: string, acabou: () => boolean, deps: DepsDoEnvio = DEPS_DO_ENVIO): Promise<{ recusadas: number; daConta: boolean }> {
   const agora = deps.agora();
   const linhas = await deps.paraConferir(tenantId, new Date(agora.getTime() - ESPERA_DO_RESULTADO_MS), MAX_A_CONFERIR);
   let recusadas = 0;
+  let daConta = false;
   for (const [pedido, dele] of Map.groupBy(linhas, (l) => l.pedido)) {
     if (acabou()) break;
     const alvo = lerDestinoDoGoogle(dele[0].destino);
@@ -362,11 +389,18 @@ export async function conferirGoogle(tenantId: string, acabou: () => boolean, de
       recusadas += 1;
       const tentativas = l.tentativas + 1;
       const volta = PASSAGEIRAS.has(razao) && tentativas < MAX_TENTATIVAS;
+      // O que o Google não contou não foi enviado: volta a valer a regra inteira, com os 7 dias dela.
+      if (!volta && DA_CONTA.test(razao) && l.motivo !== "cancelada") {
+        daConta = true;
+        await deps.gravarConferencia(tenantId, pedido, [l.id], { status: "pulado", motivo: "sem_conta", naoSaiu: true, erro: `google ${razao}`, proxima: new Date(agora.getTime() + OLHAR_DE_NOVO_MS) });
+        continue;
+      }
       await deps.gravarConferencia(tenantId, pedido, [l.id], {
+        naoSaiu: volta && l.motivo !== "cancelada",
         status: volta ? "pendente" : "falhou", erro: `google ${razao}`, tentativas, ...(volta ? { proxima: new Date(agora.getTime() + 6 * 60 * MINUTO_MS) } : {}),
       });
     }
     await deps.gravarConferencia(tenantId, pedido, certas, null);
   }
-  return recusadas;
+  return { recusadas, daConta };
 }

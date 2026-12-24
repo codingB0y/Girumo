@@ -38,17 +38,13 @@ const semMensagem = <T>(onde: string, p: Promise<T>): Promise<T> =>
   });
 
 type Valor = string | number;
-type Filtro = { neq?: [string, unknown]; gte?: [string, string]; ou?: string };
 
-async function buscar<T>(tenantId: string, tabela: string, colunas: string, coluna: string, valores: readonly (Valor | null | undefined)[], ordem: readonly string[], f: Filtro = {}): Promise<T[]> {
+async function buscar<T>(tenantId: string, tabela: string, colunas: string, coluna: string, valores: readonly (Valor | null | undefined)[], ordem: readonly string[]): Promise<T[]> {
   const unicos = [...new Set(valores.filter((v): v is Valor => v !== null && v !== undefined))];
   const linhas: T[] = [];
   for (let i = 0; i < unicos.length; i += LOTE) {
     for (let de = 0; ; de += PAGINA) {
       let q = getSupabaseAdmin().from(tabela).select(colunas).eq("tenant_id", tenantId).in(coluna, unicos.slice(i, i + LOTE));
-      if (f.neq) q = q.neq(f.neq[0], f.neq[1]);
-      if (f.gte) q = q.gte(f.gte[0], f.gte[1]);
-      if (f.ou) q = q.or(f.ou);
       for (const o of ordem) q = q.order(o, { ascending: true });
       const { data, error } = await q.range(de, de + PAGINA - 1);
       if (error) throw falha(tabela, error);
@@ -62,7 +58,7 @@ async function buscar<T>(tenantId: string, tabela: string, colunas: string, colu
 
 type Venda = {
   id: string; person_id: string | null; phone_key: string | null; status: string; forgotten_at: string | null; bling_order_id: Valor | null;
-  yampi_order_id: string | null; yampi_number: string | null; visitor_id: string | null; value: Valor;
+  order_id: string | null; yampi_order_id: string | null; yampi_number: string | null; visitor_id: string | null; value: Valor;
 };
 type Cadastro = {
   id: string; whatsapp: string; phone_key: string | null; email_hash: string | null; fbclid: string | null; fbc: string | null; fbp: string | null;
@@ -73,14 +69,18 @@ type Chave = { kind: string; value: string; person_id: string; shared: boolean }
 type Navegador = { id: string; person_id: string | null; consent: Consentimento; consent_version: number | null };
 type Visita = {
   id: string; person_id: string | null; visitor_id: string; started_at: string; gclid: string | null; gbraid: string | null; wbraid: string | null;
-  fbc: string | null; fbp: string | null;
+  fbc: string | null; fbp: string | null; consent: Consentimento;
 };
 type PedidoDoBling = { bling_order_id: Valor; numero: string | null; bling_contact_id: Valor | null; origem: EntradaEvento["origem"] | null };
 
 export type DadosDaLinha = {
   esquecida: boolean;
   venda: { cancelada: boolean; daYampi: boolean } | null;
+  /** Os de hoje e os de todas as visitas dela. Navegador que hoje é de outra pessoa só conta para o "só medir". */
   navegadores: { resposta: Consentimento; versao: number | null }[];
+  visitou: boolean;
+  /** Os telefones de quem divide com ela um telefone ou e-mail que vai sair: o descadastro de qualquer uma vale. */
+  telefonesDeQuemRepete: string[];
   /** As chaves de telefone dela, sem as da própria loja. */
   telefones: string[];
   emails: string[];
@@ -106,12 +106,15 @@ async function raizes(tenantId: string, ids: readonly (string | null)[]): Promis
   return raiz;
 }
 
+/** A venda lançada à mão que a loja apagou. */
+const semIds = (v: Venda): boolean => v.order_id === null && v.bling_order_id === null && v.yampi_order_id === null;
+
 const ultima = <T extends { started_at: string }>(visitas: readonly T[], serve: (v: T) => boolean): T | null =>
   visitas.reduce<T | null>((a, v) => (serve(v) && (!a || v.started_at > a.started_at) ? v : a), null);
 
 export async function lerDadosDaFila(tenantId: string, linhas: readonly LinhaDaFila[], telefonesDaLoja: readonly string[]): Promise<Map<string, DadosDaLinha>> {
   const [vendas, cadastros] = await Promise.all([
-    buscar<Venda>(tenantId, "journey_sales", "id, person_id, phone_key, status, forgotten_at, bling_order_id, yampi_order_id, yampi_number, visitor_id, value", "id",
+    buscar<Venda>(tenantId, "journey_sales", "id, person_id, phone_key, status, forgotten_at, order_id, bling_order_id, yampi_order_id, yampi_number, visitor_id, value", "id",
       linhas.map((l) => l.vendaId), ["id"]),
     buscar<Cadastro>(tenantId, "site_captures", "id, whatsapp, phone_key, email_hash, fbclid, fbc, fbp, page_url, source, chat_session_id, forgotten_at", "id",
       linhas.map((l) => l.cadastroId), ["id"]),
@@ -137,43 +140,57 @@ export async function lerDadosDaFila(tenantId: string, linhas: readonly LinhaDaF
     const venda = linha.vendaId ? (vendaPorId.get(linha.vendaId) ?? null) : null;
     const cadastro = linha.cadastroId ? (cadastroPorId.get(linha.cadastroId) ?? null) : null;
     const pedido = venda?.bling_order_id ? (pedidoPorId.get(Number(venda.bling_order_id)) ?? null) : null;
-    const contato = pedido?.bling_contact_id ? (contatos.get(Number(pedido.bling_contact_id)) ?? null) : null;
+    const guardado = pedido?.bling_contact_id ? (contatos.get(Number(pedido.bling_contact_id)) ?? null) : null;
+    // Contato com o telefone da própria loja é venda de balcão: o e-mail que houver nele não diz quem comprou.
+    const contato = guardado?.phoneKey && daLoja.has(guardado.phoneKey) ? null : guardado;
     const telefones = [venda?.phone_key, cadastro?.phone_key, contato?.phoneKey].filter((t): t is string => !!t && !daLoja.has(t));
     return { linha, venda, cadastro, sessao: cadastro?.chat_session_id ? (sessaoPorId.get(cadastro.chat_session_id) ?? null) : null, pedido, contato, telefones };
   });
 
   // Sem pessoa na linha, a dona do telefone: é ela que pode ter dito "só medir" no site.
-  const donas = await buscar<Chave>(tenantId, "journey_keys", "kind, value, person_id, shared", "value", fatos.flatMap((f) => f.telefones), ["kind", "value"]);
+  const emailsDe = (f: (typeof fatos)[number]) => [...(f.cadastro?.email_hash ? [f.cadastro.email_hash] : []), ...(f.contato?.metaHashes.em ?? [])];
+  const donas = await buscar<Chave>(tenantId, "journey_keys", "kind, value, person_id, shared", "value", fatos.flatMap((f) => [...f.telefones, ...emailsDe(f)]), ["kind", "value"]);
   const donaDe = new Map(donas.filter((k) => k.kind === "telefone" && !k.shared).map((k) => [k.value, k.person_id]));
-  const raiz = await raizes(tenantId, fatos.flatMap((f) => [f.linha.pessoaId, f.venda?.person_id ?? null, ...f.telefones.map((t) => donaDe.get(t) ?? null)]));
+  const raiz = await raizes(tenantId, fatos.flatMap((f) => [f.linha.pessoaId, f.venda?.person_id ?? null, ...f.telefones.map((t) => donaDe.get(t) ?? null)]).concat(donas.map((k) => k.person_id)));
   const pessoasDe = (f: (typeof fatos)[number]): string[] => [
     ...new Set([f.linha.pessoaId, f.venda?.person_id, ...f.telefones.map((t) => donaDe.get(t))].flatMap((p) => (p && raiz.get(p) ? [raiz.get(p) as string] : []))),
   ];
-  const pessoas = [...new Set(fatos.flatMap(pessoasDe))];
+  /** Donas de um telefone ou e-mail que vai sair, repartido ou não: não emprestam nada, mas a recusa delas vale. */
+  const repetemDe = (f: (typeof fatos)[number]): string[] => {
+    const valores = new Set([...f.telefones, ...emailsDe(f)]);
+    return donas.flatMap((k) => (valores.has(k.value) && raiz.get(k.person_id) ? [raiz.get(k.person_id) as string] : []));
+  };
+  const pessoas = [...new Set(fatos.flatMap((f) => [...pessoasDe(f), ...repetemDe(f)]))];
   const daVenda = vendas.map((v) => v.visitor_id);
-  const desde = new Date(Math.min(...linhas.map((l) => l.em.getTime())) - JANELA_MS).toISOString();
-  const comClique: Filtro = { gte: ["started_at", desde], ou: "gclid.not.is.null,gbraid.not.is.null,wbraid.not.is.null,fbc.not.is.null,fbp.not.is.null" };
-  const VISITA = "id, person_id, visitor_id, started_at, gclid, gbraid, wbraid, fbc, fbp";
+  const VISITA = "id, person_id, visitor_id, started_at, gclid, gbraid, wbraid, fbc, fbp, consent";
   const NAVEGADOR = "id, person_id, consent, consent_version";
   const [chaves, navA, navB, visA, visB] = await Promise.all([
     buscar<Chave>(tenantId, "journey_keys", "kind, value, person_id, shared", "person_id", pessoas, ["kind", "value"]),
     buscar<Navegador>(tenantId, "journey_visitors", NAVEGADOR, "person_id", pessoas, ["id"]),
     buscar<Navegador>(tenantId, "journey_visitors", NAVEGADOR, "id", daVenda, ["id"]),
-    buscar<Visita>(tenantId, "journey_visits", VISITA, "person_id", pessoas, ["started_at", "id"], comClique),
-    buscar<Visita>(tenantId, "journey_visits", VISITA, "visitor_id", daVenda, ["started_at", "id"], comClique),
+    buscar<Visita>(tenantId, "journey_visits", VISITA, "person_id", pessoas, ["started_at", "id"]),
+    buscar<Visita>(tenantId, "journey_visits", VISITA, "visitor_id", daVenda, ["started_at", "id"]),
   ]);
-  const navegadores = [...new Map([...navA, ...navB].map((n) => [n.id, n])).values()];
   const visitas = [...new Map([...visA, ...visB].map((v) => [v.id, v])).values()];
+  // O navegador passa para a última pessoa que se identificou nele; a visita da anterior continua com ela.
+  const conhecidos = new Set([...navA, ...navB].map((n) => n.id));
+  const navC = await buscar<Navegador>(tenantId, "journey_visitors", NAVEGADOR, "id", visA.map((v) => v.visitor_id).filter((id) => !conhecidos.has(id)), ["id"]);
+  const navegadores = [...new Map([...navA, ...navB, ...navC].map((n) => [n.id, n])).values()];
 
   const prontas = await Promise.all(fatos.map(async (f): Promise<[string, DadosDaLinha]> => {
     const { linha, venda, cadastro, sessao, pedido, contato } = f;
     const dela = new Set(pessoasDe(f));
+    const recusam = new Set([...dela, ...repetemDe(f)]);
+    const visitasDela = visitas.filter((v) => v.person_id !== null && recusam.has(v.person_id));
+    const ondeEsteve = new Set(visitasDela.map((v) => v.visitor_id));
+    const meus = navegadores.filter((n) => (n.person_id !== null && dela.has(n.person_id)) || (n.id === venda?.visitor_id && n.person_id === null));
+    const outros = navegadores.filter((n) => !meus.includes(n) && ((n.person_id !== null && recusam.has(n.person_id)) || ondeEsteve.has(n.id) || n.id === venda?.visitor_id));
     const minhas = chaves.filter((k) => dela.has(k.person_id) && !k.shared);
     const telefones = [...new Set([...f.telefones, ...minhas.filter((k) => k.kind === "telefone").map((k) => k.value)])].filter((t) => !daLoja.has(t));
     const emails = [...new Set([...(cadastro?.email_hash ? [cadastro.email_hash] : []), ...(contato?.metaHashes.em ?? []), ...minhas.filter((k) => k.kind === "email").map((k) => k.value)])];
     const ate = new Date(linha.em.getTime() + FOLGA_MS).toISOString();
     const limite = Date.parse(ate);
-    const antes = visitas.filter((v) => Date.parse(v.started_at) <= limite
+    const antes = visitas.filter((v) => Date.parse(v.started_at) <= limite && Date.parse(v.started_at) >= limite - JANELA_MS
       && ((v.person_id !== null && dela.has(v.person_id)) || (v.person_id === null && venda !== null && v.visitor_id === venda.visitor_id)));
 
     const hashes: HashesMeta = contato ? contato.metaHashes : {
@@ -195,10 +212,14 @@ export async function lerDadosDaFila(tenantId: string, linhas: readonly LinhaDaF
     const valor = linha.valor ?? Number(venda?.value ?? 0);
     return [linha.id, {
       esquecida: !!(venda?.forgotten_at || cadastro?.forgotten_at || sessao?.forgotten_at),
-      venda: venda && { cancelada: linha.evento === "venda" ? venda.status !== "paga" : venda.status === "cancelada", daYampi: venda.yampi_order_id !== null },
-      navegadores: navegadores
-        .filter((n) => (n.person_id !== null && dela.has(n.person_id)) || n.id === venda?.visitor_id)
-        .map((n) => ({ resposta: n.consent, versao: n.consent_version })),
+      venda: venda && { cancelada: semIds(venda) || (linha.evento === "venda" ? venda.status !== "paga" : venda.status === "cancelada"), daYampi: venda.yampi_order_id !== null },
+      navegadores: [
+        ...meus.map((n) => ({ resposta: n.consent, versao: n.consent_version })),
+        ...[...outros, ...visitasDela].filter((x) => x.consent === "so_medir").map(() => ({ resposta: "so_medir" as const, versao: null })),
+      ],
+      // Terminou o chat, o quiz, pôs na sacola: esteve no site, mesmo que o navegador dela não tenha ficado conhecido.
+      visitou: meus.length > 0 || venda?.visitor_id != null || visitas.some((v) => v.person_id !== null && dela.has(v.person_id)) || linha.evento === "contato" || linha.evento === "contato_bom",
+      telefonesDeQuemRepete: chaves.filter((k) => k.kind === "telefone" && recusam.has(k.person_id)).map((k) => k.value),
       telefones, emails, clique,
       meta: {
         hashes, fbc, fbp,

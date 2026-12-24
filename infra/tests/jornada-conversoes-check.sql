@@ -123,6 +123,13 @@ begin
   update public.conversion_outbox set occurred_at = now() - interval '31 days' where person_id = p1;
   perform pg_temp.espera((select count(*) = 1 from public.conversion_enqueue(ta, jsonb_build_array(jsonb_build_object(
     'event', 'contato_bom', 'platform', 'meta', 'event_key', 'bom-outro', 'person_id', p1, 'occurred_at', now())))), 'depois dos 30 dias');
+  -- O teto do dia: contato inventado em massa para aqui, e só o contato bom.
+  insert into public.conversion_outbox (tenant_id, event, platform, event_key, occurred_at)
+  select tb, 'contato_bom', 'meta', 'cheio-' || n, now() from generate_series(1, 500) n;
+  select k.person_id into v_c from public.journey_keys k where k.tenant_id = tb and k.value = '1100000001';
+  perform pg_temp.espera((select count(*) = 1 from public.conversion_enqueue(tb, jsonb_build_array(
+    jsonb_build_object('event', 'contato_bom', 'platform', 'meta', 'event_key', 'bom-a', 'person_id', v_c, 'occurred_at', now()),
+    jsonb_build_object('event', 'contato_bom', 'platform', 'google', 'event_key', 'bom-a', 'person_id', v_c, 'occurred_at', now())))), 'teto do dia');
   -- Id de outra loja vira nulo.
   perform public.conversion_enqueue(tb, jsonb_build_array(jsonb_build_object('event', 'contato', 'platform', 'meta', 'event_key', 'x', 'person_id', p1, 'occurred_at', now())));
   perform pg_temp.espera((select person_id is null from public.conversion_outbox where tenant_id = tb and event_key = 'x'), 'pessoa de outra loja');
@@ -157,6 +164,17 @@ begin
   perform pg_temp.colher(ta, false);
   perform pg_temp.espera((select string_agg(platform || event_key, ' ') = 'googleyampi-502' from public.conversion_outbox
     where tenant_id = ta and event_key in ('yampi-502', 'yampi-503', 'yampi-504')), 'com Bling');
+  -- As duas linhas entraram antes de casar: absorvida a da Yampi, a conversão dela que não saiu some, e a que saiu vai a zero.
+  perform pg_temp.venda(ta, '{"yampi_order_id": "y6", "yampi_number": "506"}', '{"value": 61, "phone_key": "1100000091"}');
+  perform pg_temp.venda(ta, '{"yampi_order_id": "y7", "yampi_number": "507"}', '{"value": 62, "phone_key": "1100000092"}');
+  perform pg_temp.venda(ta, '{"bling_order_id": 76}', '{"value": 63, "phone_key": "1100000093"}');
+  perform pg_temp.venda(ta, '{"bling_order_id": 77}', '{"value": 64, "phone_key": "1100000094"}');
+  perform pg_temp.colher(ta, false);
+  update public.conversion_outbox set status = 'enviado', sent_at = now(), next_at = null where tenant_id = ta and event_key in ('yampi-507', 'bling-76', 'bling-77');
+  perform public.journey_sale_upsert(ta, '{"bling_order_id": 76, "store_number": "506"}'); perform public.journey_sale_upsert(ta, '{"bling_order_id": 77, "store_number": "507"}');
+  perform pg_temp.colher(ta, false);
+  perform pg_temp.espera((select string_agg(concat_ws(':', event_key, status, reason), ' ' order by event_key) = 'bling-76:enviado bling-77:enviado yampi-507:pendente:cancelada'
+    from public.conversion_outbox where tenant_id = ta and event_key in ('yampi-506', 'yampi-507', 'bling-76', 'bling-77')), 'a conversão da linha absorvida: ' || pg_temp.fila(ta));
   -- A de antes de a loja ligar não entra.
   perform pg_temp.venda(ta, '{"bling_order_id": 72}', jsonb_build_object('value', 88, 'sold_at', now() - interval '3 days'));
   perform pg_temp.espera(pg_temp.colher(ta, false, '1 day') = 0 and pg_temp.colher(ta, false) = 1, 'o começo do envio');
@@ -225,7 +243,7 @@ begin
     jsonb_build_object('event', 'venda', 'platform', 'google', 'event_key', 'bling-90', 'sale_id', v_s, 'person_id', p2, 'occurred_at', now(), 'status', 'enviado'),
     jsonb_build_object('event', 'venda', 'platform', 'meta', 'event_key', 'bling-90', 'sale_id', v_s, 'person_id', p2, 'occurred_at', now())));
   perform public.journey_forget(ta, p2);
-  perform pg_temp.espera((select count(*) = 2 and count(person_id) = 0 and count(visit_id) = 0 and count(next_at) = 0 and bool_and(status = 'enviado')
+  perform pg_temp.espera((select count(*) = 2 and count(person_id) = 0 and count(visit_id) = 0 and count(next_at) = 0 and bool_and(status = 'enviado' and event_key !~ '^bom-')
     from public.conversion_outbox where tenant_id = ta), 'esquecer deixou conversão por sair, ou vínculo');
   perform pg_temp.colher(ta);
   perform pg_temp.espera((select count(*) = 1 and bool_and(status = 'enviado' and platform = 'google') from public.conversion_outbox

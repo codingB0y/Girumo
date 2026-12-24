@@ -11,7 +11,7 @@ import type { Tarefa } from "./rodada";
  * Tarefa `conversoes`: põe na fila o que falta, manda, confere o que o Google recusou e avisa a loja quando o código dela
  * não vale mais. Loja sem `conversions` custa uma leitura.
  *
- * `state` (a loja lê): `desde` = quando o envio começou, e nada de antes sai; `paradas` = plataforma → o selo do código
+ * `state` (a loja lê): `desde` = quando o envio começou em cada plataforma, e nada de antes sai (desligou, recomeça); `paradas` = plataforma → o selo do código
  * recusado e até quando não insistir. Selo diferente = a loja trocou o código: volta na hora.
  */
 
@@ -33,7 +33,7 @@ export const DEPS_DAS_CONVERSOES = {
 export type DepsDasConversoes = typeof DEPS_DAS_CONVERSOES;
 
 type Paradas = Partial<Record<Plataforma, { selo: string; ate: string }>>;
-type Estado = { desde?: string; paradas?: Paradas };
+type Estado = { desde?: Partial<Record<Plataforma, string>>; paradas?: Paradas };
 
 const AVISO: Record<Plataforma, string> = {
   meta: "A Meta recusou o código de acesso do pixel.",
@@ -47,15 +47,22 @@ export function criarTarefaConversoes(deps: DepsDasConversoes = DEPS_DAS_CONVERS
     repartir: true,
     async rodar(c) {
       const conversoes = await deps.conversoes(c.tenantId);
-      if (!conversoes) return { feitas: 0, aviso: null };
       const estado = c.estado as Estado;
-      const desde = estado.desde ?? c.agora.toISOString();
-      if (!estado.desde) await c.avancar(c.cursor, { ...estado, desde });
-
+      if (!conversoes) {
+        // Desligou: o aviso de código recusado não fica no sino, e religar começa de novo.
+        for (const p of Object.keys(estado.paradas ?? {}) as Plataforma[]) await deps.apagarAviso(c.tenantId, p);
+        if (Object.keys(estado).length > 0) await c.avancar(c.cursor, {});
+        return { feitas: 0, aviso: null };
+      }
       const plataformas = plataformasDe(conversoes);
-      await deps.colher(c.tenantId, {
-        desde: new Date(Math.max(Date.parse(desde), c.agora.getTime() - 7 * DIA_MS)), plataformas, semBling: await deps.semBling(c.tenantId), pessoaId: null, limite: COLHEITA,
-      });
+      const desde = Object.fromEntries(plataformas.map((p) => [p, estado.desde?.[p] ?? c.agora.toISOString()])) as Record<Plataforma, string>;
+      await c.avancar(c.cursor, { ...estado, desde });
+
+      const semBling = await deps.semBling(c.tenantId);
+      for (const p of plataformas) {
+        const de = new Date(Math.max(Date.parse(desde[p]), c.agora.getTime() - 7 * DIA_MS));
+        await deps.colher(c.tenantId, { desde: de, plataformas: [p], semBling, pessoaId: null, limite: COLHEITA });
+      }
 
       const paradas: Paradas = { ...estado.paradas };
       // Só quem está parado precisa do selo de agora.
@@ -77,8 +84,9 @@ export function criarTarefaConversoes(deps: DepsDasConversoes = DEPS_DAS_CONVERS
         }
       }
       await c.avancar(c.cursor, { desde, ...(Object.keys(paradas).length > 0 ? { paradas } : {}) });
-      if (!c.acabou()) await deps.conferir(c.tenantId, c.acabou);
+      const conferido = c.acabou() ? null : await deps.conferir(c.tenantId, c.acabou);
       const textos = plataformas.filter((p) => paradas[p]).map((p) => AVISO[p]);
+      if (conferido?.daConta || r.semDestino) textos.push("O Google ou a Meta recusou a conta escolhida para as conversões: confira a conta, os termos e a ação de conversão.");
       return { feitas: r.enviadas, aviso: textos.length > 0 ? textos.join(" ") : null };
     },
   };

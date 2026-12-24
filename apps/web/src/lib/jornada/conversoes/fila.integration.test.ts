@@ -7,7 +7,7 @@ import { novaChave } from "@/lib/jornada/codigo";
 import { sha256Hex } from "@/lib/meta/dados-do-cliente";
 import { colher, enfileirar, pegar } from "@/lib/stores/jornada-conversoes";
 import { gravarVenda } from "@/lib/stores/jornada-vendas";
-import { esquecer, gravarPacote, identificar, type CorpoDaIngestao } from "@/lib/stores/jornada-visitas";
+import { esquecer, gravarPacote, guardarResposta, identificar, type CorpoDaIngestao } from "@/lib/stores/jornada-visitas";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 import type { Conversoes } from "./config";
@@ -206,5 +206,56 @@ test("quem morreu entre mandar e gravar: a linha volta com a mesma chave", async
   const p = plataformas();
   await p.rodada(b);
   assert.deepEqual(p.google.map((e) => e.transactionId), ["bling-75"]);
+  await limpar(b);
+});
+
+test("celular dividido: quem disse só medir continua protegida depois de outra pessoa entrar no mesmo navegador", async () => {
+  if (pular()) return;
+  const [p1, p2] = ["+5511912340021", "+5511912340022"];
+  const [visitante, visita] = [chave(), chave()];
+  const pacote: CorpoDaIngestao = {
+    visitor_key: visitante, visit_key: visita, at: antes(3).toISOString(), device: "celular", consent: "so_medir", consent_version: 1, origin: "etiqueta", surface: "site",
+    city: null, region: null, pages: [], entry: null, events: [{ event_key: randomUUID().slice(0, 16), kind: "sacola", at: antes(3).toISOString(), host: "loja-exemplo.com.br", path: "/", label: null, product: "x", value: 1 }],
+  };
+  await gravarPacote(b, pacote);
+  const quem = (t: string, v: string) => identificar(b, { visitante, visita: v, chaves: [{ tipo: "telefone", valor: t.slice(3, 5) + t.slice(-8) }], via: "formulario", leadId: null, quando: antes(2) });
+  await quem(p1, visita);
+  const outra = chave();
+  await gravarPacote(b, { ...pacote, visit_key: outra, consent: "sem_resposta", consent_version: null, events: [], at: antes(1).toISOString() });
+  await quem(p2, outra);
+  await gravarVenda(b, { fonte: { blingOrderId: 81 }, situacao: "paga", em: antes(1), valor: 40, telefone: p1 });
+  const p = plataformas();
+  await p.rodada(b);
+  assert.deepEqual([p.meta, p.google], [[], []]);
+  const linhas = await filaDe(b);
+  assert.ok(linhas.length >= 3 && linhas.every((l) => l.status === "pulado" && l.reason === "sem_permissao"), JSON.stringify(linhas.map((l) => [l.event_key, l.status, l.reason])));
+  await limpar(b);
+});
+
+test("cadastro sem o cookie da visita: o só medir fica com a pessoa, uma vez, e vale para a venda dela", async () => {
+  if (pular()) return;
+  const telefone = "+5511912340031";
+  const pessoa = await identificar(b, { visitante: null, visita: null, chaves: [{ tipo: "telefone", valor: "1112340031" }], via: "formulario", leadId: null, quando: antes(1) });
+  assert.ok(pessoa);
+  for (let i = 0; i < 2; i++) await guardarResposta(b, pessoa, { soMedir: true, versao: 1, quando: antes(1) });
+  const navegadores = (await certo(db().from("journey_visitors").select("consent").eq("tenant_id", b).eq("person_id", pessoa))) as unknown as { consent: string }[];
+  assert.deepEqual(navegadores, [{ consent: "so_medir" }]);
+  await gravarVenda(b, { fonte: { blingOrderId: 82 }, situacao: "paga", em: antes(1), valor: 41, telefone });
+  const p = plataformas();
+  await p.rodada(b);
+  assert.deepEqual([p.google.length, (await filaDe(b)).filter((l) => l.event_key === "bling-82").map((l) => l.reason)], [0, ["sem_permissao"]]);
+  await limpar(b);
+});
+
+test("venda à mão apagada em Vendas vai a zero no Google", async () => {
+  if (pular()) return;
+  const [o] = (await certo(db().from("orders").insert({ tenant_id: b, phone: "+5511912340041", value: 90, source: "manual", created_at: antes(1).toISOString() }).select("id"))) as unknown as { id: string }[];
+  await gravarVenda(b, { fonte: { orderId: o.id }, situacao: "paga", em: antes(1), valor: 90, telefone: "+5511912340041" });
+  const p = plataformas();
+  await p.rodada(b);
+  await certo(db().from("orders").delete().eq("tenant_id", b).eq("id", o.id));
+  await p.rodada(b);
+  await p.rodada(b);
+  assert.deepEqual(p.google.map((e) => e.conversionValue), [90, 0]);
   await limpar(b);
 });

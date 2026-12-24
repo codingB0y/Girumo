@@ -97,7 +97,9 @@ grant all on public.conversion_outbox to service_role;
 
 -- 3) Pôr na fila. Uma linha por (plataforma, evento, chave) e por (plataforma, evento, venda): repetida, não faz nada.
 --    status 'enviado' é para o que já saiu por outro caminho. 'contato_bom' vale uma vez por pessoa a cada 30 dias; o que
---    não saiu e já venceu não segura o próximo. A trava por loja é o que faz a conta dos 30 dias valer com duas ao mesmo tempo.
+--    não saiu e já venceu não segura o próximo. E tem teto por loja e por dia: a chave da etiqueta é pública, e contato
+--    inventado em massa estragaria a otimização dos anúncios. A trava por loja é o que faz as contas valerem com duas ao mesmo tempo.
+--    A pessoa e a visita são travadas sem esperar: quem as segura é uma junção ou um esquecimento, e a rodada seguinte acha o que ficou.
 create or replace function public.conversion_enqueue(p_tenant uuid, p_linhas jsonb)
 returns setof uuid
 language plpgsql
@@ -106,14 +108,21 @@ security definer
 set search_path = ''
 as $$
 declare
-  n     record;
-  v_id  uuid;
+  c_teto constant integer := 500;
+  n        record;
+  v_id     uuid;
+  v_pessoa uuid;
+  v_visita uuid;
+  v_bons   jsonb := '{}';
 begin
   if p_tenant is null or jsonb_typeof(p_linhas) is distinct from 'array' or jsonb_array_length(p_linhas) > 1000 then
     raise exception 'linhas_invalidas';
   end if;
   if jsonb_array_length(p_linhas) = 0 then return; end if;
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('conversion_outbox:' || p_tenant::text, 0));
+  select coalesce(jsonb_object_agg(q.platform, q.quantos), '{}') into v_bons
+    from (select o.platform, count(*) as quantos from public.conversion_outbox o
+           where o.tenant_id = p_tenant and o.event = 'contato_bom' and o.occurred_at > now() - interval '1 day' group by o.platform) q;
   for n in
     select x.* from jsonb_to_recordset(p_linhas) as x(event text, platform text, event_key text, dest_ref text, person_id uuid,
       visit_id uuid, sale_id uuid, capture_id uuid, occurred_at timestamptz, value numeric, status text)
@@ -127,19 +136,29 @@ begin
        where o.tenant_id = p_tenant and o.person_id = n.person_id and o.event = n.event and o.platform = n.platform
          and o.occurred_at > n.occurred_at - interval '30 days' and o.occurred_at < n.occurred_at + interval '30 days'
          and (o.status in ('pendente', 'enviado') or o.occurred_at > now() - interval '7 days')));
+    select p.id into v_pessoa from public.journey_people p
+     where p.tenant_id = p_tenant and p.id = n.person_id and p.merged_into is null for key share skip locked;
+    select v.id into v_visita from public.journey_visits v where v.tenant_id = p_tenant and v.id = n.visit_id for key share skip locked;
+    continue when n.event = 'contato_bom' and (v_pessoa is null or (n.visit_id is not null and v_visita is null)
+      or coalesce((v_bons ->> n.platform)::int, 0) >= c_teto
+      or exists (select 1 from public.site_captures c where c.tenant_id = p_tenant and c.id = n.capture_id and c.forgotten_at is not null));
     -- O que não é desta loja, ou já não existe, vira nulo.
     insert into public.conversion_outbox
       (tenant_id, event, platform, event_key, dest_ref, person_id, visit_id, sale_id, capture_id, occurred_at, value, status, next_at, sent_at)
     values (p_tenant, n.event, n.platform, n.event_key, n.dest_ref,
-      (select p.id from public.journey_people p where p.tenant_id = p_tenant and p.id = n.person_id and p.merged_into is null),
-      (select v.id from public.journey_visits v where v.tenant_id = p_tenant and v.id = n.visit_id),
+      v_pessoa, v_visita,
       (select s.id from public.journey_sales s where s.tenant_id = p_tenant and s.id = n.sale_id),
       (select c.id from public.site_captures c where c.tenant_id = p_tenant and c.id = n.capture_id),
       least(n.occurred_at, now()), round(n.value, 2), coalesce(n.status, 'pendente'),
       case when n.status = 'enviado' then null else now() end, case when n.status = 'enviado' then now() end)
     on conflict do nothing
     returning id into v_id;
-    if found then return next v_id; end if;
+    if found then
+      if n.event = 'contato_bom' then
+        v_bons := v_bons || jsonb_build_object(n.platform, coalesce((v_bons ->> n.platform)::int, 0) + 1);
+      end if;
+      return next v_id;
+    end if;
   end loop;
 end;
 $$;
@@ -183,7 +202,22 @@ begin
        and not exists (select 1 from public.conversion_outbox x
                         where x.tenant_id = p_tenant and x.platform = o.platform and x.event = o.event and x.sale_id = s.id);
 
-    -- Cancelada depois do envio. O Google aceita corrigir o valor, e vai zero, uma vez; a Meta não tem como. Mais de 28 dias
+    -- Absorvida por uma venda que já tem a conversão dela: são o mesmo pedido, e ele conta uma vez. A que não saiu, sai da
+    -- fila; a que saiu volta ao Google para o valor ir a zero.
+    delete from public.conversion_outbox o using public.journey_sales s
+     where o.tenant_id = p_tenant and o.event in ('pedido', 'venda') and o.sale_id is null and o.sent_at is null and o.claim is null
+       and s.tenant_id = p_tenant and s.yampi_order_id is not null and s.sold_at > now() - interval '90 days'
+       and o.event_key in ('yampi-' || s.yampi_number, 'yampi-' || s.yampi_order_id);
+    update public.conversion_outbox o
+       set reason = 'cancelada', attempts = 0, updated_at = now(), status = case when o.platform = 'google' then 'pendente' else o.status end,
+           next_at = case when o.platform = 'google' then now() end
+      from public.journey_sales s
+     where o.tenant_id = p_tenant and o.event = 'venda' and o.sale_id is null and o.status = 'enviado' and o.reason is null
+       and o.occurred_at > now() - interval '28 days'
+       and s.tenant_id = p_tenant and s.yampi_order_id is not null and s.sold_at > now() - interval '90 days' and s.forgotten_at is null
+       and o.event_key in ('yampi-' || s.yampi_number, 'yampi-' || s.yampi_order_id);
+
+    -- Cancelada depois do envio, ou lançada à mão e apagada (fica sem nenhum id). O Google aceita corrigir o valor, e vai zero, uma vez; a Meta não tem como. Mais de 28 dias
     -- depois, o Google pode tomar a correção por uma conversão nova.
     update public.conversion_outbox o
        set reason = 'cancelada', updated_at = now(),
@@ -193,7 +227,8 @@ begin
       from public.journey_sales s
      where o.tenant_id = p_tenant and o.event = 'venda' and o.status = 'enviado' and o.reason is null
        and o.occurred_at > now() - interval '28 days'
-       and s.tenant_id = p_tenant and s.id = o.sale_id and s.status = 'cancelada' and s.forgotten_at is null;
+       and s.tenant_id = p_tenant and s.id = o.sale_id and s.forgotten_at is null
+       and (s.status = 'cancelada' or num_nonnulls(s.order_id, s.bling_order_id, s.yampi_order_id) = 0);
     -- E a que voltou a valer.
     update public.conversion_outbox o
        set reason = null, updated_at = now(),
@@ -204,7 +239,8 @@ begin
       from public.journey_sales s left join public.orders r on r.tenant_id = p_tenant and r.id = s.order_id
      where o.tenant_id = p_tenant and o.event = 'venda' and o.reason = 'cancelada' and o.claim is null
        and o.occurred_at > now() - interval '28 days'
-       and s.tenant_id = p_tenant and s.id = o.sale_id and s.status = 'paga' and s.forgotten_at is null;
+       and s.tenant_id = p_tenant and s.id = o.sale_id and s.status = 'paga' and s.forgotten_at is null
+       and num_nonnulls(s.order_id, s.bling_order_id, s.yampi_order_id) > 0;
   end if;
 
   with visitas as materialized (
@@ -578,7 +614,8 @@ begin
      and (o.person_id = any (v_todas) or o.visit_id = any (v_vistas) or o.capture_id = any (v_cads)
           or o.sale_id in (select s.id from public.journey_sales s where s.tenant_id = p_tenant and s.forgotten_at is not null));
   update public.conversion_outbox o
-     set person_id = null, visit_id = null, capture_id = null, status = 'enviado', next_at = null, claim = null, updated_at = now()
+     set event_key = case when o.event in ('contato', 'contato_bom') then 'esquecida-' || gen_random_uuid() else o.event_key end,
+         person_id = null, visit_id = null, capture_id = null, status = 'enviado', next_at = null, claim = null, updated_at = now()
    where o.tenant_id = p_tenant
      and (o.person_id = any (v_todas) or o.visit_id = any (v_vistas) or o.capture_id = any (v_cads)
           or o.sale_id in (select s.id from public.journey_sales s where s.tenant_id = p_tenant and s.forgotten_at is not null));

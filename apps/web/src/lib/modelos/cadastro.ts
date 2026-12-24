@@ -19,7 +19,7 @@ import { getPublicSiteUrl } from "@/lib/brand";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import { getCampaignGroupById } from "@/lib/stores/campaign-groups";
 import { jornadaLigada, lerSite, marcaDaLoja } from "@/lib/stores/jornada-sites";
-import { gravarPacote, identificar, origemParaCadastro, respostaDoVisitante, type OrigemParaCadastro } from "@/lib/stores/jornada-visitas";
+import { gravarPacote, guardarResposta, identificar, origemParaCadastro, respostaDoVisitante, type OrigemParaCadastro } from "@/lib/stores/jornada-visitas";
 import { gravarCadastroDaPagina } from "@/lib/stores/site-captures";
 import { getTrackedLinkBySlug } from "@/lib/stores/tracked-links";
 
@@ -40,6 +40,7 @@ const DEPS = {
   origemParaCadastro,
   gravarPacote,
   identificar,
+  guardarResposta,
   /** O contato bom (terminou o quiz), na hora. Nunca lança. */
   conversaoNaHora,
   enviarCapi: sendCapiEvent,
@@ -137,7 +138,8 @@ function daUrl(p: PedidoDeCadastro, c: Cookies): CadastroDoSite {
   return lido.cadastro;
 }
 
-type Jornada = { origem: OrigemParaCadastro | null; podeIrAoMeta: boolean };
+/** `recusou`: "só medir" no cookie, ou GPC com o aviso ligado. */
+type Jornada = { origem: OrigemParaCadastro | null; podeIrAoMeta: boolean; aviso: boolean; recusou: boolean };
 const DESLIGADA = "desligada" as const;
 
 /** O mesmo aviso de `lib/jornada/coletor.ts` (`podeIrAoMeta`). */
@@ -151,7 +153,8 @@ async function lerJornada(p: PedidoDeCadastro, c: Cookies, deps: DepsDoCadastro)
   ]);
   // Com o aviso ligado, o "não me rastreie" do navegador vale sobre o "pode", como nas páginas.
   const pode = site.aviso.modo !== "aviso" || (!p.gpc && podeAnuncio(c.dita, site.aviso.versao));
-  return { origem, podeIrAoMeta: guardada !== "so_medir" && pode };
+  const aviso = site.aviso.modo === "aviso";
+  return { origem, podeIrAoMeta: guardada !== "so_medir" && pode, aviso, recusou: c.resposta?.c === 2 || (aviso && p.gpc) };
 }
 
 function comPrazo<T>(promessa: Promise<T>, ms: number): Promise<T | null> {
@@ -202,11 +205,12 @@ function linha(p: PedidoDeCadastro, c: Cookies, url: CadastroDoSite, o: OrigemPa
 }
 
 /** Liga a pessoa ao navegador. `journey_identify` não cria visitante: a visita vai antes, sem evento. */
-async function identificarNaJornada(p: PedidoDeCadastro, c: Cookies, deps: DepsDoCadastro): Promise<void> {
+async function identificarNaJornada(p: PedidoDeCadastro, c: Cookies, j: Jornada, deps: DepsDoCadastro): Promise<void> {
   const telefone = chaveDoTelefone(p.whatsapp);
   if (!telefone) return;
   const agora = new Date();
-  let visitante: string | null = null;
+  // Cookie da visita vencido: liga só o navegador, sem inventar visita.
+  let visitante: string | null = c.chave;
   let visita: string | null = null;
   if (c.chave && c.visita) {
     const gravada = await deps.gravarPacote(p.tenantId, {
@@ -226,7 +230,6 @@ async function identificarNaJornada(p: PedidoDeCadastro, c: Cookies, deps: DepsD
     });
     // Visita que é de outro visitante: cookie forjado.
     if (!gravada.visitaId) return;
-    visitante = c.chave;
     visita = c.visita;
   }
   const pessoaId = await deps.identificar(p.tenantId, {
@@ -237,6 +240,10 @@ async function identificarNaJornada(p: PedidoDeCadastro, c: Cookies, deps: DepsD
     leadId: null,
     quando: agora,
   });
+  // Sem a visita, o "só medir" (ou a falta de resposta) não chegaria à pessoa, e a conversão dela sairia.
+  if (pessoaId && (j.recusou || (j.aviso && !visita))) {
+    await deps.guardarResposta(p.tenantId, pessoaId, { soMedir: j.recusou, versao: c.resposta?.versao ?? null, quando: agora });
+  }
   await deps.conversaoNaHora(p.tenantId, pessoaId);
 }
 
@@ -311,7 +318,8 @@ export async function cadastrar(p: PedidoDeCadastro, deps: DepsDoCadastro = DEPS
 
   if (!robo) {
     agendar("jornada", p, deps, async () => {
-      if ((await lendo.catch((): typeof DESLIGADA => DESLIGADA)) !== DESLIGADA) await identificarNaJornada(p, cookies, deps);
+      const lida = await lendo.catch((): typeof DESLIGADA => DESLIGADA);
+      if (lida !== DESLIGADA) await identificarNaJornada(p, cookies, lida, deps);
     });
   }
 

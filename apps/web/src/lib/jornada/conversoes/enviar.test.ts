@@ -23,6 +23,7 @@ const linha = (m: Partial<LinhaDaFila> = {}): LinhaDaFila => ({
 });
 const dados = (m: Partial<DadosDaLinha> = {}): DadosDaLinha => ({
   esquecida: false, venda: { cancelada: false, daYampi: true }, navegadores: [], telefones: ["1190000001"], emails: [], clique: null,
+  visitou: (m.navegadores ?? []).length > 0, telefonesDeQuemRepete: [],
   meta: { hashes: { ph: [sha256Hex("5511990000001")] }, fbc: null, fbp: null, cadastro: null, venda: { bling: null, numero: "501", valor: 100, origem: "anuncio", faixa: "normal" } }, ...m,
 });
 
@@ -197,18 +198,20 @@ test("o resultado do Google: recusada vira falhou, repetida vale, a ação nova 
   });
   const gravadas: unknown[][] = [];
   const m = mundo({ linhas: [], deps: {
-    paraConferir: async (_t, antes) => { assert.equal(antes.toISOString(), "2026-12-24T11:30:00.000Z"); return [l(0), l(1), l(2), l(3), l(4, { motivo: "cancelada" })]; },
+    paraConferir: async (_t, antes) => { assert.equal(antes.toISOString(), "2026-12-24T11:30:00.000Z"); return [l(0), l(1), l(2), l(3), l(4, { motivo: "cancelada" }), l(5)]; },
     resultado: async () => ({ ok: true, json: { requestStatusPerDestination: [{ requestStatus: "PARTIAL_SUCCESS", errorInfo: { errorCounts: [
       { reason: "PROCESSING_ERROR_REASON_EVENT_TOO_OLD", recordIndices: [1] }, { reason: "PROCESSING_ERROR_REASON_DUPLICATE_TRANSACTION_ID", recordIndices: [2, 4] },
       { reason: "PROCESSING_ERROR_REASON_DESTINATION_TOO_RECENTLY_CREATED", recordIndices: [3] },
+      { reason: "PROCESSING_ERROR_REASON_DESTINATION_ACCOUNT_ENHANCED_CONVERSIONS_TERMS_NOT_SIGNED", recordIndices: [5] },
     ] } }] } }),
-    gravarConferencia: async (_t, pedido, ids, muda) => void gravadas.push([pedido, ids, muda && [muda.status, muda.erro, muda.proxima?.toISOString()]]),
+    gravarConferencia: async (_t, pedido, ids, muda) => void gravadas.push([pedido, ids, muda && [muda.status, muda.erro, muda.proxima?.toISOString(), !!muda.naoSaiu]]),
   } });
-  assert.equal(await conferirGoogle(LOJA, () => false, m.deps), 3);
+  assert.deepEqual(await conferirGoogle(LOJA, () => false, m.deps), { recusadas: 4, daConta: true });
   assert.deepEqual(gravadas, [
-    ["pedido-1", ["c1"], ["falhou", "google EVENT_TOO_OLD", undefined]],
-    ["pedido-1", ["c3"], ["pendente", "google DESTINATION_TOO_RECENTLY_CREATED", "2026-12-24T18:00:00.000Z"]],
-    ["pedido-1", ["c4"], ["falhou", "google DUPLICATE_TRANSACTION_ID", undefined]],
+    ["pedido-1", ["c1"], ["falhou", "google EVENT_TOO_OLD", undefined, false]],
+    ["pedido-1", ["c3"], ["pendente", "google DESTINATION_TOO_RECENTLY_CREATED", "2026-12-24T18:00:00.000Z", true]],
+    ["pedido-1", ["c4"], ["falhou", "google DUPLICATE_TRANSACTION_ID", undefined, false]],
+    ["pedido-1", ["c5"], ["pulado", "google DESTINATION_ACCOUNT_ENHANCED_CONVERSIONS_TERMS_NOT_SIGNED", "2026-12-24T13:00:00.000Z", true]],
     ["pedido-1", ["c0", "c2"], null],
   ]);
 });
@@ -216,11 +219,58 @@ test("o resultado do Google: recusada vira falhou, repetida vale, a ação nova 
 test("na hora: loja sem conversions não colhe nem manda; erro não sobe nem conta de quem é", async (t) => {
   const log = t.mock.method(console, "warn", () => {});
   const nada = async () => assert.fail("não devia chamar");
-  await conversaoNaHora(LOJA, null, { conversoes: nada, colher: nada, esvaziar: nada });
-  await conversaoNaHora(LOJA, "p", { conversoes: async () => null, colher: nada, esvaziar: nada });
-  await conversaoNaHora(LOJA, "p", { conversoes: async () => LIGADA, colher: async () => [], esvaziar: nada });
+  await conversaoNaHora(LOJA, null, { conversoes: nada, conferir: nada, colher: nada, esvaziar: nada });
+  await conversaoNaHora(LOJA, "p", { conversoes: async () => null, conferir: nada, colher: nada, esvaziar: nada });
+  await conversaoNaHora(LOJA, "p", { conversoes: async () => LIGADA, conferir: nada, colher: async () => [], esvaziar: nada });
+  // Desligou há um minuto: o cache ainda diz que sim, e nada sai.
+  await conversaoNaHora(LOJA, "p", { conversoes: async () => LIGADA, conferir: async () => null, colher: async () => ["l1"], esvaziar: nada });
   const mandou: unknown[] = [];
-  await conversaoNaHora(LOJA, "p", { conversoes: async () => LIGADA, colher: async (_t, p) => { mandou.push(p.pessoaId); return ["l1"]; }, esvaziar: async (_t, p) => { mandou.push(p.ids); throw new Error("para +5511900000001"); } });
+  await conversaoNaHora(LOJA, "p", { conversoes: async () => LIGADA, conferir: async () => LIGADA, colher: async (_t, p) => { mandou.push(p.pessoaId); return ["l1"]; }, esvaziar: async (_t, p) => { mandou.push(p.ids); throw new Error("para +5511900000001"); } });
   assert.deepEqual(mandou, ["p", ["l1"]]);
   assert.doesNotMatch(JSON.stringify(log.mock.calls.map((c) => c.arguments)), /5511900000001/);
+});
+
+test("ninguém do lote serviu: o problema é a conta, e tudo volta quando a loja corrigir", async () => {
+  const linhas = [linha({ plataforma: "google" }), linha({ plataforma: "google" }), linha({ plataforma: "google" })];
+  const m = mundo({ linhas, deps: { google: async () => ({ ok: false, status: 400, erro: "x" }) } });
+  const r = await m.rodar();
+  assert.equal(r.semDestino, true);
+  for (const l of linhas) assert.deepEqual([m.de(l.id)?.status, m.de(l.id)?.reason, m.de(l.id)?.next_at, m.de(l.id)?.last_error], ["pulado", "sem_conta", "2026-12-24T13:00:00.000Z", "google 400"]);
+});
+
+test("venda que sumiu não sai pela primeira vez; a que já saiu ainda pode ir a zero", async () => {
+  const [nova, saiu] = [linha({ plataforma: "google", vendaId: null }), linha({ plataforma: "google", vendaId: null, enviadaEm: "2026-12-23T12:00:00Z", motivo: "cancelada" })];
+  const m = mundo({ linhas: [nova, saiu], dados: () => dados({ venda: null }) });
+  await m.rodar();
+  assert.deepEqual([m.de(nova.id)?.status, m.de(nova.id)?.reason], ["pulado", "sem_dado"]);
+  assert.deepEqual(m.google.flatMap((g) => g.corpo.events.map((e) => [e.transactionId, e.conversionValue])), [[saiu.chave, 0]]);
+});
+
+test("sem resposta do Google e depois cancelada: vai a zero, porque pode ter chegado; recusa clara não guarda destino", async () => {
+  const l = linha({ plataforma: "google" });
+  const sem = mundo({ linhas: [l], deps: { google: async () => ({ ok: false, status: 0, erro: "timeout" }) } });
+  await sem.rodar();
+  assert.equal(sem.de(l.id)?.dest_ref, "1234567890/22");
+  const fora = mundo({ linhas: [l], deps: { google: async () => ({ ok: false, status: 503, erro: "x" }) } });
+  await fora.rodar();
+  assert.equal(fora.de(l.id)?.dest_ref, undefined);
+  const cancelada = () => dados({ venda: { cancelada: true, daYampi: true } });
+  const m = mundo({ linhas: [{ ...l, destino: "1234567890/22", tentativas: 1 }], dados: cancelada });
+  await m.rodar();
+  assert.equal(m.google[0].corpo.events[0].conversionValue, 0);
+  assert.deepEqual([m.de(l.id)?.status, m.de(l.id)?.reason, m.de(l.id)?.value], ["enviado", "cancelada", 0]);
+});
+
+test("a loja trocou de conta ou de pixel: a linha presa ao antigo vai ao de agora", async () => {
+  const [g, p] = [linha({ plataforma: "google", destino: "9999999999/22" }), linha({ destino: "999999" })];
+  const m = mundo({ linhas: [g, p] });
+  await m.rodar();
+  assert.deepEqual([m.de(g.id)?.dest_ref, m.de(p.id)?.dest_ref], ["1234567890/22", "111111"]);
+});
+
+test("quem divide o telefone ou o e-mail com alguém descadastrado não sai", async () => {
+  const l = linha();
+  const m = mundo({ linhas: [l], optouts: ["1190000009"], dados: () => dados({ telefonesDeQuemRepete: ["1190000009"] }) });
+  await m.rodar();
+  assert.equal(m.de(l.id)?.reason, "descadastro");
 });

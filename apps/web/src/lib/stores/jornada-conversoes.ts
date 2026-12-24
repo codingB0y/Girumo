@@ -170,7 +170,11 @@ export async function paraConferir(tenantId: string, antesDe: Date, limite: numb
 
 /** `muda` nulo = conferida e certa. Só mexe na linha que ainda espera por este pedido. */
 export async function gravarConferencia(
-  tenantId: string, pedido: string, ids: readonly string[], muda: { status: "falhou" | "pendente"; erro: string; tentativas?: number; proxima?: Date } | null,
+  tenantId: string, pedido: string, ids: readonly string[], muda: {
+    status: "falhou" | "pendente" | "pulado"; erro: string; motivo?: MotivoDePular; tentativas?: number; proxima?: Date;
+    /** O Google não contou: deixa de valer como enviada. */
+    naoSaiu?: boolean;
+  } | null,
 ): Promise<void> {
   if (ids.length === 0) return;
   const { error } = await getSupabaseAdmin()
@@ -178,6 +182,8 @@ export async function gravarConferencia(
     .update({
       request_id: null, request_index: null, updated_at: new Date().toISOString(),
       ...(muda ? { status: muda.status, last_error: muda.erro, next_at: muda.proxima?.toISOString() ?? null } : {}),
+      ...(muda?.motivo ? { reason: muda.motivo } : {}),
+      ...(muda?.naoSaiu ? { sent_at: null } : {}),
       ...(muda?.tentativas === undefined ? {} : { attempts: muda.tentativas }),
     })
     .eq("tenant_id", tenantId)

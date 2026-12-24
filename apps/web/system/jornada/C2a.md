@@ -16,12 +16,17 @@ Desligada em todas as lojas. Migração `20261225070000_jornada_conversoes.sql`.
 - **Uma linha por** (plataforma, evento, chave) e por (plataforma, evento, venda). A conversão segue o pedido: linha da Yampi absorvida
   pela do Bling leva a conversão, com a chave que já tinha.
 - **`next_at`** nulo = a fila acabou com a linha. `claim` = quem está com ela, por 10 minutos. Morreu no meio: volta com a mesma chave.
+- **Quem recusou:** vale o "só medir" de qualquer navegador em que a pessoa esteve, mesmo que hoje ele seja de outra, e o de quem divide
+  com ela um telefone ou e-mail que iria sair (o descadastro também). O "pode" só vale do navegador que hoje é dela. Cadastro de página
+  sem o cookie da visita grava a resposta num navegador sem visita (`guardarResposta`): "só medir", GPC com aviso, ou nenhuma.
+- **Contato bom:** até 500 por dia, por loja e plataforma. A chave da etiqueta é pública, e o teto segura contato inventado.
 - **Tentativas:** sem resposta, 12 vezes, de 5 min a 12 h; evento recusado sozinho, 3 vezes. Pulado que pode voltar é olhado de hora
   em hora, até 7 dias do acontecido.
 - **Código recusado** (Meta 190, 10, 2xx; Google 401, 403): a plataforma para na loja, um aviso no sino (`#conversoes-meta`,
   `#conversoes-google`), nenhuma tentativa gasta. Volta na rodada seguinte à troca do código, ou em 6 h com o mesmo.
 - **Google "aceito" não é "contado":** `request_id` e `request_index` esperam 30 min, e `requestStatus:retrieve` diz quem foi recusado
-  (`falhou`, `last_error = google <RAZAO>`). `DUPLICATE_TRANSACTION_ID` é reenvio nosso, e vale como enviado.
+  (`falhou`, `last_error = google <RAZAO>`). Problema da conta ou da ação (termos por assinar, ação desligada), ou lote inteiro recusado, vira
+  `pulado`, `sem_conta`, e volta sozinho; a loja lê o motivo em `journey_sources.last_error`, sem sino. `DUPLICATE_TRANSACTION_ID` é reenvio nosso, e vale como enviado.
 - **`consent`** só vai ao Google quando a pessoa disse "pode".
 
 ## O que a tela (C5) diz de cada linha
@@ -51,7 +56,11 @@ Desligada em todas as lojas. Migração `20261225070000_jornada_conversoes.sql`.
 - **`yampi_ja_avisa`** pula a venda da Yampi nas duas plataformas, como está no contrato.
 - **`action_source` = `other`** no contato bom e na venda da Yampi: `website` exige o navegador da pessoa, que a fila não guarda.
 - Correção de valor no Google só até 28 dias do acontecido: depois ele pode contar uma conversão nova.
-- Ao ligar, nada de antes sai (`journey_sources`, fonte `conversoes`, `state.desde`).
+- Ao ligar cada plataforma, nada de antes sai (`journey_sources`, fonte `conversoes`, `state.desde`); desligar e ligar recomeça. O que já
+  estava na fila ao desligar ainda sai, se a loja religar em 7 dias.
+- **Envio ao Google sem resposta, e o pedido cancelado antes da nova tentativa:** vai valendo zero, porque pode ter chegado.
+- **Limite aceito** (decisão da ficha: o "pode" de quem ligou o telefone pelo formulário vale para a pessoa): quem digita o telefone de
+  outra num navegador com "pode" autoriza por ela, se ela nunca respondeu. "Só medir" dela vence sempre.
 
 ## Ligar numa loja, com teste (é do Igor)
 
