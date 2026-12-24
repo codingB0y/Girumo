@@ -1,0 +1,178 @@
+"use client";
+
+import Link from "next/link";
+import React, { useState } from "react";
+
+import { ENTRADA } from "@/components/painel/modelos/formulario";
+import { lerVideo } from "@/lib/bio/video";
+import { haQuanto } from "@/lib/jornada/fontes";
+import type { Vitrine } from "@/lib/modelos/tipos";
+import { vitrineDoProduto, type Produto } from "@/lib/produtos/tela";
+import { estoqueEmPalavras, faixaEmReais, reais } from "@/lib/produtos/texto";
+import type { PaginaQueUsa } from "@/lib/produtos/uso";
+
+import { FotoDoProduto, SeloDoProduto } from "./cartao-do-produto";
+
+/** O formulário como a pessoa digita; "O que vem" é uma linha por item. */
+export type Rascunho = { resumo: string; selo: string; idades: string; video: string; noKit: string; visivel: boolean };
+
+export function rascunhoDe(v: Vitrine): Rascunho {
+  return { resumo: v.resumo ?? "", selo: v.selo ?? "", idades: v.idades ?? "", video: v.video ?? "", noKit: v.noKit.join("\n"), visivel: v.visivel };
+}
+
+const itensDoKit = (texto: string): string[] => texto.split("\n").map((i) => i.trim()).filter(Boolean);
+
+/** O que impede salvar, em palavras. */
+function problemaDe(r: Rascunho): string | null {
+  const itens = itensDoKit(r.noKit);
+  if (itens.length > 20) return "Em “O que vem”, são até 20 linhas.";
+  if (itens.some((i) => i.length > 80)) return "Em “O que vem”, cada linha vai até 80 letras.";
+  if (r.video.trim() && !lerVideo(r.video.trim())) return "Vídeo inválido: use um link do YouTube, do Vimeo ou um .mp4/.webm.";
+  return null;
+}
+
+const BOTAO = "inline-flex min-h-11 items-center justify-center rounded-lg bg-volt-950 px-5 text-15 font-semibold text-paper-0 disabled:opacity-45";
+
+export function PainelDoProduto({ produto: p, paginas, rascunho, aoMudar, aoSalvar, podeEditar }: {
+  produto: Produto;
+  paginas: readonly PaginaQueUsa[];
+  /** `null` = nada foi digitado: vale o que está gravado. */
+  rascunho: Rascunho | null;
+  aoMudar: (r: Rascunho | null) => void;
+  /** Devolve os SKUs que falharam. */
+  aoSalvar: (skus: string[], textos: Vitrine) => Promise<string[]>;
+  podeEditar: boolean;
+}) {
+  const { vitrine, diferentes } = vitrineDoProduto(p);
+  const r = rascunho ?? rascunhoDe(vitrine);
+  const [salvando, setSalvando] = useState(false);
+  const [aviso, setAviso] = useState<{ erro: boolean; texto: string } | null>(null);
+  const skus = new Set(p.variacoes.map((v) => v.sku));
+  const usam = paginas.filter((pg) => pg.todos || pg.skus.some((s) => skus.has(s)));
+  const mudar = (m: Partial<Rascunho>) => {
+    setAviso(null);
+    aoMudar({ ...r, ...m });
+  };
+
+  async function salvar(e: React.FormEvent) {
+    e.preventDefault();
+    const problema = problemaDe(r);
+    if (problema) return setAviso({ erro: true, texto: problema });
+    setSalvando(true);
+    setAviso(null);
+    const falharam = await aoSalvar(p.variacoes.map((v) => v.sku), {
+      resumo: r.resumo.trim() || null,
+      selo: r.selo.trim() || null,
+      idades: r.idades.trim() || null,
+      video: r.video.trim() || null,
+      noKit: itensDoKit(r.noKit),
+      visivel: r.visivel,
+      ordem: null,
+    });
+    setSalvando(false);
+    const total = p.variacoes.length;
+    if (!falharam.length) {
+      aoMudar(null);
+      return setAviso({ erro: false, texto: total === 1 ? "Salvo." : `Salvo nas ${total} variações.` });
+    }
+    const quais = p.variacoes.filter((v) => falharam.includes(v.sku)).map((v) => v.rotulo).join(", ");
+    setAviso({ erro: true, texto: `Não salvou em ${falharam.length} de ${total}: ${quais}. O resto foi salvo. Toque em Salvar para tentar de novo.` });
+  }
+
+  const campo = (rotulo: string, controle: React.ReactNode) => (
+    <label className="grid gap-1 text-13 font-semibold text-volt-950">
+      {rotulo}
+      {controle}
+    </label>
+  );
+
+  return (
+    <div className="grid gap-4">
+      <div className="flex gap-3">
+        <FotoDoProduto url={p.foto?.url} className="h-28 w-[90px]" />
+        <div className="min-w-0 space-y-1">
+          <p className="font-brand text-20 font-bold text-volt-950 [overflow-wrap:anywhere]">{p.nome}</p>
+          <p className="text-15 tabular-nums text-volt-950">
+            {p.precoCheio && <s className="mr-2 text-slate-600">{faixaEmReais(p.precoCheio)}</s>}
+            {faixaEmReais(p.preco)}
+          </p>
+          <p className="text-13 text-slate-600">{estoqueEmPalavras(p.estoque)}</p>
+          {p.custo !== undefined && p.custo !== null && <p className="text-13 text-slate-600">{`Custo ${faixaEmReais(p.custo)}`}</p>}
+        </div>
+      </div>
+
+      <section aria-label="O que vem da Yampi" className="rounded-lg bg-canvas-100 p-3 text-13 text-slate-600">
+        <p className="flex flex-wrap items-center gap-2">
+          <SeloDoProduto>vem da Yampi</SeloDoProduto>
+          <span>{`Atualizado ${haQuanto(p.atualizadoEm, new Date())}`}</span>
+        </p>
+        <p className="mt-2">
+          <strong className="font-semibold text-volt-950">{`Preço ${faixaEmReais(p.preco)}, da Yampi.`}</strong> Para mudar o preço,
+          mude na Yampi. Assim a página nunca promete um valor e cobra outro.
+        </p>
+        <p className="mt-1">Foto, promoção, estoque e link de pagamento também vêm de lá, um para cada variação.</p>
+        {p.variacoes.length > 1 && (
+          <ul aria-label="Variações" className="mt-2 divide-y divide-line-200 border-t border-line-200">
+            {p.variacoes.map((v) => (
+              <li key={v.sku} className="flex flex-wrap justify-between gap-x-3 py-1.5 tabular-nums">
+                <span className="min-w-0 font-medium text-volt-950 [overflow-wrap:anywhere]">{v.rotulo}</span>
+                <span>
+                  {reais(v.precoPromocional ?? v.preco)} · {v.ativo ? estoqueEmPalavras(v.estoque) : "Fora do catálogo"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <form onSubmit={salvar} aria-label="Na sua loja" className="grid gap-3">
+        {diferentes && !rascunho && (
+          <p className="pn-aviso rounded-lg px-3 py-2 text-13">As variações têm textos diferentes. Salvar deixa todas iguais ao que está abaixo.</p>
+        )}
+        <fieldset disabled={!podeEditar || salvando} className="grid min-w-0 gap-3">
+          <div className="grid grid-cols-2 gap-3">
+            {campo("Selo", <input className={ENTRADA} maxLength={30} value={r.selo} onChange={(e) => mudar({ selo: e.target.value })} />)}
+            {campo("Idades", <input className={ENTRADA} maxLength={60} value={r.idades} onChange={(e) => mudar({ idades: e.target.value })} />)}
+          </div>
+          {campo("Resumo", <textarea className={ENTRADA} rows={3} maxLength={300} value={r.resumo} onChange={(e) => mudar({ resumo: e.target.value })} />)}
+          {campo("O que vem (um item por linha)", <textarea className={ENTRADA} rows={3} value={r.noKit} onChange={(e) => mudar({ noKit: e.target.value })} />)}
+          {campo("Vídeo (link)", <input className={ENTRADA} type="url" inputMode="url" value={r.video} onChange={(e) => mudar({ video: e.target.value })} />)}
+          <label className="flex min-h-11 items-center gap-3 text-15 text-volt-950">
+            <input type="checkbox" className="h-5 w-5 flex-none accent-volt-950" checked={r.visivel} onChange={(e) => mudar({ visivel: e.target.checked })} />
+            Visível nas páginas
+          </label>
+        </fieldset>
+        {aviso && (
+          <p role={aviso.erro ? "alert" : "status"} className={aviso.erro ? "text-13 font-medium text-danger-700" : "text-13 font-medium text-volt-950"}>
+            {aviso.texto}
+          </p>
+        )}
+        {podeEditar ? (
+          <button type="submit" className={BOTAO} disabled={salvando}>{salvando ? "Salvando…" : "Salvar"}</button>
+        ) : (
+          <p className="text-13 text-slate-600">Seu acesso só permite ver.</p>
+        )}
+      </form>
+
+      <section aria-label="Onde o produto aparece" className="text-13 text-slate-600">
+        {usam.length === 0 ? (
+          <p>Nenhuma página pronta usa este produto ainda.</p>
+        ) : (
+          <>
+            <p>Aparece em</p>
+            <ul className="flex flex-wrap gap-x-3">
+              {usam.map((pg) => (
+                <li key={pg.id}>
+                  <Link href={`/painel/pages/site/${pg.id}`} className="inline-flex min-h-11 items-center font-data text-cobalt-700 underline underline-offset-2 [overflow-wrap:anywhere]">
+                    {pg.caminho}
+                  </Link>
+                  {!pg.noAr && " (fora do ar)"}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </section>
+    </div>
+  );
+}

@@ -3,7 +3,7 @@
  * a tela agrupa as variações numa linha. O editor de páginas usa a busca daqui.
  */
 
-import type { ProdutoNaPagina, Vitrine } from "@/lib/modelos/tipos";
+import type { Vitrine } from "@/lib/modelos/tipos";
 import type { ProdutoDoPainel } from "@/lib/stores/store-products";
 
 export type Variacao = ProdutoDoPainel;
@@ -234,5 +234,3 @@ export function fraseDaAtualizacao(status: number | null, corpo: unknown): Frase
   if (status === null) return { tom: "erro", texto: "Sem conexão. Confira a internet e tente de novo." };
   return { tom: "erro", texto: "Não deu para atualizar os produtos." };
 }
-
-export type { ProdutoNaPagina };
