@@ -38,7 +38,15 @@ const REGRAS: ReadonlyArray<readonly [string, string]> = [
   ],
 ];
 
-export function ComoContamos() {
+/** Só em loja com a coluna "Conversas". Entra antes de "Gasto e retorno". */
+const CONVERSAS = [
+  "Conversas",
+  "Contadas pela própria Meta: quem puxa conversa com a loja depois de pelo menos 7 dias sem falar, atribuída ao anúncio. Conta por conversa, não por pessoa: não some com os cadastros.",
+] as const;
+
+export function ComoContamos({ conversas = false }: { conversas?: boolean }) {
+  const onde = REGRAS.findIndex(([nome]) => nome === "Gasto e retorno");
+  const regras = conversas ? [...REGRAS.slice(0, onde), CONVERSAS, ...REGRAS.slice(onde)] : REGRAS;
   return (
     <details className="rounded-xl border border-line-200 bg-paper-0">
       <summary className="flex min-h-11 cursor-pointer items-center px-5 text-15 font-semibold text-cobalt-500 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-cobalt-500">
@@ -51,7 +59,7 @@ export function ComoContamos() {
           hoje.
         </p>
         <dl className="mt-3 divide-y divide-line-200">
-          {REGRAS.map(([nome, regra]) => (
+          {regras.map(([nome, regra]) => (
             <div key={nome} className="grid gap-1 py-2.5 sm:grid-cols-[180px_1fr] sm:gap-4">
               <dt className="text-15 font-semibold text-volt-950">{nome}</dt>
               <dd className="text-15 text-slate-600">{regra}</dd>

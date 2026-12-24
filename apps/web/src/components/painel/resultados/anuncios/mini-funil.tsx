@@ -13,7 +13,8 @@ import { TOM_DO_DEGRAU } from "./funil-grande";
  * degrau fica no `title` (passar o mouse) e o funil inteiro em texto para o
  * leitor de tela.
  */
-export function MiniFunilA({ contas }: { contas: Contas }) {
+/** `estreito`: degraus menores, para a tabela que ganhou a coluna de conversas caber sem rolar. */
+export function MiniFunilA({ contas, estreito }: { contas: Contas; estreito?: boolean }) {
   const m = miniFunilA(contas);
   return (
     <div className="flex items-center gap-2.5">
@@ -22,7 +23,7 @@ export function MiniFunilA({ contas }: { contas: Contas }) {
           <span
             key={s.titulo}
             title={s.titulo}
-            className={cn("block h-10 w-11", TOM_DO_DEGRAU[i])}
+            className={cn("block h-10", estreito ? "w-8" : "w-11", TOM_DO_DEGRAU[i])}
             style={{ clipPath: s.clip }}
           />
         ))}

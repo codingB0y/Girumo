@@ -109,3 +109,11 @@ test("sem ads:manage: todo gasto vira null e some a campanha que só existia pel
 test("o contrato do SQL continua estrito: total.gasto null vindo do banco é erro, não gasto escondido", () => {
   assert.throws(() => lerRelatorioAnuncios({ ...VALIDO, total: { ...VALIDO.total, gasto: null } }), /relatorio invalido/);
 });
+
+test("conversas é opcional na linha e no total, e não aceita negativo", () => {
+  const com = { ...VALIDO, total: { ...VALIDO.total, conversas: 3 }, linhas: VALIDO.linhas.map((l) => ({ ...l, conversas: 3 })) };
+  assert.equal(lerRelatorioAnuncios(com).total.conversas, 3);
+  assert.equal(lerRelatorioAnuncios(com).linhas[0].conversas, 3);
+  assert.equal("conversas" in lerRelatorioAnuncios(VALIDO).total, false);
+  assert.throws(() => lerRelatorioAnuncios({ ...com, total: { ...com.total, conversas: -1 } }), /relatorio invalido/);
+});

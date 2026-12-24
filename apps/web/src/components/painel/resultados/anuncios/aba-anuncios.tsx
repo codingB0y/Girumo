@@ -181,7 +181,7 @@ function Relatorio({
       </section>
       <PorCampanha relatorio={relatorio} />
       <Fora fora={relatorio.fora} />
-      <ComoContamos />
+      <ComoContamos conversas={(relatorio.total.conversas ?? 0) > 0} />
     </>
   );
 }

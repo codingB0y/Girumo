@@ -34,7 +34,7 @@ export async function relatorioComGastoDaJornada(
   relatorio: RelatorioAnuncios,
 ): Promise<RelatorioAnuncios> {
   const textos = relatorio.linhas.flatMap((l) => (l.nivel === "campanha" && l.cadastros > 0 && l.campanha ? [l.campanha] : []));
-  const [gastos, pares] = await Promise.all([
+  const [gastos, pares, conversas] = await Promise.all([
     paginado<{ campaign: string; cost: number | string }>(
       "journey_spend", { p_tenant: tenantId, p_de: periodo.de, p_ate: periodo.ate }, ["platform", "campaign", "adset_id", "ad_id"],
     ),
@@ -43,11 +43,17 @@ export async function relatorioComGastoDaJornada(
       : paginado<{ texto: string; campanha: string | null }>(
         "journey_rel_match", { p_tenant: tenantId, p_numeros: textos.map(() => ""), p_textos: textos }, ["texto"],
       ),
+    // As conversas são um extra: falha nelas (função ainda sem migração, o que for) nunca derruba o gasto.
+    conversasDaJornada(tenantId, periodo).catch((e: Error) => {
+      console.error(`[jornada] conversas ${tenantId}: ${e.message}`);
+      return [];
+    }),
   ]);
   return comGastoDaJornada(
     relatorio,
     gastos.map((g): GastoDaCampanha => ({ campaign: g.campaign, cost: Number(g.cost) })),
     new Map(pares.flatMap((p) => (p.campanha ? [[p.texto, p.campanha] as const] : []))),
+    conversas,
   );
 }
 
