@@ -168,7 +168,7 @@ function skusDoProduto(produto: Obj, estranhos: Set<string>): SkuLido[] {
   return lidos;
 }
 
-export function lerPaginaDoCatalogo(resposta: unknown, pagina: number, limite: number): PaginaLida {
+export function lerPaginaDoCatalogo(resposta: unknown, pagina: number): PaginaLida {
   const data = obj(resposta)?.data;
   // Nunca tratar formato desconhecido como catálogo vazio: isso apagaria a vitrine.
   if (!Array.isArray(data)) throw new Error("Yampi: catálogo em formato inesperado");
@@ -183,7 +183,10 @@ export function lerPaginaDoCatalogo(resposta: unknown, pagina: number, limite: n
   }
   const paginas = numero(obj(obj(obj(resposta)?.meta)?.pagination)?.total_pages);
   if (paginas === null) estranhos.add("meta.pagination.total_pages");
-  const ultima = data.length === 0 || (paginas !== null ? pagina >= paginas : data.length < limite);
+  // Vazia antes do fim anunciado não é fim: tratar como fim esconderia o resto do catálogo.
+  if (data.length === 0 && paginas !== null && pagina < paginas) throw new Error("Yampi: página vazia no meio do catálogo");
+  // Sem o total, só a página vazia encerra: página curta pode ser o teto de `limit` da Yampi.
+  const ultima = data.length === 0 || (paginas !== null && pagina >= paginas);
   return { skus, lidos: data.length, pulados, estranhos: [...estranhos].sort(), ultima };
 }
 

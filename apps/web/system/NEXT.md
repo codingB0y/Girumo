@@ -595,6 +595,9 @@ Contrato em `API_CONTRACTS.md` ("Produtos da Yampi"). Para quem vem depois:
 - M8: a tela usa `GET`/`PATCH`/`POST /api/site/produtos…`; o host das fotos (`images.yampi.me`, conferir no banco) entra
   no `img-src` do painel;
 - M9a/M9b: preço, estoque, link e medidas saem de `listarItensDoCarrinho`; nunca do navegador;
+- M8: `PATCH` troca a vitrine inteira (mandar sempre `visivel`); a vitrine é por SKU, então um produto com 5 tamanhos
+  pede 5 gravações;
+- M11: o nome do produto sem a variação não é guardado (`nome` é o título do SKU);
 - M10–M13: `listarProdutosDaPagina`, `listarProdutosDaCategoria`, `lerProdutoPorSlug`. O slug não muda quando o nome
   muda na Yampi;
 - o formato do catálogo ainda não foi visto numa loja de verdade (P7). Depois de ligar a primeira, conferir:

@@ -755,3 +755,6 @@ Estrito: qualquer outra chave (preço, estoque…) → 400. `200 { vitrine }`, `
 
 `CRON_SECRET`, a cada 5 min. Só lojas com o site ligado: baixa o estoque pelos avisos de pedido e atualiza o catálogo de
 hora em hora. Resposta só com contagens.
+
+Produto apagado na Yampi só some (`active = false`) depois de **duas** leituras completas seguidas sem ele (até ~2 h):
+a paginação por posição desliza quando o catálogo muda no meio. Leitura vazia ou ilegível nunca apaga nada.

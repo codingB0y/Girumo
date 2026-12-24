@@ -18,7 +18,7 @@ const PRODUTO = {
   skus: { data: [SKU] },
 };
 const resposta = (data: unknown[], pagination?: object) => ({ data, meta: pagination ? { pagination } : {} });
-const um = (p: unknown) => lerPaginaDoCatalogo(resposta([p], { total_pages: 1 }), 1, 100);
+const um = (p: unknown) => lerPaginaDoCatalogo(resposta([p], { total_pages: 1 }), 1);
 const comSku = (s: object) => um({ ...PRODUTO, skus: { data: [{ ...SKU, ...s }] } });
 
 test("lê o SKU completo", () => {
@@ -81,7 +81,7 @@ test("some só o produto sem SKU, sem nome ou sem preço", () => {
     { ...PRODUTO, id: 14, skus: { data: [{ ...SKU, id: 104, price_sale: 0 }] } },
     { id: 15, name: "Sem SKUs" },
     "lixo",
-  ]), 1, 100);
+  ]), 1);
   assert.deepEqual([r.lidos, r.pulados, r.skus.length], [6, 5, 1]);
   assert.ok(r.estranhos.includes("skus"));
 });
@@ -92,14 +92,19 @@ test("produto ou SKU desativado na Yampi vem inativo", () => {
 });
 
 test("última página: pela paginação; sem ela, pela página incompleta", () => {
-  assert.equal(lerPaginaDoCatalogo(resposta([PRODUTO], { current_page: 1, total_pages: 3 }), 1, 100).ultima, false);
-  assert.equal(lerPaginaDoCatalogo(resposta([PRODUTO], { current_page: 3, total_pages: 3 }), 3, 100).ultima, true);
-  assert.equal(lerPaginaDoCatalogo(resposta([PRODUTO]), 1, 100).ultima, true);
-  assert.equal(lerPaginaDoCatalogo(resposta([PRODUTO, PRODUTO]), 1, 2).ultima, false);
+  assert.equal(lerPaginaDoCatalogo(resposta([PRODUTO], { current_page: 1, total_pages: 3 }), 1).ultima, false);
+  assert.equal(lerPaginaDoCatalogo(resposta([PRODUTO], { current_page: 3, total_pages: 3 }), 3).ultima, true);
+  // Sem o total, página curta não é fim: o teto de `limit` da Yampi pode ser menor que o pedido.
+  assert.equal(lerPaginaDoCatalogo(resposta([PRODUTO]), 1).ultima, false);
+  assert.equal(lerPaginaDoCatalogo(resposta([]), 2).ultima, true);
 });
 
 test("resposta sem `data` em lista é erro (nunca é catálogo vazio)", () => {
-  for (const r of [null, {}, { data: {} }, "x"]) assert.throws(() => lerPaginaDoCatalogo(r, 1, 100), /formato/);
+  for (const r of [null, {}, { data: {} }, "x"]) assert.throws(() => lerPaginaDoCatalogo(r, 1), /formato/);
+});
+
+test("página vazia antes do fim anunciado é erro, não fim", () => {
+  assert.throws(() => lerPaginaDoCatalogo(resposta([], { total_pages: 3 }), 2), /vazia/);
 });
 
 test("item do aviso de pedido: SKU e estoque de agora", () => {

@@ -9,18 +9,21 @@ import { lerPaginaDoCatalogo, lerSkuDoItem, type SkuLido } from "./catalogo";
 import { YampiErro } from "./cliente";
 import type { ConexaoYampi } from "./tipos";
 
-export const ITENS_POR_PAGINA = 100;
+/** 50 por página: 100 produtos com SKUs e fotos podem passar do teto de resposta do cliente. */
+export const ITENS_POR_PAGINA = 50;
 /** Teto de uma rodada de uma loja; o resto continua do cursor. O limite da Yampi (~60/min) é de todas as lojas. */
-export const PAGINAS_POR_RODADA = 10;
+export const PAGINAS_POR_RODADA = 15;
 const PAGINAS_POR_EXECUCAO = 30;
 const ORCAMENTO_DA_LOJA_MS = 120_000;
-const ORCAMENTO_DO_CRON_MS = 180_000;
+const ORCAMENTO_DO_CRON_MS = 120_000;
+/** Cursor mais velho que isto não continua: a paginação já andou. */
+const VALIDADE_DO_CURSOR_MS = 3_600_000;
 /** A trava vale mais que o orçamento da loja com folga para a última página lenta. */
 export const TRAVA_MS = 5 * 60_000;
 /** O cron roda a cada 5 min e atualiza de hora em hora. */
 const ATUALIZAR_A_CADA_MS = 55 * 60_000;
 const AVISOS_POR_VOLTA = 100;
-/** Sem cursor ainda: a leitura do catálogo já traz o estoque de agora, então basta a última hora. */
+/** Mais velho que isto, a leitura do catálogo de hora em hora já cobriu. */
 const AVISOS_DE_ANTES_MS = 3_600_000;
 
 export type LinhaDeProduto = {
@@ -56,6 +59,8 @@ export type EstadoDaAtualizacao = {
   lastError: string | null;
   completedAt?: string | null;
   eventsAfter: string | null;
+  /** Começo da última leitura completa: só some o que ficou de fora dela E da seguinte. */
+  previousRoundAt: string | null;
 };
 
 export type LojaParaAtualizar = Pick<EstadoDaAtualizacao, "startedAt" | "roundStartedAt" | "lastError" | "eventsAfter"> & {
@@ -149,8 +154,8 @@ export async function atualizarProdutosDaLoja(
 
   const { token, estado } = trava;
   const inicio = deps.agora();
-  const continuando = estado.roundStartedAt !== null;
-  const rodada = estado.roundStartedAt ?? new Date(inicio).toISOString();
+  const continuando = estado.roundStartedAt !== null && inicio - Date.parse(estado.roundStartedAt) < VALIDADE_DO_CURSOR_MS;
+  const rodada = continuando ? estado.roundStartedAt! : new Date(inicio).toISOString();
   let pagina = continuando ? estado.nextPage : 1;
   const total = continuando
     ? { lidos: estado.lidos, gravados: estado.gravados, pulados: estado.pulados }
@@ -161,8 +166,9 @@ export async function atualizarProdutosDaLoja(
     const porProduto = await deps.slugs(tenantId);
     const usados = new Set(porProduto.values());
     for (;;) {
-      const lida = lerPaginaDoCatalogo(await deps.buscarPagina(conexao, pagina), pagina, ITENS_POR_PAGINA);
+      // Carimbo de antes da chamada: um aviso de pedido que chegue durante a leitura ainda vale.
       const synced_at = new Date(deps.agora()).toISOString();
+      const lida = lerPaginaDoCatalogo(await deps.buscarPagina(conexao, pagina), pagina);
       const porSku = new Map(lida.skus.map((s) => [s.skuId, paraLinha(tenantId, s, escolherSlug(s, porProduto, usados), synced_at)]));
       if (porSku.size) await deps.gravar(tenantId, [...porSku.values()]);
 
@@ -176,19 +182,21 @@ export async function atualizarProdutosDaLoja(
       for (const campo of lida.estranhos) estranhos.add(campo);
       pagina += 1;
 
-      const nadaLido = lida.ultima && total.lidos > 0 && total.gravados === 0;
+      // Catálogo vazio ou formato que mudou: nunca apaga a vitrine por causa disso.
+      const nadaLido = lida.ultima && total.gravados === 0;
       const minha = await deps.gravarAndamento(tenantId, token, {
         ...total,
         estranhos: [...estranhos].sort(),
         nextPage: lida.ultima ? 1 : pagina,
         roundStartedAt: lida.ultima ? null : rodada,
         lastError: nadaLido ? ERRO_NADA_LIDO : null,
-        ...(lida.ultima && !nadaLido ? { completedAt: synced_at } : {}),
+        ...(lida.ultima && !nadaLido ? { completedAt: synced_at, previousRoundAt: rodada } : {}),
       });
       if (!minha) return { ...resultado, resultado: "ocupado" };
       if (lida.ultima) {
-        // Formato que mudou e não deixa ler nenhum produto não pode apagar a vitrine.
-        if (!nadaLido) await deps.desativarNaoVistos(tenantId, rodada);
+        if (nadaLido) return { ...resultado, resultado: "erro" };
+        // Paginação por posição desliza quando o catálogo muda no meio: uma falta só não basta.
+        if (estado.previousRoundAt) await deps.desativarNaoVistos(tenantId, estado.previousRoundAt);
         return resultado;
       }
       if (resultado.paginas >= (o.maxPaginas ?? PAGINAS_POR_RODADA) || deps.agora() - inicio > ORCAMENTO_DA_LOJA_MS) {
@@ -197,7 +205,13 @@ export async function atualizarProdutosDaLoja(
     }
   } catch (e) {
     console.error(`[produtos] loja ${tenantId}: ${e instanceof YampiErro ? e.message : e instanceof Error ? e.name : "erro"}`);
-    await deps.gravarAndamento(tenantId, token, { roundStartedAt: rodada, nextPage: pagina, lastError: erroGravavel(e) });
+    // 4xx numa página adiante (catálogo encolheu) repetiria para sempre: recomeça. 401 e 429 guardam o cursor.
+    const recomecar = pagina > 1 && e instanceof YampiErro && e.status >= 400 && e.status < 500 && e.status !== 401 && e.status !== 429;
+    await deps.gravarAndamento(tenantId, token, {
+      roundStartedAt: recomecar ? null : rodada,
+      nextPage: recomecar ? 1 : pagina,
+      lastError: erroGravavel(e),
+    });
     return { ...resultado, resultado: "erro" };
   } finally {
     await deps.soltarTrava(tenantId, token);
@@ -210,7 +224,8 @@ export async function atualizarProdutosDaLoja(
  * ponytail: aviso gravado com hora anterior ao cursor fica de fora; a atualização de hora em hora corrige.
  */
 export async function baixarEstoqueDaLoja(tenantId: string, deps: DepsDeProdutos, depoisDe: string | null): Promise<number> {
-  const de = depoisDe ?? new Date(deps.agora() - AVISOS_DE_ANTES_MS).toISOString();
+  const piso = deps.agora() - AVISOS_DE_ANTES_MS;
+  const de = depoisDe && Date.parse(depoisDe) > piso ? depoisDe : new Date(piso).toISOString();
   const avisos = await deps.avisosDePedido(tenantId, de, AVISOS_POR_VOLTA);
   let baixas = 0;
   for (const aviso of avisos) {

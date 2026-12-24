@@ -60,6 +60,8 @@ create table if not exists public.store_product_sync (
   finished_at      timestamptz,
   -- Última leitura COMPLETA do catálogo: só ela apaga da vitrine o que sumiu na Yampi.
   completed_at     timestamptz,
+  -- Começo dessa leitura: só some o que ficou de fora dela e da seguinte.
+  previous_round_at timestamptz,
   -- Rodada em andamento: null quando não há. next_page é por onde continuar.
   round_started_at timestamptz,
   next_page        integer not null default 1,

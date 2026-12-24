@@ -111,7 +111,7 @@ test("Atualizar agora: lê a Yampi, grava com a loja da sessão e responde sem c
   assert.deepEqual(await r.json(), { parcial: false, lidos: 1, pulados: 0 });
   const [chamada] = estado.chamadasYampi;
   assert.equal(chamada.consulta.get("include"), "skus,images,categories");
-  assert.equal(chamada.consulta.get("limit"), "100");
+  assert.equal(chamada.consulta.get("limit"), "50");
   const [gravada] = escritas("store_products").filter((c) => c.metodo === "POST");
   assert.equal((gravada.corpo as Array<{ tenant_id: string }>)[0].tenant_id, LOJA);
   assert.ok(!("showcase" in (gravada.corpo as object[])[0]));

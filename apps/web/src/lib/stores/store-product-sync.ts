@@ -13,7 +13,7 @@ import { TRAVA_MS, type AvisoDePedido, type EstadoDaAtualizacao, type LojaParaAt
 
 const TABELA = "store_product_sync";
 const COLUNAS =
-  "tenant_id, started_at, finished_at, completed_at, round_started_at, next_page, read_count, saved_count, skipped_count, odd_fields, last_error, events_after";
+  "tenant_id, started_at, finished_at, completed_at, round_started_at, next_page, read_count, saved_count, skipped_count, odd_fields, last_error, events_after, previous_round_at";
 const LOTE = 200;
 const EVENTOS_DE_PEDIDO = EVENTOS_YAMPI.filter((e) => e.startsWith("order."));
 
@@ -30,6 +30,7 @@ type Linha = {
   odd_fields: string[] | null;
   last_error: string | null;
   events_after: string | null;
+  previous_round_at: string | null;
 };
 
 const paraEstado = (l: Linha): EstadoDaAtualizacao => ({
@@ -43,6 +44,7 @@ const paraEstado = (l: Linha): EstadoDaAtualizacao => ({
   lastError: l.last_error,
   completedAt: l.completed_at,
   eventsAfter: l.events_after,
+  previousRoundAt: l.previous_round_at,
 });
 
 const COLUNA_DE = {
@@ -56,6 +58,7 @@ const COLUNA_DE = {
   lastError: "last_error",
   completedAt: "completed_at",
   eventsAfter: "events_after",
+  previousRoundAt: "previous_round_at",
 } as const satisfies Record<keyof EstadoDaAtualizacao, string>;
 
 async function garantirLinha(tenantId: string): Promise<void> {

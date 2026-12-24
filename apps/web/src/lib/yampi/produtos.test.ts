@@ -23,7 +23,7 @@ type Fake = DepsDeProdutos & {
 function fake(paginas: (n: number) => unknown): Fake {
   const f = {
     produtos: new Map(),
-    estado: { roundStartedAt: null, nextPage: 1, lidos: 0, gravados: 0, pulados: 0, estranhos: [], startedAt: null, lastError: null, eventsAfter: null },
+    estado: { roundStartedAt: null, nextPage: 1, lidos: 0, gravados: 0, pulados: 0, estranhos: [], startedAt: null, lastError: null, eventsAfter: null, previousRoundAt: null },
     travado: false,
     chamadas: [] as number[],
     relogio: Date.parse("2026-12-25T10:00:00Z"),
@@ -85,7 +85,63 @@ test("teto por rodada: continua do cursor e SÓ apaga depois da leitura completa
   assert.equal(f.estado.nextPage, 2);
   const segunda = await rodar(f, { maxPaginas: 1 });
   assert.equal(segunda.resultado, "ok");
+  // Sumiu de UMA leitura completa: ainda não apaga (a paginação pode ter deslizado).
+  assert.deepEqual(ativos(f), [10, 20, 30]);
+  await rodar(f);
   assert.deepEqual(ativos(f), [10, 30]);
+});
+
+test("paginação que desliza no meio da rodada não esconde produto vivo", async () => {
+  let vivos = [1, 2, 3, 4];
+  const f = fake((n) => pagina(vivos.slice((n - 1) * 2, n * 2).map((i) => produto(i)), 2));
+  await rodar(f);
+  await rodar(f, { maxPaginas: 1 });
+  vivos = [2, 3, 4];
+  await rodar(f);
+  assert.deepEqual(ativos(f), [10, 20, 30, 40]);
+});
+
+test("catálogo que volta vazio não apaga nada e deixa o erro à vista", async () => {
+  let vazio = false;
+  const f = fake(() => pagina(vazio ? [] : [produto(1)]));
+  await rodar(f);
+  vazio = true;
+  assert.equal((await rodar(f)).resultado, "erro");
+  await rodar(f);
+  assert.deepEqual(ativos(f), [10]);
+  assert.ok(f.estado.lastError);
+});
+
+test("cursor velho recomeça da página 1", async () => {
+  const f = fake((n) => pagina([produto(n)], 3));
+  await rodar(f, { maxPaginas: 2 });
+  f.relogio += 2 * 3_600_000;
+  f.chamadas.length = 0;
+  await rodar(f);
+  assert.deepEqual(f.chamadas, [1, 2, 3]);
+});
+
+test("404 numa página adiante zera o cursor; 429 guarda", async () => {
+  let status = 404;
+  const f = fake((n) => {
+    if (n > 1) throw new YampiErro(status, `Yampi: HTTP ${status}`);
+    return pagina([produto(1)], 3);
+  });
+  await rodar(f);
+  assert.deepEqual([f.estado.nextPage, f.estado.roundStartedAt], [1, null]);
+  status = 429;
+  await rodar(f);
+  assert.equal(f.estado.nextPage, 2);
+});
+
+test("o carimbo da leitura é o de antes da chamada à Yampi", async () => {
+  let respondeu = 0;
+  const f = fake(() => {
+    respondeu = f.relogio += 5_000;
+    return pagina([produto(1)]);
+  });
+  await rodar(f);
+  assert.ok(Date.parse(f.produtos.get(10)!.synced_at) < respondeu);
 });
 
 test("erro no meio: não apaga nada, guarda o cursor e a mensagem sem detalhe", async () => {
@@ -121,6 +177,7 @@ test("formato que não dá para ler nenhum produto não apaga a vitrine", async 
   const f = fake(() => pagina([torto ? produto(1, "Conjunto Exemplo", [sku(10, { price_sale: "1,00" })]) : produto(1)]));
   await rodar(f);
   torto = true;
+  await rodar(f);
   await rodar(f);
   assert.deepEqual(ativos(f), [10]);
   assert.ok(f.estado.estranhos.includes("skus.price_sale"));
@@ -175,13 +232,18 @@ const aviso = (receivedAt: string, ...itens: Array<[number, number]>) => ({
 test("baixa de estoque: aplica o estoque do aviso em ordem e anda o cursor", async () => {
   const f = fake(() => pagina([]));
   const feitas: unknown[] = [];
-  f.avisosDePedido = async () => [aviso("2026-12-25T09:00:00Z", [10, 3]), aviso("2026-12-25T09:05:00Z", [10, 2], [20, 0])];
+  const desde: string[] = [];
+  f.relogio = Date.parse("2026-12-25T09:30:00Z");
+  f.avisosDePedido = async (_t, depoisDe) => (desde.push(depoisDe), [aviso("2026-12-25T09:00:00Z", [10, 3]), aviso("2026-12-25T09:05:00Z", [10, 2], [20, 0])]);
   f.baixarEstoque = async (tenant, skuId, estoque, antesDe) => void feitas.push([tenant, skuId, estoque, antesDe]);
   assert.equal(await baixarEstoqueDaLoja("loja-a", f, null), 3);
   assert.equal(f.estado.eventsAfter, "2026-12-25T09:05:00Z");
   assert.deepEqual(feitas, [
     ["loja-a", 10, 3, "2026-12-25T09:00:00Z"], ["loja-a", 10, 2, "2026-12-25T09:05:00Z"], ["loja-a", 20, 0, "2026-12-25T09:05:00Z"],
   ]);
+  // Cursor parado há dias: os avisos velhos ficam com a leitura do catálogo.
+  await baixarEstoqueDaLoja("loja-a", f, "2026-11-01T00:00:00Z");
+  assert.ok(desde[1] >= "2026-12-25T08:30");
 });
 
 test("cron: só as lojas da lista; a atualização de hora em hora e o estoque a cada volta", async () => {

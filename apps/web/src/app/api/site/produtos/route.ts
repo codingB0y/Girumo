@@ -2,6 +2,7 @@ import { hasPermission } from "@/lib/permissions";
 import { lerEstadoDosProdutos } from "@/lib/stores/store-product-sync";
 import { listarProdutosDoPainel } from "@/lib/stores/store-products";
 import { conexaoYampiAtiva } from "@/lib/yampi/conexao";
+import { ERRO_DA_ATUALIZACAO, ERRO_NADA_LIDO } from "@/lib/yampi/produtos";
 import { lojaDosProdutos } from "@/lib/yampi/produtos-rota";
 import { respostaYampi } from "@/lib/yampi/rota";
 
@@ -25,7 +26,8 @@ export async function GET(req: Request): Promise<Response> {
           atualizadoEm: estado?.completedAt ?? null,
           emAndamento: Boolean(estado?.roundStartedAt),
           pulados: estado?.pulados ?? 0,
-          erro: estado?.lastError ?? null,
+          // O texto técnico fica no banco; a tela recebe frase em português.
+          erro: !estado?.lastError ? null : estado.lastError === ERRO_NADA_LIDO ? ERRO_NADA_LIDO : ERRO_DA_ATUALIZACAO,
         },
         produtos,
       },
