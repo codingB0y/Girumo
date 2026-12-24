@@ -731,3 +731,8 @@ etiqueta dentro). Fonte em `lib/jornada/medidor/`. Instalação:
   grava no servidor não pode marcar `HttpOnly`.
 - `w`: `pagina` quando o script vem do mesmo endereço da página; `site` no resto.
 - A mensagem `ola` do chat ganhou `jornada?: { g, s }`. Se a configuração chega depois do `pronto`, vai um segundo `ola`.
+
+## Páginas prontas: liberação por loja (Jornada, M1) — 24/12/2026
+
+- `POST /api/admin/tenants/[id]/site` `{ enabled }` → `200 { enabled }` (admin da Girumo; log `admin.site.liberacao`).
+  Grava `tenant_settings.site_enabled`, que nasce `false`. `400` corpo inválido, `401` sem admin, `404` loja que não existe.
