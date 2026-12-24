@@ -31,7 +31,7 @@ type Resposta = { status: number; corpo?: unknown };
 const chamadas: Chamada[] = [];
 let estados: EstadoRow[] = [];
 /** O que o `site_captures` falso devolve: [{id}] = cadastro da loja, [] = não é desta loja. */
-let cadastros: { id?: string; source?: string }[] = [];
+let cadastros: { id?: string; source?: string; tracked_link_id?: string; created_at?: string }[] = [];
 /** Rotas do banco que respondem 500 neste teste ("GET /rest/v1/tracked_links"). */
 let foraDoAr = new Set<string>();
 
@@ -441,7 +441,7 @@ function cliqueComCidEIp(): Request {
 test("?cid= de cadastro feito na página-modelo: conta o clique e o grupo, sem Lead no servidor nem na tela", async (t) => {
   novoTeste();
   estados = estadosEnchendo();
-  cadastros = [{ source: "pagina" }];
+  cadastros = [{ source: "pagina", tracked_link_id: "link-1", created_at: new Date().toISOString() }];
   const paraMeta = comMeta(t, META);
 
   const res = await handleShortLinkClick(cliqueComCidEIp(), "moda-kids");
@@ -454,10 +454,15 @@ test("?cid= de cadastro feito na página-modelo: conta o clique e o grupo, sem L
 });
 
 test("?cid= de outra porta ou de outra loja não cala o Lead; falha na conferência também não", async (t) => {
-  for (const cenario of ["site", "outra-loja", "falha"]) {
+  for (const cenario of ["site", "outra-loja", "falha", "outro-link", "velho"]) {
     novoTeste();
     estados = estadosEnchendo();
-    cadastros = cenario === "site" ? [{ source: "site" }] : [];
+    const agora = new Date().toISOString();
+    cadastros =
+      cenario === "site" ? [{ source: "site" }]
+      : cenario === "outro-link" ? [{ source: "pagina", tracked_link_id: "link-2", created_at: agora }]
+      : cenario === "velho" ? [{ source: "pagina", tracked_link_id: "link-1", created_at: new Date(Date.now() - 25 * 3_600_000).toISOString() }]
+      : [];
     if (cenario === "falha") {
       foraDoAr = new Set(["GET /rest/v1/site_captures"]);
       t.mock.method(console, "warn", () => {});

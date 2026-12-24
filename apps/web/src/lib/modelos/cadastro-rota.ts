@@ -11,7 +11,7 @@ import { getActiveDomainTenant } from "@/lib/stores/custom-domains";
 import { USE_SUPABASE } from "@/lib/stores/use-supabase";
 
 import { cadastrar, eventIdValido, sha256, type Cadastrado, type DepsDoCadastro } from "./cadastro";
-import { ajustesDaLoja, lojaDoEndereco, paginaPublicada } from "./cache";
+import { ajustesDaLoja, lojaDoEndereco, mapaDaLoja, paginaPublicada } from "./cache";
 import { caminhoValido } from "./caminho";
 import { UUID_RE } from "./campos";
 import { conteudoNaVersao, modeloPronto } from "./registro";
@@ -30,6 +30,7 @@ const DEPS = {
   donoDoHost: getActiveDomainTenant,
   ajustes: ajustesDaLoja,
   pagina: paginaPublicada,
+  mapa: mapaDaLoja,
   limitar: checkRateLimit,
   nucleo: undefined as DepsDoCadastro | undefined,
 };
@@ -124,25 +125,26 @@ export async function receberCadastro(req: Request, deps: DepsDaRota = DEPS): Pr
   if (corpo.site?.trim()) return pronto(querJson, null);
 
   const url = paginaDoPedido(corpo, req, host);
-  const volta = respostas(querJson, url?.pathname ?? null);
+  const partes = url && pedacos(url);
+  // O "voltar" só sai de um caminho conferido: `//outro.com` não passa por `pedacos`.
+  const volta = respostas(querJson, url && partes && caminhoValido(partes.caminho) ? url.pathname : null);
   const whatsapp = normalizeWhatsappBR(corpo.whatsapp ?? "");
   if (!whatsapp || !WHATSAPP_DE_CELULAR_RE.test(whatsapp)) return volta.numero();
   const semPaginaAchada = () => volta.falha("pagina", "Abra a página e envie de novo.", 404);
-  const partes = url && pedacos(url);
   if (!url || !partes || !caminhoValido(partes.caminho)) return semPaginaAchada();
 
   let tenantId = "";
   try {
-    const loja = await acharLoja(req, partes.primeiro, partes.caminho, deps);
-    if (!loja) return semPaginaAchada();
-    tenantId = loja.tenantId;
-
     const ip = hashIp(req) ?? "sem-ip";
     const muitos = () => volta.falha("limite", "Muitas tentativas. Aguarde um pouco.", 429);
+    // Antes de qualquer leitura: endereço inventado não vira consulta sem teto.
+    if (await deps.limitar(`cadastro-ip-geral:${ip}`, 30, MINUTO)) return muitos();
+    const loja = await acharLoja(req, partes.primeiro, partes.caminho, deps);
+    if (!loja || (Object.hasOwn(loja.mapa.paginas, partes.caminho) && loja.mapa.paginas[partes.caminho] === "pausada")) return semPaginaAchada();
+    tenantId = loja.tenantId;
+
     if (await deps.limitar(`cadastro-ip:${tenantId}:${ip}`, 10, MINUTO)) return muitos();
     if (await deps.limitar(`cadastro:${tenantId}`, 300, MINUTO)) return muitos();
-    // O cadastro mais novo leva o crédito da venda: ninguém troca o de um telefone à vontade.
-    if (await deps.limitar(`cadastro-tel:${tenantId}:${sha256(whatsapp).slice(0, 32)}`, 5, 60 * MINUTO)) return muitos();
 
     const lida = await deps.pagina(tenantId, partes.caminho);
     const modelo = lida && modeloPronto(lida.modelo);
@@ -151,6 +153,12 @@ export async function receberCadastro(req: Request, deps: DepsDaRota = DEPS): Pr
     const campanhaId = conteudo.campanha;
     const semCampanha = () => volta.falha("campanha", "Esta página ainda não tem grupo.", 409);
     if (typeof campanhaId !== "string" || !UUID_RE.test(campanhaId) || !Object.hasOwn(lida.grupos, campanhaId)) return semCampanha();
+
+    // O cadastro mais novo leva o crédito da venda: ninguém troca o de um telefone à vontade. Estourou o teto, a pessoa
+    // ainda entra no grupo, sem cadastro: assim ninguém trava o número de outra fora dele.
+    if (await deps.limitar(`cadastro-tel:${tenantId}:${sha256(whatsapp).slice(0, 32)}`, 5, 60 * MINUTO)) {
+      return pronto(querJson, { redirect: `/r/${lida.grupos[campanhaId]}`, pixel: null, evento: "", eventId: "" });
+    }
 
     // Sem JavaScript não há id da página: o mesmo número na mesma página e hora é o mesmo envio.
     const eventId = eventIdValido(corpo.event_id)

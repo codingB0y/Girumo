@@ -95,12 +95,16 @@ test("outro erro do banco estoura com a mensagem", async () => {
   await assert.rejects(gravarCadastro("loja-a", "link-1", CADASTRO), /caiu/);
 });
 
-test("portaDoCadastro filtra pela loja e pelo id e diz a porta", async () => {
+test("portaDoCadastro filtra pela loja e pelo id e diz a porta, o link e a data", async () => {
   pedidos.length = 0;
-  respostas = [{ status: 200, body: [{ source: "pagina" }] }, { status: 200, body: [] }, { status: 200, body: [{}] }];
-  assert.equal(await portaDoCadastro("loja-a", "cad-1"), "pagina");
+  respostas = [
+    { status: 200, body: [{ source: "pagina", tracked_link_id: "link-1", created_at: "2026-10-01T00:00:00Z" }] },
+    { status: 200, body: [] },
+    { status: 200, body: [{}] },
+  ];
+  assert.deepEqual(await portaDoCadastro("loja-a", "cad-1"), { porta: "pagina", linkId: "link-1", criadoEm: "2026-10-01T00:00:00Z" });
   assert.equal(await portaDoCadastro("loja-b", "cad-1"), null);
-  assert.equal(await portaDoCadastro("loja-a", "cad-1"), "site");
+  assert.deepEqual(await portaDoCadastro("loja-a", "cad-1"), { porta: "site", linkId: null, criadoEm: null });
   assert.deepEqual(filtros(pedidos[0].url), { tenant_id: "eq.loja-a", id: "eq.cad-1", limit: "1" });
 });
 

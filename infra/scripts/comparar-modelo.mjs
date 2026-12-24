@@ -6,7 +6,8 @@
  * O modelo é desenhado direto por `renderPagina`, sem banco. O conteúdo e as fotos reais ficam FORA do repositório,
  * assim como as imagens geradas. O arquivo de conteúdo:
  *   { "conteudo": {…}, "marca": {…}, "escondidas": [], "grupos": {}, "midias": { "<id de mídia>": "<arquivo, relativo a ele>" } }
- * Sai com 1 se alguma largura tiver 0,5% ou mais de pontos diferentes.
+ * Sai com 1 se alguma largura tiver 0,5% ou mais de pontos diferentes, e com 2 se a comparação não vale: página que não
+ * respondeu, imagem que não abriu ou mídia que faltou (dois buracos iguais dariam 0%).
  */
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -79,11 +80,14 @@ const html = renderPagina(
   { modo: "publica", nonce: NONCE },
 );
 
+const bloqueados = new Set();
+const faltando = new Set();
+
 function doDisco(rota, caminho) {
   try {
     return rota.fulfill({ body: readFileSync(caminho), contentType: TIPOS[extname(caminho).toLowerCase()] ?? "application/octet-stream" });
   } catch {
-    console.error(`faltou o arquivo ${caminho}`);
+    faltando.add(caminho);
     return rota.fulfill({ status: 404, body: "" });
   }
 }
@@ -101,8 +105,15 @@ function servirModelo(rota) {
 
 /** A original no ar: só o que é da própria origem. Widget, pixel e medição de fora não são desenho da página. */
 function soDaOrigem(origem) {
-  return (rota) => (new URL(rota.request().url()).origin === origem ? rota.continue() : rota.abort());
+  return (rota) => {
+    const de = new URL(rota.request().url());
+    if (de.origin === origem) return rota.continue();
+    bloqueados.add(de.host);
+    return rota.abort();
+  };
 }
+
+const avisoDosBloqueados = () => (bloqueados.size ? `\nBloqueados (fora da origem da original): ${[...bloqueados].join(", ")}` : "");
 
 async function fotografar(navegador, endereco, largura, rotas) {
   const contexto = await navegador.newContext({
@@ -113,16 +124,20 @@ async function fotografar(navegador, endereco, largura, rotas) {
   });
   const pagina = await contexto.newPage();
   await pagina.route("**/*", rotas);
-  await pagina.goto(endereco, { waitUntil: "load" });
+  const resposta = await pagina.goto(endereco, { waitUntil: "load" });
+  if (!resposta?.ok()) sair(`A página respondeu ${resposta?.status() ?? "nada"}: ${endereco}`);
   await pagina.addStyleTag({ content: "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}" });
   await pagina.evaluate(async () => {
     const imagens = [...document.images];
     imagens.forEach((i) => (i.loading = "eager"));
-    await Promise.all(imagens.map((i) => i.decode().catch(() => console.warn("imagem não abriu"))));
+    await Promise.all(imagens.map((i) => i.decode().catch(() => {})));
     await document.fonts.ready;
   });
   await pagina.waitForLoadState("networkidle");
   await pagina.waitForTimeout(500);
+  const quebradas = await pagina.evaluate(() => [...document.images].filter((i) => !i.naturalWidth).map((i) => i.currentSrc || i.src));
+  if (quebradas.length) sair(`Imagem que não abriu em ${largura}px: ${quebradas.join(", ")}${avisoDosBloqueados()}`);
+  if (faltando.size) sair(`Faltou arquivo: ${[...faltando].join(", ")}`);
   const png = await pagina.screenshot({ fullPage: true, animations: "disabled" });
   await contexto.close();
   return png;
@@ -181,5 +196,5 @@ for (const largura of LARGURAS) {
 await navegador.close();
 
 console.log(`| Largura | Pontos diferentes (folga ${FOLGA}/255) | Altura original | Altura modelo |\n|---|---|---|---|\n${linhas.join("\n")}`);
-console.log(`\nImagens em ${saida}`);
+console.log(`\nImagens em ${saida}${avisoDosBloqueados()}`);
 process.exit(passou ? 0 : 1);

@@ -7,11 +7,13 @@ import { buildCapiPayload, sendCapiEvent } from "@/lib/campaigns/meta-capi";
 import { readIntegracoes, type Integracoes } from "@/lib/campaigns/settings";
 import { lerCadastro, type CadastroDoSite } from "@/lib/integracoes/cadastro-do-site";
 import { CHAVE_RE } from "@/lib/jornada/codigo";
+import { BOT_UA } from "@/lib/links/bot-ua";
 import { readCookie } from "@/lib/links/deep-link";
 import { urlSemRef } from "@/lib/links/ig-ref";
 import { isFirstPartyHost } from "@/lib/custom-domains/host";
 import { chaveDoTelefone } from "@/lib/pages/phone";
-import { isBotUserAgent } from "@/lib/pages/analytics";
+import { getPublicSiteUrl } from "@/lib/brand";
+import { checkRateLimit } from "@/lib/security/rate-limit";
 import { getCampaignGroupById } from "@/lib/stores/campaign-groups";
 import { jornadaLigada, lerSite, marcaDaLoja } from "@/lib/stores/jornada-sites";
 import { gravarPacote, identificar, origemParaCadastro, respostaDoVisitante, type OrigemParaCadastro } from "@/lib/stores/jornada-visitas";
@@ -36,6 +38,7 @@ const DEPS = {
   gravarPacote,
   identificar,
   enviarCapi: sendCapiEvent,
+  limitar: checkRateLimit,
   depois: (tarefa: () => Promise<unknown>): void => after(tarefa),
   prazoMs: 600,
 };
@@ -64,6 +67,8 @@ export type Cadastrado = { redirect: string; pixel: string | null; evento: strin
 const EVENT_ID_RE = /^[A-Za-z0-9_-]{8,100}$/;
 /** O formato dos cookies do Meta (o mesmo de `cadastro-do-site.ts`). */
 const COOKIE_DO_META = /^fb\.\d\.\d+\.[A-Za-z0-9_.-]{1,200}$/;
+const PIXEL_RE = /^\d{5,20}$/;
+const DIA_MS = 24 * 3_600_000;
 
 export const sha256 = (texto: string): string => createHash("sha256").update(texto).digest("hex");
 
@@ -95,11 +100,15 @@ function lerCookies(cabecalho: string | null, host: string, tenantId: string): C
 /** `lerCadastro` recusa o corpo inteiro por um campo torto: a página longa demais vai sem a query. */
 function daUrl(p: PedidoDeCadastro, c: Cookies): CadastroDoSite {
   const href = p.pagina.href.length <= 2048 ? p.pagina.href : `${p.pagina.origin}/`;
+  // O `_fbc` é de um clique: só o do clique desta URL. Sem clique na URL, só no domínio da loja: o da Girumo é de
+  // todas as lojas.
+  const fbclid = p.pagina.searchParams.get("fbclid");
+  const fbc = c.fbc && (fbclid ? c.fbc.endsWith(`.${fbclid}`) : !isFirstPartyHost(p.host)) ? c.fbc : null;
   const lido = lerCadastro({
     whatsapp: p.whatsapp,
     page_url: href,
     event_id: p.eventId,
-    ...(c.fbc ? { fbc: c.fbc } : {}),
+    ...(fbc ? { fbc } : {}),
     ...(c.fbp ? { fbp: c.fbp } : {}),
     referrer: p.referrer ?? undefined,
   });
@@ -107,18 +116,19 @@ function daUrl(p: PedidoDeCadastro, c: Cookies): CadastroDoSite {
   return lido.cadastro;
 }
 
-type Jornada = { origem: OrigemParaCadastro | null; podeIrAoMeta: boolean; visitante: string | null };
+type Jornada = { origem: OrigemParaCadastro | null; podeIrAoMeta: boolean };
+const DESLIGADA = "desligada" as const;
 
-/** null = desligada. O mesmo aviso de `lib/jornada/coletor.ts` (`podeIrAoMeta`). */
-async function lerJornada(p: PedidoDeCadastro, c: Cookies, deps: DepsDoCadastro): Promise<Jornada | null> {
-  if (!(await deps.jornadaLigada(p.tenantId))) return null;
+/** O mesmo aviso de `lib/jornada/coletor.ts` (`podeIrAoMeta`). */
+async function lerJornada(p: PedidoDeCadastro, c: Cookies, deps: DepsDoCadastro): Promise<Jornada | typeof DESLIGADA> {
+  if (!(await deps.jornadaLigada(p.tenantId))) return DESLIGADA;
   const [site, guardada, origem] = await Promise.all([
     deps.lerSite(p.tenantId),
     c.chave ? deps.respostaDoVisitante(p.tenantId, c.chave) : ("sem_resposta" as const),
-    c.chave ? deps.origemParaCadastro(p.tenantId, c.chave, { whatsapp: p.whatsapp }) : null,
+    // Sem visitante a busca é só pela pessoa: o anúncio do cadastro anterior dela não some.
+    deps.origemParaCadastro(p.tenantId, c.chave ?? "", { whatsapp: p.whatsapp }),
   ]);
-  const podeIrAoMeta = guardada !== "so_medir" && (site.aviso.modo !== "aviso" || c.resposta?.c === 1);
-  return { origem, podeIrAoMeta, visitante: c.chave };
+  return { origem, podeIrAoMeta: guardada !== "so_medir" && (site.aviso.modo !== "aviso" || c.resposta?.c === 1) };
 }
 
 function comPrazo<T>(promessa: Promise<T>, ms: number): Promise<T | null> {
@@ -137,19 +147,34 @@ function comPrazo<T>(promessa: Promise<T>, ms: number): Promise<T | null> {
   });
 }
 
-/** A linha: a origem da Jornada vale sobre a da URL. O `fbc` é de um clique: o do cookie não entra num clique novo. */
-function linha(url: CadastroDoSite, o: OrigemParaCadastro | null, podeIrAoMeta: boolean): CadastroDoSite {
-  const cadastro = o
-    ? {
-        ...url,
-        pageUrl: o.pagina ?? url.pageUrl,
-        referrer: o.referrer,
-        utm: o.utm,
-        fbclid: o.fbclid,
-        fbc: o.fbc ?? (o.fbclid ? null : url.fbc),
-        fbp: o.fbp ?? url.fbp,
-      }
-    : url;
+/** Link de dentro (botão da bio, chat) tem UTM própria, e ela não toma o crédito do anúncio que trouxe a pessoa. */
+function vemDeDentro(p: PedidoDeCadastro): boolean {
+  try {
+    const host = new URL(p.referrer ?? "").host;
+    return host === p.pagina.host || host === new URL(getPublicSiteUrl()).host;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A linha: a origem da Jornada vale sobre a da URL, menos quando a URL traz uma campanha que ela ainda não sabe (sem
+ * visitante, ou anúncio recém-clicado que a etiqueta ainda não gravou). O `fbc` do cookie não entra num clique novo.
+ */
+function linha(p: PedidoDeCadastro, c: Cookies, url: CadastroDoSite, o: OrigemParaCadastro | null, podeIrAoMeta: boolean): CadastroDoSite {
+  const daUrlGanha = !!url.utm.campaign && (!c.chave || !!url.fbclid || !vemDeDentro(p));
+  const cadastro =
+    o && !daUrlGanha
+      ? {
+          ...url,
+          pageUrl: o.pagina ?? url.pageUrl,
+          referrer: o.referrer,
+          utm: o.utm,
+          fbclid: o.fbclid,
+          fbc: o.fbc ?? (o.fbclid ? null : url.fbc),
+          fbp: o.fbp ?? url.fbp,
+        }
+      : url;
   return podeIrAoMeta ? cadastro : { ...cadastro, pageUrl: cadastro.pageUrl.split("?", 1)[0], fbclid: null, fbc: null, fbp: null };
 }
 
@@ -205,7 +230,6 @@ async function mandarLead(
   p: PedidoDeCadastro,
   meta: Integracoes["meta"],
   cadastro: CadastroDoSite,
-  podeIrAoMeta: boolean,
   campanha: string,
   eventId: string,
   deps: DepsDoCadastro,
@@ -214,7 +238,7 @@ async function mandarLead(
     eventName: meta.evento,
     eventId,
     eventTimeMs: Date.now(),
-    sourceUrl: podeIrAoMeta ? urlSemRef(p.pagina) : `${p.pagina.origin}${p.pagina.pathname}`,
+    sourceUrl: urlSemRef(p.pagina),
     clientIp: p.ip,
     userAgent: p.userAgent,
     fbclid: cadastro.fbclid,
@@ -235,24 +259,33 @@ export async function cadastrar(p: PedidoDeCadastro, deps: DepsDoCadastro = DEPS
   if (!link || link.tenant_id !== p.tenantId || !campanha) return null;
   const { meta } = readIntegracoes(campanha.metadata);
 
-  const robo = isBotUserAgent(p.userAgent);
+  const robo = !p.userAgent || BOT_UA.test(p.userAgent);
   const cookies = lerCookies(p.cookie, p.host, p.tenantId);
-  const lendo = robo ? Promise.resolve(null) : lerJornada(p, cookies, deps);
+  const lendo = robo ? Promise.resolve(DESLIGADA) : lerJornada(p, cookies, deps);
   const jornada = await comPrazo(lendo, deps.prazoMs);
-  // Sem resposta a tempo, o "só medir" do cookie já basta para tirar os cliques.
-  const podeIrAoMeta = cookies.resposta?.c !== 2 && (jornada?.podeIrAoMeta ?? true);
-  const cadastro = linha(daUrl(p, cookies), jornada?.origem ?? null, podeIrAoMeta);
+  // "Só medir" nunca sai para o Meta; sem resposta da Jornada a tempo (ou com erro), também não.
+  const podeIrAoMeta = cookies.resposta?.c !== 2 && (jornada === DESLIGADA || jornada?.podeIrAoMeta === true);
+  const origem = jornada && jornada !== DESLIGADA ? jornada.origem : null;
+  const cadastro = linha(p, cookies, daUrl(p, cookies), origem, podeIrAoMeta);
 
   const gravado = await deps.gravar(p.tenantId, link.id, cadastro);
 
   if (!robo) {
     agendar("jornada", p, deps, async () => {
-      if (await lendo.catch(() => null)) await identificarNaJornada(p, cookies, deps);
+      if ((await lendo.catch((): typeof DESLIGADA => DESLIGADA)) !== DESLIGADA) await identificarNaJornada(p, cookies, deps);
     });
   }
-  const pixel = !robo && meta.pixel_id ? meta.pixel_id : null;
-  if (gravado.novo && pixel && meta.capi_token) {
-    agendar("Lead", p, deps, () => mandarLead(p, meta, cadastro, podeIrAoMeta, campanha.name, gravado.eventId, deps));
+
+  // O da campanha ganha; sem ele, o do link, como no /r/ (que vai calar). Só o da campanha tem token para o servidor.
+  const doLink = String(link.metadata?.pixelId ?? "");
+  let pixel = !robo && podeIrAoMeta ? meta.pixel_id || (PIXEL_RE.test(doLink) ? doLink : null) : null;
+  // Um Lead por número e campanha em 24 h. O reenvio (mesmo id) passa: a Meta junta os dois.
+  if (pixel && gravado.novo) {
+    const balde = `cadastro-lead:${p.tenantId}:${p.campanhaId}:${sha256(p.whatsapp).slice(0, 32)}`;
+    if (await deps.limitar(balde, 1, DIA_MS)) pixel = null;
+  }
+  if (pixel && gravado.novo && meta.pixel_id && meta.capi_token) {
+    agendar("Lead", p, deps, () => mandarLead(p, meta, cadastro, campanha.name, gravado.eventId, deps));
   }
 
   return { redirect: `/r/${link.slug}?cid=${gravado.id}`, pixel, evento: meta.evento, eventId: gravado.eventId };

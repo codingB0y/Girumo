@@ -73,6 +73,7 @@ function mundo(o: Opcoes = {}) {
       identificados.push({ tenantId, ...i });
       return "pessoa";
     },
+    limitar: async () => false,
     enviarCapi: async (a) => {
       const e = a.payload.data[0];
       capi.push({ eventId: e.event_id, userData: e.user_data, sourceUrl: e.event_source_url });
@@ -88,6 +89,7 @@ function mundo(o: Opcoes = {}) {
     donoDoHost: async (host) => (host === "links.loja-a.com.br" ? A : null),
     ajustes: async (tenantId) => ({ endereco: tenantId === A ? "loja-a" : "loja-b", marca: {}, rastreio: { pixel: null, ga4: null } }),
     pagina: async (tenantId, caminho) => PAGINAS[`${tenantId}${caminho}`] ?? null,
+    mapa: async () => ({ paginas: { "/vip": "no_ar" }, redirecionamentos: {} }),
     limitar: async () => false,
     nucleo,
     ...o.rota,
@@ -233,7 +235,7 @@ test("tetos: por IP, por loja e por telefone, com o número em hash", async () =
   const chaves: [string, number, number][] = [];
   const m = mundo({ rota: { limitar: async (id, max, ms) => (chaves.push([id, max, ms]), false) } });
   await receberCadastro(pedido(), m.rota);
-  assert.deepEqual(chaves.map(([, max, ms]) => [max, ms]), [[10, 60_000], [300, 60_000], [5, 3_600_000]]);
+  assert.deepEqual(chaves.map(([, max, ms]) => [max, ms]), [[30, 60_000], [10, 60_000], [300, 60_000], [5, 3_600_000]]);
   assert.equal(chaves.some(([id]) => id.includes("11900000000") || id.includes("203.0.113.7")), false);
   const cheio = mundo({ rota: { limitar: async () => true } });
   assert.equal((await receberCadastro(pedido(), cheio.rota)).status, 429);
@@ -302,7 +304,7 @@ test("Jornada lenta ou fora do ar não segura o cadastro: vale a origem da URL",
   }
 });
 
-test("quem disse 'só medir' não deixa cliques no cadastro nem no Lead; a UTM fica", async () => {
+test("quem disse 'só medir' não deixa cliques no cadastro nem sai para a Meta; a UTM fica", async () => {
   const casos: [string, Partial<DepsDoCadastro>][] = [
     [`${COOKIES}; _gjc_${marca}=2.1`, {}],
     [COOKIES, { respostaDoVisitante: async () => "so_medir" }],
@@ -312,13 +314,14 @@ test("quem disse 'só medir' não deixa cliques no cadastro nem no Lead; a UTM f
   ];
   for (const [cookie, nucleo] of casos) {
     const m = mundo({ ligada: true, origem: ORIGEM, nucleo });
-    await receberCadastro(pedido({ headers: { cookie }, corpo: { page_url: `${PAGINA_A}?utm_campaign=c&fbclid=x` } }), m.rota);
+    const res = await receberCadastro(pedido({ headers: { cookie }, corpo: { page_url: `${PAGINA_A}?utm_campaign=c&fbclid=x` } }), m.rota);
+    assert.equal((await res.json()).pixel, null, cookie);
     await Promise.race([m.rodarDepois(), new Promise((r) => setTimeout(r, 50))]);
     const c = m.linhas[0].cadastro;
     assert.deepEqual([c.fbclid, c.fbc, c.fbp], [null, null, null], cookie);
     assert.equal(c.pageUrl.includes("?"), false);
     assert.ok(c.utm.campaign);
-    assert.deepEqual([m.capi[0].userData.fbc, m.capi[0].userData.fbp], [undefined, undefined]);
+    assert.equal(m.capi.length, 0, cookie);
   }
 });
 
@@ -348,4 +351,123 @@ test("o script do modelo manda exatamente os campos que a rota lê", () => {
   });
   for (const campo of ["whatsapp", "event_id", "page_url", "referrer", "site"]) assert.ok(html.includes(`name="${campo}"`), campo);
   assert.ok(html.includes('action="/api/p/site/cadastro"'));
+});
+
+test("Jornada lenta ou com erro não manda para a Meta; desligada manda", async () => {
+  for (const [nucleo, esperado] of [
+    [{ jornadaLigada: () => new Promise<boolean>(() => {}) }, null],
+    [{ jornadaLigada: async () => Promise.reject(new Error("fora")) }, null],
+    [{}, "123456789"],
+  ] as const) {
+    const m = mundo({ nucleo });
+    const res = await (await receberCadastro(pedido(), m.rota)).json();
+    await Promise.race([m.rodarDepois(), new Promise((r) => setTimeout(r, 50))]);
+    assert.equal(res.pixel, esperado);
+    assert.equal(m.capi.length, esperado ? 1 : 0);
+  }
+});
+
+test("Jornada ligada sem cookie: consulta o cadastro anterior pela pessoa, mas a campanha da URL ganha", async () => {
+  const sem = mundo({ ligada: true, origem: ORIGEM });
+  await receberCadastro(pedido(), sem.rota);
+  assert.deepEqual(sem.origens, [[A, "", { whatsapp: "+5511900000000" }]]);
+  assert.equal(sem.linhas[0].cadastro.utm.campaign, "anuncio-do-mes");
+  const url = mundo({ ligada: true, origem: ORIGEM });
+  await receberCadastro(pedido({ corpo: { page_url: `${PAGINA_A}?utm_campaign=novo` } }), url.rota);
+  assert.equal(url.linhas[0].cadastro.utm.campaign, "novo");
+});
+
+test("com visitante, o anúncio novo da URL ganha da visita antiga; link de dentro, sem fbclid, não", async () => {
+  const casos: [string, string, string][] = [
+    ["?utm_campaign=novo&fbclid=zz", PAGINA_A, "novo"],
+    ["?utm_campaign=novo", "https://instagram.com/", "novo"],
+    ["?utm_campaign=chat", PAGINA_A, "anuncio-do-mes"],
+    ["?utm_campaign=chat", "https://www.girumo.com.br/bio/x", "anuncio-do-mes"],
+    ["", "https://instagram.com/", "anuncio-do-mes"],
+  ];
+  for (const [busca, referrer, campanha] of casos) {
+    const m = mundo({ ligada: true, origem: ORIGEM });
+    await receberCadastro(pedido({ headers: { cookie: COOKIES }, corpo: { page_url: `${PAGINA_A}${busca}`, referrer } }), m.rota);
+    assert.equal(m.linhas[0].cadastro.utm.campaign, campanha, `${busca} ${referrer}`);
+  }
+});
+
+test("sem pixel na campanha vale o do link, só no navegador", async () => {
+  const semPixel = async () => ({ name: "C", metadata: {} }) as never;
+  const link = (pixelId: string) => async () => ({ id: "l", tenant_id: A, slug: "grupo-a", metadata: { pixelId } }) as never;
+  const m = mundo({ nucleo: { campanha: semPixel, linkPeloSlug: link("987654321") } });
+  assert.equal((await (await receberCadastro(pedido(), m.rota)).json()).pixel, "987654321");
+  await m.rodarDepois();
+  assert.equal(m.capi.length, 0);
+  const ruim = mundo({ nucleo: { campanha: semPixel, linkPeloSlug: link('1");x') } });
+  assert.equal((await (await receberCadastro(pedido(), ruim.rota)).json()).pixel, null);
+});
+
+test("o navegador de dentro do Pinterest é gente; sem user-agent é robô", async () => {
+  const pin = mundo();
+  const ua = "Mozilla/5.0 (Linux; Android 14) Chrome/129.0 Mobile Safari/537.36 [Pinterest/Android]";
+  assert.equal((await (await receberCadastro(pedido({ headers: { "user-agent": ua } }), pin.rota)).json()).pixel, "123456789");
+  const sem = mundo();
+  assert.equal((await (await receberCadastro(pedido({ headers: { "user-agent": "" } }), sem.rota)).json()).pixel, null);
+});
+
+test("um Lead por número e campanha em 24 h, com o número em hash", async () => {
+  const usadas = new Map<string, number>();
+  const limitar = async (id: string, max: number, ms: number) => {
+    assert.equal(ms, 86_400_000);
+    assert.equal(id.includes("11900000000"), false);
+    usadas.set(id, (usadas.get(id) ?? 0) + 1);
+    return usadas.get(id)! > max;
+  };
+  const m = mundo({ nucleo: { limitar } });
+  const um = await (await receberCadastro(pedido(), m.rota)).json();
+  const outro = await (await receberCadastro(pedido({ corpo: { event_id: "evento-do-teste-2" } }), m.rota)).json();
+  await m.rodarDepois();
+  assert.equal(um.pixel, "123456789");
+  assert.equal(outro.pixel, null);
+  assert.equal(m.capi.length, 1);
+});
+
+test("o _fbc do cookie só entra se for do clique desta URL, ou sem clique no domínio da loja", async () => {
+  const fbc = async (host: string, busca: string, cookie: string) => {
+    const m = mundo();
+    const base = host === HOST ? PAGINA_A : `https://${host}/s/vip`;
+    await receberCadastro(pedido({ host, corpo: { page_url: `${base}${busca}` }, headers: { cookie: `_fbc=${cookie}` } }), m.rota);
+    return m.linhas[0].cadastro.fbc;
+  };
+  assert.equal(await fbc(HOST, "", "fb.1.1.abc"), null);
+  assert.equal(await fbc(HOST, "?fbclid=abc", "fb.1.1.abc"), "fb.1.1.abc");
+  assert.equal(await fbc(HOST, "?fbclid=novo", "fb.1.1.abc"), null);
+  assert.equal(await fbc("links.loja-a.com.br", "", "fb.1.1.abc"), "fb.1.1.abc");
+  assert.equal(await fbc("links.loja-a.com.br", "?fbclid=novo", "fb.1.1.abc"), null);
+});
+
+test("teto do telefone: entrega o grupo sem cid, sem gravar nem mandar nada", async () => {
+  const m = mundo({ rota: { limitar: async (id) => id.startsWith("cadastro-tel:") } });
+  const res = await receberCadastro(pedido(), m.rota);
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { redirect: "/r/grupo-a", pixel: null, evento: "", event_id: "" });
+  const semJs = await (await receberCadastro(pedido({ formulario: true, corpo: { page_url: "" }, headers: { referer: PAGINA_A } }), m.rota)).text();
+  assert.ok(semJs.includes('href="/r/grupo-a"'), semJs);
+  await m.rodarDepois();
+  assert.equal(m.linhas.length + m.capi.length, 0);
+});
+
+test("o teto por IP vem antes de qualquer leitura da loja", async () => {
+  let leituras = 0;
+  const m = mundo({ rota: { limitar: async () => true, lojaDoEndereco: async () => (leituras++, A) } });
+  assert.equal((await receberCadastro(pedido(), m.rota)).status, 429);
+  assert.equal(leituras, 0);
+});
+
+test("o voltar sem JavaScript nunca aponta para outro site", async () => {
+  const m = mundo();
+  const res = await receberCadastro(pedido({ formulario: true, corpo: { whatsapp: "1", page_url: `https://${HOST}//evil.com/x` } }), m.rota);
+  assert.equal((await res.text()).includes("evil.com"), false);
+});
+
+test("página pausada não cadastra", async () => {
+  const m = mundo({ rota: { mapa: async () => ({ paginas: { "/vip": "pausada" }, redirecionamentos: {} }) } });
+  assert.equal((await receberCadastro(pedido(), m.rota)).status, 404);
+  assert.equal(m.linhas.length, 0);
 });

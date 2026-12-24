@@ -168,17 +168,20 @@ export async function ultimoCadastroDaPessoa(
 }
 
 /**
- * A porta (`source`) do cadastro que existe E é desta loja; null se não for. O /r/ só aceita `cid` que passa aqui, e o
- * de `pagina` já teve o Lead mandado pelo cadastro.
+ * A porta (`source`), o link e a data do cadastro que existe E é desta loja; null se não for. O /r/ só aceita `cid`
+ * que passa aqui, e o de `pagina` já teve o Lead mandado pelo cadastro.
  */
-export async function portaDoCadastro(tenantId: string, id: string): Promise<string | null> {
+export async function portaDoCadastro(
+  tenantId: string,
+  id: string,
+): Promise<{ porta: string; linkId: string | null; criadoEm: string | null } | null> {
   const { data, error } = await getSupabaseAdmin()
     .from(TABLE)
-    .select("source")
+    .select("source, tracked_link_id, created_at")
     .eq("tenant_id", tenantId)
     .eq("id", id)
     .limit(1);
   if (error) throw new Error(error.message);
-  const linha = (data as { source?: string | null }[] | null)?.[0];
-  return linha ? (linha.source ?? "site") : null;
+  const linha = (data as { source?: string | null; tracked_link_id?: string | null; created_at?: string | null }[] | null)?.[0];
+  return linha ? { porta: linha.source ?? "site", linkId: linha.tracked_link_id ?? null, criadoEm: linha.created_at ?? null } : null;
 }

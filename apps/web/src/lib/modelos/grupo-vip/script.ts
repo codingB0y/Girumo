@@ -91,6 +91,19 @@ export const SCRIPT = `(function () {
     }
   }
 
+  // Voltar da tela do grupo recarrega a página: o mesmo número segue com o mesmo id, e não vira outro cadastro.
+  var key = "girumo_cad:" + location.pathname;
+  function idFor(d) {
+    var id = "";
+    try {
+      var saved = (sessionStorage.getItem(key) || "").split("|");
+      if (saved[0] === d) id = saved[1] || "";
+    } catch (x) {}
+    if (!id) id = newId();
+    try { sessionStorage.setItem(key, d + "|" + id); } catch (x) {}
+    return id;
+  }
+
   if (/[?&]erro=numero\\b/.test(location.search)) showError();
 
   input.addEventListener("input", function () {
@@ -114,7 +127,7 @@ export const SCRIPT = `(function () {
     sending = true;
     if (d !== lastDigits) {
       lastDigits = d;
-      lastId = newId();
+      lastId = idFor(d);
     }
     msg.textContent = "";
     document.getElementById("event-id").value = lastId;
