@@ -61,7 +61,7 @@ function montar(produtos: readonly ProdutoNaPagina[], conta: { n: number }): Ite
   return agruparPorProduto(produtos).map((cartao) => ({ cartao, skus: produtos.filter((p) => cartao.skus.includes(p.sku)), n: ++conta.n }));
 }
 
-type Trocas = Record<string, string>;
+export type Trocas = Record<string, string>;
 
 /** As marcas calculadas, sobre o que está à venda nestes cartões. Sem valor, "" (e o texto que a cita some). */
 function marcasDe(c: ContextoDaPagina, lista: readonly Item[], outras: readonly Item[]): Trocas {
@@ -81,7 +81,7 @@ function marcasDe(c: ContextoDaPagina, lista: readonly Item[], outras: readonly 
 }
 
 /** O link geral do WhatsApp, com a mensagem pedida; some sem número na marca. */
-function zap(c: ContextoDaPagina, classe: string, html: string, mensagem = textoCru(c.conteudo, "mensagem_geral")): string {
+export function zap(c: ContextoDaPagina, classe: string, html: string, mensagem = textoCru(c.conteudo, "mensagem_geral")): string {
   return ancora(c, { tipo: "whatsapp", mensagem }, { classe }, html);
 }
 
@@ -89,7 +89,7 @@ function zap(c: ContextoDaPagina, classe: string, html: string, mensagem = texto
  * O texto da loja, escapado, com `**negrito**`, `[trecho]` (vira link do WhatsApp) e `{marca}`. Marca sem valor apaga o
  * texto inteiro: "desde ." é pior que nada.
  */
-function rico(c: ContextoDaPagina, cru: string, trocas: Trocas = {}): string {
+export function rico(c: ContextoDaPagina, cru: string, trocas: Trocas = {}): string {
   const html = escapeHtml(cru)
     .replace(/\*\*([^*<>]+)\*\*/g, "<b>$1</b>")
     .replace(/\[([^\][<>]+)\]/g, (_t, trecho: string) => zap(c, "", trecho) || trecho);
@@ -101,10 +101,10 @@ function rico(c: ContextoDaPagina, cru: string, trocas: Trocas = {}): string {
   });
   return falta ? "" : pronto;
 }
-const frase = (c: ContextoDaPagina, campo: string, trocas: Trocas, de: ItemDeLista = c.conteudo) => rico(c, textoCru(de, campo), trocas);
-const tag = (nome: string, atributos: string, html: string) => (html ? `<${nome}${atributos}>${html}</${nome}>` : "");
+export const frase = (c: ContextoDaPagina, campo: string, trocas: Trocas, de: ItemDeLista = c.conteudo) => rico(c, textoCru(de, campo), trocas);
+export const tag = (nome: string, atributos: string, html: string) => (html ? `<${nome}${atributos}>${html}</${nome}>` : "");
 
-function avisos(c: ContextoDaPagina): string {
+export function avisos(c: ContextoDaPagina): string {
   const textos = itens(c, "avisos").map((a) => texto(a, "texto")).filter(Boolean);
   if (!textos.length) return "";
   const volta = textos.map((t) => `<span>${t}</span>`).join("");
@@ -112,7 +112,7 @@ function avisos(c: ContextoDaPagina): string {
     `<p class="sr">${textos.join(". ")}.</p><div class="avisos-trilho" aria-hidden="true">${volta}${volta}</div>`);
 }
 
-type Ancoras = { produtos: boolean; loja: boolean; duvidas: boolean; vende: boolean; prateleiras: readonly Prateleira[] };
+export type Ancoras = { produtos: boolean; loja: boolean; duvidas: boolean; vende: boolean; prateleiras: readonly Prateleira[] };
 
 /** Um item do menu: âncora desta página (some se a parte não existe) ou o campo `link`. */
 function itemDoMenu(c: ContextoDaPagina, i: ItemDeLista, a: Ancoras): ((classe: string, sufixo: string) => string) | null {
@@ -128,7 +128,7 @@ function itemDoMenu(c: ContextoDaPagina, i: ItemDeLista, a: Ancoras): ((classe: 
   return (classe, sufixo) => ancora(c, link, classe ? { classe } : {}, `${nome}${sufixo}`);
 }
 
-function topo(c: ContextoDaPagina, a: Ancoras): string {
+export function topo(c: ContextoDaPagina, a: Ancoras): string {
   const menu = itens(c, "menu").map((i) => itemDoMenu(c, i, a)).filter((x) => x !== null);
   const [primeiro, ...resto] = menu;
   const atalhos = a.prateleiras.filter((p) => p.menu).map((p) => `<li><a href="#${p.id}">${p.menu}</a></li>`).join("");
@@ -184,13 +184,13 @@ function destaques(c: ContextoDaPagina, trocas: Trocas, a: Ancoras, perguntas: s
     `<div class="banners"><div class="b-trilho" data-trilho role="group" aria-label="Em destaque">${banners.join("")}</div>${pontos}</div>`);
 }
 
-const juntado = (t: string) => t.replace(/\s+/g, " ").trim();
+export const juntado = (t: string) => t.replace(/\s+/g, " ").trim();
 
 /**
  * O começo comum fica no nome do produto; o que sobra do título de cada SKU é o tamanho (ou a cor) dele. Sem sobra, ou
  * com título que começa de outro jeito, vai o título inteiro. "Opção N" só quando dois SKUs têm o mesmo título.
  */
-function tamanhoDe(c: Cartao, skus: readonly ProdutoNaPagina[], i: number): string {
+export function tamanhoDe(c: Cartao, skus: readonly ProdutoNaPagina[], i: number): string {
   const titulo = juntado(skus[i].nome);
   if (skus.some((p, k) => k !== i && juntado(p.nome).toLowerCase() === titulo.toLowerCase())) return `Opção ${i + 1}`;
   if (!titulo.toLowerCase().startsWith(c.nome.toLowerCase())) return titulo;
@@ -203,13 +203,13 @@ function tamanhoDe(c: Cartao, skus: readonly ProdutoNaPagina[], i: number): stri
 }
 
 /** A conversa no lugar do pagamento (sem Yampi); "" sem WhatsApp. */
-function pedir(c: ContextoDaPagina, p: ProdutoNaPagina, nome: string): string {
+export function pedir(c: ContextoDaPagina, p: ProdutoNaPagina, nome: string): string {
   const mensagem = textoCru(c.conteudo, "mensagem_compra").replaceAll("{produto}", () => nome).replaceAll("{codigo}", () => p.sku);
   const a = zap(c, "btn zap", `${ICONE_DO_WHATSAPP}<span>${texto(c.conteudo, "botao_zap")}</span>`, mensagem);
   return a.replace("<a", () => `<a data-girumo-produto="${escapeHtml(p.sku)}"`);
 }
 
-const acabou = (c: ContextoDaPagina) => `<p class="acabou">${texto(c.conteudo, "esgotado") || "Acabou"}</p>`;
+export const acabou = (c: ContextoDaPagina) => `<p class="acabou">${texto(c.conteudo, "esgotado") || "Acabou"}</p>`;
 
 /** Os botões de um SKU: comprar direto e pôr na sacola; sem pagamento, a conversa; sem estoque, o aviso. */
 function botoesDoSku(c: ContextoDaPagina, p: ProdutoNaPagina, nome: string): string {
@@ -245,9 +245,9 @@ function botoesDoCartao(c: ContextoDaPagina, i: Item): string {
   return jeito ? `<div class="par-compra">${botaoDoZap(c, abre)}</div>` : "";
 }
 
-const temVideo = (v: string | null) => Boolean(v && lerVideo(v));
+export const temVideo = (v: string | null) => Boolean(v && lerVideo(v));
 
-const fechar = (id: string, rotulo: string) =>
+export const fechar = (id: string, rotulo: string) =>
   `<button class="x" type="button" popovertarget="${id}" popovertargetaction="hide" aria-label="${rotulo}" autofocus>✕</button>`;
 
 /** A janela de tamanhos e a do vídeo, fora dos cartões: fechadas não carregam nada. */
@@ -343,7 +343,7 @@ function bolhas(c: ContextoDaPagina, lista: readonly Prateleira[]): string {
 }
 
 /** O botão que abre um vídeo da página (o da prova e o da loja); o conteúdo é a capa e o nome. */
-function capaDoVideo(c: ContextoDaPagina, o: { id: string; video: string; capa: string; titulo: string; duracao: string; classe: string; tamanhos: string; altura: number }) {
+export function capaDoVideo(c: ContextoDaPagina, o: { id: string; video: string; capa: string; titulo: string; duracao: string; classe: string; tamanhos: string; altura: number }) {
   if (!temVideo(textoCru(c.conteudo, o.video))) return { botao: "", janela: "" };
   const titulo = texto(c.conteudo, o.titulo);
   const duracao = texto(c.conteudo, o.duracao);
@@ -375,7 +375,7 @@ function prova(c: ContextoDaPagina, trocas: Trocas) {
   return { html, janela: html ? video.janela : "" };
 }
 
-function aLoja(c: ContextoDaPagina, trocas: Trocas) {
+export function aLoja(c: ContextoDaPagina, trocas: Trocas) {
   const video = capaDoVideo(c, { id: "v-loja", video: "loja_video", capa: "loja_capa", titulo: "loja_video_titulo", duracao: "loja_duracao", classe: "filme", tamanhos: "(min-width:600px) 240px, 45vw", altura: 1024 });
   const capa = video.botao ||
     (c.foto("loja_capa") ? `<div class="filme">${imagemDaFoto(c.foto("loja_capa"), { sizes: "(min-width:600px) 240px, 45vw", carregamento: "lazy", largura: 576, altura: 1024 })}</div>` : "");
@@ -397,7 +397,7 @@ function aLoja(c: ContextoDaPagina, trocas: Trocas) {
   return { html, janela: html ? video.janela : "" };
 }
 
-function duvidas(c: ContextoDaPagina, trocas: Trocas): string {
+export function duvidas(c: ContextoDaPagina, trocas: Trocas): string {
   const perguntas = itens(c, "perguntas")
     .map((p, i) => {
       const pergunta = texto(p, "pergunta");
@@ -413,7 +413,7 @@ function duvidas(c: ContextoDaPagina, trocas: Trocas): string {
     `${tag("p", ' class="legenda"', mais ? zap(c, "", mais) : "")}</div>`);
 }
 
-function rodape(c: ContextoDaPagina, trocas: Trocas): string {
+export function rodape(c: ContextoDaPagina, trocas: Trocas): string {
   const razao = textoCru(c.conteudo, "razao_social") || c.marca.nome;
   const politicas = c.marca.politicas
     .map((p) => {
@@ -430,12 +430,12 @@ function rodape(c: ContextoDaPagina, trocas: Trocas): string {
   return parte(c, "rodape", { tag: "footer" }, `<div class="in">${linhas}</div>`);
 }
 
-const campo = (id: string, nome: string, max: number, o: { promessa?: true; linhas?: number; opcional?: true } = { opcional: true }): Campo =>
+export const campo = (id: string, nome: string, max: number, o: { promessa?: true; linhas?: number; opcional?: true } = { opcional: true }): Campo =>
   ({ id, nome, tipo: "texto", max, ...o });
-const foto = (id: string, nome: string, proporcao: readonly [number, number], minimo: readonly [number, number]): Campo =>
+export const foto = (id: string, nome: string, proporcao: readonly [number, number], minimo: readonly [number, number]): Campo =>
   ({ id, nome, tipo: "foto", proporcao, minimo, opcional: true });
-const PROMESSA = { opcional: true, promessa: true } as const;
-const produtos = (id: string, nome: string, max: number): Campo => ({ id, nome, tipo: "produtos", min: 0, max, opcional: true });
+export const PROMESSA = { opcional: true, promessa: true } as const;
+const produtos = (id: string, nome: string, max: number): Campo => ({ id, nome, tipo: "produtos", min: 0, max, opcional: true, papel: "compra" });
 
 export const modeloLoja: Modelo = {
   id: "loja",
@@ -541,7 +541,7 @@ export const modeloLoja: Modelo = {
         {
           id: "extras", nome: "Detalhes por produto", ajuda: "Com o número de peças, a etiqueta mostra o preço de cada uma.", tipo: "lista", min: 0, max: 200, opcional: true,
           item: [
-            { id: "produto", nome: "Produto", tipo: "produtos", min: 1, max: 1 },
+            { id: "produto", nome: "Produto", tipo: "produtos", min: 1, max: 1, papel: "dados" },
             campo("pecas", "Quantas peças vêm", 6),
             campo("quantidade", "Frase da quantidade", 40),
             campo("unidade", "Embaixo do preço", 30),

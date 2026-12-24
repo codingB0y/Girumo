@@ -54,7 +54,7 @@ function semDestino(campo: Campo, valor: unknown, d: Destinos): string | null {
  * Modelos que usam o WhatsApp da loja direto, sem campo de link: sem o número, o botão some. O valor é o campo que
  * leva a pendência.
  */
-const BOTAO_DO_WHATSAPP: Readonly<Record<string, string>> = { quiz: "res_botao", catalogo: "botao_ficha", loja: "botao_topo" };
+const BOTAO_DO_WHATSAPP: Readonly<Record<string, string>> = { quiz: "res_botao", catalogo: "botao_ficha", loja: "botao_topo", produto: "botao_topo" };
 
 /** Os textos de uma chave de promessa (`beneficios.texto` = o `texto` de todo item de `beneficios`). */
 export function frasesDaPromessa(c: Conteudo, chave: string): string[] {

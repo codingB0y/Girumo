@@ -3,9 +3,11 @@ import { test } from "node:test";
 
 import { avisoDoCampo, avisosDaPublicacao, type DadosDosAvisos, type SituacaoDoProduto } from "./avisos";
 import { modeloCatalogo } from "./catalogo";
+import { modeloLoja } from "./loja";
 import { montarContexto } from "./contexto";
 import { lerMarca } from "./marca";
 import { modeloOferta } from "./oferta";
+import { modeloProduto } from "./produto";
 import { modeloQuiz } from "./quiz";
 import { conferirSacola } from "./sacola/conferir";
 import { modeloDeTeste } from "./teste/modelo-de-teste";
@@ -199,8 +201,33 @@ test("catálogo: nas fotos que passam só o escondido sai; na conta por peça, n
   assert.deepEqual(avisos, { esteira: "“Kit Moletom”: escondido ou fora do catálogo. Não aparece na página." });
 });
 
+test("loja: esgotado não se compra, sem link vira conversa, escondido sai; detalhes por produto não avisam", () => {
+  const conteudo: Conteudo = {
+    ...modeloLoja.exemplo, destaque_produtos: ["1", "2", "3", "4"], extras: [{ produto: ["2"], pecas: "10" }, { produto: ["3"], pecas: "10" }],
+  };
+  const { html, avisos } = noAr(modeloLoja, conteudo);
+  const cartao = (nome: string) => (html.match(/<li class="cartao">[\s\S]*?<\/li>/g) ?? []).find((c) => c.includes(`<h3>${nome}</h3>`));
+  assert.match(cartao("Kit Body")!, /href="https:\/\/pagar\.loja-exemplo\.com\.br/);
+  assert.equal(cartao("Kit Moletom"), undefined);
+  assert.match(cartao("Vestido")!, /class="acabou"/);
+  assert.doesNotMatch(cartao("Vestido")!, /href="https:/);
+  assert.match(cartao("Conjunto")!, /href="https:\/\/wa\.me\//);
+  assert.deepEqual(avisos, {
+    destaque_produtos:
+      "“Kit Moletom”: escondido ou fora do catálogo. Não aparece na página. Sem estoque agora: “Vestido”. Não dá para comprar até o estoque voltar. " +
+      "Sem link de pagamento: “Conjunto”. O botão leva ao WhatsApp da loja.",
+  });
+});
+
+test("produto: os detalhes por produto só acrescentam dado, então não há o que avisar", () => {
+  const conteudo: Conteudo = { ...modeloProduto.exemplo, extras: ["2", "3", "4"].map((sku) => ({ produto: [sku], pecas: "10" })) };
+  const { html, avisos } = noAr(modeloProduto, conteudo);
+  assert.match(html, /<h1 id="kit-nome">Kit Body<\/h1>/);
+  assert.deepEqual(avisos, {});
+});
+
 test("os modelos como vêm de exemplo não têm aviso", () => {
-  for (const modelo of [modeloOferta, modeloQuiz, modeloCatalogo]) {
+  for (const modelo of [modeloOferta, modeloQuiz, modeloCatalogo, modeloLoja, modeloProduto]) {
     assert.deepEqual(avisosDaPublicacao({ modelo, conteudo: modelo.exemplo, escondidas: [] }, DADOS), [], modelo.id);
   }
 });

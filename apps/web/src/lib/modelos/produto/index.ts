@@ -1,0 +1,570 @@
+/**
+ * Página de produto: a etiqueta com o vídeo, o que vem, a conta da revenda, a loja, a prova, as perguntas e o fecho.
+ * Uma linha de `site_pages` atende todos: `c.filho` é o slug do produto.
+ *
+ * Nome, foto, preço, estoque e link vêm do catálogo. A loja escreve os textos uma vez e, por produto, só o que o
+ * catálogo não sabe (`extras`). As marcas como `{preco_peca}` são contas sobre o preço da tabela. O que muda com a
+ * variação sai uma vez por SKU, em `<g-v data-v>`: o script só mostra a escolhida.
+ */
+import { escapeHtml } from "@/lib/campaigns/entry-page";
+
+import { urlHttps, valorDe } from "../campos";
+import { agruparPorProduto, reais, valorEmReais, type Cartao } from "../catalogo/produtos";
+import { SIMBOLOS } from "../catalogo/icones";
+import {
+  acabou, aLoja, avisos, campo, duvidas, foto, frase, pedir, PROMESSA, rico, rodape, tag, tamanhoDe, temVideo, topo, fechar,
+  modeloLoja, type Trocas,
+} from "../loja";
+import { ICONE_DA_SACOLA } from "../loja/icones";
+import { ancora, imagemDaFoto, imagemDoProduto, itens, parte, texto, textoCru, videoDoCampo } from "../partes";
+import { precoDeVenda } from "../sacola/conferir";
+import { comprar, freteDasOpcoes, gavetaDaSacola } from "../sacola/marcacao";
+import { SCRIPT_DA_SACOLA } from "../sacola/script.gerado";
+import type { Campo, ContextoDaPagina, ItemDeLista, Modelo, Parte, ProdutoNaPagina } from "../tipos";
+import { CSS } from "./css";
+import { DETALHE_DE_EXEMPLO, EXEMPLO, PRODUTO_DE_EXEMPLO } from "./exemplo";
+import { ICONES_DOS_FATOS } from "./icones";
+import { SCRIPT } from "./script";
+
+const PASTA_DO_EXEMPLO = "/modelos/produto/";
+const PARECIDOS_MAX = 6;
+
+/** O produto da página: os SKUs dele, o que abre marcado e o que a loja escreveu sobre ele. */
+type Produto = { skus: ProdutoNaPagina[]; cartao: Cartao; marcado: number; extras: ItemDeLista[]; exemplo: boolean };
+
+function produtoDaPagina(c: ContextoDaPagina): Produto | null {
+  let skus = c.filho ? c.produtos.filter((p) => p.slug === c.filho) : c.produtos.filter((p) => p.produto === c.produtos[0]?.produto);
+  const exemplo = !skus.length && !c.filho && c.modo === "previa";
+  if (exemplo) skus = [PRODUTO_DE_EXEMPLO];
+  if (!skus.length) return null;
+  const marcado = Math.max(0, skus.findIndex((p) => p.temEstoque));
+  const extras = skus.map((p) => extraDe(c, p, skus, exemplo));
+  return { skus, cartao: agruparPorProduto(skus)[0]!, marcado, extras, exemplo };
+}
+
+const posicaoDoExtra = (c: ContextoDaPagina, sku: string) =>
+  itens(c, "extras").findIndex((e) => (valorDe(e, "produto") as string[] | null)?.[0] === sku);
+
+/**
+ * O que a loja disse deste SKU; o que faltar, de outra variação do produto. As peças só valem de outra quando o preço é o
+ * mesmo: senão o preço por peça sairia errado.
+ */
+function extraDe(c: ContextoDaPagina, p: ProdutoNaPagina, skus: readonly ProdutoNaPagina[], exemplo: boolean): ItemDeLista {
+  if (exemplo) return DETALHE_DE_EXEMPLO;
+  const de = (q: ProdutoNaPagina) => itens(c, "extras")[posicaoDoExtra(c, q.sku)] ?? {};
+  const juntos = skus.filter((q) => q !== p);
+  const primeiro = (nome: string, quais: readonly ProdutoNaPagina[] = juntos) =>
+    textoCru(de(p), nome) || quais.map((q) => textoCru(de(q), nome)).find(Boolean) || "";
+  const mesmoPreco = juntos.filter((q) => precoDeVenda(q) === precoDeVenda(p));
+  return {
+    pecas: primeiro("pecas", mesmoPreco),
+    unidade: primeiro("unidade") || textoCru(c.conteudo, "unidade"),
+    chamada: primeiro("chamada"),
+    revenda: primeiro("revenda"),
+    duracao: primeiro("duracao"),
+  };
+}
+
+/** `R$ 537` sem quebrar no meio. */
+const dinheiro = (n: number) => reais(n).replace(" ", "\u00a0");
+const centavos = (n: number) => Math.round(n * 100);
+const pecasDe = (extra: ItemDeLista) => Number(/\d{1,6}/.exec(textoCru(extra, "pecas").replaceAll(".", ""))?.[0] ?? 0);
+
+const noKit = (p: Produto, i: number) => (p.skus[i]!.vitrine.noKit.length ? p.skus[i]!.vitrine.noKit : p.cartao.vitrine.noKit);
+const idades = (p: Produto, i: number) => p.skus[i]!.vitrine.idades ?? p.cartao.vitrine.idades ?? "";
+const selo = (p: Produto, i: number) => p.skus[i]!.vitrine.selo ?? p.cartao.vitrine.selo ?? "";
+const resumo = (p: Produto, i: number) => p.skus[i]!.vitrine.resumo ?? p.cartao.vitrine.resumo ?? "";
+
+/** As marcas de um SKU, já escapadas. Sem valor, "" (e o texto que a cita some). */
+function marcasDo(c: ContextoDaPagina, p: Produto, i: number): Trocas {
+  const sku = p.skus[i]!;
+  const extra = p.extras[i]!;
+  const total = precoDeVenda(sku);
+  const pecas = pecasDe(extra);
+  const porPeca = pecas ? centavos(total / pecas) / 100 : 0;
+  const revenda = valorEmReais(textoCru(extra, "revenda")) ?? 0;
+  // Sem revenda acima do custo não há conta a mostrar.
+  const vale = porPeca > 0 && revenda > porPeca;
+  const pagaEm = vale ? Math.ceil(centavos(total) / centavos(revenda)) : 0;
+  const cnpj = c.marca.cnpj?.replace(/^(.{2})(.{3})(.{3})(.{4})(.{2})$/, "$1.$2.$3/$4-$5");
+  return {
+    loja: escapeHtml(c.marca.nome || "nossa loja"),
+    produto: escapeHtml(p.cartao.nome),
+    kit: escapeHtml(noKit(p, i).join(", ")),
+    idades: escapeHtml(idades(p, i)),
+    pecas: pecas ? String(pecas) : "",
+    unidade: texto(extra, "unidade"),
+    preco_peca: porPeca ? dinheiro(porPeca) : "",
+    preco: dinheiro(total),
+    total: dinheiro(total),
+    revenda: vale ? dinheiro(revenda) : "",
+    sobra: vale ? dinheiro((centavos(revenda) - centavos(porPeca)) / 100) : "",
+    paga_em: pagaEm ? String(pagaEm) : "",
+    sobram: pagaEm && pecas > pagaEm ? String(pecas - pagaEm) : "",
+    lucro: vale ? dinheiro((centavos(revenda) * pecas - centavos(total)) / 100) : "",
+    cnpj: escapeHtml(cnpj ?? ""),
+  };
+}
+
+/**
+ * O que um pedaço mostra em cada SKU: se for igual em todos, sai uma vez; senão, uma cópia por SKU, só a marcada à vista.
+ */
+function porSku(p: Produto, de: (i: number) => string): string {
+  const todos = p.skus.map((_s, i) => de(i));
+  if (todos.every((h) => h === todos[0])) return todos[0]!;
+  return todos
+    .map((h, i) => (h ? `<g-v data-v="${escapeHtml(p.skus[i]!.sku)}"${i === p.marcado ? "" : " hidden"}>${h}</g-v>` : ""))
+    .join("");
+}
+
+/** As marcas para um texto escrito uma vez: falta em um SKU, falta no texto. */
+function marcasDaPagina(marcas: readonly Trocas[], p: Produto): Trocas {
+  return Object.fromEntries(
+    Object.keys(marcas[0]!).map((k) => [k, marcas.every((m) => m[k]) ? porSku(p, (i) => marcas[i]![k]!) : ""]),
+  );
+}
+
+/** Um texto de trechos separados por " · ": o trecho sem o dado que cita sai sozinho. */
+const trechos = (c: ContextoDaPagina, nome: string, marcas: Trocas) =>
+  textoCru(c.conteudo, nome).split(" · ").map((t) => rico(c, t, marcas)).filter(Boolean);
+
+/** Foto de catálogo; a do exemplo é um arquivo do modelo. */
+function fotoDe(f: { url: string; alt: string }, o: Parameters<typeof imagemDoProduto>[1]): string {
+  return f.url.startsWith(PASTA_DO_EXEMPLO)
+    ? imagemDaFoto({ src: f.url, alt: f.alt, foco: "" }, { ...o, sizes: o.sizes ?? "100vw" })
+    : imagemDoProduto(f, o);
+}
+
+/** Os botões de um SKU: comprar e pôr na sacola; sem pagamento, a conversa; sem estoque, o aviso. */
+function botoes(c: ContextoDaPagina, p: Produto, i: number, marcas: readonly Trocas[]): string {
+  const sku = p.skus[i]!;
+  if (!sku.temEstoque) return acabou(c);
+  const rotulo = frase(c, "botao_comprar", marcas[i]!) || "Comprar";
+  const direto = comprar(c, sku.sku, { classe: "btn", direto: true }, `<span>${rotulo}</span><i aria-hidden="true">→</i>`);
+  if (!direto) return pedir(c, sku, p.cartao.nome) || '<p class="acabou">Indisponível</p>';
+  const sacola = texto(c.conteudo, "botao_sacola");
+  return direto + (sacola ? comprar(c, sku.sku, { classe: "add" }, `${ICONE_DA_SACOLA}<span>${sacola}</span>`) : "");
+}
+
+/** O botão curto da barra e do vídeo. */
+function botaoCurto(c: ContextoDaPagina, p: Produto, i: number): string {
+  const sku = p.skus[i]!;
+  if (!sku.temEstoque) return "";
+  return comprar(c, sku.sku, { classe: "btn", direto: true }, `<span>${texto(c.conteudo, "barra_botao") || "Comprar"}</span>`) || pedir(c, sku, p.cartao.nome);
+}
+
+/** A foto do topo: a capa que a loja enviou para este produto; sem ela, a primeira do catálogo. */
+function capaDo(c: ContextoDaPagina, p: Produto): string {
+  const o = { carregamento: "prioridade", largura: 480, altura: 853, sizes: "(min-width:600px) 250px, 46vw" } as const;
+  for (const sku of p.skus) {
+    const enviada = c.foto(`extras.${posicaoDoExtra(c, sku.sku)}.capa`);
+    if (enviada) return imagemDaFoto({ ...enviada, alt: "" }, o);
+  }
+  const primeira = p.cartao.fotos[0];
+  return primeira ? fotoDe({ url: primeira.url, alt: "" }, o) : "";
+}
+
+function etiqueta(c: ContextoDaPagina, p: Produto, marcas: readonly Trocas[]): string {
+  const rotulo = porSku(p, (i) => (selo(p, i) ? `<p class="selo">${escapeHtml(selo(p, i))}</p>` : ""));
+  const linhas = porSku(p, (i) => {
+    const t = [marcas[i]!.kit, marcas[i]!.idades].filter(Boolean).join("<br>");
+    return t ? `<p class="qtd">${t}</p>` : "";
+  });
+  const preco = porSku(p, (i) => {
+    const sku = p.skus[i]!;
+    const m = marcas[i]!;
+    const cheio = sku.precoPromocional !== null && sku.preco > sku.precoPromocional ? `<s>${dinheiro(sku.preco)}</s> ` : "";
+    const [moeda, numero] = (m.preco_peca || m.preco!).split("\u00a0") as [string, string];
+    const embaixo = m.preco_peca && m.unidade ? `<span>${m.unidade}</span>` : "";
+    const total = m.preco_peca
+      ? `<p class="total">${texto(c.conteudo, "etiqueta_total")} ${cheio}<b>${m.preco}</b></p>`
+      : cheio && `<p class="total">${cheio}</p>`;
+    return `<p class="preco"><small>${moeda}</small><b>${numero}</b>${embaixo}</p>${total}`;
+  });
+  return `<div class="pendura"><div class="etiqueta">${rotulo}<h1 id="kit-nome">${escapeHtml(p.cartao.nome)}</h1>${linhas}<hr class="picote">${preco}</div></div>`;
+}
+
+function filme(c: ContextoDaPagina, p: Produto): string {
+  const foto = capaDo(c, p);
+  if (!temVideo(p.cartao.vitrine.video)) return `<div class="filme">${foto}</div>`;
+  const titulo = texto(c.conteudo, "video_titulo") || "Ver o vídeo";
+  const duracao = escapeHtml(textoCru(p.extras[p.marcado]!, "duracao"));
+  const nota = [duracao, texto(c.conteudo, "video_nota")].filter(Boolean).join(" · ");
+  return (
+    `<button class="filme" type="button" popovertarget="v-kit" aria-label="${titulo}: ${escapeHtml(p.cartao.nome)}${duracao ? `, ${duracao}` : ""}">${foto}` +
+    `<span class="play"><i aria-hidden="true">▶</i><b>${titulo}</b>${tag("small", "", nota)}</span></button>`
+  );
+}
+
+/** Só com mais de uma variação à venda. Sem JavaScript o grupo não aparece, e vale a marcada. */
+function escolha(c: ContextoDaPagina, p: Produto): string {
+  if (p.skus.length < 2 || !p.cartao.temEstoque) return "";
+  const opcoes = p.skus
+    .map((s, i) => {
+      const estado = (i === p.marcado ? " checked" : "") + (s.temEstoque ? "" : " disabled");
+      return `<label><input type="radio" name="variacao" value="${escapeHtml(s.sku)}"${estado}>${escapeHtml(tamanhoDe(p.cartao, p.skus, i))}</label>`;
+    })
+    .join("");
+  return `<fieldset class="opcoes" hidden><legend>${texto(c.conteudo, "variacao_rotulo") || "Opção"}</legend>${opcoes}</fieldset>`;
+}
+
+function fatos(c: ContextoDaPagina, marcas: Trocas): string {
+  const lista = itens(c, "fatos")
+    .map((f) => {
+      const t = frase(c, "texto", marcas, f);
+      return t ? `<li>${ICONES_DOS_FATOS[textoCru(f, "icone")] ?? ICONES_DOS_FATOS.loja}${t}</li>` : "";
+    })
+    .join("");
+  return lista ? `<ul class="fatos">${lista}</ul>` : "";
+}
+
+function capa(c: ContextoDaPagina, p: Produto | null, marcas: readonly Trocas[], daPagina: Trocas): string {
+  if (!p) return parte(c, "capa", { tag: "section", classe: "hero" }, `<div class="in">${acabou(c)}</div>`);
+  const status = texto(c.conteudo, "status");
+  const temEstoque = p.cartao.temEstoque;
+  const nota = porSku(p, (i) =>
+    comprar(c, p.skus[i]!.sku, { direto: true }, "x") && p.skus[i]!.temEstoque ? tag("p", ' class="sob"', frase(c, "nota_compra", marcas[i]!)) : "");
+  const acao = temEstoque ? porSku(p, (i) => botoes(c, p, i, marcas)) + nota : acabou(c);
+  const frete = porSku(p, (i) =>
+    p.skus[i]!.temEstoque ? freteDasOpcoes(c, [{ nome: "", skus: [p.skus[i]!.sku] }], textoCru(c.conteudo, "frete_pergunta")) : "");
+  return parte(c, "capa", { tag: "section", classe: "hero" },
+    `<div class="in">${status ? `<p class="status"><i aria-hidden="true"></i><span>${status}</span></p>` : ""}` +
+    `<div class="vitrine">${filme(c, p)}${etiqueta(c, p, marcas)}</div>${escolha(c, p)}` +
+    `<div class="acao" data-vigia="topo">${acao}</div>${frete}${fatos(c, daPagina)}</div>`);
+}
+
+function trilho(c: ContextoDaPagina, p: Produto, todas: readonly string[], i: number): string {
+  const fotos = p.skus[i]!.fotos.length ? p.skus[i]!.fotos : p.cartao.fotos;
+  const botoesDasFotos = fotos
+    .map((f) => {
+      const n = todas.indexOf(f.url);
+      const img = fotoDe(f, { carregamento: "lazy", largura: 640, altura: 640, sizes: "(min-width:600px) 400px, 70vw" });
+      return img ? `<button type="button" popovertarget="f-${n}" aria-label="Ampliar a foto ${n + 1}">${img}</button>` : "";
+    })
+    .join("");
+  if (!botoesDasFotos) return "";
+  const seta = (classe: string, passo: number, nome: string, sinal: string) =>
+    `<button class="seta ${classe}" type="button" data-passo="${passo}" aria-label="${nome}" hidden>${sinal}</button>`;
+  return (
+    `<div class="trilho-caixa"><div class="trilho" role="group" aria-label="Fotos" tabindex="0">${botoesDasFotos}</div>` +
+    `${seta("ant", -1, "Foto anterior", "‹")}${seta("prox", 1, "Próxima foto", "›")}</div>`
+  );
+}
+
+const linhaDaTabela = (p: Produto, nome: string, de: (i: number) => string) =>
+  p.skus.some((_s, i) => de(i)) ? `<div><dt>${nome}</dt><dd>${porSku(p, de)}</dd></div>` : "";
+
+function galeria(c: ContextoDaPagina, p: Produto, marcas: readonly Trocas[], daPagina: Trocas, todas: readonly string[]): string {
+  const olho = frase(c, "galeria_olho", daPagina);
+  const titulo = porSku(p, (i) => tag("h2", "", frase(c, "galeria_titulo", marcas[i]!)));
+  const lead = porSku(p, (i) => tag("p", ' class="lead"', rico(c, textoCru(p.extras[i]!, "chamada"), marcas[i]!)));
+  const fotos = porSku(p, (i) => trilho(c, p, todas, i));
+  const sufixo = texto(c.conteudo, "tamanhos_sufixo");
+  const linhas =
+    linhaDaTabela(p, "Quantidade", (i) => marcas[i]!.kit!) +
+    linhaDaTabela(p, "Tamanhos", (i) => (marcas[i]!.idades ? [marcas[i]!.idades, sufixo].filter(Boolean).join(", ") : "")) +
+    linhaDaTabela(p, "Preço", (i) => (marcas[i]!.preco_peca ? `${marcas[i]!.preco_peca} ${marcas[i]!.unidade!.replaceAll(" ", "\u00a0")}`.trim() : "")) +
+    linhaDaTabela(p, texto(c.conteudo, "tabela_total") || "Total", (i) => marcas[i]!.preco!);
+  const texto_ = porSku(p, (i) => tag("p", ' class="resumo"', escapeHtml(resumo(p, i))));
+  return parte(c, "galeria", { tag: "section", classe: "sec" },
+    `<div class="in">${olho ? `<span class="olho">${olho}</span>` : ""}${titulo}${lead}${fotos}` +
+    `${fotos ? tag("p", ' class="legenda"', frase(c, "galeria_nota", daPagina)) : ""}<dl class="ficha">${linhas}</dl>${texto_}</div>`);
+}
+
+function conta(c: ContextoDaPagina, p: Produto, marcas: readonly Trocas[], daPagina: Trocas): string {
+  // A seção é uma só: aparece quando a conta fecha em toda variação à venda.
+  const aVenda = marcas.filter((_m, i) => p.skus[i]!.temEstoque);
+  if (!aVenda.length || !aVenda.every((m) => m.lucro)) return "";
+  const olho = frase(c, "conta_olho", daPagina);
+  const numero = (classe: string, rotulo: string, valor: string) =>
+    valor ? `<div${classe}><small>${rotulo}</small><b>${valor}</b></div>` : "";
+  const peca = texto(c.conteudo, "conta_peca");
+  return parte(c, "conta", { tag: "section", classe: "sec conta" },
+    `<div class="in">${olho ? `<span class="olho">${olho}</span>` : ""}${tag("h2", "", frase(c, "conta_titulo", daPagina))}${tag("p", ' class="lead"', frase(c, "conta_texto", daPagina))}` +
+    `<div class="numeros">${numero("", texto(c.conteudo, "conta_sobra"), porSku(p, (i) => marcas[i]!.sobra!))}` +
+    `${numero("", texto(c.conteudo, "conta_paga"), porSku(p, (i) => (marcas[i]!.paga_em ? `${marcas[i]!.paga_em}º <em>${peca}</em>` : "")))}` +
+    `${numero(' class="alta"', texto(c.conteudo, "conta_lucro"), porSku(p, (i) => marcas[i]!.lucro!))}</div>` +
+    `${porSku(p, (i) => tag("p", ' class="nota"', frase(c, "conta_nota", marcas[i]!)))}</div>`);
+}
+
+function prova(c: ContextoDaPagina, marcas: Trocas) {
+  const figuras = itens(c, "prova_fotos")
+    .map((f, i) => {
+      const img = imagemDaFoto(c.foto(`prova_fotos.${i}.foto`), { sizes: "(min-width:600px) 180px, 30vw", carregamento: "lazy", largura: 720, altura: 900 });
+      const legenda = texto(f, "legenda");
+      return img ? `<figure>${img}${legenda ? `<figcaption>${legenda}</figcaption>` : ""}</figure>` : "";
+    })
+    .join("");
+  let botao = "";
+  let janela = "";
+  if (temVideo(textoCru(c.conteudo, "cliente_video"))) {
+    const titulo = texto(c.conteudo, "cliente_titulo") || "Vídeo de um cliente";
+    const nota = texto(c.conteudo, "cliente_nota");
+    const img = imagemDaFoto(c.foto("cliente_capa"), { sizes: "96px", carregamento: "lazy", largura: 540, altura: 960 });
+    botao =
+      `<button class="cliente" type="button" popovertarget="v-cliente" aria-label="Ver o vídeo: ${titulo}">${img}` +
+      `<span><b>${titulo}</b>${tag("small", "", nota)}<i aria-hidden="true">▶</i></span></button>`;
+    janela = `<div class="player" id="v-cliente" popover role="dialog" aria-label="${titulo}">${fechar("v-cliente", "Fechar vídeo")}${videoDoCampo(c, "cliente_video", { titulo: textoCru(c.conteudo, "cliente_titulo") || "Vídeo" })}</div>`;
+  }
+  if (!figuras && !botao) return { html: "", janela: "" };
+  const olho = frase(c, "prova_olho", marcas);
+  const html = parte(c, "prova", { tag: "section", classe: "sec" },
+    `<div class="in">${olho ? `<span class="olho">${olho}</span>` : ""}${tag("h2", "", frase(c, "prova_titulo", marcas))}${tag("p", ' class="lead"', frase(c, "prova_texto", marcas))}` +
+    `${figuras ? `<div class="prova-fotos">${figuras}</div>` : ""}${botao}${tag("p", ' class="legenda"', frase(c, "prova_nota", marcas))}</div>`);
+  return { html, janela: html ? janela : "" };
+}
+
+/** Os outros produtos da mesma categoria que estão à venda; sem o produto da página, os da loja. */
+function parecidos(c: ContextoDaPagina, p: Produto | null): string {
+  const outros = agruparPorProduto(c.produtos.filter((q) => q.slug !== (p?.cartao.slug ?? c.filho)))
+    .filter((o) => o.temEstoque && (!p || o.categoria === p.cartao.categoria));
+  const cartoes = outros
+    .flatMap((o) => {
+      const foto = o.fotos[0];
+      const img = foto ? fotoDe({ url: foto.url, alt: "" }, { carregamento: "lazy", largura: 320, altura: 400, sizes: "(min-width:600px) 260px, 45vw" }) : "";
+      const html = `${img}<b>${escapeHtml(o.nome)}</b><span>${o.aPartirDe ? "a partir de " : ""}${dinheiro(o.preco)}</span>`;
+      const link = ancora(c, { tipo: "produto", slug: o.slug }, {}, html);
+      return link ? [`<li>${link}</li>`] : [];
+    })
+    .slice(0, PARECIDOS_MAX)
+    .join("");
+  if (!cartoes) return "";
+  const titulo = texto(c.conteudo, "parecidos_titulo");
+  return parte(c, "parecidos", { tag: "section", classe: "sec parecidos" }, `<div class="in">${tag("h2", "", titulo)}<ul class="grade">${cartoes}</ul></div>`);
+}
+
+function fim(c: ContextoDaPagina, p: Produto | null, marcas: readonly Trocas[]): string {
+  const todos = ancora(c, "ver_todos", { classe: "outros" }, texto(c.conteudo, "ver_todos_texto") || "Ver todos os produtos");
+  const link = valorDe(c.conteudo, "ver_todos") ? todos : "";
+  if (!p) return "";
+  const olho = porSku(p, (i) => (selo(p, i) ? `<span class="olho">${escapeHtml(selo(p, i))}</span>` : ""));
+  const linha = porSku(p, (i) => tag("p", ' class="linha"', trechos(c, "fim_linha", marcas[i]!).join(" · ")));
+  const acao = p.cartao.temEstoque ? porSku(p, (i) => botoes(c, p, i, marcas)) : "";
+  return parte(c, "fim", { tag: "section", classe: "sec fim" },
+    `<div class="in" data-vigia="fim">${olho}<h2>${escapeHtml(p.cartao.nome)}</h2>${linha}${acao}${link}</div>`);
+}
+
+function barra(c: ContextoDaPagina, p: Produto | null, marcas: readonly Trocas[]): string {
+  if (!p || !p.cartao.temEstoque) return "";
+  return parte(c, "barra", { tag: "div", classe: "barra" },
+    porSku(p, (i) => {
+      const titulo = frase(c, "barra_titulo", marcas[i]!) || marcas[i]!.preco!;
+      const partes = trechos(c, "barra_texto", marcas[i]!);
+      const texto_ = partes.map((t, n) => `<span>${t}${n < partes.length - 1 ? " ·" : ""}</span>`).join(" ");
+      return `<div class="in"><div class="pr"><b>${titulo}</b>${tag("small", "", texto_)}</div>${botaoCurto(c, p, i)}</div>`;
+    }));
+}
+
+function janelaDoVideo(c: ContextoDaPagina, p: Produto | null, marcas: readonly Trocas[]): string {
+  if (!p || !temVideo(p.cartao.vitrine.video)) return "";
+  const nome = escapeHtml(p.cartao.nome);
+  const pe = porSku(p, (i) =>
+    `<div class="pbar"><div class="pr"><b>${nome}</b><small>${trechos(c, "video_legenda", marcas[i]!).join(" · ")}</small></div>${botaoCurto(c, p, i)}</div>`);
+  return (
+    `<div class="player" id="v-kit" popover role="dialog" aria-label="Vídeo: ${nome}">${fechar("v-kit", "Fechar vídeo")}` +
+    `${videoDoCampo(c, "video", { titulo: `Vídeo: ${p.cartao.nome}` }, { video: p.cartao.vitrine.video })}${pe}</div>`
+  );
+}
+
+/** As fotos grandes, uma janela por foto. Fechadas, não carregam. */
+function janelasDasFotos(p: Produto, todas: readonly string[]): string {
+  const porUrl = new Map(p.skus.flatMap((s) => s.fotos).map((f) => [f.url, f]));
+  return todas
+    .map((url, n) => {
+      const img = fotoDe(porUrl.get(url)!, { carregamento: "lazy", sizes: "(min-width:600px) 560px, 92vw" });
+      return img ? `<div class="lb" id="f-${n}" popover role="dialog" aria-label="Foto ampliada">${img}${fechar(`f-${n}`, "Fechar a foto")}</div>` : "";
+    })
+    .join("");
+}
+
+const DA_LOJA = (id: string): Parte => modeloLoja.partes.find((q) => q.id === id)!;
+const t = (id: string, nome: string, max: number, o?: Parameters<typeof campo>[3]): Campo => campo(id, nome, max, o);
+
+const PARTES: readonly Parte[] = [
+  DA_LOJA("avisos"),
+  {
+    ...DA_LOJA("topo"),
+    campos: DA_LOJA("topo").campos.map((f) => {
+      if (f.id === "menu") return { ...f, ajuda: "O primeiro fica em destaque." };
+      return f.id === "mensagem_geral" ? { ...f, ajuda: "{produto} é trocado pelo nome do produto." } : f;
+    }),
+  },
+  {
+    id: "capa", nome: "Começo da página",
+    campos: [
+      t("status", "Linha de cima", 70, PROMESSA),
+      t("video_titulo", "Nome do vídeo", 30),
+      t("video_nota", "Ao lado da duração do vídeo", 30),
+      t("etiqueta_total", "Antes do preço total na etiqueta", 30),
+      { ...t("botao_comprar", "Botão de compra", 40, {}), ajuda: "{preco} é o preço do produto." },
+      t("botao_sacola", "Botão da sacola", 30),
+      t("botao_zap", "Botão sem pagamento (WhatsApp)", 30),
+      { ...t("mensagem_compra", "Mensagem sem pagamento", 200), ajuda: "{produto} e {codigo} são trocados pelos do produto." },
+      t("esgotado", "Aviso de esgotado", 24),
+      t("nota_compra", "Embaixo do botão", 200, PROMESSA),
+      t("unidade", "Embaixo do preço por peça", 30),
+      t("variacao_rotulo", "Antes das variações", 30),
+      t("frete_pergunta", "Pergunta do frete", 40),
+      {
+        id: "fatos", nome: "Três informações", tipo: "lista", min: 0, max: 3, opcional: true,
+        item: [
+          {
+            id: "icone", nome: "Desenho", tipo: "escolha", opcional: true,
+            opcoes: [{ valor: "loja", nome: "Loja" }, { valor: "nota", nome: "Nota fiscal" }, { valor: "video", nome: "Vídeo" }, { valor: "entrega", nome: "Entrega" }, { valor: "pagamento", nome: "Pagamento" }],
+          },
+          t("texto", "Texto", 60, PROMESSA),
+        ],
+      },
+    ],
+  },
+  {
+    id: "produtos", nome: "Detalhes por produto",
+    campos: [{
+      id: "extras", nome: "Detalhes por produto", ajuda: "Com o número de peças, a página mostra o preço de cada uma.", tipo: "lista", min: 0, max: 200, opcional: true,
+      item: [
+        { id: "produto", nome: "Produto", tipo: "produtos", min: 1, max: 1, papel: "dados" },
+        t("pecas", "Quantas peças vêm", 6),
+        t("unidade", "Embaixo do preço por peça", 30),
+        t("chamada", "Para quem é", 160),
+        t("revenda", "Preço de revenda sugerido, por peça", 20),
+        t("duracao", "Duração do vídeo", 8),
+        foto("capa", "Capa do vídeo", [9, 16], [540, 960]),
+      ],
+    }],
+  },
+  {
+    id: "galeria", nome: "O que vem", podeEsconder: true,
+    campos: [
+      t("galeria_olho", "Linha de cima", 40),
+      { ...t("galeria_titulo", "Título", 70), ajuda: "{kit} e {idades} vêm do produto." },
+      t("galeria_nota", "Embaixo das fotos", 200, PROMESSA),
+      t("tamanhos_sufixo", "Depois das idades", 30),
+      t("tabela_total", "Nome da linha do total", 30),
+    ],
+  },
+  {
+    id: "conta", nome: "Conta da revenda", podeEsconder: true,
+    campos: [
+      t("conta_olho", "Linha de cima", 40),
+      t("conta_titulo", "Título", 80),
+      t("conta_texto", "Texto", 160, PROMESSA),
+      t("conta_sobra", "Nome do que sobra por peça", 40),
+      t("conta_paga", "Nome de quando se paga", 40),
+      t("conta_peca", "A palavra da peça", 20),
+      t("conta_lucro", "Nome do lucro", 40),
+      { ...t("conta_nota", "Observação", 200, PROMESSA), ajuda: "{paga_em} e {sobram} são calculados." },
+    ],
+  },
+  DA_LOJA("loja"),
+  {
+    id: "prova", nome: "Envios e clientes", podeEsconder: true,
+    campos: [
+      t("prova_olho", "Linha de cima", 40),
+      t("prova_titulo", "Título", 90),
+      t("prova_texto", "Texto", 200, PROMESSA),
+      {
+        id: "prova_fotos", nome: "Fotos", tipo: "lista", min: 0, max: 3, opcional: true,
+        item: [foto("foto", "Foto", [4, 5], [720, 900]), t("legenda", "Legenda", 40, PROMESSA)],
+      },
+      { id: "cliente_video", nome: "Vídeo de um cliente", tipo: "video", opcional: true },
+      foto("cliente_capa", "Capa do vídeo", [9, 16], [540, 960]),
+      t("cliente_titulo", "Nome do vídeo", 40),
+      t("cliente_nota", "Embaixo do nome", 40),
+      t("prova_nota", "Observação", 200, PROMESSA),
+    ],
+  },
+  DA_LOJA("duvidas"),
+  { id: "parecidos", nome: "Outros produtos", podeEsconder: true, campos: [t("parecidos_titulo", "Título", 50)] },
+  {
+    id: "fim", nome: "Fecho",
+    campos: [
+      { ...t("fim_linha", "Linha do produto", 120), ajuda: "Separe os trechos com \" · \"." },
+      t("ver_todos_texto", "Texto do link para a loja", 40),
+      { id: "ver_todos", nome: "Link para a loja", tipo: "link", opcional: true },
+    ],
+  },
+  {
+    id: "barra", nome: "Barra de compra no celular",
+    campos: [
+      t("barra_titulo", "Título", 40),
+      t("barra_texto", "Texto", 80),
+      t("barra_botao", "Botão", 24),
+      t("video_legenda", "Embaixo do vídeo aberto", 80),
+    ],
+  },
+  {
+    id: "rodape", nome: "Rodapé",
+    campos: [
+      { ...t("nota_preco", "Observação sobre preços", 300, { opcional: true, linhas: 2 }), ajuda: "{preco} é o do produto." },
+      t("razao_social", "Razão social", 120),
+    ],
+  },
+  DA_LOJA("gaveta"),
+];
+
+export const modeloProduto: Modelo = {
+  id: "produto",
+  versao: 1,
+  nome: "Produto",
+  descricao: "Uma página para cada produto, com fotos, vídeo, frete e a compra",
+  funil: "catalogo",
+  filhos: "produto",
+  partes: PARTES,
+  exemplo: EXEMPLO,
+  css: CSS,
+  script: `${SCRIPT_DA_SACOLA};${SCRIPT}`,
+  corpo(c) {
+    const p = produtoDaPagina(c);
+    const marcas = p ? p.skus.map((_s, i) => marcasDo(c, p, i)) : [];
+    const daPagina: Trocas = p ? marcasDaPagina(marcas, p) : { loja: escapeHtml(c.marca.nome || "nossa loja") };
+    const todas = p ? [...new Set(p.skus.flatMap((s) => s.fotos.map((f) => f.url)))] : [];
+    // O nome do produto entra na mensagem dos botões de conversa.
+    const nome = p?.cartao.nome ?? "";
+    const cx: ContextoDaPagina = { ...c, conteudo: { ...c.conteudo, mensagem_geral: textoCru(c.conteudo, "mensagem_geral").replaceAll("{produto}", () => nome) } };
+
+    const oQueVem = p ? galeria(cx, p, marcas, daPagina, todas) : "";
+    const contas = p ? conta(cx, p, marcas, daPagina) : "";
+    const loja = aLoja(cx, daPagina);
+    const envios = prova(cx, daPagina);
+    const perguntas = duvidas(cx, daPagina);
+    const outros = parecidos(cx, p);
+    const vende = Boolean(p) && (c.modo === "previa" || p!.skus.some((s) => s.temEstoque && comprar(c, s.sku, {}, "x")));
+    const cabeca = topo(cx, { produtos: false, loja: Boolean(loja.html), duvidas: Boolean(perguntas), vende, prateleiras: [] });
+    // Sem nada à venda, os outros produtos vêm logo depois do começo.
+    const semVenda = !p?.cartao.temEstoque;
+    const meio = [semVenda ? outros : "", oQueVem, contas, loja.html, envios.html, perguntas, semVenda ? "" : outros].join("");
+    const janelas =
+      janelaDoVideo(cx, p, marcas) + (p ? janelasDasFotos(p, todas) : "") + envios.janela + loja.janela;
+    const gaveta = !vende ? "" : gavetaDaSacola(cx, {
+      titulo: textoCru(c.conteudo, "sacola_titulo"), nota: textoCru(c.conteudo, "sacola_nota"), continuar: textoCru(c.conteudo, "sacola_continuar"),
+    });
+    const rodapeDaPagina = rodape(cx, daPagina);
+    const pagina =
+      SIMBOLOS + avisos(cx) + cabeca + `<main id="topo">${capa(cx, p, marcas, daPagina)}${meio}${fim(cx, p, marcas)}</main>` +
+      (rodapeDaPagina ? `<div data-vigia="rodape">${rodapeDaPagina}</div>` : "") + barra(cx, p, marcas) + janelas + gaveta;
+    const cores = [c.marca.cores.principal && "cor-p", c.marca.cores.destaque && "cor-d", (c.marca.cores.fundo || c.marca.cores.texto) && "cor-f"].filter(Boolean).join(" ");
+    return cores ? `<div class="pg ${cores}">${pagina}</div>` : pagina;
+  },
+  dadosDaBusca(c) {
+    const p = produtoDaPagina(c);
+    if (!p || p.exemplo) return [];
+    const imagem = urlHttps(p.cartao.fotos[0]?.url);
+    const unico = p.skus.length === 1;
+    const descricao = resumo(p, p.marcado);
+    return [{
+      "@context": "https://schema.org",
+      "@type": "Product",
+      name: p.cartao.nome,
+      ...(unico ? { sku: p.skus[0]!.sku } : {}),
+      ...(descricao ? { description: descricao } : {}),
+      ...(imagem ? { image: imagem } : {}),
+      offers: p.skus.map((s) => ({
+        "@type": "Offer",
+        sku: s.sku,
+        price: precoDeVenda(s).toFixed(2),
+        priceCurrency: "BRL",
+        availability: `https://schema.org/${s.temEstoque ? "InStock" : "OutOfStock"}`,
+      })),
+    }];
+  },
+};

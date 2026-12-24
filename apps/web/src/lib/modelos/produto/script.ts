@@ -1,0 +1,65 @@
+/**
+ * O script da página: menu, vídeos, a variação escolhida (mostra o que é dela, sem buscar nada), as setas das fotos e a
+ * barra de compra do celular. Sem ele, links, janelas e botões funcionam na primeira variação à venda. Estático, sem dado
+ * de loja. Não conta evento: quem conta é a etiqueta.
+ */
+import { SCRIPT_DO_MENU } from "../loja/menu";
+
+export const SCRIPT = `(function () {
+  var d = document, anima = window.matchMedia("(prefers-reduced-motion: no-preference)").matches;
+  function todos(s, de) { return [].slice.call((de || d).querySelectorAll(s)); }
+
+${SCRIPT_DO_MENU}
+
+  d.addEventListener("click", function (e) {
+    var a = e.target.closest("[data-abre]"), alvo = a && d.getElementById(a.getAttribute("data-abre"));
+    if (alvo) alvo.open = true;
+  });
+
+  d.addEventListener("toggle", function (e) {
+    var j = e.target;
+    if (!j.matches || !j.matches(".player")) return;
+    var v = j.querySelector("video"), q = j.querySelector("iframe");
+    if (e.newState === "open") { if (v) v.play().catch(function () {}); return; }
+    // Escondido, o vídeo continuaria tocando.
+    if (v) v.pause();
+    if (q) q.src = q.src;
+  }, true);
+  // A janela cobre a página: o Tab não sai de dentro dela.
+  d.addEventListener("focusin", function (e) {
+    var j;
+    try { j = d.querySelector(".player:popover-open,.lb:popover-open"); } catch (x) { return; }
+    if (j && !j.contains(e.target) && !e.target.closest("dialog")) j.querySelector(".x").focus();
+  });
+
+  var opcoes = d.querySelector(".opcoes");
+  function mostrar(sku) {
+    todos("g-v[data-v]").forEach(function (g) { g.hidden = g.getAttribute("data-v") !== sku; });
+  }
+  if (opcoes) {
+    opcoes.hidden = false;
+    var marcada = function () { var i = opcoes.querySelector("input:checked"); if (i) mostrar(i.value); };
+    opcoes.addEventListener("change", marcada);
+    // Na volta pelo navegador a escolha vem marcada como ficou.
+    window.addEventListener("pageshow", marcada);
+  }
+
+  todos("[data-passo]").forEach(function (b) {
+    var trilho = b.parentNode.querySelector(".trilho");
+    b.hidden = false;
+    b.addEventListener("click", function () {
+      trilho.scrollBy({ left: Number(b.getAttribute("data-passo")) * trilho.clientWidth * 0.72, behavior: anima ? "smooth" : "auto" });
+    });
+  });
+
+  var barra = d.querySelector(".barra"), alvos = todos("[data-vigia]");
+  if (!barra || !("IntersectionObserver" in window)) return;
+  var vis = {};
+  var olho = new IntersectionObserver(function (es) {
+    es.forEach(function (x) { vis[x.target.getAttribute("data-vigia")] = x.isIntersecting; });
+    var on = vis.topo === false && !vis.fim && !vis.rodape;
+    barra.classList.toggle("on", on);
+    barra.inert = !on;
+  });
+  alvos.forEach(function (a) { olho.observe(a); });
+})();`.replace(/^ +/gm, "");

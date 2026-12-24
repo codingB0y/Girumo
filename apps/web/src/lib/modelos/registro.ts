@@ -8,6 +8,7 @@ import { modeloCatalogo } from "./catalogo";
 import { modeloGrupoVip } from "./grupo-vip";
 import { modeloLoja } from "./loja";
 import { modeloOferta } from "./oferta";
+import { modeloProduto } from "./produto";
 import { modeloQuiz } from "./quiz";
 import type { IdDoModelo, Modelo } from "./tipos";
 
@@ -25,6 +26,7 @@ export const MODELOS_PRONTOS: Readonly<Partial<Record<IdDoModelo, ModeloPronto>>
   catalogo: { modelo: modeloCatalogo },
   oferta: { modelo: modeloOferta },
   loja: { modelo: modeloLoja },
+  produto: { modelo: modeloProduto },
 };
 
 export function modeloPronto(id: string): ModeloPronto | null {

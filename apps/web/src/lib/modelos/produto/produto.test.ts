@@ -1,0 +1,197 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { montarContexto } from "../contexto";
+import { lerMarca } from "../marca";
+import { renderPagina } from "../render";
+import { conferirSacola } from "../sacola/conferir";
+import type { Conteudo, Marca, ModoDaPagina, ProdutoNaPagina, Vitrine } from "../tipos";
+import { modeloProduto } from "./index";
+
+const PAGINA = "https://www.girumo.com.br/s/loja-a/produto/kit-teste";
+const MARCA = lerMarca({ nome: "Loja Exemplo", whatsapp: "11900000001" });
+
+const vitrine = (o: Partial<Vitrine> = {}): Vitrine => ({
+  resumo: "Peças sortidas do dia.", selo: "Mais pedido", ordem: null, visivel: true, noKit: ["30 peças"], idades: "2 a 6 anos", video: null, ...o,
+});
+const sku = (id: string, o: Partial<ProdutoNaPagina> = {}): ProdutoNaPagina => ({
+  sku: id, produto: "p1", nome: "Kit Teste", slug: "kit-teste", preco: 537, precoPromocional: null, temEstoque: true,
+  fotos: [{ url: `https://loja-exemplo.com.br/${id}-1.jpg`, alt: "Foto um" }, { url: `https://loja-exemplo.com.br/${id}-2.jpg`, alt: "Foto dois" }],
+  categoria: "Menina", vitrine: vitrine(), ...o,
+});
+/** Três tamanhos: o primeiro sem estoque, o terceiro mais caro. */
+const VARIOS = [
+  sku("v-p", { nome: "Kit Teste P", temEstoque: false }),
+  sku("v-m", { nome: "Kit Teste M" }),
+  sku("v-g", { nome: "Kit Teste G", preco: 597 }),
+];
+const OUTRO = sku("o-1", { produto: "p2", nome: "Kit Vizinho", slug: "kit-vizinho", preco: 300 });
+
+const BASE: Conteudo = modeloProduto.exemplo;
+const extra = (id: string, o: Record<string, unknown> = {}) => ({ produto: [id], pecas: "30", unidade: "a peça", ...o }) as Record<string, string | string[]>;
+
+type Cenario = {
+  produtos?: ProdutoNaPagina[]; conteudo?: Conteudo; filho?: string | null; modo?: ModoDaPagina; marca?: Marca;
+  semLink?: boolean;
+};
+
+function contexto({ produtos = [sku("u1")], conteudo = { ...BASE, extras: [extra("u1")] }, filho = "kit-teste", modo = "publica", marca = MARCA, semLink = false }: Cenario = {}) {
+  const tabela = produtos.map((p) => ({
+    sku: p.sku, nome: p.nome, foto: null, preco: p.preco, precoPromocional: p.precoPromocional, estoque: p.temEstoque ? 5 : 0,
+    peso: null, altura: null, largura: null, comprimento: null,
+    checkoutHost: semLink ? null : "pagar.loja-exemplo.com.br", checkoutToken: semLink ? null : `TOKEN00${p.sku.replace("-", "")}`,
+  }));
+  const links = Object.fromEntries(produtos.flatMap((p) => conferirSacola([{ sku: p.sku, quantidade: 1 }], tabela, PAGINA).pagamentos.map((g) => [p.sku, g.url])));
+  return montarContexto({
+    modelo: modeloProduto, modo, conteudo, marca, lugar: { uso: "girumo", loja: "loja-a" }, escondidas: [], produtos, filho,
+    venda: modo === "previa" ? null : { sacola: "girumo_sacola_aaaaaaaa", links },
+  });
+}
+
+function pagina(o: Cenario = {}): string {
+  const c = contexto(o);
+  return renderPagina(
+    { modelo: modeloProduto, contexto: c, busca: { titulo: "x", descricao: "", imagem: null, indexar: false, canonica: null }, medidor: null, rastreio: { pixel: null, ga4: null } },
+    { modo: c.modo, nonce: "bm9uY2UtZG8tdGVzdGUtMTIz" },
+  );
+}
+const corpo = (o: Cenario = {}) => pagina(o).split("<body>")[1].split("<script")[0];
+const secao = (html: string, parte: string) => new RegExp(`<(\\w+)[^>]*data-parte="${parte}">[\\s\\S]*?</\\1>`).exec(html)?.[0] ?? "";
+const texto = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&nbsp;|\u00a0/g, " ").replace(/\s+/g, " ");
+/** O que se vê: sem as variações escondidas. */
+const visivel = (html: string) => texto(html.replace(/<g-v data-v="[^"]*" hidden>[\s\S]*?<\/g-v>/g, ""));
+const dados = (o: Cenario = {}) => modeloProduto.dadosDaBusca!(contexto(o)) as Record<string, unknown>[];
+
+test("é o modelo de produto, com uma linha para todos", () => {
+  assert.equal(modeloProduto.id, "produto");
+  assert.equal(modeloProduto.filhos, "produto");
+});
+
+test("mostra o produto do endereço; sem endereço, o primeiro", () => {
+  const produtos = [sku("u1"), OUTRO];
+  assert.match(corpo({ produtos, filho: "kit-vizinho" }), /<h1 id="kit-nome">Kit Vizinho<\/h1>/);
+  assert.match(corpo({ produtos, filho: null }), /<h1 id="kit-nome">Kit Teste<\/h1>/);
+});
+
+test("a etiqueta, a tabela e o botão saem do catálogo e das peças digitadas", () => {
+  const t = visivel(corpo());
+  assert.match(t, /R\$ 17,90 a peça/);
+  assert.match(t, /Comprar por R\$ 537/);
+  assert.match(t, /Quantidade 30 peças/);
+  assert.match(t, /Tamanhos 2 a 6 anos/);
+  assert.match(corpo(), /data-sacola-direto/);
+  assert.match(corpo(), /data-sacola-por="u1"/);
+  assert.match(corpo(), /data-frete-sku="u1"/);
+  assert.doesNotMatch(corpo(), /type="radio"/);
+});
+
+test("sem peças digitadas, só o preço do produto; marca sem valor apaga o texto", () => {
+  const conteudo = { ...BASE, extras: [] };
+  const t = visivel(corpo({ conteudo }));
+  assert.match(t, /R\$ 537/);
+  assert.doesNotMatch(t, /17,90/);
+  assert.doesNotMatch(t, /\{|\}/);
+});
+
+test("a conta da revenda: sobra, quando se paga e lucro", () => {
+  const conteudo = { ...BASE, extras: [extra("u1", { revenda: "R$ 39,90" })] };
+  const conta = visivel(secao(corpo({ conteudo }), "conta"));
+  assert.match(conta, /R\$ 22\b/);
+  assert.match(conta, /14º/);
+  assert.match(conta, /R\$ 660/);
+  assert.match(conta, /16/);
+  assert.equal(secao(corpo(), "conta"), "", "sem preço de revenda, sem a conta");
+  assert.equal(secao(corpo({ conteudo: { ...BASE, extras: [extra("u1", { revenda: "10" })] } }), "conta"), "", "revenda abaixo do custo");
+});
+
+test("várias variações: uma por opção, a primeira com estoque marcada, a esgotada travada", () => {
+  const html = corpo({ produtos: VARIOS, conteudo: { ...BASE, extras: [extra("v-m")] } });
+  const opcoes = [...html.matchAll(/<input type="radio" name="variacao" value="([^"]+)"([^>]*)>/g)].map((m) => [m[1], m[2]!.trim()]);
+  assert.deepEqual(opcoes.map(([v]) => v), ["v-p", "v-m", "v-g"]);
+  assert.match(opcoes[0]![1]!, /disabled/);
+  assert.match(opcoes[1]![1]!, /checked/);
+  assert.doesNotMatch(opcoes[2]![1]!, /checked|disabled/);
+  // Sem JavaScript o grupo não aparece.
+  assert.match(html, /<fieldset class="opcoes" hidden>/);
+  assert.match(visivel(html), /Comprar por R\$ 537/);
+  assert.doesNotMatch(visivel(html), /R\$ 597/);
+  assert.match(html, /<g-v data-v="v-g" hidden>/);
+  assert.match(html, /data-sacola-por="v-g"/);
+  assert.match(html, /data-frete-sku="v-g"/);
+  assert.doesNotMatch(html, /data-sacola-por="v-p"/);
+});
+
+test("foto de variação escondida não carrega já; só a primeira do topo tem prioridade", () => {
+  const html = corpo({ produtos: VARIOS, conteudo: { ...BASE, extras: [] } });
+  assert.equal([...html.matchAll(/fetchpriority="high"/g)].length, 1);
+  for (const [, bloco] of html.matchAll(/<g-v data-v="[^"]*" hidden>([\s\S]*?)<\/g-v>/g)) {
+    for (const [img] of bloco!.matchAll(/<img[^>]*>/g)) assert.match(img, /loading="lazy"/);
+  }
+});
+
+test("esgotado em todas: acabou, sem comprar, sem barra e sem frete, e os parecidos logo abaixo", () => {
+  const html = corpo({ produtos: [sku("u1", { temEstoque: false }), OUTRO] });
+  assert.match(secao(html, "capa"), /class="acabou"/);
+  assert.doesNotMatch(html, /data-sacola-direto|data-sacola-por|data-frete-sku|class="barra"/);
+  const ordem = [...html.matchAll(/data-parte="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(ordem[ordem.indexOf("capa") + 1], "parecidos");
+});
+
+test("produto que saiu do catálogo: acabou e os outros da loja", () => {
+  const html = corpo({ produtos: [OUTRO], filho: "kit-teste" });
+  assert.match(secao(html, "capa"), /class="acabou"/);
+  assert.doesNotMatch(html, /data-sacola|class="barra"|<h1/);
+});
+
+test("parecidos: só os outros da categoria, com link, sem contar como produto da página", () => {
+  const fora = sku("f-1", { produto: "p3", nome: "Kit Menino", slug: "kit-menino", categoria: "Menino" });
+  const acabado = sku("a-1", { produto: "p4", nome: "Kit Acabado", slug: "kit-acabado", temEstoque: false });
+  const html = secao(corpo({ produtos: [sku("u1"), OUTRO, fora, acabado] }), "parecidos");
+  assert.match(html, /href="\/s\/loja-a\/produto\/kit-vizinho"/);
+  assert.doesNotMatch(html, /Menino|Acabado|data-girumo-produto/);
+  assert.equal(secao(corpo(), "parecidos"), "");
+});
+
+test("sem link de pagamento, o botão é o WhatsApp com o produto e o código; sem número, indisponível", () => {
+  const html = corpo({ semLink: true });
+  assert.match(html, /href="https:\/\/wa\.me\/5511900000001\?text=[^"]*Kit%20Teste[^"]*u1/);
+  assert.doesNotMatch(html, /data-sacola-por/);
+  assert.match(visivel(corpo({ semLink: true, marca: lerMarca({ nome: "Loja Exemplo" }) })), /Indisponível/);
+});
+
+test("um JSON-LD de produto: uma oferta por SKU, sem nota nem avaliação", () => {
+  const [um] = dados();
+  assert.equal(um!["@type"], "Product");
+  assert.equal(um!.sku, "u1");
+  assert.equal(um!.image, "https://loja-exemplo.com.br/u1-1.jpg");
+  assert.deepEqual(um!.offers, [{ "@type": "Offer", sku: "u1", price: "537.00", priceCurrency: "BRL", availability: "https://schema.org/InStock" }]);
+  const [varios] = dados({ produtos: VARIOS });
+  assert.equal(varios!.name, "Kit Teste");
+  assert.ok(!("sku" in varios!));
+  assert.deepEqual((varios!.offers as { sku: string; availability: string }[]).map((o) => [o.sku, o.availability.split("/").pop()]),
+    [["v-p", "OutOfStock"], ["v-m", "InStock"], ["v-g", "InStock"]]);
+  assert.ok(!("aggregateRating" in um!) && !("review" in um!));
+  const promo = dados({ produtos: [sku("u1", { precoPromocional: 500 })] })[0]!.offers as { price: string }[];
+  assert.equal(promo[0]!.price, "500.00");
+  assert.deepEqual(dados({ produtos: [], modo: "previa", filho: null }), []);
+  assert.ok(!("image" in dados({ produtos: [sku("u1", { fotos: [{ url: "http://x.test/a.jpg", alt: "" }] })] })[0]!));
+});
+
+test("nome com aspas e </script> não fecha nada", () => {
+  const nome = 'Kit "</script><b>x';
+  const html = pagina({ produtos: [sku("u1", { nome })] });
+  assert.doesNotMatch(html, /<\/script><b>/);
+  const bloco = /<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/.exec(html)![1]!;
+  assert.equal((JSON.parse(bloco) as { name: string }).name, nome);
+});
+
+test("prévia sem produto nenhum mostra o exemplo; no ar, nada de exemplo", () => {
+  const html = corpo({ produtos: [], modo: "previa", filho: null, conteudo: BASE });
+  assert.match(html, /\/modelos\/produto\/peca-1\.svg/);
+  assert.match(html, /<h1 id="kit-nome">/);
+  assert.doesNotMatch(corpo({ produtos: [], filho: null }), /\/modelos\/produto\/peca-1\.svg/);
+});
+
+test("sem evento próprio no script: quem conta é a etiqueta", () => {
+  assert.doesNotMatch(modeloProduto.script!.slice(modeloProduto.script!.lastIndexOf("(function")), /Girumo\.evento/);
+});
