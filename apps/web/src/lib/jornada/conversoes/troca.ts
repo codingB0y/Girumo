@@ -8,7 +8,7 @@ import type { ContatoGuardado } from "@/lib/stores/bling-contatos";
 import { conversoesDaLoja, enfileirar, vendaDoPedido, type LinhaDaFila, type ParaEnfileirar } from "@/lib/stores/jornada-conversoes";
 import { lerDadosDaFila } from "@/lib/stores/jornada-conversoes-dados";
 import { lerEsquecimentos, pedidoEsquecido } from "@/lib/stores/jornada-pedidos";
-import { jornadaLigada, lerSite, type AvisoDaLoja } from "@/lib/stores/jornada-sites";
+import { jornadaLigada, lerSite, situacaoDaLoja, type AvisoDaLoja, type SituacaoDaLoja } from "@/lib/stores/jornada-sites";
 import { navegadorPelaChave } from "@/lib/stores/jornada-visitas";
 import { chavesEmOptout } from "@/lib/stores/optouts";
 
@@ -32,19 +32,38 @@ export type Caminho = {
   conversoes: Conversoes | null;
   /** `null` = Jornada desligada: só o descadastro é conferido, e o envio é o de sempre. */
   loja: { aviso: AvisoDaLoja; telefonesDaLoja: string[] } | null;
+  /** Desligou a Jornada e tinha o aviso ligado: a recusa e o esquecimento já dados continuam valendo. O aviso vem sem valer, porque ninguém mais pode responder. */
+  guardado?: { aviso: AvisoDaLoja; telefonesDaLoja: string[] };
+  /** Suspensa ou cancelada: nada sai pelo servidor. Reativada, volta como estava. */
+  encerrada?: true;
 };
 
-const DEPS_DO_CAMINHO = { ligada: jornadaLigada, conversoes: conversoesDaLoja, site: lerSite };
+type DepsDoCaminho = {
+  ligada: (tenantId: string) => Promise<boolean>;
+  conversoes: (tenantId: string) => Promise<Conversoes | null>;
+  site: (tenantId: string) => Promise<{ aviso: AvisoDaLoja; telefonesDaLoja: string[] }>;
+  situacao: (tenantId: string) => Promise<SituacaoDaLoja>;
+};
+const DEPS_DO_CAMINHO: DepsDoCaminho = { ligada: jornadaLigada, conversoes: conversoesDaLoja, site: lerSite, situacao: situacaoDaLoja };
 
-export async function caminhoDaLoja(tenantId: string, deps: typeof DEPS_DO_CAMINHO = DEPS_DO_CAMINHO): Promise<Caminho> {
+export async function caminhoDaLoja(tenantId: string, deps: DepsDoCaminho = DEPS_DO_CAMINHO): Promise<Caminho> {
   // Antes de tudo: `lerSite` cria a linha, e loja desligada não ganha uma. E sem a Jornada não há rodada que esvazie a fila.
-  if (!(await deps.ligada(tenantId))) return { conversoes: null, loja: null };
+  // O estado que não deu para ler não muda o que sempre saiu.
+  const [ligada, situacao] = await Promise.all([deps.ligada(tenantId), insistir(() => deps.situacao(tenantId)).catch((e: unknown) => {
+    console.warn(`[jornada/conversoes] loja ${tenantId}: estado da loja não lido: ${motivoSemDado(e)}`);
+    return null;
+  })]);
+  if (situacao?.encerrada) return { conversoes: null, loja: null, encerrada: true };
+  if (!ligada) {
+    const site = situacao?.site;
+    return { conversoes: null, loja: null, ...(site?.aviso.modo === "aviso" ? { guardado: { aviso: { ...site.aviso, modo: "sem_aviso" }, telefonesDaLoja: site.telefonesDaLoja } } : {}) };
+  }
   const [conversoes, { aviso, telefonesDaLoja }] = await Promise.all([deps.conversoes(tenantId), deps.site(tenantId)]);
   return { conversoes, loja: { aviso, telefonesDaLoja } };
 }
 
-/** A resposta ao aviso manda: a loja o ligou, ou já trocou para a fila. Fora disso, o que sai hoje continua saindo. */
-export const obedeceAoAviso = (c: Caminho): boolean => c.conversoes !== null || c.loja?.aviso.modo === "aviso";
+/** A resposta ao aviso manda: a loja o ligou (mesmo que tenha desligado a Jornada depois), ou já trocou para a fila. Fora disso, o que sai hoje continua saindo. */
+export const obedeceAoAviso = (c: Caminho): boolean => c.conversoes !== null || c.loja?.aviso.modo === "aviso" || c.guardado !== undefined;
 
 const pausa = (ms: number): Promise<void> => new Promise((ok) => setTimeout(ok, ms));
 /** Para o que roda uma vez só, depois da resposta: um soluço do banco não perde o evento. */
@@ -124,7 +143,8 @@ function repetir(pergunta: string, responder: () => Promise<boolean>): Promise<b
 
 /** `podeSair` para quem não passa pela fila. Lança se não der para saber. */
 export async function podeMandar(tenantId: string, caminho: Caminho, q: QuemSeria, deps: DepsDaPermissao = DEPS_DA_PERMISSAO): Promise<boolean> {
-  const { loja } = caminho;
+  if (caminho.encerrada) return false;
+  const loja = caminho.loja ?? caminho.guardado ?? null;
   const obedece = obedeceAoAviso(caminho);
   if (q.bling) {
     if (!loja) return true;
@@ -146,13 +166,13 @@ export async function podeMandar(tenantId: string, caminho: Caminho, q: QuemSeri
   const pessoaId = navegador?.pessoaId ?? null;
   if (q.navegador === undefined) return perguntar(tenantId, caminho, q, null, deps);
   // Endereço público, e daqui em diante são muitas leituras: a mesma pessoa clicando sem parar não as repete. O teto é o das instâncias juntas.
-  const quem = `${tenantId}:${q.cadastroId ?? ""}:${pessoaId ?? ""}:${obedece ? (loja?.aviso.versao ?? 0) : "sem aviso"}`;
+  const quem = `${tenantId}:${q.cadastroId ?? ""}:${pessoaId ?? ""}:${caminho.guardado ? "guardado" : obedece ? (loja?.aviso.versao ?? 0) : "sem aviso"}`;
   return repetir(quem, async () => !(await deps.limitar(`jornada-link:${quem}`, 20, 60_000)) && perguntar(tenantId, caminho, q, pessoaId, deps));
 }
 
 /** O que só o banco sabe da pessoa. */
 async function perguntar(tenantId: string, caminho: Caminho, q: QuemSeria, pessoaId: string | null, deps: DepsDaPermissao): Promise<boolean> {
-  const { loja } = caminho;
+  const loja = caminho.loja ?? caminho.guardado ?? null;
   const id = randomUUID();
   const linha: LinhaDaFila = {
     id, evento: q.evento, plataforma: q.plataforma, chave: "direto", destino: null, pessoaId,

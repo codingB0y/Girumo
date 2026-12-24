@@ -25,6 +25,8 @@ export type LeadDoLink = {
   navegador: string | null;
   /** O cookie (e o GPC) deste navegador deixam, na versão do texto? */
   podeNoCookie: (versao: number) => boolean;
+  /** O que o cookie diz deste navegador, também com a Jornada desligada. */
+  noCookie: { chave: string | null; soMedir: boolean };
   /** O `?cid=` já conferido, e de há pouco. */
   cadastroId: string | null;
 };
@@ -36,7 +38,9 @@ async function pode(l: LeadDoLink, deps: DepsDoLink): Promise<boolean> {
     const lido = caminho;
     const aviso = lido.loja?.aviso;
     if (aviso?.modo === "aviso" && !l.podeNoCookie(aviso.versao)) return false;
-    return await insistir(() => deps.pode(l.tenantId, lido, { evento: "contato", plataforma: "meta", em: new Date(), navegador: l.navegador, cadastroId: l.cadastroId }));
+    if (lido.guardado && l.noCookie.soMedir) return false;
+    const navegador = lido.guardado ? l.noCookie.chave : l.navegador;
+    return await insistir(() => deps.pode(l.tenantId, lido, { evento: "contato", plataforma: "meta", em: new Date(), navegador, cadastroId: l.cadastroId }));
   } catch (e) {
     console.warn(`[short-link/capi] ${l.slug}: permissão não lida: ${motivoSemDado(e)}`);
     // Loja sem aviso e fora da fila: não saber não muda o que sempre saiu. Sem saber nem isso, nada sai.
