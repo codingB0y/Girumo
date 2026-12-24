@@ -5,7 +5,7 @@ import Link from "next/link";
 
 import { cn } from "@/lib/utils";
 
-export type SecaoDoResultados = "visao-geral" | "funil" | "anuncios" | "rastreamento";
+export type SecaoDoResultados = "visao-geral" | "funil" | "clientes" | "anuncios" | "rastreamento";
 
 type Secao = { chave: SecaoDoResultados; rotulo: string; href: string };
 
@@ -16,6 +16,7 @@ const SECOES: readonly Secao[] = [{ chave: "visao-geral", rotulo: "Visão geral"
 /** Loja com a Jornada ligada. Aba nova (Clientes no T3, Rastreamento no T4) entra aqui, só com a tela pronta. */
 const SECOES_DA_JORNADA: readonly Secao[] = [
   { chave: "funil", rotulo: "Funil", href: "/painel/resultados" },
+  { chave: "clientes", rotulo: "Clientes", href: "/painel/resultados/clientes" },
   ANUNCIOS,
   { chave: "rastreamento", rotulo: "Rastreamento", href: "/painel/resultados/rastreamento" },
 ];

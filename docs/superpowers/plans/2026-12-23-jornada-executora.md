@@ -32,8 +32,11 @@ ou um duplo com a assinatura do contrato. O PR só abre com **todas** as depend�
   fim.
 - Gate antes de cada push, da raiz: `npm test` · `npm run engine:test` · `npm --workspace apps/web exec tsc -- --noEmit
   --project tsconfig.json` e com `tsconfig.e2e.json` · `npm --workspace apps/web run lint` · `npm --workspace apps/web run
-  build` · `npm --workspace apps/web run chat:check` se tocar na etiqueta. Não há `.env.local`: e2e e `*.integration.test.ts`
-  rodam no CI.
+  build` · `npm --workspace apps/web run chat:check` se tocar na etiqueta.
+- **E2e antes do PR:** `bash infra/e2e/na-nuvem.sh e2e/<o seu>.spec.ts`, com o mesmo banco, semente e build do CI. Rode os specs
+  que você criou ou tocou, e os da tela que mudou. A primeira vez leva uns 4 minutos (o build já é o do gate); as outras, 30
+  segundos com `SEM_BUILD=1`, quando só o spec mudou. `NOVO=1` monta o banco de novo. Sem argumento roda a integração
+  (`*.integration.test.ts`) e a suíte inteira. Só o WebKit fica para o CI.
 
 ## Como executar
 

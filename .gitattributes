@@ -5,3 +5,4 @@
 apps/web/public/chat/* text eol=lf
 apps/web/public/j/* text eol=lf
 apps/web/src/lib/chat/widget/versao.gerada.ts text eol=lf
+apps/web/src/lib/modelos/sacola/script.gerado.ts text eol=lf

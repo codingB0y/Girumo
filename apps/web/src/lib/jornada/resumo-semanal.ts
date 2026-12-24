@@ -8,6 +8,7 @@ import { contagem, dinheiro, inteiro, HREF_INTEGRACAO_DO_SITE } from "@/lib/resu
 import { somarDias, type Periodo } from "@/lib/resultados/periodo-anuncios";
 
 import type { LinhaDoCorte, RelatorioDaJornada } from "./relatorio";
+import { enderecoDeQuemParou } from "./tela-clientes";
 import { NOME_DO_TIPO } from "./tela-funil";
 
 /** De segunda a domingo da última semana que já acabou, no dia de São Paulo. */
@@ -120,6 +121,11 @@ const noFunil = (id: AcaoId, texto: string): ResumoDaSemana["acao"] => ({
   id, texto, rotulo: "Ver o funil", href: "/painel/resultados",
 });
 
+/** A lista de quem parou no passo. A tela não tem a semana fechada: os últimos 7 dias são o período mais perto dela. */
+const emQuemParou = (id: AcaoId, passo: number, texto: string): ResumoDaSemana["acao"] => ({
+  id, texto, rotulo: "Ver quem parou", href: enderecoDeQuemParou("7d", "todos", passo),
+});
+
 /** Regra fixa, a primeira que vale. */
 function escolherAcao(
   r: RelatorioDaJornada,
@@ -154,28 +160,31 @@ function escolherAcao(
     );
   }
   if (passo === 3) {
-    return noFunil(
+    return emQuemParou(
       "sem_pagamento",
+      passo,
       "Amanhã, confira os pedidos sem pagamento confirmado e chame no WhatsApp quem ainda não pagou.",
     );
   }
   if (passo === 2) {
     const origem = maiorOrigem(origens, "contatos");
     const mais = origem ? ` A origem com mais contatos foi ${origem}.` : "";
-    return noFunil("falam_nao_compram", `Amanhã, chame no WhatsApp quem deixou contato e não fez pedido nesta semana.${mais}`);
+    return emQuemParou("falam_nao_compram", passo, `Amanhã, chame no WhatsApp quem deixou contato e não fez pedido nesta semana.${mais}`);
   }
   if (passo === 1) {
     // O interesse já conta o toque no WhatsApp: quem tocou e não mandou a mensagem não vira contato.
-    return noFunil(
+    return emQuemParou(
       "chegam_nao_falam",
+      passo,
       "Amanhã, abra a sua página no celular e confira se o botão do WhatsApp abre com a mensagem já escrita.",
     );
   }
   if (passo === 0) {
     const origem = maiorOrigem(origens, "visitas");
     const mais = origem ? ` A origem com mais visitas foi ${origem}.` : "";
-    return noFunil(
+    return emQuemParou(
       "chegam_nao_falam",
+      passo,
       `Amanhã, abra no celular a página que as pessoas mais visitam e deixe o botão do WhatsApp no começo dela.${mais}`,
     );
   }
