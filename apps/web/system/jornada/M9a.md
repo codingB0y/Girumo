@@ -11,7 +11,8 @@ dela que sai a loja. Até 30 SKUs diferentes, 1 a 99 de cada.
 - `acabou`: só o `nome`;
 - `saiu`: nada mais. Escondido, apagado, de outra loja, inventado e sem link de pagamento respondem igual.
 
-`400 corpo` · `403 origem` · `404 pagina` (sem página no ar) · `413 corpo` · `429 limite` · `503 indisponivel`.
+`400 corpo` · `403 origem` · `404 pagina` (sem página no ar, ou de um modelo sem campo `produtos` nem
+`filhos`) · `413 corpo` · `429 limite` · `503 indisponivel`.
 
 **Link de pagamento** (`sacola/link.ts`, o único lugar que o monta):
 `https://<checkout_host>/r/<TOKEN>:<quantidade>,…?metadata[pagina]=<endereço inteiro da página>`. Host e token só da tabela.
@@ -33,10 +34,13 @@ que a compra foi feita.
    `gavetaDaSacola(c)` no fim. `comprar` devolve "" se não dá para comprar: diga "acabou".
 4. Quantidade antes de comprar: um campo `data-sacola-quantidade` dentro do mesmo `data-sacola-ficha` do botão.
 
+Para a rota responder, o modelo tem de estar no registro. A prova dela com banco é `sacola/sacola.integration.test.ts`; a da
+gaveta, `e2e/modelos-sacola.spec.ts`, sem banco. Quando o primeiro modelo com sacola entrar (M10), o e2e dele cobre as duas juntas.
+
 Fonte do script em `sacola/navegador.ts`; mudou, `npm run chat:build` (teto de 6 KB com gzip, conferido no `chat:check`).
 
 **De onde vêm os produtos:** a rota pública lê os SKUs dos campos `produtos` do modelo (também em lista) e preenche
-`c.produtos` e `c.venda`, com 60 s de cache. Página sem produto não lê nada. Produto que não está num campo (o filho
+`c.produtos` e `c.venda`, com no máximo 60 s de idade. Página sem produto não lê nada. Produto que não está num campo (o filho
 do M11, a categoria do M13) o PR do modelo acrescenta ali, em `rota-publica.ts`.
 
 **Eventos:** saem dos atributos que a etiqueta já lê. Não chamar `Girumo.evento` junto: contaria dobrado. `sacola` no toque em
@@ -55,7 +59,10 @@ se entrarem no mesmo arquivo.
 Limites aceitos:
 - preço que mudou é dito em relação ao que a pessoa viu **nesta visita à página** (no botão ou na gaveta). De uma visita para a
   outra não dá para dizer, porque o navegador só guarda SKU e quantidade;
-- servidor fora na hora de pagar: segue o último link conferido, e a Yampi confere preço e estoque;
+- servidor fora na hora de pagar: segue o último link conferido, com as quantidades de agora, e a Yampi confere preço e
+  estoque. Fora já ao pôr o primeiro produto: a gaveta oferece pagar só ele;
+- a página que vende responde por todo produto visível da loja, também o que não está nela: o que não pode aparecer a loja
+  esconde na tela Produtos;
 - abrir o pagamento em outra aba (Ctrl) não confere de novo;
-- quem pede quantidade alta descobre o estoque até 99, como em qualquer loja;
+- quem pede quantidade alta descobre o estoque até 98;
 - token da Yampi fora do formato de 10 maiúsculas e números só ganha o visitante se o host estiver em `checkout_hosts` da Jornada.

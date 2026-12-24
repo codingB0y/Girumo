@@ -82,12 +82,24 @@ export function medidorDaLoja(tenantId: string): Promise<{ chave: string } | nul
 
 export type ProdutosDaLoja = { produtos: ProdutoNaPagina[]; itens: ItemDoCarrinho[] };
 
+/**
+ * O `unstable_cache` entrega o que venceu e renova por trás: em página parada, a primeira visita do dia veria o preço, o
+ * link e o produto escondido de ontem. Passou da idade, lê agora.
+ */
+export async function naIdade<T>(guardada: () => Promise<T & { em: number }>, ler: () => Promise<T>, agora = Date.now()): Promise<T> {
+  const g = await guardada();
+  return agora - g.em <= REVALIDATE_DOS_PRODUTOS * 1000 ? g : ler();
+}
+
 /** Os produtos escolhidos na página: o que ela mostra e o que monta o link de pagamento. */
 export function produtosDaLoja(tenantId: string, skus: readonly string[]): Promise<ProdutosDaLoja> {
-  return guardado(["produtos", tenantId, skus.join()], [tagDaLoja(tenantId)], async () => {
+  const ler = async (): Promise<ProdutosDaLoja> => {
     const [produtos, itens] = await Promise.all([listarProdutosDaPagina(tenantId, skus), listarItensDoCarrinho(tenantId, skus)]);
     return { produtos, itens };
-  }, REVALIDATE_DOS_PRODUTOS);
+  };
+  const guardada = () =>
+    guardado(["produtos", tenantId, skus.join()], [tagDaLoja(tenantId)], async () => ({ ...(await ler()), em: Date.now() }), REVALIDATE_DOS_PRODUTOS);
+  return naIdade(guardada, ler);
 }
 
 /** Publicar, pausar, voltar versão, trocar título ou caminho: `caminhos` = o de agora e o de antes. */

@@ -10,6 +10,7 @@ import { USE_SUPABASE } from "@/lib/stores/use-supabase";
 import { ajustesDaLoja, lojaDoEndereco, mapaDaLoja, paginaPublicada } from "../cache";
 import { outraOrigem, paginaDoPedido, pedacos } from "../cadastro-rota";
 import { caminhoValido } from "../caminho";
+import { modeloVende } from "../campos";
 import { modeloPronto } from "../registro";
 import { acharLoja, paginaDeCima, urlDaPagina } from "../rota-publica";
 import { conferirSacola, esquemaDoPedido } from "./conferir";
@@ -69,13 +70,17 @@ export async function receberSacola(req: Request, deps: DepsDaSacola = DEPS): Pr
     if (!loja) return erro("pagina", 404);
     tenantId = loja.tenantId;
     if (await deps.limitar(`sacola-ip:${tenantId}:${ip}`, 120, MINUTO)) return erro("limite", 429);
-    if (await deps.limitar(`sacola:${tenantId}`, 3000, MINUTO)) return erro("limite", 429);
 
     const { paginas } = loja.mapa;
-    const deCima = Object.hasOwn(paginas, caminho) ? null : await paginaDeCima(loja, caminho, deps);
-    const noAr = deCima ? deCima !== "pausada" : Object.hasOwn(paginas, caminho) && paginas[caminho] === "no_ar";
-    if (!noAr) return erro("pagina", 404);
+    const naLista = Object.hasOwn(paginas, caminho) ? paginas[caminho] : null;
+    const deCima = naLista ? null : await paginaDeCima(loja, caminho, deps);
+    const pagina = naLista === "no_ar" ? await deps.pagina(tenantId, caminho) : deCima && deCima !== "pausada" ? deCima.pagina : null;
+    const modelo = pagina && deps.modelo(pagina.modelo)?.modelo;
+    // Loja que só pôs no ar uma página sem produto não abre o catálogo por aqui.
+    if (!modelo || !modeloVende(modelo)) return erro("pagina", 404);
 
+    // O último: endereço inventado não gasta o teto da loja. Bem acima do que um dia de pico pede.
+    if (await deps.limitar(`sacola:${tenantId}`, 6000, MINUTO)) return erro("limite", 429);
     const { itens } = lido.data;
     const lidos = await deps.itens(tenantId, itens.map((i) => i.sku));
     return json(conferirSacola(itens, lidos, urlDaPagina(loja.lugar, host, caminho)));

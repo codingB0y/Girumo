@@ -37,6 +37,7 @@ class Loja {
   /** Resposta no lugar da conferência. */
   falha: number | null = null;
   espera = 0;
+  esperaDaYampi = 0;
   pedidos: unknown[] = [];
   pacotes: Pacote[] = [];
   pagamentos: string[] = [];
@@ -85,7 +86,8 @@ class Loja {
       const u = new URL(pedido.url());
       if (u.hostname.endsWith("loja-exemplo.com.br")) {
         this.pagamentos.push(pedido.url());
-        return rota.fulfill({ contentType: "text/html", body: "<!doctype html><title>Pagamento</title><h1>Pagamento</h1>" });
+        if (this.esperaDaYampi) await new Promise((r) => setTimeout(r, this.esperaDaYampi));
+        return rota.fulfill({ contentType: "text/html", body: "<!doctype html><title>Pagamento</title><h1>Pagamento</h1>" }).catch(() => undefined);
       }
       if (u.pathname === "/j/t.js") return rota.fulfill({ contentType: "application/javascript", body: readFileSync(`${PUBLICO}/j/t.js`, "utf8") });
       if (u.pathname.startsWith("/api/p/j/c/")) {
@@ -118,7 +120,6 @@ const gaveta = (page: Page) => page.getByRole("dialog", { name: "Sua sacola" });
 const comprar = (page: Page, nome: string) => page.locator("article", { has: page.getByRole("heading", { name: nome, exact: true }) }).locator("a");
 const pagar = (page: Page) => gaveta(page).getByRole("link", { name: /pagamento|Pagar/ });
 const guardada = (page: Page, chave = CHAVE_A) => page.evaluate((c) => localStorage.getItem(c), chave);
-const soltar = (page: Page) => page.evaluate(() => void window.dispatchEvent(new Event("pagehide")));
 const ligada = (page: Page) =>
   expect.poll(() => page.evaluate(() => (window as unknown as { Girumo?: { visita(): string } }).Girumo?.visita() ?? "")).not.toBe("");
 
@@ -342,6 +343,106 @@ test("toque duplo no Comprar põe um só e não fecha a gaveta", async ({ page }
   await comprar(page, "Conjunto Azul").dblclick();
   await expect(pagar(page)).toBeVisible();
   expect(await guardada(page)).toBe("1|101:1");
+});
+
+/** Abre com 1 Conjunto Azul e 1 Vestido Verde, já conferidos. */
+async function abrirComDois(page: Page): Promise<void> {
+  await page.goto(PAGINA);
+  await page.evaluate((c) => localStorage.setItem(c, "1|101:1,102:1"), CHAVE_A);
+  await page.getByRole("button", { name: /^Sacola/ }).click();
+  await expect(pagar(page)).toBeVisible();
+}
+
+test("tirar e pagar logo, com rede lenta: a linha some na hora e o pagamento leva só o que ficou", async ({ page }) => {
+  await abrirComDois(page);
+  loja.espera = 700;
+  await gaveta(page).getByRole("button", { name: "Tirar Vestido Verde" }).click();
+  await expect(gaveta(page).locator(".gs-total")).toContainText("50,00", { timeout: 300 });
+  await pagar(page).click();
+  await page.waitForURL(`https://${PAGAR}/**`);
+  expect(new URL(loja.pagamentos[0]).pathname).toBe("/r/TOKEN00101:1");
+});
+
+test("servidor fora ao mudar a quantidade: a gaveta e o link acompanham, e dá para pagar", async ({ page }) => {
+  await abrirComDois(page);
+  loja.falha = 503;
+  await gaveta(page).getByRole("button", { name: "Tirar Vestido Verde" }).click();
+  const mais = gaveta(page).getByRole("button", { name: "Aumentar Conjunto Azul" });
+  await mais.click();
+  await mais.click();
+  await gaveta(page).getByRole("button", { name: "Diminuir Conjunto Azul" }).click();
+  await expect(gaveta(page).locator(".gs-total")).toContainText("100,00");
+  await expect(gaveta(page)).not.toContainText("Vestido Verde:");
+  await pagar(page).click();
+  await page.waitForURL(`https://${PAGAR}/**`);
+  expect(new URL(loja.pagamentos[0]).pathname).toBe("/r/TOKEN00101:2");
+});
+
+test("outra aba mudou a sacola e esta ainda não viu: pagar mostra antes de seguir", async ({ page }) => {
+  await abrirComDois(page);
+  // Na mesma aba o navegador não avisa: é a janela entre a gravação da outra e o aviso.
+  await page.evaluate((c) => localStorage.setItem(c, "1|101:4"), CHAVE_A);
+  await pagar(page).click();
+  await expect(gaveta(page).getByRole("status")).toHaveText("Sua sacola mudou. Confira e toque de novo.");
+  await expect(gaveta(page).locator(".gs-total")).toContainText("200,00");
+  expect(loja.pagamentos).toEqual([]);
+  await pagar(page).click();
+  await page.waitForURL(`https://${PAGAR}/**`);
+});
+
+test("Yampi demorando e a pessoa tocando de novo: um pagamento, um checkout", async ({ page }) => {
+  await page.goto(PAGINA);
+  await ligada(page);
+  await comprar(page, "Conjunto Azul").click();
+  await expect(pagar(page)).toBeVisible();
+  loja.esperaDaYampi = 2500;
+  await page.evaluate(() => {
+    const a = () => document.querySelector<HTMLElement>("[data-acao=pagar]")?.click();
+    a();
+    for (const ms of [250, 700, 1400]) setTimeout(a, ms);
+    setTimeout(() => window.dispatchEvent(new Event("pagehide")), 1800);
+  });
+  await page.waitForURL(`https://${PAGAR}/**`);
+  expect(loja.pagamentos).toHaveLength(1);
+  expect(loja.eventos().filter(([t]) => t === "checkout")).toEqual([["checkout", "101"]]);
+});
+
+test("fechar durante a conferência, reabrir e pagar: o segundo toque vale", async ({ page }) => {
+  await abrirComDois(page);
+  loja.espera = 1200;
+  await pagar(page).click();
+  await page.keyboard.press("Escape");
+  loja.espera = 0;
+  await page.getByRole("button", { name: /^Sacola/ }).click();
+  await expect(pagar(page)).toBeVisible();
+  loja.espera = 1500;
+  await pagar(page).click();
+  await page.waitForURL(`https://${PAGAR}/**`);
+  expect(loja.pagamentos).toHaveLength(1);
+});
+
+test("servidor fora ao pôr o primeiro produto: dá para pagar só ele", async ({ page }) => {
+  await page.goto(PAGINA);
+  loja.falha = 429;
+  await comprar(page, "Conjunto Azul").click();
+  await gaveta(page).getByRole("link", { name: "Pagar só este produto agora" }).click();
+  await page.waitForURL(`https://${PAGAR}/r/TOKEN00101:1?**`);
+});
+
+test("navegador sem <dialog>: fechada não cobre a página, abre, prende o Tab e fecha com Esc", async ({ page }) => {
+  await page.addInitScript(() => {
+    for (const nome of ["showModal", "close", "open"]) delete (HTMLDialogElement.prototype as unknown as Record<string, unknown>)[nome];
+  });
+  await page.goto(PAGINA);
+  // Sem a folha do navegador, quem esconde a gaveta fechada é a nossa.
+  expect(await page.evaluate(() => [...document.styleSheets].some((f) => [...f.cssRules].some((r) => /\.gs:not\(\[open\]\) \{ display: none/.test(r.cssText))))).toBe(true);
+  await comprar(page, "Conjunto Azul").click();
+  await expect(pagar(page)).toBeVisible();
+  await page.keyboard.press("Shift+Tab");
+  expect(await page.evaluate(() => Boolean(document.activeElement?.closest("dialog")))).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(gaveta(page)).toBeHidden();
+  await expect(comprar(page, "Conjunto Azul")).toBeFocused();
 });
 
 for (const largura of [360, 390, 768, 1280]) {

@@ -8,7 +8,7 @@
  */
 import type { ItemConferido, SacolaConferida } from "./conferir";
 import { escreverSacola, lerSacola, mudar, noTeto, QUANTIDADE_MAX, quantos, type ItemGuardado } from "./guardada";
-import { comQuantidade } from "./link";
+import { comQuantidade, comQuantidades } from "./link";
 
 type ItemAVenda = Extract<ItemConferido, { preco: number }>;
 type Resultado = "igual" | "mudou" | "falhou" | "velha";
@@ -18,8 +18,11 @@ const ESPERA_MS = 8000;
 /** Antes de pagar: servidor lento não segura a venda, a Yampi confere de novo. */
 const ESPERA_DO_PAGAMENTO_MS = 4000;
 const TOQUES_SEGUIDOS_MS = 300;
+/** Depois de seguir o link, quanto tempo outro toque não conta: a Yampi pode demorar a abrir. */
+const SAINDO_MS = 8000;
 /** Enquanto o link não foi conferido, a etiqueta conta o toque como clique com este nome, e não como `checkout`. */
 const CONFERINDO = "ir_para_pagamento";
+const MUDOU = "Sua sacola mudou. Confira e toque de novo.";
 
 const doc = document;
 const reais = (v: number): string => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -46,10 +49,14 @@ function ligar(gaveta: HTMLDialogElement): void {
   const vistos: Record<string, number> = {};
   /** Só a conferência mais nova vale. */
   let vez = 0;
+  let corte: AbortController | null = null;
   let relogio = 0;
-  /** A conferida é da sacola de agora. */
-  let emDia = false;
+  /** A sacola que está desenhada, no formato guardado. Diferente da guardada: outra aba mexeu. */
+  let mostrada = "";
+  /** Cada toque no pagar tem o seu número: resposta velha não mexe no toque novo. */
+  let compra = 0;
   let indo = false;
+  let saindo = 0;
   let quemAbriu: HTMLElement | null = null;
   let abertaEm = 0;
 
@@ -81,6 +88,18 @@ function ligar(gaveta: HTMLDialogElement): void {
     });
   }
 
+  const aberta = (): boolean => gaveta.hasAttribute("open");
+  const igualAMostrada = (): boolean => escreverSacola(ler()) === mostrada;
+
+  /** A conferência que está no caminho deixa de valer, e o pagamento que esperava por ela também. */
+  function cancelar(): void {
+    clearTimeout(relogio);
+    vez++;
+    compra++;
+    indo = false;
+    if (corte) corte.abort();
+  }
+
   const dizer = (texto: string): void => {
     if (aviso.textContent !== texto) aviso.textContent = texto;
   };
@@ -95,7 +114,7 @@ function ligar(gaveta: HTMLDialogElement): void {
 
   function linha(i: ItemAVenda): HTMLElement {
     const preco = el("p", { class: "gs-preco" });
-    if (i.precoCheio) preco.appendChild(el("s", { "aria-label": `De ${reais(i.precoCheio)} por` }, reais(i.precoCheio)));
+    if (i.precoCheio) preco.appendChild(el("s", {}, el("span", { class: "gs-sr" }, "De "), reais(i.precoCheio), el("span", { class: "gs-sr" }, " por ")));
     preco.appendChild(doc.createTextNode(reais(i.preco)));
     const li = el("li", {});
     li.appendChild(i.foto ? el("img", { class: "gs-foto", src: i.foto, alt: "", width: "72", height: "90", decoding: "async" }) : el("span", { class: "gs-foto" }));
@@ -132,6 +151,7 @@ function ligar(gaveta: HTMLDialogElement): void {
 
   function desenhar(r: SacolaConferida): void {
     const itens = aVenda(r);
+    mostrada = escreverSacola(itens);
     if (!itens.length) return vazia();
     const varios = r.pagamentos.length > 1;
     const pe: Filho[] = [el("p", { class: "gs-total" }, el("span", {}, "Total"), el("span", {}, reais(r.total)))];
@@ -143,7 +163,7 @@ function ligar(gaveta: HTMLDialogElement): void {
         el(
           "a",
           // Um evento tem um produto só: com vários, vai o primeiro. Os outros já contaram ao entrar na sacola.
-          { class: "gs-pagar", href: p.url, "data-acao": "pagar", "data-de": p.skus.join(), "data-girumo-evento": CONFERINDO, "data-girumo-produto": p.skus[0] },
+          { class: "gs-pagar", href: p.url, "data-acao": "pagar", "data-de": new URL(p.url).host, "data-girumo-evento": CONFERINDO, "data-girumo-produto": p.skus[0] },
           varios ? `Pagar ${n + 1} de ${r.pagamentos.length}: ${reais(p.total)}` : "Ir para o pagamento",
         ),
       );
@@ -152,6 +172,7 @@ function ligar(gaveta: HTMLDialogElement): void {
   }
 
   function vazia(): void {
+    mostrada = escreverSacola([]);
     trocar([el("li", {}, "Sua sacola está vazia.")], []);
   }
 
@@ -183,9 +204,9 @@ function ligar(gaveta: HTMLDialogElement): void {
   /** `cheia`: a frase quando nada mudou (o que acabou de acontecer). */
   function conferir(espera: number, cheia: string): Promise<Resultado> {
     clearTimeout(relogio);
+    if (corte) corte.abort();
     const minha = ++vez;
     const itens = ler();
-    emDia = false;
     if (!itens.length) {
       conferida = null;
       dizer(cheia);
@@ -193,13 +214,13 @@ function ligar(gaveta: HTMLDialogElement): void {
       avisarModelo();
       return Promise.resolve("mudou");
     }
-    const corte = new AbortController();
-    const prazo = setTimeout(() => corte.abort(), espera);
+    const meu = (corte = new AbortController());
+    const prazo = setTimeout(() => meu.abort(), espera);
     return fetch("/api/p/site/sacola", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ pagina: location.origin + location.pathname, itens }),
-      signal: corte.signal,
+      signal: meu.signal,
     })
       .then((res) => (res.ok ? (res.json() as Promise<SacolaConferida>) : Promise.reject(res.status)))
       .then(
@@ -211,7 +232,6 @@ function ligar(gaveta: HTMLDialogElement): void {
             return "velha";
           }
           conferida = r;
-          emDia = true;
           const frases = acertar(r);
           desenhar(r);
           dizer(frases.join("\n") || cheia);
@@ -220,8 +240,8 @@ function ligar(gaveta: HTMLDialogElement): void {
         },
         (): Resultado => {
           if (minha !== vez) return "velha";
-          if (!conferida) trocar([el("li", {}, "Não conseguimos abrir sua sacola agora. Os produtos continuam guardados.")], [el("button", { type: "button", class: "gs-pagar", "data-acao": "de-novo", "data-de": "" }, "Tentar de novo")]);
-          else dizer("Não conseguimos atualizar a sacola agora.");
+          if (conferida) dizer("Não conseguimos atualizar a sacola agora.");
+          else naoAbriu();
           return "falhou";
         },
       )
@@ -231,6 +251,17 @@ function ligar(gaveta: HTMLDialogElement): void {
       });
   }
 
+  /** Sem conferência nenhuma: tentar de novo ou, para quem acabou de tocar em "Comprar", o link que a página já traz. */
+  function naoAbriu(): void {
+    const pe = [el("button", { type: "button", class: "gs-denovo", "data-acao": "de-novo", "data-de": "" }, "Tentar de novo")];
+    const link = quemAbriu && quemAbriu.hasAttribute("data-sacola-por") && quemAbriu.getAttribute("href");
+    if (quemAbriu && link) {
+      const direto = comQuantidade(link, quantidadeDaFicha(quemAbriu));
+      pe.unshift(el("a", { class: "gs-pagar", href: direto, "data-girumo-produto": quemAbriu.getAttribute("data-sacola-por") || "" }, "Pagar só este produto agora"));
+    }
+    trocar([el("li", {}, "Não conseguimos abrir sua sacola agora. Os produtos continuam guardados.")], pe);
+  }
+
   /** Quem está na gaveta (o frete, M9b) sabe por aqui que ela mudou. */
   function avisarModelo(): void {
     gaveta.dispatchEvent(new CustomEvent("girumo:sacola", { detail: { itens: ler(), total: conferida ? conferida.total : 0 } }));
@@ -238,14 +269,13 @@ function ligar(gaveta: HTMLDialogElement): void {
 
   /** Vários toques no "+" viram um pedido só. */
   function depois(frase: string): void {
-    clearTimeout(relogio);
-    vez++;
-    emDia = false;
-    relogio = window.setTimeout(() => void conferir(ESPERA_MS, frase), TOQUES_SEGUIDOS_MS);
+    const pagando = indo;
+    cancelar();
+    relogio = window.setTimeout(() => void conferir(ESPERA_MS, pagando ? MUDOU : frase), TOQUES_SEGUIDOS_MS);
   }
 
   function abrir(quem: HTMLElement, frase: string): void {
-    if (!gaveta.open) {
+    if (!aberta()) {
       quemAbriu = quem;
       abertaEm = Date.now();
       conferida = null;
@@ -261,9 +291,8 @@ function ligar(gaveta: HTMLDialogElement): void {
 
   /** Também quando o navegador fecha sozinho (Esc, voltar do Android). */
   function fechou(): void {
-    clearTimeout(relogio);
-    vez++;
-    indo = false;
+    cancelar();
+    saindo = 0;
     // Sem isto, o SKU do link de pagamento passaria pelo produto da página.
     lista.textContent = fim.textContent = "";
     if (quemAbriu) quemAbriu.focus();
@@ -278,57 +307,72 @@ function ligar(gaveta: HTMLDialogElement): void {
     }
   }
 
+  /** Muda na hora, com os preços da última conferência; o servidor confirma em seguida. */
   function mexer(sku: string, passo: number): void {
     const atual = ler().filter((i) => i.sku === sku)[0];
-    if (!atual) return depois("");
+    const item = conferida && aVenda(conferida).filter((i) => i.sku === sku)[0];
+    // Outra aba mexeu antes: primeiro mostrar o que há.
+    if (!atual || !item || !conferida || !igualAMostrada()) return depois("");
     const nova = passo ? noTeto(atual.quantidade + passo) : 0;
     if (nova === atual.quantidade) return;
     gravar(mudar(ler(), sku, nova) || ler());
-    const item = conferida && aVenda(conferida).filter((i) => i.sku === sku)[0];
-    if (item) {
-      item.quantidade = nova;
-      if (!nova && conferida) conferida.itens = conferida.itens.filter((i) => i !== item);
-      const numero = Array.from(lista.querySelectorAll<HTMLElement>("[data-acao=mais]")).filter((b) => b.getAttribute("data-de") === sku)[0];
-      if (nova && numero && numero.previousSibling) numero.previousSibling.textContent = String(nova);
-    }
-    const nome = item ? item.nome : "Produto";
-    const frase = nova ? `${nome}: ${pecas(nova)}.` : `${nome} saiu da sacola.`;
-    if (nova) depois(frase);
-    else void conferir(ESPERA_MS, frase);
+    conferida = comMudanca(conferida, item, nova);
+    desenhar(conferida);
+    const frase = nova ? `${item.nome}: ${pecas(nova)}.` : `${item.nome} saiu da sacola.`;
+    dizer(frase);
+    depois(frase);
   }
 
-  /** Segue o link de verdade, com o `href` da última conferência. */
-  function seguir(skus: string): void {
-    const a = Array.from(fim.querySelectorAll<HTMLElement>("[data-acao=pagar]")).filter((p) => p.getAttribute("data-de") === skus)[0];
-    if (!a) return;
-    soltar(a);
-    a.click();
+  function comMudanca(r: SacolaConferida, item: ItemAVenda, quantidade: number): SacolaConferida {
+    const itens = aVenda(r)
+      .map((i) => (i === item ? Object.assign({}, i, { quantidade }) : i))
+      .filter((i) => i.quantidade);
+    const de = (sku: string): number => itens.filter((i) => i.sku === sku).reduce((_n, i) => i.quantidade, 0);
+    const soma = (skus: string[]): number =>
+      itens.filter((i) => skus.indexOf(i.sku) >= 0).reduce((n, i) => n + Math.round(i.preco * 100) * i.quantidade, 0) / 100;
+    const pagamentos = r.pagamentos
+      .map((p) => ({ url: comQuantidades(p.url, p.skus.map(de)), skus: p.skus.filter(de), total: soma(p.skus) }))
+      .filter((p) => p.skus.length);
+    return { itens, pagamentos, total: soma(itens.map((i) => i.sku)) };
   }
 
-  /** Sem o nome, a etiqueta lê o link: `checkout`. Volta depois, para quem volta da Yampi. */
-  function soltar(a: HTMLElement): void {
+  /**
+   * Segue o link da última conferência. Sem o nome no atributo, a etiqueta lê o link e conta `checkout`; ela conta ainda
+   * dentro do `click()`, e o nome volta em seguida.
+   */
+  function seguir(host: string): boolean {
+    const a = Array.from(fim.querySelectorAll<HTMLElement>("[data-acao=pagar]")).filter((p) => p.getAttribute("data-de") === host)[0];
+    if (!a) return false;
     a.removeAttribute("data-girumo-evento");
-    setTimeout(() => a.setAttribute("data-girumo-evento", CONFERINDO), 1000);
+    a.click();
+    a.setAttribute("data-girumo-evento", CONFERINDO);
+    saindo = Date.now();
+    return true;
   }
 
   function pagar(e: MouseEvent, a: HTMLElement): void {
     if (!a.hasAttribute("data-girumo-evento")) return;
-    // Outra aba: não há como conferir antes sem o navegador barrar a janela.
-    if ((e.ctrlKey || e.metaKey || e.shiftKey) && emDia) return soltar(a);
+    // Outra aba do navegador: não há como conferir antes sem ele barrar a janela.
+    if ((e.ctrlKey || e.metaKey || e.shiftKey) && igualAMostrada()) {
+      a.removeAttribute("data-girumo-evento");
+      setTimeout(() => a.setAttribute("data-girumo-evento", CONFERINDO), 100);
+      return;
+    }
     e.preventDefault();
-    if (indo) return;
+    // `detail`: o segundo toque de um toque duplo no "Comprar", que caiu aqui.
+    if (indo || e.detail > 1 || Date.now() - saindo < SAINDO_MS) return;
+    const host = a.getAttribute("data-de") || "";
+    const viu = igualAMostrada();
+    cancelar();
+    const esta = compra;
     indo = true;
     a.setAttribute("aria-busy", "true");
-    const skus = a.getAttribute("data-de") || "";
-    const podia = emDia;
-    void conferir(ESPERA_DO_PAGAMENTO_MS, "").then((r) => {
-      const segue = indo && (r === "igual" || (r === "falhou" && podia));
+    void conferir(ESPERA_DO_PAGAMENTO_MS, viu ? "" : MUDOU).then((r) => {
+      if (esta !== compra) return;
       indo = false;
       fim.querySelectorAll("[aria-busy]").forEach((b) => b.removeAttribute("aria-busy"));
-      if (!segue) return;
-      if (r === "falhou") emDia = true;
-      dizer("Abrindo o pagamento…");
-      seguir(skus);
+      if (!viu || (r !== "igual" && r !== "falhou")) return;
+      dizer(seguir(host) ? "Abrindo o pagamento…" : MUDOU);
     });
   }
 
@@ -348,7 +392,7 @@ function ligar(gaveta: HTMLDialogElement): void {
     // O fundo é a própria gaveta, fora da caixa dela. O segundo toque de um toque duplo no "Comprar" cai nele.
     if (alvo === gaveta) {
       const { left, right } = gaveta.getBoundingClientRect();
-      if ((e.clientX < left || e.clientX > right) && Date.now() - abertaEm > 500) fechar();
+      if ((e.clientX < left || e.clientX > right) && e.detail < 2 && Date.now() - abertaEm > 500) fechar();
       return;
     }
     if (alvo.closest("[data-sacola-fechar]")) return fechar();
@@ -395,11 +439,13 @@ function ligar(gaveta: HTMLDialogElement): void {
   window.addEventListener("storage", (e) => {
     if (e.key !== chave && e.key !== null) return;
     contar();
-    if (gaveta.open) depois("");
+    // Mantém o que a gaveta dizia: "acabou" ou "o preço mudou" ainda não foi lido.
+    if (aberta()) depois(aviso.textContent || "");
   });
   window.addEventListener("pageshow", (e) => {
     contar();
-    if (e.persisted && gaveta.open) void conferir(ESPERA_MS, "");
+    saindo = 0;
+    if (e.persisted && aberta()) void conferir(ESPERA_MS, "");
   });
   contar();
 }

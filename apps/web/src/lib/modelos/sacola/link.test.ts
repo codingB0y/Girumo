@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { lerLink } from "@/lib/jornada/medidor/links";
 
-import { comQuantidade, linkDoPagamento } from "./link";
+import { comQuantidade, comQuantidades, linkDoPagamento } from "./link";
 
 const PAGINA = "https://www.girumo.com.br/s/loja-exemplo/loja";
 const HOST = "pagar.loja-exemplo.com.br";
@@ -33,4 +33,10 @@ test("comQuantidade troca só a quantidade do link de um item, mesmo já com o v
   assert.ok(comQuantidade(link, 1000).includes("ABC1234567:99?"));
   const dois = linkDoPagamento(HOST, [{ token: "ABC1234567", quantidade: 1 }, { token: "DEF1234567", quantidade: 1 }], PAGINA)!;
   assert.equal(comQuantidade(dois, 3), dois);
+});
+
+test("comQuantidades refaz o link de vários: muda, tira com zero e mantém o resto", () => {
+  const link = `${linkDoPagamento(HOST, [{ token: "ABC1234567", quantidade: 1 }, { token: "DEF1234567", quantidade: 2 }], PAGINA)}&metadata[gj]=${VISITANTE}`;
+  assert.equal(comQuantidades(link, [3, 2]), link.replace("ABC1234567:1", "ABC1234567:3"));
+  assert.equal(comQuantidades(link, [0, 2]), link.replace("ABC1234567:1,", ""));
 });

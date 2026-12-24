@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import type { ItemDoCarrinho } from "@/lib/stores/store-products";
 
+import { modeloGrupoVip } from "../grupo-vip";
 import { modeloDeTeste } from "../teste/modelo-de-teste";
 import { ITENS_MAX } from "./guardada";
 import { receberSacola, type DepsDaSacola } from "./rota";
@@ -27,9 +28,9 @@ function mundo(o: Partial<DepsDaSacola> = {}) {
     lojaDoEndereco: async (e) => ({ "loja-a": A, "loja-b": B })[e] ?? null,
     donoDoHost: async (h) => (h === "links.loja-a.com.br" ? A : null),
     ajustes: async (t) => ({ endereco: t === A ? "loja-a" : "loja-b", marca: {}, rastreio: { pixel: null, ga4: null } }),
-    pagina: async (_t, c) => ({ id: "p", modelo: c === "/produto" ? "produto" : "loja", publicada: { conteudo: {}, escondidas: [], versaoDoModelo: 1 }, busca: {}, grupos: {} }),
-    mapa: async () => ({ paginas: { "/loja": "no_ar", "/produto": "no_ar", "/parada": "pausada" }, redirecionamentos: {} }),
-    modelo: (id) => ({ modelo: { ...modeloDeTeste, ...(id === "produto" ? { filhos: "produto" as const } : {}) } }),
+    pagina: async (_t, c) => ({ id: "p", modelo: ({ "/produto": "produto", "/vip": "grupo-vip" })[c] ?? "loja", publicada: { conteudo: {}, escondidas: [], versaoDoModelo: 1 }, busca: {}, grupos: {} }),
+    mapa: async () => ({ paginas: { "/loja": "no_ar", "/produto": "no_ar", "/vip": "no_ar", "/parada": "pausada" }, redirecionamentos: {} }),
+    modelo: (id) => id === "grupo-vip" ? { modelo: modeloGrupoVip } : ({ modelo: { ...modeloDeTeste, ...(id === "produto" ? { filhos: "produto" as const } : {}) } }),
     limitar: async (id) => { tetos.push(id); return false; },
     itens: async (t, skus) => { lidas.push(`${t}:${skus.join()}`); return TABELA[t].filter((i) => skus.includes(i.sku)); },
     ...o,
@@ -78,10 +79,10 @@ test("página de produto (filho) vale; a busca do endereço não entra no link",
   assert.ok(r.pagamentos[0].url.endsWith(encodeURIComponent(`https://${HOST}/s/loja-a/produto/kit-1`)));
 });
 
-test("sem página publicada: 404, sem ler produto", async () => {
+test("sem página publicada, ou numa que não vende: 404, sem ler produto nem gastar o teto da loja", async () => {
   const m = mundo();
   for (const pagina of [
-    `https://${HOST}/s/nao-existe/x`, `https://${HOST}/s/loja-a/nada`, `https://${HOST}/s/loja-a/parada`, `https://${HOST}/s/loja-a/loja/filho`,
+    `https://${HOST}/s/nao-existe/x`, `https://${HOST}/s/loja-a/nada`, `https://${HOST}/s/loja-a/parada`, `https://${HOST}/s/loja-a/vip`, `https://${HOST}/s/loja-a/loja/filho`,
     `https://${HOST}/s/loja-a/Loja`, `https://${HOST}/s/loja-a/constructor`, `https://${HOST}/painel`, "https://outro.com/s/loja-a/loja", "javascript:1", "",
   ]) {
     const res = await receberSacola(pedido({ pagina }), m.deps);
@@ -90,6 +91,7 @@ test("sem página publicada: 404, sem ler produto", async () => {
   const desligada = mundo({ ajustes: async () => null });
   assert.equal((await receberSacola(pedido(), desligada.deps)).status, 404);
   assert.deepEqual([...m.lidas, ...desligada.lidas], []);
+  assert.equal(m.tetos.includes(`sacola:${A}`), false);
 });
 
 test("corpo com preço, chave de fora, itens demais, torto ou grande: recusado antes de qualquer leitura", async () => {

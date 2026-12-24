@@ -18,7 +18,12 @@ export function linkDoPagamento(host: string, itens: readonly ItemDoLink[], pagi
   return `https://${host}/r/${itens.map((i) => `${i.token}:${i.quantidade}`).join(",")}?metadata[pagina]=${encodeURIComponent(pagina)}`;
 }
 
-/** Outra quantidade no link de UM item; link de vários fica como está. */
-export function comQuantidade(link: string, quantidade: number): string {
-  return link.replace(/^(https:\/\/[^/]+\/r\/\w+:)\d+(?=\?|$)/, (_tudo, antes: string) => antes + noTeto(quantidade));
+/** O link com outras quantidades, na ordem dos itens dele; zero tira o item. */
+export function comQuantidades(link: string, quantidades: readonly number[]): string {
+  return link.replace(/^(https:\/\/[^/]+\/r\/)([\w:,]+)/, (_tudo, antes: string, itens: string) =>
+    antes + itens.split(",").map((p, i) => (quantidades[i] ? `${p.split(":")[0]}:${noTeto(quantidades[i])}` : "")).filter(Boolean).join());
 }
+
+/** Outra quantidade no link de UM item; link de vários fica como está. */
+export const comQuantidade = (link: string, quantidade: number): string =>
+  link.split("?")[0].indexOf(",") < 0 ? comQuantidades(link, [noTeto(quantidade)]) : link;
