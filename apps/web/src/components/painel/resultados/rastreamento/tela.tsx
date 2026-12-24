@@ -18,6 +18,7 @@ import { FunisProprios } from "./funis";
 import { Instalacao, LinkDoAnuncio } from "./instalacao";
 import { NumerosDaLoja } from "./numeros";
 import { Paginas } from "./paginas";
+import { WhatsappDoAtendimento } from "./whatsapp";
 
 const ehFontes = (v: unknown): v is { fontes: LinhaDaFonte[] } => Array.isArray((v as { fontes?: unknown } | null)?.fontes);
 const ehAjustes = (v: unknown): v is AjustesDaJornada => {
@@ -29,8 +30,11 @@ function Esperando({ o, altura = "h-48" }: { o: string; altura?: string }) {
   return <div role="status" aria-label={`Carregando ${o}`} className={`pn-skeleton rounded-xl ${altura}`} />;
 }
 
-/** Resultados › Rastreamento: o que está ligado, o que parou e o que falta. Cada bloco lê a sua rota. */
-export function RastreamentoDaLoja() {
+/**
+ * Resultados › Rastreamento: o que está ligado, o que parou e o que falta. Cada bloco lê a sua rota. `whatsapp`: a loja tem
+ * a liberação do WhatsApp pela API oficial.
+ */
+export function RastreamentoDaLoja({ whatsapp = false }: { whatsapp?: boolean }) {
   const [consulta] = useState(() => `/api/jornada/relatorio?${consultaDosUltimos30Dias(new Date())}`);
   const relatorio = useLeitura(consulta, ehRespostaDoRelatorio);
   const fontes = useLeitura("/api/jornada/fontes", ehFontes);
@@ -77,6 +81,8 @@ export function RastreamentoDaLoja() {
       ) : (
         <Esperando o="as fontes" altura="h-96" />
       )}
+
+      {whatsapp && <WhatsappDoAtendimento numeros={ajustes?.telefones.salvos.map((t) => t.chave).join(" ")} />}
 
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
         <div className="min-w-0 space-y-4">

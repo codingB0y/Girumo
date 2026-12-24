@@ -731,8 +731,6 @@ apps/web/supabase/migrations/20261225030000_jornada_gasto.sql
 # 25/12: Jornada G2: tenant_settings.meta_ads_enabled (com gatilho de guarda) e meta_ads_connections (RLS sem policy). Muda a baseline; RLS, ACL e gatilho: infra/tests/jornada-gasto-meta-check.sql.
 apps/web/supabase/migrations/20261225110000_gasto_da_meta.sql
 
-# [W1]
-
 # [X4]
 # 25/12: Jornada X4: site_tests (RLS sem policy), o gatilho que para o teste quando a página muda, site_test_option, site_test_start e site_test_results (muda a baseline; RLS, ACL e corpo das funções: infra/tests/jornada-teste-ab-check.sql).
 apps/web/supabase/migrations/20261225080000_modelos_teste_ab.sql
@@ -777,3 +775,7 @@ apps/web/supabase/migrations/20261225180000_jornada_conversoes_volume.sql
 # [G4]
 # 25/12: Jornada G4: journey_word_key e journey_words (só leitura; a tela Palavras). Muda a baseline pelas duas funções (prova: infra/tests/jornada-palavras-check.sql).
 apps/web/supabase/migrations/20261225210000_jornada_palavras.sql
+
+# [W1]
+# 25/12: Jornada W1: tenant_settings.whatsapp_api_enabled (com o gatilho de guarda), journey_whatsapp e journey_talks (RLS sem policy), journey_talk_hit, journey_talk_counts e o corpo novo de journey_merge, journey_forget e journey_clean. Depois do C3 e da faxina junta (muda a baseline; RLS, ACL, CHECK, índices e corpos: infra/tests/jornada-whatsapp-check.sql).
+apps/web/supabase/migrations/20261225190000_jornada_whatsapp.sql

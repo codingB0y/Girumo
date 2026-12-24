@@ -2,7 +2,7 @@
  * O que a tela pergunta antes de se desenhar: a loja tem a Jornada? Sem import nenhum, de propósito: entra no pacote de
  * toda loja, também das desligadas, que não devem baixar o funil.
  */
-export type EstadoDaTela = { enabled: false } | { enabled: true; temVisita: boolean };
+export type EstadoDaTela = { enabled: false } | { enabled: true; temVisita: boolean; whatsapp?: true };
 
 export function ehEstadoDaJornada(v: unknown): v is EstadoDaTela {
   if (typeof v !== "object" || v === null) return false;
