@@ -569,3 +569,10 @@ Contrato em `API_CONTRACTS.md`, seção "Google Ads — conectar". Rotas novas: 
 `reautorizar`. Tipos em `src/lib/google-ads/contrato.ts` e textos de erro em `src/lib/google-ads/textos.ts` (sem
 `server-only`). A volta do Google agora abre `?aba=instalar&googleads=<motivo>`. A tela é o PR C, em andamento na
 branch `feat/google-ads-conectar-tela`.
+
+## HANDOFF → Backend: Jornada, depois da etiqueta (J4) — 24/12/2026
+
+Contrato em `API_CONTRACTS.md`, seção "Jornada: etiqueta do site (J4)". Para o J5 e o J6: a conversa do chat já recebe a
+visita (`Visita.jornada`, em `lib/chat/widget/api.ts`), mas ainda não a manda em rota nenhuma. Mudou algo em
+`lib/jornada/{caminho,codigo,tipos,visita}.ts` ou no medidor: `npm run chat:build` e commitar `public/chat/` e
+`public/j/`. O `t.js` está quase no teto de 7 KB: recurso novo entra no lugar de outro.
