@@ -1,11 +1,19 @@
 import "server-only";
+import { apexOf } from "@/lib/custom-domains/hostname";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 const TABLE = "custom_domains";
-const COLS = "id, tenant_id, hostname, verification_token, status, last_error, checked_at, verified_at";
+/**
+ * Sempre `*`, e nenhuma coluna nova pelo nome quando o uso é `links`: o domínio de links está em anúncio no ar, e citar
+ * uma coluna que o banco ainda não tem quebraria tudo se o deploy chegasse antes da migração 20261225020000.
+ */
+const COLS = "*";
 const UNIQUE_VIOLATION = "23505";
 
 export type CustomDomainStatus = "pending" | "active";
+
+/** `links` = subdomínio dos links de campanha; `site` = domínio principal da loja. Um de cada por loja. */
+export type DomainPurpose = "links" | "site";
 
 export type CustomDomain = {
   id: string;
@@ -16,6 +24,9 @@ export type CustomDomain = {
   lastError: string | null;
   checkedAt: string | null;
   verifiedAt: string | null;
+  purpose: DomainPurpose;
+  /** Só no `site`: o par com ou sem `www.`, que redireciona para `hostname`. */
+  aliasHostname: string | null;
 };
 
 type Row = {
@@ -27,6 +38,9 @@ type Row = {
   last_error: string | null;
   checked_at: string | null;
   verified_at: string | null;
+  /** Faltam enquanto o banco não tem a migração 20261225020000: toda linha antiga é de links. */
+  purpose?: DomainPurpose;
+  alias_hostname?: string | null;
 };
 
 function toDomain(r: Row): CustomDomain {
@@ -39,48 +53,79 @@ function toDomain(r: Row): CustomDomain {
     lastError: r.last_error,
     checkedAt: r.checked_at,
     verifiedAt: r.verified_at,
+    purpose: r.purpose ?? "links",
+    aliasHostname: r.alias_hostname ?? null,
   };
 }
 
-export async function getCustomDomain(tenantId: string): Promise<CustomDomain | null> {
-  const { data, error } = await getSupabaseAdmin()
-    .from(TABLE)
-    .select(COLS)
-    .eq("tenant_id", tenantId)
-    .maybeSingle();
+/** O domínio da loja naquele uso. O uso é escolhido aqui, e não no filtro, pelo motivo dito em `COLS`. */
+export async function getCustomDomain(tenantId: string, purpose: DomainPurpose): Promise<CustomDomain | null> {
+  // No máximo duas linhas: `custom_domains_tenant_purpose_unique`.
+  const { data, error } = await getSupabaseAdmin().from(TABLE).select(COLS).eq("tenant_id", tenantId);
   if (error) throw new Error(error.message);
-  return data ? toDomain(data as Row) : null;
+  return ((data ?? []) as Row[]).map(toDomain).find((d) => d.purpose === purpose) ?? null;
 }
 
 /**
- * Dono de um host ATIVO — `null` para host desconhecido ou ainda pendente.
+ * Dono de um domínio de LINKS ativo — `null` para host desconhecido, ainda pendente ou do site (que só passa a
+ * servir página no M14b).
  *
- * Única consulta desta tabela SEM `.eq("tenant_id")`, e de propósito: é ela que
- * descobre o tenant a partir do host. Devolve só o id, e só de linha ativa — o
- * índice único parcial `custom_domains_hostname_ativo` garante no máximo uma.
+ * Consulta SEM `.eq("tenant_id")`, e de propósito: é ela que descobre o tenant a
+ * partir do host. Devolve só o id, e só de linha ativa — o índice único parcial
+ * `custom_domains_hostname_ativo` garante no máximo uma.
  */
 export async function getActiveDomainTenant(hostname: string): Promise<string | null> {
   const { data, error } = await getSupabaseAdmin()
     .from(TABLE)
-    .select("tenant_id")
+    .select(COLS)
     .eq("hostname", hostname)
     .eq("status", "active")
     .maybeSingle();
   if (error) throw new Error(error.message);
-  return (data as { tenant_id: string } | null)?.tenant_id ?? null;
+  const domain = data ? toDomain(data as Row) : null;
+  return domain?.purpose === "links" ? domain.tenantId : null;
+}
+
+export type ActiveDomain = Pick<CustomDomain, "tenantId" | "purpose" | "hostname" | "aliasHostname">;
+
+/**
+ * Quem está ativo neste endereço, com ou sem `www.`, em QUALQUER loja: sem `.eq("tenant_id")` de propósito, porque é a
+ * pergunta "posso mexer neste host na Vercel sem derrubar o domínio de alguém?". O resultado não sai do servidor.
+ */
+export async function activeDomainsAt(hostname: string): Promise<ActiveDomain[]> {
+  const apex = apexOf(hostname);
+  const { data, error } = await getSupabaseAdmin()
+    .from(TABLE)
+    .select(COLS)
+    .in("hostname", [apex, `www.${apex}`])
+    .eq("status", "active");
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as Row[]).map(toDomain).map(({ tenantId, purpose, hostname: host, aliasHostname }) => ({
+    tenantId,
+    purpose,
+    hostname: host,
+    aliasHostname,
+  }));
 }
 
 export type ClaimResult = { ok: true; domain: CustomDomain } | { ok: false; reason: "exists" };
 
-/** Cadastra pendente. Um domínio por conta: o segundo cai no unique de `tenant_id`. */
+/** Cadastra pendente. Um domínio por uso: o segundo cai no unique de (`tenant_id`, `purpose`). */
 export async function claimCustomDomain(
   tenantId: string,
-  hostname: string,
+  { purpose, hostname, aliasHostname }: Pick<CustomDomain, "purpose" | "hostname" | "aliasHostname">,
   verificationToken: string,
 ): Promise<ClaimResult> {
   const { data, error } = await getSupabaseAdmin()
     .from(TABLE)
-    .insert({ tenant_id: tenantId, hostname, verification_token: verificationToken, status: "pending" })
+    .insert({
+      tenant_id: tenantId,
+      hostname,
+      verification_token: verificationToken,
+      status: "pending",
+      // Links é o padrão da coluna.
+      ...(purpose === "links" ? {} : { purpose, alias_hostname: aliasHostname }),
+    })
     .select(COLS)
     .single();
   if (error) {
@@ -93,12 +138,11 @@ export async function claimCustomDomain(
 export type SaveResult = { ok: true; domain: CustomDomain } | { ok: false; reason: "taken" | "gone" };
 
 /**
- * Grava o resultado de uma verificação. `taken` = outro tenant já ativou este
- * host (o índice parcial recusou); `gone` = a linha sumiu no meio do caminho ou
+ * Grava o resultado de uma verificação. `taken` = este endereço, com ou sem
+ * `www.`, já está ativo em outra conta ou no outro uso (o índice parcial recusou); `gone` = a linha sumiu no meio do caminho ou
  * já não está pendente.
  *
- * A verificação grava na linha que conferiu (pelo `id`): o cadastro pode mudar
- * enquanto o DNS e a Vercel respondem.
+ * Grava pelo `id`, na linha que foi verificada, nunca em "a linha desta loja": a prova de posse vale para um cadastro só.
  *
  * Só mexe em linha pendente: verificar só promove — corrida entre duas
  * verificações nunca rebaixa um domínio ativo (vira `gone`).

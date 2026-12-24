@@ -153,7 +153,7 @@ function lerCursor(cursor: string | null): PontoDaLeitura | null {
 export function criarTarefaBling(deps: DepsDoBling = DEPS_DO_BLING): Tarefa {
   return {
     fonte: "bling",
-    prazoMs: 80_000,
+    prazoMs: 70_000,
     async rodar(c) {
       const conexao = await deps.conexao(c.tenantId);
       if (!conexao) return { feitas: 0, aviso: null };

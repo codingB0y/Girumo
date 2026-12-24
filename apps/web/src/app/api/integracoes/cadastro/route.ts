@@ -63,7 +63,7 @@ export async function POST(req: Request): Promise<Response> {
 
       const [link, dominio] = await Promise.all([
         getTrackedLinkById(tenantId, integracao.trackedLinkId),
-        getCustomDomain(tenantId),
+        getCustomDomain(tenantId, "links"),
       ]);
       if (!link) return resposta({ error: "link" }, 409);
 

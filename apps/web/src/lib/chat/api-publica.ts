@@ -50,7 +50,7 @@ import { USE_SUPABASE } from "@/lib/stores/use-supabase";
  * `lib/bio/rota-publica.ts`).
  */
 
-const DEPS = {
+export const DEPS = {
   comBanco: (): boolean => USE_SUPABASE,
   agora: (): Date => new Date(),
   /** `true` = bloqueado. */
@@ -67,7 +67,7 @@ const DEPS = {
   concluirSessao,
   /** O link de campanha do destino `grupo`, lido COM a loja do chat: link de outra loja volta `null`. */
   linkDoGrupo: async (tenantId: string, id: string): Promise<{ id: string; slug: string; dominioAtivo: string | null } | null> => {
-    const [link, dominio] = await Promise.all([getTrackedLinkById(tenantId, id), getCustomDomain(tenantId)]);
+    const [link, dominio] = await Promise.all([getTrackedLinkById(tenantId, id), getCustomDomain(tenantId, "links")]);
     if (!link) return null;
     return { id: link.id, slug: link.slug, dominioAtivo: dominio?.status === "active" ? dominio.hostname : null };
   },
