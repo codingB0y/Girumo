@@ -137,7 +137,7 @@ export function Previa({ modelo, resposta, conteudo, escondidas, produtos, largu
     <div className="grid justify-items-center gap-2">
       <div ref={coluna} className="w-full">
         <div
-          className="mx-auto overflow-hidden rounded-2xl bg-paper-0 shadow-[0_18px_40px_-26px_rgb(7_25_35/0.45)] ring-1 ring-line-200"
+          className="mx-auto overflow-hidden rounded-xl bg-paper-0 shadow-[0_18px_40px_-26px_rgb(7_25_35/0.45)] ring-1 ring-line-200"
           style={{ width: base * escala }}
         >
           <div ref={rolagem} className="h-[min(720px,calc(100dvh-220px))] min-h-[420px] overflow-y-auto overflow-x-hidden">
