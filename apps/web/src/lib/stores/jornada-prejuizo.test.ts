@@ -146,13 +146,13 @@ const visita = (muda: Linha = {}): Linha => ({
 });
 const doAnuncio = (adId: string, muda: Linha = {}) => visita({ ad_id: adId, kind: "pago", ...muda });
 
-/** Um anúncio com `cost` em cada um dos três dias fechados e uma visita que o torna mensurável. */
+/** Um anúncio com `cost` em cada um dos três dias fechados e uma visita (de anteontem) que o torna mensurável. */
 function anuncio(adId: string, muda: { custos?: number[]; campanha?: string; nome?: string; plataforma?: string } = {}) {
   const { custos = [20, 20, 20], campanha = "Natal", nome = `Anúncio ${adId}`, plataforma = "meta" } = muda;
   custos.forEach((cost, i) => {
     if (cost) banco.gasto.push({ tenant_id: LOJA, day: data(i + 1), platform: plataforma, campaign: campanha, ad_id: adId, ad: nome, cost });
   });
-  banco.journey_visits.push(doAnuncio(adId));
+  banco.journey_visits.push(doAnuncio(adId, { started_at: dia(2) }));
 }
 
 function venda(diasAtras: number, adId: string | null, muda: Linha = {}) {
@@ -161,8 +161,14 @@ function venda(diasAtras: number, adId: string | null, muda: Linha = {}) {
     journey_sale_credits: adId ? [{ tenant_id: LOJA, ad_id: adId, campaign: "Natal" }] : [], ...muda,
   });
 }
-/** A loja que já vendeu por anúncio antes: sem isso, "sem venda" não quer dizer nada. */
-const vendiaPorAnuncio = (n = 5) => Array.from({ length: n }, (_, i) => venda(5 + i, "999"));
+/**
+ * A loja que já vendeu por anúncio antes (sem isso, "sem venda" não quer dizer nada) e cujas vendas seguem chegando: há
+ * uma sem anúncio desde D-3.
+ */
+const vendiaPorAnuncio = (n = 5) => {
+  venda(2, null);
+  for (let i = 0; i < n; i++) venda(5 + i, "999");
+};
 
 beforeEach(() => {
   chamadas.length = 0;
@@ -226,7 +232,8 @@ test("gasto sem venda: cada limite", async () => {
     ["venda cancelada não conta como ligada", () => (anuncio("111"), venda(1, "111", { status: "cancelada" })), true],
     ["venda de D-3 à 00:00 de São Paulo", () => (anuncio("111"), venda(0, "111", { sold_at: "2026-12-21T03:00:00Z" })), false],
     ["venda de D-4 às 23:59 de São Paulo", () => (anuncio("111"), venda(0, "111", { sold_at: "2026-12-21T02:59:00Z" })), true],
-    ["sem visita em 30 dias não dá para medir", () => (anuncio("111"), (banco.journey_visits.at(-1)!.started_at = dia(31))), false],
+    ["sem visita desde D-3 não dá para medir", () => (anuncio("111"), (banco.journey_visits.at(-1)!.started_at = dia(4))), false],
+    ["visita à 00:00 de D-3 mede", () => (anuncio("111"), (banco.journey_visits.at(-1)!.started_at = "2026-12-21T03:00:00Z")), true],
   ];
   for (const [nome, montar, avisa] of casos) {
     banco.gasto = [];
@@ -249,6 +256,45 @@ test("loja com 4 vendas de anúncio nos 30 dias antes não recebe; com 5, recebe
   venda(9, "999");
   await rodar();
   assert.deepEqual(tipos(), ["gasto_sem_venda:meta-111"]);
+});
+
+test("nenhuma venda de origem nenhuma desde D-3: não dá para julgar, nem abre nem apaga", async () => {
+  anuncio("111");
+  vendiaPorAnuncio();
+  const [recente] = banco.journey_sales.splice(0, 1);
+  await rodar();
+  assert.deepEqual(tipos(), []);
+  banco.journey_sales.push({ ...recente, status: "cancelada" });
+  await rodar();
+  assert.deepEqual(tipos(), [], "cancelada não prova que as vendas chegam");
+  banco.journey_sales.push(recente);
+  await rodar();
+  assert.equal(tipos().length, 1);
+  banco.journey_sales = banco.journey_sales.filter((v) => v.sold_at !== recente.sold_at);
+  await rodar();
+  assert.equal(tipos().length, 1);
+});
+
+test("quem já está no aviso fica até a soma cair de R$ 40; entrar continua em R$ 50", async () => {
+  for (const [tipo, montar] of [["gasto_sem_venda", () => (anuncio("111"), vendiaPorAnuncio())], ["gasto_sem_contato", () => lojaDeGrupo()]] as const) {
+    banco.gasto = [];
+    banco.notifications = [];
+    banco.journey_sales = [];
+    banco.journey_visits = [visita({ started_at: ha(60) })];
+    montar();
+    const somar = (total: number) => banco.gasto.forEach((g, i) => (g.cost = i ? 13 : total - 26));
+    somar(45);
+    await rodar();
+    assert.deepEqual(tipos(), [], `${tipo}: 45 não entra`);
+    somar(50);
+    await rodar();
+    somar(40);
+    await rodar();
+    assert.deepEqual(tipos(), [`${tipo}:meta-111`], `${tipo}: 40 fica`);
+    somar(39.99);
+    await rodar();
+    assert.deepEqual(tipos(), [], `${tipo}: 39,99 sai`);
+  }
 });
 
 test("venda sem crédito calculado na janela: não dá para julgar, nem abre nem apaga", async () => {
@@ -298,6 +344,34 @@ test("gasto não lido hoje, ou aviso de fonte parada aberto: nem abre nem apaga"
   assert.equal(avisos().length, 2, "fonte parada: o aviso de venda fica");
 });
 
+test("conta parada antes de D-3: ignorada se outra foi lida hoje; sozinha, o aviso é limpo", async () => {
+  anuncio("111");
+  vendiaPorAnuncio();
+  banco.ad_accounts.push({ tenant_id: LOJA, platform: "meta", counts: true, last_sync_at: "2026-12-21T02:59:00Z" });
+  await rodar();
+  assert.equal(tipos().length, 1, "a velha é ignorada");
+  banco.ad_accounts.shift();
+  banco.gasto = [];
+  banco.ad_accounts[0].last_sync_at = "2026-12-21T03:00:00Z"; // atrasada um ou dois dias
+  await rodar();
+  assert.equal(tipos().length, 1, "atraso de um ou dois dias: fica");
+  banco.ad_accounts[0].last_sync_at = "2026-12-21T02:59:00Z";
+  await rodar();
+  assert.deepEqual(tipos(), [], "parada antes de D-3: sai");
+});
+
+test("plataforma parada antes de D-3 sai do aviso mesmo com linhas de gasto; a outra fica", async () => {
+  anuncio("111");
+  anuncio("222", { plataforma: "google" });
+  vendiaPorAnuncio();
+  banco.ad_accounts.push({ tenant_id: LOJA, platform: "google", counts: true, last_sync_at: ha(0.1) });
+  await rodar();
+  assert.deepEqual(tipos(), ["gasto_sem_venda:google-222,meta-111"]);
+  banco.ad_accounts[1].last_sync_at = ha(10);
+  await rodar();
+  assert.deepEqual(tipos(), ["gasto_sem_venda:meta-111"]);
+});
+
 test("conta que não entra na soma não segura o julgamento", async () => {
   anuncio("111");
   vendiaPorAnuncio();
@@ -343,6 +417,35 @@ test("gasto sem contato: 4 contatos antes não avisa; um contato na janela apaga
   assert.deepEqual(tipos(), []);
 });
 
+test("etiqueta parada: anúncio de contato medido por ela não se julga; o que entra em página da Girumo, sim", async () => {
+  const parada = () => banco.notifications.push({ id: "f", tenant_id: LOJA, type: "warning", title: "x", body: "x", href: HREF_DA_FONTE.site });
+  lojaDeGrupo();
+  // Entra pela página do grupo no site da loja: quem a mede é a etiqueta.
+  Object.assign(banco.journey_visits.find((v) => v.ad_id === "111")!, { surface: "site", landing_path: "/vip" });
+  banco.journey_pages = [{ tenant_id: LOJA, host: "loja-exemplo.com.br", path: "/vip", funnel: "vip", source: "auto", ignored: false }];
+  parada();
+  await rodar();
+  assert.equal(avisos().length, 1, "não abre");
+  banco.notifications = [];
+  await rodar();
+  parada();
+  banco.gasto = [];
+  banco.gasto.push({ tenant_id: LOJA, day: data(1), platform: "meta", campaign: "Natal", ad_id: "111", ad: "Grupo VIP", cost: 1 });
+  await rodar();
+  assert.equal(avisos().length, 2, "nem apaga");
+  for (const muda of [{ surface: "pagina" }, { origin: "servidor", surface: "link" }]) {
+    banco.notifications = [];
+    banco.gasto = [];
+    banco.journey_visits = [visita({ started_at: ha(60) })];
+    lojaDeGrupo();
+    Object.assign(banco.journey_visits.find((v) => v.ad_id === "111")!, muda, { did: ["grupo"], started_at: dia(4) });
+    banco.journey_visits.push(doAnuncio("111", { started_at: dia(2), ...muda }));
+    parada();
+    await rodar();
+    assert.equal(avisos().length, 2, JSON.stringify(muda));
+  }
+});
+
 // ── Clique sem visita ──────────────────────────────────────────────────────
 
 function paradoDesdeOntem(adId = "111", cliques = 30) {
@@ -373,7 +476,22 @@ test("clique sem visita: 29 cliques não; visita às 00:00 de ontem conta, às 2
   assert.deepEqual(tipos(), []);
 });
 
-test("etiqueta parada: clique sem visita e queda não se julgam", async () => {
+test("clique sem visita: quem já está no aviso não precisa das 5 visitas; sai com visita ou menos de 30 cliques", async () => {
+  paradoDesdeOntem();
+  await rodar();
+  assert.equal(tipos().length, 1);
+  banco.journey_visits = banco.journey_visits.filter((v) => v.ad_id !== "111"); // uma semana depois, nada nos 7 dias
+  await rodar();
+  assert.deepEqual(tipos(), ["pagina_sem_visita:meta-111"]);
+  banco.ad_spend_daily[0].clicks = 29;
+  await rodar();
+  assert.deepEqual(tipos(), []);
+  banco.ad_spend_daily[0].clicks = 30;
+  await rodar();
+  assert.deepEqual(tipos(), [], "para entrar, as 5 visitas continuam valendo");
+});
+
+test("etiqueta parada: clique sem visita não se julga", async () => {
   paradoDesdeOntem();
   banco.notifications.push({ id: "f", tenant_id: LOJA, type: "warning", title: "x", body: "x", href: HREF_DA_FONTE.site });
   await rodar();
@@ -395,23 +513,32 @@ test("anúncio gastando em página pausada: um aviso só para o problema", async
   assert.deepEqual(tipos(), ["pagina_sem_visita:meta-111"]);
 });
 
-test("página fora do ar: domínio de links e página inicial, só quando é a maioria das visitas", async () => {
+test("página fora do ar: vale a visita mais recente do anúncio, em qualquer endereço da página", async () => {
   anuncio("111");
   banco.journey_visits.pop();
-  const pousar = (host: string, caminho: string) => banco.journey_visits.push(doAnuncio("111", { landing_host: host, landing_path: caminho }));
+  let quando = 20;
+  const pousar = (host: string, caminho: string) =>
+    banco.journey_visits.push(doAnuncio("111", { landing_host: host, landing_path: caminho, started_at: dia(quando--) }));
   banco.custom_domains = [{ tenant_id: LOJA, purpose: "links", hostname: "links.loja-exemplo.com.br", status: "active" }];
   banco.site_pages = [
     { tenant_id: LOJA, path: "/vip", status: "rascunho", published: {} },
     { tenant_id: LOJA, path: "/nova", status: "rascunho", published: null },
     { tenant_id: LOJA, path: "/", status: "pausada", published: {} },
   ];
-  pousar("links.loja-exemplo.com.br", "/s/vip");
-  pousar("loja-exemplo.com.br", "/vip");
-  await rodar();
-  assert.deepEqual(tipos(), [], "metade não é maioria");
-  pousar("www.girumo.com.br", "/s/loja-exemplo");
-  await rodar();
-  assert.deepEqual(tipos(), ["gasto_pagina_pausada:meta-111"]);
+  const fora = ["gasto_pagina_pausada:meta-111"];
+  const casos: [string, string, string[]][] = [
+    ["loja-exemplo.com.br", "/vip", []],
+    ["links.loja-exemplo.com.br", "/s/vip", fora],
+    ["loja-exemplo.com.br", "/s/loja-exemplo/nova", []],
+    ["www.girumo.com.br", "/s/loja-exemplo", fora],
+    ["loja-exemplo.com.br", "/outra", []],
+    ["www.girumo.com.br", "/s/loja-exemplo/vip", fora],
+  ];
+  for (const [host, caminho, esperado] of casos) {
+    pousar(host, caminho);
+    await rodar();
+    assert.deepEqual(tipos(), esperado, host + caminho);
+  }
 });
 
 // ── Estoque ────────────────────────────────────────────────────────────────
@@ -430,8 +557,34 @@ test("produto anunciado sem estoque: pelo anúncio das últimas 24h; catálogo v
   await rodar();
   assert.equal(tipos().length, 1, "catálogo velho não apaga");
   banco.journey_visits.at(-1)!.started_at = ha(1.01);
+  banco.store_products[0].stock = 0;
+  banco.store_product_sync[0].completed_at = ha(0.1);
   await rodar();
-  assert.deepEqual(tipos(), [], "sem visita de anúncio nas 24h, o problema acabou");
+  assert.deepEqual(tipos(), ["sem_estoque:10"], "já dito: fica sem visita nas 24h");
+  banco.journey_visits.at(-1)!.started_at = ha(6.99);
+  await rodar();
+  assert.equal(tipos().length, 1);
+  banco.journey_visits.at(-1)!.started_at = ha(7.01);
+  await rodar();
+  assert.deepEqual(tipos(), [], "7 dias sem anúncio que o mostre");
+  banco.journey_visits.at(-1)!.started_at = ha(1.01);
+  await rodar();
+  assert.deepEqual(tipos(), [], "para entrar, a visita é das últimas 24h");
+});
+
+test("produto já dito sai quando o estoque volta; o outro fica sem visita nova", async () => {
+  banco.journey_visits.push(doAnuncio("111", { started_at: ha(0.5), products: ["500", "600"] }));
+  banco.store_products = [
+    { tenant_id: LOJA, sku_id: 500, product_id: 10, name: "Vestido Exemplo", stock: 0, active: true },
+    { tenant_id: LOJA, sku_id: 600, product_id: 20, name: "Saia Exemplo", stock: 0, active: true },
+  ];
+  banco.store_product_sync = [{ tenant_id: LOJA, completed_at: ha(0.1) }];
+  await rodar();
+  assert.equal(avisos()[0].title, "2 produtos sem estoque com visita de anúncio");
+  banco.journey_visits.at(-1)!.started_at = ha(3);
+  banco.store_products[0].stock = 2;
+  await rodar();
+  assert.deepEqual(tipos(), ["sem_estoque:20"]);
 });
 
 test("sem produto em visita de anúncio não há consulta ao catálogo", async () => {
@@ -456,6 +609,22 @@ test("queda de visitas: ontem contra o mesmo dia das 4 semanas antes", async () 
   await rodar();
   assert.deepEqual(tipos(), ["queda_visita:loja"]);
   assert.equal(avisos()[0].body, "Ontem foram 55 visitas; a média das últimas 4 quartas-feiras foi 110.");
+  banco.notifications.push({ id: "f", tenant_id: LOJA, type: "warning", title: "x", body: "x", href: HREF_DA_FONTE.site });
+  await rodar();
+  assert.deepEqual(avisos().map((a) => a.id), ["f"], "a causa é conhecida: a linha sai");
+});
+
+test("queda: etiqueta muda hoje, mas com visita na semana, não abre nem apaga", async () => {
+  for (const s of [8, 15, 22, 29]) muitas(110, { started_at: dia(s) });
+  muitas(10, { started_at: dia(1) });
+  await rodar();
+  assert.deepEqual(tipos(), []);
+  muitas(1, { started_at: "2026-12-24T03:00:00Z" });
+  await rodar();
+  assert.equal(tipos().length, 1);
+  banco.journey_visits.pop();
+  await rodar();
+  assert.equal(tipos().length, 1, "não apaga");
 });
 
 test("frete: abandono de ontem contra os 28 dias antes", async () => {
@@ -528,6 +697,7 @@ test("leitura que falha nem abre nem apaga, e as outras regras seguem", async ()
   vendiaPorAnuncio();
   await rodar();
   for (const s of [8, 15, 22, 29]) muitas(110, { started_at: dia(s) });
+  muitas(1, { started_at: "2026-12-24T03:00:00Z" });
   for (const tabela of ["rpc/journey_spend", "journey_sales", "ad_accounts"]) {
     quebradas = [tabela];
     await rodar();

@@ -3,7 +3,7 @@ import "server-only";
 import {
   anunciosDoGasto, calados, comAvisoCalado, destinoDoAnuncio, diasFechados, esgotados, freteAcima, gastoRelevante, gastouOsTresDias, hrefDoAviso,
   inicioDoDia, jaPodeAvisar, lerHref, paradoSemVisita, quedaForte, textoDoAviso, virouContato,
-  CONTATOS_DE_ANUNCIO_MINIMOS, FRETE_MINIMO, VENDAS_DE_ANUNCIO_MINIMAS,
+  CONTATOS_DE_ANUNCIO_MINIMOS, FRETE_MINIMO, GASTO_MINIMO, GASTO_PARA_FICAR, VENDAS_DE_ANUNCIO_MINIMAS,
   type Anuncio, type Conteudo, type LinhaDeGasto, type Objeto, type Plataforma, type ProdutoDoCatalogo, type TipoDeAviso,
   type VisitaDeAnuncio,
 } from "@/lib/jornada/avisos-prejuizo";
@@ -67,7 +67,7 @@ function umaVez<T>(ler: () => Promise<T>): () => Promise<T> {
 
 type Aberto = { id: string; title: string; body: string | null; href: string };
 type Visita = {
-  ad_id: string | null; started_at: string; surface: string; did: string[] | null; contact_at: string | null; whatsapp_at: string | null;
+  ad_id: string | null; started_at: string; surface: string; origin: string; did: string[] | null; contact_at: string | null; whatsapp_at: string | null;
   landing_host: string | null; landing_path: string | null; products: string[] | null;
 };
 type Venda = {
@@ -88,7 +88,7 @@ function fontesDe(tenantId: string, agora: Date) {
     const lidas = await todas<Visita>((de, ate) =>
       banco
         .from("journey_visits")
-        .select("ad_id, started_at, surface, did, contact_at, whatsapp_at, landing_host, landing_path, products")
+        .select("ad_id, started_at, surface, origin, did, contact_at, whatsapp_at, landing_host, landing_path, products")
         .eq("tenant_id", tenantId)
         .gte("started_at", em(desde))
         .or("kind.eq.pago,ad_id.not.is.null")
@@ -97,7 +97,7 @@ function fontesDe(tenantId: string, agora: Date) {
         .range(de, ate),
     );
     return lidas.map((v) => ({
-      adId: v.ad_id, em: Date.parse(v.started_at), superficie: v.surface, did: v.did ?? [],
+      adId: v.ad_id, em: Date.parse(v.started_at), superficie: v.surface, origem: v.origin, did: v.did ?? [],
       contato: !!(v.contact_at || v.whatsapp_at), host: v.landing_host, caminho: v.landing_path, produtos: v.products ?? [],
     }));
   });
@@ -126,15 +126,27 @@ function fontesDe(tenantId: string, agora: Date) {
     return anunciosDoGasto(porDia);
   });
 
-  /** As plataformas com alguma conta que entra na soma ainda não lida hoje: o gasto delas não se julga. */
+  /**
+   * Plataformas cujo gasto não se julga, pelas contas que entram na soma. `atrasadas`: leitura de um ou dois dias atrás,
+   * o aviso fica como está. `paradas`: nenhuma conta lida desde D-3, os anúncios saem do aviso. Conta velha assim não
+   * conta quando outra da plataforma foi lida hoje.
+   */
   const semLeitura = umaVez(async () => {
     const contas = await linhas<{ platform: Plataforma; counts: boolean; last_sync_at: string | null }>(
       banco.from("ad_accounts").select("platform, counts, last_sync_at").eq("tenant_id", tenantId).limit(PAGINA),
     );
     const hoje = inicioDoDia(dias.hoje);
-    return new Set(
-      contas.filter((c) => c.counts && !(c.last_sync_at && Date.parse(c.last_sync_at) >= hoje)).map((c) => c.platform),
-    );
+    const lidaEm = (c: { last_sync_at: string | null }) => (c.last_sync_at ? Date.parse(c.last_sync_at) : 0);
+    const atrasadas = new Set<Plataforma>();
+    const paradas = new Set<Plataforma>();
+    for (const plataforma of ["google", "meta"] as const) {
+      const lidas = contas.filter((c) => c.counts && c.platform === plataforma).map(lidaEm);
+      if (!lidas.length) continue;
+      const vivas = lidas.filter((em) => em >= janela);
+      if (!vivas.length) paradas.add(plataforma);
+      else if ((lidas.some((em) => em >= hoje) ? vivas : lidas).some((em) => em < hoje)) atrasadas.add(plataforma);
+    }
+    return { atrasadas, paradas };
   });
 
   return { banco, dias, janela, desde, visitas, paginas, anuncios, semLeitura };
@@ -189,15 +201,16 @@ async function paginaPausada(tenantId: string, f: Fontes, anuncios: Anuncio[], a
   const fora = await foraDoAr(tenantId, f);
   if (!fora) return [];
   const visitas = await f.visitas();
+  // A visita mais recente diz para onde o anúncio leva hoje: a maioria do mês ainda apontaria para o link antigo.
   return candidatos.filter((a) => {
-    const dele = recentes(visitas, a, agora);
-    return dele.filter(fora).length * 2 > dele.length;
+    const ultima = recentes(visitas, a, agora).reduce<VisitaDeAnuncio | null>((u, v) => (!u || v.em > u.em ? v : u), null);
+    return !!ultima && fora(ultima);
   });
 }
 
 // ── Clique sem visita ──────────────────────────────────────────────────────
 
-async function semVisita(tenantId: string, f: Fontes, anuncios: Anuncio[]): Promise<Objeto[]> {
+async function semVisita(tenantId: string, f: Fontes, anuncios: Anuncio[], citados: ReadonlySet<string>): Promise<Objeto[]> {
   if (!anuncios.length) return [];
   const visitas = await f.visitas();
   const ontem = inicioDoDia(f.dias.d1);
@@ -208,7 +221,7 @@ async function semVisita(tenantId: string, f: Fontes, anuncios: Anuncio[]): Prom
       visitasOntemEHoje: dele.filter((v) => v.em >= ontem).length,
       visitasNaSemana: dele.filter((v) => v.em >= ontem - 7 * DIA && v.em < ontem).length,
     };
-  }).filter((c) => paradoSemVisita({ ...c, cliques: Infinity }));
+  }).filter((c) => paradoSemVisita({ ...c, cliques: Infinity }, citados.has(c.a.id)));
   if (!candidatos.length) return [];
   const lidas = await todas<{ platform: string; ad_id: string; clicks: number | string }>((de, ate) =>
     f.banco
@@ -226,25 +239,29 @@ async function semVisita(tenantId: string, f: Fontes, anuncios: Anuncio[]): Prom
   const cliques = new Map<string, number>();
   for (const l of lidas) cliques.set(`${l.platform}-${l.ad_id}`, (cliques.get(`${l.platform}-${l.ad_id}`) ?? 0) + Number(l.clicks));
   return candidatos
-    .filter((c) => paradoSemVisita({ ...c, cliques: cliques.get(c.a.id) ?? 0 }))
+    .filter((c) => paradoSemVisita({ ...c, cliques: cliques.get(c.a.id) ?? 0 }, citados.has(c.a.id)))
     .map((c) => doAnuncio(c.a, cliques.get(c.a.id)));
 }
 
 // ── Gasto sem venda e sem contato ──────────────────────────────────────────
 
-/** Gastou os três dias, tem visita para medir e o destino dele é o pedido. */
-async function medidos(f: Fontes, anuncios: Anuncio[], destino: "venda" | "contato", agora: Date): Promise<Anuncio[]> {
-  const candidatos = anuncios.filter(gastouOsTresDias);
+/** Gastou os três dias, tem visita desde D-3 para medir e o destino dele é o pedido. */
+async function medidos(
+  f: Fontes, anuncios: Anuncio[], destino: "venda" | "contato", citados: ReadonlySet<string>, agora: Date,
+): Promise<Anuncio[]> {
+  const candidatos = anuncios.filter((a) => gastouOsTresDias(a, citados.has(a.id) ? GASTO_PARA_FICAR : GASTO_MINIMO));
   if (!candidatos.length) return [];
   const visitas = await f.visitas();
-  const comVisita = candidatos.map((a) => ({ a, dele: recentes(visitas, a, agora) })).filter((c) => c.dele.length);
+  const comVisita = candidatos
+    .map((a) => ({ a, dele: recentes(visitas, a, agora) }))
+    .filter((c) => c.dele.some((v) => v.em >= f.janela));
   if (!comVisita.length) return [];
   const funis = new Map((await f.paginas()).filter((p) => !p.ignored).map((p) => [p.host + p.path, p.funnel]));
   return comVisita.filter((c) => destinoDoAnuncio(c.dele, (h, p) => funis.get(h + p)) === destino).map((c) => c.a);
 }
 
-async function semContato(f: Fontes, anuncios: Anuncio[], agora: Date): Promise<Objeto[]> {
-  const candidatos = await medidos(f, anuncios, "contato", agora);
+async function semContato(f: Fontes, anuncios: Anuncio[], citados: ReadonlySet<string>, agora: Date): Promise<Objeto[]> {
+  const candidatos = await medidos(f, anuncios, "contato", citados, agora);
   if (!candidatos.length) return [];
   const visitas = await f.visitas();
   const antes = visitas.filter((v) => v.adId && v.em < f.janela && virouContato(v)).length;
@@ -253,8 +270,10 @@ async function semContato(f: Fontes, anuncios: Anuncio[], agora: Date): Promise<
   return candidatos.filter((a) => !comContato.has(a.adId)).map((a) => doAnuncio(a));
 }
 
-async function semVenda(tenantId: string, f: Fontes, anuncios: Anuncio[], agora: Date): Promise<Objeto[] | "nao_julga"> {
-  const candidatos = await medidos(f, anuncios, "venda", agora);
+async function semVenda(
+  tenantId: string, f: Fontes, anuncios: Anuncio[], citados: ReadonlySet<string>, agora: Date,
+): Promise<Objeto[] | "nao_julga"> {
+  const candidatos = await medidos(f, anuncios, "venda", citados, agora);
   if (!candidatos.length) return [];
   const vendas = await todas<Venda>((de, ate) =>
     f.banco
@@ -269,6 +288,8 @@ async function semVenda(tenantId: string, f: Fontes, anuncios: Anuncio[], agora:
       .range(de, ate),
   );
   const naJanela = vendas.filter((v) => Date.parse(v.sold_at) >= f.janela);
+  // Nenhuma venda de origem nenhuma desde D-3: pode ser que elas não estejam chegando.
+  if (!naJanela.length) return "nao_julga";
   // Venda sem crédito calculado pode ser de um destes anúncios.
   if (naJanela.some((v) => !v.credited_at)) return "nao_julga";
   const deAnuncio = (v: Venda) => (v.journey_sale_credits ?? []).some((c) => c.ad_id);
@@ -293,9 +314,11 @@ async function semVenda(tenantId: string, f: Fontes, anuncios: Anuncio[], agora:
 
 // ── Loja ───────────────────────────────────────────────────────────────────
 
-async function semEstoque(tenantId: string, f: Fontes, agora: Date): Promise<Julgado> {
-  const vistas = (await f.visitas()).filter((v) => v.em >= agora.getTime() - DIA && v.produtos.length);
-  if (!vistas.length) return listar("sem_estoque", []);
+/** Entra pela visita das últimas 24h; quem já está no aviso só sai com estoque de volta ou 7 dias sem visita. */
+async function semEstoque(tenantId: string, f: Fontes, citados: ReadonlySet<string>, agora: Date): Promise<Julgado> {
+  const naSemana = (await f.visitas()).filter((v) => v.em >= agora.getTime() - 7 * DIA && v.produtos.length);
+  const noDia = naSemana.filter((v) => v.em >= agora.getTime() - DIA);
+  if (!naSemana.length || (!noDia.length && !citados.size)) return listar("sem_estoque", []);
   const [estado] = await linhas<{ completed_at: string | null }>(
     f.banco.from("store_product_sync").select("completed_at").eq("tenant_id", tenantId).limit(1),
   );
@@ -312,7 +335,8 @@ async function semEstoque(tenantId: string, f: Fontes, agora: Date): Promise<Jul
   const catalogo: ProdutoDoCatalogo[] = skus.map((s) => ({
     sku: String(s.sku_id), produto: String(s.product_id), nome: s.name, estoque: s.stock, ativo: s.active,
   }));
-  return listar("sem_estoque", esgotados(catalogo, vistas));
+  const novos = new Set(esgotados(catalogo, noDia).map((o) => o.id));
+  return listar("sem_estoque", esgotados(catalogo, naSemana).filter((o) => novos.has(o.id) || citados.has(o.id)));
 }
 
 /** Visitas medidas (ou, no frete, as que calcularam) entre o começo de um dia e o de outro. Só a contagem. */
@@ -338,6 +362,12 @@ async function queda(tenantId: string, f: Fontes): Promise<Julgado> {
     }),
   );
   if (!quedaForte(ontem, semanas)) return daLoja(null);
+  // Etiqueta muda hoje depois de uma semana com visita: pode ter caído, e o aviso dela ainda não abriu.
+  const daEtiqueta = (de: string, ate: string) => contar(contagem(tenantId, f, de, ate).eq("origin", "etiqueta"));
+  const [hoje, semana] = await Promise.all([
+    daEtiqueta(f.dias.hoje, somarDias(f.dias.hoje, 1)), daEtiqueta(somarDias(f.dias.d1, -6), f.dias.hoje),
+  ]);
+  if (hoje === 0 && semana > 0) return "nao_julga";
   const media = Math.round(semanas.reduce((s, n) => s + n, 0) / 4);
   return daLoja({ tipo: "queda_visita", ontem, media, dia: f.dias.d1 });
 }
@@ -521,18 +551,27 @@ export async function avisarPrejuizos(tenantId: string, agora: Date = new Date()
         const anuncios = await f.anuncios();
         // Loja sem anúncio e sem aviso aberto não custa mais nenhuma consulta aqui.
         if (!anuncios.length && !haAviso) return listar(tipo, []);
-        const semLeitura = await f.semLeitura();
-        // O aviso cita anúncio cujo gasto não foi lido hoje: fica como está.
-        if (idsDitos(tipo).some((id) => semLeitura.has(id.split("-")[0] as Plataforma))) return "nao_julga";
+        const { atrasadas, paradas } = await f.semLeitura();
+        const citados = new Set(idsDitos(tipo));
+        // O aviso cita anúncio cujo gasto está um ou dois dias atrasado: fica como está.
+        if ([...citados].some((id) => atrasadas.has(id.split("-")[0] as Plataforma))) return "nao_julga";
         if (tipo === "pagina_sem_visita" && etiquetaParada) return "nao_julga";
         if (tipo === "gasto_sem_venda" && algumaFonteParada) return "nao_julga";
-        const livres = anuncios.filter((a) => !semLeitura.has(a.plataforma) && !ditos.has(a.id));
+        let livres = anuncios.filter((a) => !atrasadas.has(a.plataforma) && !paradas.has(a.plataforma) && !ditos.has(a.id));
+        // Com a etiqueta calada, o contato de quem entra pelo site da loja não chega: esses não se julgam.
+        if (tipo === "gasto_sem_contato" && etiquetaParada) {
+          const peloSite = new Set(
+            (await f.visitas()).filter((v) => v.origem === "etiqueta" && v.superficie === "site").map((v) => v.adId),
+          );
+          if ([...citados].some((id) => peloSite.has(id.slice(id.indexOf("-") + 1)))) return "nao_julga";
+          livres = livres.filter((a) => !peloSite.has(a.adId));
+        }
         if (tipo === "gasto_pagina_pausada") {
           return listar(tipo, (await paginaPausada(tenantId, f, livres, agora)).map((a) => doAnuncio(a)));
         }
-        if (tipo === "pagina_sem_visita") return listar(tipo, await semVisita(tenantId, f, livres));
-        if (tipo === "gasto_sem_contato") return listar(tipo, await semContato(f, livres, agora));
-        const achados = await semVenda(tenantId, f, livres, agora);
+        if (tipo === "pagina_sem_visita") return listar(tipo, await semVisita(tenantId, f, livres, citados));
+        if (tipo === "gasto_sem_contato") return listar(tipo, await semContato(f, livres, citados, agora));
+        const achados = await semVenda(tenantId, f, livres, citados, agora);
         return achados === "nao_julga" ? achados : listar(tipo, achados);
       });
       const julgado = julgados.get(tipo)!;
@@ -542,8 +581,9 @@ export async function avisarPrejuizos(tenantId: string, agora: Date = new Date()
 
   await Promise.all([
     doAnuncioNaOrdem(),
-    julgar("sem_estoque", () => semEstoque(tenantId, f, agora)),
-    julgar("queda_visita", async () => (etiquetaParada ? "nao_julga" : queda(tenantId, f))),
+    julgar("sem_estoque", () => semEstoque(tenantId, f, new Set(idsDitos("sem_estoque")), agora)),
+    // Etiqueta parada é a causa conhecida da queda: o aviso dela já diz, e este sai.
+    julgar("queda_visita", async () => (etiquetaParada ? daLoja(null) : queda(tenantId, f))),
     julgar("frete", () => frete(tenantId, f)),
   ]);
 

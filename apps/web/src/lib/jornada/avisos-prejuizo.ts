@@ -8,6 +8,8 @@ import { somarDias } from "@/lib/resultados/periodo-anuncios";
 export const DIAS_SEM_ALARME = 14;
 /** Soma dos três dias fechados; e cada um deles com gasto. */
 export const GASTO_MINIMO = 50;
+/** Quem já está no aviso fica até a soma cair deste valor: sem isso, R$ 49 num dia e R$ 51 no outro avisaria sem parar. */
+export const GASTO_PARA_FICAR = 40;
 /** A loja precisa ter este tanto, nos 30 dias antes, para a falta de venda ou de contato dizer alguma coisa. */
 export const VENDAS_DE_ANUNCIO_MINIMAS = 5;
 export const CONTATOS_DE_ANUNCIO_MINIMOS = 5;
@@ -79,13 +81,16 @@ export function anunciosDoGasto(porDia: readonly (readonly LinhaDeGasto[])[]): A
   return [...anuncios.values()];
 }
 
-export const gastoRelevante = (a: Anuncio): boolean => centavos(a.total) >= GASTO_MINIMO * 100;
-export const gastouOsTresDias = (a: Anuncio): boolean => a.porDia.every((v) => v > 0) && gastoRelevante(a);
+export const gastoRelevante = (a: Anuncio, minimo = GASTO_MINIMO): boolean => centavos(a.total) >= minimo * 100;
+export const gastouOsTresDias = (a: Anuncio, minimo = GASTO_MINIMO): boolean =>
+  a.porDia.every((v) => v > 0) && gastoRelevante(a, minimo);
 
 export type VisitaDeAnuncio = {
   adId: string | null;
   em: number;
   superficie: string;
+  /** `etiqueta`, `servidor` ou `retroativo`. */
+  origem: string;
   did: string[];
   /** Tem `contact_at` ou `whatsapp_at`. */
   contato: boolean;
@@ -111,8 +116,11 @@ export function destinoDoAnuncio(
   return visitas.length > 0 && deContato * 2 >= visitas.length ? "contato" : "venda";
 }
 
-export function paradoSemVisita(f: { cliques: number; visitasOntemEHoje: number; visitasNaSemana: number }): boolean {
-  return f.cliques >= CLIQUES_MINIMOS && f.visitasOntemEHoje === 0 && f.visitasNaSemana >= VISITAS_NA_SEMANA_MINIMAS;
+/** Quem já está no aviso não precisa de novo das visitas da semana: uma semana parada apagaria o aviso sozinha. */
+export function paradoSemVisita(
+  f: { cliques: number; visitasOntemEHoje: number; visitasNaSemana: number }, jaDito = false,
+): boolean {
+  return f.cliques >= CLIQUES_MINIMOS && f.visitasOntemEHoje === 0 && (jaDito || f.visitasNaSemana >= VISITAS_NA_SEMANA_MINIMAS);
 }
 
 // ── Loja ───────────────────────────────────────────────────────────────────
@@ -278,7 +286,7 @@ export function textoDoAviso(c: Conteudo, comValor = true): { title: string; bod
       };
     case "sem_estoque":
       return {
-        title: titulo("Produto anunciado sem estoque", "produtos anunciados sem estoque"),
+        title: titulo("Produto sem estoque com visita de anúncio", "produtos sem estoque com visita de anúncio"),
         body: um
           ? `${nome} está sem estoque na Yampi e teve visita de anúncio nas últimas 24 horas.`
           : `${n} produtos estão sem estoque na Yampi e tiveram visita de anúncio nas últimas 24 horas: ${lista}.`,

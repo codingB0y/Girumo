@@ -14,7 +14,7 @@ const linha = (muda: Record<string, unknown> = {}) => ({
   platform: "meta", campaign: "Natal", ad_id: "111", ad: "Vitrine", cost: 20, ...muda,
 });
 const visita = (muda: Partial<VisitaDeAnuncio> = {}): VisitaDeAnuncio => ({
-  adId: "111", em: AGORA.getTime(), superficie: "site", did: [], contato: false, host: "loja-exemplo.com.br", caminho: "/", produtos: [], ...muda,
+  adId: "111", em: AGORA.getTime(), superficie: "site", origem: "etiqueta", did: [], contato: false, host: "loja-exemplo.com.br", caminho: "/", produtos: [], ...muda,
 });
 
 test("dias fechados de São Paulo: a virada é às 03:00Z", () => {
@@ -62,6 +62,8 @@ test("clique sem visita: 30 cliques, nada ontem nem hoje, 5 visitas na semana an
   assert.equal(paradoSemVisita({ ...base, cliques: 29 }), false);
   assert.equal(paradoSemVisita({ ...base, visitasOntemEHoje: 1 }), false);
   assert.equal(paradoSemVisita({ ...base, visitasNaSemana: 4 }), false);
+  assert.equal(paradoSemVisita({ ...base, visitasNaSemana: 0 }, true), true);
+  assert.equal(paradoSemVisita({ ...base, cliques: 29 }, true), false);
 });
 
 test("queda forte: as 4 semanas com visita, média de 100 ou mais e ontem na metade ou menos", () => {
@@ -160,7 +162,8 @@ test("textos: um objeto e vários, com as três que mais gastaram", () => {
     textoDoAviso({ tipo: "sem_estoque", objetos: [obj("Vestido Exemplo", 3)] }).body,
     "Vestido Exemplo está sem estoque na Yampi e teve visita de anúncio nas últimas 24 horas.",
   );
-  assert.equal(textoDoAviso({ tipo: "sem_estoque", objetos: [obj("A", 3), obj("B", 1)] }).title, "2 produtos anunciados sem estoque");
+  assert.equal(textoDoAviso({ tipo: "sem_estoque", objetos: [obj("A", 3), obj("B", 1)] }).title, "2 produtos sem estoque com visita de anúncio");
+  assert.equal(textoDoAviso({ tipo: "sem_estoque", objetos: [obj("A", 3)] }).title, "Produto sem estoque com visita de anúncio");
 });
 
 test("sem a chave de cifra o texto não leva valor nenhum", () => {
