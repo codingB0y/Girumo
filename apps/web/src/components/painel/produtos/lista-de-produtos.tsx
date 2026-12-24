@@ -1,26 +1,30 @@
 "use client";
 
 import React, { useRef } from "react";
-import { ArrowDown, ArrowUp } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpToLine } from "lucide-react";
 
 import { focarDepois } from "@/components/painel/modelos/formulario";
 import type { NumerosDoProduto, Produto } from "@/lib/produtos/tela";
 import { estoqueEmPalavras, reais } from "@/lib/produtos/texto";
 import { cn } from "@/lib/utils";
 
-import { CartaoDoProduto, SelosDoProduto } from "./cartao-do-produto";
+import { CartaoDoProduto, SeloDoProduto, SelosDoProduto } from "./cartao-do-produto";
 
 const inteiro = (n: number) => n.toLocaleString("pt-BR");
 
 const BOTAO_DE_ORDEM =
-  "grid h-11 w-11 place-items-center rounded-lg text-slate-600 hover:bg-canvas-100 hover:text-volt-950 disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-cobalt-500";
+  "grid h-8 w-11 place-items-center rounded-lg text-slate-600 hover:bg-canvas-100 hover:text-volt-950 disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-cobalt-500";
 
 const COLUNAS = ["Viram", "Na sacola", "Compraram", "Vendido"] as const;
 /** Os quatro números em colunas quando a lista é larga; embaixo do nome quando é estreita. */
 const NUMEROS = "grid w-full grid-cols-2 gap-x-4 gap-y-1 @2xl:w-[22rem] @2xl:flex-none @2xl:grid-cols-[1fr_1fr_1fr_1.5fr] @2xl:gap-x-2 @2xl:text-right";
 
-export function ListaDeProdutos({ produtos, escolhido, aoEscolher, mover, numeros }: {
+export function ListaDeProdutos({ produtos, total, naoSalvos, escolhido, aoEscolher, mover, numeros }: {
   produtos: readonly Produto[];
+  /** Quantos há na lista inteira: a última linha desenhada ainda pode descer. */
+  total: number;
+  /** Ids com texto digitado que ainda não está gravado. */
+  naoSalvos: ReadonlySet<string>;
   escolhido: string | null;
   aoEscolher: (id: string) => void;
   /** `null` = não dá para ordenar agora (busca, filtro ou sem permissão). */
@@ -30,12 +34,11 @@ export function ListaDeProdutos({ produtos, escolhido, aoEscolher, mover, numero
 }) {
   const arrastado = useRef<number | null>(null);
 
-  function subirOuDescer(de: number, passo: -1 | 1) {
-    const para = de + passo;
+  function levar(de: number, para: number) {
     const { id } = produtos[de];
     mover!(de, para);
     // Na ponta o botão do mesmo sentido fica desligado: o foco vai para o outro.
-    const sobe = passo === -1 ? para > 0 : para === produtos.length - 1;
+    const sobe = para < de ? para > 0 : para === total - 1;
     focarDepois(`produto-${id}-${sobe ? "subir" : "descer"}`);
   }
 
@@ -82,10 +85,13 @@ export function ListaDeProdutos({ produtos, escolhido, aoEscolher, mover, numero
             >
               {mover && (
                 <div className="flex flex-none flex-col">
-                  <button type="button" id={`produto-${p.id}-subir`} className={BOTAO_DE_ORDEM} disabled={i === 0} onClick={() => subirOuDescer(i, -1)} aria-label={`Subir ${p.nome}`}>
+                  <button type="button" className={BOTAO_DE_ORDEM} disabled={i === 0} onClick={() => levar(i, 0)} aria-label={`Levar ${p.nome} para o topo`}>
+                    <ArrowUpToLine className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                  <button type="button" id={`produto-${p.id}-subir`} className={BOTAO_DE_ORDEM} disabled={i === 0} onClick={() => levar(i, i - 1)} aria-label={`Subir ${p.nome}`}>
                     <ArrowUp className="h-4 w-4" aria-hidden="true" />
                   </button>
-                  <button type="button" id={`produto-${p.id}-descer`} className={BOTAO_DE_ORDEM} disabled={i === produtos.length - 1} onClick={() => subirOuDescer(i, 1)} aria-label={`Descer ${p.nome}`}>
+                  <button type="button" id={`produto-${p.id}-descer`} className={BOTAO_DE_ORDEM} disabled={i === total - 1} onClick={() => levar(i, i + 1)} aria-label={`Descer ${p.nome}`}>
                     <ArrowDown className="h-4 w-4" aria-hidden="true" />
                   </button>
                 </div>
@@ -93,6 +99,7 @@ export function ListaDeProdutos({ produtos, escolhido, aoEscolher, mover, numero
               <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
                 <button type="button" id={`produto-${p.id}`} aria-pressed={aberto} onClick={() => aoEscolher(p.id)} className="flex min-h-[60px] min-w-0 flex-1 basis-56 items-center focus-visible:outline-2 focus-visible:outline-cobalt-500">
                   <CartaoDoProduto nome={p.nome} foto={p.foto?.url} preco={p.preco} detalhe={estoqueEmPalavras(p.estoque)}>
+                    {naoSalvos.has(p.id) && <SeloDoProduto alerta>não salvo</SeloDoProduto>}
                     <SelosDoProduto escondido={p.escondido} escondidas={p.escondidas} semEstoque={p.semEstoque} foraDoCatalogo={p.foraDoCatalogo} />
                   </CartaoDoProduto>
                 </button>

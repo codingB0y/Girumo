@@ -22,7 +22,7 @@ type Sku = Record<string, unknown> & { sku: string; vitrine: typeof VITRINE };
 function sku(n: number, produto: string, nome: string, extra: Record<string, unknown> = {}): Sku {
   return {
     sku: String(n), produto, nome, slug: `produto-${produto}`, preco: 100, precoPromocional: null, temEstoque: true, categoria: "Conjuntos",
-    fotos: [{ url: FOTO, alt: "" }], vitrine: VITRINE, ativo: true, estoque: 3, atualizadoEm: "2026-12-20T10:00:00Z", ...extra,
+    fotos: [{ url: FOTO, alt: "" }], vitrine: VITRINE, ativo: true, estoque: 3, temLink: true, atualizadoEm: "2026-12-20T10:00:00Z", ...extra,
   };
 }
 
@@ -250,5 +250,50 @@ test.describe("tela Produtos", () => {
     await expect(folha.getByRole("button", { name: "Salvar" })).toBeVisible();
     await folha.getByRole("button", { name: "Fechar" }).click();
     await expect(folha).toHaveCount(0);
+  });
+
+  test("tamanho escondido não esconde o resto ao salvar um selo, e o visível misto é avisado", async ({ page }) => {
+    const produtos = CATALOGO.map((v) => (v.sku === "101" ? { ...v, vitrine: { ...VITRINE, visivel: false }, temLink: false } : v));
+    const { gravacoes } = await interceptar(page, { produtos });
+    await abrir(page);
+    await lista(page).getByRole("button", { name: /^Conjunto Exemplo/ }).click();
+    await expect(editar(page).getByText("umas visíveis, outras escondidas")).toBeVisible();
+    await expect(editar(page).getByText("sem link de pagamento")).toHaveCount(1);
+    const visivel = editar(page).getByLabel("Visível nas páginas");
+    expect(await visivel.evaluate((c: HTMLInputElement) => c.indeterminate)).toBe(true);
+    await editar(page).getByLabel("Selo").fill("Novo");
+    await expect(lista(page).getByText("não salvo")).toBeVisible();
+    await editar(page).getByRole("button", { name: "Salvar" }).click();
+    await expect(editar(page).getByText("Salvo nas 5 variações.")).toBeVisible();
+    expect(gravacoes.map((g) => [g.sku, g.corpo.visivel]).sort()).toEqual([["101", false], ["102", true], ["103", true], ["104", true], ["105", true]]);
+    await expect(lista(page).getByText("não salvo")).toHaveCount(0);
+  });
+
+  test("falha continua à vista ao trocar de produto, e sair pergunta antes", async ({ page }) => {
+    await interceptar(page, { falha: "103" });
+    await abrir(page);
+    await lista(page).getByRole("button", { name: /^Conjunto Exemplo/ }).click();
+    await editar(page).getByLabel("Selo").fill("Novo");
+    await editar(page).getByRole("button", { name: "Salvar" }).click();
+    await lista(page).getByRole("button", { name: /^Vestido Exemplo/ }).click();
+    await expect(page.getByRole("region", { name: "Lista de produtos" }).getByRole("alert")).toContainText("Não salvou tudo em Conjunto Exemplo.");
+    const banner = page.getByRole("button", { name: "Fechar banner dev" });
+    if (await banner.isVisible()) await banner.click();
+    await page.getByTestId("painel-barra").getByRole("link", { name: "Contatos" }).click();
+    await expect(page.getByText("Sair sem salvar?")).toBeVisible();
+    await expect(page).toHaveURL(/\/painel\/produtos/);
+  });
+
+  test("levar ao topo avisa a posição; escondido diz que não aparece", async ({ page }) => {
+    const produtos = CATALOGO.map((v) => (v.produto === "11" ? { ...v, vitrine: { ...VITRINE, visivel: false } } : v));
+    await interceptar(page, { produtos });
+    await abrir(page);
+    await lista(page).getByRole("button", { name: /^Conjunto Exemplo/ }).click();
+    await expect(editar(page).getByText("Agora não aparece em nenhuma página: está escondido.")).toBeVisible();
+    await lista(page).getByRole("button", { name: "Levar Vestido Exemplo para o topo" }).click();
+    await expect(page.getByText(/^Vestido Exemplo, posição 1 de 3$/)).toBeAttached();
+    await expect(lista(page).getByRole("listitem").first()).toContainText("Vestido Exemplo");
+    // O formulário aberto não troca quando a lista muda.
+    await expect(editar(page).getByText("Conjunto Exemplo", { exact: true })).toBeVisible();
   });
 });

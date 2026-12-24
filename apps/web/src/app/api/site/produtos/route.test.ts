@@ -169,3 +169,20 @@ test("cron: atualiza a loja ligada e a resposta só conta", async () => {
   assert.deepEqual(corpo, { ok: true, atualizadas: 1, baixas: 0, erros: 0 });
   assert.equal(estado.chamadasYampi.length, 1);
 });
+
+test("em andamento só enquanto a rodada não falhou", async () => {
+  banco["GET /rest/v1/store_product_sync"] = [200, [{ ...ESTADO, round_started_at: "2026-12-25T10:00:00Z" }]];
+  assert.equal((await (await GET(pedir("GET"))).json()).atualizacao.emAndamento, true);
+  banco["GET /rest/v1/store_product_sync"] = [200, [{ ...ESTADO, round_started_at: "2026-12-25T10:00:00Z", last_error: "x" }]];
+  assert.equal((await (await GET(pedir("GET"))).json()).atualizacao.emAndamento, false);
+});
+
+test("link de pagamento: a tela só sabe se existe, nunca o host ou o token", async () => {
+  banco["GET /rest/v1/store_products"] = [200, [
+    { ...LINHA, checkout_host: "seguro.loja-exemplo.com.br", checkout_token: "TOKENSECRETO" },
+    { ...LINHA, sku_id: 102, checkout_host: null, checkout_token: null },
+  ]];
+  const texto = await (await GET(pedir("GET"))).text();
+  assert.doesNotMatch(texto, /TOKENSECRETO|seguro\.loja-exemplo|checkout/);
+  assert.deepEqual(JSON.parse(texto).produtos.map((p: { temLink: boolean }) => p.temLink), [true, false]);
+});

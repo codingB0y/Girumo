@@ -9,7 +9,7 @@ import {
 const VITRINE = { resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null };
 const sku = (n: number, o: Partial<Variacao> = {}): Variacao => ({
   sku: String(n), produto: "11", nome: `Conjunto Exemplo - ${n}`, slug: "conjunto-exemplo", preco: 100, precoPromocional: null,
-  temEstoque: true, fotos: [], categoria: null, vitrine: VITRINE, ativo: true, estoque: 3, atualizadoEm: "2026-12-20T10:00:00Z", ...o,
+  temEstoque: true, fotos: [], categoria: null, vitrine: VITRINE, ativo: true, estoque: 3, temLink: true, atualizadoEm: "2026-12-20T10:00:00Z", ...o,
 });
 
 test("nome do produto: a parte comum dos títulos, sem inventar", () => {
@@ -110,11 +110,36 @@ test("mover várias vezes numa lista grande fica na faixa de 0 a 9999", () => {
   }
 });
 
-test("textos da vitrine: os da variação preenchida, e avisa quando diferem", () => {
-  const [p] = agruparProdutos([sku(1), sku(2, { vitrine: { ...VITRINE, selo: "Novo" } })]);
-  assert.deepEqual(vitrineDoProduto(p), { vitrine: { ...VITRINE, selo: "Novo" }, diferentes: true });
+test("textos da vitrine: a base ignora visível e ordem, para salvar um selo não esconder o produto", () => {
+  const [p] = agruparProdutos([
+    sku(1, { vitrine: { ...VITRINE, visivel: false, ordem: 3 } }),
+    sku(2, { vitrine: { ...VITRINE, selo: "Novo" } }),
+  ]);
+  const r = vitrineDoProduto(p);
+  assert.equal(r.vitrine.selo, "Novo");
+  assert.equal(r.visibilidade, "mista");
+  assert.equal(r.diferentes, true);
   const [q] = agruparProdutos([sku(1, { vitrine: { ...VITRINE, ordem: 1 } }), sku(2, { vitrine: { ...VITRINE, ordem: 2 } })]);
-  assert.equal(vitrineDoProduto(q).diferentes, false, "a ordem não conta como texto diferente");
+  assert.deepEqual([vitrineDoProduto(q).diferentes, vitrineDoProduto(q).visibilidade], [false, true]);
+  const [r2] = agruparProdutos([sku(1, { vitrine: { ...VITRINE, visivel: false } }), sku(2)]);
+  assert.equal(vitrineDoProduto(r2).diferentes, true, "só o visível diferente também avisa");
+});
+
+test("nome e rótulos: só variações à venda, corte no último separador comum, parênteses inteiros", () => {
+  const [p] = agruparProdutos([
+    sku(1, { nome: "Calça - Tam 1" }), sku(2, { nome: "Calça - Tam 2" }),
+    sku(3, { nome: "Nome antigo qualquer", ativo: false }),
+  ]);
+  assert.equal(p.nome, "Calça");
+  assert.deepEqual(p.variacoes.map((v) => v.rotulo), ["Tam 1", "Tam 2", "Nome antigo qualquer"]);
+  assert.equal(nomeComum(["Body / Cor Azul", "Body / Cor Rosa"]), "Body");
+  assert.equal(nomeComum(["Meia | Kit 3", "Meia | Kit 6"]), "Meia");
+  assert.equal(nomeComum(["Camiseta - Azul", "Camiseta - Azul - GG"]), "Camiseta - Azul");
+  assert.equal(nomeComum(["Saia - Flor", "Saia - Flor"]), "Saia - Flor");
+  const [q] = agruparProdutos([sku(1, { nome: "Conjunto P (2 anos)" }), sku(2, { nome: "Conjunto M (4 anos)" })]);
+  assert.deepEqual(q.variacoes.map((v) => v.rotulo), ["P (2 anos)", "M (4 anos)"]);
+  const [v] = agruparProdutos([sku(1, { nome: "Vestido (2)" }), sku(2, { nome: "Vestido (4)" })]);
+  assert.deepEqual(v.variacoes.map((x) => x.rotulo), ["2", "4"]);
 });
 
 test("números da Jornada: soma as chaves do produto; sem casar, não há número (nunca zero)", () => {
@@ -139,6 +164,11 @@ test("respostas do Buscar na Yampi agora, em palavras simples", () => {
   assert.equal(fraseDaAtualizacao(429, { error: "Tente em 2 minutos." }).texto, "Tente em 2 minutos.");
   assert.match(fraseDaAtualizacao(502, {}).texto, /Yampi não respondeu/);
   assert.match(fraseDaAtualizacao(503, {}).texto, /indisponível/);
-  assert.match(fraseDaAtualizacao(null, null).texto, /conexão/);
+  assert.match(fraseDaAtualizacao(null, null).texto, /Sem conexão/);
+  assert.doesNotMatch(fraseDaAtualizacao(null, null, true).texto, /Sem conexão/);
+  assert.match(fraseDaAtualizacao(null, null, true).texto, /demorando/);
+  const semRecarga = fraseDaAtualizacao(200, { parcial: false, lidos: 3, pulados: 0 }, false, false);
+  assert.equal(semRecarga.tom, "erro");
+  assert.doesNotMatch(semRecarga.texto, /atualizados/);
   assert.match(fraseDaAtualizacao(500, {}).texto, /Não deu/);
 });

@@ -1,29 +1,32 @@
 "use client";
 
 import Link from "next/link";
-import React, { useState } from "react";
+import React from "react";
 
 import { ENTRADA } from "@/components/painel/modelos/formulario";
 import { lerVideo } from "@/lib/bio/video";
 import { haQuanto } from "@/lib/jornada/fontes";
 import type { Vitrine } from "@/lib/modelos/tipos";
+import type { Textos } from "@/lib/produtos/gravacao";
 import { vitrineDoProduto, type Produto } from "@/lib/produtos/tela";
 import { estoqueEmPalavras, faixaEmReais, reais } from "@/lib/produtos/texto";
 import type { PaginaQueUsa } from "@/lib/produtos/uso";
 
 import { FotoDoProduto, SeloDoProduto } from "./cartao-do-produto";
 
-/** O formulário como a pessoa digita; "O que vem" é uma linha por item. */
-export type Rascunho = { resumo: string; selo: string; idades: string; video: string; noKit: string; visivel: boolean };
+/** O formulário como a pessoa digita; "O que vem" é uma linha por item. `visivel: null` = não se mexeu. */
+export type Rascunho = { resumo: string; selo: string; idades: string; video: string; noKit: string; visivel: boolean | null };
+/** O salvar de um produto. Mora na tela: trocar de produto ou fechar a folha não perde o resultado. */
+export type Envio = { salvando: boolean; aviso: { erro: boolean; texto: string } | null };
 
 export function rascunhoDe(v: Vitrine): Rascunho {
-  return { resumo: v.resumo ?? "", selo: v.selo ?? "", idades: v.idades ?? "", video: v.video ?? "", noKit: v.noKit.join("\n"), visivel: v.visivel };
+  return { resumo: v.resumo ?? "", selo: v.selo ?? "", idades: v.idades ?? "", video: v.video ?? "", noKit: v.noKit.join("\n"), visivel: null };
 }
 
 const itensDoKit = (texto: string): string[] => texto.split("\n").map((i) => i.trim()).filter(Boolean);
 
 /** O que impede salvar, em palavras. */
-function problemaDe(r: Rascunho): string | null {
+export function problemaDe(r: Rascunho): string | null {
   const itens = itensDoKit(r.noKit);
   if (itens.length > 20) return "Em “O que vem”, são até 20 linhas.";
   if (itens.some((i) => i.length > 80)) return "Em “O que vem”, cada linha vai até 80 letras.";
@@ -31,52 +34,39 @@ function problemaDe(r: Rascunho): string | null {
   return null;
 }
 
+export const textosDe = (r: Rascunho): Textos => ({
+  resumo: r.resumo.trim() || null,
+  selo: r.selo.trim() || null,
+  idades: r.idades.trim() || null,
+  video: r.video.trim() || null,
+  noKit: itensDoKit(r.noKit),
+  visivel: r.visivel,
+});
+
 const BOTAO = "inline-flex min-h-11 items-center justify-center rounded-lg bg-volt-950 px-5 text-15 font-semibold text-paper-0 disabled:opacity-45";
 
-export function PainelDoProduto({ produto: p, paginas, rascunho, aoMudar, aoSalvar, podeEditar }: {
+export function PainelDoProduto({ produto: p, paginas, rascunho, envio, aoMudar, aoSalvar, podeEditar }: {
   produto: Produto;
   paginas: readonly PaginaQueUsa[];
   /** `null` = nada foi digitado: vale o que está gravado. */
   rascunho: Rascunho | null;
-  aoMudar: (r: Rascunho | null) => void;
-  /** Devolve os SKUs que falharam. */
-  aoSalvar: (skus: string[], textos: Vitrine) => Promise<string[]>;
+  envio: Envio | null;
+  aoMudar: (r: Rascunho) => void;
+  aoSalvar: (r: Rascunho) => void;
   podeEditar: boolean;
 }) {
-  const { vitrine, diferentes } = vitrineDoProduto(p);
+  const { vitrine, visibilidade, diferentes } = vitrineDoProduto(p);
   const r = rascunho ?? rascunhoDe(vitrine);
-  const [salvando, setSalvando] = useState(false);
-  const [aviso, setAviso] = useState<{ erro: boolean; texto: string } | null>(null);
+  const salvando = envio?.salvando === true;
+  const aviso = envio?.aviso ?? null;
   const skus = new Set(p.variacoes.map((v) => v.sku));
   const usam = paginas.filter((pg) => pg.todos || pg.skus.some((s) => skus.has(s)));
-  const mudar = (m: Partial<Rascunho>) => {
-    setAviso(null);
-    aoMudar({ ...r, ...m });
-  };
+  const some = p.foraDoCatalogo ? "está fora do catálogo" : p.escondido ? "está escondido" : null;
+  const mudar = (m: Partial<Rascunho>) => aoMudar({ ...r, ...m });
 
-  async function salvar(e: React.FormEvent) {
+  function salvar(e: React.FormEvent) {
     e.preventDefault();
-    const problema = problemaDe(r);
-    if (problema) return setAviso({ erro: true, texto: problema });
-    setSalvando(true);
-    setAviso(null);
-    const falharam = await aoSalvar(p.variacoes.map((v) => v.sku), {
-      resumo: r.resumo.trim() || null,
-      selo: r.selo.trim() || null,
-      idades: r.idades.trim() || null,
-      video: r.video.trim() || null,
-      noKit: itensDoKit(r.noKit),
-      visivel: r.visivel,
-      ordem: null,
-    });
-    setSalvando(false);
-    const total = p.variacoes.length;
-    if (!falharam.length) {
-      aoMudar(null);
-      return setAviso({ erro: false, texto: total === 1 ? "Salvo." : `Salvo nas ${total} variações.` });
-    }
-    const quais = p.variacoes.filter((v) => falharam.includes(v.sku)).map((v) => v.rotulo).join(", ");
-    setAviso({ erro: true, texto: `Não salvou em ${falharam.length} de ${total}: ${quais}. O resto foi salvo. Toque em Salvar para tentar de novo.` });
+    aoSalvar(r);
   }
 
   const campo = (rotulo: string, controle: React.ReactNode) => (
@@ -111,23 +101,25 @@ export function PainelDoProduto({ produto: p, paginas, rascunho, aoMudar, aoSalv
           mude na Yampi. Assim a página nunca promete um valor e cobra outro.
         </p>
         <p className="mt-1">Foto, promoção, estoque e link de pagamento também vêm de lá, um para cada variação.</p>
-        {p.variacoes.length > 1 && (
-          <ul aria-label="Variações" className="mt-2 divide-y divide-line-200 border-t border-line-200">
-            {p.variacoes.map((v) => (
-              <li key={v.sku} className="flex flex-wrap justify-between gap-x-3 py-1.5 tabular-nums">
-                <span className="min-w-0 font-medium text-volt-950 [overflow-wrap:anywhere]">{v.rotulo}</span>
-                <span>
-                  {reais(v.precoPromocional ?? v.preco)} · {v.ativo ? estoqueEmPalavras(v.estoque) : "Fora do catálogo"}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
+        <ul aria-label="Variações" className="mt-2 divide-y divide-line-200 border-t border-line-200">
+          {p.variacoes.map((v) => (
+            <li key={v.sku} className="flex flex-wrap justify-between gap-x-3 py-1.5 tabular-nums">
+              <span className="min-w-0 font-medium text-volt-950 [overflow-wrap:anywhere]">{v.rotulo}</span>
+              <span>
+                {v.precoPromocional !== null && <s className="mr-1">{reais(v.preco)}</s>}
+                {reais(v.precoPromocional ?? v.preco)} · {v.ativo ? estoqueEmPalavras(v.estoque) : "Fora do catálogo"} ·{" "}
+                {v.temLink ? "com link de pagamento" : "sem link de pagamento"}
+              </span>
+            </li>
+          ))}
+        </ul>
       </section>
 
       <form onSubmit={salvar} aria-label="Na sua loja" className="grid gap-3">
-        {diferentes && !rascunho && (
-          <p className="pn-aviso rounded-lg px-3 py-2 text-13">As variações têm textos diferentes. Salvar deixa todas iguais ao que está abaixo.</p>
+        {diferentes && (
+          <p className="pn-aviso rounded-lg px-3 py-2 text-13">
+            {`As variações estão diferentes entre si${visibilidade === "mista" ? " (umas visíveis, outras escondidas)" : ""}. Salvar deixa os textos de todas iguais ao que está abaixo; o “visível” só muda se você tocar nele.`}
+          </p>
         )}
         <fieldset disabled={!podeEditar || salvando} className="grid min-w-0 gap-3">
           <div className="grid grid-cols-2 gap-3">
@@ -138,7 +130,15 @@ export function PainelDoProduto({ produto: p, paginas, rascunho, aoMudar, aoSalv
           {campo("O que vem (um item por linha)", <textarea className={ENTRADA} rows={3} value={r.noKit} onChange={(e) => mudar({ noKit: e.target.value })} />)}
           {campo("Vídeo (link)", <input className={ENTRADA} type="url" inputMode="url" value={r.video} onChange={(e) => mudar({ video: e.target.value })} />)}
           <label className="flex min-h-11 items-center gap-3 text-15 text-volt-950">
-            <input type="checkbox" className="h-5 w-5 flex-none accent-volt-950" checked={r.visivel} onChange={(e) => mudar({ visivel: e.target.checked })} />
+            <input
+              type="checkbox"
+              className="h-5 w-5 flex-none accent-volt-950"
+              checked={r.visivel ?? visibilidade === true}
+              ref={(caixa) => {
+                if (caixa) caixa.indeterminate = r.visivel === null && visibilidade === "mista";
+              }}
+              onChange={(e) => mudar({ visivel: e.target.checked })}
+            />
             Visível nas páginas
           </label>
         </fieldset>
@@ -158,11 +158,12 @@ export function PainelDoProduto({ produto: p, paginas, rascunho, aoMudar, aoSalv
       </form>
 
       <section aria-label="Onde o produto aparece" className="text-13 text-slate-600">
+        {some && <p className="font-medium text-volt-950">{`Agora não aparece em nenhuma página: ${some}.`}</p>}
         {usam.length === 0 ? (
           <p>Nenhuma página pronta usa este produto ainda.</p>
         ) : (
           <>
-            <p>Aparece em</p>
+            <p>{some ? "Está escolhido em" : "Aparece em"}</p>
             <ul className="flex flex-wrap gap-x-3">
               {usam.map((pg) => (
                 <li key={pg.id}>

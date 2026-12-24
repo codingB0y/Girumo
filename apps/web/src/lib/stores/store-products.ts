@@ -18,7 +18,7 @@ import type { LinhaDeProduto } from "@/lib/yampi/produtos";
 const TABELA = "store_products";
 const COLUNAS = "sku_id, product_id, name, slug, category, price, promo_price, stock, images, active, showcase";
 const COLUNAS_DO_CARRINHO = "sku_id, name, images, price, promo_price, stock, checkout_host, checkout_token, weight, height, width, length, active, showcase";
-const COLUNAS_DO_PAINEL = `${COLUNAS}, synced_at`;
+const COLUNAS_DO_PAINEL = `${COLUNAS}, synced_at, checkout_host, checkout_token`;
 const POR_PAGINA = 1000;
 const LOTE = 200;
 const SKU_RE = /^[1-9][0-9]{0,15}$/;
@@ -215,6 +215,8 @@ export type ProdutoDoPainel = ProdutoNaPagina & {
   /** null = a Yampi não controla o estoque. */
   estoque: number | null;
   atualizadoEm: string;
+  /** Há link de pagamento. O host e o token não saem do servidor. */
+  temLink: boolean;
   /** Só com `verCusto`. */
   custo?: number | null;
 };
@@ -228,6 +230,7 @@ export async function listarProdutosDoPainel(tenantId: string, o: { verCusto: bo
       ativo: l.active,
       estoque: l.stock,
       atualizadoEm: l.synced_at,
+      temLink: Boolean(l.checkout_host && l.checkout_token),
       ...(o.verCusto ? { custo: numero(l.cost) } : {}),
     }))
     .sort(ordenar);

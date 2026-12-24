@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { Vitrine } from "@/lib/modelos/tipos";
+import { criarGravacao, type Textos } from "@/lib/produtos/gravacao";
 import {
   agruparProdutos, fraseDaAtualizacao, moverProduto, type FraseDaAtualizacao, type LinhaDoProduto, type Produto, type Variacao,
 } from "@/lib/produtos/tela";
@@ -15,7 +16,9 @@ const DE_UMA_VEZ = 4;
 
 export type Atualizacao = { atualizadoEm: string | null; emAndamento: boolean; pulados: number; erro: string | null };
 export type CargaDosProdutos = "carregando" | "ok" | "erro" | "nao_liberada";
-export type SituacaoDaOrdem = { salvando: boolean; falhas: number };
+export type SituacaoDaOrdem = { salvando: boolean; feitos: number; total: number; falhas: number };
+/** Enquanto a Yampi está sendo lida, a tela relê a lista de vez em quando. */
+const RELER_MS = 30_000;
 
 type Resposta = { conectada: boolean; atualizacao: Atualizacao; produtos: Variacao[]; paginas?: PaginaQueUsa[] };
 
@@ -51,11 +54,8 @@ export function useProdutos() {
   const [dados, setDados] = useState<Resposta | null>(null);
   const [frase, setFrase] = useState<FraseDaAtualizacao | null>(null);
   const [buscando, setBuscando] = useState(false);
-  const [ordem, setOrdem] = useState<SituacaoDaOrdem>({ salvando: false, falhas: 0 });
-  /** O que o servidor tem, por SKU. */
-  const gravadas = useRef(new Map<string, Vitrine>());
-  /** A ordem pedida na tela que talvez ainda não tenha chegado lá. */
-  const ordens = useRef(new Map<string, number>());
+  const [ordem, setOrdem] = useState<SituacaoDaOrdem>({ salvando: false, feitos: 0, total: 0, falhas: 0 });
+  const gravacao = useRef(criarGravacao());
   const fila = useRef<Promise<unknown>>(Promise.resolve());
 
   const enfileirar = useCallback(<T,>(faz: () => Promise<T>): Promise<T> => {
@@ -66,36 +66,39 @@ export function useProdutos() {
 
   /** A vitrine gravada entra na tela, com a ordem que estiver pedida por cima. */
   const redesenhar = useCallback(() => {
-    setDados((d) =>
-      d && {
-        ...d,
-        produtos: d.produtos.map((p) => {
-          const vitrine = gravadas.current.get(p.sku) ?? p.vitrine;
-          const pedida = ordens.current.get(p.sku);
-          return { ...p, vitrine: pedida === undefined ? vitrine : { ...vitrine, ordem: pedida } };
-        }),
-      },
-    );
+    setDados((d) => d && { ...d, produtos: d.produtos.map((p) => ({ ...p, vitrine: gravacao.current.vista(p.sku, p.vitrine) })) });
   }, []);
 
-  const ler = useCallback(async () => {
+  /** `false` = não deu para ler, e a tela continua com o que tinha. */
+  const ler = useCallback(async (): Promise<boolean> => {
     try {
       const r = await authenticatedFetch("/api/site/produtos", { cache: "no-store", signal: AbortSignal.timeout(PRAZO_MS) });
-      if (r.status === 403) return setCarga("nao_liberada");
+      if (r.status === 403) {
+        setCarga("nao_liberada");
+        return false;
+      }
       const corpo = (await r.json()) as Resposta;
-      if (!r.ok || !Array.isArray(corpo.produtos)) return setCarga((c) => (c === "ok" ? c : "erro"));
-      gravadas.current = new Map(corpo.produtos.map((p) => [p.sku, p.vitrine]));
-      setDados(corpo);
-      redesenhar();
+      if (!r.ok || !Array.isArray(corpo.produtos)) throw new Error("resposta");
+      gravacao.current.carregar(corpo.produtos);
+      setDados({ ...corpo, produtos: corpo.produtos.map((p) => ({ ...p, vitrine: gravacao.current.vista(p.sku, p.vitrine) })) });
       setCarga("ok");
+      return true;
     } catch {
       setCarga((c) => (c === "ok" ? c : "erro"));
+      return false;
     }
-  }, [redesenhar]);
+  }, []);
 
   useEffect(() => {
     void ler();
   }, [ler]);
+
+  const emAndamento = dados?.atualizacao.emAndamento === true;
+  useEffect(() => {
+    if (!emAndamento) return;
+    const relogio = setInterval(() => void enfileirar(ler), RELER_MS);
+    return () => clearInterval(relogio);
+  }, [emAndamento, enfileirar, ler]);
 
   const recarregar = useCallback(() => {
     setCarga("carregando");
@@ -107,27 +110,28 @@ export function useProdutos() {
     setFrase(null);
     let status: number | null = null;
     let corpo: unknown = null;
+    let demorou = false;
     try {
       // A leitura da Yampi para de pedir página em 120 s.
       const r = await authenticatedFetch("/api/site/produtos/atualizar", { method: "POST", signal: AbortSignal.timeout(180_000) });
       status = r.status;
       corpo = await r.json().catch(() => null);
-    } catch {
-      status = null;
+    } catch (e) {
+      demorou = e instanceof Error && e.name === "TimeoutError";
     }
-    if (status === 200) await enfileirar(ler);
-    setFrase(fraseDaAtualizacao(status, corpo));
+    const recarregou = status === 200 ? await enfileirar(ler) : true;
+    setFrase(fraseDaAtualizacao(status, corpo, demorou, recarregou));
     setBuscando(false);
   }, [enfileirar, ler]);
 
   /** Grava os textos em todas as variações. Devolve os SKUs que falharam. */
   const salvarTextos = useCallback(
-    (skus: readonly string[], textos: Vitrine): Promise<string[]> =>
+    (skus: readonly string[], textos: Textos): Promise<string[]> =>
       enfileirar(async () => {
         const falharam: string[] = [];
         await emLotes(skus, async (sku) => {
-          const vitrine = { ...textos, ordem: ordens.current.get(sku) ?? gravadas.current.get(sku)?.ordem ?? null };
-          if (await gravarNoServidor(sku, vitrine)) gravadas.current.set(sku, vitrine);
+          const vitrine = gravacao.current.comTextos(sku, textos);
+          if (await gravarNoServidor(sku, vitrine)) gravacao.current.confirmar(sku, vitrine);
           else falharam.push(sku);
         });
         redesenhar();
@@ -137,17 +141,21 @@ export function useProdutos() {
   );
 
   const gravarOrdem = useCallback(() => {
-    setOrdem({ salvando: true, falhas: 0 });
+    setOrdem((o) => ({ ...o, salvando: true, falhas: 0 }));
     void enfileirar(async () => {
-      const faltam = [...ordens.current].filter(([sku, v]) => gravadas.current.has(sku) && gravadas.current.get(sku)!.ordem !== v);
+      const faltam = gravacao.current.ordensPendentes();
+      let feitos = 0;
       let falhas = 0;
+      setOrdem({ salvando: true, feitos, total: faltam.length, falhas });
       await emLotes(faltam, async ([sku, v]) => {
-        const vitrine = { ...gravadas.current.get(sku)!, ordem: v };
-        if (await gravarNoServidor(sku, vitrine)) gravadas.current.set(sku, vitrine);
+        const vitrine = gravacao.current.comOrdem(sku, v);
+        if (await gravarNoServidor(sku, vitrine)) gravacao.current.confirmar(sku, vitrine);
         else falhas++;
+        feitos++;
+        setOrdem({ salvando: true, feitos, total: faltam.length, falhas });
       });
       redesenhar();
-      setOrdem({ salvando: false, falhas });
+      setOrdem({ salvando: false, feitos, total: faltam.length, falhas });
     });
   }, [enfileirar, redesenhar]);
 
@@ -160,7 +168,7 @@ export function useProdutos() {
       if (!mudancas.size) return;
       for (const p of lista) {
         const nova = mudancas.get(p.id);
-        if (nova !== undefined) for (const v of p.variacoes) ordens.current.set(v.sku, nova);
+        if (nova !== undefined) for (const v of p.variacoes) gravacao.current.pedirOrdem(v.sku, nova);
       }
       redesenhar();
       gravarOrdem();

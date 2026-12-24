@@ -38,19 +38,38 @@ const faixa = (valores: number[]): Faixa | null => (valores.length ? { de: Math.
 
 const SOBRA_NO_FIM = /[\s\-–—/|,;:([·+]+$/;
 
-/** A parte comum dos títulos, palavra a palavra. A Yampi não manda o nome do produto: sem parte comum, o primeiro título. */
+const SEPARADOR = /^[-–—/|]$/;
+
+/**
+ * A parte comum dos títulos, palavra a palavra. Título com separador ("Calça - Tam 1") corta no último separador comum,
+ * para não sobrar o começo da variação. A Yampi não manda o nome do produto: sem parte comum, o primeiro título.
+ */
 export function nomeComum(nomes: readonly string[]): string {
   if (nomes.length < 2) return nomes[0] ?? "";
-  const [primeiro, ...outros] = nomes.map((n) => n.trim().split(/\s+/));
+  const partes = nomes.map((n) => n.trim().split(/\s+/));
+  const [primeiro, ...outros] = partes;
   let n = 0;
   while (n < primeiro.length && outros.every((o) => o[n] === primeiro[n])) n++;
-  return primeiro.slice(0, n).join(" ").replace(SOBRA_NO_FIM, "") || nomes[0];
+  /** A parte comum já termina num limite: em todos, o título acaba aqui ou vem um separador. */
+  const inteira = partes.every((p) => p.length === n || SEPARADOR.test(p[n]));
+  let fim = n;
+  if (!inteira) {
+    for (let i = n - 1; i > 0; i--) {
+      if (SEPARADOR.test(primeiro[i])) {
+        fim = i;
+        break;
+      }
+    }
+  }
+  return primeiro.slice(0, fim).join(" ").replace(SOBRA_NO_FIM, "") || nomes[0];
 }
 
 /** O que sobra do título depois do nome do produto ("Conjunto - P" → "P"). */
 function rotuloDaVariacao(nome: string, comum: string): string {
   if (!nome.startsWith(comum)) return nome;
-  return nome.slice(comum.length).replace(/^[\s\-–—/|,;:(·+]+/, "").replace(/\)$/, "") || nome;
+  const resto = nome.slice(comum.length).replace(/^[\s\-–—/|,;:·+]+/, "");
+  // Só tira os parênteses que abraçam o rótulo inteiro.
+  return resto.replace(/^\(([^()]*)\)$/, "$1") || nome;
 }
 
 const menorOrdem = (vs: readonly Variacao[]): number | null => {
@@ -77,7 +96,7 @@ export function agruparProdutos(skus: readonly Variacao[]): Produto[] {
     const ativas = variacoes.filter((v) => v.ativo);
     /** Preço, estoque e custo são do que está à venda; produto todo fora do catálogo mostra o que tinha. */
     const vale = ativas.length ? ativas : variacoes;
-    const nome = nomeComum(variacoes.map((v) => v.nome));
+    const nome = nomeComum(vale.map((v) => v.nome));
     const temCusto = variacoes.some((v) => v.custo !== undefined);
     return {
       id,
@@ -165,15 +184,22 @@ export function moverProduto<T extends { id: string; ordem: number | null }>(lis
 
 /* ---------- Textos de vitrine ---------- */
 
-const textos = ({ resumo, selo, visivel, noKit, idades, video }: Vitrine) => JSON.stringify([resumo, selo, visivel, noKit, idades, video]);
+// `visivel` e `ordem` ficam de fora: a variação escondida não pode ser a base que esconde as outras.
+const textos = ({ resumo, selo, noKit, idades, video }: Vitrine) => JSON.stringify([resumo, selo, noKit, idades, video]);
 const VAZIA = textos({ resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null });
 
-/** O que o formulário do produto mostra: os textos da primeira variação preenchida, e se as outras têm textos diferentes. */
-export function vitrineDoProduto(p: Produto): { vitrine: Vitrine; diferentes: boolean } {
+/** O que o formulário do produto mostra: os textos da primeira variação preenchida, o visível de todas e se diferem. */
+export function vitrineDoProduto(p: Produto): { vitrine: Vitrine; visibilidade: boolean | "mista"; diferentes: boolean } {
   const ativas = p.variacoes.filter((v) => v.ativo);
   const vale = ativas.length ? ativas : p.variacoes;
   const base = vale.find((v) => textos(v.vitrine) !== VAZIA) ?? vale[0];
-  return { vitrine: base.vitrine, diferentes: new Set(p.variacoes.map((v) => textos(v.vitrine))).size > 1 };
+  const visiveis = new Set(p.variacoes.map((v) => v.vitrine.visivel));
+  const visibilidade = visiveis.size > 1 ? ("mista" as const) : base.vitrine.visivel;
+  return {
+    vitrine: base.vitrine,
+    visibilidade,
+    diferentes: visibilidade === "mista" || new Set(p.variacoes.map((v) => textos(v.vitrine))).size > 1,
+  };
 }
 
 /* ---------- Números da Jornada ---------- */
@@ -215,9 +241,15 @@ export function numerosPorProduto(produtos: readonly Produto[], linhas: readonly
 
 export type FraseDaAtualizacao = { tom: "ok" | "aviso" | "erro"; texto: string; conectar?: boolean };
 
-/** `status` `null` = o pedido não chegou a ter resposta. */
-export function fraseDaAtualizacao(status: number | null, corpo: unknown): FraseDaAtualizacao {
+/**
+ * `status` `null` = o pedido não teve resposta (`demorou`: por prazo, e não por falta de rede). `recarregou` = a lista
+ * foi lida de novo depois da busca.
+ */
+export function fraseDaAtualizacao(status: number | null, corpo: unknown, demorou = false, recarregou = true): FraseDaAtualizacao {
   const c = (corpo ?? {}) as { parcial?: boolean; lidos?: number; pulados?: number; error?: unknown };
+  if (status === 200 && !recarregou) {
+    return { tom: "erro", texto: "A busca foi feita, mas não deu para recarregar a lista: o que está na tela é o de antes. Recarregue a página." };
+  }
   if (status === 200) {
     const lidos = c.lidos === 1 ? "1 item lido" : `${c.lidos ?? 0} itens lidos`;
     const pulados = c.pulados ? ` ${c.pulados} não puderam ser lidos.` : "";
@@ -231,6 +263,9 @@ export function fraseDaAtualizacao(status: number | null, corpo: unknown): Frase
   }
   if (status === 502) return { tom: "erro", texto: "A Yampi não respondeu. Seus produtos continuam como estavam. Tente de novo mais tarde." };
   if (status === 503) return { tom: "erro", texto: "A ligação com a Yampi está indisponível agora. Tente mais tarde." };
+  if (status === null && demorou) {
+    return { tom: "aviso", texto: "A Yampi está demorando. A busca pode continuar sozinha; volte em alguns minutos." };
+  }
   if (status === null) return { tom: "erro", texto: "Sem conexão. Confira a internet e tente de novo." };
   return { tom: "erro", texto: "Não deu para atualizar os produtos." };
 }

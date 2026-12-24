@@ -28,7 +28,7 @@ export async function GET(req: Request): Promise<Response> {
         conectada: conexao !== null,
         atualizacao: {
           atualizadoEm: estado?.completedAt ?? null,
-          emAndamento: Boolean(estado?.roundStartedAt),
+          emAndamento: Boolean(estado?.roundStartedAt) && !estado?.lastError,
           pulados: estado?.pulados ?? 0,
           // O texto técnico fica no banco; a tela recebe frase em português.
           erro: !estado?.lastError ? null : estado.lastError === ERRO_NADA_LIDO ? ERRO_NADA_LIDO : ERRO_DA_ATUALIZACAO,

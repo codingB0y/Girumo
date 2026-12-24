@@ -6,14 +6,15 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ErroDeCarga } from "@/components/painel/erro-de-carga";
 import { Folha } from "@/components/painel/folha";
 import { ENTRADA, focarDepois } from "@/components/painel/modelos/formulario";
+import { useGuardaDeSaida } from "@/components/painel/link-da-bio/guarda-de-saida";
 import { useJornada } from "@/components/painel/resultados/use-jornada";
 import { useRole } from "@/components/painel/role-provider";
 import { haQuanto } from "@/lib/jornada/fontes";
-import { FILTROS, filtrarProdutos, numerosPorProduto, passaNoFiltro, type Filtro } from "@/lib/produtos/tela";
+import { FILTROS, filtrarProdutos, numerosPorProduto, passaNoFiltro, vitrineDoProduto, type Filtro, type Produto } from "@/lib/produtos/tela";
 import { cn } from "@/lib/utils";
 
 import { ListaDeProdutos } from "./lista-de-produtos";
-import { PainelDoProduto, type Rascunho } from "./painel-do-produto";
+import { PainelDoProduto, problemaDe, rascunhoDe, textosDe, type Envio, type Rascunho } from "./painel-do-produto";
 import { useNumerosDaJornada, useProdutos } from "./use-produtos";
 
 /** Quantos produtos a lista desenha por vez: 2.000 SKUs não travam a página. */
@@ -49,6 +50,9 @@ export function TelaDeProdutos() {
   const [escolhido, setEscolhido] = useState<string | null>(null);
   /** O que foi digitado e não salvo, por produto: trocar de linha não perde. */
   const [rascunhos, setRascunhos] = useState<Record<string, Rascunho>>({});
+  const [envios, setEnvios] = useState<Record<string, Envio>>({});
+  /** "X, posição N de T", para quem não vê a linha mudar de lugar. */
+  const [anuncio, setAnuncio] = useState("");
 
   const filtrados = useMemo(() => filtrarProdutos(t.produtos, termo, filtro), [t.produtos, termo, filtro]);
   const numeros = useMemo(
@@ -69,12 +73,59 @@ export function TelaDeProdutos() {
     });
   }, []);
 
+  /** Quem estava aberto só por ser o primeiro fica preso: digitar, salvar ou mover não troca o formulário. */
+  function fixar() {
+    if (larga && escolhido === null && produto) setEscolhido(produto.id);
+  }
+
   function mover(de: number, para: number) {
+    fixar();
     // Quem desce além do que está desenhado continua à vista.
     if (para >= limite) setLimite(para + 1);
+    setAnuncio(`${t.produtos[de].nome}, posição ${para + 1} de ${t.produtos.length}`);
     // Sem busca nem filtro, a posição na tela é a posição na lista inteira.
     t.mover(t.produtos, de, para);
   }
+
+  const anotar = (id: string, envio: Envio) => setEnvios((todos) => ({ ...todos, [id]: envio }));
+  const semRascunho = (todos: Record<string, Rascunho>, id: string) => {
+    const novos = { ...todos };
+    delete novos[id];
+    return novos;
+  };
+
+  function mudar(p: Produto, r: Rascunho) {
+    fixar();
+    const igual = JSON.stringify(r) === JSON.stringify(rascunhoDe(vitrineDoProduto(p).vitrine));
+    setRascunhos((todos) => (igual ? semRascunho(todos, p.id) : { ...todos, [p.id]: r }));
+    anotar(p.id, { salvando: false, aviso: null });
+  }
+
+  async function salvar(p: Produto, r: Rascunho) {
+    fixar();
+    const problema = problemaDe(r);
+    if (problema) return anotar(p.id, { salvando: false, aviso: { erro: true, texto: problema } });
+    anotar(p.id, { salvando: true, aviso: null });
+    const falharam = await t.salvarTextos(p.variacoes.map((v) => v.sku), textosDe(r));
+    const total = p.variacoes.length;
+    if (!falharam.length) {
+      // Só sai o rascunho que foi enviado: o que se digitou depois continua.
+      setRascunhos((todos) => (todos[p.id] === r ? semRascunho(todos, p.id) : todos));
+      return anotar(p.id, { salvando: false, aviso: { erro: false, texto: total === 1 ? "Salvo." : `Salvo nas ${total} variações.` } });
+    }
+    setRascunhos((todos) => ({ ...todos, [p.id]: todos[p.id] ?? r }));
+    const quais = p.variacoes.filter((v) => falharam.includes(v.sku)).map((v) => v.rotulo).join(", ");
+    anotar(p.id, {
+      salvando: false,
+      aviso: { erro: true, texto: `Não salvou em ${falharam.length} de ${total}: ${quais}. O resto foi salvo. Toque em Salvar para tentar de novo.` },
+    });
+  }
+
+  const naoSalvos = useMemo(() => new Set(Object.keys(rascunhos)), [rascunhos]);
+  const falhos = t.produtos.filter((p) => envios[p.id]?.aviso?.erro && naoSalvos.has(p.id));
+  const pendente =
+    naoSalvos.size > 0 || Object.values(envios).some((e) => e.salvando) || t.ordem.salvando || t.ordem.falhas > 0;
+  const perguntaAoSair = useGuardaDeSaida(pendente, "As alterações dos produtos que você não salvou vão se perder.");
 
   const painel = produto && (
     <PainelDoProduto
@@ -83,15 +134,9 @@ export function TelaDeProdutos() {
       paginas={t.paginas}
       podeEditar={podeEditar}
       rascunho={rascunhos[produto.id] ?? null}
-      aoMudar={(r) =>
-        setRascunhos((todos) => {
-          const novos = { ...todos };
-          if (r) novos[produto.id] = r;
-          else delete novos[produto.id];
-          return novos;
-        })
-      }
-      aoSalvar={t.salvarTextos}
+      envio={envios[produto.id] ?? null}
+      aoMudar={(r) => mudar(produto, r)}
+      aoSalvar={(r) => void salvar(produto, r)}
     />
   );
 
@@ -108,7 +153,8 @@ export function TelaDeProdutos() {
         {t.carga === "ok" && t.conectada && (
           <div className="flex flex-wrap items-center gap-3">
             <span className="text-13 text-slate-600">
-              {t.buscando || a?.emAndamento ? "Atualizando…" : a?.atualizadoEm ? `Atualizado ${haQuanto(a.atualizadoEm, new Date())}` : "Ainda não buscamos os produtos"}
+              {a?.atualizadoEm ? `Atualizado ${haQuanto(a.atualizadoEm, new Date())}` : "Ainda não buscamos os produtos"}
+              {(t.buscando || a?.emAndamento) && " · atualizando…"}
             </span>
             {podeEditar && (
               <button
@@ -200,16 +246,25 @@ export function TelaDeProdutos() {
               </p>
               {(t.ordem.salvando || t.ordem.falhas > 0) && (
                 <p role={t.ordem.falhas ? "alert" : "status"} className="flex flex-wrap items-center gap-2 text-13 font-medium text-volt-950">
-                  {t.ordem.salvando ? "Salvando a ordem…" : `A ordem não foi salva em ${t.ordem.falhas} ${t.ordem.falhas === 1 ? "item" : "itens"}.`}
+                  {t.ordem.salvando ? `Salvando ordem… ${t.ordem.feitos} de ${t.ordem.total}` : `A ordem não foi salva em ${t.ordem.falhas} ${t.ordem.falhas === 1 ? "item" : "itens"}.`}
                   {!t.ordem.salvando && <button type="button" className={BOTAO_CLARO} onClick={t.gravarOrdem}>Tentar de novo</button>}
                 </p>
               )}
             </div>
+            {falhos.map((p) => (
+              <p key={p.id} role="alert" className="flex flex-wrap items-center gap-2 border-b border-line-200 px-4 py-2 text-13 font-medium text-danger-700">
+                {`Não salvou tudo em ${p.nome}.`}
+                <button type="button" className={BOTAO_CLARO} onClick={() => setEscolhido(p.id)}>Abrir</button>
+              </p>
+            ))}
+            <p aria-live="polite" className="sr-only">{anuncio}</p>
             {filtrados.length === 0 ? (
               <p className="px-4 py-6 text-13 text-slate-600">Nenhum produto com essa busca ou filtro.</p>
             ) : (
               <ListaDeProdutos
                 produtos={filtrados.slice(0, limite)}
+                total={filtrados.length}
+                naoSalvos={naoSalvos}
                 escolhido={produto?.id ?? null}
                 aoEscolher={setEscolhido}
                 mover={ordenavel ? mover : null}
@@ -244,6 +299,7 @@ export function TelaDeProdutos() {
           <div className="pb-4">{painel}</div>
         </Folha>
       )}
+      {perguntaAoSair}
     </div>
   );
 }
