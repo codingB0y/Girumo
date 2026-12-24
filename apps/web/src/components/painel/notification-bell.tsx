@@ -5,6 +5,8 @@ import { Bell, Check, CheckCheck, ExternalLink } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { useRole } from "@/components/painel/role-provider";
+import { lerHref } from "@/lib/jornada/avisos-prejuizo";
+import { hasPermission } from "@/lib/permissions";
 
 type Notification = {
   id: string;
@@ -41,8 +43,11 @@ export function NotificationBell() {
   const [open, setOpen] = useState(false);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(false);
+  const [calando, setCalando] = useState<string | null>(null);
+  const [naoCalou, setNaoCalou] = useState<string | null>(null);
   const ref = useRef<HTMLDivElement>(null);
-  const { tenantId } = useRole();
+  const { tenantId, role } = useRole();
+  const podeCalar = !!role && hasPermission(role, "settings:connection");
 
   const unreadCount = notifications.filter((n) => !n.read_at).length;
 
@@ -87,17 +92,16 @@ export function NotificationBell() {
           table: "notifications",
           filter: `tenant_id=eq.${tenantId}`,
         },
-        (payload) => {
-          const newNotif = payload.new as Notification;
-          setNotifications((prev) => [newNotif, ...prev].slice(0, 30));
-        },
+        // Relê pela API em vez de usar a linha do evento: é a API que esconde o aviso de gasto de quem não pode ver
+        // e abre o corpo selado.
+        () => void fetchNotifications(),
       )
       .subscribe();
 
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [tenantId, instancia]);
+  }, [tenantId, instancia, fetchNotifications]);
 
   useEffect(() => {
     function handleClick(e: MouseEvent) {
@@ -129,6 +133,20 @@ export function NotificationBell() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ markAll: true }),
     });
+  }
+
+  /** Só sai da lista quando o servidor confirmar: senão o aviso "calado" voltaria na próxima leitura. */
+  async function calar(id: string) {
+    setCalando(id);
+    setNaoCalou(null);
+    const ok = await fetch("/api/jornada/ajustes", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ calar: id }),
+    }).then((r) => r.ok, () => false);
+    if (ok) setNotifications((prev) => prev.filter((n) => n.id !== id));
+    else setNaoCalou(id);
+    setCalando(null);
   }
 
   return (
@@ -173,52 +191,69 @@ export function NotificationBell() {
                 <p className="mt-2 text-13 text-slate-600">Nenhuma notificação ainda.</p>
               </div>
             ) : (
-              notifications.map((n) => (
-                <div
-                  key={n.id}
-                  className={cn(
-                    "flex gap-3 border-b border-line-200 px-4 py-3 transition last:border-0",
-                    !n.read_at && "bg-canvas-100",
-                  )}
-                >
-                  <span
+              notifications.map((n) => {
+                const dePrejuizo = lerHref(n.href) !== null;
+                return (
+                  <div
+                    key={n.id}
                     className={cn(
-                      "mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg",
-                      TYPE_COLORS[n.type] ?? TYPE_COLORS.info,
+                      "flex gap-3 border-b border-line-200 px-4 py-3 transition last:border-0",
+                      !n.read_at && "bg-canvas-100",
                     )}
                   >
-                    <Bell className="h-3.5 w-3.5" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className={cn("text-13", !n.read_at ? "font-medium text-volt-950" : "text-slate-600")}>
-                      {n.title}
-                    </p>
-                    {n.body && (
-                      <p className="mt-0.5 text-12 text-slate-600 line-clamp-2">{n.body}</p>
-                    )}
-                    <div className="mt-1 flex items-center gap-2">
-                      <span className="font-data text-12 text-slate-600">{timeAgo(n.created_at)}</span>
-                      {n.href && (
-                        <a
-                          href={n.href}
-                          className="inline-flex items-center gap-0.5 text-12 font-medium text-cobalt-500 hover:text-cobalt-700"
-                        >
-                          Ver <ExternalLink className="h-2.5 w-2.5" />
-                        </a>
+                    <span
+                      className={cn(
+                        "mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg",
+                        TYPE_COLORS[n.type] ?? TYPE_COLORS.info,
+                      )}
+                    >
+                      <Bell className="h-3.5 w-3.5" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className={cn("text-13", !n.read_at ? "font-medium text-volt-950" : "text-slate-600")}>
+                        {n.title}
+                      </p>
+                      {n.body && (
+                        // O aviso de prejuízo é a frase inteira: cortada, ela não diz o que fazer.
+                        <p className={cn("mt-0.5 text-12 text-slate-600", !dePrejuizo && "line-clamp-2")}>{n.body}</p>
+                      )}
+                      <div className="mt-1 flex flex-wrap items-center gap-2">
+                        <span className="font-data text-12 text-slate-600">{timeAgo(n.created_at)}</span>
+                        {n.href && (
+                          <a
+                            href={n.href}
+                            className="inline-flex items-center gap-0.5 text-12 font-medium text-cobalt-500 hover:text-cobalt-700"
+                          >
+                            Ver <ExternalLink className="h-2.5 w-2.5" />
+                          </a>
+                        )}
+                        {dePrejuizo && podeCalar && (
+                          <button
+                            type="button"
+                            onClick={() => calar(n.id)}
+                            disabled={calando !== null}
+                            className="ml-auto inline-flex min-h-11 items-center rounded-md px-2 text-12 font-medium text-cobalt-500 hover:text-cobalt-700 disabled:text-slate-600 lg:min-h-8"
+                          >
+                            {calando === n.id ? "Calando…" : "Calar por 7 dias"}
+                          </button>
+                        )}
+                      </div>
+                      {naoCalou === n.id && (
+                        <p role="alert" className="text-12 text-alerta">Não deu para calar. Tente de novo.</p>
                       )}
                     </div>
+                    {!n.read_at && (
+                      <button
+                        onClick={() => markAsRead([n.id])}
+                        className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-slate-600 transition hover:bg-canvas-100 hover:text-cobalt-500"
+                        aria-label="Marcar como lida"
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                   </div>
-                  {!n.read_at && (
-                    <button
-                      onClick={() => markAsRead([n.id])}
-                      className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-slate-600 transition hover:bg-canvas-100 hover:text-cobalt-500"
-                      aria-label="Marcar como lida"
-                    >
-                      <Check className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         </div>
