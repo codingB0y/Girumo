@@ -319,6 +319,14 @@ export async function excluirPagina(tenantId: string, id: string): Promise<boole
   return (data ?? []).length > 0;
 }
 
+/** A foto do que foi publicado, esteja no ar ou pausada. `null` = nunca publicada ou é de outra loja. */
+export async function publicadaDaPagina(tenantId: string, id: string): Promise<FotoPublicada | null> {
+  const { data, error } = await getSupabaseAdmin().from(PAGINAS).select("published").eq("tenant_id", tenantId).eq("id", id).maybeSingle();
+  if (error) throw new Error(error.message);
+  const foto = (data as { published: LinhaDaFoto | null } | null)?.published;
+  return foto ? paraFoto(foto) : null;
+}
+
 /** Da mais nova para a mais velha; o banco guarda as 20 últimas. */
 export async function listarVersoes(tenantId: string, paginaId: string): Promise<{ versao: number; publicadaEm: string }[]> {
   const { data, error } = await getSupabaseAdmin()

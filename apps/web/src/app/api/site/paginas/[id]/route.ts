@@ -9,10 +9,13 @@ import {
 } from "@/lib/modelos/campos";
 import { lerMarca } from "@/lib/modelos/marca";
 import { lojaDoSite, naoAchou, recusa, type RespostaDoEditor } from "@/lib/modelos/painel-api";
+import { dominioDeLinks } from "@/lib/modelos/publicacao";
+import { frasesDaPromessa } from "@/lib/modelos/publicar";
 import { modeloPronto } from "@/lib/modelos/registro";
+import type { Conteudo } from "@/lib/modelos/tipos";
 import { listarChats } from "@/lib/stores/chat-flows";
 import { ajustesDoSite } from "@/lib/stores/site-ajustes";
-import { excluirPagina, listarPaginas, paginaDaLoja, salvarPagina } from "@/lib/stores/site-paginas";
+import { excluirPagina, listarPaginas, paginaDaLoja, publicadaDaPagina, salvarPagina } from "@/lib/stores/site-paginas";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -48,11 +51,13 @@ export async function GET(req: Request, { params }: Contexto): Promise<Response>
   try {
     const pagina = await paginaDaLoja(tenantId, id);
     if (!pagina) return naoAchou();
-    const [ajustes, campanhas, chats, paginas] = await Promise.all([
+    const [ajustes, campanhas, chats, paginas, publicada, dominio] = await Promise.all([
       ajustesDoSite(tenantId),
       campanhasDaLoja(tenantId),
       listarChats(tenantId),
       listarPaginas(tenantId),
+      publicadaDaPagina(tenantId, id),
+      dominioDeLinks(tenantId),
     ]);
     const corpo: RespostaDoEditor = {
       pagina,
@@ -61,6 +66,8 @@ export async function GET(req: Request, { params }: Contexto): Promise<Response>
       campanhas,
       chats: chats.map((c) => ({ id: c.publicId, nome: c.nome })),
       paginas: paginas.map(({ caminho, nome }) => ({ caminho, nome })),
+      publicada,
+      dominio,
     };
     return resposta(corpo, 200);
   } catch (e) {
@@ -94,6 +101,11 @@ export async function PATCH(req: Request, { params }: Contexto): Promise<Respons
       const problema = lido.error.issues[0];
       return recusa(problema?.message ?? "Conteúdo inválido.", 400, { campo: problema?.path.join(".") || "rascunho" });
     }
+    // A confirmação é por chave: frase que não estava no rascunho anterior pede confirmação de novo.
+    const confirmadas = pagina.confirmadas.filter((chave) => {
+      const antes = new Set(frasesDaPromessa(pagina.rascunho as Conteudo, chave));
+      return frasesDaPromessa(lido.data, chave).every((frase) => antes.has(frase));
+    });
     // Só a foto que entrou agora é conferida: uma já gravada e depois apagada não trava o resto.
     const gravadas = midiasGravadas(pagina.rascunho);
     const novas = fotosDoConteudo(camposDoModelo(modelo), lido.data).filter((f) => !gravadas.has(f.midia));
@@ -103,6 +115,7 @@ export async function PATCH(req: Request, { params }: Contexto): Promise<Respons
       if (alheia) return recusa("Essa foto não é desta loja. Envie de novo.", 400, { campo: alheia.campo });
     }
     const salvo = await salvarPagina(tenantId, id, rev, {
+      ...(confirmadas.length < pagina.confirmadas.length ? { confirmadas } : {}),
       rascunho: lido.data,
       escondidas: escondidasDoModelo(modelo, escondidas),
       versaoDoModelo: modelo.versao,

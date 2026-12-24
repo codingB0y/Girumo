@@ -173,6 +173,7 @@ test("último cadastro da pessoa só com telefone: uma consulta, na loja, nos 90
   assert.equal(url.searchParams.get("tenant_id"), "eq.loja-a");
   assert.equal(url.searchParams.get("phone_key"), "eq.6299998888");
   assert.equal(url.searchParams.get("email_hash"), null);
+  assert.equal(url.searchParams.get("forgotten_at"), "is.null", "quem pediu para ser esquecida não volta com a venda");
   // Bordas inclusivas, como a regra do funil (attribution_report): cadastro até 90 dias antes.
   assert.deepEqual(url.searchParams.getAll("created_at"), ["gte.2026-07-15T15:00:00.000Z", "lte.2026-10-13T15:00:00.000Z"]);
   assert.equal(url.searchParams.get("order"), "created_at.desc,id.desc");
@@ -193,6 +194,7 @@ test("último cadastro da pessoa com telefone e e-mail: o mais novo vence; empat
   assert.deepEqual(filtros(pedidos[1].url), {
     tenant_id: "eq.loja-a",
     created_at: "lte.2026-10-13T15:00:00.000Z",
+    forgotten_at: "is.null",
     email_hash: `in.(${H1},${H2})`,
     order: "created_at.desc,id.desc",
     limit: "1",

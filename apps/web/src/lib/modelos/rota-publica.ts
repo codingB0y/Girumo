@@ -17,10 +17,11 @@ import { chatsDoModelo, conteudoSeguro, skusDoModelo } from "./campos";
 import { montarContexto, trocarLoja } from "./contexto";
 import type { AjustesDaLoja, MapaDoSite, PaginaLida } from "./leitura";
 import { lerMarca } from "./marca";
+import { buscaPadrao } from "./publicar";
 import { conteudoNaVersao, modeloPronto } from "./registro";
 import { renderNaoEncontrada, renderPagina } from "./render";
 import { conferirSacola } from "./sacola/conferir";
-import type { Busca, Marca, Modelo, VendaDaPagina } from "./tipos";
+import type { Busca, Conteudo, Marca, Modelo, VendaDaPagina } from "./tipos";
 
 /**
  * `GET|HEAD /s/<loja>/<caminho>` na Girumo e, no domínio de links, `/s/<caminho>` (o middleware reescreve para
@@ -78,7 +79,9 @@ export async function responderSite(req: Request, segmentos: readonly string[], 
     if (caminhoValido(novo) && novo !== caminho) return paraOCaminhoNovo(req, loja.lugar, novo);
     const deCima = await paginaDeCima(loja, caminho, deps);
     if (deCima === "pausada") return seco();
-    return deCima ? await pagina(req, loja, caminho, deCima.pagina, deCima.filho, deps) : naoEncontrada(req, loja);
+    if (deCima) return await pagina(req, loja, caminho, deCima.pagina, deCima.filho, deps);
+    const doFilho = await filhoNoEnderecoNovo(loja, caminho, deps);
+    return doFilho ? paraOCaminhoNovo(req, loja.lugar, doFilho) : naoEncontrada(req, loja);
   } catch (e) {
     // Sem o endereço pedido: a query e o caminho são texto de quem visita.
     console.error("[site] a página não abriu:", e instanceof Error ? e.message : "erro");
@@ -140,18 +143,38 @@ export async function paginaDeCima(
   return p && deps.modelo(p.modelo)?.modelo.filhos ? { pagina: p, filho: caminho.slice(corte + 1) } : null;
 }
 
+/**
+ * `/catalogo-velho/conjuntos` depois que a página mudou de endereço: o redirecionamento guarda só o dela, e os filhos vão
+ * junto. null = o de cima não mudou, ou quem está lá não tem filhos.
+ */
+async function filhoNoEnderecoNovo(
+  loja: Loja, caminho: string, deps: Pick<DepsDoSite, "pagina" | "modelo">,
+): Promise<string | null> {
+  const corte = caminho.lastIndexOf("/");
+  if (corte <= 0 || !caminhoValido(caminho)) return null;
+  const novo = doMapa(loja.mapa.redirecionamentos, caminho.slice(0, corte));
+  if (!caminhoValido(novo) || doMapa(loja.mapa.paginas, novo) !== "no_ar") return null;
+  const destino = `${novo === "/" ? "" : novo}${caminho.slice(corte)}`;
+  const p = await deps.pagina(loja.tenantId, novo);
+  return p && deps.modelo(p.modelo)?.modelo.filhos && destino !== caminho ? destino : null;
+}
+
 /** O endereço inteiro da página. `host` já conferido: na Girumo vale o público; no da loja, é dela (`acharLoja`). */
 export function urlDaPagina(lugar: Lugar, host: string, caminho: string): string {
   const base = lugar.uso === "girumo" ? getPublicSiteUrl() : `https://${hostnameFromHostHeader(host)}`;
   return new URL(enderecoNoLugar(lugar, caminho), base).href;
 }
 
-function lerBusca(bruto: Record<string, unknown>, marca: Marca): Busca {
+/** O que a loja não escreveu sai do conteúdo da página. */
+function lerBusca(
+  bruto: Record<string, unknown>, modelo: Modelo, conteudo: Conteudo, marca: Marca, escondidas: readonly string[],
+): Busca {
   const linha = (v: unknown, max: number) => (typeof v === "string" ? trocarLoja(v.trim(), marca).slice(0, max) : "");
-  const imagem = urlDaImagem(linha(bruto.imagem, 200), 1200);
+  const padrao = buscaPadrao({ modelo, conteudo, marca, escondidas });
+  const imagem = urlDaImagem(linha(bruto.imagem, 200) || (padrao.imagem ?? ""), 1200);
   return {
-    titulo: linha(bruto.titulo, 120) || marca.nome || "Loja",
-    descricao: linha(bruto.descricao, 300),
+    titulo: linha(bruto.titulo, 120) || padrao.titulo,
+    descricao: linha(bruto.descricao, 300) || padrao.descricao,
     imagem: imagem ? `${getPublicSiteUrl()}${imagem}` : null,
     // `seo.indexar` só vale no domínio principal (M14b).
     indexar: false,
@@ -206,7 +229,7 @@ async function pagina(req: Request, loja: Loja, caminho: string, p: PaginaLida, 
     chats,
     caminho: daPagina,
   });
-  let busca = lerBusca(p.busca, loja.marca);
+  let busca = lerBusca(p.busca, pronto.modelo, contexto.conteudo, loja.marca, p.publicada.escondidas);
   if (porCategoria) {
     busca = { ...busca, canonica: urlDaPagina(loja.lugar, req.headers.get("host") ?? "", caminho) };
     // Sem o catálogo não se sabe o que existe: a página abre vazia, e nunca vira 404 nem redirecionamento.

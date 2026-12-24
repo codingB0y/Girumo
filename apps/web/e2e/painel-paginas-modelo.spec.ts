@@ -15,15 +15,45 @@ const CONFLITO = { error: "Outra pessoa salvou antes.", motivo: "rev" };
 
 type Patch = { rev: number; rascunho: Record<string, unknown>; escondidas: string[] };
 
-type Opcoes = { liberada?: boolean; conflito?: boolean; perderPrimeiraResposta?: boolean };
+type Opcoes = {
+  liberada?: boolean;
+  conflito?: boolean;
+  perderPrimeiraResposta?: boolean;
+  /** A página já está no ar, na versão 1. */
+  publicada?: boolean;
+};
 
-async function interceptar(page: Page, o: Opcoes = {}): Promise<Patch[]> {
+/** O que as rotas de publicação receberam. */
+type Pedidos = { publicar: { rev: number; confirmar?: string[] }[]; situacao: { rev: number; situacao: string }[] };
+
+const URL_NO_AR = "https://www.girumo.com.br/s/loja-exemplo/grupo-vip";
+
+async function interceptar(page: Page, o: Opcoes = {}, pedidos: Pedidos = { publicar: [], situacao: [] }): Promise<Patch[]> {
   const patches: Patch[] = [];
   /** O que o "banco" tem. */
   let gravado = { rev: 1, rascunho: undefined as Record<string, unknown> | undefined, escondidas: [] as string[] };
   const modelo = modeloPronto("grupo-vip")?.modelo;
   expect(modelo, "o modelo grupo-vip precisa estar no registro").toBeTruthy();
 
+  let situacao = o.publicada ? "no_ar" : "rascunho";
+  const foto = () => ({ conteudo: gravado.rascunho ?? modelo!.exemplo, escondidas: gravado.escondidas, versaoDoModelo: modelo!.versao });
+  await page.route(`**/api/site/paginas/${ID}/publicar`, (rota) => {
+    const corpo = rota.request().postDataJSON() as Pedidos["publicar"][number];
+    pedidos.publicar.push(corpo);
+    if (!corpo.confirmar?.length) {
+      const falta = { parte: "topo", campo: "faixa", nome: "Texto da faixa", motivo: "promessa", confirmar: "faixa", frases: ["Frete grátis"] };
+      return rota.fulfill({ status: 422, json: { error: "Ainda falta preencher.", motivo: "pendencias", faltas: [falta], rev: gravado.rev } });
+    }
+    gravado = { ...gravado, rev: gravado.rev + 2 };
+    return rota.fulfill({ json: { rev: gravado.rev, versao: 1, url: URL_NO_AR, situacao: "no_ar" } });
+  });
+  await page.route(`**/api/site/paginas/${ID}/situacao`, (rota) => {
+    const corpo = rota.request().postDataJSON() as Pedidos["situacao"][number];
+    pedidos.situacao.push(corpo);
+    situacao = corpo.situacao;
+    gravado = { ...gravado, rev: gravado.rev + 1 };
+    return rota.fulfill({ json: { rev: gravado.rev, situacao } });
+  });
   await page.route("**/api/site", (rota) =>
     o.liberada === false
       ? rota.fulfill({ status: 404, json: { error: "Não encontrado." } })
@@ -46,9 +76,9 @@ async function interceptar(page: Page, o: Opcoes = {}): Promise<Patch[]> {
     return rota.fulfill({
       json: {
         pagina: {
-          id: ID, caminho: "/grupo-vip", nome: "Página de exemplo", modelo: "grupo-vip", situacao: "rascunho",
+          id: ID, caminho: "/grupo-vip", nome: "Página de exemplo", modelo: "grupo-vip", situacao,
           rascunho: gravado.rascunho ?? modelo!.exemplo, escondidas: gravado.escondidas, rev: gravado.rev,
-          versaoDoModelo: modelo!.versao, versao: null,
+          versaoDoModelo: modelo!.versao, versao: o.publicada ? 1 : null, confirmadas: [], busca: {},
         },
         marca: {
           nome: "Loja Exemplo", logo: null, cores: { principal: "", destaque: "", fundo: "", texto: "" },
@@ -58,6 +88,8 @@ async function interceptar(page: Page, o: Opcoes = {}): Promise<Patch[]> {
         campanhas: [],
         chats: [],
         paginas: [{ caminho: "/grupo-vip", nome: "Página de exemplo" }],
+        publicada: o.publicada ? foto() : null,
+        dominio: null,
       },
     });
   });
@@ -102,7 +134,7 @@ test.describe("páginas-modelo: galeria e editor", () => {
     await expect(previa(page)).toHaveAttribute("sandbox", "allow-same-origin");
 
     await page.getByRole("navigation", { name: "Partes da página" }).getByRole("button", { name: /^Chamada/ }).click();
-    await page.getByLabel("Título", { exact: true }).fill("Coleção nova da {loja}");
+    await page.locator("#campo-titulo").fill("Coleção nova da {loja}");
 
     await expect.poll(() => htmlDaPrevia(page)).toContain("Coleção nova da Loja Exemplo");
     await expect.poll(() => patches.length).toBeGreaterThan(0);
@@ -133,7 +165,7 @@ test.describe("páginas-modelo: galeria e editor", () => {
       await page.mouse.click(p!.x, p!.y);
       await expect(page.getByRole("heading", { level: 2, name: "Chamada" })).toBeFocused({ timeout: 1_000 });
     }).toPass();
-    await expect(page.getByLabel("Título", { exact: true })).toBeVisible();
+    await expect(page.locator("#campo-titulo")).toBeVisible();
   });
 
   test("se outra pessoa salvou antes, o que foi escrito continua na tela", async ({ page }) => {
@@ -194,6 +226,57 @@ test.describe("páginas-modelo: galeria e editor", () => {
     await expect(page.getByRole("tab", { name: "Prévia" })).toHaveAttribute("aria-selected", "true");
     await expect(previa(page)).toBeVisible();
     await expect(page.getByLabel("Texto da faixa")).toBeHidden();
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  });
+
+  test("publicar: a pendência leva ao campo, a promessa é confirmada e a página vai ao ar", async ({ page }) => {
+    const pedidos: Pedidos = { publicar: [], situacao: [] };
+    await interceptar(page, {}, pedidos);
+    await abrirEditor(page);
+    await page.getByRole("button", { name: "Publicar", exact: true }).dblclick();
+
+    const falta = page.getByRole("dialog", { name: "Falta para publicar" });
+    await expect(falta).toContainText("Frete grátis");
+    expect(pedidos.publicar).toEqual([{ rev: 1 }]);
+    await falta.getByRole("button", { name: "Ir para Texto da faixa em Faixa do topo" }).click();
+    await expect(falta).toHaveCount(0);
+    await expect(page.getByLabel("Texto da faixa")).toBeFocused();
+
+    await page.getByRole("button", { name: "Publicar", exact: true }).click();
+    await expect(falta.getByRole("button", { name: "Publicar", exact: true })).toBeDisabled();
+    await falta.getByLabel("É verdade na minha loja").check();
+    await falta.getByRole("button", { name: "Publicar", exact: true }).click();
+
+    const noAr = page.getByRole("dialog", { name: "Sua página está no ar" });
+    await expect(noAr).toContainText(URL_NO_AR);
+    await expect(noAr.getByRole("link", { name: "Abrir" })).toHaveAttribute("rel", "noopener");
+    expect(pedidos.publicar.at(-1)).toEqual({ rev: 1, confirmar: ["faixa"] });
+    await noAr.getByRole("button", { name: "Fechar" }).last().click();
+    await expect(page.getByText("No ar", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Publicar mudanças" })).toBeVisible();
+    await semErroDeRuntime(page);
+  });
+
+  test("pausar pede confirmação e diz o que o visitante vai ver", async ({ page }) => {
+    const pedidos: Pedidos = { publicar: [], situacao: [] };
+    await interceptar(page, { publicada: true }, pedidos);
+    await abrirEditor(page);
+    await page.getByRole("button", { name: "Pausar", exact: true }).click();
+    const pergunta = page.getByRole("dialog", { name: "Pausar a página?" });
+    await expect(pergunta).toContainText("Página não encontrada.");
+    expect(pedidos.situacao).toHaveLength(0);
+    await pergunta.getByRole("button", { name: "Pausar" }).click();
+    await expect(page.getByText("Pausada", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Voltar ao ar" })).toBeFocused();
+    expect(pedidos.situacao).toEqual([{ rev: 1, situacao: "pausada" }]);
+  });
+
+  test("no celular, o cabeçalho e o cartão da página não passam da largura", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await interceptar(page, { publicada: true });
+    await abrirEditor(page);
+    await expect(page.getByRole("heading", { name: "Página inteira" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Publicar mudanças" })).toBeVisible();
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   });
 });
