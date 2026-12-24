@@ -182,8 +182,8 @@ test("chave inventada em massa não expulsa do cache a loja de verdade", async (
 test("erro do banco sobe com texto fixo e não entra no cache", async () => {
   const { loja, chave } = nova();
   fora = true;
-  for (const chamada of [store.lojaPelaChave(chave), store.lerSite(loja), store.jornadaLigada(loja)]) {
-    await assert.rejects(chamada, (e: Error) => !/segredo/.test(e.message));
+  for (const chamada of [() => store.lojaPelaChave(chave), () => store.lerSite(loja), () => store.jornadaLigada(loja)]) {
+    await assert.rejects(chamada(), (e: Error) => !/segredo/.test(e.message));
   }
   fora = false;
   assert.equal((await store.lojaPelaChave(chave))?.tenantId, loja);
