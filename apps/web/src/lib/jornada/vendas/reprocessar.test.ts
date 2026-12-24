@@ -217,9 +217,9 @@ test("o andamento soma a volta inteira, sem passar dos números, e zera na volta
 
 test("sozinho: continua a volta de qualquer idade; terminada ou parada, não grava nada", async () => {
   const m = mundo({ site: [cadastro(1), cadastro(2, { em: "2026-12-25T10:00:00+00:00" })] });
-  await m.automatico(1);
+  await m.automatico(2);
   const r = await m.automatico(Infinity, AGORA + 9 * 24 * 3_600_000);
-  assert.deepEqual([r.terminou, r.visitas, m.pacotes.length], [true, 1, 1], "a janela continua a mesma");
+  assert.deepEqual([r.terminou, r.visitas, m.pacotes.length], [true, 0, 1], "a janela continua a mesma: o cadastro de depois dela não entra");
   for (const guardado of [m.estado(), { ...m.estado(), etapa: "site", parou: true }]) {
     m.guardar(guardado);
     const nada = await percorrer(LOJA, { estado: guardado, dias: 90, automatico: true, agora: () => AGORA, acabou: () => false, avancar: async () => assert.fail("gravou") }, m.deps);
