@@ -6,7 +6,9 @@ import React, { useState } from "react";
 import {
   alternado,
   colunasDaLinha,
+  conversasDaLinha,
   linhasVisiveis,
+  SEM_VENDA_DO_WHATSAPP,
   type Contas,
   type NoDaTabela,
 } from "@/lib/resultados/anuncios-linhas";
@@ -22,10 +24,21 @@ type Props = {
   abertosDeInicio?: readonly string[];
 };
 
-const COLUNAS_DE_NUMERO = ["Gasto", "Cadastros", "Compraram", "Vendido", "Retorno"] as const;
+const COLUNAS_DE_NUMERO = ["Cadastros", "Compraram", "Vendido", "Retorno"] as const;
 const NUMERO = "font-data px-3 py-3 text-right tabular-nums";
 const BOTAO_PEQUENO =
   "inline-flex flex-none items-center rounded-md text-13 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt-500";
+
+/** O "—" do retorno de campanha de conversa: o motivo no mouse (`title`) e no leitor de tela. */
+export function RetornoSemVenda() {
+  return (
+    // `relative`: sem isso o texto escondido escapa da tabela que rola e alarga a página.
+    <span title={SEM_VENDA_DO_WHATSAPP} className="relative">
+      <span aria-hidden="true">—</span>
+      <span className="sr-only">{SEM_VENDA_DO_WHATSAPP}</span>
+    </span>
+  );
+}
 
 /**
  * Tabela campanha › conjunto › anúncio (spec 2026-10-10-funil-anuncios §4, mockup
@@ -36,6 +49,10 @@ export function TabelaDeAnuncios({ arvore, total, onVerQuem, abertosDeInicio = [
   const [abertos, setAbertos] = useState<ReadonlySet<string>>(() => new Set(abertosDeInicio));
   const alternar = (chave: string) => setAbertos((atual) => alternado(atual, chave));
   const doTotal = colunasDaLinha(total);
+  // A coluna só existe em loja com conversa no período.
+  const comConversas = (total.conversas ?? 0) > 0;
+  // Com uma coluna a mais, o respiro das outras encolhe para a tabela caber no computador.
+  const numero = cn(NUMERO, comConversas && "px-2");
 
   return (
     <div className="overflow-x-auto">
@@ -51,8 +68,8 @@ export function TabelaDeAnuncios({ arvore, total, onVerQuem, abertosDeInicio = [
             <th scope="col" className="px-3 py-2.5 text-left font-medium">
               Do cadastro à compra
             </th>
-            {COLUNAS_DE_NUMERO.map((c) => (
-              <th key={c} scope="col" className="px-3 py-2.5 text-right font-medium last:pr-5">
+            {["Gasto", ...(comConversas ? ["Conversas"] : []), ...COLUNAS_DE_NUMERO].map((c) => (
+              <th key={c} scope="col" className={cn("px-3 py-2.5 text-right font-medium last:pr-5", comConversas && "px-2")}>
                 {c}
               </th>
             ))}
@@ -61,6 +78,7 @@ export function TabelaDeAnuncios({ arvore, total, onVerQuem, abertosDeInicio = [
         <tbody>
           {linhasVisiveis(arvore, abertos).map(({ no, profundidade, aberto }) => {
             const col = colunasDaLinha(no.linha);
+            const conversas = conversasDaLinha(no.linha);
             return (
               <tr key={no.chave} className={cn("border-b border-line-200", profundidade > 0 && "bg-canvas-100/40")}>
                 <th
@@ -115,13 +133,24 @@ export function TabelaDeAnuncios({ arvore, total, onVerQuem, abertosDeInicio = [
                   </div>
                 </th>
                 <td className="px-3 py-1.5">
-                  <MiniFunilA contas={no.linha} />
+                  <MiniFunilA contas={no.linha} estreito={comConversas} />
                 </td>
-                <td className={NUMERO}>{col.gasto}</td>
-                <td className={NUMERO}>{col.cadastros}</td>
-                <td className={NUMERO}>{col.compraram}</td>
-                <td className={cn(NUMERO, "font-medium text-success-700")}>{col.vendido}</td>
-                <td className={cn(NUMERO, "pr-5 font-medium")}>{col.retorno}</td>
+                <td className={numero}>{col.gasto}</td>
+                {comConversas && (
+                  <td className={numero}>
+                    {conversas.quantas}
+                    {/* Quebra só entre o valor e "por conversa": a coluna fica estreita. */}
+                    {conversas.porConversa && (
+                      <span className="ml-auto block w-min text-12 text-slate-600">
+                        {conversas.porConversa.replace(" conversa", "\u00a0conversa")}
+                      </span>
+                    )}
+                  </td>
+                )}
+                <td className={numero}>{col.cadastros}</td>
+                <td className={numero}>{col.compraram}</td>
+                <td className={cn(numero, "font-medium text-success-700")}>{col.vendido}</td>
+                <td className={cn(numero, "pr-5 font-medium")}>{conversas.semVenda ? <RetornoSemVenda /> : col.retorno}</td>
               </tr>
             );
           })}
@@ -130,13 +159,14 @@ export function TabelaDeAnuncios({ arvore, total, onVerQuem, abertosDeInicio = [
               Total dos anúncios
             </th>
             <td className="px-3 py-1.5">
-              <MiniFunilA contas={total} />
+              <MiniFunilA contas={total} estreito={comConversas} />
             </td>
-            <td className={NUMERO}>{doTotal.gasto}</td>
-            <td className={NUMERO}>{doTotal.cadastros}</td>
-            <td className={NUMERO}>{doTotal.compraram}</td>
-            <td className={cn(NUMERO, "text-success-700")}>{doTotal.vendido}</td>
-            <td className={cn(NUMERO, "pr-5")}>{doTotal.retorno}</td>
+            <td className={numero}>{doTotal.gasto}</td>
+            {comConversas && <td className={numero}>{conversasDaLinha(total).quantas}</td>}
+            <td className={numero}>{doTotal.cadastros}</td>
+            <td className={numero}>{doTotal.compraram}</td>
+            <td className={cn(numero, "text-success-700")}>{doTotal.vendido}</td>
+            <td className={cn(numero, "pr-5")}>{doTotal.retorno}</td>
           </tr>
         </tbody>
       </table>

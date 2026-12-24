@@ -20,7 +20,8 @@ function objeto(linha: unknown): Crua {
   if (typeof linha !== "object" || linha === null || Array.isArray(linha)) throw new LinhaRuim([]);
   return linha as Crua;
 }
-const ruim = (l: Crua) => new LinhaRuim(Object.keys(l).sort().slice(0, 40).map((k) => k.slice(0, 40)));
+const nomes = (l: Crua) => Object.keys(l).sort().slice(0, 40).map((k) => k.slice(0, 40));
+const ruim = (l: Crua) => new LinhaRuim(nomes(l));
 
 function id(l: Crua, campo: string): string {
   const v = l[campo];
@@ -52,14 +53,41 @@ function diaEGasto(l: Crua): { dia: string; custoMicros: number; impressoes: num
   return { dia, custoMicros: Math.round((gasto ?? 0) * 1_000_000), impressoes };
 }
 
-function daCampanha(l: Crua): TotalDaCampanha {
+/** O único tipo que é "conversa iniciada"; a primeira resposta e os demais são outra medida. */
+const CONVERSA = "onsite_conversion.messaging_conversation_started_7d";
+const CONTAGEM = /^\d{1,9}$/;
+
+/** Recebe os nomes dos campos da linha cujas conversas vieram em formato inesperado. */
+type Estranho = (campos: string[]) => void;
+
+/** Nulo = formato inesperado. Nunca lança: conversa não segura o gasto. */
+function contarConversas(actions: unknown): number | null {
+  if (actions === undefined || actions === null) return 0;
+  if (!Array.isArray(actions)) return null;
+  let soma = 0;
+  for (const a of actions as unknown[]) {
+    if (typeof a !== "object" || a === null || Array.isArray(a)) return null;
+    const { action_type, value } = a as Crua;
+    if (action_type !== CONVERSA) continue;
+    const s = typeof value === "number" ? String(value) : value;
+    if (typeof s !== "string" || !CONTAGEM.test(s)) return null;
+    soma += Number(s);
+  }
+  // A coluna é `integer`: um estouro aqui derrubaria a gravação do gasto.
+  return soma > 999_999_999 ? null : soma;
+}
+
+function daCampanha(l: Crua, estranho?: Estranho): TotalDaCampanha {
   const { dia, custoMicros, impressoes } = diaEGasto(l);
+  const conversas = contarConversas(l.actions);
+  if (conversas === null) estranho?.(nomes(l));
   return {
     dia,
     campanha: { id: id(l, "campaign_id"), nome: nome(l.campaign_name), situacao: null },
     custoMicros,
     impressoes,
     cliques: numero(l, "clicks", INTEIRO) ?? 0,
+    conversas,
   };
 }
 
@@ -69,12 +97,12 @@ export function linhaDaConta(linha: unknown): { dia: string; custoMicros: number
   return { dia, custoMicros };
 }
 
-export const linhaDaCampanha = (linha: unknown): TotalDaCampanha => daCampanha(objeto(linha));
+export const linhaDaCampanha = (linha: unknown, estranho?: Estranho): TotalDaCampanha => daCampanha(objeto(linha), estranho);
 
-export function linhaDoAnuncio(linha: unknown): LinhaDeAnuncio {
+export function linhaDoAnuncio(linha: unknown, estranho?: Estranho): LinhaDeAnuncio {
   const l = objeto(linha);
   return {
-    ...daCampanha(l),
+    ...daCampanha(l, estranho),
     conjunto: { id: id(l, "adset_id"), nome: nome(l.adset_name), situacao: null },
     anuncio: { id: id(l, "ad_id"), nome: nome(l.ad_name), situacao: null },
   };

@@ -85,6 +85,12 @@ export const gastoRelevante = (a: Anuncio, minimo = GASTO_MINIMO): boolean => ce
 export const gastouOsTresDias = (a: Anuncio, minimo = GASTO_MINIMO): boolean =>
   a.porDia.every((v) => v > 0) && gastoRelevante(a, minimo);
 
+/**
+ * O anúncio que abre o WhatsApp ou o Direct não deixa visita: com tantas conversas quantas visitas (ou mais) nos três
+ * dias fechados, "sem venda" e "sem contato" não valem para ele.
+ */
+export const trazConversa = (conversas: number, visitas: number): boolean => conversas > 0 && conversas >= visitas;
+
 export type VisitaDeAnuncio = {
   adId: string | null;
   em: number;

@@ -6,6 +6,7 @@ import React, { useState } from "react";
 import { alternado, cartaoDaCampanha, resumoDaLinha, type NoDaTabela } from "@/lib/resultados/anuncios-linhas";
 import type { LinhaRelatorio } from "@/lib/resultados/relatorio-anuncios";
 import { FunilEmPe } from "./mini-funil";
+import { RetornoSemVenda } from "./tabela-de-anuncios";
 
 type Props = {
   arvore: readonly NoDaTabela[];
@@ -39,13 +40,14 @@ export function CartoesDeCampanha({ arvore, onVerQuem, abertosDeInicio = [] }: P
               <span className="font-data whitespace-nowrap text-13 text-slate-600">{`gasto ${c.gasto}`}</span>
             </div>
             {c.aviso && <p className="mt-1 text-13 text-slate-600">{c.aviso}</p>}
+            {c.conversas && <p className="font-data mt-1 text-13 text-volt-950">{c.conversas}</p>}
             <div className="mt-3">
               <FunilEmPe modelo={c.funil} rotulo={`Funil de ${c.rotulo}`} tamanho="cartao" />
             </div>
             <dl className="mt-3 grid grid-cols-3 gap-1 text-13">
               <div>
                 <dt className="text-slate-600">Retorno</dt>
-                <dd className="font-brand text-15 font-bold tabular-nums text-volt-950">{c.retorno}</dd>
+                <dd className="font-brand text-15 font-bold tabular-nums text-volt-950">{c.semVenda ? <RetornoSemVenda /> : c.retorno}</dd>
               </div>
               <div>
                 <dt className="text-slate-600">Compram</dt>
