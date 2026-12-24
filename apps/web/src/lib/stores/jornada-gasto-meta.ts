@@ -146,17 +146,14 @@ export function lancamentosTrocados(campanhas: readonly CampanhaLida[], lancamen
     const k = chave(l.utm_campaign);
     const apontadas = campanhas.filter((c) => c.picks.includes(k));
     const candidatas = apontadas.length ? apontadas : campanhas.filter((c) => c.chaves.includes(k));
-    let de: string | null = null;
-    let ate: string | null = null;
-    for (const c of candidatas) {
-      if (c.platform !== "meta" || !c.lido_de || !c.lido_ate) continue;
-      const inicio: string = c.lido_de > l.starts_on ? c.lido_de : l.starts_on;
-      const fim: string = c.lido_ate < l.ends_on ? c.lido_ate : l.ends_on;
-      if (inicio > fim) continue;
-      de = de === null || inicio < de ? inicio : de;
-      ate = ate === null || fim > ate ? fim : ate;
-    }
-    if (de !== null && ate !== null) trocados.push({ campanha: l.utm_campaign, de, ate });
+    const trechos = candidatas.flatMap((c) => {
+      if (c.platform !== "meta" || !c.lido_de || !c.lido_ate) return [];
+      const de = c.lido_de > l.starts_on ? c.lido_de : l.starts_on;
+      const ate = c.lido_ate < l.ends_on ? c.lido_ate : l.ends_on;
+      return de <= ate ? [{ de, ate }] : [];
+    });
+    if (!trechos.length) continue;
+    trocados.push({ campanha: l.utm_campaign, de: trechos.map((t) => t.de).sort()[0], ate: trechos.map((t) => t.ate).sort().at(-1)! });
   }
   return trocados;
 }
