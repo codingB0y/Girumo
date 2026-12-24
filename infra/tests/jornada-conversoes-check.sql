@@ -300,7 +300,7 @@ begin
   perform pg_temp.colher(ta); perform pg_temp.colher(ta, false);
   perform pg_temp.espera((select string_agg(event_key || ':' || status, ' ' order by event_key) = 'bling-173:enviado bling-ic-173:enviado bling-ic-174:enviado yampi-604:enviado'
       and bool_and(next_at is null and sent_at < now() - interval '1 hour')
-    from public.conversion_outbox where tenant_id = ta and platform = 'meta' and event_key ~ '(17[34]|604)$'), 'o que o emissor antigo mandou');
+    from public.conversion_outbox where tenant_id = ta and platform = 'meta' and event_key ~ '^(bling-(ic-)?17[34]|yampi-604)$'), 'o que o emissor antigo mandou');
 
   -- Com Bling: a que tem par na Yampi é colhida, só do Bling não, e o envio desligado no cartão vale.
   perform pg_temp.venda(ta, '{"bling_order_id": 175}', '{"value": 175, "phone_key": "1100000075"}');

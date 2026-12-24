@@ -59,7 +59,8 @@ export function linhaDoArtigo(m: ContextoDaPagina, a: { autor: string; publicado
 }
 
 /** Cartão de um artigo na grade; `destaque` é o primeiro da lista. Sem link (página fora do ar), não sai. */
-export function cartao(c: ContextoDaPagina, a: ArtigoNaLista, o: { destaque?: boolean; botao: string }): string {
+/** `curto` (início da loja): só foto, categoria, título e o convite. */
+export function cartao(c: ContextoDaPagina, a: ArtigoNaLista, o: { destaque?: boolean; botao: string; curto?: true }): string {
   const m = c.moldura;
   const capa = c.fotoDoValor(a.capa);
   const foto = capa
@@ -69,7 +70,7 @@ export function cartao(c: ContextoDaPagina, a: ArtigoNaLista, o: { destaque?: bo
     : "";
   const miolo =
     (a.categoria ? `<span class="cat">${escapeHtml(a.categoria)}</span>` : "") +
-    `<h3>${escapeHtml(a.titulo)}</h3>${a.texto ? `<p>${escapeHtml(a.texto)}</p>` : ""}${linhaDoArtigo(m, a)}` +
+    `<h3>${escapeHtml(a.titulo)}</h3>${o.curto ? "" : `${a.texto ? `<p>${escapeHtml(a.texto)}</p>` : ""}${linhaDoArtigo(m, a)}`}` +
     `<span class="ler">${escapeHtml(o.botao)} ${seta}</span>`;
   return ancora(c, { tipo: "pagina", caminho: a.caminho }, { classe: o.destaque ? "destaque rv" : "post-card rv" },
     `<div class="foto">${foto}</div>${o.destaque ? `<div class="texto">${miolo}</div>` : miolo}`);
@@ -87,7 +88,8 @@ export function autor(m: ContextoDaPagina): string {
     `${foto}<div>${rotulo ? `<small>${rotulo}</small>` : ""}<b>${nome}</b>${sobre ? `<p>${sobre}</p>` : ""}${link ? `<p>${link}</p>` : ""}</div>`);
 }
 
-export function fecho(m: ContextoDaPagina): string {
+/** `botoes` e `classe`: o início da loja usa os botões e o desenho dele. */
+export function fecho(m: ContextoDaPagina, o: { classe?: string; principal?: string; segundo?: string } = {}): string {
   const titulo = texto(m.conteudo, "fecho_titulo");
   if (!titulo) return "";
   const fotos = itens(m, "fecho_fotos")
@@ -97,14 +99,14 @@ export function fecho(m: ContextoDaPagina): string {
     .join("");
   const selo = texto(m.conteudo, "fecho_selo");
   const lead = texto(m.conteudo, "fecho_texto");
-  const principal = contato(m, "btn-zap", texto(m.conteudo, "fecho_botao"), '<i aria-hidden="true">↗</i>');
-  const segundo = textoCru(m.conteudo, "fecho_botao2")
+  const principal = o.principal ?? contato(m, "btn-zap", texto(m.conteudo, "fecho_botao"), '<i aria-hidden="true">↗</i>');
+  const segundo = o.segundo ?? (textoCru(m.conteudo, "fecho_botao2")
     ? ancora(m, linkDe(m, "fecho_destino2"), { classe: "btn-2" }, texto(m.conteudo, "fecho_botao2"))
-    : "";
+    : "");
   const links = itens(m, "fecho_links")
     .map((i) => (textoCru(i, "nome") ? ancora(m, valorDe(i, "destino") as ValorDeLink | null, {}, texto(i, "nome")) : ""))
     .join("");
-  return parte(m, "fecho", { tag: "section", classe: "b-fecho escuro" },
+  return parte(m, "fecho", { tag: "section", classe: o.classe ?? "b-fecho escuro" },
     `<div class="in">${fotos ? `<div class="fotos">${fotos}</div>` : ""}<div>${selo ? `<span class="eyebrow">${selo}</span>` : ""}` +
     `<h2 id="fecho-t">${titulo}</h2>${lead ? `<p class="lead">${lead}</p>` : ""}` +
     `${principal || segundo ? `<div class="ctas">${principal}${segundo}</div>` : ""}${links ? `<p class="links-2">${links}</p>` : ""}</div></div>`,
@@ -113,21 +115,23 @@ export function fecho(m: ContextoDaPagina): string {
 
 const cnpjFormatado = (cnpj: string) => cnpj.replace(/^(.{2})(.{3})(.{3})(.{4})(.{2})$/, "$1.$2.$3/$4-$5");
 
-function rodape(m: ContextoDaPagina): string {
+/** `endereco` e `extra` (uma linha a mais, já em HTML): para quem usa o mesmo rodapé fora do blog. */
+export function rodape(m: ContextoDaPagina, o: { endereco?: string; extra?: string } = {}): string {
   const razao = texto(m.conteudo, "razao_social") || escapeHtml(nomeDaLoja(m));
   const cnpj = m.marca.cnpj ? `CNPJ ${escapeHtml(cnpjFormatado(m.marca.cnpj))}` : "";
-  const endereco = escapeHtml(m.marca.endereco ?? "");
+  const endereco = escapeHtml(o.endereco ?? m.marca.endereco ?? "");
   const blog = textoCru(m.conteudo, "rodape_blog") ? ancora(m, { tipo: "pagina", caminho: "/blog" }, {}, texto(m.conteudo, "rodape_blog")) : "";
   const politicas = m.marca.politicas.map((p) =>
     ancora(m, p.url.startsWith("/") ? { tipo: "pagina", caminho: p.url } : { tipo: "url", url: p.url }, {}, escapeHtml(p.nome)));
   const links = [blog, ...politicas].filter(Boolean).join(" · ");
   return parte(m, "rodape", { tag: "footer" },
-    `<div class="in"><p>${[`<b>${razao}</b>`, cnpj].filter(Boolean).join(" · ")}</p>${endereco ? `<p>${endereco}</p>` : ""}${links ? `<p>${links}</p>` : ""}</div>`);
+    `<div class="in"><p>${[`<b>${razao}</b>`, cnpj].filter(Boolean).join(" · ")}</p>${endereco ? `<p>${endereco}</p>` : ""}${links ? `<p>${links}</p>` : ""}${o.extra ?? ""}</div>`);
 }
 
-function barraFixa(m: ContextoDaPagina): string {
-  const botao = contato(m, "btn-zap", texto(m.conteudo, "barra_botao"));
-  const titulo = texto(m.conteudo, "barra_titulo");
+/** `botao` e `titulo` já em HTML. */
+export function barraFixa(m: ContextoDaPagina, o: { botao?: string; titulo?: string } = {}): string {
+  const botao = o.botao ?? contato(m, "btn-zap", texto(m.conteudo, "barra_botao"));
+  const titulo = texto(m.conteudo, "barra_titulo") || (o.titulo ?? "");
   if (!botao) return "";
   // Cada pedaço fica inteiro na linha; o separador anda junto do que vem antes.
   const pedacos = textoCru(m.conteudo, "barra_texto").split(" · ");

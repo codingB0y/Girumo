@@ -55,7 +55,7 @@ const BOTAO =
 /**
  * Resultados › Anúncios (spec 2026-10-10-funil-anuncios §4). Só desenha: a página
  * busca `GET /api/resultados/anuncios` e passa a carga. Erro nunca vira zero (padrão
- * `carga` da Vitrine); loja sem nenhum cadastro vê a tela Vazio, não um funil zerado.
+ * `carga` da Vitrine); loja sem nenhum cadastro (e sem conversa) vê a tela Vazio, não um funil zerado.
  */
 export function AbaAnuncios({
   atalho,
@@ -70,6 +70,9 @@ export function AbaAnuncios({
   jornada,
   conexoes,
 }: PropsDaAbaAnuncios) {
+  // Anúncio que abre conversa não traz cadastro: a loja só com ele tem o que mostrar.
+  const temNumero = !!resposta && (resposta.tem_cadastro || (resposta.relatorio.total.conversas ?? 0) > 0);
+
   return (
     <div className="mx-auto max-w-[1100px] space-y-5 px-4 py-6 sm:px-8 lg:py-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -87,14 +90,15 @@ export function AbaAnuncios({
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line-200">
         <SecoesDoResultados atual="anuncios" jornada={jornada} />
-        {resposta?.tem_cadastro && <SeletorDePeriodo atalho={atalho} onAtalho={onAtalho} />}
+        {/* Fora do padrão de 30 dias o seletor fica: sem ele não haveria como voltar. */}
+        {resposta && (temNumero || atalho !== "30d") && <SeletorDePeriodo atalho={atalho} onAtalho={onAtalho} />}
       </div>
 
       {carga === "erro" ? (
         <Erro aoTentarDeNovo={aoTentarDeNovo} />
       ) : carga === "carregando" || resposta === null ? (
         <Esqueleto />
-      ) : !resposta.tem_cadastro ? (
+      ) : !temNumero ? (
         <Vazio />
       ) : (
         <Relatorio
@@ -181,7 +185,7 @@ function Relatorio({
       </section>
       <PorCampanha relatorio={relatorio} />
       <Fora fora={relatorio.fora} />
-      <ComoContamos />
+      <ComoContamos conversas={(relatorio.total.conversas ?? 0) > 0} />
     </>
   );
 }

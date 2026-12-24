@@ -12,7 +12,7 @@ import type { ContaDaMeta, ConexaoDaMeta, PedidoDeInsights } from "./meta-zernio
 const LOJA = "aaaaaaaa-0000-4000-8000-000000000001";
 const AGORA = new Date("2026-12-24T12:00:00Z");
 const conta = (id: string, o: Partial<ContaDaMeta> = {}): ContaDaMeta => ({ id, nome: `Conta ${id}`, moeda: "BRL", fuso: "America/Sao_Paulo", ...o });
-const EM_DIA = (c: string) => ({ conta: c, ultimo: "2026-12-24", historico: "2026-09-26", alvo: "2026-09-26", trinta: "2026-12-20" });
+const EM_DIA = (c: string) => ({ conta: c, ultimo: "2026-12-24", historico: "2026-09-26", alvo: "2026-09-26", trinta: "2026-12-20", versao: 2 });
 const linha = (p: PedidoDeInsights, spend = "10.00") => ({
   date_start: p.de, campaign_id: "1200", campaign_name: "Campanha Exemplo", spend, impressions: "10", clicks: "1",
   ...(p.nivel === "ad" ? { adset_id: "2200", ad_id: "3200" } : {}),
@@ -26,6 +26,8 @@ type Opcoes = {
   guardadas?: { id: string }[];
   estado?: Record<string, unknown>;
   semConexao?: boolean;
+  /** O banco ainda sem a coluna das conversas. */
+  semColuna?: boolean;
   status?: "ativa" | "reautorizar" | "pendente";
 };
 
@@ -50,13 +52,14 @@ function mundo(o: Opcoes = {}) {
   };
   const jogar = <T>(v: T | Error) => { if (v instanceof Error) throw v; return v; };
   const deps: DepsDaMeta = {
-    conexao: async (t) => (assert.equal(t, LOJA), o.semConexao ? null : { perfil: "perfil1", status: w.status }),
+    conexao: async (t) => (assert.equal(t, LOJA), o.semConexao ? null : { perfil: "perfil1", status: w.status, escreve: false, contaDosPublicos: null }),
     cliente: () => ({
       conexoes: async () => jogar(o.conexoes ?? [{ id: "c1", sadia: true }]),
       contas: async (c) => jogar(o.contas?.[c] ?? [conta("act_1")]),
       insights: async (p) => (w.pedidos.push(p), jogar(o.insights?.(p) ?? (p.nivel === "account" ? [] : [linha(p)]))),
     }),
     ativar: async () => void ((w.status = "ativa"), w.ativadas++),
+    guardaConversas: async () => o.semColuna !== true,
     guardadas: async () => (o.guardadas ?? []).map((c) => c.id),
     marcarCaida: async () => { if (w.status === "ativa") { w.status = "reautorizar"; w.avisos++; } },
     marcarSadia: async () => void ((w.status = "ativa"), w.limpos++),
@@ -182,7 +185,7 @@ test("prazo da rodada cortou a leitura: não grava, não é erro, lembra `curto`
 });
 
 test("`curto`: dia a dia, o estado avança a cada dia, para trás no histórico e para a frente no resto", async () => {
-  const w = mundo({ estado: { contas: { act_1: { curto: true } } } });
+  const w = mundo({ estado: { contas: { act_1: { curto: true, versao: 2 } } } });
   await w.rodar(() => w.gravados.length >= 3);
   assert.deepEqual(w.gravados.map((g) => [g.de, g.ate]), ["24", "23", "22"].map((d) => [`2026-12-${d}`, `2026-12-${d}`]));
   assert.deepEqual(w.leituras, []);
@@ -252,4 +255,72 @@ test("pendente: conexão sadia vira ativa e é lida; sem conexão, nada acontece
     assert.deepEqual(await w.rodar(), { feitas: 0, aviso: null });
     assert.deepEqual([w.status, w.avisos, w.marcas, w.pedidos], ["pendente", 0, [], []]);
   }
+});
+
+type Contas = { contas: Record<string, { versao?: number; curto?: boolean }> };
+const semVersao = (c: string) => ({ ...EM_DIA(c), versao: undefined });
+const diasPedidos = (pedidos: PedidoDeInsights[]) => {
+  const de = pedidos.map((p) => p.de).sort()[0];
+  return [de, pedidos.map((p) => p.ate).sort().at(-1)];
+};
+
+test("estado sem versão: relê os 90 dias uma vez, e a rodada seguinte lê só os 7", async () => {
+  const w = mundo({ estado: { contas: { act_1: semVersao("act_1") } } });
+  await w.rodar();
+  assert.deepEqual(diasPedidos(w.pedidos), ["2026-09-26", "2026-12-24"]);
+  assert.equal((w.estado as Contas).contas.act_1.versao, 2);
+  w.pedidos.length = 0;
+  await w.rodar();
+  assert.deepEqual(diasPedidos(w.pedidos), ["2026-12-18", "2026-12-24"]);
+});
+
+test("releitura interrompida: a versão fica gravada e a seguinte continua de onde parou; `curto` se mantém", async () => {
+  const w = mundo({ estado: { contas: { act_1: semVersao("act_1") } } });
+  await w.rodar(() => w.gravados.length >= 3);
+  assert.equal((w.estado as Contas).contas.act_1.versao, 2);
+  w.pedidos.length = 0;
+  await w.rodar();
+  assert.ok(w.pedidos.filter((p) => p.ate === "2026-12-24").length === 3);
+  assert.ok(w.pedidos.length < 14 * 3);
+
+  const curto = mundo({ estado: { contas: { act_1: { ...semVersao("act_1"), curto: true } } } });
+  await curto.rodar(() => curto.gravados.length >= 2);
+  assert.ok(curto.gravados.every((g) => g.de === g.ate));
+  assert.deepEqual([(curto.estado as Contas).contas.act_1.curto, (curto.estado as Contas).contas.act_1.versao], [true, 2]);
+
+  const cortado = mundo({ estado: {}, insights: () => new Interrompido() });
+  await cortado.rodar();
+  assert.equal((cortado.estado as Contas).contas.act_1.versao, 2);
+});
+
+test("conversas em formato inesperado: um aviso por janela, só com nomes, e o gasto entra", async () => {
+  const w = mundo({ insights: (p) => (p.nivel === "account" ? [] : [{ ...linha(p), actions: "valor-secreto" }]) });
+  assert.deepEqual(await w.rodar(), { feitas: 1, aviso: null });
+  assert.equal(logs.length, 1);
+  assert.match(logs[0], new RegExp(`^\\[jornada/meta\\] ${LOJA}: conversas em formato inesperado, campos: actions,`));
+  assert.doesNotMatch(logs[0], /valor-secreto|10\.00/);
+  assert.deepEqual(w.gravados[0].linhas.map((l) => [l.custo, l.conversas]), [[10, null]]);
+});
+
+test("banco ainda sem a coluna das conversas: não gasta a releitura do histórico, e ela vem depois", async () => {
+  const antigo = { conta: "act_1", ultimo: "2026-12-24", historico: "2026-09-26", alvo: "2026-09-26", trinta: "2026-12-20" };
+  const antes = mundo({ estado: { contas: { act_1: antigo } }, semColuna: true });
+  await antes.rodar();
+  assert.equal(antes.gravados.length, 1);
+  assert.equal((antes.estado as { contas: { act_1: { versao?: number } } }).contas.act_1.versao, undefined);
+  const depois = mundo({ estado: antes.estado });
+  await depois.rodar();
+  assert.equal(depois.gravados.length, 13);
+});
+
+test("releitura do histórico: a conta que já estava lida marca a leitura já na semana atual", async () => {
+  const antigo = { conta: "act_1", ultimo: "2026-12-24", historico: "2026-09-26", alvo: "2026-09-26", trinta: "2026-12-20" };
+  let voltas = 0;
+  const w = mundo({ estado: { contas: { act_1: antigo } } });
+  await w.rodar(() => ++voltas > 2);
+  assert.deepEqual([w.gravados.length < 13, w.leituras.length > 0], [true, true]);
+  // O resto, na rodada seguinte, continua marcando.
+  const resto = mundo({ estado: w.estado });
+  await resto.rodar(() => false);
+  assert.equal(resto.leituras.length > 0, true);
 });

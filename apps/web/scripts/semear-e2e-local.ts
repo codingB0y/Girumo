@@ -7,7 +7,7 @@
  * skip, ou afirmam só o estado-vazio, quando não acham. Em banco novo a suíte ficaria verde
  * provando menos. Spec novo que dependa de dado pré-existente cobra a linha AQUI.
  */
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import { RECIPES } from "../src/lib/ig/flow/recipes";
 import { prepareLocalQaState, readLocalQaConfig } from "./prepare-girumo-qa-state";
@@ -20,6 +20,61 @@ function exigir(nome: string): string {
 
 const atras = (minutos: number) => new Date(Date.now() - minutos * 60_000).toISOString();
 const convite = (n: number) => `https://chat.whatsapp.com/E2ELojaExemplo${String(n).padStart(4, "0")}`;
+
+/** Dona da loja de `painel-jornada-conversas.spec.ts`; a senha é a `E2E_PASSWORD`. */
+const EMAIL_DAS_CONVERSAS = "qa-conversas@girumo.test";
+
+/**
+ * Uma loja à parte com a Jornada ligada (a de QA segue sem ela, e os specs contam com isso) e gasto da Meta com
+ * conversas: uma campanha que só abre conversa e outra que traz cadastro e venda.
+ */
+async function semearLojaDasConversas(
+  banco: SupabaseClient,
+  inserir: (tabela: string, linhas: Record<string, unknown>[]) => Promise<unknown>,
+  donaId: string,
+): Promise<void> {
+  const loja = crypto.randomUUID();
+  const conta = "act_100000000000002";
+  await inserir("organizations", [
+    { id: loja, tenant_id: loja, name: "Loja Exemplo Conversas", slug: "loja-exemplo-conversas", status: "active" },
+  ]);
+  await inserir("memberships", [
+    { tenant_id: loja, user_id: donaId, role: "owner", invited_email: EMAIL_DAS_CONVERSAS, accepted_at: new Date().toISOString() },
+  ]);
+  await inserir("users", [
+    { tenant_id: loja, auth_user_id: donaId, email: EMAIL_DAS_CONVERSAS, name: "Loja Exemplo", metadata: { fixture: true } },
+  ]);
+  await inserir("tenant_settings", [{ tenant_id: loja, journey_enabled: true }]);
+  await inserir("ad_accounts", [{
+    tenant_id: loja, platform: "meta", account_id: conta, account_name: "Conta Exemplo", currency: "BRL",
+    timezone: "America/Sao_Paulo", last_sync_at: new Date().toISOString(),
+  }]);
+
+  const dia = (diasAtras: number) =>
+    new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date(Date.now() - diasAtras * 86_400_000));
+  const gasto = (id: string, nome: string, dias: number, custo: number, conversas: number) =>
+    Array.from({ length: dias }, (_, i) => ({
+      dia: dia(i + 1), custo, conversas, campanha: { id, nome, situacao: "ACTIVE" }, conjunto: null, anuncio: null,
+    }));
+  const vendas = "Coleção Exemplo no Site";
+  const { error } = await banco.rpc("journey_spend_save", {
+    p_tenant: loja, p_platform: "meta", p_account: conta, p_de: dia(10), p_ate: dia(1),
+    p_linhas: [
+      ...gasto("300001", "Chama no WhatsApp Exemplo", 10, 67.2, 32),
+      ...gasto("300002", vendas, 5, 76, 4),
+    ],
+  });
+  if (error) throw new Error(`journey_spend_save: ${error.message}`);
+
+  const telefone = (i: number) => `+55629000000${String(i).padStart(2, "0")}`;
+  await inserir("site_captures", Array.from({ length: 41 }, (_, i) => ({
+    tenant_id: loja, whatsapp: telefone(i), event_id: `semente-conversas-${i}`, utm_source: "ig", utm_campaign: vendas,
+    utm_term: "Lojistas", utm_content: "Vídeo", page_url: "https://loja-exemplo.com.br/vip", created_at: atras(60 * 24 * 6),
+  })));
+  await inserir("orders", [0, 1, 2].map((i) => ({
+    tenant_id: loja, phone: telefone(i), value: 640, created_by: donaId, created_at: atras(60 * 24 * 2),
+  })));
+}
 
 async function semear(): Promise<void> {
   const env = {
@@ -163,6 +218,8 @@ async function semear(): Promise<void> {
   await inserir("instances", [{ tenant_id: outra, name: "Loja Exemplo", phone: "5511900000000", status: "pending" }]);
   await inserir("admin_alerts", [{ type: "info", severity: "info", title: "Alerta de exemplo", tenant_id: outra }]);
   await inserir("logs", [{ tenant_id: outra, event: "e2e.semente", message: "Registro de exemplo" }]);
+
+  await semearLojaDasConversas(banco, inserir, await criarUsuario(EMAIL_DAS_CONVERSAS, exigir("E2E_PASSWORD")));
 
   // Prova que a semente cobre os quatro estados: a regra é do banco e pode mudar sem avisar.
   const { data: estados, error } = await banco.rpc("campaign_group_states", { p_tenant: tenantId, p_campaign: comGrupos.id });

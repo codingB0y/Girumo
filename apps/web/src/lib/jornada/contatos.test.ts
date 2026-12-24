@@ -295,6 +295,25 @@ test("chat concluído: visita antes, depois a pessoa por telefone e e-mail em ha
   ]);
 });
 
+test("chat concluído com o 'pode' do cookie: vai no pacote, com a hora dele, só com o aviso ligado, na versão atual e sem recusa", async () => {
+  const em = new Date("2026-12-24T10:00:00Z");
+  const aviso = (modo: string) => async () => ({ aviso: { modo, versao: 3 } }) as never;
+  for (const [nome, lerSite, versao, c, espera] of [
+    ["vale", aviso("aviso"), 3, undefined, ["pode", 3, em.toISOString()]],
+    ["texto antigo", aviso("aviso"), 2, undefined, ["sem_resposta", null, undefined]],
+    ["sem aviso", aviso("sem_aviso"), 3, undefined, ["sem_resposta", null, undefined]],
+    ["só medir", aviso("aviso"), 3, 2, ["so_medir", null, undefined]],
+    ["aviso não lido", async () => Promise.reject(new Error("fora")), 3, undefined, ["sem_resposta", null, undefined]],
+  ] as const) {
+    const d = dubles({ lerSite });
+    void jornadaChatConcluiu({ tenantId: LOJA, jornada: { g: G, s: S, ...(c ? { c } : {}) }, whatsapp: ZAP, email: null, pode: { versao, em } }, d.deps);
+    await d.rodar();
+    const [p] = d.pacotes();
+    assert.deepEqual([p.consent, p.consent_version, p.consent_at], espera, nome);
+    assert.equal(d.ligacoes().length, 1, nome);
+  }
+});
+
 test("chat concluído: sem chave nenhuma não grava; visita de outro visitante não identifica", async () => {
   const semChave = dubles();
   jornadaChatConcluiu({ tenantId: LOJA, jornada: { g: G, s: S }, whatsapp: "123", email: null }, semChave.deps);

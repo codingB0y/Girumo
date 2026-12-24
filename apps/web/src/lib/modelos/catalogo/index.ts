@@ -80,7 +80,7 @@ function topo(c: ContextoDaPagina): string {
     `<div class="cab-in">${menu}${inicio}<nav class="cab-links" aria-label="Menu">${links.map((l) => ancora(c, l.link, {}, l.nome)).join("")}</nav>${zap(c, "cab-zap", `${ICONE_DO_WHATSAPP}<span>${escapeHtml(botao)}</span>`, "Falar com a loja no WhatsApp")}</div>`);
 }
 
-function esteira(c: ContextoDaPagina, cartoes: readonly Cartao[]): string {
+export function esteira(c: ContextoDaPagina, cartoes: readonly Cartao[]): string {
   // Só o que tem cartão: o que a loja manda esconder também sai daqui.
   const naPagina = new Set(cartoes.flatMap((p) => p.skus));
   const escolhidos = produtosDoCampo(c, "esteira").filter((p) => naPagina.has(p.sku));

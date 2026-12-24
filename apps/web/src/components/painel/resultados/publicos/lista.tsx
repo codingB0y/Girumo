@@ -42,7 +42,9 @@ type Contexto = {
 
 function Celula({ p, plataforma, c }: { p: PublicoDaTela; plataforma: Plataforma; c: Contexto }) {
   const envio = p[plataforma];
-  if (envio === undefined) return <p className={AJUDA}>falta conectar a conta de anúncio</p>;
+  // Sem conexão pronta não há o que ligar; o que já está ligado ainda se desliga.
+  const semConexao = plataforma === "meta" && c.dados.meta.conexao !== "pronta" && !envio?.ligado;
+  if (envio === undefined || semConexao) return <p className={AJUDA}>falta conectar a conta de anúncio</p>;
   const problema = plataforma === "google" ? googlePronto(c.google) : null;
   const ligado = !!envio?.ligado;
   if (!p.ativa && !ligado) return <p className={AJUDA}>parada: ninguém entra</p>;

@@ -322,6 +322,11 @@ jobs:
       - name: Loja de teste
         run: npm --workspace apps/web exec tsx -- scripts/semear-e2e-local.ts
 
+      # As regras do banco que so infra/tests/*.sql prova; script novo entra sozinho. Aqui, e nao em
+      # suite-e2e: aquela lista tambem roda no diario, contra o banco de dev.
+      - name: Conferencias SQL
+        run: bash infra/e2e/conferencias-sql.sh
+
       - run: bash infra/e2e/instalar-navegadores.sh
 
       - uses: ./.github/actions/suite-e2e

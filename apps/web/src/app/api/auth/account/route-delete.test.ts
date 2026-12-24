@@ -13,7 +13,7 @@ import { after, before, beforeEach, test } from "node:test";
  * criado; o caminho com assinatura está em `lib/billing/encerrar-loja.test.ts`.
  */
 
-type Pedido = { metodo: string; caminho: string; url: URL };
+type Pedido = { metodo: string; caminho: string; url: URL; corpo: string };
 type Rota = typeof import("./route");
 
 const LOJA = "11111111-1111-4111-8111-111111111111";
@@ -23,18 +23,19 @@ const pedidos: Pedido[] = [];
 let falhaEm: string | null = null;
 let rota: Rota;
 
-function lerCorpo(req: IncomingMessage): Promise<void> {
+function lerCorpo(req: IncomingMessage): Promise<string> {
   return new Promise((pronto) => {
-    req.on("data", () => {});
-    req.on("end", () => pronto());
+    let bruto = "";
+    req.on("data", (pedaco) => (bruto += pedaco));
+    req.on("end", () => pronto(bruto));
   });
 }
 
 const supabase = createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", "http://supabase.falso");
-  await lerCorpo(req);
+  const corpo = await lerCorpo(req);
   const caminho = url.pathname.replace("/rest/v1/", "");
-  pedidos.push({ metodo: req.method ?? "", caminho, url });
+  pedidos.push({ metodo: req.method ?? "", caminho, url, corpo });
   res.setHeader("Content-Type", "application/json");
 
   if (caminho === falhaEm) {
@@ -100,6 +101,10 @@ test("DELETE do dono: encerra a loja (agendamentos e fila) antes de apagar o log
     "GET organizations",
     "DELETE schedules",
     "PATCH engine_commands",
+    // A Jornada: o interruptor e os avisos dela no sino.
+    "POST tenant_settings",
+    "DELETE notifications",
+    "DELETE notifications",
     "GET meta_ads_connections",
     "PATCH tenant_settings",
     "GET journey_whatsapp",
@@ -109,6 +114,16 @@ test("DELETE do dono: encerra a loja (agendamentos e fila) antes de apagar o log
   for (const p of pedidos.filter((x) => x.caminho === "schedules" || x.caminho === "engine_commands")) {
     assert.equal(p.url.searchParams.get("tenant_id"), `eq.${LOJA}`);
   }
+});
+
+test("DELETE do dono: desliga a Jornada da loja", async () => {
+  const res = await rota.DELETE(apagar());
+  assert.equal(res.status, 200);
+
+  const [gravada] = pedidos.filter((p) => p.metodo === "POST" && p.caminho === "tenant_settings");
+  assert.ok(gravada, "não gravou em tenant_settings");
+  const { tenant_id, journey_enabled } = JSON.parse(gravada.corpo) as Record<string, unknown>;
+  assert.deepEqual({ tenant_id, journey_enabled }, { tenant_id: LOJA, journey_enabled: false });
 });
 
 test("DELETE do dono: se encerrar a loja falha, o login fica e a resposta diz o que houve", async () => {

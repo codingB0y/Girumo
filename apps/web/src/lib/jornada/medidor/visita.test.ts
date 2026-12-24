@@ -42,6 +42,18 @@ test("a entrada sai da URL e do referrer, no formato que o coletor aceita", () =
   assert.equal(classificarEntrada(e!).tipo, "pago");
 });
 
+test("utm_id vai como os outros; quem olha se é o número da Meta é o servidor", () => {
+  const u = (query: string) => entradaDaUrl(`https://loja-exemplo.com.br/?${query}`, "", "site")?.u;
+  const id = "120210000000000001";
+  assert.deepEqual(u(`utm_source=ig&utm_id=${id}`), { s: "ig", i: id });
+  assert.deepEqual(u("utm_source=ig&utm_id=verao-2026"), { s: "ig", i: "verao-2026" });
+  assert.deepEqual(u("utm_source=ig"), { s: "ig" });
+  const e = entradaDaUrl(`https://loja-exemplo.com.br/kit?utm_source=ig&utm_medium=feed&utm_id=${id}&fbclid=Abc`, "", "site")!;
+  const pacote = { v: 1, k: "gs_0123456789abcdef", g: G, s: S, c: 0, d: "c", o: e, e: [{ i: "0123456789abcdef", t: "pagina", a: AGORA, h: "loja-exemplo.com.br", p: "/kit" }] };
+  assert.equal(lerPacote(JSON.stringify(pacote)).ok, true);
+  assert.equal(classificarEntrada(e).tipo, "pago");
+});
+
 test("primeira visita nasce com a entrada inteira; a segunda página continua a mesma", () => {
   const { w, chega } = cenario();
   const v = chega({ href: ANUNCIO, referrer: "https://l.instagram.com/" });

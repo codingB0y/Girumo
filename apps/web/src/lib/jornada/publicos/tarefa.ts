@@ -5,9 +5,9 @@ import type { ContextoDaTarefa, Tarefa } from "@/lib/jornada/vendas/rodada";
 import { lerSite } from "@/lib/stores/jornada-sites";
 import * as store from "@/lib/stores/jornada-publicos";
 import type { Envio, Publico } from "@/lib/stores/jornada-publicos";
-import { getJourneyEnabled } from "@/lib/stores/tenant-settings";
+import { getJourneyEnabled, getMetaAdsEnabled } from "@/lib/stores/tenant-settings";
 
-import type { Acesso, Destino, FalhaDoDestino } from "./destino";
+import { FALTA_DA_LOJA, type Acesso, type Destino, type FalhaDoDestino, type Medida } from "./destino";
 import { decidirMembro, liberar, PRONTOS, type Liberada, type PermissaoDaLoja } from "./regra";
 
 /**
@@ -31,11 +31,13 @@ const PAGINA = 5000;
 
 export const DEPS_DOS_PUBLICOS = {
   ligada: getJourneyEnabled,
+  /** Tirada a liberação, a conexão pode sobrar na Zernio: ninguém mais entra, e quem tem de sair ainda sai. */
+  liberada: async (tenantId: string, p: Plataforma): Promise<boolean> => p !== "meta" || (await getMetaAdsEnabled(tenantId)),
   loja: async (tenantId: string): Promise<{ permissao: PermissaoDaLoja; termos: Partial<Record<Plataforma, boolean>> }> => {
     const { aviso } = await lerSite(tenantId);
     return {
       permissao: { modo: aviso.modo === "aviso" ? "aviso" : "sem_aviso", versao: aviso.versao, semVisita: aviso.sem_visita === true, declarado: !!aviso.declarado_em },
-      termos: { google: !!aviso.termos_google_em },
+      termos: { google: !!aviso.termos_google_em, meta: !!aviso.termos_meta_em },
     };
   },
   listas: store.listarPublicos,
@@ -50,6 +52,8 @@ export const DEPS_DOS_PUBLICOS = {
   resolver: store.resolverPedido,
   recomecar: store.recomecar,
   limpar: store.limparSaidas,
+  vencerContatos: store.vencerContatos,
+  sumiuDeLa: store.listaApagadaLa,
   gravarContagem: store.gravarContagem,
   gravarEnvio: store.gravarEnvio,
   avisar: store.avisarConexao,
@@ -62,7 +66,7 @@ type Passo = { publico: string; chave: string; depois: string | null; achadas: n
 type Estado = { avisadas?: Partial<Record<Plataforma, true>>; passo?: Passo };
 type Loja = Awaited<ReturnType<DepsDosPublicos["loja"]>>;
 /** A plataforma aberta nesta rodada, nesta loja. */
-type Aberto = { destino: Destino; acesso: Acesso; /** Parou: nada mais vai a ela nesta rodada. */ parou: boolean };
+type Aberto = { destino: Destino; acesso: Acesso; /** Falso: só saídas. */ liberada: boolean; /** Parou: nada mais vai a ela nesta rodada. */ parou: boolean };
 
 const AVISO_DA_CONEXAO: Record<Plataforma, string> = {
   meta: "A Meta precisa ser conectada de novo para atualizar os públicos.",
@@ -89,6 +93,8 @@ export function criarTarefaPublicos(destinos: readonly Destino[], deps: DepsDosP
     async rodar(c) {
       const estado: Estado = { ...(c.estado as Estado) };
       const r = new Rodada(c, estado, deps, porPagina);
+      // Antes de tudo: o prazo do contato selado vale mesmo com a plataforma fora do ar.
+      await deps.vencerContatos(c.tenantId);
       const ligada = await deps.ligada(c.tenantId);
       let listas = await deps.listas(c.tenantId);
       if (ligada) {
@@ -114,7 +120,10 @@ export function criarTarefaPublicos(destinos: readonly Destino[], deps: DepsDosP
         }
         const a = await destino.abrir(c.tenantId);
         if (!a.ok) {
-          if (a.tipo === "conexao") {
+          // Desligou tudo e não falta tirar ninguém: quem desconectou de propósito não é chamada de volta.
+          const importa = meus.some((l) => envioDe(l, p)?.ligado) || (await deps.temPendencia(c.tenantId, p));
+          if (!importa && estado.avisadas?.[p]) await r.apagarAviso(p);
+          if (a.tipo === "conexao" && importa) {
             conexoesCaidas.push(p);
             if (!estado.avisadas?.[p]) await deps.avisar(c.tenantId, p);
             estado.avisadas = { ...estado.avisadas, [p]: true };
@@ -127,7 +136,7 @@ export function criarTarefaPublicos(destinos: readonly Destino[], deps: DepsDosP
         const trocadas = meus.filter((l) => envioDe(l, p)?.lista && envioDe(l, p)?.conta !== a.conta);
         for (const l of trocadas) await deps.recomecar(c.tenantId, l.id, p, "conta_trocada");
         if (trocadas.length > 0) listas = await deps.listas(c.tenantId);
-        const aberto: Aberto = { destino, acesso: a, parou: false };
+        const aberto: Aberto = { destino, acesso: a, liberada: await deps.liberada(c.tenantId, p), parou: false };
         abertos.set(p, aberto);
         await r.conferir(aberto, listas);
         await r.tirar(aberto, listas);
@@ -135,7 +144,7 @@ export function criarTarefaPublicos(destinos: readonly Destino[], deps: DepsDosP
         if (!aberto.parou) {
           for (const l of listas) {
             const e = envioDe(l, p);
-            if (e?.erro && e.situacao !== "erro") await deps.gravarEnvio(c.tenantId, l.id, p, { erro: null });
+            if (e?.erro && e.situacao !== "erro" && !FALTA_DA_LOJA.has(e.erro)) await deps.gravarEnvio(c.tenantId, l.id, p, { erro: null });
           }
         }
       }
@@ -152,6 +161,9 @@ export function criarTarefaPublicos(destinos: readonly Destino[], deps: DepsDosP
   };
 }
 
+/** O piso de reconhecidos, em %: sem o número dela ou o nosso, não se inventa. */
+const casadosDe = (m: Medida | undefined, l: Publico | undefined): { casados?: number | null } =>
+  !m || m.enchendo ? {} : { casados: m.reconhecidas !== null && l?.liberadas ? Math.min(100, Math.floor((m.reconhecidas / l.liberadas) * 100)) : null };
 const envioDe = (l: Publico, p: Plataforma): Envio | undefined => l.envios.find((e) => e.plataforma === p);
 /** Ligada, ou com lista lá fora: desligada (a lista ou a Jornada), quem deixou de cumprir a regra ou de permitir ainda sai. */
 const precisaPassar = (l: Publico, p: Plataforma, agora: Date, jornada: boolean): boolean => {
@@ -183,11 +195,23 @@ class Rodada {
       return "segue";
     }
     if (lista !== null && !(await a.destino.existe(a.acesso, lista))) {
-      await deps.recomecar(c.tenantId, publicoId, p, "lista_apagada");
+      await this.sumiu(a, publicoId);
       return "sumiu";
+    }
+    if (FALTA_DA_LOJA.has(f.codigo)) {
+      // Lista que nem nasceu não tem situação nenhuma.
+      await deps.gravarEnvio(c.tenantId, publicoId, p, { erro: f.codigo, ...(lista === null ? { situacao: null } : {}), ...(adia ? { passadoEm: this.voltaLogo() } : {}) });
+      return "segue";
     }
     await deps.gravarEnvio(c.tenantId, publicoId, p, { situacao: "erro", erro: f.codigo, ...(adia ? { passadoEm: this.voltaLogo() } : {}) });
     return "segue";
+  }
+
+  /** Apagada lá: a próxima nasce do zero. */
+  private async sumiu(a: Aberto, publicoId: string): Promise<void> {
+    const { plataforma, recriaUmaVez } = a.destino;
+    await this.deps.recomecar(this.c.tenantId, publicoId, plataforma, "lista_apagada");
+    if (recriaUmaVez) await this.deps.sumiuDeLa(this.c.tenantId, publicoId, plataforma, this.c.agora);
   }
 
   private voltaLogo = (): Date => new Date(this.c.agora.getTime() - DE_NOVO_MS + VOLTA_EM_MS);
@@ -218,10 +242,14 @@ class Rodada {
       const semDizerQuais = !pedido.entrada && r.motivo !== null && r.recusados.length === 0;
       await deps.resolver(c.tenantId, p, pedido, { valeu: r.valeu && !semDizerQuais, recusados: r.recusados, motivo: r.motivo });
       if (pedido.entrada) {
+        const dono = listas.find((l) => l.id === pedido.publicoId);
+        const antes = dono && envioDe(dono, p);
+        // Outro lote parou no que só a loja resolve: a instrução fica.
+        const falta = r.valeu && antes?.erro && FALTA_DA_LOJA.has(antes.erro) ? antes.erro : null;
         await deps.gravarEnvio(c.tenantId, pedido.publicoId, p, {
           ...(!r.valeu ? { situacao: "erro", passadoEm: this.voltaLogo() } : {
-            ultimoEnvio: c.agora, ...(listas.some((l) => l.id === pedido.publicoId && envioDe(l, p)?.situacao === "pequena") ? {} : { situacao: "pronta" }),
-          }), erro: r.motivo, ...(r.faixa !== null ? { casados: r.faixa } : {}),
+            ultimoEnvio: c.agora, ...(r.medida?.pequena ? { situacao: "pequena" } : antes?.situacao === "pequena" || falta ? {} : { situacao: "pronta" }),
+          }), erro: r.motivo ?? falta, ...(r.faixa !== null ? { casados: r.faixa } : casadosDe(r.medida, dono)),
         });
       }
     }
@@ -239,7 +267,7 @@ class Rodada {
         const dono = listas.find((l) => l.id === publicoId);
         const lista = (dono && envioDe(dono, p)?.lista) ?? null;
         if (a.parou || c.acabou()) return;
-        const r = lista === null ? null : await a.destino.tirar(a.acesso, lista, delas.map((s) => s.hashes));
+        const r = lista === null ? null : await a.destino.tirar(a.acesso, lista, delas.map((s) => s.hashes), delas.map((s) => s.contato));
         if (r?.ok) {
           await deps.marcarSaidas(c.tenantId, delas.map((s) => s.id), r.pedido);
           this.feitas += delas.length;
@@ -264,7 +292,7 @@ class Rodada {
         const a = abertos.get(p);
         if (!a || a.parou || c.acabou() || !precisaPassar(l, p, c.agora, jornada)) continue;
         const e = envioDe(l, p) as Envio;
-        const quer = e.ligado && l.ativa && jornada;
+        const quer = e.ligado && l.ativa && jornada && a.liberada;
         const podeEntrar = quer && loja.termos[p] === true;
         let { lista } = e;
         if (lista === null) {
@@ -299,9 +327,22 @@ class Rodada {
         if (n.falha) continue;
         if (!usos.has(p)) usos.set(p, await a.destino.uso(a.acesso));
         const uso = usos.get(p) ?? null;
+        // Mandou agora: o que ela diria é de antes.
+        const leitura = n.mandadas > 0 ? null : ((await a.destino.medir?.(a.acesso, lista)) ?? null);
+        if (leitura === "sumiu") {
+          await this.sumiu(a, l.id);
+          continue;
+        }
+        if (leitura && "tipo" in leitura) a.parou = true;
+        const medida = leitura && !("tipo" in leitura) ? leitura : undefined;
         await deps.gravarEnvio(c.tenantId, l.id, p, {
           passadoEm: n.presas > 0 ? this.voltaLogo() : c.agora, ...(uso ? { uso } : {}), erro: quer && !podeEntrar ? "sem_termos" : null,
-          ...(n.liberadas < a.destino.minimo ? { situacao: "pequena" } : n.mandadas > 0 ? { situacao: "enviando" } : e.situacao === "enviando" ? {} : { situacao: "pronta" }),
+          ...casadosDe(medida, { ...l, liberadas: n.liberadas }),
+          ...(n.liberadas < a.destino.minimo ? { situacao: "pequena" }
+            : n.mandadas > 0 ? { situacao: "enviando" }
+            : medida?.pequena && !medida.enchendo ? { situacao: "pequena" }
+            : (e.situacao === "enviando" || (e.situacao === "pequena" && a.destino.medir)) && (!medida || medida.enchendo) ? {}
+            : { situacao: "pronta" }),
         });
       }
       if (!contada && !c.acabou()) await this.passar(l, loja, null);
@@ -330,6 +371,8 @@ class Rodada {
           delete estado.passo;
           return null;
         }
+        // O prazo acabou entre dois lotes: a página inteira volta na próxima rodada, e quem já foi não vai de novo.
+        if (r === "prazo") return null;
         if (r.falha) passo.falha = r.falha;
         passo.presas += r.presas;
         mandadas += r.mandadas;
@@ -350,7 +393,7 @@ class Rodada {
 
   private async mandarPagina(
     l: Publico, linhas: Awaited<ReturnType<DepsDosPublicos["pagina"]>>, pessoas: readonly (Liberada | null)[], envio: { a: Aberto; lista: string; podeEntrar: boolean },
-  ): Promise<{ presas: number; mandadas: number; falha?: Passo["falha"] } | "sumiu"> {
+  ): Promise<{ presas: number; mandadas: number; falha?: Passo["falha"] } | "sumiu" | "prazo"> {
     const { c, deps } = this;
     const { a, lista, podeEntrar } = envio;
     const { destino } = a;
@@ -374,6 +417,7 @@ class Rodada {
     const vao = await deps.aplicar(c.tenantId, l.id, p, lista, entram, saem);
     const prontas = vao.flatMap((m) => porMembro.get(m) ?? []);
     for (let i = 0; i < prontas.length; i += destino.lote) {
+      if (i > 0 && c.acabou()) return "prazo";
       const lote = prontas.slice(i, i + destino.lote);
       const r = await destino.incluir(a.acesso, lista, lote);
       if (!r.ok) {

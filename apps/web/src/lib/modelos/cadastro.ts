@@ -10,7 +10,7 @@ import { podeAnuncio } from "@/lib/jornada/aviso";
 import { CHAVE_RE } from "@/lib/jornada/codigo";
 import { conversaoNaHora } from "@/lib/jornada/conversoes/na-hora";
 import { caminhoSeguro, insistir, mandarPelaFila, obedeceAoAviso, podeMandar, type Caminho } from "@/lib/jornada/conversoes/troca";
-import { respostaDoAviso } from "@/lib/jornada/servidor";
+import { horaDaResposta, respostaDoAviso } from "@/lib/jornada/servidor";
 import { BOT_UA } from "@/lib/links/bot-ua";
 import { readCookie } from "@/lib/links/deep-link";
 import { urlSemRef } from "@/lib/links/ig-ref";
@@ -22,6 +22,7 @@ import { getCampaignGroupById } from "@/lib/stores/campaign-groups";
 import { jornadaLigada, lerSite, marcaDaLoja } from "@/lib/stores/jornada-sites";
 import { gravarPacote, guardarResposta, identificar, origemParaCadastro, respostaDoVisitante, type OrigemParaCadastro } from "@/lib/stores/jornada-visitas";
 import { gravarCadastroDaPagina } from "@/lib/stores/site-captures";
+import { telefoneEmOptout } from "@/lib/stores/optouts";
 import { getTrackedLinkBySlug } from "@/lib/stores/tracked-links";
 
 /**
@@ -48,6 +49,8 @@ export const DEPS = {
   caminho: (tenantId: string): Promise<Caminho> => caminhoSeguro(tenantId),
   pode: podeMandar,
   pelaFila: mandarPelaFila,
+  /** Quem pediu para sair não vira evento nem no navegador. */
+  naLista: telefoneEmOptout,
   /** O caminho antigo: sai quando todas as lojas trocarem para a fila. */
   enviarCapi: sendCapiEvent,
   limitar: checkRateLimit,
@@ -144,8 +147,8 @@ function daUrl(p: PedidoDeCadastro, c: Cookies): CadastroDoSite {
   return lido.cadastro;
 }
 
-/** `recusou`: "só medir" no cookie, ou GPC com o aviso ligado. */
-type Jornada = { origem: OrigemParaCadastro | null; podeIrAoMeta: boolean; aviso: boolean; recusou: boolean };
+/** `recusou`: "só medir" no cookie, ou GPC com o aviso ligado. `disse`: o aviso está ligado, e o cookie diz "pode" à versão atual. */
+type Jornada = { origem: OrigemParaCadastro | null; podeIrAoMeta: boolean; aviso: boolean; recusou: boolean; disse: boolean };
 const DESLIGADA = "desligada" as const;
 
 /** O mesmo aviso de `lib/jornada/coletor.ts` (`podeIrAoMeta`). */
@@ -158,9 +161,9 @@ async function lerJornada(p: PedidoDeCadastro, c: Cookies, deps: DepsDoCadastro)
     deps.origemParaCadastro(p.tenantId, c.chave ?? "", { whatsapp: p.whatsapp }),
   ]);
   // Com o aviso ligado, o "não me rastreie" do navegador vale sobre o "pode", como nas páginas.
-  const pode = site.aviso.modo !== "aviso" || (!p.gpc && podeAnuncio(c.dita, site.aviso.versao));
   const aviso = site.aviso.modo === "aviso";
-  return { origem, podeIrAoMeta: guardada !== "so_medir" && pode, aviso, recusou: c.resposta?.c === 2 || (aviso && p.gpc) };
+  const disse = aviso && !p.gpc && podeAnuncio(c.dita, site.aviso.versao);
+  return { origem, podeIrAoMeta: guardada !== "so_medir" && (!aviso || disse), aviso, recusou: c.resposta?.c === 2 || (aviso && p.gpc), disse };
 }
 
 function comPrazo<T>(promessa: Promise<T>, ms: number): Promise<T | null> {
@@ -220,14 +223,17 @@ async function identificarNaJornada(p: PedidoDeCadastro, c: Cookies, j: Jornada,
   // Cookie da visita vencido: liga só o navegador, sem inventar visita.
   const visitante = c.chave;
   let visita: string | null = null;
+  // O pacote da etiqueta pode não ter chegado, ou nunca chegar: a resposta vai junto, com a hora em que foi dada, como iria nele.
+  const daResposta = c.resposta?.c === 2 ? { consent: "so_medir" as const, consent_version: c.resposta.versao }
+    : j.disse && c.resposta ? { consent: "pode" as const, consent_version: c.resposta.versao, consent_at: horaDaResposta(c.dita, agora).toISOString() }
+    : { consent: "sem_resposta" as const, consent_version: null };
   if (c.chave && c.visita) {
     const gravada = await deps.gravarPacote(p.tenantId, {
       visitor_key: c.chave,
       visit_key: c.visita,
       at: agora.toISOString(),
       device: null,
-      consent: c.resposta?.c === 2 ? "so_medir" : "sem_resposta",
-      consent_version: c.resposta?.c === 2 ? c.resposta.versao : null,
+      ...daResposta,
       origin: "etiqueta",
       surface: "pagina",
       entry: null,
@@ -248,9 +254,13 @@ async function identificarNaJornada(p: PedidoDeCadastro, c: Cookies, j: Jornada,
     leadId: null,
     quando: agora,
   });
-  // Sem a visita, o "só medir" (ou a falta de resposta) não chegaria à pessoa, e a conversão dela sairia.
+  // Sem a visita, a resposta (ou a falta dela) não chegaria à pessoa.
   if (pessoaId && (j.recusou || (j.aviso && !visita))) {
-    await deps.guardarResposta(p.tenantId, pessoaId, { soMedir: j.recusou, versao: c.resposta?.versao ?? null, quando: agora });
+    const resposta = j.recusou ? "so_medir" : j.disse ? "pode" : "sem_resposta";
+    await deps.guardarResposta(p.tenantId, pessoaId, {
+      resposta, versao: resposta === "sem_resposta" ? null : (c.resposta?.versao ?? null), quando: agora,
+      ...(resposta === "pode" ? { dita: horaDaResposta(c.dita, agora), visitante: c.chave } : {}),
+    });
   }
   return pessoaId;
 }
@@ -271,6 +281,8 @@ type LeadDaPagina = {
   campanha: string;
   eventId: string;
   cadastroId: string;
+  /** O "pode" no cookie deste pedido. */
+  podeNaVersao: number | null;
   /** O cookie e a Jornada deixaram, no prazo da resposta. Sem isso, só a fila pode mandar, quando souber que pode. */
   liberado: boolean;
   /** Um Lead por número e campanha em 24 h: `true` = já teve. */
@@ -302,7 +314,7 @@ async function podeIrDireto(p: PedidoDeCadastro, l: LeadDaPagina, caminho: Camin
   const obedece = obedeceAoAviso(caminho);
   if (obedece) await l.identificada().catch(() => undefined);
   try {
-    return await insistir(() => deps.pode(p.tenantId, caminho, { evento: "contato", plataforma: "meta", em, telefone: p.whatsapp, cadastroId: l.cadastroId }));
+    return await insistir(() => deps.pode(p.tenantId, caminho, { evento: "contato", plataforma: "meta", em, telefone: p.whatsapp, cadastroId: l.cadastroId, podeNaVersao: l.podeNaVersao }));
   } catch {
     console.warn(`[cadastro da página] Lead ${p.tenantId}: permissão não lida`);
     // Sem aviso, não saber não muda o que sempre saiu.
@@ -362,6 +374,7 @@ export async function cadastrar(p: PedidoDeCadastro, deps: DepsDoCadastro = DEPS
   const robo = !p.userAgent || BOT_UA.test(p.userAgent);
   const cookies = lerCookies(p.cookie, p.host, p.tenantId);
   const lendo = robo ? Promise.resolve(DESLIGADA) : lerJornada(p, cookies, deps);
+  const perguntando = robo ? Promise.resolve(false) : comPrazo(deps.naLista(p.tenantId, p.whatsapp), deps.prazoMs);
   const jornada = await comPrazo(lendo, deps.prazoMs);
   // "Só medir" nunca sai para o Meta; sem resposta da Jornada a tempo (ou com erro), também não.
   const podeIrAoMeta = cookies.resposta?.c !== 2 && (jornada === DESLIGADA || jornada?.podeIrAoMeta === true);
@@ -392,10 +405,15 @@ export async function cadastrar(p: PedidoDeCadastro, deps: DepsDoCadastro = DEPS
   if (pixel && gravado.novo && (await repetido())) pixel = null;
   if (!robo && (pixel || !podeIrAoMeta) && gravado.novo && c?.meta.pixel_id && c.meta.capi_token) {
     const lead: LeadDaPagina = {
-      meta: c.meta, cadastro, campanha: c.campanha.name, eventId: gravado.eventId, cadastroId: gravado.id, liberado: pixel !== null, repetido, identificada,
+      meta: c.meta, cadastro, campanha: c.campanha.name, eventId: gravado.eventId, cadastroId: gravado.id,
+      podeNaVersao: cookies.resposta?.c === 1 && !p.gpc ? cookies.resposta.versao : null, liberado: pixel !== null, repetido, identificada,
     };
     agendar("Lead", p, deps, () => leadPeloCaminho(p, lead, deps));
   }
+
+  // Saiu da lista: o do servidor pergunta sozinho, com tempo. Sem saber, só a loja com aviso cala a tela.
+  const naLista = await perguntando;
+  if (naLista ?? (jornada !== DESLIGADA && jornada?.aviso !== false)) pixel = null;
 
   const redirect = c && !p.naPagina ? `/r/${c.link.slug}?cid=${gravado.id}` : null;
   return { redirect, pixel, evento: c?.meta.evento ?? "Lead", eventId: gravado.eventId };

@@ -7,13 +7,15 @@
 export type Entidade = { id: string; nome: string | null; situacao: string | null };
 
 type Numeros = { impressoes: number; cliques: number };
+/** Conversas iniciadas, só da Meta: ausente no Google, nulo quando não deu para saber. */
+type Conversas = { conversas?: number | null };
 /** `custoMicros`: milionésimos da moeda, inteiro, como o Google manda. */
-export type TotalDaCampanha = Numeros & { dia: string; campanha: Entidade; custoMicros: number };
+export type TotalDaCampanha = Numeros & Conversas & { dia: string; campanha: Entidade; custoMicros: number };
 export type LinhaDeAnuncio = TotalDaCampanha & { conjunto: Entidade; anuncio: Entidade };
 /** `parte`: de 0 a 1. */
 export type PerdidoPorVerba = { dia: string; campanha: Entidade; parte: number };
 
-export type LinhaDeGasto = Numeros & {
+export type LinhaDeGasto = Numeros & Conversas & {
   dia: string;
   campanha: Entidade;
   /** Nulos na linha da campanha. */
@@ -27,6 +29,11 @@ export type LinhaDeGasto = Numeros & {
 
 const MICROS_POR_CENTAVO = 10_000;
 
+function somar(a: number | null | undefined, b: number | null | undefined): Conversas {
+  if (a === undefined && b === undefined) return {};
+  return { conversas: a === null || b === null ? null : (a ?? 0) + (b ?? 0) };
+}
+
 /** Um por chave: chave repetida derruba o upsert do banco. O nome que faltou numa linha vem da outra. */
 function agrupar<T extends TotalDaCampanha>(linhas: readonly T[], chaveDe: (l: T) => string): Map<string, T> {
   const grupos = new Map<string, T>();
@@ -38,6 +45,7 @@ function agrupar<T extends TotalDaCampanha>(linhas: readonly T[], chaveDe: (l: T
       custoMicros: g.custoMicros + l.custoMicros,
       impressoes: g.impressoes + l.impressoes,
       cliques: g.cliques + l.cliques,
+      ...somar(g.conversas, l.conversas),
     });
   }
   return grupos;
@@ -51,24 +59,30 @@ export function linhasDoGasto(
   perdidos: readonly PerdidoPorVerba[],
 ): LinhaDeGasto[] {
   const linhas: LinhaDeGasto[] = [];
-  const nosAnuncios = new Map<string, Numeros & { centavos: number }>();
+  /** `conversas`: só as conhecidas. */
+  type Soma = Numeros & { centavos: number; conversas: number };
+  const nada: Soma = { centavos: 0, impressoes: 0, cliques: 0, conversas: 0 };
+  const nosAnuncios = new Map<string, Soma>();
   for (const a of agrupar(anuncios, (l) => `${chaveDaCampanha(l)}|${l.conjunto.id}|${l.anuncio.id}`).values()) {
-    const { dia, campanha, conjunto, anuncio, impressoes, cliques } = a;
+    const { dia, campanha, conjunto, anuncio, impressoes, cliques, conversas } = a;
     const centavos = Math.round(a.custoMicros / MICROS_POR_CENTAVO);
-    linhas.push({ dia, campanha, conjunto, anuncio, custo: centavos / 100, impressoes, cliques, perdidoPorVerba: null });
-    const s = nosAnuncios.get(chaveDaCampanha(a)) ?? { centavos: 0, impressoes: 0, cliques: 0 };
+    linhas.push({ dia, campanha, conjunto, anuncio, custo: centavos / 100, impressoes, cliques, perdidoPorVerba: null,
+      ...(conversas === undefined ? {} : { conversas }) });
+    const s = nosAnuncios.get(chaveDaCampanha(a)) ?? nada;
     nosAnuncios.set(chaveDaCampanha(a), {
       centavos: s.centavos + centavos, impressoes: s.impressoes + impressoes, cliques: s.cliques + cliques,
+      conversas: s.conversas + (conversas ?? 0),
     });
   }
 
   const campanhas = new Map<string, LinhaDeGasto>();
   for (const [chave, t] of agrupar(totais, chaveDaCampanha)) {
-    const s = nosAnuncios.get(chave) ?? { centavos: 0, impressoes: 0, cliques: 0 };
+    const s = nosAnuncios.get(chave) ?? nada;
     campanhas.set(chave, {
       dia: t.dia, campanha: t.campanha, conjunto: null, anuncio: null,
       custo: (Math.round(t.custoMicros / MICROS_POR_CENTAVO) - s.centavos) / 100,
       impressoes: t.impressoes - s.impressoes, cliques: t.cliques - s.cliques, perdidoPorVerba: null,
+      ...(t.conversas === undefined ? {} : { conversas: t.conversas === null ? null : t.conversas - s.conversas }),
     });
   }
   for (const p of perdidos) {
@@ -79,7 +93,9 @@ export function linhasDoGasto(
     campanhas.set(chaveDaCampanha(p), { ...l, perdidoPorVerba: Math.round(parte * 10_000) / 100 });
   }
   for (const l of campanhas.values()) {
-    if (l.custo !== 0 || l.impressoes !== 0 || l.cliques !== 0 || l.perdidoPorVerba !== null) linhas.push(l);
+    if (l.custo !== 0 || l.impressoes !== 0 || l.cliques !== 0 || (l.conversas ?? 0) !== 0 || l.perdidoPorVerba !== null) {
+      linhas.push(l);
+    }
   }
   return linhas;
 }

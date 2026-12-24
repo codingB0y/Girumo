@@ -10,7 +10,7 @@ const envio = (m: object = {}) => ({ ligado: true, situacao: null, uso: null, ca
 const publico = (id: string, pronta: string | null, m: Partial<PublicoDaTela> = {}): PublicoDaTela => ({
   id, pronta, nome: id, regra: { base: "pagou", dias: 30 }, uso: "fora", ativa: true, achadas: 10, liberadas: 8, contadaEm: "2026-12-23T12:00:00Z",
   google: null, ...m,
-});
+}) as PublicoDaTela;
 
 test("exclusões primeiro, prontas na ordem, montadas e as vazias por último", () => {
   const lista = [
