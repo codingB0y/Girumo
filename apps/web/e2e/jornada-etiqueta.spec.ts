@@ -843,6 +843,11 @@ test.describe("contato do formulário", () => {
       [`<label>Senha à mostra<input type="text" name="senha"></label>`, "Senha#Aberta8"],
       [`<label>CPF<input type="tel" name="campo_1"></label>`, "123.456.789-09"],
       [`<div><span>CPF</span><input type="tel" name="campo_2"></div>`, "11900000083"],
+      [`<div><span>CPF</span><input type="tel" name="telefone"></div>`, "(11) 91234-5678"],
+      [`<div>CPF</div><div><input type="tel" name="phone3"></div>`, "(11) 91234-8765"],
+      [`<label>WhatsApp do marido<input type="tel" name="whats3"></label>`, "(11) 93456-7890"],
+      [`<div><span>Celular da mãe</span><input type="tel" name="celular"></div>`, "(11) 93456-0987"],
+      [`<input type="tel" name="campo_3">`, "(11) 95678-1234"],
       [`<label>CPF ou telefone<input type="tel" name="contato"></label>`, "11 91111-1111"],
       [`<input type="text" name="cnpj" placeholder="CNPJ">`, "12.345.678/0001-95"],
       [`<input type="tel" name="cartao" autocomplete="cc-number">`, "4111 1111 1111 1111"],
@@ -863,6 +868,12 @@ test.describe("contato do formulário", () => {
       [`<div style="opacity:0"><input type="tel" name="celular2" value="11 96666-6666"></div>`, "96666-6666"],
       [`<div style="visibility:hidden"><input type="tel" name="celular3" value="11 97777-7777"></div>`, "97777-7777"],
       [`<div style="height:0;overflow:hidden" aria-hidden="true"><input type="tel" name="celular4" value="11 98888-8888"></div>`, "98888-8888"],
+      [`<div style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)"><input type="tel" name="whatsapp4" value="11 92345-6789"></div>`, "92345-6789"],
+      [`<div style="height:0;overflow:hidden"><input type="tel" name="whatsapp5" value="11 92345-9876"></div>`, "92345-9876"],
+      [`<div style="clip-path:inset(50%)"><input type="tel" name="whatsapp6" value="11 92345-1111"></div>`, "92345-1111"],
+      [`<div style="opacity:.2"><div style="opacity:.2"><input type="tel" name="whatsapp7" value="11 92345-2222"></div></div>`, "92345-2222"],
+      [`<div style="position:absolute;top:-500px"><input type="tel" name="whatsapp8" value="11 92345-3333"></div>`, "92345-3333"],
+      [`<div style="position:fixed;left:200vw"><input type="tel" name="whatsapp9" value="11 92345-4444"></div>`, "92345-4444"],
       [`<input type="tel" name="celular5" value="11 99999-9999" readonly>`, "99999-9999"],
       [`<input type="tel" name="celular6" value="11 98989-8989" disabled>`, "98989-8989"],
     ];
@@ -893,6 +904,28 @@ test.describe("contato do formulário", () => {
     // O contato só está no pedido do contato: nem no pacote, nem em endereço.
     for (const r of c.rede.filter((x) => !x.startsWith(`${GIRUMO}/api/p/j/contato `))) for (const s of ["0000-0000", "900000000", "ana@", "Ana Exemplo"]) expect(r).not.toContain(s);
     expect(c.rede.filter((r) => r.startsWith(`${GIRUMO}/api/p/j/contato `))).toHaveLength(1);
+  });
+
+  test("campo normal continua lido: abaixo da dobra, numa janela que rola e com o rótulo só ao lado", async ({ page }) => {
+    const form = (id: string, campo: string) => `<form id="${id}">${campo}<button>Enviar</button></form>`;
+    await abrir(
+      page,
+      `<style>body{overflow-x:hidden}</style>
+       <div style="position:fixed;top:0;left:0;height:200px;width:300px;overflow:auto" id="janela">${form("a", `<label>Celular<input type="tel" name="x"></label><div style="height:1500px"></div>`)}</div>
+       <div style="height:3000px"></div>${form("b", `<div><span>Seu WhatsApp</span><input type="tel" name="field_3"></div><div><span>CPF</span><input type="tel" name="field_4"></div>`)}
+       ${form("c", `<table><tr><td>CPF</td><td><input name="doc1"></td><td>Telefone</td><td><input type="tel" name="field_7"></td></tr></table>`)}${PRENDE}`,
+    );
+    await page.evaluate(() => {
+      const por = (n: string, v: string) => ((document.querySelector(`[name="${n}"]`) as HTMLInputElement).value = v);
+      por("x", "(11) 90000-0001");
+      por("field_3", "(11) 90000-0002");
+      por("field_4", "(11) 90000-0009");
+      por("doc1", "(11) 90000-0009");
+      por("field_7", "(11) 90000-0003");
+      document.getElementById("janela")!.scrollTop = 1400;
+      for (const id of ["a", "b", "c"]) (document.getElementById(id) as HTMLFormElement).requestSubmit();
+    });
+    await expect.poll(() => c.contatos.map((x) => x.t)).toEqual(["+5511900000001", "+5511900000002", "+5511900000003"]);
   });
 
   test("máscara, +55 e espaços; Enter e botão; dois formulários na mesma página", async ({ page }) => {
