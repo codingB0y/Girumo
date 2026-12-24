@@ -28,6 +28,7 @@ const ajustes = (podeMudar: boolean, salvos: string[] = [], ligado = false): Aju
     propostos: salvos.length ? [] : [{ chave: "1100000000", texto: "(11) 0000-0000", de: "numero_da_loja" }],
   },
   funis: [],
+  conversoes: null,
   instalacao: {
     temChat: false, chave: "gs_exemplo000000000",
     linha: '<script async src="https://www.girumo.com.br/j/t.js" data-girumo="gs_exemplo000000000"></script>',

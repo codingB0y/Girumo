@@ -29,7 +29,9 @@ test("contato do chat: o mesmo Lead de hoje", () => {
   const cadastro = { porta: "chat" as const, whatsapp: WHATSAPP, emailHash: sha256Hex(EMAIL), pagina, etiqueta: "Quente", fbclid: null };
   assert.deepEqual(corpoDaMeta("contato", dados({ cadastro, daHora: { ip: "203.0.113.9", userAgent: "Navegador" } })), hoje);
   // Na segunda tentativa já não há IP nem navegador, e o resto é igual.
-  const { client_ip_address: _i, client_user_agent: _u, ...user_data } = hoje.user_data;
+  const user_data = { ...hoje.user_data };
+  delete user_data.client_ip_address;
+  delete user_data.client_user_agent;
   assert.deepEqual(corpoDaMeta("contato", dados({ cadastro })), { ...hoje, user_data });
 });
 
