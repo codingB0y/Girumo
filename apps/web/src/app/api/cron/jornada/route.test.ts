@@ -60,12 +60,12 @@ test("nenhuma loja ligada: uma leitura só", async () => {
   assert.deepEqual(chamadas, ["GET tenant_settings"]);
 });
 
-test("loja ligada: as quatro tarefas rodam, e a resposta só conta", async () => {
+test("loja ligada: as cinco tarefas rodam, e a resposta só conta", async () => {
   ligadas = [LOJA];
   const r = await GET(pedido({ "x-vercel-cron-schedule": "*/5 * * * *" }));
   const corpo = await r.text();
   assert.equal(r.status, 200);
-  assert.deepEqual(JSON.parse(corpo), { ok: true, lojas: 1, feitas: { bling: 0, yampi: 0, vendas: 0, credito: 0 }, limpos: null, erros: 0 });
+  assert.deepEqual(JSON.parse(corpo), { ok: true, lojas: 1, feitas: { bling: 0, yampi: 0, vendas: 0, credito: 0, conversoes: 0 }, limpos: null, erros: 0 });
   assert.doesNotMatch(corpo, new RegExp(LOJA));
   assert.ok(!chamadas.includes("POST rpc/journey_clean"));
 });
@@ -87,7 +87,7 @@ test("uma tarefa fora do ar: as outras rodam, 500, e nada de pessoa no log nem n
   const corpo = await r.text();
   assert.equal(r.status, 500);
   assert.equal(JSON.parse(corpo).erros, 1);
-  assert.deepEqual(JSON.parse(corpo).feitas, { yampi: 0, vendas: 0, credito: 0 });
+  assert.deepEqual(JSON.parse(corpo).feitas, { yampi: 0, vendas: 0, credito: 0, conversoes: 0 });
   assert.doesNotMatch(corpo + JSON.stringify(log.mock.calls.map((c) => c.arguments)), /5511900000000/);
 });
 

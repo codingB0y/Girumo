@@ -153,7 +153,7 @@ begin
   perform pg_temp.igual('plataforma alheia não bloqueia', public.journey_search_check(pg_temp.ta(), 'loja-63c7.myshopify.com'), 'ok');
 end $$;
 
--- 6) A faxina apaga a busca com mais de 16 meses e só ela.
+-- 6) A faxina apaga a busca com mais de 16 meses (e só ela) e a conversão vencida.
 do $$
 declare
   v_r jsonb;
@@ -161,8 +161,12 @@ begin
   insert into public.organic_queries_daily (tenant_id, day, page, query, clicks)
   select pg_temp.ta(), d, 'loja-63c7.com.br/', 'vestido', 1 from unnest(array[
     (current_date - interval '17 months')::date, (current_date - interval '15 months')::date]) as d;
+  -- A mesma chamada faz a faxina das conversões (C2a).
+  insert into public.conversion_outbox (tenant_id, event, platform, event_key, dest_ref, occurred_at, status)
+  values (pg_temp.ta(), 'venda', 'meta', 'velha-63c7', 'pixel-de-teste', now() - interval '500 days', 'enviado');
   v_r := public.journey_clean(90, 400, 100000);
   if coalesce((v_r ->> 'buscas')::int, 0) < 1 then raise exception 'FALHOU: a faxina não contou a busca: %', v_r; end if;
+  if coalesce((v_r ->> 'conversoes')::int, 0) < 1 then raise exception 'FALHOU: a faxina não apagou a conversão: %', v_r; end if;
   perform pg_temp.igual('ficou a de 15 meses', (select count(*) from public.organic_queries_daily where tenant_id = pg_temp.ta()), 1::bigint);
 end $$;
 

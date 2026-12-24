@@ -80,6 +80,7 @@ function montar(muda: Partial<DepsDoColetor> = {}) {
     origemParaCadastro: anotar("origemParaCadastro", null as Awaited<ReturnType<DepsDoColetor["origemParaCadastro"]>>),
     gravarCadastroDoFormulario: anotar("gravarCadastro", undefined),
     juntarCadastroRepetido: anotar("juntar", undefined),
+    conversaoNaHora: anotar("naHora", undefined),
     depois: (tarefa) => {
       chamadas.push(["depois"]);
       tarefas.push(tarefa());
@@ -520,4 +521,17 @@ test("banco fora ou teto estourado: ligado false, sem ficar na CDN", async () =>
     assert.equal(r.headers.get("cache-control"), "no-store");
     assert.equal(r.headers.get("access-control-allow-origin"), "*");
   }
+});
+
+test("contato bom na hora: sacola e frete de quem já se sabe quem é; o resto não pergunta nada", async () => {
+  const comPessoa = { gravarPacote: async () => ({ visitaId: "v1", visitanteId: "g1", pessoaId: "p1" }) };
+  const chamou = async (t: string) => {
+    const m = montar(comPessoa);
+    await receberPacote(pedido({ ...PACOTE, e: [{ ...PACOTE.e[0], t }] }), m.deps);
+    await m.fim();
+    return m.achar("naHora").map((c) => c.slice(1));
+  };
+  assert.deepEqual(await chamou("sacola"), [[SITE.tenantId, "p1"]]);
+  assert.deepEqual(await chamou("frete"), [[SITE.tenantId, "p1"]]);
+  assert.deepEqual(await chamou("pagina"), []);
 });
