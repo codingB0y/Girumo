@@ -4,16 +4,17 @@
 # Sem segredo: as chaves sao as de demonstracao do CLI, lidas de `supabase status`, e as
 # senhas dos usuarios de teste sao sorteadas a cada rodada.
 #
-# So roda no GitHub Actions: mexe em /etc/hosts e entrega o resultado em $GITHUB_ENV.
+# Mexe em /etc/hosts e entrega o resultado em $GITHUB_ENV: roda no GitHub Actions ou por
+# infra/e2e/na-nuvem.sh, que faz o papel dele numa sessao na nuvem.
 set -euo pipefail
 
 SUPABASE_CLI=${SUPABASE_CLI:-supabase@2.122.1}
-: "${GITHUB_ENV:?so roda no GitHub Actions}"
+: "${GITHUB_ENV:?fora do GitHub Actions, use infra/e2e/na-nuvem.sh}"
 raiz=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$raiz"
 
 # As portas de infra/e2e/supabase/config.toml. Quem reserva e o primeiro passo do job.
-[ "$(cat /proc/sys/net/ipv4/ip_local_reserved_ports)" = 54320-54329 ] ||
+[[ ",$(cat /proc/sys/net/ipv4/ip_local_reserved_ports)," == *,54320-54329,* ]] ||
   { echo "::error::portas 54320-54329 sem reserva: outra conexao pode ocupa-las"; exit 1; }
 
 export SUPABASE_TELEMETRY_DISABLED=1
