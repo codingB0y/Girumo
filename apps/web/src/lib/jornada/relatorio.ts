@@ -125,12 +125,15 @@ export function relatorioSemGasto(r: RelatorioDaJornada): RelatorioDaJornada {
   return { ...r, gasto: null, doFunil: { ...r.doFunil, gasto: null } };
 }
 
-/** Sai também a campanha que só está na lista porque alguém lançou gasto nela. */
+/**
+ * Sai também a campanha que só está na lista porque alguém lançou gasto nela. Lista cortada nas 500: o total vira o que
+ * veio, porque o resto diria quantas campanhas só têm gasto.
+ */
 export function cortesSemGasto(c: CortesDaJornada): CortesDaJornada {
   const linhas = c.linhas
     .filter((l) => l.gasto === null || l.visitas > 0 || l.pedidos > 0)
     .map((l) => ({ ...l, gasto: null, retorno: null }));
-  return { linhas, total: c.total - (c.linhas.length - linhas.length) };
+  return { linhas, total: c.total > c.linhas.length ? linhas.length : c.total - (c.linhas.length - linhas.length) };
 }
 
 function ehChaveDoFunil(v: string): v is ChaveDoFunil {

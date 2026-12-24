@@ -15,6 +15,9 @@ export const JORNADA_DESLIGADA = {
   code: "jornada_desligada",
 } as const;
 
+/** Por loja, somando todas as rotas: cada leitura custa até 1 s de um banco que é de todas as lojas. */
+const POR_MINUTO = 120;
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Fora disso a rota responde 404 sem consultar. */
 export const ehId = (id: unknown): id is string => typeof id === "string" && UUID.test(id);
@@ -23,7 +26,7 @@ export const recusa = (error: string, status = 400): Response => resposta({ erro
 export const pessoaNaoEncontrada = (): Response => recusa("Pessoa não encontrada.", 404);
 
 /**
- * Sessão, loja e liberação. A vendedora para antes, no guard de módulo do `getTenantContext`: `/api/jornada` não está em
+ * Sessão, loja, liberação e teto de uso. A vendedora para antes, no guard de módulo do `getTenantContext`: `/api/jornada` não está em
  * `lib/auth/modulos.ts`. Ler é de dono, administração e operação; unir e esquecer pedem `settings:connection`.
  * `veGasto`: gasto e retorno só saem do servidor para quem tem `ads:manage`.
  */
@@ -37,6 +40,8 @@ export async function lojaDaJornada(
     if (!ctx.role) return recusa("Sem permissão para esta ação.", 403);
     if (acao === "mudar") assertPermission(ctx.role, "settings:connection");
     if (!(await getJourneyEnabled(ctx.tenantId))) return resposta(JORNADA_DESLIGADA, 403);
+    const limitado = await limiteDaLoja("jornada", ctx.tenantId, POR_MINUTO);
+    if (limitado) return limitado;
     return { tenantId: ctx.tenantId, veGasto: hasPermission(ctx.role, "ads:manage") };
   } catch (e) {
     if (e instanceof Response) return e;

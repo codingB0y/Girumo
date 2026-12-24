@@ -54,10 +54,10 @@ beforeEach(() => {
   };
 });
 
-function pedir(caminho: string, corpo?: unknown): Request {
+function pedir(caminho: string, corpo?: unknown, loja?: string): Request {
   return new Request(`http://painel.test/api/jornada/${caminho}`, {
     method: corpo === undefined ? "GET" : "POST",
-    headers: { authorization: "Bearer sessao", "content-type": "application/json" },
+    headers: { authorization: "Bearer sessao", "content-type": "application/json", ...(loja ? { "x-tenant-id": loja } : {}) },
     body: corpo === undefined ? undefined : typeof corpo === "string" ? corpo : JSON.stringify(corpo),
   });
 }
@@ -186,4 +186,15 @@ test("planilha: célula que vira fórmula é neutralizada, e o nome do arquivo n
   const linhas = new TextDecoder("utf-8", { ignoreBOM: true }).decode(await r.arrayBuffer()).split("\r\n");
   assert.equal(linhas[0], '\uFEFF"Origem";"Detalhe";"Tipo";"Visitas";"Contatos";"Pedidos";"Vendido";"Gasto";"Retorno"');
   assert.equal(linhas[1], `"'=HYPERLINK(""x"")";"Instagram";"pago";"9";"3";"2";"1234,50";"123,45";"10,00"`);
+});
+
+test("as leituras repartem um teto por loja: passou dele, 429 sem ir à função, e a outra loja segue", async () => {
+  const loja = "loja-do-teto";
+  const rotas = [() => relatorio(pedir("relatorio", undefined, loja)), () => cortes(pedir("cortes?por=pagina", undefined, loja)),
+    () => pessoas(pedir("pessoas", undefined, loja)), () => ficha(pedir("x", undefined, loja), com(ID))];
+  for (let i = 0; i < 120; i++) assert.equal((await rotas[i % 4]()).status, 200, String(i));
+  chamadas.length = 0;
+  for (const chamar of rotas) assert.equal((await chamar()).status, 429);
+  assert.equal(chamadas.filter((c) => c.url.pathname.includes("/rpc/journey")).length, 0);
+  assert.equal((await relatorio(pedir("relatorio", undefined, "loja-vizinha"))).status, 200);
 });

@@ -722,7 +722,7 @@ Tipos em `lib/jornada/relatorio.ts` e `lib/jornada/pessoas.ts` (puros; a tela im
 **Todas as rotas:** loja sempre a da sessão; `cache-control: no-store`; erro `{ error }`. Leem dono, administração e
 operação; a vendedora leva o 403 do mapa (`lib/auth/modulos.ts` não tem a rota). Loja sem `journey_enabled` → `403
 { error, code: "jornada_desligada" }`. Sem `ads:manage`, `gasto` e `retorno` saem `null` do servidor. Parâmetro errado, ou
-funil próprio que a loja apagou → `400`.
+funil próprio que a loja apagou → `400`. Acima de 120 pedidos por minuto por loja, somando todas → `429`.
 
 Parâmetros comuns: `de` e `ate` (`AAAA-MM-DD`, até 400 dias; sem os dois, 30 dias), `funil` (`todos` | `vip` | `x1` | `loja` |
 `catalogo` | `quiz` | `bio` | `f_…`), `credito` (`ultimo` | `primeiro`), `compras` (`todas` | `primeira` | `recompra`).
@@ -732,7 +732,7 @@ Parâmetros comuns: `de` e `ate` (`AAAA-MM-DD`, até 400 dias; sem os dois, 30 d
   somados a `fora`, dão a loja toda. "Origem conhecida" sai de `tipos` (tudo menos `sem`), e não de `certeza.nenhuma`: visita
   de navegador sem pessoa tem origem e nenhuma certeza. `dias` traz só dia e origem com venda.
 - `GET /api/jornada/cortes?por=origem|campanha|pagina|funil|palavra|produto` → `200 { periodo, por, linhas: LinhaDoCorte[], total }`.
-  Até 500 linhas, das que mais venderam; `total` é quantas existem. `origem` soma o vendido (em `todos`); `pagina`, `funil` e
+  Até 500 linhas, das que mais venderam; `total` é quantas existem (sem `ads:manage` e com a lista cortada, só as que vieram). `origem` soma o vendido (em `todos`); `pagina`, `funil` e
   `produto` repetem a venda em cada um por onde passou. `por=funil` ignora `funil`. `detalhe`: o canal (campanha, palavra), o
   nome do funil (página) ou o código (produto). `gasto: null` também quando não há gasto lançado; em `produto`, sempre.
 - `GET /api/jornada/planilha` — os parâmetros dos cortes → CSV (`;`, BOM, CRLF; célula que viraria fórmula ganha `'`). Sem

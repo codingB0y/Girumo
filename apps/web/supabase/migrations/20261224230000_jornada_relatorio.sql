@@ -430,9 +430,8 @@ begin
   -- O que a etiqueta mandou como produto é o código ou o nome; o item da venda casa pelo código e, sem ele, pelo nome.
   vistos as materialized (
     select distinct lower(btrim(u.p)) as chave from visitas v cross join lateral unnest(v.products) as u(p) where p_por = 'produto'),
-  itens as materialized (
-    select v.venda, v.paga, i.nome, i.sku, i.valor,
-           case when s.chave is not null then s.chave else coalesce(lower(btrim(i.nome)), lower(btrim(i.sku)), 'itens_nao_lidos') end as chave
+  itens_crus as materialized (
+    select v.venda, v.paga, i.nome, i.sku, i.valor, lower(i.sku) as sku_chave
       from vendas v
       cross join lateral (
         select nullif(btrim(j.x ->> 'nome'), '') as nome, nullif(btrim(j.x ->> 'sku'), '') as sku,
@@ -445,8 +444,12 @@ begin
         select null, null, v.valor
          where coalesce(jsonb_array_length(v.itens), 0) = 0
            and not exists (select 1 from public.order_items o where o.tenant_id = p_tenant and o.order_id = v.pedido)) i
-      left join vistos s on s.chave = lower(btrim(i.sku))
      where p_por = 'produto'
+  ),
+  -- Fora do lateral: dentro dele, com muito nome de produto (vem da etiqueta, que é pública), a junção era refeita por venda.
+  itens as materialized (
+    select i.venda, i.paga, i.nome, i.sku, i.valor, coalesce(s.chave, lower(i.nome), i.sku_chave, 'itens_nao_lidos') as chave
+      from itens_crus i left join vistos s on s.chave = i.sku_chave
   ),
   campanhas as materialized (
     select c.anuncio_id, c.campanha, public.journey_campaign_key(m.nome) as chave, btrim(m.nome) as nome

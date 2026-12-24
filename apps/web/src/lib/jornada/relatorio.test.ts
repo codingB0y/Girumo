@@ -46,6 +46,8 @@ test("sem ads:manage: gasto e retorno nulos, e some a linha que só existe pelo 
   const c = cortesSemGasto(lerCortes({ linhas: [LINHA, soGasto], total: 2 }, "campanha"));
   assert.deepEqual(c.linhas.map((l) => [l.chave, l.gasto, l.retorno]), [["pago:Instagram", null, null]]);
   assert.equal(c.total, 1);
+  // Com mais linhas do que as que vieram, o resto do total entregaria quantas campanhas só têm gasto.
+  assert.equal(cortesSemGasto(lerCortes({ linhas: [LINHA, soGasto], total: 600 }, "campanha")).total, 1);
 });
 
 test("o nome do funil entra no servidor, no corte por funil e no detalhe da página", () => {
