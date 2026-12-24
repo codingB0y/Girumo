@@ -234,7 +234,7 @@ type Contexto = { params: Promise<{ id: string }> };
 type Rota = (req: Request, c: Contexto) => Promise<Response>;
 type RotaDeVersao = (req: Request, c: { params: Promise<{ id: string; versao: string }> }) => Promise<Response>;
 
-let abrir: Rota, publicarRota: Rota, situacaoRota: Rota, enderecoRota: Rota, buscaRota: Rota, versoesRota: Rota;
+let abrir: Rota, salvarRota: Rota, publicarRota: Rota, situacaoRota: Rota, enderecoRota: Rota, buscaRota: Rota, versoesRota: Rota;
 let restaurarRota: RotaDeVersao;
 let tags: string[] = [];
 let noEscopo: <T>(f: () => Promise<T>) => Promise<T>;
@@ -259,7 +259,7 @@ before(async () => {
       tags.push(...escopo.pendingRevalidatedTags);
     }
   };
-  ({ GET: abrir } = await import("./paginas/[id]/route"));
+  ({ GET: abrir, PATCH: salvarRota } = await import("./paginas/[id]/route"));
   ({ POST: publicarRota } = await import("./paginas/[id]/publicar/route"));
   ({ POST: situacaoRota } = await import("./paginas/[id]/situacao/route"));
   ({ PUT: enderecoRota } = await import("./paginas/[id]/endereco/route"));
@@ -297,6 +297,8 @@ const POSTSituacao = (situacao: string, r = rev(), id = PAGINA) =>
   noEscopo(() => situacaoRota(pedir("POST", { rev: r, situacao }), ctx(id)));
 const PUTEndereco = (caminho: string, r?: number, id = PAGINA) =>
   noEscopo(() => enderecoRota(pedir("PUT", { rev: r ?? rev(id), caminho }), ctx(id)));
+const PATCHRascunho = (mudanca: Linha) =>
+  noEscopo(() => salvarRota(pedir("PATCH", { rev: rev(), rascunho: { ...(daPagina().draft as Linha), ...mudanca }, escondidas: [] }), ctx()));
 const PUTBusca = (corpo: Linha = {}, id = PAGINA) =>
   noEscopo(() => buscaRota(pedir("PUT", { rev: daPagina(id)?.rev ?? 3, titulo: "T", descricao: "D", imagem: null, ...corpo }), ctx(id)));
 const GETVersoes = (id = PAGINA) => noEscopo(() => versoesRota(pedir("GET"), ctx(id)));
@@ -458,6 +460,48 @@ test("publicar: dois pedidos ao mesmo tempo com o mesmo rev criam uma versão s�
   assert.ok([a.status, b.status].includes(200));
   assert.ok([a.status, b.status].every((s) => s === 200 || s === 409), `${a.status} ${b.status}`);
   assert.equal(banco.site_page_versions.length, 1);
+});
+
+test("publicar: quem lê a foto depois de o outro publicar leva 409, não um 200 com rev velho", async () => {
+  await POSTPublicar();
+  daPagina().draft = { ...PRONTO, titulo: "Outro" };
+  // A outra publicação grava entre a conferência do `rev` e a leitura do que está no ar.
+  antesDe = {
+    "GET chat_flows": () => {
+      antesDe = {};
+      publicar({ p_tenant: LOJA, p_page: PAGINA, p_rev: rev(), p_por: null });
+    },
+  };
+  const r = await POSTPublicar();
+  assert.equal(r.status, 409);
+  assert.equal((await erroDe(r)).motivo, "rev");
+  assert.equal(banco.site_page_versions.length, 2);
+});
+
+test("publicar: link para endereço antigo que redireciona vale como página que existe", async () => {
+  daPagina().draft = { ...PRONTO, botao: { tipo: "pagina", caminho: "/antigo" } };
+  banco.site_redirects = [{ tenant_id: LOJA, from_path: "/antigo", to_path: "/grupo-vip" }];
+  assert.equal((await POSTPublicar()).status, 200);
+  soDaLoja();
+});
+
+test("salvar: frase nova numa promessa confirmada pede confirmação de novo", async () => {
+  const com = (...textos: string[]) => ({ beneficios: textos.map((texto) => ({ texto })) });
+  assert.equal((await PATCHRascunho(com("Troca fácil", "Envio rápido"))).status, 200);
+  assert.deepEqual(daPagina().confirmed, []);
+  assert.deepEqual(await faltasDe(await POSTPublicar()), [["beneficios.0.texto", "promessa"]]);
+  soDaLoja();
+});
+
+test("salvar: tirar, reordenar ou mudar outro campo mantém a confirmação", async () => {
+  const com = (...textos: string[]) => ({ beneficios: textos.map((texto) => ({ texto })) });
+  daPagina().draft = { ...PRONTO, ...com("Troca fácil", "Envio rápido") };
+  chamadas.length = 0;
+  for (const mudanca of [com("Envio rápido", "Troca fácil"), com("Envio rápido"), { titulo: "Outro título" }]) {
+    assert.equal((await PATCHRascunho(mudanca)).status, 200);
+    assert.deepEqual(daPagina().confirmed, ["beneficios.texto"]);
+  }
+  assert.ok(escritas().every((c) => !("confirmed" in (c.corpo as Linha))));
 });
 
 test("publicar de novo sem mudar nada não cria versão", async () => {
@@ -660,6 +704,16 @@ test("endereço: se a página não salva, o redirecionamento é desfeito", async
   assert.equal((await erroDe(r)).motivo, "rev");
   assert.equal(daPagina().path, "/grupo-vip");
   assert.deepEqual(banco.site_redirects.map((x) => [x.from_path, x.to_path]), [["/natal", "/grupo-vip"]]);
+  semLaco();
+});
+
+test("endereço: duas mudanças ao mesmo tempo, quem perde não apaga o redirecionamento de quem ganhou", async () => {
+  await POSTPublicar();
+  const [a, b] = await Promise.all([PUTEndereco("/natal", 4), PUTEndereco("/pascoa", 4)]);
+  assert.deepEqual([a.status, b.status].sort(), [200, 409]);
+  const [vivo, outro] = a.status === 200 ? ["/natal", "/pascoa"] : ["/pascoa", "/natal"];
+  assert.equal(daPagina().path, vivo);
+  assert.deepEqual(banco.site_redirects.map((x) => [x.from_path, x.to_path]).sort(), [["/grupo-vip", vivo], [outro, vivo]].sort());
   semLaco();
 });
 

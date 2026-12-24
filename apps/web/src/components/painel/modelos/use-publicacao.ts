@@ -15,6 +15,8 @@ import type { EditorPagina, ResultadoDaAcao } from "./use-editor-pagina";
 
 export const ID_PUBLICAR = "modelo-publicar";
 export const ID_VOLTAR_AO_AR = "modelo-voltar-ao-ar";
+export const ID_PERGUNTA_DA_VERSAO = "modelo-versao-pergunta";
+export const ID_LISTA_DE_VERSOES = "modelo-versoes-lista";
 
 export type Busca = { titulo: string; descricao: string; imagem: string | null };
 export type Retorno = { ok: boolean; mensagem: string; sugestao?: string | null };
@@ -88,7 +90,6 @@ export function usePublicacao(
       aplicar: (c, antes) => depoisDePublicar(c as RespostaDaPublicacao, antes, confirmar),
     });
     setPublicando(false);
-    if (r.tipo === "ocupado") return;
     if (r.tipo === "ok") return setFolha({ tipo: "publicada", url: (r.corpo as RespostaDaPublicacao).url, aviso: "" });
     const faltas = pendenciasDe(r);
     if (faltas) return setFolha(folhaDePendencias(faltas));
@@ -136,7 +137,11 @@ export function usePublicacao(
 
   async function voltarVersao(versao: number) {
     const r = await editor.acao({ rota: `/versoes/${versao}`, metodo: "POST", corpo: {}, trocaRascunho: true });
-    if (r.tipo === "ocupado") return;
+    // Nada foi enviado: a confirmação fica aberta e diz por quê.
+    if (r.tipo === "ocupado") {
+      const erro = mensagemDaFalha(r, "");
+      return setFolha((f) => (f?.tipo === "versoes" ? { ...f, erro } : f));
+    }
     const faltas = pendenciasDe(r);
     // Com 422 o rascunho já é o daquela versão; sem resposta, pode ser. Nos dois, só relendo.
     if (r.tipo === "ok" || faltas || r.tipo === "sem_resposta") editor.carregar();
@@ -203,11 +208,16 @@ export function usePublicacao(
     salvarBusca,
     copiar,
     fechar: () => {
+      const tipo = folha?.tipo;
       setFolha(null);
-      // O botão que abriu pode ter ficado desabilitado no meio do caminho.
-      focarDepois(ID_PUBLICAR);
+      // O botão que abriu pode ter ficado desabilitado no meio do caminho. Nas versões, a folha já devolve o foco.
+      if (tipo === "pendencias" || tipo === "publicada") focarDepois(ID_PUBLICAR);
     },
-    escolher: (versao: number | null) => setFolha((f) => (f?.tipo === "versoes" ? { ...f, escolhida: versao } : f)),
+    escolher: (versao: number | null) => {
+      setFolha((f) => (f?.tipo === "versoes" ? { ...f, escolhida: versao, erro: null } : f));
+      // O botão tocado sai da tela junto com o foco.
+      focarDepois(versao === null ? ID_LISTA_DE_VERSOES : ID_PERGUNTA_DA_VERSAO);
+    },
     marcar: (chave: string, sim: boolean) =>
       setFolha((f) => {
         if (f?.tipo !== "pendencias") return f;

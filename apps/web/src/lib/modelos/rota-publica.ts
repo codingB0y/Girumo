@@ -137,9 +137,11 @@ export function urlDaPagina(lugar: Lugar, host: string, caminho: string): string
 }
 
 /** O que a loja não escreveu sai do conteúdo da página. */
-function lerBusca(bruto: Record<string, unknown>, modelo: Modelo, conteudo: Conteudo, marca: Marca): Busca {
+function lerBusca(
+  bruto: Record<string, unknown>, modelo: Modelo, conteudo: Conteudo, marca: Marca, escondidas: readonly string[],
+): Busca {
   const linha = (v: unknown, max: number) => (typeof v === "string" ? trocarLoja(v.trim(), marca).slice(0, max) : "");
-  const padrao = buscaPadrao({ modelo, conteudo, marca });
+  const padrao = buscaPadrao({ modelo, conteudo, marca, escondidas });
   const imagem = urlDaImagem(linha(bruto.imagem, 200) || (padrao.imagem ?? ""), 1200);
   return {
     titulo: linha(bruto.titulo, 120) || padrao.titulo,
@@ -186,7 +188,7 @@ async function pagina(req: Request, loja: Loja, caminho: string, p: PaginaLida, 
     produtos,
   });
   const html = renderPagina(
-    { modelo: pronto.modelo, contexto, busca: lerBusca(p.busca, pronto.modelo, contexto.conteudo, loja.marca), medidor, rastreio: loja.ajustes.rastreio },
+    { modelo: pronto.modelo, contexto, busca: lerBusca(p.busca, pronto.modelo, contexto.conteudo, loja.marca, p.publicada.escondidas), medidor, rastreio: loja.ajustes.rastreio },
     { modo: "publica", nonce: req.headers.get("x-nonce") },
   );
   return new Response(html, { status: 200, headers: HTML });

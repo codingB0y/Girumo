@@ -7,7 +7,9 @@ import { escondidasDoModelo, esquemaDoModelo, UUID_RE } from "@/lib/modelos/camp
 import { lerMarca } from "@/lib/modelos/marca";
 import { lojaDoSite, naoAchou, recusa, type RespostaDoEditor } from "@/lib/modelos/painel-api";
 import { dominioDeLinks } from "@/lib/modelos/publicacao";
+import { frasesDaPromessa } from "@/lib/modelos/publicar";
 import { modeloPronto } from "@/lib/modelos/registro";
+import type { Conteudo } from "@/lib/modelos/tipos";
 import { listarChats } from "@/lib/stores/chat-flows";
 import { ajustesDoSite } from "@/lib/stores/site-ajustes";
 import { excluirPagina, listarPaginas, paginaDaLoja, publicadaDaPagina, salvarPagina } from "@/lib/stores/site-paginas";
@@ -96,7 +98,13 @@ export async function PATCH(req: Request, { params }: Contexto): Promise<Respons
       const problema = lido.error.issues[0];
       return recusa(problema?.message ?? "Conteúdo inválido.", 400, { campo: problema?.path.join(".") || "rascunho" });
     }
+    // A confirmação é por chave: frase que não estava no rascunho anterior pede confirmação de novo.
+    const confirmadas = pagina.confirmadas.filter((chave) => {
+      const antes = new Set(frasesDaPromessa(pagina.rascunho as Conteudo, chave));
+      return frasesDaPromessa(lido.data, chave).every((frase) => antes.has(frase));
+    });
     const salvo = await salvarPagina(tenantId, id, rev, {
+      ...(confirmadas.length < pagina.confirmadas.length ? { confirmadas } : {}),
       rascunho: lido.data,
       escondidas: escondidasDoModelo(modelo, escondidas),
       versaoDoModelo: modelo.versao,

@@ -40,6 +40,23 @@ async function desfazer(tenantId: string, novo: string, antigo: string): Promise
 }
 
 /**
+ * A página não ficou no `novo`: acerta o redirecionamento com onde ela está. No `antigo`, desfaz. Em outro caminho,
+ * alguém mudou junto: apagar o de quem ganhou deixaria o `antigo` em 404. Melhor esforço.
+ */
+async function acertar(tenantId: string, antigo: string, novo: string, onde: string): Promise<void> {
+  if (onde === antigo) return desfazer(tenantId, novo, antigo);
+  for (const de of [novo, antigo]) {
+    if (de === onde) continue;
+    try {
+      const feito = await gravarRedirecionamento(tenantId, de, onde);
+      if (!feito.ok) console.error(`[api/site] acertar endereço ${tenantId}: ${feito.motivo}`);
+    } catch (e) {
+      console.error(`[api/site] acertar endereço ${tenantId}: ${(e as Error).message}`);
+    }
+  }
+}
+
+/**
  * Página que já foi publicada: o redirecionamento vai antes do caminho novo, para o endereço velho nunca ficar sem
  * destino. Devolve o `rev` novo ou a recusa.
  */
@@ -62,11 +79,15 @@ async function mudar(
     // Sem resposta do banco, só relendo para saber se gravou. Se nem isso der, fica como está.
     const agora = await paginaDaLoja(tenantId, id).catch(() => null);
     if (agora?.caminho === novo) return agora.rev;
-    if (agora?.caminho === antigo && publicada) await desfazer(tenantId, novo, antigo);
+    if (agora && publicada) await acertar(tenantId, antigo, novo, agora.caminho);
     throw e;
   }
   if (salvo.ok) return salvo.rev;
-  if (publicada) await desfazer(tenantId, novo, antigo);
+  if (publicada) {
+    // Sem reler, fica como está.
+    const agora = await paginaDaLoja(tenantId, id).catch(() => null);
+    if (agora) await acertar(tenantId, antigo, novo, agora.caminho);
+  }
   return salvo.motivo === "rev" ? conflito() : recusa(CAMINHO_NAO_SERVE, 422, { motivo: "caminho", sugestao: null });
 }
 

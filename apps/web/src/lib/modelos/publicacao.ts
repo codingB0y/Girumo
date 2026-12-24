@@ -8,7 +8,7 @@ import { getCustomDomain } from "@/lib/stores/custom-domains";
 import { registrarPaginasDoModelo } from "@/lib/stores/jornada-paginas-do-modelo";
 import { ajustesDoSite } from "@/lib/stores/site-ajustes";
 import {
-  listarPaginas, paginaDaLoja, publicadaDaPagina, publicarPagina, salvarPagina, type PaginaDoEditor,
+  listarPaginas, listarRedirecionamentos, paginaDaLoja, publicadaDaPagina, publicarPagina, salvarPagina, type PaginaDoEditor,
 } from "@/lib/stores/site-paginas";
 import { getChatEnabled } from "@/lib/stores/tenant-settings";
 
@@ -57,12 +57,13 @@ async function conferir(tenantId: string, pagina: PaginaDoEditor) {
   const pronto = modeloPronto(pagina.modelo);
   const trazido = pronto && conteudoNaVersao(pronto, pagina.rascunho, pagina.versaoDoModelo);
   if (!pronto || !trazido) return null;
-  const [ajustes, campanhas, chats, chatLigado, paginas] = await Promise.all([
+  const [ajustes, campanhas, chats, chatLigado, paginas, redirecionamentos] = await Promise.all([
     ajustesDoSite(tenantId),
     campanhasDaLoja(tenantId),
     listarChats(tenantId),
     getChatEnabled(tenantId),
     listarPaginas(tenantId),
+    listarRedirecionamentos(tenantId),
   ]);
   const base = {
     modelo: pronto.modelo,
@@ -73,7 +74,8 @@ async function conferir(tenantId: string, pagina: PaginaDoEditor) {
     chats: chatLigado
       ? chats.filter((c) => c.situacao === "published" && c.versaoPublicada !== null).map((c) => c.publicId)
       : [],
-    caminhos: paginas.map((p) => p.caminho),
+    // Endereço antigo que redireciona também leva a uma página.
+    caminhos: [...paginas.map((p) => p.caminho), ...Object.keys(redirecionamentos)],
   };
   return (confirmadas: readonly string[]) => faltaParaPublicar({ ...base, confirmadas });
 }
@@ -116,6 +118,9 @@ export async function publicarAPagina(o: {
         const religada = await salvarPagina(tenantId, id, rev, { situacao: "no_ar" });
         if (!religada.ok) return conflito();
         rev = religada.rev;
+      } else if ((await paginaDaLoja(tenantId, id))?.rev !== rev) {
+        // Outra publicação gravou depois da conferência: o `rev` daqui já não vale.
+        return conflito();
       }
     } else {
       const feita = await publicarPagina(tenantId, id, rev, o.userId);

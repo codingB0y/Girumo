@@ -29,6 +29,8 @@ let banco: SupabaseClient;
 let loja = "";
 let campanha = "";
 let paginaId = "";
+/** Endereços por onde a página passou num teste: sobram redirecionamento e linha da Jornada. */
+const largados: string[] = [];
 /** Como a loja estava antes, para devolver. */
 let liberadaAntes: boolean | null = null;
 let tinhaEndereco = false;
@@ -71,6 +73,11 @@ test.beforeAll(async ({ playwright }, info) => {
 
 test.afterAll(async () => {
   if (!loja) return;
+  if (largados.length) {
+    const { slug } = ok(await banco.from("site_settings").select("slug").eq("tenant_id", loja).single());
+    ok(await banco.from("site_redirects").delete().eq("tenant_id", loja).in("from_path", largados).select("from_path"));
+    ok(await banco.from("journey_pages").delete().eq("tenant_id", loja).in("path", largados.map((c) => `/s/${slug}${c}`)).select("path"));
+  }
   if (paginaId) {
     const caminho = await caminhoPublico().catch(() => null);
     if (caminho) ok(await banco.from("journey_pages").delete().eq("tenant_id", loja).eq("path", caminho).select("path"));
@@ -256,13 +263,9 @@ test("duas pessoas publicando ao mesmo tempo: sai uma versão só", async ({ pag
   const respostas = await Promise.all([publicar(), publicar()]);
 
   expect(await quantasVersoes(api)).toBe(antes + 1);
-  // Quem chegou depois leva 409. Numa janela de poucos ms leva 200 (lê o `rev` antes do outro gravar e o publicado
-  // depois, e acha que não mudou nada): por isso o teste não cobra o 409.
-  const [primeira, segunda] = respostas.map((r) => r.status()).sort();
-  expect(primeira).toBe(200);
-  expect([200, 409]).toContain(segunda);
-  const recusada = respostas.find((r) => r.status() === 409);
-  if (recusada) expect(await recusada.json()).toMatchObject({ motivo: "rev" });
+  // Quem chegou depois leva 409, mesmo que leia o publicado já depois do outro gravar.
+  expect(respostas.map((r) => r.status()).sort()).toEqual([200, 409]);
+  expect(await respostas.find((r) => r.status() === 409)!.json()).toMatchObject({ motivo: "rev" });
 });
 
 test("o endereço publicado entra no funil da Jornada, e o que a loja corrigiu não muda", async ({ page }) => {
@@ -275,4 +278,82 @@ test("o endereço publicado entra no funil da Jornada, e o que a loja corrigiu n
   const r = await page.request.post(`/api/site/paginas/${paginaId}/publicar`, { data: { rev } });
   expect(r.status()).toBe(200);
   expect(await linhas()).toEqual([{ funnel: "loja", source: "manual" }]);
+});
+
+/** Segura o primeiro pedido de `metodo` a `caminho` até `soltar`. `chegou` resolve quando ele sai da tela. */
+async function segurar(page: Page, metodo: string, caminho: string) {
+  let soltar!: () => void;
+  const preso = new Promise<void>((pronto) => (soltar = pronto));
+  const chegou = page.waitForRequest((r) => r.method() === metodo && r.url().endsWith(caminho));
+  await page.route(`**${caminho}`, async (rota) => {
+    if (rota.request().method() === metodo) await preso;
+    await rota.continue();
+  });
+  return { chegou, soltar };
+}
+
+test("nas folhas o foco não se perde, e o que se digita durante um envio fica", async ({ page }) => {
+  test.setTimeout(90_000);
+  const url = `/api/site/paginas/${paginaId}`;
+  await page.goto(`/painel/pages/site/${paginaId}`);
+  const botaoVersoes = page.getByRole("button", { name: "Versões", exact: true });
+  await expect(botaoVersoes).toBeEnabled({ timeout: 30_000 });
+  const versoes = page.getByRole("dialog", { name: "Versões publicadas" });
+  const voltarPara1 = versoes.getByRole("button", { name: "Voltar para a versão 1" });
+
+  await test.step("fechar as versões devolve o foco a quem abriu", async () => {
+    await botaoVersoes.click();
+    await expect(voltarPara1).toBeVisible();
+    await fechar(page, "Versões publicadas");
+    await expect.soft(botaoVersoes).toBeFocused({ timeout: 3_000 });
+  });
+
+  await test.step("escolher uma versão e cancelar levam o foco junto", async () => {
+    await botaoVersoes.click();
+    await voltarPara1.press("Enter");
+    await expect.soft(versoes.getByText("Voltar para a versão 1?")).toBeFocused({ timeout: 3_000 });
+    await versoes.getByRole("button", { name: "Cancelar" }).press("Enter");
+    await expect.soft(versoes.getByRole("list")).toBeFocused({ timeout: 3_000 });
+    await fechar(page, "Versões publicadas");
+  });
+
+  await test.step("voltar versão com o salvar no ar diz por que não foi", async () => {
+    const salvar = await segurar(page, "PATCH", url);
+    await abrirParte(page, "Chamada");
+    await campo(page, "titulo").fill(`Salvando ${SORTE}`);
+    await botaoVersoes.click();
+    await salvar.chegou;
+    await voltarPara1.click();
+    await versoes.getByRole("button", { name: "Voltar para esta", exact: true }).click();
+    await expect.soft(versoes.getByRole("alert")).toContainText("Espere terminar de salvar", { timeout: 3_000 });
+    salvar.soltar();
+    await expect(page.getByText("Rascunho salvo", { exact: true })).toBeVisible();
+    await fechar(page, "Versões publicadas");
+  });
+
+  await test.step("busca: o que se digita durante o envio fica", async () => {
+    const titulo = page.locator("#modelo-busca-titulo");
+    await titulo.fill("Busca enviada");
+    const envio = await segurar(page, "PUT", `${url}/busca`);
+    await page.locator("form", { has: titulo }).getByRole("button", { name: "Salvar", exact: true }).click();
+    await envio.chegou;
+    await titulo.fill("Busca digitada depois");
+    envio.soltar();
+    await expect(page.getByText("Salvo.", { exact: true })).toBeVisible();
+    await expect.soft(titulo).toHaveValue("Busca digitada depois", { timeout: 3_000 });
+  });
+
+  await test.step("endereço: o que se digita durante o envio fica", async () => {
+    const endereco = page.locator("#modelo-endereco");
+    const enviado = `e2e-enviado-${SORTE}`;
+    largados.push(`/${await endereco.inputValue()}`, `/${enviado}`);
+    await endereco.fill(enviado);
+    const envio = await segurar(page, "PUT", `${url}/endereco`);
+    await page.getByRole("button", { name: "Mudar endereço" }).click();
+    await envio.chegou;
+    await endereco.fill(`e2e-depois-${SORTE}`);
+    envio.soltar();
+    await expect(page.getByText(/^Endereço mudado/)).toBeVisible();
+    await expect.soft(endereco).toHaveValue(`e2e-depois-${SORTE}`, { timeout: 3_000 });
+  });
 });

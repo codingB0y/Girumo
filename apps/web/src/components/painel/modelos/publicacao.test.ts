@@ -76,14 +76,16 @@ test("versões: a atual é marcada e só volta a ela se houver mudança", () => 
   assert.deepEqual(linhas.map((l) => [l.atual, l.podeVoltar]), [[true, false], [false, true]]);
   assert.equal(linhasDasVersoes(versoes, 2, true)[0].podeVoltar, true);
 
-  const lista = (escolhida: number | null, pausada = false) => renderToStaticMarkup(createElement(ListaDeVersoes, {
-    linhas, pausada, escolhida, aoEscolher: noop, aoConfirmar: noop, ocupado: false, erro: null,
+  const lista = (escolhida: number | null, pausada = false, erro: string | null = null) => renderToStaticMarkup(createElement(ListaDeVersoes, {
+    linhas, pausada, escolhida, aoEscolher: noop, aoConfirmar: noop, ocupado: false, erro,
   }));
   assert.match(lista(null), /Versão atual/);
   assert.equal(lista(null).match(/>Voltar para esta</g)?.length, 1);
   assert.match(lista(1), /mudanças que não foram publicadas se perdem[\s\S]*entra no ar como uma versão nova/);
   assert.doesNotMatch(lista(1), /volta ao ar/);
   assert.match(lista(1, true), /está pausada e volta ao ar/);
+  // A confirmação também diz por que não deu.
+  assert.match(lista(1, false, "Espere terminar de salvar."), /role="alert"[^>]*>Espere terminar/);
 });
 
 test("endereço: prefixo com e sem domínio próprio", () => {
@@ -147,7 +149,7 @@ test("botões do cabeçalho em cada situação", () => {
 
 function cartao(resposta = RESPOSTA): string {
   return renderToStaticMarkup(createElement(CartaoDaPagina, {
-    modelo: modeloDeTeste, resposta, conteudo: modeloDeTeste.exemplo, podeAgir: true,
+    modelo: modeloDeTeste, resposta, conteudo: modeloDeTeste.exemplo, escondidas: [], podeAgir: true,
     aoMudarEndereco: async () => ({ ok: true, mensagem: "" }), aoSalvarBusca: async () => ({ ok: true, mensagem: "" }),
     aoMudarSujo: noop,
   }));

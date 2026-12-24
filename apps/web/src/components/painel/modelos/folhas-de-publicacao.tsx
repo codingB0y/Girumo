@@ -8,7 +8,7 @@ import type { Modelo } from "@/lib/modelos/tipos";
 
 import { PRIMARIO, SECUNDARIO } from "./formulario";
 import { instrucaoDaFalta, linhasDasVersoes, podePublicarDaFolha, type LinhaDaVersao } from "./publicacao-regras";
-import type { Publicacao } from "./use-publicacao";
+import { ID_LISTA_DE_VERSOES, ID_PERGUNTA_DA_VERSAO, type Publicacao } from "./use-publicacao";
 
 const ERRO = "text-13 font-medium text-danger-700";
 
@@ -97,10 +97,11 @@ export function ListaDeVersoes(p: PropsDasVersoes) {
   if (p.escolhida !== null) {
     return (
       <div className="grid gap-4 pb-2">
-        <p className="text-15 text-volt-950">
+        <p id={ID_PERGUNTA_DA_VERSAO} tabIndex={-1} className="text-15 text-volt-950">
           {`Voltar para a versão ${p.escolhida}? As mudanças que não foram publicadas se perdem, e ela entra no ar como uma versão nova.`}
           {p.pausada && " A página está pausada e volta ao ar."}
         </p>
+        {p.erro && <p role="alert" className={ERRO}>{p.erro}</p>}
         <div className="flex flex-wrap justify-end gap-2">
           <button type="button" className={SECUNDARIO} disabled={p.ocupado} onClick={() => p.aoEscolher(null)}>Cancelar</button>
           <button type="button" className={PRIMARIO} disabled={p.ocupado} onClick={() => p.aoConfirmar(p.escolhida!)}>
@@ -113,7 +114,7 @@ export function ListaDeVersoes(p: PropsDasVersoes) {
   return (
     <div className="grid gap-2 pb-2">
       {p.erro && <p role="alert" className={ERRO}>{p.erro}</p>}
-      <ul className="grid divide-y divide-line-200">
+      <ul id={ID_LISTA_DE_VERSOES} tabIndex={-1} className="grid divide-y divide-line-200">
         {p.linhas.map((l) => (
           <li key={l.versao} className="flex min-h-14 flex-wrap items-center justify-between gap-2 py-2">
             <span className="text-15 text-volt-950">

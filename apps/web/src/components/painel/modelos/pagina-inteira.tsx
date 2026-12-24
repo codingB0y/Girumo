@@ -22,6 +22,7 @@ type Props = {
   modelo: Modelo;
   resposta: RespostaDoEditor;
   conteudo: Conteudo;
+  escondidas: readonly string[];
   podeAgir: boolean;
   aoMudarEndereco: (caminho: string) => Promise<Retorno>;
   aoSalvarBusca: (busca: Busca) => Promise<Retorno>;
@@ -43,7 +44,7 @@ function Recado({ retorno }: { retorno: Retorno | null }) {
 }
 
 /** O que vale para a página toda: endereço, cara do link na busca e no WhatsApp, e o funil. */
-export function CartaoDaPagina({ modelo, resposta, conteudo, podeAgir, aoMudarEndereco, aoSalvarBusca, aoMudarSujo }: Props) {
+export function CartaoDaPagina({ modelo, resposta, conteudo, escondidas, podeAgir, aoMudarEndereco, aoSalvarBusca, aoMudarSujo }: Props) {
   const { pagina, dominio, marca } = resposta;
   const salva = buscaSalva(pagina.busca);
   /** `null` = nada digitado: vale o que está salvo. */
@@ -64,22 +65,24 @@ export function CartaoDaPagina({ modelo, resposta, conteudo, podeAgir, aoMudarEn
   }, [sujo, aoMudarSujo]);
 
   const prefixo = prefixoDoEndereco({ site: getPublicSiteUrl(), endereco: resposta.endereco, dominio, caminho: pagina.caminho });
-  const padrao = buscaPadrao({ modelo, conteudo, marca });
+  const padrao = buscaPadrao({ modelo, conteudo, marca, escondidas });
   const imagem = b.imagem ?? padrao.imagem;
   const miniatura = imagem ? urlDaImagem(imagem, 640) : null;
 
   async function mudarEndereco(caminho: string) {
     setDoEndereco(null);
     const r = await aoMudarEndereco(caminho);
-    if (r.ok) setEndereco(null);
+    // O que foi digitado durante o envio fica.
+    if (r.ok) setEndereco((atual) => (atual === caminho ? null : atual));
     setDoEndereco(r);
   }
 
   async function salvar(e: FormEvent) {
     e.preventDefault();
     setDaBusca(null);
-    const r = await aoSalvarBusca(b);
-    if (r.ok) setBusca(null);
+    const enviada = b;
+    const r = await aoSalvarBusca(enviada);
+    if (r.ok) setBusca((atual) => (atual === enviada ? null : atual));
     setDaBusca(r);
   }
 

@@ -7,6 +7,7 @@ import { lerMarca } from "./marca";
 import {
   buscaPadrao, conferirCaminho, enderecoPublico, faltaParaPublicar, mesmaFoto, paginasDoFunil,
 } from "./publicar";
+import { modeloQuiz } from "./quiz";
 import { modeloDeTeste as M } from "./teste/modelo-de-teste";
 import type { Conteudo, Modelo } from "./tipos";
 
@@ -157,18 +158,49 @@ test("busca padrão: título, texto e a primeira foto da loja", () => {
     modelo: M,
     conteudo: { titulo: "Moda na {loja}", titulo_destaque: "no atacado", texto: "Kits da {loja}", foto_capa: { exemplo: "capa.webp" }, galeria: [{ foto: { midia: "g_1", alt: "" } }] },
     marca: MARCA,
+    escondidas: [],
   });
   assert.deepEqual(b, { titulo: "Moda na Loja A no atacado", descricao: "Kits da Loja A", imagem: "g_1" });
 });
 
 test("busca padrão vazia: nome da loja ou do modelo, faixa, logo; corta na palavra", () => {
-  assert.deepEqual(buscaPadrao({ modelo: M, conteudo: { faixa: "Entre no grupo" }, marca: MARCA }),
+  assert.deepEqual(buscaPadrao({ modelo: M, conteudo: { faixa: "Entre no grupo" }, marca: MARCA, escondidas: [] }),
     { titulo: "Loja A", descricao: "Entre no grupo", imagem: "logo_1" });
-  assert.deepEqual(buscaPadrao({ modelo: M, conteudo: {}, marca: lerMarca({}) }),
+  assert.deepEqual(buscaPadrao({ modelo: M, conteudo: {}, marca: lerMarca({}), escondidas: [] }),
     { titulo: "Modelo de teste", descricao: "", imagem: null });
-  const longo = buscaPadrao({ modelo: M, conteudo: { titulo: "palavra ".repeat(20), texto: "palavra ".repeat(40) }, marca: MARCA });
+  const longo = buscaPadrao({ modelo: M, conteudo: { titulo: "palavra ".repeat(20), texto: "palavra ".repeat(40) }, marca: MARCA, escondidas: [] });
   assert.equal(longo.titulo, "palavra ".repeat(7).trim());
   assert.equal(longo.descricao, "palavra ".repeat(19).trim());
+});
+
+test("busca padrão: parte escondida não dá título, descrição nem imagem", () => {
+  const conteudo = { titulo: "Título", texto: "Texto", galeria: [{ foto: { midia: "g_1", alt: "" } }] };
+  const escondidas = M.partes.filter((p) => p.podeEsconder).map((p) => p.id);
+  assert.ok(escondidas.includes("vitrine"));
+  assert.equal(buscaPadrao({ modelo: M, conteudo, marca: MARCA, escondidas }).imagem, "logo_1");
+  // Numa cópia do modelo, a parte dos textos também pode sair.
+  const texto = { id: "texto", nome: "Texto", tipo: "texto", max: 80 } as const;
+  const modelo: Modelo = {
+    ...M,
+    partes: [...M.partes, { id: "extra", nome: "Extra", campos: [texto] }].map((p) => ({ ...p, podeEsconder: true })),
+  };
+  assert.deepEqual(buscaPadrao({ modelo, conteudo, marca: MARCA, escondidas: modelo.partes.map((p) => p.id) }),
+    { titulo: "Loja A", descricao: "", imagem: "logo_1" });
+});
+
+test("busca padrão do quiz: título e texto da abertura", () => {
+  const b = buscaPadrao({ modelo: modeloQuiz, conteudo: { capa_titulo: "Qual é o seu kit?", capa_texto: "Responda e veja." }, marca: MARCA, escondidas: [] });
+  assert.deepEqual([b.titulo, b.descricao], ["Qual é o seu kit?", "Responda e veja."]);
+});
+
+test("quiz sem WhatsApp da loja não publica: o botão do resultado sumiria", () => {
+  const de = (marca: typeof MARCA) =>
+    faltaParaPublicar({ ...entrada, modelo: modeloQuiz, conteudo: modeloQuiz.exemplo, confirmadas: [], marca })
+      .filter((f) => f.motivo === "sem_destino");
+  assert.deepEqual(de(lerMarca({ nome: "Loja A" })), [
+    { parte: "resultado", campo: "res_botao", nome: "Botão do WhatsApp", motivo: "sem_destino", aviso: "Cadastre o WhatsApp da loja." },
+  ]);
+  assert.deepEqual(de(MARCA), []);
 });
 
 const SITE = "https://www.girumo.com.br";

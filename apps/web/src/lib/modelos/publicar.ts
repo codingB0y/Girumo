@@ -50,8 +50,14 @@ function semDestino(campo: Campo, valor: unknown, d: Destinos): string | null {
   return null;
 }
 
+/**
+ * Modelos que usam o WhatsApp da loja direto, sem campo de link: sem o número, o botão some. O valor é o campo que
+ * leva a pendência.
+ */
+const BOTAO_DO_WHATSAPP: Readonly<Record<string, string>> = { quiz: "res_botao" };
+
 /** Os textos de uma chave de promessa (`beneficios.texto` = o `texto` de todo item de `beneficios`). */
-function frasesDe(c: Conteudo, chave: string, marca: Marca): string[] {
+export function frasesDaPromessa(c: Conteudo, chave: string): string[] {
   const pedacos = chave.split(".");
   const campo = pedacos.pop()!;
   let donos: (Conteudo | ItemDeLista)[] = [c];
@@ -63,7 +69,7 @@ function frasesDe(c: Conteudo, chave: string, marca: Marca): string[] {
   }
   return donos.flatMap((dono) => {
     const v = valorDe(dono, campo);
-    return typeof v === "string" && v.trim() ? [trocarLoja(v, marca)] : [];
+    return typeof v === "string" && v.trim() ? [v] : [];
   });
 }
 
@@ -77,7 +83,7 @@ export function faltaParaPublicar(o: Destinos & {
   const faltas = new Map<string, Falta>(
     pendencias(o.modelo, o.conteudo, o.confirmadas, o.escondidas).map((p) => [
       p.campo,
-      p.confirmar ? { ...p, frases: frasesDe(o.conteudo, p.confirmar, o.marca) } : p,
+      p.confirmar ? { ...p, frases: frasesDaPromessa(o.conteudo, p.confirmar).map((f) => trocarLoja(f, o.marca)) } : p,
     ]),
   );
   const naOrdem: Falta[] = [];
@@ -87,7 +93,8 @@ export function faltaParaPublicar(o: Destinos & {
       const caminho = onde + campo.id;
       const valor = valorDe(c, campo.id);
       const pendente = faltas.get(caminho);
-      const aviso = pendente ? null : semDestino(campo, valor, o);
+      const semNumero = campo.id === BOTAO_DO_WHATSAPP[o.modelo.id] && !o.marca.whatsapp;
+      const aviso = pendente ? null : semNumero ? "Cadastre o WhatsApp da loja." : semDestino(campo, valor, o);
       if (pendente) naOrdem.push(pendente);
       else if (aviso) naOrdem.push({ parte, campo: caminho, nome: campo.nome, motivo: "sem_destino", aviso });
       // Lista com pendência própria: os itens só são conferidos depois que ela estiver certa. A promessa não é dela.
@@ -202,18 +209,22 @@ function primeiraFoto(campos: readonly Campo[], c: Conteudo | ItemDeLista): stri
 }
 
 /** O título, a descrição e a imagem da busca quando a loja não escreveu os dela. `imagem` é o id da mídia. */
-export function buscaPadrao(o: { modelo: Modelo; conteudo: Conteudo; marca: Marca }): {
+export function buscaPadrao(o: { modelo: Modelo; conteudo: Conteudo; marca: Marca; escondidas: readonly string[] }): {
   titulo: string; descricao: string; imagem: string | null;
 } {
+  const fora = escondidasDoModelo(o.modelo, o.escondidas);
+  const naTela = camposDoModelo({ ...o.modelo, partes: o.modelo.partes.filter((p) => !fora.includes(p.id)) });
+  const escondidos = new Set(camposDoModelo(o.modelo).filter((c) => !naTela.includes(c)).map((c) => c.id));
   const escrito = (campo: string) => {
-    const v = valorDe(o.conteudo, campo);
+    const v = escondidos.has(campo) ? "" : valorDe(o.conteudo, campo);
     return typeof v === "string" ? trocarLoja(v, o.marca).trim() : "";
   };
   const titulo = [escrito("titulo"), escrito("titulo_destaque")].filter(Boolean).join(" ");
   return {
-    titulo: cortar(titulo || o.marca.nome || o.modelo.nome, TITULO_MAX),
-    descricao: cortar(escrito("texto") || escrito("faixa"), DESCRICAO_MAX),
-    imagem: primeiraFoto(camposDoModelo(o.modelo), o.conteudo) ?? o.marca.logo,
+    // `capa_*` são os ids do quiz.
+    titulo: cortar(titulo || escrito("capa_titulo") || o.marca.nome || o.modelo.nome, TITULO_MAX),
+    descricao: cortar(escrito("texto") || escrito("capa_texto") || escrito("faixa"), DESCRICAO_MAX),
+    imagem: primeiraFoto(naTela, o.conteudo) ?? o.marca.logo,
   };
 }
 
