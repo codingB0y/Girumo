@@ -1,3 +1,4 @@
+import { jornadaCadastroDaPagina } from "@/lib/jornada/contatos";
 import {
   confirmLpCapture,
   getPublishedPageBySlug,
@@ -101,6 +102,14 @@ export async function POST(req: Request) {
       idemKey: captureIdemKey(),
       userAgent,
       ipHash: hashIp(req),
+    });
+
+    // Jornada: a visita vem nos cookies deste pedido. Roda depois da resposta e nunca lança.
+    jornadaCadastroDaPagina({
+      tenantId: page.tenant_id,
+      cookie: req.headers.get("cookie"),
+      host: req.headers.get("host"),
+      whatsapp,
     });
 
     // O destino só existe depois da captura dar certo — nunca antes, e nunca no HTML.
