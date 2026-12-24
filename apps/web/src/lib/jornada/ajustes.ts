@@ -34,6 +34,14 @@ const funilProprio = z.strictObject({
 });
 export type FunilProprio = z.infer<typeof funilProprio>;
 
+/** `custom_funnels` é jsonb: o que não tiver a forma fica de fora, como no relatório. */
+export function funisDaLoja(guardados: readonly unknown[]): FunilProprio[] {
+  return guardados.flatMap((f) => {
+    const lido = funilProprio.safeParse(f);
+    return lido.success ? [lido.data] : [];
+  });
+}
+
 export const corpoDosAjustes = z
   .strictObject({
     dominios: z.array(endereco).max(MAX_DOMINIOS),
