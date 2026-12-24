@@ -1,0 +1,185 @@
+/**
+ * Compara um modelo de página com a página original, ponto a ponto, em quatro larguras.
+ *
+ *   node infra/scripts/comparar-modelo.mjs --modelo <id> --original <url> --conteudo <arquivo.json> [--saida <pasta>]
+ *
+ * O modelo é desenhado direto por `renderPagina`, sem banco. O conteúdo e as fotos reais ficam FORA do repositório,
+ * assim como as imagens geradas. O arquivo de conteúdo:
+ *   { "conteudo": {…}, "marca": {…}, "escondidas": [], "grupos": {}, "midias": { "<id de mídia>": "<arquivo, relativo a ele>" } }
+ * Sai com 1 se alguma largura tiver 0,5% ou mais de pontos diferentes.
+ */
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { dirname, extname, join, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+
+import { chromium } from "@playwright/test";
+import { register } from "tsx/cjs/api";
+
+const LARGURAS = [360, 390, 768, 1280];
+const LIMITE = 0.5;
+/** Folga por canal (0..255) para o arredondamento de cor e de reamostragem. */
+const FOLGA = 8;
+const ORIGEM = "https://modelo.comparador.test";
+const NONCE = "Y29tcGFyYWRvci1kZS1tb2RlbG8=";
+const REPO = realpathSync(fileURLToPath(new URL("../..", import.meta.url)));
+const WEB = join(REPO, "apps/web");
+const TIPOS = {
+  ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".avif": "image/avif",
+  ".svg": "image/svg+xml", ".woff2": "font/woff2",
+};
+
+function sair(mensagem) {
+  console.error(mensagem);
+  process.exit(2);
+}
+
+function foraDoRepo(caminho, oQue) {
+  let real = resolve(caminho);
+  try {
+    real = realpathSync(real);
+  } catch {
+    // Ainda não existe.
+  }
+  if (real === REPO || real.startsWith(REPO + sep)) sair(`${oQue} tem de ficar fora do repositório: ${real}`);
+  return real;
+}
+
+const { values: op } = parseArgs({
+  options: { modelo: { type: "string" }, original: { type: "string" }, conteudo: { type: "string" }, saida: { type: "string" } },
+});
+if (!op.modelo || !op.original || !op.conteudo) sair("Uso: --modelo <id> --original <url> --conteudo <arquivo> [--saida <pasta>]");
+
+const arquivo = foraDoRepo(op.conteudo, "O conteúdo");
+const saida = foraDoRepo(op.saida ?? join(tmpdir(), `comparar-${op.modelo}`), "A saída");
+mkdirSync(saida, { recursive: true });
+const dados = JSON.parse(readFileSync(arquivo, "utf8"));
+
+// Os módulos do app são TypeScript com o alias `@/`, resolvido pelo tsconfig dele.
+process.env.TSX_TSCONFIG_PATH = join(WEB, "tsconfig.json");
+register();
+const importar = createRequire(join(WEB, "src/lib/modelos/registro.ts"));
+const [{ modeloPronto }, { montarContexto }, { lerMarca }, { renderPagina }] =
+  ["./registro.ts", "./contexto.ts", "./marca.ts", "./render.ts"].map((m) => importar(m));
+
+const modelo = modeloPronto(op.modelo)?.modelo;
+if (!modelo) sair(`Modelo desconhecido: ${op.modelo}`);
+const marca = lerMarca(dados.marca);
+const contexto = montarContexto({
+  modelo, modo: "publica", conteudo: dados.conteudo, marca, lugar: { uso: "principal", loja: "loja-exemplo" },
+  escondidas: dados.escondidas ?? [], grupos: dados.grupos ?? {}, produtos: dados.produtos ?? [], filho: dados.filho ?? null,
+});
+const html = renderPagina(
+  {
+    modelo, contexto, medidor: null, rastreio: { pixel: null, ga4: null },
+    busca: { titulo: marca.nome, descricao: "", imagem: null, indexar: false, canonica: null },
+  },
+  { modo: "publica", nonce: NONCE },
+);
+
+function doDisco(rota, caminho) {
+  try {
+    return rota.fulfill({ body: readFileSync(caminho), contentType: TIPOS[extname(caminho).toLowerCase()] ?? "application/octet-stream" });
+  } catch {
+    console.error(`faltou o arquivo ${caminho}`);
+    return rota.fulfill({ status: 404, body: "" });
+  }
+}
+
+function servirModelo(rota) {
+  const url = new URL(rota.request().url());
+  if (url.origin !== ORIGEM) return rota.abort();
+  if (url.pathname === "/") return rota.fulfill({ body: html, contentType: "text/html; charset=utf-8" });
+  const daMidia = url.pathname === "/_next/image" ? url.searchParams.get("url") : url.pathname;
+  const id = /^\/api\/p\/media\/([A-Za-z0-9_-]+)$/.exec(daMidia ?? "")?.[1];
+  if (id) return doDisco(rota, resolve(dirname(arquivo), dados.midias?.[id] ?? `sem-midia-${id}`));
+  const publico = resolve(WEB, "public", `.${url.pathname}`);
+  return publico.startsWith(join(WEB, "public") + sep) ? doDisco(rota, publico) : rota.abort();
+}
+
+/** A original no ar: só o que é da própria origem. Widget, pixel e medição de fora não são desenho da página. */
+function soDaOrigem(origem) {
+  return (rota) => (new URL(rota.request().url()).origin === origem ? rota.continue() : rota.abort());
+}
+
+async function fotografar(navegador, endereco, largura, rotas) {
+  const contexto = await navegador.newContext({
+    viewport: { width: largura, height: 800 }, deviceScaleFactor: 1, reducedMotion: "reduce", bypassCSP: true,
+    ...(process.env.HTTPS_PROXY && endereco.startsWith("http") && !endereco.startsWith(ORIGEM)
+      ? { proxy: { server: process.env.HTTPS_PROXY } }
+      : {}),
+  });
+  const pagina = await contexto.newPage();
+  await pagina.route("**/*", rotas);
+  await pagina.goto(endereco, { waitUntil: "load" });
+  await pagina.addStyleTag({ content: "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}" });
+  await pagina.evaluate(async () => {
+    const imagens = [...document.images];
+    imagens.forEach((i) => (i.loading = "eager"));
+    await Promise.all(imagens.map((i) => i.decode().catch(() => console.warn("imagem não abriu"))));
+    await document.fonts.ready;
+  });
+  await pagina.waitForLoadState("networkidle");
+  await pagina.waitForTimeout(500);
+  const png = await pagina.screenshot({ fullPage: true, animations: "disabled" });
+  await contexto.close();
+  return png;
+}
+
+/** A conta é feita num canvas do próprio navegador: nada de dependência nova. */
+async function comparar(pagina, a, b) {
+  return pagina.evaluate(
+    async ({ a, b, folga }) => {
+      const abrir = async (dado) => createImageBitmap(await (await fetch(`data:image/png;base64,${dado}`)).blob());
+      const [ia, ib] = await Promise.all([abrir(a), abrir(b)]);
+      const l = Math.max(ia.width, ib.width);
+      const h = Math.max(ia.height, ib.height);
+      const ler = (i) => {
+        const x = new OffscreenCanvas(l, h).getContext("2d", { willReadFrequently: true });
+        x.drawImage(i, 0, 0);
+        return x.getImageData(0, 0, l, h).data;
+      };
+      const da = ler(ia);
+      const db = ler(ib);
+      const tela = new OffscreenCanvas(l, h);
+      const x = tela.getContext("2d");
+      const dif = x.createImageData(l, h);
+      let diferentes = 0;
+      for (let p = 0; p < da.length; p += 4) {
+        const outro = [0, 1, 2, 3].some((c) => Math.abs(da[p + c] - db[p + c]) > folga);
+        if (outro) diferentes++;
+        dif.data.set(outro ? [255, 0, 0, 255] : [da[p] >> 2, da[p + 1] >> 2, da[p + 2] >> 2, 255], p);
+      }
+      x.putImageData(dif, 0, 0);
+      const bytes = new Uint8Array(await (await tela.convertToBlob({ type: "image/png" })).arrayBuffer());
+      let texto = "";
+      for (let i = 0; i < bytes.length; i += 32768) texto += String.fromCharCode(...bytes.subarray(i, i + 32768));
+      return { porcento: (100 * diferentes) / (l * h), alturas: [ia.height, ib.height], png: btoa(texto) };
+    },
+    { a: a.toString("base64"), b: b.toString("base64"), folga: FOLGA },
+  );
+}
+
+// CHROMIUM_PATH: para quem tem um Chromium instalado de outra versão.
+const navegador = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+const conta = await navegador.newPage();
+const origem = new URL(op.original).origin;
+const linhas = [];
+let passou = true;
+for (const largura of LARGURAS) {
+  const original = await fotografar(navegador, op.original, largura, soDaOrigem(origem));
+  const nosso = await fotografar(navegador, `${ORIGEM}/`, largura, servirModelo);
+  const r = await comparar(conta, original, nosso);
+  writeFileSync(join(saida, `${largura}-original.png`), original);
+  writeFileSync(join(saida, `${largura}-modelo.png`), nosso);
+  writeFileSync(join(saida, `${largura}-diferenca.png`), Buffer.from(r.png, "base64"));
+  passou &&= r.porcento < LIMITE;
+  linhas.push(`| ${largura} | ${r.porcento.toFixed(3)}% | ${r.alturas[0]} | ${r.alturas[1]} |`);
+}
+await navegador.close();
+
+console.log(`| Largura | Pontos diferentes (folga ${FOLGA}/255) | Altura original | Altura modelo |\n|---|---|---|---|\n${linhas.join("\n")}`);
+console.log(`\nImagens em ${saida}`);
+process.exit(passou ? 0 : 1);
