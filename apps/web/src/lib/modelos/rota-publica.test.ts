@@ -2,13 +2,24 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { PaginaLida } from "./leitura";
+import { slugDaCategoria } from "./caminho";
 import { responderSite, type DepsDoSite } from "./rota-publica";
 import { lerVitrine } from "@/lib/stores/store-products";
 import { marcaDaLoja } from "@/lib/stores/jornada-sites";
 import { problemasDoHtml } from "./teste/conferir";
 import { modeloDaSacola } from "./teste/modelo-da-sacola";
 import { modeloDeTeste } from "./teste/modelo-de-teste";
-import type { ProdutoNaPagina } from "./tipos";
+import type { Modelo, ProdutoNaPagina } from "./tipos";
+
+const CATEGORIAS: Modelo = {
+  ...modeloDeTeste,
+  filhos: "categoria",
+  resolverFilho: (c, conhecidas) =>
+    !conhecidas.includes(c.filho!) ? "nao_existe"
+      : c.produtos.some((p) => slugDaCategoria(p.categoria ?? "") === c.filho) ? { titulo: "Conjuntos", descricao: "Conjuntos no atacado" }
+        : "vazio",
+  corpo: (c) => `<main data-caminho="${c.caminho}">${c.produtos.map((p) => `<b>${p.nome}</b>`).join("")}</main>`,
+};
 
 const A = "11111111-1111-4111-8111-111111111111";
 const B = "22222222-2222-4222-8222-222222222222";
@@ -64,8 +75,18 @@ function cenario(o: Cenario = {}) {
       if (o.quebra === "produtos") throw new Error("falhou o sku-1");
       return o.catalogo ?? PRODUTOS.filter((p) => tenantId === A && skus.includes(p.sku));
     },
+    catalogo: async (tenantId) => {
+      pedidos.push(`catalogo:${tenantId}`);
+      if (o.quebra === "catalogo") throw new Error("falhou o sku-1");
+      return tenantId === A ? { produtos: o.catalogo ?? [], categorias: ["conjuntos", "vazia"] } : { produtos: [], categorias: [] };
+    },
     itens: async (tenantId, skus) => ITENS.filter((i) => tenantId === A && skus.includes(i.sku)),
-    modelo: (id) => id === "loja" ? { modelo: modeloDaSacola } : (id === "grupo-vip" ? { modelo: modeloDeTeste } : id === "produto" ? { modelo: { ...modeloDeTeste, filhos: "produto" } } : null),
+    modelo: (id) =>
+      id === "catalogo" ? { modelo: CATEGORIAS }
+      : id === "loja" ? { modelo: modeloDaSacola }
+      : id === "grupo-vip" ? { modelo: modeloDeTeste }
+      : id === "produto" ? { modelo: { ...modeloDeTeste, filhos: "produto" } }
+      : null,
   };
   const abrir = (caminho: string, host = "www.girumo.com.br") => {
     const url = new URL(caminho, "https://interno.test");
@@ -268,6 +289,62 @@ test("catálogo fora: a página abre sem produtos e o log não leva SKU nem erro
   const r = await cenario({ paginas: comProdutos(), quebra: "produtos" }).abrir("/s/loja-a/vip");
   assert.equal(r.status, 200);
   assert.deepEqual(log, [["[site] produtos da página não lidos"]]);
+});
+
+const DO_CATALOGO: Cenario = { paginas: { "/catalogo": pagina("catalogo") }, catalogo: [{ ...PRODUTO, categoria: "Conjuntos" }] };
+
+test("catálogo: a geral e a de categoria saem da mesma linha, cada uma com título, descrição e canônica", async () => {
+  const c = cenario(DO_CATALOGO);
+  const geral = await (await c.abrir("/s/loja-a/catalogo?utm_source=x")).text();
+  assert.match(geral, /<title>Atacado<\/title>/);
+  assert.match(geral, /name="description" content="Peças"/);
+  assert.match(geral, /rel="canonical" href="https:\/\/www\.girumo\.com\.br\/s\/loja-a\/catalogo"/);
+  assert.match(geral, /data-caminho="\/catalogo"/);
+  const r = await c.abrir("/s/loja-a/catalogo/conjuntos");
+  const html = await r.text();
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get("x-robots-tag"), "noindex");
+  assert.match(html, /<title>Conjuntos · Atacado<\/title>/);
+  assert.match(html, /name="description" content="Conjuntos no atacado"/);
+  assert.match(html, /rel="canonical" href="https:\/\/www\.girumo\.com\.br\/s\/loja-a\/catalogo\/conjuntos"/);
+  assert.match(html, /data-caminho="\/catalogo"/);
+  assert.match(html, /Vestido Lua/);
+  assert.equal(c.pedidos.some((p) => p.startsWith("produtos:")), false, "a página de categorias lê o catálogo, não SKUs");
+});
+
+test("catálogo no domínio de links: canônica no host da loja", async () => {
+  const html = await (await cenario(DO_CATALOGO).abrir("/s/_dominio/catalogo/conjuntos", "links.loja-a.test")).text();
+  assert.match(html, /rel="canonical" href="https:\/\/links\.loja-a\.test\/s\/catalogo\/conjuntos"/);
+});
+
+test("categoria inventada: 404 da loja; categoria que ficou vazia: leva à geral, com a query", async () => {
+  const c = cenario(DO_CATALOGO);
+  const inventada = await c.abrir("/s/loja-a/catalogo/nada");
+  assert.equal(inventada.status, 404);
+  assert.match(await inventada.text(), /Loja A/);
+  const vazia = await c.abrir("/s/loja-a/catalogo/vazia?utm_source=x");
+  assert.equal(vazia.status, 302);
+  assert.equal(vazia.headers.get("location"), "/s/loja-a/catalogo?utm_source=x");
+  assert.equal(vazia.headers.get("cache-control"), "no-store");
+  assert.equal((await c.abrir("/s/_dominio/catalogo/vazia", "links.loja-a.test")).headers.get("location"), "/s/catalogo");
+});
+
+test("catálogo de outra loja: B não vê a página nem a categoria de A", async () => {
+  const c = cenario(DO_CATALOGO);
+  for (const caminho of ["/s/loja-b/catalogo", "/s/loja-b/catalogo/conjuntos"]) {
+    const r = await c.abrir(caminho);
+    assert.equal(r.status, 404, caminho);
+    assert.equal((await r.text()).includes("Vestido Lua"), false, caminho);
+  }
+  assert.equal(c.pedidos.some((p) => p.startsWith("catalogo:")), false);
+});
+
+test("catálogo fora: a geral e a categoria abrem sem produtos, sem 404 nem redirecionamento", async (t) => {
+  const log: unknown[][] = [];
+  t.mock.method(console, "error", (...a: unknown[]) => void log.push(a));
+  const c = cenario({ ...DO_CATALOGO, quebra: "catalogo" });
+  for (const caminho of ["/s/loja-a/catalogo", "/s/loja-a/catalogo/conjuntos"]) assert.equal((await c.abrir(caminho)).status, 200, caminho);
+  assert.deepEqual(log, [["[site] produtos da página não lidos"], ["[site] produtos da página não lidos"]]);
 });
 
 const daSacola = (): Cenario => ({ paginas: { "/loja": { ...pagina("loja"), publicada: { conteudo: { produtos: ["101", "102"] }, escondidas: [], versaoDoModelo: 1 } }, "/vip": pagina() } });

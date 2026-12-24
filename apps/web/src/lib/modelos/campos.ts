@@ -135,7 +135,7 @@ export function conteudoSeguro(m: Modelo, bruto: unknown): Conteudo {
 /** Página deste modelo mostra produto: tem campo `produtos` (também em lista) ou uma página por produto ou categoria. */
 export function modeloVende(m: Modelo): boolean {
   const tem = (campos: readonly Campo[]): boolean => campos.some((c) => c.tipo === "produtos" || (c.tipo === "lista" && tem(c.item)));
-  return Boolean(m.filhos) || tem(camposDoModelo(m));
+  return !m.semSacola && (Boolean(m.filhos) || tem(camposDoModelo(m)));
 }
 
 export function valorDe(c: Conteudo | ItemDeLista, campo: string): ValorDeCampo {
