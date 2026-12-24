@@ -87,7 +87,7 @@ function mundo(forma: Forma = "hash", outros: Destino[] = []) {
   let estado: Record<string, unknown> = {};
   const rodar = async (muda: Partial<DepsDosPublicos> = {}) => {
     // Um destino por rodada, como no cron.
-    const r = await criarTarefaPublicos([...outros, destinoMeta({ parado: false }, deps)], { ...DEPS_DOS_PUBLICOS, ligada: async () => true, ...muda }).rodar({
+    const r = await criarTarefaPublicos([...outros, destinoMeta({ parado: false }, deps)], { ...DEPS_DOS_PUBLICOS, ligada: async () => true, liberada: async () => true, ...muda }).rodar({
       tenantId: a, agora: new Date(g.agora), cursor: null, estado, acabou: () => false, avancar: async (_c, novo) => { estado = structuredClone(novo ?? estado); },
     });
     z.processar();
@@ -302,6 +302,17 @@ test("desligada com saída pendente: ela termina, e ninguém mais entra", async 
   await noGrupo([...ate(110, 2), 300]);
   m.z.cai = false;
   await m.outroDia();
+  assert.deepEqual([m.tem(1), m.tem(300), m.quantos()], [false, false, 109]);
+});
+
+test("a liberação saiu e a conexão sobrou na Zernio: ninguém mais entra, e quem tem de sair sai", async () => {
+  if (pular()) return;
+  const m = mundo();
+  await noAr(m, 110);
+  await m.esquecer(await pessoa(1));
+  await noGrupo([...ate(110, 2), 300]);
+  // A loja do teste nunca foi liberada: a pergunta de verdade responde que não.
+  await m.outroDia({ liberada: DEPS_DOS_PUBLICOS.liberada });
   assert.deepEqual([m.tem(1), m.tem(300), m.quantos()], [false, false, 109]);
 });
 

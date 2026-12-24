@@ -5,7 +5,7 @@ import type { ContextoDaTarefa, Tarefa } from "@/lib/jornada/vendas/rodada";
 import { lerSite } from "@/lib/stores/jornada-sites";
 import * as store from "@/lib/stores/jornada-publicos";
 import type { Envio, Publico } from "@/lib/stores/jornada-publicos";
-import { getJourneyEnabled } from "@/lib/stores/tenant-settings";
+import { getJourneyEnabled, getMetaAdsEnabled } from "@/lib/stores/tenant-settings";
 
 import { FALTA_DA_LOJA, type Acesso, type Destino, type FalhaDoDestino, type Medida } from "./destino";
 import { decidirMembro, liberar, PRONTOS, type Liberada, type PermissaoDaLoja } from "./regra";
@@ -31,6 +31,8 @@ const PAGINA = 5000;
 
 export const DEPS_DOS_PUBLICOS = {
   ligada: getJourneyEnabled,
+  /** Tirada a liberação, a conexão pode sobrar na Zernio: ninguém mais entra, e quem tem de sair ainda sai. */
+  liberada: async (tenantId: string, p: Plataforma): Promise<boolean> => p !== "meta" || (await getMetaAdsEnabled(tenantId)),
   loja: async (tenantId: string): Promise<{ permissao: PermissaoDaLoja; termos: Partial<Record<Plataforma, boolean>> }> => {
     const { aviso } = await lerSite(tenantId);
     return {
@@ -64,7 +66,7 @@ type Passo = { publico: string; chave: string; depois: string | null; achadas: n
 type Estado = { avisadas?: Partial<Record<Plataforma, true>>; passo?: Passo };
 type Loja = Awaited<ReturnType<DepsDosPublicos["loja"]>>;
 /** A plataforma aberta nesta rodada, nesta loja. */
-type Aberto = { destino: Destino; acesso: Acesso; /** Parou: nada mais vai a ela nesta rodada. */ parou: boolean };
+type Aberto = { destino: Destino; acesso: Acesso; /** Falso: só saídas. */ liberada: boolean; /** Parou: nada mais vai a ela nesta rodada. */ parou: boolean };
 
 const AVISO_DA_CONEXAO: Record<Plataforma, string> = {
   meta: "A Meta precisa ser conectada de novo para atualizar os públicos.",
@@ -131,7 +133,7 @@ export function criarTarefaPublicos(destinos: readonly Destino[], deps: DepsDosP
         const trocadas = meus.filter((l) => envioDe(l, p)?.lista && envioDe(l, p)?.conta !== a.conta);
         for (const l of trocadas) await deps.recomecar(c.tenantId, l.id, p, "conta_trocada");
         if (trocadas.length > 0) listas = await deps.listas(c.tenantId);
-        const aberto: Aberto = { destino, acesso: a, parou: false };
+        const aberto: Aberto = { destino, acesso: a, liberada: await deps.liberada(c.tenantId, p), parou: false };
         abertos.set(p, aberto);
         await r.conferir(aberto, listas);
         await r.tirar(aberto, listas);
@@ -284,7 +286,7 @@ class Rodada {
         const a = abertos.get(p);
         if (!a || a.parou || c.acabou() || !precisaPassar(l, p, c.agora, jornada)) continue;
         const e = envioDe(l, p) as Envio;
-        const quer = e.ligado && l.ativa && jornada;
+        const quer = e.ligado && l.ativa && jornada && a.liberada;
         const podeEntrar = quer && loja.termos[p] === true;
         let { lista } = e;
         if (lista === null) {

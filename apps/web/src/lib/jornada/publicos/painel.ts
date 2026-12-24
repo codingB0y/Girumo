@@ -44,8 +44,8 @@ export type PublicoNaTela = {
 export type ConexaoDaMetaNosPublicos = "nao_liberada" | "sem_conexao" | "so_leitura" | "reconectar" | "sem_conta" | "pronta";
 export type MetaNosPublicos = {
   conexao: ConexaoDaMetaNosPublicos;
+  /** Nula, e a lista vazia, para quem não pode mudar. */
   conta: { id: string; nome: string | null } | null;
-  /** Para escolher. Vazia para quem não pode mudar. */
   contas: { id: string; nome: string | null }[];
 };
 export type PublicosDaLoja = {

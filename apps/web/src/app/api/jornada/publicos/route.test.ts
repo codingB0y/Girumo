@@ -146,7 +146,8 @@ test("GET, Meta: cada situação da conexão, e quem não pode mudar não vê as
   );
   papel = "operator";
   const { meta, podeMudar } = (await (await GET(pedir())).json()) as PublicosDaLoja;
-  assert.deepEqual([meta.contas, podeMudar], [[], false]);
+  assert.deepEqual([meta.conta, meta.contas, podeMudar], [null, [], false]);
+  assert.equal((await lerMeta({ last_error: "meta termos" }))?.link, null);
   tabelas["GET /rest/v1/tenant_settings"] = [{ journey_enabled: true, meta_ads_enabled: false }];
   assert.equal(await como({}), "nao_liberada");
 });

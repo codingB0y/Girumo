@@ -23,11 +23,12 @@ export async function metaNosPublicos(tenantId: string): Promise<MetaNosPublicos
 export async function publicosDaLoja(tenantId: string, podeMudar: boolean): Promise<PublicosDaLoja> {
   const [publicos, { aviso }, meta] = await Promise.all([listarPublicos(tenantId), lerSite(tenantId), metaNosPublicos(tenantId)]);
   return {
-    publicos: publicos.map((p) => publicoNaTela(p, meta.conta?.id ?? null)),
+    publicos: publicos.map((p) => publicoNaTela(p, podeMudar ? (meta.conta?.id ?? null) : null)),
     listaDeclaradaEm: aviso.declarado_em ?? null,
     termosDoGoogleEm: aviso.termos_google_em ?? null,
     termosDaMetaEm: aviso.termos_meta_em ?? null,
-    meta: podeMudar ? meta : { ...meta, contas: [] },
+    // A conta de anúncios é de quem mexe na conexão, como em `/api/anuncios/meta`.
+    meta: podeMudar ? meta : { ...meta, conta: null, contas: [] },
     podeMudar,
   };
 }

@@ -110,6 +110,12 @@ export async function ligarPublico(tenantId: string, publicoId: string, platafor
   return true;
 }
 
+/** A loja perdeu a Meta (Jornada desligada, loja encerrada): nenhuma lista dela põe mais gente lá. */
+export async function pararPublicosDaMeta(tenantId: string): Promise<void> {
+  const { error } = await getSupabaseAdmin().from(ENVIOS).update({ enabled: false, updated_at: new Date().toISOString() }).eq("tenant_id", tenantId).eq("platform", "meta").eq("enabled", true);
+  if (error) throw falha(ENVIOS, error);
+}
+
 // --- A rodada -----------------------------------------------------------------------------------
 
 /** As lojas com lista numa plataforma ou saída por fazer, mesmo com a Jornada desligada. */
