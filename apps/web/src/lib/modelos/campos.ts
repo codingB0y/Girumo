@@ -209,6 +209,21 @@ export function midiasGravadas(bruto: unknown, achadas = new Set<string>()): Set
   return achadas;
 }
 
+/** Os SKUs de todo campo `produtos`, também os de dentro de lista: sem repetir, na ordem da tela. */
+export function skusDoModelo(m: Modelo, c: Conteudo): string[] {
+  const achados = new Set<string>();
+  const andar = (campos: readonly Campo[], dono: Conteudo | ItemDeLista): void => {
+    for (const campo of campos) {
+      const v = valorDe(dono, campo.id);
+      if (!Array.isArray(v)) continue;
+      if (campo.tipo === "produtos") (v as string[]).forEach((sku) => achados.add(sku));
+      if (campo.tipo === "lista") (v as ItemDeLista[]).forEach((item) => andar(campo.item, item));
+    }
+  };
+  andar(camposDoModelo(m), c);
+  return [...achados];
+}
+
 /** Só as partes que o modelo deixa esconder. */
 export function escondidasDoModelo(m: Modelo, pedidas: readonly string[]): string[] {
   return m.partes.filter((p) => p.podeEsconder && pedidas.includes(p.id)).map((p) => p.id);

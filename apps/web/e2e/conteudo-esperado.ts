@@ -363,6 +363,12 @@ export const CONTEUDO_ESPERADO: Record<string, ConteudoEsperado> = {
     semLista: "Formulario de criacao; nao lista registro existente.",
   },
 
+  "/painel/pages/site/dados": {
+    // A loja de QA não tem `site_enabled`: a rota responde 404 e a tela diz isso. Com a liberação, o formulário.
+    ancora: /Nome da loja|Página não encontrada/,
+    semLista: "Formulário dos dados da loja; não lista registro existente.",
+  },
+
   "/painel/resultados": {
     ancora: /Resultados/,
     semLista:
