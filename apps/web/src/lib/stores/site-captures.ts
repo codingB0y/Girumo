@@ -177,6 +177,13 @@ export async function ultimoCadastroDaPessoa(
   return email ? paraVenda(email) : null;
 }
 
+/** O telefone que ficou gravado; `null` = não é desta loja, ou foi apagado. */
+export async function telefoneDoCadastro(tenantId: string, id: string): Promise<string | null> {
+  const { data, error } = await getSupabaseAdmin().from(TABLE).select("whatsapp").eq("tenant_id", tenantId).eq("id", id).maybeSingle();
+  if (error) throw new Error(`site_captures: ${error.code || "sem código"}`);
+  return (data as { whatsapp: string } | null)?.whatsapp ?? null;
+}
+
 /**
  * A porta (`source`), o link e a data do cadastro que existe E é desta loja; null se não for. O /r/ só aceita `cid`
  * que passa aqui, e o de `pagina` já teve o Lead mandado pelo cadastro.

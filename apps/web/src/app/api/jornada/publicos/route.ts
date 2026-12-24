@@ -1,20 +1,38 @@
 import { erroDaJornada, limiteDaLoja, lojaDaJornada, recusa, resposta } from "@/lib/jornada/painel-api";
-import { publicosDaLoja as ler } from "@/lib/jornada/publicos/ler";
+import { metaNosPublicos, publicosDaLoja as ler } from "@/lib/jornada/publicos/ler";
 import { MAX_MONTADAS, nomeSimples, pedidoDeNovoPublico } from "@/lib/jornada/publicos/montar";
-import { pedidoDePublico } from "@/lib/jornada/publicos/painel";
+import { pedidoDePublico, type ConexaoDaMetaNosPublicos } from "@/lib/jornada/publicos/painel";
 import { PRONTOS } from "@/lib/jornada/publicos/regra";
 import { hasPermission } from "@/lib/permissions";
 import { getRouteTenantContext } from "@/lib/route-tenant-context";
 import { conexaoDaLoja } from "@/lib/stores/googleads-conexoes";
+import { escolherContaDosPublicos } from "@/lib/stores/jornada-gasto-meta";
 import { criarPublico, ligarPublico, nomesDasListas } from "@/lib/stores/jornada-publicos";
-import { lerSite } from "@/lib/stores/jornada-sites";
+import { lerSite, type AvisoDaLoja } from "@/lib/stores/jornada-sites";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const MUDANCAS_POR_MINUTO = 10;
 
-/** GET /api/jornada/publicos: as listas da loja, contadas uma vez por dia, e a situação de cada uma no Google. Só números. */
+const FALTA_NA_META: Record<Exclude<ConexaoDaMetaNosPublicos, "pronta">, string> = {
+  nao_liberada: "Os anúncios da Meta não estão liberados para esta loja. Fale com o suporte.",
+  sem_conexao: "A Meta não está conectada. Conecte e tente de novo.",
+  so_leitura: "Conecte a Meta de novo para ligar públicos: a conexão de hoje só lê o gasto.",
+  reconectar: "A Meta pediu para conectar de novo. Conecte e tente outra vez.",
+  sem_conta: "Escolha a conta de anúncios da Meta que recebe os públicos.",
+};
+
+/** O que falta para ligar na Meta, ou `null`. Com uma conta só, ela é a escolhida. */
+async function faltaNaMeta(tenantId: string, aviso: AvisoDaLoja): Promise<string | null> {
+  if (!aviso.termos_meta_em) return "Antes de ligar, aceite os termos de Públicos Personalizados da Meta.";
+  if (!aviso.declarado_em) return "Antes de ligar, declare que a loja pode usar a lista de clientes em anúncios.";
+  const { conexao, contas } = await metaNosPublicos(tenantId);
+  if (conexao === "sem_conta" && contas.length === 1 && (await escolherContaDosPublicos(tenantId, contas[0].id))) return null;
+  return conexao === "pronta" ? null : FALTA_NA_META[conexao];
+}
+
+/** GET /api/jornada/publicos: as listas da loja, contadas uma vez por dia, e a situação de cada uma no Google e na Meta. Só números. */
 export async function GET(req: Request): Promise<Response> {
   const loja = await lojaDaJornada(req);
   if (loja instanceof Response) return loja;
@@ -50,7 +68,7 @@ export async function POST(req: Request): Promise<Response> {
 }
 
 /**
- * PATCH /api/jornada/publicos { id, plataforma: "google", ligado }: liga ou desliga uma lista. Nada sai daqui: a rodada da hora
+ * PATCH /api/jornada/publicos { id, plataforma, ligado }: liga ou desliga uma lista. Nada sai daqui: a rodada da hora
  * é que cria a lista e manda. Desligada, ninguém mais entra, e quem deixa de cumprir a regra ou de permitir ainda sai.
  */
 export async function PATCH(req: Request): Promise<Response> {
@@ -66,6 +84,11 @@ export async function PATCH(req: Request): Promise<Response> {
       const esta = (await nomesDasListas(loja.tenantId)).find((l) => l.id === id);
       if (!esta) return recusa("Público não encontrado.", 404);
       if (!esta.ativa) return recusa("Essa lista está parada. Volte a atualizar antes de ligar.");
+    }
+    if (ligado && plataforma === "meta") {
+      const falta = await faltaNaMeta(loja.tenantId, (await lerSite(loja.tenantId)).aviso);
+      if (falta) return recusa(falta);
+    } else if (ligado) {
       const { aviso } = await lerSite(loja.tenantId);
       if (!aviso.termos_google_em) return recusa("Antes de ligar, aceite os termos do Google para listas de clientes.");
       if (!aviso.declarado_em) return recusa("Antes de ligar, declare que a loja pode usar a lista de clientes em anúncios.");

@@ -23,6 +23,9 @@ const mundo = servirAdmin({
   // `encerrarLoja` cancela o que está na fila antes de suspender.
   schedules: [],
   engine_commands: [],
+  // ...e desliga a Jornada (interruptor e avisos dela no sino).
+  tenant_settings: [],
+  notifications: [],
 });
 
 type Rota = { POST: (req?: Request, props?: { params: Promise<{ id: string }> }) => Promise<Response> };

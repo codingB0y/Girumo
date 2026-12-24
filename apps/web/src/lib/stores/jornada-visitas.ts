@@ -156,19 +156,28 @@ export async function navegadorPelaChave(tenantId: string, visitante: string): P
 
 /**
  * O que a pessoa disse (ou deixou de dizer) ao aviso, quando não há visita a que juntar: vira um navegador dela sem visita, que
- * não conta em relatório nenhum e é lido por quem decide o que sai. Já dito, não repete.
+ * não conta em relatório nenhum e é lido por quem decide o que sai. Já dito, não repete. "Pode" só de quem conferiu o cookie.
  */
-export async function guardarResposta(tenantId: string, pessoaId: string, r: { soMedir: boolean; versao: number | null; quando: Date }): Promise<void> {
-  const consent = r.soMedir ? "so_medir" : "sem_resposta";
+export async function guardarResposta(tenantId: string, pessoaId: string, r: { resposta: Consentimento; versao: number | null; quando: Date; /** Só do "pode": quando foi dito, e em que navegador. */ dita?: Date; visitante?: string | null }): Promise<void> {
+  const consent = r.resposta;
+  const disse = consent !== "sem_resposta";
   const db = getSupabaseAdmin();
+  const dita = (r.dita ?? r.quando).toISOString();
+  // O navegador é conhecido e ainda não tem resposta: é nele que ela fica, sem criar outro.
+  if (consent === "pode" && r.visitante) {
+    const { data: dele, error: falhou } = await db.from("journey_visitors").update({ consent, consent_at: dita, consent_version: r.versao })
+      .eq("tenant_id", tenantId).eq("visitor_key", r.visitante).eq("person_id", pessoaId).eq("consent", "sem_resposta").select("id");
+    if (falhou) throw falha("journey_visitors", falhou);
+    if ((dele ?? []).length > 0) return;
+  }
   const base = db.from("journey_visitors").select("id").eq("tenant_id", tenantId).eq("person_id", pessoaId);
-  const { data, error } = await (r.soMedir ? base.eq("consent", consent) : base).limit(1);
+  const { data, error } = await (consent === "pode" ? base.eq("consent", consent).eq("consent_version", r.versao ?? 0) : disse ? base.eq("consent", consent) : base).limit(1);
   if (error) throw falha("journey_visitors", error);
   if ((data ?? []).length > 0) return;
   const em = r.quando.toISOString();
   const { error: erro } = await db.from("journey_visitors").insert({
     tenant_id: tenantId, visitor_key: novaChave(randomBytes), person_id: pessoaId, person_via: "formulario", person_at: em, consent,
-    consent_at: r.soMedir ? em : null, consent_version: r.soMedir ? r.versao : null, first_seen_at: em, last_seen_at: em,
+    consent_at: disse ? dita : null, consent_version: disse ? r.versao : null, first_seen_at: em, last_seen_at: em,
   });
   if (erro) throw falha("journey_visitors", erro);
 }

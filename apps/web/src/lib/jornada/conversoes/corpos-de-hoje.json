@@ -205,5 +205,30 @@
     "access_token": "EAAGtttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
    }
   }
+ ],
+ "link": [
+  {
+   "url": "https://graph.facebook.com/v23.0/123456789/events",
+   "corpo": {
+    "data": [
+     {
+      "event_name": "Lead",
+      "event_time": 1798113600,
+      "event_id": "clique-1",
+      "action_source": "website",
+      "event_source_url": "https://www.girumo.com.br/r/vip",
+      "user_data": {
+       "client_ip_address": "203.0.113.9",
+       "client_user_agent": "Navegador",
+       "fbp": "fb.1.1700000000000.123"
+      },
+      "custom_data": {
+       "campaign": "Campanha"
+      }
+     }
+    ],
+    "access_token": "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+   }
+  }
  ]
 }

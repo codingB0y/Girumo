@@ -105,11 +105,17 @@ export async function ligarPublico(tenantId: string, publicoId: string, platafor
   if ((data ?? []).length === 0) return false;
   const agora = new Date().toISOString();
   const { error: erro } = await db.from(ENVIOS).upsert(
-    { tenant_id: tenantId, audience_id: publicoId, platform: plataforma, enabled: ligado, updated_at: agora, ...(ligado ? { enabled_at: agora, enabled_by: quem, synced_at: null } : {}) },
+    { tenant_id: tenantId, audience_id: publicoId, platform: plataforma, enabled: ligado, updated_at: agora, ...(ligado ? { enabled_at: agora, enabled_by: quem, synced_at: null, recreated_at: null } : {}) },
     { onConflict: "audience_id,platform" },
   );
   if (erro) throw falha(ENVIOS, erro);
   return true;
+}
+
+/** A loja perdeu a Meta (Jornada desligada, loja encerrada): nenhuma lista dela põe mais gente lá. */
+export async function pararPublicosDaMeta(tenantId: string): Promise<void> {
+  const { error } = await getSupabaseAdmin().from(ENVIOS).update({ enabled: false, updated_at: new Date().toISOString() }).eq("tenant_id", tenantId).eq("platform", "meta").eq("enabled", true);
+  if (error) throw falha(ENVIOS, error);
 }
 
 // --- As montadas pela loja ----------------------------------------------------------------------
@@ -199,13 +205,13 @@ export const aplicar = (
 export const marcarMandados = (tenantId: string, publicoId: string, plataforma: Plataforma, membros: readonly string[], pedido: string): Promise<number> =>
   chamar("audience_sent", { p_tenant: tenantId, p_audience: publicoId, p_platform: plataforma, p_members: membros, p_pedido: pedido });
 
-export type Saida = { id: string; publicoId: string; hashes: string[] };
+export type Saida = { id: string; publicoId: string; hashes: string[]; /** Cifrado, só de quem foi esquecida (`publicos/contato-selado.ts`). */ contato: string | null };
 
 /** As que podem ir agora: sem pedido no ar e sem uma entrada por confirmar antes. `menos`: listas que já falharam nesta rodada. */
 export async function saidasAbertas(tenantId: string, plataforma: Plataforma, agora: Date, menos: readonly string[]): Promise<Saida[]> {
   const q = getSupabaseAdmin()
     .from(SAIDAS)
-    .select("id, audience_id, hashes")
+    .select("id, audience_id, hashes, contact_sealed")
     .eq("tenant_id", tenantId)
     .eq("platform", plataforma)
     .is("done_at", null)
@@ -214,7 +220,7 @@ export async function saidasAbertas(tenantId: string, plataforma: Plataforma, ag
     .or(`attempts.lt.${TENTATIVAS_SEGUIDAS},sent_at.lt.${new Date(agora.getTime() - DIA_MS).toISOString()}`);
   const { data, error } = await (menos.length > 0 ? q.not("audience_id", "in", `(${menos.join(",")})`) : q).order("asked_at").order("id").limit(PAGINA);
   if (error) throw falha(SAIDAS, error);
-  return ((data ?? []) as { id: string; audience_id: string; hashes: string[] }[]).map((l) => ({ id: l.id, publicoId: l.audience_id, hashes: l.hashes }));
+  return ((data ?? []) as { id: string; audience_id: string; hashes: string[]; contact_sealed?: string | null }[]).map((l) => ({ id: l.id, publicoId: l.audience_id, hashes: l.hashes, contato: l.contact_sealed ?? null }));
 }
 export const PAGINA_DAS_SAIDAS = PAGINA;
 
@@ -244,6 +250,20 @@ export const recomecar = (tenantId: string, publicoId: string, plataforma: Plata
 
 export const limparSaidas = (tenantId: string): Promise<number> => chamar("audience_clean", { p_tenant: tenantId, p_limite: 5000 });
 
+/** O contato selado que espera há mais de 7 dias some; a saída continua, só com o hash. */
+export const vencerContatos = (tenantId: string): Promise<number> => chamar("audience_seal_expire", { p_tenant: tenantId });
+
+/** `{ "ph:<hash>": phone_key }`, entre os telefones que a loja ainda tem. Não sai do servidor. */
+export const telefonesDosHashes = async (tenantId: string, hashes: readonly string[]): Promise<Record<string, string>> =>
+  hashes.length === 0 ? {} : ((await chamar<Record<string, string> | null>("audience_phones", { p_tenant: tenantId, p_hashes: hashes })) ?? {});
+
+/** Os telefones de quem vai ser esquecida e tem saída por fazer na Meta; vazio = nada a selar. */
+export const contatoParaSair = async (tenantId: string, pessoaId: string): Promise<string[]> =>
+  (await chamar<string[] | null>("audience_contact", { p_tenant: tenantId, p_pessoa: pessoaId })) ?? [];
+/** Tira a pessoa dos públicos da Meta com o contato selado na fila. Antes de `journey_forget`. */
+export const sairComContato = (tenantId: string, pessoaId: string, telefones: readonly string[], selado: string): Promise<number> =>
+  chamar("audience_leave", { p_tenant: tenantId, p_pessoa: pessoaId, p_fones: telefones, p_selado: selado });
+
 export async function gravarContagem(tenantId: string, publicoId: string, achadas: number, liberadas: number, em: Date): Promise<void> {
   const { error } = await getSupabaseAdmin().from(LISTAS)
     .update({ people_count: achadas, allowed_count: liberadas, counted_at: em.toISOString(), updated_at: em.toISOString() }).eq("tenant_id", tenantId).eq("id", publicoId);
@@ -265,10 +285,39 @@ export async function gravarEnvio(tenantId: string, publicoId: string, plataform
 
 // --- O sino -------------------------------------------------------------------------------------
 
+const NOME_DA_PLATAFORMA: Record<Plataforma, string> = { meta: "Meta", google: "Google" };
+/** Apagada direto na plataforma: na primeira vez ela nasce de novo; na segunda, a loja quis assim, e ela é desligada. */
+export async function listaApagadaLa(tenantId: string, publicoId: string, plataforma: Plataforma, agora: Date): Promise<void> {
+  const db = getSupabaseAdmin();
+  const envio = () => db.from(ENVIOS);
+  const { data, error } = await envio().select("recreated_at, enabled").eq("tenant_id", tenantId).eq("audience_id", publicoId).eq("platform", plataforma).limit(1);
+  if (error) throw falha(ENVIOS, error);
+  const e = (data as { recreated_at: string | null; enabled: boolean }[] | null)?.[0];
+  // Desligada, não nasce outra.
+  if (!e?.enabled) return;
+  const deNovo = e.recreated_at !== null;
+  const { error: erro } = await envio()
+    .update({ updated_at: agora.toISOString(), ...(deNovo ? { enabled: false, status: "erro", last_error: `${plataforma} apagada de novo` } : { recreated_at: agora.toISOString() }) })
+    .eq("tenant_id", tenantId).eq("audience_id", publicoId).eq("platform", plataforma);
+  if (erro) throw falha(ENVIOS, erro);
+  const { data: lista, error: semNome } = await db.from(LISTAS).select("name").eq("tenant_id", tenantId).eq("id", publicoId).limit(1);
+  if (semNome) throw falha(LISTAS, semNome);
+  const nome = (lista as { name: string }[] | null)?.[0]?.name ?? "";
+  const onde = NOME_DA_PLATAFORMA[plataforma];
+  const { error: semAviso } = await db.from("notifications").insert({
+    tenant_id: tenantId, type: "warning", title: `Um público foi apagado na ${onde}`,
+    body: deNovo
+      ? `"${nome}" foi apagado de novo, e o desligamos. Para voltar, ligue em Públicos.`
+      : `"${nome}" foi apagado, e vamos criar outro com as mesmas pessoas. Campanha que usava o antigo precisa ser ligada ao novo.`,
+    href: `/painel/resultados/publicos?publico=${publicoId}#publicos-${plataforma}`,
+  });
+  if (semAviso) throw falha("notifications", semAviso);
+}
+
 const AVISO: Record<Plataforma, { title: string; body: string; href: string }> = {
   meta: {
     title: "A Meta precisa ser conectada de novo",
-    body: "Os públicos da loja pararam de ser atualizados. Conecte de novo em Integrações: o que falta sai sozinho.",
+    body: "Os públicos da loja pararam de ser atualizados. Conecte de novo em Públicos e confira a conta de anúncios: o que falta sai sozinho.",
     href: "/painel/resultados/publicos#publicos-meta",
   },
   google: {

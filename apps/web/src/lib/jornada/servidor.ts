@@ -277,6 +277,11 @@ export function respostaDoAviso(cookies: string, sufixo: string): string | null 
   return lerResposta(armarioDoPedido(cookies, sufixo));
 }
 
+/** A hora guardada na resposta. Sem ela, a mais velha que existe, como na etiqueta: não passa na frente de um "só medir" com hora. */
+export function horaDaResposta(dita: string | null, agora: Date): Date {
+  return new Date(Math.min((parseInt(dita?.split(".")[2] ?? "", 36) || 1) * 1000, agora.getTime()));
+}
+
 /**
  * Loja com aviso e sem "pode" na versão atual: nada de anúncio. O "não me rastreie" do navegador vale sobre o cookie, e
  * com o `?gv=` de outro visitante o "pode" guardado aqui era de outra pessoa.

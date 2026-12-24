@@ -4,11 +4,13 @@ import path from "node:path";
 import { afterEach, beforeEach, test, type TestContext } from "node:test";
 
 import { contextoDaLoja, processarPedido } from "@/lib/bling/processar-pedido";
-import { sendCapiEvent } from "@/lib/campaigns/meta-capi";
+import { buildCapiPayload, sendCapiEvent } from "@/lib/campaigns/meta-capi";
 import { enviarConversaoDoChat } from "@/lib/chat/lead-google";
 import { enviarLeadDoChat } from "@/lib/chat/lead-meta";
 import { depsComToken, enviarConversao } from "@/lib/google/data-manager";
 import { cadastrar, type DepsDoCadastro, type PedidoDeCadastro } from "@/lib/modelos/cadastro";
+import { leadDoLink } from "./link";
+import { podeMandar } from "./troca";
 import { AGORA as AGORA_DO_BLING, avisar, campanha, CHAVE_DA_MARIA, criarBlingFalso, HORA, iso, linhaPendente, LOJA, pedidoDoBling } from "@/test/bling-falso";
 
 /**
@@ -101,7 +103,7 @@ test("página pronta: Lead do cadastro", async (t: TestContext) => {
     jornadaLigada: async () => false,
     limitar: async () => false,
     // Loja sem `conversions`: o caminho antigo.
-    caminho: async () => ({ conversoes: null, loja: null }), pode: async () => true, pelaFila: async () => {},
+    caminho: async () => ({ conversoes: null, loja: null }), pode: async () => true, pelaFila: async () => {}, naLista: async () => false,
     enviarCapi: sendCapiEvent,
     depois: (tarefa: () => Promise<unknown>) => void depois.push(tarefa),
     prazoMs: 600,
@@ -113,4 +115,19 @@ test("página pronta: Lead do cadastro", async (t: TestContext) => {
   await cadastrar(p, deps);
   await Promise.all(depois.map((d) => d()));
   conferir("pagina");
+});
+
+// Gravado com o código de antes do C2c.
+test("link: Lead do clique, com a Jornada desligada", async () => {
+  await leadDoLink(
+    {
+      tenantId: LOJA, slug: "vip", pixelId: "123456789", token: "t".repeat(60), navegador: null, podeNoCookie: () => false, cadastroId: null,
+      payload: buildCapiPayload({
+        eventName: "Lead", eventId: "clique-1", eventTimeMs: AGORA.getTime(), sourceUrl: "https://www.girumo.com.br/r/vip", clientIp: PEDIDO.ip, userAgent: PEDIDO.userAgent,
+        fbclid: null, fbp: FBP, campaignName: "Campanha", groupId: null, testCode: undefined,
+      }),
+    },
+    { caminho: async () => ({ conversoes: null, loja: null }), pode: podeMandar, enviar: sendCapiEvent },
+  );
+  conferir("link");
 });
