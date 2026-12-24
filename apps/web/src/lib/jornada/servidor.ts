@@ -18,7 +18,7 @@ import { dominioDoCookie, lerChave, lerCookie, lerResposta, sufixoDaLoja, type A
 import { aparelho, comCookiesDaMeta } from "./medidor/fila";
 import { lerLink, textoLimpo } from "./medidor/links";
 import { chegar } from "./medidor/visita";
-import type { Aparelho, ChaveDePessoa, Consentimento, FunilPronto, Superficie, TipoDeEvento, ViaDaLigacao } from "./tipos";
+import type { Aparelho, ChaveDePessoa, FunilPronto, Superficie, TipoDeEvento, ViaDaLigacao } from "./tipos";
 
 /**
  * A visita nas páginas que a própria Girumo serve (bio, `/r/`, `/c/`): o servidor põe os mesmos cookies e grava o mesmo
@@ -190,12 +190,18 @@ function cookie(nome: string, valor: string, segundos: number, dominio: string |
   return `${nome}=${valor}; Path=/; Max-Age=${segundos}; ${dominio ? `Domain=${dominio}; ` : ""}SameSite=Lax; Secure`;
 }
 
-/** "Não me rastreie" do navegador vale sobre a resposta guardada (`<1|2>.<versão>`). */
-function consentimentoDe(resposta: string | null, gpc: boolean): { consent: Consentimento; consent_version: number | null } {
+/** "Não me rastreie" do navegador vale sobre a resposta guardada (`<1|2>.<versão>.<segundos em base 36>`). */
+function consentimentoDe(resposta: string | null, gpc: boolean, agora: number): Pick<CorpoDaIngestao, "consent" | "consent_version" | "consent_at"> {
   if (gpc) return { consent: "so_medir", consent_version: null };
   if (!resposta) return { consent: "sem_resposta", consent_version: null };
-  const [dita, versao] = resposta.split(".");
-  return { consent: dita === "1" ? "pode" : "so_medir", consent_version: Number(versao) };
+  const [dita, versao, hora] = resposta.split(".");
+  const segundos = parseInt(hora ?? "0", 36);
+  return {
+    consent: dita === "1" ? "pode" : "so_medir",
+    consent_version: Number(versao),
+    // Sem ela, um "pode" repetido aqui passaria na frente de um "só medir" dito num aparelho atrasado.
+    ...(segundos > 0 ? { consent_at: new Date(Math.min(segundos * 1000, agora)).toISOString() } : {}),
+  };
 }
 
 function montarVisita(req: Request, o: PedidoDeVisita, enderecos: EnderecosDaLoja, deps: DepsDoServidor): VisitaDoServidor | null {
@@ -239,7 +245,7 @@ function montarVisita(req: Request, o: PedidoDeVisita, enderecos: EnderecosDaLoj
   // Visitante trocado pelo `gv`: o "pode" guardado aqui era de outro, e o deste pode ter sido "só medir".
   const podeDeOutro = resposta?.[0] === "1" && v.g !== conhecido;
   const ua = req.headers.get("user-agent") ?? "";
-  const doVisitante = { device: APARELHOS[aparelho(ua, 0)], ...consentimentoDe(podeDeOutro ? null : resposta, req.headers.get("sec-gpc") === "1") };
+  const doVisitante = { device: APARELHOS[aparelho(ua, 0)], ...consentimentoDe(podeDeOutro ? null : resposta, req.headers.get("sec-gpc") === "1", agora.getTime()) };
   // O que `doPedido` lê: depois da resposta o pedido já não é nosso.
   const rede = new Headers();
   for (const nome of ["x-forwarded-for", "x-vercel-ip-city", "x-vercel-ip-country-region"]) {
