@@ -46,6 +46,7 @@ const CADASTRO: CadastroDoSite = {
   fbc: "fb.1.1.abc",
   fbp: null,
   referrer: null,
+  visita: null,
 };
 
 test("grava o cadastro com a loja e o link da integração, sem IP nem user-agent", async () => {
