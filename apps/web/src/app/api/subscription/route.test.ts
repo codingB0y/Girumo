@@ -51,7 +51,7 @@ const supabase = createServer((req, res) => {
   const url = new URL(req.url ?? "/", "http://supabase.falso");
   const daLoja = linha && url.searchParams.get("tenant_id") === "eq.loja-a";
   const banco: Record<string, unknown> = {
-    "/auth/v1/user": { id: "usuario-1", email: "operador@loja.test" },
+    "/auth/v1/user": { id: "usuario-1" },
     "/rest/v1/memberships": [{ tenant_id: "loja-a", role: "operator", modules: [] }],
     "/rest/v1/subscriptions": daLoja ? [projetar(linha!, url.searchParams.get("select") ?? "*")] : [],
   };
