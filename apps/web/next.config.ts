@@ -185,12 +185,18 @@ const nextConfig: NextConfig = {
   /**
    * Domínio do site da loja (Jornada, M14b): caminho com ponto não passa pelo middleware. `robots.txt` e `sitemap.xml` vão
    * para a rota antes de achar os do Girumo; o resto (`/index.php`, `/produto.html` do site antigo) só depois de não ser
-   * arquivo nem rota nossa. Em host com formato de links nada disto vale.
+   * arquivo nem rota nossa. O painel, o chat e a API logada têm rota dinâmica que aceita ponto (`/painel/campanhas/x.y`): num domínio
+   * de lojista eles não existem, então vão antes. Em host com formato de links nada disto vale.
    */
   async rewrites() {
     const noSite = { has: [COM_FORMATO_DE_SITE], missing: [DO_GIRUMO] };
     return {
-      beforeFiles: ["robots.txt", "sitemap.xml"].map((arquivo) => ({ source: `/${arquivo}`, destination: `/s/${RAIZ_DOMINIO}/${arquivo}`, ...noSite })),
+      beforeFiles: [
+        ...["robots.txt", "sitemap.xml"].map((arquivo) => ({ source: `/${arquivo}`, destination: `/s/${RAIZ_DOMINIO}/${arquivo}`, ...noSite })),
+        { source: "/:area(painel|admin)/:resto*", destination: `/s/${RAIZ_DOMINIO}/:area/:resto*`, ...noSite },
+        { source: "/chat/:resto((?!w\\.js$|c\\.js$|c\\.css$).+)", destination: `/s/${RAIZ_DOMINIO}/chat/:resto`, ...noSite },
+        { source: "/api/:resto((?!p/).*)", destination: `/s/${RAIZ_DOMINIO}/api/:resto`, ...noSite },
+      ],
       afterFiles: [],
       fallback: [{ source: "/:path+", destination: `/s/${RAIZ_DOMINIO}/:path+`, ...noSite }],
     };

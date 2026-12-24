@@ -2,9 +2,11 @@ import { textoAte } from "@/lib/chat/api-publica";
 import { invalidarSiteDaLoja } from "@/lib/modelos/cache";
 import { planejarEnderecos } from "@/lib/modelos/enderecos-antigos";
 import { assertPermission } from "@/lib/permissions";
+import { checkRateLimit } from "@/lib/security/rate-limit";
 import { getCustomDomain } from "@/lib/stores/custom-domains";
 import { gravarRedirecionamentos, listarPaginas, listarRedirecionamentos } from "@/lib/stores/site-paginas";
 import { getSiteEnabled } from "@/lib/stores/tenant-settings";
+import { listTrackedLinks } from "@/lib/stores/tracked-links";
 import { USE_SUPABASE } from "@/lib/stores/use-supabase";
 import { getTenantContext } from "@/lib/supabase/tenant-context";
 
@@ -13,6 +15,8 @@ export const dynamic = "force-dynamic";
 
 /** 500 linhas de até 300 + 120 caracteres. */
 const BYTES_MAX = 250_000;
+/** Cada linha passa pelo gatilho de círculo do banco. */
+const LISTAS_POR_MINUTO = 10;
 
 const MOTIVO = {
   limite: "São até 500 endereços antigos por loja.",
@@ -47,6 +51,9 @@ export async function POST(req: Request): Promise<Response> {
     const { tenantId, role } = await getTenantContext(req);
     assertPermission(role, "settings:connection");
     if (!USE_SUPABASE || !(await getSiteEnabled(tenantId))) return recusa("Não encontrado.", 404);
+    if (await checkRateLimit(`enderecos-antigos:${tenantId}`, LISTAS_POR_MINUTO, 60_000)) {
+      return recusa("Muitas listas seguidas. Espere um minuto e tente de novo.", 429);
+    }
     const dominio = await getCustomDomain(tenantId, "site");
     if (!dominio) return recusa("Conecte o domínio do site primeiro.", 409);
 
@@ -60,11 +67,13 @@ export async function POST(req: Request): Promise<Response> {
     }
     if (typeof lista !== "string") return recusa("Cole pelo menos um endereço.", 400);
 
-    const [existentes, paginas] = await Promise.all([listarRedirecionamentos(tenantId), listarPaginas(tenantId)]);
+    const [existentes, paginas, campanhas] = await Promise.all([
+      listarRedirecionamentos(tenantId), listarPaginas(tenantId), listTrackedLinks(tenantId),
+    ]);
     const noAr = new Set(paginas.flatMap((p) => (p.situacao === "no_ar" ? [p.caminho] : [])));
-    const plano = planejarEnderecos(lista, { hostname: dominio.hostname, existentes, noAr });
+    const plano = planejarEnderecos(lista, { hostname: dominio.hostname, existentes, noAr, links: new Set(campanhas.map((l) => l.slug)) });
     if (!plano.ok) return recusa(plano.motivo, 422, plano.linha);
-    const gravou = await gravarRedirecionamentos(tenantId, plano.gravar);
+    const gravou = await gravarRedirecionamentos(tenantId, plano.gravar, plano.apagar);
     if (!gravou.ok) return recusa(MOTIVO[gravou.motivo], 422);
     try {
       invalidarSiteDaLoja(tenantId);

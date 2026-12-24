@@ -4,8 +4,8 @@ import { test } from "node:test";
 import { ENDERECOS_MAX, planejarEnderecos } from "./enderecos-antigos";
 
 const HOST = "loja-exemplo.com.br";
-const planejar = (lista: string, existentes: Record<string, string> = {}, noAr: string[] = []) =>
-  planejarEnderecos(lista, { hostname: HOST, existentes, noAr: new Set(noAr) });
+const planejar = (lista: string, existentes: Record<string, string> = {}, noAr: string[] = [], links: string[] = []) =>
+  planejarEnderecos(lista, { hostname: HOST, existentes, noAr: new Set(noAr), links: new Set(links) });
 const gravar = (...a: Parameters<typeof planejar>) => {
   const p = planejar(...a);
   assert.ok(p.ok, p.ok ? "" : p.motivo);
@@ -23,11 +23,11 @@ test("lê vírgula, ponto e vírgula, seta, tabulação de planilha e espaço; l
   assert.deepEqual(gravar("/a.html, /vip\n\n/b;/vip\r\n/g -> /\n/d,x\t/vip\n/e /vip\n"), { "/a.html": "/vip", "/b": "/vip", "/g": "/", "/d,x": "/vip", "/e": "/vip" });
 });
 
-test("o antigo entra letra por letra, como o navegador pede: maiúscula fica, acento vira %, barra do fim sai", () => {
+test("o antigo entra letra por letra, como o navegador pede: maiúscula fica, acento vira %C3, barra do fim sai", () => {
   assert.deepEqual(gravar("/Produtos/Grupo.ASPX, /vip\n/coleção/, /vip\n/a%c3%a7, /vip\n//duas//barras, /vip".replace("//duas", "/x//duas")), {
     "/Produtos/Grupo.ASPX": "/vip",
     "/cole%C3%A7%C3%A3o": "/vip",
-    "/a%c3%a7": "/vip",
+    "/a%C3%A7": "/vip",
     "/x/duas/barras": "/vip",
   });
 });
@@ -74,4 +74,15 @@ test("recusa dizendo a linha: formato, ? e #, destino torto ou do sistema, repet
   const cheia = Object.fromEntries(Array.from({ length: ENDERECOS_MAX }, (_, i) => [`/v${i}`, "/"]));
   recusa(/seriam 501/, null, "/a, /b", cheia);
   assert.deepEqual(gravar("/v1, /b", cheia), { "/v1": "/b" });
+});
+
+test("recusa o que nunca seria lido: arquivo do sistema, link de campanha e acento em latin-1", () => {
+  for (const de of ["/sitemap.xml", "/robots.txt", "/favicon.ico", "/demo"]) recusa(/usado pelo sistema/, 1, `${de}, /vip`);
+  recusa(/já é um link de campanha/, 2, "/a, /vip\n/promo, /vip", {}, [], ["promo"]);
+  recusa(/não abre mais/, 1, "/produ%E7%E3o.asp, /vip");
+});
+
+test("endereço antigo encoberto por página não trava a lista: sai do banco quando a página é o destino", () => {
+  const p = planejar("/velha, /promo", { "/promo": "/velha", "/outra": "/x" }, ["/promo"]);
+  assert.deepEqual(p, { ok: true, gravar: [{ de: "/velha", para: "/promo" }], apagar: ["/promo"] });
 });

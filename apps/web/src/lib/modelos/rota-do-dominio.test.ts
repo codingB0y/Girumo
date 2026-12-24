@@ -45,7 +45,7 @@ function mundo(o: { desligada?: boolean; quebra?: boolean; pelaUrlInterna?: bool
     ajustes: async (t) => (o.desligada ? null : { endereco: t === A ? "loja-a" : "loja-b", marca: { nome: t === A ? "Loja A" : "Loja B" }, rastreio: { pixel: null, ga4: null } }),
     mapa: async (t) => ({
       paginas: { ...Object.fromEntries(Object.keys(PAGINAS[t]).map((c) => [c, "no_ar" as const])), "/pausada": "pausada", "/so-pausada": "pausada" },
-      redirecionamentos: (t === A ? { "/index.php": "/vip", "/promo": "/vip", "/Velha%20Loja": "/", "/vip": "/produto", "/torto": "//evil.test", "/so-pausada": "/vip" } : {}) as Record<string, string>,
+      redirecionamentos: (t === A ? { "/index.php": "/vip", "/promo": "/vip", "/Velha%20Loja": "/", "/vip": "/produto", "/torto": "//evil.test", "/cole%C3%A7%C3%A3o": "/vip", "/so-pausada": "/vip" } : {}) as Record<string, string>,
     }),
     pagina: async (t, c) => PAGINAS[t][c] ?? null,
     medidor: async () => null,
@@ -103,7 +103,7 @@ for (const pelaUrlInterna of [false, true]) {
     assert.equal(m.abertos[0].que, "link:promo");
     assert.equal(new URL(m.abertos[0].url).pathname + new URL(m.abertos[0].url).search, "/promo?fbclid=1");
     assert.ok(csp(link).includes(`'nonce-${m.abertos[0].nonce}'`));
-    for (const [de, para] of [["/index.php?a=1", "/vip?a=1"], ["/Velha%20Loja", "/"]]) {
+    for (const [de, para] of [["/index.php?a=1", "/vip?a=1"], ["/Velha%20Loja", "/"], ["/cole%c3%a7%c3%a3o", "/vip"]]) {
       const r = await m.abrir("loja-a.test", de);
       assert.equal(r.status, 301, de);
       assert.equal(r.headers.get("location"), para);
@@ -125,7 +125,7 @@ for (const pelaUrlInterna of [false, true]) {
 
 test("404 com a cara da loja, sem indexar; destino torto no banco não vira redirecionamento", async () => {
   const m = mundo();
-  for (const c of ["/nada", "/nada/fundo", "/torto", "/painel/x"]) {
+  for (const c of ["/nada", "/nada/fundo", "/torto", "/painel/x", "/pausada/kit-1"]) {
     const r = await m.abrir("loja-a.test", c);
     assert.equal(r.status, 404, c);
     assert.equal(r.headers.get("x-robots-tag"), "noindex");

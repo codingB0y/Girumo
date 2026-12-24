@@ -12,6 +12,7 @@ import { ajustesDaLoja, lojaDoEndereco, mapaDaLoja, medidorDaLoja, paginaPublica
 import { caminhoValido, enderecoNoLugar, PEDACO_RE, type Lugar } from "./caminho";
 import { conteudoSeguro, skusDoModelo } from "./campos";
 import { montarContexto, trocarLoja } from "./contexto";
+import { comHexMaiusculo } from "./enderecos-antigos";
 import type { AjustesDaLoja, MapaDoSite, PaginaLida } from "./leitura";
 import { lerMarca } from "./marca";
 import { conteudoNaVersao, modeloPronto } from "./registro";
@@ -82,11 +83,11 @@ export async function responderSite(req: Request, segmentos: readonly string[], 
 
 /** O caminho não tem página no ar: endereço antigo, página de cima com `filhos`, 404 com a cara da loja. */
 export async function semPaginaPropria(req: Request, loja: Loja, caminho: string, deps: DepsDaPagina): Promise<Response> {
-  const novo = doMapa(loja.mapa.redirecionamentos, caminho);
+  const novo = doMapa(loja.mapa.redirecionamentos, caminho) ?? doMapa(loja.mapa.redirecionamentos, comHexMaiusculo(caminho));
   // O destino vem do banco e vira Location: fora do formato (`//evil.com`) seria redirecionamento aberto.
   if (caminhoValido(novo) && novo !== caminho) return paraOCaminhoNovo(req, loja, novo);
   const deCima = await paginaDeCima(loja, caminho, deps);
-  if (deCima === "pausada") return seco();
+  if (deCima === "pausada") return loja.dominio ? naoEncontrada(req, loja) : seco();
   return deCima ? pagina(req, loja, caminho, deCima.pagina, deCima.filho, deps) : naoEncontrada(req, loja);
 }
 

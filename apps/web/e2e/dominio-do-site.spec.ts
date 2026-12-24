@@ -62,13 +62,13 @@ test("endereço antigo com 301, inclusive .php e com espaço; arquivo nosso cont
     expect([r.status, cabecalho(r, "location")], de).toEqual([301, [para]]);
     umaCsp(r);
   }
-  for (const caminho of ["/nada", "/nada.php", "/nada/mais/fundo", "/painel/x", "/produtos/grupo%20vip"]) {
+  for (const caminho of ["/nada", "/nada.php", "/nada/mais/fundo", "/painel/x", "/painel/campanhas/x.y", "/admin/tenants/x.y", "/api/links/x.y", "/chat/sobre.html", "/produtos/grupo%20vip"]) {
     const r = await abrir(SITE_DA_A, caminho);
     expect(r.status, caminho).toBe(404);
     expect(r.corpo, caminho).toContain("Loja Exemplo A");
     umaCsp(r);
   }
-  for (const arquivo of ["/chat/w.js", "/j/t.js", "/favicon.ico"]) expect((await abrir(SITE_DA_A, arquivo)).status, arquivo).toBe(200);
+  for (const arquivo of ["/chat/w.js", "/chat/c.css", "/j/t.js", "/favicon.ico"]) expect((await abrir(SITE_DA_A, arquivo)).status, arquivo).toBe(200);
   for (const caminho of ["/api/links", "/s/vip", "/rastreio"]) expect((await abrir(SITE_DA_A, caminho)).status, caminho).toBe(404);
 });
 

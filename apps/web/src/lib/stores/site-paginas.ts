@@ -339,12 +339,20 @@ function motivoDoRedirecionamento(mensagem: string): MotivoDoRedirecionamento | 
 
 type MotivoDoRedirecionamento = "limite" | "circulo" | "caminho_invalido" | "caminho_reservado";
 
-/** Grava a lista num comando só: ou entra inteira, ou nada. Quem monta os destinos finais é `planejarEnderecos`. */
+/**
+ * Grava a lista num comando só: ou entra inteira, ou nada. Quem monta os destinos finais é `planejarEnderecos`. `apagar` sai
+ * antes: são endereços que uma página no ar encobre, e o gatilho do banco os contaria como círculo.
+ */
 export async function gravarRedirecionamentos(
   tenantId: string,
   novos: readonly { de: string; para: string }[],
+  apagar: readonly string[] = [],
 ): Promise<{ ok: true } | { ok: false; motivo: MotivoDoRedirecionamento }> {
   if (!novos.length) return { ok: true };
+  for (const de of apagar) {
+    const apagado = await getSupabaseAdmin().from(REDIRECIONAMENTOS).delete().eq("tenant_id", tenantId).eq("from_path", de);
+    if (apagado.error) throw new Error(apagado.error.message);
+  }
   const { error } = await getSupabaseAdmin()
     .from(REDIRECIONAMENTOS)
     .upsert(novos.map(({ de, para }) => ({ tenant_id: tenantId, from_path: de, to_path: para })), { onConflict: "tenant_id,from_path" });
