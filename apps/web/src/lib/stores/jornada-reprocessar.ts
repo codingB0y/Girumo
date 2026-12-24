@@ -10,7 +10,7 @@ import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 /**
  * O que o reprocessamento da Jornada lê do que a Girumo já tinha: cadastros do site, das páginas dela e conversas do chat.
- * Só leitura. Service-role passa por cima do RLS: o `.eq("tenant_id")` de cada consulta é a proteção real. Erro do banco
+ * Só lê, menos a varredura de quem foi esquecida no meio de um lote (`apagarVisitantesSemPessoa`). Service-role passa por cima do RLS: o `.eq("tenant_id")` de cada consulta é a proteção real. Erro do banco
  * sobe só com o código.
  */
 
@@ -214,4 +214,71 @@ export async function telefonesEsquecidos(tenantId: string): Promise<Map<string,
     }
   }
   return telefones;
+}
+
+/**
+ * Das lojas, as que o cron ainda tem de reprocessar: fora as com a volta terminada ou parada em `journey_sources`
+ * (fonte `reprocessar`). Sem linha = por fazer. Uma leitura por lote de 100, e nenhuma escrita.
+ */
+export async function lojasComReprocessoPendente(lojas: string[]): Promise<string[]> {
+  const encerradas = new Set<string>();
+  for (let i = 0; i < lojas.length; i += LOTE) {
+    const { data, error } = await getSupabaseAdmin()
+      .from("journey_sources").select("tenant_id, state").eq("source", "reprocessar").in("tenant_id", lojas.slice(i, i + LOTE));
+    if (error) throw falha("journey_sources", error);
+    for (const l of (data ?? []) as { tenant_id: string; state: { etapa?: unknown; dias?: unknown; parou?: unknown } | null }[]) {
+      if ((l.state?.etapa === "fim" && l.state.dias === 90) || l.state?.parou === true) encerradas.add(l.tenant_id);
+    }
+  }
+  return lojas.filter((l) => !encerradas.has(l));
+}
+
+export type LinhaDoReprocesso = { etapa: string | null; parou: boolean; ultimoOk: string | null; erro: string | null };
+
+/** Como está o reprocessamento da loja, para o admin. `null` = ainda não começou. */
+export async function lerReprocesso(tenantId: string): Promise<LinhaDoReprocesso | null> {
+  const { data, error } = await getSupabaseAdmin()
+    .from("journey_sources").select("state, last_ok_at, last_error").eq("tenant_id", tenantId).eq("source", "reprocessar").limit(1);
+  if (error) throw falha("journey_sources", error);
+  const l = (data as { state: { etapa?: unknown; dias?: unknown; parou?: unknown } | null; last_ok_at: string | null; last_error: string | null }[] | null)?.[0];
+  if (!l) return null;
+  // A volta terminada de menos de 90 dias (chamada à rota) não é a dos 90: o cron ainda vai fazer.
+  const curta = l.state?.etapa === "fim" && l.state.dias !== 90;
+  const etapa = typeof l.state?.etapa === "string" && !curta ? l.state.etapa : null;
+  return { etapa, parou: l.state?.parou === true, ultimoOk: l.last_ok_at, erro: l.last_error };
+}
+
+/** As conversas sem cadastro que `journey_forget` marcou, na janela. */
+export async function conversasMarcadasSemCadastro(tenantId: string, janela: JanelaDoReprocesso): Promise<string[]> {
+  const ids: string[] = [];
+  for (;;) {
+    const { data, error } = await getSupabaseAdmin()
+      .from("chat_sessions").select("id").eq("tenant_id", tenantId).not("forgotten_at", "is", null).is("capture_id", null)
+      .gte("created_at", janela.desde).lte("created_at", janela.ate).order("id", { ascending: true }).range(ids.length, ids.length + PAGINA - 1);
+    if (error) throw falha("chat_sessions", error);
+    const pagina = (data ?? []) as { id: string }[];
+    ids.push(...pagina.map((l) => l.id));
+    if (pagina.length < PAGINA) return ids;
+  }
+}
+
+/** Dos navegadores com estas chaves, a pessoa de cada um. Para a varredura de quem foi esquecida no meio de um lote. */
+export async function visitantesDasChaves(tenantId: string, chaves: string[]): Promise<{ chave: string; pessoaId: string | null }[]> {
+  const achados: { chave: string; pessoaId: string | null }[] = [];
+  for (let i = 0; i < chaves.length; i += LOTE) {
+    const { data, error } = await getSupabaseAdmin()
+      .from("journey_visitors").select("visitor_key, person_id").eq("tenant_id", tenantId).in("visitor_key", chaves.slice(i, i + LOTE));
+    if (error) throw falha("journey_visitors", error);
+    for (const g of (data ?? []) as { visitor_key: string; person_id: string | null }[]) achados.push({ chave: g.visitor_key, pessoaId: g.person_id });
+  }
+  return achados;
+}
+
+/** Só os sem pessoa; a visita vai junto (cascata). Quem tem pessoa sai por `journey_forget`. */
+export async function apagarVisitantesSemPessoa(tenantId: string, chaves: string[]): Promise<void> {
+  for (let i = 0; i < chaves.length; i += LOTE) {
+    const { error } = await getSupabaseAdmin()
+      .from("journey_visitors").delete().eq("tenant_id", tenantId).in("visitor_key", chaves.slice(i, i + LOTE)).is("person_id", null);
+    if (error) throw falha("journey_visitors", error);
+  }
 }

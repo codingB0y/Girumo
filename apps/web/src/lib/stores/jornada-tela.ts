@@ -1,13 +1,14 @@
 import "server-only";
 
-import { getJourneyEnabled } from "@/lib/stores/tenant-settings";
+import { chavesDaLoja } from "@/lib/stores/jornada-whatsapp";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
-/** O que a tela de Resultados precisa saber antes de desenhar: a loja tem a Jornada? Já chegou visita? */
-export type EstadoDaJornada = { enabled: false } | { enabled: true; temVisita: boolean };
+/** O que a tela de Resultados precisa saber antes de desenhar: a loja tem a Jornada? Já chegou visita? O WhatsApp pela API oficial está liberado? */
+export type EstadoDaJornada = { enabled: false } | { enabled: true; temVisita: boolean; whatsapp?: true };
 
 export async function estadoDaJornada(tenantId: string): Promise<EstadoDaJornada> {
-  if (!(await getJourneyEnabled(tenantId))) return { enabled: false };
+  const chaves = await chavesDaLoja(tenantId);
+  if (!chaves.jornada) return { enabled: false };
   // Visita montada depois (`retroativo`) não conta: ninguém mediu aquela página.
   const visitas = await getSupabaseAdmin()
     .from("journey_visits")
@@ -16,5 +17,5 @@ export async function estadoDaJornada(tenantId: string): Promise<EstadoDaJornada
     .in("origin", ["etiqueta", "servidor"])
     .limit(1);
   if (visitas.error) throw new Error(visitas.error.message);
-  return { enabled: true, temVisita: (visitas.data?.length ?? 0) > 0 };
+  return { enabled: true, temVisita: (visitas.data?.length ?? 0) > 0, ...(chaves.whatsapp ? { whatsapp: true as const } : {}) };
 }

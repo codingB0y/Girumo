@@ -103,3 +103,16 @@ test("scrub sobrevive a evento que explode ao ser lido", () => {
 
   assert.doesNotThrow(() => scrubEvent(hostil));
 });
+
+test("a volta do WhatsApp sai sem a query: a Zernio põe nela o telefone e um token", () => {
+  const evento = { request: { url: "https://app.girumo.test/api/jornada/whatsapp/volta?username=5511900000009", query_string: "username=5511900000009" } } as Parameters<typeof scrubEvent>[0];
+  assert.deepEqual(scrubEvent(evento), { request: { url: "https://app.girumo.test/api/jornada/whatsapp/volta" } });
+});
+
+test("o corpo do aviso de mensagem não sai no relatório de erro: é a conversa da cliente", () => {
+  const evento = (url: string) => ({ request: { url, data: '{"message":{"text":"abacaxi"}}' } }) as Parameters<typeof scrubEvent>[0];
+  for (const url of ["https://app.girumo.test/api/whatsapp/aviso", "https://app.girumo.test/api/ig/webhook?x=1"]) {
+    assert.doesNotMatch(JSON.stringify(scrubEvent(evento(url))), /abacaxi/);
+  }
+  assert.match(JSON.stringify(scrubEvent(evento("https://app.girumo.test/api/whatsapp/avisos"))), /abacaxi/);
+});

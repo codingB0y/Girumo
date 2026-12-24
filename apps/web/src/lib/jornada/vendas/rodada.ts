@@ -1,6 +1,7 @@
 import { criarTarefaBling } from "./bling";
 import { criarTarefaConversoes } from "./conversoes";
 import { criarTarefaCredito } from "./credito";
+import { criarTarefaReprocesso } from "./noventa-dias";
 import { criarTarefaVendas } from "./manuais";
 import { criarTarefaYampi } from "./yampi";
 
@@ -47,6 +48,8 @@ export type Tarefa = {
   prazoMs: number;
   /** Fala com serviço de fora: cada loja leva uma parte igual do que sobra, e a de fila cheia não gasta a vez das outras. */
   repartir?: boolean;
+  /** Uma pergunta por rodada: das lojas, as que têm o que fazer. Só elas são abertas. */
+  pendentes?: (lojas: string[]) => Promise<string[]>;
   rodar: (c: ContextoDaTarefa) => Promise<ResultadoDaTarefa>;
 };
 
@@ -67,8 +70,12 @@ export type ResumoDaRodada = {
   erros: number;
 };
 
+/** Um erro cujo texto pode ir para `journey_sources.last_error`. Só texto fixo, nunca dado de pessoa. */
+export class AvisoDaTarefa extends Error {}
+
 /** As stores da Jornada só lançam `lugar: código`. Qualquer outra mensagem pode trazer dado de pessoa, e não passa. */
 export function motivoSemDado(e: unknown): string {
+  if (e instanceof AvisoDaTarefa) return e.message;
   const mensagem = e instanceof Error ? e.message : "";
   return /^[a-z_]{1,60}: (?:[A-Z0-9]{5}|PGRST\d{3}|sem código|trava perdida)$/.test(mensagem) ? mensagem : "erro inesperado";
 }
@@ -122,10 +129,22 @@ export async function executarRodada(deps: DepsDaRodada, tarefas: readonly Taref
   resumo.lojas = lojas.length;
   for (const t of tarefas) {
     const ate = Math.min(deps.agora() + t.prazoMs, fim);
-    for (const [i, tenantId] of lojas.entries()) {
+    let daTarefa = lojas;
+    if (t.pendentes) {
+      if (lojas.length === 0 || deps.agora() >= ate) continue;
+      try {
+        const pendentes = new Set(await t.pendentes(lojas));
+        daTarefa = lojas.filter((l) => pendentes.has(l));
+      } catch (e) {
+        resumo.erros += 1;
+        console.error(`[jornada/cron] ${t.fonte}: ${motivoSemDado(e)}`);
+        continue;
+      }
+    }
+    for (const [i, tenantId] of daTarefa.entries()) {
       const agora = deps.agora();
       if (agora >= ate) break;
-      const ateLoja = t.repartir ? agora + Math.max((ate - agora) / (lojas.length - i), PARTE_MINIMA_MS) : ate;
+      const ateLoja = t.repartir ? agora + Math.max((ate - agora) / (daTarefa.length - i), PARTE_MINIMA_MS) : ate;
       const acabou = () => deps.agora() >= Math.min(ateLoja, ate);
       try {
         const feitas = await rodarNaLoja(deps, t, tenantId, new Date(inicio), acabou);
@@ -140,7 +159,11 @@ export async function executarRodada(deps: DepsDaRodada, tarefas: readonly Taref
 }
 
 /**
- * Na ordem em que rodam; `credito` depois das vendas, para pegar o que elas acabaram de gravar, e `conversoes` por último,
- * com a origem pronta. Tarefa nova: um arquivo que devolve uma `Tarefa` e uma linha aqui. A soma dos prazos cabe em `PRAZO_DA_RODADA_MS`: quem chega diminui os outros.
+ * Na ordem em que rodam; `credito` depois das vendas, para pegar o que elas acabaram de gravar, e `conversoes` depois
+ * dele, com a origem pronta. Tarefa nova: um arquivo que devolve uma `Tarefa` e uma linha aqui. A soma dos prazos cabe
+ * em `PRAZO_DA_RODADA_MS`: quem chega diminui os outros. A exceção é `reprocessar`, a última: as outras já somam os
+ * 240 s, e ela só leva o que sobrar da rodada (o prazo da rodada a segura).
  */
-export const TAREFAS: readonly Tarefa[] = [criarTarefaBling(), criarTarefaYampi(), criarTarefaVendas(), criarTarefaCredito(), criarTarefaConversoes()];
+export const TAREFAS: readonly Tarefa[] = [
+  criarTarefaBling(), criarTarefaYampi(), criarTarefaVendas(), criarTarefaCredito(), criarTarefaConversoes(), criarTarefaReprocesso(),
+];

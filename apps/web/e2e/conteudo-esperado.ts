@@ -406,6 +406,12 @@ export const CONTEUDO_ESPERADO: Record<string, ConteudoEsperado> = {
     semLista: "Jornada desligada redireciona; com ela ligada, a lista é conferida com rota interceptada no spec próprio.",
   },
 
+  "/painel/resultados/publicos": {
+    // A loja de QA não tem a Jornada: a rota volta para Resultados. A tela ligada é do painel-jornada-publicos.spec.ts.
+    ancora: /Do clique ao cliente/,
+    semLista: "Jornada desligada redireciona; com ela ligada, as listas são conferidas no spec próprio.",
+  },
+
   "/painel/resultados/rastreamento": {
     // A loja de QA não tem a Jornada: a rota volta para Resultados. A tela ligada é do painel-jornada-rastreamento.spec.ts.
     ancora: /Do clique ao cliente/,

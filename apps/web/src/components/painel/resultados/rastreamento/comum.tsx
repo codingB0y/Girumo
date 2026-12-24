@@ -66,14 +66,14 @@ export function useLeitura<T>(url: string, valido: (v: unknown) => v is T): Leit
   return { dados: lido?.dados ?? null, atual: lido?.url === url, falhou, carregar, trocar };
 }
 
-export type Gravado = { ok: true; corpo: unknown } | { ok: false; erro: string };
+export type Gravado = { ok: true; corpo: unknown } | { ok: false; erro: string; status?: number };
 
-export async function gravar(url: string, corpo: unknown): Promise<Gravado> {
+export async function gravar(url: string, corpo?: unknown, method: "PATCH" | "POST" | "DELETE" = "PATCH"): Promise<Gravado> {
   try {
-    const r = await fetch(url, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(corpo) });
+    const r = await fetch(url, corpo === undefined ? { method } : { method, headers: { "content-type": "application/json" }, body: JSON.stringify(corpo) });
     const lido = (await r.json().catch(() => null)) as { error?: unknown } | null;
     if (r.ok) return { ok: true, corpo: lido };
-    return { ok: false, erro: typeof lido?.error === "string" ? lido.error : "Não deu para salvar. Tente de novo." };
+    return { ok: false, erro: typeof lido?.error === "string" ? lido.error : "Não deu para salvar. Tente de novo.", status: r.status };
   } catch {
     return { ok: false, erro: "Sem conexão. Tente de novo." };
   }

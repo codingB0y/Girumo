@@ -4,6 +4,7 @@ import { lerConversoes, type Conversoes } from "@/lib/jornada/conversoes/config"
 import type { Plataforma } from "@/lib/jornada/conversoes/decidir";
 import { conferirGoogle, esvaziarFila, selosDaLoja } from "@/lib/jornada/conversoes/enviar";
 import { plataformasDe } from "@/lib/jornada/conversoes/na-hora";
+import { AVISOS_DO_ENVIO } from "@/lib/jornada/conversoes/painel";
 import * as fila from "@/lib/stores/jornada-conversoes";
 
 import type { Tarefa } from "./rodada";
@@ -49,11 +50,6 @@ const OUTRO_CALADO_MS = 15 * 60_000;
 const TODAS: readonly Plataforma[] = ["meta", "google"];
 /** Desligada antes da primeira rodada: na dúvida, a Yampi já avisou. */
 const SEM_ESCOLHA: Conversoes = { yampi_ja_avisa: { meta: true, google: true }, meta_campaign_id: null, google: null };
-
-const AVISO: Record<Plataforma, string> = {
-  meta: "A Meta recusou o código de acesso do pixel.",
-  google: "O Google precisa ser conectado de novo.",
-};
 
 export function criarTarefaConversoes(deps: DepsDasConversoes = DEPS_DAS_CONVERSOES): Tarefa {
   return {
@@ -111,8 +107,8 @@ export function criarTarefaConversoes(deps: DepsDasConversoes = DEPS_DAS_CONVERS
       await c.avancar(c.cursor, { desde, ultima: conversoes, ...(Object.keys(paradas).length > 0 ? { paradas } : {}) });
       await deps.espelhar(c.tenantId);
       const conferido = c.acabou() ? null : await deps.conferir(c.tenantId, c.acabou);
-      const textos = TODAS.filter((p) => paradas[p]).map((p) => AVISO[p]);
-      if (conferido?.daConta || r.semDestino) textos.push("O Google ou a Meta recusou a conta escolhida para as conversões: confira a conta, os termos e a ação de conversão.");
+      const textos: string[] = TODAS.filter((p) => paradas[p]).map((p) => AVISOS_DO_ENVIO[p]);
+      if (conferido?.daConta || r.semDestino) textos.push(AVISOS_DO_ENVIO.conta);
       return { feitas: r.enviadas, aviso: textos.length > 0 ? textos.join(" ") : null };
     },
   };
