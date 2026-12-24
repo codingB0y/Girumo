@@ -1,7 +1,7 @@
-/** Formulário: começou a preencher (uma vez por formulário) e enviou. O que a pessoa escreveu nunca é lido. */
+/** Formulário: começou a preencher (uma vez por formulário) e enviou. O que a pessoa escreveu não é lido aqui (`f.js` lê). */
 import type { Ouvir, Registrar } from "./index";
 
-export function ouvirFormularios(ouvir: Ouvir, registrar: Registrar): void {
+export function ouvirFormularios(ouvir: Ouvir, registrar: Registrar, aoEnviar: (form: HTMLFormElement) => void): void {
   const comecados = new WeakSet<object>();
   ouvir("input", (e) => {
     const form = (e.target as HTMLInputElement | null)?.form;
@@ -9,5 +9,8 @@ export function ouvirFormularios(ouvir: Ouvir, registrar: Registrar): void {
     comecados.add(form);
     registrar("form_inicio");
   });
-  ouvir("submit", () => registrar("form"));
+  ouvir("submit", (e) => {
+    registrar("form");
+    aoEnviar(e.target as HTMLFormElement);
+  });
 }

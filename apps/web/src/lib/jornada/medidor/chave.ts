@@ -3,6 +3,7 @@
  * todos os endereços da loja e que o servidor lê. Navegador que nega um deles, ou os dois: segue sem lembrar.
  */
 import { CHAVE_RE } from "../codigo";
+import type { Pacote } from "../pacote";
 import { tentar } from "./tentar";
 
 /** 400 dias, o teto dos navegadores: a chave e a resposta do aviso. */
@@ -85,6 +86,16 @@ export function lerResposta(a: Armario): string | null {
       .filter((v): v is string => /^[12]\.\d{1,9}(\.[0-9a-z]{1,8})?$/.test(v || ""))
       .sort((x, y) => horaDa(y) - horaDa(x) || Number(y[0]) - Number(x[0]))[0] || null
   );
+}
+
+/**
+ * A resposta (guardada; ou só "0", ninguém respondeu, ou "2", GPC) como vai no pacote e no contato. Sem hora, "pode" vai
+ * com a mais velha que existe: sem `ct` valeria a do pacote, e cada um passaria na frente de um "só medir" com hora.
+ */
+export function respostaNoPacote(resposta: string): Pick<Pacote, "c" | "cv" | "ct"> {
+  const [c, cv] = resposta.split(".").map(Number);
+  // Versão zero é loja sem aviso: não há o que dizer.
+  return { c: c as Pacote["c"], cv: cv || undefined, ct: horaDa(resposta) || (c === 1 ? 1 : undefined) };
 }
 
 export function gravarResposta(a: Armario, resposta: string): void {
