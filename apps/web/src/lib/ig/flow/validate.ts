@@ -143,7 +143,7 @@ export function validateFlow(def: FlowDef, ctx: ValidateContext): Issue[] {
         add("texto_longo", node.id, `Mensagem longa demais: ${utf8Bytes(node.text)} de ${MAX_MESSAGE_BYTES} bytes.`);
       }
       validateChoices(node, add);
-      validateReminder(node, def.edges.some((e) => e.from === node.id), add);
+      validateReminder(node, def.edges.filter((e) => e.from === node.id).map((e) => e.out), add);
       if (node.wait && (node.wait.minutes < 1 || node.wait.minutes > MAX_WAIT_MINUTES)) add("espera_longa", node.id, "A espera vai de 1 minuto a 23 horas.");
     }
     if (node.type === "media" && !node.mediaId) add("midia_vazia", node.id, "Escolha a foto ou o vídeo deste bloco.");
@@ -225,9 +225,9 @@ export function primeiroDirectId(def: FlowDef, triggerId: string): string | null
   return id;
 }
 
-/** Só uma Pergunta com escolhas espera resposta pelas saídas v0…v12 e other; num Se… campo elas são ramos comuns. */
+/** O toque no lembrete também é resposta. Só uma Pergunta com escolhas espera resposta pelas saídas v0…v12 e other; num Se… campo elas são ramos comuns. */
 const esperaResposta = (def: FlowDef, e: FlowEdge): boolean => {
-  if (e.out === "replied") return true;
+  if (e.out === "replied" || e.out === "reminder") return true;
   if (e.out !== "other" && choiceIndex(e.out) === null && buttonIndex(e.out) === null) return false;
   return def.nodes.find((n) => n.id === e.from)?.type === "message";
 };

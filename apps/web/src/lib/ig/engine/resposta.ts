@@ -1,14 +1,16 @@
 import { choiceFromPayload, matchChoice } from "@/lib/ig/flow/choices";
-import { buttonOut, choiceOut, gotoButtons, MAX_BUTTONS, type FlowDef, type FlowOut, type MessageNode } from "@/lib/ig/flow/types";
+import { botaoDoLembrete, buttonOut, choiceOut, gotoButtons, MAX_BUTTONS, type FlowDef, type FlowOut, type MessageNode } from "@/lib/ig/flow/types";
 import { matchKeyword } from "@/lib/ig/match-keyword";
 import type { MensagemRecebida } from "@/lib/ig/webhook/events";
-import { payloadDoBotao, type Retomada } from "./advance";
+import { payloadDoBotao, payloadDoLembrete, type Retomada } from "./advance";
 
 const MAX_VALOR = 200;
 /** Formato do payload das nossas respostas rápidas: `<run>:<bloco>:<i>`. */
 const RESPOSTA_RAPIDA = /^[^:]+:[^:]+:\d+$/;
 /** Formato do payload dos botões de ir: `<run>:<bloco>:b<i>`. */
 const TOQUE_DE_BOTAO = /^[^:]+:[^:]+:b\d$/;
+/** Formato do payload do botão próprio do lembrete: `<run>:<bloco>:lembrete`. */
+const TOQUE_DE_LEMBRETE = /^[^:]+:[^:]+:lembrete$/;
 
 /** O botão que o toque escolheu; `null` se o payload é de outro run ou bloco. */
 function botaoDoPayload(payload: string, runId: string, nodeId: string): number | null {
@@ -16,6 +18,15 @@ function botaoDoPayload(payload: string, runId: string, nodeId: string): number 
   if (!payload.startsWith(prefixo)) return null;
   const resto = payload.slice(prefixo.length);
   return /^\d$/.test(resto) && Number(resto) < MAX_BUTTONS ? Number(resto) : null;
+}
+
+/** Ela tocou no botão próprio do lembrete, ou digitou o rótulo dele (sem casar também com uma opção da pergunta)? */
+function aceitouOLembrete(no: MessageNode, runId: string, payload: string | undefined, texto: string): boolean {
+  const rotulo = botaoDoLembrete(no);
+  if (!rotulo?.trim()) return false;
+  if (payload) return payload === payloadDoLembrete(runId, no.id);
+  const opcoes = [...gotoButtons(no).map((i) => no.buttons?.[i]?.label ?? ""), ...(no.choices ?? [])];
+  return matchChoice(texto, [rotulo, ...opcoes]) === 0;
 }
 
 /**
@@ -27,9 +38,14 @@ export function decidirRetomada(def: FlowDef, no: MessageNode, runId: string, ev
   const choices = no.choices ?? [];
   const guardar = (valor: string) => (no.saveTo && valor ? { campo: no.saveTo, valor } : undefined);
 
+  const payload = ev.metadata?.postbackPayload;
+  // O valor não vai para a ficha: quem aceita o lembrete não respondeu à pergunta.
+  if (aceitouOLembrete(no, runId, payload, texto)) return { nodeId: no.id, out: "reminder" };
+  // Lembrete de outro bloco, ou que perdeu o botão: não é resposta a esta pergunta.
+  if (payload && TOQUE_DE_LEMBRETE.test(payload)) return null;
+
   const idas = gotoButtons(no);
   if (idas.length > 0) {
-    const payload = ev.metadata?.postbackPayload;
     const doToque = payload ? botaoDoPayload(payload, runId, no.id) : null;
     // Toque num botão de outro run ou bloco: não é resposta a esta mensagem.
     if (payload && (doToque === null || !idas.includes(doToque)) && (RESPOSTA_RAPIDA.test(payload) || TOQUE_DE_BOTAO.test(payload))) return null;
@@ -42,7 +58,6 @@ export function decidirRetomada(def: FlowDef, no: MessageNode, runId: string, ev
   }
 
   if (choices.length > 0) {
-    const payload = ev.metadata?.postbackPayload;
     const doToque = payload ? choiceFromPayload(payload, runId, no.id) : null;
     // Toque numa resposta rápida de outro run ou bloco (chip velho): não é resposta a esta pergunta.
     if (payload && doToque === null && RESPOSTA_RAPIDA.test(payload)) return null;
@@ -90,7 +105,7 @@ export function diagnosticoDaRetomada(no: MessageNode, runId: string, ev: Mensag
     saida,
     tamanho: [...texto].length,
     invisiveis: invisiveis.map((c) => `U+${(c.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}`),
-    toque: !payload ? "nenhum" : payload.startsWith(`${runId}:${no.id}:`) ? "deste_bloco" : RESPOSTA_RAPIDA.test(payload) || TOQUE_DE_BOTAO.test(payload) ? "de_outro" : "desconhecido",
+    toque: !payload ? "nenhum" : payload.startsWith(`${runId}:${no.id}:`) ? "deste_bloco" : [RESPOSTA_RAPIDA, TOQUE_DE_BOTAO, TOQUE_DE_LEMBRETE].some((r) => r.test(payload)) ? "de_outro" : "desconhecido",
     opcoes: opcoes.length,
     casaram: opcoes.filter((o) => matchChoice(texto, [o.rotulo]) !== null).map((o) => o.i),
   };
