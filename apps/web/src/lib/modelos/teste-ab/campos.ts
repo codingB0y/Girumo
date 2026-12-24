@@ -15,7 +15,10 @@ export const VARIACOES_MAX = 2;
  * Modelo que pede o contato no meio da própria página: só estas partes são vistas antes dele. Depois, quem lê já
  * converteu, e o teste não mediria nada.
  */
-const ANTES_DO_CONTATO: Readonly<Record<string, readonly string[]>> = { quiz: ["abertura", "captura"] };
+const ANTES_DO_CONTATO: Readonly<Record<string, readonly string[]>> = {
+  quiz: ["abertura", "captura"],
+  inicio: ["avisos", "topo", "chamada", "categorias", "vendidos", "videos", "prova", "confere"],
+};
 
 const TITULO_OU_BOTAO = /t[ií]tulo|bot[aã]o/i;
 /** Mensagem pronta, endereço e preço ficam fora mesmo quando o nome do campo diz "título". */
