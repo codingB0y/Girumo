@@ -226,6 +226,7 @@ export function TelaDoEditor({ editor, selecao, aba, largura, aoEscolherParte, a
   const parte = modelo.partes.find((p) => p.id === selecao.parte) ?? modelo.partes[0];
   const escondida = rascunho.escondidas.includes(parte.id);
   const form: Formulario = {
+    conteudo: rascunho.conteudo,
     modeloId: modelo.id,
     campanhas: resposta.campanhas,
     chats: resposta.chats,

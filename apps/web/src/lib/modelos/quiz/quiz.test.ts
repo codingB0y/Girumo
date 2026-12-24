@@ -8,7 +8,7 @@ import { renderPagina } from "../render";
 import { conferirSacola } from "../sacola/conferir";
 import type { Conteudo, ItemDeLista, ModoDaPagina, ProdutoNaPagina, VendaDaPagina } from "../tipos";
 import { etiquetas, indicados, modeloQuiz, reais } from "./index";
-import { ORDENAR } from "./pontos";
+import { ORCAMENTO, ORDENAR } from "./pontos";
 
 const ordenar = new Function(`${ORDENAR}; return ordenar;`)() as (linhas: string[], indices: number[]) => { i: number; pontos: number }[];
 const marca = lerMarca({ nome: "Loja Exemplo", whatsapp: "11900000000" });
@@ -38,7 +38,7 @@ function pagina(conteudo: Conteudo, produtos: ProdutoNaPagina[], modo: ModoDaPag
 /** As respostas de cada pergunta como o navegador as lê do HTML. */
 function pontosPorPergunta(html: string): string[][] {
   const porPergunta: string[][] = [];
-  for (const [, q, p] of html.matchAll(/class="op" type="button" data-girumo-evento="clique" data-q="(\d+)" data-i="\d+" data-p="([\d,]+)"/g)) (porPergunta[Number(q) - 1] ??= []).push(p);
+  for (const [, q, p] of html.matchAll(/class="op" type="button" data-girumo-evento="clique" data-q="(\d+)" data-i="\d+"[^>]*? data-p="([\d,]+)"/g)) (porPergunta[Number(q) - 1] ??= []).push(p);
   return porPergunta;
 }
 const cartoes = (html: string) => [...html.matchAll(/<article class="kit-card" data-cartao="(\d+)"/g)].map((m) => Number(m[1]));
@@ -48,7 +48,7 @@ test("toda combinação de respostas do exemplo chega num produto que existe, co
     (feitas, opcoes) => feitas.flatMap((c) => opcoes.map((o) => [...c, o])),
     [[]],
   );
-  assert.equal(combinacoes.length, 3 * 3 * 7 * 3 * 4 * 4 * 4 * 4 * 3);
+  assert.equal(combinacoes.length, 3 * 4 * 7 * 3 * 4 * 4 * 4 * 4 * 3);
   const vendidos = new Set<number>();
   for (let fora = 0; fora < 7; fora++) {
     const presentes = [0, 1, 2].filter((i) => !(fora & (1 << i)));
@@ -146,7 +146,7 @@ const comOpcao = (q: number, j: number, muda: ItemDeLista): Conteudo => {
   const p = (c.perguntas as ItemDeLista[])[q - 1];
   return comPergunta(q, { opcoes: (p.opcoes as ItemDeLista[]).map((o, i) => (i === j ? { ...o, ...muda } : o)) });
 };
-const NOVOS = ["pergunta_outra", "outra_para", "pula_de", "pula_r1", "pula_r2", "res_titulo", "res_resumo", "meio_escada"];
+const NOVOS = ["pergunta_outra", "outra_para", "pula_de", "pula_r1", "pula_r2", "res_titulo", "res_resumo", "meio_escada", "chave", "so_para", "teto", "ate"];
 const sem = (item: ItemDeLista): ItemDeLista => Object.fromEntries(Object.entries(item).filter(([k]) => !NOVOS.includes(k)));
 const semNovidades = (): Conteudo => {
   const c = comProdutos();
@@ -367,4 +367,112 @@ test("quadros do resultado que citam pergunta pulada somem junto", () => {
   const { html } = pagina(conteudo, TRES);
   assert.match(html, /<p class="caixa diag" data-cita="8">/);
   assert.match(html, /<div class="caixa entrega" data-cita="8">/);
+});
+
+// --- resposta de um perfil só e faixa de orçamento (M16c) -------------------------------------------------------
+
+type Outro = { i: number; pontos: number };
+const orcamento = new Function(`${ORCAMENTO}; return { recomenda, sugestao, faixa };`)() as {
+  faixa: (respostas: { teto: number; ate: number }[], precos: (number | null)[]) => { limitado: boolean; teto: number; topo: number | null };
+  recomenda: (ordenados: Outro[], teto: number, perfil: number) => Outro[];
+  sugestao: (escada: { i: number; total: number }[], x: number, indicado: number, teto: number, topo: number) => { tipo: string; i: number } | null;
+};
+const linhas = (...p: number[]) => p.map((pontos, i) => ({ i, pontos }));
+const ESCADA = [{ i: 0, total: 48000 }, { i: 1, total: 76000 }, { i: 2, total: 124000 }];
+
+test("orçamento: o de mais pontos dentro do teto; no empate o do perfil e depois o menor", () => {
+  assert.equal(orcamento.recomenda(linhas(2, 7, 0), 1, 1)[0].i, 0);
+  assert.equal(orcamento.recomenda(linhas(2, 7, 0), 2, 0)[0].i, 1);
+  assert.equal(orcamento.recomenda(linhas(3, 3, 3), 3, 1)[0].i, 1);
+  assert.equal(orcamento.recomenda(linhas(3, 3, 0), 2, 2)[0].i, 0);
+  // O que cabia saiu do catálogo: vale o de menor posição, não o de mais pontos.
+  assert.equal(orcamento.recomenda([{ i: 2, pontos: 9 }, { i: 1, pontos: 1 }], 1, 2)[0].i, 1);
+});
+
+test("orçamento: a sugestão sobe se cabe, depois se der pra chegar, senão desce; vendo outro, volta", () => {
+  assert.deepEqual(orcamento.sugestao(ESCADA, 0, 0, 2, Infinity), { tipo: "cabe", i: 1 });
+  assert.deepEqual(orcamento.sugestao(ESCADA, 0, 0, 1, 80000), { tipo: "chegar", i: 1 });
+  assert.equal(orcamento.sugestao(ESCADA, 0, 0, 1, 50000), null);
+  assert.deepEqual(orcamento.sugestao(ESCADA, 1, 1, 2, 80000), { tipo: "menor", i: 0 });
+  assert.deepEqual(orcamento.sugestao(ESCADA, 2, 2, 3, Infinity), { tipo: "menor", i: 1 });
+  assert.deepEqual(orcamento.sugestao(ESCADA, 1, 0, 1, 80000), { tipo: "vendo", i: 0 });
+});
+
+test("orçamento: o que as respostas declaram; só o até também limita a posição", () => {
+  const precos = [48000, 76000, 124000];
+  assert.deepEqual(orcamento.faixa([{ teto: 0, ate: 0 }], precos), { limitado: false, teto: Infinity, topo: Infinity });
+  assert.deepEqual(orcamento.faixa([{ teto: 1, ate: 2 }], precos), { limitado: true, teto: 1, topo: 80000 });
+  assert.deepEqual(orcamento.faixa([{ teto: 0, ate: 1 }], precos), { limitado: true, teto: 1, topo: 50000 });
+  assert.deepEqual(orcamento.faixa([{ teto: 3, ate: 0 }], precos), { limitado: true, teto: 3, topo: Infinity });
+  // Sem o preço do produto do "até" (fora do catálogo), não há teto de valor para sugerir: nunca "sem limite".
+  assert.deepEqual(orcamento.faixa([{ teto: 1, ate: 2 }], [48000, null, 124000]), { limitado: true, teto: 1, topo: null });
+});
+
+test("orçamento: o que passa do até não \"cabe\"; nada cabendo, não se sugere subir", () => {
+  assert.deepEqual(orcamento.sugestao(ESCADA, 0, 0, 3, 50000), null);
+  assert.equal(orcamento.sugestao(ESCADA, 0, 0, 1, null as unknown as number), null);
+  assert.deepEqual(orcamento.sugestao(ESCADA, 0, 0, 2, null as unknown as number), { tipo: "cabe", i: 1 });
+  // O indicado já passa do teto (o que cabia saiu do catálogo).
+  assert.equal(orcamento.sugestao(ESCADA.slice(1), 1, 1, 1, Infinity), null);
+});
+
+test("orçamento: o preço de cada posição sai do catálogo mesmo sem o produto à venda", () => {
+  const { html } = pagina(comProdutos(), [TRES[0], produto("22", 760, { temEstoque: false }), TRES[2]]);
+  assert.match(html, /class="caixa outro"[^>]* data-precos="48000,76000,124000"/);
+  assert.match(pagina(comProdutos(), [TRES[0], TRES[2]]).html, /data-precos="48000,,124000"/);
+});
+
+test("linha que cita a pergunta do orçamento ou a de respostas de um perfil fica marcada", () => {
+  const perguntas = structuredClone(comProdutos().perguntas) as ItemDeLista[];
+  delete perguntas[7].pula_de;
+  (perguntas[1].opcoes as ItemDeLista[]).forEach((o) => (o.so_para = "comecando"));
+  const { html } = pagina({ ...comProdutos(), perguntas, res_porque: [{ texto: "Cabe: {r8}" }, { texto: "Medo: {r2}" }] }, TRES);
+  assert.match(html, /<li data-cita="8">/);
+  assert.match(html, /<li data-cita="2">/);
+});
+
+test("resposta de um perfil: nasce escondida, aponta pela chave e não por posição", () => {
+  const { html } = pagina(comProdutos(), TRES);
+  assert.match(html, /data-q="2" data-i="3" data-so="1:0" hidden/);
+  const perguntas = structuredClone(comProdutos().perguntas) as ItemDeLista[];
+  const primeiras = perguntas[0].opcoes as ItemDeLista[];
+  primeiras.push(primeiras.shift()!);
+  assert.match(pagina({ ...comProdutos(), perguntas }, TRES).html, /data-q="2" data-i="3" data-so="1:2" hidden/);
+  // Na prévia todas aparecem.
+  assert.ok(!/data-so="1:0" hidden/.test(pagina(comProdutos(), TRES, "previa").html));
+});
+
+test("resposta de um perfil: apontar para resposta apagada ou que vem depois não esconde nada", () => {
+  for (const muda of [
+    (p: ItemDeLista[]) => void (p[0].opcoes as ItemDeLista[]).shift(),
+    (p: ItemDeLista[]) => void p.push(p.shift()!),
+  ]) {
+    const perguntas = structuredClone(comProdutos().perguntas) as ItemDeLista[];
+    muda(perguntas);
+    assert.ok(!pagina({ ...comProdutos(), perguntas }, TRES).html.includes("data-so="));
+  }
+});
+
+test("etiquetas: a resposta de um perfil só vale junto com a resposta de que depende", () => {
+  const conteudo = comProdutos();
+  const extra = "Escolher mal no primeiro pedido";
+  assert.deepEqual(etiquetas(conteudo, `Tô começando agora\n${extra}`, marca), ["Tô começando agora", extra]);
+  assert.deepEqual(etiquetas(conteudo, `Tenho loja\n${extra}`, marca), ["Tenho loja"]);
+  assert.deepEqual(etiquetas(conteudo, `\n${extra}`, marca), []);
+});
+
+test("quiz publicado antes (sem chave, so_para, teto ou até) sai como antes", () => {
+  const perguntas = (structuredClone(comProdutos().perguntas) as ItemDeLista[]).map((p) => ({
+    ...p,
+    opcoes: (p.opcoes as ItemDeLista[])
+      .filter((o) => !o.so_para)
+      .map((o) => Object.fromEntries(Object.entries(o).filter(([k]) => !["chave", "teto", "ate"].includes(k))) as ItemDeLista),
+  }));
+  const conteudo: Conteudo = { ...comProdutos(), perguntas };
+  const semNovos = Object.fromEntries(Object.entries(conteudo).filter(([k]) => !["res_outro_cabe", "res_outro_menor", "res_outro_vendo"].includes(k)));
+  const { html } = pagina(semNovos, TRES);
+  for (const marcaNova of ["data-so=", "data-teto=", "data-ate=", "data-cabe=", "data-menor=", "data-vendo="]) {
+    assert.ok(!html.includes(marcaNova), marcaNova);
+  }
+  assert.equal(html, pagina({ ...semNovos, res_outro_cabe: "x", res_outro_menor: "y" }, TRES).html);
 });

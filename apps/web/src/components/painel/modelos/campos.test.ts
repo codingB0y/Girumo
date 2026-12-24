@@ -19,6 +19,7 @@ const PRODUTO = (sku: string, nome: string, over: Partial<ProdutoDoEditor> = {})
   }) as ProdutoDoEditor;
 
 const FORM: Formulario = {
+  conteudo: {},
   produtosFalharam: false,
   recarregarProdutos: () => {},
   modeloId: "grupo-vip",
