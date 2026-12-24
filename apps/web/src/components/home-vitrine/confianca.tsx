@@ -66,7 +66,8 @@ export function VitrineConexoes() {
           <p className={APOIO}>
             No site da sua loja, o chat da Girumo faz as primeiras perguntas e guarda o contato de quem tem interesse.
             Se você conectar o seu Google Ads, a Girumo avisa a sua conta quando esse contato veio de um anúncio do
-            Google. Por enquanto, o chat é liberado loja a loja.
+            Google e mostra quais campanhas trouxeram venda. Por enquanto, o chat e esse relatório são liberados loja a
+            loja.
           </p>
           <BotaoTeste />
         </div>

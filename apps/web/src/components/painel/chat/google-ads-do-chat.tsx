@@ -318,11 +318,22 @@ export function GoogleAdsDoChat({ editor, estado, carregando, recarregarEstado, 
   const sujo = editor.sujo;
   const rotuloDaContaLigada = conexao?.conta ? rotuloDaConta(conexao.conta) : "";
 
+  // O Google pede que o uso dos dados esteja escrito junto do botão que pede a permissão, e à vista de quem já conectou.
+  const oQueFaz = (
+    <p className={AJUDA}>
+      {T.oQueFaz}{" "}
+      <a href="/privacidade" target="_blank" rel="noreferrer" className="font-medium text-cobalt-700 underline">
+        {T.comoTratamos}
+      </a>
+    </p>
+  );
+
   function botaoConectar(rotulo: string) {
     return (
       <div className="grid gap-1.5">
         {podeConectar ? (
           <>
+            {oQueFaz}
             <div className="flex flex-wrap items-center gap-3">
               <button type="button" disabled={parado || sujo} onClick={() => void conectar()} className={PRIMARIO}>
                 {ocupado === "conectar" ? "Abrindo o Google…" : rotulo}
@@ -472,6 +483,7 @@ export function GoogleAdsDoChat({ editor, estado, carregando, recarregarEstado, 
             </p>
             <p className={AJUDA}>{T.secundaria}</p>
             <p className={AJUDA}>{T.seisHoras}</p>
+            {oQueFaz}
             <div className="flex flex-wrap items-center gap-3">
               <button type="button" disabled={parado || testando} onClick={onTestar} className={SECUNDARIO}>
                 {testando ? "Testando…" : T.testar}

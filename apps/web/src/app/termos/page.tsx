@@ -36,7 +36,8 @@ export default function TermosPage() {
         <p>
           <strong>A Girumo não é o WhatsApp e não tem relação com a Meta.</strong> A plataforma se
           conecta ao seu número através de integrações que não são a API oficial do WhatsApp
-          Business. Isso é parte do serviço e você precisa saber disso antes de contratar.
+          Business. Isso é parte do serviço e você precisa saber disso antes de contratar. A única
+          exceção é a ligação opcional do WhatsApp do atendimento na Jornada, que usa a API oficial.
         </p>
       </LegalSection>
 
