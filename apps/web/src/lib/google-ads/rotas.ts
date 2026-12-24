@@ -8,9 +8,11 @@ import { getRouteTenantContext, type RouteTenantContext } from "@/lib/route-tena
 import { COOKIE_DO_ESTADO_GOOGLE, cookieDoEstadoGoogle } from "@/lib/stores/googleads-oauth-states";
 
 import {
+  CHAT_DESLIGADO,
   concluirRetorno,
   desconectar,
   estadoDaConexao,
+  googleAdsLiberado,
   iniciarConexao,
 } from "./conexao";
 import type { EstadoDoGoogleAds, MotivoDoRetornoGoogle } from "./contrato";
@@ -21,10 +23,22 @@ import type { EstadoDoGoogleAds, MotivoDoRetornoGoogle } from "./contrato";
  * dependências falsas. Molde: `api/integracoes/melhor-envio/*`.
  */
 
+/** Sessão + papel que edita o chat (a guarda do painel do Chat do site), com o chat ou a Jornada liberados. */
+export async function lojaDoGoogleAdsNoPainel(
+  req: Request,
+  deps: { loja: DepsRotas["lojaDoChat"]; liberado: (tenantId: string) => Promise<boolean> } = {
+    loja: (r) => lojaDoChatNoPainel(r, "editar", { exigirLigado: false }),
+    liberado: googleAdsLiberado,
+  },
+): Promise<{ tenantId: string; userId: string | null } | Response> {
+  const loja = await deps.loja(req);
+  if (loja instanceof Response || (await deps.liberado(loja.tenantId))) return loja;
+  return resposta(CHAT_DESLIGADO, 403);
+}
+
 export const DEPS_ROTAS = {
   contexto: (req: Request): Promise<RouteTenantContext> => getRouteTenantContext(req, { allowEngine: false }),
-  /** Sessão + papel que edita o chat + chat liberado (a guarda do painel do Chat do site). */
-  lojaDoChat: (req: Request) => lojaDoChatNoPainel(req, "editar"),
+  lojaDoChat: (req: Request) => lojaDoGoogleAdsNoPainel(req),
   iniciar: iniciarConexao,
   concluir: concluirRetorno,
   desconectar,
