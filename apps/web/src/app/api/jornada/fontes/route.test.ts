@@ -74,3 +74,19 @@ test("Jornada desligada responde 403 sem ler fonte nenhuma", async () => {
   assert.equal(r.status, 403);
   assert.deepEqual(doBanco().map((c) => c.url.pathname), ["/rest/v1/tenant_settings"]);
 });
+
+test("o gasto do Google só entra na linha de quem tem ads:manage", async () => {
+  tabelas["GET /rest/v1/googleads_connections"] = [{ status: "ativa", customer_id: "1234567890" }];
+  tabelas["GET /rest/v1/ad_accounts"] = [{
+    platform: "google", account_id: "1234567890", account_name: "Loja Exemplo", currency: "USD", timezone: "America/Sao_Paulo",
+    tax_pct: null, included: true, counts: false, status: "ativa", last_sync_at: agora(), last_error: null,
+  }];
+  let f = await fontes(await pedir());
+  assert.equal(f.google.sinal, "conectado");
+  assert.equal(f.google.detalhe, null);
+  assert.ok(!doBanco().some((c) => c.url.pathname.endsWith("/ad_accounts")));
+  papel = "owner";
+  f = await fontes(await pedir());
+  assert.match(f.google.sinal, /^gasto lido há/);
+  assert.match(f.google.detalhe ?? "", /não entra na soma/);
+});

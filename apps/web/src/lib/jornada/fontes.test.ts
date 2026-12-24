@@ -22,7 +22,7 @@ const tudoCerto = (): FatosDasFontes => ({
   yampi: { status: "ativa", avisoEm: antes(30) },
   bling: { status: "ativa" },
   instagram: { status: "active" },
-  google: { status: "ativa", temConta: true },
+  google: { status: "ativa", temConta: true, contas: [] },
 });
 
 const linhas = (f: FatosDasFontes) => Object.fromEntries(situacaoDasFontes(f, AGORA).map((l) => [l.id, l]));
@@ -149,15 +149,36 @@ test("WhatsApp e grupos: nunca conectado, caído e um de dois caído", () => {
 test("Instagram e Google pela conexão de cada um", () => {
   const f = tudoCerto();
   f.instagram = { status: "expired" };
-  f.google = { status: "reautorizar", temConta: true };
+  f.google = { status: "reautorizar", temConta: true, contas: [] };
   let l = linhas(f);
   assert.equal(l.instagram.situacao, "parada");
   assert.equal(l.google.situacao, "parada");
   f.instagram = null;
-  f.google = { status: "ativa", temConta: false };
+  f.google = { status: "ativa", temConta: false, contas: [] };
   l = linhas(f);
   assert.equal(l.instagram.situacao, "nao_ligada");
   assert.equal(l.google.situacao, "nao_ligada");
+});
+
+test("Google: leitura do gasto, leitura parada e conta fora da soma", () => {
+  const f = tudoCerto();
+  const conta = { status: "ativa", ultimaLeitura: antes(5 * HORA), incluida: true, aviso: null as string | null };
+  f.google = { status: "ativa", temConta: true, contas: [conta, { ...conta, ultimaLeitura: antes(2 * HORA) }] };
+  let g = linhas(f).google;
+  assert.equal(g.situacao, "ok");
+  assert.equal(g.sinal, "gasto lido há 2 horas");
+  assert.equal(g.sinalEm, antes(2 * HORA));
+  f.google.contas = [{ ...conta, ultimaLeitura: antes(3 * DIA) }];
+  assert.equal(linhas(f).google.situacao, "parada");
+  f.google.contas = [{ ...conta, status: "erro" }];
+  assert.equal(linhas(f).google.situacao, "parada");
+  f.google.contas = [{ ...conta, aviso: "Esta conta está em USD. O gasto dela fica guardado e não entra na soma." }];
+  g = linhas(f).google;
+  assert.equal(g.situacao, "ok");
+  assert.match(g.detalhe ?? "", /não entra na soma/);
+  // Conta que a loja tirou da soma não para a fonte.
+  f.google.contas = [{ ...conta, incluida: false, status: "erro" }];
+  assert.equal(linhas(f).google.situacao, "ok");
 });
 
 test("uma leitura que falha só estraga as linhas que dependem dela", () => {

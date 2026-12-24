@@ -36,7 +36,12 @@ export type FatosDasFontes = {
   yampi: Lido<{ status: string; avisoEm: string | null } | null>;
   bling: Lido<{ status: string } | null>;
   instagram: Lido<{ status: string } | null>;
-  google: Lido<{ status: string; temConta: boolean } | null>;
+  /** `contas` vem vazia para quem não tem `ads:manage`. */
+  google: Lido<{
+    status: string;
+    temConta: boolean;
+    contas: { status: string; ultimaLeitura: string | null; incluida: boolean; aviso: string | null }[];
+  } | null>;
 };
 
 const MINUTO = 60_000;
@@ -46,6 +51,8 @@ const DIA = 24 * HORA;
 const LEITURA_ATRASADA = 30 * MINUTO;
 const PRAZO_DO_SITE = DIA;
 const PRAZO_DOS_OUTROS = 7 * DIA;
+/** O gasto do Google é lido uma vez por dia. */
+const PRAZO_DO_GASTO = 2 * DIA;
 
 const INTEGRACOES = "/painel/configuracoes?secao=integracoes";
 const CONECTAR = "/painel/conectar";
@@ -212,7 +219,7 @@ function doInstagram(f: FatosDasFontes, agora: Date): LinhaDaFonte {
   return linha("instagram", nome, { situacao: "ok", sinalEm: em, sinal: em ? `última visita ${haQuanto(em, agora)}` : "conectado" });
 }
 
-function doGoogle(f: FatosDasFontes): LinhaDaFonte {
+function doGoogle(f: FatosDasFontes, agora: Date): LinhaDaFonte {
   const nome = "Google Ads";
   if (f.google === "falhou") return falhou("google", nome);
   const acao = (texto: string) => ({ texto, href: CHAT });
@@ -221,7 +228,16 @@ function doGoogle(f: FatosDasFontes): LinhaDaFonte {
     return linha("google", nome, { situacao: "parada", sinal: "conexão parada", acao: acao("Autorize o Google de novo.") });
   }
   if (!f.google.temConta) return linha("google", nome, { situacao: "nao_ligada", sinal: "falta escolher a conta", acao: acao("Escolha a conta do Google Ads.") });
-  return linha("google", nome, { situacao: "ok", sinal: "conectado" });
+  const contas = f.google.contas.filter((c) => c.incluida);
+  const em = contas.flatMap((c) => (c.ultimaLeitura ? [c.ultimaLeitura] : [])).sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null;
+  const parada = contas.some((c) => c.status !== "ativa") || (!!em && agora.getTime() - Date.parse(em) > PRAZO_DO_GASTO);
+  return linha("google", nome, {
+    situacao: parada ? "parada" : "ok",
+    sinalEm: em,
+    sinal: em ? `gasto lido ${haQuanto(em, agora)}` : "conectado",
+    detalhe: f.google.contas.find((c) => c.aviso)?.aviso ?? null,
+    acao: parada ? acao("Confira a conexão do Google Ads.") : null,
+  });
 }
 
 export function situacaoDasFontes(f: FatosDasFontes, agora: Date): LinhaDaFonte[] {
@@ -235,6 +251,6 @@ export function situacaoDasFontes(f: FatosDasFontes, agora: Date): LinhaDaFonte[
     deVenda("bling", "Bling", f, agora),
     doNumero("grupos", "Grupos", f, agora),
     doInstagram(f, agora),
-    doGoogle(f),
+    doGoogle(f, agora),
   ];
 }

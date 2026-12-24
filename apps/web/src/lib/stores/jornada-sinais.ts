@@ -2,6 +2,7 @@ import "server-only";
 
 import type { FatosDasFontes, Lido } from "@/lib/jornada/fontes";
 import type { Superficie } from "@/lib/jornada/tipos";
+import { contasDeAnuncio } from "@/lib/stores/jornada-gasto";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 /**
@@ -92,7 +93,7 @@ async function conexao<T>(tabela: string, colunas: string, tenantId: string): Pr
   return (await linhas<T>(banco().from(tabela).select(colunas).eq("tenant_id", tenantId).limit(1)))[0] ?? null;
 }
 
-export async function fatosDasFontes(tenantId: string): Promise<FatosDasFontes> {
+export async function fatosDasFontes(tenantId: string, { veGasto }: { veGasto: boolean }): Promise<FatosDasFontes> {
   const ler = <T>(fonte: string, f: () => Promise<T>) => isolada(fonte, tenantId, f);
   const [v, c, n, t, yampi, bling, instagram, google] = await Promise.all([
     ler("visitas", () => visitas(tenantId)),
@@ -107,7 +108,13 @@ export async function fatosDasFontes(tenantId: string): Promise<FatosDasFontes> 
     ler("instagram", () => conexao<{ status: string }>("ig_accounts", "status", tenantId)),
     ler("google", async () => {
       const l = await conexao<{ status: string; customer_id: string | null }>("googleads_connections", "status, customer_id", tenantId);
-      return l && { status: l.status, temConta: !!l.customer_id };
+      if (!l) return null;
+      const contas = veGasto ? (await contasDeAnuncio(tenantId)).filter((c) => c.plataforma === "google") : [];
+      return {
+        status: l.status,
+        temConta: !!l.customer_id,
+        contas: contas.map(({ status, ultimaLeitura, incluida, aviso }) => ({ status, ultimaLeitura, incluida, aviso })),
+      };
     }),
   ]);
   return { visitas: v, chat: c, numeros: n, tarefas: t, yampi, bling, instagram, google };

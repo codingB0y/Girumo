@@ -10,7 +10,7 @@ export async function GET(req: Request): Promise<Response> {
   const loja = await lojaDaJornada(req);
   if (loja instanceof Response) return loja;
   try {
-    return resposta({ fontes: situacaoDasFontes(await fatosDasFontes(loja.tenantId), new Date()) }, 200);
+    return resposta({ fontes: situacaoDasFontes(await fatosDasFontes(loja.tenantId, loja), new Date()) }, 200);
   } catch (e) {
     return erroDaJornada("fontes", loja.tenantId, e, "Não deu para ler as fontes.");
   }
