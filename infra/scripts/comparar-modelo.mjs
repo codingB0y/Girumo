@@ -6,7 +6,7 @@
  * O modelo é desenhado direto por `renderPagina`, sem banco. O conteúdo e as fotos reais ficam FORA do repositório,
  * assim como as imagens geradas. O arquivo de conteúdo:
  *   { "conteudo": {…}, "marca": {…}, "escondidas": [], "grupos": {}, "midias": { "<id de mídia>": "<arquivo, relativo a ele>" },
- *     "produtos": [], "arquivos": { "/<caminho>": "<arquivo>" }, "telas": { "<nome>": { "original": {…}, "modelo": {…} } } }
+ *     "produtos": [], "venda": { "sacola": "…", "links": { "<sku>": "https://…" } }, "arquivos": { "/<caminho>": "<arquivo>" }, "telas": { "<nome>": { "original": {…}, "modelo": {…} } } }
  * `telas` é para a página com mais de uma tela (quiz): cada lado diz como chegar nela, sem a página publicada ter nada
  * para isso. Por lado: `sessao` ({ chave: valor } no sessionStorage antes de abrir), `clicar` (seletores, em ordem),
  * `avancar` (ms de relógio depois dos cliques) e `esconder` (seletores fora da foto nos dois lados, como um elemento
@@ -75,7 +75,7 @@ if (!modelo) sair(`Modelo desconhecido: ${op.modelo}`);
 const marca = lerMarca(dados.marca);
 const contexto = montarContexto({
   modelo, modo: "publica", conteudo: dados.conteudo, marca, lugar: { uso: "principal", loja: "loja-exemplo" },
-  escondidas: dados.escondidas ?? [], grupos: dados.grupos ?? {}, produtos: dados.produtos ?? [], filho: dados.filho ?? null,
+  escondidas: dados.escondidas ?? [], grupos: dados.grupos ?? {}, produtos: dados.produtos ?? [], venda: dados.venda ?? null, filho: dados.filho ?? null,
 });
 const html = renderPagina(
   {
@@ -163,7 +163,7 @@ async function fotografar(navegador, endereco, largura, rotas, passos = {}) {
   await pagina.evaluate(async () => {
     // Imagem sem endereço (a moldura vazia de uma janela) não é imagem da página.
     const imagens = [...document.images].filter((i) => i.getAttribute("src"));
-    imagens.forEach((i) => (i.loading = "eager"));
+    imagens.forEach((i) => Object.assign(i, { loading: "eager", decoding: "sync" }));
     await Promise.all(imagens.map((i) => i.decode().catch(() => {})));
     await document.fonts.ready;
   });
