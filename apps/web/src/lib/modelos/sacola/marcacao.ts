@@ -1,0 +1,49 @@
+/**
+ * O que um modelo põe na página para vender: o botão de comprar, o que abre a sacola e a gaveta. Junto vão
+ * `CSS_DA_SACOLA` no `css` e `SCRIPT_DA_SACOLA` no `script` do modelo. Puro.
+ *
+ * Os eventos saem dos atributos que a etiqueta já lê (`data-girumo-evento`, `data-girumo-produto`): nada aqui os conta.
+ */
+import { escapeHtml } from "@/lib/campaigns/entry-page";
+
+import type { ContextoDaPagina } from "../tipos";
+import { precoDeVenda } from "./conferir";
+
+/**
+ * "Comprar": um link de pagamento com um item. Com JavaScript ele põe na sacola; sem, leva direto ao pagamento.
+ * `direto`: leva sempre ao pagamento, sem sacola (M12). Dentro de `[data-sacola-ficha]`, a quantidade é a do campo
+ * `[data-sacola-quantidade]`.
+ *
+ * "" quando não dá para comprar (sem estoque, sem link): quem chama diz "acabou".
+ */
+export function comprar(c: ContextoDaPagina, sku: string, o: { classe?: string; direto?: true }, html: string): string {
+  const classe = o.classe ? ` class="${o.classe}"` : "";
+  if (c.modo === "previa") return `<a${classe}>${html}</a>`;
+  const link = c.venda && Object.hasOwn(c.venda.links, sku) ? c.venda.links[sku] : null;
+  const p = c.produtos.find((q) => q.sku === sku);
+  if (!link || !p) return "";
+  const id = escapeHtml(sku);
+  const jeito = o.direto
+    ? " data-sacola-direto"
+    : ` data-sacola-por="${id}" data-sacola-preco="${precoDeVenda(p)}" data-girumo-evento="sacola"`;
+  return `<a${classe} href="${escapeHtml(link)}" data-girumo-produto="${id}"${jeito}>${html}</a>`;
+}
+
+/** Abre a gaveta e mostra quantas peças há nela. Só aparece com JavaScript. `html` é o rótulo (ou `aria-label` do ícone). */
+export function botaoDaSacola(c: ContextoDaPagina, o: { classe?: string }, html: string): string {
+  const escondido = c.modo === "previa" ? "" : " hidden";
+  return `<button type="button"${o.classe ? ` class="${o.classe}"` : ""} data-sacola-abrir aria-haspopup="dialog"${escondido}>${html} <span class="gs-conta" data-sacola-conta hidden></span></button>`;
+}
+
+/** A gaveta, uma por página, no fim do `corpo`. O script a preenche; `data-sacola-frete` é o lugar do frete (M9b). */
+export function gavetaDaSacola(c: ContextoDaPagina): string {
+  if (c.modo === "previa" || !c.venda) return "";
+  return (
+    `<dialog class="gs" aria-labelledby="gs-titulo" data-girumo-sacola="${escapeHtml(c.venda.sacola)}">` +
+    '<div class="gs-topo"><h2 id="gs-titulo" tabindex="-1">Sua sacola</h2><button type="button" class="gs-fechar" data-sacola-fechar aria-label="Fechar a sacola">&times;</button></div>' +
+    '<p class="gs-aviso" role="status" data-sacola-aviso></p>' +
+    '<ul class="gs-itens" data-sacola-itens></ul>' +
+    '<div data-sacola-frete hidden></div>' +
+    '<div class="gs-fim" data-sacola-fim></div></dialog>'
+  );
+}
