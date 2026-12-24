@@ -143,3 +143,8 @@ test("aviso torto não se lê, e não lança", () => {
   assert.equal(pedido({ value_total: "abc" }).valor, null);
   assert.equal(pedido({ value_total: "10.50" }).valor, 10.5);
 });
+
+test("o utm_id do link acompanha a origem", () => {
+  const o = pedido({ metadata: meta({ utm_source: "ig", utm_id: "120210000000000001" }) }).origem;
+  assert.equal(o?.u?.i, "120210000000000001");
+});

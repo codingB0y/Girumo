@@ -130,7 +130,7 @@ function entradaDe(o: OrigemAntiga, w: Superficie, dominios: readonly string[]):
   const de = (coluna: string | null | undefined, nome: string) => queServe(coluna) ?? queServe(q.get(nome));
   const u = {
     s: de(o.utm.source, "utm_source"), m: de(o.utm.medium, "utm_medium"), c: de(o.utm.campaign, "utm_campaign"),
-    t: de(o.utm.term, "utm_term"), n: de(o.utm.content, "utm_content"),
+    t: de(o.utm.term, "utm_term"), n: de(o.utm.content, "utm_content"), i: queServe(q.get("utm_id")),
   };
   const x: NonNullable<EntradaDaVisita["x"]> = { ...o.x };
   for (const k of ["fbclid", "gclid", "gbraid", "wbraid", "ttclid"] as const) x[k] ??= queServe(q.get(k));
