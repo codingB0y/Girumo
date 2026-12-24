@@ -279,6 +279,7 @@ test("GET /api/site: modelos do registro e só as páginas da loja", async () =>
   assert.equal(r.headers.get("cache-control"), "no-store");
   const corpo = (await r.json()) as RespostaDoSite;
   assert.deepEqual(corpo.modelos, [{ id: "grupo-vip", nome: "Modelo de teste", descricao: "Só nos testes", funil: "vip" }]);
+  assert.equal(corpo.marca.nome, "Loja Exemplo");
   assert.deepEqual(corpo.paginas, [
     { id: PAGINA, caminho: "/inicio", nome: "Página", modelo: "grupo-vip", situacao: "rascunho", atualizadaEm: AGORA },
   ]);

@@ -20,8 +20,10 @@ const ANTIGA = {
   content: { schema_version: 2, store_name: "Loja Antiga", headline: "Oferta", hero: { url: "https://loja-exemplo.com.br/a.jpg", alt: "a" } },
 } as unknown as LandingPage;
 
+const MARCA = { nome: "Loja Exemplo", logo: null, cores: { principal: "", destaque: "", fundo: "", texto: "" }, cnpj: null, endereco: null, whatsapp: null, instagram: null, politicas: [] };
+
 const OK = (over: Partial<Extract<Prontas, { tipo: "ok" }>> = {}): Prontas => ({
-  tipo: "ok", modelos: [...MODELOS], paginas: [PAGINA], criando: null, erro: null, aoUsar: () => {}, ...over,
+  tipo: "ok", modelos: [...MODELOS], paginas: [PAGINA], marca: MARCA, criando: null, erro: null, aoUsar: () => {}, ...over,
 });
 
 // Só o modelo de teste no registro: o card de id desconhecido fica sem prévia.
@@ -35,7 +37,7 @@ function html(prontas: Prontas | undefined, over: Record<string, unknown> = {}):
 }
 
 test("resposta do GET /api/site: só 200 mostra; falha só aparece com `ligado`", () => {
-  const corpo = { modelos: [...MODELOS], paginas: [PAGINA] };
+  const corpo = { modelos: [...MODELOS], paginas: [PAGINA], marca: MARCA };
   assert.deepEqual(lerRespostaDoSite(200, corpo), { tipo: "ok", ...corpo });
   assert.deepEqual(lerRespostaDoSite(500, { error: "x", ligado: true }), { tipo: "falhou" });
   for (const [status, c] of [[404, { error: "Não encontrado." }], [401, null], [500, { error: "x" }], [200, "<html>"], [200, {}]] as const) {
@@ -59,6 +61,14 @@ test("com a prop: modelos com prévia parada, funil e botão", () => {
   assert.match(h, /<iframe[^>]*srcDoc="&lt;!doctype html[^>]*sandbox=""/);
   assert.equal(h.match(/<iframe/g)?.length, 1);
   assert.doesNotMatch(h, /allow-scripts|allow-same-origin/);
+  assert.match(h, /href="\/painel\/pages\/site\/dados"[^>]*>Dados da loja</);
+});
+
+test("a miniatura usa a marca da loja; resposta sem marca abre com ela vazia", () => {
+  const comCor = { ...MARCA, cores: { ...MARCA.cores, principal: "#AA0000" } };
+  assert.notEqual(html(OK({ marca: comCor })), html(OK()));
+  const lida = lerRespostaDoSite(200, { modelos: [], paginas: [] });
+  assert.equal(lida?.tipo === "ok" && lida.marca.nome, "");
 });
 
 test("filtro por funil só com mais de um funil", () => {
