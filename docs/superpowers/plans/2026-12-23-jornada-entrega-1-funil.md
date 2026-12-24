@@ -59,7 +59,7 @@ e `infra/tests/chat-do-site-check.sql`.
 
 ## J2 — Núcleo puro
 
-**Objetivo.** `lib/jornada/{tipos,codigo,pacote,entrada,caminho,funis}.ts` como no contrato. Sem banco, sem rede, sem
+**Objetivo.** `lib/jornada/{tipos,codigo,visita,pacote,entrada,caminho,funis}.ts` como no contrato. Sem banco, sem rede, sem
 `Date.now()` escondido. O mesmo código roda no servidor e na etiqueta: nada de `node:*` nem import pesado (zod só em
 `pacote.ts`, que a etiqueta não importa; ela usa os tipos).
 
@@ -70,14 +70,20 @@ e `infra/tests/chat-do-site-check.sql`.
   tamanho ("P M G 10") não são código.
 - `comCodigo`: os quatro formatos do contrato; é idempotente e troca código velho por novo; mensagem do chat com
   `Código X` na última linha vira `Código X·7K3F2`; mensagem no teto de 1.000 caracteres perde texto, nunca o código.
-- `gv`: vale por 2 minutos; de outra loja, do futuro ou torto devolve `null`.
+- `gv`: devolve o visitante e a visita; vale por 2 minutos; de outra loja, do futuro ou torto devolve `null`.
+- `visita.ts`, uma tabela de casos: link da própria loja com `utm_source` diferente continua a visita; o mesmo link sem
+  referrer, com o toque visto há 1 minuto, também; anúncio novo no meio da visita abre outra; recarregar a página do
+  anúncio não abre; link do grupo (sem referrer, sem toque, campanha diferente) abre; busca do Google sem campanha no meio
+  da visita continua; volta da página de pagamento continua; `_fbp` que aparece depois não muda a marca; 30 minutos
+  parada abre; `gv` válido continua. Subdomínio que a loja não autorizou é de fora.
 - `pacote.ts`: chave a mais, evento 21, 8.193 bytes, número fora de faixa, caractere de controle e evento só do servidor
   (`chat`, `conversa`) são recusados; tempo do evento é limitado, não recusado.
 - `entrada.ts`: uma tabela de casos com os links reais do dia a dia (anúncio com `fbclid`, bio do Instagram, busca do
-  Google sem parâmetro, `gclid`, link mandado no grupo com `utm_medium=grupo` ou `privado`, anúncio de clique para
-  WhatsApp, que continua `pago`, e link sem nada). Reaproveita `classificarOrigem`; não duplica regra. `utm_term` do Google
-  é palavra e o da Meta é conjunto; `ad_id` da URL e `nome|id` no `utm_content` dão o mesmo resultado; `{{ad.id}}` que
-  chegou sem ser trocado é tratado como vazio.
+  Google sem parâmetro, `gclid`, link mandado no grupo com `utm_medium=grupo` ou `privado`, link do grupo só com
+  `utm_source=grupo-ofertas`, `bio-ofertas` com `fbclid` e sem meio (Instagram, orgânico, e não indefinido),
+  `google-perfil`, `chat-girumo` (direto), anúncio de clique para WhatsApp, que continua `pago`, e link sem nada).
+  Reaproveita `classificarOrigem`; não duplica regra. `utm_term` do Google é palavra e o da Meta é conjunto; `ad_id` da
+  URL e `nome|id` no `utm_content` dão o mesmo resultado; `{{ad.id}}` que chegou sem ser trocado é tratado como vazio.
 - `caminho.ts`: tira query, fragmento e barra final; número com seis dígitos ou mais, UUID e hexadecimal longo viram
   `:id`; nome de produto com número curto fica (`/comprar/kit-10-pecas`).
 - `funis.ts`: nomes iguais aos da spec e `quando` igual à tabela do índice, linha por linha; palpite por palavra do caminho
@@ -104,7 +110,7 @@ e `infra/tests/chat-do-site-check.sql`.
 - `gw_` do chat resolve para a mesma loja que `gs_`.
 - Banco lento ou fora: a resposta continua 204 e sai antes (tudo em `after()`); o log não tem corpo, chave de visitante
   nem caminho com query.
-- Evento com `host` que não é da loja não vira página nem visita.
+- Evento com `host` que não é da loja não vira página nem visita. Referrer de host da loja não vira origem.
 - `contato`: só página ligada em `forms`; telefone inválido e e-mail inválido são ignorados em silêncio; com telefone,
   grava `site_captures` com o `event_id` do envio (repetição não duplica) e a origem da última visita não direta; só com
   e-mail, identifica sem gravar linha.
@@ -142,6 +148,8 @@ e `infra/tests/chat-do-site-check.sql`.
 - botão sem link vira o evento certo pelo atributo ou pelo texto, e o envio do formulário segue sem atraso;
 - `?gv=` da mesma loja é aceito por 2 minutos, some da URL sem recarregar e não sobrescreve parâmetro da loja; o de outra
   loja é jogado fora;
+- **link de dentro não muda a origem:** quem veio do anúncio e toca no link do chat (`utm_source` próprio, aba nova)
+  continua na mesma visita, com a origem do anúncio; da bio para o site, com UTM no botão, a visita é uma só;
 - no host da Girumo, duas lojas abertas no mesmo navegador têm chave, cookie e código diferentes;
 - sem `localStorage`, sem cookie, com `Object.prototype` mexido e com `sendBeacon` ausente: nenhum erro, a página segue;
 - o chat continua igual: a suíte do carregador passa inteira, e o `ola` leva a visita para dentro do chat (chaves
@@ -187,6 +195,7 @@ resto.
   existe) continua valendo. A leitura de "ligada" corre junto com as que a rota já faz: o tempo do 302 não muda.
 - Cookie por loja no host da Girumo; no domínio da loja, um só. A loja B não lê o cookie da A.
 - `gv` vencido, torto ou de outra loja é ignorado e some da URL de destino.
+- Da bio para o site e do site para o `/r/`, a visita é uma só; clique de anúncio no `/r/` com outra campanha abre outra.
 
 **Armadilhas.** `/r/` é o link que está nos anúncios e nos grupos: nada de novo **em série** antes da resposta. O
 `Set-Cookie` tem de sair tanto no 302 quanto na tela de entrada.

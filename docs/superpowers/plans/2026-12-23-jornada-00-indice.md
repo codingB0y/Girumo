@@ -15,7 +15,7 @@ HTML montado no servidor, como o link da bio.
 **Tech Stack:** Next 15.5 (route handlers, middleware Edge, `after()`), Supabase/Postgres 17 (migração pelo CI),
 zod 4, `tsx --test`, esbuild (etiqueta commitada), Playwright, Meta CAPI, Google Ads API v26 e Data Manager, Zernio.
 
-**Spec:** `docs/superpowers/specs/2026-12-23-jornada-design.md` (pedido, decisões D1 a D20, telas, limites).
+**Spec:** `docs/superpowers/specs/2026-12-23-jornada-design.md` (pedido, decisões D1 a D21, telas, limites).
 **Mockup (privado):** https://claude.ai/artifact/QT9PMF13Voj1FXcYEApWC9 — vale a estrutura e os textos; os números são
 exemplo e nada dele entra no repo como dado de teste.
 **Card do quadro (prod):** `jornada` (rastro, venda e telas) e `modelos-da-loja` (páginas).
@@ -205,9 +205,34 @@ export function codigosNoTexto(texto: string): string[];
  * dos dois → "Oi! (7K3F2)"; já tem código → troca. Passou do teto (1.000, o do chat): encurta o texto, nunca o código.
  */
 export function comCodigo(mensagem: string, codigo: string, teto?: number): string;
-/** `?gv=` leva o visitante de um domínio da loja a outro: `<visitante>.<minuto em base 36>.<loja>`. */
-export function montarGv(visitante: string, loja: string, agora: Date): string;
-export function lerGv(gv: string, loja: string, agora: Date): string | null;   // null: torto, de outra loja ou > 2 min
+/**
+ * `?gv=` leva o visitante **e a visita** de um domínio da loja a outro: `<visitante>.<visita>.<minuto em base 36>.<loja>`.
+ * Quem chega com ele continua a mesma visita, com a origem da primeira página.
+ */
+export function montarGv(visitante: string, visita: string, loja: string, agora: Date): string;
+/** null: torto, de outra loja ou > 2 min */
+export function lerGv(gv: string, loja: string, agora: Date): { visitante: string; visita: string } | null;
+
+// visita.ts — link de dentro não muda a origem. A mesma regra na etiqueta (J4) e no servidor (J5)
+/**
+ * O que a **URL** diz da campanha (UTM, `ad_id`, `fbclid`, `gclid`, `gbraid`, `wbraid`, `ttclid`) num resumo de 8
+ * caracteres; "" quando não há nada. `fbp` e `fbc` ficam de fora: são cookies de meses e abririam visita à toa.
+ */
+export function marcaDaCampanha(e: Pick<EntradaDaVisita, "u" | "a" | "x">): string;
+export type VisitaGuardada = { chave: string; marca: string; ultima: number };   // marca que a abriu; último evento, em ms
+export type Chegada = {
+  referrer: string | null; marca: string;
+  cliqueDeAnuncio: boolean;  // a URL traz `fbclid`, `gclid`, `gbraid`, `wbraid` ou `ttclid`
+  gv: boolean;               // veio `?gv=` válido
+  toqueDeDentro: boolean;    // a etiqueta viu um toque em link da própria loja há menos de 2 minutos
+};
+/** `gv` válido; ou referrer de host da loja; ou sem referrer, sem clique de anúncio e com `toqueDeDentro`. */
+export function chegouDeDentro(c: Chegada, hostsDaLoja: readonly string[]): boolean;   // `dominios` + `checkout`
+/**
+ * Sem visita guardada; ou 30 minutos parada; ou chegada **de fora** com marca diferente de "" e da guardada. Com `gv`
+ * válido nunca abre: a visita é a dele.
+ */
+export function abreVisita(guardada: VisitaGuardada | null, c: Chegada, hostsDaLoja: readonly string[], agora: number): boolean;
 
 // pacote.ts — corpo de POST /api/p/j: text/plain com JSON, até 8 KB
 export type Pacote = {
@@ -222,7 +247,7 @@ export type Pacote = {
   e: EventoDoPacote[];  // 1 a 20
 };
 export type EntradaDaVisita = {
-  w: Superficie; h: string; p: string; r?: string;   // host, caminho sem query, host do referrer
+  w: Superficie; h: string; p: string; r?: string;   // host, caminho sem query, host do referrer (nunca o da própria loja)
   u?: { s?: string; m?: string; c?: string; t?: string; n?: string };  // utm source, medium, campaign, term, content
   a?: string;                                        // `ad_id` da URL: só dígitos, até 25
   x?: Partial<Record<"fbclid" | "gclid" | "gbraid" | "wbraid" | "ttclid" | "fbc" | "fbp", string>>;
@@ -235,8 +260,12 @@ export type EventoDoPacote = {
 };
 export function lerPacote(texto: string): { ok: true; pacote: Pacote } | { ok: false };
 
-// entrada.ts — usa classificarOrigem. Vira "grupo" quando o canal é WhatsApp ou o meio é grupo/privado, **e o clique
-// não é pago** ("WhatsApp (pago)" continua `pago`).
+// entrada.ts — usa classificarOrigem. Fonte que ele não conhece inteira vale pelo começo, até o primeiro "-" ou "_":
+// `google-perfil` é Google, `ig_stories` é Instagram (de duas letras, só `ig`, `fb` e `wa`). `bio` e `bio-…` são orgânico,
+// na rede do referrer ou, sem ele, no Instagram. `grupo` e `grupo-…` são WhatsApp. `chat-girumo` é link do próprio chat:
+// `direto`. (Link de loja de verdade vem assim, quase sempre sem `utm_medium`.)
+// Vira "grupo" quando o canal é WhatsApp ou o meio é grupo/privado, **e o clique não é pago** ("WhatsApp (pago)" continua
+// `pago`).
 // utm_term é a PALAVRA em canal de busca (Google, Bing) e o CONJUNTO nos outros (é como a Meta preenche).
 // "nome|120210000000000000" no utm_content: nome à esquerda, id do anúncio à direita.
 export type EntradaClassificada = {
@@ -317,6 +346,7 @@ corrige o funil de uma página e o passado inteiro muda junto, sem reprocessar.
 journey_ingest(p_tenant uuid, p_corpo jsonb)
   returns table (visit_id uuid, visitor_id uuid, person_id uuid)
   -- uma transação: visitante, visita, eventos (repetido não conta), listas da visita, *_at (o menor vale), páginas.
+  -- `visit_key` que já é de outro visitante: não grava nada e devolve nulos (visita não muda de visitante).
   -- página nova entra com o funil do corpo; página que já existe nunca tem o funil trocado aqui.
   -- `form` ou `form_inicio` numa página com `form = 'nenhum'` vira `achado`
 journey_identify(p_tenant uuid, p_visitante text, p_visita text, p_chaves jsonb, p_via text, p_lead uuid, p_quando timestamptz)
@@ -383,8 +413,9 @@ pessoa que respondeu "só medir": a resposta dela tem de durar mais que a visita
 
 - `POST /api/p/j` — `text/plain`, até 8 KB. Ordem: robô fora (`isBotUserAgent`) → `lerPacote` → loja pela chave (cache
   5 min) → Jornada ligada → `Origin` autorizado → teto (60 por minuto por IP e loja, 3.000 por minuto por loja) →
-  responde **204** → `after()`: joga fora evento com `host` que não é da loja, classifica a entrada, lê cidade e estado
-  dos cabeçalhos da Vercel e chama `journey_ingest`. Recusa também é 204, sem dica. Nunca grava IP nem user-agent.
+  responde **204** → `after()`: joga fora evento com `host` que não é da loja e referrer que é dela (`dominios` ou
+  `checkout`), classifica a entrada, lê cidade e estado dos cabeçalhos da Vercel e chama `journey_ingest`. Recusa também
+  é 204, sem dica. Nunca grava IP nem user-agent.
 - `POST /api/p/j/contato` — `{ v:1, k, g, s, c, i, h, p, t?, m?, n? }`: `i` é o id do envio (16 caracteres), `h` e `p` a
   página, `t`, `m` e `n` telefone, e-mail e nome. Mesma ordem, teto de 6 por minuto por IP. **Com telefone:** grava
   `site_captures` (`source = 'form'`, `event_id = i`) com a origem de `origemParaCadastro` e chama `journey_identify`.
@@ -433,7 +464,13 @@ sobe de 6 para 11 KB com gzip) e sozinha em `public/j/t.js` (até 7 KB). A linha
   memória; nada sai do navegador nem é gravado antes disso.
 - **Chave** em `localStorage["girumo_g"]` e no cookie `_gj` (400 dias, `SameSite=Lax`, `Secure`, no domínio-pai quando o
   site autorizado permite). **No host da Girumo, que é o mesmo para todas as lojas, todo nome leva o sufixo da loja**:
-  `girumo_g_<loja>`, `_gj_<loja>` e a sacola (M9a). Visita nova: 30 minutos parada, ou URL com campanha diferente.
+  `girumo_g_<loja>`, `_gj_<loja>` e a sacola (M9a).
+- **Visita** em `localStorage["girumo_v"]` (`VisitaGuardada`) e no cookie `_gjv` (`<visita>.<marca>`, 30 minutos
+  renovados a cada evento), com o mesmo domínio e o mesmo sufixo da chave. Quando nasce outra: `abreVisita`.
+- **Link de dentro não muda a origem.** Quem chega de dentro (`chegouDeDentro`) continua a visita, e a UTM e o referrer
+  da URL não contam; se a visita já parou há 30 minutos, a nova nasce `direto`. É o caso do link do chat com `utm_source`
+  próprio e do botão da bio: sem isso, eles tomariam o crédito do anúncio que trouxe a pessoa. O toque em link da própria
+  loja fica marcado por 2 minutos, para a página que chega sem referrer.
 - **Página**: entrada e troca de endereço sem recarregar. **Clique**: link, botão e `[data-girumo-evento]`, com o texto
   até 60 caracteres (nunca valor de campo).
 - **WhatsApp**: link `wa.me`, `api.whatsapp.com` ou `whatsapp://` ganha o código no texto na hora do toque
@@ -449,7 +486,7 @@ sobe de 6 para 11 KB com gzip) e sozinha em `public/j/t.js` (até 7 KB). A linha
 - **Produto e sacola**: `data-girumo-produto`, depois `data-sku`, depois `Product` do dado estruturado da página.
 - **Vídeo**: 3 s, 50% e fim. **Formulário**: começou e enviou (sem conteúdo).
 - **Troca de domínio**: link para outro host de `dominios` ganha `?gv=` (`montarGv`); quem recebe confere a loja e o
-  tempo (`lerGv`), guarda e tira da URL.
+  tempo (`lerGv`), guarda o visitante e a visita no lugar dos que tinha e tira da URL.
 - **Envio**: `sendBeacon`, com `fetch` `keepalive` de reserva; a cada 5 s com fila, ao esconder a página e antes de sair.
 - `window.Girumo = { visita(): string; consentimento(v: "pode" | "so_medir"): void; evento(nome: string, dados?): void }`.
 - Nada lança para fora; `navigator.globalPrivacyControl` ligado vale como "só medir".
@@ -467,7 +504,8 @@ export async function visitaDoServidor(
 ): Promise<VisitaDoServidor | null>;
 ```
 
-Lê `?gv=` ou o cookie; sem nenhum, cria. O cookie sai do `tenant_id` (`marcaDaLoja`), sem mais uma leitura: uma loja
+Lê `?gv=` ou os cookies (`_gj` e `_gjv`); sem nenhum, cria. Quem decide entre continuar e abrir outra visita é
+`abreVisita`, a mesma da etiqueta. O nome do cookie sai do `tenant_id` (`marcaDaLoja`), sem mais uma leitura: uma loja
 nunca enxerga a outra no host da Girumo, e no domínio da loja vale o `_gj` simples. `jornadaLigada` corre **em paralelo**
 com as leituras que a rota já faz e tem 150 ms: passou disso, vale "desligada" naquele acesso. Falhou qualquer coisa: a
 página ou o redirecionamento seguem como hoje.
