@@ -30,9 +30,11 @@ export type CorpoDaIngestao = {
   device: Aparelho | null;
   consent: Consentimento;
   consent_version: number | null;
+  /** Quando a pessoa respondeu ao aviso. Sem ela, vale `at`; no futuro, vale agora. */
+  consent_at?: string;
   origin: "etiqueta" | "servidor" | "retroativo";
   surface: Superficie;
-  /** Repetida só completa campo vazio; nula não apaga. */
+  /** Repetida só completa campo vazio; nula não apaga; com origem, troca inteira a que era `direto`. */
   entry: null | {
     landing_host: string;
     landing_path: string;

@@ -18,6 +18,8 @@ export type Pacote = {
   c: 0 | 1 | 2;
   /** Versão do aviso respondido. */
   cv?: number;
+  /** Quando ele foi respondido, em segundos desde 1970. Sem ela (GPC, etiqueta antiga), vale a hora do pacote. */
+  ct?: number;
   /** Celular, computador, tablet. */
   d: "c" | "p" | "t";
   /** No primeiro pacote da visita; vai de novo se `fbp` ou `fbc` aparecerem depois. */
@@ -49,7 +51,7 @@ export type EventoDoPacote = {
  * O corpo de `POST /api/p/j/contato`: o envio de um formulário que a loja ligou. `o` vai quando a etiqueta ainda a tem:
  * o contato pode ser gravado antes do primeiro pacote, e a origem do cadastro sai da visita.
  */
-export type PacoteDeContato = Pick<Pacote, "v" | "k" | "g" | "s" | "c" | "cv" | "o"> & {
+export type PacoteDeContato = Pick<Pacote, "v" | "k" | "g" | "s" | "c" | "cv" | "ct" | "o"> & {
   /** O id do envio, 16 caracteres; repetir não cria outro cadastro. */
   i: string;
   /** A página do formulário. */
@@ -98,6 +100,8 @@ const daVisita = {
   s: chave,
   c: z.union([z.literal(0), z.literal(1), z.literal(2)]),
   cv: z.number().int().min(0).max(INTEIRO_MAX).optional(),
+  // Torta é como se não viesse: o relógio do aparelho não pode custar o pacote.
+  ct: z.number().int().min(1).optional().catch(undefined),
   o: entradaSchema.optional(),
 };
 

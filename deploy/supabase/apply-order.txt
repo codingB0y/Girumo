@@ -716,6 +716,8 @@ apps/web/supabase/migrations/20261224230000_jornada_relatorio.sql
 apps/web/supabase/migrations/20261225010000_produtos_da_yampi.sql
 
 # [J1b]
+# 25/12: Jornada J1b: só o corpo de journey_ingest (pacote fora de ordem e hora da resposta do aviso); a assinatura na baseline não muda (prova: infra/tests/jornada-rastro-check.sql, bloco 4b).
+apps/web/supabase/migrations/20261225000000_jornada_ingest_ordem.sql
 
 # [G1a]
 

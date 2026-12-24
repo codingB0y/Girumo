@@ -1,4 +1,5 @@
--- Conferência do J1 da Jornada (migração 20261224120000_jornada_rastro.sql), nos DOIS bancos, depois de aplicar.
+-- Conferência do J1 e do J1b da Jornada (migrações 20261224120000_jornada_rastro.sql e
+-- 20261225000000_jornada_ingest_ordem.sql), nos DOIS bancos, depois de aplicar.
 -- Rodar de apps\web:
 --   supabase link --project-ref <ref> --yes      # dev wfjuwogxaupyadwhvoxy / prod nidoatbxaylrkcgbszns
 --   supabase db query --linked -o json -f ..\..\infra\tests\jornada-rastro-check.sql
@@ -405,6 +406,156 @@ begin
                                 || jsonb_build_object('value', 1e30, 'label', repeat('x', 9000))),
     'pages', jsonb_build_array(jsonb_build_object('host', 'loja-exemplo.com.br', 'path', '/' || repeat('é', 9000), 'funnel', null, 'source', 'auto')))));
   perform pg_temp.espera(v_r.visit_id is not null, 'ingest: texto gigante derrubou o pacote');
+end $$;
+
+-- 4b) A ordem de chegada não importa (J1b). Cada caso é um grupo de pacotes da mesma visita, gravado em todas as ordens,
+--     cada ordem num navegador novo: a linha do visitante e a da visita saem iguais, e com o que se espera. `pages` e
+--     `products` são conjuntos: a ordem deles é a de chegada.
+create function pg_temp.entrada(p_tipo text, p_mais jsonb default '{}') returns jsonb language sql as $$
+  select jsonb_build_object('entry', jsonb_build_object('landing_host', 'loja-exemplo.com.br', 'landing_path', '/',
+    'channel', case p_tipo when 'direto' then 'Direto' else 'Instagram' end, 'kind', p_tipo) || p_mais) $$;
+create function pg_temp.resp(p_resposta text, p_versao int, p_hora timestamptz default null) returns jsonb language sql as $$
+  select jsonb_build_object('consent', p_resposta, 'consent_version', p_versao)
+         || case when p_hora is null then '{}' else jsonb_build_object('consent_at', p_hora) end $$;
+create function pg_temp.conjunto(p jsonb) returns jsonb language sql as $$
+  select coalesce(jsonb_agg(x order by x), '[]') from jsonb_array_elements(p) x $$;
+
+do $$
+declare
+  ta constant uuid := '10a70000-0000-4000-8000-00000000000a';
+  -- Segundo cheio: os casos de "mesmo segundo" somam frações.
+  t0 constant timestamptz := date_trunc('second', now()) - interval '2 days';
+  t1 constant timestamptz := t0 + interval '1 minute';
+  t2 constant timestamptz := t0 + interval '2 minutes';
+  t3 constant timestamptz := t0 + interval '3 minutes';
+  futuro constant timestamptz := now() + interval '3 days';
+  origem constant jsonb := pg_temp.entrada('pago', '{"landing_path": "/vip", "referrer_host": "l.instagram.com",
+    "utm_source": "ig", "utm_medium": "paid", "utm_campaign": "c1", "campaign": "c1", "adset": "conj", "fbclid": "fb-1"}');
+  direta constant jsonb := pg_temp.entrada('direto', '{"utm_content": "sobra", "fbp": "fb.1.direto", "gclid": null}');
+  so_origem constant jsonb := '{"landing_path": "/vip", "referrer_host": "l.instagram.com", "channel": "Instagram", "kind": "pago",
+    "utm_source": "ig", "utm_medium": "paid", "utm_campaign": "c1", "utm_term": null, "utm_content": null, "campaign": "c1",
+    "adset": "conj", "ad": null, "ad_id": null, "keyword": null, "fbclid": "fb-1", "gclid": null, "gbraid": null,
+    "wbraid": null, "ttclid": null, "fbc": null, "fbp": null}';
+  v_caso record;
+  v_ordem record;
+  v_chave text;
+  v_n integer := 0;
+  v_i integer;
+  v_r record;
+  v_g jsonb;
+  v_v jsonb;
+  v_um jsonb;
+begin
+  for v_caso in select * from (values
+    -- nome, pacotes (hora + o que muda), o que se espera do visitante, o que se espera da visita
+    ('aparelho: servidor sem e etiqueta com',
+      jsonb_build_array(jsonb_build_object('at', t2, 'device', null), jsonb_build_object('at', t1)),
+      '{"device": "celular"}'::jsonb, '{}'::jsonb),
+    ('aparelho: dois no mesmo instante',
+      jsonb_build_array(jsonb_build_object('at', t1, 'device', 'tablet'), jsonb_build_object('at', t1)),
+      '{}', '{}'),
+    ('entrada: direto e com origem',
+      jsonb_build_array(jsonb_build_object('at', t1) || direta, jsonb_build_object('at', t2) || origem),
+      '{}', so_origem || '{"pages": ["loja-exemplo.com.br/", "loja-exemplo.com.br/vip"]}'),
+    ('entrada: com origem e direto depois',
+      jsonb_build_array(jsonb_build_object('at', t1) || origem, jsonb_build_object('at', t2) || direta),
+      '{}', so_origem),
+    ('entrada: vazia e com origem',
+      jsonb_build_array(jsonb_build_object('at', t1), jsonb_build_object('at', t2) || origem), '{}', so_origem),
+    ('entrada: vazia e direto',
+      jsonb_build_array(jsonb_build_object('at', t1), jsonb_build_object('at', t2) || direta), '{}',
+      '{"kind": "direto", "landing_path": "/", "fbp": "fb.1.direto"}'),
+    ('entrada: indefinido (só fbclid) é origem',
+      jsonb_build_array(jsonb_build_object('at', t1) || direta, jsonb_build_object('at', t2) || pg_temp.entrada('indefinido', '{"fbclid": "fb-2"}')),
+      '{}', '{"kind": "indefinido", "fbclid": "fb-2", "fbp": null, "utm_content": null}'),
+    ('entrada: vazia, direto e com origem',
+      jsonb_build_array(jsonb_build_object('at', t1), jsonb_build_object('at', t2) || direta, jsonb_build_object('at', t3) || origem),
+      '{}', so_origem),
+    ('resposta: velha em pacote novo não desfaz a nova',
+      jsonb_build_array(jsonb_build_object('at', t3) || pg_temp.resp('pode', 1, t0), jsonb_build_object('at', t2) || pg_temp.resp('so_medir', 1, t1)),
+      jsonb_build_object('consent', 'so_medir', 'consent_at', t1, 'consent_version', 1), '{"consent": "so_medir"}'),
+    ('resposta: "pode" mais novo vence o "só medir"',
+      jsonb_build_array(jsonb_build_object('at', t3) || pg_temp.resp('so_medir', 1, t0), jsonb_build_object('at', t2) || pg_temp.resp('pode', 2, t1)),
+      jsonb_build_object('consent', 'pode', 'consent_at', t1, 'consent_version', 2), '{"consent": "pode"}'),
+    ('resposta: o silêncio mais novo não tira a vez do "pode"',
+      jsonb_build_array(jsonb_build_object('at', t0) || pg_temp.resp('so_medir', 1), jsonb_build_object('at', t1) || pg_temp.resp('pode', 1),
+                        jsonb_build_object('at', t3)),
+      jsonb_build_object('consent', 'pode', 'consent_at', t1), '{"consent": "pode"}'),
+    ('resposta: empate vale "só medir"',
+      jsonb_build_array(jsonb_build_object('at', t3) || pg_temp.resp('pode', 1, t1), jsonb_build_object('at', t2) || pg_temp.resp('so_medir', 1, t1)),
+      jsonb_build_object('consent', 'so_medir', 'consent_at', t1), '{"consent": "so_medir"}'),
+    ('resposta: mesmo segundo, um com fração (sem ct) e outro sem',
+      jsonb_build_array(jsonb_build_object('at', t1 + interval '900 milliseconds') || pg_temp.resp('pode', 1),
+                        jsonb_build_object('at', t2) || pg_temp.resp('so_medir', 1, t1)),
+      jsonb_build_object('consent', 'so_medir', 'consent_at', t1), '{"consent": "so_medir"}'),
+    ('resposta: futuro vale agora, e aí empata',
+      jsonb_build_array(jsonb_build_object('at', t1) || pg_temp.resp('pode', 1, futuro), jsonb_build_object('at', t2) || pg_temp.resp('so_medir', 1, now())),
+      jsonb_build_object('consent', 'so_medir', 'consent_at', now()), '{"consent": "so_medir"}'),
+    ('resposta: sem ct vale a hora do pacote',
+      jsonb_build_array(jsonb_build_object('at', t1) || pg_temp.resp('so_medir', 1), jsonb_build_object('at', t2) || pg_temp.resp('pode', 1)),
+      jsonb_build_object('consent', 'pode', 'consent_at', t2), '{"consent": "pode"}'),
+    ('resposta: a mesma, repetida sem ct',
+      jsonb_build_array(jsonb_build_object('at', t1) || pg_temp.resp('pode', 1), jsonb_build_object('at', t2) || pg_temp.resp('pode', 1)),
+      jsonb_build_object('consent', 'pode', 'consent_at', t2, 'consent_version', 1), '{"consent": "pode"}'),
+    ('resposta: "só medir" sem versão (GPC) e "pode" com versão, mais velho',
+      jsonb_build_array(jsonb_build_object('at', t2) || pg_temp.resp('so_medir', null), jsonb_build_object('at', t1) || pg_temp.resp('pode', 3)),
+      jsonb_build_object('consent', 'so_medir', 'consent_at', t2, 'consent_version', 3), '{"consent": "so_medir"}'),
+    ('resposta: "pode" de duas versões e o GPC por cima',
+      jsonb_build_array(jsonb_build_object('at', t1) || pg_temp.resp('pode', 3), jsonb_build_object('at', t2) || pg_temp.resp('pode', 4),
+                        jsonb_build_object('at', t3) || pg_temp.resp('so_medir', null)),
+      jsonb_build_object('consent', 'so_medir', 'consent_at', t3, 'consent_version', 4), '{"consent": "so_medir"}'),
+    ('resposta: "pode" sem versão não herda a de outro',
+      jsonb_build_array(jsonb_build_object('at', t2) || pg_temp.resp('pode', null), jsonb_build_object('at', t1) || pg_temp.resp('pode', 3)),
+      '{"consent": "pode", "consent_version": null}', '{"consent": "pode"}'),
+    ('resposta: "pode" na mesma hora com duas versões vale a menor',
+      jsonb_build_array(jsonb_build_object('at', t1) || pg_temp.resp('pode', 4, t1), jsonb_build_object('at', t2) || pg_temp.resp('pode', 3, t1)),
+      '{"consent": "pode", "consent_version": 3}', '{"consent": "pode"}'),
+    ('resposta e silêncio',
+      jsonb_build_array(jsonb_build_object('at', t2), jsonb_build_object('at', t1) || pg_temp.resp('so_medir', 1, t0)),
+      jsonb_build_object('consent', 'so_medir', 'consent_at', t0), '{"consent": "so_medir"}')
+  ) as t(nome, pacotes, visitante, visita) loop
+    v_um := null;
+    for v_ordem in
+      with recursive o(caminho) as (
+        select array[]::integer[]
+        union all
+        select o.caminho || n from o, generate_series(0, jsonb_array_length(v_caso.pacotes) - 1) n where n <> all (o.caminho))
+      select caminho from o where cardinality(caminho) = jsonb_array_length(v_caso.pacotes) order by caminho
+    loop
+      v_n := v_n + 1;
+      v_chave := 'b1b' || lpad(v_n::text, 4, '0');
+      foreach v_i in array v_ordem.caminho loop
+        select * into v_r from public.journey_ingest(ta, pg_temp.corpo(v_chave, v_chave, t0, v_caso.pacotes -> v_i));
+        perform pg_temp.espera(v_r.visit_id is not null, format('ordem: %s: pacote %s não gravou', v_caso.nome, v_i));
+      end loop;
+      select to_jsonb(g) - array['id', 'visitor_key', 'code'] into v_g from public.journey_visitors g where g.id = v_r.visitor_id;
+      select to_jsonb(v) - array['id', 'visitor_id', 'visit_key']
+             || jsonb_build_object('pages', pg_temp.conjunto(to_jsonb(v.pages)), 'products', pg_temp.conjunto(to_jsonb(v.products)))
+        into v_v from public.journey_visits v where v.id = v_r.visit_id;
+      perform pg_temp.espera(v_g @> v_caso.visitante and v_v @> v_caso.visita,
+        format('ordem: %s, em %s → %s %s', v_caso.nome, v_ordem.caminho, v_g, v_v));
+      perform pg_temp.espera(v_um is null or v_um = v_g || jsonb_build_object('visita', v_v),
+        format('ordem: %s: em %s a linha é outra: %s / %s', v_caso.nome, v_ordem.caminho, v_um, v_g || jsonb_build_object('visita', v_v)));
+      v_um := v_g || jsonb_build_object('visita', v_v);
+    end loop;
+  end loop;
+
+  -- Duas entradas com origem: vale a primeira que chegou, e a segunda só completa (como no J1).
+  perform public.journey_ingest(ta, pg_temp.corpo('b1bx', 'b1bx', t1, origem));
+  select * into v_r from public.journey_ingest(ta, pg_temp.corpo('b1bx', 'b1bx', t2,
+    pg_temp.entrada('organico', '{"channel": "Google", "utm_source": "google", "fbp": "fb.1.2"}')));
+  select to_jsonb(v) into v_v from public.journey_visits v where v.id = v_r.visit_id;
+  perform pg_temp.espera(v_v @> (so_origem || '{"fbp": "fb.1.2"}'), 'ordem: a segunda entrada com origem trocou a primeira');
+
+  -- Hora da resposta que o banco não entende: corpo torto, como as outras datas (o coletor já a deixou de fora).
+  for v_caso in select * from (values ('segredo'), ('infinity'), ('-infinity')) as t(hora) loop
+    begin
+      perform public.journey_ingest(ta, pg_temp.corpo('b1by', 'b1by', t1, pg_temp.resp('pode', 1) || jsonb_build_object('consent_at', v_caso.hora)));
+      raise exception 'FALHOU: consent_at % aceito', v_caso.hora;
+    exception when others then
+      if sqlerrm <> 'corpo_invalido' then raise; end if;
+    end;
+  end loop;
 end $$;
 
 -- 5) journey_merge e journey_identify. ident() poupa os argumentos que quase nunca mudam; dono() diz de quem é a chave.
