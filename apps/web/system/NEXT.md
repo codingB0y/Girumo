@@ -597,8 +597,13 @@ branch `feat/google-ads-conectar-tela`.
   diz de quem é o visitante;
 - visita que continua vai com `entry: null`: o banco guarda a primeira origem, e um "direto" daqui tomaria o lugar da certa;
 - só a primeira leitura de cada loja na instância espera, até 150 ms. Depois vale a resposta guardada (1 min), renovada por
-  trás. Loja recém-ligada pode perder um acesso por instância;
-- `?ig=` identifica só no primeiro clique do atendimento: link repassado não junta duas pessoas;
+  trás. As três leituras de loja ligada
+  dividem esses 150 ms: com o banco lento, a primeira visita da loja numa instância nova sai sem cookie;
+- `/r/` que leva a um site da própria loja põe `?gv=` no destino (`destinoComVisita`). Link de WhatsApp e da Yampi no `/r/` sai
+  como a loja escreveu;
+- bio aberta há mais de 30 minutos: o toque abre visita nova, e o `gv` do botão continua a antiga, com a origem certa;
+- `?ig=` identifica só no primeiro clique do atendimento. Quem repassa o link sem abrir ainda liga a amiga ao próprio Instagram;
 - o toque no WhatsApp da bio grava `clique` **e** `whatsapp`; o de grupo grava `clique`, e o `/r/` grava `grupo`;
-- `gv` sai da URL antes do Pixel e nunca vai no CAPI (`urlSemRef`).
+- `gv` sai da URL antes do Pixel e nunca vai no CAPI (`urlSemRef`). No `/p/`, o Pixel espera a etiqueta lê-lo, até 1 s. O `gv`
+  não é assinado: quem o forja põe o próprio visitante no navegador de outro. Ele não prova quem é a pessoa.
 

@@ -13,10 +13,10 @@ import type { CorpoDaIngestao, Identificacao, VisitaGravada } from "@/lib/stores
 import { USE_SUPABASE } from "@/lib/stores/use-supabase";
 
 import { caminhoLimpo } from "./caminho";
-import { lerGv, novaChave } from "./codigo";
+import { lerGv, montarGv, novaChave } from "./codigo";
 import { dominioDoCookie, lerChave, lerCookie, lerResposta, sufixoDaLoja, type Armario } from "./medidor/chave";
 import { aparelho, comCookiesDaMeta } from "./medidor/fila";
-import { textoLimpo } from "./medidor/links";
+import { lerLink, textoLimpo } from "./medidor/links";
 import { chegar } from "./medidor/visita";
 import type { Aparelho, ChaveDePessoa, Consentimento, FunilPronto, Superficie, TipoDeEvento, ViaDaLigacao } from "./tipos";
 
@@ -332,6 +332,21 @@ export async function visitaDoServidor(req: Request, o: PedidoDeVisita, deps: De
   } catch {
     avisar(o.tenantId, "visita não aberta");
     return null;
+  }
+}
+
+/**
+ * O destino de um redirecionamento: site da própria loja em outro host leva `?gv=`. O cookie daqui não vale lá, e a compra
+ * ficaria sem o anúncio que trouxe a pessoa. O resto sai como a loja escreveu.
+ */
+export function destinoComVisita(url: string, host: string, visita: VisitaDoServidor | null): string {
+  if (!visita) return url;
+  try {
+    const gv = montarGv(visita.visitante, visita.visita, visita.loja, new Date());
+    const lido = lerLink(url, { ...visita.enderecos, base: url, aqui: host, visitante: "", gv });
+    return (lido?.daLoja && lido.href) || url;
+  } catch {
+    return url;
   }
 }
 

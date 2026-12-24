@@ -582,7 +582,7 @@ test("campanha cheia: aviso e lista de espera levam a visita, e o evento é 'pag
     CAMPANHA.metadata = antes;
   });
   const espera = await handleShortLinkClick(cliqueEm(""), "moda-kids");
-  assert.deepEqual([espera.status, espera.headers.get("location"), espera.headers.getSetCookie().length], [302, "https://loja-exemplo.com.br/espera", 2]);
+  assert.deepEqual([espera.status, espera.headers.get("location")?.split("?gv=")[0], espera.headers.getSetCookie().length], [302, "https://loja-exemplo.com.br/espera", 2]);
 
   await rodarDepois();
   assert.deepEqual(ingeridos().map((c) => c.events.map((e) => e.kind)), [["pagina"], ["pagina"]]);
@@ -601,9 +601,23 @@ test("link comum: o evento diz para onde ele leva", async (t) => {
     Object.assign(LINK, { campaign_group_id: null, target_url: url });
     const res = await handleShortLinkClick(cliqueEm(""), "moda-kids");
     await rodarDepois();
-    assert.deepEqual([res.status, res.headers.get("location")], [302, url]);
+    const [destino, gv] = (res.headers.get("location") ?? "").split("?gv=");
+    assert.deepEqual([res.status, destino], [302, url]);
+    // O cookie daqui não vale no site da loja: sem o gv, a compra ficaria sem o anúncio.
+    const [{ visitor_key, visit_key }] = ingeridos();
+    assert.ok(tipo === "clique" ? gv.startsWith(`${visitor_key}.${visit_key}.`) : gv === undefined, url);
     assert.deepEqual(ingeridos().map((c) => c.events.map((e) => [e.kind, e.label])), [[[tipo, null]]]);
   }
+});
+
+test("link para o site da loja com a Jornada desligada: o endereço como a loja escreveu", async (t) => {
+  novoTeste();
+  naLoja(t, "loja-site-desligada", false);
+  t.after(() => void Object.assign(LINK, { campaign_group_id: "camp-1", target_url: "" }));
+  Object.assign(LINK, { campaign_group_id: null, target_url: "https://loja-exemplo.com.br/vestidos" });
+  const res = await handleShortLinkClick(cliqueEm(""), "moda-kids");
+  assert.equal(res.headers.get("location"), "https://loja-exemplo.com.br/vestidos");
+  assert.deepEqual(res.headers.getSetCookie(), []);
 });
 
 test("banco da Jornada pendurado: o mesmo 302 com o cookie do grupo, e só o primeiro clique espera", async (t) => {

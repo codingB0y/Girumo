@@ -24,7 +24,7 @@ import { refDaUrl, trazGv, urlSemRef } from "@/lib/links/ig-ref";
 import { markClicked } from "@/lib/stores/ig-runs";
 import { cadastroDaLoja } from "@/lib/stores/site-captures";
 import { lerLink } from "@/lib/jornada/medidor/links";
-import { comCookies, visitaDoServidor, type EventoDoServidor, type VisitaDoServidor } from "@/lib/jornada/servidor";
+import { comCookies, destinoComVisita, visitaDoServidor, type EventoDoServidor, type VisitaDoServidor } from "@/lib/jornada/servidor";
 import { capiEnvio, pixelDaTela } from "./decisao";
 
 // Crawlers/previews que NÃO são cliques humanos (não inflam o funil/CPL).
@@ -137,7 +137,7 @@ async function resolveShortLinkClick(req: Request, slug: string): Promise<Respon
     // Lotado/encerrada pode ir para a lista de espera; campanha não configurada
     // mostra a mensagem honesta (ver lotadoRedirect).
     const destino = lotadoRedirect(target.reason, entrada.lotado, reqUrl.origin);
-    if (destino) return comCookies(Response.redirect(destino, 302), visita);
+    if (destino) return comCookies(Response.redirect(destinoComVisita(destino, host, visita), 302), visita);
     return comCookies(html(renderBlockedPage({ loja, title: "Grupo cheio", message: BLOCKED_MESSAGE[target.reason] }), 200), visita);
   }
 
@@ -207,7 +207,7 @@ async function resolveShortLinkClick(req: Request, slug: string): Promise<Respon
         loja,
         campaignName: campaign?.name ?? "",
         groupName: target.groupName ?? null,
-        httpsUrl: target.url,
+        httpsUrl: destinoComVisita(target.url, host, visita),
         deepLinkUrl,
         nonce: req.headers.get("x-nonce"),
         pixelId,
@@ -221,7 +221,7 @@ async function resolveShortLinkClick(req: Request, slug: string): Promise<Respon
     );
     return comCookies(tela, visita);
   }
-  headers.set("location", target.url);
+  headers.set("location", destinoComVisita(target.url, host, visita));
   return comCookies(new Response(null, { status: 302, headers }), visita);
 }
 
