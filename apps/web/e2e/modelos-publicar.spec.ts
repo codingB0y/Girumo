@@ -41,6 +41,8 @@ const criadas: string[] = [];
 /** Como a loja estava antes, para devolver. */
 let liberadaAntes: boolean | null = null;
 let tinhaEndereco = false;
+/** Só quando o teste mexe na marca da loja. */
+let marcaAntes: { brand: unknown } | null = null;
 
 function ok<T>(r: { data: T; error: { message: string } | null }): NonNullable<T> {
   if (r.error) throw new Error(r.error.message);
@@ -94,6 +96,7 @@ test.afterAll(async () => {
   ok(await banco.from("tracked_links").delete().eq("tenant_id", loja).eq("slug", LINK).select("id"));
   ok(await banco.from("campaign_groups").delete().eq("tenant_id", loja).eq("id", campanha).select("id"));
   if (!tinhaEndereco) ok(await banco.from("site_settings").delete().eq("tenant_id", loja).select("tenant_id"));
+  else if (marcaAntes) ok(await banco.from("site_settings").update(marcaAntes).eq("tenant_id", loja).select("tenant_id"));
   if (liberadaAntes !== true) {
     ok(await banco.from("tenant_settings").update({ site_enabled: liberadaAntes ?? false }).eq("tenant_id", loja).select("tenant_id"));
   }
@@ -386,8 +389,8 @@ async function criarCatalogo(caminho: string, nome: string, menu: Conteudo["menu
 test("botão para página fora do ar: avisa no campo e ao publicar, e o aviso some quando ela vai ao ar", async ({ page, browser }) => {
   test.setTimeout(120_000);
   const { brand, slug } = ok(await banco.from("site_settings").select("brand, slug").eq("tenant_id", loja).single());
-  const comMarca = (marca: unknown) => banco.from("site_settings").update({ brand: marca }).eq("tenant_id", loja).select("tenant_id");
-  ok(await comMarca({ ...(brand as object), whatsapp: WHATSAPP }));
+  marcaAntes = { brand };
+  ok(await banco.from("site_settings").update({ brand: { ...(brand as object), whatsapp: WHATSAPP } }).eq("tenant_id", loja).select("tenant_id"));
   const { contexto, tela } = await visitante(browser);
   try {
     const outra = { caminho: `/e2e-outra-${SORTE}`, nome: `Outra Exemplo ${SORTE}` };
@@ -410,7 +413,7 @@ test("botão para página fora do ar: avisa no campo e ao publicar, e o aviso so
       await botaoPublicar(page).click();
       await expect(noAr(page)).toContainText("Confira antes de divulgar");
       await expect(noAr(page)).toContainText(frase);
-      await noAr(page).getByRole("button", { name: "Ir para Leva para em Topo" }).click();
+      await noAr(page).getByRole("button", { name: "Ir para Leva para em Topo, item 1" }).click();
       await expect(noAr(page)).toHaveCount(0);
       await expect(link).toBeFocused();
     });
@@ -429,15 +432,21 @@ test("botão para página fora do ar: avisa no campo e ao publicar, e o aviso so
       // Voltar para a aba relê os dados da loja.
       await page.evaluate(() => window.dispatchEvent(new Event("focus")));
       await expect(aviso).toHaveCount(0);
+      // Nem salvar nem publicar trazem de volta o que valia antes da releitura.
+      const salvou = page.waitForResponse((r) => r.request().method() === "PATCH" && r.url().endsWith(`/api/site/paginas/${id}`));
+      await campo(page, "menu.0.texto").fill("Ver a outra página");
+      expect((await salvou).status()).toBe(200);
+      await expect(page.getByText("Rascunho salvo", { exact: true })).toBeVisible();
+      await expect(aviso).toHaveCount(0);
       await botaoPublicar(page).click();
       await expect(noAr(page)).toBeVisible();
       await expect(noAr(page).getByText("Confira antes de divulgar")).toHaveCount(0);
+      await expect(aviso).toHaveCount(0);
       await tela.goto(`/s/${slug}${esta}`);
       await expect(botaoNaPagina).toHaveAttribute("href", `/s/${slug}${outra.caminho}`);
     });
     await semErroDeRuntime(page);
   } finally {
-    ok(await comMarca(brand));
     await contexto.close();
   }
 });

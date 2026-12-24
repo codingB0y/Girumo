@@ -102,7 +102,8 @@ test("botão para página fora do ar avisa no campo, ligado ao controle; para a 
   const avisos = dadosDosAvisos(RESPOSTA, null, false);
   const h = html(um("botao"), { botao: { tipo: "pagina", caminho: "/contato" } }, { avisos });
   assert.match(h, /id="campo-botao-aviso"[^>]*>“Contato” ainda não está no ar\./);
-  assert.match(h, /<select[^>]*id="campo-botao-destino"[^>]*aria-describedby="campo-botao-aviso"/);
+  // "Ir para o campo" põe o foco no primeiro controle.
+  for (const id of ["campo-botao", "campo-botao-destino"]) assert.match(h, new RegExp(`<select id="${id}"[^>]*aria-describedby="campo-botao-aviso"`));
   assert.doesNotMatch(h, /aria-invalid="true"/);
   const comErro = html(um("botao"), { botao: { tipo: "pagina", caminho: "/contato" } }, { avisos, erros: new Map([["botao", "Escolha uma das opções."]]) });
   assert.match(comErro, /aria-describedby="campo-botao-aviso campo-botao-erro"/);
@@ -114,7 +115,8 @@ test("produtos: o aviso sai do catálogo que o editor carregou; carregando ou co
   const lista = [PRODUTO("sku-1", "Conjunto azul"), PRODUTO("sku-3", "Oculto", { ativo: false }), PRODUTO("sku-4", "Saia", { temEstoque: false })];
   const com = (produtos: ProdutoDoEditor[] | null, falharam = false) =>
     html(um("produtos"), { produtos: ["sku-1", "sku-3", "sku-4"] }, { produtos, avisos: dadosDosAvisos(RESPOSTA, produtos, falharam) });
-  assert.match(com(lista), /id="campo-produtos-aviso"[^>]*>“Oculto”: escondido ou fora do catálogo\. Não aparece na página\. Sem estoque agora: “Saia”\./);
+  assert.match(com(lista), /id="campo-produtos-aviso"[^>]*>“Oculto”: escondido ou fora do catálogo\. Não aparece na página\.<\/p>/);
+  assert.match(com(lista), /<div[^>]*aria-describedby="campo-produtos-aviso"[^>]*id="campo-produtos"/);
   assert.doesNotMatch(com(null), /-aviso"/);
   assert.doesNotMatch(com([], true), /-aviso"/);
 });

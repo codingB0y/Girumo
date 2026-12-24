@@ -77,8 +77,7 @@ export type ErroDoSite = {
   rev?: number;
 };
 
-/** Corpo de `POST …/publicar` e `POST …/versoes/[versao]`. */
-/** `avisos` não travaram: a página está no ar, e a loja confere antes de divulgar. */
+/** Corpo de `POST …/publicar` e `POST …/versoes/[versao]`. `avisos` não travam: a página já está no ar. */
 export type RespostaDaPublicacao = { rev: number; versao: number; url: string; situacao: "no_ar"; avisos: Aviso[] };
 /** Corpo de `POST …/situacao`. */
 export type RespostaDaSituacao = { rev: number; situacao: "no_ar" | "pausada" };

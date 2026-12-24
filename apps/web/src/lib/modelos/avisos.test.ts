@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { avisoDoCampo, avisosDaPublicacao, campoSemProdutoNenhum, type DadosDosAvisos, type SituacaoDoProduto } from "./avisos";
+import { avisoDoCampo, avisosDaPublicacao, type DadosDosAvisos, type SituacaoDoProduto } from "./avisos";
 import { modeloCatalogo } from "./catalogo";
+import { montarContexto } from "./contexto";
+import { lerMarca } from "./marca";
 import { modeloOferta } from "./oferta";
+import { modeloQuiz } from "./quiz";
+import { conferirSacola } from "./sacola/conferir";
 import { modeloDeTeste } from "./teste/modelo-de-teste";
-import type { Campo, Conteudo, Modelo, Parte } from "./tipos";
+import type { Campo, Conteudo, ItemDeLista, Modelo, PapelDosProdutos } from "./tipos";
 
 const P = (nome: string, o: Partial<SituacaoDoProduto> = {}): SituacaoDoProduto => ({ nome, aparece: true, temEstoque: true, temLink: true, ...o });
 const DADOS: DadosDosAvisos = {
@@ -17,14 +21,14 @@ const DADOS: DadosDosAvisos = {
   redirecionamentos: { "/antiga": "/no-ar", "/antiga-pausada": "/pausada", "/antiga-solta": "/sumiu" },
   produtos: new Map([
     ["1", P("Kit Body")], ["2", P("Kit Moletom", { aparece: false })], ["3", P("Vestido", { temEstoque: false })], ["4", P("Conjunto", { temLink: false })],
-    ["5", P("Calça", { aparece: false })], ["6", P("Blusa", { aparece: false })], ["7", P("Meia", { aparece: false })],
+    ["5", P("Calça", { aparece: false })], ["6", P("Blusa", { aparece: false })], ["7", P("Meia", { aparece: false })], ["8", P("Saia", { temEstoque: false })],
   ]),
   whatsapp: true,
 };
 const LINK: Campo = { id: "botao", nome: "Botão", tipo: "link" };
-const produtos = (compra?: "cada" | "juntos"): Campo => ({ id: "produtos", nome: "Produtos", tipo: "produtos", min: 1, max: 9, ...(compra ? { compra } : {}) });
+const produtos = (papel?: PapelDosProdutos): Campo => ({ id: "produtos", nome: "Produtos", tipo: "produtos", min: 1, max: 9, ...(papel ? { papel } : {}) });
 const link = (valor: unknown, o: Partial<DadosDosAvisos> = {}) => avisoDoCampo(LINK, valor, { ...DADOS, ...o });
-const escolha = (skus: string[], compra?: "cada" | "juntos", o: Partial<DadosDosAvisos> = {}) => avisoDoCampo(produtos(compra), skus, { ...DADOS, ...o });
+const escolha = (skus: string[], papel?: PapelDosProdutos, o: Partial<DadosDosAvisos> = {}) => avisoDoCampo(produtos(papel), skus, { ...DADOS, ...o });
 
 test("botão para página: só avisa quando ela existe e não está no ar", () => {
   const pagina = (caminho: string) => link({ tipo: "pagina", caminho });
@@ -40,70 +44,80 @@ test("botão para página: só avisa quando ela existe e não está no ar", () =
   for (const caminho of ["/sumiu", "/constructor"]) assert.equal(pagina(caminho), null);
 });
 
+test("rascunho num endereço antigo: até ir ao ar, o botão segue para a página que mudou dali", () => {
+  const para = (destino: string) => link({ tipo: "pagina", caminho: "/rascunho" }, { redirecionamentos: { "/rascunho": destino } });
+  assert.equal(para("/no-ar"), "“Página nova” ainda não está no ar. Até você publicar essa página, este botão leva a “No ar”.");
+  for (const destino of ["/pausada", "/sumiu"]) assert.match(para(destino)!, /^“Página nova” ainda não está no ar\. Este botão só aparece depois/);
+});
+
 test("outros destinos não têm aviso; campo vazio também não", () => {
   for (const v of [null, undefined, "", { tipo: "whatsapp" }, { tipo: "url", url: "https://loja-exemplo.com.br" }, { tipo: "grupo", campanha: "x" }]) {
     assert.equal(link(v), null);
   }
   assert.equal(avisoDoCampo({ id: "t", nome: "Título", tipo: "texto", max: 80 }, "/rascunho", DADOS), null);
-  assert.equal(escolha([]), null);
+  assert.equal(escolha([], "compra"), null);
 });
 
-test("botão para produto depende da página de produto", () => {
+test("botão para produto não funciona enquanto não houver página de produto, exista o que existir em /produto", () => {
   const produto = { tipo: "produto", slug: "kit-body" };
-  const com = (situacao: "no_ar" | "rascunho" | "pausada") => link(produto, { paginas: [{ caminho: "/produto", nome: "Produto", situacao }] });
-  assert.match(link(produto)!, /ainda não tem a página de produto \(\/produto\)/);
-  assert.equal(com("no_ar"), null);
-  assert.match(com("rascunho")!, /“Produto” ainda não está no ar/);
-  assert.match(com("pausada")!, /“Produto” está pausada/);
-  // Mudou de endereço: o botão continua funcionando.
-  assert.equal(link(produto, { redirecionamentos: { "/produto": "/no-ar" } }), null);
-  assert.match(link(produto, { redirecionamentos: { "/produto": "/rascunho" } })!, /“Página nova” ainda não está no ar/);
+  const frase = "Botão para produto ainda não funciona. Escolha outro destino.";
+  assert.equal(link(produto), frase);
+  assert.equal(link(produto, { paginas: [{ caminho: "/produto", nome: "Produto", situacao: "no_ar" }] }), frase);
 });
 
-test("produtos: escondido, sem estoque e sem link, cada um com a sua frase", () => {
-  assert.equal(escolha(["1"], "cada"), null);
-  assert.equal(escolha(["2"]), "“Kit Moletom”: escondido ou fora do catálogo. Não aparece na página.");
+test("produto escondido ou fora do catálogo: a mesma frase em todo papel, no singular e no plural", () => {
+  for (const papel of [undefined, "compra", "indica"] as const) {
+    assert.equal(escolha(["1"], papel), null);
+    assert.equal(escolha(["2"], papel), "“Kit Moletom”: escondido ou fora do catálogo. Não aparece na página.");
+  }
   assert.equal(escolha(["1", "2", "5"]), "“Kit Moletom” e “Calça”: escondidos ou fora do catálogo. Não aparecem na página.");
   assert.equal(escolha(["2", "5", "6", "7"]), "“Kit Moletom”, “Calça”, “Blusa” e mais 1: escondidos ou fora do catálogo. Não aparecem na página.");
   // SKU que a loja não tem mais: sai pelo número.
   assert.match(escolha(["99"])!, /^“99”: escondido ou fora do catálogo\./);
-  assert.equal(escolha(["3"], "cada"), "Sem estoque agora: “Vestido”.");
-  assert.equal(escolha(["4"], "cada"), "Sem link de pagamento: “Conjunto”. O botão leva ao WhatsApp da loja.");
-  assert.equal(escolha(["4"], "cada", { whatsapp: false }), "Sem link de pagamento: “Conjunto”. Sem o WhatsApp da loja cadastrado, o botão aparece como “Indisponível”.");
-  assert.equal(escolha(["2", "3", "4"], "cada")!.split(". ").length, 5);
 });
 
-test("sem botão de pagar no modelo, o link de pagamento não interessa", () => {
-  assert.equal(escolha(["4"]), null);
-  assert.equal(escolha(["4"], undefined, { whatsapp: false }), null);
+test("sem estoque e sem link: cada papel diz o que a página faz, e a que só mostra não diz nada", () => {
+  assert.equal(escolha(["3"], "compra"), "Sem estoque agora: “Vestido”. Não dá para comprar até o estoque voltar.");
+  assert.equal(escolha(["3"], "indica"), "Sem estoque agora: “Vestido”. Não aparece na página até o estoque voltar.");
+  assert.equal(escolha(["3", "8"], "indica"), "Sem estoque agora: “Vestido” e “Saia”. Não aparecem na página até o estoque voltar.");
+  assert.equal(escolha(["4"], "compra"), "Sem link de pagamento: “Conjunto”. O botão leva ao WhatsApp da loja.");
+  assert.equal(escolha(["4"], "compra", { whatsapp: false }), "Sem link de pagamento: “Conjunto”. Sem o WhatsApp da loja cadastrado, o botão aparece como “Indisponível”.");
+  assert.equal(
+    escolha(["2", "3", "4"], "compra"),
+    "“Kit Moletom”: escondido ou fora do catálogo. Não aparece na página. Sem estoque agora: “Vestido”. Não dá para comprar até o estoque voltar. " +
+    "Sem link de pagamento: “Conjunto”. O botão leva ao WhatsApp da loja.",
+  );
+  assert.equal(escolha(["3", "4"]), null);
+  assert.equal(escolha(["4"], "indica"), null);
 });
 
-test("compra junta: faltou um, a opção inteira sai, e só isso importa", () => {
-  assert.equal(escolha(["1", "2", "4"], "juntos"), "“Kit Moletom”: escondido ou fora do catálogo. Esta opção não aparece na página.");
-  assert.match(escolha(["1", "4"], "juntos")!, /^Sem link de pagamento: “Conjunto”\./);
+test("compra junta: vale só o que acontece com a opção inteira", () => {
+  assert.equal(escolha(["1", "2", "3", "4"], "compra_junta"), "“Kit Moletom”: escondido ou fora do catálogo. Esta opção não aparece na página.");
+  assert.equal(escolha(["3", "4"], "compra_junta"), "Sem estoque agora: “Vestido”. Esta opção fica sem botão de comprar até o estoque voltar.");
+  assert.equal(escolha(["1", "4"], "compra_junta"), "Sem link de pagamento: “Conjunto”. O botão leva ao WhatsApp da loja.");
+  assert.equal(escolha(["1"], "compra_junta"), null);
 });
 
 test("produtos ainda não lidos: nada a dizer; campo que só acrescenta dado, também não", () => {
-  assert.equal(escolha(["2", "99"], "cada", { produtos: null }), null);
-  assert.equal(avisoDoCampo({ ...produtos(), semAviso: true } as Campo, ["2", "3"], DADOS), null);
+  assert.equal(escolha(["2", "99"], "compra", { produtos: null }), null);
+  assert.equal(escolha(["2", "3"], "dados"), null);
 });
 
-const COM_LISTA: Modelo = {
-  ...modeloDeTeste,
-  partes: [
-    { id: "topo", nome: "Topo", campos: [LINK] },
-    { id: "opcoes", nome: "Opções", campos: [{ id: "opcoes", nome: "Opções", tipo: "lista", min: 1, max: 4, item: [produtos("juntos")] }] },
-    { id: "fim", nome: "Fim", podeEsconder: true, campos: [{ ...LINK, id: "fim_botao", nome: "Botão do fim" }] },
-  ],
-};
-const CONTEUDO: Conteudo = {
-  botao: { tipo: "pagina", caminho: "/pausada" },
-  opcoes: [{ produtos: ["1"] }, { produtos: ["2"] }],
-  fim_botao: { tipo: "pagina", caminho: "/rascunho" },
-};
-
 test("a página inteira: na ordem da tela, dentro de lista, e parte escondida fica de fora", () => {
-  const pagina = { modelo: COM_LISTA, conteudo: CONTEUDO, escondidas: [] as string[] };
+  const modelo: Modelo = {
+    ...modeloDeTeste,
+    partes: [
+      { id: "topo", nome: "Topo", campos: [LINK] },
+      { id: "opcoes", nome: "Opções", campos: [{ id: "opcoes", nome: "Opções", tipo: "lista", min: 1, max: 4, item: [produtos("compra_junta")] }] },
+      { id: "fim", nome: "Fim", podeEsconder: true, campos: [{ ...LINK, id: "fim_botao", nome: "Botão do fim" }] },
+    ],
+  };
+  const conteudo: Conteudo = {
+    botao: { tipo: "pagina", caminho: "/pausada" },
+    opcoes: [{ produtos: ["1"] }, { produtos: ["2"] }],
+    fim_botao: { tipo: "pagina", caminho: "/rascunho" },
+  };
+  const pagina = { modelo, conteudo, escondidas: [] as string[] };
   assert.deepEqual(avisosDaPublicacao(pagina, DADOS).map((a) => [a.parte, a.campo, a.nome]), [
     ["topo", "botao", "Botão"], ["opcoes", "opcoes.1.produtos", "Produtos"], ["fim", "fim_botao", "Botão do fim"],
   ]);
@@ -113,44 +127,80 @@ test("a página inteira: na ordem da tela, dentro de lista, e parte escondida fi
   assert.deepEqual(avisosDaPublicacao({ ...pagina, conteudo: {} }, DADOS), []);
 });
 
-test("nenhum produto sobrou: aponta o primeiro campo; sobrou um, não trava", () => {
-  const opcoes = (...listas: string[][]): Conteudo => ({ opcoes: listas.map((p) => ({ produtos: p })) });
-  const qual = (conteudo: Conteudo) => campoSemProdutoNenhum({ modelo: COM_LISTA, conteudo, escondidas: [] }, DADOS.produtos!);
-  assert.equal(qual(opcoes(["2"], ["5", "99"])), "opcoes.0.produtos");
-  // Compra junta: a opção com um fora do catálogo não conta como viva.
-  assert.equal(qual(opcoes(["1", "2"], ["5"])), "opcoes.0.produtos");
-  assert.equal(qual(opcoes(["2"], ["1"])), null);
-  // Sem estoque aparece: a página diz que acabou.
-  assert.equal(qual(opcoes(["3"])), null);
-  // Ainda sem escolher é outra pendência ("poucos").
-  assert.equal(qual(opcoes([])), null);
-  assert.equal(qual({}), null);
+/** A página que a visita recebe, montada com o mesmo catálogo de `DADOS`, e os avisos dela por campo. */
+function noAr(modelo: Modelo, conteudo: Conteudo, whatsapp = true) {
+  const visiveis = [...DADOS.produtos!].filter(([, p]) => p.aparece);
+  const tabela = visiveis.map(([sku, p]) => ({
+    sku, nome: p.nome, foto: null, preco: 100, precoPromocional: null, estoque: p.temEstoque ? 5 : 0, peso: null, altura: null, largura: null, comprimento: null,
+    checkoutHost: p.temLink ? "pagar.loja-exemplo.com.br" : null, checkoutToken: p.temLink ? `TOKEN00${sku}` : null,
+  }));
+  const pagar = (skus: string[]) => conferirSacola(skus.map((sku) => ({ sku, quantidade: 1 })), tabela, "https://www.girumo.com.br/s/loja-a/x");
+  const html = modelo.corpo(montarContexto({
+    modelo, modo: "publica", conteudo, marca: lerMarca({ nome: "Loja Exemplo", whatsapp: whatsapp ? "11900000000" : null }),
+    lugar: { uso: "girumo", loja: "loja-a" }, escondidas: [],
+    produtos: visiveis.map(([sku, p]) => ({
+      sku, produto: sku, nome: p.nome, slug: `p-${sku}`, preco: 100, precoPromocional: null, temEstoque: p.temEstoque,
+      fotos: [{ url: `https://loja-exemplo.com.br/${sku}.jpg`, alt: p.nome }], categoria: null,
+      vitrine: { resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null },
+    })),
+    venda: {
+      sacola: "girumo_sacola_aaaaaaaa", conjunto: (itens) => pagar(itens.map((i) => i.sku)),
+      links: Object.fromEntries(visiveis.flatMap(([sku]) => pagar([sku]).pagamentos.map((p) => [sku, p.url]))),
+    },
+  }));
+  const avisos = avisosDaPublicacao({ modelo, conteudo, escondidas: [] }, { ...DADOS, whatsapp });
+  return { html, avisos: Object.fromEntries(avisos.map((a) => [a.campo, a.texto])) };
+}
+
+test("oferta: cada frase é o que a página faz com a opção", () => {
+  const com = (skus: string[], whatsapp = true) => {
+    const conteudo: Conteudo = { ...modeloOferta.exemplo, kits: [{ produtos: ["1"], pecas: "10" }, { produtos: skus, pecas: "10", nome: "A opção" }] };
+    const { html, avisos } = noAr(modeloOferta, conteudo, whatsapp);
+    const ficha = (html.match(/<article class="ficha[\s\S]*?<\/article>/g) ?? []).find((f) => f.includes("A opção"));
+    return { ficha, aviso: avisos["kits.1.produtos"] };
+  };
+  const boa = com(["1"]);
+  assert.equal(boa.aviso, undefined);
+  assert.match(boa.ficha!, /href="https:\/\/pagar\.loja-exemplo\.com\.br/);
+
+  const escondida = com(["1", "2"]);
+  assert.match(escondida.aviso, /Esta opção não aparece na página\.$/);
+  assert.equal(escondida.ficha, undefined);
+
+  // Um sem estoque e outro sem link: a opção só diz que acabou.
+  const acabou = com(["3", "4"]);
+  assert.match(acabou.aviso, /Esta opção fica sem botão de comprar até o estoque voltar\.$/);
+  assert.doesNotMatch(acabou.ficha!, /href=/);
+
+  const semLink = com(["4"]);
+  assert.match(semLink.aviso, /O botão leva ao WhatsApp da loja\.$/);
+  assert.match(semLink.ficha!, /href="https:\/\/wa\.me\//);
+  const semNada = com(["4"], false);
+  assert.match(semNada.aviso, /o botão aparece como “Indisponível”\.$/);
+  assert.match(semNada.ficha!, /Indisponível/);
+  assert.doesNotMatch(semNada.ficha!, /href=/);
 });
 
-test("campo que a página não exige não trava: opcional, em lista opcional ou em parte que se pode esconder", () => {
-  const com = (parte: Partial<Parte>, campo: Campo, conteudo: Conteudo) => campoSemProdutoNenhum(
-    { modelo: { ...modeloDeTeste, partes: [{ id: "um", nome: "Um", campos: [campo], ...parte }] }, conteudo, escondidas: [] }, DADOS.produtos!,
-  );
-  const lista = (min: number, opcional?: true): Campo => ({ id: "l", nome: "L", tipo: "lista", min, max: 3, item: [produtos()], ...(opcional && { opcional }) });
-  const escolhido: Conteudo = { produtos: ["2"], l: [{ produtos: ["2"] }] };
-  assert.equal(com({}, produtos(), escolhido), "produtos");
-  assert.equal(com({ podeEsconder: true }, produtos(), escolhido), null);
-  assert.equal(com({}, { ...produtos(), opcional: true }, escolhido), null);
-  assert.equal(com({}, { ...produtos(), min: 0 } as Campo, escolhido), null);
-  assert.equal(com({}, lista(1), escolhido), "l.0.produtos");
-  assert.equal(com({}, lista(0), escolhido), null);
-  assert.equal(com({}, lista(1, true), escolhido), null);
+test("quiz: sem estoque ou escondido, o produto sai do resultado", () => {
+  const [item] = modeloQuiz.exemplo.indicados as ItemDeLista[];
+  const { html, avisos } = noAr(modeloQuiz, { ...modeloQuiz.exemplo, indicados: ["1", "3", "2"].map((sku) => ({ ...item, produto: [sku] })) });
+  assert.deepEqual([...html.matchAll(/data-cartao="(\d+)"/g)].map((m) => m[1]), ["0"]);
+  assert.deepEqual(avisos, {
+    "indicados.1.produto": "Sem estoque agora: “Vestido”. Não aparece na página até o estoque voltar.",
+    "indicados.2.produto": "“Kit Moletom”: escondido ou fora do catálogo. Não aparece na página.",
+  });
 });
 
-test("catálogo: produto escondido na conta por peça não trava nem avisa; nas fotos que passam, avisa", () => {
-  const conteudo: Conteudo = { extras: [{ produto: ["2"], pecas: "10" }], esteira: ["2"] };
-  const pagina = { modelo: modeloCatalogo, conteudo, escondidas: [] };
-  assert.equal(campoSemProdutoNenhum(pagina, DADOS.produtos!), null);
-  assert.deepEqual(avisosDaPublicacao(pagina, DADOS).map((a) => a.campo), ["esteira"]);
+test("catálogo: nas fotos que passam só o escondido sai; na conta por peça, nada a dizer", () => {
+  const conteudo: Conteudo = { ...modeloCatalogo.exemplo, esteira: ["1", "2", "3"], extras: [{ produto: ["2"], pecas: "10" }, { produto: ["3"], pecas: "10" }] };
+  const { html, avisos } = noAr(modeloCatalogo, conteudo);
+  const fotos = /<div class="esteira"[\s\S]*?<\/ul>/.exec(html)![0];
+  assert.deepEqual([...new Set([...fotos.matchAll(/exemplo\.com\.br\/(\d)\.jpg/g)].map((m) => m[1]))], ["1", "3"]);
+  assert.deepEqual(avisos, { esteira: "“Kit Moletom”: escondido ou fora do catálogo. Não aparece na página." });
 });
 
-test("oferta: as opções vendem juntas", () => {
-  const conteudo: Conteudo = { kits: [{ produtos: ["1", "2"] }, { produtos: ["5"] }] };
-  assert.equal(campoSemProdutoNenhum({ modelo: modeloOferta, conteudo, escondidas: [] }, DADOS.produtos!), "kits.0.produtos");
-  assert.match(avisosDaPublicacao({ modelo: modeloOferta, conteudo, escondidas: [] }, DADOS)[0].texto, /Esta opção não aparece/);
+test("os modelos como vêm de exemplo não têm aviso", () => {
+  for (const modelo of [modeloOferta, modeloQuiz, modeloCatalogo]) {
+    assert.deepEqual(avisosDaPublicacao({ modelo, conteudo: modelo.exemplo, escondidas: [] }, DADOS), [], modelo.id);
+  }
 });

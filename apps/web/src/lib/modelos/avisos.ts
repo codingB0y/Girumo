@@ -1,6 +1,6 @@
 /**
  * O que a loja precisa saber antes de divulgar a página, sem travar a publicação: botão que a página vai esconder e
- * produto que não vai aparecer. Puro: o campo do editor e a publicação dizem a mesma frase.
+ * produto que não vai aparecer ou não dá para comprar. Puro: o campo do editor e a publicação dizem a mesma frase.
  */
 import type { SituacaoDaPagina } from "@/lib/stores/site-paginas";
 
@@ -23,33 +23,25 @@ export type DadosDosAvisos = {
 
 export type Aviso = { parte: string; campo: string; nome: string; texto: string };
 
-const PAGINA_DE_PRODUTO = "/produto";
-
-/** Na ordem da página no ar (`noAr`): a página do caminho manda; sem ela, um passo pelo endereço antigo. */
-function paginaDo(caminho: string, d: DadosDosAvisos) {
-  const achar = (c: string) => d.paginas.find((p) => p.caminho === c);
-  return achar(caminho) ?? (Object.hasOwn(d.redirecionamentos, caminho) ? achar(d.redirecionamentos[caminho]) : undefined);
-}
-
 /** A página que não existe em lugar nenhum é pendência (`faltaParaPublicar`): aqui não repete. */
 function avisoDaPagina(caminho: string, d: DadosDosAvisos): string | null {
-  const p = paginaDo(caminho, d);
-  if (!p) {
-    return Object.hasOwn(d.redirecionamentos, caminho)
-      ? `${caminho} não leva mais a uma página da loja, e este botão não aparece. Escolha outra página.`
-      : null;
-  }
-  if (p.situacao === "rascunho") return `“${p.nome}” ainda não está no ar. Este botão só aparece depois que você publicar essa página.`;
+  const achar = (c: string) => d.paginas.find((p) => p.caminho === c);
+  const eraOutra = Object.hasOwn(d.redirecionamentos, caminho);
+  const nova = eraOutra ? achar(d.redirecionamentos[caminho]) : undefined;
+  const p = achar(caminho) ?? nova;
+  if (!p) return eraOutra ? `${caminho} não leva mais a uma página da loja, e este botão não aparece. Escolha outra página.` : null;
   if (p.situacao === "pausada") return `“${p.nome}” está pausada. Este botão só aparece quando ela voltar ao ar.`;
-  return null;
+  if (p.situacao === "no_ar") return null;
+  // O rascunho só toma o endereço ao ir ao ar. Até lá, quem clica segue para a página que mudou dali.
+  return nova?.situacao === "no_ar"
+    ? `“${p.nome}” ainda não está no ar. Até você publicar essa página, este botão leva a “${nova.nome}”.`
+    : `“${p.nome}” ainda não está no ar. Este botão só aparece depois que você publicar essa página.`;
 }
 
 function avisoDoLink(link: ValorDeLink, d: DadosDosAvisos): string | null {
   if (link.tipo === "pagina") return avisoDaPagina(link.caminho, d);
-  if (link.tipo !== "produto") return null;
-  const aviso = avisoDaPagina(PAGINA_DE_PRODUTO, d);
-  if (aviso || paginaDo(PAGINA_DE_PRODUTO, d)) return aviso;
-  return `A loja ainda não tem a página de produto (${PAGINA_DE_PRODUTO}). Este botão só aparece depois que ela for publicada.`;
+  // Nenhum modelo de hoje abre `/produto/<slug>`.
+  return link.tipo === "produto" ? "Botão para produto ainda não funciona. Escolha outro destino." : null;
 }
 
 const NOMES_NA_FRASE = 3;
@@ -64,30 +56,32 @@ function nomes(lista: readonly string[]): string {
 
 type CampoDeProdutos = Extract<Campo, { tipo: "produtos" }>;
 
-function avisoDosProdutos(campo: CampoDeProdutos, skus: readonly string[], d: DadosDosAvisos): string | null {
-  if (!d.produtos || !skus.length || campo.semAviso) return null;
+function avisoDosProdutos({ papel }: CampoDeProdutos, skus: readonly string[], d: DadosDosAvisos): string | null {
   const { produtos } = d;
+  if (!produtos || papel === "dados") return null;
   const lidos = skus.map((sku) => ({ nome: sku, aparece: false, temEstoque: false, temLink: false, ...produtos.get(sku) }));
-  const fora = lidos.filter((p) => !p.aparece).map((p) => p.nome);
-  const naPagina = lidos.filter((p) => p.aparece);
+  const quais = (passa: (p: SituacaoDoProduto) => boolean) => lidos.filter(passa).map((p) => p.nome);
+  const fora = quais((p) => !p.aparece);
+  const semEstoque = quais((p) => p.aparece && !p.temEstoque);
+  const semLink = quais((p) => p.aparece && p.temEstoque && !p.temLink);
+
+  const muitos = fora.length > 1;
+  const foraDoCatalogo = `${nomes(fora)}: ${muitos ? "escondidos" : "escondido"} ou fora do catálogo.`;
+  const faltaEstoque = `Sem estoque agora: ${nomes(semEstoque)}.`;
+  const faltaLink = `Sem link de pagamento: ${nomes(semLink)}. ` +
+    (d.whatsapp ? "O botão leva ao WhatsApp da loja." : "Sem o WhatsApp da loja cadastrado, o botão aparece como “Indisponível”.");
+
+  // Um botão para todos: só vale o que acontece com a opção inteira.
+  if (papel === "compra_junta") {
+    if (fora.length) return `${foraDoCatalogo} Esta opção não aparece na página.`;
+    if (semEstoque.length) return `${faltaEstoque} Esta opção fica sem botão de comprar até o estoque voltar.`;
+    return semLink.length ? faltaLink : null;
+  }
   const frases: string[] = [];
-  if (fora.length) {
-    frases.push(
-      `${nomes(fora)}: ${fora.length > 1 ? "escondidos ou fora" : "escondido ou fora"} do catálogo. ` +
-      (campo.compra === "juntos" ? "Esta opção não aparece na página." : fora.length > 1 ? "Não aparecem na página." : "Não aparece na página."),
-    );
-  }
-  // Na compra junta que já saiu da página, estoque e link não mudam nada.
-  if (fora.length && campo.compra === "juntos") return frases[0];
-  const semEstoque = naPagina.filter((p) => !p.temEstoque).map((p) => p.nome);
-  if (semEstoque.length) frases.push(`Sem estoque agora: ${nomes(semEstoque)}.`);
-  const semLink = campo.compra ? naPagina.filter((p) => p.temEstoque && !p.temLink).map((p) => p.nome) : [];
-  if (semLink.length) {
-    frases.push(
-      `Sem link de pagamento: ${nomes(semLink)}. ` +
-      (d.whatsapp ? "O botão leva ao WhatsApp da loja." : "Sem o WhatsApp da loja cadastrado, o botão aparece como “Indisponível”."),
-    );
-  }
+  if (fora.length) frases.push(`${foraDoCatalogo} ${muitos ? "Não aparecem" : "Não aparece"} na página.`);
+  if (semEstoque.length && papel === "compra") frases.push(`${faltaEstoque} Não dá para comprar até o estoque voltar.`);
+  if (semEstoque.length && papel === "indica") frases.push(`${faltaEstoque} ${semEstoque.length > 1 ? "Não aparecem" : "Não aparece"} na página até o estoque voltar.`);
+  if (semLink.length && papel === "compra") frases.push(faltaLink);
   return frases.join(" ") || null;
 }
 
@@ -99,44 +93,21 @@ export function avisoDoCampo(campo: Campo, valor: unknown, d: DadosDosAvisos): s
   return null;
 }
 
-type Pagina = { modelo: Modelo; conteudo: Conteudo; escondidas: readonly string[] };
-
-/** `livre`: a página vive sem ele (campo ou lista opcional, ou parte que se pode esconder). */
-type NaTela = { parte: string; campo: Campo; caminho: string; valor: unknown; livre: boolean };
-
-const ehLivre = (campo: Campo) => campo.opcional === true || ("min" in campo && campo.min === 0);
-
-/** Os campos das partes que aparecem, na ordem da tela, também os de dentro de lista. */
-function camposNaTela({ modelo, conteudo, escondidas }: Pagina): NaTela[] {
-  const andar = (parte: string, campos: readonly Campo[], dono: Conteudo | ItemDeLista, onde: string, solto: boolean): NaTela[] =>
+/** Os avisos das partes que aparecem, na ordem da tela, também os de dentro de lista. */
+export function avisosDaPublicacao(
+  { modelo, conteudo, escondidas }: { modelo: Modelo; conteudo: Conteudo; escondidas: readonly string[] },
+  d: DadosDosAvisos,
+): Aviso[] {
+  const andar = (parte: string, campos: readonly Campo[], dono: Conteudo | ItemDeLista, onde: string): Aviso[] =>
     campos.flatMap((campo) => {
       const caminho = onde + campo.id;
       const valor = valorDe(dono, campo.id);
-      const livre = solto || ehLivre(campo);
-      return campo.tipo === "lista" && Array.isArray(valor)
-        ? (valor as ItemDeLista[]).flatMap((item, i) => andar(parte, campo.item, item, `${caminho}.${i}.`, livre))
-        : [{ parte, campo, caminho, valor, livre }];
+      if (campo.tipo === "lista" && Array.isArray(valor)) {
+        return (valor as ItemDeLista[]).flatMap((item, i) => andar(parte, campo.item, item, `${caminho}.${i}.`));
+      }
+      const texto = avisoDoCampo(campo, valor, d);
+      return texto ? [{ parte, campo: caminho, nome: campo.nome, texto }] : [];
     });
   const fora = escondidasDoModelo(modelo, escondidas);
-  return modelo.partes.filter((p) => !fora.includes(p.id)).flatMap((p) => andar(p.id, p.campos, conteudo, "", p.podeEsconder === true));
-}
-
-export function avisosDaPublicacao(p: Pagina, d: DadosDosAvisos): Aviso[] {
-  return camposNaTela(p).flatMap(({ parte, campo, caminho, valor }) => {
-    const texto = avisoDoCampo(campo, valor, d);
-    return texto ? [{ parte, campo: caminho, nome: campo.nome, texto }] : [];
-  });
-}
-
-/**
- * A página que vive de produto e ficou sem nenhum: o caminho do primeiro campo de produtos que ela exige, quando nada do
- * que foi escolhido neles aparece mais. null = sobra pelo menos um, ou o modelo não exige.
- */
-export function campoSemProdutoNenhum(p: Pagina, produtos: ProdutosDosAvisos): string | null {
-  const exigidos = camposNaTela(p).flatMap(({ campo, caminho, valor, livre }) =>
-    campo.tipo === "produtos" && !livre && Array.isArray(valor) && valor.length
-      ? [{ caminho, junto: campo.compra === "juntos", aparecem: (valor as string[]).map((sku) => produtos.get(sku)?.aparece === true) }]
-      : []);
-  const sobra = exigidos.some((c) => (c.junto ? c.aparecem.every(Boolean) : c.aparecem.some(Boolean)));
-  return exigidos.length && !sobra ? exigidos[0].caminho : null;
+  return modelo.partes.filter((p) => !fora.includes(p.id)).flatMap((p) => andar(p.id, p.campos, conteudo, ""));
 }

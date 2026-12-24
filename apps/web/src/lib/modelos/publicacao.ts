@@ -13,7 +13,7 @@ import {
 import { situacaoDosProdutos } from "@/lib/stores/store-products";
 import { getChatEnabled } from "@/lib/stores/tenant-settings";
 
-import { avisosDaPublicacao, campoSemProdutoNenhum } from "./avisos";
+import { avisosDaPublicacao } from "./avisos";
 import { invalidarPaginaDoSite } from "./cache";
 import { conteudoSeguro, skusDoModelo } from "./campos";
 import { garantirEnderecoDaLoja } from "./endereco-da-loja";
@@ -72,9 +72,10 @@ async function conferir(tenantId: string, pagina: PaginaDoEditor) {
     situacaoDosProdutos(tenantId, skusDoModelo(modelo, conteudo)),
   ]);
   const marca = lerMarca(ajustes?.marca);
-  const daPagina = { modelo, conteudo, escondidas: pagina.escondidas };
   const base = {
-    ...daPagina,
+    modelo,
+    conteudo,
+    escondidas: pagina.escondidas,
     marca,
     grupos: Object.fromEntries(campanhas.flatMap((c) => (c.slug ? [[c.id, c.slug]] : []))),
     chats: chatLigado
@@ -82,11 +83,10 @@ async function conferir(tenantId: string, pagina: PaginaDoEditor) {
       : [],
     // Endereço antigo que redireciona também leva a uma página.
     caminhos: [...paginas.map((p) => p.caminho), ...Object.keys(redirecionamentos)],
-    semProduto: campoSemProdutoNenhum(daPagina, produtos),
   };
   return {
     faltasCom: (confirmadas: readonly string[]) => faltaParaPublicar({ ...base, confirmadas }),
-    avisos: avisosDaPublicacao(daPagina, {
+    avisos: avisosDaPublicacao(base, {
       // Publicar põe esta página no ar: botão dela para ela mesma funciona.
       paginas: paginas.map((p) => (p.id === pagina.id ? { ...p, situacao: "no_ar" as const } : p)),
       redirecionamentos,

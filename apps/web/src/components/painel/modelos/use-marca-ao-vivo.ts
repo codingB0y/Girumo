@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type Dispatch, type SetStateAction } from "react";
+import { useEffect } from "react";
 
 import { CANAL_DADOS_DA_LOJA } from "@/lib/modelos/canal-dados-da-loja";
 import type { RespostaDoEditor } from "@/lib/modelos/painel-api";
@@ -15,7 +15,7 @@ export function comMarcaNova(atual: RespostaDoEditor, nova: DaLoja): RespostaDoE
 }
 
 /** Relê os dados da loja quando eles são salvos ou a janela volta ao foco. Não toca no rascunho nem no salvar. */
-export function useMarcaAoVivo(url: string, setResposta: Dispatch<SetStateAction<RespostaDoEditor | null>>): void {
+export function useMarcaAoVivo(url: string, aoLer: (nova: RespostaDoEditor) => void): void {
   useEffect(() => {
     let vale = true;
     async function atualizar() {
@@ -23,7 +23,7 @@ export function useMarcaAoVivo(url: string, setResposta: Dispatch<SetStateAction
         const r = await authenticatedFetch(url, { cache: "no-store" });
         if (!r.ok) return;
         const nova = (await r.json()) as RespostaDoEditor;
-        if (vale) setResposta((atual) => atual && comMarcaNova(atual, nova));
+        if (vale) aoLer(nova);
       } catch {
         // Sem resposta, a prévia segue com o que já tinha.
       }
@@ -37,5 +37,5 @@ export function useMarcaAoVivo(url: string, setResposta: Dispatch<SetStateAction
       window.removeEventListener("focus", aoAvisar);
       canal?.close();
     };
-  }, [url, setResposta]);
+  }, [url, aoLer]);
 }

@@ -29,6 +29,7 @@ export function CampoLink({ campo, caminho, valor, form }: Props) {
   const id = idDoCampo(caminho);
   const erro = form.erros.get(caminho);
   const aviso = avisoDoCampo(campo, valor, form.avisos);
+  const descritoPor = [aviso && `${id}-aviso`, erro && `${id}-erro`].filter(Boolean).join(" ") || undefined;
   const produtos = produtosVisiveis(form.produtos);
   const semOpcao: Partial<Record<Tipo, boolean>> = { grupo: form.campanhas.length === 0, produto: produtos.length === 0 };
 
@@ -56,7 +57,7 @@ export function CampoLink({ campo, caminho, valor, form }: Props) {
       id: `${id}-destino`,
       className: ENTRADA,
       "aria-invalid": erro ? true : undefined,
-      "aria-describedby": [aviso && `${id}-aviso`, erro && `${id}-erro`].filter(Boolean).join(" ") || undefined,
+      "aria-describedby": descritoPor,
     } as const;
     switch (valor?.tipo) {
       case "pagina":
@@ -103,7 +104,7 @@ export function CampoLink({ campo, caminho, valor, form }: Props) {
 
   return (
     <Moldura campo={campo} caminho={caminho} erro={erro} aviso={aviso}>
-      <select id={id} className={ENTRADA} value={valor?.tipo ?? ""} onChange={(e) => gravar(inicial(e.target.value), null)}>
+      <select id={id} className={ENTRADA} aria-describedby={descritoPor} value={valor?.tipo ?? ""} onChange={(e) => gravar(inicial(e.target.value), null)}>
         {(campo.opcional || !valor) && <option value="">{campo.opcional ? "Nenhum" : "Escolha para onde vai"}</option>}
         {TIPOS.map(([tipo, nome]) => (
           <option key={tipo} value={tipo} disabled={semOpcao[tipo] && valor?.tipo !== tipo}>{nome}</option>

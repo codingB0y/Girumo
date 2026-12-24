@@ -13,6 +13,16 @@ export const MODELOS = [
 ] as const;
 export type IdDoModelo = (typeof MODELOS)[number];
 
+/**
+ * O que a página faz com os produtos de um campo, para os avisos do editor. Sem papel, ela só mostra o produto.
+ *
+ * - `compra`: cada um com o seu botão de pagar.
+ * - `compra_junta`: um botão paga todos, e sem um deles o item inteiro sai da página.
+ * - `indica`: sem estoque, o produto sai da página.
+ * - `dados`: só acrescenta dado a um produto que a página mostra por conta própria.
+ */
+export type PapelDosProdutos = "compra" | "compra_junta" | "indica" | "dados";
+
 type Base = { id: string; nome: string; ajuda?: string; opcional?: true };
 export type Campo =
   /** `promessa`: pede "é verdade na minha loja" antes de publicar. Sem `linhas`, o texto é de uma linha só. */
@@ -25,11 +35,7 @@ export type Campo =
   | (Base & { tipo: "link" })
   | (Base & { tipo: "liga" })
   | (Base & { tipo: "escolha"; opcoes: readonly { valor: string; nome: string }[] })
-  /**
-   * `compra`: a página tem botão de pagar para eles. `cada` um com o seu, ou todos `juntos` num só: aí, sem um deles, o
-   * item inteiro sai da página. `semAviso`: o campo só acrescenta dado a um produto que a página mostra por conta própria.
-   */
-  | (Base & { tipo: "produtos"; min: number; max: number; compra?: "cada" | "juntos"; semAviso?: true })
+  | (Base & { tipo: "produtos"; min: number; max: number; papel?: PapelDosProdutos })
   /** Um chat do site da própria loja. */
   | (Base & { tipo: "chat" })
   /** A campanha cujo link leva ao grupo. */

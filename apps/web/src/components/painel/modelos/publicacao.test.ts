@@ -189,4 +189,7 @@ test("página publicada: endereço, abrir e copiar", () => {
   assert.match(folha(avisos), /Confira antes de divulgar[\s\S]*Botão <span[^>]*>em Topo<[\s\S]*“Contato” está pausada\./);
   assert.match(folha(avisos), /aria-label="Ir para Botão em Topo"/);
   assert.match(folha(avisos, false), /<button[^>]*disabled=""[^>]*aria-label="Ir para Botão em Topo"/);
+  // Dentro de lista, o item diz qual é: dois campos com o mesmo nome não se confundem.
+  const daLista = folha(["kits.0.produtos", "kits.1.produtos", "kits.1.fotos.2.foto"].map((campo) => ({ ...avisos[0], campo })));
+  assert.deepEqual([...daLista.matchAll(/aria-label="Ir para Botão em Topo, item ([\d.]+)"/g)].map((m) => m[1]), ["1", "2", "2.3"]);
 });

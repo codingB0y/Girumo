@@ -574,36 +574,29 @@ const produto = (tenantId: string, sku: number, extra: Linha = {}): Linha => ({
   checkout_host: "pagar.loja.test", checkout_token: `tok${sku}`, ...extra,
 });
 
-test("publicar: produto escondido, fora do catálogo ou sem estoque avisa, só com o que é da loja", async () => {
+test("publicar: produto que não aparece avisa e nunca trava, só com o que é da loja", async () => {
   banco.store_products = [
-    produto(LOJA, 1), produto(LOJA, 2, { showcase: { visivel: false } }), produto(LOJA, 3, { active: false }), produto(LOJA, 4, { stock: 0 }),
-    produto(OUTRA, 5, { name: "Da outra" }),
+    produto(LOJA, 1), produto(LOJA, 2, { showcase: { visivel: false } }), produto(LOJA, 3, { active: false }), produto(OUTRA, 5, { name: "Da outra" }),
   ];
   assert.deepEqual(await avisosAoPublicar({ produtos: ["1"] }), []);
-  const [[parte, campo, texto], ...resto] = await avisosAoPublicar({ produtos: ["1", "2", "3", "4"] });
-  assert.deepEqual([parte, campo, resto], ["vitrine", "produtos", []]);
-  assert.equal(texto, "“Produto 2” e “Produto 3”: escondidos ou fora do catálogo. Não aparecem na página. Sem estoque agora: “Produto 4”.");
+  // Nem com todos fora: a loja precisa poder mexer na página enquanto o produto não volta.
+  assert.deepEqual(await avisosAoPublicar({ produtos: ["2", "3"] }), [
+    ["vitrine", "produtos", "“Produto 2” e “Produto 3”: escondidos ou fora do catálogo. Não aparecem na página."],
+  ]);
   assert.match((await avisosAoPublicar({ produtos: ["5"] }))[0][2], /^“5”: escondido ou fora do catálogo\./);
   soDaLoja();
 });
 
-test("publicar: página que vive de produto trava quando nenhum aparece, e volta quando um aparece", async () => {
+test("publicar: onde a página vende, sem estoque e sem link de pagamento também avisam", async () => {
   const registro = MODELOS_PRONTOS as Record<string, unknown>;
   const [chamada, beneficios] = modeloDeTeste.partes;
-  const kits = { id: "kits", nome: "Kits", campos: [{ id: "produtos", nome: "Produtos", tipo: "produtos", min: 1, max: 4, compra: "cada" }] };
-  registro["grupo-vip"] = { modelo: { ...modeloDeTeste, partes: [chamada, beneficios, kits] } };
+  const vende = { id: "kits", nome: "Kits", campos: [{ id: "produtos", nome: "Produtos", tipo: "produtos", min: 1, max: 4, papel: "compra" }] };
+  registro["grupo-vip"] = { modelo: { ...modeloDeTeste, partes: [chamada, beneficios, vende] } };
   try {
-    banco.store_products = [produto(LOJA, 1, { active: false }), produto(LOJA, 2, { showcase: { visivel: false } })];
-    daPagina().draft = { ...PRONTO, produtos: ["1", "2"] };
-    const r = await POSTPublicar();
-    assert.match((await erroDe(r.clone())).faltas?.[0].aviso ?? "", /^Nenhum produto desta página aparece na loja/);
-    assert.deepEqual(await faltasDe(r), [["produtos", "sem_destino"]]);
-    assert.deepEqual(escritas(), []);
-
-    banco.store_products[0].active = true;
-    banco.store_products[0].checkout_token = null;
-    assert.deepEqual((await avisosAoPublicar({ produtos: ["1", "2"] })).map((a) => a[2]), [
-      "“Produto 2”: escondido ou fora do catálogo. Não aparece na página. Sem link de pagamento: “Produto 1”. Sem o WhatsApp da loja cadastrado, o botão aparece como “Indisponível”.",
+    banco.store_products = [produto(LOJA, 1, { checkout_token: null }), produto(LOJA, 2, { stock: 0 }), produto(LOJA, 3, { stock: null })];
+    assert.deepEqual((await avisosAoPublicar({ produtos: ["1", "2", "3"] })).map((a) => a[2]), [
+      "Sem estoque agora: “Produto 2”. Não dá para comprar até o estoque voltar. " +
+      "Sem link de pagamento: “Produto 1”. Sem o WhatsApp da loja cadastrado, o botão aparece como “Indisponível”.",
     ]);
   } finally {
     registro["grupo-vip"] = { modelo: modeloDeTeste };

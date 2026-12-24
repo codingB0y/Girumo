@@ -44,9 +44,10 @@ export function lerRespostaDosProdutos(status: number, corpo: unknown): ProdutoD
   );
 }
 
+const aparece = (p: ProdutoDoEditor): boolean => p.ativo !== false && p.vitrine.visivel;
+
 /** Os que dá para escolher: ativos e visíveis na vitrine. */
-export const produtosVisiveis = (produtos: readonly ProdutoDoEditor[] | null): ProdutoDoEditor[] =>
-  (produtos ?? []).filter((p) => p.ativo !== false && p.vitrine.visivel);
+export const produtosVisiveis = (produtos: readonly ProdutoDoEditor[] | null): ProdutoDoEditor[] => (produtos ?? []).filter(aparece);
 
 /** O que os avisos dos campos leem, igual ao que a publicação confere no servidor. */
 export function dadosDosAvisos(
@@ -59,9 +60,7 @@ export function dadosDosAvisos(
     paginas: resposta.paginas.map((p) => (p.caminho === caminho ? { ...p, situacao: "no_ar" as const } : p)),
     redirecionamentos: resposta.redirecionamentos ?? {},
     produtos: produtos && !falharam
-      ? new Map(produtos.map((p) => [p.sku, {
-          nome: p.nome, aparece: p.ativo !== false && p.vitrine.visivel, temEstoque: p.temEstoque, temLink: p.temLink !== false,
-        }]))
+      ? new Map(produtos.map((p) => [p.sku, { nome: p.nome, aparece: aparece(p), temEstoque: p.temEstoque, temLink: p.temLink !== false }]))
       : null,
     whatsapp: Boolean(resposta.marca.whatsapp),
   };

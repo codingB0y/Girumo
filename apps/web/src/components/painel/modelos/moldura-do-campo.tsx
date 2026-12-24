@@ -41,7 +41,9 @@ export function Moldura({ campo, caminho, erro, aviso, direita, rotulaControle =
   return (
     <div
       className="grid gap-1.5"
-      {...(rotulaControle ? {} : { role: "group", "aria-labelledby": `${id}-rotulo`, id, tabIndex: -1 })}
+      {...(rotulaControle
+        ? {}
+        : { role: "group", "aria-labelledby": `${id}-rotulo`, "aria-describedby": aviso ? `${id}-aviso` : undefined, id, tabIndex: -1 })}
     >
       <div className="flex items-baseline justify-between gap-2">
         {rotulaControle ? (

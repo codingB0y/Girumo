@@ -13,8 +13,14 @@ import { ID_LISTA_DE_VERSOES, ID_PERGUNTA_DA_VERSAO, type Publicacao } from "./u
 
 const ERRO = "text-13 font-medium text-danger-700";
 
+/** `kits.1.produtos` é do item 2; numa lista dentro de outra, 2.1. */
+function itemDaLista(campo: string): string {
+  const posicoes = campo.split(".").filter((p) => /^\d+$/.test(p)).map((p) => Number(p) + 1);
+  return posicoes.length ? `, item ${posicoes.join(".")}` : "";
+}
+
 type PropsDoItem = {
-  item: Pick<Falta, "parte" | "nome">;
+  item: Pick<Falta, "parte" | "campo" | "nome">;
   nomeDaParte: (parte: string) => string;
   /** A página terminou de abrir: dá para ir até o campo. */
   pronto: boolean;
@@ -24,18 +30,18 @@ type PropsDoItem = {
 
 /** Um campo numa lista da folha, com o caminho até ele. */
 function ItemDoCampo({ item, nomeDaParte, pronto, aoIr, children }: PropsDoItem) {
-  const parte = nomeDaParte(item.parte);
+  const onde = `em ${nomeDaParte(item.parte)}${itemDaLista(item.campo)}`;
   return (
     <li className="grid gap-2 rounded-lg border border-line-200 p-3">
       <p className="text-15 font-semibold text-volt-950">
-        {item.nome} <span className="font-normal text-slate-600">{`em ${parte}`}</span>
+        {item.nome} <span className="font-normal text-slate-600">{onde}</span>
       </p>
       {children}
       <button
         type="button"
         className={`${SECUNDARIO} justify-self-start`}
         disabled={!pronto}
-        aria-label={`Ir para ${item.nome} em ${parte}`}
+        aria-label={`Ir para ${item.nome} ${onde}`}
         onClick={aoIr}
       >
         Ir para o campo
