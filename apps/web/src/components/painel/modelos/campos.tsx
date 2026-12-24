@@ -16,6 +16,9 @@ import { Erro, Moldura, Nome } from "./moldura-do-campo";
 type CampoDe<T extends Campo["tipo"]> = Extract<Campo, { tipo: T }>;
 type Props<T extends Campo["tipo"]> = { campo: CampoDe<T>; caminho: string; valor: ValorDeCampo | undefined; form: Formulario };
 
+/** Acima disto o texto não cabe numa linha da coluna de campos. */
+const LINHA_CURTA = 50;
+
 const descrito = (...ids: (string | false | undefined)[]) => ids.filter(Boolean).join(" ") || undefined;
 
 function CampoTexto({ campo, caminho, valor, form }: Props<"texto">) {
@@ -38,7 +41,8 @@ function CampoTexto({ campo, caminho, valor, form }: Props<"texto">) {
       erro={erro}
       direita={<span id={`${id}-contador`} className="flex-none text-13 text-slate-600">{`${texto.length} de ${campo.max}`}</span>}
     >
-      {campo.linhas ? <textarea rows={campo.linhas} {...controle} /> : <input type="text" {...controle} />}
+      {/* Texto longo de uma linha também usa caixa alta: num input ele some pela direita. A quebra vira espaço ao salvar. */}
+      {campo.linhas || campo.max > LINHA_CURTA ? <textarea rows={campo.linhas ?? 2} {...controle} /> : <input type="text" {...controle} />}
       {campo.promessa && <p className="text-13 text-slate-600">Vai pedir sua confirmação ao publicar.</p>}
     </Moldura>
   );

@@ -67,6 +67,7 @@ export function GaleriaDeModelos({ modelos, criando, erro, aoUsar }: Props) {
   return (
     <section aria-labelledby="paginas-modelos" className="space-y-3">
       <h2 id="paginas-modelos" className="font-brand text-20 font-bold text-volt-950">Modelos</h2>
+      <p className="text-13 text-slate-600">O desenho já vem pronto. Você troca os textos e as opções.</p>
       {funis.length > 1 && (
         <div role="group" aria-label="Filtrar os modelos por funil" className="flex flex-wrap gap-2">
           {[null, ...funis].map((funil) => (
