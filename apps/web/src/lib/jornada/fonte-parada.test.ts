@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { avisoDaFonte, avaliarEtiqueta, avaliarVendas, HREF_DA_FONTE } from "./fonte-parada";
+import { avisoDaFonte, avaliarBling, avaliarEtiqueta, avaliarYampi, HREF_DA_FONTE } from "./fonte-parada";
 
 const H = 3_600_000;
 const D = 24 * H;
@@ -37,31 +37,40 @@ test("loja fechada no fim de semana, com visita nos 5 dias úteis, avisa quando 
   assert.equal(avaliarEtiqueta({ ultima: ha(30 * H), diasComVisita: dias, mesmoDia: true }, AGORA).estado, "parou");
 });
 
-test("Bling ou Yampi sem leitura há 24h com venda no período: parou", () => {
+test("Bling sem varredura há 24h com venda no período: parou", () => {
   const desde = ha(25 * H);
-  assert.deepEqual(avaliarVendas({ conexao: "ativa", lidoEm: desde, temVenda: true }, AGORA), { estado: "parou", desde });
+  assert.deepEqual(avaliarBling({ conexao: "ativa", lidoEm: desde, temVenda: true }, AGORA), { estado: "parou", desde });
+  assert.equal(avaliarBling({ conexao: "reconectar", lidoEm: ha(2 * D), temVenda: true }, AGORA).estado, "parou");
 });
 
-test("leitura recente: voltou", () => {
-  assert.deepEqual(avaliarVendas({ conexao: "ativa", lidoEm: ha(5 * 60_000), temVenda: true }, AGORA), { estado: "voltou" });
+test("Bling: varredura recente voltou; sem venda, nunca ligado ou nunca lido não avisa", () => {
+  assert.deepEqual(avaliarBling({ conexao: "ativa", lidoEm: ha(5 * 60_000), temVenda: true }, AGORA), { estado: "voltou" });
+  assert.equal(avaliarBling({ conexao: "ativa", lidoEm: ha(2 * D), temVenda: false }, AGORA).estado, "sem_alarme");
+  assert.equal(avaliarBling({ conexao: null, lidoEm: null, temVenda: true }, AGORA).estado, "voltou");
+  assert.equal(avaliarBling({ conexao: "ativa", lidoEm: null, temVenda: true }, AGORA).estado, "sem_alarme");
+  assert.equal(avaliarBling({ conexao: "desconectada", lidoEm: ha(2 * D), temVenda: true }, AGORA).estado, "voltou");
 });
 
-test("conexão que caiu também conta, pela hora da última leitura", () => {
-  assert.equal(avaliarVendas({ conexao: "reconectar", lidoEm: ha(2 * D), temVenda: true }, AGORA).estado, "parou");
+const yampi = { conexao: "ativa", ultima: ha(30 * H), diasComAviso: semana, mesmoDia: true, temVenda: true };
+
+test("Yampi ativa e muda há 24h numa loja com aviso todo dia e venda: parou", () => {
+  assert.deepEqual(avaliarYampi(yampi, AGORA), { estado: "parou", desde: yampi.ultima });
 });
 
-test("sem venda no período, nunca ligada ou nunca lida: nada", () => {
-  assert.equal(avaliarVendas({ conexao: "ativa", lidoEm: ha(2 * D), temVenda: false }, AGORA).estado, "sem_alarme");
-  assert.equal(avaliarVendas({ conexao: null, lidoEm: null, temVenda: true }, AGORA).estado, "voltou");
-  assert.equal(avaliarVendas({ conexao: "ativa", lidoEm: null, temVenda: true }, AGORA).estado, "sem_alarme");
+test("Yampi de pouca venda ou domingo parado não vira alarme", () => {
+  assert.equal(avaliarYampi({ ...yampi, mesmoDia: false }, AGORA).estado, "sem_alarme");
+  assert.equal(avaliarYampi({ ...yampi, diasComAviso: [true, true, false, false, false, false, false] }, AGORA).estado, "sem_alarme");
+  assert.equal(avaliarYampi({ ...yampi, temVenda: false }, AGORA).estado, "sem_alarme");
 });
 
-test("quem desconectou de propósito não é avisado e o aviso antigo some", () => {
-  assert.equal(avaliarVendas({ conexao: "desconectada", lidoEm: ha(2 * D), temVenda: true }, AGORA).estado, "voltou");
+test("Yampi que desligou o aviso é queda, mesmo sem movimento de todo dia", () => {
+  assert.equal(avaliarYampi({ ...yampi, conexao: "aviso_desativado", diasComAviso: [], mesmoDia: false }, AGORA).estado, "parou");
 });
 
-test("credencial recusada da Yampi já tem aviso próprio no sino", () => {
-  assert.equal(avaliarVendas({ conexao: "credencial_invalida", lidoEm: ha(2 * D), temVenda: true }, AGORA).estado, "sem_alarme");
+test("Yampi: aviso recente ou conexão desfeita voltou; credencial recusada já tem aviso próprio", () => {
+  assert.equal(avaliarYampi({ ...yampi, ultima: ha(H) }, AGORA).estado, "voltou");
+  assert.equal(avaliarYampi({ ...yampi, conexao: "desconectada" }, AGORA).estado, "voltou");
+  assert.equal(avaliarYampi({ ...yampi, conexao: "credencial_invalida" }, AGORA).estado, "sem_alarme");
 });
 
 test("o texto diz o que parou e desde quando, no horário de São Paulo, e leva à linha da fonte", () => {

@@ -94,12 +94,10 @@ const lojas = (ids: string[], ligadas: string[]) => ({
   tenant_settings: ids.map((id) => ({ tenant_id: id, journey_enabled: ligadas.includes(id) })),
 });
 
-/** Uma visita da etiqueta por dia, a última há `parada`. */
+/** Seis horas seguidas com um sinal em cada um de 9 dias, o mais novo há `parada`. */
+const diarios = (parada: number) => Array.from({ length: 54 }, (_, i) => ha(parada + Math.floor(i / 6) * D + (i % 6) * H));
 const visitas = (loja: string, parada: number) =>
-  Array.from({ length: 9 }, (_, i) => {
-    const em = ha(parada + i * D);
-    return { tenant_id: loja, surface: "site", origin: "etiqueta", started_at: em, last_at: em };
-  });
+  diarios(parada).map((em) => ({ tenant_id: loja, surface: "site", origin: "etiqueta", started_at: em, last_at: em }));
 
 beforeEach(() => {
   chamadas.length = 0;
@@ -139,16 +137,17 @@ test("visita de página da Girumo ou montada pelo servidor não conta como etiqu
 
 test("Bling sem leitura há 24h com venda no período avisa; a loja B sem venda não", async () => {
   for (const loja of ["loja-a", "loja-b"]) {
-    (banco.bling_connections ??= []).push({ tenant_id: loja, status: "ativa" });
-    (banco.journey_sources ??= []).push({ tenant_id: loja, source: "bling", last_ok_at: ha(26 * H) });
+    (banco.bling_connections ??= []).push({ tenant_id: loja, status: "reconectar", last_scan_at: ha(26 * H) });
+    // A tarefa da Jornada continua fechando "ok": ela só lê o nosso banco.
+    (banco.journey_sources ??= []).push({ tenant_id: loja, source: "bling", last_ok_at: ha(60_000) });
   }
   banco.journey_sales = [{ tenant_id: "loja-a", bling_order_id: "1", sold_at: ha(3 * D) }];
   assert.deepEqual(resumo((await rodar()).avisos), ["loja-a /painel/resultados/rastreamento#fonte-bling"]);
 });
 
 test("Yampi: mesma regra, com a venda da Yampi", async () => {
-  banco.yampi_connections = [{ tenant_id: "loja-a", status: "ativa" }];
-  banco.journey_sources = [{ tenant_id: "loja-a", source: "yampi", last_ok_at: ha(26 * H) }];
+  banco.yampi_connections = [{ tenant_id: "loja-a", status: "ativa", last_event_at: ha(26 * H) }];
+  banco.yampi_events = diarios(26 * H).map((received_at) => ({ tenant_id: "loja-a", received_at }));
   banco.journey_sales = [{ tenant_id: "loja-a", yampi_order_id: "1", sold_at: ha(3 * D) }];
   assert.deepEqual(resumo((await rodar()).avisos), ["loja-a /painel/resultados/rastreamento#fonte-yampi"]);
 });
@@ -164,10 +163,18 @@ test("leitura que falha não derruba o sino nem apaga aviso aberto", async () =>
   banco.journey_visits = visitas("loja-a", 30 * H);
   await rodar();
   banco.groups = [{ id: "g1", tenant_id: "loja-a", name: "g1", members: 99, capacity: 100, invite_url: "x" }];
-  for (const tabela of ["journey_visits", "journey_sources", "tenant_settings"]) {
+  for (const tabela of ["journey_visits", "bling_connections", "tenant_settings"]) {
     quebradas = [tabela];
     const { avisos } = await rodar();
     assert.ok(avisos.some((a) => a.href === "/painel/grupos"), tabela);
     assert.equal(avisos.filter((a) => String(a.href).includes("#fonte-site")).length, 1, tabela);
   }
+});
+
+test("loja de poucas visitas não recebe aviso", async () => {
+  banco.journey_visits = Array.from({ length: 9 }, (_, i) => {
+    const em = ha(30 * H + i * D);
+    return { tenant_id: "loja-a", surface: "site", origin: "etiqueta", started_at: em, last_at: em };
+  });
+  assert.deepEqual((await rodar()).avisos, []);
 });
