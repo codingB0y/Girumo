@@ -14,12 +14,13 @@
  * pixel), /r/:slug (intersticial com o Pixel do Meta) e /bio/:slug (link da
  * bio, HTML do route handler, com os hosts da Meta e do GA fixos — PR 7). É onde um XSS teria de onde sair, e o nonce ali
  * custa zero em performance. A quarta é /rastreio/:slug (rastreio do pedido, HTML do route
- * handler, sem terceiros).
+ * handler, sem terceiros). A quinta é /s/… (páginas-modelo da loja, HTML do route handler).
  */
 
+import { PUBLIC_SITE_HOST } from "@/lib/domain-redirects";
 import { SENTRY_CSP_HOST } from "@/lib/observability/sentry-options";
 
-export type NonceSurface = "public-lp" | "click-redirect" | "bio" | "rastreio";
+export type NonceSurface = "public-lp" | "click-redirect" | "bio" | "rastreio" | "site";
 
 /**
  * Só as rotas SEM pré-render entram. Antes de adicionar uma superfície aqui,
@@ -32,6 +33,7 @@ export function surfaceForPath(pathname: string): NonceSurface | null {
   if (pathname === "/c" || pathname.startsWith("/c/")) return "click-redirect";
   if (pathname === "/bio" || pathname.startsWith("/bio/")) return "bio";
   if (pathname === "/rastreio" || pathname.startsWith("/rastreio/")) return "rastreio";
+  if (pathname === "/s" || pathname.startsWith("/s/")) return "site";
   return null;
 }
 
@@ -103,6 +105,25 @@ export function buildCsp(surface: NonceSurface, nonce: string, isDev: boolean): 
       `style-src 'self' 'nonce-${nonce}'`,
       "img-src 'self' data:",
       "font-src 'self'",
+      "object-src 'none'",
+      "base-uri 'none'",
+      "form-action 'self'",
+      "frame-ancestors 'none'",
+    ].join("; ");
+  }
+
+  if (surface === "site") {
+    // Páginas-modelo (Jornada, M2): HTML montado à mão com conteúdo da loja. Foto de qualquer https (a do produto mora
+    // na Yampi); o chat e o medidor moram no www, que no domínio da loja não é 'self'; formulário só para a própria origem.
+    return [
+      "default-src 'none'",
+      scriptSrc(nonce, isDev, RASTREADORES_SCRIPT, true),
+      `style-src 'nonce-${nonce}'`,
+      "img-src 'self' data: https:",
+      "media-src https:",
+      "font-src 'self'",
+      `connect-src 'self' https://${PUBLIC_SITE_HOST} https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com`,
+      `frame-src https://${PUBLIC_SITE_HOST} https://www.youtube-nocookie.com https://player.vimeo.com`,
       "object-src 'none'",
       "base-uri 'none'",
       "form-action 'self'",
