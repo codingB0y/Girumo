@@ -712,6 +712,8 @@ apps/web/supabase/migrations/20261224230000_jornada_relatorio.sql
 # [M14a]
 
 # [M7]
+# 25/12: produtos da Yampi: store_products (guarda o custo; sem policy) e store_product_sync, mais o índice de yampi_events por loja (RLS, ACL, CHECK e índices: infra/tests/jornada-produtos-check.sql).
+apps/web/supabase/migrations/20261225010000_produtos_da_yampi.sql
 
 # [J1b]
 
