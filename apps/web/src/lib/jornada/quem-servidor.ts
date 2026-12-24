@@ -7,7 +7,7 @@ import * as store from "@/lib/stores/jornada-quem";
 import { fichaDaPessoa } from "@/lib/stores/jornada-relatorio";
 import { visitantePeloCodigo } from "@/lib/stores/jornada-visitas";
 
-import { agruparToques, cartaoDaFicha, cartaoDoAparelho, comprasDosGrupos, comprouDesdeOToque, linhasDeHoje, navegadorEsquecido, respostasDasConversas } from "./quem-montar";
+import { agruparToques, cartaoDaFicha, cartaoDoAparelho, comprasDosGrupos, comprouDesdeOToque, juntarRespostas, linhasDeHoje, navegadorEsquecido, respostasDasConversas } from "./quem-montar";
 import type { CartaoDaPessoa, LinhaDeHoje } from "./quem";
 import type { FichaDaPessoa } from "./pessoas";
 
@@ -33,7 +33,8 @@ async function cartao(tenantId: string, ficha: FichaDaPessoa, ve: boolean): Prom
   return cartaoDaFicha({
     ficha, ve, agora: new Date(),
     respondeuQuiz: cadastros.some((c) => (c.tags ?? []).length > 0),
-    respostas: respostasDasConversas(conversas, versoes),
+    // O quiz guarda só o rótulo escolhido; o chat, pergunta e opção. Os dois saem como foram marcados.
+    respostas: juntarRespostas(cadastros.flatMap((c) => c.tags ?? []), respostasDasConversas(conversas, versoes)),
   });
 }
 

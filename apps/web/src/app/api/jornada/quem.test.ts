@@ -189,7 +189,7 @@ test("por telefone: a ficha enxuta, sem dinheiro, cidade, clique nem outro id", 
   assert.deepEqual(Object.keys(c.antes).sort(), ["canal", "quando", "tipo"]);
   assert.deepEqual(c.olhou, ["Vestido midi"]);
   assert.deepEqual(c.fez, ["whatsapp", "produto", "frete"]);
-  assert.deepEqual(c.respostas, ["Pra quê: Tenho loja"]);
+  assert.deepEqual(c.respostas, ["vestidos", "Pra quê: Tenho loja"]);
   assert.deepEqual(c.compras, [{ em: "2026-10-05T12:00:00+00:00", itens: ["Vestido midi"] }]);
   assert.equal(c.nota.nota, "quente");
   assert.deepEqual(c.nota.motivos, [

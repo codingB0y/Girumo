@@ -112,6 +112,9 @@ export function respostasDasConversas(conversas: readonly Conversa[], versoes: r
   return distintos(respostas, RESPOSTAS_NO_CARTAO);
 }
 
+export const juntarRespostas = (doQuiz: readonly string[], doChat: readonly string[]): string[] =>
+  distintos([...doQuiz.map((r) => semContato(r)), ...doChat], RESPOSTAS_NO_CARTAO);
+
 // --- Para chamar hoje ----------------------------------------------------------------------------
 
 /** Quem tocou: uma pessoa, ou um navegador sem pessoa (como em `journey_person`). */
