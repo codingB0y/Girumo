@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { reprocessarTudo } from "./reprocessar-admin";
+import { reprocessarTudo, situacaoDoReprocesso } from "./reprocessar-admin";
 
 function servidor(respostas: [number, unknown][]) {
   const pedidos: { url: string; corpo: string }[] = [];
@@ -37,4 +37,14 @@ test("tem teto de voltas e diz para clicar de novo", async () => {
   assert.equal(s.pedidos.length, 3);
   assert.equal(r.ok, false);
   assert.match(r.texto, /de novo/);
+});
+
+test("a situação dos 90 dias: sem começar, fazendo, feito em dia de São Paulo e parado com o motivo", () => {
+  const linha = { etapa: null as string | null, parou: false, ultimoOk: null as string | null, erro: null as string | null };
+  assert.equal(situacaoDoReprocesso(null), "Começa em até 5 minutos");
+  assert.equal(situacaoDoReprocesso(linha), "Começa em até 5 minutos", "a linha que só tem a trava");
+  assert.equal(situacaoDoReprocesso({ ...linha, etapa: "chat", ultimoOk: "2026-12-24T12:00:00Z" }), "Fazendo");
+  assert.equal(situacaoDoReprocesso({ ...linha, etapa: "fim", ultimoOk: "2026-12-25T02:00:00+00:00" }), "Feito em 24/12");
+  assert.equal(situacaoDoReprocesso({ ...linha, etapa: "fim" }), "Feito");
+  assert.equal(situacaoDoReprocesso({ ...linha, etapa: "site", parou: true, erro: "Não saiu do lugar." }), "Parou: Não saiu do lugar.");
 });

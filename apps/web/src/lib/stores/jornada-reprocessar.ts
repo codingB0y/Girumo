@@ -233,6 +233,19 @@ export async function lojasComReprocessoPendente(lojas: string[]): Promise<strin
   return lojas.filter((l) => !encerradas.has(l));
 }
 
+export type LinhaDoReprocesso = { etapa: string | null; parou: boolean; ultimoOk: string | null; erro: string | null };
+
+/** Como está o reprocessamento da loja, para o admin. `null` = ainda não começou. */
+export async function lerReprocesso(tenantId: string): Promise<LinhaDoReprocesso | null> {
+  const { data, error } = await getSupabaseAdmin()
+    .from("journey_sources").select("state, last_ok_at, last_error").eq("tenant_id", tenantId).eq("source", "reprocessar").limit(1);
+  if (error) throw falha("journey_sources", error);
+  const l = (data as { state: { etapa?: unknown; parou?: unknown } | null; last_ok_at: string | null; last_error: string | null }[] | null)?.[0];
+  if (!l) return null;
+  const etapa = typeof l.state?.etapa === "string" ? l.state.etapa : null;
+  return { etapa, parou: l.state?.parou === true, ultimoOk: l.last_ok_at, erro: l.last_error };
+}
+
 /** Dos navegadores com estas chaves, a pessoa de cada um. Para a varredura de quem foi esquecida no meio de um lote. */
 export async function visitantesDasChaves(tenantId: string, chaves: string[]): Promise<{ chave: string; pessoaId: string | null }[]> {
   const achados: { chave: string; pessoaId: string | null }[] = [];

@@ -1,5 +1,16 @@
+import type { LinhaDoReprocesso } from "@/lib/stores/jornada-reprocessar";
+
+/** O que o cartão do admin diz dos 90 dias de antes. `null` = a loja ainda não tem a linha. */
+export function situacaoDoReprocesso(l: LinhaDoReprocesso | null): string {
+  if (l?.parou) return `Parou: ${l.erro ?? "sem motivo registrado"}`;
+  if (!l?.etapa) return "Começa em até 5 minutos";
+  if (l.etapa !== "fim") return "Fazendo";
+  if (!l.ultimoOk) return "Feito";
+  return `Feito em ${new Date(l.ultimoOk).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit" })}`;
+}
+
 /**
- * O botão "Reprocessar 90 dias" do admin. A rota faz uma parte por vez (`terminou: false` = falta): chama até acabar,
+ * O botão "Refazer os 90 dias" do admin. A rota faz uma parte por vez (`terminou: false` = falta): chama até acabar,
  * com teto de voltas. Os números de cada resposta são só daquela chamada.
  */
 export async function reprocessarTudo(

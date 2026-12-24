@@ -5,7 +5,7 @@ import { after, before, beforeEach, test } from "node:test";
 
 import { sha256Hex } from "@/lib/meta/dados-do-cliente";
 
-import { cadastrosDaPagina, cadastrosDoSite, apagarVisitantesSemPessoa, comVisitaMedida, conversas, lojasComReprocessoPendente, telefonesEsquecidos, visitantesDasChaves, type CadastroAntigo } from "./jornada-reprocessar";
+import { cadastrosDaPagina, cadastrosDoSite, apagarVisitantesSemPessoa, comVisitaMedida, conversas, lerReprocesso, lojasComReprocessoPendente, telefonesEsquecidos, visitantesDasChaves, type CadastroAntigo } from "./jornada-reprocessar";
 
 const LOJA = "aaaaaaaa-0000-4000-8000-000000000001";
 const EM = "2026-12-24T10:00:00.123456+00:00";
@@ -150,4 +150,12 @@ test("lojas com a volta por fazer: uma leitura por lote de 100, sem as terminada
   assert.ok(chamadas.every((c) => c.metodo === "GET" && c.busca.get("source") === "eq.reprocessar" && c.busca.get("tenant_id")?.startsWith("in.(")));
   erro = "journey_sources";
   await assert.rejects(lojasComReprocessoPendente(lojas), { message: "journey_sources: 57014" });
+});
+
+test("a linha do reprocessamento de uma loja, para o admin", async () => {
+  assert.equal(await lerReprocesso(LOJA), null);
+  tabelas.journey_sources = [{ state: { etapa: "fim", trava: "t" }, last_ok_at: EM, last_error: null }];
+  assert.deepEqual(await lerReprocesso(LOJA), { etapa: "fim", parou: false, ultimoOk: EM, erro: null });
+  assert.equal(chamadas.at(-1)?.busca.get("source"), "eq.reprocessar");
+  soDaLoja();
 });
