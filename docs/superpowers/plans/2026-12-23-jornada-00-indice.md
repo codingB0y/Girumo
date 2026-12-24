@@ -360,7 +360,10 @@ delas no mesmo PR.
 
 **O V1 também limpa página velha.** O teto de 500 páginas por loja nunca se libera sozinho, então `journey_clean` apaga a
 linha de `journey_pages` com `source = 'auto'`, `ignored = false`, `form` em `nenhum` ou `achado` e `last_seen_at` mais velho
-que `p_dias_evento`. Nunca apaga página `manual`, `modelo`, ignorada ou com formulário `ligado` ou `desligado` pela loja.
+que `p_dias_visita`, que é quanto a visita vive: antes disso, a visita antiga sairia do funil dela nos relatórios de período
+longo. Loja com mais de 400 páginas usa `p_dias_evento` no lugar, para liberar o teto de quem inventa caminho. Nunca apaga
+página `manual`, `modelo`, ignorada ou com formulário `ligado` ou `desligado` pela loja. Por isso, a tela que corrige o funil
+de uma página grava `source = 'manual'` (T4).
 
 **O que o J1 ensinou a quem vem depois:** as funções não olham `journey_enabled` (quem confere é a rota ou o cron);
 `journey_identify` não cria visitante (chamar `journey_ingest` antes) e devolve nulo quando nenhuma chave serve; e-mail que só
@@ -551,18 +554,20 @@ a faxina a leva. O Bling apaga a linha de `orders` quando o pedido deixa de ser 
 
 ```
 journey_sale_upsert(p_tenant uuid, p_venda jsonb) returns uuid
+journey_credit_save(p_tenant uuid, p_creditos jsonb) returns integer                -- os dois créditos de uma vez, por venda
 journey_orders_missing(p_tenant uuid, p_desde timestamptz, p_limite int)
   returns table (order_id uuid, bling_order_id bigint, phone text, lead_id uuid, value numeric, created_at timestamptz, source text)
   -- as linhas de `orders` ainda sem venda na Jornada; `bling_order_id` sai de `bling_orders.order_id`, para a venda que o
   -- Bling recriou reencontrar a linha dela
 ```
 
-**Uma linha por pedido.** `journey_sale_upsert`, com trava consultiva por loja e telefone, procura nesta ordem:
+**Uma linha por pedido.** `journey_sale_upsert`, com trava consultiva por loja, procura nesta ordem:
 1. o próprio id (`bling_order_id`, `yampi_order_id` ou `order_id`);
 2. `store_number` do Bling = `yampi_number`, quando existir;
 3. a mesma `phone_key`, o mesmo valor e até 3 dias de diferença, só entre linhas que **ainda não têm par**. Mais de uma: a
    de data mais perto; empate, a mais antiga. Como quem já tem par sai da procura, dois pedidos iguais da mesma pessoa
-   formam dois pares.
+   formam dois pares. Dois números conhecidos e diferentes nunca casam por aqui, e pedido recusado e refeito na Yampi casa
+   com o que valeu, antes da data mais perto.
 
 O passo 3 casa Yampi com Bling. Em loja sem Bling, casa Yampi com a venda lançada à mão. Se o número chegar depois e
 mostrar que duas linhas são o mesmo pedido, a que tem `order_id` **absorve** a outra: visitante, itens, origem contada e
@@ -577,7 +582,8 @@ crédito passam para ela, e a outra sai.
 | Lançada à mão (`orders`) | sempre | – | – | – |
 
 Os avisos da Yampi não chegam em ordem: vale o de `updated_at` mais novo (`yampi_at`), e o mais velho é ignorado. Linha
-com os dois lados: vale a situação do Bling.
+com os dois lados: vale a situação do Bling, e a da Yampi fica em `yampi_status`. Apagada a venda lançada à mão, um gatilho
+faz `status` voltar a seguir a Yampi.
 
 **Quem manda no vendido.** `orders` é a lista de vendas que a Girumo já mostra, e o relatório **parte dela**: valor e data
 saem de `orders`, com ou sem linha na Jornada (sem linha, conta como "sem origem"). A linha guarda a situação da fonte, e
@@ -614,8 +620,9 @@ export function creditos(v: VendaParaCredito, janelaDias: number): { ultimo: Cre
 - **grupo**: `tipo` = `grupo`, canal "WhatsApp", certeza `telefone`. **declarada**: o canal é o que a cliente contou;
   `tipo` = `grupo` se ela disse grupo e `indefinido` no resto (quem conta não sabe dizer se era anúncio). **nenhuma**:
   `tipo` nulo, "sem origem".
-- `first_purchase` = não há venda anterior, não cancelada, da mesma pessoa. É refeito junto com o crédito: cancelar a
-  primeira compra faz da segunda a primeira.
+- `first_purchase` = não há venda anterior **paga** da mesma pessoa: pedido aberto e nunca pago não faz da compra seguinte
+  uma recompra. É refeito junto com o crédito, nas outras vendas da pessoa também: cancelar a primeira faz da segunda a
+  primeira, e pagar uma aberta mais antiga faz dela a primeira.
 
 ### Vendas (V2a, V2b, V2c)
 

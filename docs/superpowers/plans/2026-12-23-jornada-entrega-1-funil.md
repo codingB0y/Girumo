@@ -249,11 +249,11 @@ no teto de tamanho não perde o código; falha da Jornada não muda a resposta d
   mais antiga no primeiro; visita depois do pedido não conta, mas no mesmo dia conta; fora da janela não conta para o
   último e conta para o primeiro; sem visita: recompra herda origem e certeza; recompra cuja primeira não tem origem cai
   para o grupo; grupo antes do pedido; declarada; nada → nenhuma. Recompra com visita nova credita a visita.
-- Cancelar a primeira compra faz da segunda `first_purchase`.
+- Cancelar a primeira compra faz da segunda `first_purchase`; pedido aberto e nunca pago não conta como compra anterior.
 - Propriedade: para qualquer conjunto de vendas, a soma dos créditos por tipo é igual ao total.
 - `journey_merge` e `journey_forget` com venda: a venda muda de dono, ou fica sem dono com `forgotten_at` e o crédito.
-- `journey_clean` apaga a página automática sem visita há mais de `p_dias_evento` e não toca nas outras (a regra está no
-  índice, "Banco do rastro").
+- `journey_clean` apaga a página automática sem visita há mais de `p_dias_visita` (`p_dias_evento` em loja com mais de 400
+  páginas) e não toca nas outras (a regra está no índice, "Banco do rastro").
 
 ---
 
@@ -442,7 +442,7 @@ mandar o número depois de editado. Link velho, sem `ad_id`, continua valendo.
 
 **Regras de tela.** Uma linha por fonte (site, bio, links, chat, WhatsApp, Yampi, Bling, grupos, Instagram, Google) com
 o último sinal em palavras ("há 3 minutos") e o que fazer quando parou. Páginas achadas no site, com o funil escolhido
-num seletor e "não é da loja" para ignorar. Números da própria loja (`own_keys`), que já vêm com os que estão conectados na
+num seletor (grava `source = 'manual'`, senão a faxina leva a correção junto) e "não é da loja" para ignorar. Números da própria loja (`own_keys`), que já vêm com os que estão conectados na
 Girumo (`instances`) e o WhatsApp do chat do site e que a loja completa; domínios autorizados, domínio do pagamento e
 formulários achados (cada um com liga e desliga). A linha de instalação para site sem chat; com o chat instalado, diz
 que não falta nada. Para site que abre o WhatsApp pelo próprio servidor, o passo do cookie `_gj` com o texto pronto para
