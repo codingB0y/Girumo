@@ -110,7 +110,7 @@ export async function gravarGasto(
 export async function salvarConta(
   tenantId: string,
   plataforma: Plataforma,
-  c: { id: string; nome: string | null; moeda: string; fuso: string },
+  c: { id: string; nome: string | null; moeda: string | null; fuso: string | null },
 ): Promise<void> {
   const { error } = await getSupabaseAdmin().from(CONTAS).upsert(
     {
