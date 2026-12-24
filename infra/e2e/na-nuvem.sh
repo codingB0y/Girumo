@@ -57,7 +57,17 @@ export ENGINE_TOKEN=ci-sem-engine-nao-usado CRON_SECRET=ci-sem-cron-nao-usado
 export RASTREIO_DOC_PEPPER=ci-pepper-do-rastreio-so-para-o-e2e-000000
 
 [ $# -gt 0 ] || RUNNER_TEMP="$guardado" bash infra/e2e/integracao.sh
-[ -n "${SEM_BUILD:-}" ] || npm run web:build
+# SEM_BUILD=1 so vale sobre um build daqui: o `npm run build` comum sai sem as variaveis do banco de teste, e a
+# suite falha sem motivo. A marca mora no .next, que todo build novo esvazia.
+feito=apps/web/.next/do-e2e
+if [ "${SEM_BUILD:-0}" = 1 ] && [ ! -e "$feito" ]; then
+  echo "SEM_BUILD=1: o ultimo build nao e deste script; montando de novo"
+  SEM_BUILD=0
+fi
+if [ "${SEM_BUILD:-0}" != 1 ]; then
+  npm run web:build
+  touch "$feito"
+fi
 
 # O servidor guarda em disco o que leu do banco. No CI ele nasce vazio; aqui a rodada anterior deixa resposta velha.
 rm -rf apps/web/.next/cache/fetch-cache
