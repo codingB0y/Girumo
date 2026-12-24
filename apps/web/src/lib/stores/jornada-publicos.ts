@@ -246,7 +246,7 @@ export async function listaApagadaLa(tenantId: string, publicoId: string, plataf
 const AVISO: Record<Plataforma, { title: string; body: string; href: string }> = {
   meta: {
     title: "A Meta precisa ser conectada de novo",
-    body: "Os públicos da loja pararam de ser atualizados. Conecte de novo em Integrações: o que falta sai sozinho.",
+    body: "Os públicos da loja pararam de ser atualizados. Conecte de novo em Públicos e confira a conta de anúncios: o que falta sai sozinho.",
     href: "/painel/resultados/publicos#publicos-meta",
   },
   google: {

@@ -157,8 +157,19 @@ test("conferir: espera a Meta terminar; lista que sumiu manda tudo de novo; sem 
   await Promise.all([d.conferir(a, foi.pedido), d.conferir(a, foi.pedido), d.existe(a, criada.lista)]);
   assert.equal(z.pedidos.length, antes + 1);
   z.recusa = { em: /^GET v1\/ads\/audiences\/zer1$/, r: { status: 502, corpo: {} } };
-  assert.equal((await conferir()).pronto, false);
+  // Fora do ar ou no limite: para a loja nesta rodada, como no Google, e a lista continua existindo.
+  assert.deepEqual(await d.conferir(await abrir(), foi.pedido), { ok: false, tipo: "espera", codigo: "meta sem resposta" });
   assert.equal(await d.existe(await abrir(), criada.lista), true);
+  // "Não existe ou sem acesso", ou um 404, com a lista ainda na conta: não é apagada.
+  for (const r of [recusaDaMeta(100, 33), recusaDaMeta(803), { status: 404, corpo: { code: "audience_not_found" } }, { status: 404, corpo: { code: "account_not_found" } }]) {
+    z.recusa = { em: /^GET v1\/ads\/audiences\/zer1$/, r };
+    assert.equal(await d.existe(await abrir(), criada.lista), true, JSON.stringify(r));
+  }
+  // A Zernio perdeu o id, e a lista continua na Meta.
+  z.recusa = { em: /^GET v1\/ads\/audiences\/zer1$/, r: { status: 404, corpo: { code: "audience_not_found" } } };
+  z.listas[0].id = null;
+  assert.equal(await d.existe(await abrir(), criada.lista), true);
+  z.listas[0].id = "zer1";
   z.recusa = null;
   z.listas[0].apagada = true;
   const r = await conferir();
@@ -202,6 +213,8 @@ test("o que cada recusa quer dizer", () => {
     [f(402, "PAYMENT_REQUIRED"), "espera: meta sem resposta"],
     [f(0, "network_error"), "espera: meta sem resposta"],
     [f(422, "feature_not_available"), "recusa: meta feature_not_available"],
+    [f(400, "platform_api_error", [100, 33]), "recusa: meta sem_permissao"],
+    [f(404, "audience_not_found"), "recusa: meta sem id"],
     [f(400, "platform_api_error", [100, 1234]), "recusa: meta 100/1234"],
   ]) assert.equal(veio, espera);
 });
@@ -233,7 +246,12 @@ test("linha que a Meta não leu: na entrada passa; na saída, ou se forem todas,
   z.invalidas = 1;
   const p = pessoa([FONE]);
   assert.ok((await d.incluir(a, criada.lista, [p])).ok);
-  assert.deepEqual(await d.tirar(a, criada.lista, [d.hashes(p).vao]), { ok: false, tipo: "recusa", codigo: "meta linhas" });
+  const saiu = await d.tirar(a, criada.lista, [d.hashes(p).vao]);
+  assert.ok(saiu.ok);
+  // Conta como tentativa, e volta para a fila sem perguntar nada à Meta.
+  const n = z.pedidos.length;
+  assert.deepEqual(await d.conferir(a, saiu.pedido), { ok: true, pronto: true, valeu: false, recusados: [], motivo: "meta linhas", faixa: null });
+  assert.equal(z.pedidos.length, n);
   z.invalidas = 2;
   assert.deepEqual(await d.incluir(a, criada.lista, [p]), { ok: false, tipo: "recusa", codigo: "meta linhas" });
 });

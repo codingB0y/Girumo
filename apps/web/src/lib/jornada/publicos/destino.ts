@@ -40,8 +40,8 @@ export type Destino<A extends Acesso = Acesso> = {
   conferir(a: A, pedido: string): Promise<({ ok: true } & ResultadoDoPedido) | FalhaDoDestino>;
   /** `false` só quando a plataforma disse que a lista não existe. */
   existe(a: A, lista: string): Promise<boolean>;
-  /** Para a plataforma que não dá o resultado de cada pedido: lida uma vez por dia. `null` = não respondeu. */
-  medir?(a: A, lista: string): Promise<Medida | "sumiu" | null>;
+  /** Para a plataforma que não dá o resultado de cada pedido: lida uma vez por dia. `null` = não dá para dizer. */
+  medir?(a: A, lista: string): Promise<Medida | "sumiu" | FalhaDoDestino | null>;
   /** Lista apagada lá nasce de novo uma vez, com aviso; na segunda, é desligada. */
   recriaUmaVez?: boolean;
   /** O que a conta pode fazer com a lista; `null` = não sabemos. */

@@ -11,7 +11,8 @@ import { ZernioError } from "@/lib/ig/transport/types";
 import type { LinhaDaZernio } from "./meta-forma";
 
 const BASE = "https://zernio.com/api";
-const TIMEOUT_MS = 40_000;
+/** Curto o bastante para o pedido no ar no fim da rodada, e a leitura depois dele, caberem na folga do cron. */
+const TIMEOUT_MS = 25_000;
 
 /** `meta`: o código e o subcódigo da Meta, quando foi ela que recusou. */
 export type FalhaDaZernio = { ok: false; status: number; codigo: string; meta: { codigo: number | null; sub: number | null } | null };

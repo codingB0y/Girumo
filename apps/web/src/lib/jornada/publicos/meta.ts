@@ -27,11 +27,16 @@ const RENOVAR_DIAS = 180;
 const MINIMO = 100;
 /** Abaixo disto a Meta arredonda para cima ("menos de 1.000"), e uma porcentagem seria inventada. */
 const PISO_DA_CONTAGEM = 1_000;
+/** No fim do id de um pedido de saída em que a Meta não leu alguma linha. */
+const INCOMPLETO = "incompleto";
 const ID = /^[\w-]{1,64}$/;
 
 /** "Pare": a cota da chave da Girumo na Zernio, de todas as lojas. O limite da Meta é por conta, e para só a loja. */
 export type FreioDaZernio = { parado: boolean };
-export type AcessoAMeta = Acesso & { tenantId: string; conexao: string; medidas: Map<string, Promise<Medida | "sumiu" | null>> };
+export type AcessoAMeta = Acesso & { tenantId: string; conexao: string; medidas: Map<string, Promise<Leitura>> };
+/** `null`: a Meta respondeu, e não dá para dizer. */
+type Leitura = Medida | "sumiu" | FalhaDoDestino | null;
+const ehFalha = (l: Leitura): l is FalhaDoDestino => typeof l === "object" && l !== null && "tipo" in l;
 
 export const DEPS_DA_META = {
   conexao: conexaoDaMeta,
@@ -67,13 +72,18 @@ export function lerFalha(f: FalhaDaZernio): FalhaDoDestino {
   if (status === 429 || ehLimite(meta?.codigo ?? null) || meta?.sub === OCUPADA) return falha("espera", "meta limite");
   if (RECONECTAR.has(codigo) || meta?.codigo === 190) return falha("conexao", "meta sem conexao");
   if (codigo === "insufficient_permissions" || meta?.codigo === 200 || meta?.codigo === 294 || meta?.codigo === 10) return falha("recusa", "meta sem_permissao");
+  // A lista continua entre as da conta (quem chama confere antes): falta acesso a ela, ou a Zernio perdeu o id.
+  if (semObjeto(meta)) return falha("recusa", "meta sem_permissao");
+  if (codigo === "audience_not_found") return falha("recusa", "meta sem id");
   // 401 e 402 são da chave e da conta da Girumo na Zernio: a loja não tem o que fazer.
   if (status === 0 || status === 401 || status === 402 || status === 408 || status >= 500) return falha("espera", "meta sem resposta");
   return falha("recusa", `meta ${meta?.codigo ? `${meta.codigo}${meta.sub ? `/${meta.sub}` : ""}` : codigo}`);
 }
 
-/** A Meta diz que o objeto não existe. */
-const naoExiste = (f: FalhaDaZernio) => f.status === 404 || (f.meta?.codigo === 100 && f.meta.sub === 33) || f.meta?.codigo === 803;
+/** "Não existe, ou você não tem acesso": sozinho não prova que a lista foi apagada. */
+const semObjeto = (m: FalhaDaZernio["meta"]) => (m?.codigo === 100 && m.sub === 33) || m?.codigo === 803;
+const talvezApagada = (f: FalhaDaZernio) => f.codigo === "audience_not_found" || semObjeto(f.meta);
+const NOSSA = "Girumo · ";
 
 type Objeto = Record<string, unknown>;
 const objeto = (v: unknown): Objeto | null => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Objeto) : null);
@@ -123,20 +133,26 @@ export function destinoMeta(freio: FreioDaZernio, deps: DepsDaMeta = DEPS_DA_MET
     return { ok: true, achada: linhas.length > 0 ? { id } : null, truncada: truncated === true };
   }
 
-  /** Só diz "sumiu" com prova: a Meta não conhece a lista, ou ela não está mais entre as da conta. */
-  async function lerLista(a: AcessoAMeta, lista: string): Promise<Medida | "sumiu" | null> {
+  /**
+   * Só diz "sumiu" com prova: ela não está mais entre as da conta, numa listagem inteira. Dizer isso à toa daria por feita a
+   * saída de quem ainda está lá. Uma lista nossa sem id na Zernio pode ser ela: aí não dá para dizer.
+   */
+  async function lerLista(a: AcessoAMeta, lista: string): Promise<Leitura> {
     const c = api();
-    if ("ok" in c) return null;
+    if ("ok" in c) return c;
     const r = await c.ler(lista);
-    if (!r.ok) {
-      if (naoExiste(r)) return "sumiu";
-      await recusar(a.tenantId, r);
-      return null;
+    if (r.ok) {
+      if (objeto((r.json as { platformData?: unknown } | null)?.platformData)) return lerMedida(r.json);
+    } else if (!talvezApagada(r)) {
+      const f = await recusar(a.tenantId, r);
+      return f.tipo === "recusa" ? null : f;
     }
-    if (objeto((r.json as { platformData?: unknown } | null)?.platformData)) return lerMedida(r.json);
-    // A Zernio a tem guardada, e a Meta não respondeu por ela.
-    const p = await procurar(a, (l) => l.id === lista);
-    return p.ok && !p.truncada && p.achada === null ? "sumiu" : null;
+    const p = await procurar(a, (l) => l.id === lista || (typeof l.id !== "string" && typeof l.name === "string" && l.name.startsWith(NOSSA)));
+    if (!p.ok) {
+      const f = await recusar(a.tenantId, p);
+      return f.tipo === "recusa" ? null : f;
+    }
+    return !p.truncada && p.achada === null ? "sumiu" : null;
   }
   /** Uma leitura por lista em cada rodada. */
   function medir(a: AcessoAMeta, lista: string) {
@@ -148,7 +164,7 @@ export function destinoMeta(freio: FreioDaZernio, deps: DepsDaMeta = DEPS_DA_MET
   /** Aceito: a Meta aplica depois. O pedido leva a lista, que é por onde se confere. */
   async function mandar(a: AcessoAMeta, lista: string, verbo: "incluir" | "tirar", hashes: readonly string[], numeros: ReadonlyMap<string, string>) {
     const linhas = linhasDaZernio(hashes, numeros, deps.forma);
-    let recebidas = 0;
+    let total = 0;
     let ruins = 0;
     for (let i = 0; i < linhas.length; i += MAX_LINHAS) {
       const c = api();
@@ -156,13 +172,15 @@ export function destinoMeta(freio: FreioDaZernio, deps: DepsDaMeta = DEPS_DA_MET
       const r = await c[verbo](lista, linhas.slice(i, i + MAX_LINHAS));
       if (!r.ok) return recusar(a.tenantId, r);
       const n = (r.json ?? {}) as { numReceived?: unknown; numInvalid?: unknown };
-      recebidas += Math.min(MAX_LINHAS, linhas.length - i);
-      ruins += numero(n.numInvalid) ?? 0;
+      const mandadas = Math.min(MAX_LINHAS, linhas.length - i);
+      total += mandadas;
+      ruins += Math.max(numero(n.numInvalid) ?? 0, mandadas - (numero(n.numReceived) ?? mandadas));
     }
-    if (ruins > 0) console.warn(`[jornada/publicos] loja ${a.tenantId}: a Meta não leu ${ruins} de ${recebidas} linhas (${verbo})`);
-    // Na entrada, uma linha que ela não leu é gente que não casa. Na saída, pode ser alguém que ficou: vai tudo de novo.
-    if (ruins > 0 && (verbo === "tirar" || ruins >= recebidas)) return falha("recusa", "meta linhas");
-    return { ok: true as const, pedido: `meta/${lista}/${randomUUID()}` };
+    if (ruins > 0) console.warn(`[jornada/publicos] loja ${a.tenantId}: a Meta não leu ${ruins} de ${total} linhas (${verbo})`);
+    // Na entrada, uma linha que ela não leu é gente que não casa.
+    if (verbo === "incluir" && ruins >= total && total > 0) return falha("recusa", "meta linhas");
+    // Na saída, pode ser alguém que ficou: vai tudo de novo, contando a tentativa para não prender a fila das outras.
+    return { ok: true as const, pedido: `meta/${lista}/${randomUUID()}${ruins > 0 && verbo === "tirar" ? `/${INCOMPLETO}` : ""}` };
   }
 
   return {
@@ -203,7 +221,7 @@ export function destinoMeta(freio: FreioDaZernio, deps: DepsDaMeta = DEPS_DA_MET
       if (p.truncada) return falha("recusa", "meta listas demais");
       const c = api();
       if ("ok" in c) return c;
-      const r = await c.criar(a.conexao, a.conta, `Girumo · ${nome} (${marca})`);
+      const r = await c.criar(a.conexao, a.conta, `${NOSSA}${nome} (${marca})`);
       if (!r.ok) return recusar(a.tenantId, r);
       const id = objeto((r.json as { audience?: unknown } | null)?.audience)?.id;
       // Nasceu, e não sabemos qual é: a próxima rodada a acha pelo nome.
@@ -226,9 +244,11 @@ export function destinoMeta(freio: FreioDaZernio, deps: DepsDaMeta = DEPS_DA_MET
     },
 
     async conferir(a, pedido) {
-      const lista = pedido.split("/")[1] ?? "";
+      const [, lista = "", , fim] = pedido.split("/");
+      if (fim === INCOMPLETO) return { ok: true, pronto: true, valeu: false, recusados: [], motivo: "meta linhas", faixa: null };
       const m = ID.test(lista) ? await medir(a, lista) : "sumiu";
-      // Sem resposta: quem chama desiste pelo tempo.
+      if (ehFalha(m)) return m;
+      // Não dá para dizer: quem chama desiste pelo tempo.
       if (m === null) return { ok: true, pronto: false };
       // A lista não existe mais: vai de novo, e quem manda descobre e recomeça.
       if (m === "sumiu") return { ok: true, pronto: true, valeu: false, recusados: [], motivo: "meta lista sumiu", faixa: null };

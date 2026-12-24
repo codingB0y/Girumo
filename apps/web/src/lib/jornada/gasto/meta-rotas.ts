@@ -110,7 +110,9 @@ export async function conectar(ctx: ContextoDaRota, deps: DepsDasRotas = DEPS, p
     // (e apagada) depois.
     await deps.salvarPendente(tenantId, perfil);
     const volta = `${deps.urlDoApp()}/api/anuncios/meta/volta?state=${encodeURIComponent(emitirEstadoDaMeta(tenantId, autor, deps.segredo(), deps.agora(), publicos))}`;
-    const r = publicos ? await deps.publicos().urlDeConexao(perfil, volta) : await api.urlDeConexao(perfil, volta, atual?.status === "reautorizar");
+    // Quem já deu a escrita e caiu volta com ela: a Zernio recusa refazer só com leitura o acesso que já faz mais.
+    const comEscrita = publicos || (atual?.escreve === true && atual.status === "reautorizar");
+    const r = comEscrita ? await deps.publicos().urlDeConexao(perfil, volta) : await api.urlDeConexao(perfil, volta, atual?.status === "reautorizar");
     if ("authUrl" in r) return resposta({ authUrl: r.authUrl }, 200);
     const conexoes = (await api.conexoes(perfil)).filter((c) => c.sadia);
     if (!conexoes.length) return resposta({ error: FALHOU_FORA }, 502);

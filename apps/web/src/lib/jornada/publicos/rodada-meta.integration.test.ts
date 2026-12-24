@@ -85,10 +85,10 @@ function mundo(forma: Forma = "hash", outros: Destino[] = []) {
   const g = { agora: Date.now() };
   const deps = { ...DEPS_DA_META, forma, cliente: () => clienteDePublicos({ apiKey: "chave-de-teste", fetchImpl: z.fetchImpl }) };
   let estado: Record<string, unknown> = {};
-  const rodar = async (muda: Partial<DepsDosPublicos> = {}) => {
+  const rodar = async (muda: Partial<DepsDosPublicos> = {}, acabou: () => boolean = () => false) => {
     // Um destino por rodada, como no cron.
     const r = await criarTarefaPublicos([...outros, destinoMeta({ parado: false }, deps)], { ...DEPS_DOS_PUBLICOS, ligada: async () => true, liberada: async () => true, ...muda }).rodar({
-      tenantId: a, agora: new Date(g.agora), cursor: null, estado, acabou: () => false, avancar: async (_c, novo) => { estado = structuredClone(novo ?? estado); },
+      tenantId: a, agora: new Date(g.agora), cursor: null, estado, acabou, avancar: async (_c, novo) => { estado = structuredClone(novo ?? estado); },
     });
     z.processar();
     return r;
@@ -415,7 +415,67 @@ test("a Meta reconhece menos de 100: pequena, e continua assim até ela reconhec
   assert.deepEqual([(await envio()).situacao, (await envio()).casados], ["pequena", null]);
   await m.outroDia();
   assert.equal((await envio()).situacao, "pequena");
+  // A Meta não disse nada hoje: continua pequena.
+  m.z.recusa = { em: /^GET v1\/ads\/audiences\/zer1$/, r: { status: 400, corpo: { code: "invalid_field_value" } } };
+  await m.outroDia();
+  assert.equal((await envio()).situacao, "pequena");
+  m.z.recusa = null;
   m.z.listas[0].reconhecidas = 1300;
   await m.outroDia();
   assert.deepEqual([(await envio()).situacao, (await envio()).casados], ["pronta", 65]);
+  // Caiu abaixo do que ela conta: a porcentagem velha sai.
+  m.z.listas[0].reconhecidas = 900;
+  await m.outroDia();
+  assert.equal((await envio()).casados, null);
+});
+
+test("quem conectou perdeu o acesso à conta: a lista não é dada por apagada, e a saída de quem foi esquecida continua na fila", async () => {
+  if (pular()) return;
+  const m = mundo();
+  await noAr(m, 110);
+  m.z.recusa = { em: /v1\/ads\/audiences\/zer1/, r: recusaDaMeta(100, 33) };
+  await m.esquecer(await pessoa(1));
+  await m.assentar();
+  await m.outroDia();
+  const e = await envio();
+  assert.deepEqual([e.lista, e.erro, (await saidas()).map((s) => s.done_at), await avisos()], ["zer1", "meta sem_permissao", [null], []]);
+  m.z.recusa = null;
+  await m.assentar();
+  assert.deepEqual([m.tem(1), m.quantos(), m.z.listas.length], [false, 109, 1]);
+});
+
+test("o prazo acaba entre dois lotes: para ali, e a rodada seguinte termina sem dobrar", async () => {
+  if (pular()) return;
+  const m = mundo();
+  await noGrupo(ate(3500));
+  await m.rodar();
+  await ligar();
+  await m.rodar({}, () => m.z.escritas().length >= 2);
+  assert.deepEqual(m.z.escritas(), ["criar", "+2000"]);
+  await m.assentar();
+  assert.deepEqual([m.quantos(), m.z.listas.length], [3500, 1]);
+  await m.assentar();
+  assert.equal((await envio()).situacao, "pronta");
+});
+
+test("desconectou de propósito e desligou a lista: ninguém é chamado de volta", async () => {
+  if (pular()) return;
+  const m = mundo();
+  await noAr(m, 110);
+  await certo(db().from("meta_ads_connections").delete().eq("tenant_id", a));
+  await m.outroDia();
+  assert.equal((await avisos()).length, 1);
+  await ligar(false);
+  await m.outroDia();
+  assert.deepEqual([(await avisos()).length, (await m.rodar()).aviso], [0, null]);
+});
+
+test("um lote passou e outro parou nos termos: a instrução fica quando o primeiro é conferido", async () => {
+  if (pular()) return;
+  const m = mundo();
+  await noAr(m, 110);
+  await certo(db().from("audience_syncs").update({ last_error: "meta termos", synced_at: new Date(m.g.agora).toISOString() }).eq("tenant_id", a));
+  await certo(db().from("audience_members").update({ request_id: `meta/zer1/${randomUUID()}` }).eq("tenant_id", a));
+  await m.rodar();
+  assert.equal((await envio()).erro, "meta termos");
 });

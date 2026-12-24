@@ -13,7 +13,7 @@ const SEGREDO = "segredo-do-estado-de-teste";
 const CTX = { tenantId: LOJA, autor: PESSOA };
 const APP = "https://app.girumo.test";
 
-function mundo(o: { liberada?: boolean; jornada?: boolean; conexao?: { perfil: string; status: "ativa" | "reautorizar" | "pendente" } | null; sessao?: Response | { tenantId: string; autor: string }; chave?: boolean; zernio?: Error; conexoes?: { id: string; sadia: boolean }[]; jaConectada?: boolean; contasCaem?: boolean } = {}) {
+function mundo(o: { liberada?: boolean; jornada?: boolean; conexao?: { perfil: string; status: "ativa" | "reautorizar" | "pendente"; escreve?: boolean } | null; sessao?: Response | { tenantId: string; autor: string }; chave?: boolean; zernio?: Error; conexoes?: { id: string; sadia: boolean }[]; jaConectada?: boolean; contasCaem?: boolean } = {}) {
   const w = { tentativas: 0, pendentes: [] as unknown[], contextos: [] as (string | null)[], salvas: [] as unknown[], apagadas: 0, desconectadas: [] as string[], urls: [] as unknown[][], mudancas: [] as unknown[][], escrita: [] as unknown[][], contas: [] as unknown[][] };
   const jogar = () => { if (o.zernio) throw o.zernio; };
   const deps: DepsDasRotas = {
@@ -232,4 +232,12 @@ test("conectar para o gasto, e a volta dele, nunca marcam escrita", async () => 
   await conectar(CTX, deps);
   await volta(pedirVolta(`state=${emitirEstadoDaMeta(LOJA, PESSOA, SEGREDO, AGORA)}`), deps);
   assert.deepEqual([w.escrita, w.contas], [[], []]);
+});
+
+test("reconectar pela tela de Anúncios quem já tinha escrita: pede escrita de novo, e volta para Anúncios", async () => {
+  const { w, deps } = mundo({ conexao: { perfil: "p", status: "reautorizar", escreve: true } });
+  assert.deepEqual(await corpo(await conectar(CTX, deps)), { authUrl: "https://exemplo.test/escrita" });
+  assert.deepEqual(w.urls, []);
+  const state = new URL(String(w.escrita[0][2])).searchParams.get("state");
+  assert.deepEqual(destino(await volta(pedirVolta(`state=${state}`), deps)), [303, "?meta=conectado"]);
 });
