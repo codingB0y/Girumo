@@ -7,13 +7,14 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 const DOMINIO = "meta-ads-connect-state";
 export const VALIDADE_DO_ESTADO_MS = 30 * 60_000;
 
-export type EstadoDaMeta = { tenantId: string; userId: string; exp: number };
+/** `publicos`: a loja saiu para conectar com escrita, e volta para a tela dos públicos. */
+export type EstadoDaMeta = { tenantId: string; userId: string; exp: number; publicos?: true };
 
 const assina = (corpo: string, segredo: string) => createHmac("sha256", segredo).update(DOMINIO).update(".").update(corpo).digest();
 
-export function emitirEstadoDaMeta(tenantId: string, userId: string, segredo: string, agora = Date.now()): string {
+export function emitirEstadoDaMeta(tenantId: string, userId: string, segredo: string, agora = Date.now(), publicos = false): string {
   if (!segredo) throw new Error("Segredo do estado ausente.");
-  const corpo = Buffer.from(JSON.stringify({ tenantId, userId, exp: agora + VALIDADE_DO_ESTADO_MS } satisfies EstadoDaMeta)).toString("base64url");
+  const corpo = Buffer.from(JSON.stringify({ tenantId, userId, exp: agora + VALIDADE_DO_ESTADO_MS, ...(publicos ? { publicos: true as const } : {}) } satisfies EstadoDaMeta)).toString("base64url");
   return `${corpo}.${assina(corpo, segredo).toString("base64url")}`;
 }
 
@@ -27,7 +28,7 @@ export function lerEstadoDaMeta(token: string | null, segredo: string, agora = D
   try {
     const e = JSON.parse(Buffer.from(corpo, "base64url").toString("utf8")) as Partial<EstadoDaMeta>;
     if (typeof e.tenantId !== "string" || typeof e.userId !== "string" || typeof e.exp !== "number" || e.exp < agora) return null;
-    return { tenantId: e.tenantId, userId: e.userId, exp: e.exp };
+    return { tenantId: e.tenantId, userId: e.userId, exp: e.exp, ...(e.publicos === true ? { publicos: true as const } : {}) };
   } catch {
     return null;
   }

@@ -1,5 +1,6 @@
 import { isCronAuthorized } from "@/lib/cron-auth";
 import { destinoGoogle } from "@/lib/jornada/publicos/google";
+import { destinoMeta } from "@/lib/jornada/publicos/meta";
 import { criarTarefaPublicos, deHoraEmHora } from "@/lib/jornada/publicos/tarefa";
 import { executarRodada, motivoSemDado } from "@/lib/jornada/vendas/rodada";
 import { abrirFonte, avancarFonte, fecharFonte, lojasComJornada } from "@/lib/stores/jornada-fontes";
@@ -33,8 +34,8 @@ export async function GET(req: Request): Promise<Response> {
         fechar: (f, fim) => fecharFonte(f, fim),
         limpar: async () => ({}),
       },
-      // Um freio só, de todas as lojas: o "pare" do Google a uma vale para as outras.
-      [criarTarefaPublicos([destinoGoogle({ pedidos: 0, parado: false })])],
+      // Um freio por plataforma, de todas as lojas: o "pare" a uma vale para as outras.
+      [criarTarefaPublicos([destinoGoogle({ pedidos: 0, parado: false }), destinoMeta({ parado: false })])],
       req.headers.get("x-vercel-cron-schedule"),
     );
     return Response.json({ ok: resumo.erros === 0, ...resumo }, { status: resumo.erros === 0 ? 200 : 500 });

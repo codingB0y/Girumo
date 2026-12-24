@@ -22,17 +22,37 @@ const AVISO = {
 };
 
 /** `pendente`: a loja saiu para conectar, e ainda não se sabe se a conexão nasceu. */
-export type ConexaoDaLoja = { perfil: string; status: "ativa" | "reautorizar" | "pendente" };
+export type ConexaoDaLoja = {
+  perfil: string;
+  status: "ativa" | "reautorizar" | "pendente";
+  /** A loja conectou deixando escrever (públicos). Sem isto, só lê o gasto. */
+  escreve: boolean;
+  /** A conta de anúncios que recebe os públicos. */
+  contaDosPublicos: string | null;
+};
 
 function falha(onde: string, e: { code?: string }): Error {
   return new Error(`${onde}: ${e.code || "sem código"}`);
 }
 
 export async function conexaoDaMeta(tenantId: string): Promise<ConexaoDaLoja | null> {
-  const { data, error } = await getSupabaseAdmin().from(TABELA).select("profile_id, status").eq("tenant_id", tenantId).limit(1);
+  const { data, error } = await getSupabaseAdmin().from(TABELA).select("profile_id, status, can_write, audience_account").eq("tenant_id", tenantId).limit(1);
   if (error) throw falha(TABELA, error);
-  const l = (data as { profile_id: string; status: ConexaoDaLoja["status"] }[] | null)?.[0];
-  return l ? { perfil: l.profile_id, status: l.status } : null;
+  const l = (data as { profile_id: string; status: ConexaoDaLoja["status"]; can_write: boolean; audience_account: string | null }[] | null)?.[0];
+  return l ? { perfil: l.profile_id, status: l.status, escreve: l.can_write === true, contaDosPublicos: l.audience_account ?? null } : null;
+}
+
+/** Conectou pedindo escrita, ou a Meta disse que a conexão só lê. */
+export async function marcarEscrita(tenantId: string, escreve: boolean): Promise<void> {
+  const { error } = await getSupabaseAdmin().from(TABELA).update({ can_write: escreve }).eq("tenant_id", tenantId);
+  if (error) throw falha(TABELA, error);
+}
+
+/** Quem chama já conferiu que a conta é desta loja. Falso = a loja não tem conexão. */
+export async function escolherContaDosPublicos(tenantId: string, contaId: string): Promise<boolean> {
+  const { data, error } = await getSupabaseAdmin().from(TABELA).update({ audience_account: contaId }).eq("tenant_id", tenantId).select("tenant_id");
+  if (error) throw falha(TABELA, error);
+  return (data ?? []).length > 0;
 }
 
 /** Conectou ou reconectou: o sino da queda sai e as contas caídas voltam. */
