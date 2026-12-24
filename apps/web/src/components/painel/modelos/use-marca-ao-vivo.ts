@@ -1,20 +1,21 @@
 "use client";
 
-import { useEffect, type Dispatch, type SetStateAction } from "react";
+import { useEffect } from "react";
 
 import { CANAL_DADOS_DA_LOJA } from "@/lib/modelos/canal-dados-da-loja";
 import type { RespostaDoEditor } from "@/lib/modelos/painel-api";
 import { authenticatedFetch } from "@/lib/supabase/client";
 
-/** Troca só a marca e o endereço. Sem mudança, devolve o mesmo objeto para a prévia não redesenhar. */
-export function comMarcaNova(atual: RespostaDoEditor, nova: Pick<RespostaDoEditor, "marca" | "endereco">): RespostaDoEditor {
-  const { marca, endereco } = nova;
-  if (JSON.stringify([atual.marca, atual.endereco]) === JSON.stringify([marca, endereco])) return atual;
-  return { ...atual, marca, endereco };
+type DaLoja = Pick<RespostaDoEditor, "marca" | "endereco" | "paginas" | "redirecionamentos">;
+
+/** Troca só o que é da loja, não da página aberta. Sem mudança, devolve o mesmo objeto para a prévia não redesenhar. */
+export function comMarcaNova(atual: RespostaDoEditor, nova: DaLoja): RespostaDoEditor {
+  const daLoja = ({ marca, endereco, paginas, redirecionamentos }: DaLoja): DaLoja => ({ marca, endereco, paginas, redirecionamentos });
+  return JSON.stringify(daLoja(atual)) === JSON.stringify(daLoja(nova)) ? atual : { ...atual, ...daLoja(nova) };
 }
 
 /** Relê os dados da loja quando eles são salvos ou a janela volta ao foco. Não toca no rascunho nem no salvar. */
-export function useMarcaAoVivo(url: string, setResposta: Dispatch<SetStateAction<RespostaDoEditor | null>>): void {
+export function useMarcaAoVivo(url: string, aoLer: (nova: RespostaDoEditor) => void): void {
   useEffect(() => {
     let vale = true;
     async function atualizar() {
@@ -22,7 +23,7 @@ export function useMarcaAoVivo(url: string, setResposta: Dispatch<SetStateAction
         const r = await authenticatedFetch(url, { cache: "no-store" });
         if (!r.ok) return;
         const nova = (await r.json()) as RespostaDoEditor;
-        if (vale) setResposta((atual) => atual && comMarcaNova(atual, nova));
+        if (vale) aoLer(nova);
       } catch {
         // Sem resposta, a prévia segue com o que já tinha.
       }
@@ -36,5 +37,5 @@ export function useMarcaAoVivo(url: string, setResposta: Dispatch<SetStateAction
       window.removeEventListener("focus", aoAvisar);
       canal?.close();
     };
-  }, [url, setResposta]);
+  }, [url, aoLer]);
 }

@@ -45,7 +45,7 @@ async function interceptar(page: Page, o: Opcoes = {}, pedidos: Pedidos = { publ
       return rota.fulfill({ status: 422, json: { error: "Ainda falta preencher.", motivo: "pendencias", faltas: [falta], rev: gravado.rev } });
     }
     gravado = { ...gravado, rev: gravado.rev + 2 };
-    return rota.fulfill({ json: { rev: gravado.rev, versao: 1, url: URL_NO_AR, situacao: "no_ar" } });
+    return rota.fulfill({ json: { rev: gravado.rev, versao: 1, url: URL_NO_AR, situacao: "no_ar", avisos: [] } });
   });
   await page.route(`**/api/site/paginas/${ID}/situacao`, (rota) => {
     const corpo = rota.request().postDataJSON() as Pedidos["situacao"][number];
@@ -87,7 +87,8 @@ async function interceptar(page: Page, o: Opcoes = {}, pedidos: Pedidos = { publ
         endereco: "loja-exemplo",
         campanhas: [],
         chats: [],
-        paginas: [{ caminho: "/grupo-vip", nome: "Página de exemplo" }],
+        paginas: [{ caminho: "/grupo-vip", nome: "Página de exemplo", situacao }],
+        redirecionamentos: {},
         publicada: o.publicada ? foto() : null,
         dominio: null,
         dominioDoSite: null,
