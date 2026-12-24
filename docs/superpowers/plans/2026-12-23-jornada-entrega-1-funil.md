@@ -146,7 +146,7 @@ e `infra/tests/chat-do-site-check.sql`.
    eles, fica o próprio nome. Link de anúncio marcado só com `src=ads-…` hoje sairia como orgânico.
 
 **O que provar.** Cada par de pacotes na ordem e trocado dá a mesma linha; "só medir" e "pode" no mesmo segundo; `ct` no
-futuro ou torto é ignorado sem perder o pacote; pacote sem `ct` se comporta como antes; `ads` no meio do nome
+futuro vale agora, e torto é ignorado, sem perder o pacote; pacote sem `ct` se comporta como antes; `ads` no meio do nome
 (`bads-loja`) não é anúncio.
 
 ---

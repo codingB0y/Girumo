@@ -88,6 +88,8 @@ ou um duplo com a assinatura do contrato. O PR só abre com **todas** as depend�
 - `.select()` corta em 1.000 linhas sem erro: paginar com ordem estável. `numeric` pode chegar como texto pelo PostgREST.
 - Cursor por data com empate pula linha: desempate por id, e avance só depois de gravar.
 - `jsonb_agg` sem `order by` muda de ordem entre bancos.
+- Função plpgsql pesada: `set jit = off` e `set plan_cache_mode = force_custom_plan` nela (medido: o JIT era 2/3 do tempo, e da
+  sexta chamada em diante o plano genérico triplicava). O PostgREST corta em 8 s em produção.
 - **Rota nova e passagem de bastão vão em `apps/web/system/jornada/<PR>.md`** (`V1.md`, `T2.md`…), com as seções "Contrato" e
   "Passagem", o que se aplicar. Nada no fim de `API_CONTRACTS.md` nem de `NEXT.md`: todos escreviam na mesma linha, e cada PR
   que entrava obrigava os outros a outra rodada de CI. Já escreveu lá? Mova antes de abrir.

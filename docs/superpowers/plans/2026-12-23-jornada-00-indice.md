@@ -444,7 +444,8 @@ pessoa que respondeu "só medir": a resposta dela tem de durar mais que a visita
   `journey_identify`. **Só com e-mail:** identifica e não grava linha (`site_captures.whatsapp` é obrigatória). Só para
   formulário que a loja ligou na tela Rastreamento.
 - **Hora da resposta (J1b).** Pacote e contato ganham `ct?: number`: segundos desde 1970, sempre ao lado de `cv`. Vale a
-  resposta mais nova, e empate vale "só medir"; sem `ct`, vale a hora do pacote. GPC manda `c: 2` sem `cv` nem `ct`.
+  resposta mais nova, limitada a agora (a hora é do relógio do aparelho), e empate vale "só medir"; sem `ct`, vale a hora
+  do pacote. GPC manda `c: 2` sem `cv` nem `ct`.
   `lerPacote` recusa o pacote inteiro com campo que não conhece: a etiqueta só manda `ct` depois do J1b no ar (J4b).
 - `GET /api/p/j/c/<chave>` — público, `Access-Control-Allow-Origin: *`, CDN 5 min: `{ ligado: boolean, loja: string,
   dominios: string[], aviso: null | { versao, texto, link }, forms: string[], checkout: string[] }`. Loja desligada:
@@ -495,7 +496,7 @@ export async function esquecer(tenantId: string, pessoaId: string): Promise<bool
 ### Etiqueta (J4)
 
 Fonte em `lib/jornada/medidor/`, empacotada por `scripts/build-chat-widget.mjs`: dentro de `public/chat/w.js` (teto
-sobe de 6 para 11 KB com gzip) e sozinha em `public/j/t.js` (até 7,5 KB). A linha do `t.js`:
+sobe de 6 para 11 KB com gzip) e sozinha em `public/j/t.js` (até 7,5 KB). A partir do J4b, 11,5 e 8 KB. A linha do `t.js`:
 `<script async src="https://www.girumo.com.br/j/t.js" data-girumo="gs_…"></script>`.
 
 - **Começa** lendo `GET /api/p/j/c/<chave>`. `ligado: false` → não faz mais nada. Até a resposta, os eventos esperam na
@@ -750,6 +751,8 @@ export type LinhaDoCorte = {
 - **Nunca** dado pessoal em log, URL, evento ou mensagem de erro. Telefone e e-mail só em `site_captures`, `leads` e
   contatos do Bling, onde já estão; na Jornada só a chave.
 - Toda store com `.eq("tenant_id", …)`. Id vindo do navegador nunca é confiado sem conferir a loja.
+- **A chave do visitante diz qual navegador é, não prova quem é a pessoa.** O `gv` não é assinado, e um link pode pôr a chave
+  de um navegador em outro. Nenhuma resposta pública traz nome, contato, sacola ou pedido por causa dela.
 - O caminho vivo não espera a Jornada: tudo dela em `after()` ou no cron, com `try/catch` e log sem dado pessoal.
 - **Loja com `journey_enabled = false` não muda em nada**: mesma tela, mesma resposta, mesmo peso de página.
 - Dado de teste inventado: "Loja Exemplo", `loja-exemplo.com.br`, `+5511900000000`. Nada da loja-piloto.
