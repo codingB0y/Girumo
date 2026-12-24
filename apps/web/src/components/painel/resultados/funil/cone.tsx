@@ -35,9 +35,21 @@ export function EscolhaDoFunil({
     <section aria-label="Escolher funil" className="space-y-2">
       <div className="flex flex-wrap justify-between gap-x-4 gap-y-1">
         <h2 className="text-13 font-semibold text-volt-950">Funil</h2>
-        <p className="text-13 text-slate-600">Uma pessoa pode passar por mais de um. Na loja toda ela conta uma vez.</p>
+        <p className="hidden text-13 text-slate-600 sm:block">Uma pessoa pode passar por mais de um. Na loja toda ela conta uma vez.</p>
       </div>
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(140px,1fr))] gap-2">
+      <select
+        aria-label="Funil"
+        value={atual}
+        onChange={(e) => aoEscolher(e.target.value as ChaveDoFunil)}
+        className="min-h-11 w-full rounded-lg border border-line-200 bg-paper-0 px-3 text-15 text-volt-950 focus-visible:outline-2 focus-visible:outline-cobalt-500 sm:hidden"
+      >
+        {funis.map((f) => (
+          <option key={f.chave} value={f.chave}>
+            {f.nome} · {dinheiro(f.chave === "todos" ? vendidoDaLoja : f.vendido)}
+          </option>
+        ))}
+      </select>
+      <div className="hidden grid-cols-[repeat(auto-fit,minmax(140px,1fr))] gap-2 sm:grid">
         {funis.map((f) => (
           <button
             key={f.chave}
@@ -84,7 +96,7 @@ export function Cone({
 
   return (
     <>
-      <section aria-label={`Funil: ${nome}`} className={cn(CARTAO, "p-4 sm:p-5")}>
+      <section aria-label={`Funil: ${nome}`} className={cn(CARTAO, "p-4 max-sm:order-2 sm:p-5")}>
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
           <h2 className="font-brand text-20 font-bold text-volt-950">{nome}</h2>
           <p className="text-13 text-slate-600">Pessoas, não cliques. Toque numa faixa para ver quem parou ali.</p>
@@ -154,11 +166,18 @@ export function Cone({
             </span>
           </p>
         </div>
+        {/* No celular o cartão ao lado fica depois dos números e das vendas: o toque na faixa responde aqui. */}
+        {faixas.length > 1 && (
+          <p aria-live="polite" className="mt-3 border-t border-line-200 pt-3 text-13 text-volt-950 sm:hidden">
+            Quem parou em “{faixas[i].nome}”: {inteiro(parou)} {parou === 1 ? "pessoa não passou" : "pessoas não passaram"} para “
+            {faixas[i + 1].nome}”. {parou > 0 && dica}
+          </p>
+        )}
       </section>
 
-      <div className="min-w-0 space-y-4">
+      <div className="min-w-0 space-y-4 max-sm:order-5">
         {faixas.length > 1 && (
-          <section aria-live="polite" className={cn(CARTAO, "space-y-2 p-4")}>
+          <section aria-live="polite" className={cn(CARTAO, "space-y-2 p-4 max-sm:hidden")}>
             <h2 className="font-brand text-15 font-bold text-volt-950">Quem parou em “{faixas[i].nome}”</h2>
             <p className="text-15 text-volt-950">
               <span className="font-brand text-20 font-bold tabular-nums">{inteiro(parou)}</span>{" "}
