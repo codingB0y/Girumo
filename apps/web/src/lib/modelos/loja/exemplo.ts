@@ -1,4 +1,5 @@
 import type { Conteudo } from "../tipos";
+import { EXEMPLO_DA_GAVETA } from "./gaveta";
 
 export const EXEMPLO: Conteudo = {
   avisos: [{ texto: "Entregamos para todo o país" }, { texto: "Atendimento pelo WhatsApp" }, { texto: "Novidades toda semana" }],
@@ -81,4 +82,5 @@ export const EXEMPLO: Conteudo = {
   sacola_titulo: "Sua sacola",
   sacola_nota: "Você paga em uma página segura.",
   sacola_continuar: "Voltar aos produtos",
+  ...EXEMPLO_DA_GAVETA,
 };

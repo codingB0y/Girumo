@@ -147,6 +147,8 @@ function ligar(gaveta: HTMLDialogElement): void {
       lugar.textContent = "";
       (filhos as Node[]).forEach((f) => lugar.appendChild(f));
     });
+    // Antes de devolver o foco: o modelo pode reordenar os botões.
+    gaveta.dispatchEvent(new CustomEvent("girumo:desenho", { detail: conferida }));
     if (!acao) return;
     const mesmo = Array.from(gaveta.querySelectorAll<HTMLElement>("[data-acao]")).filter((b) => b.getAttribute("data-acao") === acao && b.getAttribute("data-de") === de)[0];
     (mesmo || (gaveta.querySelector("h2") as HTMLElement)).focus();
@@ -176,7 +178,7 @@ function ligar(gaveta: HTMLDialogElement): void {
 
   function vazia(): void {
     mostrada = escreverSacola([]);
-    trocar([el("li", {}, "Sua sacola está vazia.")], []);
+    trocar([el("li", { class: "gs-vazia" }, "Sua sacola está vazia.")], []);
   }
 
   /** O que mudou desde o que a pessoa viu, uma frase por item, e a sacola já acertada. */
@@ -191,7 +193,11 @@ function ligar(gaveta: HTMLDialogElement): void {
           itens = mudar(itens, i.sku, i.quantidade) || itens;
         }
         const antes = vistos[i.sku];
-        if (antes !== undefined && antes !== i.preco) frases.push(`${i.nome}: o preço mudou de ${reais(antes)} para ${reais(i.preco)}.`);
+        if (antes !== undefined && antes !== i.preco) {
+          frases.push(`${i.nome}: o preço mudou de ${reais(antes)} para ${reais(i.preco)}.`);
+          // O frete cotado era do preço de antes (frete grátis a partir de um valor, por exemplo).
+          frete.esquecer(true);
+        }
         vistos[i.sku] = i.preco;
         return;
       }

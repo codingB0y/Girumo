@@ -18,10 +18,11 @@ import {
 } from "../partes";
 import { precoDeVenda } from "../sacola/conferir";
 import { CSS_DA_SACOLA } from "../sacola/css";
-import { botaoDaSacola, comprar, gavetaDaSacola } from "../sacola/marcacao";
+import { botaoDaSacola, comprar } from "../sacola/marcacao";
 import { SCRIPT_DA_SACOLA } from "../sacola/script.gerado";
 import type { Campo, ContextoDaPagina, ItemDeLista, Modelo, ProdutoNaPagina, ValorDeLink } from "../tipos";
-import { CSS, CSS_DA_GAVETA } from "./css";
+import { CSS } from "./css";
+import { CSS_DA_GAVETA_COMPLETA, gavetaCompleta, PARTE_DA_GAVETA, SCRIPT_DA_GAVETA } from "./gaveta";
 import { EXEMPLO } from "./exemplo";
 import { ICONE_DA_SACOLA, ICONES_DA_LISTA } from "./icones";
 import { SCRIPT } from "./script";
@@ -612,14 +613,11 @@ export const modeloLoja: Modelo = {
         campo("razao_social", "Razão social", 120),
       ],
     },
-    {
-      id: "gaveta", nome: "Sacola",
-      campos: [campo("sacola_titulo", "Título", 30), campo("sacola_nota", "Observação embaixo do total", 200, PROMESSA), campo("sacola_continuar", "Botão de voltar", 30)],
-    },
+    PARTE_DA_GAVETA,
   ],
   exemplo: EXEMPLO,
-  css: CSS + CSS_DA_SACOLA + CSS_DA_GAVETA,
-  script: `${SCRIPT_DA_SACOLA};${SCRIPT}`,
+  css: CSS + CSS_DA_SACOLA + CSS_DA_GAVETA_COMPLETA,
+  script: `${SCRIPT_DA_SACOLA};${SCRIPT_DA_GAVETA};${SCRIPT}`,
   corpo(c) {
     const conta = { n: 0 };
     const principais = c.escondidas.includes("destaque") ? [] : montar(produtosDoCampo(c, "destaque_produtos"), conta);
@@ -666,9 +664,7 @@ export const modeloLoja: Modelo = {
     if (recados.html) secoes.splice(1, 0, recados.html);
 
     const janelas = [...principais, ...daPrateleira].map((i) => janelasDo(c, i)).join("") + recados.janela + loja.janela;
-    const gaveta = !vende ? "" : gavetaDaSacola(c, {
-      titulo: textoCru(c.conteudo, "sacola_titulo"), nota: textoCru(c.conteudo, "sacola_nota"), continuar: textoCru(c.conteudo, "sacola_continuar"),
-    });
+    const gaveta = !vende ? "" : gavetaCompleta(c);
     const pagina =
       SIMBOLOS + avisos(c) + topo(c, ancoras) + '<main id="topo">' + destaques(c, trocas, ancoras, perguntas) + principal + bolhas(c, prateleiras) +
       secoes.join("") + loja.html + perguntas + "</main>" + rodape(c, trocas) + janelas + gaveta;
