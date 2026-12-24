@@ -26,7 +26,7 @@ import { markClicked } from "@/lib/stores/ig-runs";
 import { portaDoCadastro } from "@/lib/stores/site-captures";
 import { leadDoLink } from "@/lib/jornada/conversoes/link";
 import { lerLink } from "@/lib/jornada/medidor/links";
-import { avisoDaLoja, comCookies, destinoComVisita, semPermissao, visitaDoServidor, type EventoDoServidor, type VisitaDoServidor } from "@/lib/jornada/servidor";
+import { avisoDaLoja, comCookies, destinoComVisita, navegadorNoCookie, semPermissao, visitaDoServidor, type EventoDoServidor, type VisitaDoServidor } from "@/lib/jornada/servidor";
 import { capiEnvio, pixelDaTela } from "./decisao";
 
 // Mensagem por motivo de bloqueio. "Sem convite"/"sem grupo" NÃO podem dizer
@@ -192,6 +192,7 @@ async function resolveShortLinkClick(req: Request, slug: string): Promise<Respon
         tenantId: link.tenant_id,
         slug,
         navegador: visita?.visitante ?? null,
+        noCookie: navegadorNoCookie(doPedido, link.tenant_id, host),
         podeNoCookie: (versao) => !semPermissao(doPedido, link.tenant_id, { versao }, host),
         cadastroId: cidRecente ? cid : null,
         pixelId: integracoes.meta.pixel_id,

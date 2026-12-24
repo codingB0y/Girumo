@@ -240,5 +240,11 @@ export async function DELETE(req: Request) {
     return NextResponse.json({ error: "Erro ao deletar conta." }, { status: 500 });
   }
 
+  // Sem dono a loja acabou, e nada mais sai dela para a Meta nem para o Google. A conta já foi: falhar aqui não a traz de volta.
+  if (ctx.role === "owner") {
+    const { error: erro } = await supabase.from("organizations").update({ status: "canceled" }).eq("id", ctx.tenantId);
+    if (erro) console.error(`[auth/account] loja ${ctx.tenantId}: não marcou como cancelada: ${erro.code || "sem código"}`);
+  }
+
   return NextResponse.json({ ok: true });
 }

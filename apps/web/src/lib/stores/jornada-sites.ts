@@ -100,6 +100,7 @@ const porChave = new Map<string, Guardado<SiteDaJornada>>();
 const semLoja = new Map<string, Guardado<null>>();
 const ligadas = new Map<string, Guardado<boolean>>();
 const enderecos = new Map<string, Guardado<EnderecosDaLoja>>();
+const situacoes = new Map<string, Guardado<SituacaoDaLoja>>();
 
 function lembrar<V>(mapa: Map<string, Guardado<V>>, chave: string): Guardado<V> | null {
   const g = mapa.get(chave);
@@ -116,6 +117,7 @@ function guardar<V>(mapa: Map<string, Guardado<V>>, chave: string, valor: V): V 
 export function esquecerJornada(tenantId: string): void {
   ligadas.delete(tenantId);
   enderecos.delete(tenantId);
+  situacoes.delete(tenantId);
   for (const [chave, g] of porChave) if (g.valor.tenantId === tenantId) porChave.delete(chave);
   // Loja que acabou de ligar pode estar aqui, e a chave não diz de quem é.
   semLoja.clear();
@@ -194,6 +196,25 @@ async function lerLigada(tenantId: string): Promise<boolean> {
 /** A do caminho vivo: cache de 5 min. O painel do admin lê `getJourneyEnabled`, sem cache. */
 export async function jornadaLigada(tenantId: string): Promise<boolean> {
   return lembrar(ligadas, tenantId)?.valor ?? guardar(ligadas, tenantId, await lerLigada(tenantId));
+}
+
+/** `site` = o que a loja configurou na Jornada, ligada ou não; `null` = nunca teve. */
+export type SituacaoDaLoja = { encerrada: boolean; site: { aviso: AvisoDaLoja; telefonesDaLoja: string[] } | null };
+
+/** Uma leitura só, que nunca cria a linha de `journey_sites`. Até 5 min atrasada, como `jornadaLigada`. */
+export async function situacaoDaLoja(tenantId: string): Promise<SituacaoDaLoja> {
+  const guardada = lembrar(situacoes, tenantId);
+  if (guardada) return guardada.valor;
+  // `organizations.id` é o `tenant_id`.
+  const { data, error } = await getSupabaseAdmin().from("organizations").select("status, journey_sites(consent, own_keys)").eq("id", tenantId).limit(1);
+  if (error) throw falha("organizations", error);
+  type Site = Pick<Linha, "consent" | "own_keys">;
+  const loja = (data as unknown as { status: string | null; journey_sites: Site | Site[] | null }[] | null)?.[0];
+  const site = [loja?.journey_sites ?? []].flat()[0];
+  // Sem status é loja de antes da coluna: ativa.
+  return guardar(situacoes, tenantId, {
+    encerrada: (loja?.status ?? "active") !== "active", site: site ? { aviso: site.consent, telefonesDaLoja: site.own_keys } : null,
+  });
 }
 
 async function acharLoja(chave: string): Promise<SiteDaJornada | null> {

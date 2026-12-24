@@ -277,6 +277,13 @@ export function respostaDoAviso(cookies: string, sufixo: string): string | null 
   return lerResposta(armarioDoPedido(cookies, sufixo));
 }
 
+/** Quem é este navegador para a loja, e se disse "só medir", só pelos cookies do pedido. */
+export function navegadorNoCookie(req: Pick<Request, "headers">, tenantId: string, host: string): { chave: string | null; soMedir: boolean } {
+  const sufixo = isFirstPartyHost(host) ? sufixoDaLoja(host, true, marcaDaLoja(tenantId)) : "";
+  const cookies = req.headers.get("cookie") ?? "";
+  return { chave: lerChave(armarioDoPedido(cookies, sufixo)), soMedir: respostaDoAviso(cookies, sufixo)?.[0] === "2" };
+}
+
 /** A hora guardada na resposta. Sem ela, a mais velha que existe, como na etiqueta: não passa na frente de um "só medir" com hora. */
 export function horaDaResposta(dita: string | null, agora: Date): Date {
   return new Date(Math.min((parseInt(dita?.split(".")[2] ?? "", 36) || 1) * 1000, agora.getTime()));
