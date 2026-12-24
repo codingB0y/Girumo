@@ -61,7 +61,7 @@ before(async () => {
     p_tenant: id.comAnuncio, p_platform: "meta", p_account: "1", p_de: dia(90).slice(0, 10), p_ate: dia(1).slice(0, 10),
     p_linhas: Array.from({ length: 90 }, (_, d) => anuncios.map((ad) => ({
       dia: dia(d + 1).slice(0, 10), custo: 20, impressoes: 100, cliques: 10, campanha: { id: "c1", nome: "Natal" },
-      conjunto: { id: CONJUNTO, nome: "Conjunto" }, anuncio: { id: ad, nome: `Anúncio ${ad}` },
+      conjunto: { id: CONJUNTO, nome: "Conjunto" }, anuncio: { id: ad, nome: `Anúncio ${ad}` }, conversas: 0,
     }))).flat(),
   });
   if (error) throw new Error(`journey_spend_save: ${error.message}`);
@@ -71,7 +71,7 @@ before(async () => {
     p_linhas: anuncios.map((ad) => ({
       dia: dia(1).slice(0, 10), custo: 20, impressoes: 100, cliques: 10, campanha: { id: "c1", nome: "Natal" },
       conjunto: { id: CONJUNTO, nome: "Conjunto" }, anuncio: { id: ad, nome: `Anúncio ${ad}` },
-      ...(ad === "900002" ? { conversas: 9 } : ad === "900003" ? { conversas: 8 } : {}),
+      conversas: ad === "900002" ? 9 : ad === "900003" ? 8 : 0,
     })),
   });
   if (erroDaConversa) throw new Error(`journey_spend_save: ${erroDaConversa.message}`);
