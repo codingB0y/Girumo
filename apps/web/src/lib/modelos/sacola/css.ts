@@ -15,9 +15,9 @@ export const CSS_DA_SACOLA =
   ".gs-aviso:not(:empty){margin:12px 20px 0;padding:10px 12px;border:1px solid var(--gs-l);border-radius:var(--gs-raio,10px);white-space:pre-line}" +
   ".gs-itens{flex:1;overflow-y:auto;overscroll-behavior:contain;list-style:none}.gs .gs-itens{padding:0 20px}" +
   ".gs-itens li{display:grid;grid-template-columns:72px minmax(0,1fr);gap:4px 12px;padding:16px 0}.gs-itens li+li{border-top:1px solid var(--gs-l)}" +
-  ".gs-foto{grid-row:1/4;width:72px;height:90px;object-fit:cover;border-radius:var(--gs-raio,10px)}.gs-nome{grid-column:2;font-weight:600}" +
+  ".gs-foto{grid-row:1/4;width:72px;height:90px;object-fit:cover;background:var(--gs-l);border-radius:var(--gs-raio,10px)}.gs-nome{grid-column:2;font-weight:600}" +
   ".gs-preco{grid-column:2}.gs-preco s{margin-right:6px;font-size:14px}" +
-  ".gs-mexe{grid-column:2;display:flex;flex-wrap:wrap;align-items:center;gap:4px}.gs-mexe output{min-width:32px;text-align:center}" +
+  ".gs-mexe{grid-column:2;display:flex;flex-wrap:wrap;align-items:center;gap:4px}.gs-n{min-width:32px;text-align:center}" +
   ".gs-mexe .gs-tirar{margin-left:auto;padding:0 8px;border:0;text-decoration:underline}" +
   ".gs-fim{padding:16px 20px calc(16px + env(safe-area-inset-bottom))}.gs-fim:empty{display:none}" +
   ".gs-total{display:flex;justify-content:space-between;font-size:18px;font-weight:700}" +

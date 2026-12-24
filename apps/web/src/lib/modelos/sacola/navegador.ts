@@ -98,7 +98,7 @@ function ligar(gaveta: HTMLDialogElement): void {
     if (i.precoCheio) preco.appendChild(el("s", { "aria-label": `De ${reais(i.precoCheio)} por` }, reais(i.precoCheio)));
     preco.appendChild(doc.createTextNode(reais(i.preco)));
     const li = el("li", {});
-    if (i.foto) li.appendChild(el("img", { class: "gs-foto", src: i.foto, alt: "", width: "72", height: "90", decoding: "async" }));
+    li.appendChild(i.foto ? el("img", { class: "gs-foto", src: i.foto, alt: "", width: "72", height: "90", decoding: "async" }) : el("span", { class: "gs-foto" }));
     li.appendChild(el("p", { class: "gs-nome" }, i.nome));
     li.appendChild(preco);
     li.appendChild(
@@ -106,7 +106,7 @@ function ligar(gaveta: HTMLDialogElement): void {
         "div",
         { class: "gs-mexe" },
         botao("menos", i.sku, `Diminuir ${i.nome}`, "\u2212", i.quantidade < 2),
-        el("output", { "aria-label": `Quantidade de ${i.nome}` }, String(i.quantidade)),
+        el("span", { class: "gs-n" }, String(i.quantidade)),
         botao("mais", i.sku, `Aumentar ${i.nome}`, "+", i.quantidade >= QUANTIDADE_MAX),
         botao("tirar", i.sku, `Tirar ${i.nome}`, "Tirar"),
       ),
