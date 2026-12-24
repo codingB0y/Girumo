@@ -184,6 +184,17 @@ test("esquecida não volta por pedido antigo do mesmo contato que chega depois",
   assert.deepEqual(await certo(db().from("journey_keys").select("kind").eq("tenant_id", loja).in("value", ["1100000007", "7"])), []);
 });
 
+test("pedido que passa de uma cliente para o balcão deixa de ser dela", { skip: pular() }, async () => {
+  const ordem = await lancar(loja, 33, 2, TELEFONE, "bling");
+  await pedido(801, { bling_contact_id: 1, order_id: ordem, total: 33 });
+  await rodada();
+  assert.ok((await doBling(801))[0].person_id);
+  await pedido(801, { bling_contact_id: 3, order_id: ordem, total: 33 });
+  assert.equal((await rodada()).erros, 0);
+  const [v] = await doBling(801);
+  assert.deepEqual([v.status, v.person_id, v.credited_at !== null], ["paga", null, true]);
+});
+
 test("duas rodadas ao mesmo tempo não dobram nada; conexão caída fica anotada", { skip: pular() }, async () => {
   await certo(db().from("bling_connections").update({ status: "reconectar" }).eq("tenant_id", loja));
   const novo = await lancar(loja, 12, 1, TELEFONE, "bling");
