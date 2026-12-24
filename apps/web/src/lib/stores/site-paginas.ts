@@ -3,6 +3,8 @@ import "server-only";
 import type { PaginaComConteudo } from "@/lib/produtos/uso";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
+import { semTabelaDeTeste, TESTE_DA_PAGINA, testeNoAr, type TesteNoAr } from "./site-testes";
+
 /**
  * Páginas prontas da loja (`site_pages`, `site_page_versions`, `site_redirects`; M1 da Jornada). Service-role passa
  * por cima do RLS: o filtro `tenant_id` é a proteção real, e toda query leva o seu. Nada aqui olha `site_enabled`:
@@ -56,6 +58,8 @@ export type PaginaNoAr = {
   /** Quando a versão no ar foi publicada. */
   publicadaEm: string | null;
   busca: Conteudo;
+  /** O teste A/B rodando nesta página; null = nenhum. */
+  teste: TesteNoAr | null;
 };
 
 export type MotivoDoCaminho = "caminho_em_uso" | "caminho_reservado" | "caminho_invalido";
@@ -208,21 +212,24 @@ export async function paginasNoArDaLoja(
 
 /** O que a visita vê neste caminho exato. Rascunho e página pausada não saem daqui. */
 export async function paginaNoAr(tenantId: string, caminho: string): Promise<PaginaNoAr | null> {
-  const { data, error } = await getSupabaseAdmin()
-    .from(PAGINAS)
-    .select("id, path, model, published, published_version, published_at, seo")
-    .eq("tenant_id", tenantId)
-    .eq("path", caminho)
-    .eq("status", "no_ar")
+  const consulta = (colunas: string) =>
+    getSupabaseAdmin().from(PAGINAS).select(colunas).eq("tenant_id", tenantId).eq("path", caminho).eq("status", "no_ar");
+  // O teste vem junto: sem teste rodando, a página não faz nenhuma consulta a mais.
+  const colunas = "id, path, model, published, published_version, published_at, seo";
+  let lida = await consulta(`${colunas}, ${TESTE_DA_PAGINA}`)
+    .eq("site_tests.tenant_id", tenantId)
+    .eq("site_tests.status", "rodando")
     .maybeSingle();
-  if (error) throw new Error(error.message);
-  if (!data) return null;
-  const l = data as {
-    id: string; path: string; model: string; published: LinhaDaFoto; published_version: number; published_at: string | null; seo: Conteudo;
+  if (lida.error && semTabelaDeTeste(lida.error.code)) lida = await consulta(colunas).maybeSingle();
+  if (lida.error) throw new Error(lida.error.message);
+  if (!lida.data) return null;
+  const l = lida.data as unknown as {
+    id: string; path: string; model: string; published: LinhaDaFoto; published_version: number; published_at: string | null; seo: Conteudo; site_tests?: unknown;
   };
+  const publicada = paraFoto(l.published);
   return {
-    id: l.id, caminho: l.path, modelo: l.model, versao: l.published_version, publicada: paraFoto(l.published),
-    publicadaEm: l.published_at, busca: l.seo,
+    id: l.id, caminho: l.path, modelo: l.model, versao: l.published_version, publicada, publicadaEm: l.published_at, busca: l.seo,
+    teste: testeNoAr(l.site_tests, publicada.escondidas),
   };
 }
 

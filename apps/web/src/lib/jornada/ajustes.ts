@@ -55,6 +55,8 @@ const corpoDoAviso = z
     politica: z.boolean(),
     vendaSemVisita: z.boolean(),
     lista: z.boolean(),
+    /** A loja diz que aceitou os termos do Google para listas de clientes: sem isto, nenhuma lista vai a ele. */
+    termosDoGoogle: z.boolean(),
   })
   .partial()
   .refine((c) => Object.values(c).some((v) => v !== undefined));
@@ -107,6 +109,7 @@ export function mudarAviso(
     sem_visita: atual.sem_visita === true,
     declarado_em: atual.declarado_em ?? null,
     declarado_por: atual.declarado_por ?? null,
+    ...(atual.termos_google_em ? { termos_google_em: atual.termos_google_em, termos_google_por: atual.termos_google_por ?? null } : {}),
   };
   if (pedido.texto !== undefined) {
     // Quebra de linha e qualquer outro caractere de controle viram espaço.
@@ -131,6 +134,11 @@ export function mudarAviso(
   if (pedido.vendaSemVisita !== undefined) aviso.sem_visita = pedido.vendaSemVisita;
   if (pedido.lista === false) Object.assign(aviso, { declarado_em: null, declarado_por: null });
   if (pedido.lista && !aviso.declarado_em) Object.assign(aviso, { declarado_em: quem.agora, declarado_por: quem.id });
+  if (pedido.termosDoGoogle === false) {
+    delete aviso.termos_google_em;
+    delete aviso.termos_google_por;
+  }
+  if (pedido.termosDoGoogle && !aviso.termos_google_em) Object.assign(aviso, { termos_google_em: quem.agora, termos_google_por: quem.id });
   return { ok: true, aviso };
 }
 
@@ -168,6 +176,7 @@ export type AjustesDaJornada = {
     link: string | null;
     vendaSemVisita: boolean;
     listaDeclaradaEm: string | null;
+    termosDoGoogleEm: string | null;
     /** Visitantes dos últimos 30 dias; `null` com o aviso desligado. */
     respostas: RespostasDoAviso | null;
   };

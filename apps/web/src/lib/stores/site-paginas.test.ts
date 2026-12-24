@@ -84,12 +84,34 @@ test("a página no ar vem da foto publicada, nunca do rascunho, e só com situa�
     publicada: { conteudo: { titulo: "Oi" }, escondidas: ["prova"], versaoDoModelo: 1 },
     publicadaEm: LINHA.published_at,
     busca: { titulo: "Grupo" },
+    teste: null,
   });
   assert.equal(filtro(chamadas[0], "status"), "eq.no_ar");
   assert.equal(filtro(chamadas[0], "path"), "eq./grupo-vip");
   assert.ok(!filtro(chamadas[0], "select")?.includes("draft"));
   tabelas = { [`GET ${PAGINAS}`]: [] };
   assert.equal(await paginaNoAr(LOJA, "/x"), null);
+});
+
+test("o teste A/B vem na mesma consulta da página; sem a tabela no banco, a página abre sem ele", async () => {
+  const teste = { id: ID, field: "titulo", part: "chamada", options: ["Oi", "Olá"], status: "rodando" };
+  tabelas = { [`GET ${PAGINAS}`]: [{ ...LINHA, site_tests: [teste] }] };
+  chamadas.length = 0;
+  assert.deepEqual((await paginaNoAr(LOJA, "/grupo-vip"))?.teste, { id: ID, field: "titulo", options: ["Oi", "Olá"] });
+  assert.equal(chamadas.length, 1);
+  assert.equal(filtro(chamadas[0], "site_tests.status"), "eq.rodando");
+  assert.equal(filtro(chamadas[0], "site_tests.tenant_id"), "eq.loja-a");
+  // Parte escondida no que está no ar: não há o que testar.
+  tabelas = { [`GET ${PAGINAS}`]: [{ ...LINHA, site_tests: [{ ...teste, part: "prova" }] }] };
+  assert.equal((await paginaNoAr(LOJA, "/grupo-vip"))?.teste, null);
+
+  tabelas = {
+    [`GET ${PAGINAS}`]: (c: Chamada) =>
+      filtro(c, "select")?.includes("site_tests")
+        ? { status: 400, corpo: { code: "PGRST200", message: "Could not find a relationship" } }
+        : { status: 200, corpo: [LINHA] },
+  };
+  assert.equal((await paginaNoAr(LOJA, "/grupo-vip"))?.teste, null);
 });
 
 test("listar passa das 1.000 linhas, em ordem estável", async () => {

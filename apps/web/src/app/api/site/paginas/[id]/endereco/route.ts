@@ -6,6 +6,7 @@ import { getPublicSiteUrl } from "@/lib/brand";
 import { conflito, naoAchou, pedidoDeEscrita, recusa, REV_MAX, type RespostaDoEndereco } from "@/lib/modelos/painel-api";
 import { dominiosAtivos, invalidar, registrarNoFunil } from "@/lib/modelos/publicacao";
 import { conferirCaminho, enderecoPublico } from "@/lib/modelos/publicar";
+import { levarTesteAoEndereco } from "@/lib/modelos/teste-ab/no-painel";
 import { ajustesDoSite } from "@/lib/stores/site-ajustes";
 import {
   gravarRedirecionamento, listarPaginas, paginaDaLoja, salvarPagina, type ResultadoDoRedirecionamento,
@@ -126,6 +127,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       if (mudado instanceof Response) return mudado;
       rev = mudado;
       if (pagina.situacao === "no_ar") await registrarNoFunil(tenantId, { modelo: pagina.modelo, caminho });
+      await levarTesteAoEndereco(tenantId, id, caminho);
     }
 
     let url: string | null = null;

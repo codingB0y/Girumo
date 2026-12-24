@@ -2,6 +2,8 @@ import "server-only";
 
 import { revalidateTag, unstable_cache } from "next/cache";
 
+import { enderecosDaLoja, lerSite } from "@/lib/stores/jornada-sites";
+
 import { caminhoValido } from "./caminho";
 import { UUID_RE } from "./campos";
 import { fonteDoSite, type AjustesDaLoja, type BlogDaLoja, type MapaDoSite, type PaginaLida } from "./leitura";
@@ -90,6 +92,11 @@ export function paginasDaBusca(tenantId: string): Promise<{ caminho: string; pub
 
 export function medidorDaLoja(tenantId: string): Promise<{ chave: string } | null> {
   return guardado(["medidor", tenantId], [tagDaLoja(tenantId)], () => fonteDoSite.medidor(tenantId));
+}
+
+/** Onde o cookie do visitante pode valer. Só o teste A/B pede, em domínio de lojista. */
+export function hostsDaLoja(tenantId: string): Promise<string[]> {
+  return guardado(["hosts", tenantId], [tagDaLoja(tenantId)], async () => (await enderecosDaLoja(await lerSite(tenantId))).dominios);
 }
 
 /** Publicar, pausar, voltar versão, trocar título ou caminho: `caminhos` = o de agora e o de antes. */

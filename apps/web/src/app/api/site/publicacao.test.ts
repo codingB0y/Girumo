@@ -10,7 +10,7 @@ import type { WorkStore } from "next/dist/server/app-render/work-async-storage.e
 
 import { MENSAGEM_BLOQUEIO } from "@/lib/auth/modulos";
 import type {
-  ErroDoSite, RespostaDaPublicacao, RespostaDasVersoes, RespostaDoEditor, RespostaDoEndereco,
+  ErroDoSite, RespostaDaPublicacao, RespostaDasVersoes, RespostaDoEditor, RespostaDoEndereco, RespostaDoTeste,
 } from "@/lib/modelos/painel-api";
 import { MODELOS_PRONTOS } from "@/lib/modelos/registro";
 import { modeloDeTeste } from "@/lib/modelos/teste/modelo-de-teste";
@@ -78,6 +78,7 @@ function bancoInicial(): Record<string, Linha[]> {
     site_pages: [pagina(LOJA, PAGINA, "/grupo-vip"), pagina(OUTRA, PAGINA_DA_OUTRA, "/da-outra")],
     site_page_versions: [],
     site_redirects: [],
+    site_tests: [],
     site_settings: [
       { tenant_id: LOJA, slug: "loja-exemplo", brand: { nome: "Loja Exemplo" }, menu: [], tracking: {}, updated_at: AGORA },
       { tenant_id: OUTRA, slug: "outra-loja", brand: { nome: "Outra" }, menu: [], tracking: {}, updated_at: AGORA },
@@ -135,8 +136,27 @@ function publicar(c: { p_tenant: string; p_page: string; p_rev: number; p_por: s
   const versao = Number(p.published_version ?? 0) + 1;
   const foto = structuredClone({ conteudo: p.draft, escondidas: p.hidden, versao_do_modelo: p.model_version });
   banco.site_page_versions.push({ page_id: c.p_page, tenant_id: c.p_tenant, version: versao, content: foto, published_by: c.p_por, published_at: AGORA });
+  pararTestes(p, foto);
   Object.assign(p, { published: foto, published_version: versao, published_at: AGORA, status: "no_ar", rev: c.p_rev + 1 });
   return [200, versao];
+}
+
+/** O gatilho `site_tests_stop`, só o caso do campo que mudou. */
+function pararTestes(p: Linha, foto: { conteudo: unknown }): void {
+  for (const t of banco.site_tests.filter((t) => t.page_id === p.id && t.status === "rodando")) {
+    if ((foto.conteudo as Linha)[t.field as string] === (p.published as { conteudo: Linha } | null)?.conteudo[t.field as string]) continue;
+    Object.assign(t, { status: "parado", ended_at: AGORA, reason: "campo_mudou" });
+  }
+}
+
+function comecar(c: Linha): Resultado {
+  if (banco.site_tests.some((t) => t.page_id === c.p_page && t.status === "rodando")) return levantou("ja_existe");
+  const id = randomUUID();
+  banco.site_tests.push({
+    id, tenant_id: c.p_tenant, page_id: c.p_page, field: c.p_field, part: c.p_part, options: c.p_options,
+    addresses: c.p_addresses, status: "rodando", started_at: AGORA, ended_at: null, winner: null, reason: null,
+  });
+  return [200, id];
 }
 
 /** `site_redirects_guard`: o destino não pode levar de volta à origem. */
@@ -185,11 +205,13 @@ function responder(metodo: string, url: URL, corpo: unknown, objeto: boolean, pr
   const depois = (r: Resultado): Resultado => (quebrado[chave] === "depois" ? [500, { code: "XX000", message: "segredo do banco" }] : r);
 
   if (chave === "POST rpc/site_publish") return depois(publicar(corpo as Parameters<typeof publicar>[0]));
+  if (chave === "POST rpc/site_test_start") return comecar(corpo as Linha);
+  if (chave === "POST rpc/site_test_results") return [200, resultado];
   if (!(tabela in banco)) return [500, { message: `falso: inesperado ${chave}` }];
   if (metodo === "GET") {
     const achadas = banco[tabela].filter((l) => passa(l, url));
     if (url.searchParams.get("order") === "version.desc") achadas.sort((a, b) => Number(b.version) - Number(a.version));
-    return umOuVarios(structuredClone(achadas), objeto);
+    return umOuVarios(structuredClone(achadas.slice(0, Number(url.searchParams.get("limit") ?? achadas.length))), objeto);
   }
   if (metodo === "POST") return depois(inserir(tabela, url, [corpo].flat() as Linha[], prefer));
   const alvos = banco[tabela].filter((l) => passa(l, url));
@@ -237,6 +259,8 @@ type RotaDeVersao = (req: Request, c: { params: Promise<{ id: string; versao: st
 
 let abrir: Rota, salvarRota: Rota, publicarRota: Rota, situacaoRota: Rota, enderecoRota: Rota, buscaRota: Rota, versoesRota: Rota;
 let restaurarRota: RotaDeVersao;
+let verTeste: Rota, comecarRota: Rota, pararRota: Rota;
+let resultado: unknown;
 let tags: string[] = [];
 let noEscopo: <T>(f: () => Promise<T>) => Promise<T>;
 const ambiente = process.env.NEXT_PUBLIC_SITE_URL;
@@ -267,6 +291,8 @@ before(async () => {
   ({ PUT: buscaRota } = await import("./paginas/[id]/busca/route"));
   ({ GET: versoesRota } = await import("./paginas/[id]/versoes/route"));
   ({ POST: restaurarRota } = await import("./paginas/[id]/versoes/[versao]/route"));
+  ({ GET: verTeste, POST: comecarRota } = await import("./paginas/[id]/teste/route"));
+  ({ POST: pararRota } = await import("./paginas/[id]/teste/parar/route"));
 });
 after(() => {
   supabase.close();
@@ -280,6 +306,7 @@ beforeEach(() => {
   quebrado = {};
   antesDe = {};
   tags = [];
+  resultado = { opcoes: [{ pessoas: 0, converteram: 0 }, { pessoas: 0, converteram: 0 }], fora: 0 };
 });
 
 function pedir(metodo: string, corpo?: unknown): Request {
@@ -340,6 +367,8 @@ function soDaLoja(): void {
       assert.equal((c.corpo as Linha).p_tenant, LOJA);
     } else if (tabela === "organizations") {
       assert.equal(c.url.searchParams.get("id"), `eq.${LOJA}`);
+    } else if (tabela.startsWith("rpc/site_test_")) {
+      assert.equal((c.corpo as Linha).p_tenant, LOJA);
     } else if (!(tabela in banco)) {
       continue;
     } else if (c.metodo === "POST") {
@@ -1119,4 +1148,228 @@ test("salvar: texto em blocos vai até 1 MB; os outros modelos continuam em 200 
   const r = await salvarCom(PAGINA, { ...PRONTO, titulo: "a".repeat(250 * 1024) });
   registro["grupo-vip"] = { modelo: modeloDeTeste };
   assert.equal(r.status, 413);
+});
+
+// ---- teste A/B (X4) ----
+
+const PUBLICADO = { ...PRONTO, titulo: "Título no ar" };
+
+function comTeste(extra: Linha = {}): void {
+  Object.assign(daPagina(), {
+    draft: structuredClone(PUBLICADO),
+    published: { conteudo: structuredClone(PUBLICADO), escondidas: [], versao_do_modelo: 1 },
+    published_version: 1, published_at: AGORA, status: "no_ar", ...extra,
+  });
+  for (const linha of banco.tenant_settings) linha.journey_enabled = true;
+}
+
+const GETTeste = (id = PAGINA) => noEscopo(() => verTeste(pedir("GET"), ctx(id)));
+const POSTComecar = (corpo: unknown = { campo: "titulo", variacoes: ["Outro título"] }, id = PAGINA) =>
+  noEscopo(() => comecarRota(pedir("POST", corpo), ctx(id)));
+const POSTParar = (opcao: number, teste: unknown = banco.site_tests[0]?.id, id = PAGINA) =>
+  noEscopo(() => pararRota(pedir("POST", { teste, opcao }), ctx(id)));
+const lerTeste = async (r: Response) => {
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get("cache-control"), "no-store");
+  return (await r.json()) as RespostaDoTeste;
+};
+
+test("sem teste: os campos que dão para testar, com o texto que está no ar", async () => {
+  comTeste();
+  const lido = await lerTeste(await GETTeste());
+  assert.equal(lido.motivo, null);
+  assert.equal(lido.jornadaLigada, true);
+  assert.equal(lido.teste, null);
+  assert.deepEqual(lido.campos, [{ campo: "titulo", nome: "Título", nomeDaParte: "Chamada", max: 80, publicada: "Título no ar" }]);
+  soDaLoja();
+});
+
+test("motivo de não poder começar: Jornada desligada, página pausada ou rascunho", async () => {
+  comTeste();
+  for (const linha of banco.tenant_settings) linha.journey_enabled = false;
+  assert.match((await lerTeste(await GETTeste())).motivo ?? "", /Jornada está desligada/);
+  const r = await POSTComecar();
+  assert.equal(r.status, 409);
+  assert.match((await erroDe(r)).error, /Jornada/);
+
+  comTeste({ status: "pausada" });
+  assert.match((await lerTeste(await GETTeste())).motivo ?? "", /no ar/);
+  assert.equal((await POSTComecar()).status, 409);
+  comTeste({ status: "rascunho", published: null, published_version: null });
+  assert.equal((await POSTComecar()).status, 409);
+  assert.equal(banco.site_tests.length, 0);
+});
+
+test("começar grava a publicada, as variações e os endereços da página, e derruba o cache", async () => {
+  comTeste();
+  const r = await POSTComecar({ campo: "titulo", variacoes: ["  Outro título  ", "Mais um"] });
+  assert.equal(r.status, 200);
+  const [t] = banco.site_tests;
+  assert.deepEqual(t.options, ["Título no ar", "Outro título", "Mais um"]);
+  assert.equal(t.part, "chamada");
+  assert.equal(t.tenant_id, LOJA);
+  assert.deepEqual(t.addresses, ["www.girumo.test/s/loja-exemplo/grupo-vip"]);
+  assert.ok(tags.includes(noCaminho("/grupo-vip")));
+  soDaLoja();
+
+  const de_novo = await POSTComecar();
+  assert.equal(de_novo.status, 409);
+  assert.match((await erroDe(de_novo)).error, /já tem um teste/);
+});
+
+test("começar recusa campo que não se testa, opção repetida, vazia ou grande", async () => {
+  comTeste();
+  for (const corpo of [
+    { campo: "apoio", variacoes: ["x"] },
+    { campo: "botao", variacoes: ["x"] },
+    { campo: "nao_existe", variacoes: ["x"] },
+    { campo: "titulo", variacoes: [] },
+    { campo: "titulo", variacoes: ["Título no ar"] },
+    { campo: "titulo", variacoes: ["a", "b", "c"] },
+    { campo: "titulo", variacoes: ["a".repeat(81)] },
+    { campo: "titulo", variacoes: ["duas\nlinhas"] },
+    { campo: "titulo" },
+  ]) {
+    assert.equal((await POSTComecar(corpo)).status, 400, JSON.stringify(corpo));
+  }
+  assert.equal(banco.site_tests.length, 0);
+});
+
+test("acompanhar: resultado por opção, veredito e os endereços de um domínio novo", async () => {
+  comTeste();
+  await POSTComecar();
+  resultado = { opcoes: [{ pessoas: 40, converteram: 2 }, { pessoas: 41, converteram: 3 }], fora: 2 };
+  banco.custom_domains.push({ tenant_id: LOJA, purpose: "links", hostname: "links.loja-exemplo.com.br", status: "active" });
+  const lido = await lerTeste(await GETTeste());
+  assert.equal(lido.teste?.situacao, "rodando");
+  assert.equal(lido.teste?.nomeDoCampo, "Título");
+  assert.deepEqual(lido.teste?.opcoes, ["Título no ar", "Outro título"]);
+  assert.deepEqual(lido.teste?.resultado, {
+    opcoes: [{ pessoas: 40, converteram: 2 }, { pessoas: 41, converteram: 3 }], fora: 2,
+    veredito: { estado: "poucas", faltam: 119 },
+  });
+  assert.equal((banco.site_tests[0].addresses as string[]).length, 2);
+  soDaLoja();
+});
+
+test("parar mantendo a publicada não mexe na página", async () => {
+  comTeste();
+  await POSTComecar();
+  tags = [];
+  const r = await POSTParar(0);
+  assert.equal(r.status, 200);
+  assert.deepEqual([banco.site_tests[0].status, banco.site_tests[0].winner, banco.site_tests[0].reason], ["parado", 0, "escolhida"]);
+  assert.equal(daPagina().published_version, 1);
+  assert.ok(tags.includes(noCaminho("/grupo-vip")));
+  assert.equal((await POSTParar(0)).status, 409);
+  soDaLoja();
+});
+
+test("parar escolhendo uma variação publica uma versão nova com ela", async () => {
+  comTeste();
+  await POSTComecar();
+  const r = await POSTParar(1);
+  assert.equal(r.status, 200);
+  assert.equal(daPagina().published_version, 2);
+  assert.equal((daPagina().published as { conteudo: Linha }).conteudo.titulo, "Outro título");
+  assert.equal((daPagina().draft as Linha).titulo, "Outro título");
+  assert.deepEqual([banco.site_tests[0].status, banco.site_tests[0].winner, banco.site_tests[0].reason], ["parado", 1, "escolhida"]);
+  assert.ok(chamadas.some((c) => c.url.pathname.endsWith("/rpc/site_publish")));
+  soDaLoja();
+});
+
+test("escolher variação com mudança não publicada: 409, nada muda", async () => {
+  comTeste();
+  await POSTComecar();
+  daPagina().draft = { ...PUBLICADO, apoio: "Ainda escrevendo" };
+  const r = await POSTParar(1);
+  assert.equal(r.status, 409);
+  assert.match((await erroDe(r)).error, /não publicad/);
+  assert.equal(daPagina().published_version, 1);
+  assert.equal((daPagina().draft as Linha).titulo, "Título no ar");
+  assert.equal(banco.site_tests[0].status, "rodando");
+});
+
+test("publicação recusada ou com erro: o rascunho volta e o teste segue", async () => {
+  comTeste();
+  await POSTComecar();
+  daPagina().confirmed = [];
+  const recusada = await POSTParar(1);
+  assert.equal(recusada.status, 422);
+  assert.equal((daPagina().draft as Linha).titulo, "Título no ar");
+  assert.equal(banco.site_tests[0].status, "rodando");
+
+  daPagina().confirmed = ["beneficios.texto"];
+  quebrado = { "POST rpc/site_publish": "antes" };
+  assert.equal((await POSTParar(1)).status, 500);
+  assert.equal((daPagina().draft as Linha).titulo, "Título no ar");
+  assert.equal(daPagina().published_version, 1);
+  assert.equal(banco.site_tests[0].status, "rodando");
+});
+
+test("opção que o teste não tem e pedido torto: 400", async () => {
+  comTeste();
+  await POSTComecar();
+  assert.equal((await POSTParar(2)).status, 400);
+  assert.equal((await POSTParar(3)).status, 400);
+  assert.equal((await POSTParar(0, "x")).status, 400);
+  assert.equal(banco.site_tests[0].status, "rodando");
+});
+
+test("loja B não lê, não começa e não para o teste da A; vendedora leva 403", async () => {
+  comTeste();
+  await POSTComecar();
+  const daA = banco.site_tests[0].id as string;
+  chamadas.length = 0;
+  assert.equal((await GETTeste(PAGINA_DA_OUTRA)).status, 404);
+  assert.equal((await POSTComecar(undefined, PAGINA_DA_OUTRA)).status, 404);
+  // O id do teste da A numa página da loja da sessão (vista agora como B).
+  banco.site_tests[0].tenant_id = OUTRA;
+  banco.site_tests[0].page_id = PAGINA_DA_OUTRA;
+  assert.equal((await POSTParar(0, daA)).status, 404);
+  assert.equal((await POSTParar(1, daA, PAGINA_DA_OUTRA)).status, 404);
+  assert.equal(banco.site_tests[0].status, "rodando");
+  soDaLoja();
+
+  papel = "seller";
+  for (const r of await Promise.all([GETTeste(), POSTComecar(), POSTParar(0, daA)])) assert.equal(r.status, 403);
+});
+
+test("conta que falha: o teste volta sem números, e ainda dá para parar", async () => {
+  comTeste();
+  await POSTComecar();
+  quebrado["POST rpc/site_test_results"] = "antes";
+  const lido = await lerTeste(await GETTeste());
+  assert.equal(lido.teste?.situacao, "rodando");
+  assert.equal(lido.teste?.resultado, null);
+  assert.equal((await POSTParar(0)).status, 200);
+});
+
+test("mudar o endereço com o teste no ar: o endereço novo entra na conta", async () => {
+  comTeste();
+  await POSTComecar();
+  assert.equal((await PUTEndereco("/natal", daPagina().rev as number)).status, 200);
+  assert.deepEqual(banco.site_tests[0].addresses, [
+    "www.girumo.test/s/loja-exemplo/grupo-vip", "www.girumo.test/s/loja-exemplo/natal",
+  ]);
+  soDaLoja();
+});
+
+test("parar grava os endereços que a página tem na hora", async () => {
+  comTeste();
+  await POSTComecar();
+  banco.custom_domains.push({ tenant_id: LOJA, purpose: "links", hostname: "links.loja-exemplo.com.br", status: "active" });
+  assert.equal((await POSTParar(0)).status, 200);
+  assert.equal((banco.site_tests[0].addresses as string[]).length, 2);
+  soDaLoja();
+});
+
+test("publicou a escolhida e não deu para anotar quem venceu: a resposta continua 200", async () => {
+  comTeste();
+  await POSTComecar();
+  antesDe["PATCH site_tests"] = () => {
+    if (daPagina().published_version === 2) quebrado["PATCH site_tests"] = "antes";
+  };
+  assert.equal((await POSTParar(1)).status, 200);
+  assert.equal((daPagina().published as { conteudo: Linha }).conteudo.titulo, "Outro título");
 });

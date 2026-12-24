@@ -96,6 +96,7 @@ function cenario(o: Cenario = {}) {
       return tenantId === A ? { produtos: o.catalogo ?? [], categorias: ["conjuntos", "vazia"] } : { produtos: [], categorias: [] };
     },
     itens: async (tenantId, skus) => ITENS.filter((i) => tenantId === A && skus.includes(i.sku)),
+    hostsDaLoja: async () => [],
     modelo: (id) =>
       id === "catalogo" ? { modelo: CATEGORIAS }
       : id === "loja" ? { modelo: modeloDaSacola }
