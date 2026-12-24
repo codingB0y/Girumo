@@ -177,7 +177,8 @@ create trigger journey_sales_order_gone
 -- 6) Gravar uma venda. p_venda tem o nome das colunas, e campo ausente ou nulo quer dizer "não mexe". A chamada fala por
 --    uma fonte: yampi_order_id (Yampi), bling_order_id com ou sem order_id (Bling), ou só order_id (lançada à mão).
 --    Linha nova precisa de status, sold_at e value; sem eles a chamada só atualiza o que existe, e devolve nulo quando
---    não há o que atualizar. Erro de dado sai como 'venda_invalida', sem o conteúdo.
+--    não há o que atualizar. `sem_pessoa: true` (Bling ou à mão, sem person_id) diz que o pedido não tem cliente: tira a
+--    pessoa e o telefone da linha que não tem par na Yampi. Erro de dado sai como 'venda_invalida', sem o conteúdo.
 create or replace function public.journey_sale_upsert(p_tenant uuid, p_venda jsonb)
 returns uuid
 language plpgsql
@@ -195,6 +196,7 @@ declare
   v_dupla  uuid;
   v_outra  uuid;
   v_yampi  boolean;
+  v_sem    boolean;               -- a fonte diz que o pedido não tem cliente
   v_vai    boolean;               -- o lado da Yampi que v_y entrega
   v_volta  boolean;               -- e o que v_a devolve
   v_bling  boolean;               -- a loja tem o Bling ligado (a regra de blingAtivo)
@@ -222,6 +224,10 @@ begin
      or char_length(concat(n.yampi_order_id, n.yampi_number, n.store_number)) > 300
      or jsonb_typeof(n.items) not in ('array', 'null') then
     raise exception 'venda_invalida';
+  end if;
+  v_sem := not v_yampi and n.person_id is null and coalesce((p_venda ->> 'sem_pessoa')::boolean, false);
+  if v_sem then
+    n.phone_key := null;
   end if;
   -- Só estes quatro campos de cada item: o pedido inteiro da fonte traz dado da pessoa.
   n.items := case when jsonb_typeof(n.items) = 'array' then coalesce((
@@ -318,6 +324,14 @@ begin
     return v_r.id;  -- aviso velho
   end if;
   v_largou := array[v_r.person_id];
+  -- Antes de procurar o par: nem o telefone antigo casa, nem a pessoa antiga vai para o par novo.
+  if v_sem and v_r.yampi_order_id is null and num_nonnulls(v_r.person_id, v_r.phone_key) > 0 then
+    delete from public.journey_sale_credits c where c.tenant_id = p_tenant and c.sale_id = v_r.id;
+    update public.journey_sales s
+       set person_id = null, phone_key = null, credited_at = null, updated_at = clock_timestamp()
+     where s.id = v_r.id
+    returning s.* into v_r;
+  end if;
 
   -- A venda de orders estava em outra linha (chegou antes do id do Bling): é o mesmo pedido.
   if n.order_id is not null and v_r.order_id is distinct from n.order_id then

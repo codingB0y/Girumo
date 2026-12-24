@@ -693,6 +693,60 @@ begin
   perform pg_temp.zera(ta);
 end $$;
 
+-- 5d) sem_pessoa: o pedido do Bling que trocou de cliente para "Consumidor final" sai da pessoa antiga.
+do $$
+declare
+  ta constant uuid := '20a70000-0000-4000-8000-00000000000a';
+  sem constant jsonb := '{"sem_pessoa": true, "phone_key": null}';
+  a uuid; b uuid; c uuid; o uuid; p uuid; q uuid; g uuid;
+  s public.journey_sales;
+  v_foto text;
+begin
+  perform pg_temp.bling_ligado(ta, true);
+  insert into public.journey_people (tenant_id) values (ta) returning id into p;
+  insert into public.journey_people (tenant_id) values (ta) returning id into q;
+  insert into public.journey_visitors (tenant_id, visitor_key) values (ta, rpad('aaaaa', 26, '0')) returning id into g;
+  a := pg_temp.venda(ta, '{"bling_order_id": 1}', jsonb_build_object('person_id', p, 'visitor_id', g, 'visitor_via', 'codigo'));
+  b := pg_temp.venda(ta, '{"bling_order_id": 2}', jsonb_build_object('person_id', p, 'value', 7));
+  -- Solta e com o telefone antigo: não pode casar com quem deixou de ser a cliente.
+  c := pg_temp.venda(ta, '{"yampi_order_id": "y1"}', jsonb_build_object('value', 50));
+  insert into public.journey_sale_credits (tenant_id, sale_id, model, via, certainty) values (ta, a, 'ultimo', 'recompra', 'telefone');
+  update public.journey_sales set credited_at = now() where tenant_id = ta;
+  perform pg_temp.venda(ta, '{"bling_order_id": 1}', sem || '{"value": 50}');
+  s := pg_temp.linha(a);
+  perform pg_temp.espera(num_nonnulls(s.person_id, s.phone_key, s.credited_at, s.yampi_order_id) = 0 and s.visitor_id = g and s.visitor_via = 'codigo'
+    and s.forgotten_at is null and not exists (select 1 from public.journey_sale_credits where sale_id = a), 'sem_pessoa: ficou com a pessoa antiga');
+  perform pg_temp.espera((pg_temp.linha(b)).credited_at is null and (pg_temp.linha(b)).person_id = p, 'sem_pessoa: as outras compras dela não voltaram para a fila');
+  v_foto := pg_temp.foto(ta);
+  perform pg_temp.venda(ta, '{"bling_order_id": 1}', sem || '{"value": 50}');
+  perform pg_temp.espera(pg_temp.foto(ta) = v_foto, 'sem_pessoa: repetir mudou alguma coisa');
+  -- Com person_id na chamada, ou vindo da Yampi, o sinal não vale.
+  perform pg_temp.venda(ta, '{"bling_order_id": 1}', '{"sem_pessoa": true, "value": 50}'::jsonb || jsonb_build_object('person_id', q));
+  perform pg_temp.venda(ta, '{"yampi_order_id": "y9"}', jsonb_build_object('person_id', q, 'value', 9));
+  perform pg_temp.venda(ta, '{"yampi_order_id": "y9"}', sem || '{"value": 9}');
+  perform pg_temp.espera((pg_temp.linha(a)).person_id = q and (select person_id from public.journey_sales where tenant_id = ta and yampi_order_id = 'y9') = q, 'sem_pessoa: valeu onde não devia');
+  -- Com par na Yampi, a pessoa veio de outra prova: fica.
+  delete from public.journey_sales where tenant_id = ta;
+  a := pg_temp.venda(ta, '{"bling_order_id": 1}', jsonb_build_object('person_id', p));
+  perform pg_temp.venda(ta, '{"yampi_order_id": "y1"}');
+  v_foto := pg_temp.foto(ta);
+  perform pg_temp.venda(ta, '{"bling_order_id": 1}', sem);
+  perform pg_temp.espera(pg_temp.foto(ta) = v_foto, 'sem_pessoa: o par com a Yampi perdeu a pessoa');
+  -- O par que nasce nesta mesma chamada, pelo número, traz a pessoa da Yampi, e não a antiga.
+  delete from public.journey_sales where tenant_id = ta;
+  a := pg_temp.venda(ta, '{"bling_order_id": 1}', jsonb_build_object('person_id', p));
+  perform pg_temp.venda(ta, '{"yampi_order_id": "y1", "yampi_number": "501"}', jsonb_build_object('person_id', q, 'phone_key', '1100000002'));
+  perform pg_temp.venda(ta, '{"bling_order_id": 1, "store_number": "501"}', sem);
+  s := pg_temp.linha(a);
+  perform pg_temp.espera((s.yampi_order_id, s.person_id, s.phone_key) = ('y1', q, '1100000002'), 'sem_pessoa: o par pelo número ficou com a pessoa antiga');
+  -- Venda lançada à mão também.
+  o := pg_temp.pedido(ta, 'manual');
+  b := pg_temp.venda(ta, jsonb_build_object('order_id', o), jsonb_build_object('person_id', p));
+  perform pg_temp.venda(ta, jsonb_build_object('order_id', o), sem);
+  perform pg_temp.espera((pg_temp.linha(b)).person_id is null, 'sem_pessoa: venda lançada à mão');
+  perform pg_temp.zera(ta);
+end $$;
+
 -- 6) As funções: assinatura, search_path vazio, EXECUTE só do service_role.
 do $$
 declare

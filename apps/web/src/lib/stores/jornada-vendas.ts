@@ -38,6 +38,11 @@ export type VendaParaGravar = {
   /** Como veio da fonte. Só a chave (DDD + 8 finais) sai daqui. */
   telefone?: string | null;
   pessoaId?: string | null;
+  /**
+   * O pedido do Bling, ou a venda à mão, não tem cliente ("Consumidor final"): tira a pessoa e o telefone que a linha
+   * tinha. Não vale com `pessoaId`, nem em linha com par na Yampi, onde a pessoa veio de outra prova.
+   */
+  semPessoa?: boolean;
   itens?: ItemDaVenda[] | null;
   visitante?: { id: string; via: ViaDaLigacao } | null;
   detalhePendente?: boolean;
@@ -61,6 +66,7 @@ export async function gravarVenda(tenantId: string, v: VendaParaGravar): Promise
       value: v.valor,
       phone_key: v.telefone ? chaveDoTelefone(v.telefone) : undefined,
       person_id: v.pessoaId,
+      sem_pessoa: v.semPessoa,
       items: v.itens,
       visitor_id: v.visitante?.id,
       visitor_via: v.visitante?.via,

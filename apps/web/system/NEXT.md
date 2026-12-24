@@ -595,6 +595,8 @@ branch `feat/google-ads-conectar-tela`.
 - **Gravar (V2a, V2b, V2c):** sempre por `gravarVenda`. Campo ausente ou nulo não mexe. Sem `situacao`, `em` e `valor` a
   chamada só atualiza, e devolve nulo se a linha não existe: é assim que se grava o `ignorado` do Bling
   (`situacaoDoBling(...).cria === false`) e o detalhe do V2c;
+- pedido que trocou de cliente para "Consumidor final": `semPessoa: true`, porque `pessoaId` nulo não mexe. Não muda linha
+  com par na Yampi;
 - a função não confere `journey_enabled`, e um pedido, pessoa ou visitante de outra loja vira nulo sem erro;
 - itens são `{ nome, sku, quantidade, preco }`; qualquer outro campo do item é descartado;
 - dois números conhecidos e diferentes (`store_number`, `yampi_number`) nunca casam por telefone e valor; o número que

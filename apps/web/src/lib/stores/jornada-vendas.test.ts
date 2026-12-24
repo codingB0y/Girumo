@@ -90,6 +90,8 @@ test("gravarVenda manda o nome das colunas, a chave do telefone e nunca o númer
   });
   await gravarVenda("loja-a", { fonte: { yampiOrderId: "y1", numero: "501", em: new Date("2026-12-10T16:00:00Z") }, situacao: "aberta" });
   assert.deepEqual(pedidos[1].corpo?.p_venda, { yampi_order_id: "y1", yampi_number: "501", yampi_at: "2026-12-10T16:00:00.000Z", status: "aberta" });
+  await gravarVenda("loja-a", { fonte: { blingOrderId: 7 }, semPessoa: true });
+  assert.deepEqual(pedidos[2].corpo?.p_venda, { bling_order_id: 7, sem_pessoa: true });
 });
 
 test("vendasSemLinha chama a função da loja e lê o valor como número", async () => {
