@@ -5,7 +5,7 @@ import { abrir, selar } from "@/lib/security/secret-box";
 import { hashDoEstado } from "@/lib/stores/bling-oauth-states";
 import { contextoDoRefreshGoogle, type ConexaoGoogleAds } from "@/lib/stores/googleads-conexoes";
 
-import { concluirRetorno, desconectar, estadoDaConexao, iniciarConexao, type DepsConexao } from "./conexao";
+import { concluirRetorno, desconectar, estadoDaConexao, googleAdsLiberado, iniciarConexao, type DepsConexao } from "./conexao";
 import { ErroOAuthGoogle, ESCOPOS_GOOGLE } from "./oauth";
 
 const CHAVE = Buffer.alloc(32, 7);
@@ -103,6 +103,19 @@ test("começar sem chat (flowId nulo) também vale", async () => {
   const { r } = await comecar(deps, null);
   assert.equal(r.status, 200);
   assert.equal(e.estados[0].flowId, null);
+});
+
+test("liberado com o chat ou com a Jornada; com nenhum dos dois, conectar dá 403", async () => {
+  const lidas: string[] = [];
+  const le = (valor: boolean) => async (t: string) => (lidas.push(t), valor);
+  for (const [chat, jornada, esperado] of [[true, false, true], [false, true, true], [false, false, false]] as const) {
+    const ligado = (t: string) => googleAdsLiberado(t, { chat: le(chat), jornada: le(jornada) });
+    assert.equal(await ligado("loja-a"), esperado);
+    const { r } = await comecar(montar({ ligado }).deps, null);
+    assert.equal(r.status, esperado ? 200 : 403);
+    if (!esperado) assert.equal((r.corpo as { code: string }).code, "chat_disabled");
+  }
+  assert.ok(lidas.every((t) => t === "loja-a"));
 });
 
 test("começar: chat desligado 403, sem env 503, limitado 429, chat de outra loja ou malformado 404", async () => {

@@ -98,6 +98,9 @@ export function classifyRequest(pathname: string, method: string): AccessKind {
   //
   // /api/cron/jornada: vendas e crédito da Jornada a cada 5 min, e a faxina às 07:00 UTC. Fora desta lista
   // nenhuma venda ganha origem e os eventos vencidos nunca saem.
+  //
+  // /api/cron/anuncios: o gasto do Google Ads para a Jornada, 4 vezes por dia. Fora desta lista o gasto
+  // para de entrar e o relatório mostra venda sem custo.
   if (
     pathname === "/api/cron/emails" ||
     pathname === "/api/notifications/alerts" ||
@@ -107,7 +110,8 @@ export function classifyRequest(pathname: string, method: string): AccessKind {
     pathname === "/api/cron/yampi" ||
     pathname === "/api/cron/rastreio" ||
     pathname === "/api/cron/produtos" ||
-    pathname === "/api/cron/jornada"
+    pathname === "/api/cron/jornada" ||
+    pathname === "/api/cron/anuncios"
   ) {
     return "cron";
   }
