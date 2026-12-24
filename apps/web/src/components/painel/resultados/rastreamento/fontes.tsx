@@ -11,8 +11,8 @@ import { AJUDA, Cartao } from "./comum";
 
 const ESTADO: Record<SituacaoDaFonte, { texto: string; cor: string; ponto: string }> = {
   ok: { texto: "Funcionando", cor: "text-success-700", ponto: "bg-success-700" },
-  parada: { texto: "Parada", cor: "text-danger-700", ponto: "bg-danger-700" },
-  nao_ligada: { texto: "Não ligada", cor: "text-slate-600", ponto: "bg-slate-600" },
+  parada: { texto: "Parado", cor: "text-danger-700", ponto: "bg-danger-700" },
+  nao_ligada: { texto: "Não ligado", cor: "text-slate-600", ponto: "bg-slate-600" },
   erro: { texto: "Não deu para ler", cor: "text-slate-600", ponto: "bg-line-200" },
 };
 
