@@ -4,13 +4,12 @@ import { useEffect, useRef, useState } from "react";
 
 import { Folha } from "@/components/painel/folha";
 import { BOTAO, CARTAO } from "@/components/painel/resultados/funil/alternar";
-import { CLASSE_DO_CAMPO, CLASSE_DO_ROTULO } from "@/components/painel/vendas/itens-da-venda";
+import { ANEL_DE_FOCO, CLASSE_DO_CAMPO, CLASSE_DO_ROTULO } from "@/components/painel/vendas/itens-da-venda";
 import { dayBROf, diaMesBR } from "@/lib/date-br";
-import type { FichaDaPessoa, PessoaNaLista } from "@/lib/jornada/pessoas";
-import { AVISO_DE_UNIR, nomeDaPessoa, resumoDaPessoa } from "@/lib/jornada/tela-clientes";
+import type { FichaDaPessoa } from "@/lib/jornada/pessoas";
+import { achadasParaUnir, AVISO_DE_UNIR, nomeDaPessoa, resumoDaPessoa } from "@/lib/jornada/tela-clientes";
 import { mensagemDeErro } from "@/lib/painel/vendas";
 import { formatPhoneBR } from "@/lib/phone";
-import { contagem } from "@/lib/resultados/anuncios-tela";
 import { cn } from "@/lib/utils";
 
 import { lerFichaDaRota } from "./use-ficha";
@@ -57,7 +56,7 @@ export function DialogoDeUnir({
   aoUnir: (id: string) => void;
 }) {
   const [texto, setTexto] = useState("");
-  const [achadas, setAchadas] = useState<PessoaNaLista[] | null>(null);
+  const [achadas, setAchadas] = useState<ReturnType<typeof achadasParaUnir> | null>(null);
   const [outra, setOutra] = useState<FichaDaPessoa | null>(null);
   const [erro, setErro] = useState("");
   const [enviando, setEnviando] = useState(false);
@@ -74,11 +73,26 @@ export function DialogoDeUnir({
         if (esta !== busca.current) return;
         if (!("pessoas" in r)) return setErro(r.mensagem ?? "Não deu para buscar agora.");
         setErro("");
-        setAchadas(r.pessoas.filter((p) => !p.anonima && p.id !== ficha.id));
+        setAchadas(achadasParaUnir(r.pessoas, ficha.id, r.proxima));
       });
     }, ESPERA_MS);
     return () => clearTimeout(espera);
   }, [texto, ficha.id]);
+
+  const campo = useRef<HTMLInputElement>(null);
+  const comparacao = useRef<HTMLParagraphElement>(null);
+  const escolheu = useRef(false);
+  // Escolher e desfazer trocam o que está na tela: o foco vai junto, não para o `body`.
+  useEffect(() => {
+    if (outra) {
+      escolheu.current = true;
+      comparacao.current?.focus();
+    } else if (escolheu.current) campo.current?.focus();
+  }, [outra]);
+
+  const fechar = () => {
+    if (!enviando) aoFechar();
+  };
 
   async function escolher(id: string) {
     const esta = ++escolha.current;
@@ -86,8 +100,9 @@ export function DialogoDeUnir({
     const lido = await lerFichaDaRota(id);
     if (esta !== escolha.current) return;
     // A busca pode trazer a mesma pessoa por outro id, de antes de uma união.
-    if ("ficha" in lido && lido.ficha.id !== ficha.id) setOutra(lido.ficha);
-    else setErro("Não deu para abrir essa pessoa.");
+    if (!("ficha" in lido)) setErro("Não deu para abrir essa pessoa.");
+    else if (lido.ficha.id === ficha.id) setErro("Essa já é esta mesma pessoa.");
+    else setOutra(lido.ficha);
   }
 
   async function unir() {
@@ -110,13 +125,14 @@ export function DialogoDeUnir({
   }
 
   return (
-    <Folha aberta aoFechar={aoFechar} titulo="Unir com outra pessoa" testId="dialogo-unir" emQualquerLargura fundoFecha={false}>
+    <Folha aberta aoFechar={fechar} titulo="Unir com outra pessoa" testId="dialogo-unir" emQualquerLargura fundoFecha={false}>
       <div className="space-y-3 pb-4">
         {!outra ? (
           <>
             <div>
               <label htmlFor="unir-busca" className={CLASSE_DO_ROTULO}>Com quem unir?</label>
               <input
+                ref={campo}
                 id="unir-busca"
                 type="search"
                 value={texto}
@@ -127,11 +143,11 @@ export function DialogoDeUnir({
               />
             </div>
             <p role="status" className="text-13 text-slate-600">
-              {achadas === null ? "" : achadas.length === 0 ? "Ninguém encontrado." : contagem(achadas.length, "pessoa encontrada", "pessoas encontradas")}
+              {achadas?.texto ?? ""}
             </p>
-            {achadas && achadas.length > 0 && (
+            {achadas && achadas.pessoas.length > 0 && (
               <ul className={cn(CARTAO, "divide-y divide-line-200")}>
-                {achadas.map((p) => (
+                {achadas.pessoas.map((p) => (
                   <li key={p.id}>
                     <button
                       type="button"
@@ -152,12 +168,19 @@ export function DialogoDeUnir({
               <Lado titulo="Esta pessoa" ficha={ficha} />
               <Lado titulo="Vai ser unida" ficha={outra} />
             </div>
-            <p className="text-15 text-volt-950">{AVISO_DE_UNIR}</p>
+            <p ref={comparacao} tabIndex={-1} className={cn("text-15 text-volt-950", ANEL_DE_FOCO)}>{AVISO_DE_UNIR}</p>
             <div className="flex flex-wrap gap-2">
               <button type="button" aria-disabled={enviando} onClick={() => void unir()} className={cn(BOTAO, "!bg-volt-950 !text-paper-0 aria-disabled:opacity-50")}>
                 {enviando ? "Unindo…" : "Unir as duas"}
               </button>
-              <button type="button" onClick={() => setOutra(null)} className={BOTAO}>Escolher outra</button>
+              <button
+                type="button"
+                aria-disabled={enviando}
+                onClick={() => !enviando && setOutra(null)}
+                className={cn(BOTAO, "aria-disabled:opacity-50")}
+              >
+                Escolher outra
+              </button>
             </div>
           </>
         )}

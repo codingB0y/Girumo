@@ -119,7 +119,7 @@ export function linhaDaLista(p: PessoaNaLista, funil: ChaveDoFunil): LinhaDaList
   return {
     nome: nomeDaPessoa(p),
     // `tipo` nulo: só entrou direto, ou não tem visita.
-    origem: textoDaOrigem(p) ?? (p.visitas > 0 ? "Direto" : "Sem origem"),
+    origem: textoDaOrigem(p) ?? (p.visitas > 0 ? "Direto" : "Sem visita medida"),
     valor: p.vendido > 0 ? reais(p.vendido) : "—",
     situacao:
       p.vendido > 0 ? "Comprou"
@@ -281,6 +281,8 @@ function origemDoPedido(p: Pedido): { texto: string; nota: string | null } | nul
 function doPedido(p: Pedido, visitas: readonly Visita[]): EventoDaLinha {
   const origem = origemDoPedido(p);
   const visita = p.ultimo?.via === "visita" ? visitas.find((v) => v.id === p.ultimo?.visitaId) : undefined;
+  // Origem do navegador, sem saber de quem é: há origem, e nenhuma certeza sobre a pessoa.
+  const semSaberQuem = origem !== null && p.ultimo?.certeza === "nenhuma";
   return {
     chave: p.id,
     em: p.em,
@@ -290,10 +292,11 @@ function doPedido(p: Pedido, visitas: readonly Visita[]): EventoDaLinha {
       [reais(p.valor), DE_ONDE_E[p.origem], p.primeira ? "primeira compra" : null].filter(Boolean).join(" · "),
       ...(p.itens ?? []).map((i) => `${i.quantidade === null ? "" : `${i.quantidade}× `}${i.nome ?? i.sku ?? "Item sem nome"}`),
       origem ? `Origem: ${origem.texto}${origem.nota ? ` (${origem.nota})` : ""}` : "Sem origem",
+      ...(semSaberQuem ? ["Mesmo navegador, sem saber quem é."] : []),
     ],
     montado: false,
-    certeza: origem ? p.ultimo!.certeza : "nenhuma",
-    porQue: porQueDaVia(visita?.via ?? null),
+    certeza: semSaberQuem ? null : origem ? p.ultimo!.certeza : "nenhuma",
+    porQue: semSaberQuem ? null : porQueDaVia(visita?.via ?? null),
     ligarAVenda: !origem && p.situacao !== "cancelada" ? p.pedidoId : null,
   };
 }
@@ -342,7 +345,38 @@ export function resumoDaPessoa(ficha: FichaDaPessoa): ResumoDaPessoa {
   };
 }
 
+/** `journey_person` devolve só as 200 visitas e os 200 pedidos mais novos. */
+const TETO_DA_FICHA = 200;
+
+export const avisoDoTeto = (ficha: FichaDaPessoa): string | null =>
+  ficha.visitas.length >= TETO_DA_FICHA || ficha.pedidos.length >= TETO_DA_FICHA
+    ? `Esta pessoa tem um histórico grande: os totais aqui contam só as ${TETO_DA_FICHA} visitas e os ${TETO_DA_FICHA} pedidos mais novos.`
+    : null;
+
 // ── Esquecer e unir ────────────────────────────────────────────────────────
+
+const REFINE = "Escreva mais do nome ou o telefone inteiro.";
+
+/** Quem da busca dá para unir com `estaId`, e o que dizer. `proxima`: a rota tinha mais do que mandou. */
+export function achadasParaUnir(
+  vieram: readonly PessoaNaLista[],
+  estaId: string,
+  proxima: string | null,
+): { pessoas: PessoaNaLista[]; texto: string } {
+  const pessoas = vieram.filter((p) => !p.anonima && p.id !== estaId);
+  if (pessoas.length > 0) {
+    const texto = proxima
+      ? `Mostrando as ${pessoas.length} primeiras. ${REFINE}`
+      : contagem(pessoas.length, "pessoa encontrada", "pessoas encontradas");
+    return { pessoas, texto };
+  }
+  if (vieram.length === 0) return { pessoas, texto: "Ninguém encontrado." };
+  const motivos = [
+    vieram.some((p) => p.id === estaId) ? "esta mesma pessoa" : null,
+    vieram.some((p) => p.anonima && p.id !== estaId) ? "visitante sem nome, que não dá para unir" : null,
+  ].filter(Boolean);
+  return { pessoas, texto: `Só apareceu ${motivos.join(" ou ")}.${proxima ? ` ${REFINE}` : ""}` };
+}
 
 /** Confere com `journey_forget` (20261224200000_jornada_vendas.sql). */
 export const AVISO_DE_ESQUECER = {

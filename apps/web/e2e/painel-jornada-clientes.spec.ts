@@ -4,7 +4,7 @@ import { exigeCredenciais } from "./sessao-helpers";
 
 /**
  * Resultados › Clientes (Jornada T3). As rotas são simuladas (page.route), com dados inventados. O que se mede: a lista,
- * a busca fora do endereço, a ficha, o id de pessoa unida, esquecer e a tela em 390 px.
+ * a busca fora do endereço, a ficha, o id de pessoa unida, esquecer, a resposta atrasada e a tela em 390 px.
  */
 test.beforeEach(() => exigeCredenciais());
 
@@ -96,6 +96,69 @@ test("esquecer tira a pessoa da lista", async ({ page }) => {
   await expect(linha(page, "Ana Exemplo")).toHaveCount(0);
   await expect(linha(page, "Bruna Exemplo")).toBeVisible();
   await expect(page).not.toHaveURL(/pessoa=/);
+  await expect(page.getByLabel("Quem é essa pessoa?")).toBeFocused();
+});
+
+/** Segura o `POST` até o teste soltar: a resposta que chega com outra pessoa aberta. */
+async function segurar(page: Page, rota: string, json: object) {
+  let soltar!: () => void;
+  const solto = new Promise<void>((pronto) => (soltar = pronto));
+  await page.route(rota, async (r) => {
+    await solto;
+    await r.fulfill({ json });
+  });
+  return soltar;
+}
+
+test("esquecer que demora: não dá para fechar, e a resposta não troca quem está aberta", async ({ page }) => {
+  await simular(page);
+  const soltar = await segurar(page, "**/api/jornada/pessoas/*/esquecer", { ok: true });
+  await page.goto("/painel/resultados/clientes", { waitUntil: "load" });
+  await linha(page, "Ana Exemplo").click();
+  await page.getByRole("button", { name: "Esquecer esta pessoa" }).click();
+  const dialogo = page.getByRole("dialog", { name: "Esquecer esta pessoa" });
+  await dialogo.getByLabel(/Digite ESQUECER/).fill("ESQUECER");
+  await dialogo.getByRole("button", { name: "Esquecer", exact: true }).click();
+  await dialogo.getByRole("button", { name: "Fechar" }).click();
+  await page.keyboard.press("Escape");
+  await expect(dialogo).toBeVisible();
+
+  // Só o "voltar" do navegador sai dali. A resposta que chega depois não mexe na Bruna.
+  await page.goBack();
+  await linha(page, "Bruna Exemplo").click();
+  await expect(page.getByRole("heading", { name: "Bruna Exemplo" })).toBeVisible();
+  soltar();
+  await expect(page.getByText("Pessoa esquecida.")).toBeAttached();
+  await expect(page).toHaveURL(new RegExp(`pessoa=${BRUNA}`));
+  await expect(page.getByRole("heading", { name: "Bruna Exemplo" })).toBeVisible();
+});
+
+test("venda ligada que demora: a ficha de quem está aberta não vira carregamento sem fim", async ({ page }) => {
+  await simular(page);
+  await page.route(`**/api/jornada/pessoas/${ANA}`, (r) => r.fulfill({
+    json: {
+      pessoa: {
+        ...ficha(ANA, "Ana Exemplo"),
+        pedidos: [{
+          id: "d1", pedidoId: "30a70000-0000-4000-8000-0000000000e1", em: "2026-12-03T10:00:00+00:00", valor: 100,
+          situacao: "paga", origem: "bling", primeira: true, contada: null, itens: null, ultimo: null, primeiro: null,
+        }],
+      },
+    },
+  }));
+  const soltar = await segurar(page, "**/api/vendas/*/origem", { ok: true });
+  await page.goto("/painel/resultados/clientes", { waitUntil: "load" });
+  await linha(page, "Ana Exemplo").click();
+  await page.getByRole("button", { name: /Origem da venda de Ana/ }).click();
+  await page.getByRole("button", { name: "Google" }).click();
+  await linha(page, "Bruna Exemplo").click();
+  await expect(page.getByRole("heading", { name: "Bruna Exemplo" })).toBeVisible();
+
+  const listaDeNovo = page.waitForResponse((r) => r.url().endsWith("/api/jornada/pessoas"));
+  soltar();
+  await listaDeNovo;
+  await expect(page.getByRole("heading", { name: "Bruna Exemplo" })).toBeVisible();
+  await expect(page.getByRole("status", { name: "Carregando a pessoa" })).toHaveCount(0);
 });
 
 test("cabe em 390 px: a pessoa toma a tela e volta para a lista", async ({ page }) => {

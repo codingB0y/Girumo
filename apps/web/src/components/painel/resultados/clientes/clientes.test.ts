@@ -26,7 +26,7 @@ const lista = (muda: Partial<PropsDaLista> = {}) =>
     React.createElement(ListaDePessoas, {
       estado: "ok", pessoas: [pessoa], funil: "todos", temMais: false, carregandoMais: false, erroAoCarregarMais: false,
       comBusca: false, comFiltro: false, selecionada: null, agora: new Date("2026-12-24T12:00:00Z"),
-      aoAbrir: () => {}, aoCarregarMais: () => {}, aoTentarDeNovo: () => {}, ...muda,
+      aoAbrir: () => {}, aoTirarFiltro: () => {}, aoCarregarMais: () => {}, aoTentarDeNovo: () => {}, ...muda,
     } as PropsDaLista),
   );
 
@@ -41,6 +41,10 @@ test("lista: carregando, erro, vazio e busca sem resultado, cada um anunciado", 
   assert.match(lista({ pessoas: [] }), /Ninguém neste período\./);
   assert.match(lista({ pessoas: [], comFiltro: true }), /Ninguém neste período com esse filtro\./);
   assert.match(lista({ pessoas: [], comBusca: true }), /Ninguém encontrado para essa busca\./);
+  assert.doesNotMatch(lista({ pessoas: [], comBusca: true }), /Procurar sem o filtro/);
+  const comOsDois = lista({ pessoas: [], comBusca: true, comFiltro: true });
+  assert.match(comOsDois, /Ninguém encontrado para essa busca com esse filtro\./);
+  assert.match(comOsDois, /<button[^>]*>Procurar sem o filtro<\/button>/);
 });
 
 test("lista: nome hostil sai como texto, a linha é um botão e há mais para carregar", () => {
@@ -109,6 +113,12 @@ test("ficha: sem permissão não há unir, baixar nem esquecer; sem nome não h�
 
 test("ficha: erro ao baixar sai em alerta", () => {
   assert.match(tela({ erroDoBaixar: "Não deu para baixar." }), /role="alert"[^>]*>Não deu para baixar\./);
+});
+
+test("ficha: com 200 pedidos, avisa que os totais contam só os mais novos", () => {
+  const um = ficha().pedidos[0];
+  assert.doesNotMatch(tela(), /mais novos/);
+  assert.match(tela({ ficha: { ...ficha(), pedidos: Array.from({ length: 200 }, (_, i) => ({ ...um, id: `d${i}` })) } }), /mais novos/);
 });
 
 test("respostas tortas são recusadas, a página seguinte não repete ninguém e o nome do arquivo vem do servidor", () => {

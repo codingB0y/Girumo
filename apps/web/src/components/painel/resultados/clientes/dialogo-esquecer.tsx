@@ -51,8 +51,13 @@ export function DialogoDeEsquecer({
     setEnviando(false);
   }
 
+  // Com o pedido no ar não há como desistir: nem "Fechar" nem Esc.
+  const fechar = () => {
+    if (!enviando) aoFechar();
+  };
+
   return (
-    <Folha aberta aoFechar={aoFechar} titulo="Esquecer esta pessoa" testId="dialogo-esquecer" emQualquerLargura fundoFecha={false}>
+    <Folha aberta aoFechar={fechar} titulo="Esquecer esta pessoa" testId="dialogo-esquecer" emQualquerLargura fundoFecha={false}>
       <form
         onSubmit={(e) => {
           e.preventDefault();

@@ -65,13 +65,23 @@ export function useFicha(pessoa: string | null, aoTrocarId: (id: string) => void
     }
   }, [pessoa, carregar]);
 
+  /** Quem está aberta agora: uma ação que demorou ainda carrega a de quando começou. */
+  const aberta = useRef(pessoa);
+  useEffect(() => {
+    aberta.current = pessoa;
+  }, [pessoa]);
+
   const atual = estado && estado.id === pessoa ? estado : null;
   const tentarDeNovo = useCallback(() => {
     if (!pessoa) return;
     setEstado(null);
     void carregar(pessoa);
   }, [pessoa, carregar]);
-  const recarregar = useCallback(() => (pessoa ? carregar(pessoa) : Promise.resolve(false)), [pessoa, carregar]);
+  /** Para quem já não está aberta não há o que atualizar: responde `true` sem pedir nada. */
+  const recarregar = useCallback(
+    () => (pessoa && pessoa === aberta.current ? carregar(pessoa) : Promise.resolve(true)),
+    [pessoa, carregar],
+  );
 
   return { atual, tentarDeNovo, recarregar };
 }

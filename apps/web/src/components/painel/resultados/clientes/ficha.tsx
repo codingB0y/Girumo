@@ -7,7 +7,7 @@ import { linkParaChamar } from "@/lib/chat/conversas";
 import { dayBR, dayBROf, diaMesBR, horaBR } from "@/lib/date-br";
 import type { FichaDaPessoa } from "@/lib/jornada/pessoas";
 import {
-  comoSabeQueEAMesma, linhaDoTempo, nomeDaPessoa, PALAVRA_DA_CERTEZA, resumoDaPessoa, type EventoDaLinha,
+  avisoDoTeto, comoSabeQueEAMesma, linhaDoTempo, nomeDaPessoa, PALAVRA_DA_CERTEZA, resumoDaPessoa, type EventoDaLinha,
 } from "@/lib/jornada/tela-clientes";
 import { formatPhoneBR } from "@/lib/phone";
 import { cn } from "@/lib/utils";
@@ -108,6 +108,7 @@ export function FichaDaPessoaNaTela(p: PropsDaFicha) {
   const resumo = resumoDaPessoa(ficha);
   const eventos = linhaDoTempo(ficha);
   const elos = comoSabeQueEAMesma(ficha);
+  const teto = avisoDoTeto(ficha);
   const quando = (iso: string | null) => (iso ? dia(iso, agora) : "");
 
   return (
@@ -136,6 +137,7 @@ export function FichaDaPessoaNaTela(p: PropsDaFicha) {
         <Cartao rotulo="Último pedido veio de" valor={resumo.chegou.valor} nota={quando(resumo.chegou.em)} />
         <Cartao rotulo="Comprou" valor={resumo.comprou.valor} nota={resumo.comprou.nota} />
       </dl>
+      {teto && <p className="text-13 text-slate-600">{teto}</p>}
 
       <section aria-labelledby="caminho-titulo" className={cn(CARTAO, "p-3 sm:p-4")}>
         <h3 id="caminho-titulo" className="font-brand text-15 font-bold text-volt-950">O caminho</h3>

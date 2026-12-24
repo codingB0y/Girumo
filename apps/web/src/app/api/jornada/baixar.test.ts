@@ -38,7 +38,10 @@ function tabela(linhas: Linha[]): Resposta {
   };
 }
 
-const loja = { tenant_id: "loja-b" };
+// Uma loja por teste: o teto de downloads é por loja e não zera entre os testes.
+let n = 0;
+let LOJA = "loja-b0";
+const loja = { get tenant_id() { return LOJA; } };
 const uuid = (n: number) => `40a70000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const visita = (n: number, muda: Linha = {}): Linha => ({
   ...loja, id: uuid(n), visitor_id: NAVEGADOR, person_id: ID, visit_key: "SEGREDO-DA-VISITA", started_at: EM, last_at: EM,
@@ -48,12 +51,14 @@ const FICHA = {
   id: ID, anonima: false, nome: "Cliente Exemplo", telefone: "+5511900000000", temEmail: false, codigos: ["7K3F2"],
   aparelhos: ["celular"], desde: EM, visitas: [], grupos: [{ em: EM, grupo: "Grupo Exemplo" }], pedidos: [],
 };
-const VENDA = {
+const venda = (): Linha => ({
   ...loja, id: uuid(9001), order_id: uuid(9002), bling_order_id: null, yampi_order_id: null, person_id: ID, visitor_id: NAVEGADOR,
   status: "paga", sold_at: EM, value: "1.00", items: null, forgotten_at: null, first_purchase: true, declared: null,
-};
+});
 
 beforeEach(() => {
+  LOJA = `loja-b${++n}`;
+  const VENDA = venda();
   chamadas.length = 0;
   papel = "owner";
   tabelas = {
@@ -80,7 +85,7 @@ beforeEach(() => {
   };
 });
 
-const pedir = () => new Request(`http://painel.test/api/jornada/pessoas/${ID}/baixar`, { headers: { authorization: "Bearer sessao" } });
+const pedir = () => new Request(`http://painel.test/api/jornada/pessoas/${ID}/baixar`, { headers: { authorization: "Bearer sessao", "x-tenant-id": LOJA } });
 const chamar = (id: string = ID) => baixar(pedir(), { params: Promise.resolve({ id }) });
 const dados = () => chamadas.filter((c) => !["/auth/v1/user", "/rest/v1/memberships", "/rest/v1/tenant_settings"].includes(c.url.pathname));
 
@@ -117,13 +122,16 @@ test("anexo sem cache, com nome sem dado pessoal, e só o que é da pessoa nesta
   assert.equal(corpo.eventos[0].visita, uuid(1));
   assert.equal(corpo.chaves[0].valor, "1100000000");
   assert.deepEqual(corpo.grupos, FICHA.grupos);
-  assert.deepEqual(corpo.pedidos.map((p: { id: string }) => p.id).sort(), [uuid(9001), uuid(9003), uuid(9006)]);
+  assert.deepEqual(corpo.pedidos.map((p: { id: string }) => p.id).sort(), [uuid(9001), uuid(9003)]);
+  // Comprada num navegador dela, mas sem pessoa: vai à parte, com o aviso.
+  assert.deepEqual(corpo.pedidosSoPeloNavegador.pedidos.map((p: { id: string }) => p.id), [uuid(9006)]);
+  assert.match(corpo.pedidosSoPeloNavegador.aviso, /outra pessoa que usa o mesmo aparelho.*Confira antes de entregar/);
   const pedido = corpo.pedidos.find((p: { id: string }) => p.id === uuid(9001));
   assert.deepEqual([pedido.valor, pedido.situacao, pedido.origem, pedido.creditos[0].certeza], [100.1, "paga", "manual", "confirmada"]);
   assert.deepEqual(pedido.itens, [{ nome: "Kit Exemplo", sku: null, quantidade: 2, preco: 50.05 }]);
   for (const c of dados()) {
-    if (c.url.pathname.includes("/rpc/")) assert.equal((c.corpo as Linha).p_tenant, "loja-b");
-    else assert.equal(c.url.searchParams.get("tenant_id"), "eq.loja-b", c.url.pathname);
+    if (c.url.pathname.includes("/rpc/")) assert.equal((c.corpo as Linha).p_tenant, LOJA);
+    else assert.equal(c.url.searchParams.get("tenant_id"), `eq.${LOJA}`, c.url.pathname);
   }
 });
 
@@ -141,6 +149,7 @@ test("visitante sem pessoa: visitas e vendas dele, sem chaves", async () => {
   assert.deepEqual(corpo.visitas.map((v: { id: string }) => v.id), [uuid(1)]);
   assert.deepEqual(corpo.pedidos.map((p: { id: string }) => p.id), [uuid(9006)]);
   assert.deepEqual(corpo.chaves, []);
+  assert.equal(corpo.pedidosSoPeloNavegador, undefined);
 });
 
 test("mais de 1.000 visitas e eventos saem todos, em páginas com ordem estável e listas em pedaços", async () => {
@@ -154,8 +163,35 @@ test("mais de 1.000 visitas e eventos saem todos, em páginas com ordem estável
   for (const c of dados()) {
     if (c.url.pathname.includes("/rpc/") || c.url.pathname.endsWith("bling_connections")) continue;
     assert.ok(c.url.searchParams.get("order"), c.url.pathname);
-    assert.ok((c.url.searchParams.get("visit_id") ?? "").split(",").length <= 200);
+    assert.ok((c.url.searchParams.get("visit_id") ?? "").split(",").length <= 100);
   }
+});
+
+test("chave compartilhada sai sem o valor: ela também é de outra pessoa", async () => {
+  tabelas["GET /rest/v1/journey_keys"] = tabela([
+    { ...loja, person_id: ID, kind: "email", value: "casal@exemplo.test", shared: true, source: "cadastro" },
+  ]);
+  const texto = await (await chamar()).text();
+  assert.doesNotMatch(texto, /casal@/);
+  const [chave] = JSON.parse(texto).chaves;
+  assert.deepEqual([chave.tipo, chave.valor, chave.compartilhada], ["email", null, true]);
+});
+
+test("passou do teto de linhas: erro dizendo por quê, nunca um arquivo cortado", async () => {
+  tabelas["GET /rest/v1/journey_events"] = tabela(
+    Array.from({ length: 50_001 }, (_, i) => ({ ...loja, id: i, visit_id: uuid(1), kind: "pagina", at: EM })),
+  );
+  const r = await chamar();
+  assert.equal(r.status, 422);
+  assert.equal(r.headers.get("content-disposition"), null);
+  assert.match((await r.json()).error, /50\.000 linhas/);
+});
+
+test("seis downloads por minuto por loja: o sétimo é 429 sem ler dado", async () => {
+  for (let i = 0; i < 6; i++) assert.equal((await chamar()).status, 200, String(i));
+  chamadas.length = 0;
+  assert.equal((await chamar()).status, 429);
+  assert.equal(dados().length, 0);
 });
 
 test("erro do banco: 500 sem dado pessoal na resposta nem no log", async (t) => {

@@ -1,9 +1,13 @@
 import { dayBR } from "@/lib/date-br";
-import { ehId, erroDaJornada, lojaDaJornada, pessoaNaoEncontrada } from "@/lib/jornada/painel-api";
-import { dadosParaBaixar } from "@/lib/stores/jornada-baixar";
+import { ehId, erroDaJornada, limiteDaLoja, lojaDaJornada, pessoaNaoEncontrada, recusa } from "@/lib/jornada/painel-api";
+import { DadosDemais, dadosParaBaixar } from "@/lib/stores/jornada-baixar";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+/** Lê o histórico inteiro: bem mais caro que uma tela, como a planilha. */
+const POR_MINUTO = 6;
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -13,6 +17,8 @@ export async function GET(req: Request, { params }: Params): Promise<Response> {
   if (loja instanceof Response) return loja;
   const { id } = await params;
   if (!ehId(id)) return pessoaNaoEncontrada();
+  const limitado = await limiteDaLoja("jornada-baixar", loja.tenantId, POR_MINUTO);
+  if (limitado) return limitado;
   try {
     const dados = await dadosParaBaixar(loja.tenantId, id);
     if (!dados) return pessoaNaoEncontrada();
@@ -27,6 +33,7 @@ export async function GET(req: Request, { params }: Params): Promise<Response> {
       },
     });
   } catch (e) {
+    if (e instanceof DadosDemais) return recusa(e.message, 422);
     return erroDaJornada("pessoas/[id]/baixar", loja.tenantId, e, "Não deu para baixar os dados desta pessoa.");
   }
 }

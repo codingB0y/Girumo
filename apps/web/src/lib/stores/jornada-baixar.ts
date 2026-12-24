@@ -13,7 +13,20 @@ import { fichaDaPessoa } from "./jornada-relatorio";
 /** O PostgREST corta em 1.000 linhas por resposta. */
 const PAGINA = 1000;
 /** `in` vai no endereço: em pedaços, para não estourar o tamanho dele. */
-const PEDACO = 200;
+const PEDACO = 100;
+/** Por lista. Passou disso o pedido falha com aviso: arquivo cortado em silêncio pareceria completo. */
+const TETO = 50_000;
+
+export class DadosDemais extends Error {
+  constructor() {
+    super("Os dados desta pessoa passam de 50.000 linhas e não cabem num arquivo só. Fale com o suporte da Girumo.");
+  }
+}
+
+function dentroDoTeto(linhas: Linha[]): Linha[] {
+  if (linhas.length > TETO) throw new DadosDemais();
+  return linhas;
+}
 
 type Linha = Record<string, unknown>;
 type Consulta = {
@@ -29,12 +42,16 @@ async function tudo(tabela: string, consulta: () => Consulta): Promise<Linha[]> 
     const pagina = (data ?? []) as Linha[];
     if (pagina.length === 0) return linhas;
     linhas.push(...pagina);
+    dentroDoTeto(linhas);
   }
 }
 
 async function emPedacos(ids: readonly string[], ler: (pedaco: string[]) => Promise<Linha[]>): Promise<Linha[]> {
   const linhas: Linha[] = [];
-  for (let i = 0; i < ids.length; i += PEDACO) linhas.push(...(await ler(ids.slice(i, i + PEDACO))));
+  for (let i = 0; i < ids.length; i += PEDACO) {
+    linhas.push(...(await ler(ids.slice(i, i + PEDACO))));
+    dentroDoTeto(linhas);
+  }
   return linhas;
 }
 
@@ -101,8 +118,11 @@ const COLUNAS_DA_VENDA =
   "id, order_id, bling_order_id, yampi_order_id, yampi_number, store_number, status, sold_at, paid_at, value, " +
   "first_purchase, items, declared, declared_at";
 
-/** As vendas dela e as sem pessoa feitas num navegador dela. A esquecida e a que perdeu o pedido ficam de fora. */
-async function vendas(loja: string, ficha: FichaDaPessoa, navegadorIds: string[]): Promise<Linha[]> {
+/**
+ * As vendas dela e, à parte, as sem pessoa feitas num navegador dela: o aparelho pode ser de mais gente. A esquecida e a
+ * que perdeu o pedido ficam de fora.
+ */
+async function vendas(loja: string, ficha: FichaDaPessoa, navegadorIds: string[]) {
   const base = () =>
     getSupabaseAdmin().from("journey_sales").select(COLUNAS_DA_VENDA).eq("tenant_id", loja).is("forgotten_at", null);
   const dela = ficha.anonima
@@ -111,10 +131,15 @@ async function vendas(loja: string, ficha: FichaDaPessoa, navegadorIds: string[]
   const doNavegador = await emPedacos(navegadorIds, (pedaco) =>
     tudo("journey_sales", () => base().is("person_id", null).in("visitor_id", pedaco).order("sold_at").order("id")),
   );
-  return [...dela, ...doNavegador].filter((v) => v.order_id || v.bling_order_id || v.yampi_order_id);
+  const comPedido = (v: Linha) => Boolean(v.order_id || v.bling_order_id || v.yampi_order_id);
+  // Visitante sem pessoa é o próprio navegador: não há o que separar.
+  return ficha.anonima
+    ? { dela: dentroDoTeto(doNavegador.filter(comPedido)), soPeloNavegador: [] }
+    : { dela: dela.filter(comPedido), soPeloNavegador: doNavegador.filter(comPedido) };
 }
 
 async function pedidos(loja: string, linhas: Linha[]) {
+  if (linhas.length === 0) return [];
   const vendaIds = ids(linhas);
   const pedidoIds = ids(linhas, "order_id");
   const creditos = await emPedacos(vendaIds, (pedaco) =>
@@ -185,6 +210,10 @@ async function pedidos(loja: string, linhas: Linha[]) {
   });
 }
 
+const AVISO_DO_NAVEGADOR =
+  "Estes pedidos não têm o nome desta pessoa: só foram feitos num navegador que ela usou. Podem ser de outra pessoa que " +
+  "usa o mesmo aparelho. Confira antes de entregar.";
+
 /** `null` quando não é desta loja (ou já foi esquecida). Pessoa unida abre a que ficou. */
 export async function dadosParaBaixar(tenantId: string, id: string) {
   const ficha = await fichaDaPessoa(tenantId, id);
@@ -193,14 +222,16 @@ export async function dadosParaBaixar(tenantId: string, id: string) {
   const vistas = await visitas(tenantId, ficha);
   const doQueFez = await eventos(tenantId, ids(vistas));
   const identificadores = await chaves(tenantId, ficha);
-  const compras = await pedidos(tenantId, await vendas(tenantId, ficha, ids(aparelhos)));
+  const { dela, soPeloNavegador } = await vendas(tenantId, ficha, ids(aparelhos));
+  const compras = await pedidos(tenantId, dela);
+  const talvezDeOutra = await pedidos(tenantId, soPeloNavegador);
 
   return {
     pessoa: {
       nome: ficha.nome, telefone: ficha.telefone, identificada: !ficha.anonima, temEmail: ficha.temEmail, desde: ficha.desde,
     },
     chaves: identificadores.map((k) => ({
-      tipo: k.kind, valor: k.value, compartilhada: k.shared, origem: k.source, primeiraVez: k.first_seen_at, ultimaVez: k.last_seen_at,
+      tipo: k.kind, valor: k.shared ? null : k.value, compartilhada: k.shared, origem: k.source, primeiraVez: k.first_seen_at, ultimaVez: k.last_seen_at,
     })),
     navegadores: aparelhos.map((n) => ({
       codigo: n.code, aparelho: n.device, ligadoPor: n.person_via, ligadoEm: n.person_at, consentimento: n.consent,
@@ -221,5 +252,6 @@ export async function dadosParaBaixar(tenantId: string, id: string) {
     })),
     grupos: ficha.grupos, // sem teto em `journey_person`
     pedidos: compras,
+    ...(talvezDeOutra.length > 0 && { pedidosSoPeloNavegador: { aviso: AVISO_DO_NAVEGADOR, pedidos: talvezDeOutra } }),
   };
 }

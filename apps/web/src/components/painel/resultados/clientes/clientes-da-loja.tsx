@@ -55,7 +55,8 @@ export function ClientesDaLoja() {
   const [aviso, setAviso] = useState("");
   const [dialogo, setDialogo] = useState<"unir" | "esquecer" | null>(null);
   const [vendaAberta, setVendaAberta] = useState<string | null>(null);
-  const [baixar, setBaixar] = useState({ id: "", andando: false, erro: "" });
+  /** Por pessoa: o arquivo de uma, descendo, não pode travar o da outra. */
+  const [baixar, setBaixar] = useState<Record<string, { andando: boolean; erro: string }>>({});
   const titulo = useRef<HTMLHeadingElement>(null);
   const campoDaBusca = useRef<HTMLInputElement>(null);
 
@@ -74,6 +75,9 @@ export function ClientesDaLoja() {
   const ficha = atual?.carga === "ok" ? atual.ficha : null;
   const naTela = JSON.parse(lista.pedidoNaTela ?? pedido) as { q: string; filtro?: string };
 
+  /** A linha focada ao fechar vai sumir (esquecida): o foco vai para a busca. */
+  const focarBusca = useRef(false);
+
   // Abrir leva o foco ao nome; fechar devolve à linha de onde saiu.
   const anterior = useRef(filtros.pessoa);
   const focarTitulo = useRef(false);
@@ -87,7 +91,8 @@ export function ClientesDaLoja() {
       focarTitulo.current = true;
       return;
     }
-    const linha = antes ? document.querySelector<HTMLElement>(`[data-pessoa="${CSS.escape(antes)}"]`) : null;
+    const linha = antes && !focarBusca.current ? document.querySelector<HTMLElement>(`[data-pessoa="${CSS.escape(antes)}"]`) : null;
+    focarBusca.current = false;
     (linha ?? campoDaBusca.current)?.focus();
   }, [filtros.pessoa]);
   useEffect(() => {
@@ -97,10 +102,15 @@ export function ClientesDaLoja() {
     }
   }, [ficha]);
 
+  /** A resposta de uma ação pode chegar com outra pessoa aberta: quem diz quem é, na hora, é o endereço. */
+  const aindaAberta = (id: string) =>
+    lerFiltrosDeClientes(new URLSearchParams(window.location.search)).pessoa === id;
+
   async function baixarDados(id: string) {
-    if (baixar.andando) return;
-    setBaixar({ id, andando: true, erro: "" });
-    const falhar = (erro: string) => setBaixar({ id, andando: false, erro });
+    if (baixar[id]?.andando) return;
+    const marcar = (andando: boolean, erro = "") => setBaixar((b) => ({ ...b, [id]: { andando, erro } }));
+    marcar(true);
+    const falhar = (erro: string) => marcar(false, erro);
     try {
       const r = await fetch(`/api/jornada/pessoas/${id}/baixar`, { cache: "no-store" });
       if (!r.ok) {
@@ -115,7 +125,7 @@ export function ClientesDaLoja() {
       link.click();
       // O navegador ainda está lendo o endereço logo depois do clique.
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
-      setBaixar({ id, andando: false, erro: "" });
+      marcar(false);
       setAviso("Arquivo baixado.");
     } catch {
       falhar(FALHA_DO_BAIXAR);
@@ -198,6 +208,10 @@ export function ClientesDaLoja() {
             agora={agora}
             aoAbrir={(pessoa) => mudar({ pessoa })}
             aoCarregarMais={lista.carregarMais}
+            aoTirarFiltro={() => {
+              mudar(chipsDeClientes(filtros)[0].muda);
+              campoDaBusca.current?.focus();
+            }}
             aoTentarDeNovo={lista.carregar}
           />
           {lista.estado === "erro" && filtros.funil !== "todos" && (
@@ -235,8 +249,8 @@ export function ClientesDaLoja() {
                   ficha={ficha}
                   agora={agora}
                   podeMudar={podeMudar}
-                  baixando={baixar.andando && baixar.id === ficha.id}
-                  erroDoBaixar={baixar.id === ficha.id ? baixar.erro : ""}
+                  baixando={baixar[ficha.id]?.andando ?? false}
+                  erroDoBaixar={baixar[ficha.id]?.erro ?? ""}
                   aoUnir={() => setDialogo("unir")}
                   aoBaixar={() => void baixarDados(ficha.id)}
                   aoEsquecer={() => setDialogo("esquecer")}
@@ -248,9 +262,12 @@ export function ClientesDaLoja() {
                       cliente={nomeDaFicha(ficha)}
                       aberta={vendaAberta === pedidoId}
                       aoAbrir={() => setVendaAberta(pedidoId)}
-                      aoFechar={() => setVendaAberta(null)}
+                      aoFechar={() => setVendaAberta((v) => (v === pedidoId ? null : v))}
                       aoFocarTitulo={() => titulo.current?.focus()}
-                      aoMudou={recarregar}
+                      aoMudou={() => {
+                        setVersao((v) => v + 1);
+                        return recarregar();
+                      }}
                       anunciar={setAviso}
                     />
                   )}
@@ -266,9 +283,10 @@ export function ClientesDaLoja() {
           ficha={ficha}
           aoFechar={() => setDialogo(null)}
           aoUnir={(id) => {
-            setDialogo(null);
             setAviso("As duas viraram uma só.");
             setVersao((v) => v + 1);
+            if (!aindaAberta(ficha.id)) return;
+            setDialogo(null);
             if (id === ficha.id) void recarregar();
             else mudar({ pessoa: id }, "replaceState");
           }}
@@ -280,9 +298,11 @@ export function ClientesDaLoja() {
           nome={nomeDaFicha(ficha)}
           aoFechar={() => setDialogo(null)}
           aoEsquecer={() => {
-            setDialogo(null);
             setAviso("Pessoa esquecida.");
             setVersao((v) => v + 1);
+            if (!aindaAberta(ficha.id)) return;
+            setDialogo(null);
+            focarBusca.current = true;
             mudar({ pessoa: null }, "replaceState");
           }}
         />

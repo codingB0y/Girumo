@@ -7,6 +7,7 @@ import {
   AVISO_DE_ESQUECER, AVISO_DE_UNIR, chipsDeClientes, comoSabeQueEAMesma, confirmouEsquecer, corpoDaLista, enderecoDeClientes,
   enderecoDeQuemParou, FILTRO_DA_SACOLA, lerFiltrosDeClientes, linhaDaLista, linhaDoTempo, nomeDaPessoa, PALAVRA_DA_CERTEZA,
   porQueDaVia, resumoDaPessoa,
+  achadasParaUnir, avisoDoTeto,
 } from "./tela-clientes";
 
 const agora = new Date("2026-12-24T12:00:00Z");
@@ -71,7 +72,7 @@ test("linha da lista: nome, origem, valor e situação, tudo texto puro", () => 
   assert.deepEqual([parada.origem, parada.valor, parada.situacao], ["Direto", "—", "Parou em “puseram na sacola”"]);
   assert.equal(linhaDaLista(pessoa({ vendido: 0 }), "todos").situacao, "Pedido em aberto");
   const sem = linhaDaLista(pessoa({ tipo: null, canal: null, campanha: null, visitas: 0, faixa: null, pedidos: 0, vendido: 0 }), "todos");
-  assert.deepEqual([sem.origem, sem.situacao], ["Sem origem", "Sem visita no período"]);
+  assert.deepEqual([sem.origem, sem.situacao], ["Sem visita medida", "Sem visita no período"]);
 });
 
 const V1 = "30a70000-0000-4000-8000-0000000000c1";
@@ -141,6 +142,38 @@ test("pedido: a origem em cada tipo de crédito, e sem origem pode ligar à vend
   const cancelado = um({ situacao: "cancelada", origem: "yampi", ultimo: null });
   assert.deepEqual([cancelado.titulo, cancelado.ligarAVenda], ["Pedido cancelado", null]);
   assert.match(cancelado.linhas[0], /pedido da Yampi/);
+});
+
+test("pedido com origem de um navegador sem pessoa: não diz \"Certeza: Sem origem\"", () => {
+  const [e] = linhaDoTempo(ficha({
+    visitas: [], grupos: [], pedidos: [pedido({ ultimo: credito({ certeza: "nenhuma" }) })],
+  }));
+  assert.deepEqual([e.certeza, e.porQue, e.ligarAVenda], [null, null, null]);
+  assert.deepEqual(e.linhas.slice(-2), ["Origem: Instagram · Natal", "Mesmo navegador, sem saber quem é."]);
+});
+
+test("unir: fala das 10 primeiras, e não diz que ninguém existe quando só veio quem não serve", () => {
+  const de = (n: number, muda: Record<string, unknown> = {}) =>
+    pessoa({ id: `30a70000-0000-4000-8000-0000000000f${n}`, ...muda });
+  const texto = (vieram: ReturnType<typeof pessoa>[], proxima: string | null = null) =>
+    achadasParaUnir(vieram, ID, proxima).texto;
+  assert.equal(texto([]), "Ninguém encontrado.");
+  assert.equal(texto([de(1)]), "1 pessoa encontrada");
+  assert.equal(texto([pessoa()]), "Só apareceu esta mesma pessoa.");
+  assert.equal(texto([de(1, { anonima: true })]), "Só apareceu visitante sem nome, que não dá para unir.");
+  assert.equal(texto([pessoa(), de(1, { anonima: true })]), "Só apareceu esta mesma pessoa ou visitante sem nome, que não dá para unir.");
+  const dez = Array.from({ length: 10 }, (_, i) => de(i));
+  assert.equal(texto(dez, "1_x"), "Mostrando as 10 primeiras. Escreva mais do nome ou o telefone inteiro.");
+  assert.equal(texto([pessoa()], "1_x"), "Só apareceu esta mesma pessoa. Escreva mais do nome ou o telefone inteiro.");
+  assert.deepEqual(achadasParaUnir([pessoa(), de(1)], ID, null).pessoas.map((p) => p.id), [de(1).id]);
+});
+
+test("a ficha avisa quando bateu no teto de 200", () => {
+  assert.equal(avisoDoTeto(ficha()), null);
+  const muitos = (n: number) => Array.from({ length: n }, () => pedido());
+  assert.equal(avisoDoTeto(ficha({ pedidos: muitos(199) })), null);
+  assert.match(avisoDoTeto(ficha({ pedidos: muitos(200) }))!, /200 visitas e os 200 pedidos mais novos/);
+  assert.match(avisoDoTeto(ficha({ visitas: Array.from({ length: 200 }, () => visita()) }))!, /mais novos/);
 });
 
 test("resumo: conheceu pela visita medida mais antiga, chegou pelo pedido mais novo, e a soma dos pagos", () => {

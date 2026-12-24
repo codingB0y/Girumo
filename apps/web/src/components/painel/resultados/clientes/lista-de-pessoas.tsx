@@ -1,5 +1,5 @@
 // React no escopo: o tsx do teste usa o runtime clássico de JSX.
-import React from "react";
+import React, { useEffect, useRef } from "react";
 
 import { ErroDeCarga } from "@/components/painel/erro-de-carga";
 import { ANEL_DE_FOCO } from "@/components/painel/vendas/itens-da-venda";
@@ -27,11 +27,13 @@ export type PropsDaLista = {
   agora: Date;
   aoAbrir: (id: string) => void;
   aoCarregarMais: () => void;
+  /** Busca que não achou nada com um filtro ligado. */
+  aoTirarFiltro: () => void;
   aoTentarDeNovo: () => void;
 };
 
 function vazio({ comBusca, comFiltro }: PropsDaLista): string {
-  if (comBusca) return "Ninguém encontrado para essa busca.";
+  if (comBusca) return comFiltro ? "Ninguém encontrado para essa busca com esse filtro." : "Ninguém encontrado para essa busca.";
   return comFiltro ? "Ninguém neste período com esse filtro." : "Ninguém neste período.";
 }
 
@@ -81,6 +83,19 @@ function Linha({ pessoa, p }: { pessoa: PessoaNaLista; p: PropsDaLista }) {
 export function ListaDePessoas(p: PropsDaLista) {
   const semNada = p.pessoas.length === 0;
   const trocando = p.estado === "carregando" && !semNada;
+  const lista = useRef<HTMLUListElement>(null);
+  /** Quantas havia no toque em "Carregar mais". */
+  const antes = useRef<number | null>(null);
+
+  // A última página tira o botão que tinha o foco: ele vai para a primeira linha nova, não para o `body`.
+  useEffect(() => {
+    const de = antes.current;
+    if (p.estado !== "ok") antes.current = null;
+    if (de === null || p.pessoas.length <= de) return;
+    antes.current = null;
+    if (p.temMais || (document.activeElement && document.activeElement !== document.body)) return;
+    lista.current?.querySelectorAll<HTMLElement>("[data-pessoa]")[de]?.focus();
+  }, [p.pessoas, p.temMais, p.estado]);
   return (
     <div className="space-y-2">
       <p
@@ -93,6 +108,9 @@ export function ListaDePessoas(p: PropsDaLista) {
       >
         {anuncio(p)}
       </p>
+      {p.estado === "ok" && semNada && p.comBusca && p.comFiltro && (
+        <button type="button" onClick={p.aoTirarFiltro} className={cn(BOTAO, ANEL_DE_FOCO)}>Procurar sem o filtro</button>
+      )}
       {p.estado === "carregando" && semNada && (
         <div aria-hidden="true" className="space-y-2">
           {[0, 1, 2, 3, 4].map((i) => (
@@ -104,7 +122,7 @@ export function ListaDePessoas(p: PropsDaLista) {
         <ErroDeCarga titulo={p.erro ?? "Não deu para carregar as pessoas."} aoTentarDeNovo={p.aoTentarDeNovo} />
       )}
       {p.estado !== "erro" && !semNada && (
-        <ul aria-label="Pessoas" aria-busy={trocando} className={cn(CARTAO, "divide-y divide-line-200 overflow-hidden", trocando && "opacity-60")}>
+        <ul ref={lista} aria-label="Pessoas" aria-busy={trocando} className={cn(CARTAO, "divide-y divide-line-200 overflow-hidden", trocando && "opacity-60")}>
           {p.pessoas.map((pessoa) => (
             <Linha key={pessoa.id} pessoa={pessoa} p={p} />
           ))}
@@ -118,7 +136,10 @@ export function ListaDePessoas(p: PropsDaLista) {
           <button
             type="button"
             aria-disabled={p.carregandoMais}
-            onClick={p.aoCarregarMais}
+            onClick={() => {
+              antes.current = p.pessoas.length;
+              p.aoCarregarMais();
+            }}
             className={cn(BOTAO, "w-full justify-center aria-disabled:opacity-50", ANEL_DE_FOCO)}
           >
             {p.carregandoMais ? "Carregando…" : "Carregar mais"}
