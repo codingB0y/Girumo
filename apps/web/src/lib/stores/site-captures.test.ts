@@ -121,6 +121,17 @@ test("cadastro da página grava com source 'pagina'; repetido do mesmo número d
   assert.deepEqual(await gravarCadastroDaPagina("loja-a", "link-1", CADASTRO), { id: "cad-1", novo: false, eventId: CADASTRO.eventId });
 });
 
+test("cadastro da página sem campanha vai com o link nulo; etiquetas só entram quando há", async () => {
+  pedidos.length = 0;
+  respostas = [{ status: 201, body: { id: "cad-4" } }, { status: 201, body: { id: "cad-5" } }];
+  await gravarCadastroDaPagina("loja-a", null, CADASTRO, ["Tamanho: M"]);
+  await gravarCadastroDaPagina("loja-a", null, CADASTRO, []);
+  const [com, sem] = pedidos.map((p) => p.corpo as Record<string, unknown>);
+  assert.equal(com.tracked_link_id, null);
+  assert.deepEqual(com.tags, ["Tamanho: M"]);
+  assert.ok(!("tags" in sem));
+});
+
 test("event_id já usado por outro número ou outra porta: grava outra linha, nunca devolve o cid alheio", async () => {
   for (const outro of [{ source: "pagina", whatsapp: "+5511900000000" }, { source: "site", whatsapp: CADASTRO.whatsapp }]) {
     pedidos.length = 0;

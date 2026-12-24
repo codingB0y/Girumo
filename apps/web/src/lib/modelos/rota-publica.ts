@@ -4,9 +4,11 @@ import { urlDaImagem } from "@/lib/bio/render/partes";
 import { getPublicSiteUrl } from "@/lib/brand";
 import { hostnameFromHostHeader, isFirstPartyHost, SITE_DOMINIO } from "@/lib/custom-domains/host";
 import { getActiveDomainTenant } from "@/lib/stores/custom-domains";
+import { listarProdutosDaPagina } from "@/lib/stores/store-products";
 
 import { ajustesDaLoja, lojaDoEndereco, mapaDaLoja, medidorDaLoja, paginaPublicada } from "./cache";
 import { caminhoValido, enderecoNoLugar, PEDACO_RE, type Lugar } from "./caminho";
+import { conteudoSeguro, skusDoModelo } from "./campos";
 import { montarContexto, trocarLoja } from "./contexto";
 import type { AjustesDaLoja, MapaDoSite, PaginaLida } from "./leitura";
 import { lerMarca } from "./marca";
@@ -31,6 +33,7 @@ const DEPS = {
   mapa: mapaDaLoja,
   medidor: medidorDaLoja,
   modelo: modeloPronto,
+  produtos: listarProdutosDaPagina,
 };
 export type DepsDoSite = typeof DEPS;
 
@@ -143,6 +146,14 @@ async function pagina(req: Request, loja: Loja, p: PaginaLida, filho: string | n
     console.error("[site] medidor da Jornada não lido");
     return null;
   });
+  // O preço e o estoque vêm do catálogo, nunca do conteúdo. Catálogo fora não derruba a página.
+  const skus = skusDoModelo(pronto.modelo, conteudoSeguro(pronto.modelo, conteudo));
+  const produtos = skus.length
+    ? await deps.produtos(loja.tenantId, skus).catch(() => {
+        console.error("[site] produtos da página não lidos");
+        return [];
+      })
+    : [];
   const contexto = montarContexto({
     modelo: pronto.modelo,
     modo: "publica",
@@ -152,6 +163,7 @@ async function pagina(req: Request, loja: Loja, p: PaginaLida, filho: string | n
     escondidas: p.publicada.escondidas,
     grupos: p.grupos,
     filho,
+    produtos,
   });
   const html = renderPagina(
     { modelo: pronto.modelo, contexto, busca: lerBusca(p.busca, pronto.modelo, contexto.conteudo, loja.marca), medidor, rastreio: loja.ajustes.rastreio },
