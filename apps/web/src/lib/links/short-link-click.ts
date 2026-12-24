@@ -19,17 +19,14 @@ import { lotadoRedirect, renderBlockedPage, renderEntryPage } from "@/lib/campai
 import { isMobileUa, readCookie, rememberCookieHeader, rememberCookieName, whatsappDeepLink } from "@/lib/links/deep-link";
 import { hostnameFromHostHeader, isFirstPartyHost } from "@/lib/custom-domains/host";
 import { hostServesTenant } from "@/lib/custom-domains/serves-tenant";
-import { cidConferido } from "@/lib/links/cid";
+import { BOT_UA } from "@/lib/links/bot-ua";
+import { cidDaUrl } from "@/lib/links/cid";
 import { refDaUrl, trazGv, urlSemRef } from "@/lib/links/ig-ref";
 import { markClicked } from "@/lib/stores/ig-runs";
-import { cadastroDaLoja } from "@/lib/stores/site-captures";
+import { portaDoCadastro } from "@/lib/stores/site-captures";
 import { lerLink } from "@/lib/jornada/medidor/links";
 import { comCookies, destinoComVisita, visitaDoServidor, type EventoDoServidor, type VisitaDoServidor } from "@/lib/jornada/servidor";
 import { capiEnvio, pixelDaTela } from "./decisao";
-
-// Crawlers/previews que NÃO são cliques humanos (não inflam o funil/CPL).
-const BOT_UA =
-  /bot|crawler|spider|facebookexternalhit|facebookcatalog|whatsapp|telegram|slurp|bingpreview|preview|curl|wget|python-requests|axios|headless|monitor|pingdom|uptime/i;
 
 // Mensagem por motivo de bloqueio. "Sem convite"/"sem grupo" NÃO podem dizer
 // "cheio": o grupo pode estar vazio e só faltar configuração no painel — mentir
@@ -95,12 +92,21 @@ async function resolveShortLinkClick(req: Request, slug: string): Promise<Respon
   // filtra por ele (service-role bypassa RLS — o filtro é que isola o tenant).
   // Os grupos são só os DESTA campanha, já com o estado calculado no banco: o link
   // não recalcula lotado/enchendo em TS (spec §4).
-  const [campaign, estados] = link.campaign_group_id
-    ? await Promise.all([
-        campaignsStore.getCampaignGroupById(link.tenant_id, link.campaign_group_id),
-        listCampaignGroupStates(link.tenant_id, link.campaign_group_id),
-      ])
-    : [null, []];
+  const reqUrl = new URL(req.url);
+  // O `?cid=` é conferido junto da campanha: cadastro feito numa página-modelo já mandou o Lead, e este clique cala.
+  const cid = human ? cidDaUrl(reqUrl) : null;
+  const [[campaign, estados], doCid] = await Promise.all([
+    link.campaign_group_id
+      ? Promise.all([
+          campaignsStore.getCampaignGroupById(link.tenant_id, link.campaign_group_id),
+          listCampaignGroupStates(link.tenant_id, link.campaign_group_id),
+        ])
+      : ([null, []] as const),
+    cid ? portaDoClique(link.tenant_id, cid) : null,
+  ]);
+  // Só cala o clique que o próprio cadastro abriu: o mesmo link, há pouco. Um `cid` repassado não vale para sempre.
+  const leadJaMandado =
+    doCid?.porta === "pagina" && doCid.linkId === link.id && Date.now() - Date.parse(doCid.criadoEm ?? "") < CID_CALA_MS;
   const groups = estados.map(toResolvableGroup);
 
   const entrada = campaign ? readEntrada(campaign.metadata) : ENTRADA_DEFAULTS;
@@ -108,7 +114,6 @@ async function resolveShortLinkClick(req: Request, slug: string): Promise<Respon
   const loja = campaign ? String(campaign.metadata?.loja ?? "") : "";
   const cookieName = campaign ? rememberCookieName(campaign.id) : null;
   const rememberedGroupId = cookieName ? readCookie(req.headers.get("cookie"), cookieName) : null;
-  const reqUrl = new URL(req.url);
   // Deriva o prefixo do cookie da URL real: quem clicou em /c/ tem o cookie
   // escopado a /c/, quem clicou em /r/ tem o escopado a /r/ — sem isso o
   // "grupo lembrado" nunca volta na visita seguinte (paths diferentes).
@@ -151,10 +156,7 @@ async function resolveShortLinkClick(req: Request, slug: string): Promise<Respon
     after(async () => {
       const gravacoes = await Promise.allSettled([
         linksStore.incrementTrackedLinkClicks(link.id),
-        (async () => {
-          const captureId = await cidConferido(reqUrl, link.tenant_id, cadastroDaLoja);
-          await linksStore.recordTrackedLinkClick(link, { captureId, whatsappGroupId: target.groupId ?? null });
-        })(),
+        linksStore.recordTrackedLinkClick(link, { captureId: doCid ? cid : null, whatsappGroupId: target.groupId ?? null }),
       ]);
       for (const g of gravacoes) {
         if (g.status === "rejected") console.error(`[short-link] ${slug}: clique não gravado`, g.reason);
@@ -169,12 +171,12 @@ async function resolveShortLinkClick(req: Request, slug: string): Promise<Respon
   }
 
   const deepLinkUrl = campaign && entrada.deep_link && isMobileUa(ua) ? whatsappDeepLink(target.url) : null;
-  const pixelId = pixelDaTela(integracoes, target.pixelId);
+  const pixelId = leadJaMandado ? undefined : pixelDaTela(integracoes, target.pixelId);
   // UM id por clique: o mesmo vai no fbq do HTML e no CAPI. É ele que faz a
   // Meta juntar navegador e servidor num Lead só, em vez de contar dois.
   const eventId = crypto.randomUUID();
 
-  if (capiEnvio(integracoes, human)) {
+  if (capiEnvio(integracoes, human) && !leadJaMandado) {
     // `after()`: roda DEPOIS da resposta sair. O visitante nunca espera a Meta.
     after(async () => {
       const r = await sendCapiEvent({
@@ -230,6 +232,19 @@ function eventoDaJornada(target: ClickTarget, visita: VisitaDoServidor, pagina: 
   if (target.kind === "blocked") return { tipo: "pagina" };
   if (target.groupId) return { tipo: "grupo", rotulo: target.groupName };
   return { tipo: lerLink(target.url, { ...visita.enderecos, base: pagina, aqui: "", visitante: "", gv: "" })?.tipo ?? "clique" };
+}
+
+/** Por quanto tempo depois do cadastro o `cid` dele cala o Lead do link. */
+const CID_CALA_MS = 24 * 3_600_000;
+
+/** O cadastro do `?cid=`; null = não é desta loja, ou não deu para conferir (o clique segue como sem cid). */
+async function portaDoClique(tenantId: string, cid: string): ReturnType<typeof portaDoCadastro> {
+  try {
+    return await portaDoCadastro(tenantId, cid);
+  } catch (e) {
+    console.warn(`[short-link/cid] conferência falhou: ${e instanceof Error ? e.message : String(e)}`);
+    return null;
+  }
 }
 
 /**
