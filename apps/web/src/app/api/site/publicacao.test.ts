@@ -882,3 +882,14 @@ test("editor: GET traz a foto publicada e o domínio de links ativo", async () =
   assert.equal((await GET()).dominio, null);
   soDaLoja();
 });
+
+test("publicar: aceita a foto e o logo com o id de mídia de verdade, e a versão guarda a foto", async () => {
+  const [foto, logo] = [midia(LOJA), midia(LOJA)];
+  assert.ok(foto.length > 100);
+  (banco.site_settings.find((l) => l.tenant_id === LOJA) as Linha).brand = { nome: "Loja Exemplo", logo, cnpj: "11222333000181" };
+  daPagina().draft = { ...PRONTO, foto_capa: { midia: foto, alt: "Peças dobradas" } };
+  const r = await POSTPublicar();
+  assert.equal(r.status, 200);
+  const publicada = daPagina().published as { conteudo: { foto_capa: { midia: string } } };
+  assert.equal(publicada.conteudo.foto_capa.midia, foto);
+});

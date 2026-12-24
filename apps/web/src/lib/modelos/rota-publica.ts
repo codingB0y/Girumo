@@ -77,7 +77,9 @@ export async function responderSite(req: Request, segmentos: readonly string[], 
     if (caminhoValido(novo) && novo !== caminho) return paraOCaminhoNovo(req, loja.lugar, novo);
     const deCima = await paginaDeCima(loja, caminho, deps);
     if (deCima === "pausada") return seco();
-    return deCima ? await pagina(req, loja, caminho, deCima.pagina, deCima.filho, deps) : naoEncontrada(req, loja);
+    if (deCima) return await pagina(req, loja, caminho, deCima.pagina, deCima.filho, deps);
+    const doFilho = await filhoNoEnderecoNovo(loja, caminho, deps);
+    return doFilho ? paraOCaminhoNovo(req, loja.lugar, doFilho) : naoEncontrada(req, loja);
   } catch (e) {
     // Sem o endereço pedido: a query e o caminho são texto de quem visita.
     console.error("[site] a página não abriu:", e instanceof Error ? e.message : "erro");
@@ -137,6 +139,22 @@ export async function paginaDeCima(
   if (situacao === "pausada") return situacao;
   const p = situacao ? await deps.pagina(loja.tenantId, deCima) : null;
   return p && deps.modelo(p.modelo)?.modelo.filhos ? { pagina: p, filho: caminho.slice(corte + 1) } : null;
+}
+
+/**
+ * `/catalogo-velho/conjuntos` depois que a página mudou de endereço: o redirecionamento guarda só o dela, e os filhos vão
+ * junto. null = o de cima não mudou, ou quem está lá não tem filhos.
+ */
+async function filhoNoEnderecoNovo(
+  loja: Loja, caminho: string, deps: Pick<DepsDoSite, "pagina" | "modelo">,
+): Promise<string | null> {
+  const corte = caminho.lastIndexOf("/");
+  if (corte <= 0 || !caminhoValido(caminho)) return null;
+  const novo = doMapa(loja.mapa.redirecionamentos, caminho.slice(0, corte));
+  if (!caminhoValido(novo) || doMapa(loja.mapa.paginas, novo) !== "no_ar") return null;
+  const destino = `${novo === "/" ? "" : novo}${caminho.slice(corte)}`;
+  const p = await deps.pagina(loja.tenantId, novo);
+  return p && deps.modelo(p.modelo)?.modelo.filhos && destino !== caminho ? destino : null;
 }
 
 /** O endereço inteiro da página. `host` já conferido: na Girumo vale o público; no da loja, é dela (`acharLoja`). */
