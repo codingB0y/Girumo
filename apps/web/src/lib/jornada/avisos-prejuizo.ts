@@ -288,8 +288,8 @@ export function textoDoAviso(c: Conteudo, comValor = true): { title: string; bod
       return {
         title: titulo("Produto sem estoque com visita de anúncio", "produtos sem estoque com visita de anúncio"),
         body: um
-          ? `${nome} está sem estoque na Yampi e teve visita de anúncio nas últimas 24 horas.`
-          : `${n} produtos estão sem estoque na Yampi e tiveram visita de anúncio nas últimas 24 horas: ${lista}.`,
+          ? `${nome} está sem estoque na Yampi e teve visita de anúncio nos últimos 7 dias.`
+          : `${n} produtos estão sem estoque na Yampi e tiveram visita de anúncio nos últimos 7 dias: ${lista}.`,
       };
   }
 }

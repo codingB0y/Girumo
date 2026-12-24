@@ -160,7 +160,7 @@ test("textos: um objeto e vários, com as três que mais gastaram", () => {
   );
   assert.equal(
     textoDoAviso({ tipo: "sem_estoque", objetos: [obj("Vestido Exemplo", 3)] }).body,
-    "Vestido Exemplo está sem estoque na Yampi e teve visita de anúncio nas últimas 24 horas.",
+    "Vestido Exemplo está sem estoque na Yampi e teve visita de anúncio nos últimos 7 dias.",
   );
   assert.equal(textoDoAviso({ tipo: "sem_estoque", objetos: [obj("A", 3), obj("B", 1)] }).title, "2 produtos sem estoque com visita de anúncio");
   assert.equal(textoDoAviso({ tipo: "sem_estoque", objetos: [obj("A", 3)] }).title, "Produto sem estoque com visita de anúncio");
