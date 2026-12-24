@@ -7,7 +7,7 @@ import type { Falta } from "@/lib/modelos/publicar";
 import type { Modelo } from "@/lib/modelos/tipos";
 
 import { PRIMARIO, SECUNDARIO } from "./formulario";
-import { instrucaoDaFalta, linhasDasVersoes, podePublicarDaFolha, type LinhaDaVersao } from "./publicacao-regras";
+import { instrucaoDaFalta, linhasDasVersoes, nomeDaFalta, podePublicarDaFolha, type LinhaDaVersao } from "./publicacao-regras";
 import { ID_LISTA_DE_VERSOES, ID_PERGUNTA_DA_VERSAO, type Publicacao } from "./use-publicacao";
 
 const ERRO = "text-13 font-medium text-danger-700";
@@ -34,7 +34,7 @@ export function ListaDePendencias(p: PropsDasPendencias) {
         {p.faltas.map((f) => (
           <li key={f.campo} className="grid gap-2 rounded-lg border border-line-200 p-3">
             <p className="text-15 font-semibold text-volt-950">
-              {f.nome} <span className="font-normal text-slate-600">{`em ${p.nomeDaParte(f.parte)}`}</span>
+              {nomeDaFalta(f)} <span className="font-normal text-slate-600">{`em ${p.nomeDaParte(f.parte)}`}</span>
             </p>
             {f.confirmar ? (
               <>
@@ -60,7 +60,7 @@ export function ListaDePendencias(p: PropsDasPendencias) {
               type="button"
               className={`${SECUNDARIO} justify-self-start`}
               disabled={!p.pronto}
-              aria-label={`Ir para ${f.nome} em ${p.nomeDaParte(f.parte)}`}
+              aria-label={`Ir para ${nomeDaFalta(f)} em ${p.nomeDaParte(f.parte)}`}
               onClick={() => p.aoIr(f)}
             >
               Ir para o campo

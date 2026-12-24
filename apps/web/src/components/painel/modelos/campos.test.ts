@@ -230,3 +230,35 @@ test("produtos: catálogo grande desenha 50 por vez", () => {
   assert.equal(h.match(/type="checkbox"/g)?.length, 50);
   assert.match(h, /Mostrar mais \(1950 restantes\)/);
 });
+
+test("rico: cada tipo de bloco tem os controles dele, com rótulo, e o erro fica no bloco", () => {
+  const c = { id: "corpo", nome: "Texto do artigo", tipo: "rico", max: 300 } as const;
+  const h = html([c], {
+    corpo: [
+      { tipo: "subtitulo", texto: "Título", nivel: 3 },
+      { tipo: "citacao", texto: "Frase", autor: "Cliente Exemplo" },
+      { tipo: "lista", itens: ["um"], ordenada: true },
+      { tipo: "foto", foto: null, legenda: "Vitrine", meia: true },
+      { tipo: "tabela", cabecalho: ["Tamanho", "Idade"], linhas: [["P", "2"]] },
+      { tipo: "produto", sku: "sku-2", pecas: "5" },
+      { tipo: "caixa", estilo: "etiqueta", titulo: "Na caixa", itens: ["Peça | azul"] },
+      { tipo: "chamada" },
+      { tipo: "pergunta", pergunta: "Entrega?", resposta: "Sim." },
+    ],
+  }, { erros: new Map([["corpo.1", "Esse link não é aceito."]]) });
+  assert.match(h, /<option value="3" selected="">Subtítulo menor/);
+  assert.match(h, /value="Cliente Exemplo"/);
+  assert.match(h, /type="checkbox"[^>]*checked=""\/>Numerada/);
+  assert.match(h, /Escolher foto/);
+  assert.match(h, /value="Vitrine"/);
+  assert.match(h, />Tamanho \| Idade\nP \| 2<\/textarea>/);
+  assert.match(h, /Vestido[\s\S]*Trocar produto/);
+  assert.match(h, /<option value="etiqueta" selected="">Etiqueta/);
+  assert.match(h, /Convite durante a leitura/);
+  assert.match(h, /value="Entrega\?"/);
+  assert.match(h, /id="campo-corpo-1-erro"[^>]*>Esse link não é aceito\./);
+  assert.match(h, /aria-label="Inserir abaixo do bloco 9"/);
+  assert.match(h, /Colar um texto pronto/);
+  // Todo controle de texto ou escolha tem um rótulo apontando para ele.
+  for (const [, id] of h.matchAll(/<(?:textarea|select)[^>]*\sid="([^"]+)"/g)) assert.ok(h.includes(`for="${id}"`), id);
+});

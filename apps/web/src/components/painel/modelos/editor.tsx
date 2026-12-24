@@ -7,7 +7,7 @@ import { ArrowLeft } from "lucide-react";
 import { useConfirmacao } from "@/components/painel/confirmacao";
 import { ErroDeCarga } from "@/components/painel/erro-de-carga";
 import { useGuardaDeSaida } from "@/components/painel/link-da-bio/guarda-de-saida";
-import { errosPorParte, idDoCampo, parteDoCampo } from "@/lib/modelos/editor";
+import { campoDoErro, errosPorParte, idDoCampo, parteDoCampo } from "@/lib/modelos/editor";
 import { cn } from "@/lib/utils";
 
 import { AcoesDePublicacao } from "./acoes-de-publicacao";
@@ -212,6 +212,11 @@ export function TelaDoEditor({ editor, selecao, aba, largura, aoEscolherParte, a
 
   const parte = modelo.partes.find((p) => p.id === selecao.parte) ?? modelo.partes[0];
   const escondida = rascunho.escondidas.includes(parte.id);
+  // O que o servidor recusou, levado ao campo (ou ao bloco) da tela.
+  const recusado = editor.campoDaFalha
+    ? campoDoErro(modelo, editor.campoDaFalha.split(".").map((p) => (/^\d+$/.test(p) ? Number(p) : p))).campo
+    : "";
+  const parteRecusada = recusado ? parteDoCampo(modelo, recusado) : undefined;
   const form: Formulario = {
     modeloId: modelo.id,
     campanhas: resposta.campanhas,
@@ -220,7 +225,10 @@ export function TelaDoEditor({ editor, selecao, aba, largura, aoEscolherParte, a
     produtos: editor.produtos,
     produtosFalharam: editor.produtosFalharam,
     recarregarProdutos: editor.recarregarProdutos,
-    erros: new Map(editor.erros.map((e) => [e.campo, e.mensagem])),
+    erros: new Map([
+      ...(recusado && editor.falha ? [[recusado, editor.falha] as const] : []),
+      ...editor.erros.map((e) => [e.campo, e.mensagem] as const),
+    ]),
     aplicar: editor.aplicar,
   };
   const problema = situacao === "conflito" || situacao === "falhou" || situacao === "invalido";
@@ -273,6 +281,9 @@ export function TelaDoEditor({ editor, selecao, aba, largura, aoEscolherParte, a
       {(situacao === "falhou" || editor.falha) && (
         <div role="alert" className="pn-aviso mt-3 flex flex-wrap items-center gap-3 rounded-[var(--radius-control)]">
           <p className="min-w-0 flex-1">{editor.falha ?? "Não salvou. Confira a internet e tente de novo."}</p>
+          {parteRecusada && (
+            <button type="button" className={SECUNDARIO} onClick={() => aoEscolherParte(parteRecusada.id, true, recusado)}>Ver onde</button>
+          )}
           {situacao === "falhou" && <button type="button" className={SECUNDARIO} onClick={editor.tentarDeNovo}>Tentar de novo</button>}
         </div>
       )}

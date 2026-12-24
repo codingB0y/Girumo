@@ -58,6 +58,8 @@ export type EditorPagina = {
   situacao: SituacaoDoSalvar;
   /** A frase do servidor quando não salvou ou não excluiu. */
   falha: string | null;
+  /** O campo que o servidor recusou no último salvamento (`corpo.3.foto`). */
+  campoDaFalha: string | null;
   sujo: boolean;
   podeDesfazer: boolean;
   carregar: () => void;
@@ -72,14 +74,15 @@ export type EditorPagina = {
   acao: (a: Acao) => Promise<ResultadoDaAcao>;
 };
 
-export type RespostaDoSalvar = { tipo: "ok"; rev: number } | { tipo: "conflito" } | { tipo: "falhou"; mensagem: string | null };
+export type RespostaDoSalvar = { tipo: "ok"; rev: number } | { tipo: "conflito" } | { tipo: "falhou"; mensagem: string | null; campo?: string };
 
 export function lerRespostaDoPatch(status: number, corpo: unknown): RespostaDoSalvar {
-  const c = (typeof corpo === "object" && corpo !== null ? corpo : {}) as { rev?: unknown; error?: unknown; motivo?: unknown };
+  const c = (typeof corpo === "object" && corpo !== null ? corpo : {}) as { rev?: unknown; error?: unknown; motivo?: unknown; campo?: unknown };
   if (status === 200 && typeof c.rev === "number") return { tipo: "ok", rev: c.rev };
   // 409 sem `motivo` é outra coisa (modelo que saiu do registro), não conflito.
   if (status === 409 && c.motivo === "rev") return { tipo: "conflito" };
-  return { tipo: "falhou", mensagem: typeof c.error === "string" ? c.error : null };
+  const mensagem = typeof c.error === "string" ? c.error : null;
+  return { tipo: "falhou", mensagem, ...(status === 400 && typeof c.campo === "string" ? { campo: c.campo } : {}) };
 }
 
 const ESPERA_PARA_SALVAR_MS = 800;
@@ -139,6 +142,7 @@ export function useEditorPagina(id: string): EditorPagina {
   const [pedidoDeProdutos, setPedidoDeProdutos] = useState(0);
   const [situacao, setSituacao] = useState<SituacaoDoSalvar>("salvo");
   const [falha, setFalha] = useState<string | null>(null);
+  const [campoDaFalha, setCampoDaFalha] = useState<string | null>(null);
   /** O rascunho que o servidor tem; `null` = o da tela ainda não foi gravado. */
   const [salvo, setSalvo] = useState<Rascunho | null>(null);
   const rev = useRef(0);
@@ -198,7 +202,7 @@ export function useEditorPagina(id: string): EditorPagina {
   useMarcaAoVivo(url, setResposta);
 
   useEffect(() => {
-    if (!modelo || !usa(camposDoModelo(modelo), ["produtos", "link"])) return;
+    if (!modelo || !usa(camposDoModelo(modelo), ["produtos", "link", "rico"])) return;
     let vale = true;
     void buscarProdutos().then((lista) => {
       if (!vale) return;
@@ -218,6 +222,8 @@ export function useEditorPagina(id: string): EditorPagina {
     atual.current = rascunho;
     // Voltou ao que está salvo: a frase da falha anterior não vale mais.
     if (rascunho === salvo) setFalha(null);
+    // O que o servidor recusou mudou na tela: o apontamento não vale mais.
+    setCampoDaFalha(null);
     const evento = rascunho === salvo
       ? ({ tipo: "salvou", emDia: true, valido: true } as const)
       : ({ tipo: "mudou", valido: erros.length === 0 } as const);
@@ -260,6 +266,7 @@ export function useEditorPagina(id: string): EditorPagina {
     const carregada = ultima.current;
     setSituacao((s) => proximoSalvar(s, { tipo: "enviar" }));
     setFalha(null);
+    setCampoDaFalha(null);
     if (duvida.current) {
       const visto = await conferir();
       if (visto === "conflito" || visto === "nao_deu") {
@@ -311,6 +318,7 @@ export function useEditorPagina(id: string): EditorPagina {
     } else {
       if (lida.tipo === "falhou") {
         setFalha(lida.mensagem);
+        setCampoDaFalha(lida.campo ?? null);
         if (resultadoDesconhecido(status, false)) {
           // Pode ter gravado: o que se sabia salvo deixa de valer.
           perdidos.current.push(enviado);
@@ -460,6 +468,7 @@ export function useEditorPagina(id: string): EditorPagina {
     descartar,
     situacao,
     falha,
+    campoDaFalha,
     sujo: rascunho !== null && rascunho !== salvo,
     podeDesfazer: (historico?.passado.length ?? 0) > 0,
     carregar,
