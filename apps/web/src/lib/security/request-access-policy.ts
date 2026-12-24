@@ -92,6 +92,9 @@ export function classifyRequest(pathname: string, method: string): AccessKind {
   //
   // /api/cron/rastreio: importação, varredura e purge do Rastreio a cada 5 min. Fora desta lista a
   // loja nova nunca importa e os pedidos mexidos na Yampi nunca são varridos.
+  //
+  // /api/cron/anuncios: o gasto do Google Ads para a Jornada, 4 vezes por dia. Fora desta lista o gasto
+  // para de entrar e o relatório mostra venda sem custo.
   if (
     pathname === "/api/cron/emails" ||
     pathname === "/api/notifications/alerts" ||
@@ -99,7 +102,8 @@ export function classifyRequest(pathname: string, method: string): AccessKind {
     pathname === "/api/cron/ig-rotina" ||
     pathname === "/api/cron/ig-lembretes" ||
     pathname === "/api/cron/yampi" ||
-    pathname === "/api/cron/rastreio"
+    pathname === "/api/cron/rastreio" ||
+    pathname === "/api/cron/anuncios"
   ) {
     return "cron";
   }

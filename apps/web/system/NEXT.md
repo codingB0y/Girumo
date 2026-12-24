@@ -588,3 +588,26 @@ branch `feat/google-ads-conectar-tela`.
 - quem reescrever `journey_merge`, `journey_forget` ou `journey_identify` (V1, C3) mantém a ordem das travas do topo da
   migração e a pessoa com `for no key update` (`for update` dá impasse com `journey_ingest`), e roda
   `infra/tests/jornada-rastro-check.sql` e `infra/tests/jornada-rastro-concorrencia.sh`.
+
+## HANDOFF → Jornada: gasto do Google (G1a) — 24/12/2026
+
+Rota `GET /api/cron/anuncios` (contrato em `API_CONTRACTS.md`), tarefa `lib/jornada/gasto/google.ts`, dias a ler em
+`ritmo.ts`, linhas em `casar.ts`, banco em `lib/stores/jornada-gasto.ts`. Para quem vem depois:
+- **G1b:** preenche `google_click_keywords` e `ad_keywords_daily`; quem lê a palavra é `palavrasDosCliques(tenantId, gclids)`
+  (clique sem palavra fica fora do mapa). Para ler o Google, `pesquisar` **com** `maximoDePaginas` (sobrou página, lança
+  `PAGINAS_DEMAIS`) e `tetoBytes`; sem o parâmetro ele corta em 5 páginas em silêncio;
+- **G2:** chamar `salvarConta` antes de `gravarGasto`: sem a conta, a chave estrangeira recusa. Passar sempre a janela
+  `{ contaId, de, ate }`: ela troca os dias inteiros, e lista vazia limpa. Sem janela só funciona com uma conta na
+  plataforma. `linhasDoGasto` serve para a Meta (custo em micros inteiros, sem `perdidos`);
+- **G4 e T4:** `contasDeAnuncio(tenantId)` traz `somaNoTotal` e a frase pronta em `aviso`; a rota confere `ads:manage`.
+  Gasto dos relatórios só por `journey_spend`, nunca direto de `ad_spend_daily`;
+- **imposto:** `ad_accounts.tax_pct` é da loja (nulo = sem imposto) e nenhuma leitura mexe nele. `ad_spend_daily.cost` é sem
+  imposto; `journey_spend` já devolve com ele;
+- **chaves:** `ad_spend_daily` tem conjunto e anúncio `''` na linha da campanha, que é o que falta para o total dela e pode
+  ser negativa em centavos. `journey_spend_campaigns.chaves` são os textos de link que apontam para a campanha (todo nome
+  já visto e o id). Nome repetido em duas campanhas: `journey_ad_match` devolve nulo pelo texto, e a tela pede para ligar à mão;
+- **à mão e automático nunca somam:** no dia em que a campanha tem gasto lido, o lançamento à mão dela é ignorado; nos
+  outros dias entra pela proporção;
+- **limites do Google:** página fixa de 10.000 linhas (`page_size` é recusado); 15.000 operações por dia no projeto inteiro
+  (cada fatia de 7 dias gasta três consultas); linha com todas as métricas zeradas não vem; número inteiro vem como texto e
+  zero pode ser omitido; a parte de buscas perdidas vai até 0,9, e acima disso vem 0,9001.

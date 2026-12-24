@@ -470,14 +470,14 @@ sobre os pedidos postados nos últimos 7 dias.
 
 Spec: `docs/superpowers/specs/2026-12-20-google-ads-conectar-design.md`. Entra apagado: sem `GOOGLE_OAUTH_CLIENT_ID` e `GOOGLE_OAUTH_CLIENT_SECRET`, ou com o ID fora do formato do Google (`….apps.googleusercontent.com`), o `conectar` responde `503` (`code: "indisponivel"`) e o retorno volta com `indisponivel`; o estado e o desconectar funcionam sem elas. Tipos das respostas em `src/lib/google-ads/contrato.ts` e textos em `textos.ts` (os dois podem ser importados pela tela).
 
-- `POST /api/integracoes/google-ads/conectar` (corpo opcional `{ chat: "<id do chat da loja>" }`) → `200 { url }` + cookie `googleads_oauth_state` (Path `/api/integracoes/google-ads`, 10 min) · `400` corpo inválido · `403` sem `settings:connection` ou chat do site não liberado (`code: "chat_disabled"`) · `404` chat que não é desta loja · `429` (10 por 10 min por loja) · `503 { error, code: "indisponivel" }`. A tela do Google pede para escolher a conta (`prompt=select_account consent`).
+- `POST /api/integracoes/google-ads/conectar` (corpo opcional `{ chat: "<id do chat da loja>" }`) → `200 { url }` + cookie `googleads_oauth_state` (Path `/api/integracoes/google-ads`, 10 min) · `400` corpo inválido · `403` sem `settings:connection` ou loja sem o chat do site nem a Jornada liberados (`code: "chat_disabled"`) · `404` chat que não é desta loja · `429` (10 por 10 min por loja) · `503 { error, code: "indisponivel" }`. A tela do Google pede para escolher a conta (`prompt=select_account consent`).
 - `GET /api/integracoes/google-ads/retorno` (público, 20/min por IP) → sempre `302`, apagando o cookie: com chat para `/painel/chat-do-site/<id>?aba=instalar&googleads=<motivo>`, sem chat para `/painel/configuracoes?secao=integracoes&googleads=<motivo>`; motivo em `conectado | recusado | faltou_permissao | sessao | erro | indisponivel`. Autentica por state + cookie; nada da query vira destino. Recusar na tela do Google volta ao chat de origem quando state e cookie conferem.
-- `GET /api/integracoes/google-ads` → `200 { disponivel, conexao: null | { status: "ativa" | "reautorizar", email, conta: { id, nome } | null, conectadaPorMim } }`. Nunca traz token. Quem pode editar o chat (a guarda do painel do Chat do site).
+- `GET /api/integracoes/google-ads` → `200 { disponivel, conexao: null | { status: "ativa" | "reautorizar", email, conta: { id, nome } | null, conectadaPorMim } }`. Nunca traz token. Quem pode editar o chat (`campaign:edit`), com o chat ou a Jornada liberados.
 - `DELETE /api/integracoes/google-ads` → `200 { ok: true }`; apaga a linha e revoga no Google (melhor esforço) só se nenhuma outra loja usa o mesmo login. `settings:connection`; não exige o chat liberado.
 
 Contas, ação de conversão e envio (PR B). Erro: `{ error, code, detalhe? }` (`ErroDoGoogleAds`); `error` já é o texto da tela. Códigos: `indisponivel` 503 · `acesso_pendente` 503 · `sem_conexao` 409 · `reautorizar` 409 · `outra_pessoa` 403 · `sem_conta` 409 · `conta_invalida` 422 · `google` 502 (`detalhe` = código do Google ou `HTTP <status>`).
 
-- `GET /api/integracoes/google-ads/contas` → `200 { contas: [{ id, nome, viaGerente }], truncado }`. `settings:connection` + chat liberado (`403 chat_disabled`) + ser quem conectou (`403 outra_pessoa`). `429 { error }` acima de 6 por minuto por loja.
+- `GET /api/integracoes/google-ads/contas` → `200 { contas: [{ id, nome, viaGerente }], truncado }`. `settings:connection` + chat ou Jornada liberados (`403 chat_disabled`) + ser quem conectou (`403 outra_pessoa`). `429 { error }` acima de 6 por minuto por loja.
 - `PUT /api/integracoes/google-ads/conta` (`{ conta, viaGerente? }`, ids de 10 dígitos) → `200 { conta: { id, nome } }`. Mesmas guardas. `400` corpo inválido · `422 conta_invalida` (o login não alcança, ou é gerente) · `429` acima de 10 por minuto por loja.
 - `POST /api/chat-do-site/[id]/google-ads/ativar` (sem corpo) → `200 { googleAds: { conta, conversao }, rev, acao: { id, nome, criada } }`; cria ou reaproveita a ação `Girumo: conversa do chat` (importação por clique, secundária) e grava nos ajustes do chat. Quem edita o chat · `404` chat · `409` `sem_conexao` | `reautorizar` | `sem_conta` | `rev` · `429` acima de 6 por minuto por loja.
 - `POST …/google-ads/teste`: resultado novo `reautorizar` ("O Google pediu para conectar de novo."). Quando a conta do chat é a conectada pela loja, o teste e o envio usam a autorização dela, e `sem_acesso` diz "O Google recusou o acesso. Confira se a conta escolhida é a certa ou conecte de novo."
@@ -713,3 +713,18 @@ Panel only (`lojaDoChatNoPainel(req, "ler")`: owner, admin, operator; seller get
   - `links: { id: string; campanhaId: string; nome: string; mandaLeadNoLink: boolean }[]` — campaign master links (`/r/<campaign slug>`); `mandaLeadNoLink` = the link click already fires Lead.
 - 404 `{ error: "Chat não encontrado." }` — id of another store, unknown or malformed (checked before any other read).
 - 403 `{ error, code: "chat_disabled" }` — module off.
+
+## Jornada — Google Ads daily spend (G1a) — 2026-12-24
+
+### GET /api/cron/anuncios
+
+Vercel Cron, 4x/day (`17 3,9,15,21 * * *` UTC), `Authorization: Bearer <CRON_SECRET>`. Reads the daily spend of the Google
+Ads account chosen by each store with `journey_enabled` and writes it with `journey_spend_save`. Google calls are read-only.
+
+- 200 `{ ok: true, lojas, feitas: { google_ads: <rows saved> }, limpos: null, erros: 0 }` — counts only, never a store id.
+- 200 `{ ok: true, pulado: "indisponivel" }` — `INTEGRATIONS_ENCRYPTION_KEY` or the Google OAuth credentials are missing; the database is not read.
+- 401 `{ error: "Unauthorized" }` — missing or wrong secret.
+- 500 same body with `ok: false` and `erros > 0` — some store failed; the others ran. 500 `{ error: "falhou" }` — the store list could not be read.
+
+What each store sees: `ad_accounts.status` (`ativa`, `reautorizar`, `erro`), `last_error` (fixed text, never Google's message)
+and `last_sync_at`; the task notice goes to `journey_sources.last_error` (`source = google_ads`). An error never deletes spend.
