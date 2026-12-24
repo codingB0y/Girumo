@@ -11,6 +11,7 @@ import {
   ETIQUETA,
   FOLHA,
   ORCAMENTO_GZIP,
+  SACOLA,
   VERSAO,
   conferirPacote,
   gravarPacote,
@@ -41,6 +42,8 @@ test("orçamento em gzip: carregador até 11 KB, conversa até 30 KB, etiqueta a
   assert.equal(ORCAMENTO_GZIP[CARREGADOR], 11 * 1024);
   assert.equal(ORCAMENTO_GZIP[ETIQUETA], 7680);
   assert.ok(tamanhoGzip(arquivos[ETIQUETA]) <= ORCAMENTO_GZIP[ETIQUETA], `t.js: ${tamanhoGzip(arquivos[ETIQUETA])}`);
+  assert.equal(ORCAMENTO_GZIP[SACOLA], 6 * 1024);
+  assert.ok(tamanhoGzip(arquivos[SACOLA]) <= ORCAMENTO_GZIP[SACOLA], `sacola: ${tamanhoGzip(arquivos[SACOLA])}`);
   assert.equal(ORCAMENTO_GZIP[CONVERSA], 30 * 1024);
   assert.ok(tamanhoGzip(arquivos[CARREGADOR]) <= ORCAMENTO_GZIP[CARREGADOR], `w.js: ${tamanhoGzip(arquivos[CARREGADOR])}`);
   assert.ok(tamanhoGzip(arquivos[CONVERSA]) <= ORCAMENTO_GZIP[CONVERSA], `c.js: ${tamanhoGzip(arquivos[CONVERSA])}`);
@@ -63,6 +66,7 @@ test("só entra no pacote o que é do navegador: nada de zod, schema, validar, s
       assert.ok(daPasta || daJornada || DE_FORA.includes(fonte), `${saida} empacota ${fonte}`);
     }
   }
+  assert.deepEqual(entradas[SACOLA], ["guardada", "link", "navegador"].map((f) => `src/lib/modelos/sacola/${f}.ts`));
   for (const fonte of entradas[FOLHA]) assert.match(fonte, /^src\/lib\/chat\/widget\/[a-z0-9.-]+\.css$/);
 });
 
@@ -84,7 +88,7 @@ test("a conferência acusa arquivo que falta, arquivo diferente e pacote acima d
   const raiz = mkdtempSync(path.join(tmpdir(), "chat-pacote-"));
   try {
     const faltando = conferirPacote(p, { raiz });
-    assert.equal(faltando.length, 5);
+    assert.equal(faltando.length, 6);
     assert.ok(faltando.every((f) => f.includes("não existe")));
 
     gravarPacote(p, raiz);

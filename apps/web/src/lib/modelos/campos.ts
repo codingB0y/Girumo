@@ -132,6 +132,17 @@ export function conteudoSeguro(m: Modelo, bruto: unknown): Conteudo {
   return lerCampos(camposDoModelo(m), objeto(bruto) ?? {});
 }
 
+/** Os SKUs que a loja escolheu nos campos `produtos`, também dentro de lista. */
+export function skusDoConteudo(campos: readonly Campo[], conteudo: unknown): string[] {
+  const c = objeto(conteudo) ?? {};
+  const skus = campos.flatMap((campo): unknown[] => {
+    const v = Object.hasOwn(c, campo.id) ? c[campo.id] : null;
+    if (!Array.isArray(v)) return [];
+    return campo.tipo === "produtos" ? v : campo.tipo === "lista" ? v.flatMap((i) => skusDoConteudo(campo.item, i)) : [];
+  });
+  return [...new Set(skus.filter((s): s is string => typeof s === "string"))];
+}
+
 export function valorDe(c: Conteudo | ItemDeLista, campo: string): ValorDeCampo {
   return Object.hasOwn(c, campo) ? c[campo] : null;
 }

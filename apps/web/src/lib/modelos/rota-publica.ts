@@ -4,15 +4,18 @@ import { urlDaImagem } from "@/lib/bio/render/partes";
 import { getPublicSiteUrl } from "@/lib/brand";
 import { hostnameFromHostHeader, isFirstPartyHost, SITE_DOMINIO } from "@/lib/custom-domains/host";
 import { getActiveDomainTenant } from "@/lib/stores/custom-domains";
+import { marcaDaLoja } from "@/lib/stores/jornada-sites";
 
-import { ajustesDaLoja, lojaDoEndereco, mapaDaLoja, medidorDaLoja, paginaPublicada } from "./cache";
+import { ajustesDaLoja, lojaDoEndereco, mapaDaLoja, medidorDaLoja, paginaPublicada, produtosDaLoja, type ProdutosDaLoja } from "./cache";
 import { caminhoValido, enderecoNoLugar, PEDACO_RE, type Lugar } from "./caminho";
+import { camposDoModelo, skusDoConteudo } from "./campos";
 import { montarContexto, trocarLoja } from "./contexto";
 import type { AjustesDaLoja, MapaDoSite, PaginaLida } from "./leitura";
 import { lerMarca } from "./marca";
 import { conteudoNaVersao, modeloPronto } from "./registro";
 import { renderNaoEncontrada, renderPagina } from "./render";
-import type { Busca, Marca } from "./tipos";
+import { conferirSacola } from "./sacola/conferir";
+import type { Busca, Marca, VendaDaPagina } from "./tipos";
 
 /**
  * `GET|HEAD /s/<loja>/<caminho>` na Girumo e, no domínio de links, `/s/<caminho>` (o middleware reescreve para
@@ -29,6 +32,7 @@ const DEPS = {
   pagina: paginaPublicada,
   mapa: mapaDaLoja,
   medidor: medidorDaLoja,
+  produtos: produtosDaLoja,
   modelo: modeloPronto,
 };
 export type DepsDoSite = typeof DEPS;
@@ -55,11 +59,13 @@ export async function responderSite(req: Request, segmentos: readonly string[], 
     const situacao = doMapa(loja.mapa.paginas, caminho);
     if (situacao === "pausada") return seco();
     const propria = situacao ? await deps.pagina(loja.tenantId, caminho) : null;
-    if (propria) return await pagina(req, loja, propria, null, deps);
+    if (propria) return await pagina(req, loja, caminho, propria, null, deps);
     const novo = doMapa(loja.mapa.redirecionamentos, caminho);
     // O destino vem do banco e vira Location: fora do formato (`//evil.com`) seria redirecionamento aberto.
     if (caminhoValido(novo) && novo !== caminho) return paraOCaminhoNovo(req, loja.lugar, novo);
-    return (await pelaDeCima(req, loja, caminho, deps)) ?? naoEncontrada(req, loja);
+    const deCima = await paginaDeCima(loja, caminho, deps);
+    if (deCima === "pausada") return seco();
+    return deCima ? await pagina(req, loja, caminho, deCima.pagina, deCima.filho, deps) : naoEncontrada(req, loja);
   } catch (e) {
     // Sem o endereço pedido: a query e o caminho são texto de quem visita.
     console.error("[site] a página não abriu:", e instanceof Error ? e.message : "erro");
@@ -109,14 +115,22 @@ export async function acharLoja(req: Request, primeiro: string, caminho: string,
 }
 
 /** `/produto/<slug>` pela página de `/produto`; a de cima pausada tira os filhos do ar junto. null = nada disso. */
-async function pelaDeCima(req: Request, loja: Loja, caminho: string, deps: DepsDoSite): Promise<Response | null> {
+export async function paginaDeCima(
+  loja: Loja, caminho: string, deps: Pick<DepsDoSite, "pagina" | "modelo">,
+): Promise<{ pagina: PaginaLida; filho: string } | "pausada" | null> {
   const corte = caminho.lastIndexOf("/");
   if (corte <= 0 || !caminhoValido(caminho)) return null;
   const deCima = caminho.slice(0, corte);
   const situacao = doMapa(loja.mapa.paginas, deCima);
-  if (situacao === "pausada") return seco();
+  if (situacao === "pausada") return situacao;
   const p = situacao ? await deps.pagina(loja.tenantId, deCima) : null;
-  return p && deps.modelo(p.modelo)?.modelo.filhos ? pagina(req, loja, p, caminho.slice(corte + 1), deps) : null;
+  return p && deps.modelo(p.modelo)?.modelo.filhos ? { pagina: p, filho: caminho.slice(corte + 1) } : null;
+}
+
+/** O endereço inteiro da página. `host` já conferido: na Girumo vale o público; no da loja, é dela (`acharLoja`). */
+export function urlDaPagina(lugar: Lugar, host: string, caminho: string): string {
+  const base = lugar.uso === "girumo" ? getPublicSiteUrl() : `https://${hostnameFromHostHeader(host)}`;
+  return new URL(enderecoNoLugar(lugar, caminho), base).href;
 }
 
 function lerBusca(bruto: Record<string, unknown>, marca: Marca): Busca {
@@ -132,14 +146,26 @@ function lerBusca(bruto: Record<string, unknown>, marca: Marca): Busca {
   };
 }
 
-async function pagina(req: Request, loja: Loja, p: PaginaLida, filho: string | null, deps: DepsDoSite): Promise<Response> {
+const SEM_PRODUTOS: ProdutosDaLoja = { produtos: [], itens: [] };
+
+function vendaDaPagina(loja: Loja, url: string, itens: ProdutosDaLoja["itens"]): VendaDaPagina {
+  const links = itens.flatMap(({ sku }) => conferirSacola([{ sku, quantidade: 1 }], itens, url).pagamentos.map((g) => [sku, g.url] as const));
+  // No host da Girumo, o mesmo para todas as lojas, o nome leva a marca da loja, como os da etiqueta.
+  return { sacola: `girumo_sacola${loja.lugar.uso === "girumo" ? `_${marcaDaLoja(loja.tenantId)}` : ""}`, links: Object.fromEntries(links) };
+}
+
+async function pagina(req: Request, loja: Loja, caminho: string, p: PaginaLida, filho: string | null, deps: DepsDoSite): Promise<Response> {
   const pronto = deps.modelo(p.modelo);
   const conteudo = pronto && conteudoNaVersao(pronto, p.publicada.conteudo, p.publicada.versaoDoModelo);
   if (!pronto || !conteudo) throw new Error(`modelo ${p.modelo} v${p.publicada.versaoDoModelo} sem como desenhar`);
-  const medidor = await deps.medidor(loja.tenantId).catch(() => {
-    console.error("[site] medidor da Jornada não lido");
-    return null;
-  });
+  const skus = skusDoConteudo(camposDoModelo(pronto.modelo), conteudo);
+  const [medidor, { produtos, itens }] = await Promise.all([
+    deps.medidor(loja.tenantId).catch(() => {
+      console.error("[site] medidor da Jornada não lido");
+      return null;
+    }),
+    skus.length ? deps.produtos(loja.tenantId, skus) : SEM_PRODUTOS,
+  ]);
   const contexto = montarContexto({
     modelo: pronto.modelo,
     modo: "publica",
@@ -148,6 +174,8 @@ async function pagina(req: Request, loja: Loja, p: PaginaLida, filho: string | n
     lugar: loja.lugar,
     escondidas: p.publicada.escondidas,
     grupos: p.grupos,
+    produtos,
+    venda: vendaDaPagina(loja, urlDaPagina(loja.lugar, req.headers.get("host") ?? "", caminho), itens),
     filho,
   });
   const html = renderPagina(

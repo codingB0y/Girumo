@@ -2,9 +2,10 @@
 /**
  * Pacote do widget do chat do site: o TypeScript de `src/lib/chat/widget/` vira os três arquivos
  * estáticos que o navegador baixa, mais a versão que o documento `/chat/<id>` põe no `?v=`. A etiqueta
- * da Jornada (`src/lib/jornada/medidor/`) entra no carregador e sai também sozinha, em `/j/t.js`.
+ * da Jornada (`src/lib/jornada/medidor/`) entra no carregador e sai também sozinha, em `/j/t.js`. A sacola das
+ * páginas-modelo (`src/lib/modelos/sacola/navegador.ts`) sai como texto num módulo: o modelo a põe na página com nonce.
  *
- *   npm run chat:build   empacota e GRAVA os cinco arquivos (commitar junto com o fonte)
+ *   npm run chat:build   empacota e GRAVA os seis arquivos (commitar junto com o fonte)
  *   npm run chat:check   empacota em memória e compara com o que está commitado; confere o orçamento
  *
  * Os gerados entram no git de propósito: o build da Vercel não roda este script. Quem garante que
@@ -28,10 +29,11 @@ export const CARREGADOR = "public/chat/w.js";
 export const CONVERSA = "public/chat/c.js";
 export const FOLHA = "public/chat/c.css";
 export const ETIQUETA = "public/j/t.js";
+export const SACOLA = "src/lib/modelos/sacola/script.gerado.ts";
 export const VERSAO = "src/lib/chat/widget/versao.gerada.ts";
 
 /** Teto de cada arquivo depois do gzip (nível 9), em bytes. */
-export const ORCAMENTO_GZIP = { [CARREGADOR]: 11 * 1024, [CONVERSA]: 30 * 1024, [ETIQUETA]: 7680 };
+export const ORCAMENTO_GZIP = { [CARREGADOR]: 11 * 1024, [CONVERSA]: 30 * 1024, [ETIQUETA]: 7680, [SACOLA]: 6 * 1024 };
 
 /** @param {Uint8Array} bytes */
 export function tamanhoGzip(bytes) {
@@ -77,6 +79,16 @@ export async function montarPacote(raiz = RAIZ) {
   const carregador = await empacotar(raiz, `${FONTE}/carregador.ts`, navegador);
   const etiqueta = await empacotar(raiz, `${FONTE_DA_ETIQUETA}/t.ts`, navegador);
   const conversa = await empacotar(raiz, `${FONTE}/conversa.ts`, navegador);
+  const sacola = await empacotar(raiz, "src/lib/modelos/sacola/navegador.ts", navegador);
+  const moduloDaSacola = Buffer.from(
+    [
+      "// Gerado por `npm run chat:build` (scripts/build-chat-widget.mjs). Não editar à mão.",
+      "/** `sacola/navegador.ts` empacotado, para o `script` do modelo. */",
+      `export const SCRIPT_DA_SACOLA = ${JSON.stringify(sacola.bytes.toString("utf8").trim())};`,
+      "",
+    ].join("\n"),
+    "utf8",
+  );
   // Endereço absoluto (`url(/fonts/...)`) fica como está: quem serve é o próprio site.
   const folha = await empacotar(raiz, `${FONTE}/conversa.css`, { external: ["/*"] });
 
@@ -99,6 +111,7 @@ export async function montarPacote(raiz = RAIZ) {
       [CONVERSA]: conversa.bytes,
       [FOLHA]: folha.bytes,
       [ETIQUETA]: etiqueta.bytes,
+      [SACOLA]: moduloDaSacola,
       [VERSAO]: moduloDaVersao,
     },
     /** @type {Record<string, string[]>} */
@@ -107,6 +120,7 @@ export async function montarPacote(raiz = RAIZ) {
       [CONVERSA]: conversa.entradas,
       [FOLHA]: folha.entradas,
       [ETIQUETA]: etiqueta.entradas,
+      [SACOLA]: sacola.entradas,
     },
   };
 }
