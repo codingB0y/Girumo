@@ -7,10 +7,7 @@ import dns from "node:dns/promises";
 import { DELETE, POST } from "./route";
 import { POST as VERIFICAR } from "./verificar/route";
 
-/**
- * As rotas de domínio contra um Supabase e uma Vercel de mentira, para o caso em que o cadastro muda enquanto uma
- * chamada ainda está no ar. O banco obedece aos filtros `eq` e a um domínio por conta. Nada sai da máquina.
- */
+/** As rotas de domínio contra um Supabase e uma Vercel de mentira. Nada sai da máquina. */
 
 type Linha = Record<string, unknown> & { id: string; tenant_id: string; hostname: string; status: string };
 
@@ -69,9 +66,7 @@ before(async () => {
   process.env.SUPABASE_URL = `http://127.0.0.1:${(supabase.address() as AddressInfo).port}`;
   process.env.SUPABASE_SERVICE_ROLE_KEY = "chave-falsa";
   process.env.SUPABASE_ANON_KEY = "chave-anon-falsa";
-  process.env.HUBFLOW_USE_SUPABASE = "1";
   process.env.VERCEL_API_TOKEN = "token-de-teste";
-  process.env.VERCEL_PROJECT_ID = "projeto-de-teste";
   globalThis.fetch = fetchFalso as typeof fetch;
 });
 after(() => {
@@ -98,7 +93,6 @@ async function trocarCadastro() {
   assert.equal((await POST(pedir("POST", "", { hostname: NOVO }))).status, 201);
 }
 
-/** Verifica o cadastro antigo, trocando-o enquanto o DNS "demora". */
 async function verificarComTroca(txt: string) {
   const consulta = mock.method(dns, "resolveTxt", async () => {
     await trocarCadastro();
@@ -111,12 +105,12 @@ async function verificarComTroca(txt: string) {
   }
 }
 
-for (const [caso, txt] of [["com o TXT certo", "girumo-verify=tok"], ["sem o TXT", "outro"]]) {
-  test(`a verificação grava na linha que conferiu (${caso}): o cadastro novo segue pendente`, async () => {
+for (const [caso, txt] of [["aprovada", "girumo-verify=tok"], ["reprovada", "outro"]]) {
+  test(`a verificação grava na linha que conferiu (${caso})`, async () => {
     const resposta = await verificarComTroca(txt);
 
     assert.deepEqual(linhas.map((l) => [l.hostname, l.status, l.last_error]), [[NOVO, "pending", null]]);
-    // A resposta é o estado atual, não o resultado do endereço antigo.
+    // A resposta é o estado atual.
     assert.equal(resposta.status, 200);
     const corpo = await resposta.json();
     assert.equal(corpo.dominio.hostname, NOVO);
@@ -125,7 +119,7 @@ for (const [caso, txt] of [["com o TXT certo", "girumo-verify=tok"], ["sem o TXT
   });
 }
 
-test("remover apaga a linha que leu: o cadastro que entrou no meio fica", async () => {
+test("remover apaga a linha que leu", async () => {
   Object.assign(linhas[0], { status: "active" });
   aoRemoverDaVercel = trocarCadastro;
 
