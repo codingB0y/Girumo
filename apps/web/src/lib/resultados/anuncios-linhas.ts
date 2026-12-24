@@ -140,6 +140,32 @@ export function colunasDaLinha(c: Contas): ColunasDaLinha {
   };
 }
 
+export const SEM_VENDA_DO_WHATSAPP = "As vendas do WhatsApp ainda não estão ligadas a esta campanha";
+
+export type ConversasDaLinha = {
+  quantas: string;
+  /** "R$ 2,10 por conversa", só quando a conversa é o resultado principal e houve gasto. */
+  porConversa: string | null;
+  /** Campanha de conversa sem venda ligada: o "0,0×" faria a loja pausar um anúncio bom. */
+  semVenda: boolean;
+};
+
+/**
+ * A coluna "Conversas" de uma linha de campanha (conjunto e anúncio chegam sem o campo: "—"). "Resultado principal" é
+ * ter mais conversas que cadastros. O total do relatório não passa por aqui: ele só mostra o número.
+ */
+export function conversasDaLinha(c: Contas): ConversasDaLinha {
+  const quantas = c.conversas ?? 0;
+  const principal = quantas > c.cadastros;
+  const unitario = principal ? custoPor(c.gasto, quantas) : null;
+  return {
+    quantas: quantas > 0 ? inteiro(quantas) : "—",
+    porConversa: unitario && `${unitario} por conversa`,
+    // Sem gasto o retorno já é "—", sem o que explicar.
+    semVenda: principal && c.pedidos === 0 && c.vendido === 0 && retorno(c.vendido, c.gasto) !== null,
+  };
+}
+
 /**
  * Recorte do degrau deitado: a altura (`largura` da geometria) centrada na
  * vertical, fechando à direita na altura do próximo — `recuo` é % da própria
@@ -202,6 +228,9 @@ export type CartaoDeCampanha = {
   aviso: string | null;
   gasto: string;
   funil: FunilEmPeModelo;
+  /** "300 conversas · R$ 2,10 por conversa"; `null` sem conversa. */
+  conversas: string | null;
+  semVenda: boolean;
   retorno: string;
   compram: string;
   porComprador: string;
@@ -213,13 +242,17 @@ export type CartaoDeCampanha = {
 export function cartaoDaCampanha(n: NoDaTabela): CartaoDeCampanha {
   const l = n.linha;
   const anuncios = n.filhos.reduce((soma, s) => soma + s.filhos.length, 0);
+  const { porConversa, semVenda } = conversasDaLinha(l);
+  const conversas = l.conversas ?? 0;
   return {
     chave: n.chave,
     rotulo: n.rotulo,
     aviso: l.campanha === null ? "Chegaram sem os parâmetros do anúncio no link." : null,
     gasto: colunasDaLinha(l).gasto,
     funil: funilEmPe(l, MINI_FUNIL_B),
-    retorno: retorno(l.vendido, l.gasto) ?? "—",
+    conversas: conversas > 0 ? [contagem(conversas, "conversa", "conversas"), porConversa].filter(Boolean).join(" · ") : null,
+    semVenda,
+    retorno: semVenda ? "—" : (retorno(l.vendido, l.gasto) ?? "—"),
     compram: porcentagem(l.compradores, l.cadastros) ?? "—",
     porComprador: custoPor(l.gasto, l.compradores) ?? "—",
     mais:

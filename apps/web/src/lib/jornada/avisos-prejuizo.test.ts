@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import {
   anunciosDoGasto, calados, comAvisoCalado, destinoDoAnuncio, diasFechados, esgotados, freteAcima, gastouOsTresDias, hrefDoAviso,
-  inicioDoDia, jaPodeAvisar, lerHref, paradoSemVisita, quedaForte, textoDoAviso, type ProdutoDoCatalogo, type VisitaDeAnuncio,
+  inicioDoDia, jaPodeAvisar, lerHref, paradoSemVisita, quedaForte, textoDoAviso, trazConversa, type ProdutoDoCatalogo, type VisitaDeAnuncio,
 } from "./avisos-prejuizo";
 
 /** Regras puras dos avisos de prejuízo. Dados inventados. */
@@ -44,6 +44,14 @@ test("gasto por anúncio: só google/meta com id, soma as linhas do mesmo dia, e
   assert.equal(gastouOsTresDias({ ...a, porDia: [30, 30, 0], total: 60 }), false);
   assert.equal(gastouOsTresDias({ ...a, total: 49.99 }), false);
   assert.equal(anunciosDoGasto([[linha({ ad: null })], [], []])[0].nome, "Natal");
+});
+
+test("anúncio que traz conversa: tantas conversas quantas visitas, ou mais; sem conversa, julga como antes", () => {
+  assert.equal(trazConversa(9, 9), true);
+  assert.equal(trazConversa(10, 9), true);
+  assert.equal(trazConversa(8, 9), false);
+  assert.equal(trazConversa(1, 0), true);
+  assert.equal(trazConversa(0, 0), false);
 });
 
 test("destino do anúncio: metade das visitas em link, chat, grupo ou página de funil de contato faz dele um anúncio de contato", () => {

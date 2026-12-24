@@ -275,3 +275,87 @@ test("nome longo sem ponto de quebra quebra em vez de estourar: título da folha
   const folha = readFileSync(new URL("../../folha.tsx", import.meta.url), "utf8");
   assert.match(folha, /<h2 className="min-w-0 [^"]*\[overflow-wrap:anywhere\][^"]*">\{titulo\}<\/h2>/);
 });
+
+const SEM_VENDA = "As vendas do WhatsApp ainda não estão ligadas a esta campanha";
+const comConversas = (nome: string, conversas: number, cadastros: number, gasto: number | null, vendido = 0, compradores = 0): LinhaRelatorio => ({
+  ...linha("campanha", nome, null, null, [cadastros, 0, 0, compradores], vendido, gasto),
+  conversas,
+});
+/** Uma campanha de cada jeito: conversa, venda, conversa já com venda ligada e sem conversa. */
+const DE_CONVERSA: LinhaRelatorio[] = [
+  comConversas("Chama no zap", 300, 0, 630),
+  comConversas("Cadastro no site", 20, 41, 380, 1900, 3),
+  linha("conjunto", "Cadastro no site", "Conjunto A", null, [41, 0, 0, 3], 1900),
+  comConversas("Zap que vendeu", 50, 1, 100, 250, 1),
+  comConversas("Só site", 0, 12, 90),
+];
+const TOTAL_DE_CONVERSA = { ...TOTAL, gasto: 1200, conversas: 370 };
+
+const linhaDaTabela = (h: string, nome: string) =>
+  h.split("<tr").find((tr) => tr.includes(`>${nome}<`)) ?? "";
+const celulas = (tr: string) => tr.match(/<td[\s\S]*?<\/td>/g) ?? [];
+
+test("tabela com conversas: coluna depois de Gasto, custo e retorno sem número só na campanha de conversa", () => {
+  const arvore = arvoreDasLinhas(DE_CONVERSA);
+  const h = html(createElement(TabelaDeAnuncios, {
+    arvore, total: TOTAL_DE_CONVERSA, onVerQuem: noop, abertosDeInicio: arvore.map((n) => n.chave),
+  }));
+  assert.match(h, />Gasto<\/th><th[^>]*>Conversas<\/th><th[^>]*>Cadastros</);
+
+  // Células: 0 mini-funil, 1 gasto, 2 conversas, 3 cadastros, 4 compraram, 5 vendido, 6 retorno.
+  const zap = celulas(linhaDaTabela(h, "Chama no zap"));
+  assert.match(zap[2], />300<.*>R\$ 2,10 por conversa</);
+  assert.match(zap[6], new RegExp(`title="${SEM_VENDA}"`));
+  assert.match(zap[6], new RegExp(`>—<.*class="sr-only">${SEM_VENDA}<`));
+  assert.doesNotMatch(zap[6], /0,0×/);
+
+  const site = celulas(linhaDaTabela(h, "Cadastro no site"));
+  assert.match(site[2], />20</);
+  assert.doesNotMatch(site[2], /por conversa/);
+  assert.match(site[6], />5,0×</);
+
+  const vendeu = celulas(linhaDaTabela(h, "Zap que vendeu"));
+  assert.match(vendeu[2], /R\$ 2,00 por conversa/);
+  assert.match(vendeu[6], />2,5×</);
+
+  assert.match(celulas(linhaDaTabela(h, "Só site"))[2], />—</);
+  assert.match(celulas(linhaDaTabela(h, "Conjunto A"))[2], />—</);
+
+  const total = celulas(linhaDaTabela(h, "Total dos anúncios"));
+  assert.match(total[2], />370</);
+  assert.doesNotMatch(total[2], /por conversa/);
+  assert.equal(h.split(SEM_VENDA).length - 1, 2, "só o title e o texto de leitor de uma campanha");
+});
+
+test("sem conversas no total, a tabela não ganha a coluna e o zero continua 0,0×", () => {
+  const linhas = [linha("campanha", "Só site", null, null, [12, 0, 0, 0], 0, 90)];
+  const h = html(createElement(TabelaDeAnuncios, { arvore: arvoreDasLinhas(linhas), total: TOTAL, onVerQuem: noop }));
+  assert.doesNotMatch(h, /Conversas|por conversa/);
+  assert.match(h, />0,0×</);
+});
+
+test("cartões com conversas: contagem quando há, custo quando é o resultado principal e retorno explicado", () => {
+  const h = html(createElement(CartoesDeCampanha, { arvore: arvoreDasLinhas(DE_CONVERSA), onVerQuem: noop }));
+  const cartao = (nome: string) => h.match(new RegExp(`<article aria-label="${nome}"[\\s\\S]*?</article>`))?.[0] ?? "";
+  assert.match(cartao("Chama no zap"), />300 conversas · R\$ 2,10 por conversa</);
+  assert.match(cartao("Chama no zap"), new RegExp(`Retorno</dt><dd[^>]*><span[^>]*title="${SEM_VENDA}"`));
+  assert.match(cartao("Chama no zap"), new RegExp(`class="sr-only">${SEM_VENDA}<`));
+  assert.match(cartao("Cadastro no site"), />20 conversas</);
+  assert.doesNotMatch(cartao("Cadastro no site"), /por conversa|sr-only">As vendas/);
+  assert.match(cartao("Zap que vendeu"), /Retorno<\/dt><dd[^>]*>2,5×</);
+  assert.doesNotMatch(cartao("Só site"), /conversa/);
+});
+
+test("'Como cada número é contado' fala de conversas só quando a coluna existe", () => {
+  const relatorio: RelatorioParaTela = {
+    periodo: PERIODO, total: TOTAL_DE_CONVERSA, linhas: DE_CONVERSA, por_origem: [],
+    por_dia: [{ dia: "2026-10-10", cadastros: 1, entraram: 1 }],
+    fora: { entradas_sem_cadastro: 0, pedidos_sem_origem: 0, vendido_sem_origem: 0 },
+  };
+  const aba = (r: RelatorioParaTela) => html(createElement(AbaAnuncios, {
+    atalho: "30d", onAtalho: noop, carga: "ok", hoje: "2026-10-10", aoTentarDeNovo: noop,
+    resposta: { relatorio: r, tem_cadastro: true },
+  }));
+  assert.match(aba(relatorio), />Conversas<\/dt><dd[^>]*>[^<]*pela própria Meta[^<]*7 dias[^<]*não some/);
+  assert.doesNotMatch(aba({ ...relatorio, total: TOTAL, linhas: LINHAS }), /Conversas<\/dt>/);
+});
