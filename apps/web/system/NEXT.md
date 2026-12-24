@@ -570,6 +570,25 @@ Contrato em `API_CONTRACTS.md`, seção "Google Ads — conectar". Rotas novas: 
 `server-only`). A volta do Google agora abre `?aba=instalar&googleads=<motivo>`. A tela é o PR C, em andamento na
 branch `feat/google-ads-conectar-tela`.
 
+## HANDOFF → Jornada (série; índice em `docs/superpowers/plans/2026-12-23-jornada-00-indice.md`) — 24/12/2026
+
+**J1, banco do rastro.** Tabelas `journey_*`, as cinco funções (`journey_ingest`, `journey_identify`, `journey_merge`,
+`journey_forget`, `journey_clean`), `tenant_settings.journey_enabled` (nasce `false`) e `site_captures.source` com
+`form` e `pagina`. Nada no app chama isso ainda. Para quem vem depois:
+- as funções **não** olham `journey_enabled`: quem confere é a rota (J3). `journey_sites` também é criada no J3;
+- `journey_identify` não cria visitante: chamar `journey_ingest` antes, senão a pessoa fica sem o navegador. Devolve
+  nulo quando nenhuma chave serve (só o telefone da loja, só chave `shared`);
+- `journey_merge` (o botão "Unir") não tem o teto de cinco telefones; o teto vale para o que o `journey_identify` junta;
+- e-mail que só chegou por `cadastro`, `formulario` ou `chat` não é prova: não conta no teto e não junta com quem tem
+  telefone ou provedor (vira `shared`). Quando uma porta forte traz o mesmo e-mail da mesma pessoa, passa a valer;
+- a faxina não apaga página nem visitante que respondeu "só medir": o teto de 500 páginas não se libera sozinho (T4);
+- `journey_clean` roda uma por vez: se outra estiver no ar, devolve zeros;
+- erros têm texto fixo, sem dado: `corpo_invalido`, `chave_invalida`, `via_invalida`, `pessoa_nao_encontrada`,
+  `prazo_invalido`. `CHECK` direto na tabela traz a linha no erro do Postgres: gravar sempre pela função;
+- quem reescrever `journey_merge`, `journey_forget` ou `journey_identify` (V1, C3) mantém a ordem das travas do topo da
+  migração e a pessoa com `for no key update` (`for update` dá impasse com `journey_ingest`), e roda
+  `infra/tests/jornada-rastro-check.sql` e `infra/tests/jornada-rastro-concorrencia.sh`.
+
 ## HANDOFF → Jornada, modelos de página: banco (M1) — 24/12/2026
 
 Tabelas `site_settings`, `site_pages`, `site_page_versions` e `site_redirects`, a RPC `site_publish`,
