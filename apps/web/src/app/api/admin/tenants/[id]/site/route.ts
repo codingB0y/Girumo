@@ -37,7 +37,8 @@ export async function POST(req: NextRequest, { params }: Params) {
       level: "warn",
       event: "admin.site.liberacao",
       message: enabled ? "Páginas prontas liberadas" : "Páginas prontas retiradas",
-      metadata: { admin_email: admin.email, enabled },
+      // Sem o e-mail do admin: a dona da loja lê os logs dela (policy logs_select_admin).
+      metadata: { enabled },
     });
     // A liberação já mudou: falhar a resposta faria o admin repetir. Fica no console.
     if (error) console.error("[admin/tenants/site] log de auditoria falhou:", error.message);

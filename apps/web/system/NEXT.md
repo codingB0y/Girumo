@@ -592,4 +592,7 @@ Tabelas `site_settings`, `site_pages`, `site_page_versions` e `site_redirects`, 
   UPDATE solto (o upsert pega a trava da loja antes da linha). O gatilho confere linha a linha: um lote que passa por um
   círculo no meio é recusado inteiro. O teto é de 500;
 - `site_redirects.from_path` é comparado letra por letra, como veio na URL (maiúscula e `%20` contam);
+- o banco não limita o tamanho de `draft`, `brand`, `menu`, `seo`, `hidden` e `confirmed`, nem páginas por loja: o teto é da
+  rota. `brand` e `menu` aceitam qualquer JSON: ao desenhar, validar e recusar link `javascript:`. Quando a loja puder
+  escolher o endereço (`slug`), recusar nome da casa (`girumo`, `suporte`, `login`);
 - quem mexer no banco daqui roda `infra/tests/jornada-modelos-check.sql` e `infra/tests/jornada-modelos-concorrencia.sh`.
