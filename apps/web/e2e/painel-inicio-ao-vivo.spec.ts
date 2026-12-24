@@ -8,7 +8,7 @@ import { expect, test, type Locator } from "@playwright/test";
 /**
  * Textos com menos de 13 px (spec G2, decisão 3), menos os dois que têm tamanho próprio: o `pn-chip` (chip de estado, 12 px) e
  * a `pn-bolha-chat`, que copia a mensagem como ela chega no WhatsApp (grupo em 12 px e hora em 11 px, spec Vitrine Aberta, 9.3).
- * A bolha só existe com post de hoje: a semente põe um de 5 horas atrás, então ela aparece a partir das 5h de Brasília.
+ * A bolha só existe quando a loja postou hoje, então este teste passa por aqui com e sem ela.
  */
 function textosAbaixoDe13px(regiao: Locator): Promise<string[]> {
   return regiao.evaluate((el) =>
