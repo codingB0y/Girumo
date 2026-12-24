@@ -128,8 +128,8 @@ test.describe("rastreio: página pública", () => {
       banco
         .from("custom_domains")
         .upsert(
-          { tenant_id: lojaId, hostname: DOMINIO, verification_token: "e2e-rastreio", status: "active" },
-          { onConflict: "tenant_id" },
+          { tenant_id: lojaId, purpose: "links", hostname: DOMINIO, verification_token: "e2e-rastreio", status: "active" },
+          { onConflict: "tenant_id,purpose" },
         ),
     );
 

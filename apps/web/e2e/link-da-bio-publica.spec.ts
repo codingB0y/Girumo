@@ -121,12 +121,12 @@ test.describe("link da bio: página pública", () => {
     if (error) throw new Error(`estado da página do e2e: ${error.message}`);
 
     // Domínio próprio ativo da loja do e2e: a raiz dele serve a página (o host vem do header Host).
-    // Um domínio por loja (`custom_domains_tenant_unique`), então o upsert por tenant é idempotente.
+    // Um domínio de links por loja (`custom_domains_tenant_purpose_unique`), então o upsert por loja e uso é idempotente.
     const dominio = await banco
       .from("custom_domains")
       .upsert(
-        { tenant_id: lojaId, hostname: DOMINIO, verification_token: "e2e-bio", status: "active" },
-        { onConflict: "tenant_id" },
+        { tenant_id: lojaId, purpose: "links", hostname: DOMINIO, verification_token: "e2e-bio", status: "active" },
+        { onConflict: "tenant_id,purpose" },
       );
     if (dominio.error) throw new Error(`domínio do e2e: ${dominio.error.message}`);
   });
