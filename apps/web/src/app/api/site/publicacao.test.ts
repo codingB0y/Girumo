@@ -1,0 +1,830 @@
+// apps/web/src/app/api/site/publicacao.test.ts
+import assert from "node:assert/strict";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { randomUUID } from "node:crypto";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { after, before, beforeEach, test } from "node:test";
+
+import type { WorkStore } from "next/dist/server/app-render/work-async-storage.external";
+
+import { MENSAGEM_BLOQUEIO } from "@/lib/auth/modulos";
+import type {
+  ErroDoSite, RespostaDaPublicacao, RespostaDasVersoes, RespostaDoEditor, RespostaDoEndereco,
+} from "@/lib/modelos/painel-api";
+import { MODELOS_PRONTOS } from "@/lib/modelos/registro";
+import { modeloDeTeste } from "@/lib/modelos/teste/modelo-de-teste";
+
+/**
+ * Publicar, pausar, voltar versão, mudar endereço e busca, contra um PostgREST de mentira com estado: a trava por
+ * `rev`, a RPC `site_publish` e o gatilho `site_redirects_guard` valem como no banco. Dados fictícios.
+ */
+
+(MODELOS_PRONTOS as Record<string, unknown>)["grupo-vip"] = { modelo: modeloDeTeste };
+
+type Linha = Record<string, unknown>;
+type Resultado = [status: number, corpo: unknown];
+type Chamada = { metodo: string; url: URL; corpo: unknown };
+
+const AGORA = "2026-12-24T12:00:00.000Z";
+const SITE = "https://www.girumo.test";
+
+// Lojas novas a cada teste: sem Upstash o balde do rate limit é em memória e dura o processo.
+let LOJA = "";
+let OUTRA = "";
+let PAGINA = "";
+let PAGINA_DA_OUTRA = "";
+let VIP = "";
+let DA_OUTRA = "";
+
+const chamadas: Chamada[] = [];
+let banco: Record<string, Linha[]> = {};
+let papel = "owner";
+/** `"<MÉTODO> <tabela>"` → responde 500. `"depois"` = grava e só então responde 500. */
+let quebrado: Record<string, "antes" | "depois"> = {};
+/** Roda antes de atender `"<MÉTODO> <tabela>"`: é por onde o teste simula outra aba. */
+let antesDe: Record<string, () => void> = {};
+
+const PRONTO = {
+  titulo: "Moda no atacado",
+  foto_capa: { midia: "foto-1", alt: "Peças dobradas" },
+  botao: { tipo: "url", url: "https://exemplo.test/x" },
+  alinhamento: "centro",
+  beneficios: [{ texto: "Troca fácil" }],
+};
+
+function pagina(tenantId: string, id: string, caminho: string, extra: Linha = {}): Linha {
+  return {
+    id, tenant_id: tenantId, path: caminho, name: "Página", model: "grupo-vip", model_version: 1,
+    draft: structuredClone(PRONTO), published: null, published_version: null, published_at: null, status: "rascunho",
+    hidden: [], confirmed: ["beneficios.texto"], seo: {}, rev: 3, created_at: AGORA, updated_at: AGORA,
+    ...extra,
+  };
+}
+
+const campanha = (tenantId: string, id: string, slug: string): Linha => ({
+  id, tenant_id: tenantId, name: slug, slug, group_ids: [], metadata: {}, created_at: AGORA, updated_at: AGORA,
+});
+
+const chat = (tenantId: string, publicId: string, extra: Linha = {}): Linha => ({
+  id: randomUUID(), tenant_id: tenantId, public_id: publicId, name: publicId, status: "published",
+  published_version: 1, draft: {}, allowed_domains: [], created_at: AGORA, updated_at: AGORA, ...extra,
+});
+
+function bancoInicial(): Record<string, Linha[]> {
+  return {
+    tenant_settings: [LOJA, OUTRA].map((t) => ({ tenant_id: t, site_enabled: true, chat_enabled: true, journey_enabled: false })),
+    organizations: [{ id: LOJA, name: "Loja Exemplo", niche: null }],
+    site_pages: [pagina(LOJA, PAGINA, "/grupo-vip"), pagina(OUTRA, PAGINA_DA_OUTRA, "/da-outra")],
+    site_page_versions: [],
+    site_redirects: [],
+    site_settings: [
+      { tenant_id: LOJA, slug: "loja-exemplo", brand: { nome: "Loja Exemplo" }, menu: [], tracking: {}, updated_at: AGORA },
+      { tenant_id: OUTRA, slug: "outra-loja", brand: { nome: "Outra" }, menu: [], tracking: {}, updated_at: AGORA },
+    ],
+    custom_domains: [],
+    journey_pages: [],
+    campaign_groups: [campanha(LOJA, VIP, "vip"), campanha(OUTRA, DA_OUTRA, "da-outra")],
+    tracked_links: [
+      { id: randomUUID(), tenant_id: LOJA, campaign_group_id: VIP, slug: "vip", metadata: { master: true } },
+      { id: randomUUID(), tenant_id: OUTRA, campaign_group_id: DA_OUTRA, slug: "da-outra", metadata: { master: true } },
+    ],
+    chat_flows: [chat(LOJA, "gw_aaaaaaaaaaaaaaaa"), chat(LOJA, "gw_bbbbbbbbbbbbbbbb", { status: "draft", published_version: null }), chat(OUTRA, "gw_cccccccccccccccc")],
+    uploads: [],
+  };
+}
+
+// ---- PostgREST de mentira ----
+
+const NAO_FILTRA = new Set(["select", "order", "limit", "offset", "columns", "on_conflict"]);
+const lista = (filtro: string) => filtro.slice(filtro.indexOf("(") + 1, -1).split(",").map((v) => v.replace(/^"|"$/g, ""));
+
+function passa(linha: Linha, url: URL): boolean {
+  for (const [coluna, filtro] of url.searchParams) {
+    if (NAO_FILTRA.has(coluna)) continue;
+    const valor = linha[coluna] ?? null;
+    if (filtro.startsWith("eq.")) {
+      if (String(valor) !== filtro.slice(3)) return false;
+    } else if (filtro.startsWith("in.(")) {
+      if (!lista(filtro).includes(String(valor))) return false;
+    } else if (filtro === "is.null") {
+      if (valor !== null) return false;
+    } else if (filtro === "not.is.null") {
+      if (valor === null) return false;
+    } else {
+      throw new Error(`falso: filtro ${coluna}=${filtro}`);
+    }
+  }
+  return true;
+}
+
+function umOuVarios(linhas: Linha[], objeto: boolean): Resultado {
+  if (!objeto) return [200, linhas];
+  if (linhas.length === 1) return [200, linhas[0]];
+  return [406, { code: "PGRST116", details: `The result contains ${linhas.length} rows`, hint: null, message: "multiple (or no) rows" }];
+}
+
+const violou = (restricao: string): Resultado => [409, { code: "23505", message: `violates unique constraint "${restricao}"` }];
+const levantou = (message: string): Resultado => [400, { code: "P0001", message }];
+
+function publicar(c: { p_tenant: string; p_page: string; p_rev: number; p_por: string | null }): Resultado {
+  const p = banco.site_pages.find((l) => l.tenant_id === c.p_tenant && l.id === c.p_page);
+  if (!p) return levantou("pagina_nao_encontrada");
+  if (p.rev !== c.p_rev) return levantou("versao");
+  const versao = Number(p.published_version ?? 0) + 1;
+  const foto = structuredClone({ conteudo: p.draft, escondidas: p.hidden, versao_do_modelo: p.model_version });
+  banco.site_page_versions.push({ page_id: c.p_page, tenant_id: c.p_tenant, version: versao, content: foto, published_by: c.p_por, published_at: AGORA });
+  Object.assign(p, { published: foto, published_version: versao, published_at: AGORA, status: "no_ar", rev: c.p_rev + 1 });
+  return [200, versao];
+}
+
+/** `site_redirects_guard`: o destino não pode levar de volta à origem. */
+function fechaCirculo(tenantId: unknown, de: string, para: string): boolean {
+  const vistos = new Set<string>();
+  for (let c: string | undefined = para; c && !vistos.has(c); ) {
+    if (c === de) return true;
+    vistos.add(c);
+    c = banco.site_redirects.find((r) => r.tenant_id === tenantId && r.from_path === c && r.from_path !== de)?.to_path as string | undefined;
+  }
+  return false;
+}
+
+function inserir(tabela: string, url: URL, linhas: Linha[], prefer: string): Resultado {
+  const chaves = url.searchParams.get("on_conflict")?.split(",");
+  for (const nova of linhas) {
+    const mesma = chaves && banco[tabela].find((l) => chaves.every((k) => l[k] === nova[k]));
+    if (tabela === "site_redirects" && fechaCirculo(nova.tenant_id, String(nova.from_path), String(nova.to_path))) {
+      return levantou("redirecionamento_em_circulo");
+    }
+    if (tabela === "site_settings") {
+      if (banco[tabela].some((l) => l.tenant_id === nova.tenant_id)) return violou("site_settings_pkey");
+      if (banco[tabela].some((l) => l.slug === nova.slug)) return violou("site_settings_slug_key");
+    }
+    if (mesma) {
+      if (!prefer.includes("ignore-duplicates")) Object.assign(mesma, nova);
+      continue;
+    }
+    const padrao =
+      tabela === "journey_pages" ? { ignored: false, form: "nenhum" } : tabela === "site_settings" ? { brand: {}, menu: [], tracking: {} } : {};
+    banco[tabela].push({ ...padrao, ...nova });
+  }
+  return [201, []];
+}
+
+function responder(metodo: string, url: URL, corpo: unknown, objeto: boolean, prefer: string): Resultado {
+  const { pathname } = url;
+  if (pathname === "/auth/v1/user") return [200, { id: "usuario-1", email: "dono@loja.test" }];
+  if (pathname === "/rest/v1/memberships") {
+    return [200, url.searchParams.get("tenant_id") === `eq.${OUTRA}` ? [] : [{ tenant_id: LOJA, role: papel, modules: [] }]];
+  }
+  const tabela = pathname.replace(/^\/rest\/v1\//, "");
+  const chave = `${metodo} ${tabela}`;
+  antesDe[chave]?.();
+  if (quebrado[chave] === "antes") return [500, { code: "XX000", message: "segredo do banco" }];
+  const depois = (r: Resultado): Resultado => (quebrado[chave] === "depois" ? [500, { code: "XX000", message: "segredo do banco" }] : r);
+
+  if (chave === "POST rpc/site_publish") return depois(publicar(corpo as Parameters<typeof publicar>[0]));
+  if (!(tabela in banco)) return [500, { message: `falso: inesperado ${chave}` }];
+  if (metodo === "GET") {
+    const achadas = banco[tabela].filter((l) => passa(l, url));
+    if (url.searchParams.get("order") === "version.desc") achadas.sort((a, b) => Number(b.version) - Number(a.version));
+    return umOuVarios(structuredClone(achadas), objeto);
+  }
+  if (metodo === "POST") return depois(inserir(tabela, url, [corpo].flat() as Linha[], prefer));
+  const alvos = banco[tabela].filter((l) => passa(l, url));
+  if (metodo === "PATCH") {
+    const mudanca = corpo as Linha;
+    if (tabela === "site_pages" && mudanca.path !== undefined) {
+      const tomado = banco.site_pages.some((p) => !alvos.includes(p) && alvos.some((a) => a.tenant_id === p.tenant_id) && p.path === mudanca.path);
+      if (tomado) return violou("site_pages_tenant_path_key");
+    }
+    for (const a of alvos) Object.assign(a, mudanca);
+    return depois(umOuVarios(structuredClone(alvos), objeto));
+  }
+  if (metodo === "DELETE") {
+    banco[tabela] = banco[tabela].filter((l) => !alvos.includes(l));
+    return depois(umOuVarios(alvos, objeto));
+  }
+  return [500, { message: `falso: inesperado ${chave}` }];
+}
+
+const supabase = createServer((req, res) => {
+  let bruto = "";
+  req.on("data", (parte: Buffer) => (bruto += parte.toString("utf8")));
+  req.on("end", () => {
+    const url = new URL(req.url ?? "/", "http://supabase.falso");
+    const corpo: unknown = bruto ? JSON.parse(bruto) : undefined;
+    chamadas.push({ metodo: req.method ?? "", url, corpo });
+    const objeto = String(req.headers.accept ?? "").includes("vnd.pgrst.object");
+    let resultado: Resultado;
+    try {
+      resultado = responder(req.method ?? "", url, corpo, objeto, String(req.headers.prefer ?? ""));
+    } catch (e) {
+      resultado = [500, { message: (e as Error).message }];
+    }
+    res.statusCode = resultado[0];
+    res.setHeader("Content-Type", "application/json");
+    res.end(JSON.stringify(resultado[1]));
+  });
+});
+
+// ---- Rotas e pedidos ----
+
+type Contexto = { params: Promise<{ id: string }> };
+type Rota = (req: Request, c: Contexto) => Promise<Response>;
+type RotaDeVersao = (req: Request, c: { params: Promise<{ id: string; versao: string }> }) => Promise<Response>;
+
+let abrir: Rota, publicarRota: Rota, situacaoRota: Rota, enderecoRota: Rota, buscaRota: Rota, versoesRota: Rota;
+let restaurarRota: RotaDeVersao;
+let tags: string[] = [];
+let noEscopo: <T>(f: () => Promise<T>) => Promise<T>;
+const ambiente = process.env.NEXT_PUBLIC_SITE_URL;
+
+before(async () => {
+  await new Promise<void>((pronto) => supabase.listen(0, "127.0.0.1", pronto));
+  const { port } = supabase.address() as AddressInfo;
+  process.env.SUPABASE_URL = `http://127.0.0.1:${port}`;
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "chave-do-postgrest-falso";
+  process.env.SUPABASE_ANON_KEY = "chave-anon-falsa";
+  process.env.HUBFLOW_USE_SUPABASE = "1";
+  process.env.NEXT_PUBLIC_SITE_URL = SITE;
+  // O `revalidateTag` só existe dentro do escopo de uma request do Next, que guarda este global quando carrega.
+  (globalThis as { AsyncLocalStorage?: unknown }).AsyncLocalStorage = AsyncLocalStorage;
+  const { workAsyncStorage } = await import("next/dist/server/app-render/work-async-storage.external");
+  noEscopo = async (f) => {
+    const escopo = { route: "/api/site", incrementalCache: {}, pendingRevalidatedTags: [] as string[] };
+    try {
+      return await workAsyncStorage.run(escopo as unknown as WorkStore, f);
+    } finally {
+      tags.push(...escopo.pendingRevalidatedTags);
+    }
+  };
+  ({ GET: abrir } = await import("./paginas/[id]/route"));
+  ({ POST: publicarRota } = await import("./paginas/[id]/publicar/route"));
+  ({ POST: situacaoRota } = await import("./paginas/[id]/situacao/route"));
+  ({ PUT: enderecoRota } = await import("./paginas/[id]/endereco/route"));
+  ({ PUT: buscaRota } = await import("./paginas/[id]/busca/route"));
+  ({ GET: versoesRota } = await import("./paginas/[id]/versoes/route"));
+  ({ POST: restaurarRota } = await import("./paginas/[id]/versoes/[versao]/route"));
+});
+after(() => {
+  supabase.close();
+  process.env.NEXT_PUBLIC_SITE_URL = ambiente;
+});
+beforeEach(() => {
+  [LOJA, OUTRA, PAGINA, PAGINA_DA_OUTRA, VIP, DA_OUTRA] = Array.from({ length: 6 }, () => randomUUID());
+  chamadas.length = 0;
+  banco = bancoInicial();
+  papel = "owner";
+  quebrado = {};
+  antesDe = {};
+  tags = [];
+});
+
+function pedir(metodo: string, corpo?: unknown): Request {
+  return new Request("http://girumo.test/api/site", {
+    method: metodo,
+    headers: { authorization: "Bearer token-falso", "x-tenant-id": LOJA, "content-type": "application/json" },
+    body: corpo === undefined ? undefined : typeof corpo === "string" ? corpo : JSON.stringify(corpo),
+  });
+}
+const ctx = (id = PAGINA): Contexto => ({ params: Promise.resolve({ id }) });
+const daPagina = (id = PAGINA) => banco.site_pages.find((p) => p.id === id) as Linha;
+const rev = (id = PAGINA) => daPagina(id).rev as number;
+
+const POSTPublicar = (corpo: unknown = { rev: rev() }, id = PAGINA) => noEscopo(() => publicarRota(pedir("POST", corpo), ctx(id)));
+const POSTSituacao = (situacao: string, r = rev(), id = PAGINA) =>
+  noEscopo(() => situacaoRota(pedir("POST", { rev: r, situacao }), ctx(id)));
+const PUTEndereco = (caminho: string, r?: number, id = PAGINA) =>
+  noEscopo(() => enderecoRota(pedir("PUT", { rev: r ?? rev(id), caminho }), ctx(id)));
+const PUTBusca = (corpo: Linha = {}, id = PAGINA) =>
+  noEscopo(() => buscaRota(pedir("PUT", { rev: daPagina(id)?.rev ?? 3, titulo: "T", descricao: "D", imagem: null, ...corpo }), ctx(id)));
+const GETVersoes = (id = PAGINA) => noEscopo(() => versoesRota(pedir("GET"), ctx(id)));
+const POSTRestaurar = (versao: string, r?: number, id = PAGINA) =>
+  noEscopo(() => restaurarRota(pedir("POST", { rev: r ?? daPagina(id)?.rev ?? 3 }), { params: Promise.resolve({ id, versao }) }));
+
+const todas = (id = PAGINA) => [
+  POSTPublicar({ rev: 3 }, id), POSTSituacao("pausada", 3, id), PUTEndereco("/novo", 3, id), PUTBusca({ rev: 3 }, id),
+  GETVersoes(id), POSTRestaurar("1", 3, id),
+];
+const escritas = () => chamadas.filter((c) => c.url.pathname.startsWith("/rest/v1/") && c.metodo !== "GET");
+const erroDe = async (r: Response) => (await r.json()) as ErroDoSite;
+const noCaminho = (c: string) => `site-pagina:${LOJA}:${c}`;
+const faltasDe = async (r: Response) => {
+  assert.equal(r.status, 422);
+  const corpo = await erroDe(r);
+  assert.equal(corpo.motivo, "pendencias");
+  return (corpo.faltas ?? []).map((f) => [f.campo, f.motivo]);
+};
+
+/** Segue os redirecionamentos da loja como a rota pública: página no caminho vence; ninguém volta por onde passou. */
+function semLaco(): void {
+  for (const r of banco.site_redirects) {
+    const vistos = new Set<string>();
+    for (let c: string | undefined = r.from_path as string; c; ) {
+      assert.ok(!vistos.has(c), `laço em ${c}: ${JSON.stringify(banco.site_redirects)}`);
+      vistos.add(c);
+      c = banco.site_redirects.find((x) => x.tenant_id === r.tenant_id && x.from_path === c)?.to_path as string | undefined;
+    }
+  }
+}
+
+/** Toda consulta às tabelas da loja levou a loja da sessão: o service role passa por cima do RLS. */
+function soDaLoja(): void {
+  for (const c of chamadas) {
+    const tabela = c.url.pathname.replace(/^\/rest\/v1\//, "");
+    if (tabela === "rpc/site_publish") {
+      assert.equal((c.corpo as Linha).p_tenant, LOJA);
+    } else if (tabela === "organizations") {
+      assert.equal(c.url.searchParams.get("id"), `eq.${LOJA}`);
+    } else if (!(tabela in banco)) {
+      continue;
+    } else if (c.metodo === "POST") {
+      for (const linha of [c.corpo].flat() as Linha[]) assert.equal(linha.tenant_id, LOJA, `${c.metodo} ${tabela}`);
+    } else {
+      assert.equal(c.url.searchParams.get("tenant_id"), `eq.${LOJA}`, `${c.metodo} ${tabela}${c.url.search}`);
+    }
+  }
+}
+
+// ---- liberação, papel e outra loja ----
+
+test("site desligado: 404 em todas as rotas, sem escrita", async () => {
+  banco.tenant_settings = [{ tenant_id: LOJA, site_enabled: false }];
+  for (const r of await Promise.all(todas())) {
+    assert.equal(r.status, 404);
+    assert.equal(r.headers.get("cache-control"), "no-store");
+  }
+  assert.deepEqual(escritas(), []);
+});
+
+test("vendedora: 403 em toda rota, sem escrita", async () => {
+  papel = "seller";
+  for (const r of await Promise.all(todas())) {
+    assert.equal(r.status, 403);
+    assert.equal(await r.text(), MENSAGEM_BLOQUEIO);
+  }
+  assert.deepEqual(escritas(), []);
+});
+
+test("página de outra loja, inexistente ou id torto: 404 em toda rota, nada muda", async () => {
+  banco.site_page_versions.push({ page_id: PAGINA_DA_OUTRA, tenant_id: OUTRA, version: 1, content: {}, published_at: AGORA });
+  const antes = structuredClone(banco);
+  for (const id of [PAGINA_DA_OUTRA, randomUUID(), "1"]) {
+    for (const r of await Promise.all(todas(id))) {
+      assert.equal(r.status, 404, id);
+      assert.deepEqual(await r.json(), { error: "Não encontrado." });
+    }
+  }
+  assert.deepEqual(banco, antes);
+  assert.deepEqual(escritas(), []);
+  soDaLoja();
+});
+
+test("corpo torto é 400 e grande demais é 413, sem escrita", async () => {
+  for (const corpo of ["{", {}, { rev: 0 }, { rev: 3, x: 1 }, { rev: 3, confirmar: Array(101).fill("a") }]) {
+    assert.equal((await POSTPublicar(corpo)).status, 400, JSON.stringify(corpo));
+  }
+  assert.equal((await POSTSituacao("rascunho")).status, 400);
+  assert.equal((await PUTBusca({ titulo: "a".repeat(121) })).status, 400);
+  assert.equal((await PUTBusca({ descricao: "a".repeat(301) })).status, 400);
+  assert.equal((await POSTPublicar({ rev: 3, confirmar: ["a".repeat(40_000)] })).status, 413);
+  assert.deepEqual(escritas(), []);
+});
+
+test("429 acima de 30 escritas por minuto, num balde só para todas", async () => {
+  const status: number[] = [];
+  for (let i = 0; i < 30; i++) status.push((await POSTPublicar({})).status);
+  assert.deepEqual([...new Set(status)], [400]);
+  for (const r of [await POSTPublicar({}), await POSTSituacao("x"), await PUTEndereco("/x"), await PUTBusca(), await POSTRestaurar("1")]) {
+    assert.equal(r.status, 429);
+  }
+});
+
+// ---- publicar ----
+
+test("publicar: cria a versão 1, põe no ar, invalida e registra no funil", async () => {
+  const r = await POSTPublicar();
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get("cache-control"), "no-store");
+  assert.deepEqual((await r.json()) as RespostaDaPublicacao, {
+    rev: 4, versao: 1, url: `${SITE}/s/loja-exemplo/grupo-vip`, situacao: "no_ar",
+  });
+  assert.equal(daPagina().status, "no_ar");
+  assert.equal(banco.site_page_versions[0].published_by, "usuario-1");
+  assert.ok(tags.includes(noCaminho("/grupo-vip")));
+  assert.deepEqual(
+    banco.journey_pages.map((p) => [p.tenant_id, p.host, p.path, p.funnel, p.source]),
+    [[LOJA, "www.girumo.test", "/s/loja-exemplo/grupo-vip", "vip", "modelo"]],
+  );
+  soDaLoja();
+});
+
+test("publicar: com domínio de links ativo, o endereço é o dele e os dois entram no funil", async () => {
+  banco.custom_domains = [{ id: randomUUID(), tenant_id: LOJA, hostname: "links.loja.test", status: "active", purpose: "links" }];
+  const corpo = (await (await POSTPublicar()).json()) as RespostaDaPublicacao;
+  assert.equal(corpo.url, "https://links.loja.test/s/grupo-vip");
+  assert.equal(banco.journey_pages.length, 2);
+});
+
+test("publicar: loja sem endereço ganha um na hora", async () => {
+  banco.site_settings = banco.site_settings.filter((s) => s.tenant_id !== LOJA);
+  const corpo = (await (await POSTPublicar()).json()) as RespostaDaPublicacao;
+  assert.equal(corpo.url, `${SITE}/s/loja-exemplo/grupo-vip`);
+  assert.ok(tags.includes("site-endereco:loja-exemplo"));
+  soDaLoja();
+});
+
+test("publicar: sem conseguir o endereço, nada é publicado", async () => {
+  banco.site_settings = [];
+  quebrado = { "POST site_settings": "antes" };
+  const r = await POSTPublicar();
+  assert.equal(r.status, 500);
+  assert.ok(!(await r.text()).includes("segredo"));
+  assert.equal(banco.site_page_versions.length, 0);
+  assert.equal(daPagina().rev, 3);
+});
+
+test("publicar: rev antigo é 409 e nada é gravado", async () => {
+  banco.site_settings = [];
+  const r = await POSTPublicar({ rev: 2, confirmar: ["beneficios.texto"] });
+  assert.equal(r.status, 409);
+  assert.equal((await erroDe(r)).motivo, "rev");
+  assert.deepEqual(escritas(), []);
+});
+
+test("publicar: dois pedidos ao mesmo tempo com o mesmo rev criam uma versão só", async () => {
+  const [a, b] = await Promise.all([POSTPublicar({ rev: 3 }), POSTPublicar({ rev: 3 })]);
+  assert.ok([a.status, b.status].includes(200));
+  assert.ok([a.status, b.status].every((s) => s === 200 || s === 409), `${a.status} ${b.status}`);
+  assert.equal(banco.site_page_versions.length, 1);
+});
+
+test("publicar de novo sem mudar nada não cria versão", async () => {
+  await POSTPublicar();
+  tags = [];
+  const r = await POSTPublicar();
+  assert.equal(r.status, 200);
+  assert.deepEqual(await r.json(), { rev: 4, versao: 1, url: `${SITE}/s/loja-exemplo/grupo-vip`, situacao: "no_ar" });
+  assert.equal(banco.site_page_versions.length, 1);
+  assert.ok(tags.includes(noCaminho("/grupo-vip")));
+});
+
+test("publicar página pausada sem mudança só a religa", async () => {
+  await POSTPublicar();
+  daPagina().status = "pausada";
+  const r = await POSTPublicar();
+  assert.equal(r.status, 200);
+  assert.equal(((await r.json()) as RespostaDaPublicacao).rev, 5);
+  assert.equal(daPagina().status, "no_ar");
+  assert.equal(banco.site_page_versions.length, 1);
+});
+
+test("publicar: foto de exemplo e promessa sem confirmar travam, sem gravar nada", async () => {
+  daPagina().draft = { ...PRONTO, foto_capa: { exemplo: "capa.webp", alt: "Peças" } };
+  daPagina().confirmed = [];
+  const r = await POSTPublicar({ rev: 3, confirmar: ["beneficios.texto"] });
+  assert.equal(r.status, 422);
+  const corpo = await erroDe(r);
+  assert.equal(corpo.rev, 3);
+  assert.deepEqual(corpo.faltas?.map((f) => f.campo), ["foto_capa"]);
+  daPagina().draft = PRONTO;
+  assert.deepEqual(await faltasDe(await POSTPublicar()), [["beneficios.0.texto", "promessa"]]);
+  assert.deepEqual(escritas(), []);
+});
+
+test("publicar: confirmar guarda só a promessa que estava pendente", async () => {
+  daPagina().confirmed = [];
+  const r = await POSTPublicar({ rev: 3, confirmar: ["beneficios.texto", "inventada"] });
+  assert.equal(r.status, 200);
+  assert.equal(((await r.json()) as RespostaDaPublicacao).rev, 5);
+  assert.deepEqual(daPagina().confirmed, ["beneficios.texto"]);
+});
+
+test("publicar: WhatsApp sem número, campanha apagada, chat que não atende e página inexistente travam", async () => {
+  for (const extra of [
+    { botao: { tipo: "whatsapp" } },
+    { botao: { tipo: "grupo", campanha: randomUUID() } },
+    { botao: { tipo: "grupo", campanha: DA_OUTRA } },
+    { botao: { tipo: "pagina", caminho: "/da-outra" } },
+  ]) {
+    daPagina().draft = { ...PRONTO, ...extra };
+    assert.deepEqual(await faltasDe(await POSTPublicar()), [["botao", "sem_destino"]], JSON.stringify(extra));
+  }
+  for (const extra of [{ chat: "gw_cccccccccccccccc" }, { chat: "gw_bbbbbbbbbbbbbbbb" }, { campanha: DA_OUTRA }]) {
+    daPagina().draft = { ...PRONTO, ...extra };
+    assert.deepEqual(await faltasDe(await POSTPublicar()), [[Object.keys(extra)[0], "sem_destino"]], JSON.stringify(extra));
+  }
+  daPagina().draft = { ...PRONTO, chat: "gw_aaaaaaaaaaaaaaaa" };
+  banco.tenant_settings[0].chat_enabled = false;
+  assert.deepEqual(await faltasDe(await POSTPublicar()), [["chat", "sem_destino"]]);
+  assert.equal(banco.site_page_versions.length, 0);
+  soDaLoja();
+
+  banco.tenant_settings[0].chat_enabled = true;
+  daPagina().draft = { ...PRONTO, chat: "gw_aaaaaaaaaaaaaaaa", campanha: VIP, botao: { tipo: "grupo", campanha: VIP } };
+  assert.equal((await POSTPublicar()).status, 200);
+});
+
+test("publicar: falha ao registrar no funil não derruba a publicação", async () => {
+  quebrado = { "POST journey_pages": "antes" };
+  const erro = console.error;
+  const linhas: string[] = [];
+  console.error = (m: string) => void linhas.push(m);
+  try {
+    assert.equal((await POSTPublicar()).status, 200);
+  } finally {
+    console.error = erro;
+  }
+  assert.equal(daPagina().status, "no_ar");
+  assert.ok(linhas.some((l) => l.includes("jornada")));
+});
+
+test("publicar: o funil que a loja corrigiu à mão não é tocado", async () => {
+  const manual = {
+    tenant_id: LOJA, host: "www.girumo.test", path: "/s/loja-exemplo/grupo-vip", funnel: "loja", source: "manual",
+    ignored: true, form: "ligado",
+  };
+  banco.journey_pages = [{ ...manual }];
+  assert.equal((await POSTPublicar()).status, 200);
+  assert.deepEqual(banco.journey_pages, [manual]);
+
+  banco.journey_pages = [{ ...manual, source: "auto" }];
+  daPagina().draft = { ...PRONTO, titulo: "Outro" };
+  await POSTPublicar();
+  assert.deepEqual(banco.journey_pages, [{ ...manual, funnel: "vip", source: "modelo" }]);
+});
+
+for (const quando of ["antes", "depois"] as const) {
+  test(`publicar: banco falha ${quando} de gravar e o cache é invalidado assim mesmo`, async () => {
+    await POSTPublicar();
+    daPagina().draft = { ...PRONTO, titulo: "Outro" };
+    tags = [];
+    quebrado = { "POST rpc/site_publish": quando };
+    const r = await POSTPublicar();
+    assert.equal(r.status, 500);
+    assert.ok(!(await r.text()).includes("segredo"));
+    assert.ok(tags.includes(noCaminho("/grupo-vip")));
+    assert.equal(daPagina().published_version, quando === "antes" ? 1 : 2);
+  });
+}
+
+// ---- pausar ----
+
+test("situação: pausa e religa, invalidando", async () => {
+  await POSTPublicar();
+  tags = [];
+  const r = await POSTSituacao("pausada");
+  assert.equal(r.status, 200);
+  assert.deepEqual(await r.json(), { rev: 5, situacao: "pausada" });
+  assert.equal(daPagina().status, "pausada");
+  assert.ok(tags.includes(noCaminho("/grupo-vip")));
+  banco.journey_pages = [];
+  assert.deepEqual(await (await POSTSituacao("no_ar")).json(), { rev: 6, situacao: "no_ar" });
+  assert.equal(banco.journey_pages.length, 1);
+  soDaLoja();
+});
+
+test("situação: nunca publicada e rev antigo são 409", async () => {
+  const r = await POSTSituacao("no_ar");
+  assert.equal(r.status, 409);
+  assert.equal((await erroDe(r)).motivo, undefined);
+  await POSTPublicar();
+  const velho = await POSTSituacao("pausada", 3);
+  assert.equal(velho.status, 409);
+  assert.equal((await erroDe(velho)).motivo, "rev");
+  assert.equal(daPagina().status, "no_ar");
+});
+
+// ---- endereço ----
+
+test("endereço: rascunho muda sem redirecionamento", async () => {
+  const r = await PUTEndereco("novo");
+  assert.equal(r.status, 200);
+  assert.deepEqual((await r.json()) as RespostaDoEndereco, { rev: 4, caminho: "/novo", url: null });
+  assert.equal(daPagina().path, "/novo");
+  assert.deepEqual(banco.site_redirects, []);
+});
+
+test("endereço: publicada grava o redirecionamento antes, invalida os dois e registra o novo", async () => {
+  await POSTPublicar();
+  chamadas.length = 0;
+  tags = [];
+  const r = await PUTEndereco("/natal");
+  assert.equal(r.status, 200);
+  assert.deepEqual(await r.json(), { rev: 5, caminho: "/natal", url: `${SITE}/s/loja-exemplo/natal` });
+  const ordem = escritas().map((c) => c.url.pathname.replace("/rest/v1/", ""));
+  assert.ok(ordem.indexOf("site_redirects") < ordem.indexOf("site_pages"), ordem.join());
+  assert.deepEqual(banco.site_redirects.map((x) => [x.from_path, x.to_path]), [["/grupo-vip", "/natal"]]);
+  assert.ok(tags.includes(noCaminho("/grupo-vip")) && tags.includes(noCaminho("/natal")));
+  assert.ok(banco.journey_pages.some((p) => p.path === "/s/loja-exemplo/natal"));
+  soDaLoja();
+});
+
+test("endereço: rev antigo, inválido, reservado e em uso não gravam; o mesmo é sem efeito", async () => {
+  banco.site_pages.push(pagina(LOJA, randomUUID(), "/contato"));
+  const velho = await PUTEndereco("/novo", 2);
+  assert.equal(velho.status, 409);
+  assert.equal((await erroDe(velho)).motivo, "rev");
+  for (const [pedido, sugestao] of [["/contato", "/contato-2"], ["/api/x", "/loja-api/x"], ["Promoção", "/promocao"]]) {
+    const r = await PUTEndereco(pedido);
+    assert.equal(r.status, 422, pedido);
+    const corpo = await erroDe(r);
+    assert.equal(corpo.motivo, "caminho");
+    assert.equal(corpo.sugestao, sugestao);
+  }
+  const igual = await PUTEndereco("grupo-vip/");
+  assert.deepEqual(await igual.json(), { rev: 3, caminho: "/grupo-vip", url: null });
+  assert.deepEqual(escritas(), []);
+});
+
+test("endereço: teto de redirecionamentos é 409 e a página fica", async () => {
+  await POSTPublicar();
+  antesDe = {};
+  quebrado = {};
+  const limite = () => {
+    throw new Error("limite_de_redirecionamentos");
+  };
+  antesDe = { "POST site_redirects": limite };
+  const r = await PUTEndereco("/natal");
+  assert.equal(r.status, 409);
+  assert.equal(daPagina().path, "/grupo-vip");
+  assert.match((await erroDe(r)).error, /endereços antigos/);
+});
+
+test("endereço: se a página não salva, o redirecionamento é desfeito", async () => {
+  await POSTPublicar();
+  antesDe = { "PATCH site_pages": () => void (daPagina().rev = 99) };
+  const r = await PUTEndereco("/natal", 4);
+  assert.equal(r.status, 409);
+  assert.equal((await erroDe(r)).motivo, "rev");
+  assert.equal(daPagina().path, "/grupo-vip");
+  assert.deepEqual(banco.site_redirects.map((x) => [x.from_path, x.to_path]), [["/natal", "/grupo-vip"]]);
+  semLaco();
+});
+
+test("endereço: erro depois de gravar a página vale como sucesso", async () => {
+  await POSTPublicar();
+  quebrado = { "PATCH site_pages": "depois" };
+  const r = await PUTEndereco("/natal");
+  assert.equal(r.status, 200);
+  assert.deepEqual(await r.json(), { rev: 5, caminho: "/natal", url: `${SITE}/s/loja-exemplo/natal` });
+  assert.deepEqual(banco.site_redirects.map((x) => [x.from_path, x.to_path]), [["/grupo-vip", "/natal"]]);
+});
+
+test("endereço: erro antes de gravar a página desfaz o redirecionamento", async () => {
+  await POSTPublicar();
+  quebrado = { "PATCH site_pages": "antes" };
+  tags = [];
+  const r = await PUTEndereco("/natal");
+  assert.equal(r.status, 500);
+  assert.equal(daPagina().path, "/grupo-vip");
+  assert.deepEqual(banco.site_redirects.map((x) => [x.from_path, x.to_path]), [["/natal", "/grupo-vip"]]);
+  assert.ok(tags.includes(noCaminho("/grupo-vip")) && tags.includes(noCaminho("/natal")));
+});
+
+test("endereço: sem conseguir reler a página, o redirecionamento fica como está", async () => {
+  await POSTPublicar();
+  antesDe = { "PATCH site_pages": () => void (quebrado = { "PATCH site_pages": "antes", "GET site_pages": "antes" }) };
+  const r = await PUTEndereco("/natal", 4);
+  assert.equal(r.status, 500);
+  assert.deepEqual(banco.site_redirects.map((x) => [x.from_path, x.to_path]), [["/grupo-vip", "/natal"]]);
+});
+
+test("endereço: reaproveitar um endereço antigo em outra página nunca fecha um laço", async () => {
+  const outra = randomUUID();
+  banco.site_pages.push(pagina(LOJA, outra, "/contato"));
+  await POSTPublicar();
+  await POSTPublicar({ rev: 3 }, outra);
+  assert.equal((await PUTEndereco("/natal")).status, 200);
+  semLaco();
+  // A segunda página toma o endereço que a primeira largou, e depois as duas andam.
+  assert.equal((await PUTEndereco("/grupo-vip", undefined, outra)).status, 200);
+  semLaco();
+  assert.equal((await PUTEndereco("/contato")).status, 200);
+  semLaco();
+  assert.equal((await PUTEndereco("/natal", undefined, outra)).status, 200);
+  semLaco();
+  assert.equal((await PUTEndereco("/grupo-vip")).status, 200);
+  semLaco();
+  const vivos = new Set(banco.site_pages.filter((p) => p.tenant_id === LOJA).map((p) => p.path));
+  assert.ok(banco.site_redirects.every((r) => !vivos.has(r.from_path)), JSON.stringify(banco.site_redirects));
+});
+
+// ---- busca ----
+
+const midia = (tenantId: string) => {
+  const caminho = `${tenantId}/media/${randomUUID()}.webp`;
+  banco.uploads.push({ tenant_id: tenantId, bucket: "uploads", kind: "lp-media", path: `uploads/${caminho}` });
+  return Buffer.from(caminho).toString("base64url");
+};
+
+test("busca: grava título, descrição e imagem da loja, preservando indexar", async () => {
+  daPagina().seo = { indexar: false, titulo: "Velho" };
+  const imagem = midia(LOJA);
+  const r = await PUTBusca({ imagem });
+  assert.equal(r.status, 200);
+  assert.deepEqual(await r.json(), { rev: 4 });
+  assert.deepEqual(daPagina().seo, { indexar: false, titulo: "T", descricao: "D", imagem });
+  assert.deepEqual(tags, []);
+  soDaLoja();
+});
+
+test("busca: publicada invalida; rev antigo é 409", async () => {
+  await POSTPublicar();
+  tags = [];
+  assert.equal((await PUTBusca()).status, 200);
+  assert.ok(tags.includes(noCaminho("/grupo-vip")));
+  assert.deepEqual(daPagina().seo, { titulo: "T", descricao: "D", imagem: null });
+  const r = await PUTBusca({ rev: 3 });
+  assert.equal(r.status, 409);
+  assert.equal((await erroDe(r)).motivo, "rev");
+});
+
+test("busca: imagem de outra loja ou que não existe é 400", async () => {
+  for (const imagem of [midia(OUTRA), "foto-inventada"]) {
+    const r = await PUTBusca({ imagem });
+    assert.equal(r.status, 400);
+    assert.equal((await erroDe(r)).campo, "imagem");
+  }
+  assert.deepEqual(escritas(), []);
+});
+
+// ---- versões ----
+
+async function duasVersoes(): Promise<void> {
+  await POSTPublicar();
+  daPagina().draft = { ...PRONTO, titulo: "Segunda" };
+  await POSTPublicar();
+}
+
+test("versões: da mais nova para a mais velha, com a que está publicada", async () => {
+  assert.deepEqual(await (await GETVersoes()).json(), { versoes: [], atual: null });
+  await duasVersoes();
+  const corpo = (await (await GETVersoes()).json()) as RespostaDasVersoes;
+  assert.deepEqual(corpo, { versoes: [{ versao: 2, publicadaEm: AGORA }, { versao: 1, publicadaEm: AGORA }], atual: 2 });
+  soDaLoja();
+});
+
+test("restaurar: a versão antiga vira o rascunho e vai para o ar como versão nova", async () => {
+  await duasVersoes();
+  const r = await POSTRestaurar("1");
+  assert.equal(r.status, 200);
+  assert.equal(((await r.json()) as RespostaDaPublicacao).versao, 3);
+  assert.equal((daPagina().draft as Linha).titulo, PRONTO.titulo);
+  assert.equal((daPagina().published as { conteudo: Linha }).conteudo.titulo, PRONTO.titulo);
+});
+
+test("restaurar o que já está no ar não cria versão", async () => {
+  await duasVersoes();
+  const r = await POSTRestaurar("2");
+  assert.equal(r.status, 200);
+  assert.equal(((await r.json()) as RespostaDaPublicacao).versao, 2);
+  assert.equal(banco.site_page_versions.length, 2);
+});
+
+test("restaurar com pendência: 422 com o rev novo, rascunho trocado e nada no ar", async () => {
+  await duasVersoes();
+  const antes = structuredClone(daPagina().published);
+  (banco.site_page_versions[0].content as { conteudo: Linha }).conteudo.botao = { tipo: "grupo", campanha: randomUUID() };
+  const revAntes = rev();
+  const r = await POSTRestaurar("1");
+  assert.equal(r.status, 422);
+  const corpo = await erroDe(r);
+  assert.equal(corpo.rev, revAntes + 1);
+  assert.equal(rev(), revAntes + 1);
+  assert.equal((daPagina().draft as Linha).titulo, PRONTO.titulo);
+  assert.deepEqual(daPagina().published, antes);
+  assert.equal(banco.site_page_versions.length, 2);
+});
+
+test("restaurar: versão inexistente é 404; rev antigo é 409; modelo sem passagem é 409", async () => {
+  await duasVersoes();
+  for (const versao of ["9", "0", "abc", "1.5", "99999999999"]) {
+    assert.equal((await POSTRestaurar(versao)).status, 404, versao);
+  }
+  const velho = await POSTRestaurar("1", 3);
+  assert.equal(velho.status, 409);
+  assert.equal((await erroDe(velho)).motivo, "rev");
+  (banco.site_page_versions[0].content as Linha).versao_do_modelo = 0;
+  const antes = structuredClone(daPagina());
+  assert.equal((await POSTRestaurar("1")).status, 409);
+  assert.deepEqual(daPagina(), antes);
+});
+
+// ---- editor ----
+
+test("editor: GET traz a foto publicada e o domínio de links ativo", async () => {
+  const GET = async () => (await (await abrir(pedir("GET"), ctx())).json()) as RespostaDoEditor;
+  let corpo = await GET();
+  assert.equal(corpo.publicada, null);
+  assert.equal(corpo.dominio, null);
+  await POSTPublicar();
+  banco.custom_domains = [{ id: randomUUID(), tenant_id: LOJA, hostname: "links.loja.test", status: "active", purpose: "links" }];
+  corpo = await GET();
+  assert.deepEqual(corpo.publicada, { conteudo: PRONTO, escondidas: [], versaoDoModelo: 1 });
+  assert.equal(corpo.dominio, "links.loja.test");
+  banco.custom_domains[0].status = "pending";
+  assert.equal((await GET()).dominio, null);
+  soDaLoja();
+});

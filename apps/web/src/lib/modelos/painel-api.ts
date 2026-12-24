@@ -1,13 +1,18 @@
 // apps/web/src/lib/modelos/painel-api.ts
 import "server-only";
 
-import { resposta } from "@/lib/bio/painel-api";
+import type { z } from "zod";
+
+import { limiteDaLoja, resposta } from "@/lib/bio/painel-api";
 import type { CampanhaDoPainel } from "@/lib/bio/painel-api";
+import { textoAte } from "@/lib/chat/api-publica";
 import type { FunilPronto } from "@/lib/jornada/tipos";
 import { getRouteTenantContext } from "@/lib/route-tenant-context";
-import type { PaginaDoEditor, SituacaoDaPagina } from "@/lib/stores/site-paginas";
+import type { FotoPublicada, PaginaDoEditor, SituacaoDaPagina } from "@/lib/stores/site-paginas";
 import { getSiteEnabled } from "@/lib/stores/tenant-settings";
 
+import { UUID_RE } from "./campos";
+import type { Falta } from "./publicar";
 import type { Conteudo, IdDoModelo, Marca } from "./tipos";
 
 /**
@@ -37,30 +42,90 @@ export type RespostaDoEditor = {
   /** `id` é o público do chat. */
   chats: { id: string; nome: string }[];
   paginas: { caminho: string; nome: string }[];
+  /** O que está publicado (no ar ou pausado); `null` = nunca publicada. */
+  publicada: FotoPublicada | null;
+  /** Hostname do domínio de links ativo, sem esquema. */
+  dominio: string | null;
 };
 
 /** Corpo de `PATCH /api/site/paginas/[id]`. */
 export type CorpoDoPatchSite = { rev: number; rascunho: Conteudo; escondidas: string[] };
 
-export type ErroDoSite = { error: string; campo?: string; motivo?: "rev"; ligado?: true };
+export type ErroDoSite = {
+  error: string;
+  campo?: string;
+  motivo?: "rev" | "pendencias" | "caminho";
+  ligado?: true;
+  /** Só em `pendencias`. */
+  faltas?: Falta[];
+  /** Só em `caminho`: um endereço livre parecido. */
+  sugestao?: string | null;
+  /** Só em `pendencias`: o `rev` da página agora (voltar versão troca o rascunho antes de recusar). */
+  rev?: number;
+};
+
+/** Corpo de `POST …/publicar` e `POST …/versoes/[versao]`. */
+export type RespostaDaPublicacao = { rev: number; versao: number; url: string; situacao: "no_ar" };
+/** Corpo de `POST …/situacao`. */
+export type RespostaDaSituacao = { rev: number; situacao: "no_ar" | "pausada" };
+/** Corpo de `PUT …/endereco`. `url` é `null` enquanto a página nunca foi publicada. */
+export type RespostaDoEndereco = { rev: number; caminho: string; url: string | null };
+/** Corpo de `PUT …/busca`. */
+export type RespostaDaBusca = { rev: number };
+/** Corpo de `GET …/versoes`. `atual` é a versão publicada. */
+export type RespostaDasVersoes = { versoes: { versao: number; publicadaEm: string }[]; atual: number | null };
 
 export function recusa(error: string, status: number, extra: Omit<ErroDoSite, "error"> = {}): Response {
   return resposta({ error, ...extra } satisfies ErroDoSite, status);
 }
 
 export const naoAchou = (): Response => recusa("Não encontrado.", 404);
+export const conflito = (): Response => recusa("Outra pessoa salvou antes.", 409, { motivo: "rev" });
+export const semModelo = (): Response => recusa("O modelo desta página não está mais disponível.", 409);
 
 /**
  * Sessão, loja e liberação das páginas prontas. A vendedora para no guard de módulo do `getTenantContext`
  * (`/api/site` não está em `lib/auth/modulos.ts`). Loja com `site_enabled` desligado recebe 404.
  */
-export async function lojaDoSite(req: Request): Promise<{ tenantId: string } | Response> {
+export async function lojaDoSite(req: Request): Promise<{ tenantId: string; userId: string | null } | Response> {
   try {
-    const { tenantId } = await getRouteTenantContext(req, { allowEngine: false });
-    return (await getSiteEnabled(tenantId)) ? { tenantId } : naoAchou();
+    const { tenantId, authUserId } = await getRouteTenantContext(req, { allowEngine: false });
+    return (await getSiteEnabled(tenantId)) ? { tenantId, userId: authUserId } : naoAchou();
   } catch (e) {
     if (e instanceof Response) return e;
     console.error(`[api/site] sessão: ${(e as Error).message}`);
     return recusa("Não deu pra abrir as páginas.", 500);
   }
+}
+
+/** Publicar, pausar, endereço, busca e versões dividem um balde por loja. */
+const ESCRITAS_POR_MINUTO = 30;
+/** `site_pages.rev` é integer e a store grava `rev + 1`: acima disso o Postgres daria 22003 (500). */
+export const REV_MAX = 2147483646;
+
+function lerJson(bruto: string): unknown {
+  try {
+    return JSON.parse(bruto);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Liberação, id, limite e corpo, nesta ordem. A loja vem sempre da sessão. */
+export async function pedidoDeEscrita<T>(
+  req: Request,
+  id: string,
+  corpo: z.ZodType<T>,
+  max: number,
+): Promise<{ tenantId: string; userId: string | null; corpo: T } | Response> {
+  const loja = await lojaDoSite(req);
+  if (loja instanceof Response) return loja;
+  if (!UUID_RE.test(id)) return naoAchou();
+  const limitado = await limiteDaLoja("site-publicar", loja.tenantId, ESCRITAS_POR_MINUTO);
+  if (limitado) return limitado;
+  const bruto = await textoAte(req, max);
+  if (bruto === null) return recusa("Pedido grande demais.", 413);
+  const lido = corpo.safeParse(lerJson(bruto));
+  if (!lido.success) return recusa("Pedido inválido.", 400, { campo: lido.error.issues[0]?.path.join(".") || undefined });
+  return { ...loja, corpo: lido.data };
 }

@@ -6,10 +6,11 @@ import { textoAte } from "@/lib/chat/api-publica";
 import { escondidasDoModelo, esquemaDoModelo, UUID_RE } from "@/lib/modelos/campos";
 import { lerMarca } from "@/lib/modelos/marca";
 import { lojaDoSite, naoAchou, recusa, type RespostaDoEditor } from "@/lib/modelos/painel-api";
+import { dominioDeLinks } from "@/lib/modelos/publicacao";
 import { modeloPronto } from "@/lib/modelos/registro";
 import { listarChats } from "@/lib/stores/chat-flows";
 import { ajustesDoSite } from "@/lib/stores/site-ajustes";
-import { excluirPagina, listarPaginas, paginaDaLoja, salvarPagina } from "@/lib/stores/site-paginas";
+import { excluirPagina, listarPaginas, paginaDaLoja, publicadaDaPagina, salvarPagina } from "@/lib/stores/site-paginas";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -45,11 +46,13 @@ export async function GET(req: Request, { params }: Contexto): Promise<Response>
   try {
     const pagina = await paginaDaLoja(tenantId, id);
     if (!pagina) return naoAchou();
-    const [ajustes, campanhas, chats, paginas] = await Promise.all([
+    const [ajustes, campanhas, chats, paginas, publicada, dominio] = await Promise.all([
       ajustesDoSite(tenantId),
       campanhasDaLoja(tenantId),
       listarChats(tenantId),
       listarPaginas(tenantId),
+      publicadaDaPagina(tenantId, id),
+      dominioDeLinks(tenantId),
     ]);
     const corpo: RespostaDoEditor = {
       pagina,
@@ -58,6 +61,8 @@ export async function GET(req: Request, { params }: Contexto): Promise<Response>
       campanhas,
       chats: chats.map((c) => ({ id: c.publicId, nome: c.nome })),
       paginas: paginas.map(({ caminho, nome }) => ({ caminho, nome })),
+      publicada,
+      dominio,
     };
     return resposta(corpo, 200);
   } catch (e) {

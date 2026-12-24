@@ -74,6 +74,7 @@ function bancoInicial(): Record<string, Linha[]> {
     tracked_links: [
       { id: randomUUID(), tenant_id: LOJA, campaign_group_id: VIP, slug: "vip", target_url: "", clicks: 0, metadata: { master: true }, created_at: AGORA, updated_at: AGORA },
     ],
+    custom_domains: [],
     chat_flows: [chat(LOJA, "chat-da-loja", "Atendimento"), chat(OUTRA, "chat-da-outra", "Outro")],
   };
 }
