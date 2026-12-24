@@ -752,3 +752,5 @@ apps/web/supabase/migrations/20261225040000_jornada_vendas_acertos.sql
 apps/web/supabase/migrations/20261225080000_jornada_conversoes.sql
 # 25/12: attribution_report e attribution_people sem laço aninhado (enable_nestloop e jit desligados só dentro delas; corpo igual). Não muda a baseline: o drift não vê os `set` de função (prova: infra/tests/funil-segunda-chave-check.sql e funil-loja-nova-check.sql).
 apps/web/supabase/migrations/20261225060000_funil_sem_laco_aninhado.sql
+# 25/12: Jornada, campanha pelo número do conjunto: journey_rel_match (nova) e o corpo novo de journey_ad_match, journey_rel_sales, journey_rel_visit_cost, journey_report e journey_breakdown. Fica depois do T1 e do G1a, que têm os corpos anteriores. Muda a baseline só pela função nova (prova: infra/tests/jornada-conjunto-check.sql).
+apps/web/supabase/migrations/20261225140000_jornada_campanha_pelo_conjunto.sql
