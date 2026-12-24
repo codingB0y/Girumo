@@ -84,6 +84,8 @@ function cenario(o: Opcoes = {}) {
       contados.push([paginaId, alvo]);
     },
     visita: async () => null,
+    aviso: async () => null,
+    etiqueta: async () => null,
   };
   return { deps, buscados, contados, consultas };
 }
@@ -473,4 +475,65 @@ test("Jornada: `gv` na URL continua a visita e sai do endereço; vencido, ou com
   assert.deepEqual(cookiesDe(semVisita), []);
   const daLoja = await responder(pedido("/bio/loja-exemplo?gv=promo"), "loja-exemplo", c.deps);
   assert.doesNotMatch(await daLoja.text(), /replaceState/);
+});
+
+// --- O aviso de cookies -------------------------------------------------------------------------
+
+const CHAVE = "gs_abcdefghij012345";
+const ETIQUETA = `<script async src="/j/t.js" data-girumo="${CHAVE}" data-so="aviso" nonce="${NONCE}"></script>`;
+
+/** A página com pixel e GA4, numa loja com (ou sem) aviso na versão 2. */
+async function abrirComAviso(o: { aviso?: boolean; cookie?: string; ua?: string; raiz?: boolean } = {}) {
+  const comPixel = dados();
+  comPixel.documento.rastreio = { metaPixelId: "123456789012345", ga4Id: "G-ABC123DEF4" };
+  const { deps } = cenario({ busca: { tipo: "pagina", dados: comPixel }, dono: "loja-a", loja: { ...comPixel, dominioProprio: true } });
+  if (o.aviso !== false) {
+    deps.aviso = async () => ({ versao: 2 });
+    deps.etiqueta = async () => CHAVE;
+  }
+  const extra: Record<string, string> = o.cookie ? { cookie: o.cookie } : {};
+  const req = o.raiz
+    ? pedido("/bio/_dominio", { host: "links.loja-a.com.br", extra, ua: o.ua })
+    : pedido("/bio/atelie-da-ana", { extra, ua: o.ua });
+  const res = await responder(req, o.raiz ? "_dominio" : "atelie-da-ana", deps);
+  return res.text();
+}
+
+test("sem aviso: o HTML é byte a byte o do renderizador sem aviso, com ou sem 'pode' guardado", async () => {
+  const comPixel = dados();
+  comPixel.documento.rastreio = { metaPixelId: "123456789012345", ga4Id: "G-ABC123DEF4" };
+  const antes = renderPaginaBio(comPixel, { modo: "publica", nonce: NONCE, animarEntrada: comPixel.documento.animar });
+  assert.equal(await abrirComAviso({ aviso: false }), antes);
+  assert.equal(await abrirComAviso({ aviso: false, cookie: `_gjc_${marcaDaLoja("loja-a")}=2.2` }), antes);
+});
+
+test("aviso sem 'pode': pixel e GA4 negados e a etiqueta só do aviso, nas duas rotas", async () => {
+  for (const raiz of [false, true]) {
+    const html = await abrirComAviso({ raiz });
+    assert.ok(html.includes('window.fbq("consent","revoke");window.fbq("set"'), String(raiz));
+    assert.ok(html.includes('gt("consent","default"'), String(raiz));
+    assert.ok(html.includes(ETIQUETA), String(raiz));
+  }
+});
+
+test("aviso com 'pode' nos cookies: nada negado, o gtag no window e a etiqueta", async () => {
+  const casos = [
+    { cookie: `_gjc_${marcaDaLoja("loja-a")}=1.2.t0abcd` },
+    // No domínio da loja o cookie não leva sufixo.
+    { cookie: "_gjc=1.2", raiz: true },
+  ];
+  for (const o of casos) {
+    const html = await abrirComAviso(o);
+    assert.doesNotMatch(html, /"consent"/);
+    assert.ok(html.includes("gt=w.gtag=function"), o.cookie);
+    assert.ok(html.includes(ETIQUETA), o.cookie);
+  }
+  const outra = await abrirComAviso({ cookie: `_gjc_${marcaDaLoja("loja-b")}=1.2` });
+  assert.ok(outra.includes('"consent"'), "o 'pode' de outra loja não vale");
+});
+
+test("robô em loja com aviso: sem a etiqueta, e nada concedido", async () => {
+  const html = await abrirComAviso({ ua: "facebookexternalhit/1.1" });
+  assert.doesNotMatch(html, /j\/t\.js/);
+  assert.ok(html.includes('window.fbq("consent","revoke")'));
 });

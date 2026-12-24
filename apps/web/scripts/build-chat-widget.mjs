@@ -2,12 +2,12 @@
 /**
  * Pacote do widget do chat do site: o TypeScript de `src/lib/chat/widget/` vira os três arquivos
  * estáticos que o navegador baixa, mais a versão que o documento `/chat/<id>` põe no `?v=`. A etiqueta
- * da Jornada (`src/lib/jornada/medidor/`) entra no carregador e sai também sozinha, em `/j/t.js`;
- * o leitor de formulário dela sai à parte, em `/j/f.js`, porque só a página que a loja ligou o baixa.
- * A sacola das páginas-modelo (`src/lib/modelos/sacola/navegador.ts`) sai como texto num módulo: o modelo a põe na
- * página com nonce.
+ * da Jornada (`src/lib/jornada/medidor/`) entra no carregador e sai também sozinha, em `/j/t.js`. A permissão do aviso de
+ * cookies (`/j/p.js`), a barra dele (`/j/a.js`) e o leitor de formulário (`/j/f.js`) saem à parte: a etiqueta só os baixa
+ * quando precisa. A sacola das páginas-modelo (`src/lib/modelos/sacola/navegador.ts`) sai como texto num módulo: o modelo
+ * a põe na página com nonce.
  *
- *   npm run chat:build   empacota e GRAVA os sete arquivos (commitar junto com o fonte)
+ *   npm run chat:build   empacota e GRAVA os nove arquivos (commitar junto com o fonte)
  *   npm run chat:check   empacota em memória e compara com o que está commitado; confere o orçamento
  *
  * Os gerados entram no git de propósito: o build da Vercel não roda este script. Quem garante que
@@ -31,12 +31,17 @@ export const CARREGADOR = "public/chat/w.js";
 export const CONVERSA = "public/chat/c.js";
 export const FOLHA = "public/chat/c.css";
 export const ETIQUETA = "public/j/t.js";
+export const AVISO = "public/j/a.js";
+export const PERMISSAO = "public/j/p.js";
 export const FORMULARIO = "public/j/f.js";
 export const SACOLA = "src/lib/modelos/sacola/script.gerado.ts";
 export const VERSAO = "src/lib/chat/widget/versao.gerada.ts";
 
 /** Teto de cada arquivo depois do gzip (nível 9), em bytes. */
-export const ORCAMENTO_GZIP = { [CARREGADOR]: 11.5 * 1024, [CONVERSA]: 30 * 1024, [ETIQUETA]: 8 * 1024, [FORMULARIO]: 4 * 1024, [SACOLA]: 6 * 1024 };
+export const ORCAMENTO_GZIP = {
+  [CARREGADOR]: 11.5 * 1024, [CONVERSA]: 30 * 1024, [ETIQUETA]: 8 * 1024, [AVISO]: 4 * 1024, [PERMISSAO]: 4 * 1024,
+  [FORMULARIO]: 4 * 1024, [SACOLA]: 6 * 1024,
+};
 
 /** @param {Uint8Array} bytes */
 export function tamanhoGzip(bytes) {
@@ -79,8 +84,10 @@ async function empacotar(raiz, entrada, extra) {
  */
 export async function montarPacote(raiz = RAIZ) {
   const navegador = { format: /** @type {const} */ ("iife"), platform: /** @type {const} */ ("browser"), target: "es2017" };
-  const carregador = await empacotar(raiz, `${FONTE}/carregador.ts`, navegador);
+  const carregador = await empacotar(raiz, `${FONTE}/carregador.ts`, { ...navegador, define: { SEM_SO_AVISO: "true" } });
   const etiqueta = await empacotar(raiz, `${FONTE_DA_ETIQUETA}/t.ts`, navegador);
+  const aviso = await empacotar(raiz, `${FONTE_DA_ETIQUETA}/a.ts`, navegador);
+  const permissao = await empacotar(raiz, `${FONTE_DA_ETIQUETA}/p.ts`, navegador);
   const formulario = await empacotar(raiz, `${FONTE_DA_ETIQUETA}/f.ts`, navegador);
   const conversa = await empacotar(raiz, `${FONTE}/conversa.ts`, navegador);
   const sacola = await empacotar(raiz, "src/lib/modelos/sacola/navegador.ts", navegador);
@@ -115,6 +122,8 @@ export async function montarPacote(raiz = RAIZ) {
       [CONVERSA]: conversa.bytes,
       [FOLHA]: folha.bytes,
       [ETIQUETA]: etiqueta.bytes,
+      [AVISO]: aviso.bytes,
+      [PERMISSAO]: permissao.bytes,
       [FORMULARIO]: formulario.bytes,
       [SACOLA]: moduloDaSacola,
       [VERSAO]: moduloDaVersao,
@@ -125,6 +134,8 @@ export async function montarPacote(raiz = RAIZ) {
       [CONVERSA]: conversa.entradas,
       [FOLHA]: folha.entradas,
       [ETIQUETA]: etiqueta.entradas,
+      [AVISO]: aviso.entradas,
+      [PERMISSAO]: permissao.entradas,
       [FORMULARIO]: formulario.entradas,
       [SACOLA]: sacola.entradas,
     },

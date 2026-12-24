@@ -49,6 +49,7 @@ const ITENS = PRODUTOS.map((p) => ({
 type Cenario = {
   paginas?: Record<string, PaginaLida>; pausadas?: string[]; redirecionamentos?: Record<string, string>;
   desligada?: boolean; quebra?: keyof DepsDoSite; catalogo?: ProdutoNaPagina[]; chatsNoAr?: Record<string, string[]>;
+  aviso?: number; rastreio?: { pixel: string | null; ga4: string | null };
 };
 
 /** Loja A: `/s/loja-a` e links.loja-a.test. Loja B: `/s/loja-b` e links.loja-b.test, sem página nenhuma. */
@@ -64,13 +65,14 @@ function cenario(o: Cenario = {}) {
     lojaDoEndereco: com("lojaDoEndereco", (e) => ({ "loja-a": A, "loja-b": B, "endereco-velho": A })[e] ?? null),
     donoDoHost: com("donoDoHost", (h) => ({ "links.loja-a.test": A, "links.loja-b.test": B })[h] ?? null),
     ajustes: com("ajustes", (t) =>
-      o.desligada ? null : { endereco: t === A ? "loja-a" : "loja-b", marca: { nome: t === A ? "Loja A" : "Loja B" }, rastreio: { pixel: null, ga4: null } }),
+      o.desligada ? null : { endereco: t === A ? "loja-a" : "loja-b", marca: { nome: t === A ? "Loja A" : "Loja B" }, rastreio: o.rastreio ?? { pixel: null, ga4: null } }),
     pagina: com("pagina", (t, c) => (t === A ? (paginas[c] ?? null) : null)),
     mapa: com("mapa", (t) => ({
       paginas: t === A ? Object.fromEntries([...Object.keys(paginas).map((c) => [c, "no_ar"]), ...(o.pausadas ?? []).map((c) => [c, "pausada"])]) : {},
       redirecionamentos: t === A ? (o.redirecionamentos ?? {}) : {},
     })),
     medidor: com("medidor", () => ({ chave: "gs_0123456789abcdef" })),
+    aviso: async () => (o.aviso ? { versao: o.aviso } : null),
     chats: async (tenantId, ids) => {
       pedidos.push(`chats:${tenantId}:${ids.join(",")}`);
       if (o.quebra === "chats") throw new Error("falhou");
@@ -95,12 +97,12 @@ function cenario(o: Cenario = {}) {
       : id === "produto" ? { modelo: { ...modeloDeTeste, filhos: "produto" } }
       : null,
   };
-  const abrir = (caminho: string, host = "www.girumo.com.br") => {
+  const abrir = (caminho: string, host = "www.girumo.com.br", cookie?: string) => {
     const url = new URL(caminho, "https://interno.test");
     // Como o Next: `params` chega decodificado, `req.url` não. No domínio de lojista, `req.url` ainda é o que a pessoa digitou.
     const segmentos = url.pathname.split("/").slice(2).map(decodeURIComponent);
     if (segmentos[0] === "_dominio" && host !== "www.girumo.com.br") url.pathname = url.pathname.replace("/_dominio", "");
-    return responderSite(new Request(url, { headers: { host, "x-nonce": NONCE } }), segmentos, deps);
+    return responderSite(new Request(url, { headers: { host, "x-nonce": NONCE, ...(cookie ? { cookie } : {}) } }), segmentos, deps);
   };
   return { abrir, pedidos };
 }
@@ -265,6 +267,27 @@ test("modelo que este código não conhece: 503, e não um 404 que tiraria a pá
   } finally {
     console.error = erro;
   }
+});
+
+test("aviso de cookies: sem 'pode' o Pixel e o GA4 nascem negados; com 'pode' desta loja, não", async () => {
+  const rastreio = { pixel: "123456789012345", ga4: "G-ABC123DEF4" };
+  const abrir = async (aviso: number | undefined, cookie?: string) =>
+    (await cenario({ aviso, rastreio }).abrir("/s/loja-a/vip", undefined, cookie)).text();
+  const pode = `_gjc_${marcaDaLoja(A)}=1.2.t0abcd`;
+
+  const sem = await abrir(undefined);
+  assert.doesNotMatch(sem, /consent|gtag=/);
+  assert.equal(await abrir(undefined, pode), sem, "sem aviso, o cookie não muda nada");
+
+  const negada = await abrir(2);
+  assert.ok(negada.includes('window.fbq("consent","revoke");window.fbq("set"'));
+  assert.ok(negada.includes('gt("consent","default"'));
+  assert.ok(negada.includes("/j/t.js"));
+  for (const outro of [`_gjc_${marcaDaLoja(B)}=1.2`, `_gjc_${marcaDaLoja(A)}=1.1`]) assert.equal(await abrir(2, outro), negada, outro);
+
+  const dada = await abrir(2, pode);
+  assert.doesNotMatch(dada, /"consent"/);
+  assert.ok(dada.includes("gt=w.gtag=function"));
 });
 
 const PRODUTO: ProdutoNaPagina = {

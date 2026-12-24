@@ -156,6 +156,8 @@ export type DadosDaPagina = {
   /** A linha do `t.js`; null com a Jornada desligada. */
   medidor: { chave: string } | null;
   rastreio: { pixel: string | null; ga4: string | null };
+  /** Só com o aviso de cookies ligado: sem `pode`, o Pixel e o GA4 nascem com a permissão negada. */
+  aviso?: { pode: boolean };
 };
 
 export type MotivoDaPendencia = "falta" | "poucos" | "invalido" | "exemplo" | "sem_descricao" | "promessa";

@@ -328,6 +328,40 @@ test("quem disse 'só medir' não deixa cliques no cadastro nem sai para a Meta;
   }
 });
 
+test("a resposta ao aviso vale com e sem hora; com o aviso ligado, só o 'pode' à versão atual", async () => {
+  const aviso = async () => ({ aviso: { modo: "aviso", versao: 3 } }) as never;
+  const semAviso = async () => ({ aviso: { modo: "sem_aviso", versao: 3 } }) as never;
+  const casos: [string, Partial<DepsDoCadastro>["lerSite"], string | null][] = [
+    ["1.3", aviso, "123456789"],
+    ["1.3.t0abcd", aviso, "123456789"],
+    ["1.2", aviso, null],
+    ["1.2.t0abcd", aviso, null],
+    ["2.3", aviso, null],
+    ["2.3.t0abcd", aviso, null],
+    ["2.3.t0abcd", semAviso, null],
+    ["1.2.t0abcd", semAviso, "123456789"],
+  ];
+  for (const [resposta, lerSite, pixel] of casos) {
+    const m = mundo({ ligada: true, nucleo: { lerSite } });
+    const res = await receberCadastro(pedido({ headers: { cookie: `${COOKIES}; _gjc_${marca}=${resposta}` } }), m.rota);
+    assert.equal((await res.json()).pixel, pixel, resposta);
+    await m.rodarDepois();
+    const [pacote] = m.pacotes as { consent: string; consent_version: number | null }[];
+    const soMedir = resposta.startsWith("2");
+    assert.deepEqual([pacote.consent, pacote.consent_version], soMedir ? ["so_medir", 3] : ["sem_resposta", null], resposta);
+  }
+});
+
+test("GPC nega o Lead só com o aviso ligado", async () => {
+  for (const [modo, pixel] of [["aviso", null], ["sem_aviso", "123456789"]] as const) {
+    const m = mundo({ ligada: true, nucleo: { lerSite: async () => ({ aviso: { modo, versao: 3 } }) as never } });
+    const res = await receberCadastro(pedido({ headers: { cookie: `${COOKIES}; _gjc_${marca}=1.3`, "sec-gpc": "1" } }), m.rota);
+    assert.equal((await res.json()).pixel, pixel, modo);
+  }
+  const desligada = mundo({ ligada: false });
+  assert.equal((await (await receberCadastro(pedido({ headers: { "sec-gpc": "1" } }), desligada.rota)).json()).pixel, "123456789");
+});
+
 test("robô: sem Lead, sem pixel e sem Jornada", async () => {
   const m = mundo({ ligada: true, origem: ORIGEM });
   const res = await receberCadastro(pedido({ headers: { "user-agent": "Googlebot/2.1" } }), m.rota);

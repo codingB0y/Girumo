@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 
 import type { AjustesDaJornada } from "@/lib/jornada/ajustes";
+import { TEXTO_PADRAO } from "@/lib/jornada/aviso";
 import { servirRastreio, type Chamada, type Resposta } from "@/test/rastreio-painel-falso";
 
 import { GET, PATCH } from "./route";
@@ -154,4 +155,73 @@ test("erro do banco não sai no corpo", async () => {
   const r = await GET(pedir());
   assert.equal(r.status, 500);
   assert.ok(!(await r.text()).includes("segredo"));
+});
+
+// --- O aviso de cookies -------------------------------------------------------------------------
+
+const LINK = "https://loja-exemplo.com.br/privacidade";
+
+/** O que foi gravado em `consent`, o último primeiro. */
+const consentGravado = () => (escritas().at(-1)?.corpo as { consent: Record<string, unknown> }).consent;
+const avisoDe = async (r: Response) => {
+  assert.equal(r.status, 200);
+  return ((await r.json()) as AjustesDaJornada).aviso;
+};
+
+test("GET: aviso desligado, com o texto padrão e sem contar respostas", async () => {
+  assert.deepEqual(await avisoDe(await GET(pedir())), {
+    ligado: false, texto: TEXTO_PADRAO, link: null, vendaSemVisita: false, listaDeclaradaEm: null, respostas: null,
+  });
+});
+
+test("PATCH: ligar pede a declaração e o link, e conta as respostas só da loja da sessão", async () => {
+  tabelas["HEAD /rest/v1/journey_visitors"] = (c: Chamada) => ({
+    status: 200,
+    contentRange: `*/${{ "eq.pode": 5, "eq.so_medir": 3, "eq.sem_resposta": 2 }[c.url.searchParams.get("consent")!]}`,
+  });
+  for (const aviso of [{ ligado: true, link: LINK }, { ligado: true, politica: true }]) {
+    assert.equal((await PATCH(pedir({ aviso }))).status, 400, JSON.stringify(aviso));
+  }
+  assert.deepEqual(escritas(), []);
+  const a = await avisoDe(await PATCH(pedir({ aviso: { ligado: true, politica: true, link: LINK } })));
+  assert.deepEqual(consentGravado(), {
+    modo: "aviso", versao: 1, texto: TEXTO_PADRAO, link: LINK, sem_visita: false, declarado_em: null, declarado_por: null,
+  });
+  assert.deepEqual(a.respostas, { pode: 5, soMedir: 3, semResposta: 2 });
+  const contagens = doBanco().filter((c) => c.url.pathname === "/rest/v1/journey_visitors");
+  assert.equal(contagens.length, 3);
+  for (const c of contagens) {
+    assert.equal(c.url.searchParams.get("tenant_id"), `eq.${MINHA}`);
+    assert.match(c.url.searchParams.get("last_seen_at") ?? "", /^gte\./);
+  }
+  assert.equal(escritas()[0].url.searchParams.get("tenant_id"), `eq.${MINHA}`);
+
+  assert.equal((await avisoDe(await PATCH(pedir({ aviso: { texto: "Podemos anotar?" } })))).texto, "Podemos anotar?");
+  assert.equal(consentGravado().versao, 2);
+  await PATCH(pedir({ aviso: { link: `${LINK}-nova` } }));
+  assert.equal(consentGravado().versao, 2);
+  assert.equal((await PATCH(pedir({ aviso: { link: "" } }))).status, 400);
+});
+
+test("PATCH: link só https, e a recusa não repete o digitado", async () => {
+  for (const link of ["http://loja-exemplo.com.br/segredo", "javascript:segredo", "https://segredo@loja-exemplo.com.br"]) {
+    const r = await PATCH(pedir({ aviso: { link } }));
+    assert.equal(r.status, 400, link);
+    assert.ok(!(await r.text()).includes("segredo"));
+  }
+  assert.deepEqual(escritas(), []);
+});
+
+test("PATCH: quem declarou a lista é a sessão; corpo com campo a mais ou de operador não grava", async () => {
+  for (const corpo of [{ aviso: {} }, { aviso: { lista: true, declarado_por: "x" } }, { aviso: { versao: 9 } }]) {
+    assert.equal((await PATCH(pedir(corpo))).status, 400, JSON.stringify(corpo));
+  }
+  papel = "operator";
+  assert.equal((await PATCH(pedir({ aviso: { lista: true } }))).status, 403);
+  assert.deepEqual(escritas(), []);
+  papel = "owner";
+  const a = await avisoDe(await PATCH(pedir({ aviso: { lista: true, vendaSemVisita: true } })));
+  assert.equal(consentGravado().declarado_por, "usuario-1");
+  assert.equal(a.listaDeclaradaEm, consentGravado().declarado_em);
+  assert.equal(a.vendaSemVisita, true);
 });

@@ -5,8 +5,10 @@ import {
   funisDaLoja,
   textoDaChave,
   type AjustesDaJornada,
+  type RespostasDoAviso,
   type TelefoneDaLoja,
 } from "@/lib/jornada/ajustes";
+import { TEXTO_PADRAO } from "@/lib/jornada/aviso";
 import { chaveDoTelefone } from "@/lib/pages/phone";
 import { lerSite, type SiteDaJornada } from "@/lib/stores/jornada-sites";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
@@ -18,6 +20,7 @@ import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 const MAX_CHATS = 10;
 const DIAS_DE_CHAT = 30;
+const DIAS_DE_RESPOSTA = 30;
 
 const banco = () => getSupabaseAdmin();
 
@@ -56,13 +59,35 @@ async function temChatNoSite(tenantId: string, chats: Chat[]): Promise<boolean> 
   return achadas.some((l) => l.length > 0);
 }
 
+/** Quantos visitantes dos últimos 30 dias estão em cada resposta ao aviso. */
+async function respostasDoAviso(tenantId: string): Promise<RespostasDoAviso> {
+  const desde = new Date(Date.now() - DIAS_DE_RESPOSTA * 86_400_000).toISOString();
+  const [pode, soMedir, semResposta] = await Promise.all(
+    ["pode", "so_medir", "sem_resposta"].map(async (resposta) => {
+      const { count, error } = await banco()
+        .from("journey_visitors")
+        .select("id", { count: "exact", head: true })
+        .eq("tenant_id", tenantId)
+        .eq("consent", resposta)
+        .gte("last_seen_at", desde);
+      if (error) throw new Error(`journey_visitors: ${error.code || "sem código"}`);
+      return count ?? 0;
+    }),
+  );
+  return { pode, soMedir, semResposta };
+}
+
 export async function lerAjustes(tenantId: string, podeMudar: boolean): Promise<AjustesDaJornada> {
   const [site, chats, numeros] = await Promise.all([
     lerSite(tenantId),
     chatsDaLoja(tenantId),
     linhas<{ phone: string | null }>("instances", banco().from("instances").select("phone").eq("tenant_id", tenantId)),
   ]);
-  return montar(site, podeMudar, await temChatNoSite(tenantId, chats), [
+  const [temChat, respostas] = await Promise.all([
+    temChatNoSite(tenantId, chats),
+    site.aviso?.modo === "aviso" ? respostasDoAviso(tenantId) : null,
+  ]);
+  return montar(site, podeMudar, temChat, respostas, [
     ...numeros.map((n) => [n.phone, "numero_da_loja"] as const),
     ...chats.map((c) => [c.settings?.destino?.tipo === "whatsapp" ? c.settings.destino.numero : null, "chat"] as const),
   ]);
@@ -72,6 +97,7 @@ function montar(
   site: SiteDaJornada,
   podeMudar: boolean,
   temChat: boolean,
+  respostas: RespostasDoAviso | null,
   candidatos: (readonly [string | null | undefined, "numero_da_loja" | "chat"])[],
 ): AjustesDaJornada {
   const telefone = (chave: string): TelefoneDaLoja => ({ chave, texto: textoDaChave(chave) });
@@ -92,6 +118,14 @@ function montar(
       temChat,
       chave: site.chave,
       linha: `<script async src="${getPublicSiteUrl()}/j/t.js" data-girumo="${site.chave}"></script>`,
+    },
+    aviso: {
+      ligado: site.aviso?.modo === "aviso",
+      texto: site.aviso?.texto || TEXTO_PADRAO,
+      link: site.aviso?.link ?? null,
+      vendaSemVisita: site.aviso?.sem_visita === true,
+      listaDeclaradaEm: site.aviso?.declarado_em ?? null,
+      respostas,
     },
     podeMudar,
   };
