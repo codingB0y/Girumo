@@ -25,6 +25,15 @@ export const SENTRY_CSP_HOST = "https://*.sentry.io";
 const CHAVES_SENSIVEIS =
   /^(authorization|cookie|set-cookie|x-engine-token|password|senha|token|secret|apikey|api_key|access_token|refresh_token|.*secret.*|.*token.*)$/i;
 
+/**
+ * Endereços cujo corpo é a conversa de uma cliente. O SDK guarda o começo do corpo de toda request no relatório de erro, e
+ * o texto não tem chave com nome de segredo para o filtro achar: aqui o corpo sai inteiro.
+ */
+const CORPO_E_CONVERSA = /\/api\/(whatsapp\/aviso|ig\/webhook)(?:[/?#]|$)/;
+
+/** A Zernio põe o telefone da loja e um token na query da volta da conexão. */
+const QUERY_COM_DADO = /\/api\/jornada\/whatsapp\/volta\?/;
+
 const FILTRADO = "[Filtrado]";
 
 type Registro = Record<string, unknown>;
@@ -86,6 +95,9 @@ export function scrubEvent<T>(evento: T): T {
       // Cookies vão inteiros: não há cookie nosso que ajude a depurar, e o de
       // sessão dá acesso à conta de quem sofreu o erro.
       delete request.cookies;
+      if (typeof request.url === "string" && CORPO_E_CONVERSA.test(request.url)) delete request.data;
+      if (typeof request.url === "string" && QUERY_COM_DADO.test(request.url)) request.url = request.url.split("?")[0];
+      if (typeof request.url === "string" && request.url.endsWith("/api/jornada/whatsapp/volta")) delete request.query_string;
       filtrarRegistro(request.headers);
       filtrarRegistro(request.data);
     }

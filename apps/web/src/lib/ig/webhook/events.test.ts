@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { lerEvento } from "./events";
+import { ehDeOutraPlataforma, lerEvento } from "./events";
 
 // Recortes dos eventos reais da prova de 02/10 na @vireimoda (campos extras de propósito).
 const comentario = {
@@ -49,4 +49,9 @@ test("eventos de conta entram; outro tipo, corpo torto ou campo obrigatório fal
   assert.equal(lerEvento(null), null);
   assert.equal(lerEvento({ ...comentario, comment: { ...comentario.comment, id: "" } }), null);
   assert.equal(lerEvento({ ...mensagem, account: {} }), null);
+});
+
+test("o que é de outra plataforma sai cedo; sem plataforma escrita, segue para a leitura de sempre", () => {
+  for (const de of [{ message: { platform: "whatsapp" } }, { comment: { platform: "facebook" } }, { account: { platform: "metaads" } }]) assert.equal(ehDeOutraPlataforma(de), true);
+  for (const de of [{ message: { platform: "instagram" }, account: { platform: "instagram" } }, { account: {} }, { message: null }, {}, null, "x", 7]) assert.equal(ehDeOutraPlataforma(de), false);
 });

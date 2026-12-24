@@ -37,8 +37,10 @@ export async function POST(req: NextRequest) {
   if (action !== "activate") {
     for (const id of ids) {
       const encerrada = await encerrarLoja({ supabase, stripe: getStripe, tenantId: id });
-      if (encerrada.error === null) prontos.push(id);
-      else falhas.push(`${id}: ${encerrada.error}`);
+      if (encerrada.error !== null) falhas.push(`${id}: ${encerrada.error}`);
+      // A linha do número cai com a loja, e sem ela ninguém mais desligaria a conta na Zernio.
+      else if (action === "delete" && !encerrada.whatsappSaiu) falhas.push(`${id}: um número do WhatsApp não desligou na Zernio`);
+      else prontos.push(id);
     }
   }
 
@@ -104,7 +106,7 @@ export async function POST(req: NextRequest) {
   if (falhas.length > 0) {
     return NextResponse.json(
       {
-        error: `${affected} tenant(s) processado(s); ${falhas.length} não, porque a cobrança não foi encerrada: ${falhas.join(" | ")}`,
+        error: `${affected} tenant(s) processado(s); ${falhas.length} não, porque o encerramento falhou: ${falhas.join(" | ")}`,
         affected,
       },
       { status: 502 },

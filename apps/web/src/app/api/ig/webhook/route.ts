@@ -7,7 +7,7 @@ import { zernioApiKey, zernioWebhookSecret } from "@/lib/ig/segredos";
 import { assinaturaConfere } from "@/lib/ig/transport/signature";
 import { createZernioTransport } from "@/lib/ig/transport/zernio";
 import { comAckAdiantado } from "@/lib/ig/webhook/ack";
-import { lerEvento } from "@/lib/ig/webhook/events";
+import { ehDeOutraPlataforma, lerEvento } from "@/lib/ig/webhook/events";
 import { createZernioInbox } from "@/lib/ig/zernio-inbox";
 import { getAccountByProviderId, setAccountStatus } from "@/lib/stores/ig-accounts";
 import { getConversationByIgUserId, recordConversationEvent, touchConversation, updateConversation } from "@/lib/stores/ig-conversations";
@@ -71,6 +71,7 @@ export async function POST(req: Request) {
   } catch {
     return new Response("Corpo inválido.", { status: 400 });
   }
+  if (ehDeOutraPlataforma(json)) return new Response(null, { status: 202 });
   const ev = lerEvento(json);
   if (!ev) return new Response(null, { status: 202 });
 
