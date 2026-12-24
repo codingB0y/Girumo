@@ -237,6 +237,7 @@ body:has(>.at){padding-bottom:0}
 .chat:empty{display:none}
 .reserva[hidden]{display:none}
 .at-loja .foto{position:relative}
+.at-loja .in>div:only-child{grid-column:1/-1}
 .ver-loja{position:absolute;inset:0;display:grid;place-items:end;padding:14px;border:0;border-radius:20px;background:none;color:var(--marca-principal-no-fundo);cursor:pointer}
 .ver-loja span{display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:#fff;box-shadow:0 12px 24px -10px rgb(0 0 0 / .6)}
 .ver-loja .ico{width:22px;height:22px}
