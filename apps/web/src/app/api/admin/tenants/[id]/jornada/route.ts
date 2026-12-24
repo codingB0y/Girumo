@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminContext } from "@/lib/admin-guard";
+import { desligarMeta } from "@/lib/jornada/gasto/meta-desligar";
 import { esquecerJornada } from "@/lib/stores/jornada-sites";
 import { invalidarSiteDaLoja } from "@/lib/modelos/cache";
 import { setJourneyEnabled } from "@/lib/stores/tenant-settings";
@@ -34,6 +35,8 @@ export async function POST(req: NextRequest, { params }: Params) {
 
     await setJourneyEnabled(id, enabled);
     esquecerJornada(id);
+    // Sem a Jornada o gasto da Meta não é lido, e a conexão continuaria sendo cobrada.
+    if (!enabled) await desligarMeta(id);
     // A linha do `t.js` entra e sai das páginas-modelo junto com o interruptor, sem esperar o cache.
     invalidarSiteDaLoja(id);
 

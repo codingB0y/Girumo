@@ -9,6 +9,7 @@ import { z } from "zod";
 
 import { dayBR } from "@/lib/date-br";
 import { getAppUrl } from "@/lib/environment";
+import { limiteDaLoja } from "@/lib/bio/painel-api";
 import { connectStateSecret, zernioApiKey } from "@/lib/ig/segredos";
 import { ZernioError } from "@/lib/ig/transport/types";
 import { contextoDoGasto, resposta } from "@/lib/resultados/contexto-do-gasto";
@@ -21,6 +22,7 @@ import { emitirEstadoDaMeta, lerEstadoDaMeta } from "./meta-estado";
 import { clienteDeAnuncios, type ClienteDeAnuncios } from "./meta-zernio";
 
 export const DEPS = {
+  limite: limiteDaLoja,
   liberada: async (tenantId: string) => (await getMetaAdsEnabled(tenantId)) && (await getJourneyEnabled(tenantId)),
   conexao: conexaoDaMeta,
   salvarConexao: salvarConexaoDaMeta,
@@ -42,6 +44,7 @@ export const DEPS = {
 export type DepsDasRotas = typeof DEPS;
 export type ContextoDaRota = { tenantId: string; autor: string | null };
 
+const CONEXOES_POR_MINUTO = 5;
 const SEM_LIBERACAO = "A conexão com a Meta não está liberada para esta loja.";
 const INDISPONIVEL = "A conexão com a Meta não está disponível agora.";
 const FALHOU_FORA = "Não deu para falar com o serviço de anúncios. Tente de novo.";
@@ -92,6 +95,9 @@ export async function conectar(ctx: ContextoDaRota, deps: DepsDasRotas = DEPS): 
     if (!(await deps.liberada(tenantId))) return resposta({ error: SEM_LIBERACAO }, 403);
     const api = deps.cliente();
     if (!api || !autor) return resposta({ error: INDISPONIVEL }, 503);
+    // Cada tentativa cria coisa na Zernio: teto por loja.
+    const limitado = await deps.limite("meta-conectar", tenantId, CONEXOES_POR_MINUTO);
+    if (limitado) return limitado;
     const atual = await deps.conexao(tenantId);
     const perfil = await api.perfil(tenantId);
     // Antes de sair o endereço: a conexão pode nascer na Zernio sem a volta chegar, e é por esta linha que ela é achada

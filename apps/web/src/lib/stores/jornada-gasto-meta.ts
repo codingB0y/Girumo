@@ -52,7 +52,7 @@ export async function ativarConexaoPendente(tenantId: string): Promise<void> {
   await virar(tenantId, "pendente", "ativa");
 }
 
-async function apagarAviso(tenantId: string): Promise<void> {
+export async function apagarAvisoDaMeta(tenantId: string): Promise<void> {
   const { error } = await getSupabaseAdmin().from("notifications").delete().eq("tenant_id", tenantId).eq("type", AVISO.type);
   if (error) throw falha("notifications", error);
 }
@@ -61,7 +61,7 @@ async function apagarAviso(tenantId: string): Promise<void> {
 export async function apagarConexaoDaMeta(tenantId: string): Promise<void> {
   const { error } = await getSupabaseAdmin().from(TABELA).delete().eq("tenant_id", tenantId);
   if (error) throw falha(TABELA, error);
-  await apagarAviso(tenantId);
+  await apagarAvisoDaMeta(tenantId);
 }
 
 /** Verdadeiro só quando a situação virou agora: duas rodadas não passam as duas. */
@@ -78,7 +78,7 @@ export async function marcarCaida(tenantId: string): Promise<void> {
 }
 
 export async function marcarSadia(tenantId: string): Promise<void> {
-  if (await virar(tenantId, "reautorizar", "ativa")) await apagarAviso(tenantId);
+  if (await virar(tenantId, "reautorizar", "ativa")) await apagarAvisoDaMeta(tenantId);
 }
 
 /** As lojas com a Jornada ligada, a Meta liberada e conectada. */

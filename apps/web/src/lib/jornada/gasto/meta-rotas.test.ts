@@ -14,9 +14,10 @@ const CTX = { tenantId: LOJA, autor: PESSOA };
 const APP = "https://app.girumo.test";
 
 function mundo(o: { liberada?: boolean; jornada?: boolean; conexao?: { perfil: string; status: "ativa" | "reautorizar" | "pendente" } | null; sessao?: Response | { tenantId: string; autor: string }; chave?: boolean; zernio?: Error; conexoes?: { id: string; sadia: boolean }[]; jaConectada?: boolean } = {}) {
-  const w = { pendentes: [] as unknown[], contextos: [] as (string | null)[], salvas: [] as unknown[], apagadas: 0, desconectadas: [] as string[], urls: [] as unknown[][], mudancas: [] as unknown[][] };
+  const w = { tentativas: 0, pendentes: [] as unknown[], contextos: [] as (string | null)[], salvas: [] as unknown[], apagadas: 0, desconectadas: [] as string[], urls: [] as unknown[][], mudancas: [] as unknown[][] };
   const jogar = () => { if (o.zernio) throw o.zernio; };
   const deps: DepsDasRotas = {
+    limite: async (rota, loja, max) => (assert.deepEqual([rota, loja, max], ["meta-conectar", LOJA, 5]), w.tentativas++ >= 5 ? Response.json({}, { status: 429 }) : null),
     liberada: async (t) => (assert.equal(t, LOJA), o.liberada ?? true) && (o.jornada ?? true),
     conexao: async () => o.conexao ?? null,
     salvarConexao: async (t, p) => void w.salvas.push([t, p]),
@@ -191,4 +192,11 @@ test("admin tira a liberação: desliga e desconecta (cada conexão custa); liga
   assert.deepEqual([w.w.desconectadas, w.w.apagadas, marcas], [["perfil1"], 1, [[LOJA, true], [LOJA, false]]]);
   const fora = mundo({ conexao: { perfil: "p", status: "ativa" }, zernio: new ZernioError(500, "x", "y", null, "z") });
   assert.deepEqual(await liberarMeta(LOJA, false, fora.deps, liga), { enabled: false, desconectou: false });
+});
+
+test("conectar tem teto por loja: a sexta no minuto é 429 e não chama a Zernio", async () => {
+  const { w, deps } = mundo();
+  for (let i = 0; i < 5; i++) assert.equal((await conectar(CTX, deps)).status, 200);
+  assert.equal((await conectar(CTX, deps)).status, 429);
+  assert.equal(w.urls.length, 5);
 });
