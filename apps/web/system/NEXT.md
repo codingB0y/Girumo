@@ -569,3 +569,17 @@ Contrato em `API_CONTRACTS.md`, seção "Google Ads — conectar". Rotas novas: 
 `reautorizar`. Tipos em `src/lib/google-ads/contrato.ts` e textos de erro em `src/lib/google-ads/textos.ts` (sem
 `server-only`). A volta do Google agora abre `?aba=instalar&googleads=<motivo>`. A tela é o PR C, em andamento na
 branch `feat/google-ads-conectar-tela`.
+
+## HANDOFF → Jornada (série; índice em `docs/superpowers/plans/2026-12-23-jornada-00-indice.md`) — 24/12/2026
+
+**J1, banco do rastro.** Tabelas `journey_*`, as cinco funções (`journey_ingest`, `journey_identify`, `journey_merge`,
+`journey_forget`, `journey_clean`), `tenant_settings.journey_enabled` (nasce `false`) e `site_captures.source` com
+`form` e `pagina`. Nada no app chama isso ainda. Para quem vem depois:
+- as funções **não** olham `journey_enabled`: quem confere é a rota (J3). `journey_sites` também é criada no J3;
+- `journey_identify` não cria visitante: chamar `journey_ingest` antes, senão a pessoa fica sem o navegador. Devolve
+  nulo quando nenhuma chave serve (só o telefone da loja, só chave `shared`);
+- erros têm texto fixo, sem dado: `corpo_invalido`, `chave_invalida`, `via_invalida`, `pessoa_nao_encontrada`,
+  `prazo_invalido`. `CHECK` direto na tabela traz a linha no erro do Postgres: gravar sempre pela função;
+- quem reescrever `journey_merge`, `journey_forget` ou `journey_identify` (V1, C3) mantém a ordem das travas do topo da
+  migração e a pessoa com `for no key update` (`for update` dá impasse com `journey_ingest`), e roda
+  `infra/tests/jornada-rastro-check.sql` e `infra/tests/jornada-rastro-concorrencia.sh`.
