@@ -47,11 +47,13 @@ export function parte(c: ContextoDaPagina, id: string, o: { tag: string; classe?
   return `<${o.tag}${o.id ? ` id="${o.id}"` : ""}${classe} data-parte="${escapeHtml(id)}">${html}</${o.tag}>`;
 }
 
-/** O destino, sem escapar; null = não há para onde ir (campanha apagada, loja sem WhatsApp). */
+/** O destino, sem escapar; null = não há para onde ir (página fora do ar, campanha apagada, loja sem WhatsApp). */
 export function destinoDoLink(c: ContextoDaPagina, link: ValorDeLink): string | null {
   switch (link.tipo) {
-    case "pagina":
-      return caminhoValido(link.caminho) ? c.endereco(link.caminho) : null;
+    case "pagina": {
+      const caminho = caminhoValido(link.caminho) ? c.noAr(link.caminho) : null;
+      return caminho ? c.endereco(caminho) : null;
+    }
     case "grupo":
       // `/r/<slug>` abre igual nos três endereços, e é por onde a campanha conta o clique.
       return link.slug && PEDACO_RE.test(link.slug) ? `/r/${link.slug}` : null;
@@ -60,8 +62,11 @@ export function destinoDoLink(c: ContextoDaPagina, link: ValorDeLink): string | 
       const mensagem = link.mensagem?.trim();
       return `https://wa.me/${c.marca.whatsapp}${mensagem ? `?text=${encodeURIComponent(mensagem.toWellFormed())}` : ""}`;
     }
-    case "produto":
-      return PEDACO_RE.test(link.slug) ? c.endereco(`/produto/${link.slug}`) : null;
+    case "produto": {
+      // Quem abre o produto é a página de produto.
+      const deCima = PEDACO_RE.test(link.slug) ? c.noAr("/produto") : null;
+      return deCima ? c.endereco(`${deCima}/${link.slug}`) : null;
+    }
     case "url":
       return urlHttps(link.url);
   }
@@ -79,6 +84,11 @@ export function ancora(c: ContextoDaPagina, link: string | ValorDeLink | null, o
   if (!destino) return "";
   const fora = v?.tipo === "url" ? ' rel="noopener"' : "";
   return `<a${classe} href="${escapeHtml(destino)}"${fora}>${html}</a>`;
+}
+
+/** O logo que leva à página inicial. Sem página inicial no ar, fica o logo e some o link. */
+export function logoDoInicio(c: ContextoDaPagina, classe: string, html: string): string {
+  return ancora(c, { tipo: "pagina", caminho: "/" }, { classe }, html) || `<span class="${classe}">${html}</span>`;
 }
 
 export type OpcoesDaFoto = {

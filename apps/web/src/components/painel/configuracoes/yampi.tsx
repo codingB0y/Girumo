@@ -39,6 +39,8 @@ export function Yampi({ children }: { children?: ReactNode }): JSX.Element | nul
   const [ocupado, setOcupado] = useState<OcupadoDaYampi>(null);
   const [erroDoFormulario, setErroDoFormulario] = useState<string | null>(null);
 
+  const [erroDoFrete, setErroDoFrete] = useState<string | null>(null);
+
   // Só a última chamada de `carregar` escreve estado; o desmonte também invalida.
   const ultimaCarga = useRef(0);
 
@@ -114,6 +116,28 @@ export function Yampi({ children }: { children?: ReactNode }): JSX.Element | nul
     }
   }
 
+  async function salvarPedido(numero: string) {
+    setOcupado("frete");
+    setErroDoFrete(null);
+    try {
+      const res = await authenticatedFetch("/api/integracoes/yampi/pedido-de-teste", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ numero }),
+      });
+      if (!res.ok) {
+        setErroDoFrete(await erroDaResposta(res, "Não foi possível salvar o pedido de teste."));
+        return;
+      }
+      toast(numero ? `Pedido ${numero} salvo. O site já pode mostrar o frete.` : "Pronto: o site não mostra mais o frete.");
+      await carregar();
+    } catch {
+      setErroDoFrete("Erro de conexão. Tente de novo.");
+    } finally {
+      setOcupado(null);
+    }
+  }
+
   async function desconectar() {
     const ok = await pedirConfirmacao({
       titulo: "Desconectar Yampi",
@@ -170,6 +194,8 @@ export function Yampi({ children }: { children?: ReactNode }): JSX.Element | nul
         onConectar={(c) => void conectar(c)}
         onTestar={() => void testar()}
         onDesconectar={() => void desconectar()}
+        erroDoFrete={erroDoFrete}
+        onSalvarPedido={(n) => void salvarPedido(n)}
       >
         {children}
       </PainelDaYampi>

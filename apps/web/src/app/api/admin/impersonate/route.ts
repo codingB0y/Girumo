@@ -88,18 +88,18 @@ export async function POST(req: NextRequest) {
   // Gerar sessão como o user alvo
   const sessionToken = await signSession(targetAuthUserId);
 
-  // Audit log: registrar impersonation
+  // Audit log: registrar impersonation. Sem o e-mail do admin: a dona da loja lê os logs dela
+  // (policy logs_select_admin). Sem o nome da loja: é texto livre do cadastro e pode ser um e-mail.
   await supabase.from("logs").insert({
     tenant_id: org.id,
+    actor_user_id: admin.authUserId,
     level: "warn",
     event: "admin.impersonate.start",
-    message: `Admin ${admin.email} iniciou impersonation no tenant "${org.name}"`,
+    message: "Admin iniciou impersonation",
     metadata: {
       admin_user_id: admin.authUserId,
-      admin_email: admin.email,
       target_user_id: targetAuthUserId,
       tenant_id: org.id,
-      tenant_name: org.name,
     },
   });
 
@@ -160,13 +160,18 @@ export async function DELETE(req: NextRequest) {
     // `isPlatformAdmin` também falha fechada em erro do Supabase, então um blip de
     // rede custa um novo login — barato num caminho raro como este.
     const supabase = getSupabaseAdmin();
-    await supabase.from("logs").insert({
+    const linha = {
       tenant_id: "00000000-0000-0000-0000-000000000001",
+      actor_user_id: adminData.adminAuthUserId,
       level: "warn",
       event: "admin.impersonate.revoked",
       message: `Encerramento de impersonation recusado: ${adminData.adminAuthUserId} não é mais admin`,
       metadata: { admin_user_id: adminData.adminAuthUserId },
-    });
+    };
+    const { error } = await supabase.from("logs").insert(linha);
+    // 23503 = a conta foi apagada, e a FK de `actor_user_id` (auth.users) recusa a linha inteira.
+    // Grava sem o autor na coluna: ele continua no metadata.
+    if (error?.code === "23503") await supabase.from("logs").insert({ ...linha, actor_user_id: null });
 
     const denied = NextResponse.json({ error: "Admin access revoked" }, { status: 403 });
     denied.cookies.delete(IMPERSONATE_COOKIE);
@@ -178,6 +183,7 @@ export async function DELETE(req: NextRequest) {
   const supabase = getSupabaseAdmin();
   await supabase.from("logs").insert({
     tenant_id: "00000000-0000-0000-0000-000000000001",
+    actor_user_id: adminData.adminAuthUserId,
     level: "info",
     event: "admin.impersonate.end",
     message: `Admin ${adminData.adminAuthUserId} encerrou impersonation`,

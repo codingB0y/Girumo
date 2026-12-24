@@ -6,7 +6,8 @@ import { executarCron } from "@/app/api/cron/bling/executar";
 import type { ClienteBling } from "@/lib/bling/cliente";
 import { limparJornada } from "@/lib/stores/jornada-fontes";
 import { gravarVenda } from "@/lib/stores/jornada-vendas";
-import { esquecer, identificar } from "@/lib/stores/jornada-visitas";
+import { esquecer, identificar, origemParaCadastro } from "@/lib/stores/jornada-visitas";
+import { ultimoCadastroDaPessoa } from "@/lib/stores/site-captures";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 import { lerDetalhes } from "./detalhe";
@@ -95,6 +96,14 @@ test("esquecer e reprocessar: ninguém volta, com um ou dois telefones, com ou s
   const guardados = (await certo(db().from("site_captures").select("event_id, whatsapp, forgotten_at").eq("tenant_id", loja).order("event_id"))) as { event_id: string; whatsapp: string; forgotten_at: string | null }[];
   assert.equal(guardados.length, 6, "marcar, sem apagar");
   assert.deepEqual(guardados.filter((c) => !c.forgotten_at).map((c) => c.event_id), ["dora"]);
+
+  // O cadastro marcado não passa campanha nem cookie adiante, nem para o próximo cadastro nem para a venda do Bling.
+  const herda = async (whatsapp: string, phoneKey: string) => [
+    (await origemParaCadastro(loja, "", { whatsapp }))?.utm.campaign ?? null,
+    (await ultimoCadastroDaPessoa(loja, { phoneKey, emailHashes: [] }, new Date()))?.utmCampaign ?? null,
+  ];
+  assert.deepEqual(await herda("+5511900000011", "1100000011"), [null, null]);
+  assert.deepEqual(await herda("+5511900000041", "1100000041"), ["verao", "verao"]);
 
   // Voltou por vontade própria depois: é cadastro novo.
   await cadastrar("ana-de-novo", "+5511900000011", { created_at: HA_DIAS(0) });

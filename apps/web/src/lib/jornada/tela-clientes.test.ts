@@ -204,6 +204,7 @@ test("esquecer e unir: os textos e a palavra", () => {
   assert.ok(confirmouEsquecer(" esquecer "));
   assert.ok(!confirmouEsquecer("esquece"));
   assert.match(AVISO_DE_ESQUECER.apaga.join(" "), /telefone[\s\S]*e-mail[\s\S]*cidade[\s\S]*clique/i);
+  assert.match(AVISO_DE_ESQUECER.naoApaga.join(" "), /cadastro[\s\S]*conversa[\s\S]*Site/i);
   assert.match(AVISO_DE_ESQUECER.naoApaga.join(" "), /valor[\s\S]*origem[\s\S]*Bling[\s\S]*Yampi[\s\S]*grupo[\s\S]*Contatos/i);
   assert.match(AVISO_DE_UNIR, /não dá para desfazer/i);
 });

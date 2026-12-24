@@ -248,6 +248,7 @@ export async function pagina(req: Request, loja: Loja, caminho: string, p: Pagin
       })
     : [];
   const contexto = montarContexto({
+    mapa: loja.mapa,
     modelo: pronto.modelo,
     modo: "publica",
     conteudo,

@@ -17,11 +17,11 @@ const produto = (sku: string, o: Partial<ProdutoNaPagina> = {}): ProdutoNaPagina
 });
 const marca = lerMarca({ nome: "Loja Exemplo", whatsapp: "11900000000", cnpj: "00000000000191" });
 
-function pagina(produtos: ProdutoNaPagina[], o: { conteudo?: Conteudo; filho?: string; marca?: Marca; modo?: ModoDaPagina; caminho?: string } = {}) {
+function pagina(produtos: ProdutoNaPagina[], o: { conteudo?: Conteudo; filho?: string; marca?: Marca; modo?: ModoDaPagina; caminho?: string; mapa?: Parameters<typeof montarContexto>[0]["mapa"] } = {}) {
   const modo = o.modo ?? "publica";
   const contexto = montarContexto({
     modelo: modeloCatalogo, modo, conteudo: { ...modeloCatalogo.exemplo, ...o.conteudo }, marca: o.marca ?? marca,
-    lugar: { uso: "girumo", loja: "loja-exemplo" }, escondidas: [], produtos, filho: o.filho ?? null, caminho: o.caminho,
+    lugar: { uso: "girumo", loja: "loja-exemplo" }, escondidas: [], produtos, filho: o.filho ?? null, caminho: o.caminho, mapa: o.mapa,
   });
   const inteira = renderPagina(
     { modelo: modeloCatalogo, contexto, busca: { titulo: "Catálogo", descricao: "", imagem: null, indexar: false, canonica: null }, medidor: null, rastreio: { pixel: null, ga4: null } },
@@ -198,4 +198,18 @@ test("a foto escolhida para a esteira some junto com o produto que a loja manda 
   const esteira = /<div class="esteira"[\s\S]*?<\/ul>/.exec(html)![0];
   assert.match(esteira, /1\.jpg/);
   assert.doesNotMatch(esteira, /2\.jpg/);
+});
+
+test("menu e logo só levam a página que está no ar; o logo fica mesmo sem link", () => {
+  const menu = [
+    { texto: "Grupo", link: { tipo: "pagina", caminho: "/grupo-vip" } },
+    { texto: "Contato", link: { tipo: "pagina", caminho: "/contato" } },
+  ];
+  const topo = (mapa: Parameters<typeof montarContexto>[0]["mapa"]) =>
+    /<header[\s\S]*?<\/header>/.exec(pagina([produto("1")], { conteudo: { menu } as Conteudo, mapa }).html)?.[0] ?? "";
+  const semInicio = topo({ paginas: { "/contato": "no_ar", "/grupo-vip": "pausada" }, redirecionamentos: {} });
+  assert.match(semInicio, /<span class="cab-logo">/);
+  assert.match(semInicio, /href="\/s\/loja-exemplo\/contato"/);
+  assert.equal(semInicio.includes("Grupo"), false);
+  assert.match(topo({ paginas: { "/": "no_ar" }, redirecionamentos: {} }), /<a class="cab-logo" href="\/s\/loja-exemplo">/);
 });

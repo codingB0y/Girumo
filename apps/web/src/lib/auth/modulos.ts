@@ -33,6 +33,9 @@ export const ROTAS: Readonly<
     // Jornada: a prévia do código e a origem da própria venda (a rota confere loja, autora e prazo).
     { padrao: "/api/jornada/codigo/*", metodos: ["GET"] },
     { padrao: "/api/vendas/*/origem", metodos: ["POST"] },
+    // "Quem é essa pessoa?" e "Para chamar hoje" (a rota esconde nome, telefone e ficha dela).
+    { padrao: "/api/jornada/quem", metodos: ["POST"] },
+    { padrao: "/api/jornada/hoje", metodos: ["GET"] },
   ],
   // O que `painel/disparos/page.tsx`, `folha-postar.tsx`, o upload do
   // `message-composer.tsx` (`media-upload-client.ts`) e o `copy-picker.tsx` chamam.

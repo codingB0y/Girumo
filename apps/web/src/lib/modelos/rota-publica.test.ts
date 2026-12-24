@@ -451,6 +451,17 @@ test("pausar a página de categorias tira os endereços das categorias junto", a
   await seco(await cenario({ paginas: {}, pausadas: ["/catalogo"] }).abrir("/s/loja-a/catalogo/conjuntos"));
 });
 
+test("botão que leva a página pausada ou que ainda não existe não aparece; no ar, aparece", async () => {
+  const p = pagina();
+  p.publicada.conteudo = { titulo: "Moda", botao: { tipo: "pagina", caminho: "/loja" } };
+  const html = async (o: Cenario) => (await cenario({ paginas: { "/vip": p }, ...o }).abrir("/s/loja-a/vip")).text();
+  assert.equal((await html({})).includes("mt-botao\""), false);
+  assert.equal((await html({ pausadas: ["/loja"] })).includes("mt-botao\""), false);
+  assert.match(await html({ paginas: { "/vip": p, "/loja": pagina() } }), /class="mt-botao" href="\/s\/loja-a\/loja"/);
+  const mudou = { paginas: { "/vip": p, "/atacado": pagina() }, redirecionamentos: { "/loja": "/atacado" } };
+  assert.match(await html(mudou), /class="mt-botao" href="\/s\/loja-a\/atacado"/);
+});
+
 test("foto com o id de mídia de verdade sai na página publicada", async () => {
   const id = (nome: string) => Buffer.from(`${A}/media/0b9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d-${nome}.webp`).toString("base64url");
   const foto = id("f");

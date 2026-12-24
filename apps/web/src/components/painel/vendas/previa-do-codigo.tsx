@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { lerCodigoDigitado } from "@/lib/jornada/codigo-digitado";
 import { frasesDasAcoes, mancheteDaVisita, textoDeAntes } from "@/lib/painel/origem-da-venda";
 import { mensagemDeErro, quandoFoi } from "@/lib/painel/vendas";
+import { authenticatedFetch } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import type { CodigoAchado } from "@/lib/vendas/tipos";
 import { ANEL_DE_FOCO, CLASSE_DO_CAMPO, CLASSE_DO_ROTULO } from "./itens-da-venda";
@@ -15,7 +16,7 @@ const FALHA = "Não deu pra buscar o código agora.";
 type Leitura = { codigo: string } & ({ achado: CodigoAchado } | { erro: string; repetir: boolean });
 
 async function buscarCodigo(codigo: string, sinal: AbortSignal): Promise<Leitura> {
-  const res = await fetch(`/api/jornada/codigo/${codigo}`, { cache: "no-store", signal: sinal });
+  const res = await authenticatedFetch(`/api/jornada/codigo/${codigo}`, { cache: "no-store", signal: sinal });
   const corpo: unknown = await res.json().catch(() => null);
   if (res.ok && corpo) return { codigo, achado: corpo as CodigoAchado };
   if (res.status === 404) return { codigo, erro: NAO_ACHEI, repetir: false };
@@ -149,24 +150,5 @@ export function CampoDoCodigo({ id, rotulo, valor, aoMudar, complemento, ajuda }
       </div>
       <PreviaDoCodigo texto={valor} />
     </div>
-  );
-}
-
-/** "Buscar pelo código": só consulta, não mexe em venda nenhuma. */
-export function BuscaPeloCodigo() {
-  const [codigo, setCodigo] = useState("");
-  return (
-    <section aria-labelledby="busca-codigo-titulo" className="mt-2 flex flex-col gap-2.5">
-      <h2 id="busca-codigo-titulo" className="font-brand text-15 font-bold text-volt-950">
-        Buscar pelo código
-      </h2>
-      <CampoDoCodigo
-        id="busca-codigo"
-        rotulo="Código da conversa"
-        valor={codigo}
-        aoMudar={setCodigo}
-        ajuda="Veja o que o cliente olhou no site antes de falar com você."
-      />
-    </section>
   );
 }

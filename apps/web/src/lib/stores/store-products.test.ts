@@ -3,8 +3,10 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 
+import type { LinhaDeProduto } from "@/lib/yampi/produtos";
+
 import {
-  listarItensDoCarrinho, listarProdutosDaCategoria, listarProdutosDaPagina, listarProdutosDoPainel,
+  gravarProdutos, listarItensDoCarrinho, listarProdutosDaCategoria, listarProdutosDaPagina, listarProdutosDoPainel,
   lerProdutoPorSlug, lerVitrine, listarCatalogo, salvarVitrine,
 } from "./store-products";
 import { pegarTravaDosProdutos, gravarAndamentoDosProdutos } from "./store-product-sync";
@@ -122,6 +124,54 @@ test("vitrine: grava só a coluna showcase, da loja e do SKU", async () => {
   preparar([]);
   assert.equal(await salvarVitrine("loja-a", "101", vitrine), false);
   assert.equal(await salvarVitrine("loja-a", "1 or 1", vitrine), false);
+});
+
+/** A linha que a atualização grava: a do banco, sem a vitrine. */
+function lida(sku_id: number, product_id = 11): LinhaDeProduto {
+  const { showcase, ...resto } = linha({ sku_id, product_id });
+  void showcase;
+  return { ...resto, tenant_id: "loja-a", price: 100, weight: 0.3 };
+}
+const irmao = (sku_id: number, showcase: object, extra: object = {}) => ({ sku_id, product_id: 11, active: true, showcase, ...extra });
+/** SKU → a vitrine que foi no corpo; `undefined` = a coluna não foi. */
+const gravadas = () =>
+  new Map(pedidos.filter((p) => p.metodo === "POST").flatMap((p) => (p.corpo as { sku_id: number; showcase?: unknown }[]).map((l) => [l.sku_id, l.showcase])));
+
+test("atualização: tamanho novo nasce com a vitrine dos irmãos; o que já existe não tem a dele tocada", async () => {
+  const arrumada = lerVitrine({ resumo: "Malha macia", selo: "Novo", ordem: 20, visivel: false, noKit: ["1 blusa"] });
+  preparar([irmao(101, arrumada)]);
+  await gravarProdutos("loja-a", [lida(101), lida(102), lida(201, 12)]);
+  const leitura = pedidos[0].url.searchParams;
+  assert.deepEqual([leitura.get("tenant_id"), leitura.get("product_id")], ["eq.loja-a", "in.(11,12)"]);
+  assert.deepEqual(gravadas(), new Map<number, unknown>([[101, undefined], [201, undefined], [102, arrumada]]));
+  for (const p of pedidos.slice(1)) assert.equal(p.url.searchParams.get("on_conflict"), "tenant_id,sku_id");
+});
+
+test("atualização: só some o tamanho novo se todos os irmãos à venda estão escondidos", async () => {
+  const visivel = async (...irmaos: object[]) => {
+    preparar(irmaos);
+    await gravarProdutos("loja-a", [lida(109)]);
+    return (gravadas().get(109) as { visivel: boolean } | undefined)?.visivel ?? "padrão";
+  };
+  assert.equal(await visivel(irmao(101, { visivel: false }), irmao(102, { visivel: false })), false);
+  assert.equal(await visivel(irmao(101, { visivel: false }), irmao(102, {})), "padrão");
+  assert.equal(await visivel(irmao(101, { visivel: false }), irmao(102, {}, { active: false })), false);
+  assert.equal(await visivel(irmao(101, { visivel: false }, { active: false })), false);
+});
+
+test("atualização: os textos vêm do irmão preenchido e a ordem de quem tem", async () => {
+  preparar([irmao(101, {}), irmao(102, { selo: "Novo" }), irmao(103, { ordem: 30 })]);
+  await gravarProdutos("loja-a", [lida(109)]);
+  assert.deepEqual(gravadas().get(109), lerVitrine({ selo: "Novo", ordem: 30 }));
+});
+
+test("atualização: produto novo, ou irmãos sem nada escrito, uma gravação só e sem a coluna", async () => {
+  for (const irmaos of [[], [irmao(101, {})]]) {
+    preparar(irmaos);
+    await gravarProdutos("loja-a", [lida(101), lida(102)]);
+    assert.deepEqual(pedidos.map((p) => p.metodo), ["GET", "POST"]);
+    assert.deepEqual(gravadas(), new Map([[101, undefined], [102, undefined]]));
+  }
 });
 
 test("trava: um UPDATE condicional na própria loja; sem linha de volta, está ocupada", async () => {

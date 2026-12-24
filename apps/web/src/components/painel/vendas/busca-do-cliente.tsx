@@ -5,6 +5,7 @@ import { Search } from "lucide-react";
 import { iniciais } from "@/lib/painel/inicio";
 import { mensagemDeErro } from "@/lib/painel/vendas";
 import { formatPhoneBR } from "@/lib/phone";
+import { authenticatedFetch } from "@/lib/supabase/client";
 import { telefoneCanonico, variantesDoTelefone } from "@/lib/vendas/telefone";
 import type { BuscaDeContato } from "@/lib/vendas/tipos";
 import { cn } from "@/lib/utils";
@@ -33,7 +34,7 @@ export function BuscaDoCliente({ aoEncontrar, focar }: { aoEncontrar: (cliente: 
     setErro("");
     setBuscando(true);
     try {
-      const res = await fetch(`/api/vendas/contato?telefone=${encodeURIComponent(telefone)}`);
+      const res = await authenticatedFetch(`/api/vendas/contato?telefone=${encodeURIComponent(telefone)}`);
       const corpo: unknown = await res.json().catch(() => null);
       if (!res.ok) {
         setErro(mensagemDeErro(corpo, ERRO_NA_BUSCA));

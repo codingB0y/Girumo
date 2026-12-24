@@ -1,0 +1,167 @@
+/**
+ * O cálculo de frete no navegador (M9b): a mesma peça na gaveta da sacola e na ficha de um produto. Vai dentro do
+ * `script` da sacola.
+ *
+ * - O CEP fica só na memória desta página: nem armazenamento, nem endereço, nem evento. Vai no corpo do `POST`.
+ * - Nunca mexe no botão de pagar nem no valor dele. Sem resposta boa, "O frete aparece no pagamento".
+ * - O preço vale para aqueles itens: mudou, apaga na hora e refaz; resposta atrasada é jogada fora.
+ */
+import type { ItemGuardado } from "../sacola/guardada";
+
+type Opcao = { nome: string; preco: number; prazo: string | null };
+
+const ESPERA_MS = 8000;
+const NO_PAGAMENTO = "O frete aparece no pagamento.";
+
+const doc = document;
+/** O último CEP enviado na página: só o valor inicial de uma peça em que ninguém mexeu. */
+let ultimo = "";
+let pecas = 0;
+
+export type Frete = {
+  /** A conferência da sacola falhou e não há frete escrito: diz o texto, em vez de ficar em branco. */
+  desistir(): void;
+  /** Os itens mudaram: o que está escrito deixa de valer, já. */
+  esquecer(): void;
+  /** Consulta o que ainda não foi consultado. */
+  ver(): void;
+};
+
+export function calculoDeFrete(onde: HTMLElement, itens: () => ItemGuardado[], pergunta = "Calcular frete"): Frete {
+  const id = `gf-${++pecas}`;
+  const criar = <K extends keyof HTMLElementTagNameMap>(tag: K, atributos: Record<string, string>, texto = ""): HTMLElementTagNameMap[K] => {
+    const e = doc.createElement(tag);
+    for (const nome in atributos) e.setAttribute(nome, atributos[nome]);
+    e.textContent = texto;
+    return e;
+  };
+  const rotulo = criar("label", { for: id }, pergunta);
+  const campo = criar("input", { id, type: "text", inputmode: "numeric", autocomplete: "postal-code", placeholder: "CEP", "aria-describedby": `${id}-erro` });
+  const botao = criar("button", { type: "button" }, "Calcular");
+  const linha = criar("div", { class: "gf-linha" });
+  const erro = criar("p", { class: "gf-erro", id: `${id}-erro`, role: "alert" });
+  const resultado = criar("div", { class: "gf-resultado", "aria-live": "polite" });
+  linha.append(campo, botao);
+  onde.classList.add("gf");
+  onde.prepend(rotulo);
+  onde.append(linha, erro, resultado);
+
+  /** O CEP desta peça: o último que ela enviou, e só enquanto o campo o mostra. */
+  let cep = "";
+  let mexida = false;
+  let vez = 0;
+  let corte: AbortController | null = null;
+  /** CEP e itens do que está escrito ou a caminho. */
+  let de = "";
+  /** O último resultado contado como evento. */
+  let contado = "";
+
+  const chave = (): string => `${cep}|${JSON.stringify(itens())}`;
+
+  /** Apaga o que está escrito e joga fora o que está a caminho. */
+  function limpar(): void {
+    vez++;
+    if (corte) corte.abort();
+    de = resultado.textContent = "";
+  }
+
+  function esquecer(): void {
+    if (de && de !== chave()) limpar();
+  }
+
+  function escrever(opcoes: Opcao[]): void {
+    resultado.textContent = "";
+    if (!opcoes.length) {
+      resultado.textContent = NO_PAGAMENTO;
+      return;
+    }
+    const lista = criar("ul", {});
+    opcoes.forEach((o) => {
+      const valor = o.preco ? o.preco.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) : "Frete grátis";
+      const item = criar("li", {});
+      item.append(criar("span", {}, o.prazo ? `${o.nome} (${o.prazo})` : o.nome), criar("strong", {}, valor));
+      lista.append(item);
+    });
+    resultado.append(lista);
+    const agora = `${de}|${JSON.stringify(opcoes)}`;
+    if (agora === contado) return;
+    contado = agora;
+    const g = (window as unknown as { Girumo?: { evento(nome: string, dados: { valor: number }): void } }).Girumo;
+    g?.evento("frete", { valor: Math.min(...opcoes.map((o) => o.preco)) });
+  }
+
+  function ver(): void {
+    const lista = itens();
+    onde.hidden = !lista.length;
+    if (!cep || !lista.length || de === chave()) return esquecer();
+    const minha = ++vez;
+    if (corte) corte.abort();
+    const meu = (corte = new AbortController());
+    const prazo = setTimeout(() => meu.abort(), ESPERA_MS);
+    const pedida = (de = chave());
+    resultado.textContent = "Calculando o frete…";
+    fetch("/api/p/site/frete", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ pagina: location.origin + location.pathname, cep, itens: lista }),
+      signal: meu.signal,
+    })
+      .then((res) => (res.ok ? (res.json() as Promise<{ opcoes: Opcao[] }>) : Promise.reject(res.status)))
+      .then((r) => r.opcoes)
+      .catch((): Opcao[] => [])
+      .then((opcoes) => {
+        clearTimeout(prazo);
+        if (minha !== vez) return;
+        // Mudou sem ninguém avisar: apaga e espera o aviso.
+        if (pedida !== chave()) return esquecer();
+        escrever(opcoes);
+        // Sem opção nenhuma, o próximo toque ou a próxima conferência tenta de novo.
+        if (!opcoes.length) de = "";
+      });
+  }
+
+  const comTraco = (d: string): string => `${d.slice(0, 5)}-${d.slice(5)}`;
+
+  function calcular(): void {
+    mexida = true;
+    const digitos = campo.value.replace(/\D/g, "");
+    const certo = digitos.length === 8;
+    erro.textContent = certo ? "" : "Digite o CEP com 8 números.";
+    campo.setAttribute("aria-invalid", String(!certo));
+    cep = certo ? digitos : "";
+    limpar();
+    if (!certo) return campo.focus();
+    ultimo = digitos;
+    ver();
+  }
+
+  botao.addEventListener("click", calcular);
+  campo.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    calcular();
+  });
+  campo.addEventListener("input", () => {
+    mexida = true;
+    const d = campo.value.replace(/\D/g, "");
+    // CEP mudado e não enviado: o preço de antes não é deste.
+    if (cep && d !== cep) {
+      cep = "";
+      limpar();
+    }
+    // Só formata quem está escrevendo no fim; colar um texto maior fica como veio.
+    if (d.length <= 8 && campo.selectionStart === campo.value.length) campo.value = d.length > 5 ? comTraco(d) : d;
+  });
+  return {
+    esquecer,
+    desistir: () => {
+      if (!cep || de) return;
+      resultado.textContent = NO_PAGAMENTO;
+    },
+    ver: () => {
+      // O CEP enviado noutra peça aparece na que ninguém tocou.
+      if (!mexida && !campo.value && ultimo) campo.value = comTraco((cep = ultimo));
+      ver();
+    },
+  };
+}

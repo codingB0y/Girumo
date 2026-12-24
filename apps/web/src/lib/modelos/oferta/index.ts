@@ -10,9 +10,9 @@ import { escapeHtml } from "@/lib/campaigns/entry-page";
 
 import { valorDe } from "../campos";
 import { agruparPorProduto, reais } from "../catalogo/produtos";
-import { ancora, destinoDoLink, imagemDaFoto, imagemDoProduto, itens, ligado, parte, texto, textoCru, videoDoCampo } from "../partes";
+import { ancora, destinoDoLink, imagemDaFoto, imagemDoProduto, itens, ligado, logoDoInicio, parte, texto, textoCru, videoDoCampo } from "../partes";
 import { precoDeVenda } from "../sacola/conferir";
-import { botaoDaSacola, comprar, gavetaDaSacola } from "../sacola/marcacao";
+import { botaoDaSacola, comprar, gavetaDaSacola, freteDasOpcoes } from "../sacola/marcacao";
 import { SCRIPT_DA_SACOLA } from "../sacola/script.gerado";
 import type { Campo, ContextoDaPagina, ItemDeLista, Modelo, ProdutoNaPagina, ValorDeLink } from "../tipos";
 import { CSS } from "./css";
@@ -283,12 +283,20 @@ function quem(c: ContextoDaPagina, trocas: Trocas): string {
   return nome || fala ? `<div class="quem confia">${foto}<div>${nome ? `<b>${nome}</b>` : ""}<span>${fala}</span></div></div>` : "";
 }
 
+/** O frete antes de pagar (M9b), com o conjunto de cada opção à venda. */
+const frete = (c: ContextoDaPagina, lista: readonly Oferta[]) =>
+  freteDasOpcoes(
+    c,
+    lista.filter((o) => o.estado === "comprar").map((o) => ({ nome: o.nome, skus: o.produtos.map((p) => p.sku) })),
+    "Quanto fica o frete?",
+  );
+
 function topo(c: ContextoDaPagina, lista: readonly Oferta[], trocas: Trocas): string {
   const logo = c.marca.logo
     ? imagemDaFoto({ src: `/_next/image?url=${encodeURIComponent(`/api/p/media/${c.marca.logo}`)}&w=384&q=75`, alt: c.marca.nome, foco: "" }, { sizes: "96px", carregamento: "normal" })
     : "";
   const marca = logo || (c.marca.nome ? `<b>${escapeHtml(c.marca.nome)}</b>` : "");
-  const inicio = marca ? ancora(c, { tipo: "pagina", caminho: "/" }, { classe: "logo" }, marca) : "";
+  const inicio = marca ? logoDoInicio(c, "logo", marca) : "";
   const sacola = ligado(c.conteudo, "sacola") ? botaoDaSacola(c, { classe: "abre-sacola" }, "Sacola") : "";
   const titulo = texto(c.conteudo, "titulo");
   const destaque = texto(c.conteudo, "titulo_destaque");
@@ -297,7 +305,7 @@ function topo(c: ContextoDaPagina, lista: readonly Oferta[], trocas: Trocas): st
   const mini = lista.length ? `<ol class="hc-kits" aria-label="Opções">${lista.map((o, i) => itemDoTopo(c, o, i)).join("")}</ol>` : "";
   return parte(c, "chamada", { tag: "header", classe: "hero hero-c" },
     `<div class="in"><div class="hc-texto">${sacola}${inicio}<h1>${titulo}${destaque ? `<br><b>${destaque}</b>` : ""}</h1></div>` +
-    `<div class="hc-lista" data-some-barra>${mini}${sob ? `<p class="hc-sob">${sob}</p>` : ""}</div>` +
+    `<div class="hc-lista" data-some-barra>${mini}${sob ? `<p class="hc-sob">${sob}</p>` : ""}${frete(c, lista)}</div>` +
     `${quem(c, trocas)}${provaDoTopo(c, trocas)}</div>`);
 }
 

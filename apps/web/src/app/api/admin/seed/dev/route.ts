@@ -305,7 +305,7 @@ export async function POST() {
     const devLogs = [
       { event: "dev.seed_executed", level: "info", message: "Dev seed executado com sucesso" },
       { event: "dev.mock_engine_started", level: "info", message: "Engine mock iniciada" },
-      { event: "user.login", level: "info", message: `Admin ${adminEmail} logou` },
+      { event: "user.login", level: "info", message: "Admin logou", actor_user_id: adminAuthId },
     ];
 
     for (const log of devLogs) {

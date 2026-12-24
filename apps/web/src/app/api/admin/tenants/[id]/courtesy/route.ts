@@ -213,9 +213,9 @@ export async function POST(req: NextRequest, { params }: Params) {
       actor_user_id: admin.authUserId,
       level: "warn",
       event: "admin.billing.courtesy",
-      message: `Admin ${admin.email} deu ${months} ${months === 1 ? "mês" : "meses"} grátis do plano ${plan.name}.`,
+      // Sem o e-mail do admin: a dona da loja lê os logs dela (policy logs_select_admin).
+      message: `Admin deu ${months} ${months === 1 ? "mês" : "meses"} grátis do plano ${plan.name}.`,
       metadata: {
-        admin_email: admin.email,
         plan_code: planCode,
         months,
         courtesy_until: resumesAt.toISOString(),

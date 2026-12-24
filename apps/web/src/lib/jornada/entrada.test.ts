@@ -58,6 +58,7 @@ test("canal e tipo dos links do dia a dia", () => {
     ["wa sem meio", { u: { s: "wa" } }, "WhatsApp", "grupo"],
     ["wa sem meio, com fbclid", { u: { s: "wa" }, x: fb }, "WhatsApp", "grupo"],
     ["referrer do WhatsApp", { r: "web.whatsapp.com" }, "WhatsApp", "grupo"],
+    ["link tocado no WhatsApp", { r: "l.wl.co" }, "WhatsApp", "grupo"],
     ["meio grupo com gclid", { u: { m: "grupo" }, x: { gclid: "g" } }, "Google", "pago"],
     // O próprio chat, e o resto.
     ["chat-girumo", { u: { s: "chat-girumo" } }, "Direto", "direto"],

@@ -1,0 +1,185 @@
+import "server-only";
+
+import { createHmac, randomBytes } from "node:crypto";
+
+import { z } from "zod";
+
+import { checkRateLimit } from "@/lib/security/rate-limit";
+import { getActiveDomainTenant } from "@/lib/stores/custom-domains";
+import { listarItensDoCarrinho } from "@/lib/stores/store-products";
+import { USE_SUPABASE } from "@/lib/stores/use-supabase";
+import { lerPedidoDeFrete } from "@/lib/stores/yampi-conexoes";
+import { YampiErro } from "@/lib/yampi/api";
+import { conexaoYampiAtiva } from "@/lib/yampi/conexao";
+import { cotarFreteYampi, type OpcaoDeFrete, type PedidoDeFrete } from "@/lib/yampi/frete";
+
+import { ajustesDaLoja, lojaDoEndereco, mapaDaLoja, paginaPublicada } from "../cache";
+import { erro, json, lerPedidoDaPorta, lojaQueVende, MINUTO, type DepsDaPorta } from "../porta-da-venda";
+import { modeloPronto } from "../registro";
+import { conferirSacola, esquemaDoPedido } from "../sacola/conferir";
+
+/**
+ * `POST /api/p/site/frete`: CEP e itens → `{ opcoes: [{ nome, preco, prazo }] }`. Lista vazia = "o frete aparece no
+ * pagamento". É uma porta pública que usa a credencial da loja e gasta o limite dela na Yampi: a resposta fica 30
+ * minutos guardada, a chamada de verdade tem teto próprio e a recusa pausa.
+ *
+ * O CEP só existe no corpo do pedido e na chamada à Yampi: a chave do que fica guardado é um HMAC, e o log leva só
+ * loja, resultado, quantas opções e o tempo (é a linha da prova P10).
+ *
+ * Quem pede é anônimo, e o CEP é dele: uma recusa que pode ser do CEP guarda só aquela consulta. A loja para na
+ * recusa da credencial (401, 403) ou depois de três consultas diferentes recusadas sem um acerto no meio.
+ */
+
+const VALIDADE_MS = 30 * MINUTO;
+const PAUSA_DA_CREDENCIAL_MS = 30 * MINUTO;
+/** Recusas de consultas diferentes, sem acerto no meio, que fazem a loja parar um pouco (pedido de teste quebrado). */
+const RECUSAS_PARA_PAUSAR = 3;
+const PAUSA_DAS_RECUSAS_MS = 5 * MINUTO;
+const PAUSA_MAXIMA_MS = 15 * MINUTO;
+const GUARDADAS_MAX = 1000;
+/** A chave de `pausas` que vale para todas as lojas: o 429 é do IP de saída. */
+const TODAS = "*";
+
+// ponytail: vale por instância; com várias, a mesma cotação pode sair uma vez em cada. O Upstash segura os tetos.
+export function criarMemoria() {
+  return {
+    segredo: randomBytes(32),
+    cache: new Map<string, { opcoes: OpcaoDeFrete[]; ate: number }>(),
+    pausas: new Map<string, number>(),
+    recusas: new Map<string, Set<string>>(),
+    /** loja → até quando não repetir a linha do teto. */
+    tetoAvisado: new Map<string, number>(),
+  };
+}
+export type MemoriaDoFrete = ReturnType<typeof criarMemoria>;
+
+const DEPS = {
+  comBanco: () => USE_SUPABASE,
+  lojaDoEndereco,
+  donoDoHost: getActiveDomainTenant,
+  ajustes: ajustesDaLoja,
+  pagina: paginaPublicada,
+  mapa: mapaDaLoja,
+  modelo: modeloPronto,
+  limitar: checkRateLimit,
+  itens: listarItensDoCarrinho,
+  conexao: conexaoYampiAtiva,
+  pedidoDeReferencia: lerPedidoDeFrete,
+  cotar: cotarFreteYampi,
+  memoria: criarMemoria(),
+  agora: () => Date.now(),
+};
+export type DepsDoFrete = typeof DEPS & DepsDaPorta;
+
+const esquema = z.strictObject({ ...esquemaDoPedido.shape, cep: z.string().regex(/^(?!00)\d{8}$/) });
+
+const vazio = () => json({ opcoes: [] });
+
+function registrar(tenantId: string, resultado: string, opcoes: number, ms: number): void {
+  console.log(`[frete] loja=${tenantId} resultado=${resultado} opcoes=${opcoes} ms=${ms}`);
+}
+
+/** O teto das chamadas de verdade, só quando não há nada guardado. A ordem poupa o balde de todas. */
+async function semVaga(deps: DepsDoFrete, tenantId: string, ip: string): Promise<boolean> {
+  if (await deps.limitar(`frete-chamada-ip:${ip}`, 6, MINUTO)) return true;
+  const cheio =
+    (await deps.limitar(`frete-chamada:${tenantId}`, 6, MINUTO)) ||
+    // A Yampi conta ~60/min por IP de saída, dividido com os crons. Com o Upstash fora o balde é por instância.
+    (await deps.limitar("frete-chamada:todas", 20, MINUTO, { maxSeFalhar: 3 }));
+  // Uma linha por minuto e por loja: quem enche o teto não enche o log.
+  if (cheio && (deps.memoria.tetoAvisado.get(tenantId) ?? 0) <= deps.agora()) {
+    deps.memoria.tetoAvisado.set(tenantId, deps.agora() + MINUTO);
+    registrar(tenantId, "teto", 0, 0);
+  }
+  return cheio;
+}
+
+function guardar(deps: DepsDoFrete, chave: string, opcoes: OpcaoDeFrete[]): void {
+  const { cache } = deps.memoria;
+  if (cache.size >= GUARDADAS_MAX) cache.delete(cache.keys().next().value as string);
+  cache.set(chave, { opcoes, ate: deps.agora() + VALIDADE_MS });
+}
+
+type Consulta = {
+  tenantId: string;
+  chave: string;
+  /** Loja, pedido de teste e credencial: outro pedido ou reconectar levanta a pausa. */
+  alvo: string;
+  conexao: Parameters<DepsDoFrete["cotar"]>[0];
+  pedido: PedidoDeFrete;
+};
+
+async function cotarUmaVez(deps: DepsDoFrete, { tenantId, chave, alvo, conexao, pedido }: Consulta): Promise<OpcaoDeFrete[]> {
+  const { memoria } = deps;
+  const inicio = deps.agora();
+  const anotar = (resultado: string, opcoes: number) => registrar(tenantId, resultado, opcoes, deps.agora() - inicio);
+  try {
+    const opcoes = await deps.cotar(conexao, pedido);
+    anotar(opcoes.length ? "ok" : "sem_opcao", opcoes.length);
+    memoria.recusas.delete(alvo);
+    guardar(deps, chave, opcoes);
+    return opcoes;
+  } catch (e) {
+    // Só o status: a mensagem de um erro pode trazer o CEP ou o pedido.
+    const status = e instanceof YampiErro ? e.status : null;
+    if (status === 429) {
+      const espera = (e as YampiErro).retryAfterMs ?? MINUTO;
+      memoria.pausas.set(TODAS, deps.agora() + Math.min(espera, PAUSA_MAXIMA_MS));
+      anotar("limite", 0);
+    } else if (status !== null && status >= 400 && status < 500) {
+      if (status === 401 || status === 403) memoria.pausas.set(alvo, deps.agora() + PAUSA_DA_CREDENCIAL_MS);
+      else {
+        guardar(deps, chave, []);
+        const recusadas = (memoria.recusas.get(alvo) ?? new Set<string>()).add(chave);
+        memoria.recusas.set(alvo, recusadas);
+        if (recusadas.size >= RECUSAS_PARA_PAUSAR) {
+          memoria.pausas.set(alvo, deps.agora() + PAUSA_DAS_RECUSAS_MS);
+          memoria.recusas.delete(alvo);
+        }
+      }
+      anotar(`recusou_${status}`, 0);
+    } else {
+      anotar(status === 0 ? "demora" : "erro", 0);
+    }
+    return [];
+  }
+}
+
+export async function receberFrete(req: Request, deps: DepsDoFrete = DEPS): Promise<Response> {
+  const pedido = await lerPedidoDaPorta(req, deps.comBanco, esquema);
+  if (pedido instanceof Response) return pedido;
+
+  const quem = { tenantId: "" };
+  try {
+    const loja = await lojaQueVende(req, pedido, "frete", deps, quem);
+    if (loja instanceof Response) return loja;
+    const { tenantId, ip, url } = loja;
+    if (await deps.limitar(`frete:${tenantId}`, 3000, MINUTO)) return erro("limite", 429);
+
+    const [conexao, pedidoId] = await Promise.all([deps.conexao(tenantId), deps.pedidoDeReferencia(tenantId)]);
+    if (!conexao || pedidoId === null) return vazio();
+
+    const { itens, cep } = pedido.dados;
+    const lidos = await deps.itens(tenantId, itens.map((i) => i.sku));
+    const conferida = conferirSacola(itens, lidos, url);
+    // Só o que dá para comprar inteiro, num pagamento só: não existe frete de meia sacola.
+    const vendidos = conferida.itens.flatMap((i) => (i.situacao === "ok" ? [{ sku: i.sku, quantidade: i.quantidade, preco: i.preco }] : []));
+    if (vendidos.length !== itens.length || conferida.pagamentos.length !== 1) return vazio();
+    vendidos.sort((a, b) => a.sku.localeCompare(b.sku));
+
+    const { memoria } = deps;
+    const resumo = (partes: unknown[]) => createHmac("sha256", memoria.segredo).update(JSON.stringify(partes)).digest("base64url");
+    const chave = resumo([tenantId, conexao.alias, pedidoId, cep, vendidos]);
+    const guardada = memoria.cache.get(chave);
+    if (guardada && guardada.ate > deps.agora()) return json({ opcoes: guardada.opcoes });
+    memoria.cache.delete(chave);
+
+    const alvo = resumo([tenantId, pedidoId, conexao.userTokenSelado]);
+    const pausada = [TODAS, alvo].some((qual) => (memoria.pausas.get(qual) ?? 0) > deps.agora());
+    if (pausada || (await semVaga(deps, tenantId, ip))) return vazio();
+    return json({ opcoes: await cotarUmaVez(deps, { tenantId, chave, alvo, conexao, pedido: { pedidoId, cep, itens: vendidos } }) });
+  } catch {
+    console.error(`[frete] ${quem.tenantId}: não consultou`);
+    return erro("indisponivel", 503);
+  }
+}

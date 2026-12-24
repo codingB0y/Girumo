@@ -9,7 +9,7 @@ import { escapeHtml } from "@/lib/campaigns/entry-page";
 
 import { caminhoValido, slugDaCategoria } from "../caminho";
 import { valorDe } from "../campos";
-import { ancora, imagemDaFoto, imagemDoProduto, itens, ligado, parte, produtosDoCampo, texto, textoComQuebras, textoCru, videoDoCampo, destinoDoLink } from "../partes";
+import { ancora, imagemDaFoto, imagemDoProduto, itens, ligado, logoDoInicio, parte, produtosDoCampo, texto, textoComQuebras, textoCru, videoDoCampo, destinoDoLink } from "../partes";
 import type { ContextoDaPagina, ItemDeLista, Modelo, ValorDeLink } from "../tipos";
 import { CSS } from "./css";
 import { EXEMPLO } from "./exemplo";
@@ -75,7 +75,7 @@ function topo(c: ContextoDaPagina): string {
   const gaveta = links.map((l, i) => (i ? ancora(c, l.link, {}, l.nome) : ancora(c, l.link, { classe: "cab-forte" }, `${l.nome} <i aria-hidden="true">→</i>`))).join("");
   const menu = `<details class="cab-menu"><summary aria-label="Abrir o menu">${ICONE_DO_MENU}</summary><nav class="cab-gaveta" aria-label="Menu da loja">${gaveta}${zap(c, "cab-zap-largo", `${ICONE_DO_WHATSAPP}<span>Falar com a loja no WhatsApp</span>`)}</nav></details>`;
   const logo = c.marca.logo ? imagemDaFoto({ src: `/_next/image?url=${encodeURIComponent(`/api/p/media/${c.marca.logo}`)}&w=384&q=75`, alt: c.marca.nome, foco: "" }, { sizes: "90px", carregamento: "normal", largura: 68, altura: 30 }) : "";
-  const inicio = ancora(c, { tipo: "pagina", caminho: "/" }, { classe: "cab-logo" }, logo || `<b>${escapeHtml(c.marca.nome)}</b>`);
+  const inicio = logoDoInicio(c, "cab-logo", logo || `<b>${escapeHtml(c.marca.nome)}</b>`);
   return parte(c, "topo", { tag: "header", classe: "cab" },
     `<div class="cab-in">${menu}${inicio}<nav class="cab-links" aria-label="Menu">${links.map((l) => ancora(c, l.link, {}, l.nome)).join("")}</nav>${zap(c, "cab-zap", `${ICONE_DO_WHATSAPP}<span>${escapeHtml(botao)}</span>`, "Falar com a loja no WhatsApp")}</div>`);
 }

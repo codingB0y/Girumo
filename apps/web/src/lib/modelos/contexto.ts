@@ -28,6 +28,11 @@ export type EntradaDoContexto = {
   grupos?: Readonly<Record<string, string>>;
   /** Os chats desta loja que estão no ar. Chat fora daqui não é desenhado. */
   chats?: readonly string[];
+  /**
+   * As páginas da loja e os endereços que mudaram. Link para página fora do ar não é desenhado. Sem isto (prévia, galeria,
+   * comparador), toda página conta como no ar.
+   */
+  mapa?: { paginas: Readonly<Record<string, "no_ar" | "pausada">>; redirecionamentos: Readonly<Record<string, string>> };
 };
 
 const nomeDaLoja = (m: Marca) => m.nome || "nossa loja";
@@ -64,6 +69,12 @@ export function valorNoCaminho(c: Conteudo, campo: string): ValorDeCampo {
   return pedacos.length === 1 ? valorDe(dono, pedacos[0]) : null;
 }
 
+/** Na ordem da rota: a página do caminho manda; sem ela, o endereço antigo. */
+function caminhoNoAr({ paginas, redirecionamentos }: NonNullable<EntradaDoContexto["mapa"]>, caminho: string): string | null {
+  const atual = !Object.hasOwn(paginas, caminho) && Object.hasOwn(redirecionamentos, caminho) ? redirecionamentos[caminho] : caminho;
+  return Object.hasOwn(paginas, atual) && paginas[atual] === "no_ar" ? atual : null;
+}
+
 const porcento = (n: number) => Math.round(Math.min(1, Math.max(0, n)) * 100);
 
 /** A classe do foco; a regra dela sai de `regrasDoFoco`. */
@@ -91,6 +102,7 @@ export function montarContexto(e: EntradaDoContexto): ContextoDaPagina {
     filho: e.filho ?? null,
     caminho: e.caminho ?? "/catalogo",
     endereco: (caminho) => enderecoNoLugar(e.lugar, caminho),
+    noAr: (caminho) => (e.mapa ? caminhoNoAr(e.mapa, caminho) : caminho),
     // Na Girumo o carregador é da própria origem; no domínio da loja só o www serve o chat.
     srcDoChat: (id) => (e.chats?.includes(id) ? `${e.lugar.uso === "girumo" ? "" : getPublicSiteUrl()}/chat/w.js` : null),
     foto(campo) {

@@ -10,13 +10,14 @@ import { FormularioDeItens, LISTA_DE_PRODUTOS } from "@/components/painel/vendas
 import { MinhasVendas, useMinhasVendas } from "@/components/painel/vendas/minhas-vendas";
 import { TEXTO_DA_LIGACAO, VendaRegistrada } from "@/components/painel/vendas/venda-registrada";
 import { lerCodigoDigitado } from "@/lib/jornada/codigo-digitado";
+import { authenticatedFetch } from "@/lib/supabase/client";
 import { LINHA_VAZIA, mensagemDeErro, nomeDoCliente, nomesDeProdutos, totalDosItens, vendaDaResposta } from "@/lib/painel/vendas";
 import { telefoneCanonico } from "@/lib/vendas/telefone";
 import type { ItemDeVenda, VendaRegistrada as RespostaDoRegistro } from "@/lib/vendas/tipos";
 
 // Só a loja com a Jornada baixa estes.
 const previa = () => import("@/components/painel/vendas/previa-do-codigo");
-const BuscaPeloCodigo = dynamic(() => previa().then((m) => m.BuscaPeloCodigo));
+const QuemE = dynamic(() => import("@/components/painel/vendas/quem-e").then((m) => m.QuemE));
 const CampoDoCodigo = dynamic(() => previa().then((m) => m.CampoDoCodigo));
 
 const ERRO_AO_REGISTRAR = "Não deu pra registrar a venda. Tente de novo.";
@@ -64,7 +65,7 @@ export default function PainelVendas() {
     const codigoLido = pedeCodigo ? (lerCodigoDigitado(codigo) ?? undefined) : undefined;
     let res: Response;
     try {
-      res = await fetch("/api/vendas", {
+      res = await authenticatedFetch("/api/vendas", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ leadId: cliente.contato?.id, telefone: cliente.telefone, nome: nomeNovo, itens, codigo: codigoLido }),
@@ -139,6 +140,8 @@ export default function PainelVendas() {
         <p className="mt-1 text-[14px] text-slate-600">Busque o cliente pelo número do WhatsApp.</p>
       </header>
 
+      {jornada && <QuemE />}
+
       {/* Sem deduplicação na v1: a venda registrada aqui E no Bling conta duas vezes (spec 2026-10-13 §1). */}
       {minhas.dados?.blingAtivo && (
         <p role="note" className="rounded-xl border border-line-200 bg-paper-0 px-4 py-3 text-13 text-volt-950">
@@ -194,8 +197,6 @@ export default function PainelVendas() {
           <option key={produto} value={produto} />
         ))}
       </datalist>
-
-      {jornada && <BuscaPeloCodigo />}
 
       <MinhasVendas estado={minhas} />
     </div>

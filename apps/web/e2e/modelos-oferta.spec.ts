@@ -55,7 +55,10 @@ async function semear(): Promise<void> {
   await gravar();
   const conteudo = {
     ...modeloOferta.exemplo,
-    kits: PRODUTOS.map((p, i) => ({ produtos: [String(p.sku_id)], nome: p.name, pecas: String(20 * (i + 1)) })),
+    kits: [
+      ...PRODUTOS.map((p, i) => ({ produtos: [String(p.sku_id)], nome: p.name, pecas: String(20 * (i + 1)) })),
+      { produtos: [String(PRODUTOS[0]!.sku_id), String(PRODUTOS[1]!.sku_id)], nome: "Os dois juntos", pecas: "60" },
+    ],
     quantidade: true,
     sacola: true,
   };
@@ -141,6 +144,33 @@ test("a sacola pela rota de verdade: soma, confere antes de pagar e diz o que ac
   await page.goto(PAGINA);
   await expect(ficha(page, "Pacote Um")).toContainText("Acabou");
   await expect(direto(page, "Pacote Um")).toHaveCount(0);
+});
+
+test("frete na chamada: a opção escolhida vai inteira, com a quantidade da ficha, em 360 px", async ({ page }) => {
+  const pedidos: { cep: string; itens: { sku: string; quantidade: number }[] }[] = [];
+  await page.route("**/api/p/site/frete", (r) => {
+    pedidos.push(r.request().postDataJSON() as (typeof pedidos)[number]);
+    return r.fulfill({ json: { opcoes: [{ nome: "Correios", preco: 10 * pedidos.length, prazo: "5 dias" }] } });
+  });
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto(PAGINA);
+  const bloco = page.locator(".hc-lista [data-frete-sku]");
+  await bloco.getByLabel("Quanto fica o frete?").fill("01001000");
+  await bloco.getByRole("button", { name: "Calcular" }).click();
+  await expect(bloco).toContainText("10,00");
+  expect(pedidos[0]).toMatchObject({ cep: "01001000", itens: [{ sku: "970001", quantidade: 1 }] });
+  await bloco.getByLabel("Qual opção").selectOption({ label: "Os dois juntos" });
+  await expect(bloco).toContainText("20,00");
+  expect(pedidos[1]?.itens).toEqual([{ sku: "970001", quantidade: 1 }, { sku: "970002", quantidade: 1 }]);
+  await ficha(page, "Pacote Um").getByLabel("Quantidade").fill("9");
+  await expect(bloco).toContainText("30,00");
+  expect(pedidos[2]?.itens[0]).toEqual({ sku: "970001", quantidade: 9 });
+  await bloco.scrollIntoViewIfNeeded();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  for (const alvo of [bloco.getByRole("button"), bloco.locator("input"), bloco.locator("select")]) {
+    expect((await alvo.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
+  await bloco.screenshot({ path: test.info().outputPath("frete-oferta.png") });
 });
 
 test("com a etiqueta: pôr na sacola conta `sacola` e seguir para o pagamento conta `checkout`, uma vez cada", async ({ browser }) => {

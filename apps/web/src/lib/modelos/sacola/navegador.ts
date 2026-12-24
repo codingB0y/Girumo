@@ -6,6 +6,7 @@
  *   conta como `checkout` e decora com o visitante.
  * - Sem `localStorage`, vale até fechar a página.
  */
+import { calculoDeFrete, type Frete } from "../frete/navegador";
 import type { ItemConferido, SacolaConferida } from "./conferir";
 import { escreverSacola, lerSacola, mudar, noTeto, QUANTIDADE_MAX, quantos, type ItemGuardado } from "./guardada";
 import { comQuantidade, comQuantidades } from "./link";
@@ -59,6 +60,7 @@ function ligar(gaveta: HTMLDialogElement): void {
   let saindo = 0;
   let quemAbriu: HTMLElement | null = null;
   let abertaEm = 0;
+  const frete: Frete = calculoDeFrete(parte("frete"), ler);
 
   function ler(): ItemGuardado[] {
     if (memoria) return memoria;
@@ -81,6 +83,7 @@ function ligar(gaveta: HTMLDialogElement): void {
   }
 
   function contar(): void {
+    frete.esquecer();
     const n = quantos(ler());
     doc.querySelectorAll<HTMLElement>("[data-sacola-conta]").forEach((c) => {
       c.textContent = n ? String(n) : "";
@@ -240,6 +243,7 @@ function ligar(gaveta: HTMLDialogElement): void {
         },
         (): Resultado => {
           if (minha !== vez) return "velha";
+          frete.desistir();
           if (conferida) dizer("Não conseguimos atualizar a sacola agora.");
           else naoAbriu();
           return "falhou";
@@ -262,8 +266,9 @@ function ligar(gaveta: HTMLDialogElement): void {
     trocar([el("li", {}, "Não conseguimos abrir sua sacola agora. Os produtos continuam guardados.")], pe);
   }
 
-  /** Quem está na gaveta (o frete, M9b) sabe por aqui que ela mudou. */
+  /** O frete se refaz aqui; o evento avisa o que um modelo quiser pôr na gaveta. */
   function avisarModelo(): void {
+    frete.ver();
     gaveta.dispatchEvent(new CustomEvent("girumo:sacola", { detail: { itens: ler(), total: conferida ? conferida.total : 0 } }));
   }
 
@@ -467,6 +472,33 @@ doc.addEventListener("input", acompanhar);
 doc.addEventListener("change", acompanhar);
 // O navegador pode devolver o campo preenchido ao recarregar ou voltar.
 window.addEventListener("pageshow", () => doc.querySelectorAll("[data-sacola-quantidade]").forEach((c) => acompanhar({ target: c } as unknown as Event)));
+
+/** A quantidade de um SKU do frete: a da ficha em volta; fora de ficha (o topo da Oferta), a da ficha que o vende. */
+function quantidadeDoFrete(onde: Element, sku: string): number {
+  if (onde.closest("[data-sacola-ficha]")) return quantidadeDaFicha(onde);
+  const botao = [...doc.querySelectorAll("[data-sacola-ficha] [data-sacola-direto]")].find((a) => a.getAttribute("data-girumo-produto") === sku);
+  return quantidadeDaFicha(botao || onde);
+}
+
+/** O frete sem sacola: um produto, ou a opção escolhida com o conjunto inteiro dela. */
+doc.querySelectorAll<HTMLElement>("[data-frete-sku]").forEach((onde) => {
+  const opcoes = onde.querySelector("select");
+  const itens = () =>
+    ((opcoes ? opcoes.value : onde.getAttribute("data-frete-sku")) || "").split(",").map((sku) => ({ sku, quantidade: quantidadeDoFrete(onde, sku) }));
+  const frete = calculoDeFrete(onde, itens, onde.getAttribute("data-frete-rotulo") || undefined);
+  let relogio = 0;
+  const mudou = (e: Event): void => {
+    const alvo = e.target as Element;
+    if (alvo !== opcoes && !alvo.matches("[data-sacola-quantidade]")) return;
+    // Apaga na hora o que deixou de valer; a consulta só sai se os itens mudaram mesmo.
+    frete.esquecer();
+    clearTimeout(relogio);
+    relogio = window.setTimeout(frete.ver, TOQUES_SEGUIDOS_MS);
+  };
+  doc.addEventListener("input", mudou);
+  doc.addEventListener("change", mudou);
+  frete.ver();
+});
 
 const gaveta = doc.querySelector<HTMLDialogElement>("dialog[data-girumo-sacola]");
 if (gaveta) ligar(gaveta);

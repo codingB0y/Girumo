@@ -1,7 +1,7 @@
 import { Activity } from "lucide-react";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 import { AdminLogsClient } from "@/components/admin/logs-client";
-import { requireAdmin } from "@/lib/admin-guard";
+import { listPlatformAdmins, requireAdmin } from "@/lib/admin-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -43,6 +43,7 @@ export default async function AdminLogsPage({ searchParams }: Props) {
     message?: string;
     tenantId?: string;
     tenantName?: string;
+    actor?: string;
     createdAt: string;
   }> = [];
 
@@ -76,12 +77,21 @@ export default async function AdminLogsPage({ searchParams }: Props) {
 
   // Se veio de "logs" table, mapear
   if (source === "logs") {
+    // O e-mail de quem fez não fica na linha, que a dona da loja lê (policy logs_select_admin): sai daqui, só para
+    // esta tela. Quem já não é admin aparece pelo id.
+    const emailDoAdmin = new Map((await listPlatformAdmins()).map((a) => [a.authUserId, a.email]));
+    const quemFez = (l: NonNullable<typeof logsData>[number]): string | undefined => {
+      // Impersonation antiga, ou de conta apagada, só tem o id no metadata.
+      const id = l.actor_user_id ?? l.metadata?.admin_user_id;
+      return emailDoAdmin.get(id) ?? (l.event?.startsWith("admin.") ? id : undefined);
+    };
     logs = (logsData ?? []).map((l) => ({
       id: l.id,
       event: l.event ?? "—",
       level: l.level ?? "info",
       message: l.message ?? (l.metadata ? JSON.stringify(l.metadata) : undefined),
       tenantId: l.tenant_id ?? undefined,
+      actor: quemFez(l),
       createdAt: l.created_at,
     }));
   }
