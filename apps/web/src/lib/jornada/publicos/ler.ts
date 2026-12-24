@@ -10,8 +10,8 @@ import { publicoNaTela, type MetaNosPublicos, type PublicosDaLoja } from "./pain
 
 /** Só o que está no banco: abrir a tela não chama a Zernio. */
 export async function metaNosPublicos(tenantId: string): Promise<MetaNosPublicos> {
-  const [liberada, conexao] = await Promise.all([getMetaAdsEnabled(tenantId), conexaoDaMeta(tenantId)]);
-  if (!liberada) return { conexao: "nao_liberada", conta: null, contas: [] };
+  if (!(await getMetaAdsEnabled(tenantId))) return { conexao: "nao_liberada", conta: null, contas: [] };
+  const conexao = await conexaoDaMeta(tenantId);
   if (!conexao || conexao.status === "pendente") return { conexao: "sem_conexao", conta: null, contas: [] };
   const contas = (await contasDeAnuncio(tenantId)).filter((c) => c.plataforma === "meta").map((c) => ({ id: c.id, nome: c.nome }));
   const conta = contas.find((c) => c.id === conexao.contaDosPublicos) ?? null;
