@@ -173,6 +173,7 @@ export const EXEMPLO: Conteudo = {
   res_total_legenda: "o kit",
   res_grade_rotulo: "Pra",
   res_grade_valor: "{r3}",
+  res_economia: "Poupa {economia} comparando peça a peça com o kit de {base_pecas}.",
   res_botao: "Pedir meu kit no WhatsApp",
   res_mensagem: "Oi! Fiz o quiz e deu o {produto} ({total}). Quero pedir esse kit.",
   res_botao_sob: "A conversa abre com o seu resultado. A gente confere o estoque e o frete com você antes do Pix.",

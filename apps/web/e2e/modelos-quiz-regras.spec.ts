@@ -38,14 +38,14 @@ function venda(): VendaDaPagina {
   return { sacola: "girumo_sacola", links: Object.fromEntries(links), conjunto };
 }
 
-function html(vende: VendaDaPagina | null): string {
+function html(vende: VendaDaPagina | null, produtos = PRODUTOS): string {
   const conteudo = {
     ...modeloQuiz.exemplo,
-    indicados: (modeloQuiz.exemplo.indicados as ItemDeLista[]).map((i, n) => ({ ...i, produto: [PRODUTOS[n].sku] })),
+    indicados: (modeloQuiz.exemplo.indicados as ItemDeLista[]).map((i, n) => ({ ...i, produto: [produtos[n].sku] })),
   };
   const contexto = montarContexto({
     modelo: modeloQuiz, modo: "publica", conteudo, marca: lerMarca({ nome: "Loja Exemplo", whatsapp: "11900000000" }),
-    lugar: { uso: "girumo", loja: "loja-a" }, escondidas: [], produtos: PRODUTOS, venda: vende,
+    lugar: { uso: "girumo", loja: "loja-a" }, escondidas: [], produtos, venda: vende,
   });
   return renderPagina(
     { modelo: modeloQuiz, contexto, busca: { titulo: "Quiz", descricao: "", imagem: null, indexar: false, canonica: null }, medidor: null, rastreio: { pixel: null, ga4: null } },
@@ -53,7 +53,7 @@ function html(vende: VendaDaPagina | null): string {
   );
 }
 
-async function abrir(page: Page, vende: VendaDaPagina | null = null): Promise<string[]> {
+async function abrir(page: Page, vende: VendaDaPagina | null = null, produtos = PRODUTOS): Promise<string[]> {
   const erros: string[] = [];
   page.on("pageerror", (e) => erros.push(e.message));
   page.on("console", (m) => m.type() === "error" && !/Failed to load resource/.test(m.text()) && erros.push(m.text()));
@@ -66,7 +66,7 @@ async function abrir(page: Page, vende: VendaDaPagina | null = null): Promise<st
       },
     };
   });
-  const corpo = html(vende);
+  const corpo = html(vende, produtos);
   await page.route("**/*", (rota) =>
     rota.request().url().startsWith(URL_DO_QUIZ)
       ? rota.fulfill({ body: corpo, contentType: "text/html; charset=utf-8", headers: { "content-security-policy": buildCsp("site", NONCE, false) } })
@@ -204,4 +204,32 @@ test("compra no resultado: o cartão escolhido leva o botão, a barra e o texto 
   await expect(page.locator(".barra a.btn:visible")).toHaveAttribute("data-girumo-produto", outro!);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   expect(erros).toEqual([]);
+});
+
+test("vídeo do produto: a foto do cartão abre o player, com o comprar dele; fechar para o vídeo", async ({ page }) => {
+  const video = "https://videos.loja-exemplo.com.br/kit.mp4";
+  const comVideo = PRODUTOS.map((p) => ({ ...p, vitrine: { ...p.vitrine, video } }));
+  const erros = await abrir(page, venda(), comVideo);
+  await ateOMedo(page, 1, 1, 2);
+  await seguir(page, 7);
+  await responder(page, 8, 3);
+  await responder(page, 9, 0);
+  await page.locator("#wpp").fill("11900000000");
+  await page.locator("#btn-zap").click();
+
+  const capa = tela(page, "fim").locator("button.thumb:visible");
+  await expect(capa).toHaveCount(1);
+  await expect(capa).toHaveAccessibleName(/^Ver o kit: /);
+  const player = page.locator("dialog.player[open]");
+  await expect(player).toHaveCount(0);
+  await capa.focus();
+  await page.keyboard.press("Enter");
+  await expect(player).toHaveCount(1);
+  await expect(player.locator("video")).toHaveAttribute("src", video);
+  await expect(player.locator("a.btn.comprar")).toHaveAttribute("href", /\/r\/TOKEN10\d:1\?/);
+  await player.getByRole("button", { name: "Fechar o vídeo" }).click();
+  await expect(player).toHaveCount(0);
+  expect(await page.evaluate(() => [...document.querySelectorAll("video")].every((v) => v.paused))).toBe(true);
+  // O vídeo de exemplo não existe: a falha de carga dele não é erro da página.
+  expect(erros.filter((e) => !/video|media/i.test(e))).toEqual([]);
 });

@@ -4,6 +4,7 @@
  * Na prévia do editor saem todas abertas. Preço, foto e nome do produto vêm sempre de `c.produtos`.
  */
 import { urlDaImagem } from "@/lib/bio/render/partes";
+import { lerVideo } from "@/lib/bio/video";
 import { escapeHtml } from "@/lib/campaigns/entry-page";
 
 import { trocarLoja } from "../contexto";
@@ -135,6 +136,8 @@ const partes: Modelo["partes"] = [
       t("res_total_legenda", "Legenda do preço total", 30, { opcional: true }),
       t("res_grade_rotulo", "Quadro do produto: rótulo", 30, { opcional: true }),
       t("res_grade_valor", "Quadro do produto: texto", 80, { opcional: true }),
+      t("res_economia", "Economia contra o primeiro produto", 100, { linhas: 2, opcional: true, ajuda: "{economia} vira o valor e {base_pecas}, as peças do primeiro produto à venda. Só aparece quando o preço por peça é menor." }),
+      t("res_ver_kit", "Botão do vídeo do produto", 20, { opcional: true, ajuda: "Aparece na foto quando o produto tem vídeo. Vazio: “Ver o kit”." }),
       t("res_botao", "Botão do WhatsApp", 40),
       t("res_mensagem", "Mensagem pronta no WhatsApp", 200, { linhas: 3 }),
       t("res_botao_sob", "Texto embaixo do botão", 160, { linhas: 2, opcional: true, promessa: true }),
@@ -532,22 +535,54 @@ function escolhendo(c: ContextoDaPagina, v: Valores): string {
     parte(c, "escolhendo", { tag: "div" }, `<div class="roda" aria-hidden="true"></div>${titulo("t-analise", texto(c.conteudo, "ana_titulo"))}<ul class="checks">${lista}</ul>`));
 }
 
-function cartao(c: ContextoDaPagina, v: Valores, x: Indicado, visivel: boolean): string {
+/** Quanto o pedido sai mais barato que o mesmo número de peças ao preço do primeiro produto à venda. */
+function economia(c: ContextoDaPagina, x: Indicado, base: Indicado): string {
+  if (!x.pecas || !base.pecas || base.cada <= x.cada) return "";
+  return textoCru(c.conteudo, "res_economia")
+    .replaceAll("{economia}", () => reais(x.pecas * (base.cada - x.cada)))
+    .replaceAll("{base_pecas}", () => String(base.pecas));
+}
+
+const videoDoProduto = (x: Indicado): boolean => lerVideo(x.produto.vitrine.video) !== null;
+
+/** Sem vídeo, só a foto. Com vídeo, a foto é o botão que abre o player. */
+function capaDoCartao(c: ContextoDaPagina, x: Indicado): string {
+  const capa = x.produto.fotos[0] ? imagemDoProduto({ url: x.produto.fotos[0].url, alt: "" }, { carregamento: "normal" }) : "";
+  if (!videoDoProduto(x)) return `<span class="thumb">${capa}</span>`;
+  const rotulo = textoCru(c.conteudo, "res_ver_kit") || "Ver o kit";
+  return (
+    `<button class="thumb" type="button" data-abre="kit-${x.i}" aria-label="${escapeHtml(`${rotulo}: ${x.produto.nome}`)}">` +
+    `${capa}<span class="play"><i>▶</i>${escapeHtml(rotulo)}</span></button>`
+  );
+}
+
+/** O player de um cartão: o vídeo do catálogo (a primeira foto de capa) e o botão do mesmo pedido. */
+function janelaDoCartao(c: ContextoDaPagina, x: Indicado, botao: string): string {
+  if (!videoDoProduto(x)) return "";
+  const d = dadosDoIndicado(c, x);
+  const preco = x.pecas ? `${d.preco} ${textoCru(c.conteudo, "res_por_peca")} · ${d.total} ${textoCru(c.conteudo, "res_total_legenda")}` : d.total;
+  const foto = x.produto.fotos[0]?.url;
+  const player = videoDoCampo(c, "video", { titulo: x.produto.nome }, { video: x.produto.vitrine.video });
+  return janela(`kit-${x.i}`, x.produto.nome, preco, (foto ? player.replace("<video", () => `<video poster="${escapeHtml(foto)}"`) : player) + botao);
+}
+
+function cartao(c: ContextoDaPagina, v: Valores, x: Indicado, base: Indicado, visivel: boolean): string {
   const d = dadosDoIndicado(c, x);
   const de: Valores = { perguntas: v.perguntas, atual: d };
-  const capa = x.produto.fotos[0] ? imagemDoProduto({ url: x.produto.fotos[0].url, alt: "" }, { carregamento: "normal" }) : "";
   const quantos = x.pecas ? `${x.pecas} ${x.unidade}`.trim() : x.produto.vitrine.resumo ?? x.produto.nome;
   const porPeca = x.pecas ? texto(c.conteudo, "res_por_peca") : x.cheio > x.total ? `de ${reais(x.cheio)}` : "";
   const total = x.pecas ? `<p class="total"><b>${d.total}</b> ${texto(c.conteudo, "res_total_legenda")}</p>` : "";
   const rotulo = textoCru(c.conteudo, "res_grade_rotulo");
   const grade = textoCru(c.conteudo, "res_grade_valor");
+  const poupa = economia(c, x, base);
   const attrs = (["produto", "preco", "total", "pecas", "unidade"] as const).map((k) => ` data-v-${k}="${escapeHtml(d[k])}"`).join("");
   return (
     `<article class="kit-card" data-cartao="${x.i}" data-cada="${x.cada}" data-centavos="${x.total}"${attrs}${visivel ? "" : " hidden"}>` +
-    `<span class="thumb">${capa}</span><div>` +
+    `${capaDoCartao(c, x)}<div>` +
     `<p class="qtd"><b>${escapeHtml(quantos)}</b></p>` +
     `<p class="preco"><span>${d.preco}</span><small>${porPeca}</small></p>${total}` +
     (grade ? `<p class="grade"><span>${escapeHtml(rotulo)}</span> <b>${vivo(de, grade)}</b></p>` : "") +
+    (poupa ? `<p class="eco">${vivo(de, poupa)}</p>` : "") +
     "</div></article>"
   );
 }
@@ -574,12 +609,16 @@ function falas(c: ContextoDaPagina): string {
   return lista ? parte(c, "depoimentos", { tag: "div", classe: "depos" }, lista) : "";
 }
 
+/** A janela de um vídeo; o `id` é o do botão que a abre. */
+const janela = (id: string, nome: string, sub: string, miolo: string): string =>
+  `<dialog class="player" data-janela="${id}" aria-label="${escapeHtml(nome)}"><div class="box"><div class="cab"><div><b>${escapeHtml(nome)}</b>${sub ? `<span>${escapeHtml(sub)}</span>` : ""}</div><button class="fechar" type="button" aria-label="Fechar o vídeo">✕</button></div>${miolo}</div></dialog>`;
+
 function video(c: ContextoDaPagina, campo: string, nome: string, botao: string, classe: string): { botao: string; janela: string } {
   const player = videoDoCampo(c, campo, { titulo: nome });
   if (!player || !botao) return { botao: "", janela: "" };
   return {
     botao: `<button class="${classe}" type="button" data-abre="${campo}">${botao}</button>`,
-    janela: `<dialog class="player" data-janela="${campo}" aria-label="${escapeHtml(nome)}"><div class="box"><div class="cab"><div><b>${escapeHtml(nome)}</b></div><button class="fechar" type="button" aria-label="Fechar o vídeo">✕</button></div>${player}</div></dialog>`,
+    janela: janela(campo, nome, "", player),
   };
 }
 
@@ -693,7 +732,7 @@ function resultado(c: ContextoDaPagina, v: Valores, lista: Indicado[]): { html: 
     (selo || seloValor ? `<span class="selo-perfil">${selo} <b>${vivo(v, seloValor)}</b></span>` : "") +
     titulo("t-res", porPerfil(vivo(v, textoCru(c.conteudo, "res_titulo")), doPerfil("res_titulo"))) +
     (resumo || doPerfil("res_resumo").length ? `<p class="espelho">${porPerfil(vivo(v, resumo), doPerfil("res_resumo"))}</p>` : "") +
-    lista.map((x, i) => cartao(c, v, x, i === 0)).join("") +
+    lista.map((x, i) => cartao(c, v, x, lista[0], i === 0)).join("") +
     botao +
     sobTopo +
     (diag ? `<p class="caixa diag"><b>${vivo(v, diag)}</b><span>${vivo(v, textoCru(c.conteudo, "res_diag_texto"))}</span></p>` : "");
@@ -710,6 +749,14 @@ function resultado(c: ContextoDaPagina, v: Valores, lista: Indicado[]): { html: 
   const nota = texto(c.conteudo, "fecho_nota");
   // Comprando na página, o WhatsApp fica ao lado mesmo que a loja não tenha escrito o segundo botão.
   const segundo = (html: string) => botaoZap(c, v, { classe: "btn linha", mensagem: textoCru(c.conteudo, "fecho_zap_mensagem"), html: `${ICONE_ZAP}${html}` });
+  // O botão do player é o do próprio cartão: compra na página, ou o mesmo pedido no WhatsApp.
+  const janelasDosCartoes = vendas
+    .map(({ x, compra }) => {
+      const miolo = `<span>${vivo(valoresDe(x), rotuloComprar)}</span>`;
+      const doCartao = compra ? botaoDeCompra(c, x, compra, miolo, "") : zapDoPedido;
+      return janelaDoCartao(c, x, doCartao);
+    })
+    .join("");
   const zapDoFecho = zap ? segundo(zap) : vende ? marcar(segundo("Falar no WhatsApp"), dosCartoes(modos.compra, modos.aberto)) : "";
   const fecho =
     `<div class="fecho"><h3>${vivo(v, textoCru(c.conteudo, "fecho_titulo"))}</h3>` +
@@ -740,7 +787,7 @@ function resultado(c: ContextoDaPagina, v: Valores, lista: Indicado[]): { html: 
 
   return {
     html: tela(c, "fim", "resultado", "t-res", parte(c, "resultado", { tag: "div" }, topo) + falas(c) + meioDoResultado + blocoProva.html + blocoLoja.html + como(c, modos) + parte(c, "fecho", { tag: "div" }, fecho + indica + botaoRefazer)),
-    depois: (c.modo === "publica" ? barra : "") + janelas,
+    depois: (c.modo === "publica" ? barra : "") + janelasDosCartoes + janelas,
   };
 }
 

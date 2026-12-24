@@ -99,6 +99,9 @@ button.link{min-height:44px;padding-block:10px}
 .kit-card{display:grid;grid-template-columns:40% 1fr;gap:14px;align-items:start;margin-top:18px;background:var(--noite);color:#fff;border-radius:22px;padding:14px;box-shadow:6px 6px 0 var(--laranja)}
 .thumb{position:relative;display:block;width:100%;border:0;padding:0;border-radius:14px;overflow:hidden;aspect-ratio:4/5;background:#0d2440}
 .thumb img{width:100%;height:100%;object-fit:cover}
+button.thumb{aspect-ratio:9/16;cursor:pointer}
+.play{position:absolute;left:8px;right:8px;bottom:8px;display:flex;align-items:center;gap:6px;background:rgb(255 255 255 / .94);color:var(--tinta);border-radius:999px;padding:5px 8px;font-size:11.5px;font-weight:700;line-height:1.2}
+.play i{font-style:normal;flex:none;width:22px;height:22px;border-radius:50%;background:var(--laranja);display:grid;place-items:center;font-size:10px;color:var(--tinta-btn)}
 .qtd{font-size:13.5px;color:var(--claro);line-height:1.3}
 .qtd b{color:#fff;font-size:15px}
 .preco{margin-top:10px;font-size:clamp(28px,8vw,36px);font-weight:900;letter-spacing:-.03em;line-height:1}

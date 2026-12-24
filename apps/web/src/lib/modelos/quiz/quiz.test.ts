@@ -301,3 +301,22 @@ test("os SKUs de um conjunto também são lidos para a página", () => {
   (conteudo.indicados as ItemDeLista[])[0].mais = [{ produto: ["44"] }];
   assert.ok(skusDoModelo(modeloQuiz, conteudo).includes("44"));
 });
+
+test("economia: sai da tabela, contra o preço por peça do primeiro produto à venda; sem o campo, sem linha", () => {
+  const conteudo = { ...comProdutos(), res_economia: "Poupa {economia} (base {base_pecas})" };
+  const linhas = [...pagina(conteudo, TRES).html.matchAll(/<p class="eco">([\s\S]*?)<\/p>/g)].map((m) => m[1].replace(/<[^>]+>/g, ""));
+  // 480/20 = 24,00; 760/40 = 19,00 → 40 × 5,00; 1240/80 = 15,50 → 80 × 8,50. O primeiro não tem linha.
+  assert.deepEqual(linhas, ["Poupa R$\u00a0200 (base 20)", "Poupa R$\u00a0680 (base 20)"]);
+  assert.ok(!pagina({ ...comProdutos(), res_economia: "" }, TRES).html.includes('class="eco"'));
+});
+
+test("vídeo do produto: o cartão vira botão com o player e o mesmo comprar; sem vídeo, a foto de antes", () => {
+  const comVideo = [produto("11", 480, { vitrine: { ...TRES[0].vitrine, video: "https://loja-exemplo.com.br/kit.mp4" } }), TRES[1], TRES[2]];
+  const { html } = pagina(comProdutos(), comVideo);
+  assert.equal([...html.matchAll(/<button class="thumb" type="button" data-abre="kit-0"/g)].length, 1);
+  assert.match(html, /<span class="play"><i>▶<\/i>Ver o kit<\/span>/);
+  assert.match(html, /<dialog class="player" data-janela="kit-0"[\s\S]*<video poster="https:\/\/loja-exemplo\.com\.br\/11\.jpg" src="https:\/\/loja-exemplo\.com\.br\/kit\.mp4"[\s\S]*wa\.me[\s\S]*<\/dialog>/);
+  assert.ok(!/<video[^>]*autoplay/.test(html));
+  assert.equal([...html.matchAll(/<span class="thumb">/g)].length, 2);
+  assert.ok(!pagina(comProdutos(), TRES).html.includes('data-abre="kit-'));
+});

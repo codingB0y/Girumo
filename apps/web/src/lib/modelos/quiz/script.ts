@@ -404,6 +404,9 @@ export const SCRIPT = `(function () {
     if (!janela) return;
     b.addEventListener("click", function () {
       if (janela.showModal) janela.showModal(); else janela.setAttribute("open", "");
+      // O toque que abriu já é o pedido para tocar.
+      var v = janela.querySelector("video");
+      if (v && v.play) { var tocando = v.play(); if (tocando) tocando.catch(function () {}); }
     });
     function para() { var v = janela.querySelector("video"), f = janela.querySelector("iframe"); if (v) v.pause(); if (f) f.src = f.src; }
     janela.addEventListener("close", para);
