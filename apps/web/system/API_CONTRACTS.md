@@ -713,3 +713,17 @@ Panel only (`lojaDoChatNoPainel(req, "ler")`: owner, admin, operator; seller get
   - `links: { id: string; campanhaId: string; nome: string; mandaLeadNoLink: boolean }[]` — campaign master links (`/r/<campaign slug>`); `mandaLeadNoLink` = the link click already fires Lead.
 - 404 `{ error: "Chat não encontrado." }` — id of another store, unknown or malformed (checked before any other read).
 - 403 `{ error, code: "chat_disabled" }` — module off.
+
+## Jornada — origem da venda (V3)
+
+Só em loja com a Jornada ligada; nas outras, `GET /api/vendas` responde como antes e o resto não existe.
+
+- `GET /api/jornada/codigo/[codigo]` (vendedora, dono, admin, operador) → `{ ultima, antes }` (`CodigoAchado`, em
+  `lib/vendas/tipos.ts`). Só origem e ações, nunca quem é. `404 {error:"Não achei esse código."}` (torto, desconhecido
+  ou de outra loja); loja desligada `404 {error:"Não encontrado."}`; `429` (20/min por pessoa, 60/min por loja).
+  Antes de chamar, normalizar com `lerCodigoDigitado`: "·" e "(" na URL dão 403 para a vendedora.
+- `POST /api/vendas/[id]/origem` `{codigo}` **ou** `{declarada}` (`instagram|google|grupo|indicacao|loja_fisica|outro`)
+  → `{ ok: true, rastro }`. Vendedora: só a própria venda, até 24h. `400`, `403` (prazo), `404` (venda ou código),
+  `409` (cliente esquecida), `429` (só código, mesmos baldes do GET).
+- `POST /api/vendas` aceita `codigo` (até 40) → a resposta ganha `codigo: "ligado" | "nao_achei"`.
+- `GET /api/vendas` ganha `jornada: true` e, em cada venda, `rastro: { texto, declarada, podeMarcar }`.

@@ -1,0 +1,215 @@
+import "server-only";
+
+import { situacoesOuPadrao } from "@/lib/bling/classificar";
+import { abrirLote, DEPS_DO_BLING, gravarPedidoDoBling } from "@/lib/jornada/vendas/bling";
+import { gravarManual, type DepsDasVendas } from "@/lib/jornada/vendas/manuais";
+import { chaveDoTelefone } from "@/lib/pages/phone";
+import { checkRateLimit } from "@/lib/security/rate-limit";
+import * as origem from "@/lib/stores/jornada-origem";
+import type { EstadoDaOrigem, PedidoDaVenda, VisitaDoVisitante } from "@/lib/stores/jornada-origem";
+import { pedidosDoBlingPorId } from "@/lib/stores/jornada-pedidos";
+import { jornadaLigada } from "@/lib/stores/jornada-sites";
+import { creditarVendas, vendasSemLinha } from "@/lib/stores/jornada-vendas";
+import { visitantePeloCodigo } from "@/lib/stores/jornada-visitas";
+import type { CodigoAchado, OrigemDeclarada, RastroDaVenda, VisitaDoCodigo } from "@/lib/vendas/tipos";
+
+/**
+ * A origem de uma venda marcada por quem vende: o código que veio na conversa ou o que a cliente contou. Quem confere
+ * a permissão (loja ligada, autora, prazo) é a rota.
+ */
+
+const DIA_MS = 24 * 3_600_000;
+// São Paulo não tem horário de verão desde 2019: UTC−3 fixo.
+const FUSO_MS = 3 * 3_600_000;
+const BUSCAS_POR_PESSOA = 20;
+const BUSCAS_POR_LOJA = 60;
+const ITENS_DA_PREVIA = 10;
+const ACOES = new Set(["produto", "video", "sacola", "frete", "checkout", "whatsapp", "chat", "form", "grupo"]);
+
+export type DepsDaOrigem = {
+  vendas: DepsDasVendas;
+  visitante: typeof visitantePeloCodigo;
+  pessoaDoVisitante: typeof origem.pessoaDoVisitante;
+  visitas: typeof origem.visitasDoVisitante;
+  linha: typeof origem.linhaDaVenda;
+  blingDoPedido: typeof origem.blingDoPedido;
+  marcar: typeof origem.marcarOrigem;
+  creditar: typeof creditarVendas;
+};
+
+export const DEPS_DA_ORIGEM: DepsDaOrigem = {
+  vendas: { ...DEPS_DO_BLING, semLinha: vendasSemLinha, pedidosPorId: pedidosDoBlingPorId },
+  visitante: visitantePeloCodigo,
+  pessoaDoVisitante: origem.pessoaDoVisitante,
+  visitas: origem.visitasDoVisitante,
+  linha: origem.linhaDaVenda,
+  blingDoPedido: origem.blingDoPedido,
+  marcar: origem.marcarOrigem,
+  creditar: creditarVendas,
+};
+
+/** A loja tem a Jornada? Leitura que falha vale como desligada: a tela de vendas segue como antes. */
+export async function comJornada(tenantId: string): Promise<boolean> {
+  try {
+    return await jornadaLigada(tenantId);
+  } catch (e) {
+    console.error("[vendas] liberação da Jornada ilegível:", e instanceof Error ? e.message : "falha");
+    return false;
+  }
+}
+
+/** O código é curto: sem teto, dá para varrer. Quem estourou o próprio balde não gasta o da loja. */
+export async function buscasDemais(tenantId: string, userId: string): Promise<boolean> {
+  return (
+    (await checkRateLimit(`jornada-codigo:pessoa:${userId}`, BUSCAS_POR_PESSOA, 60_000)) ||
+    (await checkRateLimit(`jornada-codigo:loja:${tenantId}`, BUSCAS_POR_LOJA, 60_000))
+  );
+}
+
+/** A linha da venda na Jornada, criada se o cron ainda não passou. `null` = a cliente pediu para ser esquecida. */
+export async function garantirLinha(
+  tenantId: string,
+  pedido: PedidoDaVenda,
+  deps: DepsDaOrigem = DEPS_DA_ORIGEM,
+): Promise<{ id: string; personId: string | null } | null> {
+  const pronta = (l: Awaited<ReturnType<DepsDaOrigem["linha"]>>) =>
+    l && (l.forgotten_at ? null : { id: l.id, personId: l.person_id });
+  let linha = await deps.linha(tenantId, pedido.id);
+  if (linha) return pronta(linha);
+
+  const { vendas } = deps;
+  const blingId = await deps.blingDoPedido(tenantId, pedido.id);
+  // A linha esquecida pode só ter o id do Bling: conferir antes de gravar qualquer coisa.
+  if (blingId !== null && (await vendas.esquecidas(tenantId, [blingId])).has(blingId)) return null;
+  const comum = {
+    agora: new Date(),
+    situacoes: situacoesOuPadrao((await vendas.conexao(tenantId))?.situations ?? []),
+    telefonesDaLoja: new Set(await vendas.telefonesDaLoja(tenantId)),
+  };
+  if (blingId !== null) {
+    const doBling = await vendas.pedidosPorId(tenantId, [blingId]);
+    if (doBling.length > 0) {
+      await gravarPedidoDoBling(vendas, tenantId, doBling[0], await abrirLote(vendas, tenantId, doBling, comum));
+      linha = await deps.linha(tenantId, pedido.id);
+      if (linha) return pronta(linha);
+    }
+  }
+  await gravarManual(vendas, tenantId, {
+    orderId: pedido.id, blingOrderId: blingId, telefone: pedido.phone, leadId: pedido.lead_id,
+    valor: Number(pedido.value), em: new Date(pedido.created_at), origem: pedido.source,
+  }, comum.telefonesDaLoja);
+  linha = await deps.linha(tenantId, pedido.id);
+  if (!linha) throw new Error("jornada: a venda não ganhou linha");
+  return pronta(linha);
+}
+
+/** O crédito na hora é só para a tela: se falhar, a venda ficou na fila e o cron calcula. */
+async function creditarJa(deps: DepsDaOrigem, tenantId: string, saleId: string): Promise<void> {
+  try {
+    await deps.creditar(tenantId, [saleId]);
+  } catch (e) {
+    console.error("[vendas] crédito adiado:", e instanceof Error ? e.message : "falha");
+  }
+}
+
+/** A visita com o código até o fim do dia do pedido. Só identifica navegador que ainda não é de ninguém. */
+export async function ligarCodigo(
+  tenantId: string,
+  userId: string,
+  pedido: PedidoDaVenda,
+  codigo: string,
+  deps: DepsDaOrigem = DEPS_DA_ORIGEM,
+): Promise<"ligado" | "nao_achei" | "esquecida"> {
+  const em = new Date(pedido.created_at);
+  const fimDoDia = new Date((Math.floor((em.getTime() - FUSO_MS) / DIA_MS) + 1) * DIA_MS + FUSO_MS - 1);
+  const achado = await deps.visitante(tenantId, codigo, fimDoDia);
+  if (!achado) return "nao_achei";
+  const linha = await garantirLinha(tenantId, pedido, deps);
+  if (!linha) return "esquecida";
+
+  let pessoaId: string | null = null;
+  const chave = chaveDoTelefone(pedido.phone);
+  const anonimo = achado.pessoaId === null && (await deps.pessoaDoVisitante(tenantId, achado.visitanteId)) === null;
+  if (anonimo && chave && !(await deps.vendas.telefonesDaLoja(tenantId)).includes(chave)) {
+    pessoaId = await deps.vendas.identificar(tenantId, {
+      visitante: achado.visitante, visita: achado.visita, chaves: [{ tipo: "telefone", valor: chave }],
+      via: "codigo", leadId: pedido.lead_id, quando: em,
+    });
+  }
+  await deps.vendas.gravarVenda(tenantId, {
+    fonte: { orderId: pedido.id },
+    visitante: { id: achado.visitanteId, via: "codigo" },
+    pessoaId: linha.personId ? undefined : pessoaId,
+  });
+  await deps.marcar(tenantId, linha.id, userId);
+  await creditarJa(deps, tenantId, linha.id);
+  return "ligado";
+}
+
+export async function declararOrigem(
+  tenantId: string,
+  userId: string,
+  pedido: PedidoDaVenda,
+  declarada: OrigemDeclarada,
+  deps: DepsDaOrigem = DEPS_DA_ORIGEM,
+): Promise<"marcada" | "esquecida"> {
+  const linha = await garantirLinha(tenantId, pedido, deps);
+  if (!linha) return "esquecida";
+  await deps.marcar(tenantId, linha.id, userId, declarada);
+  await creditarJa(deps, tenantId, linha.id);
+  return "marcada";
+}
+
+function daVisita(v: VisitaDoVisitante): VisitaDoCodigo {
+  return {
+    quando: v.started_at,
+    pagina: v.landing_host === null ? null : v.landing_host + (v.landing_path ?? "/"),
+    tipo: v.kind ?? "direto",
+    canal: v.kind === null ? "Direto" : (v.channel ?? "Direto"),
+    campanha: v.campaign,
+    anuncio: v.ad,
+    produtos: (v.products ?? []).slice(0, ITENS_DA_PREVIA),
+    paginas: (v.pages ?? []).slice(0, ITENS_DA_PREVIA),
+    acoes: (v.did ?? []).filter((acao) => ACOES.has(acao)),
+  };
+}
+
+/** A prévia antes de ligar: de onde veio e o que fez, sem dizer quem é. */
+export async function verCodigo(tenantId: string, codigo: string, deps: DepsDaOrigem = DEPS_DA_ORIGEM): Promise<CodigoAchado | null> {
+  const achado = await deps.visitante(tenantId, codigo, new Date());
+  if (!achado) return null;
+  const pessoaId = (await deps.pessoaDoVisitante(tenantId, achado.visitanteId)) ?? achado.pessoaId;
+  const [ultima, antes] = (await deps.visitas(tenantId, achado.visitanteId, pessoaId)).map(daVisita);
+  if (!ultima) return null;
+  return { ultima, antes: antes ? { quando: antes.quando, canal: antes.canal, tipo: antes.tipo } : null };
+}
+
+function texto(estado: EstadoDaOrigem | undefined): string | null {
+  const c = estado?.esquecida ? null : estado?.credito;
+  if (!c || c.via === "nenhuma") return null;
+  if (c.via === "declarada") return `Contada pela cliente: ${c.channel}`;
+  const doGrupo = c.via === "grupo" || c.kind === "grupo";
+  const direto = c.channel === null || c.channel === "Direto";
+  if (c.via === "recompra") {
+    if (doGrupo) return "Recompra: veio de um grupo do WhatsApp";
+    return direto ? "Recompra: veio direto" : `Recompra: veio de ${c.channel}`;
+  }
+  if (doGrupo) return "Veio de um grupo do WhatsApp";
+  if (c.ad) return `Veio do anúncio “${c.ad}” (${c.channel})`;
+  return direto ? "Veio direto" : `Veio de ${c.channel}`;
+}
+
+/** O rastro de cada venda, pelo id do pedido. `podeMarcar` é a permissão de quem pergunta. */
+export async function rastrosDasVendas(
+  tenantId: string,
+  vendas: { id: string; podeMarcar: boolean }[],
+): Promise<Map<string, RastroDaVenda>> {
+  const estados = await origem.estadoDaOrigem(tenantId, vendas.map((v) => v.id));
+  return new Map(
+    vendas.map(({ id, podeMarcar }) => {
+      const estado = estados.get(id);
+      const esquecida = estado?.esquecida === true;
+      return [id, { texto: texto(estado), declarada: esquecida ? null : (estado?.declarada ?? null), podeMarcar: podeMarcar && !esquecida }];
+    }),
+  );
+}

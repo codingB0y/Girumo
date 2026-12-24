@@ -588,3 +588,9 @@ branch `feat/google-ads-conectar-tela`.
 - quem reescrever `journey_merge`, `journey_forget` ou `journey_identify` (V1, C3) mantém a ordem das travas do topo da
   migração e a pessoa com `for no key update` (`for update` dá impasse com `journey_ingest`), e roda
   `infra/tests/jornada-rastro-check.sql` e `infra/tests/jornada-rastro-concorrencia.sh`.
+
+## HANDOFF → Jornada, V3 (ligar a venda), servidor — 24/12/2026
+
+Rotas e campos em `API_CONTRACTS.md`, seção "Jornada — origem da venda (V3)". Falta a tela, que usa os tipos de
+`lib/vendas/tipos.ts` e o `lerCodigoDigitado` de `lib/jornada/codigo-digitado.ts`. Regras em `lib/jornada/origem.ts`,
+leituras em `lib/stores/jornada-origem.ts`.

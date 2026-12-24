@@ -1,3 +1,5 @@
+import { lerCodigoDigitado } from "@/lib/jornada/codigo-digitado";
+import { buscasDemais, comJornada, ligarCodigo, rastrosDasVendas } from "@/lib/jornada/origem";
 import { recordOrder } from "@/lib/orders/registrar";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import { addLead } from "@/lib/stores/leads";
@@ -5,14 +7,18 @@ import {
   createSale,
   findLeadById,
   findLeadByPhones,
+  hasSellerLimits,
   isOptedOutAny,
   listMonthSales,
   saleFromOrder,
   type SaleLead,
+  type SaleOrder,
+  type SalesCaller,
 } from "@/lib/stores/vendas";
 import { MONTH_FORMAT, brasiliaMonth } from "@/lib/vendas/month";
 import { MESSAGES, bodyErrorMessage, getSalesCaller, handleSalesErrors, itemsForRpc, saleBody } from "@/lib/vendas/request";
 import { telefoneCanonico, variantesDoTelefone } from "@/lib/vendas/telefone";
+import type { VendasDoMes } from "@/lib/vendas/tipos";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,7 +34,7 @@ export async function GET(req: Request) {
     const now = new Date();
     const month = new URL(req.url).searchParams.get("mes") || brasiliaMonth(now);
     if (!MONTH_FORMAT.test(month)) return Response.json({ error: MESSAGES.month }, { status: 400 });
-    return Response.json(await listMonthSales(caller, month, now));
+    return Response.json(await comRastro(caller, await listMonthSales(caller, month, now)));
   });
 }
 
@@ -41,6 +47,11 @@ export async function POST(req: Request) {
     }
     const body = saleBody.safeParse(await req.json().catch(() => null));
     if (!body.success) return Response.json({ error: bodyErrorMessage(body.error) }, { status: 400 });
+    const { codigo } = body.data;
+    // Sem a Jornada, `codigo` é um campo que a loja não conhece.
+    if (codigo !== undefined && !(await comJornada(caller.tenantId))) {
+      return Response.json({ error: MESSAGES.body }, { status: 400 });
+    }
     const parsed = itemsForRpc(body.data.itens);
     if ("error" in parsed) return Response.json({ error: parsed.error }, { status: 400 });
 
@@ -51,8 +62,40 @@ export async function POST(req: Request) {
     const order = await recordOrder(caller.tenantId, lead, (campaignId) =>
       createSale({ caller, leadId: lead?.id ?? null, phone, groupName: lead?.source_group_name ?? null, campaignId, items: parsed.items }),
     );
-    return Response.json(saleFromOrder(order, parsed.items, lead?.name ?? null, caller, new Date()), { status: 201 });
+    const venda = saleFromOrder(order, parsed.items, lead?.name ?? null, caller, new Date());
+    if (codigo === undefined) return Response.json(venda, { status: 201 });
+    return Response.json({ ...venda, codigo: await ligarSemDerrubar(caller, order, codigo) }, { status: 201 });
   });
+}
+
+/** A venda já está gravada: código que não liga, por qualquer motivo, é só "não achei". */
+async function ligarSemDerrubar(caller: SalesCaller, order: SaleOrder, texto: string): Promise<"ligado" | "nao_achei"> {
+  try {
+    const codigo = lerCodigoDigitado(texto);
+    if (!codigo || (await buscasDemais(caller.tenantId, caller.authUserId))) return "nao_achei";
+    // A RPC antes da DDL não devolve `source`: a venda registrada aqui é sempre manual.
+    const pedido = { ...order, source: "manual" };
+    return (await ligarCodigo(caller.tenantId, caller.authUserId, pedido, codigo)) === "ligado" ? "ligado" : "nao_achei";
+  } catch (e) {
+    console.error("[vendas] código não ligado:", e instanceof Error ? e.message : "falha");
+    return "nao_achei";
+  }
+}
+
+/** Com a Jornada, cada venda ganha o rastro. Desligada ou ilegível, a lista sai como sempre saiu. */
+async function comRastro(caller: SalesCaller, lista: VendasDoMes): Promise<VendasDoMes> {
+  if (!(await comJornada(caller.tenantId))) return lista;
+  try {
+    const restrita = hasSellerLimits(caller.role);
+    const rastros = await rastrosDasVendas(
+      caller.tenantId,
+      lista.vendas.map((v) => ({ id: v.id, podeMarcar: !restrita || v.editavel })),
+    );
+    return { ...lista, jornada: true, vendas: lista.vendas.map((v) => ({ ...v, rastro: rastros.get(v.id) })) };
+  } catch (e) {
+    console.error("[vendas] rastro ilegível:", e instanceof Error ? e.message : "falha");
+    return lista;
+  }
 }
 
 /**
