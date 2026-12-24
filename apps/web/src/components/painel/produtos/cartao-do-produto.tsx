@@ -40,9 +40,9 @@ export function SelosDoProduto({ escondido, semEstoque, foraDoCatalogo, escondid
 }) {
   return (
     <>
-      {foraDoCatalogo && <SeloDoProduto alerta>Fora do catálogo</SeloDoProduto>}
-      {semEstoque && <SeloDoProduto alerta>Sem estoque</SeloDoProduto>}
-      {escondido ? <SeloDoProduto>Escondido</SeloDoProduto> : escondidas > 0 && <SeloDoProduto>{`${escondidas} escondidas`}</SeloDoProduto>}
+      {foraDoCatalogo && <SeloDoProduto alerta>fora do catálogo</SeloDoProduto>}
+      {semEstoque && <SeloDoProduto alerta>sem estoque</SeloDoProduto>}
+      {escondido ? <SeloDoProduto>escondido</SeloDoProduto> : escondidas > 0 && <SeloDoProduto>{`${escondidas} escondidas`}</SeloDoProduto>}
     </>
   );
 }
@@ -51,7 +51,8 @@ export function SelosDoProduto({ escondido, semEstoque, foraDoCatalogo, escondid
 export function CartaoDoProduto({ nome, foto, preco, detalhe, children }: {
   nome: string;
   foto: string | null | undefined;
-  preco: { de: number; ate: number };
+  /** `null` = o produto saiu do catálogo e não há preço. */
+  preco: { de: number; ate: number } | null;
   /** Depois do preço (o estoque, por exemplo). */
   detalhe?: string;
   /** Os selos. */
@@ -63,8 +64,7 @@ export function CartaoDoProduto({ nome, foto, preco, detalhe, children }: {
       <span className="min-w-0 text-left">
         <span className="block text-15 font-semibold text-volt-950 [overflow-wrap:anywhere]">{nome}</span>
         <span className="block text-13 tabular-nums text-slate-600">
-          {faixaEmReais(preco)}
-          {detalhe ? ` · ${detalhe}` : ""}
+          {[preco && faixaEmReais(preco), detalhe].filter(Boolean).join(" · ")}
         </span>
         <span className="flex flex-wrap gap-1">{children}</span>
       </span>
