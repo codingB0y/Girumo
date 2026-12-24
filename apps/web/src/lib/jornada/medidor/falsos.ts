@@ -40,3 +40,55 @@ export function janelaFalsa(): JanelaFalsa {
   };
   return w;
 }
+
+/** Elemento de mentira: só o que o aviso e a etiqueta tocam. */
+export class ElementoFalso {
+  filhos: ElementoFalso[] = [];
+  pai: ElementoFalso | null = null;
+  atributos: Record<string, string> = {};
+  style = { cssText: "", paddingTop: "" };
+  sombra: ElementoFalso | null = null;
+  textContent = "";
+  offsetHeight = 120;
+  src = "";
+  href = "";
+  type = "";
+  target = "";
+  rel = "";
+  onload?: () => void;
+  onclick?: () => void;
+  onkeydown?: (e: { key: string }) => void;
+
+  constructor(readonly tag: string) {}
+
+  get firstChild(): ElementoFalso | null {
+    return this.filhos[0] || null;
+  }
+  appendChild(e: ElementoFalso): ElementoFalso {
+    e.pai = this;
+    this.filhos.push(e);
+    return e;
+  }
+  append(...e: ElementoFalso[]): void {
+    e.forEach((x) => this.appendChild(x));
+  }
+  insertBefore(e: ElementoFalso, antes: ElementoFalso | null): ElementoFalso {
+    e.pai = this;
+    this.filhos.splice(antes ? this.filhos.indexOf(antes) : this.filhos.length, 0, e);
+    return e;
+  }
+  remove(): void {
+    if (this.pai) this.pai.filhos.splice(this.pai.filhos.indexOf(this), 1);
+    this.pai = null;
+  }
+  setAttribute(nome: string, valor: string): void {
+    this.atributos[nome] = valor;
+  }
+  attachShadow(): ElementoFalso {
+    return (this.sombra = new ElementoFalso("#sombra"));
+  }
+  /** Este e tudo o que está dentro, com a sombra. */
+  todos(): ElementoFalso[] {
+    return [this as ElementoFalso].concat(...this.filhos.map((f) => f.todos()), this.sombra ? this.sombra.todos() : []);
+  }
+}

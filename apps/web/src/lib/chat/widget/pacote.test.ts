@@ -6,6 +6,7 @@ import path from "node:path";
 import { test } from "node:test";
 
 import {
+  AVISO,
   CARREGADOR,
   CONVERSA,
   ETIQUETA,
@@ -27,7 +28,7 @@ import { VERSAO_DO_WIDGET } from "./versao.gerada";
 const pacote = montarPacote();
 
 /** O medidor e as peças puras dele; `pacote.ts` e `entrada.ts` são do servidor (dali só vêm tipos). */
-const DA_JORNADA_RE = /^src\/lib\/jornada\/(medidor\/(?!falsos)[a-z]+|caminho|codigo|tipos|visita)\.ts$/;
+const DA_JORNADA_RE = /^src\/lib\/jornada\/(medidor\/(?!falsos)[a-z]+|aviso|caminho|codigo|tipos|visita)\.ts$/;
 
 /** De fora de `lib/chat` só entram estes, puros e sem import. */
 const DE_FORA = ["src/lib/pages/phone.ts", "src/lib/custom-domains/host.ts", "src/lib/origem/fonte.ts"];
@@ -36,10 +37,12 @@ test("o pacote commitado é exatamente o que o fonte gera, dentro do orçamento"
   assert.deepEqual(conferirPacote(await pacote), []);
 });
 
-test("orçamento em gzip: carregador até 11 KB, conversa até 30 KB, etiqueta até 7,5 KB", async () => {
+test("orçamento em gzip: carregador até 11,5 KB, conversa até 30 KB, etiqueta até 8 KB, aviso até 4 KB", async () => {
   const { arquivos } = await pacote;
-  assert.equal(ORCAMENTO_GZIP[CARREGADOR], 11 * 1024);
-  assert.equal(ORCAMENTO_GZIP[ETIQUETA], 7680);
+  assert.equal(ORCAMENTO_GZIP[CARREGADOR], 11776);
+  assert.equal(ORCAMENTO_GZIP[ETIQUETA], 8192);
+  assert.equal(ORCAMENTO_GZIP[AVISO], 4096);
+  assert.ok(tamanhoGzip(arquivos[AVISO]) <= ORCAMENTO_GZIP[AVISO], `a.js: ${tamanhoGzip(arquivos[AVISO])}`);
   assert.ok(tamanhoGzip(arquivos[ETIQUETA]) <= ORCAMENTO_GZIP[ETIQUETA], `t.js: ${tamanhoGzip(arquivos[ETIQUETA])}`);
   assert.equal(ORCAMENTO_GZIP[CONVERSA], 30 * 1024);
   assert.ok(tamanhoGzip(arquivos[CARREGADOR]) <= ORCAMENTO_GZIP[CARREGADOR], `w.js: ${tamanhoGzip(arquivos[CARREGADOR])}`);
@@ -55,7 +58,7 @@ test("a versão é o sha256 de c.js + c.css (10 hex) e é a que o documento usa"
 
 test("só entra no pacote o que é do navegador: nada de zod, schema, validar, server-only ou node_modules", async () => {
   const { entradas } = await pacote;
-  for (const saida of [CARREGADOR, CONVERSA, ETIQUETA]) {
+  for (const saida of [CARREGADOR, CONVERSA, ETIQUETA, AVISO]) {
     assert.ok(entradas[saida].length > 0, saida);
     for (const fonte of entradas[saida]) {
       const daPasta = /^src\/lib\/chat\/[a-z0-9./-]+\.ts$/.test(fonte) && !/\/(schema|validar)\.ts$/.test(fonte);
@@ -68,7 +71,7 @@ test("só entra no pacote o que é do navegador: nada de zod, schema, validar, s
 
 test("arquivos do navegador: IIFE, só ASCII, sem eval, sem sourcemap e sem import em tempo de execução", async () => {
   const { arquivos } = await pacote;
-  for (const saida of [CARREGADOR, CONVERSA, ETIQUETA]) {
+  for (const saida of [CARREGADOR, CONVERSA, ETIQUETA, AVISO]) {
     const texto = arquivos[saida].toString("utf8");
     assert.ok(texto.startsWith("(()=>{"), `${saida} não é IIFE`);
     // ASCII: o w.js roda em página de cliente com qualquer codificação.
@@ -84,7 +87,7 @@ test("a conferência acusa arquivo que falta, arquivo diferente e pacote acima d
   const raiz = mkdtempSync(path.join(tmpdir(), "chat-pacote-"));
   try {
     const faltando = conferirPacote(p, { raiz });
-    assert.equal(faltando.length, 5);
+    assert.equal(faltando.length, 6);
     assert.ok(faltando.every((f) => f.includes("não existe")));
 
     gravarPacote(p, raiz);

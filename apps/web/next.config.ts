@@ -217,6 +217,8 @@ const nextConfig: NextConfig = {
       { source: "/chat/w.js", headers: cacheDoCarregador },
       // A etiqueta da Jornada sozinha: mesma regra do carregador, que a leva dentro.
       { source: "/j/t.js", headers: cacheDoCarregador },
+      // A barra do aviso de cookies, que a etiqueta baixa.
+      { source: "/j/a.js", headers: cacheDoCarregador },
       { source: "/chat/c.js", headers: cacheDaConversa },
       { source: "/chat/c.css", headers: cacheDaConversa },
       {

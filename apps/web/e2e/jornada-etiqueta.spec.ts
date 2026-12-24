@@ -90,8 +90,8 @@ class Cenario {
       const pedido = rota.request();
       const u = new URL(pedido.url());
       if (u.hostname === "localhost") return rota.continue();
-      if (u.origin === GIRUMO || u.pathname === "/j/t.js" || u.pathname.startsWith("/api/p/j")) {
-        if (u.pathname === "/j/t.js" || u.pathname === "/chat/w.js") {
+      if (u.origin === GIRUMO || u.pathname === "/j/t.js" || u.pathname === "/j/a.js" || u.pathname.startsWith("/api/p/j")) {
+        if (u.pathname === "/j/t.js" || u.pathname === "/j/a.js" || u.pathname === "/chat/w.js") {
           return rota.fulfill({ contentType: "application/javascript", body: readFileSync(PUBLICO + u.pathname, "utf8") });
         }
         if (u.pathname.startsWith("/api/")) this.pedidos.push(`${pedido.method()} ${u.pathname}`);
@@ -538,6 +538,33 @@ test("GPC ligado manda `só medir`, e a resposta do aviso vai no pacote", async 
   await soltar(page);
   await expect.poll(() => c.pacotes.length).toBe(3);
   expect(c.pacotes[2].c).toBe(2);
+});
+
+test("o aviso abre para quem não respondeu, cabe em 360 px e dá lugar ao botão de preferências", async ({ page, context }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  // O Chromium sem tela se diz `HeadlessChrome`, que a etiqueta trata como robô.
+  await page.addInitScript(() => Object.defineProperty(navigator, "userAgent", { value: "Mozilla/5.0 Chrome/129.0 Mobile Safari/537.36" }));
+  c.config = { ...CONFIG, aviso: { versao: 4, texto: "Esta loja anota as páginas que você abre.", link: "https://loja-exemplo.com.br/privacidade" } };
+  c.por(`${LOJA}/`, "<h1>Loja</h1>");
+  await page.goto(`${LOJA}/`);
+
+  const barra = page.getByRole("region", { name: "Aviso de cookies" });
+  await expect(barra).toBeVisible();
+  const botoes = [barra.getByRole("button", { name: "Pode" }), barra.getByRole("button", { name: "Só medir a visita" })];
+  const [pode, soMedir] = await Promise.all(botoes.map(async (b) => (await b.boundingBox())!));
+  expect([Math.round(pode.width), Math.round(pode.height)]).toEqual([Math.round(soMedir.width), Math.round(soMedir.height)]);
+  expect(pode.height).toBeGreaterThanOrEqual(44);
+  expect(soMedir.x + soMedir.width).toBeLessThanOrEqual(360);
+  // A barra empurra a página em vez de cobrir o começo dela.
+  expect((await page.locator("h1").boundingBox())!.y).toBeGreaterThanOrEqual((await barra.boundingBox())!.height);
+
+  await botoes[0].click();
+  await expect(barra).toHaveCount(0);
+  expect((await context.cookies(LOJA)).find((k) => k.name === "_gjc")?.value).toMatch(/^1\.4\./);
+  await page.getByRole("button", { name: "Preferências de cookies" }).click();
+  await expect(barra).toBeVisible();
+  await page.getByRole("button", { name: "Pode" }).press("Escape");
+  await expect(barra).toHaveCount(0);
 });
 
 test("quem disse `só medir` não volta a `pode`: nem pela outra aba, nem no outro domínio da loja", async ({ page, context }) => {
