@@ -16,7 +16,9 @@
 
 ## Passagem
 
-- J4b: mandar `ct` só com a hora de verdade. Resposta guardada sem hora (a etiqueta lê como zero): mandar sem `ct`.
-- Quem grava do servidor lendo a resposta no cookie `_gjc` (J5) deve mandar a hora dele em `consent_at`. Sem ela, a resposta
-  vale pela hora do servidor, e um "só medir" dito num aparelho atrasado pode perder para o "pode" repetido.
+- **J4b (`f.js` e `POST /api/p/j/contato`):** mandar `ct` ao lado de `cv`, no pacote e no contato, só com a hora de
+  verdade. Resposta guardada sem hora (a etiqueta lê como zero) e GPC: sem `ct`. O contato não grava o "pode", então o pacote
+  da etiqueta com ele tem de sair também. Só o "só medir" do contato leva a hora ao banco. `ct` torta some, mas campo que o
+  esquema não conhece ainda derruba o pacote inteiro.
+- As visitas gravadas pelo servidor (`servidor.ts`, do J5) já mandam em `consent_at` a hora que está no cookie `_gjc`.
 - `surface` e `origin` da visita continuam sendo os do primeiro pacote que chegou, assim como a ordem de `pages` e `products`.
