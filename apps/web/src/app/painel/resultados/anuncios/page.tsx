@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { AbaAnuncios } from "@/components/painel/resultados/anuncios/aba-anuncios";
+import { CartaoAnuncioWhatsapp } from "@/components/painel/resultados/anuncios/cartao-anuncio-whatsapp";
 import { CartaoDaMeta } from "@/components/painel/resultados/anuncios/cartao-meta";
 import {
   BotaoLancarGasto,
@@ -107,7 +108,14 @@ export default function PainelResultadosAnuncios() {
           lancaGasto && gasto ? <RodapeDoGasto quantos={gasto.lancamentos.length} onLancar={abrir} /> : undefined
         }
         iniciosDeGasto={lancaGasto ? inicios : undefined}
-        conexoes={lancaGasto ? <CartaoDaMeta aoMudar={carregar} /> : undefined}
+        conexoes={
+          lancaGasto ? (
+            <>
+              <CartaoDaMeta aoMudar={carregar} />
+              {jornada?.enabled === true && <CartaoAnuncioWhatsapp />}
+            </>
+          ) : undefined
+        }
       />
       {lancaGasto && lancando && (
         <DialogoDeGasto
