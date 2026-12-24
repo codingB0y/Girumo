@@ -90,11 +90,14 @@ export const SCRIPT = `(function () {
   });
 
   // Pôr na sacola de dentro da janela de tamanhos: ela fecha, e o foco volta ao botão do cartão quando a sacola fechar.
-  var voltar = null;
+  var voltar = null, abriu = null;
   d.addEventListener("click", function (e) {
+    // O cartão tem dois botões para a mesma janela: vale o que a pessoa usou.
+    var b = e.target.closest("[popovertarget]:not([popovertargetaction])");
+    if (b && !b.closest(".player,.escolha")) abriu = b;
     var a = e.target.closest("[data-sacola-por]"), j = a && a.closest(".escolha,.player");
     if (!j || !j.hidePopover) return;
-    voltar = d.querySelector('[popovertarget="' + j.id + '"]:not([popovertargetaction])');
+    voltar = abriu;
     setTimeout(function () { try { j.hidePopover(); } catch (x) {} }, 0);
   });
   var gaveta = d.querySelector("dialog.gs");
