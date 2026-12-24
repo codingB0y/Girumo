@@ -9,6 +9,7 @@ import { lerCadastro, type CadastroDoSite } from "@/lib/integracoes/cadastro-do-
 import { podeAnuncio } from "@/lib/jornada/aviso";
 import { CHAVE_RE } from "@/lib/jornada/codigo";
 import { conversaoNaHora } from "@/lib/jornada/conversoes/na-hora";
+import { caminhoDaLoja, insistir, mandarPelaFila, obedeceAoAviso, podeMandar, type Caminho } from "@/lib/jornada/conversoes/troca";
 import { respostaDoAviso } from "@/lib/jornada/servidor";
 import { BOT_UA } from "@/lib/links/bot-ua";
 import { readCookie } from "@/lib/links/deep-link";
@@ -43,6 +44,11 @@ const DEPS = {
   guardarResposta,
   /** O contato bom (terminou o quiz), na hora. Nunca lança. */
   conversaoNaHora,
+  /** Por onde o Lead do servidor sai nesta loja, e se pode. */
+  caminho: (tenantId: string): Promise<Caminho> => caminhoDaLoja(tenantId),
+  pode: podeMandar,
+  pelaFila: mandarPelaFila,
+  /** O caminho antigo: sai quando todas as lojas trocarem para a fila. */
   enviarCapi: sendCapiEvent,
   limitar: checkRateLimit,
   depois: (tarefa: () => Promise<unknown>): void => after(tarefa),
@@ -204,10 +210,12 @@ function linha(p: PedidoDeCadastro, c: Cookies, url: CadastroDoSite, o: OrigemPa
   return podeIrAoMeta ? cadastro : { ...cadastro, pageUrl: cadastro.pageUrl.split("?", 1)[0], fbclid: null, fbc: null, fbp: null };
 }
 
-/** Liga a pessoa ao navegador. `journey_identify` não cria visitante: a visita vai antes, sem evento. */
-async function identificarNaJornada(p: PedidoDeCadastro, c: Cookies, j: Jornada, deps: DepsDoCadastro): Promise<void> {
+/**
+ * Liga a pessoa ao navegador, e devolve quem ela é. `journey_identify` não cria visitante: a visita vai antes, sem evento.
+ */
+async function identificarNaJornada(p: PedidoDeCadastro, c: Cookies, j: Jornada, deps: DepsDoCadastro): Promise<string | null> {
   const telefone = chaveDoTelefone(p.whatsapp);
-  if (!telefone) return;
+  if (!telefone) return null;
   const agora = new Date();
   // Cookie da visita vencido: liga só o navegador, sem inventar visita.
   const visitante = c.chave;
@@ -229,7 +237,7 @@ async function identificarNaJornada(p: PedidoDeCadastro, c: Cookies, j: Jornada,
       pages: [],
     });
     // Visita que é de outro visitante: cookie forjado.
-    if (!gravada.visitaId) return;
+    if (!gravada.visitaId) return null;
     visita = c.visita;
   }
   const pessoaId = await deps.identificar(p.tenantId, {
@@ -244,7 +252,7 @@ async function identificarNaJornada(p: PedidoDeCadastro, c: Cookies, j: Jornada,
   if (pessoaId && (j.recusou || (j.aviso && !visita))) {
     await deps.guardarResposta(p.tenantId, pessoaId, { soMedir: j.recusou, versao: c.resposta?.versao ?? null, quando: agora });
   }
-  await deps.conversaoNaHora(p.tenantId, pessoaId);
+  return pessoaId;
 }
 
 /** Roda depois da resposta e nunca lança: o log não leva telefone nem endereço. */
@@ -257,18 +265,63 @@ function agendar(oque: string, p: PedidoDeCadastro, deps: DepsDoCadastro, tarefa
   }
 }
 
+type LeadDaPagina = {
+  meta: Integracoes["meta"];
+  cadastro: CadastroDoSite;
+  campanha: string;
+  eventId: string;
+  cadastroId: string;
+  /** O cookie e a Jornada deixaram, no prazo da resposta. Sem isso, só a fila pode mandar, quando souber que pode. */
+  liberado: boolean;
+  /** Um Lead por número e campanha em 24 h: `true` = já teve. */
+  repetido: () => Promise<boolean>;
+  /** Resolve quando a pessoa foi ligada ao navegador. */
+  identificada: () => Promise<unknown>;
+};
+
+/** O Lead do servidor: pela fila na loja que trocou, direto nas outras. */
+async function leadPeloCaminho(p: PedidoDeCadastro, l: LeadDaPagina, deps: DepsDoCadastro): Promise<void> {
+  const quando = new Date();
+  const caminho = await insistir(() => deps.caminho(p.tenantId));
+  if (!caminho.conversoes) {
+    if (!l.liberado || !(await podeIrDireto(p, l, caminho, quando, deps))) return;
+    return mandarLead(p, l.meta, l.cadastro, l.campanha, l.eventId, quando, deps);
+  }
+  if (!l.liberado && (await l.repetido())) return;
+  // A falha vai para o log da outra tarefa.
+  await l.identificada().catch(() => undefined);
+  await deps.pelaFila(
+    p.tenantId, caminho.conversoes,
+    [{ evento: "contato", plataforma: "meta", chave: l.eventId, em: quando, destino: l.meta.pixel_id, cadastroId: l.cadastroId }],
+    { ip: p.ip, userAgent: p.userAgent, ...(l.liberado ? { pagina: urlSemRef(p.pagina) } : {}) },
+  );
+}
+
+async function podeIrDireto(p: PedidoDeCadastro, l: LeadDaPagina, caminho: Caminho, em: Date, deps: DepsDoCadastro): Promise<boolean> {
+  const obedece = obedeceAoAviso(caminho);
+  if (obedece) await l.identificada().catch(() => undefined);
+  try {
+    return await insistir(() => deps.pode(p.tenantId, caminho, { evento: "contato", plataforma: "meta", em, telefone: p.whatsapp, cadastroId: l.cadastroId }));
+  } catch {
+    console.warn(`[cadastro da página] Lead ${p.tenantId}: permissão não lida`);
+    // Sem aviso, não saber não muda o que sempre saiu.
+    return !obedece;
+  }
+}
+
 async function mandarLead(
   p: PedidoDeCadastro,
   meta: Integracoes["meta"],
   cadastro: CadastroDoSite,
   campanha: string,
   eventId: string,
+  quando: Date,
   deps: DepsDoCadastro,
 ): Promise<void> {
   const payload = buildCapiPayload({
     eventName: meta.evento,
     eventId,
-    eventTimeMs: Date.now(),
+    eventTimeMs: quando.getTime(),
     sourceUrl: urlSemRef(p.pagina),
     clientIp: p.ip,
     userAgent: p.userAgent,
@@ -316,10 +369,16 @@ export async function cadastrar(p: PedidoDeCadastro, deps: DepsDoCadastro = DEPS
 
   const gravado = await deps.gravar(p.tenantId, c?.link.id ?? null, cadastro, aparadas(p.naPagina?.etiquetas ?? []));
 
+  // Duas tarefas precisam dela, e quem chegar primeiro começa.
+  let identificando: Promise<string | null> | null = null;
+  const identificada = (): Promise<string | null> => (identificando ??= (async () => {
+    const lida = await lendo.catch((): typeof DESLIGADA => DESLIGADA);
+    return lida === DESLIGADA ? null : identificarNaJornada(p, cookies, lida, deps);
+  })());
   if (!robo) {
     agendar("jornada", p, deps, async () => {
-      const lida = await lendo.catch((): typeof DESLIGADA => DESLIGADA);
-      if (lida !== DESLIGADA) await identificarNaJornada(p, cookies, lida, deps);
+      const pessoaId = await identificada();
+      if (pessoaId) await deps.conversaoNaHora(p.tenantId, pessoaId);
     });
   }
 
@@ -328,12 +387,13 @@ export async function cadastrar(p: PedidoDeCadastro, deps: DepsDoCadastro = DEPS
   const reserva = [String(c?.link.metadata?.pixelId ?? ""), p.naPagina?.pixel ?? ""].find((id) => PIXEL_RE.test(id));
   let pixel = !robo && podeIrAoMeta ? c?.meta.pixel_id || reserva || null : null;
   // Um Lead por número e campanha (ou página, sem ela) em 24 h. O reenvio (mesmo id) passa: a Meta junta os dois.
-  if (pixel && gravado.novo) {
-    const balde = `cadastro-lead:${p.tenantId}:${c ? p.campanha?.id : p.naPagina?.paginaId}:${sha256(p.whatsapp).slice(0, 32)}`;
-    if (await deps.limitar(balde, 1, DIA_MS)) pixel = null;
-  }
-  if (pixel && gravado.novo && c?.meta.pixel_id && c.meta.capi_token) {
-    agendar("Lead", p, deps, () => mandarLead(p, c.meta, cadastro, c.campanha.name, gravado.eventId, deps));
+  const repetido = () => deps.limitar(`cadastro-lead:${p.tenantId}:${c ? p.campanha?.id : p.naPagina?.paginaId}:${sha256(p.whatsapp).slice(0, 32)}`, 1, DIA_MS);
+  if (pixel && gravado.novo && (await repetido())) pixel = null;
+  if (!robo && (pixel || !podeIrAoMeta) && gravado.novo && c?.meta.pixel_id && c.meta.capi_token) {
+    const lead: LeadDaPagina = {
+      meta: c.meta, cadastro, campanha: c.campanha.name, eventId: gravado.eventId, cadastroId: gravado.id, liberado: pixel !== null, repetido, identificada,
+    };
+    agendar("Lead", p, deps, () => leadPeloCaminho(p, lead, deps));
   }
 
   const redirect = c && !p.naPagina ? `/r/${c.link.slug}?cid=${gravado.id}` : null;

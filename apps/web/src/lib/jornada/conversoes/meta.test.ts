@@ -26,7 +26,7 @@ test("contato do chat: o mesmo Lead de hoje", () => {
     eventId: "chave-1", quando: EM, whatsapp: WHATSAPP, email: EMAIL, fbc: FBC, fbp: FBP, pagina,
     ip: "203.0.113.9", userAgent: "Navegador", etiqueta: "Quente",
   });
-  const cadastro = { porta: "chat" as const, whatsapp: WHATSAPP, emailHash: sha256Hex(EMAIL), pagina, etiqueta: "Quente", fbclid: null };
+  const cadastro = { porta: "chat" as const, whatsapp: WHATSAPP, emailHash: sha256Hex(EMAIL), pagina, etiqueta: "Quente", fbclid: null, campanhaId: null };
   assert.deepEqual(corpoDaMeta("contato", dados({ cadastro, daHora: { ip: "203.0.113.9", userAgent: "Navegador" } })), hoje);
   // Na segunda tentativa já não há IP nem navegador, e o resto é igual.
   const user_data = { ...hoje.user_data };
@@ -43,7 +43,7 @@ test("contato da página: o mesmo Lead de hoje, mais o telefone em hash para a t
   }).data;
   hoje.user_data.fbc = FBC;
   const corpo = corpoDaMeta("contato", dados({
-    cadastro: { porta: "pagina", whatsapp: WHATSAPP, emailHash: null, pagina, etiqueta: null, fbclid: null }, campanha: { nome: "Campanha", evento: "Contact" },
+    cadastro: { porta: "pagina", whatsapp: WHATSAPP, emailHash: null, pagina, etiqueta: null, fbclid: null, campanhaId: null }, campanha: { nome: "Campanha", evento: "Contact" },
     daHora: { ip: "203.0.113.9", userAgent: "Navegador" },
   }));
   assert.deepEqual(corpo, { ...hoje, user_data: { ...hoje.user_data, ph: [sha256Hex("5511900000001")] } });

@@ -8,16 +8,18 @@ import { criarTarefaConversoes, type DepsDasConversoes } from "./conversoes";
 
 const LOJA = "aaaaaaaa-0000-4000-8000-000000000001";
 const AGORA = new Date("2026-12-24T12:00:00Z");
-const LIGADA: Conversoes = { yampi_ja_avisa: false, meta_campaign_id: null, google: { account_id: "1234567890", contato_bom: "11", venda: "22" } };
+const LIGADA: Conversoes = { yampi_ja_avisa: { meta: false, google: false }, meta_campaign_id: null, google: { account_id: "1234567890", contato_bom: "11", venda: "22" } };
 
-function mundo(o: { conversoes?: Conversoes | null; selos?: Record<"meta" | "google", string | null>; resumo?: Partial<Resumo>; daConta?: boolean } = {}) {
+function mundo(o: { conversoes?: Conversoes | null; selos?: Record<"meta" | "google", string | null>; resumo?: Partial<Resumo>; daConta?: boolean; resta?: boolean } = {}) {
   const chamadas: [string, ...unknown[]][] = [];
   const deps: DepsDasConversoes = {
     conversoes: async () => (o.conversoes === undefined ? LIGADA : o.conversoes),
     semBling: async () => true,
+    resta: async () => o.resta ?? false,
+    espelhar: async () => void chamadas.push(["espelhar"]),
     colher: async (_t, p) => { chamadas.push(["colher", p.plataformas.join(), p.desde.toISOString()]); return []; },
     selos: async () => o.selos ?? { meta: "m1", google: "g1" },
-    esvaziar: async (_t, p) => { chamadas.push(["esvaziar", [...p.plataformas]]); return { enviadas: 2, pulados: 0, falhas: 0, paradas: {}, usadas: new Set(), semDestino: false, ...o.resumo }; },
+    esvaziar: async (_t, p) => { chamadas.push(["esvaziar", [...p.plataformas], ...(p.desligada ? [p.conversoes] : [])]); return { enviadas: 2, pulados: 0, falhas: 0, paradas: {}, usadas: new Set(), semDestino: false, ...o.resumo }; },
     conferir: async () => ({ recusadas: 0, daConta: o.daConta ?? false }),
     avisar: async (_t, p) => void chamadas.push(["avisar", p]),
     apagarAviso: async (_t, p) => void chamadas.push(["apagar", p]),
@@ -39,11 +41,11 @@ test("loja sem conversions: nada é posto na fila, nada sai, nada é gravado", a
 });
 
 const DESDE = { meta: "2026-12-23T00:00:00.000Z", google: "2026-12-23T00:00:00.000Z" };
-const semColher = (c: [string, ...unknown[]][]) => c.filter((x) => x[0] !== "colher");
+const semColher = (c: [string, ...unknown[]][]) => c.filter((x) => x[0] !== "colher" && x[0] !== "espelhar");
 
 test("cada plataforma começa quando a loja a liga, e olha até 7 dias atrás", async () => {
   const m = mundo();
-  assert.deepEqual((await m.rodar()).estado, { desde: { meta: AGORA.toISOString(), google: AGORA.toISOString() } });
+  assert.deepEqual((await m.rodar()).estado, { desde: { meta: AGORA.toISOString(), google: AGORA.toISOString() }, ultima: LIGADA });
   m.chamadas.length = 0;
   await m.rodar({ desde: { meta: "2026-11-01T00:00:00.000Z" } });
   assert.deepEqual(m.chamadas.filter((c) => c[0] === "colher"), [["colher", "meta", "2026-12-17T12:00:00.000Z"], ["colher", "google", AGORA.toISOString()]]);
@@ -53,6 +55,36 @@ test("desligou: o aviso sai do sino e o começo é esquecido", async () => {
   const m = mundo({ conversoes: null });
   assert.deepEqual((await m.rodar({ desde: DESDE, paradas: { meta: { selo: "m1", ate: "2026-12-24T18:00:00.000Z" } } })).estado, {});
   assert.deepEqual(m.chamadas, [["apagar", "meta"]]);
+});
+
+test("desligou com algo na fila: ela termina com a última escolha da loja, sem pôr nada novo, e só depois esquece", async () => {
+  const m = mundo({ conversoes: null, resta: true });
+  const { r, estado } = await m.rodar({ desde: DESDE, ultima: LIGADA });
+  assert.deepEqual([r, estado], [{ feitas: 2, aviso: null }, { ultima: LIGADA }]);
+  assert.deepEqual(m.chamadas, [["colher", "", AGORA.toISOString()], ["esvaziar", ["meta", "google"], LIGADA], ["espelhar"]]);
+  assert.deepEqual((await mundo({ conversoes: null }).rodar(estado)).estado, {});
+  // Ligada e desligada antes da primeira rodada: não se sabe a escolha, e na dúvida a Yampi já avisou.
+  const n = mundo({ conversoes: null, resta: true });
+  assert.deepEqual((await n.rodar()).estado, {});
+  assert.deepEqual(n.chamadas[1], ["esvaziar", ["meta", "google"], { yampi_ja_avisa: { meta: true, google: true }, meta_campaign_id: null, google: null }]);
+});
+
+test("sem conta do Google escolhida, a conversão do chat no Google ainda sai", async () => {
+  const m = mundo({ conversoes: { ...LIGADA, google: null } });
+  await m.rodar({ desde: DESDE });
+  assert.deepEqual(m.chamadas.filter((c) => c[0] === "colher").map((c) => c[1]), ["meta"]);
+  assert.deepEqual(semColher(m.chamadas), [["esvaziar", ["meta", "google"]]]);
+});
+
+test("recusado o código do pixel do chat, e não o da loja: o aviso não pisca no sino a cada rodada", async () => {
+  const caiu = mundo({ resumo: { paradas: { meta: { tipo: "credencial", selo: "do-chat" } }, usadas: new Set(["meta"]) } });
+  const { estado } = await caiu.rodar({ desde: DESDE });
+  assert.deepEqual(estado.paradas, { meta: { selo: "do-chat", ate: "2026-12-24T18:00:00.000Z", outro: true } });
+  const seguinte = mundo({ resumo: { usadas: new Set(["meta"]) } });
+  assert.deepEqual((await seguinte.rodar(estado)).estado.paradas, estado.paradas);
+  assert.deepEqual(semColher(seguinte.chamadas), [["esvaziar", ["meta", "google"]]]);
+  const passou = { ...estado, paradas: { meta: { selo: "do-chat", ate: "2026-12-24T17:45:00.000Z", outro: true } } };
+  assert.equal((await mundo({ resumo: { usadas: new Set(["meta"]) } }).rodar(passou)).estado.paradas, undefined);
 });
 
 test("a conta escolhida não serve: a loja lê o aviso", async () => {

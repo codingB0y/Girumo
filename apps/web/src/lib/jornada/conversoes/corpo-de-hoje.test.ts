@@ -100,6 +100,8 @@ test("página pronta: Lead do cadastro", async (t: TestContext) => {
     gravar: async (_t: string, _l: string | null, c: { eventId: string }) => ({ id: "cadastro", novo: true, eventId: c.eventId }),
     jornadaLigada: async () => false,
     limitar: async () => false,
+    // Loja sem `conversions`: o caminho antigo.
+    caminho: async () => ({ conversoes: null, loja: null }), pode: async () => true, pelaFila: async () => {},
     enviarCapi: sendCapiEvent,
     depois: (tarefa: () => Promise<unknown>) => void depois.push(tarefa),
     prazoMs: 600,

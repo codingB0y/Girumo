@@ -3,6 +3,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 
 import { sendCapiEvent } from "@/lib/campaigns/meta-capi";
+import { caminhoDaLoja, podeMandar, type Caminho } from "@/lib/jornada/conversoes/troca";
 import { lerDetalhes, type QuandoLer } from "@/lib/jornada/vendas/detalhe";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import { chaveDeIntegracoes } from "@/lib/security/secret-box";
@@ -25,6 +26,7 @@ import {
   salvarProcessado,
 } from "@/lib/stores/bling-pedidos";
 import { listCampaignGroups } from "@/lib/stores/campaign-groups";
+import { enfileirar, eventosDoPedidoNaFila } from "@/lib/stores/jornada-conversoes";
 import { chavesEmOptout } from "@/lib/stores/optouts";
 import { ultimoCadastroDaPessoa } from "@/lib/stores/site-captures";
 import { findLeadByPhones, type SaleLead } from "@/lib/stores/vendas";
@@ -86,7 +88,15 @@ export type DepsBling = {
   campanhas: { comMetadata: (tenantId: string) => Promise<CampanhaComMetadata[]> };
   optouts: { chaves: typeof chavesEmOptout };
   projetar: typeof projetarPedido;
+  /** O caminho antigo: sai quando todas as lojas trocarem para a fila. */
   meta: { enviar: typeof sendCapiEvent };
+  /** Jornada: a loja que trocou põe o evento na fila; nas outras, só se pergunta se pode e se ele já não é da fila. */
+  conversoes: {
+    caminho: (tenantId: string) => Promise<Caminho>;
+    naFila: typeof eventosDoPedidoNaFila;
+    enfileirar: typeof enfileirar;
+    pode: (...p: Parameters<typeof podeMandar>) => Promise<boolean>;
+  };
   oauth: { renovar: typeof renovarToken; credenciais: () => CredenciaisBling | null };
   cifra: { chave: () => Buffer | null };
   /** true = bloqueado (`checkRateLimit` de `LIMITE_DE_TOKEN`; com o Upstash fora, 1 por minuto por instância). */
@@ -119,6 +129,7 @@ export function depsDeProducao(): DepsBling {
     optouts: { chaves: chavesEmOptout },
     projetar: projetarPedido,
     meta: { enviar: sendCapiEvent },
+    conversoes: { caminho: (tenantId) => caminhoDaLoja(tenantId), naFila: eventosDoPedidoNaFila, enfileirar, pode: podeMandar },
     oauth: { renovar: renovarToken, credenciais: () => credenciaisBling() },
     cifra: { chave: () => chaveDeIntegracoes() },
     limiteTokenGlobal: () =>

@@ -37,6 +37,7 @@
     "f|conversion_claim(p_tenant uuid, p_plataformas text[], p_limite integer, p_ids uuid[])": "fd2fccb113c51dd9b474b9bd280c948a",
     "f|conversion_collect(p_tenant uuid, p_desde timestamp with time zone, p_plataformas text[], p_sem_bling boolean, p_pessoa uuid, p_limite integer)": "35cd2abc38617df76cdfbc74dc656c27",
     "f|conversion_enqueue(p_tenant uuid, p_linhas jsonb)": "35cd2abc38617df76cdfbc74dc656c27",
+    "f|conversion_mirror(p_tenant uuid)": "230eb6b5304a2bb1f0668777e23a16b0",
     "f|conversion_save(p_tenant uuid, p_claim uuid, p_linhas jsonb)": "230eb6b5304a2bb1f0668777e23a16b0",
     "f|create_order_with_items(p_tenant_id uuid, p_created_by uuid, p_lead_id uuid, p_phone text, p_group_name text, p_campaign_id uuid, p_items jsonb)": "8bcc58ca80d88e6746db0a57cf7e6329",
     "f|enqueue_broadcast(target_tenant_id uuid, target_broadcast_id uuid)": "d10e8f6d5cbabff40be3bf8d77092e8a",

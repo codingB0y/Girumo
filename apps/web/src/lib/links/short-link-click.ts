@@ -14,7 +14,7 @@ import {
   readEntrada,
   readIntegracoes,
 } from "@/lib/campaigns/settings";
-import { buildCapiPayload, firstForwardedIp, sendCapiEvent } from "@/lib/campaigns/meta-capi";
+import { buildCapiPayload, firstForwardedIp } from "@/lib/campaigns/meta-capi";
 import { lotadoRedirect, renderBlockedPage, renderEntryPage } from "@/lib/campaigns/entry-page";
 import { isMobileUa, readCookie, rememberCookieHeader, rememberCookieName, whatsappDeepLink } from "@/lib/links/deep-link";
 import { hostnameFromHostHeader, isFirstPartyHost } from "@/lib/custom-domains/host";
@@ -24,6 +24,7 @@ import { cidDaUrl } from "@/lib/links/cid";
 import { refDaUrl, trazGv, urlSemRef } from "@/lib/links/ig-ref";
 import { markClicked } from "@/lib/stores/ig-runs";
 import { portaDoCadastro } from "@/lib/stores/site-captures";
+import { leadDoLink } from "@/lib/jornada/conversoes/link";
 import { lerLink } from "@/lib/jornada/medidor/links";
 import { avisoDaLoja, comCookies, destinoComVisita, semPermissao, visitaDoServidor, type EventoDoServidor, type VisitaDoServidor } from "@/lib/jornada/servidor";
 import { capiEnvio, pixelDaTela } from "./decisao";
@@ -183,9 +184,13 @@ async function resolveShortLinkClick(req: Request, slug: string): Promise<Respon
     semPermissao(req, link.tenant_id, await (avisando ?? avisoDaLoja(link.tenant_id)), host);
 
   if (capiEnvio(integracoes, human) && !leadJaMandado && !negado) {
-    // `after()`: roda DEPOIS da resposta sair. O visitante nunca espera a Meta.
-    after(async () => {
-      const r = await sendCapiEvent({
+    // `after()`: roda DEPOIS da resposta sair. O visitante nunca espera a Meta, nem a leitura da permissão dela.
+    after(() =>
+      leadDoLink({
+        tenantId: link.tenant_id,
+        slug,
+        navegador: visita?.visitante ?? null,
+        cadastroId: doCid ? cid : null,
         pixelId: integracoes.meta.pixel_id,
         token: integracoes.meta.capi_token,
         payload: buildCapiPayload({
@@ -201,9 +206,8 @@ async function resolveShortLinkClick(req: Request, slug: string): Promise<Respon
           groupId: target.groupId ?? null,
           testCode: integracoes.meta.test_code || undefined,
         }),
-      });
-      if (!r.ok) console.warn(`[short-link/capi] ${slug}: ${r.error}`);
-    });
+      }),
+    );
   }
 
   if (pixelId || hasIntegracao(integracoes) || deepLinkUrl) {

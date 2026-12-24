@@ -8,8 +8,8 @@ import { z } from "zod";
 import { firstForwardedIp } from "@/lib/campaigns/meta-capi";
 import { validarCampo } from "@/lib/chat/campos";
 import { origemAutorizada } from "@/lib/chat/dominios";
-import { enviarConversaoDoChat, type ConversaoDoChat } from "@/lib/chat/lead-google";
-import { enviarLeadDoChat, type LeadDoChat } from "@/lib/chat/lead-meta";
+import type { ConversaoDoChat } from "@/lib/chat/lead-google";
+import type { LeadDoChat } from "@/lib/chat/lead-meta";
 import { andar } from "@/lib/chat/motor";
 import { siteDaPagina } from "@/lib/chat/pagina-do-chat";
 import { montarResumo, TETO_DO_RESUMO } from "@/lib/chat/resumo";
@@ -18,6 +18,7 @@ import type { Andamento, ChatFlow, NoFim, OrigemDaVisita, Resumo } from "@/lib/c
 import { lerToken } from "@/lib/chat/token";
 import { redirectDoCadastro } from "@/lib/integracoes/redirect-do-cadastro";
 import { codigoCurto } from "@/lib/jornada/codigo";
+import { conversaoDoChat, leadDoChat, type CadastroDoChat } from "@/lib/jornada/conversoes/chat";
 import { jornadaChatAbriu, jornadaChatConcluiu, lerJornada, noPrazo, perguntarLigada } from "@/lib/jornada/contatos";
 import { whatsappSendLinks } from "@/lib/links/deep-link";
 import { sha256Hex } from "@/lib/meta/dados-do-cliente";
@@ -73,9 +74,9 @@ export const DEPS = {
     if (!link) return null;
     return { id: link.id, slug: link.slug, dominioAtivo: dominio?.status === "active" ? dominio.hostname : null };
   },
-  enviarLead: enviarLeadDoChat,
+  enviarLead: leadDoChat,
   /** A conversão do Google Ads pelo servidor, independente do Lead do Meta. */
-  enviarConversaoGoogle: enviarConversaoDoChat,
+  enviarConversaoGoogle: conversaoDoChat,
   /** Roda depois da resposta: a visita nunca espera o Meta. */
   depois: (tarefa: () => Promise<unknown>): void => after(tarefa),
   /** Jornada: nenhuma das três lança, e as duas portas gravam depois da resposta. */
@@ -605,11 +606,11 @@ function respostaQualificada(q: Qualificado, evento: string, destino: DestinoDaR
 }
 
 /** O Lead do servidor, depois da resposta. Falha aqui, do Meta ou do agendamento, nunca chega na visita. */
-function agendarLead(lead: LeadDoChat, deps: DepsDoChat): void {
+function agendarLead(lead: LeadDoChat, cadastro: CadastroDoChat, deps: DepsDoChat): void {
   try {
     deps.depois(async () => {
       try {
-        await deps.enviarLead(lead);
+        await deps.enviarLead(lead, cadastro);
       } catch (e) {
         console.warn(`[chat/capi] ${lead.tenantId}: ${e instanceof Error ? e.message : String(e)}`);
       }
@@ -620,11 +621,11 @@ function agendarLead(lead: LeadDoChat, deps: DepsDoChat): void {
 }
 
 /** A conversão do Google Ads, depois da resposta. Falha aqui nunca chega na visita nem derruba o Lead do Meta. */
-function agendarConversaoGoogle(conversao: ConversaoDoChat, deps: DepsDoChat): void {
+function agendarConversaoGoogle(conversao: ConversaoDoChat, cadastro: CadastroDoChat, deps: DepsDoChat): void {
   try {
     deps.depois(async () => {
       try {
-        await deps.enviarConversaoGoogle(conversao);
+        await deps.enviarConversaoGoogle(conversao, cadastro);
       } catch (e) {
         console.warn(`[chat/gads] ${conversao.tenantId}: ${e instanceof Error ? e.message : String(e)}`);
       }
@@ -715,6 +716,12 @@ export async function concluir(req: Request, deps: DepsDoChat = DEPS): Promise<R
       return erro("campo", 422, { no: f.noDoWhatsapp, motivo: "formato" });
     }
 
+    // Só o primeiro concluir: o corpo de um repetido é revalidado, mas não é o que foi gravado.
+    const identificada = gravado.novo && jornada
+      ? Promise.resolve(deps.jornadaChatConcluiu({ tenantId: s.tenantId, jornada, whatsapp: f.whatsapp, email: f.email }))
+      : Promise.resolve();
+    const cadastro: CadastroDoChat = { cadastroId: gravado.captureId, whatsapp: f.whatsapp, identificada };
+
     // Lead no Meta: só no primeiro concluir (quem diz é a RPC) e só depois da resposta. IP e user-agent
     // são os deste pedido, usados na hora e nunca gravados.
     if (gravado.novo && chat.ajustes.pixel.servidor) {
@@ -734,6 +741,7 @@ export async function concluir(req: Request, deps: DepsDoChat = DEPS): Promise<R
           userAgent: req.headers.get("user-agent") ?? "",
           etiqueta: f.fim.tag ?? null,
         },
+        cadastro,
         deps,
       );
     }
@@ -750,11 +758,10 @@ export async function concluir(req: Request, deps: DepsDoChat = DEPS): Promise<R
           conversao: chat.ajustes.googleAds.conversao,
           gclid: s.origem.gclid,
         },
+        cadastro,
         deps,
       );
     }
-    // Só o primeiro concluir: o corpo de um repetido é revalidado, mas não é o que foi gravado.
-    if (gravado.novo && jornada) deps.jornadaChatConcluiu({ tenantId: s.tenantId, jornada, whatsapp: f.whatsapp, email: f.email });
 
     // O código curto do visitante vai na mensagem do WhatsApp: é por ele que a conversa acha a visita.
     const resumo =

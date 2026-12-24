@@ -45,6 +45,9 @@ let lentas = new Map<string, number>();
 const comJornada = new Set<string>();
 /** Lojas com o aviso de cookies ligado: loja → versão do texto. */
 const comAviso = new Map<string, number>();
+/** O que o banco sabe do navegador que clicou, e quem saiu da lista. */
+let visitantes: { consent: string; consent_version: number | null; person_id: string | null }[] = [];
+let descadastros: string[] = [];
 /** Os atendimentos do Instagram que ainda não foram clicados: ref → de quem é. */
 const semClique = new Map<string, string>();
 /** Na ordem em que o banco falso terminou de responder. */
@@ -108,6 +111,8 @@ const postgrest = createServer((req, res) => {
       "GET /rest/v1/custom_domains": { status: 200, corpo: chamada.url.searchParams.has("hostname") ? [{ tenant_id: LINK.tenant_id }] : [] },
       "POST /rest/v1/rpc/journey_ingest": { status: 200, corpo: [{ visit_id: "v1", visitor_id: "g1", person_id: null }] },
       "POST /rest/v1/rpc/journey_identify": { status: 200, corpo: "p1" },
+      "GET /rest/v1/journey_visitors": { status: 200, corpo: visitantes },
+      "GET /rest/v1/optouts": { status: 200, corpo: descadastros.map((phone) => ({ phone })) },
       "GET /rest/v1/tracked_links": { status: 200, corpo: [LINK] },
       "GET /rest/v1/campaign_groups": { status: 200, corpo: [CAMPANHA] },
       "POST /rest/v1/rpc/campaign_group_states": { status: 200, corpo: estados },
@@ -188,6 +193,8 @@ function novoTeste(): void {
   penduradas = new Set();
   lentas = new Map();
   respondidas.length = 0;
+  visitantes = [];
+  descadastros = [];
 }
 
 const gravacoes = () =>

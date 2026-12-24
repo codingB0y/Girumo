@@ -14,7 +14,7 @@ const AGORA = new Date("2026-12-24T12:00:00Z");
 const CAMPANHA = "cccccccc-0000-4000-8000-000000000001";
 const TOKEN = "t".repeat(60);
 const campanha = (id: string, pixel_id: string, test_code = "") => ({ id, name: "Campanha", metadata: { settings: { integracoes: { meta: { pixel_id, capi_token: TOKEN, evento: "Lead", test_code } } } } });
-const LIGADA: Conversoes = { yampi_ja_avisa: false, meta_campaign_id: CAMPANHA, google: { account_id: "1234567890", contato_bom: "11", venda: "22" } };
+const LIGADA: Conversoes = { yampi_ja_avisa: { meta: false, google: false }, meta_campaign_id: CAMPANHA, google: { account_id: "1234567890", contato_bom: "11", venda: "22" } };
 
 let serie = 0;
 const linha = (m: Partial<LinhaDaFila> = {}): LinhaDaFila => ({
@@ -98,7 +98,7 @@ test("cada motivo de pular", async () => {
     ["sem_permissao", undefined, {}, { aviso: { modo: "aviso", sem_visita: false } }],
     ["velho", undefined, { em: new Date(AGORA.getTime() - 8 * 86_400_000) }, {}],
     ["cancelada", () => dados({ venda: { cancelada: true, daYampi: true } }), {}, {}],
-    ["ja_avisado_pela_yampi", undefined, {}, {}, { ...LIGADA, yampi_ja_avisa: true }],
+    ["ja_avisado_pela_yampi", undefined, {}, {}, { ...LIGADA, yampi_ja_avisa: { meta: true, google: true } }],
     ["desligado", undefined, { plataforma: "google" }, {}, { ...LIGADA, google: null }],
     ["sem_conta", undefined, { plataforma: "google" }, {}, { ...LIGADA, google: { account_id: "1234567890", contato_bom: "11", venda: null } }],
     ["sem_conta", undefined, { plataforma: "google" }, { deps: { credencial: async () => ({ tipo: "girumo" }) } }],

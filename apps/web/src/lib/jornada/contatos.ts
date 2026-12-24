@@ -88,7 +88,7 @@ export async function noPrazo(pergunta: Promise<boolean>, ms = 150): Promise<boo
 }
 
 /** Nunca lança, nem quando o `after()` não aceita a tarefa (fora de um pedido). */
-function agendar(porta: string, tenantId: string, deps: DepsDosContatos, tarefa: () => Promise<void>): void {
+function agendar(porta: string, tenantId: string, deps: DepsDosContatos, tarefa: () => Promise<void>, acabou: () => void = () => {}): void {
   const avisar = (e: unknown): void => console.warn(`[jornada] ${porta} ${tenantId}: ${e instanceof Error ? e.message : String(e)}`);
   try {
     deps.depois(async () => {
@@ -97,10 +97,13 @@ function agendar(porta: string, tenantId: string, deps: DepsDosContatos, tarefa:
         await tarefa();
       } catch (e) {
         avisar(e);
+      } finally {
+        acabou();
       }
     });
   } catch (e) {
     avisar(e);
+    acabou();
   }
 }
 
@@ -145,11 +148,14 @@ async function gravarEIdentificar(
   via: ViaDaLigacao,
   surface: Superficie,
   deps: DepsDosContatos,
+  /** A pessoa já está ligada: quem espera a resposta dela ao aviso segue. */
+  ligou: () => void = () => {},
 ): Promise<void> {
   const agora = deps.agora();
   const visita = await deps.gravarPacote(tenantId, pacote(jornada, surface, agora));
   if (!visita.visitaId) return;
   const pessoaId = await deps.identificar(tenantId, { visitante: jornada.g, visita: jornada.s, chaves, via, leadId: null, quando: agora });
+  ligou();
   await deps.conversaoNaHora(tenantId, pessoaId);
 }
 
@@ -194,15 +200,20 @@ export function jornadaChatAbriu(c: ChatAberto, deps: DepsDosContatos = DEPS): v
   });
 }
 
-/** O chat terminou qualificado: a visita passa a ser da pessoa. */
+/**
+ * O chat terminou qualificado: a visita passa a ser da pessoa. A promessa resolve quando ela foi ligada, ou quando se sabe que
+ * não vai ser, e nunca rejeita: o Lead do servidor espera por ela para ler a resposta ao aviso.
+ */
 export function jornadaChatConcluiu(
   c: { tenantId: string; jornada: Jornada; whatsapp: string; email: string | null },
   deps: DepsDosContatos = DEPS,
-): void {
-  agendar("chat-concluiu", c.tenantId, deps, async () => {
-    const chaves = chavesDoContato(c.whatsapp, c.email);
-    if (chaves.length === 0) return;
-    await gravarEIdentificar(c.tenantId, c.jornada, chaves, "chat", "site", deps);
+): Promise<void> {
+  return new Promise((ligou) => {
+    agendar("chat-concluiu", c.tenantId, deps, async () => {
+      const chaves = chavesDoContato(c.whatsapp, c.email);
+      if (chaves.length === 0) return;
+      await gravarEIdentificar(c.tenantId, c.jornada, chaves, "chat", "site", deps, ligou);
+    }, ligou);
   });
 }
 
@@ -222,7 +233,8 @@ export function jornadaCadastroDoSite(
     const tirarCliques = async (): Promise<boolean> => {
       try {
         const g = c.visita?.g ?? (await peloFbp)?.visitante;
-        const [{ aviso }, guardada] = await Promise.all([deps.lerSite(c.tenantId), g ? deps.respostaDoVisitante(c.tenantId, g) : "sem_resposta"]);
+        const { aviso } = await deps.lerSite(c.tenantId);
+        const guardada = g ? await deps.respostaDoVisitante(c.tenantId, g, aviso.versao) : "sem_resposta";
         return !podeIrAoMeta(aviso.modo, { soMedir: c.visita?.c === 2 || guardada === "so_medir", pode: guardada === "pode" });
       } catch {
         // Sem saber, vale a recusa: nada do navegador vai à Meta.

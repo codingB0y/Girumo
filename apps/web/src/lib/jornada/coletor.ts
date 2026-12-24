@@ -357,8 +357,8 @@ export async function receberContato(req: Request, deps: DepsDoColetor = DEPS): 
       ]);
       vaiAoMeta = podeIrAoMeta(admitido.site.aviso.modo, {
         soMedir: contato.c === 2 || guardada === "so_medir",
-        // Com a versão do aviso a que ela respondeu.
-        pode: contato.c === 1 && contato.cv !== undefined,
+        // "Pode" a um texto antigo não vale.
+        pode: contato.c === 1 && contato.cv === admitido.site.aviso.versao,
       });
       await deps.gravarCadastroDoFormulario(tenantId, {
         eventId: contato.i,

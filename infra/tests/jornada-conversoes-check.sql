@@ -1,4 +1,4 @@
--- Conferência do C2a da Jornada (migração 20261225080000_jornada_conversoes.sql), nos DOIS bancos, depois de aplicar.
+-- Conferência do C2a e do C2b da Jornada (migrações 20261225080000_jornada_conversoes.sql e 20261225160000_jornada_conversoes_troca.sql), nos DOIS bancos, depois de aplicar.
 -- Rodar de apps\web:
 --   supabase link --project-ref <ref> --yes      # dev wfjuwogxaupyadwhvoxy / prod nidoatbxaylrkcgbszns
 --   supabase db query --linked -o json -f ..\..\infra\tests\jornada-conversoes-check.sql
@@ -61,7 +61,7 @@ begin
       and not has_table_privilege('authenticated', 'public.conversion_outbox', v_x), 'fila: privilégio a mais: ' || v_x);
   end loop;
   foreach v_x in array array['public.conversion_enqueue(uuid,jsonb)', 'public.conversion_collect(uuid,timestamp with time zone,text[],boolean,uuid,integer)',
-    'public.conversion_claim(uuid,text[],integer,uuid[])', 'public.conversion_save(uuid,uuid,jsonb)', 'public.journey_merge(uuid,uuid,uuid)',
+    'public.conversion_claim(uuid,text[],integer,uuid[])', 'public.conversion_save(uuid,uuid,jsonb)', 'public.conversion_mirror(uuid)', 'public.journey_merge(uuid,uuid,uuid)',
     'public.journey_forget(uuid,uuid)', 'public.journey_clean(integer,integer,integer)'] loop
     perform pg_temp.espera((select p.prosecdef and 'search_path=""' = any (p.proconfig) from pg_proc p where p.oid = to_regprocedure(v_x))
       and not has_function_privilege('anon', v_x, 'EXECUTE') and not has_function_privilege('authenticated', v_x, 'EXECUTE')
@@ -174,7 +174,7 @@ begin
   perform public.journey_sale_upsert(ta, '{"bling_order_id": 76, "store_number": "506"}'); perform public.journey_sale_upsert(ta, '{"bling_order_id": 77, "store_number": "507"}');
   perform pg_temp.colher(ta, false);
   perform pg_temp.espera((select string_agg(concat_ws(':', event_key, status, reason), ' ' order by event_key) = 'bling-76:enviado bling-77:enviado yampi-507:pendente:cancelada'
-    from public.conversion_outbox where tenant_id = ta and event_key in ('yampi-506', 'yampi-507', 'bling-76', 'bling-77')), 'a conversão da linha absorvida: ' || pg_temp.fila(ta));
+    from public.conversion_outbox where tenant_id = ta and platform = 'google' and event_key in ('yampi-506', 'yampi-507', 'bling-76', 'bling-77')), 'a conversão da linha absorvida: ' || pg_temp.fila(ta));
   -- A de antes de a loja ligar não entra.
   perform pg_temp.venda(ta, '{"bling_order_id": 72}', jsonb_build_object('value', 88, 'sold_at', now() - interval '3 days'));
   perform pg_temp.espera(pg_temp.colher(ta, false, '1 day') = 0 and pg_temp.colher(ta, false) = 1, 'o começo do envio');
@@ -254,6 +254,95 @@ begin
   perform pg_temp.espera((v_r ->> 'conversoes')::int = 1, 'limite da faxina: ' || v_r::text);
   perform public.journey_clean(90, 400, 100000);
   perform pg_temp.espera(not exists (select 1 from public.conversion_outbox where tenant_id = ta), 'a faxina não levou as velhas');
+end $$;
+
+-- 7) C2b: o emissor do Bling põe na fila antes da venda; o que ele já mandou entra como enviado; e a situação volta ao pedido.
+do $$
+declare
+  ta constant uuid := 'c2a00000-0000-4000-8000-00000000000a';
+  tb constant uuid := 'c2a00000-0000-4000-8000-00000000000b';
+  c_vazio constant text[] := '{}';
+  v_f uuid; v_h uuid; v_c uuid; v_v uuid; v_antes timestamptz;
+begin
+  delete from public.conversion_outbox where tenant_id in (ta, tb);
+  delete from public.journey_sales where tenant_id in (ta, tb);
+  insert into public.bling_orders (tenant_id, bling_order_id, kind, total, updated_at)
+  select l, i, 'venda', 100, now() - interval '1 day' from unnest(array[ta, tb]) l, unnest(array[171, 172, 173, 174, 175, 176, 177]) i;
+
+  -- Sem a venda, espera; com ela, acha. Plataforma nenhuma: nada novo entra.
+  perform public.conversion_enqueue(ta, jsonb_build_array(
+    jsonb_build_object('event', 'pedido', 'platform', 'meta', 'event_key', 'bling-ic-171', 'occurred_at', now()),
+    jsonb_build_object('event', 'venda', 'platform', 'meta', 'event_key', 'bling-171', 'occurred_at', now())));
+  perform public.conversion_collect(ta, now(), c_vazio, false, null, 200);
+  perform pg_temp.espera((select count(*) = 2 and count(sale_id) = 0 from public.conversion_outbox where tenant_id = ta), 'linha sem venda');
+  v_v := pg_temp.venda(ta, '{"bling_order_id": 171}', '{"value": 171, "phone_key": "1100000071"}');
+  perform pg_temp.venda(tb, '{"bling_order_id": 171}', '{"value": 171, "phone_key": "1100000071"}');
+  perform public.conversion_collect(ta, now() - interval '7 days', c_vazio, false, null, 200);
+  perform pg_temp.espera((select count(*) = 2 and bool_and(sale_id = v_v) from public.conversion_outbox where tenant_id = ta), 'a linha não achou a venda da própria loja');
+
+  -- Saiu pela Yampi; o Bling chega e põe a dele: a segunda some antes de sair, e o pedido fica como enviado.
+  perform pg_temp.venda(ta, '{"yampi_order_id": "z2", "yampi_number": "602"}', '{"value": 172, "phone_key": "1100000072"}');
+  perform pg_temp.colher(ta);
+  update public.conversion_outbox set status = 'enviado', sent_at = now(), next_at = null where event_key = 'yampi-602';
+  perform public.conversion_enqueue(ta, jsonb_build_array(jsonb_build_object('event', 'venda', 'platform', 'meta', 'event_key', 'bling-172', 'occurred_at', now())));
+  perform pg_temp.venda(ta, '{"bling_order_id": 172}', '{"value": 172, "phone_key": "1100000072"}');
+  perform pg_temp.colher(ta, false);
+  perform pg_temp.espera((select string_agg(event_key || ':' || status, ' ') = 'yampi-602:enviado' from public.conversion_outbox
+    where tenant_id = ta and platform = 'meta' and event_key in ('yampi-602', 'bling-172')), 'Purchase em dobro ao conectar o Bling');
+
+  -- O que o emissor antigo mandou: entra como enviado, e fecha a linha que ainda ia sair.
+  update public.bling_orders set purchase_status = 'enviado', purchase_sent_at = now() - interval '2 hours', ic_status = 'enviado', ic_sent_at = now() - interval '3 hours'
+   where tenant_id = ta and bling_order_id in (173, 174);
+  perform pg_temp.venda(ta, '{"bling_order_id": 173}', '{"value": 173, "phone_key": "1100000073"}');
+  perform pg_temp.venda(ta, '{"bling_order_id": 174}', '{"value": 174, "phone_key": "1100000074"}');
+  perform pg_temp.venda(ta, '{"yampi_order_id": "z4", "yampi_number": "604"}', '{"value": 174, "phone_key": "1100000074"}');
+  perform public.conversion_enqueue(ta, jsonb_build_array(jsonb_build_object('event', 'venda', 'platform', 'meta', 'event_key', 'yampi-604', 'occurred_at', now())));
+  perform pg_temp.colher(ta); perform pg_temp.colher(ta, false);
+  perform pg_temp.espera((select string_agg(event_key || ':' || status, ' ' order by event_key) = 'bling-173:enviado bling-ic-173:enviado bling-ic-174:enviado yampi-604:enviado'
+      and bool_and(next_at is null and sent_at < now() - interval '1 hour')
+    from public.conversion_outbox where tenant_id = ta and platform = 'meta' and event_key ~ '(17[34]|604)$'), 'o que o emissor antigo mandou');
+
+  -- Com Bling: a que tem par na Yampi é colhida, só do Bling não, e o envio desligado no cartão vale.
+  perform pg_temp.venda(ta, '{"bling_order_id": 175}', '{"value": 175, "phone_key": "1100000075"}');
+  perform pg_temp.venda(ta, '{"bling_order_id": 176}', '{"value": 176, "phone_key": "1100000076"}');
+  perform pg_temp.venda(ta, '{"yampi_order_id": "z6", "yampi_number": "606"}', '{"value": 176, "phone_key": "1100000076"}');
+  insert into public.bling_connections (tenant_id, status, meta_enabled) values (ta, 'ativa', false);
+  perform pg_temp.colher(ta, false);
+  perform pg_temp.espera(not exists (select 1 from public.conversion_outbox where tenant_id = ta and platform = 'meta' and event_key in ('bling-175', 'bling-176')), 'envio desligado no Bling');
+  update public.bling_connections set meta_enabled = true where tenant_id = ta;
+  perform pg_temp.colher(ta, false);
+  perform pg_temp.espera((select string_agg(event_key, ' ') = 'bling-176' from public.conversion_outbox where tenant_id = ta and platform = 'meta' and event_key in ('bling-175', 'bling-176')), 'par da Yampi com Bling');
+
+  -- O espelho: cada motivo na palavra que o cartão já usa, sem tocar em updated_at, e só na própria loja.
+  perform public.conversion_enqueue(ta, jsonb_build_array(jsonb_build_object('event', 'venda', 'platform', 'meta', 'event_key', 'bling-177', 'occurred_at', now())));
+  select b.updated_at into v_antes from public.bling_orders b where b.tenant_id = ta and b.bling_order_id = 177;
+  perform public.conversion_mirror(ta);
+  perform pg_temp.espera((select purchase_status = 'enviado' and purchase_sent_at is not null from public.bling_orders where tenant_id = ta and bling_order_id = 172), 'pedido que saiu pela Yampi');
+  perform pg_temp.espera((select purchase_status is null from public.bling_orders where tenant_id = ta and bling_order_id = 177), 'pendente é "aguardando"');
+  declare r record; begin
+    for r in select * from (values ('pulado', 'velho', null, 'fora_da_janela'), ('pulado', 'sem_conta', null, 'sem_pixel'), ('pulado', 'sem_dado', null, 'sem_dados'),
+      ('pulado', 'sem_permissao', null, 'sem_dados'), ('pulado', 'descadastro', null, 'sem_dados'), ('pulado', 'ja_avisado_pela_yampi', null, 'desligado'),
+      ('pendente', null, 'meta 2', 'erro'), ('falhou', null, 'meta 100', 'erro'), ('enviado', null, null, 'enviado'), ('pulado', 'sem_dado', null, 'enviado')) x(st, motivo, erro, espera)
+    loop
+      update public.conversion_outbox set status = r.st, reason = r.motivo, last_error = r.erro, sent_at = case when r.st = 'enviado' then now() end
+       where tenant_id = ta and event_key = 'bling-177';
+      perform public.conversion_mirror(ta);
+      perform pg_temp.espera((select b.purchase_status = r.espera and b.meta_error is not distinct from r.erro and b.updated_at = v_antes
+        from public.bling_orders b where b.tenant_id = ta and b.bling_order_id = 177), 'espelho: ' || concat_ws(' ', r.st, r.motivo));
+    end loop;
+  end;
+  perform pg_temp.espera(public.conversion_mirror(ta) = 0, 'o espelho regrava sem mudança');
+  perform pg_temp.espera(not exists (select 1 from public.bling_orders where tenant_id = tb and purchase_status is not null), 'o espelho escreveu na loja B');
+
+  -- O carimbo da conversa.
+  insert into public.chat_flows (tenant_id, name, public_id, draft) values (ta, 'Chat', 'gw_' || substr(md5('c2b'), 1, 16), '{}') returning id into v_f;
+  insert into public.chat_sessions (tenant_id, flow_id, flow_version, status) values (ta, v_f, 1, 'qualificado') returning id into v_h;
+  insert into public.site_captures (tenant_id, event_id, whatsapp, source, chat_session_id) values (ta, 'c2b-chat', '+5511900000077', 'chat', v_h) returning id into v_c;
+  perform public.conversion_enqueue(ta, jsonb_build_array(
+    jsonb_build_object('event', 'contato', 'platform', 'meta', 'event_key', 'c2b-chat', 'capture_id', v_c, 'occurred_at', now(), 'status', 'enviado'),
+    jsonb_build_object('event', 'contato', 'platform', 'google', 'event_key', 'c2b-chat', 'capture_id', v_c, 'occurred_at', now())));
+  perform public.conversion_mirror(ta);
+  perform pg_temp.espera((select lead_capi_at is not null and gads_sent_at is null from public.chat_sessions where id = v_h), 'carimbo da conversa');
 end $$;
 
 -- Assinaturas para a baseline (dentro da transação, para aparecer também no dry-run).

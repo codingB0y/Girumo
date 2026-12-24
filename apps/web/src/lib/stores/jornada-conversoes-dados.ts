@@ -9,6 +9,7 @@ import { sha256Hex, type HashesMeta } from "@/lib/meta/dados-do-cliente";
 import { lerConexao } from "@/lib/stores/bling-conexoes";
 import { lerContato, type ContatoGuardado } from "@/lib/stores/bling-contatos";
 import type { LinhaDaFila } from "@/lib/stores/jornada-conversoes";
+import { lerEsquecimentos, pedidoEsquecido } from "@/lib/stores/jornada-pedidos";
 import { ultimoCadastroDaPessoa } from "@/lib/stores/site-captures";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
@@ -62,9 +63,9 @@ type Venda = {
 };
 type Cadastro = {
   id: string; whatsapp: string; phone_key: string | null; email_hash: string | null; fbclid: string | null; fbc: string | null; fbp: string | null;
-  page_url: string | null; source: string; chat_session_id: string | null; forgotten_at: string | null;
+  page_url: string | null; source: string; chat_session_id: string | null; tracked_link_id: string | null; forgotten_at: string | null;
 };
-type Sessao = { id: string; label: string | null; page_url: string | null; gclid: string | null; forgotten_at: string | null };
+type Sessao = { id: string; flow_id: string; label: string | null; page_url: string | null; gclid: string | null; forgotten_at: string | null };
 type Chave = { kind: string; value: string; person_id: string; shared: boolean };
 type Navegador = { id: string; person_id: string | null; consent: Consentimento; consent_version: number | null };
 type Visita = {
@@ -112,18 +113,25 @@ const semIds = (v: Venda): boolean => v.order_id === null && v.bling_order_id ==
 const ultima = <T extends { started_at: string }>(visitas: readonly T[], serve: (v: T) => boolean): T | null =>
   visitas.reduce<T | null>((a, v) => (serve(v) && (!a || v.started_at > a.started_at) ? v : a), null);
 
-export async function lerDadosDaFila(tenantId: string, linhas: readonly LinhaDaFila[], telefonesDaLoja: readonly string[]): Promise<Map<string, DadosDaLinha>> {
+/** `contatosPorLinha`: o contato do Bling que quem chama já tem na mão, de um pedido que a Jornada ainda não gravou. */
+export async function lerDadosDaFila(
+  tenantId: string, linhas: readonly LinhaDaFila[], telefonesDaLoja: readonly string[], contatosPorLinha?: ReadonlyMap<string, ContatoGuardado>,
+): Promise<Map<string, DadosDaLinha>> {
   const [vendas, cadastros] = await Promise.all([
     buscar<Venda>(tenantId, "journey_sales", "id, person_id, phone_key, status, forgotten_at, order_id, bling_order_id, yampi_order_id, yampi_number, visitor_id, value", "id",
       linhas.map((l) => l.vendaId), ["id"]),
-    buscar<Cadastro>(tenantId, "site_captures", "id, whatsapp, phone_key, email_hash, fbclid, fbc, fbp, page_url, source, chat_session_id, forgotten_at", "id",
+    buscar<Cadastro>(tenantId, "site_captures", "id, whatsapp, phone_key, email_hash, fbclid, fbc, fbp, page_url, source, chat_session_id, tracked_link_id, forgotten_at", "id",
       linhas.map((l) => l.cadastroId), ["id"]),
   ]);
-  const [sessoes, pedidos, creditos] = await Promise.all([
-    buscar<Sessao>(tenantId, "chat_sessions", "id, label, page_url, gclid, forgotten_at", "id", cadastros.map((c) => c.chat_session_id), ["id"]),
+  const [sessoes, links, pedidos, creditos] = await Promise.all([
+    buscar<Sessao>(tenantId, "chat_sessions", "id, flow_id, label, page_url, gclid, forgotten_at", "id", cadastros.map((c) => c.chat_session_id), ["id"]),
+    buscar<{ id: string; campaign_group_id: string | null }>(tenantId, "tracked_links", "id, campaign_group_id", "id",
+      cadastros.filter((c) => c.source === "pagina").map((c) => c.tracked_link_id), ["id"]),
     buscar<PedidoDoBling>(tenantId, "bling_orders", "bling_order_id, numero, bling_contact_id, origem", "bling_order_id", vendas.map((v) => v.bling_order_id), ["bling_order_id"]),
     buscar<{ sale_id: string; model: string; kind: string | null }>(tenantId, "journey_sale_credits", "sale_id, model, kind", "sale_id", vendas.map((v) => v.id), ["sale_id", "model"]),
   ]);
+  const chats = await buscar<{ id: string; campaign_id: string | null }>(tenantId, "chat_flows", "id, campaign_id", "id", sessoes.map((s) => s.flow_id), ["id"]);
+  const esquecimentos = pedidos.length > 0 ? await lerEsquecimentos(tenantId) : null;
   const contatos = new Map<number, ContatoGuardado>();
   for (const id of new Set(pedidos.flatMap((p) => (p.bling_contact_id === null ? [] : [Number(p.bling_contact_id)])))) {
     const contato = await semMensagem("bling_contacts", lerContato(tenantId, id));
@@ -140,7 +148,7 @@ export async function lerDadosDaFila(tenantId: string, linhas: readonly LinhaDaF
     const venda = linha.vendaId ? (vendaPorId.get(linha.vendaId) ?? null) : null;
     const cadastro = linha.cadastroId ? (cadastroPorId.get(linha.cadastroId) ?? null) : null;
     const pedido = venda?.bling_order_id ? (pedidoPorId.get(Number(venda.bling_order_id)) ?? null) : null;
-    const guardado = pedido?.bling_contact_id ? (contatos.get(Number(pedido.bling_contact_id)) ?? null) : null;
+    const guardado = contatosPorLinha?.get(linha.id) ?? (pedido?.bling_contact_id ? (contatos.get(Number(pedido.bling_contact_id)) ?? null) : null);
     // Contato com o telefone da própria loja é venda de balcão: o e-mail que houver nele não diz quem comprou.
     const contato = guardado?.phoneKey && daLoja.has(guardado.phoneKey) ? null : guardado;
     const telefones = [venda?.phone_key, cadastro?.phone_key, contato?.phoneKey].filter((t): t is string => !!t && !daLoja.has(t));
@@ -211,7 +219,10 @@ export async function lerDadosDaFila(tenantId: string, linhas: readonly LinhaDaF
     const tipo = creditos.find((c) => c.sale_id === venda?.id && c.model === "ultimo")?.kind;
     const valor = linha.valor ?? Number(venda?.value ?? 0);
     return [linha.id, {
-      esquecida: !!(venda?.forgotten_at || cadastro?.forgotten_at || sessao?.forgotten_at),
+      esquecida: !!(venda?.forgotten_at || cadastro?.forgotten_at || sessao?.forgotten_at)
+        || (pedido !== null && esquecimentos !== null && pedidoEsquecido({
+          id: Number(pedido.bling_order_id), orderId: venda?.order_id ?? null, contatoId: pedido.bling_contact_id === null ? null : Number(pedido.bling_contact_id),
+        }, linha.em, esquecimentos)),
       venda: venda && { cancelada: semIds(venda) || (linha.evento === "venda" ? venda.status !== "paga" : venda.status === "cancelada"), daYampi: venda.yampi_order_id !== null },
       navegadores: [
         ...meus.map((n) => ({ resposta: n.consent, versao: n.consent_version })),
@@ -224,8 +235,9 @@ export async function lerDadosDaFila(tenantId: string, linhas: readonly LinhaDaF
       meta: {
         hashes, fbc, fbp,
         cadastro: cadastro && {
-          porta: cadastro.source === "chat" ? "chat" : "pagina", whatsapp: cadastro.whatsapp, emailHash: cadastro.email_hash,
+          porta: cadastro.source === "pagina" ? "pagina" : "chat", whatsapp: cadastro.whatsapp, emailHash: cadastro.email_hash,
           pagina: sessao?.page_url ?? cadastro.page_url, etiqueta: sessao?.label ?? null, fbclid: cadastro.fbclid,
+          campanhaId: (sessao ? chats.find((c) => c.id === sessao.flow_id)?.campaign_id : links.find((l) => l.id === cadastro.tracked_link_id)?.campaign_group_id) ?? null,
         },
         venda: venda && {
           bling: venda.bling_order_id === null ? null : Number(venda.bling_order_id), numero: pedido ? pedido.numero : venda.yampi_number, valor,

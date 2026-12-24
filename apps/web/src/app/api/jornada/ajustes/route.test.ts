@@ -286,7 +286,7 @@ test("PATCH: quem declarou a lista é a sessão; corpo com campo a mais ou de op
 // --- O envio de conversões ----------------------------------------------------------------------
 
 const CAMPANHA = "cccccccc-0000-4000-8000-000000000001";
-const envio = (muda: Record<string, unknown> = {}) => ({ conversoes: { yampi_ja_avisa: false, meta_campaign_id: CAMPANHA, google: null, ...muda } });
+const envio = (muda: Record<string, unknown> = {}) => ({ conversoes: { yampi_ja_avisa: { meta: false, google: false }, meta_campaign_id: CAMPANHA, google: null, ...muda } });
 const comPixel = (id: string, capi_token = "t".repeat(60)) => [{ id, name: "Campanha", metadata: { settings: { integracoes: { meta: { pixel_id: "111111", capi_token, evento: "Lead" } } } } }];
 
 test("PATCH conversoes: grava o que a loja conectou, desliga com null, e o GET devolve sem o código do pixel", async () => {
