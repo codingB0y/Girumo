@@ -31,6 +31,7 @@ beforeEach(() => {
     "GET /rest/v1/bling_connections": [{ status: "ativa" }],
     "GET /rest/v1/ig_accounts": [],
     "GET /rest/v1/googleads_connections": [],
+    "GET /rest/v1/organic_properties": [],
   };
 });
 
@@ -97,4 +98,16 @@ test("o gasto do Google só entra na linha de quem tem ads:manage", async () => 
   f = await fontes(await pedir());
   assert.match(f.google.sinal, /^gasto lido há/);
   assert.match(f.google.detalhe ?? "", /não entra na soma/);
+});
+
+test("a busca de graça sai na linha do Google, só com a situação", async () => {
+  tabelas["GET /rest/v1/organic_properties"] = [
+    { property: "sc-domain:loja-exemplo.com.br", host: "loja-exemplo.com.br", status: "reautorizar", last_sync_at: null, last_error: null },
+  ];
+  const f = await fontes(await pedir());
+  assert.equal(f.google.situacao, "parada");
+  assert.equal(f.google.detalhe, "Busca de graça: aguardando a primeira leitura.");
+  assert.ok(!JSON.stringify(f).includes("sc-domain"));
+  const lida = doBanco().find((c) => c.url.pathname.endsWith("/organic_properties"))!;
+  assert.equal(lida.url.searchParams.get("tenant_id"), "eq.loja-b");
 });
