@@ -44,6 +44,16 @@ const TABELA: ReadonlyArray<readonly [string, string, boolean, boolean]> = [
   ["DELETE", "/api/jornada/hoje", false, false],
   ["GET", "/api/jornada/hoje/extra", false, false],
   ["GET", "/api/jornada/pessoas", false, false],
+  // Públicos e avisos de venda: a vendedora não vê a tela
+  ["GET", "/api/jornada/publicos", false, false],
+  ["POST", "/api/jornada/publicos", false, false],
+  ["PATCH", "/api/jornada/publicos", false, false],
+  ["POST", "/api/jornada/publicos/contar", false, false],
+  ["PATCH", "/api/jornada/publicos/0b6c1d2e-7f80-4a1b-9c3d-5e6f7a8b9c0d", false, false],
+  ["DELETE", "/api/jornada/publicos/0b6c1d2e-7f80-4a1b-9c3d-5e6f7a8b9c0d", false, false],
+  ["GET", "/api/jornada/conversoes", false, false],
+  ["GET", "/api/jornada/conversoes/opcoes", false, false],
+  ["POST", "/api/jornada/conversoes/testar", false, false],
   // método errado
   ["DELETE", "/api/vendas", false, false],
   ["GET", "/api/vendas/0b6c1d2e-7f80-4a1b-9c3d-5e6f7a8b9c0d", false, false],

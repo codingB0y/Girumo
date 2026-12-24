@@ -305,3 +305,12 @@ test("alvos de toque, menu escondido e botão da sacola sem JavaScript", () => {
   assert.match(css, /\.cab \.saco\[hidden\]\{display:grid!important;visibility:hidden\}/);
   assert.match(modeloLoja.script!, /!menu\.open \|\| !resumo\.getClientRects\(\)\.length/);
 });
+
+test("a gaveta com contas: o texto em branco cai no de sempre, o escrito pela loja vale, e o script vai na página", () => {
+  const textos = (h: string) => JSON.parse(h.match(/data-sacola-textos="([^"]*)"/)![1]!.replaceAll("&quot;", '"').replaceAll("&amp;", "&")) as Record<string, string>;
+  const t = textos(corpo({ produtos: [sku("101")], conteudo: { sacola_pagar: "Fechar pedido" } }));
+  assert.equal(t.pagar, "Fechar pedido");
+  assert.equal(t.total, "Total");
+  assert.match(t.prazo!, /\{prazo\}/);
+  assert.match(html({ produtos: [sku("101")] }), /girumo:opcoes/);
+});

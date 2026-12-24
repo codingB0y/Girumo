@@ -80,11 +80,13 @@ test("PATCH: sem os termos, sem o Google ou sem a conta, não liga; desligar sem
   const ligar = async () => { const r = await PATCH(pedir({ id: LISTA, plataforma: "google", ligado: true })); return [r.status, (await r.json()).error]; };
   const conexao = tabelas["GET /rest/v1/googleads_connections"];
   tabelas["GET /rest/v1/googleads_connections"] = [];
-  assert.match(String((await ligar())[1]), /não está conectado/);
+  assert.equal((await ligar())[1], "O Google Ads não está conectado. Conecte em Chat do site e tente de novo.");
   tabelas["GET /rest/v1/googleads_connections"] = [{ ...(conexao as object[])[0], status: "reautorizar" }];
   assert.match(String((await ligar())[1]), /não está conectado/);
   tabelas["GET /rest/v1/googleads_connections"] = [{ ...(conexao as object[])[0], customer_id: null }];
-  assert.match(String((await ligar())[1]), /Escolha a conta/);
+  assert.equal((await ligar())[1], "Escolha a conta do Google Ads em Chat do site e tente de novo.");
+  tabelas["GET /rest/v1/journey_sites"] = site({ termos_google_em: "2026-12-02T00:00:00Z" });
+  assert.deepEqual(await ligar(), [400, "Antes de ligar, declare que a loja pode usar a lista de clientes em anúncios."]);
   tabelas["GET /rest/v1/journey_sites"] = site({});
   assert.deepEqual(await ligar(), [400, "Antes de ligar, aceite os termos do Google para listas de clientes."]);
   assert.deepEqual(gravado(), []);
@@ -103,4 +105,12 @@ test("PATCH: papel sem permissão, lista de outra loja e corpo torto não gravam
   assert.deepEqual(gravado(), []);
   tabelas["GET /rest/v1/tenant_settings"] = [{ journey_enabled: false }];
   assert.equal((await GET(pedir())).status, 403);
+});
+
+test("PATCH: lista parada não liga, e desligar sempre pode", async () => {
+  tabelas["GET /rest/v1/audiences"] = respostaDe([{ id: LISTA, preset: null, name: "Parada", rule: { base: "pagou", dias: 30 }, active: false }]);
+  const r = await PATCH(pedir({ id: LISTA, plataforma: "google", ligado: true }));
+  assert.deepEqual([r.status, (await r.json()).error], [400, "Essa lista está parada. Volte a atualizar antes de ligar."]);
+  assert.deepEqual(gravado(), []);
+  assert.equal((await PATCH(pedir({ id: LISTA, plataforma: "google", ligado: false }))).status, 200);
 });
