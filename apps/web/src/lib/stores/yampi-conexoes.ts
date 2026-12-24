@@ -77,6 +77,9 @@ export async function salvarConexaoYampi(
     last_error: null,
     last_check_at: null,
   };
+  // O pedido de teste do frete é de uma conta Yampi: trocou de conta (outro alias), ele sai no mesmo upsert.
+  const antes = await lerConexaoYampi(tenantId);
+  if (antes && antes.alias !== d.alias) Object.assign(linha, { quote_order_id: null, quote_checked_at: null });
   const { data, error } = await getSupabaseAdmin().from(TABLE).upsert(linha, { onConflict: "tenant_id" }).select(COLS);
   if (error) throw new Error(error.message);
   const salva = (data as Linha[] | null)?.[0];
@@ -106,7 +109,13 @@ const VIVAS: StatusYampi[] = ["ativa", "aviso_desativado"];
 export async function atualizarMesmaConexaoYampi(
   tenantId: string,
   userTokenSelado: string | null,
-  patch: PatchConexaoYampi & { webhook_id?: string; webhook_secret?: string; events?: string[] },
+  patch: PatchConexaoYampi & {
+    webhook_id?: string;
+    webhook_secret?: string;
+    events?: string[];
+    quote_order_id?: number | null;
+    quote_checked_at?: string | null;
+  },
 ): Promise<boolean> {
   if (!userTokenSelado) return false;
   const { data, error } = await getSupabaseAdmin()
@@ -118,6 +127,33 @@ export async function atualizarMesmaConexaoYampi(
     .select("tenant_id");
   if (error) throw new Error(error.message);
   return (data ?? []).length > 0;
+}
+
+/**
+ * O pedido de teste (já cancelado) com que a loja deixa o site calcular o frete. Fica fora de `ConexaoYampi`: só o
+ * frete o lê. null = a loja não informou.
+ */
+export async function lerPedidoDeFrete(tenantId: string): Promise<number | null> {
+  const { data, error } = await getSupabaseAdmin().from(TABLE).select("quote_order_id").eq("tenant_id", tenantId).limit(1);
+  if (error) throw new Error(error.message);
+  // bigint pode chegar como texto pelo PostgREST.
+  const id = Number((data as Array<{ quote_order_id: number | string | null }> | null)?.[0]?.quote_order_id);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
+/** Quando o pedido de teste foi conferido; null = não há pedido salvo. */
+export async function lerFreteConferidoEm(tenantId: string): Promise<string | null> {
+  const { data, error } = await getSupabaseAdmin().from(TABLE).select("quote_checked_at").eq("tenant_id", tenantId).limit(1);
+  if (error) throw new Error(error.message);
+  return (data as Array<{ quote_checked_at: string | null }> | null)?.[0]?.quote_checked_at ?? null;
+}
+
+/** Grava (ou limpa, com null) o pedido de teste. false = a conexão mudou no meio. */
+export function salvarPedidoDeFrete(tenantId: string, userTokenSelado: string | null, pedidoId: number | null): Promise<boolean> {
+  return atualizarMesmaConexaoYampi(tenantId, userTokenSelado, {
+    quote_order_id: pedidoId,
+    quote_checked_at: pedidoId === null ? null : new Date().toISOString(),
+  });
 }
 
 /** O aviso criado na Yampi: id e segredo selado. A conexão volta a `ativa`. false = a conexão mudou no meio. */

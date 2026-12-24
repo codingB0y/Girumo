@@ -77,7 +77,7 @@ test("só entra no pacote o que é do navegador: nada de zod, schema, validar, s
   }
   // Quem lê campo é só o arquivo à parte.
   for (const saida of [CARREGADOR, ETIQUETA]) assert.ok(!entradas[saida].some((f) => /formulario-contato/.test(f)), saida);
-  assert.deepEqual(entradas[SACOLA], ["guardada", "link", "navegador"].map((f) => `src/lib/modelos/sacola/${f}.ts`));
+  assert.deepEqual(entradas[SACOLA], ["frete/navegador", "sacola/guardada", "sacola/link", "sacola/navegador"].map((f) => `src/lib/modelos/${f}.ts`));
   for (const fonte of entradas[FOLHA]) assert.match(fonte, /^src\/lib\/chat\/widget\/[a-z0-9.-]+\.css$/);
 });
 
