@@ -1,8 +1,9 @@
 "use client";
 
-import React from "react";
+import React, { type ReactNode } from "react";
 
 import { Folha } from "@/components/painel/folha";
+import type { Aviso } from "@/lib/modelos/avisos";
 import type { Falta } from "@/lib/modelos/publicar";
 import type { Modelo } from "@/lib/modelos/tipos";
 
@@ -11,6 +12,43 @@ import { instrucaoDaFalta, linhasDasVersoes, nomeDaFalta, podePublicarDaFolha, t
 import { ID_LISTA_DE_VERSOES, ID_PERGUNTA_DA_VERSAO, type Publicacao } from "./use-publicacao";
 
 const ERRO = "text-13 font-medium text-danger-700";
+
+/** `kits.1.produtos` é do item 2; numa lista dentro de outra, 2.1. */
+function itemDaLista(campo: string): string {
+  const posicoes = campo.split(".").filter((p) => /^\d+$/.test(p)).map((p) => Number(p) + 1);
+  return posicoes.length ? `, item ${posicoes.join(".")}` : "";
+}
+
+type PropsDoItem = {
+  item: Pick<Falta, "parte" | "campo" | "nome">;
+  nomeDaParte: (parte: string) => string;
+  /** A página terminou de abrir: dá para ir até o campo. */
+  pronto: boolean;
+  aoIr: () => void;
+  children: ReactNode;
+};
+
+/** Um campo numa lista da folha, com o caminho até ele. */
+function ItemDoCampo({ item, nomeDaParte, pronto, aoIr, children }: PropsDoItem) {
+  const onde = `em ${nomeDaParte(item.parte)}${itemDaLista(item.campo)}`;
+  return (
+    <li className="grid gap-2 rounded-lg border border-line-200 p-3">
+      <p className="text-15 font-semibold text-volt-950">
+        {nomeDaFalta(item)} <span className="font-normal text-slate-600">{onde}</span>
+      </p>
+      {children}
+      <button
+        type="button"
+        className={`${SECUNDARIO} justify-self-start`}
+        disabled={!pronto}
+        aria-label={`Ir para ${nomeDaFalta(item)} ${onde}`}
+        onClick={aoIr}
+      >
+        Ir para o campo
+      </button>
+    </li>
+  );
+}
 
 type PropsDasPendencias = {
   faltas: readonly Falta[];
@@ -32,10 +70,7 @@ export function ListaDePendencias(p: PropsDasPendencias) {
       <p className="text-15 text-volt-950">Nada mudou no ar. Resolva o que está abaixo para publicar.</p>
       <ul className="grid gap-3">
         {p.faltas.map((f) => (
-          <li key={f.campo} className="grid gap-2 rounded-lg border border-line-200 p-3">
-            <p className="text-15 font-semibold text-volt-950">
-              {nomeDaFalta(f)} <span className="font-normal text-slate-600">{`em ${p.nomeDaParte(f.parte)}`}</span>
-            </p>
+          <ItemDoCampo key={f.campo} item={f} nomeDaParte={p.nomeDaParte} pronto={p.pronto} aoIr={() => p.aoIr(f)}>
             {f.confirmar ? (
               <>
                 <ul className="grid gap-1 text-15 text-volt-950">
@@ -56,16 +91,7 @@ export function ListaDePendencias(p: PropsDasPendencias) {
             ) : (
               <p className="text-13 text-slate-600">{instrucaoDaFalta(f)}</p>
             )}
-            <button
-              type="button"
-              className={`${SECUNDARIO} justify-self-start`}
-              disabled={!p.pronto}
-              aria-label={`Ir para ${nomeDaFalta(f)} em ${p.nomeDaParte(f.parte)}`}
-              onClick={() => p.aoIr(f)}
-            >
-              Ir para o campo
-            </button>
-          </li>
+          </ItemDoCampo>
         ))}
       </ul>
       {p.erro && <p role="alert" className={ERRO}>{p.erro}</p>}
@@ -133,7 +159,18 @@ export function ListaDeVersoes(p: PropsDasVersoes) {
   );
 }
 
-export function PaginaPublicada({ url, aviso, aoCopiar }: { url: string; aviso: string; aoCopiar: () => void }) {
+type PropsDaPublicada = {
+  url: string;
+  /** A resposta do botão Copiar. */
+  aviso: string;
+  aoCopiar: () => void;
+  avisos: readonly Aviso[];
+  nomeDaParte: (parte: string) => string;
+  aoIr: (aviso: Aviso) => void;
+  pronto: boolean;
+};
+
+export function PaginaPublicada({ url, aviso, aoCopiar, avisos, nomeDaParte, aoIr, pronto }: PropsDaPublicada) {
   return (
     <div className="grid gap-4 pb-2">
       <p className="rounded-lg bg-canvas-100 p-3 text-15 text-volt-950 [overflow-wrap:anywhere]">{url}</p>
@@ -142,6 +179,18 @@ export function PaginaPublicada({ url, aviso, aoCopiar }: { url: string; aviso: 
         <button type="button" className={SECUNDARIO} onClick={aoCopiar}>Copiar</button>
       </div>
       <p role="status" className="text-13 text-slate-600">{aviso}</p>
+      {avisos.length > 0 && (
+        <section aria-labelledby="modelo-avisos" className="grid gap-3 border-t border-line-200 pt-4">
+          <h3 id="modelo-avisos" className="text-15 font-semibold text-volt-950">Confira antes de divulgar</h3>
+          <ul className="grid gap-3">
+            {avisos.map((a) => (
+              <ItemDoCampo key={a.campo} item={a} nomeDaParte={nomeDaParte} pronto={pronto} aoIr={() => aoIr(a)}>
+                <p className="text-13 text-slate-600 [overflow-wrap:anywhere]">{a.texto}</p>
+              </ItemDoCampo>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }
@@ -176,7 +225,17 @@ export function FolhasDePublicacao({ publicacao: p, modelo, mudou, pausada, pron
         )}
       </Folha>
       <Folha aberta={f?.tipo === "publicada"} aoFechar={p.fechar} titulo="Sua página está no ar" testId="modelo-publicada" emQualquerLargura>
-        {f?.tipo === "publicada" && <PaginaPublicada url={f.url} aviso={f.aviso} aoCopiar={() => void p.copiar(f.url)} />}
+        {f?.tipo === "publicada" && (
+          <PaginaPublicada
+            url={f.url}
+            aviso={f.aviso}
+            aoCopiar={() => void p.copiar(f.url)}
+            avisos={f.avisos}
+            nomeDaParte={nomeDaParte}
+            aoIr={p.irPara}
+            pronto={pronto && !ocupado}
+          />
+        )}
       </Folha>
       <Folha aberta={f?.tipo === "versoes"} aoFechar={p.fechar} titulo="Versões publicadas" testId="modelo-versoes" emQualquerLargura>
         {f?.tipo === "versoes" && !f.dados && !f.erro && <p role="status" className="pb-4 text-15 text-slate-600">Carregando as versões…</p>}

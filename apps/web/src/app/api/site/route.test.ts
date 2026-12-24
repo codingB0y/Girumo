@@ -86,6 +86,10 @@ function bancoInicial(): Record<string, Linha[]> {
     uploads: [envio(LOJA, CAMINHO_MINHA), envio(OUTRA, CAMINHO_ALHEIA)],
     tenant_settings: [LOJA, OUTRA, RAJADA_CRIAR, RAJADA_SALVAR].map((t) => ({ tenant_id: t, site_enabled: true })),
     site_pages: [pagina(LOJA, PAGINA, "/inicio"), pagina(OUTRA, PAGINA_DA_OUTRA, "/grupo-vip")],
+    site_redirects: [
+      { tenant_id: LOJA, from_path: "/antiga", to_path: "/inicio" },
+      { tenant_id: OUTRA, from_path: "/da-outra", to_path: "/grupo-vip" },
+    ],
     site_settings: [
       { tenant_id: LOJA, slug: "loja-exemplo", brand: { nome: "Loja Exemplo" }, menu: [], tracking: {}, updated_at: AGORA },
       { tenant_id: OUTRA, slug: "outra-loja", brand: { nome: "Outra" }, menu: [], tracking: {}, updated_at: AGORA },
@@ -328,7 +332,8 @@ test("GET página: rascunho cru, marca, endereço e as listas da loja", async ()
   assert.equal(corpo.endereco, "loja-exemplo");
   assert.deepEqual(corpo.campanhas, [{ id: VIP, nome: "VIP", slug: "vip" }]);
   assert.deepEqual(corpo.chats, [{ id: "chat-da-loja", nome: "Atendimento" }]);
-  assert.deepEqual(corpo.paginas, [{ caminho: "/inicio", nome: "Página" }]);
+  assert.deepEqual(corpo.paginas, [{ caminho: "/inicio", nome: "Página", situacao: "rascunho" }]);
+  assert.deepEqual(corpo.redirecionamentos, { "/antiga": "/inicio" });
   soDaLoja();
 });
 

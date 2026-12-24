@@ -35,6 +35,7 @@ const RESPOSTA: RespostaDoEditor = {
   campanhas: [],
   chats: [],
   paginas: [],
+  redirecionamentos: {},
   publicada: null,
   dominio: null,
   dominioDoSite: null,

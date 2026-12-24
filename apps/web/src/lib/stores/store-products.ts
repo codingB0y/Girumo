@@ -3,6 +3,7 @@ import "server-only";
 import { z } from "zod";
 
 import { lerVideo, MAX_URL_DO_VIDEO } from "@/lib/bio/video";
+import type { ProdutosDosAvisos } from "@/lib/modelos/avisos";
 import { SEM_CATEGORIA, slugDaCategoria } from "@/lib/modelos/caminho";
 import type { ProdutoNaPagina, Vitrine } from "@/lib/modelos/tipos";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
@@ -138,6 +139,17 @@ export async function listarProdutosDaPagina(tenantId: string, skus: readonly st
     const p = paraPagina(l);
     return p.vitrine.visivel ? [p] : [];
   });
+}
+
+/** O que a publicação confere de cada SKU escolhido, também do escondido e do que saiu do catálogo. */
+export async function situacaoDosProdutos(tenantId: string, skus: readonly string[]): Promise<ProdutosDosAvisos> {
+  const porSku = await lerPorSkus(tenantId, skus, "sku_id, name, stock, active, showcase, checkout_host, checkout_token");
+  return new Map([...porSku].map(([sku, l]) => [sku, {
+    nome: l.name,
+    aparece: l.active && lerVitrine(l.showcase).visivel,
+    temEstoque: l.stock === null || l.stock > 0,
+    temLink: Boolean(l.checkout_host && l.checkout_token),
+  }]));
 }
 
 export { slugDaCategoria };

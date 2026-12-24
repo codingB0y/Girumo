@@ -282,3 +282,42 @@ test("PATCH: quem declarou a lista é a sessão; corpo com campo a mais ou de op
   assert.equal(a.listaDeclaradaEm, consentGravado().declarado_em);
   assert.equal(a.vendaSemVisita, true);
 });
+
+// --- O envio de conversões ----------------------------------------------------------------------
+
+const CAMPANHA = "cccccccc-0000-4000-8000-000000000001";
+const envio = (muda: Record<string, unknown> = {}) => ({ conversoes: { yampi_ja_avisa: false, meta_campaign_id: CAMPANHA, google: null, ...muda } });
+const comPixel = (id: string, capi_token = "t".repeat(60)) => [{ id, name: "Campanha", metadata: { settings: { integracoes: { meta: { pixel_id: "111111", capi_token, evento: "Lead" } } } } }];
+
+test("PATCH conversoes: grava o que a loja conectou, desliga com null, e o GET devolve sem o código do pixel", async () => {
+  assert.equal(((await (await GET(pedir())).json()) as AjustesDaJornada).conversoes, null);
+  tabelas["GET /rest/v1/campaign_groups"] = comPixel(CAMPANHA);
+  const r = await PATCH(pedir(envio()));
+  assert.equal(r.status, 200);
+  const texto = await r.text();
+  assert.deepEqual((JSON.parse(texto) as AjustesDaJornada).conversoes, envio().conversoes);
+  assert.ok(!texto.includes("tttttttttt"));
+  assert.equal(escritas().at(-1)?.url.searchParams.get("tenant_id"), `eq.${MINHA}`);
+  assert.equal(((await (await PATCH(pedir({ conversoes: null }))).json()) as AjustesDaJornada).conversoes, null);
+  for (const c of doBanco()) assert.equal(c.url.searchParams.get("tenant_id"), `eq.${MINHA}`, c.url.pathname);
+});
+
+test("PATCH conversoes: campanha de fora ou sem código, conta não conectada, operador e corpo torto não gravam", async () => {
+  tabelas["GET /rest/v1/googleads_connections"] = [];
+  for (const [campanhas, corpo] of [
+    [comPixel("cccccccc-0000-4000-8000-000000000002"), envio()],
+    [comPixel(CAMPANHA, ""), envio()],
+    [comPixel(CAMPANHA), envio({ google: { account_id: "1234567890", contato_bom: null, venda: "22" } })],
+    [comPixel(CAMPANHA), envio({ google: { account_id: "123 OR 1=1", contato_bom: null, venda: "22" } })],
+    [comPixel(CAMPANHA), envio({ google: { account_id: "1234567890", contato_bom: "22", venda: "22" } })],
+    [comPixel(CAMPANHA), envio({ outro: 1 })],
+  ] as const) {
+    tabelas["GET /rest/v1/campaign_groups"] = campanhas;
+    const r = await PATCH(pedir(corpo));
+    assert.equal(r.status, 400, JSON.stringify(corpo));
+    assert.doesNotMatch(await r.text(), /1234567890/);
+  }
+  papel = "operator";
+  assert.equal((await PATCH(pedir(envio()))).status, 403);
+  assert.deepEqual(escritas(), []);
+});

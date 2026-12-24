@@ -80,7 +80,8 @@ export function abrirConteudo(
 /** Item de lista reescrito (digitar na legenda) continua o mesmo item: a marca passa do antigo para o novo. */
 const LINHAGENS = new WeakMap<ItemDeLista, object>();
 
-function linhagem(item: ItemDeLista | null): object | null {
+/** A identidade de um item de lista: a mesma depois de digitar nele, subir, descer e desfazer. */
+export function linhagem(item: ItemDeLista | null): object | null {
   if (!item) return null;
   const marca = LINHAGENS.get(item) ?? {};
   LINHAGENS.set(item, marca);

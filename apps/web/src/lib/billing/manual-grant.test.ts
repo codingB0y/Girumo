@@ -4,12 +4,14 @@ import { buildManualGrant, buildManualRevoke, revokeBlockedByStripe } from "./ma
 import { subscriptionAccess } from "./subscription-access";
 
 const AGORA = new Date("2026-09-01T12:00:00.000Z");
+const ADMIN = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const OUTRO = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 
 test("concessao manual produz linha que CONCEDE o plano", () => {
   const row = buildManualGrant({
     tenantId: "t1",
     planId: "p1",
-    adminEmail: "admin@girumo.com",
+    adminUserId: ADMIN,
     now: AGORA,
   });
 
@@ -30,7 +32,7 @@ test("concessao preserva o metadata que ja existia", () => {
   const row = buildManualGrant({
     tenantId: "t1",
     planId: "p1",
-    adminEmail: "admin@girumo.com",
+    adminUserId: ADMIN,
     currentMetadata: { stripe_status: "incomplete_expired", outra: 1 },
     now: AGORA,
   });
@@ -40,7 +42,7 @@ test("concessao preserva o metadata que ja existia", () => {
   assert.equal(row.metadata.stripe_status, "incomplete_expired");
   assert.equal(row.metadata.outra, 1);
   assert.deepEqual(row.metadata.manual_grant, {
-    granted_by: "admin@girumo.com",
+    granted_by: ADMIN,
     granted_at: AGORA.toISOString(),
     reason: null,
   });
@@ -51,7 +53,7 @@ test("metadata invalido no jsonb nao vira spread silencioso", () => {
     const row = buildManualGrant({
       tenantId: "t1",
       planId: "p1",
-      adminEmail: "a@b.com",
+      adminUserId: ADMIN,
       currentMetadata: invalido,
       now: AGORA,
     });
@@ -63,7 +65,7 @@ test("razao e aparada e limitada", () => {
   const row = buildManualGrant({
     tenantId: "t1",
     planId: "p1",
-    adminEmail: "a@b.com",
+    adminUserId: ADMIN,
     reason: `  ${"x".repeat(400)}  `,
     now: AGORA,
   });
@@ -73,7 +75,7 @@ test("razao e aparada e limitada", () => {
   const vazia = buildManualGrant({
     tenantId: "t1",
     planId: "p1",
-    adminEmail: "a@b.com",
+    adminUserId: ADMIN,
     reason: "   ",
     now: AGORA,
   });
@@ -84,14 +86,14 @@ test("revogacao NAO concede plano e mantem o rastro de quem concedeu", () => {
   const concedido = buildManualGrant({
     tenantId: "t1",
     planId: "p1",
-    adminEmail: "admin@girumo.com",
+    adminUserId: ADMIN,
     reason: "cortesia",
     now: AGORA,
   });
 
   const depois = new Date("2026-10-01T12:00:00.000Z");
   const row = buildManualRevoke({
-    adminEmail: "outro@girumo.com",
+    adminUserId: OUTRO,
     currentMetadata: concedido.metadata,
     now: depois,
   });
@@ -102,11 +104,33 @@ test("revogacao NAO concede plano e mantem o rastro de quem concedeu", () => {
     false,
   );
   assert.deepEqual(row.metadata.manual_grant, {
-    granted_by: "admin@girumo.com",
+    granted_by: ADMIN,
     granted_at: AGORA.toISOString(),
     reason: "cortesia",
-    revoked_by: "outro@girumo.com",
+    revoked_by: OUTRO,
     revoked_at: depois.toISOString(),
+  });
+});
+
+test("revogar concessao antiga nao leva adiante o e-mail de quem concedeu", () => {
+  const depois = new Date("2026-10-01T12:00:00.000Z");
+  const row = buildManualRevoke({
+    adminUserId: OUTRO,
+    currentMetadata: {
+      stripe_status: "canceled",
+      manual_grant: { granted_by: "antiga@exemplo.test", granted_at: AGORA.toISOString(), reason: "cortesia" },
+    },
+    now: depois,
+  });
+
+  assert.deepEqual(row.metadata, {
+    stripe_status: "canceled",
+    manual_grant: {
+      granted_at: AGORA.toISOString(),
+      reason: "cortesia",
+      revoked_by: OUTRO,
+      revoked_at: depois.toISOString(),
+    },
   });
 });
 

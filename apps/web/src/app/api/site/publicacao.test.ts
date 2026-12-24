@@ -91,6 +91,7 @@ function bancoInicial(): Record<string, Linha[]> {
     ],
     chat_flows: [chat(LOJA, "gw_aaaaaaaaaaaaaaaa"), chat(LOJA, "gw_bbbbbbbbbbbbbbbb", { status: "draft", published_version: null }), chat(OUTRA, "gw_cccccccccccccccc")],
     uploads: [],
+    store_products: [],
   };
 }
 
@@ -410,7 +411,7 @@ test("publicar: cria a versão 1, põe no ar, invalida e registra no funil", asy
   assert.equal(r.status, 200);
   assert.equal(r.headers.get("cache-control"), "no-store");
   assert.deepEqual((await r.json()) as RespostaDaPublicacao, {
-    rev: 4, versao: 1, url: `${SITE}/s/loja-exemplo/grupo-vip`, situacao: "no_ar",
+    rev: 4, versao: 1, url: `${SITE}/s/loja-exemplo/grupo-vip`, situacao: "no_ar", avisos: [],
   });
   assert.equal(daPagina().status, "no_ar");
   assert.equal(banco.site_page_versions[0].published_by, "usuario-1");
@@ -521,7 +522,7 @@ test("publicar de novo sem mudar nada não cria versão", async () => {
   tags = [];
   const r = await POSTPublicar();
   assert.equal(r.status, 200);
-  assert.deepEqual(await r.json(), { rev: 4, versao: 1, url: `${SITE}/s/loja-exemplo/grupo-vip`, situacao: "no_ar" });
+  assert.deepEqual(await r.json(), { rev: 4, versao: 1, url: `${SITE}/s/loja-exemplo/grupo-vip`, situacao: "no_ar", avisos: [] });
   assert.equal(banco.site_page_versions.length, 1);
   assert.ok(tags.includes(noCaminho("/grupo-vip")));
 });
@@ -534,6 +535,81 @@ test("publicar página pausada sem mudança só a religa", async () => {
   assert.equal(((await r.json()) as RespostaDaPublicacao).rev, 5);
   assert.equal(daPagina().status, "no_ar");
   assert.equal(banco.site_page_versions.length, 1);
+});
+
+/** Publica e devolve os avisos: `[parte, campo, texto]`. */
+async function avisosAoPublicar(rascunho: Linha): Promise<string[][]> {
+  daPagina().draft = { ...PRONTO, ...rascunho };
+  const r = await POSTPublicar();
+  assert.equal(r.status, 200, JSON.stringify(rascunho));
+  assert.equal(daPagina().status, "no_ar");
+  return ((await r.json()) as RespostaDaPublicacao).avisos.map((a) => [a.parte, a.campo, a.texto]);
+}
+
+test("publicar: botão para página fora do ar avisa e não trava; o endereço antigo vale pela página de agora", async () => {
+  const contato = pagina(LOJA, randomUUID(), "/contato", { name: "Contato" });
+  banco.site_pages.push(contato, pagina(OUTRA, randomUUID(), "/contato", { name: "Da outra", status: "pausada" }));
+  banco.site_redirects = [
+    { tenant_id: LOJA, from_path: "/fale", to_path: "/contato" },
+    { tenant_id: OUTRA, from_path: "/fale", to_path: "/da-outra" },
+  ];
+  const para = (caminho: string) => avisosAoPublicar({ botao: { tipo: "pagina", caminho } });
+
+  const [[parte, campo, texto]] = await para("/contato");
+  assert.deepEqual([parte, campo], ["chamada", "botao"]);
+  assert.match(texto, /^“Contato” ainda não está no ar\./);
+  assert.match((await para("/fale"))[0][2], /^“Contato” ainda não está no ar\./);
+  contato.status = "pausada";
+  assert.match((await para("/contato"))[0][2], /^“Contato” está pausada\./);
+  contato.status = "no_ar";
+  assert.deepEqual([...(await para("/contato")), ...(await para("/fale"))], []);
+  // Para ela mesma: publicar a põe no ar.
+  daPagina().status = "rascunho";
+  assert.deepEqual(await para("/grupo-vip"), []);
+  soDaLoja();
+});
+
+const produto = (tenantId: string, sku: number, extra: Linha = {}): Linha => ({
+  tenant_id: tenantId, sku_id: sku, product_id: sku, name: `Produto ${sku}`, active: true, stock: 3, showcase: {},
+  checkout_host: "pagar.loja.test", checkout_token: `tok${sku}`, ...extra,
+});
+
+test("publicar: produto que não aparece avisa e nunca trava, só com o que é da loja", async () => {
+  banco.store_products = [
+    produto(LOJA, 1), produto(LOJA, 2, { showcase: { visivel: false } }), produto(LOJA, 3, { active: false }), produto(OUTRA, 5, { name: "Da outra" }),
+  ];
+  assert.deepEqual(await avisosAoPublicar({ produtos: ["1"] }), []);
+  // Nem com todos fora: a loja precisa poder mexer na página enquanto o produto não volta.
+  assert.deepEqual(await avisosAoPublicar({ produtos: ["2", "3"] }), [
+    ["vitrine", "produtos", "“Produto 2” e “Produto 3”: escondidos ou fora do catálogo. Não aparecem na página."],
+  ]);
+  assert.match((await avisosAoPublicar({ produtos: ["5"] }))[0][2], /^“5”: escondido ou fora do catálogo\./);
+  soDaLoja();
+});
+
+test("publicar: onde a página vende, sem estoque e sem link de pagamento também avisam", async () => {
+  const registro = MODELOS_PRONTOS as Record<string, unknown>;
+  const [chamada, beneficios] = modeloDeTeste.partes;
+  const vende = { id: "kits", nome: "Kits", campos: [{ id: "produtos", nome: "Produtos", tipo: "produtos", min: 1, max: 4, papel: "compra" }] };
+  registro["grupo-vip"] = { modelo: { ...modeloDeTeste, partes: [chamada, beneficios, vende] } };
+  try {
+    banco.store_products = [produto(LOJA, 1, { checkout_token: null }), produto(LOJA, 2, { stock: 0 }), produto(LOJA, 3, { stock: null })];
+    assert.deepEqual((await avisosAoPublicar({ produtos: ["1", "2", "3"] })).map((a) => a[2]), [
+      "Sem estoque agora: “Produto 2”. Não dá para comprar até o estoque voltar. " +
+      "Sem link de pagamento: “Produto 1”. Sem o WhatsApp da loja cadastrado, o botão aparece como “Indisponível”.",
+    ]);
+  } finally {
+    registro["grupo-vip"] = { modelo: modeloDeTeste };
+  }
+});
+
+test("publicar: sem conseguir ler os produtos, nada vai ao ar", async () => {
+  daPagina().draft = { ...PRONTO, produtos: ["1"] };
+  quebrado = { "GET store_products": "antes" };
+  const r = await POSTPublicar();
+  assert.equal(r.status, 500);
+  assert.ok(!(await r.text()).includes("segredo"));
+  assert.deepEqual(escritas(), []);
 });
 
 test("publicar: foto de exemplo e promessa sem confirmar travam, sem gravar nada", async () => {

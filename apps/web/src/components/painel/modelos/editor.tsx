@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 
 import { AcoesDePublicacao } from "./acoes-de-publicacao";
 import { CamposDaParte } from "./campos";
-import { focarDepois, SECUNDARIO, type Formulario } from "./formulario";
+import { dadosDosAvisos, focarDepois, SECUNDARIO, type Formulario } from "./formulario";
 import { FolhasDePublicacao } from "./folhas-de-publicacao";
 import { CartaoDaPagina } from "./pagina-inteira";
 import { PartesDaPagina } from "./partes-da-pagina";
@@ -229,6 +229,7 @@ export function TelaDoEditor({ editor, selecao, aba, largura, aoEscolherParte, a
       ...(recusado && editor.falha ? [[recusado, editor.falha] as const] : []),
       ...editor.erros.map((e) => [e.campo, e.mensagem] as const),
     ]),
+    avisos: dadosDosAvisos(resposta, editor.produtos, editor.produtosFalharam),
     aplicar: editor.aplicar,
   };
   const problema = situacao === "conflito" || situacao === "falhou" || situacao === "invalido";

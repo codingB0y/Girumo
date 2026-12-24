@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, test } from "node:test";
 
+import { VARIAVEL_DA_CONTA } from "@/lib/google/conta-de-servico";
 import { AGENDA_DA_FAXINA } from "@/lib/jornada/vendas/rodada";
 
 import { GET } from "./route";
@@ -24,6 +25,10 @@ const servidor = createServer((req, res) => {
     const responder = (status: number, dados: unknown) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(dados));
     if (foraDoAr.includes(tabela)) return responder(500, { message: "falhou para pessoa@exemplo.com.br" });
     if (tabela === "tenant_settings") return responder(200, ligadas.map((tenant_id) => ({ tenant_id })));
+    // O endereço ligado não está nos sites da loja (`journey_sites` vazio): a tarefa da busca para antes do Google.
+    if (tabela === "organic_properties") {
+      return responder(200, [{ tenant_id: LOJA, property: "sc-domain:loja-exemplo.com.br", host: "loja-exemplo.com.br", status: "ativa" }]);
+    }
     if (tabela === "journey_sources") return responder(200, [{ source: "x", cursor: null, state: {} }]);
     if (tabela === "googleads_connections") {
       // A lista de lojas vem em vetor; a conexão de uma loja, em objeto (`maybeSingle`).
@@ -44,6 +49,8 @@ beforeEach(() => {
   process.env.INTEGRATIONS_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString("base64");
   process.env.GOOGLE_OAUTH_CLIENT_ID = "cliente-exemplo.apps.googleusercontent.com";
   process.env.GOOGLE_OAUTH_CLIENT_SECRET = "segredo-exemplo";
+  delete process.env[VARIAVEL_DA_CONTA];
+  delete process.env.ZERNIO_API_KEY;
   chamadas = [];
   ligadas = [];
   foraDoAr = [];
@@ -109,4 +116,68 @@ test("banco fora do ar: 500, sem dado de pessoa no log nem na resposta", async (
   const lista = await GET(pedido());
   assert.deepEqual([lista.status, await lista.json()], [500, { error: "falhou" }]);
   assert.doesNotMatch(corpo + JSON.stringify(log.mock.calls.map((c) => c.arguments)), /pessoa@exemplo/);
+});
+
+/** Chave que não assina nada: estes testes nunca chegam a pedir token. */
+const comContaDeServico = () => {
+  process.env[VARIAVEL_DA_CONTA] = JSON.stringify({ client_email: "conta@projeto-exemplo.iam.gserviceaccount.com", private_key: "PRIVATE KEY de mentira" });
+};
+
+test("busca de graça sem as credenciais do Google Ads: roda sozinha", async () => {
+  comContaDeServico();
+  delete process.env.GOOGLE_OAUTH_CLIENT_ID;
+  ligadas = [LOJA];
+  const r = await GET(pedido());
+  assert.deepEqual([r.status, await r.json()], [200, { ok: true, lojas: 1, feitas: { busca_de_graca: 0 }, limpos: null, erros: 0 }]);
+  assert.ok(chamadas.includes("PATCH organic_properties"));
+  assert.ok(!chamadas.some((c) => c.includes("googleads_connections") || c.includes("ad_accounts")));
+});
+
+test("com as duas credenciais: o gasto e a busca, e a resposta junta as contagens", async () => {
+  comContaDeServico();
+  ligadas = [LOJA];
+  const r = await GET(pedido());
+  assert.deepEqual([r.status, await r.json()], [200, { ok: true, lojas: 2, feitas: { google_ads: 0, google_palavras: 0, busca_de_graca: 0 }, limpos: null, erros: 0 }]);
+});
+
+test("a lista de uma rodada cai: a outra termina; as duas caem: falhou", async (t) => {
+  const log = t.mock.method(console, "error", () => {});
+  comContaDeServico();
+  ligadas = [LOJA];
+  foraDoAr = ["organic_properties"];
+  const uma = await GET(pedido());
+  assert.deepEqual([uma.status, await uma.json()], [500, { ok: false, lojas: 1, feitas: { google_ads: 0, google_palavras: 0 }, limpos: null, erros: 1 }]);
+  foraDoAr = ["tenant_settings"];
+  const duas = await GET(pedido());
+  assert.deepEqual([duas.status, await duas.json()], [500, { error: "falhou" }]);
+  assert.doesNotMatch(JSON.stringify(log.mock.calls.map((c) => c.arguments)), /pessoa@exemplo/);
+});
+
+test("sem as credenciais do Google, a Meta roda assim mesmo; e nenhuma loja conectada responde 200", async () => {
+  process.env.ZERNIO_API_KEY = "chave-de-teste";
+  delete process.env.GOOGLE_OAUTH_CLIENT_ID;
+  delete process.env.INTEGRATIONS_ENCRYPTION_KEY;
+  const r = await GET(pedido());
+  assert.deepEqual([r.status, await r.json()], [200, { ok: true, lojas: 0, feitas: {}, limpos: null, erros: 0 }]);
+  assert.deepEqual(chamadas, ["GET tenant_settings"]);
+});
+
+test("com as duas, cada uma lista as suas lojas; a da Meta falhar não segura o Google", async (t) => {
+  t.mock.method(console, "error", () => {});
+  process.env.ZERNIO_API_KEY = "chave-de-teste";
+  ligadas = [LOJA];
+  foraDoAr = ["meta_ads_connections"];
+  const r = await GET(pedido());
+  assert.equal(r.status, 500);
+  assert.deepEqual((await r.json()).feitas, { google_ads: 0, google_palavras: 0 });
+});
+
+test("com as três, a lista de uma cai e as outras duas terminam", async (t) => {
+  t.mock.method(console, "error", () => {});
+  process.env.ZERNIO_API_KEY = "chave-de-teste";
+  comContaDeServico();
+  ligadas = [LOJA];
+  foraDoAr = ["meta_ads_connections"];
+  const r = await GET(pedido());
+  assert.deepEqual([r.status, await r.json()], [500, { ok: false, lojas: 2, feitas: { google_ads: 0, google_palavras: 0, busca_de_graca: 0 }, limpos: null, erros: 1 }]);
 });

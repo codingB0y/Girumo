@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createVerify, generateKeyPairSync } from "node:crypto";
 import { test } from "node:test";
 
-import { contaDeServico, criarTokenDeAcesso, VARIAVEL_DA_CONTA } from "./conta-de-servico";
+import { contaDeServico, criarTokenDeAcesso, ESCOPO_BUSCA, tokenDaBusca, tokenDeAcesso as tokenPadrao, VARIAVEL_DA_CONTA } from "./conta-de-servico";
 
 const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const PEM = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
@@ -88,4 +88,14 @@ test("token: erro do endpoint não lança e não vaza a chave nem a resposta", a
     const r = await criarTokenDeAcesso()(c.deps);
     assert.equal(r, null);
   }
+});
+
+test("token da busca: escopo só de leitura do Search Console e cache separado do de envio", async () => {
+  assert.equal(ESCOPO_BUSCA, "https://www.googleapis.com/auth/webmasters.readonly");
+  const c = cenario();
+  assert.equal(await tokenDaBusca(c.deps), "tok-1");
+  const jwt = new URLSearchParams(String(c.pedidos[0].init.body)).get("assertion") ?? "";
+  assert.equal(JSON.parse(b64(jwt.split(".")[1])).scope, ESCOPO_BUSCA);
+  assert.equal(await tokenPadrao(c.deps), "tok-2");
+  assert.equal(await tokenDaBusca(c.deps), "tok-1");
 });

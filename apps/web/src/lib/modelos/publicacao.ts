@@ -10,11 +10,13 @@ import { ajustesDoSite } from "@/lib/stores/site-ajustes";
 import {
   listarPaginas, listarRedirecionamentos, paginaDaLoja, publicadaDaPagina, publicarPagina, salvarPagina, type PaginaDoEditor,
 } from "@/lib/stores/site-paginas";
+import { situacaoDosProdutos } from "@/lib/stores/store-products";
 import { getChatEnabled } from "@/lib/stores/tenant-settings";
 
+import { avisosDaPublicacao } from "./avisos";
 import { ehCaminhoDeRascunho, slugDoTitulo } from "./blog/artigos";
 import { invalidarPaginaDoSite } from "./cache";
-import { conteudoSeguro } from "./campos";
+import { conteudoSeguro, skusDoModelo } from "./campos";
 import { trocarLoja } from "./contexto";
 import { garantirEnderecoDaLoja } from "./endereco-da-loja";
 import { lerMarca } from "./marca";
@@ -55,24 +57,28 @@ export async function registrarNoFunil(tenantId: string, pagina: { modelo: strin
   }
 }
 
-/** O que falta, com o que a loja tem agora: marca, campanhas com link, chats que atendem e páginas. */
+/** O que falta e o que avisar, com o que a loja tem agora: marca, campanhas com link, chats que atendem, páginas e produtos. */
 async function conferir(tenantId: string, pagina: PaginaDoEditor) {
   const pronto = modeloPronto(pagina.modelo);
   const trazido = pronto && conteudoNaVersao(pronto, pagina.rascunho, pagina.versaoDoModelo);
   if (!pronto || !trazido) return null;
-  const [ajustes, campanhas, chats, chatLigado, paginas, redirecionamentos] = await Promise.all([
+  const { modelo } = pronto;
+  const conteudo = conteudoSeguro(modelo, trazido);
+  const [ajustes, campanhas, chats, chatLigado, paginas, redirecionamentos, produtos] = await Promise.all([
     ajustesDoSite(tenantId),
     campanhasDaLoja(tenantId),
     listarChats(tenantId),
     getChatEnabled(tenantId),
     listarPaginas(tenantId),
     listarRedirecionamentos(tenantId),
+    situacaoDosProdutos(tenantId, skusDoModelo(modelo, conteudo)),
   ]);
+  const marca = lerMarca(ajustes?.marca);
   const base = {
-    modelo: pronto.modelo,
-    conteudo: conteudoSeguro(pronto.modelo, trazido),
+    modelo,
+    conteudo,
     escondidas: pagina.escondidas,
-    marca: lerMarca(ajustes?.marca),
+    marca,
     grupos: Object.fromEntries(campanhas.flatMap((c) => (c.slug ? [[c.id, c.slug]] : []))),
     chats: chatLigado
       ? chats.filter((c) => c.situacao === "published" && c.versaoPublicada !== null).map((c) => c.publicId)
@@ -80,7 +86,16 @@ async function conferir(tenantId: string, pagina: PaginaDoEditor) {
     // Endereço antigo que redireciona também leva a uma página.
     caminhos: [...paginas.map((p) => p.caminho), ...Object.keys(redirecionamentos)],
   };
-  return (confirmadas: readonly string[]) => faltaParaPublicar({ ...base, confirmadas });
+  return {
+    faltasCom: (confirmadas: readonly string[]) => faltaParaPublicar({ ...base, confirmadas }),
+    avisos: avisosDaPublicacao(base, {
+      // Publicar põe esta página no ar: botão dela para ela mesma funciona.
+      paginas: paginas.map((p) => (p.id === pagina.id ? { ...p, situacao: "no_ar" as const } : p)),
+      redirecionamentos,
+      produtos,
+      whatsapp: marca.whatsapp !== null,
+    }),
+  };
 }
 
 /** Endereços tentados quando dois artigos têm o mesmo título. */
@@ -125,8 +140,9 @@ export async function publicarAPagina(o: {
   const pagina = await paginaDaLoja(tenantId, id);
   if (!pagina) return naoAchou();
   if (pagina.rev !== o.rev) return conflito();
-  const faltasCom = await conferir(tenantId, pagina);
-  if (!faltasCom) return semModelo();
+  const conferida = await conferir(tenantId, pagina);
+  if (!conferida) return semModelo();
+  const { faltasCom, avisos } = conferida;
 
   // Só entra em `confirmed` a promessa que estava mesmo esperando.
   const novas = faltasCom(pagina.confirmadas).flatMap((f) => (f.confirmar && o.confirmar.includes(f.confirmar) ? [f.confirmar] : []));
@@ -175,5 +191,5 @@ export async function publicarAPagina(o: {
   await registrarNoFunil(tenantId, { modelo: pagina.modelo, caminho });
   const url = enderecoPublico({ site: getPublicSiteUrl(), loja, dominios, caminho });
   const mudou = caminho === pagina.caminho ? {} : { caminho };
-  return resposta({ rev, versao, url, situacao: "no_ar", ...mudou } satisfies RespostaDaPublicacao, 200);
+  return resposta({ rev, versao, url, situacao: "no_ar", avisos, ...mudou } satisfies RespostaDaPublicacao, 200);
 }

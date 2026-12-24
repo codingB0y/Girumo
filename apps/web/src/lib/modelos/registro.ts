@@ -8,6 +8,7 @@ import { modeloArtigo } from "./blog/artigo";
 import { modeloBlog } from "./blog/lista";
 import { modeloCatalogo } from "./catalogo";
 import { modeloGrupoVip } from "./grupo-vip";
+import { modeloLoja } from "./loja";
 import { modeloOferta } from "./oferta";
 import { modeloQuiz } from "./quiz";
 import type { IdDoModelo, Modelo } from "./tipos";
@@ -25,6 +26,7 @@ export const MODELOS_PRONTOS: Readonly<Partial<Record<IdDoModelo, ModeloPronto>>
   quiz: { modelo: modeloQuiz },
   catalogo: { modelo: modeloCatalogo },
   oferta: { modelo: modeloOferta },
+  loja: { modelo: modeloLoja },
   blog: { modelo: modeloBlog },
   artigo: { modelo: modeloArtigo },
 };

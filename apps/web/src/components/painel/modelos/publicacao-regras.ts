@@ -30,7 +30,7 @@ const INSTRUCOES: Record<Falta["motivo"], string> = {
 };
 
 /** No texto em blocos o campo acaba no número do bloco (`corpo.3`): o nome diz qual é. */
-export function nomeDaFalta(f: Falta): string {
+export function nomeDaFalta(f: Pick<Falta, "campo" | "nome">): string {
   const bloco = /\.(\d+)$/.exec(f.campo);
   return bloco ? `${f.nome}, bloco ${Number(bloco[1]) + 1}` : f.nome;
 }

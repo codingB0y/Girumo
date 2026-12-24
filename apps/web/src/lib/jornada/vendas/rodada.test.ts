@@ -169,7 +169,21 @@ test("motivoSemDado deixa passar só `lugar: código`", () => {
   assert.equal(motivoSemDado("x"), "erro inesperado");
 });
 
-test("as tarefas: crédito por último, uma fonte cada, e a soma dos prazos cabe na rodada", () => {
-  assert.deepEqual(TAREFAS.map((t) => t.fonte), ["bling", "yampi", "vendas", "credito"]);
+test("as tarefas: crédito depois das vendas, e conversões por último, uma fonte cada, e a soma dos prazos cabe na rodada", () => {
+  assert.deepEqual(TAREFAS.map((t) => t.fonte), ["bling", "yampi", "vendas", "credito", "conversoes"]);
   assert.ok(TAREFAS.reduce((s, t) => s + t.prazoMs, 0) <= 240_000);
+});
+
+test("tarefa que reparte: a loja de fila cheia leva só a parte dela, e a última ainda tem vez", async () => {
+  const lojas = ["l1", "l2", "l3"];
+  const m = mundo({ lojas, inicio: 0 });
+  const usado: number[] = [];
+  const cheia: Tarefa = { fonte: "conversoes", prazoMs: 30_000, repartir: true, rodar: async (c) => {
+    const de = m.relogio.agora;
+    while (!c.acabou()) m.relogio.agora += 1_000;
+    usado.push(m.relogio.agora - de);
+    return { feitas: 1, aviso: null };
+  } };
+  const r = await executarRodada(m.deps, [cheia], null);
+  assert.deepEqual([usado, r.feitas], [[10_000, 10_000, 10_000], { conversoes: 3 }]);
 });

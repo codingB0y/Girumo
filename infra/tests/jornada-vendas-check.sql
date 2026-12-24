@@ -570,7 +570,7 @@ begin
   perform public.journey_clean(90, 400, 100000);
   perform pg_temp.espera((select count(*) filter (where path like '/ontem-%') = 394 and count(*) filter (where path in ('/401', '/fica-1')) = 0
     and count(*) filter (where path like '/fica-%') = 5 from public.journey_pages where tenant_id = ta), 'clean: loja com mais de 400 páginas');
-  perform pg_temp.espera(public.journey_clean(90, 400, 100000) = '{"eventos": 0, "visitas": 0, "visitantes": 0, "vendas": 0, "paginas": 0, "termos": 0, "cliques": 0}', 'clean: a segunda vez devolve zero');
+  perform pg_temp.espera(public.journey_clean(90, 400, 100000) = '{"eventos": 0, "visitas": 0, "visitantes": 0, "vendas": 0, "paginas": 0, "termos": 0, "cliques": 0, "conversoes": 0, "buscas": 0}', 'clean: a segunda vez devolve zero');
   perform pg_temp.zera(ta);
 end $$;
 

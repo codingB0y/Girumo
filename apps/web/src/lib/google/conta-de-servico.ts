@@ -9,7 +9,9 @@ import { createSign } from "node:crypto";
  */
 
 export const VARIAVEL_DA_CONTA = "GOOGLE_ADS_SERVICE_ACCOUNT_JSON";
-const ESCOPO = "https://www.googleapis.com/auth/datamanager";
+const ESCOPO_ENVIO = "https://www.googleapis.com/auth/datamanager";
+/** Ler o Search Console, e só ler. */
+export const ESCOPO_BUSCA = "https://www.googleapis.com/auth/webmasters.readonly";
 const ENDPOINT_DO_TOKEN = "https://oauth2.googleapis.com/token";
 const TEMPO_LIMITE_MS = 5_000;
 const FOLGA_MS = 60_000;
@@ -42,10 +44,10 @@ const DEPS = (): DepsDoToken => ({ fetch, agora: () => Date.now(), conta: contaD
 
 const b64url = (v: string | Buffer) => Buffer.from(v).toString("base64url");
 
-function assertiva(conta: ContaDeServico, agoraMs: number): string {
+function assertiva(conta: ContaDeServico, escopo: string, agoraMs: number): string {
   const iat = Math.floor(agoraMs / 1000);
   const cabecalho = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
-  const claims = b64url(JSON.stringify({ iss: conta.email, scope: ESCOPO, aud: ENDPOINT_DO_TOKEN, iat, exp: iat + 3600 }));
+  const claims = b64url(JSON.stringify({ iss: conta.email, scope: escopo, aud: ENDPOINT_DO_TOKEN, iat, exp: iat + 3600 }));
   const assinatura = createSign("RSA-SHA256").update(`${cabecalho}.${claims}`).sign(conta.chavePrivada);
   return `${cabecalho}.${claims}.${b64url(assinatura)}`;
 }
@@ -54,7 +56,7 @@ function assertiva(conta: ContaDeServico, agoraMs: number): string {
  * Devolve uma função que entrega o token de acesso, guardado em memória até 60 s antes de vencer.
  * Devolve `null` (nunca lança, nunca escreve o motivo) se não há credencial ou o Google recusou.
  */
-export function criarTokenDeAcesso(): (deps?: DepsDoToken) => Promise<string | null> {
+export function criarTokenDeAcesso(escopo = ESCOPO_ENVIO): (deps?: DepsDoToken) => Promise<string | null> {
   let guardado: { token: string; venceEm: number } | null = null;
   return async (deps = DEPS()) => {
     try {
@@ -66,7 +68,7 @@ export function criarTokenDeAcesso(): (deps?: DepsDoToken) => Promise<string | n
         headers: { "content-type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({
           grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
-          assertion: assertiva(deps.conta, agora),
+          assertion: assertiva(deps.conta, escopo, agora),
         }).toString(),
         signal: AbortSignal.timeout(TEMPO_LIMITE_MS),
       });
@@ -82,5 +84,6 @@ export function criarTokenDeAcesso(): (deps?: DepsDoToken) => Promise<string | n
   };
 }
 
-/** O token do processo: um cache só para todas as lojas (a conta de serviço é a mesma). */
+/** Os tokens do processo: um cache por escopo, para todas as lojas (a conta de serviço é a mesma). */
 export const tokenDeAcesso = criarTokenDeAcesso();
+export const tokenDaBusca = criarTokenDeAcesso(ESCOPO_BUSCA);

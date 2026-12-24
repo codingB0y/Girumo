@@ -1,4 +1,5 @@
 import { criarTarefaBling } from "./bling";
+import { criarTarefaConversoes } from "./conversoes";
 import { criarTarefaCredito } from "./credito";
 import { criarTarefaVendas } from "./manuais";
 import { criarTarefaYampi } from "./yampi";
@@ -13,6 +14,8 @@ export const AGENDA_DA_FAXINA = "0 7 * * *";
 /** Nenhuma tarefa começa depois disto: sobra 1 min dos 300 s da rota para a que está no meio terminar. */
 const PRAZO_DA_RODADA_MS = 240_000;
 const CADENCIA_MS = 5 * 60_000;
+/** Menos que isto não dá para ler o banco e fazer uma chamada. */
+const PARTE_MINIMA_MS = 3_000;
 
 /** A linha de `journey_sources` na mão desta rodada. `trava` é o que prova que ainda é ela. */
 export type FonteAberta = {
@@ -42,6 +45,8 @@ export type Tarefa = {
   fonte: string;
   /** Somando todas as lojas da rodada. */
   prazoMs: number;
+  /** Fala com serviço de fora: cada loja leva uma parte igual do que sobra, e a de fila cheia não gasta a vez das outras. */
+  repartir?: boolean;
   rodar: (c: ContextoDaTarefa) => Promise<ResultadoDaTarefa>;
 };
 
@@ -117,9 +122,11 @@ export async function executarRodada(deps: DepsDaRodada, tarefas: readonly Taref
   resumo.lojas = lojas.length;
   for (const t of tarefas) {
     const ate = Math.min(deps.agora() + t.prazoMs, fim);
-    const acabou = () => deps.agora() >= ate;
-    for (const tenantId of lojas) {
-      if (acabou()) break;
+    for (const [i, tenantId] of lojas.entries()) {
+      const agora = deps.agora();
+      if (agora >= ate) break;
+      const ateLoja = t.repartir ? agora + Math.max((ate - agora) / (lojas.length - i), PARTE_MINIMA_MS) : ate;
+      const acabou = () => deps.agora() >= Math.min(ateLoja, ate);
       try {
         const feitas = await rodarNaLoja(deps, t, tenantId, new Date(inicio), acabou);
         resumo.feitas[t.fonte] = (resumo.feitas[t.fonte] ?? 0) + feitas;
@@ -133,7 +140,7 @@ export async function executarRodada(deps: DepsDaRodada, tarefas: readonly Taref
 }
 
 /**
- * Na ordem em que rodam; `credito` por último, para pegar o que as outras acabaram de gravar. Tarefa nova: um arquivo
- * que devolve uma `Tarefa` e uma linha aqui. A soma dos prazos cabe em `PRAZO_DA_RODADA_MS`: quem chega diminui os outros.
+ * Na ordem em que rodam; `credito` depois das vendas, para pegar o que elas acabaram de gravar, e `conversoes` por último,
+ * com a origem pronta. Tarefa nova: um arquivo que devolve uma `Tarefa` e uma linha aqui. A soma dos prazos cabe em `PRAZO_DA_RODADA_MS`: quem chega diminui os outros.
  */
-export const TAREFAS: readonly Tarefa[] = [criarTarefaBling(), criarTarefaYampi(), criarTarefaVendas(), criarTarefaCredito()];
+export const TAREFAS: readonly Tarefa[] = [criarTarefaBling(), criarTarefaYampi(), criarTarefaVendas(), criarTarefaCredito(), criarTarefaConversoes()];

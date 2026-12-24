@@ -2,6 +2,7 @@ import "server-only";
 
 import type { FatosDasFontes, Lido } from "@/lib/jornada/fontes";
 import type { Superficie } from "@/lib/jornada/tipos";
+import { lerBusca } from "@/lib/stores/jornada-busca";
 import { contasDeAnuncio } from "@/lib/stores/jornada-gasto";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
@@ -99,7 +100,7 @@ async function conexao<T>(tabela: string, colunas: string, tenantId: string): Pr
 
 export async function fatosDasFontes(tenantId: string, { veGasto }: { veGasto: boolean }): Promise<FatosDasFontes> {
   const ler = <T>(fonte: string, f: () => Promise<T>) => isolada(fonte, tenantId, f);
-  const [v, c, n, t, yampi, bling, instagram, google] = await Promise.all([
+  const [v, c, n, t, yampi, bling, instagram, google, busca] = await Promise.all([
     ler("visitas", () => visitas(tenantId)),
     ler("chat", () => chat(tenantId)),
     ler("numeros", () => numeros(tenantId)),
@@ -123,6 +124,10 @@ export async function fatosDasFontes(tenantId: string, { veGasto }: { veGasto: b
         contas: contas.map(({ status, ultimaLeitura, incluida, aviso }) => ({ status, ultimaLeitura, incluida, aviso })),
       };
     }),
+    ler("busca", async () => {
+      const b = await lerBusca(tenantId);
+      return b && { status: b.status, lidaEm: b.lidaEm, aviso: b.aviso };
+    }),
   ]);
-  return { visitas: v, chat: c, numeros: n, tarefas: t, yampi, bling, instagram, google };
+  return { visitas: v, chat: c, numeros: n, tarefas: t, yampi, bling, instagram, google, busca };
 }

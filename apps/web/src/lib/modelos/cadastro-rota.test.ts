@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { test } from "node:test";
 
 import type { CadastroDoSite } from "@/lib/integracoes/cadastro-do-site";
@@ -48,6 +49,7 @@ function mundo(o: Opcoes = {}) {
   const identificados: unknown[] = [];
   const pacotes: unknown[] = [];
   const origens: unknown[][] = [];
+  const respostas: unknown[][] = [];
   const depois: (() => Promise<unknown>)[] = [];
   const nucleo: DepsDoCadastro = {
     linkPeloSlug: async (slug) => (LINKS[slug] ? ({ id: `link-${slug}`, tenant_id: LINKS[slug], slug } as never) : null),
@@ -71,6 +73,8 @@ function mundo(o: Opcoes = {}) {
       pacotes.push(corpo);
       return { visitaId: "v", visitanteId: "g", pessoaId: null };
     },
+    conversaoNaHora: async () => {},
+    guardarResposta: async (...a) => void respostas.push(a),
     identificar: async (tenantId, i) => {
       identificados.push({ tenantId, ...i });
       return "pessoa";
@@ -99,7 +103,7 @@ function mundo(o: Opcoes = {}) {
   };
   // O Next roda as tarefas de `after` juntas.
   const rodarDepois = () => Promise.all(depois.splice(0).map((t) => t()));
-  return { rota, linhas, capi, identificados, pacotes, origens, rodarDepois };
+  return { rota, linhas, capi, identificados, pacotes, origens, respostas, rodarDepois };
 }
 
 type Pedido = {
@@ -278,15 +282,33 @@ test("Jornada ligada: a linha leva o anúncio da visita, passando a pessoa, e id
   assert.deepEqual(i.chaves, [{ tipo: "telefone", valor: "1100000000" }]);
 });
 
-test("no domínio da loja o cookie não leva sufixo; sem visitante identifica só o telefone", async () => {
+test("no domínio da loja o cookie não leva sufixo; sem o da visita liga só o navegador, sem inventar visita", async () => {
   const m = mundo({ ligada: true });
   await receberCadastro(pedido({ host: "links.loja-a.com.br", corpo: { page_url: "https://links.loja-a.com.br/s/vip" }, headers: { cookie: `_gj=${VISITANTE}` } }), m.rota);
   await m.rodarDepois();
   assert.deepEqual(m.origens, [[A, VISITANTE, { whatsapp: "+5511900000000" }]]);
   assert.equal(m.pacotes.length, 0);
-  const i = m.identificados[0] as { visitante: null; visita: null };
-  assert.equal(i.visitante, null);
+  const i = m.identificados[0] as { visitante: string; visita: null };
+  assert.equal(i.visitante, VISITANTE);
   assert.equal(i.visita, null);
+});
+
+test("sem o cookie da visita, a recusa fica com a pessoa: só medir, GPC com o aviso ligado, e a falta de resposta", async () => {
+  const marca = createHash("sha256").update(A).digest("hex").slice(0, 8);
+  const comAviso = async () => ({ aviso: { modo: "aviso", versao: 3 } }) as never;
+  const casos: [string, Record<string, string>, boolean, object | null][] = [
+    ["só medir", { cookie: `_gjc_${marca}=2.3` }, false, { soMedir: true, versao: 3 }],
+    ["GPC", { "sec-gpc": "1" }, true, { soMedir: true, versao: null }],
+    ["não respondeu", {}, true, { soMedir: false, versao: null }],
+    ["loja sem aviso", {}, false, null],
+  ];
+  for (const [nome, headers, aviso, espera] of casos) {
+    const m = mundo({ ligada: true, nucleo: { identificar: async () => "p1", ...(aviso ? { lerSite: comAviso } : {}) } });
+    await receberCadastro(pedido({ headers }), m.rota);
+    await m.rodarDepois();
+    const [r] = m.respostas as [string, string, { soMedir: boolean; versao: number | null }][];
+    assert.deepEqual(r ? [r[0], r[1], { soMedir: r[2].soMedir, versao: r[2].versao }] : null, espera && [A, "p1", espera], nome);
+  }
 });
 
 test("Jornada desligada: a origem é a da URL, nada de Jornada", async () => {

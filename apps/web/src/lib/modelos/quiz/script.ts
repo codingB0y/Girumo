@@ -52,7 +52,15 @@ export const SCRIPT = `(function () {
   }
 
   function num(id) { return Number(id.slice(1)); }
-  function opcao(q) { return telas["p" + q] ? telas["p" + q].querySelector('.op[data-i="' + e.r[q] + '"]') : null; }
+  function opcao(q) { return telas["p" + q] && !pulada(q) ? telas["p" + q].querySelector('.op[data-i="' + e.r[q] + '"]') : null; }
+  // data-pula="3:0,3": não mostrar se na pergunta 3 a resposta foi a 1ª ou a 4ª. Pulada, ela vale como sem resposta.
+  function pulada(q) {
+    var t = telas["p" + q], regra = t && t.getAttribute("data-pula");
+    if (!regra) return false;
+    var par = regra.split(":"), dada = opcao(Number(par[0]));
+    return Boolean(dada) && par[1].split(",").indexOf(dada.getAttribute("data-i")) >= 0;
+  }
+  function visiveis() { return perguntas.filter(function (id) { return !pulada(num(id)); }); }
   function marcadas() {
     perguntas.forEach(function (id) {
       todos(".op", telas[id]).forEach(function (o) {
@@ -60,9 +68,13 @@ export const SCRIPT = `(function () {
       });
     });
   }
-  function respondeuTudo() { return perguntas.every(function (id) { return opcao(num(id)); }); }
+  function respondeuTudo() { return visiveis().every(function (id) { return opcao(num(id)); }); }
   function bloco(id) { var o = opcao(Number(telas[id].getAttribute("data-de"))); return o ? telas[id].querySelector('[data-op="' + o.getAttribute("data-i") + '"]') : null; }
-  function pula(id) { return (id === "zap" && e.z) || (/^m\\d/.test(id) && !bloco(id)); }
+  function pula(id) {
+    if (id === "zap") return e.z;
+    if (/^p\\d/.test(id)) return pulada(num(id));
+    return /^m\\d/.test(id) && (pulada(num(id)) || !bloco(id));
+  }
   function proximo(id) {
     var i = ordem.indexOf(id) + 1;
     while (i < ordem.length - 1 && pula(ordem[i])) i++;
@@ -70,7 +82,7 @@ export const SCRIPT = `(function () {
   }
   // Uma tela só abre com as perguntas de antes respondidas.
   function liberado(id) {
-    for (var i = 0; i < ordem.indexOf(id); i++) if (/^p\\d/.test(ordem[i]) && !opcao(num(ordem[i]))) return ordem[i];
+    for (var i = 0; i < ordem.indexOf(id); i++) if (/^p\\d/.test(ordem[i]) && !pulada(num(ordem[i])) && !opcao(num(ordem[i]))) return ordem[i];
     return id;
   }
 
@@ -83,9 +95,19 @@ export const SCRIPT = `(function () {
   function ecos() {
     perguntas.forEach(function (id) {
       var q = num(id), o = opcao(q);
-      if (!o) return;
-      poe("r" + q, o.getAttribute("data-r"));
-      poe("f" + q, o.getAttribute("data-f"));
+      if (!o && !pulada(q)) return;
+      poe("r" + q, o ? o.getAttribute("data-r") : "");
+      poe("f" + q, o ? o.getAttribute("data-f") : "");
+    });
+    todos("[data-cita]").forEach(function (el) {
+      el.hidden = el.getAttribute("data-cita").split(" ").some(function (q) { return pulada(Number(q)); });
+    });
+    // O texto escrito para o perfil (a resposta da 1ª pergunta); sem um, o padrão.
+    var perfil = e.r[num(perguntas[0])];
+    todos('[data-perfil="-"]').forEach(function (padrao) {
+      var irmaos = todos("[data-perfil]", padrao.parentNode);
+      var dele = irmaos.filter(function (s) { return s.getAttribute("data-perfil") === String(perfil); })[0] || padrao;
+      irmaos.forEach(function (s) { s.hidden = s !== dele; });
     });
   }
   function cartoes() { return todos("[data-cartao]"); }
@@ -156,6 +178,8 @@ export const SCRIPT = `(function () {
       cartoes().forEach(function (c) { c.hidden = Number(c.getAttribute("data-cartao")) !== x.i; });
       var c = cartaoDe(x.i);
       CAMPOS.forEach(function (n) { poe(n, c.getAttribute("data-v-" + n)); });
+      // Comprar ou pedir no WhatsApp: os botões e textos do cartão à mostra.
+      todos("[data-compra]").forEach(function (el) { el.hidden = el.getAttribute("data-compra").split(" ").indexOf(String(x.i)) < 0; });
       outro(x, ordenados);
     }
     links();
@@ -163,7 +187,7 @@ export const SCRIPT = `(function () {
 
   function analisa() {
     ecos();
-    var itens = todos("[data-check]", telas.analise), passo = calmo ? 200 : 650;
+    var itens = todos("[data-check]:not([hidden])", telas.analise), passo = calmo ? 200 : 650;
     itens.forEach(function (li, i) {
       li.classList.remove("ok");
       relogios.push(setTimeout(function () { li.classList.add("ok"); }, passo * (i + 1)));
@@ -193,13 +217,14 @@ export const SCRIPT = `(function () {
       todos("[data-op]", telas[id]).forEach(function (d) { d.hidden = d !== b; });
     }
     var i = ordem.indexOf(id);
-    var feitas = perguntas.filter(function (p) { return ordem.indexOf(p) < i && opcao(num(p)); }).length;
-    var pct = id === "fim" ? 100 : Math.round(feitas / (perguntas.length + 1) * 100);
+    var lista = visiveis();
+    var feitas = lista.filter(function (p) { return ordem.indexOf(p) < i && opcao(num(p)); }).length;
+    var pct = id === "fim" ? 100 : Math.round(feitas / (lista.length + 1) * 100);
     prog.querySelector("i").style.width = pct + "%";
     prog.setAttribute("aria-valuenow", String(pct));
-    var n = perguntas.indexOf(id) + 1;
-    passoN.textContent = n ? n + " de " + perguntas.length : "";
-    aviso.textContent = n ? "Pergunta " + n + " de " + perguntas.length : "";
+    var n = lista.indexOf(id) + 1;
+    passoN.textContent = n ? n + " de " + lista.length : "";
+    aviso.textContent = n ? "Pergunta " + n + " de " + lista.length : "";
     voltar.disabled = id === perguntas[0] || id === "analise";
     document.body.classList.toggle("com-barra", id === "fim" && Boolean(barra));
     if (barra && id !== "fim") barra.classList.remove("on");
@@ -215,7 +240,18 @@ export const SCRIPT = `(function () {
   // Quantas telas do quiz existem atrás no histórico: sem nenhuma, o voltar da página não pode sair do site.
   var fundo = (history.state && history.state.d) || 0;
   function troca(id) { try { history.replaceState({ quiz: id, d: fundo }, "", location.href); } catch (x) {} }
+  // Quem passa por cima de uma pergunta conta à parte, uma vez por aba, para não parecer que parou nela.
+  function puladas(ate) {
+    for (var i = ordem.indexOf(atual) + 1; i < ordem.indexOf(ate); i++) {
+      if (!/^p\\d/.test(ordem[i])) continue;
+      var q = num(ordem[i]);
+      if (!pulada(q) || e.n.indexOf(q) >= 0 || e.n.indexOf("s" + q) >= 0) continue;
+      e.n.push("s" + q);
+      medir("clique", { rotulo: "pulou:" + q });
+    }
+  }
   function vai(id, dir) {
+    if (dir > 0) puladas(id);
     mostra(id, dir);
     try { history.pushState({ quiz: id, d: fundo + 1 }, "", location.href); fundo++; } catch (x) {}
   }
@@ -368,6 +404,9 @@ export const SCRIPT = `(function () {
     if (!janela) return;
     b.addEventListener("click", function () {
       if (janela.showModal) janela.showModal(); else janela.setAttribute("open", "");
+      // O toque que abriu já é o pedido para tocar.
+      var v = janela.querySelector("video");
+      if (v && v.play) { var tocando = v.play(); if (tocando) tocando.catch(function () {}); }
     });
     function para() { var v = janela.querySelector("video"), f = janela.querySelector("iframe"); if (v) v.pause(); if (f) f.src = f.src; }
     janela.addEventListener("close", para);
@@ -391,11 +430,24 @@ export const SCRIPT = `(function () {
     if (print.showModal) print.showModal(); else print.setAttribute("open", "");
   });
 
-  var botaoDeCima = telas.fim && telas.fim.querySelector(".btn.comprar");
-  if (barra && botaoDeCima && "IntersectionObserver" in window) {
-    new IntersectionObserver(function (es) {
-      barra.classList.toggle("on", atual === "fim" && !es[0].isIntersecting && es[0].boundingClientRect.top < 0);
-    }).observe(botaoDeCima);
+  // Os botões de cima (um por cartão quando a página vende); a barra entra quando o que está à mostra sai pelo topo.
+  var deCima = todos(".btn.comprar, .varios", telas.fim).filter(function (el) { return !el.closest(".fecho") && !el.parentNode.classList.contains("varios"); });
+  function doAlto() { return deCima.filter(function (el) { return !el.hidden; })[0]; }
+  if (barra && deCima.length && "IntersectionObserver" in window) {
+    var olho = new IntersectionObserver(function () {
+      var alto = doAlto();
+      barra.classList.toggle("on", atual === "fim" && Boolean(alto) && alto.getBoundingClientRect().bottom <= 0);
+    });
+    deCima.forEach(function (el) { olho.observe(el); });
+    todos("[data-sobe]", barra).forEach(function (b) {
+      b.addEventListener("click", function () {
+        var alto = doAlto();
+        if (!alto) return;
+        alto.scrollIntoView({ behavior: calmo ? "auto" : "smooth", block: "center" });
+        var alvo = alto.matches("a") ? alto : alto.querySelector("a");
+        if (alvo) alvo.focus({ preventScroll: true });
+      });
+    });
   }
 
   marcadas();
