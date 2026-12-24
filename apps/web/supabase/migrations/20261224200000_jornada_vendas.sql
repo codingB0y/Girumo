@@ -395,7 +395,9 @@ begin
              yampi_status = v_a.yampi_status
        where s.id = v_y.id;
     end if;
-    if num_nonnulls(v_y.bling_order_id, v_y.order_id, v_a.yampi_order_id) = 0 then
+    v_vai := v_y.yampi_order_id is not null;
+    v_volta := v_vai and v_a.yampi_order_id is not null;
+    if num_nonnulls(v_y.bling_order_id, v_y.order_id) = 0 and not v_volta then
       -- v_y ficou sem nada: v_a leva o resto, e ela sai.
       update public.journey_sales s
          set person_id = coalesce(s.person_id, v_y.person_id), phone_key = coalesce(s.phone_key, v_y.phone_key),
@@ -417,8 +419,6 @@ begin
     else
       -- As duas seguem: o que veio com a Yampi vai com ela. Itens de linha com store_number são do Bling (o detalhe do
       -- pedido traz os dois) e ficam; o visitante só anda se foi a Yampi que disse.
-      v_vai := v_y.yampi_order_id is not null;
-      v_volta := v_a.yampi_order_id is not null;
       update public.journey_sales s
          set items = coalesce(case when s.store_number is not null or not v_volta then s.items end,
                               case when v_vai and v_y.store_number is null then v_y.items end),
@@ -455,6 +455,10 @@ begin
        where s.id = v_y.id;
       update public.journey_sales s set person_id = null, phone_key = null, visitor_id = null, visitor_via = null
        where s.id = v_y.id and s.forgotten_at is not null;
+      -- Linha que passou a ser, ou deixou de ser, de quem foi esquecida: a origem gravada era do outro pedido.
+      delete from public.journey_sale_credits c using public.journey_sales s
+       where c.tenant_id = p_tenant and c.sale_id = s.id and s.id in (v_a.id, v_y.id)
+         and (s.forgotten_at is null) <> (case when s.id = v_a.id then v_a.forgotten_at else v_y.forgotten_at end is null);
     end if;
     select s.* into v_r from public.journey_sales s where s.id = v_a.id;
   end loop;
@@ -695,6 +699,8 @@ declare
   v_todas  uuid[];
   v_dela   uuid[];
   v_vistas uuid[];
+  v_alheios uuid[] := '{}';
+  v_soltas uuid[];
   v_alheio record;
   v_novo   uuid;
 begin
@@ -754,6 +760,7 @@ begin
     values (p_tenant, left(replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''), 26), v_alheio.device,
             v_alheio.consent, v_alheio.consent_at, v_alheio.consent_version, v_alheio.de, v_alheio.ate)
     returning id into v_novo;
+    v_alheios := v_alheios || v_alheio.id;
     update public.journey_visits v set visitor_id = v_novo
      where v.tenant_id = p_tenant and v.visitor_id = v_alheio.id and v.person_id = any (v_todas);
   end loop;
@@ -779,25 +786,29 @@ begin
     returning s.id)
   update public.journey_sale_credits c set visit_id = null
     from dela where c.tenant_id = p_tenant and c.sale_id = dela.id and c.visit_id is not null;
-  -- Venda de outra pessoa que guardava o navegador, o telefone ou uma visita dela (casal, código colado no pedido
-  -- errado): solta, e o crédito é refeito sem isso.
-  with alheias as (
-    update public.journey_sales s
-       set visitor_via = case when s.visitor_id = any (v_dela) then null else s.visitor_via end,
-           visitor_id = case when s.visitor_id = any (v_dela) then null else s.visitor_id end,
-           phone_key = case when s.phone_key in (select k.value from public.journey_keys k
-                                                  where k.tenant_id = p_tenant and k.person_id = any (v_todas)
-                                                    and k.kind = 'telefone' and not k.shared) then null else s.phone_key end,
-           credited_at = null, updated_at = clock_timestamp()
+  -- Venda que não é dela, mas guardava o navegador ou uma visita dela (casal, código colado no pedido errado): solta, e
+  -- o crédito é refeito. A que está num navegador onde ela também entrou só troca de updated_at, para um crédito
+  -- calculado antes disto não ser gravado depois.
+  v_soltas := array(
+    select s.id from public.journey_sales s
      where s.tenant_id = p_tenant and s.forgotten_at is null
-       and (s.visitor_id = any (v_dela)
-            or s.phone_key in (select k.value from public.journey_keys k
-                                where k.tenant_id = p_tenant and k.person_id = any (v_todas)
-                                  and k.kind = 'telefone' and not k.shared)
+       and (s.visitor_id = any (v_dela) or s.visitor_id = any (v_alheios)
             or exists (select 1 from public.journey_sale_credits c
-                        where c.tenant_id = p_tenant and c.sale_id = s.id and c.visit_id = any (v_vistas)))
-    returning s.id)
-  delete from public.journey_sale_credits c using alheias where c.tenant_id = p_tenant and c.sale_id = alheias.id;
+                        where c.tenant_id = p_tenant and c.sale_id = s.id and c.visit_id = any (v_vistas))));
+  -- Visita que já venceu, no navegador dela: não dá para saber de quem era.
+  delete from public.journey_sale_credits c using public.journey_sales s
+   where s.tenant_id = p_tenant and s.id = any (v_soltas) and c.tenant_id = p_tenant and c.sale_id = s.id
+     and (c.visit_id = any (v_vistas) or (c.via = 'visita' and c.visit_id is null and s.visitor_id = any (v_dela)));
+  update public.journey_sales s
+     set visitor_via = case when s.visitor_id = any (v_dela) then null else s.visitor_via end,
+         visitor_id = case when s.visitor_id = any (v_dela) then null else s.visitor_id end,
+         credited_at = null, updated_at = clock_timestamp()
+   where s.tenant_id = p_tenant and s.id = any (v_soltas);
+  -- O telefone não entra na conta do crédito.
+  update public.journey_sales s set phone_key = null, updated_at = clock_timestamp()
+   where s.tenant_id = p_tenant and s.phone_key in (
+     select k.value from public.journey_keys k
+      where k.tenant_id = p_tenant and k.person_id = any (v_todas) and k.kind = 'telefone' and not k.shared);
   delete from public.journey_keys k where k.tenant_id = p_tenant and k.person_id = any (v_todas);
   delete from public.journey_people p where p.tenant_id = p_tenant and p.id = any (v_todas);
   return true;

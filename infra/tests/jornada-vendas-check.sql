@@ -638,6 +638,61 @@ begin
   end loop;
 end $$;
 
+-- 5c) A segunda leitura: crédito e esquecimento, e a venda de orders que já tinha linha.
+do $$
+declare
+  ta constant uuid := '20a70000-0000-4000-8000-00000000000a';
+  a uuid; b uuid; c uuid; o uuid; p uuid; q uuid; g uuid; g2 uuid; v uuid;
+  v_ts timestamptz;
+  s public.journey_sales;
+begin
+  insert into public.journey_people (tenant_id) values (ta) returning id into p;
+  insert into public.journey_people (tenant_id) values (ta) returning id into q;
+  -- A Yampi da Ana, esquecida, vai para o Bling 1; a da Bia sai dele. A origem de uma não fica na linha da outra.
+  c := pg_temp.venda(ta, '{"yampi_order_id": "ya", "yampi_number": "501"}', '{"phone_key": null}');
+  update public.journey_sales set forgotten_at = now() where id = c;
+  a := pg_temp.venda(ta, '{"bling_order_id": 1}', jsonb_build_object('person_id', q));
+  perform pg_temp.venda(ta, '{"yampi_order_id": "yb", "yampi_number": "502"}', jsonb_build_object('person_id', q));
+  insert into public.journey_sale_credits (tenant_id, sale_id, model, via, certainty, kind, campaign)
+  values (ta, c, 'primeiro', 'visita', 'telefone', 'pago', 'da Ana'), (ta, a, 'primeiro', 'visita', 'telefone', 'pago', 'da Bia');
+  perform public.journey_sale_upsert(ta, '{"bling_order_id": 1, "store_number": "501"}');
+  s := pg_temp.linha(c);
+  perform pg_temp.espera(s.yampi_order_id = 'yb' and s.forgotten_at is null and s.person_id = q and (pg_temp.linha(a)).forgotten_at is not null
+    and not exists (select 1 from public.journey_sale_credits where sale_id in (a, c)), 'troca: a origem de uma ficou na linha da outra');
+
+  -- Esquecer a Ana: a venda da Bia que só tinha o telefone dela perde o telefone, e mais nada.
+  delete from public.journey_sales where tenant_id = ta;
+  insert into public.journey_keys (tenant_id, kind, value, person_id, source) values (ta, 'telefone', '1100000001', p, 'bling');
+  insert into public.journey_visitors (tenant_id, visitor_key, person_id) values (ta, rpad('aaaaa', 26, '0'), p) returning id into g;
+  insert into public.journey_visitors (tenant_id, visitor_key, person_id) values (ta, rpad('bbbbb', 26, '0'), q) returning id into g2;
+  insert into public.journey_visits (tenant_id, visitor_id, visit_key, person_id, surface, origin) values (ta, g2, rpad('v4', 26, '0'), p, 'site', 'etiqueta') returning id into v;
+  a := pg_temp.venda(ta, '{"bling_order_id": 1}', jsonb_build_object('person_id', q));
+  insert into public.journey_sale_credits (tenant_id, sale_id, model, via, certainty, kind) values (ta, a, 'primeiro', 'visita', 'telefone', 'pago');
+  -- E a venda sem pessoa, no navegador da Bia, onde a Ana também entrou: quem leu antes não grava a visita da Ana.
+  b := pg_temp.venda(ta, '{"bling_order_id": 2}', jsonb_build_object('phone_key', null, 'visitor_id', g2, 'visitor_via', 'codigo'));
+  update public.journey_sales set credited_at = now() where tenant_id = ta;
+  select updated_at into v_ts from public.journey_sales where id = b;
+  perform public.journey_forget(ta, p);
+  s := pg_temp.linha(a);
+  perform pg_temp.espera(s.person_id = q and s.phone_key is null and s.credited_at is not null
+    and (select count(*) from public.journey_sale_credits where sale_id = a) = 1, 'forget: o telefone levou o crédito junto');
+  perform pg_temp.espera(public.journey_credit_save(ta, jsonb_build_array(jsonb_build_object('sale_id', b, 'updated_at', v_ts, 'first_purchase', null, 'credits',
+    jsonb_build_array(jsonb_build_object('model', 'ultimo', 'via', 'visita', 'certainty', 'confirmada', 'visit_id', v))))) = 0
+    and (pg_temp.linha(b)).visitor_id = g2 and (pg_temp.linha(b)).credited_at is null, 'forget: o crédito lido antes gravou a visita dela');
+
+  -- A venda de orders já tinha linha própria, e o pedido do Bling já tinha a Yampi: viram uma, com a Yampi no lugar.
+  delete from public.journey_sales where tenant_id = ta;
+  a := pg_temp.venda(ta, '{"bling_order_id": 1}');
+  perform pg_temp.venda(ta, '{"yampi_order_id": "y1"}', jsonb_build_object('visitor_id', g2, 'visitor_via', 'yampi', 'items', '[{"nome": "Um"}]'::jsonb));
+  perform pg_temp.bling_ligado(ta, true);
+  o := pg_temp.pedido(ta);
+  b := pg_temp.venda(ta, jsonb_build_object('order_id', o));
+  perform pg_temp.espera(b <> a and pg_temp.venda(ta, jsonb_build_object('bling_order_id', 1, 'order_id', o)) = a, 'as duas linhas do pedido casado');
+  s := pg_temp.linha(a);
+  perform pg_temp.espera(pg_temp.conta(ta) = 1 and s.order_id = o and s.yampi_order_id = 'y1' and s.visitor_id = g2 and s.items -> 0 ->> 'nome' = 'Um', 'a linha que ficou perdeu o lado da Yampi');
+  perform pg_temp.zera(ta);
+end $$;
+
 -- 6) As funções: assinatura, search_path vazio, EXECUTE só do service_role.
 do $$
 declare
