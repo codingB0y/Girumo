@@ -6,13 +6,14 @@ import { TenantActions } from "@/components/admin/tenant-actions";
 import { TenantInstagramInvite } from "@/components/admin/tenant-instagram-invite";
 import { TenantRastreio } from "@/components/admin/tenant-rastreio";
 import { TenantChat } from "@/components/admin/tenant-chat";
+import { TenantJornada } from "@/components/admin/tenant-jornada";
 import { TenantSite } from "@/components/admin/tenant-site";
 import { TenantPlanGrant } from "@/components/admin/tenant-plan-grant";
 import { TenantRecuperar } from "@/components/admin/tenant-recuperar";
 import { requireAdmin } from "@/lib/admin-guard";
 import { rastreioLigado } from "@/lib/stores/rastreio-config";
 import { avisoConfirmadoEm } from "@/lib/recuperar/aviso";
-import { getChatEnabled, getSiteEnabled, getTenantSettings } from "@/lib/stores/tenant-settings";
+import { getChatEnabled, getJourneyEnabled, getSiteEnabled, getTenantSettings } from "@/lib/stores/tenant-settings";
 
 export const dynamic = "force-dynamic";
 
@@ -42,6 +43,7 @@ export default async function AdminTenantDetailPage({ params }: Props) {
 
   const rastreio = await rastreioLigado(id).catch(() => null);
   const chat = await getChatEnabled(id).catch(() => null);
+  const jornada = await getJourneyEnabled(id).catch(() => null);
   const site = await getSiteEnabled(id).catch(() => null);
 
   // Membros
@@ -262,6 +264,7 @@ export default async function AdminTenantDetailPage({ params }: Props) {
           <TenantInstagramInvite tenantId={org.id} />
           <TenantRastreio tenantId={org.id} enabled={rastreio} />
           <TenantChat tenantId={org.id} enabled={chat} />
+          <TenantJornada tenantId={org.id} enabled={jornada} />
           <TenantSite tenantId={org.id} enabled={site} />
           {recuperar && <TenantRecuperar tenantId={org.id} ligado={recuperar.ligado} avisoEm={recuperar.avisoEm} />}
         </section>
