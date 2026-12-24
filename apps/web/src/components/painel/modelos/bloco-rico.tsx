@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { AreaMarcada } from "./area-marcada";
 import { BotoesDeOrdem } from "./botoes-de-ordem";
 import { CampoFoto } from "./campo-foto";
-import { ENTRADA, produtosVisiveis, SECUNDARIO, type Formulario, type ProdutoDoEditor } from "./formulario";
+import { ENTRADA, focarDepois, produtosVisiveis, SECUNDARIO, type Formulario, type ProdutoDoEditor } from "./formulario";
 import { Erro } from "./moldura-do-campo";
 
 /** Os tetos do servidor para um bloco (`rico/blocos.ts`). */
@@ -200,13 +200,34 @@ function Miolo({ bloco, i, caminho, modeloId, produtos = null, produtosFalharam,
               <span className="min-w-0 flex-1 basis-48">
                 {produtosFalharam ? <span className="text-15 text-volt-950 [overflow-wrap:anywhere]">{bloco.sku}</span> : <CartaoDoSku produto={escolhido} sku={bloco.sku} />}
               </span>
-              <button type="button" className={SECUNDARIO} onClick={() => passo((b) => ({ ...b, sku: "" }) as BlocoRico)}>Trocar produto</button>
+              <button
+                type="button"
+                id={`${id}-trocar`}
+                className={SECUNDARIO}
+                onClick={() => {
+                  passo((b) => ({ ...b, sku: "" }) as BlocoRico);
+                  // O botão sai da tela: o foco vai para a busca de produto.
+                  requestAnimationFrame(() => document.getElementById(id)?.querySelector<HTMLInputElement>('input[type="search"]')?.focus());
+                }}
+              >
+                Trocar produto
+              </button>
             </div>
           )}
           {!bloco.sku && produtos !== null && !produtosFalharam && (
             visiveis.length === 0
               ? <p className={ROTULO}>Nenhum produto para escolher ainda.</p>
-              : <EscolhaDeProdutos produtos={visiveis} marcados={[]} max={1} aoMudar={([sku]) => passo((b) => ({ ...b, sku: sku ?? "" }) as BlocoRico)} />
+              : (
+                <EscolhaDeProdutos
+                  produtos={visiveis}
+                  marcados={[]}
+                  max={1}
+                  aoMudar={([sku]) => {
+                    passo((b) => ({ ...b, sku: sku ?? "" }) as BlocoRico);
+                    focarDepois(`${id}-trocar`);
+                  }}
+                />
+              )
           )}
           <Linha id={`${id}-pecas`} rotulo="Quantas peças vêm (só em kit)" max={12} valor={bloco.pecas ?? ""}
             aoMudar={(v) => digitar("pecas", (b) => comOpcional(b as typeof bloco, "pecas", v))} />
