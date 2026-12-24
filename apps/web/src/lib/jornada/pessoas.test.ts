@@ -8,13 +8,14 @@ const ler = (q: string) => lerPedidoDePessoas(new URLSearchParams(q), agora);
 const ID = "10a70000-0000-4000-8000-0000000000a1";
 const PESSOA = {
   id: ID, anonima: false, nome: "Cliente Exemplo", telefone: "+5511900000000", codigo: "7K3F2", tipo: "pago",
-  canal: "Instagram", campanha: "Natal", certeza: "telefone", faixa: 5, visitas: 2,
+  canal: "Instagram", campanha: "Natal", via: "cadastro", faixa: 5, visitas: 2,
   primeira: "2026-12-01T12:00:00+00:00", ultima: "2026-12-20T12:00:00+00:00", pedidos: 1, vendido: "100.00",
 };
 
 test("a lista de pessoas: número em texto vira número, e a que não visitou tem faixa nula", () => {
   const p = lerPaginaDePessoas({ pessoas: [PESSOA, { ...PESSOA, faixa: null, visitas: 0, tipo: null, canal: null }], proxima: null });
   assert.equal(p.pessoas[0].vendido, 100);
+  assert.equal(p.pessoas[0].certeza, "telefone");
   assert.equal(p.pessoas[1].faixa, null);
   assert.throws(() => lerPaginaDePessoas({ pessoas: [{ ...PESSOA, anonima: null }], proxima: null }), /anonima/);
 });
@@ -51,7 +52,7 @@ test("a ficha: null quando não existe; confere cada parte", () => {
     desde: PESSOA.primeira,
     visitas: [{
       id: ID, em: PESSOA.primeira, ate: PESSOA.primeira, medida: true, superficie: "site", entrada: "loja-exemplo.com.br/", tipo: "pago",
-      canal: "Instagram", campanha: null, conjunto: null, anuncio: null, palavra: null, via: "cadastro", certeza: "telefone",
+      canal: "Instagram", campanha: null, conjunto: null, anuncio: null, palavra: null, via: "codigo",
       fez: ["pagina", "sacola"], paginas: ["loja-exemplo.com.br/"], produtos: [], contato: null, whatsapp: null,
       sacola: PESSOA.primeira, pagamento: null, cidade: null, estado: null,
     }],
@@ -64,5 +65,6 @@ test("a ficha: null quando não existe; confere cada parte", () => {
     }],
   };
   assert.equal(lerFicha(ficha)?.pedidos[0].valor, 10.5);
+  assert.equal(lerFicha(ficha)?.visitas[0].certeza, "confirmada");
   assert.throws(() => lerFicha({ ...ficha, grupos: null }), /grupos/);
 });

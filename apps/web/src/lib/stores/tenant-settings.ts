@@ -225,6 +225,17 @@ export async function getChatEnabled(tenantId: string): Promise<boolean> {
   return (data as { chat_enabled?: boolean } | null)?.chat_enabled === true;
 }
 
+/** A Jornada está liberada para a loja? Lida na hora, para o painel; loja sem linha é "não". */
+export async function getJourneyEnabled(tenantId: string): Promise<boolean> {
+  const { data, error } = await getSupabaseAdmin()
+    .from("tenant_settings")
+    .select("journey_enabled")
+    .eq("tenant_id", tenantId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return (data as { journey_enabled?: boolean } | null)?.journey_enabled === true;
+}
+
 /**
  * Liberação do Chat do site. Só o servidor chama (a rota do admin): o trigger
  * `tenant_settings_guard_chat_flag` (PR 1) impede `authenticated` de mexer na coluna.

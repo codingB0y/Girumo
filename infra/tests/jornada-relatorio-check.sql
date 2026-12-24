@@ -244,6 +244,7 @@ begin
   c := pg_temp.corte(pg_temp.ta(), 'funil', 'vip');
   perform pg_temp.igual('corte por funil = funis', (select jsonb_object_agg(x ->> 'chave', x -> 'vendido') from jsonb_array_elements(c -> 'linhas') x),
     '{"vip": 100.10, "loja": 340.30, "f_natal": 0}'::jsonb);
+  perform pg_temp.igual('nome do funil da loja no corte', pg_temp.linha(c, 'f_natal') ->> 'nome', 'Natal');
   perform pg_temp.igual('corte por funil, gasto', pg_temp.linha(c, 'f_natal') ->> 'gasto', '35.00');
 
   l := pg_temp.linha(pg_temp.corte(pg_temp.ta(), 'palavra'), 'atacado');

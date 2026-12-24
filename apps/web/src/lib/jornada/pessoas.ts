@@ -2,10 +2,10 @@
 import { z } from "zod";
 
 import { BUSCA_MAXIMA } from "@/lib/painel/busca-de-contato";
+import type { Periodo } from "@/lib/resultados/periodo-anuncios";
 
 import { conferir, contagem, lerPedidoDoRelatorio, numero, type PedidoLido } from "./relatorio";
-import type { ChaveDoFunil } from "./tipos";
-import type { Periodo } from "@/lib/resultados/periodo-anuncios";
+import { certezaDaVia, type Certeza, type ChaveDoFunil, type ViaDaLigacao } from "./tipos";
 
 /**
  * As pessoas da Jornada: a lista (`journey_people_page`) e a ficha (`journey_person`). Puro: a tela importa daqui.
@@ -39,7 +39,7 @@ const pessoaSchema = z.object({
   codigo: texto, // o do navegador mais recente
   // De onde veio a visita mais nova que não é direta, entre as contadas.
   tipo, canal: texto, campanha: texto,
-  certeza, // como a visita foi ligada à pessoa
+  via, // como essa visita foi ligada à pessoa; a `certeza` sai daqui
   faixa: z.number().int().positive().nullable(), // até onde chegou no funil, contando de 1; null = sem visita medida
   visitas: contagem, // no período
   primeira: quando.nullable(),
@@ -71,7 +71,7 @@ const fichaSchema = z.object({
       medida: z.boolean(), // false: montada depois, de um cadastro ou aviso; dá crédito e não conta como visita
       superficie: z.string(), entrada: texto,
       tipo, canal: texto, campanha: texto, conjunto: texto, anuncio: texto, palavra: texto,
-      via, certeza,
+      via,
       fez: z.array(z.string()), paginas: z.array(z.string()), produtos: z.array(z.string()),
       contato: quando.nullable(), whatsapp: quando.nullable(), sacola: quando.nullable(), pagamento: quando.nullable(),
       cidade: texto, estado: texto,
@@ -96,18 +96,30 @@ const fichaSchema = z.object({
   ),
 });
 
-export type PessoaNaLista = z.infer<typeof pessoaSchema>;
-/** `proxima` volta em `?depois=`; null na última página. */
-export type PaginaDePessoas = z.infer<typeof paginaSchema>;
-export type FichaDaPessoa = z.infer<typeof fichaSchema>;
-/** Corpo de `GET /api/jornada/pessoas`. */
+type ComCerteza<T extends { via: ViaDaLigacao | null }> = T & { certeza: Certeza };
+/** A regra é uma só, a de `certezaDaVia`: o banco manda a via. */
+const comCerteza = <T extends { via: ViaDaLigacao | null }>(x: T): ComCerteza<T> => ({ ...x, certeza: certezaDaVia(x.via) });
+
+export type PessoaNaLista = ComCerteza<z.infer<typeof pessoaSchema>>;
+/** `proxima` volta em `depois`; null na última página. */
+export type PaginaDePessoas = { pessoas: PessoaNaLista[]; proxima: string | null };
+type FichaCrua = z.infer<typeof fichaSchema>;
+export type FichaDaPessoa = Omit<FichaCrua, "visitas"> & { visitas: ComCerteza<FichaCrua["visitas"][number]>[] };
+/** Corpo de `GET` e de `POST /api/jornada/pessoas`. */
 export type RespostaDePessoas = PaginaDePessoas & { periodo: Periodo };
 /** Corpo de `GET /api/jornada/pessoas/[id]`. O `id` pode ser outro: a pessoa que foi unida abre a que ficou. */
 export type RespostaDaFicha = { pessoa: FichaDaPessoa };
 
-export const lerPaginaDePessoas = (bruto: unknown): PaginaDePessoas => conferir(paginaSchema, bruto, "pessoas");
-export const lerFicha = (bruto: unknown): FichaDaPessoa | null =>
-  bruto === null ? null : conferir(fichaSchema, bruto, "pessoa");
+export function lerPaginaDePessoas(bruto: unknown): PaginaDePessoas {
+  const p = conferir(paginaSchema, bruto, "pessoas");
+  return { ...p, pessoas: p.pessoas.map(comCerteza) };
+}
+
+export function lerFicha(bruto: unknown): FichaDaPessoa | null {
+  if (bruto === null) return null;
+  const f = conferir(fichaSchema, bruto, "pessoa");
+  return { ...f, visitas: f.visitas.map(comCerteza) };
+}
 
 export type PedidoDePessoas = {
   periodo: Periodo; funil: ChaveDoFunil; filtro: FiltroDePessoas; busca: string | null; depois: string | null; limite: number;

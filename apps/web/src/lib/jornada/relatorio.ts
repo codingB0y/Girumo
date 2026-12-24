@@ -112,8 +112,12 @@ export function lerRelatorio(bruto: unknown, funil: Pick<Funil, "faixas">): Rela
   };
 }
 
-export function lerCortes(bruto: unknown): CortesDaJornada {
-  return conferir(cortesSchema, bruto, "corte");
+/** Funil e página trazem a chave do funil; o nome dele entra aqui. O do funil próprio da loja já vem do banco. */
+export function lerCortes(bruto: unknown, por: Corte): CortesDaJornada {
+  const c = conferir(cortesSchema, bruto, "corte");
+  if (por === "funil") return { ...c, linhas: c.linhas.map((l) => ({ ...l, nome: nomeDoFunil(l.chave) ?? l.nome })) };
+  if (por !== "pagina") return c;
+  return { ...c, linhas: c.linhas.map((l) => ({ ...l, detalhe: l.detalhe && (nomeDoFunil(l.detalhe) ?? l.detalhe) })) };
 }
 
 /** Para quem não tem `ads:manage`: gasto é dado de caixa. */
@@ -153,4 +157,12 @@ export function lerPedidoDoRelatorio(busca: URLSearchParams, agora: Date): Pedid
   const compras = COMPRAS.find((c) => c === (busca.get("compras") ?? "todas"));
   if (!compras) return { ok: false, erro: "Compras inválido: todas, primeira ou recompra." };
   return { ok: true, pedido: { periodo: lido.periodo, funil, credito, compras } };
+}
+
+/** Os parâmetros do relatório mais `?por=`, que é obrigatório. */
+export function lerPedidoDeCortes(busca: URLSearchParams, agora: Date): PedidoLido<PedidoDoRelatorio & { por: Corte }> {
+  const por = CORTES.find((c) => c === busca.get("por"));
+  if (!por) return { ok: false, erro: `Corte inválido: ${CORTES.join(", ")}.` };
+  const lido = lerPedidoDoRelatorio(busca, agora);
+  return lido.ok ? { ok: true, pedido: { ...lido.pedido, por } } : lido;
 }

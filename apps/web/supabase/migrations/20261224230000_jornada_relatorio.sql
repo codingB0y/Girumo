@@ -415,7 +415,11 @@ begin
     select v.* from public.journey_rel_sales(p_tenant, a.ini, a.fim, p_credito, p_compras) v
      where a.paginas is null or v.venda in (select x.venda from vistas x)
   ),
-  funis as materialized (select g.funil, g.pagina from public.journey_rel_pages(p_tenant) g where p_por = 'funil'),
+  funis as materialized (
+    select g.funil, g.pagina, coalesce((
+             select left(f.x ->> 'nome', 80) from public.journey_sites s cross join lateral jsonb_array_elements(s.custom_funnels) as f(x)
+              where s.tenant_id = p_tenant and f.x ->> 'chave' = g.funil limit 1), g.funil) as nome
+      from public.journey_rel_pages(p_tenant) g where p_por = 'funil'),
   ignoradas as materialized (
     select g.host || g.path as pagina from public.journey_pages g where g.tenant_id = p_tenant and g.ignored and p_por = 'pagina'),
   -- O que a etiqueta mandou como produto é o código ou o nome; o item da venda casa pelo código e, sem ele, pelo nome.
@@ -458,7 +462,7 @@ begin
       from visitas v cross join lateral unnest(v.pages) as u(p)
      where p_por = 'pagina' and (a.paginas is null or u.p = any (a.paginas)) and u.p not in (select g.pagina from ignoradas g)
     union all
-    select f.funil, f.funil, null, null, v.quem, v.person_id, case when bool_or(f.pagina = v.entrada) then min(v.custo) end
+    select f.funil, min(f.nome), null, null, v.quem, v.person_id, case when bool_or(f.pagina = v.entrada) then min(v.custo) end
       from visitas v cross join lateral unnest(v.pages) as u(p) join funis f on f.pagina = u.p
      where p_por = 'funil' group by v.id, v.quem, v.person_id, f.funil
     union all
@@ -484,7 +488,7 @@ begin
       from vistas x cross join lateral unnest(x.pages) as u(p)
      where p_por = 'pagina' and (a.paginas is null or u.p = any (a.paginas)) and u.p not in (select g.pagina from ignoradas g)
     union all
-    select distinct f.funil, f.funil, null, null, x.venda, x.paga, x.valor
+    select distinct f.funil, f.nome, null, null, x.venda, x.paga, x.valor
       from vistas x cross join lateral unnest(x.pages) as u(p) join funis f on f.pagina = u.p
     union all
     select lower(btrim(v.palavra)), btrim(v.palavra), v.canal, v.tipo, v.venda, v.paga, v.valor

@@ -34,7 +34,7 @@ test("formato quebrado é erro com o nome do campo, nunca zero", () => {
   assert.throws(() => lerRelatorio({ ...BRUTO, pagos: null }, todos), /pagos/);
   assert.throws(() => lerRelatorio({ ...BRUTO, vendido: "abc" }, todos), /vendido/);
   assert.throws(() => lerRelatorio({ ...BRUTO, faixas: [10, 6] }, todos), /faixas/);
-  assert.throws(() => lerCortes({ linhas: [{ ...LINHA, tipo: "outro" }], total: 1 }), /tipo/);
+  assert.throws(() => lerCortes({ linhas: [{ ...LINHA, tipo: "outro" }], total: 1 }, "origem"), /tipo/);
 });
 
 test("sem ads:manage: gasto e retorno nulos, e some a linha que só existe pelo gasto", () => {
@@ -43,9 +43,17 @@ test("sem ads:manage: gasto e retorno nulos, e some a linha que só existe pelo 
   assert.equal(r.doFunil.gasto, null);
   assert.equal(r.vendido, 300.5);
   const soGasto = { ...LINHA, chave: "c9", visitas: 0, contatos: 0, pedidos: 0, vendido: 0, retorno: 0 };
-  const c = cortesSemGasto(lerCortes({ linhas: [LINHA, soGasto], total: 2 }));
+  const c = cortesSemGasto(lerCortes({ linhas: [LINHA, soGasto], total: 2 }, "campanha"));
   assert.deepEqual(c.linhas.map((l) => [l.chave, l.gasto, l.retorno]), [["pago:Instagram", null, null]]);
   assert.equal(c.total, 1);
+});
+
+test("o nome do funil entra no servidor, no corte por funil e no detalhe da página", () => {
+  const ler = (por: "funil" | "pagina", l: object) => lerCortes({ linhas: [{ ...LINHA, tipo: null, ...l }], total: 1 }, por).linhas[0];
+  assert.equal(ler("funil", { chave: "vip", nome: "vip" }).nome, "Grupo VIP");
+  assert.equal(ler("funil", { chave: "f_natal", nome: "Natal" }).nome, "Natal");
+  assert.equal(ler("pagina", { chave: "h/x", nome: "h/x", detalhe: "bio" }).detalhe, "Link da bio");
+  assert.equal(ler("pagina", { chave: "h/x", nome: "h/x" }).detalhe, null);
 });
 
 test("funil da loja usa as faixas da loja toda", () => {
