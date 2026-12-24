@@ -588,3 +588,18 @@ branch `feat/google-ads-conectar-tela`.
 - quem reescrever `journey_merge`, `journey_forget` ou `journey_identify` (V1, C3) mantém a ordem das travas do topo da
   migração e a pessoa com `for no key update` (`for update` dá impasse com `journey_ingest`), e roda
   `infra/tests/jornada-rastro-check.sql` e `infra/tests/jornada-rastro-concorrencia.sh`.
+
+## HANDOFF → Jornada, domínio principal: banco, raiz e DNS (M14a) — 24/12/2026
+
+A loja pode ter um domínio de links e um do site: `custom_domains.purpose` e `alias_hostname`, único por (loja, uso). O do
+site ainda **não atende página**: `/`, `/r`, `/p`, bio e rastreio nele respondem 404. Para o M14b:
+- `getActiveDomainTenant(host)` só acha domínio de **links**, e `hostServesTenant` depende dela. A rota nova precisa de uma
+  consulta por host que diga a loja **e** o uso; `activeDomainsAt(host)` já devolve isso, com e sem `www`;
+- o par nunca chega ao app: a Vercel responde 308. `alias_hostname` serve para reconhecer o host, não para servir;
+- `getCustomDomain(loja, uso)` pede o uso. Todo chamador de hoje pede `"links"`; quem quiser o do site pede `"site"`;
+- as duas leituras do caminho vivo não citam `purpose` na consulta, para funcionar com o deploy antes da migração;
+- com e sem `www` é um endereço só entre os ativos (`custom_domains_endereco_ativo`), em qualquer loja e nos dois usos: a loja
+  com links em `www.loja.com.br` precisa removê-lo antes de ativar o site;
+- o cartão "Domínio do site" (`dominio-do-site.tsx`) avisa para só trocar o DNS quando a Girumo disser. Tirar esse aviso
+  quando a rota estiver no ar;
+- quem mexer na tabela roda `infra/tests/jornada-dominio-check.sql`.

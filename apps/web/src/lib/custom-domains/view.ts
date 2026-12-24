@@ -48,7 +48,7 @@ const PROBLEMAS: Record<VerifyProblem, string> = {
 };
 
 const PROBLEMAS_DO_SITE: Partial<Record<VerifyProblem, string>> = {
-  dns: "Falta trocar o endereço de lugar. Clique em Verificar agora para ver qual registro falta e com que valor.",
+  dns: "Falta apontar o endereço para o Girumo. Clique em Verificar agora para ver qual registro falta e com que valor.",
   "em-uso":
     "Este endereço, com ou sem www, já está ligado a outro lugar: o seu domínio de links, outra conta ou outro site. Fale com o suporte.",
 };

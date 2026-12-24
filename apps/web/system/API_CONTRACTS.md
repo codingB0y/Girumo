@@ -713,3 +713,18 @@ Panel only (`lojaDoChatNoPainel(req, "ler")`: owner, admin, operator; seller get
   - `links: { id: string; campanhaId: string; nome: string; mandaLeadNoLink: boolean }[]` — campaign master links (`/r/<campaign slug>`); `mandaLeadNoLink` = the link click already fires Lead.
 - 404 `{ error: "Chat não encontrado." }` — id of another store, unknown or malformed (checked before any other read).
 - 403 `{ error, code: "chat_disabled" }` — module off.
+
+## Domínio próprio: links e site (Jornada, M14a) — 24/12/2026
+
+`GET|POST|DELETE /api/dominio` e `POST /api/dominio/verificar` aceitam `?uso=links|site`. Sem `uso` é `links`, igual a
+antes; outro valor é `400`. Um uso nunca lê nem mexe no domínio do outro. Escrita: `settings:connection`.
+
+- `GET` → `{ habilitado, dominio: DominioView | null }`. No `site`, `habilitado` também exige `site_enabled`.
+- `DominioView` = `{ hostname, status, problema, verificadoEm, registros }`; no `site` vem também `par` (o endereço com ou
+  sem `www` que redireciona) e `registros` traz só o TXT de posse, na raiz.
+- `POST { hostname }` → `201`. O `site` aceita `loja.com.br` ou `www.loja.com.br`; o que a loja escolher é o principal.
+  `400` endereço inválido ou subdomínio, `409` já tem um deste uso, `503` desligado.
+- `POST /verificar` → `{ dominio, desafios }`. No `site`, `desafios` são os registros que faltam (A e CNAME, com o valor
+  que a Vercel recomendou para aquele domínio, ou o TXT que ela pedir). `problema`: `txt`, `em-uso`, `vercel-verificacao`,
+  `dns`, `vercel-erro`.
+- `DELETE` → `204`. Só sai da Vercel o host que nenhum outro domínio ativo usa. Funciona com o `site` desligado.
