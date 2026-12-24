@@ -1,0 +1,349 @@
+/**
+ * Regras puras da aba Funil de Resultados (Jornada T2): o que vai na URL, os textos, as porcentagens e o que cada
+ * tabela mostra. Sem React e sem o relógio do navegador (quem chama passa o "agora").
+ */
+import { contagem, custo, dinheiro, inteiro, porcentagem } from "@/lib/resultados/anuncios-tela";
+import { ATALHOS, diasEntre, periodoDoAtalho, somarDias, type AtalhoDoPeriodo, type Periodo } from "@/lib/resultados/periodo-anuncios";
+
+import { FUNIS_PRONTOS, type QuandoDaFaixa } from "./funis";
+import {
+  CREDITOS,
+  type Corte, type LinhaDoCorte, type ModeloDeCredito, type RelatorioDaJornada, type RespostaDoRelatorio,
+  type RespostaDosCortes, type TipoNoRelatorio,
+} from "./relatorio";
+import type { ChaveDoFunil } from "./tipos";
+
+export type EstadoDaTela = { enabled: false } | { enabled: true; temVisita: boolean };
+
+// ── URL ────────────────────────────────────────────────────────────────────
+
+/** `funil` fica fora: a escolha de cima já é o corte por funil. */
+export const CORTES_DA_TELA = ["origem", "pagina", "campanha", "palavra", "produto"] as const satisfies readonly Corte[];
+export type CorteDaTela = (typeof CORTES_DA_TELA)[number];
+
+export const ROTULO_DO_CORTE: Record<CorteDaTela, string> = {
+  origem: "Origem", pagina: "Página", campanha: "Campanha", palavra: "Palavra", produto: "Produto",
+};
+export const ROTULO_DO_CREDITO: Record<ModeloDeCredito, string> = {
+  ultimo: "Último clique", primeiro: "Primeiro clique",
+};
+export const NOTA_DO_CREDITO: Record<ModeloDeCredito, string> = {
+  ultimo: "A venda vai para o último lugar por onde a pessoa chegou antes de comprar.",
+  primeiro: "A venda vai para o primeiro lugar por onde a pessoa conheceu a loja.",
+};
+
+export type FiltrosDoFunil = {
+  atalho: AtalhoDoPeriodo; credito: ModeloDeCredito; funil: ChaveDoFunil; por: CorteDaTela;
+};
+export const FILTROS_PADRAO: FiltrosDoFunil = { atalho: "30d", credito: "ultimo", funil: "todos", por: "origem" };
+
+const um = <T extends string>(valores: readonly T[], v: string | null, padrao: T): T =>
+  valores.find((x) => x === v) ?? padrao;
+
+const ehFunil = (v: string): v is ChaveDoFunil =>
+  FUNIS_PRONTOS.some((f) => f.chave === v) || /^f_[a-z0-9_-]{1,40}$/.test(v);
+
+export function lerFiltros(busca: { get(nome: string): string | null }): FiltrosDoFunil {
+  const funil = busca.get("funil") ?? "";
+  return {
+    atalho: um(ATALHOS, busca.get("periodo"), FILTROS_PADRAO.atalho),
+    credito: um(CREDITOS, busca.get("credito"), FILTROS_PADRAO.credito),
+    funil: ehFunil(funil) ? funil : FILTROS_PADRAO.funil,
+    por: um(CORTES_DA_TELA, busca.get("por"), FILTROS_PADRAO.por),
+  };
+}
+
+export function enderecoDosFiltros(f: FiltrosDoFunil): string {
+  const busca = new URLSearchParams();
+  if (f.atalho !== FILTROS_PADRAO.atalho) busca.set("periodo", f.atalho);
+  if (f.credito !== FILTROS_PADRAO.credito) busca.set("credito", f.credito);
+  if (f.funil !== FILTROS_PADRAO.funil) busca.set("funil", f.funil);
+  if (f.por !== FILTROS_PADRAO.por) busca.set("por", f.por);
+  const q = busca.toString();
+  return q ? `/painel/resultados?${q}` : "/painel/resultados";
+}
+
+export function consultaDoRelatorio(f: FiltrosDoFunil, agora: Date): string {
+  const { de, ate } = periodoDoAtalho(f.atalho, agora);
+  return new URLSearchParams({ de, ate, funil: f.funil, credito: f.credito }).toString();
+}
+
+export const consultaDosCortes = (f: FiltrosDoFunil, agora: Date): string =>
+  `${consultaDoRelatorio(f, agora)}&por=${f.por}`;
+
+export const enderecoDaPlanilha = (f: FiltrosDoFunil, agora: Date): string =>
+  `/api/jornada/planilha?${consultaDosCortes(f, agora)}`;
+
+// ── Respostas ──────────────────────────────────────────────────────────────
+
+const objeto = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+export function ehEstadoDaJornada(v: unknown): v is EstadoDaTela {
+  if (!objeto(v)) return false;
+  return v.enabled === false || (v.enabled === true && typeof v.temVisita === "boolean");
+}
+
+export function ehRespostaDoRelatorio(v: unknown): v is RespostaDoRelatorio {
+  if (!objeto(v) || !objeto(v.periodo) || !objeto(v.relatorio)) return false;
+  const r = v.relatorio;
+  return (
+    typeof v.periodo.de === "string" && typeof v.periodo.ate === "string" && typeof r.vendido === "number" &&
+    objeto(r.anterior) && objeto(r.certeza) && objeto(r.doFunil) &&
+    [r.tipos, r.dias, r.funis, r.faixas].every(Array.isArray)
+  );
+}
+
+export function ehRespostaDosCortes(v: unknown): v is RespostaDosCortes {
+  return objeto(v) && Array.isArray(v.linhas) && typeof v.total === "number" && typeof v.por === "string";
+}
+
+// ── Contas ─────────────────────────────────────────────────────────────────
+
+/** Abaixo disto uma porcentagem engana: vai o número. */
+export const MINIMO_PARA_PORCENTAGEM = 20;
+
+/** "34%", "2,5%" ou "5 de 19". Sem base: `null`. */
+export function fatia(parte: number, todo: number): string | null {
+  if (!(todo > 0)) return null;
+  return todo < MINIMO_PARA_PORCENTAGEM ? `${inteiro(parte)} de ${inteiro(todo)}` : porcentagem(parte, todo);
+}
+
+export function passagem(pessoas: number, antes: number | null): string | null {
+  const f = antes === null ? null : fatia(pessoas, antes);
+  return f === null ? null : `${f} seguiram`;
+}
+
+const PISO_DA_FAIXA = 12;
+
+export function larguraDaFaixa(pessoas: number, primeira: number): number {
+  if (!(primeira > 0)) return PISO_DA_FAIXA;
+  return Math.min(100, Math.max(PISO_DA_FAIXA, (pessoas / primeira) * 100));
+}
+
+export function custoPorPessoa(gasto: number | null, pessoas: number): string | null {
+  return gasto !== null && gasto > 0 && pessoas > 0 ? custo(gasto / pessoas) : null;
+}
+
+export const ROTULO_DO_CUSTO: Record<QuandoDaFaixa, string> = {
+  visita: "por visita", interesse: "por interessada", clique: "por toque", produto: "por interessada",
+  sacola: "por sacola", checkout: "por ida ao pagamento", form: "por quiz completo", chat: "por conversa",
+  whatsapp: "por chamada", conversa: "por conversa", grupo: "por ida ao grupo", contato: "por contato",
+  grupo_entrada: "por entrada", pedido: "por pedido", pago: "por compradora",
+};
+
+const DICA: Record<QuandoDaFaixa, string> = {
+  visita: "Abriram a página e saíram sem dar o passo seguinte.",
+  interesse: "Viram e se interessaram, mas saíram sem deixar contato. Vale testar o texto do botão nessa página.",
+  clique: "Tocaram num botão da bio e saíram sem deixar contato.",
+  produto: "Olharam o produto e pararam ali.",
+  sacola: "Montaram a sacola e não foram pagar. Costuma ser o frete.",
+  checkout: "Chegaram ao pagamento e não terminaram.",
+  form: "Terminaram o quiz e não deixaram o WhatsApp. Vale testar a frase da última tela.",
+  chat: "Conversaram com o chat e não foram para o WhatsApp.",
+  whatsapp: "Chamaram no WhatsApp e ainda não têm pedido.",
+  conversa: "Conversaram e ainda não têm pedido.",
+  grupo: "Saíram para o grupo e não apareceram lá. Costuma ser grupo cheio ou convite vencido.",
+  contato: "Deixaram contato e pararam aí. Dá para falar com elas.",
+  grupo_entrada: "Estão no grupo e ainda não compraram. É quem vê a próxima postagem.",
+  pedido: "Pedido aberto e ainda sem pagamento.",
+  pago: "",
+};
+
+export function dicaDeQuemParou(quando: QuandoDaFaixa, seguinte: QuandoDaFaixa): string {
+  if (quando === "whatsapp" && seguinte === "contato") {
+    return "Tocaram no botão e não viraram contato: a mensagem pode não ter sido mandada.";
+  }
+  return DICA[quando];
+}
+
+export type Comparacao = { texto: string; tom: "alta" | "queda" | "neutro" };
+
+export function comparacaoDoVendido(vendido: number, anterior: { vendido: number; pagos: number }): Comparacao {
+  if (!(anterior.vendido > 0)) return { texto: "Sem venda no período anterior", tom: "neutro" };
+  if (anterior.pagos < MINIMO_PARA_PORCENTAGEM) {
+    const pedidos = contagem(anterior.pagos, "pedido", "pedidos");
+    return { texto: `No período anterior: ${dinheiro(anterior.vendido)} (${pedidos})`, tom: "neutro" };
+  }
+  const mudou = Math.round(((vendido - anterior.vendido) / anterior.vendido) * 100);
+  if (mudou === 0) return { texto: "Igual ao período anterior", tom: "neutro" };
+  return {
+    texto: `${inteiro(Math.abs(mudou))}% a ${mudou > 0 ? "mais" : "menos"} que no período anterior`,
+    tom: mudou > 0 ? "alta" : "queda",
+  };
+}
+
+export type CartaoDeNumero = { nome: string; valor: string; nota: string; tom: Comparacao["tom"] };
+
+const UMA_CASA = { minimumFractionDigits: 1, maximumFractionDigits: 1 } as const;
+
+/** Os quatro números da loja toda. Sem `ads:manage` o gasto vem `null` e o cartão não existe. */
+export function numerosDaLoja(r: RelatorioDaJornada): CartaoDeNumero[] {
+  const comparado = comparacaoDoVendido(r.vendido, r.anterior);
+  const conhecida = r.vendido - r.certeza.nenhuma;
+  const abertos = r.abertos > 0 ? ` ${contagem(r.abertos, "em aberto", "em aberto")}.` : "";
+  const cartoes: CartaoDeNumero[] = [
+    { nome: "Vendido", valor: dinheiro(r.vendido), nota: comparado.texto, tom: comparado.tom },
+    {
+      nome: "Pedidos pagos",
+      valor: inteiro(r.pagos),
+      nota: (r.pagos > 0 ? `${dinheiro(r.vendido / r.pagos)} por pedido, em média.` : "Nenhum pedido pago.") + abertos,
+      tom: "neutro",
+    },
+    {
+      nome: "Vendas com origem conhecida",
+      valor: !(r.vendido > 0) ? "—" : r.pagos < MINIMO_PARA_PORCENTAGEM ? dinheiro(conhecida) : porcentagem(conhecida, r.vendido)!,
+      nota: !(r.vendido > 0)
+        ? "Sem venda no período"
+        : r.certeza.nenhuma > 0 ? `${dinheiro(r.certeza.nenhuma)} ainda sem origem` : "Toda venda tem origem",
+      tom: "neutro",
+    },
+  ];
+  if (r.gasto === null) return cartoes;
+  const pago = r.tipos.find((t) => t.tipo === "pago")?.valor ?? 0;
+  cartoes.push({
+    nome: "Gasto em anúncio",
+    valor: dinheiro(r.gasto),
+    nota: r.gasto > 0
+      ? `Voltou ${(pago / r.gasto).toLocaleString("pt-BR", UMA_CASA)} vezes nas vendas que vieram de anúncio`
+      : "Nenhum gasto lançado",
+    tom: "neutro",
+  });
+  return cartoes;
+}
+
+export const semVenda = (r: Pick<RelatorioDaJornada, "vendido" | "pagos">): boolean => r.pagos === 0 && !(r.vendido > 0);
+
+// ── Origem e dias ──────────────────────────────────────────────────────────
+
+export const TIPOS_NA_TELA: readonly TipoNoRelatorio[] = ["pago", "organico", "grupo", "direto", "indefinido", "sem"];
+export const NOME_DO_TIPO: Record<TipoNoRelatorio, string> = {
+  pago: "Pago", organico: "Orgânico", grupo: "Grupo e WhatsApp", direto: "Direto", indefinido: "Indefinido",
+  sem: "Sem origem",
+};
+/** Cores de série do quadro do mockup. */
+export const COR_DO_TIPO: Record<TipoNoRelatorio, string> = {
+  pago: "#2E66FF", organico: "#12A594", grupo: "#8B5CF6", direto: "#C96A00", indefinido: "#5B7A99", sem: "#8696A0",
+};
+export const COR_NEUTRA = "#C5D0D6";
+
+const MESES = [
+  "janeiro", "fevereiro", "março", "abril", "maio", "junho",
+  "julho", "agosto", "setembro", "outubro", "novembro", "dezembro",
+];
+
+export type DiaDeVenda = {
+  dia: string; nome: string; curto: string; total: number;
+  partes: { tipo: TipoNoRelatorio; valor: number }[];
+};
+
+/** Todos os dias do período, com os sem venda em zero. */
+export function diasDoPeriodo(periodo: Periodo, linhas: RelatorioDaJornada["dias"]): DiaDeVenda[] {
+  const quantos = diasEntre(periodo.de, periodo.ate) + 1;
+  return Array.from({ length: Math.max(0, quantos) }, (_, i) => {
+    const dia = somarDias(periodo.de, i);
+    const partes = TIPOS_NA_TELA.map((tipo) => ({
+      tipo,
+      valor: linhas.reduce((s, l) => (l.dia === dia && l.tipo === tipo ? s + l.valor : s), 0),
+    })).filter((p) => p.valor > 0);
+    const [, mes, d] = dia.split("-").map(Number);
+    return {
+      dia,
+      nome: `${d} de ${MESES[mes - 1]}`,
+      curto: `${d} ${MESES[mes - 1].slice(0, 3)}`,
+      total: partes.reduce((s, p) => s + p.valor, 0),
+      partes,
+    };
+  });
+}
+
+// ── Cortes ─────────────────────────────────────────────────────────────────
+
+export type LinhaDaTabela = { chave: string; nome: string; detalhe: string | null; cor: string; celulas: string[] };
+export type TabelaDoCorte = { titulo: string; colunas: string[]; linhas: LinhaDaTabela[] };
+
+const TITULO_DA_COLUNA: Record<CorteDaTela, string> = {
+  origem: "Origem", pagina: "Página", campanha: "Campanha", palavra: "Palavra que a pessoa buscou", produto: "Produto",
+};
+
+type Coluna = { nome: string; valor: (l: LinhaDoCorte) => string };
+
+const estimavel = (l: LinhaDoCorte, texto: string) => (l.estimado ? `≈ ${texto}` : texto);
+const vezes = (n: number | null) => (n === null ? "–" : `${n.toLocaleString("pt-BR", UMA_CASA)}×`);
+const taxa = (parte: number | null, todo: number | null) => (parte === null || todo === null ? "–" : fatia(parte, todo) ?? "–");
+
+const PEDIDOS: Coluna = { nome: "Pedidos", valor: (l) => estimavel(l, inteiro(l.pedidos)) };
+const VENDIDO: Coluna = { nome: "Vendido", valor: (l) => estimavel(l, dinheiro(l.vendido)) };
+
+function colunasDoCorte(por: CorteDaTela, linhas: readonly LinhaDoCorte[]): Coluna[] {
+  if (por === "produto") {
+    return [
+      { nome: "Viram", valor: (l) => (l.viram === null ? "–" : inteiro(l.viram)) },
+      { nome: "Na sacola", valor: (l) => (l.naSacola === null ? "–" : inteiro(l.naSacola)) },
+      PEDIDOS,
+      VENDIDO,
+      { nome: "Sacola", valor: (l) => taxa(l.naSacola, l.viram) },
+      { nome: "Compra", valor: (l) => taxa(l.pedidos, l.viram) },
+    ];
+  }
+  const base: Coluna[] = [
+    { nome: "Visitas", valor: (l) => inteiro(l.visitas) },
+    { nome: "Contatos", valor: (l) => estimavel(l, inteiro(l.contatos)) },
+    PEDIDOS,
+    VENDIDO,
+  ];
+  if (por === "pagina") {
+    return [
+      ...base,
+      { nome: "Contato", valor: (l) => taxa(l.contatos, l.visitas) },
+      { nome: "Compra", valor: (l) => taxa(l.pedidos, l.visitas) },
+    ];
+  }
+  // Sem `ads:manage`, ou sem gasto em nenhuma linha, as duas colunas não existem.
+  if (linhas.every((l) => l.gasto === null)) return base;
+  return [
+    ...base,
+    { nome: "Gasto", valor: (l) => (l.gasto === null || l.gasto === 0 ? "–" : dinheiro(l.gasto)) },
+    { nome: "Retorno", valor: (l) => vezes(l.retorno) },
+  ];
+}
+
+export function tabelaDoCorte(por: CorteDaTela, linhas: readonly LinhaDoCorte[]): TabelaDoCorte {
+  const colunas = colunasDoCorte(por, linhas);
+  return {
+    titulo: TITULO_DA_COLUNA[por],
+    colunas: colunas.map((c) => c.nome),
+    linhas: linhas.map((l) => ({
+      chave: l.chave,
+      nome: l.nome,
+      detalhe: l.detalhe,
+      cor: l.tipo === null ? COR_NEUTRA : COR_DO_TIPO[l.tipo],
+      celulas: colunas.map((c) => c.valor(l)),
+    })),
+  };
+}
+
+/** `journey_events` dura 90 dias: em período maior, "na sacola" conta menos do que houve. */
+const DIAS_DOS_EVENTOS = 90;
+
+export function notasDoCorte(
+  por: CorteDaTela,
+  periodo: Periodo,
+  linhas: readonly LinhaDoCorte[],
+  total: number,
+): string[] {
+  const notas: string[] = [];
+  if (por === "pagina" || por === "produto") {
+    notas.push("Uma venda pode passar por mais de um item desta lista, então a soma pode ser maior que o total da loja.");
+  } else if (linhas.some((l) => l.gasto !== null)) {
+    notas.push("Retorno é o vendido dividido pelo gasto.");
+  }
+  notas.push("Pedidos conta abertos e pagos. Vendido soma só os pagos.");
+  if (linhas.some((l) => l.estimado)) {
+    notas.push("≈ é estimativa: na busca de graça o Google não conta qual pessoa usou qual palavra.");
+  }
+  if (por === "produto" && diasEntre(periodo.de, periodo.ate) + 1 > DIAS_DOS_EVENTOS) {
+    notas.push("Na sacola conta só os últimos 90 dias.");
+  }
+  if (total > linhas.length) notas.push(`Mostrando ${inteiro(linhas.length)} de ${inteiro(total)}.`);
+  return notas;
+}

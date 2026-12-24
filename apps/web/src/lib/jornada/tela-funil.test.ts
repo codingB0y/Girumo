@@ -1,0 +1,152 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import type { LinhaDoCorte, RelatorioDaJornada } from "./relatorio";
+import {
+  comparacaoDoVendido, consultaDoRelatorio, consultaDosCortes, custoPorPessoa, dicaDeQuemParou, diasDoPeriodo,
+  ehRespostaDoRelatorio, ehRespostaDosCortes, ehEstadoDaJornada, enderecoDosFiltros, enderecoDaPlanilha, fatia,
+  FILTROS_PADRAO, larguraDaFaixa, lerFiltros, numerosDaLoja, passagem, semVenda, tabelaDoCorte,
+} from "./tela-funil";
+
+const AGORA = new Date("2026-12-24T15:00:00Z");
+const ler = (s: string) => lerFiltros(new URLSearchParams(s));
+
+test("filtros: padrão, valores da URL e lixo", () => {
+  assert.deepEqual(ler(""), FILTROS_PADRAO);
+  assert.deepEqual(ler("periodo=7d&credito=primeiro&funil=vip&por=produto"), {
+    atalho: "7d", credito: "primeiro", funil: "vip", por: "produto",
+  });
+  assert.deepEqual(ler("periodo=1ano&credito=x&funil=<script>&por=funil"), FILTROS_PADRAO);
+  assert.equal(ler("funil=f_natal").funil, "f_natal");
+});
+
+test("endereço: só o que foge do padrão, e volta igual", () => {
+  assert.equal(enderecoDosFiltros(FILTROS_PADRAO), "/painel/resultados");
+  const f = ler("periodo=mes&funil=bio&por=pagina");
+  assert.equal(enderecoDosFiltros(f), "/painel/resultados?periodo=mes&funil=bio&por=pagina");
+});
+
+test("consultas e planilha mandam o período em datas", () => {
+  assert.equal(consultaDoRelatorio(FILTROS_PADRAO, AGORA), "de=2026-11-25&ate=2026-12-24&funil=todos&credito=ultimo");
+  assert.equal(consultaDosCortes(FILTROS_PADRAO, AGORA), "de=2026-11-25&ate=2026-12-24&funil=todos&credito=ultimo&por=origem");
+  assert.equal(enderecoDaPlanilha(FILTROS_PADRAO, AGORA), `/api/jornada/planilha?${consultaDosCortes(FILTROS_PADRAO, AGORA)}`);
+});
+
+test("porcentagem só com base de 20 ou mais", () => {
+  assert.equal(fatia(5, 19), "5 de 19");
+  assert.equal(fatia(5, 20), "25%");
+  assert.equal(fatia(1, 40), "2,5%");
+  assert.equal(fatia(3, 0), null);
+  assert.equal(passagem(5, null), null);
+  assert.equal(passagem(0, 0), null);
+  assert.equal(passagem(12, 19), "12 de 19 seguiram");
+  assert.equal(passagem(6310, 18420), "34% seguiram");
+});
+
+test("largura da faixa: proporcional, piso de 12%", () => {
+  assert.equal(larguraDaFaixa(100, 100), 100);
+  assert.equal(larguraDaFaixa(50, 100), 50);
+  assert.equal(larguraDaFaixa(1, 1000), 12);
+  assert.equal(larguraDaFaixa(0, 0), 12);
+});
+
+test("custo por pessoa: sem gasto não existe", () => {
+  assert.equal(custoPorPessoa(null, 100), null);
+  assert.equal(custoPorPessoa(0, 100), null);
+  assert.equal(custoPorPessoa(100, 0), null);
+  assert.equal(custoPorPessoa(100, 40), "R$\u00a02,50");
+});
+
+test("dica de quem parou: depende da faixa seguinte", () => {
+  assert.match(dicaDeQuemParou("whatsapp", "contato"), /mensagem pode não ter sido mandada/);
+  assert.match(dicaDeQuemParou("whatsapp", "pedido"), /ainda não têm pedido/);
+  assert.doesNotMatch(dicaDeQuemParou("visita", "interesse"), /Clientes|cookies/);
+});
+
+test("comparação com o período anterior", () => {
+  assert.equal(comparacaoDoVendido(118, { vendido: 100, pagos: 30 }).texto, "18% a mais que no período anterior");
+  assert.equal(comparacaoDoVendido(50, { vendido: 100, pagos: 30 }).tom, "queda");
+  assert.match(comparacaoDoVendido(50, { vendido: 100, pagos: 3 }).texto, /^No período anterior: R\$\s100 \(3 pedidos\)$/);
+  assert.equal(comparacaoDoVendido(50, { vendido: 0, pagos: 0 }).texto, "Sem venda no período anterior");
+});
+
+const relatorio = (muda: Partial<RelatorioDaJornada> = {}): RelatorioDaJornada => ({
+  vendido: 1000, pagos: 40, abertos: 5, gasto: 100,
+  anterior: { vendido: 800, pagos: 30 },
+  certeza: { confirmada: 500, telefone: 300, declarada: 10, nenhuma: 190 },
+  tipos: [{ tipo: "pago", valor: 660, pedidos: 25 }, { tipo: "sem", valor: 340, pedidos: 20 }],
+  dias: [], funis: [], doFunil: { vendido: 1000, pedidos: 45, gasto: 100 }, faixas: [], fora: null,
+  ...muda,
+});
+
+test("os quatro números", () => {
+  const n = numerosDaLoja(relatorio());
+  assert.deepEqual(n.map((c) => c.nome), ["Vendido", "Pedidos pagos", "Vendas com origem conhecida", "Gasto em anúncio"]);
+  assert.equal(n[2].valor, "81%");
+  assert.match(n[2].nota, /190 ainda sem origem/);
+  assert.equal(n[3].nota, "Voltou 6,6 vezes nas vendas que vieram de anúncio");
+});
+
+test("sem `ads:manage` o cartão do gasto não existe; gasto zero é dito", () => {
+  assert.equal(numerosDaLoja(relatorio({ gasto: null })).length, 3);
+  assert.equal(numerosDaLoja(relatorio({ gasto: 0 }))[3].nota, "Nenhum gasto lançado");
+});
+
+test("com menos de 20 pedidos a origem conhecida sai em reais", () => {
+  assert.match(numerosDaLoja(relatorio({ pagos: 4 }))[2].valor, /R\$\s810/);
+});
+
+test("sem venda no período", () => {
+  assert.equal(semVenda(relatorio({ vendido: 0, pagos: 0 })), true);
+  assert.equal(semVenda(relatorio()), false);
+});
+
+test("dias: preenche os que faltam e soma por tipo na ordem", () => {
+  const dias = diasDoPeriodo({ de: "2026-12-01", ate: "2026-12-03" }, [
+    { dia: "2026-12-03", tipo: "sem", valor: 5 },
+    { dia: "2026-12-03", tipo: "pago", valor: 10 },
+  ]);
+  assert.deepEqual(dias.map((d) => [d.dia, d.total]), [["2026-12-01", 0], ["2026-12-02", 0], ["2026-12-03", 15]]);
+  assert.deepEqual(dias[2].partes.map((p) => p.tipo), ["pago", "sem"]);
+  assert.equal(dias[2].nome, "3 de dezembro");
+  assert.equal(dias[2].curto, "3 dez");
+});
+
+const linha = (muda: Partial<LinhaDoCorte> = {}): LinhaDoCorte => ({
+  chave: "a", nome: "Google", detalhe: "anúncio", tipo: "pago", estimado: false,
+  visitas: 100, contatos: 10, pedidos: 5, vendido: 500, viram: null, naSacola: null, gasto: 100, retorno: 5,
+  ...muda,
+});
+
+test("corte por origem: gasto e retorno somem quando ninguém tem", () => {
+  const com = tabelaDoCorte("origem", [linha()]);
+  assert.deepEqual(com.colunas, ["Visitas", "Contatos", "Pedidos", "Vendido", "Gasto", "Retorno"]);
+  assert.equal(com.linhas[0].celulas[5], "5,0×");
+  const sem = tabelaDoCorte("origem", [linha({ gasto: null, retorno: null })]);
+  assert.deepEqual(sem.colunas, ["Visitas", "Contatos", "Pedidos", "Vendido"]);
+  assert.equal(sem.linhas[0].celulas.length, 4);
+});
+
+test("linha estimada leva ≈", () => {
+  const t = tabelaDoCorte("palavra", [linha({ estimado: true, gasto: null, retorno: null })]);
+  assert.deepEqual(t.linhas[0].celulas.map((c) => c.startsWith("≈ ")), [false, true, true, true]);
+});
+
+test("cortes por página e por produto têm as taxas, em número com base pequena", () => {
+  const pagina = tabelaDoCorte("pagina", [linha({ visitas: 10, contatos: 2, pedidos: 1 })]);
+  assert.deepEqual(pagina.colunas, ["Visitas", "Contatos", "Pedidos", "Vendido", "Contato", "Compra"]);
+  assert.deepEqual(pagina.linhas[0].celulas.slice(4), ["2 de 10", "1 de 10"]);
+  const produto = tabelaDoCorte("produto", [linha({ viram: 200, naSacola: 30, pedidos: 10 })]);
+  assert.deepEqual(produto.colunas, ["Viram", "Na sacola", "Pedidos", "Vendido", "Sacola", "Compra"]);
+  assert.deepEqual(produto.linhas[0].celulas.slice(4), ["15%", "5,0%"]);
+});
+
+test("respostas tortas não viram dado", () => {
+  assert.equal(ehEstadoDaJornada({ enabled: true, temVisita: false }), true);
+  assert.equal(ehEstadoDaJornada({ enabled: false }), true);
+  assert.equal(ehEstadoDaJornada({ enabled: "sim" }), false);
+  assert.equal(ehRespostaDoRelatorio({ periodo: { de: "a", ate: "b" }, relatorio: relatorio() }), true);
+  assert.equal(ehRespostaDoRelatorio({ error: "x" }), false);
+  assert.equal(ehRespostaDosCortes({ linhas: [linha()], total: 1, por: "origem", periodo: {} }), true);
+  assert.equal(ehRespostaDosCortes([]), false);
+});
