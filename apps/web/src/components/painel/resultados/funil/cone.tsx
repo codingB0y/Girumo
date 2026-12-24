@@ -156,7 +156,6 @@ export function Cone({
             );
           })}
         </ol>
-        {quemChamou && <p className="mt-3 text-13 text-slate-600">{quemChamou}</p>}
         <div className={cn(LINHA, "mt-0.5")}>
           <span
             aria-hidden="true"
@@ -176,6 +175,7 @@ export function Cone({
             </span>
           </p>
         </div>
+        {quemChamou && <p className="mt-3 text-13 text-slate-600">{quemChamou}</p>}
         {/* No celular o cartão ao lado fica depois dos números e das vendas: o toque na faixa responde aqui. */}
         {faixas.length > 1 && (
           <p aria-live="polite" className="mt-3 border-t border-line-200 pt-3 text-13 text-volt-950 sm:hidden">

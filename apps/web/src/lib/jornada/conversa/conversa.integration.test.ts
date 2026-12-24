@@ -489,7 +489,7 @@ test("ficha: quando chamou, em que número, em quanto tempo; esquecer apaga tudo
   assert.deepEqual([v.person_id, v.campaign], [null, "Natal"]);
   const chaves = async () => (await db().from("journey_keys").select("kind").eq("tenant_id", l.id)).data!.length;
   assert.equal(await chaves(), 0);
-  assert.equal((await certo(db().from("journey_visitors").select("code").eq("tenant_id", l.id))).every((g) => g.code === "ZZZZZ"), true, "a visita de anúncio não ganha outro navegador");
+  assert.equal(((await certo(db().from("journey_visitors").select("code").eq("tenant_id", l.id))) as { code: string }[]).every((g) => g.code === "ZZZZZ"), true, "a visita de anúncio não ganha outro navegador");
   // O provedor repete o aviso de antes: nada volta. Mensagem nova é vontade dela.
   await mandar(l, { contato: "f", fone, texto: "(4N7C1)", em: agora - 3 * DIA });
   assert.deepEqual([await chaves(), await conversas(l, "f"), (await visitas(l, {})).length], [0, [], 1]);

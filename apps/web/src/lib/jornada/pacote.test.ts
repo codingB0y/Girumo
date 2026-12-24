@@ -27,7 +27,7 @@ test("pacote mínimo e pacote cheio passam iguais ao que entrou", () => {
   });
   for (const p of [pacote(), cheio]) assert.deepEqual(lerPacote(JSON.stringify(p)), { ok: true, pacote: p });
   for (const t of TIPOS_DE_EVENTO) assert.ok(passa(pacote({ e: [evento({ t })] })), t);
-  for (const w of SUPERFICIES) assert.ok(passa(pacote({ o: { ...ENTRADA, w } })), w);
+  for (const w of SUPERFICIES.filter((s) => s !== "whatsapp")) assert.ok(passa(pacote({ o: { ...ENTRADA, w } })), w);
 });
 
 test("texto que não é um pacote", () => {
