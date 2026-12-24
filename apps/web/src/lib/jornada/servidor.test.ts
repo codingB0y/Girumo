@@ -442,11 +442,17 @@ test("outro host da Girumo grava o endereço público; no da loja, o dela", asyn
 });
 
 test("resposta ao aviso: a do cookie desta loja; Sec-GPC vale sobre tudo", async () => {
+  const horaBase36 = (Date.parse("2026-01-02T03:04:05Z") / 1000).toString(36);
   const casos = [
-    { cookie: "1.3", gpc: false, esperado: ["pode", 3] },
-    { cookie: "2.4", gpc: false, esperado: ["so_medir", 4] },
-    { cookie: "1.3", gpc: true, esperado: ["so_medir", null] },
-    { cookie: "", gpc: true, esperado: ["so_medir", null] },
+    { cookie: "1.3", gpc: false, esperado: ["pode", 3, undefined] },
+    { cookie: "2.4", gpc: false, esperado: ["so_medir", 4, undefined] },
+    // A hora em que respondeu, e não a desta visita: um "pode" repetido não passa na frente de um "só medir" mais novo.
+    { cookie: `1.3.${horaBase36}`, gpc: false, esperado: ["pode", 3, "2026-01-02T03:04:05.000Z"] },
+    { cookie: `2.4.${horaBase36}`, gpc: false, esperado: ["so_medir", 4, "2026-01-02T03:04:05.000Z"] },
+    { cookie: "1.3.0", gpc: false, esperado: ["pode", 3, undefined] },
+    { cookie: "1.3.zzzzzzzz", gpc: false, esperado: ["pode", 3, new Date(AGORA).toISOString()] },
+    { cookie: `1.3.${horaBase36}`, gpc: true, esperado: ["so_medir", null, undefined] },
+    { cookie: "", gpc: true, esperado: ["so_medir", null, undefined] },
   ];
   for (const { cookie, gpc, esperado } of casos) {
     const loja = novaLoja();
@@ -455,7 +461,7 @@ test("resposta ao aviso: a do cookie desta loja; Sec-GPC vale sobre tudo", async
     const cookies = cookie ? `_gj_${m}=${VISITANTE}; _gjc_${m}=${cookie}` : undefined;
     (await visitaDoServidor(pedido({ cookies, cabecalhos: gpc ? { "sec-gpc": "1" } : {} }), alvo(loja), c.deps))?.registrar([{ tipo: "pagina" }]);
     await c.rodar();
-    assert.deepEqual([c.corpos[0].consent, c.corpos[0].consent_version], esperado);
+    assert.deepEqual([c.corpos[0].consent, c.corpos[0].consent_version, c.corpos[0].consent_at], esperado);
   }
 });
 
