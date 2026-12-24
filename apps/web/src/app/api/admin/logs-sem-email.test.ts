@@ -66,6 +66,7 @@ caso("tenants/[id]/chat/route.ts", "admin.chat.liberacao", (rota) => rota.POST(p
 caso("tenants/[id]/rastreio/route.ts", "admin.rastreio.liberacao", (rota) => rota.POST(pedir({ enabled: true }), naLoja));
 caso("tenants/[id]/site/route.ts", "admin.site.liberacao", (rota) => rota.POST(pedir({ enabled: true }), naLoja));
 caso("tenants/[id]/jornada/route.ts", "admin.jornada.liberacao", (rota) => rota.POST(pedir({ enabled: true }), naLoja));
+caso("tenants/[id]/meta-ads/route.ts", "admin.meta_ads.liberacao", (rota) => rota.POST(pedir({ enabled: true }), naLoja));
 caso("tenants/[id]/jornada/reprocessar/route.ts", "admin.jornada.reprocessar", (rota, t) => {
   // O falso não tem as tabelas da Jornada: o reprocesso cai, e a rota registra a tentativa assim mesmo.
   t.mock.method(console, "error", () => {});
