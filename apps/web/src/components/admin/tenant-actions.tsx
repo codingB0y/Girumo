@@ -75,7 +75,8 @@ export function TenantActions({ tenantId, tenantName, currentStatus }: Props) {
     }
   }
 
-  const isSuspended = currentStatus === "suspended";
+  // Cancelada também volta por "Reativar".
+  const isSuspended = (currentStatus ?? "active") !== "active";
 
   return (
     <div className="space-y-4">

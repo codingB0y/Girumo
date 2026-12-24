@@ -207,7 +207,12 @@ export async function situacaoDaLoja(tenantId: string): Promise<SituacaoDaLoja> 
   if (guardada) return guardada.valor;
   // `organizations.id` é o `tenant_id`.
   const { data, error } = await getSupabaseAdmin().from("organizations").select("status, journey_sites(consent, own_keys)").eq("id", tenantId).limit(1);
-  if (error) throw falha("organizations", error);
+  // A de há pouco, mesmo vencida, diz mais que nada: quem já recusou não volta a sair por um soluço do banco.
+  if (error) {
+    const velha = situacoes.get(tenantId);
+    if (velha) return velha.valor;
+    throw falha("organizations", error);
+  }
   type Site = Pick<Linha, "consent" | "own_keys">;
   const loja = (data as unknown as { status: string | null; journey_sites: Site | Site[] | null }[] | null)?.[0];
   const site = [loja?.journey_sites ?? []].flat()[0];

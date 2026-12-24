@@ -49,7 +49,10 @@ const DEPS_DO_CAMINHO: DepsDoCaminho = { ligada: jornadaLigada, conversoes: conv
 export async function caminhoDaLoja(tenantId: string, deps: DepsDoCaminho = DEPS_DO_CAMINHO): Promise<Caminho> {
   // Antes de tudo: `lerSite` cria a linha, e loja desligada não ganha uma. E sem a Jornada não há rodada que esvazie a fila.
   // O estado que não deu para ler não muda o que sempre saiu.
-  const [ligada, situacao] = await Promise.all([deps.ligada(tenantId), deps.situacao(tenantId).catch(() => null)]);
+  const [ligada, situacao] = await Promise.all([deps.ligada(tenantId), insistir(() => deps.situacao(tenantId)).catch((e: unknown) => {
+    console.warn(`[jornada/conversoes] loja ${tenantId}: estado da loja não lido: ${motivoSemDado(e)}`);
+    return null;
+  })]);
   if (situacao?.encerrada) return { conversoes: null, loja: null, encerrada: true };
   if (!ligada) {
     const site = situacao?.site;

@@ -21,6 +21,7 @@ import { esquecerJornada, marcaDaLoja } from "@/lib/stores/jornada-sites";
 import { gravarVenda } from "@/lib/stores/jornada-vendas";
 import { esquecer, gravarPacote, identificar } from "@/lib/stores/jornada-visitas";
 import { telefoneEmOptout } from "@/lib/stores/optouts";
+import { lojasComJornada } from "@/lib/stores/jornada-fontes";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 import { conversaoDoChat, leadDoChat } from "./chat";
@@ -605,6 +606,11 @@ test("desligou a Jornada com o aviso ligado, e depois encerrou: a recusa dada va
     esquecerJornada(loja.id);
     assert.equal(await saem(telefoneNovo()), total, status);
   }
+  // Suspensa com a Jornada ligada (o admin religou): o cron também a deixa de fora.
+  await certo(db().from("tenant_settings").update({ journey_enabled: true }).eq("tenant_id", loja.id));
+  assert.ok((await lojasComJornada()).includes(loja.id));
+  await certo(db().from("organizations").update({ status: "suspended" }).eq("id", loja.id));
+  assert.ok(!(await lojasComJornada()).includes(loja.id));
   // Loja que nunca teve a Jornada: nada muda, e nada é criado para ela.
   const nunca = await novaLoja({ jornada: false });
   await certo(db().from("journey_sites").delete().eq("tenant_id", nunca.id));

@@ -19,6 +19,7 @@ const PERMITIDOS: ReadonlyArray<{ caminho: string; motivo: string }> = [
   { caminho: "app/api/members/", motivo: "gestão da equipe (lista, convida, remove, aceita convite)" },
   { caminho: "lib/auth/accept-pending-invite.ts", motivo: "aceite de convite no cadastro, antes de existir tenant" },
   { caminho: "app/api/auth/login/", motivo: "login: devolve loja e papel antes de existir sessão" },
+  { caminho: "app/api/auth/account/", motivo: "conta apagada pelo dono (loja e papel já vêm de getTenantContext): sobrou outro dono na loja?" },
   { caminho: "app/api/auth/signup/", motivo: "cadastro: cria a membership de dono" },
   { caminho: "app/api/auth/oauth-complete/", motivo: "login Google: acha ou cria a membership" },
   { caminho: "app/api/cron/emails/", motivo: "cron (CRON_SECRET): acha o dono de cada loja, sem sessão" },

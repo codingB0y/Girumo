@@ -22,6 +22,7 @@ const DONO = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const pedidos: Pedido[] = [];
 let falhaEm: string | null = null;
 let papel = "owner";
+let outroDono = false;
 let rota: Rota;
 
 function lerCorpo(req: IncomingMessage): Promise<string> {
@@ -46,6 +47,10 @@ const supabase = createServer(async (req, res) => {
   }
   if (caminho === "/auth/v1/user") {
     res.end(JSON.stringify({ id: DONO, email: "dono@loja.test", aud: "authenticated", app_metadata: {}, user_metadata: {} }));
+    return;
+  }
+  if (caminho === "memberships" && url.searchParams.get("role") === "eq.owner") {
+    res.end(JSON.stringify(outroDono ? [{ user_id: "outro" }] : []));
     return;
   }
   if (caminho === "memberships") {
@@ -83,6 +88,7 @@ beforeEach(() => {
   pedidos.length = 0;
   falhaEm = null;
   papel = "owner";
+  outroDono = false;
 });
 
 function apagar(): Request {
@@ -111,6 +117,7 @@ test("DELETE do dono: encerra a loja (agendamentos e fila) antes de apagar o log
     "PATCH tenant_settings",
     "GET journey_whatsapp",
     `DELETE ${APAGA_LOGIN}`,
+    "GET memberships",
     "PATCH organizations",
   ]);
   const fim = pedidos.at(-1)!;
@@ -161,4 +168,10 @@ test("DELETE de quem não é dono: recusado, e a loja não muda", async () => {
   const recusa = await rota.DELETE(apagar()).then((r) => r.status, () => "lançou");
   assert.notEqual(recusa, 200);
   assert.equal(pedidos.some((p) => p.metodo !== "GET"), false);
+});
+
+test("DELETE de um dos donos: com outro dono na loja, ela continua ativa", async () => {
+  outroDono = true;
+  assert.equal((await rota.DELETE(apagar())).status, 200);
+  assert.equal(pedidos.some((p) => p.metodo === "PATCH" && p.caminho === "organizations"), false);
 });
