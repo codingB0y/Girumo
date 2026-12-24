@@ -12,8 +12,8 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: bash infra/e2e/subir-banco-local.sh
       - run: npm ci
+      - run: bash infra/e2e/subir-banco-local.sh
       - if: always()
         run: |
           eval "$(npx --yes supabase@2.122.1 status --workdir infra/e2e -o env)"

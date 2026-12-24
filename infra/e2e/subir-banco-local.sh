@@ -21,17 +21,26 @@ banco=$(jq -er .DB_URL <<<"$estado")
 # implicita so, que e como `infra/scripts/apply-migrations.ts` manda.
 inicio=$SECONDS
 total=0
-while IFS= read -r arquivo; do
-  arquivo=${arquivo%$'\r'}
-  case $arquivo in ''|'#'*) continue ;; esac
-  if ! psql "$banco" -X -q -v ON_ERROR_STOP=1 -c "$(cat "$arquivo")" >/dev/null 2>"${TMPDIR:-/tmp}/migracao.err"; then
-    echo "::error::migracao falhou no banco local: $arquivo"
-    cat "${TMPDIR:-/tmp}/migracao.err"
+erro=$(mktemp)
+aplicar() {
+  if ! psql "$banco" -X -q -v ON_ERROR_STOP=1 -c "$(cat "$1")" >/dev/null 2>"$erro"; then
+    echo "::error::migracao falhou no banco local: $1"
+    cat "$erro"
     exit 1
   fi
   total=$((total + 1))
+}
+
+aplicar infra/e2e/objetos-da-nuvem.sql
+while IFS= read -r arquivo; do
+  arquivo=${arquivo%$'\r'}
+  case $arquivo in ''|'#'*) continue ;; esac
+  while read -r fora antes; do
+    if [ "$antes" = "$arquivo" ]; then aplicar "$fora"; fi
+  done < <(grep -v '^#' infra/e2e/fora-da-ordem.txt)
+  aplicar "$arquivo"
 done < deploy/supabase/apply-order.txt
-echo "$total migracoes aplicadas em $((SECONDS - inicio))s"
+echo "$total arquivos SQL aplicados em $((SECONDS - inicio))s"
 
 # O PostgREST guarda o schema em cache.
 psql "$banco" -X -q -c "notify pgrst, 'reload schema'"
