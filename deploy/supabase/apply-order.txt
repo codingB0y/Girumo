@@ -736,6 +736,8 @@ apps/web/supabase/migrations/20261225110000_gasto_da_meta.sql
 # [W1]
 
 # [X4]
+# 25/12: Jornada X4: site_tests (RLS sem policy), o gatilho que para o teste quando a página muda, site_test_option, site_test_start e site_test_results (muda a baseline; RLS, ACL e corpo das funções: infra/tests/jornada-teste-ab-check.sql).
+apps/web/supabase/migrations/20261225080000_modelos_teste_ab.sql
 
 # Fora da Jornada: escreva daqui para baixo.
 
@@ -756,6 +758,8 @@ apps/web/supabase/migrations/20261225100000_busca_de_graca.sql
 apps/web/supabase/migrations/20261225120000_faxina_busca_e_conversoes.sql
 # 25/12: attribution_report e attribution_people sem laço aninhado (enable_nestloop e jit desligados só dentro delas; corpo igual). Não muda a baseline: o drift não vê os `set` de função (prova: infra/tests/funil-segunda-chave-check.sql e funil-loja-nova-check.sql).
 apps/web/supabase/migrations/20261225060000_funil_sem_laco_aninhado.sql
+# 25/12: Jornada, campanha pelo número do conjunto: journey_rel_match (nova) e o corpo novo de journey_ad_match, journey_rel_sales, journey_rel_visit_cost, journey_report e journey_breakdown. Fica depois do T1 e do G1a, que têm os corpos anteriores. Muda a baseline só pela função nova (prova: infra/tests/jornada-conjunto-check.sql).
+apps/web/supabase/migrations/20261225140000_jornada_campanha_pelo_conjunto.sql
 
 # 25/12: Jornada W0: journey_ad_codes (RLS sem policy), journey_sales.ad_code, a via 'anuncio' no crédito e o corpo novo de journey_sale_upsert (muda a baseline; RLS, ACL, CHECK, FK, índice e corpo: infra/tests/jornada-codigo-do-anuncio-check.sql).
 apps/web/supabase/migrations/20261225170000_codigo_do_anuncio.sql

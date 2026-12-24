@@ -79,11 +79,24 @@ function filtrar(linhas: Linha[], url: URL): Linha[] {
   return r.slice(de, de + Math.min(Number(url.searchParams.get("limit") ?? 1000), 1000));
 }
 
-function rpc(funcao: string, p: Record<string, string>): unknown {
+type Parametros = Record<string, string> & { p_numeros: string[]; p_textos: string[] };
+function rpc(funcao: string, p: Parametros): unknown {
   if (funcao === "journey_spend") {
     return banco.gasto.filter((g) => g.tenant_id === p.p_tenant && g.day === p.p_de && g.day === p.p_ate);
   }
-  if (funcao === "journey_ad_match") return banco.ad_match.find((m) => m.tenant_id === p.p_tenant && m.texto === p.p_campaign)?.campanha ?? null;
+  // Decide o primeiro número conhecido (o anúncio com gasto ou o conjunto de `ad_match`); sem ele, o texto.
+  if (funcao === "journey_rel_match") {
+    const conhecidos = new Map<unknown, unknown>([
+      ...banco.gasto.filter((g) => g.tenant_id === p.p_tenant).map((g) => [g.ad_id, g.campaign] as const),
+      ...banco.ad_match.filter((m) => m.tenant_id === p.p_tenant && m.conjunto).map((m) => [m.conjunto, m.campanha] as const),
+    ]);
+    const porTexto = (texto: string) => banco.ad_match.find((m) => m.tenant_id === p.p_tenant && m.texto && m.texto === texto)?.campanha ?? null;
+    const pares = new Map(p.p_numeros.map((numeros, i) => [JSON.stringify([numeros, p.p_textos[i]]), { numeros, texto: p.p_textos[i] }]));
+    return [...pares.values()].map(({ numeros, texto }) => {
+      const numero = numeros.split("|").find((n) => conhecidos.has(n)) ?? "";
+      return { numeros, texto, numero, campanha: numero ? conhecidos.get(numero) : porTexto(texto) };
+    });
+  }
   throw new Error(funcao);
 }
 
@@ -101,7 +114,7 @@ const supabase = createServer((req, res) => {
     };
     if (quebradas.includes(c.tabela)) return json(500, { code: "57014", message: "timeout" });
     if (c.tabela.startsWith("rpc/")) {
-      const dados = rpc(c.tabela.slice(4), c.corpo as Record<string, string>);
+      const dados = rpc(c.tabela.slice(4), c.corpo as Parametros);
       return json(200, Array.isArray(dados) ? filtrar(dados as Linha[], url) : dados);
     }
     const linhas = (banco[c.tabela] ??= []);
@@ -312,7 +325,7 @@ test("venda sem crédito calculado na janela: não dá para julgar, nem abre nem
   assert.deepEqual(tipos(), [], "sem gasto lido não há candidato: o problema acabou");
 });
 
-test("venda ligada só à campanha tira todos os anúncios dela, resolvida uma vez por texto", async () => {
+test("venda ligada só à campanha tira todos os anúncios dela, numa consulta só", async () => {
   anuncio("111");
   anuncio("222", { campanha: "Verão" });
   vendiaPorAnuncio();
@@ -322,7 +335,45 @@ test("venda ligada só à campanha tira todos os anúncios dela, resolvida uma v
   banco.ad_match = [{ tenant_id: LOJA, texto: "natal-link", campanha: "Natal" }];
   await rodar();
   assert.deepEqual(tipos(), ["gasto_sem_venda:meta-222"]);
-  assert.equal(chamadas.filter((c) => c.tabela === "rpc/journey_ad_match").length, 1);
+  assert.equal(chamadas.filter((c) => c.tabela === "rpc/journey_rel_match").length, 1);
+});
+
+test("venda ligada pelo número do conjunto tira os anúncios da campanha dele, mesmo com outro texto no link", async () => {
+  anuncio("111");
+  anuncio("222", { campanha: "Verão" });
+  vendiaPorAnuncio();
+  const conjunto = "120210000000000021";
+  venda(1, null, { journey_sale_credits: [{ tenant_id: LOJA, ad_id: null, adset: conjunto, campaign: "texto-do-link" }] });
+  venda(2, null, { journey_sale_credits: [{ tenant_id: LOJA, ad_id: null, adset: conjunto, campaign: null }] });
+  banco.ad_match = [{ tenant_id: LOJA, conjunto, campanha: "Natal" }];
+  await rodar();
+  assert.deepEqual(tipos(), ["gasto_sem_venda:meta-222"]);
+});
+
+test("número que a plataforma não conhece não é um anúncio: a venda vale para a campanha do conjunto ou do texto", async () => {
+  anuncio("111");
+  anuncio("222", { campanha: "Verão" });
+  anuncio("333", { campanha: "Inverno" });
+  vendiaPorAnuncio();
+  const conjunto = "120210000000000021";
+  const credito = { tenant_id: LOJA, ad_id: "7891234567890", campaign: "texto-do-link" };
+  venda(1, null, { journey_sale_credits: [{ ...credito, adset: conjunto }] });
+  venda(1, null, { journey_sale_credits: [{ ...credito, adset: "Público amplo", campaign: "verao-link" }] });
+  banco.ad_match = [{ tenant_id: LOJA, conjunto, campanha: "Natal" }, { tenant_id: LOJA, texto: "verao-link", campanha: "Verão" }];
+  await rodar();
+  assert.deepEqual(tipos(), ["gasto_sem_venda:meta-333"]);
+  const { p_numeros } = chamadas.find((c) => c.tabela === "rpc/journey_rel_match")!.corpo as Parametros;
+  assert.deepEqual(p_numeros, [`7891234567890|${conjunto}`, "7891234567890"], "nome de conjunto não vai");
+});
+
+test("venda ligada a um anúncio conhecido não tira os outros da campanha dele", async () => {
+  anuncio("111");
+  anuncio("222");
+  vendiaPorAnuncio();
+  venda(1, null, { journey_sale_credits: [{ tenant_id: LOJA, ad_id: "111", adset: "120210000000000021", campaign: "Natal" }] });
+  banco.ad_match = [{ tenant_id: LOJA, conjunto: "120210000000000021", campanha: "Natal" }];
+  await rodar();
+  assert.deepEqual(tipos(), ["gasto_sem_venda:meta-222"]);
 });
 
 test("gasto não lido hoje, ou aviso de fonte parada aberto: nem abre nem apaga", async () => {

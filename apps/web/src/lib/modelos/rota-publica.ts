@@ -12,7 +12,7 @@ import {
   listarCatalogo, listarItensDoCarrinho, listarProdutosDaPagina, type ItemDoCarrinho,
 } from "@/lib/stores/store-products";
 
-import { ajustesDaLoja, lojaDoEndereco, mapaDaLoja, medidorDaLoja, paginaPublicada } from "./cache";
+import { ajustesDaLoja, hostsDaLoja, lojaDoEndereco, mapaDaLoja, medidorDaLoja, paginaPublicada } from "./cache";
 import { caminhoValido, enderecoNoLugar, PEDACO_RE, type Lugar } from "./caminho";
 import { chatsDoModelo, conteudoSeguro, skusDoModelo } from "./campos";
 import { montarContexto, trocarLoja } from "./contexto";
@@ -23,6 +23,7 @@ import { buscaPadrao } from "./publicar";
 import { conteudoNaVersao, modeloPronto } from "./registro";
 import { renderNaoEncontrada, renderPagina } from "./render";
 import { conferirSacola } from "./sacola/conferir";
+import { sortearNaPagina } from "./teste-ab/na-pagina";
 import type { Busca, Conteudo, Marca, Modelo, VendaDaPagina } from "./tipos";
 
 /**
@@ -51,6 +52,8 @@ export const DEPS = {
   },
   catalogo: listarCatalogo,
   itens: listarItensDoCarrinho,
+  /** Onde o cookie do visitante pode valer. Só lido com teste A/B rodando, em domínio de lojista. */
+  hostsDaLoja,
 };
 export type DepsDoSite = typeof DEPS;
 /** O que desenhar uma página pede, venha a loja de onde vier. */
@@ -239,6 +242,10 @@ export async function pagina(req: Request, loja: Loja, caminho: string, p: Pagin
   const porCategoria = pronto.modelo.filhos === "categoria";
   const { produtos, itens, categorias } = await lerProdutos(loja, pronto.modelo, conteudo, deps);
   const daPagina = filho === null ? caminho : caminho.slice(0, caminho.lastIndexOf("/"));
+  // Sem Jornada não há quem conte, e página com filhos não tem teste: a publicada, como sempre.
+  const sorteio = p.teste && medidor && filho === null && !pronto.modelo.filhos
+    ? await sortearNaPagina(req, loja.tenantId, p.teste, deps.hostsDaLoja)
+    : null;
   // Chat pausado, apagado ou de outra loja vira botão de WhatsApp. Leitura fora não derruba a página.
   const pedidos = chatsDoModelo(pronto.modelo, conteudoSeguro(pronto.modelo, conteudo), p.publicada.escondidas);
   const chats = pedidos.length
@@ -251,7 +258,7 @@ export async function pagina(req: Request, loja: Loja, caminho: string, p: Pagin
     mapa: loja.mapa,
     modelo: pronto.modelo,
     modo: "publica",
-    conteudo,
+    conteudo: sorteio?.texto ? { ...conteudo, [sorteio.texto.campo]: sorteio.texto.valor } : conteudo,
     marca: loja.marca,
     lugar: loja.lugar,
     escondidas: p.publicada.escondidas,
@@ -277,10 +284,16 @@ export async function pagina(req: Request, loja: Loja, caminho: string, p: Pagin
     }
   }
   const html = renderPagina(
-    { modelo: pronto.modelo, contexto, busca, medidor, rastreio: loja.ajustes.rastreio, aviso: permissaoDaPagina(req, loja.tenantId, aviso) },
+    {
+      modelo: pronto.modelo, contexto, busca, medidor: sorteio?.semMedidor ? null : medidor, rastreio: loja.ajustes.rastreio,
+      aviso: permissaoDaPagina(req, loja.tenantId, aviso), semMedir: sorteio?.semMedidor, confereCookie: sorteio?.confere,
+      tirarGv: sorteio?.tirarGv,
+    },
     { modo: "publica", nonce: req.headers.get("x-nonce") },
   );
-  return new Response(html, { status: 200, headers: busca.indexar ? semNoindex(HTML) : HTML });
+  const headers = new Headers(busca.indexar ? semNoindex(HTML) : HTML);
+  for (const cookie of sorteio?.cookies ?? []) headers.append("set-cookie", cookie);
+  return new Response(html, { status: 200, headers });
 }
 
 const semNoindex = (headers: Record<string, string>): Record<string, string> =>
