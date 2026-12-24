@@ -68,10 +68,12 @@ export const corpoDosAjustes = z
       .array(funilProprio)
       .max(MAX_FUNIS)
       .refine((f) => new Set(f.map((x) => x.chave)).size === f.length),
+    /** O id de um aviso de prejuízo do sino: cala os objetos dele por 7 dias (X2). Vai sozinho no pedido. */
+    calar: z.guid(),
     aviso: corpoDoAviso,
   })
   .partial()
-  .refine((c) => Object.values(c).some((v) => v !== undefined));
+  .refine((c) => Object.values(c).some((v) => v !== undefined) && (c.calar === undefined || Object.keys(c).length === 1));
 export type CorpoDosAjustes = z.infer<typeof corpoDosAjustes>;
 
 export const corpoDaPagina = z
