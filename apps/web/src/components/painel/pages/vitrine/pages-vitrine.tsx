@@ -101,7 +101,7 @@ export function PagesVitrine({
       {prontas?.tipo === "ok" && (
         <>
           {prontas.modelos.length > 0 && (
-            <GaleriaDeModelos modelos={prontas.modelos} criando={prontas.criando} erro={prontas.erro} aoUsar={prontas.aoUsar} />
+            <GaleriaDeModelos modelos={prontas.modelos} marca={prontas.marca} criando={prontas.criando} erro={prontas.erro} aoUsar={prontas.aoUsar} />
           )}
           <h2 className="font-brand text-20 font-bold text-volt-950">Suas páginas</h2>
           {doSite.length > 0 && (

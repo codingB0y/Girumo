@@ -5,7 +5,6 @@ import React from "react";
 
 import { precoDeVenda } from "@/lib/modelos/sacola/conferir";
 import { ENTRADA } from "@/components/painel/modelos/formulario";
-import { lerVideo } from "@/lib/bio/video";
 import { haQuanto } from "@/lib/jornada/fontes";
 import type { Vitrine } from "@/lib/modelos/tipos";
 import type { Textos } from "@/lib/produtos/gravacao";
@@ -13,6 +12,7 @@ import { vitrineDoProduto, type Produto } from "@/lib/produtos/tela";
 import { estoqueEmPalavras, faixaEmReais, reais } from "@/lib/produtos/texto";
 import type { PaginaQueUsa } from "@/lib/produtos/uso";
 
+import { capaDoVideo, linkDoVideo } from "@/components/painel/modelos/midia";
 import { FotoDoProduto, SeloDoProduto } from "./cartao-do-produto";
 
 /** O formulário como a pessoa digita; "O que vem" é uma linha por item. `visivel: null` = não se mexeu. */
@@ -31,7 +31,7 @@ export function problemaDe(r: Rascunho): string | null {
   const itens = itensDoKit(r.noKit);
   if (itens.length > 20) return "Em “O que vem”, são até 20 linhas.";
   if (itens.some((i) => i.length > 80)) return "Em “O que vem”, cada linha vai até 80 letras.";
-  if (r.video.trim() && !lerVideo(r.video.trim())) return "Vídeo inválido: use um link do YouTube, do Vimeo ou um .mp4/.webm.";
+  if (linkDoVideo(r.video) === null) return "Vídeo inválido: use um link do YouTube, do Vimeo ou um .mp4/.webm.";
   return null;
 }
 
@@ -39,7 +39,7 @@ export const textosDe = (r: Rascunho): Textos => ({
   resumo: r.resumo.trim() || null,
   selo: r.selo.trim() || null,
   idades: r.idades.trim() || null,
-  video: r.video.trim() || null,
+  video: linkDoVideo(r.video) || null,
   noKit: itensDoKit(r.noKit),
   visivel: r.visivel,
 });
@@ -130,6 +130,7 @@ export function PainelDoProduto({ produto: p, paginas, rascunho, envio, aoMudar,
           {campo("Resumo", <textarea className={ENTRADA} rows={3} maxLength={300} value={r.resumo} onChange={(e) => mudar({ resumo: e.target.value })} />)}
           {campo("O que vem (um item por linha)", <textarea className={ENTRADA} rows={3} value={r.noKit} onChange={(e) => mudar({ noKit: e.target.value })} />)}
           {campo("Vídeo (link)", <input className={ENTRADA} type="url" inputMode="url" value={r.video} onChange={(e) => mudar({ video: e.target.value })} />)}
+          <CapaDoLink link={linkDoVideo(r.video)} />
           <label className="flex min-h-11 items-center gap-3 text-15 text-volt-950">
             <input
               type="checkbox"
@@ -180,4 +181,13 @@ export function PainelDoProduto({ produto: p, paginas, rascunho, envio, aoMudar,
       </section>
     </div>
   );
+}
+
+/** A mesma capa do campo de vídeo do editor das páginas; link recusado ou vazio não tem capa. */
+function CapaDoLink({ link }: { link: string | null }) {
+  const capa = link ? capaDoVideo(link) : null;
+  if (!capa) return null;
+  if (capa.tipo === "caixa") return <p className="text-13 text-slate-600">{capa.nome}</p>;
+  // eslint-disable-next-line @next/next/no-img-element -- capa pública do YouTube, já no tamanho
+  return <img src={capa.src} alt="Capa do vídeo" className="aspect-video w-full max-w-60 rounded-lg border border-line-200 object-cover" />;
 }

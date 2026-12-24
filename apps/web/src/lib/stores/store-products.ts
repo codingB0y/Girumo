@@ -3,8 +3,8 @@ import "server-only";
 import { z } from "zod";
 
 import { lerVideo, MAX_URL_DO_VIDEO } from "@/lib/bio/video";
+import { SEM_CATEGORIA, slugDaCategoria } from "@/lib/modelos/caminho";
 import type { ProdutoNaPagina, Vitrine } from "@/lib/modelos/tipos";
-import { slugify } from "@/lib/pages/slug";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 import type { LinhaDeProduto } from "@/lib/yampi/produtos";
 
@@ -139,7 +139,19 @@ export async function listarProdutosDaPagina(tenantId: string, skus: readonly st
   });
 }
 
-export const slugDaCategoria = (nome: string): string => slugify(nome);
+export { slugDaCategoria };
+
+/**
+ * O catálogo da página de categorias: os visíveis à venda e o slug de TODA categoria que a loja já teve (também a de
+ * produto escondido ou fora do catálogo). É o que separa categoria vazia (leva à geral) de categoria inventada (404).
+ */
+export async function listarCatalogo(tenantId: string): Promise<{ produtos: ProdutoNaPagina[]; categorias: string[] }> {
+  const linhas = await lerTodas(tenantId, COLUNAS, false);
+  return {
+    produtos: linhas.filter((l) => l.active).map((l) => paraPagina(l)).filter((p) => p.vitrine.visivel).sort(ordenar),
+    categorias: [...new Set(linhas.map((l) => slugDaCategoria(l.category ?? SEM_CATEGORIA)))],
+  };
+}
 
 /** Os visíveis do catálogo (todos, ou os de uma categoria pelo slug dela), na ordem da vitrine. */
 export async function listarProdutosDaCategoria(tenantId: string, categoria: string | null): Promise<ProdutoNaPagina[]> {

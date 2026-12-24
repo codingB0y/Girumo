@@ -1,7 +1,7 @@
 "use client";
 
 /* eslint-disable @next/next/no-img-element */
-import { useId } from "react";
+import React, { useId } from "react";
 import type { LpMediaRef } from "@/lib/pages/content";
 import { mediaSrc, mediaPosition } from "@/lib/pages/media";
 
@@ -26,10 +26,13 @@ export function CropFocal({
   media,
   onChange,
   disabled = false,
+  proporcao,
 }: {
   media: LpMediaRef;
   onChange: (ref: LpMediaRef) => void;
   disabled?: boolean;
+  /** Largura ÷ altura do quadro. Sem ela, 16:10. */
+  proporcao?: number;
 }) {
   const labelId = useId();
   const x = media.focal_x ?? 0.5;
@@ -76,7 +79,9 @@ export function CropFocal({
         onPointerDown={handlePointer}
         onPointerMove={handlePointer}
         onKeyDown={handleKey}
-        className="relative mt-1.5 aspect-[16/10] w-full cursor-crosshair touch-none overflow-hidden rounded-xl bg-canvas-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt-500"
+        // Foto em pé não passa de ~360 px de altura: a largura acompanha a proporção.
+        style={{ aspectRatio: proporcao ?? 1.6, maxWidth: proporcao ? Math.round(360 * proporcao) : undefined }}
+        className="relative mt-1.5 w-full cursor-crosshair touch-none overflow-hidden rounded-xl bg-canvas-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt-500"
       >
         <img
           src={mediaSrc(media)}

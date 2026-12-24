@@ -1,0 +1,71 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+
+import { formDaLoja } from "@/lib/modelos/dados-da-loja";
+import { lerMarca } from "@/lib/modelos/marca";
+import type { RespostaDoEditor } from "@/lib/modelos/painel-api";
+
+import { TelaDosDados, type PropsDaTelaDosDados } from "./dados-da-loja";
+import { formDepoisDeSalvar, nomesDosCampos } from "./dados-da-loja-form";
+import { comMarcaNova } from "./use-marca-ao-vivo";
+
+// Dados fictícios (repo público).
+const VAZIO = formDaLoja(lerMarca({}), { pixel: null, ga4: null });
+const noop = () => {};
+
+function html(over: Partial<PropsDaTelaDosDados> = {}): string {
+  return renderToStaticMarkup(createElement(TelaDosDados, {
+    form: VAZIO, sugestoes: {}, salvando: false, conflito: false, aviso: null,
+    aoMudar: noop, aoSalvar: noop, aoCarregarASalva: noop, modelos: [], enviandoLogo: false, aoEnviandoLogo: noop, ...over,
+  }));
+}
+
+test("sugestão só aparece em campo vazio", () => {
+  const sugestoes = { nome: "Loja Exemplo", logo: "abc_1" };
+  assert.match(html({ sugestoes }), /Sugestão: Loja Exemplo/);
+  assert.match(html({ sugestoes }), /o logo do link da bio/);
+  assert.doesNotMatch(html({ sugestoes, form: { ...VAZIO, nome: "Outra", logo: "xyz" } }), /Sugestão/);
+});
+
+test("campo errado mostra o aviso ligado ao campo e não trava o Salvar", () => {
+  const h = html({ form: { ...VAZIO, cnpj: "11.111.111/1111-11" } });
+  assert.match(h, /aria-describedby="loja-cnpj-erro"/);
+  assert.match(h, /CNPJ inválido\. Confira os números\./);
+  assert.match(h, /<button type="submit"(?![^>]*disabled="")[^>]*>Salvar</);
+});
+
+test("conflito oferece carregar a versão salva", () => {
+  assert.match(html({ conflito: true }), /Outra pessoa salvou antes[\s\S]*Carregar a versão salva/);
+});
+
+test("depois de salvar, o campo recusado mantém o que foi digitado", () => {
+  const enviado = { ...VAZIO, nome: " Loja Exemplo ", cnpj: "11", cores: { ...VAZIO.cores, fundo: "#12" } };
+  const gravado = { ...VAZIO, nome: "Loja Exemplo" };
+  const form = formDepoisDeSalvar(gravado, enviado, ["cnpj", "cores.fundo"]);
+  assert.equal(form.nome, "Loja Exemplo");
+  assert.equal(form.cnpj, "11");
+  assert.equal(form.cores.fundo, "#12");
+  assert.deepEqual(nomesDosCampos(["cnpj", "cores.fundo", "politicas.0.url", "politicas.1.nome"]), ["CNPJ", "Cor do fundo", "Políticas"]);
+});
+
+test("marca ao vivo troca só marca e endereço; sem mudança, o mesmo objeto", () => {
+  const atual = { pagina: { rev: 3 }, marca: lerMarca({}), endereco: null } as unknown as RespostaDoEditor;
+  assert.equal(comMarcaNova(atual, { marca: lerMarca({}), endereco: null }), atual);
+  const nova = comMarcaNova(atual, { marca: lerMarca({ nome: "Loja Exemplo" }), endereco: "loja-exemplo" });
+  assert.equal(nova.marca.nome, "Loja Exemplo");
+  assert.equal(nova.endereco, "loja-exemplo");
+  assert.equal(nova.pagina, atual.pagina);
+});
+
+test("Salvar espera o logo terminar de subir", () => {
+  assert.match(html({ enviandoLogo: true }), /<button type="submit"[^>]*disabled=""/);
+});
+
+test("aviso de cor segue os modelos da loja; sem nenhum, todos os do registro", () => {
+  const form = { ...VAZIO, cores: { ...VAZIO.cores, texto: "#EEEEEE" } };
+  assert.match(html({ form, modelos: ["quiz"] }), /No modelo [^,]+, o texto aparece nesta cor/);
+  assert.match(html({ form }), /Nos modelos |No modelo [\s\S]*No modelo /);
+  assert.doesNotMatch(html(), /o texto aparece/);
+});

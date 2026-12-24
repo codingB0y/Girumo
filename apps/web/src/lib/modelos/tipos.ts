@@ -15,7 +15,8 @@ export type Campo =
   /** `promessa`: pede "é verdade na minha loja" antes de publicar. Sem `linhas`, o texto é de uma linha só. */
   | (Base & { tipo: "texto"; max: number; linhas?: number; promessa?: true })
   /** `proporcao` e `minimo` (px) são conferidos no envio da foto. */
-  | (Base & { tipo: "foto"; proporcao: readonly [number, number]; minimo: readonly [number, number] })
+  /** `semCorte` (print de conversa, altura livre): nunca é cortada e só a largura mínima vale. */
+  | (Base & { tipo: "foto"; proporcao: readonly [number, number]; minimo: readonly [number, number]; semCorte?: true })
   /** Link do YouTube, do Vimeo ou de um .mp4/.webm já hospedado. */
   | (Base & { tipo: "video" })
   | (Base & { tipo: "link" })
@@ -63,6 +64,8 @@ export type Modelo = {
   funil: FunilPronto;
   /** Uma linha de `site_pages` atende `<caminho>/<slug>` de cada um. */
   filhos?: "produto" | "categoria";
+  /** Mostra produto e não vende pela página: a rota da sacola não responde por ela. */
+  semSacola?: true;
   partes: readonly Parte[];
   exemplo: Conteudo;
   /** Igual ao original; nenhum style= no HTML. As cores da marca: ver `variaveisDaMarca`. */
@@ -73,6 +76,11 @@ export type Modelo = {
   script: string | null;
   /** JSON-LD. */
   dadosDaBusca?(c: ContextoDaPagina): object[];
+  /**
+   * `filhos: "categoria"`: o título e a descrição da página de `c.filho`. `"vazio"` = a categoria existe e não tem o que
+   * mostrar (leva à geral); `"nao_existe"` = 404. `conhecidas` = os slugs de toda categoria que a loja já teve.
+   */
+  resolverFilho?(c: ContextoDaPagina, conhecidas: readonly string[]): { titulo: string; descricao: string } | "vazio" | "nao_existe";
   /**
    * Página que grava o cadastro e segue nela mesma (quiz): vale sem campanha e a resposta não leva link de grupo.
    * `etiquetas` confere o que o navegador mandou contra o conteúdo publicado e devolve o que vai em `site_captures.tags`.
@@ -127,6 +135,8 @@ export type ContextoDaPagina = {
   venda: VendaDaPagina | null;
   /** O slug do produto ou da categoria. */
   filho: string | null;
+  /** O caminho da página (o de cima, na de um filho): é dele que sai o endereço de cada filho. */
+  caminho: string;
   /** O prefixo certo em cada endereço: Girumo, domínio de links e domínio principal. */
   endereco(caminho: string): string;
   /**
