@@ -7,6 +7,7 @@ import { responderSite, type DepsDoSite } from "./rota-publica";
 import { lerVitrine } from "@/lib/stores/store-products";
 import { marcaDaLoja } from "@/lib/stores/jornada-sites";
 import { problemasDoHtml } from "./teste/conferir";
+import { modeloAtendimento } from "./atendimento";
 import { modeloDaSacola } from "./teste/modelo-da-sacola";
 import { modeloDeTeste } from "./teste/modelo-de-teste";
 import type { Modelo, ProdutoNaPagina } from "./tipos";
@@ -47,7 +48,7 @@ const ITENS = PRODUTOS.map((p) => ({
 
 type Cenario = {
   paginas?: Record<string, PaginaLida>; pausadas?: string[]; redirecionamentos?: Record<string, string>;
-  desligada?: boolean; quebra?: keyof DepsDoSite; catalogo?: ProdutoNaPagina[];
+  desligada?: boolean; quebra?: keyof DepsDoSite; catalogo?: ProdutoNaPagina[]; chatsNoAr?: Record<string, string[]>;
   aviso?: number; rastreio?: { pixel: string | null; ga4: string | null };
 };
 
@@ -72,6 +73,11 @@ function cenario(o: Cenario = {}) {
     })),
     medidor: com("medidor", () => ({ chave: "gs_0123456789abcdef" })),
     aviso: async () => (o.aviso ? { versao: o.aviso } : null),
+    chats: async (tenantId, ids) => {
+      pedidos.push(`chats:${tenantId}:${ids.join(",")}`);
+      if (o.quebra === "chats") throw new Error("falhou");
+      return ids.filter((id) => o.chatsNoAr?.[tenantId]?.includes(id));
+    },
     produtos: async (tenantId, skus) => {
       pedidos.push(`produtos:${tenantId}:${skus.join(",")}`);
       if (o.quebra === "produtos") throw new Error("falhou o sku-1");
@@ -86,6 +92,7 @@ function cenario(o: Cenario = {}) {
     modelo: (id) =>
       id === "catalogo" ? { modelo: CATEGORIAS }
       : id === "loja" ? { modelo: modeloDaSacola }
+      : id === "atendimento" ? { modelo: modeloAtendimento }
       : id === "grupo-vip" ? { modelo: modeloDeTeste }
       : id === "produto" ? { modelo: { ...modeloDeTeste, filhos: "produto" } }
       : null,
@@ -312,6 +319,34 @@ test("catálogo fora: a página abre sem produtos e o log não leva SKU nem erro
   const r = await cenario({ paginas: comProdutos(), quebra: "produtos" }).abrir("/s/loja-a/vip");
   assert.equal(r.status, 200);
   assert.deepEqual(log, [["[site] produtos da página não lidos"]]);
+});
+
+const CHAT = "gw_abcdefgh23456789";
+const comChat = () => ({
+  "/vip": { ...pagina("atendimento"), publicada: { conteudo: { ...modeloAtendimento.exemplo, chat: CHAT }, escondidas: [], versaoDoModelo: 1 } },
+});
+
+test("o chat da página só é desenhado quando está no ar na própria loja", async () => {
+  const noAr = cenario({ paginas: comChat(), chatsNoAr: { [A]: [CHAT] } });
+  const html = await (await noAr.abrir("/s/loja-a/vip")).text();
+  assert.match(html, new RegExp(`data-chat="${CHAT}" data-src="/chat/w\\.js"`));
+  assert.deepEqual(noAr.pedidos.filter((p) => p.startsWith("chats:")), [`chats:${A}:${CHAT}`]);
+  // O mesmo id no ar, mas em outra loja: não desenha.
+  const deOutra = await (await cenario({ paginas: comChat(), chatsNoAr: { [B]: [CHAT] } }).abrir("/s/loja-a/vip")).text();
+  assert.equal(deOutra.includes(CHAT), false);
+});
+
+test("leitura do chat falhou: a página abre com o botão de WhatsApp, sem o chat", async (t) => {
+  t.mock.method(console, "error", () => undefined);
+  const r = await cenario({ paginas: comChat(), quebra: "chats" }).abrir("/s/loja-a/vip");
+  assert.equal(r.status, 200);
+  assert.equal((await r.text()).includes(CHAT), false);
+});
+
+test("página sem campo de chat não consulta chat nenhum", async () => {
+  const c = cenario();
+  await c.abrir("/s/loja-a/vip");
+  assert.equal(c.pedidos.some((p) => p.startsWith("chats:")), false);
 });
 
 const DO_CATALOGO: Cenario = { paginas: { "/catalogo": pagina("catalogo") }, catalogo: [{ ...PRODUTO, categoria: "Conjuntos" }] };

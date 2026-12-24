@@ -5,6 +5,7 @@ import { getPublicSiteUrl } from "@/lib/brand";
 import { hostnameFromHostHeader, isFirstPartyHost, SITE_DOMINIO } from "@/lib/custom-domains/host";
 import { avisoDaLoja, permissaoDaPagina } from "@/lib/jornada/servidor";
 import { getActiveDomainTenant } from "@/lib/stores/custom-domains";
+import { chatPublicado } from "@/lib/stores/chat-flows";
 import { marcaDaLoja } from "@/lib/stores/jornada-sites";
 import {
   listarCatalogo, listarItensDoCarrinho, listarProdutosDaPagina, type ItemDoCarrinho,
@@ -12,7 +13,7 @@ import {
 
 import { ajustesDaLoja, lojaDoEndereco, mapaDaLoja, medidorDaLoja, paginaPublicada } from "./cache";
 import { caminhoValido, enderecoNoLugar, PEDACO_RE, type Lugar } from "./caminho";
-import { conteudoSeguro, skusDoModelo } from "./campos";
+import { chatsDoModelo, conteudoSeguro, skusDoModelo } from "./campos";
 import { montarContexto, trocarLoja } from "./contexto";
 import type { AjustesDaLoja, MapaDoSite, PaginaLida } from "./leitura";
 import { lerMarca } from "./marca";
@@ -39,6 +40,11 @@ const DEPS = {
   aviso: avisoDaLoja,
   modelo: modeloPronto,
   produtos: listarProdutosDaPagina,
+  /** Dos ids pedidos, os chats no ar DESTA loja. */
+  chats: async (tenantId: string, ids: readonly string[]): Promise<string[]> => {
+    const lidos = await Promise.all(ids.map((id) => chatPublicado(id)));
+    return lidos.flatMap((c) => (c && c.tenantId === tenantId ? [c.publicId] : []));
+  },
   catalogo: listarCatalogo,
   itens: listarItensDoCarrinho,
 };
@@ -174,6 +180,14 @@ async function pagina(req: Request, loja: Loja, caminho: string, p: PaginaLida, 
   const porCategoria = pronto.modelo.filhos === "categoria";
   const { produtos, itens, categorias } = await lerProdutos(loja, pronto.modelo, conteudo, deps);
   const daPagina = filho === null ? caminho : caminho.slice(0, caminho.lastIndexOf("/"));
+  // Chat pausado, apagado ou de outra loja vira botão de WhatsApp. Leitura fora não derruba a página.
+  const pedidos = chatsDoModelo(pronto.modelo, conteudoSeguro(pronto.modelo, conteudo), p.publicada.escondidas);
+  const chats = pedidos.length
+    ? await deps.chats(loja.tenantId, pedidos).catch(() => {
+        console.error("[site] chat da página não lido");
+        return [];
+      })
+    : [];
   const contexto = montarContexto({
     modelo: pronto.modelo,
     modo: "publica",
@@ -185,6 +199,7 @@ async function pagina(req: Request, loja: Loja, caminho: string, p: PaginaLida, 
     venda: vendaDaPagina(loja, urlDaPagina(loja.lugar, req.headers.get("host") ?? "", caminho), itens),
     filho,
     produtos,
+    chats,
     caminho: daPagina,
   });
   let busca = lerBusca(p.busca, loja.marca);
