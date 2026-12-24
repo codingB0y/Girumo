@@ -18,6 +18,7 @@ import { CartaoDaPagina } from "./pagina-inteira";
 import { PartesDaPagina } from "./partes-da-pagina";
 import { Previa, type Largura, type Selecao } from "./previa";
 import { statusDaPagina, temMudancas } from "./publicacao-regras";
+import { CartaoDoTesteAb } from "./teste-ab";
 import { useEditorPagina, type EditorPagina } from "./use-editor-pagina";
 import { usePublicacao } from "./use-publicacao";
 
@@ -89,17 +90,29 @@ export function EditorDaPagina({ id }: { id: string }) {
             />
           ),
           cartao: (
-            <CartaoDaPagina
-              key={pagina.id}
-              modelo={modelo}
-              resposta={resposta}
-              conteudo={rascunho.conteudo}
-              escondidas={rascunho.escondidas}
-              podeAgir={publicacao.podeAgir}
-              aoMudarEndereco={publicacao.mudarEndereco}
-              aoSalvarBusca={publicacao.salvarBusca}
-              aoMudarSujo={setCartaoSujo}
-            />
+            <>
+              <CartaoDaPagina
+                key={pagina.id}
+                modelo={modelo}
+                resposta={resposta}
+                conteudo={rascunho.conteudo}
+                escondidas={rascunho.escondidas}
+                podeAgir={publicacao.podeAgir}
+                aoMudarEndereco={publicacao.mudarEndereco}
+                aoSalvarBusca={publicacao.salvarBusca}
+                aoMudarSujo={setCartaoSujo}
+              />
+              <CartaoDoTesteAb
+                key={`teste-${pagina.id}`}
+                modelo={modelo}
+                resposta={resposta}
+                produtos={editor.produtos}
+                temRascunho={mudou}
+                podeAgir={publicacao.podeAgir}
+                pedirConfirmacao={pedirConfirmacao}
+                aoTrocarAPagina={editor.carregar}
+              />
+            </>
           ),
         } : undefined}
         editor={{ ...editor, excluir: () => void excluir(), carregarASalva: () => void carregarASalva() }}

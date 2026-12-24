@@ -2,6 +2,7 @@ import "server-only";
 
 import { linksMestresDasCampanhas } from "@/lib/bio/conferir";
 import { listCampaignGroups } from "@/lib/stores/campaign-groups";
+import type { TesteNoAr } from "@/lib/stores/site-testes";
 import { ajustesDoSite, ajustesPorEndereco } from "@/lib/stores/site-ajustes";
 import { listarPaginas, listarRedirecionamentos, paginaNoAr, paginasParaABusca } from "@/lib/stores/site-paginas";
 import { getSiteEnabled } from "@/lib/stores/tenant-settings";
@@ -25,6 +26,8 @@ export type PaginaLida = {
   busca: Record<string, unknown>;
   /** Campanha → slug do link dela agora. */
   grupos: Record<string, string>;
+  /** O teste A/B rodando; ausente (cache antigo) ou null = nenhum. */
+  teste?: TesteNoAr | null;
 };
 
 /** Os endereços que a loja tem: página no ar ou pausada (rascunho não entra) e, no máximo 500, os antigos. */
@@ -67,7 +70,7 @@ export const fonteDoSite: FonteDoSite = {
   },
   async pagina(tenantId, caminho) {
     const p = await paginaNoAr(tenantId, caminho);
-    return p && { id: p.id, modelo: p.modelo, publicada: p.publicada, busca: p.busca };
+    return p && { id: p.id, modelo: p.modelo, publicada: p.publicada, busca: p.busca, teste: p.teste };
   },
   async mapa(tenantId) {
     const [paginas, redirecionamentos] = await Promise.all([listarPaginas(tenantId), listarRedirecionamentos(tenantId)]);

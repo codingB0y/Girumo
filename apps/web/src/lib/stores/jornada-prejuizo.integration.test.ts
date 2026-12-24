@@ -18,6 +18,7 @@ const EM_PRODUCAO = (process.env.SUPABASE_URL ?? "").includes("nidoatbxaylrkcgbs
 const PULAR = EM_PRODUCAO || !process.env.E2E_TENANT_ID;
 const RUN = randomUUID().slice(0, 8);
 const ANUNCIOS = 50;
+const CONJUNTO = "120210000000000021";
 const AGORA = new Date("2026-12-24T12:00:00Z");
 const D = 86_400_000;
 /** Meio-dia de São Paulo, `n` dias antes de 24/12. */
@@ -60,7 +61,7 @@ before(async () => {
     p_tenant: id.comAnuncio, p_platform: "meta", p_account: "1", p_de: dia(90).slice(0, 10), p_ate: dia(1).slice(0, 10),
     p_linhas: Array.from({ length: 90 }, (_, d) => anuncios.map((ad) => ({
       dia: dia(d + 1).slice(0, 10), custo: 20, impressoes: 100, cliques: 10, campanha: { id: "c1", nome: "Natal" },
-      conjunto: { id: "j1", nome: "Conjunto" }, anuncio: { id: ad, nome: `Anúncio ${ad}` },
+      conjunto: { id: CONJUNTO, nome: "Conjunto" }, anuncio: { id: ad, nome: `Anúncio ${ad}` },
     }))).flat(),
   });
   if (error) throw new Error(`journey_spend_save: ${error.message}`);
@@ -119,6 +120,18 @@ test("50 anúncios com 90 dias: um aviso só, com 49 deles, e a segunda rodada n
   assert.equal(aviso.title, "49 anúncios gastando sem venda");
   assert.ok(!aviso.href.includes("meta-900001"));
   assert.match(corpoAberto(id.comAnuncio, aviso.href, aviso.body) ?? "", /nenhuma venda foi ligada a eles/);
+});
+
+test("venda com número que a Meta não conhece vale para a campanha do conjunto: o aviso dela sai", { skip: PULAR }, async () => {
+  const venda = { id: randomUUID(), tenant_id: id.comAnuncio, status: "paga", sold_at: dia(1), credited_at: dia(1), value: 100 };
+  await inserir("journey_sales", [venda]);
+  await inserir("journey_sale_credits", [{
+    tenant_id: id.comAnuncio, sale_id: venda.id, model: "ultimo", via: "visita", certainty: "confirmada", ad_id: "7891234567890", adset: CONJUNTO,
+    campaign: "texto-do-link",
+  }]);
+  await avisarPrejuizos(id.comAnuncio, AGORA);
+  const { data } = await getSupabaseAdmin().from("notifications").select("title").eq("tenant_id", id.comAnuncio);
+  assert.deepEqual(data, []);
 });
 
 test("o filtro de quem não vê gasto, no PostgREST de verdade: mantém o href nulo e tira o de gasto", { skip: PULAR }, async () => {

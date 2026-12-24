@@ -29,6 +29,8 @@ const PAGINA = 1000;
 /** Passou disso, a leitura não serve: julgar com metade dos dados apagaria aviso certo. */
 const MAX_PAGINAS = 100;
 const CATALOGO_VELHO_MS = 48 * HORA;
+/** O mesmo recorte de `journey_rel_sales`: `adset` também guarda nome de conjunto. */
+const NUMERO_DE_CONJUNTO = /^\d{10,25}$/;
 
 type Resposta<T> = { data: T[] | null; count?: number | null; error: { code?: string } | null };
 
@@ -72,7 +74,7 @@ type Visita = {
 };
 type Venda = {
   id: string; sold_at: string; credited_at: string | null;
-  journey_sale_credits: { ad_id: string | null; campaign: string | null }[] | null;
+  journey_sale_credits: { ad_id: string | null; adset: string | null; campaign: string | null }[] | null;
 };
 type PaginaDaLoja = { host: string; path: string; funnel: string | null; source: string; ignored: boolean };
 
@@ -278,7 +280,7 @@ async function semVenda(
   const vendas = await todas<Venda>((de, ate) =>
     f.banco
       .from("journey_sales")
-      .select("id, sold_at, credited_at, journey_sale_credits(ad_id, campaign)")
+      .select("id, sold_at, credited_at, journey_sale_credits(ad_id, adset, campaign)")
       .eq("tenant_id", tenantId)
       .eq("journey_sale_credits.tenant_id", tenantId)
       .neq("status", "cancelada")
@@ -296,17 +298,18 @@ async function semVenda(
   if (vendas.filter((v) => Date.parse(v.sold_at) < f.janela && deAnuncio(v)).length < VENDAS_DE_ANUNCIO_MINIMAS) return [];
   const creditos = naJanela.flatMap((v) => v.journey_sale_credits ?? []);
   const ligados = new Set(creditos.map((c) => c.ad_id));
-  // Venda ligada só à campanha: não se sabe de qual anúncio dela é.
-  const textos = [...new Set(creditos.filter((c) => !c.ad_id && c.campaign).map((c) => c.campaign))];
-  const campanhas = new Set(
-    await Promise.all(
-      textos.map(async (texto) => {
-        const { data, error } = await f.banco.rpc("journey_ad_match", { p_tenant: tenantId, p_ad_id: "", p_campaign: texto });
-        if (error) throw falha(error.code);
-        return data as string | null;
-      }),
-    ),
-  );
+  const pares = {
+    p_tenant: tenantId,
+    p_numeros: creditos.map((c) => [c.ad_id, NUMERO_DE_CONJUNTO.test(c.adset ?? "") ? c.adset : null].filter(Boolean).join("|")),
+    p_textos: creditos.map((c) => c.campaign ?? ""),
+  };
+  const achados = creditos.length
+    ? await todas<{ numero: string; campanha: string | null }>((de, ate) =>
+        f.banco.rpc("journey_rel_match", pares).order("numeros").order("texto").range(de, ate),
+      )
+    : [];
+  // Só o conjunto ou o texto decidiu: não se sabe de qual anúncio da campanha a venda é.
+  const campanhas = new Set(achados.filter((a) => !ligados.has(a.numero)).map((a) => a.campanha));
   return candidatos
     .filter((a) => !ligados.has(a.adId) && !(a.campanha && campanhas.has(a.campanha)))
     .map((a) => doAnuncio(a));

@@ -116,7 +116,12 @@ const DE_ANTES_DA_FILA = [
   // Só teste de conexão, a pedido da loja: evento de mentira, ou `validateOnly`.
   "lib/chat/google-ads-teste.ts", "app/api/campanhas/[slug]/integracoes/teste/route.ts",
 ];
-const PELA_REGRA = ["lib/jornada/conversoes/enviar.ts"];
+const PELA_REGRA: Record<string, RegExp> = {
+  "lib/jornada/conversoes/enviar.ts": /\bdecidirLinha\(/,
+  // Os destinos de público só aceitam `Liberada`, e só `liberar` (que chama `podeSair`) cria uma.
+  "lib/jornada/publicos/google.ts": /\bLiberada\b/,
+  "lib/jornada/publicos/regra.ts": /\bpodeSair\(/,
+};
 /** O remetente de cada plataforma, e quem só monta o evento. */
 const SAO_O_CAMINHO = ["lib/bling/eventos-meta.ts", "lib/campaigns/meta-capi.ts", "lib/google/data-manager.ts"];
 
@@ -125,7 +130,7 @@ test("nenhum outro caminho para fora sem passar por podeSair", () => {
   const achados = readdirSync(raiz, { recursive: true, encoding: "utf8" })
     .map((f) => f.split(path.sep).join("/"))
     .filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f) && !f.startsWith("test/"))
-    .filter((f) => /\b(sendCapiEvent|enviarConversao|enviarCorpo|capiEndpoint)\b|datamanager\.googleapis\.com|graph\.facebook\.com[^"'`]*\/events/.test(readFileSync(path.join(raiz, f), "utf8")));
-  assert.deepEqual(achados.filter((f) => ![...DE_ANTES_DA_FILA, ...PELA_REGRA, ...SAO_O_CAMINHO].includes(f)), []);
-  for (const f of PELA_REGRA) assert.match(readFileSync(path.join(raiz, f), "utf8"), /\bdecidirLinha\(/, f);
+    .filter((f) => /\b(sendCapiEvent|enviarConversao|enviarCorpo|pedirDePublico|as unknown as Liberada|capiEndpoint)\b|datamanager\.googleapis\.com|graph\.facebook\.com[^"'`]*\/events/.test(readFileSync(path.join(raiz, f), "utf8")));
+  assert.deepEqual(achados.filter((f) => ![...DE_ANTES_DA_FILA, ...Object.keys(PELA_REGRA), ...SAO_O_CAMINHO].includes(f)), []);
+  for (const [f, regra] of Object.entries(PELA_REGRA)) assert.match(readFileSync(path.join(raiz, f), "utf8"), regra, f);
 });

@@ -33,9 +33,13 @@ function limpo(v: string | undefined): string | null {
   return t && !MACRO_RE.test(t) ? t : null;
 }
 
-/** "nome|120210000000000000" → nome à esquerda, id do anúncio à direita. Barra sem id depois é parte do nome. */
-function lerAnuncio(conteudo: string | undefined): { nome: string | null; id: string | null } {
+/**
+ * "nome|120210000000000000" → nome à esquerda, id do anúncio à direita. Barra sem id depois é parte do nome. Com `soNumero`, o
+ * número sozinho também é o id (`{{ad.id}}` da Meta, `{creative}` do Google).
+ */
+function lerAnuncio(conteudo: string | undefined, soNumero: boolean): { nome: string | null; id: string | null } {
   const t = typeof conteudo === "string" ? conteudo.trim() : "";
+  if (soNumero && ID_NO_NOME_RE.test(t)) return { nome: null, id: t };
   const barra = t.lastIndexOf("|");
   if (barra >= 0) {
     const direita = t.slice(barra + 1).trim();
@@ -102,14 +106,16 @@ export function classificarEntrada(e: EntradaDaVisita): EntradaClassificada {
   const { canal, tipo } = canalETipo(e);
   const termo = limpo(e.u?.t);
   const busca = CANAIS_DE_BUSCA.includes(canal);
-  const anuncio = lerAnuncio(e.u?.n);
+  const idDaUrl = e.a && /^\d{1,25}$/.test(e.a) ? e.a : null;
+  // Com o id na URL, o número é o nome que a loja deu ao anúncio.
+  const anuncio = lerAnuncio(e.u?.n, tipo === "pago" && !idDaUrl);
   return {
     canal,
     tipo,
     campanha: limpo(e.u?.c),
     conjunto: busca ? null : termo,
     anuncio: anuncio.nome,
-    anuncioId: e.a && /^\d{1,25}$/.test(e.a) ? e.a : anuncio.id,
+    anuncioId: idDaUrl ?? anuncio.id,
     palavra: busca ? termo : null,
   };
 }
