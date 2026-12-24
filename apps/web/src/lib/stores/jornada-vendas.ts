@@ -2,7 +2,7 @@ import "server-only";
 
 import { creditosDaPessoa, type Credito, type Creditos, type VendaDaPessoa, type VisitaParaCredito } from "@/lib/jornada/credito";
 import type { SituacaoDaVenda } from "@/lib/jornada/situacao";
-import type { Certeza, TipoDaEntrada, ViaDaLigacao } from "@/lib/jornada/tipos";
+import { certezaDaVia, type Certeza, type TipoDaEntrada, type ViaDaLigacao } from "@/lib/jornada/tipos";
 import { chaveDoTelefone } from "@/lib/pages/phone";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
@@ -169,7 +169,7 @@ function visitasDaVenda(v: LinhaDaVenda, visitas: LinhaDaVisita[]): VisitaParaCr
       id: x.id, em: new Date(x.started_at),
       // Sem entrada lida não se sabe de onde veio: não pode tomar o lugar de um anúncio.
       tipo: x.kind ?? "direto", canal: x.channel ?? "Direto",
-      via: (doNavegador ? v.visitor_via : null) ?? x.person_via,
+      via: certezaDaVia(x.person_via) === "confirmada" ? x.person_via : (doNavegador ? v.visitor_via : null) ?? x.person_via,
       campanha: x.campaign, conjunto: x.adset, anuncio: x.ad, anuncioId: x.ad_id, palavra: x.keyword,
       pagina: x.landing_host === null ? null : x.landing_host + (x.landing_path ?? "/"),
     }];
@@ -228,10 +228,13 @@ async function creditarLote(tenantId: string, ids: string[], janela: number): Pr
   for (const c of creditos) gravados.set(c.sale_id, { ...gravados.get(c.sale_id), [c.model]: lerCredito(c) });
 
   const entrada = (v: LinhaDaVenda): VendaDaPessoa["entradaNoGrupo"] => {
-    const id = (v.person_id && pessoaPorId.get(v.person_id)?.lead_id) || (v.order_id && pedidoPorId.get(v.order_id)?.lead_id);
-    const lead = id ? leadPorId.get(id) : undefined;
-    const grupo = lead?.source_group_name || lead?.source_group_id;
-    return lead && grupo ? { em: new Date(lead.entered_at), grupo } : null;
+    const ids = [v.person_id && pessoaPorId.get(v.person_id)?.lead_id, v.order_id && pedidoPorId.get(v.order_id)?.lead_id];
+    for (const id of ids) {
+      const lead = id ? leadPorId.get(id) : undefined;
+      const grupo = lead?.source_group_name || lead?.source_group_id;
+      if (lead && grupo) return { em: new Date(lead.entered_at), grupo };
+    }
+    return null;
   };
   // Venda sem pessoa é sozinha.
   const grupos = Map.groupBy(vendas, (v) => v.person_id ?? `venda:${v.id}`);

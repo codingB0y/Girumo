@@ -76,6 +76,24 @@ juntos "select $(venda '"bling_order_id": 2' "'$A'")" "select public.journey_for
 [ "$(sql "select count(*) from public.journey_sales where tenant_id = '$TA' and person_id is null and phone_key is null and forgotten_at is not null")" = 2 ] \
   || falhou "sobrou venda com a pessoa esquecida"
 
+# Chamada só com o id (sem telefone) que junta duas linhas, contra a junção da dona do visitante: sem impasse.
+zera
+sql "delete from public.journey_visitors where tenant_id = '$TA'"
+A=$(sql "insert into public.journey_people (tenant_id) values ('$TA') returning id")
+B=$(sql "insert into public.journey_people (tenant_id) values ('$TA') returning id")
+G=$(sql "insert into public.journey_visitors (tenant_id, visitor_key, person_id) values ('$TA', rpad('ggggg', 26, '0'), '$B') returning id")
+sql "insert into public.journey_sales (tenant_id, bling_order_id, phone_key, status, sold_at, value) values ('$TA', 1, '1100000001', 'paga', '2026-12-10', 100);
+     insert into public.journey_sales (tenant_id, yampi_order_id, yampi_at, phone_key, status, sold_at, value, visitor_id, visitor_via)
+     values ('$TA', 'y1', '2026-12-10', '1100000001', 'paga', '2026-12-10', 100, '$G', 'yampi')"
+# A trava da loja, presa por uma terceira conexão, põe as duas na espera ao mesmo tempo.
+psql -qXAt -c "begin; select pg_advisory_xact_lock(hashtextextended('journey_sales:$TA', 0)); select pg_sleep(1.5); commit" >/dev/null & P0=$!
+sleep 0.3
+sql "select public.journey_sale_upsert('$TA', '{\"bling_order_id\": 1, \"items\": []}')" >/dev/null 2>"$D/ea" & P1=$!
+sleep 0.3
+sql "select public.journey_merge('$TA', '$A', '$B')" >/dev/null 2>"$D/eb" & P2=$!
+wait $P0; wait $P1 || falhou "chamada parcial: $(head -1 "$D/ea")"; wait $P2 || falhou "junção com chamada parcial: $(head -1 "$D/eb")"
+[ "$(linhas)" = 1/1 ] || falhou "a chamada parcial não juntou: $(linhas)"
+
 # 4) Apagar em Vendas enquanto a Jornada grava a mesma venda, nas duas ordens: ninguém dá erro.
 zera
 O=$(sql "insert into public.orders (tenant_id, phone, value, source) values ('$TA', '11900000001', 100, 'bling') returning id")
@@ -109,7 +127,7 @@ select public.journey_identify('$TA', rpad('v' || :v, 26, '0'), rpad('w' || :v |
 \elif :op <= 70
 select public.journey_sale_upsert('$TA', jsonb_build_object(
   'status', (array['paga', 'aberta', 'cancelada'])[1 + :q % 3], 'sold_at', timestamptz '2026-12-10T15:00:00Z' + :k * interval '1 hour',
-  'value', 100 + :n % 2, 'phone_key', '110000010' || :t,
+  'value', 100 + :n % 2, 'phone_key', case when :k % 3 > 0 then '110000010' || :t end,
   'person_id', (select person_id from public.journey_keys where tenant_id = '$TA' and kind = 'telefone' and value = '110000010' || :t),
   'visitor_id', (select id from public.journey_visitors where tenant_id = '$TA' and visitor_key = rpad('v' || :v, 26, '0')),
   'visitor_via', case when :q % 2 = 0 then 'codigo' else 'yampi' end)

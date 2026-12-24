@@ -193,7 +193,12 @@ declare
   v_dupla  uuid;
   v_outra  uuid;
   v_yampi  boolean;
+  v_vai    boolean;               -- o lado da Yampi que v_y entrega
+  v_volta  boolean;               -- e o que v_a devolve
   v_bling  boolean;               -- a loja tem o Bling ligado (a regra de blingAtivo)
+  v_travados uuid[];             -- os visitantes já travados
+  v_todos  uuid[];                -- e os que esta chamada pode mexer
+  v_cancela boolean;              -- a chamada fala de um pedido cancelado
   v_numero text;
   v_raiz   uuid;
   v_prox   uuid;
@@ -247,21 +252,38 @@ begin
     end;
   end loop;
   n.person_id := v_raiz;
-  select g.id into n.visitor_id from public.journey_visitors g
-   where g.tenant_id = p_tenant and g.id = n.visitor_id for key share;
-  -- E os das linhas que podem passar o visitante para outra: depois da trava das vendas seria fora de ordem.
-  perform 1 from public.journey_visitors g
-    where g.tenant_id = p_tenant and g.id in (
-      select s.visitor_id from public.journey_sales s
-       where s.tenant_id = p_tenant and s.visitor_id is not null
-         and (s.phone_key = n.phone_key or s.order_id = n.order_id or s.bling_order_id = n.bling_order_id
-              or s.yampi_order_id = n.yampi_order_id or s.yampi_number = n.store_number or s.store_number = n.yampi_number))
-    order by g.id for key share;
   -- O telefone da própria loja não diz quem comprou: não casa pedido nem fica na linha.
   if exists (select 1 from public.journey_sites s where s.tenant_id = p_tenant and n.phone_key = any (s.own_keys)) then
     n.phone_key := null;
   end if;
-  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('journey_sales:' || p_tenant::text, 0));
+  -- Os visitantes, numa ordem só: o da chamada e os das linhas que podem casar com esta (na junção eles mudam de linha),
+  -- pelo que a chamada diz ou pelo que a linha já sabe. A lista só é certa com a trava das vendas na mão, e travar
+  -- visitante depois dela seria fora de ordem: apareceu um a mais, solta tudo (o bloco com exception) e recomeça.
+  v_travados := array_remove(array[n.visitor_id], null);
+  loop
+    begin
+      perform 1 from public.journey_visitors g
+        where g.tenant_id = p_tenant and g.id = any (v_travados) order by g.id for key share;
+      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('journey_sales:' || p_tenant::text, 0));
+      v_todos := v_travados || array(
+        select s.visitor_id
+          from (select n.phone_key, n.store_number, n.yampi_number, null::uuid as id
+                union all
+                select e.phone_key, e.store_number, e.yampi_number, e.id from public.journey_sales e
+                 where e.tenant_id = p_tenant and (e.order_id = n.order_id or e.bling_order_id = n.bling_order_id
+                                                   or e.yampi_order_id = n.yampi_order_id)) eu
+          join public.journey_sales s on s.tenant_id = p_tenant
+           and (s.id = eu.id or s.phone_key = eu.phone_key or s.yampi_number = eu.store_number or s.store_number = eu.yampi_number)
+         where s.visitor_id <> all (v_travados));
+      if v_todos <> v_travados then
+        raise exception 'mudou' using errcode = 'JV002';
+      end if;
+      exit;
+    exception when sqlstate 'JV002' then
+      v_travados := v_todos;
+    end;
+  end loop;
+  select g.id into n.visitor_id from public.journey_visitors g where g.tenant_id = p_tenant and g.id = n.visitor_id;
 
   -- 1. O próprio id.
   select s.* into v_r from public.journey_sales s
@@ -300,33 +322,46 @@ begin
     if v_passo = 1 then
       v_outra := v_dupla;
     else
-      -- 2. O número da loja no pedido do Bling é o número da Yampi. Vale mesmo contra um par feito por aproximação.
+      v_cancela := coalesce(n.status, v_r.status) = 'cancelada';
+      -- 2. O número da loja no pedido do Bling é o número da Yampi. Vale mesmo contra um par feito por aproximação, mas
+      --    não tira a Yampi de outro pedido com o mesmo número (o reimportado), a não ser que ele esteja cancelado.
       v_numero := case when v_yampi then coalesce(n.yampi_number, v_r.yampi_number)
                        else coalesce(n.store_number, v_r.store_number) end;
       if v_numero is not null
          and v_numero is distinct from (case when v_yampi then v_r.store_number else v_r.yampi_number end) then
         select s.id into v_outra from public.journey_sales s
          where s.tenant_id = p_tenant and s.id <> v_r.id
-           and case when v_yampi then s.store_number = v_numero else s.yampi_number = v_numero end
-         order by abs(extract(epoch from s.sold_at - coalesce(n.sold_at, v_r.sold_at))), s.sold_at, s.id
+           and case when v_yampi then s.store_number = v_numero
+                    else s.yampi_number = v_numero
+                         and (s.store_number is distinct from v_numero or (s.status = 'cancelada' and not v_cancela)) end
+         order by s.status = 'cancelada', abs(extract(epoch from s.sold_at - coalesce(n.sold_at, v_r.sold_at))), s.sold_at, s.id
          limit 1;
       end if;
       -- 3. O mesmo telefone, o mesmo valor e até 3 dias, só entre linhas sem par. Dois números conhecidos e diferentes
-      --    são dois pedidos. Com o Bling ligado, a Yampi casa com o Bling, e nunca com a venda lançada à mão.
+      --    são dois pedidos. Com o Bling ligado, a Yampi casa com o Bling, e nunca com a venda lançada à mão. Pedido
+      --    recusado na Yampi e refeito: o par com o recusado não vale, e na escolha o que está na mesma situação
+      --    (cancelado ou não) vem antes do que tem a data mais perto.
       if v_outra is null and (
            case when v_yampi then num_nonnulls(v_r.bling_order_id, v_r.order_id) = 0
-                else v_r.yampi_order_id is null and (v_r.bling_order_id is not null or not v_bling) end) then
+                else (v_r.yampi_order_id is null
+                      or (v_r.yampi_status = 'cancelada' and not v_cancela and (v_r.store_number = v_r.yampi_number) is not true))
+                     and (coalesce(n.bling_order_id, v_r.bling_order_id) is not null or not v_bling) end) then
         select s.id into v_outra from public.journey_sales s
          where s.tenant_id = p_tenant and s.id <> v_r.id
            and s.phone_key = coalesce(n.phone_key, v_r.phone_key) and s.value = coalesce(n.value, v_r.value)
            and abs((s.sold_at at time zone c_fuso)::date
                    - (coalesce(n.sold_at, v_r.sold_at) at time zone c_fuso)::date) <= 3
            and case when v_yampi
-                 then s.yampi_order_id is null and (s.bling_order_id is not null or (s.order_id is not null and not v_bling))
+                 then (s.yampi_order_id is null
+                       or (s.yampi_status = 'cancelada' and s.status <> 'cancelada' and not v_cancela
+                           and (s.store_number = s.yampi_number) is not true))
+                      and (s.bling_order_id is not null or (s.order_id is not null and not v_bling))
                       and (s.store_number = v_numero) is not false
                  else s.yampi_order_id is not null and num_nonnulls(s.bling_order_id, s.order_id) = 0
+                      and (v_r.yampi_order_id is null or s.status <> 'cancelada')
                       and (s.yampi_number = v_numero) is not false end
-         order by abs(extract(epoch from s.sold_at - coalesce(n.sold_at, v_r.sold_at))), s.sold_at, s.id
+         order by (s.status = 'cancelada') is distinct from v_cancela,
+                  abs(extract(epoch from s.sold_at - coalesce(n.sold_at, v_r.sold_at))), s.sold_at, s.id
          limit 1;
       end if;
     end if;
@@ -350,26 +385,7 @@ begin
              yampi_status = v_a.yampi_status
        where s.id = v_y.id;
     end if;
-    if v_y.yampi_order_id is not null and v_a.yampi_order_id is not null then
-      -- Troca: os itens e a visita que vieram da Yampi vão com ela.
-      update public.journey_sales s
-         set items = coalesce(v_y.items, s.items),
-             visitor_id = case when v_y.visitor_via = 'yampi' then v_y.visitor_id
-                               when s.visitor_via = 'yampi' then null else s.visitor_id end,
-             visitor_via = case when v_y.visitor_via = 'yampi' then v_y.visitor_via
-                                when s.visitor_via = 'yampi' then null else s.visitor_via end,
-             credited_at = null, updated_at = clock_timestamp()
-       where s.id = v_a.id;
-      update public.journey_sales s
-         set items = coalesce(v_a.items, s.items),
-             visitor_id = case when v_a.visitor_via = 'yampi' then v_a.visitor_id
-                               when s.visitor_via = 'yampi' then null else s.visitor_id end,
-             visitor_via = case when v_a.visitor_via = 'yampi' then v_a.visitor_via
-                                when s.visitor_via = 'yampi' then null else s.visitor_via end,
-             status = case when num_nonnulls(s.bling_order_id, s.order_id) = 0 then s.yampi_status else s.status end,
-             credited_at = null, updated_at = clock_timestamp()
-       where s.id = v_y.id;
-    elsif num_nonnulls(v_y.bling_order_id, v_y.order_id) = 0 then
+    if num_nonnulls(v_y.bling_order_id, v_y.order_id, v_a.yampi_order_id) = 0 then
       -- v_y ficou sem nada: v_a leva o resto, e ela sai.
       update public.journey_sales s
          set person_id = coalesce(s.person_id, v_y.person_id), phone_key = coalesce(s.phone_key, v_y.phone_key),
@@ -389,8 +405,37 @@ begin
          and not exists (select 1 from public.journey_sale_credits j where j.sale_id = v_a.id and j.model = c.model);
       delete from public.journey_sales s where s.id = v_y.id;
     else
-      update public.journey_sales s set credited_at = null, updated_at = clock_timestamp()
-       where s.id in (v_a.id, v_y.id);
+      -- As duas seguem: o que veio com a Yampi vai com ela. Itens de linha com store_number são do Bling (o detalhe do
+      -- pedido traz os dois) e ficam; o visitante só anda se foi a Yampi que disse.
+      v_vai := v_y.yampi_order_id is not null;
+      v_volta := v_a.yampi_order_id is not null;
+      update public.journey_sales s
+         set items = coalesce(case when s.store_number is not null or not v_volta then s.items end,
+                              case when v_vai and v_y.store_number is null then v_y.items end),
+             (visitor_id, visitor_via) = (
+               select x.id, x.via from (values
+                 (1, case when not (v_volta and v_a.visitor_via is not distinct from 'yampi') then v_a.visitor_id end, v_a.visitor_via),
+                 (2, case when v_vai and v_y.visitor_via = 'yampi' then v_y.visitor_id end, v_y.visitor_via)) as x(n, id, via)
+                where x.id is not null order by x.n limit 1),
+             credited_at = null, updated_at = clock_timestamp()
+       where s.id = v_a.id;
+      update public.journey_sales s
+         set items = coalesce(case when s.store_number is not null or not v_vai then s.items end,
+                              case when v_volta and v_a.store_number is null then v_a.items end),
+             (visitor_id, visitor_via) = (
+               select x.id, x.via from (values
+                 (1, case when not (v_vai and v_y.visitor_via is not distinct from 'yampi') then v_y.visitor_id end, v_y.visitor_via),
+                 (2, case when v_volta and v_a.visitor_via = 'yampi' then v_a.visitor_id end, v_a.visitor_via)) as x(n, id, via)
+                where x.id is not null order by x.n limit 1),
+             credited_at = null, updated_at = clock_timestamp()
+       where s.id = v_y.id;
+      if num_nonnulls(v_y.bling_order_id, v_y.order_id) = 0 then
+        -- Só com a Yampi que saiu de v_a: os dados de v_a são o que se sabe dela, até o próximo aviso.
+        update public.journey_sales s
+           set status = s.yampi_status, value = v_a.value, sold_at = v_a.sold_at, paid_at = v_a.paid_at,
+               phone_key = v_a.phone_key, person_id = v_a.person_id, forgotten_at = v_a.forgotten_at
+         where s.id = v_y.id;
+      end if;
     end if;
     select s.* into v_r from public.journey_sales s where s.id = v_a.id;
   end loop;
@@ -428,7 +473,8 @@ begin
     v_r.phone_key := coalesce(n.phone_key, v_r.phone_key);
     v_r.paid_at := coalesce(n.paid_at, v_r.paid_at);
   end if;
-  v_r.items := coalesce(n.items, v_r.items);
+  v_r.items := case when v_yampi and num_nonnulls(v_r.bling_order_id, v_r.order_id) > 0 then coalesce(v_r.items, n.items)
+                    else coalesce(n.items, v_r.items) end;
   v_r.detail_pending := coalesce(n.detail_pending, v_r.detail_pending);
   -- O código que a vendedora colou vale mais que o navegador do carrinho.
   if n.visitor_id is not null
@@ -457,6 +503,10 @@ begin
            items = v_r.items, visitor_id = v_r.visitor_id, visitor_via = v_r.visitor_via,
            detail_pending = v_r.detail_pending, credited_at = v_r.credited_at, updated_at = clock_timestamp()
      where s.id = v_r.id;
+  end if;
+  -- A origem gravada era da outra pessoa: não pode sobreviver como a de uma visita que venceu.
+  if v_r.forgotten_at is null and v_r.person_id is distinct from v_a.person_id and v_a.person_id is not null then
+    delete from public.journey_sale_credits c where c.tenant_id = p_tenant and c.sale_id = v_r.id;
   end if;
   -- A venda trocou de pessoa: quem ficou para trás pode ter ganhado outra primeira compra.
   update public.journey_sales s set credited_at = null, updated_at = clock_timestamp()

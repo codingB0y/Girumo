@@ -323,6 +323,110 @@ begin
   perform pg_temp.zera(ta); perform pg_temp.zera(tb);
 end $$;
 
+-- 2b) Casos que a revisão do PR achou: cada um já falhou.
+do $$
+declare
+  ta constant uuid := '20a70000-0000-4000-8000-00000000000a';
+  a uuid; b uuid; c uuid; o uuid; p uuid; q uuid; g uuid;
+  v_foto text;
+  s public.journey_sales;
+begin
+  insert into public.journey_visitors (tenant_id, visitor_key) values (ta, rpad('aaaaa', 26, '0')) returning id into g;
+  insert into public.journey_people (tenant_id) values (ta) returning id into p;
+  insert into public.journey_people (tenant_id) values (ta) returning id into q;
+
+  -- O número tira a Yampi de um pedido do Bling e dá a outro: itens e visitante vão junto, nos dois sentidos.
+  for v_sentido in 1..2 loop
+    delete from public.journey_sales where tenant_id = ta;
+    b := pg_temp.venda(ta, '{"bling_order_id": 1}', '{"sold_at": "2026-12-09T15:00:00Z"}');
+    a := pg_temp.venda(ta, '{"bling_order_id": 2}');
+    if v_sentido = 2 then update public.journey_sales set store_number = '501' where id = b; end if;
+    perform pg_temp.venda(ta, case v_sentido when 1 then '{"yampi_order_id": "y1", "yampi_number": "501"}'::jsonb else '{"yampi_order_id": "y1"}' end,
+      jsonb_build_object('visitor_id', g, 'visitor_via', 'yampi', 'items', '[{"nome": "Um"}]'::jsonb));
+    perform pg_temp.espera((pg_temp.linha(a)).yampi_order_id = 'y1', 'o par errado de partida');
+    if v_sentido = 1 then perform public.journey_sale_upsert(ta, '{"bling_order_id": 1, "store_number": "501"}');
+    else perform pg_temp.venda(ta, '{"yampi_order_id": "y1", "yampi_number": "501"}', jsonb_build_object('visitor_id', g, 'visitor_via', 'yampi')); end if;
+    s := pg_temp.linha(b);
+    perform pg_temp.espera(s.yampi_order_id = 'y1' and s.visitor_id = g and s.items -> 0 ->> 'nome' = 'Um', 'o visitante não foi com a Yampi, sentido ' || v_sentido);
+    s := pg_temp.linha(a);
+    perform pg_temp.espera(num_nonnulls(s.yampi_order_id, s.yampi_status, s.visitor_id, s.visitor_via, s.items) = 0, 'sobrou visitante ou item no pedido errado, sentido ' || v_sentido);
+  end loop;
+
+  -- Cartão recusado e pedido refeito: casa o que valeu, em qualquer ordem de chegada.
+  for v_caso in 1..4 loop
+    delete from public.journey_sales where tenant_id = ta;
+    if v_caso <= 2 then
+      perform pg_temp.venda(ta, '{"yampi_order_id": "y1"}', '{"status": "cancelada"}');
+      perform pg_temp.venda(ta, '{"yampi_order_id": "y2"}', '{"sold_at": "2026-12-10T15:05:00Z"}');
+    end if;
+    a := pg_temp.venda(ta, '{"bling_order_id": 1}');
+    if v_caso > 2 then
+      perform pg_temp.venda(ta, '{"yampi_order_id": "y1"}', '{"status": "aberta"}');
+      if v_caso = 4 then perform pg_temp.venda(ta, '{"yampi_order_id": "y2"}', '{"status": "aberta"}'); end if;
+      perform pg_temp.venda(ta, '{"yampi_order_id": "y1"}', '{"status": "cancelada", "yampi_at": "2026-12-10T15:01:00Z"}');
+      perform pg_temp.venda(ta, '{"yampi_order_id": "y2"}', '{"yampi_at": "2026-12-10T15:06:00Z"}');
+    end if;
+    perform pg_temp.espera((pg_temp.linha(a)).yampi_order_id = 'y2' and pg_temp.conta(ta) = 2
+      and (select status = 'cancelada' and bling_order_id is null from public.journey_sales where tenant_id = ta and yampi_order_id = 'y1'), 'casou com o recusado, caso ' || v_caso);
+    for v_volta in 1..2 loop
+      v_foto := pg_temp.foto(ta);
+      perform pg_temp.venda(ta, '{"yampi_order_id": "y1"}', '{"status": "cancelada", "yampi_at": "2026-12-10T15:01:00Z"}');
+      perform pg_temp.venda(ta, '{"yampi_order_id": "y2"}', '{"sold_at": "2026-12-10T15:05:00Z", "yampi_at": "2026-12-10T15:06:00Z"}');
+      perform pg_temp.venda(ta, '{"bling_order_id": 1}');
+    end loop;
+    perform pg_temp.espera((pg_temp.linha(a)).yampi_order_id = 'y2' and pg_temp.foto(ta) = v_foto, 'repetir desfez o par, caso ' || v_caso);
+  end loop;
+
+  -- Pedido excluído e reimportado no Bling com o mesmo número: a Yampi fica com o que vale, e repetir não a move.
+  delete from public.journey_sales where tenant_id = ta;
+  perform pg_temp.venda(ta, '{"yampi_order_id": "y1", "yampi_number": "501"}');
+  a := pg_temp.venda(ta, '{"bling_order_id": 1, "store_number": "501"}');
+  b := pg_temp.venda(ta, '{"bling_order_id": 2, "store_number": "501"}');
+  perform pg_temp.espera((pg_temp.linha(a)).yampi_order_id = 'y1' and (pg_temp.linha(b)).yampi_order_id is null, 'o segundo com o mesmo número roubou a Yampi');
+  perform pg_temp.venda(ta, '{"bling_order_id": 1}', '{"status": "cancelada"}');
+  for v_volta in 1..2 loop
+    perform pg_temp.venda(ta, '{"bling_order_id": 2, "store_number": "501"}');
+    perform pg_temp.venda(ta, '{"bling_order_id": 1, "store_number": "501"}', '{"status": "cancelada"}');
+    perform pg_temp.venda(ta, '{"yampi_order_id": "y1", "yampi_number": "501"}');
+    perform pg_temp.espera((pg_temp.linha(b)).yampi_order_id = 'y1' and (pg_temp.linha(a)).yampi_order_id is null, 'a Yampi ficou no pedido cancelado, volta ' || v_volta);
+  end loop;
+
+  -- O id do Bling chega depois, com a Yampi solta: casa já na primeira chamada.
+  delete from public.journey_sales where tenant_id = ta;
+  o := pg_temp.pedido(ta);
+  perform pg_temp.venda(ta, jsonb_build_object('order_id', o));
+  perform pg_temp.venda(ta, '{"yampi_order_id": "y1"}');
+  perform pg_temp.venda(ta, jsonb_build_object('bling_order_id', 1, 'order_id', o));
+  perform pg_temp.espera(pg_temp.conta(ta) = 1, 'o id do Bling que chegou depois não casou');
+
+  -- A Yampi que sobra da troca leva os dados do pedido dela, e ainda casa com o Bling certo.
+  delete from public.journey_sales where tenant_id = ta;
+  a := pg_temp.venda(ta, '{"bling_order_id": 1}', jsonb_build_object('person_id', p));
+  perform pg_temp.venda(ta, '{"yampi_order_id": "y2", "yampi_number": "502"}');
+  c := pg_temp.venda(ta, '{"yampi_order_id": "y1", "yampi_number": "501"}', jsonb_build_object('value', 90, 'phone_key', '1100000002', 'person_id', q, 'sold_at', '2026-12-08T15:00:00Z'));
+  perform public.journey_sale_upsert(ta, '{"bling_order_id": 1, "store_number": "501"}');
+  s := pg_temp.linha(c);
+  perform pg_temp.espera((s.yampi_order_id, s.value, s.phone_key, s.person_id, s.sold_at) = ('y2', 100, '1100000001', p, timestamptz '2026-12-10T15:00:00Z'), 'a que sobrou ficou com os dados da outra: ' || to_jsonb(s)::text);
+  b := pg_temp.venda(ta, '{"bling_order_id": 2}');
+  perform pg_temp.espera(pg_temp.conta(ta) = 2 and (pg_temp.linha(b)).yampi_order_id = 'y2', 'a que sobrou não casou');
+
+  -- Os itens do Bling não são trocados pelos da Yampi.
+  delete from public.journey_sales where tenant_id = ta;
+  a := pg_temp.venda(ta, '{"bling_order_id": 1}', '{"items": [{"nome": "Bling"}]}');
+  perform pg_temp.venda(ta, '{"yampi_order_id": "y1"}', '{"items": [{"nome": "Yampi"}]}');
+  perform pg_temp.espera((pg_temp.linha(a)).items -> 0 ->> 'nome' = 'Bling', 'os itens são de quem falou por último');
+
+  -- A venda que troca de pessoa não leva a origem da outra.
+  delete from public.journey_sales where tenant_id = ta;
+  a := pg_temp.venda(ta, '{"bling_order_id": 1}', jsonb_build_object('person_id', p));
+  insert into public.journey_sale_credits (tenant_id, sale_id, model, via, certainty, kind) values (ta, a, 'ultimo', 'visita', 'telefone', 'pago');
+  perform pg_temp.venda(ta, '{"bling_order_id": 1}', jsonb_build_object('person_id', p, 'status', 'aberta'));
+  perform pg_temp.espera((select count(*) from public.journey_sale_credits where sale_id = a) = 1, 'apagou o crédito sem trocar de pessoa');
+  perform pg_temp.venda(ta, '{"bling_order_id": 1}', jsonb_build_object('person_id', q));
+  perform pg_temp.espera((select count(*) from public.journey_sale_credits where sale_id = a) = 0, 'a origem da pessoa antiga ficou');
+  perform pg_temp.zera(ta);
+end $$;
+
 -- 3) Corpo torto sai com a mesma mensagem, sem o conteúdo.
 do $$
 declare

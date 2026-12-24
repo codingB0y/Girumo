@@ -598,7 +598,7 @@ branch `feat/google-ads-conectar-tela`.
 - a função não confere `journey_enabled`, e um pedido, pessoa ou visitante de outra loja vira nulo sem erro;
 - itens são `{ nome, sku, quantidade, preco }`; qualquer outro campo do item é descartado;
 - dois números conhecidos e diferentes (`store_number`, `yampi_number`) nunca casam por telefone e valor; o número que
-  chega depois desfaz um par errado. Só preencher `store_number` se a P6 confirmar que ele é o número da Yampi;
+  chega depois desfaz um par errado. Pedido recusado na Yampi e refeito: vale o par com o que não foi cancelado. Só preencher `store_number` se a P6 confirmar que ele é o número da Yampi;
 - `yampi_status` (coluna a mais que o índice) guarda a situação da Yampi. `status` segue o Bling, ou a venda lançada à
   mão; se a loja apaga a venda lançada à mão, um gatilho faz `status` voltar a seguir a Yampi;
 - **Crédito (V2a, V3):** `vendasParaCreditar` lista `credited_at` nulo, e `creditarVendas(loja, ids)` refaz as vendas

@@ -156,6 +156,14 @@ test("venda com visitante achado pelo código: as visitas dele, menos as de outr
   assert.deepEqual(resumo(), [["v1", null, "ultimo:visita:confirmada:de-outra", "primeiro:visita:confirmada:sem-dona"]]);
 });
 
+test("a ligação fraca da venda não rebaixa a visita que já era confirmada", async () => {
+  preparar({
+    journey_sales: [venda("v1", { visitor_id: "g1", visitor_via: "retroativo" })], journey_visits: [visita("a", { person_via: "codigo" })],
+  }, { journey_credit_save: 1 });
+  await creditarVendas("loja-a", ["v1"]);
+  assert.equal(gravados()[0].credits[0].certainty, "confirmada");
+});
+
 test("entrada no grupo: pelo lead da pessoa ou pelo da venda; lead sem grupo não conta", async () => {
   const leads = [
     { id: "l1", tenant_id: "loja-a", entered_at: "2026-11-01T00:00:00+00:00", source_group_id: "g", source_group_name: "Grupo Exemplo" },
@@ -171,7 +179,7 @@ test("entrada no grupo: pelo lead da pessoa ou pelo da venda; lead sem grupo nã
     await creditarVendas("loja-a", ["v1"]);
     return gravados()[0].credits[0].via;
   };
-  assert.deepEqual([await ultimo("l1", null), await ultimo(null, "l1"), await ultimo("l2", null)], ["grupo", "grupo", "nenhuma"]);
+  assert.deepEqual([await ultimo("l1", null), await ultimo(null, "l1"), await ultimo("l2", null), await ultimo("l2", "l1")], ["grupo", "grupo", "nenhuma", "grupo"]);
 });
 
 test("venda cancelada ou que perdeu os três ids não é a primeira compra; esquecida não é tocada", async () => {
