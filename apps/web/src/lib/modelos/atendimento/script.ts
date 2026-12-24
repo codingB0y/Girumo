@@ -43,7 +43,9 @@ export const SCRIPT = `(function () {
   var barra = document.querySelector(".barra"), topo = document.querySelector(".at-hero .btn-l");
   if (barra && topo && "IntersectionObserver" in window) {
     new IntersectionObserver(function (es) {
-      barra.classList.toggle("off", es[0].isIntersecting || es[0].boundingClientRect.top >= 0);
+      var fora = es[0].isIntersecting || es[0].boundingClientRect.top >= 0;
+      barra.classList.toggle("off", fora);
+      barra.toggleAttribute("inert", fora);
     }).observe(topo);
   }
 

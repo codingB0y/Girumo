@@ -227,7 +227,9 @@ function barra(c: ContextoDaPagina): string {
   const b = rotulo ? botao(c, { classe: "btn-l btn-wa" }, `${ZAP_NO_CIRCULO}<span>${rotulo}</span>`) : "";
   if (!b) return "";
   const nome = escapeHtml(c.marca.nome);
-  return parte(c, "barra", { tag: "div", classe: "barra off" }, `<div class="in"><div class="pr"><b>${nome}</b>${sub ? `<small>${sub}</small>` : ""}</div>${b}</div>`);
+  // `inert`: fora da tela, a barra também sai do teclado. O script tira quando ela aparece.
+  return parte(c, "barra", { tag: "div", classe: "barra off" }, `<div class="in"><div class="pr"><b>${nome}</b>${sub ? `<small>${sub}</small>` : ""}</div>${b}</div>`)
+    .replace("<div", "<div inert");
 }
 
 function visor(c: ContextoDaPagina): string {
