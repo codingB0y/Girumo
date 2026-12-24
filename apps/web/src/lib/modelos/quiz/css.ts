@@ -110,6 +110,8 @@ button.link{min-height:44px;padding-block:10px}
 .eco{margin-top:8px;font-size:12.5px;font-weight:700;color:var(--m-mostarda)}
 .eco:empty{display:none}
 .comprar{margin-top:18px;font-size:16px;padding-inline:18px}
+.pagamentos{font-size:13px;color:var(--tinta-2);margin-top:14px;text-align:center}
+.varios .comprar{margin-top:10px}
 .porque{list-style:none;padding:0;margin:22px 0 0;display:grid;gap:12px}
 .porque li{display:flex;gap:10px;font-size:15px;line-height:1.45}
 .porque li::before{content:"";flex:none;width:22px;height:22px;margin-top:1px;border-radius:50%;background:var(--m-azul) var(--ok) center/13px no-repeat}
@@ -191,6 +193,7 @@ details.mais[open] summary{display:none}
 .zap-fala{margin-top:16px;font-size:14px;color:var(--tinta-2);text-align:center}
 .zap-fala b{color:var(--tinta)}
 .sucesso{font-weight:700;color:#fff}
+.fecho .pagamentos{color:#E7EEF7}
 .fecho .video-1a{margin-top:10px;font-size:13px;color:#E7EEF7}
 dialog.ver-print{padding:0;border:0;background:transparent;max-width:min(440px,94vw);width:100%}
 dialog.ver-print::backdrop{background:rgb(9 20 36 / .82)}

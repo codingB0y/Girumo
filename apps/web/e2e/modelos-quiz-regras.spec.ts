@@ -4,7 +4,8 @@ import { montarContexto } from "../src/lib/modelos/contexto";
 import { lerMarca } from "../src/lib/modelos/marca";
 import { modeloQuiz } from "../src/lib/modelos/quiz";
 import { renderPagina } from "../src/lib/modelos/render";
-import type { ItemDeLista, ProdutoNaPagina } from "../src/lib/modelos/tipos";
+import { conferirSacola } from "../src/lib/modelos/sacola/conferir";
+import type { ItemDeLista, ProdutoNaPagina, VendaDaPagina } from "../src/lib/modelos/tipos";
 import { buildCsp } from "../src/lib/security/csp";
 
 /**
@@ -24,16 +25,27 @@ const produto = (sku: string, nome: string, preco: number): ProdutoNaPagina => (
   sku, produto: sku, nome, slug: `p-${sku}`, preco, precoPromocional: null, temEstoque: true, fotos: [], categoria: null,
   vitrine: { resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null },
 });
-const PRODUTOS = [produto("101", "Kit Exemplo 1", 200), produto("102", "Kit Exemplo 2", 400), produto("103", "Kit Exemplo 3", 800)];
+const PRODUTOS = [produto("101", "Kit Exemplo 1", 200), produto("102", "Kit Exemplo 2", 360), produto("103", "Kit Exemplo 3", 640)];
 
-function html(): string {
+/** A venda como a rota pública monta, um link por produto. */
+function venda(): VendaDaPagina {
+  const lidos = PRODUTOS.map((p) => ({
+    sku: p.sku, nome: p.nome, preco: p.preco, precoPromocional: null, estoque: null, foto: null,
+    checkoutHost: "pagar.loja-exemplo.com.br", checkoutToken: `TOKEN${p.sku}`,
+  })) as unknown as Parameters<typeof conferirSacola>[1];
+  const conjunto = (itens: Parameters<typeof conferirSacola>[0]) => conferirSacola(itens, lidos, URL_DO_QUIZ);
+  const links = lidos.map(({ sku }) => [sku, conjunto([{ sku, quantidade: 1 }]).pagamentos[0].url] as const);
+  return { sacola: "girumo_sacola", links: Object.fromEntries(links), conjunto };
+}
+
+function html(vende: VendaDaPagina | null): string {
   const conteudo = {
     ...modeloQuiz.exemplo,
     indicados: (modeloQuiz.exemplo.indicados as ItemDeLista[]).map((i, n) => ({ ...i, produto: [PRODUTOS[n].sku] })),
   };
   const contexto = montarContexto({
     modelo: modeloQuiz, modo: "publica", conteudo, marca: lerMarca({ nome: "Loja Exemplo", whatsapp: "11900000000" }),
-    lugar: { uso: "girumo", loja: "loja-a" }, escondidas: [], produtos: PRODUTOS,
+    lugar: { uso: "girumo", loja: "loja-a" }, escondidas: [], produtos: PRODUTOS, venda: vende,
   });
   return renderPagina(
     { modelo: modeloQuiz, contexto, busca: { titulo: "Quiz", descricao: "", imagem: null, indexar: false, canonica: null }, medidor: null, rastreio: { pixel: null, ga4: null } },
@@ -41,7 +53,7 @@ function html(): string {
   );
 }
 
-async function abrir(page: Page): Promise<string[]> {
+async function abrir(page: Page, vende: VendaDaPagina | null = null): Promise<string[]> {
   const erros: string[] = [];
   page.on("pageerror", (e) => erros.push(e.message));
   page.on("console", (m) => m.type() === "error" && !/Failed to load resource/.test(m.text()) && erros.push(m.text()));
@@ -54,7 +66,7 @@ async function abrir(page: Page): Promise<string[]> {
       },
     };
   });
-  const corpo = html();
+  const corpo = html(vende);
   await page.route("**/*", (rota) =>
     rota.request().url().startsWith(URL_DO_QUIZ)
       ? rota.fulfill({ body: corpo, contentType: "text/html; charset=utf-8", headers: { "content-security-policy": buildCsp("site", NONCE, false) } })
@@ -158,4 +170,38 @@ test("a escada aparece no medo do dinheiro, com os três produtos e o preço da 
   await expect(degraus.nth(0)).toContainText("Kit Exemplo 1");
   await expect(degraus.nth(0)).toContainText("R$ 10,00");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+});
+
+const PAGAR = "pagar.loja-exemplo.com.br";
+
+test("compra no resultado: o cartão escolhido leva o botão, a barra e o texto dele", async ({ page }) => {
+  const erros = await abrir(page, venda());
+  await ateOMedo(page, 1, 1, 2);
+  await seguir(page, 7);
+  await responder(page, 8, 3);
+  await responder(page, 9, 0);
+  await page.locator("#wpp").fill("11900000000");
+  await page.locator("#btn-zap").click();
+  const fim = tela(page, "fim");
+  await expect(fim).toBeVisible();
+
+  const comprar = fim.locator("a.btn.comprar:visible");
+  await expect(comprar).toHaveCount(2); // o de cima e o do fecho
+  const sku = await comprar.first().getAttribute("data-girumo-produto");
+  await expect(comprar.first()).toHaveAttribute("href", new RegExp(`^https://${PAGAR}/r/TOKEN${sku}:1\\?`));
+  await expect(fim.locator(".fecho a.btn.linha")).toBeVisible();
+  await expect(fim.locator("b:visible", { hasText: PAGAR })).toHaveCount(1);
+
+  await fim.locator(".outro button").click();
+  const outro = await comprar.first().getAttribute("data-girumo-produto");
+  expect(outro).not.toBe(sku);
+  await expect(comprar).toHaveCount(2);
+  await expect(comprar.first()).toHaveAttribute("href", new RegExp(`/r/TOKEN${outro}:1\\?`));
+
+  // A barra entra quando o botão de cima sai pelo topo, e leva ao mesmo pagamento.
+  await page.locator("footer").scrollIntoViewIfNeeded();
+  await expect(page.locator(".barra")).toHaveClass(/on/);
+  await expect(page.locator(".barra a.btn:visible")).toHaveAttribute("data-girumo-produto", outro!);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  expect(erros).toEqual([]);
 });

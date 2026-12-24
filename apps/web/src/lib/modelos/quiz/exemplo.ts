@@ -176,7 +176,10 @@ export const EXEMPLO: Conteudo = {
   res_botao: "Pedir meu kit no WhatsApp",
   res_mensagem: "Oi! Fiz o quiz e deu o {produto} ({total}). Quero pedir esse kit.",
   res_botao_sob: "A conversa abre com o seu resultado. A gente confere o estoque e o frete com você antes do Pix.",
+  res_botao_comprar: "Comprar este kit por {total}",
+  res_botao_sob_comprar: "Você paga em **{pagamento}**, vendo o frete antes de fechar.",
   barra_botao: "Pedir",
+  barra_comprar: "Comprar",
   res_diag_titulo: "Você marcou: {r2}",
   res_diag_texto: "{f2}",
   res_porque: [
@@ -227,6 +230,11 @@ export const EXEMPLO: Conteudo = {
     { titulo: "Você toca em Pedir no WhatsApp", texto: "A conversa abre com o seu resultado, e a gente já sabe a idade que você vende." },
     { titulo: "A gente confere o estoque e o frete", texto: "E te manda o Pix ou o link do cartão pra fechar o pedido." },
     { titulo: "O seu pedido sai com o seu nome", texto: "Com nota fiscal. Pro CEP, com rastreio; por transportadora, no dia combinado." },
+  ],
+  como_passos_compra: [
+    { titulo: "Toque em comprar aqui na tela", texto: "O pagamento abre no endereço da própria loja, com CPF ou CNPJ." },
+    { titulo: "Depois a gente confirma as idades", texto: "Chamamos no WhatsApp para acertar os tamanhos do seu kit." },
+    { titulo: "O pacote vai identificado pra você", texto: "Leva nota fiscal e, quando vai pelos Correios ou transportadora, o código de rastreio." },
   ],
   fecho_titulo: "Seu kit: {produto}",
   fecho_resumo: "{pecas} {unidade} · {total}",

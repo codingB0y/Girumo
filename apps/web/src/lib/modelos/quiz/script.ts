@@ -178,6 +178,8 @@ export const SCRIPT = `(function () {
       cartoes().forEach(function (c) { c.hidden = Number(c.getAttribute("data-cartao")) !== x.i; });
       var c = cartaoDe(x.i);
       CAMPOS.forEach(function (n) { poe(n, c.getAttribute("data-v-" + n)); });
+      // Comprar ou pedir no WhatsApp: os botões e textos do cartão à mostra.
+      todos("[data-compra]").forEach(function (el) { el.hidden = el.getAttribute("data-compra").split(" ").indexOf(String(x.i)) < 0; });
       outro(x, ordenados);
     }
     links();
@@ -425,11 +427,24 @@ export const SCRIPT = `(function () {
     if (print.showModal) print.showModal(); else print.setAttribute("open", "");
   });
 
-  var botaoDeCima = telas.fim && telas.fim.querySelector(".btn.comprar");
-  if (barra && botaoDeCima && "IntersectionObserver" in window) {
-    new IntersectionObserver(function (es) {
-      barra.classList.toggle("on", atual === "fim" && !es[0].isIntersecting && es[0].boundingClientRect.top < 0);
-    }).observe(botaoDeCima);
+  // Os botões de cima (um por cartão quando a página vende); a barra entra quando o que está à mostra sai pelo topo.
+  var deCima = todos(".btn.comprar, .varios", telas.fim).filter(function (el) { return !el.closest(".fecho") && !el.parentNode.classList.contains("varios"); });
+  function doAlto() { return deCima.filter(function (el) { return !el.hidden; })[0]; }
+  if (barra && deCima.length && "IntersectionObserver" in window) {
+    var olho = new IntersectionObserver(function () {
+      var alto = doAlto();
+      barra.classList.toggle("on", atual === "fim" && Boolean(alto) && alto.getBoundingClientRect().bottom <= 0);
+    });
+    deCima.forEach(function (el) { olho.observe(el); });
+    todos("[data-sobe]", barra).forEach(function (b) {
+      b.addEventListener("click", function () {
+        var alto = doAlto();
+        if (!alto) return;
+        alto.scrollIntoView({ behavior: calmo ? "auto" : "smooth", block: "center" });
+        var alvo = alto.matches("a") ? alto : alto.querySelector("a");
+        if (alvo) alvo.focus({ preventScroll: true });
+      });
+    });
   }
 
   marcadas();
