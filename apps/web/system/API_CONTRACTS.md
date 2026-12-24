@@ -208,7 +208,8 @@ Body `{ email, password }` → valida hash, assina sessão. → `200 { id, name,
 → `Plan[] = { id, code, name, priceCents, interval }` (catálogo do seed, ativos, ordem preço asc).
 
 ### GET /api/subscription  ✅ (navegador, sessão)
-→ assinatura ativa da conta logada com o plano embutido (`{ ...sub, plan }`), ou `null`. `401` sem sessão.
+→ `{ status, current_period_end, cancel_at_period_end, metadata: { stripe_status, cancel_reason }, plans: { code, name, price_cents } }`,
+ou `null` sem assinatura. `401` sem sessão. Só o que as telas usam: a linha guarda também a concessão manual e os ids do Stripe.
 
 ### POST /api/subscription  ✅ (navegador, sessão)
 `{ planId }` → cria/atualiza a `Subscription` (1 por conta, `currentPeriodEnd` = agora + intervalo) e gera a

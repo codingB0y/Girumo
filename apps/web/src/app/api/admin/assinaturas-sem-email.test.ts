@@ -7,8 +7,8 @@ import { ADMIN, servirAdmin } from "@/test/admin-falso";
 import type { Linha } from "@/test/postgrest-filtrante";
 
 /**
- * A loja lê a própria linha de `subscriptions` (policy `subscriptions_select_owner_admin` e `GET /api/subscription`): o e-mail
- * de quem administra a Girumo não pode estar lá. Quem concedeu ou revogou um plano à mão fica pelo id, em
+ * A loja lê a própria linha de `subscriptions` (policy `subscriptions_select_owner_admin`): o e-mail de quem administra a
+ * Girumo não pode estar lá. Quem concedeu ou revogou um plano à mão fica pelo id, em
  * `metadata.manual_grant`.
  */
 
