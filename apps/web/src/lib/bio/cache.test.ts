@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, test } from "node:test";
@@ -20,6 +21,7 @@ const postgrest = createServer((req, res) => {
   vistos.push(url);
   let corpo: unknown = [];
   if (url.pathname === "/rest/v1/bio_pages") corpo = linhaDaPagina ? [linhaDaPagina] : [];
+  if (url.pathname === "/rest/v1/bio_slugs") corpo = [{ pagina_id: LINHA.id }];
   if (url.pathname === "/rest/v1/campaign_groups") corpo = [{ id: CAMPANHA, tenant_id: LOJA, name: "VIP", slug: "vip-atacado", group_ids: [], metadata: {} }];
   if (url.pathname === "/rest/v1/tracked_links") corpo = [{ slug: "vip-atacado", campaign_group_id: CAMPANHA }];
   res.setHeader("Content-Type", "application/json");
@@ -29,6 +31,8 @@ const postgrest = createServer((req, res) => {
 let cache: typeof Cache;
 
 before(async () => {
+  // O `unstable_cache` guarda este global quando carrega.
+  (globalThis as { AsyncLocalStorage?: unknown }).AsyncLocalStorage = AsyncLocalStorage;
   await new Promise<void>((pronto) => postgrest.listen(0, "127.0.0.1", pronto));
   const { port } = postgrest.address() as AddressInfo;
   process.env.SUPABASE_URL = `http://127.0.0.1:${port}`;
@@ -103,4 +107,36 @@ test("slug ou id fora do formato: null antes do cache e sem ir ao banco", async 
   assert.equal(await cache.paginaPublicaPorSlug("a"), null);
   assert.equal(await cache.paginaPublicaPorId("pagina-1"), null);
   assert.equal(vistos.length, 0);
+});
+
+/** O `unstable_cache` fora do Next só pede isto; nada fica guardado. */
+function semCacheDoNext(): void {
+  (globalThis as { __incrementalCache?: unknown }).__incrementalCache = {
+    generateSimpleCacheKey: async (chave: string) => chave,
+    get: async () => null,
+    set: async () => {},
+  };
+}
+
+test("por slug: avisa de quem é a página antes do segundo passo; a loja e o slug vão junto dos dados", async () => {
+  semCacheDoNext();
+  linhaDaPagina = LINHA;
+  const achadas: [Cache.PaginaAchada, number][] = [];
+  const busca = await cache.paginaPublicaPorSlug("loja-exemplo", (a) => achadas.push([a, vistos.length]));
+  assert.deepEqual(achadas, [[{ id: LINHA.id, tenantId: LOJA, slug: "loja-exemplo" }, 2]], "só as leituras do primeiro passo tinham saído");
+  assert.ok(vistos.length > 1);
+  assert.equal(busca?.tipo, "pagina");
+  assert.deepEqual(busca?.tipo === "pagina" && [busca.dados.tenantId, busca.dados.slug], [LOJA, "loja-exemplo"]);
+  const doDominio = await cache.paginaPublicaDaLoja(LOJA, "https://links.loja-exemplo.com.br");
+  const porId = await cache.paginaPublicaPorId(LINHA.id);
+  for (const d of [doDominio, porId]) assert.deepEqual([d?.tenantId, d?.slug], [LOJA, "loja-exemplo"]);
+});
+
+test("slug antigo ou inexistente: ninguém é avisado", async () => {
+  semCacheDoNext();
+  const naoAvisa = () => assert.fail("abriu visita de quem não vai ver a página");
+  linhaDaPagina = LINHA;
+  assert.deepEqual(await cache.paginaPublicaPorSlug("loja-antiga", naoAvisa), { tipo: "mudou", slugAtual: "loja-exemplo" });
+  linhaDaPagina = null;
+  assert.equal(await cache.paginaPublicaPorSlug("loja-exemplo", naoAvisa), null);
 });

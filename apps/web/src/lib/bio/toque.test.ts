@@ -28,7 +28,7 @@ function cenario(busca: DadosRender | null | Error = dadosFalsos()) {
     porId: async (id: string) => {
       buscados.push(id);
       if (busca instanceof Error) throw busca;
-      return busca;
+      return busca && { ...busca, tenantId: "loja-exemplo", slug: "loja-exemplo" };
     },
     contar: async (paginaId: string, alvo: string) => {
       contados.push([paginaId, alvo]);
