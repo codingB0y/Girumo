@@ -3,6 +3,9 @@ import { test } from "node:test";
 
 import type { DadosRender } from "@/lib/bio/documento";
 import { customHostRoute, skipsFirstPartyMiddleware } from "@/lib/custom-domains/host";
+import { visitaDoServidor, type DepsDoServidor } from "@/lib/jornada/servidor";
+import { marcaDaLoja } from "@/lib/stores/jornada-sites";
+import type { CorpoDaIngestao } from "@/lib/stores/jornada-visitas";
 import { IDS, dadosFalsos } from "@/test/bio-dados-falsos";
 import { responderToque, type DepsToque } from "./toque";
 
@@ -33,6 +36,7 @@ function cenario(busca: DadosRender | null | Error = dadosFalsos()) {
     contar: async (paginaId: string, alvo: string) => {
       contados.push([paginaId, alvo]);
     },
+    visita: async () => null,
   };
   return { deps, buscados, contados };
 }
@@ -254,4 +258,134 @@ test("o beacon passa sem sessão nos dois hosts (/api/p/* é público)", () => {
   assert.equal(skipsFirstPartyMiddleware("/api/p/bio/toque"), true);
   // Domínio do lojista: o beacon sai pro mesmo host, e lá /api/p/* é "public-api".
   assert.equal(customHostRoute("/api/p/bio/toque"), "public-api");
+});
+
+// ---------------------------------------------------------------- Jornada
+
+const GIRUMO = "www.girumo.com.br";
+const DOMINIO = "links.loja-exemplo.com.br";
+const VISITANTE = "7k3f2".padEnd(26, "a");
+const VISITA = "8m4g3".padEnd(26, "b");
+let lojas = 0;
+
+/** O servidor lembra de cada loja: uma nova por vez. */
+function comJornada(muda: Partial<DepsDoServidor> = {}) {
+  const loja = `loja-do-toque-${++lojas}`;
+  const falsos = dadosFalsos();
+  const url: Record<string, string> = {
+    [IDS.catalogo]: "https://chat.whatsapp.com/ExemploDeConvite",
+    [IDS.canal]: "https://seguro.loja-exemplo.com.br/r/ABCDE12345",
+  };
+  const links = falsos.documento.links.map((l) => (l.tipo === "link" ? { ...l, url: url[l.id] } : l));
+  const corpos: CorpoDaIngestao[] = [];
+  const tarefas: (() => Promise<unknown>)[] = [];
+  const servidor: DepsDoServidor = {
+    comBanco: () => true,
+    agora: () => new Date("2026-12-24T12:00:00.000Z"),
+    jornadaLigada: async () => true,
+    lerSite: async (tenantId) => ({
+      tenantId,
+      chave: "gs_abcdefghij012345",
+      dominios: ["loja-exemplo.com.br"],
+      checkout: ["seguro.loja-exemplo.com.br"],
+      aviso: { modo: "sem_aviso", versao: 1, texto: null, link: null, sem_visita: false, declarado_em: null, declarado_por: null },
+      telefonesDaLoja: [],
+      janelaDias: 30,
+      funis: [],
+      avisosCalados: {},
+    }),
+    enderecosDaLoja: async (s) => ({ dominios: [...s.dominios, DOMINIO, GIRUMO], checkout: s.checkout }),
+    limitar: async () => false,
+    gravarPacote: async (_t, corpo) => {
+      corpos.push(corpo);
+      return { visitaId: "v1", visitanteId: "g1", pessoaId: null };
+    },
+    identificar: async () => null,
+    depois: (tarefa) => void tarefas.push(tarefa),
+    ...muda,
+  };
+  const { deps, contados } = cenario();
+  deps.porId = async () => ({ ...falsos, documento: { ...falsos.documento, links }, tenantId: loja, slug: "loja-exemplo" });
+  deps.visita = (req, o) => visitaDoServidor(req, o, servidor);
+  const marca = marcaDaLoja(loja);
+  const toca = async (link: string, ip: string, i: { host?: string; cookie?: string } = {}) => {
+    const host = i.host ?? GIRUMO;
+    const cookie = i.cookie ?? `_gj_${marca}=${VISITANTE}; _gjv_${marca}=${VISITA}.`;
+    const res = await responderToque(pedido(beacon(IDS.pagina, link), { ip, headers: { host, cookie } }), deps);
+    for (const tarefa of tarefas.splice(0)) await tarefa();
+    return res;
+  };
+  return { deps, toca, corpos, contados, marca };
+}
+/** Status, corpo e cabeçalhos: o que quem está de fora vê. */
+const vista = async (res: Response) => [res.status, await res.text(), [...res.headers]];
+const DE_SEMPRE = [204, "", []];
+
+test("Jornada: o toque de quem já veio grava `clique` com o título, e o que o link é; os cookies voltam no 204", async () => {
+  const casos: [string, string[], string][] = [
+    [IDS.whatsapp, ["clique", "whatsapp"], "Falar com a vendedora"],
+    [IDS.catalogo, ["clique", "grupo"], "Catálogo de kits"],
+    [IDS.canal, ["clique", "checkout"], "Seguir o canal da loja"],
+    // O `/r/` da campanha grava o `grupo` dele.
+    [IDS.grupo, ["clique"], "Entrar no grupo VIP"],
+    [IDS.endereco, ["clique"], "Como chegar na loja"],
+  ];
+  const c = comJornada();
+  for (const [link, tipos, titulo] of casos) {
+    const res = await c.toca(link, "203.0.113.90");
+    assert.equal(res.status, 204);
+    const cookies = res.headers.getSetCookie();
+    assert.ok(cookies[0].startsWith(`_gj_${c.marca}=${VISITANTE};`) && cookies[1].startsWith(`_gjv_${c.marca}=${VISITA}.`), link);
+    const corpo = c.corpos.pop();
+    assert.deepEqual([corpo?.visitor_key, corpo?.visit_key, corpo?.surface], [VISITANTE, VISITA, "bio"]);
+    assert.deepEqual(corpo?.events.map((e) => [e.kind, e.label, e.host, e.path]), tipos.map((t) => [t, titulo, GIRUMO, "/bio/loja-exemplo"]));
+    assert.equal(c.corpos.length, 0, "um registro só por toque");
+  }
+  assert.equal(c.contados.length, casos.length);
+});
+
+test("Jornada: no domínio da loja o toque é da página `/`", async () => {
+  const c = comJornada();
+  await c.toca(IDS.whatsapp, "203.0.113.91", { host: DOMINIO, cookie: `_gj=${VISITANTE}; _gjv=${VISITA}.` });
+  assert.deepEqual(c.corpos[0]?.pages, [{ host: DOMINIO, path: "/", funnel: "bio", source: "auto" }]);
+});
+
+test("Jornada: sem o cookie do visitante, ou com a loja desligada, o 204 de sempre e nada gravado; o toque conta", async () => {
+  const semCookie = comJornada();
+  assert.deepEqual(await vista(await semCookie.toca(IDS.whatsapp, "203.0.113.92", { cookie: "outro=1" })), DE_SEMPRE);
+  const desligada = comJornada({ jornadaLigada: async () => false });
+  assert.deepEqual(await vista(await desligada.toca(IDS.whatsapp, "203.0.113.92")), DE_SEMPRE);
+  for (const c of [semCookie, desligada]) assert.deepEqual([c.corpos.length, c.contados.length], [0, 1]);
+});
+
+test("Jornada: a contagem falhou, o toque é gravado assim mesmo", async (t) => {
+  const erros = t.mock.method(console, "error", () => {});
+  const c = comJornada();
+  c.deps.contar = async () => {
+    throw new Error("rpc falhou");
+  };
+  const res = await c.toca(IDS.whatsapp, "203.0.113.93");
+  assert.deepEqual([res.status, res.headers.getSetCookie().length, c.corpos.length], [204, 2, 1]);
+  assert.match(String(erros.mock.calls[0].arguments[0]), /toque não contado/);
+});
+
+test("Jornada pendurada: o toque conta na hora e o 204 sai no prazo dela, igual ao de sempre", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const c = comJornada({ lerSite: () => new Promise(() => {}) });
+  const inicio = performance.now();
+  let contouEm = Infinity;
+  c.deps.contar = async () => void (contouEm = performance.now() - inicio);
+  assert.deepEqual(await vista(await c.toca(IDS.whatsapp, "203.0.113.94")), DE_SEMPRE);
+  assert.ok(performance.now() - inicio < 400);
+  assert.ok(contouEm < 100, `contou em ${contouEm} ms: esperou a Jornada`);
+});
+
+test("Jornada: link que não está na página e toque acima do teto não gravam nada", async (t) => {
+  t.mock.method(console, "warn", () => {});
+  const c = comJornada();
+  assert.deepEqual(await vista(await c.toca(OUTRO, "203.0.113.95")), DE_SEMPRE);
+  assert.equal(c.corpos.length, 0);
+  for (let i = 0; i < 30; i++) await c.toca(IDS.whatsapp, "203.0.113.95");
+  assert.deepEqual(await vista(await c.toca(IDS.whatsapp, "203.0.113.95")), DE_SEMPRE);
+  assert.equal(c.corpos.length, 30);
 });

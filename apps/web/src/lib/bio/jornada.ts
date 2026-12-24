@@ -1,9 +1,10 @@
 import type { DadosDaPagina } from "@/lib/bio/cache";
 import type { JornadaDaPagina } from "@/lib/bio/render/script";
+import type { LinkVisivel } from "@/lib/bio/render/modelo";
 import { linksVisiveis } from "@/lib/bio/render/partes";
 import { montarGv } from "@/lib/jornada/codigo";
 import { lerLink, semGv } from "@/lib/jornada/medidor/links";
-import type { PedidoDeVisita, VisitaDoServidor } from "@/lib/jornada/servidor";
+import type { EventoDoServidor, PedidoDeVisita, VisitaDoServidor } from "@/lib/jornada/servidor";
 
 /** A visita da Jornada na página do link da bio (o índice da Jornada, "Superfícies da Girumo (J5)"). */
 
@@ -29,4 +30,11 @@ export function trechoDaVisita(dados: DadosDaPagina, visita: VisitaDoServidor | 
   }
   // Mesmo sem visita (loja que não respondeu no prazo): o Pixel manda o endereço, e o `gv` leva a chave do visitante.
   return { links, tirarGv: semGv(urlDaReq) !== null };
+}
+
+/** O `clique` com o título do botão, e junto o que o link é: WhatsApp, pagamento ou grupo. */
+export function eventosDoToque({ link, href }: LinkVisivel, origem: string, { enderecos }: VisitaDoServidor): EventoDoServidor[] {
+  const tipo = lerLink(href, { pagina: origem, ...enderecos, visitante: "", gv: "" })?.tipo ?? "clique";
+  const clique = { tipo: "clique" as const, rotulo: link.titulo };
+  return tipo === "clique" ? [clique] : [clique, { ...clique, tipo }];
 }
