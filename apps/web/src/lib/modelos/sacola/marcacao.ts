@@ -68,18 +68,26 @@ export function freteDasOpcoes(c: ContextoDaPagina, opcoes: readonly { nome: str
  * A gaveta, uma por página, no fim do `corpo`. O script a preenche; o frete (M9b) entra em `data-sacola-frete`.
  *
  * `titulo`, `nota` e `continuar` (botão que fecha) são textos da loja, para o modelo que os tem; sem eles, a de sempre.
+ * `contas`: a gaveta com as três linhas (produtos, frete, total) e a entrega escolhida (M10b); os textos vão no atributo,
+ * e quem a desenha é `SCRIPT_DA_GAVETA` (`loja/gaveta.ts`).
  */
-export function gavetaDaSacola(c: ContextoDaPagina, o: { titulo?: string; nota?: string; continuar?: string } = {}): string {
+export function gavetaDaSacola(
+  c: ContextoDaPagina,
+  o: { titulo?: string; nota?: string; continuar?: string; contas?: Record<string, string> } = {},
+): string {
   if (c.modo === "previa" || !c.venda) return "";
   const rodape =
     (o.continuar ? `<button type="button" class="gs-continuar" data-sacola-fechar>${escapeHtml(o.continuar)}</button>` : "") +
     (o.nota ? `<p class="gs-nota">${escapeHtml(o.nota)}</p>` : "");
+  const fim = `<div class="gs-fim" data-sacola-fim></div>${rodape ? `<div class="gs-rodape">${rodape}</div>` : ""}`;
+  const contas = o.contas ? ` data-sacola-textos="${escapeHtml(JSON.stringify(o.contas))}"` : "";
   return (
-    `<dialog class="gs" aria-labelledby="gs-titulo" data-girumo-sacola="${escapeHtml(c.venda.sacola)}">` +
+    `<dialog class="gs${o.contas ? " gs-c" : ""}" aria-labelledby="gs-titulo" data-girumo-sacola="${escapeHtml(c.venda.sacola)}"${contas}>` +
     `<div class="gs-topo"><h2 id="gs-titulo" tabindex="-1">${escapeHtml(o.titulo || "Sua sacola")}</h2><button type="button" class="gs-fechar" data-sacola-fechar aria-label="Fechar a sacola">&times;</button></div>` +
     '<p class="gs-aviso" role="status" data-sacola-aviso></p>' +
     '<ul class="gs-itens" data-sacola-itens></ul>' +
     '<div data-sacola-frete hidden></div>' +
-    `<div class="gs-fim" data-sacola-fim></div>${rodape ? `<div class="gs-rodape">${rodape}</div>` : ""}</dialog>`
+    (o.contas ? `<div class="gs-pe" hidden>${fim}</div>` : fim) +
+    "</dialog>"
   );
 }
