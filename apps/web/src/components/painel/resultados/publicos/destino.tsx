@@ -8,7 +8,7 @@ import type { Conversoes } from "@/lib/jornada/conversoes/config";
 import type { OpcoesDasConversoes, ResultadoDoTeste } from "@/lib/jornada/conversoes/painel";
 import { CODIGO_DE_TESTE } from "@/lib/jornada/conversoes/painel";
 import {
-  confirmacaoDoEnvio, escolhaDoFormulario, formularioDaEscolha, semDestino, testePassou, type FormularioDoEnvio, type SimOuNao,
+  confirmacaoDoEnvio, escolhaDoFormulario, formularioDaEscolha, oQueSumiu, semDestino, testePassou, umPixelSo, type FormularioDoEnvio, type SimOuNao,
 } from "@/lib/jornada/conversoes/tela";
 import { cn } from "@/lib/utils";
 
@@ -39,7 +39,8 @@ function SimNao({ nome, pergunta, valor, aoMudar }: { nome: string; pergunta: st
 }
 
 function Formulario({ opcoes, gravado, aoLigar }: { opcoes: OpcoesDasConversoes; gravado: Conversoes | null; aoLigar: () => void }) {
-  const [f, setF] = useState<FormularioDoEnvio>(() => formularioDaEscolha(gravado));
+  const [f, setF] = useState<FormularioDoEnvio>(() => formularioDaEscolha(gravado, opcoes));
+  const [sumiu] = useState(() => oQueSumiu(gravado, opcoes));
   const [codigo, setCodigo] = useState("");
   const [teste, setTeste] = useState<{ de: string; r: ResultadoDoTeste } | null>(null);
   const [confirmando, setConfirmando] = useState<Conversoes | null>(null);
@@ -105,11 +106,16 @@ function Formulario({ opcoes, gravado, aoLigar }: { opcoes: OpcoesDasConversoes;
   const comGoogle = google.situacao === "ok";
   return (
     <div className="space-y-3 pb-2">
+      {sumiu.length > 0 && (
+        <p role="status" className="pn-aviso rounded-lg px-3 py-2 text-13">
+          O que estava escolhido e não existe mais foi limpo: {sumiu.join(", ")}. Confira antes de ligar.
+        </p>
+      )}
       {pixels.length > 0 ? (
         <label className="block">
           <span className={ROTULO}>Campanha do pixel da Meta</span>
           <select value={f.campanha} onChange={(e) => mudar({ campanha: e.target.value })} className={cn(CAMPO, "mt-1")}>
-            <option value="">A única que a loja tiver</option>
+            <option value="">{umPixelSo(opcoes) ? "A única que a loja tiver" : "Escolha a campanha"}</option>
             {pixels.map((p) => <option key={p.campanhaId} value={p.campanhaId}>{p.nome || p.pixelId}</option>)}
           </select>
         </label>
@@ -151,7 +157,7 @@ function Formulario({ opcoes, gravado, aoLigar }: { opcoes: OpcoesDasConversoes;
           <span className={ROTULO}>Código de teste da Meta (TEST…)</span>
           <input value={codigo} maxLength={34} onChange={(e) => { setCodigo(e.target.value.trim()); setRecado(null); }} className={cn(CAMPO, "mt-1")} />
           <span className={cn(AJUDA, "block")}>
-            Enquanto o código estiver gravado na campanha, os eventos de verdade dela também vão para o teste.
+            A Meta registra um evento de teste. Enquanto o código estiver gravado na campanha, os eventos de verdade dela também vão para o teste.
           </span>
         </label>
       )}

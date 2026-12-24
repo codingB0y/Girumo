@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { CampanhaComMetadata } from "@/lib/bling/eventos-meta";
+import { escolherPixel, type CampanhaComMetadata } from "@/lib/bling/eventos-meta";
 import { sendCapiEvent, type CapiEvent } from "@/lib/campaigns/meta-capi";
 import { tokenDaLoja } from "@/lib/google-ads/token";
 import { depsComToken, enviarCorpo } from "@/lib/google/data-manager";
@@ -15,8 +15,9 @@ import { lerFalhaDaMeta } from "./meta";
 import { CODIGO_DE_TESTE, type PedidoDeTeste, type RespostaDeUmTeste, type ResultadoDoTeste } from "./painel";
 
 /**
- * Testar a escolha antes de ligar, com dado inventado. Nada conta: o Google vai sempre em `validateOnly`, e a Meta só com
- * um código de teste, que leva o evento para "Eventos de teste". Sem o código, ela não é chamada.
+ * Testar a escolha antes de ligar, com dado inventado. O Google vai sempre em `validateOnly`: nada conta. A Meta registra
+ * o evento (ela não descarta os que têm `test_event_code`), e por isso só é chamada com um código de teste, que o leva
+ * para "Eventos de teste".
  */
 
 const EMAIL_INVENTADO = "teste@example.com";
@@ -37,7 +38,7 @@ async function testarGoogle(tenantId: string, c: Conversoes, deps: DepsDoTeste):
   const acoes = g ? [{ id: g.contato_bom, valor: null }, { id: g.venda, valor: 1 }].filter((a): a is { id: string; valor: number | null } => a.id !== null) : [];
   if (!g || acoes.length === 0) return { ok: true, frase: "Nada a testar no Google." };
   const t = await deps.token(tenantId);
-  if (!t.ok) return { ok: false, frase: "O Google Ads não está conectado. Conecte em Integrações e tente de novo." };
+  if (!t.ok) return { ok: false, frase: "O Google Ads não está conectado. Conecte em Chat do site e tente de novo." };
   const agora = deps.agora();
   for (const acao of acoes) {
     const evento = eventoDoGoogle({
@@ -54,8 +55,13 @@ async function testarGoogle(tenantId: string, c: Conversoes, deps: DepsDoTeste):
 }
 
 async function testarMeta(tenantId: string, c: Conversoes, codigoDigitado: string | undefined, deps: DepsDoTeste): Promise<RespostaDeUmTeste> {
-  const pixel = pixelDaLoja(await deps.campanhas(tenantId), c, null);
-  if (!pixel) return { ok: false, frase: "A loja não tem pixel com código de acesso: a Meta não recebe nada." };
+  const campanhas = await deps.campanhas(tenantId);
+  const pixel = pixelDaLoja(campanhas, c, null);
+  if (!pixel) {
+    const escolha = escolherPixel(campanhas, c.meta_campaign_id);
+    const frase = !escolha.ok && escolha.motivo === "varios" ? "Escolha a campanha do pixel." : "A loja não tem pixel com código de acesso: a Meta não recebe nada.";
+    return { ok: false, frase };
+  }
   const codigo = codigoDigitado ?? pixel.testCode;
   // Sem código de teste o evento contaria de verdade.
   if (!codigo || !CODIGO_DE_TESTE.test(codigo)) return { ok: false, frase: "Cole o código TEST… do Gerenciador de Eventos." };

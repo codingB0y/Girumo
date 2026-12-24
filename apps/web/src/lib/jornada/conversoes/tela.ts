@@ -21,16 +21,41 @@ export type FormularioDoEnvio = { campanha: string; google: "nao" | "conta"; con
 
 const resposta = (v: boolean | undefined): SimOuNao => (v === undefined ? "" : v ? "sim" : "nao");
 
-export function formularioDaEscolha(c: Conversoes | null): FormularioDoEnvio {
+type Limpos = { campanha: boolean; conta: boolean; contatoBom: boolean; venda: boolean };
+
+/** O que está gravado e as opções de hoje não têm mais. Sem a leitura do Google, não dá para dizer que sumiu. */
+function sumidos(c: Conversoes | null, o: OpcoesDasConversoes | undefined): Limpos {
+  const campanha = !!o && !!c?.meta_campaign_id && !o.pixels.some((p) => p.campanhaId === c.meta_campaign_id);
+  const google = o?.google.situacao === "ok" ? o.google : null;
+  const conta = !!google && !!c?.google && c.google.account_id !== google.conta;
+  const acao = (id: string | null | undefined) => !conta && !!google && !!id && !google.acoes.some((a) => a.id === id);
+  return { campanha, conta, contatoBom: acao(c?.google?.contato_bom), venda: acao(c?.google?.venda) };
+}
+
+const NOME_DO_LIMPO: Record<keyof Limpos, string> = {
+  campanha: "a campanha do pixel", conta: "a conta do Google Ads", contatoBom: "a ação do Contato bom", venda: "a ação da Venda paga",
+};
+
+export function oQueSumiu(c: Conversoes | null, o: OpcoesDasConversoes): string[] {
+  const s = sumidos(c, o);
+  return (Object.keys(NOME_DO_LIMPO) as (keyof Limpos)[]).filter((k) => s[k]).map((k) => NOME_DO_LIMPO[k]);
+}
+
+export function formularioDaEscolha(c: Conversoes | null, opcoes?: OpcoesDasConversoes): FormularioDoEnvio {
+  const s = sumidos(c, opcoes);
+  const google = s.conta ? null : c?.google;
   return {
-    campanha: c?.meta_campaign_id ?? "",
-    google: c?.google ? "conta" : "nao",
-    contatoBom: c?.google?.contato_bom ?? "",
-    venda: c?.google?.venda ?? "",
+    campanha: (s.campanha ? null : c?.meta_campaign_id) ?? "",
+    google: google ? "conta" : "nao",
+    contatoBom: (s.contatoBom ? null : google?.contato_bom) ?? "",
+    venda: (s.venda ? null : google?.venda) ?? "",
     yampiMeta: resposta(c?.yampi_ja_avisa.meta),
     yampiGoogle: resposta(c?.yampi_ja_avisa.google),
   };
 }
+
+/** Com pixels diferentes não existe "a única": a loja escolhe a campanha. */
+export const umPixelSo = (o: OpcoesDasConversoes): boolean => new Set(o.pixels.map((p) => p.pixelId)).size === 1;
 
 export function escolhaDoFormulario(f: FormularioDoEnvio, opcoes: OpcoesDasConversoes): { conversoes: Conversoes } | { falta: string } {
   if (!f.yampiMeta || !f.yampiGoogle) return { falta: "Responda as duas perguntas sobre a Yampi." };

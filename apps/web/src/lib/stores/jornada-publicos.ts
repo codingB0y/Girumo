@@ -114,13 +114,15 @@ export async function ligarPublico(tenantId: string, publicoId: string, platafor
 
 // --- As montadas pela loja ----------------------------------------------------------------------
 
-export type ListaDaLoja = { id: string; pronta: string | null; nome: string; regra: Regra };
+export type ListaDaLoja = { id: string; pronta: string | null; nome: string; regra: Regra; ativa: boolean };
 
 /** Todas, para conferir o nome, o teto e se é pronta. */
 export async function nomesDasListas(tenantId: string): Promise<ListaDaLoja[]> {
-  const { data, error } = await getSupabaseAdmin().from(LISTAS).select("id, preset, name, rule").eq("tenant_id", tenantId).order("id").limit(MAX_LISTAS);
+  const { data, error } = await getSupabaseAdmin().from(LISTAS).select("id, preset, name, rule, active").eq("tenant_id", tenantId).order("id").limit(MAX_LISTAS);
   if (error) throw falha(LISTAS, error);
-  return (data as unknown as Pick<LinhaDaLista, "id" | "preset" | "name" | "rule">[]).map((l) => ({ id: l.id, pronta: l.preset, nome: l.name, regra: l.rule }));
+  return (data as unknown as Pick<LinhaDaLista, "id" | "preset" | "name" | "rule" | "active">[]).map((l) => ({
+    id: l.id, pronta: l.preset, nome: l.name, regra: l.rule, ativa: l.active,
+  }));
 }
 
 export async function criarPublico(tenantId: string, p: NovoPublico): Promise<void> {
@@ -149,13 +151,14 @@ export async function mudarPublico(tenantId: string, publicoId: string, m: Mudan
 
 const CHAVE_ESTRANGEIRA = "23503";
 
-/** `usada`: a lista já foi a uma plataforma, ou está ligada, ou o banco não deixa. */
-export async function apagarPublico(tenantId: string, publicoId: string): Promise<"apagada" | "usada"> {
+/** `usada`: a lista já foi a uma plataforma, ou o banco não deixa. `ligada`: ligada, e nunca mandada. */
+export async function apagarPublico(tenantId: string, publicoId: string): Promise<"apagada" | "usada" | "ligada"> {
   const db = getSupabaseAdmin();
   const { data, error } = await db.from(ENVIOS).select("enabled, external_id").eq("tenant_id", tenantId).eq("audience_id", publicoId).limit(PAGINA);
   if (error) throw falha(ENVIOS, error);
   const envios = (data ?? []) as { enabled: boolean; external_id: string | null }[];
-  if (envios.some((e) => e.enabled || e.external_id !== null)) return "usada";
+  if (envios.some((e) => e.external_id !== null)) return "usada";
+  if (envios.some((e) => e.enabled)) return "ligada";
   if (envios.length > 0) {
     // Os mesmos filtros de novo: a rodada pode ter criado a lista lá fora no meio.
     const { error: erro } = await db.from(ENVIOS).delete().eq("tenant_id", tenantId).eq("audience_id", publicoId).eq("enabled", false).is("external_id", null);
@@ -266,12 +269,12 @@ const AVISO: Record<Plataforma, { title: string; body: string; href: string }> =
   meta: {
     title: "A Meta precisa ser conectada de novo",
     body: "Os públicos da loja pararam de ser atualizados. Conecte de novo em Integrações: o que falta sai sozinho.",
-    href: "/painel/resultados/rastreamento#publicos-meta",
+    href: "/painel/resultados/publicos#publicos-meta",
   },
   google: {
     title: "O Google precisa ser conectado de novo",
-    body: "Os públicos da loja pararam de ser atualizados. Conecte o Google Ads e escolha a conta em Integrações: o que falta sai sozinho.",
-    href: "/painel/resultados/rastreamento#publicos-google",
+    body: "Os públicos da loja pararam de ser atualizados. Conecte o Google Ads e escolha a conta em Chat do site: o que falta sai sozinho.",
+    href: "/painel/resultados/publicos#publicos-google",
   },
 };
 

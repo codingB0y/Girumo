@@ -2,12 +2,13 @@
 
 import React, { useState } from "react";
 
+import { useConfirmacao } from "@/components/painel/confirmacao";
 import { Folha } from "@/components/painel/folha";
 import type { PublicosDaLoja } from "@/lib/jornada/publicos/painel";
 import type { UsoDoPublico } from "@/lib/jornada/publicos/regra";
 import {
-  BASES, comProduto, FUNIS_DO_FILTRO, motivoDeVazia, NOME_DA_BASE, NOME_DO_USO, nomeDoFunil, regraDoFormulario,
-  type Formulario, type PublicoDaTela,
+  BASES, comProduto, FUNIS_DO_FILTRO, motivoDeVazia, NOME_DA_BASE, NOME_DO_USO, nomeDoFunil, regraDoFormulario, regraMudou,
+  textoDaMudanca, type Formulario, type PublicoDaTela,
 } from "@/lib/jornada/publicos/tela";
 import { cn } from "@/lib/utils";
 
@@ -34,6 +35,7 @@ export function FolhaDeMontar({ publico, aoFechar, aoSalvar }: Props) {
   const [contagem, setContagem] = useState<string | null>(null);
   const [recado, setRecado] = useState<Recado>(null);
   const [ocupado, setOcupado] = useState(false);
+  const { pedirConfirmacao, folhaDeConfirmacao } = useConfirmacao();
   const mudar = (m: Partial<Formulario>) => {
     setF({ ...f, ...m });
     setContagem(null);
@@ -58,12 +60,25 @@ export function FolhaDeMontar({ publico, aoFechar, aoSalvar }: Props) {
     );
   }
 
+  /** Lista ligada muda lá fora: conta antes e pergunta. `false` = não gravar. */
+  async function confirmarMudanca(p: PublicoDaTela, regra: PublicoDaTela["regra"]): Promise<boolean> {
+    if (!p.google?.ligado && !p.meta?.ligado) return true;
+    const c = await gravar("/api/jornada/publicos/contar", { regra }, "POST");
+    if (!c.ok) {
+      setRecado({ erro: true, texto: c.erro });
+      return false;
+    }
+    const texto = textoDaMudanca(p, (c.corpo as { achadas: number }).achadas);
+    return !texto || pedirConfirmacao({ titulo: "Mudar a regra", texto, rotulo: "Salvar a regra nova" });
+  }
+
   async function salvar(e: React.FormEvent) {
     e.preventDefault();
     const lida = regraDoFormulario(f);
     if ("falta" in lida) return setRecado({ erro: true, texto: lida.falta });
     if (!nome.trim()) return setRecado({ erro: true, texto: "Dê um nome ao público." });
     setOcupado(true);
+    if (publico && regraMudou(publico.regra, lida.regra) && !(await confirmarMudanca(publico, lida.regra))) return setOcupado(false);
     const corpo = { nome, regra: lida.regra, uso };
     const s = publico ? await gravar(`/api/jornada/publicos/${publico.id}`, corpo) : await gravar("/api/jornada/publicos", corpo, "POST");
     setOcupado(false);
@@ -124,6 +139,7 @@ export function FolhaDeMontar({ publico, aoFechar, aoSalvar }: Props) {
           <button type="submit" disabled={ocupado} className={PRINCIPAL}>Salvar</button>
         </div>
       </form>
+      {folhaDeConfirmacao}
     </Folha>
   );
 }

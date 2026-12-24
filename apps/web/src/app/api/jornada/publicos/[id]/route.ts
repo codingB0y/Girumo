@@ -57,7 +57,9 @@ export async function DELETE(req: Request, { params }: Params): Promise<Response
     const esta = (await nomesDasListas(loja.tenantId)).find((l) => l.id === id);
     if (!esta) return naoEncontrado();
     if (esta.pronta !== null) return recusa("Essa é uma lista pronta: ela não se apaga.");
-    if ((await apagarPublico(loja.tenantId, id)) === "usada") {
+    const resultado = await apagarPublico(loja.tenantId, id);
+    if (resultado === "ligada") return recusa("Desligue a lista antes de apagar.", 409);
+    if (resultado === "usada") {
       return recusa("Essa lista já foi usada numa plataforma: ela não se apaga. Pare a lista.", 409);
     }
     return resposta(await publicosDaLoja(loja.tenantId, true), 200);

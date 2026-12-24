@@ -29,7 +29,7 @@ export async function conferirConversoes(tenantId: string, c: Conversoes, deps: 
   const g = c.google;
   if (!g) return null;
   const t = await deps.token(tenantId);
-  if (!t.ok) return "O Google Ads não está conectado. Conecte em Integrações e tente de novo.";
+  if (!t.ok) return "O Google Ads não está conectado. Conecte em Chat do site e tente de novo.";
   if (t.conexao.customerId !== g.account_id) return "Essa conta não é a que a loja conectou no Google Ads.";
   const ids = [g.contato_bom, g.venda].filter((id): id is string => id !== null);
   if (ids.length === 0) return null;

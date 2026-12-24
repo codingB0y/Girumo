@@ -9,7 +9,7 @@ import type { AjustesDaJornada } from "@/lib/jornada/ajustes";
 import type { ResumoDasConversoes } from "@/lib/jornada/conversoes/painel";
 import type { PublicosDaLoja } from "@/lib/jornada/publicos/painel";
 import {
-  contagemDaLista, envioNaCelula, googlePronto, HREF_DO_GOOGLE_ADS, motivoDeVazia, ninguemPodeIr, NOME_DO_USO, ordenar, PLATAFORMA,
+  contagemDaLista, envioNaCelula, googlePronto, HREF_DO_GOOGLE_ADS, MINIMO, motivoDeVazia, ninguemPodeIr, NOME_DO_USO, ordenar, PLATAFORMA,
   recomendacoes, soExcluir, textoDaRegra, type Plataforma, type PublicoDaTela,
 } from "@/lib/jornada/publicos/tela";
 import { cn } from "@/lib/utils";
@@ -45,6 +45,7 @@ function Celula({ p, plataforma, c }: { p: PublicoDaTela; plataforma: Plataforma
   if (envio === undefined) return <p className={AJUDA}>falta conectar a conta de anúncio</p>;
   const problema = plataforma === "google" ? googlePronto(c.google) : null;
   const ligado = !!envio?.ligado;
+  if (!p.ativa && !ligado) return <p className={AJUDA}>parada: ninguém entra</p>;
   if (problema && !ligado) {
     return (
       <p className={AJUDA}>
@@ -52,7 +53,7 @@ function Celula({ p, plataforma, c }: { p: PublicoDaTela; plataforma: Plataforma
       </p>
     );
   }
-  const situacao = envioNaCelula(envio, p.liberadas, plataforma);
+  const situacao = envioNaCelula(envio, p.liberadas, plataforma, p.ativa);
   return (
     <div className="space-y-1">
       {c.dados.podeMudar ? (
@@ -60,7 +61,7 @@ function Celula({ p, plataforma, c }: { p: PublicoDaTela; plataforma: Plataforma
       ) : (
         <p className="text-13 font-semibold text-volt-950">{ligado ? "Ligada" : "Desligada"}</p>
       )}
-      {situacao && <p className={cn("text-13", envio?.situacao === "erro" ? "text-danger-700" : "text-volt-950")}>{situacao}</p>}
+      {situacao && <p className={cn("text-13", envio?.situacao === "erro" || envio?.erro ? "text-danger-700" : "text-volt-950")}>{situacao}</p>}
       {problema && <p className="text-13 text-danger-700">{problema}</p>}
     </div>
   );
@@ -108,9 +109,10 @@ export function PublicosProntos({ dados, aviso, google, aoMudar, aoMudarAjustes 
   const sugestoes = recomendacoes(dados.publicos);
   const semGoogle = googlePronto(google);
 
-  // A volta da conexão da Meta chega com a âncora, e o cartão só existe depois da leitura: rola quando ele monta.
+  // A volta da conexão e o aviso do sino chegam com a âncora, e o cartão só existe depois da leitura: rola quando ele monta.
   useEffect(() => {
-    if (window.location.hash === "#publicos-meta") document.getElementById("publicos-meta")?.scrollIntoView();
+    const ancora = window.location.hash.slice(1);
+    if (ancora === "publicos-meta" || ancora === "publicos-google") document.getElementById(ancora)?.scrollIntoView();
   }, []);
 
   function feito(novos: PublicosDaLoja, texto: string) {
@@ -145,7 +147,8 @@ export function PublicosProntos({ dados, aviso, google, aoMudar, aoMudarAjustes 
     async apagar(p) {
       if (!(await pedirConfirmacao({ titulo: "Apagar público", texto: `Apagar “${p.nome}”?`, rotulo: "Apagar", destrutivo: true }))) return;
       const r = await mudar(`/api/jornada/publicos/${p.id}`, undefined, "DELETE", "Público apagado.");
-      if (r.ok || r.status !== 409 || !p.ativa) return;
+      // Lista ligada se desliga na chave; parar é para a que já foi mandada.
+      if (r.ok || r.status !== 409 || !p.ativa || p.google?.ligado || p.meta?.ligado) return;
       if (await pedirConfirmacao({ titulo: "Parar a lista", texto: r.erro, rotulo: "Parar a lista" })) await contexto.parar(p, false);
     },
   };
@@ -153,6 +156,7 @@ export function PublicosProntos({ dados, aviso, google, aoMudar, aoMudarAjustes 
   return (
     <div className="space-y-4">
       <section id="publicos-meta" aria-label="Públicos prontos" className={cn(CARTAO, "min-w-0 scroll-mt-20")}>
+        <span id="publicos-google" className="block scroll-mt-20" />
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-5">
           <h2 className={TITULO}>Públicos prontos</h2>
           {dados.podeMudar && <button type="button" onClick={() => setMontando({ publico: null })} className={BOTAO}>Montar um público</button>}
@@ -215,7 +219,8 @@ export function PublicosProntos({ dados, aviso, google, aoMudar, aoMudarAjustes 
           </p>
           <p>
             Trocar a conta do Google Ads deixa a lista antiga sem atualização, inclusive de quem pediu para ser esquecida: apague a
-            lista antiga no Google Ads (Ferramentas, Gerenciador de públicos-alvo).
+            lista antiga no Google Ads (Ferramentas, Gerenciador de públicos-alvo). As listas ligadas são criadas de novo e
+            mandadas para a conta nova. Desligue antes, se não quiser.
           </p>
           <p>Quem saiu e voltou só entra depois de a saída ser confirmada.</p>
           <p>“Reconheceu” é quantas pessoas da lista a plataforma achou, em faixa.</p>
@@ -249,7 +254,9 @@ export function PublicosProntos({ dados, aviso, google, aoMudar, aoMudarAjustes 
           aoFechar={() => setLigando(null)}
           aoLigar={(novos) => {
             setLigando(null);
-            feito(novos, "Lista ligada. Ela vai na próxima rodada.");
+            const liberadas = novos.publicos.find((p) => p.id === ligando.id)?.liberadas;
+            const pequena = liberadas != null && liberadas < MINIMO;
+            feito(novos, pequena ? `Lista ligada. O Google só usa com ${MINIMO} pessoas ou mais: ela sai quando chegar lá.` : "Lista ligada. Ela vai na próxima rodada.");
           }}
           aoMudarAjustes={aoMudarAjustes}
         />

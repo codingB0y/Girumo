@@ -81,16 +81,32 @@ export function ordenar(publicos: readonly PublicoDaTela[]): PublicoDaTela[] {
   return publicos.filter((p) => p.pronta !== "fora_do_perfil" || (p.achadas ?? 0) > 0).sort((a, b) => posto(a) - posto(b));
 }
 
+const PARADA = "parada: ninguém entra";
+/** 0 é a faixa mais baixa que a plataforma informa: menos de 20%. */
+const faixaReconhecida = (pct: number): string => (pct === 0 ? "menos de 20%" : `pelo menos ${pct}%`);
+
 export function contagemDaLista(p: PublicoDaTela): string[] {
-  if (p.achadas === null) return ["ainda não contada (sai na próxima hora)"];
+  if (p.achadas === null) return [p.ativa ? "ainda não contada (sai na próxima hora)" : PARADA];
   const linhas = [`${numero(p.achadas)} ${p.achadas === 1 ? "cumpre" : "cumprem"} a regra`];
   if (p.liberadas !== null) linhas.push(`${numero(p.liberadas)} ${p.liberadas === 1 ? "pode" : "podem"} ir`);
-  if (p.google?.casadosAPartirDe != null) linhas.push(`o Google reconheceu pelo menos ${p.google.casadosAPartirDe}%`);
+  if (p.google?.casadosAPartirDe != null) linhas.push(`o Google reconheceu ${faixaReconhecida(p.google.casadosAPartirDe)}`);
   if (p.contadaEm) linhas.push(`contada em ${dia(p.contadaEm)}`);
   return linhas;
 }
 
 type AvisoDaTela = Pick<AjustesDaJornada["aviso"], "ligado" | "vendaSemVisita" | "listaDeclaradaEm">;
+
+/** A contagem gravada ainda não viu a declaração da loja. */
+const antesDaDeclaracao = (p: PublicoDaTela, declaradaEm: string): boolean => !!p.contadaEm && Date.parse(p.contadaEm) < Date.parse(declaradaEm);
+
+/** O que a folha de ligar diz sobre o total. Sem a declaração, `liberadas` é zero ou parcial: não vale como total. */
+export function quantasPodemIr(p: PublicoDaTela, declaradaEm: string | null): string {
+  if (p.achadas !== null && (!declaradaEm || antesDaDeclaracao(p, declaradaEm))) {
+    const ate = `Até ${numero(p.achadas)} ${p.achadas === 1 ? "pessoa cumpre" : "pessoas cumprem"} a regra.`;
+    return declaradaEm ? `${ate} A contagem de quem pode ir é refeita em até um dia.` : `${ate} Quantas podem ir é contado depois desta declaração.`;
+  }
+  return p.liberadas === null ? "A contagem sai na próxima rodada." : `${numero(p.liberadas)} ${p.liberadas === 1 ? "pessoa pode" : "pessoas podem"} ir.`;
+}
 
 /** Há quem cumpra a regra e ninguém possa ir: o motivo. `null` = não é o caso. */
 export function ninguemPodeIr(p: PublicoDaTela, aviso: AvisoDaTela | null): string | null {
@@ -99,14 +115,17 @@ export function ninguemPodeIr(p: PublicoDaTela, aviso: AvisoDaTela | null): stri
     return "Ninguém pode ir: com o aviso ligado e a venda de quem nunca abriu o site desligada, só entra quem tocou em Pode.";
   }
   if (aviso && !aviso.listaDeclaradaEm) return "Ninguém pode ir: falta a loja declarar que pode usar a lista em anúncios.";
+  if (aviso?.listaDeclaradaEm && antesDaDeclaracao(p, aviso.listaDeclaradaEm)) return "A contagem é de antes da declaração; refaz sozinha em até um dia.";
   return "Ninguém pode ir: falta telefone ou e-mail, ou a permissão da pessoa.";
 }
 
-export function faixaDoConsentimento(aviso: Pick<AjustesDaJornada["aviso"], "ligado" | "respostas">): string {
+export function faixaDoConsentimento(aviso: AvisoDaTela & Pick<AjustesDaJornada["aviso"], "respostas">): string {
   if (!aviso.ligado) {
     return "O aviso de cookies está desligado: entra nas listas quem a loja declarou que pode usar. Ligue o aviso para a pessoa escolher.";
   }
-  const frase = "Só vai para a Meta e para o Google quem aceitou.";
+  const frase = aviso.vendaSemVisita
+    ? "De quem visitou o site, só vai quem tocou em Pode. Quem nunca visitou também vai: nas listas, só com a declaração da loja."
+    : "Só vai para a Meta e para o Google quem aceitou.";
   const r = aviso.respostas;
   const total = r ? r.pode + r.soMedir + r.semResposta : 0;
   return total ? `${frase} Dos visitantes dos últimos 30 dias, ${Math.round((r!.pode * 100) / total)}% tocaram em Pode.` : frase;
@@ -122,24 +141,27 @@ export function googlePronto(google: ResumoDasConversoes["google"] | null): stri
 /** Onde a loja conecta o Google Ads e escolhe a conta. */
 export const HREF_DO_GOOGLE_ADS = "/painel/chat-do-site";
 
-const MINIMO = 100;
+/** Abaixo disto o Google não usa a lista. */
+export const MINIMO = 100;
 
-/** O que dizer de uma lista ligada numa plataforma. `null` = desligada. */
-export function envioNaCelula(e: EnvioNaTela | null, liberadas: number | null, plataforma: Plataforma): string | null {
+/** O que dizer de uma lista ligada numa plataforma. `null` = desligada. O último erro aparece junto da situação. */
+export function envioNaCelula(e: EnvioNaTela | null, liberadas: number | null, plataforma: Plataforma, ativa = true): string | null {
   if (!e?.ligado) return null;
   const { nome, o } = PLATAFORMA[plataforma];
-  const reconheceu = e.casadosAPartirDe === null ? "" : `, reconheceu pelo menos ${e.casadosAPartirDe}%`;
+  const reconheceu = e.casadosAPartirDe === null ? "" : `, reconheceu ${faixaReconhecida(e.casadosAPartirDe)}`;
+  const comErro = (situacao: string) => (e.erro ? `${situacao} · ${e.erro}` : situacao);
   switch (e.situacao) {
     case "pequena":
-      return `esperando crescer: faltam ${numero(Math.max(0, MINIMO - (liberadas ?? 0)))}`;
+      if (!ativa) return comErro(PARADA);
+      return comErro(liberadas === null ? "esperando a contagem" : `esperando crescer: faltam ${numero(Math.max(0, MINIMO - liberadas))}`);
     case "enviando":
-      return `mandada, ${o} ainda processa${reconheceu}`;
+      return comErro(`mandada, ${o} ainda processa${reconheceu}`);
     case "pronta":
-      return `${plataforma === "meta" ? "na" : "no"} ${nome}${reconheceu}`;
+      return comErro(`${plataforma === "meta" ? "na" : "no"} ${nome}${reconheceu}`);
     case "erro":
       return e.erro ?? `não deu para mandar para ${o}`;
     default:
-      return "vai na próxima rodada";
+      return comErro(ativa ? "vai na próxima rodada" : PARADA);
   }
 }
 
@@ -162,16 +184,39 @@ export function recomendacoes(publicos: readonly PublicoDaTela[]): Recomendacao[
 
 // --- Montar um público ---------------------------------------------------------------------------
 
+/** Mesma regra em outra ordem de chaves, ou com o funil "todos" escrito ou não, não é mudança. */
+export function regraMudou(a: Regra, b: Regra): boolean {
+  const forma = (r: Regra) => JSON.stringify([r.base, r.base === "no_grupo" ? 1 : r.dias, r.valor ?? null, r.produto ?? null, r.funil && r.funil !== "todos" ? r.funil : null]);
+  return forma(a) !== forma(b);
+}
+
+/** A pergunta antes de gravar uma regra nova numa lista ligada. `null` = não está ligada: grava direto. */
+export function textoDaMudanca(p: PublicoDaTela, achadas: number): string | null {
+  const ligadas = (["meta", "google"] as const).filter((pl) => p[pl]?.ligado);
+  if (ligadas.length === 0) return null;
+  const onde = ligadas.map((pl) => `${pl === "meta" ? "na" : "no"} ${PLATAFORMA[pl].nome}`).join(" e ");
+  const efeito = p.ativa
+    ? "entram as pessoas novas e saem as que não cumprem mais"
+    : "saem as que não cumprem mais; parada, ninguém entra";
+  return `Esta lista está ligada ${onde}: na próxima rodada ${efeito}. ${numero(achadas)} ${achadas === 1 ? "cumpre" : "cumprem"} a regra hoje.`;
+}
+
 export type Formulario = { base: Regra["base"]; dias: string; valor: string; produto: string; funil: string };
 export { BASES };
 export const comProduto = (base: Regra["base"]): boolean => base === "viu_produto" || base === "sacola";
+
+/** "1.250,50" → 1250.5. Ponto com 1 ou 2 dígitos no fim é decimal: "99.90" → 99.9. */
+function emReais(texto: string): number {
+  const t = texto.trim();
+  const centavos = /\.\d{1,2}$/.exec(t)?.[0];
+  return Number(centavos ? t.slice(0, -centavos.length).replace(/[.,]/g, "") + centavos : t.replace(/\./g, "").replace(",", "."));
+}
 
 export function regraDoFormulario(f: Formulario): { regra: Regra } | { falta: string } {
   const noGrupo = f.base === "no_grupo";
   const dias = noGrupo ? 1 : Number(f.dias);
   if (!Number.isInteger(dias) || dias < 1 || dias > 365) return { falta: "O período vai de 1 a 365 dias." };
-  // "1.250,50" → 1250.5
-  const valor = Number(f.valor.trim().replace(/\./g, "").replace(",", "."));
+  const valor = emReais(f.valor);
   if (f.base === "acima_de" && !(valor > 0 && valor <= 10_000_000)) return { falta: "Diga o valor mínimo do pedido." };
   const produto = f.produto.trim();
   const lida = esquemaDaRegra.safeParse({

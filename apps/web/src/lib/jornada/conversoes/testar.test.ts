@@ -82,3 +82,18 @@ test("escolha que não é da loja: recusa, e nada sai", async () => {
   assert.deepEqual(await testarConversoes("loja", { conversoes: escolha }, m.deps), { recusa: "Essa conta não é a que a loja conectou no Google Ads." });
   assert.deepEqual([m.meta.length, m.google.length], [0, 0]);
 });
+
+test("dois pixels e nenhuma campanha escolhida: pede a escolha", async () => {
+  const outra = { ...campanha("TEST1"), id: "66666666-6666-4666-8666-666666666666", metadata: { settings: { integracoes: { meta: { pixel_id: "987654321", capi_token: "outro-token" } } } } };
+  const m = mundo({ campanhas: async () => [campanha("TEST1"), outra] });
+  const r = await testarConversoes("loja", { conversoes: { ...escolha, meta_campaign_id: null }, codigoDeTeste: "TEST1" }, m.deps);
+  assert.ok("meta" in r);
+  assert.deepEqual([r.meta, m.meta.length], [{ ok: false, frase: "Escolha a campanha do pixel." }, 0]);
+});
+
+test("Google sem conexão: manda conectar no Chat do site", async () => {
+  const m = mundo({ token: async () => ({ ok: false, motivo: "sem_conexao" }) as Awaited<ReturnType<DepsDoTeste["token"]>> });
+  const r = await testarConversoes("loja", { conversoes: escolha }, m.deps);
+  assert.ok("google" in r);
+  assert.equal(r.google.frase, "O Google Ads não está conectado. Conecte em Chat do site e tente de novo.");
+});

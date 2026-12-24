@@ -4,7 +4,7 @@ import React, { useState } from "react";
 
 import { Folha } from "@/components/painel/folha";
 import type { PublicosDaLoja } from "@/lib/jornada/publicos/painel";
-import { dia, PLATAFORMA, soExcluir, type Plataforma, type PublicoDaTela } from "@/lib/jornada/publicos/tela";
+import { dia, MINIMO, PLATAFORMA, quantasPodemIr, soExcluir, type Plataforma, type PublicoDaTela } from "@/lib/jornada/publicos/tela";
 
 import { BOTAO } from "../funil/alternar";
 import { AJUDA, Aviso, gravar, PRINCIPAL, type Recado } from "../rastreamento/comum";
@@ -67,10 +67,11 @@ export function FolhaDeLigar({ dados, publico, plataforma, aoFechar, aoLigar, ao
     <Folha aberta aoFechar={aoFechar} titulo={`Mandar para ${o}`} testId="publicos-ligar" emQualquerLargura>
       <div className="space-y-2 pb-2 text-15 text-volt-950">
         <p className="font-semibold [overflow-wrap:anywhere]">{publico.nome}</p>
-        <p>{publico.liberadas === null ? "A contagem sai na próxima rodada." : `${publico.liberadas.toLocaleString("pt-BR")} pessoas podem ir.`}</p>
+        <p>{quantasPodemIr(publico, dados.listaDeclaradaEm)}</p>
         <p>Vai para a conta {google ? "do Google Ads" : "de anúncio da Meta"} que a loja conectou.</p>
         <p>Vai o telefone e o e-mail embaralhados (ninguém lê de volta), nada de nome.</p>
-        <p>Nada sai agora: a lista vai na próxima rodada, aos 43 minutos de cada hora.</p>
+        <p>Nada sai agora: a rodada passa aos 43 minutos de cada hora.</p>
+        {google && <p>O Google só usa lista com {MINIMO} pessoas ou mais: abaixo disso ela espera e sai sozinha quando chegar lá.</p>}
         {soExcluir(dados.publicos) ? (
           <p className="pn-aviso rounded-lg px-3 py-2 text-13">Esta conta do {nome} só pode observar e excluir com listas.</p>
         ) : (

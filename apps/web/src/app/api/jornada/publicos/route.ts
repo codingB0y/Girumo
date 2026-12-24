@@ -63,12 +63,15 @@ export async function PATCH(req: Request): Promise<Response> {
   const { id, plataforma, ligado } = lido.data;
   try {
     if (ligado) {
+      const esta = (await nomesDasListas(loja.tenantId)).find((l) => l.id === id);
+      if (!esta) return recusa("Público não encontrado.", 404);
+      if (!esta.ativa) return recusa("Essa lista está parada. Volte a atualizar antes de ligar.");
       const { aviso } = await lerSite(loja.tenantId);
       if (!aviso.termos_google_em) return recusa("Antes de ligar, aceite os termos do Google para listas de clientes.");
       if (!aviso.declarado_em) return recusa("Antes de ligar, declare que a loja pode usar a lista de clientes em anúncios.");
       const conexao = await conexaoDaLoja(loja.tenantId);
-      if (conexao?.status !== "ativa") return recusa("O Google Ads não está conectado. Conecte em Integrações e tente de novo.");
-      if (!conexao.customerId) return recusa("Escolha a conta do Google Ads em Integrações e tente de novo.");
+      if (conexao?.status !== "ativa") return recusa("O Google Ads não está conectado. Conecte em Chat do site e tente de novo.");
+      if (!conexao.customerId) return recusa("Escolha a conta do Google Ads em Chat do site e tente de novo.");
     }
     const { authUserId } = await getRouteTenantContext(req, { allowEngine: false });
     if (!(await ligarPublico(loja.tenantId, id, plataforma, ligado, authUserId))) return recusa("Público não encontrado.", 404);

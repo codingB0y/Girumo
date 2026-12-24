@@ -138,7 +138,8 @@ test("ligar pede a confirmação em palavras, grava; desligar também pergunta",
   await abrir(page);
   await page.getByRole("button", { name: "Tirar do anúncio" }).first().click();
   const folha = page.getByRole("dialog", { name: "Mandar para o Google" });
-  await expect(folha).toContainText("40 pessoas podem ir.");
+  await expect(folha).toContainText("Até 42 pessoas cumprem a regra. Quantas podem ir é contado depois desta declaração.");
+  await expect(folha).toContainText("O Google só usa lista com 100 pessoas ou mais");
   await expect(folha).toContainText("aos 43 minutos de cada hora");
   await expect(folha).toContainText("Conta nova ou com pouco gasto só pode observar e excluir.");
   const ligar = folha.getByRole("button", { name: "Ligar a lista" });
@@ -186,6 +187,25 @@ test("montar um público: contar, salvar, nome repetido, parar e apagar", async 
   await expect(folha.getByRole("alert")).toHaveText("Já existe um público com esse nome.");
   await folha.getByRole("button", { name: "Fechar" }).click();
 
+  // Lista ligada: mudar a regra pergunta antes, e apagar manda desligar.
+  const criada = ok("lista", await banco.from("audiences").select("id").eq("tenant_id", loja).eq("name", "Sacola de exemplo").single());
+  ok("sync", await banco.from("audience_syncs").insert({ tenant_id: loja, audience_id: criada!.id, platform: "google", enabled: true }).select("tenant_id"));
+  await abrir(page);
+  await page.getByRole("button", { name: "Editar “Sacola de exemplo”" }).click();
+  const edicao = page.getByRole("dialog", { name: "Editar público" });
+  await edicao.getByLabel("Período em dias").fill("8");
+  await edicao.getByRole("button", { name: "Salvar" }).click();
+  const pergunta = page.getByRole("dialog", { name: "Mudar a regra" });
+  await expect(pergunta).toContainText(/ligada no Google: na próxima rodada entram as pessoas novas .* a regra hoje\./);
+  await pergunta.getByRole("button", { name: "Salvar a regra nova" }).click();
+  await expect(edicao).toBeHidden();
+  await expect(linha(page, "Sacola de exemplo")).toContainText("8 dias");
+  await page.getByRole("button", { name: "Apagar “Sacola de exemplo”" }).click();
+  await page.getByRole("dialog", { name: "Apagar público" }).getByRole("button", { name: "Apagar" }).click();
+  await expect(page.getByText("Desligue a lista antes de apagar.")).toBeVisible();
+  ok("sync", await banco.from("audience_syncs").delete().eq("tenant_id", loja).eq("audience_id", criada!.id).select("tenant_id"));
+  await abrir(page);
+
   await page.getByRole("button", { name: "Parar “Sacola de exemplo”" }).click();
   await expect(linha(page, "Sacola de exemplo")).toContainText("parada");
   await page.getByRole("button", { name: "Apagar “Sacola de exemplo”" }).click();
@@ -208,7 +228,7 @@ test("o que falhou ou foi pulado aparece com o motivo, e o aviso ligado muda a f
   );
   await consentimento({ modo: "aviso", link: "https://loja-exemplo.com.br/privacidade" });
   await abrir(page);
-  await expect(page.getByText("Só vai para a Meta e para o Google quem aceitou.", { exact: false })).toBeVisible();
+  await expect(page.getByText("De quem visitou o site, só vai quem tocou em Pode.", { exact: false })).toBeVisible();
   await expect(page.getByRole("link", { name: "Ver o aviso de cookies" })).toHaveAttribute("href", "/painel/resultados/rastreamento");
   const avisos = page.getByRole("region", { name: "O que a Girumo avisa para o anúncio" });
   await expect(avisos).toContainText("A pessoa não permitiu.");

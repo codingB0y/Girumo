@@ -153,10 +153,12 @@ test("DELETE: apaga a montada que nunca saiu, e a linha de envio desligada vai a
 
 test("DELETE: lista que já saiu, ligada, ou que o banco segura → 409; pronta → 400; de outra loja → 404", async () => {
   const usada = [409, "Essa lista já foi usada numa plataforma: ela não se apaga. Pare a lista."];
-  for (const e of [{ enabled: false, external_id: "777" }, { enabled: true, external_id: null }]) {
+  for (const e of [{ enabled: false, external_id: "777" }, { enabled: true, external_id: "777" }]) {
     envios = [{ audience_id: MINHA_LISTA, platform: "google", ...e }];
     assert.deepEqual(await frase(await DELETE(pedir("DELETE"), de(MINHA_LISTA))), usada);
   }
+  envios = [{ audience_id: MINHA_LISTA, platform: "google", enabled: true, external_id: null }];
+  assert.deepEqual(await frase(await DELETE(pedir("DELETE"), de(MINHA_LISTA))), [409, "Desligue a lista antes de apagar."]);
   assert.deepEqual(escritas(), []);
   envios = [];
   tabelas["DELETE /rest/v1/audiences"] = () => ({ status: 409, corpo: { code: "23503", message: "fk" } });

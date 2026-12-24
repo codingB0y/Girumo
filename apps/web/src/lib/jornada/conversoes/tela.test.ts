@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import type { OpcoesDasConversoes } from "./painel";
 import {
-  AVISOS_DA_TELA, confirmacaoDoEnvio, escolhaDoFormulario, formularioDaEscolha, semDestino, testePassou, valorDoAviso,
+  AVISOS_DA_TELA, confirmacaoDoEnvio, escolhaDoFormulario, formularioDaEscolha, oQueSumiu, semDestino, umPixelSo, testePassou, valorDoAviso,
 } from "./tela";
 
 const OPCOES: OpcoesDasConversoes = {
@@ -63,4 +63,30 @@ test("o valor de cada aviso", () => {
   assert.deepEqual(AVISOS_DA_TELA.map((a) => a.evento), ["contato", "contato_bom", "pedido", "venda"]);
   assert.equal(valorDoAviso(1234.5), "R$ 1.234,50");
   assert.equal(valorDoAviso(null), "sem valor");
+});
+
+test("id guardado que não está mais nas opções é zerado, e a tela avisa", () => {
+  const gravado = {
+    yampi_ja_avisa: { meta: false, google: false }, meta_campaign_id: "99999999-9999-4999-8999-999999999999",
+    google: { account_id: "1234567890", contato_bom: "11", venda: "77" },
+  };
+  const f = formularioDaEscolha(gravado, OPCOES);
+  assert.deepEqual([f.campanha, f.google, f.contatoBom, f.venda], ["", "conta", "11", ""]);
+  assert.deepEqual(oQueSumiu(gravado, OPCOES), ["a campanha do pixel", "a ação da Venda paga"]);
+  const outraConta = { ...gravado, meta_campaign_id: null, google: { account_id: "5555555555", contato_bom: "11", venda: "22" } };
+  const g = formularioDaEscolha(outraConta, OPCOES);
+  assert.deepEqual([g.google, g.contatoBom, g.venda], ["nao", "", ""]);
+  assert.deepEqual(oQueSumiu(outraConta, OPCOES), ["a conta do Google Ads"]);
+  // Sem leitura do Google não dá para dizer que sumiu.
+  const sem = { ...OPCOES, google: { situacao: "sem_resposta" as const, conta: "1234567890", acoes: [] } };
+  assert.equal(formularioDaEscolha(gravado, sem).venda, "77");
+  assert.deepEqual(oQueSumiu(null, OPCOES), []);
+});
+
+test("\"a única que a loja tiver\" só com um pixel só", () => {
+  const [um] = OPCOES.pixels;
+  const mesma = { ...um, campanhaId: "22222222-2222-4222-8222-222222222222" };
+  assert.equal(umPixelSo(OPCOES), true);
+  assert.equal(umPixelSo({ ...OPCOES, pixels: [um, mesma] }), true);
+  assert.equal(umPixelSo({ ...OPCOES, pixels: [um, { ...mesma, pixelId: "999" }] }), false);
 });
