@@ -30,8 +30,8 @@ export type Pacote = {
 export type EntradaDaVisita = {
   /** Host, caminho sem query e host do referrer (nunca o da própria loja). */
   w: Superficie; h: string; p: string; r?: string;
-  /** utm source, medium, campaign, term, content. */
-  u?: { s?: string; m?: string; c?: string; t?: string; n?: string };
+  /** utm source, medium, campaign, term, content; `i` é o `utm_id`. */
+  u?: { s?: string; m?: string; c?: string; t?: string; n?: string; i?: string };
   /** `ad_id` da URL: só dígitos, até 25. */
   a?: string;
   x?: Partial<Record<"fbclid" | "gclid" | "gbraid" | "wbraid" | "ttclid" | "fbc" | "fbp", string>>;
@@ -87,7 +87,7 @@ const entradaSchema = z.strictObject({
   h: host,
   p: caminho,
   r: host.optional(),
-  u: z.strictObject({ s: utm, m: utm, c: utm, t: utm, n: utm }).optional(),
+  u: z.strictObject({ s: utm, m: utm, c: utm, t: utm, n: utm, i: utm }).optional(),
   a: z.string().regex(/^\d{1,25}$/).optional(),
   x: z
     .strictObject({ fbclid: clique, gclid: clique, gbraid: clique, wbraid: clique, ttclid: clique, fbc: clique, fbp: clique })

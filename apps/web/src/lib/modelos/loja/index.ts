@@ -129,20 +129,26 @@ function itemDoMenu(c: ContextoDaPagina, i: ItemDeLista, a: Ancoras): ((classe: 
   return (classe, sufixo) => ancora(c, link, classe ? { classe } : {}, `${nome}${sufixo}`);
 }
 
-export function topo(c: ContextoDaPagina, a: Ancoras): string {
+/** `falar`: o botão de conversa de quem tem outro jeito de abrir (o chat, no Início); `rotulo` é o nome do de cima. */
+export function topo(
+  c: ContextoDaPagina,
+  a: Ancoras,
+  falar: (classe: string, html: string) => string = (classe, html) => zap(c, classe, html),
+  rotulo = "Conversar pelo WhatsApp",
+): string {
   const menu = itens(c, "menu").map((i) => itemDoMenu(c, i, a)).filter((x) => x !== null);
   const [primeiro, ...resto] = menu;
   const atalhos = a.prateleiras.filter((p) => p.menu).map((p) => `<li><a href="#${p.id}">${p.menu}</a></li>`).join("");
   const gaveta =
     (primeiro ? primeiro("cab-forte", ' <i aria-hidden="true">→</i>') : "") + (atalhos ? `<ul>${atalhos}</ul>` : "") +
     resto.map((i) => i("", "")).join("") +
-    zap(c, "cab-zap-largo", `${ICONE_DO_WHATSAPP}<span>${texto(c.conteudo, "botao_menu")}</span>`);
+    falar("cab-zap-largo", `${ICONE_DO_WHATSAPP}<span>${texto(c.conteudo, "botao_menu")}</span>`);
   const nome = escapeHtml(c.marca.nome);
   const logo = c.marca.logo
     ? imagemDaFoto({ src: `/_next/image?url=${encodeURIComponent(`/api/p/media/${c.marca.logo}`)}&w=384&q=75`, alt: c.marca.nome, foco: "" }, { sizes: "90px", carregamento: "normal", largura: 68, altura: 30 })
     : "";
   const botao = texto(c.conteudo, "botao_topo");
-  const conversar = botao ? zap(c, "cab-zap", `${ICONE_DO_WHATSAPP}<span>${botao}</span>`).replace("<a", '<a aria-label="Conversar pelo WhatsApp"') : "";
+  const conversar = botao ? falar("cab-zap", `${ICONE_DO_WHATSAPP}<span>${botao}</span>`).replace("<a", () => `<a aria-label="${rotulo}"`) : "";
   const sacola = a.vende ? botaoDaSacola(c, { classe: "saco" }, `${ICONE_DA_SACOLA}<span class="sr">Abrir a sacola</span>`) : "";
   return parte(c, "topo", { tag: "header", classe: "cab" },
     `<div class="cab-in"><details class="cab-menu"><summary aria-label="Mostrar o menu">${ICONE_DO_MENU}</summary><nav class="cab-gaveta" aria-label="Navegação">${gaveta}</nav></details>` +

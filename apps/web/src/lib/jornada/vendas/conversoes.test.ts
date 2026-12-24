@@ -10,12 +10,13 @@ const LOJA = "aaaaaaaa-0000-4000-8000-000000000001";
 const AGORA = new Date("2026-12-24T12:00:00Z");
 const LIGADA: Conversoes = { yampi_ja_avisa: { meta: false, google: false }, meta_campaign_id: null, google: { account_id: "1234567890", contato_bom: "11", venda: "22" } };
 
-function mundo(o: { conversoes?: Conversoes | null; selos?: Record<"meta" | "google", string | null>; resumo?: Partial<Resumo>; daConta?: boolean; resta?: boolean } = {}) {
+function mundo(o: { conversoes?: Conversoes | null; selos?: Record<"meta" | "google", string | null>; resumo?: Partial<Resumo>; daConta?: boolean; resta?: boolean; escolha?: { conversoes: unknown; em: string } | null } = {}) {
   const chamadas: [string, ...unknown[]][] = [];
   const deps: DepsDasConversoes = {
     conversoes: async () => (o.conversoes === undefined ? LIGADA : o.conversoes),
     semBling: async () => true,
     resta: async () => o.resta ?? false,
+    escolha: async () => o.escolha ?? null,
     espelhar: async () => void chamadas.push(["espelhar"]),
     colher: async (_t, p) => { chamadas.push(["colher", p.plataformas.join(), p.desde.toISOString()]); return []; },
     selos: async () => o.selos ?? { meta: "m1", google: "g1" },
@@ -65,7 +66,7 @@ test("desligou com algo na fila: ela termina com a última escolha da loja, sem 
   // Fila vazia: acompanha por 7 dias, e só o que é da fila; depois esquece.
   assert.deepEqual((await mundo({ conversoes: null }).rodar(estado)).estado, estado);
   assert.deepEqual((await mundo({ conversoes: null }).rodar({ ...estado, desligou: "2026-12-17T11:00:00.000Z" })).estado, {});
-  // Ligada e desligada antes da primeira rodada: não se sabe a escolha, e na dúvida a Yampi já avisou.
+  // Sem escolha guardada em lugar nenhum: na dúvida, a Yampi já avisou.
   const n = mundo({ conversoes: null, resta: true });
   assert.deepEqual((await n.rodar()).estado, {});
   assert.deepEqual(n.chamadas[1], ["esvaziar", ["meta", "google"], { yampi_ja_avisa: { meta: true, google: true }, meta_campaign_id: null, google: null }]);
@@ -113,4 +114,20 @@ test("código recusado: avisa uma vez, para só aquela plataforma, e volta sozin
   const depois = await trocou.rodar(estado);
   assert.deepEqual(semColher(trocou.chamadas), [["esvaziar", ["meta", "google"]], ["apagar", "meta"]]);
   assert.deepEqual([depois.r.aviso, depois.estado.paradas], [null, undefined]);
+});
+
+test("ligada e desligada antes da primeira rodada: vale a escolha guardada ao ligar, por 7 dias", async () => {
+  const m = mundo({ conversoes: null, resta: true, escolha: { conversoes: LIGADA, em: "2026-12-24T11:58:00.000Z" } });
+  const { estado } = await m.rodar();
+  assert.deepEqual(m.chamadas[1], ["esvaziar", ["meta", "google"], LIGADA]);
+  assert.deepEqual(estado, { ultima: LIGADA, desligou: AGORA.toISOString() });
+  // Trocou de ideia e desligou antes da rodada seguinte: a mais nova.
+  const outra = { ...LIGADA, yampi_ja_avisa: { meta: true, google: false } };
+  const n = mundo({ conversoes: null, resta: true, escolha: { conversoes: outra, em: "2026-12-24T11:58:00.000Z" } });
+  await n.rodar({ desde: DESDE, ultima: LIGADA });
+  assert.deepEqual(n.chamadas[1], ["esvaziar", ["meta", "google"], outra]);
+  // Velha, com a loja já esquecida: não a acorda.
+  const velha = mundo({ conversoes: null, escolha: { conversoes: LIGADA, em: "2026-12-16T12:00:00.000Z" } });
+  assert.deepEqual((await velha.rodar()).estado, {});
+  assert.deepEqual(velha.chamadas, []);
 });

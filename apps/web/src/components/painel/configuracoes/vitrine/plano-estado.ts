@@ -5,9 +5,9 @@ import {
 } from "@/lib/billing/subscription-access";
 
 /**
- * Os campos da linha de `GET /api/subscription` que decidem o que a aba Plano diz.
+ * Os campos de `GET /api/subscription` que decidem o que a aba Plano diz.
  *
- * A rota faz `select("*, plans(*)")`, então todos já vêm no payload. Sem `metadata`
+ * A rota só manda o que as telas usam: campo novo aqui tem de entrar lá. Sem `metadata`
  * e `current_period_end` não dá para separar boleto emitido (que CONCEDE acesso) de
  * cobrança falhada; sem `cancel_at_period_end`, o teste cancelado no portal (termina
  * sem cobrar) vira o teste que cobra no 8º dia — e a tela anuncia uma cobrança que

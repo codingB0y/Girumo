@@ -28,7 +28,8 @@ select '7e0b0000-0000-4000-8000-000000000001', p.id, 'free' from public.plans p 
 
 -- 1) Contrato: record_send e promote_due_schedules com security definer, search_path e execute só do
 --    service_role; constantes fora do alcance de anon/authenticated; lote mínimo 10; atraso immutable;
---    corpos = os da migração.
+--    corpo do record_send = o da migração. O md5 do corpo de promote_due_schedules mora em
+--    teto-posts-por-grupo-check, bloco 8: 20261109120000 e 20261220150000 reescreveram a função.
 do $$
 begin
   if exists (
@@ -66,11 +67,6 @@ begin
         from pg_proc p where p.oid = to_regprocedure('app.record_send(uuid,uuid)'))
      <> 'd3cf06ff734ad93b31d8f2df9eae0376' then
     raise exception 'FALHOU: corpo de app.record_send difere da migração 20261105140000';
-  end if;
-  if (select md5(btrim(regexp_replace(regexp_replace(p.prosrc, '--[^\n]*', '', 'g'), '\s+', ' ', 'g')))
-        from pg_proc p where p.oid = to_regprocedure('app.promote_due_schedules(integer)'))
-     <> '8c4d3ed17a613f7e803a86b8925d4c06' then
-    raise exception 'FALHOU: corpo de app.promote_due_schedules difere da migração 20261105140000';
   end if;
 end $$;
 
@@ -160,12 +156,18 @@ end $$;
 
 -- 6) Promoção: 40 agendamentos de 3 min atrás saem só os de atraso <= 3 min (e algum sai, algum fica);
 --    o de 10 min atrás sempre sai (atraso máximo 7); o de 16 min atrás perdeu a hora (failed), como antes.
-insert into public.schedules (tenant_id, name, scheduled_at, recurrence)
-select '7e0b0000-0000-4000-8000-000000000001', 'check lote ' || n, now() - interval '3 minutes', 'none'
+--    Todos apontam para um post: sem ele o agendamento vira failed por outro motivo (20261109120000).
+insert into public.broadcasts (id, tenant_id, name, message, status) values
+  ('7e0b0000-0000-4000-8000-0000000000b1', '7e0b0000-0000-4000-8000-000000000001', 'Check do lote', 'teste', 'draft');
+insert into public.schedules (tenant_id, broadcast_id, name, scheduled_at, recurrence)
+select '7e0b0000-0000-4000-8000-000000000001', '7e0b0000-0000-4000-8000-0000000000b1', 'check lote ' || n,
+       now() - interval '3 minutes', 'none'
 from generate_series(1, 40) n;
-insert into public.schedules (id, tenant_id, name, scheduled_at, recurrence) values
-  ('7e0b0000-0000-4000-8000-0000000000a1', '7e0b0000-0000-4000-8000-000000000001', 'check 10 min', now() - interval '10 minutes', 'none'),
-  ('7e0b0000-0000-4000-8000-0000000000a2', '7e0b0000-0000-4000-8000-000000000001', 'check 16 min', now() - interval '16 minutes', 'none');
+insert into public.schedules (id, tenant_id, broadcast_id, name, scheduled_at, recurrence) values
+  ('7e0b0000-0000-4000-8000-0000000000a1', '7e0b0000-0000-4000-8000-000000000001',
+   '7e0b0000-0000-4000-8000-0000000000b1', 'check 10 min', now() - interval '10 minutes', 'none'),
+  ('7e0b0000-0000-4000-8000-0000000000a2', '7e0b0000-0000-4000-8000-000000000001',
+   '7e0b0000-0000-4000-8000-0000000000b1', 'check 16 min', now() - interval '16 minutes', 'none');
 
 do $$
 declare esperados int; feitos int; pendentes int;

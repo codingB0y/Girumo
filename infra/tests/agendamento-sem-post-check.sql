@@ -5,7 +5,7 @@
 --
 -- Tudo o que escreve fica entre begin e rollback: uma loja descartável (7d0b…) com plano, dois agendamentos
 -- sem post e um com post. Cada bloco levanta 'FALHOU: …' e o script para ali. Sem erro, a última linha traz
--- r = 'ok'. Antes da migração o bloco 1 falha (md5 antigo) — é o RED.
+-- r = 'ok'. Antes da migração o bloco 2 falha (o recorrente sem post seguia pending) — é o RED.
 
 begin;
 
@@ -24,16 +24,14 @@ begin
   end if;
 end $$;
 
--- 1) Contrato: corpo = o desta migração, security definer, search_path, execute só do service_role.
+-- 1) Contrato: security definer, search_path, execute só do service_role. O md5 do corpo mora em
+--    teto-posts-por-grupo-check, bloco 8: 20261220150000 reescreveu a função.
 do $$
 declare
   p pg_proc;
 begin
   select * into p from pg_proc where oid = to_regprocedure('app.promote_due_schedules(integer)');
   if p.oid is null then raise exception 'FALHOU: app.promote_due_schedules ausente'; end if;
-  if md5(btrim(regexp_replace(regexp_replace(p.prosrc, '--[^\n]*', '', 'g'), '\s+', ' ', 'g'))) <> 'ace587089cd637d708a9aec8df1793a9' then
-    raise exception 'FALHOU: corpo de app.promote_due_schedules não é o da migração 20261109120000';
-  end if;
   if not p.prosecdef
      or not exists (select 1 from unnest(p.proconfig) as c(cfg) where c.cfg like 'search_path=%')
      or has_function_privilege('anon', p.oid, 'EXECUTE')

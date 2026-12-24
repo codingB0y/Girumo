@@ -10,7 +10,8 @@ import { modeloPronto } from "./registro";
 import type { BlocoRico, Campo, Conteudo, ItemDeLista, Modelo, ValorDeLink } from "./tipos";
 
 /** `aparece`: está no catálogo e a loja não escondeu. `temLink`: tem link de pagamento. */
-export type SituacaoDoProduto = { nome: string; aparece: boolean; temEstoque: boolean; temLink: boolean };
+/** `grupo`: o produto de que o SKU é um tamanho. */
+export type SituacaoDoProduto = { nome: string; aparece: boolean; temEstoque: boolean; temLink: boolean; grupo?: string };
 export type ProdutosDosAvisos = ReadonlyMap<string, SituacaoDoProduto>;
 
 /** O que há no endereço de um produto. `aparece` false = a página dele é 404; `noCatalogo` false = ela diz "acabou". */
@@ -115,20 +116,33 @@ function nomes(lista: readonly string[]): string {
 
 type Papel = Extract<Campo, { tipo: "produtos" }>["papel"];
 
-function avisoDosProdutos(papel: Papel, skus: readonly string[], d: DadosDosAvisos): string | null {
+/** Sem link de pagamento e sem WhatsApp, num cartão por produto: o botão do chat, se a página tiver um. */
+const SEM_ZAP_NO_CARTAO = "o botão abre o chat da página ou, sem chat, aparece como “Indisponível”";
+
+function avisoDosProdutos(papel: Papel, skus: readonly string[], d: DadosDosAvisos, porProduto = false): string | null {
   const { produtos } = d;
   if (!produtos || papel === "dados") return null;
   const lidos = skus.map((sku) => ({ nome: sku, aparece: false, temEstoque: false, temLink: false, ...produtos.get(sku) }));
   const quais = (passa: (p: SituacaoDoProduto) => boolean) => lidos.filter(passa).map((p) => p.nome);
   const fora = quais((p) => !p.aparece);
   const semEstoque = quais((p) => p.aparece && !p.temEstoque);
-  const semLink = quais((p) => p.aparece && p.temEstoque && !p.temLink);
+  // Vários tamanhos num cartão só: o botão leva à página do produto; sem ela no ar, à conversa.
+  const grupos = new Map<string, SituacaoDoProduto[]>();
+  if (porProduto) {
+    for (const p of lidos as SituacaoDoProduto[]) if (p.aparece && p.grupo) grupos.set(p.grupo, [...(grupos.get(p.grupo) ?? []), p]);
+  }
+  const juntos = [...grupos.values()].filter((g) => g.length > 1);
+  const agrupados = new Set<SituacaoDoProduto>(juntos.flat());
+  const semPagina = juntos.length && avisoDaPaginaDeProduto(d) ? juntos.filter((g) => g.some((p) => p.temEstoque)) : [];
+  const semLink = lidos.filter((p) => p.aparece && p.temEstoque && !p.temLink && !agrupados.has(p)).map((p) => p.nome);
 
   const muitos = fora.length > 1;
   const foraDoCatalogo = `${nomes(fora)}: ${muitos ? "escondidos" : "escondido"} ou fora do catálogo.`;
   const faltaEstoque = `Sem estoque agora: ${nomes(semEstoque)}.`;
   const faltaLink = `Sem link de pagamento: ${nomes(semLink)}. ` +
-    (d.whatsapp ? "O botão leva ao WhatsApp da loja." : "Sem o WhatsApp da loja cadastrado, o botão aparece como “Indisponível”.");
+    (d.whatsapp ? "O botão leva ao WhatsApp da loja."
+      : porProduto ? `Sem o WhatsApp da loja cadastrado, ${SEM_ZAP_NO_CARTAO}.`
+        : "Sem o WhatsApp da loja cadastrado, o botão aparece como “Indisponível”.");
 
   // Um botão para todos: só vale o que acontece com a opção inteira.
   if (papel === "compra_junta") {
@@ -141,6 +155,10 @@ function avisoDosProdutos(papel: Papel, skus: readonly string[], d: DadosDosAvis
   if (semEstoque.length && papel === "compra") frases.push(`${faltaEstoque} Não dá para comprar até o estoque voltar.`);
   if (semEstoque.length && papel === "indica") frases.push(`${faltaEstoque} ${semEstoque.length > 1 ? "Não aparecem" : "Não aparece"} na página até o estoque voltar.`);
   if (semLink.length && papel === "compra") frases.push(faltaLink);
+  for (const g of semPagina) {
+    frases.push(`${nomes(g.map((p) => p.nome))} são do mesmo produto e a loja não tem página de produto no ar: ` +
+      (d.whatsapp ? "o botão leva ao WhatsApp da loja." : `sem o WhatsApp da loja cadastrado, ${SEM_ZAP_NO_CARTAO}.`));
+  }
   return frases.join(" ") || null;
 }
 
@@ -148,7 +166,7 @@ function avisoDosProdutos(papel: Papel, skus: readonly string[], d: DadosDosAvis
 export function avisoDoCampo(campo: Campo, valor: unknown, d: DadosDosAvisos): string | null {
   if (!valor) return null;
   if (campo.tipo === "link") return avisoDoLink(valor as ValorDeLink, d);
-  if (campo.tipo === "produtos" && Array.isArray(valor)) return avisoDosProdutos(campo.papel, valor as string[], d);
+  if (campo.tipo === "produtos" && Array.isArray(valor)) return avisoDosProdutos(campo.papel, valor as string[], d, campo.porProduto);
   // No texto do artigo cada bloco de produto é um botão de comprar.
   if (campo.tipo === "rico" && Array.isArray(valor)) {
     const skus = (valor as BlocoRico[]).flatMap((b) => (b.tipo === "produto" && b.sku ? [b.sku] : []));

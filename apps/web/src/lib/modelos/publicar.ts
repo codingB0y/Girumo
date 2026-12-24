@@ -8,6 +8,7 @@ import { dataDoCampo, diaDoCalendario } from "./blog/artigos";
 import { CAMINHO_MAX, caminhoValido, enderecoNoLugar } from "./caminho";
 import { camposDoModelo, escondidasDoModelo, pendencias, valorDe } from "./campos";
 import { trocarLoja } from "./contexto";
+import { textoPuro } from "./rico/marcas";
 import type { Campo, Conteudo, ItemDeLista, Marca, Modelo, Pendencia, ValorDeFoto, ValorDeLink } from "./tipos";
 
 export type Falta = {
@@ -61,6 +62,9 @@ function semDestino(campo: Campo, valor: unknown, d: Destinos): string | null {
  */
 const BOTAO_DO_WHATSAPP: Readonly<Record<string, string>> = { quiz: "res_botao", catalogo: "botao_ficha", loja: "botao_topo", produto: "botao_topo" };
 
+/** Os botões destas páginas abrem o chat ou o WhatsApp da loja: sem os dois, somem. */
+const COM_CHAT_OU_WHATSAPP = new Set(["atendimento", "inicio"]);
+
 /** Os textos de uma chave de promessa (`beneficios.texto` = o `texto` de todo item de `beneficios`). */
 export function frasesDaPromessa(c: Conteudo, chave: string): string[] {
   const pedacos = chave.split(".");
@@ -109,8 +113,7 @@ export function faltaParaPublicar(o: Destinos & {
       const valor = valorDe(c, campo.id);
       const pendente = faltas.get(caminho);
       const semNumero = campo.id === BOTAO_DO_WHATSAPP[o.modelo.id] && !o.marca.whatsapp;
-      // Atendimento: os botões abrem o chat ou o WhatsApp. Sem os dois, somem da página.
-      const semBotao = o.modelo.id === "atendimento" && campo.id === "chat" && !valor && !o.marca.whatsapp;
+      const semBotao = COM_CHAT_OU_WHATSAPP.has(o.modelo.id) && campo.id === "chat" && !valor && !o.marca.whatsapp;
       const aviso = pendente
         ? null
         : semBotao
@@ -139,6 +142,13 @@ export function faltaParaPublicar(o: Destinos & {
   const fora = escondidasDoModelo(o.modelo, o.escondidas);
   for (const p of o.modelo.partes) {
     if (!fora.includes(p.id)) vistoriar(p.id, p.campos, o.conteudo, "");
+  }
+  // Início: com o atendimento escondido o chat não é carregado, e sem o número os outros botões somem juntos.
+  if (o.modelo.id === "inicio" && fora.includes("atendimento") && !o.marca.whatsapp) {
+    naOrdem.push({
+      parte: "atendimento", campo: "chat", nome: "Chat da loja", motivo: "sem_destino",
+      aviso: "Cadastre o WhatsApp da loja ou mostre a parte Atendimento.",
+    });
   }
   return naOrdem;
 }
@@ -249,7 +259,11 @@ export function buscaPadrao(o: { modelo: Modelo; conteudo: Conteudo; marca: Marc
   const escondidos = new Set(camposDoModelo(o.modelo).filter((c) => !naTela.includes(c)).map((c) => c.id));
   const escrito = (campo: string) => {
     const v = escondidos.has(campo) ? "" : valorDe(o.conteudo, campo);
-    return typeof v === "string" ? trocarLoja(v, o.marca).trim() : "";
+    if (typeof v !== "string") return "";
+    const lido = trocarLoja(v, o.marca).trim();
+    if (!o.modelo.textoComMarcas) return lido;
+    // Conta que só a página sabe fazer (`{menor}`): o texto fica fora, e nunca aparece a marca crua.
+    return /\{[a-z_]+\}/.test(lido) ? "" : textoPuro(lido);
   };
   const titulo = [escrito("titulo"), escrito("titulo_destaque")].filter(Boolean).join(" ");
   return {

@@ -315,12 +315,23 @@ export const FILHOS: Readonly<Record<NonNullable<Modelo["filhos"]>, Filhos>> = {
 async function lerDoConteudo({ loja, modelo, conteudo, deps }: PedidoDeLeitura): Promise<Lido> {
   const nada = { produtos: [], itens: [] };
   const skus = skusDoModelo(modelo, conteudoSeguro(modelo, conteudo), { semDados: true });
-  if (!skus.length) return nada;
-  return Promise.all([deps.produtos(loja.tenantId, skus), deps.itens(loja.tenantId, skus)])
-    .then(([produtos, itens]) => ({ produtos, itens }), () => {
-      console.error("[site] produtos da página não lidos");
-      return nada;
-    });
+  if (!skus.length && !modelo.catalogoInteiro) return nada;
+  const falhou = (oQue: string) => () => {
+    console.error(`[site] ${oQue} da página não lidos`);
+    return null;
+  };
+  const [catalogo, produtos, itens] = await Promise.all([
+    modelo.catalogoInteiro ? deps.catalogo(loja.tenantId).then((c) => c.produtos, falhou("catálogo")) : null,
+    skus.length ? deps.produtos(loja.tenantId, skus).catch(falhou("produtos")) : null,
+    skus.length ? deps.itens(loja.tenantId, skus).catch(falhou("itens")) : null,
+  ]);
+  // Sem um dos dois, o escolhido não se vende: fica o que o catálogo já trouxe.
+  if (!produtos || !itens) return { ...nada, produtos: catalogo ?? [] };
+  // A ordem é a do catálogo (a da prévia); o escolhido entra no lugar dele com o que a leitura direta trouxe.
+  const frescos = new Map(produtos.map((p) => [p.sku, p]));
+  const noCatalogo = new Set((catalogo ?? []).map((p) => p.sku));
+  const juntos = catalogo ? [...catalogo.map((p) => frescos.get(p.sku) ?? p), ...produtos.filter((p) => !noCatalogo.has(p.sku))] : produtos;
+  return { produtos: juntos, itens };
 }
 
 /** O título, a descrição e a imagem são do produto: os da página valeriam para todos. */
@@ -439,8 +450,8 @@ export async function pagina(req: Request, loja: Loja, caminho: string, p: Pagin
 const semNoindex = (headers: Record<string, string>): Record<string, string> =>
   Object.fromEntries(Object.entries(headers).filter(([nome]) => nome !== "x-robots-tag"));
 
-/** Blog fora não derruba o artigo: ele abre sem a moldura e sem a lista. A lista sem os artigos é 503, não vazia. */
-const lerBlog = (loja: Loja, tipo: "lista" | "artigo", deps: DepsDaPagina) =>
+/** Blog fora não derruba o artigo nem o início: eles abrem sem o que viria dele. A lista sem os artigos é 503, não vazia. */
+const lerBlog = (loja: Loja, tipo: NonNullable<Modelo["blog"]>, deps: DepsDaPagina) =>
   deps.blog(loja.tenantId).catch((e: unknown) => {
     if (tipo === "lista") throw e;
     console.error("[site] artigos do blog não lidos");

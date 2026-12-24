@@ -126,3 +126,37 @@ test("canalDaFonte: canal conhecido pela tabela única, com aparo e minúsculas"
   assert.equal(canalDaFonte("__proto__"), null);
   assert.equal(canalDaFonte("constructor"), null);
 });
+
+test("posicionamento da Meta no utm_medium é pago, na família da Meta", () => {
+  const pagos: [Partial<SinaisDeOrigem>, string][] = [
+    [{ fonte: "ig", meio: "Instagram_Stories" }, "Instagram (pago)"],
+    [{ fonte: "ig", meio: "Instagram_Reels", fbclid: true }, "Instagram (pago)"],
+    [{ fonte: "ig", meio: " instagram_feed " }, "Instagram (pago)"],
+    [{ fonte: "fb", meio: "Facebook_Mobile_Feed" }, "Facebook (pago)"],
+    [{ fonte: "fb", meio: "FACEBOOK_DESKTOP_FEED" }, "Facebook (pago)"],
+    [{ fonte: "fb", meio: "Facebook_Right_Column" }, "Facebook (pago)"],
+    [{ fonte: "meta", meio: "facebook_feed" }, "Meta (pago)"],
+    [{ fonte: "an", meio: "an_classic" }, "Meta (pago)"],
+    [{ fonte: "th", meio: "threads_stream" }, "Threads (pago)"],
+    [{ meio: "Instagram_Explore", fbclid: true }, "Meta (pago)"],
+    [{ meio: "Instagram_Stories", referrer: "https://l.instagram.com/" }, "Instagram (pago)"],
+  ];
+  for (const [s, esperado] of pagos) assert.equal(rotulo(s), esperado, JSON.stringify(s));
+});
+
+test("palavra solta, meio de gente e outra rede continuam como antes", () => {
+  const livres: [Partial<SinaisDeOrigem>, string][] = [
+    [{ fonte: "ig", meio: "feed" }, "Instagram (orgânico)"],
+    [{ fonte: "ig", meio: "stories", fbclid: true }, "Instagram (orgânico)"],
+    [{ fonte: "ig", meio: "reels" }, "Instagram (orgânico)"],
+    [{ fonte: "ig", meio: "social", fbclid: true }, "Instagram (orgânico)"],
+    [{ fonte: "ig", meio: "post" }, "Instagram (orgânico)"],
+    [{ fonte: "instagram", meio: "bio", fbclid: true }, "Instagram (orgânico)"],
+    [{ fonte: "ig", meio: "instagram_bio" }, "Instagram (orgânico)"],
+    [{ fonte: "google", meio: "Instagram_Feed" }, "Google (orgânico)"],
+    [{ fonte: "wa", meio: "Facebook_Mobile_Feed" }, "WhatsApp (orgânico)"],
+    [{ fonte: "parceiro", meio: "Instagram_Stories" }, "parceiro (orgânico)"],
+    [{ meio: "Instagram_Stories" }, "Direto"],
+  ];
+  for (const [s, esperado] of livres) assert.equal(rotulo(s), esperado, JSON.stringify(s));
+});

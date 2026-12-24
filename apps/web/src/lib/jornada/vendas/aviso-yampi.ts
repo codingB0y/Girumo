@@ -102,7 +102,7 @@ function lerOrigem(r: Registro, meta: ReadonlyMap<string, unknown>): OrigemDoAvi
   const utm = (nome: string) => limpa(meta.get(nome)) ?? limpa(doPedido[nome]) ?? undefined;
   // `src`, `source` e `origem` só vêm do link: no pedido da Yampi, seriam outra coisa.
   const fonte = PARAMETROS_DA_FONTE.map((nome) => (nome === "utm_source" ? utm(nome) : limpa(meta.get(nome)))).find(Boolean) ?? undefined;
-  const u = { s: fonte, m: utm("utm_medium"), c: utm("utm_campaign"), t: utm("utm_term"), n: utm("utm_content") };
+  const u = { s: fonte, m: utm("utm_medium"), c: utm("utm_campaign"), t: utm("utm_term"), n: utm("utm_content"), i: utm("utm_id") };
   const x: NonNullable<EntradaDaVisita["x"]> = {};
   for (const nome of CLIQUES) {
     // Clique cortado não vale: maior que o teto, fica de fora. Com arroba, é e-mail digitado no lugar dele.

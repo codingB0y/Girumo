@@ -4,7 +4,7 @@
 #
 #   bash infra/e2e/na-nuvem.sh e2e/painel-jornada-funil.spec.ts   # so estes arquivos
 #   SEM_BUILD=1 bash infra/e2e/na-nuvem.sh e2e/x.spec.ts          # so o spec mudou: usa o ultimo build
-#   bash infra/e2e/na-nuvem.sh                                    # integracao e a suite inteira
+#   bash infra/e2e/na-nuvem.sh                                    # conferencias SQL, integracao e a suite inteira
 #
 # O banco fica de pe entre as rodadas e e montado de novo quando uma migracao ou a semente muda.
 # NOVO=1 forca: use quando o teste anterior deixou dado que atrapalha.
@@ -56,6 +56,7 @@ export NEXT_PUBLIC_SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY"
 export ENGINE_TOKEN=ci-sem-engine-nao-usado CRON_SECRET=ci-sem-cron-nao-usado
 export RASTREIO_DOC_PEPPER=ci-pepper-do-rastreio-so-para-o-e2e-000000
 
+[ $# -gt 0 ] || bash infra/e2e/conferencias-sql.sh
 [ $# -gt 0 ] || RUNNER_TEMP="$guardado" bash infra/e2e/integracao.sh
 # SEM_BUILD=1 so vale sobre um build daqui: o `npm run build` comum sai sem as variaveis do banco de teste, e a
 # suite falha sem motivo. A marca mora no .next, que todo build novo esvazia.

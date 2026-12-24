@@ -11,7 +11,7 @@ import type { Tarefa } from "./rodada";
 
 /**
  * Tarefa `conversoes`: põe na fila o que falta, manda, confere o que o Google recusou e avisa a loja quando o código dela
- * não vale mais. Loja sem `conversions` custa duas leituras.
+ * não vale mais. Loja sem `conversions` custa três leituras.
  *
  * Desligou com algo esperando: a fila termina o que é dela, porque o emissor antigo não manda o que já está aqui.
  *
@@ -27,6 +27,7 @@ const PARADA_MS = 6 * 3_600_000;
 
 export const DEPS_DAS_CONVERSOES = {
   conversoes: fila.conversoesDaLoja,
+  escolha: fila.ultimaEscolha,
   semBling: fila.lojaSemBling,
   resta: fila.restaNaFila,
   espelhar: fila.espelhar,
@@ -48,7 +49,7 @@ const ACOMPANHA_MS = 7 * DIA_MS;
 const OUTRO_CALADO_MS = 15 * 60_000;
 /** O Lead do chat e o do link levam a conta deles, e saem mesmo sem conta escolhida para as vendas. */
 const TODAS: readonly Plataforma[] = ["meta", "google"];
-/** Desligada antes da primeira rodada: na dúvida, a Yampi já avisou. */
+/** Não há escolha guardada (não deveria acontecer): na dúvida, a Yampi já avisou. */
 const SEM_ESCOLHA: Conversoes = { yampi_ja_avisa: { meta: true, google: true }, meta_campaign_id: null, google: null };
 
 export function criarTarefaConversoes(deps: DepsDasConversoes = DEPS_DAS_CONVERSOES): Tarefa {
@@ -64,13 +65,17 @@ export function criarTarefaConversoes(deps: DepsDasConversoes = DEPS_DAS_CONVERS
         for (const p of Object.keys(estado.paradas ?? {}) as Plataforma[]) await deps.apagarAviso(c.tenantId, p);
         const resta = await deps.resta(c.tenantId);
         const desligou = estado.desligou ?? c.agora.toISOString();
-        const segue = estado.ultima !== undefined && (resta || c.agora.getTime() - Date.parse(desligou) < ACOMPANHA_MS);
-        const novo = segue ? { ultima: estado.ultima, desligou } : {};
+        // A guardada ao ligar é a mais nova: a rodada pode não ter visto a última troca, ou nenhuma.
+        const escolha = await deps.escolha(c.tenantId);
+        const nova = escolha !== null && c.agora.getTime() - Date.parse(escolha.em) < ACOMPANHA_MS;
+        const ultima = nova || estado.ultima !== undefined ? (escolha?.conversoes ?? estado.ultima) : undefined;
+        const segue = ultima !== undefined && (resta || c.agora.getTime() - Date.parse(desligou) < ACOMPANHA_MS);
+        const novo = segue ? { ultima, desligou } : {};
         if (JSON.stringify(novo) !== JSON.stringify(estado)) await c.avancar(c.cursor, novo);
         if (!resta && !segue) return { feitas: 0, aviso: null };
         // Sem plataforma, nada novo entra: só liga cada linha à venda dela.
         await deps.colher(c.tenantId, { desde: c.agora, plataformas: [], semBling: false, pessoaId: null, limite: COLHEITA });
-        const r = await deps.esvaziar(c.tenantId, { conversoes: lerConversoes(estado.ultima) ?? SEM_ESCOLHA, plataformas: TODAS, acabou: c.acabou, desligada: true });
+        const r = await deps.esvaziar(c.tenantId, { conversoes: lerConversoes(ultima) ?? SEM_ESCOLHA, plataformas: TODAS, acabou: c.acabou, desligada: true });
         await deps.espelhar(c.tenantId);
         return { feitas: r.enviadas, aviso: null };
       }
