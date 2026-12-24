@@ -65,8 +65,8 @@ Bling sem nenhum rastro antes. **O elo que falta é visita → conversa → pedi
 | D1 | **Chave própria, aleatória, guardada no navegador.** Nada de "impressão digital" do aparelho, IP ou user-agent guardados | Fingerprint: ilegal sem consentimento, instável e reprovado pelo iOS |
 | D2 | **O medidor vai dentro do `w.js`**, que já está instalado. Loja sem chat usa `t.js`, com a mesma linha. Páginas da Girumo já saem com ele | Segundo script para o cliente instalar; Google Tag Manager (mais um painel e mais um bloqueio) |
 | D3 | **Tabelas novas `journey_*`; nada do que existe sai.** `attribution_report`, a aba Anúncios e o Purchase do Bling seguem iguais até o novo provar que bate | Trocar as tabelas atuais (regressão certa no que já vende) |
-| D4 | **Pessoas só se juntam por prova forte:** telefone e e-mail digitados juntos, ou o mesmo contato no Bling. Mesmo aparelho não junta ninguém | Juntar por navegador: o celular da loja viraria "um cliente" com cem compras |
-| D5 | **Crédito padrão: último clique que não seja direto, janela de 90 dias.** Um toque mostra o primeiro clique. Recompra sem visita nova herda a origem da primeira compra, com a etiqueta "recompra" | Modelos com peso por toque: ninguém confere no dedo, e a loja não decide verba com meio pedido |
+| D4 | **Pessoas só se juntam por prova forte:** o mesmo telefone, ou o mesmo contato no Bling, na Yampi, no Instagram ou no WhatsApp. **E-mail nunca junta telefones diferentes** (é o da família ou o da loja), formulário aberto na internet nunca junta duas pessoas que já existem, e o mesmo aparelho não junta ninguém | Juntar por navegador: o celular da loja viraria "um cliente" com cem compras. Juntar por e-mail: quem digita o e-mail de outra pessoa ficaria com a história dela |
+| D5 | **Crédito padrão: último clique que não seja direto, janela de 90 dias.** Um toque mostra o primeiro clique. Sem visita, a recompra herda a origem da primeira compra, com a etiqueta "recompra"; depois valem o grupo e o que a cliente contou | Modelos com peso por toque: ninguém confere no dedo, e a loja não decide verba com meio pedido |
 | D6 | **O cone conta pessoas e é cumulativo:** cada faixa conta quem chegou ali ou passou dali. Venda sem visita medida fica ao lado do cone, com o valor, para o total bater com o Vendido | Contar quem comprou como se tivesse visitado: o cone ficaria bonito e falso |
 | D7 | **O crédito fica gravado na venda e pode ser recalculado.** Muda, só aqui, a regra de 10/10 ("cálculo na leitura"): os eventos expiram em 90 dias, então calcular só na leitura perderia a história | Calcular sempre na leitura |
 | D8 | **WhatsApp em três níveis.** (0) o código vai no fim da mensagem pronta e a vendedora cola na observação do pedido; (1) o número do atendimento ligado pela **API oficial, no mesmo número do aplicativo**; (2) a primeira mensagem de anúncio de clique para WhatsApp diz qual anúncio foi | Ligar o número principal da loja pela conexão não oficial (risco de banimento do número que vende) |
@@ -74,7 +74,7 @@ Bling sem nenhum rastro antes. **O elo que falta é visita → conversa → pedi
 | D10 | **Gasto do Google pela conexão que já existe; gasto da Meta pela Zernio**, que a Girumo já usa no Instagram | App próprio da Meta com permissão avançada: revisão e verificação de empresa antes do primeiro número |
 | D11 | **Medir é uma coisa, anunciar é outra.** Medir a própria loja usa aviso e saída simples. Com o aviso ligado, visita só vira público ou conversão com "pode". Quem disse "só medir" não sai em caso nenhum. Venda de quem nunca abriu o site segue a escolha da loja, que hoje já é avisar a Meta | Um "aceito tudo" só |
 | D12 | **Públicos começam por exclusão** (quem já comprou, quem já está no grupo) | Começar por semelhantes: conta pequena não tem lista grande o bastante |
-| D13 | **Um emissor só de conversões**, com fila, repetição e uma chave por pedido. Os emissores de hoje migram um de cada vez | Mais um emissor ao lado dos três que existem (contagem em dobro) |
+| D13 | **Um emissor só de conversões**, com fila, repetição e uma chave por pedido. Os emissores de hoje passam para ela loja por loja | Mais um emissor ao lado dos três que existem (contagem em dobro) |
 | D14 | **Modelo = página pronta no servidor, com o CSS original e o conteúdo em campos.** Mesma receita do link da bio e do rastreio de pedido: HTML montado no servidor, script e estilo só com nonce | Montar com as seções da v3 (não fica igual); construtor livre de arrastar (o cliente quebra o desenho) |
 | D15 | **`site_pages` é tabela nova**, com um endereço por página dentro da loja. `landing_pages` continua no ar, editável, sem migração forçada | Esticar `landing_pages`: endereço único no mundo, destino obrigatório em grupo |
 | D16 | **Nome, preço, estoque e link vêm da Yampi e não se digitam.** A loja edita só o texto de vitrine | Preço digitado na página: um dia a página promete um valor e cobra outro |
@@ -87,12 +87,12 @@ Bling sem nenhum rastro antes. **O elo que falta é visita → conversa → pedi
 
 | Nome na tela | Regra |
 |---|---|
-| Visitaram | Pessoas com pelo menos uma visita no período. Pessoa conhecida conta uma vez, mesmo em dois aparelhos; anônima conta por navegador |
+| Visitaram | Pessoas com visita medida no período, mais quem comprou no período e tem visita medida antes. Pessoa conhecida conta uma vez, mesmo em dois aparelhos; anônima conta por navegador |
 | Mostraram interesse | Viram um produto, deram play num vídeo, responderam o chat, puseram na sacola, calcularam frete ou tocaram num botão de compra ou de WhatsApp |
 | Deixaram contato | A loja tem telefone ou e-mail: formulário, chat, quiz, carrinho da Yampi ou conversa ligada |
 | Fizeram pedido | Pedido aberto ou pago no Bling ou na Yampi. O mesmo pedido nos dois conta uma vez |
-| Pagaram | Pedido em situação de venda no Bling; em loja sem Bling, pago na Yampi. Cancelado sai |
-| Vendido | Soma dos pedidos pagos. Tem de bater, no centavo, com o total de vendas que a Girumo já mostra |
+| Pagaram | Pedido em situação de venda no Bling; em loja sem Bling, venda lançada à mão ou paga na Yampi. Cancelado sai |
+| Vendido | Soma dos pedidos pagos, lida da mesma lista de vendas que a Girumo já mostra: bate no centavo por construção |
 | Origem conhecida | Parte do vendido com crédito diferente de "sem origem", aberta em confirmada, pelo telefone e contada pela cliente |
 | Retorno | Vendido pela origem dividido pelo gasto dela |
 
@@ -105,8 +105,8 @@ Bling sem nenhum rastro antes. **O elo que falta é visita → conversa → pedi
 | Contada pela cliente | A vendedora marcou "como conheceu a loja" |
 | Sem origem | Nada disso. Aparece com o valor, nunca escondida |
 
-**Ordem do crédito quando não há visita:** entrada num grupo antes do pedido, depois o que a cliente contou, depois
-"sem origem".
+**Ordem do crédito quando não há visita:** a origem da primeira compra da mesma pessoa ("recompra"); entrada num grupo
+antes do pedido; o que a cliente contou; "sem origem".
 
 ## Funis prontos
 
@@ -120,7 +120,7 @@ total, e a tela diz isso.
 | Grupo VIP | abriram a página → deixaram o WhatsApp → foram para o grupo → entraram no grupo → compraram |
 | WhatsApp 1 a 1 | abriram a página → falaram com o chat → chamaram no WhatsApp → abriram pedido → pagaram |
 | Loja com checkout | abriram a loja → viram um produto → puseram na sacola → foram para o pagamento → pagaram |
-| Catálogo | abriram o catálogo → viram um produto → tocaram no WhatsApp → chamaram a vendedora → compraram |
+| Catálogo | abriram o catálogo → viram um produto → tocaram no WhatsApp → deixaram contato → compraram |
 | Quiz | abriram o quiz → responderam tudo → deixaram o WhatsApp → fizeram pedido → pagaram |
 | Link da bio | abriram a bio → tocaram num botão → deixaram contato → fizeram pedido → pagaram |
 
@@ -171,7 +171,7 @@ e CSS iguais aos originais, cada texto, foto e cor num campo com limite.
 movimento, mesmo tempo. Sem isso o PR do modelo não sobe.
 
 **O que muda de propósito:** nome da loja, logo, CNPJ, endereço, WhatsApp e cor saem dos dados da loja, uma vez só para
-todas as páginas.
+todas as páginas. Vídeo entra por link (YouTube, Vimeo ou arquivo já hospedado): a Girumo não recebe envio de vídeo.
 
 **Exemplo não vai ao ar.** O texto de exemplo fica no editor e pode ser publicado como está, com duas exceções:
 - foto de exemplo leva a etiqueta "exemplo" e trava a publicação até ser trocada (não é justo a foto de uma loja, ou o
@@ -183,8 +183,8 @@ todas as páginas.
 
 **Rastreio**
 1. Código na mensagem do WhatsApp e no link de pagamento: é o que liga a venda que hoje não tem rastro.
-2. Ler o que a Yampi já manda no aviso (UTM do anúncio, página de onde saiu e custo do item). O dado já está guardado
-   e ninguém lê; é o ganho mais rápido.
+2. Ler o que a Yampi já manda no aviso: UTM do anúncio, página de onde saiu e, por item, link de compra, estoque, peso e
+   medidas. O dado já está guardado e ninguém lê; é o ganho mais rápido.
 3. Ligar o cadastro à visita pelo `fbp`, que o site já envia, sem mexer no site.
 4. Número do atendimento pela API oficial no mesmo número do aplicativo: a conversa se liga sozinha, o aplicativo da
    vendedora continua igual, e o anúncio de clique para WhatsApp passa a dizer qual anúncio foi.
@@ -274,22 +274,23 @@ marketplaces; gasto de TikTok, Kwai e Pinterest (a origem deles aparece, o gasto
 |---|---|
 | Etiqueta atrapalhar o site do cliente | Tudo em `try/catch`, teto de tamanho no CI, sem mexer no DOM além do link tocado; desliga pelo painel em até 5 minutos |
 | Contar a venda duas vezes (Yampi e Bling) | Uma linha por pedido, casada por número, telefone e valor; teste com os dois na mesma loja |
-| Juntar duas pessoas | Só prova forte junta; telefone da própria loja e chave usada por muita gente nunca juntam |
-| Número da tela diferente do Bling | Critério de aceite da entrega 1: vendido da Jornada = vendido de hoje, no centavo, em 90 dias |
+| Juntar duas pessoas | Só prova forte junta; e-mail não junta telefones, formulário público não junta ninguém, telefone da própria loja e chave usada por muita gente ficam de fora |
+| Número da tela diferente do Bling | O relatório parte da lista de vendas de hoje; aceite da entrega 1: igual, no centavo, em 90 dias |
+| Dois Leads por cadastro nas páginas novas | O link do grupo fica calado quando o clique vem de um cadastro que já avisou a Meta |
 | Cópia do desenho entre lojas | A loja-piloto autoriza por escrito; foto e nome dela não saem no exemplo |
 | Conexão não oficial do número que vende | O caminho recomendado é o oficial; o outro só com aviso claro e escolha da loja |
-| Banco crescer | Evento 90 dias, teto de páginas por loja, limpeza diária |
+| Banco crescer ou tela lenta | Evento 90 dias, teto de páginas por loja, limpeza diária; o cone de 90 dias com 100 mil visitas levou 0,9 s num ensaio local |
 
 ## O que depende do Igor
 
 1. Aprovar este plano, o mockup e a ordem das entregas.
 2. Provas da fase 0 que pedem conta ou aparelho do Igor: número de teste na API oficial, conta de anúncios na Zernio,
-   acesso no Search Console e dois minutos com um iPhone.
+   acesso no Search Console e dois minutos com um iPhone. Nenhuma segura as entregas 1 e 2.
 3. Confirmar com a loja-piloto o uso do desenho como modelo.
 4. Preço: a recomendação é ligar só na piloto por 30 dias e decidir com o resultado na mão. Sugestão de partida: Funil,
    Clientes e Rastreamento em todos os planos; Palavras, Públicos e site no domínio principal como adicional.
 
-## Fontes conferidas em 23/12/2026
+## Fontes conferidas em 23 e 24/12/2026
 
 - Meta: [API de Conversões](https://developers.facebook.com/documentation/ads-commerce/conversions-api/using-the-api),
   [conversões por mensagem](https://developers.facebook.com/documentation/ads-commerce/conversions-api/business-messaging),
@@ -308,4 +309,9 @@ marketplaces; gasto de TikTok, Kwai e Pinterest (a origem deles aparece, o gasto
   [Tecnoblog](https://tecnoblog.net/noticias/meta-decide-repassar-os-custos-com-impostos-no-brasil-para-os-anunciantes/) ·
   Nome congelado no link: [Meta](https://developers.facebook.com/documentation/ads-commerce/instagram/ads-api/guides/url-tags-for-tracking)
 - Yampi: [avisos](https://docs.yampi.com.br/api-reference/introduction-webhook),
-  [produtos](https://docs.yampi.com.br/api-reference/catalogo/produtos/listar-produtos)
+  [produtos](https://docs.yampi.com.br/api-reference/catalogo/produtos/listar-produtos),
+  [frete](https://docs.yampi.com.br/api-reference/logistica/calcular-frete/simular-frete-de-um-pedido),
+  [limite de consultas](https://docs.yampi.com.br/api-reference/rate-limit/introduction)
+- Vercel: [domínio raiz e DNS](https://vercel.com/docs/platforms/multi-tenant-platforms/configuring-domains),
+  [redirecionamento do par com `www`](https://vercel.com/docs/rest-api/projects/add-a-domain-to-a-project) ·
+  Safari e prévia sem script: [WebKit 218086](https://bugs.webkit.org/show_bug.cgi?id=218086)
