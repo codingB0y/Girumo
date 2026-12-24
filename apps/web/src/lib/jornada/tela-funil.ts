@@ -386,5 +386,5 @@ export function contaDeQuemChamou(c: ConversasNoPeriodo | null): string | null {
     return `“Chamaram no WhatsApp” conta quem tocou no botão. Passa a contar quem mandou mensagem nos dias em que todos os números da loja estiverem ligados.${falta}`;
   }
   if (c.pelaConversa >= c.dias) return `“Chamaram no WhatsApp” conta quem mandou mensagem de verdade.${falta}`;
-  return `“Chamaram no WhatsApp” conta quem mandou mensagem em ${inteiro(c.pelaConversa)} dos ${contagem(c.dias, "dia", "dias")}. Nos outros, com algum número da loja desligado, conta quem tocou no botão.${falta}`;
+  return `“Chamaram no WhatsApp” conta quem mandou mensagem em ${inteiro(c.pelaConversa)} dos ${contagem(c.dias, "dia", "dias")}. Nos outros, com algum número da loja desligado, conta também quem só tocou no botão.${falta}`;
 }

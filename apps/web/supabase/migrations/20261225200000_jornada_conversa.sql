@@ -55,8 +55,10 @@ begin
      where not exists (select 1 from public.journey_whatsapp_full a where a.tenant_id = p_tenant and a.to_at is null)
     on conflict (tenant_id, from_at) do update set to_at = null;
   else
-    update public.journey_whatsapp_full f set to_at = greatest(f.from_at, least(coalesce(p_em, now()), now()))
-     where f.tenant_id = p_tenant and f.to_at is null;
+    -- O último período, mesmo já fechado: a segunda queda pode ser descoberta depois e ser mais antiga que a primeira.
+    update public.journey_whatsapp_full f set to_at = greatest(f.from_at, least(coalesce(f.to_at, now()), coalesce(p_em, now()), now()))
+     where f.tenant_id = p_tenant and f.from_at = (select max(a.from_at) from public.journey_whatsapp_full a where a.tenant_id = p_tenant)
+       and (f.to_at is null or f.to_at > p_em);
   end if;
 end;
 $$;
@@ -77,7 +79,7 @@ begin
   elsif tg_op = 'INSERT' or (old.status, old.phone_key) is distinct from (new.status, new.phone_key) then
     -- A conferência acha a queda até 6 horas depois dela: o que se sabe é que ouvia até a última mensagem.
     perform public.journey_whatsapp_cover(new.tenant_id, case when new.status = 'caiu'
-      then least(new.status_at, coalesce(new.last_signal_at, new.connected_at)) else now() end);
+      then greatest(new.connected_at, least(new.status_at, coalesce(new.last_signal_at, new.connected_at))) else now() end);
   end if;
   return null;
 end;
@@ -121,6 +123,30 @@ begin
   end loop;
 end $$;
 
+-- 2b) O contato que foi esquecido, só o hash, e quando: o aviso de antes disso, repetido, não o traz de volta. Mensagem nova vale.
+create table if not exists public.journey_talk_blocks (
+  tenant_id    uuid not null references public.organizations(id) on delete cascade,
+  contact_hash text not null,
+  forgotten_at timestamptz not null default now(),
+  constraint journey_talk_blocks_pkey primary key (tenant_id, contact_hash),
+  constraint journey_talk_blocks_formato check (contact_hash ~ '^[0-9a-f]{64}$')
+);
+comment on table public.journey_talk_blocks is
+  'Jornada: hash do id da conversa de quem pediu para ser esquecida. Aviso de mensagem mais velha que forgotten_at não conta. Só service_role.';
+alter table public.journey_talk_blocks enable row level security;
+revoke all on table public.journey_talk_blocks from public, anon, authenticated;
+grant select, insert, update, delete on table public.journey_talk_blocks to service_role;
+create or replace function public.journey_talk_hash(p_tenant uuid, p_contato text)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$
+  select encode(sha256(convert_to(p_tenant::text || ':' || p_contato, 'UTF8')), 'hex');
+$$;
+revoke all on function public.journey_talk_hash(uuid, text) from public, anon, authenticated;
+grant execute on function public.journey_talk_hash(uuid, text) to service_role;
+
 -- 3) Duas conversas viraram uma, e cada uma tinha a visita do anúncio dela: fica a mais antiga. O crédito das vendas passa para a que
 --    fica ANTES de a outra sumir (visita apagada pareceria vencida, e o crédito velho ficaria preso), e é refeito.
 create or replace function public.journey_talk_absorb(p_tenant uuid, p_fica uuid, p_sai uuid)
@@ -146,7 +172,10 @@ begin
   with passam as (
     update public.journey_sale_credits c set visit_id = p_fica where c.tenant_id = p_tenant and c.visit_id = p_sai returning c.sale_id)
   update public.journey_sales s set credited_at = null, updated_at = clock_timestamp()
-   where s.tenant_id = p_tenant and s.id in (select p.sale_id from passam p) and s.forgotten_at is null;
+   where s.tenant_id = p_tenant and s.forgotten_at is null
+     -- As outras da pessoa também: um crédito calculado agora mesmo pode ter lido a visita que vai sumir.
+     and (s.id in (select p.sale_id from passam p)
+          or s.person_id in (select v.person_id from public.journey_visits v where v.tenant_id = p_tenant and v.id in (p_fica, p_sai)));
   delete from public.journey_visits v where v.tenant_id = p_tenant and v.id = p_sai;
   delete from public.journey_visitors g
    where g.tenant_id = p_tenant and g.id = v_navegador and g.code = 'ZZZZZ'
@@ -188,6 +217,19 @@ begin
   if not found then return false; end if;
 
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('journey_talks:' || p_tenant::text || ':' || p_contato, 0));
+  if exists (select 1 from public.journey_talk_blocks b
+              where b.tenant_id = p_tenant and b.contact_hash = public.journey_talk_hash(p_tenant, p_contato) and b.forgotten_at >= p_em) then
+    return false;
+  end if;
+  -- Duas conversas de anúncio vão virar uma: as travas da visita e das vendas antes da da conversa, na ordem de journey_merge e
+  -- journey_forget.
+  if (select count(*) from public.journey_talks t where t.tenant_id = p_tenant and t.contact_ref = p_contato and t.ad_at is not null
+         and t.started_at <= p_em + c_silencio and t.last_at >= p_em - c_silencio) > 1 then
+    perform 1 from public.journey_visits v
+      where v.tenant_id = p_tenant and v.id in (select t.visit_id from public.journey_talks t where t.tenant_id = p_tenant and t.contact_ref = p_contato)
+      order by v.id for update;
+    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('journey_sales:' || p_tenant::text, 0));
+  end if;
   -- As conversas que esta mensagem toca: no máximo duas, quando ela é a que faltava entre as duas.
   for v_linha in
     select t.* from public.journey_talks t
@@ -223,6 +265,12 @@ begin
     end if;
     v_marcas := v_marcas || v_linha.reply_marks;
   end loop;
+
+  -- A linha pode ter sumido na espera, num esquecimento: agora a marca dele já aparece.
+  if v_fica.id is null and exists (select 1 from public.journey_talk_blocks b
+      where b.tenant_id = p_tenant and b.contact_hash = public.journey_talk_hash(p_tenant, p_contato) and b.forgotten_at >= p_em) then
+    return false;
+  end if;
 
   v_nova.started_at := least(v_nova.started_at, p_em);
   v_nova.last_at := greatest(v_nova.last_at, p_em);
@@ -313,7 +361,16 @@ begin
   -- O código prova quem é o navegador que ainda não é de ninguém. O que já tem dona fica com ela, e vale o telefone.
   if p_visitante is not null then
     select g.* into v_g from public.journey_visitors g where g.tenant_id = p_tenant and g.visitor_key = p_visitante;
-    v_codigo := found and (v_g.person_id is null or v_g.person_id = any (v_donas));
+    -- A dona só deixou e-mail, e o telefone não é de ninguém: o código prova que o telefone é dela. Nenhuma pessoa se junta a outra.
+    if v_g.person_id is not null and cardinality(v_donas) = 0 and not exists (
+         select 1 from public.journey_keys k where k.tenant_id = p_tenant and k.person_id = v_g.person_id and k.kind in ('telefone', 'whatsapp'))
+       and not exists (select 1 from public.journey_keys k where k.tenant_id = p_tenant
+                          and ((k.kind = 'telefone' and k.value = p_telefone) or (k.kind = 'whatsapp' and k.value = p_contato))) then
+      insert into public.journey_keys (tenant_id, kind, value, person_id, source, first_seen_at, last_seen_at)
+        values (p_tenant, 'whatsapp', p_contato, v_g.person_id, 'codigo', p_em, p_em) on conflict do nothing;
+      v_donas := array[v_g.person_id];
+    end if;
+    v_codigo := v_g.id is not null and (v_g.person_id is null or v_g.person_id = any (v_donas));
     if exists (select 1 from public.journey_visits v
                 where v.tenant_id = p_tenant and v.visit_key = p_visita and (v.visitor_id <> v_g.id or (v.person_id is not null and v.person_id <> all (v_donas)))) then
       v_visita := null;
@@ -343,6 +400,10 @@ begin
      where v.tenant_id = p_tenant and v.person_id = v_pessoa and v.origin <> 'retroativo' and v.surface <> 'whatsapp'
        and v.started_at <= p_em + interval '5 minutes' and v.last_at >= p_em - interval '24 hours'
      order by v.last_at desc, v.id limit 1;
+  end if;
+  -- Esquecida enquanto a trava era esperada: desfaz tudo, senão a pessoa voltaria. A tentativa seguinte já não acha a conversa.
+  if v_pessoa is not null and not exists (select 1 from public.journey_talks t where t.tenant_id = p_tenant and t.id = v_conversa.id) then
+    raise exception 'mudou' using errcode = 'JV002';
   end if;
   update public.journey_visits v set did = array(select distinct u.k collate "C" from unnest(v.did || array['conversa']) as u(k) order by 1)
    where v.tenant_id = p_tenant and v.id = v_marcada and not ('conversa' = any (v.did));
@@ -376,7 +437,7 @@ begin
   end if;
 
   update public.journey_talks t set ctwa_clid = left(p_clique, 500), clid_at = p_em
-   where t.tenant_id = p_tenant and t.id = v_conversa.id and p_clique <> '' and (t.clid_at is null or p_em < t.clid_at);
+   where t.tenant_id = p_tenant and t.id = v_conversa.id and p_clique <> '' and (v_pessoa is not null or p_anuncio is not null) and (t.clid_at is null or p_em < t.clid_at);
   update public.journey_talks t set visit_id = v_marcada
    where t.tenant_id = p_tenant and t.id = v_conversa.id and t.visit_id is null and v_marcada is not null;
   -- As conversas de antes, do mesmo contato, também são dela: é por aqui que "esquecer" as acha.
@@ -427,17 +488,18 @@ as $$
     select x.quem, x.conhecida, x.em, x.did, false, w.whatsapp_at, w.surface
       from das_vendas x join public.journey_visits w on w.tenant_id = p_tenant and w.id = x.visita where x.em < p_ini
   ),
-  -- 'chamou' entra em did: a conversa, no dia coberto; o toque no botão, nos outros. Toque a menos de um dia do fim do período coberto
-  -- vale também: a mensagem dele pode ter chegado com o número já caído. Fora do dia coberto a marca 'conversa' não conta em faixa
-  -- nenhuma (os dias de antes de ligar não mudam), menos na visita de anúncio, que só existe porque houve a conversa.
+  -- 'chamou' entra em did. Até o último número da loja ligar: o toque no botão, e a marca 'conversa' não conta em faixa nenhuma (os
+  -- dias de antes não mudam). No dia coberto: a conversa. No dia que deixou de ser coberto: o toque OU a conversa, para uma queda nunca
+  -- tirar ninguém. O toque a menos de um dia do fim do período vale também: a mensagem dele pode ter chegado com o número já caído.
+  -- A visita de anúncio só existe porque houve a conversa.
   contadas as materialized (
     select l.quem, l.conhecida, l.em, l.no_periodo,
-           case when m.pela_conversa or not ('conversa' = any (l.did)) then l.did else array_remove(l.did, 'conversa') end
-           || case when (case when m.pela_conversa then 'conversa' = any (l.did) or coalesce(l.whatsapp_at > d.fim - interval '1 day', false)
-                              else 'whatsapp' = any (l.did) end) then array['chamou'] else '{}'::text[] end as did
+           case when m.ligada or not ('conversa' = any (l.did)) then l.did else array_remove(l.did, 'conversa') end
+           || case when (m.ligada and 'conversa' = any (l.did))
+                     or ('whatsapp' = any (l.did) and (d.de is null or l.whatsapp_at > d.fim - interval '1 day')) then array['chamou'] else '{}'::text[] end as did
       from lidas l
       left join cobertos d on l.em >= d.de and l.em < d.ate
-      cross join lateral (select d.de is not null or l.surface = 'whatsapp' as pela_conversa) m
+      cross join lateral (select l.surface = 'whatsapp' or l.em >= coalesce((select min(c.de) from cobertos c), 'infinity') as ligada) m
   ),
   -- Uma vez por combinação de did (são poucas dezenas), e não por visita.
   do_did as (
@@ -866,8 +928,9 @@ revoke all on function public.journey_person(uuid, uuid) from public, anon, auth
 grant execute on function public.journey_person(uuid, uuid) to service_role;
 
 -- 11) A conversa não é volta ao site, nem visita que peça permissão de anúncio: sem isto, quem chamou por um anúncio viraria "contato
---     bom" para a Meta e o Google, e a venda de quem nunca abriu o site deixaria de seguir a escolha da loja. As duas funções são de
---     outros donos (C2 e C3) e mudam em paralelo: aqui só entra a condição, no corpo que estiver no banco.
+--     bom" para a Meta e o Google, e a venda de quem nunca abriu o site deixaria de seguir a escolha da loja. E esquecer guarda o hash do contato,
+--     apaga também as conversas da chave de WhatsApp dela e deixa a visita de anúncio onde está. As três funções têm outros donos (C2,
+--     C3 e W1) e mudam em paralelo: aqui só entra o que falta, no corpo que estiver no banco.
 do $$
 declare
   v_troca record;
@@ -879,7 +942,24 @@ begin
     ('public.conversion_collect(uuid,timestamptz,text[],boolean,uuid,integer)',
      'and a.person_id = v.person_id and a.origin <> ''retroativo''', 'and a.person_id = v.person_id and a.surface <> ''whatsapp'' and a.origin <> ''retroativo'''),
     ('public.audience_page(uuid,uuid,text,text,integer)',
-     'where v.tenant_id = p_tenant group by v.person_id', 'where v.tenant_id = p_tenant and v.surface <> ''whatsapp'' group by v.person_id')
+     'where v.tenant_id = p_tenant group by v.person_id', 'where v.tenant_id = p_tenant and v.surface <> ''whatsapp'' group by v.person_id'),
+    ('public.journey_forget(uuid,uuid)',
+     'and v.person_id = any (v_todas) and g.id <> all (v_dela)', 'and v.person_id = any (v_todas) and v.surface <> ''whatsapp'' and g.id <> all (v_dela)'),
+    ('public.journey_forget(uuid,uuid)',
+     '  delete from public.journey_talks t
+   where t.tenant_id = p_tenant
+     and (t.person_id = any (v_todas)', '  insert into public.journey_talk_blocks (tenant_id, contact_hash, forgotten_at)
+  select p_tenant, public.journey_talk_hash(p_tenant, x.contato), clock_timestamp()
+    from (select t.contact_ref as contato from public.journey_talks t where t.tenant_id = p_tenant and t.person_id = any (v_todas)
+          union
+          select k.value from public.journey_keys k
+           where k.tenant_id = p_tenant and k.person_id = any (v_todas) and k.kind = ''whatsapp'' and not k.shared) x
+  on conflict (tenant_id, contact_hash) do update set forgotten_at = excluded.forgotten_at;
+  delete from public.journey_talks t
+   where t.tenant_id = p_tenant
+     and (t.person_id = any (v_todas)
+          or t.contact_ref in (select k.value from public.journey_keys k
+                                where k.tenant_id = p_tenant and k.person_id = any (v_todas) and k.kind = ''whatsapp'' and not k.shared)')
   ) as t(funcao, de, para) loop
     v_corpo := pg_get_functiondef(v_troca.funcao::regprocedure);
     if strpos(v_corpo, v_troca.para) > 0 then continue; end if;

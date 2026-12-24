@@ -64,7 +64,7 @@ const resumo = (c: Conversa) => ({
   comeco: iso(c.started_at), entrou: iso(c.last_in_at), saiu: iso(c.last_out_at), resposta: c.first_reply_seconds,
 });
 
-/** A mesma regra, escrita de outro jeito: a partir da lista inteira de mensagens, em ordem. */
+/** A mesma regra, escrita de outro jeito: a partir da lista inteira de mensagens, em ordem. Em menos de 10 s é a automática. */
 function esperado(ditas: Dita[]) {
   const grupos: Dita[][] = [];
   for (const m of [...ditas].sort((a, b) => a.em - b.em)) {
@@ -75,7 +75,7 @@ function esperado(ditas: Dita[]) {
   return grupos.map((g) => {
     const entradas = g.filter((m) => !m.saiu);
     const saidas = g.filter((m) => m.saiu);
-    const resposta = entradas.length ? saidas.find((m) => m.em >= entradas[0].em) : undefined;
+    const resposta = entradas.length ? saidas.find((m) => m.em >= entradas[0].em + 10_000) : undefined;
     return {
       comeco: iso(g[0].em), entrou: iso(entradas.at(-1)?.em ?? null), saiu: iso(saidas.at(-1)?.em ?? null),
       resposta: resposta ? (resposta.em - entradas[0].em) / 1000 : null,

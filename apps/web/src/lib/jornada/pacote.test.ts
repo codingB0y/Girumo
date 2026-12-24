@@ -183,3 +183,9 @@ test("hora da resposta: em segundos; torta some sem perder o pacote nem o contat
   for (const ct of [0, -5, 1.5, 1e300, "1798000000", null, true, {}, []]) assert.equal(com(ct), undefined, JSON.stringify(ct));
   assert.equal(passa(pacote({ e: [evento({ ct: 1 })] })), false, "só no pacote, não no evento");
 });
+
+test("conversa de WhatsApp e navegador zzzzz são do servidor: do navegador, recusados", () => {
+  assert.equal(passa(pacote({ o: ENTRADA })), true);
+  assert.equal(passa(pacote({ o: { ...ENTRADA, w: "whatsapp" } })), false);
+  assert.equal(passa(pacote({ g: `zzzzz${"0".repeat(21)}` })), false);
+});

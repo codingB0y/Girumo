@@ -20,7 +20,7 @@ const naLista = (id: string, nome: string) => ({
 
 const ficha = (id: string, nome: string) => ({
   id, anonima: false, nome, telefone: "+5511900000000", temEmail: false, codigos: ["7K3F2"], aparelhos: [],
-  desde: "2026-12-01T12:00:00+00:00", grupos: [],
+  desde: "2026-12-01T12:00:00+00:00", grupos: [], conversas: [],
   visitas: [{
     id: "v1", em: "2026-12-02T10:00:00+00:00", ate: "2026-12-02T10:20:00+00:00", medida: true, superficie: "site",
     entrada: "loja.example/natal", tipo: "pago", canal: "Instagram", campanha: "Campanha de teste", conjunto: null,

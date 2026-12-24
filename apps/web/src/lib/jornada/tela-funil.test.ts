@@ -194,7 +194,7 @@ test("a tela diz qual conta vale em quem chamou no WhatsApp", () => {
   const c = { dias: 30, pelaConversa: 0, numeros: 4, ligados: 1, conversas: 9, respondidas: 0, semResposta: 0, mediana: null };
   assert.equal(contaDeQuemChamou(null), null);
   assert.match(contaDeQuemChamou(c)!, /conta quem tocou no botão.*está ligado 1 de 4 números/);
-  assert.match(contaDeQuemChamou({ ...c, pelaConversa: 12, ligados: 4 })!, /em 12 dos 30 dias\. Nos outros.*quem tocou no botão\.$/);
+  assert.match(contaDeQuemChamou({ ...c, pelaConversa: 12, ligados: 4 })!, /em 12 dos 30 dias\. Nos outros.*quem só tocou no botão\.$/);
   assert.match(contaDeQuemChamou({ ...c, pelaConversa: 30, ligados: 4 })!, /^“Chamaram no WhatsApp” conta quem mandou mensagem de verdade\.$/);
   assert.deepEqual([12, 60, 3540, 3600, 3900, 86_400].map(duracao), ["12 s", "1 min", "59 min", "1 h", "1 h 5 min", "24 h"]);
 });

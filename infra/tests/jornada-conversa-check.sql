@@ -14,19 +14,20 @@ do $$
 declare
   v_f text;
 begin
-  if not (select c.relrowsecurity from pg_class c where c.oid = 'public.journey_whatsapp_full'::regclass)
-     or exists (select 1 from pg_policy p where p.polrelid = 'public.journey_whatsapp_full'::regclass) then
-    raise exception 'FALHOU: journey_whatsapp_full sem RLS ou com policy';
+  if (select count(*) from pg_class c where c.oid in ('public.journey_whatsapp_full'::regclass, 'public.journey_talk_blocks'::regclass) and c.relrowsecurity) <> 2
+     or exists (select 1 from pg_policy p where p.polrelid in ('public.journey_whatsapp_full'::regclass, 'public.journey_talk_blocks'::regclass)) then
+    raise exception 'FALHOU: journey_whatsapp_full ou journey_talk_blocks sem RLS ou com policy';
   end if;
   foreach v_f in array array['anon', 'authenticated'] loop
-    if has_table_privilege(v_f, 'public.journey_whatsapp_full', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    if has_table_privilege(v_f, 'public.journey_talk_blocks', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+       or has_table_privilege(v_f, 'public.journey_whatsapp_full', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
        or has_any_column_privilege(v_f, 'public.journey_whatsapp_full', 'SELECT,INSERT,UPDATE,REFERENCES') then
       raise exception 'FALHOU: % com privilégio em journey_whatsapp_full', v_f;
     end if;
   end loop;
   foreach v_f in array array[
     'public.journey_whatsapp_cover(uuid,timestamptz)', 'public.journey_whatsapp_cover_number()', 'public.journey_whatsapp_cover_store()',
-    'public.journey_talk_absorb(uuid,uuid,uuid)', 'public.journey_talk_hit(uuid,text,text,text,timestamptz)',
+    'public.journey_talk_absorb(uuid,uuid,uuid)', 'public.journey_talk_hash(uuid,text)', 'public.journey_forget(uuid,uuid)', 'public.journey_talk_hit(uuid,text,text,text,timestamptz)',
     'public.journey_talk_link(uuid,text,timestamptz,text,jsonb,text,text,text)', 'public.journey_rel_talks(uuid,timestamptz,timestamptz)',
     'public.journey_rel_cone(uuid,timestamptz,timestamptz,text[],text[],text)', 'public.journey_report(uuid,date,date,text,text[],text,text)',
     'public.journey_people_page(uuid,date,date,text,text[],text,text,text,integer)', 'public.journey_person(uuid,uuid)',
@@ -50,7 +51,8 @@ begin
   end if;
 end $$;
 
--- 2) A conversa fica fora da conversão e da permissão de anúncio. Quem reescrever estas duas funções leva a condição junto.
+-- 2) A conversa fica fora da conversão e da permissão de anúncio, e esquecer guarda o hash do contato. Quem reescrever estas três
+--    funções leva a condição junto.
 do $$
 declare
   v_c text := pg_get_functiondef('public.conversion_collect(uuid,timestamptz,text[],boolean,uuid,integer)'::regprocedure);
@@ -60,6 +62,10 @@ begin
   end if;
   if pg_get_functiondef('public.audience_page(uuid,uuid,text,text,integer)'::regprocedure) not like '%v.surface <> ''whatsapp''%' then
     raise exception 'FALHOU: audience_page conta conversa como visita ao site';
+  end if;
+  v_c := pg_get_functiondef('public.journey_forget(uuid,uuid)'::regprocedure);
+  if v_c not like '%journey_talk_blocks%' or v_c not like '%v.surface <> ''whatsapp''%' or v_c not like '%audience_blocks%' then
+    raise exception 'FALHOU: corpo de journey_forget';
   end if;
 end $$;
 
@@ -92,7 +98,13 @@ begin
   if (select f.to_at from public.journey_whatsapp_full f where f.tenant_id = v_a) is distinct from now() - interval '2 days' then
     raise exception 'FALHOU: a queda não fecha na última mensagem ouvida';
   end if;
-  update public.journey_whatsapp set status = 'ativa', status_at = now() where tenant_id = v_a and phone_key = '1100000001';
+  -- A segunda queda, descoberta depois e mais antiga, recua o fim.
+  update public.journey_whatsapp set last_signal_at = now() - interval '5 days' where tenant_id = v_a and phone_key = '1100000002';
+  update public.journey_whatsapp set status = 'caiu', status_at = now() where tenant_id = v_a and phone_key = '1100000002';
+  if (select f.to_at from public.journey_whatsapp_full f where f.tenant_id = v_a) is distinct from now() - interval '5 days' then
+    raise exception 'FALHOU: a segunda queda não recua o fim';
+  end if;
+  update public.journey_whatsapp set status = 'ativa', status_at = now() where tenant_id = v_a;
   if (select count(*) from public.journey_whatsapp_full f where f.tenant_id = v_a) <> 2 then raise exception 'FALHOU: voltar não abre outro período'; end if;
   delete from public.journey_whatsapp where tenant_id = v_a and phone_key = '1100000002';
   if exists (select 1 from public.journey_whatsapp_full f where f.tenant_id = v_a and f.to_at is null) then raise exception 'FALHOU: aberto sem um dos números'; end if;

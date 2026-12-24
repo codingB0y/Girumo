@@ -236,6 +236,15 @@ test("sem telefone à mostra: vale o código, e quando o telefone aparece a pess
   assert.equal((await credito(loja, await vender(loja, fone))).campaign, "Sem fone");
 });
 
+test("quem só tinha deixado o e-mail: o código leva o telefone para ela", { skip: PULAR }, async () => {
+  const fone = telefoneNovo();
+  const v = await visitar(loja, agora - 40 * MIN, { campanha: "So email" });
+  const dona = await rpc<string>("journey_identify", { p_tenant: loja.id, p_visitante: v.visitante, p_visita: v.visita, p_chaves: [{ tipo: "email", valor: randomBytes(32).toString("hex") }], p_via: "formulario", p_lead: null, p_quando: iso(agora - 39 * MIN) });
+  await mandar(loja, { contato: "c-email", fone, texto: `oi (${v.codigo})`, em: agora - 30 * MIN });
+  assert.equal(await donaDo(loja, fone), dona);
+  assert.equal((await credito(loja, await vender(loja, fone))).campaign, "So email");
+});
+
 test("código de outra pessoa colado por engano: vale o telefone, a visita não muda de dona e ninguém se junta", { skip: PULAR }, async () => {
   const [deUma, deOutra] = [telefoneNovo(), telefoneNovo()];
   const v = await visitar(loja, agora - 90 * MIN);
@@ -399,17 +408,22 @@ test("a faixa: um número de quatro conta o toque; com os quatro, a conversa; a 
   const periodos = (await certo(db().from("journey_whatsapp_full").select("to_at").eq("tenant_id", l.id).order("from_at"))) as { to_at: string | null }[];
   assert.deepEqual(periodos.map((p) => p.to_at === null), [false, true]);
 
+  // Quem escreveu sem tocar no botão não some por causa da queda.
+  const direta = await visitar(l, meioDia + 4 * MIN, { toque: false });
+  await mandar(l, { contato: "z", fone: telefoneNovo(), texto: `(${direta.codigo})`, em: meioDia + 11 * MIN });
+  assert.equal((await chamaram(l, meioDia)).pessoas, 4, "três toques e uma conversa sem toque");
+
   // A véspera da queda: quem tocou e ainda não tinha chamado também conta.
   await certo(db().from("journey_whatsapp_full").delete().eq("tenant_id", l.id));
   await certo(db().from("journey_whatsapp_full").insert({ tenant_id: l.id, from_at: iso(agora - 40 * DIA), to_at: iso(Date.parse(`${dia(meioDia + DIA)}T00:05:00-03:00`)) }));
-  assert.equal((await chamaram(l, meioDia)).pessoas, 3);
+  assert.equal((await chamaram(l, meioDia)).pessoas, 4);
 
   // Telefone novo na loja, ou a liberação tirada: fecha. O que já passou fica como estava.
   await certo(db().from("journey_whatsapp_full").update({ to_at: null }).eq("tenant_id", l.id));
   await certo(db().from("journey_sites").update({ own_keys: [...l.chaves, telefoneNovo()] }).eq("tenant_id", l.id));
   const abertos = async () => ((await certo(db().from("journey_whatsapp_full").select("from_at").eq("tenant_id", l.id).is("to_at", null))) as unknown[]).length;
   assert.equal(await abertos(), 0);
-  assert.equal((await chamaram(l, meioDia)).pessoas, 1);
+  assert.equal((await chamaram(l, meioDia)).pessoas, 2);
   await certo(db().from("journey_sites").update({ own_keys: l.chaves }).eq("tenant_id", l.id));
   assert.equal(await abertos(), 1);
   await certo(db().from("tenant_settings").update({ whatsapp_api_enabled: false }).eq("tenant_id", l.id));
@@ -473,7 +487,27 @@ test("ficha: quando chamou, em que número, em quanto tempo; esquecer apaga tudo
   assert.deepEqual(await conversas(l, "f"), []);
   const [v] = await visitas(l, { surface: "whatsapp" });
   assert.deepEqual([v.person_id, v.campaign], [null, "Natal"]);
-  assert.equal((await db().from("journey_keys").select("kind").eq("tenant_id", l.id)).data!.length, 0);
+  const chaves = async () => (await db().from("journey_keys").select("kind").eq("tenant_id", l.id)).data!.length;
+  assert.equal(await chaves(), 0);
+  assert.equal((await certo(db().from("journey_visitors").select("code").eq("tenant_id", l.id))).every((g) => g.code === "ZZZZZ"), true, "a visita de anúncio não ganha outro navegador");
+  // O provedor repete o aviso de antes: nada volta. Mensagem nova é vontade dela.
+  await mandar(l, { contato: "f", fone, texto: "(4N7C1)", em: agora - 3 * DIA });
+  assert.deepEqual([await chaves(), await conversas(l, "f"), (await visitas(l, {})).length], [0, [], 1]);
+  await mandar(l, { contato: "f", fone, texto: "(4N7C1)", em: Date.now() + MIN });
+  assert.equal((await conversas(l, "f")).length, 1);
+});
+
+test("esquecer e ligar ao mesmo tempo: a pessoa não volta sem conversa", { skip: PULAR }, async () => {
+  const l = await abrirLoja();
+  await criarCodigo(l, "4N7C1");
+  for (let i = 0; i < 12; i += 1) {
+    const fone = telefoneNovo();
+    const dita = { contato: `corrida-${i}`, fone, texto: "(4N7C1)", em: agora - DIA };
+    await mandar(l, dita);
+    const pessoa = (await donaDo(l, fone))!;
+    await Promise.all([esquecerPessoa(l.id, pessoa), mandar(l, dita), mandar(l, dita)]);
+    assert.deepEqual([await donaDo(l, fone), (await conversas(l, dita.contato)).length], [null, 0], `volta ${i}`);
+  }
 });
 
 test("200 avisos juntos de uma loja: nenhum se perde nem se repete, e o texto não está em lugar nenhum", { skip: PULAR }, async () => {

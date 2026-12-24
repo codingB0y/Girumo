@@ -74,14 +74,16 @@ const INTEIRO_MAX = 2_147_483_647;
 export const PROIBIDO_RE = /[\u0000-\u001f\u007f-\u009f]|[\ud800-\udbff](?![\udc00-\udfff])|(?:^|[^\ud800-\udbff])[\udc00-\udfff]/;
 
 const texto = (max: number) => z.string().max(max).refine((t) => !PROIBIDO_RE.test(t));
-const chave = z.string().regex(/^[0-9a-hjkmnp-tv-z]{26}$/);
+/** `zzzzz…` é do servidor: o lugar da visita que nasceu de um anúncio no WhatsApp. Nenhum sorteio dá isso. */
+const chave = z.string().regex(/^(?!zzzzz)[0-9a-hjkmnp-tv-z]{26}$/);
 const host = z.string().regex(/^[a-z0-9._-]{1,253}$/);
 const caminho = texto(200).regex(/^\/[^?#]*$/);
 const utm = texto(UTM_MAX).optional();
 const clique = texto(CLIQUE_MAX).optional();
 
 const entradaSchema = z.strictObject({
-  w: z.enum(SUPERFICIES),
+  // Conversa quem grava é o servidor (`journey_talk_link`), e ela não vale como visita ao site.
+  w: z.enum(SUPERFICIES).exclude(["whatsapp"]),
   h: host,
   p: caminho,
   r: host.optional(),

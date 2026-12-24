@@ -24,7 +24,7 @@ export function Conversas({ conversas: c }: { conversas: ConversasNoPeriodo }) {
         <p className="text-15 text-volt-950">{contagem(c.semResposta, "conversa", "conversas")} sem resposta em 24 horas</p>
       )}
       <p className="text-13 text-slate-600">
-        Metade das clientes esperou menos que isso. Só entram conversas que começaram de segunda a sábado, das 8h às 18h. A mensagem
+        {c.mediana !== null && "Metade das clientes esperou menos que isso. "}Só entram conversas que começaram de segunda a sábado, das 8h às 18h. A mensagem
         automática do aplicativo não conta como resposta.
       </p>
     </section>

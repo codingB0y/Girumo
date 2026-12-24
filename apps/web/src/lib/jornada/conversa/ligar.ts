@@ -15,6 +15,7 @@ import type { AvisoDeConversa } from "./tipos";
 
 /** Banco engasgado ou duas ligações da mesma pessoa que se travaram: repetir dá no mesmo. */
 const ESPERAS_MS = [500, 2_000];
+const VISITANTES_POR_MENSAGEM = 4;
 const NENHUM = new Set<string>();
 /** Só número do Brasil: a chave (DDD + 8 finais) de um de fora seria a de outra pessoa. Quem é de fora fica com a do WhatsApp. */
 const chaveDaCliente = (telefone: string | null) => (telefone && /^\+55\d{10,11}$/.test(telefone) ? telefoneDePessoa(telefone, NENHUM) : null);
@@ -47,8 +48,8 @@ async function acharOrigem(a: AvisoDeConversa, deps: DepsDeLigar) {
     const nomes = await deps.nomes(a.tenantId, adId);
     anuncio = { canal: CANAL_DA_PLATAFORMA.meta, campanha: null, conjunto: null, anuncio: null, ...nomes, anuncioId: adId };
   }
-  for (const c of a.codigos) {
-    if (anuncios.has(c)) continue;
+  // Os que vêm entre parênteses são os primeiros da lista. O teto é para mensagem cheia de códigos, que custaria dezenas de consultas.
+  for (const c of a.codigos.filter((x) => !anuncios.has(x)).slice(0, VISITANTES_POR_MENSAGEM)) {
     const visitante = await deps.visitante(a.tenantId, c, a.em);
     if (visitante) return { anuncio, visitante: { visitante: visitante.visitante, visita: visitante.visita } };
   }
