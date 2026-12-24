@@ -208,19 +208,31 @@ test("leitura que falha: null, lembrada por 30 s, e o log só diz a loja", async
   assert.doesNotMatch(log, /segredo/);
 });
 
-test("a configuração da loja é lida uma vez a cada 5 min; a liberação é conferida sempre", async () => {
+test("resposta guardada por 1 min; vencida, serve na hora e é renovada por trás, ligada ou desligada", async () => {
   let agora = AGORA.getTime();
-  let ligada = true;
-  const c = cenario({ agora: () => new Date(agora), jornadaLigada: async () => ligada });
+  let ligada = false;
+  const c = cenario({ agora: () => new Date(agora), jornadaLigada: async () => (c.passos.push("ligada"), ligada) });
   const loja = novaLoja();
-  await visitaDoServidor(pedido(), alvo(loja), c.deps);
-  await visitaDoServidor(pedido(), alvo(loja), c.deps);
-  assert.deepEqual(c.passos, ["site", "enderecos"]);
-  agora += 5 * 60_000 + 1;
-  await visitaDoServidor(pedido(), alvo(loja), c.deps);
-  assert.deepEqual(c.passos, ["site", "enderecos", "site", "enderecos"]);
-  ligada = false;
-  assert.equal(await visitaDoServidor(pedido(), alvo(loja), c.deps), null);
+  const abrir = async () => (await visitaDoServidor(pedido(), alvo(loja), c.deps)) !== null;
+  assert.deepEqual([await abrir(), await abrir()], [false, false]);
+  assert.deepEqual(c.passos, ["ligada"], "desligada também fica guardada");
+  ligada = true;
+  agora += 60_000;
+  assert.equal(await abrir(), false, "a de antes, sem esperar a nova");
+  await new Promise(setImmediate);
+  assert.equal(await abrir(), true);
+  assert.deepEqual(c.passos, ["ligada", "ligada", "site", "enderecos"]);
+});
+
+test("resposta vencida com o banco pendurado: a de antes, sem espera", async () => {
+  let agora = AGORA.getTime();
+  const c = cenario({ agora: () => new Date(agora) });
+  const loja = novaLoja();
+  assert.ok(await visitaDoServidor(pedido(), alvo(loja), c.deps));
+  agora += 3_600_000;
+  const inicio = performance.now();
+  assert.ok(await visitaDoServidor(pedido(), alvo(loja), { ...c.deps, jornadaLigada: nunca }));
+  assert.ok(performance.now() - inicio < 50);
 });
 
 test("chaveDaEtiqueta: só de loja ligada, e sem banco não há", async () => {

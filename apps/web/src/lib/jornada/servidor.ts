@@ -48,7 +48,8 @@ export type DepsDoServidor = typeof DEPS;
 const PRAZO_MS = 150;
 /** Loja cuja leitura falhou ou não voltou vale desligada por este tempo. */
 const DESCANSO_MS = 30_000;
-const CACHE_MS = 5 * 60_000;
+/** Curto: `jornadaLigada` e `enderecosDaLoja` já guardam por 5 min, e um prazo soma ao outro. */
+const CACHE_MS = 60_000;
 const MAX_ENTRADAS = 1000;
 const MINUTO = 60_000;
 const CHAVE_S = 400 * 24 * 3600;
@@ -90,8 +91,8 @@ function avisar(tenantId: string, texto: string): void {
 // --- A loja, dentro do prazo --------------------------------------------------------------------
 
 type Contexto = { etiqueta: string; enderecos: EnderecosDaLoja };
-/** Site e endereços juntos: com um site velho, `enderecosDaLoja` guardaria endereço velho para o coletor também. */
-const contextos = new Map<string, { ate: number; valor: Contexto }>();
+/** A última resposta de cada loja, `null` = desligada. Vencida, ainda serve enquanto a nova é lida por trás. */
+const contextos = new Map<string, { ate: number; valor: Contexto | null }>();
 /** A leitura que ainda não voltou, ou que falhou: até `ate`, é esta a resposta da loja. */
 const pendentes = new Map<string, { ate: number; resposta: Promise<Contexto | null> }>();
 
@@ -102,17 +103,28 @@ function guardar<V>(mapa: Map<string, V>, chave: string, valor: V): void {
 
 async function lerContexto(tenantId: string, deps: DepsDoServidor): Promise<Contexto | null> {
   // Antes de tudo: `lerSite` cria a linha, e loja desligada não ganha uma.
-  if (!(await deps.jornadaLigada(tenantId))) return null;
-  const guardado = contextos.get(tenantId);
-  if (guardado && guardado.ate > deps.agora().getTime()) return guardado.valor;
-  const site = await deps.lerSite(tenantId);
-  const valor = { etiqueta: site.chave, enderecos: await deps.enderecosDaLoja(site) };
+  let valor: Contexto | null = null;
+  if (await deps.jornadaLigada(tenantId)) {
+    const site = await deps.lerSite(tenantId);
+    valor = { etiqueta: site.chave, enderecos: await deps.enderecosDaLoja(site) };
+  }
   guardar(contextos, tenantId, { ate: deps.agora().getTime() + CACHE_MS, valor });
   return valor;
 }
 
-/** `null` = desligada, ou não deu para saber no prazo. O prazo é da leitura: quem chega no meio espera só o resto. */
+/**
+ * `null` = desligada, ou não deu para saber no prazo. Só espera quem pede uma loja que esta instância nunca leu: link
+ * comum não tem outra leitura com que correr junto, e pagaria esta em série a cada vencimento.
+ */
 function contextoDaLoja(tenantId: string, deps: DepsDoServidor): Promise<Contexto | null> {
+  const lido = contextos.get(tenantId);
+  if (!lido) return lerNoPrazo(tenantId, deps);
+  if (lido.ate <= deps.agora().getTime()) void lerNoPrazo(tenantId, deps);
+  return Promise.resolve(lido.valor);
+}
+
+/** O prazo é da leitura: quem chega no meio espera só o resto. */
+function lerNoPrazo(tenantId: string, deps: DepsDoServidor): Promise<Contexto | null> {
   const agora = deps.agora().getTime();
   const pendente = pendentes.get(tenantId);
   if (pendente && pendente.ate > agora) return pendente.resposta;

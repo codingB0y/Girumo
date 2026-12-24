@@ -215,7 +215,7 @@ async function resolveShortLinkClick(req: Request, slug: string): Promise<Respon
         eventId,
         ga4Id: integracoes.ga4.id || undefined,
         googleAds: integracoes.google_ads.id ? integracoes.google_ads : undefined,
-        comGv: visita !== null && semGv(req.url) !== null,
+        comGv: semGv(req.url) !== null,
       }),
       { headers },
     );
