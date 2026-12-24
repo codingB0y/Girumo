@@ -213,3 +213,13 @@ test("sem página inicial no ar, o logo fica e só o link some", () => {
   assert.equal(logo({ paginas: { "/": "pausada" }, redirecionamentos: {} }), '<span class="logo">');
   assert.equal(logo({ paginas: {}, redirecionamentos: {} }), '<span class="logo">');
 });
+
+test("com a página de produto no ar, o nome e a foto da opção de um produto levam a ela; sem ela, nada muda", () => {
+  const conteudo: Conteudo = { ...BASE, kits: [opcao(["1"]), opcao(["1", "2"], { nome: "Os dois" })] };
+  const com = pagina({ conteudo, mapa: { paginas: { "/produto": "no_ar" }, redirecionamentos: {}, produto: "/produto" } });
+  assert.match(ficha(com, 0), /<h3><a href="\/s\/loja-a\/produto\/p-1">[^<]+<\/a><\/h3>/);
+  assert.doesNotMatch(ficha(com, 1), /produto\/p-/);
+  const sem = pagina({ conteudo });
+  assert.doesNotMatch(sem, /\/produto\//);
+  assert.deepEqual(fichas(pagina({ conteudo, mapa: { paginas: {}, redirecionamentos: {}, produto: null } })), fichas(sem));
+});

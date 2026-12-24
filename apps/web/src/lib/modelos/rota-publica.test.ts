@@ -575,6 +575,7 @@ test("produto que saiu do catálogo abre com os parecidos e fora da busca; esgot
     return r.text();
   };
   assert.match(await html(saiu), /class="acabou"[\s\S]*produto\/kit-sol/);
+  assert.match(await html(esgotado), /class="acabou"/);
   // A indexação de verdade é do domínio do site: ver rota-do-dominio.test.ts.
 });
 

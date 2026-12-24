@@ -9,7 +9,7 @@ import { escapeHtml } from "@/lib/campaigns/entry-page";
 
 import { caminhoValido, slugDaCategoria } from "../caminho";
 import { valorDe } from "../campos";
-import { ancora, imagemDaFoto, imagemDoProduto, itens, ligado, logoDoInicio, parte, produtosDoCampo, texto, textoComQuebras, textoCru, videoDoCampo, destinoDoLink } from "../partes";
+import { ancora, imagemDaFoto, imagemDoProduto, itens, ligado, logoDoInicio, parte, produtosDoCampo, texto, textoComQuebras, textoCru, videoDoCampo, destinoDoLink, linkDoCartao } from "../partes";
 import type { ContextoDaPagina, ItemDeLista, Modelo, ValorDeLink } from "../tipos";
 import { CSS } from "./css";
 import { EXEMPLO } from "./exemplo";
@@ -132,6 +132,17 @@ function conta(c: ContextoDaPagina, p: Cartao): { etiqueta: string; linha: strin
 const idDaFicha = (p: Cartao) => `k-${escapeHtml(p.slug)}`;
 const linhaDoCartao = (p: Cartao) => [p.vitrine.resumo, p.vitrine.idades].filter((v): v is string => Boolean(v)).map(escapeHtml).join(" · ");
 
+/** O que o botão do cartão diz. */
+const rotuloDoCartao = (c: ContextoDaPagina, p: Cartao) =>
+  `${texto(c.conteudo, "botao_ver")}<span class="sr">: ${escapeHtml(p.nome)}</span> <i aria-hidden="true">→</i>`;
+
+/**
+ * Com a página de produto no ar, o cartão leva a ela no lugar de abrir a ficha. Ela mostra o preço: na loja que não o
+ * mostra aqui, fica a ficha. "" = ficha.
+ */
+const paraOProduto = (c: ContextoDaPagina, p: Cartao) =>
+  ligado(c.conteudo, "mostrar_preco") ? linkDoCartao(c, p.slug, { classe: "ver" }, rotuloDoCartao(c, p)) : "";
+
 function cartao(c: ContextoDaPagina, p: Cartao): string {
   const nome = escapeHtml(p.nome);
   const foto = p.fotos[0]
@@ -145,7 +156,7 @@ function cartao(c: ContextoDaPagina, p: Cartao): string {
     `<article class="card rv"><div class="foto">${foto}</div><div class="info">` +
     (etiqueta ? `<span class="tag">${etiqueta}</span>` : "") +
     `<h3>${nome}</h3>${resumo ? `<p class="q">${resumo}</p>` : ""}${selo}${esgotado}<p class="kit">${linha}</p>` +
-    `<button class="ver" type="button" popovertarget="${idDaFicha(p)}">${texto(c.conteudo, "botao_ver")}<span class="sr">: ${nome}</span> <i aria-hidden="true">→</i></button>` +
+    (paraOProduto(c, p) || `<button class="ver" type="button" popovertarget="${idDaFicha(p)}">${rotuloDoCartao(c, p)}</button>`) +
     "</div></article>"
   );
 }
@@ -213,7 +224,7 @@ function grade(c: ContextoDaPagina, lista: readonly Grupo[]): string {
     filtro(c, lista) +
     "<main>" +
     parte(c, "grade", { tag: "section", id: "kits", classe: "kits" },
-      `<div class="in">${blocos}${nota ? `<p class="nota">${nota}</p>` : ""}</div>${visiveis.flatMap((g) => g.cartoes).map((p) => ficha(c, p)).join("")}`)
+      `<div class="in">${blocos}${nota ? `<p class="nota">${nota}</p>` : ""}</div>${visiveis.flatMap((g) => g.cartoes).filter((p) => !paraOProduto(c, p)).map((p) => ficha(c, p)).join("")}`)
   );
 }
 

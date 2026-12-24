@@ -10,7 +10,7 @@ import { escapeHtml } from "@/lib/campaigns/entry-page";
 
 import { valorDe } from "../campos";
 import { agruparPorProduto, pecasDe, reais } from "../catalogo/produtos";
-import { ancora, destinoDoLink, imagemDaFoto, imagemDoProduto, itens, ligado, logoDoInicio, parte, texto, textoCru, videoDoCampo } from "../partes";
+import { ancora, destinoDoLink, imagemDaFoto, imagemDoProduto, itens, ligado, linkDoCartao, logoDoInicio, parte, texto, textoCru, videoDoCampo } from "../partes";
 import { precoDeVenda } from "../sacola/conferir";
 import { botaoDaSacola, comprar, gavetaDaSacola, freteDasOpcoes } from "../sacola/marcacao";
 import { SCRIPT_DA_SACOLA } from "../sacola/script.gerado";
@@ -138,10 +138,18 @@ function fotoDaOferta(c: ContextoDaPagina, o: Oferta, lazy: boolean): string {
   return doProduto ? imagemDoProduto({ url: doProduto.url, alt: "" }, { carregamento, largura: 540, altura: 960, sizes: "(min-width:860px) 320px, 40vw" }) : "";
 }
 
+/** A página do produto, na opção de um produto só; "" = não há para onde ir. */
+const paraOProduto = (c: ContextoDaPagina, o: Oferta, html: string): string =>
+  o.produtos.length === 1 ? linkDoCartao(c, o.produtos[0].slug, {}, html) : "";
+
+/** A foto que leva à página do produto. O nome, ao lado, é o link que o teclado e o leitor de tela usam. */
+const fotoComLink = (c: ContextoDaPagina, o: Oferta, foto: string): string =>
+  (foto && paraOProduto(c, o, foto).replace("<a", () => '<a tabindex="-1" aria-hidden="true"')) || foto;
+
 /** A miniatura: botão que abre o vídeo, ou só a foto. */
-function miniatura(c: ContextoDaPagina, o: Oferta, classe: string, rotulo: string, lazy: boolean): string {
+function miniatura(c: ContextoDaPagina, o: Oferta, classe: string, rotulo: string, lazy: boolean, comLink = false): string {
   const foto = fotoDaOferta(c, o, lazy);
-  if (!video(o.item, "video")) return `<div class="thumb foto${classe}">${foto}</div>`;
+  if (!video(o.item, "video")) return `<div class="thumb foto${classe}">${comLink ? fotoComLink(c, o, foto) : foto}</div>`;
   return (
     `<button class="thumb${classe}" type="button" popovertarget="v-${o.n}" aria-label="Ver o vídeo: ${escapeHtml(o.nome)}">${foto}` +
     `<span class="play"><i>▶</i>${rotulo ? `<span>${rotulo}</span>` : ""}</span></button>`
@@ -226,8 +234,8 @@ function ficha(c: ContextoDaPagina, o: Oferta, i: number, base: Oferta | undefin
     : "";
   return (
     `<article class="ficha ${roupa(i)}" id="k${o.n}" data-sacola-ficha>${selo(o)}` +
-    `<div class="top">${miniatura(c, o, "", texto(c.conteudo, "video_rotulo"), true)}\n` +
-    `<div>${tag}<h3>${escapeHtml(o.nome)}</h3>${para}${qtd}${preco}${eco}</div></div>` +
+    `<div class="top">${miniatura(c, o, "", texto(c.conteudo, "video_rotulo"), true, true)}\n` +
+    `<div>${tag}<h3>${paraOProduto(c, o, escapeHtml(o.nome)) || escapeHtml(o.nome)}</h3>${para}${qtd}${preco}${eco}</div></div>` +
     `<div class="buy">${quantidade}${botao(c, o, "btn", textoDoBotao(c, o))}${sacola}</div></article>`
   );
 }

@@ -228,3 +228,18 @@ test("menu e logo só levam a página que está no ar; o logo fica mesmo sem lin
   assert.equal(semInicio.includes("Grupo"), false);
   assert.match(topo({ paginas: { "/": "no_ar" }, redirecionamentos: {} }), /<a class="cab-logo" href="\/s\/loja-exemplo">/);
 });
+
+const COM_PRODUTO = { paginas: { "/produto": "no_ar" as const }, redirecionamentos: {}, produto: "/produto" };
+
+test("com a página de produto no ar, o cartão leva a ela com a mesma cara e sem ficha; sem preço à vista, segue a ficha", () => {
+  const um = [produto("7")];
+  const sem = pagina(um).html;
+  const com = pagina(um, { mapa: COM_PRODUTO }).html;
+  assert.match(com, /<a class="ver" href="\/s\/loja-exemplo\/produto\/kit-exemplo-7">/);
+  assert.doesNotMatch(com, /popovertarget="k-|class="ficha"/);
+  assert.match(sem, /<button class="ver" type="button" popovertarget="k-kit-exemplo-7">/);
+  // A loja que não mostra preço aqui não o mostra pela porta de trás.
+  const escondido = pagina(um, { mapa: COM_PRODUTO, conteudo: { mostrar_preco: false } });
+  assert.equal(escondido.html, pagina(um, { mapa: { ...COM_PRODUTO, produto: null }, conteudo: { mostrar_preco: false } }).html);
+  assert.deepEqual(problemasDoHtml(pagina(um, { mapa: COM_PRODUTO }).inteira), []);
+});

@@ -176,6 +176,7 @@ export const CSS =
   ".hero .lead b+span{margin-left:0}" +
   ".card{position:relative}" +
   ".card .ver{width:100%;border:0;font-family:var(--f);line-height:1.5;text-align:left;cursor:pointer}" +
+  ".card a.ver{text-decoration:none}" +
   ".card .ver::after{content:\"\";position:absolute;inset:0;border-radius:24px}" +
   ".card .ver:focus-visible{outline:0}" +
   ".card .ver:focus-visible::after{outline:3px solid var(--laranja);outline-offset:3px}" +
