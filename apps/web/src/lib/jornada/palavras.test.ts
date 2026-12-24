@@ -127,3 +127,34 @@ test("sem a busca ligada não há recomendação de busca; a planilha tem as mes
 test("formato que mudar no banco quebra com o nome do campo", () => {
   assert.throws(() => lerPalavras({ ...banco(), gastoGoogle: "x" }), /palavras invalido: gastoGoogle/);
 });
+
+test("sem ads:manage a ordem das empatadas não segue o gasto, e as demais saem sem contagem", () => {
+  const r = montarPalavras(banco({
+    gastoGoogle: 30, custoPalavras: 30, totalPagas: 3,
+    pagas: [paga("cara", { custo: 20, cliques: 1 }), paga("clicada", { custo: 5, cliques: 50 })],
+    demais: { palavras: 1, custo: 5, cliques: 1, contatos: 0, pedidos: 0, vendido: 0 },
+  }), { ...OPCOES, veGasto: false });
+  assert.deepEqual(r.linhas.map((l) => l.nome), ["clicada", "cara", "outras palavras do anúncio"]);
+});
+
+test("a palavra que é a própria média da loja não é recomendada", () => {
+  const r = montarPalavras(banco({
+    gastoGoogle: 300, custoPalavras: 300, totalPagas: 1,
+    resumoPago: { pedidos: 3, pagos: 3, vendido: 1000, semPalavra: 0 },
+    pagas: [paga("a", { custo: 300, pedidos: 3, pagos: 3, vendido: 1000, perdido: 50 })],
+  }), OPCOES);
+  assert.deepEqual(r.recomendacoes, []);
+});
+
+test("10,4 ainda é a 10ª posição; as demais sem custo lido não viram zero; venda sem página aparece", () => {
+  assert.deepEqual(recomendar([{ ...boa, perdido: null, posicaoDeGraca: 10.4 }], 5, true), []);
+  const r = montarPalavras(banco({
+    totalPagas: 2, demais: { palavras: 1, custo: null, cliques: null, contatos: 2, pedidos: 0, vendido: 0 },
+    grupos: [{ pagina: "", dia: "2026-12-10", vendido: 300, pedidos: 1, pagos: 1, contatos: 0, consultas: [] }],
+  }), OPCOES);
+  const demais = r.linhas.find((l) => l.resto === "demais")!;
+  assert.deepEqual([demais.gasto, demais.cliques], [null, null]);
+  assert.equal(r.linhas.some((l) => l.resto === "sem_palavra"), false);
+  const graca = r.linhas.find((l) => l.tipo === "graca")!;
+  assert.deepEqual([graca.nome, graca.vendido, graca.pagina], ["não informada", 300, null]);
+});

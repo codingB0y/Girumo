@@ -12,7 +12,10 @@ import { periodoDoAtalho, somarDias, type AtalhoDoPeriodo, type Periodo } from "
 import { conferir, contagem, numero, type ModeloDeCredito } from "./relatorio";
 
 /** Motivos de visita do Google sem palavra (`motivosSemPalavra`). */
-export type SemPalavraPorMotivo = Record<"iphone" | "sem_palavra" | "link_repetido" | "esperando" | "nao_encontrado", number>;
+export type SemPalavraPorMotivo = Record<"iphone" | "sem_palavra" | "link_repetido" | "esperando" | "nao_encontrado", number> & {
+  /** Passou do teto de leitura: os números são o mínimo. */
+  parcial?: true;
+};
 
 export type TipoDaPalavra = "anuncio" | "graca";
 
@@ -70,7 +73,7 @@ const bancoSchema = z.object({
   totalPagas: contagem,
   pagas: z.array(paga),
   demais: z.object({
-    palavras: contagem, custo: numero, cliques: contagem, contatos: contagem, pedidos: contagem, vendido: numero,
+    palavras: contagem, custo: numeroOuNulo, cliques: contagem.nullable(), contatos: contagem, pedidos: contagem, vendido: numero,
   }).nullable(),
   resumoPago: z.object({ pedidos: contagem, pagos: contagem, vendido: numero, semPalavra: contagem }),
   resumoGraca: z.object({ pedidos: contagem, pagos: contagem, vendido: numero }),
@@ -94,7 +97,8 @@ export const MAX_DE_LINHAS = 500;
 const centavos = (v: number) => Math.round(v * 100);
 const umaCasa = (v: number) => Math.round(v * 10) / 10;
 const retornoDe = (vendido: number, gasto: number | null) => (gasto !== null && gasto > 0 ? Math.round((vendido / gasto) * 100) / 100 : null);
-const caminho = (pagina: string | null) => (pagina === null ? null : pagina.slice(Math.max(pagina.indexOf("/"), 0)));
+/** `""` = venda sem página de entrada guardada. */
+const caminho = (pagina: string | null) => (!pagina ? null : pagina.slice(Math.max(pagina.indexOf("/"), 0)));
 
 /**
  * Reparte os centavos do total entre as partes: cada uma leva o inteiro dela, e a sobra vai para os maiores restos. A
@@ -184,7 +188,7 @@ export function recomendar(candidatas: readonly Candidata[], media: number | nul
   const saida: Recomendacao[] = [];
 
   const verba = maior(
-    comVenda.filter((c) => media !== null && c.gasto !== null && c.gasto > 0 && c.vendido / c.gasto > media
+    comVenda.filter((c) => media !== null && c.gasto !== null && c.gasto > 0 && c.vendido / c.gasto > media * 1.001
       && c.perdido !== null && umaCasa(c.perdido) > PERDA_MINIMA),
     (c) => c.vendido,
   );
@@ -211,7 +215,7 @@ export function recomendar(candidatas: readonly Candidata[], media: number | nul
     });
   }
 
-  const falta = maior(comVenda.filter((c) => c.posicaoDeGraca === null || umaCasa(c.posicaoDeGraca) > 10), (c) => c.vendido);
+  const falta = maior(comVenda.filter((c) => c.posicaoDeGraca === null || Math.round(c.posicaoDeGraca) > 10), (c) => c.vendido);
   if (falta) {
     const onde = falta.posicaoDeGraca === null
       ? "De graça ela não apareceu no período."
@@ -236,9 +240,10 @@ export type OpcoesDaTela = {
 export function montarPalavras(b: PalavrasDoBanco, o: OpcoesDaTela): RespostaDasPalavras {
   // O custo das palavras mostradas e o das demais fecham, no centavo, no total delas; o resto do Google fecha a conta.
   const comCusto = b.pagas.filter((p) => p.custo !== null);
-  const partes = emCentavos([...comCusto.map((p) => p.custo!), ...(b.demais ? [b.demais.custo] : [])]);
+  const custoDasDemais = b.demais?.custo ?? null;
+  const partes = emCentavos([...comCusto.map((p) => p.custo!), ...(custoDasDemais === null ? [] : [custoDasDemais])]);
   const gastoDe = new Map(comCusto.map((p, i) => [p.chave, partes[i] / 100]));
-  const gastoDasDemais = b.demais ? partes[comCusto.length] / 100 : 0;
+  const gastoDasDemais = custoDasDemais === null ? null : partes[comCusto.length] / 100;
   const semPalavraEmCentavos = centavos(b.gastoGoogle) - partes.reduce((s, v) => s + v, 0);
 
   const anuncio: LinhaDePalavra[] = b.pagas.map((p) => {
@@ -271,7 +276,8 @@ export function montarPalavras(b: PalavrasDoBanco, o: OpcoesDaTela): RespostaDas
   let linhas = [...[...anuncio, ...graca.slice(0, MAX_DE_LINHAS)].sort(ordem), ...restos];
 
   const busca = { ligada: o.buscaLigada, lidoAte: b.buscaLidaAte };
-  const media = retornoDe(b.resumoPago.vendido, b.gastoGoogle);
+  // Sem arredondar: a palavra que é a própria média não está acima dela.
+  const media = b.gastoGoogle > 0 ? b.resumoPago.vendido / b.gastoGoogle : null;
   let recomendacoes = recomendar(
     b.pagas.map((p) => ({
       nome: p.nome ?? p.chave, gasto: gastoDe.get(p.chave) ?? null, vendido: p.vendido, pagos: p.pagos, perdido: p.perdido,
@@ -285,7 +291,9 @@ export function montarPalavras(b: PalavrasDoBanco, o: OpcoesDaTela): RespostaDas
   if (!o.veGasto) {
     linhas = linhas
       .filter((l) => l.resto !== "sem_palavra" && !(l.tipo === "anuncio" && l.resto === null && !l.cliques && !l.pedidos && !l.contatos))
-      .map((l) => ({ ...l, gasto: null, retorno: null }));
+      // Reordena sem o gasto: senão a ordem das empatadas em venda diria quem gastou mais.
+      .map((l) => ({ ...l, gasto: null, retorno: null, nome: l.resto === "demais" ? "outras palavras do anúncio" : l.nome }));
+    linhas = [...linhas.filter((l) => l.resto === null).sort(ordem), ...linhas.filter((l) => l.resto !== null)];
     recomendacoes = recomendacoes.filter((r) => r.tipo === "pagina");
   }
 
@@ -360,7 +368,7 @@ export function ehRespostaDasPalavras(v: unknown): v is RespostaDasPalavras {
     && !!r.periodo && !!r.totais && !!r.semPalavra;
 }
 
-const MOTIVOS: [keyof SemPalavraPorMotivo, string][] = [
+const MOTIVOS: [Exclude<keyof SemPalavraPorMotivo, "parcial">, string][] = [
   ["iphone", "de iPhone, que o Google não identifica"],
   ["link_repetido", "de link repetido"],
   ["esperando", "de hoje ou ontem, que o Google só entrega no dia seguinte"],
@@ -373,5 +381,6 @@ export function notaDoQueFalta(s: SemPalavraPorMotivo): string | null {
   const partes = MOTIVOS.filter(([m]) => s[m] > 0).map(([m, texto]) => `${s[m].toLocaleString("pt-BR")} ${texto}`);
   const total = MOTIVOS.reduce((soma, [m]) => soma + s[m], 0);
   if (total === 0) return null;
-  return `${quantos(total, "visita do Google ficou sem palavra", "visitas do Google ficaram sem palavra")}: ${partes.join("; ")}.`;
+  const frase = `${quantos(total, "visita do Google ficou sem palavra", "visitas do Google ficaram sem palavra")}: ${partes.join("; ")}.`;
+  return s.parcial ? `Pelo menos ${frase}` : frase;
 }

@@ -2,17 +2,18 @@
 -- apps/web/system/jornada/G4.md; a regra pura de cada lado em lib/jornada/palavra.ts e lib/jornada/palavras.ts.
 
 -- 1) A mesma palavra nos três lados (custo do Google, visita e busca de graça): minúscula, sem acento, um espaço só, sem +,
---    aspas e colchetes. Espelho de `chaveDaPalavra`. Sem `set`, de propósito: assim o banco embute a função na consulta em vez
---    de chamá-la linha a linha. Só usa funções de pg_catalog.
+--    aspas e colchetes. Espelho de `chaveDaPalavra`. Com `set search_path` o banco não a embute na consulta, e o advisor exige:
+--    por isso ela é chamada sobre textos já agrupados.
 create or replace function public.journey_word_key(p_texto text)
 returns text
 language sql
 immutable
 parallel safe
+set search_path = ''
 as $$
   select nullif(btrim(regexp_replace(
     regexp_replace(normalize(lower(p_texto), NFD), '[\u0300-\u036f]', '', 'g'),
-    '[\s\u00a0+"\[\]\u201c\u201d]+', ' ', 'g')), '');
+    '[\s\u00a0\u2007\u202f\ufeff+"\[\]\u201c\u201d]+', ' ', 'g')), '');
 $$;
 comment on function public.journey_word_key(text) is
   'Jornada: a chave que casa a palavra comprada, a da visita e a da busca de graça. Só service_role.';
@@ -132,20 +133,21 @@ begin
   ),
   -- A venda e o contato da busca de graça, por página de entrada e dia.
   venda_de_graca as (
-    select regexp_replace(cr.landing, '^www\.', '') as pagina, (v.em at time zone 'America/Sao_Paulo')::date as dia,
+    -- Sem página de entrada (visita antiga, só com o site de onde veio) a venda não some: cai em "não informada".
+    select coalesce(regexp_replace(cr.landing, '^www\.', ''), '') as pagina, (v.em at time zone 'America/Sao_Paulo')::date as dia,
            coalesce(sum(v.valor) filter (where v.paga), 0) as vendido, count(*) as pedidos,
            count(*) filter (where v.paga) as pagos
       from vendas v
       join public.journey_sale_credits cr on cr.tenant_id = p_tenant and cr.sale_id = v.venda and cr.model = p_credito
-     where v.tipo = 'organico' and cr.landing is not null
+     where v.tipo = 'organico'
      group by 1, 2
   ),
   -- Uma pessoa conta na primeira visita de graça dela no período.
   contato_de_graca as (
     select pagina, dia, count(*) as contatos from (
-      select distinct on (v.person_id) regexp_replace(v.landing_host, '^www\.', '') || v.landing_path as pagina, v.dia
+      select distinct on (v.person_id) coalesce(regexp_replace(v.landing_host, '^www\.', '') || v.landing_path, '') as pagina, v.dia
         from visitas v join contatos c on c.person_id = v.person_id
-       where v.kind = 'organico' and v.landing_host is not null and v.landing_path is not null
+       where v.kind = 'organico'
        order by v.person_id, v.started_at) p
      group by 1, 2
   ),
@@ -215,7 +217,7 @@ begin
        where p.ordem <= v_limite), '[]'::jsonb),
     'demais', (
       select case when count(*) > 0 then jsonb_build_object(
-               'palavras', count(*), 'custo', coalesce(sum(custo), 0), 'cliques', coalesce(sum(cliques), 0),
+               'palavras', count(*), 'custo', sum(custo), 'cliques', sum(cliques),
                'contatos', sum(contatos), 'pedidos', sum(pedidos), 'vendido', sum(vendido)) end
         from em_ordem where ordem > v_limite),
     'resumoPago', (

@@ -31,7 +31,7 @@ begin
     end loop;
     perform pg_temp.igual(f || ' para service_role', has_function_privilege('service_role', f, 'execute'), true);
   end loop;
-  perform pg_temp.igual('acento, +, aspas e colchetes', public.journey_word_key(E'  +CALÇA   "[Jeans]" “Ção”\u00a0x '), 'calca jeans cao x');
+  perform pg_temp.igual('acento, +, aspas e colchetes', public.journey_word_key(E'  +CALÇA   "[Jeans]" “Ção”\u00a0x\u2007y\u202fz\ufeff'), 'calca jeans cao x y z');
   perform pg_temp.igual('só sinal', public.journey_word_key(' + "" [] '), null::text);
   perform pg_temp.igual('nulo', public.journey_word_key(null), null::text);
 end $$;
@@ -121,6 +121,12 @@ begin
   perform pg_temp.igual('teto: as demais', array[jsonb_array_length(pg_temp.palavras(pg_temp.ta(), 1) -> 'pagas')::text,
     pg_temp.palavras(pg_temp.ta(), 1) #>> '{demais,palavras}', round((pg_temp.palavras(pg_temp.ta(), 1) #>> '{demais,custo}')::numeric, 2)::text],
     array['1', '1', '11.00']);
+
+  -- Venda de graça sem página de entrada guardada não some.
+  update public.journey_sale_credits set landing = null where sale_id = pg_temp.i(503);
+  r := pg_temp.palavras(pg_temp.ta());
+  perform pg_temp.igual('sem página: o grupo sem consultas', (select round((x ->> 'vendido')::numeric)::text || ':' || jsonb_array_length(x -> 'consultas')
+    from jsonb_array_elements(r -> 'grupos') x where x ->> 'pagina' = '' and (x ->> 'pedidos')::int = 1), '300:0');
 
   r := pg_temp.palavras(pg_temp.tb());
   perform pg_temp.igual('a outra loja só vê o dela', array[round((r ->> 'gastoGoogle')::numeric, 4)::text, r #>> '{resumoPago,pedidos}', jsonb_array_length(r -> 'grupos')::text,
