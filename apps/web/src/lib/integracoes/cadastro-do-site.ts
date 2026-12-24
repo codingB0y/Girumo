@@ -1,6 +1,7 @@
 // apps/web/src/lib/integracoes/cadastro-do-site.ts
 import { z } from "zod";
 
+import { lerJornada, type Jornada } from "@/lib/jornada/contatos";
 import { fonteDaBusca } from "@/lib/origem/fonte";
 import { normalizeWhatsappBR } from "@/lib/pages/phone";
 
@@ -25,6 +26,8 @@ const corpoSchema = z.strictObject({
   fbp: z.string().regex(COOKIE_DO_META).optional(),
   // Conhecido mas tolerante: qualquer coisa fora do formato vira null em `referrerLimpo`, nunca 400.
   referrer: z.unknown().optional(),
+  // "<visitante>.<visita>" da etiqueta da Jornada. Tolerante, como o `referrer`.
+  visita: z.unknown().optional(),
 });
 
 export type Utms = {
@@ -45,6 +48,8 @@ export type CadastroDoSite = {
   fbp: string | null;
   /** `origin + pathname` do site de onde a visita veio; sem query nem fragmento. */
   referrer: string | null;
+  /** A visita medida pela etiqueta, para ligar à pessoa. Não vai para `site_captures`. */
+  visita: Jornada | null;
 };
 
 export type LeituraDoCadastro = { ok: true; cadastro: CadastroDoSite } | { ok: false; erro: "corpo" | "numero" };
@@ -94,6 +99,7 @@ export function lerCadastro(bruto: unknown): LeituraDoCadastro {
       fbc: lido.data.fbc ?? null,
       fbp: lido.data.fbp ?? null,
       referrer: referrerLimpo(lido.data.referrer),
+      visita: lerJornada(lido.data.visita),
     },
   };
 }

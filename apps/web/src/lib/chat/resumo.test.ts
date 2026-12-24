@@ -221,3 +221,13 @@ test("sem texto livre para encolher: caem as últimas linhas, e o interesse e o 
   assert.deepEqual(rotulos.slice(-2), ["Interesse", "Código"]);
   assert.equal(resumo.texto.split("\n").length, resumo.linhas.length + 1, "uma linha de texto por item, mais a saudação");
 });
+
+test("teto menor: quem vai acrescentar algo ao texto pede espaço, e o texto livre encolhe primeiro", () => {
+  const r: Respostas = { ...RESPOSTAS, campos: { ...RESPOSTAS.campos, obs: "x".repeat(1200) } };
+  const a = andar(ROTEIRO, r);
+  assert.equal(a.tipo, "fim");
+  if (a.tipo !== "fim") return;
+  const resumo = montarResumo(ROTEIRO, a.trilha, r, a.no, null, TETO_DO_RESUMO - 6);
+  assert.ok(resumo.texto.length <= TETO_DO_RESUMO - 6, String(resumo.texto.length));
+  assert.ok(resumo.texto.endsWith("E-mail: ana@loja-exemplo.com.br\nCódigo AT-Q"), resumo.texto.slice(-60));
+});
