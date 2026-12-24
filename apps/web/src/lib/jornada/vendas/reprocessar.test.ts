@@ -31,9 +31,15 @@ function mundo(o: Partial<Record<"site" | "pagina" | "chat", CadastroAntigo[]>> 
   let estado: Record<string, unknown> = {};
   let ocupada = false;
   let passos = Infinity;
-  const pagina = (lista: CadastroAntigo[] = []): DepsDoReprocesso["ler"]["site"] => async (t, janela, depois, limite) => {
+  /** Chave do visitante -> a pessoa dele. */
+  const navegadores = new Map<string, string | null>();
+  const esquecidas: string[] = [];
+  const leituras: string[] = [];
+  const pagina = (etapa: string, lista: CadastroAntigo[] = []): DepsDoReprocesso["ler"]["site"] => async (t, janela, depois, limite) => {
     lojas.add(t);
-    return lista.filter((l) => l.em <= janela.ate && l.em >= janela.desde && (!depois || l.em > depois.em || (l.em === depois.em && l.id > depois.id))).slice(0, limite);
+    leituras.push(etapa);
+    // Cópia: o que o banco devolveu não muda depois, mesmo que a linha mude.
+    return structuredClone(lista.filter((l) => l.em <= janela.ate && l.em >= janela.desde && (!depois || l.em > depois.em || (l.em === depois.em && l.id > depois.id))).slice(0, limite));
   };
   const vendas = Array.from({ length: o.vendas ?? 0 }, (_, i) => ({ id: id(i), em: `2026-12-02T10:00:00.${String(i).padStart(6, "0")}+00:00` }));
   let ligada: () => boolean = () => true;
@@ -44,15 +50,29 @@ function mundo(o: Partial<Record<"site" | "pagina" | "chat", CadastroAntigo[]>> 
     fechar: async (f, fim) => { estado = JSON.parse(JSON.stringify(f.estado)); fins.push(fim); },
     loja: async () => ({ dominios: ["loja-exemplo.com.br", "www.loja-exemplo.com.br"], telefones: ["1133330000"] }),
     esquecidos: async () => new Map(o.esquecidos ?? []),
-    ler: { site: pagina(o.site), pagina: pagina(o.pagina), chat: pagina(o.chat) },
+    ler: { site: pagina("site", o.site), pagina: pagina("pagina", o.pagina), chat: pagina("chat", o.chat) },
+    visitantes: async (_t, chaves) => chaves.filter((c) => navegadores.has(c)).map((c) => ({ chave: c, pessoaId: navegadores.get(c) ?? null })),
+    // Como `journey_forget`: os visitantes dela ganham outra chave.
+    esquecer: async (_t, pessoa) => {
+      esquecidas.push(pessoa);
+      for (const [c, p] of navegadores) if (p === pessoa) navegadores.delete(c);
+      return true;
+    },
+    apagarSemPessoa: async (_t, chaves) => { for (const c of chaves) if (navegadores.get(c) === null) navegadores.delete(c); },
     medidas: async (_t, _e, linhas) => new Set(linhas.map((l) => l.id).filter((x) => o.medidas?.includes(x))),
     gravarPacote: async (_t, p) => {
       if (o.quebra && pacotes.length === 3 && o.quebra === "banco") throw new Error("journey_ingest: 57014");
       pacotes.push(p);
+      if (!o.recusa?.includes(p.at) && !o.esquecidaAntes?.includes(p.at) && !navegadores.has(p.visitor_key)) navegadores.set(p.visitor_key, null);
       if (o.recusa?.includes(p.at)) throw new Error(`journey_ingest: ${o.codigoDaRecusa ?? "P0001"}`);
       return o.esquecidaAntes?.includes(p.at) ? { visitaId: null, visitanteId: null, pessoaId: null } : { visitaId: "v", visitanteId: "g", pessoaId: null };
     },
-    identificar: async (_t, i) => { pessoas.push(i); return "p"; },
+    identificar: async (_t, i) => {
+      pessoas.push(i);
+      const pessoa = `pessoa ${i.chaves[0].valor}`;
+      navegadores.set(i.visitante!, pessoa);
+      return pessoa;
+    },
     vendasDesde: async (_t, _d, depois, limite) => vendas.filter((v) => !depois || v.em > depois.em).slice(0, limite),
     creditar: async (_t, ids) => { creditadas.push(...ids); return 0; },
   };
@@ -69,7 +89,7 @@ function mundo(o: Partial<Record<"site" | "pagina" | "chat", CadastroAntigo[]>> 
     }, deps);
   };
   return {
-    rodar, automatico, deps, pacotes, pessoas, creditadas, fins, lojas, ocupar: () => { ocupada = true; }, consertar: () => { o.quebra = undefined; },
+    rodar, automatico, deps, navegadores, esquecidas, leituras, pacotes, pessoas, creditadas, fins, lojas, ocupar: () => { ocupada = true; }, consertar: () => { o.quebra = undefined; },
     estado: () => estado, guardar: (e: Record<string, unknown>) => { estado = e; }, desligarQuando: (f: () => boolean) => { ligada = () => !f(); },
   };
 }
@@ -261,4 +281,81 @@ test("o banco recusa linhas: o log só conta, sem id nem dado", async (t) => {
   const m = mundo({ site: [cadastro(1), cadastro(2), cadastro(3)], recusa: [cadastro(1).em, cadastro(2).em] });
   await m.rodar();
   assert.deepEqual(log.mock.calls.map((c) => c.arguments), [[`[jornada/reprocessar] loja ${LOJA}: site: 2 recusadas`]]);
+});
+
+const trio = () => ({
+  site: [cadastro(1), cadastro(2, { telefone: "+5511900000002" })],
+  pagina: [cadastro(3), cadastro(4, { telefone: "+5511900000002" })],
+  chat: [cadastro(5), cadastro(6, { telefone: null }), cadastro(7, { telefone: "+5511900000002" }), cadastro(8, { telefone: null })],
+});
+/** De quem sobrou navegador: as superfícies das linhas cujo visitante ainda está sob a chave delas. */
+const sobraram = (m: ReturnType<typeof mundo>) => m.pacotes.filter((p) => m.navegadores.has(p.visitor_key)).map((p) => Number(p.at.slice(17, 19))).sort();
+
+test("esquecida entre a leitura e a gravação: nas três etapas, o que foi gravado sai, e o das outras fica", async () => {
+  const linhas = trio();
+  const m = mundo(linhas);
+  const gravar = m.deps.gravarPacote;
+  m.deps.gravarPacote = async (t, p) => {
+    // Na primeira gravação de cada etapa, `journey_forget` marca as linhas dela e a conversa sem telefone do navegador dela.
+    for (const l of linhas[p.surface as "site" | "pagina" | "chat"]) if ([1, 3, 5, 6].includes(Number(l.id.slice(-2)))) l.esquecido = true;
+    return gravar(t, p);
+  };
+  assert.deepEqual(conta(await m.rodar()), [true, 8, 0, 0]);
+  assert.deepEqual(sobraram(m), [2, 4, 7, 8]);
+  assert.deepEqual(m.esquecidas, ["pessoa 1100000001", "pessoa 1100000001", "pessoa 1100000001"], "uma vez por pessoa em cada lote");
+});
+
+test("esquecida só pelo telefone (contato do Bling) no meio do lote: a varredura também pega, e o das outras fica", async () => {
+  const m = mundo({ site: [cadastro(1), cadastro(2, { telefone: "+5511900000002" }), cadastro(3)] });
+  let leituras = 0;
+  m.deps.esquecidos = async () => new Map((leituras++ === 0 ? [] : [["1100000001", AGORA]]) as [string, number][]);
+  await m.rodar();
+  assert.deepEqual(sobraram(m), [2]);
+});
+
+test("morreu entre gravar e varrer: a volta seguinte acha a linha marcada e varre", async () => {
+  const linhas = [cadastro(1), cadastro(2, { telefone: "+5511900000002" })];
+  const m = mundo({ site: linhas });
+  const avancar = m.deps.avancar;
+  m.deps.avancar = async () => { throw new Error("journey_sources: 57014"); };
+  await assert.rejects(m.rodar());
+  linhas[0].esquecido = true;
+  m.deps.avancar = avancar;
+  m.pacotes.length = 0;
+  const chaves = [...m.navegadores.keys()];
+  assert.equal(chaves.length, 2);
+  assert.deepEqual(conta(await m.rodar()), [true, 1, 1, 0]);
+  assert.deepEqual([...m.navegadores.keys()], [chaves[1]]);
+});
+
+test("a linha que caiu no meio da gravação também é varrida, e o erro sobe", async () => {
+  const linhas = [cadastro(1)];
+  const m = mundo({ site: linhas });
+  m.deps.identificar = async () => {
+    linhas[0].esquecido = true;
+    throw new Error("journey_identify: 57014");
+  };
+  await assert.rejects(m.rodar(), { message: "journey_identify: 57014" });
+  assert.equal(m.navegadores.size, 0);
+});
+
+test("varredura que falha não deixa o ponto andar; a volta seguinte termina o serviço", async () => {
+  const linhas = [cadastro(1), cadastro(2, { telefone: "+5511900000002" })];
+  const m = mundo({ site: linhas });
+  const [gravar, esquecer] = [m.deps.gravarPacote, m.deps.esquecer];
+  m.deps.gravarPacote = async (t, p) => { linhas[0].esquecido = true; return gravar(t, p); };
+  m.deps.esquecer = async () => { throw new Error("journey_forget: 57014"); };
+  await assert.rejects(m.rodar(), { message: "journey_forget: 57014" });
+  assert.equal(m.estado().etapa, "site");
+  assert.equal(m.estado().depois, null);
+  m.deps.esquecer = esquecer;
+  await m.rodar();
+  assert.equal(m.navegadores.size, 1);
+  assert.deepEqual(m.esquecidas, ["pessoa 1100000001"]);
+});
+
+test("nada gravado no lote: não relê", async () => {
+  const m = mundo({ site: [cadastro(1, { daConversa: true })] });
+  await m.rodar();
+  assert.deepEqual(m.leituras, ["site", "pagina", "chat"]);
 });

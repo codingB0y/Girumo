@@ -12,7 +12,7 @@ import * as antigos from "@/lib/stores/jornada-reprocessar";
 import type { CadastroAntigo, EtapaDeCadastro, LerCadastros, OrigemAntiga } from "@/lib/stores/jornada-reprocessar";
 import { enderecosDaLoja, lerSite } from "@/lib/stores/jornada-sites";
 import { creditarVendas } from "@/lib/stores/jornada-vendas";
-import { gravarPacote, identificar, type CorpoDaIngestao } from "@/lib/stores/jornada-visitas";
+import { esquecer, gravarPacote, identificar, type CorpoDaIngestao } from "@/lib/stores/jornada-visitas";
 import { getJourneyEnabled } from "@/lib/stores/tenant-settings";
 
 import { telefoneDePessoa } from "./bling";
@@ -47,6 +47,9 @@ export type DepsDoReprocesso = {
   medidas: typeof antigos.comVisitaMedida;
   gravarPacote: typeof gravarPacote;
   identificar: typeof identificar;
+  visitantes: typeof antigos.visitantesDasChaves;
+  esquecer: typeof esquecer;
+  apagarSemPessoa: typeof antigos.apagarVisitantesSemPessoa;
   vendasDesde: typeof vendasDesde;
   creditar: typeof creditarVendas;
 };
@@ -64,6 +67,9 @@ export const DEPS_DO_REPROCESSO: DepsDoReprocesso = {
   medidas: antigos.comVisitaMedida,
   gravarPacote,
   identificar,
+  visitantes: antigos.visitantesDasChaves,
+  esquecer,
+  apagarSemPessoa: antigos.apagarVisitantesSemPessoa,
   vendasDesde,
   creditar: creditarVendas,
 };
@@ -144,16 +150,21 @@ function entradaDe(o: OrigemAntiga, w: Superficie, dominios: readonly string[]):
 
 type Loja = { tenantId: string; dominios: string[]; telefones: ReadonlySet<string>; esquecidos: ReadonlyMap<string, number> };
 
-/** `true` = a visita está lá, nova ou de antes. */
-async function gravarCadastro(deps: DepsDoReprocesso, loja: Loja, etapa: EtapaDeCadastro, l: CadastroAntigo): Promise<boolean> {
+/** A pessoa deste telefone pediu para ser esquecida depois do cadastro. */
+const esquecidaPeloTelefone = (chave: string, l: CadastroAntigo, esquecidos: Loja["esquecidos"]): boolean =>
+  Date.parse(l.em) <= (esquecidos.get(chave) ?? -Infinity);
+
+/** `true` = a visita está lá, nova ou de antes. `vaiGravar` é chamada antes da primeira escrita. */
+async function gravarCadastro(deps: DepsDoReprocesso, loja: Loja, etapa: EtapaDeCadastro, l: CadastroAntigo, vaiGravar: () => void): Promise<boolean> {
   const chave = telefoneDePessoa(l.telefone, loja.telefones);
   // Conversa que não virou cadastro tem visita, sem pessoa. Cadastro sem telefone que sirva não diz de quem é.
   if (!chave && !(etapa === "chat" && l.telefone === null)) return false;
   const quando = new Date(l.em);
-  if (chave && quando.getTime() <= (loja.esquecidos.get(chave) ?? -Infinity)) return false;
+  if (chave && esquecidaPeloTelefone(chave, l, loja.esquecidos)) return false;
   const entry = entradaDe(l.origem, etapa, loja.dominios);
   if (!entry) return false;
   const [visitante, visita] = [chaveDaLinha("visitante", loja.tenantId, etapa, l.id), chaveDaLinha("visita", loja.tenantId, etapa, l.id)];
+  vaiGravar();
   const gravada = await deps.gravarPacote(loja.tenantId, {
     visitor_key: visitante, visit_key: visita, at: l.em, device: null, consent: "sem_resposta", consent_version: null,
     origin: "retroativo", surface: etapa, entry, city: null, region: null, events: [], pages: [],
@@ -165,6 +176,42 @@ async function gravarCadastro(deps: DepsDoReprocesso, loja: Loja, etapa: EtapaDe
     await deps.identificar(loja.tenantId, { visitante, visita, chaves: [{ tipo: "telefone", valor: chave }], via: "retroativo", leadId: null, quando });
   }
   return true;
+}
+
+/**
+ * `journey_forget` pode rodar entre a leitura do lote e a gravação, e a linha recriaria a pessoa. Depois de gravar, o lote é
+ * relido: do que foi percorrido e está esquecido, o navegador com a chave da linha foi escrito depois do esquecimento
+ * (`journey_forget` troca a chave dos dela). Com pessoa, esquece de novo; sem pessoa, apaga. Vale também para quem já vinha
+ * marcada: é o que recupera a volta que morreu entre gravar e varrer. Lança = o ponto não anda.
+ */
+async function varrer(
+  deps: DepsDoReprocesso,
+  loja: Loja,
+  etapa: EtapaDeCadastro,
+  a: Andamento,
+  percorridas: readonly CadastroAntigo[],
+  gravou: boolean,
+): Promise<void> {
+  if (percorridas.length === 0) return;
+  let frescas = new Map<string, CadastroAntigo>();
+  let esquecidos = loja.esquecidos;
+  if (gravou) {
+    const [linhas, depois] = await Promise.all([deps.ler[etapa](loja.tenantId, a, a.depois, LOTE), deps.esquecidos(loja.tenantId)]);
+    frescas = new Map(linhas.map((l) => [l.id, l]));
+    esquecidos = depois;
+  }
+  const chaves = percorridas
+    .filter((l) => {
+      const agora = frescas.get(l.id) ?? l;
+      const chave = telefoneDePessoa(agora.telefone, loja.telefones);
+      return agora.esquecido || (chave !== null && esquecidaPeloTelefone(chave, agora, esquecidos));
+    })
+    .map((l) => chaveDaLinha("visitante", loja.tenantId, etapa, l.id));
+  if (chaves.length === 0) return;
+  const achados = await deps.visitantes(loja.tenantId, chaves);
+  for (const pessoa of new Set(achados.flatMap((g) => g.pessoaId ?? []))) await deps.esquecer(loja.tenantId, pessoa);
+  const soltos = achados.filter((g) => g.pessoaId === null).map((g) => g.chave);
+  if (soltos.length > 0) await deps.apagarSemPessoa(loja.tenantId, soltos);
 }
 
 /** O banco recusou o dado desta linha, e recusaria sempre. `22P0x` = nem virou jsonb. */
@@ -225,12 +272,16 @@ export async function percorrer(
     const medidas = await deps.medidas(tenantId, etapa, linhas);
     let ultima: CadastroAntigo | null = null;
     let recusadas = 0;
+    /** Com a que caiu no meio da gravação, se houve. */
+    const percorridas: CadastroAntigo[] = [];
+    let gravou = false;
     try {
       for (const l of linhas) {
         if (acabou()) break;
+        percorridas.push(l);
         let entrou = false;
         try {
-          entrou = !l.esquecido && !l.daConversa && !medidas.has(l.id) && (await gravarCadastro(deps, loja, etapa, l));
+          entrou = !l.esquecido && !l.daConversa && !medidas.has(l.id) && (await gravarCadastro(deps, loja, etapa, l, () => { gravou = true; }));
         } catch (e) {
           if (!recusado(e)) throw e;
           recusadas += 1;
@@ -241,6 +292,8 @@ export async function percorrer(
       }
     } finally {
       if (recusadas > 0) console.warn(`[jornada/reprocessar] loja ${tenantId}: ${etapa}: ${recusadas} recusadas`);
+      // Antes de o ponto andar: se a varredura falha, o lote é lido de novo.
+      await varrer(deps, loja, etapa, a, percorridas, gravou);
       const acabaram = linhas.length < LOTE && ultima === (linhas.at(-1) ?? null);
       if (acabaram) await avancar(ultimaDaEtapa);
       else if (ultima) await avancar({ depois: { id: ultima.id, em: ultima.em } });

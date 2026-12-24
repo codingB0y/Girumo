@@ -5,18 +5,18 @@ import { after, before, beforeEach, test } from "node:test";
 
 import { sha256Hex } from "@/lib/meta/dados-do-cliente";
 
-import { cadastrosDaPagina, cadastrosDoSite, comVisitaMedida, conversas, telefonesEsquecidos, type CadastroAntigo } from "./jornada-reprocessar";
+import { cadastrosDaPagina, cadastrosDoSite, apagarVisitantesSemPessoa, comVisitaMedida, conversas, telefonesEsquecidos, visitantesDasChaves, type CadastroAntigo } from "./jornada-reprocessar";
 
 const LOJA = "aaaaaaaa-0000-4000-8000-000000000001";
 const EM = "2026-12-24T10:00:00.123456+00:00";
 const JANELA = { desde: "2026-12-01T00:00:00.000Z", ate: "2026-12-24T12:00:00.000Z" };
-let chamadas: { tabela: string; busca: URLSearchParams }[] = [];
+let chamadas: { tabela: string; busca: URLSearchParams; metodo: string }[] = [];
 let tabelas: Record<string, unknown[]> = {};
 let erro: string | null = null;
 const servidor = createServer((req, res) => {
   const url = new URL(req.url ?? "/", "http://x");
   const tabela = url.pathname.replace("/rest/v1/", "");
-  chamadas.push({ tabela, busca: url.searchParams });
+  chamadas.push({ tabela, busca: url.searchParams, metodo: req.method ?? "" });
   if (tabela === erro) return res.writeHead(400, { "content-type": "application/json" }).end(JSON.stringify({ code: "57014", message: "+5511900000001" }));
   res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(tabelas[tabela] ?? []));
 });
@@ -125,4 +125,18 @@ test("`_fbp` comprido vai em lotes que cabem na URL", async () => {
   const tamanhos = chamadas.filter((c) => c.tabela === "journey_visits").map((c) => String(c.busca).length);
   assert.ok(tamanhos.length > 1);
   assert.ok(Math.max(...tamanhos) < 8_000, String(Math.max(...tamanhos)));
+});
+
+test("os navegadores das chaves do reprocessamento, e apagar os sem pessoa: tudo da loja, em lotes", async () => {
+  tabelas.journey_visitors = [{ visitor_key: "a", person_id: null }, { visitor_key: "b", person_id: "p1" }];
+  const chaves = Array.from({ length: 101 }, (_, i) => `k${i}`);
+  assert.deepEqual((await visitantesDasChaves(LOJA, chaves)).slice(0, 2), [{ chave: "a", pessoaId: null }, { chave: "b", pessoaId: "p1" }]);
+  assert.equal(chamadas.length, 2);
+  await apagarVisitantesSemPessoa(LOJA, ["a"]);
+  const apagou = chamadas[2];
+  assert.deepEqual([apagou.metodo, apagou.busca.get("visitor_key"), apagou.busca.get("person_id")], ["DELETE", 'in.(a)', "is.null"]);
+  soDaLoja();
+  erro = "journey_visitors";
+  await assert.rejects(visitantesDasChaves(LOJA, ["a"]), { message: "journey_visitors: 57014" });
+  await assert.rejects(apagarVisitantesSemPessoa(LOJA, ["a"]), { message: "journey_visitors: 57014" });
 });

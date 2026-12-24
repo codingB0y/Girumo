@@ -10,7 +10,7 @@ import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 /**
  * O que o reprocessamento da Jornada lê do que a Girumo já tinha: cadastros do site, das páginas dela e conversas do chat.
- * Só leitura. Service-role passa por cima do RLS: o `.eq("tenant_id")` de cada consulta é a proteção real. Erro do banco
+ * Só lê, menos a varredura de quem foi esquecida no meio de um lote (`apagarVisitantesSemPessoa`). Service-role passa por cima do RLS: o `.eq("tenant_id")` de cada consulta é a proteção real. Erro do banco
  * sobe só com o código.
  */
 
@@ -214,4 +214,25 @@ export async function telefonesEsquecidos(tenantId: string): Promise<Map<string,
     }
   }
   return telefones;
+}
+
+/** Dos navegadores com estas chaves, a pessoa de cada um. Para a varredura de quem foi esquecida no meio de um lote. */
+export async function visitantesDasChaves(tenantId: string, chaves: string[]): Promise<{ chave: string; pessoaId: string | null }[]> {
+  const achados: { chave: string; pessoaId: string | null }[] = [];
+  for (let i = 0; i < chaves.length; i += LOTE) {
+    const { data, error } = await getSupabaseAdmin()
+      .from("journey_visitors").select("visitor_key, person_id").eq("tenant_id", tenantId).in("visitor_key", chaves.slice(i, i + LOTE));
+    if (error) throw falha("journey_visitors", error);
+    for (const g of (data ?? []) as { visitor_key: string; person_id: string | null }[]) achados.push({ chave: g.visitor_key, pessoaId: g.person_id });
+  }
+  return achados;
+}
+
+/** Só os sem pessoa; a visita vai junto (cascata). Quem tem pessoa sai por `journey_forget`. */
+export async function apagarVisitantesSemPessoa(tenantId: string, chaves: string[]): Promise<void> {
+  for (let i = 0; i < chaves.length; i += LOTE) {
+    const { error } = await getSupabaseAdmin()
+      .from("journey_visitors").delete().eq("tenant_id", tenantId).in("visitor_key", chaves.slice(i, i + LOTE)).is("person_id", null);
+    if (error) throw falha("journey_visitors", error);
+  }
 }
