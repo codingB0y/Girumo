@@ -160,7 +160,8 @@ test("pagar: a Yampi recebe os itens, a página e o visitante; sacola e checkout
   await comprar(page, "Vestido Verde").click();
   await expect(pagar(page)).toHaveAttribute("href", /TOKEN00101:1,TOKEN00102:1/);
   const visitante = (await page.evaluate(() => (window as unknown as { Girumo: { visita(): string } }).Girumo.visita())).split(".")[0];
-  // O Playwright não vê o último envio de quem sai: solta a fila antes de a página ir embora.
+  // O Playwright perde o último envio de quem sai: solta a fila no clique, e a Yampi demora o bastante para ele chegar.
+  loja.esperaDaYampi = 500;
   await page.evaluate(() => window.addEventListener("click", () => setTimeout(() => window.dispatchEvent(new Event("pagehide")), 0)));
   await pagar(page).click();
   await page.waitForURL(`https://${PAGAR}/**`);
@@ -178,6 +179,7 @@ test("compra direta: o link leva a quantidade da ficha e o visitante, sem passar
   await page.goto(PAGINA);
   await ligada(page);
   await page.getByLabel("Quantidade").fill("4");
+  loja.esperaDaYampi = 500;
   await page.evaluate(() => window.addEventListener("click", () => setTimeout(() => window.dispatchEvent(new Event("pagehide")), 0)));
   await comprar(page, "Direto: Conjunto Azul").click();
   await page.waitForURL(`https://${PAGAR}/**`);
@@ -335,7 +337,8 @@ test("teclado: foco preso, Esc fecha e devolve o foco, espaço aciona o Comprar"
   await page.keyboard.press("Escape");
   await expect(gaveta(page)).toBeHidden();
   await expect(comprar(page, "Conjunto Azul")).toBeFocused();
-  expect(await page.locator("[data-acao]").count()).toBe(0);
+  // O `close` da gaveta chega logo depois de ela sumir.
+  await expect(page.locator("[data-acao]")).toHaveCount(0);
 });
 
 test("toque duplo no Comprar põe um só e não fecha a gaveta", async ({ page }) => {
