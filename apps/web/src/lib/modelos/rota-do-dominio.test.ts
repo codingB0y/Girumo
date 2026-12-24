@@ -50,6 +50,7 @@ function mundo(o: { desligada?: boolean; quebra?: boolean; pelaUrlInterna?: bool
     pagina: async (t, c) => PAGINAS[t][c] ?? null,
     medidor: async () => null,
     produtos: async () => [],
+    itens: async () => [],
     modelo: (id) => (id === "produto" ? { modelo: { ...modeloDeTeste, filhos: "produto" } } : { modelo: modeloDeTeste }),
     paraABusca: async (t) => (t === A ? [{ caminho: "/", publicadaEm: "2026-12-24T12:00:00Z" }, { caminho: "/vip", publicadaEm: null }] : []),
     donoDoLink: async (slug) => LINKS[slug] ?? null,

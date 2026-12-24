@@ -5,7 +5,7 @@ import { BIO_DOMINIO, hostnameFromHostHeader, isFirstPartyHost, LINK_NAO_ENCONTR
 import { handleShortLinkClick } from "@/lib/links/short-link-click";
 import { buildCsp, generateNonce, type NonceSurface } from "@/lib/security/csp";
 import { activeDomainsAt, type ActiveDomain } from "@/lib/stores/custom-domains";
-import { listarProdutosDaPagina } from "@/lib/stores/store-products";
+import { listarItensDoCarrinho, listarProdutosDaPagina } from "@/lib/stores/store-products";
 import { getTrackedLinkBySlug } from "@/lib/stores/tracked-links";
 
 import { ajustesDaLoja, mapaDaLoja, medidorDaLoja, paginaPublicada, paginasDaBusca } from "./cache";
@@ -31,6 +31,7 @@ const DEPS = {
   medidor: medidorDaLoja,
   modelo: modeloPronto,
   produtos: listarProdutosDaPagina,
+  itens: listarItensDoCarrinho,
   paraABusca: paginasDaBusca,
   /** De quem é o link de campanha. */
   donoDoLink: async (slug: string): Promise<string | null> => (await getTrackedLinkBySlug(slug))?.tenant_id ?? null,

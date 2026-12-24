@@ -88,8 +88,7 @@ function mundo(o: Opcoes = {}) {
   const rota: DepsDaRota = {
     comBanco: () => true,
     lojaDoEndereco: async (e) => LOJAS[e] ?? null,
-    donoDoHost: async (host) => (host === "links.loja-a.com.br" ? A : null),
-    dominio: async (host) => (host === "loja-a.com.br" ? { tenantId: A, purpose: "site" } : host === "links.loja-a.com.br" ? { tenantId: A, purpose: "links" } : null),
+    donoDoHost: async (host, uso) => (host === (uso === "site" ? "loja-a.com.br" : "links.loja-a.com.br") ? A : null),
     ajustes: async (tenantId) => ({ endereco: tenantId === A ? "loja-a" : "loja-b", marca: {}, rastreio: { pixel: null, ga4: null } }),
     pagina: async (tenantId, caminho) => PAGINAS[`${tenantId}${caminho}`] ?? null,
     mapa: async () => ({ paginas: { "/vip": "no_ar" }, redirecionamentos: {} }),
@@ -351,7 +350,7 @@ test("o script do modelo manda exatamente os campos que a rota lê", () => {
   for (const campo of ["whatsapp", "event_id", "page_url", "referrer", "site"]) assert.match(corpo, new RegExp(`\\b${campo}:`), campo);
   const html = modeloGrupoVip.corpo({
     modo: "publica", conteudo: {}, marca: { nome: "", logo: null, cores: { principal: "", destaque: "", fundo: "", texto: "" }, cnpj: null, endereco: null, whatsapp: null, instagram: null, politicas: [] },
-    escondidas: [], produtos: [], filho: null, endereco: (c) => c, foto: () => null,
+    escondidas: [], produtos: [], venda: null, filho: null, endereco: (c) => c, foto: () => null,
   });
   for (const campo of ["whatsapp", "event_id", "page_url", "referrer", "site"]) assert.ok(html.includes(`name="${campo}"`), campo);
   assert.ok(html.includes('action="/api/p/site/cadastro"'));

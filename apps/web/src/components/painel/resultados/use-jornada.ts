@@ -24,5 +24,5 @@ export function useJornada() {
     setResposta(null);
     setVez((v) => v + 1);
   }, [falhou]);
-  return { estado: resposta?.estado ?? null, perguntarDeNovo };
+  return { estado: resposta?.estado ?? null, falhou, perguntarDeNovo };
 }

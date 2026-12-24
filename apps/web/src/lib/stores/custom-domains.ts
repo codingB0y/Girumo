@@ -86,10 +86,10 @@ export async function getActiveDomain(hostname: string): Promise<Pick<CustomDoma
   return { tenantId, purpose };
 }
 
-/** Dono de um domínio de LINKS ativo: o do site não tem link da bio, `/s/…` nem `/rastreio`. */
-export async function getActiveDomainTenant(hostname: string): Promise<string | null> {
+/** Dono de um domínio ativo naquele uso. O padrão é o de LINKS: o do site não tem link da bio, `/s/…` nem `/rastreio`. */
+export async function getActiveDomainTenant(hostname: string, purpose: DomainPurpose = "links"): Promise<string | null> {
   const domain = await getActiveDomain(hostname);
-  return domain?.purpose === "links" ? domain.tenantId : null;
+  return domain?.purpose === purpose ? domain.tenantId : null;
 }
 
 export type ActiveDomain = Pick<CustomDomain, "tenantId" | "purpose" | "hostname" | "aliasHostname">;

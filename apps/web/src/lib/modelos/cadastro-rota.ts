@@ -7,7 +7,7 @@ import { textoAte } from "@/lib/chat/api-publica";
 import { hashIp } from "@/lib/pages/analytics";
 import { normalizeWhatsappBR } from "@/lib/pages/phone";
 import { checkRateLimit } from "@/lib/security/rate-limit";
-import { getActiveDomain, getActiveDomainTenant } from "@/lib/stores/custom-domains";
+import { getActiveDomainTenant } from "@/lib/stores/custom-domains";
 import { USE_SUPABASE } from "@/lib/stores/use-supabase";
 
 import { cadastrar, eventIdValido, sha256, type Cadastrado, type DepsDoCadastro } from "./cadastro";
@@ -15,7 +15,7 @@ import { ajustesDaLoja, lojaDoEndereco, mapaDaLoja, paginaPublicada } from "./ca
 import { caminhoValido } from "./caminho";
 import { conteudoSeguro, UUID_RE } from "./campos";
 import { conteudoNaVersao, modeloPronto } from "./registro";
-import { acharLoja, lerLoja, type Loja } from "./rota-publica";
+import { acharLoja } from "./rota-publica";
 
 /**
  * `POST /api/p/site/cadastro`: o formulário de uma página-modelo (grupo VIP e quiz). A loja sai do endereço da página
@@ -30,7 +30,6 @@ const DEPS = {
   comBanco: () => USE_SUPABASE,
   lojaDoEndereco,
   donoDoHost: getActiveDomainTenant,
-  dominio: getActiveDomain,
   ajustes: ajustesDaLoja,
   pagina: paginaPublicada,
   mapa: mapaDaLoja,
@@ -73,7 +72,7 @@ function pronto(querJson: boolean, c: Cadastrado | null): Response {
     : pagina("Recebido", "", 200);
 }
 
-function outraOrigem(origin: string | null, host: string): boolean {
+export function outraOrigem(origin: string | null, host: string): boolean {
   if (!origin) return false;
   try {
     return new URL(origin).host !== host;
@@ -93,10 +92,10 @@ function campos(texto: string, querJson: boolean): Record<string, string> | null
   return Object.fromEntries(Object.entries(bruto).filter((e): e is [string, string] => typeof e[1] === "string"));
 }
 
-/** A página do formulário: a que o script mandou ou o `Referer`, e só do mesmo host do pedido. */
-function paginaDoPedido(corpo: Record<string, string>, req: Request, host: string): URL | null {
+/** A página que o pedido diz, só do mesmo host dele. */
+export function paginaDoPedido(endereco: string, host: string): URL | null {
   try {
-    const url = new URL(corpo.page_url || req.headers.get("referer") || "");
+    const url = new URL(endereco);
     return (url.protocol === "https:" || url.protocol === "http:") && url.host === host ? url : null;
   } catch {
     return null;
@@ -104,7 +103,7 @@ function paginaDoPedido(corpo: Record<string, string>, req: Request, host: strin
 }
 
 /** `/s/<loja>/<caminho>` na Girumo, `/s/<caminho>` no domínio de links, `/<caminho>` no domínio do site. */
-function pedacos(url: URL): { primeiro: string; caminho: string } | null {
+export function pedacos(url: URL): { primeiro: string; caminho: string } | null {
   const inteiro = url.pathname.replace(/\/+$/, "") || "/";
   const [vazio, s, ...resto] = inteiro.split("/");
   const naGirumo = isFirstPartyHost(hostnameFromHostHeader(url.host));
@@ -112,13 +111,6 @@ function pedacos(url: URL): { primeiro: string; caminho: string } | null {
   if (!naGirumo) return { primeiro: SITE_DOMINIO, caminho: `/${resto.join("/")}` };
   const [loja, ...caminho] = resto;
   return loja ? { primeiro: loja, caminho: `/${caminho.join("/")}` } : null;
-}
-
-async function lojaDaPagina(req: Request, { primeiro, caminho }: { primeiro: string; caminho: string }, deps: DepsDaRota): Promise<Loja | null> {
-  if (primeiro !== RAIZ_DOMINIO) return acharLoja(req, primeiro, caminho, deps);
-  const host = hostnameFromHostHeader(req.headers.get("host"));
-  const dominio = await deps.dominio(host);
-  return dominio?.purpose === "site" ? lerLoja(dominio.tenantId, "principal", host, deps) : null;
 }
 
 export async function receberCadastro(req: Request, deps: DepsDaRota = DEPS): Promise<Response> {
@@ -137,7 +129,8 @@ export async function receberCadastro(req: Request, deps: DepsDaRota = DEPS): Pr
   // Honeypot: campo invisível preenchido é robô. Finge sucesso, sem dica.
   if (corpo.site?.trim()) return pronto(querJson, null);
 
-  const url = paginaDoPedido(corpo, req, host);
+  // A que o script mandou ou, sem ele, o `Referer`.
+  const url = paginaDoPedido(corpo.page_url || req.headers.get("referer") || "", host);
   const partes = url && pedacos(url);
   // O "voltar" só sai de um caminho conferido: `//outro.com` não passa por `pedacos`.
   const volta = respostas(querJson, url && partes && caminhoValido(partes.caminho) ? url.pathname : null);
@@ -152,7 +145,7 @@ export async function receberCadastro(req: Request, deps: DepsDaRota = DEPS): Pr
     const muitos = () => volta.falha("limite", "Muitas tentativas. Aguarde um pouco.", 429);
     // Antes de qualquer leitura: endereço inventado não vira consulta sem teto.
     if (await deps.limitar(`cadastro-ip-geral:${ip}`, 30, MINUTO)) return muitos();
-    const loja = await lojaDaPagina(req, partes, deps);
+    const loja = await acharLoja(req, partes.primeiro, partes.caminho, deps);
     if (!loja || (Object.hasOwn(loja.mapa.paginas, partes.caminho) && loja.mapa.paginas[partes.caminho] === "pausada")) return semPaginaAchada();
     tenantId = loja.tenantId;
 
