@@ -20,7 +20,7 @@ function deps(o: { paginas?: Record<string, Pagina[]>; desligadas?: string[]; li
   const paginas = o.paginas ?? { a: [pagina(CHAT_A)], b: [pagina(CHAT_B)] };
   return {
     ligado: async (t) => !o.desligadas?.includes(t),
-    paginasNoAr: async (t) => paginas[t] ?? [],
+    paginasNoAr: async (t, trecho) => (paginas[t] ?? []).filter((p) => JSON.stringify(p.conteudo).includes(trecho)),
     linksDaLoja: async (t) => o.links?.[t] ?? null,
     modelo: modeloPronto,
   };

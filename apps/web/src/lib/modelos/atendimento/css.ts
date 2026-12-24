@@ -231,8 +231,13 @@ body:has(>.at){padding-bottom:0}
 
 .defs{position:absolute;width:0;height:0}
 .quero,.ver{text-decoration:none}
-.at-hero .marca{position:absolute;top:14px;left:16px;font-size:18px;font-weight:700}
-@media(min-width:900px){.at-hero .marca{position:static;margin-bottom:56px}}
+.at-hero .marca{margin-bottom:12px;font-size:18px;font-weight:700;overflow-wrap:anywhere}
+@media(min-width:900px){.at-hero .marca{margin-bottom:40px}}
+.link,.txt-btn{position:relative}
+.link::after,.txt-btn::after{content:"";position:absolute;inset:-10px -4px}
+.barra.off{visibility:hidden}
+.barra{transition:translate .3s var(--ease),visibility .3s}
+@media(prefers-reduced-motion:reduce){.barra,.vid-capa .play,.faq summary .ico,.ver{transition:none}}
 .chat{max-width:440px;margin:28px auto 0}
 .chat:empty{display:none}
 .reserva[hidden]{display:none}

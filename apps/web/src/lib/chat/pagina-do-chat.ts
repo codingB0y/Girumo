@@ -32,12 +32,13 @@ export type DepsDaPagina = typeof DEPS;
 type DonoDoChat = { tenantId: string; publicId: string };
 
 export async function paginaNoArUsaOChat(tenantId: string, publicId: string, deps: DepsDaPagina = DEPS): Promise<boolean> {
-  if (!(await deps.ligado(tenantId))) return false;
-  const paginas = await deps.paginasNoAr(tenantId);
-  return paginas.some((p) => {
+  const paginas = await deps.paginasNoAr(tenantId, publicId);
+  const usa = paginas.some((p) => {
     const modelo = deps.modelo(p.modelo)?.modelo;
     return !!modelo && chatsDoModelo(modelo, conteudoSeguro(modelo, p.conteudo), p.escondidas).includes(publicId);
   });
+  // A liberação só é lida quando há página: a maioria dos chats mora só no site da loja e custa uma consulta.
+  return usa && (await deps.ligado(tenantId));
 }
 
 async function linksDaLoja(tenantId: string, deps: DepsDaPagina): Promise<string | null> {

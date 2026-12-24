@@ -117,3 +117,13 @@ test("o exemplo não publica: pede foto de verdade e a confirmação das promess
   assert.ok(faltas.some((f) => f.motivo === "promessa"));
   assert.ok(!faltas.some((f) => f.campo === "chat"));
 });
+
+test("texto opcional vazio não deixa título vazio nem botão sem nome; vídeo da loja sem foto ainda abre", () => {
+  const vazio: Conteudo = {
+    ...comVideo, kits_titulo: "", kits_texto: "", videos_titulo: "", videos_texto: "", botao_video: "",
+    loja_foto: null, loja_video: "https://loja-exemplo.com.br/loja.mp4",
+  };
+  const h = corpo(html(vazio));
+  assert.doesNotMatch(h, /<h2><\/h2>|<p class="lead"><\/p>|aria-label=""|<span><\/span>/);
+  assert.match(h, /data-video="https:\/\/loja-exemplo\.com\.br\/loja\.mp4"[^>]*>(?:<svg[\s\S]*?<\/svg>)Assistir ao vídeo da loja/);
+});

@@ -27,6 +27,12 @@ const ZAP_NO_CIRCULO = `<span class="wa">${ZAP}</span>`;
 type Lista = { item: ItemDeLista; caminho: string };
 const lista = (c: ContextoDaPagina, campo: string): Lista[] => itens(c, campo).map((item, i) => ({ item, caminho: `${campo}.${i}` }));
 
+/** Título e texto de apoio só saem se escritos: campo opcional vazio não deixa moldura. */
+const h2 = (c: ContextoDaPagina, campo: string) => (textoCru(c.conteudo, campo) ? `<h2>${texto(c.conteudo, campo)}</h2>` : "");
+const lead = (c: ContextoDaPagina, campo: string) => (textoCru(c.conteudo, campo) ? `<p class="lead">${texto(c.conteudo, campo)}</p>` : "");
+/** Botão nunca fica sem nome. */
+const rotuloDe = (c: ContextoDaPagina, campo: string, padrao: string) => texto(c.conteudo, campo) || padrao;
+
 function chatDaPagina(c: ContextoDaPagina): { id: string; src: string } | null {
   const id = textoCru(c.conteudo, "chat");
   const src = id ? c.srcDoChat(id) : null;
@@ -63,10 +69,10 @@ function chamada(c: ContextoDaPagina): string {
   const marca = logo
     ? imagemDaFoto(logo, { classe: "logo", sizes: "135px", carregamento: "normal", largura: 135, altura: 60 })
     : c.marca.nome ? `<p class="marca">${escapeHtml(c.marca.nome)}</p>` : "";
-  const video = dadosDoVideo(c, textoCru(c.conteudo, "video_topo"), textoCru(c.conteudo, "botao_video"), capa?.src ?? "");
+  const video = dadosDoVideo(c, textoCru(c.conteudo, "video_topo"), textoCru(c.conteudo, "botao_video") || "Vídeo da loja", capa?.src ?? "");
   const duracao = texto(c.conteudo, "duracao_topo");
   const ver = video || (c.modo === "previa" && textoCru(c.conteudo, "video_topo"))
-    ? `<button type="button" class="ver"${video}>${ico("i-play")}<span>${texto(c.conteudo, "botao_video")}</span>${duracao ? `<small>${duracao}</small>` : ""}</button>`
+    ? `<button type="button" class="ver"${video}>${ico("i-play")}<span>${rotuloDe(c, "botao_video", "Ver o vídeo")}</span>${duracao ? `<small>${duracao}</small>` : ""}</button>`
     : "";
   const leva = texto(c.conteudo, "leva");
   return (
@@ -95,7 +101,7 @@ function kits(c: ContextoDaPagina): string {
           return (
             `<li class="at-kit"><div class="foto">${foto}${etiqueta ? `<span class="etq">${etiqueta}</span>` : ""}</div>` +
             `<p class="nome">${texto(p, "nome")}</p>${resumo ? `<p class="idades">${resumo}</p>` : ""}` +
-            botao(c, { classe: "quero", produto: nome }, `${ZAP}${texto(c.conteudo, "botao_produto")}<span class="sr"> (${escapeHtml(nome)})</span>`) +
+            botao(c, { classe: "quero", produto: nome }, `${ZAP}${rotuloDe(c, "botao_produto", "Pedir o valor")}<span class="sr"> (${escapeHtml(nome)})</span>`) +
             "</li>"
           );
         })
@@ -107,7 +113,7 @@ function kits(c: ContextoDaPagina): string {
     .join("");
   if (!grupos) return "";
   return parte(c, "kits", { tag: "section", classe: "kits", id: "kits" },
-    `<div class="in"><h2>${texto(c.conteudo, "kits_titulo")}</h2><p class="lead">${texto(c.conteudo, "kits_texto")}</p>${grupos}</div>`);
+    `<div class="in">${h2(c, "kits_titulo")}${lead(c, "kits_texto")}${grupos}</div>`);
 }
 
 function como(c: ContextoDaPagina): string {
@@ -115,7 +121,7 @@ function como(c: ContextoDaPagina): string {
   if (!passos) return "";
   const link = texto(c.conteudo, "como_botao");
   return parte(c, "como", { tag: "section", classe: "como" },
-    `<div class="in"><h2>${texto(c.conteudo, "como_titulo")}</h2><ol class="rota">${passos}</ol>${link ? botao(c, { classe: "link" }, `${link}${ico("i-seta")}`) : ""}</div>`);
+    `<div class="in">${h2(c, "como_titulo")}<ol class="rota">${passos}</ol>${link ? botao(c, { classe: "link" }, `${link}${ico("i-seta")}`) : ""}</div>`);
 }
 
 function videos(c: ContextoDaPagina): string {
@@ -139,8 +145,8 @@ function videos(c: ContextoDaPagina): string {
     .join("");
   if (!cartoes) return "";
   return parte(c, "videos", { tag: "section", classe: "videos", id: "videos" },
-    `<div class="in"><h2>${texto(c.conteudo, "videos_titulo")}</h2><p class="lead">${texto(c.conteudo, "videos_texto")}</p></div>` +
-    `<ul class="prateleira" tabindex="0" aria-label="${texto(c.conteudo, "videos_titulo")}">${cartoes}</ul>`);
+    `<div class="in">${h2(c, "videos_titulo")}${lead(c, "videos_texto")}</div>` +
+    `<ul class="prateleira" tabindex="0" aria-label="${rotuloDe(c, "videos_titulo", "Vídeos da loja")}">${cartoes}</ul>`);
 }
 
 function prova(c: ContextoDaPagina): string {
@@ -161,7 +167,7 @@ function prova(c: ContextoDaPagina): string {
   if (!mensagens && !envios) return "";
   const sub = texto(c.conteudo, "envios_titulo");
   return parte(c, "prova", { tag: "section", classe: "provas", id: "clientes" },
-    `<div class="in"><h2>${texto(c.conteudo, "prova_titulo")}</h2><p class="lead">${texto(c.conteudo, "prova_texto")}</p>` +
+    `<div class="in">${h2(c, "prova_titulo")}${lead(c, "prova_texto")}` +
     (mensagens ? `<ul class="mural">${mensagens}</ul>` : "") +
     (envios ? `${sub ? `<h3 class="sub">${sub}</h3>` : ""}<div class="fardos">${envios}</div>` : "") +
     "</div>");
@@ -178,11 +184,13 @@ function aLoja(c: ContextoDaPagina): string {
   const garantias = itens(c, "garantias")
     .map((g, i) => `<li>${ico(ICONES_DAS_GARANTIAS[i % ICONES_DAS_GARANTIAS.length])}<div><b>${texto(g, "titulo")}</b><p>${texto(g, "texto")}</p></div></li>`)
     .join("");
-  const mapa = valorDe(c.conteudo, "loja_mapa") ? ancora(c, "loja_mapa", { classe: "link" }, `${ico("i-pin")}${texto(c.conteudo, "botao_mapa")}`) : "";
+  const mapa = valorDe(c.conteudo, "loja_mapa") ? ancora(c, "loja_mapa", { classe: "link" }, `${ico("i-pin")}${rotuloDe(c, "botao_mapa", "Abrir no mapa")}`) : "";
+  // Vídeo sem foto da loja ainda tem como ser aberto.
+  const semFoto = !img && video ? `<button type="button" class="link"${video}>${ico("i-play")}Assistir ao vídeo da loja</button>` : "";
   return parte(c, "loja", { tag: "section", classe: "at-loja" },
     `<div class="in">${figura}<div><h2>${texto(c.conteudo, "loja_titulo")}</h2>` +
     `<address><b>${texto(c.conteudo, "loja_rua")}</b>${texto(c.conteudo, "loja_bairro")}</address>` +
-    `${mapa}${garantias ? `<ul class="garante">${garantias}</ul>` : ""}</div></div>`);
+    `${semFoto}${mapa}${garantias ? `<ul class="garante">${garantias}</ul>` : ""}</div></div>`);
 }
 
 function perguntas(c: ContextoDaPagina): string {
@@ -228,7 +236,7 @@ function visor(c: ContextoDaPagina): string {
     '<dialog class="player" aria-label="Vídeo da loja"><div class="player-in">' +
     `<button type="button" class="fecha" aria-label="Fechar o vídeo">${ico("i-fecha")}</button>` +
     `<div class="player-tela"><div class="player-fim" hidden><p>${texto(c.conteudo, "video_fim")}</p>${botaoDoFim}` +
-    '<button type="button" class="txt-btn" data-de-novo="">Ver de novo</button></div></div>' +
+    `<button type="button" class="txt-btn" data-de-novo="">${rotuloDe(c, "video_denovo", "Ver de novo")}</button></div></div>` +
     `${botaoDoFim}</div></dialog>`
   );
 }
@@ -388,6 +396,7 @@ export const modeloAtendimento: Modelo = {
         { id: "mensagem", nome: "Mensagem que vai pronta no WhatsApp", tipo: "texto", max: 200 },
         { id: "mensagem_produto", nome: "Complemento quando é sobre um produto", ajuda: "{produto} vira o nome dele.", tipo: "texto", max: 100, opcional: true },
         { id: "video_fim", nome: "Frase no fim do vídeo", tipo: "texto", max: 120, opcional: true },
+        { id: "video_denovo", nome: "Botão para repetir o vídeo", tipo: "texto", max: 30, opcional: true },
       ],
     },
     {

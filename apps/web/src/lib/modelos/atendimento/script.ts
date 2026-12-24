@@ -31,7 +31,10 @@ export const SCRIPT = `(function () {
       // O botão nunca termina em nada: sem o chat em 4 s, abre o WhatsApp.
       setTimeout(function () {
         var destino = botao.getAttribute("href") || "";
-        if (!chatNoAr() && destino.charAt(0) !== "#") location.href = destino;
+        if (chatNoAr() || destino.charAt(0) === "#") return;
+        // Saída sem toque em link: a etiqueta não a veria.
+        if (window.Girumo && window.Girumo.evento) window.Girumo.evento("whatsapp", { rotulo: "Chat não abriu" });
+        location.href = destino;
       }, 4000);
     });
   }
@@ -76,7 +79,9 @@ export const SCRIPT = `(function () {
       v.referrerPolicy = "strict-origin-when-cross-origin";
     }
     v.setAttribute("aria-label", titulo);
-    v.src = b.getAttribute("data-video");
+    var src = b.getAttribute("data-video");
+    // O player de fora só toca sozinho se o endereço pedir; o toque já foi dado.
+    v.src = arquivo ? src : src + (src.indexOf("?") < 0 ? "?" : "&") + "autoplay=1";
     tela.appendChild(v);
     visor.showModal();
     // O arquivo é medido pela etiqueta; o player de fora ela não enxerga.

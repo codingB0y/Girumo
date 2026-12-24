@@ -58,7 +58,7 @@ function chat(over: Partial<ChatPublicado> = {}): ChatPublicado {
 
 type Opcoes = { publicado?: ChatPublicado | null | Error; rascunho?: ChatPublicado | null | Error; tokens?: Record<string, { chat: string; versao: number; teste: boolean }> };
 
-function cenario(o: Opcoes & { paginas?: string[] } = {}) {
+function cenario(o: Opcoes & { paginas?: string[] | Error } = {}) {
   const chamadas: string[] = [];
   const assinados: { chat: string; versao: number; teste: boolean; validade: Date }[] = [];
   const valor = (v: ChatPublicado | null | Error | undefined, padrao: ChatPublicado | null): ChatPublicado | null => {
@@ -78,7 +78,10 @@ function cenario(o: Opcoes & { paginas?: string[] } = {}) {
       chamadas.push(`token:${token}:${agora?.toISOString()}`);
       return o.tokens?.[token] ?? null;
     },
-    origensDasPaginas: async () => o.paginas ?? [],
+    origensDasPaginas: async () => {
+      if (o.paginas instanceof Error) throw o.paginas;
+      return o.paginas ?? [];
+    },
     assinarToken: (t) => {
       assinados.push(t);
       return `assinado-${assinados.length}`;
@@ -150,6 +153,14 @@ test("frame-ancestors: a página no ar que usa o chat acrescenta a própria orig
     const res = await responderDocumento(pedido(`/chat/${ID}`), ID, cenario(o).deps);
     assert.equal(ancestrais(res), `frame-ancestors ${esperado}`, nome);
   }
+});
+
+test("leitura das páginas falhou: o chat segue abrindo nos sites da lista, sem a Girumo e sem ir para a CDN", async (t) => {
+  t.mock.method(console, "error", () => undefined);
+  const res = await responderDocumento(pedido(`/chat/${ID}`), ID, cenario({ paginas: new Error("banco fora") }).deps);
+  assert.equal(res.status, 200);
+  assert.equal(ancestrais(res), `frame-ancestors ${ancestraisDoChat(["loja-exemplo.com.br"]).join(" ")}`);
+  assert.equal(res.headers.get("cache-control"), "no-store");
 });
 
 test("o ajuste do Google Ads (conta e conversão) não vai no documento para o navegador", async () => {

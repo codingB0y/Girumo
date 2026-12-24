@@ -102,10 +102,18 @@ export async function responderDocumento(req: Request, id: string, deps: DepsDoD
       ? tokenDeTeste
       : deps.assinarToken({ chat: id, versao: chat.versao, teste: false, validade: new Date(agora.getTime() + VALIDADE_DO_TOKEN_MS) });
     const html = documentoDoChat(dadosDoDocumento(chat, token, teste), VERSAO_DO_WIDGET);
-    const ancestrais = teste
-      ? QUEM_EMBUTE_O_TESTE
-      : [...ancestraisDoChat(chat.dominios), ...(await deps.origensDasPaginas({ tenantId: chat.tenantId, publicId: id }))];
-    return new Response(html, { status: 200, headers: cabecalho(cache, ancestrais) });
+    if (teste) return new Response(html, { status: 200, headers: cabecalho(cache, QUEM_EMBUTE_O_TESTE) });
+    // A leitura das páginas não pode derrubar o chat de quem o embute no próprio site: falhou, vale só a lista, e a
+    // resposta não fica na CDN.
+    let paginas: string[] = [];
+    let guardar = cache;
+    try {
+      paginas = await deps.origensDasPaginas({ tenantId: chat.tenantId, publicId: id });
+    } catch (e) {
+      console.error(`[chat] ${id}: páginas da loja não lidas`, e instanceof Error ? e.message : "erro");
+      guardar = "no-store";
+    }
+    return new Response(html, { status: 200, headers: cabecalho(guardar, [...ancestraisDoChat(chat.dominios), ...paginas]) });
   } catch (e) {
     // O id é público; o que veio fora do formato não vai para o log.
     console.error(`[chat] ${ID_PUBLICO_RE.test(id) ? id : "id fora do formato"}: documento não abriu`, e);

@@ -1,8 +1,8 @@
 /** O texto e as fotos com que a página nasce. Nada de loja nenhuma: nome vem de `{loja}`, o resto a loja troca. */
 import type { Conteudo } from "../tipos";
 
-const peca = (nome: string, etiqueta: string, resumo: string) => ({
-  foto: { exemplo: "peca.svg", alt: `Peças do ${nome}` }, etiqueta, nome, resumo,
+const peca = (nome: string) => ({
+  foto: { exemplo: "peca.svg", alt: `Peças do ${nome}` }, etiqueta: "Sortido", nome, resumo: "Vários tamanhos",
 });
 
 export const EXEMPLO: Conteudo = {
@@ -27,17 +27,17 @@ export const EXEMPLO: Conteudo = {
     {
       nome: "Pra começar",
       resumo: "Para quem quer girar o estoque rápido.",
-      itens: [peca("Kit Começo", "50 peças", "1 a 10 anos"), peca("Kit Menina", "30 peças", "2 a 10 anos"), peca("Kit Menino", "30 peças", "2 a 10 anos")],
+      itens: [peca("Kit Começo"), peca("Kit Menina"), peca("Kit Menino")],
     },
     {
       nome: "Pra completar",
       resumo: "Para quem procura uma peça específica.",
-      itens: [peca("Kit Juvenil", "30 peças", "10 a 16 anos"), peca("Kit Calça", "24 peças", "4 a 10 anos")],
+      itens: [peca("Kit Juvenil"), peca("Kit Calça")],
     },
     {
       nome: "Kits especiais",
       resumo: "Para quem tem cliente que pede pelo nome.",
-      itens: [peca("Kit Bebê", "30 peças", "P, M e G")],
+      itens: [peca("Kit Bebê")],
     },
   ],
   como_titulo: "Como funciona",
