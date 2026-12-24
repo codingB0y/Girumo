@@ -135,4 +135,25 @@ test.describe("editor: lista com itens recolhidos", () => {
     await expect(linha(page, "perguntas-10")).toHaveAttribute("aria-expanded", "true");
     await expect(linha(page, "perguntas-10-opcoes-6")).toHaveAttribute("aria-expanded", "true");
   });
+
+  test("resposta só para um perfil: escolhe entre as de antes, grava o nome estável e avisa quando a apontada some", async ({ page }) => {
+    const patches = await interceptar(page);
+    await abrirPerguntas(page);
+    await linha(page, "perguntas-1").click();
+    await linha(page, "perguntas-1-opcoes-0").click();
+    const quem = page.locator("#campo-perguntas-1-opcoes-0-so_para");
+    await expect(quem.locator("option")).toHaveCount(9); // todo mundo e as oito da 1ª pergunta
+    await quem.selectOption({ label: "Pergunta 1: Resposta 1.2 bem comprida mesmo" });
+    type Opcoes = { chave?: string; so_para?: string }[];
+    const opcoes = (q: number) => patches.at(-1)?.rascunho.perguntas[q].opcoes as Opcoes | undefined;
+    await expect.poll(() => opcoes(1)?.[0].so_para).toBeTruthy();
+    expect(opcoes(0)![1].chave).toBe(opcoes(1)![0].so_para);
+    await semSobraNaLargura(page);
+
+    await linha(page, "perguntas-0").click();
+    await page.getByRole("button", { name: "Tirar resposta 2", exact: true }).first().click();
+    await linha(page, "perguntas-1").click();
+    await expect(page.getByText("Por isso esta aparece para todos.")).toBeVisible();
+    await expect(page.locator("#campo-perguntas-1-opcoes-0-chave")).toHaveCount(0);
+  });
 });

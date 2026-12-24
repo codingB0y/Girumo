@@ -233,3 +233,43 @@ test("vídeo do produto: a foto do cartão abre o player, com o comprar dele; fe
   // O vídeo de exemplo não existe: a falha de carga dele não é erro da página.
   expect(erros.filter((e) => !/video|media/i.test(e))).toEqual([]);
 });
+
+test("a resposta de quem está começando: aparece só no perfil, e trocar o perfil na volta refaz a lista", async ({ page }) => {
+  const erros = await abrir(page);
+  const extra = tela(page, "p2").locator('.op[data-i="3"]');
+  await responder(page, 1, 0);
+  await expect(extra).toBeVisible();
+  await responder(page, 2, 3);
+  await expect(tela(page, "p3")).toBeVisible();
+  await page.evaluate(() => history.go(-2));
+  await responder(page, 1, 2);
+  await expect(tela(page, "p2")).toBeVisible();
+  await expect(extra).toBeHidden();
+  // A resposta que sumiu não vale mais: nenhuma fica marcada, e a pergunta seguinte não abre sem outra.
+  await expect(tela(page, "p2").locator('.op[aria-pressed="true"]')).toHaveCount(0);
+  await page.evaluate(() => history.back());
+  await responder(page, 1, 0);
+  await expect(extra).toBeVisible();
+  await expect(extra).toHaveAttribute("aria-pressed", "false");
+  expect(erros).toEqual([]);
+});
+
+test("orçamento: indica dentro da faixa e oferece chegar ao de cima", async ({ page }) => {
+  const erros = await abrir(page, venda());
+  await ateOMedo(page, 1, 1, 2);
+  await seguir(page, 7);
+  // De R$ 500 a R$ 700: indica só o 1º, e o 2º cabe no topo da faixa (R$ 400, o total dele arredondado).
+  await responder(page, 8, 1);
+  await responder(page, 9, 0);
+  await page.locator("#wpp").fill("11900000000");
+  await page.locator("#btn-zap").click();
+  const fim = tela(page, "fim");
+  await expect(fim.locator(".kit-card:visible")).toHaveAttribute("data-cartao", "0");
+  await expect(fim.locator(".outro")).toContainText("Se der pra chegar");
+  await fim.locator(".outro button").click();
+  await expect(fim.locator(".kit-card:visible")).toHaveAttribute("data-cartao", "1");
+  await expect(fim.locator(".outro")).toContainText("Este não é o indicado");
+  await fim.locator(".outro button").click();
+  await expect(fim.locator(".kit-card:visible")).toHaveAttribute("data-cartao", "0");
+  expect(erros).toEqual([]);
+});

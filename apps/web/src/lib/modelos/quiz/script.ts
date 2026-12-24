@@ -3,12 +3,13 @@
  * Estático, sem dado de loja: tudo que varia está no HTML. O que a pessoa respondeu fica no `sessionStorage` da aba, então
  * recarregar continua de onde parou.
  */
-import { ORDENAR } from "./pontos";
+import { ORCAMENTO, ORDENAR } from "./pontos";
 
 export const SCRIPT = `(function () {
   var main = document.getElementById("quiz");
   if (!main) return;
   ${ORDENAR}
+  ${ORCAMENTO}
   function todos(sel, de) { return [].slice.call((de || document).querySelectorAll(sel)); }
   var telas = {}, ordem = [];
   todos("[data-passo]", main).forEach(function (s) { var id = s.getAttribute("data-passo"); telas[id] = s; ordem.push(id); });
@@ -52,7 +53,17 @@ export const SCRIPT = `(function () {
   }
 
   function num(id) { return Number(id.slice(1)); }
-  function opcao(q) { return telas["p" + q] && !pulada(q) ? telas["p" + q].querySelector('.op[data-i="' + e.r[q] + '"]') : null; }
+  function opcao(q) {
+    var b = telas["p" + q] && !pulada(q) ? telas["p" + q].querySelector('.op[data-i="' + e.r[q] + '"]') : null;
+    return b && aVista(b) ? b : null;
+  }
+  // data-so="1:0": só aparece para quem deu a 1ª resposta na pergunta 1. Escondida, ela não vale como resposta.
+  function aVista(b) {
+    var so = b.getAttribute("data-so");
+    if (!so) return true;
+    var par = so.split(":"), dada = opcao(Number(par[0]));
+    return Boolean(dada) && dada.getAttribute("data-i") === par[1];
+  }
   // data-pula="3:0,3": não mostrar se na pergunta 3 a resposta foi a 1ª ou a 4ª. Pulada, ela vale como sem resposta.
   function pulada(q) {
     var t = telas["p" + q], regra = t && t.getAttribute("data-pula");
@@ -93,6 +104,7 @@ export const SCRIPT = `(function () {
     todos('[data-k="' + nome + '"]').forEach(function (el) { el.textContent = valor; });
   }
   function ecos() {
+    todos(".op[data-so]", main).forEach(function (o) { o.hidden = !aVista(o); });
     perguntas.forEach(function (id) {
       var q = num(id), o = opcao(q);
       if (!o && !pulada(q)) return;
@@ -136,15 +148,43 @@ export const SCRIPT = `(function () {
     });
   }
 
+  // O orçamento das respostas dadas: o menor teto e o menor "até" valem.
+  var porOrcamento = Boolean(main.querySelector(".op[data-teto], .op[data-ate]"));
+  function faixa() {
+    var teto = Infinity, ate = Infinity;
+    perguntas.forEach(function (id) {
+      var o = opcao(num(id));
+      if (!o) return;
+      teto = Math.min(teto, Number(o.getAttribute("data-teto")) || Infinity);
+      ate = Math.min(ate, Number(o.getAttribute("data-ate")) || Infinity);
+    });
+    var cartao = cartaoDe(ate - 1);
+    return { teto: teto, topo: cartao ? Math.ceil(Number(cartao.getAttribute("data-centavos")) / 10000) * 10000 : Infinity };
+  }
+
   function outro(x, ordenados) {
     var caixa = telas.fim.querySelector(".outro");
     if (!caixa) return;
-    var voltando = trocado !== null && trocado !== ordenados[0].i;
-    var alvo = voltando ? ordenados[0] : ordenados.filter(function (o) { return o.i !== x.i; })[0];
-    var c = alvo && cartaoDe(alvo.i), meu = cartaoDe(x.i);
-    var modelo = caixa.getAttribute("data-modelo");
+    var meu = cartaoDe(x.i), voltando, alvo, modelo, botaoCerto = true;
+    if (porOrcamento) {
+      var f = faixa();
+      var posicoes = cartoes().map(function (c) { return { i: Number(c.getAttribute("data-cartao")), total: Number(c.getAttribute("data-centavos")) }; });
+      var s = sugestao(posicoes, x.i, ordenados[0].i, f.teto, f.topo);
+      voltando = Boolean(s) && s.tipo === "vendo";
+      alvo = s && { i: s.i };
+      modelo = s ? caixa.getAttribute(s.tipo === "chegar" ? "data-modelo" : "data-" + s.tipo) || "" : "";
+      botaoCerto = Boolean(modelo) || voltando;
+    } else {
+      voltando = trocado !== null && trocado !== ordenados[0].i;
+      alvo = voltando ? ordenados[0] : ordenados.filter(function (o) { return o.i !== x.i; })[0];
+      modelo = voltando ? "" : caixa.getAttribute("data-modelo");
+    }
+    var c = alvo && cartaoDe(alvo.i);
     var diferenca = c ? Number(meu.getAttribute("data-cada")) - Number(c.getAttribute("data-cada")) : 0;
-    var mostra = Boolean(c) && (voltando || ((alvo.pontos > 0) && (modelo.indexOf("{outro_diferenca}") < 0 || (diferenca > 0 && Number(c.getAttribute("data-centavos")) > Number(meu.getAttribute("data-centavos"))))));
+    var vale = porOrcamento
+      ? botaoCerto && (modelo.indexOf("{outro_diferenca}") < 0 || diferenca > 0)
+      : alvo && alvo.pontos > 0 && (modelo.indexOf("{outro_diferenca}") < 0 || (diferenca > 0 && c && Number(c.getAttribute("data-centavos")) > Number(meu.getAttribute("data-centavos"))));
+    var mostra = Boolean(c) && (voltando || Boolean(vale));
     caixa.hidden = !mostra;
     if (!mostra) return;
     var dados = {
@@ -152,13 +192,13 @@ export const SCRIPT = `(function () {
       outro_preco: c.getAttribute("data-v-preco"), outro_total: c.getAttribute("data-v-total"), outro_diferenca: reais(diferenca)
     };
     var texto = function (s) { return s.replace(/\\{(outro\\w*)\\}/g, function (t, n) { return dados[n] || ""; }); };
-    caixa.querySelector("p").textContent = voltando ? "" : preenche(texto(modelo));
-    caixa.querySelector("p").hidden = voltando;
+    caixa.querySelector("p").textContent = preenche(texto(modelo));
+    caixa.querySelector("p").hidden = !modelo;
     var botao = caixa.querySelector("button");
     botao.textContent = texto(caixa.getAttribute(voltando ? "data-voltar" : "data-botao") || (voltando ? "Voltar ao indicado" : ""));
     botao.hidden = !botao.textContent;
     botao.onclick = function () {
-      trocado = voltando ? null : alvo.i;
+      trocado = voltando || alvo.i === ordenados[0].i ? null : alvo.i;
       resultado();
       var k = telas.fim.querySelector(".kit-card:not([hidden])");
       if (k) k.scrollIntoView({ behavior: calmo ? "auto" : "smooth", block: "center" });
@@ -169,12 +209,14 @@ export const SCRIPT = `(function () {
     ecos();
     var ordenados = ranking();
     var primeiro = e.r[perguntas.length ? num(perguntas[0]) : 1];
+    if (porOrcamento) ordenados = recomenda(ordenados, faixa().teto, Number(primeiro));
     todos(".depo", telas.fim).forEach(function (d) {
       var para = Number(d.getAttribute("data-para"));
       d.hidden = Boolean(para) && para !== Number(primeiro) + 1;
     });
     if (ordenados.length) {
-      var x = ordenados.filter(function (o) { return o.i === trocado; })[0] || ordenados[0];
+      // O visto pode passar do teto do orçamento ("se der pra chegar"): procure nos cartões, não nos indicados.
+      var x = trocado !== null && cartaoDe(trocado) ? { i: trocado } : ordenados[0];
       cartoes().forEach(function (c) { c.hidden = Number(c.getAttribute("data-cartao")) !== x.i; });
       var c = cartaoDe(x.i);
       CAMPOS.forEach(function (n) { poe(n, c.getAttribute("data-v-" + n)); });
@@ -283,6 +325,11 @@ export const SCRIPT = `(function () {
     var q = Number(b.getAttribute("data-q"));
     e.r[q] = Number(b.getAttribute("data-i"));
     trocado = null;
+    // Mudou o perfil: a resposta que só valia para o outro volta a ser perguntada.
+    perguntas.forEach(function (id) {
+      var n = num(id), dada = telas[id].querySelector('.op[data-i="' + e.r[n] + '"]');
+      if (dada && !aVista(dada)) delete e.r[n];
+    });
     marcadas();
     respondida(q);
     salva();

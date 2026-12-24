@@ -9,6 +9,8 @@ export type ProdutoDoEditor = ProdutoNaPagina & { ativo?: boolean; temLink?: boo
 /** O que os campos leem e fazem, além do próprio valor. */
 export type Formulario = {
   modeloId: string;
+  /** O rascunho inteiro, para o campo que aponta para outro (`resposta`). */
+  conteudo: Conteudo;
   campanhas: readonly CampanhaDoPainel[];
   chats: RespostaDoEditor["chats"];
   paginas: RespostaDoEditor["paginas"];

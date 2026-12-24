@@ -34,8 +34,13 @@ const NUMERAIS = Array.from({ length: 12 }, (_, i) => [String(i + 1), `Pergunta 
 const RESPOSTAS = Array.from({ length: 8 }, (_, i) => [String(i + 1), `A ${i + 1}ª resposta`] as const);
 const PONTOS = [["0", "Nenhum"], ["1", "1 ponto"], ["2", "2 pontos"], ["3", "3 pontos"]] as const;
 
+const POSICOES = Array.from({ length: MAX_PRODUTOS }, (_, i) => [String(i + 1), `${i + 1}º produto`] as const);
+
 const OPCAO: Campo[] = [
   t("rotulo", "Resposta", ROTULO_MAX),
+  // O nome estável da resposta: é por ele que outra pergunta aponta para ela. O editor cria quando precisa.
+  { id: "chave", nome: "Identificador", tipo: "texto", max: 16, opcional: true, oculto: true },
+  { id: "so_para", nome: "Só aparece para quem respondeu", tipo: "texto", max: 16, opcional: true, resposta: true, ajuda: "Vazio: aparece para todos." },
   t("descricao", "Explicação embaixo", 80, { opcional: true }),
   t("eco", "Como aparece num resumo", 60, { opcional: true, ajuda: "Entra onde o texto tiver {r1}, {r2}… (o número é o da pergunta)." }),
   t("frase", "Como aparece numa frase", 140, { opcional: true, ajuda: "Entra onde o texto tiver {f1}, {f2}…" }),
@@ -47,6 +52,8 @@ const OPCAO: Campo[] = [
   t("res_titulo", "Título do resultado para esta resposta", 80, { opcional: true, ajuda: "Só vale nas respostas da 1ª pergunta. Vazio: o título do resultado." }),
   t("res_resumo", "Resumo do resultado para esta resposta", 300, { linhas: 3, opcional: true, ajuda: "Só vale nas respostas da 1ª pergunta. Vazio: o resumo do resultado." }),
   ...Array.from({ length: MAX_PRODUTOS }, (_, i) => escolha(`pontos_${i + 1}`, `Pontos no ${i + 1}º produto`, PONTOS)),
+  escolha("teto", "Orçamento: com esta resposta, indicar no máximo o", POSICOES, "Na ordem dos produtos indicados. Vazio: sem limite."),
+  escolha("ate", "Orçamento: sugerir “se der pra chegar” até o preço do", POSICOES, "O preço vem da tabela, arredondado para a centena acima. Vazio: sem limite."),
 ];
 
 const PERGUNTA: Campo[] = [
@@ -149,6 +156,9 @@ const partes: Modelo["partes"] = [
       t("res_diag_texto", "Quadro do que a pessoa marcou: texto", 200, { linhas: 2, opcional: true, promessa: true }),
       { id: "res_porque", nome: "Por que este produto", tipo: "lista", min: 0, max: 6, opcional: true, item: [t("texto", "Motivo", 200, { linhas: 2, promessa: true })] },
       t("res_outro_texto", "Sugestão de outro produto", 240, { linhas: 3, opcional: true, ajuda: "{outro}, {outro_pecas}, {outro_preco}, {outro_total}, {outro_diferenca}." }),
+      t("res_outro_cabe", "Sugestão quando o maior cabe no orçamento", 240, { linhas: 3, opcional: true, ajuda: "Vale quando as respostas têm orçamento. {outro}, {outro_pecas}, {outro_preco}, {outro_diferenca}." }),
+      t("res_outro_menor", "Sugestão de um pedido menor", 240, { linhas: 3, opcional: true, ajuda: "Vale quando as respostas têm orçamento. {outro}, {outro_pecas}, {outro_total}." }),
+      t("res_outro_vendo", "Texto quando a pessoa está vendo outro produto", 200, { linhas: 2, opcional: true, ajuda: "Vale quando as respostas têm orçamento. {outro} é o indicado." }),
       t("res_outro_botao", "Sugestão: botão", 50, { opcional: true }),
       t("res_voltar", "Botão para voltar ao indicado", 50, { opcional: true }),
       t("res_entrega", "Entrega", 240, { linhas: 3, opcional: true, promessa: true }),
@@ -240,14 +250,33 @@ const sub = (item: ItemDeLista, campo: string): ItemDeLista[] => (Array.isArray(
 const curto = (o: ItemDeLista | undefined): string => (o ? textoCru(o, "eco") || textoCru(o, "rotulo").toLocaleLowerCase("pt-BR") : "");
 const longo = (o: ItemDeLista | undefined): string => (o ? textoCru(o, "frase") || curto(o) : "");
 
+/**
+ * De que resposta esta depende: a de `so_para`, procurada pelo nome estável nas perguntas antes da `q`. null = aparece
+ * sempre, também quando a resposta apontada foi apagada ou está nesta pergunta ou depois dela.
+ */
+function condicao(perguntas: readonly ItemDeLista[], q: number, o: ItemDeLista): { q: number; j: number } | null {
+  const chave = textoCru(o, "so_para");
+  if (!chave) return null;
+  for (let i = 0; i < q - 1; i++) {
+    const j = sub(perguntas[i] ?? {}, "opcoes").slice(0, 8).findIndex((x) => textoCru(x, "chave") === chave);
+    if (j >= 0) return { q: i + 1, j };
+  }
+  return null;
+}
+
 /** Só o rótulo de uma resposta da pergunta naquela posição, como está publicada. Uma linha por pergunta. */
 export function etiquetas(conteudo: Conteudo, respostas: string, marca: Marca): string[] {
   const perguntas = Array.isArray(conteudo.perguntas) ? (conteudo.perguntas as ItemDeLista[]) : [];
-  return respostas
-    .split("\n")
+  const linhas = respostas.split("\n");
+  return linhas
     .slice(0, Math.min(perguntas.length, ETIQUETAS_MAX))
     .flatMap((linha, i) => {
-      const existe = sub(perguntas[i], "opcoes").some((o) => trocarLoja(textoCru(o, "rotulo"), marca) === linha);
+      const existe = sub(perguntas[i], "opcoes").some((o) => {
+        if (trocarLoja(textoCru(o, "rotulo"), marca) !== linha) return false;
+        // Resposta de um perfil só: sem a resposta de que ela depende, a pessoa nem a viu.
+        const de = condicao(perguntas, i + 1, o);
+        return !de || linhas[de.q - 1] === trocarLoja(textoCru(sub(perguntas[de.q - 1], "opcoes")[de.j], "rotulo"), marca);
+      });
       return existe && linha ? [Array.from(linha).slice(0, ROTULO_MAX).join("")] : [];
     });
 }
@@ -460,8 +489,11 @@ function pergunta(c: ContextoDaPagina, v: Valores, p: ItemDeLista, q: number): s
     .map((o, j) => {
       const pontos = Array.from({ length: MAX_PRODUTOS }, (_, i) => Number(textoCru(o, `pontos_${i + 1}`)) || 0).join(",");
       const descricao = texto(o, "descricao");
+      const de = condicao(v.perguntas, q, o);
+      const so = de ? ` data-so="${de.q}:${de.j}"${c.modo === "publica" ? " hidden" : ""}` : "";
+      const faixa = ["teto", "ate"].map((id) => (Number(textoCru(o, id)) ? ` data-${id}="${Number(textoCru(o, id))}"` : "")).join("");
       return (
-        `<button class="op" type="button" data-girumo-evento="clique" data-q="${q}" data-i="${j}" data-p="${pontos}" data-l="${texto(o, "rotulo")}" data-r="${escapeHtml(curto(o))}" data-f="${escapeHtml(longo(o))}" aria-pressed="false">` +
+        `<button class="op" type="button" data-girumo-evento="clique" data-q="${q}" data-i="${j}"${so}${faixa} data-p="${pontos}" data-l="${texto(o, "rotulo")}" data-r="${escapeHtml(curto(o))}" data-f="${escapeHtml(longo(o))}" aria-pressed="false">` +
         `<span><b>${texto(o, "rotulo")}</b>${descricao ? `<small>${descricao}</small>` : ""}</span></button>`
       );
     })
@@ -740,6 +772,10 @@ function resultado(c: ContextoDaPagina, v: Valores, lista: Indicado[]): { html: 
   const sobTopo =
     aVenda.map(({ x, compra }) => `<p class="sob"${dosCartoes([x.i], modos.aberto)}>${sobCompra(c, valoresDe(x), compra)}</p>`).join("") + sobDoZap;
   const outro = textoCru(c.conteudo, "res_outro_texto");
+  // Com orçamento declarado nas respostas, a sugestão tem um texto para cada caso.
+  const porOrcamento = v.perguntas.some((p) => sub(p, "opcoes").some((o) => textoCru(o, "teto") || textoCru(o, "ate")));
+  const casos = porOrcamento ? (["cabe", "menor", "vendo"] as const).map((k) => [k, textoCru(c.conteudo, `res_outro_${k}`)] as const) : [];
+  const temSugestao = Boolean(outro) || casos.some(([, t]) => t);
   const entrega = textoCru(c.conteudo, "res_entrega");
   /** O texto próprio de cada resposta da 1ª pergunta para um pedaço do resultado. */
   const doPerfil = (campo: string): [number, string][] =>
@@ -754,8 +790,8 @@ function resultado(c: ContextoDaPagina, v: Valores, lista: Indicado[]): { html: 
     (diag ? `<p class="caixa diag"${citadas(`${diag} ${textoCru(c.conteudo, "res_diag_texto")}`, v.perguntas)}><b>${vivo(v, diag)}</b><span>${vivo(v, textoCru(c.conteudo, "res_diag_texto"))}</span></p>` : "");
   const meioDoResultado =
     (porque ? `<ul class="porque">${porque}</ul>` : "") +
-    (outro && lista.length > 1
-      ? `<div class="caixa outro" hidden data-modelo="${escapeHtml(outro)}" data-botao="${texto(c.conteudo, "res_outro_botao")}" data-voltar="${texto(c.conteudo, "res_voltar")}"><p></p><button class="link" type="button"></button></div>`
+    (temSugestao && lista.length > 1
+      ? `<div class="caixa outro" hidden${casos.map(([k, t]) => ` data-${k}="${escapeHtml(t)}"`).join("")} data-modelo="${escapeHtml(outro)}" data-botao="${texto(c.conteudo, "res_outro_botao")}" data-voltar="${texto(c.conteudo, "res_voltar")}"><p></p><button class="link" type="button"></button></div>`
       : "") +
     (entrega ? `<div class="caixa entrega"${citadas(entrega, v.perguntas)}>${ICONE_ENTREGA}<p>${vivo(v, entrega)}</p></div>` : "");
 

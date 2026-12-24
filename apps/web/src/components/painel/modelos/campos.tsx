@@ -2,6 +2,7 @@ import React from "react";
 import Link from "next/link";
 
 import { idDoCampo, mudarCampo } from "@/lib/modelos/editor";
+import { apontarResposta, respostasAnteriores } from "@/lib/modelos/respostas";
 import type { Campo, Conteudo, ItemDeLista, ValorDeCampo, ValorDeFoto, ValorDeLink, BlocoRico } from "@/lib/modelos/tipos";
 
 import { CampoFoto } from "./campo-foto";
@@ -137,11 +138,43 @@ function CampoChat({ campo, ...resto }: Props<"chat">) {
 }
 
 /** Um componente por tipo de campo. O `switch` é exaustivo: tipo novo sem componente não compila. */
+/** A escolha de uma resposta de um item anterior. Guarda o nome estável dela, criado aqui se ainda não houver. */
+function CampoResposta({ campo, caminho, valor, form }: Props<"texto">) {
+  const id = idDoCampo(caminho);
+  const atual = typeof valor === "string" ? valor : "";
+  const respostas = respostasAnteriores(form.conteudo, caminho);
+  const escolhida = respostas.find((r) => r.chave && r.chave === atual);
+  const perdida = Boolean(atual) && !escolhida;
+  return (
+    <Moldura campo={campo} caminho={caminho} erro={form.erros.get(caminho)}>
+      <select
+        id={id}
+        className={ENTRADA}
+        value={atual && escolhida ? escolhida.caminho : atual}
+        aria-describedby={perdida ? `${id}-perdida` : undefined}
+        onChange={(e) => form.aplicar((c) => apontarResposta(c, caminho, e.target.value), null)}
+      >
+        <option value="">Todo mundo</option>
+        {respostas.map((r) => (
+          <option key={r.caminho} value={r.caminho}>{r.nome}</option>
+        ))}
+        {perdida && <option value={atual}>Resposta que não vale mais</option>}
+      </select>
+      {perdida && (
+        <p id={`${id}-perdida`} role="status" className="text-13 font-medium text-danger-700">
+          A resposta escolhida foi apagada ou agora vem depois desta. Por isso esta aparece para todos.
+        </p>
+      )}
+    </Moldura>
+  );
+}
+
 export function CampoDoTipo({ campo, caminho, valor, form }: { campo: Campo; caminho: string; valor: ValorDeCampo | undefined; form: Formulario }): React.ReactElement {
   const comum = { caminho, form };
+  if (campo.oculto) return <></>;
   switch (campo.tipo) {
     case "texto":
-      return <CampoTexto campo={campo} valor={valor} {...comum} />;
+      return campo.resposta ? <CampoResposta campo={campo} valor={valor} {...comum} /> : <CampoTexto campo={campo} valor={valor} {...comum} />;
     case "liga":
       return <CampoLiga campo={campo} valor={valor} {...comum} />;
     case "escolha":

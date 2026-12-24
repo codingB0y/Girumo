@@ -8,7 +8,7 @@ import { renderPagina } from "../render";
 import { conferirSacola } from "../sacola/conferir";
 import type { Conteudo, ItemDeLista, ModoDaPagina, ProdutoNaPagina, VendaDaPagina } from "../tipos";
 import { etiquetas, indicados, modeloQuiz, reais } from "./index";
-import { ORDENAR } from "./pontos";
+import { ORCAMENTO, ORDENAR } from "./pontos";
 
 const ordenar = new Function(`${ORDENAR}; return ordenar;`)() as (linhas: string[], indices: number[]) => { i: number; pontos: number }[];
 const marca = lerMarca({ nome: "Loja Exemplo", whatsapp: "11900000000" });
@@ -38,7 +38,7 @@ function pagina(conteudo: Conteudo, produtos: ProdutoNaPagina[], modo: ModoDaPag
 /** As respostas de cada pergunta como o navegador as lê do HTML. */
 function pontosPorPergunta(html: string): string[][] {
   const porPergunta: string[][] = [];
-  for (const [, q, p] of html.matchAll(/class="op" type="button" data-girumo-evento="clique" data-q="(\d+)" data-i="\d+" data-p="([\d,]+)"/g)) (porPergunta[Number(q) - 1] ??= []).push(p);
+  for (const [, q, p] of html.matchAll(/class="op" type="button" data-girumo-evento="clique" data-q="(\d+)" data-i="\d+"[^>]*? data-p="([\d,]+)"/g)) (porPergunta[Number(q) - 1] ??= []).push(p);
   return porPergunta;
 }
 const cartoes = (html: string) => [...html.matchAll(/<article class="kit-card" data-cartao="(\d+)"/g)].map((m) => Number(m[1]));
@@ -48,7 +48,7 @@ test("toda combinação de respostas do exemplo chega num produto que existe, co
     (feitas, opcoes) => feitas.flatMap((c) => opcoes.map((o) => [...c, o])),
     [[]],
   );
-  assert.equal(combinacoes.length, 3 * 3 * 7 * 3 * 4 * 4 * 4 * 4 * 3);
+  assert.equal(combinacoes.length, 3 * 4 * 7 * 3 * 4 * 4 * 4 * 4 * 3);
   const vendidos = new Set<number>();
   for (let fora = 0; fora < 7; fora++) {
     const presentes = [0, 1, 2].filter((i) => !(fora & (1 << i)));
@@ -367,4 +367,78 @@ test("quadros do resultado que citam pergunta pulada somem junto", () => {
   const { html } = pagina(conteudo, TRES);
   assert.match(html, /<p class="caixa diag" data-cita="8">/);
   assert.match(html, /<div class="caixa entrega" data-cita="8">/);
+});
+
+// --- resposta de um perfil só e faixa de orçamento (M16c) -------------------------------------------------------
+
+type Outro = { i: number; pontos: number };
+const orcamento = new Function(`${ORCAMENTO}; return { recomenda, sugestao };`)() as {
+  recomenda: (ordenados: Outro[], teto: number, perfil: number) => Outro[];
+  sugestao: (escada: { i: number; total: number }[], x: number, indicado: number, teto: number, topo: number) => { tipo: string; i: number } | null;
+};
+const linhas = (...p: number[]) => p.map((pontos, i) => ({ i, pontos }));
+const ESCADA = [{ i: 0, total: 48000 }, { i: 1, total: 76000 }, { i: 2, total: 124000 }];
+
+test("orçamento: o de mais pontos dentro do teto; no empate o do perfil e depois o menor", () => {
+  assert.equal(orcamento.recomenda(linhas(2, 7, 0), 1, 1)[0].i, 0);
+  assert.equal(orcamento.recomenda(linhas(2, 7, 0), 2, 0)[0].i, 1);
+  assert.equal(orcamento.recomenda(linhas(3, 3, 3), 3, 1)[0].i, 1);
+  assert.equal(orcamento.recomenda(linhas(3, 3, 0), 2, 2)[0].i, 0);
+  // O que cabia saiu do catálogo: vale o que sobrou.
+  assert.equal(orcamento.recomenda([{ i: 2, pontos: 1 }], 1, 0)[0].i, 2);
+});
+
+test("orçamento: a sugestão sobe se cabe, depois se der pra chegar, senão desce; vendo outro, volta", () => {
+  assert.deepEqual(orcamento.sugestao(ESCADA, 0, 0, 2, Infinity), { tipo: "cabe", i: 1 });
+  assert.deepEqual(orcamento.sugestao(ESCADA, 0, 0, 1, 80000), { tipo: "chegar", i: 1 });
+  assert.equal(orcamento.sugestao(ESCADA, 0, 0, 1, 50000), null);
+  assert.deepEqual(orcamento.sugestao(ESCADA, 1, 1, 2, 80000), { tipo: "menor", i: 0 });
+  assert.deepEqual(orcamento.sugestao(ESCADA, 2, 2, 3, Infinity), { tipo: "menor", i: 1 });
+  assert.deepEqual(orcamento.sugestao(ESCADA, 1, 0, 1, 80000), { tipo: "vendo", i: 0 });
+});
+
+test("resposta de um perfil: nasce escondida, aponta pela chave e não por posição", () => {
+  const { html } = pagina(comProdutos(), TRES);
+  assert.match(html, /data-q="2" data-i="3" data-so="1:0" hidden/);
+  const perguntas = structuredClone(comProdutos().perguntas) as ItemDeLista[];
+  const primeiras = perguntas[0].opcoes as ItemDeLista[];
+  primeiras.push(primeiras.shift()!);
+  assert.match(pagina({ ...comProdutos(), perguntas }, TRES).html, /data-q="2" data-i="3" data-so="1:2" hidden/);
+  // Na prévia todas aparecem.
+  assert.ok(!/data-so="1:0" hidden/.test(pagina(comProdutos(), TRES, "previa").html));
+});
+
+test("resposta de um perfil: apontar para resposta apagada ou que vem depois não esconde nada", () => {
+  for (const muda of [
+    (p: ItemDeLista[]) => void (p[0].opcoes as ItemDeLista[]).shift(),
+    (p: ItemDeLista[]) => void p.push(p.shift()!),
+  ]) {
+    const perguntas = structuredClone(comProdutos().perguntas) as ItemDeLista[];
+    muda(perguntas);
+    assert.ok(!pagina({ ...comProdutos(), perguntas }, TRES).html.includes("data-so="));
+  }
+});
+
+test("etiquetas: a resposta de um perfil só vale junto com a resposta de que depende", () => {
+  const conteudo = comProdutos();
+  const extra = "Escolher mal no primeiro pedido";
+  assert.deepEqual(etiquetas(conteudo, `Tô começando agora\n${extra}`, marca), ["Tô começando agora", extra]);
+  assert.deepEqual(etiquetas(conteudo, `Tenho loja\n${extra}`, marca), ["Tenho loja"]);
+  assert.deepEqual(etiquetas(conteudo, `\n${extra}`, marca), []);
+});
+
+test("quiz publicado antes (sem chave, so_para, teto ou até) sai como antes", () => {
+  const perguntas = (structuredClone(comProdutos().perguntas) as ItemDeLista[]).map((p) => ({
+    ...p,
+    opcoes: (p.opcoes as ItemDeLista[])
+      .filter((o) => !o.so_para)
+      .map((o) => Object.fromEntries(Object.entries(o).filter(([k]) => !["chave", "teto", "ate"].includes(k))) as ItemDeLista),
+  }));
+  const conteudo: Conteudo = { ...comProdutos(), perguntas };
+  const semNovos = Object.fromEntries(Object.entries(conteudo).filter(([k]) => !["res_outro_cabe", "res_outro_menor", "res_outro_vendo"].includes(k)));
+  const { html } = pagina(semNovos, TRES);
+  for (const marcaNova of ["data-so=", "data-teto=", "data-ate=", "data-cabe=", "data-menor=", "data-vendo="]) {
+    assert.ok(!html.includes(marcaNova), marcaNova);
+  }
+  assert.equal(html, pagina({ ...semNovos, res_outro_cabe: "x", res_outro_menor: "y" }, TRES).html);
 });
