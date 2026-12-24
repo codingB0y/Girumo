@@ -10,11 +10,13 @@
 -- coluna e assinatura de funcao — policy, privilegio e trigger ficam de fora.
 --
 -- Esperado DEPOIS da migracao, nos dois bancos:
---   privilege  -> todas as linhas 'false'
---   column     -> nenhuma linha
+--   privilege  -> todas as linhas 'false'; se nao, FALHOU
+--   column     -> nenhuma linha; se nao, FALHOU
 --   policy     -> informativo (pode continuar existindo; sem privilegio ela nao abre nada).
 --                 Papel {-} = PUBLIC; o comando vem como r/a/w/d (select/insert/update/delete).
 --   trigger    -> informativo (guard_trial_columns aparece se o PR do teste gratis ja entrou)
+begin;
+create temp table achado as
 select 'policy' as kind,
        polname || ' ' || polcmd::text as name,
        polroles::regrole[]::text
@@ -39,5 +41,15 @@ select 'column', r.role || ' ' || p.priv, a.attname
 union all
 select 'trigger', tgname, pg_get_triggerdef(oid)
   from pg_trigger
- where tgrelid = 'public.organizations'::regclass and not tgisinternal
-order by 1, 2, 3;
+ where tgrelid = 'public.organizations'::regclass and not tgisinternal;
+
+do $$
+declare v text;
+begin
+  select string_agg(concat_ws(' ', name, nullif(detail, 'true')), ', ' order by kind desc, name, detail) into v
+    from achado where (kind = 'privilege' and detail <> 'false') or kind = 'column';
+  if v is not null then raise exception 'FALHOU: alem do servidor, escreve em public.organizations: %', v; end if;
+end $$;
+
+select * from achado order by 1, 2, 3;
+rollback;

@@ -8,9 +8,11 @@
 -- de coluna e resultado/secdef/volatilidade de função. Valor de enum, CHECK, índice, policy,
 -- privilégio e corpo de função ficam de fora.
 --
--- Esperado nos dois bancos: todo ok_* = true; "helpers_def_md5" e "assinatura" (6 chaves) IGUAIS
+-- Esperado nos dois bancos: todo ok_* = true (senão, FALHOU); "helpers_def_md5" e "assinatura" (6 chaves) IGUAIS
 -- nos dois. "assinatura_total" de prod é a prova da baseline (deploy/supabase/schema-baseline.json).
 -- Erro "relation public.order_items does not exist" = a migração 20261007120100 não foi aplicada.
+begin;
+create temp table achado as
 select json_build_object(
   'ok_enum_seller', exists (
     select 1 from pg_enum
@@ -118,3 +120,14 @@ select json_build_object(
       'md5', md5(string_agg(chave || '=' || sig, ',' order by chave collate "C")))
     from (select kind || '|' || nome as chave, sig from public.schema_signature()) as s)
 ) as r;
+
+do $$
+declare v text;
+begin
+  select string_agg(j.key, ', ' order by j.key) into v
+    from achado a cross join json_each_text(a.r) j where j.key like 'ok\_%' and j.value is distinct from 'true';
+  if v is not null then raise exception 'FALHOU: acesso da vendedora: %', v; end if;
+end $$;
+
+select r from achado;
+rollback;

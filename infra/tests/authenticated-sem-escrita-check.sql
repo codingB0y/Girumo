@@ -8,7 +8,7 @@
 -- O gate de drift nao enxerga nada disto: schema_signature() hasheia coluna e assinatura
 -- de funcao — privilegio, default privilege e corpo de funcao ficam de fora.
 --
--- Esperado DEPOIS da migracao, nos dois bancos:
+-- Esperado DEPOIS da migracao, nos dois bancos (fora disso, FALHOU):
 --   tabela   -> nenhuma linha (relacao de public com INSERT/UPDATE/DELETE/TRUNCATE)
 --   coluna   -> nenhuma linha (grant por coluna sem o de tabela; um grant de proposito
 --               aparece aqui e precisa estar documentado na migracao que o deu)
@@ -16,6 +16,8 @@
 --   trigger  -> revoga_authenticated=true, acl={postgres=X/postgres,service_role=X/postgres}
 --   evento   -> ensure_anon_revoked O (habilitado)
 -- Para provar que tabela NOVA nasce fechada: infra/tests/authenticated-sem-escrita-prova.sql
+begin;
+create temp table achado as
 select 'tabela' as kind, c.relname::text as name,
        string_agg(p.priv, ',' order by p.priv) as detail
   from pg_class c
@@ -49,5 +51,21 @@ select 'trigger', proname::text,
 union all
 select 'evento', evtname::text, evtenabled::text
   from pg_event_trigger
- where evtname = 'ensure_anon_revoked'
-order by 1, 2;
+ where evtname = 'ensure_anon_revoked';
+
+do $$
+declare v text;
+begin
+  select string_agg(concat_ws(' ', kind, name, detail), ', ' order by kind, name) into v
+    from achado where kind in ('tabela', 'coluna') or (kind = 'default' and name <> 'supabase_admin');
+  if v is not null then raise exception 'FALHOU: authenticated escreve em public: %', v; end if;
+  if not exists (select 1 from achado where kind = 'evento' and detail = 'O')
+     or not exists (select 1 from achado where kind = 'trigger'
+                     and detail = 'revoga_authenticated=true acl={postgres=X/postgres,service_role=X/postgres}') then
+    raise exception 'FALHOU: ensure_anon_revoked, que fecha tabela nova, saiu, esta desligado ou mudou: %',
+      (select string_agg(concat_ws(' ', kind, name, detail), ', ' order by kind) from achado where kind in ('evento', 'trigger'));
+  end if;
+end $$;
+
+select * from achado order by 1, 2;
+rollback;
