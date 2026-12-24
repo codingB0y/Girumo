@@ -589,36 +589,6 @@ branch `feat/google-ads-conectar-tela`.
   migração e a pessoa com `for no key update` (`for update` dá impasse com `journey_ingest`), e roda
   `infra/tests/jornada-rastro-check.sql` e `infra/tests/jornada-rastro-concorrencia.sh`.
 
-**V1, banco da venda.** `journey_sales`, `journey_sale_credits`, `journey_sources`; `journey_sale_upsert`,
-`journey_orders_missing` e `journey_credit_save`; `lib/jornada/credito.ts` (a única regra de crédito),
-`lib/jornada/situacao.ts` (a situação de cada fonte) e `lib/stores/jornada-vendas.ts`. Nada no app chama isso ainda.
-- **Gravar (V2a, V2b, V2c):** sempre por `gravarVenda`. Campo ausente ou nulo não mexe. Sem `situacao`, `em` e `valor` a
-  chamada só atualiza, e devolve nulo se a linha não existe: é assim que se grava o `ignorado` do Bling
-  (`situacaoDoBling(...).cria === false`) e o detalhe do V2c;
-- pedido que trocou de cliente para "Consumidor final": `semPessoa: true`, porque `pessoaId` nulo não mexe. Não muda linha
-  com par na Yampi;
-- a função não confere `journey_enabled`, e um pedido, pessoa ou visitante de outra loja vira nulo sem erro;
-- itens são `{ nome, sku, quantidade, preco }`; qualquer outro campo do item é descartado;
-- dois números conhecidos e diferentes (`store_number`, `yampi_number`) nunca casam por telefone e valor; o número que
-  chega depois desfaz um par errado. Pedido recusado na Yampi e refeito: vale o par com o que não foi cancelado. Só preencher `store_number` se a P6 confirmar que ele é o número da Yampi;
-- `yampi_status` (coluna a mais que o índice) guarda a situação da Yampi. `status` segue o Bling, ou a venda lançada à
-  mão; se a loja apaga a venda lançada à mão, um gatilho faz `status` voltar a seguir a Yampi;
-- **Crédito (V2a, V3):** `vendasParaCreditar` lista `credited_at` nulo, e `creditarVendas(loja, ids)` refaz as vendas
-  pedidas e as outras das mesmas pessoas. Quem mudar `declared*` ou o visitante direto na tabela (V3) zera
-  `credited_at` e troca `updated_at`, e chama `creditarVendas`;
-- crédito gravado de visita que já venceu não se perde ao recalcular. Venda esquecida (`forgotten_at`) não se recalcula
-  nem volta a ter pessoa, mesmo que a fonte mande de novo. V2a: não criar pessoa para pedido que já está esquecido.
-  Limite: o esquecimento não guarda o telefone, então o mesmo pedido que só chega depois pela outra fonte, sem número,
-  entra como venda nova, com o telefone que a fonte tem. O mesmo vale para venda de `orders` ainda sem linha;
-- compra anterior é a **paga**: pedido aberto e nunca pago não faz da seguinte uma recompra;
-- venda sem `order_id`, `bling_order_id` e `yampi_order_id` não conta em lugar nenhum (T1 filtra);
-- **Página parada (T4):** a faxina apaga a página `auto`, não ignorada, com formulário `nenhum` ou `achado`, sem visita há
-  mais de `p_dias_visita`, ou de `p_dias_evento` em loja com mais de 400 páginas. A tela que corrige o funil de uma página precisa gravar `source = 'manual'`, senão a correção
-  some com ela;
-- `journey_clean` devolve também `vendas` e `paginas`;
-- mexeu nas funções: rodar `infra/tests/jornada-vendas-check.sql` e `infra/tests/jornada-vendas-concorrencia.sh`, além
-  dos dois do J1.
-
 ## HANDOFF → Jornada, modelos de página: banco (M1) — 24/12/2026
 
 Tabelas `site_settings`, `site_pages`, `site_page_versions` e `site_redirects`, a RPC `site_publish`,
