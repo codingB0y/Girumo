@@ -219,7 +219,7 @@ test("vídeo do produto: a foto do cartão abre o player, com o comprar dele; fe
 
   const capa = tela(page, "fim").locator("button.thumb:visible");
   await expect(capa).toHaveCount(1);
-  await expect(capa).toHaveAccessibleName(/^Ver o kit: /);
+  await expect(capa).toHaveAccessibleName(/^Ver em vídeo: /);
   const player = page.locator("dialog.player[open]");
   await expect(player).toHaveCount(0);
   await capa.focus();

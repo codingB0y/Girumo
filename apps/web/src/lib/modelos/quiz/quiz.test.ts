@@ -314,7 +314,7 @@ test("vídeo do produto: o cartão vira botão com o player e o mesmo comprar; s
   const comVideo = [produto("11", 480, { vitrine: { ...TRES[0].vitrine, video: "https://loja-exemplo.com.br/kit.mp4" } }), TRES[1], TRES[2]];
   const { html } = pagina(comProdutos(), comVideo);
   assert.equal([...html.matchAll(/<button class="thumb" type="button" data-abre="kit-0"/g)].length, 1);
-  assert.match(html, /<span class="play"><i>▶<\/i>Ver o kit<\/span>/);
+  assert.match(html, /<span class="play"><i>▶<\/i>Ver em vídeo<\/span>/);
   assert.match(html, /<dialog class="player" data-janela="kit-0"[\s\S]*<video poster="https:\/\/loja-exemplo\.com\.br\/11\.jpg" src="https:\/\/loja-exemplo\.com\.br\/kit\.mp4"[\s\S]*wa\.me[\s\S]*<\/dialog>/);
   assert.ok(!/<video[^>]*autoplay/.test(html));
   assert.equal([...html.matchAll(/<span class="thumb">/g)].length, 2);

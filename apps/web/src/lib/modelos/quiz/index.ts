@@ -137,7 +137,7 @@ const partes: Modelo["partes"] = [
       t("res_grade_rotulo", "Quadro do produto: rótulo", 30, { opcional: true }),
       t("res_grade_valor", "Quadro do produto: texto", 80, { opcional: true }),
       t("res_economia", "Economia contra o primeiro produto", 100, { linhas: 2, opcional: true, ajuda: "{economia} vira o valor e {base_pecas}, as peças do primeiro produto à venda. Só aparece quando o preço por peça é menor." }),
-      t("res_ver_kit", "Botão do vídeo do produto", 20, { opcional: true, ajuda: "Aparece na foto quando o produto tem vídeo. Vazio: “Ver o kit”." }),
+      t("res_ver_kit", "Botão do vídeo do produto", 20, { opcional: true, ajuda: "Aparece na foto quando o produto tem vídeo. Vazio: “Ver em vídeo”." }),
       t("res_botao", "Botão do WhatsApp", 40),
       t("res_mensagem", "Mensagem pronta no WhatsApp", 200, { linhas: 3 }),
       t("res_botao_sob", "Texto embaixo do botão", 160, { linhas: 2, opcional: true, promessa: true }),
@@ -549,7 +549,7 @@ const videoDoProduto = (x: Indicado): boolean => lerVideo(x.produto.vitrine.vide
 function capaDoCartao(c: ContextoDaPagina, x: Indicado): string {
   const capa = x.produto.fotos[0] ? imagemDoProduto({ url: x.produto.fotos[0].url, alt: "" }, { carregamento: "normal" }) : "";
   if (!videoDoProduto(x)) return `<span class="thumb">${capa}</span>`;
-  const rotulo = textoCru(c.conteudo, "res_ver_kit") || "Ver o kit";
+  const rotulo = textoCru(c.conteudo, "res_ver_kit") || "Ver em vídeo";
   return (
     `<button class="thumb" type="button" data-abre="kit-${x.i}" aria-label="${escapeHtml(`${rotulo}: ${x.produto.nome}`)}">` +
     `${capa}<span class="play"><i>▶</i>${escapeHtml(rotulo)}</span></button>`
