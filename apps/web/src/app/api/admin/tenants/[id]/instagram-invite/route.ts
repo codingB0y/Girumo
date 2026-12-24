@@ -28,14 +28,15 @@ async function revogar(tenantId: string): Promise<InstagramInvite[]> {
   return revogados;
 }
 
-async function auditar(tenantId: string, adminUserId: string, adminEmail: string, message: string, metadata: Record<string, unknown>) {
+/** Sem o e-mail do admin: a dona da loja lê os logs dela (policy logs_select_admin). */
+async function auditar(tenantId: string, adminUserId: string, message: string, metadata: Record<string, unknown>) {
   const { error } = await getSupabaseAdmin().from("logs").insert({
     tenant_id: tenantId,
     actor_user_id: adminUserId,
     level: "warn",
     event: "admin.instagram.invite",
     message,
-    metadata: { admin_email: adminEmail, ...metadata },
+    metadata,
   });
   // O convite já mudou: falhar a resposta faria o admin repetir. Fica no console.
   if (error) console.error("[admin/tenants/instagram-invite] log de auditoria falhou:", error.message);
@@ -95,7 +96,7 @@ export async function POST(req: NextRequest, { params }: Params) {
       throw error;
     }
 
-    await auditar(id, admin.authUserId, admin.email, `Admin ${admin.email} gerou convite do Instagram com ${desconto}% na implementação.`, { invite_id: inviteId, discount_percent: desconto, expires_at: venceEm.toISOString() });
+    await auditar(id, admin.authUserId, `Admin gerou convite do Instagram com ${desconto}% na implementação.`, { invite_id: inviteId, discount_percent: desconto, expires_at: venceEm.toISOString() });
 
     return NextResponse.json({
       link: `${getAppUrl()}/painel/instagram/assinar?convite=${encodeURIComponent(token)}`,
@@ -117,7 +118,7 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
   if (!UUID.test(id)) return NextResponse.json({ error: "Tenant não encontrado." }, { status: 404 });
   try {
     const revogados = await revogar(id);
-    if (revogados.length > 0) await auditar(id, admin.authUserId, admin.email, `Admin ${admin.email} revogou o convite do Instagram.`, { invite_ids: revogados.map((c) => c.id) });
+    if (revogados.length > 0) await auditar(id, admin.authUserId, "Admin revogou o convite do Instagram.", { invite_ids: revogados.map((c) => c.id) });
     return NextResponse.json({ revoked: revogados.length });
   } catch (error) {
     if (error instanceof Stripe.errors.StripeError) return NextResponse.json({ error: `Stripe: ${error.message}` }, { status: 502 });
