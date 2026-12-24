@@ -15,7 +15,8 @@ export type Campo =
   /** `promessa`: pede "é verdade na minha loja" antes de publicar. Sem `linhas`, o texto é de uma linha só. */
   | (Base & { tipo: "texto"; max: number; linhas?: number; promessa?: true })
   /** `proporcao` e `minimo` (px) são conferidos no envio da foto. */
-  | (Base & { tipo: "foto"; proporcao: readonly [number, number]; minimo: readonly [number, number] })
+  /** `semCorte` (print de conversa, altura livre): nunca é cortada e só a largura mínima vale. */
+  | (Base & { tipo: "foto"; proporcao: readonly [number, number]; minimo: readonly [number, number]; semCorte?: true })
   /** Link do YouTube, do Vimeo ou de um .mp4/.webm já hospedado. */
   | (Base & { tipo: "video" })
   | (Base & { tipo: "link" })

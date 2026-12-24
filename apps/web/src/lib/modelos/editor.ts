@@ -4,6 +4,7 @@
  * `esquemaDoModelo` do PATCH.
  */
 import { camposDoModelo, conteudoSeguro, esquemaDoModelo } from "./campos";
+import { valorNoCaminho } from "./contexto";
 import { conteudoNaVersao, type ModeloPronto } from "./registro";
 import type { Campo, Conteudo, ItemDeLista, Modelo, Parte, ValorDeCampo } from "./tipos";
 
@@ -92,6 +93,26 @@ function trocar(dono: ItemDeLista, pedacos: readonly string[], muda: (v: ValorDe
 /** `caminho` = `titulo` ou `beneficios.0.texto`. */
 export function mudarCampo(conteudo: Conteudo, caminho: string, valor: ValorDeCampo | undefined): Conteudo {
   return trocar(conteudo, caminho.split("."), () => valor ?? null);
+}
+
+/** O item de lista que guarda o campo; null no campo solto da página. */
+export function donoDoCampo(conteudo: Conteudo, caminho: string): ItemDeLista | null {
+  const pedacos = caminho.split(".");
+  if (pedacos.length < 3) return null;
+  const [lista, posicao] = pedacos.slice(-3);
+  const itens = valorNoCaminho(conteudo, [...pedacos.slice(0, -3), lista].join("."));
+  return Array.isArray(itens) ? ((itens as ItemDeLista[])[Number(posicao)] ?? null) : null;
+}
+
+/** O que estava no campo quando um envio começou. */
+export type Visto = { valor: ValorDeCampo | undefined; dono: ItemDeLista | null };
+
+/** Como `mudarCampo`, mas só se o campo continua como foi visto; senão devolve o MESMO conteúdo. */
+export function trocarSeIgual(conteudo: Conteudo, caminho: string, visto: Visto, valor: ValorDeCampo): Conteudo {
+  const agora = valorNoCaminho(conteudo, caminho);
+  // Espaço vazio não se distingue do vizinho vazio: confere o item também.
+  const igual = visto.valor == null ? agora == null && donoDoCampo(conteudo, caminho) === visto.dono : agora === visto.valor;
+  return igual ? mudarCampo(conteudo, caminho, valor) : conteudo;
 }
 
 function mudarLista(conteudo: Conteudo, caminho: string, muda: (itens: ItemDeLista[]) => ItemDeLista[] | null): Conteudo {

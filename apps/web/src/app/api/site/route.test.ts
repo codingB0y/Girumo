@@ -6,6 +6,11 @@ import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, test } from "node:test";
 
 import { MENSAGEM_BLOQUEIO } from "@/lib/auth/modulos";
+import { buildMediaStoragePath } from "@/lib/media-mime";
+import { encodeMediaId } from "@/lib/media-store";
+import { montarContexto } from "@/lib/modelos/contexto";
+import { lerMarca } from "@/lib/modelos/marca";
+import { renderPagina } from "@/lib/modelos/render";
 import type { ErroDoSite, RespostaDoEditor, RespostaDoSite } from "@/lib/modelos/painel-api";
 import { MODELOS_PRONTOS } from "@/lib/modelos/registro";
 import { modeloDeTeste } from "@/lib/modelos/teste/modelo-de-teste";
@@ -31,6 +36,15 @@ const PAGINA_DA_OUTRA = "9f8e7d6c-5b4a-4392-8170-6f5e4d3c2b1a";
 const VIP = "1f2e3d4c-5b6a-4798-8a7b-6c5d4e3f2a1b";
 const DA_OUTRA = "4b5c6d7e-8f90-4a1b-8c2d-3e4f5a6b7c8d";
 const AGORA = "2026-12-24T12:00:00.000Z";
+
+/** Ids como a biblioteca devolve: o caminho no Storage em base64url. */
+const caminhoDaFoto = (loja: string) => buildMediaStoragePath(loja, "image/webp");
+const CAMINHO_MINHA = caminhoDaFoto(LOJA);
+const CAMINHO_ALHEIA = caminhoDaFoto(OUTRA);
+const MINHA = encodeMediaId(CAMINHO_MINHA);
+const ALHEIA = encodeMediaId(CAMINHO_ALHEIA);
+const APAGADA = encodeMediaId(caminhoDaFoto(LOJA));
+const envio = (tenantId: string, caminho: string): Linha => ({ tenant_id: tenantId, bucket: "uploads", kind: "lp-media", path: `uploads/${caminho}` });
 
 const chamadas: Chamada[] = [];
 let banco: Record<string, Linha[]> = {};
@@ -64,6 +78,7 @@ function chat(tenantId: string, publicId: string, nome: string): Linha {
 
 function bancoInicial(): Record<string, Linha[]> {
   return {
+    uploads: [envio(LOJA, CAMINHO_MINHA), envio(OUTRA, CAMINHO_ALHEIA)],
     tenant_settings: [LOJA, OUTRA, RAJADA_CRIAR, RAJADA_SALVAR].map((t) => ({ tenant_id: t, site_enabled: true })),
     site_pages: [pagina(LOJA, PAGINA, "/inicio"), pagina(OUTRA, PAGINA_DA_OUTRA, "/grupo-vip")],
     site_settings: [
@@ -427,6 +442,45 @@ test("salvar: 429 acima de 120 por minuto por loja", async () => {
   for (let i = 0; i < 120; i++) status.add((await PATCHPagina("{", PAGINA, RAJADA_SALVAR)).status);
   assert.deepEqual([...status], [400]);
   assert.equal((await PATCHPagina("{", PAGINA, RAJADA_SALVAR)).status, 429);
+});
+
+// ---- fotos ----
+
+test("salvar: foto de outra loja é recusada com o campo, também dentro de lista", async () => {
+  for (const [rascunho, campo] of [
+    [{ foto_capa: { midia: ALHEIA, alt: "x" } }, "foto_capa"],
+    [{ galeria: [{ foto: { midia: MINHA, alt: "x" } }, { foto: { midia: ALHEIA, alt: "x" } }] }, "galeria.1.foto"],
+  ] as const) {
+    const r = await PATCHPagina(bom({ rascunho }));
+    assert.equal(r.status, 400, campo);
+    assert.deepEqual(await r.json(), { error: "Essa foto não é desta loja. Envie de novo.", campo });
+  }
+  assert.deepEqual(escritas(), []);
+  soDaLoja();
+});
+
+test("salvar: foto da própria loja entra", async () => {
+  const r = await PATCHPagina(bom({ rascunho: { foto_capa: { midia: MINHA, alt: "Fachada" } } }));
+  assert.equal(r.status, 200);
+  assert.deepEqual(daPagina().draft, { foto_capa: { midia: MINHA, alt: "Fachada" } });
+  soDaLoja();
+});
+
+test("salvar: foto já gravada e depois apagada da biblioteca não trava o resto, e a página desenha", async () => {
+  daPagina().draft = { galeria: [{ foto: { midia: APAGADA, alt: "Peça" } }] };
+  const rascunho = { titulo: "Outro título", foto_capa: { midia: APAGADA, alt: "Peça" }, galeria: [] };
+  const r = await PATCHPagina(bom({ rascunho }));
+  assert.equal(r.status, 200);
+  assert.equal(chamadas.filter((c) => c.url.pathname === "/rest/v1/uploads").length, 0);
+  const contexto = montarContexto({
+    modelo: modeloDeTeste, modo: "publica", conteudo: daPagina().draft, marca: lerMarca({ nome: "Loja Exemplo" }),
+    lugar: { uso: "girumo", loja: "loja-exemplo" }, escondidas: [],
+  });
+  const html = renderPagina(
+    { modelo: modeloDeTeste, contexto, busca: { titulo: "Loja Exemplo", descricao: "", imagem: null, indexar: false, canonica: null }, medidor: null, rastreio: { pixel: null, ga4: null } },
+    { modo: "publica", nonce: "bm9uY2UtZG8tdGVzdGUtMTIz" },
+  );
+  assert.match(html, /Outro título/);
 });
 
 // ---- excluir ----

@@ -185,6 +185,30 @@ function vistoriar(campos: readonly Campo[], c: Conteudo | ItemDeLista, onde: st
   }
 }
 
+/** As fotos da biblioteca no conteúdo, com o caminho do campo (`galeria.0.foto`), dentro das listas também. */
+export function fotosDoConteudo(campos: readonly Campo[], c: Conteudo | ItemDeLista, onde = ""): { campo: string; midia: string }[] {
+  return campos.flatMap((campo) => {
+    const valor = valorDe(c, campo.id);
+    if (campo.tipo === "lista") {
+      return Array.isArray(valor)
+        ? (valor as ItemDeLista[]).flatMap((item, i) => fotosDoConteudo(campo.item, item, `${onde}${campo.id}.${i}.`))
+        : [];
+    }
+    const midia = campo.tipo === "foto" ? objeto(valor)?.midia : undefined;
+    return typeof midia === "string" ? [{ campo: onde + campo.id, midia }] : [];
+  });
+}
+
+/** Todo `midia` que já está num rascunho gravado, sem depender dos campos do modelo de hoje. */
+export function midiasGravadas(bruto: unknown, achadas = new Set<string>()): Set<string> {
+  if (typeof bruto !== "object" || bruto === null) return achadas;
+  for (const [chave, v] of Object.entries(bruto)) {
+    if (chave === "midia" && typeof v === "string") achadas.add(v);
+    else midiasGravadas(v, achadas);
+  }
+  return achadas;
+}
+
 /** Só as partes que o modelo deixa esconder. */
 export function escondidasDoModelo(m: Modelo, pedidas: readonly string[]): string[] {
   return m.partes.filter((p) => p.podeEsconder && pedidas.includes(p.id)).map((p) => p.id);
