@@ -108,7 +108,10 @@ export async function fatosDasFontes(tenantId: string, { veGasto }: { veGasto: b
       const l = await conexao<{ status: string; last_event_at: string | null }>("yampi_connections", "status, last_event_at", tenantId);
       return l && { status: l.status, avisoEm: l.last_event_at };
     }),
-    ler("bling", () => conexao<{ status: string }>("bling_connections", "status", tenantId)),
+    ler("bling", async () => {
+      const l = await conexao<{ status: string; last_scan_at: string | null }>("bling_connections", "status, last_scan_at", tenantId);
+      return l && { status: l.status, varridoEm: l.last_scan_at };
+    }),
     ler("instagram", () => conexao<{ status: string }>("ig_accounts", "status", tenantId)),
     ler("google", async () => {
       const l = await conexao<{ status: string; customer_id: string | null }>("googleads_connections", "status, customer_id", tenantId);

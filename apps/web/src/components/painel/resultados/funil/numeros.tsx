@@ -10,12 +10,12 @@ export function Numeros({ cartoes }: { cartoes: readonly CartaoDeNumero[] }) {
   return (
     <section
       aria-label="Resumo da loja toda"
-      className={cn("grid gap-3 sm:grid-cols-2", cartoes.length === 4 ? "lg:grid-cols-4" : "lg:grid-cols-3")}
+      className={cn("grid grid-cols-2 gap-3", cartoes.length === 4 ? "lg:grid-cols-4" : "lg:grid-cols-3")}
     >
       {cartoes.map((c) => (
-        <div key={c.nome} className={cn(CARTAO, "flex flex-col gap-0.5 px-4 py-3.5")}>
+        <div key={c.nome} className={cn(CARTAO, "flex min-w-0 flex-col gap-0.5 px-3 py-3.5 [overflow-wrap:anywhere] sm:px-4")}>
           <h2 className="text-13 text-slate-600">{c.nome}</h2>
-          <p className="font-brand text-28 font-bold tabular-nums text-volt-950">{c.valor}</p>
+          <p className="font-brand text-20 font-bold tabular-nums text-volt-950 sm:text-28">{c.valor}</p>
           <p
             className={cn(
               "text-13",
