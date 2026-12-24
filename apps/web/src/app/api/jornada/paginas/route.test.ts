@@ -44,7 +44,7 @@ test("lista 50 por vez, da loja da sessão, em ordem estável", async () => {
   const corpo = (await r.json()) as PaginasAchadas;
   assert.equal(corpo.total, 1);
   assert.equal(corpo.podeMudar, false);
-  assert.equal(corpo.leFormulario, false);
+  assert.equal(corpo.leFormulario, true);
   assert.deepEqual(corpo.paginas[0], {
     host: PAGINA.host, caminho: "/oferta", funil: "todos", fonte: "auto", ignorada: false, formulario: "achado", vistaEm: PAGINA.last_seen_at,
   });
@@ -99,16 +99,21 @@ test("página de outra loja (ou que não existe): 404, sem criar", async () => {
   assert.ok(escritas().every((c) => c.metodo === "PATCH"));
 });
 
-test("formulário: desliga só onde há formulário; ligar espera a etiqueta", async () => {
-  assert.equal((await PATCH(pedir("", { ...ALVO, formulario: "ligado" }))).status, 400);
-  assert.deepEqual(escritas(), []);
-  assert.equal((await PATCH(pedir("", { ...ALVO, formulario: "desligado" }))).status, 200);
-  assert.equal(escritas()[0].url.searchParams.get("form"), "neq.nenhum");
+test("formulário: liga e desliga só na página da loja da sessão, e só onde há formulário", async () => {
+  for (const formulario of ["ligado", "desligado"]) {
+    chamadas.length = 0;
+    assert.equal((await PATCH(pedir("", { ...ALVO, formulario }))).status, 200);
+    const e = escritas();
+    assert.deepEqual(e.map((c) => c.corpo), [{ form: formulario }]);
+    const q = e[0].url.searchParams;
+    assert.deepEqual([q.get("tenant_id"), q.get("host"), q.get("path"), q.get("form")], ["eq.loja-b", `eq.${PAGINA.host}`, "eq./oferta", "neq.nenhum"]);
+  }
 });
 
 test("operador não muda: 403; campo a mais: 400; desligada: 403", async () => {
   papel = "operator";
   assert.equal((await PATCH(pedir("", { ...ALVO, funil: "vip" }))).status, 403);
+  assert.equal((await PATCH(pedir("", { ...ALVO, formulario: "ligado" }))).status, 403);
   papel = "owner";
   for (const corpo of [{ ...ALVO, funil: "vip", tenant_id: "x" }, ALVO, "{", { ...ALVO, funil: "f_x" }]) {
     assert.equal((await PATCH(pedir("", corpo))).status, 400, JSON.stringify(corpo));
