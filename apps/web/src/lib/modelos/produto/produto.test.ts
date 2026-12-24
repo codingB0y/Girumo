@@ -195,3 +195,10 @@ test("prévia sem produto nenhum mostra o exemplo; no ar, nada de exemplo", () =
 test("sem evento próprio no script: quem conta é a etiqueta", () => {
   assert.doesNotMatch(modeloProduto.script!.slice(modeloProduto.script!.lastIndexOf("(function")), /Girumo\.evento/);
 });
+
+test("linha da tabela sem valor numa variação não fica vazia nela", () => {
+  const html = secao(corpo({ produtos: VARIOS, conteudo: { ...BASE, extras: [extra("v-m")] } }), "galeria");
+  assert.doesNotMatch(html, /<dd><g-v data-v="v-m">/);
+  assert.match(html, /<g-v data-v="v-g" hidden><div><dt>Total<\/dt>/);
+  assert.doesNotMatch(html, /<g-v data-v="v-g" hidden><div><dt>Preço<\/dt>/);
+});

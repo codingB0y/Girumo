@@ -54,7 +54,7 @@ g-v[hidden]{display:none}
 .lb img{width:100%;border-radius:16px}
 .ficha{margin:22px 0 0;padding:6px 18px;border-radius:16px;background:var(--branco);box-shadow:0 1px 0 var(--fio),0 18px 40px -30px rgb(23 63 104 / .55)}
 .ficha div{display:flex;align-items:baseline;gap:10px;padding:10px 0;border-bottom:1px solid var(--fio)}
-.ficha div:last-child{border-bottom:0}
+.ficha>div:last-child,.ficha>g-v:last-child>div{border-bottom:0}
 .ficha dt{display:flex;flex:1;gap:8px;font-size:13.5px;color:var(--tinta-2);white-space:nowrap}
 .ficha dt::after{content:"";flex:1;margin-bottom:5px;border-bottom:2px dotted color-mix(in srgb,var(--tinta) 22%,transparent)}
 .ficha dd{margin:0;font-weight:700;text-align:right}
@@ -80,7 +80,8 @@ g-v[hidden]{display:none}
 .fim{background:var(--azul);color:var(--claro);text-align:center}
 .fim .olho{color:var(--mostarda)}
 .fim .linha{margin:0 0 20px;font-size:15px;color:color-mix(in srgb,var(--claro) 90%,transparent)}
-.fim .outros{display:inline-block;margin-top:18px;font-size:14px;font-weight:600;color:var(--claro)}
+.fim .outros{position:relative;display:inline-block;margin-top:18px;font-size:14px;font-weight:600;color:var(--claro)}
+.fim .outros::after{content:"";position:absolute;top:50%;right:0;left:0;height:44px;transform:translateY(-50%)}
 .barra{position:fixed;left:0;right:0;bottom:0;z-index:20;padding:10px 0 calc(10px + env(safe-area-inset-bottom,0px));background:var(--noite);color:var(--claro);box-shadow:0 -12px 30px -12px rgb(0 0 0 / .45);transform:translateY(115%);visibility:hidden;transition:transform .3s var(--ease),visibility 0s .3s}
 .barra.on{transform:none;visibility:visible;transition:transform .3s var(--ease)}
 .barra .in{display:flex;align-items:center;gap:12px}
@@ -111,10 +112,10 @@ div.filme{cursor:default}
 .parecidos span{margin:4px 0 12px;font-weight:800}
 .cor-p .avisos{background:var(--marca-principal)}
 .cor-p .olho,.cor-p .mapa,.cor-p .duvidas a,.cor-p .duvidas summary::after{color:var(--marca-principal-no-fundo)}
-.cor-p .loja .olho,.cor-p .lista svg,.cor-p .fim .olho{color:var(--claro)}
+.cor-p .loja .olho,.cor-p .lista svg,.cor-p .fatos svg,.cor-p .fim .olho{color:var(--claro)}
 .cor-d .selo{color:var(--tinta-2)}
 .cor-f{--kraft:var(--marca-fundo);--gelo:var(--marca-fundo);--branco:var(--marca-fundo)}
-.cor-f .etiqueta{box-shadow:inset 0 0 0 1px var(--fio)}
+.cor-f .etiqueta,.cor-f .numeros div{box-shadow:inset 0 0 0 1px var(--fio)}
 `.replace(/\n/g, "");
 
 export const CSS = `${CSS_DA_BASE}${CSS_DO_CABECALHO}`.replace(/\n/g, "") + SO_DA_PAGINA + CSS_DA_SACOLA + CSS_DA_GAVETA;

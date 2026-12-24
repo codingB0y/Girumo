@@ -252,7 +252,7 @@ function trilho(c: ContextoDaPagina, p: Produto, todas: readonly string[], i: nu
 }
 
 const linhaDaTabela = (p: Produto, nome: string, de: (i: number) => string) =>
-  p.skus.some((_s, i) => de(i)) ? `<div><dt>${nome}</dt><dd>${porSku(p, de)}</dd></div>` : "";
+  porSku(p, (i) => (de(i) ? `<div><dt>${nome}</dt><dd>${de(i)}</dd></div>` : ""));
 
 function galeria(c: ContextoDaPagina, p: Produto, marcas: readonly Trocas[], daPagina: Trocas, todas: readonly string[]): string {
   const olho = frase(c, "galeria_olho", daPagina);
