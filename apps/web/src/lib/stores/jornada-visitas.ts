@@ -36,8 +36,9 @@ export type CorpoDaIngestao = {
   surface: Superficie;
   /** Repetida só completa campo vazio; nula não apaga; com origem, troca inteira a que era `direto`. */
   entry: null | {
-    landing_host: string;
-    landing_path: string;
+    /** Nulos quando só se sabe a campanha (aviso da Yampi sem página). */
+    landing_host: string | null;
+    landing_path: string | null;
     referrer_host: string | null;
     utm_source: string | null;
     utm_medium: string | null;

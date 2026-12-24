@@ -1,6 +1,7 @@
 import { lerCadastro } from "@/lib/integracoes/cadastro-do-site";
 import { chaveDoCabecalho, hashDaChave } from "@/lib/integracoes/chave-do-site";
 import { redirectDoCadastro } from "@/lib/integracoes/redirect-do-cadastro";
+import { jornadaCadastroDoSite } from "@/lib/jornada/contatos";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import { getCustomDomain } from "@/lib/stores/custom-domains";
 import { gravarCadastro } from "@/lib/stores/site-captures";
@@ -62,11 +63,16 @@ export async function POST(req: Request): Promise<Response> {
 
       const [link, dominio] = await Promise.all([
         getTrackedLinkById(tenantId, integracao.trackedLinkId),
-        getCustomDomain(tenantId),
+        getCustomDomain(tenantId, "links"),
       ]);
       if (!link) return resposta({ error: "link" }, 409);
 
       const { id, novo } = await gravarCadastro(tenantId, link.id, lido.cadastro);
+      // Só o cadastro novo: repetir o `event_id` não grava o corpo de agora. Roda depois da resposta.
+      if (novo) {
+        const { visita, fbp, whatsapp } = lido.cadastro;
+        jornadaCadastroDoSite({ tenantId, visita, fbp, whatsapp });
+      }
       const redirect = redirectDoCadastro({
         dominioAtivo: dominio?.status === "active" ? dominio.hostname : null,
         slug: link.slug,

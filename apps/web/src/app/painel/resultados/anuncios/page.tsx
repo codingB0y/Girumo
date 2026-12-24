@@ -8,6 +8,7 @@ import {
   DialogoDeGasto,
   RodapeDoGasto,
 } from "@/components/painel/resultados/anuncios/dialogo-de-gasto";
+import { useJornada } from "@/components/painel/resultados/use-jornada";
 import { useRole } from "@/components/painel/role-provider";
 import { dayBR } from "@/lib/date-br";
 import { buscar } from "@/lib/painel/carregar";
@@ -25,6 +26,7 @@ import type { RespostaAnuncios } from "@/lib/resultados/relatorio-anuncios";
  * cartão e as marcas do gráfico.
  */
 export default function PainelResultadosAnuncios() {
+  const { estado: jornada } = useJornada();
   const [atalho, setAtalho] = useState<AtalhoDoPeriodo>("30d");
   const [resposta, setResposta] = useState<RespostaAnuncios | null>(null);
   const [carga, setCarga] = useState<Carga>("carregando");
@@ -92,6 +94,7 @@ export default function PainelResultadosAnuncios() {
   return (
     <>
       <AbaAnuncios
+        jornada={jornada?.enabled === true}
         atalho={atalho}
         onAtalho={setAtalho}
         carga={carga}

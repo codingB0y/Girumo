@@ -130,8 +130,8 @@ test.describe("rastreio: página pública", () => {
       banco
         .from("custom_domains")
         .upsert(
-          { tenant_id: lojaId, hostname: DOMINIO, verification_token: "e2e-rastreio", status: "active" },
-          { onConflict: "tenant_id" },
+          { tenant_id: lojaId, purpose: "links", hostname: DOMINIO, verification_token: "e2e-rastreio", status: "active" },
+          { onConflict: "tenant_id,purpose" },
         ),
     );
 
@@ -255,11 +255,12 @@ test.describe("rastreio: página pública", () => {
     expect(busca.status()).toBe(200);
     expect(await busca.text()).toContain('action="/rastreio"');
 
-    const pedido = await request.get(`/rastreio/${pedidos[0].token}`, { headers: { host: DOMINIO } });
+    // O 1002, e não o 1001: um teste acima para os avisos do 1001, e parado o formulário some.
+    const pedido = await request.get(`/rastreio/${pedidos[1].token}`, { headers: { host: DOMINIO } });
     expect(pedido.status()).toBe(200);
     const html = await pedido.text();
-    expect(html).toContain("Pedido nº 1001");
-    expect(html).toContain(`action="/rastreio/${pedidos[0].token}/parar"`);
+    expect(html).toContain("Pedido nº 1002");
+    expect(html).toContain(`action="/rastreio/${pedidos[1].token}/parar"`);
 
     const semDono = await request.get("/rastreio", { headers: { host: SEM_DONO } });
     expect(semDono.status()).toBe(404);

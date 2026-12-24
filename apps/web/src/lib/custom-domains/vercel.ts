@@ -13,7 +13,15 @@ const TEAM_ID = "team_2H4HYmKVySM4jMf2MCOAdm3E";
 const TIMEOUT_MS = 10_000;
 
 export type VercelChallenge = { type: string; domain: string; value: string; reason: string };
-export type ProjectDomain = { name: string; verified: boolean; verification: VercelChallenge[] };
+export type ProjectDomain = {
+  name: string;
+  verified: boolean;
+  verification: VercelChallenge[];
+  /** Só quando este host redireciona para outro. */
+  redirect?: string;
+};
+/** O que a Vercel recomenda para o host, como ela devolve: o valor de registro DNS nunca é escrito no código. */
+export type DomainConfig = { misconfigured: boolean; ipv4: string | null; cname: string | null };
 
 export class VercelApiError extends Error {
   constructor(
@@ -53,8 +61,18 @@ async function fail(res: Response): Promise<never> {
   throw new VercelApiError(res.status, data?.error?.code ?? "unknown", data?.error?.message ?? `HTTP ${res.status}`);
 }
 
-function toProjectDomain(data: { name: string; verified?: boolean; verification?: VercelChallenge[] }): ProjectDomain {
-  return { name: data.name, verified: data.verified === true, verification: data.verification ?? [] };
+function toProjectDomain(data: {
+  name: string;
+  verified?: boolean;
+  verification?: VercelChallenge[];
+  redirect?: string | null;
+}): ProjectDomain {
+  return {
+    name: data.name,
+    verified: data.verified === true,
+    verification: data.verification ?? [],
+    ...(data.redirect ? { redirect: data.redirect } : {}),
+  };
 }
 
 function domainPath(name: string): string {
@@ -68,8 +86,20 @@ export async function getProjectDomain(name: string): Promise<ProjectDomain | nu
   return toProjectDomain(await res.json());
 }
 
-export async function addProjectDomain(name: string): Promise<ProjectDomain> {
-  const res = await call("POST", `/v10/projects/${PROJECT_ID}/domains`, { name });
+/** Com `redirectTo`, o host entra só para mandar o visitante (308) ao outro. */
+export async function addProjectDomain(name: string, redirectTo?: string): Promise<ProjectDomain> {
+  const body = redirectTo ? { name, redirect: redirectTo, redirectStatusCode: 308 } : { name };
+  const res = await call("POST", `/v10/projects/${PROJECT_ID}/domains`, body);
+  if (!res.ok) return fail(res);
+  return toProjectDomain(await res.json());
+}
+
+/** Troca para onde um host que já está no projeto redireciona; `null` = passa a servir. */
+export async function setProjectDomainRedirect(name: string, redirectTo: string | null): Promise<ProjectDomain> {
+  const res = await call("PATCH", domainPath(name), {
+    redirect: redirectTo,
+    redirectStatusCode: redirectTo ? 308 : null,
+  });
   if (!res.ok) return fail(res);
   return toProjectDomain(await res.json());
 }
@@ -85,12 +115,33 @@ export async function verifyProjectDomain(name: string): Promise<ProjectDomain> 
   return fail(res);
 }
 
-/** `true` enquanto o DNS não aponta para a Vercel (ou ela ainda não consegue emitir o certificado). */
-export async function isDomainMisconfigured(name: string): Promise<boolean> {
+type Recommendation = { rank: number | string; value: unknown };
+
+/** O valor preferido (menor `rank`). O de IPv4 vem em lista, e a documentação diz que um só basta. */
+function preferred(list: Recommendation[] | undefined): string | null {
+  const best = [...(list ?? [])].sort((a, b) => Number(a.rank) - Number(b.rank))[0]?.value;
+  const value: unknown = Array.isArray(best) ? best[0] : best;
+  return typeof value === "string" && value ? value : null;
+}
+
+/** `misconfigured` enquanto o DNS não aponta para a Vercel (ou ela ainda não consegue emitir o certificado). */
+export async function getDomainConfig(name: string): Promise<DomainConfig> {
   const res = await call("GET", `/v6/domains/${encodeURIComponent(name)}/config?projectIdOrName=${PROJECT_ID}`);
   if (!res.ok) return fail(res);
-  const data = (await res.json()) as { misconfigured?: boolean };
-  return data.misconfigured !== false;
+  const data = (await res.json()) as {
+    misconfigured?: boolean;
+    recommendedIPv4?: Recommendation[];
+    recommendedCNAME?: Recommendation[];
+  };
+  return {
+    misconfigured: data.misconfigured !== false,
+    ipv4: preferred(data.recommendedIPv4),
+    cname: preferred(data.recommendedCNAME),
+  };
+}
+
+export async function isDomainMisconfigured(name: string): Promise<boolean> {
+  return (await getDomainConfig(name)).misconfigured;
 }
 
 export async function removeProjectDomain(name: string): Promise<void> {

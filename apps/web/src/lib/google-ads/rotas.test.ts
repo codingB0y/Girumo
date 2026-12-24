@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { EstadoDoGoogleAds } from "./contrato";
-import { apagarConexaoDaRota, estadoDaRota, iniciarDaRota, retornoDaRota, type DepsRotas } from "./rotas";
+import { apagarConexaoDaRota, estadoDaRota, iniciarDaRota, lojaDoGoogleAdsNoPainel, retornoDaRota, type DepsRotas } from "./rotas";
 
 const FLOW = "11111111-1111-4111-8111-111111111111";
 const APP = "https://app.girumo.com.br";
@@ -148,6 +148,20 @@ test("estado: sem login, papel sem acesso ao chat e loja sem chat vêm da guarda
   assert.equal(r.status, 200);
   assert.equal(r.headers.get("cache-control"), "no-store");
   assert.deepEqual(await r.json(), { disponivel: true, conexao: { status: "ativa", email: "pessoa@exemplo.com.br", conta: null, conectadaPorMim: true } });
+});
+
+test("estado: abre para quem edita, com o chat ou a Jornada; loja sem nenhum dos dois leva 403 chat_disabled", async () => {
+  const loja = { tenantId: "loja-a", userId: "usuario-1" };
+  const abrir = (liberado: boolean) =>
+    estadoDaRota(get(), montar({ lojaDoChat: (req) => lojaDoGoogleAdsNoPainel(req, { loja: async () => loja, liberado: async (t) => t === "loja-a" && liberado }) }).deps);
+  assert.equal((await abrir(true)).status, 200);
+  const fechada = await abrir(false);
+  assert.equal(fechada.status, 403);
+  assert.equal(((await fechada.json()) as { code: string }).code, "chat_disabled");
+
+  // O papel recusado sai como veio, sem olhar a liberação.
+  const recusa = new Response("Sem permissão para esta ação.", { status: 403 });
+  assert.equal(await lojaDoGoogleAdsNoPainel(get(), { loja: async () => recusa, liberado: async () => assert.fail("não era para olhar") }), recusa);
 });
 
 test("desconectar: sem login 401, sem permissão 403, ok apaga só a loja do contexto (sem guarda de chat)", async () => {

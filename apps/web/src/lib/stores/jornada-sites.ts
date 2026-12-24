@@ -227,20 +227,23 @@ async function sitesDoChat(tenantId: string): Promise<string[]> {
   return ((data ?? []) as { allowed_domains: string[] | null }[]).flatMap((l) => l.allowed_domains ?? []);
 }
 
-async function dominioProprio(tenantId: string): Promise<string | null> {
-  const dominio = await getCustomDomain(tenantId).catch(() => {
+/** O de links e o do site, este com o par `www.`: é nele que a etiqueta mede. */
+async function dominiosProprios(tenantId: string): Promise<string[]> {
+  const dominios = await Promise.all([getCustomDomain(tenantId, "links"), getCustomDomain(tenantId, "site")]).catch(() => {
     throw falha("custom_domains", {});
   });
-  return dominio?.status === "active" ? dominio.hostname : null;
+  return dominios
+    .flatMap((d) => (d?.status === "active" ? [d.hostname, d.aliasHostname] : []))
+    .filter((host): host is string => host !== null);
 }
 
-/** Os hosts da loja: sites autorizados aqui e nos chats dela, domínio próprio ativo e o host público da Girumo. */
+/** Os hosts da loja: sites autorizados aqui e nos chats dela, domínios próprios ativos e o host público da Girumo. */
 export async function enderecosDaLoja(site: SiteDaJornada): Promise<EnderecosDaLoja> {
   const guardado = lembrar(enderecos, site.tenantId);
   if (guardado) return guardado.valor;
-  const [doChat, proprio] = await Promise.all([sitesDoChat(site.tenantId), dominioProprio(site.tenantId)]);
+  const [doChat, proprios] = await Promise.all([sitesDoChat(site.tenantId), dominiosProprios(site.tenantId)]);
   const dominios = ancestraisDoChat([...site.dominios, ...doChat]).map((origem) => origem.slice("https://".length));
-  if (proprio) dominios.push(proprio);
+  dominios.push(...proprios);
   dominios.push(new URL(getPublicSiteUrl()).hostname);
   return guardar(enderecos, site.tenantId, { dominios: [...new Set(dominios)], checkout: site.checkout });
 }

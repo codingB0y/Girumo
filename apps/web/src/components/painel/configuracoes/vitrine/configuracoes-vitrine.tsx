@@ -10,6 +10,7 @@ import { AbaPlano, type PropsDoPlano } from "./aba-plano";
 import { Bling } from "@/components/painel/configuracoes/bling";
 import { GoogleAdsRetorno } from "@/components/painel/configuracoes/google-ads-retorno";
 import { MelhorEnvio } from "@/components/painel/configuracoes/melhor-envio";
+import { DominioDoSite } from "@/components/painel/configuracoes/dominio-do-site";
 import { DominioProprio } from "@/components/painel/configuracoes/dominio-proprio";
 import { SiteProprio } from "@/components/painel/configuracoes/site-proprio";
 import { Yampi } from "@/components/painel/configuracoes/yampi";
@@ -104,6 +105,8 @@ export function ConfiguracoesVitrine({
             <div className="space-y-6">
               <AbaConexao {...conexao} />
               <DominioProprio />
+              {/* Só com as páginas prontas liberadas para a loja: sem isso, não aparece. */}
+              <DominioDoSite />
             </div>
           )}
           {porta === "Integrações" && (

@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo } from "react";
+// React no escopo: o tsx do teste usa o runtime clássico de JSX.
+import React, { useMemo } from "react";
 import Link from "next/link";
 
 import { SecoesDoResultados } from "@/components/painel/resultados/secoes-do-resultados";
@@ -22,13 +23,15 @@ import {
 import type { GrupoResumo } from "@/lib/painel/inicio";
 import type { Carga } from "@/lib/painel/types";
 
-type Props = {
+export type PropsDaVitrine = {
   links: { cliques: number; carga: Carga };
   grupos: { lista: readonly GrupoResumo[]; carga: Carga };
   leads: { entradas: number; clientes: number; carga: Carga };
   pedidos: { lista: readonly PedidoLike[]; carga: Carga };
   campanhas: { lista: readonly CampanhaLike[]; carga: Carga };
   aoTentarDeNovo: () => void;
+  /** Só os blocos, sem cabeçalho, abas e margens: a "Visão geral" embaixo do funil da Jornada. */
+  somenteBlocos?: boolean;
 };
 
 /** Travessão, não zero: o número que não chegou não vira medição. */
@@ -41,7 +44,10 @@ const NADA = "—";
  * respondeu mostra travessão — a casca antiga imprimia "R$ 0,00" em "Vendas
  * desde o início" quando /api/orders falhava, com cara de caixa fechado.
  */
-export function ResultadosVitrine({ links, grupos, leads, pedidos, campanhas, aoTentarDeNovo }: Props) {
+export function ResultadosVitrine({
+  links, grupos, leads, pedidos, campanhas, aoTentarDeNovo, somenteBlocos = false,
+}: PropsDaVitrine) {
+  const moldura = somenteBlocos ? "space-y-6" : "mx-auto max-w-[1100px] space-y-6 px-4 py-6 sm:px-8 lg:py-8";
   const cargas = [links.carga, grupos.carga, leads.carga, pedidos.carga, campanhas.carga];
   const cena = cenaDosResultados(cargas);
 
@@ -76,7 +82,7 @@ export function ResultadosVitrine({ links, grupos, leads, pedidos, campanhas, ao
   if (cena === "carregando") {
     return (
       <div
-        className="mx-auto max-w-[1100px] space-y-6 px-4 py-6 sm:px-8 lg:py-8"
+        className={moldura}
         role="status"
         aria-label="Carregando os resultados"
       >
@@ -92,15 +98,19 @@ export function ResultadosVitrine({ links, grupos, leads, pedidos, campanhas, ao
   }
 
   return (
-    <div className="mx-auto max-w-[1100px] space-y-6 px-4 py-6 sm:px-8 lg:py-8">
-      <header>
-        <h1 className="font-brand text-28 font-bold tracking-[-0.4px] text-volt-950">Resultados</h1>
-        <p className="mt-1 text-15 text-slate-600">Do clique ao cliente — sem número inflado.</p>
-      </header>
+    <div className={moldura}>
+      {!somenteBlocos && (
+        <>
+          <header>
+            <h1 className="font-brand text-28 font-bold tracking-[-0.4px] text-volt-950">Resultados</h1>
+            <p className="mt-1 text-15 text-slate-600">Do clique ao cliente — sem número inflado.</p>
+          </header>
 
-      <div className="border-b border-line-200">
-        <SecoesDoResultados atual="visao-geral" />
-      </div>
+          <div className="border-b border-line-200">
+            <SecoesDoResultados atual="visao-geral" />
+          </div>
+        </>
+      )}
 
       {cena === "erro" ? (
         <div className="pn-card rounded-[var(--radius-control)] p-6" role="alert">

@@ -2,7 +2,7 @@ import { USE_SUPABASE } from "@/lib/stores/use-supabase";
 import * as linksStore from "@/lib/stores/tracked-links";
 import * as campaignsStore from "@/lib/stores/campaign-groups";
 import { listCampaignGroupStates } from "@/lib/stores/campaign-group-states";
-import { resolveClickTarget, toResolvableGroup, type BlockedReason } from "@/lib/links/resolve-click-target";
+import { resolveClickTarget, toResolvableGroup, type BlockedReason, type ClickTarget } from "@/lib/links/resolve-click-target";
 import { getLink, recordClick, clickCounts, type ClickEvent } from "@/lib/store";
 import { findCampanhaBySlug } from "@/lib/campanhas-store";
 import { listGroups as listLegacyGroups, nextAvailableGroup as legacyNextGroup } from "@/lib/groups-store";
@@ -19,15 +19,14 @@ import { lotadoRedirect, renderBlockedPage, renderEntryPage } from "@/lib/campai
 import { isMobileUa, readCookie, rememberCookieHeader, rememberCookieName, whatsappDeepLink } from "@/lib/links/deep-link";
 import { hostnameFromHostHeader, isFirstPartyHost } from "@/lib/custom-domains/host";
 import { hostServesTenant } from "@/lib/custom-domains/serves-tenant";
-import { cidConferido } from "@/lib/links/cid";
-import { refDaUrl, urlSemRef } from "@/lib/links/ig-ref";
+import { BOT_UA } from "@/lib/links/bot-ua";
+import { cidDaUrl } from "@/lib/links/cid";
+import { refDaUrl, trazGv, urlSemRef } from "@/lib/links/ig-ref";
 import { markClicked } from "@/lib/stores/ig-runs";
-import { cadastroDaLoja } from "@/lib/stores/site-captures";
+import { portaDoCadastro } from "@/lib/stores/site-captures";
+import { lerLink } from "@/lib/jornada/medidor/links";
+import { comCookies, destinoComVisita, visitaDoServidor, type EventoDoServidor, type VisitaDoServidor } from "@/lib/jornada/servidor";
 import { capiEnvio, pixelDaTela } from "./decisao";
-
-// Crawlers/previews que NÃO são cliques humanos (não inflam o funil/CPL).
-const BOT_UA =
-  /bot|crawler|spider|facebookexternalhit|facebookcatalog|whatsapp|telegram|slurp|bingpreview|preview|curl|wget|python-requests|axios|headless|monitor|pingdom|uptime/i;
 
 // Mensagem por motivo de bloqueio. "Sem convite"/"sem grupo" NÃO podem dizer
 // "cheio": o grupo pode estar vazio e só faltar configuração no painel — mentir
@@ -81,6 +80,10 @@ async function resolveShortLinkClick(req: Request, slug: string): Promise<Respon
 
   const link = await linksStore.getTrackedLinkBySlug(slug);
   if (!link) return notFoundPage();
+  // Sem `await`: a Jornada corre junto com as leituras abaixo, tem prazo próprio e nunca lança.
+  const visitando = human
+    ? visitaDoServidor(req, { tenantId: link.tenant_id, superficie: "link", funil: "vip", caminho: new URL(req.url).pathname })
+    : null;
   // Domínio próprio: o host do lojista só abre link do próprio lojista. O slug
   // é global, então sem isto qualquer loja abriria o link de outra no endereço dela.
   if (!(await hostServesTenant(host, link.tenant_id))) return notFoundPage();
@@ -89,12 +92,21 @@ async function resolveShortLinkClick(req: Request, slug: string): Promise<Respon
   // filtra por ele (service-role bypassa RLS — o filtro é que isola o tenant).
   // Os grupos são só os DESTA campanha, já com o estado calculado no banco: o link
   // não recalcula lotado/enchendo em TS (spec §4).
-  const [campaign, estados] = link.campaign_group_id
-    ? await Promise.all([
-        campaignsStore.getCampaignGroupById(link.tenant_id, link.campaign_group_id),
-        listCampaignGroupStates(link.tenant_id, link.campaign_group_id),
-      ])
-    : [null, []];
+  const reqUrl = new URL(req.url);
+  // O `?cid=` é conferido junto da campanha: cadastro feito numa página-modelo já mandou o Lead, e este clique cala.
+  const cid = human ? cidDaUrl(reqUrl) : null;
+  const [[campaign, estados], doCid] = await Promise.all([
+    link.campaign_group_id
+      ? Promise.all([
+          campaignsStore.getCampaignGroupById(link.tenant_id, link.campaign_group_id),
+          listCampaignGroupStates(link.tenant_id, link.campaign_group_id),
+        ])
+      : ([null, []] as const),
+    cid ? portaDoClique(link.tenant_id, cid) : null,
+  ]);
+  // Só cala o clique que o próprio cadastro abriu: o mesmo link, há pouco. Um `cid` repassado não vale para sempre.
+  const leadJaMandado =
+    doCid?.porta === "pagina" && doCid.linkId === link.id && Date.now() - Date.parse(doCid.criadoEm ?? "") < CID_CALA_MS;
   const groups = estados.map(toResolvableGroup);
 
   const entrada = campaign ? readEntrada(campaign.metadata) : ENTRADA_DEFAULTS;
@@ -102,7 +114,6 @@ async function resolveShortLinkClick(req: Request, slug: string): Promise<Respon
   const loja = campaign ? String(campaign.metadata?.loja ?? "") : "";
   const cookieName = campaign ? rememberCookieName(campaign.id) : null;
   const rememberedGroupId = cookieName ? readCookie(req.headers.get("cookie"), cookieName) : null;
-  const reqUrl = new URL(req.url);
   // Deriva o prefixo do cookie da URL real: quem clicou em /c/ tem o cookie
   // escopado a /c/, quem clicou em /r/ tem o escopado a /r/ — sem isso o
   // "grupo lembrado" nunca volta na visita seguinte (paths diferentes).
@@ -114,17 +125,25 @@ async function resolveShortLinkClick(req: Request, slug: string): Promise<Respon
 
   // Link que saiu num direct: ela clicou, mesmo que a campanha esteja cheia e ela só veja o aviso.
   const ref = human ? refDaUrl(reqUrl) : null;
+  let marcacao: Promise<string | null> | undefined;
+  const marcar = (r: string) => (marcacao ??= markClicked(link.tenant_id, r));
   if (ref) {
-    after(() => markClicked(link.tenant_id, ref).catch((e) => console.error(`[short-link] ${slug}: clique do direct não gravado`, e)));
+    after(() => marcar(ref).catch((e) => console.error(`[short-link] ${slug}: clique do direct não gravado`, e)));
   }
 
   const target = resolveClickTarget({ link, campaign, groups, entrada, rememberedGroupId });
+  const visita = await visitando;
+  visita?.registrar([eventoDaJornada(target, visita, req.url)], async () => {
+    // A falha já vai para o log na marcação acima.
+    const valor = ref ? await marcar(ref).catch(() => null) : null;
+    return valor ? { chaves: [{ tipo: "instagram", valor }], via: "instagram" } : null;
+  });
   if (target.kind === "blocked") {
     // Lotado/encerrada pode ir para a lista de espera; campanha não configurada
     // mostra a mensagem honesta (ver lotadoRedirect).
     const destino = lotadoRedirect(target.reason, entrada.lotado, reqUrl.origin);
-    if (destino) return Response.redirect(destino, 302);
-    return html(renderBlockedPage({ loja, title: "Grupo cheio", message: BLOCKED_MESSAGE[target.reason] }), 200);
+    if (destino) return comCookies(Response.redirect(destinoComVisita(destino, host, visita), 302), visita);
+    return comCookies(html(renderBlockedPage({ loja, title: "Grupo cheio", message: BLOCKED_MESSAGE[target.reason] }), 200), visita);
   }
 
   if (human) {
@@ -137,10 +156,7 @@ async function resolveShortLinkClick(req: Request, slug: string): Promise<Respon
     after(async () => {
       const gravacoes = await Promise.allSettled([
         linksStore.incrementTrackedLinkClicks(link.id),
-        (async () => {
-          const captureId = await cidConferido(reqUrl, link.tenant_id, cadastroDaLoja);
-          await linksStore.recordTrackedLinkClick(link, { captureId, whatsappGroupId: target.groupId ?? null });
-        })(),
+        linksStore.recordTrackedLinkClick(link, { captureId: doCid ? cid : null, whatsappGroupId: target.groupId ?? null }),
       ]);
       for (const g of gravacoes) {
         if (g.status === "rejected") console.error(`[short-link] ${slug}: clique não gravado`, g.reason);
@@ -155,12 +171,12 @@ async function resolveShortLinkClick(req: Request, slug: string): Promise<Respon
   }
 
   const deepLinkUrl = campaign && entrada.deep_link && isMobileUa(ua) ? whatsappDeepLink(target.url) : null;
-  const pixelId = pixelDaTela(integracoes, target.pixelId);
+  const pixelId = leadJaMandado ? undefined : pixelDaTela(integracoes, target.pixelId);
   // UM id por clique: o mesmo vai no fbq do HTML e no CAPI. É ele que faz a
   // Meta juntar navegador e servidor num Lead só, em vez de contar dois.
   const eventId = crypto.randomUUID();
 
-  if (capiEnvio(integracoes, human)) {
+  if (capiEnvio(integracoes, human) && !leadJaMandado) {
     // `after()`: roda DEPOIS da resposta sair. O visitante nunca espera a Meta.
     after(async () => {
       const r = await sendCapiEvent({
@@ -188,12 +204,12 @@ async function resolveShortLinkClick(req: Request, slug: string): Promise<Respon
     // Tela de entrada: dispara as tags e/ou tenta o app. Nonce da CSP desta
     // request, posto pelo middleware — sem ele os scripts inline morrem.
     headers.set("content-type", "text/html; charset=utf-8");
-    return new Response(
+    const tela = new Response(
       renderEntryPage({
         loja,
         campaignName: campaign?.name ?? "",
         groupName: target.groupName ?? null,
-        httpsUrl: target.url,
+        httpsUrl: destinoComVisita(target.url, host, visita),
         deepLinkUrl,
         nonce: req.headers.get("x-nonce"),
         pixelId,
@@ -201,12 +217,34 @@ async function resolveShortLinkClick(req: Request, slug: string): Promise<Respon
         eventId,
         ga4Id: integracoes.ga4.id || undefined,
         googleAds: integracoes.google_ads.id ? integracoes.google_ads : undefined,
+        comGv: trazGv(reqUrl),
       }),
       { headers },
     );
+    return comCookies(tela, visita);
   }
-  headers.set("location", target.url);
-  return new Response(null, { status: 302, headers });
+  headers.set("location", destinoComVisita(target.url, host, visita));
+  return comCookies(new Response(null, { status: 302, headers }), visita);
+}
+
+/** Grupo com o nome, nunca o JID: os antigos levam o telefone de quem criou. */
+function eventoDaJornada(target: ClickTarget, visita: VisitaDoServidor, pagina: string): EventoDoServidor {
+  if (target.kind === "blocked") return { tipo: "pagina" };
+  if (target.groupId) return { tipo: "grupo", rotulo: target.groupName };
+  return { tipo: lerLink(target.url, { ...visita.enderecos, base: pagina, aqui: "", visitante: "", gv: "" })?.tipo ?? "clique" };
+}
+
+/** Por quanto tempo depois do cadastro o `cid` dele cala o Lead do link. */
+const CID_CALA_MS = 24 * 3_600_000;
+
+/** O cadastro do `?cid=`; null = não é desta loja, ou não deu para conferir (o clique segue como sem cid). */
+async function portaDoClique(tenantId: string, cid: string): ReturnType<typeof portaDoCadastro> {
+  try {
+    return await portaDoCadastro(tenantId, cid);
+  } catch (e) {
+    console.warn(`[short-link/cid] conferência falhou: ${e instanceof Error ? e.message : String(e)}`);
+    return null;
+  }
 }
 
 /**
