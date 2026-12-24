@@ -170,18 +170,17 @@ function comAviso(aviso: { type: string; href: string } | null, muda: Record<str
   };
 }
 
-test("PATCH calar: os objetos do aviso ficam 7 dias calados, a chave vencida sai e a linha é apagada", async () => {
+test("PATCH calar: os objetos do aviso ficam 7 dias calados, a chave vencida sai e a linha é apagada", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-24T12:00:00Z") });
   comAviso({ type: "warning", href: HREF }, {
     muted_alerts: { "frete:loja": "2026-01-01T00:00:00.000Z", "sem_estoque:9": "2999-01-01T00:00:00.000Z" },
   });
-  // `new Date`, e não `Date.now`, que este arquivo adianta para o teto de uso.
-  const antes = new Date().getTime();
   const r = await PATCH(pedir({ calar: AVISO }));
   assert.equal(r.status, 200);
   const [gravado, apagado] = escritas();
   const calados = (gravado.corpo as { muted_alerts: Record<string, string> }).muted_alerts;
   assert.deepEqual(Object.keys(calados).sort(), ["gasto_sem_venda:meta-1", "gasto_sem_venda:meta-2", "sem_estoque:9"]);
-  assert.ok(Math.abs(Date.parse(calados["gasto_sem_venda:meta-1"]) - antes - 7 * 86_400_000) < 60_000);
+  assert.equal(calados["gasto_sem_venda:meta-1"], "2026-12-31T12:00:00.000Z");
   assert.equal(gravado.url.searchParams.get("tenant_id"), `eq.${MINHA}`);
   const lido = doBanco().find((c) => c.url.pathname === "/rest/v1/notifications")!;
   assert.deepEqual([lido.url.searchParams.get("type"), lido.url.searchParams.get("id")], ["eq.warning", `eq.${AVISO}`]);
