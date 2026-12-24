@@ -1,0 +1,106 @@
+/**
+ * De onde a visita veio, com os nomes que a loja reconhece. A regra de canal e de pago é a de `classificarOrigem`, que
+ * telas no ar já usam; aqui mora só o que é da Jornada: fonte com sufixo, bio, grupo e o link do próprio chat.
+ */
+import { canalDaFonte, classificarOrigem } from "../origem/classificar";
+import type { EntradaDaVisita } from "./pacote";
+import type { TipoDaEntrada } from "./tipos";
+
+export type EntradaClassificada = {
+  canal: string;
+  tipo: TipoDaEntrada;
+  campanha: string | null;
+  conjunto: string | null;
+  anuncio: string | null;
+  anuncioId: string | null;
+  palavra: string | null;
+};
+
+/** Aqui o `utm_term` é a palavra buscada; nos outros é o conjunto (é como a Meta preenche). */
+const CANAIS_DE_BUSCA = ["Google", "Bing"];
+const MEIOS_DE_GRUPO = ["grupo", "privado"];
+/** De duas letras, só estas valem com sufixo: "an-…" e "tt-…" são começo de nome de loja. */
+const CURTAS_COM_SUFIXO = ["ig", "fb", "wa"];
+const FONTE_DO_CHAT = "chat-girumo";
+/** `{{ad.id}}` da Meta ou `{keyword}` do Google que chegou sem ser trocado. */
+const MACRO_RE = /\{\{[^{}]*\}\}|^\{[^{}]*\}$/;
+const ID_NO_NOME_RE = /^\d{10,25}$/;
+
+function limpo(v: string | undefined): string | null {
+  const t = typeof v === "string" ? v.trim() : "";
+  return t && !MACRO_RE.test(t) ? t : null;
+}
+
+/** "nome|120210000000000000" → nome à esquerda, id do anúncio à direita. Barra sem id depois é parte do nome. */
+function lerAnuncio(conteudo: string | undefined): { nome: string | null; id: string | null } {
+  const t = typeof conteudo === "string" ? conteudo.trim() : "";
+  const barra = t.lastIndexOf("|");
+  if (barra >= 0) {
+    const direita = t.slice(barra + 1).trim();
+    const id = ID_NO_NOME_RE.test(direita) ? direita : null;
+    if (id || MACRO_RE.test(direita)) return { nome: limpo(t.slice(0, barra)), id };
+  }
+  return { nome: limpo(t), id: null };
+}
+
+/** A fonte que `classificarOrigem` entende: a inteira, se ele a conhece, ou o começo dela, até o primeiro "-" ou "_". */
+function fonteConhecida(fonte: string): string {
+  if (canalDaFonte(fonte)) return fonte;
+  const comeco = fonte.split(/[-_]/, 1)[0].toLowerCase();
+  if (comeco.length === 2 && !CURTAS_COM_SUFIXO.includes(comeco)) return fonte;
+  return canalDaFonte(comeco) ? comeco : fonte;
+}
+
+function canalETipo(e: EntradaDaVisita): { canal: string; tipo: TipoDaEntrada } {
+  const x = e.x ?? {};
+  const bruta = typeof e.u?.s === "string" ? e.u.s.trim() : "";
+  // `{{site_source_name}}` é macro sem trocar, mas `classificarOrigem` sabe que é da Meta.
+  const fonte = canalDaFonte(bruta) ? bruta : limpo(bruta);
+  if (fonte?.toLowerCase() === FONTE_DO_CHAT) return { canal: "Direto", tipo: "direto" };
+
+  const comeco = fonte?.split(/[-_]/, 1)[0].toLowerCase();
+  const daBio = comeco === "bio";
+  const doTikTok = !fonte && !!x.ttclid;
+  // O TikTok só põe `ttclid` em anúncio, ao contrário do `fbclid`.
+  const meio = limpo(e.u?.m) ?? (x.ttclid ? "paid" : null);
+  const meioDeGrupo = MEIOS_DE_GRUPO.includes(meio?.toLowerCase() ?? "");
+
+  const sinais = {
+    fonte: daBio || !fonte ? null : comeco === "grupo" ? "whatsapp" : fonteConhecida(fonte),
+    meio,
+    fbclid: !!x.fbclid,
+    gclid: !!(x.gclid || x.gbraid || x.wbraid),
+    referrer: e.r ? `https://${e.r}` : null,
+    pagina: `https://${e.h}`,
+  };
+  if (doTikTok) sinais.fonte = "tiktok";
+  let o = classificarOrigem(sinais);
+
+  if (daBio) {
+    // Sem fonte, o canal é o do referrer; site desconhecido sai com o próprio host e não é rede.
+    const rede = classificarOrigem({ ...sinais, fbclid: false, gclid: false });
+    const canal = rede.site && rede.canal !== rede.site ? rede.canal : "Instagram";
+    o = classificarOrigem({ ...sinais, fonte: canal });
+    if (o.tipo === "indefinido") return { canal, tipo: "organico" };
+  } else if (meioDeGrupo && o.canal === "Direto") {
+    o = classificarOrigem({ ...sinais, fonte: "whatsapp" });
+  }
+  if (o.tipo !== "pago" && (o.canal === "WhatsApp" || meioDeGrupo)) return { canal: o.canal, tipo: "grupo" };
+  return { canal: o.canal, tipo: o.tipo };
+}
+
+export function classificarEntrada(e: EntradaDaVisita): EntradaClassificada {
+  const { canal, tipo } = canalETipo(e);
+  const termo = limpo(e.u?.t);
+  const busca = CANAIS_DE_BUSCA.includes(canal);
+  const anuncio = lerAnuncio(e.u?.n);
+  return {
+    canal,
+    tipo,
+    campanha: limpo(e.u?.c),
+    conjunto: busca ? null : termo,
+    anuncio: anuncio.nome,
+    anuncioId: e.a && /^\d{1,25}$/.test(e.a) ? e.a : anuncio.id,
+    palavra: busca ? termo : null,
+  };
+}

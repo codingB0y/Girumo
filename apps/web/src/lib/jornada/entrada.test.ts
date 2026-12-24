@@ -1,0 +1,125 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { classificarEntrada, type EntradaClassificada } from "./entrada";
+import type { EntradaDaVisita } from "./pacote";
+
+const entrada = (o: Partial<EntradaDaVisita> = {}): EntradaDaVisita => ({ w: "site", h: "www.lojaexemplo.com.br", p: "/", ...o });
+const ler = (o: Partial<EntradaDaVisita>) => classificarEntrada(entrada(o));
+const VAZIA: EntradaClassificada = {
+  canal: "Direto", tipo: "direto", campanha: null, conjunto: null, anuncio: null, anuncioId: null, palavra: null,
+};
+
+test("canal e tipo dos links do dia a dia", () => {
+  const fb = { fbclid: "abc" };
+  const casos: [string, Partial<EntradaDaVisita>, string, string][] = [
+    // Anúncio da Meta.
+    ["ig pago", { u: { s: "ig", m: "paid" }, x: fb }, "Instagram", "pago"],
+    ["fb pago", { u: { s: "fb", m: "paid" }, x: fb }, "Facebook", "pago"],
+    ["an pago", { u: { s: "an", m: "paid" }, x: fb }, "Meta", "pago"],
+    ["th pago", { u: { s: "th", m: "paid" }, x: fb }, "Threads", "pago"],
+    ["anúncio de clique para WhatsApp continua pago", { u: { s: "wa", m: "paid" }, x: fb }, "WhatsApp", "pago"],
+    ["meta pago com fbclid", { u: { s: "meta", m: "paid" }, x: fb }, "Meta", "pago"],
+    ["meta pago sem fbclid", { u: { s: "meta", m: "paid" } }, "Meta", "pago"],
+    ["meta pago refinado pelo referrer", { u: { s: "meta", m: "paid" }, x: fb, r: "l.instagram.com" }, "Instagram", "pago"],
+    ["meta sem meio", { u: { s: "meta" } }, "Meta", "organico"],
+    ["meta sem meio, com fbclid", { u: { s: "meta" }, x: fb }, "Meta", "indefinido"],
+    ["macro da Meta sem trocar", { u: { s: "{{site_source_name}}", m: "paid" } }, "Meta", "pago"],
+    ["só fbclid", { x: fb }, "Meta", "indefinido"],
+    ["ig social", { u: { s: "ig", m: "social" } }, "Instagram", "organico"],
+    // Google.
+    ["google cpc com gclid", { u: { s: "google", m: "cpc" }, x: { gclid: "g" } }, "Google", "pago"],
+    ["gclid sozinho", { x: { gclid: "g" } }, "Google", "pago"],
+    ["gbraid sozinho", { x: { gbraid: "g" } }, "Google", "pago"],
+    ["wbraid sozinho", { x: { wbraid: "g" } }, "Google", "pago"],
+    ["busca do Google sem parâmetro", { r: "www.google.com.br" }, "Google", "organico"],
+    ["google-perfil", { u: { s: "google-perfil" } }, "Google", "organico"],
+    ["google-ads conhecida inteira", { u: { s: "google-ads", m: "cpc" } }, "Google", "pago"],
+    ["ttclid sozinho", { x: { ttclid: "t" } }, "TikTok", "pago"],
+    // Bio.
+    ["bio", { u: { s: "bio" } }, "Instagram", "organico"],
+    ["bio-ofertas", { u: { s: "bio-ofertas" } }, "Instagram", "organico"],
+    ["bio-ofertas com fbclid e sem meio", { u: { s: "bio-ofertas" }, x: fb }, "Instagram", "organico"],
+    ["bio_vip", { u: { s: "BIO_vip" }, x: fb }, "Instagram", "organico"],
+    ["bio no Facebook", { u: { s: "bio" }, r: "m.facebook.com", x: fb }, "Facebook", "organico"],
+    ["bio no TikTok", { u: { s: "bio-ofertas" }, r: "www.tiktok.com" }, "TikTok", "organico"],
+    ["bio com referrer que não é rede", { u: { s: "bio" }, r: "blogexemplo.com.br" }, "Instagram", "organico"],
+    ["bio com referrer da própria loja", { u: { s: "bio" }, r: "vip.lojaexemplo.com.br", h: "lojaexemplo.com.br" }, "Instagram", "organico"],
+    ["biomassa não é bio", { u: { s: "biomassa" } }, "biomassa", "organico"],
+    // Grupo e conversa.
+    ["grupo", { u: { s: "grupo" } }, "WhatsApp", "grupo"],
+    ["grupo-ofertas", { u: { s: "grupo-ofertas" } }, "WhatsApp", "grupo"],
+    ["grupo-ofertas com fbclid", { u: { s: "grupo-ofertas" }, x: fb }, "WhatsApp", "grupo"],
+    ["grupo pago", { u: { s: "grupo-ofertas", m: "paid" } }, "WhatsApp", "pago"],
+    ["whatsapp com meio grupo", { u: { s: "whatsapp", m: "grupo" } }, "WhatsApp", "grupo"],
+    ["whatsapp com meio privado", { u: { s: "whatsapp", m: "Privado" } }, "WhatsApp", "grupo"],
+    ["só o meio grupo", { u: { m: "grupo" } }, "WhatsApp", "grupo"],
+    ["meio grupo em outra rede", { u: { s: "facebook", m: "grupo" } }, "Facebook", "grupo"],
+    ["wa sem meio", { u: { s: "wa" } }, "WhatsApp", "grupo"],
+    ["wa sem meio, com fbclid", { u: { s: "wa" }, x: fb }, "WhatsApp", "grupo"],
+    ["referrer do WhatsApp", { r: "web.whatsapp.com" }, "WhatsApp", "grupo"],
+    ["meio grupo com gclid", { u: { m: "grupo" }, x: { gclid: "g" } }, "Google", "pago"],
+    // O próprio chat, e o resto.
+    ["chat-girumo", { u: { s: "chat-girumo" } }, "Direto", "direto"],
+    ["chat-girumo com referrer", { u: { s: "Chat-Girumo" }, r: "l.instagram.com", x: fb }, "Direto", "direto"],
+    ["chatgpt.com", { u: { s: "chatgpt.com" } }, "ChatGPT", "organico"],
+    ["link sem nada", {}, "Direto", "direto"],
+    ["referrer da própria loja", { r: "lojaexemplo.com.br" }, "Direto", "direto"],
+    ["outro site", { r: "blogexemplo.com.br" }, "blogexemplo.com.br", "organico"],
+    // Fonte com sufixo.
+    ["ig_stories", { u: { s: "ig_stories" } }, "Instagram", "organico"],
+    ["ig-stories com fbclid segue indefinido", { u: { s: "ig-stories" }, x: fb }, "Instagram", "indefinido"],
+    ["fb-post", { u: { s: "fb-post" } }, "Facebook", "organico"],
+    ["wa-status", { u: { s: "wa-status" } }, "WhatsApp", "grupo"],
+    ["instagram-reels pago", { u: { s: "instagram-reels", m: "paid" } }, "Instagram", "pago"],
+    ["an-qualquer não é Meta", { u: { s: "an-qualquer" } }, "an-qualquer", "organico"],
+    ["tt-exemplo não é TikTok", { u: { s: "tt-exemplo" } }, "tt-exemplo", "organico"],
+    ["fonte desconhecida fica como veio", { u: { s: "Panfleto-Feira" } }, "Panfleto-Feira", "organico"],
+    ["outra macro sem trocar é vazio", { u: { s: "{{campaign.name}}" } }, "Direto", "direto"],
+    ["nome de Object.prototype", { u: { s: "constructor-x" } }, "constructor-x", "organico"],
+  ];
+  for (const [nome, e, canal, tipo] of casos) {
+    const r = ler(e);
+    assert.deepEqual([r.canal, r.tipo], [canal, tipo], nome);
+  }
+});
+
+test("link sem nada devolve tudo vazio", () => {
+  assert.deepEqual(ler({}), VAZIA);
+  assert.deepEqual(ler({ u: { s: "", m: " ", c: "", t: "", n: "" }, x: {} }), VAZIA);
+});
+
+test("utm_term é palavra na busca e conjunto no resto", () => {
+  const nomes = { c: "Verão", t: "atacado de roupa", n: "Vídeo 1" };
+  assert.deepEqual(ler({ u: { s: "google", m: "cpc", ...nomes } }), {
+    canal: "Google", tipo: "pago", campanha: "Verão", conjunto: null, anuncio: "Vídeo 1", anuncioId: null, palavra: "atacado de roupa",
+  });
+  assert.equal(ler({ u: { s: "bing", m: "cpc", ...nomes } }).palavra, "atacado de roupa");
+  assert.deepEqual(ler({ u: { s: "ig", m: "paid", ...nomes }, x: { fbclid: "a" } }), {
+    canal: "Instagram", tipo: "pago", campanha: "Verão", conjunto: "atacado de roupa", anuncio: "Vídeo 1", anuncioId: null, palavra: null,
+  });
+});
+
+test("id do anúncio: ad_id da URL e nome|id dão o mesmo", () => {
+  const id = "120210000000000001";
+  const pago = { s: "ig", m: "paid" };
+  const pelaUrl = ler({ u: { ...pago, n: "Vídeo 1" }, a: id });
+  assert.equal(pelaUrl.anuncio, "Vídeo 1");
+  assert.equal(pelaUrl.anuncioId, id);
+  assert.deepEqual(ler({ u: { ...pago, n: `Vídeo 1|${id}` } }), pelaUrl);
+  assert.deepEqual(ler({ u: { ...pago, n: ` Vídeo 1 | ${id} ` }, a: id }), pelaUrl);
+  assert.equal(ler({ u: { ...pago, n: `Kits | Verão|${id}` } }).anuncio, "Kits | Verão");
+  assert.deepEqual(ler({ u: { ...pago, n: "Kits | Verão" } }).anuncio, "Kits | Verão", "barra sem id é do nome");
+  assert.equal(ler({ u: { ...pago, n: `Vídeo 1|${id}` }, a: "999999999999" }).anuncioId, "999999999999", "a URL vence");
+  assert.equal(ler({ a: "12a" }).anuncioId, null);
+});
+
+test("macro que chegou sem ser trocada é vazio", () => {
+  const r = ler({
+    u: { s: "ig", m: "paid", c: "{{campaign.name}}", t: "{{adset.name}}", n: "{{ad.name}}|{{ad.id}}" }, a: "{{ad.id}}",
+  });
+  assert.deepEqual(r, { ...VAZIA, canal: "Instagram", tipo: "pago" });
+  assert.equal(ler({ u: { s: "ig", m: "paid", n: "Vídeo 1|{{ad.id}}" } }).anuncio, "Vídeo 1");
+  assert.equal(ler({ u: { s: "google", m: "cpc", t: "{keyword}" } }).palavra, null);
+  assert.equal(ler({ u: { s: "ig", m: "{{placement}}" }, x: { fbclid: "a" } }).tipo, "indefinido");
+});
