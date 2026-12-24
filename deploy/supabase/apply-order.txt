@@ -717,6 +717,10 @@ apps/web/supabase/migrations/20261225020000_dominio_do_site.sql
 # 25/12: produtos da Yampi: store_products (guarda o custo; sem policy) e store_product_sync, mais o índice de yampi_events por loja (RLS, ACL, CHECK e índices: infra/tests/jornada-produtos-check.sql).
 apps/web/supabase/migrations/20261225010000_produtos_da_yampi.sql
 
+# [M9b]
+# 25/12: Jornada M9b: yampi_connections.quote_order_id e quote_checked_at, o pedido de teste do frete (muda a baseline; colunas e privilégio: infra/tests/jornada-frete-check.sql).
+apps/web/supabase/migrations/20261225050000_frete_nas_paginas.sql
+
 # [J1b]
 # 25/12: Jornada J1b: só o corpo de journey_ingest (pacote fora de ordem e hora da resposta do aviso); a assinatura na baseline não muda (prova: infra/tests/jornada-rastro-check.sql, bloco 4b).
 apps/web/supabase/migrations/20261225000000_jornada_ingest_ordem.sql
