@@ -518,6 +518,9 @@ sobe de 6 para 11 KB com gzip) e sozinha em `public/j/t.js` (até 7 KB). A linha
   tempo (`lerGv`), guarda o visitante e a visita no lugar dos que tinha e tira da URL.
 - **Envio**: `sendBeacon`, com `fetch` `keepalive` de reserva; a cada 5 s com fila, ao esconder a página e antes de sair.
 - `window.Girumo = { visita(): string; consentimento(v: "pode" | "so_medir"): void; evento(nome: string, dados?): void }`.
+  `visita()` é `<visitante>.<visita>`, com `.2` no fim quando a resposta é "só medir" (ou há GPC); no chat,
+  `jornada: { g, s, c?: 2 }`. Só a restrição viaja: se o pacote da etiqueta se perder, o contato de quem disse "só medir"
+  não vira conversão. "Pode" não viaja, e a falta dele vale como sem resposta.
 - Nada lança para fora; `navigator.globalPrivacyControl` ligado vale como "só medir".
 
 ### Superfícies da Girumo (J5)
@@ -584,6 +587,10 @@ crédito passam para ela, e a outra sai.
 Os avisos da Yampi não chegam em ordem: vale o de `updated_at` mais novo (`yampi_at`), e o mais velho é ignorado. Linha
 com os dois lados: vale a situação do Bling, e a da Yampi fica em `yampi_status`. Apagada a venda lançada à mão, um gatilho
 faz `status` voltar a seguir a Yampi.
+
+**Campo ausente ou nulo é "não mexe".** Para dizer que o pedido não tem dona (o contato virou "Consumidor final"), quem
+chama manda `sem_pessoa: true` (`semPessoa` em `gravarVenda`): a linha sem par na Yampi perde a pessoa e o telefone, e o
+crédito é refeito. Com par na Yampi não muda, porque lá a pessoa veio de outra prova.
 
 **Quem manda no vendido.** `orders` é a lista de vendas que a Girumo já mostra, e o relatório **parte dela**: valor e data
 saem de `orders`, com ou sem linha na Jornada (sem linha, conta como "sem origem"). A linha guarda a situação da fonte, e

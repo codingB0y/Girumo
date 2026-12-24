@@ -240,6 +240,12 @@ venda paga na Yampi de loja sem Bling. Os emissores de hoje não mudam neste PR.
 
 **Primeira tarefa: prova P11** (dá para desfazer uma conversão no Google?).
 
+**Na migração, mais uma linha:** em `journey_ingest`, o pacote atrasado completa o aparelho que falta
+(`else coalesce(g.device, excluded.device)`): o servidor grava a visita sem aparelho quando chega antes da etiqueta.
+
+**Decidido:** o "pode" de quem ligou o telefone pelo formulário vale para a pessoa, como em qualquer formulário de hoje.
+Quem barra é "só medir" em qualquer navegador dela.
+
 **Provar.**
 - A tabela de `podeSair` inteira, com venda que chega pelo Bling de quem respondeu "só medir" no site, e com a pessoa que
   respondeu diferente em dois aparelhos.
