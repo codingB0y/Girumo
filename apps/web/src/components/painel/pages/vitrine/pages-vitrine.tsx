@@ -1,11 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo } from "react";
+import React, { useMemo } from "react";
 import { Copy, Loader2, Plus } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { CopiarLinkVitrine } from "@/components/painel/copiar-link-vitrine";
+import { GaleriaDeModelos } from "@/components/painel/modelos/galeria";
+import { PaginaDoSite } from "@/components/painel/modelos/pagina-do-site";
+import type { Prontas } from "@/components/painel/modelos/prontas";
 import { pageSummary, type LandingPage } from "@/lib/pages/schema";
 import {
   caminhoDaPagina,
@@ -32,6 +35,8 @@ type Props = {
   duplicando: string | null;
   aoDuplicar: (id: string) => void;
   aoTentarDeNovo: () => void;
+  /** Páginas-modelo (loja com `site_enabled`). Sem a prop, a tela é a de sempre. */
+  prontas?: Prontas | null;
 };
 
 function classeDoChip(tom: TomDeChip): string {
@@ -51,9 +56,11 @@ export function PagesVitrine({
   duplicando,
   aoDuplicar,
   aoTentarDeNovo,
+  prontas,
 }: Props) {
   const ordenadas = useMemo(() => ordenarPaginas(paginas), [paginas]);
   const cena = cenaDasPaginas({ carga, total: paginas.length });
+  const doSite = prontas?.tipo === "ok" ? prontas.paginas : [];
 
   return (
     <div className="mx-auto max-w-[1100px] space-y-6 px-4 py-6 sm:px-8 lg:py-8">
@@ -76,6 +83,37 @@ export function PagesVitrine({
         <p className="pn-aviso rounded-[var(--radius-control)] px-4 py-3" role="alert">
           {avisoDeDuplicacao}
         </p>
+      )}
+
+      {prontas?.tipo === "falhou" && (
+        <div role="alert" className="pn-aviso flex flex-wrap items-center gap-3 rounded-[var(--radius-control)] px-4 py-3">
+          <p className="min-w-0 flex-1">Não deu para carregar os modelos de página.</p>
+          <button
+            type="button"
+            onClick={prontas.aoTentarDeNovo}
+            className="inline-flex min-h-11 items-center rounded-[var(--radius-control)] border border-line-200 bg-paper-0 px-4 text-15 font-semibold text-volt-950"
+          >
+            Tentar de novo
+          </button>
+        </div>
+      )}
+
+      {prontas?.tipo === "ok" && (
+        <>
+          {prontas.modelos.length > 0 && (
+            <GaleriaDeModelos modelos={prontas.modelos} criando={prontas.criando} erro={prontas.erro} aoUsar={prontas.aoUsar} />
+          )}
+          <h2 className="font-brand text-20 font-bold text-volt-950">Suas páginas</h2>
+          {doSite.length > 0 && (
+            <ul className="space-y-3">
+              {doSite.map((p) => (
+                <li key={p.id}>
+                  <PaginaDoSite pagina={p} modelo={prontas.modelos.find((m) => m.id === p.modelo)?.nome ?? p.modelo} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
       )}
 
       {cena === "carregando" && (
@@ -102,7 +140,7 @@ export function PagesVitrine({
         </div>
       )}
 
-      {cena === "vazio" && (
+      {cena === "vazio" && doSite.length === 0 && (
         <div className="pn-card rounded-[var(--radius-control)] p-6">
           <p className="text-15 text-volt-950">Nenhuma página ainda.</p>
           <p className="mt-1 text-13 text-slate-600">

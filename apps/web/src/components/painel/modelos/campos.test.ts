@@ -1,0 +1,170 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+
+import { camposDoModelo } from "@/lib/modelos/campos";
+import { modeloDeTeste } from "@/lib/modelos/teste/modelo-de-teste";
+import type { Campo, Conteudo } from "@/lib/modelos/tipos";
+
+import { CamposDaParte } from "./campos";
+import { itensDoBloco } from "./campo-rico";
+import { lerRespostaDosProdutos, type Formulario, type ProdutoDoEditor } from "./formulario";
+
+const CAMPANHA = "11111111-1111-4111-8111-111111111111";
+const PRODUTO = (sku: string, nome: string, over: Partial<ProdutoDoEditor> = {}) =>
+  ({ sku, nome, slug: nome.toLowerCase().replaceAll(" ", "-"), fotos: [], vitrine: { visivel: true }, ...over }) as ProdutoDoEditor;
+
+const FORM: Formulario = {
+  produtosFalharam: false,
+  recarregarProdutos: () => {},
+  modeloId: "grupo-vip",
+  campanhas: [{ id: CAMPANHA, nome: "Grupo de Natal", slug: "natal" }],
+  chats: [{ id: "chat_publico_1", nome: "Chat da loja" }],
+  paginas: [{ caminho: "/contato", nome: "Contato" }],
+  produtos: [PRODUTO("sku-1", "Conjunto azul"), PRODUTO("sku-2", "Vestido"), PRODUTO("sku-3", "Oculto", { ativo: false })],
+  erros: new Map(),
+  aplicar: () => {},
+};
+
+function html(campos: readonly Campo[], conteudo: Conteudo, over: Partial<Formulario> = {}): string {
+  return renderToStaticMarkup(createElement(CamposDaParte, { campos, conteudo, form: { ...FORM, ...over } }));
+}
+const todos = camposDoModelo(modeloDeTeste);
+const um = (id: string) => todos.filter((c) => c.id === id);
+
+test("desenha todos os campos do modelo, com o nome de cada um", () => {
+  const h = html(todos, modeloDeTeste.exemplo);
+  for (const c of todos) assert.ok(h.includes(c.nome), c.nome);
+});
+
+test("texto: {loja} cru, contador ligado ao campo, dica uma vez, opcional e promessa", () => {
+  const h = html(um("titulo"), { titulo: "Moda na {loja}" });
+  assert.match(h, /<textarea[^>]*id="campo-titulo"[^>]*>Moda na \{loja\}<\/textarea>/);
+  assert.match(h, /maxLength="80"/i);
+  assert.match(h, /aria-describedby="campo-titulo-contador"/);
+  assert.match(h, /id="campo-titulo-contador"[^>]*>14 de 80</);
+  assert.equal(h.match(/\{loja\} vira o nome da loja\./g)?.length, 1);
+  assert.match(html(um("apoio"), {}), /<textarea[^>]*id="campo-apoio"/);
+  assert.match(html(um("apoio"), {}), /\(opcional\)/);
+  assert.doesNotMatch(html(um("apoio"), {}), /vira o nome da loja/);
+  assert.match(html(um("beneficios"), modeloDeTeste.exemplo), /Vai pedir sua confirmação ao publicar\./);
+});
+
+test("erro do campo fica junto dele", () => {
+  const h = html(um("titulo"), { titulo: "x" }, { erros: new Map([["titulo", "Até 80 caracteres."]]) });
+  assert.match(h, /aria-invalid="true"/);
+  assert.match(h, /aria-describedby="campo-titulo-contador campo-titulo-erro"/);
+  assert.match(h, /id="campo-titulo-erro"[^>]*>Até 80 caracteres\.</);
+});
+
+test("liga e escolha", () => {
+  assert.match(html(um("mostrar_selo"), { mostrar_selo: true }), /<input[^>]*type="checkbox"[^>]*checked=""/);
+  const h = html(um("alinhamento"), { alinhamento: "centro" });
+  assert.match(h, /<option value="centro" selected="">No centro</);
+  assert.match(h, />À esquerda</);
+});
+
+test("campanha e chat: lista da resposta, Nenhum quando opcional e onde criar quando vazia", () => {
+  assert.match(html(um("campanha"), {}), />Nenhuma<\/option>.*>Grupo de Natal</);
+  assert.match(html(um("chat"), {}), />Nenhum<\/option>.*>Chat da loja</);
+  assert.match(html(um("campanha"), {}, { campanhas: [] }), /href="\/painel\/campanhas"/);
+  assert.match(html(um("chat"), {}, { chats: [] }), /href="\/painel\/chat-do-site"/);
+});
+
+test("link: os cinco tipos e o campo que acompanha cada um", () => {
+  const h = html(um("botao"), modeloDeTeste.exemplo);
+  for (const nome of ["Página da loja", "Grupo de uma campanha", "WhatsApp da loja", "Produto", "Outro endereço"]) {
+    assert.ok(h.includes(nome), nome);
+  }
+  assert.match(h, /<option value="\/contato" selected="">/);
+  assert.match(html(um("botao"), { botao: { tipo: "grupo", campanha: CAMPANHA } }), /selected="">Grupo de Natal</);
+  assert.match(html(um("botao"), { botao: { tipo: "whatsapp", mensagem: "Oi" } }), /<textarea[^>]*maxLength="300"[^>]*>Oi</i);
+  assert.match(html(um("botao"), { botao: { tipo: "produto", slug: "vestido" } }), /<option value="vestido" selected="">/);
+  assert.match(html(um("botao"), { botao: { tipo: "url", url: "https://loja-exemplo.com.br" } }), /type="url"[^>]*value="https:\/\/loja-exemplo\.com\.br"/);
+});
+
+test("foto: miniatura, selo de exemplo e texto alternativo, sem botão de envio", () => {
+  const h = html(um("foto_capa"), modeloDeTeste.exemplo);
+  assert.match(h, /<img[^>]*src="\/modelos\/grupo-vip\/capa\.webp"/);
+  assert.match(h, />exemplo</);
+  assert.match(h, /Peças dobradas/);
+  assert.doesNotMatch(h, /<button|type="file"/);
+  assert.match(html(um("foto_capa"), { foto_capa: { midia: "abc123", alt: "Fachada" } }), /src="\/_next\/image\?url=%2Fapi%2Fp%2Fmedia%2Fabc123&amp;w=384/);
+});
+
+test("vídeo: só mostra o link", () => {
+  assert.match(html(um("video"), {}), /Sem vídeo/);
+  const h = html(um("video"), { video: "https://youtu.be/dQw4w9WgXcQ" });
+  assert.match(h, /https:\/\/youtu\.be\/dQw4w9WgXcQ/);
+  assert.doesNotMatch(h, /<input|<button/);
+});
+
+test("produtos: ordem escolhida, fora do catálogo, ocultos não aparecem e lista vazia", () => {
+  const h = html(um("produtos"), { produtos: ["sku-2", "sku-9"] });
+  assert.match(h, /Vestido[\s\S]*sku-9[\s\S]*fora do catálogo/);
+  assert.match(h, /aria-label="Tirar sku-9"/);
+  assert.match(h, /aria-label="Subir sku-9"/);
+  assert.match(h, /Conjunto azul/);
+  assert.doesNotMatch(h, /Oculto/);
+  assert.match(html(um("produtos"), {}, { produtos: [] }), /Nenhum produto para escolher ainda\./);
+  assert.match(html(um("produtos"), {}, { produtos: null }), /Carregando produtos…/);
+});
+
+test("produtos: no máximo, o que não está marcado fica travado", () => {
+  const c = um("produtos")[0] as Extract<Campo, { tipo: "produtos" }>;
+  const h = html([{ ...c, max: 1 }], { produtos: ["sku-1"] });
+  assert.match(h, /<input[^>]*type="checkbox"[^>]*disabled=""/);
+});
+
+test("rico: um bloco por caixa, lista um item por linha e teto de blocos", () => {
+  const h = html(um("historia"), { historia: [{ tipo: "subtitulo", texto: "Nossa loja" }, { tipo: "lista", itens: ["Um", "Dois"] }] });
+  assert.match(h, /<textarea[^>]*>Nossa loja</);
+  assert.match(h, /<textarea[^>]*>Um\nDois</);
+  assert.match(h, /aria-label="Subir bloco 2"/);
+  for (const nome of ["parágrafo", "subtítulo", "citação", "lista"]) assert.ok(h.includes(`Adicionar ${nome}`), nome);
+  const cheio = html(um("historia"), { historia: Array.from({ length: 5 }, () => ({ tipo: "paragrafo", texto: "a" })) });
+  assert.match(cheio, /<button[^>]*disabled=""[^>]*>Adicionar parágrafo</);
+});
+
+test("lista: botões com nome, limites de mínimo e máximo", () => {
+  const h = html(um("beneficios"), modeloDeTeste.exemplo);
+  assert.match(h, /aria-label="Subir benefício 2"/);
+  assert.match(h, /aria-label="Descer benefício 1"/);
+  assert.match(h, /aria-label="Tirar benefício 1"/);
+  assert.match(h, /id="campo-beneficios-1-texto"/);
+  const um_so = html(um("beneficios"), { beneficios: [{ texto: "a" }] });
+  assert.match(um_so, /<button[^>]*disabled=""[^>]*aria-label="Tirar benefício 1"/);
+  const cheio = html(um("beneficios"), { beneficios: Array.from({ length: 4 }, () => ({ texto: "a" })) });
+  assert.match(cheio, /<button[^>]*disabled=""[^>]*>Adicionar benefício</);
+});
+
+test("produtos: falha ao carregar não parece catálogo vazio", () => {
+  const h = html(um("produtos"), { produtos: ["sku-2"] }, { produtos: [], produtosFalharam: true });
+  assert.match(h, /Não deu para carregar os produtos\./);
+  assert.match(h, />Tentar de novo</);
+  assert.match(h, /sku-2/);
+  assert.doesNotMatch(h, /fora do catálogo|Nenhum produto para escolher/);
+});
+
+test("produtos: só os campos da página e `ativo` ficam no navegador", () => {
+  const daPagina: ProdutoDoEditor = {
+    ...PRODUTO("sku-1", "Conjunto azul"), produto: "1", preco: 59.9, precoPromocional: null, temEstoque: true,
+    categoria: null, ativo: true,
+  };
+  const vindo = { ...daPagina, custo: 9.9, estoque: 4, atualizadoEm: "2026-12-24" };
+  const lido = lerRespostaDosProdutos(200, { produtos: [vindo, { nome: "sem sku" }] });
+  assert.deepEqual(lido, [daPagina]);
+  assert.doesNotMatch(JSON.stringify(lido), /custo|"estoque"|atualizadoEm/);
+  assert.deepEqual(lerRespostaDosProdutos(404, null), []);
+  assert.equal(lerRespostaDosProdutos(500, null), null);
+  assert.equal(lerRespostaDosProdutos(200, "<html>"), null);
+});
+
+test("texto rico: não passa do limite do servidor digitando", () => {
+  const rico = todos.filter((c) => c.tipo === "rico");
+  const h = html(rico, { [rico[0].id]: [{ tipo: "paragrafo", texto: "a" }] });
+  assert.match(h, /<textarea[^>]*maxLength="5000"/);
+  assert.equal(itensDoBloco(Array.from({ length: 60 }, (_, i) => `i${i}`).join("\n")).length, 50);
+  assert.equal(itensDoBloco("a".repeat(6000))[0].length, 5000);
+});
