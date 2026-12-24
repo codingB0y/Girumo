@@ -79,7 +79,7 @@ function urlHttp(v: string | null): string | null {
   }
 }
 
-function telefoneDe(phone: unknown): string | null {
+export function telefoneDe(phone: unknown): string | null {
   const p = registro(phone);
   return telefoneCanonico(String(texto(p.full_number) ?? "")) ?? telefoneCanonico(`${texto(p.area_code) ?? ""}${texto(p.number) ?? ""}`);
 }

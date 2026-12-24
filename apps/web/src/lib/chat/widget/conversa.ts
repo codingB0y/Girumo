@@ -439,6 +439,7 @@ function iniciar(): void {
         site = e.origin;
         visita.site = site;
         visita.origem = m.origem;
+        visita.jornada = m.jornada;
         celular = m.celular;
         inline = m.inline;
         largura = m.largura;
@@ -451,7 +452,9 @@ function iniciar(): void {
         if (teste && origemDoPainel(e.origin, location.origin)) trocarAparencia(m.aparencia);
         return;
       }
-      if (m.tipo === "abrir") abrir(m.contexto);
+      // Segundo `ola`: a configuração da Jornada chegou depois do primeiro.
+      if (m.tipo === "ola") visita.jornada = m.jornada || visita.jornada;
+      else if (m.tipo === "abrir") abrir(m.contexto);
       else if (m.tipo === "fechar") fechar();
       else if (m.tipo === "pixel" && m.lead && !pixelMarcado && canal.sessao() && estado.fase === "qualificado") {
         pixelMarcado = true;

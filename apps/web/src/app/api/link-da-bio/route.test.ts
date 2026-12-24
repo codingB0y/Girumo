@@ -435,6 +435,14 @@ test("GET sem página: campanhas com o slug do link mestre, domínio ativo, orig
   soDaLoja();
 });
 
+test("GET com o domínio do site também ativo: o endereço do link da bio segue o de links; sem o de links, nenhum", async () => {
+  const doSite = { ...banco.custom_domains[0], hostname: "loja-exemplo.com.br", alias_hostname: "www.loja-exemplo.com.br", purpose: "site" };
+  banco.custom_domains = [doSite, ...banco.custom_domains];
+  assert.equal(((await (await GET(pedir("GET"))).json()) as { dominio: string | null }).dominio, "links.atelie-ficticio.test");
+  banco.custom_domains = [doSite];
+  assert.equal(((await (await GET(pedir("GET"))).json()) as { dominio: string | null }).dominio, null);
+});
+
 test("GET com página: a da loja, a sugestão é o próprio slug e os links que a página pública esconde", async () => {
   comPagina({ bloqueada_em: AGORA, documento: documento([link(LINK_GRUPO, VIP, true), link(LINK_SUMIDO, SUMIDA)]) });
   banco.custom_domains = banco.custom_domains.map((d) => ({ ...d, status: "pending" }));

@@ -17,7 +17,8 @@ test("assinatura errada, segredo diferente, token torto ou vazio não passam", (
   const t0 = Date.now();
   const token = emitirEstado("loja-a", "perfil-1", SEG, t0);
   const [corpo, sig] = token.split(".");
-  assert.equal(lerEstado(`${corpo}.${sig.slice(0, -2)}xx`, SEG, t0), null);
+  // Troca o primeiro caractere: os últimos carregam bits de sobra, e às vezes "xx" era a própria assinatura.
+  assert.equal(lerEstado(`${corpo}.${sig[0] === "A" ? "B" : "A"}${sig.slice(1)}`, SEG, t0), null);
   assert.equal(lerEstado(token, "outro", t0), null);
   assert.equal(lerEstado(corpo, SEG, t0), null);
   assert.equal(lerEstado(null, SEG, t0), null);

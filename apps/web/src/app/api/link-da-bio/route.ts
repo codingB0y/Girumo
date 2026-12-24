@@ -35,7 +35,7 @@ export async function GET(req: Request): Promise<Response> {
   try {
     const [pagina, dominio, campanhas, perfil] = await Promise.all([
       lerPaginaDaLoja(tenantId),
-      getCustomDomain(tenantId),
+      getCustomDomain(tenantId, "links"),
       campanhasDaLoja(tenantId),
       getOrganizationProfile(tenantId),
     ]);

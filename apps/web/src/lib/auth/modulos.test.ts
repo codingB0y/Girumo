@@ -28,6 +28,12 @@ const TABELA: ReadonlyArray<readonly [string, string, boolean, boolean]> = [
   ["GET", "/api/vendas/contato", true, true],
   ["PATCH", "/api/vendas/0b6c1d2e-7f80-4a1b-9c3d-5e6f7a8b9c0d", true, true],
   ["DELETE", "/api/vendas/0b6c1d2e-7f80-4a1b-9c3d-5e6f7a8b9c0d", true, true],
+  ["POST", "/api/vendas/0b6c1d2e-7f80-4a1b-9c3d-5e6f7a8b9c0d/origem", true, true],
+  ["GET", "/api/vendas/0b6c1d2e-7f80-4a1b-9c3d-5e6f7a8b9c0d/origem", false, false],
+  ["GET", "/api/jornada/codigo/7K3F2", true, true],
+  ["POST", "/api/jornada/codigo/7K3F2", false, false],
+  ["GET", "/api/jornada/codigo", false, false],
+  ["GET", "/api/jornada/codigo/CAT%C2%B77K3F2", false, false],
   // método errado
   ["DELETE", "/api/vendas", false, false],
   ["GET", "/api/vendas/0b6c1d2e-7f80-4a1b-9c3d-5e6f7a8b9c0d", false, false],

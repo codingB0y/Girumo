@@ -253,13 +253,22 @@ async function lojaComBlingAtivo(tenantId: string): Promise<boolean> {
  * de 1000: `truncado`, e o total é o das linhas que vieram (a tela avisa).
  * Dono, admin e operador também veem as vendas do Bling da loja, que não têm
  * autora; a vendedora, nunca (o caixa da loja não é dela, decisão de 07/10).
+ * Com `daLojaToda` (Jornada), eles veem também as vendas das vendedoras.
  */
-export async function listMonthSales(caller: SalesCaller, month: string, now: Date): Promise<VendasDoMes> {
+export async function listMonthSales(
+  caller: SalesCaller,
+  month: string,
+  now: Date,
+  opcoes: { daLojaToda?: boolean } = {},
+): Promise<VendasDoMes> {
   const { start, end } = monthRange(month);
   const loja = getSupabaseAdmin().from("orders").select(SALE_COLUMNS, { count: "exact" }).eq("tenant_id", caller.tenantId);
+  // `daLojaToda` nunca vale para quem tem limite de vendedora, peça o que pedir.
   const deQuem = hasSellerLimits(caller.role)
     ? loja.eq("created_by", caller.authUserId)
-    : loja.or(`created_by.eq.${caller.authUserId},source.eq.bling`);
+    : opcoes.daLojaToda
+      ? loja
+      : loja.or(`created_by.eq.${caller.authUserId},source.eq.bling`);
   const [{ data, error, count }, blingAtivo] = await Promise.all([
     deQuem.gte("created_at", start).lt("created_at", end).order("created_at", { ascending: false }).limit(MONTH_LIMIT),
     lojaComBlingAtivo(caller.tenantId),
