@@ -214,13 +214,13 @@ test("conectar para públicos: pede a escrita pelo outro cliente, e a volta marc
   const state = new URL(String(w.escrita[0][2])).searchParams.get("state");
   assert.equal(lerEstadoDaMeta(state, SEGREDO, AGORA)?.publicos, true);
   const r = await volta(pedirVolta(`state=${state}`), deps);
-  assert.equal(r.headers.get("location"), `${APP}/painel/resultados/rastreamento?meta=conectado#publicos-meta`);
+  assert.equal(r.headers.get("location"), `${APP}/painel/resultados/publicos?meta=conectado#publicos-meta`);
   assert.deepEqual(w.escrita.slice(1), [["marcou", LOJA, true], ["contas", "segredo-conexao"]]);
   assert.deepEqual(w.contas, [[LOJA, "meta", { id: "act_1", nome: "Conta", moeda: "BRL", fuso: null }]]);
   // Cancelou lá: nada muda, e volta para a mesma tela.
   const nao = mundo();
   const cancelada = await volta(pedirVolta(`state=${state}&error=oauth_denied`), nao.deps);
-  assert.equal(cancelada.headers.get("location"), `${APP}/painel/resultados/rastreamento?meta=erro_cancelado#publicos-meta`);
+  assert.equal(cancelada.headers.get("location"), `${APP}/painel/resultados/publicos?meta=erro_cancelado#publicos-meta`);
   assert.deepEqual([nao.w.escrita, nao.w.salvas], [[], []]);
   // As contas não vieram: a leitura do gasto as traz depois.
   const semContas = mundo({ contasCaem: true });

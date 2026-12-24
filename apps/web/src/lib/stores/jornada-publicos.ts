@@ -232,7 +232,7 @@ export async function listaApagadaLa(tenantId: string, publicoId: string, plataf
     body: deNovo
       ? `"${nome}" foi apagado de novo, e o desligamos. Para voltar, ligue em Públicos.`
       : `"${nome}" foi apagado, e vamos criar outro com as mesmas pessoas. Campanha que usava o antigo precisa ser ligada ao novo.`,
-    href: `/painel/resultados/rastreamento?publico=${publicoId}#publicos-${plataforma}`,
+    href: `/painel/resultados/publicos?publico=${publicoId}#publicos-${plataforma}`,
   });
   if (semAviso) throw falha("notifications", semAviso);
 }
@@ -241,12 +241,12 @@ const AVISO: Record<Plataforma, { title: string; body: string; href: string }> =
   meta: {
     title: "A Meta precisa ser conectada de novo",
     body: "Os públicos da loja pararam de ser atualizados. Conecte de novo em Integrações: o que falta sai sozinho.",
-    href: "/painel/resultados/rastreamento#publicos-meta",
+    href: "/painel/resultados/publicos#publicos-meta",
   },
   google: {
     title: "O Google precisa ser conectado de novo",
     body: "Os públicos da loja pararam de ser atualizados. Conecte o Google Ads e escolha a conta em Integrações: o que falta sai sozinho.",
-    href: "/painel/resultados/rastreamento#publicos-google",
+    href: "/painel/resultados/publicos#publicos-google",
   },
 };
 

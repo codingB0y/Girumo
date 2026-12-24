@@ -140,7 +140,7 @@ async function escreve(tenantId: string, conexoes: readonly { id: string }[], de
 export async function volta(req: Request, deps: DepsDasRotas = DEPS): Promise<Response> {
   let publicos = false;
   const ir = (r: RetornoDaMeta) =>
-    Response.redirect(`${deps.urlDoApp()}/painel/resultados/${publicos ? `rastreamento?meta=${r}#publicos-meta` : `anuncios?meta=${r}`}`, 303);
+    Response.redirect(`${deps.urlDoApp()}/painel/resultados/${publicos ? `publicos?meta=${r}#publicos-meta` : `anuncios?meta=${r}`}`, 303);
   let tenantId = "";
   try {
     const query = new URL(req.url).searchParams;
