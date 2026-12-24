@@ -710,6 +710,8 @@ apps/web/supabase/migrations/20261224200000_jornada_vendas.sql
 apps/web/supabase/migrations/20261224230000_jornada_relatorio.sql
 
 # [M14a]
+# 25/12: Jornada M14a: custom_domains com purpose (links ou site, padrão links) e alias_hostname; a unicidade passa de (loja) para (loja, uso) e o par com e sem www conta como um endereço só (muda a baseline; CHECK, índice e privilégio: infra/tests/jornada-dominio-check.sql).
+apps/web/supabase/migrations/20261225020000_dominio_do_site.sql
 
 # [M7]
 # 25/12: produtos da Yampi: store_products (guarda o custo; sem policy) e store_product_sync, mais o índice de yampi_events por loja (RLS, ACL, CHECK e índices: infra/tests/jornada-produtos-check.sql).
