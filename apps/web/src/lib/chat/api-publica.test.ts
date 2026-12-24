@@ -8,7 +8,6 @@ import { AJUSTES_PADRAO, APARENCIA_PADRAO } from "@/lib/chat/schema";
 import type { Ajustes, ChatFlow, Resumo } from "@/lib/chat/tipos";
 import type { TokenDoChat } from "@/lib/chat/token";
 import { whatsappSendLinks } from "@/lib/links/deep-link";
-import { comCodigo } from "@/lib/jornada/codigo";
 import { sha256Hex } from "@/lib/meta/dados-do-cliente";
 import { hashIp } from "@/lib/pages/analytics";
 import type { ChatPublicado } from "@/lib/stores/chat-flows";
@@ -1384,7 +1383,7 @@ test("concluir: com a visita, o código dela vai na mensagem do WhatsApp; a resp
   const com = paraConcluir();
   const depois = await lida(await concluir(pedido("concluir", COM_JORNADA), com.deps));
   const { resumo } = esperado(ROTEIRO, { perfil: "revenda" }, { nome: NOME, zap: ZAP }, "Kit Verão");
-  const links = whatsappSendLinks("+5511900000000", comCodigo(resumo.texto, "7K3F2", TETO_DO_RESUMO));
+  const links = whatsappSendLinks("+5511900000000", `${resumo.texto}·7K3F2`);
   assert.ok(links);
   assert.deepEqual(depois, { status: 200, corpo: { ...antes.corpo, destino: { tipo: "whatsapp", ...links } } });
   assert.ok(decodeURIComponent(links.https).endsWith("Código LOJ·7K3F2"));
@@ -1453,4 +1452,89 @@ test("concluir: desqualificado não identifica ninguém; repetido não identific
   const semVisita = await lida(await concluir(pedido("concluir", corpo), paraConcluir().deps));
   assert.deepEqual(await lida(await concluir(pedido("concluir", { ...corpo, jornada: JORNADA }), teste.deps)), semVisita);
   assert.deepEqual([...teste.escritas(), ...teste.de("jornadaLigada")], []);
+});
+
+/** O texto que o link do WhatsApp leva. */
+function mensagemDe(corpo: Record<string, unknown>): string {
+  return new URL((corpo.destino as { https: string }).https).searchParams.get("text") ?? "";
+}
+
+/** O roteiro com o fim qualificado trocando de código. */
+function comCodigoNoFim(code: string | undefined): ChatFlow {
+  return { ...ROTEIRO, nodes: ROTEIRO.nodes.map((n) => (n.id === "ok" && n.type === "fim" ? { ...n, code } : n)) };
+}
+
+test("concluir: o código do visitante só é acrescentado, nunca toma o lugar do que a loja ou a cliente escreveu", async () => {
+  const casos: [code: string | undefined, contexto: string | null, fim: string][] = [
+    ["LOJ", "Kit Verão", "\nCódigo LOJ·7K3F2"],
+    ["AT123", "Kit Verão", "\nCódigo AT123·7K3F2"],
+    ["24H24", null, "\nCódigo 24H24·7K3F2"],
+    [undefined, "Kit (10PCS)", "\nInteresse: Kit (10PCS) (7K3F2)"],
+  ];
+  for (const [code, contexto, fim] of casos) {
+    const d = paraConcluir({}, {}, sessao({ contexto }), comCodigoNoFim(code));
+    const r = await lida(await concluir(pedido("concluir", COM_JORNADA), d.deps));
+    assert.ok(mensagemDe(r.corpo).endsWith(fim), JSON.stringify(mensagemDe(r.corpo)));
+    assert.equal(r.corpo.codigo, code ?? null);
+  }
+});
+
+test("concluir: no teto, o texto livre encolhe e o e-mail e o código chegam inteiros", async () => {
+  const textos = ["a", "b"];
+  const roteiro: ChatFlow = {
+    v: 1,
+    start: "a",
+    nodes: [
+      ...textos.map((id) => ({ id, type: "campo" as const, field: "texto" as const, text: `Conte ${id}`, label: id.toUpperCase() })),
+      { id: "mail", type: "campo", field: "email", text: "E-mail?", label: "E-mail" },
+      ...ROTEIRO.nodes.filter((n) => n.id === "zap" || n.id === "ok"),
+    ],
+    edges: [
+      { from: "a", out: "next", to: "b" },
+      { from: "b", out: "next", to: "mail" },
+      { from: "mail", out: "next", to: "zap" },
+      { from: "zap", out: "next", to: "ok" },
+    ],
+  };
+  const email = "compras.da.loja@exemplo.com.br";
+  const corpo = { sessao: SESSAO, escolhas: {}, campos: { a: "x".repeat(500), b: "y".repeat(500), mail: email, zap: ZAP } };
+  const sem = await lida(await concluir(pedido("concluir", corpo), paraConcluir({}, {}, sessao({ contexto: null }), roteiro).deps));
+  const com = await lida(
+    await concluir(pedido("concluir", { ...corpo, jornada: JORNADA }), paraConcluir({}, {}, sessao({ contexto: null }), roteiro).deps),
+  );
+
+  const texto = mensagemDe(com.corpo);
+  assert.ok(mensagemDe(sem.corpo).length > TETO_DO_RESUMO - 6, "o código não cabe sem encolher algo");
+  assert.ok(texto.length <= TETO_DO_RESUMO, String(texto.length));
+  assert.ok(texto.endsWith(`\nE-mail: ${email}\nCódigo LOJ·7K3F2`), texto.slice(-80));
+  assert.deepEqual(com.corpo.resumo, sem.corpo.resumo);
+});
+
+test("concluir: o prazo da liberação só conta depois do banco, não desde antes dele", async () => {
+  const esperar = (ms: number) => new Promise<void>((pronto) => setTimeout(pronto, ms));
+  const lenta = paraConcluir({}, {
+    jornadaLigada: async () => {
+      await esperar(220);
+      return true;
+    },
+    concluirSessao: async () => {
+      await esperar(300);
+      return { captureId: CADASTRO, novo: true };
+    },
+  });
+  assert.ok(mensagemDe((await lida(await concluir(pedido("concluir", COM_JORNADA), lenta.deps))).corpo).endsWith("·7K3F2"));
+
+  let gravou = 0;
+  const nunca = paraConcluir({}, {
+    jornadaLigada: () => new Promise<boolean>(() => {}),
+    concluirSessao: async () => {
+      await esperar(200);
+      gravou = Date.now();
+      return { captureId: CADASTRO, novo: true };
+    },
+  });
+  const r = await lida(await concluir(pedido("concluir", COM_JORNADA), nunca.deps));
+  const depois = Date.now() - gravou;
+  assert.ok(!mensagemDe(r.corpo).includes("7K3F2"));
+  assert.ok(depois >= 130 && depois < 500, String(depois));
 });

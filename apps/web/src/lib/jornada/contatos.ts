@@ -5,6 +5,7 @@ import { after } from "next/server";
 import { origemAutorizada } from "@/lib/chat/dominios";
 import { lerCookie } from "@/lib/chat/widget/origem";
 import { hostnameFromHostHeader, isFirstPartyHost } from "@/lib/custom-domains/host";
+import { hostServesTenant } from "@/lib/custom-domains/serves-tenant";
 import { sha256Hex } from "@/lib/meta/dados-do-cliente";
 import { chaveDoTelefone } from "@/lib/pages/phone";
 import { jornadaLigada, marcaDaLoja } from "@/lib/stores/jornada-sites";
@@ -30,6 +31,7 @@ const DEPS = {
   identificar,
   visitantePeloFbp,
   depois: (tarefa: () => Promise<unknown>): void => after(tarefa),
+  hostDaLoja: (hostname: string, tenantId: string): Promise<boolean> => hostServesTenant(hostname, tenantId),
 };
 export type DepsDosContatos = typeof DEPS;
 
@@ -50,16 +52,19 @@ export function lerJornada(bruto: unknown): Jornada | null {
   return typeof g === "string" && typeof s === "string" && CHAVE_RE.test(g) && CHAVE_RE.test(s) ? { g, s } : null;
 }
 
-/** Para o caminho da resposta (a mensagem do WhatsApp): a liberação atrasada ou com erro vale como desligada. */
-export async function ligadaNoPrazo(tenantId: string, ligada: DepsDosContatos["ligada"] = jornadaLigada, ms = 150): Promise<boolean> {
+/** A liberação para o caminho da resposta, pedida cedo: erro vale como desligada e nunca fica sem tratamento. */
+export function perguntarLigada(tenantId: string, ligada: DepsDosContatos["ligada"] = jornadaLigada): Promise<boolean> {
+  return new Promise<boolean>((pronto) => pronto(ligada(tenantId))).catch(() => false);
+}
+
+/** O prazo conta de quando a resposta passa a esperar, não de quando se perguntou. */
+export async function noPrazo(pergunta: Promise<boolean>, ms = 150): Promise<boolean> {
   let relogio: ReturnType<typeof setTimeout> | undefined;
+  const prazo = new Promise<boolean>((pronto) => {
+    relogio = setTimeout(() => pronto(false), ms);
+  });
   try {
-    const prazo = new Promise<boolean>((pronto) => {
-      relogio = setTimeout(() => pronto(false), ms);
-    });
-    return await Promise.race([ligada(tenantId), prazo]);
-  } catch {
-    return false;
+    return await Promise.race([pergunta, prazo]);
   } finally {
     clearTimeout(relogio);
   }
@@ -207,12 +212,19 @@ export function jornadaCadastroDoSite(
 }
 
 /**
- * Os cookies da etiqueta. No host do Girumo, que é de todas as lojas, só os com a marca da loja; no domínio próprio
- * valem também os sem marca.
+ * Os cookies da etiqueta. Com a marca da loja, sempre; sem marca, só no domínio próprio dela (o mesmo critério de
+ * `/p/[slug]`): no host do Girumo, que é de todas as lojas, ou no domínio de outra, eles podem ser de qualquer uma.
  */
-function cookiesDaVisita(tenantId: string, cookie: string, host: string | null): { g: string; s: string | null } | null {
+async function cookiesDaVisita(
+  tenantId: string,
+  cookie: string,
+  host: string | null,
+  deps: DepsDosContatos,
+): Promise<{ g: string; s: string | null } | null> {
   const marca = marcaDaLoja(tenantId);
-  const sufixos = isFirstPartyHost(hostnameFromHostHeader(host)) ? [`_${marca}`] : [`_${marca}`, ""];
+  const hostname = hostnameFromHostHeader(host);
+  const dominioDaLoja = !isFirstPartyHost(hostname) && (await deps.hostDaLoja(hostname, tenantId));
+  const sufixos = dominioDaLoja ? [`_${marca}`, ""] : [`_${marca}`];
   for (const sufixo of sufixos) {
     const g = lerCookie(cookie, `_gj${sufixo}`);
     if (!g || !CHAVE_RE.test(g)) continue;
@@ -230,7 +242,7 @@ export function jornadaCadastroDaPagina(
 ): void {
   agendar("formulario", c.tenantId, deps, async () => {
     const chaves = chavesDoContato(c.whatsapp);
-    const visita = chaves.length > 0 && cookiesDaVisita(c.tenantId, c.cookie ?? "", c.host);
+    const visita = chaves.length > 0 && (await cookiesDaVisita(c.tenantId, c.cookie ?? "", c.host, deps));
     if (!visita) return;
     if (visita.s) return gravarEIdentificar(c.tenantId, { g: visita.g, s: visita.s }, chaves, "formulario", "pagina", deps);
     // Cookie da visita vencido: liga só o visitante, sem inventar visita.

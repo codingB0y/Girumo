@@ -592,7 +592,4 @@ branch `feat/google-ads-conectar-tela`.
 ## HANDOFF → Jornada J6, portas de contato — 24/12/2026
 
 Cadastro do site, chat (`sessao` e `concluir`) e formulário da página do Girumo já ligam a visita à pessoa
-(`lib/jornada/contatos.ts`; contrato no fim de `API_CONTRACTS.md`). Falta:
-- o `ola` do carregador entregar a visita e `lib/chat/widget/conversa.ts` preencher `Visita.jornada`: sem isso o chat
-  do site não manda o campo `jornada`;
-- a etiqueta expor `window.Girumo.visita()` devolvendo `<visitante>.<visita>`, para o site mandar no cadastro.
+(`lib/jornada/contatos.ts`; contrato no fim de `API_CONTRACTS.md`).

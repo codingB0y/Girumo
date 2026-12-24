@@ -747,5 +747,5 @@ das rotas não mudam.
 
 ### POST /api/p/lead
 
-Sem campo novo: a visita vem nos cookies do pedido (`_gj_<marca da loja>` e `_gjv_<marca>`; no domínio próprio
-valem também `_gj` e `_gjv`).
+Sem campo novo: a visita vem nos cookies do pedido (`_gj_<marca da loja>` e `_gjv_<marca>`). No domínio próprio
+ativo da loja valem também `_gj` e `_gjv`; no domínio de outra loja e no host do Girumo, não.

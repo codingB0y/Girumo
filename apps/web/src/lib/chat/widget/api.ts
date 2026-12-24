@@ -26,10 +26,10 @@ export type Visita = {
   origem: OrigemDaVisita;
   contexto: string | null;
   site: string | null;
+  /** A visita que a etiqueta da Jornada mede no site da loja. Sem etiqueta, não vai nada. */
+  jornada?: { g: string; s: string };
   /** Valor do campo-isca (gente não vê, robô preenche). */
   hp: () => string;
-  /** A visita que a etiqueta da Jornada mede no site da loja. Sem etiqueta, não vai nada. */
-  jornada?: { g: string; s: string } | null;
 };
 
 export const ESPERAS_MS = [1000, 3000, 10000, 30000];

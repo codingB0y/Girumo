@@ -11,7 +11,8 @@ import {
   jornadaChatAbriu,
   jornadaChatConcluiu,
   lerJornada,
-  ligadaNoPrazo,
+  noPrazo,
+  perguntarLigada,
   type DepsDosContatos,
 } from "./contatos";
 
@@ -52,6 +53,10 @@ function dubles(troca: Partial<DepsDosContatos> = {}) {
     depois: (tarefa) => {
       tarefas.push(tarefa);
     },
+    hostDaLoja: async (hostname, tenantId) => {
+      chamadas.push(["hostDaLoja", hostname, tenantId]);
+      return hostname === "links.loja.com.br" && tenantId === LOJA;
+    },
     ...troca,
   };
   return {
@@ -91,18 +96,18 @@ test("lerJornada: aceita o objeto do chat e o texto do cadastro; o resto é null
   }
 });
 
-test("ligadaNoPrazo: falha, demora e desligada dizem false", async () => {
-  assert.equal(await ligadaNoPrazo(LOJA, async () => true), true);
-  assert.equal(await ligadaNoPrazo(LOJA, async () => false), false);
-  assert.equal(await ligadaNoPrazo(LOJA, async () => Promise.reject(new Error("x"))), false);
+test("perguntarLigada e noPrazo: falha, demora e desligada dizem false", async () => {
+  assert.equal(await noPrazo(perguntarLigada(LOJA, async () => true)), true);
+  assert.equal(await noPrazo(perguntarLigada(LOJA, async () => false)), false);
+  assert.equal(await perguntarLigada(LOJA, async () => Promise.reject(new Error("x"))), false);
   assert.equal(
-    await ligadaNoPrazo(LOJA, () => {
+    await perguntarLigada(LOJA, () => {
       throw new Error("x");
     }),
     false,
   );
   const antes = Date.now();
-  assert.equal(await ligadaNoPrazo(LOJA, () => new Promise<boolean>(() => {}), 20), false);
+  assert.equal(await noPrazo(perguntarLigada(LOJA, () => new Promise<boolean>(() => {})), 20), false);
   assert.ok(Date.now() - antes < 500);
 });
 
@@ -316,8 +321,8 @@ const doisCookies = [
   `_gjv_${marcaDaLoja(LOJA)}=${S}.${marcaDaLoja(LOJA)}`,
 ].join("; ");
 
-async function daPagina(tenantId: string, cookie: string | null, host: string | null) {
-  const d = dubles();
+async function daPagina(tenantId: string, cookie: string | null, host: string | null, troca: Partial<DepsDosContatos> = {}) {
+  const d = dubles(troca);
   jornadaCadastroDaPagina({ tenantId, cookie, host, whatsapp: ZAP }, d.deps);
   await d.rodar();
   return d;
@@ -342,7 +347,7 @@ test("formulário: no host do Girumo o cookie sem sufixo nunca é lido; no domí
     const d = await daPagina(LOJA, soSemSufixo, host);
     assert.deepEqual(d.chamadas.map((c) => c[0]), ["ligada"], host);
   }
-  const d = await daPagina(LOJA, soSemSufixo, "links.loja.com.br");
+  const d = await daPagina(LOJA, soSemSufixo, "Links.loja.com.br:443");
   assert.deepEqual([d.ligacoes()[0].visitante, d.ligacoes()[0].visita], [G, S]);
 });
 
@@ -355,4 +360,15 @@ test("formulário: visita vencida liga só o visitante, sem gravar pacote; sem v
     const d = await daPagina(LOJA, cookie, "app.girumo.com.br");
     assert.deepEqual(d.chamadas.map((c) => c[0]), ["ligada"], String(cookie));
   }
+});
+
+test("formulário: no domínio de outra loja os cookies sem marca não são lidos; com a marca, seguem valendo", async () => {
+  const soSemSufixo = `_gj=${G}; _gjv=${S}.abc`;
+  const alheio = await daPagina(OUTRA, soSemSufixo, "links.loja.com.br");
+  assert.deepEqual(alheio.de("hostDaLoja"), [["hostDaLoja", "links.loja.com.br", OUTRA]]);
+  assert.deepEqual([...alheio.de("gravarPacote"), ...alheio.de("identificar")], []);
+
+  const marcado = await daPagina(LOJA, `_gj_${marcaDaLoja(LOJA)}=${G}`, "app.girumo.com.br");
+  assert.deepEqual(marcado.de("hostDaLoja"), [], "no host do Girumo o dono do domínio nem é perguntado");
+  assert.equal(marcado.ligacoes().length, 1);
 });

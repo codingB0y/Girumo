@@ -243,7 +243,7 @@ test("jornada: vai no sessao e no concluir só quando a visita é medida; no pas
   assert.deepEqual((corpoDaSessao(com, R1) as { jornada?: unknown }).jornada, jornada);
   assert.deepEqual((corpoDoConcluir(SESSAO, R2, com) as { jornada?: unknown }).jornada, jornada);
   assert.equal("jornada" in corpoDoPasso(SESSAO, R1), false);
-  for (const sem of [visita(), { ...visita(), jornada: null }]) {
+  for (const sem of [visita(), { ...visita(), jornada: undefined }]) {
     assert.equal("jornada" in corpoDaSessao(sem, R1), false);
     assert.equal("jornada" in corpoDoConcluir(SESSAO, R2, sem), false);
   }
