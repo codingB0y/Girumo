@@ -12,6 +12,7 @@ import {
   listarVersoes,
   paginaDaLoja,
   paginaNoAr,
+  publicadaDaPagina,
   publicarPagina,
   redirecionamentoDe,
   salvarPagina,
@@ -187,4 +188,14 @@ test("redirecionar: para ele mesmo nem consulta; teto, círculo e formato viram 
     };
     assert.deepEqual(await gravarRedirecionamento(LOJA, "/b", "/c"), { ok: false, motivo });
   }
+});
+
+test("a foto publicada vem com a loja; sem publicação é null", async () => {
+  tabelas = { [`GET ${PAGINAS}`]: [{ published: FOTO }] };
+  assert.deepEqual(await publicadaDaPagina(LOJA, ID), { conteudo: { titulo: "Oi" }, escondidas: ["prova"], versaoDoModelo: 1 });
+  assert.equal(filtro(chamadas[0], "tenant_id"), "eq.loja-a");
+  tabelas = { [`GET ${PAGINAS}`]: [{ published: null }] };
+  assert.equal(await publicadaDaPagina(LOJA, ID), null);
+  tabelas = { [`GET ${PAGINAS}`]: [] };
+  assert.equal(await publicadaDaPagina(LOJA, ID), null);
 });

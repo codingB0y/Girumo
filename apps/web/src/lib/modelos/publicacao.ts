@@ -1,0 +1,138 @@
+// apps/web/src/lib/modelos/publicacao.ts
+import "server-only";
+
+import { campanhasDaLoja, resposta } from "@/lib/bio/painel-api";
+import { getPublicSiteUrl } from "@/lib/brand";
+import { listarChats } from "@/lib/stores/chat-flows";
+import { getCustomDomain } from "@/lib/stores/custom-domains";
+import { registrarPaginasDoModelo } from "@/lib/stores/jornada-paginas-do-modelo";
+import { ajustesDoSite } from "@/lib/stores/site-ajustes";
+import {
+  listarPaginas, listarRedirecionamentos, paginaDaLoja, publicadaDaPagina, publicarPagina, salvarPagina, type PaginaDoEditor,
+} from "@/lib/stores/site-paginas";
+import { getChatEnabled } from "@/lib/stores/tenant-settings";
+
+import { invalidarPaginaDoSite } from "./cache";
+import { conteudoSeguro } from "./campos";
+import { garantirEnderecoDaLoja } from "./endereco-da-loja";
+import { lerMarca } from "./marca";
+import { conflito, naoAchou, recusa, semModelo, type RespostaDaPublicacao } from "./painel-api";
+import { enderecoPublico, faltaParaPublicar, mesmaFoto, paginasDoFunil } from "./publicar";
+import { conteudoNaVersao, modeloPronto } from "./registro";
+
+/** Pôr uma página no ar. Publicar e voltar versão passam por aqui. */
+
+/** Hostname do domínio de links ativo; pendente não conta. */
+export async function dominioDeLinks(tenantId: string): Promise<string | null> {
+  const dominio = await getCustomDomain(tenantId, "links");
+  return dominio?.status === "active" ? dominio.hostname : null;
+}
+
+/** O cache alcança em 5 min: falha aqui não desfaz o que já está gravado. */
+export function invalidar(tenantId: string, caminhos: readonly string[]): void {
+  try {
+    invalidarPaginaDoSite(tenantId, caminhos);
+  } catch (e) {
+    console.error(`[site] invalidar ${tenantId}: ${(e as Error).message}`);
+  }
+}
+
+/** Os endereços vivos da página entram no funil da Jornada. Nunca derruba quem chamou. */
+export async function registrarNoFunil(tenantId: string, pagina: { modelo: string; caminho: string }): Promise<void> {
+  try {
+    const funil = modeloPronto(pagina.modelo)?.modelo.funil;
+    const [ajustes, dominio] = await Promise.all([ajustesDoSite(tenantId), dominioDeLinks(tenantId)]);
+    if (!funil || !ajustes) return;
+    const enderecos = paginasDoFunil({
+      site: getPublicSiteUrl(), loja: ajustes.endereco, dominioDeLinks: dominio, caminho: pagina.caminho,
+    });
+    await registrarPaginasDoModelo(tenantId, enderecos, funil);
+  } catch (e) {
+    console.error(`[site] jornada ${tenantId}: ${(e as Error).message}`);
+  }
+}
+
+/** O que falta, com o que a loja tem agora: marca, campanhas com link, chats que atendem e páginas. */
+async function conferir(tenantId: string, pagina: PaginaDoEditor) {
+  const pronto = modeloPronto(pagina.modelo);
+  const trazido = pronto && conteudoNaVersao(pronto, pagina.rascunho, pagina.versaoDoModelo);
+  if (!pronto || !trazido) return null;
+  const [ajustes, campanhas, chats, chatLigado, paginas, redirecionamentos] = await Promise.all([
+    ajustesDoSite(tenantId),
+    campanhasDaLoja(tenantId),
+    listarChats(tenantId),
+    getChatEnabled(tenantId),
+    listarPaginas(tenantId),
+    listarRedirecionamentos(tenantId),
+  ]);
+  const base = {
+    modelo: pronto.modelo,
+    conteudo: conteudoSeguro(pronto.modelo, trazido),
+    escondidas: pagina.escondidas,
+    marca: lerMarca(ajustes?.marca),
+    grupos: Object.fromEntries(campanhas.flatMap((c) => (c.slug ? [[c.id, c.slug]] : []))),
+    chats: chatLigado
+      ? chats.filter((c) => c.situacao === "published" && c.versaoPublicada !== null).map((c) => c.publicId)
+      : [],
+    // Endereço antigo que redireciona também leva a uma página.
+    caminhos: [...paginas.map((p) => p.caminho), ...Object.keys(redirecionamentos)],
+  };
+  return (confirmadas: readonly string[]) => faltaParaPublicar({ ...base, confirmadas });
+}
+
+export async function publicarAPagina(o: {
+  tenantId: string;
+  userId: string | null;
+  id: string;
+  rev: number;
+  confirmar: readonly string[];
+}): Promise<Response> {
+  const { tenantId, id } = o;
+  const pagina = await paginaDaLoja(tenantId, id);
+  if (!pagina) return naoAchou();
+  if (pagina.rev !== o.rev) return conflito();
+  const faltasCom = await conferir(tenantId, pagina);
+  if (!faltasCom) return semModelo();
+
+  // Só entra em `confirmed` a promessa que estava mesmo esperando.
+  const novas = faltasCom(pagina.confirmadas).flatMap((f) => (f.confirmar && o.confirmar.includes(f.confirmar) ? [f.confirmar] : []));
+  const confirmadas = [...new Set([...pagina.confirmadas, ...novas])];
+  const faltas = faltasCom(confirmadas);
+  if (faltas.length) return recusa("Ainda falta preencher.", 422, { motivo: "pendencias", faltas, rev: pagina.rev });
+
+  const loja = await garantirEnderecoDaLoja(tenantId);
+  const dominio = await dominioDeLinks(tenantId);
+  let rev = pagina.rev;
+  if (novas.length) {
+    const salvo = await salvarPagina(tenantId, id, rev, { confirmadas });
+    if (!salvo.ok) return conflito();
+    rev = salvo.rev;
+  }
+
+  const publicada = pagina.versao === null ? null : await publicadaDaPagina(tenantId, id);
+  const rascunho = { conteudo: pagina.rascunho, escondidas: pagina.escondidas, versaoDoModelo: pagina.versaoDoModelo };
+  let versao = pagina.versao ?? 0;
+  try {
+    if (publicada && mesmaFoto(publicada, rascunho)) {
+      if (pagina.situacao === "pausada") {
+        const religada = await salvarPagina(tenantId, id, rev, { situacao: "no_ar" });
+        if (!religada.ok) return conflito();
+        rev = religada.rev;
+      } else if ((await paginaDaLoja(tenantId, id))?.rev !== rev) {
+        // Outra publicação gravou depois da conferência: o `rev` daqui já não vale.
+        return conflito();
+      }
+    } else {
+      const feita = await publicarPagina(tenantId, id, rev, o.userId);
+      if (!feita.ok) return feita.motivo === "rev" ? conflito() : naoAchou();
+      ({ versao, rev } = feita);
+    }
+  } finally {
+    // Mesmo com erro ou conflito: a gravação pode ter acontecido.
+    invalidar(tenantId, [pagina.caminho]);
+  }
+
+  await registrarNoFunil(tenantId, pagina);
+  const url = enderecoPublico({ site: getPublicSiteUrl(), loja, dominioDeLinks: dominio, caminho: pagina.caminho });
+  return resposta({ rev, versao, url, situacao: "no_ar" } satisfies RespostaDaPublicacao, 200);
+}
