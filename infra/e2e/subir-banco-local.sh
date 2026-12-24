@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
 # Sobe um Supabase so desta rodada (Docker), e aplica nele a cadeia inteira de
 # deploy/supabase/apply-order.txt, que ja inclui a migracao do proprio PR.
-# Sem segredo: as chaves sao as de demonstracao do CLI, lidas de `supabase status`.
+# Sem segredo: as chaves sao as de demonstracao do CLI, lidas de `supabase status`, e as
+# senhas dos usuarios de teste sao sorteadas a cada rodada.
+#
+# So roda no GitHub Actions: mexe em /etc/hosts e entrega o resultado em $GITHUB_ENV.
 set -euo pipefail
 
 SUPABASE_CLI=${SUPABASE_CLI:-supabase@2.122.1}
+: "${GITHUB_ENV:?so roda no GitHub Actions}"
 raiz=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$raiz"
 
@@ -44,3 +48,42 @@ echo "$total arquivos SQL aplicados em $((SECONDS - inicio))s"
 
 # O PostgREST guarda o schema em cache.
 psql "$banco" -X -q -c "notify pgrst, 'reload schema'"
+
+# --- porta HTTPS para o navegador (o porque esta em supabase-do-navegador.mjs) ---
+# O hifen garante que o nome nunca e de um projeto real: ref do Supabase so tem letras.
+host_navegador=girumo-e2e-local.supabase.co
+tls=$(mktemp -d)
+openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=$host_navegador" \
+  -addext "subjectAltName=DNS:$host_navegador" -keyout "$tls/chave.pem" -out "$tls/cert.pem" 2>/dev/null
+impressao=$(openssl x509 -in "$tls/cert.pem" -pubkey -noout | openssl pkey -pubin -outform der |
+  openssl dgst -sha256 -binary | base64)
+echo "127.0.0.1 $host_navegador" | sudo tee -a /etc/hosts >/dev/null
+sudo sysctl -q -w net.ipv4.ip_unprivileged_port_start=443
+api=$(jq -er .API_URL <<<"$estado")
+nohup node infra/e2e/supabase-do-navegador.mjs "$tls/cert.pem" "$tls/chave.pem" "$api" >"$tls/log" 2>&1 &
+
+curl -sSf --retry 20 --retry-connrefused --retry-delay 1 --cacert "$tls/cert.pem" \
+  "https://$host_navegador/auth/v1/health" -H "apikey: $(jq -er .ANON_KEY <<<"$estado")" >/dev/null
+
+# --- o que os passos seguintes leem ---
+sortear() {
+  local valor
+  valor=$(openssl rand -hex 24)
+  echo "::add-mask::$valor" >&2
+  echo "$valor"
+}
+{
+  echo "SUPABASE_URL=$api"
+  echo "SUPABASE_ANON_KEY=$(jq -er .ANON_KEY <<<"$estado")"
+  echo "SUPABASE_SERVICE_ROLE_KEY=$(jq -er .SERVICE_ROLE_KEY <<<"$estado")"
+  echo "NEXT_PUBLIC_SUPABASE_URL=https://$host_navegador"
+  echo "NODE_EXTRA_CA_CERTS=$tls/cert.pem"
+  echo "E2E_CERTIFICADO_LOCAL=$impressao"
+  echo "AUTH_SECRET=$(sortear)"
+  echo "E2E_EMAIL=qa-user@girumo.test"
+  echo "E2E_PASSWORD=$(sortear)"
+  echo "E2E_ADMIN_EMAIL=qa-plataforma@girumo.test"
+  echo "E2E_ADMIN_PASSWORD=$(sortear)"
+  echo "E2E_SESSAO_EMAIL=qa-sessao@girumo.test"
+  echo "E2E_SESSAO_PASSWORD=$(sortear)"
+} >>"$GITHUB_ENV"

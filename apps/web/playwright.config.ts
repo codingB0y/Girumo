@@ -61,6 +61,11 @@ export default defineConfig({
     trace: process.env.CI ? "off" : "retain-on-failure",
     screenshot: "only-on-failure",
     video: "off",
+    // Só no job `e2e`: o Supabase local atende o navegador com um certificado gerado na hora.
+    // Aceita ESTE certificado (pela impressão digital), não certificado inválido em geral.
+    launchOptions: process.env.E2E_CERTIFICADO_LOCAL
+      ? { args: [`--ignore-certificate-errors-spki-list=${process.env.E2E_CERTIFICADO_LOCAL}`] }
+      : {},
   },
   projects: [
     // Loga uma vez e grava o estado; os specs autenticados dependem deste passo.

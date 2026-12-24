@@ -249,6 +249,49 @@ export function readQaConfig(env: QaEnvironment): QaConfig {
   };
 }
 
+/**
+ * Modo local, só para o Supabase que o job `e2e` sobe dentro do próprio runner.
+ *
+ * É outra porta, e não uma exceção na de cima: `readQaConfig` segue exigindo https e a
+ * confirmação do host, e o CLI deste arquivo só passa por ela. Aqui é o contrário — nada
+ * que não seja `http://127.0.0.1` entra, então não há host a confirmar.
+ */
+export function readLocalQaConfig(env: QaEnvironment): QaConfig {
+  const exigir = (name: string): string => {
+    const value = env[name]?.trim();
+    if (!value) throw new Error(`Variáveis de QA ausentes: ${name}.`);
+    return value;
+  };
+
+  const rawUrl = exigir("SUPABASE_URL");
+  const supabaseUrl = URL.canParse(rawUrl) ? new URL(rawUrl) : null;
+  if (
+    !supabaseUrl ||
+    supabaseUrl.protocol !== "http:" ||
+    supabaseUrl.hostname !== "127.0.0.1" ||
+    supabaseUrl.username ||
+    supabaseUrl.password
+  ) {
+    throw new Error("O modo local do harness de QA só aceita http://127.0.0.1.");
+  }
+
+  const userEmail = validateEmail("GIRUMO_QA_USER_EMAIL", exigir("GIRUMO_QA_USER_EMAIL"));
+  const adminEmail = validateEmail("GIRUMO_QA_ADMIN_EMAIL", exigir("GIRUMO_QA_ADMIN_EMAIL"));
+  if (userEmail === adminEmail) {
+    throw new Error("Os usuários comum e admin de QA precisam ter e-mails distintos.");
+  }
+
+  return {
+    adminEmail,
+    adminPassword: validatePassword("GIRUMO_QA_ADMIN_PASSWORD", exigir("GIRUMO_QA_ADMIN_PASSWORD")),
+    deploymentOrigin: "http://localhost:3000",
+    serviceRoleKey: exigir("SUPABASE_SERVICE_ROLE_KEY"),
+    supabaseUrl: supabaseUrl.origin,
+    userEmail,
+    userPassword: validatePassword("GIRUMO_QA_USER_PASSWORD", exigir("GIRUMO_QA_USER_PASSWORD")),
+  };
+}
+
 function supabaseFailure(operation: string): Error {
   return new Error(`Falha no Supabase durante ${operation}.`);
 }
@@ -265,7 +308,10 @@ export function createSupabaseQaBackend(
     throw new Error("O harness Supabase de QA só pode ser executado no servidor.");
   }
 
-  const config = readQaConfig(env);
+  return backendFromConfig(readQaConfig(env), clientFactory);
+}
+
+function backendFromConfig(config: QaConfig, clientFactory: ClientFactory): QaStateBackend {
   const client = clientFactory(config.supabaseUrl, config.serviceRoleKey, {
     auth: {
       autoRefreshToken: false,
@@ -636,6 +682,20 @@ export async function prepareGirumoQaState(
   newTenantId: () => string = randomUUID,
 ): Promise<QaPreparationResult> {
   return prepareWithConfig(readQaConfig(env), backend, now, newTenantId);
+}
+
+/** O mesmo estado determinístico, no Supabase local do job `e2e`. Ver `readLocalQaConfig`. */
+export async function prepareLocalQaState(
+  env: QaEnvironment,
+  backend?: QaStateBackend,
+): Promise<QaPreparationResult> {
+  const config = readLocalQaConfig(env);
+  return prepareWithConfig(
+    config,
+    backend ?? backendFromConfig(config, createClient),
+    () => new Date().toISOString(),
+    randomUUID,
+  );
 }
 
 type RunQaPreparationOptions = {
