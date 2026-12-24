@@ -1,0 +1,128 @@
+diff -ru a/apps/web/src/lib/jornada/vendas/bling.test.ts b/apps/web/src/lib/jornada/vendas/bling.test.ts
+--- a/apps/web/src/lib/jornada/vendas/bling.test.ts	2026-12-24 03:43:40.680174821 +0000
++++ b/apps/web/src/lib/jornada/vendas/bling.test.ts	2026-12-24 03:43:40.681752995 +0000
+@@ -2,6 +2,7 @@
+ import { test } from "node:test";
+ 
+ import type { ContatoGuardado } from "@/lib/stores/bling-contatos";
++import type { ViaDaLigacao } from "@/lib/jornada/tipos";
+ import type { Esquecimentos, PedidoDoBling, VendaEmOrders } from "@/lib/stores/jornada-pedidos";
+ import type { Identificacao } from "@/lib/stores/jornada-visitas";
+ import type { VendaParaGravar } from "@/lib/stores/jornada-vendas";
+@@ -25,7 +26,7 @@
+ 
+ function mundo(o: {
+   pedidos?: PedidoDoBling[]; contatos?: ContatoGuardado[]; orders?: Record<string, VendaEmOrders>; esquecidas?: Partial<Esquecimentos>;
+-  telefonesDaLoja?: string[]; status?: "ativa" | "reconectar" | null; falhaNo?: Record<number, Error>; prazo?: number;
++  conhecidas?: [number, ViaDaLigacao | null][]; telefonesDaLoja?: string[]; status?: "ativa" | "reconectar" | null; falhaNo?: Record<number, Error>; prazo?: number;
+ } = {}) {
+   const pedidos = o.pedidos ?? [pedido(1)];
+   const vendas: VendaParaGravar[] = [];
+@@ -44,6 +45,8 @@
+       const v = o.orders ? o.orders[id] : { valor: 120.5, em: new Date("2026-12-20T15:00:00Z"), leadId: "l1", telefone: TELEFONE };
+       return v ? [[id, v] as const] : [];
+     })),
++    // Sem dizer, a Jornada já tem todas e nenhuma precisa de releitura.
++    conhecidas: async (_t, ids) => new Map((o.conhecidas ?? ids.map((id) => [id, "codigo"] as const)).map(([id, viaDoVisitante]) => [id, { viaDoVisitante }])),
+     esquecimentos: async () => ({ pedidos: new Set(), orders: new Set(), contatos: new Map(), ...o.esquecidas }),
+     identificar: async (_t, i) => { pessoas.push(i); return "p1"; },
+     gravarVenda: async (_t, v) => {
+@@ -220,3 +223,19 @@
+   await m.rodar("lixo");
+   assert.equal(m.buscas[0].depois, null);
+ });
++
++test("detalhe do pedido: pede ao nascer e na mudança da primeira semana sem código; esquecida e pedido apagado, não", async () => {
++  const pede = async (o: Parameters<typeof mundo>[0]) => {
++    const m = mundo(o);
++    await m.rodar();
++    return m.vendas.map((v) => v.detalhePendente);
++  };
++  assert.deepEqual(await pede({ conhecidas: [] }), [true]);
++  assert.deepEqual(await pede({ conhecidas: [[1, null]] }), [true]);
++  assert.deepEqual(await pede({ conhecidas: [[1, "codigo"]] }), [undefined], "ausente não mexe no que já esperava");
++  const antiga = { o1: { valor: 10, em: new Date("2026-12-10T15:00:00Z"), leadId: null, telefone: TELEFONE } };
++  assert.deepEqual(await pede({ conhecidas: [[1, null]], orders: antiga }), [undefined]);
++  assert.deepEqual(await pede({ conhecidas: [], orders: antiga }), [true]);
++  assert.deepEqual(await pede({ conhecidas: [], esquecidas: { pedidos: new Set([1]) } }), [undefined]);
++  assert.deepEqual(await pede({ conhecidas: [], pedidos: [pedido(1, { tipo: "excluido", orderId: null })] }), [undefined]);
++});
+diff -ru a/apps/web/src/lib/jornada/vendas/bling.ts b/apps/web/src/lib/jornada/vendas/bling.ts
+--- a/apps/web/src/lib/jornada/vendas/bling.ts	2026-12-24 03:43:40.677382666 +0000
++++ b/apps/web/src/lib/jornada/vendas/bling.ts	2026-12-24 03:43:40.678685642 +0000
+@@ -7,12 +7,14 @@
+ import { chaveDoTelefone } from "@/lib/pages/phone";
+ import { lerConexao, type StatusConexao } from "@/lib/stores/bling-conexoes";
+ import { lerContatosPorIds, type ContatoGuardado } from "@/lib/stores/bling-contatos";
++import { vendasConhecidas } from "@/lib/stores/jornada-detalhe";
+ import * as pedidos from "@/lib/stores/jornada-pedidos";
+ import type { Esquecimentos, PedidoDoBling, PontoDaLeitura, VendaEmOrders } from "@/lib/stores/jornada-pedidos";
+ import { lerSite } from "@/lib/stores/jornada-sites";
+ import { gravarVenda } from "@/lib/stores/jornada-vendas";
+ import { identificar } from "@/lib/stores/jornada-visitas";
+ 
++import { precisaDoDetalhe } from "./detalhe-regras";
+ import type { Tarefa } from "./rodada";
+ 
+ /**
+@@ -31,6 +33,7 @@
+   pedidosDepois: typeof pedidos.pedidosDoBlingDepois;
+   contatos: (tenantId: string, ids: readonly number[]) => Promise<ContatoGuardado[]>;
+   orders: typeof pedidos.vendasEmOrders;
++  conhecidas: typeof vendasConhecidas;
+   esquecimentos: typeof pedidos.lerEsquecimentos;
+   identificar: typeof identificar;
+   gravarVenda: typeof gravarVenda;
+@@ -42,6 +45,7 @@
+   pedidosDepois: pedidos.pedidosDoBlingDepois,
+   contatos: lerContatosPorIds,
+   orders: pedidos.vendasEmOrders,
++  conhecidas: vendasConhecidas,
+   esquecimentos: pedidos.lerEsquecimentos,
+   identificar,
+   gravarVenda,
+@@ -54,6 +58,8 @@
+   telefonesDaLoja: ReadonlySet<string>;
+   contatos: ReadonlyMap<number, ContatoGuardado>;
+   orders: ReadonlyMap<string, VendaEmOrders>;
++  /** As que a Jornada já tem. */
++  conhecidas: Awaited<ReturnType<typeof vendasConhecidas>>;
+   esquecimentos: Esquecimentos;
+ };
+ 
+@@ -64,12 +70,13 @@
+   comum: Pick<LoteDoBling, "agora" | "situacoes" | "telefonesDaLoja">,
+ ): Promise<LoteDoBling> {
+   const semNulos = <T>(v: (T | null)[]) => [...new Set(v.filter((x): x is T => x !== null))];
+-  const [contatos, orders, esquecimentos] = await Promise.all([
++  const [contatos, orders, conhecidas, esquecimentos] = await Promise.all([
+     deps.contatos(tenantId, semNulos(lidos.map((p) => p.contatoId))),
+     deps.orders(tenantId, semNulos(lidos.map((p) => p.orderId))),
++    deps.conhecidas(tenantId, lidos.map((p) => p.id)),
+     deps.esquecimentos(tenantId),
+   ]);
+-  return { ...comum, contatos: new Map(contatos.map((c) => [c.blingContactId, c])), orders, esquecimentos };
++  return { ...comum, contatos: new Map(contatos.map((c) => [c.blingContactId, c])), orders, conhecidas, esquecimentos };
+ }
+ 
+ /** O telefone que diz quem é a pessoa. O de enfeite (oito dígitos iguais) é de todo mundo, e o da loja é o do balcão. */
+@@ -127,6 +134,8 @@
+   await deps.gravarVenda(tenantId, {
+     fonte: venda && p.orderId ? { blingOrderId: p.id, orderId: p.orderId } : { blingOrderId: p.id },
+     situacao, em, valor, telefone: serve ? telefone : null, pessoaId, ...(semPessoa ? { semPessoa } : {}),
++    // O passo do fim da sincronização do Bling (`detalhe.ts`) lê os itens e o código.
++    ...(!esquecida && tipo !== "excluido" && precisaDoDetalhe(lote.conhecidas.get(p.id), em, lote.agora) ? { detalhePendente: true } : {}),
+   });
+ }
+ 
+diff -ru a/apps/web/src/lib/jornada/vendas/manuais.test.ts b/apps/web/src/lib/jornada/vendas/manuais.test.ts
+--- a/apps/web/src/lib/jornada/vendas/manuais.test.ts	2026-12-24 03:43:40.683191505 +0000
++++ b/apps/web/src/lib/jornada/vendas/manuais.test.ts	2026-12-24 03:43:40.684485237 +0000
+@@ -27,6 +27,7 @@
+     pedidosDepois: async () => [],
+     contatos: async () => [{ blingContactId: 1, name: null, personType: null, phone: null, phoneKey: null, metaHashes: { em: ["b".repeat(64)] }, lista: null, fetchedAt: "" }],
+     orders: async (_t, ids) => new Map(ids.map((id) => [id, { valor: 77, em: AGORA, leadId: null, telefone: "" }])),
++    conhecidas: async (_t, ids) => new Map(ids.map((id) => [id, { viaDoVisitante: "codigo" as const }])),
+     esquecimentos: async () => ({ pedidos: new Set(), orders: new Set(), contatos: new Map() }),
+     identificar: async (_t, i) => { pessoas.push(i); return "p1"; },
+     gravarVenda: async (_t, v) => {
