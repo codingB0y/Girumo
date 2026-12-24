@@ -5,6 +5,7 @@ import type { z } from "zod";
 import { textoAte } from "@/lib/chat/api-publica";
 import { hashIp } from "@/lib/pages/analytics";
 import type { checkRateLimit } from "@/lib/security/rate-limit";
+import type { getActiveDomainTenant } from "@/lib/stores/custom-domains";
 
 import type { ajustesDaLoja, lojaDoEndereco, mapaDaLoja, paginaPublicada } from "./cache";
 import { outraOrigem, paginaDoPedido, pedacos } from "./cadastro-rota";
@@ -20,7 +21,7 @@ import { acharLoja, paginaDeCima, urlDaPagina } from "./rota-publica";
 export type DepsDaPorta = {
   comBanco: () => boolean;
   lojaDoEndereco: typeof lojaDoEndereco;
-  donoDoHost: (host: string) => Promise<string | null>;
+  donoDoHost: typeof getActiveDomainTenant;
   ajustes: typeof ajustesDaLoja;
   pagina: typeof paginaPublicada;
   mapa: typeof mapaDaLoja;

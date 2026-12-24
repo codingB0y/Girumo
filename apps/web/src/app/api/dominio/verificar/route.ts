@@ -2,6 +2,7 @@ import { vercelConfigured } from "@/lib/custom-domains/vercel";
 import { usoDoPedido } from "@/lib/custom-domains/uso-do-pedido";
 import { verifyCustomDomain, verifySiteDomain } from "@/lib/custom-domains/verify";
 import { toDominioView } from "@/lib/custom-domains/view";
+import { registrarSiteNoFunil } from "@/lib/modelos/site-no-funil";
 import { assertPermission } from "@/lib/permissions";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import { getCustomDomain, saveVerification } from "@/lib/stores/custom-domains";
@@ -55,6 +56,8 @@ export async function POST(req: Request) {
       if (!atual) return Response.json({ error: NAO_ENCONTRADO }, { status: 404 });
       return Response.json({ dominio: toDominioView(atual), desafios: [] });
     }
+
+    if (uso === "site" && saved.domain.status === "active") await registrarSiteNoFunil(ctx.tenantId, saved.domain.hostname);
 
     return Response.json({
       dominio: toDominioView(saved.domain),

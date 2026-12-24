@@ -26,7 +26,7 @@ function mundo(o: Partial<DepsDaSacola> = {}) {
   const deps: DepsDaSacola = {
     comBanco: () => true,
     lojaDoEndereco: async (e) => ({ "loja-a": A, "loja-b": B })[e] ?? null,
-    donoDoHost: async (h) => (h === "links.loja-a.com.br" ? A : null),
+    donoDoHost: async (h, uso) => (h === (uso === "site" ? "loja-a.com.br" : "links.loja-a.com.br") ? A : null),
     ajustes: async (t) => ({ endereco: t === A ? "loja-a" : "loja-b", marca: {}, rastreio: { pixel: null, ga4: null } }),
     pagina: async (_t, c) => ({ id: "p", modelo: ({ "/produto": "produto", "/vip": "grupo-vip" })[c] ?? "loja", publicada: { conteudo: {}, escondidas: [], versaoDoModelo: 1 }, busca: {}, grupos: {} }),
     mapa: async () => ({ paginas: { "/loja": "no_ar", "/produto": "no_ar", "/vip": "no_ar", "/parada": "pausada" }, redirecionamentos: {} }),
@@ -72,6 +72,13 @@ test("no domínio de links a loja é a dona do host, e a página vai com ele", a
   const r = await (await receberSacola(pedido({ pagina: `https://${host}/s/loja` }, { host }), mundo().deps)).json();
   assert.ok(r.pagamentos[0].url.endsWith(encodeURIComponent(`https://${host}/s/loja`)));
   assert.equal((await receberSacola(pedido({ pagina: "https://links.outra.com.br/s/loja" }, { host: "links.outra.com.br" }), mundo().deps)).status, 404);
+});
+
+test("no domínio do site a página é o caminho inteiro, e /s não vale", async () => {
+  const host = "loja-a.com.br";
+  const r = await (await receberSacola(pedido({ pagina: `https://${host}/loja` }, { host }), mundo().deps)).json();
+  assert.ok(r.pagamentos[0].url.endsWith(encodeURIComponent(`https://${host}/loja`)));
+  assert.equal((await receberSacola(pedido({ pagina: `https://${host}/s/loja` }, { host }), mundo().deps)).status, 404);
 });
 
 test("página de produto (filho) vale; a busca do endereço não entra no link", async () => {

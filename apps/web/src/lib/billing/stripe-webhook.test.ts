@@ -321,7 +321,7 @@ test("cortesia do admin: a data em que a cobranca volta chega na linha", async (
 
 test("subscription.updated preserva metadata.manual_grant escrito pelo admin", async () => {
   // O upsert regravava `metadata` inteiro: a cortesia manual sumia no próximo evento.
-  const grant = { granted_by: "admin@girumo.com", granted_at: "2026-10-01T00:00:00.000Z", reason: "parceria" };
+  const grant = { granted_by: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", granted_at: "2026-10-01T00:00:00.000Z", reason: "parceria" };
   const f = makeStore({ currentMetadata: { manual_grant: grant, stripe_status: "past_due", outra: 1 } });
 
   await handleStripeEvent(

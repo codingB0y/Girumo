@@ -54,6 +54,8 @@ export type RespostaDoEditor = {
   publicada: FotoPublicada | null;
   /** Hostname do domínio de links ativo, sem esquema. */
   dominio: string | null;
+  /** O domínio do site ativo: quando existe, é o endereço que a loja mostra. */
+  dominioDoSite: string | null;
 };
 
 /** Corpo de `PATCH /api/site/paginas/[id]`. */

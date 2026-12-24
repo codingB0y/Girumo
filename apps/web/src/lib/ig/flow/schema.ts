@@ -50,7 +50,7 @@ const messageNode = z.strictObject({
   choices: lista.optional(),
   saveTo: z.string().max(64).nullable().optional(),
   buttons: z.array(botao).max(MAX_BUTTONS * 2).optional(),
-  reminder: z.strictObject({ minutes, text: texto }).nullable().optional(),
+  reminder: z.strictObject({ minutes, text: texto, button: z.string().max(200).nullable().optional() }).nullable().optional(),
 });
 const inviteNode = z.strictObject({
   id,
@@ -74,7 +74,7 @@ const mediaNode = z.strictObject({ id, type: z.literal("media"), mediaId: z.stri
 const handoffNode = z.strictObject({ id, type: z.literal("handoff"), text: texto.nullable() });
 
 export const flowOutSchema = z.enum([
-  "next", "replied", "timeout", "yes", "no", "clicked", "not_clicked", "other",
+  "next", "replied", "timeout", "yes", "no", "clicked", "not_clicked", "other", "reminder",
   "v0", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9", "v10", "v11", "v12",
   "b0", "b1", "b2",
 ]);
