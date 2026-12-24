@@ -266,12 +266,10 @@ const AJUSTES = `
 .chat:empty{display:none}
 .reserva[hidden]{display:none}
 .in>div:first-child>.vend-t{margin-top:0}
-.vend-foto a{display:block;height:100%}
 .vend h4 a{color:inherit;text-decoration:none}
 .vend-btn.zap{background:var(--zap);color:#0B3D20;box-shadow:0 5px 0 #179E4D,0 18px 30px -16px rgb(0 0 0 / .6)}
 .vend .acabou{grid-column:1/-1;display:flex;align-items:center;justify-content:center;min-height:50px;margin:0;border:2px dashed color-mix(in srgb,var(--tinta) 35%,transparent);border-radius:14px;font-size:14px;font-weight:800}
 .cats b,.cats small{overflow-wrap:anywhere}
-.videos.um,.videos.dois{max-width:760px}
 .mapa .credito:empty{display:none}
 .mapa.sem-foto{aspect-ratio:auto;min-height:96px}
 .phone iframe{width:100%;height:100%;border:0}
