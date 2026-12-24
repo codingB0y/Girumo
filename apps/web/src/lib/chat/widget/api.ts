@@ -122,8 +122,9 @@ export function lerConclusao(r: Resposta): Conclusao {
   }
   if (r.status !== 200) return { tipo: "falhou" };
   if (corpo.estado === "desqualificado") return { tipo: "desqualificado" };
-  const evento = texto(corpo.evento, 64);
-  if (corpo.estado !== "qualificado" || !evento) return { tipo: "falhou" };
+  // `null` = nada a avisar ao site (sem pixel). A conversa segue igual.
+  const evento = corpo.evento === null ? "" : texto(corpo.evento, 64);
+  if (corpo.estado !== "qualificado" || evento === null) return { tipo: "falhou" };
   return {
     tipo: "qualificado",
     evento,

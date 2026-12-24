@@ -30,7 +30,7 @@ import { permissaoDe } from "./permissao";
 export type Caminho = {
   /** Preenchido = fila. */
   conversoes: Conversoes | null;
-  /** `null` = Jornada desligada: nada é conferido, e o envio é o de sempre. */
+  /** `null` = Jornada desligada: só o descadastro é conferido, e o envio é o de sempre. */
   loja: { aviso: AvisoDaLoja; telefonesDaLoja: string[] } | null;
 };
 
@@ -91,18 +91,37 @@ export type QuemSeria = {
   telefone?: string;
   cadastroId?: string | null;
   bling?: { pedidoId: number; orderId: string | null; contato: ContatoGuardado | null };
+  /** O "pode" que veio no cookie deste pedido, com a versão do texto: a etiqueta pode ainda não tê-lo mandado ao banco. */
+  podeNaVersao?: number | null;
   /** O clique no link: a chave do navegador (`null` = sem chave). Com aviso, quem chama já conferiu o "pode" no cookie dele. */
   navegador?: string | null;
 };
 const DEPS_DA_PERMISSAO = { dados: lerDadosDaFila, optouts: chavesEmOptout, esquecimentos: lerEsquecimentos, navegador: navegadorPelaChave, venda: vendaDoPedido, limitar: checkRateLimit };
 export type DepsDaPermissao = typeof DEPS_DA_PERMISSAO;
 
+const repetidas = new Map<string, { ate: number; pode: Promise<boolean> }>();
+const REPETE_MS = 60_000;
+const MAX_REPETIDAS = 1000;
+/** A mesma pergunta em menos de um minuto tem a mesma resposta, sem voltar ao banco. A que falhou não fica guardada. */
+function repetir(pergunta: string, responder: () => Promise<boolean>): Promise<boolean> {
+  const guardada = repetidas.get(pergunta);
+  if (guardada && guardada.ate > Date.now()) return guardada.pode;
+  const pode = responder();
+  repetidas.delete(pergunta);
+  if (repetidas.size >= MAX_REPETIDAS) repetidas.delete(repetidas.keys().next().value as string);
+  repetidas.set(pergunta, { ate: Date.now() + REPETE_MS, pode });
+  pode.catch(() => {
+    if (repetidas.get(pergunta)?.pode === pode) repetidas.delete(pergunta);
+  });
+  return pode;
+}
+
 /** `podeSair` para quem não passa pela fila. Lança se não der para saber. */
 export async function podeMandar(tenantId: string, caminho: Caminho, q: QuemSeria, deps: DepsDaPermissao = DEPS_DA_PERMISSAO): Promise<boolean> {
   const { loja } = caminho;
-  if (!loja) return true;
   const obedece = obedeceAoAviso(caminho);
   if (q.bling) {
+    if (!loja) return true;
     const { pedidoId, orderId, contato } = q.bling;
     if (pedidoEsquecido({ id: pedidoId, orderId, contatoId: contato?.blingContactId ?? null }, q.em, await deps.esquecimentos(tenantId))) return false;
     // O descadastro do contato o motor do Bling já olhou.
@@ -114,25 +133,33 @@ export async function podeMandar(tenantId: string, caminho: Caminho, q: QuemSeri
     const chave = chaveDoTelefone(q.telefone);
     return !chave || !(await deps.optouts(tenantId)).has(chave);
   }
-  const navegador = q.navegador ? await deps.navegador(tenantId, q.navegador) : null;
+  const navegador = loja && q.navegador ? await deps.navegador(tenantId, q.navegador) : null;
   if (obedece && navegador?.resposta === "so_medir") return false;
   // Clique de quem não se sabe quem é: vale o que o cookie disse.
   if (q.navegador !== undefined && !navegador?.pessoaId && !q.cadastroId) return true;
-  // Endereço público, e daqui em diante são muitas leituras: a mesma pessoa clicando sem parar não as repete.
-  if (q.navegador !== undefined && (await deps.limitar(`jornada-link:${tenantId}:${q.cadastroId ?? navegador?.pessoaId}`, 20, 60_000))) return false;
+  const pessoaId = navegador?.pessoaId ?? null;
+  if (q.navegador === undefined) return perguntar(tenantId, caminho, q, null, deps);
+  // Endereço público, e daqui em diante são muitas leituras: a mesma pessoa clicando sem parar não as repete. O teto é o das instâncias juntas.
+  const quem = `${tenantId}:${q.cadastroId ?? ""}:${pessoaId ?? ""}:${obedece ? (loja?.aviso.versao ?? 0) : "sem aviso"}`;
+  return repetir(quem, async () => !(await deps.limitar(`jornada-link:${quem}`, 20, 60_000)) && perguntar(tenantId, caminho, q, pessoaId, deps));
+}
 
+/** O que só o banco sabe da pessoa. */
+async function perguntar(tenantId: string, caminho: Caminho, q: QuemSeria, pessoaId: string | null, deps: DepsDaPermissao): Promise<boolean> {
+  const { loja } = caminho;
   const id = randomUUID();
   const linha: LinhaDaFila = {
-    id, evento: q.evento, plataforma: q.plataforma, chave: "direto", destino: null, pessoaId: navegador?.pessoaId ?? null,
+    id, evento: q.evento, plataforma: q.plataforma, chave: "direto", destino: null, pessoaId,
     vendaId: q.bling ? await deps.venda(tenantId, q.bling.pedidoId) : null,
     cadastroId: q.cadastroId ?? null, em: q.em, valor: null, motivo: null, tentativas: 0, enviadaEm: null, posse: "",
   };
   const contatos = q.bling?.contato ? new Map([[id, q.bling.contato]]) : undefined;
-  const [dados, optouts] = await Promise.all([deps.dados(tenantId, [linha], loja.telefonesDaLoja, contatos), deps.optouts(tenantId)]);
+  const [dados, optouts] = await Promise.all([deps.dados(tenantId, [linha], loja?.telefonesDaLoja ?? [], contatos), deps.optouts(tenantId)]);
   const d = dados.get(id);
   if (!d || d.esquecida) return false;
-  if (!obedece) return !d.telefones.some((t) => optouts.has(t));
-  const doCookie = q.navegador !== undefined && loja.aviso.modo === "aviso" ? [{ resposta: "pode" as const, versao: loja.aviso.versao }] : [];
+  if (!loja || !obedeceAoAviso(caminho)) return !d.telefones.some((t) => optouts.has(t));
+  const versao = q.podeNaVersao ?? (q.navegador !== undefined ? loja.aviso.versao : null);
+  const doCookie = versao !== null && loja.aviso.modo === "aviso" ? [{ resposta: "pode" as const, versao }] : [];
   return podeSair({ uso: "conversao", ...permissaoDe({ ...d, navegadores: [...d.navegadores, ...doCookie] }, loja.aviso, optouts) }).envia;
 }
 

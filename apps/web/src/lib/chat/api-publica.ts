@@ -20,6 +20,7 @@ import { redirectDoCadastro } from "@/lib/integracoes/redirect-do-cadastro";
 import { codigoCurto } from "@/lib/jornada/codigo";
 import { conversaoDoChat, leadDoChat, type CadastroDoChat } from "@/lib/jornada/conversoes/chat";
 import { jornadaChatAbriu, jornadaChatConcluiu, lerJornada, noPrazo, perguntarLigada } from "@/lib/jornada/contatos";
+import { avisoDaLoja, respostaDoAviso } from "@/lib/jornada/servidor";
 import { whatsappSendLinks } from "@/lib/links/deep-link";
 import { sha256Hex } from "@/lib/meta/dados-do-cliente";
 import { hashIp } from "@/lib/pages/analytics";
@@ -35,7 +36,8 @@ import {
   type SessaoDoChat,
 } from "@/lib/stores/chat-sessions";
 import { getCustomDomain } from "@/lib/stores/custom-domains";
-import { jornadaLigada } from "@/lib/stores/jornada-sites";
+import { jornadaLigada, marcaDaLoja } from "@/lib/stores/jornada-sites";
+import { telefoneEmOptout } from "@/lib/stores/optouts";
 import { getTrackedLinkById } from "@/lib/stores/tracked-links";
 import { USE_SUPABASE } from "@/lib/stores/use-supabase";
 
@@ -83,6 +85,9 @@ export const DEPS = {
   jornadaLigada,
   jornadaChatAbriu,
   jornadaChatConcluiu,
+  /** Quem pediu para sair não vira evento nem no navegador. */
+  naLista: telefoneEmOptout,
+  avisoDaLoja: (tenantId: string): Promise<{ versao: number } | null> => avisoDaLoja(tenantId),
 };
 export type DepsDoChat = typeof DEPS;
 
@@ -594,7 +599,30 @@ function destinoDaResposta(chat: ChatPublicado, resumo: Resumo, link: LinkDoGrup
   return { tipo: "mensagem" };
 }
 
-function respostaQualificada(q: Qualificado, evento: string, destino: DestinoDaResposta): Response {
+/** O que a resposta espera pela lista de descadastro. */
+const PRAZO_DA_LISTA_MS = 600;
+
+/** `null` = não deu para saber no prazo. Nunca rejeita. */
+function perguntarLista(tenantId: string, whatsapp: string, deps: DepsDoChat): Promise<boolean | null> {
+  return new Promise((responder) => {
+    const relogio = setTimeout(() => responder(null), PRAZO_DA_LISTA_MS);
+    const acabar = (v: boolean | null): void => {
+      clearTimeout(relogio);
+      responder(v);
+    };
+    deps.naLista(tenantId, whatsapp).then(acabar, () => acabar(null));
+  });
+}
+
+/** O "pode" no cookie deste pedido, que só vem da conversa aberta numa página da Girumo. O "não me rastreie" vale sobre ele. */
+function podeNoCookie(req: Request, tenantId: string): number | null {
+  if (req.headers.get("sec-gpc") === "1") return null;
+  const [qual, versao] = respostaDoAviso(req.headers.get("cookie") ?? "", `_${marcaDaLoja(tenantId)}`)?.split(".") ?? [];
+  return qual === "1" ? Number(versao) : null;
+}
+
+/** `evento` nulo: a tela não avisa nada ao site. */
+function respostaQualificada(q: Qualificado, evento: string | null, destino: DestinoDaResposta): Response {
   return resposta({
     estado: "qualificado",
     evento,
@@ -693,6 +721,7 @@ export async function concluir(req: Request, deps: DepsDoChat = DEPS): Promise<R
     const jornada = lerJornada(c.jornada);
     const comVisita = jornada && chat.ajustes.destino.tipo === "whatsapp" ? perguntarLigada(s.tenantId, deps.jornadaLigada) : null;
 
+    const naLista = perguntarLista(s.tenantId, f.whatsapp, deps);
     const link = await linkDoDestino(chat, deps);
     let gravado: { captureId: string | null; novo: boolean };
     try {
@@ -720,7 +749,7 @@ export async function concluir(req: Request, deps: DepsDoChat = DEPS): Promise<R
     const identificada = gravado.novo && jornada
       ? Promise.resolve(deps.jornadaChatConcluiu({ tenantId: s.tenantId, jornada, whatsapp: f.whatsapp, email: f.email }))
       : Promise.resolve(false);
-    const cadastro: CadastroDoChat = { cadastroId: gravado.captureId, whatsapp: f.whatsapp, identificada, soMedir: jornada?.c === 2 };
+    const cadastro: CadastroDoChat = { cadastroId: gravado.captureId, whatsapp: f.whatsapp, identificada, soMedir: jornada?.c === 2, podeNaVersao: podeNoCookie(req, s.tenantId) };
 
     // Lead no Meta: só no primeiro concluir (quem diz é a RPC) e só depois da resposta. IP e user-agent
     // são os deste pedido, usados na hora e nunca gravados.
@@ -766,7 +795,9 @@ export async function concluir(req: Request, deps: DepsDoChat = DEPS): Promise<R
     // O código curto do visitante vai na mensagem do WhatsApp: é por ele que a conversa acha a visita.
     const resumo =
       jornada && comVisita && (await noPrazo(comVisita)) ? { ...f.resumo, texto: f.mensagemCom(codigoCurto(jornada.g)) } : f.resumo;
-    return respostaQualificada(f, s.eventId, destinoDaResposta(chat, resumo, link, gravado.captureId));
+    // Sem saber da lista, só a loja com aviso cala: nas outras, não saber não muda o que sempre saiu.
+    const calada = (await naLista) ?? (await deps.avisoDaLoja(s.tenantId)) !== null;
+    return respostaQualificada(f, calada ? null : s.eventId, destinoDaResposta(chat, resumo, link, gravado.captureId));
   } catch (e) {
     return falha("concluir", e);
   }

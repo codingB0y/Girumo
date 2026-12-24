@@ -101,7 +101,7 @@ test("página pronta: Lead do cadastro", async (t: TestContext) => {
     jornadaLigada: async () => false,
     limitar: async () => false,
     // Loja sem `conversions`: o caminho antigo.
-    caminho: async () => ({ conversoes: null, loja: null }), pode: async () => true, pelaFila: async () => {},
+    caminho: async () => ({ conversoes: null, loja: null }), pode: async () => true, pelaFila: async () => {}, naLista: async () => false,
     enviarCapi: sendCapiEvent,
     depois: (tarefa: () => Promise<unknown>) => void depois.push(tarefa),
     prazoMs: 600,
