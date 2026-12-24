@@ -75,7 +75,18 @@ export const SECUNDARIO = `inline-flex min-h-11 items-center justify-center gap-
 
 export const PRIMARIO = `inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-cobalt-500 px-4 text-15 font-semibold text-paper-0 transition-colors hover:bg-cobalt-700 disabled:cursor-not-allowed disabled:opacity-45 ${FOCO}`;
 
-/** Leva o foco a `id` depois que o React redesenhar (o botão focado pode ter saído ou mudado de lugar). */
+/**
+ * Leva o foco a `id` depois que o React redesenhar (o botão focado pode ter saído ou mudado de lugar). Se o campo está
+ * dentro de um item recolhido de lista, abre antes, de fora para dentro.
+ */
 export function focarDepois(id: string): void {
-  requestAnimationFrame(() => document.getElementById(id)?.focus());
+  requestAnimationFrame(() => {
+    const alvo = document.getElementById(id);
+    if (!alvo) return;
+    const fechados: Element[] = [];
+    for (let e = alvo.closest("[data-recolhido].hidden"); e; e = e.parentElement?.closest("[data-recolhido].hidden") ?? null) fechados.unshift(e);
+    if (!fechados.length) return alvo.focus();
+    fechados.forEach((corpo) => document.querySelector<HTMLElement>(`[aria-controls="${corpo.id}"]`)?.click());
+    requestAnimationFrame(() => alvo.focus());
+  });
 }
