@@ -240,3 +240,68 @@ test("a gaveta leva o título, a observação e o botão de voltar, escapados", 
   assert.match(h, /id="gs-titulo" tabindex="-1">Meu &lt;pedido&gt;<\/h2>/);
   assert.match(h, /<button type="button" class="gs-continuar" data-sacola-fechar>Voltar<\/button><p class="gs-nota">Nota &amp; tal<\/p>/);
 });
+
+test("peças só valem para o SKU do preço mostrado; o de outra variação só empresta texto", () => {
+  const produtos = [sku("501", { produto: "5", nome: "Meia Lisa P", preco: 50 }), sku("502", { produto: "5", nome: "Meia Lisa G", preco: 90 })];
+  const outra = corpo({
+    produtos,
+    conteudo: { nota_preco: "Desde {menor}.", extras: [{ produto: ["502"], pecas: "10", quantidade: "dez peças", duracao: "0:10", destaque: true }] },
+  });
+  assert.match(outra, /<p class="preco"><b>R\$ 50<\/b>/);
+  assert.match(outra, /Desde R\$ 50\./);
+  assert.match(outra, /dez peças/);
+  const certa = corpo({
+    produtos,
+    conteudo: { extras: [{ produto: ["502"], pecas: "10", quantidade: "da outra" }, { produto: ["501"], pecas: "5" }] },
+  });
+  assert.match(certa, /<p class="preco"><b>R\$ 10<\/b>/);
+  assert.match(certa, /da outra/);
+});
+
+const rotulos = (h: string) => [...h.matchAll(/<li><b>([^<]*)<\/b><span>/g)].map((m) => m[1]);
+
+test("o rótulo do tamanho: espaços juntados; título que não começa com o nome aparece inteiro; Opção só se forem iguais", () => {
+  const de = (...nomes: string[]) => rotulos(corpo({ produtos: nomes.map((nome, i) => sku(`60${i}`, { produto: "6", nome })) }));
+  assert.deepEqual(de("Touca  Simples   Tamanho P", "Touca Simples Tamanho G"), ["P", "G"]);
+  assert.deepEqual(de("X A", "X B"), ["X A", "X B"]);
+  assert.deepEqual(de("Faixa Curta", "Faixa Curta Longa"), ["Faixa Curta", "Longa"]);
+  assert.deepEqual(de("Laço Liso", "Laço Liso"), ["Opção 1", "Opção 2"]);
+});
+
+test("peças com ponto de milhar", () => {
+  const h = corpo({ produtos: [sku("101", { preco: 2000 })], conteudo: { extras: [{ produto: ["101"], pecas: "1.000" }] } });
+  assert.match(h, /<p class="preco"><b>R\$ 2<\/b>/);
+});
+
+test("o valor da etiqueta pede confirmação", () => {
+  assert.ok(pendencias(modeloLoja, BASE, []).some((p) => p.campo === "oferta_valor" && p.motivo === "promessa"));
+});
+
+test("sem nenhum link de pagamento não há botão da sacola nem gaveta", () => {
+  const h = corpo({ produtos: [sku("101")], venda: venda([]) });
+  assert.doesNotMatch(h, /data-sacola-abrir|<dialog/);
+  assert.match(corpo({ produtos: [sku("101")] }), /data-sacola-abrir[\s\S]*<dialog/);
+});
+
+test("a janela do vídeo de um produto com tamanhos vende como o cartão", () => {
+  const produtos = seis.map((p) => ({ ...p, vitrine: lerVitrine({ video: "https://loja.exemplo.com.br/v.mp4" }) }));
+  const janela = (e: Entrada) => /<div class="pbar">[\s\S]*?<\/div><\/div>/.exec(corpo(e))![0];
+  assert.match(janela({ produtos }), /<button class="btn" type="button" popovertarget="e-1">Comprar/);
+  assert.match(janela({ produtos, venda: null }), /<button class="btn zap" type="button" popovertarget="e-1">.*Pedir na conversa/);
+  assert.doesNotMatch(janela({ produtos, venda: null, marca: { whatsapp: "" } }), /<button/);
+});
+
+test("o botão do destaque de envio só existe se a pergunta dele aparece", () => {
+  const conteudo = { envio_titulo: "Envio", envio_botao: "Entenda", envio_pergunta: "2" };
+  const perguntas = (segunda: string) => [{ pergunta: "Um?", resposta: "Sim." }, { pergunta: "Dois?", resposta: segunda }, { pergunta: "Três?", resposta: "Sim." }];
+  assert.match(corpo({ conteudo: { ...conteudo, perguntas: perguntas("Sim.") } }), /data-abre="q-2"/);
+  assert.doesNotMatch(corpo({ conteudo: { ...conteudo, perguntas: perguntas("Desde {menor}.") } }), /data-abre=/);
+});
+
+test("alvos de toque, menu escondido e botão da sacola sem JavaScript", () => {
+  const css = modeloLoja.css;
+  assert.match(css, /\.cab-gaveta ul a\{min-height:44px;/);
+  assert.match(css, /\.cab-links a::after,\.endereco \.mapa::after\{[^}]*height:44px/);
+  assert.match(css, /\.cab \.saco\[hidden\]\{display:grid!important;visibility:hidden\}/);
+  assert.match(modeloLoja.script!, /!menu\.open \|\| !resumo\.getClientRects\(\)\.length/);
+});

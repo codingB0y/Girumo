@@ -278,15 +278,17 @@ html{scroll-padding-top:var(--cab)}
 .cab-gaveta .cab-forte{font-size:18px;font-weight:800;color:var(--noite)}
 .cab-gaveta .cab-forte i{font-style:normal;color:var(--laranja)}
 .cab-gaveta ul{margin:0;padding:2px 0 6px 14px;list-style:none;border-bottom:1px solid var(--fio)}
-.cab-gaveta ul a{min-height:42px;border:0;font-size:15px;font-weight:600;color:var(--tinta-2)}
+.cab-gaveta ul a{min-height:44px;border:0;font-size:15px;font-weight:600;color:var(--tinta-2)}
 .cab-gaveta .cab-zap-largo{justify-content:center;gap:10px;margin-top:14px;border:0;border-radius:14px;background:var(--zap);color:#0B3D20}
 .cab-zap-largo svg{width:22px;height:22px}
+.cab-links a,.endereco .mapa{position:relative}
+.cab-links a::after,.endereco .mapa::after{content:"";position:absolute;top:50%;right:0;left:0;height:44px;transform:translateY(-50%)}
 .cab-links{display:none}
 .cab-zap{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;color:var(--claro);text-decoration:none}
 .cab-zap svg{width:24px;height:24px;color:var(--zap)}
 .cab-zap span{display:none}
 .cab .saco{position:relative;display:grid;place-items:center;width:44px;height:44px;margin:0;padding:0;border:0;border-radius:12px;background:color-mix(in srgb,var(--claro) 12%,transparent);color:var(--claro);cursor:pointer;text-decoration:none}
-.cab .saco[hidden]{display:grid}
+.cab .saco[hidden]{display:grid!important;visibility:hidden}
 .cab .saco svg{width:24px;height:24px}
 .cab .saco .gs-conta{position:absolute;top:2px;right:0;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--laranja);color:var(--tinta-btn);font-size:12px;font-weight:800;line-height:20px;text-align:center}
 .cab a:focus-visible,.cab summary:focus-visible,.cab button:focus-visible{outline:3px solid var(--laranja);outline-offset:2px}

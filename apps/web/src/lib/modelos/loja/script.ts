@@ -13,7 +13,8 @@ export const SCRIPT = `(function () {
     menu.addEventListener("click", function (e) { if (e.target.closest("a")) menu.open = false; });
     d.addEventListener("click", function (e) { if (menu.open && !menu.contains(e.target)) menu.open = false; });
     d.addEventListener("keydown", function (e) {
-      if (!menu.open) return;
+      // Na tela larga o menu some e o Tab é o da página.
+      if (!menu.open || !resumo.getClientRects().length) return;
       if (e.key === "Escape") { menu.open = false; resumo.focus(); return; }
       if (e.key !== "Tab") return;
       var f = [resumo].concat(todos("a[href]", menu)), i = f.indexOf(d.activeElement);

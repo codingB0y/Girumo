@@ -30,17 +30,27 @@ const PERGUNTAS_MAX = 12;
 const PRATELEIRAS_MAX = 4;
 const ESTILOS: Readonly<Record<string, string>> = { claro: "", branco: " branca", escuro: " painel", azul: " painel azul" };
 
-/** O que a loja disse a mais de um produto: peças, frase de quantidade, rótulos, duração do vídeo e o selo destacado. */
+/**
+ * O que a loja disse a mais do SKU do preço mostrado. O de outra variação do produto só empresta texto: peças dela não
+ * dividem este preço.
+ */
 function extraDe(c: ContextoDaPagina, p: Cartao): ItemDeLista {
-  return (
+  const de = (skus: readonly string[]) =>
     itens(c, "extras").find((e) => {
-      const skus = valorDe(e, "produto");
-      return Array.isArray(skus) && p.skus.includes(skus[0] as string);
-    }) ?? {}
-  );
+      const escolhido = valorDe(e, "produto");
+      return Array.isArray(escolhido) && skus.includes(escolhido[0] as string);
+    }) ?? {};
+  const deste = de([p.sku]);
+  const doProduto = de(p.skus);
+  return {
+    ...deste,
+    quantidade: textoCru(deste, "quantidade") || textoCru(doProduto, "quantidade"),
+    duracao: textoCru(deste, "duracao") || textoCru(doProduto, "duracao"),
+    destaque: ligado(deste, "destaque") || ligado(doProduto, "destaque"),
+  };
 }
 
-const pecasDe = (extra: ItemDeLista) => Number(/\d+/.exec(textoCru(extra, "pecas"))?.[0] ?? 0);
+const pecasDe = (extra: ItemDeLista) => Number(/\d{1,6}/.exec(textoCru(extra, "pecas").replaceAll(".", ""))?.[0] ?? 0);
 const precoDaPeca = (c: ContextoDaPagina, p: Cartao) => p.preco / (pecasDe(extraDe(c, p)) || 1);
 
 type Item = { cartao: Cartao; skus: ProdutoNaPagina[]; n: number };
@@ -102,7 +112,7 @@ function avisos(c: ContextoDaPagina): string {
     `<p class="sr">${textos.join(". ")}.</p><div class="avisos-trilho" aria-hidden="true">${volta}${volta}</div>`);
 }
 
-type Ancoras = { produtos: boolean; loja: boolean; duvidas: boolean; prateleiras: readonly Prateleira[] };
+type Ancoras = { produtos: boolean; loja: boolean; duvidas: boolean; vende: boolean; prateleiras: readonly Prateleira[] };
 
 /** Um item do menu: âncora desta página (some se a parte não existe) ou o campo `link`. */
 function itemDoMenu(c: ContextoDaPagina, i: ItemDeLista, a: Ancoras): ((classe: string, sufixo: string) => string) | null {
@@ -132,7 +142,7 @@ function topo(c: ContextoDaPagina, a: Ancoras): string {
     : "";
   const botao = texto(c.conteudo, "botao_topo");
   const conversar = botao ? zap(c, "cab-zap", `${ICONE_DO_WHATSAPP}<span>${botao}</span>`).replace("<a", '<a aria-label="Conversar pelo WhatsApp"') : "";
-  const sacola = c.venda || c.modo === "previa" ? botaoDaSacola(c, { classe: "saco" }, `${ICONE_DA_SACOLA}<span class="sr">Abrir a sacola</span>`) : "";
+  const sacola = a.vende ? botaoDaSacola(c, { classe: "saco" }, `${ICONE_DA_SACOLA}<span class="sr">Abrir a sacola</span>`) : "";
   return parte(c, "topo", { tag: "header", classe: "cab" },
     `<div class="cab-in"><details class="cab-menu"><summary aria-label="Mostrar o menu">${ICONE_DO_MENU}</summary><nav class="cab-gaveta" aria-label="Navegação">${gaveta}</nav></details>` +
     `${logoDoInicio(c, "cab-logo", logo || `<b>${nome}</b>`)}<nav class="cab-links" aria-label="Menu">${menu.map((i) => i("", "")).join("")}</nav>${conversar}${sacola}</div>`);
@@ -141,7 +151,7 @@ function topo(c: ContextoDaPagina, a: Ancoras): string {
 const imagemDoBanner = (c: ContextoDaPagina, campo: string, sizes: string, prioridade: boolean) =>
   imagemDaFoto(c.foto(campo), { classe: "b-foto", sizes, carregamento: prioridade ? "prioridade" : "lazy" });
 
-function destaques(c: ContextoDaPagina, trocas: Trocas, a: Ancoras): string {
+function destaques(c: ContextoDaPagina, trocas: Trocas, a: Ancoras, perguntas: string): string {
   const banners: string[] = [];
   const alvo = a.produtos ? "destaque" : (a.prateleiras[0]?.id ?? "");
   const titulo = texto(c.conteudo, "titulo");
@@ -166,7 +176,7 @@ function destaques(c: ContextoDaPagina, trocas: Trocas, a: Ancoras): string {
   lateral("b-loja", "loja_banner", botaoDaLoja ? zap(c, "b-link", `${ICONE_DO_WHATSAPP}${botaoDaLoja}`, textoCru(c.conteudo, "loja_banner_mensagem")) : "");
   const pergunta = Number(textoCru(c.conteudo, "envio_pergunta"));
   const botaoDoEnvio = texto(c.conteudo, "envio_botao");
-  const tem = a.duvidas && pergunta >= 1 && pergunta <= itens(c, "perguntas").length;
+  const tem = perguntas.includes(` id="q-${pergunta}"`);
   lateral("b-envio", "envio", botaoDoEnvio && tem ? `<a class="b-link" href="#q-${pergunta}" data-abre="q-${pergunta}">${botaoDoEnvio}<i aria-hidden="true">→</i></a>` : "");
   if (!banners.length) return "";
   const pontos = banners.length > 1 ? `<div class="b-pontos" data-pontos aria-hidden="true">${banners.map((_b, i) => (i ? "<i></i>" : '<i class="on"></i>')).join("")}</div>` : "";
@@ -174,14 +184,22 @@ function destaques(c: ContextoDaPagina, trocas: Trocas, a: Ancoras): string {
     `<div class="banners"><div class="b-trilho" data-trilho role="group" aria-label="Em destaque">${banners.join("")}</div>${pontos}</div>`);
 }
 
-/** O começo comum fica no nome do produto; o que sobra do título de cada SKU é o tamanho (ou a cor) dele. */
-function tamanhoDe(c: Cartao, p: ProdutoNaPagina, i: number): string {
-  const resto = p.nome.trim().slice(c.nome.length)
+const juntado = (t: string) => t.replace(/\s+/g, " ").trim();
+
+/**
+ * O começo comum fica no nome do produto; o que sobra do título de cada SKU é o tamanho (ou a cor) dele. Sem sobra, ou
+ * com título que começa de outro jeito, vai o título inteiro. "Opção N" só quando dois SKUs têm o mesmo título.
+ */
+function tamanhoDe(c: Cartao, skus: readonly ProdutoNaPagina[], i: number): string {
+  const titulo = juntado(skus[i].nome);
+  if (skus.some((p, k) => k !== i && juntado(p.nome).toLowerCase() === titulo.toLowerCase())) return `Opção ${i + 1}`;
+  if (!titulo.toLowerCase().startsWith(c.nome.toLowerCase())) return titulo;
+  const resto = titulo.slice(c.nome.length)
     .replace(/^[\s\-–—/|,:(]+/, "")
     .replace(/^(tamanho|tam\.?|cor)[\s:]+/i, "")
     .replace(/\)$/, "")
     .trim();
-  return resto || `Opção ${i + 1}`;
+  return resto || titulo;
 }
 
 /** A conversa no lugar do pagamento (sem Yampi); "" sem WhatsApp. */
@@ -204,20 +222,27 @@ function botoesDoSku(c: ContextoDaPagina, p: ProdutoNaPagina, nome: string): str
   return botoes ? `<div class="par-compra">${botoes}</div>` : "";
 }
 
+/** Como um produto de vários SKUs se vende: pagamento, conversa ou nada. */
+function comoVende(c: ContextoDaPagina, i: Item): "paga" | "zap" | "" {
+  const emEstoque = i.skus.filter((p) => p.temEstoque);
+  if (emEstoque.some((p) => comprar(c, p.sku, { direto: true }, "x"))) return "paga";
+  return emEstoque.some((p) => pedir(c, p, i.cartao.nome)) ? "zap" : "";
+}
+
+const botaoDoZap = (c: ContextoDaPagina, abre: string) =>
+  `<button class="btn zap" ${abre}>${ICONE_DO_WHATSAPP}<span>${texto(c.conteudo, "botao_zap")}</span></button>`;
+
 /** O cartão de um produto com vários SKUs: os botões abrem a janela de tamanhos. */
 function botoesDoCartao(c: ContextoDaPagina, i: Item): string {
   if (i.skus.length === 1) return botoesDoSku(c, i.skus[0], i.cartao.nome);
   if (!i.cartao.temEstoque) return acabou(c);
-  const emEstoque = i.skus.filter((p) => p.temEstoque);
-  const paga = emEstoque.some((p) => comprar(c, p.sku, { direto: true }, "x"));
+  const jeito = comoVende(c, i);
   const abre = `type="button" popovertarget="e-${i.n}"`;
-  if (paga) {
+  if (jeito === "paga") {
     return `<div class="par-compra"><button class="btn" ${abre}>${texto(c.conteudo, "botao_comprar")}</button>` +
       `<button class="add" ${abre}>${ICONE_DA_SACOLA}<i aria-hidden="true">+</i><span class="sr">Escolher o tamanho de ${escapeHtml(i.cartao.nome)} para a sacola</span></button></div>`;
   }
-  return emEstoque.some((p) => pedir(c, p, i.cartao.nome))
-    ? `<div class="par-compra"><button class="btn zap" ${abre}>${ICONE_DO_WHATSAPP}<span>${texto(c.conteudo, "botao_zap")}</span></button></div>`
-    : "";
+  return jeito ? `<div class="par-compra">${botaoDoZap(c, abre)}</div>` : "";
 }
 
 const temVideo = (v: string | null) => Boolean(v && lerVideo(v));
@@ -233,19 +258,22 @@ function janelasDo(c: ContextoDaPagina, i: Item): string {
   if (i.skus.length > 1 && cartao.temEstoque) {
     const linhas = i.skus
       .map((p, k) => {
-        const tamanho = tamanhoDe(cartao, p, k);
+        const tamanho = tamanhoDe(cartao, i.skus, k);
+        const titulo = tamanho === juntado(p.nome) ? tamanho : `${cartao.nome} ${tamanho}`;
         const cheio = p.precoPromocional !== null && p.preco > p.precoPromocional ? `<s>${reais(p.preco)}</s> ` : "";
-        return `<li><b>${escapeHtml(tamanho)}</b><span>${cheio}${reais(precoDeVenda(p))}</span>${botoesDoSku(c, p, `${cartao.nome} ${tamanho}`)}</li>`;
+        return `<li><b>${escapeHtml(tamanho)}</b><span>${cheio}${reais(precoDeVenda(p))}</span>${botoesDoSku(c, p, titulo)}</li>`;
       })
       .join("");
     html += `<div class="escolha" id="e-${n}" popover role="dialog" aria-labelledby="e-${n}-t" data-ver="${escapeHtml(cartao.sku)}">` +
       `<div class="e-topo"><h3 id="e-${n}-t">${nome}</h3>${fechar(`e-${n}`, "Fechar")}</div><ul>${linhas}</ul></div>`;
   }
   if (temVideo(cartao.vitrine.video)) {
+    const abre = `type="button" popovertarget="e-${n}"`;
+    const jeito = i.skus.length > 1 ? comoVende(c, i) : "";
     const comprarNoVideo = !cartao.temEstoque
       ? ""
       : i.skus.length > 1
-        ? `<button class="btn" type="button" popovertarget="e-${n}">${texto(c.conteudo, "botao_comprar")}</button>`
+        ? jeito === "paga" ? `<button class="btn" ${abre}>${texto(c.conteudo, "botao_comprar")}</button>` : jeito ? botaoDoZap(c, abre) : ""
         : comprar(c, cartao.sku, { classe: "btn", direto: true }, texto(c.conteudo, "botao_comprar")) || pedir(c, i.skus[0], cartao.nome);
     html += `<div class="player" id="v-${n}" popover role="dialog" aria-label="Vídeo: ${nome}" data-ver="${escapeHtml(cartao.sku)}">${fechar(`v-${n}`, "Fechar vídeo")}` +
       videoDoCampo(c, "video", { titulo: `Vídeo: ${cartao.nome}` }, { video: cartao.vitrine.video }) +
@@ -448,7 +476,7 @@ export const modeloLoja: Modelo = {
         foto("oferta_foto", "Destaque 1: foto", [4, 5], [560, 700]),
         campo("titulo", "Destaque 1: título", 70, {}),
         campo("oferta_rotulo", "Destaque 1: texto da etiqueta", 40),
-        { ...campo("oferta_valor", "Destaque 1: valor da etiqueta", 30), ajuda: "{menor} é o menor preço por peça do catálogo." },
+        { ...campo("oferta_valor", "Destaque 1: valor da etiqueta", 30, PROMESSA), ajuda: "{menor} é o menor preço por peça do catálogo." },
         campo("oferta_botao", "Destaque 1: botão", 30),
         foto("loja_banner_foto", "Destaque 2: foto", [4, 5], [600, 750]),
         campo("loja_banner_selo", "Destaque 2: linha de cima", 40, PROMESSA),
@@ -609,9 +637,11 @@ export const modeloLoja: Modelo = {
     const recados = prova(c, trocas);
     const loja = aLoja(c, trocas);
     const perguntas = duvidas(c, trocas);
+    // Sem nenhum link de pagamento na página (sem Yampi), não há o que pôr na sacola.
+    const vende = c.modo === "previa" || [...principais, ...daPrateleira].some((i) => i.skus.some((s) => s.temEstoque && comprar(c, s.sku, {}, "x")));
     const menuPrincipal = principais.length ? texto(c.conteudo, "destaque_menu") || texto(c.conteudo, "destaque_titulo") : "";
     const ancoras: Ancoras = {
-      produtos: principais.length > 0, loja: Boolean(loja.html), duvidas: Boolean(perguntas),
+      produtos: principais.length > 0, loja: Boolean(loja.html), duvidas: Boolean(perguntas), vende,
       prateleiras: [
         ...(menuPrincipal ? [{ id: "destaque", menu: menuPrincipal } as Prateleira] : []),
         ...prateleiras,
@@ -636,11 +666,11 @@ export const modeloLoja: Modelo = {
     if (recados.html) secoes.splice(1, 0, recados.html);
 
     const janelas = [...principais, ...daPrateleira].map((i) => janelasDo(c, i)).join("") + recados.janela + loja.janela;
-    const gaveta = gavetaDaSacola(c, {
+    const gaveta = !vende ? "" : gavetaDaSacola(c, {
       titulo: textoCru(c.conteudo, "sacola_titulo"), nota: textoCru(c.conteudo, "sacola_nota"), continuar: textoCru(c.conteudo, "sacola_continuar"),
     });
     const pagina =
-      SIMBOLOS + avisos(c) + topo(c, ancoras) + '<main id="topo">' + destaques(c, trocas, ancoras) + principal + bolhas(c, prateleiras) +
+      SIMBOLOS + avisos(c) + topo(c, ancoras) + '<main id="topo">' + destaques(c, trocas, ancoras, perguntas) + principal + bolhas(c, prateleiras) +
       secoes.join("") + loja.html + perguntas + "</main>" + rodape(c, trocas) + janelas + gaveta;
     const cores = [c.marca.cores.principal && "cor-p", c.marca.cores.destaque && "cor-d", (c.marca.cores.fundo || c.marca.cores.texto) && "cor-f"].filter(Boolean).join(" ");
     return cores ? `<div class="pg ${cores}">${pagina}</div>` : pagina;
