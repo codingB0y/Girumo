@@ -86,12 +86,24 @@ const ATTRIB_PARAMS = [
   "fbclid", "gclid", "ttclid",
 ] as const;
 
+/** A etiqueta da Jornada, só em loja ligada. Uma por página: o efeito pode rodar de novo na mesma página. */
+export function porEtiqueta(doc: Document, chave: string | undefined, nonce: string | null): void {
+  if (!chave || doc.querySelector("script[data-girumo]")) return;
+  const script = doc.createElement("script");
+  if (nonce) script.nonce = nonce;
+  script.async = true;
+  script.src = "/j/t.js";
+  script.dataset.girumo = chave;
+  doc.head.appendChild(script);
+}
+
 export function TrackingScripts({
   slug,
   renderContext,
   metaPixelId,
   ga4Id,
   nonce,
+  etiqueta,
 }: {
   slug: string;
   renderContext: string;
@@ -99,8 +111,12 @@ export function TrackingScripts({
   ga4Id: string | null;
   /** Nonce da CSP da request (vem do middleware via a page). */
   nonce: string | null;
+  /** Chave `gs_…` da Jornada; ausente em loja desligada. */
+  etiqueta?: string;
 }) {
   useEffect(() => {
+    porEtiqueta(document, etiqueta, nonce);
+
     // 1. atribuição da visita (persistida pro form)
     const params = new URLSearchParams(window.location.search);
     const attrib: Record<string, string> = {};
