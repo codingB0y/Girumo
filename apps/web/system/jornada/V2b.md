@@ -1,4 +1,9 @@
-## HANDOFF → Jornada: vendas da Yampi (V2b) — 24/12/2026
+# Jornada V2b: vendas da Yampi
+
+Sem rota nova: `GET /api/cron/jornada` (`V2a.md`) ganha a tarefa `yampi`, que também aparece em `feitas`. Nada chama a API da
+Yampi. Prazos: `bling` 70 s, `yampi` 40 s, `vendas` 60 s, `credito` 70 s; somam os 240 s, e quem chega diminui os outros.
+
+## Passagem de bastão
 
 Tarefa `yampi` do cron: lê `yampi_events` por cursor (`<received_at>|<id>`), fora de `CONSUMIDORES`. Para quem vem depois:
 
@@ -16,6 +21,8 @@ Tarefa `yampi` do cron: lê `yampi_events` por cursor (`<received_at>|<id>`), fo
   primeiro site autorizado;
 - pagamento recusado chega sem carrinho nem pedido: vale só como contato;
 - quem foi esquecida: o que ela fez antes disso (pedido, carrinho ou recusa) não a traz de volta. O id dela sai dos avisos dos
-  pedidos esquecidos; quem só teve carrinho não deixa essa marca, e volta
-  se a Yampi repetir o aviso dele (aceito: 0 de 97 carrinhos se repetiram em 30 dias);
+  pedidos esquecidos; quem só teve carrinho não deixa essa marca, e volta se a Yampi repetir o aviso dele (aceito: em 30 dias,
+  nenhum carrinho se repetiu);
 - situação que a tabela não conhece entra como `aberta` e fica 7 dias em `last_error` (X2).
+- clique sem `gclid` (`fbclid`, `ttclid`, `gbraid`, `wbraid`) sozinho não abre visita; pedido recuperado sem dado do site e sem
+  contato fica sem origem.

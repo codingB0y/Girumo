@@ -170,6 +170,6 @@ test("motivoSemDado deixa passar só `lugar: código`", () => {
 });
 
 test("as tarefas: crédito por último, uma fonte cada, e a soma dos prazos cabe na rodada", () => {
-  assert.deepEqual(TAREFAS.map((t) => t.fonte), ["bling", "vendas", "credito"]);
+  assert.deepEqual(TAREFAS.map((t) => t.fonte), ["bling", "yampi", "vendas", "credito"]);
   assert.ok(TAREFAS.reduce((s, t) => s + t.prazoMs, 0) <= 240_000);
 });
