@@ -56,12 +56,15 @@ async function abrirEditor(page: Page, id: "grupo-vip" | "quiz", parte: RegExp):
         pagina: {
           id: ID, caminho: "/exemplo", nome: "Página de exemplo", modelo: id, situacao: "rascunho",
           rascunho: modelo.exemplo, escondidas: [], rev: 1, versaoDoModelo: modelo.versao, versao: null,
+          confirmadas: [], busca: {},
         },
         marca: MARCA,
         endereco: "loja-exemplo",
         campanhas: [],
         chats: [],
         paginas: [{ caminho: "/exemplo", nome: "Página de exemplo" }],
+        publicada: null,
+        dominio: null,
       },
     });
   });
@@ -142,7 +145,7 @@ test.describe("páginas-modelo: dados da loja, foto e vídeo", () => {
     await expect(page.getByText("Este link não serve. Use um do YouTube, do Vimeo")).toBeVisible();
 
     // Outro campo salva: prova que o salvamento rodou e que o link recusado ficou de fora.
-    await page.getByLabel(/^Título/).fill("A nossa loja");
+    await page.locator("#campo-loja_titulo").fill("A nossa loja");
     await expect.poll(() => patches.length).toBeGreaterThan(0);
     expect(patches.at(-1)?.rascunho.loja_video).toEqual(modeloPronto("quiz")!.modelo.exemplo.loja_video);
     await expect(video).toHaveValue("https://exemplo.com/video");

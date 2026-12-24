@@ -246,6 +246,16 @@ test("visita sem campanha (busca, link solto) não tira o anúncio do cadastro a
   assert.equal((await store.origemParaCadastro("loja-a", G, { whatsapp: "+5511900000000" }))?.utm.campaign, "Campanha Exemplo");
 });
 
+test("o cadastro novo não herda de quem pediu para ser esquecida: telefone, e-mail e página da Girumo", async () => {
+  comVisita({}, []);
+  const antes = responder;
+  responder = (p) => (p.caminho === "lp_contacts" ? { status: 200, corpo: [{ id: "c1" }] } : antes(p));
+  await store.origemParaCadastro("loja-a", G, { whatsapp: "+5511900000000", emailHash: HASH });
+  const lidos = pedidos.filter((p) => p.caminho === "site_captures" || p.caminho === "lp_captures");
+  assert.deepEqual(lidos.map((p) => p.caminho).sort(), ["lp_captures", "site_captures", "site_captures"]);
+  for (const p of lidos) assert.equal(p.url.searchParams.get("forgotten_at"), "is.null", p.url.search);
+});
+
 test("o cadastro anterior também é achado pelo e-mail em hash; vale o mais novo", async () => {
   const semCampanha = { utm_campaign: null };
   comVisita({ ...semCampanha, fbclid: null, fbc: null, fbp: null }, [], [cadastro({ utm_campaign: "Do e-mail", fbclid: "x" })]);
