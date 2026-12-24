@@ -48,7 +48,10 @@ function cenario(o: Cenario = {}) {
   };
   const abrir = (caminho: string, host = "www.girumo.com.br") => {
     const url = new URL(caminho, "https://interno.test");
-    return responderSite(new Request(url, { headers: { host, "x-nonce": NONCE } }), url.pathname.split("/").slice(2), deps);
+    // Como o Next: `params` chega decodificado, `req.url` não. No domínio de lojista, `req.url` ainda é o que a pessoa digitou.
+    const segmentos = url.pathname.split("/").slice(2).map(decodeURIComponent);
+    if (segmentos[0] === "_dominio" && host !== "www.girumo.com.br") url.pathname = url.pathname.replace("/_dominio", "");
+    return responderSite(new Request(url, { headers: { host, "x-nonce": NONCE } }), segmentos, deps);
   };
   return { abrir, pedidos };
 }
@@ -130,13 +133,16 @@ test("página com filhos atende <caminho>/<slug>; sem filhos, não; a do caminho
 });
 
 test("endereço antigo: 301 com o prefixo de onde a visita está, e a query junto", async () => {
-  const c = cenario({ redirecionamentos: { "/Antigo.html": "/vip", "/promoção": "/vip", "/ruim": "//exemplo.com", "/ruim2": "https://exemplo.com" } });
+  const c = cenario({ redirecionamentos: { "/Antigo.html": "/vip", "/promo%C3%A7%C3%A3o": "/vip", "/a%2520b": "/vip", "/ruim": "//exemplo.com", "/ruim2": "https://exemplo.com" } });
   const naGirumo = await c.abrir("/s/loja-a/Antigo.html?utm_source=x");
   assert.equal(naGirumo.status, 301);
   assert.equal(naGirumo.headers.get("location"), "/s/loja-a/vip?utm_source=x");
   assert.equal(naGirumo.headers.get("cache-control"), "no-store");
   assert.equal((await c.abrir("/s/_dominio/Antigo.html", "links.loja-a.test")).headers.get("location"), "/s/vip");
   assert.equal((await c.abrir("/s/loja-a/promo%C3%A7%C3%A3o")).headers.get("location"), "/s/loja-a/vip");
+  // Letra por letra, como veio na URL (contrato do M1): nada é decodificado duas vezes.
+  assert.equal((await c.abrir("/s/loja-a/a%2520b")).status, 301);
+  assert.equal((await c.abrir("/s/loja-a/a%20b")).status, 404);
   for (const ruim of ["/ruim", "/ruim2"]) {
     const r = await c.abrir(`/s/loja-a${ruim}`);
     assert.equal(r.status, 404, ruim);
@@ -144,12 +150,17 @@ test("endereço antigo: 301 com o prefixo de onde a visita está, e a query junt
   }
 });
 
-test("caminho torto não consulta o banco e não quebra", async () => {
-  for (const ruim of ["/s/loja-a/%2F%2Fexemplo.com", "/s/loja-a/a%5Cb", "/s/loja-a/%00", `/s/loja-a/${"a".repeat(301)}`]) {
+test("caminho torto: 404, sem ir para lugar nenhum; comprido demais nem consulta o banco", async () => {
+  for (const ruim of ["/s/loja-a/%2F%2Fexemplo.com", "/s/loja-a/a%5Cb", "/s/loja-a/%00", "/s/loja-a/vip%2Fx"]) {
     const c = cenario();
-    await seco(await c.abrir(ruim), ruim);
-    assert.deepEqual(c.pedidos, [], ruim);
+    const r = await c.abrir(ruim);
+    assert.equal(r.status, 404, ruim);
+    assert.equal(r.headers.get("location"), null, ruim);
+    assert.deepEqual(c.pedidos.filter((p) => p.startsWith("pagina:") && !p.endsWith(":/")), [], ruim);
   }
+  const c = cenario();
+  await seco(await c.abrir(`/s/loja-a/${"a".repeat(301)}`));
+  assert.deepEqual(c.pedidos, []);
 });
 
 test("banco fora: 503 sem cache e sem detalhe; medidor fora não derruba a página", async () => {

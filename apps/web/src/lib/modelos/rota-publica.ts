@@ -48,7 +48,7 @@ type Achada = { pagina: PaginaLida; filho: string | null };
 
 export async function responderSite(req: Request, segmentos: readonly string[], deps: DepsDoSite = DEPS): Promise<Response> {
   const [primeiro, ...resto] = segmentos;
-  const caminho = caminhoPedido(resto);
+  const caminho = caminhoPedido(req, resto.length);
   if (!primeiro || caminho === null) return seco();
   try {
     const loja = await acharLoja(req, primeiro, caminho, deps);
@@ -72,20 +72,13 @@ export async function responderSite(req: Request, segmentos: readonly string[], 
   }
 }
 
-/** O caminho dentro da loja, decodificado; null se tem pedaço que nenhum endereço tem (barra escapada, controle). */
-function caminhoPedido(pedacos: readonly string[]): string | null {
-  const lidos: string[] = [];
-  for (const p of pedacos) {
-    let lido: string;
-    try {
-      lido = decodeURIComponent(p);
-    } catch {
-      return null;
-    }
-    if (!lido || /[/\\?#\u0000-\u001f\u007f]/.test(lido)) return null;
-    lidos.push(lido);
-  }
-  const caminho = `/${lidos.join("/")}`;
+/**
+ * O caminho dentro da loja, letra por letra como veio na URL: é assim que `site_redirects.from_path` guarda, e página só
+ * tem letra, número e hífen. `params` do Next chega decodificado, então daqui sai só QUANTOS pedaços são; eles são sempre
+ * os últimos do `req.url`, com ou sem o `/_dominio` que o middleware põe. null = comprido demais.
+ */
+function caminhoPedido(req: Request, pedacos: number): string | null {
+  const caminho = `/${pedacos ? new URL(req.url).pathname.split("/").slice(-pedacos).join("/") : ""}`;
   return caminho.length <= PEDIDO_MAX ? caminho : null;
 }
 
