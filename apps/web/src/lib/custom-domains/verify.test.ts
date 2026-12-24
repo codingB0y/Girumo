@@ -27,6 +27,11 @@ function deps(over: Partial<VerifyDeps> = {}): { log: string[]; deps: VerifyDeps
       log.push("verify");
       return VERIFICADO;
     },
+    setProjectDomainRedirect: async () => {
+      log.push("redirect");
+      return VERIFICADO;
+    },
+    activeDomainsAt: async () => [],
     isDomainMisconfigured: async () => {
       log.push("config");
       return false;

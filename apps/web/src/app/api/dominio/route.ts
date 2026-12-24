@@ -101,7 +101,7 @@ export async function DELETE(req: Request) {
         );
       }
     }
-    await deleteCustomDomain(ctx.tenantId, uso);
+    await deleteCustomDomain(domain);
     return new Response(null, { status: 204 });
   } catch (error) {
     return erroInterno("DELETE", error);

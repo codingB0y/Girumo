@@ -12,12 +12,13 @@ import { POST as VERIFICAR } from "./verificar/route";
  * duas unicidades; a Vercel guarda os hosts do projeto. Nenhuma chamada sai da máquina.
  */
 
-type Linha = Record<string, unknown> & { tenant_id: string; hostname: string; purpose: string; status: string };
+type Linha = Record<string, unknown> & { id: string; tenant_id: string; hostname: string; purpose: string; status: string };
 const base = { verification_token: "tok", status: "active", last_error: null, checked_at: null, verified_at: "2026-12-01T00:00:00Z" };
-const DE_LINKS: Linha = { ...base, tenant_id: "loja-a", hostname: "links.loja-exemplo.com.br", alias_hostname: null, purpose: "links" };
-const DO_SITE: Linha = { ...base, tenant_id: "loja-a", hostname: "loja-exemplo.com.br", alias_hostname: "www.loja-exemplo.com.br", purpose: "site" };
+const DE_LINKS: Linha = { ...base, id: "id-links", tenant_id: "loja-a", hostname: "links.loja-exemplo.com.br", alias_hostname: null, purpose: "links" };
+const DO_SITE: Linha = { ...base, id: "id-site", tenant_id: "loja-a", hostname: "loja-exemplo.com.br", alias_hostname: "www.loja-exemplo.com.br", purpose: "site" };
 
 let linhas: Linha[] = [];
+let semColunaNova = false;
 let siteLigado = true;
 let papel = "owner";
 let hosts = new Map<string, string | null>();
@@ -49,6 +50,9 @@ const supabase = createServer((req, res) => {
     if (url.pathname === "/rest/v1/tenant_settings") return responder(200, [{ site_enabled: siteLigado }]);
     if (url.pathname !== "/rest/v1/custom_domains") return responder(500, { message: `inesperado: ${url.pathname}` });
 
+    // Banco ainda sem a migração: citar a coluna nova, em filtro ou no corpo, é erro.
+    if (semColunaNova && /purpose|alias_hostname/.test(url.search + bruto)) return responder(400, { code: "42703", message: "column does not exist" });
+
     const casa = (l: Linha) => [...url.searchParams].every(([k, v]) => {
       if (v.startsWith("eq.")) return String(l[k]) === v.slice(3);
       if (v.startsWith("in.(")) return v.slice(4, -1).split(",").includes(String(l[k]));
@@ -57,7 +61,7 @@ const supabase = createServer((req, res) => {
     const objeto = String(req.headers.accept ?? "").includes("vnd.pgrst.object");
     const conflito = { code: "23505", message: "duplicate key", details: null, hint: null };
     if (req.method === "POST") {
-      const nova = { last_error: null, checked_at: null, verified_at: null, ...JSON.parse(bruto) } as Linha;
+      const nova = { id: `id-${linhas.length}-${Math.random()}`, purpose: "links", alias_hostname: null, last_error: null, checked_at: null, verified_at: null, ...JSON.parse(bruto) } as Linha;
       if (repetida(nova)) return responder(409, conflito);
       linhas.push(nova);
       return responder(201, objeto ? nova : [nova]);
@@ -123,7 +127,7 @@ beforeEach(() => {
   hosts = new Map<string, string | null>([
     ["links.loja-exemplo.com.br", null], ["loja-exemplo.com.br", null], ["www.loja-exemplo.com.br", "loja-exemplo.com.br"],
   ]);
-  [siteLigado, papel, dnsTrocado, pedidosVercel] = [true, "owner", false, []];
+  [siteLigado, papel, dnsTrocado, semColunaNova, pedidosVercel] = [true, "owner", false, false, []];
 });
 
 function pedir(metodo: string, caminho: string, corpo?: unknown, loja = "loja-a"): Request {
@@ -246,4 +250,72 @@ test("operador não cadastra, não verifica e não remove o do site", async () =
   assert.equal((await VERIFICAR(pedir("POST", "/verificar?uso=site"))).status, 403);
   assert.equal((await DELETE(pedir("DELETE", "?uso=site"))).status, 403);
   assert.equal(linhas.length, 2);
+});
+
+test("trocar o cadastro no meio da verificação não ativa o endereço novo sem prova de posse", async () => {
+  for (const [uso, meu, alheio] of [
+    ["", "links.meu-exemplo.com.br", "links.vitima-exemplo.com.br"],
+    ["?uso=site", "meu-exemplo.com.br", "vitima-exemplo.com.br"],
+  ]) {
+    linhas = [];
+    dnsTrocado = true;
+    const criado = await (await POST(pedir("POST", uso, { hostname: meu }))).json();
+    const txt = (criado.dominio.registros as { tipo: string; valor: string }[]).find((r) => r.tipo === "TXT")!.valor;
+    const consulta = mock.method(dns, "resolveTxt", async () => {
+      // Enquanto o DNS "demora", a loja apaga o cadastro e põe o endereço de outra pessoa no lugar.
+      assert.equal((await DELETE(pedir("DELETE", uso))).status, 204);
+      assert.equal((await POST(pedir("POST", uso, { hostname: alheio }))).status, 201);
+      return [[txt]];
+    });
+    try {
+      await VERIFICAR(pedir("POST", `/verificar${uso}`));
+    } finally {
+      consulta.mock.restore();
+    }
+    assert.deepEqual(linhas.map((l) => [l.hostname, l.status, l.last_error]), [[alheio, "pending", null]]);
+  }
+});
+
+test("deploy antes da migração: cadastrar, verificar e remover o domínio de links funcionam", async () => {
+  semColunaNova = true;
+  dnsTrocado = true;
+  linhas = [];
+  const criado = await POST(pedir("POST", "", { hostname: "links.loja-exemplo.com.br" }));
+  assert.equal(criado.status, 201);
+  const txt = (await criado.json()).dominio.registros[1].valor as string;
+  const consulta = mock.method(dns, "resolveTxt", async () => [[txt]]);
+  try {
+    assert.equal((await (await VERIFICAR(pedir("POST", "/verificar"))).json()).dominio.status, "active");
+  } finally {
+    consulta.mock.restore();
+  }
+  assert.equal((await DELETE(pedir("DELETE", ""))).status, 204);
+  assert.deepEqual(linhas, []);
+});
+
+test("links em `www` com o site pendente: o redirecionamento do par sai antes de os links ativarem", async () => {
+  linhas = [{ ...DO_SITE, status: "pending", last_error: "dns" }, { ...DE_LINKS, hostname: "www.loja-exemplo.com.br", status: "pending" }];
+  dnsTrocado = true;
+  const consulta = mock.method(dns, "resolveTxt", async () => [["girumo-verify=tok"]]);
+  try {
+    assert.equal((await (await VERIFICAR(pedir("POST", "/verificar"))).json()).dominio.status, "active");
+    assert.equal(hosts.get("www.loja-exemplo.com.br"), null);
+    // E o site, agora, não toma o endereço de volta.
+    assert.equal((await (await VERIFICAR(pedir("POST", "/verificar?uso=site"))).json()).dominio.problema, "em-uso");
+    assert.equal(hosts.get("www.loja-exemplo.com.br"), null);
+  } finally {
+    consulta.mock.restore();
+  }
+});
+
+test("links pendente em `www` com o site ATIVO: em-uso, e o redirecionamento do site fica", async () => {
+  linhas = [{ ...DO_SITE }, { ...DE_LINKS, hostname: "www.loja-exemplo.com.br", status: "pending" }];
+  dnsTrocado = true;
+  const consulta = mock.method(dns, "resolveTxt", async () => [["girumo-verify=tok"]]);
+  try {
+    assert.equal((await (await VERIFICAR(pedir("POST", "/verificar"))).json()).dominio.problema, "em-uso");
+  } finally {
+    consulta.mock.restore();
+  }
+  assert.equal(hosts.get("www.loja-exemplo.com.br"), "loja-exemplo.com.br");
 });

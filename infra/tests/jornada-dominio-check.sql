@@ -69,6 +69,8 @@ select pg_temp.recusa($q$insert into public.custom_domains (tenant_id, hostname,
   values ('d0a10000-0000-4000-8000-00000000000b', 'b.exemplo.com.br', 't', 'site')$q$, 'custom_domains_alias_check', 'site sem par');
 select pg_temp.recusa($q$insert into public.custom_domains (tenant_id, hostname, alias_hostname, verification_token, purpose)
   values ('d0a10000-0000-4000-8000-00000000000b', 'b.exemplo.com.br', 'loja-a.exemplo.com.br', 't', 'site')$q$, 'custom_domains_alias_check', 'par de outro endereço');
+select pg_temp.recusa($q$insert into public.custom_domains (tenant_id, hostname, alias_hostname, verification_token, purpose)
+  values ('d0a10000-0000-4000-8000-00000000000b', 'www.www.b.exemplo.com.br', 'www.b.exemplo.com.br', 't', 'site')$q$, 'custom_domains_alias_check', 'www em dobro');
 select pg_temp.recusa($q$insert into public.custom_domains (tenant_id, hostname, alias_hostname, verification_token)
   values ('d0a10000-0000-4000-8000-00000000000b', 'b.exemplo.com.br', 'www.b.exemplo.com.br', 't')$q$, 'custom_domains_alias_check', 'links com par');
 select pg_temp.recusa($q$insert into public.custom_domains (tenant_id, hostname, verification_token, purpose)

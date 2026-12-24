@@ -58,6 +58,14 @@ test("endereço ativo em outro lugar, até o de links da própria loja: em-uso, 
   }
 });
 
+test("o par ativado em outro uso durante a verificação não é redirecionado", async () => {
+  const v = vercel();
+  const ativo: ActiveDomain = { tenantId: "loja-a", purpose: "links", hostname: WWW, aliasHostname: null };
+  const r = await verifySiteDomain(DOMINIO, { ...v.deps, activeDomainsAt: async (n) => (n === WWW ? [ativo] : []) });
+  assert.equal(!r.active && r.problem, "em-uso");
+  assert.ok(!v.log.some((l) => l.includes(WWW)));
+});
+
 test("sobra de cadastro antigo com o redirecionamento ao contrário é corrigida, sem laço", async () => {
   const v = vercel({
     hosts: [
@@ -91,7 +99,7 @@ test("Vercel sem o valor do registro: vercel-erro, nunca um registro vazio", asy
   assert.deepEqual(await verifySiteDomain(DOMINIO, v.deps), { active: false, problem: "vercel-erro", challenges: [] });
 });
 
-test("desafio da Vercel nos dois hosts volta junto", async () => {
+test("desafio da Vercel: um host por vez, e o par só entra depois do principal", async () => {
   const preso = (name: string): ProjectDomain => ({
     name, verified: false, verification: [{ type: "TXT", domain: `_vercel.${RAIZ}`, value: `vc=${name}`, reason: "r" }],
     ...(name === WWW ? { redirect: RAIZ } : {}),
@@ -100,8 +108,13 @@ test("desafio da Vercel nos dois hosts volta junto", async () => {
   assert.deepEqual(await verifySiteDomain(DOMINIO, v.deps), {
     active: false,
     problem: "vercel-verificacao",
-    challenges: [RAIZ, WWW].map((n) => ({ tipo: "TXT", nome: `_vercel.${RAIZ}`, valor: `vc=${n}` })),
+    challenges: [{ tipo: "TXT", nome: `_vercel.${RAIZ}`, valor: `vc=${RAIZ}` }],
   });
+  assert.ok(!v.log.some((l) => l.includes(WWW)));
+
+  const soOPar = vercel({ hosts: [{ name: RAIZ, verified: true, verification: [] }, preso(WWW)] });
+  const r = await verifySiteDomain(DOMINIO, soOPar.deps);
+  assert.deepEqual(!r.active && r.challenges.map((c) => c.valor), [`vc=${WWW}`]);
 });
 
 test("host preso a outro projeto (409): em-uso; outra falha: vercel-erro", async (t) => {

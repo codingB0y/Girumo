@@ -97,7 +97,7 @@ export function normalizeSiteHostname(input: string): SiteHostnameCheck {
   const roots = p.ccSecondLevel ? 3 : 2;
   const uncertain = !p.ccSecondLevel && labels[labels.length - 1].length === 2 && labels.length === 3;
   if (labels.length < roots) return { ok: false, error: "Digite o endereço completo da loja, por exemplo sualoja.com.br." };
-  if (labels.length > roots && !uncertain) {
+  if (apex.startsWith("www.") || (labels.length > roots && !uncertain)) {
     return { ok: false, error: "Aqui vai o endereço principal, como sualoja.com.br. Subdomínio é no cartão Domínio próprio." };
   }
   return { ok: true, hostname: p.host, aliasHostname: p.host === apex ? `www.${apex}` : apex };

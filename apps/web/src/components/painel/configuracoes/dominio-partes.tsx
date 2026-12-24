@@ -57,7 +57,7 @@ export function Registros({ registros }: { registros: DnsRecord[] }) {
       </thead>
       <tbody>
         {registros.map((r) => (
-          <tr key={`${r.tipo}-${r.nome}`} className="border-t border-line-200 align-top">
+          <tr key={`${r.tipo}-${r.nome}-${r.valor}`} className="border-t border-line-200 align-top">
             <td className="font-data py-3 text-13 text-volt-950">{r.tipo}</td>
             <td className="py-3 pr-3"><Copiavel valor={r.nome} rotulo={`nome do registro ${r.tipo}`} /></td>
             <td className="py-3"><Copiavel valor={r.valor} rotulo={`valor do registro ${r.tipo}`} /></td>

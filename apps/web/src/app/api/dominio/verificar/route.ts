@@ -34,13 +34,12 @@ export async function POST(req: Request) {
       ? await verifySiteDomain(domain)
       : await verifyCustomDomain(domain.hostname, domain.verificationToken);
     let saved = await saveVerification(
-      ctx.tenantId,
-      uso,
+      domain,
       outcome.active ? { status: "active", lastError: null } : { status: "pending", lastError: outcome.problem },
     );
     // Outra conta já ativou este host (posse provada lá também): fica pendente.
     if (!saved.ok && saved.reason === "taken") {
-      saved = await saveVerification(ctx.tenantId, uso, { status: "pending", lastError: "em-uso" });
+      saved = await saveVerification(domain, { status: "pending", lastError: "em-uso" });
     }
     if (!saved.ok) {
       // `gone`: a linha sumiu ou já não está pendente (outra verificação ativou

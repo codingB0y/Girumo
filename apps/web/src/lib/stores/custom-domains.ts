@@ -3,7 +3,11 @@ import { apexOf } from "@/lib/custom-domains/hostname";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 const TABLE = "custom_domains";
-const COLS = "tenant_id, hostname, verification_token, status, last_error, checked_at, verified_at, purpose, alias_hostname";
+/**
+ * Sempre `*`, e nenhuma coluna nova pelo nome quando o uso é `links`: o domínio de links está em anúncio no ar, e citar
+ * uma coluna que o banco ainda não tem quebraria tudo se o deploy chegasse antes da migração 20261225020000.
+ */
+const COLS = "*";
 const UNIQUE_VIOLATION = "23505";
 
 export type CustomDomainStatus = "pending" | "active";
@@ -12,6 +16,7 @@ export type CustomDomainStatus = "pending" | "active";
 export type DomainPurpose = "links" | "site";
 
 export type CustomDomain = {
+  id: string;
   tenantId: string;
   hostname: string;
   verificationToken: string;
@@ -25,6 +30,7 @@ export type CustomDomain = {
 };
 
 type Row = {
+  id: string;
   tenant_id: string;
   hostname: string;
   verification_token: string;
@@ -39,6 +45,7 @@ type Row = {
 
 function toDomain(r: Row): CustomDomain {
   return {
+    id: r.id,
     tenantId: r.tenant_id,
     hostname: r.hostname,
     verificationToken: r.verification_token,
@@ -51,14 +58,10 @@ function toDomain(r: Row): CustomDomain {
   };
 }
 
-/**
- * O domínio da loja naquele uso. O uso é escolhido aqui, e não no filtro, e as colunas vão como `*`: esta leitura e a
- * de `getActiveDomainTenant` estão no caminho de link que já está em anúncio, e nomear uma coluna que o banco ainda
- * não tem derrubaria esses links se o deploy chegasse antes da migração.
- */
+/** O domínio da loja naquele uso. O uso é escolhido aqui, e não no filtro, pelo motivo dito em `COLS`. */
 export async function getCustomDomain(tenantId: string, purpose: DomainPurpose): Promise<CustomDomain | null> {
   // No máximo duas linhas: `custom_domains_tenant_purpose_unique`.
-  const { data, error } = await getSupabaseAdmin().from(TABLE).select("*").eq("tenant_id", tenantId);
+  const { data, error } = await getSupabaseAdmin().from(TABLE).select(COLS).eq("tenant_id", tenantId);
   if (error) throw new Error(error.message);
   return ((data ?? []) as Row[]).map(toDomain).find((d) => d.purpose === purpose) ?? null;
 }
@@ -74,7 +77,7 @@ export async function getCustomDomain(tenantId: string, purpose: DomainPurpose):
 export async function getActiveDomainTenant(hostname: string): Promise<string | null> {
   const { data, error } = await getSupabaseAdmin()
     .from(TABLE)
-    .select("*")
+    .select(COLS)
     .eq("hostname", hostname)
     .eq("status", "active")
     .maybeSingle();
@@ -93,7 +96,7 @@ export async function activeDomainsAt(hostname: string): Promise<ActiveDomain[]>
   const apex = apexOf(hostname);
   const { data, error } = await getSupabaseAdmin()
     .from(TABLE)
-    .select("*")
+    .select(COLS)
     .in("hostname", [apex, `www.${apex}`])
     .eq("status", "active");
   if (error) throw new Error(error.message);
@@ -120,8 +123,8 @@ export async function claimCustomDomain(
       hostname,
       verification_token: verificationToken,
       status: "pending",
-      purpose,
-      alias_hostname: aliasHostname,
+      // Links é o padrão da coluna.
+      ...(purpose === "links" ? {} : { purpose, alias_hostname: aliasHostname }),
     })
     .select(COLS)
     .single();
@@ -139,12 +142,14 @@ export type SaveResult = { ok: true; domain: CustomDomain } | { ok: false; reaso
  * `www.`, já está ativo em outra conta ou no outro uso (o índice parcial recusou); `gone` = a linha sumiu no meio do caminho ou
  * já não está pendente.
  *
+ * Grava na linha que foi verificada, pelo `id`, nunca em "a linha desta loja": a verificação leva segundos, e quem
+ * trocasse o cadastro nesse meio-tempo ativaria o endereço novo com a prova de posse do antigo.
+ *
  * Só mexe em linha pendente: verificar só promove — corrida entre duas
  * verificações nunca rebaixa um domínio ativo (vira `gone`).
  */
 export async function saveVerification(
-  tenantId: string,
-  purpose: DomainPurpose,
+  { tenantId, id }: Pick<CustomDomain, "tenantId" | "id">,
   patch: { status: CustomDomainStatus; lastError: string | null },
 ): Promise<SaveResult> {
   const now = new Date().toISOString();
@@ -157,7 +162,7 @@ export async function saveVerification(
       verified_at: patch.status === "active" ? now : null,
     })
     .eq("tenant_id", tenantId)
-    .eq("purpose", purpose)
+    .eq("id", id)
     .eq("status", "pending")
     .select(COLS)
     .maybeSingle();
@@ -168,7 +173,7 @@ export async function saveVerification(
   return data ? { ok: true, domain: toDomain(data as Row) } : { ok: false, reason: "gone" };
 }
 
-export async function deleteCustomDomain(tenantId: string, purpose: DomainPurpose): Promise<void> {
-  const { error } = await getSupabaseAdmin().from(TABLE).delete().eq("tenant_id", tenantId).eq("purpose", purpose);
+export async function deleteCustomDomain({ tenantId, id }: Pick<CustomDomain, "tenantId" | "id">): Promise<void> {
+  const { error } = await getSupabaseAdmin().from(TABLE).delete().eq("tenant_id", tenantId).eq("id", id);
   if (error) throw new Error(error.message);
 }

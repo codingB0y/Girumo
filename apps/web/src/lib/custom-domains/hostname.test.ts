@@ -52,7 +52,7 @@ test("domínio do site: a raiz com ou sem www, e o outro vira o par", () => {
 
 test("domínio do site: recusa subdomínio, final público, IP, lixo e host do Girumo", () => {
   for (const host of [
-    "links.loja-exemplo.com.br", "links.loja-exemplo.com", "www.www.loja-exemplo.com.br", "com.br", "www.com.br", "loja", "",
+    "links.loja-exemplo.com.br", "links.loja-exemplo.com", "www.www.loja-exemplo.com.br", "www.www.loja-exemplo.io", "com.br", "www.com.br", "loja", "",
     "10.0.0.1", "loja_exemplo.com.br", "girumo.com.br", "www.girumo.com.br", "loja-exemplo.com.br,evil.com",
   ]) {
     assert.equal(normalizeSiteHostname(host).ok, false, host);

@@ -25,6 +25,8 @@ export type VerifyDeps = {
   addProjectDomain: typeof addProjectDomain;
   verifyProjectDomain: typeof verifyProjectDomain;
   isDomainMisconfigured: typeof isDomainMisconfigured;
+  setProjectDomainRedirect: typeof setProjectDomainRedirect;
+  activeDomainsAt: typeof activeDomainsAt;
 };
 
 async function txtRecords(name: string): Promise<string[]> {
@@ -44,6 +46,8 @@ const defaultDeps: VerifyDeps = {
   addProjectDomain,
   verifyProjectDomain,
   isDomainMisconfigured,
+  setProjectDomainRedirect,
+  activeDomainsAt,
 };
 
 function toRecords(challenges: VercelChallenge[]): DnsRecord[] {
@@ -72,6 +76,11 @@ export async function verifyCustomDomain(
 
   try {
     let domain = (await deps.getProjectDomain(hostname)) ?? (await deps.addProjectDomain(hostname));
+    if (domain.redirect) {
+      // Era o par de um domínio do site: assim os links cairiam na raiz. Site ativo fica como está.
+      if ((await deps.activeDomainsAt(hostname)).length > 0) return pending("em-uso");
+      domain = await deps.setProjectDomainRedirect(hostname, null);
+    }
     if (!domain.verified) domain = await deps.verifyProjectDomain(hostname);
     if (!domain.verified) {
       // Raro: a raiz do domínio mora em outra conta Vercel e ela pede o desafio dela.
@@ -91,9 +100,7 @@ export async function verifyCustomDomain(
 }
 
 export type VerifySiteDeps = Omit<VerifyDeps, "isDomainMisconfigured"> & {
-  setProjectDomainRedirect: typeof setProjectDomainRedirect;
   getDomainConfig: typeof getDomainConfig;
-  activeDomainsAt: typeof activeDomainsAt;
 };
 
 const defaultSiteDeps: VerifySiteDeps = {
@@ -129,12 +136,13 @@ export async function verifySiteDomain(
   };
 
   try {
-    if ((await deps.activeDomainsAt(hostname)).length > 0) return pending("em-uso");
-
-    // Em ordem: a Vercel só aceita redirecionar para um host que já está no projeto.
-    const placed = [await place(hostname, null), await place(aliasHostname, hostname)];
-    const challenges = placed.flatMap((d) => (d.verified ? [] : toRecords(d.verification)));
-    if (placed.some((d) => !d.verified)) return pending("vercel-verificacao", challenges);
+    // O principal antes do par: a Vercel só aceita redirecionar para um host que já está no projeto.
+    for (const [name, redirectTo] of [[hostname, null], [aliasHostname, hostname]] as const) {
+      // A cada host, e não uma vez só: o endereço pode ter sido ativado em outro uso durante as chamadas anteriores.
+      if ((await deps.activeDomainsAt(name)).length > 0) return pending("em-uso");
+      const placed = await place(name, redirectTo);
+      if (!placed.verified) return pending("vercel-verificacao", toRecords(placed.verification));
+    }
 
     const apex = apexOf(hostname);
     const www = `www.${apex}`;

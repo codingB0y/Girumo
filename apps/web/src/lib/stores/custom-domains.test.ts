@@ -49,6 +49,7 @@ beforeEach(() => {
 });
 
 const LINHA = {
+  id: "id-links",
   tenant_id: "loja-a",
   hostname: "links.loja.com.br",
   verification_token: "tok",
@@ -59,7 +60,7 @@ const LINHA = {
   purpose: "links",
   alias_hostname: null as string | null,
 };
-const DO_SITE = { ...LINHA, hostname: "loja.com.br", alias_hostname: "www.loja.com.br", purpose: "site", verification_token: "tok-site" };
+const DO_SITE = { ...LINHA, id: "id-site", hostname: "loja.com.br", alias_hostname: "www.loja.com.br", purpose: "site", verification_token: "tok-site" };
 
 function filtros(url: URL): Record<string, string> {
   return Object.fromEntries([...url.searchParams].filter(([k]) => k !== "select"));
@@ -86,7 +87,9 @@ test("com os dois domínios, cada uso lê o seu", async () => {
 });
 
 test("banco ainda sem a coluna `purpose` (deploy antes da migração): os links seguem no ar", async () => {
-  const { purpose: _p, alias_hostname: _a, ...antiga } = { ...LINHA, status: "active" };
+  const antiga: Partial<typeof LINHA> = { ...LINHA, status: "active" };
+  delete antiga.purpose;
+  delete antiga.alias_hostname;
   resposta = { status: 200, corpo: [antiga] };
   assert.equal((await getCustomDomain("loja-a", "links"))?.hostname, "links.loja.com.br");
   assert.equal(await getCustomDomain("loja-a", "site"), null);
@@ -110,11 +113,11 @@ test("quem está ativo no endereço: com e sem www, em qualquer conta", async ()
   }
 });
 
-test("remover apaga só o domínio daquele uso, com a loja no filtro", async () => {
+test("remover apaga só aquela linha, com a loja no filtro", async () => {
   resposta = { status: 200, corpo: [] };
-  await deleteCustomDomain("loja-a", "site");
+  await deleteCustomDomain({ tenantId: "loja-a", id: "id-site" });
   assert.equal(pedidos[0].metodo, "DELETE");
-  assert.deepEqual(filtros(pedidos[0].url), { tenant_id: "eq.loja-a", purpose: "eq.site" });
+  assert.deepEqual(filtros(pedidos[0].url), { tenant_id: "eq.loja-a", id: "eq.id-site" });
 });
 
 test("dono do host: só linha ativa, filtrando pelo host", async () => {
@@ -133,6 +136,7 @@ test("cadastro grava pendente com o token", async () => {
   assert.deepEqual(await claimCustomDomain("loja-a", { purpose: "links", hostname: "links.loja.com.br", aliasHostname: null }, "tok"), {
     ok: true,
     domain: {
+      id: "id-links",
       tenantId: "loja-a",
       hostname: "links.loja.com.br",
       verificationToken: "tok",
@@ -150,8 +154,6 @@ test("cadastro grava pendente com o token", async () => {
     hostname: "links.loja.com.br",
     verification_token: "tok",
     status: "pending",
-    purpose: "links",
-    alias_hostname: null,
   });
 });
 
@@ -176,14 +178,14 @@ test("ativar host já ativo em outra conta: taken, com filtro de tenant e só li
     status: 409,
     corpo: { code: "23505", message: 'duplicate key value violates unique constraint "custom_domains_hostname_ativo"', details: null, hint: null },
   };
-  assert.deepEqual(await saveVerification("loja-a", "links", { status: "active", lastError: null }), { ok: false, reason: "taken" });
+  assert.deepEqual(await saveVerification({ tenantId: "loja-a", id: "id-links" }, { status: "active", lastError: null }), { ok: false, reason: "taken" });
   assert.equal(pedidos[0].metodo, "PATCH");
-  assert.deepEqual(filtros(pedidos[0].url), { tenant_id: "eq.loja-a", purpose: "eq.links", status: "eq.pending" });
+  assert.deepEqual(filtros(pedidos[0].url), { tenant_id: "eq.loja-a", id: "eq.id-links", status: "eq.pending" });
 });
 
 test("verificação pendente grava o problema e não marca verified_at", async () => {
   resposta = { status: 200, corpo: [{ ...LINHA, last_error: "txt", checked_at: "2026-10-04T12:00:00.000Z" }] };
-  const r = await saveVerification("loja-a", "links", { status: "pending", lastError: "txt" });
+  const r = await saveVerification({ tenantId: "loja-a", id: "id-links" }, { status: "pending", lastError: "txt" });
   assert.equal(r.ok, true);
   const corpo = pedidos[0].corpo as Record<string, unknown>;
   assert.equal(corpo.status, "pending");
@@ -191,17 +193,17 @@ test("verificação pendente grava o problema e não marca verified_at", async (
   assert.equal(corpo.verified_at, null);
   assert.equal(typeof corpo.checked_at, "string");
   // Verificar só promove: nunca rebaixa uma linha que outra verificação ativou.
-  assert.deepEqual(filtros(pedidos[0].url), { tenant_id: "eq.loja-a", purpose: "eq.links", status: "eq.pending" });
+  assert.deepEqual(filtros(pedidos[0].url), { tenant_id: "eq.loja-a", id: "eq.id-links", status: "eq.pending" });
 });
 
 test("ativação marca verified_at", async () => {
   resposta = { status: 200, corpo: [{ ...LINHA, status: "active", verified_at: "2026-10-04T12:00:00.000Z" }] };
-  const r = await saveVerification("loja-a", "links", { status: "active", lastError: null });
+  const r = await saveVerification({ tenantId: "loja-a", id: "id-links" }, { status: "active", lastError: null });
   assert.equal(r.ok && r.domain.status, "active");
   assert.equal(typeof (pedidos[0].corpo as Record<string, unknown>).verified_at, "string");
 });
 
 test("domínio apagado no meio da verificação: gone", async () => {
   resposta = { status: 200, corpo: [] };
-  assert.deepEqual(await saveVerification("loja-a", "links", { status: "pending", lastError: "txt" }), { ok: false, reason: "gone" });
+  assert.deepEqual(await saveVerification({ tenantId: "loja-a", id: "id-links" }, { status: "pending", lastError: "txt" }), { ok: false, reason: "gone" });
 });

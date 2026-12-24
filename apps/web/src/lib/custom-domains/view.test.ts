@@ -5,6 +5,7 @@ import { customLinkOrigin, textoDoProblema, toDominioView } from "./view";
 
 test("visão do domínio traz o estado e os dois registros, sem campos internos", () => {
   const view = toDominioView({
+    id: "id-1",
     tenantId: "loja-a",
     hostname: "links.loja.com.br",
     verificationToken: "tok",
@@ -45,6 +46,7 @@ test("origem dos links só com domínio ativo", () => {
 
 test("visão do domínio do site: só o TXT da raiz e o par; o A e o CNAME vêm da verificação", () => {
   const site: CustomDomain = {
+    id: "id-1",
     tenantId: "loja-a", hostname: "loja-exemplo.com.br", aliasHostname: "www.loja-exemplo.com.br", purpose: "site",
     verificationToken: "tok", status: "pending", lastError: null, checkedAt: null, verifiedAt: null,
   };

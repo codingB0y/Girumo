@@ -31,6 +31,16 @@ function NaoMexa() {
   );
 }
 
+/** Antes de qualquer registro que faça o endereço passar a abrir no Girumo. */
+function SoQuandoAvisar() {
+  return (
+    <p role="alert" className="mt-1 text-13 text-danger-700">
+      Só faça este passo quando a Girumo avisar que as páginas estão prontas. Assim que você trocar, o site de hoje deixa de
+      abrir neste endereço.
+    </p>
+  );
+}
+
 /**
  * Cartão "Domínio do site" da aba Conexão (Jornada, M14a): o endereço principal da loja. Some inteiro sem as páginas
  * prontas liberadas ou sem a Vercel configurada (`habilitado: false`).
@@ -192,6 +202,7 @@ export function DominioDoSite() {
                   <p className="mt-5 text-15 font-semibold text-volt-950">1. Prove que o domínio é seu</p>
                   <p className="mt-1 text-13 text-slate-600">
                     No painel do seu provedor de domínio, crie este registro novo. Ele não muda nada no site de hoje.
+                    Alguns provedores pedem só a parte do nome antes do seu domínio: <span className="font-data">_girumo-verify</span>.
                   </p>
                   <Registros registros={dominio.registros} />
                 </>
@@ -199,22 +210,21 @@ export function DominioDoSite() {
               {faltam.length > 0 && dominio.problema === "vercel-verificacao" && (
                 <>
                   <p className="mt-5 text-15 font-semibold text-volt-950">Falta uma confirmação extra</p>
-                  <p className="mt-1 text-13 text-slate-600">Crie também este registro novo e verifique de novo.</p>
+                  <SoQuandoAvisar />
+                  <p className="mt-2 text-13 text-slate-600">Crie também este registro novo e verifique de novo.</p>
                   <Registros registros={faltam} />
                 </>
               )}
               {faltam.length > 0 && dominio.problema === "dns" && (
                 <>
                   <p className="mt-5 text-15 font-semibold text-volt-950">2. Aponte o endereço para o Girumo</p>
-                  <p role="alert" className="mt-1 text-13 text-danger-700">
-                    Só faça este passo quando a Girumo avisar que as páginas estão prontas. Assim que você trocar, o site de
-                    hoje deixa de abrir neste endereço.
-                  </p>
+                  <SoQuandoAvisar />
                   <p className="mt-2 text-13 text-slate-600">
                     {faltam.length > 1 ? "Troque só estes dois registros" : "Falta só este registro"}. Se já existir um do mesmo
                     nome, dos tipos <span className="font-data">A</span>, <span className="font-data">AAAA</span> ou{" "}
                     <span className="font-data">CNAME</span>, o novo entra no lugar dele. No Cloudflare, deixe a nuvem cinza
-                    (somente DNS).
+                    (somente DNS). Se o provedor pedir só a parte do nome antes do domínio, use{" "}
+                    <span className="font-data">@</span> (ou vazio) no A e <span className="font-data">www</span> no CNAME.
                   </p>
                   <Registros registros={faltam} />
                 </>

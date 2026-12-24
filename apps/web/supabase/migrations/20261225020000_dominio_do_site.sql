@@ -30,6 +30,8 @@ begin
     alter table public.custom_domains add constraint custom_domains_alias_check check (
       case purpose
         when 'site' then alias_hostname is not null
+          -- `www.www.x` escaparia do índice abaixo, que tira um `www.` só.
+          and hostname !~ '^www\.www\.' and alias_hostname !~ '^www\.www\.'
           and (alias_hostname = 'www.' || hostname or hostname = 'www.' || alias_hostname)
         else alias_hostname is null
       end);
