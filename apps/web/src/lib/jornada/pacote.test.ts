@@ -168,3 +168,18 @@ test("lerContato recusa inteiro o que não é o formato", () => {
   assert.deepEqual(lerContato(`{"__proto__":{"x":1},${JSON.stringify(CONTATO).slice(1)}`), { ok: false });
   assert.deepEqual(lerContato(JSON.stringify({ ...CONTATO, n: "é".repeat(5000) })), { ok: false });
 });
+
+test("hora da resposta: em segundos; torta some sem perder o pacote nem o contato", () => {
+  const com = (ct: unknown) => {
+    const p = lerPacote(JSON.stringify(pacote({ c: 1, cv: 3, ct })));
+    const c = lerContato(JSON.stringify({ ...CONTATO, c: 1, cv: 3, ct }));
+    assert.ok(p.ok && c.ok, JSON.stringify(ct));
+    assert.deepEqual([p.pacote.c, p.pacote.cv, c.contato.c, c.contato.cv], [1, 3, 1, 3]);
+    assert.equal(p.pacote.ct, c.contato.ct);
+    return p.pacote.ct;
+  };
+  // No futuro também passa: quem sabe que horas são é o coletor.
+  for (const ct of [1, 1_798_000_000, 9_000_000_000_000_000]) assert.equal(com(ct), ct);
+  for (const ct of [0, -5, 1.5, 1e300, "1798000000", null, true, {}, []]) assert.equal(com(ct), undefined, JSON.stringify(ct));
+  assert.equal(passa(pacote({ e: [evento({ ct: 1 })] })), false, "só no pacote, não no evento");
+});
