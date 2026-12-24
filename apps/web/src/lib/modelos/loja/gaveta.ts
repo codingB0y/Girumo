@@ -47,7 +47,10 @@ export function gavetaCompleta(c: ContextoDaPagina): string {
 const SO_DAS_CONTAS = `
 .gs.gs-c{overflow-y:auto;overscroll-behavior:contain;line-height:1.5}
 .gs.gs-c>*{flex:none}
-.gs-c .gs-topo{position:sticky;top:0;z-index:2}
+.gs.gs-c .gs-topo{position:sticky;top:0;z-index:2;height:auto;padding:12px 16px}
+.gs.gs-c .gs-topo h2{line-height:1.5}
+.gs.gs-c .gs-topo .gs-fechar{position:absolute;top:10px;right:10px;height:44px;margin:0;padding:0;font-size:0}
+.gs-c .gs-fechar::after{content:"\\2715";font-size:18px}
 .gs-c .gs-aviso.gs-ok{position:absolute;width:1px;height:1px;margin:0;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .gs.gs-c .gs-itens{overflow:visible;padding:6px 16px 0}
 .gs.gs-c .gs-itens li{align-items:center;border-bottom:1px solid var(--fio)}
@@ -72,7 +75,7 @@ const SO_DAS_CONTAS = `
 .gs-c .gf-opcoes{margin:12px 0 0;padding:0;border:0;min-width:0}
 .gs-c .gf-opcao{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;margin:0 0 8px;padding:12px;border:2px solid var(--fio);border-radius:12px;cursor:pointer;font-size:14.5px;font-weight:600}
 .gs-c .gf-opcao:has(input:checked){border-color:var(--azul);background:color-mix(in srgb,var(--azul) 6%,transparent)}
-.gs.gs-c .gf-opcao input{width:20px;height:20px;margin:0;padding:0;accent-color:var(--azul)}
+.gs.gs-c .gf-opcao input{width:20px;height:20px;min-height:0;margin:0;padding:0;accent-color:var(--azul)}
 .gs-c .gf-opcao small{display:block;font-size:12.5px;font-weight:500;color:var(--tinta-2)}
 .gs-c .gf-opcao b{font-variant-numeric:tabular-nums}
 .gs-c .gs-pe{position:sticky;bottom:0;z-index:1;margin-top:auto;padding:14px 16px calc(16px + env(safe-area-inset-bottom,0px));background:var(--papel);box-shadow:0 -12px 24px -18px rgb(8 22 40 / .5)}
@@ -84,7 +87,7 @@ const SO_DAS_CONTAS = `
 .gs-c .gs-contas dd{margin:0;font-weight:700;font-variant-numeric:tabular-nums}
 .gs-c .gs-contas .gs-soma{margin-top:4px;padding-top:8px;border-top:2px dashed color-mix(in srgb,var(--tinta) 25%,transparent);font-size:18px}
 .gs-c .gs-contas .gs-soma dt{color:var(--tinta);font-weight:800}
-.gs-c .gs-contas .gs-soma dd{font-weight:900}
+.gs-c .gs-contas .gs-soma dd{font-weight:900;color:var(--tinta-2)}
 .gs.gs-c .gs-pagar{gap:10px;margin:0;padding:0 20px;line-height:1.15;letter-spacing:-.01em;box-shadow:0 6px 0 var(--laranja-escuro),0 18px 30px -12px rgb(8 22 40 / .65)}
 .gs.gs-c .gs-pagar+.gs-pagar,.gs.gs-c .gs-fim p+a,.gs.gs-c .gs-fim a+p{margin-top:12px}
 .gs-c .gs-pagar i{font-style:normal;font-size:20px}
