@@ -323,7 +323,7 @@ const AVISO: Record<Plataforma, { title: string; body: string; href: string }> =
   google: {
     title: "O Google precisa ser conectado de novo",
     body: "Os públicos da loja pararam de ser atualizados. Conecte o Google Ads e escolha a conta em Chat do site: o que falta sai sozinho.",
-    href: "/painel/resultados/publicos#publicos-google",
+    href: "/painel/chat-do-site#publicos-google",
   },
 };
 

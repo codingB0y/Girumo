@@ -272,13 +272,13 @@ export async function gravarConferencia(
 const AVISO: Record<Plataforma, { title: string; body: string; href: string }> = {
   meta: {
     title: "A Meta recusou o código de acesso do pixel",
-    body: "As conversões da loja estão paradas. Gere um código novo na Meta e cole na campanha: o que tiver até 7 dias sai sozinho.",
-    href: "/painel/resultados/rastreamento#conversoes-meta",
+    body: "As conversões da loja estão paradas. Gere um código novo na Meta e cole na campanha do pixel, na aba Integrações: o que tiver até 7 dias sai sozinho.",
+    href: "/painel/campanhas#conversoes-meta",
   },
   google: {
     title: "O Google precisa ser conectado de novo",
-    body: "As conversões da loja estão paradas. Conecte o Google Ads de novo em Integrações: o que tiver até 7 dias sai sozinho.",
-    href: "/painel/resultados/rastreamento#conversoes-google",
+    body: "As conversões da loja estão paradas. Conecte o Google Ads de novo em Chat do site: o que tiver até 7 dias sai sozinho.",
+    href: "/painel/chat-do-site#conversoes-google",
   },
 };
 
