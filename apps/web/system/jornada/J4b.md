@@ -1,0 +1,35 @@
+# J4b: contato digitado num formulário do site — 25/12/2026
+
+## Contrato
+
+- `/j/f.js`, estático, gerado por `npm run chat:build` (10 min de cache, como o `/j/t.js`). Quem põe a linha dele na página é
+  a etiqueta, uma vez, e só quando `host` + `caminho` da página aberta estão em `forms` (`GET /api/p/j/c/<chave>`). A regra é
+  conferida de novo a cada envio: site que troca de página sem recarregar entra e sai na hora. No host da Girumo e no domínio
+  próprio servido por ela, nunca: essas páginas já gravam o próprio cadastro.
+- No `submit`, lê telefone, e-mail e nome e manda um `sendBeacon` a `POST /api/p/j/contato`. Sem telefone nem e-mail, não
+  manda nada. `t` vai como `+55` e os dígitos.
+- **O que é lido:** só `<input>` de tipo `text`, `tel` ou `email`, visível e editável, que diga ser o campo (tipo,
+  `autocomplete`, nome, rótulo). Qualquer sinal de documento, cartão, senha, código, Pix ou de outra pessoa tira o campo,
+  mesmo que ele também diga "telefone". `type=tel` sem nome que ajude só vale se o texto em volta não citar nada disso e o
+  número não passar na conferência de CPF.
+- `i` sai da visita, da página e do telefone (ou e-mail): o mesmo contato repete o mesmo `i`, até depois de recarregar.
+- `o` vai enquanto o primeiro pacote não saiu. Com `c: 2`, sem `fbclid`, `fbc` e `fbp`.
+- **`ct`** vai no pacote e no contato: a hora guardada em `_gjc`; "pode" sem hora manda `1`; "só medir" sem hora e GPC, nada.
+- **O mesmo telefone pelo servidor da loja e pelo formulário, em 30 minutos:** fica uma linha em `site_captures`, a do
+  servidor (`source = 'site'`, que tem o `cid`). A do formulário é apagada; se a do servidor veio sem fonte e sem campanha,
+  ela ganha a UTM do formulário, nunca clique nem cookie. `juntarCadastroRepetido`, chamada pelas duas portas depois de
+  gravar.
+- Tamanhos com gzip: `w.js` 11.483 bytes (teto 11.776), `t.js` 7.538 (8.192), `f.js` 2.202 (4.096).
+
+## Passagem
+
+- **O que fica de fora:** formulário em etapas que esconde o campo do telefone antes do envio; "formulário" sem `<form>`;
+  envio por `form.submit()` no script, que não dispara o evento; DDD num campo separado; número de fora do Brasil; `iframe`
+  de outro endereço e `shadow DOM`; `autocomplete="new-password"` posto no telefone ou no e-mail; envio antes de o `f.js`
+  chegar.
+- Telefone válido, mas errado, que a pessoa corrige e reenvia vira dois contatos: não há como saber que o primeiro não vale.
+- **C1 (aviso de cookies):** `respostaNoPacote` (`chave.ts`) é o único lugar que traduz a resposta guardada em `c`, `cv` e
+  `ct`, e `cabeca()` (`index.ts`) serve ao pacote e ao contato. O `f.js` recebe a resposta pronta; se o aviso passar a
+  proibir ler o formulário, o ponto é `paginaLida()`.
+- O leitor chega à etiqueta pela propriedade `girumo` da própria linha de script (`document.currentScript`): `t.js`/`w.js` e
+  `f.js` de versões diferentes convivem no cache, então o contrato entre eles só ganha campo opcional.
