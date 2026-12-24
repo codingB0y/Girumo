@@ -106,7 +106,8 @@ function stripeFalso(assinaturas: Array<{ id: string; status: Stripe.Subscriptio
 }
 
 const desligadas: string[] = [];
-const desligarMeta = async (t: string) => void desligadas.push(t);
+const desligarMeta = async (t: string) => void desligadas.push(`meta ${t}`);
+const encerrarWhatsapp = async (t: string) => desligadas.push(`whatsapp ${t}`) > 0;
 
 /** Os filtros da query, sem `select`. */
 function filtros(url: URL): Record<string, string> {
@@ -126,9 +127,9 @@ test("cancela no Stripe toda assinatura viva do customer da loja (plano e add-on
     { id: "sub_expirada", status: "incomplete_expired" },
   ]);
 
-  const resultado = await encerrarLoja({ supabase, stripe: stripe.fabrica, tenantId: LOJA, desligarMeta });
+  const resultado = await encerrarLoja({ supabase, stripe: stripe.fabrica, tenantId: LOJA, desligarMeta, encerrarWhatsapp });
 
-  assert.deepEqual(resultado, { error: null, assinaturas: 6, agendamentos: 2, envios: 3 });
+  assert.deepEqual(resultado, { error: null, assinaturas: 6, agendamentos: 2, envios: 3, whatsappSaiu: true });
   // Mutante: listar sem `status: "all"` esconde `past_due`/`unpaid`, que ainda cobram.
   assert.deepEqual(stripe.listagens, [{ customer: "cus_loja", status: "all", limit: 100 }]);
   assert.deepEqual(stripe.canceladas, [
@@ -143,7 +144,7 @@ test("cancela no Stripe toda assinatura viva do customer da loja (plano e add-on
 
 test("cada leitura e escrita no banco filtra pela loja", async () => {
   responder = lojaComTudo();
-  await encerrarLoja({ supabase, stripe: stripeFalso([]).fabrica, tenantId: LOJA, desligarMeta });
+  await encerrarLoja({ supabase, stripe: stripeFalso([]).fabrica, tenantId: LOJA, desligarMeta, encerrarWhatsapp });
 
   const [org, agendamentos, envios] = pedidos;
   assert.equal(pedidos.length, 3);
@@ -168,7 +169,7 @@ test("o Stripe falha: devolve o erro e não mexe nos agendamentos nem na fila", 
   responder = lojaComTudo();
   const stripe = stripeFalso([{ id: "sub_plano", status: "active" }], "Stripe fora do ar");
 
-  const resultado = await encerrarLoja({ supabase, stripe: stripe.fabrica, tenantId: LOJA, desligarMeta });
+  const resultado = await encerrarLoja({ supabase, stripe: stripe.fabrica, tenantId: LOJA, desligarMeta, encerrarWhatsapp });
 
   assert.match(String(resultado.error), /Stripe fora do ar/);
   // Quem chamou (apagar a conta) vai desistir; a loja fica inteira, como estava.
@@ -182,9 +183,9 @@ test("loja sem customer no Stripe: não chega a criar o cliente do Stripe e ence
   responder = lojaComTudo(null);
   const stripe = stripeFalso([]);
 
-  const resultado = await encerrarLoja({ supabase, stripe: stripe.fabrica, tenantId: LOJA, desligarMeta });
+  const resultado = await encerrarLoja({ supabase, stripe: stripe.fabrica, tenantId: LOJA, desligarMeta, encerrarWhatsapp });
 
-  assert.deepEqual(resultado, { error: null, assinaturas: 0, agendamentos: 2, envios: 3 });
+  assert.deepEqual(resultado, { error: null, assinaturas: 0, agendamentos: 2, envios: 3, whatsappSaiu: true });
   // Dev sem STRIPE_SECRET_KEY: `getStripe()` lançaria e travaria quem nunca assinou.
   assert.equal(stripe.criacoes(), 0);
 });
@@ -193,7 +194,7 @@ test("falha ao ler a loja vira erro, sem chamar o Stripe", async () => {
   responder = (p) => (p.tabela === "organizations" ? { status: 500 } : lojaComTudo()(p));
   const stripe = stripeFalso([{ id: "sub_plano", status: "active" }]);
 
-  const resultado = await encerrarLoja({ supabase, stripe: stripe.fabrica, tenantId: LOJA, desligarMeta });
+  const resultado = await encerrarLoja({ supabase, stripe: stripe.fabrica, tenantId: LOJA, desligarMeta, encerrarWhatsapp });
 
   assert.notEqual(resultado.error, null);
   assert.equal(stripe.criacoes(), 0);
@@ -203,16 +204,16 @@ test("falha ao ler a loja vira erro, sem chamar o Stripe", async () => {
 test("falha ao cancelar agendamentos ou fila vira erro, nunca sucesso calado", async () => {
   for (const tabela of ["schedules", "engine_commands"]) {
     responder = (p) => (p.tabela === tabela ? { status: 500 } : lojaComTudo()(p));
-    const resultado = await encerrarLoja({ supabase, stripe: stripeFalso([]).fabrica, tenantId: LOJA, desligarMeta });
+    const resultado = await encerrarLoja({ supabase, stripe: stripeFalso([]).fabrica, tenantId: LOJA, desligarMeta, encerrarWhatsapp });
     assert.match(String(resultado.error), new RegExp(`falha em ${tabela}`), tabela);
   }
 });
 
 test("desliga a conexão da Meta no fim; se o Stripe falha, a loja fica inteira, com a conexão", async () => {
   responder = lojaComTudo();
-  await encerrarLoja({ supabase, stripe: stripeFalso([]).fabrica, tenantId: LOJA, desligarMeta });
-  assert.deepEqual(desligadas, [LOJA]);
+  await encerrarLoja({ supabase, stripe: stripeFalso([]).fabrica, tenantId: LOJA, desligarMeta, encerrarWhatsapp });
+  assert.deepEqual(desligadas, [`meta ${LOJA}`, `whatsapp ${LOJA}`]);
   desligadas.length = 0;
-  await encerrarLoja({ supabase, stripe: stripeFalso([{ id: "sub_1", status: "active" }], "fora").fabrica, tenantId: LOJA, desligarMeta });
+  await encerrarLoja({ supabase, stripe: stripeFalso([{ id: "sub_1", status: "active" }], "fora").fabrica, tenantId: LOJA, desligarMeta, encerrarWhatsapp });
   assert.deepEqual(desligadas, []);
 });
