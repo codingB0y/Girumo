@@ -12,6 +12,10 @@ SUPABASE_CLI=${SUPABASE_CLI:-supabase@2.122.1}
 raiz=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$raiz"
 
+# As portas de infra/e2e/supabase/config.toml. Quem reserva e o primeiro passo do job.
+[ "$(cat /proc/sys/net/ipv4/ip_local_reserved_ports)" = 54320-54329 ] ||
+  { echo "::error::portas 54320-54329 sem reserva: outra conexao pode ocupa-las"; exit 1; }
+
 export SUPABASE_TELEMETRY_DISABLED=1
 npx --yes "$SUPABASE_CLI" start --workdir infra/e2e
 
