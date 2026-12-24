@@ -174,7 +174,8 @@ export function VistaDaMeta({ estado, ocupado, erro, mensagem, acoes }: {
       )}
       {estado.conectada && (
         <div>
-          <button type="button" disabled={ocupado} onClick={acoes.desconectar} className={SECUNDARIO}>
+          {/* `aria-disabled`: o foco fica no botão enquanto as listas são lidas. */}
+          <button type="button" aria-disabled={ocupado} onClick={ocupado ? undefined : acoes.desconectar} className={cn(SECUNDARIO, "aria-disabled:cursor-not-allowed aria-disabled:opacity-45")}>
             Desconectar
           </button>
         </div>

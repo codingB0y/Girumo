@@ -10,7 +10,7 @@ import type { ResumoDasConversoes } from "@/lib/jornada/conversoes/painel";
 import type { PublicosDaLoja } from "@/lib/jornada/publicos/painel";
 import {
   antesDaDeclaracao, contagemDaLista, envioNaCelula, faltaNaCelulaDaMeta, googlePronto, HREF_DO_GOOGLE_ADS, motivoDeVazia, ninguemPodeIr, NOME_DO_USO, ordenar,
-  perguntaAoDesligar, PLATAFORMA, recadoDeLigada, recomendacoes, soExcluir, textoDaRegra, type Plataforma, type PublicoDaTela,
+  perguntaAoDesligar, PLATAFORMA, problemaNaCelula, recadoDeLigada, recomendacoes, soExcluir, textoDaRegra, type Plataforma, type PublicoDaTela,
 } from "@/lib/jornada/publicos/tela";
 import { cn } from "@/lib/utils";
 
@@ -62,6 +62,10 @@ function Celula({ p, plataforma, c }: { p: PublicoDaTela; plataforma: Plataforma
   // Desligada por nós (apagada duas vezes na Meta): o motivo continua à vista.
   const situacao = envioNaCelula(envio, p.liberadas, plataforma, p.ativa, velha) ?? (plataforma === "meta" && envio?.situacao === "erro" ? envio.erro : null);
   const link = ligado && plataforma === "meta" ? p.meta?.link : null;
+  // O que só a loja resolve na Meta não é erro: cor neutra.
+  const soLeitura = plataforma === "meta" && c.dados.meta.conexao === "so_leitura";
+  const neutro = soLeitura || (plataforma === "meta" && !!p.meta?.pendencia);
+  const abaixo = problemaNaCelula(problema, envio?.erro ?? null);
   return (
     <div className="space-y-1">
       {c.dados.podeMudar ? (
@@ -69,13 +73,13 @@ function Celula({ p, plataforma, c }: { p: PublicoDaTela; plataforma: Plataforma
       ) : (
         <p className="text-13 font-semibold text-volt-950">{ligado ? "Ligada" : "Desligada"}</p>
       )}
-      {situacao && <p className={cn("text-13", envio?.situacao === "erro" || envio?.erro ? "text-danger-700" : "text-volt-950")}>{situacao}</p>}
+      {situacao && <p className={cn("text-13", !neutro && (envio?.situacao === "erro" || envio?.erro) ? "text-danger-700" : "text-volt-950")}>{situacao}</p>}
       {link && (
         <a href={link} target="_blank" rel="noopener noreferrer" className={ACAO} aria-label={`Abrir na Meta: “${p.nome}”, em outra aba`}>
           Abrir na Meta
         </a>
       )}
-      {problema && <p className="text-13 text-danger-700">{problema}</p>}
+      {abaixo && <p className={cn("text-13", soLeitura ? "text-volt-950" : "text-danger-700")}>{abaixo}</p>}
     </div>
   );
 }
@@ -152,7 +156,7 @@ export function PublicosProntos({ dados, aviso, google, aoMudar, aoMudarAjustes,
       if (ligar) return setLigando({ id: p.id, plataforma });
       const ok = await pedirConfirmacao({
         titulo: "Desligar a lista",
-        texto: perguntaAoDesligar(p, plataforma),
+        texto: perguntaAoDesligar(p, plataforma, dados.meta.conexao),
         rotulo: "Desligar",
       });
       if (ok) await mudar("/api/jornada/publicos", { id: p.id, plataforma, ligado: false }, "PATCH", "Lista desligada.");

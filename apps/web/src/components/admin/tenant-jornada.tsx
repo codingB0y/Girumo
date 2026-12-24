@@ -3,7 +3,10 @@
 import { useRouter } from "next/navigation";
 import React, { useState } from "react";
 
+import { useConfirmacao } from "@/components/painel/confirmacao";
 import { reprocessarTudo } from "@/lib/jornada/reprocessar-admin";
+
+import { AVISO_DE_TIRAR_A_META } from "./tenant-meta-ads";
 
 /** Liga e desliga a Jornada por loja. `enabled === null`: a leitura falhou. `situacao`, dos 90 dias de antes: idem. */
 export function TenantJornada({ tenantId, enabled, situacao }: { tenantId: string; enabled: boolean | null; situacao: string | null }) {
@@ -13,6 +16,7 @@ export function TenantJornada({ tenantId, enabled, situacao }: { tenantId: strin
 
   const [rodando, setRodando] = useState(false);
   const [feito, setFeito] = useState<{ ok: boolean; texto: string } | null>(null);
+  const { pedirConfirmacao, folhaDeConfirmacao } = useConfirmacao();
 
   async function reprocessar() {
     setRodando(true);
@@ -24,6 +28,17 @@ export function TenantJornada({ tenantId, enabled, situacao }: { tenantId: strin
 
   async function alternar() {
     if (enabled === null) return;
+    if (
+      enabled &&
+      !(await pedirConfirmacao({
+        titulo: "Desligar a Jornada",
+        texto: `Desligar a Jornada desconecta os anúncios da Meta. ${AVISO_DE_TIRAR_A_META}`,
+        rotulo: "Desligar e desconectar",
+        destrutivo: true,
+      }))
+    ) {
+      return;
+    }
     setLoading(true);
     setErro(null);
     try {
@@ -91,6 +106,7 @@ export function TenantJornada({ tenantId, enabled, situacao }: { tenantId: strin
           )}
         </div>
       )}
+      {folhaDeConfirmacao}
     </section>
   );
 }

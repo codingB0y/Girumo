@@ -346,6 +346,7 @@ test("Meta: conectar uma etapa por vez, voltar da Zernio e escolher a conta", as
   await painelDaMeta(page).getByRole("button", { name: "Usar a conta Conta Exemplo A" }).press("Enter");
   await expect(painelDaMeta(page)).toContainText("Os públicos vão para a conta Conta Exemplo A.");
   await expect(page.getByRole("switch", { name: "Mandar “Já está no grupo” para a Meta" })).toBeVisible();
+  await expect(painelDaMeta(page).getByText("Os públicos vão para a conta Conta Exemplo A.")).toBeFocused();
 });
 
 test("Meta: ligar com os termos, cada situação na célula e os avisos antes de largar a lista", async ({ page }) => {
@@ -394,6 +395,7 @@ test("Meta: ligar com os termos, cada situação na célula e os avisos antes de
   await painelDaMeta(page).getByRole("button", { name: "Usar a conta Conta Exemplo B" }).click();
   const troca = page.getByRole("dialog", { name: "Trocar de conta" });
   await expect(troca).toContainText("As listas que já estão na Meta continuam lá, e não conseguimos mais tirar ninguém delas.");
+  await expect(troca).toContainText("1 lista ligada será criada e mandada para a conta Conta Exemplo B na próxima rodada.");
   await troca.getByRole("button", { name: "Cancelar" }).click();
   await expect(painelDaMeta(page)).toContainText("Os públicos vão para a conta Conta Exemplo A.");
 

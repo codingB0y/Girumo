@@ -4,7 +4,7 @@ import { test } from "node:test";
 import {
   contagemDaLista, envioNaCelula, faixaDoConsentimento, googlePronto, motivoDeVazia, ninguemPodeIr, ordenar, recomendacoes,
   quantasPodemIr, regraDoFormulario, regraMudou, soExcluir, textoDaRegra, textoDaMudanca, type PublicoDaTela,
-  avisoAoDesconectar, AVISO_LISTAS_NA_META, faltaNaCelulaDaMeta, frasePendenteDoEnvioNaMeta, painelDaMeta, perguntaAoDesligar, recadoDeLigada, voltaDaMeta,
+  avisoAoDesconectar, AVISO_LISTAS_NA_META, faltaNaCelulaDaMeta, frasePendenteDoEnvioNaMeta, painelDaMeta, perguntaAoDesligar, recadoDeLigada, voltaDaMeta, avisoDoMinimo, perguntaDaConta, problemaNaCelula,
 } from "./tela";
 
 const envio = (m: object = {}) => ({ ligado: true, situacao: null, uso: null, casadosAPartirDe: null, ultimoEnvio: null, erro: null, ...m });
@@ -151,7 +151,8 @@ test("na folha de ligar, sem declaração o total de quem pode ir ainda não exi
   const p = publico("a", null, { achadas: 1200, liberadas: 0 });
   assert.equal(quantasPodemIr(p, null), "Até 1.200 pessoas cumprem a regra. Quantas podem ir é contado depois desta declaração.");
   assert.equal(quantasPodemIr({ ...p, liberadas: 8 }, "2026-12-01T00:00:00Z"), "8 pessoas podem ir.");
-  assert.equal(quantasPodemIr(p, "2026-12-24T00:00:00Z"), "Até 1.200 pessoas cumprem a regra. A contagem de quem pode ir é refeita em até um dia.");
+  assert.equal(quantasPodemIr(p, "2026-12-24T00:00:00Z"), "Até 1.200 pessoas cumprem a regra. Na próxima rodada contamos de novo e, com 100 ou mais, ela já vai.");
+  assert.equal(quantasPodemIr({ ...p, liberadas: null, contadaEm: null }, "2026-12-01T00:00:00Z"), "Até 1.200 pessoas cumprem a regra. Na próxima rodada contamos de novo e, com 100 ou mais, ela já vai.");
   assert.equal(quantasPodemIr(publico("b", null, { achadas: null, liberadas: null, contadaEm: null }), null), "A contagem sai na próxima rodada.");
 });
 
@@ -286,7 +287,8 @@ test("o recado depois de ligar", () => {
   assert.equal(recadoDeLigada(p, "2026-12-01T00:00:00Z", "meta"), "Lista ligada. A Meta só usa com 100 pessoas ou mais: ela sai quando chegar lá.");
   assert.equal(recadoDeLigada(p, "2026-12-01T00:00:00Z", "google"), "Lista ligada. O Google só usa com 100 pessoas ou mais: ela sai quando chegar lá.");
   assert.equal(recadoDeLigada({ ...p, liberadas: 300 }, "2026-12-01T00:00:00Z", "meta"), "Lista ligada. Ela vai na próxima rodada.");
-  assert.equal(recadoDeLigada(p, "2026-12-24T00:00:00Z", "meta"), "Lista ligada. A contagem de quem pode ir é refeita em até um dia.");
+  assert.equal(recadoDeLigada(p, "2026-12-24T00:00:00Z", "meta"), "Lista ligada. Na próxima rodada contamos de novo e, com 100 ou mais, ela já vai.");
+  assert.equal(recadoDeLigada({ ...p, liberadas: null }, "2026-12-01T00:00:00Z", "google"), "Lista ligada. Na próxima rodada contamos de novo e, com 100 ou mais, ela já vai.");
 });
 
 test("recomendações valem para a plataforma disponível e ainda desligada", () => {
@@ -297,4 +299,55 @@ test("recomendações valem para a plataforma disponível e ainda desligada", ()
   // Sem plataforma disponível, o cartão fica, para a loja conectar; ligada em alguma, sai.
   assert.deepEqual(recomendacoes([g], [])[0].onde, []);
   assert.deepEqual(recomendacoes([{ ...g, meta: envioMeta() }], []), []);
+});
+
+test("contagem velha numa lista já ligada: não fala em um dia", () => {
+  const p = publico("a", null, { liberadas: 0, contadaEm: "2026-11-30T12:00:00Z", google: envio() });
+  assert.equal(ninguemPodeIr(p, aviso()), "A contagem é de antes da declaração. Na próxima rodada contamos de novo e, com 100 ou mais, ela já vai.");
+});
+
+test("lista que já está na Meta: não diz que abaixo de 100 ela espera", () => {
+  const p = publico("a", null, { liberadas: 40, meta: envioMeta({ jaExisteLa: true }) });
+  const ja = "A lista já está na Meta: quem entrou de novo vai na próxima rodada. A Meta só a usa com 100 ou mais.";
+  assert.equal(avisoDoMinimo(p, "meta"), ja);
+  assert.equal(recadoDeLigada(p, "2026-12-01T00:00:00Z", "meta"), `Lista ligada. ${ja}`);
+  assert.equal(avisoDoMinimo(p, "google"), "O Google só usa lista com 100 pessoas ou mais: abaixo disso ela espera e sai sozinha quando chegar lá.");
+  assert.equal(avisoDoMinimo(publico("b", null), "meta"), "A Meta só usa lista com 100 pessoas ou mais: abaixo disso ela espera e sai sozinha quando chegar lá.");
+  assert.equal(quantasPodemIr(p, "2026-12-24T00:00:00Z", "meta"), "Até 10 pessoas cumprem a regra. Na próxima rodada contamos de novo.");
+});
+
+test("a frase em hash sem quem pode ir contado usa o teto", () => {
+  const p = publico("a", null, { achadas: 1200, liberadas: null, contadaEm: null });
+  assert.match(frasePendenteDoEnvioNaMeta(p, "2026-12-01T00:00:00Z"), /até 1\.200 contatos/);
+});
+
+test("desligar sem a Meta pronta: as saídas esperam a conexão", () => {
+  const p = publico("a", null, { meta: envioMeta({ jaExisteLa: true }) });
+  for (const conexao of ["reconectar", "so_leitura", "sem_conexao", "sem_conta", "nao_liberada"] as const) {
+    assert.equal(
+      perguntaAoDesligar(p, "meta", conexao),
+      "Ninguém mais entra. As saídas de quem se descadastra esperam a Meta ser conectada de novo. A lista continua na Meta: para apagar, abra Públicos no Gerenciador de Anúncios.",
+    );
+  }
+  assert.equal(perguntaAoDesligar({ ...p, meta: envioMeta() }, "meta", "reconectar"), "“a”: ninguém mais entra. A lista ainda não foi criada na Meta.");
+});
+
+test("Jornada desligada: desconectar avisa do mesmo jeito", () => {
+  assert.match(avisoAoDesconectar(403, { code: "jornada_desligada" })!, /Se a loja mandou listas para a Meta/);
+});
+
+test("a pergunta antes de escolher ou trocar de conta", () => {
+  assert.equal(perguntaDaConta([publico("a", null, { meta: envioMeta({ ligado: false }) })], "Conta Exemplo"), null);
+  assert.equal(perguntaDaConta([publico("a", null, { meta: envioMeta() })], "Conta Exemplo"), "1 lista ligada será criada e mandada para a conta Conta Exemplo na próxima rodada.");
+  const duas = [publico("a", null, { meta: envioMeta({ jaExisteLa: true }) }), publico("b", null, { meta: envioMeta() })];
+  assert.equal(perguntaDaConta(duas, "Conta Exemplo"), `${AVISO_LISTAS_NA_META} As 2 listas ligadas serão criadas e mandadas para a conta Conta Exemplo na próxima rodada.`);
+  assert.equal(perguntaDaConta([publico("a", null, { meta: envioMeta({ ligado: false, jaExisteLa: true }) })], "X"), AVISO_LISTAS_NA_META);
+});
+
+test("o problema da célula não repete o que o erro já diz", () => {
+  assert.equal(problemaNaCelula("falta conectar a Meta de novo", "Conecte a Meta de novo para ligar públicos: a conexão de hoje só lê o gasto."), null);
+  assert.equal(problemaNaCelula("falta conectar o Google Ads", "O Google Ads não está conectado."), null);
+  assert.equal(problemaNaCelula("falta escolher a conta de anúncios", "Escolha a conta de anúncios que recebe os públicos."), null);
+  assert.equal(problemaNaCelula("falta conectar a Meta", "A Meta não respondeu. Tentamos de novo na próxima hora."), "falta conectar a Meta");
+  assert.equal(problemaNaCelula(null, null), null);
 });

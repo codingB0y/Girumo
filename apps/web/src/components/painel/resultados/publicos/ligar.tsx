@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 
 import { Folha } from "@/components/painel/folha";
+import type { Contagem } from "@/lib/jornada/publicos/montar";
 import type { PublicosDaLoja } from "@/lib/jornada/publicos/painel";
 import {
-  dia, frasePendenteDoEnvioNaMeta, MINIMO, PLATAFORMA, quantasPodemIr, soExcluir, type Plataforma, type PublicoDaTela,
+  avisoDoMinimo, dia, frasePendenteDoEnvioNaMeta, PLATAFORMA, quantasPodemIr, soExcluir, type Plataforma, type PublicoDaTela,
 } from "@/lib/jornada/publicos/tela";
 
 import { BOTAO } from "../funil/alternar";
@@ -47,8 +48,26 @@ export function FolhaDeLigar({ dados, publico, plataforma, aoFechar, aoLigar, ao
   const faltaTermo = !termosEm;
   const conta = dados.meta.conta;
   const faltaDeclarar = !dados.listaDeclaradaEm;
-  const pronto = (!faltaTermo || termos) && (!faltaDeclarar || declaracao);
+  const [contadas, setContadas] = useState<number | null>(null);
+  const contado: PublicoDaTela = { ...publico, achadas: publico.achadas ?? contadas };
+  const pronto = contado.achadas !== null && (!faltaTermo || termos) && (!faltaDeclarar || declaracao);
   const uso = publico[plataforma]?.uso;
+
+  // Lista ainda sem contagem: conta agora, para ninguém ligar sem saber o tamanho.
+  const semContagem = publico.achadas === null;
+  const regra = JSON.stringify(publico.regra);
+  useEffect(() => {
+    if (!semContagem) return;
+    let valendo = true;
+    void gravar("/api/jornada/publicos/contar", { regra: JSON.parse(regra) }, "POST").then((c) => {
+      if (!valendo) return;
+      if (c.ok) setContadas((c.corpo as Contagem).achadas);
+      else setRecado({ erro: true, texto: c.erro });
+    });
+    return () => {
+      valendo = false;
+    };
+  }, [semContagem, regra]);
 
   async function ligar() {
     setEnviando(true);
@@ -73,7 +92,7 @@ export function FolhaDeLigar({ dados, publico, plataforma, aoFechar, aoLigar, ao
     <Folha aberta aoFechar={aoFechar} titulo={`Mandar para ${o}`} testId="publicos-ligar" emQualquerLargura>
       <div className="space-y-2 pb-2 text-15 text-volt-950">
         <p className="font-semibold [overflow-wrap:anywhere]">{publico.nome}</p>
-        <p>{quantasPodemIr(publico, dados.listaDeclaradaEm)}</p>
+        <p role="status">{contado.achadas === null ? (recado ? null : "Contando quem cumpre a regra…") : quantasPodemIr(contado, dados.listaDeclaradaEm, plataforma)}</p>
         {google ? (
           <>
             <p>Vai para a conta do Google Ads que a loja conectou.</p>
@@ -82,11 +101,11 @@ export function FolhaDeLigar({ dados, publico, plataforma, aoFechar, aoLigar, ao
         ) : (
           <>
             <p className="[overflow-wrap:anywhere]">Vai para a conta de anúncios {conta ? (conta.nome ?? conta.id) : "escolhida"} da Meta.</p>
-            <p>{frasePendenteDoEnvioNaMeta(publico, dados.listaDeclaradaEm)}</p>
+            <p>{frasePendenteDoEnvioNaMeta(contado, dados.listaDeclaradaEm)}</p>
           </>
         )}
         <p>Nada sai agora: a rodada passa aos 43 minutos de cada hora.</p>
-        <p>{google ? "O Google" : "A Meta"} só usa lista com {MINIMO} pessoas ou mais: abaixo disso ela espera e sai sozinha quando chegar lá.</p>
+        <p>{avisoDoMinimo(publico, plataforma)}</p>
         {google &&
           (soExcluir(dados.publicos) ? (
             <p className="pn-aviso rounded-lg px-3 py-2 text-13">Esta conta do {nome} só pode observar e excluir com listas.</p>

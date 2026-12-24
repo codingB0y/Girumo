@@ -1,10 +1,10 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 
 import { useConfirmacao } from "@/components/painel/confirmacao";
 import type { PublicosDaLoja } from "@/lib/jornada/publicos/painel";
-import { AVISO_LISTAS_NA_META, painelDaMeta, temListaNaMeta, voltaDaMeta } from "@/lib/jornada/publicos/tela";
+import { painelDaMeta, perguntaDaConta, voltaDaMeta } from "@/lib/jornada/publicos/tela";
 import { authenticatedFetch } from "@/lib/supabase/client";
 
 import { BOTAO } from "../funil/alternar";
@@ -23,6 +23,8 @@ export function ConexaoDaMeta({ dados, aoMudar, recarregar }: Props) {
   const [recado, setRecado] = useState<Recado>(null);
   const [ocupado, setOcupado] = useState(false);
   const [trocando, setTrocando] = useState(false);
+  const [focarFrase, setFocarFrase] = useState(false);
+  const frase = useRef<HTMLParagraphElement>(null);
   const { meta, podeMudar } = dados;
   const etapa = painelDaMeta(meta, podeMudar);
   const outras = meta.contas.filter((c) => c.id !== meta.conta?.id);
@@ -38,6 +40,13 @@ export function ConexaoDaMeta({ dados, aoMudar, recarregar }: Props) {
     url.searchParams.delete("meta");
     window.history.replaceState(null, "", url);
   }, []);
+
+  // Os botões das contas somem depois de escolher: o foco vai para a frase que diz a conta.
+  useEffect(() => {
+    if (!focarFrase) return;
+    frase.current?.focus();
+    setFocarFrase(false);
+  }, [focarFrase]);
 
   async function conectar() {
     setOcupado(true);
@@ -59,8 +68,10 @@ export function ConexaoDaMeta({ dados, aoMudar, recarregar }: Props) {
   }
 
   async function escolher(contaId: string) {
-    if (meta.conta && temListaNaMeta(dados.publicos)) {
-      if (!(await pedirConfirmacao({ titulo: "Trocar de conta", texto: AVISO_LISTAS_NA_META, rotulo: "Trocar de conta" }))) return;
+    const texto = perguntaDaConta(dados.publicos, meta.contas.find((c) => c.id === contaId)?.nome ?? contaId);
+    if (texto) {
+      const titulo = meta.conta ? "Trocar de conta" : "Escolher a conta";
+      if (!(await pedirConfirmacao({ titulo, texto, rotulo: titulo }))) return;
     }
     setOcupado(true);
     setRecado(null);
@@ -71,13 +82,14 @@ export function ConexaoDaMeta({ dados, aoMudar, recarregar }: Props) {
     setTrocando(false);
     setRecado({ erro: false, texto: "Conta escolhida." });
     aoMudar(r.corpo as PublicosDaLoja);
+    setFocarFrase(true);
   }
 
   if (!etapa && !volta && !recado) return folhaDeConfirmacao;
   return (
     <div role="group" aria-label="Meta" className="space-y-2 border-t border-line-200 px-4 py-3 text-13 text-volt-950 sm:px-5">
-      {volta && <p role="status" className="pn-aviso rounded-lg px-3 py-2">{volta}</p>}
-      {etapa && <p className="[overflow-wrap:anywhere]">{etapa.frase}</p>}
+      {volta && meta.conexao !== "nao_liberada" && <p role="status" className="pn-aviso rounded-lg px-3 py-2">{volta}</p>}
+      {etapa && <p ref={frase} tabIndex={-1} className="[overflow-wrap:anywhere]">{etapa.frase}</p>}
       {etapa?.botao && (
         <button type="button" disabled={ocupado} onClick={conectar} className={PRINCIPAL}>{etapa.botao}</button>
       )}

@@ -5,6 +5,10 @@ import React, { useState } from "react";
 
 import { useConfirmacao } from "@/components/painel/confirmacao";
 
+/** O que desligar a Meta deixa para trás. A Jornada usa o mesmo, porque desligá-la também desconecta. */
+export const AVISO_DE_TIRAR_A_META =
+  "A conexão da loja é apagada. As listas de públicos que já estão na Meta continuam lá, e não conseguimos mais tirar ninguém delas. Se a loja não quiser isso, precisa apagá-las antes no Gerenciador de Anúncios, em Públicos.";
+
 /** Libera a conexão de anúncios da Meta por loja (só com a Jornada ligada). `enabled === null`: a leitura falhou. */
 export function TenantMetaAds({ tenantId, enabled }: { tenantId: string; enabled: boolean | null }) {
   const router = useRouter();
@@ -19,8 +23,7 @@ export function TenantMetaAds({ tenantId, enabled }: { tenantId: string; enabled
       enabled &&
       !(await pedirConfirmacao({
         titulo: "Tirar os anúncios da Meta",
-        texto:
-          "A conexão da loja é apagada. As listas de públicos que já estão na Meta continuam lá, e não conseguimos mais tirar ninguém delas. Se a loja não quiser isso, precisa apagá-las antes no Gerenciador de Anúncios, em Públicos.",
+        texto: AVISO_DE_TIRAR_A_META,
         rotulo: "Desconectar",
         destrutivo: true,
       }))

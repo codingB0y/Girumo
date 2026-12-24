@@ -98,11 +98,27 @@ type AvisoDaTela = Pick<AjustesDaJornada["aviso"], "ligado" | "vendaSemVisita" |
 /** A contagem gravada ainda não viu a declaração da loja. */
 export const antesDaDeclaracao = (p: PublicoDaTela, declaradaEm: string): boolean => !!p.contadaEm && Date.parse(p.contadaEm) < Date.parse(declaradaEm);
 
+/** Abaixo disto o Google e a Meta não usam a lista. */
+export const MINIMO = 100;
+/** Ligar zera `synced_at`: a próxima rodada reconta e já manda. */
+const NA_PROXIMA = "Na próxima rodada contamos de novo";
+const RECONTA_E_VAI = `${NA_PROXIMA} e, com ${MINIMO} ou mais, ela já vai.`;
+const JA_NA_META = `A lista já está na Meta: quem entrou de novo vai na próxima rodada. A Meta só a usa com ${MINIMO} ou mais.`;
+const jaNaMeta = (p: PublicoDaTela, plataforma?: Plataforma): boolean => plataforma === "meta" && !!p.meta?.jaExisteLa;
+
+/** O que a folha de ligar diz do mínimo da plataforma. */
+export function avisoDoMinimo(p: PublicoDaTela, plataforma: Plataforma): string {
+  if (jaNaMeta(p, plataforma)) return JA_NA_META;
+  const quem = plataforma === "meta" ? "A Meta" : "O Google";
+  return `${quem} só usa lista com ${MINIMO} pessoas ou mais: abaixo disso ela espera e sai sozinha quando chegar lá.`;
+}
+
 /** O que a folha de ligar diz sobre o total. Sem a declaração, `liberadas` é zero ou parcial: não vale como total. */
-export function quantasPodemIr(p: PublicoDaTela, declaradaEm: string | null): string {
-  if (p.achadas !== null && (!declaradaEm || antesDaDeclaracao(p, declaradaEm))) {
+export function quantasPodemIr(p: PublicoDaTela, declaradaEm: string | null, plataforma?: Plataforma): string {
+  if (p.achadas !== null && (!declaradaEm || p.liberadas === null || antesDaDeclaracao(p, declaradaEm))) {
     const ate = `Até ${numero(p.achadas)} ${p.achadas === 1 ? "pessoa cumpre" : "pessoas cumprem"} a regra.`;
-    return declaradaEm ? `${ate} A contagem de quem pode ir é refeita em até um dia.` : `${ate} Quantas podem ir é contado depois desta declaração.`;
+    if (!declaradaEm) return `${ate} Quantas podem ir é contado depois desta declaração.`;
+    return `${ate} ${jaNaMeta(p, plataforma) ? `${NA_PROXIMA}.` : RECONTA_E_VAI}`;
   }
   return p.liberadas === null ? "A contagem sai na próxima rodada." : `${numero(p.liberadas)} ${p.liberadas === 1 ? "pessoa pode" : "pessoas podem"} ir.`;
 }
@@ -114,7 +130,11 @@ export function ninguemPodeIr(p: PublicoDaTela, aviso: AvisoDaTela | null): stri
     return "Ninguém pode ir: com o aviso ligado e a venda de quem nunca abriu o site desligada, só entra quem tocou em Pode.";
   }
   if (aviso && !aviso.listaDeclaradaEm) return "Ninguém pode ir: falta a loja declarar que pode usar a lista em anúncios.";
-  if (aviso?.listaDeclaradaEm && antesDaDeclaracao(p, aviso.listaDeclaradaEm)) return "A contagem é de antes da declaração; refaz sozinha em até um dia.";
+  if (aviso?.listaDeclaradaEm && antesDaDeclaracao(p, aviso.listaDeclaradaEm)) {
+    return p.google?.ligado || p.meta?.ligado
+      ? `A contagem é de antes da declaração. ${RECONTA_E_VAI}`
+      : "A contagem é de antes da declaração; refaz sozinha em até um dia.";
+  }
   return "Ninguém pode ir: falta telefone ou e-mail, ou a permissão da pessoa.";
 }
 
@@ -139,9 +159,6 @@ export function googlePronto(google: ResumoDasConversoes["google"] | null): stri
 }
 /** Onde a loja conecta o Google Ads e escolhe a conta. */
 export const HREF_DO_GOOGLE_ADS = "/painel/chat-do-site";
-
-/** Abaixo disto o Google não usa a lista. */
-export const MINIMO = 100;
 
 const ehDaMeta = (e: EnvioNaTela): e is EnvioDaMetaNaTela => "pendencia" in e;
 
@@ -252,19 +269,21 @@ export function voltaDaMeta(retorno: string | null): string | null {
 export function frasePendenteDoEnvioNaMeta(p: PublicoDaTela, declaradaEm: string | null): string {
   const contatos = (n: number) => `${numero(n)} ${n === 1 ? "contato" : "contatos"}`;
   const semContagem = !declaradaEm || antesDaDeclaracao(p, declaradaEm);
-  const quantos = semContagem
-    ? p.achadas === null ? "os contatos" : `até ${contatos(p.achadas)}`
-    : p.liberadas === null ? "os contatos" : contatos(p.liberadas);
+  const teto = p.achadas === null ? "os contatos" : `até ${contatos(p.achadas)}`;
+  const quantos = semContagem || p.liberadas === null ? teto : contatos(p.liberadas);
   return `Vamos mandar à Meta ${quantos} de clientes, embaralhados: ela só reconhece quem já tem conta. Quem se descadastra ou pede para ser esquecida sai sozinho. Se você desconectar a Meta, a lista fica lá até você apagar.`;
 }
 
-export function perguntaAoDesligar(p: PublicoDaTela, plataforma: Plataforma): string {
+export function perguntaAoDesligar(p: PublicoDaTela, plataforma: Plataforma, conexao: ConexaoDaMetaNosPublicos = "pronta"): string {
   if (plataforma === "google") {
     return `“${p.nome}”: ninguém mais entra; quem deixa de cumprir a regra ou de permitir ainda sai; o que sobrar no Google vence em 180 dias.`;
   }
-  return p.meta?.jaExisteLa
-    ? "Ninguém mais entra, e quem se descadastra ainda sai. A lista continua na Meta: para apagar, abra Públicos no Gerenciador de Anúncios."
-    : `“${p.nome}”: ninguém mais entra, e quem se descadastra ainda sai. A lista ainda não foi criada na Meta.`;
+  const pronta = conexao === "pronta";
+  if (!p.meta?.jaExisteLa) return `“${p.nome}”: ninguém mais entra${pronta ? ", e quem se descadastra ainda sai" : ""}. A lista ainda não foi criada na Meta.`;
+  const saidas = pronta
+    ? "Ninguém mais entra, e quem se descadastra ainda sai."
+    : "Ninguém mais entra. As saídas de quem se descadastra esperam a Meta ser conectada de novo.";
+  return `${saidas} A lista continua na Meta: para apagar, abra Públicos no Gerenciador de Anúncios.`;
 }
 
 /** Antes de desconectar ou de trocar de conta, com alguma lista já na Meta. */
@@ -272,17 +291,32 @@ export const AVISO_LISTAS_NA_META =
   "As listas que já estão na Meta continuam lá, e não conseguimos mais tirar ninguém delas. Se não quiser isso, apague-as antes no Gerenciador de Anúncios, em Públicos.";
 export const temListaNaMeta = (publicos: readonly PublicoDaTela[]): boolean => publicos.some((p) => p.meta?.jaExisteLa);
 
+/** A pergunta antes de escolher ou trocar a conta da Meta. `null` = nada a avisar. */
+export function perguntaDaConta(publicos: readonly PublicoDaTela[], conta: string): string | null {
+  const ligadas = publicos.filter((p) => p.meta?.ligado).length;
+  const vao = ligadas === 1
+    ? `1 lista ligada será criada e mandada para a conta ${conta} na próxima rodada.`
+    : `As ${numero(ligadas)} listas ligadas serão criadas e mandadas para a conta ${conta} na próxima rodada.`;
+  return [temListaNaMeta(publicos) && AVISO_LISTAS_NA_META, ligadas > 0 && vao].filter(Boolean).join(" ") || null;
+}
+
+/** O que falta na conexão, embaixo da situação. `null` = o erro já diz. */
+export const problemaNaCelula = (problema: string | null, erro: string | null): string | null =>
+  erro && /conectad|conecte|escolh/i.test(erro) ? null : problema;
+
 /** O que a tela de Anúncios acrescenta antes de desconectar, a partir da leitura dos públicos. `status: null` = sem resposta. */
 export function avisoAoDesconectar(status: number | null, corpo: unknown): string | null {
-  // Sem Jornada ou sem permissão não há o que ler.
-  if (status === 401 || status === 403 || status === 404) return null;
+  // Sem sessão ou permissão não há o que ler. Jornada desligada não apaga a lista que já está na Meta.
+  const desligada = status === 403 && (corpo as { code?: unknown } | null)?.code === "jornada_desligada";
+  if (!desligada && (status === 401 || status === 403 || status === 404)) return null;
   const publicos = (corpo as { publicos?: unknown } | null)?.publicos;
   if (status === 200 && Array.isArray(publicos)) return temListaNaMeta(publicos as PublicoDaTela[]) ? AVISO_LISTAS_NA_META : null;
   return "Se a loja mandou listas para a Meta, elas continuam lá, e não conseguimos mais tirar ninguém delas. Se não quiser isso, apague-as antes no Gerenciador de Anúncios, em Públicos.";
 }
 
 export function recadoDeLigada(p: PublicoDaTela | undefined, declaradaEm: string | null, plataforma: Plataforma): string {
-  if (p && declaradaEm && antesDaDeclaracao(p, declaradaEm)) return "Lista ligada. A contagem de quem pode ir é refeita em até um dia.";
+  if (p && jaNaMeta(p, plataforma)) return `Lista ligada. ${JA_NA_META}`;
+  if (p && (p.liberadas === null || (declaradaEm && antesDaDeclaracao(p, declaradaEm)))) return `Lista ligada. ${RECONTA_E_VAI}`;
   if (p?.liberadas != null && p.liberadas < MINIMO) {
     const quem = plataforma === "meta" ? "A Meta" : "O Google";
     return `Lista ligada. ${quem} só usa com ${MINIMO} pessoas ou mais: ela sai quando chegar lá.`;
