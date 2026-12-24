@@ -5,7 +5,9 @@ import { after, before, beforeEach, test } from "node:test";
 
 import type { LinhaDeGasto } from "@/lib/jornada/gasto/casar";
 
-import { contasDeAnuncio, gravarGasto, lojasParaLerGasto, marcarConta, marcarLeitura, palavrasDosCliques, salvarConta } from "./jornada-gasto";
+import {
+  apontarNome, contasDeAnuncio, gravarGasto, incluirConta, lojasParaLerGasto, marcarConta, marcarLeitura, palavrasDosCliques, salvarConta,
+} from "./jornada-gasto";
 
 const LOJA = "aaaaaaaa-0000-4000-8000-000000000001";
 const CONTA = "1000000001";
@@ -119,19 +121,22 @@ test("marcarConta e marcarLeitura: só a loja e a plataforma; sem conta, todas a
 test("contasDeAnuncio: fora de real ou de São Paulo não soma, e diz por quê", async () => {
   const conta = (o: object) => ({
     platform: "google", account_id: CONTA, account_name: "Loja Exemplo", currency: "BRL", timezone: "America/Sao_Paulo", tax_pct: 13.83,
-    status: "ativa", last_sync_at: null, last_error: null, ...o,
+    included: true, counts: true, status: "ativa", last_sync_at: null, last_error: null, ...o,
   });
-  respostas = [[200, [conta({}), conta({ currency: "USD", tax_pct: null }), conta({ timezone: "America/New_York" }), conta({ currency: null })]]];
+  respostas = [[200, [conta({}), conta({ currency: "USD", tax_pct: null, counts: false }), conta({ timezone: "America/New_York", counts: false }),
+    conta({ currency: null, counts: false }), conta({ included: false, counts: false }), conta({ timezone: "America/Bahia" })]]];
   const r = await contasDeAnuncio(LOJA);
   assert.equal(chamadas[0].busca.get("tenant_id"), `eq.${LOJA}`);
   assert.deepEqual(r[0], {
     plataforma: "google", id: CONTA, nome: "Loja Exemplo", moeda: "BRL", fuso: "America/Sao_Paulo", impostoPct: 13.83, status: "ativa",
-    ultimaLeitura: null, erro: null, somaNoTotal: true, aviso: null,
+    ultimaLeitura: null, erro: null, incluida: true, somaNoTotal: true, aviso: null,
   });
-  assert.deepEqual(r.map((c) => c.somaNoTotal), [true, false, false, false]);
+  assert.deepEqual(r.map((c) => c.somaNoTotal), [true, false, false, false, false, true]);
   assert.equal(r[1].aviso, "Esta conta está em USD. O gasto dela fica guardado e não entra na soma.");
   assert.equal(r[2].aviso, "Esta conta está no fuso America/New_York. O gasto dela fica guardado e não entra na soma.");
   assert.equal(r[3].aviso, "Esta conta está sem moeda ou sem fuso. O gasto dela fica guardado e não entra na soma.");
+  assert.equal(r[4].aviso, "Esta conta está fora da soma. O gasto dela fica guardado.");
+  assert.equal(r[5].aviso, null);
 });
 
 test("lojasParaLerGasto: Jornada ligada e conta do Google escolhida; nenhuma ligada, uma leitura só", async () => {
@@ -153,4 +158,18 @@ test("erro do banco sobe só com o código", async () => {
   await assert.rejects(gravarGasto(LOJA, "google", [LINHA], JANELA), /^Error: journey_spend_save: 22023$/);
   await assert.rejects(palavrasDosCliques(LOJA, ["g"]), /^Error: google_click_keywords: 22023$/);
   await assert.rejects(contasDeAnuncio(LOJA), /^Error: ad_accounts: 22023$/);
+});
+
+test("incluirConta mexe só naquela conta da loja; apontarNome liga e desfaz", async () => {
+  respostas = [[200, []], [200, null], [200, null]];
+  await incluirConta(LOJA, "google", CONTA, false);
+  assert.deepEqual(chamadas[0].corpo, { included: false });
+  assert.deepEqual([chamadas[0].busca.get("tenant_id"), chamadas[0].busca.get("account_id")], [`eq.${LOJA}`, `eq.${CONTA}`]);
+  await apontarNome(LOJA, "Kit", { plataforma: "google", id: "14" });
+  await apontarNome(LOJA, "Kit", null);
+  assert.equal(chamadas[1].caminho, "rpc/journey_spend_pick");
+  assert.deepEqual(chamadas.slice(1).map((c) => c.corpo), [
+    { p_tenant: LOJA, p_platform: "google", p_id: "14", p_name: "Kit" },
+    { p_tenant: LOJA, p_platform: null, p_id: null, p_name: "Kit" },
+  ]);
 });

@@ -24,7 +24,9 @@ export type ContaDeAnuncio = {
   status: "ativa" | "reautorizar" | "erro";
   ultimaLeitura: string | null;
   erro: string | null;
-  /** A mesma regra de `journey_spend_campaigns`. */
+  /** Falso = a loja tirou a conta da soma (`incluirConta`). */
+  incluida: boolean;
+  /** `ad_accounts.counts`: o banco decide. */
   somaNoTotal: boolean;
   /** A frase da tela quando o gasto não entra na soma. */
   aviso: string | null;
@@ -140,9 +142,24 @@ export async function marcarLeitura(tenantId: string, plataforma: Plataforma, co
   await mudarConta(tenantId, plataforma, contaId, { last_sync_at: quando.toISOString() });
 }
 
-function avisoDaConta(moeda: string | null, fuso: string | null): string | null {
-  if (moeda === "BRL" && fuso === "America/Sao_Paulo") return null;
-  const onde = !moeda || !fuso ? "sem moeda ou sem fuso" : moeda !== "BRL" ? `em ${moeda}` : `no fuso ${fuso}`;
+/** A loja tira da soma a conta escolhida por engano, ou a põe de volta. O gasto fica guardado. */
+export async function incluirConta(tenantId: string, plataforma: Plataforma, contaId: string, incluida: boolean): Promise<void> {
+  await mudarConta(tenantId, plataforma, contaId, { included: incluida });
+}
+
+/** Liga à mão um nome do link a uma campanha; ele sai das outras da loja. `campanha` nula desfaz. */
+export async function apontarNome(tenantId: string, nome: string, campanha: { plataforma: Plataforma; id: string } | null): Promise<void> {
+  const { error } = await getSupabaseAdmin().rpc("journey_spend_pick", {
+    p_tenant: tenantId, p_platform: campanha?.plataforma ?? null, p_id: campanha?.id ?? null, p_name: nome,
+  });
+  if (error) throw falha("journey_spend_pick", error);
+}
+
+function avisoDaConta(l: { counts: boolean; included: boolean; currency: string | null; timezone: string | null }): string | null {
+  if (l.counts) return null;
+  if (!l.included) return "Esta conta está fora da soma. O gasto dela fica guardado.";
+  const onde =
+    !l.currency || !l.timezone ? "sem moeda ou sem fuso" : l.currency !== "BRL" ? `em ${l.currency}` : `no fuso ${l.timezone}`;
   return `Esta conta está ${onde}. O gasto dela fica guardado e não entra na soma.`;
 }
 
@@ -150,20 +167,20 @@ function avisoDaConta(moeda: string | null, fuso: string | null): string | null 
 export async function contasDeAnuncio(tenantId: string): Promise<ContaDeAnuncio[]> {
   const { data, error } = await getSupabaseAdmin()
     .from(CONTAS)
-    .select("platform, account_id, account_name, currency, timezone, tax_pct, status, last_sync_at, last_error")
+    .select("platform, account_id, account_name, currency, timezone, tax_pct, included, counts, status, last_sync_at, last_error")
     .eq("tenant_id", tenantId)
     .order("platform")
     .order("account_id");
   if (error) throw falha(CONTAS, error);
   type Linha = {
     platform: Plataforma; account_id: string; account_name: string | null; currency: string | null; timezone: string | null;
-    tax_pct: number | string | null; status: ContaDeAnuncio["status"]; last_sync_at: string | null; last_error: string | null;
+    tax_pct: number | string | null; included: boolean; counts: boolean; status: ContaDeAnuncio["status"]; last_sync_at: string | null; last_error: string | null;
   };
   return ((data ?? []) as Linha[]).map((l) => {
-    const aviso = avisoDaConta(l.currency, l.timezone);
     return {
       plataforma: l.platform, id: l.account_id, nome: l.account_name, moeda: l.currency, fuso: l.timezone, impostoPct: l.tax_pct === null ? null : Number(l.tax_pct),
-      status: l.status, ultimaLeitura: l.last_sync_at, erro: l.last_error, somaNoTotal: aviso === null, aviso,
+      status: l.status, ultimaLeitura: l.last_sync_at, erro: l.last_error, incluida: l.included,
+      somaNoTotal: l.counts, aviso: avisoDaConta(l),
     };
   });
 }

@@ -36,9 +36,11 @@ Rota `GET /api/cron/anuncios` (contrato acima), tarefa `lib/jornada/gasto/google
   lançamento à mão da campanha dela é ignorado, também quando ela não gastou: a plataforma não manda linha zerada. Fora
   desses dias entra pela proporção. O G2 com planilha só chama `marcarLeitura` se os dias lidos forem contínuos. `ad_spend`
   não diz a plataforma: lançamento do TikTok com o nome de uma campanha do Google também é trocado, e a tela precisa avisar;
-- **conta trocada:** o gasto da conta antiga fica guardado e continua somando;
-- **nome:** `ad_entities.keys` sai sozinha de `known_names`, `name` e do id. Ligar à mão um nome que duas campanhas têm não
-  desempata (as duas já o têm): falta decidir onde guardar a escolha antes do G4;
+- **conta trocada ou errada:** o gasto da antiga continua somando até a loja a desligar: `incluirConta(tenantId, plataforma,
+  contaId, false)`. Quem decide se a conta soma é a coluna `ad_accounts.counts` (moeda, fuso do Brasil em UTC-3 e
+  `included`); a regra não se repete em outro lugar;
+- **nome repetido:** `apontarNome(tenantId, nome, { plataforma, id })` liga o nome a uma campanha e o tira das outras; `null`
+  desfaz. A ordem é: anúncio, `picks`, `keys` (sai sozinha de `known_names`, `name` e do id). `picks` só por essa função;
 - **limites do Google:** página fixa de 10.000 linhas (`page_size` é recusado); 15.000 operações por dia no projeto inteiro
   (cada fatia de 7 dias gasta três consultas); linha com todas as métricas zeradas não vem; número inteiro vem como texto e
   zero pode ser omitido; a parte de buscas perdidas vai até 0,9, e acima disso vem 0,9001.

@@ -18,9 +18,15 @@ create table if not exists public.ad_accounts (
   currency     text,
   timezone     text,
   tax_pct      numeric(5,2),
+  -- A loja desliga a conta escolhida por engano. Conta trocada continua somando até ela desligar.
+  included     boolean not null default true,
   status       text not null default 'ativa',
   last_sync_at timestamptz,
   last_error   text,
+  -- Se o gasto dela entra na soma: a única cópia da regra. Os fusos são os do Brasil em UTC-3, onde o dia é o mesmo.
+  counts       boolean not null generated always as (included and coalesce(currency = 'BRL' and timezone in (
+    'America/Sao_Paulo', 'America/Bahia', 'America/Fortaleza', 'America/Recife', 'America/Maceio', 'America/Belem',
+    'America/Araguaina', 'America/Santarem'), false)) stored,
   constraint ad_accounts_pkey primary key (tenant_id, platform, account_id),
   constraint ad_accounts_plataforma_valida check (platform in ('google', 'meta')),
   constraint ad_accounts_conta_tamanho check (char_length(account_id) between 1 and 64),
@@ -29,7 +35,7 @@ create table if not exists public.ad_accounts (
   constraint ad_accounts_erro_tamanho check (char_length(last_error) <= 200)
 );
 comment on table public.ad_accounts is
-  'Jornada: conta de anúncios de onde o gasto é lido. Fora de BRL ou de America/Sao_Paulo o gasto fica guardado e journey_spend não soma. Só service_role.';
+  'Jornada: conta de anúncios de onde o gasto é lido. Com counts falso (moeda, fuso ou included) o gasto fica guardado e journey_spend não soma. Só service_role.';
 comment on column public.ad_accounts.tax_pct is 'Imposto por cima do gasto, em %. Nulo = sem imposto. journey_spend já devolve com ele.';
 
 -- 2) Campanha, conjunto e anúncio, com todo nome já visto. keys sai sozinha dos nomes: é o que, no texto do link, quer
@@ -53,6 +59,7 @@ create table if not exists public.ad_entities (
   parent_id   text,
   name        text,
   known_names text[] not null default '{}',
+  picks       text[] not null default '{}',
   status      text,
   synced_at   timestamptz not null default now(),
   keys        text[] not null generated always as (public.journey_name_keys(known_names, name, external_id)) stored,
@@ -61,14 +68,17 @@ create table if not exists public.ad_entities (
     references public.ad_accounts (tenant_id, platform, account_id) on delete cascade,
   constraint ad_entities_tipo_valido check (kind in ('campanha', 'conjunto', 'anuncio')),
   constraint ad_entities_id_tamanho check (char_length(external_id) between 1 and 64),
-  constraint ad_entities_nomes_teto check (cardinality(known_names) <= 20)
+  constraint ad_entities_nomes_teto check (cardinality(known_names) <= 20),
+  constraint ad_entities_apontados_teto check (cardinality(picks) <= 50 and (kind = 'campanha' or picks = '{}'))
 );
 comment on column public.ad_entities.known_names is
-  'Todo nome já visto, mais os que a loja ligar à mão. É por eles que o texto do link acha a campanha renomeada.';
+  'Todo nome já visto. É por eles que o texto do link acha a campanha renomeada.';
+comment on column public.ad_entities.picks is
+  'Nomes que a loja apontou à mão para esta campanha, já como journey_campaign_key. Um nome aponta para uma campanha só na loja: gravar por journey_spend_pick.';
 
 -- O id do anúncio chega sem a plataforma, que vem antes dele na chave primária.
 create index if not exists ad_entities_external_idx on public.ad_entities (tenant_id, external_id, kind);
-create index if not exists ad_entities_keys_idx on public.ad_entities using gin (keys) where kind = 'campanha';
+create index if not exists ad_entities_keys_idx on public.ad_entities using gin (keys, picks) where kind = 'campanha';
 
 -- 3) O gasto por dia. Conjunto e anúncio vazios ('') = a linha da campanha: o que o Google cobrou nela e não está em
 --    nenhum anúncio (campanha sem anúncio por palavra, arredondamento). Por isso o valor pode ser negativo em centavos.
@@ -246,6 +256,38 @@ $$;
 comment on function public.journey_spend_save(uuid, text, text, date, date, jsonb) is
   'Jornada: grava o gasto diário de uma conta e os nomes de campanha, conjunto e anúncio, numa transação. Só service_role.';
 
+-- 6b) A loja aponta um nome para uma campanha, e ele sai das outras. p_id nulo = desfaz.
+create or replace function public.journey_spend_pick(p_tenant uuid, p_platform text, p_id text, p_name text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_chave text := public.journey_campaign_key(p_name);
+begin
+  if p_tenant is null or v_chave is null or char_length(v_chave) > 500 or (p_platform is null) <> (p_id is null) then
+    raise exception 'nome invalido' using errcode = '22023';
+  end if;
+  -- As mesmas travas de journey_spend_save, sempre nesta ordem: as duas mexem nas mesmas linhas.
+  perform pg_advisory_xact_lock(hashtextextended('journey_spend:' || p_tenant::text || ':google', 0));
+  perform pg_advisory_xact_lock(hashtextextended('journey_spend:' || p_tenant::text || ':meta', 0));
+  if p_id is not null and not exists (
+       select 1 from public.ad_entities e
+        where e.tenant_id = p_tenant and e.platform = p_platform and e.kind = 'campanha' and e.external_id = p_id) then
+    raise exception 'campanha inexistente' using errcode = '22023';
+  end if;
+  update public.ad_entities e set picks = array_remove(e.picks, v_chave)
+   where e.tenant_id = p_tenant and e.kind = 'campanha' and e.picks @> array[v_chave]
+     and (e.platform, e.external_id) is distinct from (p_platform, p_id);
+  update public.ad_entities e set picks = e.picks || v_chave
+   where e.tenant_id = p_tenant and e.platform = p_platform and e.kind = 'campanha' and e.external_id = p_id
+     and not e.picks @> array[v_chave];
+end;
+$$;
+comment on function public.journey_spend_pick(uuid, text, text, text) is
+  'Jornada: liga à mão um nome do link a uma campanha e o tira das outras da loja; sem campanha, desfaz. Só service_role.';
+
 -- 7) As campanhas com gasto lido que podem entrar na soma, com um nome só de cada uma: é por ele que os relatórios juntam
 --    gasto e visita. Nome que também serve, ou já serviu, a outra campanha ganha o id: sem isso o texto repetido, que
 --    não escolhe ninguém, cairia na que se chama assim hoje.
@@ -264,7 +306,7 @@ as $$
                   join public.ad_accounts a on a.tenant_id = o.tenant_id and a.platform = o.platform and a.account_id = o.account_id
                  where o.tenant_id = p_tenant and o.kind = 'campanha' and (o.platform <> p_platform or o.external_id <> p_id)
                    and o.keys @> n.chave
-                   and a.currency = 'BRL' and a.timezone = 'America/Sao_Paulo')
+                   and a.counts)
               then n.nome || ' (' || p_id || ')' else n.nome end
     from n;
 $$;
@@ -272,7 +314,7 @@ comment on function public.journey_spend_label(uuid, text, text, text) is
   'Jornada: o nome único de uma campanha nos relatórios. Só service_role.';
 
 create or replace function public.journey_spend_campaigns(p_tenant uuid)
-returns table (platform text, campaign_id text, campaign text, tax_pct numeric, chaves text[], lido_de date, lido_ate date)
+returns table (platform text, campaign_id text, campaign text, tax_pct numeric, chaves text[], picks text[], lido_de date, lido_ate date)
 language sql
 stable
 security definer
@@ -284,9 +326,9 @@ as $$
            (select min(d.day) from public.ad_spend_daily d
              where d.tenant_id = p_tenant and d.platform = a.platform and d.account_id = a.account_id) as lido_de
       from public.ad_accounts a
-     where a.tenant_id = p_tenant and a.currency = 'BRL' and a.timezone = 'America/Sao_Paulo'
+     where a.tenant_id = p_tenant and a.counts
   )
-  select e.platform, e.external_id, public.journey_spend_label(p_tenant, e.platform, e.external_id, e.name), c.tax_pct, e.keys,
+  select e.platform, e.external_id, public.journey_spend_label(p_tenant, e.platform, e.external_id, e.name), c.tax_pct, e.keys, e.picks,
          c.lido_de, c.lido_ate
     from public.ad_entities e
     join contas c on c.platform = e.platform and c.account_id = e.account_id
@@ -325,10 +367,17 @@ as $$
               from public.ad_spend s where s.tenant_id = p_tenant) g
      where g.starts_on <= p_ate and g.ends_on >= p_de
   ),
+  textos as materialized (
+    select y.*, k.chave, false as apontado from campanhas y cross join lateral unnest(y.chaves) as k(chave)
+    union all
+    select y.*, k.chave, true from campanhas y cross join lateral unnest(y.picks) as k(chave)
+  ),
   candidatas as materialized (
     select m.chave, c.platform, c.campaign_id, c.campaign, c.lido_de, c.lido_ate
       from (select distinct x.chave from lancamentos x) m
-      join (select y.*, k.chave from campanhas y cross join lateral unnest(y.chaves) as k(chave)) c on c.chave = m.chave
+      join textos c on c.chave = m.chave
+     -- O nome apontado à mão ganha dos que a campanha já teve.
+     where c.apontado or not exists (select 1 from textos o where o.chave = c.chave and o.apontado)
   ),
   -- union: o dia que duas campanhas de mesmo nome leram sai uma vez só.
   trocados as (
@@ -366,7 +415,8 @@ $$;
 comment on function public.journey_spend(uuid, date, date) is
   'Jornada: a única fonte de gasto dos relatórios, por anúncio no período: o lido das plataformas e, nos dias sem leitura, o lançado à mão. Só service_role.';
 
--- 9) A campanha do gasto a que uma visita pertence: pelo anúncio; sem ele, pelo texto do link. Texto que serve a duas
+-- 9) A campanha do gasto a que uma visita pertence: pelo anúncio; sem ele, pelo texto do link, primeiro o
+--    que a loja apontou à mão. Texto que serve a duas
 --    campanhas não escolhe nenhuma.
 create or replace function public.journey_ad_match(p_tenant uuid, p_ad_id text, p_campaign text)
 returns text
@@ -390,15 +440,22 @@ begin
       join public.ad_entities c on c.tenant_id = p_tenant and c.platform = j.platform and c.kind = 'campanha' and c.external_id = j.parent_id
       join public.ad_accounts a on a.tenant_id = p_tenant and a.platform = c.platform and a.account_id = c.account_id
      where n.tenant_id = p_tenant and n.kind = 'anuncio' and n.external_id = p_ad_id
-       and a.currency = 'BRL' and a.timezone = 'America/Sao_Paulo';
+       and a.counts;
   end if;
   if v_n <> 1 then
     if v_chave is null then return null; end if;
     select count(*), min(c.platform), min(c.external_id), min(c.name) into v_n, v_plataforma, v_id, v_nome
       from public.ad_entities c
       join public.ad_accounts a on a.tenant_id = p_tenant and a.platform = c.platform and a.account_id = c.account_id
+     where c.tenant_id = p_tenant and c.kind = 'campanha' and c.picks @> array[v_chave]
+       and a.counts;
+  end if;
+  if v_n <> 1 then
+    select count(*), min(c.platform), min(c.external_id), min(c.name) into v_n, v_plataforma, v_id, v_nome
+      from public.ad_entities c
+      join public.ad_accounts a on a.tenant_id = p_tenant and a.platform = c.platform and a.account_id = c.account_id
      where c.tenant_id = p_tenant and c.kind = 'campanha' and c.keys @> array[v_chave]
-       and a.currency = 'BRL' and a.timezone = 'America/Sao_Paulo';
+       and a.counts;
   end if;
   if v_n = 1 then return public.journey_spend_label(p_tenant, v_plataforma, v_id, v_nome); end if;
   if v_n > 1 then return null; end if;
@@ -415,6 +472,8 @@ revoke all on function public.journey_name_keys(text[], text, text) from public,
 grant execute on function public.journey_name_keys(text[], text, text) to service_role;
 revoke all on function public.journey_spend_save(uuid, text, text, date, date, jsonb) from public, anon, authenticated;
 grant execute on function public.journey_spend_save(uuid, text, text, date, date, jsonb) to service_role;
+revoke all on function public.journey_spend_pick(uuid, text, text, text) from public, anon, authenticated;
+grant execute on function public.journey_spend_pick(uuid, text, text, text) to service_role;
 revoke all on function public.journey_spend_label(uuid, text, text, text) from public, anon, authenticated;
 grant execute on function public.journey_spend_label(uuid, text, text, text) to service_role;
 revoke all on function public.journey_spend_campaigns(uuid) from public, anon, authenticated;

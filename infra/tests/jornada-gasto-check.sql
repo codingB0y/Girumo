@@ -44,13 +44,13 @@ begin
   select string_agg(x.f, ', ') into v_ruins from unnest(array[
     'journey_spend(uuid, date, date)', 'journey_ad_match(uuid, text, text)', 'journey_spend_campaigns(uuid)',
     'journey_spend_save(uuid, text, text, date, date, jsonb)', 'journey_spend_label(uuid, text, text, text)',
-    'journey_name_keys(text[], text, text)']) as x(f)
+    'journey_name_keys(text[], text, text)', 'journey_spend_pick(uuid, text, text, text)']) as x(f)
    where to_regprocedure('public.' || x.f) is null;
   if v_ruins is not null then raise exception 'FALHOU: funções ausentes: %', v_ruins; end if;
   select string_agg(p.oid::regprocedure::text, ', ') into v_ruins from pg_proc p
    where p.pronamespace = 'public'::regnamespace
      and p.proname in ('journey_spend', 'journey_ad_match', 'journey_spend_campaigns', 'journey_spend_save', 'journey_spend_label',
-                       'journey_name_keys')
+                       'journey_name_keys', 'journey_spend_pick')
      and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute')
           or not has_function_privilege('service_role', p.oid, 'execute')
           or exists (select 1 from aclexplode(p.proacl) a where a.grantee = 0)
@@ -201,6 +201,52 @@ begin
   -- Planilha de dias mais velhos não troca o nome de hoje.
   perform public.journey_spend_save(pg_temp.ta(), 'google', '1000000001', '2026-11-01', '2026-11-01', jsonb_build_array(pg_temp.l('2026-11-01', '12', 'Vitrine velha', 1)));
   perform pg_temp.igual('nome de hoje fica', public.journey_ad_match(pg_temp.ta(), null, 'vitrine velha'), 'Vitrine');
+end $$;
+
+-- 7c) Nome repetido, ligado à mão: vale a escolha, no texto do link e no lançamento à mão, e um nome é de uma campanha só.
+do $$
+begin
+  perform public.journey_spend_pick(pg_temp.ta(), 'google', '14', ' KIT ');
+  perform pg_temp.igual('apontado', public.journey_ad_match(pg_temp.ta(), null, 'Kit'), 'KIT (14)');
+  perform pg_temp.igual('o anúncio ganha do apontado', public.journey_ad_match(pg_temp.ta(), '33', 'Kit'), 'Kit (13)');
+  insert into public.ad_spend (tenant_id, utm_campaign, starts_on, ends_on, amount) values (pg_temp.ta(), 'kit', '2026-11-13', '2026-11-13', 6);
+  perform pg_temp.igual('lançamento segue o apontado', (select s.campaign from public.journey_spend(pg_temp.ta(), '2026-11-13', '2026-11-13') s), 'KIT (14)');
+  perform public.journey_spend_pick(pg_temp.ta(), 'google', '13', 'kit');
+  perform public.journey_spend_pick(pg_temp.ta(), 'google', '13', 'kit');
+  perform pg_temp.igual('mudou de campanha', public.journey_ad_match(pg_temp.ta(), null, 'Kit'), 'Kit (13)');
+  perform pg_temp.igual('um nome, uma campanha', (select count(*) from public.ad_entities e, unnest(e.picks) p where e.tenant_id = pg_temp.ta() and p = 'kit'), 1::bigint);
+  -- Texto que nenhuma campanha teve também pode ser ligado; a leitura seguinte não apaga a escolha.
+  perform public.journey_spend_pick(pg_temp.ta(), 'google', '13', 'link antigo');
+  perform public.journey_spend_save(pg_temp.ta(), 'google', '1000000001', '2026-12-13', '2026-12-13', jsonb_build_array(
+    pg_temp.l('2026-12-13', '13', 'Kit', 7, '23', '33'), pg_temp.l('2026-12-13', '14', 'KIT ', 8, '24', '34')));
+  perform pg_temp.igual('a leitura mantém a escolha', public.journey_ad_match(pg_temp.ta(), null, 'Link  Antigo'), 'Kit (13)');
+  begin
+    perform public.journey_spend_pick(pg_temp.tb(), 'google', '13', 'kit');
+    raise exception 'FALHOU: apontou para campanha de outra loja';
+  exception when sqlstate '22023' then null; end;
+  perform pg_temp.igual('a outra loja não mexeu', public.journey_ad_match(pg_temp.ta(), null, 'Kit'), 'Kit (13)');
+  perform public.journey_spend_pick(pg_temp.ta(), null, null, 'kit');
+  perform pg_temp.igual('desfeito volta a ser repetido', public.journey_ad_match(pg_temp.ta(), null, 'Kit'), null::text);
+end $$;
+
+-- 7d) Conta desligada pela loja sai da soma, e o lançado à mão volta a contar; ligada de novo, tudo volta. Fuso do Brasil em UTC-3 soma.
+do $$
+declare
+  v_antes numeric := pg_temp.soma(pg_temp.ta());
+begin
+  update public.ad_accounts set included = false where tenant_id = pg_temp.ta() and account_id = '1000000001';
+  perform pg_temp.igual('desligada não soma', pg_temp.soma(pg_temp.ta(), plataforma => 'google'), 0.00);
+  perform pg_temp.igual('desligada não casa pelo anúncio', public.journey_ad_match(pg_temp.ta(), '37', null), null::text);
+  perform pg_temp.igual('desligada devolve o lançado à mão', pg_temp.soma(pg_temp.ta(), plataforma => 'manual'),
+    (public.attribution_report(pg_temp.ta(), '2026-12-01', '2026-12-31') #>> '{total,gasto}')::numeric);
+  update public.ad_accounts set included = true where tenant_id = pg_temp.ta() and account_id = '1000000001';
+  perform pg_temp.igual('ligada de novo', pg_temp.soma(pg_temp.ta()), v_antes);
+  update public.ad_accounts set timezone = 'America/Bahia' where tenant_id = pg_temp.ta() and account_id = '1000000003';
+  perform pg_temp.igual('fuso da Bahia soma', pg_temp.soma(pg_temp.ta()), v_antes + 999);
+  update public.ad_accounts set timezone = 'America/Manaus' where tenant_id = pg_temp.ta() and account_id = '1000000003';
+  perform pg_temp.igual('fuso de Manaus não soma', pg_temp.soma(pg_temp.ta()), v_antes);
+  update public.ad_accounts set timezone = null where tenant_id = pg_temp.ta() and account_id = '1000000003';
+  perform pg_temp.igual('sem fuso não soma', pg_temp.soma(pg_temp.ta()), v_antes);
 end $$;
 
 -- 8) known_names para em 20 e o nome atual está sempre lá; imposto por cima do gasto quando a loja informa.
