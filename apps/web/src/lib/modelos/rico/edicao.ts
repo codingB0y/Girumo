@@ -76,17 +76,32 @@ export type Tabela = { cabecalho: string[]; linhas: string[][] };
 
 const COLUNAS_MAX = 8;
 const LINHAS_DA_TABELA_MAX = 60;
+const CABECALHO_MAX = 120;
+const CELULA_MAX = 500;
 
-const celulas = (linha: string, max: number): string[] =>
-  linha.split(/(?<!\\)\||\t/).slice(0, COLUNAS_MAX).map((c) => c.replaceAll("\\|", "|").trim().slice(0, max));
+const celulas = (linha: string): string[] => linha.split(/(?<!\\)\||\t/).map((c) => c.replaceAll("\\|", "|").trim());
 
-/** Uma linha por linha, colunas separadas por `|` (ou tabulação, de planilha). A primeira é o cabeçalho. */
+/** Uma linha por linha, colunas separadas por `|` (ou tabulação, de planilha). A primeira é o cabeçalho. Não corta. */
 export function linhasDaTabela(texto: string): Tabela {
   const [primeira, ...resto] = texto.split("\n").filter((l) => l.trim());
-  return {
-    cabecalho: primeira === undefined ? [] : celulas(primeira, 120),
-    linhas: resto.slice(0, LINHAS_DA_TABELA_MAX).map((l) => celulas(l, 500)),
-  };
+  return { cabecalho: primeira === undefined ? [] : celulas(primeira), linhas: resto.map(celulas) };
+}
+
+/** Por que o texto não cabe numa tabela; null = cabe. Quem digita é avisado: nada é cortado. */
+export function recusaDaTabela(texto: string): string | null {
+  const { cabecalho, linhas } = linhasDaTabela(texto);
+  if ([cabecalho, ...linhas].some((l) => l.length > COLUNAS_MAX)) return `Não cabe: a tabela vai até ${COLUNAS_MAX} colunas.`;
+  if (linhas.length > LINHAS_DA_TABELA_MAX) return `Não cabe: a tabela vai até ${LINHAS_DA_TABELA_MAX} linhas além do cabeçalho.`;
+  if (cabecalho.some((c) => c.length > CABECALHO_MAX)) return `Não cabe: cada título de coluna vai até ${CABECALHO_MAX} caracteres.`;
+  if (linhas.some((l) => l.some((c) => c.length > CELULA_MAX))) return `Não cabe: cada célula vai até ${CELULA_MAX} caracteres.`;
+  return null;
+}
+
+/** O mesmo para um texto de um item por linha. */
+export function recusaDasLinhas(texto: string, max: number, tamanho: number): string | null {
+  const linhas = texto.split("\n");
+  if (linhas.length > max) return `Não cabe: este bloco vai até ${max} linhas.`;
+  return linhas.some((l) => l.length > tamanho) ? `Não cabe: cada linha vai até ${tamanho} caracteres.` : null;
 }
 
 export function textoDaTabela({ cabecalho, linhas }: Tabela): string {
@@ -97,6 +112,15 @@ export function textoDaTabela({ cabecalho, linhas }: Tabela): string {
 }
 
 // ------------------------------------------------------------------- colar
+
+/** O campo onde se cola: o texto dele, a seleção e o teto. */
+export type OndeSeCola = { valor: string; inicio: number; fim: number; max: number };
+
+/** Texto sem HTML que deve virar blocos: tem parágrafos separados por linha em branco, ou não cabe no campo. */
+export function pedeBlocos(plano: string, { valor, inicio, fim, max }: OndeSeCola): boolean {
+  const texto = plano.replace(/\r\n?/g, "\n");
+  return /\n[^\S\n]*\n/.test(texto.trim()) || valor.length - (fim - inicio) + texto.length > max;
+}
 
 /** O colado tem mais do que um texto corrido: vale virar bloco em vez de colar como texto. */
 export function temFormato({ blocos }: Colado): boolean {

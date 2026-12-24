@@ -4,7 +4,7 @@ import { chaveDoBloco, idDoCampo, mudarBloco, mudarCampo } from "@/lib/modelos/e
 import { valorNoCaminho } from "@/lib/modelos/contexto";
 import { blocoVazio } from "@/lib/modelos/rico/blocos";
 import { htmlParaBlocos, textoParaBlocos, type Colado } from "@/lib/modelos/rico/colar";
-import { avisoDoColado, blocoNovo, juntarColados, temFormato, type TipoDeBloco } from "@/lib/modelos/rico/edicao";
+import { avisoDoColado, blocoNovo, juntarColados, pedeBlocos, temFormato, type TipoDeBloco } from "@/lib/modelos/rico/edicao";
 import type { BlocoRico, Campo, Conteudo } from "@/lib/modelos/tipos";
 
 import { BlocoDoTexto, EscolhaDeTipo, itensDoBloco, type Acoes } from "./bloco-rico";
@@ -77,7 +77,16 @@ export function CampoRico({ campo, caminho, valor, form }: Props) {
       },
       colar(i, e: ClipboardEvent<HTMLTextAreaElement>) {
         const html = e.clipboardData.getData("text/html");
-        if (!html) return;
+        if (!html) {
+          const plano = e.clipboardData.getData("text/plain");
+          const { selectionStart: inicio, selectionEnd: fim, value: valor, maxLength } = e.currentTarget;
+          // Lista não tem `maxLength`: o que passa do teto dela é recusado na própria caixa.
+          if (maxLength < 0 || !pedeBlocos(plano, { valor, inicio, fim, max: maxLength })) return;
+          e.preventDefault();
+          const onde = blocoVazio(atual.current[i]) ? i : i + 1;
+          setAviso({ onde, texto: `O texto colado virou blocos para não perder nada. ${entrar(i, textoParaBlocos(plano))}` });
+          return;
+        }
         const lido = lerHtml(html);
         // Texto corrido sem formato: a colagem normal já faz o certo.
         if (!temFormato(lido) && !lido.fotosFora) return;

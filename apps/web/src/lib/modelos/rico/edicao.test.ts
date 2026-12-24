@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import type { BlocoRico } from "../tipos";
 import {
-  avisoDoColado, blocoNovo, envolver, juntarColados, linhasDaTabela, temFormato, textoDaTabela, TIPOS_DE_BLOCO,
+  avisoDoColado, blocoNovo, envolver, juntarColados, linhasDaTabela, pedeBlocos, recusaDaTabela, recusaDasLinhas, temFormato, textoDaTabela, TIPOS_DE_BLOCO,
 } from "./edicao";
 import { BLOCO } from "./blocos";
 
@@ -39,12 +39,33 @@ test("tabela: vai e volta, também com barra dentro da célula", () => {
   assert.deepEqual(linhasDaTabela(textoDaTabela(t)), t);
 });
 
-test("tabela: tetos de colunas, linhas e letras", () => {
-  const t = linhasDaTabela([Array(10).fill("x".repeat(600)).join("|"), ...Array(70).fill("a|b")].join("\n"));
-  assert.equal(t.cabecalho.length, 8);
-  assert.equal(t.cabecalho[0].length, 120);
-  assert.equal(t.linhas.length, 60);
+test("tabela e lista acima do teto: nada é cortado, a mudança é recusada com o motivo", () => {
+  const larga = [Array(10).fill("x".repeat(600)).join("|"), ...Array(70).fill("a|b")].join("\n");
+  const t = linhasDaTabela(larga);
+  assert.equal(t.cabecalho.length, 10);
+  assert.equal(t.cabecalho[0].length, 600);
+  assert.equal(t.linhas.length, 70);
+  assert.match(recusaDaTabela(Array(9).fill("a").join("|"))!, /8 colunas/);
+  assert.match(recusaDaTabela(["a", ...Array(61).fill("b")].join("\n"))!, /60 linhas/);
+  assert.match(recusaDaTabela("x".repeat(121))!, /120 caracteres/);
+  assert.match(recusaDaTabela(`a\n${"x".repeat(501)}`)!, /500 caracteres/);
+  assert.equal(recusaDaTabela(["a|b", ...Array(60).fill("c|d")].join("\n")), null);
+  assert.match(recusaDasLinhas(Array(51).fill("i").join("\n"), 50, 2000)!, /50 linhas/);
+  assert.match(recusaDasLinhas(`ok\n${"a".repeat(2001)}`, 50, 2000)!, /2000 caracteres/);
+  assert.equal(recusaDasLinhas(Array(50).fill("i").join("\n"), 50, 2000), null);
 });
+
+test("texto sem HTML vira blocos quando tem parágrafos separados ou não cabe", () => {
+  const onde = { valor: "abc", inicio: 3, fim: 3, max: 20 };
+  assert.equal(pedeBlocos("um só", onde), false);
+  assert.equal(pedeBlocos("uma\nquebra", onde), false);
+  assert.equal(pedeBlocos("um\n\ndois", onde), true);
+  assert.equal(pedeBlocos("um\r\n \r\ndois", onde), true);
+  assert.equal(pedeBlocos("\n\nsó as pontas\n\n", { ...onde, max: 30 }), false);
+  assert.equal(pedeBlocos("x".repeat(18), onde), true);
+  assert.equal(pedeBlocos("x".repeat(18), { ...onde, inicio: 0 }), false);
+});
+
 
 test("temFormato: só texto corrido não é estrutura", () => {
   assert.equal(temFormato({ blocos: [p("oi \\* tudo")], fotosFora: 0, cortados: 0 }), false);

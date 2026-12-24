@@ -16,12 +16,14 @@ type Props = {
   /** `chave` = falso quando a mudança veio de um botão: é um passo próprio do desfazer. */
   aoMudar: (valor: string, digitando: boolean) => void;
   aoColar?: (e: ClipboardEvent<HTMLTextAreaElement>) => void;
+  /** Por que um texto novo não pode entrar; o campo fica como estava e o motivo aparece. */
+  recusar?: (valor: string) => string | null;
 };
 
 const BOTAO = `${SECUNDARIO} !px-3 !text-13`;
 
 /** Uma caixa de texto com os botões que escrevem as marcas em volta do que está selecionado. */
-export function AreaMarcada({ id, rotulo, rotuloEscondido, valor, max, linhas = 3, aoMudar, aoColar }: Props) {
+export function AreaMarcada({ id, rotulo, rotuloEscondido, valor, max, linhas = 3, aoMudar, aoColar, recusar }: Props) {
   const area = useRef<HTMLTextAreaElement>(null);
   /** O trecho que vai virar link, enquanto o endereço é pedido. */
   const [link, setLink] = useState<{ inicio: number; fim: number } | null>(null);
@@ -33,10 +35,26 @@ export function AreaMarcada({ id, rotulo, rotuloEscondido, valor, max, linhas = 
     return { inicio: a?.selectionStart ?? valor.length, fim: a?.selectionEnd ?? valor.length };
   }
 
+  const naoCabe = (texto: string) =>
+    max !== undefined && texto.length > max ? `Não cabe: este texto vai até ${max} caracteres.` : (recusar?.(texto) ?? null);
+
+  /** O `maxLength` cortaria o colado sem dizer nada: o que não cabe não entra, com aviso. */
+  function colar(e: ClipboardEvent<HTMLTextAreaElement>) {
+    aoColar?.(e);
+    if (e.defaultPrevented || max === undefined) return;
+    const plano = e.clipboardData.getData("text/plain").replace(/\r\n?/g, "\n");
+    const { selectionStart, selectionEnd } = e.currentTarget;
+    const motivo = naoCabe(valor.slice(0, selectionStart) + plano + valor.slice(selectionEnd));
+    if (!motivo) return;
+    e.preventDefault();
+    setRecusa(motivo);
+  }
+
   function marcar(marca: Marcacao, { inicio, fim }: { inicio: number; fim: number }): boolean {
     const novo = envolver(valor, inicio, fim, marca);
-    if (max !== undefined && novo.texto.length > max) {
-      setRecusa(`Não cabe: este texto vai até ${max} caracteres.`);
+    const motivo = naoCabe(novo.texto);
+    if (motivo) {
+      setRecusa(motivo);
       return false;
     }
     setRecusa(null);
@@ -77,10 +95,11 @@ export function AreaMarcada({ id, rotulo, rotuloEscondido, valor, max, linhas = 
         className={ENTRADA}
         value={valor}
         onChange={(e) => {
-          setRecusa(null);
-          aoMudar(e.target.value, true);
+          const motivo = recusar?.(e.target.value) ?? null;
+          setRecusa(motivo);
+          if (!motivo) aoMudar(e.target.value, true);
         }}
-        onPaste={aoColar}
+        onPaste={colar}
       />
       <div role="group" aria-label={`Formatar: ${rotulo}`} className="flex flex-wrap gap-1">
         <button type="button" className={`${BOTAO} font-bold`} onClick={() => marcar("**", selecao())}>Negrito</button>

@@ -3,7 +3,7 @@ import { Plus } from "lucide-react";
 
 import { CartaoDoSku, EscolhaDeProdutos } from "@/components/painel/produtos/escolha-de-produtos";
 import { idDoCampo } from "@/lib/modelos/editor";
-import { linhasDaTabela, textoDaTabela, TIPOS_DE_BLOCO, type TipoDeBloco } from "@/lib/modelos/rico/edicao";
+import { linhasDaTabela, recusaDaTabela, recusaDasLinhas, textoDaTabela, TIPOS_DE_BLOCO, type TipoDeBloco } from "@/lib/modelos/rico/edicao";
 import type { BlocoRico, Campo } from "@/lib/modelos/tipos";
 import { cn } from "@/lib/utils";
 
@@ -19,9 +19,11 @@ const SUBTITULO_MAX = 200;
 const ITEM_MAX = 2000;
 const LINHAS_MAX = 50;
 
-/** O que foi digitado num bloco de lista, um item por linha, dentro dos tetos. */
-export const itensDoBloco = (texto: string, max = LINHAS_MAX, tamanho = ITEM_MAX): string[] =>
-  texto.split("\n", max).map((linha) => linha.slice(0, tamanho));
+const CAIXA_LINHAS_MAX = 20;
+const CAIXA_ITEM_MAX = 1000;
+
+/** O que foi digitado num bloco de lista, um item por linha. Os tetos são conferidos antes (`recusaDasLinhas`). */
+export const itensDoBloco = (texto: string): string[] => texto.split("\n");
 
 export const NOMES = Object.fromEntries(TIPOS_DE_BLOCO.map((t) => [t.tipo, t.nome])) as Record<TipoDeBloco, string>;
 
@@ -93,6 +95,7 @@ function Tabela({ id, bloco, aoMudar }: { id: string; bloco: Extract<BlocoRico, 
   const [digitado, setDigitado] = useState(() => textoDaTabela(bloco));
   const salvo = textoDaTabela(bloco);
   const valor = textoDaTabela(linhasDaTabela(digitado)) === salvo ? digitado : salvo;
+  const [recusa, setRecusa] = useState<string | null>(null);
   return (
     <div className="grid gap-1.5">
       <label htmlFor={id} className={ROTULO}>Linhas da tabela</label>
@@ -103,10 +106,14 @@ function Tabela({ id, bloco, aoMudar }: { id: string; bloco: Extract<BlocoRico, 
         value={valor}
         aria-describedby={`${id}-dica`}
         onChange={(e) => {
+          const motivo = recusaDaTabela(e.target.value);
+          setRecusa(motivo);
+          if (motivo) return;
           setDigitado(e.target.value);
           aoMudar(e.target.value);
         }}
       />
+      {recusa && <p role="alert" className="text-13 font-medium text-danger-700">{recusa}</p>}
       <p id={`${id}-dica`} className={ROTULO}>
         Uma linha por linha, colunas separadas por “ | ”. A primeira linha é o cabeçalho. Até 8 colunas e 60 linhas.
       </p>
@@ -120,7 +127,7 @@ function Miolo({ bloco, i, caminho, modeloId, produtos = null, produtosFalharam,
   const digitar = (pedaco: string, muda: (b: BlocoRico) => BlocoRico) => acoes.mudar(i, muda, pedaco);
   const passo = (muda: (b: BlocoRico) => BlocoRico) => acoes.mudar(i, muda, null);
   const formDaFoto = { modeloId, aplicar: acoes.aplicar, erros: SEM_ERROS };
-  const texto = (rotulo: string, escondido: boolean, valor: string, max: number | undefined, muda: (b: BlocoRico, v: string) => BlocoRico, colar = true) => (
+  const texto = (rotulo: string, escondido: boolean, valor: string, max: number | undefined, muda: (b: BlocoRico, v: string) => BlocoRico, colar = true, recusar?: (v: string) => string | null) => (
     <AreaMarcada
       id={`${id}-texto`}
       rotulo={rotulo}
@@ -129,6 +136,7 @@ function Miolo({ bloco, i, caminho, modeloId, produtos = null, produtosFalharam,
       max={max}
       aoMudar={(v, digitando) => (digitando ? digitar : (_: string, m: (b: BlocoRico) => BlocoRico) => passo(m))("texto", (b) => muda(b, v))}
       aoColar={colar ? (e) => acoes.colar(i, e) : undefined}
+      recusar={recusar}
     />
   );
   const escondido = `Bloco ${i + 1}: ${NOMES[bloco.tipo].toLowerCase()}`;
@@ -165,7 +173,8 @@ function Miolo({ bloco, i, caminho, modeloId, produtos = null, produtosFalharam,
     case "lista":
       return (
         <>
-          {texto("Itens da lista (um por linha)", false, bloco.itens.join("\n"), undefined, (b, v) => ({ ...b, itens: itensDoBloco(v) }) as BlocoRico)}
+          {texto("Itens da lista (um por linha)", false, bloco.itens.join("\n"), undefined, (b, v) => ({ ...b, itens: itensDoBloco(v) }) as BlocoRico,
+            true, (v) => recusaDasLinhas(v, LINHAS_MAX, ITEM_MAX))}
           <Marcavel id={`${id}-numerada`} rotulo="Numerada" marcado={bloco.ordenada === true}
             aoMudar={(sim) => passo((b) => comOpcional(b as typeof bloco, "ordenada", sim || undefined))} />
         </>
@@ -253,7 +262,8 @@ function Miolo({ bloco, i, caminho, modeloId, produtos = null, produtosFalharam,
           <Linha id={`${id}-titulo`} rotulo="Título da caixa" max={120} valor={bloco.titulo}
             aoMudar={(v) => digitar("titulo", (b) => ({ ...b, titulo: v }) as BlocoRico)} />
           {texto("Linhas da caixa (uma por linha)", false, bloco.itens.join("\n"), undefined,
-            (b, v) => ({ ...b, itens: v ? itensDoBloco(v, 20, 1000) : [] }) as BlocoRico, false)}
+            (b, v) => ({ ...b, itens: v ? itensDoBloco(v) : [] }) as BlocoRico, false,
+            (v) => recusaDasLinhas(v, CAIXA_LINHAS_MAX, CAIXA_ITEM_MAX))}
           {bloco.estilo === "etiqueta" && <p className={ROTULO}>Para pôr um detalhe menor embaixo, escreva “texto | detalhe”.</p>}
         </>
       );

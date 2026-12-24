@@ -239,8 +239,9 @@ test("texto rico: não passa do limite do servidor digitando", () => {
   const rico = todos.filter((c) => c.tipo === "rico");
   const h = html(rico, { [rico[0].id]: [{ tipo: "paragrafo", texto: "a" }] });
   assert.match(h, /<textarea[^>]*maxLength="5000"/);
-  assert.equal(itensDoBloco(Array.from({ length: 60 }, (_, i) => `i${i}`).join("\n")).length, 50);
-  assert.equal(itensDoBloco("a".repeat(6000))[0].length, 2000);
+  // Nada é cortado aqui: quem passa do teto é recusado com aviso (`recusaDasLinhas`).
+  assert.equal(itensDoBloco(Array.from({ length: 60 }, (_, i) => `i${i}`).join("\n")).length, 60);
+  assert.equal(itensDoBloco("a".repeat(6000))[0].length, 6000);
 });
 
 test("produtos: foto, preço e aviso de escondido ou sem estoque, e busca", () => {
