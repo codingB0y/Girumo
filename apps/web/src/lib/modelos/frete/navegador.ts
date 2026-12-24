@@ -21,8 +21,8 @@ let pecas = 0;
 export type Frete = {
   /** A conferência da sacola falhou e não há frete escrito: diz o texto, em vez de ficar em branco. */
   desistir(): void;
-  /** Os itens mudaram: o que está escrito deixa de valer, já. */
-  esquecer(): void;
+  /** Os itens mudaram (ou `preco`, que não vai na consulta): o que está escrito deixa de valer, já. */
+  esquecer(preco?: boolean): void;
   /** Consulta o que ainda não foi consultado. `trocou`: a peça acabou de aparecer e vale o último CEP da página. */
   ver(trocou?: boolean): void;
 };
@@ -69,8 +69,8 @@ export function calculoDeFrete(onde: HTMLElement, itens: () => ItemGuardado[], p
     avisar(null);
   }
 
-  function esquecer(): void {
-    if (de && de !== chave()) limpar();
+  function esquecer(preco?: boolean): void {
+    if (de && (preco || de !== chave())) limpar();
   }
 
   function escrever(opcoes: Opcao[]): void {

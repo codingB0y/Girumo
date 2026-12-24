@@ -282,3 +282,78 @@ test("sacola vazia: o texto da loja, sem contas nem frete", async ({ page }) => 
   await expect(g.locator("[data-sacola-frete]")).toBeHidden();
   await expect(g.getByRole("button", { name: "Fechar a sacola" })).toBeVisible();
 });
+
+const OPCOES = [{ nome: "Econômica", preco: 20, prazo: "8 dias" }, { nome: "Expressa", preco: 35.5, prazo: null }];
+const naTela = (alvo: Locator) =>
+  alvo.evaluate((e) => {
+    const r = e.getBoundingClientRect();
+    const em = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    return em !== null && e.contains(em);
+  });
+
+test("sacola: o frete que responde antes da conferência ganha as opções quando ela chega", async ({ page }) => {
+  await page.route("**/api/p/site/frete", (r) => r.fulfill({ json: { opcoes: OPCOES } }));
+  await page.goto(PAGINA);
+  await cartao(page, "Short de Praia").getByRole("button", { name: /na sacola/ }).click();
+  const g = gaveta(page);
+  await expect(linhaDe(page, "Produtos")).toHaveText("R$\u00a055");
+  await g.getByRole("button", { name: "Fechar a sacola" }).click();
+  let soltar = () => {};
+  const preso = new Promise<void>((ok) => (soltar = ok));
+  await page.route("**/api/p/site/sacola", async (r) => {
+    await preso;
+    await r.continue();
+  });
+  await page.getByRole("button", { name: "Abrir a sacola" }).click();
+  // O frete aparece na gaveta só depois de uma conferência; o CEP que já está nela pode ser enviado de novo.
+  await g.locator("[data-sacola-frete]").evaluate((e: HTMLElement) => (e.hidden = false));
+  await g.getByLabel("Para onde vai a entrega?").fill("01001000");
+  await g.getByRole("button", { name: "Calcular" }).click();
+  await expect(g.locator(".gf-resultado li")).toHaveCount(2);
+  soltar();
+  await expect(g.getByRole("radio")).toHaveCount(2);
+  await expect(linhaDe(page, "Total")).toHaveText("R$\u00a075");
+});
+
+test("sacola em tela baixa: preço que mudou fica à vista e refaz o frete; o teclado não para atrás das contas", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  let consultas = 0;
+  await page.route("**/api/p/site/frete", (r) => {
+    consultas++;
+    return r.fulfill({ json: { opcoes: OPCOES } });
+  });
+  await page.goto(PAGINA);
+  const g = gaveta(page);
+  for (const nome of ["Short de Praia", "Mochila Verde"]) {
+    await cartao(page, nome).getByRole("button", { name: /na sacola/ }).click();
+    await expect(g.locator(".gs-itens")).toContainText(nome);
+    if (nome === "Short de Praia") await g.getByRole("button", { name: "Fechar a sacola" }).click();
+  }
+  await g.getByLabel("Para onde vai a entrega?").fill("01001000");
+  await g.getByRole("button", { name: "Calcular" }).click();
+  await expect(g.getByRole("radio")).toHaveCount(2);
+
+  await g.locator("h2").focus();
+  for (let i = 0; i < 14; i++) {
+    await page.keyboard.press("Tab");
+    const foco = page.locator("dialog.gs :focus");
+    expect(await naTela(foco), await foco.evaluate((e) => e.outerHTML.slice(0, 80))).toBe(true);
+  }
+
+  await g.evaluate((d) => (d.scrollTop = d.scrollHeight));
+  await page.route("**/api/p/site/sacola", async (r) => {
+    const res = await r.fetch();
+    const json = (await res.json()) as { itens: { preco: number }[]; total: number; pagamentos: { total: number }[] };
+    json.itens[0]!.preco += 5;
+    json.total += 5;
+    json.pagamentos[0]!.total += 5;
+    await r.fulfill({ response: res, json });
+  });
+  const antes = consultas;
+  await g.getByRole("link", { name: "Fechar o pedido" }).click();
+  await expect(g.locator(".gs-aviso")).toContainText("o preço mudou");
+  expect(await naTela(g.locator(".gs-aviso"))).toBe(true);
+  expect(await naTela(g.getByRole("button", { name: "Fechar a sacola" }))).toBe(true);
+  await expect.poll(() => consultas).toBe(antes + 1);
+  await expect(linhaDe(page, "Total")).toHaveText("R$\u00a0170");
+});

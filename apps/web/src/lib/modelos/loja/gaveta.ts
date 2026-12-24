@@ -48,13 +48,14 @@ export function gavetaCompleta(c: ContextoDaPagina): string {
 
 /** A gaveta rola inteira: o topo gruda em cima e as contas embaixo. Entra depois do CSS da sacola. */
 const SO_DAS_CONTAS = `
-.gs.gs-c{overflow-y:auto;overscroll-behavior:contain;line-height:1.5}
+.gs.gs-c{overflow-y:auto;overscroll-behavior:contain;line-height:1.5;scroll-padding-top:60px}
 .gs.gs-c>*{flex:none}
 .gs.gs-c .gs-topo{position:sticky;top:0;z-index:2;height:auto;padding:12px 16px}
 .gs.gs-c .gs-topo h2{line-height:1.5}
 .gs.gs-c .gs-topo .gs-fechar{position:absolute;top:10px;right:10px;height:44px;margin:0;padding:0;font-size:0}
 .gs-c .gs-fechar::after{content:"\\2715";font-size:18px}
 .gs-c .gs-aviso.gs-ok{position:absolute;width:1px;height:1px;margin:0;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.gs.gs-c .gs-aviso:not(.gs-ok):not(:empty){position:sticky;top:60px;z-index:2;background:var(--papel)}
 .gs.gs-c .gs-itens{overflow:visible;padding:6px 16px 0}
 .gs.gs-c .gs-itens li{align-items:center;border-bottom:1px solid var(--fio)}
 .gs.gs-c .gs-itens li+li{border-top:0}
@@ -96,6 +97,7 @@ const SO_DAS_CONTAS = `
 .gs-c .gs-pagar i{font-style:normal;font-size:20px}
 .gs.gs-c .gs-rodape{padding:0}
 .gs.gs-c .gs-continuar{margin-top:8px}
+@media (max-height:600px){.gs-c .gs-pe{position:static}}
 `.replace(/\n/g, "");
 
 export const CSS_DA_GAVETA_COMPLETA = CSS_DA_GAVETA + SO_DAS_CONTAS;
@@ -184,22 +186,25 @@ export const SCRIPT_DA_GAVETA = `(function () {
         a.appendChild(seta);
       });
     }
+    escolhas();
     pe.hidden = !fim.firstChild;
+    // Quem anda pelo teclado não pode parar atrás das contas, que ficam grudadas embaixo.
+    g.style.scrollPaddingBottom = pe.offsetHeight + "px";
   });
 
-  frete.addEventListener("girumo:opcoes", function (ev) {
-    opcoes = ev.detail;
-    escolha = 0;
+  // As opções podem chegar antes da sacola conferida: quem vier depois as desenha.
+  function escolhas() {
     var velhas = frete.querySelector("fieldset");
-    if (velhas) frete.removeChild(velhas);
-    if (opcoes && opcoes.length && sacola && sacola.pagamentos.length === 1) {
+    var cabem = opcoes && opcoes.length && sacola && sacola.pagamentos.length === 1;
+    if (velhas && !cabem) frete.removeChild(velhas);
+    if (cabem && !velhas) {
       var campos = el("fieldset", "gf-opcoes");
       campos.appendChild(el("legend", "gs-sr", t.frete));
       opcoes.forEach(function (o, i) {
         var rotulo = el("label", "gf-opcao"), radio = el("input"), texto = el("span", "", o.nome);
         radio.type = "radio";
         radio.name = "gs-entrega";
-        radio.checked = i === 0;
+        radio.checked = i === escolha;
         radio.addEventListener("change", function () { escolha = i; somar(); });
         if (o.prazo) texto.appendChild(el("small", "", t.prazo.replace("{prazo}", o.prazo)));
         rotulo.appendChild(radio);
@@ -209,6 +214,14 @@ export const SCRIPT_DA_GAVETA = `(function () {
       });
       frete.appendChild(campos);
     }
+  }
+
+  frete.addEventListener("girumo:opcoes", function (ev) {
+    opcoes = ev.detail;
+    escolha = 0;
+    var velhas = frete.querySelector("fieldset");
+    if (velhas) frete.removeChild(velhas);
+    escolhas();
     somar();
   });
 

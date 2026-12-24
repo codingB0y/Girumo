@@ -193,7 +193,11 @@ function ligar(gaveta: HTMLDialogElement): void {
           itens = mudar(itens, i.sku, i.quantidade) || itens;
         }
         const antes = vistos[i.sku];
-        if (antes !== undefined && antes !== i.preco) frases.push(`${i.nome}: o preço mudou de ${reais(antes)} para ${reais(i.preco)}.`);
+        if (antes !== undefined && antes !== i.preco) {
+          frases.push(`${i.nome}: o preço mudou de ${reais(antes)} para ${reais(i.preco)}.`);
+          // O frete cotado era do preço de antes (frete grátis a partir de um valor, por exemplo).
+          frete.esquecer(true);
+        }
         vistos[i.sku] = i.preco;
         return;
       }
