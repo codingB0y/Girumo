@@ -122,7 +122,12 @@ after(() => {
   globalThis.fetch = fetchDeVerdade;
   supabase.close();
 });
+const agora = Date.now.bind(Date);
+let minutos = 0;
 beforeEach(() => {
+  // Cada teste num minuto só dele: o teto de verificações por loja não passa de um para o outro.
+  minutos += 2;
+  mock.method(Date, "now", () => agora() + minutos * 60_000);
   linhas = [{ ...DE_LINKS }, { ...DO_SITE }];
   hosts = new Map<string, string | null>([
     ["links.loja-exemplo.com.br", null], ["loja-exemplo.com.br", null], ["www.loja-exemplo.com.br", "loja-exemplo.com.br"],
@@ -252,7 +257,7 @@ test("operador não cadastra, não verifica e não remove o do site", async () =
   assert.equal(linhas.length, 2);
 });
 
-test("trocar o cadastro no meio da verificação não ativa o endereço novo sem prova de posse", async () => {
+test("a verificação só grava na linha que ela conferiu", async () => {
   for (const [uso, meu, alheio] of [
     ["", "links.meu-exemplo.com.br", "links.vitima-exemplo.com.br"],
     ["?uso=site", "meu-exemplo.com.br", "vitima-exemplo.com.br"],
@@ -262,7 +267,6 @@ test("trocar o cadastro no meio da verificação não ativa o endereço novo sem
     const criado = await (await POST(pedir("POST", uso, { hostname: meu }))).json();
     const txt = (criado.dominio.registros as { tipo: string; valor: string }[]).find((r) => r.tipo === "TXT")!.valor;
     const consulta = mock.method(dns, "resolveTxt", async () => {
-      // Enquanto o DNS "demora", a loja apaga o cadastro e põe o endereço de outra pessoa no lugar.
       assert.equal((await DELETE(pedir("DELETE", uso))).status, 204);
       assert.equal((await POST(pedir("POST", uso, { hostname: alheio }))).status, 201);
       return [[txt]];
@@ -318,4 +322,17 @@ test("links pendente em `www` com o site ATIVO: em-uso, e o redirecionamento do 
     consulta.mock.restore();
   }
   assert.equal(hosts.get("www.loja-exemplo.com.br"), "loja-exemplo.com.br");
+});
+
+test("teto de verificações por loja: 429 sem ir à Vercel, e a outra loja não é afetada", async () => {
+  linhas = [{ ...DE_LINKS, status: "pending" }, { ...DE_LINKS, id: "id-b", tenant_id: "loja-b", hostname: "links.outra-exemplo.com.br", status: "pending" }];
+  const consulta = mock.method(dns, "resolveTxt", async () => []);
+  try {
+    for (let i = 0; i < 10; i++) assert.equal((await VERIFICAR(pedir("POST", "/verificar"))).status, 200);
+    assert.equal((await VERIFICAR(pedir("POST", "/verificar"))).status, 429);
+    assert.equal(consulta.mock.callCount(), 10);
+    assert.equal((await VERIFICAR(pedir("POST", "/verificar", undefined, "loja-b"))).status, 200);
+  } finally {
+    consulta.mock.restore();
+  }
 });

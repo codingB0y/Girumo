@@ -731,5 +731,5 @@ antes; outro valor é `400`. Um uso nunca lê nem mexe no domínio do outro. Esc
   `400` endereço inválido ou subdomínio, `409` já tem um deste uso, `503` desligado.
 - `POST /verificar` → `{ dominio, desafios }`. No `site`, `desafios` são os registros que faltam (A e CNAME, com o valor
   que a Vercel recomendou para aquele domínio, ou o TXT que ela pedir). `problema`: `txt`, `em-uso`, `vercel-verificacao`,
-  `dns`, `vercel-erro`.
+  `dns`, `vercel-erro`. `429` depois de 10 verificações por minuto na loja.
 - `DELETE` → `204`. Só sai da Vercel o host que nenhum outro domínio ativo usa. Funciona com o `site` desligado.

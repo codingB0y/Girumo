@@ -630,9 +630,10 @@ site ainda **não atende página**: `/`, `/r`, `/p`, bio e rastreio nele respond
 - o cartão "Domínio do site" (`dominio-do-site.tsx`) avisa para só trocar o DNS quando a Girumo disser. Tirar esse aviso
   quando a rota estiver no ar;
 - **voltar o deploy** para antes deste PR com alguma loja de dois domínios quebra os links dela (o código velho espera uma
-  linha por loja, e o "remover" dele apaga as duas): tirar antes as linhas `purpose = 'site'`;
+  linha por loja, e o "remover" dele apaga as duas): tirar antes as linhas `purpose = 'site'`.
+  Para saber se existe alguma: `select tenant_id, status from public.custom_domains where purpose = 'site';`
 - `saveVerification` e `deleteCustomDomain` recebem o domínio lido e gravam pelo `id`: nunca voltar a filtrar só pela loja,
-  porque trocar o cadastro no meio da verificação ativaria endereço sem prova de posse;
+  porque a prova de posse vale para um cadastro só;
 - o HSTS com `includeSubDomains` do `next.config.ts` ainda vale para host de lojista. Tirar **antes** de a primeira loja
   apontar o domínio principal: o navegador guarda por um ano;
 - quem mexer na tabela roda `infra/tests/jornada-dominio-check.sql`.

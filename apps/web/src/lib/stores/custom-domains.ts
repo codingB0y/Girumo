@@ -142,8 +142,7 @@ export type SaveResult = { ok: true; domain: CustomDomain } | { ok: false; reaso
  * `www.`, já está ativo em outra conta ou no outro uso (o índice parcial recusou); `gone` = a linha sumiu no meio do caminho ou
  * já não está pendente.
  *
- * Grava na linha que foi verificada, pelo `id`, nunca em "a linha desta loja": a verificação leva segundos, e quem
- * trocasse o cadastro nesse meio-tempo ativaria o endereço novo com a prova de posse do antigo.
+ * Grava pelo `id`, na linha que foi verificada, nunca em "a linha desta loja": a prova de posse vale para um cadastro só.
  *
  * Só mexe em linha pendente: verificar só promove — corrida entre duas
  * verificações nunca rebaixa um domínio ativo (vira `gone`).

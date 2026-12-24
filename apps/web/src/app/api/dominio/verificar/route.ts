@@ -3,6 +3,7 @@ import { usoDoPedido } from "@/lib/custom-domains/uso-do-pedido";
 import { verifyCustomDomain, verifySiteDomain } from "@/lib/custom-domains/verify";
 import { toDominioView } from "@/lib/custom-domains/view";
 import { assertPermission } from "@/lib/permissions";
+import { checkRateLimit } from "@/lib/security/rate-limit";
 import { getCustomDomain, saveVerification } from "@/lib/stores/custom-domains";
 import { getSiteEnabled } from "@/lib/stores/tenant-settings";
 import { USE_SUPABASE } from "@/lib/stores/use-supabase";
@@ -13,6 +14,8 @@ export const dynamic = "force-dynamic";
 // Pior caso: várias chamadas encadeadas de até 10s à Vercel, mais o DNS.
 export const maxDuration = 60;
 
+/** Cada verificação faz várias chamadas à Vercel, com um token só para todas as lojas. */
+const VERIFICACOES_POR_MINUTO = 10;
 const NAO_ENCONTRADO = "Nenhum domínio cadastrado.";
 
 // POST /api/dominio/verificar[?uso=site] — TXT de posse → Vercel → DNS. Só promove:
@@ -29,6 +32,10 @@ export async function POST(req: Request) {
     const domain = await getCustomDomain(ctx.tenantId, uso);
     if (!domain) return Response.json({ error: NAO_ENCONTRADO }, { status: 404 });
     if (domain.status === "active") return Response.json({ dominio: toDominioView(domain), desafios: [] });
+
+    if (await checkRateLimit(`dominio-verificar:${ctx.tenantId}`, VERIFICACOES_POR_MINUTO, 60_000)) {
+      return Response.json({ error: "Muitas verificações seguidas. Espere um minuto e tente de novo." }, { status: 429 });
+    }
 
     const outcome = uso === "site"
       ? await verifySiteDomain(domain)
