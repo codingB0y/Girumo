@@ -39,14 +39,16 @@ test("salvar filtra loja, token e conexão viva; limpar apaga os dois campos", a
   assert.deepEqual(dois.corpo, { quote_order_id: null, quote_checked_at: null });
 });
 
-test("conectar outra conta Yampi limpa o pedido de referência; a mesma conta não", async () => {
-  banco = { [`PATCH ${ROTA}`]: [200, []], [`POST ${ROTA}`]: [201, [linhaDaConexao()]] };
-  await salvarConexaoYampi(TENANT, { alias: "outra-loja", userTokenSelado: "v1.a.b.c", userSecretKeySelado: "v1.a.b.d" });
-  const [limpeza] = patches();
-  assert.deepEqual(limpeza.corpo, { quote_order_id: null, quote_checked_at: null });
-  assert.equal(limpeza.url.searchParams.get("tenant_id"), `eq.${TENANT}`);
-  // só as linhas de outra conta: na mesma, o filtro não acha nada e o upsert não toca nas colunas
-  assert.equal(limpeza.url.searchParams.get("alias"), "neq.outra-loja");
-  const upsert = estado.chamadas.find((c) => c.metodo === "POST");
-  assert.equal("quote_order_id" in (upsert?.corpo as object), false);
+test("conectar outra conta Yampi limpa o pedido de referência no mesmo upsert; a mesma conta e a primeira não", async () => {
+  const upsert = async (antes: unknown[], alias: string) => {
+    estado.chamadas.length = 0;
+    banco = { [`GET ${ROTA}`]: [200, antes], [`POST ${ROTA}`]: [201, [linhaDaConexao()]] };
+    await salvarConexaoYampi(TENANT, { alias, userTokenSelado: "v1.a.b.c", userSecretKeySelado: "v1.a.b.d" });
+    assert.equal(patches().length, 0);
+    return estado.chamadas.find((c) => c.metodo === "POST")?.corpo as Record<string, unknown>;
+  };
+  const trocou = await upsert([linhaDaConexao()], "outra-loja");
+  assert.deepEqual([trocou.quote_order_id, trocou.quote_checked_at], [null, null]);
+  assert.equal("quote_order_id" in (await upsert([linhaDaConexao()], "loja-exemplo")), false);
+  assert.equal("quote_order_id" in (await upsert([], "loja-exemplo")), false);
 });

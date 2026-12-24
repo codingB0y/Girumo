@@ -40,6 +40,7 @@ beforeEach(() => {
   Object.assign(process.env, ENV);
   gravadaNoBanco = recemGravada();
   banco = {
+    "GET /rest/v1/yampi_connections": [200, []],
     "POST /rest/v1/yampi_connections": [200, [gravadaNoBanco]],
     "PATCH /rest/v1/yampi_connections": [200, [{ tenant_id: TENANT }]],
   };
@@ -59,7 +60,7 @@ test("conecta: testa a credencial, grava selada, cria o aviso e fica ativa — n
   assert.deepEqual(await conectarYampi(TENANT, ENTRADA), { ok: true });
   assert.deepEqual(estado.linhaDoTempo, [
     "yampi GET /loja-exemplo/orders",
-    "db PATCH yampi_connections", // o pedido de teste do frete sai se a conta mudou
+    "db GET yampi_connections", // a conta mudou? o pedido de teste do frete sai no mesmo upsert
     "db POST yampi_connections",
     "yampi GET /loja-exemplo/webhooks",
     "yampi POST /loja-exemplo/webhooks",
@@ -73,7 +74,7 @@ test("conecta: testa a credencial, grava selada, cria o aviso e fica ativa — n
   assert.notEqual(gravado.user_token, TOKEN); // selado
   assert.equal(abrir(gravado.user_token, contextoDoSegredo(TENANT, "user_token"), CHAVE), TOKEN);
   assert.equal(abrir(gravado.user_secret_key, contextoDoSegredo(TENANT, "user_secret_key"), CHAVE), CHAVE_SECRETA);
-  assert.equal((naConexao("PATCH")[1].corpo as Record<string, unknown>).status, "ativa");
+  assert.equal((naConexao("PATCH")[0].corpo as Record<string, unknown>).status, "ativa");
 });
 
 test("credencial recusada pela Yampi (401): credencial_invalida e nada é gravado", async () => {
@@ -109,7 +110,7 @@ test("aviso não criado: as credenciais ficam gravadas com aviso_desativado, las
   yampi = { ...yampi, "POST /loja-exemplo/webhooks": [500, { message: "fora" }] };
   assert.deepEqual(await conectarYampi(TENANT, ENTRADA), { ok: false, falha: "aviso_nao_criado" });
   assert.equal((naConexao("POST")[0].corpo as Record<string, unknown>).status, "aviso_desativado");
-  const [, patch] = naConexao("PATCH");
+  const [patch] = naConexao("PATCH");
   assert.deepEqual(patch.corpo, { last_error: AVISO_NAO_CRIADO });
   // Só na conexão que acabou de ser gravada: se a loja desconectou no meio, o erro não volta para a linha.
   assert.equal(patch.url.searchParams.get("user_token"), `eq.${gravadaNoBanco.user_token as string}`);

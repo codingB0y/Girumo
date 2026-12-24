@@ -62,7 +62,9 @@ async function lerPorId(conexao: ConexaoYampi, id: number): Promise<Objeto | nul
 async function acharPedido(conexao: ConexaoYampi, digitado: string): Promise<number | null> {
   // `q` pode ser ignorado pela Yampi: só vale o item cujo número ou id bate.
   const r = await yampiGet<{ data?: unknown }>(conexao, "/orders", { q: digitado, limit: 50 });
-  const achado = (Array.isArray(r?.data) ? r.data : []).map(objeto).find((p) => String(p.number) === digitado || String(p.id) === digitado);
+  const lista = (Array.isArray(r?.data) ? r.data : []).map(objeto);
+  // O número é o que a loja vê: ele vale mais que um código interno igual.
+  const achado = lista.find((p) => String(p.number) === digitado) ?? lista.find((p) => String(p.id) === digitado);
   if (achado) return Number(achado.id) || null;
   return digitado.length <= ID_MAX_DIGITOS ? Number(digitado) : null;
 }

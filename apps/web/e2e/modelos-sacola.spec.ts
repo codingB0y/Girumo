@@ -34,6 +34,7 @@ const item = (sku: string, nome: string, o: Partial<ItemDoCarrinho> = {}): ItemD
 class Loja {
   tabela = [item("101", "Conjunto Azul"), item("102", "Vestido Verde", { preco: 80, precoPromocional: 60 }), item("103", "Boné", { checkoutHost: "outro.loja-exemplo.com.br" })];
   jornada = true;
+  direto = ["101"];
   /** Resposta no lugar da conferência. */
   falha: number | null = null;
   espera = 0;
@@ -58,7 +59,7 @@ class Loja {
       this.tabela.flatMap((i) => conferirSacola([{ sku: i.sku, quantidade: 1 }], this.tabela, url).pagamentos.map((p) => [i.sku, p.url])),
     );
     const contexto = montarContexto({
-      modelo: modeloDaSacola, modo: "publica", conteudo: { produtos: this.tabela.map((i) => i.sku), direto: ["101"] }, marca: lerMarca({ nome: "Loja Exemplo" }),
+      modelo: modeloDaSacola, modo: "publica", conteudo: { produtos: this.tabela.map((i) => i.sku), direto: this.direto }, marca: lerMarca({ nome: "Loja Exemplo" }),
       lugar: { uso: "girumo", loja: "loja-a" }, escondidas: [], venda: { sacola, links },
       produtos: this.tabela.map((i) => ({
         sku: i.sku, produto: i.sku, nome: i.nome, slug: `p-${i.sku}`, preco: i.preco, precoPromocional: i.precoPromocional, temEstoque: i.estoque !== 0, fotos: [], categoria: null,
@@ -522,7 +523,12 @@ test("frete na gaveta: CEP, opções, refaz quando a quantidade muda, e o botão
   expect(loja.fretes[0].pagina).toBe(PAGINA);
   // Fechar e abrir não consulta de novo.
   await gaveta(page).getByRole("button", { name: "Fechar a sacola" }).click();
+  const conferida = page.waitForResponse("**/api/p/site/sacola");
   await page.getByRole("button", { name: /^Sacola/ }).click();
+  await conferida;
+  // O total redesenhado é o sinal de que a conferência passou, e com ela a chance de consultar de novo.
+  await expect(gaveta(page).locator(".gs-total")).toContainText("160,00");
+  await page.waitForTimeout(200);
   await expect(frete.locator(".gf-resultado")).toContainText(/R\$\s59,70/);
   expect(loja.fretes).toHaveLength(2);
 });
@@ -573,6 +579,45 @@ test("frete na ficha de um produto, sem sacola: segue a quantidade", async ({ pa
   await expect(ficha.locator(".gf-resultado")).toContainText(/R\$\s59,70/);
   expect(loja.fretes.at(-1)?.itens).toEqual([{ sku: "101", quantidade: 3 }]);
   expect(loja.pedidos).toEqual([]);
+});
+
+test("duas fichas na mesma página: cada uma com o seu CEP, e nenhuma consulta o que o campo não mostra", async ({ page }) => {
+  loja.direto = ["101", "102"];
+  await page.goto(PAGINA);
+  const ficha = (nome: string) => page.locator("article", { has: page.getByRole("heading", { name: `Direto: ${nome}` }) });
+  const [um, dois] = [ficha("Conjunto Azul"), ficha("Vestido Verde")];
+  await calcular(um, "01001000");
+  await expect(um.locator(".gf-resultado")).toContainText("19,90");
+  // Clicar no campo da outra não preenche nem consulta, e o que se escreve não é emendado.
+  await dois.getByLabel("Calcular frete").click();
+  await expect(dois.getByLabel("Calcular frete")).toHaveValue("");
+  await calcular(dois, "20040002");
+  await expect(dois.getByLabel("Calcular frete")).toHaveValue("20040-002");
+  await expect(dois.locator(".gf-resultado")).toContainText("19,90");
+  await um.getByLabel("Quantidade").fill("2");
+  await expect(um.locator(".gf-resultado")).toContainText("39,80");
+  await expect(um.getByLabel("Calcular frete")).toHaveValue("01001-000");
+  expect(loja.fretes.map((f) => f.cep)).toEqual(["01001000", "20040002", "01001000"]);
+  // CEP inválido numa não mexe na outra.
+  await calcular(dois, "123");
+  await um.getByLabel("Calcular frete").focus();
+  await expect(um.locator(".gf-resultado")).toContainText("39,80");
+  // CEP escrito e não enviado: o resultado de antes some, e a quantidade não consulta nenhum dos dois.
+  await um.getByLabel("Calcular frete").fill("30110-000");
+  await expect(um.locator(".gf-resultado")).toBeEmpty();
+  await um.getByLabel("Quantidade").fill("3");
+  await page.waitForTimeout(600);
+  expect(loja.fretes).toHaveLength(3);
+});
+
+test("conferência da sacola falhando depois de mudar a quantidade: o frete não fica em branco", async ({ page }) => {
+  await abrirComDois(page);
+  const frete = freteNaGaveta(page);
+  await calcular(frete);
+  await expect(frete.locator(".gf-resultado")).toContainText("39,80");
+  loja.falha = 503;
+  await gaveta(page).getByRole("button", { name: "Aumentar Conjunto Azul" }).click();
+  await expect(frete.locator(".gf-resultado")).toHaveText("O frete aparece no pagamento.");
 });
 
 test("o CEP não aparece em lugar nenhum fora do corpo da consulta; o evento frete leva só o valor, uma vez", async ({ page, context }) => {

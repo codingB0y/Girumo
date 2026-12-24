@@ -77,13 +77,9 @@ export async function salvarConexaoYampi(
     last_error: null,
     last_check_at: null,
   };
-  // O pedido de teste do frete é de uma conta Yampi: trocou de conta (outro alias), ele sai.
-  const outraConta = await getSupabaseAdmin()
-    .from(TABLE)
-    .update({ quote_order_id: null, quote_checked_at: null })
-    .eq("tenant_id", tenantId)
-    .neq("alias", d.alias);
-  if (outraConta.error) throw new Error(outraConta.error.message);
+  // O pedido de teste do frete é de uma conta Yampi: trocou de conta (outro alias), ele sai no mesmo upsert.
+  const antes = await lerConexaoYampi(tenantId);
+  if (antes && antes.alias !== d.alias) Object.assign(linha, { quote_order_id: null, quote_checked_at: null });
   const { data, error } = await getSupabaseAdmin().from(TABLE).upsert(linha, { onConflict: "tenant_id" }).select(COLS);
   if (error) throw new Error(error.message);
   const salva = (data as Linha[] | null)?.[0];

@@ -243,6 +243,7 @@ function ligar(gaveta: HTMLDialogElement): void {
         },
         (): Resultado => {
           if (minha !== vez) return "velha";
+          frete.desistir();
           if (conferida) dizer("Não conseguimos atualizar a sacola agora.");
           else naoAbriu();
           return "falhou";
@@ -485,8 +486,6 @@ doc.querySelectorAll<HTMLElement>("[data-frete-sku]").forEach((onde) => {
   };
   doc.addEventListener("input", mudou);
   doc.addEventListener("change", mudou);
-  // O CEP pode ter sido digitado na gaveta.
-  onde.addEventListener("focusin", frete.ver);
   frete.ver();
 });
 

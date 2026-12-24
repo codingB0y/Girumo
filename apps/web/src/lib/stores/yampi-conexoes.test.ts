@@ -75,10 +75,8 @@ test("lerConexaoYampiPorId lê só pelo id (a única leitura sem loja, para o av
 test("salvarConexaoYampi: upsert por tenant_id, status aviso_desativado, aviso e erro zerados, devolve a linha com o id", async () => {
   preparar([200, []], [200, [LINHA]]);
   const c = await salvarConexaoYampi("loja-a", { alias: "loja-exemplo", userTokenSelado: "v1.t", userSecretKeySelado: "v1.k" });
-  // Antes do upsert: o pedido de teste do frete sai só se a conta (alias) mudou.
-  assert.equal(pedidos[0].metodo, "PATCH");
-  assert.deepEqual(filtros(0), { tenant_id: "eq.loja-a", alias: "neq.loja-exemplo" });
-  assert.deepEqual(corpo(0), { quote_order_id: null, quote_checked_at: null });
+  // Lê antes: o pedido de teste do frete sai no mesmo upsert se a conta (alias) mudou.
+  assert.equal(pedidos[0].metodo, "GET");
   assert.equal(pedidos[1].metodo, "POST");
   assert.equal(pedidos[1].url.searchParams.get("on_conflict"), "tenant_id");
   assert.deepEqual(corpo(1), {

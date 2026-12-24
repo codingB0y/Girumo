@@ -86,6 +86,12 @@ test("pelo número do painel: confere que está cancelado, cota, lê de novo e g
   assert.match(linhas[0], new RegExp(`^\\[frete/pedido\\] loja=${loja} resultado=ok opcoes=1 mudou=nada ms=\\d+$`));
 });
 
+test("número igual vale mais que código interno igual", async () => {
+  yampi[`GET ${LOJA}/orders`] = [200, { data: [pedido({ id: NUMERO, number: 5 }), pedido()] }];
+  assert.equal((await enviar(String(NUMERO))).status, 200);
+  assert.equal(gravado()?.quote_order_id, ID);
+});
+
 test("pelo código interno, e com o CEP do pedido igual ao de referência usa outro", async () => {
   yampi[`GET ${LOJA}/orders`] = [200, { data: [] }];
   yampi[`GET ${LOJA}/orders/${ID}`] = [200, { data: pedido({ shipping_address: { data: { zipcode: "01001-000" } } }) }];
