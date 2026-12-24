@@ -4,6 +4,7 @@ import {
   createSupabaseQaBackend,
   executeQaCli,
   prepareGirumoQaState,
+  prepareLocalQaState,
   runQaPreparation,
   type QaAuthUserInput,
   type QaLandingPageInput,
@@ -473,4 +474,27 @@ test("redige credenciais até quando uma dependência lança erro com segredos",
   assert.equal(stderr.length, 1);
   for (const secret of leaked.split(" | ")) assert.doesNotMatch(stderr[0], new RegExp(secret.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   assert.match(stderr[0], /\[REDACTED\]/);
+});
+
+test("modo local: só aceita http://127.0.0.1, e o caminho normal segue recusando http", async () => {
+  const local = { ...validEnv, SUPABASE_URL: "http://127.0.0.1:54321" };
+  for (const url of [
+    validEnv.SUPABASE_URL,
+    "https://127.0.0.1:54321",
+    "http://localhost:54321",
+    "http://127.0.0.1.example.invalid",
+    "http://127.0.0.1@qa-project.supabase.co",
+    "http://192.168.0.10:54321",
+    "nada",
+  ]) {
+    const backend = new InMemoryQaBackend();
+    await assert.rejects(prepareLocalQaState({ ...validEnv, SUPABASE_URL: url }, backend), /127\.0\.0\.1/, url);
+    assert.equal(backend.creates.auth, 0);
+  }
+
+  const backend = new InMemoryQaBackend();
+  await prepareLocalQaState(local, backend);
+  assert.equal(backend.subscriptions.size, 1);
+
+  await assert.rejects(prepareGirumoQaState(local, new InMemoryQaBackend()), /SUPABASE_URL/);
 });

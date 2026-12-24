@@ -33,8 +33,20 @@
       "schedule": "0 6 * * *"
     },
     {
+      "path": "/api/cron/produtos",
+      "schedule": "*/5 * * * *"
+    },
+    {
       "path": "/api/cron/rastreio",
       "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/jornada",
+      "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/jornada",
+      "schedule": "0 7 * * *"
     }
   ]
 }

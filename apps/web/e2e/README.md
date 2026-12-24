@@ -57,12 +57,50 @@ O dev server sobe sozinho (`reuseExistingServer`). Contra outro alvo:
 
 ## No CI
 
-Roda como o job `e2e` do workflow `Verify`, **só em PR**. O push em `main` não
-repete: depois do squash o conteúdo é idêntico ao que acabou de passar no PR, e
-cada run é cobrado à parte (a cota de 2.000 min/mês acabou em 28/08/2026).
-Aponta para o Supabase de **dev**, com o mesmo `qa-user@girumo.test`.
+São dois workflows com **a mesma lista de passos** (`.github/actions/suite-e2e`), para nunca
+rodarem suítes diferentes:
 
-Duas diferenças em relação ao local:
+| | Check `e2e` do `verify.yml` | `e2e-dev.yml` |
+|---|---|---|
+| Quando | todo PR | uma vez por dia e a pedido (Actions → Run workflow) |
+| Banco | Supabase **próprio do run**, dentro do runner | Supabase de **dev** |
+| Segredos | nenhum | `E2E_*` |
+| Trava merge | sim | não |
+| Teto da integração / do job | 3 min / 25 min | 10 min / 45 min |
+
+**Por que o PR tem banco próprio** (24/12/2026): todos os PRs dividiam o banco de dev, com uma
+loja de teste só. Sozinho o job falhava em 4 de 60 runs; com dois juntos, em 6 de 20, porque o
+banco ficava lento por minutos. Agora um PR não enxerga o outro, a migração do PR já está
+aplicada, e PR de fork roda também.
+
+**Por que o de dev continua**: o Supabase local não é o da nuvem (versão do PostgREST e do Auth,
+ajuste feito no painel, objeto criado à mão, latência). O diário pega essa diferença. Se só ele
+ficar vermelho, desconfie do banco de dev antes do código.
+
+Nenhum roda no push em `main`: depois do squash o conteúdo é idêntico ao que acabou de passar no
+PR, e cada run é cobrado à parte (a cota de 2.000 min/mês acabou em 28/08/2026).
+
+### Como o banco do run nasce
+
+1. `infra/e2e/subir-banco-local.sh` sobe o Supabase com o CLI em versão fixa e só o que a suíte
+   usa: banco (Postgres 17), REST, Auth, Storage e Realtime. O teto de 1.000 linhas do PostgREST é o da
+   nuvem, porque há teste que prova a leitura acima dele.
+2. Aplica `deploy/supabase/apply-order.txt` inteiro, com o papel `postgres` (sem superusuário,
+   como na nuvem). Não há pasta `migrations` do CLI: ele aplicaria em ordem de nome, que não é a
+   certa. O que existe na nuvem e não está na ordem entra por `infra/e2e/fora-da-ordem.txt` e
+   `infra/e2e/objetos-da-nuvem.sql`; o passo `Schema local x baseline`
+   avisa (sem reprovar) se o resultado deixar de ser igual à `schema-baseline.json`.
+3. `apps/web/scripts/semear-e2e-local.ts` cria as contas e a loja de teste. Só aceita
+   `http://127.0.0.1`.
+
+**Spec novo que procura dado já existente** (`test.skip(!alvo, ...)`) precisa da linha
+correspondente nessa semente; senão ele se pula em todo PR e ninguém percebe.
+
+O app fala com o Supabase local por `https://girumo-e2e-local.supabase.co`, um nome que só
+existe no runner. A CSP do app só libera `https://*.supabase.co`, e `http://127.0.0.1` seria
+barrado; assim a CSP de produção é exercitada sem mudar o app.
+
+### O que vale para os dois
 
 - O alvo é `next start` sobre um build (`E2E_WEB_COMMAND`), não `next dev`. O dev
   server compila cada rota no primeiro acesso, e as 24 rotas do painel viravam
@@ -71,8 +109,26 @@ Duas diferenças em relação ao local:
 - `reuseExistingServer` fica desligado, senão um build velho de outro job
   passaria por atual.
 
-Os segredos vivem em Settings → Secrets do repositório, todos com prefixo
-`E2E_`, e todos apontam para **dev** — nenhum valor de produção entra no CI:
+Antes do build rodam os testes de integração (`src/**/*.integration.test.ts`,
+`infra/e2e/integracao.sh`): são os únicos que provam leitura acima do teto de 1000 linhas do
+PostgREST, que corta sem erro. Gravam no tenant de QA, derivado no próprio passo pelo login de
+`E2E_EMAIL` (a membership aceita mais antiga, como faz a rota de login), com chaves sorteadas a
+cada run. O passo reprova se algum teste pular ou se nenhum rodar: teste pulado sai com código 0.
+Em dev, run cancelado no meio do passo ainda deixa lixo no tenant de QA (leads de 2020 em grupos
+`cnttest-*` e participantes em `pagtest-*`), mas nada que reprove o run seguinte.
+
+O relatório HTML sobe como artefato `e2e-report` (14 dias) mesmo quando a suíte
+falha — sem isso, falha no CI vira "deu vermelho" sem screenshot de nada. Antes,
+`infra/scripts/redigir-segredos-e2e.py` apaga as três senhas (QA, admin e sessão), inclusive do zip
+em base64 que o Playwright embute no `index.html` (o título de todo `fill` é
+`Fill "<valor>"`, de teste que passa também), e apaga trace e `.auth/` (dump da
+sessão, com refresh_token). No CI o trace nem é gravado e o `storageState` fica em
+`playwright/.auth/`, fora do artefato. Se a redação falhar, nada sobe.
+
+### Segredos do `e2e-dev.yml`
+
+Em Settings → Secrets do repositório, todos com prefixo `E2E_` e todos de **dev** — nenhum valor
+de produção entra no CI. Faltando `E2E_SUPABASE_URL` ou `E2E_EMAIL`, o workflow reprova.
 
 | Segredo | O que é |
 |---|---|
@@ -83,30 +139,6 @@ Os segredos vivem em Settings → Secrets do repositório, todos com prefixo
 | `E2E_EMAIL` / `E2E_PASSWORD` | Credencial do `qa-user@girumo.test` |
 | `E2E_ADMIN_EMAIL` / `E2E_ADMIN_PASSWORD` | Admin de plataforma, só para `admin-rotas.spec.ts` |
 | `E2E_SESSAO_EMAIL` / `E2E_SESSAO_PASSWORD` | Credencial do `qa-sessao@girumo.test`, só para `sessao.spec.ts` |
-
-Faltando `E2E_SUPABASE_URL` ou `E2E_EMAIL`, o job se **pula com aviso** no
-summary em vez de ficar vermelho: PR de fork não enxerga segredo, e CI vermelho
-por falta de segredo é como o time aprende a ignorar a suíte. Faltando o par
-`E2E_ADMIN_*` ou `E2E_SESSAO_*`, só o spec que usa aquele par se marca skip.
-
-O relatório HTML sobe como artefato `e2e-report` (14 dias) mesmo quando a suíte
-falha — sem isso, falha no CI vira "deu vermelho" sem screenshot de nada. Antes,
-`infra/scripts/redigir-segredos-e2e.py` apaga as três senhas (QA, admin e sessão), inclusive do zip
-em base64 que o Playwright embute no `index.html` (o título de todo `fill` é
-`Fill "<valor>"`, de teste que passa também), e apaga trace e `.auth/` (dump da
-sessão, com refresh_token). No CI o trace nem é gravado e o `storageState` fica em
-`playwright/.auth/`, fora do artefato. Se a redação falhar, nada sobe.
-
-Antes do build, o mesmo job roda os testes de integração das stores
-(`apps/web/src/lib/stores/*.integration.test.ts`) contra o banco de dev: são os
-únicos que provam leitura acima do teto de 1000 linhas do PostgREST, que corta
-sem erro. Gravam no tenant de QA, derivado no próprio passo pelo login de
-`E2E_EMAIL` (a membership aceita mais antiga, como faz a rota de login), com
-chaves sorteadas a cada run — com chave fixa sob índice único, dois PRs em
-paralelo se recusariam e um run cancelado travaria os seguintes. O passo
-reprova se algum teste pular ou se nenhum rodar: teste pulado sai com código 0.
-Run cancelado no meio do passo ainda deixa lixo no tenant de QA (leads de 2020
-em grupos `cnttest-*` e participantes em `pagtest-*`), mas nada que reprove o run seguinte.
 
 **Não roda contra preview da Vercel**: preview não recebe env de Supabase, então
 não existe login lá (achado de 11/08).
@@ -126,7 +158,7 @@ navegador limpo (o estado do setup traria o cookie do usuário compartilhado e o
 aparelho lembrado, que preenche o login com o e-mail dele) e reprova se
 `E2E_SESSAO_EMAIL` apontar para o mesmo usuário de `E2E_EMAIL`.
 
-A conta existe só no Supabase de **dev**: criada confirmada em Authentication e
+No Supabase local a semente cria a conta. No de **dev** ela foi criada confirmada em Authentication e
 ligada ao tenant de QA como `operator` por este SQL (idempotente):
 
 ```sql
