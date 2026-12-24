@@ -100,11 +100,12 @@ function paraPagina(l: Linha, vitrine = lerVitrine(l.showcase)): ProdutoNaPagina
 const ordenar = (a: ProdutoNaPagina, b: ProdutoNaPagina) =>
   (a.vitrine.ordem ?? Infinity) - (b.vitrine.ordem ?? Infinity) || a.nome.localeCompare(b.nome, "pt-BR") || Number(a.sku) - Number(b.sku);
 
-async function lerTodas(tenantId: string, colunas: string, soAtivos: boolean): Promise<Linha[]> {
+async function lerTodas(tenantId: string, colunas: string, soAtivos: boolean, produtos?: readonly number[]): Promise<Linha[]> {
   const todas: Linha[] = [];
   for (let de = 0; ; de += POR_PAGINA) {
     let q = getSupabaseAdmin().from(TABELA).select(colunas).eq("tenant_id", tenantId);
     if (soAtivos) q = q.eq("active", true);
+    if (produtos) q = q.in("product_id", produtos);
     const { data, error } = await q.order("sku_id", { ascending: true }).range(de, de + POR_PAGINA - 1);
     if (error) throw new Error(error.message);
     const linhas = (data ?? []) as unknown as Linha[];
@@ -267,12 +268,40 @@ export async function lerSlugsDosProdutos(tenantId: string): Promise<Map<number,
   return new Map((await lerTodas(tenantId, "sku_id, product_id, slug", false)).map((l) => [Number(l.product_id), l.slug]));
 }
 
-/** Upsert sem `showcase`: a coluna que não vai no corpo não é tocada. */
+/**
+ * O que um tamanho novo herda do produto: os textos do irmão que os tem, a ordem, e escondido só se todos os irmãos à
+ * venda estão (foi a loja que escondeu o produto). null = nada a herdar.
+ */
+function vitrineDosIrmaos(irmaos: readonly Linha[]): Vitrine | null {
+  if (!irmaos.length) return null;
+  const ativos = irmaos.filter((l) => l.active);
+  const vitrines = (ativos.length ? ativos : irmaos).map((l) => lerVitrine(l.showcase));
+  const comTexto = vitrines.find((v) => v.resumo || v.selo || v.idades || v.video || v.noKit.length);
+  const ordens = vitrines.flatMap((v) => (v.ordem === null ? [] : [v.ordem]));
+  const visivel = vitrines.some((v) => v.visivel);
+  if (!comTexto && !ordens.length && visivel) return null;
+  return { ...(comTexto ?? vitrines[0]), ordem: ordens.length ? Math.min(...ordens) : null, visivel };
+}
+
+/** Upsert sem `showcase` no que já existe: a coluna que não vai no corpo não é tocada. Tamanho novo nasce com a dos irmãos. */
 export async function gravarProdutos(tenantId: string, linhas: LinhaDeProduto[]): Promise<void> {
   for (let i = 0; i < linhas.length; i += LOTE) {
     const lote = linhas.slice(i, i + LOTE).map((l) => ({ ...l, tenant_id: tenantId }));
-    const { error } = await getSupabaseAdmin().from(TABELA).upsert(lote, { onConflict: "tenant_id,sku_id" });
-    if (error) throw new Error(error.message);
+    const gravadas = await lerTodas(tenantId, "sku_id, product_id, active, showcase", false, [...new Set(lote.map((l) => l.product_id))]);
+    const existentes = new Set(gravadas.map((l) => Number(l.sku_id)));
+    const semVitrine: LinhaDeProduto[] = [];
+    const comVitrine: (LinhaDeProduto & { showcase: Vitrine })[] = [];
+    for (const l of lote) {
+      const showcase = existentes.has(l.sku_id) ? null : vitrineDosIrmaos(gravadas.filter((g) => Number(g.product_id) === l.product_id));
+      if (showcase) comVitrine.push({ ...l, showcase });
+      else semVitrine.push(l);
+    }
+    // Separadas: num corpo só, a coluna que falta em algumas linhas iria vazia para elas.
+    for (const parte of [semVitrine, comVitrine]) {
+      if (!parte.length) continue;
+      const { error } = await getSupabaseAdmin().from(TABELA).upsert(parte, { onConflict: "tenant_id,sku_id" });
+      if (error) throw new Error(error.message);
+    }
   }
 }
 
