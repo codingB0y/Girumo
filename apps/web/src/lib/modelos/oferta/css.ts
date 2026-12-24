@@ -336,5 +336,8 @@ export const CSS =
   ".cor-f{--vermelho:color-mix(in srgb,var(--marca-destaque) 50%,var(--marca-texto))}" +
   ".cor-f .ficha.k1 .tag{color:var(--marca-texto)}" +
   ".cor-f .ficha:not(.k2) .eco{color:var(--marca-texto)}" +
+  ".video button[hidden]{display:none}" +
+  ".hc-kit .varios{grid-area:buy}.varios{display:grid;gap:8px}.varios .btn{width:100%}" +
+  ".player .fechar{width:44px;height:44px}.loja-dados .mapa{position:relative}.loja-dados .mapa::after{content:\"\";position:absolute;inset:-4px 0}" +
   ".barra a.btn{line-height:normal}.simbolos{position:absolute}.certo{color:var(--marca-principal)}" +
   CSS_DA_SACOLA;

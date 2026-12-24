@@ -115,7 +115,7 @@ test("conjunto de vários produtos: um total, um link; hosts diferentes viram do
   assert.deepEqual([...new Set(links(junto))].length, 1);
   assert.match(links(junto)[0] ?? "", /TOKEN001:1,TOKEN002:1\?/);
   const dois = ficha(pagina({ conteudo, tabela: [item("1"), item("2", { checkoutHost: "pagar.outra-exemplo.com.br" }), item("3")] }), 0);
-  assert.match(dois, /pago em 2 pagamentos separados/);
+  assert.match(dois, /: 2 pagamentos separados/);
   assert.match(dois, /Pagar 1 de 2: R\$ 200/);
   const falta = ficha(pagina({ conteudo, tabela: [item("1"), item("2", { estoque: 0 }), item("3")] }), 0);
   assert.match(falta, /Acabou/);
@@ -142,4 +142,57 @@ test("o recebedor do Pix é um campo só, repetido onde o texto o cita; bloco va
 test("texto da loja não vira HTML, nem pelas marcas", () => {
   const html = pagina({ conteudo: { ...BASE, titulo: "**<img src=x onerror=1>** [<b>]" } });
   assert.doesNotMatch(html, /<img src=x/);
+});
+
+const DOIS_HOSTS = [item("1"), item("2", { checkoutHost: "pagar.outra-exemplo.com.br" }), item("3")];
+const CONJUNTO = { ...BASE, kits: [opcao(["1", "2"], { nome: "Dupla" }), opcao(["3"])] };
+
+test("conjunto em dois pagamentos: os botões ficam num bloco só e dizem de que opção são, também no topo e no fecho", () => {
+  const html = pagina({ conteudo: CONJUNTO, tabela: DOIS_HOSTS });
+  assert.equal([...html.matchAll(/<div class="varios">/g)].length, 3);
+  assert.equal([...html.matchAll(/<span class="sr">Dupla: <\/span>/g)].length, 6);
+});
+
+test("linha que cita um dado que a loja não preencheu some, em vez de sair com um buraco", () => {
+  const html = pagina({
+    conteudo: {
+      ...BASE, avisos: [{ texto: "CNPJ {cnpj}" }, { texto: "Aberto" }], passos: [{ titulo: "Pague", texto: "Recebe {pix}." }],
+      pix_dados: [{ rotulo: "Site", valor: "{pagamento}" }], pix_aviso: "Outro que não {pix} não vale.",
+      perguntas: [{ pergunta: "Quem recebe?", resposta: "É {pix}." }],
+    },
+  });
+  assert.doesNotMatch(html, /CNPJ|Recebe |não vale|Quem recebe|<p><\/p>/);
+  assert.match(html, /Aberto/);
+});
+
+test("as marcas valem em qualquer texto da página", () => {
+  const html = pagina({ conteudo: { ...BASE, sob: "Paga em {pagamento}!", duvidas_texto: "Recebe {pix}?", recebedor: "Fulano Ltda", duvidas: [{ titulo: "a", texto: "b" }] } });
+  assert.match(html, /Paga em pagar\.loja-exemplo\.com\.br!/);
+  assert.match(html, /Recebe Fulano Ltda\?/);
+});
+
+test("o menor preço só conta o que dá para comprar aqui", () => {
+  const conteudo = { ...BASE, kits: [opcao(["1"]), opcao(["2"], { pecas: "80" })] };
+  const html = pagina({ conteudo, tabela: [item("1"), item("2", { estoque: 0 })] });
+  assert.match(html, /Desde R\$ 10</);
+});
+
+test("1.200 peças são mil e duzentas", () => {
+  const html = pagina({ conteudo: { ...BASE, kits: [opcao(["1"], { pecas: "1.200" }), opcao(["2"])] } });
+  assert.match(html, /1200 peças/);
+});
+
+test("foto que falta não deixa moldura nem seção vazia", () => {
+  const html = pagina({ conteudo: { ...BASE, prints: [{}, {}], pix_fotos: [{}, {}], mini_fotos: [{}, {}], pecas: [{}, {}], duvidas: [{ titulo: "a", texto: "b" }] } });
+  assert.doesNotMatch(html, /class="(prints|lojafotos|mp-fotos|pecas)"|data-parte="prova"/);
+});
+
+test("sem link e sem WhatsApp a ficha diz que não está disponível", () => {
+  const primeira = ficha(pagina({ tabela: [item("1", { checkoutToken: null }), item("2")], marca: lerMarca({ nome: "Loja Exemplo" }) }), 0);
+  assert.match(primeira, /class="acabou">Indisponível/);
+});
+
+test("com quantidade ligada, o preço escrito no botão é marcado para acompanhar; desligada, não", () => {
+  assert.match(pagina({ conteudo: { ...BASE, quantidade: true } }), /Comprar por <span data-total="20000">R\$ 200<\/span>/);
+  assert.doesNotMatch(pagina(), /data-total/);
 });

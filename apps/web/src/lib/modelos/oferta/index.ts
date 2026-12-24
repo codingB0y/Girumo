@@ -65,7 +65,7 @@ function ofertas(c: ContextoDaPagina): Oferta[] {
       item,
       nome: textoCru(item, "nome") || titulo,
       produtos,
-      pecas: Number(/\d{1,6}/.exec(textoCru(item, "pecas"))?.[0] ?? 0),
+      pecas: Number(/\d{1,6}/.exec(textoCru(item, "pecas").replaceAll(".", ""))?.[0] ?? 0),
       total,
       cheio: semPromocao > total ? semPromocao : null,
       ...(completo ? estadoDoConjunto(c, produtos) : { estado: "comprar" as const, pagamentos: [] }),
@@ -87,7 +87,14 @@ function rico(c: ContextoDaPagina, cru: string, trocas: Trocas = {}): string {
   const html = escapeHtml(cru)
     .replace(/\*\*([^*<>]+)\*\*/g, "<b>$1</b>")
     .replace(/\[([^\][<>]+)\]/g, (_t, trecho: string) => zap(c, "fala", trecho) || trecho);
-  return html.replace(/\{([a-z]+)\}/g, (t, nome: string) => (Object.hasOwn(trocas, nome) ? trocas[nome] : t));
+  // A linha que cita um dado que falta some inteira: "o recebedor é ." é pior que nada.
+  let falta = false;
+  const pronto = html.replace(/\{([a-z]+)\}/g, (t, nome: string) => {
+    if (!Object.hasOwn(trocas, nome)) return t;
+    falta ||= !trocas[nome];
+    return trocas[nome];
+  });
+  return falta ? "" : pronto;
 }
 const frase = (c: ContextoDaPagina, campo: string, trocas?: Trocas, de: ItemDeLista = c.conteudo) => rico(c, textoCru(de, campo), trocas);
 
@@ -107,14 +114,15 @@ function host(url: string): string {
 /** O que os textos podem citar sem digitar. */
 function trocasDaPagina(c: ContextoDaPagina, lista: readonly Oferta[]): Trocas {
   const links = lista.flatMap((o) => (o.pagamentos.length ? o.pagamentos.map((p) => p.url) : o.produtos.map((p) => c.venda?.links[p.sku] ?? "")));
-  const unidades = lista.map(porPeca).filter((v): v is number => v !== null);
+  const aVenda = lista.filter((o) => o.estado === "comprar");
+  const unidades = aVenda.map(porPeca).filter((v): v is number => v !== null);
   const cnpj = c.marca.cnpj?.replace(/^(.{2})(.{3})(.{3})(.{4})(.{2})$/, "$1.$2.$3/$4-$5");
   return {
     pix: texto(c.conteudo, "recebedor"),
     pagamento: escapeHtml([...new Set(links.map(host).filter(Boolean))].join(" e ") || "o checkout da loja"),
     cnpj: escapeHtml(cnpj ?? ""),
     endereco: escapeHtml(c.marca.endereco ?? ""),
-    preco: unidades.length || lista.length ? reais(Math.min(...(unidades.length ? unidades : lista.map((o) => o.total)))) : "",
+    preco: aVenda.length ? reais(Math.min(...(unidades.length ? unidades : aVenda.map((o) => o.total)))) : "",
     kits: lista.map((o) => `<b>${escapeHtml(o.nome)}</b>: ${frase(c, "para", {}, o.item)}`).join("\n"),
   };
 }
@@ -150,22 +158,34 @@ function botao(c: ContextoDaPagina, o: Oferta, classe: string, html: string, com
   if (o.estado === "acabou") return `<span class="acabou">${texto(c.conteudo, "acabou") || "Acabou"}</span>`;
   if (o.estado === "whatsapp") {
     const mensagem = textoCru(c.conteudo, "mensagem_kit").replaceAll("{kit}", () => o.nome);
-    return zap(c, classe, texto(c.conteudo, "botao_zap") || "Pedir pelo WhatsApp", mensagem || textoCru(c.conteudo, "mensagem"));
+    return zap(c, classe, texto(c.conteudo, "botao_zap") || "Pedir pelo WhatsApp", mensagem || textoCru(c.conteudo, "mensagem")) || '<span class="acabou">Indisponível</span>';
   }
   const icone = comIcone ? CADEADO : "";
   if (o.produtos.length === 1) return comprar(c, o.produtos[0].sku, { classe, direto: true }, icone + html);
   if (c.modo === "previa") return `<a class="${classe}">${icone}${html}</a>`;
-  const varios = o.pagamentos.length > 1;
-  const aviso = varios ? `<p class="pagamentos">Este conjunto é pago em ${o.pagamentos.length} pagamentos separados.</p>` : "";
-  return aviso + o.pagamentos
-    .map((p, i) =>
-      `<a class="${classe}" href="${escapeHtml(p.url)}" data-girumo-produto="${escapeHtml(p.skus[0])}">${icone}` +
-      `${varios ? `<span>Pagar ${i + 1} de ${o.pagamentos.length}: ${reais(p.total)}</span>` : html}</a>`)
-    .join("");
+  const link = (p: Oferta["pagamentos"][number], conteudo: string) =>
+    `<a class="${classe}" href="${escapeHtml(p.url)}" data-girumo-produto="${escapeHtml(p.skus[0])}">${icone}${conteudo}</a>`;
+  if (o.pagamentos.length === 1) return link(o.pagamentos[0], html);
+  // Num bloco só (no topo cada botão cairia no mesmo lugar da grade), e dizendo de que opção é cada um.
+  const n = o.pagamentos.length;
+  const nome = escapeHtml(o.nome);
+  return (
+    `<div class="varios"><p class="pagamentos">${nome}: ${n} pagamentos separados.</p>` +
+    o.pagamentos.map((p, i) => link(p, `<span><span class="sr">${nome}: </span>Pagar ${i + 1} de ${n}: ${reais(p.total)}</span>`)).join("") +
+    "</div>"
+  );
+}
+
+/** Com o campo de quantidade ligado, o script reescreve este valor junto com o link. */
+function precoDoBotao(c: ContextoDaPagina, o: Oferta): string {
+  if (!o.total) return "";
+  return ligado(c.conteudo, "quantidade") && o.produtos.length === 1
+    ? `<span data-total="${centavos(o.total)}">${reais(o.total)}</span>`
+    : reais(o.total);
 }
 
 const textoDoBotao = (c: ContextoDaPagina, o: Oferta) =>
-  `<span>${frase(c, "botao", { preco: o.total ? reais(o.total) : "" }) || "Comprar"}</span>`;
+  `<span>${frase(c, "botao", { preco: precoDoBotao(c, o) }) || "Comprar"}</span>`;
 
 function itemDoTopo(c: ContextoDaPagina, o: Oferta, i: number): string {
   const unidade = porPeca(o);
@@ -242,27 +262,28 @@ function faixa(c: ContextoDaPagina, trocas: Trocas): string {
     `<div class="in">${avisos.map((a) => `<span><i></i>${a}</span>`).join("")}</div>`);
 }
 
-function provaDoTopo(c: ContextoDaPagina): string {
+function provaDoTopo(c: ContextoDaPagina, trocas: Trocas): string {
   const fotos = itens(c, "mini_fotos")
     .map((_f, i) => imagemDaFoto(c.foto(`mini_fotos.${i}.foto`), { sizes: "85px", carregamento: "normal", largura: 200, altura: 200 }))
+    .filter(Boolean)
     .join("\n");
   const capa = imagemDaFoto(c.foto("cliente_capa_mini"), { sizes: "85px", carregamento: "normal", largura: 200, altura: 200 });
   const tocar = video(c.conteudo, "cliente_video") && !c.escondidas.includes("prova") && capa
     ? `<button class="mp-play" type="button" popovertarget="v-cliente" aria-label="Ver o vídeo de um cliente">${capa}<i aria-hidden="true">▶</i></button>`
     : "";
-  const legenda = frase(c, "mini_texto");
+  const legenda = frase(c, "mini_texto", trocas);
   if (!fotos && !tocar && !legenda) return "";
   return `<div class="mini-prova">${fotos || tocar ? `<div class="mp-fotos">${fotos}\n${tocar}</div>` : ""}${legenda ? `<p>${legenda}</p>` : ""}</div>`;
 }
 
-function quem(c: ContextoDaPagina): string {
+function quem(c: ContextoDaPagina, trocas: Trocas): string {
   const foto = imagemDaFoto(c.foto("quem_foto"), { sizes: "52px", carregamento: "normal", largura: 480, altura: 480 });
   const nome = texto(c.conteudo, "quem_nome");
-  const fala = frase(c, "quem_texto");
+  const fala = frase(c, "quem_texto", trocas);
   return nome || fala ? `<div class="quem confia">${foto}<div>${nome ? `<b>${nome}</b>` : ""}<span>${fala}</span></div></div>` : "";
 }
 
-function topo(c: ContextoDaPagina, lista: readonly Oferta[]): string {
+function topo(c: ContextoDaPagina, lista: readonly Oferta[], trocas: Trocas): string {
   const logo = c.marca.logo
     ? imagemDaFoto({ src: `/_next/image?url=${encodeURIComponent(`/api/p/media/${c.marca.logo}`)}&w=384&q=75`, alt: c.marca.nome, foco: "" }, { sizes: "96px", carregamento: "normal" })
     : "";
@@ -272,21 +293,21 @@ function topo(c: ContextoDaPagina, lista: readonly Oferta[]): string {
   const titulo = texto(c.conteudo, "titulo");
   const destaque = texto(c.conteudo, "titulo_destaque");
   const temVideo = lista.some((o) => video(o.item, "video"));
-  const sob = [frase(c, "sob"), temVideo && texto(c.conteudo, "sob_video") ? `<span>${frase(c, "sob_video")}</span>` : ""].filter(Boolean).join(" ");
+  const sob = [frase(c, "sob", trocas), temVideo && texto(c.conteudo, "sob_video") ? `<span>${frase(c, "sob_video", trocas)}</span>` : ""].filter(Boolean).join(" ");
   const mini = lista.length ? `<ol class="hc-kits" aria-label="Opções">${lista.map((o, i) => itemDoTopo(c, o, i)).join("")}</ol>` : "";
   return parte(c, "chamada", { tag: "header", classe: "hero hero-c" },
     `<div class="in"><div class="hc-texto">${sacola}${inicio}<h1>${titulo}${destaque ? `<br><b>${destaque}</b>` : ""}</h1></div>` +
     `<div class="hc-lista" data-some-barra>${mini}${sob ? `<p class="hc-sob">${sob}</p>` : ""}</div>` +
-    `${quem(c)}${provaDoTopo(c)}</div>`);
+    `${quem(c, trocas)}${provaDoTopo(c, trocas)}</div>`);
 }
 
-const cabecalho = (c: ContextoDaPagina, prefixo: string, idDoTitulo: string, estilo = "") => {
+const cabecalho = (c: ContextoDaPagina, prefixo: string, idDoTitulo: string, trocas: Trocas) => {
   const olho = texto(c.conteudo, `${prefixo}_selo`);
-  const titulo = frase(c, `${prefixo}_titulo`);
-  const lead = frase(c, `${prefixo}_texto`);
+  const titulo = frase(c, `${prefixo}_titulo`, trocas);
+  const lead = frase(c, `${prefixo}_texto`, trocas);
   return (
     (olho ? `<span class="eyebrow">${olho}</span>` : "") +
-    (titulo ? `<h2 id="${idDoTitulo}"${estilo}>${titulo}</h2>` : "") +
+    (titulo ? `<h2 id="${idDoTitulo}">${titulo}</h2>` : "") +
     (lead ? `<p class="lead">${lead}</p>` : "")
   );
 };
@@ -301,7 +322,7 @@ function fichas(c: ContextoDaPagina, lista: readonly Oferta[], trocas: Trocas): 
   }
   const nota = frase(c, "nota", trocas);
   return parte(c, "kits", { tag: "section", id: "kits" },
-    `<div class="in">${cabecalho(c, "kits", "kits-t")}<div class="fichas n${lista.length}">${lista.map((o, i) => ficha(c, o, i, lista[0])).join("")}</div>` +
+    `<div class="in">${cabecalho(c, "kits", "kits-t", trocas)}<div class="fichas n${lista.length}">${lista.map((o, i) => ficha(c, o, i, lista[0])).join("")}</div>` +
     `${nota ? `<p class="fichas-sob">${nota}</p>` : ""}</div>`);
 }
 
@@ -314,7 +335,7 @@ function loja(c: ContextoDaPagina, trocas: Trocas): string {
     ? `<button class="loja-play" type="button" popovertarget="v-loja" aria-label="Ver o vídeo da loja">${foto}<span class="play"><i>▶</i></span>${duracao ? `<span class="dur">${duracao}</span>` : ""}</button>`
     : `<div class="loja-play">${foto}</div>`;
   const nome = texto(c.conteudo, "loja_nome");
-  const linhas = textoCru(c.conteudo, "loja_endereco").split("\n").filter(Boolean).map((l) => `<p>${rico(c, l, trocas)}</p>`).join("");
+  const linhas = textoCru(c.conteudo, "loja_endereco").split("\n").filter(Boolean).map((l) => rico(c, l, trocas)).filter(Boolean).map((l) => `<p>${l}</p>`).join("");
   const link = valorDe(c.conteudo, "loja_mapa") as ValorDeLink | null;
   const mapa = link && texto(c.conteudo, "loja_mapa_texto") ? ancora(c, link, { classe: "mapa" }, texto(c.conteudo, "loja_mapa_texto")) : "";
   const etiqueta = texto(c.conteudo, "loja_etiqueta");
@@ -322,10 +343,10 @@ function loja(c: ContextoDaPagina, trocas: Trocas): string {
   const fatos = itens(c, "loja_fatos").map((f) => frase(c, "texto", trocas, f)).filter(Boolean).map((f) => `<li>${CERTO}<span>${f}</span></li>`).join("");
   if (!midia && !dados && !fatos) return "";
   return parte(c, "loja", { tag: "section", classe: "loja", id: "loja" },
-    `<div class="in">${cabecalho(c, "loja", "loja-t")}${midia || dados ? `<div class="loja-card">${midia}${dados}</div>` : ""}${fatos ? `<ul class="loja-fatos">${fatos}</ul>` : ""}</div>`);
+    `<div class="in">${cabecalho(c, "loja", "loja-t", trocas)}${midia || dados ? `<div class="loja-card">${midia}${dados}</div>` : ""}${fatos ? `<ul class="loja-fatos">${fatos}</ul>` : ""}</div>`);
 }
 
-function prova(c: ContextoDaPagina): string {
+function prova(c: ContextoDaPagina, trocas: Trocas): string {
   const fardos = itens(c, "fardos")
     .map((f, i) => {
       const img = imagemDaFoto(c.foto(`fardos.${i}.foto`), { sizes: "(min-width:760px) 260px, 50vw", carregamento: "lazy", largura: 720, altura: 900 });
@@ -341,14 +362,15 @@ function prova(c: ContextoDaPagina): string {
   const filme = tem ? `<div class="video" id="video">${comCapa(c, c.conteudo, "cliente_video", capa, "Vídeo de um cliente")}${sobre}</div>` : "";
   const prints = itens(c, "prints")
     .map((_p, i) => imagemDaFoto(c.foto(`prints.${i}.foto`), { sizes: "(min-width:760px) 220px, 32vw", carregamento: "lazy", largura: 540, altura: 675 }))
+    .filter(Boolean)
     .join("\n");
-  const nota = frase(c, "prova_nota");
+  const nota = frase(c, "prova_nota", trocas);
   if (!fardos && !filme && !prints) return "";
   const recebeu = filme || prints
     ? `<div class="recebeu">${filme}<div>${prints ? `<div class="prints">${prints}</div>` : ""}${nota ? `<p class="nota">${nota}</p>` : ""}</div></div>`
     : "";
   return parte(c, "prova", { tag: "section", classe: "prova" },
-    `<div class="in">${cabecalho(c, "prova", "prova-t")}${fardos ? `<div class="fardos">${fardos}</div>` : ""}${recebeu}</div>`);
+    `<div class="in">${cabecalho(c, "prova", "prova-t", trocas)}${fardos ? `<div class="fardos">${fardos}</div>` : ""}${recebeu}</div>`);
 }
 
 function duvidas(c: ContextoDaPagina, trocas: Trocas): string {
@@ -358,17 +380,21 @@ function duvidas(c: ContextoDaPagina, trocas: Trocas): string {
   if (!cartoes) return "";
   const pecas = itens(c, "pecas")
     .map((_p, i) => imagemDaFoto(c.foto(`pecas.${i}.foto`), { sizes: "(min-width:760px) 180px, 150px", carregamento: "lazy", largura: 640, altura: 640 }))
+    .filter(Boolean)
     .join("\n");
-  const nota = frase(c, "pecas_nota");
+  const nota = frase(c, "pecas_nota", trocas);
   return parte(c, "duvidas", { tag: "section", classe: "vem" },
-    `<div class="in">${cabecalho(c, "duvidas", "vem-t")}<div class="tres">${cartoes}</div></div>` +
+    `<div class="in">${cabecalho(c, "duvidas", "vem-t", trocas)}<div class="tres">${cartoes}</div></div>` +
     (pecas ? `<div class="pecas">${pecas}</div>${nota ? `<div class="in"><p class="nota">${nota}</p></div>` : ""}` : ""));
 }
 
 function como(c: ContextoDaPagina, trocas: Trocas): string {
-  const passos = itens(c, "passos").map((p) => `<li><b>${frase(c, "titulo", trocas, p)}</b><p>${frase(c, "texto", trocas, p)}</p></li>`).join("");
+  const passos = itens(c, "passos").map((p) => {
+    const corpo = frase(c, "texto", trocas, p);
+    return `<li><b>${frase(c, "titulo", trocas, p)}</b>${corpo ? `<p>${corpo}</p>` : ""}</li>`;
+  }).join("");
   if (!passos) return "";
-  return parte(c, "como", { tag: "section" }, `<div class="in">${cabecalho(c, "como", "como-t")}<ol class="passos">${passos}</ol></div>`);
+  return parte(c, "como", { tag: "section" }, `<div class="in">${cabecalho(c, "como", "como-t", trocas)}<ol class="passos">${passos}</ol></div>`);
 }
 
 function pix(c: ContextoDaPagina, trocas: Trocas): string {
@@ -381,6 +407,7 @@ function pix(c: ContextoDaPagina, trocas: Trocas): string {
   const titulo = texto(c.conteudo, "recibo_titulo");
   const fotos = itens(c, "pix_fotos")
     .map((_f, i) => imagemDaFoto(c.foto(`pix_fotos.${i}.foto`), { sizes: "(min-width:860px) 260px, 50vw", carregamento: "lazy", largura: 720, altura: 900 }))
+    .filter(Boolean)
     .join("\n");
   const olho = texto(c.conteudo, "pix_selo");
   const h2 = frase(c, "pix_titulo", trocas);
@@ -393,7 +420,10 @@ function pix(c: ContextoDaPagina, trocas: Trocas): string {
 
 function perguntas(c: ContextoDaPagina, trocas: Trocas): string {
   const lista = itens(c, "perguntas")
-    .map((p) => `<details><summary>${frase(c, "pergunta", trocas, p)}</summary><p>${frase(c, "resposta", trocas, p)}</p></details>`)
+    .map((p) => {
+      const resposta = frase(c, "resposta", trocas, p);
+      return resposta ? `<details><summary>${frase(c, "pergunta", trocas, p)}</summary><p>${resposta}</p></details>` : "";
+    })
     .join("");
   if (!lista) return "";
   const olho = texto(c.conteudo, "perguntas_selo");
@@ -408,7 +438,7 @@ function fecho(c: ContextoDaPagina, lista: readonly Oferta[], trocas: Trocas): s
   if (!titulo && !lead) return "";
   const botoes = lista
     .filter((o) => o.estado === "comprar")
-    .map((o) => botao(c, o, "btn", `<span>${escapeHtml(o.nome)}${o.total ? ` <small>· ${reais(o.total)}</small>` : ""}</span>`))
+    .map((o) => botao(c, o, "btn", `<span>${escapeHtml(o.nome)}${o.total ? ` <small>· ${precoDoBotao(c, o)}</small>` : ""}</span>`))
     .join("");
   return parte(c, "fecho", { tag: "section", classe: "fecho" },
     `<div class="in">${titulo ? `<h2>${titulo}</h2>` : ""}${lead ? `<p class="lead">${lead}</p>` : ""}` +
@@ -595,7 +625,7 @@ export const modeloOferta: Modelo = {
     const video_ = (id: string, campo: string, capa: string, titulo: string) =>
       video(c.conteudo, campo) ? player(c, id, titulo, "", comCapa(c, c.conteudo, campo, c.foto(capa)?.src ?? null, titulo), "") : "";
     const pagina =
-      SIMBOLOS + faixa(c, trocas) + topo(c, lista) + "<main>" + fichas(c, todas, trocas) + loja(c, trocas) + prova(c) +
+      SIMBOLOS + faixa(c, trocas) + topo(c, lista, trocas) + "<main>" + fichas(c, todas, trocas) + loja(c, trocas) + prova(c, trocas) +
       duvidas(c, trocas) + como(c, trocas) + pix(c, trocas) + perguntas(c, trocas) + fecho(c, lista, trocas) + "</main>" +
       rodape(c, trocas) + barra(c, lista, trocas) + lista.map((o) => playerDaOferta(c, o)).join("") +
       (c.escondidas.includes("loja") ? "" : video_("v-loja", "loja_video", "loja_capa", "Como chegar na loja")) +

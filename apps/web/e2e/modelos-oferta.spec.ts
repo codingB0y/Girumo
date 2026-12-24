@@ -115,6 +115,10 @@ test("compra direta leva a quantidade da ficha ao pagamento, com 9 e com 1", asy
   await campo.fill("1");
   await expect(direto(page, "Pacote Um")).toHaveAttribute("href", /\/r\/TOKEN970001:1\?/);
   await campo.fill("9");
+  // O topo e o fecho vendem a mesma quantidade, e o botão diz quanto é.
+  await expect(page.locator(".hc-kit a").first()).toHaveAttribute("href", /TOKEN970001:9\?/);
+  await expect(page.locator(".fecho .escolha a").first()).toContainText("R$ 1.800");
+  await expect(direto(page, "Pacote Um")).toContainText("R$ 1.800");
   await direto(page, "Pacote Um").click();
   await page.waitForURL(`https://${PAGAR}/r/TOKEN970001:9?**`);
 });

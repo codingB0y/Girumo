@@ -14,6 +14,25 @@ export const SCRIPT = `(function () {
     botao.hidden = false;
     botao.addEventListener("click", function () { botao.hidden = true; v.play().catch(function () {}); });
   });
+  // A quantidade escolhida na ficha vale em todo botão do mesmo produto (topo, vídeo e fecho) e no preço escrito nele.
+  function espalhar(campo) {
+    var ficha = campo.closest("[data-sacola-ficha]"), origem = ficha && ficha.querySelector("[data-sacola-direto]");
+    if (!origem) return;
+    var n = Math.min(99, Math.max(1, Math.floor(Number(campo.value)) || 1));
+    var sku = origem.getAttribute("data-girumo-produto");
+    [].forEach.call(d.querySelectorAll("[data-sacola-direto]"), function (a) {
+      if (a.getAttribute("data-girumo-produto") !== sku) return;
+      a.setAttribute("href", origem.getAttribute("href"));
+      [].forEach.call(a.querySelectorAll("[data-total]"), function (t) {
+        var v = Number(t.getAttribute("data-total")) * n;
+        t.textContent = "R$ " + (v / 100).toLocaleString("pt-BR", { minimumFractionDigits: v % 100 ? 2 : 0 });
+      });
+    });
+  }
+  function aoMudar(e) { if (e.target.matches && e.target.matches("[data-sacola-quantidade]")) espalhar(e.target); }
+  d.addEventListener("input", aoMudar);
+  d.addEventListener("change", aoMudar);
+  window.addEventListener("pageshow", function () { [].forEach.call(d.querySelectorAll("[data-sacola-quantidade]"), espalhar); });
   var barra = d.querySelector(".barra"), alvos = [d.getElementById("kits"), d.querySelector("[data-some-barra]")];
   if (!barra || !("IntersectionObserver" in window)) return;
   var naTela = [false, false];
