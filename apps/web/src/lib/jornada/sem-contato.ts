@@ -21,3 +21,9 @@ export function semContato<T extends string | null>(texto: T): T {
   if (texto === null) return texto;
   return decodificado(texto).replace(EMAIL, "…").replace(NUMERO_LONGO, "…").slice(0, MAXIMO) as T;
 }
+
+/** O texto tem telefone, CPF ou e-mail? (`search` não depende do `lastIndex` das expressões com `g`.) */
+export function temContato(texto: string): boolean {
+  const lido = decodificado(texto);
+  return lido.search(EMAIL) >= 0 || lido.search(NUMERO_LONGO) >= 0;
+}

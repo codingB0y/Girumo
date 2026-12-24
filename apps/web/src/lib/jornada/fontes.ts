@@ -1,3 +1,4 @@
+import { HREF_DA_BUSCA } from "./busca/aviso";
 import type { Superficie } from "./tipos";
 
 /**
@@ -42,6 +43,8 @@ export type FatosDasFontes = {
     temConta: boolean;
     contas: { status: string; ultimaLeitura: string | null; incluida: boolean; aviso: string | null }[];
   } | null>;
+  /** A busca de graça (Search Console). `null` = a loja não ligou. */
+  busca: Lido<{ status: string; lidaEm: string | null; aviso: string | null } | null>;
 };
 
 const MINUTO = 60_000;
@@ -241,7 +244,7 @@ function doInstagram(f: FatosDasFontes, agora: Date): LinhaDaFonte {
   return linha("instagram", nome, { situacao: "ok", sinalEm: em, sinal: em ? `última visita ${haQuanto(em, agora)}` : "conectado" });
 }
 
-function doGoogle(f: FatosDasFontes, agora: Date): LinhaDaFonte {
+function doAds(f: FatosDasFontes, agora: Date): LinhaDaFonte {
   const nome = "Google Ads";
   if (f.google === "falhou") return falhou("google", nome);
   const acao = (texto: string) => ({ texto, href: CHAT });
@@ -260,6 +263,21 @@ function doGoogle(f: FatosDasFontes, agora: Date): LinhaDaFonte {
     detalhe: contas.find((c) => c.aviso)?.aviso ?? null,
     acao: parada ? acao("Confira a conexão do Google Ads.") : null,
   });
+}
+
+/** A linha do Google: o que o Ads diz, mais a busca de graça. Acesso perdido no Search Console para a linha. */
+function doGoogle(f: FatosDasFontes, agora: Date): LinhaDaFonte {
+  const ads = doAds(f, agora);
+  const busca = f.busca;
+  if (!busca || busca === "falhou") return ads;
+  const lida = busca.lidaEm ? `lida ${haQuanto(busca.lidaEm, agora)}.` : "aguardando a primeira leitura.";
+  const frase = `Busca de graça: ${avisoSemDado(busca.aviso) ?? lida}`;
+  const detalhe = ads.detalhe ? `${ads.detalhe} ${frase}` : frase;
+  if (busca.status !== "reautorizar") return { ...ads, detalhe };
+  return {
+    ...ads, detalhe, situacao: "parada",
+    acao: { texto: "Adicione de novo o e-mail da Girumo no Search Console.", href: HREF_DA_BUSCA },
+  };
 }
 
 export function situacaoDasFontes(f: FatosDasFontes, agora: Date): LinhaDaFonte[] {
