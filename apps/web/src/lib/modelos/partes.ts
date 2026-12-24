@@ -64,7 +64,7 @@ export function destinoDoLink(c: ContextoDaPagina, link: ValorDeLink): string | 
     }
     case "produto": {
       // Quem abre o produto é a página de produto.
-      const deCima = PEDACO_RE.test(link.slug) ? c.noAr("/produto") : null;
+      const deCima = PEDACO_RE.test(link.slug) ? c.caminhoDoProduto : null;
       return deCima ? c.endereco(`${deCima}/${link.slug}`) : null;
     }
     case "url":
@@ -84,6 +84,11 @@ export function ancora(c: ContextoDaPagina, link: string | ValorDeLink | null, o
   if (!destino) return "";
   const fora = v?.tipo === "url" ? ' rel="noopener"' : "";
   return `<a${classe} href="${escapeHtml(destino)}"${fora}>${html}</a>`;
+}
+
+/** O cartão que só vira link com a página de produto no ar; "" = o modelo desenha como sempre. */
+export function linkDoCartao(c: ContextoDaPagina, slug: string, o: { classe?: string }, html: string): string {
+  return c.comProduto ? ancora(c, { tipo: "produto", slug }, o, html) : "";
 }
 
 /** O logo que leva à página inicial. Sem página inicial no ar, fica o logo e some o link. */

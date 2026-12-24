@@ -7,6 +7,7 @@ import type { PaginaLida } from "./leitura";
 import { responderNoDominio, type DepsDoDominio } from "./rota-do-dominio";
 import { problemasDoHtml } from "./teste/conferir";
 import { modeloDeTeste } from "./teste/modelo-de-teste";
+import type { ProdutoNaPagina } from "./tipos";
 
 /** Quem decide no domínio do site (`/s/_raiz/…`). Duas lojas inventadas: A em `loja-a.test`, B em `www.loja-b.test`. */
 
@@ -27,7 +28,12 @@ const PAGINAS: Record<string, Record<string, PaginaLida>> = {
 };
 const LINKS: Record<string, string> = { vip: A, promo: A, pausada: A, "da-b": B };
 
-function mundo(o: { desligada?: boolean; quebra?: boolean; pelaUrlInterna?: boolean } = {}) {
+const KIT: ProdutoNaPagina = {
+  sku: "101", produto: "p1", nome: "Kit Lua", slug: "kit-1", preco: 100, precoPromocional: null, temEstoque: false, fotos: [], categoria: null,
+  vitrine: { resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null },
+};
+
+function mundo(o: { desligada?: boolean; quebra?: boolean; pelaUrlInterna?: boolean; saiu?: boolean; semCatalogo?: boolean; busca?: string[] } = {}) {
   const abertos: { que: string; url: string; nonce: string }[] = [];
   const abrir = (que: string) => async (req: Request) => {
     abertos.push({ que, url: req.url, nonce: req.headers.get("x-nonce") ?? "" });
@@ -45,6 +51,7 @@ function mundo(o: { desligada?: boolean; quebra?: boolean; pelaUrlInterna?: bool
     ajustes: async (t) => (o.desligada ? null : { endereco: t === A ? "loja-a" : "loja-b", marca: { nome: t === A ? "Loja A" : "Loja B" }, rastreio: { pixel: null, ga4: null } }),
     mapa: async (t) => ({
       paginas: { ...Object.fromEntries(Object.keys(PAGINAS[t]).map((c) => [c, "no_ar" as const])), "/pausada": "pausada", "/so-pausada": "pausada" },
+      modelos: Object.fromEntries(Object.entries(PAGINAS[t]).map(([c, p]) => [c, p.modelo])),
       redirecionamentos: (t === A ? { "/index.php": "/vip", "/promo": "/vip", "/Velha%20Loja": "/", "/vip": "/produto", "/torto": "//evil.test", "/cole%C3%A7%C3%A3o": "/vip", "/so-pausada": "/vip" } : {}) as Record<string, string>,
     }),
     pagina: async (t, c) => PAGINAS[t][c] ?? null,
@@ -56,8 +63,14 @@ function mundo(o: { desligada?: boolean; quebra?: boolean; pelaUrlInterna?: bool
     lojaDoEndereco: async () => null,
     donoDoHost: async () => null,
     catalogo: async () => ({ produtos: [], categorias: [] }),
+    produtoPorSlug: async (t, slug) => (t === A && slug === "kit-1" ? { skus: [KIT], saiuDoCatalogo: Boolean(o.saiu) } : null),
+    daCategoria: async () => [],
+    produtosDaBusca: async (t) => {
+      if (o.semCatalogo) throw new Error("banco fora");
+      return t === A ? [{ slug: "kit-1", atualizadoEm: "2026-12-20T10:00:00+00:00" }, { slug: "kit-2", atualizadoEm: "2026-12-21T10:00:00+00:00" }] : [];
+    },
     modelo: (id) => (id === "produto" ? { modelo: { ...modeloDeTeste, filhos: "produto" } } : { modelo: modeloDeTeste }),
-    paraABusca: async (t) => (t === A ? [{ caminho: "/", publicadaEm: "2026-12-24T12:00:00Z" }, { caminho: "/vip", publicadaEm: null }] : []),
+    paraABusca: async (t) => (t === A ? [{ caminho: "/", publicadaEm: "2026-12-24T12:00:00Z" }, ...(o.busca ?? ["/vip"]).map((caminho) => ({ caminho, publicadaEm: null }))] : []),
     donoDoLink: async (slug) => LINKS[slug] ?? null,
     abrirLink: async (req, slug) => abrir(`link:${slug}`)(req),
     abrirBio: abrir("bio"),
@@ -191,4 +204,35 @@ test("banco fora: 503 que não fica guardado, sem o endereço no log", async (t)
   assert.equal(r.status, 503);
   assert.equal(r.headers.get("cache-control"), "no-store");
   assert.doesNotMatch(JSON.stringify(log.mock.calls.map((c) => c.arguments)), /fulana/);
+});
+
+const enderecos = async (r: Response) => [...(await r.text()).matchAll(/<loc>([^<]+)(?:<\/loc>)(?:<lastmod>([^<]+))?/g)].map((x) => [x[1], x[2]]);
+
+test("mapa: com a página de produto na busca, sai um endereço por produto, com a data, no lugar do caminho dela", async () => {
+  const mapa = await mundo({ busca: ["/produto", "/vip"] }).abrir("loja-a.test", "/sitemap.xml");
+  assert.deepEqual(await enderecos(mapa), [
+    ["https://loja-a.test/", "2026-12-24T12:00:00.000Z"],
+    ["https://loja-a.test/vip", undefined],
+    ["https://loja-a.test/produto/kit-1", "2026-12-20T10:00:00.000Z"],
+    ["https://loja-a.test/produto/kit-2", "2026-12-21T10:00:00.000Z"],
+  ]);
+});
+
+test("mapa: página de produto fora da busca não lista produto; catálogo fora, só as páginas", async (t) => {
+  t.mock.method(console, "error", () => {});
+  for (const o of [{ busca: ["/vip"] }, { busca: ["/produto", "/vip"], semCatalogo: true }]) {
+    const r = await mundo(o).abrir("loja-a.test", "/sitemap.xml");
+    assert.equal(r.status, 200);
+    assert.deepEqual((await enderecos(r)).map(([u]) => u), ["https://loja-a.test/", "https://loja-a.test/vip"]);
+  }
+});
+
+test("produto no domínio do site: indexável com a canônica dele; fora do catálogo, noindex", async () => {
+  const r = await mundo().abrir("loja-a.test", "/produto/kit-1");
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get("x-robots-tag"), null, "esgotado continua na busca");
+  assert.match(await r.text(), /canonical" href="https:\/\/loja-a\.test\/produto\/kit-1"/);
+  const saiu = await mundo({ saiu: true }).abrir("loja-a.test", "/produto/kit-1");
+  assert.equal(saiu.headers.get("x-robots-tag"), "noindex");
+  assert.match(await saiu.text(), /content="noindex"/);
 });

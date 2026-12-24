@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { avisoDoCampo, avisosDaPublicacao, type DadosDosAvisos, type SituacaoDoProduto } from "./avisos";
+import { avisoDoCampo, avisosDaPublicacao, produtosPorSlug, type DadosDosAvisos, type SituacaoDoProduto } from "./avisos";
 import { modeloCatalogo } from "./catalogo";
 import { modeloLoja } from "./loja";
 import { montarContexto } from "./contexto";
@@ -16,15 +16,16 @@ import type { Campo, Conteudo, ItemDeLista, Modelo, PapelDosProdutos } from "./t
 const P = (nome: string, o: Partial<SituacaoDoProduto> = {}): SituacaoDoProduto => ({ nome, aparece: true, temEstoque: true, temLink: true, ...o });
 const DADOS: DadosDosAvisos = {
   paginas: [
-    { caminho: "/no-ar", nome: "No ar", situacao: "no_ar" },
-    { caminho: "/rascunho", nome: "Página nova", situacao: "rascunho" },
-    { caminho: "/pausada", nome: "Página de Natal", situacao: "pausada" },
+    { caminho: "/no-ar", nome: "No ar", modelo: "oferta", situacao: "no_ar" },
+    { caminho: "/rascunho", nome: "Página nova", modelo: "oferta", situacao: "rascunho" },
+    { caminho: "/pausada", nome: "Página de Natal", modelo: "oferta", situacao: "pausada" },
   ],
   redirecionamentos: { "/antiga": "/no-ar", "/antiga-pausada": "/pausada", "/antiga-solta": "/sumiu" },
   produtos: new Map([
     ["1", P("Kit Body")], ["2", P("Kit Moletom", { aparece: false })], ["3", P("Vestido", { temEstoque: false })], ["4", P("Conjunto", { temLink: false })],
     ["5", P("Calça", { aparece: false })], ["6", P("Blusa", { aparece: false })], ["7", P("Meia", { aparece: false })], ["8", P("Saia", { temEstoque: false })],
   ]),
+  produtosDoLink: null,
   whatsapp: true,
 };
 const LINK: Campo = { id: "botao", nome: "Botão", tipo: "link" };
@@ -60,11 +61,40 @@ test("outros destinos não têm aviso; campo vazio também não", () => {
   assert.equal(escolha([], "compra"), null);
 });
 
-test("botão para produto não funciona enquanto não houver página de produto, exista o que existir em /produto", () => {
-  const produto = { tipo: "produto", slug: "kit-body" };
-  const frase = "Botão para produto ainda não funciona. Escolha outro destino.";
-  assert.equal(link(produto), frase);
-  assert.equal(link(produto, { paginas: [{ caminho: "/produto", nome: "Produto", situacao: "no_ar" }] }), frase);
+const PARA_PRODUTO = { tipo: "produto", slug: "kit-body" };
+const emProduto = (situacao: "no_ar" | "rascunho" | "pausada", modelo = "produto") => [{ caminho: "/produto", nome: "Produto", modelo, situacao }];
+const doLink = produtosPorSlug([
+  { slug: "kit-body", nome: "Kit Body - 2", ativo: true, visivel: true }, { slug: "kit-body", nome: "Kit Body - 4", ativo: true, visivel: true },
+  { slug: "escondido", nome: "Vestido", ativo: true, visivel: false },
+  { slug: "antigo", nome: "Saia", ativo: false, visivel: true },
+  // Variação escondida à venda e outra visível fora do catálogo: a página não abre.
+  { slug: "misto", nome: "Meia", ativo: true, visivel: false }, { slug: "misto", nome: "Meia", ativo: false, visivel: true },
+]);
+const produtoNoBotao = (slug: string, o: Partial<DadosDosAvisos> = {}) =>
+  link({ tipo: "produto", slug }, { paginas: emProduto("no_ar"), produtosDoLink: doLink, ...o });
+
+test("botão para produto: primeiro a regra da página em /produto", () => {
+  const sem = "A loja não tem página de produto, e este botão não aparece. Crie uma com o modelo Produto no endereço /produto.";
+  assert.equal(link(PARA_PRODUTO), sem);
+  assert.equal(link(PARA_PRODUTO, { redirecionamentos: { "/produto": "/sumiu" } }), sem);
+  assert.equal(link(PARA_PRODUTO, { paginas: emProduto("no_ar", "oferta") }),
+    "“Produto”, no endereço /produto, não é do modelo Produto, e este botão não aparece.");
+  assert.equal(link(PARA_PRODUTO, { paginas: emProduto("rascunho") }),
+    "“Produto” ainda não está no ar. Este botão só aparece depois que você publicar essa página.");
+  assert.equal(link(PARA_PRODUTO, { paginas: emProduto("pausada") }), "“Produto” está pausada. Este botão só aparece quando ela voltar ao ar.");
+  assert.equal(link(PARA_PRODUTO, { paginas: emProduto("no_ar") }), null);
+  // A página que mudou de endereço leva o botão junto.
+  const mudou = { paginas: [{ caminho: "/peca", nome: "Peça", modelo: "produto", situacao: "no_ar" as const }], redirecionamentos: { "/produto": "/peca" } };
+  assert.equal(link(PARA_PRODUTO, mudou), null);
+});
+
+test("botão para produto: depois, o produto escolhido", () => {
+  assert.equal(produtoNoBotao("kit-body"), null);
+  assert.equal(produtoNoBotao("sumiu"), "O produto deste botão não existe na loja. Escolha outro.");
+  assert.equal(produtoNoBotao("escondido"), "“Vestido” está escondido na loja: este botão leva a uma página que não abre.");
+  assert.equal(produtoNoBotao("misto"), "“Meia” está escondido na loja: este botão leva a uma página que não abre.");
+  assert.equal(produtoNoBotao("antigo"), "“Saia” saiu do catálogo: a página dele avisa que acabou.");
+  assert.equal(produtoNoBotao("sumiu", { produtosDoLink: null }), null);
 });
 
 test("produto escondido ou fora do catálogo: a mesma frase em todo papel, no singular e no plural", () => {

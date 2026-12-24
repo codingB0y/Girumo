@@ -8,6 +8,7 @@
  */
 import { escapeHtml } from "@/lib/campaigns/entry-page";
 
+import { slugDaCategoria } from "../caminho";
 import { urlHttps, valorDe } from "../campos";
 import { agruparPorProduto, reais, valorEmReais, type Cartao, pecasDe } from "../catalogo/produtos";
 import { SIMBOLOS } from "../catalogo/icones";
@@ -313,8 +314,10 @@ function prova(c: ContextoDaPagina, marcas: Trocas) {
 
 /** Os outros produtos da mesma categoria que estão à venda; sem o produto da página, os da loja. */
 function parecidos(c: ContextoDaPagina, p: Produto | null): string {
+  // Sem categoria não há parecido.
+  if (p && !p.skus[0]!.categoria) return "";
   const outros = agruparPorProduto(c.produtos.filter((q) => q.slug !== (p?.cartao.slug ?? c.filho)))
-    .filter((o) => o.temEstoque && (!p || o.categoria === p.cartao.categoria));
+    .filter((o) => o.temEstoque && (!p || slugDaCategoria(o.categoria) === slugDaCategoria(p.cartao.categoria)));
   const cartoes = outros
     .flatMap((o) => {
       const foto = o.fotos[0];

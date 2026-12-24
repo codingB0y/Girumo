@@ -2,6 +2,8 @@ import "server-only";
 
 import { revalidateTag, unstable_cache } from "next/cache";
 
+import { listarProdutosParaABusca } from "@/lib/stores/store-products";
+
 import { caminhoValido } from "./caminho";
 import { UUID_RE } from "./campos";
 import { fonteDoSite, type AjustesDaLoja, type MapaDoSite, type PaginaLida } from "./leitura";
@@ -68,12 +70,18 @@ export function paginaPublicada(tenantId: string, caminho: string): Promise<Pagi
 }
 
 export function mapaDaLoja(tenantId: string): Promise<MapaDoSite> {
-  return guardado(["mapa", tenantId], [tagDaLoja(tenantId), tagDoMapa(tenantId)], () => fonteDoSite.mapa(tenantId));
+  // `mapa2`: o que ficou guardado sem `modelos` esconderia todo botão de produto até vencer.
+  return guardado(["mapa2", tenantId], [tagDaLoja(tenantId), tagDoMapa(tenantId)], () => fonteDoSite.mapa(tenantId));
 }
 
 /** Mesmas tags do mapa: publicar, pausar e mudar a busca derrubam os dois. */
 export function paginasDaBusca(tenantId: string): Promise<{ caminho: string; publicadaEm: string | null }[]> {
   return guardado(["busca", tenantId], [tagDaLoja(tenantId), tagDoMapa(tenantId)], () => fonteDoSite.paraABusca(tenantId));
+}
+
+/** Os endereços de produto do `sitemap.xml`, com as tags das páginas. */
+export function produtosDaBusca(tenantId: string): Promise<{ slug: string; atualizadoEm: string }[]> {
+  return guardado(["busca-produtos", tenantId], [tagDaLoja(tenantId), tagDoMapa(tenantId)], () => listarProdutosParaABusca(tenantId));
 }
 
 export function medidorDaLoja(tenantId: string): Promise<{ chave: string } | null> {

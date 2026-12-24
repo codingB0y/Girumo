@@ -24,10 +24,10 @@ const FORM: Formulario = {
   modeloId: "grupo-vip",
   campanhas: [{ id: CAMPANHA, nome: "Grupo de Natal", slug: "natal" }],
   chats: [{ id: "chat_publico_1", nome: "Chat da loja" }],
-  paginas: [{ caminho: "/contato", nome: "Contato", situacao: "no_ar" }],
+  paginas: [{ caminho: "/contato", nome: "Contato", modelo: "oferta", situacao: "no_ar" }],
   produtos: [PRODUTO("sku-1", "Conjunto azul"), PRODUTO("sku-2", "Vestido"), PRODUTO("sku-3", "Oculto", { ativo: false })],
   erros: new Map(),
-  avisos: { paginas: [], redirecionamentos: {}, produtos: null, whatsapp: true },
+  avisos: { paginas: [], redirecionamentos: {}, produtos: null, produtosDoLink: null, whatsapp: true },
   aplicar: () => {},
 };
 

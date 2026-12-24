@@ -95,7 +95,7 @@ function mundo(o: Opcoes = {}) {
     donoDoHost: async (host, uso) => (host === (uso === "site" ? "loja-a.com.br" : "links.loja-a.com.br") ? A : null),
     ajustes: async (tenantId) => ({ endereco: tenantId === A ? "loja-a" : "loja-b", marca: {}, rastreio: { pixel: null, ga4: null } }),
     pagina: async (tenantId, caminho) => PAGINAS[`${tenantId}${caminho}`] ?? null,
-    mapa: async () => ({ paginas: { "/vip": "no_ar" }, redirecionamentos: {} }),
+    mapa: async () => ({ paginas: { "/vip": "no_ar" }, redirecionamentos: {}, modelos: {} }),
     modelo: modeloPronto,
     limitar: async () => false,
     nucleo,
@@ -406,7 +406,7 @@ test("o script do modelo manda exatamente os campos que a rota lê", () => {
   for (const campo of ["whatsapp", "event_id", "page_url", "referrer", "site"]) assert.match(corpo, new RegExp(`\\b${campo}:`), campo);
   const html = modeloGrupoVip.corpo({
     modo: "publica", conteudo: {}, marca: { nome: "", logo: null, cores: { principal: "", destaque: "", fundo: "", texto: "" }, cnpj: null, endereco: null, whatsapp: null, instagram: null, politicas: [] },
-    escondidas: [], produtos: [], venda: null, filho: null, caminho: "/vip", endereco: (c) => c, foto: () => null, noAr: (c) => c, srcDoChat: () => null,
+    escondidas: [], produtos: [], venda: null, filho: null, caminho: "/vip", endereco: (c) => c, foto: () => null, noAr: (c) => c, caminhoDoProduto: null, comProduto: false, srcDoChat: () => null,
   });
   for (const campo of ["whatsapp", "event_id", "page_url", "referrer", "site"]) assert.ok(html.includes(`name="${campo}"`), campo);
   assert.ok(html.includes('action="/api/p/site/cadastro"'));
@@ -526,7 +526,7 @@ test("o voltar sem JavaScript nunca aponta para outro site", async () => {
 });
 
 test("página pausada não cadastra", async () => {
-  const m = mundo({ rota: { mapa: async () => ({ paginas: { "/vip": "pausada" }, redirecionamentos: {} }) } });
+  const m = mundo({ rota: { mapa: async () => ({ paginas: { "/vip": "pausada" }, redirecionamentos: {}, modelos: {} }) } });
   assert.equal((await receberCadastro(pedido(), m.rota)).status, 404);
   assert.equal(m.linhas.length, 0);
 });

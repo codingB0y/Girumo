@@ -1,5 +1,5 @@
 import type { CampanhaDoPainel } from "@/lib/bio/painel-api";
-import type { DadosDosAvisos } from "@/lib/modelos/avisos";
+import { produtosPorSlug, type DadosDosAvisos } from "@/lib/modelos/avisos";
 import type { RespostaDoEditor } from "@/lib/modelos/painel-api";
 import type { Conteudo, ProdutoNaPagina } from "@/lib/modelos/tipos";
 
@@ -61,6 +61,9 @@ export function dadosDosAvisos(
     redirecionamentos: resposta.redirecionamentos ?? {},
     produtos: produtos && !falharam
       ? new Map(produtos.map((p) => [p.sku, { nome: p.nome, aparece: aparece(p), temEstoque: p.temEstoque, temLink: p.temLink !== false }]))
+      : null,
+    produtosDoLink: produtos && !falharam
+      ? produtosPorSlug(produtos.map((p) => ({ slug: p.slug, nome: p.nome, ativo: p.ativo !== false, visivel: p.vitrine.visivel })))
       : null,
     whatsapp: Boolean(resposta.marca.whatsapp),
   };

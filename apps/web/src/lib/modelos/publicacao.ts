@@ -10,10 +10,10 @@ import { ajustesDoSite } from "@/lib/stores/site-ajustes";
 import {
   listarPaginas, listarRedirecionamentos, paginaDaLoja, publicadaDaPagina, publicarPagina, salvarPagina, type PaginaDoEditor,
 } from "@/lib/stores/site-paginas";
-import { situacaoDosProdutos } from "@/lib/stores/store-products";
+import { situacaoDosProdutos, situacaoDosSlugs } from "@/lib/stores/store-products";
 import { getChatEnabled } from "@/lib/stores/tenant-settings";
 
-import { avisosDaPublicacao } from "./avisos";
+import { avisosDaPublicacao, slugsDosLinks } from "./avisos";
 import { invalidarPaginaDoSite } from "./cache";
 import { conteudoSeguro, skusDoModelo } from "./campos";
 import { garantirEnderecoDaLoja } from "./endereco-da-loja";
@@ -62,7 +62,7 @@ async function conferir(tenantId: string, pagina: PaginaDoEditor) {
   if (!pronto || !trazido) return null;
   const { modelo } = pronto;
   const conteudo = conteudoSeguro(modelo, trazido);
-  const [ajustes, campanhas, chats, chatLigado, paginas, redirecionamentos, produtos] = await Promise.all([
+  const [ajustes, campanhas, chats, chatLigado, paginas, redirecionamentos, produtos, produtosDoLink] = await Promise.all([
     ajustesDoSite(tenantId),
     campanhasDaLoja(tenantId),
     listarChats(tenantId),
@@ -70,6 +70,7 @@ async function conferir(tenantId: string, pagina: PaginaDoEditor) {
     listarPaginas(tenantId),
     listarRedirecionamentos(tenantId),
     situacaoDosProdutos(tenantId, skusDoModelo(modelo, conteudo)),
+    situacaoDosSlugs(tenantId, slugsDosLinks(conteudo)),
   ]);
   const marca = lerMarca(ajustes?.marca);
   const base = {
@@ -91,6 +92,7 @@ async function conferir(tenantId: string, pagina: PaginaDoEditor) {
       paginas: paginas.map((p) => (p.id === pagina.id ? { ...p, situacao: "no_ar" as const } : p)),
       redirecionamentos,
       produtos,
+      produtosDoLink,
       whatsapp: marca.whatsapp !== null,
     }),
   };
