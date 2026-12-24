@@ -124,6 +124,12 @@ test("a recência: 7 dias ainda é a semana, 8 não vale, 31 tira 3", () => {
   assert.equal(sumida.pontos, 0); // 1 - 3, com piso em zero
 });
 
+test("mais de um mês sem vir tira 3 de quem ainda tem pontos", () => {
+  const r = nota({ visitas: [visita("2026-11-01T12:00:00Z")], compras: ["2026-10-05T12:00:00Z"], respondeuQuiz: true });
+  assert.equal(r.pontos, 2); // 3 + 2 - 3
+  assert.deepEqual(r.motivos, ["respondeu o quiz até o fim", "já comprou em outubro", "não vem há mais de um mês"]);
+});
+
 test("visita com mais de 90 dias não soma; a compra soma em qualquer idade", () => {
   const velha = visita("2026-08-01T12:00:00Z", { produtos: ["Saia"], fez: ["frete"] });
   assert.deepEqual(nota({ visitas: [velha] }), { nota: "frio", pontos: 0, motivos: ["ainda sabemos pouco"], texto: "Frio: ainda sabemos pouco" });

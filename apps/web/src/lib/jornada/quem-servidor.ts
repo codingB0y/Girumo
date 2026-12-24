@@ -7,7 +7,10 @@ import * as store from "@/lib/stores/jornada-quem";
 import { fichaDaPessoa } from "@/lib/stores/jornada-relatorio";
 import { visitantePeloCodigo } from "@/lib/stores/jornada-visitas";
 
-import { agruparToques, cartaoDaFicha, cartaoDoAparelho, comprasDosGrupos, comprouDesdeOToque, juntarRespostas, linhasDeHoje, navegadorEsquecido, respostasDasConversas } from "./quem-montar";
+import {
+  agruparToques, aparelhosDivididos, cartaoDaFicha, cartaoDoAparelho, completarCodigos, comprasDosGrupos, comprouDesdeOToque,
+  corteDoCadastro, juntarRespostas, linhasDeHoje, navegadorEsquecido, quemRespondeuOQuiz, respostasDasConversas,
+} from "./quem-montar";
 import type { CartaoDaPessoa, LinhaDeHoje } from "./quem";
 import type { FichaDaPessoa } from "./pessoas";
 
@@ -25,7 +28,9 @@ export const listasDemais = (tenantId: string): Promise<boolean> =>
 /** Respostas do quiz e do chat, pelos telefones que são só dela. Navegador sem pessoa não tem. */
 async function cartao(tenantId: string, ficha: FichaDaPessoa, ve: boolean): Promise<CartaoDaPessoa> {
   const telefones = ficha.anonima ? [] : await store.telefonesDasPessoas(tenantId, [ficha.id]);
-  const cadastros = await store.cadastrosDosTelefones(tenantId, telefones.map((t) => t.value), false);
+  const corte = corteDoCadastro([ficha.desde, ...ficha.visitas.map((v) => v.em)].flatMap((d) => (d ? [d] : [])));
+  const cadastros = (await store.cadastrosDosTelefones(tenantId, telefones.map((t) => t.value), false))
+    .filter((c) => Date.parse(c.created_at) >= corte);
   const conversas = await store.conversasDosCadastros(tenantId, cadastros.map((c) => c.id));
   const versoes = await store.versoesDosFluxos(
     tenantId, [...new Set(conversas.map((c) => c.flow_id))], [...new Set(conversas.map((c) => c.flow_version))],
@@ -51,8 +56,8 @@ export async function quemPeloCodigo(tenantId: string, codigo: string, ve: boole
   const achado = await visitantePeloCodigo(tenantId, codigo, new Date());
   if (!achado || navegadorEsquecido(achado.visitante)) return null;
   const doNavegador = await pessoaDoVisitante(tenantId, achado.visitanteId);
-  const nasVisitas = await store.pessoasNasVisitas(tenantId, achado.visitanteId);
-  if (new Set([...nasVisitas, ...(doNavegador ? [doNavegador] : [])]).size > 1) {
+  const provas = await store.provasNosNavegadores(tenantId, [achado.visitanteId]);
+  if (aparelhosDivididos(provas, [{ id: achado.visitanteId, person_id: doNavegador }]).size > 0) {
     return cartaoDoAparelho(await store.visitasAnonimas(tenantId, [achado.visitanteId], null), new Date());
   }
   const ficha = await fichaDaPessoa(tenantId, achado.pessoaId ?? doNavegador ?? achado.visitanteId);
@@ -65,27 +70,36 @@ export async function paraChamarHoje(tenantId: string, ve: boolean): Promise<Lin
   const desde = (dias: number) => new Date(agora.getTime() - dias * DIA_MS).toISOString();
   const toques = await store.toquesNoWhatsapp(tenantId, desde(DIAS_DO_TOQUE));
   if (toques.length === 0) return [];
-  const tocados = await store.navegadoresPorId(tenantId, [...new Set(toques.map((t) => t.visitor_id))]);
-  const grupos = agruparToques(toques, tocados);
+  const ids = [...new Set(toques.map((t) => t.visitor_id))];
+  const [tocados, provas] = await Promise.all([store.navegadoresPorId(tenantId, ids), store.provasNosNavegadores(tenantId, ids)]);
+  const divididos = aparelhosDivididos(provas, tocados);
+  const grupos = agruparToques(toques, tocados, divididos);
   const pessoas = [...grupos.values()].flatMap((g) => (g.pessoa ? [g.pessoa] : []));
   const anonimos = [...grupos.values()].flatMap((g) => (g.pessoa ? [] : [g.navegador]));
+  // As de um aparelho dividido entram só para saber se alguém dele já comprou.
+  const doAparelho = [...grupos.values()].flatMap((g) => [...(divididos.get(g.navegador) ?? [])]);
 
   const donos = await store.navegadoresDasPessoas(tenantId, pessoas);
+  completarCodigos(grupos, donos);
   const [vendas, blingAtivo] = await Promise.all([
-    store.vendasDe(tenantId, pessoas, [...new Set([...anonimos, ...donos.map((n) => n.id)])]),
+    store.vendasDe(tenantId, [...new Set([...pessoas, ...doAparelho])], [...new Set([...anonimos, ...donos.map((n) => n.id)])]),
     store.temBlingAtivo(tenantId),
   ]);
-  const compras = comprasDosGrupos(grupos, vendas, donos, blingAtivo);
+  const compras = comprasDosGrupos(grupos, vendas, donos, blingAtivo, divididos);
   for (const [chave, grupo] of grupos) if (comprouDesdeOToque(grupo, compras.get(chave))) grupos.delete(chave);
 
   const restam = [...grupos.values()];
   const aindaPessoas = restam.flatMap((g) => (g.pessoa ? [g.pessoa] : []));
-  const [dasPessoas, anonimas, telefones] = await Promise.all([
+  const [dasPessoas, anonimas, telefones, inicios] = await Promise.all([
     store.visitasDasPessoas(tenantId, aindaPessoas, desde(DIAS_DA_HISTORIA)),
     store.visitasAnonimas(tenantId, restam.flatMap((g) => (g.pessoa ? [] : [g.navegador])), desde(DIAS_DA_HISTORIA)),
     store.telefonesDasPessoas(tenantId, aindaPessoas),
+    store.inicioDasPessoas(tenantId, aindaPessoas),
   ]);
-  const quiz = new Set((await store.cadastrosDosTelefones(tenantId, telefones.map((t) => t.value), true)).map((c) => c.phone_key));
-  const comQuiz = new Set(telefones.filter((t) => quiz.has(t.value)).map((t) => t.person_id));
+  const cadastros = await store.cadastrosDosTelefones(tenantId, telefones.map((t) => t.value), true);
+  const comQuiz = quemRespondeuOQuiz(telefones, cadastros, [
+    ...inicios.map((p) => ({ pessoa: p.id, em: p.first_seen_at })),
+    ...dasPessoas.flatMap((v) => (v.person_id ? [{ pessoa: v.person_id, em: v.started_at }] : [])),
+  ]);
   return linhasDeHoje({ grupos, visitas: [...dasPessoas, ...anonimas], compras, comQuiz, agora, ve });
 }

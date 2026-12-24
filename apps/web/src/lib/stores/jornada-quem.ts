@@ -24,7 +24,7 @@ export type VendaLida = {
   person_id: string | null; visitor_id: string | null; order_id: string | null; bling_order_id: number | string | null;
   yampi_order_id: string | null; status: string; sold_at: string;
 };
-export type Cadastro = { id: string; phone_key: string; tags: string[] | null };
+export type Cadastro = { id: string; phone_key: string; tags: string[] | null; created_at: string };
 export type Conversa = { flow_id: string; flow_version: number; answers: Record<string, unknown> | null };
 export type VersaoDoFluxo = { flow_id: string; version: number; flow: unknown };
 
@@ -87,11 +87,15 @@ export function visitasAnonimas(tenantId: string, navegadores: readonly string[]
   }));
 }
 
-/** As pessoas que aparecem nas visitas de um navegador (celular de casa: mais de uma). */
-export async function pessoasNasVisitas(tenantId: string, navegador: string): Promise<string[]> {
-  const linhas = await todas<{ person_id: string }>("journey_visits", (ini, fim) =>
-    de("journey_visits", "person_id", tenantId).eq("visitor_id", navegador).not("person_id", "is", null).order("id").range(ini, fim));
-  return [...new Set(linhas.map((l) => l.person_id))];
+export type Prova = { visitor_id: string; person_id: string };
+
+/** Com que pessoas cada navegador aparece, em visita ou venda (celular de casa: mais de uma). */
+export async function provasNosNavegadores(tenantId: string, navegadores: readonly string[]): Promise<Prova[]> {
+  const ler = (tabela: "journey_visits" | "journey_sales") => emLotes(navegadores, (lote) => todas<Prova>(tabela, (ini, fim) => {
+    const base = de(tabela, "visitor_id, person_id", tenantId).in("visitor_id", lote).not("person_id", "is", null);
+    return (tabela === "journey_sales" ? base.is("forgotten_at", null) : base).order("id").range(ini, fim);
+  }));
+  return (await Promise.all([ler("journey_visits"), ler("journey_sales")])).flat();
 }
 
 /** As vendas destas pessoas, e as sem pessoa destes navegadores. Venda de quem foi esquecida não entra. */
@@ -127,10 +131,16 @@ export function telefonesDasPessoas(tenantId: string, pessoas: readonly string[]
       .eq("kind", "telefone").eq("shared", false).in("person_id", lote).order("value").range(ini, fim)));
 }
 
+/** Desde quando a Girumo conhece cada pessoa. */
+export function inicioDasPessoas(tenantId: string, pessoas: readonly string[]): Promise<{ id: string; first_seen_at: string }[]> {
+  return emLotes(pessoas, (lote) => todas("journey_people", (ini, fim) =>
+    de("journey_people", "id, first_seen_at", tenantId).in("id", lote).order("id").range(ini, fim)));
+}
+
 /** Os cadastros com etiqueta de quiz (`soComQuiz`) ou todos os destes telefones. */
 export function cadastrosDosTelefones(tenantId: string, chaves: readonly string[], soComQuiz: boolean): Promise<Cadastro[]> {
   return emLotes(chaves, (lote) => todas("site_captures", (ini, fim) => {
-    const base = de("site_captures", "id, phone_key, tags", tenantId).in("phone_key", lote);
+    const base = de("site_captures", "id, phone_key, tags, created_at", tenantId).in("phone_key", lote);
     return (soComQuiz ? base.not("tags", "eq", "{}") : base).order("id").range(ini, fim);
   }));
 }

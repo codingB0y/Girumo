@@ -85,6 +85,9 @@ function semear(): void {
       telefone("loja-b", PB, "1100000001"),
       telefone("loja-b", PB, "1100000007"),
     ],
+    journey_people: [["loja-a", P1], ["loja-a", P2], ["loja-a", P3], ["loja-b", PB]].map(
+      ([tenant_id, gid]) => ({ tenant_id, id: gid, first_seen_at: "2026-10-01T12:00:00+00:00" }),
+    ),
     journey_sales: [
       venda("loja-a", P1, null, "2026-10-05T12:00:00+00:00"),
       venda("loja-a", P1, null, "2026-09-05T12:00:00+00:00", { status: "cancelada", order_id: null, bling_order_id: 5 }),
@@ -92,8 +95,8 @@ function semear(): void {
     ],
     bling_connections: [],
     site_captures: [
-      { tenant_id: "loja-a", id: id(41), phone_key: "1100000001", tags: ["vestidos"] },
-      { tenant_id: "loja-b", id: id(49), phone_key: "1100000001", tags: [] },
+      { tenant_id: "loja-a", id: id(41), phone_key: "1100000001", tags: ["vestidos"], created_at: "2026-10-02T12:00:00+00:00" },
+      { tenant_id: "loja-b", id: id(49), phone_key: "1100000001", tags: [], created_at: "2026-10-02T12:00:00+00:00" },
     ],
     chat_sessions: [
       { tenant_id: "loja-a", id: id(42), capture_id: id(41), flow_id: FLUXO, flow_version: 2, created_at: "2026-12-22T12:00:00+00:00", answers: { p1: "loja", p2: "nao-existe" } },
@@ -133,7 +136,7 @@ function ficha(tenant: string, alvo: string): unknown {
       sacola: v.cart_at, pagamento: v.checkout_at, cidade: v.city, estado: "UF",
     })),
     pedidos: pedidos.map((s) => ({
-      id: s.id, pedidoId: s.order_id, em: s.sold_at, valor: s.value, situacao: s.status, origem: "manual", primeira: null,
+      id: s.id, pedidoId: s.order_id, em: s.sold_at, valor: s.value, situacao: s.status, origem: s.bling_order_id === null ? "manual" : "bling", primeira: null,
       contada: null, itens: (s.itens as Linha[]).map((i) => ({ sku: null, ...i })), ultimo: null, primeiro: null,
     })),
   };
@@ -286,7 +289,8 @@ test("vendedora, com ou sem módulo opcional, não recebe nome, telefone nem fic
   }
   for (const quemPede of ["operator", "admin", "owner"]) {
     papel = quemPede;
-    assert.equal((await (await buscar("11900000001")).json()).ficha, P1, quemPede);
+    const c = await (await buscar("11900000001")).json();
+    assert.deepEqual([c.nome, c.telefone, c.ficha], ["Cliente Exemplo", "+5511900000001", P1], quemPede);
   }
 });
 
@@ -390,4 +394,91 @@ test("a lista tem o próprio teto por loja", async () => {
   banco.tenant_settings.push({ tenant_id: "loja-lista", journey_enabled: true });
   for (let i = 0; i < 60; i++) assert.equal((await chamar("loja-lista")).status, 200);
   assert.equal((await chamar("loja-lista")).status, 429);
+});
+
+// --- Venda do Bling, aparelho dividido, navegador de chave trocada e cadastro anterior ao esquecimento ------------
+
+type LinhaDaLista = { codigo: string; origem: string; motivo: string; ficha: string | null; quando: string };
+const lista = async (): Promise<LinhaDaLista[]> => (await (await chamar()).json()).linhas;
+const codigos = async () => (await lista()).map((l) => l.codigo);
+
+test("venda do Bling vale o dia inteiro: o 12:00 não é hora de verdade; a venda à mão continua exata", async () => {
+  const tarde = "2026-12-23T18:00:00+00:00";
+  banco.journey_visits = [visita("loja-a", V1, P1, tarde, { did: ["checkout"], checkout_at: tarde, whatsapp_at: tarde })];
+  // 12:00 de São Paulo do mesmo dia.
+  const aoMeioDia = "2026-12-23T15:00:00+00:00";
+  banco.journey_sales = [venda("loja-a", P1, null, aoMeioDia)];
+  assert.deepEqual(await codigos(), ["7K3F2"]);
+  assert.match((await (await buscar("11900000001")).json()).nota.motivos.join(), /parou no pagamento/);
+
+  banco.journey_sales = [venda("loja-a", P1, null, aoMeioDia, { bling_order_id: 7 })];
+  assert.deepEqual(await codigos(), []);
+  assert.doesNotMatch((await (await buscar("11900000001")).json()).nota.motivos.join(), /parou no pagamento/);
+
+  // A do dia anterior não cobre o toque de hoje.
+  banco.journey_sales = [venda("loja-a", P1, null, "2026-12-22T15:00:00+00:00", { bling_order_id: 7 })];
+  assert.deepEqual(await codigos(), ["7K3F2"]);
+});
+
+test("por código: a venda de outra pessoa no navegador também o faz dividido", async () => {
+  banco.journey_sales.push(venda("loja-a", P2, V1, "2026-11-01T12:00:00+00:00"));
+  const c = await (await buscar("7K3F2")).json();
+  assert.deepEqual([c.nome, c.ficha, c.compras, c.respostas], [null, null, [], []]);
+  assert.match(c.aviso, /mais de uma pessoa/);
+  // Venda esquecida não é prova.
+  banco.journey_sales.at(-1)!.forgotten_at = "2026-11-02T12:00:00+00:00";
+  assert.equal((await (await buscar("7K3F2")).json()).ficha, P1);
+});
+
+/** O aparelho V2 (duas pessoas e uma parte anônima) com um toque de cada pessoa. */
+function tocarNoDividido(): void {
+  banco.journey_visits = banco.journey_visits.filter((v) => v.tenant_id === "loja-a" && v.visitor_id === V2);
+  for (const v of banco.journey_visits) if (v.person_id !== null) v.whatsapp_at = v.started_at;
+  banco.journey_sales = [venda("loja-a", P2, null, "2026-10-05T12:00:00+00:00")];
+  banco.site_captures.push({ tenant_id: "loja-a", id: id(44), phone_key: "1100000002", tags: ["saias"], created_at: "2026-10-02T12:00:00+00:00" });
+}
+
+test("lista: toque em aparelho dividido vira uma linha do aparelho, só com a parte anônima", async () => {
+  tocarNoDividido();
+  assert.deepEqual(await lista(), [{
+    codigo: "8M4G3", quando: "2026-12-21T12:00:00+00:00", origem: "Veio de Bing",
+    nota: "morno", motivo: "Morno: deixou produto na sacola, viu produto, veio nesta semana", ficha: null,
+  }]);
+  banco.journey_visits = banco.journey_visits.filter((v) => v.person_id !== null);
+  assert.deepEqual((await lista()).map((l) => [l.origem, l.motivo, l.ficha]), [
+    ["Aparelho de mais de uma pessoa", "Frio: ainda sabemos pouco", null],
+  ]);
+});
+
+test("lista: se alguém do aparelho dividido comprou desde o toque, a linha sai", async () => {
+  for (const compra of [
+    venda("loja-a", P3, null, "2026-12-22T12:00:00+00:00"),
+    venda("loja-a", null, V2, "2026-12-22T12:00:00+00:00"),
+  ]) {
+    semear();
+    tocarNoDividido();
+    banco.journey_sales.push(compra);
+    assert.deepEqual(await codigos(), []);
+  }
+});
+
+test("navegador de chave trocada com dono que sobrou: mostra o código de outro navegador dele, ou nada", async () => {
+  banco.journey_visits = banco.journey_visits.filter((v) => v.visitor_id === V4);
+  banco.journey_visits.push(visita("loja-a", V4, P1, "2026-12-23T12:00:00+00:00", { whatsapp_at: "2026-12-23T12:00:00+00:00" }));
+  assert.deepEqual((await lista()).map((l) => [l.codigo, l.ficha]), [["7K3F2", P1]]);
+  banco.journey_visitors.find((v) => v.id === V1)!.person_id = null;
+  assert.deepEqual(await lista(), []);
+});
+
+test("telefone cadastrado de novo depois do esquecimento: as respostas antigas não voltam", async () => {
+  // A pessoa de hoje nasceu em 01/10; o cadastro é de um mês antes.
+  banco.site_captures[0].created_at = "2026-09-01T12:00:00+00:00";
+  const c = await (await buscar("11900000001")).json();
+  assert.deepEqual(c.respostas, []);
+  assert.doesNotMatch(c.nota.motivos.join(), /quiz/);
+  assert.doesNotMatch((await lista()).find((l) => l.ficha === P1)!.motivo, /quiz/);
+  // Até 1 hora antes ainda é o cadastro que a criou.
+  banco.site_captures[0].created_at = "2026-10-01T11:30:00+00:00";
+  assert.deepEqual((await (await buscar("11900000001")).json()).respostas, ["vestidos", "Pra quê: Tenho loja"]);
+  assert.match((await lista()).find((l) => l.ficha === P1)!.motivo, /quiz/);
 });
