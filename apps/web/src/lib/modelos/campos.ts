@@ -160,7 +160,9 @@ function vistoriar(campos: readonly Campo[], c: Conteudo | ItemDeLista, onde: st
       continue;
     }
     if (vazio(valor)) continue;
-    if (!esquemaDoCampo(campo).safeParse(valor).success) {
+    // Da lista, só a forma e o teto: o que está errado dentro de um item aponta o campo do item.
+    const forma = campo.tipo === "lista" ? z.array(z.record(z.string(), z.unknown())).max(campo.max) : esquemaDoCampo(campo);
+    if (!forma.safeParse(valor).success) {
       aponta("invalido");
       continue;
     }

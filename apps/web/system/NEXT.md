@@ -612,5 +612,8 @@ Para quem usa o motor:
 - salvar usa `esquemaDoModelo` (aceita incompleto); publicar usa `pendencias(modelo, conteudo, confirmadas, escondidas)`.
   A promessa confirmada se guarda por `pendencia.confirmar`;
 - mudar um modelo no ar: campo novo é opcional; tirar ou renomear pede `versao` nova e `passagens[n]` no registro;
+- link sem destino (WhatsApp sem número na marca, campanha apagada) some da página e `pendencias` não vê, porque só
+  recebe o conteúdo: publicar (M5b) confere isso com a marca e as campanhas da loja;
+- `/produto/<slug>` abre para qualquer slug: saber se o produto existe é do M11;
 - `lib/modelos/teste/` não entra na lista pública;
 - o domínio principal (M14b) já tem o prefixo em `enderecoNoLugar`; falta a rota escolher `principal`, `indexar` e a canônica.

@@ -132,6 +132,25 @@ test("página com filhos atende <caminho>/<slug>; sem filhos, não; a do caminho
   assert.match(await propria.text(), /Só dela/);
 });
 
+test("produto que mudou de slug: o endereço velho leva ao novo, mesmo com a página que atende todos no ar", async () => {
+  const c = cenario({ redirecionamentos: { "/produto/velho": "/produto/novo" } });
+  assert.equal((await c.abrir("/s/loja-a/produto/velho")).headers.get("location"), "/s/loja-a/produto/novo");
+  assert.equal((await c.abrir("/s/loja-a/produto/novo")).status, 200);
+});
+
+test("pausada continua fora do ar mesmo embaixo de uma página com filhos, e a de cima pausada leva os filhos junto", async () => {
+  await seco(await cenario({ pausadas: ["/produto/kit-1"] }).abrir("/s/loja-a/produto/kit-1"));
+  await seco(await cenario({ paginas: {}, pausadas: ["/produto"] }).abrir("/s/loja-a/produto/kit-1"));
+});
+
+test("{loja} também vira o nome no título e na descrição da busca", async () => {
+  const p = pagina();
+  p.busca = { titulo: "Atacado {loja}", descricao: "Na {loja}" };
+  const html = await (await cenario({ paginas: { "/vip": p } }).abrir("/s/loja-a/vip")).text();
+  assert.match(html, /<title>Atacado Loja A<\/title>/);
+  assert.match(html, /name="description" content="Na Loja A"/);
+});
+
 test("endereço antigo: 301 com o prefixo de onde a visita está, e a query junto", async () => {
   const c = cenario({ redirecionamentos: { "/Antigo.html": "/vip", "/promo%C3%A7%C3%A3o": "/vip", "/a%2520b": "/vip", "/ruim": "//exemplo.com", "/ruim2": "https://exemplo.com" } });
   const naGirumo = await c.abrir("/s/loja-a/Antigo.html?utm_source=x");

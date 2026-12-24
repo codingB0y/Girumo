@@ -1,5 +1,7 @@
 /** Modelo que só existe nos testes: prova o motor sem entrar em `registro.ts`. Usa todos os tipos de campo. */
-import { ancora, imagemDaFoto, itens, ligado, parte, produtosDoCampo, texto, textoComQuebras, videoDoCampo } from "../partes";
+import { escapeHtml } from "@/lib/campaigns/entry-page";
+
+import { ancora, blocos, imagemDaFoto, imagemDoProduto, itens, ligado, parte, produtosDoCampo, texto, textoComQuebras, videoDoCampo } from "../partes";
 import type { Conteudo, Modelo } from "../tipos";
 
 const exemplo: Conteudo = {
@@ -12,6 +14,7 @@ const exemplo: Conteudo = {
   mostrar_selo: true,
   alinhamento: "centro",
   video: null,
+  produtos: ["sku-1"],
 };
 
 export const modeloDeTeste: Modelo = {
@@ -84,8 +87,10 @@ export const modeloDeTeste: Modelo = {
     const fotos = itens(c, "galeria")
       .map((i, n) => `<figure>${imagemDaFoto(c.foto(`galeria.${n}.foto`), { sizes: "50vw", carregamento: "lazy" })}<figcaption>${texto(i, "legenda")}</figcaption></figure>`)
       .join("");
-    const produtos = produtosDoCampo(c, "produtos").length;
-    return `<main>${parte(c, "chamada", { tag: "section" }, chamada)}${parte(c, "beneficios", { tag: "section", classe: "mt-b" }, beneficios)}${parte(c, "vitrine", { tag: "section" }, `${fotos}${videoDoCampo(c, "video", { classe: "mt-v", titulo: "Vídeo da loja" })}${produtos ? `<p>${produtos}</p>` : ""}`)}</main>`;
+    const produtos = produtosDoCampo(c, "produtos")
+      .map((p) => `<p>${escapeHtml(p.nome)}</p>${p.fotos.map((f) => imagemDoProduto(f, { carregamento: "lazy" })).join("")}`)
+      .join("");
+    return `<main>${parte(c, "chamada", { tag: "section" }, chamada)}${parte(c, "beneficios", { tag: "section", classe: "mt-b" }, beneficios)}${parte(c, "vitrine", { tag: "section" }, `${fotos}${videoDoCampo(c, "video", { classe: "mt-v", titulo: "Vídeo da loja" })}${produtos}${blocos(c.conteudo, "historia")}`)}</main>`;
   },
   script: 'document.documentElement.setAttribute("data-script","rodou")',
   dadosDaBusca: (c) => [{ "@context": "https://schema.org", "@type": "Organization", name: c.marca.nome }],

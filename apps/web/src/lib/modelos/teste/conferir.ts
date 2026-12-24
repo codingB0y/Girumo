@@ -31,12 +31,12 @@ function idsRepetidos(campos: readonly Campo[]): string[] {
 export function problemasDoModelo(m: Modelo): string[] {
   const problemas: string[] = [];
   const campos = camposDoModelo(m);
-  const listas = campos.flatMap((c) => (c.tipo === "lista" ? [c.item] : []));
+  const itensDe = (cs: readonly Campo[]): (readonly Campo[])[] => cs.flatMap((c) => (c.tipo === "lista" ? [c.item, ...itensDe(c.item)] : []));
+  const listas = itensDe(campos);
   for (const grupo of [campos, ...listas]) {
     for (const id of idsRepetidos(grupo)) problemas.push(`campo repetido: ${id}`);
     for (const c of grupo) if (!/^[a-z][a-z0-9_]*$/.test(c.id)) problemas.push(`id de campo: ${c.id}`);
   }
-  for (const item of listas) for (const c of item) if (c.tipo === "lista") problemas.push(`lista dentro de lista: ${c.id}`);
   for (const id of m.partes.map((p) => p.id)) if (!/^[a-z][a-z0-9-]*$/.test(id)) problemas.push(`id de parte: ${id}`);
   if (new Set(m.partes.map((p) => p.id)).size !== m.partes.length) problemas.push("parte repetida");
   const exemplo = esquemaDoModelo(m).safeParse(m.exemplo);

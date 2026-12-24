@@ -119,6 +119,11 @@ test("promessa pede confirmação uma vez por campo, e não por posição na lis
   ]);
 });
 
+test("item inválido dentro de lista aponta o campo do item, e não a lista", () => {
+  const c = { ...PRONTO, beneficios: [{ texto: "ok" }, { texto: "x".repeat(61) }] };
+  assert.deepEqual(pendencias(M, c, TUDO).map((x) => [x.campo, x.motivo]), [["beneficios.1.texto", "invalido"]]);
+});
+
 test("parte escondida não trava; conteúdo que não passa no esquema trava", () => {
   assert.deepEqual(pendencias(M, { ...PRONTO, beneficios: [] }, [], ["beneficios"]), []);
   // "chamada" não pode ser escondida: pedir não adianta.

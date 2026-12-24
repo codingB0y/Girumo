@@ -24,10 +24,14 @@ export type EntradaDoContexto = {
   grupos?: Readonly<Record<string, string>>;
 };
 
+const nomeDaLoja = (m: Marca) => m.nome || "nossa loja";
+/** Função no lugar do texto novo: nome com `$&` não vira padrão do `replaceAll`. */
+export const trocarLoja = (texto: string, marca: Marca): string => texto.replaceAll("{loja}", () => nomeDaLoja(marca));
+
 /** `{loja}` em todo texto, mais o slug de cada grupo. Não mexe em endereço nem em id. */
-function acabamento(valor: ValorDeCampo, nome: string, grupos: Readonly<Record<string, string>>): ValorDeCampo {
+function acabamento(valor: ValorDeCampo, marca: Marca, grupos: Readonly<Record<string, string>>): ValorDeCampo {
   const troca = (v: unknown, chave?: string): unknown => {
-    if (typeof v === "string") return chave === "url" || chave === "midia" || chave === "exemplo" ? v : v.replaceAll("{loja}", () => nome);
+    if (typeof v === "string") return chave === "url" || chave === "midia" || chave === "exemplo" ? v : trocarLoja(v, marca);
     if (Array.isArray(v)) return v.map((i) => troca(i));
     if (typeof v !== "object" || v === null) return v;
     const novo = Object.fromEntries(Object.entries(v).map(([k, i]) => [k, troca(i, k)]));
@@ -42,11 +46,16 @@ function acabamento(valor: ValorDeCampo, nome: string, grupos: Readonly<Record<s
 
 /** `foto_capa` ou `fotos.0.foto`. */
 function valorNoCaminho(c: Conteudo, campo: string): ValorDeCampo {
-  const [lista, posicao, id, sobra] = campo.split(".");
-  if (posicao === undefined) return valorDe(c, lista);
-  const itens = valorDe(c, lista);
-  const item = Array.isArray(itens) && /^\d{1,3}$/.test(posicao) ? (itens[Number(posicao)] as ItemDeLista | undefined) : undefined;
-  return id !== undefined && sobra === undefined && item && typeof item === "object" ? valorDe(item, id) : null;
+  let dono: Conteudo | ItemDeLista = c;
+  const pedacos = campo.split(".");
+  while (pedacos.length > 2) {
+    const [lista, posicao] = pedacos.splice(0, 2);
+    const itens = valorDe(dono, lista);
+    const item = Array.isArray(itens) && /^\d{1,3}$/.test(posicao) ? itens[Number(posicao)] : null;
+    if (typeof item !== "object" || item === null) return null;
+    dono = item as ItemDeLista;
+  }
+  return pedacos.length === 1 ? valorDe(dono, pedacos[0]) : null;
 }
 
 const porcento = (n: number) => Math.round(Math.min(1, Math.max(0, n)) * 100);
@@ -63,9 +72,8 @@ export function regrasDoFoco(html: string): string {
 }
 
 export function montarContexto(e: EntradaDoContexto): ContextoDaPagina {
-  const nome = e.marca.nome || "nossa loja";
   const conteudo = Object.fromEntries(
-    Object.entries(conteudoSeguro(e.modelo, e.conteudo)).map(([id, v]) => [id, acabamento(v, nome, e.grupos ?? {})]),
+    Object.entries(conteudoSeguro(e.modelo, e.conteudo)).map(([id, v]) => [id, acabamento(v, e.marca, e.grupos ?? {})]),
   );
   return {
     modo: e.modo,

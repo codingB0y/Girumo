@@ -8,7 +8,14 @@ import { conteudoNaVersao, modeloPronto, MODELOS_PRONTOS, type ModeloPronto } fr
 import { renderPagina } from "./render";
 import { problemasDoHtml, problemasDoModelo } from "./teste/conferir";
 import { modeloDeTeste } from "./teste/modelo-de-teste";
-import type { Modelo } from "./tipos";
+import type { Modelo, ProdutoNaPagina } from "./tipos";
+
+const RUIM = `"><b onclick=x>'`;
+const PRODUTOS: ProdutoNaPagina[] = [{
+  sku: "sku-1", produto: "p1", nome: RUIM, slug: "kit-1", preco: 10, precoPromocional: 9, temEstoque: true,
+  fotos: [{ url: "javascript:alert(1)", alt: RUIM }, { url: "https://loja-exemplo.com.br/i.jpg", alt: RUIM }], categoria: RUIM,
+  vitrine: { resumo: RUIM, selo: RUIM, ordem: 1, visivel: true, noKit: [RUIM], idades: RUIM, video: RUIM },
+}];
 
 /** Todo modelo da lista passa por aqui sozinho: quem cadastra um novo não precisa escrever este teste. */
 const TODOS: [string, Modelo][] = [
@@ -23,7 +30,7 @@ for (const [nome, modelo] of TODOS) {
       typeof v === "string" && !["tipo", "exemplo", "caminho", "url"].includes(k) ? `"><b onclick=x>'` : v);
     for (const modo of ["publica", "previa"] as const) {
       for (const conteudo of [modelo.exemplo, {}, hostil]) {
-        const contexto = montarContexto({ modelo, modo, conteudo, marca: lerMarca({ nome: `"><i onload=x>` }), lugar: { uso: "girumo", loja: "loja-exemplo" }, escondidas: [] });
+        const contexto = montarContexto({ modelo, modo, conteudo, marca: lerMarca({ nome: `"><i onload=x>` }), lugar: { uso: "girumo", loja: "loja-exemplo" }, escondidas: [], produtos: PRODUTOS, filho: "kit-1" });
         const html = renderPagina(
           { modelo, contexto, busca: { titulo: "x", descricao: "", imagem: null, indexar: false, canonica: null }, medidor: null, rastreio: { pixel: null, ga4: null } },
           { modo, nonce: "bm9uY2UtZG8tdGVzdGUtMTIz" },

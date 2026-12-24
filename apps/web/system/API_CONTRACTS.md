@@ -719,7 +719,7 @@ Panel only (`lojaDoChatNoPainel(req, "ler")`: owner, admin, operator; seller get
 `GET|HEAD /s/<loja>/<caminho>` no `www` (`app.` e o apex respondem 308) e `GET|HEAD /s/<caminho>` no domínio de links da
 loja, que o middleware reescreve para `/s/_dominio/<caminho>` (`lib/modelos/rota-publica.ts`).
 
-- Ordem: página no ar no caminho; página do caminho de cima, se o modelo dela tem `filhos`; `site_redirects`; 404.
+- Ordem: página no ar no caminho; `site_redirects`; página do caminho de cima, se o modelo dela tem `filhos`; 404.
 - `200` HTML, `private, no-store`, sempre `noindex` nestes dois endereços. CSP `site`, com nonce, só do middleware.
 - `301` para o caminho novo, com o prefixo do endereço em que a visita está e a query; `no-store`.
 - `404` seco, de texto: loja que não existe, sem `site_enabled`, host que não é dela, página pausada.
@@ -729,4 +729,4 @@ loja, que o middleware reescreve para `/s/_dominio/<caminho>` (`lib/modelos/rota
 
 Cache de 5 min por tags (`lib/modelos/cache.ts`). Quem grava invalida: `invalidarPaginaDoSite(loja, [caminhos])` ao
 publicar, pausar ou mudar caminho e busca; `invalidarSiteDaLoja(loja, [enderecos])` ao mudar marca, rastreio,
-redirecionamento, liberação ou o `<loja>` do endereço (o novo e o antigo).
+redirecionamento, liberação das páginas ou da Jornada, ou o `<loja>` do endereço (o novo e o antigo).

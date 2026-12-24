@@ -25,6 +25,12 @@ function noFormato(v: string, re: RegExp): string | null {
   return re.test(v) ? v : null;
 }
 
+/** DDD e número, com ou sem o 55; número de outro país vem com o código dele. */
+function lerWhatsapp(v: string): string | null {
+  const digitos = v.replace(/\D/g, "");
+  return noFormato(/^\d{10,11}$/.test(digitos) && !v.startsWith("+") ? `55${digitos}` : digitos, /^\d{10,15}$/);
+}
+
 /** Tolerante: o que não está no formato vira vazio, e a página abre igual. Quem salva (M5a) é que recusa. */
 export function lerMarca(bruto: unknown): Marca {
   const b = objeto(bruto);
@@ -38,7 +44,7 @@ export function lerMarca(bruto: unknown): Marca {
     ) as Marca["cores"],
     cnpj: noFormato(linha(b.cnpj, 20).toUpperCase().replace(/[^0-9A-Z]/g, ""), /^[0-9A-Z]{12}\d{2}$/),
     endereco: linha(b.endereco, 200) || null,
-    whatsapp: noFormato(linha(b.whatsapp, 25).replace(/\D/g, ""), /^\d{10,15}$/),
+    whatsapp: lerWhatsapp(linha(b.whatsapp, 25)),
     instagram: noFormato(linha(b.instagram, 31).replace(/^@/, ""), /^[A-Za-z0-9._]{1,30}$/),
     politicas: politicas
       .map(objeto)
@@ -72,7 +78,9 @@ export function variaveisDaMarca(marca: Marca, css: string): string {
   for (const c of CORES) cor[c] = noFormato(marca.cores[c], COR_RE) ?? doOriginal(css, c) ?? (c === "texto" ? "#000000" : "#FFFFFF");
   for (const [texto, fundo] of PARES) {
     const original = texto === "principal-no-fundo" ? (doOriginal(css, texto) ? cor.principal : null) : (cor[texto] ?? doOriginal(css, texto));
-    if (original) cor[texto] = garante(original, cor[fundo], MIN_TEXTO);
+    // Par que a loja não tocou fica como o original desenhou.
+    const tocado = original !== doOriginal(css, texto) || cor[fundo] !== doOriginal(css, fundo);
+    if (original && tocado) cor[texto] = garante(original, cor[fundo], MIN_TEXTO);
   }
   const mudou = Object.entries(cor).filter(([nome, valor]) => doOriginal(css, nome) !== valor.toUpperCase());
   return mudou.length ? `:root{${mudou.map(([nome, valor]) => `--marca-${nome}:${valor.toUpperCase()}`).join(";")}}` : "";

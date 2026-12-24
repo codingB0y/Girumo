@@ -108,13 +108,17 @@ export function imagemDoProduto(foto: { url: string; alt: string }, o: Omit<Opco
   return src ? imagemDaFoto({ src, alt: foto.alt, foco: "" }, { ...o, sizes: "" }) : "";
 }
 
-/** Arquivo em `<video>`, YouTube e Vimeo em `<iframe>`; nunca toca sozinho. "" sem vídeo. */
-export function videoDoCampo(c: ContextoDaPagina, campo: string, o: { classe?: string; titulo: string }): string {
-  const lido = lerVideo(textoCru(c.conteudo, campo));
+/**
+ * Arquivo em `<video>`, YouTube e Vimeo em `<iframe>`; nunca toca sozinho. "" sem vídeo. Na prévia sai só o lugar dele: a
+ * CSP do painel não deixa o player abrir. `de` = o item, quando o vídeo está dentro de uma lista.
+ */
+export function videoDoCampo(c: ContextoDaPagina, campo: string, o: { classe?: string; titulo: string }, de: Lista = c.conteudo): string {
+  const lido = lerVideo(textoCru(de, campo));
   if (!lido) return "";
   const classe = o.classe ? ` class="${o.classe}"` : "";
   const src = escapeHtml(lido.video.src);
   const titulo = escapeHtml(o.titulo);
+  if (c.modo === "previa") return `<div${classe} data-video="" role="img" aria-label="${titulo}"></div>`;
   return lido.video.tipo === "arquivo"
     ? `<video${classe} src="${src}" aria-label="${titulo}" controls playsinline preload="none"></video>`
     : `<iframe${classe} src="${src}" title="${titulo}" loading="lazy" allow="fullscreen; picture-in-picture; encrypted-media" referrerpolicy="strict-origin-when-cross-origin"></iframe>`;

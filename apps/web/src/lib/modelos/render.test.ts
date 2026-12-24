@@ -129,6 +129,17 @@ test("vídeo: player ou arquivo, nunca tocando sozinho", () => {
   assert.equal(arquivo.includes("autoplay"), false);
 });
 
+test("na prévia o vídeo é um lugar marcado: nada carrega de fora", () => {
+  const html = pagina(conteudo({ video: "https://youtu.be/dQw4w9WgXcQ" }), {}, "previa");
+  assert.equal(/<iframe|<video|youtube/.test(html), false);
+  assert.match(html, /<div class="mt-v" data-video="" role="img" aria-label="Vídeo da loja">/);
+});
+
+test("texto rico sai em HTML simples, com tudo escapado", () => {
+  const html = pagina(conteudo({ historia: [{ tipo: "subtitulo", texto: "A <b>" }, { tipo: "lista", itens: ["<i>"] }, { tipo: "citacao", texto: "c" }] }));
+  assert.ok(html.includes("<h2>A &lt;b&gt;</h2><ul><li>&lt;i&gt;</li></ul><blockquote>c</blockquote>"));
+});
+
 test("sem nenhum conteúdo a página ainda desenha", () => {
   assert.deepEqual(problemasDoHtml(pagina({ conteudo: {}, marca: lerMarca(null) })), []);
 });

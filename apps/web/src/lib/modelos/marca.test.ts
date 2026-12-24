@@ -33,6 +33,18 @@ test("loja sem cor escolhida: nenhuma variável, a página fica igual ao origina
   assert.equal(variaveisDaMarca(lerMarca({}), M.css), "");
 });
 
+test("trocar uma cor não mexe no par que a loja não tocou, mesmo que o original não passe no contraste", () => {
+  const css = M.css.replace("--marca-principal:#0B6B4F", "--marca-principal:#25D366");
+  assert.equal(variaveisDaMarca(lerMarca({ cores: { destaque: "#AA0000" } }), css).includes("principal"), false);
+  assert.equal(variaveisDaMarca(lerMarca({ cores: { principal: "#25D366" } }), css), "", "a mesma cor do original não muda nada");
+});
+
+test("WhatsApp digitado sem o 55 ganha o 55", () => {
+  assert.equal(lerMarca({ whatsapp: "(11) 90000-0000" }).whatsapp, "5511900000000");
+  assert.equal(lerMarca({ whatsapp: "(11) 3000-0000" }).whatsapp, "551130000000");
+  assert.equal(lerMarca({ whatsapp: "900000000" }).whatsapp, null);
+});
+
 test("cor da marca entra, e todo texto sobre ela passa no contraste", () => {
   const casos = [
     { principal: "#FFEE00" }, { principal: "#777777", destaque: "#888888" }, { fundo: "#111111" },
