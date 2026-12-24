@@ -17,7 +17,7 @@
  *
  * Contrato: ESPELHO. Os dois bancos tem os mesmos objetos com a mesma forma.
  * Excecao so via `deploy/supabase/drift-allowlist.json`, com motivo e prazo, ou
- * objeto da migracao de outro PR ainda aberto (ver `migracoes-outros-prs.ts`).
+ * objeto da migracao de outro PR, aberto ou recem-mergeado (ver `migracoes-outros-prs.ts`).
  */
 
 import { promises as fs } from "node:fs";
@@ -79,7 +79,7 @@ export function diffAssinaturas(
   prod: Assinatura,
   dev: Assinatura,
   allowlist: EntradaAllowlist[],
-  deOutrosPrs: ReadonlyMap<string, number> = new Map(),
+  deOutrosPrs: ReadonlyMap<string, string> = new Map(),
 ): Resultado {
   const tolerados = new Set(allowlist.map((e) => e.objeto));
   const usados = new Set<string>();
@@ -92,9 +92,9 @@ export function diffAssinaturas(
       toleradas.push(d);
       return;
     }
-    const pr = deOutrosPrs.get(semArgumentos(d.objeto));
-    if (pr !== undefined) {
-      toleradas.push({ ...d, detalhe: `${d.detalhe}; migracao do PR aberto #${pr}` });
+    const origem = deOutrosPrs.get(semArgumentos(d.objeto));
+    if (origem !== undefined) {
+      toleradas.push({ ...d, detalhe: `${d.detalhe}; ${origem}` });
       return;
     }
     bloqueantes.push(d);
@@ -141,7 +141,7 @@ export function idadeEmDias(geradoEm: string, agora: Date): number {
 export function formatarRelatorio(r: Resultado): string {
   const linhas: string[] = [];
   if (r.toleradas.length > 0) {
-    linhas.push(`Divergencias toleradas (allowlist ou PR aberto): ${r.toleradas.length}`);
+    linhas.push(`Divergencias toleradas (allowlist ou migracao de outro PR): ${r.toleradas.length}`);
     for (const d of r.toleradas) linhas.push(`  - ${d.objeto}: ${d.detalhe}`);
   }
   if (r.allowlistOciosa.length > 0) {
@@ -265,7 +265,7 @@ async function verificar(): Promise<number> {
   // Consulta que falha nao afrouxa nada: sem a lista, toda divergencia reprova como antes.
   const deOutrosPrs = await buscarObjetosDeOutrosPrs(process.env).catch((erro: unknown) => {
     console.warn(`AVISO: nao li as migracoes dos outros PRs (${erro instanceof Error ? erro.message : erro}).`);
-    return new Map<string, number>();
+    return new Map<string, string>();
   });
   const resultado = diffAssinaturas(baseline.objetos, dev, allowlist, deOutrosPrs);
   const relatorio = formatarRelatorio(resultado);

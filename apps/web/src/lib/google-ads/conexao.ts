@@ -19,7 +19,7 @@ import {
   cookieDoEstadoGoogle,
   criarEstadoOAuthGoogle,
 } from "@/lib/stores/googleads-oauth-states";
-import { getChatEnabled } from "@/lib/stores/tenant-settings";
+import { getChatEnabled, getJourneyEnabled } from "@/lib/stores/tenant-settings";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 import {
@@ -48,6 +48,14 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Mesmo corpo de `CHAT_DISABLED` (lib/chat/painel-api); aqui literal para não puxar o contexto de rota (next/headers) para a lib. */
 export const CHAT_DESLIGADO = { error: "O Chat do site não está liberado para esta loja.", code: "chat_disabled" };
 
+/** O Google Ads serve ao Chat do site e à Jornada: basta um dos dois liberado. */
+export async function googleAdsLiberado(
+  tenantId: string,
+  deps: { chat: typeof getChatEnabled; jornada: typeof getJourneyEnabled } = { chat: getChatEnabled, jornada: getJourneyEnabled },
+): Promise<boolean> {
+  return (await deps.chat(tenantId)) || (await deps.jornada(tenantId));
+}
+
 /** Entre o clique e o retorno a pessoa pode ter perdido o papel ou saído da loja. */
 async function papelNaLoja(tenantId: string, userId: string): Promise<TenantRole | null> {
   const { data, error } = await getSupabaseAdmin()
@@ -64,7 +72,7 @@ async function papelNaLoja(tenantId: string, userId: string): Promise<TenantRole
 export const DEPS = {
   credenciais: credenciaisGoogle,
   chave: chaveDeIntegracoes,
-  ligado: getChatEnabled,
+  ligado: (tenantId: string): Promise<boolean> => googleAdsLiberado(tenantId),
   // Também limita os states vivos por loja: 10 por janela de 10 min, que é a validade do state.
   limite: (tenantId: string): Promise<boolean> => checkRateLimit(`googleads-conectar:${tenantId}`, 10, 600_000),
   chatDaLoja: async (tenantId: string, id: string): Promise<boolean> => (await chatDaLoja(tenantId, id)) !== null,
@@ -115,7 +123,7 @@ export async function iniciarConexao(
 export type ResultadoDoRetorno = { motivo: MotivoDoRetornoGoogle; flowId: string | null };
 
 /**
- * Ordem do retorno: env → error → state+cookie → consome o state → chat liberado → papel → code → troca →
+ * Ordem do retorno: env → error → state+cookie → consome o state → chat ou Jornada liberados → papel → code → troca →
  * escopos → refresh token → e-mail → selar e salvar. Token que não chega a ser gravado é só descartado.
  */
 export async function concluirRetorno(url: URL, cookie: string | null, deps: DepsConexao = DEPS): Promise<ResultadoDoRetorno> {

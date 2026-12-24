@@ -88,9 +88,10 @@ for (const rota of ROTAS_PUBLICAS) {
     // quem chega, e ate 21/08 a suite so conferia o status HTTP delas. Um 200
     // com a pagina em branco passava. O anexo tambem e a prova datada que o
     // quadro exige para mover card de landing a `no_ar_verificado`.
-    await page.waitForLoadState("networkidle").catch(() => {
+    await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {
       // Landing com animacao/canvas pode nunca ficar ociosa; o screenshot abaixo
-      // vale do mesmo jeito, entao o timeout aqui nao reprova o teste.
+      // vale do mesmo jeito, entao o timeout aqui nao reprova o teste. O limite
+      // precisa ser explicito: sem ele a espera consome os 45 s do teste inteiro.
     });
     await testInfo.attach(`tela ${rota}`, {
       body: await page.screenshot({ fullPage: true }),

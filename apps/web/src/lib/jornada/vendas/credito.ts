@@ -29,7 +29,7 @@ export function criarTarefaCredito(
 ): Tarefa {
   return {
     fonte: "credito",
-    prazoMs: 80_000,
+    prazoMs: 70_000,
     async rodar(c) {
       let feitas = 0;
       while (!c.acabou()) {

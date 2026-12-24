@@ -259,6 +259,21 @@ test("origem: sites da loja, do chat, domínio próprio ativo e a Girumo; o rest
   ]);
 });
 
+test("com os dois domínios ativos, mede no de links e no do site, com e sem www", async () => {
+  const { loja } = nova();
+  const doSite = { tenant_id: loja, purpose: "site", hostname: "loja-exemplo.com.br", alias_hostname: "www.loja-exemplo.com.br" };
+  dominios = [{ tenant_id: loja, purpose: "links", hostname: "links.loja-exemplo.com.br", status: "active" }, { ...doSite, status: "active" }];
+  assert.deepEqual((await store.enderecosDaLoja(await store.lerSite(loja))).dominios, [
+    "links.loja-exemplo.com.br",
+    "loja-exemplo.com.br",
+    "www.loja-exemplo.com.br",
+    "www.girumo.com.br",
+  ]);
+  const outra = nova().loja;
+  dominios = [{ ...doSite, tenant_id: outra, status: "pending" }];
+  assert.deepEqual((await store.enderecosDaLoja(await store.lerSite(outra))).dominios, ["www.girumo.com.br"]);
+});
+
 test("domínio próprio pendente não autoriza", async () => {
   const { loja } = nova();
   dominios = [{ tenant_id: loja, hostname: "links.loja-exemplo.com.br", status: "pending" }];

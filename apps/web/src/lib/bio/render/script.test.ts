@@ -10,7 +10,7 @@ const JS = scriptDaPagina({ rastreio: null });
 type Ouvinte = (e: unknown) => void;
 
 /** Roda o script com um DOM falso: só o que ele usa (status, clique, pageshow, área de transferência, beacon, timers). */
-function monta(clipboard: "ok" | "falha" | "sem" = "ok", comBeacon = true, pagina: string | null = IDS.pagina) {
+function monta(clipboard: "ok" | "falha" | "sem" = "ok", comBeacon = true, pagina: string | null = IDS.pagina, js = JS) {
   const status = { textContent: "" };
   const ouvintes: Record<string, Ouvinte> = {};
   const copiados: string[] = [];
@@ -44,7 +44,7 @@ function monta(clipboard: "ok" | "falha" | "sem" = "ok", comBeacon = true, pagin
       ouvintes[tipo] = fn;
     },
   };
-  new Function("document", "navigator", "addEventListener", "setTimeout", "clearTimeout", JS)(
+  new Function("document", "navigator", "addEventListener", "setTimeout", "clearTimeout", js)(
     documento,
     navegador,
     (tipo: string, fn: Ouvinte) => {
@@ -419,4 +419,81 @@ test("o Pixel quebrado não derruba o GA4 nem o resto da página", () => {
   assert.equal(typeof ouvintes["janela:pageshow"], "function");
   ouvintes.click({ target: elemento({ "data-link": "l1", "data-tipo": "grupo" }).el });
   assert.deepEqual((janela.dataLayer ?? []).map((a) => Array.from(a)).slice(2), [["event", "bio_toque", { botao: "grupo" }]]);
+});
+
+// ---------------------------------------------------------------- Jornada: a visita dentro dos links
+
+const VISITANTE = "7k3f2".padEnd(26, "a");
+const VISITA = "8m4g3".padEnd(26, "b");
+const GV = `${VISITANTE}.${VISITA}.abc.12345678`;
+const ZAP = "https://wa.me/5511900000000?text=Oi!%20(7K3F2)";
+const LOJA = `https://loja-exemplo.com.br/kits?cor=azul&gv=${GV}#fotos`;
+const YAMPI = `https://seguro.loja-exemplo.com.br/r/ABCDE12345?metadata[gj]=${VISITANTE}`;
+const LINKS = { [IDS.whatsapp]: ZAP, [IDS.catalogo]: LOJA, [IDS.canal]: YAMPI };
+
+test("Jornada: o toque troca o href pelo da visita, com o minuto do toque no gv; os outros botões ficam como estão", () => {
+  const { ouvintes, beacons } = monta("ok", true, IDS.pagina, scriptDaPagina({ rastreio: null, jornada: { links: LINKS, tirarGv: false } }));
+  const toca = (id: string, href: string) => {
+    const { el } = elemento({ "data-link": id, "data-tipo": "link" });
+    const a = Object.assign(el, { href });
+    ouvintes.click({ target: a });
+    return a.href;
+  };
+  assert.equal(toca(IDS.whatsapp, "https://wa.me/5511900000000"), ZAP);
+  assert.equal(toca(IDS.canal, "https://seguro.loja-exemplo.com.br/r/ABCDE12345"), YAMPI);
+  assert.equal(toca(IDS.grupo, "/r/vip-exemplo"), "/r/vip-exemplo");
+  const antes = Math.floor(Date.now() / 60_000);
+  const [inteiro, minuto] = toca(IDS.catalogo, "https://loja-exemplo.com.br/kits?cor=azul#fotos").match(/\.([0-9a-z]+)\.12345678/) ?? [];
+  assert.ok(inteiro && parseInt(minuto, 36) >= antes && parseInt(minuto, 36) <= antes + 1, "o minuto não é o do toque");
+  assert.equal(toca(IDS.catalogo, "").replace(/\.[0-9a-z]+\.12345678/, ".abc.12345678"), LOJA, "mudou mais que o minuto");
+  assert.equal(beacons.length, 5);
+});
+
+/** Abre a página em `endereco` com o Pixel e devolve o endereço que ele encontra. */
+function abreEm(endereco: string, history?: { replaceState: () => void }): string {
+  const location = new URL(endereco);
+  let noPixel = "";
+  const documento = {
+    addEventListener: () => undefined,
+    getElementById: () => null,
+    createElement: () => ({}),
+    getElementsByTagName: () => {
+      noPixel = location.href;
+      return [{ parentNode: { insertBefore: () => undefined } }];
+    },
+  };
+  const js = scriptDaPagina({ rastreio: { metaPixelId: PIXEL, ga4Id: "" }, jornada: { links: {}, tirarGv: true } });
+  new Function("window", "document", "location", "history", "addEventListener", js)(
+    {},
+    documento,
+    location,
+    history ?? { replaceState: (_e: unknown, _t: string, url: string) => (location.href = new URL(url, location.href).href) },
+    () => undefined,
+  );
+  return noPixel;
+}
+
+test("Jornada: o gv sai do endereço antes do Pixel; o resto da URL fica byte a byte", () => {
+  const base = "https://www.girumo.com.br/bio/loja-exemplo";
+  assert.equal(abreEm(`${base}?gv=${GV}`), base);
+  assert.equal(abreEm(`${base}?utm_source=ig&gv=${GV}&x=a%20b+c&gv=${GV}#topo`), `${base}?utm_source=ig&x=a%20b+c#topo`);
+  assert.equal(abreEm(`${base}?gv=da-loja&gv=${GV}`), `${base}?gv=da-loja`, "gv que não é nosso é da loja");
+  const recusa = () => {
+    throw new Error("SecurityError");
+  };
+  assert.equal(abreEm(`${base}?gv=${GV}`, { replaceState: recusa }), `${base}?gv=${GV}`, "navegador que recusa não derruba o Pixel");
+});
+
+test("Jornada: endereço hostil não fecha o <script>; o JS segue ES5 e sem '<'", () => {
+  const hostil = 'https://loja-exemplo.com.br/?x="</script><script>alert(1)//';
+  const js = scriptDaPagina({ rastreio: { metaPixelId: PIXEL, ga4Id: GA4 }, jornada: { links: { ...LINKS, [IDS.grupo]: hostil }, tirarGv: true } });
+  assert.doesNotMatch(js, /<|=>|`|\b(?:let|const|class)\b/);
+  const { ouvintes } = monta("ok", true, IDS.pagina, scriptDaPagina({ rastreio: null, jornada: { links: { [IDS.grupo]: hostil }, tirarGv: false } }));
+  const a = Object.assign(elemento({ "data-link": IDS.grupo }).el, { href: "" });
+  ouvintes.click({ target: a });
+  assert.equal(a.href, hostil);
+});
+
+test("Jornada: sem nada a trocar nem a tirar, o JS é o de sempre", () => {
+  assert.equal(scriptDaPagina({ rastreio: null, jornada: { links: {}, tirarGv: false } }), JS);
 });

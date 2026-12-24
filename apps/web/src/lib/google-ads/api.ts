@@ -35,7 +35,13 @@ const CODIGOS_401_DE_CONTA = new Set([
 /** O projeto do Girumo ainda sem acesso liberado: não é erro da loja. */
 const CODIGOS_DE_ACESSO_PENDENTE = new Set(["CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION", "DEVELOPER_TOKEN_NOT_APPROVED"]);
 
-export type OpcoesApi = { fetchImpl?: typeof fetch; timeoutMs?: number; env?: Record<string, string | undefined> };
+export type OpcoesApi = {
+  fetchImpl?: typeof fetch;
+  timeoutMs?: number;
+  /** Teto do corpo da resposta. A página de 10.000 linhas passa do padrão. */
+  tetoBytes?: number;
+  env?: Record<string, string | undefined>;
+};
 
 export type TipoErroGoogleAds = "nao_autenticado" | "sem_permissao" | "acesso_pendente" | "limite" | "transitorio" | "outro";
 
@@ -80,7 +86,7 @@ async function chamar(token: string, caminho: string, c: Chamada, opcoes: Opcoes
       signal: AbortSignal.timeout(opcoes.timeoutMs ?? TEMPO_LIMITE_MS),
     });
     status = res.status;
-    texto = await lerTextoComTeto(res, TETO_RESPOSTA_BYTES);
+    texto = await lerTextoComTeto(res, opcoes.tetoBytes ?? TETO_RESPOSTA_BYTES);
   } catch {
     // O erro do fetch fica de fora: a validação de cabeçalho do undici cita o valor (o token).
     throw new ErroGoogleAds("transitorio", null, null);
@@ -148,15 +154,19 @@ export async function listarAcessiveis(token: string, opcoes: OpcoesApi = {}): P
 
 const corpoDaBusca = z.object({ results: z.array(z.unknown()).default([]), nextPageToken: z.string().optional() });
 
+/**
+ * Sem `maximoDePaginas`, para em 5 páginas e devolve o que leu. Com ele, sobrar página (ou o Google repetir a mesma)
+ * lança `PAGINAS_DEMAIS`: quem soma não pode receber lista cortada.
+ */
 export async function pesquisar(
   token: string,
-  p: { conta: string; loginConta: string | null; query: string },
+  p: { conta: string; loginConta: string | null; query: string; maximoDePaginas?: number },
   opcoes: OpcoesApi = {},
 ): Promise<unknown[]> {
   if (!ID_DE_CONTA.test(p.conta)) throw recusaLocal();
   const linhas: unknown[] = [];
   let pageToken: string | undefined;
-  for (let pagina = 0; pagina < MAXIMO_DE_PAGINAS; pagina++) {
+  for (let pagina = 0; pagina < (p.maximoDePaginas ?? MAXIMO_DE_PAGINAS); pagina++) {
     const json = await chamar(
       token,
       `customers/${p.conta}/googleAds:search`,
@@ -165,9 +175,11 @@ export async function pesquisar(
     );
     const lido = lerCorpo(corpoDaBusca, json);
     linhas.push(...lido.results);
+    if (!lido.nextPageToken) return linhas;
+    if (lido.nextPageToken === pageToken && p.maximoDePaginas) break;
     pageToken = lido.nextPageToken;
-    if (!pageToken) break;
   }
+  if (p.maximoDePaginas) throw new ErroGoogleAds("outro", 200, "PAGINAS_DEMAIS");
   return linhas;
 }
 

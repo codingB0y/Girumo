@@ -16,7 +16,7 @@ import { etiqueta } from "./etiqueta";
 import type { ContextoRender, FonteDoModelo, ModeloRender, ModoRender } from "./modelo";
 import { CSS_BASE, CSS_VIDEO, linksVisiveis, logoDaPagina, regrasDoFoco, sprite, tokensValidos, urlDaImagem } from "./partes";
 import { romaneio } from "./romaneio";
-import { scriptDaPagina } from "./script";
+import { scriptDaPagina, type JornadaDaPagina } from "./script";
 import { vitrine } from "./vitrine";
 
 const MODELOS_RENDER: Record<Modelo, ModeloRender> = {
@@ -87,7 +87,7 @@ function cabeca(c: ContextoRender, m: ModeloRender, preload: string): string {
  */
 export function renderPaginaBio(
   d: DadosRender,
-  o: { modo: ModoRender; nonce: string | null; animarEntrada: boolean },
+  o: { modo: ModoRender; nonce: string | null; animarEntrada: boolean; jornada?: JornadaDaPagina },
 ): string {
   const doc = d.documento;
   const modelo = MODELOS_RENDER[doc.modelo];
@@ -112,7 +112,7 @@ export function renderPaginaBio(
   // Rastreio (PR 7): o documento já passou pelo zod, e o scriptDaPagina revalida cada id antes de pô-lo no JS.
   // `?.`: documento gravado à mão pode não ter a chave `rastreio` (o banco não passa pelo zod na leitura).
   const rastreio = doc.rastreio?.metaPixelId || doc.rastreio?.ga4Id ? doc.rastreio : null;
-  const script = o.modo === "publica" ? `<script${nonce}>${scriptDaPagina({ rastreio, video: temVideo })}</script>` : "";
+  const script = o.modo === "publica" ? `<script${nonce}>${scriptDaPagina({ rastreio, video: temVideo, jornada: o.jornada })}</script>` : "";
   return `<!doctype html><html lang="pt-BR"><head>${cabeca(c, modelo, f.preload)}<style${nonce}>${css}</style></head><body data-pagina="${escapeHtml(d.paginaId)}"><div class="lk${entra}">${sprite(corpo)}${corpo}<p id="lk-status" class="lk-status" role="status"></p></div>${script}</body></html>`;
 }
 

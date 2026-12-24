@@ -100,3 +100,30 @@ test("referrer é cortado em 1000 caracteres", () => {
 test("campo desconhecido continua recusado", () => {
   assert.deepEqual(lerCadastro({ ...BASE, referer: "https://google.com/" }), { ok: false, erro: "corpo" });
 });
+
+test("visita: '<visitante>.<visita>' vira as chaves; torta vira null, nunca erro; sem ela o corpo antigo vale", () => {
+  const g = "7k3f2abcdefghjkmnpqrstvwxy";
+  const s = "8m4g3abcdefghjkmnpqrstvwxy";
+  const com = lerCadastro({ ...BASE, visita: `${g}.${s}` });
+  assert.ok(com.ok);
+  assert.deepEqual(com.cadastro.visita, { g, s });
+  for (const visita of [undefined, null, 5, "", "lixo", `${g}.curta`, { x: 1 }]) {
+    const lido = lerCadastro({ ...BASE, visita });
+    assert.ok(lido.ok, JSON.stringify(visita));
+    assert.equal(lido.cadastro.visita, null);
+  }
+});
+
+test("visita com o terceiro pedaço: `2` é a restrição, outro valor é ignorado e a visita fica", () => {
+  const g = "7k3f2abcdefghjkmnpqrstvwxy";
+  const s = "8m4g3abcdefghjkmnpqrstvwxy";
+  for (const [visita, esperada] of [
+    [`${g}.${s}`, { g, s }],
+    [`${g}.${s}.2`, { g, s, c: 2 }],
+    [`${g}.${s}.lixo`, { g, s }],
+  ] as const) {
+    const lido = lerCadastro({ ...BASE, visita });
+    assert.ok(lido.ok);
+    assert.deepEqual(lido.cadastro.visita, esperada);
+  }
+});
