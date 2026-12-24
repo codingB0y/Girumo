@@ -203,10 +203,10 @@ test("API desligada, limite e Google fora param na hora", async () => {
   }
 });
 
-test("teto de cinco testes por minuto; erro do banco não vaza", async (t) => {
+test("teto de três testes por minuto; erro do banco não vaza", async (t) => {
   const agora = Date.now();
   Date.now = () => agora;
-  for (let i = 0; i < 5; i++) assert.equal((await testar()).status, 200);
+  for (let i = 0; i < 3; i++) assert.equal((await testar()).status, 200);
   assert.equal((await testar()).status, 429);
   Date.now = () => agora + 61_000;
   t.mock.method(console, "error", () => {});

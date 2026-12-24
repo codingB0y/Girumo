@@ -11,9 +11,10 @@ begin;
 -- 1) RLS ligado, nenhuma policy, nada para anon e authenticated; funções só do service_role.
 do $$
 declare
-  v_t text := 'public.organic_properties';
+  v_t text;
   v_ruins text;
 begin
+  foreach v_t in array array['public.organic_host_owners', 'public.organic_properties'] loop
   if to_regclass(v_t) is null then raise exception 'FALHOU: tabela % ausente', v_t; end if;
   if not (select c.relrowsecurity from pg_class c where c.oid = to_regclass(v_t)) then raise exception 'FALHOU: RLS desligado'; end if;
   if exists (select 1 from pg_policy p where p.polrelid = to_regclass(v_t)) then raise exception 'FALHOU: tem policy'; end if;
@@ -23,6 +24,7 @@ begin
      or has_any_column_privilege('authenticated', v_t, 'SELECT,INSERT,UPDATE,REFERENCES') then
     raise exception 'FALHOU: anon ou authenticated com privilégio em %', v_t;
   end if;
+  end loop;
   select string_agg(x.f, ', ') into v_ruins from unnest(array[
     'journey_search_check(uuid, text)', 'journey_search_claim(uuid, text, text)', 'journey_search_save(uuid, text, date, jsonb)']) as x(f)
    where to_regprocedure('public.' || x.f) is null;
@@ -122,6 +124,33 @@ begin
   perform pg_temp.sites(pg_temp.tb(), '{}');
   perform pg_temp.igual('outro endereço', public.journey_search_claim(pg_temp.ta(), 'sc-domain:sub.pai-63c7.com.br', 'sub.pai-63c7.com.br'), 'ok');
   perform pg_temp.igual('a busca do endereço antigo sai', (select count(*) from public.organic_queries_daily where tenant_id = pg_temp.ta()), 0::bigint);
+end $$;
+
+-- 5b) Endereço solto não fica livre: A trocou de site, depois A foi apagada, e B não liga o antigo nem o novo.
+do $$
+begin
+  perform pg_temp.sites(pg_temp.ta(), array['sub.pai-63c7.com.br']);
+  perform pg_temp.sites(pg_temp.tb(), array['loja-63c7.com.br']);
+  perform pg_temp.igual('o antigo de A', public.journey_search_check(pg_temp.tb(), 'loja-63c7.com.br'), 'outra_loja');
+  insert into public.organizations (id, tenant_id, name, slug) values
+    ('63c70000-0000-4000-8000-00000000000c', '63c70000-0000-4000-8000-00000000000c', 'Loja Exemplo C', 'check-busca-63c7-c');
+  perform pg_temp.sites('63c70000-0000-4000-8000-00000000000c', array['saiu-63c7.com.br']);
+  perform pg_temp.visita('63c70000-0000-4000-8000-00000000000c', '63c70000-0000-4000-8000-0000000000c1', 'saiu-63c7.com.br', 'etiqueta', 'c1');
+  perform pg_temp.igual('C liga', public.journey_search_claim('63c70000-0000-4000-8000-00000000000c', 'sc-domain:saiu-63c7.com.br', 'saiu-63c7.com.br'), 'ok');
+  delete from public.organizations where id = '63c70000-0000-4000-8000-00000000000c';
+  perform pg_temp.sites(pg_temp.tb(), array['saiu-63c7.com.br']);
+  perform pg_temp.igual('o de uma loja apagada', public.journey_search_check(pg_temp.tb(), 'saiu-63c7.com.br'), 'outra_loja');
+end $$;
+
+-- 5c) Sufixo ou plataforma na lista de outra loja não bloqueia ninguém.
+do $$
+begin
+  perform pg_temp.sites(pg_temp.tb(), array['www.br', 'com.br', 'myshopify.com']);
+  perform pg_temp.sites(pg_temp.ta(), array['nova-63c7.com.br', 'loja-63c7.myshopify.com']);
+  perform pg_temp.visita(pg_temp.ta(), '63c70000-0000-4000-8000-0000000000a1', 'nova-63c7.com.br', 'etiqueta', 'k5');
+  perform pg_temp.visita(pg_temp.ta(), '63c70000-0000-4000-8000-0000000000a1', 'loja-63c7.myshopify.com', 'etiqueta', 'k6');
+  perform pg_temp.igual('sufixo alheio não bloqueia', public.journey_search_check(pg_temp.ta(), 'nova-63c7.com.br'), 'ok');
+  perform pg_temp.igual('plataforma alheia não bloqueia', public.journey_search_check(pg_temp.ta(), 'loja-63c7.myshopify.com'), 'ok');
 end $$;
 
 -- 6) A faxina apaga a busca com mais de 16 meses e só ela.

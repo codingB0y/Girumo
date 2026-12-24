@@ -32,6 +32,21 @@ alter table public.organic_properties enable row level security;
 revoke all on table public.organic_properties from public, anon, authenticated;
 grant select, insert, update, delete on table public.organic_properties to service_role;
 
+-- 1b) Quem já ligou cada endereço. O acesso no Search Console continua depois que a loja sai ou troca de site (ninguém
+--     lembra de tirar o e-mail), então o endereço não volta a ficar livre para outra loja. Sem FK de propósito: a linha
+--     sobrevive à loja. Passar um endereço para outra conta é com o suporte, apagando a linha.
+create table if not exists public.organic_host_owners (
+  host       text not null,
+  tenant_id  uuid not null,
+  claimed_at timestamptz not null default now(),
+  constraint organic_host_owners_pkey primary key (host)
+);
+comment on table public.organic_host_owners is
+  'Jornada: a primeira loja que ligou a busca de cada endereço; só ela liga de novo. Só service_role.';
+alter table public.organic_host_owners enable row level security;
+revoke all on table public.organic_host_owners from public, anon, authenticated;
+grant select, insert, update, delete on table public.organic_host_owners to service_role;
+
 -- 2) A loja pode ligar a busca deste endereço? 'ok', 'sem_site' (não está nos sites dela), 'sem_visita' (a etiqueta
 --    nunca mediu visita lá) ou 'outra_loja' (outra declarou o mesmo endereço, um acima ou um abaixo dele). A rota
 --    pergunta antes de falar com o Google: endereço que não é da loja não vira consulta.
@@ -60,10 +75,19 @@ begin
             union all
             select c.tenant_id, c.hostname from public.custom_domains c where c.status = 'active'
             union all
-            select o.tenant_id, o.host from public.organic_properties o) x
+            select o.tenant_id, o.host from public.organic_properties o
+            union all
+            select w.tenant_id, w.host from public.organic_host_owners w) x
      cross join lateral (select regexp_replace(lower(x.d), '^www\.', '') as h) n
      where x.tenant_id <> p_tenant
-       and (n.h = p_host or right(n.h, length(p_host) + 1) = '.' || p_host or right(p_host, length(n.h) + 1) = '.' || n.h)
+       and (n.h = p_host or right(n.h, length(p_host) + 1) = '.' || p_host
+            -- "Acima" só vale se for um endereço de alguém: os sites de um chat não passam por essa conferência, e uma loja
+            -- com "com.br" (ou "br", de "www.br") na lista bloquearia todas as outras.
+            or (right(p_host, length(n.h) + 1) = '.' || n.h
+                and n.h ~ '\.'
+                and n.h !~ '^(com|net|org|edu|gov|art|blog|eco|emp|etc|ind|inf|log|adv|app|mus|tur|nom|imb|srv|vet|wiki|ong)\.br$'
+                and n.h !~ '^(com|net|org|edu|gov|co)\.[a-z]{2}$'
+                and n.h <> all (array['myshopify.com', 'lojavirtualnuvem.com.br', 'nuvemshop.com.br', 'lojaintegrada.com.br'])))
   ) then
     return 'outra_loja';
   end if;
@@ -97,7 +121,11 @@ begin
   select o.host into v_antes from public.organic_properties o where o.tenant_id = p_tenant for update;
   if v_antes is distinct from p_host then
     delete from public.organic_queries_daily q where q.tenant_id = p_tenant;
+    -- Sem os dias, o que a tarefa já leu não vale mais: voltar a um endereço antigo lê tudo de novo.
+    update public.journey_sources j set state = j.state - 'propriedade'
+     where j.tenant_id = p_tenant and j.source = 'busca_de_graca';
   end if;
+  insert into public.organic_host_owners (host, tenant_id) values (p_host, p_tenant) on conflict (host) do nothing;
   insert into public.organic_properties as t (tenant_id, property, host) values (p_tenant, p_property, p_host)
   on conflict (tenant_id) do update
     set last_sync_at = case when t.property = excluded.property then t.last_sync_at end,

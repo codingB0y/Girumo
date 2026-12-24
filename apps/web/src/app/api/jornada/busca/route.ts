@@ -7,7 +7,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /** Cada teste faz várias chamadas ao Google, com a cota de todas as lojas. */
-const TESTES_POR_MINUTO = 5;
+const TESTES_POR_MINUTO = 3;
 
 /** GET /api/jornada/busca — a busca de graça da loja; o e-mail da Girumo só para quem pode ligar. */
 export async function GET(req: Request): Promise<Response> {
