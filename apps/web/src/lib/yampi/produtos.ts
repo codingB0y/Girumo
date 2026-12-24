@@ -1,0 +1,272 @@
+/**
+ * A atualização dos produtos de uma loja (M7): páginas do catálogo com trava no banco, cursor entre rodadas e, só
+ * depois de uma leitura completa, o que sumiu na Yampi vira `active = false`. E a baixa de estoque pelos avisos de
+ * pedido. Puro: banco, Yampi e relógio chegam em `DepsDeProdutos` (ver `produtos-servidor.ts`).
+ */
+import { slugify } from "@/lib/pages/slug";
+
+import { lerPaginaDoCatalogo, lerSkuDoItem, type SkuLido } from "./catalogo";
+import { YampiErro } from "./cliente";
+import type { ConexaoYampi } from "./tipos";
+
+export const ITENS_POR_PAGINA = 100;
+/** Teto de uma rodada de uma loja; o resto continua do cursor. O limite da Yampi (~60/min) é de todas as lojas. */
+export const PAGINAS_POR_RODADA = 10;
+const PAGINAS_POR_EXECUCAO = 30;
+const ORCAMENTO_DA_LOJA_MS = 120_000;
+const ORCAMENTO_DO_CRON_MS = 180_000;
+/** A trava vale mais que o orçamento da loja com folga para a última página lenta. */
+export const TRAVA_MS = 5 * 60_000;
+/** O cron roda a cada 5 min e atualiza de hora em hora. */
+const ATUALIZAR_A_CADA_MS = 55 * 60_000;
+const AVISOS_POR_VOLTA = 100;
+/** Sem cursor ainda: a leitura do catálogo já traz o estoque de agora, então basta a última hora. */
+const AVISOS_DE_ANTES_MS = 3_600_000;
+
+export type LinhaDeProduto = {
+  tenant_id: string;
+  sku_id: number;
+  product_id: number;
+  name: string;
+  slug: string;
+  category: string | null;
+  price: number;
+  promo_price: number | null;
+  cost: number | null;
+  stock: number | null;
+  weight: number | null;
+  height: number | null;
+  width: number | null;
+  length: number | null;
+  images: { url: string; alt: string }[];
+  checkout_host: string | null;
+  checkout_token: string | null;
+  active: boolean;
+  synced_at: string;
+};
+
+export type EstadoDaAtualizacao = {
+  roundStartedAt: string | null;
+  nextPage: number;
+  lidos: number;
+  gravados: number;
+  pulados: number;
+  estranhos: string[];
+  startedAt: string | null;
+  lastError: string | null;
+  completedAt?: string | null;
+  eventsAfter: string | null;
+};
+
+export type LojaParaAtualizar = Pick<EstadoDaAtualizacao, "startedAt" | "roundStartedAt" | "lastError" | "eventsAfter"> & {
+  tenantId: string;
+};
+
+export type AvisoDePedido = { receivedAt: string; payload: unknown };
+
+export type DepsDeProdutos = {
+  agora: () => number;
+  /** null = sem conexão viva: a loja não custa nem uma chamada. */
+  conexao: (tenantId: string) => Promise<ConexaoYampi | null>;
+  buscarPagina: (conexao: ConexaoYampi, pagina: number) => Promise<unknown>;
+  /** null = outra atualização está com a trava, ou a última começou há menos de `intervaloMinimoMs`. */
+  pegarTrava: (tenantId: string, intervaloMinimoMs: number) => Promise<{ token: string; estado: EstadoDaAtualizacao } | null>;
+  /** false = a trava não é mais desta rodada. */
+  gravarAndamento: (tenantId: string, token: string, patch: Partial<EstadoDaAtualizacao>) => Promise<boolean>;
+  soltarTrava: (tenantId: string, token: string) => Promise<void>;
+  /** product_id → slug já gravado. */
+  slugs: (tenantId: string) => Promise<Map<number, string>>;
+  gravar: (tenantId: string, linhas: LinhaDeProduto[]) => Promise<void>;
+  desativarNaoVistos: (tenantId: string, antesDe: string) => Promise<void>;
+  avisosDePedido: (tenantId: string, depoisDe: string, limite: number) => Promise<AvisoDePedido[]>;
+  /** Só a linha que a leitura do catálogo gravou antes do aviso. */
+  baixarEstoque: (tenantId: string, skuId: number, estoque: number | null, antesDe: string) => Promise<void>;
+  andarCursorDosAvisos: (tenantId: string, ate: string) => Promise<void>;
+};
+
+export type ResultadoDaAtualizacao = {
+  /** `parcial` = falta página; continua do cursor. */
+  resultado: "ok" | "parcial" | "ocupado" | "sem_conexao" | "erro";
+  lidos: number;
+  gravados: number;
+  pulados: number;
+  paginas: number;
+};
+
+export const ERRO_DA_ATUALIZACAO = "Não foi possível atualizar os produtos.";
+export const ERRO_NADA_LIDO = "A Yampi respondeu, mas nenhum produto pôde ser lido.";
+
+/** Estável: o slug de um produto, uma vez gravado, não muda. Nome repetido desempata pelo id. */
+function escolherSlug(sku: SkuLido, porProduto: Map<number, string>, usados: Set<string>): string {
+  const gravado = porProduto.get(sku.productId);
+  if (gravado) return gravado;
+  const legivel = /[a-z0-9]/i.test(sku.nomeDoProduto.normalize("NFD"));
+  const base = legivel ? slugify(sku.nomeDoProduto) : "produto";
+  let slug = base;
+  for (let n = 0; usados.has(slug); n++) slug = `${base}-${sku.productId}${n ? `-${n}` : ""}`;
+  porProduto.set(sku.productId, slug);
+  usados.add(slug);
+  return slug;
+}
+
+function paraLinha(tenantId: string, s: SkuLido, slug: string, synced_at: string): LinhaDeProduto {
+  return {
+    tenant_id: tenantId,
+    sku_id: s.skuId,
+    product_id: s.productId,
+    name: s.nome,
+    slug,
+    category: s.categoria,
+    price: s.preco,
+    promo_price: s.precoPromocional,
+    cost: s.custo,
+    stock: s.estoque,
+    weight: s.peso,
+    height: s.altura,
+    width: s.largura,
+    length: s.comprimento,
+    images: s.fotos,
+    checkout_host: s.checkoutHost,
+    checkout_token: s.checkoutToken,
+    active: s.ativo,
+    synced_at,
+  };
+}
+
+/** Mensagem para a coluna `last_error`: só o texto fixo do cliente da Yampi; o resto não entra. */
+const erroGravavel = (e: unknown) => (e instanceof YampiErro ? e.message : ERRO_DA_ATUALIZACAO);
+
+export async function atualizarProdutosDaLoja(
+  tenantId: string,
+  deps: DepsDeProdutos,
+  o: { maxPaginas?: number; intervaloMinimoMs?: number } = {},
+): Promise<ResultadoDaAtualizacao> {
+  const resultado: ResultadoDaAtualizacao = { resultado: "ok", lidos: 0, gravados: 0, pulados: 0, paginas: 0 };
+  const conexao = await deps.conexao(tenantId);
+  if (!conexao) return { ...resultado, resultado: "sem_conexao" };
+  const trava = await deps.pegarTrava(tenantId, o.intervaloMinimoMs ?? 0);
+  if (!trava) return { ...resultado, resultado: "ocupado" };
+
+  const { token, estado } = trava;
+  const inicio = deps.agora();
+  const continuando = estado.roundStartedAt !== null;
+  const rodada = estado.roundStartedAt ?? new Date(inicio).toISOString();
+  let pagina = continuando ? estado.nextPage : 1;
+  const total = continuando
+    ? { lidos: estado.lidos, gravados: estado.gravados, pulados: estado.pulados }
+    : { lidos: 0, gravados: 0, pulados: 0 };
+  const estranhos = new Set(continuando ? estado.estranhos : []);
+
+  try {
+    const porProduto = await deps.slugs(tenantId);
+    const usados = new Set(porProduto.values());
+    for (;;) {
+      const lida = lerPaginaDoCatalogo(await deps.buscarPagina(conexao, pagina), pagina, ITENS_POR_PAGINA);
+      const synced_at = new Date(deps.agora()).toISOString();
+      const porSku = new Map(lida.skus.map((s) => [s.skuId, paraLinha(tenantId, s, escolherSlug(s, porProduto, usados), synced_at)]));
+      if (porSku.size) await deps.gravar(tenantId, [...porSku.values()]);
+
+      resultado.paginas += 1;
+      resultado.lidos += lida.lidos;
+      resultado.gravados += porSku.size;
+      resultado.pulados += lida.pulados;
+      total.lidos += lida.lidos;
+      total.gravados += porSku.size;
+      total.pulados += lida.pulados;
+      for (const campo of lida.estranhos) estranhos.add(campo);
+      pagina += 1;
+
+      const nadaLido = lida.ultima && total.lidos > 0 && total.gravados === 0;
+      const minha = await deps.gravarAndamento(tenantId, token, {
+        ...total,
+        estranhos: [...estranhos].sort(),
+        nextPage: lida.ultima ? 1 : pagina,
+        roundStartedAt: lida.ultima ? null : rodada,
+        lastError: nadaLido ? ERRO_NADA_LIDO : null,
+        ...(lida.ultima && !nadaLido ? { completedAt: synced_at } : {}),
+      });
+      if (!minha) return { ...resultado, resultado: "ocupado" };
+      if (lida.ultima) {
+        // Formato que mudou e não deixa ler nenhum produto não pode apagar a vitrine.
+        if (!nadaLido) await deps.desativarNaoVistos(tenantId, rodada);
+        return resultado;
+      }
+      if (resultado.paginas >= (o.maxPaginas ?? PAGINAS_POR_RODADA) || deps.agora() - inicio > ORCAMENTO_DA_LOJA_MS) {
+        return { ...resultado, resultado: "parcial" };
+      }
+    }
+  } catch (e) {
+    console.error(`[produtos] loja ${tenantId}: ${e instanceof YampiErro ? e.message : e instanceof Error ? e.name : "erro"}`);
+    await deps.gravarAndamento(tenantId, token, { roundStartedAt: rodada, nextPage: pagina, lastError: erroGravavel(e) });
+    return { ...resultado, resultado: "erro" };
+  } finally {
+    await deps.soltarTrava(tenantId, token);
+  }
+}
+
+/**
+ * O aviso de pedido traz o estoque de agora de cada item, então a baixa grava o valor (repetir não muda nada) e nunca
+ * subtrai. `yampi_events` é lido por cursor, fora dos consumidores: um erro daqui não refaz o Rastreio.
+ * ponytail: aviso gravado com hora anterior ao cursor fica de fora; a atualização de hora em hora corrige.
+ */
+export async function baixarEstoqueDaLoja(tenantId: string, deps: DepsDeProdutos, depoisDe: string | null): Promise<number> {
+  const de = depoisDe ?? new Date(deps.agora() - AVISOS_DE_ANTES_MS).toISOString();
+  const avisos = await deps.avisosDePedido(tenantId, de, AVISOS_POR_VOLTA);
+  let baixas = 0;
+  for (const aviso of avisos) {
+    const itens = (aviso.payload as { resource?: { items?: { data?: unknown } } } | null)?.resource?.items?.data;
+    for (const item of Array.isArray(itens) ? itens : []) {
+      const lido = lerSkuDoItem(item);
+      if (!lido) continue;
+      await deps.baixarEstoque(tenantId, lido.skuId, lido.estoque, aviso.receivedAt);
+      baixas += 1;
+    }
+  }
+  const ultimo = avisos.at(-1);
+  if (ultimo) await deps.andarCursorDosAvisos(tenantId, ultimo.receivedAt);
+  return baixas;
+}
+
+/** Nunca lida, há mais de 55 min, ou com rodada pela metade que não parou em erro. */
+function naHora(loja: LojaParaAtualizar, agora: number): boolean {
+  if (!loja.startedAt) return true;
+  if (loja.roundStartedAt && !loja.lastError) return true;
+  return agora - Date.parse(loja.startedAt) >= ATUALIZAR_A_CADA_MS;
+}
+
+export type ResumoDoCronProdutos = { atualizadas: number; baixas: number; erros: number };
+
+/** `lojas`: só as com o site ligado, a mais atrasada primeiro. */
+export async function executarCronProdutos(
+  deps: DepsDeProdutos,
+  lojas: () => Promise<LojaParaAtualizar[]>,
+): Promise<ResumoDoCronProdutos> {
+  const resumo: ResumoDoCronProdutos = { atualizadas: 0, baixas: 0, erros: 0 };
+  const inicio = deps.agora();
+  let paginas = 0;
+  const falhou = (tenantId: string, e: unknown) => {
+    resumo.erros += 1;
+    console.error(`[produtos/cron] loja ${tenantId}: ${e instanceof Error ? e.name : "erro"}`);
+  };
+  for (const loja of await lojas()) {
+    // A baixa e a atualização falham cada uma por si.
+    try {
+      resumo.baixas += await baixarEstoqueDaLoja(loja.tenantId, deps, loja.eventsAfter);
+    } catch (e) {
+      falhou(loja.tenantId, e);
+    }
+    try {
+      const agora = deps.agora();
+      if (!naHora(loja, agora) || paginas >= PAGINAS_POR_EXECUCAO || agora - inicio > ORCAMENTO_DO_CRON_MS) continue;
+      const r = await atualizarProdutosDaLoja(loja.tenantId, deps, {
+        maxPaginas: Math.min(PAGINAS_POR_RODADA, PAGINAS_POR_EXECUCAO - paginas),
+      });
+      paginas += r.paginas;
+      if (r.resultado === "ok" || r.resultado === "parcial") resumo.atualizadas += 1;
+      if (r.resultado === "erro") resumo.erros += 1;
+    } catch (e) {
+      falhou(loja.tenantId, e);
+    }
+  }
+  return resumo;
+}
