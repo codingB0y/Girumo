@@ -1,0 +1,179 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { after, before, test } from "node:test";
+
+import { novaChave } from "@/lib/jornada/codigo";
+import { abrirFonte, avancarFonte, fecharFonte, lojasComJornada } from "@/lib/stores/jornada-fontes";
+import { gravarPacote, identificar } from "@/lib/stores/jornada-visitas";
+import { getSupabaseAdmin } from "@/lib/supabase/server";
+
+import { executarRodada, TAREFAS, type ResumoDaRodada } from "./rodada";
+
+/**
+ * A rodada do cron contra o Supabase de DEV, em duas lojas descartáveis criadas aqui e apagadas no fim: as tarefas, as
+ * stores e as funções do banco de verdade. Só a lista de lojas é trocada, para nenhuma outra loja ser tocada.
+ */
+
+const LIGADO = Boolean(process.env.E2E_TENANT_ID);
+const EM_PRODUCAO = (process.env.SUPABASE_URL ?? "").includes("nidoatbxaylrkcgbszns");
+const RUN = randomUUID().slice(0, 8);
+const DIA = 24 * 3_600_000;
+const HA_DIAS = (n: number) => new Date(Date.now() - n * DIA).toISOString();
+const TELEFONE = "+5511900000000";
+
+let loja = "";
+let outra = "";
+
+function pular(): boolean {
+  if (LIGADO && !EM_PRODUCAO) return false;
+  console.log(EM_PRODUCAO ? "SUPABASE_URL é de produção — teste de integração pulado" : "E2E_TENANT_ID ausente — teste de integração pulado");
+  return true;
+}
+
+const chave = () => novaChave((n) => crypto.getRandomValues(new Uint8Array(n)));
+const db = () => getSupabaseAdmin();
+async function certo<T>(p: PromiseLike<{ data: T; error: { message: string } | null }>): Promise<T> {
+  const { data, error } = await p;
+  if (error) throw new Error(error.message);
+  return data;
+}
+type Venda = {
+  id: string; order_id: string | null; bling_order_id: number | null; person_id: string | null; status: string; first_purchase: boolean | null; credited_at: string | null;
+};
+const vendas = (tenant: string) =>
+  certo(db().from("journey_sales").select("id, order_id, bling_order_id, person_id, status, first_purchase, credited_at").eq("tenant_id", tenant).order("id").limit(100)) as Promise<Venda[]>;
+const doBling = async (id: number) => (await vendas(loja)).filter((v) => v.bling_order_id === id);
+
+async function lancar(tenant: string, valor: number, dias: number, telefone: string, source = "manual"): Promise<string> {
+  const linhas = await certo(db().from("orders").insert({ tenant_id: tenant, phone: telefone, value: valor, source, created_at: HA_DIAS(dias) }).select("id"));
+  return (linhas as { id: string }[])[0].id;
+}
+let segundo = 0;
+/** Cada mudança do pedido ganha uma hora nova, já assentada (mais de 2 min atrás). */
+async function pedido(id: number, muda: Record<string, unknown>): Promise<void> {
+  segundo += 1;
+  await certo(db().from("bling_orders").upsert({
+    tenant_id: loja, bling_order_id: id, order_date: HA_DIAS(3).slice(0, 10), total: 100, situacao_id: 9, kind: "venda", pending: false,
+    first_seen_at: HA_DIAS(3), sale_at: HA_DIAS(3), updated_at: new Date(Date.now() - 3_600_000 + segundo * 1000).toISOString(), ...muda,
+  }, { onConflict: "tenant_id,bling_order_id" }));
+}
+const rodada = (fontes = ["bling", "vendas", "credito"]): Promise<ResumoDaRodada> =>
+  executarRodada({
+    agora: () => Date.now(), lojas: async () => [loja], abrir: (t, f) => abrirFonte(t, f), avancar: avancarFonte,
+    fechar: (f, fim) => fecharFonte(f, fim), limpar: async () => ({}),
+  }, fontes.map((f) => TAREFAS.find((t) => t.fonte === f)!), null);
+
+before(async () => {
+  if (pular()) return;
+  const [a, b] = [randomUUID(), randomUUID()];
+  await certo(db().from("organizations").insert([a, b].map((id, i) => ({ id, tenant_id: id, name: "Loja Exemplo", slug: `jornada-vendas-${RUN}-${i}` }))));
+  [loja, outra] = [a, b];
+  await certo(db().from("tenant_settings").upsert([{ tenant_id: a, journey_enabled: true }, { tenant_id: b, journey_enabled: false }], { onConflict: "tenant_id" }));
+  await certo(db().from("bling_connections").insert({ tenant_id: a, status: "ativa" }));
+  await certo(db().from("bling_contacts").insert([
+    { tenant_id: a, bling_contact_id: 1, phone: "5511900000000" },
+    { tenant_id: a, bling_contact_id: 2, phone: "5511900000000" },
+    { tenant_id: a, bling_contact_id: 3, name: "Consumidor final" },
+  ]));
+});
+after(async () => {
+  for (const id of [loja, outra]) if (id) await db().from("organizations").delete().eq("id", id);
+});
+
+test("só a loja ligada entra na lista", { skip: pular() }, async () => {
+  const lojas = await lojasComJornada();
+  assert.ok(lojas.includes(loja) && !lojas.includes(outra));
+});
+
+test("Bling, venda à mão e crédito: uma linha por pedido, a mesma pessoa, e a outra loja intocada", { skip: pular() }, async () => {
+  const [visitante, visita] = [chave(), chave()];
+  await gravarPacote(loja, {
+    visitor_key: visitante, visit_key: visita, at: HA_DIAS(5), device: "celular", consent: "sem_resposta", consent_version: null,
+    origin: "servidor", surface: "link", city: null, region: null, events: [], pages: [],
+    entry: {
+      landing_host: "loja-exemplo.com.br", landing_path: "/", referrer_host: null, utm_source: "ig", utm_medium: "paid", utm_campaign: "campanha", utm_term: null,
+      utm_content: null, channel: "Instagram", kind: "pago", campaign: "campanha", adset: null, ad: null, ad_id: null, keyword: null, fbclid: null, gclid: null,
+      gbraid: null, wbraid: null, ttclid: null, fbc: null, fbp: null,
+    },
+  });
+  await identificar(loja, { visitante, visita: null, chaves: [{ tipo: "telefone", valor: "1100000000" }], via: "cadastro", leadId: null, quando: new Date(HA_DIAS(5)) });
+
+  const o1 = await lancar(loja, 100, 3, TELEFONE, "bling");
+  const o2 = await lancar(loja, 80, 2, TELEFONE, "bling");
+  const o3 = await lancar(loja, 30, 2, "", "bling");
+  await lancar(loja, 55.5, 7, TELEFONE);
+  await lancar(outra, 999, 1, TELEFONE);
+  await pedido(101, { bling_contact_id: 1, order_id: o1 });
+  await pedido(102, { bling_contact_id: 2, order_id: o2, total: 80 });
+  await pedido(103, { bling_contact_id: 3, order_id: o3, total: 30 });
+  await pedido(104, { bling_contact_id: 1, kind: "pedido", situacao_id: 6, sale_at: null, total: 10 });
+
+  const r = await rodada();
+  assert.deepEqual([r.erros, r.feitas.bling, r.feitas.vendas], [0, 4, 1]);
+  const v = await vendas(loja);
+  assert.equal(v.length, 5);
+  assert.equal(new Set(v.filter((x) => x.bling_order_id !== 103).map((x) => x.person_id)).size, 1, "dois contatos com o mesmo telefone e a venda à mão: uma pessoa");
+  assert.equal(v.find((x) => x.bling_order_id === 103)?.person_id, null);
+  assert.equal(v.find((x) => x.bling_order_id === 104)?.status, "aberta");
+  assert.ok(v.every((x) => x.credited_at !== null));
+  assert.equal(v.filter((x) => x.first_purchase).length, 1);
+  assert.equal(v.find((x) => x.first_purchase)?.bling_order_id, null, "a primeira é a lançada à mão, de 7 dias atrás");
+  const creditos = await certo(db().from("journey_sale_credits").select("sale_id, model, via, kind, campaign").eq("tenant_id", loja).eq("model", "ultimo"));
+  const de = new Map((creditos as { sale_id: string; via: string; campaign: string | null }[]).map((c) => [c.sale_id, c]));
+  assert.deepEqual(de.get(v.find((x) => x.bling_order_id === 101)!.id)?.campaign, "campanha");
+  assert.equal(de.get(v.find((x) => x.bling_order_id === 103)!.id)?.via, "nenhuma");
+  assert.deepEqual(await vendas(outra), []);
+});
+
+test("repetir a rodada não grava nada de novo", { skip: pular() }, async () => {
+  const antes = await vendas(loja);
+  const r = await rodada();
+  assert.deepEqual([r.erros, r.feitas.bling, r.feitas.vendas, r.feitas.credito], [0, 0, 0, 0]);
+  assert.deepEqual(await vendas(loja), antes);
+});
+
+test("deixou de ser venda e voltou com outro id em orders: a mesma linha, com `vendas` antes ou depois de `bling`", { skip: pular() }, async () => {
+  const [linha] = await doBling(101);
+  for (const ordem of [["vendas", "bling"], ["bling", "vendas"]]) {
+    await certo(db().from("orders").delete().eq("tenant_id", loja).eq("id", (await doBling(101))[0].order_id!));
+    await pedido(101, { bling_contact_id: 1, kind: "pedido", situacao_id: 6, order_id: null });
+    await rodada();
+    const [aberta, ...sobra] = await doBling(101);
+    assert.deepEqual([aberta.id, aberta.status, aberta.order_id, sobra.length], [linha.id, "aberta", null, 0]);
+    const novo = await lancar(loja, 100, 3, TELEFONE, "bling");
+    await pedido(101, { bling_contact_id: 1, order_id: novo });
+    assert.equal((await rodada(ordem)).erros, 0);
+    const [paga, ...mais] = await doBling(101);
+    assert.deepEqual([paga.id, paga.status, paga.order_id, mais.length], [linha.id, "paga", novo, 0]);
+  }
+});
+
+test("vendido por dia igual ao de orders", { skip: pular() }, async () => {
+  const total = async (tabela: string, coluna: string, soPagas: boolean) => {
+    let q = db().from(tabela).select(`value, ${coluna}`).eq("tenant_id", loja);
+    if (soPagas) q = q.eq("status", "paga").not("order_id", "is", null);
+    const dias = new Map<string, number>();
+    for (const l of (await certo(q)) as unknown as Record<string, string | number>[]) {
+      const dia = new Date(Date.parse(String(l[coluna])) - 3 * 3_600_000).toISOString().slice(0, 10);
+      dias.set(dia, (dias.get(dia) ?? 0) + Number(l.value));
+    }
+    return Object.fromEntries([...dias].sort());
+  };
+  assert.deepEqual(await total("journey_sales", "sold_at", true), await total("orders", "created_at", false));
+});
+
+test("duas rodadas ao mesmo tempo não dobram nada; conexão caída fica anotada", { skip: pular() }, async () => {
+  await certo(db().from("bling_connections").update({ status: "reconectar" }).eq("tenant_id", loja));
+  const novo = await lancar(loja, 12, 1, TELEFONE, "bling");
+  await pedido(105, { bling_contact_id: 1, order_id: novo, total: 12 });
+  const [a, b] = await Promise.all([rodada(), rodada()]);
+  assert.equal(a.erros + b.erros, 0);
+  assert.equal((await doBling(105)).length, 1);
+  await rodada();
+  const [fonte] = (await certo(db().from("journey_sources").select("last_error, last_ok_at, cursor").eq("tenant_id", loja).eq("source", "bling"))) as {
+    last_error: string; last_ok_at: string | null; cursor: string;
+  }[];
+  assert.equal(fonte.last_error, "O Bling precisa ser conectado de novo.");
+  assert.ok(fonte.last_ok_at);
+  assert.match(fonte.cursor, /\|105$/);
+});

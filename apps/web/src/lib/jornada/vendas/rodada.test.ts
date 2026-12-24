@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { AGENDA_DA_FAXINA, executarRodada, motivoSemDado, type DepsDaRodada, type FonteAberta, type Tarefa } from "./rodada";
+import { AGENDA_DA_FAXINA, executarRodada, motivoSemDado, TAREFAS, type DepsDaRodada, type FonteAberta, type Tarefa } from "./rodada";
 
 const INICIO = Date.parse("2026-12-24T12:00:00Z");
 const A = "aaaaaaaa-0000-4000-8000-000000000001";
@@ -167,4 +167,9 @@ test("motivoSemDado deixa passar só `lugar: código`", () => {
   assert.equal(motivoSemDado(new Error("maria: 5511900000000")), "erro inesperado");
   assert.equal(motivoSemDado(new Error("falhou para fulana@exemplo.com.br")), "erro inesperado");
   assert.equal(motivoSemDado("x"), "erro inesperado");
+});
+
+test("as tarefas: crédito por último, uma fonte cada, e a soma dos prazos cabe na rodada", () => {
+  assert.deepEqual(TAREFAS.map((t) => t.fonte), ["bling", "vendas", "credito"]);
+  assert.ok(TAREFAS.reduce((s, t) => s + t.prazoMs, 0) <= 240_000);
 });
