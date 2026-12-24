@@ -17,15 +17,19 @@ export type EstadoDoRastreio = {
   /** Cada chamada ao banco, na ordem. */
   chamadas: Chamada[];
   papel: () => string;
+  /** Padrão "usuario-1": um teste com balde de limite próprio troca. */
+  usuario?: () => string;
+  /** Os módulos opcionais da vendedora. */
+  modulos?: () => string[];
   tabelas: () => Record<string, Resposta>;
 };
 
 function responder(estado: EstadoDoRastreio, c: Chamada): { status: number; corpo?: unknown; contentRange?: string } {
-  if (c.url.pathname === "/auth/v1/user") return { status: 200, corpo: { id: "usuario-1", email: "dono@loja.test" } };
+  if (c.url.pathname === "/auth/v1/user") return { status: 200, corpo: { id: estado.usuario?.() ?? "usuario-1", email: "dono@loja.test" } };
   if (c.url.pathname === "/rest/v1/memberships") {
     // Ecoa a loja do `x-tenant-id` (padrão "loja-b"): o teste de 429 usa uma loja só dele, com balde próprio.
     const loja = c.url.searchParams.get("tenant_id")?.replace(/^eq\./, "") ?? "loja-b";
-    return { status: 200, corpo: [{ tenant_id: loja, role: estado.papel(), modules: [] }] };
+    return { status: 200, corpo: [{ tenant_id: loja, role: estado.papel(), modules: estado.modulos?.() ?? [] }] };
   }
   const chave = `${c.metodo} ${c.url.pathname}`;
   const tabelas = estado.tabelas();
