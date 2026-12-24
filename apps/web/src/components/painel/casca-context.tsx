@@ -69,6 +69,7 @@ export function CascaProvider({ children }: { children: React.ReactNode }) {
   const [instagram, setInstagram] = useState<StatusInstagram | null>(null);
   const [rastreio, setRastreio] = useState(false);
   const [chat, setChat] = useState(false);
+  const [site, setSite] = useState(false);
   const [recuperar, setRecuperar] = useState<RecuperarNaCasca | null>(null);
   const [recuperarFalhou, setRecuperarFalhou] = useState(false);
   const [versao, setVersao] = useState(0);
@@ -110,6 +111,23 @@ export function CascaProvider({ children }: { children: React.ReactNode }) {
       })
       .catch(() => {
         if (!cancelado) setChat(false);
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [pergunta]);
+
+  // Páginas prontas (tela Produtos): a mesma pergunta do Chat do site.
+  useEffect(() => {
+    if (!pergunta) return;
+    let cancelado = false;
+    fetch("/api/site/status", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((raw: { enabled?: unknown } | null) => {
+        if (!cancelado) setSite(raw?.enabled === true);
+      })
+      .catch(() => {
+        if (!cancelado) setSite(false);
       });
     return () => {
       cancelado = true;
@@ -178,11 +196,12 @@ export function CascaProvider({ children }: { children: React.ReactNode }) {
         recuperarFalhou,
         rastreio,
         chat,
+        site,
       }),
       recarregarInstagram,
       recarregarRecuperar: buscarRecuperar,
     }),
-    [foco, instagram, recuperar, recuperarFalhou, rastreio, chat, pergunta, perguntaRecuperar, recarregarInstagram, buscarRecuperar],
+    [foco, instagram, recuperar, recuperarFalhou, rastreio, chat, site, pergunta, perguntaRecuperar, recarregarInstagram, buscarRecuperar],
   );
   return <CascaContext.Provider value={valor}>{children}</CascaContext.Provider>;
 }

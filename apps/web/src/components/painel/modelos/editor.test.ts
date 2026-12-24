@@ -35,6 +35,9 @@ const RESPOSTA: RespostaDoEditor = {
   campanhas: [],
   chats: [],
   paginas: [],
+  publicada: null,
+  dominio: null,
+  dominioDoSite: null,
 };
 
 function editor(over: Partial<EditorPagina> = {}): EditorPagina {
@@ -60,6 +63,8 @@ function editor(over: Partial<EditorPagina> = {}): EditorPagina {
     tentarDeNovo: noop,
     carregarASalva: noop,
     excluir: noop,
+    emAcao: false,
+    acao: async () => ({ tipo: "ocupado" }),
     ...over,
   };
 }

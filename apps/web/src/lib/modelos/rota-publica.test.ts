@@ -202,6 +202,13 @@ test("{loja} também vira o nome no título e na descrição da busca", async ()
   assert.match(html, /name="description" content="Na Loja A"/);
 });
 
+test("sem título e descrição escritos pela loja, a busca sai do conteúdo da página", async () => {
+  const p = pagina();
+  p.busca = {};
+  const html = await (await cenario({ paginas: { "/vip": p } }).abrir("/s/loja-a/vip")).text();
+  assert.match(html, /<title>Moda na Loja A<\/title>/);
+});
+
 test("endereço antigo: 301 com o prefixo de onde a visita está, e a query junto", async () => {
   const c = cenario({ redirecionamentos: { "/Antigo.html": "/vip", "/promo%C3%A7%C3%A3o": "/vip", "/a%2520b": "/vip", "/ruim": "//exemplo.com", "/ruim2": "https://exemplo.com" } });
   const naGirumo = await c.abrir("/s/loja-a/Antigo.html?utm_source=x");
@@ -428,4 +435,31 @@ test("no domínio da loja a sacola não leva a marca; página sem produto não l
   const vip = await (await c.abrir("/s/loja-a/vip")).text();
   assert.equal(c.pedidos.some((p) => p.startsWith("produtos:")), false);
   assert.equal(vip.includes("site/sacola"), false);
+});
+
+test("página de categorias que mudou de endereço leva os endereços das categorias junto", async () => {
+  const paginas = { "/catalogo": pagina("catalogo"), "/vip": pagina() };
+  const c = cenario({ paginas, redirecionamentos: { "/antigo": "/catalogo", "/velha": "/vip" } });
+  const r = await c.abrir("/s/loja-a/antigo/conjuntos?utm_source=x");
+  assert.equal(r.status, 301);
+  assert.equal(r.headers.get("location"), "/s/loja-a/catalogo/conjuntos?utm_source=x");
+  // Página sem filhos não herda endereço nenhum.
+  assert.equal((await c.abrir("/s/loja-a/velha/qualquer")).status, 404);
+});
+
+test("pausar a página de categorias tira os endereços das categorias junto", async () => {
+  await seco(await cenario({ paginas: {}, pausadas: ["/catalogo"] }).abrir("/s/loja-a/catalogo/conjuntos"));
+});
+
+test("foto com o id de mídia de verdade sai na página publicada", async () => {
+  const id = (nome: string) => Buffer.from(`${A}/media/0b9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d-${nome}.webp`).toString("base64url");
+  const foto = id("f");
+  assert.ok(foto.length > 100);
+  const p = pagina();
+  p.publicada.conteudo = { ...p.publicada.conteudo, foto_capa: { midia: foto, alt: "Peças" } };
+  p.busca = {};
+  const c = cenario({ paginas: { "/vip": p } });
+  const html = await (await c.abrir("/s/loja-a/vip")).text();
+  // A imagem da busca, sem a loja escrever nenhuma, é a foto da página.
+  assert.match(html, new RegExp(`property="og:image" content="[^"]*${foto}`));
 });

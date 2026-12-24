@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { PaginaComConteudo } from "@/lib/produtos/uso";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 /**
@@ -76,6 +77,10 @@ type LinhaDoEditor = LinhaDaLista & {
   confirmed: string[];
   seo: Conteudo;
 };
+type LinhaDoConteudo = {
+  id: string; path: string; name: string; model: string; status: SituacaoDaPagina;
+  draft: Conteudo; published: LinhaDaFoto | null; hidden: string[] | null;
+};
 type LinhaDaFoto = { conteudo: Conteudo; escondidas: string[]; versao_do_modelo: number };
 
 function paraResumo(l: LinhaDaLista): ResumoDaPagina {
@@ -120,6 +125,35 @@ export async function listarPaginas(tenantId: string): Promise<ResumoDaPagina[]>
     if (error) throw new Error(error.message);
     const linhas = (data ?? []) as LinhaDaLista[];
     paginas.push(...linhas.map(paraResumo));
+    if (linhas.length < POR_LEITURA) return paginas;
+  }
+}
+
+/** O conteúdo de todas as páginas da loja, para saber onde cada produto aparece (M8). */
+export async function listarConteudoDasPaginas(tenantId: string): Promise<PaginaComConteudo[]> {
+  const paginas: PaginaComConteudo[] = [];
+  for (let de = 0; ; de += POR_LEITURA) {
+    const { data, error } = await getSupabaseAdmin()
+      .from(PAGINAS)
+      .select("id, path, name, model, status, draft, published, hidden")
+      .eq("tenant_id", tenantId)
+      .order("path")
+      .order("id")
+      .range(de, de + POR_LEITURA - 1);
+    if (error) throw new Error(error.message);
+    const linhas = (data ?? []) as unknown as LinhaDoConteudo[];
+    paginas.push(
+      ...linhas.map((l) => ({
+        id: l.id,
+        nome: l.name,
+        caminho: l.path,
+        modelo: l.model,
+        situacao: l.status,
+        rascunho: l.draft,
+        publicada: l.published ? paraFoto(l.published) : null,
+        escondidas: l.hidden ?? [],
+      })),
+    );
     if (linhas.length < POR_LEITURA) return paginas;
   }
 }
@@ -304,6 +338,14 @@ export async function excluirPagina(tenantId: string, id: string): Promise<boole
     .select("id");
   if (error) throw new Error(error.message);
   return (data ?? []).length > 0;
+}
+
+/** A foto do que foi publicado, esteja no ar ou pausada. `null` = nunca publicada ou é de outra loja. */
+export async function publicadaDaPagina(tenantId: string, id: string): Promise<FotoPublicada | null> {
+  const { data, error } = await getSupabaseAdmin().from(PAGINAS).select("published").eq("tenant_id", tenantId).eq("id", id).maybeSingle();
+  if (error) throw new Error(error.message);
+  const foto = (data as { published: LinhaDaFoto | null } | null)?.published;
+  return foto ? paraFoto(foto) : null;
 }
 
 /** Da mais nova para a mais velha; o banco guarda as 20 últimas. */

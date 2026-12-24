@@ -19,10 +19,11 @@ import { montarContexto, trocarLoja } from "./contexto";
 import { comHexMaiusculo } from "./enderecos-antigos";
 import type { AjustesDaLoja, MapaDoSite, PaginaLida } from "./leitura";
 import { lerMarca } from "./marca";
+import { buscaPadrao } from "./publicar";
 import { conteudoNaVersao, modeloPronto } from "./registro";
 import { renderNaoEncontrada, renderPagina } from "./render";
 import { conferirSacola } from "./sacola/conferir";
-import type { Busca, Marca, Modelo, VendaDaPagina } from "./tipos";
+import type { Busca, Conteudo, Marca, Modelo, VendaDaPagina } from "./tipos";
 
 /**
  * `GET|HEAD /s/<loja>/<caminho>` na Girumo e, no domínio de links, `/s/<caminho>` (o middleware reescreve para
@@ -99,7 +100,9 @@ export async function semPaginaPropria(req: Request, loja: Loja, caminho: string
   if (caminhoValido(novo) && novo !== caminho) return paraOCaminhoNovo(req, loja, novo);
   const deCima = await paginaDeCima(loja, caminho, deps);
   if (deCima === "pausada") return loja.dominio ? naoEncontrada(req, loja) : seco();
-  return deCima ? pagina(req, loja, caminho, deCima.pagina, deCima.filho, deps) : naoEncontrada(req, loja);
+  if (deCima) return pagina(req, loja, caminho, deCima.pagina, deCima.filho, deps);
+  const doFilho = await filhoNoEnderecoNovo(loja, caminho, deps);
+  return doFilho ? paraOCaminhoNovo(req, loja, doFilho) : naoEncontrada(req, loja);
 }
 
 export function foraDoAr(e: unknown): Response {
@@ -166,18 +169,38 @@ export async function paginaDeCima(
   return p && deps.modelo(p.modelo)?.modelo.filhos ? { pagina: p, filho: caminho.slice(corte + 1) } : null;
 }
 
+/**
+ * `/catalogo-velho/conjuntos` depois que a página mudou de endereço: o redirecionamento guarda só o dela, e os filhos vão
+ * junto. null = o de cima não mudou, ou quem está lá não tem filhos.
+ */
+async function filhoNoEnderecoNovo(
+  loja: Loja, caminho: string, deps: Pick<DepsDoSite, "pagina" | "modelo">,
+): Promise<string | null> {
+  const corte = caminho.lastIndexOf("/");
+  if (corte <= 0 || !caminhoValido(caminho)) return null;
+  const novo = doMapa(loja.mapa.redirecionamentos, caminho.slice(0, corte));
+  if (!caminhoValido(novo) || doMapa(loja.mapa.paginas, novo) !== "no_ar") return null;
+  const destino = `${novo === "/" ? "" : novo}${caminho.slice(corte)}`;
+  const p = await deps.pagina(loja.tenantId, novo);
+  return p && deps.modelo(p.modelo)?.modelo.filhos && destino !== caminho ? destino : null;
+}
+
 /** O endereço inteiro da página. `host` já conferido: na Girumo vale o público; no da loja, é dela (`acharLoja`). */
 export function urlDaPagina(lugar: Lugar, host: string, caminho: string): string {
   const base = lugar.uso === "girumo" ? getPublicSiteUrl() : `https://${hostnameFromHostHeader(host)}`;
   return new URL(enderecoNoLugar(lugar, caminho), base).href;
 }
 
-function lerBusca(bruto: Record<string, unknown>, marca: Marca): Busca {
+/** O que a loja não escreveu sai do conteúdo da página. */
+function lerBusca(
+  bruto: Record<string, unknown>, modelo: Modelo, conteudo: Conteudo, marca: Marca, escondidas: readonly string[],
+): Busca {
   const linha = (v: unknown, max: number) => (typeof v === "string" ? trocarLoja(v.trim(), marca).slice(0, max) : "");
-  const imagem = urlDaImagem(linha(bruto.imagem, 200), 1200);
+  const padrao = buscaPadrao({ modelo, conteudo, marca, escondidas });
+  const imagem = urlDaImagem(linha(bruto.imagem, 200) || (padrao.imagem ?? ""), 1200);
   return {
-    titulo: linha(bruto.titulo, 120) || marca.nome || "Loja",
-    descricao: linha(bruto.descricao, 300),
+    titulo: linha(bruto.titulo, 120) || padrao.titulo,
+    descricao: linha(bruto.descricao, 300) || padrao.descricao,
     imagem: imagem ? `${getPublicSiteUrl()}${imagem}` : null,
     // `seo.indexar` só vale no domínio do site: quem sabe é `naBusca`.
     indexar: false,
@@ -188,7 +211,11 @@ function lerBusca(bruto: Record<string, unknown>, marca: Marca): Busca {
 function vendaDaPagina(loja: Loja, url: string, itens: readonly ItemDoCarrinho[]): VendaDaPagina {
   const links = itens.flatMap(({ sku }) => conferirSacola([{ sku, quantidade: 1 }], itens, url).pagamentos.map((g) => [sku, g.url] as const));
   // No host da Girumo, o mesmo para todas as lojas, o nome leva a marca da loja, como os da etiqueta.
-  return { sacola: `girumo_sacola${loja.lugar.uso === "girumo" ? `_${marcaDaLoja(loja.tenantId)}` : ""}`, links: Object.fromEntries(links) };
+  return {
+    sacola: `girumo_sacola${loja.lugar.uso === "girumo" ? `_${marcaDaLoja(loja.tenantId)}` : ""}`,
+    links: Object.fromEntries(links),
+    conjunto: (pedido) => conferirSacola(pedido, itens, url),
+  };
 }
 
 /** No domínio do site a página entra na busca, com o endereço dela lá como o único. */
@@ -234,7 +261,9 @@ export async function pagina(req: Request, loja: Loja, caminho: string, p: Pagin
     chats,
     caminho: daPagina,
   });
-  let busca = naBusca(lerBusca(p.busca, loja.marca), p.busca, loja, caminho);
+  let busca = naBusca(
+    lerBusca(p.busca, pronto.modelo, contexto.conteudo, loja.marca, p.publicada.escondidas), p.busca, loja, caminho,
+  );
   if (porCategoria) {
     busca = { ...busca, canonica: urlDaPagina(loja.lugar, req.headers.get("host") ?? "", caminho) };
     // Sem o catálogo não se sabe o que existe: a página abre vazia, e nunca vira 404 nem redirecionamento.

@@ -13,7 +13,10 @@ import { lerRespostaDosProdutos, type Formulario, type ProdutoDoEditor } from ".
 
 const CAMPANHA = "11111111-1111-4111-8111-111111111111";
 const PRODUTO = (sku: string, nome: string, over: Partial<ProdutoDoEditor> = {}) =>
-  ({ sku, nome, slug: nome.toLowerCase().replaceAll(" ", "-"), fotos: [], vitrine: { visivel: true }, ...over }) as ProdutoDoEditor;
+  ({
+    sku, nome, slug: nome.toLowerCase().replaceAll(" ", "-"), preco: 100, precoPromocional: null, temEstoque: true, categoria: null,
+    fotos: [], vitrine: { visivel: true }, ...over,
+  }) as ProdutoDoEditor;
 
 const FORM: Formulario = {
   produtosFalharam: false,
@@ -204,4 +207,26 @@ test("texto rico: não passa do limite do servidor digitando", () => {
   assert.match(h, /<textarea[^>]*maxLength="5000"/);
   assert.equal(itensDoBloco(Array.from({ length: 60 }, (_, i) => `i${i}`).join("\n")).length, 50);
   assert.equal(itensDoBloco("a".repeat(6000))[0].length, 5000);
+});
+
+test("produtos: foto, preço e aviso de escondido ou sem estoque, e busca", () => {
+  const produtos = [
+    PRODUTO("1", "Macacão Sol", { precoPromocional: 80, fotos: [{ url: "https://images.yampi.me/a.jpg", alt: "" }] }),
+    PRODUTO("2", "Vestido Lua", { temEstoque: false }),
+    PRODUTO("3", "Body Mar", { vitrine: { visivel: false } as ProdutoDoEditor["vitrine"] }),
+  ];
+  const h = html(um("produtos"), { produtos: ["2", "3"] }, { produtos });
+  assert.match(h, /<img[^>]*src="https:\/\/images\.yampi\.me\/a\.jpg"/);
+  assert.match(h, /R\$\s80,00/);
+  const escolhidos = h.slice(h.indexOf("Produtos escolhidos"), h.indexOf("2 de "));
+  assert.match(escolhidos, /Vestido Lua[\s\S]*sem estoque[\s\S]*Body Mar[\s\S]*escondido/);
+  assert.doesNotMatch(escolhidos, /fora do catálogo/i, "escondido não é fora do catálogo");
+  assert.match(h, /type="search"[^>]*aria-label="Buscar produto para escolher"|aria-label="Buscar produto para escolher"[^>]*type="search"/);
+});
+
+test("produtos: catálogo grande desenha 50 por vez", () => {
+  const produtos = Array.from({ length: 2000 }, (_, i) => PRODUTO(String(i + 1), `Peça ${i + 1}`));
+  const h = html(um("produtos"), {}, { produtos });
+  assert.equal(h.match(/type="checkbox"/g)?.length, 50);
+  assert.match(h, /Mostrar mais \(1950 restantes\)/);
 });

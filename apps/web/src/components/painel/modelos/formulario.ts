@@ -49,6 +49,8 @@ const FOCO = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visib
 export const ENTRADA = `min-h-11 w-full rounded-lg border border-line-200 bg-paper-0 px-3 py-2 text-15 text-volt-950 aria-[invalid=true]:bg-danger-700/5 ${FOCO}`;
 export const SECUNDARIO = `inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-line-200 bg-paper-0 px-3 text-15 font-semibold text-volt-950 transition-colors hover:border-slate-600 disabled:cursor-not-allowed disabled:opacity-45 ${FOCO}`;
 
+export const PRIMARIO = `inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-cobalt-500 px-4 text-15 font-semibold text-paper-0 transition-colors hover:bg-cobalt-700 disabled:cursor-not-allowed disabled:opacity-45 ${FOCO}`;
+
 /** Leva o foco a `id` depois que o React redesenhar (o botão focado pode ter saído ou mudado de lugar). */
 export function focarDepois(id: string): void {
   requestAnimationFrame(() => document.getElementById(id)?.focus());

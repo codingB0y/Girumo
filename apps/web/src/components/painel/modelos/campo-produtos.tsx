@@ -1,5 +1,6 @@
 import React from "react";
 
+import { CartaoDoSku, EscolhaDeProdutos } from "@/components/painel/produtos/escolha-de-produtos";
 import { idDoCampo, mudarCampo } from "@/lib/modelos/editor";
 import type { Campo } from "@/lib/modelos/tipos";
 
@@ -19,10 +20,11 @@ export function FalhaDosProdutos({ form }: { form: Formulario }) {
   );
 }
 
-/** Escolha e ordem dos produtos. A tela de produtos (M8) troca este componente. */
+/** Escolha e ordem dos produtos. */
 export function CampoProdutos({ campo, caminho, valor, form }: Props) {
   const id = idDoCampo(caminho);
   const visiveis = produtosVisiveis(form.produtos);
+  const todos = new Map((form.produtos ?? []).map((p) => [p.sku, p]));
   const gravar = (skus: string[]) => form.aplicar((c) => mudarCampo(c, caminho, skus), null);
   const carregando = form.produtos === null;
 
@@ -40,13 +42,12 @@ export function CampoProdutos({ campo, caminho, valor, form }: Props) {
       {!carregando && valor.length > 0 && (
         <ol aria-label="Produtos escolhidos, na ordem da página" className="grid gap-2">
           {valor.map((sku, i) => {
-            const produto = visiveis.find((p) => p.sku === sku);
+            const produto = todos.get(sku) ?? null;
             const nome = produto?.nome ?? sku;
             return (
               <li key={sku} className="flex flex-wrap items-center gap-2 rounded-lg border border-line-200 p-2">
-                <span className="min-w-0 flex-1 break-words text-15 text-volt-950">
-                  {nome}
-                  {!produto && !form.produtosFalharam && <span className="pn-chip ml-2">fora do catálogo</span>}
+                <span className="min-w-0 flex-1 basis-48">
+                  {form.produtosFalharam ? <span className="text-15 text-volt-950 [overflow-wrap:anywhere]">{sku}</span> : <CartaoDoSku produto={produto} sku={sku} />}
                 </span>
                 <BotoesDeOrdem
                   nome={nome}
@@ -66,25 +67,7 @@ export function CampoProdutos({ campo, caminho, valor, form }: Props) {
       {visiveis.length > 0 && (
         <>
           <p className="text-13 text-slate-600">{`${valor.length} de ${campo.max} escolhidos`}</p>
-          <ul className="grid max-h-64 overflow-y-auto">
-            {visiveis.map((p) => {
-              const marcado = valor.includes(p.sku);
-              return (
-                <li key={p.sku}>
-                  <label className="flex min-h-11 items-center gap-3 text-15 text-volt-950">
-                    <input
-                      type="checkbox"
-                      className="h-5 w-5 flex-none accent-volt-950"
-                      checked={marcado}
-                      disabled={!marcado && valor.length >= campo.max}
-                      onChange={() => gravar(marcado ? valor.filter((s) => s !== p.sku) : [...valor, p.sku])}
-                    />
-                    {p.nome}
-                  </label>
-                </li>
-              );
-            })}
-          </ul>
+          <EscolhaDeProdutos produtos={visiveis} marcados={valor} max={campo.max} aoMudar={gravar} />
         </>
       )}
     </Moldura>

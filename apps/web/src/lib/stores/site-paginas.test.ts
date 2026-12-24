@@ -14,6 +14,7 @@ import {
   paginaNoAr,
   paginasParaABusca,
   gravarRedirecionamentos,
+  publicadaDaPagina,
   publicarPagina,
   redirecionamentoDe,
   salvarPagina,
@@ -210,4 +211,14 @@ test("a lista de endereços antigos entra num comando só, com a loja em cada li
   assert.equal(chamadas.length, 1);
   assert.equal(filtro(chamadas[0], "on_conflict"), "tenant_id,from_path");
   assert.deepEqual(chamadas[0].corpo, [{ tenant_id: LOJA, from_path: "/a.html", to_path: "/vip" }, { tenant_id: LOJA, from_path: "/b", to_path: "/" }]);
+});
+
+test("a foto publicada vem com a loja; sem publicação é null", async () => {
+  tabelas = { [`GET ${PAGINAS}`]: [{ published: FOTO }] };
+  assert.deepEqual(await publicadaDaPagina(LOJA, ID), { conteudo: { titulo: "Oi" }, escondidas: ["prova"], versaoDoModelo: 1 });
+  assert.equal(filtro(chamadas[0], "tenant_id"), "eq.loja-a");
+  tabelas = { [`GET ${PAGINAS}`]: [{ published: null }] };
+  assert.equal(await publicadaDaPagina(LOJA, ID), null);
+  tabelas = { [`GET ${PAGINAS}`]: [] };
+  assert.equal(await publicadaDaPagina(LOJA, ID), null);
 });
