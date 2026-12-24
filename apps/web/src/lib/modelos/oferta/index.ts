@@ -10,7 +10,7 @@ import { escapeHtml } from "@/lib/campaigns/entry-page";
 
 import { valorDe } from "../campos";
 import { agruparPorProduto, reais } from "../catalogo/produtos";
-import { ancora, destinoDoLink, imagemDaFoto, imagemDoProduto, itens, ligado, parte, texto, textoCru, videoDoCampo } from "../partes";
+import { ancora, destinoDoLink, imagemDaFoto, imagemDoProduto, itens, ligado, logoDoInicio, parte, texto, textoCru, videoDoCampo } from "../partes";
 import { precoDeVenda } from "../sacola/conferir";
 import { botaoDaSacola, comprar, gavetaDaSacola, freteDasOpcoes } from "../sacola/marcacao";
 import { SCRIPT_DA_SACOLA } from "../sacola/script.gerado";
@@ -296,7 +296,7 @@ function topo(c: ContextoDaPagina, lista: readonly Oferta[], trocas: Trocas): st
     ? imagemDaFoto({ src: `/_next/image?url=${encodeURIComponent(`/api/p/media/${c.marca.logo}`)}&w=384&q=75`, alt: c.marca.nome, foco: "" }, { sizes: "96px", carregamento: "normal" })
     : "";
   const marca = logo || (c.marca.nome ? `<b>${escapeHtml(c.marca.nome)}</b>` : "");
-  const inicio = marca ? ancora(c, { tipo: "pagina", caminho: "/" }, { classe: "logo" }, marca) : "";
+  const inicio = marca ? logoDoInicio(c, "logo", marca) : "";
   const sacola = ligado(c.conteudo, "sacola") ? botaoDaSacola(c, { classe: "abre-sacola" }, "Sacola") : "";
   const titulo = texto(c.conteudo, "titulo");
   const destaque = texto(c.conteudo, "titulo_destaque");

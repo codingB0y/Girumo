@@ -28,9 +28,10 @@ const BASE: Conteudo = {
   kits: [opcao(["1"]), opcao(["2"], { pecas: "40", nome: NOME_LONGO, selo: "Mais pedido" })],
 };
 
-type Cenario = { conteudo?: Conteudo; tabela?: ItemDoCarrinho[]; marca?: Marca; escondidos?: string[] };
+type Mapa = Parameters<typeof montarContexto>[0]["mapa"];
+type Cenario = { conteudo?: Conteudo; tabela?: ItemDoCarrinho[]; marca?: Marca; escondidos?: string[]; mapa?: Mapa };
 
-function pagina({ conteudo = BASE, tabela = [item("1"), item("2", { preco: 360 })], marca = MARCA, escondidos = [] }: Cenario = {}): string {
+function pagina({ conteudo = BASE, tabela = [item("1"), item("2", { preco: 360 })], marca = MARCA, escondidos = [], mapa }: Cenario = {}): string {
   const visiveis = tabela.filter((i) => !escondidos.includes(i.sku));
   const produtos: ProdutoNaPagina[] = visiveis.map((i) => ({
     sku: i.sku, produto: i.sku, nome: i.nome, slug: `p-${i.sku}`, preco: i.preco, precoPromocional: i.precoPromocional,
@@ -41,7 +42,7 @@ function pagina({ conteudo = BASE, tabela = [item("1"), item("2", { preco: 360 }
     visiveis.flatMap((i) => conferirSacola([{ sku: i.sku, quantidade: 1 }], visiveis, PAGINA).pagamentos.map((p) => [i.sku, p.url])),
   );
   const contexto = montarContexto({
-    modelo: modeloOferta, modo: "publica", conteudo, marca, lugar: { uso: "girumo", loja: "loja-a" }, escondidas: [], produtos,
+    mapa, modelo: modeloOferta, modo: "publica", conteudo, marca, lugar: { uso: "girumo", loja: "loja-a" }, escondidas: [], produtos,
     venda: { sacola: "girumo_sacola_aaaaaaaa", links, conjunto: (p) => conferirSacola(p, visiveis, PAGINA) },
   });
   return renderPagina(
@@ -203,4 +204,12 @@ test("o frete fica na chamada, logo depois do texto sob as opções, com o conju
   assert.match(html, /<p class="hc-sob">Tamanhos variados\.<\/p><div data-frete-sku="" data-frete-rotulo="Quanto fica o frete\?" hidden><select aria-label="Qual opção"><option value="1">Só um<\/option><option value="1,2">Os dois<\/option><\/select><\/div><\/div>/);
   // Acabou: não há o que calcular.
   assert.doesNotMatch(pagina({ conteudo, tabela: [item("1", { estoque: 0 }), item("2")] }), /data-frete-sku/);
+});
+
+test("sem página inicial no ar, o logo fica e só o link some", () => {
+  const comLogo = { ...MARCA, nome: "Loja A" };
+  const logo = (mapa: Mapa) => /<(a|span) class="logo"( href="[^"]*")?>/.exec(pagina({ marca: comLogo, mapa }))?.[0];
+  assert.equal(logo({ paginas: { "/": "no_ar" }, redirecionamentos: {} }), '<a class="logo" href="/s/loja-a">');
+  assert.equal(logo({ paginas: { "/": "pausada" }, redirecionamentos: {} }), '<span class="logo">');
+  assert.equal(logo({ paginas: {}, redirecionamentos: {} }), '<span class="logo">');
 });

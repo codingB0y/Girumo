@@ -67,6 +67,24 @@ test("cada tipo de link leva ao lugar certo", () => {
   assert.equal(href({ tipo: "whatsapp" }, { marca: lerMarca({}) }), undefined);
 });
 
+test("botão para página que não está no ar some; o de endereço que mudou leva ao novo", () => {
+  const href = (botao: unknown, mapa: EntradaDoContexto["mapa"]) =>
+    /class="mt-botao" href="([^"]*)"/.exec(pagina({ ...conteudo({ botao } as Conteudo), mapa }))?.[1];
+  const mapa = {
+    paginas: { "/contato": "no_ar", "/parada": "pausada", "/produto": "no_ar" },
+    redirecionamentos: { "/antiga": "/contato", "/velha": "/parada" },
+  } as const;
+  assert.equal(href({ tipo: "pagina", caminho: "/contato" }, mapa), "/s/loja-exemplo/contato");
+  assert.equal(href({ tipo: "pagina", caminho: "/antiga" }, mapa), "/s/loja-exemplo/contato");
+  assert.equal(href({ tipo: "produto", slug: "kit-1" }, mapa), "/s/loja-exemplo/produto/kit-1");
+  for (const caminho of ["/", "/parada", "/velha", "/nunca-existiu", "/constructor"]) {
+    assert.equal(pagina({ ...conteudo({ botao: { tipo: "pagina", caminho } }), mapa }).includes("mt-botao\""), false, caminho);
+  }
+  // Produto abre pela página de produto: sem ela não há para onde ir, e se ela mudou o produto mudou junto.
+  assert.equal(href({ tipo: "produto", slug: "kit-1" }, { paginas: {}, redirecionamentos: {} }), undefined);
+  assert.equal(href({ tipo: "produto", slug: "kit-1" }, { paginas: { "/pecas": "no_ar" }, redirecionamentos: { "/produto": "/pecas" } }), "/s/loja-exemplo/pecas/kit-1");
+});
+
 test("parte escondida some; a que o modelo não deixa esconder fica", () => {
   const html = pagina({ escondidas: ["beneficios", "chamada"] });
   assert.equal(html.includes('data-parte="beneficios"'), false);
