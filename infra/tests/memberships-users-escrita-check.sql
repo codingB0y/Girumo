@@ -11,11 +11,13 @@
 -- coluna e assinatura de funcao — policy, privilegio e trigger ficam de fora.
 --
 -- Esperado DEPOIS da migracao, nos dois bancos:
---   privilege  -> todas as linhas 'false'
---   column     -> nenhuma linha
+--   privilege  -> todas as linhas 'false'; se nao, FALHOU
+--   column     -> nenhuma linha; se nao, FALHOU
 --   policy     -> informativo (pode continuar existindo; sem privilegio ela nao abre nada).
 --                 Papel {-} = PUBLIC; o comando vem como r/a/w/d (select/insert/update/delete).
 --   trigger    -> informativo
+begin;
+create temp table achado as
 with t(rel) as (values ('public.memberships'::regclass), ('public.users'::regclass))
 select t.rel::text as tbl, 'policy' as kind,
        polname || ' ' || polcmd::text as name,
@@ -41,5 +43,15 @@ select t.rel::text, 'column', r.role || ' ' || p.priv, a.attname
 union all
 select t.rel::text, 'trigger', tgname, pg_get_triggerdef(pg_trigger.oid)
   from t join pg_trigger on tgrelid = t.rel
- where not tgisinternal
-order by 1, 2, 3, 4;
+ where not tgisinternal;
+
+do $$
+declare v text;
+begin
+  select string_agg(concat_ws(' ', tbl, name, nullif(detail, 'true')), ', ' order by kind desc, tbl, name, detail) into v
+    from achado where (kind = 'privilege' and detail <> 'false') or kind = 'column';
+  if v is not null then raise exception 'FALHOU: alem do servidor, escreve em memberships ou users: %', v; end if;
+end $$;
+
+select * from achado order by 1, 2, 3, 4;
+rollback;

@@ -21,8 +21,10 @@
 -- ANTES da migracao: ok=false, table_privs 'authenticated:INSERT,UPDATE,DELETE,TRUNCATE'.
 --   Linha 'MISSING' = a tabela nao existe neste banco; a migracao vai falhar inteira
 --   (um revoke so). Resolver o drift antes de aplicar.
--- DEPOIS, nos dois bancos: toda linha ok=true (column_privs pode listar um grant por coluna
---   que alguem tenha dado de proposito — ai ok=false ate tirar a tabela da lista).
+-- DEPOIS, nos dois bancos: toda linha ok=true; se nao, FALHOU (column_privs pode listar um grant por
+--   coluna que alguem tenha dado de proposito — ai ok=false ate tirar a tabela da lista).
+begin;
+create temp table achado as
 with t(name) as (values
   ('agent_configs'), ('broadcasts'), ('campaign_groups'), ('campaign_messages'), ('campaigns'),
   ('custom_domains'), ('ig_accounts'), ('ig_flows'), ('ig_runs'), ('ig_run_steps'),
@@ -58,5 +60,15 @@ select name as tbl,
        coalesce(table_privs, '') as table_privs,
        coalesce(column_privs, '') as column_privs,
        write_policies
-  from x
- order by (rel is not null and table_privs is null and column_privs is null), 1;
+  from x;
+
+do $$
+declare v text;
+begin
+  select string_agg(concat_ws(' ', tbl, nullif(ok, 'false'), nullif(table_privs, ''), nullif(column_privs, '')), ', ' order by tbl) into v
+    from achado where ok <> 'true';
+  if v is not null then raise exception 'FALHOU: tabela que falta, ou que alguem alem do servidor escreve: %', v; end if;
+end $$;
+
+select * from achado order by tbl;
+rollback;

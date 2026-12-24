@@ -29,7 +29,11 @@ done < <(grep -vE '^\s*(#|$)' "$de_fora")
 fila=()
 for arquivo in infra/tests/*.sql; do
   nome=$(basename "$arquivo" .sql)
-  [[ "$fora ${ao_lado[*]} " == *" $nome "* ]] || fila+=("$nome")
+  [[ "$fora ${ao_lado[*]} " == *" $nome "* ]] && continue
+  # Script que so mostra o resultado contaria como "ok" para sempre.
+  grep -qiE "raise exception|assert " "$arquivo" ||
+    { echo "::error file=$arquivo::$nome nunca reprova: falta um raise exception 'FALHOU: ...'"; exit 1; }
+  fila+=("$nome")
 done
 
 saida=$(mktemp -d)

@@ -114,7 +114,7 @@ Ao escrever um:
 
 - Tudo entre `begin` e `rollback`, com ids só dele: o banco é o mesmo para todos, e a suíte vem logo
   depois.
-- Reprova com `raise exception 'FALHOU: …'`. Script que só mostra o resultado passa sempre.
+- Reprova com `raise exception 'FALHOU: …'` (ou `assert`). Script que só mostra o resultado é recusado.
 - O resultado não pode depender da hora (à meia-noite de Brasília as contagens do dia zeram) nem de
   id sorteado (um uuid pode terminar com o número que o script procura).
 
