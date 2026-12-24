@@ -2,12 +2,20 @@
 
 const CAMINHO_MAX = 200;
 const HEX_LONGO_RE = /^[0-9a-f]{16,}$/i;
-/** Escape (`%C3`, que fica como está), UUID ou palavra, nesta ordem: o número do escape não conta como id. */
-const PEDACOS_RE = /%[0-9a-f]{2}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?![0-9a-z])|[0-9a-z]+/gi;
+const UUID_RE = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi;
+const CPF_RE = /\d{3}\.\d{3}\.\d{3}-\d{2}/g;
+/** Escape (`%C3`, que fica como está) ou palavra, nesta ordem: o número do escape não conta como id. */
+const PEDACOS_RE = /%[0-9a-f]{2}|[0-9a-z]+/gi;
+
+/** "@loja" não é e-mail: precisa de algo antes da arroba e de um ponto depois. */
+function temEmail(pedaco: string): boolean {
+  const arroba = pedaco.search(/@|%40/);
+  return arroba > 0 && /\.[a-z]{2}/i.test(pedaco.slice(arroba));
+}
 
 function semId(pedaco: string): string {
   if (pedaco[0] === "%") return pedaco;
-  if (pedaco.includes("-") || HEX_LONGO_RE.test(pedaco)) return ":id";
+  if (HEX_LONGO_RE.test(pedaco)) return ":id";
   return pedaco.replace(/\d{6,}/g, ":id");
 }
 
@@ -21,6 +29,9 @@ export function caminhoLimpo(url: string): { host: string; caminho: string } | n
   }
   if ((u.protocol !== "http:" && u.protocol !== "https:") || !u.hostname) return null;
   const caminho = u.pathname
+    .split("/")
+    .map((p) => (temEmail(p) ? ":id" : p.replace(UUID_RE, ":id").replace(CPF_RE, ":id")))
+    .join("/")
     .replace(PEDACOS_RE, semId)
     .slice(0, CAMINHO_MAX)
     // O corte pode deixar um escape pela metade, ou uma letra acentuada sem o segundo byte.

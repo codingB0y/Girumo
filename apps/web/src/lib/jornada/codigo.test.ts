@@ -107,6 +107,16 @@ test("comCodigo: os formatos do contrato", () => {
   }
 });
 
+test("comCodigo: etiqueta de qualquer tamanho troca o código em vez de somar outro", () => {
+  for (let n = 1; n <= 40; n++) {
+    for (const mensagem of [`Oi! (${"V".repeat(n)})`, `Oi!\nCódigo ${"V".repeat(n)}`]) {
+      const uma = comCodigo(mensagem, "8M4G3");
+      assert.equal(comCodigo(uma, "8M4G3"), uma, mensagem);
+      assert.deepEqual(codigosNoTexto(comCodigo(uma, "7K3F2")), ["7K3F2"], mensagem);
+    }
+  }
+});
+
 test("comCodigo: no teto encurta o texto, nunca o código", () => {
   const longo = "a".repeat(1000);
   for (const [mensagem, fim] of [

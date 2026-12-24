@@ -84,29 +84,35 @@ export function codigosNoTexto(texto: string): string[] {
 /** Um código como `codigoCurto` escreve. Mais estrito que a leitura: "(CARTA)" é etiqueta da loja, não código. */
 const ehCodigo = (t: string) => CODIGO_RE.test(t) && temLetraENumero(t);
 
-/** "CAT" → "CAT·7K3F2"; "CAT·8M4G3" → "CAT·7K3F2"; "8M4G3" → "7K3F2". */
-function etiquetaCom(etiqueta: string, codigo: string): string {
+/** "CAT" → "CAT·7K3F2"; "CAT·8M4G3" → "CAT·7K3F2"; "8M4G3" → "7K3F2"; `null` se é longa demais para etiqueta. */
+function etiquetaCom(etiqueta: string, codigo: string): string | null {
   const ponto = etiqueta.lastIndexOf("·");
   const base = ehCodigo(etiqueta.slice(ponto + 1).trim()) ? etiqueta.slice(0, Math.max(ponto, 0)).trimEnd() : etiqueta;
+  // O teto é o da etiqueta sem o código: com ele junto, a segunda passada não a reconheceria.
+  if (base.length > ETIQUETA_MAX) return null;
   return base ? `${base}·${codigo}` : codigo;
 }
 
-/** Separa a mensagem no corpo, que pode encolher, e no fim com o código, que não pode. */
+/**
+ * Separa a mensagem no corpo, que pode encolher, e no fim com o código, que não pode. Só o fim é lido: é onde o código é
+ * sempre escrito, e "(38X40)" no meio da frase é medida, não código.
+ */
 function partes(texto: string, codigo: string): { corpo: string; fim: string } {
   if (texto.endsWith(")")) {
     const abre = texto.lastIndexOf("(");
     const dentro = texto.slice(abre + 1, -1).trim();
-    if (abre >= 0 && dentro.length <= ETIQUETA_MAX && /^[^\s()]+(?:\s*·\s*[^\s()]+)?$/.test(dentro)) {
+    const etiqueta = abre >= 0 && /^[^\s()]+(?:\s*·\s*[^\s()]+)?$/.test(dentro) ? etiquetaCom(dentro, codigo) : null;
+    if (etiqueta) {
       const antes = texto.slice(0, abre);
       const corpo = antes.trimEnd();
-      return { corpo, fim: `${antes.slice(corpo.length).slice(0, 2)}(${etiquetaCom(dentro, codigo)})` };
+      return { corpo, fim: `${antes.slice(corpo.length).slice(0, 2)}(${etiqueta})` };
     }
   }
   const quebra = texto.lastIndexOf("\n");
   const ultima = texto.slice(quebra + 1).trim();
-  const etiqueta = ultima.startsWith("Código ") ? ultima.slice(7).trim() : "";
-  if (etiqueta && etiqueta.length <= ETIQUETA_MAX) {
-    return { corpo: texto.slice(0, Math.max(quebra, 0)), fim: `${quebra >= 0 ? "\n" : ""}Código ${etiquetaCom(etiqueta, codigo)}` };
+  const etiqueta = /^Código \S/.test(ultima) ? etiquetaCom(ultima.slice(7).trim(), codigo) : null;
+  if (etiqueta) {
+    return { corpo: texto.slice(0, Math.max(quebra, 0)), fim: `${quebra >= 0 ? "\n" : ""}Código ${etiqueta}` };
   }
   return { corpo: texto, fim: `${texto ? " " : ""}(${codigo})` };
 }
