@@ -15,7 +15,9 @@ import { modeloPronto } from "@/lib/modelos/registro";
 import type { Conteudo } from "@/lib/modelos/tipos";
 import { listarChats } from "@/lib/stores/chat-flows";
 import { ajustesDoSite } from "@/lib/stores/site-ajustes";
-import { excluirPagina, listarPaginas, paginaDaLoja, publicadaDaPagina, salvarPagina } from "@/lib/stores/site-paginas";
+import {
+  excluirPagina, listarPaginas, listarRedirecionamentos, paginaDaLoja, publicadaDaPagina, salvarPagina,
+} from "@/lib/stores/site-paginas";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -51,11 +53,12 @@ export async function GET(req: Request, { params }: Contexto): Promise<Response>
   try {
     const pagina = await paginaDaLoja(tenantId, id);
     if (!pagina) return naoAchou();
-    const [ajustes, campanhas, chats, paginas, publicada, dominios] = await Promise.all([
+    const [ajustes, campanhas, chats, paginas, redirecionamentos, publicada, dominios] = await Promise.all([
       ajustesDoSite(tenantId),
       campanhasDaLoja(tenantId),
       listarChats(tenantId),
       listarPaginas(tenantId),
+      listarRedirecionamentos(tenantId),
       publicadaDaPagina(tenantId, id),
       dominiosAtivos(tenantId),
     ]);
@@ -65,7 +68,8 @@ export async function GET(req: Request, { params }: Contexto): Promise<Response>
       endereco: ajustes?.endereco ?? null,
       campanhas,
       chats: chats.map((c) => ({ id: c.publicId, nome: c.nome })),
-      paginas: paginas.map(({ caminho, nome }) => ({ caminho, nome })),
+      paginas: paginas.map(({ caminho, nome, situacao }) => ({ caminho, nome, situacao })),
+      redirecionamentos,
       publicada,
       dominio: dominios.links,
       dominioDoSite: dominios.site,

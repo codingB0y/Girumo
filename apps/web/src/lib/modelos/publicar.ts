@@ -29,6 +29,8 @@ type Destinos = {
   caminhos: readonly string[];
 };
 
+const SEM_PRODUTO = "Nenhum produto desta página aparece na loja: estão escondidos ou fora do catálogo. Escolha outro ou mostre de novo em Produtos.";
+
 const SEM_GRUPO = "Essa campanha está sem link ativo. Escolha outra ou ative o link dela.";
 
 /** Por que o que está preenchido não leva a lugar nenhum; null = leva (ou o campo não aponta para nada). */
@@ -79,6 +81,8 @@ export function faltaParaPublicar(o: Destinos & {
   conteudo: Conteudo;
   confirmadas: readonly string[];
   escondidas: readonly string[];
+  /** De `campoSemProdutoNenhum` (avisos.ts). */
+  semProduto?: string | null;
 }): Falta[] {
   const faltas = new Map<string, Falta>(
     pendencias(o.modelo, o.conteudo, o.confirmadas, o.escondidas).map((p) => [
@@ -102,7 +106,9 @@ export function faltaParaPublicar(o: Destinos & {
           ? "Escolha um chat ou cadastre o WhatsApp da loja."
           : semNumero
             ? "Cadastre o WhatsApp da loja."
-            : semDestino(campo, valor, o);
+            : caminho === o.semProduto
+              ? SEM_PRODUTO
+              : semDestino(campo, valor, o);
       if (pendente) naOrdem.push(pendente);
       else if (aviso) naOrdem.push({ parte, campo: caminho, nome: campo.nome, motivo: "sem_destino", aviso });
       // Lista com pendência própria: os itens só são conferidos depois que ela estiver certa. A promessa não é dela.

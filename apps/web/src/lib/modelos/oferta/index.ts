@@ -522,7 +522,7 @@ export const modeloOferta: Modelo = {
         {
           id: "kits", nome: "Opções", ajuda: "Com mais de um produto na mesma opção, o preço é a soma e o botão paga todos.", tipo: "lista", min: 2, max: 4,
           item: [
-            { id: "produtos", nome: "Produtos", tipo: "produtos", min: 1, max: 6 },
+            { id: "produtos", nome: "Produtos", tipo: "produtos", min: 1, max: 6, compra: "juntos" },
             linha("nome", "Nome", 40),
             linha("chamada", "Linha de cima", 40),
             linha("para", "Para quem é", 120, { linhas: 2 }),

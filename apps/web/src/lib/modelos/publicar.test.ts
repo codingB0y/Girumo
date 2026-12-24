@@ -87,6 +87,18 @@ const COM_LISTA: Modelo = {
   ],
 };
 
+test("sem nenhum produto que apareça, o campo apontado trava; vazio continua sendo o aviso dele", () => {
+  const produtos: Modelo = {
+    ...M, partes: [{ id: "um", nome: "Um", campos: [{ id: "produtos", nome: "Produtos", tipo: "produtos", min: 1, max: 4 }] }],
+  };
+  const falta = (skus: string[], semProduto: string | null) =>
+    faltaParaPublicar({ ...entrada, modelo: produtos, conteudo: { produtos: skus }, semProduto }).map((f) => [f.campo, f.motivo, f.aviso]);
+  assert.deepEqual(falta(["1"], null), []);
+  assert.deepEqual(falta(["1"], "produtos").map((f) => f.slice(0, 2)), [["produtos", "sem_destino"]]);
+  assert.match(String(falta(["1"], "produtos")[0][2]), /^Nenhum produto desta página aparece na loja/);
+  assert.deepEqual(falta([], "produtos"), [["produtos", "poucos", undefined]]);
+});
+
 test("dentro de lista também, e tudo na ordem da tela", () => {
   const conteudo: Conteudo = {
     cards: [

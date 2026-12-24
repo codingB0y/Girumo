@@ -6,11 +6,12 @@ import { CANAL_DADOS_DA_LOJA } from "@/lib/modelos/canal-dados-da-loja";
 import type { RespostaDoEditor } from "@/lib/modelos/painel-api";
 import { authenticatedFetch } from "@/lib/supabase/client";
 
-/** Troca só a marca e o endereço. Sem mudança, devolve o mesmo objeto para a prévia não redesenhar. */
-export function comMarcaNova(atual: RespostaDoEditor, nova: Pick<RespostaDoEditor, "marca" | "endereco">): RespostaDoEditor {
-  const { marca, endereco } = nova;
-  if (JSON.stringify([atual.marca, atual.endereco]) === JSON.stringify([marca, endereco])) return atual;
-  return { ...atual, marca, endereco };
+type DaLoja = Pick<RespostaDoEditor, "marca" | "endereco" | "paginas" | "redirecionamentos">;
+
+/** Troca só o que é da loja, não da página aberta. Sem mudança, devolve o mesmo objeto para a prévia não redesenhar. */
+export function comMarcaNova(atual: RespostaDoEditor, nova: DaLoja): RespostaDoEditor {
+  const daLoja = ({ marca, endereco, paginas, redirecionamentos }: DaLoja): DaLoja => ({ marca, endereco, paginas, redirecionamentos });
+  return JSON.stringify(daLoja(atual)) === JSON.stringify(daLoja(nova)) ? atual : { ...atual, ...daLoja(nova) };
 }
 
 /** Relê os dados da loja quando eles são salvos ou a janela volta ao foco. Não toca no rascunho nem no salvar. */

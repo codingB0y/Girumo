@@ -337,7 +337,7 @@ export const modeloCatalogo: Modelo = {
         {
           id: "extras", nome: "Conta por peça", ajuda: "Com o número de peças, a etiqueta mostra o preço de cada uma.", tipo: "lista", min: 0, max: 200, opcional: true,
           item: [
-            { id: "produto", nome: "Produto", tipo: "produtos", min: 1, max: 1 },
+            { id: "produto", nome: "Produto", tipo: "produtos", min: 1, max: 1, semAviso: true },
             { id: "pecas", nome: "Quantas peças vêm", tipo: "texto", max: 6 },
             { id: "unidade", nome: "Embaixo do preço", tipo: "texto", max: 30, opcional: true },
             { id: "revenda", nome: "Preço de revenda sugerido", tipo: "texto", max: 12, opcional: true, promessa: true },

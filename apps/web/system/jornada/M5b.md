@@ -42,8 +42,8 @@ tinha (tirar ou reordenar frase mantém). Voltar versão não mexe.
   registra no funil.
 - **Campo novo que aponta para algo** (M6, M9a, M13, M17): ganha regra em `semDestino` (`lib/modelos/publicar.ts`), que
   alimenta `faltaParaPublicar`. Hoje só `campanha`, `chat` (publicado e loja com chat ligado) e `link` (WhatsApp, grupo,
-  página; endereço que redireciona conta como página). Link de `produto`, campo `produtos` e categoria não são
-  conferidos. Modelo que usa o WhatsApp da loja sem campo de link entra em `BOTAO_DO_WHATSAPP` (hoje só o quiz).
+  página; endereço que redireciona conta como página). Campo `produtos`: `avisos-ao-publicar.md`. Link de `produto` e
+  categoria não são conferidos. Modelo que usa o WhatsApp da loja sem campo de link entra em `BOTAO_DO_WHATSAPP` (hoje só o quiz).
 - **Busca padrão:** `buscaPadrao` lê os campos `titulo`, `titulo_destaque` (senão `capa_titulo`), `texto` (senão
   `capa_texto`, `faixa`) pelo id, e a primeira foto enviada (senão o logo), sem as partes escondidas. Modelo com outros
   ids fica com o nome da loja e sem descrição.

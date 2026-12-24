@@ -1,9 +1,10 @@
 import type { CampanhaDoPainel } from "@/lib/bio/painel-api";
+import type { DadosDosAvisos } from "@/lib/modelos/avisos";
 import type { RespostaDoEditor } from "@/lib/modelos/painel-api";
 import type { Conteudo, ProdutoNaPagina } from "@/lib/modelos/tipos";
 
 /** Como o produto vem de `GET /api/site/produtos` (M7). */
-export type ProdutoDoEditor = ProdutoNaPagina & { ativo?: boolean };
+export type ProdutoDoEditor = ProdutoNaPagina & { ativo?: boolean; temLink?: boolean };
 
 /** O que os campos leem e fazem, além do próprio valor. */
 export type Formulario = {
@@ -18,6 +19,8 @@ export type Formulario = {
   recarregarProdutos: () => void;
   /** Caminho do campo → mensagem. */
   erros: ReadonlyMap<string, string>;
+  /** De `dadosDosAvisos`. */
+  avisos: DadosDosAvisos;
   /** `chave` = caminho do campo digitado; `null` = mudança de estrutura (ver `registrar`). */
   aplicar: (muda: (c: Conteudo) => Conteudo, chave: string | null) => void;
 };
@@ -35,7 +38,7 @@ export function lerRespostaDosProdutos(status: number, corpo: unknown): ProdutoD
       ? [{
           sku: p.sku, produto: p.produto, nome: p.nome, slug: p.slug, preco: p.preco,
           precoPromocional: p.precoPromocional, temEstoque: p.temEstoque,
-          fotos: p.fotos.map((f) => ({ url: f.url, alt: f.alt })), categoria: p.categoria, vitrine: p.vitrine, ativo: p.ativo,
+          fotos: p.fotos.map((f) => ({ url: f.url, alt: f.alt })), categoria: p.categoria, vitrine: p.vitrine, ativo: p.ativo, temLink: p.temLink,
         }]
       : [],
   );
@@ -44,6 +47,25 @@ export function lerRespostaDosProdutos(status: number, corpo: unknown): ProdutoD
 /** Os que dá para escolher: ativos e visíveis na vitrine. */
 export const produtosVisiveis = (produtos: readonly ProdutoDoEditor[] | null): ProdutoDoEditor[] =>
   (produtos ?? []).filter((p) => p.ativo !== false && p.vitrine.visivel);
+
+/** O que os avisos dos campos leem, igual ao que a publicação confere no servidor. */
+export function dadosDosAvisos(
+  resposta: Pick<RespostaDoEditor, "pagina" | "paginas" | "redirecionamentos" | "marca">,
+  produtos: readonly ProdutoDoEditor[] | null,
+  falharam: boolean,
+): DadosDosAvisos {
+  const { caminho } = resposta.pagina;
+  return {
+    paginas: resposta.paginas.map((p) => (p.caminho === caminho ? { ...p, situacao: "no_ar" as const } : p)),
+    redirecionamentos: resposta.redirecionamentos ?? {},
+    produtos: produtos && !falharam
+      ? new Map(produtos.map((p) => [p.sku, {
+          nome: p.nome, aparece: p.ativo !== false && p.vitrine.visivel, temEstoque: p.temEstoque, temLink: p.temLink !== false,
+        }]))
+      : null,
+    whatsapp: Boolean(resposta.marca.whatsapp),
+  };
+}
 
 const FOCO = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt-500";
 export const ENTRADA = `min-h-11 w-full rounded-lg border border-line-200 bg-paper-0 px-3 py-2 text-15 text-volt-950 aria-[invalid=true]:bg-danger-700/5 ${FOCO}`;

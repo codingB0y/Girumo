@@ -1,6 +1,7 @@
 import React from "react";
 
 import { CartaoDoSku, EscolhaDeProdutos } from "@/components/painel/produtos/escolha-de-produtos";
+import { avisoDoCampo } from "@/lib/modelos/avisos";
 import { idDoCampo, mudarCampo } from "@/lib/modelos/editor";
 import type { Campo } from "@/lib/modelos/tipos";
 
@@ -35,7 +36,7 @@ export function CampoProdutos({ campo, caminho, valor, form }: Props) {
   }
 
   return (
-    <Moldura campo={campo} caminho={caminho} erro={form.erros.get(caminho)} rotulaControle={false}>
+    <Moldura campo={campo} caminho={caminho} erro={form.erros.get(caminho)} aviso={avisoDoCampo(campo, valor, form.avisos)} rotulaControle={false}>
       {carregando && <p className="text-13 text-slate-600">Carregando produtos…</p>}
       {form.produtosFalharam && <FalhaDosProdutos form={form} />}
       {!carregando && !form.produtosFalharam && visiveis.length === 0 && <p className="text-13 text-slate-600">Nenhum produto para escolher ainda.</p>}

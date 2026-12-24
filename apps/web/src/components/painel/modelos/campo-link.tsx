@@ -1,5 +1,6 @@
 import React from "react";
 
+import { avisoDoCampo } from "@/lib/modelos/avisos";
 import { idDoCampo, mudarCampo } from "@/lib/modelos/editor";
 import type { Campo, ValorDeLink } from "@/lib/modelos/tipos";
 
@@ -27,6 +28,7 @@ const TIPOS: readonly [Tipo, string][] = [
 export function CampoLink({ campo, caminho, valor, form }: Props) {
   const id = idDoCampo(caminho);
   const erro = form.erros.get(caminho);
+  const aviso = avisoDoCampo(campo, valor, form.avisos);
   const produtos = produtosVisiveis(form.produtos);
   const semOpcao: Partial<Record<Tipo, boolean>> = { grupo: form.campanhas.length === 0, produto: produtos.length === 0 };
 
@@ -54,7 +56,7 @@ export function CampoLink({ campo, caminho, valor, form }: Props) {
       id: `${id}-destino`,
       className: ENTRADA,
       "aria-invalid": erro ? true : undefined,
-      "aria-describedby": erro ? `${id}-erro` : undefined,
+      "aria-describedby": [aviso && `${id}-aviso`, erro && `${id}-erro`].filter(Boolean).join(" ") || undefined,
     } as const;
     switch (valor?.tipo) {
       case "pagina":
@@ -100,7 +102,7 @@ export function CampoLink({ campo, caminho, valor, form }: Props) {
   }
 
   return (
-    <Moldura campo={campo} caminho={caminho} erro={erro}>
+    <Moldura campo={campo} caminho={caminho} erro={erro} aviso={aviso}>
       <select id={id} className={ENTRADA} value={valor?.tipo ?? ""} onChange={(e) => gravar(inicial(e.target.value), null)}>
         {(campo.opcional || !valor) && <option value="">{campo.opcional ? "Nenhum" : "Escolha para onde vai"}</option>}
         {TIPOS.map(([tipo, nome]) => (

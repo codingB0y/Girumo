@@ -25,7 +25,11 @@ export type Campo =
   | (Base & { tipo: "link" })
   | (Base & { tipo: "liga" })
   | (Base & { tipo: "escolha"; opcoes: readonly { valor: string; nome: string }[] })
-  | (Base & { tipo: "produtos"; min: number; max: number })
+  /**
+   * `compra`: a página tem botão de pagar para eles. `cada` um com o seu, ou todos `juntos` num só: aí, sem um deles, o
+   * item inteiro sai da página. `semAviso`: o campo só acrescenta dado a um produto que a página mostra por conta própria.
+   */
+  | (Base & { tipo: "produtos"; min: number; max: number; compra?: "cada" | "juntos"; semAviso?: true })
   /** Um chat do site da própria loja. */
   | (Base & { tipo: "chat" })
   /** A campanha cujo link leva ao grupo. */

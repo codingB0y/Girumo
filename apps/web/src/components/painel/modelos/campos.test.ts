@@ -9,7 +9,7 @@ import type { Campo, Conteudo } from "@/lib/modelos/tipos";
 
 import { CamposDaParte } from "./campos";
 import { itensDoBloco } from "./campo-rico";
-import { lerRespostaDosProdutos, type Formulario, type ProdutoDoEditor } from "./formulario";
+import { dadosDosAvisos, lerRespostaDosProdutos, type Formulario, type ProdutoDoEditor } from "./formulario";
 
 const CAMPANHA = "11111111-1111-4111-8111-111111111111";
 const PRODUTO = (sku: string, nome: string, over: Partial<ProdutoDoEditor> = {}) =>
@@ -24,9 +24,10 @@ const FORM: Formulario = {
   modeloId: "grupo-vip",
   campanhas: [{ id: CAMPANHA, nome: "Grupo de Natal", slug: "natal" }],
   chats: [{ id: "chat_publico_1", nome: "Chat da loja" }],
-  paginas: [{ caminho: "/contato", nome: "Contato" }],
+  paginas: [{ caminho: "/contato", nome: "Contato", situacao: "no_ar" }],
   produtos: [PRODUTO("sku-1", "Conjunto azul"), PRODUTO("sku-2", "Vestido"), PRODUTO("sku-3", "Oculto", { ativo: false })],
   erros: new Map(),
+  avisos: { paginas: [], redirecionamentos: {}, produtos: null, whatsapp: true },
   aplicar: () => {},
 };
 
@@ -85,6 +86,37 @@ test("link: os cinco tipos e o campo que acompanha cada um", () => {
   assert.match(html(um("botao"), { botao: { tipo: "whatsapp", mensagem: "Oi" } }), /<textarea[^>]*maxLength="300"[^>]*>Oi</i);
   assert.match(html(um("botao"), { botao: { tipo: "produto", slug: "vestido" } }), /<option value="vestido" selected="">/);
   assert.match(html(um("botao"), { botao: { tipo: "url", url: "https://loja-exemplo.com.br" } }), /type="url"[^>]*value="https:\/\/loja-exemplo\.com\.br"/);
+});
+
+const RESPOSTA = {
+  pagina: { caminho: "/esta" },
+  paginas: [
+    { caminho: "/esta", nome: "Esta", situacao: "rascunho" },
+    { caminho: "/contato", nome: "Contato", situacao: "rascunho" },
+  ],
+  redirecionamentos: { "/fale-conosco": "/contato" },
+  marca: { whatsapp: null },
+} as unknown as Parameters<typeof dadosDosAvisos>[0];
+
+test("botão para página fora do ar avisa no campo, ligado ao controle; para a própria página, não", () => {
+  const avisos = dadosDosAvisos(RESPOSTA, null, false);
+  const h = html(um("botao"), { botao: { tipo: "pagina", caminho: "/contato" } }, { avisos });
+  assert.match(h, /id="campo-botao-aviso"[^>]*>“Contato” ainda não está no ar\./);
+  assert.match(h, /<select[^>]*id="campo-botao-destino"[^>]*aria-describedby="campo-botao-aviso"/);
+  assert.doesNotMatch(h, /aria-invalid="true"/);
+  const comErro = html(um("botao"), { botao: { tipo: "pagina", caminho: "/contato" } }, { avisos, erros: new Map([["botao", "Escolha uma das opções."]]) });
+  assert.match(comErro, /aria-describedby="campo-botao-aviso campo-botao-erro"/);
+  assert.doesNotMatch(html(um("botao"), { botao: { tipo: "pagina", caminho: "/esta" } }, { avisos }), /-aviso"/);
+  assert.match(html(um("botao"), { botao: { tipo: "pagina", caminho: "/fale-conosco" } }, { avisos }), /“Contato” ainda não está no ar/);
+});
+
+test("produtos: o aviso sai do catálogo que o editor carregou; carregando ou com falha, nada", () => {
+  const lista = [PRODUTO("sku-1", "Conjunto azul"), PRODUTO("sku-3", "Oculto", { ativo: false }), PRODUTO("sku-4", "Saia", { temEstoque: false })];
+  const com = (produtos: ProdutoDoEditor[] | null, falharam = false) =>
+    html(um("produtos"), { produtos: ["sku-1", "sku-3", "sku-4"] }, { produtos, avisos: dadosDosAvisos(RESPOSTA, produtos, falharam) });
+  assert.match(com(lista), /id="campo-produtos-aviso"[^>]*>“Oculto”: escondido ou fora do catálogo\. Não aparece na página\. Sem estoque agora: “Saia”\./);
+  assert.doesNotMatch(com(null), /-aviso"/);
+  assert.doesNotMatch(com([], true), /-aviso"/);
 });
 
 test("foto de exemplo: miniatura com selo, descrição, escolher e remover, sem foco", () => {
@@ -187,10 +219,10 @@ test("produtos: falha ao carregar não parece catálogo vazio", () => {
   assert.doesNotMatch(h, /fora do catálogo|Nenhum produto para escolher/);
 });
 
-test("produtos: só os campos da página e `ativo` ficam no navegador", () => {
+test("produtos: só os campos da página, `ativo` e `temLink` ficam no navegador", () => {
   const daPagina: ProdutoDoEditor = {
     ...PRODUTO("sku-1", "Conjunto azul"), produto: "1", preco: 59.9, precoPromocional: null, temEstoque: true,
-    categoria: null, ativo: true,
+    categoria: null, ativo: true, temLink: false,
   };
   const vindo = { ...daPagina, custo: 9.9, estoque: 4, atualizadoEm: "2026-12-24" };
   const lido = lerRespostaDosProdutos(200, { produtos: [vindo, { nome: "sem sku" }] });
