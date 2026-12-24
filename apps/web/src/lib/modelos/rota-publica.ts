@@ -154,7 +154,11 @@ function lerBusca(bruto: Record<string, unknown>, marca: Marca): Busca {
 function vendaDaPagina(loja: Loja, url: string, itens: readonly ItemDoCarrinho[]): VendaDaPagina {
   const links = itens.flatMap(({ sku }) => conferirSacola([{ sku, quantidade: 1 }], itens, url).pagamentos.map((g) => [sku, g.url] as const));
   // No host da Girumo, o mesmo para todas as lojas, o nome leva a marca da loja, como os da etiqueta.
-  return { sacola: `girumo_sacola${loja.lugar.uso === "girumo" ? `_${marcaDaLoja(loja.tenantId)}` : ""}`, links: Object.fromEntries(links) };
+  return {
+    sacola: `girumo_sacola${loja.lugar.uso === "girumo" ? `_${marcaDaLoja(loja.tenantId)}` : ""}`,
+    links: Object.fromEntries(links),
+    conjunto: (pedido) => conferirSacola(pedido, itens, url),
+  };
 }
 
 async function pagina(req: Request, loja: Loja, caminho: string, p: PaginaLida, filho: string | null, deps: DepsDoSite): Promise<Response> {
