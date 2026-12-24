@@ -724,20 +724,22 @@ das rotas não mudam.
 ### POST /api/integracoes/cadastro — campo `visita`
 
 ```jsonc
-{ "whatsapp": "62999998888", "page_url": "https://…", "event_id": "…", "visita": "<visitante>.<visita>" }
+{ "whatsapp": "62999998888", "page_url": "https://…", "event_id": "…", "visita": "<visitante>.<visita>" }   // ou "….2"
 ```
 
 - `visita` é uma string, as duas chaves separadas por um ponto: o valor que `window.Girumo.visita()` da etiqueta
-  deve devolver.
+  deve devolver. Um terceiro pedaço `2` (`<visitante>.<visita>.2`) diz que o visitante respondeu "só medir" (ou tem
+  GPC): o pacote do servidor grava `so_medir`. Outro valor é ignorado e a visita vale. "Pode" nunca vem por aqui.
 - Só o cadastro novo (`201`) liga a visita ao telefone. Sem `visita` e com `fbp`, vale o visitante da loja com esse
   `_fbp` nas últimas 24 horas.
 
 ### Chat do site — campo `jornada` em `sessao` e `concluir`
 
 ```jsonc
-{ "…": "corpo de sempre", "jornada": { "g": "<visitante>", "s": "<visita>" } }
+{ "…": "corpo de sempre", "jornada": { "g": "<visitante>", "s": "<visita>", "c": 2 } }   // `c` é opcional
 ```
 
+- `c: 2` é a mesma restrição do terceiro pedaço de `visita`; outro valor é ignorado.
 - `sessao`: com `site` presente, registra um evento `chat` na visita. `passo` não aceita o campo.
 - `concluir` qualificado (só o primeiro): liga a visita ao telefone e ao e-mail em hash.
 - `concluir` com destino `whatsapp`: o texto de `destino.https` e `destino.deep` ganha o código curto do visitante

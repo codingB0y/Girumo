@@ -1538,3 +1538,21 @@ test("concluir: o prazo da liberação só conta depois do banco, não desde ant
   assert.ok(!mensagemDe(r.corpo).includes("7K3F2"));
   assert.ok(depois >= 130 && depois < 500, String(depois));
 });
+
+test("jornada com `c: 2`: a restrição chega às duas portas do chat; lixo no `c` não perde a visita", async () => {
+  for (const [c, esperada] of [
+    [2, { ...JORNADA, c: 2 }],
+    ["lixo", JORNADA],
+    [undefined, JORNADA],
+  ] as const) {
+    const jornada = { ...JORNADA, ...(c === undefined ? {} : { c }) };
+    const aberta = dubles();
+    assert.equal((await abrir(pedido("sessao", primeira({ jornada })), aberta.deps)).status, 200);
+    const fim = paraConcluir();
+    assert.equal((await concluir(pedido("concluir", { ...FINAL, jornada }), fim.deps)).status, 200);
+    for (const [, chamada] of [...aberta.de("jornadaChatAbriu"), ...fim.de("jornadaChatConcluiu")]) {
+      assert.deepEqual((chamada as { jornada: unknown }).jornada, esperada);
+    }
+    assert.equal(aberta.de("jornadaChatAbriu").length + fim.de("jornadaChatConcluiu").length, 2);
+  }
+});

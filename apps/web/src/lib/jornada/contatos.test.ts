@@ -91,7 +91,7 @@ function logs(t: TestContext): () => string {
 test("lerJornada: aceita o objeto do chat e o texto do cadastro; o resto é null", () => {
   assert.deepEqual(lerJornada({ g: G, s: S }), { g: G, s: S });
   assert.deepEqual(lerJornada(`${G}.${S}`), { g: G, s: S });
-  for (const ruim of [null, undefined, 1, "", G, `${G}.${S}.x`, `${G}.curta`, `${G.toUpperCase()}.${S}`, [G, S], {}, { g: G }, { g: G, s: 5 }]) {
+  for (const ruim of [null, undefined, 1, "", G, `${G}.curta`, `${G.toUpperCase()}.${S}`, [G, S], {}, { g: G }, { g: G, s: 5 }]) {
     assert.equal(lerJornada(ruim), null, JSON.stringify(ruim));
   }
 });
@@ -109,6 +109,35 @@ test("perguntarLigada e noPrazo: falha, demora e desligada dizem false", async (
   const antes = Date.now();
   assert.equal(await noPrazo(perguntarLigada(LOJA, () => new Promise<boolean>(() => {})), 20), false);
   assert.ok(Date.now() - antes < 500);
+});
+
+test("lerJornada: o terceiro pedaço `2` (ou `c: 2`) é a restrição; qualquer outra coisa é ignorada", () => {
+  for (const com of [`${G}.${S}.2`, { g: G, s: S, c: 2 }]) assert.deepEqual(lerJornada(com), { g: G, s: S, c: 2 });
+  for (const sem of [`${G}.${S}.x`, `${G}.${S}.`, `${G}.${S}.1`, `${G}.${S}.2.x`, { g: G, s: S, c: "2" }, { g: G, s: S, c: 1 }, { g: G, s: S, c: null }]) {
+    assert.deepEqual(lerJornada(sem), { g: G, s: S }, JSON.stringify(sem));
+  }
+});
+
+test("com a restrição o pacote do servidor grava só medir; sem ela, sem resposta", async () => {
+  for (const [c, consent] of [
+    [2, "so_medir"],
+    [undefined, "sem_resposta"],
+  ] as const) {
+    const d = dubles();
+    const jornada = { g: G, s: S, ...(c ? { c } : {}) };
+    jornadaChatAbriu({ ...ABERTURA, jornada }, d.deps);
+    jornadaChatConcluiu({ tenantId: LOJA, jornada, whatsapp: ZAP, email: null }, d.deps);
+    jornadaCadastroDoSite({ tenantId: LOJA, visita: jornada, fbp: null, whatsapp: ZAP }, d.deps);
+    await d.rodar();
+    assert.deepEqual(
+      d.pacotes().map((p) => [p.consent, p.consent_version]),
+      [
+        [consent, null],
+        [consent, null],
+        [consent, null],
+      ],
+    );
+  }
 });
 
 // --- Portas -------------------------------------------------------------------------------------

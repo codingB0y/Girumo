@@ -248,3 +248,10 @@ test("jornada: vai no sessao e no concluir só quando a visita é medida; no pas
     assert.equal("jornada" in corpoDoConcluir(SESSAO, R2, sem), false);
   }
 });
+
+test("jornada com restrição: o objeto vai inteiro, com o `c`", () => {
+  const jornada = { g: "7k3f2abcdefghjkmnpqrstvwxy", s: "8m4g3abcdefghjkmnpqrstvwxy", c: 2 as const };
+  const com = { ...visita(), jornada };
+  assert.deepEqual((corpoDaSessao(com, R1) as { jornada?: unknown }).jornada, jornada);
+  assert.deepEqual((corpoDoConcluir(SESSAO, R2, com) as { jornada?: unknown }).jornada, jornada);
+});

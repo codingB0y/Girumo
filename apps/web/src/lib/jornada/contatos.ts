@@ -35,21 +35,31 @@ const DEPS = {
 };
 export type DepsDosContatos = typeof DEPS;
 
-/** As chaves da visita que a etiqueta mede: `g` é o visitante, `s` a visita. */
-export type Jornada = { g: string; s: string };
+/**
+ * As chaves da visita que a etiqueta mede: `g` é o visitante, `s` a visita. `c: 2` é a única resposta ao aviso que o
+ * navegador manda por aqui: a restrição ("só medir" ou GPC). "Pode" nunca viaja por estas portas.
+ */
+export type Jornada = { g: string; s: string; c?: 2 };
 
-/** `{ g, s }` (chat) ou `"<visitante>.<visita>"` (cadastro do site). O que não for isso é `null`, nunca erro. */
+/**
+ * `{ g, s, c? }` (chat) ou `"<visitante>.<visita>[.2]"` (cadastro do site). Sem as duas chaves é `null`, nunca erro;
+ * um `c` (ou terceiro pedaço) que não seja o 2 é ignorado, e a visita vale.
+ */
 export function lerJornada(bruto: unknown): Jornada | null {
   let g: unknown;
   let s: unknown;
+  let soMedir = false;
   if (typeof bruto === "string") {
-    const partes = bruto.split(".", 3);
-    if (partes.length !== 2) return null;
+    const partes = bruto.split(".");
     [g, s] = partes;
+    soMedir = partes.length === 3 && partes[2] === "2";
   } else if (bruto && typeof bruto === "object") {
-    ({ g, s } = bruto as { g?: unknown; s?: unknown });
+    const o = bruto as { g?: unknown; s?: unknown; c?: unknown };
+    ({ g, s } = o);
+    soMedir = o.c === 2;
   }
-  return typeof g === "string" && typeof s === "string" && CHAVE_RE.test(g) && CHAVE_RE.test(s) ? { g, s } : null;
+  if (typeof g !== "string" || typeof s !== "string" || !CHAVE_RE.test(g) || !CHAVE_RE.test(s)) return null;
+  return soMedir ? { g, s, c: 2 } : { g, s };
 }
 
 /** A liberação para o caminho da resposta, pedida cedo: erro vale como desligada e nunca fica sem tratamento. */
@@ -87,14 +97,17 @@ function agendar(porta: string, tenantId: string, deps: DepsDosContatos, tarefa:
   }
 }
 
-/** O pacote do servidor: não sabe aparelho, aviso nem origem, então o banco mantém o que a etiqueta mandou. */
+/**
+ * O pacote do servidor: não sabe aparelho nem origem, então o banco mantém o que a etiqueta mandou. Do aviso só sabe a
+ * restrição, sem a versão do texto.
+ */
 function pacote(jornada: Jornada, surface: Superficie, quando: Date, events: CorpoDaIngestao["events"] = []): CorpoDaIngestao {
   return {
     visitor_key: jornada.g,
     visit_key: jornada.s,
     at: quando.toISOString(),
     device: null,
-    consent: "sem_resposta",
+    consent: jornada.c === 2 ? "so_medir" : "sem_resposta",
     consent_version: null,
     origin: "servidor",
     surface,

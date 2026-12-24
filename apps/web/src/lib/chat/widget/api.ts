@@ -27,7 +27,7 @@ export type Visita = {
   contexto: string | null;
   site: string | null;
   /** A visita que a etiqueta da Jornada mede no site da loja. Sem etiqueta, não vai nada. */
-  jornada?: { g: string; s: string };
+  jornada?: { g: string; s: string; c?: 2 };
   /** Valor do campo-isca (gente não vê, robô preenche). */
   hp: () => string;
 };
