@@ -36,9 +36,9 @@ const UTMS = { utm_source: "ig", utm_medium: null, utm_campaign: "verao", utm_co
 const utm = { source: "ig", medium: null, campaign: "verao", content: null, term: null };
 
 test("cadastros do site: da loja, na janela, em ordem estável, depois do ponto exato", async () => {
-  tabelas.site_captures = [{ id: "c1", created_at: EM, whatsapp: "+5511900000001", source: "chat", chat_session_id: null, page_url: "https://loja-exemplo.com.br/", referrer: null, ...UTMS, fbclid: "f", fbc: null, fbp: "b" }];
+  tabelas.site_captures = [{ id: "c1", created_at: EM, whatsapp: "+5511900000001", source: "chat", chat_session_id: null, page_url: "https://loja-exemplo.com.br/", referrer: null, ...UTMS, fbclid: "f", fbc: null, fbp: "b", forgotten_at: null }];
   assert.deepEqual(await cadastrosDoSite(LOJA, JANELA, { em: EM, id: "c0" }, 100), [{
-    id: "c1", em: EM, telefone: "+5511900000001", fbp: "b", daConversa: true,
+    id: "c1", em: EM, telefone: "+5511900000001", fbp: "b", daConversa: true, esquecido: false,
     origem: { pagina: "https://loja-exemplo.com.br/", referrer: null, utm, x: { fbclid: "f", fbp: "b" } },
   }]);
   const { busca } = chamadas[0];
@@ -48,11 +48,11 @@ test("cadastros do site: da loja, na janela, em ordem estável, depois do ponto 
 });
 
 test("cadastros da página: telefone do contato e endereço público da página, tudo filtrado pela loja", async () => {
-  tabelas.lp_captures = [{ id: "l1", created_at: EM, contact_id: "k1", landing_page_id: "p1", referrer: null, ...UTMS, fbclid: null, gclid: "g", ttclid: null }];
+  tabelas.lp_captures = [{ id: "l1", created_at: EM, contact_id: "k1", landing_page_id: "p1", referrer: null, ...UTMS, fbclid: null, gclid: "g", ttclid: null, forgotten_at: EM }];
   tabelas.lp_contacts = [{ id: "k1", whatsapp: "+5511900000001" }];
   tabelas.landing_pages = [{ id: "p1", slug: "kit-azul" }];
   const [l] = await cadastrosDaPagina(LOJA, JANELA, null, 100);
-  assert.equal(l.telefone, "+5511900000001");
+  assert.deepEqual([l.telefone, l.esquecido], ["+5511900000001", true]);
   assert.match(l.origem.pagina ?? "", /^https?:\/\/[^/]+\/p\/kit-azul$/);
   assert.deepEqual(l.origem.x, { gclid: "g" });
   assert.equal(chamadas.length, 3);
@@ -62,16 +62,17 @@ test("cadastros da página: telefone do contato e endereço público da página,
 test("conversas: a primeira página da visita, e telefone só na qualificada com cadastro", async () => {
   const sessao = { created_at: EM, page_url: "https://loja-exemplo.com.br/b", entry_url: "https://loja-exemplo.com.br/a", referrer: null, ...UTMS, fbclid: null, gclid: null, fbc: null, fbp: null };
   tabelas.chat_sessions = [
-    { id: "s1", status: "qualificado", capture_id: "c1", ...sessao }, { id: "s2", status: "desqualificado", capture_id: null, ...sessao, entry_url: null },
+    { id: "s1", status: "qualificado", capture_id: "c1", ...sessao, forgotten_at: EM }, { id: "s2", status: "desqualificado", capture_id: null, ...sessao, entry_url: null, forgotten_at: null },
   ];
   tabelas.site_captures = [{ id: "c1", whatsapp: "+5511900000001" }];
   const lidas = await conversas(LOJA, JANELA, null, 100);
+  assert.deepEqual(lidas.map((l) => l.esquecido), [true, false]);
   assert.deepEqual(lidas.map((l) => [l.telefone, l.origem.pagina]), [["+5511900000001", "https://loja-exemplo.com.br/a"], [null, "https://loja-exemplo.com.br/b"]]);
   soDaLoja();
 });
 
 const linha = (id: string, muda: Partial<CadastroAntigo> = {}): CadastroAntigo => ({
-  id, em: "2026-12-10T10:00:00+00:00", telefone: null, fbp: null, daConversa: false, origem: { pagina: null, referrer: null, utm, x: {} }, ...muda,
+  id, em: "2026-12-10T10:00:00+00:00", telefone: null, fbp: null, daConversa: false, esquecido: false, origem: { pagina: null, referrer: null, utm, x: {} }, ...muda,
 });
 
 test("visita medida: da mesma pessoa ou do mesmo navegador, na hora do cadastro; a retroativa não conta", async () => {

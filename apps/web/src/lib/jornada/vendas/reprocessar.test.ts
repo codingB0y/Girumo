@@ -15,7 +15,7 @@ const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")
 const VAZIA = { source: null, medium: null, campaign: null, content: null, term: null };
 
 const cadastro = (n: number, muda: Partial<CadastroAntigo> = {}): CadastroAntigo => ({
-  id: id(n), em: `2026-12-01T10:00:${String(n % 60).padStart(2, "0")}.000001+00:00`, telefone: TELEFONE, fbp: null, daConversa: false,
+  id: id(n), em: `2026-12-01T10:00:${String(n % 60).padStart(2, "0")}.000001+00:00`, telefone: TELEFONE, fbp: null, daConversa: false, esquecido: false,
   origem: { pagina: "https://loja-exemplo.com.br/kit?gclid=abc&utm_term=vestido", referrer: "https://www.google.com/", utm: { ...VAZIA, source: "google", medium: "cpc" }, x: {} },
   ...muda,
 });
@@ -93,13 +93,15 @@ test("pula: veio do chat, já tem visita medida, sem origem, sem telefone que si
     site: [
       cadastro(1, { daConversa: true }), cadastro(2), cadastro(3, { origem: semOrigem }), cadastro(4, { telefone: "+551133330000" }),
       cadastro(5, { telefone: "+5511999999999" }), cadastro(6, { telefone: "+5511900000006" }), cadastro(7), cadastro(8), cadastro(9),
+      cadastro(10, { esquecido: true }),
     ],
     medidas: [id(2)],
     esquecidos: [["1100000006", Date.parse(cadastro(6).em) + 1]],
     recusa: [cadastro(7).em],
     esquecidaAntes: [cadastro(8).em],
   });
-  assert.deepEqual(conta(await m.rodar()), [true, 1, 8, 0]);
+  assert.deepEqual(conta(await m.rodar()), [true, 1, 9, 0]);
+  assert.equal(m.pacotes.some((p) => p.at === cadastro(10).em), false, "do marcado, nem a visita sem pessoa");
   assert.deepEqual(m.pessoas.map((p) => p.quando.toISOString()), [new Date(cadastro(9).em).toISOString()]);
 });
 

@@ -161,12 +161,17 @@ type Opcoes = {
   resultados?: Record<string, Partial<Resultado>>;
   /** Lojas em reconectar cujo e-mail não saiu. */
   semAlerta?: string[];
+  /** Toda loja gasta o tempo inteiro que recebe para o detalhe. */
+  filaCheia?: boolean;
+  /** Quando a execução começa (padrão `INICIO`). */
+  inicio?: number;
 };
 
 function motorFalso(opcoes: Opcoes) {
-  let relogio = INICIO;
+  let relogio = opcoes.inicio ?? INICIO;
   const listadoEm: Date[] = [];
   const chamadas: Array<{ tenantId: string; gatilho: string; orcamentoMs: number; vidaMs: number }> = [];
+  const detalhes = new Map<string, number>();
   const eventos: string[] = [];
   const motor: MotorDoCron = {
     agora: () => relogio,
@@ -175,11 +180,12 @@ function motorFalso(opcoes: Opcoes) {
       relogio += opcoes.listagem ?? 0;
       return opcoes.lojas;
     },
-    sincronizar: async (tenantId, gatilho, orcamentoMs, vidaMs) => {
+    sincronizar: async (tenantId, gatilho, orcamentoMs, vidaMs, detalhesMs) => {
       chamadas.push({ tenantId, gatilho, orcamentoMs, vidaMs });
+      detalhes.set(tenantId, detalhesMs);
       eventos.push(`começa ${tenantId}`);
       await new Promise<void>((pronto) => setImmediate(pronto));
-      relogio += opcoes.duracao?.[tenantId] ?? S;
+      relogio += (opcoes.duracao?.[tenantId] ?? S) + (opcoes.filaCheia ? detalhesMs : 0);
       eventos.push(`termina ${tenantId}`);
       return { tenantId, trava: true, processados: 0, falhas: 0, varredura: 0, historico: 0, ...opcoes.resultados?.[tenantId] };
     },
@@ -191,7 +197,7 @@ function motorFalso(opcoes: Opcoes) {
       eventos.push(`avisa ${tenantId}`);
     },
   };
-  return { motor, chamadas, eventos, listadoEm };
+  return { motor, chamadas, detalhes, eventos, listadoEm };
 }
 
 const loja = (tenantId: string, historicoPendente = false): LojaParaSincronizar => ({ tenantId, historicoPendente });
@@ -281,4 +287,66 @@ test("a lista dos alertas que falha não derruba o cron: o resumo das lojas sai 
   const resumo = await executarCron(motor);
   assert.equal(resumo.lojas, 1);
   assert.match(String(erros.mock.calls[0]?.arguments[0]), /reconectar: banco fora do ar/);
+});
+
+// --- O tempo do detalhe da Jornada, repartido ---------------------------------------------------
+
+const nomes = (n: number) => Array.from({ length: n }, (_, i) => `l${String(i).padStart(2, "0")}`);
+const cadaUma = (ids: string[], ms: number) => Object.fromEntries(ids.map((id) => [id, ms]));
+
+test("poucas lojas: cada uma tem os 20 s de sempre para o detalhe", async () => {
+  const { motor, detalhes } = motorFalso({ lojas: nomes(5).map((id) => loja(id)), filaCheia: true });
+  await executarCron(motor);
+  assert.deepEqual([...detalhes.values()], Array(5).fill(20 * S));
+});
+
+test("20 lojas com a fila cheia: todas rodam e todas leem detalhe na mesma execução", async () => {
+  const ids = nomes(20);
+  const { motor, detalhes, chamadas } = motorFalso({ lojas: ids.map((id) => loja(id)), duracao: cadaUma(ids, 3 * S), filaCheia: true });
+  const resumo = await executarCron(motor);
+  assert.deepEqual([resumo.lojas, resumo.adiadas], [20, 0]);
+  assert.ok(Math.min(...detalhes.values()) >= 8 * S, JSON.stringify([...detalhes]));
+  // O motor não começa o detalhe com menos de 30 s de orçamento: nem a última chega aí.
+  assert.ok(Math.min(...chamadas.map((c) => c.orcamentoMs)) >= 30 * S);
+});
+
+test("mais lojas do que o tempo dá: o rodízio leva o detalhe a todas, e nenhuma deixa de sincronizar", async (t) => {
+  t.mock.method(console, "warn", () => {});
+  const ids = nomes(40);
+  const varrida = new Map<string, string>();
+  const leram = new Set<string>();
+  const ultimas = new Set<string>();
+  for (let n = 0; n < 40; n += 1) {
+    const inicio = INICIO + n * 5 * 60 * S;
+    // A ordem do banco: a varrida há mais tempo primeiro.
+    const lojas = [...ids].sort((a, b) => (varrida.get(a) ?? "").localeCompare(varrida.get(b) ?? "")).map((id) => ({ ...loja(id), varridaEm: varrida.get(id) ?? null }));
+    const { motor, detalhes, chamadas } = motorFalso({ lojas, duracao: cadaUma(ids, 3 * S), filaCheia: true, inicio });
+    const r = await executarCron(motor);
+    assert.equal(r.adiadas, 0, `execução ${n}`);
+    let relogio = inicio;
+    for (const c of chamadas) {
+      varrida.set(c.tenantId, new Date(relogio).toISOString());
+      relogio += 3 * S + (detalhes.get(c.tenantId) ?? 0);
+      if ((detalhes.get(c.tenantId) ?? 0) >= 8 * S) leram.add(c.tenantId);
+    }
+    ultimas.add(chamadas[chamadas.length - 1].tenantId);
+  }
+  assert.equal(leram.size, 40);
+  assert.ok(ultimas.size > 20, "a última não é sempre a mesma");
+});
+
+test("quem ficou de fora da execução passada vem antes do rodízio, na ordem da lista", async () => {
+  const ha = (s: number) => new Date(INICIO - s * S).toISOString();
+  const lojas = [{ ...loja("z") }, { ...loja("y"), varridaEm: ha(600) }, { ...loja("x"), varridaEm: ha(500) }, ...["c", "a", "b"].map((id) => ({ ...loja(id), varridaEm: ha(200) }))];
+  const { motor, chamadas } = motorFalso({ lojas });
+  await executarCron(motor);
+  const ordem = chamadas.map((c) => c.tenantId);
+  assert.deepEqual(ordem.slice(0, 3), ["z", "y", "x"]);
+  assert.ok(["abc", "bca", "cab"].includes(ordem.slice(3).join("")), ordem.join(""));
+});
+
+test("sem tempo para o detalhe, a loja ainda sincroniza", async () => {
+  const { motor, chamadas, detalhes } = motorFalso({ lojas: [loja("a"), loja("b")], duracao: { a: 230 * S } });
+  await executarCron(motor);
+  assert.deepEqual([chamadas.length, detalhes.get("a"), detalhes.get("b")], [2, 20 * S, 0]);
 });

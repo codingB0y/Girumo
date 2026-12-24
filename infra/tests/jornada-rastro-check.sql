@@ -838,7 +838,7 @@ begin
   select * into v from public.journey_visits where tenant_id = ta and visit_key = pg_temp.k('g3');
   perform pg_temp.espera(v.did = array['produto', 'sacola']
     and (select array_agg(event_key) from public.journey_events where tenant_id = ta) = array['ev-g4'], 'clean: visita nova ou evento novo sumiu, ou did mudou');
-  perform pg_temp.espera(public.journey_clean(90, 400, 100000) = '{"eventos": 0, "visitas": 0, "visitantes": 0, "vendas": 0, "paginas": 0}', 'clean: a segunda vez devolve zero');
+  perform pg_temp.espera(public.journey_clean(90, 400, 100000) = '{"eventos": 0, "visitas": 0, "visitantes": 0, "vendas": 0, "paginas": 0, "termos": 0, "cliques": 0}', 'clean: a segunda vez devolve zero');
 
   -- O limite vale por tipo; prazo torto não apaga tudo.
   perform public.journey_ingest(ta, pg_temp.corpo('h' || n, 'h' || n, velho)) from generate_series(1, 3) n;

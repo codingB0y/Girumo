@@ -11,6 +11,7 @@ const DIAS_AO_NASCER = 90;
 const DIAS_DE_RELEITURA = 7;
 const IGUAIS_PARA_VALER = 20;
 /** Os tetos somados cabem nos 20.000 bytes de `state`. */
+const MAX_CANAIS = 30;
 const MAX_VISTOS = 500;
 const MAX_COMPARADOS = 300;
 export const MAX_FALHAS = 150;
@@ -33,14 +34,17 @@ export type EstadoDoDetalhe = Contagem & {
   comparados: number[];
   /** Pedido → quantas falhas seguidas e a partir de quando tentar (minutos desde 1970). */
   falhas: Map<number, [vezes: number, desde: number]>;
+  /** Canal de venda do Bling (0 = sem canal) → iguais seguidos, até o teto que faz valer. O usado há menos tempo por último. */
+  canais: Map<number, number>;
 };
 
 /**
  * O número da loja no pedido do Bling é o do pedido da Yampi? Dois números diferentes nunca casam no banco: mandar um que
- * não é criaria venda em dobro. Um diferente basta para parar.
+ * não é criaria venda em dobro. Cada canal responde por si (o da Shopee tem o número da Shopee), e só vale com 20 iguais
+ * seguidos. Um diferente recomeça a conta: pode ser um par errado, e aí ela se refaz com os próximos.
  */
-export function numeroDaLojaServe({ iguais, diferentes }: Pick<Contagem, "iguais" | "diferentes">): boolean {
-  return iguais >= IGUAIS_PARA_VALER && diferentes === 0;
+export function numeroDaLojaServe({ canais }: Pick<EstadoDoDetalhe, "canais">, canal: number | null): boolean {
+  return (canais.get(canal ?? 0) ?? 0) >= IGUAIS_PARA_VALER;
 }
 
 const inteiro = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
@@ -49,16 +53,18 @@ const lista = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 export function lerEstado(bruto: Record<string, unknown>): EstadoDoDetalhe {
   const contagem = Object.fromEntries(CONTADORES.map((c) => [c, inteiro(bruto[c]) ? bruto[c] : 0])) as Contagem;
   const falhas = lista(bruto.falhas).filter((f): f is [number, number, number] => Array.isArray(f) && f.length === 3 && f.every(inteiro));
+  const canais = lista(bruto.canais).filter((c): c is [number, number] => Array.isArray(c) && c.length === 2 && c.every(inteiro));
   return {
     ...contagem,
     vistos: lista(bruto.vistos).filter(inteiro),
     comparados: lista(bruto.comparados).filter(inteiro),
     falhas: new Map(falhas.map(([id, vezes, desde]) => [id, [vezes, desde]])),
+    canais: new Map(canais),
   };
 }
 
 export function guardarEstado(e: EstadoDoDetalhe): Record<string, unknown> {
-  return { ...e, falhas: [...e.falhas].map(([id, f]) => [id, ...f]) };
+  return { ...e, falhas: [...e.falhas].map(([id, f]) => [id, ...f]), canais: [...e.canais] };
 }
 
 export type Leitura = {
@@ -67,6 +73,7 @@ export type Leitura = {
   achouVisita: boolean;
   /** A venda já tinha a visita do código: foi contada quando achou. */
   jaTinhaCodigo?: boolean;
+  canal: number | null;
   numeroDaLoja: string | null;
   /** Só do par feito por telefone, valor e data: o par feito pelo próprio número não prova nada. */
   numeroDaYampi: string | null;
@@ -85,8 +92,12 @@ export function contar(antes: EstadoDoDetalhe, pedido: number, l: Leitura): Esta
   if (l.achouVisita && !l.jaTinhaCodigo) e.com_codigo += 1;
   if (l.numeroDaLoja !== null && l.numeroDaYampi !== null && !e.comparados.includes(pedido)) {
     e.comparados = [...e.comparados, pedido].slice(-MAX_COMPARADOS);
-    if (l.numeroDaLoja.trim() === l.numeroDaYampi.trim()) e.iguais += 1;
+    const igual = l.numeroDaLoja.trim() === l.numeroDaYampi.trim();
+    if (igual) e.iguais += 1;
     else e.diferentes += 1;
+    const canal = l.canal ?? 0;
+    const seguidos = igual ? Math.min((antes.canais.get(canal) ?? 0) + 1, IGUAIS_PARA_VALER) : 0;
+    e.canais = new Map([...[...antes.canais].filter(([c]) => c !== canal), [canal, seguidos] as const].slice(-MAX_CANAIS));
   }
   return e;
 }

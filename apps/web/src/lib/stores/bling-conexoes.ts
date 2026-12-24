@@ -206,17 +206,18 @@ export function lerConexaoPorEmpresa(companyId: string): Promise<ConexaoBling | 
  * histórico saem daqui. Quem varreu há mais tempo vai primeiro.
  * ponytail: o PostgREST corta em 1000 linhas; paginar quando houver mais de 1000 lojas no Bling.
  */
-export async function listarConexoesParaSincronizar(agora: Date): Promise<Array<{ tenantId: string; historicoPendente: boolean }>> {
+export async function listarConexoesParaSincronizar(agora: Date): Promise<Array<{ tenantId: string; historicoPendente: boolean; varridaEm: string | null }>> {
   const { data, error } = await getSupabaseAdmin()
     .from(TABLE)
-    .select("tenant_id, backfill_done_at")
+    .select("tenant_id, backfill_done_at, last_scan_at")
     .eq("status", "ativa")
     .or(`paused_until.is.null,paused_until.lte.${agora.toISOString()}`)
     .order("last_scan_at", { ascending: true, nullsFirst: true });
   if (error) throw new Error(error.message);
-  return ((data ?? []) as Array<{ tenant_id: string; backfill_done_at: string | null }>).map((l) => ({
+  return ((data ?? []) as Array<{ tenant_id: string; backfill_done_at: string | null; last_scan_at: string | null }>).map((l) => ({
     tenantId: l.tenant_id,
     historicoPendente: l.backfill_done_at === null,
+    varridaEm: l.last_scan_at,
   }));
 }
 

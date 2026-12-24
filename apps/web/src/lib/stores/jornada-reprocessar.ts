@@ -41,6 +41,8 @@ export type CadastroAntigo = PontoDoCadastro & {
   fbp: string | null;
   /** O cadastro que nasceu do chat: a conversa já conta. */
   daConversa: boolean;
+  /** Marcado por `journey_forget`: a pessoa pediu para ser esquecida. */
+  esquecido: boolean;
   origem: OrigemAntiga;
 };
 
@@ -58,7 +60,7 @@ function cliquesDe({ fbclid, gclid, ttclid, fbc, fbp }: Cliques): OrigemAntiga["
 }
 
 async function lerPagina<T>(tabela: string, colunas: string, tenantId: string, janela: JanelaDoReprocesso, depois: PontoDoCadastro | null, limite: number): Promise<T[]> {
-  let q = getSupabaseAdmin().from(tabela).select(colunas).eq("tenant_id", tenantId).gte("created_at", janela.desde).lte("created_at", janela.ate);
+  let q = getSupabaseAdmin().from(tabela).select(`${colunas}, forgotten_at`).eq("tenant_id", tenantId).gte("created_at", janela.desde).lte("created_at", janela.ate);
   if (depois) q = q.or(`created_at.gt."${depois.em}",and(created_at.eq."${depois.em}",id.gt.${depois.id})`);
   const { data, error } = await q.order("created_at", { ascending: true }).order("id", { ascending: true }).limit(limite);
   if (error) throw falha(tabela, error);
@@ -77,14 +79,14 @@ async function porId(tabela: string, coluna: string, tenantId: string, ids: (str
   return achados;
 }
 
-type Base = Utms & { id: string; created_at: string; referrer: string | null };
+type Base = Utms & { id: string; created_at: string; referrer: string | null; forgotten_at: string | null };
 export type LerCadastros = (tenantId: string, janela: JanelaDoReprocesso, depois: PontoDoCadastro | null, limite: number) => Promise<CadastroAntigo[]>;
 
 export const cadastrosDoSite: LerCadastros = async (tenantId, janela, depois, limite) => {
   type Linha = Base & { whatsapp: string; source: string; chat_session_id: string | null; page_url: string | null; fbclid: string | null; fbc: string | null; fbp: string | null };
   const linhas = await lerPagina<Linha>("site_captures", `id, created_at, whatsapp, source, chat_session_id, page_url, referrer, ${UTMS}, fbclid, fbc, fbp`, tenantId, janela, depois, limite);
   return linhas.map((l) => ({
-    id: l.id, em: l.created_at, telefone: l.whatsapp, fbp: l.fbp, daConversa: l.chat_session_id !== null || l.source === "chat",
+    id: l.id, em: l.created_at, telefone: l.whatsapp, fbp: l.fbp, daConversa: l.chat_session_id !== null || l.source === "chat", esquecido: l.forgotten_at !== null,
     origem: { pagina: l.page_url, referrer: l.referrer, utm: utmDe(l), x: cliquesDe(l) },
   }));
 };
@@ -99,7 +101,7 @@ export const cadastrosDaPagina: LerCadastros = async (tenantId, janela, depois, 
   return linhas.map((l) => {
     const slug = paginas.get(l.landing_page_id);
     return {
-      id: l.id, em: l.created_at, telefone: telefones.get(l.contact_id) ?? null, fbp: null, daConversa: false,
+      id: l.id, em: l.created_at, telefone: telefones.get(l.contact_id) ?? null, fbp: null, daConversa: false, esquecido: l.forgotten_at !== null,
       origem: { pagina: slug ? new URL(`/p/${slug}`, getPublicSiteUrl()).href : null, referrer: l.referrer, utm: utmDe(l), x: cliquesDe(l) },
     };
   });
@@ -112,7 +114,7 @@ export const conversas: LerCadastros = async (tenantId, janela, depois, limite) 
   const linhas = await lerPagina<Linha>("chat_sessions", `id, created_at, status, capture_id, page_url, entry_url, referrer, ${UTMS}, fbclid, gclid, fbc, fbp`, tenantId, janela, depois, limite);
   const telefones = await porId("site_captures", "whatsapp", tenantId, linhas.map((l) => (l.status === "qualificado" ? l.capture_id : null)));
   return linhas.map((l) => ({
-    id: l.id, em: l.created_at, telefone: (l.capture_id && telefones.get(l.capture_id)) || null, fbp: l.fbp, daConversa: false,
+    id: l.id, em: l.created_at, telefone: (l.capture_id && telefones.get(l.capture_id)) || null, fbp: l.fbp, daConversa: false, esquecido: l.forgotten_at !== null,
     origem: { pagina: l.entry_url ?? l.page_url, referrer: l.referrer, utm: utmDe(l), x: cliquesDe(l) },
   }));
 };
@@ -189,8 +191,9 @@ export async function comVisitaMedida(tenantId: string, etapa: EtapaDeCadastro, 
 }
 
 /**
- * Chave do telefone → até quando vale o esquecimento. O banco apaga o telefone de quem pediu para ser esquecida; o que
- * sobra é o contato do Bling e a venda em `orders`. Da venda não se sabe a hora: vale para sempre.
+ * Chave do telefone → até quando vale o esquecimento. O cadastro dela já vem marcado (`esquecido`); isto pega o que o
+ * esquecer não tinha como marcar: o cadastro com um telefone que a Jornada não sabia ser dela, e que só o contato do
+ * Bling ou a venda em `orders` diz. Da venda não se sabe a hora: vale para sempre.
  */
 export async function telefonesEsquecidos(tenantId: string): Promise<Map<string, number>> {
   const { contatos, orders } = await lerEsquecimentos(tenantId);
