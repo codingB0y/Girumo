@@ -1,10 +1,13 @@
 /**
- * Objetos que estao em dev por causa da migracao de OUTRO PR ainda aberto.
+ * Objetos que estao em dev por causa da migracao de OUTRO PR: ainda aberto, ou que
+ * entrou na `main` depois deste checkout.
  *
  * Dev e um banco so: o `migrate-dev` aplica a migracao de um PR assim que ele sobe, e
  * ate o merge dele o `drift` reprovava todos os outros PRs e a propria `main` (#673 e
  * #676, dez/2026). Aqui o gate descobre quais tabelas e funcoes essas migracoes criam,
- * alteram ou apagam. So elas sao toleradas, e so enquanto o PR estiver aberto.
+ * alteram ou apagam. So elas sao toleradas, e so enquanto o PR estiver aberto ou o
+ * checkout for mais velho que o merge (#721: a tolerancia sumia no instante do merge, e
+ * quem estava no meio do CI reprovava por tabela dos outros).
  *
  * O repo e publico: PR de fork nao conta, senao qualquer pessoa afrouxaria o gate.
  */
@@ -41,11 +44,11 @@ export function prsAlheios(pulls: Pull[], repo: string, prAtual: number | null):
     .map((p) => p.number);
 }
 
-/** Chave sem argumentos -> numero do PR aberto que mexe no objeto. */
-export async function buscarObjetosDeOutrosPrs(env: NodeJS.ProcessEnv): Promise<Map<string, number>> {
+/** Chave sem argumentos -> de onde vem a migracao que mexe no objeto. */
+export async function buscarObjetosDeOutrosPrs(env: NodeJS.ProcessEnv): Promise<Map<string, string>> {
   const repo = env.GITHUB_REPOSITORY;
   const token = env.GITHUB_TOKEN;
-  const objetos = new Map<string, number>();
+  const objetos = new Map<string, string>();
   if (!repo || !token) return objetos;
 
   const pedir = async (url: string, accept = "application/vnd.github+json") => {
@@ -53,17 +56,27 @@ export async function buscarObjetosDeOutrosPrs(env: NodeJS.ProcessEnv): Promise<
     if (!resposta.ok) throw new Error(`GitHub respondeu ${resposta.status} em ${new URL(url).pathname}`);
     return resposta;
   };
-  const api = `https://api.github.com/repos/${repo}/pulls`;
-
-  // ponytail: le ate 100 PRs abertos e 100 arquivos de cada; paginar se algum dia passar disso.
-  const pulls = (await (await pedir(`${api}?state=open&per_page=100`)).json()) as Pull[];
-  for (const numero of prsAlheios(pulls, repo, Number(env.PR_NUMBER) || null)) {
-    const arquivos = (await (await pedir(`${api}/${numero}/files?per_page=100`)).json()) as Arquivo[];
+  const somar = async (arquivos: Arquivo[], origem: string) => {
     for (const a of arquivos) {
       if (a.status !== "added" || !a.filename.startsWith(PASTA) || !a.filename.endsWith(".sql")) continue;
       const sql = await (await pedir(a.contents_url, "application/vnd.github.raw+json")).text();
-      for (const objeto of objetosDoSql(sql)) objetos.set(objeto, numero);
+      for (const objeto of objetosDoSql(sql)) objetos.set(objeto, origem);
     }
+  };
+  const api = `https://api.github.com/repos/${repo}`;
+
+  // ponytail: le ate 100 PRs abertos e 100 arquivos de cada; paginar se algum dia passar disso.
+  const pulls = (await (await pedir(`${api}/pulls?state=open&per_page=100`)).json()) as Pull[];
+  for (const numero of prsAlheios(pulls, repo, Number(env.PR_NUMBER) || null)) {
+    const arquivos = (await (await pedir(`${api}/pulls/${numero}/files?per_page=100`)).json()) as Arquivo[];
+    await somar(arquivos, `migracao do PR aberto #${numero}`);
+  }
+
+  // Nesta ordem: o PR que mergeia entre as duas consultas ainda apareceu aberto na primeira.
+  if (env.GITHUB_SHA) {
+    const desde = `${api}/compare/${env.GITHUB_SHA}...main`;
+    const { files = [] } = (await (await pedir(desde)).json()) as { files?: Arquivo[] };
+    await somar(files, "migracao que entrou na main depois deste checkout");
   }
   return objetos;
 }
