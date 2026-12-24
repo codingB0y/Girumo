@@ -94,6 +94,24 @@ test("contato sem telefone nem e-mail, sem contato, ou com o telefone da loja: a
   assert.deepEqual(m.vendas.map((v) => v.pessoaId), [null, null, null]);
 });
 
+test("contato lido e sem chave nenhuma avisa que a venda não é de ninguém; os outros casos não mexem na pessoa", async () => {
+  const daLoja = "5511911111112";
+  const casos: [string, Parameters<typeof mundo>[0], true | undefined][] = [
+    ["sem telefone nem e-mail", { contatos: [contato(1, { phone: null, metaHashes: {} })] }, true],
+    ["telefone da loja", { contatos: [contato(1, { phone: daLoja })], telefonesDaLoja: ["1111111112"] }, true],
+    ["contato ainda não lido", { contatos: [] }, undefined],
+    ["pedido sem contato", { pedidos: [pedido(1, { contatoId: null })] }, undefined],
+    ["esquecida", { contatos: [contato(1, { phone: null, metaHashes: {} })], esquecidas: { pedidos: new Set([1]) } }, undefined],
+    ["com pessoa", {}, undefined],
+  ];
+  for (const [nome, o, esperado] of casos) {
+    const m = mundo(o);
+    await m.rodar();
+    assert.equal(m.vendas[0].semPessoa, esperado, nome);
+    if (esperado) assert.deepEqual([m.vendas[0].pessoaId, m.vendas[0].telefone], [null, null], nome);
+  }
+});
+
 test("hash de e-mail torto não derruba o pedido", async () => {
   const m = mundo({ contatos: [contato(1, { metaHashes: { em: ["torto"] } })] });
   await m.rodar();

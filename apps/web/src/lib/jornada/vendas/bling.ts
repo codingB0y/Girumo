@@ -121,9 +121,12 @@ export async function gravarPedidoDoBling(deps: DepsDoBling, tenantId: string, p
   const pessoaId = chaves.length === 0 ? null : await deps.identificar(tenantId, {
     visitante: null, visita: null, chaves, via: "bling", leadId: venda?.leadId ?? null, quando: em,
   });
+  // Só com o contato lido se sabe que a venda não é de ninguém: o pedido pode ter passado de uma cliente para o balcão.
+  const semPessoa = !esquecida && contato !== undefined && chaves.length === 0;
+  const serve = !esquecida && !semPessoa && telefoneDePessoa(telefone, lote.telefonesDaLoja) !== null;
   await deps.gravarVenda(tenantId, {
     fonte: venda && p.orderId ? { blingOrderId: p.id, orderId: p.orderId } : { blingOrderId: p.id },
-    situacao, em, valor, telefone: !esquecida && telefone && telefoneDePessoa(telefone, lote.telefonesDaLoja) ? telefone : null, pessoaId,
+    situacao, em, valor, telefone: serve ? telefone : null, pessoaId, ...(semPessoa ? { semPessoa } : {}),
   });
 }
 
