@@ -51,19 +51,19 @@ export function ouvirCliques(ouvir: Ouvir, registrar: Registrar, contexto: () =>
     return link;
   }
 
-  function vigiar(a: Element, mudou?: (l: LinkLido) => void): void {
+  function vigiar(a: Element): void {
     let vezes = 0;
     const v = new MutationObserver(() =>
       tentar(() => {
         if (vezes++ >= VIGIA_VEZES) return v.disconnect();
-        const link = decorar(a);
-        if (link && mudou) mudou(link);
+        decorar(a);
       }),
     );
     v.observe(a, { attributes: true, attributeFilter: ["href"] });
     setTimeout(() => v.disconnect(), VIGIA_MS);
   }
 
+  let contar = (): void => undefined;
   function clicou(e: Event): void {
     const el = alvoDe(e);
     const clicado = el && el.closest(CLICAVEL);
@@ -74,21 +74,25 @@ export function ouvirCliques(ouvir: Ouvir, registrar: Registrar, contexto: () =>
     const perto = produtoPerto(el);
     let contou = false;
 
-    const contar = (link: LinkLido | null): void => {
+    // Só depois dos scripts da loja, que podem trocar o destino no próprio clique.
+    contar = (): void => {
       if (contou) return;
       contou = true;
+      const link = a && decorar(a);
       // O botão que abre o nosso chat pode dizer "WhatsApp", mas ainda não leva para lá.
-      const tipo = link ? link.tipo : clicado.hasAttribute("data-girumo-chat-abrir") ? "clique" : tipoDoTexto(rotulo);
+      const tipo = clicado.hasAttribute("data-girumo-chat-abrir") ? "clique" : link ? link.tipo : tipoDoTexto(rotulo);
       const nome = marcado && (marcado === clicado || tipo === "clique") ? marcado.getAttribute("data-girumo-evento") : "";
       const { t, l } = nome ? peloNome(nome, rotulo) : { t: tipo, l: rotulo };
       registrar(t, { rotulo: l, produto: perto || (DE_COMPRA.indexOf(t) >= 0 ? daPagina() : "") }, !!link && link.daLoja);
     };
 
-    const link = a && decorar(a);
-    if (a) vigiar(a, contar);
-    // "#" que o script da loja troca no próprio clique: espera a troca para saber o que é.
-    if (a && !link) setTimeout(() => tentar(() => contar(null)), 0);
-    else contar(link);
+    if (a) {
+      decorar(a);
+      vigiar(a);
+    }
+    // Se um script segurar o clique antes de ele chegar à janela.
+    const deste = contar;
+    setTimeout(() => tentar(deste), 0);
   }
 
   ouvir("pointerdown", (e) => {
@@ -99,4 +103,5 @@ export function ouvirCliques(ouvir: Ouvir, registrar: Registrar, contexto: () =>
     vigiar(a);
   });
   ouvir("click", clicou);
+  ouvir("click", () => contar(), true);
 }

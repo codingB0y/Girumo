@@ -237,6 +237,34 @@ test("página, troca de endereço e cada clique: um evento cada, sem valor de ca
   expect(c.pacotes[0]).toMatchObject({ k: CHAVE, c: 0, o: { w: "site", h: "loja-exemplo.com.br", p: "/kit" } });
 });
 
+test("o tipo do clique é o do destino final, e o que abre o chat não é WhatsApp", async ({ page }) => {
+  c.por(
+    `${LOJA}/`,
+    `<a id="troca" href="/carrinho">Fechar pedido</a>
+     <a id="presa" href="/carrinho">Fechar</a>
+     <a id="chat" data-girumo-chat-abrir href="https://wa.me/5511900000000">Chame no WhatsApp</a>
+     <script>
+       addEventListener("click", function (e) { e.preventDefault(); });
+       document.getElementById("troca").onclick = function () { this.href = "${PAGAR}/r/ABC123DEF4:2"; };
+       document.getElementById("presa").onclick = function (e) { this.href = "${PAGAR}/r/ABC123DEF4"; e.preventDefault(); e.stopPropagation(); };
+     </script>`,
+  );
+  await page.goto(`${LOJA}/`);
+  await ligada(page);
+  for (const id of ["troca", "presa", "chat"]) await page.locator(`#${id}`).click();
+  await soltar(page);
+  await expect.poll(() => c.tipos()).toEqual(["pagina", "checkout", "checkout", "clique"]);
+});
+
+test("produto que o site desenha depois do carregamento", async ({ page }) => {
+  c.por(`${LOJA}/`, `<script>setTimeout(function () { document.body.insertAdjacentHTML("beforeend", '<div data-sku="SKU-7">Kit</div>'); }, 300)</script>`);
+  await page.goto(`${LOJA}/`);
+  await ligada(page);
+  await page.waitForTimeout(1500);
+  await soltar(page);
+  await expect.poll(() => c.eventos.map((e) => [e.t, e.r])).toEqual([["pagina", undefined], ["produto", "SKU-7"]]);
+});
+
 test("vídeo: 3 segundos, metade e fim, uma vez cada; vídeo de fundo não conta", async ({ page }) => {
   c.por(`${LOJA}/video`, `<video id="v"></video><video id="fundo" autoplay muted loop></video>`);
   await page.goto(`${LOJA}/video`);
@@ -293,7 +321,9 @@ test("Yampi: o script da loja reescreve o href no mesmo toque, antes ou depois d
   expect(page.url()).toBe(`${novo}&metadata[gj]=${g}`);
 });
 
-test("o envio do formulário segue sem esperar o coletor, e o `sendBeacon` de verdade chega na saída", async ({ page }) => {
+test("o envio do formulário segue sem esperar o coletor, e o `sendBeacon` de verdade chega na saída", async ({ page, context }) => {
+  // Aqui a rede é a de verdade.
+  await context.unrouteAll();
   const recebidos: { corpo: string; tipo?: string }[] = [];
   const servidor = createServer((req, res) => {
     if (req.url === "/j/t.js") return res.setHeader("content-type", "application/javascript").end(readFileSync(`${PUBLICO}/j/t.js`));
@@ -316,11 +346,12 @@ test("o envio do formulário segue sem esperar o coletor, e o `sendBeacon` de ve
     await page.locator("#nome").fill("Ana");
     await page.locator("#ir").click();
     await page.waitForURL("**/obrigada?nome=Ana");
-    await expect.poll(() => recebidos.length).toBeGreaterThan(0);
+    const corpos = () => recebidos.map((r) => r.corpo).join();
+    await expect.poll(corpos).toContain('"t":"form"');
     expect(recebidos[0].tipo).toMatch(/^text\/plain/);
-    c.receber(recebidos[0].corpo);
+    for (const r of recebidos) c.receber(r.corpo);
     expect(c.eventos.map((e) => [e.t, e.p])).toEqual(["pagina", "form_inicio", "clique", "form"].map((t) => [t, "/kit"]));
-    expect(recebidos[0].corpo).not.toContain("Ana");
+    expect(corpos()).not.toContain("Ana");
   } finally {
     servidor.closeAllConnections();
     servidor.close();
@@ -556,8 +587,10 @@ test("a etiqueta sai sozinha a cada 5 segundos, e as duas linhas juntas medem um
 });
 
 test.describe("dentro do w.js", () => {
-  const recebidas = (page: Page) =>
-    page.frame({ url: `${GIRUMO}/chat/${CHAT}` })!.evaluate(() => (window as unknown as { recebidas: Record<string, unknown>[] }).recebidas);
+  const recebidas = async (page: Page): Promise<Record<string, unknown>[]> =>
+    (await page
+      .frame({ url: `${GIRUMO}/chat/${CHAT}` })
+      ?.evaluate(() => (window as unknown as { recebidas: Record<string, unknown>[] }).recebidas)) ?? [];
 
   test("o `ola` leva a visita; com a configuração atrasada, ela vai num segundo `ola`", async ({ page }) => {
     c.por(`${LOJA}/`, "<h1>Loja</h1>", WJS);
@@ -571,6 +604,26 @@ test.describe("dentro do w.js", () => {
     expect(olas[1]).toEqual({ ...olas[0], jornada: { g, s } });
     await soltar(page);
     await expect.poll(() => c.pacotes[0]?.k).toBe(CHAT);
+  });
+
+  test("com a etiqueta ligada pelo `t.js`, a visita chega ao chat quando ele abre", async ({ page }) => {
+    c.por(`${LOJA}/`, "<h1>Loja</h1>", TJS + WJS.replace("async ", "defer "));
+    c.esperaDaConfig = 800;
+    await page.goto(`${LOJA}/`);
+    await ligada(page);
+    await page.evaluate(() => (window as unknown as { GirumoChat: { abrir(): void } }).GirumoChat.abrir());
+    const [g, s] = (await visita(page)).split(".");
+    await expect.poll(async () => (await recebidas(page)).map((m) => [m.tipo, m.jornada])).toEqual([
+      ["ola", undefined],
+      ["ola", { g, s }],
+      ["abrir", undefined],
+    ]);
+  });
+
+  test("um `window.Girumo` que é da loja não derruba o chat", async ({ page }) => {
+    c.por(`${LOJA}/`, "<script>window.Girumo = 'grupo'</script>", WJS);
+    await page.goto(`${LOJA}/`);
+    await expect.poll(async () => (await recebidas(page)).map((m) => m.tipo)).toEqual(["ola"]);
   });
 
   test("Jornada desligada: um `ola` só, igual ao de sempre, e o chat na página", async ({ page }) => {

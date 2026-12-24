@@ -35,7 +35,7 @@ const GRUPO_RE = /^(chat\.whatsapp\.com\/|whatsapp:\/\/chat\b)/;
 /** Com o número da loja. Sem número é botão de compartilhar: o código iria na mensagem para a amiga. */
 const CONVERSA_RE = /^(wa\.me\/\+?\d+\/?([?#]|$)|((api|web)\.whatsapp\.com\/|whatsapp:\/\/)[^#]*[?&]phone=(\+|%2B)?\d)/;
 /** Link curto e catálogo: é conversa com a loja, mas não aceita texto. */
-const ZAP_SEM_TEXTO_RE = /^(wa\.me\/\w|api\.whatsapp\.com\/message\/)/;
+const ZAP_SEM_TEXTO_RE = /^(wa\.me\/[\w+]|api\.whatsapp\.com\/message\/)/;
 /** `metadata[gj]`, com os colchetes escapados ou não. */
 const GJ = "metadata(?:\\[|%5[bB])gj(?:\\]|%5[dD])";
 /** Token da Yampi, com quantidade ou não. Com letra: `/r/2026122400` pode ser link de campanha da Girumo. */

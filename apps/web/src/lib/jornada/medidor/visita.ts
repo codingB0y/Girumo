@@ -120,7 +120,9 @@ export function chegar(p: NaChegada): Guardada {
     toqueDeDentro: toque >= 0 && toque < TOQUE_MS,
   };
   const deDentro = chegouDeDentro(chegada, hosts);
-  if (p.recarga) chegada.toqueDeDentro = true;
+  // Recarregar não é clique novo: sem marca, só os 30 minutos contam.
+  const marca = chegada.marca;
+  if (p.recarga) chegada.marca = "";
 
   let continua = lerVisita(armario, g, agora);
   if (gv) {
@@ -129,5 +131,5 @@ export function chegar(p: NaChegada): Guardada {
   if (continua) return Object.assign(continua.o ? {} : { o: direta.o, m: "" }, continua, { ultima: agora });
 
   direta.chave = p.nova();
-  return deDentro ? direta : Object.assign(direta, { marca: chegada.marca, o: cheia });
+  return deDentro ? direta : Object.assign(direta, { marca, o: cheia });
 }

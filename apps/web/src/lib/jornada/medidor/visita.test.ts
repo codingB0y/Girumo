@@ -77,6 +77,14 @@ test("de fora com outra campanha abre outra visita; o toque vencido também cont
   assert.equal(outra.o?.x?.gclid, "G1");
 });
 
+test("recarregar a página do anúncio não abre outra visita nem devolve o crédito a ele", () => {
+  const { a, chega } = cenario();
+  chega({ href: ANUNCIO, referrer: "https://l.instagram.com/", nova: () => S });
+  // Nesta mesma aba nasceu uma direta (30 minutos parada), ou outra aba abriu a de outro anúncio.
+  gravarVisita(a, { g: G, chave: G, marca: "", ultima: AGORA });
+  assert.equal(chega({ href: ANUNCIO, referrer: "https://l.instagram.com/", recarga: true }).chave, G);
+});
+
 test("parada há 30 minutos, chegando de dentro: a nova nasce direto, sem UTM e sem referrer", () => {
   const { w, a, chega } = cenario();
   gravarVisita(a, { ...chega({ href: ANUNCIO, nova: () => S }), t: 0 });

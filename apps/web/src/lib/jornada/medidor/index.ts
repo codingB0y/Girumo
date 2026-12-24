@@ -39,7 +39,8 @@ export type Girumo = {
 };
 export type JanelaDaGirumo = Window & { Girumo?: Girumo };
 
-export type Ouvir = (tipo: string, fn: (e: Event) => void) => void;
+/** Na captura, ou na bolha (depois dos scripts da página). */
+export type Ouvir = (tipo: string, fn: (e: Event) => void, bolha?: boolean) => void;
 /** `daLoja`: o toque foi em link da própria loja. */
 export type Registrar = (t: EventoDoPacote["t"], dados?: DadosDoEvento, daLoja?: boolean) => void;
 
@@ -48,7 +49,7 @@ const ENVIO_MS = 5000;
 const FILA_MAX = 200;
 const PRODUTO_MAX = 80;
 const VALOR_MAX = 9_999_999_999.99;
-/** O site que troca de endereço sem recarregar desenha a página depois. */
+/** O site que desenha no navegador põe o produto na página depois. */
 const DESENHO_MS = 1000;
 
 /** `GET /api/p/j/c/<chave>`. O que vier fora disto derruba a etiqueta, não o site. */
@@ -81,12 +82,12 @@ export function medir(w: JanelaDaGirumo, base: string, chave: string, aoLigar?: 
     tentar(() => fn(...a));
   };
 
-  const ouvir: Ouvir = (tipo, fn) => {
+  const ouvir: Ouvir = (tipo, fn, bolha) => {
     const f = seguro((e: Event) => {
-      if (desligado) w.removeEventListener(tipo, f, true);
+      if (desligado) w.removeEventListener(tipo, f, !bolha);
       else fn(e);
     });
-    w.addEventListener(tipo, f, true);
+    w.addEventListener(tipo, f, !bolha);
   };
 
   /** Confere a visita guardada (outra aba pode ter mudado) e renova os 30 minutos dela. */
@@ -185,8 +186,9 @@ export function medir(w: JanelaDaGirumo, base: string, chave: string, aoLigar?: 
     const primeira = !pagina;
     pagina = aqui.host + aqui.caminho;
     registrar("pagina");
-    if (!primeira) w.setTimeout(seguro(verProduto), DESENHO_MS);
-    else if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", seguro(verProduto));
+    w.setTimeout(seguro(verProduto), DESENHO_MS);
+    if (!primeira) return;
+    if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", seguro(verProduto));
     else verProduto();
   }
 

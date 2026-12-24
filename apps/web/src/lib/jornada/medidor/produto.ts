@@ -13,7 +13,9 @@ function unico(valores: (string | null)[]): string {
 
 export function produtoDaPagina(doc: Document): string {
   for (const nome of ATRIBUTOS_DO_PRODUTO) {
-    const v = unico(Array.from(doc.querySelectorAll(`[${nome}]`), (el) => el.getAttribute(nome)));
+    const valores: (string | null)[] = [];
+    doc.querySelectorAll(`[${nome}]`).forEach((el) => valores.push(el.getAttribute(nome)));
+    const v = unico(valores);
     if (v) return v;
   }
   const produtos: string[] = [];

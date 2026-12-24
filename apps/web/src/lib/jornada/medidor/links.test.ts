@@ -45,7 +45,7 @@ test("WhatsApp: mensagem maior que o teto do chat não perde nenhuma letra", () 
 });
 
 test("WhatsApp: sem conversa com a loja, ou sem texto que dê para escrever, o endereço não muda", () => {
-  for (const href of ["https://wa.me/message/ABCDEF123", "https://wa.me/c/5511900000000", "https://wa.me/5511900000000?text=%E0%A4%A"]) {
+  for (const href of ["https://wa.me/message/ABCDEF123", "https://wa.me/c/5511900000000", "https://wa.me/+55%2011%2090000-0000", "https://wa.me/5511900000000?text=%E0%A4%A"]) {
     assert.deepEqual(lerLink(href, C), { tipo: "whatsapp", href: null, daLoja: false }, href);
   }
   // Botão de compartilhar: a mensagem vai para uma amiga, e o código não é dela.

@@ -117,6 +117,7 @@ function iniciar(w: Janela): void {
   let overflowAntes: string | null = null;
   let pixelLigado = false;
   let contatoAvisado = false;
+  let jornadaDita = "";
   const leads: string[] = [];
 
   function enviar(m: DoCarregador): void {
@@ -181,9 +182,24 @@ function iniciar(w: Janela): void {
     }, DESISTE_MS);
   }
 
+  /** "" sem a Jornada. `window.Girumo` pode ser da própria loja, e aí não tem `visita`. */
+  function visitaDaJornada(): string {
+    try {
+      return w.Girumo!.visita();
+    } catch {
+      return "";
+    }
+  }
+
+  /** A visita nasceu depois do primeiro `ola` (ligada pelo `t.js`) ou trocou (30 minutos parada). */
+  function atualizarJornada(): void {
+    if (pronto && visitaDaJornada() !== jornadaDita) cumprimentar();
+  }
+
   /** Com a Jornada desligada, ou antes de ela responder, o `ola` é o de sempre. */
   function cumprimentar(): void {
-    const jornada = jornadaDaVisita(w.Girumo ? w.Girumo.visita() : "");
+    jornadaDita = visitaDaJornada();
+    const jornada = jornadaDaVisita(jornadaDita);
     const ola: DoCarregador = {
       girumoChat: 1,
       tipo: "ola",
@@ -211,6 +227,7 @@ function iniciar(w: Janela): void {
       return;
     }
     if (!pronto) return;
+    atualizarJornada();
     if (m.tipo === "tamanho") {
       pedido = m;
       aplicar();
@@ -237,6 +254,7 @@ function iniciar(w: Janela): void {
     abrir(contexto?: string): void {
       try {
         montar();
+        atualizarJornada();
         const c = typeof contexto === "string" && contexto ? contexto.slice(0, LIMITES_DA_MENSAGEM.contexto) : null;
         // Antes do DOM pronto não há iframe ainda: o pedido espera o `pronto` (depois de desistir, fica parado).
         if (quadro && pronto) enviar({ girumoChat: 1, tipo: "abrir", contexto: c });
