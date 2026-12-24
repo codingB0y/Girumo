@@ -60,7 +60,8 @@ export type BlocoRico =
   | { tipo: "tabela"; cabecalho: string[]; linhas: string[][] }
   /** `sku: ""` = ainda não escolhido. */
   /** Sem `foto`, vale a primeira do produto. `texto`: a frase da loja embaixo do preço. */
-  | { tipo: "produto"; sku: string; pecas?: string; foto?: ValorDeFoto | null; texto?: string }
+  /** `compacto`: só o botão, com o nome; os seguidos ficam na mesma linha. */
+  | { tipo: "produto"; sku: string; pecas?: string; foto?: ValorDeFoto | null; texto?: string; compacto?: true }
   | { tipo: "caixa"; estilo: "nota" | "etiqueta"; titulo: string; itens: string[] }
   | { tipo: "chamada" }
   | { tipo: "pergunta"; pergunta: string; resposta: string };

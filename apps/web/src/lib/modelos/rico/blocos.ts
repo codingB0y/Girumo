@@ -40,7 +40,7 @@ export const BLOCO = z.discriminatedUnion("tipo", [
   }),
   z.strictObject({
     tipo: z.literal("produto"), sku: z.union([z.literal(""), z.string().regex(SKU_RE)]), pecas: z.string().max(12).optional(),
-    foto: FOTO.nullable().optional(), texto: marcado(500).optional(),
+    foto: FOTO.nullable().optional(), texto: marcado(500).optional(), compacto: z.literal(true).optional(),
   }),
   z.strictObject({ tipo: z.literal("caixa"), estilo: z.enum(["nota", "etiqueta"]), titulo: marcado(120), itens: z.array(marcado(1000)).max(20) }),
   z.strictObject({ tipo: z.literal("chamada") }),

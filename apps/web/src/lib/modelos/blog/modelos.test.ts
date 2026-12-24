@@ -10,6 +10,10 @@ import type { ArtigoNaLista, BlocoRico, Modelo, ProdutoNaPagina } from "../tipos
 import { modeloArtigo } from "./artigo";
 import { modeloBlog } from "./lista";
 
+type LD = Record<string, unknown> & {
+  author: { name: string }; publisher: { name: string }; mainEntityOfPage: { "@id": string }; image: string; itemListElement: { name: string }[];
+};
+
 const marca = lerMarca({ nome: "Loja Exemplo", whatsapp: "11900000001", cnpj: "00000000000191", endereco: "Rua de Exemplo, 1" });
 const MAPA = {
   paginas: { "/": "no_ar", "/blog": "no_ar", "/catalogo": "no_ar", "/blog/outro": "no_ar", "/blog/terceiro": "no_ar" },
@@ -139,13 +143,21 @@ test("cartões de produto: preço por peça, economia contra o primeiro, esgotad
   assert.match(html, /<p class="kit-site-preco"><b>R\$ 20<\/b> a unidade · <span>R\$ 200<\/span> o pacote<\/p>/);
   assert.equal(contar(miolo(html), /class="kit-site-eco"/g), 1);
   assert.match(html, /<p class="kit-site-eco">Economize R\$ 40<\/p>/);
-  assert.match(html, /<a class="btn-comprar" href="https:\/\/pagar\.loja-exemplo\.com\.br\/a" data-girumo-produto="a"><span>Levar por R\$ 200<\/span><\/a>/);
+  assert.match(html, /<a class="btn-comprar" href="https:\/\/pagar\.loja-exemplo\.com\.br\/a" data-girumo-produto="a"><span class="rotulo">Levar por R\$ 200<\/span><\/a>/);
   assert.match(html, /<span class="acabou">Acabou<\/span>/);
   assert.match(html, /<a class="btn-comprar" href="https:\/\/wa\.me\/5511900000001\?text=[^"]*Pacote%20d/);
   assert.deepEqual(problemasDoHtml(html), []);
 
   const semNenhum = desenhar(modeloArtigo, { conteudo: corpo([p("oi"), bloco("oculto"), bloco("sumiu"), bloco("")]), produtos });
   assert.doesNotMatch(miolo(semNenhum), /kits-site|kit-site/);
+});
+
+test("produtos compactos viram uma linha de botões; o que sumiu não deixa nada", () => {
+  const compacto = (sku: string): BlocoRico => ({ tipo: "produto", sku, compacto: true });
+  const venda = { sacola: "s", links: { a: "https://pagar.loja-exemplo.com.br/a" } };
+  const html = desenhar(modeloArtigo, { conteudo: corpo([compacto("a"), compacto("sumiu")]), produtos: [produto("a")], venda });
+  assert.match(html, /<div class="kits-botoes"><a class="btn-comprar" href="[^"]+" data-girumo-produto="a"><span>Pacote a · <span class="rotulo">Comprar por R\$ 20<\/span><\/span><\/a><\/div>/);
+  assert.doesNotMatch(miolo(desenhar(modeloArtigo, { conteudo: corpo([p("x"), compacto("sumiu")]) })), /kits-botoes/);
 });
 
 test("link dentro do texto: de fora como está, da loja resolvido, o que não existe vira texto", () => {
@@ -212,7 +224,7 @@ test("dado para a busca: artigo e caminho até ele; sem título, nada", () => {
     url: "https://loja-exemplo.com.br/blog/atual",
     datas: { publicadoEm: "2026-10-30T12:00:00-03:00", atualizadoEm: "2026-10-31T12:00:00-03:00" },
   });
-  const [post, trilha] = modeloArtigo.dadosDaBusca!(c) as Record<string, any>[];
+  const [post, trilha] = modeloArtigo.dadosDaBusca!(c) as LD[];
   assert.equal(post["@type"], "BlogPosting");
   assert.equal(post.url, "https://loja-exemplo.com.br/blog/atual");
   assert.match(post.image, /^https:\/\/loja-exemplo\.com\.br\/_next\/image|^https:\/\/loja-exemplo\.com\.br\/api\/p\/media\//);
@@ -222,7 +234,7 @@ test("dado para a busca: artigo e caminho até ele; sem título, nada", () => {
   assert.equal(post.mainEntityOfPage["@id"], post.url);
   assert.deepEqual([post.articleSection, post.wordCount, post.timeRequired], ["Dicas", 3, "PT1M"]);
   assert.equal(trilha["@type"], "BreadcrumbList");
-  assert.deepEqual(trilha.itemListElement.map((i: any) => i.name), ["Início", "Blog", "Meu artigo"]);
+  assert.deepEqual(trilha.itemListElement.map((i: { name: string }) => i.name), ["Início", "Blog", "Meu artigo"]);
   assert.deepEqual(modeloArtigo.dadosDaBusca!(contexto(modeloArtigo, { conteudo: {} })), []);
 });
 

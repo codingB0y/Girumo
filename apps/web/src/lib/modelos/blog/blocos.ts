@@ -65,14 +65,17 @@ function fotoDoCartao(c: ContextoDaPagina, b: Bloco<"produto">, p: ProdutoNaPagi
   return p?.fotos[0] ? imagemDoProduto({ url: p.fotos[0].url, alt: p.nome }, tamanho) : "";
 }
 
-function botaoDoProduto(c: ContextoDaPagina, p: ProdutoNaPagina, total: number): string {
-  if (!p.temEstoque) return '<span class="acabou">Acabou</span>';
-  const rotulo = escapeHtml(textoCru(c.conteudo, "produto_botao") || "Comprar por {preco}").replaceAll("{preco}", () => reais(total));
-  if (c.modo === "previa") return `<a class="btn-comprar"><span>${rotulo}</span></a>`;
+/** `antes` = o nome do produto, no botão compacto. */
+function botaoDoProduto(c: ContextoDaPagina, p: ProdutoNaPagina, total: number, antes = ""): string {
+  if (!p.temEstoque) return antes ? "" : '<span class="acabou">Acabou</span>';
+  const comNome = (rotulo: string) =>
+    antes ? `<span>${antes} · <span class="rotulo">${rotulo}</span></span>` : `<span class="rotulo">${rotulo}</span>`;
+  const rotulo = comNome(escapeHtml(textoCru(c.conteudo, "produto_botao") || "Comprar por {preco}").replaceAll("{preco}", () => reais(total)));
+  if (c.modo === "previa") return `<a class="btn-comprar">${rotulo}</a>`;
   const link = c.venda && Object.hasOwn(c.venda.links, p.sku) ? c.venda.links[p.sku] : null;
-  if (link) return `<a class="btn-comprar" href="${escapeHtml(link)}" data-girumo-produto="${escapeHtml(p.sku)}"><span>${rotulo}</span></a>`;
+  if (link) return `<a class="btn-comprar" href="${escapeHtml(link)}" data-girumo-produto="${escapeHtml(p.sku)}">${rotulo}</a>`;
   const zap: ValorDeLink = { tipo: "whatsapp", mensagem: `Olá! Tenho interesse em ${p.nome}.` };
-  return ancora(c, zap, { classe: "btn-comprar" }, "<span>Pedir pelo WhatsApp</span>");
+  return ancora(c, zap, { classe: "btn-comprar" }, comNome("Pedir pelo WhatsApp"));
 }
 
 /** "" quando o produto saiu do catálogo ou foi escondido; na prévia, o lugar dele fica. */
@@ -87,8 +90,9 @@ function cartaoDoProduto(c: ContextoDaPagina, b: Bloco<"produto">, base: ReturnT
     ? `<p class="kit-site-preco"><b>${reais(total / pecas)}</b> ${unidade} · <span>${reais(total)}</span> ${inteiro}</p>`
     : `<p class="kit-site-preco"><b>${reais(total)}</b></p>`;
   const economia = p && pecas && base && base.bloco !== b ? Math.round(base.unidade * pecas * 100) - Math.round(total * 100) : 0;
+  const foto = fotoDoCartao(c, b, p);
   return (
-    `<article class="kit-site rv">${fotoDoCartao(c, b, p)}<div class="kit-site-txt"><${tag}>${escapeHtml(p?.nome ?? "Produto")}</${tag}>` +
+    `<article class="kit-site${foto ? "" : " sem-foto"} rv">${foto}<div class="kit-site-txt"><${tag}>${escapeHtml(p?.nome ?? "Produto")}</${tag}>` +
     (p?.vitrine.resumo ? `<p class="kit-site-qtd">${escapeHtml(p.vitrine.resumo)}</p>` : "") +
     preco +
     (economia > 0 ? `<p class="kit-site-eco">Economize ${reais(economia / 100)}</p>` : "") +
@@ -96,6 +100,11 @@ function cartaoDoProduto(c: ContextoDaPagina, b: Bloco<"produto">, base: ReturnT
     (p ? botaoDoProduto(c, p, total) : "") +
     "</div></article>"
   );
+}
+
+function botaoCompacto(c: ContextoDaPagina, b: Bloco<"produto">): string {
+  const p = visivel(c, b.sku);
+  return p ? botaoDoProduto(c, p, precoDeVenda(p), escapeHtml(p.nome)) : "";
 }
 
 /** A foto em `<figure>`; "" sem foto, para não sobrar moldura vazia. */
@@ -201,10 +210,13 @@ export function blocosDoArtigo(c: ContextoDaPagina, blocos: readonly BlocoRico[]
         saida.push(tabela(c, b));
         break;
       case "produto": {
-        const grupo = seguidos(blocos, i, (x) => x.tipo === "produto") as Bloco<"produto">[];
+        const compacto = b.compacto === true;
+        const grupo = seguidos(blocos, i, (x) => x.tipo === "produto" && (x.compacto === true) === compacto) as Bloco<"produto">[];
         i += grupo.length - 1;
-        const cartoes = c.escondidas.includes("produtos") ? "" : grupo.map((p) => cartaoDoProduto(c, p, base, nivel())).join("");
-        if (cartoes) saida.push(`<div class="kits-site">${cartoes}</div>`);
+        const cartoes = c.escondidas.includes("produtos")
+          ? ""
+          : grupo.map((p) => (compacto ? botaoCompacto(c, p) : cartaoDoProduto(c, p, base, nivel()))).join("");
+        if (cartoes) saida.push(`<div class="${compacto ? "kits-botoes" : "kits-site"}">${cartoes}</div>`);
         break;
       }
       case "caixa":
