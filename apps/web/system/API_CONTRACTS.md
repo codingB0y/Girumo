@@ -713,3 +713,13 @@ Panel only (`lojaDoChatNoPainel(req, "ler")`: owner, admin, operator; seller get
   - `links: { id: string; campanhaId: string; nome: string; mandaLeadNoLink: boolean }[]` — campaign master links (`/r/<campaign slug>`); `mandaLeadNoLink` = the link click already fires Lead.
 - 404 `{ error: "Chat não encontrado." }` — id of another store, unknown or malformed (checked before any other read).
 - 403 `{ error, code: "chat_disabled" }` — module off.
+
+## Jornada: estado para a tela (T2)
+
+`GET /api/jornada/status` — sessão do painel (dono, admin e operador; a vendedora recebe o 403 do mapa). A loja sai da
+sessão. Responde também com a Jornada desligada, sem cache:
+
+- `200 { "enabled": false }` — `tenant_settings.journey_enabled` não é `true`. Resultados fica como sempre foi.
+- `200 { "enabled": true, "temVisita": boolean }` — `temVisita`: a loja tem alguma visita medida (`origin` `etiqueta` ou
+  `servidor`); `false` mostra o aviso para instalar a etiqueta.
+- `500 { "error": "..." }` — a tela trata como desligada.

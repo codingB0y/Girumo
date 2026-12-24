@@ -588,3 +588,9 @@ branch `feat/google-ads-conectar-tela`.
 - quem reescrever `journey_merge`, `journey_forget` ou `journey_identify` (V1, C3) mantém a ordem das travas do topo da
   migração e a pessoa com `for no key update` (`for update` dá impasse com `journey_ingest`), e roda
   `infra/tests/jornada-rastro-check.sql` e `infra/tests/jornada-rastro-concorrencia.sh`.
+
+## Jornada T2: aba Funil
+
+Resultados de loja com a Jornada ligada ganha o funil em cima e a visão geral embaixo (`components/painel/resultados/funil/`,
+regras puras em `lib/jornada/tela-funil.ts`, estado em `GET /api/jornada/status`). T3 e T4 acrescentam a aba deles em
+`SECOES_DA_JORNADA` (`secoes-do-resultados.tsx`), cada um com a própria página em `/painel/resultados/<aba>`.
