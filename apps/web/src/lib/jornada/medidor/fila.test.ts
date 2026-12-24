@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { lerPacote, type EventoDoPacote } from "../pacote";
 import { G, S } from "./falsos";
-import { aparelho, comCookiesDaMeta, json, montarPacotes, type Cabeca } from "./fila";
+import { aparelho, comCookiesDaMeta, montarPacotes, type Cabeca } from "./fila";
 
 const CABECA: Cabeca = { v: 1, k: "gw_0123456789abcdef", g: G, s: S, c: 0, d: "c" };
 const evento = (i: number, muda: Partial<EventoDoPacote> = {}): EventoDoPacote => ({
@@ -42,17 +42,19 @@ test("entrada que sozinha passa do teto fica de fora; o evento vai", () => {
   assert.equal(p[0].o, undefined);
 });
 
-test("json ignora o que o site pendurou nos protótipos (`toJSON`, chave a mais) e o que é undefined", () => {
+test("o que o site pendurou nos protótipos não entra no pacote", () => {
   const O_ = Object.prototype as unknown as Record<string, unknown>;
   const A_ = Array.prototype as unknown as Record<string, unknown>;
   O_.intruso = 1;
   A_.toJSON = () => "estragado";
+  let textos: string[] = [];
   try {
-    assert.equal(json({ a: [1, "x\"y", { b: null }], c: undefined, d: true }), '{"a":[1,"x\\"y",{"b":null}],"d":true}');
+    textos = montarPacotes(CABECA, O, [evento(1), evento(2, { l: undefined })]);
   } finally {
     delete O_.intruso;
     delete A_.toJSON;
   }
+  assert.equal(lidos(textos)[0].e.length, 2);
 });
 
 test("fbp e fbc saem do cookie na hora, e só no formato da Meta", () => {

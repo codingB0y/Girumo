@@ -10,8 +10,13 @@
  */
 import type { Aparencia, OrigemDaVisita } from "../tipos";
 
+/** Chave do visitante e da visita (`lib/jornada/codigo.ts`). */
+export type JornadaDaVisita = { g: string; s: string };
+
 export type DoCarregador =
-  | { girumoChat: 1; tipo: "ola"; origem: OrigemDaVisita; celular: boolean; inline: boolean; largura: number }
+  | { girumoChat: 1; tipo: "ola"; origem: OrigemDaVisita; celular: boolean; inline: boolean; largura: number;
+      /** A visita da Jornada, quando a loja a tem ligada. */
+      jornada?: JornadaDaVisita }
   | { girumoChat: 1; tipo: "abrir"; contexto: string | null }
   | { girumoChat: 1; tipo: "fechar" }
   | { girumoChat: 1; tipo: "pixel"; lead: boolean } // o fbq existia e foi chamado
@@ -168,6 +173,12 @@ export function aparenciaLimpa(bruto: unknown): Aparencia | null {
   };
 }
 
+/** `<visitante>.<visita>` separado, ou `null`. As duas chaves no formato de `lib/jornada/codigo.ts` (o teste trava). */
+export function jornadaDaVisita(visita: string): JornadaDaVisita | null {
+  const m = /^([0-9a-hjkmnp-tv-z]{26})\.([0-9a-hjkmnp-tv-z]{26})$/.exec(visita);
+  return m ? { g: m[1], s: m[2] } : null;
+}
+
 /** O que a conversa aceita do carregador. */
 export function lerDoCarregador(dado: unknown): DoCarregador | null {
   const m = objeto(dado);
@@ -175,7 +186,12 @@ export function lerDoCarregador(dado: unknown): DoCarregador | null {
   if (m.tipo === "ola") {
     const largura = inteiro(m.largura);
     if (typeof m.celular !== "boolean" || typeof m.inline !== "boolean" || largura === undefined) return null;
-    return { girumoChat: 1, tipo: "ola", origem: origemLimpa(m.origem), celular: m.celular, inline: m.inline, largura };
+    const ola: DoCarregador = { girumoChat: 1, tipo: "ola", origem: origemLimpa(m.origem), celular: m.celular, inline: m.inline, largura };
+    // Campo que chegou torto não derruba a conversa: ela segue sem a visita.
+    const j = objeto(m.jornada);
+    const jornada = j && jornadaDaVisita(`${j.g}.${j.s}`);
+    if (jornada) ola.jornada = jornada;
+    return ola;
   }
   if (m.tipo === "abrir") return { girumoChat: 1, tipo: "abrir", contexto: cortado(m.contexto, L.contexto) };
   if (m.tipo === "fechar") return { girumoChat: 1, tipo: "fechar" };

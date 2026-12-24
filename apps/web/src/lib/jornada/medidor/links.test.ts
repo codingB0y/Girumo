@@ -9,7 +9,8 @@ const G = "7k3f2abcdefghjkmnpqrstvwxy";
 const S = "8m4g3abcdefghjkmnpqrstvwxy";
 const AGORA = new Date("2026-12-24T12:00:00Z");
 const C: ContextoDoLink = {
-  pagina: "https://loja-exemplo.com.br/kit",
+  base: "https://loja-exemplo.com.br/kit",
+  aqui: "loja-exemplo.com.br",
   dominios: ["loja-exemplo.com.br", "www.loja-exemplo.com.br", "links.loja-exemplo.com.br", "www.girumo.com.br"],
   checkout: ["pagar.loja-exemplo.com.br"],
   visitante: G,

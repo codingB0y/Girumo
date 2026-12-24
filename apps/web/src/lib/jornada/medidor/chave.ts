@@ -2,13 +2,17 @@
  * Onde a etiqueta guarda as coisas no navegador: `localStorage`, que é só daquele endereço, e cookie, que vale para
  * todos os endereços da loja e que o servidor lê. Navegador que nega um deles, ou os dois: segue sem lembrar.
  */
-import { lerCookie } from "../../chat/widget/origem";
-import { isFirstPartyHost } from "../../custom-domains/host";
 import { CHAVE_RE } from "../codigo";
+import { tentar } from "./tentar";
 
-const CHAVE_DIAS = 400;
-/** A resposta do aviso dura o mesmo que a chave. */
-const LONGO_S = CHAVE_DIAS * 24 * 3600;
+/** 400 dias, o teto dos navegadores: a chave e a resposta do aviso. */
+const LONGO_S = 34_560_000;
+
+/** Os nomes que passam aqui são os nossos e os da Meta: nenhum tem sinal de regex. */
+export function lerCookie(cookies: string, nome: string): string | null {
+  const m = new RegExp(`(?:^|; )${nome}=([^;]*)`).exec(cookies);
+  return m && m[1];
+}
 
 export type JanelaDoArmario = { localStorage: Storage; document: { cookie: string } };
 export type Armario = {
@@ -20,62 +24,47 @@ export type Armario = {
   gravarCookie(nome: string, valor: string, segundos: number): void;
 };
 
+/** Os hosts de `FIRST_PARTY_HOST_PATTERN` (`custom-domains/host.ts`), que pesaria no pacote (o teste trava os dois iguais). */
+const DA_CASA_RE = /^[\d.]+$|(^|\.)((girumo|hubflow)\.com\.br|vercel\.app|localhost)$/;
+const DA_GIRUMO_RE = /(^|\.)girumo\.com\.br$/;
+
 /** No host da Girumo, que é o mesmo para todas as lojas, todo nome leva a marca da loja. */
 export function sufixoDaLoja(host: string, scriptDaquiMesmo: boolean, loja: string): string {
-  const daGirumo = /(^|\.)girumo\.com\.br$/.test(host) || (scriptDaquiMesmo && isFirstPartyHost(host));
-  return daGirumo ? `_${loja}` : "";
+  return DA_GIRUMO_RE.test(host) || (scriptDaquiMesmo && DA_CASA_RE.test(host)) ? `_${loja}` : "";
 }
 
-/** O endereço autorizado mais curto que contém a página: o cookie vale para ele e para os de baixo. */
+/** O endereço autorizado mais curto que contém a página: o cookie vale para ele e para os de baixo. Fora do host da Girumo. */
 export function dominioDoCookie(host: string, dominios: readonly string[]): string | null {
-  const cabem = dominios
-    .map((d) => d.replace(/^www\./, ""))
-    .filter((d) => d.indexOf(".") > 0 && !/(^|\.)girumo\.com\.br$/.test(d) && (d === host || host.slice(-d.length - 1) === `.${d}`));
-  return cabem.sort((a, b) => a.length - b.length)[0] || null;
+  return (
+    dominios
+      .map((d) => d.replace(/^www\./, ""))
+      .filter((d) => `.${host}`.endsWith(`.${d}`))
+      .sort((a, b) => a.length - b.length)[0] || null
+  );
 }
 
 export function abrirArmario(w: JanelaDoArmario, sufixo: string, dominio: string | null): Armario {
-  const daqui = (nome: string): string | null => {
-    try {
-      return lerCookie(w.document.cookie, `_gj${nome}${sufixo}`);
-    } catch {
-      return null;
-    }
-  };
+  const daqui = (nome: string) => tentar(() => lerCookie(w.document.cookie, `_gj${nome}${sufixo}`));
   return {
-    ler(nome) {
-      try {
-        return w.localStorage.getItem(`girumo_${nome}${sufixo}`);
-      } catch {
-        return null;
-      }
-    },
+    ler: (nome) => tentar(() => w.localStorage.getItem(`girumo_${nome}${sufixo}`)),
     gravar(nome, valor) {
-      try {
-        w.localStorage.setItem(`girumo_${nome}${sufixo}`, valor);
-      } catch {
-        // Cheio ou negado.
-      }
+      tentar(() => w.localStorage.setItem(`girumo_${nome}${sufixo}`, valor));
     },
     lerCookie: daqui,
     gravarCookie(nome, valor, segundos) {
-      try {
+      tentar(() => {
         const cookie = `_gj${nome}${sufixo}=${valor}; path=/; max-age=${segundos}; samesite=lax; secure`;
         if (dominio) w.document.cookie = `${cookie}; domain=${dominio}`;
         // Domínio recusado (sufixo público), ou um cookie só desta página na frente.
         if (!dominio || daqui(nome) !== valor) w.document.cookie = cookie;
-      } catch {
-        // Negado.
-      }
+      });
     },
   };
 }
 
-const chaveValida = (v: string | null): string | null => (v && CHAVE_RE.test(v) ? v : null);
-
 /** A chave do visitante. O cookie primeiro: é o que os outros endereços da loja e o servidor leem. */
 export function lerChave(a: Armario): string | null {
-  return chaveValida(a.lerCookie("")) || chaveValida(a.ler("g"));
+  return [a.lerCookie(""), a.ler("g")].filter((v) => v && CHAVE_RE.test(v))[0] || null;
 }
 
 export function gravarChave(a: Armario, chave: string): void {
@@ -84,15 +73,13 @@ export function gravarChave(a: Armario, chave: string): void {
   if (a.lerCookie("") !== chave) a.gravarCookie("", chave, LONGO_S);
 }
 
-/** 1 pode, 2 só medir; `cv`: a versão do aviso respondido. */
-export type Resposta = { c: 1 | 2; cv: number };
-
-export function lerResposta(a: Armario): Resposta | null {
-  const m = /^([12])\.(\d{1,9})$/.exec(a.lerCookie("c") || a.ler("c") || "");
-  return m ? { c: m[1] === "1" ? 1 : 2, cv: Number(m[2]) } : null;
+/** A resposta do aviso, como fica guardada: `<1|2>.<versão respondida>` (1 pode, 2 só medir). */
+export function lerResposta(a: Armario): string | null {
+  const v = a.lerCookie("c") || a.ler("c") || "";
+  return /^[12]\.\d{1,9}$/.test(v) ? v : null;
 }
 
-export function gravarResposta(a: Armario, c: 1 | 2, versao: number): void {
-  a.gravar("c", `${c}.${versao}`);
-  a.gravarCookie("c", `${c}.${versao}`, LONGO_S);
+export function gravarResposta(a: Armario, resposta: string): void {
+  a.gravar("c", resposta);
+  a.gravarCookie("c", resposta, LONGO_S);
 }

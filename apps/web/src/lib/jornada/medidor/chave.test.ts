@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { isFirstPartyHost } from "../../custom-domains/host";
 import { abrirArmario, dominioDoCookie, gravarChave, gravarResposta, lerChave, lerResposta, sufixoDaLoja } from "./chave";
 import { G, S, janelaFalsa } from "./falsos";
 
@@ -16,14 +17,19 @@ test("sufixo: só no host da Girumo, que é o mesmo para todas as lojas", () => 
   assert.equal(sufixoDaLoja("girumo.com.br.loja-exemplo.com.br", false, "abcd1234"), "");
 });
 
+test("os hosts da casa são os do middleware", () => {
+  for (const h of ["localhost", "a.localhost", "127.0.0.1", "192.168.0.10", "www.girumo.com.br", "girumo.com.br", "app.hubflow.com.br", "x-y.vercel.app", "loja-exemplo.com.br", "vercel.app.loja-exemplo.com.br", "minhagirumo.com.br", "1a.com"]) {
+    assert.equal(sufixoDaLoja(h, true, "a") !== "", isFirstPartyHost(h), h);
+  }
+});
+
 test("domínio do cookie: o autorizado mais curto que contém a página, nunca o de outro", () => {
   const dominios = ["www.loja-exemplo.com.br", "loja-exemplo.com.br", "outra.com.br", "www.girumo.com.br"];
   assert.equal(dominioDoCookie("catalogo.loja-exemplo.com.br", dominios), "loja-exemplo.com.br");
   assert.equal(dominioDoCookie("www.loja-exemplo.com.br", dominios), "loja-exemplo.com.br");
   assert.equal(dominioDoCookie("loja-exemplo.com.br", dominios), "loja-exemplo.com.br");
+  assert.equal(dominioDoCookie("localhost", dominios), null);
   assert.equal(dominioDoCookie("minhaloja-exemplo.com.br", dominios), null);
-  assert.equal(dominioDoCookie("www.girumo.com.br", ["www.girumo.com.br"]), null);
-  assert.equal(dominioDoCookie("localhost", ["localhost"]), null);
 });
 
 test("a chave mora no cookie e no localStorage; um repõe o outro", () => {
@@ -65,7 +71,7 @@ test("navegador que nega tudo: nada lança e nada é lembrado", () => {
   const nega = { get localStorage(): Storage { throw new Error("negado"); }, document: { get cookie(): string { throw new Error("negado"); }, set cookie(_v: string) { throw new Error("negado"); } } };
   const a = abrirArmario(nega, "", null);
   gravarChave(a, G);
-  gravarResposta(a, 1, 3);
+  gravarResposta(a, "1.3");
   assert.equal(lerChave(a), null);
   assert.equal(lerResposta(a), null);
 });
@@ -84,10 +90,10 @@ test("duas lojas no mesmo host não se enxergam", () => {
 test("a resposta do aviso: `<1|2>.<versão>` nos dois lugares", () => {
   const w = janelaFalsa();
   const a = abrirArmario(w, "", null);
-  gravarResposta(a, 2, 7);
+  gravarResposta(a, "2.7");
   assert.equal(w.local.girumo_c, "2.7");
   assert.equal(w.potes._gjc, "2.7");
-  assert.deepEqual(lerResposta(a), { c: 2, cv: 7 });
+  assert.equal(lerResposta(a), "2.7");
   for (const torta of ["3.1", "1", "1.x", "1.99999999999"]) {
     w.potes._gjc = torta;
     w.local.girumo_c = torta;

@@ -1,0 +1,102 @@
+/**
+ * Cliques. O link é decorado no `pointerdown` e no `click`, na captura, e de novo se o script da loja reescrever o
+ * `href` no mesmo toque. Nada aqui segura o clique, e de campo não se lê nada: só `href`, `data-*` e o texto do botão.
+ */
+import { TIPOS_DE_EVENTO } from "../tipos";
+import { lerLink, rotuloLimpo, tipoDoTexto, type ContextoDoLink, type LinkLido } from "./links";
+import { ATRIBUTOS_DO_PRODUTO } from "./produto";
+import { tentar } from "./tentar";
+import type { Ouvir, Registrar } from "./index";
+
+const CLICAVEL = "a,button,[role=button],[type=button],[type=submit],[data-girumo-evento]";
+const CAMPOS = "input,textarea,select,[contenteditable]";
+/** Quanto tempo o link continua vigiado depois do toque. */
+const VIGIA_MS = 1500;
+/** Dois scripts trocando o mesmo `href` sem parar: um deles tem de desistir. */
+const VIGIA_VEZES = 5;
+/** Fora destes, o produto só conta quando está em volta do botão. */
+const DE_COMPRA = ["whatsapp", "sacola", "frete", "checkout"];
+
+/** O tipo que o nome diz; nome que não é tipo vira `clique` com o nome no rótulo. */
+export function peloNome(nome: string, rotulo?: string): { t: Parameters<Registrar>[0]; l?: string } {
+  const t = TIPOS_DE_EVENTO.filter((x) => x === nome)[0];
+  return t ? { t, l: rotulo } : { t: "clique", l: nome };
+}
+
+function alvoDe(e: Event): Element | null {
+  const alvo = ((e.composedPath && e.composedPath()[0]) || e.target) as Element | null;
+  return alvo && typeof alvo.closest === "function" ? alvo : null;
+}
+
+function rotuloDe(el: Element): string {
+  const dito = el.getAttribute("aria-label");
+  if (dito) return rotuloLimpo(dito);
+  if (el.matches(CAMPOS) || el.querySelector(CAMPOS) || (el as HTMLElement).isContentEditable) return "";
+  return rotuloLimpo(el.textContent || "");
+}
+
+function produtoPerto(el: Element): string {
+  for (const nome of ATRIBUTOS_DO_PRODUTO) {
+    const dono = el.closest(`[${nome}]`);
+    const v = dono && dono.getAttribute(nome);
+    if (v) return v;
+  }
+  return "";
+}
+
+export function ouvirCliques(ouvir: Ouvir, registrar: Registrar, contexto: () => ContextoDoLink, daPagina: () => string): void {
+  function decorar(a: Element): LinkLido | null {
+    const link = lerLink(a.getAttribute("href") || "", contexto());
+    if (link && link.href) a.setAttribute("href", link.href);
+    return link;
+  }
+
+  function vigiar(a: Element, mudou?: (l: LinkLido) => void): void {
+    let vezes = 0;
+    const v = new MutationObserver(() =>
+      tentar(() => {
+        if (vezes++ >= VIGIA_VEZES) return v.disconnect();
+        const link = decorar(a);
+        if (link && mudou) mudou(link);
+      }),
+    );
+    v.observe(a, { attributes: true, attributeFilter: ["href"] });
+    setTimeout(() => v.disconnect(), VIGIA_MS);
+  }
+
+  function clicou(e: Event): void {
+    const el = alvoDe(e);
+    const clicado = el && el.closest(CLICAVEL);
+    if (!el || !clicado) return;
+    const a = el.closest("a");
+    const marcado = el.closest("[data-girumo-evento]");
+    const rotulo = rotuloDe(clicado);
+    const perto = produtoPerto(el);
+    let contou = false;
+
+    const contar = (link: LinkLido | null): void => {
+      if (contou) return;
+      contou = true;
+      // O botão que abre o nosso chat pode dizer "WhatsApp", mas ainda não leva para lá.
+      const tipo = link ? link.tipo : clicado.hasAttribute("data-girumo-chat-abrir") ? "clique" : tipoDoTexto(rotulo);
+      const nome = marcado && (marcado === clicado || tipo === "clique") ? marcado.getAttribute("data-girumo-evento") : "";
+      const { t, l } = nome ? peloNome(nome, rotulo) : { t: tipo, l: rotulo };
+      registrar(t, { rotulo: l, produto: perto || (DE_COMPRA.indexOf(t) >= 0 ? daPagina() : "") }, !!link && link.daLoja);
+    };
+
+    const link = a && decorar(a);
+    if (a) vigiar(a, contar);
+    // "#" que o script da loja troca no próprio clique: espera a troca para saber o que é.
+    if (a && !link) setTimeout(() => tentar(() => contar(null)), 0);
+    else contar(link);
+  }
+
+  ouvir("pointerdown", (e) => {
+    const el = (e as PointerEvent).button > 1 ? null : alvoDe(e);
+    const a = el && el.closest("a");
+    if (!a) return;
+    decorar(a);
+    vigiar(a);
+  });
+  ouvir("click", clicou);
+}

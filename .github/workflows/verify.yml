@@ -361,7 +361,7 @@ jobs:
             { echo "::error::nenhum teste de integracao rodou de verdade (pulado ou fora do glob)"; exit 1; }
 
       - if: steps.credenciais.outputs.tem == 'true'
-        run: npm --workspace apps/web exec -- playwright install --with-deps chromium
+        run: npm --workspace apps/web exec -- playwright install --with-deps chromium webkit
 
       # O build precisa das NEXT_PUBLIC_*: elas sao embutidas no bundle, entao
       # defini-las so no passo do teste chegaria tarde demais.

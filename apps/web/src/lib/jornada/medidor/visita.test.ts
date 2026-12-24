@@ -6,7 +6,6 @@ import { classificarEntrada } from "../entrada";
 import { lerPacote } from "../pacote";
 import { abrirArmario } from "./chave";
 import { G, S, S2, janelaFalsa } from "./falsos";
-import { json } from "./fila";
 import { chegar, entradaDaUrl, gravarVisita, lerVisita, novaDireta, type Guardada, type NaChegada } from "./visita";
 
 const AGORA = Date.UTC(2026, 11, 24, 12);
@@ -39,7 +38,7 @@ test("a entrada sai da URL e do referrer, no formato que o coletor aceita", () =
   });
   assert.equal(entradaDaUrl("file:///c:/kit.html", "", "site"), null);
   const pacote = { v: 1, k: "gs_0123456789abcdef", g: G, s: S, c: 0, d: "c", o: e, e: [{ i: "0123456789abcdef", t: "pagina", a: AGORA, h: "loja-exemplo.com.br", p: "/kit" }] };
-  assert.equal(lerPacote(json(pacote)).ok, true);
+  assert.equal(lerPacote(JSON.stringify(pacote)).ok, true);
   assert.equal(classificarEntrada(e!).tipo, "pago");
 });
 

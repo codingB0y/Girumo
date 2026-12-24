@@ -4,7 +4,8 @@ import { test } from "node:test";
 import { ID_DO_ROTEIRO_RE, ID_PUBLICO_RE } from "@/lib/chat/schema";
 import type { OrigemDaVisita } from "@/lib/chat/tipos";
 
-import { ID_DO_CHAT_RE, ID_DO_NO_RE, LIMITES_DA_MENSAGEM, lerDaConversa, lerDoCarregador, origemLimpa } from "./mensagens";
+import { CHAVE_RE } from "../../jornada/codigo";
+import { ID_DO_CHAT_RE, ID_DO_NO_RE, LIMITES_DA_MENSAGEM, jornadaDaVisita, lerDaConversa, lerDoCarregador, origemLimpa } from "./mensagens";
 
 const ORIGEM: OrigemDaVisita = {
   pagina: "https://loja-exemplo.com.br/kits?utm_source=meta",
@@ -72,6 +73,19 @@ test("do carregador: sem a marca, tipo desconhecido ou campo de tipo errado é n
   ]) {
     assert.equal(lerDoCarregador(ruim), null, JSON.stringify(ruim));
   }
+});
+
+test("ola: a visita da Jornada é opcional, lida pelo nome, e torta não derruba a conversa", () => {
+  const ola = { girumoChat: 1, tipo: "ola", origem: ORIGEM, celular: true, inline: false, largura: 390 };
+  const g = "7k3f2abcdefghjkmnpqrstvwxy";
+  const s = "8m4g3abcdefghjkmnpqrstvwxy";
+  assert.ok(CHAVE_RE.test(g) && CHAVE_RE.test(s));
+  assert.deepEqual(lerDoCarregador({ ...ola, jornada: { g, s, x: 1 } }), { ...ola, jornada: { g, s } });
+  for (const jornada of [null, "x", {}, { g }, { g, s: "curta" }, { g: s.toUpperCase(), s }, { g: 1, s: 2 }, { g: `${g}.${s}`, s }]) {
+    assert.deepEqual(lerDoCarregador({ ...ola, jornada }), ola, JSON.stringify(jornada));
+  }
+  assert.deepEqual(jornadaDaVisita(`${g}.${s}`), { g, s });
+  assert.equal(jornadaDaVisita(""), null);
 });
 
 test("origem: sempre com todas as chaves, texto cortado no teto, o que não é texto vira null", () => {

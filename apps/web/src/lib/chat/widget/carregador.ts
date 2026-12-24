@@ -3,15 +3,16 @@
  * `<script async src="https://www.girumo.com.br/chat/w.js" data-girumo-chat="gw_…"></script>`.
  *
  * Convivência com um site que não é nosso:
- * - nada lança para fora (tudo em `try/catch`); a única global é `window.GirumoChat`;
+ * - nada lança para fora (tudo em `try/catch`); as globais são `window.GirumoChat` e, da Jornada, `window.Girumo`;
  * - estilo só no iframe, por CSSOM (`style.setProperty` com `important`): a CSP do site não barra CSSOM e
  *   o `!important` do nosso estilo em linha vence o CSS do site;
  * - o iframe fica sem tamanho e invisível até o `pronto`. Site fora da lista: o navegador barra o documento
  *   (`frame-ancestors`), o `pronto` nunca chega e o iframe sai depois de `DESISTE_MS`;
  * - `postMessage` só para a origem do script, e só obedece mensagem do nosso iframe e dessa origem.
  */
+import { medir, type JanelaDaGirumo } from "../../jornada/medidor";
 import { abrirWhatsapp, ehCelular } from "./abrir-whatsapp";
-import { ID_DO_CHAT_RE, LIMITES_DA_MENSAGEM, type DaConversa, type DoCarregador } from "./mensagens";
+import { ID_DO_CHAT_RE, LIMITES_DA_MENSAGEM, jornadaDaVisita, type DaConversa, type DoCarregador } from "./mensagens";
 import { CHAVE_DA_ORIGEM, lerGuardada, origemDaVisita, proximaOrigem, type OrigemGuardada } from "./origem";
 import { avisarContato, avisarLead, avisarParada, type JanelaDoPixel } from "./pixel";
 import {
@@ -29,7 +30,7 @@ import {
 } from "./quadro";
 
 type GirumoChat = { abrir(contexto?: string): void; fechar(): void };
-type Janela = Window & { GirumoChat?: GirumoChat };
+type Janela = JanelaDaGirumo & { GirumoChat?: GirumoChat };
 
 /** O que não muda com o modo. */
 const FIXO: Estilo = {
@@ -93,6 +94,15 @@ function iniciar(w: Janela): void {
   const id = script.getAttribute("data-girumo-chat") || "";
   const base = baseDoScript(script.src, location.href);
   if (!base || !ID_DO_CHAT_RE.test(id)) return;
+
+  // Isolado do chat: o que der errado de um lado não alcança o outro. Se a visita só existir depois do `pronto`, vai num
+  // segundo `ola`, de que a conversa lê só ela.
+  try {
+    medir(w, base, id, cumprimentar);
+  } catch {
+    // O chat segue sem a Jornada.
+  }
+
   const semBalao = script.getAttribute("data-girumo-chat-balao") === "nao";
   const celular = ehCelular(navigator.userAgent);
   const origem = origemGuardada(Date.now());
@@ -171,20 +181,28 @@ function iniciar(w: Janela): void {
     }, DESISTE_MS);
   }
 
+  /** Com a Jornada desligada, ou antes de ela responder, o `ola` é o de sempre. */
+  function cumprimentar(): void {
+    const jornada = jornadaDaVisita(w.Girumo ? w.Girumo.visita() : "");
+    const ola: DoCarregador = {
+      girumoChat: 1,
+      tipo: "ola",
+      origem: origemDaVisita(origem, { pagina: location.href, cookies: document.cookie }),
+      celular,
+      inline: encaixe !== null,
+      largura: w.innerWidth,
+    };
+    if (jornada) ola.jornada = jornada;
+    enviar(ola);
+  }
+
   function receber(m: DaConversa): void {
     if (m.tipo === "pronto") {
       // Também depois de uma recarga do iframe: a conversa nova pede outro `ola`.
       pronto = true;
       pedido = null;
       w.clearTimeout(espera);
-      enviar({
-        girumoChat: 1,
-        tipo: "ola",
-        origem: origemDaVisita(origem, { pagina: location.href, cookies: document.cookie }),
-        celular,
-        inline: encaixe !== null,
-        largura: w.innerWidth,
-      });
+      cumprimentar();
       if (pendente) {
         enviar({ girumoChat: 1, tipo: "abrir", contexto: pendente.contexto });
         pendente = null;
