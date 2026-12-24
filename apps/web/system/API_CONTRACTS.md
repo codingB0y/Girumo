@@ -713,3 +713,39 @@ Panel only (`lojaDoChatNoPainel(req, "ler")`: owner, admin, operator; seller get
   - `links: { id: string; campanhaId: string; nome: string; mandaLeadNoLink: boolean }[]` — campaign master links (`/r/<campaign slug>`); `mandaLeadNoLink` = the link click already fires Lead.
 - 404 `{ error: "Chat não encontrado." }` — id of another store, unknown or malformed (checked before any other read).
 - 403 `{ error, code: "chat_disabled" }` — module off.
+
+## Jornada: a visita medida nas portas de contato (J6) — 24/12/2026
+
+A etiqueta dá a cada navegador uma chave de visitante e uma de visita: 26 caracteres cada, base32 de Crockford
+minúsculo (`^[0-9a-hjkmnp-tv-z]{26}$`). Todos os campos abaixo são opcionais e tolerantes: valor torto vale como
+ausente, nunca `400`. O que a Jornada grava roda depois da resposta e só com `journey_enabled` ligado; status e corpo
+das rotas não mudam.
+
+### POST /api/integracoes/cadastro — campo `visita`
+
+```jsonc
+{ "whatsapp": "62999998888", "page_url": "https://…", "event_id": "…", "visita": "<visitante>.<visita>" }
+```
+
+- `visita` é uma string, as duas chaves separadas por um ponto: o valor que `window.Girumo.visita()` da etiqueta
+  deve devolver.
+- Só o cadastro novo (`201`) liga a visita ao telefone. Sem `visita` e com `fbp`, vale o visitante da loja com esse
+  `_fbp` nas últimas 24 horas.
+
+### Chat do site — campo `jornada` em `sessao` e `concluir`
+
+```jsonc
+{ "…": "corpo de sempre", "jornada": { "g": "<visitante>", "s": "<visita>" } }
+```
+
+- `sessao`: com `site` presente, registra um evento `chat` na visita. `passo` não aceita o campo.
+- `concluir` qualificado (só o primeiro): liga a visita ao telefone e ao e-mail em hash.
+- `concluir` com destino `whatsapp`: o texto de `destino.https` e `destino.deep` ganha o código curto do visitante
+  (os 5 primeiros caracteres, maiúsculos): última linha `Código AT-Q·7K3F2`, ou `(7K3F2)` no fim quando o roteiro
+  não tem código. O texto continua com no máximo 1.000 caracteres. `resumo` e `codigo` da resposta não mudam.
+- A conversa de teste ignora o campo.
+
+### POST /api/p/lead
+
+Sem campo novo: a visita vem nos cookies do pedido (`_gj_<marca da loja>` e `_gjv_<marca>`; no domínio próprio
+valem também `_gj` e `_gjv`).
