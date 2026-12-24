@@ -79,6 +79,7 @@ function montar(muda: Partial<DepsDoColetor> = {}) {
     identificar: anotar("identificar", "p1" as string | null),
     origemParaCadastro: anotar("origemParaCadastro", null as Awaited<ReturnType<DepsDoColetor["origemParaCadastro"]>>),
     gravarCadastroDoFormulario: anotar("gravarCadastro", undefined),
+    juntarCadastroRepetido: anotar("juntar", undefined),
     depois: (tarefa) => {
       chamadas.push(["depois"]);
       tarefas.push(tarefa());
@@ -326,6 +327,15 @@ test("contato com telefone: visita, depois a origem, a linha e a pessoa, nesta o
     leadId: null,
     quando: AGORA,
   });
+});
+
+test("contato: junta com a linha do servidor da loja depois de gravar; um dos dois falhar não derruba o outro", async () => {
+  const m = await contato();
+  assert.deepEqual(m.achar("juntar"), [["juntar", LOJA, "+5511900000000"]]);
+  assert.ok(m.nomes().indexOf("juntar") > m.nomes().indexOf("gravarCadastro"));
+  const falhou = await contato({}, { juntarCadastroRepetido: async () => { throw new Error("site_captures: 57014"); } });
+  assert.equal(falhou.achar("identificar").length, 1);
+  assert.deepEqual((await contato({ t: undefined })).achar("juntar"), []);
 });
 
 test("contato só com e-mail identifica e não grava linha; inválidos são ignorados em silêncio", async () => {

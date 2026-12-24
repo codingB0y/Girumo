@@ -373,3 +373,53 @@ export async function gravarCadastroDoFormulario(tenantId: string, c: CadastroDo
     );
   if (error) throw falha("site_captures", error);
 }
+
+const REPETIDO_MS = 30 * 60_000;
+
+/**
+ * O mesmo telefone pelas duas portas em 30 minutos: o servidor da loja (`POST /api/integracoes/cadastro`) e o formulário
+ * do site. Fica a linha do servidor, que tem o link do grupo e o `cid`; se ela veio sem campanha, ganha a do formulário
+ * (só a UTM: clique e cookie dependem da resposta ao aviso).
+ *
+ * As duas portas gravam primeiro e chamam isto depois. O normal é as duas chegarem juntas: quem termina por último já vê
+ * as duas linhas, sem trava.
+ */
+export async function juntarCadastroRepetido(tenantId: string, whatsapp: string): Promise<void> {
+  const chave = chaveDoTelefone(whatsapp);
+  if (!chave) return;
+  const db = getSupabaseAdmin();
+  const de = new Date(Date.now() - REPETIDO_MS).toISOString();
+  const { data, error } = await db
+    .from("site_captures")
+    .select(`id, source, ${UTMS}`)
+    .eq("tenant_id", tenantId)
+    .eq("phone_key", chave)
+    .in("source", ["site", "form"])
+    .gte("created_at", de)
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
+    .limit(100);
+  if (error) throw falha("site_captures", error);
+  const linhas = (data ?? []) as unknown as (Utms & { id: string; source: string })[];
+  const doSite = linhas.find((l) => l.source === "site");
+  const doFormulario = linhas.filter((l) => l.source === "form");
+  if (!doSite || doFormulario.length === 0) return;
+
+  const comOrigem = doFormulario.find((l) => l.utm_source || l.utm_campaign);
+  if (comOrigem && !doSite.utm_source && !doSite.utm_campaign) {
+    const { utm_source, utm_medium, utm_campaign, utm_content, utm_term } = comOrigem;
+    const muda = await db
+      .from("site_captures")
+      .update({ utm_source, utm_medium, utm_campaign, utm_content, utm_term })
+      .eq("tenant_id", tenantId)
+      .eq("id", doSite.id);
+    if (muda.error) throw falha("site_captures", muda.error);
+  }
+  const apaga = await db
+    .from("site_captures")
+    .delete()
+    .eq("tenant_id", tenantId)
+    .eq("source", "form")
+    .in("id", doFormulario.map((l) => l.id));
+  if (apaga.error) throw falha("site_captures", apaga.error);
+}

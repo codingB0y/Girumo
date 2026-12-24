@@ -22,6 +22,7 @@ import {
   gravarCadastroDoFormulario,
   gravarPacote,
   identificar,
+  juntarCadastroRepetido,
   origemParaCadastro,
   respostaDoVisitante,
   type CorpoDaIngestao,
@@ -61,6 +62,7 @@ const DEPS = {
   identificar,
   origemParaCadastro,
   gravarCadastroDoFormulario,
+  juntarCadastroRepetido,
   /** Roda depois da resposta. */
   depois: (tarefa: () => Promise<unknown>): void => after(tarefa),
 };
@@ -355,14 +357,18 @@ export async function receberContato(req: Request, deps: DepsDoColetor = DEPS): 
         origem: podeIrAoMeta(admitido.site, contato, guardada) ? origem : semCliques(origem),
       });
     }
-    await deps.identificar(tenantId, {
-      visitante: contato.g,
-      visita: contato.s,
-      chaves,
-      via: "formulario",
-      leadId: null,
-      quando: agora,
-    });
+    // Juntos: a falha de um não impede o outro.
+    await Promise.all([
+      deps.identificar(tenantId, {
+        visitante: contato.g,
+        visita: contato.s,
+        chaves,
+        via: "formulario",
+        leadId: null,
+        quando: agora,
+      }),
+      whatsapp && deps.juntarCadastroRepetido(tenantId, whatsapp),
+    ]);
   });
   return vazio();
 }

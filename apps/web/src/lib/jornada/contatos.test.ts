@@ -50,6 +50,9 @@ function dubles(troca: Partial<DepsDosContatos> = {}) {
       chamadas.push(["visitantePeloFbp", ...a]);
       return null;
     },
+    juntarCadastroRepetido: async (...a) => {
+      chamadas.push(["juntar", ...a]);
+    },
     depois: (tarefa) => {
       tarefas.push(tarefa);
     },
@@ -319,6 +322,19 @@ function soNaOutraLoja(): ReturnType<typeof dubles> {
   return d;
 }
 
+test("cadastro do site: junta com o que o formulário já gravou, com ou sem visita, e a falha dele não impede a ligação", async () => {
+  for (const visita of [{ g: G, s: S }, null]) {
+    const d = dubles();
+    jornadaCadastroDoSite({ tenantId: LOJA, visita, fbp: null, whatsapp: ZAP }, d.deps);
+    await d.rodar();
+    assert.deepEqual(d.de("juntar"), [["juntar", LOJA, ZAP]]);
+  }
+  const d = dubles({ juntarCadastroRepetido: async () => { throw new Error("site_captures: 57014"); } });
+  jornadaCadastroDoSite({ tenantId: LOJA, visita: { g: G, s: S }, fbp: null, whatsapp: ZAP }, d.deps);
+  await d.rodar();
+  assert.equal(d.ligacoes().length, 1);
+});
+
 test("cadastro do site sem visita: o fbp é procurado só na loja da porta", async () => {
   const d = soNaOutraLoja();
   jornadaCadastroDoSite({ tenantId: LOJA, visita: null, fbp: "fb.1.1.2", whatsapp: ZAP }, d.deps);
@@ -333,11 +349,11 @@ test("cadastro do site sem visita: o fbp é procurado só na loja da porta", asy
   assert.deepEqual([ligacao.visitante, ligacao.visita, ligacao.via], [G2, S2, "cadastro"]);
 });
 
-test("cadastro do site sem visita e sem fbp: nada", async () => {
+test("cadastro do site sem visita e sem fbp: ninguém é ligado", async () => {
   const d = dubles();
   jornadaCadastroDoSite({ tenantId: LOJA, visita: null, fbp: null, whatsapp: ZAP }, d.deps);
   await d.rodar();
-  assert.deepEqual(d.chamadas.map((c) => c[0]), ["ligada"]);
+  assert.deepEqual(d.chamadas.map((c) => c[0]), ["ligada", "juntar"]);
 });
 
 // --- Formulário da página do Girumo -------------------------------------------------------------

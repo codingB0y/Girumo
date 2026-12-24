@@ -9,7 +9,7 @@ import { hostServesTenant } from "@/lib/custom-domains/serves-tenant";
 import { sha256Hex } from "@/lib/meta/dados-do-cliente";
 import { chaveDoTelefone } from "@/lib/pages/phone";
 import { jornadaLigada, marcaDaLoja } from "@/lib/stores/jornada-sites";
-import { gravarPacote, identificar, visitantePeloFbp, type CorpoDaIngestao } from "@/lib/stores/jornada-visitas";
+import { gravarPacote, identificar, juntarCadastroRepetido, visitantePeloFbp, type CorpoDaIngestao } from "@/lib/stores/jornada-visitas";
 import { USE_SUPABASE } from "@/lib/stores/use-supabase";
 
 import { caminhoLimpo } from "./caminho";
@@ -30,6 +30,7 @@ const DEPS = {
   gravarPacote,
   identificar,
   visitantePeloFbp,
+  juntarCadastroRepetido,
   depois: (tarefa: () => Promise<unknown>): void => after(tarefa),
   hostDaLoja: (hostname: string, tenantId: string): Promise<boolean> => hostServesTenant(hostname, tenantId),
 };
@@ -208,19 +209,28 @@ export function jornadaCadastroDoSite(
   agendar("cadastro", c.tenantId, deps, async () => {
     const chaves = chavesDoContato(c.whatsapp);
     if (chaves.length === 0) return;
-    if (c.visita) return gravarEIdentificar(c.tenantId, c.visita, chaves, "cadastro", "site", deps);
-    if (!c.fbp) return;
-    const agora = deps.agora();
-    const achado = await deps.visitantePeloFbp(c.tenantId, c.fbp, agora);
-    if (!achado) return;
-    await deps.identificar(c.tenantId, {
-      visitante: achado.visitante,
-      visita: achado.visita,
-      chaves,
-      via: "cadastro",
-      leadId: null,
-      quando: agora,
-    });
+    // O formulário do site pode já ter gravado este telefone. Juntos: a falha de um não impede o outro.
+    await Promise.all([ligarCadastro(c, chaves, deps), deps.juntarCadastroRepetido(c.tenantId, c.whatsapp)]);
+  });
+}
+
+async function ligarCadastro(
+  c: { tenantId: string; visita: Jornada | null; fbp: string | null },
+  chaves: ChaveDePessoa[],
+  deps: DepsDosContatos,
+): Promise<void> {
+  if (c.visita) return gravarEIdentificar(c.tenantId, c.visita, chaves, "cadastro", "site", deps);
+  if (!c.fbp) return;
+  const agora = deps.agora();
+  const achado = await deps.visitantePeloFbp(c.tenantId, c.fbp, agora);
+  if (!achado) return;
+  await deps.identificar(c.tenantId, {
+    visitante: achado.visitante,
+    visita: achado.visita,
+    chaves,
+    via: "cadastro",
+    leadId: null,
+    quando: agora,
   });
 }
 

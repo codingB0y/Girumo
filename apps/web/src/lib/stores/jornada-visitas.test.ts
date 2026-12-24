@@ -292,3 +292,73 @@ test("respostaDoVisitante lê o consentimento guardado, com a loja; visitante no
   responder = () => ({ status: 200, corpo: [] });
   assert.equal(await store.respostaDoVisitante("loja-a", G), "sem_resposta");
 });
+
+// --- O mesmo telefone pelas duas portas: o servidor da loja e o formulário do site ---------------
+
+type LinhaDoCadastro = Record<string, unknown> & { id: string; tenant_id: string; source: string; phone_key: string; created_at: string };
+const SEM_UTM = { utm_source: null, utm_medium: null, utm_campaign: null, utm_content: null, utm_term: null };
+const COM_UTM = { utm_source: "ig", utm_medium: "paid", utm_campaign: "Campanha Exemplo", utm_content: "Anúncio 1", utm_term: "Conjunto" };
+const linhaDo = (id: string, source: string, muda: Record<string, unknown> = {}): LinhaDoCadastro => ({
+  id, source, tenant_id: "loja-a", phone_key: "1100000000", created_at: new Date(Date.now() - 60_000).toISOString(), ...SEM_UTM, ...muda,
+});
+
+/** `site_captures` na memória, com os filtros que a store usa. */
+function tabelaDeCadastros(linhas: LinhaDoCadastro[]) {
+  responder = (p) => {
+    assert.equal(p.caminho, "site_captures");
+    const q = p.url.searchParams;
+    const passa = (l: LinhaDoCadastro) =>
+      ["tenant_id", "phone_key", "source", "id", "created_at"].every((c) =>
+        q.getAll(c).every((f) => {
+          const [op, valor] = [f.slice(0, f.indexOf(".")), f.slice(f.indexOf(".") + 1)];
+          if (op === "eq") return l[c] === valor;
+          if (op === "in") return valor.slice(1, -1).split(",").includes(String(l[c]));
+          assert.equal(op, "gte");
+          return Date.parse(String(l[c])) >= Date.parse(valor);
+        }),
+      );
+    const achadas = linhas.filter(passa).sort((a, b) => b.created_at.localeCompare(a.created_at));
+    if (p.metodo === "DELETE") for (const l of achadas) linhas.splice(linhas.indexOf(l), 1);
+    if (p.metodo === "PATCH") for (const l of achadas) Object.assign(l, p.corpo);
+    return p.metodo === "GET" ? { status: 200, corpo: achadas } : { status: 204 };
+  };
+  return linhas;
+}
+
+test("juntarCadastroRepetido: fica a linha do servidor da loja, chegue ela antes ou depois do formulário", async () => {
+  for (const [doSite, doForm] of [[5, 1], [1, 5]]) {
+    const ha = (min: number) => ({ created_at: new Date(Date.now() - min * 60_000).toISOString() });
+    const linhas = tabelaDeCadastros([linhaDo("s1", "site", { ...ha(doSite), utm_source: "google" }), linhaDo("f1", "form", { ...ha(doForm), ...COM_UTM }), linhaDo("f2", "form", ha(doForm))]);
+    await store.juntarCadastroRepetido("loja-a", "+5511900000000");
+    assert.deepEqual(linhas.map((l) => [l.id, l.utm_source, l.utm_campaign]), [["s1", "google", null]]);
+  }
+});
+
+test("juntarCadastroRepetido: nem a outra loja, nem outro telefone, nem o chat, nem o que tem mais de 30 minutos", async () => {
+  const linhas = tabelaDeCadastros([
+    linhaDo("s1", "site"),
+    linhaDo("f-outra", "form", { tenant_id: "loja-b" }),
+    linhaDo("f-telefone", "form", { phone_key: "1100000001" }),
+    linhaDo("f-velho", "form", { created_at: new Date(Date.now() - 31 * 60_000).toISOString() }),
+    linhaDo("c1", "chat"),
+    linhaDo("p1", "pagina"),
+  ]);
+  await store.juntarCadastroRepetido("loja-a", "+5511900000000");
+  assert.equal(linhas.length, 6);
+  // O site só na outra loja: o formulário desta fica.
+  const outras = tabelaDeCadastros([linhaDo("s1", "site", { tenant_id: "loja-b" }), linhaDo("f1", "form")]);
+  await store.juntarCadastroRepetido("loja-a", "+5511900000000");
+  assert.equal(outras.length, 2);
+  assert.ok(pedidos.every((p) => p.metodo === "GET" && p.url.searchParams.get("tenant_id") === "eq.loja-a"));
+});
+
+test("juntarCadastroRepetido: a linha do site sem campanha ganha a do formulário, nunca clique nem cookie", async () => {
+  const linhas = tabelaDeCadastros([linhaDo("s1", "site"), linhaDo("f1", "form", { ...COM_UTM, fbclid: "x", fbc: "y", fbp: "z" })]);
+  await store.juntarCadastroRepetido("loja-a", "+5511900000000");
+  const muda = pedidos.find((p) => p.metodo === "PATCH")!;
+  assert.deepEqual(muda.corpo, COM_UTM);
+  assert.deepEqual([muda.url.searchParams.get("tenant_id"), muda.url.searchParams.get("id")], ["eq.loja-a", "eq.s1"]);
+  const apaga = pedidos.find((p) => p.metodo === "DELETE")!;
+  assert.deepEqual(["tenant_id", "source", "id"].map((c) => apaga.url.searchParams.get(c)), ["eq.loja-a", "eq.form", "in.(f1)"]);
+  assert.deepEqual(linhas.map((l) => l.id), ["s1"]);
+});
