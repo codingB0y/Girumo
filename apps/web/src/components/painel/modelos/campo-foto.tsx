@@ -51,6 +51,7 @@ export function CampoFoto({ campo, caminho, valor, form }: Props) {
   const quebrada = src !== null && quebrou === src;
   const ponto = pontoDoFoco(valor?.foco ?? null);
   const [largura, altura] = campo.proporcao;
+  const ajustaFoco = minha !== null && !quebrada && !campo.semCorte;
 
   async function enviar(arquivo: File, visto: Visto) {
     setPequena(null);
@@ -104,7 +105,9 @@ export function CampoFoto({ campo, caminho, valor, form }: Props) {
               ...(ponto && !campo.semCorte ? { objectPosition: `${ponto.x}% ${ponto.y}%` } : {}),
             }}
             className={
-              campo.semCorte
+              // Com o ajuste de foco logo abaixo, a miniatura seria o mesmo quadro duas vezes; ela fica só para
+              // perceber foto apagada.
+              ajustaFoco ? "sr-only" : campo.semCorte
                 ? "h-auto max-h-60 w-auto max-w-40 flex-none rounded-lg border border-line-200 object-contain"
                 : `${largura > altura ? "w-40" : "w-24"} flex-none rounded-lg border border-line-200 bg-canvas-100 object-cover`
             }
@@ -175,7 +178,7 @@ export function CampoFoto({ campo, caminho, valor, form }: Props) {
           {falha}
         </p>
       )}
-      {minha && !quebrada && !campo.semCorte && (
+      {ajustaFoco && (
         <CropFocal
           media={refDoCrop({ id: minha.midia, foco: minha.foco ?? null })}
           proporcao={largura / altura}

@@ -100,7 +100,8 @@ function Cor({ nome, valor, erro, aviso, aoMudar }: {
         <input
           type="color"
           aria-label={`Escolher: ${rotulo}`}
-          className="h-11 w-11 flex-none cursor-pointer rounded-lg border border-line-200 bg-paper-0 p-1"
+          // Sem cor escolhida, a amostra apagada não passa por "branco".
+          className={cn("h-11 w-11 flex-none cursor-pointer rounded-lg border border-line-200 bg-paper-0 p-1", !valor && "opacity-30")}
           value={/^#[0-9A-Fa-f]{6}$/.test(valor) ? valor.toLowerCase() : "#ffffff"}
           onChange={(e) => aoMudar(e.target.value.toUpperCase())}
         />
