@@ -642,7 +642,10 @@ test("avisoDaLoja: depois de uma leitura boa, a falha devolve o último valor", 
   agora += 31_000;
   assert.deepEqual(await avisoDaLoja(loja, cenario({ agora: relogio, jornadaLigada: falha }).deps), { versao: 3 });
   agora += 31_000;
-  assert.deepEqual(await avisoDaLoja(loja, cenario({ agora: relogio, lerSite: comAviso(4) }).deps), { versao: 4 }, "vencida, espera a nova");
+  const nova = cenario({ agora: relogio, lerSite: comAviso(4) }).deps;
+  assert.deepEqual(await avisoDaLoja(loja, nova), { versao: 3 }, "vencida, não espera: serve a anterior");
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(await avisoDaLoja(loja, nova), { versao: 4 });
 });
 
 test("semPermissao: aviso sem 'pode' na versão atual, GPC ou gv de outro", () => {
