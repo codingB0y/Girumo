@@ -176,7 +176,9 @@ test("POST com prazo curto: o sinal aborta, e a falta de resposta vira status 0 
     alias: "loja-exemplo", token: "t", secretKey: "s", bloqueios: new Map(),
     fetchImpl: ((_url: string, init?: RequestInit) => {
       chamadas++;
-      return new Promise((_ok, falhar) => init?.signal?.addEventListener("abort", () => falhar(new Error("abortado"))));
+      // O timer do `AbortSignal.timeout` não segura o processo: a rede de verdade segura, aqui é o intervalo.
+      const rede = setInterval(() => undefined, 1000);
+      return new Promise((_ok, falhar) => init?.signal?.addEventListener("abort", () => { clearInterval(rede); falhar(new Error("abortado")); }));
     }) as typeof fetch,
   });
   await assert.rejects(cliente.post("/logistics/shipping-costs", {}, { prazoMs: 10 }), (e: unknown) => e instanceof YampiErro && e.status === 0);
