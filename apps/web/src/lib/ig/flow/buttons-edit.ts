@@ -1,5 +1,5 @@
 import { reachableIds } from "./graph";
-import { buttonIndex, buttonOut, MAX_BUTTONS, MAX_WAIT_MINUTES, type FlowButton, type FlowDef, type FlowEdge, type FlowNode, type MessageNode } from "./types";
+import { botaoDoLembrete, buttonIndex, buttonOut, MAX_BUTTONS, MAX_WAIT_MINUTES, type FlowButton, type FlowDef, type FlowEdge, type FlowNode, type MessageNode } from "./types";
 
 /** Os blocos que deixam de ter caminho quando `antes` vira `depois` (vão para "Blocos soltos"): a tela confirma antes. */
 export function blocosSoltos(antes: FlowDef, depois: FlowDef): string[] {
@@ -44,6 +44,7 @@ function aplicar(def: FlowDef, nodeId: string, novos: (atual: FlowButton[]) => F
     }
     if (e.out === "other") return primeiroIr >= 0 ? [e] : [];
     if (e.out === "timeout") return novo.wait ? [e] : [];
+    if (e.out === "reminder") return botaoDoLembrete(novo) !== null ? [e] : [];
     // O primeiro botão de ir herda o caminho que a mensagem seguia.
     if ((e.out === "next" || e.out === "replied") && !tinhaIr && primeiroIr >= 0) return [{ ...e, out: buttonOut(primeiroIr) }];
     return [e];

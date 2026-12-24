@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { levaLinkDoGrupo, linkDoWhatsApp, urlValida } from "@/lib/ig/flow/buttons";
 import { matchFieldValue } from "@/lib/ig/flow/choices";
-import { choiceOut, type ButtonAction, type FlowDef, type FlowNode, type FlowOut, type MediaNode, type MessageNode } from "@/lib/ig/flow/types";
+import { botaoDoLembrete, choiceOut, type ButtonAction, type FlowDef, type FlowNode, type FlowOut, type MediaNode, type MessageNode } from "@/lib/ig/flow/types";
 import { ZernioError, type ConversationMessageInput, type MessageButton, type QuickReply, type Transport } from "@/lib/ig/transport/types";
 import type { Contato } from "./ficha";
 
@@ -94,6 +94,8 @@ const PAUSA_ENTRE_TENTATIVAS_MS = 2_000;
 
 /** O que volta em `metadata.postbackPayload` quando a pessoa toca o botão de um direct que espera. */
 export const payloadDoBotao = (runId: string, nodeId: string) => `${runId}:${nodeId}`;
+/** O do botão próprio do lembrete. */
+export const payloadDoLembrete = (runId: string, nodeId: string) => `${runId}:${nodeId}:lembrete`;
 
 type Envio = { ok: true; messageId: string | null } | { ok: false; code: string; message: string | null };
 type Direct = { texto: string; botao: MessageButton | null; respostas?: QuickReply[]; botoes?: MessageButton[] };
@@ -175,11 +177,13 @@ async function enviar(run: Pick<RunState, "providerAccountId" | "comment" | "con
 }
 
 /**
- * O lembrete de uma pergunta que ainda espera: outro texto, com os mesmos botões ou escolhas (o toque vale igual).
+ * O lembrete de uma pergunta que ainda espera: outro texto, com o botão próprio ou, sem ele, os mesmos botões ou escolhas (o toque vale igual).
  * Uma tentativa só: insistir daria tempo de ela responder, e o lembrete chegaria depois da resposta.
  */
 export async function enviarLembrete(no: MessageNode, texto: string, run: Pick<RunState, "id" | "ref" | "providerAccountId" | "conversationId">, deps: Pick<Deps, "transport" | "link">): Promise<Envio> {
-  return enviar({ ...run, comment: null }, chaveDoEnvio(run, `${no.id}:lembrete`), await montarDirect({ ...no, text: texto }, run, false, deps), false, deps.transport);
+  const proprio = botaoDoLembrete(no);
+  const direct: Direct = proprio ? { texto, botao: { type: "postback", title: proprio, payload: payloadDoLembrete(run.id, no.id) } } : await montarDirect({ ...no, text: texto }, run, false, deps);
+  return enviar({ ...run, comment: null }, chaveDoEnvio(run, `${no.id}:lembrete`), direct, false, deps.transport);
 }
 
 /** Foto ou vídeo é reforço: qualquer falha só fica no log (o código, nunca o link) e o fluxo segue. `true` = saiu. */

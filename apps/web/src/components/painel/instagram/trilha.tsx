@@ -3,7 +3,7 @@
 import { fieldKeysIn, planRemoveBlock, removeBlock } from "@/lib/ig/flow/blocks-edit";
 import { canAddFollowGate, canAddReminder, hasFollowGate, hasReminder, setFollowGate, setReminder, updateNode } from "@/lib/ig/flow/edit";
 import { nomeDoBloco, rotuloDaSaida, tituloDoBloco } from "@/lib/ig/flow/labels";
-import { linearize, type Passo, type Ramo } from "@/lib/ig/flow/linearize";
+import { emLinha, linearize, type Passo, type Ramo } from "@/lib/ig/flow/linearize";
 import { nodeById, reachableIds, triggerOf } from "@/lib/ig/flow/graph";
 import { buttonIndex, type FlowDef, type FlowNode } from "@/lib/ig/flow/types";
 import { primeiroDirectId, type Issue } from "@/lib/ig/flow/validate";
@@ -90,7 +90,7 @@ function Bloco({ ctx, node, indice, ramos, fim }: { ctx: Contexto; node: FlowNod
                   {!volta && !r.alvo && saidasLivres && <NovoBlocoAqui def={def} de={node.id} saida={r.out} editar={editar} />}
                   {r.alvo && (
                     <ol className="mt-2 border-l-2 border-line-200 pl-4">
-                      <Bloco ctx={ctx} node={r.alvo.node} indice={null} ramos={r.alvo.ramos} />
+                      {emLinha(r.alvo).map((p) => <Bloco key={p.node.id} ctx={ctx} node={p.node} indice={null} ramos={p.ramos} />)}
                     </ol>
                   )}
                 </li>

@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import { exigeCredenciais, semErroDeRuntime } from "./sessao-helpers";
 
-type Rascunho = { nodes: { id: string; type: string; reminder?: { minutes: number; text: string } | null }[] };
+type Rascunho = { nodes: { id: string; type: string; reminder?: { minutes: number; text: string; button?: string | null } | null }[] };
 
 /** Opção "Lembrar quem não responder" da pergunta: liga, edita, salva no rascunho e sobrevive ao recarregar. */
 test.describe("Fluxos do Instagram: lembretes do direct", () => {
@@ -32,6 +32,16 @@ test.describe("Fluxos do Instagram: lembretes do direct", () => {
       await page.getByRole("combobox", { name: /^Lembrar depois de: .*\(pergunta\)$/ }).selectOption({ label: "3 h" });
       await page.getByRole("textbox", { name: /^Mensagem do lembrete: .*\(pergunta\)$/ }).fill("Ainda quer ajuda?");
       await expect.poll(salvo, { timeout: 20_000, message: "o lembrete não chegou salvo no rascunho" }).toEqual({ minutes: 180, text: "Ainda quer ajuda?" });
+
+      // O botão próprio ganha uma saída para escolher o destino; desligado, ela some.
+      const botao = page.getByRole("switch", { name: /^Botão que leva a outro bloco: .*\(pergunta\)$/ });
+      await botao.click();
+      await page.getByRole("textbox", { name: /^Texto do botão do lembrete: .*\(pergunta\)$/ }).fill("Ver todos os kits");
+      await expect.poll(salvo, { timeout: 20_000, message: "o botão do lembrete não chegou salvo" }).toEqual({ minutes: 180, text: "Ainda quer ajuda?", button: "Ver todos os kits" });
+      const destino = page.getByRole("combobox", { name: /^Destino de “Ver todos os kits \(no lembrete\)”/ });
+      await expect(destino).toBeVisible();
+      await botao.click();
+      await expect(destino).toHaveCount(0);
 
       await page.reload({ waitUntil: "domcontentloaded" });
       await expect(ligar).toBeChecked();
