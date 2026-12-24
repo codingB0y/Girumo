@@ -11,7 +11,7 @@ export const maxDuration = 300;
 /**
  * GET /api/cron/jornada — pelo Vercel Cron (vercel.json) com `Authorization: Bearer <CRON_SECRET>`, em duas agendas: a
  * de 5 min (vendas e crédito das lojas com a Jornada ligada) e a das 07:00 UTC (faxina), separadas pelo
- * `x-vercel-cron-schedule`. Não chama a API do Bling. A resposta só conta: nunca leva id de loja.
+ * `x-vercel-cron-schedule`. Não chama a API do Bling nem a da Yampi. A resposta só conta: nunca leva id de loja.
  */
 export async function GET(req: Request): Promise<Response> {
   if (!isCronAuthorized(req.headers.get("authorization"), process.env.CRON_SECRET ?? "")) {

@@ -1,6 +1,7 @@
 import { criarTarefaBling } from "./bling";
 import { criarTarefaCredito } from "./credito";
 import { criarTarefaVendas } from "./manuais";
+import { criarTarefaYampi } from "./yampi";
 
 /**
  * Uma rodada do cron da Jornada: cada tarefa em cada loja ligada, com trava, cursor e prazo próprios. Uma que falha não
@@ -135,4 +136,4 @@ export async function executarRodada(deps: DepsDaRodada, tarefas: readonly Taref
  * Na ordem em que rodam; `credito` por último, para pegar o que as outras acabaram de gravar. Tarefa nova: um arquivo
  * que devolve uma `Tarefa` e uma linha aqui. A soma dos prazos cabe em `PRAZO_DA_RODADA_MS`: quem chega diminui os outros.
  */
-export const TAREFAS: readonly Tarefa[] = [criarTarefaBling(), criarTarefaVendas(), criarTarefaCredito()];
+export const TAREFAS: readonly Tarefa[] = [criarTarefaBling(), criarTarefaYampi(), criarTarefaVendas(), criarTarefaCredito()];
