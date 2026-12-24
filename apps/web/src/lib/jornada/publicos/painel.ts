@@ -1,13 +1,15 @@
 import { z } from "zod";
 
-import type { Publico } from "@/lib/stores/jornada-publicos";
+import type { Envio, Publico } from "@/lib/stores/jornada-publicos";
 
 import type { Regra, UsoDoPublico } from "./regra";
 
 /** O que `GET|PATCH /api/jornada/publicos` recebe e devolve. Puro: a tela usa os tipos. */
 
-/** A Meta entra com o C4. */
-export const pedidoDePublico = z.strictObject({ id: z.guid(), plataforma: z.enum(["google"]), ligado: z.boolean() });
+export const pedidoDePublico = z.strictObject({ id: z.guid(), plataforma: z.enum(["google", "meta"]), ligado: z.boolean() });
+
+/** A conta de anúncios da Meta que recebe os públicos. */
+export const pedidoDeContaDaMeta = z.strictObject({ contaId: z.string().regex(/^[\w-]{1,64}$/) });
 
 export type EnvioNaTela = {
   ligado: boolean;
@@ -19,16 +21,40 @@ export type EnvioNaTela = {
   ultimoEnvio: string | null;
   erro: string | null;
 };
+/** O que só a loja resolve, na Meta. Enquanto não resolve, a lista espera, e não é erro nosso nem dela. */
+export type PendenciaNaMeta = "termos" | "gerenciador" | "permissao";
+export type EnvioDaMetaNaTela = EnvioNaTela & {
+  /** `erro` traz a instrução; `link`, onde resolver, quando há um endereço certo. */
+  pendencia: PendenciaNaMeta | null;
+  link: string | null;
+  /** `pequena` porque a Meta reconheceu menos de 100, embora a lista tenha 100 ou mais. Com `false`, faltam pessoas na lista. */
+  poucasReconhecidas: boolean;
+};
 export type PublicoNaTela = {
   id: string; pronta: string | null; nome: string; regra: Regra; uso: UsoDoPublico; ativa: boolean;
   /** Quem cumpre a regra, e quem pode sair. `null` = ainda não contada. */
   achadas: number | null; liberadas: number | null; contadaEm: string | null;
   google: EnvioNaTela | null;
+  meta: EnvioDaMetaNaTela | null;
+};
+/**
+ * `so_leitura`: a loja conectou só para ler o gasto; para ligar públicos, conecta de novo (`POST /api/anuncios/meta/conectar`
+ * com `{ "publicos": true }`). `sem_conta`: falta escolher a conta (`PATCH /api/jornada/publicos/meta`).
+ */
+export type ConexaoDaMetaNosPublicos = "nao_liberada" | "sem_conexao" | "so_leitura" | "reconectar" | "sem_conta" | "pronta";
+export type MetaNosPublicos = {
+  conexao: ConexaoDaMetaNosPublicos;
+  conta: { id: string; nome: string | null } | null;
+  /** Para escolher. Vazia para quem não pode mudar. */
+  contas: { id: string; nome: string | null }[];
 };
 export type PublicosDaLoja = {
   publicos: PublicoNaTela[];
   /** A loja declarou que pode usar a lista, e aceitou os termos do Google (`PATCH /api/jornada/ajustes`, `aviso`). */
   listaDeclaradaEm: string | null; termosDoGoogleEm: string | null;
+  /** Os termos de Públicos Personalizados da Meta (`aviso.termosDaMeta`). */
+  termosDaMetaEm: string | null;
+  meta: MetaNosPublicos;
   podeMudar: boolean;
 };
 
@@ -43,12 +69,45 @@ const FRASES: Record<string, string> = {
   "google TERMS_AND_CONDITIONS_NOT_SIGNED": "A conta do Google Ads ainda não aceitou os termos de listas de clientes.",
   "google PERMISSION_DENIED": "O Google não deixou mexer nas listas desta conta.",
 };
-const frase = (codigo: string | null): string | null => (codigo === null ? null : (FRASES[codigo] ?? "O Google recusou a lista. Tentamos de novo em algumas horas."));
+const FRASES_DA_META: Record<string, string> = {
+  sem_termos: "Falta aceitar os termos de Públicos Personalizados da Meta.",
+  "meta termos": "Abra o endereço, entre com quem administra a conta de anúncios e aceite os termos de Públicos Personalizados. A lista segue sozinha depois disso.",
+  "meta sem_gerenciador": "A conta de anúncios precisa estar num Gerenciador de Negócios. Em business.facebook.com, abra Configurações, Contas de anúncios, e adicione esta conta. A lista segue sozinha depois disso.",
+  "meta sem_permissao": "Quem conectou não pode criar públicos nesta conta de anúncios. Dê a essa pessoa o acesso de gerenciar campanhas, ou conecte com quem administra a conta.",
+  "meta sem conexao": "A Meta não está conectada. Conecte para atualizar os públicos.",
+  "meta so_leitura": "Conecte a Meta de novo para ligar públicos: a conexão de hoje só lê o gasto.",
+  "meta sem conta": "Escolha a conta de anúncios que recebe os públicos.",
+  "meta sem resposta": "A Meta não respondeu. Tentamos de novo na próxima hora.",
+  "meta limite": "A Meta pediu para esperar. Tentamos de novo na próxima hora.",
+  "meta sem id": "A Meta tem uma lista com o nome desta, e não conseguimos usá-la. Apague essa lista no Gerenciador de Anúncios, em Públicos: criamos outra sozinhos.",
+  "meta listas demais": "A conta tem mais de mil públicos na Meta. Apague os que não usa para esta lista poder nascer.",
+  "meta apagada de novo": "Esta lista foi apagada na Meta duas vezes, e a desligamos. Ligue de novo se quiser que ela volte.",
+};
+const PENDENCIAS: Record<string, PendenciaNaMeta> = { "meta termos": "termos", "meta sem_gerenciador": "gerenciador", "meta sem_permissao": "permissao" };
+/** Abaixo disto a Meta não usa a lista. */
+const MINIMO = 100;
+const linkDosTermos = (conta: string): string => `https://business.facebook.com/ads/manage/customaudiences/tos/?act=${encodeURIComponent(conta.replace(/^act_/, ""))}`;
+const frase = (codigo: string | null, frases: Record<string, string>, geral: string): string | null => (codigo === null ? null : (frases[codigo] ?? geral));
 
-export function publicoNaTela(p: Publico): PublicoNaTela {
-  const e = p.envios.find((x) => x.plataforma === "google");
+const envioNaTela = (e: Envio, erro: string | null): EnvioNaTela => ({
+  ligado: e.ligado, situacao: e.situacao, uso: e.uso, casadosAPartirDe: e.casados, ultimoEnvio: e.ultimoEnvio, erro,
+});
+
+/** `contaDaMeta`: a escolhida, para o endereço dos termos. */
+export function publicoNaTela(p: Publico, contaDaMeta: string | null = null): PublicoNaTela {
+  const google = p.envios.find((x) => x.plataforma === "google");
+  const meta = p.envios.find((x) => x.plataforma === "meta");
+  const pendencia = (meta?.erro && PENDENCIAS[meta.erro]) || null;
   return {
     id: p.id, pronta: p.pronta, nome: p.nome, regra: p.regra, uso: p.uso, ativa: p.ativa, achadas: p.achadas, liberadas: p.liberadas, contadaEm: p.contadaEm,
-    google: e ? { ligado: e.ligado, situacao: e.situacao, uso: e.uso, casadosAPartirDe: e.casados, ultimoEnvio: e.ultimoEnvio, erro: frase(e.erro) } : null,
+    google: google ? envioNaTela(google, frase(google.erro, FRASES, "O Google recusou a lista. Tentamos de novo em algumas horas.")) : null,
+    meta: meta
+      ? {
+          ...envioNaTela(meta, frase(meta.erro, FRASES_DA_META, "A Meta recusou a lista. Tentamos de novo em algumas horas.")),
+          pendencia,
+          link: pendencia === "termos" && contaDaMeta ? linkDosTermos(contaDaMeta) : null,
+          poucasReconhecidas: meta.situacao === "pequena" && meta.lista !== null && (p.liberadas ?? 0) >= MINIMO,
+        }
+      : null,
   };
 }

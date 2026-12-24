@@ -50,7 +50,7 @@ function mundo(o: Opcoes = {}) {
   };
   const jogar = <T>(v: T | Error) => { if (v instanceof Error) throw v; return v; };
   const deps: DepsDaMeta = {
-    conexao: async (t) => (assert.equal(t, LOJA), o.semConexao ? null : { perfil: "perfil1", status: w.status }),
+    conexao: async (t) => (assert.equal(t, LOJA), o.semConexao ? null : { perfil: "perfil1", status: w.status, escreve: false, contaDosPublicos: null }),
     cliente: () => ({
       conexoes: async () => jogar(o.conexoes ?? [{ id: "c1", sadia: true }]),
       contas: async (c) => jogar(o.contas?.[c] ?? [conta("act_1")]),

@@ -13,13 +13,13 @@ const SEGREDO = "segredo-do-estado-de-teste";
 const CTX = { tenantId: LOJA, autor: PESSOA };
 const APP = "https://app.girumo.test";
 
-function mundo(o: { liberada?: boolean; jornada?: boolean; conexao?: { perfil: string; status: "ativa" | "reautorizar" | "pendente" } | null; sessao?: Response | { tenantId: string; autor: string }; chave?: boolean; zernio?: Error; conexoes?: { id: string; sadia: boolean }[]; jaConectada?: boolean } = {}) {
-  const w = { tentativas: 0, pendentes: [] as unknown[], contextos: [] as (string | null)[], salvas: [] as unknown[], apagadas: 0, desconectadas: [] as string[], urls: [] as unknown[][], mudancas: [] as unknown[][] };
+function mundo(o: { liberada?: boolean; jornada?: boolean; conexao?: { perfil: string; status: "ativa" | "reautorizar" | "pendente" } | null; sessao?: Response | { tenantId: string; autor: string }; chave?: boolean; zernio?: Error; conexoes?: { id: string; sadia: boolean }[]; jaConectada?: boolean; contasCaem?: boolean } = {}) {
+  const w = { tentativas: 0, pendentes: [] as unknown[], contextos: [] as (string | null)[], salvas: [] as unknown[], apagadas: 0, desconectadas: [] as string[], urls: [] as unknown[][], mudancas: [] as unknown[][], escrita: [] as unknown[][], contas: [] as unknown[][] };
   const jogar = () => { if (o.zernio) throw o.zernio; };
   const deps: DepsDasRotas = {
     limite: async (rota, loja, max) => (assert.deepEqual([rota, loja, max], ["meta-conectar", LOJA, 5]), w.tentativas++ >= 5 ? Response.json({}, { status: 429 }) : null),
     liberada: async (t) => (assert.equal(t, LOJA), o.liberada ?? true) && (o.jornada ?? true),
-    conexao: async () => o.conexao ?? null,
+    conexao: async () => (o.conexao ? { escreve: false, contaDosPublicos: null, ...o.conexao } : null),
     salvarConexao: async (t, p) => void w.salvas.push([t, p]),
     salvarPendente: async (t, p) => void w.pendentes.push([t, p, w.urls.length]),
     contexto: async (req) => {
@@ -34,6 +34,12 @@ function mundo(o: { liberada?: boolean; jornada?: boolean; conexao?: { perfil: s
       conexoes: async () => (jogar(), o.conexoes ?? [{ id: "segredo-conexao", sadia: true }]),
       desconectar: async (p) => (jogar(), void w.desconectadas.push(p)),
     }),
+    publicos: () => ({
+      urlDeConexao: async (...a) => (w.escrita.push(["url", ...a]), o.jaConectada ? { jaConectada: true as const } : { authUrl: "https://exemplo.test/escrita" }),
+      contas: async (c) => { if (o.contasCaem) throw new ZernioError(500, "x", "y", null, "z"); w.escrita.push(["contas", c]); return [{ id: "act_1", nome: "Conta", moeda: "BRL", fuso: null }]; },
+    }),
+    marcarEscrita: async (...a) => void w.escrita.push(["marcou", ...a]),
+    salvarConta: async (...a) => void w.contas.push(a),
     contas: async (t) => {
       assert.equal(t, LOJA);
       const base = { moeda: "BRL", fuso: "America/Sao_Paulo", status: "ativa" as const, ultimaLeitura: null, erro: null, incluida: true, somaNoTotal: true, aviso: null, impostoPct: null };
@@ -199,4 +205,31 @@ test("conectar tem teto por loja: a sexta no minuto é 429 e não chama a Zernio
   for (let i = 0; i < 5; i++) assert.equal((await conectar(CTX, deps)).status, 200);
   assert.equal((await conectar(CTX, deps)).status, 429);
   assert.equal(w.urls.length, 5);
+});
+
+test("conectar para públicos: pede a escrita pelo outro cliente, e a volta marca, lê as contas e vai para a tela dos públicos", async () => {
+  const { w, deps } = mundo({ conexao: { perfil: "p", status: "ativa" } });
+  assert.deepEqual(await corpo(await conectar(CTX, deps, true)), { authUrl: "https://exemplo.test/escrita" });
+  assert.deepEqual([w.urls, w.escrita[0][1]], [[], `perfil-${LOJA}`]);
+  const state = new URL(String(w.escrita[0][2])).searchParams.get("state");
+  assert.equal(lerEstadoDaMeta(state, SEGREDO, AGORA)?.publicos, true);
+  const r = await volta(pedirVolta(`state=${state}`), deps);
+  assert.equal(r.headers.get("location"), `${APP}/painel/resultados/rastreamento?meta=conectado#publicos-meta`);
+  assert.deepEqual(w.escrita.slice(1), [["marcou", LOJA, true], ["contas", "segredo-conexao"]]);
+  assert.deepEqual(w.contas, [[LOJA, "meta", { id: "act_1", nome: "Conta", moeda: "BRL", fuso: null }]]);
+  // Cancelou lá: nada muda, e volta para a mesma tela.
+  const nao = mundo();
+  const cancelada = await volta(pedirVolta(`state=${state}&error=oauth_denied`), nao.deps);
+  assert.equal(cancelada.headers.get("location"), `${APP}/painel/resultados/rastreamento?meta=erro_cancelado#publicos-meta`);
+  assert.deepEqual([nao.w.escrita, nao.w.salvas], [[], []]);
+  // As contas não vieram: a leitura do gasto as traz depois.
+  const semContas = mundo({ contasCaem: true });
+  assert.match(String((await volta(pedirVolta(`state=${state}`), semContas.deps)).headers.get("location")), /meta=conectado/);
+});
+
+test("conectar para o gasto, e a volta dele, nunca marcam escrita", async () => {
+  const { w, deps } = mundo();
+  await conectar(CTX, deps);
+  await volta(pedirVolta(`state=${emitirEstadoDaMeta(LOJA, PESSOA, SEGREDO, AGORA)}`), deps);
+  assert.deepEqual([w.escrita, w.contas], [[], []]);
 });

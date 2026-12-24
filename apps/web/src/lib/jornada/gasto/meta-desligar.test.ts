@@ -11,7 +11,7 @@ function mundo(o: { conexao?: boolean; zernio?: boolean; chave?: boolean; banco?
     conexao: async (t) => {
       assert.equal(t, LOJA);
       if (o.banco === false) throw new Error("banco");
-      return (o.conexao ?? true) ? { perfil: "perfil1", status: "ativa" } : null;
+      return (o.conexao ?? true) ? { perfil: "perfil1", status: "ativa", escreve: false, contaDosPublicos: null } : null;
     },
     cliente: () => (o.chave === false ? null : { desconectar: async (p) => { if (o.zernio === false) throw new Error("fora"); feito.push(`zernio ${p}`); } }),
     apagarConexao: async () => void feito.push("linha e aviso"),

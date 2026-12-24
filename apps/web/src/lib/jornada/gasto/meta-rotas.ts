@@ -13,8 +13,9 @@ import { limiteDaLoja } from "@/lib/bio/painel-api";
 import { connectStateSecret, zernioApiKey } from "@/lib/ig/segredos";
 import { ZernioError } from "@/lib/ig/transport/types";
 import { contextoDoGasto, resposta } from "@/lib/resultados/contexto-do-gasto";
-import { contasDeAnuncio } from "@/lib/stores/jornada-gasto";
-import { apagarConexaoDaMeta, campanhasDaMeta, conexaoDaMeta, mudarContaDaMeta, salvarConexaoDaMeta, salvarConexaoPendente, trocadosDaMeta } from "@/lib/stores/jornada-gasto-meta";
+import { clienteDePublicos, type ClienteDePublicos } from "@/lib/jornada/publicos/meta-zernio";
+import { contasDeAnuncio, salvarConta } from "@/lib/stores/jornada-gasto";
+import { apagarConexaoDaMeta, campanhasDaMeta, conexaoDaMeta, marcarEscrita, mudarContaDaMeta, salvarConexaoDaMeta, salvarConexaoPendente, trocadosDaMeta } from "@/lib/stores/jornada-gasto-meta";
 import { getJourneyEnabled, getMetaAdsEnabled, setMetaAdsEnabled } from "@/lib/stores/tenant-settings";
 
 import { IMPOSTO_SUGERIDO, type EstadoDaMetaNaTela, type RetornoDaMeta } from "./meta-contrato";
@@ -33,6 +34,10 @@ export const DEPS = {
     const apiKey = zernioApiKey();
     return apiKey ? clienteDeAnuncios({ apiKey }) : null;
   },
+  /** Só para a loja que quer públicos: a conexão que escreve. */
+  publicos: (): Pick<ClienteDePublicos, "urlDeConexao" | "contas"> => clienteDePublicos({ apiKey: zernioApiKey() }),
+  marcarEscrita,
+  salvarConta,
   contas: contasDeAnuncio,
   campanhas: campanhasDaMeta,
   trocados: trocadosDaMeta,
@@ -89,7 +94,8 @@ export async function estado(ctx: ContextoDaRota, deps: DepsDasRotas = DEPS): Pr
   }
 }
 
-export async function conectar(ctx: ContextoDaRota, deps: DepsDasRotas = DEPS): Promise<Response> {
+/** `publicos`: a loja quer mandar públicos, e a conexão passa a poder escrever. Sem isso, só leitura. */
+export async function conectar(ctx: ContextoDaRota, deps: DepsDasRotas = DEPS, publicos = false): Promise<Response> {
   const { tenantId, autor } = ctx;
   try {
     if (!(await deps.liberada(tenantId))) return resposta({ error: SEM_LIBERACAO }, 403);
@@ -103,14 +109,26 @@ export async function conectar(ctx: ContextoDaRota, deps: DepsDasRotas = DEPS): 
     // Antes de sair o endereço: a conexão pode nascer na Zernio sem a volta chegar, e é por esta linha que ela é achada
     // (e apagada) depois.
     await deps.salvarPendente(tenantId, perfil);
-    const volta = `${deps.urlDoApp()}/api/anuncios/meta/volta?state=${encodeURIComponent(emitirEstadoDaMeta(tenantId, autor, deps.segredo(), deps.agora()))}`;
-    const r = await api.urlDeConexao(perfil, volta, atual?.status === "reautorizar");
+    const volta = `${deps.urlDoApp()}/api/anuncios/meta/volta?state=${encodeURIComponent(emitirEstadoDaMeta(tenantId, autor, deps.segredo(), deps.agora(), publicos))}`;
+    const r = publicos ? await deps.publicos().urlDeConexao(perfil, volta) : await api.urlDeConexao(perfil, volta, atual?.status === "reautorizar");
     if ("authUrl" in r) return resposta({ authUrl: r.authUrl }, 200);
-    if (!(await api.conexoes(perfil)).some((c) => c.sadia)) return resposta({ error: FALHOU_FORA }, 502);
+    const conexoes = (await api.conexoes(perfil)).filter((c) => c.sadia);
+    if (!conexoes.length) return resposta({ error: FALHOU_FORA }, 502);
     await deps.salvarConexao(tenantId, perfil);
+    if (publicos) await escreve(tenantId, conexoes, deps);
     return resposta({ conectada: true }, 200);
   } catch (e) {
     return falhou("conectar", tenantId, e);
+  }
+}
+
+/** A conexão passa a valer para os públicos, e as contas aparecem já para a loja escolher, sem esperar a leitura do gasto. */
+async function escreve(tenantId: string, conexoes: readonly { id: string }[], deps: DepsDasRotas): Promise<void> {
+  await deps.marcarEscrita(tenantId, true);
+  try {
+    for (const c of conexoes) for (const conta of await deps.publicos().contas(c.id)) await deps.salvarConta(tenantId, "meta", conta);
+  } catch (e) {
+    falhou("contas", tenantId, e);
   }
 }
 
@@ -120,14 +138,16 @@ export async function conectar(ctx: ContextoDaRota, deps: DepsDasRotas = DEPS): 
  * das rotas de gasto, e a mesma pessoa que começou.
  */
 export async function volta(req: Request, deps: DepsDasRotas = DEPS): Promise<Response> {
-  const tela = `${deps.urlDoApp()}/painel/resultados/anuncios`;
-  const ir = (r: RetornoDaMeta) => Response.redirect(`${tela}?meta=${r}`, 303);
+  let publicos = false;
+  const ir = (r: RetornoDaMeta) =>
+    Response.redirect(`${deps.urlDoApp()}/painel/resultados/${publicos ? `rastreamento?meta=${r}#publicos-meta` : `anuncios?meta=${r}`}`, 303);
   let tenantId = "";
   try {
     const query = new URL(req.url).searchParams;
     const e = lerEstadoDaMeta(query.get("state"), deps.segredo(), deps.agora());
     if (!e) return ir("erro_estado");
     tenantId = e.tenantId;
+    publicos = e.publicos === true;
     const cabecalhos = new Headers(req.headers);
     cabecalhos.set("x-tenant-id", tenantId);
     const ctx = await deps.contexto(new Request(req.url, { headers: cabecalhos }));
@@ -143,8 +163,10 @@ export async function volta(req: Request, deps: DepsDasRotas = DEPS): Promise<Re
     if (!api) return ir("erro_zernio");
     // Os ids da query são ignorados: quem vale é o que a Zernio lista no perfil DESTA loja.
     const perfil = await api.perfil(tenantId);
-    if (!(await api.conexoes(perfil)).some((c) => c.sadia)) return ir("erro_conta");
+    const conexoes = (await api.conexoes(perfil)).filter((c) => c.sadia);
+    if (!conexoes.length) return ir("erro_conta");
     await deps.salvarConexao(tenantId, perfil);
+    if (publicos) await escreve(tenantId, conexoes, deps);
     return ir("conectado");
   } catch (e) {
     falhou("volta", tenantId, e);

@@ -777,3 +777,7 @@ apps/web/supabase/migrations/20261225180000_jornada_conversoes_volume.sql
 # [G4]
 # 25/12: Jornada G4: journey_word_key e journey_words (só leitura; a tela Palavras). Muda a baseline pelas duas funções (prova: infra/tests/jornada-palavras-check.sql).
 apps/web/supabase/migrations/20261225210000_jornada_palavras.sql
+
+# [C4]
+# 25/12: Jornada C4: meta_ads_connections.can_write e audience_account, audience_syncs.recreated_at, audience_removals.contact_sealed e as funções audience_meta_hashes, audience_contact, audience_leave, audience_phones, audience_seal_expire e audience_removals_unseal (muda a baseline; ACL, CHECK, gatilho e corpo: infra/tests/jornada-publicos-meta-check.sql). Depois do C3 e do G2.
+apps/web/supabase/migrations/20261225130000_publicos_da_meta.sql
