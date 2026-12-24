@@ -1,0 +1,167 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import type { CadastroAntigo } from "@/lib/stores/jornada-reprocessar";
+import type { CorpoDaIngestao, Identificacao } from "@/lib/stores/jornada-visitas";
+import { CHAVE_RE_DE_TESTE } from "@/test/jornada-chave";
+
+import { reprocessar, type DepsDoReprocesso } from "./reprocessar";
+import type { FimDaTarefa } from "./rodada";
+
+const LOJA = "aaaaaaaa-0000-4000-8000-000000000001";
+const AGORA = Date.parse("2026-12-24T12:00:00Z");
+const TELEFONE = "+5511900000001";
+const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const VAZIA = { source: null, medium: null, campaign: null, content: null, term: null };
+
+const cadastro = (n: number, muda: Partial<CadastroAntigo> = {}): CadastroAntigo => ({
+  id: id(n), em: `2026-12-01T10:00:${String(n % 60).padStart(2, "0")}.000001+00:00`, telefone: TELEFONE, fbp: null, daConversa: false,
+  origem: { pagina: "https://loja-exemplo.com.br/kit?gclid=abc&utm_term=vestido", referrer: "https://www.google.com/", utm: { ...VAZIA, source: "google", medium: "cpc" }, x: {} },
+  ...muda,
+});
+
+function mundo(o: Partial<Record<"site" | "pagina" | "chat", CadastroAntigo[]>> & {
+  medidas?: string[]; esquecidos?: [string, number][]; esquecidaAntes?: string[]; recusa?: string[]; quebra?: string; vendas?: number;
+} = {}) {
+  const pacotes: CorpoDaIngestao[] = [];
+  const pessoas: Identificacao[] = [];
+  const creditadas: string[] = [];
+  const fins: FimDaTarefa[] = [];
+  const lojas = new Set<string>();
+  let estado: Record<string, unknown> = {};
+  let ocupada = false;
+  let passos = Infinity;
+  const pagina = (lista: CadastroAntigo[] = []): DepsDoReprocesso["ler"]["site"] => async (t, janela, depois, limite) => {
+    lojas.add(t);
+    return lista.filter((l) => l.em <= janela.ate && l.em >= janela.desde && (!depois || l.em > depois.em || (l.em === depois.em && l.id > depois.id))).slice(0, limite);
+  };
+  const vendas = Array.from({ length: o.vendas ?? 0 }, (_, i) => ({ id: id(i), em: `2026-12-02T10:00:00.${String(i).padStart(6, "0")}+00:00` }));
+  const deps: DepsDoReprocesso = {
+    abrir: async (tenantId, fonte) => (ocupada ? null : { tenantId, fonte, trava: "t", cursor: null, estado: structuredClone(estado) }),
+    avancar: async (_f, _c, novo) => { estado = JSON.parse(JSON.stringify(novo)); },
+    fechar: async (f, fim) => { estado = JSON.parse(JSON.stringify(f.estado)); fins.push(fim); },
+    loja: async () => ({ dominios: ["loja-exemplo.com.br", "www.loja-exemplo.com.br"], telefones: ["1133330000"] }),
+    esquecidos: async () => new Map(o.esquecidos ?? []),
+    ler: { site: pagina(o.site), pagina: pagina(o.pagina), chat: pagina(o.chat) },
+    medidas: async (_t, _e, linhas) => new Set(linhas.map((l) => l.id).filter((x) => o.medidas?.includes(x))),
+    gravarPacote: async (_t, p) => {
+      if (o.quebra && pacotes.length === 3 && o.quebra === "banco") throw new Error("journey_ingest: 57014");
+      pacotes.push(p);
+      if (o.recusa?.includes(p.at)) throw new Error("journey_ingest: P0001");
+      return o.esquecidaAntes?.includes(p.at) ? { visitaId: null, visitanteId: null, pessoaId: null } : { visitaId: "v", visitanteId: "g", pessoaId: null };
+    },
+    identificar: async (_t, i) => { pessoas.push(i); return "p"; },
+    vendasDesde: async (_t, _d, depois, limite) => vendas.filter((v) => !depois || v.em > depois.em).slice(0, limite),
+    creditar: async (_t, ids) => { creditadas.push(...ids); return 0; },
+  };
+  const rodar = (dias = 90, limite = Infinity, agora = AGORA) => {
+    passos = limite;
+    return reprocessar(LOJA, dias, { agora: () => agora, acabou: () => passos-- <= 0 }, deps);
+  };
+  return { rodar, deps, pacotes, pessoas, creditadas, fins, lojas, ocupar: () => { ocupada = true; }, consertar: () => { o.quebra = undefined; }, estado: () => estado };
+}
+const conta = (r: Awaited<ReturnType<typeof reprocessar>>) => ("ocupado" in r ? r : [r.terminou, r.visitas, r.puladas, r.vendas]);
+
+test("cadastro do site vira visita retroativa com a origem, e a pessoa só pelo telefone", async () => {
+  const m = mundo({ site: [cadastro(1)], vendas: 2 });
+  assert.deepEqual(conta(await m.rodar()), [true, 1, 0, 2]);
+  const [p] = m.pacotes;
+  assert.match(p.visitor_key, CHAVE_RE_DE_TESTE);
+  assert.match(p.visit_key, CHAVE_RE_DE_TESTE);
+  assert.notEqual(p.visitor_key, p.visit_key);
+  assert.deepEqual([p.origin, p.surface, p.consent, p.device, p.events, p.pages, p.at], ["retroativo", "site", "sem_resposta", null, [], [], cadastro(1).em]);
+  const e = p.entry!;
+  assert.deepEqual([e.landing_host, e.landing_path, e.referrer_host, e.channel, e.kind, e.gclid, e.keyword], ["loja-exemplo.com.br", "/kit", "www.google.com", "Google", "pago", "abc", "vestido"]);
+  assert.deepEqual(m.pessoas, [{
+    visitante: p.visitor_key, visita: p.visit_key, chaves: [{ tipo: "telefone", valor: "1100000001" }], via: "retroativo", leadId: null, quando: new Date(cadastro(1).em),
+  }]);
+  assert.deepEqual(m.creditadas, [id(0), id(1)]);
+  assert.deepEqual([...m.lojas], [LOJA]);
+  assert.doesNotMatch(JSON.stringify([m.estado(), m.fins]), /0000001"|9000/);
+});
+
+test("página da Girumo e conversa entram, cada uma na sua superfície; conversa sem telefone não tem pessoa", async () => {
+  const m = mundo({ pagina: [cadastro(1)], chat: [cadastro(2), cadastro(3, { telefone: null })] });
+  assert.deepEqual(conta(await m.rodar()), [true, 3, 0, 0]);
+  assert.deepEqual(m.pacotes.map((p) => p.surface), ["pagina", "chat", "chat"]);
+  assert.equal(m.pessoas.length, 2);
+});
+
+test("pula: veio do chat, já tem visita medida, sem origem, sem telefone que sirva, esquecida e o que o banco recusa", async () => {
+  const semOrigem = { pagina: null, referrer: "https://www.loja-exemplo.com.br/x", utm: VAZIA, x: {} };
+  const m = mundo({
+    site: [
+      cadastro(1, { daConversa: true }), cadastro(2), cadastro(3, { origem: semOrigem }), cadastro(4, { telefone: "+551133330000" }),
+      cadastro(5, { telefone: "+5511999999999" }), cadastro(6, { telefone: "+5511900000006" }), cadastro(7), cadastro(8), cadastro(9),
+    ],
+    medidas: [id(2)],
+    esquecidos: [["1100000006", Date.parse(cadastro(6).em) + 1]],
+    recusa: [cadastro(7).em],
+    esquecidaAntes: [cadastro(8).em],
+  });
+  assert.deepEqual(conta(await m.rodar()), [true, 1, 8, 0]);
+  assert.deepEqual(m.pessoas.map((p) => p.quando.toISOString()), [new Date(cadastro(9).em).toISOString()]);
+});
+
+test("cadastro feito depois de pedir para ser esquecida é outra história", async () => {
+  const m = mundo({ site: [cadastro(6)], esquecidos: [["1100000001", Date.parse(cadastro(6).em) - 1000]] });
+  assert.deepEqual(conta(await m.rodar()), [true, 1, 0, 0]);
+});
+
+test("o referrer da própria loja não é origem; o clique que só está na URL conta", async () => {
+  const origem = { pagina: "https://loja-exemplo.com.br/?utm_source=ig&utm_campaign=verao&fbclid=f1&ad_id=120", referrer: "https://loja-exemplo.com.br/a", utm: VAZIA, x: { fbp: "fb.1.2.3" } };
+  const m = mundo({ site: [cadastro(1, { origem })] });
+  await m.rodar();
+  const e = m.pacotes[0].entry!;
+  assert.deepEqual([e.referrer_host, e.utm_source, e.utm_campaign, e.fbclid, e.ad_id, e.fbp], [null, "ig", "verao", "f1", "120", "fb.1.2.3"]);
+});
+
+test("duas vezes seguidas: as mesmas visitas, com as mesmas chaves", async () => {
+  const m = mundo({ site: [cadastro(1), cadastro(2)], chat: [cadastro(1)], vendas: 1 });
+  const primeira = await m.rodar();
+  const n = m.pacotes.length;
+  assert.deepEqual(await m.rodar(), primeira);
+  assert.deepEqual(m.pacotes.slice(n), m.pacotes.slice(0, n));
+  assert.equal(new Set(m.pacotes.map((p) => p.visit_key)).size, 3, "o mesmo id em tabelas diferentes não é a mesma visita");
+});
+
+test("para em qualquer ponto e continua: cada linha uma vez, na mesma janela", async () => {
+  const linhas = (de: number) => Array.from({ length: 130 }, (_, i) => cadastro(de + i, { em: `2026-12-01T10:00:00.${String(Math.floor(i / 2)).padStart(6, "0")}+00:00` }));
+  const m = mundo({ site: linhas(1000), pagina: linhas(2000), chat: linhas(3000), vendas: 250 });
+  let voltas = 0;
+  for (;;) {
+    const r = await m.rodar(90, 37);
+    voltas += 1;
+    if ("ocupado" in r || r.terminou) break;
+    assert.ok(voltas < 60);
+  }
+  assert.ok(voltas > 5);
+  assert.equal(m.pacotes.length, 390);
+  assert.equal(new Set(m.pacotes.map((p) => p.visit_key)).size, 390);
+  assert.equal(m.creditadas.length, 250);
+  assert.equal(new Set(m.creditadas).size, 250);
+});
+
+test("erro do banco no meio: fecha com o motivo, sobe, e a próxima continua de onde gravou", async () => {
+  const m = mundo({ site: Array.from({ length: 6 }, (_, i) => cadastro(i + 1)), quebra: "banco" });
+  await assert.rejects(m.rodar(), { message: "journey_ingest: 57014" });
+  assert.deepEqual(m.fins, [{ ok: false, aviso: "journey_ingest: 57014", feitas: 0 }]);
+  m.consertar();
+  assert.deepEqual(conta(await m.rodar()), [true, 3, 0, 0]);
+  assert.equal(new Set(m.pacotes.map((p) => p.visit_key)).size, 6);
+});
+
+test("outro período recomeça; fora da janela não entra; outra rodada no ar é avisada", async () => {
+  const m = mundo({ site: [cadastro(1), cadastro(2)] });
+  await m.rodar(90, 1);
+  assert.deepEqual(conta(await m.rodar(7)), [true, 0, 0, 0]);
+  assert.deepEqual(conta(await m.rodar(30)), [true, 2, 0, 0]);
+  m.ocupar();
+  assert.deepEqual(await m.rodar(), { ocupado: true });
+});
+
+test("parado há mais de um dia: recomeça, para não deixar os dias novos de fora", async () => {
+  const m = mundo({ site: [cadastro(1), cadastro(2, { em: "2026-12-25T10:00:00+00:00" })] });
+  await m.rodar(90, 2);
+  assert.deepEqual(conta(await m.rodar(90, Infinity, AGORA + 2 * 24 * 3_600_000)), [true, 2, 0, 0]);
+});
