@@ -1,0 +1,10 @@
+# Migracoes que estao em dev e em prod mas nunca entraram em apply-order.txt (foram aplicadas
+# a mao em 07 e 09/2026). Num banco do zero elas fazem falta: a cadeia quebra em
+# tenant_settings.created_at, e orders.campaign_id e apply_group_members_delta nao nascem.
+#
+# Ficam aqui, e nao em apply-order.txt: la o CI as daria por pendentes e as reaplicaria em
+# dev e em prod. Formato: <arquivo> <arquivo da ordem antes do qual ele entra>.
+apps/web/supabase/migrations/20260728140000_tenant_settings.sql apps/web/supabase/migrations/20260830233000_tenant_settings_segment.sql
+apps/web/supabase/migrations/20260729120000_funnel_events_user_optional.sql apps/web/supabase/migrations/20260830233000_tenant_settings_segment.sql
+apps/web/supabase/migrations/20260729150000_orders_campaign_id.sql apps/web/supabase/migrations/20260830233000_tenant_settings_segment.sql
+apps/web/supabase/migrations/20260901190000_apply_group_members_delta.sql apps/web/supabase/migrations/20261010120000_postar_por_grupo.sql
