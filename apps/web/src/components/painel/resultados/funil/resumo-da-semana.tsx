@@ -86,7 +86,7 @@ function Pronto({ resumo }: { resumo: ResumoDaSemana }) {
           )}
           {resumo.perda && (
             <div className="space-y-1">
-              <h3 className={SUBTITULO}>Onde mais gente parou</h3>
+              <h3 className={SUBTITULO}>O passo que mais perde gente</h3>
               <p className="text-13 text-volt-950">{resumo.perda}</p>
             </div>
           )}

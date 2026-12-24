@@ -92,8 +92,8 @@ test("três origens que mais venderam, sem 'Sem origem' e sem quem não vendeu",
   ]);
   assert.deepEqual(r.origens, [
     { nome: "A", detalhe: "anúncio", vendido: 300 },
-    { nome: "B", detalhe: null, vendido: 200 },
-    { nome: "C", detalhe: null, vendido: 100 },
+    { nome: "B", detalhe: "orgânico", vendido: 200 },
+    { nome: "C", detalhe: "orgânico", vendido: 100 },
   ]);
 });
 
@@ -101,21 +101,22 @@ test("maior perda: o passo em que a menor parte segue, em números", () => {
   const perda = (...n: number[]) => resumoDaSemana(relatorio({ faixas: faixas(...n) }), []).perda;
   assert.equal(perda(100, 90, 20, 15, 12), "De 90 pessoas que mostraram interesse, 70 não deixaram contato.");
   assert.equal(perda(100, 20, 18, 15, 12), "De 100 pessoas que visitaram, 80 saíram sem mostrar interesse.");
-  assert.equal(perda(100, 90, 80, 10, 9), "De 80 pessoas que deixaram contato, 70 não fizeram pedido.");
-  assert.equal(perda(100, 90, 80, 70, 10), "De 70 pessoas que fizeram pedido, 60 não pagaram.");
-  assert.equal(perda(10, 10, 10, 5, 4), "De 10 pessoas que deixaram contato, 5 não fizeram pedido.");
+  assert.equal(perda(100, 90, 80, 10, 9), "De 80 pessoas que deixaram contato, 70 não fizeram pedido na semana.");
+  assert.equal(perda(100, 90, 80, 70, 10), "De 70 pessoas que fizeram pedido, 60 não têm pagamento confirmado.");
+  assert.equal(perda(10, 10, 10, 5, 4), "De 10 pessoas que deixaram contato, 5 não fizeram pedido na semana.");
   assert.equal(perda(5, 4, 4, 4, 4), "De 5 pessoas que visitaram, 1 saiu sem mostrar interesse.");
   // Base menor que 5 não diz nada, e passo sem perda também não.
   assert.equal(perda(4, 1, 0, 0, 0), null);
   assert.equal(perda(20, 20, 20, 20, 20), null);
 });
 
-test("anúncios: só com gasto; o número de vezes só com 5 vendas", () => {
+test("anúncios: só com gasto; o número de vezes só com 5 pedidos de anúncio", () => {
   const tipos = [{ tipo: "pago" as const, valor: 640, pedidos: 6 }, { tipo: "organico" as const, valor: 360, pedidos: 4 }];
   assert.equal(resumoDaSemana(relatorio({ tipos }), []).anuncios, null);
   assert.equal(resumoDaSemana(relatorio({ tipos, gasto: 0 }), []).anuncios, null);
   assert.deepEqual(resumoDaSemana(relatorio({ tipos, gasto: 200 }), []).anuncios, { gasto: 200, vendido: 640, vezes: 3.2 });
-  assert.deepEqual(resumoDaSemana(relatorio({ tipos, gasto: 200, pagos: 3 }), []).anuncios, { gasto: 200, vendido: 640, vezes: null });
+  const poucas = [{ tipo: "pago" as const, valor: 640, pedidos: 1 }];
+  assert.deepEqual(resumoDaSemana(relatorio({ tipos: poucas, gasto: 200 }), []).anuncios, { gasto: 200, vendido: 640, vezes: null });
 });
 
 const acao = (muda: Partial<RelatorioDaJornada>, origens: LinhaDoCorte[] = []) =>
@@ -124,7 +125,9 @@ const acao = (muda: Partial<RelatorioDaJornada>, origens: LinhaDoCorte[] = []) =
 test("ação: sem visita medida, instalar a etiqueta", () => {
   const a = acao({ faixas: faixas(0, 0, 0, 0, 0) });
   assert.equal(a.id, "etiqueta");
-  assert.equal(a.rotulo, "Instalar a etiqueta");
+  // A loja pode já ter a etiqueta (instalada depois, ou semana parada): o texto manda conferir.
+  assert.match(a.texto, /confira se a etiqueta está no site/);
+  assert.equal(a.rotulo, "Conferir a etiqueta");
   assert.equal(a.href, "/painel/configuracoes?secao=integracoes");
 });
 
@@ -136,7 +139,9 @@ test("ação: 30% ou mais do vendido sem origem, pedir o código", () => {
   const a = acao({ tipos: tipos(300) });
   assert.equal(a.id, "codigo");
   assert.equal(a.href, "/painel/vendas");
-  assert.match(a.texto, /peça o código/);
+  // Loja com Bling não tem o campo na tela: o código vai na observação do pedido.
+  assert.match(a.texto, /peça à cliente o código.*No Bling, ele vai na observação do pedido/);
+  assert.notEqual(acao({ tipos: tipos(1000), pagos: 4 }).id, "codigo");
   assert.notEqual(acao({ tipos: tipos(299) }).id, "codigo");
 });
 
@@ -144,7 +149,7 @@ test("ação: semana boa (20% acima, com 5 vendas nas duas) cita a origem que ma
   const boa = { vendido: 1200, anterior: { vendido: 1000, pagos: 5 } };
   const a = acao(boa, [linha("Instagram", { vendido: 700 })]);
   assert.equal(a.id, "semana_boa");
-  assert.match(a.texto, /A origem que mais vendeu foi Instagram\.$/);
+  assert.match(a.texto, /trouxe venda nesta semana por Instagram \(orgânico\)\.$/);
   assert.equal(a.href, "/painel/resultados");
   assert.equal(acao(boa).texto, "Amanhã, veja no funil o que trouxe venda e repita.");
   assert.notEqual(acao({ ...boa, vendido: 1199 }).id, "semana_boa");
@@ -154,7 +159,7 @@ test("ação: semana boa (20% acima, com 5 vendas nas duas) cita a origem que ma
 test("ação: pedido sem pagamento", () => {
   const a = acao({ faixas: faixas(100, 90, 80, 70, 10) });
   assert.equal(a.id, "sem_pagamento");
-  assert.equal(a.texto, "Amanhã, chame no WhatsApp quem fez pedido e ainda não pagou, e pergunte se faltou alguma coisa.");
+  assert.equal(a.texto, "Amanhã, confira os pedidos sem pagamento confirmado e chame no WhatsApp quem ainda não pagou.");
 });
 
 test("ação: falam e não compram, começando pela origem com mais contatos", () => {
@@ -167,17 +172,42 @@ test("ação: falam e não compram, começando pela origem com mais contatos", (
   assert.equal(a.id, "falam_nao_compram");
   assert.equal(
     a.texto,
-    "Amanhã, chame no WhatsApp quem deixou contato e ainda não fez pedido. Comece por quem veio de Grupo VIP.",
+    "Amanhã, chame no WhatsApp quem deixou contato e não fez pedido nesta semana. A origem com mais contatos foi Grupo VIP (orgânico).",
   );
 });
 
-test("ação: chegam e não falam, com a origem que mais trouxe visita", () => {
+test("ação: chegam e não mostram interesse, com a origem que mais trouxe visita", () => {
   const origens = [linha("Google", { visitas: 80 }), linha("Instagram", { visitas: 20 })];
-  for (const f of [faixas(100, 20, 18, 15, 12), faixas(100, 90, 20, 15, 12)]) {
-    const a = acao({ faixas: f }, origens);
-    assert.equal(a.id, "chegam_nao_falam");
-    assert.match(a.texto, /botão do WhatsApp no começo dela\. A origem com mais visitas foi Google\.$/);
-  }
+  const a = acao({ faixas: faixas(100, 20, 18, 15, 12) }, origens);
+  assert.equal(a.id, "chegam_nao_falam");
+  assert.match(a.texto, /botão do WhatsApp no começo dela\. A origem com mais visitas foi Google \(orgânico\)\.$/);
+});
+
+test("ação: mostram interesse e não deixam contato, conferir a mensagem do botão", () => {
+  const a = acao({ faixas: faixas(100, 90, 20, 15, 12) });
+  assert.equal(a.id, "chegam_nao_falam");
+  assert.match(a.texto, /confira se o botão do WhatsApp abre com a mensagem já escrita/);
+});
+
+test("ação não cita origem que não dá para repetir: direto, indefinido e sem nome", () => {
+  const origens = [
+    linha("Direto", { tipo: "direto", vendido: 900, contatos: 30, visitas: 90 }),
+    linha("Não identificado", { vendido: 800, contatos: 20, visitas: 80 }),
+    linha("Outro", { vendido: 700, contatos: 10, visitas: 70 }),
+    linha("Google", { tipo: "pago", vendido: 100, contatos: 1, visitas: 1 }),
+  ];
+  const boa = acao({ vendido: 1200, anterior: { vendido: 1000, pagos: 5 } }, origens);
+  assert.match(boa.texto, /por Google \(pago\)\.$/);
+  assert.match(acao({ faixas: faixas(100, 90, 80, 10, 9) }, origens).texto, /mais contatos foi Google \(pago\)\.$/);
+  assert.match(acao({ faixas: faixas(100, 20, 18, 15, 12) }, origens).texto, /mais visitas foi Google \(pago\)\.$/);
+});
+
+test("mesma origem paga e orgânica fica separada na lista", () => {
+  const r = resumoDaSemana(relatorio(), [
+    linha("Instagram", { chave: "pago:instagram", tipo: "pago", vendido: 500 }),
+    linha("Instagram", { chave: "organico:instagram", vendido: 300 }),
+  ]);
+  assert.deepEqual(r.origens.map((o) => o.detalhe), ["pago", "orgânico"]);
 });
 
 test("ação: poucas visitas para saber onde param", () => {

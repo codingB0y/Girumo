@@ -182,7 +182,7 @@ test("loja com a Jornada recebe o resumo da semana fechada, com os números do r
   assert.equal(limpo(email.subject), "R$ 1.234 vendidos de 14 a 20 de dezembro");
   const html = limpo(email.html);
   assert.match(html, /23% a mais que na semana anterior\./);
-  assert.match(html, /De 40 pessoas que deixaram contato, 26 não fizeram pedido\./);
+  assert.match(html, /De 40 pessoas que deixaram contato, 26 não fizeram pedido na semana\./);
   assert.match(html, /Gasto em anúncio: R\$ 200\. Vendas que vieram de anúncio: R\$ 640\. Voltou 3,2 vezes\./);
   assert.match(html, /Instagram &lt;script&gt;x&lt;\/script&gt;/);
   assert.doesNotMatch(html, /<script/);

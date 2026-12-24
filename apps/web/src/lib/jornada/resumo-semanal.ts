@@ -8,6 +8,7 @@ import { contagem, dinheiro, inteiro, HREF_INTEGRACAO_DO_SITE } from "@/lib/resu
 import { somarDias, type Periodo } from "@/lib/resultados/periodo-anuncios";
 
 import type { LinhaDoCorte, RelatorioDaJornada } from "./relatorio";
+import { NOME_DO_TIPO } from "./tela-funil";
 
 /** De segunda a domingo da última semana que já acabou, no dia de São Paulo. */
 export function ultimaSemanaFechada(agora: Date): Periodo {
@@ -37,7 +38,7 @@ export type ResumoDaSemana = {
   pagos: number;
   comparacao: { texto: string; tom: "alta" | "queda" | "neutro" };
   origens: { nome: string; detalhe: string | null; vendido: number }[];
-  /** Onde mais gente parou; `null` quando não há base para dizer. */
+  /** O passo que mais perde gente; `null` quando não há base para dizer. */
   perda: string | null;
   /** `null` para quem não tem `ads:manage` e para quem não lançou gasto. */
   anuncios: { gasto: number; vendido: number; vezes: number | null } | null;
@@ -68,8 +69,8 @@ function comparacao(r: RelatorioDaJornada): ResumoDaSemana["comparacao"] {
 const PASSOS: readonly { fizeram: string; naoFez: (n: number) => string }[] = [
   { fizeram: "visitaram", naoFez: (n) => (n === 1 ? "saiu sem mostrar interesse" : "saíram sem mostrar interesse") },
   { fizeram: "mostraram interesse", naoFez: (n) => (n === 1 ? "não deixou contato" : "não deixaram contato") },
-  { fizeram: "deixaram contato", naoFez: (n) => (n === 1 ? "não fez pedido" : "não fizeram pedido") },
-  { fizeram: "fizeram pedido", naoFez: (n) => (n === 1 ? "não pagou" : "não pagaram") },
+  { fizeram: "deixaram contato", naoFez: (n) => (n === 1 ? "não fez pedido na semana" : "não fizeram pedido na semana") },
+  { fizeram: "fizeram pedido", naoFez: (n) => (n === 1 ? "não tem pagamento confirmado" : "não têm pagamento confirmado") },
 ];
 
 /**
@@ -93,13 +94,26 @@ function maiorPerda(faixas: RelatorioDaJornada["faixas"]): { passo: number; text
   };
 }
 
-/** A origem conhecida com o maior número na coluna pedida. */
-function maiorOrigem(origens: readonly LinhaDoCorte[], coluna: "contatos" | "visitas"): string | null {
+/** O corte separa a mesma rede em paga e orgânica, com o mesmo nome: o tipo vai junto. */
+function detalheDaOrigem(l: LinhaDoCorte): string | null {
+  if (l.detalhe || !l.tipo) return l.detalhe;
+  const tipo = NOME_DO_TIPO[l.tipo].toLocaleLowerCase("pt-BR");
+  return tipo === l.nome.toLocaleLowerCase("pt-BR") ? null : tipo === "grupo e whatsapp" ? "grupo e WhatsApp" : tipo;
+}
+
+/** Origem que não dá para repetir nem procurar: não entra na ação. Os nomes são os do `journey_breakdown`. */
+const NOMES_SEM_ACAO = ["Não identificado", "Outro"];
+
+/** A origem que a ação pode citar, com o maior número na coluna pedida. */
+function maiorOrigem(origens: readonly LinhaDoCorte[], coluna: "vendido" | "contatos" | "visitas"): string | null {
   let maior: LinhaDoCorte | null = null;
   for (const l of origens) {
-    if (l.tipo !== "sem" && l[coluna] > 0 && (!maior || l[coluna] > maior[coluna])) maior = l;
+    if (l.tipo === "sem" || l.tipo === "direto" || l.tipo === "indefinido" || NOMES_SEM_ACAO.includes(l.nome)) continue;
+    if (l[coluna] > 0 && (!maior || l[coluna] > maior[coluna])) maior = l;
   }
-  return maior?.nome ?? null;
+  if (!maior) return null;
+  const detalhe = detalheDaOrigem(maior);
+  return detalhe ? `${maior.nome} (${detalhe})` : maior.nome;
 }
 
 const noFunil = (id: AcaoId, texto: string): ResumoDaSemana["acao"] => ({
@@ -110,47 +124,54 @@ const noFunil = (id: AcaoId, texto: string): ResumoDaSemana["acao"] => ({
 function escolherAcao(
   r: RelatorioDaJornada,
   origens: readonly LinhaDoCorte[],
-  maisVendeu: string | undefined,
   passo: number | null,
 ): ResumoDaSemana["acao"] {
   if ((r.faixas[0]?.pessoas ?? 0) === 0) {
     return {
       id: "etiqueta",
-      texto: "Amanhã, instale a etiqueta no site da loja. Sem ela não dá para saber de onde vem cada venda.",
-      rotulo: "Instalar a etiqueta",
+      texto: "Amanhã, confira se a etiqueta está no site da loja: nenhuma visita foi medida nessa semana.",
+      rotulo: "Conferir a etiqueta",
       href: HREF_INTEGRACAO_DO_SITE,
     };
   }
   const semOrigem = r.tipos.find((t) => t.tipo === "sem")?.valor ?? 0;
-  if (r.vendido > 0 && semOrigem / r.vendido >= PARTE_SEM_ORIGEM) {
+  if (r.pagos >= MINIMO && semOrigem / r.vendido >= PARTE_SEM_ORIGEM) {
     return {
       id: "codigo",
       texto:
-        "Amanhã, ao registrar uma venda, peça o código que vem na mensagem da cliente. Assim a venda fica ligada à visita dela.",
-      rotulo: "Registrar venda",
+        "Amanhã, peça à cliente o código que vem na mensagem dela e anote na venda. No Bling, ele vai na observação do pedido.",
+      rotulo: "Abrir vendas",
       href: "/painel/vendas",
     };
   }
   if (r.pagos >= MINIMO && r.anterior.pagos >= MINIMO && r.vendido >= ALTA_DA_SEMANA_BOA * r.anterior.vendido) {
+    const vendeu = maiorOrigem(origens, "vendido");
     return noFunil(
       "semana_boa",
-      maisVendeu
-        ? `Amanhã, repita o que trouxe venda nesta semana. A origem que mais vendeu foi ${maisVendeu}.`
+      vendeu
+        ? `Amanhã, repita o que trouxe venda nesta semana por ${vendeu}.`
         : "Amanhã, veja no funil o que trouxe venda e repita.",
     );
   }
   if (passo === 3) {
     return noFunil(
       "sem_pagamento",
-      "Amanhã, chame no WhatsApp quem fez pedido e ainda não pagou, e pergunte se faltou alguma coisa.",
+      "Amanhã, confira os pedidos sem pagamento confirmado e chame no WhatsApp quem ainda não pagou.",
     );
   }
   if (passo === 2) {
     const origem = maiorOrigem(origens, "contatos");
-    const comece = origem ? ` Comece por quem veio de ${origem}.` : "";
-    return noFunil("falam_nao_compram", `Amanhã, chame no WhatsApp quem deixou contato e ainda não fez pedido.${comece}`);
+    const mais = origem ? ` A origem com mais contatos foi ${origem}.` : "";
+    return noFunil("falam_nao_compram", `Amanhã, chame no WhatsApp quem deixou contato e não fez pedido nesta semana.${mais}`);
   }
-  if (passo !== null) {
+  if (passo === 1) {
+    // O interesse já conta o toque no WhatsApp: quem tocou e não mandou a mensagem não vira contato.
+    return noFunil(
+      "chegam_nao_falam",
+      "Amanhã, abra a sua página no celular e confira se o botão do WhatsApp abre com a mensagem já escrita.",
+    );
+  }
+  if (passo === 0) {
     const origem = maiorOrigem(origens, "visitas");
     const mais = origem ? ` A origem com mais visitas foi ${origem}.` : "";
     return noFunil(
@@ -175,9 +196,10 @@ export function resumoDaSemana(semana: RelatorioDaJornada, origens: readonly Lin
     .filter((l) => l.tipo !== "sem" && l.vendido > 0)
     .sort((a, b) => b.vendido - a.vendido)
     .slice(0, 3)
-    .map(({ nome, detalhe, vendido }) => ({ nome, detalhe, vendido }));
+    .map((l) => ({ nome: l.nome, detalhe: detalheDaOrigem(l), vendido: l.vendido }));
   const perda = maiorPerda(semana.faixas);
-  const doAnuncio = semana.tipos.find((t) => t.tipo === "pago")?.valor ?? 0;
+  const pago = semana.tipos.find((t) => t.tipo === "pago");
+  const doAnuncio = pago?.valor ?? 0;
   const { gasto } = semana;
 
   return {
@@ -188,8 +210,8 @@ export function resumoDaSemana(semana: RelatorioDaJornada, origens: readonly Lin
     perda: perda?.texto ?? null,
     anuncios:
       gasto !== null && gasto > 0
-        ? { gasto, vendido: doAnuncio, vezes: semana.pagos >= MINIMO ? doAnuncio / gasto : null }
+        ? { gasto, vendido: doAnuncio, vezes: (pago?.pedidos ?? 0) >= MINIMO ? doAnuncio / gasto : null }
         : null,
-    acao: escolherAcao(semana, origens, tres[0]?.nome, perda?.passo ?? null),
+    acao: escolherAcao(semana, origens, perda?.passo ?? null),
   };
 }

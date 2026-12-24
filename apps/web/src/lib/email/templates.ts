@@ -655,7 +655,7 @@ export function resumoDaJornadaEmail(
       )
     : "";
 
-  const perda = resumo.perda ? blocoDoResumo("Onde mais gente parou", paragrafoDoResumo(resumo.perda)) : "";
+  const perda = resumo.perda ? blocoDoResumo("O passo que mais perde gente", paragrafoDoResumo(resumo.perda)) : "";
 
   const { anuncios } = resumo;
   const gasto = anuncios
