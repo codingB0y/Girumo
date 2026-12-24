@@ -15,7 +15,7 @@ const CERTEZAS = [
   ["confirmada", "Confirmada"],
   ["telefone", "Pelo telefone"],
   ["declarada", "Contada pela cliente"],
-  ["nenhuma", "Sem origem"],
+  ["nenhuma", "Sem ligação"],
 ] as const;
 
 /** De onde vieram as vendas: por tipo de entrada, e com que certeza cada venda achou a visita. */
@@ -75,6 +75,7 @@ export function Origens({
             </div>
           ))}
         </dl>
+        <p className="text-13 text-slate-600">Sem ligação: a visita não foi ligada a uma pessoa. A venda ainda pode ter origem.</p>
       </div>
     </section>
   );

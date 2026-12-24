@@ -82,8 +82,8 @@ const relatorio = (muda: Partial<RelatorioDaJornada> = {}): RelatorioDaJornada =
 test("os quatro números", () => {
   const n = numerosDaLoja(relatorio());
   assert.deepEqual(n.map((c) => c.nome), ["Vendido", "Pedidos pagos", "Vendas com origem conhecida", "Gasto em anúncio"]);
-  assert.equal(n[2].valor, "81%");
-  assert.match(n[2].nota, /190 ainda sem origem/);
+  assert.equal(n[2].valor, "66%");
+  assert.match(n[2].nota, /340 ainda sem origem/);
   assert.equal(n[3].nota, "Voltou 6,6 vezes nas vendas que vieram de anúncio");
 });
 
@@ -93,7 +93,7 @@ test("sem `ads:manage` o cartão do gasto não existe; gasto zero é dito", () =
 });
 
 test("com menos de 20 pedidos a origem conhecida sai em reais", () => {
-  assert.match(numerosDaLoja(relatorio({ pagos: 4 }))[2].valor, /R\$\s810/);
+  assert.match(numerosDaLoja(relatorio({ pagos: 4 }))[2].valor, /R\$\s660/);
 });
 
 test("sem venda no período", () => {
@@ -170,4 +170,13 @@ test("duas escolhas seguidas partem do endereço atual e não se apagam", () => 
 test("o dia em uma frase, com o que veio de cada tipo", () => {
   const [dia] = diasDoPeriodo({ de: "2026-12-03", ate: "2026-12-03" }, [{ dia: "2026-12-03", tipo: "pago", valor: 10 }]);
   assert.match(resumoDoDia(dia), /^3 de dezembro, R\$\s10\. Pago R\$\s10$/);
+});
+
+test("origem conhecida sai de `tipos`, não da certeza", () => {
+  // Visita de navegador sem pessoa: tem origem e nenhuma certeza.
+  const [, , origem] = numerosDaLoja(relatorio({ certeza: { confirmada: 100, telefone: 0, declarada: 0, nenhuma: 900 } }));
+  assert.equal(origem.valor, "66%");
+  assert.match(origem.nota, /340 ainda sem origem/);
+  const semNada = numerosDaLoja(relatorio({ tipos: [{ tipo: "pago", valor: 1000, pedidos: 40 }] }))[2];
+  assert.deepEqual([semNada.valor, semNada.nota], ["100%", "Toda venda tem origem"]);
 });

@@ -158,3 +158,17 @@ test("no celular há botões de dia anterior e seguinte", () => {
   assert.match(html, /aria-label="Dia anterior"/);
   assert.match(html, /aria-label="Dia seguinte"/);
 });
+
+test("a certeza `nenhuma` não se chama \"Sem origem\"", () => {
+  const certezas = aba().match(/<dl.*?<\/dl>/)![0];
+  assert.match(certezas, />Sem ligação</);
+  assert.doesNotMatch(certezas, /Sem origem/);
+});
+
+test("\"Loja toda\" mostra o vendido da loja, e o cone diz que soma só o medido", () => {
+  const html = comRelatorio({ vendido: 1090, doFunil: { ...relatorio.doFunil, vendido: 1000 } });
+  assert.match(html, />Loja toda<\/span><span[^>]*>R\$\s1\.090</);
+  assert.match(html, />Grupo VIP<\/span><span[^>]*>R\$\s90</);
+  assert.match(html, /vendidos com visita medida/);
+  assert.doesNotMatch(comRelatorio({ fora: null }), /com visita medida/);
+});

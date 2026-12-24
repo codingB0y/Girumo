@@ -94,7 +94,7 @@ function Relatorio(p: PropsDaAbaFunil) {
     <div aria-busy={trocando} className={cn("space-y-5", trocando && "opacity-60")}>
       {semVenda(relatorio) && <SemVendaNoPeriodo />}
       <Numeros cartoes={numerosDaLoja(relatorio)} />
-      <EscolhaDoFunil funis={relatorio.funis} atual={p.filtros.funil} aoEscolher={(f) => p.aoMudar({ funil: f })} />
+      <EscolhaDoFunil funis={relatorio.funis} vendidoDaLoja={relatorio.vendido} atual={p.filtros.funil} aoEscolher={(f) => p.aoMudar({ funil: f })} />
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <Cone key={funil} relatorio={relatorio} funil={funil}>
           <Origens relatorio={relatorio} credito={p.filtros.credito} aoEscolherCredito={(credito) => p.aoMudar({ credito })} />

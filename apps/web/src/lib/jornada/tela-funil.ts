@@ -177,7 +177,9 @@ const UMA_CASA = { minimumFractionDigits: 1, maximumFractionDigits: 1 } as const
 /** Os quatro números da loja toda. Sem `ads:manage` o gasto vem `null` e o cartão não existe. */
 export function numerosDaLoja(r: RelatorioDaJornada): CartaoDeNumero[] {
   const comparado = comparacaoDoVendido(r.vendido, r.anterior);
-  const conhecida = r.vendido - r.certeza.nenhuma;
+  // Da origem, não da certeza: visita de navegador sem pessoa tem origem e nenhuma certeza.
+  const semOrigem = r.tipos.find((t) => t.tipo === "sem")?.valor ?? 0;
+  const conhecida = r.vendido - semOrigem;
   const abertos = r.abertos > 0 ? ` ${contagem(r.abertos, "em aberto", "em aberto")}.` : "";
   const cartoes: CartaoDeNumero[] = [
     { nome: "Vendido", valor: dinheiro(r.vendido), nota: comparado.texto, tom: comparado.tom },
@@ -192,7 +194,7 @@ export function numerosDaLoja(r: RelatorioDaJornada): CartaoDeNumero[] {
       valor: !(r.vendido > 0) ? "—" : r.pagos < MINIMO_PARA_PORCENTAGEM ? dinheiro(conhecida) : porcentagem(conhecida, r.vendido)!,
       nota: !(r.vendido > 0)
         ? "Sem venda no período"
-        : r.certeza.nenhuma > 0 ? `${dinheiro(r.certeza.nenhuma)} ainda sem origem` : "Toda venda tem origem",
+        : semOrigem > 0 ? `${dinheiro(semOrigem)} ainda sem origem` : "Toda venda tem origem",
       tom: "neutro",
     },
   ];

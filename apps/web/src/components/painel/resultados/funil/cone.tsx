@@ -21,10 +21,13 @@ const trapezio = (cima: number, baixo: number) =>
 
 export function EscolhaDoFunil({
   funis,
+  vendidoDaLoja,
   atual,
   aoEscolher,
 }: {
   funis: RelatorioDaJornada["funis"];
+  /** O de "Loja toda": o de `funis` é só a parte com visita medida. */
+  vendidoDaLoja: number;
   atual: ChaveDoFunil;
   aoEscolher: (funil: ChaveDoFunil) => void;
 }) {
@@ -49,7 +52,7 @@ export function EscolhaDoFunil({
             )}
           >
             <span className="text-13 font-semibold">{f.nome}</span>
-            <span className="font-data text-13 tabular-nums">{dinheiro(f.vendido)}</span>
+            <span className="font-data text-13 tabular-nums">{dinheiro(f.chave === "todos" ? vendidoDaLoja : f.vendido)}</span>
           </button>
         ))}
       </div>
@@ -140,7 +143,10 @@ export function Cone({
           />
           <p className="flex flex-col py-1">
             <span className="font-brand text-28 font-bold tabular-nums text-success-700">{dinheiro(doFunil.vendido)}</span>
-            <span className="text-13 font-semibold text-volt-950">vendidos</span>
+            <span className="text-13 font-semibold text-volt-950">
+              {/* Em "Loja toda" o cone soma só o que tem visita antes; o resto está em "Sem visita medida". */}
+              {fora && fora.pedidos > 0 ? "vendidos com visita medida" : "vendidos"}
+            </span>
             <span className="text-13 text-slate-600">
               {contagem(doFunil.pedidos, "pedido", "pedidos")}, contando os em aberto
               {doFunil.gasto !== null && doFunil.gasto > 0 && ` · ${dinheiro(doFunil.gasto)} em anúncio`}
