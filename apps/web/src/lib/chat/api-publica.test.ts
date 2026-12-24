@@ -3,11 +3,12 @@ import { test } from "node:test";
 
 import { validarCampo } from "@/lib/chat/campos";
 import { andar } from "@/lib/chat/motor";
-import { montarResumo } from "@/lib/chat/resumo";
+import { montarResumo, TETO_DO_RESUMO } from "@/lib/chat/resumo";
 import { AJUSTES_PADRAO, APARENCIA_PADRAO } from "@/lib/chat/schema";
 import type { Ajustes, ChatFlow, Resumo } from "@/lib/chat/tipos";
 import type { TokenDoChat } from "@/lib/chat/token";
 import { whatsappSendLinks } from "@/lib/links/deep-link";
+import { comCodigo } from "@/lib/jornada/codigo";
 import { sha256Hex } from "@/lib/meta/dados-do-cliente";
 import { hashIp } from "@/lib/pages/analytics";
 import type { ChatPublicado } from "@/lib/stores/chat-flows";
@@ -104,7 +105,17 @@ const TOKENS: Record<string, TokenDoChat> = {
 type Chamada = [nome: string, ...args: unknown[]];
 
 /** Tudo que grava no banco ou sai para o Meta. */
-const ESCRITAS = ["abrirSessao", "registrarPasso", "marcarEvento", "concluirSessao", "depois", "enviarLead", "enviarConversaoGoogle"];
+const ESCRITAS = [
+  "abrirSessao",
+  "registrarPasso",
+  "marcarEvento",
+  "concluirSessao",
+  "depois",
+  "enviarLead",
+  "enviarConversaoGoogle",
+  "jornadaChatAbriu",
+  "jornadaChatConcluiu",
+];
 
 function dubles(troca: Partial<DepsDoChat> = {}) {
   const chamadas: Chamada[] = [];
@@ -167,6 +178,16 @@ function dubles(troca: Partial<DepsDoChat> = {}) {
     depois: (tarefa) => {
       chamadas.push(["depois"]);
       tarefas.push(tarefa);
+    },
+    jornadaLigada: async (tenantId) => {
+      chamadas.push(["jornadaLigada", tenantId]);
+      return true;
+    },
+    jornadaChatAbriu: (chat) => {
+      chamadas.push(["jornadaChatAbriu", chat]);
+    },
+    jornadaChatConcluiu: (chat) => {
+      chamadas.push(["jornadaChatConcluiu", chat]);
     },
     ...troca,
   };
@@ -769,6 +790,13 @@ function esperado(roteiro: ChatFlow, escolhas: Record<string, string>, brutos: R
   return { validos, resumo };
 }
 
+/** O valor de WhatsApp como `validarCampo` devolve (E.164). */
+function validado(bruto: string): string {
+  const r = validarCampo("whatsapp", bruto);
+  assert.ok(r.ok);
+  return r.valor;
+}
+
 test("concluir: caminho qualificado vira cadastro e devolve resumo e destino", async () => {
   const d = paraConcluir();
   const req = pedido("concluir", FINAL);
@@ -1310,4 +1338,119 @@ test("concluir: erro do banco vira 500 e o log leva só a rota e o erro", async 
     [["[chat] concluir: banco fora do ar"]],
   );
   assert.deepEqual(d.de("depois"), []);
+});
+
+// --- Jornada: a visita medida ------------------------------------------------------------------
+
+const JORNADA = { g: "7k3f2abcdefghjkmnpqrstvwxy", s: "8m4g3abcdefghjkmnpqrstvwxy" };
+const COM_JORNADA = { ...FINAL, jornada: JORNADA };
+
+test("sessao: com a visita, agenda o evento chat com a página sem query e os sites do chat", async () => {
+  for (const escolha of ["revenda", "proprio"]) {
+    const d = dubles();
+    const r = await abrir(pedido("sessao", primeira({ jornada: JORNADA, escolhas: { perfil: escolha } })), d.deps);
+    assert.equal(r.status, 200);
+    assert.deepEqual(d.de("jornadaChatAbriu"), [
+      [
+        "jornadaChatAbriu",
+        {
+          tenantId: LOJA,
+          jornada: JORNADA,
+          sessaoId: SESSAO,
+          pagina: "https://loja-exemplo.com.br/kits",
+          site: "https://loja-exemplo.com.br",
+          dominios: CHAT.dominios,
+        },
+      ],
+    ]);
+  }
+});
+
+test("sessao: sem visita, visita torta, aberto direto e teste não registram nada", async () => {
+  const casos = [{}, { jornada: null }, { jornada: { g: "x", s: "y" } }, { jornada: JORNADA, site: null }, { jornada: JORNADA, token: "t-teste" }];
+  for (const mudancas of casos) {
+    const d = dubles();
+    const r = await abrir(pedido("sessao", primeira(mudancas)), d.deps);
+    assert.equal(r.status, 200, JSON.stringify(mudancas));
+    assert.deepEqual([...d.de("jornadaChatAbriu"), ...d.de("jornadaLigada")], [], JSON.stringify(mudancas));
+  }
+});
+
+test("concluir: com a visita, o código dela vai na mensagem do WhatsApp; a resposta no resto é a mesma", async () => {
+  const sem = paraConcluir();
+  const antes = await lida(await concluir(pedido("concluir", FINAL), sem.deps));
+  assert.deepEqual([...sem.de("jornadaLigada"), ...sem.de("jornadaChatConcluiu")], []);
+
+  const com = paraConcluir();
+  const depois = await lida(await concluir(pedido("concluir", COM_JORNADA), com.deps));
+  const { resumo } = esperado(ROTEIRO, { perfil: "revenda" }, { nome: NOME, zap: ZAP }, "Kit Verão");
+  const links = whatsappSendLinks("+5511900000000", comCodigo(resumo.texto, "7K3F2", TETO_DO_RESUMO));
+  assert.ok(links);
+  assert.deepEqual(depois, { status: 200, corpo: { ...antes.corpo, destino: { tipo: "whatsapp", ...links } } });
+  assert.ok(decodeURIComponent(links.https).endsWith("Código LOJ·7K3F2"));
+  assert.deepEqual(com.de("jornadaLigada"), [["jornadaLigada", LOJA]]);
+  assert.deepEqual(com.de("jornadaChatConcluiu"), [
+    ["jornadaChatConcluiu", { tenantId: LOJA, jornada: JORNADA, whatsapp: validado(ZAP), email: null }],
+  ]);
+});
+
+test("concluir: loja desligada, lenta ou com erro na Jornada responde como antes, sem esperar", async () => {
+  const antes = await lida(await concluir(pedido("concluir", FINAL), paraConcluir().deps));
+  const casos: DepsDoChat["jornadaLigada"][] = [
+    async () => false,
+    () => new Promise<boolean>(() => {}),
+    async () => {
+      throw new Error("banco fora do ar");
+    },
+  ];
+  for (const jornadaLigada of casos) {
+    const d = paraConcluir({}, { jornadaLigada });
+    const inicio = Date.now();
+    assert.deepEqual(await lida(await concluir(pedido("concluir", COM_JORNADA), d.deps)), antes);
+    assert.ok(Date.now() - inicio < 600, "a resposta não espera a Jornada além do prazo");
+  }
+});
+
+test("concluir: resumo no teto continua em 1000 caracteres, com o código inteiro na última linha", async () => {
+  const perguntas = ["a", "b", "c", "d"];
+  const roteiro: ChatFlow = {
+    v: 1,
+    start: "a",
+    nodes: [
+      ...perguntas.map((id) => ({ id, type: "campo" as const, field: "texto" as const, text: `Conte ${id}`, label: id.toUpperCase() })),
+      ...ROTEIRO.nodes.filter((n) => n.id === "zap" || n.id === "ok"),
+    ],
+    edges: [...perguntas.map((from, i) => ({ from, out: "next", to: perguntas[i + 1] ?? "zap" })), { from: "zap", out: "next", to: "ok" }],
+  };
+  const campos = { ...Object.fromEntries(perguntas.map((id) => [id, "x".repeat(500)])), zap: ZAP };
+  const d = paraConcluir({}, {}, sessao(), roteiro);
+  const r = await lida(await concluir(pedido("concluir", { sessao: SESSAO, escolhas: {}, campos, jornada: JORNADA }), d.deps));
+
+  const texto = new URL((r.corpo.destino as { https: string }).https).searchParams.get("text") ?? "";
+  assert.ok(texto.length <= TETO_DO_RESUMO, String(texto.length));
+  assert.ok(texto.length > TETO_DO_RESUMO - 20, "o resumo estava no teto");
+  assert.ok(texto.endsWith("\nCódigo LOJ·7K3F2"), texto.slice(-40));
+});
+
+test("concluir: destino grupo e mensagem não consultam a liberação, mas ligam a pessoa", async () => {
+  const d = paraConcluir({ destino: { tipo: "mensagem" } });
+  await concluir(pedido("concluir", COM_JORNADA), d.deps);
+  assert.deepEqual(d.de("jornadaLigada"), []);
+  assert.equal(d.de("jornadaChatConcluiu").length, 1);
+});
+
+test("concluir: desqualificado não identifica ninguém; repetido não identifica de novo; teste ignora a visita", async () => {
+  const desqualificado = paraConcluir();
+  await concluir(pedido("concluir", { ...COM_JORNADA, escolhas: { perfil: "proprio" } }), desqualificado.deps);
+  assert.deepEqual(desqualificado.de("jornadaChatConcluiu"), []);
+
+  const repetido = paraConcluir({}, { concluirSessao: async () => ({ captureId: CADASTRO, novo: false }) });
+  await concluir(pedido("concluir", COM_JORNADA), repetido.deps);
+  assert.deepEqual(repetido.de("jornadaChatConcluiu"), []);
+
+  const teste = paraConcluir();
+  const corpo = { sessao: "teste", token: "t-teste", escolhas: { perfil: "revenda" }, campos: FINAL.campos };
+  const semVisita = await lida(await concluir(pedido("concluir", corpo), paraConcluir().deps));
+  assert.deepEqual(await lida(await concluir(pedido("concluir", { ...corpo, jornada: JORNADA }), teste.deps)), semVisita);
+  assert.deepEqual([...teste.escritas(), ...teste.de("jornadaLigada")], []);
 });

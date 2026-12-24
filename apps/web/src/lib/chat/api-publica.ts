@@ -11,11 +11,13 @@ import { origemAutorizada } from "@/lib/chat/dominios";
 import { enviarConversaoDoChat, type ConversaoDoChat } from "@/lib/chat/lead-google";
 import { enviarLeadDoChat, type LeadDoChat } from "@/lib/chat/lead-meta";
 import { andar } from "@/lib/chat/motor";
-import { montarResumo } from "@/lib/chat/resumo";
+import { montarResumo, TETO_DO_RESUMO } from "@/lib/chat/resumo";
 import { ID_PUBLICO_RE } from "@/lib/chat/schema";
 import type { Andamento, ChatFlow, NoFim, OrigemDaVisita, Resumo } from "@/lib/chat/tipos";
 import { lerToken } from "@/lib/chat/token";
 import { redirectDoCadastro } from "@/lib/integracoes/redirect-do-cadastro";
+import { codigoCurto, comCodigo } from "@/lib/jornada/codigo";
+import { jornadaChatAbriu, jornadaChatConcluiu, lerJornada, ligadaNoPrazo } from "@/lib/jornada/contatos";
 import { whatsappSendLinks } from "@/lib/links/deep-link";
 import { sha256Hex } from "@/lib/meta/dados-do-cliente";
 import { hashIp } from "@/lib/pages/analytics";
@@ -31,6 +33,7 @@ import {
   type SessaoDoChat,
 } from "@/lib/stores/chat-sessions";
 import { getCustomDomain } from "@/lib/stores/custom-domains";
+import { jornadaLigada } from "@/lib/stores/jornada-sites";
 import { getTrackedLinkById } from "@/lib/stores/tracked-links";
 import { USE_SUPABASE } from "@/lib/stores/use-supabase";
 
@@ -73,6 +76,10 @@ const DEPS = {
   enviarConversaoGoogle: enviarConversaoDoChat,
   /** Roda depois da resposta: a visita nunca espera o Meta. */
   depois: (tarefa: () => Promise<unknown>): void => after(tarefa),
+  /** Jornada: nenhuma das três lança, e as duas portas gravam depois da resposta. */
+  jornadaLigada,
+  jornadaChatAbriu,
+  jornadaChatConcluiu,
 };
 export type DepsDoChat = typeof DEPS;
 
@@ -114,6 +121,8 @@ const corpoDaSessao = z.strictObject({
   site: z.string().max(300).nullable().optional(),
   /** Campo-isca: gente não vê, robô preenche. */
   hp: z.string().max(200).optional(),
+  /** A visita da etiqueta (`{ g, s }`). Tolerante: torta vira "sem visita" (`lerJornada`), nunca 400. */
+  jornada: z.unknown().optional(),
 });
 
 // --- Respostas e guardas comuns -----------------------------------------------------------------
@@ -337,6 +346,7 @@ export async function abrir(req: Request, deps: DepsDoChat = DEPS): Promise<Resp
     if (Object.keys(caminho.escolhas).length + caminho.preenchidos.length === 0) return erro("corpo", 400);
     if (token.teste) return resposta({ sessao: SESSAO_DE_TESTE, evento: SESSAO_DE_TESTE, estado: s.estado });
 
+    const origem = origemLimpa(c.origem);
     const aberta = await deps.abrirSessao({
       tenantId: chat.tenantId,
       flowId: chat.id,
@@ -348,9 +358,14 @@ export async function abrir(req: Request, deps: DepsDoChat = DEPS): Promise<Resp
       fim: s.fim,
       motivo: s.motivo,
       contexto: curto(c.contexto, MAX_CONTEXTO),
-      origem: origemLimpa(c.origem),
+      origem,
       site,
     });
+    const jornada = lerJornada(c.jornada);
+    // Aberto direto (sem iframe) não há site da loja: nada a registrar.
+    if (jornada && site !== null) {
+      deps.jornadaChatAbriu({ tenantId: chat.tenantId, jornada, sessaoId: aberta.id, pagina: origem.pagina, site, dominios: chat.dominios });
+    }
     return resposta({ sessao: aberta.id, evento: aberta.eventId, estado: s.estado });
   } catch (e) {
     return falha("sessao", e);
@@ -430,6 +445,8 @@ const corpoDoConcluir = z.strictObject({
   campos: z.record(id, z.string().max(500)).refine((c) => Object.keys(c).length <= MAX_RESPOSTAS),
   /** Só no pedido de teste, que não tem sessão para dizer qual é o chat. */
   token: z.string().min(1).max(512).optional(),
+  /** Como no `sessao`. O teste a ignora. */
+  jornada: z.unknown().optional(),
 });
 
 type Qualificado = {
@@ -652,6 +669,10 @@ export async function concluir(req: Request, deps: DepsDoChat = DEPS): Promise<R
       return resposta({ estado: "desqualificado" });
     }
 
+    // A liberação é perguntada já, junto das idas ao banco abaixo, e nunca segura a resposta por mais que o prazo.
+    const jornada = lerJornada(c.jornada);
+    const comVisita = jornada && chat.ajustes.destino.tipo === "whatsapp" ? ligadaNoPrazo(s.tenantId, deps.jornadaLigada) : null;
+
     const link = await linkDoDestino(chat, deps);
     let gravado: { captureId: string | null; novo: boolean };
     try {
@@ -713,7 +734,15 @@ export async function concluir(req: Request, deps: DepsDoChat = DEPS): Promise<R
         deps,
       );
     }
-    return respostaQualificada(f, s.eventId, destinoDaResposta(chat, f.resumo, link, gravado.captureId));
+    // Só o primeiro concluir: o corpo de um repetido é revalidado, mas não é o que foi gravado.
+    if (gravado.novo && jornada) deps.jornadaChatConcluiu({ tenantId: s.tenantId, jornada, whatsapp: f.whatsapp, email: f.email });
+
+    // O código curto do visitante vai na mensagem do WhatsApp: é por ele que a conversa acha a visita.
+    const resumo =
+      jornada && (await comVisita)
+        ? { ...f.resumo, texto: comCodigo(f.resumo.texto, codigoCurto(jornada.g), TETO_DO_RESUMO) }
+        : f.resumo;
+    return respostaQualificada(f, s.eventId, destinoDaResposta(chat, resumo, link, gravado.captureId));
   } catch (e) {
     return falha("concluir", e);
   }
