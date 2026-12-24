@@ -4,7 +4,7 @@ import { after, before, test } from "node:test";
 
 import { novaChave } from "@/lib/jornada/codigo";
 import { abrirFonte, avancarFonte, fecharFonte, lojasComJornada } from "@/lib/stores/jornada-fontes";
-import { gravarPacote, identificar } from "@/lib/stores/jornada-visitas";
+import { esquecer, gravarPacote, identificar } from "@/lib/stores/jornada-visitas";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 import { executarRodada, TAREFAS, type ResumoDaRodada } from "./rodada";
@@ -19,7 +19,7 @@ const EM_PRODUCAO = (process.env.SUPABASE_URL ?? "").includes("nidoatbxaylrkcgbs
 const RUN = randomUUID().slice(0, 8);
 const DIA = 24 * 3_600_000;
 const HA_DIAS = (n: number) => new Date(Date.now() - n * DIA).toISOString();
-const TELEFONE = "+5511900000000";
+const TELEFONE = "+5511900000001";
 
 let loja = "";
 let outra = "";
@@ -71,8 +71,8 @@ before(async () => {
   await certo(db().from("tenant_settings").upsert([{ tenant_id: a, journey_enabled: true }, { tenant_id: b, journey_enabled: false }], { onConflict: "tenant_id" }));
   await certo(db().from("bling_connections").insert({ tenant_id: a, status: "ativa" }));
   await certo(db().from("bling_contacts").insert([
-    { tenant_id: a, bling_contact_id: 1, phone: "5511900000000" },
-    { tenant_id: a, bling_contact_id: 2, phone: "5511900000000" },
+    { tenant_id: a, bling_contact_id: 1, phone: "5511900000001" },
+    { tenant_id: a, bling_contact_id: 2, phone: "5511900000001" },
     { tenant_id: a, bling_contact_id: 3, name: "Consumidor final" },
   ]));
 });
@@ -96,7 +96,7 @@ test("Bling, venda à mão e crédito: uma linha por pedido, a mesma pessoa, e a
       gbraid: null, wbraid: null, ttclid: null, fbc: null, fbp: null,
     },
   });
-  await identificar(loja, { visitante, visita: null, chaves: [{ tipo: "telefone", valor: "1100000000" }], via: "cadastro", leadId: null, quando: new Date(HA_DIAS(5)) });
+  await identificar(loja, { visitante, visita: null, chaves: [{ tipo: "telefone", valor: "1100000001" }], via: "cadastro", leadId: null, quando: new Date(HA_DIAS(5)) });
 
   const o1 = await lancar(loja, 100, 3, TELEFONE, "bling");
   const o2 = await lancar(loja, 80, 2, TELEFONE, "bling");
@@ -167,6 +167,21 @@ test("vendido por dia igual ao de orders", { skip: pular() }, async () => {
     return Object.fromEntries([...dias].sort());
   };
   assert.deepEqual(await total("journey_sales", "sold_at", true), await total("orders", "created_at", false));
+});
+
+test("esquecida não volta por pedido antigo do mesmo contato que chega depois", { skip: pular() }, async () => {
+  await certo(db().from("bling_contacts").insert({ tenant_id: loja, bling_contact_id: 7, phone: "5511900000007" }));
+  const ordem = await lancar(loja, 21, 4, "+5511900000007", "bling");
+  await pedido(701, { bling_contact_id: 7, order_id: ordem, total: 21 });
+  await rodada();
+  const pessoa = (await doBling(701))[0].person_id!;
+  assert.equal(await esquecer(loja, pessoa), true);
+  const antiga = await lancar(loja, 22, 30, "+5511900000007", "bling");
+  await pedido(702, { bling_contact_id: 7, order_id: antiga, total: 22 });
+  assert.equal((await rodada()).erros, 0);
+  const [v] = await doBling(702);
+  assert.deepEqual([v.status, v.person_id], ["paga", null]);
+  assert.deepEqual(await certo(db().from("journey_keys").select("kind").eq("tenant_id", loja).in("value", ["1100000007", "7"])), []);
 });
 
 test("duas rodadas ao mesmo tempo não dobram nada; conexão caída fica anotada", { skip: pular() }, async () => {

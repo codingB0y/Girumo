@@ -1,11 +1,10 @@
 import "server-only";
 
 import { situacoesOuPadrao } from "@/lib/bling/classificar";
-import { chaveDoTelefone } from "@/lib/pages/phone";
 import { pedidosDoBlingPorId, type PedidoDoBling } from "@/lib/stores/jornada-pedidos";
 import { vendasSemLinha, type VendaSemLinha } from "@/lib/stores/jornada-vendas";
 
-import { abrirLote, dadoRecusado, DEPS_DO_BLING, gravarPedidoDoBling, type DepsDoBling, type LoteDoBling } from "./bling";
+import { abrirLote, dadoRecusado, DEPS_DO_BLING, gravarPedidoDoBling, telefoneDePessoa, type DepsDoBling, type LoteDoBling } from "./bling";
 import type { Tarefa } from "./rodada";
 
 /**
@@ -24,12 +23,12 @@ export type DepsDasVendas = DepsDoBling & {
 };
 
 async function gravarManual(deps: DepsDasVendas, tenantId: string, v: VendaSemLinha, telefonesDaLoja: ReadonlySet<string>): Promise<void> {
-  const chave = chaveDoTelefone(v.telefone);
+  const chave = telefoneDePessoa(v.telefone, telefonesDaLoja);
   // A vendedora digitou o telefone: é porta de digitação, que não junta nem toma.
-  const pessoaId = !chave || telefonesDaLoja.has(chave) ? null : await deps.identificar(tenantId, {
+  const pessoaId = !chave ? null : await deps.identificar(tenantId, {
     visitante: null, visita: null, chaves: [{ tipo: "telefone", valor: chave }], via: "cadastro", leadId: v.leadId, quando: v.em,
   });
-  await deps.gravarVenda(tenantId, { fonte: { orderId: v.orderId }, situacao: "paga", em: v.em, valor: v.valor, telefone: v.telefone, pessoaId });
+  await deps.gravarVenda(tenantId, { fonte: { orderId: v.orderId }, situacao: "paga", em: v.em, valor: v.valor, telefone: chave ? v.telefone : null, pessoaId });
 }
 
 export function criarTarefaVendas(deps: DepsDasVendas = { ...DEPS_DO_BLING, semLinha: vendasSemLinha, pedidosPorId: pedidosDoBlingPorId }): Tarefa {

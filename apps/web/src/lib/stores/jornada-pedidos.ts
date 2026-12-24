@@ -10,6 +10,8 @@ import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 /** 100 UUIDs numa URL dão ~4 KB; o servidor aceita ~8 KB. */
 const LOTE = 100;
+/** O PostgREST corta em 1.000 linhas sem erro. */
+const PAGINA = 1000;
 
 export type PedidoDoBling = {
   id: number;
@@ -93,20 +95,38 @@ export async function vendasEmOrders(tenantId: string, ids: readonly string[]): 
   return achadas;
 }
 
-/** Dos pedidos do Bling pedidos, os que são de quem pediu para ser esquecida. */
-export async function vendasEsquecidas(tenantId: string, blingIds: readonly number[]): Promise<Set<number>> {
-  const achadas = new Set<number>();
-  for (const lote of emLotes(blingIds)) {
+/** Quem pediu para ser esquecida, pelo que ainda a apontaria: os pedidos, as vendas de `orders` e o contato do Bling. */
+export type Esquecimentos = {
+  pedidos: ReadonlySet<number>;
+  orders: ReadonlySet<string>;
+  /** Contato → a hora do último esquecimento. */
+  contatos: ReadonlyMap<number, string>;
+};
+
+export async function lerEsquecimentos(tenantId: string): Promise<Esquecimentos> {
+  type Esquecida = { bling_order_id: Numerico | null; order_id: string | null; forgotten_at: string };
+  const vendas: Esquecida[] = [];
+  for (;;) {
     const { data, error } = await getSupabaseAdmin()
       .from("journey_sales")
-      .select("bling_order_id")
+      .select("bling_order_id, order_id, forgotten_at")
       .eq("tenant_id", tenantId)
-      .in("bling_order_id", lote)
-      .not("forgotten_at", "is", null);
+      .not("forgotten_at", "is", null)
+      .order("id", { ascending: true })
+      .range(vendas.length, vendas.length + PAGINA - 1);
     if (error) throw falha("journey_sales", error);
-    for (const l of (data ?? []) as { bling_order_id: Numerico }[]) achadas.add(Number(l.bling_order_id));
+    const pagina = (data ?? []) as Esquecida[];
+    vendas.push(...pagina);
+    if (pagina.length < PAGINA) break;
   }
-  return achadas;
+  const quando = new Map(vendas.flatMap((v) => (v.bling_order_id === null ? [] : [[Number(v.bling_order_id), v.forgotten_at] as const])));
+  const contatos = new Map<number, string>();
+  for (const p of await pedidosDoBlingPorId(tenantId, [...quando.keys()])) {
+    const em = quando.get(p.id);
+    const antes = p.contatoId === null ? undefined : contatos.get(p.contatoId);
+    if (p.contatoId !== null && em && (!antes || Date.parse(em) > Date.parse(antes))) contatos.set(p.contatoId, em);
+  }
+  return { pedidos: new Set(quando.keys()), orders: new Set(vendas.flatMap((v) => v.order_id ?? [])), contatos };
 }
 
 /** As vendas da Jornada com data de `desde` em diante, da mais antiga para a mais nova; empate, por id. */

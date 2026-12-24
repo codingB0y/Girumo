@@ -8,7 +8,7 @@ import { chaveDoTelefone } from "@/lib/pages/phone";
 import { lerConexao, type StatusConexao } from "@/lib/stores/bling-conexoes";
 import { lerContatosPorIds, type ContatoGuardado } from "@/lib/stores/bling-contatos";
 import * as pedidos from "@/lib/stores/jornada-pedidos";
-import type { PedidoDoBling, PontoDaLeitura, VendaEmOrders } from "@/lib/stores/jornada-pedidos";
+import type { Esquecimentos, PedidoDoBling, PontoDaLeitura, VendaEmOrders } from "@/lib/stores/jornada-pedidos";
 import { lerSite } from "@/lib/stores/jornada-sites";
 import { gravarVenda } from "@/lib/stores/jornada-vendas";
 import { identificar } from "@/lib/stores/jornada-visitas";
@@ -31,7 +31,7 @@ export type DepsDoBling = {
   pedidosDepois: typeof pedidos.pedidosDoBlingDepois;
   contatos: (tenantId: string, ids: readonly number[]) => Promise<ContatoGuardado[]>;
   orders: typeof pedidos.vendasEmOrders;
-  esquecidas: typeof pedidos.vendasEsquecidas;
+  esquecimentos: typeof pedidos.lerEsquecimentos;
   identificar: typeof identificar;
   gravarVenda: typeof gravarVenda;
 };
@@ -42,7 +42,7 @@ export const DEPS_DO_BLING: DepsDoBling = {
   pedidosDepois: pedidos.pedidosDoBlingDepois,
   contatos: lerContatosPorIds,
   orders: pedidos.vendasEmOrders,
-  esquecidas: pedidos.vendasEsquecidas,
+  esquecimentos: pedidos.lerEsquecimentos,
   identificar,
   gravarVenda,
 };
@@ -54,7 +54,7 @@ export type LoteDoBling = {
   telefonesDaLoja: ReadonlySet<string>;
   contatos: ReadonlyMap<number, ContatoGuardado>;
   orders: ReadonlyMap<string, VendaEmOrders>;
-  esquecidas: ReadonlySet<number>;
+  esquecimentos: Esquecimentos;
 };
 
 export async function abrirLote(
@@ -64,12 +64,24 @@ export async function abrirLote(
   comum: Pick<LoteDoBling, "agora" | "situacoes" | "telefonesDaLoja">,
 ): Promise<LoteDoBling> {
   const semNulos = <T>(v: (T | null)[]) => [...new Set(v.filter((x): x is T => x !== null))];
-  const [contatos, orders, esquecidas] = await Promise.all([
+  const [contatos, orders, esquecimentos] = await Promise.all([
     deps.contatos(tenantId, semNulos(lidos.map((p) => p.contatoId))),
     deps.orders(tenantId, semNulos(lidos.map((p) => p.orderId))),
-    deps.esquecidas(tenantId, lidos.map((p) => p.id)),
+    deps.esquecimentos(tenantId),
   ]);
-  return { ...comum, contatos: new Map(contatos.map((c) => [c.blingContactId, c])), orders, esquecidas };
+  return { ...comum, contatos: new Map(contatos.map((c) => [c.blingContactId, c])), orders, esquecimentos };
+}
+
+/** O telefone que diz quem é a pessoa. O de enfeite (oito dígitos iguais) é de todo mundo, e o da loja é o do balcão. */
+export function telefoneDePessoa(telefone: string | null | undefined, telefonesDaLoja: ReadonlySet<string>): string | null {
+  const chave = chaveDoTelefone(telefone);
+  return chave && !/(\d)\1{7}$/.test(chave) && !telefonesDaLoja.has(chave) ? chave : null;
+}
+
+function foiEsquecida(p: PedidoDoBling, em: Date, e: Esquecimentos): boolean {
+  const contato = p.contatoId === null ? undefined : e.contatos.get(p.contatoId);
+  // Pedido antigo do mesmo contato, que só chegou agora: é da história que ela mandou apagar. Compra nova é outra.
+  return e.pedidos.has(p.id) || (p.orderId !== null && e.orders.has(p.orderId)) || (contato !== undefined && em.getTime() <= Date.parse(contato));
 }
 
 /**
@@ -78,8 +90,9 @@ export async function abrirLote(
  */
 function chavesDoContato(c: ContatoGuardado | undefined, telefonesDaLoja: ReadonlySet<string>): ChaveDePessoa[] {
   if (!c) return [];
-  const telefone = chaveDoTelefone(c.phone);
-  if (telefone && telefonesDaLoja.has(telefone)) return [];
+  const daLoja = chaveDoTelefone(c.phone);
+  if (daLoja && telefonesDaLoja.has(daLoja)) return [];
+  const telefone = telefoneDePessoa(c.phone, telefonesDaLoja);
   const chaves: ChaveDePessoa[] = [];
   if (telefone) chaves.push({ tipo: "telefone", valor: telefone });
   for (const em of c.metaHashes.em ?? []) if (HASH_RE.test(em)) chaves.push({ tipo: "email", valor: em });
@@ -101,7 +114,8 @@ export async function gravarPedidoDoBling(deps: DepsDoBling, tenantId: string, p
   }
   const em = venda?.em ?? (p.vendaEm ? new Date(p.vendaEm) : horaDoPedido(p.dia, new Date(p.vistoEm), lote.agora));
   const contato = p.contatoId === null ? undefined : lote.contatos.get(p.contatoId);
-  const esquecida = lote.esquecidas.has(p.id);
+  const esquecida = foiEsquecida(p, em, lote.esquecimentos);
+  const telefone = contato?.phone ?? venda?.telefone;
   // Quem pediu para ser esquecida não volta porque o pedido mudou.
   const chaves = esquecida ? [] : chavesDoContato(contato, lote.telefonesDaLoja);
   const pessoaId = chaves.length === 0 ? null : await deps.identificar(tenantId, {
@@ -109,7 +123,7 @@ export async function gravarPedidoDoBling(deps: DepsDoBling, tenantId: string, p
   });
   await deps.gravarVenda(tenantId, {
     fonte: venda && p.orderId ? { blingOrderId: p.id, orderId: p.orderId } : { blingOrderId: p.id },
-    situacao, em, valor, telefone: esquecida ? null : (contato?.phone ?? (venda?.telefone || null)), pessoaId,
+    situacao, em, valor, telefone: !esquecida && telefone && telefoneDePessoa(telefone, lote.telefonesDaLoja) ? telefone : null, pessoaId,
   });
 }
 

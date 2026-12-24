@@ -13,7 +13,7 @@ const LOJA = "aaaaaaaa-0000-4000-8000-000000000001";
 const AGORA = new Date("2026-12-24T12:00:00Z");
 
 const falta = (n: number, muda: Partial<VendaSemLinha> = {}): VendaSemLinha => ({
-  orderId: `o${n}`, blingOrderId: null, telefone: "11900000000", leadId: null, valor: 50, em: new Date(Date.parse("2026-12-17T12:00:00Z") + n * 1000), origem: "manual", ...muda,
+  orderId: `o${n}`, blingOrderId: null, telefone: "11900000001", leadId: null, valor: 50, em: new Date(Date.parse("2026-12-17T12:00:00Z") + n * 1000), origem: "manual", ...muda,
 });
 
 function mundo(faltando: VendaSemLinha[], o: { recusa?: string[]; daLoja?: string[]; pedido?: PedidoDoBling } = {}) {
@@ -27,7 +27,7 @@ function mundo(faltando: VendaSemLinha[], o: { recusa?: string[]; daLoja?: strin
     pedidosDepois: async () => [],
     contatos: async () => [{ blingContactId: 1, name: null, personType: null, phone: null, phoneKey: null, metaHashes: { em: ["b".repeat(64)] }, lista: null, fetchedAt: "" }],
     orders: async (_t, ids) => new Map(ids.map((id) => [id, { valor: 77, em: AGORA, leadId: null, telefone: "" }])),
-    esquecidas: async () => new Set(),
+    esquecimentos: async () => ({ pedidos: new Set(), orders: new Set(), contatos: new Map() }),
     identificar: async (_t, i) => { pessoas.push(i); return "p1"; },
     gravarVenda: async (_t, v) => {
       const id = "orderId" in v.fonte ? v.fonte.orderId : null;
@@ -52,15 +52,15 @@ test("venda lançada à mão com data de semana passada entra, com a pessoa do t
   const m = mundo([falta(1, { leadId: "l1" })]);
   assert.deepEqual(await m.rodar(), { feitas: 1, aviso: null });
   assert.equal(m.desdes[0], "2026-09-25T12:00:00.000Z");
-  assert.deepEqual(m.vendas, [{ fonte: { orderId: "o1" }, situacao: "paga", em: falta(1).em, valor: 50, telefone: "11900000000", pessoaId: "p1" }]);
-  assert.deepEqual(m.pessoas, [{ visitante: null, visita: null, via: "cadastro", leadId: "l1", quando: falta(1).em, chaves: [{ tipo: "telefone", valor: "1100000000" }] }]);
+  assert.deepEqual(m.vendas, [{ fonte: { orderId: "o1" }, situacao: "paga", em: falta(1).em, valor: 50, telefone: "11900000001", pessoaId: "p1" }]);
+  assert.deepEqual(m.pessoas, [{ visitante: null, visita: null, via: "cadastro", leadId: "l1", quando: falta(1).em, chaves: [{ tipo: "telefone", valor: "1100000001" }] }]);
 });
 
-test("sem telefone, ou com o da loja: entra sem dono", async () => {
-  const m = mundo([falta(1, { telefone: "" }), falta(2)], { daLoja: ["1100000000"] });
+test("sem telefone, com um de enfeite, ou com o da loja: entra sem dono", async () => {
+  const m = mundo([falta(1, { telefone: "" }), falta(2), falta(3, { telefone: "11999999999" })], { daLoja: ["1100000001"] });
   await m.rodar();
   assert.deepEqual(m.pessoas, []);
-  assert.deepEqual(m.vendas.map((v) => v.pessoaId), [null, null]);
+  assert.deepEqual(m.vendas.map((v) => v.pessoaId), [null, null, null]);
 });
 
 test("venda do Bling que faltava: é paga e vai com o id do Bling, mesmo com a linha do pedido atrasada", async () => {

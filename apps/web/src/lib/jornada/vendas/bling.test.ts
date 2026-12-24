@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { ContatoGuardado } from "@/lib/stores/bling-contatos";
-import type { PedidoDoBling, VendaEmOrders } from "@/lib/stores/jornada-pedidos";
+import type { Esquecimentos, PedidoDoBling, VendaEmOrders } from "@/lib/stores/jornada-pedidos";
 import type { Identificacao } from "@/lib/stores/jornada-visitas";
 import type { VendaParaGravar } from "@/lib/stores/jornada-vendas";
 
@@ -12,19 +12,19 @@ import type { ContextoDaTarefa } from "./rodada";
 const LOJA = "aaaaaaaa-0000-4000-8000-000000000001";
 const AGORA = new Date("2026-12-24T12:00:00Z");
 const EMAIL = "a".repeat(64);
-const TELEFONE = "5511900000000";
+const TELEFONE = "5511900000001";
 
 const pedido = (id: number, muda: Partial<PedidoDoBling> = {}): PedidoDoBling => ({
   id, tipo: "venda", situacaoId: 9, dia: "2026-12-20", total: 100, contatoId: 1, orderId: `o${id}`,
   vistoEm: "2026-12-20T15:00:00Z", vendaEm: "2026-12-20T15:00:00Z", mudouEm: `2026-12-24T10:00:0${id}.000001+00:00`, ...muda,
 });
 const contato = (id: number, muda: Partial<ContatoGuardado> = {}): ContatoGuardado => ({
-  blingContactId: id, name: "Cliente Exemplo", personType: "F", phone: TELEFONE, phoneKey: "1100000000",
+  blingContactId: id, name: "Cliente Exemplo", personType: "F", phone: TELEFONE, phoneKey: "1100000001",
   metaHashes: { em: [EMAIL] }, lista: null, fetchedAt: "2026-12-20T15:00:00Z", ...muda,
 });
 
 function mundo(o: {
-  pedidos?: PedidoDoBling[]; contatos?: ContatoGuardado[]; orders?: Record<string, VendaEmOrders>; esquecidas?: number[];
+  pedidos?: PedidoDoBling[]; contatos?: ContatoGuardado[]; orders?: Record<string, VendaEmOrders>; esquecidas?: Partial<Esquecimentos>;
   telefonesDaLoja?: string[]; status?: "ativa" | "reconectar" | null; falhaNo?: Record<number, Error>; prazo?: number;
 } = {}) {
   const pedidos = o.pedidos ?? [pedido(1)];
@@ -44,7 +44,7 @@ function mundo(o: {
       const v = o.orders ? o.orders[id] : { valor: 120.5, em: new Date("2026-12-20T15:00:00Z"), leadId: "l1", telefone: TELEFONE };
       return v ? [[id, v] as const] : [];
     })),
-    esquecidas: async () => new Set(o.esquecidas ?? []),
+    esquecimentos: async () => ({ pedidos: new Set(), orders: new Set(), contatos: new Map(), ...o.esquecidas }),
     identificar: async (_t, i) => { pessoas.push(i); return "p1"; },
     gravarVenda: async (_t, v) => {
       const erro = "blingOrderId" in v.fonte ? o.falhaNo?.[v.fonte.blingOrderId] : undefined;
@@ -72,7 +72,7 @@ test("venda do Bling: valor e data de orders, pessoa pelo contato", async () => 
   }]);
   assert.deepEqual(m.pessoas, [{
     visitante: null, visita: null, via: "bling", leadId: "l1", quando: new Date("2026-12-20T15:00:00Z"),
-    chaves: [{ tipo: "telefone", valor: "1100000000" }, { tipo: "email", valor: EMAIL }, { tipo: "bling", valor: "1" }],
+    chaves: [{ tipo: "telefone", valor: "1100000001" }, { tipo: "email", valor: EMAIL }, { tipo: "bling", valor: "1" }],
   }]);
 });
 
@@ -85,9 +85,9 @@ test("só lê o que já assentou: a linha mexida agora fica para a próxima", as
 test("contato sem telefone nem e-mail, sem contato, ou com o telefone da loja: a venda entra sem dono", async () => {
   const m = mundo({
     pedidos: [pedido(1), pedido(2, { contatoId: null }), pedido(3, { contatoId: 3 })],
-    contatos: [contato(1, { phone: null, metaHashes: {} }), contato(3, { phone: "5511911111111" })],
+    contatos: [contato(1, { phone: null, metaHashes: {} }), contato(3, { phone: "5511911111112" })],
     orders: { o1: { valor: 1, em: AGORA, leadId: null, telefone: "" }, o2: { valor: 1, em: AGORA, leadId: null, telefone: "" }, o3: { valor: 1, em: AGORA, leadId: null, telefone: "" } },
-    telefonesDaLoja: ["1111111111"],
+    telefonesDaLoja: ["1111111112"],
   });
   assert.equal((await m.rodar()).feitas, 3);
   assert.deepEqual(m.pessoas, []);
@@ -131,8 +131,27 @@ test("venda que a loja apagou de orders: vale o que o Bling diz, sem o id que n�
   assert.equal(m.vendas[0].valor, 100);
 });
 
-test("venda esquecida não recria a pessoa", async () => {
-  const m = mundo({ esquecidas: [1] });
+test("quem foi esquecida não volta: nem pelo mesmo pedido, nem pela venda ligada depois, nem por pedido antigo do mesmo contato", async () => {
+  for (const esquecidas of [
+    { pedidos: new Set([1]) },
+    { orders: new Set(["o1"]) },
+    { contatos: new Map([[1, "2026-12-22T00:00:00+00:00"]]) },
+  ]) {
+    const m = mundo({ esquecidas });
+    await m.rodar();
+    assert.deepEqual(m.pessoas, []);
+    assert.deepEqual([m.vendas[0].pessoaId, m.vendas[0].telefone], [null, null]);
+  }
+});
+
+test("compra feita depois de ser esquecida é de uma pessoa nova", async () => {
+  const m = mundo({ esquecidas: { contatos: new Map([[1, "2026-12-19T00:00:00+00:00"]]) } });
+  await m.rodar();
+  assert.equal(m.pessoas.length, 1);
+});
+
+test("telefone de enfeite não junta ninguém", async () => {
+  const m = mundo({ contatos: [contato(1, { phone: "5511999999999", metaHashes: {} })] });
   await m.rodar();
   assert.deepEqual(m.pessoas, []);
   assert.deepEqual([m.vendas[0].pessoaId, m.vendas[0].telefone], [null, null]);
