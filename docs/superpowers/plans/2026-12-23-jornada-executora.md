@@ -32,11 +32,13 @@ ou um duplo com a assinatura do contrato. O PR só abre com **todas** as depend�
   fim.
 - Gate antes de cada push, da raiz: `npm test` · `npm run engine:test` · `npm --workspace apps/web exec tsc -- --noEmit
   --project tsconfig.json` e com `tsconfig.e2e.json` · `npm --workspace apps/web run lint` · `npm --workspace apps/web run
-  build` · `npm --workspace apps/web run chat:check` se tocar na etiqueta.
+  build` · `npm --workspace apps/web run chat:check` se tocar na etiqueta · `npm --workspace apps/web run painel:check` se
+  tocar em tela do painel.
 - **E2e antes do PR:** `bash infra/e2e/na-nuvem.sh e2e/<o seu>.spec.ts`, com o mesmo banco, semente e build do CI. Rode os specs
   que você criou ou tocou, e os da tela que mudou. A primeira vez leva uns 4 minutos (o build já é o do gate); as outras, 30
   segundos com `SEM_BUILD=1`, quando só o spec mudou. `NOVO=1` monta o banco de novo. Sem argumento roda a integração
-  (`*.integration.test.ts`) e a suíte inteira. Só o WebKit fica para o CI.
+  (`*.integration.test.ts`) e a suíte inteira. Só o WebKit fica para o CI. Tela nova do painel precisa de linha em
+  `e2e/conteudo-esperado.ts` e, com parte dinâmica na rota, também em `e2e/fixtures-dinamicas.ts`: sem ela o `e2e` reprova.
 
 ## Como executar
 
@@ -83,11 +85,13 @@ ou um duplo com a assinatura do contrato. O PR só abre com **todas** as depend�
 
 - Repo público: nada de nome, endereço, foto, produto, telefone ou número da loja-piloto em código, teste, commit, print ou
   PR. Dado de teste inventado ("Loja Exemplo", `loja-exemplo.com.br`, `+5511900000001`; telefone com oito dígitos iguais a
-  venda ignora de propósito).
-- **Página original de uma loja no ar só se lê.** Cada visita entra nas métricas e nos testes dela, e enviar um formulário cria
-  cadastro falso. No navegador, `route` em tudo: nada que não seja GET ou HEAD, nenhum `/api/*` do próprio site, nada de
-  terceiro (pixel, gtag, GTM, chat). Tela que vem depois de um envio: responda você mesma a chamada, com dado inventado
-  (`fulfill`). Baixe uma vez para fora do repo e trabalhe na cópia.
+  venda ignora de propósito). Vale desde o primeiro commit: refazer a branch não apaga nada, o commit antigo continua abrindo
+  por quem tem o SHA. Leia `git diff --cached` antes de cada commit.
+- **Página original de uma loja no ar só se lê, e só com o `semEnvio()` do `infra/scripts/comparar-modelo.mjs`.** Cada visita
+  entra nas métricas e nos testes dela, e enviar um formulário cria cadastro falso. `route` sozinho não basta: ele não segura o
+  `sendBeacon` de quem fecha a página. Nada que não seja GET ou HEAD, nenhum `/api/*` do próprio site, nada de terceiro (pixel,
+  gtag, GTM, chat). Tela que vem depois de um envio: responda você mesma a chamada, com dado inventado (`fulfill`). Baixe uma vez
+  para fora do repo e trabalhe na cópia.
 - Loja com `journey_enabled = false` (ou `site_enabled = false`, nos modelos) não muda em nada.
 - Nada da Jornada segura a resposta de `/r/`, bio, chat ou cadastro.
 - Toda store com `.eq("tenant_id", …)`. A loja sai da sessão, nunca do corpo nem da URL. Nenhum dado pessoal, credencial ou
@@ -107,6 +111,10 @@ ou um duplo com a assinatura do contrato. O PR só abre com **todas** as depend�
 - **Rota nova e passagem de bastão vão em `apps/web/system/jornada/<PR>.md`** (`V1.md`, `T2.md`…), com as seções "Contrato" e
   "Passagem", o que se aplicar. Nada no fim de `API_CONTRACTS.md` nem de `NEXT.md`: todos escreviam na mesma linha, e cada PR
   que entrava obrigava os outros a outra rodada de CI. Já escreveu lá? Mova antes de abrir.
+- **Dois PRs verdes podem quebrar a `main` juntos:** cada um é testado com a `main` da hora em que subiu. Teste que confere "os
+  modelos que existem" monta o próprio registro, senão cai quando outro modelo entra. E entrou na `main` um PR que mexe nos seus
+  arquivos depois do seu último push? Junte a `main` de novo.
+- Teste com hora: relógio parado (`t.mock.timers`), nunca janela de milissegundos nem espera de verdade.
 - Tela: foto em 390, 768 e 1280 px, comparada com o quadro do mockup. O CSS do mockup vira classe do painel; os números dele
   são exemplo.
 
