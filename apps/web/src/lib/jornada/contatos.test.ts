@@ -50,6 +50,10 @@ function dubles(troca: Partial<DepsDosContatos> = {}) {
       chamadas.push(["visitantePeloFbp", ...a]);
       return null;
     },
+    respostaDoVisitante: async (...a) => {
+      chamadas.push(["resposta", ...a]);
+      return "sem_resposta";
+    },
     juntarCadastroRepetido: async (...a) => {
       chamadas.push(["juntar", ...a]);
     },
@@ -327,12 +331,34 @@ test("cadastro do site: junta com o que o formulário já gravou, com ou sem vis
     const d = dubles();
     jornadaCadastroDoSite({ tenantId: LOJA, visita, fbp: null, whatsapp: ZAP }, d.deps);
     await d.rodar();
-    assert.deepEqual(d.de("juntar"), [["juntar", LOJA, ZAP]]);
+    assert.deepEqual(d.de("juntar").map((c) => c.slice(0, 3)), [["juntar", LOJA, ZAP]]);
   }
   const d = dubles({ juntarCadastroRepetido: async () => { throw new Error("site_captures: 57014"); } });
   jornadaCadastroDoSite({ tenantId: LOJA, visita: { g: G, s: S }, fbp: null, whatsapp: ZAP }, d.deps);
   await d.rodar();
   assert.equal(d.ligacoes().length, 1);
+});
+
+test("cadastro do site: quem disse só medir, no pedido ou antes, vai dito para a junção; sem saber, vale a recusa", async () => {
+  const achado = { visitanteId: "v", visitante: G2, visitaId: "x", visita: S2, pessoaId: null };
+  const caso = async (c: { visita: { g: string; s: string; c?: 2 } | null; fbp: string | null }, troca: Partial<DepsDosContatos> = {}) => {
+    const d = dubles(troca);
+    jornadaCadastroDoSite({ tenantId: LOJA, whatsapp: ZAP, ...c }, d.deps);
+    await d.rodar();
+    return { soMedir: await (d.de("juntar")[0][3] as () => Promise<boolean>)(), d };
+  };
+  const recusou: Partial<DepsDosContatos> = { respostaDoVisitante: async (_t, g) => (g === G || g === G2 ? "so_medir" : "pode") };
+  const cai = async () => { throw new Error("journey_visits: 57014"); };
+  assert.equal((await caso({ visita: { g: G, s: S, c: 2 }, fbp: null })).soMedir, true);
+  assert.equal((await caso({ visita: { g: G, s: S }, fbp: null })).soMedir, false);
+  assert.equal((await caso({ visita: { g: G, s: S }, fbp: null }, recusou)).soMedir, true);
+  assert.equal((await caso({ visita: null, fbp: "fb.1.1.2" }, { ...recusou, visitantePeloFbp: async () => achado })).soMedir, true);
+  assert.equal((await caso({ visita: null, fbp: "fb.1.1.2" })).soMedir, false);
+  assert.equal((await caso({ visita: null, fbp: null }, recusou)).soMedir, false);
+  assert.equal((await caso({ visita: null, fbp: "fb.1.1.2" }, { visitantePeloFbp: cai })).soMedir, true);
+  assert.equal((await caso({ visita: { g: G, s: S }, fbp: null }, { respostaDoVisitante: cai })).soMedir, true);
+  // A ligação que falha não impede a junção.
+  assert.equal((await caso({ visita: { g: G, s: S }, fbp: null }, { gravarPacote: cai })).d.de("juntar").length, 1);
 });
 
 test("cadastro do site sem visita: o fbp é procurado só na loja da porta", async () => {

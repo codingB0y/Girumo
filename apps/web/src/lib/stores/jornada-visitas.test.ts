@@ -325,12 +325,20 @@ function tabelaDeCadastros(linhas: LinhaDoCadastro[]) {
   return linhas;
 }
 
+const SEM_CLIQUE = { page_url: "https://loja-exemplo.com.br/contato", referrer: null, fbclid: null, fbc: null, fbp: null };
+const nao = async () => false;
+const sim = async () => true;
+const doSite = (muda: Record<string, unknown> = {}) => linhaDo("s1", "site", { ...SEM_CLIQUE, ...muda });
+const doForm = (muda: Record<string, unknown> = {}) => linhaDo("f1", "form", { ...SEM_CLIQUE, ...muda });
+const DO_ANUNCIO = { ...COM_UTM, page_url: "https://loja-exemplo.com.br/vip", referrer: "https://l.instagram.com" };
+
 test("juntarCadastroRepetido: fica a linha do servidor da loja, chegue ela antes ou depois do formulário", async () => {
-  for (const [doSite, doForm] of [[5, 1], [1, 5]]) {
+  for (const [antes, depois] of [[5, 1], [1, 5]]) {
     const ha = (min: number) => ({ created_at: new Date(Date.now() - min * 60_000).toISOString() });
-    const linhas = tabelaDeCadastros([linhaDo("s1", "site", { ...ha(doSite), utm_source: "google" }), linhaDo("f1", "form", { ...ha(doForm), ...COM_UTM }), linhaDo("f2", "form", ha(doForm))]);
-    await store.juntarCadastroRepetido("loja-a", "+5511900000000");
-    assert.deepEqual(linhas.map((l) => [l.id, l.utm_source, l.utm_campaign]), [["s1", "google", null]]);
+    const linhas = tabelaDeCadastros([doSite({ ...ha(antes), utm_source: "google", utm_campaign: "Dela" }), doForm({ ...ha(depois), ...DO_ANUNCIO }), linhaDo("f2", "form", ha(depois))]);
+    await store.juntarCadastroRepetido("loja-a", "+5511900000000", nao);
+    assert.deepEqual(linhas.map((l) => [l.id, l.utm_source, l.utm_campaign]), [["s1", "google", "Dela"]]);
+    assert.ok(!pedidos.some((p) => p.metodo === "PATCH"));
   }
 });
 
@@ -343,22 +351,56 @@ test("juntarCadastroRepetido: nem a outra loja, nem outro telefone, nem o chat, 
     linhaDo("c1", "chat"),
     linhaDo("p1", "pagina"),
   ]);
-  await store.juntarCadastroRepetido("loja-a", "+5511900000000");
+  const perguntou = async () => assert.fail("sem linha repetida, ninguém pergunta a resposta do aviso");
+  await store.juntarCadastroRepetido("loja-a", "+5511900000000", perguntou);
   assert.equal(linhas.length, 6);
   // O site só na outra loja: o formulário desta fica.
   const outras = tabelaDeCadastros([linhaDo("s1", "site", { tenant_id: "loja-b" }), linhaDo("f1", "form")]);
-  await store.juntarCadastroRepetido("loja-a", "+5511900000000");
+  await store.juntarCadastroRepetido("loja-a", "+5511900000000", perguntou);
   assert.equal(outras.length, 2);
   assert.ok(pedidos.every((p) => p.metodo === "GET" && p.url.searchParams.get("tenant_id") === "eq.loja-a"));
 });
 
-test("juntarCadastroRepetido: a linha do site sem campanha ganha a do formulário, nunca clique nem cookie", async () => {
-  const linhas = tabelaDeCadastros([linhaDo("s1", "site"), linhaDo("f1", "form", { ...COM_UTM, fbclid: "x", fbc: "y", fbp: "z" })]);
-  await store.juntarCadastroRepetido("loja-a", "+5511900000000");
-  const muda = pedidos.find((p) => p.metodo === "PATCH")!;
-  assert.deepEqual(muda.corpo, COM_UTM);
+test("juntarCadastroRepetido: a origem do formulário passa inteira, sem clique nem cookie, e a linha só some depois", async () => {
+  const linhas = tabelaDeCadastros([
+    doSite({ utm_source: "google", utm_medium: "organic", referrer: "https://www.google.com", fbp: "do-site" }),
+    doForm({ ...DO_ANUNCIO, page_url: "https://loja-exemplo.com.br/vip?gclid=G&fbclid=F&x=1", fbclid: "x", fbc: "y", fbp: "z" }),
+  ]);
+  await store.juntarCadastroRepetido("loja-a", "+5511900000000", nao);
+  const [muda, apaga] = pedidos.filter((p) => p.metodo !== "GET");
+  assert.deepEqual([muda.metodo, apaga.metodo], ["PATCH", "DELETE"]);
+  assert.deepEqual(muda.corpo, { ...DO_ANUNCIO, page_url: "https://loja-exemplo.com.br/vip?gclid=G&x=1" });
   assert.deepEqual([muda.url.searchParams.get("tenant_id"), muda.url.searchParams.get("id")], ["eq.loja-a", "eq.s1"]);
-  const apaga = pedidos.find((p) => p.metodo === "DELETE")!;
   assert.deepEqual(["tenant_id", "source", "id"].map((c) => apaga.url.searchParams.get(c)), ["eq.loja-a", "eq.form", "in.(f1)"]);
-  assert.deepEqual(linhas.map((l) => l.id), ["s1"]);
+  assert.deepEqual(linhas.map((l) => [l.id, l.fbp]), [["s1", "do-site"]]);
+});
+
+test("juntarCadastroRepetido: origem sem campanha só entra onde o site não trouxe nenhuma", async () => {
+  const daBusca = { referrer: "https://www.google.com" };
+  const comGclid = { page_url: "https://loja-exemplo.com.br/vip?gclid=G" };
+  const comFonte = { utm_source: "bio" };
+  for (const origem of [daBusca, comGclid, comFonte]) {
+    const linhas = tabelaDeCadastros([doSite(), doForm(origem)]);
+    await store.juntarCadastroRepetido("loja-a", "+5511900000000", nao);
+    assert.deepEqual([linhas.length, { ...linhas[0], ...origem }], [1, linhas[0]], JSON.stringify(origem));
+    for (const dele of [{ utm_source: "ig" }, { utm_campaign: "C" }, { fbclid: "x" }, { referrer: "https://x.com" }, { page_url: "https://loja-exemplo.com.br/?fbclid=1" }, { page_url: "https://loja-exemplo.com.br/?a=1&gclid=1" }]) {
+      const t = tabelaDeCadastros([doSite(dele), doForm(origem)]);
+      await store.juntarCadastroRepetido("loja-a", "+5511900000000", nao);
+      assert.deepEqual(t, [{ ...t[0], ...SEM_UTM, ...SEM_CLIQUE, ...dele }]);
+    }
+  }
+});
+
+test("juntarCadastroRepetido: `só medir` tira da linha que fica o clique, os cookies e a query da página", async () => {
+  const cheia = { utm_source: "ig", utm_campaign: "Dela", page_url: "https://loja-exemplo.com.br/?utm_source=ig&fbclid=F#a", fbclid: "F", fbc: "c", fbp: "p" };
+  for (const form of [{}, DO_ANUNCIO]) {
+    const linhas = tabelaDeCadastros([doSite(cheia), doForm(form)]);
+    await store.juntarCadastroRepetido("loja-a", "+5511900000000", sim);
+    const { page_url, fbclid, fbc, fbp, utm_campaign } = linhas[0];
+    assert.deepEqual([linhas.length, page_url, fbclid, fbc, fbp, utm_campaign], [1, "https://loja-exemplo.com.br/", null, null, null, "Dela"]);
+  }
+  // Sem linha do formulário não há o que juntar: a do site fica como sempre foi.
+  const so = tabelaDeCadastros([doSite(cheia)]);
+  await store.juntarCadastroRepetido("loja-a", "+5511900000000", sim);
+  assert.equal(so[0].fbp, "p");
 });

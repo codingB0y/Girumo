@@ -378,22 +378,40 @@ export async function gravarCadastroDoFormulario(tenantId: string, c: CadastroDo
 
 const REPETIDO_MS = 30 * 60_000;
 
+type LinhaRepetida = Utms & { id: string; source: string; page_url: string | null; referrer: string | null; fbclid: string | null };
+
+const temCliqueNaPagina = (l: LinhaRepetida): boolean => /[?&](gclid|fbclid)=/.test(l.page_url ?? "");
+const temOrigem = (l: LinhaRepetida): boolean => !!(l.utm_source || l.utm_campaign || l.fbclid || l.referrer || temCliqueNaPagina(l));
+
+/** A página do anúncio, com o `gclid`; o `fbclid` depende da resposta ao aviso e não passa de uma linha para a outra. */
+function semFbclid(pagina: string | null): string | null {
+  try {
+    const u = new URL(pagina ?? "");
+    if (!u.searchParams.has("fbclid")) return pagina;
+    u.searchParams.delete("fbclid");
+    return u.href;
+  } catch {
+    return pagina;
+  }
+}
+
 /**
  * O mesmo telefone pelas duas portas em 30 minutos: o servidor da loja (`POST /api/integracoes/cadastro`) e o formulário
- * do site. Fica a linha do servidor, que tem o link do grupo e o `cid`; se ela veio sem campanha, ganha a do formulário
- * (só a UTM: clique e cookie dependem da resposta ao aviso).
+ * do site. Fica a linha do servidor, que tem o link do grupo e o `cid`. A origem do formulário passa para ela em bloco
+ * (UTM, página e referrer) quando só ele tem campanha, ou quando ela não trouxe origem nenhuma; clique e cookie, nunca.
  *
  * As duas portas gravam primeiro e chamam isto depois. O normal é as duas chegarem juntas: quem termina por último já vê
- * as duas linhas, sem trava.
+ * as duas linhas, sem trava. Por isso `soMedir` é uma pergunta, feita só depois de ver a linha do formulário: a essa
+ * altura a resposta do contato já está gravada. Com ela, a linha que fica perde o que iria à Meta.
  */
-export async function juntarCadastroRepetido(tenantId: string, whatsapp: string): Promise<void> {
+export async function juntarCadastroRepetido(tenantId: string, whatsapp: string, soMedir: () => Promise<boolean>): Promise<void> {
   const chave = chaveDoTelefone(whatsapp);
   if (!chave) return;
   const db = getSupabaseAdmin();
   const de = new Date(Date.now() - REPETIDO_MS).toISOString();
   const { data, error } = await db
     .from("site_captures")
-    .select(`id, source, ${UTMS}`)
+    .select(`id, source, ${UTMS}, page_url, referrer, fbclid`)
     .eq("tenant_id", tenantId)
     .eq("phone_key", chave)
     .in("source", ["site", "form"])
@@ -402,26 +420,32 @@ export async function juntarCadastroRepetido(tenantId: string, whatsapp: string)
     .order("id", { ascending: false })
     .limit(100);
   if (error) throw falha("site_captures", error);
-  const linhas = (data ?? []) as unknown as (Utms & { id: string; source: string })[];
+  const linhas = (data ?? []) as unknown as LinhaRepetida[];
   const doSite = linhas.find((l) => l.source === "site");
   const doFormulario = linhas.filter((l) => l.source === "form");
   if (!doSite || doFormulario.length === 0) return;
 
-  const comOrigem = doFormulario.find((l) => l.utm_source || l.utm_campaign);
-  if (comOrigem && !doSite.utm_source && !doSite.utm_campaign) {
-    const { utm_source, utm_medium, utm_campaign, utm_content, utm_term } = comOrigem;
-    const muda = await db
-      .from("site_captures")
-      .update({ utm_source, utm_medium, utm_campaign, utm_content, utm_term })
-      .eq("tenant_id", tenantId)
-      .eq("id", doSite.id);
-    if (muda.error) throw falha("site_captures", muda.error);
+  const comCampanha = doSite.utm_campaign ? undefined : doFormulario.find((l) => l.utm_campaign);
+  const melhor = comCampanha ?? (temOrigem(doSite) ? undefined : doFormulario.find(temOrigem));
+  const muda: Record<string, string | null> = {};
+  if (melhor) {
+    const { utm_source, utm_medium, utm_campaign, utm_content, utm_term, referrer } = melhor;
+    Object.assign(muda, { utm_source, utm_medium, utm_campaign, utm_content, utm_term, referrer, page_url: semFbclid(melhor.page_url) });
   }
-  const apaga = await db
+  if (await soMedir()) {
+    const pagina = melhor ? melhor.page_url : doSite.page_url;
+    Object.assign(muda, { fbclid: null, fbc: null, fbp: null, page_url: pagina?.split(/[?#]/, 1)[0] ?? null });
+  }
+  // Antes de apagar: se cair no meio, a origem ainda está numa das duas.
+  if (Object.keys(muda).length > 0) {
+    const { error: erro } = await db.from("site_captures").update(muda).eq("tenant_id", tenantId).eq("id", doSite.id);
+    if (erro) throw falha("site_captures", erro);
+  }
+  const { error: erroAoApagar } = await db
     .from("site_captures")
     .delete()
     .eq("tenant_id", tenantId)
     .eq("source", "form")
     .in("id", doFormulario.map((l) => l.id));
-  if (apaga.error) throw falha("site_captures", apaga.error);
+  if (erroAoApagar) throw falha("site_captures", erroAoApagar);
 }

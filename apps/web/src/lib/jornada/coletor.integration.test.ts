@@ -212,8 +212,13 @@ test("o servidor da loja e o formulário mandam o mesmo telefone: um cadastro s�
   await enviar(`envio${RUN}012`, "(11) 90000-0012");
   assert.equal((await linhas("+5511900000012"))[0].source, "form");
   await doServidor(`site-depois-${RUN}`, "+5511900000012");
-  await visitas.juntarCadastroRepetido(loja, "+5511900000012");
+  await visitas.juntarCadastroRepetido(loja, "+5511900000012", async () => false);
   assert.deepEqual(await linhas("+5511900000012"), esperado("+5511900000012"));
+
+  // Quem disse "só medir": a linha que fica não leva cookie, venha ela antes ou depois.
+  await doServidor(`site-so-medir-${RUN}`, "+5511900000013");
+  await mandar(receberContato, { v: 1, k: site.chave, g: chave(), s: chave(), c: 2, i: `envio${RUN}013`, h: HOST, p: "/contato", t: "(11) 90000-0013" });
+  assert.deepEqual((await linhas("+5511900000013")).map((l) => [l.source, l.fbp]), [["site", null]]);
   assert.equal((await ler("site_captures", "event_id", outra)).filter((l) => l.event_id === `form-outra-${RUN}`).length, 1);
 });
 

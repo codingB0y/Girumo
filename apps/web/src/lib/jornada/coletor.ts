@@ -351,12 +351,14 @@ export async function receberContato(req: Request, deps: DepsDoColetor = DEPS): 
     // Visita que é de outro visitante: pedido forjado.
     if (!visita.visitaId) return;
 
+    let soMedir = contato.c === 2;
     if (whatsapp) {
       const emailHash = chaves.find((c) => c.tipo === "email")?.valor;
       const [origem, guardada] = await Promise.all([
         deps.origemParaCadastro(tenantId, contato.g, { whatsapp, emailHash }),
         deps.respostaDoVisitante(tenantId, contato.g),
       ]);
+      soMedir ||= guardada === "so_medir";
       await deps.gravarCadastroDoFormulario(tenantId, {
         eventId: contato.i,
         whatsapp,
@@ -374,7 +376,7 @@ export async function receberContato(req: Request, deps: DepsDoColetor = DEPS): 
         leadId: null,
         quando: agora,
       }),
-      whatsapp && deps.juntarCadastroRepetido(tenantId, whatsapp),
+      whatsapp && deps.juntarCadastroRepetido(tenantId, whatsapp, async () => soMedir),
     ]);
   });
   return vazio();
