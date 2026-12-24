@@ -2,15 +2,16 @@ import "server-only";
 
 import { situacoesOuPadrao } from "@/lib/bling/classificar";
 import { abrirLote, DEPS_DO_BLING, gravarPedidoDoBling } from "@/lib/jornada/vendas/bling";
+import { semContato } from "@/lib/jornada/sem-contato";
 import { gravarManual, type DepsDasVendas } from "@/lib/jornada/vendas/manuais";
 import { chaveDoTelefone } from "@/lib/pages/phone";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import * as origem from "@/lib/stores/jornada-origem";
 import type { EstadoDaOrigem, PedidoDaVenda, VisitaDoVisitante } from "@/lib/stores/jornada-origem";
 import { pedidosDoBlingPorId } from "@/lib/stores/jornada-pedidos";
-import { jornadaLigada } from "@/lib/stores/jornada-sites";
 import { creditarVendas, vendasSemLinha } from "@/lib/stores/jornada-vendas";
 import { visitantePeloCodigo } from "@/lib/stores/jornada-visitas";
+import { getJourneyEnabled } from "@/lib/stores/tenant-settings";
 import type { CodigoAchado, OrigemDeclarada, RastroDaVenda, VisitaDoCodigo } from "@/lib/vendas/tipos";
 
 /**
@@ -48,10 +49,10 @@ export const DEPS_DA_ORIGEM: DepsDaOrigem = {
   creditar: creditarVendas,
 };
 
-/** A loja tem a Jornada? Leitura que falha vale como desligada: a tela de vendas segue como antes. */
+/** A loja tem a Jornada? Sem cache: desligar vale na hora. Leitura que falha vale como desligada: a tela de vendas segue como antes. */
 export async function comJornada(tenantId: string): Promise<boolean> {
   try {
-    return await jornadaLigada(tenantId);
+    return await getJourneyEnabled(tenantId);
   } catch (e) {
     console.error("[vendas] liberação da Jornada ilegível:", e instanceof Error ? e.message : "falha");
     return false;
@@ -61,8 +62,8 @@ export async function comJornada(tenantId: string): Promise<boolean> {
 /** O código é curto: sem teto, dá para varrer. Quem estourou o próprio balde não gasta o da loja. */
 export async function buscasDemais(tenantId: string, userId: string): Promise<boolean> {
   return (
-    (await checkRateLimit(`jornada-codigo:pessoa:${userId}`, BUSCAS_POR_PESSOA, 60_000)) ||
-    (await checkRateLimit(`jornada-codigo:loja:${tenantId}`, BUSCAS_POR_LOJA, 60_000))
+    (await checkRateLimit(`jornada-codigo:pessoa:${userId}`, BUSCAS_POR_PESSOA, 60_000, { maxSeFalhar: 5 })) ||
+    (await checkRateLimit(`jornada-codigo:loja:${tenantId}`, BUSCAS_POR_LOJA, 60_000, { maxSeFalhar: 15 }))
   );
 }
 
@@ -119,13 +120,16 @@ export async function ligarCodigo(
   pedido: PedidoDaVenda,
   codigo: string,
   deps: DepsDaOrigem = DEPS_DA_ORIGEM,
-): Promise<"ligado" | "nao_achei" | "esquecida"> {
+): Promise<"ligado" | "nao_achei" | "depois_da_venda" | "outra_pessoa" | "esquecida"> {
   const em = new Date(pedido.created_at);
   const fimDoDia = new Date((Math.floor((em.getTime() - FUSO_MS) / DIA_MS) + 1) * DIA_MS + FUSO_MS - 1);
   const achado = await deps.visitante(tenantId, codigo, fimDoDia);
-  if (!achado) return "nao_achei";
+  // A prévia busca até agora: um código que ela mostrou não pode "não existir" só porque a visita é posterior.
+  if (!achado) return (await deps.visitante(tenantId, codigo, new Date())) ? "depois_da_venda" : "nao_achei";
   const linha = await garantirLinha(tenantId, pedido, deps);
   if (!linha) return "esquecida";
+  // Visita de um cadastro e venda de outro: o crédito a ignoraria, então não se diz "ligada".
+  if (achado.pessoaId && linha.personId && achado.pessoaId !== linha.personId) return "outra_pessoa";
 
   let pessoaId: string | null = null;
   const chave = chaveDoTelefone(pedido.phone);
@@ -163,13 +167,11 @@ export async function declararOrigem(
 function daVisita(v: VisitaDoVisitante): VisitaDoCodigo {
   return {
     quando: v.started_at,
-    pagina: v.landing_host === null ? null : v.landing_host + (v.landing_path ?? "/"),
+    pagina: semContato(v.landing_host === null ? null : v.landing_host + (v.landing_path ?? "/")),
     tipo: v.kind ?? "direto",
-    canal: v.kind === null ? "Direto" : (v.channel ?? "Direto"),
-    campanha: v.campaign,
-    anuncio: v.ad,
-    produtos: (v.products ?? []).slice(0, ITENS_DA_PREVIA),
-    paginas: (v.pages ?? []).slice(0, ITENS_DA_PREVIA),
+    canal: v.kind === null ? "Direto" : semContato(v.channel ?? "Direto"),
+    anuncio: semContato(v.ad),
+    produtos: (v.products ?? []).slice(0, ITENS_DA_PREVIA).map(semContato),
     acoes: (v.did ?? []).filter((acao) => ACOES.has(acao)),
   };
 }
@@ -184,7 +186,7 @@ export async function verCodigo(tenantId: string, codigo: string, deps: DepsDaOr
   return { ultima, antes: antes ? { quando: antes.quando, canal: antes.canal, tipo: antes.tipo } : null };
 }
 
-function texto(estado: EstadoDaOrigem | undefined): string | null {
+function textoCru(estado: EstadoDaOrigem | undefined): string | null {
   const c = estado?.esquecida ? null : estado?.credito;
   if (!c || c.via === "nenhuma") return null;
   if (c.via === "declarada") return `Contada pela cliente: ${c.channel}`;
@@ -198,6 +200,13 @@ function texto(estado: EstadoDaOrigem | undefined): string | null {
   if (c.ad) return `Veio do anúncio “${c.ad}” (${c.channel})`;
   return direto ? "Veio direto" : `Veio de ${c.channel}`;
 }
+
+const texto = (estado: EstadoDaOrigem | undefined): string | null => {
+  const cru = textoCru(estado);
+  // O prefixo é nosso; canal e anúncio vieram do site. O corte é maior: a frase inteira cabe.
+  const c = estado?.credito;
+  return cru && c ? cru.replace(c.ad ?? "\0", semContato(c.ad) ?? "").replace(c.channel ?? "\0", semContato(c.channel) ?? "") : cru;
+};
 
 /** O rastro de cada venda, pelo id do pedido. `podeMarcar` é a permissão de quem pergunta. */
 export async function rastrosDasVendas(

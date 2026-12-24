@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Lock } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useConfirmacao } from "@/components/painel/confirmacao";
 import { brl } from "@/components/painel/home/format";
 import { monthBR } from "@/lib/date-br";
@@ -17,7 +18,9 @@ import {
 import { cn } from "@/lib/utils";
 import type { ItemDeVenda, VendaDoMes, VendasDoMes } from "@/lib/vendas/tipos";
 import { ANEL_DE_FOCO, FormularioDeItens } from "./itens-da-venda";
-import { OrigemDaVendaNaLista } from "./origem-da-venda";
+
+// Só a loja com a Jornada baixa este.
+const OrigemDaVendaNaLista = dynamic(() => import("./origem-da-venda").then((m) => m.OrigemDaVendaNaLista));
 
 export type MinhasVendasEstado = {
   dados: VendasDoMes | null;
@@ -347,7 +350,7 @@ export function MinhasVendas({ estado }: { estado: MinhasVendasEstado }) {
     <section aria-labelledby="minhas-vendas-titulo" className="mt-2 flex flex-col gap-2.5">
       <div className="flex items-baseline justify-between gap-3">
         <h2 id="minhas-vendas-titulo" ref={tituloRef} tabIndex={-1} className="font-brand text-15 font-bold text-volt-950">
-          Minhas vendas · {nomeDoMes(dados?.mes ?? monthBR(agora))}
+          {dados?.daLoja ? "Vendas da loja" : "Minhas vendas"} · {nomeDoMes(dados?.mes ?? monthBR(agora))}
         </h2>
         {dados && <span className="text-13 text-slate-600">{rotuloDeVendas(dados.quantidade)}</span>}
       </div>
@@ -366,7 +369,7 @@ export function MinhasVendas({ estado }: { estado: MinhasVendasEstado }) {
       {dados ? (
         <>
           <div className="flex items-baseline justify-between gap-3 rounded-xl bg-volt-950 px-4 py-3.5">
-            <span className="text-13 text-canvas-100">{comBling ? "Vendido no mês" : "Vendido por você no mês"}</span>
+            <span className="text-13 text-canvas-100">{comBling || dados.daLoja ? "Vendido no mês" : "Vendido por você no mês"}</span>
             <span data-testid="vendas-total-do-mes" className="font-data text-20 font-semibold tabular-nums text-paper-0">
               {brl.format(dados.total)}
             </span>

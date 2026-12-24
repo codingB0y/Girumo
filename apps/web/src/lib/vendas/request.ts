@@ -23,6 +23,8 @@ export const MESSAGES = {
   journeyOff: "Não encontrado.",
   codeNotFound: "Não achei esse código.",
   tooManyCodes: "Muitas buscas de código. Espere um minuto e tente de novo.",
+  laterVisit: "Essa visita é de depois da venda: não foi ela que trouxe essa compra.",
+  otherPerson: "Esse código é de outro cadastro: não dá para ligar a esta venda.",
   forgotten: "Essa cliente pediu para ser esquecida: a origem não pode ser marcada.",
 } as const;
 
@@ -52,7 +54,7 @@ export const saleBody = z
     telefone: z.string().max(30).optional(),
     nome: z.string().trim().max(80).optional(),
     itens: bodyItems,
-    /** Só vale em loja com a Jornada: a rota recusa nas outras, como campo desconhecido. */
+    /** Só vale em loja com a Jornada: nas outras a rota registra a venda e ignora o campo. */
     codigo: z.string().max(40).optional(),
   })
   .refine((body) => body.leadId !== undefined || body.telefone !== undefined, {

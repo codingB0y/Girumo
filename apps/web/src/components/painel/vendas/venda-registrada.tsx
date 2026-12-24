@@ -17,6 +17,7 @@ import { ANEL_DE_FOCO } from "./itens-da-venda";
 export const TEXTO_DA_LIGACAO = {
   ligado: "Ligada à conversa",
   nao_achei: "Não achei esse código. Você pode ligar depois em Minhas vendas.",
+  nao_ligado: "Não deu para ligar o código agora. Ligue depois em Minhas vendas.",
 } as const;
 
 type Props = { venda: VendaDoMes; ligacao?: keyof typeof TEXTO_DA_LIGACAO; aoNovaVenda: () => void };

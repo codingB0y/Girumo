@@ -34,7 +34,7 @@ export async function GET(req: Request) {
     const now = new Date();
     const month = new URL(req.url).searchParams.get("mes") || brasiliaMonth(now);
     if (!MONTH_FORMAT.test(month)) return Response.json({ error: MESSAGES.month }, { status: 400 });
-    return Response.json(await comRastro(caller, await listMonthSales(caller, month, now)));
+    return Response.json(await listaDoMes(caller, month, now));
   });
 }
 
@@ -47,11 +47,8 @@ export async function POST(req: Request) {
     }
     const body = saleBody.safeParse(await req.json().catch(() => null));
     if (!body.success) return Response.json({ error: bodyErrorMessage(body.error) }, { status: 400 });
-    const { codigo } = body.data;
-    // Sem a Jornada, `codigo` é um campo que a loja não conhece.
-    if (codigo !== undefined && !(await comJornada(caller.tenantId))) {
-      return Response.json({ error: MESSAGES.body }, { status: 400 });
-    }
+    // Sem a Jornada o código é ignorado: recusar aqui perderia a venda.
+    const codigo = body.data.codigo !== undefined && (await comJornada(caller.tenantId)) ? body.data.codigo : undefined;
     const parsed = itemsForRpc(body.data.itens);
     if ("error" in parsed) return Response.json({ error: parsed.error }, { status: 400 });
 
@@ -68,33 +65,38 @@ export async function POST(req: Request) {
   });
 }
 
-/** A venda já está gravada: código que não liga, por qualquer motivo, é só "não achei". */
-async function ligarSemDerrubar(caller: SalesCaller, order: SaleOrder, texto: string): Promise<"ligado" | "nao_achei"> {
+/** A venda já está gravada: nada daqui a derruba. */
+async function ligarSemDerrubar(caller: SalesCaller, order: SaleOrder, texto: string): Promise<"ligado" | "nao_achei" | "nao_ligado"> {
   try {
     const codigo = lerCodigoDigitado(texto);
-    if (!codigo || (await buscasDemais(caller.tenantId, caller.authUserId))) return "nao_achei";
+    if (!codigo) return "nao_achei";
+    if (await buscasDemais(caller.tenantId, caller.authUserId)) return "nao_ligado";
     // A RPC antes da DDL não devolve `source`: a venda registrada aqui é sempre manual.
     const pedido = { ...order, source: "manual" };
-    return (await ligarCodigo(caller.tenantId, caller.authUserId, pedido, codigo)) === "ligado" ? "ligado" : "nao_achei";
+    const feito = await ligarCodigo(caller.tenantId, caller.authUserId, pedido, codigo);
+    return feito === "ligado" || feito === "nao_achei" ? feito : "nao_ligado";
   } catch (e) {
     console.error("[vendas] código não ligado:", e instanceof Error ? e.message : "falha");
-    return "nao_achei";
+    return "nao_ligado";
   }
 }
 
 /** Com a Jornada, cada venda ganha o rastro. Desligada ou ilegível, a lista sai como sempre saiu. */
-async function comRastro(caller: SalesCaller, lista: VendasDoMes): Promise<VendasDoMes> {
-  if (!(await comJornada(caller.tenantId))) return lista;
+async function listaDoMes(caller: SalesCaller, month: string, now: Date): Promise<VendasDoMes> {
+  const restrita = hasSellerLimits(caller.role);
+  if (!(await comJornada(caller.tenantId))) return listMonthSales(caller, month, now);
+  // Quem não é vendedora marca a origem de qualquer venda: precisa vê-las.
+  const lista = await listMonthSales(caller, month, now, { daLojaToda: !restrita });
+  const completa: VendasDoMes = restrita ? lista : { ...lista, daLoja: true };
   try {
-    const restrita = hasSellerLimits(caller.role);
     const rastros = await rastrosDasVendas(
       caller.tenantId,
       lista.vendas.map((v) => ({ id: v.id, podeMarcar: !restrita || v.editavel })),
     );
-    return { ...lista, jornada: true, vendas: lista.vendas.map((v) => ({ ...v, rastro: rastros.get(v.id) })) };
+    return { ...completa, jornada: true, vendas: lista.vendas.map((v) => ({ ...v, rastro: rastros.get(v.id) })) };
   } catch (e) {
     console.error("[vendas] rastro ilegível:", e instanceof Error ? e.message : "falha");
-    return lista;
+    return completa;
   }
 }
 

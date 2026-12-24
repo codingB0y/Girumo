@@ -725,5 +725,10 @@ Só em loja com a Jornada ligada; nas outras, `GET /api/vendas` responde como an
 - `POST /api/vendas/[id]/origem` `{codigo}` **ou** `{declarada}` (`instagram|google|grupo|indicacao|loja_fisica|outro`)
   → `{ ok: true, rastro }`. Vendedora: só a própria venda, até 24h. `400`, `403` (prazo), `404` (venda ou código),
   `409` (cliente esquecida), `429` (só código, mesmos baldes do GET).
-- `POST /api/vendas` aceita `codigo` (até 40) → a resposta ganha `codigo: "ligado" | "nao_achei"`.
-- `GET /api/vendas` ganha `jornada: true` e, em cada venda, `rastro: { texto, declarada, podeMarcar }`.
+  `409` também para visita posterior à venda e código de outro cadastro. `404` de loja desligada: "Não encontrado.".
+- `POST /api/vendas` aceita `codigo` (até 40) → a resposta ganha `codigo: "ligado" | "nao_achei" | "nao_ligado"`. Loja
+  desligada: o campo é ignorado, para a venda não se perder.
+- `GET /api/vendas` ganha `jornada: true` e, em cada venda, `rastro: { texto, declarada, podeMarcar }`. Para dono, admin e
+  operador traz as vendas da loja toda (`daLoja: true`).
+- Texto vindo do site (anúncio, canal, página, produto) sai sem telefone, CPF nem e-mail, com até 60 letras.
+- Texto para a observação do pedido no Bling: o código entre parênteses, como `(7K3F2)`.

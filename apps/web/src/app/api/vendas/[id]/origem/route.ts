@@ -36,6 +36,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       const codigo = lerCodigoDigitado(body.data.codigo);
       const feito = codigo ? await ligarCodigo(caller.tenantId, caller.authUserId, pedido, codigo) : "nao_achei";
       if (feito === "nao_achei") return erro(MESSAGES.codeNotFound, 404);
+      if (feito === "depois_da_venda") return erro(MESSAGES.laterVisit, 409);
+      if (feito === "outra_pessoa") return erro(MESSAGES.otherPerson, 409);
       if (feito === "esquecida") return erro(MESSAGES.forgotten, 409);
     } else if ((await declararOrigem(caller.tenantId, caller.authUserId, pedido, body.data.declarada)) === "esquecida") {
       return erro(MESSAGES.forgotten, 409);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { lerCodigoDigitado } from "@/lib/jornada/codigo-digitado";
 import { frasesDasAcoes, mancheteDaVisita, textoDeAntes } from "@/lib/painel/origem-da-venda";
 import { mensagemDeErro, quandoFoi } from "@/lib/painel/vendas";
@@ -54,6 +54,7 @@ export function PreviaDoCodigo({ texto }: { texto: string }) {
   const [leitura, setLeitura] = useState<Leitura | null>(null);
   const [parado, setParado] = useState("");
   const [tentativa, setTentativa] = useState(0);
+  const regiao = useRef<HTMLDivElement>(null);
   const atual = leitura && leitura.codigo === codigo ? leitura : null;
 
   // A dica de código torto espera ela parar de digitar.
@@ -81,7 +82,7 @@ export function PreviaDoCodigo({ texto }: { texto: string }) {
   const torto = !codigo && texto.trim() !== "" && parado === texto;
 
   return (
-    <div role="status" data-testid="previa-do-codigo" className="empty:hidden">
+    <div ref={regiao} tabIndex={-1} role="status" data-testid="previa-do-codigo" className="empty:hidden">
       {torto && <p className="text-13 text-slate-600">O código tem 5 letras e números, como 7K3F2.</p>}
       {codigo && !atual && <p className="text-13 text-slate-600">Procurando o código…</p>}
       {atual && "achado" in atual && <Visita achado={atual.achado} />}
@@ -92,6 +93,8 @@ export function PreviaDoCodigo({ texto }: { texto: string }) {
             <button
               type="button"
               onClick={() => {
+                // O botão some no clique: o foco fica na prévia, não no `body`.
+                regiao.current?.focus();
                 setLeitura(null);
                 setTentativa((n) => n + 1);
               }}

@@ -17,7 +17,9 @@ export type VendaDoMes = {
 };
 /** `blingAtivo`: a loja tem conexão ativa com o Bling (a tela avisa para não registrar a venda duas vezes). */
 export type VendasDoMes = { mes: string; total: number; quantidade: number; truncado: boolean;
-  vendas: VendaDoMes[]; blingAtivo: boolean; jornada?: true };
+  vendas: VendaDoMes[]; blingAtivo: boolean; jornada?: true;
+  /** Com a Jornada, dono, admin e operador veem as vendas da loja toda. */
+  daLoja?: true };
 
 /** Corpo do 409 de PATCH/DELETE numa venda do Bling: ele é a fonte da verdade, a Girumo não muda a venda. */
 export const ERRO_VENDA_DO_BLING = "Venda do Bling: altere no Bling.";
@@ -28,12 +30,12 @@ export type RastroDaVenda = { texto: string | null; declarada: string | null; po
 export const ORIGENS_DECLARADAS = ["instagram", "google", "grupo", "indicacao", "loja_fisica", "outro"] as const;
 export type OrigemDeclarada = (typeof ORIGENS_DECLARADAS)[number];
 /** Resposta do POST /api/vendas: `codigo` só quando veio um código. */
-export type VendaRegistrada = VendaDoMes & { codigo?: "ligado" | "nao_achei" };
+export type VendaRegistrada = VendaDoMes & { codigo?: "ligado" | "nao_achei" | "nao_ligado" };
 
 /** Uma visita na prévia do código: só a origem e o que fez. Nada que diga quem é nem quanto gastou. */
 export type VisitaDoCodigo = {
-  quando: string; pagina: string | null; tipo: TipoDaEntrada; canal: string; campanha: string | null;
-  anuncio: string | null; produtos: string[]; paginas: string[]; acoes: string[];
+  quando: string; pagina: string | null; tipo: TipoDaEntrada; canal: string;
+  anuncio: string | null; produtos: string[]; acoes: string[];
 };
 /** GET /api/jornada/codigo/[codigo]. `antes` é a visita anterior à última. */
 export type CodigoAchado = { ultima: VisitaDoCodigo; antes: Pick<VisitaDoCodigo, "quando" | "canal" | "tipo"> | null };

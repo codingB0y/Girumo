@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 import { AbasDeVendas } from "@/components/painel/rastreio/abas-de-vendas";
 import { useRastreioLiberado } from "@/components/painel/rastreio/use-rastreio-liberado";
@@ -7,12 +8,16 @@ import { brl } from "@/components/painel/home/format";
 import { BuscaDoCliente, ClienteDaVenda, type ClienteBuscado } from "@/components/painel/vendas/busca-do-cliente";
 import { FormularioDeItens, LISTA_DE_PRODUTOS } from "@/components/painel/vendas/itens-da-venda";
 import { MinhasVendas, useMinhasVendas } from "@/components/painel/vendas/minhas-vendas";
-import { BuscaPeloCodigo, CampoDoCodigo } from "@/components/painel/vendas/previa-do-codigo";
 import { TEXTO_DA_LIGACAO, VendaRegistrada } from "@/components/painel/vendas/venda-registrada";
 import { lerCodigoDigitado } from "@/lib/jornada/codigo-digitado";
 import { LINHA_VAZIA, mensagemDeErro, nomeDoCliente, nomesDeProdutos, totalDosItens, vendaDaResposta } from "@/lib/painel/vendas";
 import { telefoneCanonico } from "@/lib/vendas/telefone";
 import type { ItemDeVenda, VendaRegistrada as RespostaDoRegistro } from "@/lib/vendas/tipos";
+
+// Só a loja com a Jornada baixa estes.
+const previa = () => import("@/components/painel/vendas/previa-do-codigo");
+const BuscaPeloCodigo = dynamic(() => previa().then((m) => m.BuscaPeloCodigo));
+const CampoDoCodigo = dynamic(() => previa().then((m) => m.CampoDoCodigo));
 
 const ERRO_AO_REGISTRAR = "Não deu pra registrar a venda. Tente de novo.";
 // Sem idempotência no POST: depois de rede caída ou 5xx a venda pode ter sido gravada, e "tente de novo" a duplicaria.
@@ -110,6 +115,8 @@ export default function PainelVendas() {
 
   function trocarCliente() {
     setCliente(null);
+    // O código era da conversa com esse cliente: não pode ir na venda de outro.
+    setCodigo("");
     // Limpa para que escolher o mesmo cliente de novo volte a ser anunciado.
     setAnuncio("");
     setFocarBusca(true);

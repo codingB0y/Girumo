@@ -278,9 +278,8 @@ test("ver o código: vendedora, dono e operador; só a origem, sem telefone, nom
     const body = JSON.parse(text);
     assert.deepEqual(Object.keys(body).sort(), ["antes", "ultima"]);
     assert.deepEqual(body.ultima, {
-      quando: body.ultima.quando, pagina: "lojaexemplo.test/saia", tipo: "organico", canal: "Instagram", campanha: "verao",
-      anuncio: null, produtos: Array.from({ length: 10 }, (_, n) => `Peça ${n}`), paginas: ["lojaexemplo.test/saia"],
-      acoes: ["produto", "whatsapp"],
+      quando: body.ultima.quando, pagina: "lojaexemplo.test/saia", tipo: "organico", canal: "Instagram",
+      anuncio: null, produtos: Array.from({ length: 10 }, (_, n) => `Peça ${n}`), acoes: ["produto", "whatsapp"],
     });
     assert.deepEqual(body.antes, { quando: body.antes.quando, canal: "Direto", tipo: "direto" });
     for (const proibido of ["5511911111111", "Cidade Secreta", "clique-secreto", "59.9", "visitor", "person"]) {
@@ -330,9 +329,9 @@ test("loja sem a Jornada: nada de código, origem ou rastro", async () => {
   const posted = await marcar(id, l.dono, { declarada: "google" });
   assert.equal(posted.status, 404);
   const sold = await registrar(l.vendedora, { codigo: "7K3F2" });
-  assert.equal(sold.status, 400);
-  assert.deepEqual(await sold.json(), { error: "Dados inválidos. Recarregue a página e tente de novo." });
-  assert.equal(writes().length, 0);
+  // A venda não se perde: o código é ignorado.
+  assert.equal(sold.status, 201);
+  assert.equal("codigo" in (await sold.json()), false);
   assert.equal(seen.some((r) => r.url.pathname.includes("journey_")), false);
 
   const list = await (await salesGet(call("GET", "/api/vendas", l.vendedora))).json();
@@ -493,7 +492,46 @@ test("visita depois do dia da venda não serve de origem", async () => {
   const l = loja();
   visitante(l, "7k3f2");
   const res = await marcar(pedido(l, { created_at: hoursAgo(24 * 10) }), l.dono, { codigo: "7K3F2" });
-  assert.equal(res.status, 404);
+  assert.equal(res.status, 409);
+  assert.equal(writes().length, 0);
+});
+
+test("código de outro cadastro não vira \"ligado\": 409 e nada é escrito na venda", async () => {
+  const l = loja();
+  const id = visitante(l, "7k3f2");
+  const outra = randomUUID();
+  for (const v of table("journey_visits")) if (v.visitor_id === id) v.person_id = outra;
+  for (const v of table("journey_visitors")) if (v.id === id) v.person_id = outra;
+  const venda = pedido(l);
+  table("journey_sales").push({ id: randomUUID(), tenant_id: l.id, order_id: venda, person_id: randomUUID(), forgotten_at: null });
+
+  const res = await marcar(venda, l.dono, { codigo: "7K3F2" });
+
+  assert.equal(res.status, 409);
+  assert.equal(writes().length, 0);
+});
+
+test("dono e operador veem as vendas das vendedoras; vendedora só as dela", async () => {
+  const l = loja();
+  const dela = pedido(l);
+  const daColega = pedido(l, { created_by: randomUUID() });
+  const ids = async (token: string) =>
+    ((await (await salesGet(call("GET", "/api/vendas", token))).json()).vendas as { id: string }[]).map((v) => v.id).sort();
+
+  assert.deepEqual(await ids(l.dono), [dela, daColega].sort());
+  assert.deepEqual(await ids(l.operador), [dela, daColega].sort());
+  assert.deepEqual(await ids(l.vendedora), [dela]);
+});
+
+test("telefone escrito no nome do anúncio não chega a quem vende", async () => {
+  const l = loja();
+  const id = visitante(l, "7k3f2");
+  for (const v of table("journey_visits")) if (v.visitor_id === id) Object.assign(v, { ad: "Pix 11 90000-0000", channel: "a@b.com" });
+
+  const text = await (await ver("7K3F2", l.vendedora)).text();
+
+  assert.ok(!text.includes("90000"), text);
+  assert.ok(!text.includes("a@b.com"), text);
 });
 
 test("cliente esquecida → 409 e nada é escrito", async () => {
@@ -535,7 +573,7 @@ test("registrar venda com código: ligado ou não achei, e a venda nunca se perd
   try {
     const broken = await registrar(l.vendedora, { codigo: "7K3F2" });
     assert.equal(broken.status, 201);
-    assert.equal((await broken.json()).codigo, "nao_achei");
+    assert.equal((await broken.json()).codigo, "nao_ligado");
     const logged = JSON.stringify(log.mock.calls.map((c) => c.arguments.map(String)));
     assert.ok(log.mock.calls.length > 0);
     for (const proibido of ["7K3F2", "11900000000", "segredo-do-banco"]) assert.ok(!logged.includes(proibido), proibido);

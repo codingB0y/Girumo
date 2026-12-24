@@ -146,6 +146,7 @@ type Props = {
 /** A linha "de onde veio" de cada venda e o painel "Origem" dela. */
 export function OrigemDaVendaNaLista({ venda, rastro, cliente, aberta, aoAbrir, aoFechar, aoFocarTitulo, aoMudou, anunciar }: Props) {
   const botaoRef = useRef<HTMLButtonElement>(null);
+  const painelRef = useRef<HTMLDivElement>(null);
   const idPainel = `painel-origem-${venda.id}`;
 
   // O foco sai do painel antes de ele desmontar, senão cai no `body`.
@@ -158,7 +159,10 @@ export function OrigemDaVendaNaLista({ venda, rastro, cliente, aberta, aoAbrir, 
   async function salvou(aviso: string) {
     const atualizou = await aoMudou();
     anunciar(atualizou ? aviso : `${aviso} Não deu pra atualizar a lista agora.`);
-    fechar();
+    // Resposta atrasada não rouba o foco de quem já está em outra venda.
+    const ativo = document.activeElement;
+    if (ativo === document.body || painelRef.current?.contains(ativo)) fechar();
+    else aoFechar();
   }
 
   return (
@@ -182,7 +186,7 @@ export function OrigemDaVendaNaLista({ venda, rastro, cliente, aberta, aoAbrir, 
         )}
       </div>
       {aberta && (
-        <div id={idPainel} className="px-4 pb-4">
+        <div ref={painelRef} id={idPainel} className="px-4 pb-4">
           <PainelDaOrigem venda={venda} rastro={rastro} cliente={cliente} aoFechar={fechar} aoSalvar={salvou} aoMudou={aoMudou} />
         </div>
       )}

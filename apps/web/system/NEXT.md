@@ -589,8 +589,10 @@ branch `feat/google-ads-conectar-tela`.
   migração e a pessoa com `for no key update` (`for update` dá impasse com `journey_ingest`), e roda
   `infra/tests/jornada-rastro-check.sql` e `infra/tests/jornada-rastro-concorrencia.sh`.
 
-## HANDOFF → Jornada, V3 (ligar a venda), servidor — 24/12/2026
+## HANDOFF → Jornada, V3 (ligar a venda) — 24/12/2026
 
-Rotas e campos em `API_CONTRACTS.md`, seção "Jornada — origem da venda (V3)". Falta a tela, que usa os tipos de
-`lib/vendas/tipos.ts` e o `lerCodigoDigitado` de `lib/jornada/codigo-digitado.ts`. Regras em `lib/jornada/origem.ts`,
-leituras em `lib/stores/jornada-origem.ts`.
+Rotas e campos em `API_CONTRACTS.md`, seção "Jornada — origem da venda (V3)". Tela em `components/painel/vendas/`.
+Regras em `lib/jornada/origem.ts`, leituras em `lib/stores/jornada-origem.ts`. Nenhuma loja ligada.
+
+Para o T3 ("Ligar à venda"): `POST /api/vendas/<orders.id>/origem` `{ codigo }`; o erro vem pronto em `error`.
+Ligar um código a uma venda pode juntar um navegador anônimo ao telefone dela, e ligar outro código não desfaz.

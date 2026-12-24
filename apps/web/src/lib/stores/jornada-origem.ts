@@ -20,8 +20,8 @@ export type PedidoDaVenda = {
 export type LinhaDaOrigem = { id: string; person_id: string | null; forgotten_at: string | null; declared: string | null };
 /** Sem telefone, e-mail, id de clique nem cidade: nada disso pode chegar à prévia. */
 export type VisitaDoVisitante = {
-  started_at: string; kind: TipoDaEntrada | null; channel: string | null; campaign: string | null; ad: string | null;
-  landing_host: string | null; landing_path: string | null; products: string[] | null; pages: string[] | null;
+  started_at: string; kind: TipoDaEntrada | null; channel: string | null; ad: string | null;
+  landing_host: string | null; landing_path: string | null; products: string[] | null;
   did: string[] | null;
 };
 export type CreditoDaOrigem = { via: string; channel: string | null; ad: string | null; kind: TipoDaEntrada | null };
@@ -95,7 +95,7 @@ export async function pessoaDoVisitante(tenantId: string, visitanteId: string): 
 export async function visitasDoVisitante(tenantId: string, visitanteId: string, pessoaId: string | null): Promise<VisitaDoVisitante[]> {
   const base = getSupabaseAdmin()
     .from("journey_visits")
-    .select("started_at, kind, channel, campaign, ad, landing_host, landing_path, products, pages, did")
+    .select("started_at, kind, channel, ad, landing_host, landing_path, products, did")
     .eq("tenant_id", tenantId)
     .eq("visitor_id", visitanteId);
   const dela = pessoaId === null ? base.is("person_id", null) : base.or(`person_id.is.null,person_id.eq.${pessoaId}`);

@@ -17,8 +17,8 @@ const VENDA: VendaDoMes = {
 
 const ACHADO: CodigoAchado = {
   ultima: {
-    quando: new Date().toISOString(), pagina: "loja.exemplo/vestidos", tipo: "pago", canal: "Instagram", campanha: null,
-    anuncio: "Vestidos de festa", produtos: ["Vestido midi"], paginas: [], acoes: ["sacola", "frete"],
+    quando: new Date().toISOString(), pagina: "loja.exemplo/vestidos", tipo: "pago", canal: "Instagram", 
+    anuncio: "Vestidos de festa", produtos: ["Vestido midi"],acoes: ["sacola", "frete"],
   },
   antes: null,
 };
@@ -111,6 +111,8 @@ test("o registro manda o código normalizado e diz quando não achou", async ({ 
     await rota.fulfill({ status: 201, json: { ...VENDA, codigo: "nao_achei" } });
   });
   await page.goto("/painel/vendas");
+  // Antes da hidratação o texto digitado se perde; esta seção só existe depois dela.
+  await expect(page.getByRole("region", { name: "Buscar pelo código" })).toBeVisible();
   await page.getByLabel("WhatsApp do cliente").fill("11900000000");
   await page.getByRole("button", { name: "Buscar", exact: true }).click();
   await page.locator("#venda-codigo").fill("(7k3f2)");
@@ -121,4 +123,22 @@ test("o registro manda o código normalizado e diz quando não achou", async ({ 
   await expect(page.getByTestId("venda-registrada")).toContainText("Não achei esse código. Você pode ligar depois em Minhas vendas.");
   expect(corpos).toHaveLength(1);
   expect(corpos[0].codigo).toBe("7K3F2");
+});
+
+test("trocar o cliente limpa o código digitado", async ({ page }) => {
+  await simular(page);
+  await page.route("**/api/vendas/contato**", (rota) =>
+    rota.fulfill({ json: { contato: { id: "c1", nome: "Cliente Exemplo", telefone: VENDA.telefone }, optout: false } }),
+  );
+  await page.goto("/painel/vendas");
+  await expect(page.getByRole("region", { name: "Buscar pelo código" })).toBeVisible();
+  const buscar = async () => {
+    await page.getByLabel("WhatsApp do cliente").fill("11900000000");
+    await page.getByRole("button", { name: "Buscar", exact: true }).click();
+  };
+  await buscar();
+  await page.locator("#venda-codigo").fill("7K3F2");
+  await page.getByRole("button", { name: "Trocar cliente" }).click();
+  await buscar();
+  await expect(page.locator("#venda-codigo")).toHaveValue("");
 });
