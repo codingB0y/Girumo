@@ -159,7 +159,7 @@ test("sem as credenciais do Google, a Meta roda assim mesmo; e nenhuma loja cone
   delete process.env.INTEGRATIONS_ENCRYPTION_KEY;
   const r = await GET(pedido());
   assert.deepEqual([r.status, await r.json()], [200, { ok: true, lojas: 0, feitas: {}, limpos: null, erros: 0 }]);
-  assert.deepEqual(chamadas, ["GET tenant_settings"]);
+  assert.deepEqual(chamadas, ["GET tenant_settings", "GET journey_whatsapp"]);
 });
 
 test("com as duas, cada uma lista as suas lojas; a da Meta falhar não segura o Google", async (t) => {

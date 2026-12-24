@@ -36,7 +36,7 @@ async function simular(page: Page, liberada = true) {
     if (req.method() === "POST") return r.fulfill({ json: { authUrl: "https://pagina-da-meta.test/conectar" } });
     return r.fulfill({ json: req.method() === "GET" ? estado : { ok: true } });
   });
-  await page.route("https://pagina-da-meta.test/**", (r) => r.fulfill({ contentType: "text/html", body: "<h1>Página da Meta</h1>" }));
+  await page.route("https://pagina-da-meta.test/**", (r) => r.fulfill({ contentType: "text/html; charset=utf-8", body: "<h1>Página da Meta</h1>" }));
   return pedidos;
 }
 const abrir = (page: Page, query = "") => page.goto(`/painel/resultados/rastreamento${query}`, { waitUntil: "load" });
