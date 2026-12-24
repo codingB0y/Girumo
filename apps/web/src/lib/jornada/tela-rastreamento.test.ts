@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import type { LinhaDaFonte } from "./fontes";
 import {
-  acoesPrioritarias, chaveDoFunilNovo, consultaDosUltimos30Dias, O_QUE_CONTA, origemConhecida, TEXTO_DO_COOKIE,
+  acoesPrioritarias, chaveDoFunilNovo, consultaDosUltimos30Dias, O_QUE_CONTA, origemConhecida, TEXTO_DO_COOKIE, textoDasRespostas,
 } from "./tela-rastreamento";
 
 const fonte = (id: LinhaDaFonte["id"], situacao: LinhaDaFonte["situacao"], texto: string | null = `Arrume ${id}.`): LinhaDaFonte => ({
@@ -50,4 +50,16 @@ test("há uma frase para cada fonte, e o texto do cookie diz o que fazer", () =>
   assert.match(TEXTO_DO_COOKIE, /5 primeiros/);
   assert.match(TEXTO_DO_COOKIE, /parênteses/);
   assert.match(TEXTO_DO_COOKIE, /HttpOnly/);
+});
+
+test("respostas do aviso: fecha em 100 e diz quando não há nenhuma", () => {
+  assert.equal(textoDasRespostas({ pode: 0, soMedir: 0, semResposta: 0 }), "Ainda sem respostas");
+  assert.equal(
+    textoDasRespostas({ pode: 1, soMedir: 1, semResposta: 1 }),
+    "Últimos 30 dias: 34% escolheram Pode · 33% só medir · 33% sem resposta",
+  );
+  assert.equal(
+    textoDasRespostas({ pode: 101, soMedir: 99, semResposta: 0 }),
+    "Últimos 30 dias: 51% escolheram Pode · 49% só medir · 0% sem resposta",
+  );
 });

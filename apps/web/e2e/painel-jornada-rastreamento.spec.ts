@@ -2,12 +2,13 @@ import { expect, test, type Page, type Request } from "@playwright/test";
 
 import { exigeCredenciais } from "./sessao-helpers";
 import type { AjustesDaJornada, PaginasAchadas } from "../src/lib/jornada/ajustes";
+import { TEXTO_PADRAO } from "../src/lib/jornada/aviso";
 import type { LinhaDaFonte } from "../src/lib/jornada/fontes";
 
 /**
  * Resultados › Rastreamento (Jornada T4). As rotas da Jornada são simuladas (page.route), com dados inventados: nenhuma
  * loja de verdade precisa estar ligada. O que se mede: desligada volta para Resultados; o primeiro passo e a correção
- * de funil mandam o pedido certo; sem permissão não há controle; uma fonte fora não derruba o resto; cabe em 390 px.
+ * de funil e ligar o aviso de cookies mandam o pedido certo; sem permissão não há controle; uma fonte fora não derruba o resto; cabe em 390 px.
  */
 test.beforeEach(() => exigeCredenciais());
 
@@ -19,7 +20,7 @@ const fontes: LinhaDaFonte[] = [
   },
 ];
 
-const ajustes = (podeMudar: boolean, salvos: string[] = []): AjustesDaJornada => ({
+const ajustes = (podeMudar: boolean, salvos: string[] = [], ligado = false): AjustesDaJornada => ({
   dominios: ["loja-exemplo.com.br"],
   checkout: [],
   telefones: {
@@ -30,6 +31,10 @@ const ajustes = (podeMudar: boolean, salvos: string[] = []): AjustesDaJornada =>
   instalacao: {
     temChat: false, chave: "gs_exemplo000000000",
     linha: '<script async src="https://www.girumo.com.br/j/t.js" data-girumo="gs_exemplo000000000"></script>',
+  },
+  aviso: {
+    ligado, texto: TEXTO_PADRAO, link: ligado ? "https://loja-exemplo.com.br/privacidade" : null, vendaSemVisita: true,
+    listaDeclaradaEm: null, respostas: ligado ? { pode: 6, soMedir: 3, semResposta: 1 } : null,
   },
   podeMudar,
 });
@@ -121,12 +126,33 @@ test("corrigir o funil de uma página manda o PATCH dela", async ({ page }) => {
   });
 });
 
+test("aviso de cookies: só liga com a política declarada, e o PATCH leva o que está na prévia", async ({ page }) => {
+  await simular(page);
+  await abrir(page);
+  const cartao = page.getByRole("region", { name: "Aviso de cookies" });
+  await expect(cartao.getByText("Desligado")).toBeVisible();
+  const ligar = cartao.getByRole("button", { name: "Ligar aviso" });
+  await expect(ligar).toBeDisabled();
+  await cartao.getByRole("textbox", { name: /Texto do aviso/ }).fill("Podemos anotar a sua visita?");
+  await cartao.getByRole("textbox", { name: /Link da política/ }).fill("https://loja-exemplo.com.br/privacidade");
+  const previa = cartao.getByRole("figure", { name: "Prévia do aviso" });
+  await expect(previa.getByText("Podemos anotar a sua visita?")).toBeVisible();
+  await expect(previa.getByRole("button")).toHaveCount(0);
+  await cartao.getByRole("checkbox", { name: /política de privacidade publicada/ }).check();
+  const pedido = page.waitForRequest(ehPatch("/api/jornada/ajustes"));
+  await ligar.click();
+  expect((await pedido).postDataJSON()).toEqual({
+    aviso: { ligado: true, politica: true, texto: "Podemos anotar a sua visita?", link: "https://loja-exemplo.com.br/privacidade" },
+  });
+});
+
 test("sem permissão: vê e não tem controle de mudança", async ({ page }) => {
   await simular(page, { podeMudar: false });
   await abrir(page);
   await expect(page.getByText("Só o dono ou a administração")).toBeVisible();
   await expect(page.getByText("loja-exemplo.com.br", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Salvar|Criar funil|Não é da loja/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Salvar|Criar funil|Não é da loja|Ligar aviso|Desligar aviso/ })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Aviso de cookies" }).getByRole("textbox")).toHaveCount(0);
   await expect(page.getByRole("combobox", { name: /Funil de/ })).toHaveCount(0);
   await expect(page.getByRole("checkbox")).toHaveCount(0);
 });
@@ -145,6 +171,7 @@ test("cabe em 390 px", async ({ page }) => {
   await abrir(page);
   await expect(page.getByRole("heading", { name: "Endereços da loja" })).toBeVisible();
   await expect(page.getByText("desde há 2 dias")).toBeVisible();
+  await expect(page.getByRole("figure", { name: "Prévia do aviso" })).toBeVisible();
   const sobra = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(sobra).toBeLessThanOrEqual(0);
 });
