@@ -88,7 +88,7 @@ function formulario(c: ContextoDaPagina): string {
   );
 }
 
-function rodape(c: ContextoDaPagina): string {
+export function rodape(c: ContextoDaPagina): string {
   const razao = textoCru(c.conteudo, "razao_social") || c.marca.nome;
   const linhas = [
     [razao ? `<b>${escapeHtml(razao)}</b>` : "", c.marca.cnpj ? `CNPJ ${cnpjFormatado(c.marca.cnpj)}` : ""].filter(Boolean).join(" · "),

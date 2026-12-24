@@ -145,6 +145,31 @@ export async function paginaDaLoja(tenantId: string, id: string): Promise<Pagina
   };
 }
 
+/**
+ * As páginas no ar da loja cujo conteúdo publicado cita `trecho` (o id de um chat). É um filtro grosso, para não trazer
+ * todas as páginas: quem lê confere o campo.
+ */
+export async function paginasNoArDaLoja(
+  tenantId: string,
+  trecho: string,
+): Promise<{ modelo: string; conteudo: Conteudo; escondidas: string[] }[]> {
+  const paginas: { modelo: string; conteudo: Conteudo; escondidas: string[] }[] = [];
+  for (let de = 0; ; de += POR_LEITURA) {
+    const { data, error } = await getSupabaseAdmin()
+      .from(PAGINAS)
+      .select("id, model, published")
+      .eq("tenant_id", tenantId)
+      .eq("status", "no_ar")
+      .like("published->>conteudo", `%${trecho}%`)
+      .order("id")
+      .range(de, de + POR_LEITURA - 1);
+    if (error) throw new Error(error.message);
+    const linhas = (data ?? []) as { model: string; published: LinhaDaFoto }[];
+    paginas.push(...linhas.map((l) => ({ modelo: l.model, conteudo: l.published.conteudo, escondidas: l.published.escondidas })));
+    if (linhas.length < POR_LEITURA) return paginas;
+  }
+}
+
 /** O que a visita vê neste caminho exato. Rascunho e página pausada não saem daqui. */
 export async function paginaNoAr(tenantId: string, caminho: string): Promise<PaginaNoAr | null> {
   const { data, error } = await getSupabaseAdmin()

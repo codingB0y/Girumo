@@ -164,8 +164,9 @@ export type ChatAberto = {
 /** A página só vale se for de um site do chat; senão fica a raiz do site. */
 function enderecoDoChat(c: ChatAberto): { host: string; caminho: string } | null {
   const pagina = c.pagina ? caminhoLimpo(c.pagina) : null;
-  if (pagina && origemAutorizada(`https://${pagina.host}`, c.dominios)) return pagina;
   const site = caminhoLimpo(c.site);
+  // `site` já foi conferido: na página pronta, hospedada pela Girumo, ela mesma é o endereço.
+  if (pagina && (pagina.host === site?.host || origemAutorizada(`https://${pagina.host}`, c.dominios))) return pagina;
   return site && { host: site.host, caminho: "/" };
 }
 
