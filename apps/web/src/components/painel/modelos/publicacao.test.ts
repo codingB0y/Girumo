@@ -4,6 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import type { RespostaDoEditor } from "@/lib/modelos/painel-api";
+import type { Aviso } from "@/lib/modelos/avisos";
 import type { Falta } from "@/lib/modelos/publicar";
 import { modeloDeTeste } from "@/lib/modelos/teste/modelo-de-teste";
 
@@ -116,7 +117,7 @@ const RESPOSTA = {
     confirmadas: [], busca: {},
   },
   marca: { nome: "Loja Exemplo", logo: null, cores: { principal: "", destaque: "", fundo: "", texto: "" }, cnpj: null, endereco: null, whatsapp: null, instagram: null, politicas: [] },
-  endereco: "loja-exemplo", campanhas: [], chats: [], paginas: [{ caminho: "/grupo-vip", nome: "Página de Natal" }],
+  endereco: "loja-exemplo", campanhas: [], chats: [], paginas: [{ caminho: "/grupo-vip", nome: "Página de Natal", situacao: "rascunho" }], redirecionamentos: {},
   publicada: null, dominio: null, dominioDoSite: null,
 } as unknown as RespostaDoEditor;
 
@@ -125,7 +126,7 @@ test("a ação aplica o rev e os campos da página, sem recarregar", () => {
   assert.equal(r.pagina.rev, 5);
   assert.equal(r.pagina.versao, 1);
   assert.equal(r.publicada, foto);
-  assert.deepEqual(r.paginas, [{ caminho: "/novo", nome: "Página de Natal" }]);
+  assert.deepEqual(r.paginas, [{ caminho: "/novo", nome: "Página de Natal", situacao: "rascunho" }]);
   assert.equal(RESPOSTA.pagina.rev, 1);
 });
 
@@ -174,9 +175,21 @@ test("cartão da página: endereço, busca com o padrão como sugestão e funil"
 });
 
 test("página publicada: endereço, abrir e copiar", () => {
-  const h = renderToStaticMarkup(createElement(PaginaPublicada, { url: "https://exemplo.com/s/a", aviso: "Endereço copiado", aoCopiar: noop }));
+  const folha = (avisos: Aviso[], pronto = true) => renderToStaticMarkup(createElement(PaginaPublicada, {
+    url: "https://exemplo.com/s/a", aviso: "Endereço copiado", aoCopiar: noop, avisos, nomeDaParte: () => "Topo", aoIr: noop, pronto,
+  }));
+  const h = folha([]);
   assert.match(h, /https:\/\/exemplo\.com\/s\/a/);
   assert.match(h, /<a[^>]*href="https:\/\/exemplo\.com\/s\/a"[^>]*target="_blank"[^>]*rel="noopener"/);
   assert.match(h, />Copiar</);
   assert.match(h, /role="status"[^>]*>Endereço copiado/);
+  assert.doesNotMatch(h, /Confira antes de divulgar/);
+
+  const avisos = [{ parte: "topo", campo: "botao", nome: "Botão", texto: "“Contato” está pausada." }];
+  assert.match(folha(avisos), /Confira antes de divulgar[\s\S]*Botão <span[^>]*>em Topo<[\s\S]*“Contato” está pausada\./);
+  assert.match(folha(avisos), /aria-label="Ir para Botão em Topo"/);
+  assert.match(folha(avisos, false), /<button[^>]*disabled=""[^>]*aria-label="Ir para Botão em Topo"/);
+  // Dentro de lista, o item diz qual é: dois campos com o mesmo nome não se confundem.
+  const daLista = folha(["kits.0.produtos", "kits.1.produtos", "kits.1.fotos.2.foto"].map((campo) => ({ ...avisos[0], campo })));
+  assert.deepEqual([...daLista.matchAll(/aria-label="Ir para Botão em Topo, item ([\d.]+)"/g)].map((m) => m[1]), ["1", "2", "2.3"]);
 });

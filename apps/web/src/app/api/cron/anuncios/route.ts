@@ -1,8 +1,10 @@
 import { isCronAuthorized } from "@/lib/cron-auth";
 import { credenciaisGoogle } from "@/lib/google-ads/oauth";
 import { contaDeServico } from "@/lib/google/conta-de-servico";
+import { zernioApiKey } from "@/lib/ig/segredos";
 import { criarTarefaDaBusca } from "@/lib/jornada/busca/tarefa";
 import { criarTarefaGoogle } from "@/lib/jornada/gasto/google";
+import { criarTarefaMeta } from "@/lib/jornada/gasto/meta";
 import { criarTarefaPalavras } from "@/lib/jornada/gasto/palavras";
 import { girar } from "@/lib/jornada/gasto/ritmo";
 import { executarRodada, motivoSemDado, type ResumoDaRodada, type Tarefa } from "@/lib/jornada/vendas/rodada";
@@ -10,29 +12,29 @@ import { chaveDeIntegracoes } from "@/lib/security/secret-box";
 import { lojasParaLerBusca } from "@/lib/stores/jornada-busca";
 import { abrirFonte, avancarFonte, fecharFonte } from "@/lib/stores/jornada-fontes";
 import { lojasParaLerGasto } from "@/lib/stores/jornada-gasto";
+import { lojasParaLerMeta } from "@/lib/stores/jornada-gasto-meta";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-/**
- * Nada começa depois de 240 s (140 s do gasto, 100 s das palavras; a busca de graça tem 200 s, em
- * paralelo); o resto é a folga para o que está no meio terminar. */
+/** Nada começa depois de 240 s (140 s do gasto, 100 s das palavras; a busca de graça tem 200 s, em paralelo); o resto é folga. */
 export const maxDuration = 300;
 
 /**
  * GET /api/cron/anuncios: pelo Vercel Cron (vercel.json), 4 vezes por dia, com `Authorization: Bearer <CRON_SECRET>`: o
  * gasto diário do Google Ads das lojas com a Jornada ligada e a conta escolhida e, depois, a palavra comprada de cada
- * clique, o custo por palavra e os termos pesquisados. Fora do cron de 5 min porque a cota do Google é do projeto inteiro.
- * Ao lado, numa rodada própria e sem depender do Google Ads, a busca de graça (Search Console).
- * A resposta só conta: nunca leva id de loja.
+ * clique, o custo por palavra e os termos pesquisados. Fora do cron de 5 min porque a cota do Google é do projeto inteiro. A resposta só conta: nunca leva id de loja.
+ *
+ * O gasto da Meta (G2) e a busca de graça (G3, Search Console) rodam ao lado, cada um com a sua lista de lojas e a sua
+ * credencial: a falta ou a queda de um não segura o outro.
  */
 export async function GET(req: Request): Promise<Response> {
   if (!isCronAuthorized(req.headers.get("authorization"), process.env.CRON_SECRET ?? "")) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
-  const comGasto = !!chaveDeIntegracoes() && !!credenciaisGoogle();
-  const comBusca = contaDeServico() !== null;
-  if (!comGasto && !comBusca) return Response.json({ ok: true, pulado: "indisponivel" });
-  const rodada = (lojas: () => Promise<string[]>, tarefas: Tarefa[]) =>
+  // Parada dura da leitura da Meta: sobra folga para gravar antes de a função morrer (`maxDuration`).
+  const corte = Date.now() + 260_000;
+  const agenda = req.headers.get("x-vercel-cron-schedule");
+  const rodar = (lojas: () => Promise<string[]>, tarefas: Tarefa[]) =>
     executarRodada(
       {
         agora: () => Date.now(),
@@ -43,25 +45,28 @@ export async function GET(req: Request): Promise<Response> {
         limpar: async () => ({}),
       },
       tarefas,
-      req.headers.get("x-vercel-cron-schedule"),
+      agenda,
     );
-  const rodadas = await Promise.allSettled([
-    ...(comGasto ? [rodada(lojasParaLerGasto, [criarTarefaGoogle(), criarTarefaPalavras()])] : []),
-    // Prazo próprio: a busca não disputa o tempo dos anúncios.
-    ...(comBusca ? [rodada(lojasParaLerBusca, [criarTarefaDaBusca()])] : []),
-  ]);
+  const rodadas: Promise<ResumoDaRodada>[] = [];
+  if (chaveDeIntegracoes() && credenciaisGoogle()) rodadas.push(rodar(lojasParaLerGasto, [criarTarefaGoogle(), criarTarefaPalavras()]));
+  if (zernioApiKey()) rodadas.push(rodar(lojasParaLerMeta, [criarTarefaMeta(undefined, () => Date.now() >= corte)]));
+  if (contaDeServico()) rodadas.push(rodar(lojasParaLerBusca, [criarTarefaDaBusca()]));
+  if (rodadas.length === 0) return Response.json({ ok: true, pulado: "indisponivel" });
+
   const resumo: ResumoDaRodada = { lojas: 0, feitas: {}, limpos: null, erros: 0 };
-  for (const r of rodadas) {
-    if (r.status === "rejected") {
+  let listasQueFalharam = 0;
+  for (const r of await Promise.allSettled(rodadas)) {
+    if (r.status === "fulfilled") {
+      resumo.lojas += r.value.lojas;
+      resumo.erros += r.value.erros;
+      Object.assign(resumo.feitas, r.value.feitas);
+    } else {
       // Só a lista de lojas lança; daqui a 6 h tenta de novo.
-      resumo.erros += 1;
+      listasQueFalharam += 1;
       console.error(`[anuncios/cron] lojas: ${motivoSemDado(r.reason)}`);
-      continue;
     }
-    resumo.lojas = Math.max(resumo.lojas, r.value.lojas);
-    Object.assign(resumo.feitas, r.value.feitas);
-    resumo.erros += r.value.erros;
   }
-  if (rodadas.every((r) => r.status === "rejected")) return Response.json({ error: "falhou" }, { status: 500 });
+  if (listasQueFalharam === rodadas.length) return Response.json({ error: "falhou" }, { status: 500 });
+  resumo.erros += listasQueFalharam;
   return Response.json({ ok: resumo.erros === 0, ...resumo }, { status: resumo.erros === 0 ? 200 : 500 });
 }

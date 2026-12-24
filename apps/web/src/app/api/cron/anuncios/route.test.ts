@@ -50,6 +50,7 @@ beforeEach(() => {
   process.env.GOOGLE_OAUTH_CLIENT_ID = "cliente-exemplo.apps.googleusercontent.com";
   process.env.GOOGLE_OAUTH_CLIENT_SECRET = "segredo-exemplo";
   delete process.env[VARIAVEL_DA_CONTA];
+  delete process.env.ZERNIO_API_KEY;
   chamadas = [];
   ligadas = [];
   foraDoAr = [];
@@ -136,7 +137,7 @@ test("com as duas credenciais: o gasto e a busca, e a resposta junta as contagen
   comContaDeServico();
   ligadas = [LOJA];
   const r = await GET(pedido());
-  assert.deepEqual([r.status, await r.json()], [200, { ok: true, lojas: 1, feitas: { google_ads: 0, google_palavras: 0, busca_de_graca: 0 }, limpos: null, erros: 0 }]);
+  assert.deepEqual([r.status, await r.json()], [200, { ok: true, lojas: 2, feitas: { google_ads: 0, google_palavras: 0, busca_de_graca: 0 }, limpos: null, erros: 0 }]);
 });
 
 test("a lista de uma rodada cai: a outra termina; as duas caem: falhou", async (t) => {
@@ -150,4 +151,23 @@ test("a lista de uma rodada cai: a outra termina; as duas caem: falhou", async (
   const duas = await GET(pedido());
   assert.deepEqual([duas.status, await duas.json()], [500, { error: "falhou" }]);
   assert.doesNotMatch(JSON.stringify(log.mock.calls.map((c) => c.arguments)), /pessoa@exemplo/);
+});
+
+test("sem as credenciais do Google, a Meta roda assim mesmo; e nenhuma loja conectada responde 200", async () => {
+  process.env.ZERNIO_API_KEY = "chave-de-teste";
+  delete process.env.GOOGLE_OAUTH_CLIENT_ID;
+  delete process.env.INTEGRATIONS_ENCRYPTION_KEY;
+  const r = await GET(pedido());
+  assert.deepEqual([r.status, await r.json()], [200, { ok: true, lojas: 0, feitas: {}, limpos: null, erros: 0 }]);
+  assert.deepEqual(chamadas, ["GET tenant_settings"]);
+});
+
+test("com as duas, cada uma lista as suas lojas; a da Meta falhar não segura o Google", async (t) => {
+  t.mock.method(console, "error", () => {});
+  process.env.ZERNIO_API_KEY = "chave-de-teste";
+  ligadas = [LOJA];
+  foraDoAr = ["meta_ads_connections"];
+  const r = await GET(pedido());
+  assert.equal(r.status, 500);
+  assert.deepEqual((await r.json()).feitas, { google_ads: 0, google_palavras: 0 });
 });

@@ -44,6 +44,8 @@ export type PropsDaAbaAnuncios = {
   rodapeDoGasto?: ReactNode;
   /** Loja com a Jornada ligada: a primeira aba é "Funil". */
   jornada?: boolean;
+  /** O cartão da conexão da Meta (G2): aparece também na tela Vazio; some sozinho em loja sem liberação. */
+  conexoes?: ReactNode;
 };
 
 const CARTAO = "rounded-xl border border-line-200 bg-paper-0";
@@ -66,6 +68,7 @@ export function AbaAnuncios({
   acoesDoCabecalho,
   rodapeDoGasto,
   jornada,
+  conexoes,
 }: PropsDaAbaAnuncios) {
   return (
     <div className="mx-auto max-w-[1100px] space-y-5 px-4 py-6 sm:px-8 lg:py-8">
@@ -102,6 +105,8 @@ export function AbaAnuncios({
           rodapeDoGasto={rodapeDoGasto}
         />
       )}
+
+      {conexoes}
     </div>
   );
 }
