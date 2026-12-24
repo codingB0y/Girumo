@@ -51,6 +51,10 @@
     {
       "path": "/api/cron/anuncios",
       "schedule": "17 3,9,15,21 * * *"
+    },
+    {
+      "path": "/api/cron/publicos",
+      "schedule": "43 * * * *"
     }
   ]
 }

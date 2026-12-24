@@ -36,7 +36,7 @@ const ajustes = (podeMudar: boolean, salvos: string[] = [], ligado = false): Aju
   },
   aviso: {
     ligado, texto: TEXTO_PADRAO, link: ligado ? "https://loja-exemplo.com.br/privacidade" : null, vendaSemVisita: true,
-    listaDeclaradaEm: null, respostas: ligado ? { pode: 6, soMedir: 3, semResposta: 1 } : null,
+    listaDeclaradaEm: null, termosDoGoogleEm: null, respostas: ligado ? { pode: 6, soMedir: 3, semResposta: 1 } : null,
   },
   podeMudar,
 });

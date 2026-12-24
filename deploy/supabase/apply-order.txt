@@ -731,8 +731,6 @@ apps/web/supabase/migrations/20261225030000_jornada_gasto.sql
 # 25/12: Jornada G2: tenant_settings.meta_ads_enabled (com gatilho de guarda) e meta_ads_connections (RLS sem policy). Muda a baseline; RLS, ACL e gatilho: infra/tests/jornada-gasto-meta-check.sql.
 apps/web/supabase/migrations/20261225110000_gasto_da_meta.sql
 
-# [C3]
-
 # [W1]
 
 # [X4]
@@ -752,6 +750,12 @@ apps/web/supabase/migrations/20261225040000_jornada_vendas_acertos.sql
 # [C2a]
 # 25/12: Jornada C2a: conversion_outbox (a fila de conversões; RLS sem policy), journey_sites.conversions (nulo = desligado), as quatro funções conversion_* e o corpo novo de journey_merge, journey_forget e journey_clean (muda a baseline; RLS, ACL, CHECK, índices e corpo das funções: infra/tests/jornada-conversoes-check.sql).
 apps/web/supabase/migrations/20261225080000_jornada_conversoes.sql
+
+# Depois do C2a: reescreve journey_merge e journey_forget, e vale a última.
+# [C3]
+# 25/12: Jornada C3: audiences, audience_syncs, audience_members, audience_removals e audience_blocks (RLS sem policy), as funções audience_* e o corpo novo de journey_merge e journey_forget (muda a baseline; RLS, ACL, CHECK, índices e corpo das funções: infra/tests/jornada-publicos-check.sql).
+apps/web/supabase/migrations/20261225090000_jornada_publicos.sql
+
 # 25/12: Jornada G3: organic_properties (um endereço por loja), organic_host_owners (quem já ligou cada endereço), journey_search_check, _claim e _save (muda a baseline; RLS, ACL e corpo das funções: infra/tests/jornada-busca-check.sql). Depois do V2d e do C2a, e não debaixo do [G1a]: a faxina junta vem logo abaixo.
 apps/web/supabase/migrations/20261225100000_busca_de_graca.sql
 # 25/12: Jornada G3 + C2a: só o corpo de journey_clean, com as conversões e a busca de graça na mesma faxina; a baseline não muda (prova: infra/tests/jornada-busca-check.sql, bloco 6).
@@ -761,6 +765,11 @@ apps/web/supabase/migrations/20261225060000_funil_sem_laco_aninhado.sql
 # 25/12: Jornada, campanha pelo número do conjunto: journey_rel_match (nova) e o corpo novo de journey_ad_match, journey_rel_sales, journey_rel_visit_cost, journey_report e journey_breakdown. Fica depois do T1 e do G1a, que têm os corpos anteriores. Muda a baseline só pela função nova (prova: infra/tests/jornada-conjunto-check.sql).
 apps/web/supabase/migrations/20261225140000_jornada_campanha_pelo_conjunto.sql
 
+# 25/12: Jornada W0: journey_ad_codes (RLS sem policy), journey_sales.ad_code, a via 'anuncio' no crédito e o corpo novo de journey_sale_upsert (muda a baseline; RLS, ACL, CHECK, FK, índice e corpo: infra/tests/jornada-codigo-do-anuncio-check.sql).
+apps/web/supabase/migrations/20261225170000_codigo_do_anuncio.sql
+
 # [C2b]
 # 25/12: Jornada C2b: corpo novo de conversion_collect e a função conversion_mirror (muda a baseline; corpo e ACL: infra/tests/jornada-conversoes-check.sql). Depois da do C2a.
 apps/web/supabase/migrations/20261225160000_jornada_conversoes_troca.sql
+# 25/12: Jornada C2b: os mesmos conversion_collect e conversion_mirror, sem depender da estatística das tabelas (só o corpo; não muda a baseline).
+apps/web/supabase/migrations/20261225180000_jornada_conversoes_volume.sql

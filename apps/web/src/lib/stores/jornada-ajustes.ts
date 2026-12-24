@@ -129,6 +129,7 @@ function montar(
       link: site.aviso?.link ?? null,
       vendaSemVisita: site.aviso?.sem_visita === true,
       listaDeclaradaEm: site.aviso?.declarado_em ?? null,
+      termosDoGoogleEm: site.aviso?.termos_google_em ?? null,
       respostas,
     },
     conversoes,

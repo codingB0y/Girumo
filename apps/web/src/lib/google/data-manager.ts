@@ -7,9 +7,11 @@ import { tokenDeAcesso } from "@/lib/google/conta-de-servico";
  * Só o identificador do clique (gclid), o id da conversa e a hora saem: nenhum dado da pessoa, nem em hash.
  */
 
-const ENDPOINT = "https://datamanager.googleapis.com/v1/events:ingest";
-const ENDPOINT_DO_RESULTADO = "https://datamanager.googleapis.com/v1/requestStatus:retrieve";
+const BASE = "https://datamanager.googleapis.com/v1";
+const ENDPOINT = `${BASE}/events:ingest`;
+const ENDPOINT_DO_RESULTADO = `${BASE}/requestStatus:retrieve`;
 const TEMPO_LIMITE_MS = 8_000;
+const TEMPO_LIMITE_DO_PUBLICO_MS = 20_000;
 const MAX_ERRO = 300;
 
 export type ConversaoDoGoogle = {
@@ -28,7 +30,8 @@ export type ConversaoDoGoogle = {
 /** `semToken`: a chave do Girumo não entrou no Google (nenhum pedido saiu), diferente de rede caída. */
 export type ResultadoDoEnvio =
   | { ok: true; requestId: string | null }
-  | { ok: false; status: number; erro: string; semToken?: true };
+  /** `razao`: o código do Google (`ErrorReason`), quando ele o diz. Só letras maiúsculas e `_`: nunca dado. */
+  | { ok: false; status: number; erro: string; semToken?: true; razao?: string };
 
 export type DepsDoDataManager = {
   fetch: typeof fetch;
@@ -80,9 +83,38 @@ export function lerResultado(requestId: string, deps: DepsDoDataManager = DEPS):
   return pedir(`${ENDPOINT_DO_RESULTADO}?requestId=${encodeURIComponent(requestId)}`, { method: "GET" }, [requestId], deps);
 }
 
+export type PedidoDePublico = {
+  /** Depois de `/v1/`, montado pelo servidor. */
+  caminho: string;
+  /** Sem corpo é GET. */
+  corpo?: object;
+  /** Só `userLists` lê a conta gerente no cabeçalho; os outros a levam no destino. */
+  loginConta?: string | null;
+};
+/** Listas de público (`userLists`, `audienceMembers:*`). Um lote de milhares demora mais que uma conversão. Nunca lança. */
+export function pedirDePublico(p: PedidoDePublico, ids: readonly (string | null | undefined)[], deps: DepsDoDataManager): Promise<{ ok: true; json: unknown } | (ResultadoDoEnvio & { ok: false })> {
+  return pedir(`${BASE}/${p.caminho}`, {
+    ...(p.corpo ? { method: "POST", body: JSON.stringify(p.corpo) } : { method: "GET" }),
+    ...(p.loginConta ? { cabecalhos: { "login-account": `accountTypes/GOOGLE_ADS/accounts/${p.loginConta}` } } : {}),
+    limiteMs: TEMPO_LIMITE_DO_PUBLICO_MS,
+  }, ids, deps);
+}
+
+const RAZAO = /^[A-Z][A-Z0-9_]{0,99}$/;
+/** O motivo vem em `details`: em `reason` (ErrorInfo) ou em cada `fieldViolations` (BadRequest), o mais específico. */
+function razaoDoErro(details: unknown): string | null {
+  type Detalhe = { reason?: unknown; fieldViolations?: { reason?: unknown }[] };
+  const lista = Array.isArray(details) ? (details as (Detalhe | null)[]) : [];
+  const razoes = [
+    ...lista.flatMap((d) => (Array.isArray(d?.fieldViolations) ? d.fieldViolations.map((v) => v?.reason) : [])),
+    ...lista.map((d) => d?.reason),
+  ];
+  return razoes.find((r): r is string => typeof r === "string" && RAZAO.test(r)) ?? null;
+}
+
 async function pedir(
   url: string,
-  init: { method: "POST" | "GET"; body?: string },
+  { cabecalhos, limiteMs, ...init }: { method: "POST" | "GET"; body?: string; cabecalhos?: Record<string, string>; limiteMs?: number },
   ids: readonly (string | null | undefined)[],
   deps: DepsDoDataManager,
 ): Promise<{ ok: true; json: unknown } | (ResultadoDoEnvio & { ok: false })> {
@@ -91,11 +123,11 @@ async function pedir(
     if (!token) return { ok: false, status: 0, erro: "sem credencial do Google", semToken: true };
     const r = await deps.fetch(url, {
       ...init,
-      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-      signal: AbortSignal.timeout(TEMPO_LIMITE_MS),
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json", ...cabecalhos },
+      signal: AbortSignal.timeout(limiteMs ?? TEMPO_LIMITE_MS),
     });
     const texto = await r.text();
-    let json: { error?: { message?: unknown } } = {};
+    let json: { error?: { message?: unknown; details?: unknown } } = {};
     try {
       json = (JSON.parse(texto) as typeof json | null) ?? {};
     } catch {
@@ -106,7 +138,8 @@ async function pedir(
       // mensagem: tiramos clique, conta e conversão ANTES de cortar, para nenhum pedaço escapar.
       const msg = typeof json.error?.message === "string" ? json.error.message : "";
       const limpa = ids.reduce<string>((t, v) => (v ? t.split(v).join("[id]") : t), msg);
-      return { ok: false, status: r.status, erro: (limpa || `HTTP ${r.status}`).slice(0, MAX_ERRO) };
+      const razao = razaoDoErro(json.error?.details);
+      return { ok: false, status: r.status, erro: (limpa || `HTTP ${r.status}`).slice(0, MAX_ERRO), ...(razao ? { razao } : {}) };
     }
     return { ok: true, json };
   } catch (e) {

@@ -1,4 +1,4 @@
--- Conferência do C2a e do C2b da Jornada (migrações 20261225080000_jornada_conversoes.sql e 20261225160000_jornada_conversoes_troca.sql), nos DOIS bancos, depois de aplicar.
+-- Conferência do C2a e do C2b da Jornada (migrações 20261225080000_jornada_conversoes.sql, 20261225160000_jornada_conversoes_troca.sql e 20261225180000_jornada_conversoes_volume.sql), nos DOIS bancos, depois de aplicar.
 -- Rodar de apps\web:
 --   supabase link --project-ref <ref> --yes      # dev wfjuwogxaupyadwhvoxy / prod nidoatbxaylrkcgbszns
 --   supabase db query --linked -o json -f ..\..\infra\tests\jornada-conversoes-check.sql

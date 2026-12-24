@@ -273,7 +273,7 @@ function origemDoPedido(p: Pedido): { texto: string; nota: string | null } | nul
   }
   if (c.via === "grupo") return { texto: "entrou num grupo antes do pedido", nota: null };
   const texto = textoDaOrigem({ ...c, tipo: null }) ?? (c.tipo ? NOME_DO_TIPO[c.tipo] : null);
-  const nota = c.via === "recompra" ? "origem da primeira compra" : null;
+  const nota = c.via === "recompra" ? "origem da primeira compra" : c.via === "anuncio" ? "código do anúncio no pedido" : null;
   if (texto) return { texto, nota };
   return nota ? { texto: nota, nota: null } : null;
 }
@@ -296,7 +296,7 @@ function doPedido(p: Pedido, visitas: readonly Visita[]): EventoDaLinha {
     ],
     montado: false,
     certeza: semSaberQuem ? null : origem ? p.ultimo!.certeza : "nenhuma",
-    porQue: semSaberQuem ? null : porQueDaVia(visita?.via ?? null),
+    porQue: semSaberQuem ? null : p.ultimo?.via === "anuncio" ? "ligado pelo código do anúncio no pedido" : porQueDaVia(visita?.via ?? null),
     ligarAVenda: !origem && p.situacao !== "cancelada" ? p.pedidoId : null,
   };
 }

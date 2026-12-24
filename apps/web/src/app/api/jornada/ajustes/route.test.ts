@@ -227,7 +227,7 @@ const avisoDe = async (r: Response) => {
 
 test("GET: aviso desligado, com o texto padrão e sem contar respostas", async () => {
   assert.deepEqual(await avisoDe(await GET(pedir())), {
-    ligado: false, texto: TEXTO_PADRAO, link: null, vendaSemVisita: false, listaDeclaradaEm: null, respostas: null,
+    ligado: false, texto: TEXTO_PADRAO, link: null, vendaSemVisita: false, listaDeclaradaEm: null, termosDoGoogleEm: null, respostas: null,
   });
 });
 

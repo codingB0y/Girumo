@@ -101,6 +101,9 @@ export function classifyRequest(pathname: string, method: string): AccessKind {
   //
   // /api/cron/anuncios: o gasto do Google Ads para a Jornada, 4 vezes por dia. Fora desta lista o gasto
   // para de entrar e o relatório mostra venda sem custo.
+  //
+  // /api/cron/publicos: conta os públicos todo dia e manda a diferença dos ligados, de hora em hora. Fora desta lista
+  // quem pede para ser esquecida nunca sai das listas da Meta e do Google.
   if (
     pathname === "/api/cron/emails" ||
     pathname === "/api/notifications/alerts" ||
@@ -111,7 +114,8 @@ export function classifyRequest(pathname: string, method: string): AccessKind {
     pathname === "/api/cron/rastreio" ||
     pathname === "/api/cron/produtos" ||
     pathname === "/api/cron/jornada" ||
-    pathname === "/api/cron/anuncios"
+    pathname === "/api/cron/anuncios" ||
+    pathname === "/api/cron/publicos"
   ) {
     return "cron";
   }

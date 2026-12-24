@@ -1,6 +1,7 @@
 # Jornada C2b: os emissores de antes passam para a fila
 
-Nenhuma loja trocada. Migração `20261225160000_jornada_conversoes_troca.sql`. Sem rota nova.
+Nenhuma loja trocada. Migrações `20261225160000_jornada_conversoes_troca.sql` e `20261225180000_jornada_conversoes_volume.sql` (vale o corpo
+desta). Sem rota nova.
 
 ## Contrato
 
@@ -57,8 +58,8 @@ Os testes comparam campo a campo (`corpos-de-hoje.json`, `troca.integration.test
 - **Desligar a Jornada (`journey_enabled`) com algo na fila** para a rodada: desligue `conversions` antes e espere a fila esvaziar.
 - **Aviso trocado de texto:** "pode" ao texto antigo não vale em nenhum emissor, nem no `podeIrAoMeta` das duas portas de cadastro.
 - **Tirar o caminho antigo**, quando todas as lojas trocarem: os quatro primeiros da tabela, `eventosDoPedidoNaFila` e `eraDoEmissorAntigo`.
-- **`conversion_collect` busca por subconsulta, e não por junção**, de propósito: com 4.000 pedidos e a fila sem estatística, a junção levava
-  15 s, e o PostgREST corta em 8. O bloco 8 de `jornada-conversoes-check.sql` mede.
+- **`conversion_collect` compara listas em memória e busca por subconsulta, e não por junção**, de propósito: com 4.000 pedidos e a
+  fila sem estatística, a junção levava 15 s, e o PostgREST corta em 8. O bloco 8 de `jornada-conversoes-check.sql` mede.
 - `decidir.test.ts` reprova arquivo novo que fale com a Meta ou o Google sem perguntar.
 - **C5:** `sem_permissao` tem palavra própria só na fila; o cartão do Bling junta com `sem_dados`.
 

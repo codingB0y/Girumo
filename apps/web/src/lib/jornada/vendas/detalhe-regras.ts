@@ -18,11 +18,11 @@ export const MAX_FALHAS = 150;
 
 /**
  * Quem vende pode colar o código na observação depois de criar o pedido: lê quando a venda nasce e, a cada mudança na
- * primeira semana, até achar a visita. `conhecida` = a linha que a Jornada já tem com este pedido do Bling.
+ * primeira semana, até achar a visita ou o código de um anúncio. `conhecida` = a linha que a Jornada já tem com este pedido do Bling.
  */
-export function precisaDoDetalhe(conhecida: { viaDoVisitante: ViaDaLigacao | null } | undefined, em: Date, agora: Date): boolean {
+export function precisaDoDetalhe(conhecida: { viaDoVisitante: ViaDaLigacao | null; temAnuncio?: boolean } | undefined, em: Date, agora: Date): boolean {
   const dias = (agora.getTime() - em.getTime()) / DIA_MS;
-  return conhecida ? dias <= DIAS_DE_RELEITURA && conhecida.viaDoVisitante !== "codigo" : dias <= DIAS_AO_NASCER;
+  return conhecida ? dias <= DIAS_DE_RELEITURA && conhecida.viaDoVisitante !== "codigo" && !conhecida.temAnuncio : dias <= DIAS_AO_NASCER;
 }
 
 const CONTADORES = ["lidos", "com_itens", "com_observacao", "com_codigo", "com_numero", "iguais", "diferentes", "apagados"] as const;
