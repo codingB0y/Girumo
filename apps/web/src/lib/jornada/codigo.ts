@@ -5,7 +5,8 @@
 
 /** Base32 de Crockford: sem i, l, o, u, que se confundem na leitura. */
 const ALFABETO = "0123456789abcdefghjkmnpqrstvwxyz";
-const CHAVE_RE = /^[0-9a-hjkmnp-tv-z]{26}$/;
+/** A chave do visitante e a da visita. */
+export const CHAVE_RE = /^[0-9a-hjkmnp-tv-z]{26}$/;
 const CODIGO_RE = /^[0-9A-HJKMNP-TV-Z]{5}$/;
 const BYTES = 16;
 /** Uma em cada seis chaves é sorteada de novo; duzentas seguidas só com o sorteio quebrado. */
