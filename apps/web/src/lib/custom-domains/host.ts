@@ -88,7 +88,22 @@ export const LINK_NAO_ENCONTRADO = "Link não encontrado.";
 
 // Um segmento só, no formato de slug de campanha (ver lib/campaigns/rename-slug).
 // Ponto nunca casa: /favicon.ico e /robots.txt seguem 404.
-const ROOT_LINK_RE = /^\/[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const FORMATO_DE_SLUG = "[a-z0-9]+(?:-[a-z0-9]+)*";
+const ROOT_LINK_RE = new RegExp(`^/${FORMATO_DE_SLUG}$`);
+
+/**
+ * O link na raiz como o `source` do next.config o escreve (Jornada, A1): no domínio de links, o que casa aqui fica SEM a CSP
+ * da configuração, porque a do middleware já vai. Ficam de fora os nomes em que o middleware não põe a dele: `api` e `demo`
+ * (mantêm a da configuração) e `p`, `r`, `c`, `s`, `bio` e `rastreio`, que já têm regra própria.
+ */
+export const LINK_NA_CONFIG = `(?!(?:api|demo|p|r|c|s|bio|rastreio)$)${FORMATO_DE_SLUG}`;
+// O `source` compara sem diferenciar maiúscula; `ROOT_LINK_RE`, não.
+const LINK_NA_CONFIG_RE = new RegExp(`^/${LINK_NA_CONFIG}$`, "i");
+
+/** O next.config não põe CSP neste caminho do domínio de links. Se o middleware não o serve como link, a CSP é dele. */
+export function ficaSemCspDaConfig(pathname: string): boolean {
+  return LINK_NA_CONFIG_RE.test(pathname);
+}
 // Prefixos das superfícies e da API: `/r` sozinho não vira `/r/r`.
 const ROOT_RESERVED = new Set(["/r", "/c", "/p", "/api", "/rastreio"]);
 

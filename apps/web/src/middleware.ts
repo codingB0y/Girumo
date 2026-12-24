@@ -16,6 +16,7 @@ import {
   RASTREIO_DOMINIO,
   SITE_DOMINIO,
   customHostRoute,
+  ficaSemCspDaConfig,
   hostnameFromHostHeader,
   isFirstPartyHost,
   skipsFirstPartyMiddleware,
@@ -182,12 +183,17 @@ function raizResponse(req: NextRequest): NextResponse {
   return NextResponse.rewrite(destino);
 }
 
-/** 404 seco no domínio do lojista: lá não existe painel, login nem API logada. */
-function customHostNotFound(): NextResponse {
-  return new NextResponse(LINK_NAO_ENCONTRADO, {
-    status: 404,
-    headers: { "content-type": "text/plain; charset=utf-8" },
-  });
+/** A CSP do 404 seco: texto puro não carrega nada nem se deixa embutir. */
+const CSP_DO_404 = "default-src 'none'; frame-ancestors 'none'";
+
+/**
+ * 404 seco no domínio do lojista: lá não existe painel, login nem API logada. `/Maiuscula` tem o formato de link para o
+ * next.config, que não diferencia maiúscula e por isso não põe CSP (Jornada, A1): a CSP vai daqui.
+ */
+function customHostNotFound(pathname: string): NextResponse {
+  const headers = new Headers({ "content-type": "text/plain; charset=utf-8" });
+  if (ficaSemCspDaConfig(pathname)) headers.set("content-security-policy", CSP_DO_404);
+  return new NextResponse(LINK_NAO_ENCONTRADO, { status: 404, headers });
 }
 
 export async function middleware(req: NextRequest) {
@@ -207,7 +213,7 @@ export async function middleware(req: NextRequest) {
   if (!firstParty) {
     if (vaiParaARaiz(host, pathname)) return raizResponse(req);
     const route = customHostRoute(pathname);
-    if (route === "not-found") return customHostNotFound();
+    if (route === "not-found") return customHostNotFound(pathname);
     // /api/p/* em host do Girumo nem passa pelo middleware (fora do matcher).
     if (route === "public-api") return NextResponse.next();
     if (route === "root-link") return rootLinkResponse(req);
