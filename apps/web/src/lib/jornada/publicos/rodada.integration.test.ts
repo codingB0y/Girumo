@@ -193,8 +193,7 @@ test("99 é pequena e ninguém é mandado; com 100 ela nasce e entra sozinha", a
 test("sem os termos do Google a lista nem é criada, e a loja lê o motivo", async () => {
   if (pular()) return;
   await noGrupo(a, ate(120));
-  const { termos_google_em: _, ...sem } = PERMITE;
-  await certo(db().from("journey_sites").update({ consent: sem }).eq("tenant_id", a));
+  await consent(a, { termos_google_em: null });
   const m = mundo();
   await m.rodar(a);
   await ligar(a);
