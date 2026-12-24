@@ -435,7 +435,7 @@ declare
   so_origem constant jsonb := '{"landing_path": "/vip", "referrer_host": "l.instagram.com", "channel": "Instagram", "kind": "pago",
     "utm_source": "ig", "utm_medium": "paid", "utm_campaign": "c1", "utm_term": null, "utm_content": null, "campaign": "c1",
     "adset": "conj", "ad": null, "ad_id": null, "keyword": null, "fbclid": "fb-1", "gclid": null, "gbraid": null,
-    "wbraid": null, "ttclid": null, "fbc": null, "fbp": null}';
+    "wbraid": null, "ttclid": null, "fbc": null}';
   v_caso record;
   v_ordem record;
   v_chave text;
@@ -456,10 +456,22 @@ begin
       '{}', '{}'),
     ('entrada: direto e com origem',
       jsonb_build_array(jsonb_build_object('at', t1) || direta, jsonb_build_object('at', t2) || origem),
-      '{}', so_origem || '{"pages": ["loja-exemplo.com.br/", "loja-exemplo.com.br/vip"]}'),
+      '{}', so_origem || '{"fbp": "fb.1.direto", "pages": ["loja-exemplo.com.br/", "loja-exemplo.com.br/vip"]}'),
     ('entrada: com origem e direto depois',
       jsonb_build_array(jsonb_build_object('at', t1) || origem, jsonb_build_object('at', t2) || direta),
       '{}', so_origem),
+    ('entrada: o servidor abre com origem, e a etiqueta traz fbp e o fbc do mesmo clique',
+      jsonb_build_array(jsonb_build_object('at', t1) || origem,
+                        jsonb_build_object('at', t2) || pg_temp.entrada('direto', '{"fbp": "fb.1.2", "fbc": "fb.1.3.fb-1"}')),
+      '{}', so_origem || '{"fbp": "fb.1.2", "fbc": "fb.1.3.fb-1"}'),
+    ('entrada: fbc de outro clique não entra na origem',
+      jsonb_build_array(jsonb_build_object('at', t1) || origem,
+                        jsonb_build_object('at', t2) || pg_temp.entrada('direto', '{"fbp": "fb.1.2", "fbc": "fb.1.3.velho"}')),
+      '{}', so_origem || '{"fbp": "fb.1.2"}'),
+    ('entrada: cada uma com o seu fbp, vale o da que tem origem',
+      jsonb_build_array(jsonb_build_object('at', t1) || direta,
+                        jsonb_build_object('at', t2) || pg_temp.entrada('grupo', '{"fbp": "fb.1.grupo"}')),
+      '{}', '{"kind": "grupo", "fbp": "fb.1.grupo", "utm_content": null}'),
     ('entrada: vazia e com origem',
       jsonb_build_array(jsonb_build_object('at', t1), jsonb_build_object('at', t2) || origem), '{}', so_origem),
     ('entrada: vazia e direto',
@@ -467,7 +479,7 @@ begin
       '{"kind": "direto", "landing_path": "/", "fbp": "fb.1.direto"}'),
     ('entrada: indefinido (só fbclid) é origem',
       jsonb_build_array(jsonb_build_object('at', t1) || direta, jsonb_build_object('at', t2) || pg_temp.entrada('indefinido', '{"fbclid": "fb-2"}')),
-      '{}', '{"kind": "indefinido", "fbclid": "fb-2", "fbp": null, "utm_content": null}'),
+      '{}', '{"kind": "indefinido", "fbclid": "fb-2", "fbp": "fb.1.direto", "utm_content": null}'),
     ('entrada: vazia, direto e com origem',
       jsonb_build_array(jsonb_build_object('at', t1), jsonb_build_object('at', t2) || direta, jsonb_build_object('at', t3) || origem),
       '{}', so_origem),

@@ -1,7 +1,7 @@
 -- 2026-12-25 — Jornada, J1b: a ordem em que os pacotes chegam não muda a linha (ficha "J1b" em
 -- docs/superpowers/plans/2026-12-23-jornada-entrega-1-funil.md). Só o corpo de journey_ingest, com a mesma assinatura:
 --   * o aparelho que faltava é completado pelo pacote atrasado;
---   * entrada `direto` ou vazia dá lugar, em bloco, à que chega depois com origem;
+--   * entrada `direto` ou vazia dá lugar, em bloco, à que chega depois com origem (`fbp` e `fbc` ficam: são do navegador);
 --   * a resposta do aviso vale pela hora dela (`consent_at` no corpo, opcional), e não pela do pacote;
 --   * "só medir" sem versão não apaga a versão guardada.
 -- `consent_at` é opcional: serve ao código de antes e ao de depois, em qualquer ordem de entrada em produção.
@@ -30,6 +30,9 @@ declare
   -- O que o pacote disse da entrada, e o que dela vai para as colunas da visita.
   v_dele    constant jsonb := coalesce(nullif(p_corpo -> 'entry', 'null'::jsonb), '{}'::jsonb);
   v_e       jsonb := v_dele;
+  -- Origem que toma o lugar do `direto`, e `direto` que chegou depois de uma origem.
+  v_troca   boolean;
+  v_sobra   boolean;
   v_g       public.journey_visitors;
   v_v       public.journey_visits;
   v_eventos jsonb;
@@ -103,7 +106,16 @@ begin
   -- A entrada é um bloco: metade de uma e metade de outra é uma origem que não existiu. `direto` não tranca a visita: a
   -- que chega com origem toma o lugar dela inteira; `direto` depois de uma com origem não acrescenta nada. De duas com
   -- origem, vale a primeira, e a outra só completa (a etiqueta manda a mesma de novo quando `fbc` ou `fbp` aparecem).
-  if coalesce(v_v.kind, 'direto') = 'direto' and coalesce(v_dele ->> 'kind', 'direto') <> 'direto' then
+  -- Fora do bloco, `fbp` e `fbc`: são cookies do navegador, e na visita aberta pelo servidor só a etiqueta os traz, numa
+  -- entrada `direto`. O `fbc` guarda o clique, no fim: se a origem tem `fbclid`, só entra o do mesmo clique.
+  v_troca := coalesce(v_v.kind, 'direto') = 'direto' and coalesce(v_dele ->> 'kind', 'direto') <> 'direto';
+  v_sobra := coalesce(v_v.kind, 'direto') <> 'direto' and coalesce(v_dele ->> 'kind', 'direto') = 'direto';
+  if v_troca then
+    v_e := v_dele || jsonb_build_object(
+      'fbp', coalesce(nullif(v_dele ->> 'fbp', ''), v_v.fbp),
+      'fbc', coalesce(nullif(v_dele ->> 'fbc', ''),
+                      case when right(v_v.fbc, length(v_dele ->> 'fbclid')) = v_dele ->> 'fbclid'
+                             or nullif(v_dele ->> 'fbclid', '') is null then v_v.fbc end));
     update public.journey_visits v
        set landing_host = null, landing_path = null, referrer_host = null,
            utm_source = null, utm_medium = null, utm_campaign = null, utm_term = null, utm_content = null,
@@ -111,8 +123,11 @@ begin
            fbclid = null, gclid = null, gbraid = null, wbraid = null, ttclid = null, fbc = null, fbp = null
      where v.id = v_v.id
     returning v.* into v_v;
-  elsif v_v.kind <> 'direto' and coalesce(v_dele ->> 'kind', 'direto') = 'direto' then
-    v_e := '{}';
+  elsif v_sobra then
+    v_e := jsonb_build_object(
+      'fbp', v_dele ->> 'fbp',
+      'fbc', case when v_v.fbclid is null or right(v_dele ->> 'fbc', length(v_v.fbclid)) = v_v.fbclid
+                  then v_dele ->> 'fbc' end);
   end if;
 
   -- Os eventos do pacote, já com teto de tamanho. Evento que já é de outra visita da loja não conta aqui.
@@ -198,10 +213,10 @@ begin
              min(e.at) filter (where e.kind = 'checkout') as checkout,
              array(select lower(left(p.host, 253)) || left(p.path, 300)
                      -- A chegada do `direto` que ficou de fora conta como página: na outra ordem ela já estaria na lista.
-                     from (select case when v_e = v_dele then coalesce(v_v.landing_host, v_e ->> 'landing_host')
-                                       else v_dele ->> 'landing_host' end as host,
-                                  case when v_e = v_dele then coalesce(v_v.landing_path, v_e ->> 'landing_path')
-                                       else v_dele ->> 'landing_path' end as path, 0 as parte, 0::bigint as n
+                     from (select case when v_sobra then v_dele ->> 'landing_host'
+                                       else coalesce(v_v.landing_host, v_e ->> 'landing_host') end as host,
+                                  case when v_sobra then v_dele ->> 'landing_path'
+                                       else coalesce(v_v.landing_path, v_e ->> 'landing_path') end as path, 0 as parte, 0::bigint as n
                            union all
                            select g.x ->> 'host', g.x ->> 'path', 1, g.n
                              from jsonb_array_elements(p_corpo -> 'pages') with ordinality as g(x, n)
