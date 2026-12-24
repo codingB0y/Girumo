@@ -9,8 +9,8 @@ import { renderPaginaBio, renderPaginaNaoEncontrada } from "@/lib/bio/render";
 import { BIO_DOMINIO, LINK_NAO_ENCONTRADO, hostnameFromHostHeader, isFirstPartyHost } from "@/lib/custom-domains/host";
 import {
   avisoDaLoja,
-  chaveDaEtiqueta,
   comCookies,
+  etiquetaDoAviso,
   permissaoDaPagina,
   visitaDoServidor,
   type Aviso,
@@ -37,7 +37,7 @@ const DEPS = {
   contar: contarBio,
   visita: visitaDoServidor,
   aviso: avisoDaLoja,
-  etiqueta: chaveDaEtiqueta,
+  etiqueta: etiquetaDoAviso,
 };
 export type DepsBio = typeof DEPS;
 
@@ -100,7 +100,7 @@ async function pagina(
 ): Promise<Response> {
   const visita = await aberta;
   const aviso = await (avisando ?? deps.aviso(dados.tenantId));
-  // Depois do aviso, que já leu a loja: a chave sai do cache. Robô não ganha a etiqueta.
+  // Depois do aviso: a chave veio na mesma leitura. Robô não ganha a etiqueta.
   const etiqueta = aviso && !isBotUserAgent(req.headers.get("user-agent")) ? await deps.etiqueta(dados.tenantId) : null;
   const html = renderPaginaBio(dados, {
     modo: "publica",

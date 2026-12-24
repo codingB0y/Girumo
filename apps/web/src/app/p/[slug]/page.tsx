@@ -5,7 +5,7 @@ import { unstable_cache } from "next/cache";
 import { getPublishedPageBySlug } from "@/lib/pages/store";
 import { hostnameFromHostHeader } from "@/lib/custom-domains/host";
 import { hostServesTenant } from "@/lib/custom-domains/serves-tenant";
-import { avisoDaLoja, chaveDaEtiqueta, permissaoDaPagina } from "@/lib/jornada/servidor";
+import { avisoDaLoja, chaveDaEtiqueta, etiquetaDoAviso, permissaoDaPagina, urlComGv } from "@/lib/jornada/servidor";
 import type { ReactNode } from "react";
 import { noticeTextFor, pageSummary, resolveTargetUrl } from "@/lib/pages/schema";
 import { isLpContentV2, isLpContentV3 } from "@/lib/pages/render";
@@ -98,8 +98,8 @@ export default async function PublicLandingPage({ params, searchParams }: PagePr
     avisoDaLoja(page.tenant_id),
     chaveDaEtiqueta(page.tenant_id),
   ]);
-  // Com aviso, a etiqueta é quem o mostra: `avisoDaLoja` esperou a leitura, e agora a chave está no cache.
-  const etiqueta = noPrazo ?? (aviso ? await chaveDaEtiqueta(page.tenant_id) : null);
+  // Com aviso, a etiqueta é quem o mostra: a chave veio na leitura que `avisoDaLoja` esperou.
+  const etiqueta = noPrazo ?? (aviso ? await etiquetaDoAviso(page.tenant_id) : null);
   if (!daLoja) notFound();
   // Loja desligada: nenhuma prop a mais no HTML.
   const daJornada = etiqueta ? { etiqueta } : null;
@@ -115,8 +115,7 @@ export default async function PublicLandingPage({ params, searchParams }: PagePr
   const nonce = requestHeaders.get("x-nonce");
 
   // O `?gv=` de outro visitante derruba o "pode" guardado aqui.
-  const gv = (await searchParams)?.gv;
-  const url = `https://girumo.invalid/p/${slug}${typeof gv === "string" ? `?gv=${encodeURIComponent(gv)}` : ""}`;
+  const url = urlComGv(`/p/${slug}`, (await searchParams)?.gv);
   const permissao = permissaoDaPagina({ headers: requestHeaders, url }, page.tenant_id, aviso);
 
   const content = page.content;

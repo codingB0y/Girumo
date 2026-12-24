@@ -60,6 +60,8 @@ export type PedidoDeCadastro = {
   whatsapp: string;
   eventId: string;
   cookie: string | null;
+  /** `sec-gpc: 1`: o navegador pede para não ser rastreado. */
+  gpc: boolean;
   userAgent: string;
   ip: string | null;
   host: string;
@@ -144,7 +146,9 @@ async function lerJornada(p: PedidoDeCadastro, c: Cookies, deps: DepsDoCadastro)
     // Sem visitante a busca é só pela pessoa: o anúncio do cadastro anterior dela não some.
     deps.origemParaCadastro(p.tenantId, c.chave ?? "", { whatsapp: p.whatsapp }),
   ]);
-  return { origem, podeIrAoMeta: guardada !== "so_medir" && (site.aviso.modo !== "aviso" || podeAnuncio(c.dita, site.aviso.versao)) };
+  // Com o aviso ligado, o "não me rastreie" do navegador vale sobre o "pode", como nas páginas.
+  const pode = site.aviso.modo !== "aviso" || (!p.gpc && podeAnuncio(c.dita, site.aviso.versao));
+  return { origem, podeIrAoMeta: guardada !== "so_medir" && pode };
 }
 
 function comPrazo<T>(promessa: Promise<T>, ms: number): Promise<T | null> {

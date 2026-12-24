@@ -5,7 +5,7 @@ import { marcaDaLoja, type SiteDaJornada } from "@/lib/stores/jornada-sites";
 import type { CorpoDaIngestao, Identificacao } from "@/lib/stores/jornada-visitas";
 
 import { montarGv } from "./codigo";
-import { avisoDaLoja, chaveDaEtiqueta, comCookies, permissaoDaPagina, respostaDoAviso, semPermissao, visitaDoServidor, type DepsDoServidor } from "./servidor";
+import { avisoDaLoja, chaveDaEtiqueta, comCookies, etiquetaDoAviso, permissaoDaPagina, respostaDoAviso, semPermissao, urlComGv, visitaDoServidor, type DepsDoServidor } from "./servidor";
 
 /** Tudo por parâmetro, sem rede. O módulo lembra de cada loja: cada teste usa uma loja só dele. */
 
@@ -605,47 +605,97 @@ test("avisoDaLoja espera a loja lenta além do prazo da visita, que não muda", 
   assert.deepEqual(await aviso, { versao: 3 });
 });
 
-test("avisoDaLoja: liberação que falha ou pendura é como hoje", async (t) => {
-  calado(t);
-  const falha = async () => Promise.reject(new Error("fora"));
-  assert.equal(await avisoDaLoja(novaLoja(), cenario({ jornadaLigada: falha }).deps), null);
+const falha = async () => Promise.reject(new Error("fora"));
+const medir = async <T>(f: () => Promise<T>): Promise<[T, number]> => {
   const inicio = performance.now();
-  assert.equal(await avisoDaLoja(novaLoja(), cenario({ jornadaLigada: nunca }).deps), null);
-  assert.ok(performance.now() - inicio < 2_000);
-});
+  const valor = await f();
+  return [valor, performance.now() - inicio];
+};
 
-test("avisoDaLoja: loja ligada que não deu para ler fica fechada, no erro e no teto", async (t) => {
+test("o aviso não depende dos endereços: sai assim que a loja é lida, com eles falhando ou pendurados", async (t) => {
   calado(t);
-  const falha = async () => Promise.reject(new Error("fora"));
-  for (const muda of [{ lerSite: falha }, { enderecosDaLoja: falha }]) {
-    const c = cenario(muda);
-    const loja = novaLoja();
-    assert.deepEqual(await avisoDaLoja(loja, c.deps), { versao: -1 });
-    // A falha fica lembrada: continua fechada sem ler de novo.
-    assert.deepEqual(await avisoDaLoja(loja, c.deps), { versao: -1 });
+  for (const enderecosDaLoja of [falha, nunca]) {
+    for (const [lerSite, esperado] of [[undefined, null], [comAviso(), { versao: 3 }]] as const) {
+      const c = cenario({ enderecosDaLoja, ...(lerSite ? { lerSite } : {}) });
+      const loja = novaLoja();
+      const [aviso, tempo] = await medir(() => avisoDaLoja(loja, c.deps));
+      assert.deepEqual(aviso, esperado);
+      assert.ok(tempo < 100, `${tempo} ms`);
+      assert.deepEqual(await avisoDaLoja(loja, c.deps), esperado, "e o seguinte, sem ler de novo");
+    }
   }
-  const inicio = performance.now();
-  assert.deepEqual(await avisoDaLoja(novaLoja(), cenario({ lerSite: nunca }).deps), { versao: -1 });
-  const tempo = performance.now() - inicio;
-  assert.ok(tempo > 1_300 && tempo < 2_000, `${tempo} ms`);
 });
 
-test("avisoDaLoja: depois de uma leitura boa, a falha devolve o último valor", async (t) => {
+test("liberação que não volta em 150 ms é como hoje, e quem vem depois nem espera", async (t) => {
+  calado(t);
+  assert.equal(await avisoDaLoja(novaLoja(), cenario({ jornadaLigada: falha }).deps), null);
+  const c = cenario({ jornadaLigada: nunca });
+  const loja = novaLoja();
+  const [aviso, tempo] = await medir(() => avisoDaLoja(loja, c.deps));
+  assert.equal(aviso, null);
+  assert.ok(tempo > 100 && tempo < 400, `${tempo} ms`);
+  const [depois, outro] = await medir(() => avisoDaLoja(loja, c.deps));
+  assert.equal(depois, null);
+  assert.ok(outro < 50, `${outro} ms`);
+});
+
+test("loja ligada que não deu para ler fica fechada: no erro, e no teto de 1,5 s só a primeira espera", async (t) => {
+  calado(t);
+  const comErro = cenario({ lerSite: falha });
+  const loja = novaLoja();
+  assert.deepEqual(await avisoDaLoja(loja, comErro.deps), { versao: -1 });
+  assert.deepEqual(await avisoDaLoja(loja, comErro.deps), { versao: -1 });
+  const pendurada = cenario({ lerSite: nunca });
+  const outra = novaLoja();
+  const [aviso, tempo] = await medir(() => avisoDaLoja(outra, pendurada.deps));
+  assert.deepEqual(aviso, { versao: -1 });
+  assert.ok(tempo > 1_300 && tempo < 2_000, `${tempo} ms`);
+  const [depois, segundo] = await medir(() => avisoDaLoja(outra, pendurada.deps));
+  assert.deepEqual(depois, { versao: -1 });
+  assert.ok(segundo < 50, `${segundo} ms`);
+});
+
+test("vencido há pouco: serve o anterior e relê em after(); há mais de 5 min, lê como frio", async (t) => {
   calado(t);
   let agora = AGORA.getTime();
   const relogio = () => new Date(agora);
-  const falha = async () => Promise.reject(new Error("fora"));
   const loja = novaLoja();
   assert.deepEqual(await avisoDaLoja(loja, cenario({ agora: relogio, lerSite: comAviso() }).deps), { versao: 3 });
+
   agora += 61_000;
-  assert.deepEqual(await avisoDaLoja(loja, cenario({ agora: relogio, lerSite: falha }).deps), { versao: 3 });
+  const comFalha = cenario({ agora: relogio, lerSite: falha });
+  assert.deepEqual(await avisoDaLoja(loja, comFalha.deps), { versao: 3 });
+  assert.equal(comFalha.tarefas.length, 1, "a releitura segura a instância");
+  await comFalha.rodar();
+
   agora += 31_000;
-  assert.deepEqual(await avisoDaLoja(loja, cenario({ agora: relogio, jornadaLigada: falha }).deps), { versao: 3 });
+  const nova = cenario({ agora: relogio, lerSite: comAviso(4) });
+  assert.deepEqual(await avisoDaLoja(loja, nova.deps), { versao: 3 }, "vencida, não espera: serve a anterior");
+  await nova.rodar();
+  assert.deepEqual(await avisoDaLoja(loja, nova.deps), { versao: 4 });
+
+  // 1 min de validade mais 5 de tolerância.
+  agora += 6 * 60_000 + 1;
+  assert.deepEqual(await avisoDaLoja(loja, cenario({ agora: relogio, lerSite: falha }).deps), { versao: -1 });
   agora += 31_000;
-  const nova = cenario({ agora: relogio, lerSite: comAviso(4) }).deps;
-  assert.deepEqual(await avisoDaLoja(loja, nova), { versao: 3 }, "vencida, não espera: serve a anterior");
-  await new Promise((r) => setImmediate(r));
-  assert.deepEqual(await avisoDaLoja(loja, nova), { versao: 4 });
+  assert.deepEqual(await avisoDaLoja(loja, cenario({ agora: relogio, lerSite: comAviso(5) }).deps), { versao: 5 });
+});
+
+test("etiquetaDoAviso: a chave sai assim que o aviso sai, mesmo com os endereços lentos", async (t) => {
+  calado(t);
+  const c = cenario({ lerSite: comAviso(), enderecosDaLoja: nunca });
+  const loja = novaLoja();
+  assert.deepEqual(await avisoDaLoja(loja, c.deps), { versao: 3 });
+  const [chave, tempo] = await medir(() => etiquetaDoAviso(loja, c.deps));
+  assert.equal(chave, "gs_abcdefghij012345");
+  assert.ok(tempo < 50, `${tempo} ms`);
+});
+
+test("urlComGv: gv repetido vale o primeiro, como no searchParams.get", () => {
+  const gv = (u: string) => new URL(u).searchParams.get("gv");
+  assert.equal(gv(urlComGv("/p/kits", undefined)), null);
+  assert.equal(gv(urlComGv("/p/kits", "a&b")), "a&b");
+  assert.equal(gv(urlComGv("/p/kits", ["um", "dois"])), "um");
 });
 
 test("semPermissao: aviso sem 'pode' na versão atual, GPC ou gv de outro", () => {

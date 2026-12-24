@@ -352,6 +352,16 @@ test("a resposta ao aviso vale com e sem hora; com o aviso ligado, só o 'pode' 
   }
 });
 
+test("GPC nega o Lead só com o aviso ligado", async () => {
+  for (const [modo, pixel] of [["aviso", null], ["sem_aviso", "123456789"]] as const) {
+    const m = mundo({ ligada: true, nucleo: { lerSite: async () => ({ aviso: { modo, versao: 3 } }) as never } });
+    const res = await receberCadastro(pedido({ headers: { cookie: `${COOKIES}; _gjc_${marca}=1.3`, "sec-gpc": "1" } }), m.rota);
+    assert.equal((await res.json()).pixel, pixel, modo);
+  }
+  const desligada = mundo({ ligada: false });
+  assert.equal((await (await receberCadastro(pedido({ headers: { "sec-gpc": "1" } }), desligada.rota)).json()).pixel, "123456789");
+});
+
 test("robô: sem Lead, sem pixel e sem Jornada", async () => {
   const m = mundo({ ligada: true, origem: ORIGEM });
   const res = await receberCadastro(pedido({ headers: { "user-agent": "Googlebot/2.1" } }), m.rota);

@@ -485,7 +485,7 @@ const ETIQUETA = `<script async src="/j/t.js" data-girumo="${CHAVE}" data-so="av
 /** A página com pixel e GA4, numa loja com (ou sem) aviso na versão 2. */
 async function abrirComAviso(o: { aviso?: boolean; cookie?: string; ua?: string; raiz?: boolean } = {}) {
   const comPixel = dados();
-  comPixel.documento.rastreio = { metaPixelId: "2570456993268181", ga4Id: "G-ABC123DEF4" };
+  comPixel.documento.rastreio = { metaPixelId: "123456789012345", ga4Id: "G-ABC123DEF4" };
   const { deps } = cenario({ busca: { tipo: "pagina", dados: comPixel }, dono: "loja-a", loja: { ...comPixel, dominioProprio: true } });
   if (o.aviso !== false) {
     deps.aviso = async () => ({ versao: 2 });
@@ -501,7 +501,7 @@ async function abrirComAviso(o: { aviso?: boolean; cookie?: string; ua?: string;
 
 test("sem aviso: o HTML é byte a byte o do renderizador sem aviso, com ou sem 'pode' guardado", async () => {
   const comPixel = dados();
-  comPixel.documento.rastreio = { metaPixelId: "2570456993268181", ga4Id: "G-ABC123DEF4" };
+  comPixel.documento.rastreio = { metaPixelId: "123456789012345", ga4Id: "G-ABC123DEF4" };
   const antes = renderPaginaBio(comPixel, { modo: "publica", nonce: NONCE, animarEntrada: comPixel.documento.animar });
   assert.equal(await abrirComAviso({ aviso: false }), antes);
   assert.equal(await abrirComAviso({ aviso: false, cookie: `_gjc_${marcaDaLoja("loja-a")}=2.2` }), antes);

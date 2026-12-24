@@ -68,3 +68,34 @@ test("cada botão responde e fecha; Esc fecha sem responder", () => {
   barra.onkeydown!({ key: "Escape" });
   assert.deepEqual([escolhas, body.filhos.length], [[], 1]);
 });
+
+test("abaixo do chat e da sacola", () => {
+  const fechar = abrir();
+  assert.ok(body.filhos[0].sombra!.filhos[0].style.cssText.includes("z-index:2147482999;"));
+  fechar();
+});
+
+test("foco: só quando reaberto pelo botão, e volta para ele ao fechar", () => {
+  const doc = document as unknown as { activeElement: unknown };
+  const focados: string[] = [];
+  ElementoFalso.prototype.focus = function (this: ElementoFalso) {
+    focados.push(this.atributos.role ?? this.tag);
+    // Foco dentro da sombra: o documento vê o host.
+    doc.activeElement = this.atributos.role ? body.filhos[0] : this;
+  };
+  abrir()();
+  assert.deepEqual(focados, []);
+
+  const botao = new ElementoFalso("preferencias");
+  const reabrir = () => janela.GirumoAviso!("Cookies.", null, () => {}, botao as unknown as HTMLElement);
+  reabrir();
+  assert.deepEqual([focados, body.filhos[0].sombra!.filhos[0].atributos.tabindex], [["region"], "-1"]);
+  achar("button")[0].onclick!();
+  assert.deepEqual(focados, ["region", "preferencias"]);
+
+  // Quem já saiu do aviso não é puxado de volta.
+  const fechar = reabrir();
+  doc.activeElement = conteudo;
+  fechar();
+  assert.deepEqual(focados, ["region", "preferencias", "region"]);
+});

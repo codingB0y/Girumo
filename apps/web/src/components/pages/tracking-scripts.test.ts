@@ -94,7 +94,7 @@ function rastreadores(aviso?: { pode: boolean }) {
     document: { createElement: () => ({}), head: { appendChild: (s: { src?: string }) => postos.push(s) } },
   });
   try {
-    porRastreadores("2570456993268181", "G-ABC123DEF4", null, aviso);
+    porRastreadores("123456789012345", "G-ABC123DEF4", null, aviso);
   } finally {
     Object.assign(globalThis, antes);
   }
@@ -104,7 +104,7 @@ function rastreadores(aviso?: { pode: boolean }) {
 
 test("sem aviso, o Pixel e o GA4 entram como antes", () => {
   const r = rastreadores();
-  assert.ok(r.pixel.includes("'https://connect.facebook.net/en_US/fbevents.js');fbq('init','2570456993268181');fbq('track','PageView');"));
+  assert.ok(r.pixel.includes("'https://connect.facebook.net/en_US/fbevents.js');fbq('init','123456789012345');fbq('track','PageView');"));
   assert.doesNotMatch(r.pixel, /consent/);
   assert.deepEqual(r.comandos, ["js", "config"]);
   assert.ok(Array.isArray(r.fila[0]));

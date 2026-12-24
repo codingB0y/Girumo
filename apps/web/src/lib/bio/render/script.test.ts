@@ -500,7 +500,7 @@ test("Jornada: sem nada a trocar nem a tirar, o JS é o de sempre", () => {
 
 // --- O aviso de cookies -------------------------------------------------------------------------
 
-const RASTREIO = { metaPixelId: "2570456993268181", ga4Id: "G-ABC123DEF4" };
+const RASTREIO = { metaPixelId: "123456789012345", ga4Id: "G-ABC123DEF4" };
 const PAR = { pixel: RASTREIO.metaPixelId, ga4: RASTREIO.ga4Id };
 
 /** Roda o script de abertura e devolve o que foi para a fila do Pixel e para o `dataLayer`. */
@@ -517,7 +517,7 @@ const NEGADO = { ad_storage: "denied", analytics_storage: "denied", ad_user_data
 
 test("sem aviso, o JS do rastreio é byte a byte o de antes", () => {
   const js = scriptDeRastreio(PAR);
-  assert.ok(js.includes(`'https://connect.facebook.net/en_US/fbevents.js');window.fbq("set","autoConfig",false,"2570456993268181");window.fbq("init","2570456993268181");`), js);
+  assert.ok(js.includes(`'https://connect.facebook.net/en_US/fbevents.js');window.fbq("set","autoConfig",false,"123456789012345");window.fbq("init","123456789012345");`), js);
   assert.ok(js.includes(`try{var w=window,gt=function(){w.dataLayer.push(arguments)};w.dataLayer=w.dataLayer||[];gt("js",new Date());gt("config","G-ABC123DEF4");`), js);
   assert.doesNotMatch(js, /consent|gtag=/);
   assert.equal(scriptDeRastreio(PAR, undefined), js);

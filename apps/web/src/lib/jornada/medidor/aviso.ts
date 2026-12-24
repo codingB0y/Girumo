@@ -9,7 +9,7 @@ export type AvisoDaConfiguracao = { versao: number; texto: string; link: string 
 export type Escolha = "pode" | "so_medir";
 export type JanelaDoAviso = Window & {
   /** O do `a.js`: abre e devolve quem fecha. */
-  GirumoAviso?: (texto: string, link: string | null, escolher: (v: Escolha) => void) => () => void;
+  GirumoAviso?: (texto: string, link: string | null, escolher: (v: Escolha) => void, voltar?: HTMLElement) => () => void;
   fbq?: (...a: unknown[]) => void;
   gtag?: (...a: unknown[]) => void;
 };
@@ -47,24 +47,30 @@ export function ligarAviso(
     tentar(() => w.gtag!("consent", "update", { ad_storage: v, analytics_storage: v, ad_user_data: v, ad_personalization: v }));
   }
 
-  function mostrar(): void {
+  /** `voltar`: o botão que reabriu; o foco vai para a barra e volta para ele. */
+  function mostrar(voltar?: HTMLElement): void {
     // `a.js` bloqueado ou trocado no caminho não vira erro na página.
     tentar(() => {
       if (calado) return;
-      fechar = w.GirumoAviso!(aviso.texto, aviso.link, (v) => {
-        escolher(v);
-        porBotao();
-      });
+      fechar = w.GirumoAviso!(
+        aviso.texto,
+        aviso.link,
+        (v) => {
+          escolher(v);
+          porBotao();
+        },
+        voltar,
+      );
     });
   }
 
-  function abrir(): void {
-    if (w.GirumoAviso) return mostrar();
+  function abrir(voltar?: HTMLElement): void {
+    if (w.GirumoAviso) return mostrar(voltar);
     if (baixando) return;
     baixando = true;
     const s = doc.createElement("script");
     s.src = `${base}/j/a.js`;
-    s.onload = mostrar;
+    s.onload = () => mostrar(voltar);
     doc.body.appendChild(s);
   }
 
@@ -74,7 +80,7 @@ export function ligarAviso(
     botao.type = "button";
     botao.textContent = "Preferências de cookies";
     botao.style.cssText = "display:block;font-size:12px";
-    botao.onclick = abrir;
+    botao.onclick = () => abrir(botao);
     doc.body.appendChild(botao);
   }
 
@@ -86,8 +92,17 @@ export function ligarAviso(
   }
 
   aplicar();
-  // O pixel que chega depois da etiqueta.
-  w.addEventListener("load", aplicar);
+  // Outra aba pode ter respondido, e a página volta a ser vista.
+  ["storage", "pageshow", "focus", "visibilitychange"].forEach((t) => w.addEventListener(t, aplicar));
+  // No toque, antes dos handlers da página.
+  w.addEventListener("click", aplicar, true);
+  // O pixel que chega depois da etiqueta, no `load` ou um pouco depois dele.
+  const tardio = () => w.setTimeout(aplicar, 3000);
+  w.addEventListener("load", () => {
+    aplicar();
+    tardio();
+  });
+  if (doc.readyState === "complete") tardio();
   if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", () => tentar(tela));
   else tentar(tela);
 

@@ -242,7 +242,7 @@ test("modelo que este código não conhece: 503, e não um 404 que tiraria a pá
 });
 
 test("aviso de cookies: sem 'pode' o Pixel e o GA4 nascem negados; com 'pode' desta loja, não", async () => {
-  const rastreio = { pixel: "2570456993268181", ga4: "G-ABC123DEF4" };
+  const rastreio = { pixel: "123456789012345", ga4: "G-ABC123DEF4" };
   const abrir = async (aviso: number | undefined, cookie?: string) =>
     (await cenario({ aviso, rastreio }).abrir("/s/loja-a/vip", undefined, cookie)).text();
   const pode = `_gjc_${marcaDaLoja(A)}=1.2.t0abcd`;

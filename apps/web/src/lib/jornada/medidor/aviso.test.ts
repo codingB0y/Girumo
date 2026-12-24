@@ -24,9 +24,10 @@ async function pagina(o: Opcoes = {}) {
   const ouvintes: Record<string, ((e: unknown) => void)[]> = {};
   const escutar = (tipo: string, fn: (e: unknown) => void) => void (ouvintes[tipo] ||= []).push(fn);
   const fbq: unknown[][] = [];
+  const prazos: { fn: () => void; ms: number }[] = [];
   const gtag: unknown[][] = [];
   const corpos: { c: number; cv?: number; e: { t: string }[] }[] = [];
-  const abertos: { texto: string; link: string | null; escolher: Escolher }[] = [];
+  const abertos: { texto: string; link: string | null; escolher: Escolher; voltar?: unknown }[] = [];
   let fechados = 0;
   const doc = Object.assign(guarda.document, {
     body,
@@ -54,7 +55,7 @@ async function pagina(o: Opcoes = {}) {
     performance: { getEntriesByType: () => [] },
     crypto: webcrypto,
     fetch: async () => ({ ok: true, json: async () => ({ ...LOJA, aviso: o.aviso === undefined ? AVISO : o.aviso }) }),
-    setTimeout: () => 1,
+    setTimeout: (fn: () => void, ms: number) => (prazos.push({ fn, ms }), 1),
     clearTimeout: () => {},
     addEventListener: escutar,
     fbq: (...a: unknown[]) => void fbq.push(a),
@@ -72,8 +73,8 @@ async function pagina(o: Opcoes = {}) {
   const scripts = () => body.filhos.filter((f) => f.tag === "script");
   /** O `a.js` chegou: põe o `GirumoAviso` de mentira e dispara o `onload`. */
   const carregar = () => {
-    w.GirumoAviso = (texto: string, link: string | null, escolher: Escolher) => {
-      abertos.push({ texto, link, escolher });
+    w.GirumoAviso = (texto: string, link: string | null, escolher: Escolher, voltar?: unknown) => {
+      abertos.push({ texto, link, escolher, voltar });
       return () => void fechados++;
     };
     scripts().forEach((s) => s.onload?.());
@@ -81,7 +82,7 @@ async function pagina(o: Opcoes = {}) {
   const botoes = () => body.filhos.filter((f) => f.tag === "button");
   const disparar = (tipo: string) => (ouvintes[tipo] || []).forEach((fn) => fn({ target: null }));
   const pode = () => [fbq.at(-1)?.[1], (gtag.at(-1)?.[2] as Record<string, string> | undefined)?.ad_storage];
-  return { chegarP, w, guarda, body, head, ouvintes, fbq, gtag, corpos, abertos, scripts, carregar, botoes, disparar, pode, original, fechados: () => fechados };
+  return { prazos, chegarP, w, guarda, body, head, ouvintes, fbq, gtag, corpos, abertos, scripts, carregar, botoes, disparar, pode, original, fechados: () => fechados };
 }
 
 const NEGADO = ["revoke", "denied"];
@@ -214,10 +215,13 @@ test("consentimento antes de o p.js chegar não se perde e conta como aviso pró
 
 test("data-so='aviso': entrada, visita e aviso, sem ouvir cliques, vídeo ou formulário nem vigiar o history", async () => {
   const p = await pagina({ soAviso: true });
-  for (const tipo of ["click", "pointerdown", "input", "submit", "timeupdate", "ended", "popstate"]) {
+  for (const tipo of ["pointerdown", "input", "submit", "timeupdate", "ended", "popstate"]) {
     assert.equal(p.ouvintes[tipo], undefined, tipo);
   }
   assert.equal(p.w.history.pushState, p.original);
+  // No toque, só a permissão que vai de novo: nenhum evento.
+  assert.equal(p.ouvintes.click.length, 1);
+  p.disparar("click");
   assert.equal(p.scripts().length, 1);
   p.disparar("pagehide");
   assert.deepEqual(p.corpos.flatMap((c) => c.e.map((e) => e.t)), ["pagina"]);
@@ -225,4 +229,48 @@ test("data-so='aviso': entrada, visita e aviso, sem ouvir cliques, vídeo ou for
   const inteira = await pagina();
   assert.ok(inteira.ouvintes.click);
   assert.notEqual(inteira.w.history.pushState, inteira.original);
+});
+
+/** Outra aba deste navegador respondeu: o cookie é o mesmo. */
+const outraAba = (p: Awaited<ReturnType<typeof pagina>>, resposta: string) => void (p.guarda.potes._gjc = resposta);
+
+test("o 'só medir' de outra aba revoga nesta: no storage, na volta à aba, no foco e no toque", async () => {
+  for (const tipo of ["storage", "pageshow", "visibilitychange", "focus", "click"]) {
+    const p = await pagina({ cookie: "1.3.abc" });
+    assert.deepEqual(p.pode(), DADO);
+    outraAba(p, "2.3.zzzzzz");
+    p.disparar(tipo);
+    assert.deepEqual(p.pode(), NEGADO, tipo);
+  }
+});
+
+test("pixel tardio: a permissão vai de novo uns 3 s depois do load", async () => {
+  const p = await pagina({ cookie: "1.3.abc" });
+  p.disparar("load");
+  const depois = p.prazos.filter((x) => x.ms === 3000);
+  assert.ok(depois.length > 0);
+  const antes = p.fbq.length;
+  depois.forEach((x) => x.fn());
+  assert.ok(p.fbq.length > antes);
+});
+
+test("visita que troca de visitante zera a resposta e reaplica", async () => {
+  const p = await pagina({ cookie: "1.3.abc" });
+  assert.deepEqual(p.pode(), DADO);
+  // Outro endereço da loja trocou o visitante no cookie: o "pode" daqui era do anterior.
+  Object.assign(p.guarda.potes, { _gj: "9n5h4abcdefghjkmnpqrstvwxy", _gjc: "0" });
+  p.w.Girumo!.evento("whatsapp");
+  assert.deepEqual(p.pode(), NEGADO);
+});
+
+test("reaberto pelo botão, o a.js recebe quem devolve o foco; aberto sozinho, não", async () => {
+  const sozinho = await pagina();
+  sozinho.carregar();
+  assert.equal(sozinho.abertos[0].voltar, undefined);
+  const respondido = await pagina({ cookie: "1.3.abc" });
+  const [botao] = respondido.botoes();
+  botao.onclick!();
+  respondido.carregar();
+  botao.onclick!();
+  assert.deepEqual(respondido.abertos.map((a) => a.voltar === botao), [true, true]);
 });

@@ -119,6 +119,7 @@ export function medir(w: JanelaDaGirumo, base: string, chave: string, aoLigar?: 
     if (g !== visita.g) {
       resposta = "";
       conferirResposta(armario, g);
+      if (aviso) aviso();
     }
     let lida = lerVisita(armario, g, agora);
     if (visita.g === g && (!lida || lida.chave === visita.chave)) lida = Object.assign({}, visita, lida);

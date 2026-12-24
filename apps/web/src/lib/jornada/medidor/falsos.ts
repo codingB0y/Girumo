@@ -84,6 +84,7 @@ export class ElementoFalso {
   setAttribute(nome: string, valor: string): void {
     this.atributos[nome] = valor;
   }
+  focus(): void {}
   attachShadow(): ElementoFalso {
     return (this.sombra = new ElementoFalso("#sombra"));
   }
