@@ -9,8 +9,8 @@
 -- levanta 'FALHOU: …' e o script para ali. Sem erro, a última linha traz r = 'ok'. Antes da migração o
 -- bloco 1 falha (função ausente) — é o RED.
 --
--- Blocos: 1 contrato (funções, ACL, teto 2, espaçamento 2 h, índice); 2 o que conta no dia; 3 trava e
--- corpo de app.enqueue_broadcast; 4 o 2º post sai e o 3º fica de fora (parcial); 5 todos de fora e o
+-- Blocos: 1 contrato (funções, ACL, teto 2, espaçamento 2 h, índice); 2 o que conta no dia; 3 trava
+-- de app.enqueue_broadcast; 4 o 2º post sai e o 3º fica de fora (parcial); 5 todos de fora e o
 -- recorrente; 6 aviso ao lotar; 7 agendado com corte parcial não avisa; 8 agendado cortado
 -- inteiro avisa o lojista, e o corpo de app.promote_due_schedules; 9 espaçamento: post no grupo com post
 -- há menos de 2 h é adiado (available_at), não cortado, e o adiado empurra o seguinte.
@@ -127,8 +127,8 @@ begin
 end $$;
 
 -- 3) Trava: app.enqueue_broadcast pega o advisory lock da loja ANTES de contar (dois posts juntos não
---    leem o mesmo "1"), o corpo é o de 20261105120000 (md5 normalizado, como na trava da migração) e o
---    execute segue só do service_role.
+--    leem o mesmo "1") e o execute segue só do service_role. O md5 do corpo mora em
+--    envio-pelo-avisos-check: 20261109140000 reescreveu a função.
 do $$
 declare
   v_oid oid := to_regprocedure('app.enqueue_broadcast(uuid,uuid)');
@@ -144,10 +144,6 @@ begin
   if position('pg_advisory_xact_lock' in v_limpo) = 0
      or position('pg_advisory_xact_lock' in v_limpo) > position('posts_hoje_por_grupo' in v_limpo) then
     raise exception 'FALHOU: app.enqueue_broadcast tem que pegar pg_advisory_xact_lock antes de contar (posts_hoje_por_grupo)';
-  end if;
-  if md5(btrim(regexp_replace(v_limpo, '\s+', ' ', 'g')))
-       <> '6cd933f1e73c6e9a71651d37241f621e' then
-    raise exception 'FALHOU: corpo de app.enqueue_broadcast diferente do de 20261105120000';
   end if;
   if has_function_privilege('anon', v_oid, 'EXECUTE')
      or has_function_privilege('authenticated', v_oid, 'EXECUTE')
@@ -342,7 +338,8 @@ begin
 end $$;
 
 -- 7) Agendado, corte parcial. Depois do bloco 6: g1 = 2, g4 = 0, e a loja tem plano (a assinatura do
---    bloco 6). O post D para g1 e g4 tem um agendamento vencido há 1 minuto. promote_due_schedules(50)
+--    bloco 6). O post D para g1 e g4 tem um agendamento vencido há 8 minutos, como os do bloco 8: passou
+--    o atraso máximo (7 min, 20261105140000) e ainda não perdeu a hora (15 min). promote_due_schedules(50)
 --    enfileira o D (sai só para g4: g1 ganha a linha de fora). Corte parcial não avisa o lojista.
 --    (Até 20/12/2026 o bloco também abria uma Oferta Relâmpago ligada ao post; o módulo saiu.)
 do $$
@@ -359,7 +356,7 @@ begin
   values (t, 'Check teto D', 'oferta', array['teto-g1@g.us', 'teto-g4@g.us'], 'draft')
   returning id into v_id;
   insert into public.schedules (tenant_id, broadcast_id, name, scheduled_at, recurrence, status)
-  values (t, v_id, 'Check teto D', now() - interval '1 minute', 'none', 'pending');
+  values (t, v_id, 'Check teto D', now() - interval '8 minutes', 'none', 'pending');
 
   perform app.promote_due_schedules(50);
 
@@ -390,7 +387,7 @@ begin
   values (t, 'Check teto', 'oferta', array['teto-g1@g.us'], 'draft')
   returning id into v_id;
   insert into public.schedules (tenant_id, broadcast_id, name, scheduled_at, recurrence, status)
-  values (t, v_id, 'Check teto', now() - interval '1 minute', 'none', 'pending');
+  values (t, v_id, 'Check teto', now() - interval '8 minutes', 'none', 'pending');
 
   perform app.promote_due_schedules(50);
 
@@ -421,7 +418,7 @@ begin
   v_run := b.run_id;
   update public.instances set provider_instance_id = null where tenant_id = t;
   insert into public.schedules (tenant_id, broadcast_id, name, scheduled_at, recurrence, status)
-  values (t, v_id, 'Check teto 2', now() - interval '1 minute', 'none', 'pending');
+  values (t, v_id, 'Check teto 2', now() - interval '8 minutes', 'none', 'pending');
   perform app.promote_due_schedules(50);
   select * into b from public.broadcasts x where x.id = v_id;
   if b.error is distinct from 'Nenhum número conectado para disparar.' or b.run_id is distinct from v_run then
@@ -459,6 +456,10 @@ do $$
 declare
   t      constant uuid := '7e700000-0000-4000-8000-000000000001';
   i1     constant uuid := '7e700000-0000-4000-8000-0000000000e1';
+  -- O post anterior de g5. Na primeira meia hora do dia ele é o da meia-noite: 30 min atrás seria ontem,
+  -- que não conta no teto.
+  v_g5   constant timestamptz := greatest(now() - interval '30 minutes',
+    (date_trunc('day', now() at time zone 'America/Sao_Paulo')) at time zone 'America/Sao_Paulo');
   v_id   uuid;
   b      public.broadcasts;
   c5     public.engine_commands;
@@ -467,7 +468,7 @@ declare
   v_anc  timestamptz;
 begin
   insert into public.engine_commands (tenant_id, instance_id, type, status, payload, created_at, available_at) values
-    (t, i1, 'send_media', 'done', jsonb_build_object('jid', 'teto-g5@g.us'), now() - interval '30 minutes', now() - interval '30 minutes'),
+    (t, i1, 'send_media', 'done', jsonb_build_object('jid', 'teto-g5@g.us'), v_g5, v_g5),
     (t, i1, 'send_media', 'done', jsonb_build_object('jid', 'teto-g6@g.us'), now() - interval '26 hours', now() - interval '26 hours');
 
   -- Só g5 está dentro das 2 h.
@@ -487,10 +488,10 @@ begin
   select * into c5 from public.engine_commands c where c.origin_id = v_id and c.origin_run_id = b.run_id and c.payload->>'jid' = 'teto-g5@g.us';
   select * into c6 from public.engine_commands c where c.origin_id = v_id and c.origin_run_id = b.run_id and c.payload->>'jid' = 'teto-g6@g.us';
   if c5.status is distinct from 'queued' or c5.payload->>'adiadoPorEspacamento' is distinct from 'true'
-     or c5.available_at < now() + interval '89 minutes' or c5.available_at > now() + interval '91 minutes'
+     or c5.available_at < v_g5 + interval '119 minutes' or c5.available_at > v_g5 + interval '121 minutes'
      or c5.error is not null or c5.payload ? 'foraDoTeto' then
-    raise exception 'FALHOU: g5 (post há 30 min) deveria sair queued, adiado para ≈ +90 min: status %, available_at %, payload %',
-      c5.status, c5.available_at, c5.payload;
+    raise exception 'FALHOU: g5 (post às %) deveria sair queued, adiado para 2 h depois dele: status %, available_at %, payload %',
+      v_g5, c5.status, c5.available_at, c5.payload;
   end if;
   if c6.status is distinct from 'queued' or c6.payload ? 'adiadoPorEspacamento'
      or c6.available_at > now() + interval '1 second' then

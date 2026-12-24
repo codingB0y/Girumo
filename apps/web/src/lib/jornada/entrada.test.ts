@@ -155,3 +155,69 @@ test("macro que chegou sem ser trocada é vazio", () => {
   assert.equal(ler({ u: { s: "google", m: "cpc", t: "{keyword}" } }).palavra, null);
   assert.equal(ler({ u: { s: "ig", m: "{{placement}}" }, x: { fbclid: "a" } }).tipo, "indefinido");
 });
+
+const ID = "120210000000000001";
+const FB = { fbclid: "abc" };
+
+test("anúncio da Meta reconhecido pelo posicionamento ou pelos números que só a Meta preenche", () => {
+  const casos: [string, Partial<EntradaDaVisita>, string][] = [
+    ["posicionamento Instagram_Reels", { u: { s: "ig", m: "Instagram_Reels" } }, "Instagram"],
+    ["posicionamento Facebook_Mobile_Feed", { u: { s: "fb", m: "Facebook_Mobile_Feed" }, x: FB }, "Facebook"],
+    ["utm_id com fbclid", { u: { s: "ig", m: "feed", i: ID }, x: FB }, "Instagram"],
+    ["utm_term com fbclid", { u: { s: "ig", m: "feed", t: ID }, x: FB }, "Instagram"],
+    ["ad_id com fbclid", { u: { s: "fb", m: "feed" }, a: ID, x: FB }, "Facebook"],
+    ["utm_content só o número", { u: { s: "ig", n: ID }, x: FB }, "Instagram"],
+    ["utm_content nome|id", { u: { s: "ig", m: "social", n: `Vídeo 1|${ID}` }, x: FB }, "Instagram"],
+    ["sem fonte: só fbclid e utm_id", { u: { i: ID }, x: FB }, "Meta"],
+    ["10 dígitos bastam", { u: { s: "meta", t: "1202100000" }, x: FB }, "Meta"],
+  ];
+  for (const [nome, e, canal] of casos) {
+    const r = ler(e);
+    assert.deepEqual([r.canal, r.tipo], [canal, "pago"], nome);
+  }
+  const porNumero = ler({ u: { s: "ig", m: "feed", n: ID }, x: FB });
+  assert.deepEqual([porNumero.anuncio, porNumero.anuncioId], [null, ID]);
+});
+
+test("bio, post e grupo continuam de graça", () => {
+  const casos: [string, Partial<EntradaDaVisita>, string][] = [
+    ["bio com fbclid", { u: { s: "bio" }, x: FB }, "organico"],
+    ["bio do Instagram", { u: { s: "ig", m: "social", n: "link_in_bio" }, x: FB }, "organico"],
+    ["bio com número", { u: { s: "bio", n: ID }, x: FB }, "organico"],
+    ["grupo com fbclid", { u: { s: "grupo-ofertas" }, x: FB }, "grupo"],
+    ["meio grupo com número", { u: { s: "facebook", m: "grupo", t: ID }, x: FB }, "grupo"],
+    ["post social", { u: { s: "ig", m: "social" } }, "organico"],
+    ["post social com fbclid", { u: { s: "ig", m: "social" }, x: FB }, "organico"],
+    ["post", { u: { s: "ig", m: "post" } }, "organico"],
+    ["post com fbclid", { u: { s: "ig", m: "post" }, x: FB }, "organico"],
+    ["feed", { u: { s: "ig", m: "feed" } }, "organico"],
+    ["feed com fbclid", { u: { s: "ig", m: "feed" }, x: FB }, "organico"],
+    ["utm_id sem fbclid", { u: { s: "ig", m: "feed", i: ID } }, "organico"],
+    ["utm_term sem fbclid", { u: { s: "ig", m: "feed", t: ID } }, "organico"],
+    ["ad_id sem fbclid", { u: { s: "ig", m: "feed" }, a: ID }, "organico"],
+    ["utm_content sem fbclid", { u: { s: "ig", m: "feed", n: `Vídeo|${ID}` } }, "organico"],
+    ["números curtos", { u: { s: "ig", m: "feed", i: "123456789", t: "2026", n: "Kit|123456789" }, a: "123456789", x: FB }, "organico"],
+    ["número no meio do texto", { u: { s: "ig", m: "feed", t: `publico ${ID}`, n: `${ID}|kit` }, x: FB }, "organico"],
+    ["telefone escrito à mão", { u: { s: "ig", m: "feed", t: "(11) 99999-8888", n: "+5511999998888" }, x: FB }, "organico"],
+    ["fonte de fora da Meta", { u: { s: "panfleto", t: ID }, x: FB }, "indefinido"],
+  ];
+  for (const [nome, e, tipo] of casos) assert.equal(ler(e).tipo, tipo, nome);
+});
+
+test("número no utm_term do Google ou do Bing não conta", () => {
+  for (const s of ["google", "bing"]) {
+    const r = ler({ u: { s, m: "organic", t: ID }, x: FB });
+    assert.deepEqual([r.tipo, r.palavra], ["organico", ID], s);
+  }
+  assert.equal(ler({ u: { t: ID }, r: "www.google.com.br" }).tipo, "organico");
+});
+
+test("bio e grupo escritos de outro jeito também ficam de graça", () => {
+  const casos: [string, Parameters<typeof ler>[0]][] = [
+    ["meio bio", { u: { s: "ig", m: "bio", n: "5511900000000" }, x: FB }],
+    ["fonte instagram-bio", { u: { s: "instagram-bio", n: "5511900000000" }, x: FB }],
+    ["fonte facebook-grupo", { u: { s: "facebook-grupo", t: "5511900000000" }, x: FB }],
+    ["meio grupos", { u: { s: "facebook", m: "grupos", t: "5511900000000" }, x: FB }],
+  ];
+  for (const [nome, e] of casos) assert.notEqual(ler(e).tipo, "pago", nome);
+});

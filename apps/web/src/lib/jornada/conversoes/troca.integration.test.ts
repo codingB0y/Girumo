@@ -16,12 +16,12 @@ import { hashesDoCliente, sha256Hex } from "@/lib/meta/dados-do-cliente";
 import { lerConexao } from "@/lib/stores/bling-conexoes";
 import { salvarContato } from "@/lib/stores/bling-contatos";
 import { listarPendentes } from "@/lib/stores/bling-pedidos";
-import { salvarConversoes } from "@/lib/stores/jornada-conversoes";
+import { salvarConversoes, ultimaEscolha } from "@/lib/stores/jornada-conversoes";
 import { esquecerJornada, marcaDaLoja } from "@/lib/stores/jornada-sites";
+import { abrirFonte, avancarFonte, lojasComJornada } from "@/lib/stores/jornada-fontes";
 import { gravarVenda } from "@/lib/stores/jornada-vendas";
 import { esquecer, gravarPacote, identificar } from "@/lib/stores/jornada-visitas";
 import { telefoneEmOptout } from "@/lib/stores/optouts";
-import { lojasComJornada } from "@/lib/stores/jornada-fontes";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 import { conversaoDoChat, leadDoChat } from "./chat";
@@ -167,6 +167,9 @@ async function visitar(loja: string, telefone: string, consent: "pode" | "so_med
   assert.ok(pessoa);
   return { pessoa, navegador: visitante };
 }
+
+/** A leitura do detalhe (V2c) chegou: o pedido do Bling agora tem o número da loja, ou se sabe que não tem. */
+const leOsDetalhes = (loja: string) => certo(db().from("journey_sales").update({ detail_pending: false }).eq("tenant_id", loja));
 
 type Crua = { event: string; platform: string; event_key: string; status: string; reason: string | null; sent_at: string | null };
 const filaDe = (loja: string) => certo(db().from("conversion_outbox").select("event, platform, event_key, status, reason, sent_at").eq("tenant_id", loja).order("event_key").order("platform")) as unknown as Promise<Crua[]>;
@@ -334,7 +337,10 @@ test("a loja conecta o Bling com a fila ligada: a compra que já saiu pela Yampi
   await chegaDoBling(loja.id, 403, { telefone: t3, total: 103 });
   await sincronizar(loja.id);
   await rodada(loja.id);
+  // C2c: na loja com Yampi, a do Bling espera o número da loja. O par da 402 chega antes, pela Yampi.
+  assert.deepEqual(naMeta.filter((e) => e.event_name === "Purchase").map((e) => e.event_id), ["yampi-N1"]);
   await daYampi("2", t2, 102);
+  await leOsDetalhes(loja.id);
   await rodada(loja.id);
   await rodada(loja.id);
   const compras = naMeta.filter((e) => e.event_name === "Purchase").map((e) => e.event_id).sort();
@@ -361,6 +367,7 @@ test("desligou a fila e só depois conectou o Bling: a compra que saiu pela Yamp
   await chegaDoBling(loja.id, 452, { telefone: t2, total: 102 });
   await sincronizar(loja.id);
   await rodada(loja.id);
+  await leOsDetalhes(loja.id);
   await rodada(loja.id);
   assert.deepEqual(ids(), ["bling-452", "bling-ic-451", "bling-ic-452", "yampi-N1"]);
   assert.deepEqual([(await situacao(loja.id, 451)).purchase_status, (await situacao(loja.id, 452)).purchase_status], ["enviado", "enviado"]);
@@ -693,3 +700,104 @@ for (const conversoes of [null, FILA]) {
     assert.deepEqual(ids(), ["bling-ic-601"]);
   });
 }
+
+// --- C2c: a mesma compra conta uma vez ----------------------------------------------------------
+
+const VENDENDO: Conversoes = { ...FILA, google: { account_id: "1234567890", contato_bom: "11", venda: "22" } };
+const conectarYampi = (id: string) => certo(db().from("yampi_connections").insert({ tenant_id: id, alias: "loja-exemplo", status: "ativa", user_token: "v1.a.b.c", user_secret_key: "v1.a.b.c", webhook_secret: "v1.a.b.c" }));
+/** Gerador com semente: o mesmo sorteio toda vez. */
+function sorteador(semente: number): () => number {
+  let x = semente;
+  return () => {
+    x = (x * 1664525 + 1013904223) % 4294967296;
+    return x / 4294967296;
+  };
+}
+
+for (const [nome, desliga] of [["ligada o tempo todo", false], ["desligada e religada no meio", true]] as const) {
+  test(`sorteio, ${nome}: telefone e valor diferentes entre a Yampi e o Bling, ordem trocada, aviso repetido e cancelamento`, { skip: pula }, async () => {
+    zerar();
+    const loja = await novaLoja({ conversoes: VENDENDO });
+    await conectarYampi(loja.id);
+    const antes = new Date(Date.now() - 24 * HORA).toISOString();
+    estados.set(`${loja.id} conversoes`, { cursor: null, estado: { desde: { meta: antes, google: antes } } });
+    const sorte = sorteador(desliga ? 7 : 11);
+    const total = 36;
+    const pedidos = Array.from({ length: total }, (_, i) => {
+      const telefone = telefoneNovo();
+      const diferente = sorte() < 0.5;
+      return {
+        id: (desliga ? 8000 : 7000) + i, telefone, valor: 100 + i, telefoneNaYampi: diferente && sorte() < 0.5 ? telefoneNovo() : telefone, valorNaYampi: diferente ? 90 + i : 100 + i,
+        tipo: i % 6 === 0 ? "so_bling" : i % 6 === 1 ? "so_yampi" : "par", cancela: i % 9 === 4,
+      } as const;
+    });
+    type Pedido = (typeof pedidos)[number];
+    const daYampi = (p: Pedido, situacao: "paga" | "cancelada" = "paga") => gravarVenda(loja.id, { fonte: { yampiOrderId: `y${p.id}`, numero: `N${p.id}`, em: new Date() }, situacao, em: new Date(), valor: p.valorNaYampi, telefone: p.telefoneNaYampi });
+    const doBling = (p: Pedido, situacao = 9) => chegaDoBling(loja.id, p.id, { telefone: p.telefone, total: p.valor, situacao });
+    const detalhe = (p: Pedido) => gravarVenda(loja.id, { fonte: { blingOrderId: p.id, ...(p.tipo === "par" ? { numeroDaLoja: `N${p.id}` } : {}) }, detalhePendente: false });
+    // Cada pedido tem os seus passos; o que se sorteia é de quem é a vez, e por quem ele começa.
+    const passos = pedidos.map((p) => {
+      const y = p.tipo === "so_bling" ? [] : [() => daYampi(p), () => daYampi(p)];
+      const b = p.tipo === "so_yampi" ? [] : [() => doBling(p), () => doBling(p)];
+      return sorte() < 0.5 ? [...y, ...b] : [...b, ...y];
+    });
+    for (let volta = 0; passos.some((l) => l.length > 0); volta++) {
+      for (const l of passos) if (l.length > 0 && sorte() < 0.6) await l.shift()?.();
+      await sincronizar(loja.id);
+      if (desliga && volta === 2) await salvarConversoes(loja.id, null);
+      if (desliga && volta === 4) await salvarConversoes(loja.id, VENDENDO);
+      await rodada(loja.id);
+      // O detalhe chega depois, para uns antes que para outros.
+      for (const p of pedidos) if (p.tipo !== "so_yampi" && sorte() < 0.4) await detalhe(p);
+    }
+    await salvarConversoes(loja.id, VENDENDO);
+    for (let i = 0; i < 2; i++) {
+      await rodada(loja.id);
+      for (const p of pedidos) if (p.tipo !== "so_yampi") await detalhe(p);
+    }
+    await rodada(loja.id);
+    for (const p of pedidos.filter((x) => x.cancela)) {
+      if (p.tipo === "so_yampi") await daYampi(p, "cancelada");
+      else await doBling(p, 12);
+    }
+    await sincronizar(loja.id);
+    for (let i = 0; i < 3; i++) await rodada(loja.id);
+
+    // O Google: cada chave vale o último valor que recebeu. A Meta: cada chave conta uma vez, e não se desfaz.
+    const noFim = new Map(noGoogle.filter((e) => e.conversionValue !== undefined).map((e) => [e.transactionId, e.conversionValue as number]));
+    const naMetaDele = new Set(naMeta.filter((e) => e.event_name === "Purchase").map((e) => e.event_id));
+    assert.equal(naMeta.filter((e) => e.event_name === "Purchase").length, naMetaDele.size, "a mesma chave duas vezes na Meta");
+    for (const p of pedidos) {
+      const chaves = [`bling-${p.id}`, `yampi-N${p.id}`];
+      const google = chaves.filter((k) => noFim.has(k));
+      const meta = chaves.filter((k) => naMetaDele.has(k));
+      const quem = `${p.id} ${p.tipo}${p.cancela ? " cancelado" : ""}`;
+      // Com Bling, a que só existe na Yampi espera o pedido chegar lá (C2b).
+      assert.equal(meta.length, p.tipo === "so_yampi" ? 0 : 1, `Meta ${quem}: ${meta}`);
+      // Desligada, o Google não tem emissor antigo: o que foi pago nesse tempo não entra ao religar. Nunca duas.
+      if (desliga) assert.ok(google.length <= 1, `Google ${quem}: ${google}`);
+      else assert.equal(google.length, 1, `Google ${quem}: ${google}`);
+      for (const k of google) assert.equal(noFim.get(k) === 0, p.cancela, `valor no Google ${quem}`);
+    }
+  });
+}
+
+test("liga e desliga antes da primeira rodada: a venda que já estava na fila sai com a escolha da loja, e a trava da rodada não se perde", { skip: pula }, async () => {
+  zerar();
+  const loja = await novaLoja();
+  const fonte = await abrirFonte(loja.id, "conversoes");
+  assert.ok(fonte);
+  await salvarConversoes(loja.id, VENDENDO);
+  // A rodada que estava no meio grava por cima do estado dela sem perder a trava.
+  await avancarFonte(fonte, null, {});
+  assert.deepEqual((await ultimaEscolha(loja.id))?.conversoes, VENDENDO);
+  const telefone = telefoneNovo();
+  await gravarVenda(loja.id, { fonte: { yampiOrderId: "31", numero: "N31", em: new Date() }, situacao: "paga", em: new Date(), valor: 131, telefone });
+  await chegaDoBling(loja.id, 481, { telefone, total: 131 });
+  await sincronizar(loja.id);
+  await salvarConversoes(loja.id, null);
+  await rodada(loja.id);
+  await leOsDetalhes(loja.id);
+  await rodada(loja.id);
+  assert.deepEqual(ids().filter((id) => id.startsWith("bling")), ["bling-481", "bling-ic-481"]);
+});

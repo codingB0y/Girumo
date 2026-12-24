@@ -19,7 +19,7 @@ test("pacote mínimo e pacote cheio passam iguais ao que entrou", () => {
     k: "gw_abcdefgh12345678", c: 2, cv: 3, d: "t",
     o: {
       ...ENTRADA, r: "l.instagram.com",
-      u: { s: "ig", m: "paid", c: "Kits de verão", t: "Público ç 😀", n: "Vídeo 1|120210000000000001" },
+      u: { s: "ig", m: "paid", c: "Kits de verão", t: "Público ç 😀", n: "Vídeo 1|120210000000000001", i: "120210000000000002" },
       a: "120210000000000001",
       x: { fbclid: "a", gclid: "b", gbraid: "c", wbraid: "d", ttclid: "e", fbc: "fb.1.1.a", fbp: "fb.1.1.1" },
     },
@@ -88,6 +88,7 @@ test("campo fora do formato", () => {
     { o: { ...ENTRADA, p: "sem-barra" } }, { o: { ...ENTRADA, p: "/a?email=x" } }, { o: { ...ENTRADA, p: "/a#b" } },
     { o: { ...ENTRADA, p: `/${"a".repeat(200)}` } }, { o: { ...ENTRADA, r: "https://a.com/x" } },
     { o: { ...ENTRADA, a: "12a" } }, { o: { ...ENTRADA, a: "1".repeat(26) } }, { o: { ...ENTRADA, u: { c: "a".repeat(201) } } },
+    { o: { ...ENTRADA, u: { i: "1".repeat(201) } } },
   ];
   for (const t of tortos) assert.equal(passa(pacote(t)), false, JSON.stringify(t));
   const eventos: Record<string, unknown>[] = [

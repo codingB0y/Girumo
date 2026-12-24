@@ -177,7 +177,7 @@ async function perguntar(tenantId: string, caminho: Caminho, q: QuemSeria, pesso
   const linha: LinhaDaFila = {
     id, evento: q.evento, plataforma: q.plataforma, chave: "direto", destino: null, pessoaId,
     vendaId: q.bling ? await deps.venda(tenantId, q.bling.pedidoId) : null,
-    cadastroId: q.cadastroId ?? null, em: q.em, valor: null, motivo: null, tentativas: 0, enviadaEm: null, posse: "",
+    cadastroId: q.cadastroId ?? null, em: q.em, criadaEm: q.em, valor: null, motivo: null, tentativas: 0, enviadaEm: null, posse: "",
   };
   const contatos = q.bling?.contato ? new Map([[id, q.bling.contato]]) : undefined;
   const [dados, optouts] = await Promise.all([deps.dados(tenantId, [linha], loja?.telefonesDaLoja ?? [], contatos), deps.optouts(tenantId)]);

@@ -29,6 +29,26 @@ const MEIOS_PAGOS = new Set([
   "paid_search", "display", "anuncio", "anúncio",
 ]);
 
+/**
+ * O que o `{{placement}}` da Meta escreve, com o nome da plataforma na frente, na grafia antiga (Facebook_Mobile_Feed) e na
+ * atual (facebook_feed). "feed", "stories" e "reels" sozinhos ficam de fora: gente escreve à mão em post orgânico.
+ */
+const POSICIONAMENTOS_DA_META = new Set(
+  Object.entries({
+    facebook: [
+      "mobile_feed", "desktop_feed", "feed", "right_column", "instant_article", "instream_video", "instream", "video_feeds",
+      "marketplace", "stories", "reels", "mobile_reels", "desktop_reels", "reels_overlay", "search", "groups_feed",
+      "profile_feed", "business_explore", "notification",
+    ],
+    instagram: [
+      "feed", "stories", "reels", "explore", "explore_grid_home", "profile_feed", "profile_reels", "reels_overlay", "search", "shop",
+    ],
+    messenger: ["inbox", "stories", "home", "sponsored_messages"],
+    threads: ["feed", "stream"],
+    an: ["classic", "instream_video", "rewarded_video"],
+  }).flatMap(([plataforma, lugares]) => lugares.map((lugar) => `${plataforma}_${lugar}`)),
+);
+
 const CANAL_DA_FONTE: Record<string, string> = {};
 for (const [canal, fontes] of Object.entries({
   Google: ["google", "adwords", "googleads", "google_ads", "google-ads"],
@@ -108,13 +128,14 @@ function canalDoHost(host: string): string | null {
 }
 
 const REFINA_META = new Set(["Instagram", "Facebook", "Threads"]);
+/** Os canais onde valem os sinais de anúncio que só a Meta manda. */
+export const CANAIS_DA_META: ReadonlySet<string> = new Set(["Meta", ...REFINA_META]);
 
 export function classificarOrigem(s: SinaisDeOrigem): OrigemClassificada {
   const fonteBruta = typeof s.fonte === "string" ? s.fonte.trim() : "";
   const fonte = fonteBruta ? fonteBruta.toLowerCase() : null;
   const meio = minusculas(s.meio);
   const site = siteDeFora(s.referrer, s.pagina);
-  const pago = s.gclid || (meio !== null && MEIOS_PAGOS.has(meio));
 
   let canal: string;
   let veioDoMeta = false;
@@ -135,6 +156,10 @@ export function classificarOrigem(s: SinaisDeOrigem): OrigemClassificada {
     const refinado = canalDoHost(site);
     if (refinado && REFINA_META.has(refinado)) canal = refinado;
   }
+
+  // Depois do canal: o posicionamento só vale na família da Meta.
+  const pago =
+    s.gclid || (meio !== null && (MEIOS_PAGOS.has(meio) || (CANAIS_DA_META.has(canal) && POSICIONAMENTOS_DA_META.has(meio))));
 
   const tipo: TipoDeOrigem =
     canal === "Direto" ? "direto" : pago ? "pago" : s.fbclid && meio === null ? "indefinido" : "organico";

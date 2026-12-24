@@ -51,6 +51,9 @@ export const TEXTO_DO_GOOGLE_ADS = {
     "Quando a conversa termina com um contato aprovado e a pessoa veio de um anúncio do Google, o Girumo avisa o Google Ads pelo servidor. Funciona mesmo quando o navegador bloqueia a tag do site.",
   erroPadrao: "Não deu para falar com o Google agora. Tente de novo em alguns minutos.",
   conectarIntro: "Conecte o Google Ads da loja com um clique. Você entra com o Google que usa nos anúncios e autoriza o Girumo.",
+  oQueFaz:
+    "O Girumo avisa o Google dos contatos aprovados que vieram de anúncio. Nas lojas com a Jornada, também lê campanhas, palavras e gasto, para mostrar o que trouxe venda, e, se você ligar, avisa as vendas e mantém listas de clientes. Não muda campanha, lance nem orçamento.",
+  comoTratamos: "Como tratamos os dados do Google",
   conectar: "Conectar Google Ads",
   conectarDeNovo: "Conectar de novo",
   conectarOutro: "Conectar com outro Google",
