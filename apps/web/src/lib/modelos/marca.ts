@@ -66,13 +66,13 @@ const PARES = [
 ] as const;
 const MIN_TEXTO = 4.5;
 
-function doOriginal(css: string, nome: string): string | null {
+export function doOriginal(css: string, nome: string): string | null {
   const cor = new RegExp(`--marca-${nome}:(#[0-9A-Fa-f]{6})\\b`).exec(css)?.[1];
   return cor && parseHex(cor) ? cor.toUpperCase() : null;
 }
 
 /** As variáveis que mudam, prontas para o `<style>`: só `--marca-*` do modelo com `#RRGGBB`. "" se a loja não escolheu cor. */
-export function variaveisDaMarca(marca: Marca, css: string): string {
+export function variaveisDaMarca(marca: Pick<Marca, "cores">, css: string): string {
   if (!CORES.some((c) => COR_RE.test(marca.cores[c]))) return "";
   const cor: Record<string, string> = {};
   for (const c of CORES) cor[c] = noFormato(marca.cores[c], COR_RE) ?? doOriginal(css, c) ?? (c === "texto" ? "#000000" : "#FFFFFF");

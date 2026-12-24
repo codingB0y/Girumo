@@ -28,12 +28,12 @@ export type PaginaDaLista = {
 /** Corpo de `GET /api/site`. */
 export type RespostaDoSite = { modelos: ModeloDaGaleria[]; paginas: PaginaDaLista[]; marca: Marca };
 
-/** Corpo de `GET /api/site/loja`. `atualizadoEm` é `null` enquanto a loja nunca salvou. */
-export type RespostaDaLoja = { marca: Marca; rastreio: Rastreio; atualizadoEm: string | null; sugestoes: Sugestoes };
+/** Corpo de `GET /api/site/loja`. `atualizadoEm` é `null` enquanto a loja nunca salvou; `modelos`, os das páginas dela. */
+export type RespostaDaLoja = { marca: Marca; rastreio: Rastreio; atualizadoEm: string | null; sugestoes: Sugestoes; modelos: string[] };
 /** Corpo de `PUT /api/site/loja`. */
 export type CorpoDoPutDaLoja = { atualizadoEm: string | null; form: FormDaLoja };
 /** `naoSalvos`: campos com erro, que ficaram como estavam. */
-export type RespostaDoPutDaLoja = Omit<RespostaDaLoja, "sugestoes"> & { naoSalvos: string[] };
+export type RespostaDoPutDaLoja = Omit<RespostaDaLoja, "sugestoes" | "modelos"> & { naoSalvos: string[] };
 
 /** Corpo de `GET /api/site/paginas/[id]`. */
 export type RespostaDoEditor = {

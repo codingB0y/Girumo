@@ -13,6 +13,7 @@ import { urlDaImagem } from "@/lib/bio/render/partes";
 import { CANAL_DADOS_DA_LOJA } from "@/lib/modelos/canal-dados-da-loja";
 import { coresQueVaoAparecer, errosDaLoja, formDaLoja, type FormDaLoja, type Sugestoes } from "@/lib/modelos/dados-da-loja";
 import type { CorpoDoPutDaLoja, RespostaDaLoja, RespostaDoPutDaLoja } from "@/lib/modelos/painel-api";
+import { MODELOS_PRONTOS, modeloPronto } from "@/lib/modelos/registro";
 import type { NomeDaCor } from "@/lib/modelos/tipos";
 import { authenticatedFetch } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
@@ -35,6 +36,10 @@ export type PropsDaTelaDosDados = {
   form: FormDaLoja;
   sugestoes: Sugestoes;
   salvando: boolean;
+  /** Ids dos modelos das páginas da loja. */
+  modelos: readonly string[];
+  enviandoLogo: boolean;
+  aoEnviandoLogo: (sim: boolean) => void;
   conflito: boolean;
   aviso: Aviso;
   aoMudar: (muda: (f: FormDaLoja) => FormDaLoja) => void;
@@ -88,7 +93,7 @@ function Cor({ nome, valor, erro, aviso, aoMudar }: {
   nome: NomeDaCor;
   valor: string;
   erro?: string;
-  aviso?: { cor: string; motivo: string };
+  aviso: { cor: string; motivo: string }[];
   aoMudar: (valor: string) => void;
 }) {
   const id = `loja-cor-${nome}`;
@@ -122,20 +127,26 @@ function Cor({ nome, valor, erro, aviso, aoMudar }: {
         )}
       </div>
       {erro && <p id={`${id}-erro`} className={ERRO}>{erro}</p>}
-      {aviso && (
-        <p className="flex items-start gap-2 text-13 text-slate-600">
-          <span aria-hidden="true" className="h-6 w-6 flex-none rounded border border-line-200" style={{ background: aviso.cor }} />
-          <span>{aviso.motivo} ({aviso.cor})</span>
+      {aviso.map((a) => (
+        <p key={a.motivo} className="flex items-start gap-2 text-13 text-slate-600">
+          <span aria-hidden="true" className="h-6 w-6 flex-none rounded border border-line-200" style={{ background: a.cor }} />
+          <span>{a.motivo} ({a.cor})</span>
         </p>
-      )}
+      ))}
     </div>
   );
 }
 
 /** Só desenha: o estado mora em `DadosDaLoja`. */
-export function TelaDosDados({ form, sugestoes, salvando, conflito, aviso, aoMudar, aoSalvar, aoCarregarASalva }: PropsDaTelaDosDados) {
+export function TelaDosDados({
+  form, sugestoes, salvando, modelos, enviandoLogo, aoEnviandoLogo, conflito, aviso, aoMudar, aoSalvar, aoCarregarASalva,
+}: PropsDaTelaDosDados) {
   const erros = errosDaLoja(form);
-  const avisosDeCor = coresQueVaoAparecer(form.cores);
+  const daLoja = modelos.flatMap((id) => modeloPronto(id)?.modelo ?? []);
+  const avisosDeCor = coresQueVaoAparecer(
+    form.cores,
+    daLoja.length ? daLoja : Object.values(MODELOS_PRONTOS).map((p) => p.modelo),
+  );
   const mudar = <K extends keyof FormDaLoja>(campo: K, valor: FormDaLoja[K]) => aoMudar((f) => ({ ...f, [campo]: valor }));
   const mudarPolitica = (i: number, parte: "nome" | "url", valor: string) =>
     aoMudar((f) => ({ ...f, politicas: f.politicas.map((p, j) => (j === i ? { ...p, [parte]: valor } : p)) }));
@@ -176,6 +187,7 @@ export function TelaDosDados({ form, sugestoes, salvando, conflito, aviso, aoMud
           valor={form.logo ? { id: form.logo, foco: null } : null}
           aoMudar={(foto) => mudar("logo", foto?.id ?? null)}
           erro={erros.get("logo")}
+          aoEnviando={aoEnviandoLogo}
         />
         {logoSugerido && (
           <Sugestao rotulo="Logo" texto="o logo do link da bio" aoUsar={() => mudar("logo", logoSugerido)}>
@@ -189,7 +201,7 @@ export function TelaDosDados({ form, sugestoes, salvando, conflito, aviso, aoMud
             nome={c}
             valor={form.cores[c]}
             erro={erros.get(`cores.${c}`)}
-            aviso={avisosDeCor.find((a) => a.campo === c)}
+            aviso={avisosDeCor.filter((a) => a.campo === c)}
             aoMudar={(v) => aoMudar((f) => ({ ...f, cores: { ...f.cores, [c]: v } }))}
           />
         ))}
@@ -243,7 +255,7 @@ export function TelaDosDados({ form, sugestoes, salvando, conflito, aviso, aoMud
       <p aria-live="polite" className={cn("text-13", aviso?.problema ? "font-semibold text-danger-700" : "text-slate-600")}>
         {aviso?.texto}
       </p>
-      <button type="submit" className={cn(PRIMARIO, "justify-self-start")} disabled={salvando}>
+      <button type="submit" className={cn(PRIMARIO, "justify-self-start")} disabled={salvando || enviandoLogo}>
         {salvando ? "Salvando…" : "Salvar"}
       </button>
     </form>
@@ -260,11 +272,13 @@ export function DadosDaLoja() {
   const [atualizadoEm, setAtualizadoEm] = useState<string | null>(null);
   const [sugestoes, setSugestoes] = useState<Sugestoes>({});
   const [salvando, setSalvando] = useState(false);
+  const [enviandoLogo, setEnviandoLogo] = useState(false);
+  const [modelos, setModelos] = useState<string[]>([]);
   const [conflito, setConflito] = useState(false);
   const [aviso, setAviso] = useState<Aviso>(null);
   const { pedirConfirmacao, folhaDeConfirmacao } = useConfirmacao();
   const sujo = form !== null && JSON.stringify(form) !== JSON.stringify(salvo);
-  const folhaDeSaida = useGuardaDeSaida(sujo, "O que você mudou nos dados da loja e ainda não salvou vai se perder.");
+  const folhaDeSaida = useGuardaDeSaida(sujo || enviandoLogo, "O que você mudou nos dados da loja e ainda não salvou vai se perder.");
 
   /** Na recarga, o que está na tela fica até a resposta chegar. */
   const carregar = useCallback(async () => {
@@ -278,6 +292,7 @@ export function DadosDaLoja() {
       setSalvo(lido);
       setAtualizadoEm(corpo.atualizadoEm);
       setSugestoes(corpo.sugestoes);
+      setModelos(corpo.modelos);
       setConflito(false);
       setAviso(null);
       setCarga("ok");
@@ -302,7 +317,7 @@ export function DadosDaLoja() {
   }
 
   async function salvar() {
-    if (!form || salvando) return;
+    if (!form || salvando || enviandoLogo) return;
     const enviado = form;
     setSalvando(true);
     setAviso({ texto: "Salvando…", problema: false });
@@ -376,9 +391,15 @@ export function DadosDaLoja() {
           form={form}
           sugestoes={sugestoes}
           salvando={salvando}
+          modelos={modelos}
+          enviandoLogo={enviandoLogo}
+          aoEnviandoLogo={setEnviandoLogo}
           conflito={conflito}
           aviso={aviso}
-          aoMudar={(muda) => setForm((f) => f && muda(f))}
+          aoMudar={(muda) => {
+            setAviso(null);
+            setForm((f) => f && muda(f));
+          }}
           aoSalvar={() => void salvar()}
           aoCarregarASalva={() => void carregarASalva()}
         />

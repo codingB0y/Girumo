@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { documentoPadrao, type DocumentoBio } from "@/lib/bio/documento";
 
 import { coresQueVaoAparecer, errosDaLoja, formDaLoja, paraGravar, sugestoesDaLoja, type FormDaLoja } from "./dados-da-loja";
-import { lerMarca } from "./marca";
+import { lerMarca, variaveisDaMarca } from "./marca";
 
 const SEM_RASTREIO = { pixel: null, ga4: null };
 const vazio = () => formDaLoja(lerMarca({}), SEM_RASTREIO);
@@ -92,14 +92,35 @@ test("campo com erro mantém o que está gravado e não trava o resto", () => {
   assert.equal(paraGravar(vazio(), atual).marca.cnpj, null);
 });
 
-test("cores que vão aparecer diferentes", () => {
+const CSS_CLARO = ":root{--marca-principal:#2349D7;--marca-destaque:#FBBB2D;--marca-fundo:#FFFFFF;--marca-texto:#121F4F}";
+const CSS_COM_PRINCIPAL_NO_FUNDO = `${CSS_CLARO.slice(0, -1)};--marca-principal-no-fundo:#2349D7}`;
+const CSS_ESCURO = ":root{--marca-principal:#2349D7;--marca-fundo:#000000;--marca-texto:#EEEEEE}";
+
+test("cores que vão aparecer diferentes: a conta é a da página, modelo a modelo", () => {
   const cores = { principal: "", destaque: "", fundo: "", texto: "" };
-  assert.deepEqual(coresQueVaoAparecer(cores), []);
-  assert.deepEqual(coresQueVaoAparecer({ ...cores, principal: "#AA0000" }), []);
-  const claro = coresQueVaoAparecer({ ...cores, texto: "#EEEEEE", principal: "#FFEE00" });
-  assert.deepEqual(claro.map((c) => c.campo), ["texto", "principal"]);
-  assert.ok(claro.every((c) => c.cor !== "#EEEEEE" && c.cor !== "#FFEE00" && c.motivo));
-  assert.deepEqual(coresQueVaoAparecer({ ...cores, fundo: "#000000" }).map((c) => c.campo), ["texto"]);
+  const claro = { nome: "Claro", css: CSS_CLARO };
+  const faixa = { nome: "Faixa", css: CSS_COM_PRINCIPAL_NO_FUNDO };
+  const escuro = { nome: "Escuro", css: CSS_ESCURO };
+  const ler = (c: typeof cores, modelos = [claro, faixa, escuro]) => coresQueVaoAparecer(c, modelos);
+
+  assert.deepEqual(ler(cores), []);
+  // Sem principal-no-fundo o modelo não escreve com a cor principal: nada a avisar.
+  assert.deepEqual(ler({ ...cores, principal: "#FFEE00" }, [claro]), []);
+  const [principal, ...resto] = ler({ ...cores, principal: "#FFEE00" }, [claro, faixa]);
+  assert.equal(resto.length, 0);
+  assert.equal(principal.campo, "principal");
+  assert.match(principal.cor, /^#[0-9A-F]{6}$/);
+  assert.notEqual(principal.cor, "#FFEE00");
+  assert.match(principal.motivo, /^No modelo Faixa, /);
+
+  // Só o fundo escolhido: o texto de cada modelo é o do CSS dele, não preto.
+  const fundoPreto = ler({ ...cores, fundo: "#000000" }, [claro, escuro]).filter((a) => a.campo === "texto");
+  assert.deepEqual(fundoPreto.map((a) => a.motivo), ["No modelo Claro, o texto aparece nesta cor, para dar para ler sobre o fundo."]);
+  assert.ok(variaveisDaMarca(lerMarca({ cores: { fundo: "#000000" } }), CSS_CLARO).includes(`--marca-texto:${fundoPreto[0].cor}`));
+
+  const iguais = ler({ ...cores, texto: "#EEEEEE" }, [claro, { nome: "Outro", css: CSS_CLARO }]);
+  assert.equal(iguais.length, 1);
+  assert.match(iguais[0].motivo, /^Nos modelos Claro e Outro, /);
 });
 
 test("sugestões só para o que está vazio, e só o que é válido", () => {

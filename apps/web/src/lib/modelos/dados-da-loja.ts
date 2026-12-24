@@ -2,12 +2,12 @@
  * O formulário "Dados da loja" (grava em `site_settings.brand`): o que a tela mostra, o que avisa, o que vai para o
  * banco e o que dá para sugerir a partir do link da bio. Puro: roda no navegador; nada de React, fetch ou Supabase.
  */
-import { contraste, garante } from "@/lib/bio/cores";
 import { cnpjValido, type DocumentoBio } from "@/lib/bio/documento";
 import { cnpjDoCampo, instagramDoCampo, mascaraDoCnpj } from "@/lib/bio/editor-perfil";
 
 import { caminhoValido } from "./caminho";
 import { ID_DE_MIDIA_RE, urlHttps } from "./campos";
+import { doOriginal, variaveisDaMarca } from "./marca";
 import type { Marca, NomeDaCor } from "./tipos";
 
 export type Rastreio = { pixel: string | null; ga4: string | null };
@@ -157,33 +157,41 @@ export function paraGravar(
   };
 }
 
+export type AvisoDeCor = { campo: "principal" | "texto"; cor: string; motivo: string };
+
+/** `variavel`: a do CSS em que a cor aparece escrita sobre o fundo. */
+const AVISOS_DE_COR = [
+  { campo: "texto", variavel: "texto", frase: "o texto aparece nesta cor, para dar para ler sobre o fundo." },
+  {
+    campo: "principal",
+    variavel: "principal-no-fundo",
+    frase: "onde há texto na cor principal sobre o fundo, ele aparece nesta cor. Botões e faixas continuam na cor principal.",
+  },
+] as const;
+
 /**
- * As cores de texto que a página vai ajustar para dar leitura (`variaveisDaMarca`): o fundo nunca muda. Sem a cor de
- * fundo ou de texto da loja, a conta usa branco e preto (o modelo pode ter outras).
+ * As cores de texto que vão aparecer diferentes, pela mesma conta da página (`variaveisDaMarca`), modelo a modelo.
+ * Cor que a loja não escolheu é a do CSS do modelo; par em que ela não mexeu não avisa.
  */
 export function coresQueVaoAparecer(
   cores: Record<NomeDaCor, string>,
-): { campo: "principal" | "destaque" | "texto"; cor: string; motivo: string }[] {
+  modelos: readonly { nome: string; css: string }[],
+): AvisoDeCor[] {
   const escolhida = (c: NomeDaCor) => (COR_RE.test(cores[c]) ? cores[c].toUpperCase() : null);
-  const fundo = escolhida("fundo") ?? "#FFFFFF";
-  const avisos: ReturnType<typeof coresQueVaoAparecer> = [];
-
-  if (escolhida("fundo") || escolhida("texto")) {
-    const texto = escolhida("texto") ?? "#000000";
-    const cor = garante(texto, fundo, 4.5);
-    if (cor !== texto) {
-      avisos.push({ campo: "texto", cor, motivo: "A cor do texto vira esta, para dar para ler sobre o fundo." });
+  return AVISOS_DE_COR.flatMap(({ campo, variavel, frase }) => {
+    if (!escolhida(campo) && !escolhida("fundo")) return [];
+    const nomesPorCor = new Map<string, string[]>();
+    for (const { nome, css } of modelos) {
+      const original = doOriginal(css, variavel);
+      if (!original) continue;
+      const cor = doOriginal(variaveisDaMarca({ cores }, css), variavel) ?? original;
+      if (cor !== (escolhida(campo) ?? doOriginal(css, campo))) nomesPorCor.set(cor, [...(nomesPorCor.get(cor) ?? []), nome]);
     }
-  }
-  const principal = escolhida("principal");
-  if (principal && contraste(principal, fundo) < 4.5) {
-    avisos.push({
-      campo: "principal",
-      cor: garante(principal, fundo, 4.5),
-      motivo: "Onde há texto na cor principal sobre o fundo, ele aparece nesta cor. Botões e faixas continuam na sua.",
+    return [...nomesPorCor].map(([cor, nomes]) => {
+      const onde = nomes.length > 1 ? `Nos modelos ${nomes.slice(0, -1).join(", ")} e ${nomes.at(-1)}` : `No modelo ${nomes[0]}`;
+      return { campo, cor, motivo: `${onde}, ${frase}` };
     });
-  }
-  return avisos;
+  });
 }
 
 /** Sugestões tiradas do link da bio, só para o que está vazio no formulário e só o que passa na conferência. */

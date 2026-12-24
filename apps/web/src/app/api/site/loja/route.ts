@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { falhou, limiteDaLoja, resposta } from "@/lib/bio/painel-api";
 import { textoAte } from "@/lib/chat/api-publica";
+import { humanizeName } from "@/lib/email/invite-copy";
 import { midiasPublicasDaLoja } from "@/lib/media-store";
 import { invalidarSiteDaLoja } from "@/lib/modelos/cache";
 import { formDaLoja, paraGravar, sugestoesDaLoja } from "@/lib/modelos/dados-da-loja";
@@ -11,6 +12,7 @@ import { lojaDoSite, recusa, type RespostaDaLoja, type RespostaDoPutDaLoja } fro
 import { lerPaginaDaLoja } from "@/lib/stores/bio-pages";
 import { getOrganizationProfile } from "@/lib/stores/organization-profile";
 import { ajustesDoSite, salvarAjustesDoSite, type AjustesDoSite } from "@/lib/stores/site-ajustes";
+import { listarPaginas } from "@/lib/stores/site-paginas";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,7 +20,8 @@ export const dynamic = "force-dynamic";
 const SALVAR_POR_MINUTO = 30;
 const CORPO_MAX = 64 * 1024;
 
-const texto = z.string().max(600);
+// Quem limita é o corpo: campo comprido demais cai em `errosDaLoja`, fica como está e é listado.
+const texto = z.string().max(CORPO_MAX);
 const corpoDoPut = z.strictObject({
   atualizadoEm: z.string().max(60).nullable(),
   form: z.strictObject({
@@ -44,7 +47,7 @@ function lerJson(bruto: string): unknown {
 }
 
 /** Sem linha no banco, a marca é vazia e não há o que medir. */
-function gravado(ajustes: AjustesDoSite | null): Omit<RespostaDaLoja, "sugestoes"> {
+function gravado(ajustes: AjustesDoSite | null): Omit<RespostaDaLoja, "sugestoes" | "modelos"> {
   return {
     marca: lerMarca(ajustes?.marca),
     rastreio: ajustes?.rastreio ?? { pixel: null, ga4: null },
@@ -54,26 +57,33 @@ function gravado(ajustes: AjustesDoSite | null): Omit<RespostaDaLoja, "sugestoes
 
 const conflito = (): Response => recusa("Outra pessoa salvou antes.", 409, { motivo: "rev" });
 
+/** Linha que nasceu e não recebeu dados (o salvar falhou no meio): ninguém preencheu nada. */
+const intocada = (a: AjustesDoSite): boolean => !Object.keys(a.marca).length && !a.rastreio.pixel && !a.rastreio.ga4;
+
 /** GET /api/site/loja — os dados da loja e o que dá para sugerir a partir do link da bio. Não grava. */
 export async function GET(req: Request): Promise<Response> {
   const loja = await lojaDoSite(req);
   if (loja instanceof Response) return loja;
   const { tenantId } = loja;
   try {
-    const [ajustes, organizacao, bio] = await Promise.all([
+    const [ajustes, organizacao, bio, paginas] = await Promise.all([
       ajustesDoSite(tenantId),
       getOrganizationProfile(tenantId),
       lerPaginaDaLoja(tenantId),
+      listarPaginas(tenantId),
     ]);
     const atual = gravado(ajustes);
     const sugestoes = sugestoesDaLoja(formDaLoja(atual.marca, atual.rastreio), {
-      nomeDaOrganizacao: organizacao.storeName,
+      // Muitas `organizations.name` são o e-mail de quem criou a conta.
+      nomeDaOrganizacao: humanizeName(organizacao.storeName),
       bio: bio?.documento ?? null,
     });
+    if (sugestoes.nome?.includes("@")) delete sugestoes.nome;
     if (sugestoes.logo && !(await midiasPublicasDaLoja(tenantId, [sugestoes.logo])).has(sugestoes.logo)) {
       delete sugestoes.logo;
     }
-    return resposta({ ...atual, sugestoes } satisfies RespostaDaLoja, 200);
+    const modelos = [...new Set(paginas.map((p) => p.modelo))];
+    return resposta({ ...atual, sugestoes, modelos } satisfies RespostaDaLoja, 200);
   } catch (e) {
     return falhou("api/site/loja GET", tenantId, e, "Não deu pra carregar os dados da loja.");
   }
@@ -99,19 +109,20 @@ export async function PUT(req: Request): Promise<Response> {
 
   try {
     const ajustes = await ajustesDoSite(tenantId);
-    if ((ajustes?.atualizadoEm ?? null) !== atualizadoEm) return conflito();
+    const primeiraVez = atualizadoEm === null && (!ajustes || intocada(ajustes));
+    if (!primeiraVez && (ajustes?.atualizadoEm ?? null) !== atualizadoEm) return conflito();
     const atual = gravado(ajustes);
     const { marca, rastreio, naoSalvos } = paraGravar(form, atual);
     if (marca.logo && marca.logo !== atual.marca.logo && !(await midiasPublicasDaLoja(tenantId, [marca.logo])).has(marca.logo)) {
       return recusa("Imagem inválida. Envie de novo.", 400, { campo: "logo" });
     }
 
-    let seAtualizadoEm = atualizadoEm;
+    let seAtualizadoEm = ajustes?.atualizadoEm ?? null;
     if (!ajustes) {
       // Loja sem linha: nasce com o endereço, e a gravação trava sobre ela. Se já veio preenchida, outra pessoa salvou.
       await garantirEnderecoDaLoja(tenantId);
       const nova = await ajustesDoSite(tenantId);
-      if (!nova || Object.keys(nova.marca).length || nova.rastreio.pixel || nova.rastreio.ga4) return conflito();
+      if (!nova || !intocada(nova)) return conflito();
       seAtualizadoEm = nova.atualizadoEm;
     }
     const resultado = await salvarAjustesDoSite(tenantId, { marca, rastreio, seAtualizadoEm });

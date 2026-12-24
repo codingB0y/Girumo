@@ -18,7 +18,7 @@ const noop = () => {};
 function html(over: Partial<PropsDaTelaDosDados> = {}): string {
   return renderToStaticMarkup(createElement(TelaDosDados, {
     form: VAZIO, sugestoes: {}, salvando: false, conflito: false, aviso: null,
-    aoMudar: noop, aoSalvar: noop, aoCarregarASalva: noop, ...over,
+    aoMudar: noop, aoSalvar: noop, aoCarregarASalva: noop, modelos: [], enviandoLogo: false, aoEnviandoLogo: noop, ...over,
   }));
 }
 
@@ -57,4 +57,15 @@ test("marca ao vivo troca só marca e endereço; sem mudança, o mesmo objeto", 
   assert.equal(nova.marca.nome, "Loja Exemplo");
   assert.equal(nova.endereco, "loja-exemplo");
   assert.equal(nova.pagina, atual.pagina);
+});
+
+test("Salvar espera o logo terminar de subir", () => {
+  assert.match(html({ enviandoLogo: true }), /<button type="submit"[^>]*disabled=""/);
+});
+
+test("aviso de cor segue os modelos da loja; sem nenhum, todos os do registro", () => {
+  const form = { ...VAZIO, cores: { ...VAZIO.cores, texto: "#EEEEEE" } };
+  assert.match(html({ form, modelos: ["quiz"] }), /No modelo [^,]+, o texto aparece nesta cor/);
+  assert.match(html({ form }), /Nos modelos |No modelo [\s\S]*No modelo /);
+  assert.doesNotMatch(html(), /o texto aparece/);
 });

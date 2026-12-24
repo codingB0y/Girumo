@@ -46,6 +46,7 @@ function bancoInicial(): Record<string, Linha[]> {
       { id: OUTRA, name: "Ateliê Fictício", niche: null },
     ],
     bio_pages: [],
+    site_pages: [],
     uploads: [
       { tenant_id: LOJA, bucket: "uploads", kind: "lp-logo", path: caminhoDaMidia(LOJA, 1) },
       { tenant_id: OUTRA, bucket: "uploads", kind: "lp-logo", path: caminhoDaMidia(OUTRA, 2) },
@@ -297,10 +298,45 @@ test("PUT: duas pessoas no primeiro salvar, a segunda leva 409 e nada é perdido
   assert.equal((daLoja().brand as { nome: string }).nome, "Primeira");
 });
 
+test("GET: diz os modelos que a loja usa, sem repetir", async () => {
+  const pagina = (tenant_id: string, id: string, model: string) => ({ tenant_id, id, model });
+  banco.site_pages = [pagina(LOJA, "1", "quiz"), pagina(LOJA, "2", "quiz"), pagina(OUTRA, "3", "grupo-vip")];
+  const corpo = (await (await ler(pedir("GET"))).json()) as RespostaDaLoja;
+  assert.deepEqual(corpo.modelos, ["quiz"]);
+  soDaLoja();
+});
+
+test("GET: nunca sugere um e-mail como nome da loja", async () => {
+  banco.site_settings = [];
+  banco.organizations = [{ id: LOJA, name: "maria.teste@exemplo.test", niche: null }];
+  const sugerido = async () => ((await (await ler(pedir("GET"))).json()) as RespostaDaLoja).sugestoes.nome;
+  assert.equal(await sugerido(), "Maria teste");
+  const bio = paginaDaBio(LOJA, midia(LOJA, 1));
+  (bio.documento as { perfil: { nome: string } }).perfil.nome = "outra@exemplo.test";
+  banco.bio_pages = [bio];
+  assert.equal(await sugerido(), undefined);
+});
+
+test("PUT: linha criada e ainda intocada não vira conflito falso", async () => {
+  banco.site_settings = [{ tenant_id: LOJA, slug: "loja-exemplo", brand: {}, menu: [], tracking: {}, updated_at: AGORA }];
+  assert.equal((await PUTLoja({ nome: "Loja Nova" }, null)).status, 200);
+  assert.equal((daLoja().brand as { nome: string }).nome, "Loja Nova");
+  assert.equal(daLoja().slug, "loja-exemplo");
+  soDaLoja();
+});
+
+test("PUT: campo grande demais fica como está e é listado", async () => {
+  const r = await PUTLoja({ endereco: "a".repeat(601), nome: "Loja Nova" });
+  assert.equal(r.status, 200);
+  const corpo = (await r.json()) as RespostaDoPutDaLoja;
+  assert.deepEqual(corpo.naoSalvos, ["endereco"]);
+  assert.equal(corpo.marca.endereco, "Rua Exemplo, 1");
+  assert.equal(corpo.marca.nome, "Loja Nova");
+});
+
 test("PUT: corpo torto é 400, grande é 413, sem escrita", async () => {
   for (const corpo of [
     "{", {}, { atualizadoEm: AGORA, form: form(), extra: 1 },
-    { atualizadoEm: AGORA, form: { ...form(), nome: "a".repeat(601) } },
     { atualizadoEm: AGORA, form: { ...form(), politicas: Array(21).fill({ nome: "", url: "" }) } },
   ]) {
     assert.equal((await gravar(pedir("PUT", corpo))).status, 400, JSON.stringify(corpo));
