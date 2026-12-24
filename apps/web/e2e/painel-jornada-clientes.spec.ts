@@ -177,3 +177,24 @@ test("cabe em 390 px: a pessoa toma a tela e volta para a lista", async ({ page 
   await page.getByRole("button", { name: "Voltar para a lista" }).click();
   await expect(linha(page, "Ana Exemplo")).toBeFocused();
 });
+
+test("ficha: a conversa no WhatsApp do atendimento, com o número da loja e o tempo da resposta", async ({ page }, info) => {
+  await simular(page);
+  await page.route(`**/api/jornada/pessoas/${ANA}`, (r) => r.fulfill({
+    json: { pessoa: { ...ficha(ANA, "Ana Exemplo"), conversas: [
+      { em: "2026-12-03T13:00:00+00:00", numero: "1100000009", resposta: 720, semResposta: false },
+      { em: "2026-12-12T13:00:00+00:00", numero: "1100000008", resposta: null, semResposta: true },
+    ] } },
+  }));
+  await page.goto(`/painel/resultados/clientes?pessoa=${ANA}`, { waitUntil: "load" });
+  const caminho = page.getByRole("region", { name: "O caminho" });
+  await expect(caminho.getByRole("heading", { name: "Chamou no WhatsApp do atendimento" })).toHaveCount(2);
+  await expect(caminho).toContainText("No (11) 0000-0009 da loja");
+  await expect(caminho).toContainText("Primeira resposta em 12 min");
+  await expect(caminho).toContainText("Sem resposta em 24 horas");
+  for (const largura of [390, 768, 1280]) {
+    await page.setViewportSize({ width: largura, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `sobra em ${largura}`).toBeLessThanOrEqual(0);
+    await page.screenshot({ path: info.outputPath(`ficha-${largura}.png`), fullPage: true });
+  }
+});

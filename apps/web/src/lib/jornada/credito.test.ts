@@ -240,3 +240,16 @@ test("tirar o código (ligaram a visita à mão) desfaz o crédito do anúncio",
   })], JANELA);
   assert.deepEqual([v.ultimo.visitaId, v.primeiro.visitaId], ["v", "v"]);
 });
+
+test("conversa e código do mesmo anúncio: um crédito só, o do código; de outro anúncio, cada um é um", () => {
+  const anuncioDoPedido = { canal: "Meta", campanha: "Natal", conjunto: null, anuncio: "Vídeo", anuncioId: null };
+  const conversa = visita("w", "2026-12-08T10:00:00-03:00", "pago", { canal: "Meta", via: "conversa", campanha: "Natal", anuncio: "Vídeo", anuncioId: "120", pagina: null, conversa: true });
+  assert.deepEqual(vias(venda({ visitas: [conversa], anuncioDoPedido })), ["anuncio", "anuncio"]);
+  assert.deepEqual(vias(venda({ visitas: [conversa], anuncioDoPedido: { ...anuncioDoPedido, anuncioId: "120" } })), ["anuncio", "anuncio"]);
+  // Outro anúncio: o primeiro é a conversa, que veio antes.
+  assert.deepEqual(ids(venda({ visitas: [conversa], anuncioDoPedido: { ...anuncioDoPedido, anuncioId: "999" } })), [null, "w"]);
+  assert.deepEqual(ids(venda({ visitas: [{ ...conversa, conversa: false }], anuncioDoPedido })), [null, "w"], "visita ao site não é a conversa");
+  // Sem código no pedido, a conversa dá o crédito dela.
+  assert.deepEqual(ids(venda({ visitas: [conversa] })), ["w", "w"]);
+  assert.equal(creditos(venda({ visitas: [conversa] }), JANELA).ultimo.certeza, "confirmada");
+});

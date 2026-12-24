@@ -13,6 +13,8 @@ import { ligarConversa } from "./ligar";
 import type { AvisoDeConversa } from "./tipos";
 
 export const DEPS_DO_AVISO = {
+  numero: numeroPelaConta,
+  contar: contarMensagem,
   depois: (tarefa: () => Promise<void>): void => after(tarefa),
   ligar: (aviso: AvisoDeConversa): Promise<unknown> => ligarConversa(aviso),
 };
@@ -90,13 +92,13 @@ function lerJson(cru: string): unknown {
 async function tratar(corpo: unknown, deps: DepsDoAviso): Promise<void> {
   const envelope = lerEnvelope(corpo);
   if (!envelope) return;
-  const numero = await numeroPelaConta(envelope.conta);
+  const numero = await deps.numero(envelope.conta);
   if (!numero) return;
   const { tenantId, id } = numero;
   if (envelope.tipo === "mensagem") {
     const aviso = lerAviso(corpo, tenantId);
     // A liberação da loja e a hora são conferidas no banco, na mesma chamada que conta.
-    if (aviso && (await contarMensagem(envelope.conta, aviso)) && aviso.direcao === "chegou") ligarDepois(aviso, deps);
+    if (aviso && (await deps.contar(envelope.conta, aviso)) && aviso.direcao === "chegou") ligarDepois(aviso, deps);
     return;
   }
   // Hora do futuro prenderia o número na situação: nenhum fato de verdade seria mais novo.

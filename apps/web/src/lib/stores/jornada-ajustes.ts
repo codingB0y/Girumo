@@ -9,7 +9,7 @@ import {
   type TelefoneDaLoja,
 } from "@/lib/jornada/ajustes";
 import { TEXTO_PADRAO } from "@/lib/jornada/aviso";
-import { CODIGO_DE_NINGUEM } from "@/lib/jornada/codigo";
+import { CODIGO_DE_NINGUEM } from "@/lib/jornada/anuncio-codigo";
 import type { Conversoes } from "@/lib/jornada/conversoes/config";
 import { chaveDoTelefone } from "@/lib/pages/phone";
 import { conversoesDaLoja } from "@/lib/stores/jornada-conversoes";

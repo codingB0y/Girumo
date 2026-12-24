@@ -114,6 +114,20 @@ async function chaves(loja: string, ficha: FichaDaPessoa): Promise<Linha[]> {
   );
 }
 
+/** As conversas dela no WhatsApp do atendimento: só as horas. O texto não existe na Girumo. */
+async function conversas(loja: string, ficha: FichaDaPessoa): Promise<Linha[]> {
+  if (ficha.anonima) return [];
+  return tudo("journey_talks", () =>
+    getSupabaseAdmin()
+      .from("journey_talks")
+      .select("id, phone_key, started_at, first_in_at, last_in_at, last_out_at, first_reply_seconds, visit_id, ad_id, ctwa_clid")
+      .eq("tenant_id", loja)
+      .eq("person_id", ficha.id)
+      .order("started_at")
+      .order("id"),
+  );
+}
+
 const COLUNAS_DA_VENDA =
   "id, order_id, bling_order_id, yampi_order_id, yampi_number, store_number, status, sold_at, paid_at, value, " +
   "first_purchase, items, declared, declared_at";
@@ -222,6 +236,7 @@ export async function dadosParaBaixar(tenantId: string, id: string) {
   const vistas = await visitas(tenantId, ficha);
   const doQueFez = await eventos(tenantId, ids(vistas));
   const identificadores = await chaves(tenantId, ficha);
+  const chamadas = await conversas(tenantId, ficha);
   const { dela, soPeloNavegador } = await vendas(tenantId, ficha, ids(aparelhos));
   const compras = await pedidos(tenantId, dela);
   const talvezDeOutra = await pedidos(tenantId, soPeloNavegador);
@@ -250,6 +265,12 @@ export async function dadosParaBaixar(tenantId: string, id: string) {
       visita: e.visit_id, tipo: e.kind, em: e.at, site: e.host, pagina: e.path, texto: e.label, produto: e.product,
       valor: numero(e.value), recebidoEm: e.received_at,
     })),
+    ...(chamadas.length > 0 && {
+      conversasNoWhatsapp: chamadas.map((c) => ({
+        numeroDaLoja: c.phone_key, comecou: c.started_at, primeiraMensagem: c.first_in_at, ultimaMensagem: c.last_in_at, ultimaResposta: c.last_out_at,
+        segundosAteAResposta: c.first_reply_seconds, visita: c.visit_id, idDoAnuncio: c.ad_id, cliqueDoAnuncio: c.ctwa_clid,
+      })),
+    }),
     grupos: ficha.grupos, // sem teto em `journey_person`
     pedidos: compras,
     ...(talvezDeOutra.length > 0 && { pedidosSoPeloNavegador: { aviso: AVISO_DO_NAVEGADOR, pedidos: talvezDeOutra } }),

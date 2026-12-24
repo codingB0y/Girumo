@@ -315,7 +315,7 @@ begin
     select g.* into v_g from public.journey_visitors g where g.tenant_id = p_tenant and g.visitor_key = p_visitante;
     v_codigo := found and (v_g.person_id is null or v_g.person_id = any (v_donas));
     if exists (select 1 from public.journey_visits v
-                where v.tenant_id = p_tenant and v.visit_key = p_visita and (v.visitor_id <> v_g.id or not (v.person_id = any (v_donas)))) then
+                where v.tenant_id = p_tenant and v.visit_key = p_visita and (v.visitor_id <> v_g.id or (v.person_id is not null and v.person_id <> all (v_donas)))) then
       v_visita := null;
     end if;
   end if;

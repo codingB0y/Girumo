@@ -3,7 +3,8 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 
 import { JANELA_VENDA_MS } from "@/lib/integracoes/situacao-do-cadastro";
-import { CODIGO_DE_NINGUEM, novaChave } from "@/lib/jornada/codigo";
+import { CODIGO_DE_NINGUEM } from "@/lib/jornada/anuncio-codigo";
+import { novaChave } from "@/lib/jornada/codigo";
 import type { Aparelho, ChaveDePessoa, Consentimento, FunilPronto, Superficie, TipoDaEntrada, TipoDeEvento, ViaDaLigacao } from "@/lib/jornada/tipos";
 import { chaveDoTelefone } from "@/lib/pages/phone";
 import { getSupabaseAdmin } from "@/lib/supabase/server";

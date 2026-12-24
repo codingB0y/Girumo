@@ -16,6 +16,8 @@ import type { AvisoDeConversa } from "./tipos";
 /** Banco engasgado ou duas ligações da mesma pessoa que se travaram: repetir dá no mesmo. */
 const ESPERAS_MS = [500, 2_000];
 const NENHUM = new Set<string>();
+/** Só número do Brasil: a chave (DDD + 8 finais) de um de fora seria a de outra pessoa. Quem é de fora fica com a do WhatsApp. */
+const chaveDaCliente = (telefone: string | null) => (telefone && /^\+55\d{10,11}$/.test(telefone) ? telefoneDePessoa(telefone, NENHUM) : null);
 
 export const DEPS_DE_LIGAR = {
   anuncios: anunciosDosCodigos,
@@ -60,7 +62,7 @@ export async function ligarConversa(a: AvisoDeConversa, deps: DepsDeLigar = DEPS
     try {
       const { anuncio, visitante } = await acharOrigem(a, deps);
       return await deps.ligar(a.tenantId, {
-        contato: a.contato, em: a.em, telefone: telefoneDePessoa(a.telefone, NENHUM), anuncio, clique: a.anuncio?.clique ?? null, visitante,
+        contato: a.contato, em: a.em, telefone: chaveDaCliente(a.telefone), anuncio, clique: a.anuncio?.clique ?? null, visitante,
       });
     } catch (e) {
       if (volta >= ESPERAS_MS.length) throw e;

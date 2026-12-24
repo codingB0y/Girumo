@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { createHmac, randomUUID } from "node:crypto";
 import { after, before, mock, test } from "node:test";
 
-import { POST } from "@/app/api/whatsapp/aviso/route";
 import { segredoDoAviso } from "@/lib/jornada/conversa/estado";
+import { DEPS_DO_AVISO, receberAviso } from "@/lib/jornada/conversa/receber";
 import { connectStateSecret } from "@/lib/ig/segredos";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 import { conta as avisoDaConta, mensagem } from "@/test/aviso-whatsapp";
@@ -28,6 +28,10 @@ const contaA = `conta-a-${RUN}`;
 /** Sorteado: a loja de outra rodada que morreu no meio não segura o número. */
 const chaveA = `11${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
 const TEXTO = `abacaxi-roxo-${RUN}`;
+
+/** O que a rota deixa para depois da resposta: aqui não há pedido do Next, e cada teste roda a lista. */
+const depois: (() => Promise<void>)[] = [];
+const POST = (req: Request) => receberAviso(req, { ...DEPS_DO_AVISO, depois: (t) => void depois.push(t) });
 
 const MIN = 60_000;
 const DIA = 24 * 60 * MIN;
@@ -168,6 +172,9 @@ test("a mensagem pela rota: conta, e o texto dela não está em tabela, log nem 
     for (const corpo of [pergunta, pergunta, JSON.stringify(mensagem("message.sent", `${TEXTO} resposta`, iso(agora - 2 * MIN)!, daConta)), pergunta.slice(0, 250)]) {
       assert.equal((await mandar(corpo)).status, 202);
     }
+    // Ligar a conversa também não leva o texto a lugar nenhum. O código, sim: é por ele que a visita é procurada.
+    assert.equal(depois.length, 2, "só mensagem recebida liga alguém");
+    for (const t of depois.splice(0)) await t();
     // O banco fora: o caminho do erro também não escreve nada da mensagem, e responde antes dos 5 s da Zernio.
     const recusa = mensagem("message.received", TEXTO, iso(agora)!, { ...daConta, conversa: { id: `rota-${RUN}` } });
     rede.mock.mockImplementation((async () => { throw new Error(`rede caiu com ${TEXTO}`); }) as typeof fetch);
@@ -182,7 +189,8 @@ test("a mensagem pela rota: conta, e o texto dela não está em tabela, log nem 
   assert.deepEqual(achadas.map((c) => [c.first_reply_seconds, c.phone_key, c.person_id, c.visit_id]), [[60, chaveA, null, null]]);
 
   assert.ok(saidas.length >= 6 && escrito.length === 1, `${saidas.length} saídas e ${escrito.length} linhas de log`);
-  assert.doesNotMatch(saidas.join("\n"), /abacaxi|7K3F2|5511900000001|Cliente Exemplo/);
+  assert.match(saidas.join("\n"), /7K3F2/);
+  assert.doesNotMatch(saidas.join("\n"), /abacaxi|5511900000001|Cliente Exemplo/);
   assert.doesNotMatch(escrito.join("\n"), /abacaxi|7K3F2|5511900000001|Cliente Exemplo/);
 
   // Todas as tabelas que a API do banco mostra, e em cada uma as linhas da loja (ou as mais recentes, sem loja).

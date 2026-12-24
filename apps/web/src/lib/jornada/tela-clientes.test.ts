@@ -118,6 +118,20 @@ test("linha do tempo: da mais antiga para a mais nova, com os momentos dentro da
   assert.deepEqual([e[4].certeza, e[4].porQue, e[4].ligarAVenda], ["confirmada", "ligado pelo código da mensagem", null]);
 });
 
+test("conversas: quando chamou, em que número da loja e em quanto tempo responderam; nunca o texto", () => {
+  const conversa = (muda: object) => ({ em: "2026-12-02T12:00:00+00:00", numero: "1100000009", resposta: null, semResposta: false, ...muda });
+  const linhas = (muda: object) => linhaDoTempo(ficha({ visitas: [], grupos: [], pedidos: [], conversas: [conversa(muda)] }))[0];
+  assert.deepEqual(linhas({ resposta: 720 }).linhas, ["No (11) 0000-0009 da loja", "Primeira resposta em 12 min"]);
+  assert.equal(linhas({ resposta: 720 }).titulo, "Chamou no WhatsApp do atendimento");
+  assert.equal(linhas({ semResposta: true }).linhas[1], "Sem resposta em 24 horas");
+  assert.equal(linhas({}).linhas[1], "Ainda sem resposta");
+  // A visita que nasceu do anúncio é a própria conversa: não a repete.
+  const [v] = linhaDoTempo(ficha({ visitas: [visita({ superficie: "whatsapp", via: "conversa", fez: ["conversa"], entrada: null, paginas: [], produtos: [], whatsapp: null, sacola: null })], grupos: [], pedidos: [] }));
+  assert.equal(v.titulo, "Chegou pelo WhatsApp");
+  assert.doesNotMatch(v.linhas.join(), /Conversou/);
+  assert.equal(v.certeza, "confirmada");
+});
+
 test("registro montado depois nunca parece visita", () => {
   const [e] = linhaDoTempo(ficha({
     visitas: [visita({ medida: false, via: "retroativo", whatsapp: null, sacola: null })], grupos: [], pedidos: [],

@@ -143,3 +143,10 @@ test("visita não medida não conta para nada", () => {
   assert.deepEqual(r.motivos, ["ainda sabemos pouco"]);
   assert.equal(r.pontos, 0);
 });
+
+test("conversa que nasceu de anúncio não é volta ao site nem visita recente", () => {
+  const conversa = visita("2026-12-24T12:00:00Z", { conversa: true, fez: ["conversa"] });
+  assert.equal(nota({ visitas: [conversa] }).pontos, nota({}).pontos);
+  const antiga = visita("2026-12-10T12:00:00Z");
+  assert.equal(nota({ visitas: [antiga, conversa] }).pontos, nota({ visitas: [antiga] }).pontos);
+});
