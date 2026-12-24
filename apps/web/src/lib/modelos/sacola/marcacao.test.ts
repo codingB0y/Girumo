@@ -74,3 +74,16 @@ test("o frete de várias opções: uma lista para escolher, o conjunto inteiro e
   assert.equal(freteDasOpcoes(c, [opcoes[2]!, { nome: "Vazia", skus: [] }]), "");
   assert.equal(freteDasOpcoes(contexto("previa"), [opcoes[0]!]), "");
 });
+
+test("a gaveta de sempre não muda um byte; com contas, leva os textos e as contas num bloco só", () => {
+  assert.equal(
+    gavetaDaSacola(contexto(), { continuar: "Voltar" }),
+    '<dialog class="gs" aria-labelledby="gs-titulo" data-girumo-sacola="girumo_sacola_abcd1234">' +
+      '<div class="gs-topo"><h2 id="gs-titulo" tabindex="-1">Sua sacola</h2><button type="button" class="gs-fechar" data-sacola-fechar aria-label="Fechar a sacola">&times;</button></div>' +
+      '<p class="gs-aviso" role="status" data-sacola-aviso></p><ul class="gs-itens" data-sacola-itens></ul><div data-sacola-frete hidden></div>' +
+      '<div class="gs-fim" data-sacola-fim></div><div class="gs-rodape"><button type="button" class="gs-continuar" data-sacola-fechar>Voltar</button></div></dialog>',
+  );
+  const com = gavetaDaSacola(contexto(), { contas: { total: 'Total "geral"' } });
+  assert.match(com, /^<dialog class="gs gs-c" [^>]*data-sacola-textos="\{&quot;total&quot;:&quot;Total \\&quot;geral\\&quot;&quot;\}">/);
+  assert.match(com, /<div class="gs-pe" hidden><div class="gs-fim" data-sacola-fim><\/div><\/div><\/dialog>$/);
+});

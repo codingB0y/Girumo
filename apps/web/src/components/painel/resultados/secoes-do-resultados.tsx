@@ -5,7 +5,7 @@ import Link from "next/link";
 
 import { cn } from "@/lib/utils";
 
-export type SecaoDoResultados = "visao-geral" | "funil" | "clientes" | "anuncios" | "palavras" | "rastreamento";
+export type SecaoDoResultados = "visao-geral" | "funil" | "clientes" | "anuncios" | "palavras" | "publicos" | "rastreamento";
 
 type Secao = { chave: SecaoDoResultados; rotulo: string; href: string };
 
@@ -19,6 +19,7 @@ const SECOES_DA_JORNADA: readonly Secao[] = [
   { chave: "clientes", rotulo: "Clientes", href: "/painel/resultados/clientes" },
   ANUNCIOS,
   { chave: "palavras", rotulo: "Palavras", href: "/painel/resultados/palavras" },
+  { chave: "publicos", rotulo: "Públicos", href: "/painel/resultados/publicos" },
   { chave: "rastreamento", rotulo: "Rastreamento", href: "/painel/resultados/rastreamento" },
 ];
 

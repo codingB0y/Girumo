@@ -29,6 +29,8 @@ export type EnvioDaMetaNaTela = EnvioNaTela & {
   link: string | null;
   /** `pequena` porque a Meta reconheceu menos de 100, embora a lista tenha 100 ou mais. Com `false`, faltam pessoas na lista. */
   poucasReconhecidas: boolean;
+  /** A lista já existe na Meta, e continua lá com as pessoas se a loja desligar, desconectar ou trocar de conta. */
+  jaExisteLa: boolean;
 };
 export type PublicoNaTela = {
   id: string; pronta: string | null; nome: string; regra: Regra; uso: UsoDoPublico; ativa: boolean;
@@ -107,6 +109,7 @@ export function publicoNaTela(p: Publico, contaDaMeta: string | null = null): Pu
           pendencia,
           link: pendencia === "termos" && contaDaMeta ? linkDosTermos(contaDaMeta) : null,
           poucasReconhecidas: meta.situacao === "pequena" && meta.lista !== null && (p.liberadas ?? 0) >= MINIMO,
+          jaExisteLa: meta.lista !== null,
         }
       : null,
   };

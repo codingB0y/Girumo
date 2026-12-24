@@ -114,7 +114,7 @@ test("a espera cresce, tem teto, e aguenta a plataforma fora do ar por uma hora 
  */
 const DE_ANTES_DA_FILA = ["lib/chat/lead-meta.ts", "lib/chat/lead-google.ts", "lib/bling/deps.ts", "lib/modelos/cadastro.ts"];
 /** Só a pedido da loja: evento de mentira, ou `validateOnly`. */
-const TESTE_DE_CONEXAO = ["lib/chat/google-ads-teste.ts", "app/api/campanhas/[slug]/integracoes/teste/route.ts"];
+const TESTE_DE_CONEXAO = ["lib/chat/google-ads-teste.ts", "app/api/campanhas/[slug]/integracoes/teste/route.ts", "lib/jornada/conversoes/testar.ts"];
 const PELA_REGRA: Record<string, RegExp> = {
   "lib/jornada/conversoes/enviar.ts": /\bdecidirLinha\(/,
   "lib/jornada/conversoes/link.ts": /\bdeps\.pode\(/,
