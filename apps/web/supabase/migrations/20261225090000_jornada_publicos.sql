@@ -501,16 +501,18 @@ set jit = off
 set enable_nestloop = off
 as $$
 declare
-  v_vao text[];
+  v_vao    text[];
+  v_ligada boolean;
 begin
   if jsonb_typeof(p_entram) is distinct from 'array' then raise exception 'pedido_invalido'; end if;
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('audiences:' || p_tenant::text, 0));
   -- A lista ainda é a mesma? A conta pode ter sido trocada no meio.
-  if not exists (select 1 from public.audience_syncs y
-                  where y.tenant_id = p_tenant and y.audience_id = p_audience and y.platform = p_platform and y.external_id = p_lista) then
-    raise exception 'lista_trocada';
-  end if;
+  select y.enabled into v_ligada from public.audience_syncs y
+   where y.tenant_id = p_tenant and y.audience_id = p_audience and y.platform = p_platform and y.external_id = p_lista;
+  if not found then raise exception 'lista_trocada'; end if;
   perform public.audience_drop(p_tenant, p_audience, p_platform, p_saem);
+  -- A loja desligou no meio da rodada: ninguém mais entra.
+  if not v_ligada then return '{}'; end if;
 
   with entram as materialized (
     select x.m, x.h, case when x.m ~ '-' then x.m::uuid end as pessoa

@@ -1,0 +1,221 @@
+import "server-only";
+
+import type { Plataforma } from "@/lib/jornada/conversoes/decidir";
+import type { LinhaDaPagina, PublicoPronto, Regra, UsoDoPublico } from "@/lib/jornada/publicos/regra";
+import { getSupabaseAdmin } from "@/lib/supabase/server";
+
+/**
+ * As listas da loja (`audiences`), o que foi mandado a cada plataforma e o que falta sair. Service-role passa por cima do
+ * RLS: o `tenant_id` de cada consulta é a proteção real. Erro do banco sobe só com o código: a mensagem pode trazer a linha.
+ */
+
+const LISTAS = "audiences";
+const ENVIOS = "audience_syncs";
+const SAIDAS = "audience_removals";
+/** O PostgREST corta em 1.000. */
+const PAGINA = 1000;
+/** Loja nenhuma chega perto: são oito prontas e as que ela montar. */
+const MAX_LISTAS = 200;
+/** Saída que a plataforma já recusou estas vezes é tentada uma vez por dia. Nunca é abandonada. */
+const TENTATIVAS_SEGUIDAS = 5;
+const DIA_MS = 24 * 3_600_000;
+
+function falha(onde: string, e: { code?: string }): Error {
+  return new Error(`${onde}: ${e.code || "sem código"}`);
+}
+async function chamar<T>(funcao: string, args: Record<string, unknown>): Promise<T> {
+  const { data, error } = await getSupabaseAdmin().rpc(funcao, args);
+  if (error) throw falha(funcao, error);
+  return data as T;
+}
+
+export type Envio = {
+  plataforma: Plataforma;
+  ligado: boolean;
+  /** O id da lista na plataforma. */
+  lista: string | null;
+  conta: string | null;
+  chave: string;
+  situacao: "pequena" | "enviando" | "pronta" | "erro" | null;
+  uso: "so_excluir" | "completo" | null;
+  /** O piso da faixa que a plataforma informou, em %. */
+  casados: number | null;
+  passadoEm: string | null;
+  ultimoEnvio: string | null;
+  erro: string | null;
+};
+export type Publico = {
+  id: string;
+  pronta: string | null;
+  nome: string;
+  regra: Regra;
+  uso: UsoDoPublico;
+  ativa: boolean;
+  /** Quem cumpre a regra. */
+  achadas: number | null;
+  /** Quem, além disso, pode sair e tem telefone ou e-mail. */
+  liberadas: number | null;
+  contadaEm: string | null;
+  envios: Envio[];
+};
+type LinhaDaLista = {
+  id: string; preset: string | null; name: string; rule: Regra; use: UsoDoPublico; active: boolean; people_count: number | null; allowed_count: number | null; counted_at: string | null;
+};
+type LinhaDoEnvio = {
+  audience_id: string; platform: Plataforma; enabled: boolean; external_id: string | null; account_ref: string | null; list_key: string; status: Envio["situacao"];
+  usage: Envio["uso"]; matched_pct: number | null; synced_at: string | null; last_ok_at: string | null; last_error: string | null;
+};
+
+export async function listarPublicos(tenantId: string): Promise<Publico[]> {
+  const db = getSupabaseAdmin();
+  const [listas, envios] = await Promise.all([
+    db.from(LISTAS).select("id, preset, name, rule, use, active, people_count, allowed_count, counted_at").eq("tenant_id", tenantId).order("created_at").order("id").limit(MAX_LISTAS),
+    db.from(ENVIOS)
+      .select("audience_id, platform, enabled, external_id, account_ref, list_key, status, usage, matched_pct, synced_at, last_ok_at, last_error")
+      .eq("tenant_id", tenantId).order("audience_id").order("platform").limit(PAGINA),
+  ]);
+  if (listas.error) throw falha(LISTAS, listas.error);
+  if (envios.error) throw falha(ENVIOS, envios.error);
+  const porLista = Map.groupBy(envios.data as unknown as LinhaDoEnvio[], (e) => e.audience_id);
+  return (listas.data as unknown as LinhaDaLista[]).map((l) => ({
+    id: l.id, pronta: l.preset, nome: l.name, regra: l.rule, uso: l.use, ativa: l.active, achadas: l.people_count, liberadas: l.allowed_count, contadaEm: l.counted_at,
+    envios: (porLista.get(l.id) ?? []).map((e) => ({
+      plataforma: e.platform, ligado: e.enabled, lista: e.external_id, conta: e.account_ref, chave: e.list_key, situacao: e.status, uso: e.usage, casados: e.matched_pct,
+      passadoEm: e.synced_at, ultimoEnvio: e.last_ok_at, erro: e.last_error,
+    })),
+  }));
+}
+
+/** As prontas que a loja ainda não tem. Duas chamadas juntas não duplicam. */
+export async function semear(tenantId: string, prontos: readonly PublicoPronto[]): Promise<void> {
+  const { error } = await getSupabaseAdmin().from(LISTAS).upsert(
+    prontos.map((p) => ({ tenant_id: tenantId, preset: p.chave, name: p.nome, rule: p.regra, use: p.uso })),
+    { onConflict: "tenant_id,preset", ignoreDuplicates: true },
+  );
+  if (error) throw falha(LISTAS, error);
+}
+
+/** `false` = a lista não é desta loja. Ligar faz a próxima rodada passar por ela. */
+export async function ligarPublico(tenantId: string, publicoId: string, plataforma: Plataforma, ligado: boolean, quem: string | null): Promise<boolean> {
+  const db = getSupabaseAdmin();
+  const { data, error } = await db.from(LISTAS).select("id").eq("tenant_id", tenantId).eq("id", publicoId).limit(1);
+  if (error) throw falha(LISTAS, error);
+  if ((data ?? []).length === 0) return false;
+  const agora = new Date().toISOString();
+  const { error: erro } = await db.from(ENVIOS).upsert(
+    { tenant_id: tenantId, audience_id: publicoId, platform: plataforma, enabled: ligado, updated_at: agora, ...(ligado ? { enabled_at: agora, enabled_by: quem, synced_at: null } : {}) },
+    { onConflict: "audience_id,platform" },
+  );
+  if (erro) throw falha(ENVIOS, erro);
+  return true;
+}
+
+// --- A rodada -----------------------------------------------------------------------------------
+
+/** As lojas que ainda têm saída por fazer ou por limpar, mesmo com a Jornada desligada. */
+export const lojasComSaida = async (): Promise<string[]> => (await chamar<string[] | null>("audience_stores", {})) ?? [];
+
+/** Vai em ordem de membro; menos que `limite` = acabou. Traz telefone (só a chave): não sai do servidor. */
+export const pagina = (tenantId: string, publicoId: string, plataforma: Plataforma | null, depois: string | null, limite: number): Promise<LinhaDaPagina[]> =>
+  chamar("audience_page", { p_tenant: tenantId, p_audience: publicoId, p_platform: plataforma, p_depois: depois, p_limite: limite });
+
+/** Grava antes do envio quem entra e quem sai. Devolve quem pode ser mandado agora. */
+export const aplicar = (
+  tenantId: string, publicoId: string, plataforma: Plataforma, lista: string, entram: readonly { m: string; h: readonly string[] }[], saem: readonly string[],
+): Promise<string[]> =>
+  chamar("audience_apply", { p_tenant: tenantId, p_audience: publicoId, p_platform: plataforma, p_lista: lista, p_entram: entram, p_saem: saem });
+
+export const marcarMandados = (tenantId: string, publicoId: string, plataforma: Plataforma, membros: readonly string[], pedido: string | null, inicio: Date): Promise<number> =>
+  chamar("audience_sent", { p_tenant: tenantId, p_audience: publicoId, p_platform: plataforma, p_members: membros, p_pedido: pedido, p_inicio: inicio.toISOString() });
+
+export type Saida = { id: string; publicoId: string; hashes: string[] };
+
+/** As que podem ir agora: sem pedido no ar e sem uma entrada por confirmar antes. `menos`: listas que já falharam nesta rodada. */
+export async function saidasAbertas(tenantId: string, plataforma: Plataforma, agora: Date, menos: readonly string[]): Promise<Saida[]> {
+  const q = getSupabaseAdmin()
+    .from(SAIDAS)
+    .select("id, audience_id, hashes")
+    .eq("tenant_id", tenantId)
+    .eq("platform", plataforma)
+    .is("done_at", null)
+    .is("request_id", null)
+    .is("wait_request", null)
+    .or(`attempts.lt.${TENTATIVAS_SEGUIDAS},sent_at.lt.${new Date(agora.getTime() - DIA_MS).toISOString()}`);
+  const { data, error } = await (menos.length > 0 ? q.not("audience_id", "in", `(${menos.join(",")})`) : q).order("asked_at").order("id").limit(PAGINA);
+  if (error) throw falha(SAIDAS, error);
+  return ((data ?? []) as { id: string; audience_id: string; hashes: string[] }[]).map((l) => ({ id: l.id, publicoId: l.audience_id, hashes: l.hashes }));
+}
+export const PAGINA_DAS_SAIDAS = PAGINA;
+
+/** Há pedido por conferir ou gente por tirar? */
+export async function temPendencia(tenantId: string, plataforma: Plataforma): Promise<boolean> {
+  const { data, error } = await getSupabaseAdmin().from(SAIDAS).select("id").eq("tenant_id", tenantId).eq("platform", plataforma).is("done_at", null).limit(1);
+  if (error) throw falha(SAIDAS, error);
+  return (data ?? []).length > 0 || (await pedidosNoAr(tenantId, plataforma)).length > 0;
+}
+
+export const marcarSaidas = (tenantId: string, ids: readonly string[], pedido: string): Promise<number> =>
+  chamar("audience_removals_sent", { p_tenant: tenantId, p_ids: ids, p_pedido: pedido });
+
+export type PedidoNoAr = { publicoId: string; pedido: string; entrada: boolean; em: Date };
+export async function pedidosNoAr(tenantId: string, plataforma: Plataforma): Promise<PedidoNoAr[]> {
+  const linhas = await chamar<{ audience_id: string; request_id: string; entrada: boolean; sent_at: string }[] | null>("audience_requests", { p_tenant: tenantId, p_platform: plataforma });
+  return (linhas ?? []).map((l) => ({ publicoId: l.audience_id, pedido: l.request_id, entrada: l.entrada, em: new Date(l.sent_at) }));
+}
+
+export const resolverPedido = (tenantId: string, plataforma: Plataforma, p: { pedido: string; entrada: boolean }, r: { valeu: boolean; recusados: readonly number[]; motivo: string | null }): Promise<void> =>
+  chamar("audience_settle", { p_tenant: tenantId, p_platform: plataforma, p_pedido: p.pedido, p_entrada: p.entrada, p_valeu: r.valeu, p_recusados: r.recusados, p_erro: r.motivo });
+
+export const recomecar = (tenantId: string, publicoId: string, plataforma: Plataforma, motivo: "conta_trocada" | "lista_apagada"): Promise<void> =>
+  chamar("audience_reset", { p_tenant: tenantId, p_audience: publicoId, p_platform: plataforma, p_motivo: motivo });
+
+export const limparSaidas = (tenantId: string): Promise<number> => chamar("audience_clean", { p_tenant: tenantId, p_limite: 5000 });
+
+export async function gravarContagem(tenantId: string, publicoId: string, achadas: number, liberadas: number, em: Date): Promise<void> {
+  const { error } = await getSupabaseAdmin().from(LISTAS)
+    .update({ people_count: achadas, allowed_count: liberadas, counted_at: em.toISOString(), updated_at: em.toISOString() }).eq("tenant_id", tenantId).eq("id", publicoId);
+  if (error) throw falha(LISTAS, error);
+}
+
+export type MudancaDoEnvio = Partial<Pick<Envio, "lista" | "conta" | "situacao" | "uso" | "casados" | "erro">> & { passadoEm?: Date | null; ultimoEnvio?: Date };
+export async function gravarEnvio(tenantId: string, publicoId: string, plataforma: Plataforma, m: MudancaDoEnvio): Promise<void> {
+  const { error } = await getSupabaseAdmin().from(ENVIOS)
+    .update({
+      updated_at: new Date().toISOString(),
+      ...(m.lista !== undefined ? { external_id: m.lista } : {}), ...(m.conta !== undefined ? { account_ref: m.conta } : {}), ...(m.situacao !== undefined ? { status: m.situacao } : {}),
+      ...(m.uso !== undefined ? { usage: m.uso } : {}), ...(m.casados !== undefined ? { matched_pct: m.casados } : {}), ...(m.erro !== undefined ? { last_error: m.erro } : {}),
+      ...(m.passadoEm !== undefined ? { synced_at: m.passadoEm?.toISOString() ?? null } : {}), ...(m.ultimoEnvio ? { last_ok_at: m.ultimoEnvio.toISOString() } : {}),
+    })
+    .eq("tenant_id", tenantId).eq("audience_id", publicoId).eq("platform", plataforma);
+  if (error) throw falha(ENVIOS, error);
+}
+
+// --- O sino -------------------------------------------------------------------------------------
+
+const AVISO: Record<Plataforma, { title: string; body: string; href: string }> = {
+  meta: {
+    title: "A Meta precisa ser conectada de novo",
+    body: "Os públicos da loja pararam de ser atualizados. Conecte de novo em Integrações: o que falta sai sozinho.",
+    href: "/painel/resultados/rastreamento#publicos-meta",
+  },
+  google: {
+    title: "O Google precisa ser conectado de novo",
+    body: "Os públicos da loja pararam de ser atualizados. Conecte o Google Ads e escolha a conta em Integrações: o que falta sai sozinho.",
+    href: "/painel/resultados/rastreamento#publicos-google",
+  },
+};
+
+/** Aberto, não se repete. */
+export async function avisarConexao(tenantId: string, plataforma: Plataforma): Promise<void> {
+  const aviso = AVISO[plataforma];
+  const db = getSupabaseAdmin();
+  const { data, error } = await db.from("notifications").select("id").eq("tenant_id", tenantId).eq("href", aviso.href).limit(1);
+  if (error) throw falha("notifications", error);
+  if ((data ?? []).length > 0) return;
+  const { error: erro } = await db.from("notifications").insert({ tenant_id: tenantId, type: "warning", ...aviso });
+  if (erro) throw falha("notifications", erro);
+}
+export async function apagarAvisoDaConexao(tenantId: string, plataforma: Plataforma): Promise<void> {
+  const { error } = await getSupabaseAdmin().from("notifications").delete().eq("tenant_id", tenantId).eq("href", AVISO[plataforma].href);
+  if (error) throw falha("notifications", error);
+}
