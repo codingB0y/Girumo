@@ -297,7 +297,8 @@ test("CSP das páginas da loja (contrato M2)", () => {
     "media-src https:",
     "font-src 'self'",
     `connect-src 'self' https://${PUBLIC_SITE_HOST} https://www.facebook.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com`,
-    `frame-src https://${PUBLIC_SITE_HOST} https://www.youtube-nocookie.com https://player.vimeo.com`,
+    // 'self': o chat encaixado numa página no próprio www (ou num preview, onde a origem é outra).
+    `frame-src 'self' https://${PUBLIC_SITE_HOST} https://www.youtube-nocookie.com https://player.vimeo.com`,
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",
