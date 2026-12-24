@@ -49,10 +49,20 @@ export type ValorDeLink =
   | { tipo: "whatsapp"; mensagem?: string }
   | { tipo: "produto"; slug: string }
   | { tipo: "url"; url: string };
-/** O conjunto mínimo; o blog (M17) acrescenta os dele. */
+/** Os textos aceitam as marcas de `rico/marcas.ts`; o esquema e os tetos estão em `rico/blocos.ts`. */
 export type BlocoRico =
-  | { tipo: "paragrafo" | "subtitulo" | "citacao"; texto: string }
-  | { tipo: "lista"; itens: string[] };
+  | { tipo: "paragrafo"; texto: string }
+  | { tipo: "subtitulo"; texto: string; nivel?: 2 | 3 }
+  | { tipo: "citacao"; texto: string; autor?: string }
+  | { tipo: "lista"; itens: string[]; ordenada?: true }
+  /** `meia`: meia largura; duas seguidas ficam lado a lado. */
+  | { tipo: "foto"; foto: ValorDeFoto | null; legenda?: string; meia?: true }
+  | { tipo: "tabela"; cabecalho: string[]; linhas: string[][] }
+  /** `sku: ""` = ainda não escolhido. */
+  | { tipo: "produto"; sku: string; pecas?: string }
+  | { tipo: "caixa"; estilo: "nota" | "etiqueta"; titulo: string; itens: string[] }
+  | { tipo: "chamada" }
+  | { tipo: "pergunta"; pergunta: string; resposta: string };
 export type ItemDeLista = Record<string, ValorDeCampo>;
 export type ValorDeCampo =
   | string | boolean | null | ValorDeFoto | ValorDeLink | string[] | BlocoRico[] | ItemDeLista[];

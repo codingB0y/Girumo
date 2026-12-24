@@ -50,6 +50,8 @@ function abrirCampos(
     const lido = c.tipo === "lista" ? {} : conteudoSeguro(so, { [c.id]: v });
     if (Object.hasOwn(lido, c.id)) {
       aberto[c.id] = lido[c.id];
+      // No texto em blocos só o bloco estragado cai: quem edita precisa saber antes de salvar por cima.
+      if (c.tipo === "rico" && Array.isArray(v) && (lido[c.id] as unknown[]).length < v.length) avisa();
       continue;
     }
     avisa();

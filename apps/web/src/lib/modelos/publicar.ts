@@ -105,6 +105,13 @@ export function faltaParaPublicar(o: Destinos & {
             : semDestino(campo, valor, o);
       if (pendente) naOrdem.push(pendente);
       else if (aviso) naOrdem.push({ parte, campo: caminho, nome: campo.nome, motivo: "sem_destino", aviso });
+      // As pendências de bloco (`corpo.3`) vêm logo depois do campo.
+      if (campo.tipo === "rico" && Array.isArray(valor)) {
+        valor.forEach((_, i) => {
+          const doBloco = faltas.get(`${caminho}.${i}`);
+          if (doBloco) naOrdem.push(doBloco);
+        });
+      }
       // Lista com pendência própria: os itens só são conferidos depois que ela estiver certa. A promessa não é dela.
       if (campo.tipo === "lista" && !pendente && Array.isArray(valor)) {
         (valor as ItemDeLista[]).forEach((item, i) => vistoriar(parte, campo.item, item, `${caminho}.${i}.`));

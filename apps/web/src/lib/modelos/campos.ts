@@ -10,18 +10,13 @@ import { lerVideo } from "@/lib/bio/video";
 import { ID_PUBLICO_RE } from "@/lib/chat/schema";
 
 import { caminhoValido, PEDACO_RE } from "./caminho";
-import type { Campo, Conteudo, ItemDeLista, Modelo, Pendencia, ValorDeCampo } from "./tipos";
+import { ALT_MAX, BLOCO, blocoVazio, EXEMPLO_RE, ID_DE_MIDIA_RE, SKU_RE } from "./rico/blocos";
+import type { BlocoRico, Campo, Conteudo, ItemDeLista, Modelo, Pendencia, ValorDeCampo } from "./tipos";
 
-/** O id é o caminho no Storage em base64url: passa de 100 caracteres. */
-export const ID_DE_MIDIA_RE = /^[A-Za-z0-9_-]{1,200}$/;
-export const EXEMPLO_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*\.(?:webp|avif|jpg|png|svg)$/;
+export { EXEMPLO_RE, ID_DE_MIDIA_RE };
 export const UUID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-const SKU_RE = /^[A-Za-z0-9._-]{1,64}$/;
-const ALT_MAX = 200;
 const MENSAGEM_MAX = 300;
 const URL_MAX = 500;
-const BLOCO_MAX = 5000;
-const ITENS_DO_BLOCO_MAX = 50;
 
 /** `https:` inteiro, sem usuário e senha; o `href` normalizado, ou null. */
 export function urlHttps(bruto: unknown): string | null {
@@ -55,11 +50,6 @@ const LINK = z.discriminatedUnion("tipo", [
   z.object({ tipo: z.literal("produto"), slug: z.string().max(120).regex(PEDACO_RE) }),
   z.object({ tipo: z.literal("url"), url: normalizado(urlHttps, "Use um endereço que comece com https://.") }),
 ]);
-const BLOCO = z.discriminatedUnion("tipo", [
-  z.object({ tipo: z.enum(["paragrafo", "subtitulo", "citacao"]), texto: z.string().max(BLOCO_MAX) }),
-  z.object({ tipo: z.literal("lista"), itens: z.array(z.string().max(BLOCO_MAX)).max(ITENS_DO_BLOCO_MAX) }),
-]);
-
 /** Texto de uma linha: quebra colada vira espaço. O de várias guarda `\n`. */
 function semQuebra(v: string, linhas: number | undefined): string {
   // Dois passos, e não `\s*[\r\n]+\s*`: aquele é quadrático em texto cheio de espaço.
@@ -119,6 +109,11 @@ function lerCampos(campos: readonly Campo[], bruto: Record<string, unknown>): It
       lido[c.id] = v.map(objeto).filter((i) => i !== null).slice(0, c.max).map((i) => lerCampos(c.item, i));
       continue;
     }
+    // Bloco por bloco: um estragado não leva o texto inteiro.
+    if (c.tipo === "rico") {
+      if (Array.isArray(v)) lido[c.id] = v.flatMap((b) => BLOCO.safeParse(b).data ?? []).slice(0, c.max);
+      continue;
+    }
     const r = esquemaDoCampo(c).safeParse(v);
     if (r.success) lido[c.id] = r.data as ValorDeCampo;
   }
@@ -145,6 +140,20 @@ export function valorDe(c: Conteudo | ItemDeLista, campo: string): ValorDeCampo 
 
 function vazio(v: ValorDeCampo): boolean {
   return v === null || v === undefined || (typeof v === "string" && !v.trim()) || (Array.isArray(v) && v.length === 0);
+}
+
+/** Os blocos de um campo `rico` já gravado. */
+function blocosDe(v: ValorDeCampo | undefined): BlocoRico[] {
+  return Array.isArray(v) ? (v as BlocoRico[]).filter((b) => objeto(b) !== null) : [];
+}
+
+/** O que um bloco ainda não tem para ir ao ar. */
+function faltaNoBloco(b: BlocoRico): Pendencia["motivo"] | null {
+  if (b.tipo === "produto") return b.sku ? null : "falta";
+  if (b.tipo !== "foto") return null;
+  if (!b.foto) return "falta";
+  if ("exemplo" in b.foto) return "exemplo";
+  return b.foto.alt?.trim() ? null : "sem_descricao";
 }
 
 type Vistoria = { parte: string; confirmadas: readonly string[]; vistas: Set<string>; achadas: Pendencia[] };
@@ -174,6 +183,17 @@ function vistoriar(campos: readonly Campo[], c: Conteudo | ItemDeLista, onde: st
       aponta("invalido");
       continue;
     }
+    if (campo.tipo === "rico") {
+      const blocos = blocosDe(valor);
+      if (blocos.every(blocoVazio)) {
+        if (!campo.opcional) aponta("falta");
+        continue;
+      }
+      blocos.forEach((b, i) => {
+        const motivo = faltaNoBloco(b);
+        if (motivo) v.achadas.push({ parte: v.parte, campo: `${onde}${campo.id}.${i}`, nome: campo.nome, motivo });
+      });
+    }
     if (campo.tipo === "lista") {
       (valor as ItemDeLista[]).forEach((item, i) =>
         vistoriar(campo.item, item, `${onde}${campo.id}.${i}.`, `${chave}${campo.id}.`, v));
@@ -200,6 +220,14 @@ export function fotosDoConteudo(campos: readonly Campo[], c: Conteudo | ItemDeLi
         ? (valor as ItemDeLista[]).flatMap((item, i) => fotosDoConteudo(campo.item, item, `${onde}${campo.id}.${i}.`))
         : [];
     }
+    // A foto de um bloco é foto como as outras: é por aqui que a mídia de outra loja é recusada.
+    if (campo.tipo === "rico") {
+      return (Array.isArray(valor) ? (valor as unknown[]) : []).flatMap((b, i) => {
+        const bloco = objeto(b);
+        const midia = bloco?.tipo === "foto" ? objeto(bloco.foto)?.midia : undefined;
+        return typeof midia === "string" ? [{ campo: `${onde}${campo.id}.${i}.foto`, midia }] : [];
+      });
+    }
     const midia = campo.tipo === "foto" ? objeto(valor)?.midia : undefined;
     return typeof midia === "string" ? [{ campo: onde + campo.id, midia }] : [];
   });
@@ -215,7 +243,7 @@ export function midiasGravadas(bruto: unknown, achadas = new Set<string>()): Set
   return achadas;
 }
 
-/** Os SKUs de todo campo `produtos`, também os de dentro de lista: sem repetir, na ordem da tela. */
+/** Os SKUs de todo campo `produtos` e bloco de produto, também os de dentro de lista: sem repetir, na ordem da tela. */
 export function skusDoModelo(m: Modelo, c: Conteudo): string[] {
   const achados = new Set<string>();
   const andar = (campos: readonly Campo[], dono: Conteudo | ItemDeLista): void => {
@@ -223,6 +251,11 @@ export function skusDoModelo(m: Modelo, c: Conteudo): string[] {
       const v = valorDe(dono, campo.id);
       if (!Array.isArray(v)) continue;
       if (campo.tipo === "produtos") (v as string[]).forEach((sku) => achados.add(sku));
+      if (campo.tipo === "rico") {
+        blocosDe(v).forEach((b) => {
+          if (b.tipo === "produto" && b.sku) achados.add(b.sku);
+        });
+      }
       if (campo.tipo === "lista") (v as ItemDeLista[]).forEach((item) => andar(campo.item, item));
     }
   };

@@ -9,21 +9,37 @@ import { Moldura } from "./moldura-do-campo";
 
 type Props = { campo: Extract<Campo, { tipo: "rico" }>; caminho: string; valor: BlocoRico[]; form: Formulario };
 
-const BLOCOS: readonly [BlocoRico["tipo"], string][] = [
+type TipoDeTexto = "paragrafo" | "subtitulo" | "citacao" | "lista";
+
+/** Os blocos que esta tela escreve. Os outros aparecem só com o nome, e ficam como estão. */
+const BLOCOS: readonly [TipoDeTexto, string][] = [
   ["paragrafo", "Parágrafo"],
   ["subtitulo", "Subtítulo"],
   ["citacao", "Citação"],
   ["lista", "Lista"],
 ];
-const NOMES = Object.fromEntries(BLOCOS) as Record<BlocoRico["tipo"], string>;
+const NOMES: Record<BlocoRico["tipo"], string> = {
+  ...(Object.fromEntries(BLOCOS) as Record<TipoDeTexto, string>),
+  foto: "Foto",
+  tabela: "Tabela",
+  produto: "Produto",
+  caixa: "Caixa",
+  chamada: "Chamada",
+  pergunta: "Pergunta",
+};
 
-/** Os tetos do servidor para um bloco (`campos.ts`). */
+/** Os tetos do servidor para um bloco (`rico/blocos.ts`). */
 const BLOCO_MAX = 5000;
+const SUBTITULO_MAX = 200;
+const ITEM_MAX = 2000;
 const LINHAS_MAX = 50;
 
 /** O que foi digitado num bloco de lista, um item por linha, dentro dos tetos. */
 export const itensDoBloco = (texto: string): string[] =>
-  texto.split("\n", LINHAS_MAX).map((linha) => linha.slice(0, BLOCO_MAX));
+  texto.split("\n", LINHAS_MAX).map((linha) => linha.slice(0, ITEM_MAX));
+
+const ehTexto = (b: BlocoRico): b is Extract<BlocoRico, { tipo: TipoDeTexto }> =>
+  BLOCOS.some(([tipo]) => tipo === b.tipo);
 
 export function CampoRico({ campo, caminho, valor, form }: Props) {
   const id = idDoCampo(caminho);
@@ -42,9 +58,13 @@ export function CampoRico({ campo, caminho, valor, form }: Props) {
         {valor.map((bloco, i) => (
           <li key={i} className="grid gap-2 rounded-lg border border-line-200 p-3">
             <div className="flex items-center justify-between gap-2">
-              <label htmlFor={`${id}-${i}`} className="text-13 text-slate-600">
-                {bloco.tipo === "lista" ? "Lista (um item por linha)" : NOMES[bloco.tipo]}
-              </label>
+              {ehTexto(bloco) ? (
+                <label htmlFor={`${id}-${i}`} className="text-13 text-slate-600">
+                  {bloco.tipo === "lista" ? "Lista (um item por linha)" : NOMES[bloco.tipo]}
+                </label>
+              ) : (
+                <span className="text-13 text-slate-600">{NOMES[bloco.tipo]}</span>
+              )}
               <BotoesDeOrdem
                 nome={`bloco ${i + 1}`}
                 base={id}
@@ -56,15 +76,17 @@ export function CampoRico({ campo, caminho, valor, form }: Props) {
                 depoisDeTirar={id}
               />
             </div>
-            <textarea
-              id={`${id}-${i}`}
-              rows={3}
-              maxLength={bloco.tipo === "lista" ? undefined : BLOCO_MAX}
-              className={ENTRADA}
-              value={bloco.tipo === "lista" ? bloco.itens.join("\n") : bloco.texto}
-              onChange={(e) =>
-                trocar(i, bloco.tipo === "lista" ? { tipo: "lista", itens: itensDoBloco(e.target.value) } : { tipo: bloco.tipo, texto: e.target.value })}
-            />
+            {ehTexto(bloco) && (
+              <textarea
+                id={`${id}-${i}`}
+                rows={3}
+                maxLength={bloco.tipo === "lista" ? undefined : bloco.tipo === "subtitulo" ? SUBTITULO_MAX : BLOCO_MAX}
+                className={ENTRADA}
+                value={bloco.tipo === "lista" ? bloco.itens.join("\n") : bloco.texto}
+                onChange={(e) =>
+                  trocar(i, bloco.tipo === "lista" ? { ...bloco, itens: itensDoBloco(e.target.value) } : { ...bloco, texto: e.target.value })}
+              />
+            )}
           </li>
         ))}
       </ol>
