@@ -1,3 +1,4 @@
+import { pendencias } from "../campos";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -242,4 +243,12 @@ test("sem endereço (prévia) o botão de mandar não vai ao ar; o de copiar fic
   const html = desenhar(modeloArtigo, { url: null });
   assert.doesNotMatch(html, /wa\.me\/\?text=/);
   assert.match(html, /data-copiar/);
+});
+
+test("o exemplo não aponta para página que a loja nova não tem: publicar não trava em botão", () => {
+  for (const m of [modeloBlog, modeloArtigo]) {
+    const caminhos = [...JSON.stringify(m.exemplo).matchAll(/"caminho":"([^"]*)"/g)].map((x) => x[1]);
+    assert.deepEqual(caminhos.filter((c) => c !== "/blog"), [], m.id);
+    assert.deepEqual(pendencias(m, m.exemplo, []).filter((p) => !["exemplo"].includes(p.motivo)).map((p) => p.campo), [], m.id);
+  }
 });
