@@ -90,3 +90,18 @@ test("endereço de outra loja ou fora do formato vira motivo; outro erro sobe", 
   tabelas = { "PATCH /rest/v1/site_settings": erro("23514", 'violates check constraint "site_settings_menu_limite"') };
   await assert.rejects(salvarAjustesDoSite("loja-a", { menu: [] }), /menu_limite/);
 });
+
+test("com `seAtualizadoEm`: só grava sobre a versão que foi lida", async () => {
+  tabelas = { "PATCH /rest/v1/site_settings": [] };
+  assert.deepEqual(await salvarAjustesDoSite("loja-a", { marca: {}, seAtualizadoEm: LINHA.updated_at }), { ok: false, motivo: "mudou" });
+  const [c] = chamadas;
+  assert.equal(c.url.searchParams.get("tenant_id"), "eq.loja-a");
+  assert.equal(c.url.searchParams.get("updated_at"), `eq.${LINHA.updated_at}`);
+  assert.equal(chamadas.length, 1);
+});
+
+test("`seAtualizadoEm: null` (loja sem linha): só cria; se outra pessoa criou antes, 'mudou'", async () => {
+  tabelas = { "POST /rest/v1/site_settings": erro("23505", 'duplicate key value violates unique constraint "site_settings_pkey"') };
+  assert.deepEqual(await salvarAjustesDoSite("loja-a", { endereco: "loja-exemplo", seAtualizadoEm: null }), { ok: false, motivo: "mudou" });
+  assert.deepEqual(chamadas.map((c) => c.metodo), ["POST"]);
+});

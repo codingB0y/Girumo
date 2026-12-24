@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { caminhoValido, enderecoNoLugar } from "./caminho";
+import { caminhoValido, enderecoNoLugar, PEDACO_RE, slugDaCategoria } from "./caminho";
 
 const L = "loja-exemplo";
 
@@ -23,4 +23,13 @@ test("caminho torto nunca vira link para fora da loja", () => {
     assert.equal(enderecoNoLugar({ uso: "principal", loja: L }, ruim), "/", ruim);
   }
   for (const bom of ["/", "/vip", "/a-b/c1"]) assert.equal(caminhoValido(bom), true, bom);
+});
+
+test("o slug da categoria: acento, barra, nome curto e vazio viram um pedaço de caminho", () => {
+  assert.equal(slugDaCategoria("Bebê & Recém-nascido"), "bebe-recem-nascido");
+  assert.equal(slugDaCategoria("Meninos/Meninas"), "meninos-meninas");
+  assert.equal(slugDaCategoria("RN"), "rn");
+  assert.equal(slugDaCategoria("★★"), "categoria");
+  assert.equal(slugDaCategoria("a".repeat(39) + " b"), "a".repeat(39));
+  for (const nome of ["Bebê", "Meninos/Meninas", "★★", "  -x- "]) assert.match(slugDaCategoria(nome), PEDACO_RE);
 });

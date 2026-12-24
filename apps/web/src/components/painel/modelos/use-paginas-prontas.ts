@@ -55,7 +55,7 @@ export function usePaginasProntas(): Prontas | null {
   }
 
   if (lida?.tipo === "ok") {
-    return { tipo: "ok", modelos: lida.modelos, paginas: lida.paginas, criando, erro, aoUsar: (m) => void usar(m) };
+    return { tipo: "ok", modelos: lida.modelos, paginas: lida.paginas, marca: lida.marca, criando, erro, aoUsar: (m) => void usar(m) };
   }
   return lida ? { tipo: "falhou", aoTentarDeNovo: () => void carregar() } : null;
 }

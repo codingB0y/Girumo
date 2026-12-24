@@ -37,7 +37,8 @@ const securityHeaders = [
       // que renderizam por request usam nonce (src/lib/security/csp.ts).
       `script-src 'self' 'unsafe-inline'${EVAL_IN_DEV} https://js.stripe.com`,
       "style-src 'self' 'unsafe-inline'",
-      `img-src 'self' data: blob: https://*.supabase.co ${CDN_DOS_ANEXOS}`,
+      // i.ytimg.com: a capa do vídeo no editor das páginas-modelo (o campo de vídeo é um link do YouTube).
+      `img-src 'self' data: blob: https://*.supabase.co https://i.ytimg.com ${CDN_DOS_ANEXOS}`,
       // media-src não existia (caía no default-src 'self'): vídeo/áudio do Instagram e a prévia local (blob:) do envio.
       // https://*.supabase.co: o vídeo do bloco Foto ou vídeo, por link assinado do Storage da loja.
       `media-src 'self' blob: https://*.supabase.co ${CDN_DOS_ANEXOS}`,
@@ -120,6 +121,8 @@ const cacheDoCarregador = [{ key: "Cache-Control", value: "public, max-age=600, 
 const cacheDaConversa = [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }];
 
 const nextConfig: NextConfig = {
+  // Foto de produto das páginas-modelo (`imagemDoProduto`): só o host das fotos da Yampi, nada de `https://**`.
+  images: { remotePatterns: [{ protocol: "https", hostname: "images.yampi.me" }] },
   turbopack: {
     root: process.cwd(),
   },
