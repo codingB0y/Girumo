@@ -13,7 +13,7 @@ import { TRAVA_MS, type AvisoDePedido, type EstadoDaAtualizacao, type LojaParaAt
 
 const TABELA = "store_product_sync";
 const COLUNAS =
-  "tenant_id, started_at, finished_at, completed_at, round_started_at, next_page, read_count, saved_count, skipped_count, odd_fields, last_error, events_after, previous_round_at";
+  "tenant_id, started_at, finished_at, completed_at, round_started_at, next_page, read_count, saved_count, skipped_count, odd_fields, last_error, events_after, previous_round_at, alias";
 const LOTE = 200;
 const EVENTOS_DE_PEDIDO = EVENTOS_YAMPI.filter((e) => e.startsWith("order."));
 
@@ -31,6 +31,7 @@ type Linha = {
   last_error: string | null;
   events_after: string | null;
   previous_round_at: string | null;
+  alias: string | null;
 };
 
 const paraEstado = (l: Linha): EstadoDaAtualizacao => ({
@@ -45,6 +46,7 @@ const paraEstado = (l: Linha): EstadoDaAtualizacao => ({
   completedAt: l.completed_at,
   eventsAfter: l.events_after,
   previousRoundAt: l.previous_round_at,
+  alias: l.alias,
 });
 
 const COLUNA_DE = {
@@ -59,6 +61,7 @@ const COLUNA_DE = {
   completedAt: "completed_at",
   eventsAfter: "events_after",
   previousRoundAt: "previous_round_at",
+  alias: "alias",
 } as const satisfies Record<keyof EstadoDaAtualizacao, string>;
 
 async function garantirLinha(tenantId: string): Promise<void> {
@@ -170,18 +173,18 @@ export async function listarLojasParaAtualizar(): Promise<LojaParaAtualizar[]> {
     .sort((a, b) => (a.startedAt ? Date.parse(a.startedAt) : 0) - (b.startedAt ? Date.parse(b.startedAt) : 0));
 }
 
-/** O `payload` tem dado pessoal: quem chama só tira os itens, e nada dele vai para log. */
+/** O `payload` tem dado pessoal: daqui só saem os itens do pedido. */
 export async function listarAvisosDePedido(tenantId: string, depoisDe: string, limite: number): Promise<AvisoDePedido[]> {
   const { data, error } = await getSupabaseAdmin()
     .from("yampi_events")
-    .select("received_at, payload")
+    .select("received_at, itens:payload->resource->items->data")
     .eq("tenant_id", tenantId)
     .in("event", EVENTOS_DE_PEDIDO)
     .gt("received_at", depoisDe)
     .order("received_at", { ascending: true })
     .limit(limite);
   if (error) throw new Error(error.message);
-  return ((data ?? []) as Array<{ received_at: string; payload: unknown }>).map((l) => ({ receivedAt: l.received_at, payload: l.payload }));
+  return ((data ?? []) as unknown as Array<{ received_at: string; itens: unknown }>).map((l) => ({ receivedAt: l.received_at, itens: l.itens }));
 }
 
 export async function andarCursorDosAvisos(tenantId: string, ate: string): Promise<void> {

@@ -47,14 +47,22 @@ const lista = (v: unknown): unknown[] | null => {
   return Array.isArray(d) ? d : null;
 };
 const vazio = (v: unknown) => v === undefined || v === null || v === "";
-const texto = (v: unknown, teto: number): string | null => (typeof v === "string" && v.trim() ? v.trim().slice(0, teto).trim() : null);
+/** Sem caractere de controle (o Postgres recusa o NUL) e sem partir um par substituto no corte. */
+function texto(v: unknown, teto: number): string | null {
+  if (typeof v !== "string") return null;
+  const limpo = v.toWellFormed().replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
+  return Array.from(limpo).slice(0, teto).join("").trim() || null;
+}
+const bruto = (v: unknown): number =>
+  typeof v === "number" ? v : typeof v === "string" && /^-?\d+(\.\d+)?$/.test(v.trim()) ? Number(v) : NaN;
+/** Preço, estoque, medida: o teto cabe em `numeric(12,…)`. */
 const numero = (v: unknown): number | null => {
-  const n = typeof v === "number" ? v : typeof v === "string" && /^-?\d+(\.\d+)?$/.test(v.trim()) ? Number(v) : NaN;
+  const n = bruto(v);
   return Number.isFinite(n) && Math.abs(n) < 1e9 ? n : null;
 };
 const id = (v: unknown): number | null => {
-  const n = numero(v);
-  return n !== null && Number.isSafeInteger(n) && n > 0 ? n : null;
+  const n = bruto(v);
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
 };
 const centavos = (n: number) => Math.round(n * 100) / 100;
 
@@ -109,14 +117,18 @@ function fotosDe(valor: unknown, alt: string, estranhos: Set<string>, campo: str
   return fotos;
 }
 
-/** Link de compra `https://<pagamento da loja>/r/<token>`: daqui saem o host e, se faltar no SKU, o token. */
+/**
+ * Link de compra `https://<pagamento da loja>/r/<token>`: daqui saem o host e, se faltar no SKU, o token. Outro caminho,
+ * ou token diferente do do SKU, não vira host: é para lá que a compra vai. O servidor nunca busca esse endereço.
+ */
 function checkoutDe(sku: Obj, estranhos: Set<string>): { checkoutHost: string | null; checkoutToken: string | null } {
   const doSku = typeof sku.token === "string" && TOKEN.test(sku.token) ? sku.token : null;
   if (!doSku) estranhos.add("skus.token");
   const url = urlHttps(sku.purchase_url);
-  if (!url) estranhos.add("skus.purchase_url");
   const daUrl = url?.pathname.match(/^\/r\/([A-Za-z0-9]{4,32})$/)?.[1] ?? null;
-  return { checkoutHost: url?.hostname ?? null, checkoutToken: doSku ?? daUrl };
+  const bate = daUrl !== null && (doSku === null || doSku === daUrl);
+  if (!bate) estranhos.add("skus.purchase_url");
+  return { checkoutHost: bate ? url!.hostname : null, checkoutToken: doSku ?? daUrl };
 }
 
 function skusDoProduto(produto: Obj, estranhos: Set<string>): SkuLido[] {

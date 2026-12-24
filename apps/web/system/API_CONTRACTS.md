@@ -749,7 +749,7 @@ Estrito: qualquer outra chave (preço, estoque…) → 400. `200 { vitrine }`, `
 ### POST /api/site/produtos/atualizar
 
 "Atualizar agora". `200 { parcial, lidos, pulados }` (`parcial`: o resto continua pelo cron) · `409` sem Yampi ·
-`429` em andamento ou há menos de 2 min · `502` a Yampi falhou · `503` sem a chave de cifra.
+`429` em andamento, há menos de 2 min ou com muitas lojas atualizando · `502` a Yampi falhou · `503` sem a chave de cifra.
 
 ### GET /api/cron/produtos
 
@@ -757,4 +757,6 @@ Estrito: qualquer outra chave (preço, estoque…) → 400. `200 { vitrine }`, `
 hora em hora. Resposta só com contagens.
 
 Produto apagado na Yampi só some (`active = false`) depois de **duas** leituras completas seguidas sem ele (até ~2 h):
-a paginação por posição desliza quando o catálogo muda no meio. Leitura vazia ou ilegível nunca apaga nada.
+a paginação por posição desliza quando o catálogo muda no meio. Leitura vazia ou ilegível nunca apaga nada. Trocar de conta
+da Yampi tira os produtos da conta anterior na primeira leitura. `checkoutHost` e as URLs de foto vêm de fora: o servidor
+nunca os busca.

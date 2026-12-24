@@ -72,6 +72,8 @@ create table if not exists public.store_product_sync (
   last_error       text,
   -- Cursor dos avisos de pedido (yampi_events.received_at) já usados na baixa de estoque.
   events_after     timestamptz,
+  -- Conta da Yampi de onde vieram os produtos: trocou, os antigos saem na hora.
+  alias            text,
   constraint store_product_sync_pagina_positiva check (next_page >= 1)
 );
 comment on table public.store_product_sync is

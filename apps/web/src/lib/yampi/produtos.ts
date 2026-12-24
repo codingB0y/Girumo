@@ -23,6 +23,9 @@ export const TRAVA_MS = 5 * 60_000;
 /** O cron roda a cada 5 min e atualiza de hora em hora. */
 const ATUALIZAR_A_CADA_MS = 55 * 60_000;
 const AVISOS_POR_VOLTA = 100;
+/** Um aviso cabe milhares de itens; o que passar disto fica com a leitura do catálogo. */
+const ITENS_POR_AVISO = 200;
+const BAIXAS_POR_VOLTA = 500;
 /** Mais velho que isto, a leitura do catálogo de hora em hora já cobriu. */
 const AVISOS_DE_ANTES_MS = 3_600_000;
 
@@ -61,13 +64,16 @@ export type EstadoDaAtualizacao = {
   eventsAfter: string | null;
   /** Começo da última leitura completa: só some o que ficou de fora dela E da seguinte. */
   previousRoundAt: string | null;
+  /** Conta da Yampi de onde vieram os produtos. */
+  alias: string | null;
 };
 
 export type LojaParaAtualizar = Pick<EstadoDaAtualizacao, "startedAt" | "roundStartedAt" | "lastError" | "eventsAfter"> & {
   tenantId: string;
 };
 
-export type AvisoDePedido = { receivedAt: string; payload: unknown };
+/** Só os itens do aviso: o resto dele é dado de cliente e nem sai do banco. */
+export type AvisoDePedido = { receivedAt: string; itens: unknown };
 
 export type DepsDeProdutos = {
   agora: () => number;
@@ -154,7 +160,9 @@ export async function atualizarProdutosDaLoja(
 
   const { token, estado } = trava;
   const inicio = deps.agora();
-  const continuando = estado.roundStartedAt !== null && inicio - Date.parse(estado.roundStartedAt) < VALIDADE_DO_CURSOR_MS;
+  // Outra conta da Yampi: os produtos da antiga (e o link de compra deles) saem já.
+  const trocouDeConta = estado.alias !== null && estado.alias !== conexao.alias;
+  const continuando = !trocouDeConta && estado.roundStartedAt !== null && inicio - Date.parse(estado.roundStartedAt) < VALIDADE_DO_CURSOR_MS;
   const rodada = continuando ? estado.roundStartedAt! : new Date(inicio).toISOString();
   let pagina = continuando ? estado.nextPage : 1;
   const total = continuando
@@ -163,6 +171,10 @@ export async function atualizarProdutosDaLoja(
   const estranhos = new Set(continuando ? estado.estranhos : []);
 
   try {
+    if (trocouDeConta) await deps.desativarNaoVistos(tenantId, new Date(inicio).toISOString());
+    if (trocouDeConta || estado.alias === null) {
+      await deps.gravarAndamento(tenantId, token, { alias: conexao.alias, previousRoundAt: null, roundStartedAt: null, nextPage: 1 });
+    }
     const porProduto = await deps.slugs(tenantId);
     const usados = new Set(porProduto.values());
     for (;;) {
@@ -196,7 +208,7 @@ export async function atualizarProdutosDaLoja(
       if (lida.ultima) {
         if (nadaLido) return { ...resultado, resultado: "erro" };
         // Paginação por posição desliza quando o catálogo muda no meio: uma falta só não basta.
-        if (estado.previousRoundAt) await deps.desativarNaoVistos(tenantId, estado.previousRoundAt);
+        if (estado.previousRoundAt && !trocouDeConta) await deps.desativarNaoVistos(tenantId, estado.previousRoundAt);
         return resultado;
       }
       if (resultado.paginas >= (o.maxPaginas ?? PAGINAS_POR_RODADA) || deps.agora() - inicio > ORCAMENTO_DA_LOJA_MS) {
@@ -205,14 +217,16 @@ export async function atualizarProdutosDaLoja(
     }
   } catch (e) {
     console.error(`[produtos] loja ${tenantId}: ${e instanceof YampiErro ? e.message : e instanceof Error ? e.name : "erro"}`);
+    const status = e instanceof YampiErro ? e.status : null;
     // 4xx numa página adiante (catálogo encolheu) repetiria para sempre: recomeça. 401 e 429 guardam o cursor.
-    const recomecar = pagina > 1 && e instanceof YampiErro && e.status >= 400 && e.status < 500 && e.status !== 401 && e.status !== 429;
+    const recomecar = pagina > 1 && status !== null && status >= 400 && status < 500 && status !== 401 && status !== 429;
     await deps.gravarAndamento(tenantId, token, {
       roundStartedAt: recomecar ? null : rodada,
       nextPage: recomecar ? 1 : pagina,
-      lastError: erroGravavel(e),
+      // Limite de chamadas não é defeito: sem erro gravado, o cron continua na volta seguinte.
+      lastError: status === 429 ? null : erroGravavel(e),
     });
-    return { ...resultado, resultado: "erro" };
+    return { ...resultado, resultado: status === 429 ? "parcial" : "erro" };
   } finally {
     await deps.soltarTrava(tenantId, token);
   }
@@ -227,19 +241,21 @@ export async function baixarEstoqueDaLoja(tenantId: string, deps: DepsDeProdutos
   const piso = deps.agora() - AVISOS_DE_ANTES_MS;
   const de = depoisDe && Date.parse(depoisDe) > piso ? depoisDe : new Date(piso).toISOString();
   const avisos = await deps.avisosDePedido(tenantId, de, AVISOS_POR_VOLTA);
-  let baixas = 0;
+  const ultimo = avisos.at(-1);
+  if (!ultimo) return 0;
+  // Do mais velho para o mais novo: fica um valor por SKU, o último.
+  const porSku = new Map<number, { estoque: number | null; receivedAt: string }>();
   for (const aviso of avisos) {
-    const itens = (aviso.payload as { resource?: { items?: { data?: unknown } } } | null)?.resource?.items?.data;
-    for (const item of Array.isArray(itens) ? itens : []) {
+    for (const item of Array.isArray(aviso.itens) ? aviso.itens.slice(0, ITENS_POR_AVISO) : []) {
       const lido = lerSkuDoItem(item);
-      if (!lido) continue;
-      await deps.baixarEstoque(tenantId, lido.skuId, lido.estoque, aviso.receivedAt);
-      baixas += 1;
+      if (lido) porSku.set(lido.skuId, { estoque: lido.estoque, receivedAt: aviso.receivedAt });
     }
   }
-  const ultimo = avisos.at(-1);
-  if (ultimo) await deps.andarCursorDosAvisos(tenantId, ultimo.receivedAt);
-  return baixas;
+  // O cursor anda antes: se a função morrer no meio, a volta seguinte não fica presa nos mesmos avisos.
+  await deps.andarCursorDosAvisos(tenantId, ultimo.receivedAt);
+  const baixas = [...porSku].slice(0, BAIXAS_POR_VOLTA);
+  for (const [skuId, b] of baixas) await deps.baixarEstoque(tenantId, skuId, b.estoque, b.receivedAt);
+  return baixas.length;
 }
 
 /** Nunca lida, há mais de 55 min, ou com rodada pela metade que não parou em erro. */
@@ -264,6 +280,7 @@ export async function executarCronProdutos(
     console.error(`[produtos/cron] loja ${tenantId}: ${e instanceof Error ? e.name : "erro"}`);
   };
   for (const loja of await lojas()) {
+    if (deps.agora() - inicio > ORCAMENTO_DO_CRON_MS) break;
     // A baixa e a atualização falham cada uma por si.
     try {
       resumo.baixas += await baixarEstoqueDaLoja(loja.tenantId, deps, loja.eventsAfter);
@@ -272,7 +289,7 @@ export async function executarCronProdutos(
     }
     try {
       const agora = deps.agora();
-      if (!naHora(loja, agora) || paginas >= PAGINAS_POR_EXECUCAO || agora - inicio > ORCAMENTO_DO_CRON_MS) continue;
+      if (!naHora(loja, agora) || paginas >= PAGINAS_POR_EXECUCAO) continue;
       const r = await atualizarProdutosDaLoja(loja.tenantId, deps, {
         maxPaginas: Math.min(PAGINAS_POR_RODADA, PAGINAS_POR_EXECUCAO - paginas),
       });

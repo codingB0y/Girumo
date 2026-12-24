@@ -23,7 +23,7 @@ type Fake = DepsDeProdutos & {
 function fake(paginas: (n: number) => unknown): Fake {
   const f = {
     produtos: new Map(),
-    estado: { roundStartedAt: null, nextPage: 1, lidos: 0, gravados: 0, pulados: 0, estranhos: [], startedAt: null, lastError: null, eventsAfter: null, previousRoundAt: null },
+    estado: { roundStartedAt: null, nextPage: 1, lidos: 0, gravados: 0, pulados: 0, estranhos: [], startedAt: null, lastError: null, eventsAfter: null, previousRoundAt: null, alias: null },
     travado: false,
     chamadas: [] as number[],
     relogio: Date.parse("2026-12-25T10:00:00Z"),
@@ -226,24 +226,55 @@ test("SKU repetido na página entra uma vez só", async () => {
 
 const aviso = (receivedAt: string, ...itens: Array<[number, number]>) => ({
   receivedAt,
-  payload: { event: "order.created", resource: { customer: { data: { name: "Cliente" } }, items: { data: itens.map(([id, n]) => ({ sku_id: id, sku: { data: { quantity_managed: true, total_in_stock: n } } })) } } },
+  itens: itens.map(([id, n]) => ({ sku_id: id, sku: { data: { quantity_managed: true, total_in_stock: n } } })),
 });
 
-test("baixa de estoque: aplica o estoque do aviso em ordem e anda o cursor", async () => {
+test("baixa de estoque: uma gravação por SKU, com o aviso mais novo, e o cursor anda", async () => {
   const f = fake(() => pagina([]));
   const feitas: unknown[] = [];
   const desde: string[] = [];
   f.relogio = Date.parse("2026-12-25T09:30:00Z");
   f.avisosDePedido = async (_t, depoisDe) => (desde.push(depoisDe), [aviso("2026-12-25T09:00:00Z", [10, 3]), aviso("2026-12-25T09:05:00Z", [10, 2], [20, 0])]);
   f.baixarEstoque = async (tenant, skuId, estoque, antesDe) => void feitas.push([tenant, skuId, estoque, antesDe]);
-  assert.equal(await baixarEstoqueDaLoja("loja-a", f, null), 3);
+  assert.equal(await baixarEstoqueDaLoja("loja-a", f, null), 2);
   assert.equal(f.estado.eventsAfter, "2026-12-25T09:05:00Z");
-  assert.deepEqual(feitas, [
-    ["loja-a", 10, 3, "2026-12-25T09:00:00Z"], ["loja-a", 10, 2, "2026-12-25T09:05:00Z"], ["loja-a", 20, 0, "2026-12-25T09:05:00Z"],
-  ]);
+  assert.deepEqual(feitas, [["loja-a", 10, 2, "2026-12-25T09:05:00Z"], ["loja-a", 20, 0, "2026-12-25T09:05:00Z"]]);
   // Cursor parado há dias: os avisos velhos ficam com a leitura do catálogo.
   await baixarEstoqueDaLoja("loja-a", f, "2026-11-01T00:00:00Z");
   assert.ok(desde[1] >= "2026-12-25T08:30");
+});
+
+test("aviso gigante não vira milhares de gravações", async () => {
+  const f = fake(() => pagina([]));
+  let gravacoes = 0;
+  f.avisosDePedido = async () => Array.from({ length: 10 }, (_, a) => aviso("2026-12-25T10:00:00Z", ...Array.from({ length: 1000 }, (_, i): [number, number] => [a * 1000 + i + 1, 1])));
+  f.baixarEstoque = async () => void (gravacoes += 1);
+  await baixarEstoqueDaLoja("loja-a", f, null);
+  assert.equal(gravacoes, 500);
+});
+
+test("429 não é erro que espera uma hora: a rodada continua na volta seguinte", async () => {
+  let limite = false;
+  const f = fake((n) => {
+    if (limite && n > 1) throw new YampiErro(429, "Yampi: HTTP 429 em /catalog/products");
+    return pagina([produto(n)], 2);
+  });
+  limite = true;
+  assert.equal((await rodar(f)).resultado, "parcial");
+  assert.deepEqual([f.estado.nextPage, f.estado.lastError], [2, null]);
+});
+
+test("trocou a conta Yampi: os produtos da conta antiga saem na hora e o cursor recomeça", async () => {
+  let alias = "loja-exemplo";
+  const f = fake((n) => pagina([produto(alias === "loja-exemplo" ? n : n + 5)], 2));
+  f.conexao = async () => ({ tenantId: "loja-a", alias }) as ConexaoYampi;
+  await rodar(f);
+  await rodar(f, { maxPaginas: 1 });
+  alias = "outra-conta";
+  f.chamadas.length = 0;
+  await rodar(f);
+  assert.deepEqual(f.chamadas, [1, 2]);
+  assert.deepEqual(ativos(f), [60, 70]);
 });
 
 test("cron: só as lojas da lista; a atualização de hora em hora e o estoque a cada volta", async () => {

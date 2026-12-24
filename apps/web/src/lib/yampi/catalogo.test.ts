@@ -107,6 +107,24 @@ test("página vazia antes do fim anunciado é erro, não fim", () => {
   assert.throws(() => lerPaginaDoCatalogo(resposta([], { total_pages: 3 }), 2), /vazia/);
 });
 
+test("id grande da Yampi não some", () => {
+  assert.equal(comSku({ id: 3_862_774_451 }).skus[0].skuId, 3_862_774_451);
+});
+
+test("nome cortado no teto não parte um caractere nem leva NUL (o banco recusaria o lote)", () => {
+  const nome = comSku({ title: `\u0000${"a".repeat(199)}😀fim` }).skus[0].nome;
+  assert.equal(nome.isWellFormed(), true);
+  assert.doesNotMatch(nome, /\u0000/);
+});
+
+test("host do pagamento só vem de um link de compra que bate com o token", () => {
+  for (const url of ["https://outro.exemplo.com/pagina", "https://pag.exemplo.com/r/OUTRO12345"]) {
+    const r = comSku({ purchase_url: url });
+    assert.equal(r.skus[0].checkoutHost, null, url);
+    assert.ok(r.estranhos.includes("skus.purchase_url"));
+  }
+});
+
 test("item do aviso de pedido: SKU e estoque de agora", () => {
   assert.deepEqual(lerSkuDoItem({ sku_id: 101, sku: { data: { ...SKU, total_in_stock: 2 } } }), { skuId: 101, estoque: 2 });
   assert.deepEqual(lerSkuDoItem({ sku_id: 101, sku: { data: { quantity_managed: false } } }), { skuId: 101, estoque: null });
