@@ -1,0 +1,7 @@
+# Todo .sql desta pasta roda em todo PR, contra o banco local do job `e2e` (infra/e2e/conferencias-sql.sh).
+# Aqui fica o que NAO roda, e por que. Formato: <script, sem .sql> <motivo>.
+#
+# Script que so ficou velho nao entra aqui: conserta. Lista de fora e para o que nao tem como ser gate.
+authenticated-sem-escrita-prova termina em erro de proposito ("PROVA OK (desfeita)"): e para rodar a mao, antes e depois de mexer em privilegio
+automation-e2e-observacao so observa um teste manual feito em producao, sem conferir nada, e usa o valor `pending`, que saiu do enum
+rls-smoke-check e um roteiro para o SQL Editor: inteiro em comentario, a espera de dois usuarios reais. Quem prova o isolamento e rls-isolation-test

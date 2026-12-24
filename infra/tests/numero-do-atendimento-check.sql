@@ -159,15 +159,14 @@ begin
   end if;
 end $$;
 
--- 5) Contrato: os corpos são os desta migração (md5 normalizado, como na trava), security definer com
---    search_path e execute só do service_role.
+-- 5) Contrato: o corpo do disjuntor é o desta migração (md5 normalizado, como na trava), security definer
+--    com search_path e execute só do service_role. enqueue_broadcast e instance_caps foram reescritas
+--    depois; o md5 delas mora em envio-pelo-avisos-check e em convalescenca-check.
 do $$
 begin
   if exists (
     select 1
       from (values
-        ('app.enqueue_broadcast(uuid,uuid)', '568df07ab69fc81d8473e724b81c69b4'),
-        ('app.instance_caps(uuid)', 'e60de0eda8f02f171ec9cd2739cd0a7c'),
         ('public.avaliar_disjuntor_saidas(uuid)', '448edbce30d6ac74449ba9b7be6980ee')) as f(sig, md5)
       left join pg_proc p on p.oid = to_regprocedure(f.sig)
      where p.oid is null

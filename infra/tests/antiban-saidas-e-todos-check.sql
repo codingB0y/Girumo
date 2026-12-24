@@ -26,7 +26,8 @@ insert into public.groups (tenant_id, whatsapp_group_id, name, is_admin, members
   ('7a0b0000-0000-4000-8000-000000000001', 'check-terceiro@g.us', 'Check terceiro', false, 1000);
 
 -- 1) Contrato: funções com security definer, search_path e execute só do service_role; tabela do
---    disjuntor fora do alcance de anon/authenticated; corpo do claim = o da migração.
+--    disjuntor fora do alcance de anon/authenticated. O md5 do corpo do claim mora em
+--    convalescenca-check: 20261105130000 reescreveu a função.
 do $$
 begin
   if exists (
@@ -54,12 +55,6 @@ begin
 
   if app.mention_all_daily_budget() <> 0 then
     raise exception 'FALHOU: orçamento de @todos diferente de 0 (20261103120000)';
-  end if;
-
-  if (select md5(btrim(regexp_replace(regexp_replace(p.prosrc, '--[^\n]*', '', 'g'), '\s+', ' ', 'g')))
-        from pg_proc p where p.oid = to_regprocedure('app.claim_send_commands(integer,uuid)'))
-     <> 'e129ff5b504e8e86122f5fdf53bb1955' then
-    raise exception 'FALHOU: corpo de app.claim_send_commands difere da migração 20261023120000';
   end if;
 end $$;
 
