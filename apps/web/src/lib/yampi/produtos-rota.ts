@@ -2,7 +2,7 @@ import "server-only";
 
 import { hasPermission, type Action, type TenantRole } from "@/lib/permissions";
 import { getRouteTenantContext } from "@/lib/route-tenant-context";
-import { siteLigado } from "@/lib/stores/store-product-sync";
+import { getSiteEnabled } from "@/lib/stores/tenant-settings";
 
 import { respostaYampi } from "./rota";
 
@@ -19,7 +19,7 @@ export async function lojaDosProdutos(
     if (!ctx.role || ctx.role === "seller" || (acao && !hasPermission(ctx.role, acao))) {
       return respostaYampi({ error: "Sem permissão para esta ação." }, 403);
     }
-    if (!(await siteLigado(ctx.tenantId))) return respostaYampi({ error: "Páginas prontas não liberadas para a loja." }, 403);
+    if (!(await getSiteEnabled(ctx.tenantId))) return respostaYampi({ error: "Páginas prontas não liberadas para a loja." }, 403);
     return { tenantId: ctx.tenantId, role: ctx.role };
   } catch (e) {
     if (e instanceof Response) return e;

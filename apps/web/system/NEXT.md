@@ -3,6 +3,8 @@
 > Status 2026-06-24: plano legado. A migracao atual usa Supabase Auth, Supabase Postgres/RLS/Storage,
 > Stripe e engine em VPS/Coolify. Prisma, Neon e Asaas nao sao mais o caminho alvo.
 
+> **Série Jornada:** a passagem de cada PR está em [`jornada/`](jornada/README.md), um arquivo por PR.
+
 ---
 
 # 📍 COMECE AQUI — estado em 2026-07-29
@@ -581,7 +583,7 @@ branch `feat/google-ads-conectar-tela`.
 - `journey_merge` (o botão "Unir") não tem o teto de cinco telefones; o teto vale para o que o `journey_identify` junta;
 - e-mail que só chegou por `cadastro`, `formulario` ou `chat` não é prova: não conta no teto e não junta com quem tem
   telefone ou provedor (vira `shared`). Quando uma porta forte traz o mesmo e-mail da mesma pessoa, passa a valer;
-- a faxina não apaga página nem visitante que respondeu "só medir": o teto de 500 páginas não se libera sozinho (T4);
+- a faxina não apaga o visitante que respondeu "só medir" (a página parada, desde o V1, ela apaga);
 - `journey_clean` roda uma por vez: se outra estiver no ar, devolve zeros;
 - erros têm texto fixo, sem dado: `corpo_invalido`, `chave_invalida`, `via_invalida`, `pessoa_nao_encontrada`,
   `prazo_invalido`. `CHECK` direto na tabela traz a linha no erro do Postgres: gravar sempre pela função;
@@ -589,17 +591,42 @@ branch `feat/google-ads-conectar-tela`.
   migração e a pessoa com `for no key update` (`for update` dá impasse com `journey_ingest`), e roda
   `infra/tests/jornada-rastro-check.sql` e `infra/tests/jornada-rastro-concorrencia.sh`.
 
-## HANDOFF → Jornada M7, produtos da Yampi
+**J3, coletor.** `POST /api/p/j`, `POST /api/p/j/contato`, `GET /api/p/j/c/<chave>` (contrato em `API_CONTRACTS.md`), stores
+`jornada-sites.ts` e `jornada-visitas.ts`, e o botão "Jornada" na tela da loja no admin. Nenhuma loja ligada. Para quem vem
+depois:
+- as duas rotas de escrita respondem 204 antes de olhar a loja: recusa só se vê no banco (nada gravado) ou no log;
+- `dominios` da configuração traz também os sites dos chats da loja e o par `www.` de cada um. O domínio próprio vai exato;
+- `origemParaCadastro(loja, visitante, { whatsapp, emailHash })`: **passe a pessoa** sempre que for gravar em
+  `site_captures` (M3), senão a volta sem campanha apaga o anúncio do cadastro anterior nos relatórios de hoje. A linha
+  nova que herda a origem conta 90 dias de novo a partir dela;
+- `identificar` devolve `null` quando nenhuma chave serve (só o telefone da própria loja, só chave repartida);
+- `contato` aceita `cv` e `o` opcionais: a etiqueta (J4) deve mandar `o` se o primeiro pacote ainda não saiu;
+- `lojaPelaChave`, `jornadaLigada` e `enderecosDaLoja` têm cache de 5 min por instância; quem muda configuração chama
+  `esquecerJornada` (`salvarSite` já chama). `journey_sites.own_keys` ainda não é preenchida por ninguém (T4).
 
-Contrato em `API_CONTRACTS.md` ("Produtos da Yampi"). Para quem vem depois:
-- M8: a tela usa `GET`/`PATCH`/`POST /api/site/produtos…`; o host das fotos (`images.yampi.me`, conferir no banco) entra
-  no `img-src` do painel;
-- M9a/M9b: preço, estoque, link e medidas saem de `listarItensDoCarrinho`; nunca do navegador;
-- M8: `PATCH` troca a vitrine inteira (mandar sempre `visivel`); a vitrine é por SKU, então um produto com 5 tamanhos
-  pede 5 gravações;
-- M11: o nome do produto sem a variação não é guardado (`nome` é o título do SKU);
-- M10–M13: `listarProdutosDaPagina`, `listarProdutosDaCategoria`, `lerProdutoPorSlug`. O slug não muda quando o nome
-  muda na Yampi;
-- o formato do catálogo ainda não foi visto numa loja de verdade (P7). Depois de ligar a primeira, conferir:
-  `select read_count, saved_count, skipped_count, odd_fields, last_error, completed_at from store_product_sync;`
-  `select distinct split_part(f->>'url', '/', 3) from store_products, jsonb_array_elements(images) f;`
+## HANDOFF → Jornada, modelos de página: banco (M1) — 24/12/2026
+
+Tabelas `site_settings`, `site_pages`, `site_page_versions` e `site_redirects`, a RPC `site_publish`,
+`site_captures.tags` e `tenant_settings.site_enabled` (nasce `false`). Stores: `lib/stores/site-ajustes.ts` e
+`lib/stores/site-paginas.ts`. Nenhuma página é servida ainda. Para quem vem depois:
+- nem as stores nem `site_publish` olham `site_enabled`: quem confere é a rota (`getSiteEnabled`, M2);
+- `site_pages.published` e `site_page_versions.content` têm a mesma forma: `{ conteudo, escondidas, versao_do_modelo }`.
+  A visita lê só daí (`paginaNoAr`); `draft`, `hidden` e `model_version` são do rascunho. `seo`, `path`, `name` e a pausa
+  valem ao salvar;
+- as stores devolvem `marca`, conteúdo e `busca` crus: o M2 valida com os tipos de `lib/modelos/tipos.ts`;
+- `site_publish` levanta `versao` (rev velho) e `pagina_nao_encontrada`. Voltar versão = gravar o conteúdo dela no
+  rascunho (e as partes escondidas) e publicar;
+- caminho reservado e formato moram no CHECK de `site_pages` (e de `site_redirects.to_path`). Endereço reservado novo pede
+  migração nos dois;
+- mudar endereço de página no ar: **primeiro** `gravarRedirecionamento(loja, de, para)`, que aponta os antigos direto para
+  o novo, e só com `ok` o `salvarPagina`. A rota procura a página antes do redirecionamento, então o velho segue no ar até
+  o fim; na ordem inversa, teto cheio ou queda de rede deixaria o endereço velho em 404. São três comandos, sem transação:
+  duas trocas da mesma página ao mesmo tempo podem perder um redirecionamento;
+- lista de endereços do site velho (M14b): resolver cada destino até o fim e gravar só destino final, por upsert, nunca por
+  UPDATE solto (o upsert pega a trava da loja antes da linha). O gatilho confere linha a linha: um lote que passa por um
+  círculo no meio é recusado inteiro. O teto é de 500;
+- `site_redirects.from_path` é comparado letra por letra, como veio na URL (maiúscula e `%20` contam);
+- o banco não limita o tamanho de `draft`, `brand`, `menu`, `seo`, `hidden` e `confirmed`, nem páginas por loja: o teto é da
+  rota. `brand` e `menu` aceitam qualquer JSON: ao desenhar, validar e recusar link `javascript:`. Quando a loja puder
+  escolher o endereço (`slug`), recusar nome da casa (`girumo`, `suporte`, `login`);
+- quem mexer no banco daqui roda `infra/tests/jornada-modelos-check.sql` e `infra/tests/jornada-modelos-concorrencia.sh`.

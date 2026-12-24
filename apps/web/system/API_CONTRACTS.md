@@ -4,6 +4,8 @@
 > O caminho ativo usa Supabase Auth, Supabase Postgres/RLS e Stripe. As rotas
 > `/api/auth/*`, `/api/plans` e `/api/subscription` foram migradas para Supabase.
 
+> **Série Jornada:** o contrato das rotas novas está em [`jornada/`](jornada/README.md), um arquivo por PR.
+
 ## Existente (devzap-groups, Next route handlers)
 
 ### GET /r/:slug
@@ -714,49 +716,36 @@ Panel only (`lojaDoChatNoPainel(req, "ler")`: owner, admin, operator; seller get
 - 404 `{ error: "Chat não encontrado." }` — id of another store, unknown or malformed (checked before any other read).
 - 403 `{ error, code: "chat_disabled" }` — module off.
 
-## Produtos da Yampi (Jornada M7)
+## Jornada: coletor (J3) — 24/12/2026
 
-Tabelas `store_products` (uma linha por SKU; **guarda o custo**, sem policy, só `service_role`) e `store_product_sync`
-(trava, cursores e resultado da última rodada). Só `showcase` é escrita pela loja; preço, estoque, fotos e link de
-pagamento vêm da Yampi.
+Rotas da etiqueta da Jornada (`lib/jornada/coletor.ts`), chamadas do site da loja. Públicas, fora do middleware no host
+da Girumo e liberadas no domínio do lojista: o teto mora no handler. Contrato da série em
+`docs/superpowers/plans/2026-12-23-jornada-00-indice.md`, "Coletor (J3)".
 
-### Leituras do servidor (`lib/stores/store-products.ts`) — sem custo
+`POST /api/p/j` e `POST /api/p/j/contato` respondem **sempre** `204`, corpo vazio, `cache-control: no-store`, aceitando ou
+recusando. Corpo `text/plain` com JSON, até 8.192 bytes, estrito (chave a mais recusa tudo). Antes da resposta só se
+decide robô, tamanho e formato (chave fora do cache: 120/min por IP); em `after()`, nesta ordem: loja pela chave (`gs_` ou `gw_`) e ligada, `Origin`, teto,
+gravação. `Origin` aceito: `https://` + site de `journey_sites.allowed_domains` ou de um chat da loja (com o par `www.`),
+domínio próprio ativo, ou o host público da Girumo; `null`, `http`, porta e subdomínio não listado são recusados.
 
-- `listarProdutosDaPagina(tenantId, skus)` → `ProdutoNaPagina[]` na ordem pedida; fora do catálogo ou escondido não vem.
-- `listarProdutosDaCategoria(tenantId, slugDaCategoria | null)` → visíveis e no catálogo, por `vitrine.ordem` e nome.
-  `slugDaCategoria(nome)` dá o slug de uma categoria.
-- `lerProdutoPorSlug(tenantId, slug)` → `{ skus, saiuDoCatalogo } | null`. `saiuDoCatalogo`: nada dele à venda (vem com
-  `temEstoque: false`). `null`: nunca existiu ou a loja escondeu.
-- `listarItensDoCarrinho(tenantId, skus)` → `ItemDoCarrinho[]` (preço, promoção, estoque, `checkoutHost`,
-  `checkoutToken`, peso e medidas) — para a sacola e o frete.
+- `POST /api/p/j`: `Pacote` (`lib/jornada/pacote.ts`). 60/min por IP e loja, 3.000/min por loja. Evento de host que não é
+  da loja é jogado fora; sem nenhum evento da loja, nada é gravado. Referrer da loja ou do pagamento não vira origem.
+  E-mail em rótulo, produto e UTM, e telefone e CPF em rótulo, viram `:id`.
+- `POST /api/p/j/contato`: `PacoteDeContato`, `{ v:1, k, g, s, c, cv?, o?, i, h, p, t?, m?, n? }`
+  (`cv` e `o` como no `Pacote`; `o` evita perder a origem se o contato chegar antes do primeiro pacote). 6/min por IP e loja, 300/min por loja,
+  5/h por telefone. Só página
+  com `journey_pages.form = 'ligado'`. Telefone ou e-mail inválido é ignorado. Com telefone grava `site_captures`
+  (`source = 'form'`, `event_id = i`); só com e-mail, identifica sem linha. O nome não é guardado. `fbclid`,
+  `fbc` e `fbp` só entram na linha se o consentimento deixa (com o aviso ligado, `c: 1` com `cv`; "só medir", nunca): o
+  Purchase do Bling os manda ao Meta.
+- `GET /api/p/j/c/<chave>`: `access-control-allow-origin: *`, `s-maxage=300`. `{ ligado: true, loja, dominios, aviso:
+  null | { versao, texto, link }, forms, checkout }`. Chave torta, desconhecida ou de loja desligada: `{ "ligado": false }`.
+  Falha nossa ou mais de 120/min por IP fora da CDN: o mesmo corpo, com `no-store`.
 
-`sku` é o id do SKU na Yampi (texto); `produto` é o id do produto; `nome` é o título do SKU (com a variação). O `slug` é
-do produto (igual nas variações), único na loja e **não muda** depois de gravado. `estoque: null` = a Yampi não controla.
+`POST /api/admin/tenants/[id]/jornada` `{ enabled }` → `200 { enabled }` (admin da Girumo; log `admin.jornada.liberacao`).
+Leva até 10 minutos para valer nos sites.
 
-### GET /api/site/produtos
+## Páginas prontas: liberação por loja (Jornada, M1) — 24/12/2026
 
-Painel: dono, admin e operador; vendedora 403. Sem as páginas liberadas → 403. `200`, `cache-control: no-store`:
-`{ conectada, atualizacao: { atualizadoEm, emAndamento, pulados, erro }, produtos: ProdutoDoPainel[] }`.
-`ProdutoDoPainel` = `ProdutoNaPagina` + `ativo`, `estoque`, `atualizadoEm` e, **só para dono e admin**, `custo`.
-Inclui escondidos e os fora do catálogo.
-
-### PATCH /api/site/produtos/[sku]
-
-Corpo = a `Vitrine` inteira do SKU (o que faltar volta ao padrão): `resumo` (≤ 300), `selo` (≤ 30), `ordem` (0–9999),
-`visivel` (padrão `true`), `noKit` (≤ 20 itens de 80), `idades` (≤ 60), `video` (YouTube, Vimeo, .mp4/.webm).
-Estrito: qualquer outra chave (preço, estoque…) → 400. `200 { vitrine }`, `404` SKU de outra loja ou inexistente.
-
-### POST /api/site/produtos/atualizar
-
-"Atualizar agora". `200 { parcial, lidos, pulados }` (`parcial`: o resto continua pelo cron) · `409` sem Yampi ·
-`429` em andamento, há menos de 2 min ou com muitas lojas atualizando · `502` a Yampi falhou · `503` sem a chave de cifra.
-
-### GET /api/cron/produtos
-
-`CRON_SECRET`, a cada 5 min. Só lojas com o site ligado: baixa o estoque pelos avisos de pedido e atualiza o catálogo de
-hora em hora. Resposta só com contagens.
-
-Produto apagado na Yampi só some (`active = false`) depois de **duas** leituras completas seguidas sem ele (até ~2 h):
-a paginação por posição desliza quando o catálogo muda no meio. Leitura vazia ou ilegível nunca apaga nada. Trocar de conta
-da Yampi tira os produtos da conta anterior na primeira leitura. `checkoutHost` e as URLs de foto vêm de fora: o servidor
-nunca os busca.
+- `POST /api/admin/tenants/[id]/site` `{ enabled }` → `200 { enabled }` (admin da Girumo; log `admin.site.liberacao`).
+  Grava `tenant_settings.site_enabled`, que nasce `false`. `400` corpo inválido, `401` sem admin, `404` loja que não existe.

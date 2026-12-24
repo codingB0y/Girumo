@@ -699,3 +699,30 @@ apps/web/supabase/migrations/20261220150000_drop_flash_offers.sql
 apps/web/supabase/migrations/20261222120000_drop_promo_relampago_template.sql
 # 24/12: Jornada J1: as sete tabelas journey_*, as cinco funções, tenant_settings.journey_enabled (nasce false) e site_captures.source com form e pagina (muda a baseline; RLS, ACL e corpo das funções: infra/tests/jornada-rastro-check.sql).
 apps/web/supabase/migrations/20261224120000_jornada_rastro.sql
+# 24/12: Jornada M1: site_settings, site_pages, site_page_versions, site_redirects, site_publish, site_captures.tags e tenant_settings.site_enabled (nasce false) (muda a baseline; RLS, ACL, CHECKs e corpo das funções: infra/tests/jornada-modelos-check.sql).
+apps/web/supabase/migrations/20261224180000_modelos_paginas.sql
+# 24/12: Jornada V1: journey_sales, journey_sale_credits, journey_sources e as funções da venda; reescreve journey_merge, journey_forget e journey_clean do J1 (muda a baseline; RLS, ACL, CHECKs, gatilho e corpo das funções: infra/tests/jornada-vendas-check.sql).
+apps/web/supabase/migrations/20261224200000_jornada_vendas.sql
+
+# Jornada, daqui para baixo: cada PR escreve a linha dele logo abaixo da própria marca. Assim dois abertos juntos não conflitam.
+# [T1]
+
+# [M14a]
+
+# [M7]
+# 25/12: produtos da Yampi: store_products (guarda o custo; sem policy) e store_product_sync, mais o índice de yampi_events por loja (RLS, ACL, CHECK e índices: infra/tests/jornada-produtos-check.sql).
+apps/web/supabase/migrations/20261225010000_produtos_da_yampi.sql
+
+# [J1b]
+
+# [G1a]
+
+# [C2a]
+
+# [C3]
+
+# [W1]
+
+# [X4]
+
+# Fora da Jornada: escreva daqui para baixo.

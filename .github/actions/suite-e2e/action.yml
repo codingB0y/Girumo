@@ -1,0 +1,92 @@
+name: Suite E2E
+description: >-
+  Integracao das stores + build + Playwright + relatorio redigido. Uma lista de passos so, para
+  o e2e do PR (Supabase local) e o diario (Supabase de dev) nunca rodarem suites diferentes.
+  Quem chama entrega por `env` (ou GITHUB_ENV): SUPABASE_*, NEXT_PUBLIC_SUPABASE_URL,
+  AUTH_SECRET, E2E_*. Precisa de `npm ci` e do Chromium do Playwright ja instalados.
+
+inputs:
+  integracao-minutos:
+    description: Teto do passo de integracao, em minutos.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # Antes do build para reprovar cedo. Teto por `timeout`: passo de action composta nao
+    # aceita `timeout-minutes`.
+    - name: Integracao das stores
+      shell: bash
+      run: timeout --kill-after=10 "${{ inputs.integracao-minutos }}m" bash infra/e2e/integracao.sh
+
+    # Vale para o build E para o `next start` da suite. As NEXT_PUBLIC_* sao embutidas no
+    # bundle: defini-las so no passo do teste chegaria tarde demais. Vem depois da integracao
+    # para nao mudar o ambiente dela.
+    - name: Ambiente do app
+      shell: bash
+      run: |
+        cat >>"$GITHUB_ENV" <<FIM
+        HUBFLOW_USE_SUPABASE=1
+        NEXT_PUBLIC_APP_ENV=development
+        NEXT_PUBLIC_APP_URL=http://localhost:3000
+        NEXT_PUBLIC_SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY
+        ENGINE_TOKEN=ci-sem-engine-nao-usado
+        CRON_SECRET=ci-sem-cron-nao-usado
+        FIM
+      # NEXT_PUBLIC_APP_ENV: sem ela o app se declara `production` (NODE_ENV do `next start`)
+      # e passa a cobrar Stripe e Evolution, que o smoke nao exercita.
+      #
+      # ENGINE_TOKEN e CRON_SECRET sao placeholders declarados, nao segredos: nao existe engine
+      # nem cron no CI. O instrumentation hook exige valor nao-vazio em runtime de producao, e
+      # sem eles o servidor nao chega a subir.
+
+    - name: Build
+      shell: bash
+      run: npm run web:build
+
+    - name: Playwright
+      shell: bash
+      run: npm run web:e2e
+      env:
+        # `next start` sobre o build acima; `next dev` compilaria rota a rota
+        # dentro do timeout de cada teste.
+        E2E_WEB_COMMAND: npm run start
+        # Placeholder declarado, nao segredo: o e2e do rastreio semeia o pedido
+        # inventado com este pepper e o servidor busca com ele; o real mora na Vercel.
+        RASTREIO_DOC_PEPPER: ci-pepper-do-rastreio-so-para-o-e2e-000000
+
+    # Precisa vir ANTES do upload: o Playwright serializa o valor dos campos
+    # no error-context, no relatorio e dentro do trace.zip — inclusive de
+    # input type=password. Sem este passo, teste autenticado que falha
+    # publica a senha do usuario de QA num artefato que qualquer pessoa com
+    # leitura no repositorio baixa, sem precisar ler segredo nenhum. No Supabase
+    # local a senha morre com o runner; no de dev, nao.
+    #
+    # Tambem apaga todo trace.zip e pasta .auth das duas pastas que sobem:
+    # sao dump de sessao (refresh_token, Bearer), sem senha para redigir. O
+    # Playwright ja nao grava trace no CI e o storageState mora em
+    # apps/web/playwright/.auth, fora do upload; isto pega o que escapar.
+    #
+    # O teste do script roda antes dele: se a redacao quebrar, o passo falha
+    # e o upload abaixo nao acontece.
+    - name: Redigir senhas do relatorio
+      if: always()
+      id: redigir
+      shell: bash
+      run: python3 infra/scripts/redigir-segredos-e2e.test.py && python3 infra/scripts/redigir-segredos-e2e.py
+
+    # O relatorio e a prova que o quadro exige para mover card a
+    # `no_ar_verificado`; sem anexo, falha no CI vira "deu vermelho" sem
+    # screenshot de nada.
+    #
+    # So sobe se a redacao passou: artefato com senha e pior que artefato
+    # nenhum, e ate 23/09/2026 subia com senha em todo run.
+    - name: Relatorio
+      if: always() && steps.redigir.outcome == 'success'
+      uses: actions/upload-artifact@v4
+      with:
+        name: e2e-report
+        path: |
+          apps/web/e2e-report
+          apps/web/e2e-results
+        retention-days: 14

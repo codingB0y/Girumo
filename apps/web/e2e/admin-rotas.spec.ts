@@ -54,7 +54,7 @@ test.describe("telas de /admin renderizam o dado", () => {
       // usuario saiu de platform_admins ou que a sessao morreu.
       await expect(
         page,
-        `${rota} devolveu ao login — o usuario de E2E ainda esta em platform_admins do banco de dev?`,
+        `${rota} devolveu ao login — o usuario de E2E ainda esta em platform_admins do banco de teste?`,
       ).not.toHaveURL(/\/login/);
 
       await expect(

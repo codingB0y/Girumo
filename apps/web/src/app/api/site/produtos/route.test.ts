@@ -31,7 +31,7 @@ beforeEach(() => {
   Object.assign(process.env, ENV);
   papel = "owner";
   banco = {
-    "GET /rest/v1/tenant_settings": [200, [{ tenant_id: LOJA }]],
+    "GET /rest/v1/tenant_settings": [200, [{ tenant_id: LOJA, site_enabled: true }]],
     "GET /rest/v1/store_products": [200, [LINHA]],
     "POST /rest/v1/store_products": [201, []],
     "PATCH /rest/v1/store_products": [200, [{ sku_id: 101 }]],

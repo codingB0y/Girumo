@@ -249,7 +249,8 @@ export const CONTEUDO_ESPERADO: Record<string, ConteudoEsperado> = {
     ancora: /Disparos/,
     lista: {
       api: "/api/disparos",
-      marca: (j) => primeiroTexto(j, ...NOME),
+      // O disparo nao tem nome: a linha do historico mostra o texto do post.
+      marca: (j) => primeiroTexto(j, "body"),
       // "disparo" na casca antiga, "post" na Vitrine — a tela nova fala como a
       // lojista fala. Vale nas duas ate o PR 10.
       vazio: /Nenhum (disparo|post)/i,

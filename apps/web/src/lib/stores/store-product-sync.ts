@@ -123,17 +123,6 @@ export async function lerEstadoDosProdutos(tenantId: string): Promise<EstadoDaAt
   return linha ? paraEstado(linha) : null;
 }
 
-export async function siteLigado(tenantId: string): Promise<boolean> {
-  const { data, error } = await getSupabaseAdmin()
-    .from("tenant_settings")
-    .select("tenant_id")
-    .eq("tenant_id", tenantId)
-    .eq("site_enabled", true)
-    .limit(1);
-  if (error) throw new Error(error.message);
-  return (data ?? []).length > 0;
-}
-
 async function lojasComSite(): Promise<string[]> {
   const todas: string[] = [];
   for (let de = 0; ; de += 1000) {
