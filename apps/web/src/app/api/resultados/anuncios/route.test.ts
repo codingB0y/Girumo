@@ -37,6 +37,7 @@ let papel = "owner";
 let rpc: { status: number; corpo: unknown } = { status: 200, corpo: RELATORIO };
 let capturasDoSite: unknown[] = [];
 let capturasDePagina: unknown[] = [];
+let jornadaLigada = false;
 
 const supabase = createServer((req, res) => {
   let bruto = "";
@@ -50,6 +51,9 @@ const supabase = createServer((req, res) => {
     if (url.pathname === "/auth/v1/user") [status, corpo] = [200, { id: "usuario-1", email: "dono@loja.test" }];
     else if (url.pathname === "/rest/v1/memberships") [status, corpo] = [200, [{ tenant_id: "loja-b", role: papel, modules: [] }]];
     else if (chave === "POST /rest/v1/rpc/attribution_report") [status, corpo] = [rpc.status, rpc.corpo];
+    else if (chave === "GET /rest/v1/tenant_settings") [status, corpo] = [200, [{ journey_enabled: jornadaLigada }]];
+    else if (chave === "POST /rest/v1/rpc/journey_spend") [status, corpo] = [200, [{ campaign: "C1", cost: 70 }, { campaign: "Só automática", cost: 30 }]];
+    else if (chave === "POST /rest/v1/rpc/journey_rel_match") [status, corpo] = [200, [{ texto: "C1", campanha: null }]];
     else if (chave === "GET /rest/v1/site_captures") [status, corpo] = [200, capturasDoSite];
     else if (chave === "GET /rest/v1/lp_captures") [status, corpo] = [200, capturasDePagina];
     res.setHeader("Content-Type", "application/json");
@@ -75,6 +79,7 @@ beforeEach(() => {
   rpc = { status: 200, corpo: RELATORIO };
   capturasDoSite = [];
   capturasDePagina = [];
+  jornadaLigada = false;
 });
 
 function pedir(busca: string): Request {
@@ -181,4 +186,33 @@ test("vendido negativo (pedido de estorno) não derruba a aba", async () => {
   const resposta = await GET(pedir("?de=2026-09-11&ate=2026-10-10"));
   assert.equal(resposta.status, 200);
   assert.equal((await resposta.json()).relatorio.total.vendido, -40);
+});
+
+test("sem a Jornada a resposta e as consultas são as de antes, com ou sem ?jornada=1", async () => {
+  const antes = await (await GET(pedir("?de=2026-09-11&ate=2026-10-10"))).text();
+  const consultas = chamadas.map((c) => c.url.pathname);
+  assert.equal(consultas.some((c) => /tenant_settings|journey_/.test(c)), false);
+
+  chamadas.length = 0;
+  assert.equal(await (await GET(pedir("?de=2026-09-11&ate=2026-10-10&jornada=1"))).text(), antes);
+  assert.equal(chamadas.some((c) => c.url.pathname.includes("journey_")), false);
+});
+
+test("com a Jornada o gasto é o do funil, da loja da sessão, e o operador continua sem ele", async () => {
+  jornadaLigada = true;
+  const corpo = await (await GET(pedir("?de=2026-09-11&ate=2026-10-10&jornada=1"))).json();
+  assert.equal(corpo.relatorio.total.gasto, 100);
+  assert.deepEqual(
+    corpo.relatorio.linhas.map((l: { campanha: string; gasto: number | null }) => [l.campanha, l.gasto]),
+    [["C1", 70], ["C1", null], ["Só automática", 30]],
+  );
+  for (const c of chamadas.filter((x) => x.url.pathname.includes("/rpc/journey_"))) {
+    assert.equal((c.corpo as { p_tenant: string }).p_tenant, "loja-b");
+  }
+
+  papel = "operator";
+  chamadas.length = 0;
+  const semGasto = await (await GET(pedir("?jornada=1"))).json();
+  assert.equal(semGasto.relatorio.total.gasto, null);
+  assert.equal(chamadas.some((c) => c.url.pathname.includes("journey_")), false);
 });

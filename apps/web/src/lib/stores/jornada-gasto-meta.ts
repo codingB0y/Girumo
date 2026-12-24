@@ -161,15 +161,19 @@ export type Trocado = { campanha: string; de: string; ate: string };
 /** `journey_campaign_key` do banco: minúsculas, sem espaço nas pontas e com um só no meio. */
 const chave = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
 
-/** Os dias de cada lançamento à mão que o automático da Meta substituiu (a mesma regra de `journey_spend`). */
-export function lancamentosTrocados(campanhas: readonly CampanhaLida[], lancamentos: readonly Lancamento[]): Trocado[] {
+/** Os dias de cada lançamento à mão que o automático substituiu (a mesma regra de `journey_spend`). */
+export function lancamentosTrocados(
+  campanhas: readonly CampanhaLida[],
+  lancamentos: readonly Lancamento[],
+  plataformas: readonly string[] = ["meta"],
+): Trocado[] {
   const trocados: Trocado[] = [];
   for (const l of lancamentos) {
     const k = chave(l.utm_campaign);
     const apontadas = campanhas.filter((c) => c.picks.includes(k));
     const candidatas = apontadas.length ? apontadas : campanhas.filter((c) => c.chaves.includes(k));
     const trechos = candidatas.flatMap((c) => {
-      if (c.platform !== "meta" || !c.lido_de || !c.lido_ate) return [];
+      if (!plataformas.includes(c.platform) || !c.lido_de || !c.lido_ate) return [];
       const de = c.lido_de > l.starts_on ? c.lido_de : l.starts_on;
       const ate = c.lido_ate < l.ends_on ? c.lido_ate : l.ends_on;
       return de <= ate ? [{ de, ate }] : [];

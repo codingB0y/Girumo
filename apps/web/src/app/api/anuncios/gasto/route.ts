@@ -4,6 +4,8 @@ import { campanhasDisponiveis, type RespostaDoGasto } from "@/lib/resultados/gas
 import { MAX_DIAS_ENTRE, somarDias } from "@/lib/resultados/periodo-anuncios";
 import { corpoDoGasto, criarGasto, ERRO_DO_CORPO, listarGastos } from "@/lib/stores/ad-spend";
 import { relatorioDeAnuncios } from "@/lib/stores/relatorio-de-anuncios";
+import { lancamentosTrocadosDaLoja } from "@/lib/stores/jornada-gasto-dos-anuncios";
+import { getJourneyEnabled } from "@/lib/stores/tenant-settings";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -37,6 +39,14 @@ export async function GET(req: Request): Promise<Response> {
   }
   const linhas = relatorio.status === "fulfilled" ? relatorio.value.linhas : [];
   const corpo: RespostaDoGasto = { lancamentos: lista.value, campanhas: campanhasDisponiveis(linhas, lista.value) };
+  // Só a loja com a Jornada pede a marca; sem o parâmetro, nenhuma consulta a mais.
+  if (new URL(req.url).searchParams.get("jornada") === "1") {
+    try {
+      if (await getJourneyEnabled(ctx.tenantId)) corpo.trocados = await lancamentosTrocadosDaLoja(ctx.tenantId, lista.value);
+    } catch (e) {
+      console.error(`[${ROTA}] trocados ${ctx.tenantId}: ${(e as Error).message}`);
+    }
+  }
   return resposta(corpo, 200);
 }
 

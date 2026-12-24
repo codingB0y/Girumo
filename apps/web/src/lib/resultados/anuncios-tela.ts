@@ -100,17 +100,21 @@ export type CartaoDaFaixa = {
 /** Quem não tem `ads:manage` recebe o gasto `null` (spec §3): o cartão diz por quê, sem link de lançar. */
 const GASTO_ESCONDIDO = "só o dono e a administração veem o gasto";
 
-/** Os três números do topo (spec §4): gasto lançado, vendido, retorno. */
-export function faixaDoTotal(total: RelatorioParaTela["total"]): CartaoDaFaixa[] {
+/** Os três números do topo (spec §4): gasto lançado, vendido, retorno. `jornada`: o gasto é o do funil, também o automático. */
+export function faixaDoTotal(total: RelatorioParaTela["total"], jornada = false): CartaoDaFaixa[] {
   const gasto = total.gasto;
   const temGasto = gasto !== null && gasto > 0;
   return [
     {
       chave: "gasto",
-      rotulo: "Gasto lançado",
+      rotulo: jornada ? "Gasto em anúncio" : "Gasto lançado",
       valor: temGasto ? dinheiro(gasto) : "—",
       detalhe:
-        gasto === null ? GASTO_ESCONDIDO : temGasto ? "proporcional aos dias do período" : "nenhum gasto lançado no período",
+        gasto === null
+          ? GASTO_ESCONDIDO
+          : !temGasto
+            ? "nenhum gasto lançado no período"
+            : jornada ? "o automático e, onde não há, o lançado" : "proporcional aos dias do período",
       sucesso: false,
     },
     {

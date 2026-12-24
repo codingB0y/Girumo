@@ -112,7 +112,7 @@ export function ConteudoDoGasto(p: PropsDoConteudo) {
       ) : (
         <>
           <Formulario {...p} campanhas={p.resposta.campanhas} />
-          <Lancamentos {...p} lancamentos={p.resposta.lancamentos} />
+          <Lancamentos {...p} lancamentos={p.resposta.lancamentos} trocados={p.resposta.trocados} />
         </>
       )}
     </div>
@@ -218,7 +218,9 @@ function Formulario(p: PropsDoConteudo & { campanhas: readonly string[] }) {
   );
 }
 
-function Lancamentos(p: PropsDoConteudo & { lancamentos: readonly LancamentoDeGasto[] }) {
+const diaDoLancamento = (dia: string) => `${dia.slice(8, 10)}/${dia.slice(5, 7)}`;
+
+function Lancamentos(p: PropsDoConteudo & { lancamentos: readonly LancamentoDeGasto[]; trocados?: RespostaDoGasto["trocados"] }) {
   return (
     <section aria-labelledby="gasto-lancamentos" className="border-t border-line-200 pt-4">
       <h3 id="gasto-lancamentos" tabIndex={-1} className="font-brand text-15 font-semibold text-volt-950 focus:outline-none">
@@ -235,6 +237,11 @@ function Lancamentos(p: PropsDoConteudo & { lancamentos: readonly LancamentoDeGa
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate text-15 font-semibold text-volt-950">{l.utm_campaign}</span>
                   <span className="font-data text-13 text-slate-600">{periodoDoLancamento(l)}</span>
+                  {p.trocados?.[l.id] && (
+                    <span className="text-13 text-slate-600">
+                      trocado pelo automático, de {diaDoLancamento(p.trocados[l.id].de)} a {diaDoLancamento(p.trocados[l.id].ate)}
+                    </span>
+                  )}
                 </span>
                 <span className="font-data text-15 tabular-nums text-volt-950">{custo(l.amount)}</span>
                 {p.excluindo === l.id ? (
