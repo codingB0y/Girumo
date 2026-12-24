@@ -137,6 +137,16 @@ function chavesDoContato(whatsapp: string, email: string | null = null): ChaveDe
   return chaves;
 }
 
+/** O "pode" que o servidor leu no cookie deste pedido, do mesmo visitante: nunca o que o corpo afirma. */
+export type PodeDoPedido = { versao: number; em: Date };
+
+/** Só interessa à loja com aviso, e na versão atual do texto. Sem saber, fica sem resposta. */
+async function podeQueVale(tenantId: string, jornada: Jornada, pode: PodeDoPedido | null, deps: DepsDosContatos): Promise<PodeDoPedido | null> {
+  if (!pode || jornada.c === 2) return null;
+  const site = await deps.lerSite(tenantId).catch(() => null);
+  return site?.aviso.modo === "aviso" && site.aviso.versao === pode.versao ? pode : null;
+}
+
 /**
  * `journey_identify` não cria visitante: a visita é gravada antes. Sem `visitaId`, a visita é de outro visitante
  * (pedido forjado) e ninguém é ligado.
@@ -150,9 +160,12 @@ async function gravarEIdentificar(
   deps: DepsDosContatos,
   /** A pessoa já está ligada: quem espera a resposta dela ao aviso segue. */
   ligou: () => void = () => {},
+  pode: PodeDoPedido | null = null,
 ): Promise<void> {
   const agora = deps.agora();
-  const visita = await deps.gravarPacote(tenantId, pacote(jornada, surface, agora));
+  const visita = await deps.gravarPacote(tenantId, {
+    ...pacote(jornada, surface, agora), ...(pode ? { consent: "pode" as const, consent_version: pode.versao, consent_at: pode.em.toISOString() } : {}),
+  });
   if (!visita.visitaId) return;
   const pessoaId = await deps.identificar(tenantId, { visitante: jornada.g, visita: jornada.s, chaves, via, leadId: null, quando: agora });
   ligou();
@@ -205,7 +218,7 @@ export function jornadaChatAbriu(c: ChatAberto, deps: DepsDosContatos = DEPS): v
  * sabe que não vai ser, e nunca rejeita: o Lead do servidor espera por ela para ler a resposta ao aviso.
  */
 export function jornadaChatConcluiu(
-  c: { tenantId: string; jornada: Jornada; whatsapp: string; email: string | null },
+  c: { tenantId: string; jornada: Jornada; whatsapp: string; email: string | null; pode?: PodeDoPedido | null },
   deps: DepsDosContatos = DEPS,
 ): Promise<boolean> {
   return new Promise((responder) => {
@@ -213,7 +226,7 @@ export function jornadaChatConcluiu(
     agendar("chat-concluiu", c.tenantId, deps, async () => {
       const chaves = chavesDoContato(c.whatsapp, c.email);
       if (chaves.length === 0) return;
-      await gravarEIdentificar(c.tenantId, c.jornada, chaves, "chat", "site", deps, ligou);
+      await gravarEIdentificar(c.tenantId, c.jornada, chaves, "chat", "site", deps, ligou, await podeQueVale(c.tenantId, c.jornada, c.pode ?? null, deps));
     }, () => responder(false));
   });
 }

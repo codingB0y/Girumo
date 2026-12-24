@@ -11,7 +11,7 @@ import { BOTAO } from "../funil/alternar";
 import { AJUDA, Aviso, CAMPO, Cartao, gravar, PRINCIPAL, VALE_NO_SITE, type Recado } from "./comum";
 
 const EFEITO =
-  "Com o aviso ligado, quem não responder deixa de virar evento de anúncio nas páginas e nos links da Girumo (Pixel, Google e envio para a Meta). O chat do site e as vendas do Bling ainda avisam a Meta e o Google como hoje. Quem chega direto pelo link do anúncio (/r/) não vê o aviso, então esse clique só conta se a pessoa já tiver respondido Pode.";
+  "Com o aviso ligado, quem não responder deixa de virar evento de anúncio nas páginas e nos links da Girumo (Pixel, Google e envio para a Meta). Vale também para o chat do site e para as vendas. Quem chega direto pelo link do anúncio (/r/) não vê o aviso, então esse clique só conta se a pessoa já tiver respondido Pode.";
 const VENDA = "Usar também a venda de quem nunca abriu o site";
 const LISTA = "Declaro que posso usar a minha lista de clientes em anúncios.";
 const POLITICA = "Tenho uma política de privacidade publicada no link acima.";

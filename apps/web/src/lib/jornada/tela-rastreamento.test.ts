@@ -66,11 +66,11 @@ test("respostas do aviso: fecha em 100 e diz quando não há nenhuma", () => {
   );
 });
 
-test("o texto do efeito do aviso diz o que ainda avisa a Meta e o Google", () => {
+test("o texto do efeito do aviso diz que ele vale também para o chat e as vendas", () => {
   const tela = readFileSync(path.join(process.cwd(), "src/components/painel/resultados/rastreamento/aviso.tsx"), "utf8");
   assert.ok(
     tela.includes(
-      '"Com o aviso ligado, quem não responder deixa de virar evento de anúncio nas páginas e nos links da Girumo (Pixel, Google e envio para a Meta). O chat do site e as vendas do Bling ainda avisam a Meta e o Google como hoje. Quem chega direto pelo link do anúncio (/r/) não vê o aviso, então esse clique só conta se a pessoa já tiver respondido Pode."',
+      '"Com o aviso ligado, quem não responder deixa de virar evento de anúncio nas páginas e nos links da Girumo (Pixel, Google e envio para a Meta). Vale também para o chat do site e para as vendas. Quem chega direto pelo link do anúncio (/r/) não vê o aviso, então esse clique só conta se a pessoa já tiver respondido Pode."',
     ),
   );
 });

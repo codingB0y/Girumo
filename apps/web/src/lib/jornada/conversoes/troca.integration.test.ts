@@ -17,8 +17,10 @@ import { lerConexao } from "@/lib/stores/bling-conexoes";
 import { salvarContato } from "@/lib/stores/bling-contatos";
 import { listarPendentes } from "@/lib/stores/bling-pedidos";
 import { salvarConversoes } from "@/lib/stores/jornada-conversoes";
+import { marcaDaLoja } from "@/lib/stores/jornada-sites";
 import { gravarVenda } from "@/lib/stores/jornada-vendas";
 import { esquecer, gravarPacote, identificar } from "@/lib/stores/jornada-visitas";
+import { telefoneEmOptout } from "@/lib/stores/optouts";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 import { conversaoDoChat, leadDoChat } from "./chat";
@@ -145,7 +147,7 @@ async function terminaOChat(loja: Loja, telefone: string, m: { email?: string; g
     tenantId: loja.id, sessaoId: sessao.id, campaignId: loja.campanha, eventId, quando: agora, whatsapp: telefone, email: m.email ?? null, fbc: FBC, fbp: FBP,
     pagina: "https://loja-exemplo.com.br/kit", ...NAVEGADOR, etiqueta: "Quente",
   };
-  const cadastro = { cadastroId: capture_id, whatsapp: telefone, identificada: Promise.resolve(true), soMedir: false };
+  const cadastro = { cadastroId: capture_id, whatsapp: telefone, identificada: Promise.resolve(true), soMedir: false, podeNaVersao: null };
   return {
     sessao: sessao.id, eventId, cadastroId: capture_id,
     meta: () => leadDoChat(lead, cadastro),
@@ -480,6 +482,84 @@ test("página pronta: pela fila sai o mesmo Lead, com o mesmo id do pixel da tel
     const { loja, evento, r } = await mandar(conversoes, true);
     assert.deepEqual([evento, r?.pixel], [undefined, null]);
     assert.deepEqual((await filaDe(loja.id)).filter((l) => l.event === "contato").map((l) => [l.status, l.reason]), conversoes ? [["pulado", "sem_permissao"]] : []);
+  }
+});
+
+/** Um cadastro na página pronta, como o navegador o manda. Devolve o que a tela recebe, com as tarefas de depois já feitas. */
+async function cadastraNaPagina(loja: Loja, telefone: string, cookie: string | null, gpc = false) {
+  const slug = `vip-${randomUUID().slice(0, 8)}`;
+  await certo(db().from("tracked_links").insert({ tenant_id: loja.id, campaign_group_id: loja.campanha, slug, target_url: "https://chat.whatsapp.com/CONVITE", metadata: {} }));
+  const depois: (() => Promise<unknown>)[] = [];
+  const r = await cadastrar({
+    tenantId: loja.id, campanha: { id: loja.campanha, grupoSlug: slug }, naPagina: null, pagina: new URL("https://www.girumo.com.br/s/loja-exemplo/vip"),
+    referrer: null, whatsapp: telefone, eventId: `pagina-${randomUUID()}`, cookie, gpc, ...NAVEGADOR, host: "www.girumo.com.br",
+  }, { ...DEPS_DO_CADASTRO, depois: (t) => void depois.push(t) });
+  await Promise.all(depois.map((t) => t()));
+  return r;
+}
+
+test("aviso ligado e o pacote da etiqueta que nunca chega: o 'pode' do cookie basta na página, pelos dois caminhos", { skip: pula }, async () => {
+  const chave = () => novaChave((n) => crypto.getRandomValues(new Uint8Array(n)));
+  const agora = Math.floor(Date.now() / 1000).toString(36);
+  for (const conversoes of [null, FILA]) {
+    const loja = await novaLoja({ conversoes, aviso: true });
+    const marca = marcaDaLoja(loja.id);
+    const cookies = (resposta: string, visita = true) => `_gj_${marca}=${chave()}${visita ? `; _gjv_${marca}=${chave()}.x` : ""}; _gjc_${marca}=${resposta}`;
+    const casos: [string, string, boolean, boolean][] = [
+      ["pode", cookies(`1.1.${agora}`), false, true],
+      ["pode sem hora", cookies("1.1"), false, true],
+      ["pode, visita vencida", cookies(`1.1.${agora}`, false), false, true],
+      ["pode a um texto antigo", cookies(`1.0.${agora}`), false, false],
+      ["só medir", cookies(`2.1.${agora}`), false, false],
+      ["GPC", cookies(`1.1.${agora}`), true, false],
+    ];
+    for (const [nome, cookie, gpc, sai] of casos) {
+      zerar();
+      const r = await cadastraNaPagina(loja, telefoneNovo(), cookie, gpc);
+      assert.deepEqual([r?.pixel ?? null, naMeta.filter((e) => e.event_name === "Lead").length], sai ? [PIXEL, 1] : [null, 0], `${conversoes ? "fila" : "direto"}: ${nome}`);
+    }
+    // O "pode" deste navegador não desfaz a recusa de outro aparelho.
+    zerar();
+    const dois = telefoneNovo();
+    await visitar(loja.id, dois, "so_medir");
+    await cadastraNaPagina(loja, dois, cookies(`1.1.${agora}`));
+    assert.deepEqual(naMeta, []);
+  }
+});
+
+test("chat, aviso ligado: a linha que nasce antes do 'pode' espera por ele, e não vira recusa final", { skip: pula }, async () => {
+  zerar();
+  const loja = await novaLoja({ conversoes: FILA, aviso: true });
+  const telefone = telefoneNovo();
+  const { navegador } = await visitar(loja.id, telefone, "sem_resposta");
+  const c = await terminaOChat(loja, telefone);
+  assert.equal(await c.meta(), "na_fila");
+  assert.equal(naMeta.length, 0);
+  const [linha] = (await certo(db().from("conversion_outbox").select("status, reason, next_at").eq("tenant_id", loja.id).eq("event", "contato"))) as unknown as { status: string; reason: string; next_at: string | null }[];
+  assert.deepEqual([linha.status, linha.reason, linha.next_at !== null], ["pulado", "sem_permissao", true]);
+  await certo(db().from("journey_visitors").update({ consent: "pode", consent_version: 1, consent_at: new Date().toISOString() }).eq("tenant_id", loja.id).eq("visitor_key", navegador));
+  await rodada(loja.id);
+  await rodada(loja.id);
+  assert.deepEqual(naMeta.filter((e) => e.event_name === "Lead").map((e) => e.event_id), [c.eventId]);
+});
+
+test("quem saiu da lista, com a Jornada desligada ou só medindo: nem chat, nem página, nem link; quem não saiu, como antes", { skip: pula }, async () => {
+  for (const jornada of [false, true]) {
+    const loja = await novaLoja({ jornada });
+    for (const saiu of [true, false]) {
+      zerar();
+      const telefone = telefoneNovo();
+      // Escrito como a loja o digitou, sem o 55.
+      if (saiu) await certo(db().from("optouts").insert({ tenant_id: loja.id, phone: telefone.slice(3) }));
+      assert.deepEqual([await telefoneEmOptout(loja.id, telefone), await telefoneEmOptout(randomUUID(), telefone)], [saiu, false]);
+      const c = await terminaOChat(loja, telefone);
+      assert.equal(await c.meta(), saiu ? "sem_permissao" : "enviado");
+      const r = await cadastraNaPagina(loja, telefone, null);
+      assert.equal(r?.pixel, saiu ? null : PIXEL);
+      assert.equal(naMeta.length, saiu ? 0 : 2);
+      const link = { evento: "contato" as const, plataforma: "meta" as const, em: new Date(), navegador: null, cadastroId: c.cadastroId };
+      for (let i = 0; i < 25; i++) assert.equal(await podeMandar(loja.id, await caminhoDaLoja(loja.id), link), !saiu, `clique ${i + 1}`);
+    }
   }
 });
 
