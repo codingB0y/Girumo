@@ -1,0 +1,129 @@
+/**
+ * De onde veio cada venda (docs/superpowers/plans/2026-12-23-jornada-00-indice.md, "Banco da venda"). É a única regra
+ * de crédito do produto. Puro: nenhuma leitura de relógio, tudo é contado a partir da data do pedido.
+ */
+
+import { certezaDaVia, type Certeza, type TipoDaEntrada, type ViaDaLigacao } from "./tipos";
+
+export type VisitaParaCredito = {
+  id: string; em: Date; tipo: TipoDaEntrada; canal: string; via: ViaDaLigacao | null;
+  campanha: string | null; conjunto: string | null; anuncio: string | null; anuncioId: string | null;
+  palavra: string | null; pagina: string | null;
+};
+export type Credito = {
+  via: "visita" | "recompra" | "grupo" | "declarada" | "nenhuma"; certeza: Certeza; visitaId: string | null;
+  tipo: TipoDaEntrada | null; canal: string | null; campanha: string | null; conjunto: string | null;
+  anuncio: string | null; anuncioId: string | null; palavra: string | null; pagina: string | null;
+};
+export type Creditos = { ultimo: Credito; primeiro: Credito };
+export type VendaParaCredito = {
+  em: Date; primeiraCompra: boolean; visitas: VisitaParaCredito[];
+  entradaNoGrupo: { em: Date; grupo: string } | null;
+  declarada: string | null;
+  /** O crédito já gravado da primeira compra da pessoa. */
+  daPrimeira: Creditos | null;
+};
+
+const DIA_MS = 24 * 3_600_000;
+// São Paulo não tem horário de verão desde 2019: UTC−3 fixo, como em lib/vendas/month.ts.
+const FUSO_MS = 3 * 3_600_000;
+
+const SEM_ORIGEM: Credito = {
+  via: "nenhuma", certeza: "nenhuma", visitaId: null, tipo: null, canal: null, campanha: null, conjunto: null,
+  anuncio: null, anuncioId: null, palavra: null, pagina: null,
+};
+/** O que a cliente respondeu em "Como conheceu a loja?". */
+const CANAL_DECLARADO: ReadonlyMap<string, string> = new Map([
+  ["instagram", "Instagram"],
+  ["google", "Google"],
+  ["grupo", "WhatsApp"],
+  ["indicacao", "Indicação"],
+  ["loja_fisica", "Loja física"],
+  ["outro", "Outro"],
+]);
+
+/** 0h de São Paulo do dia do instante, em epoch ms. */
+function comecoDoDia(em: Date): number {
+  return Math.floor((em.getTime() - FUSO_MS) / DIA_MS) * DIA_MS + FUSO_MS;
+}
+
+function daVisita(v: VisitaParaCredito): Credito {
+  return {
+    via: "visita", certeza: certezaDaVia(v.via), visitaId: v.id, tipo: v.tipo, canal: v.canal, campanha: v.campanha,
+    conjunto: v.conjunto, anuncio: v.anuncio, anuncioId: v.anuncioId, palavra: v.palavra, pagina: v.pagina,
+  };
+}
+
+/** A que não é direta vence; só havendo direta, ela. `visitas` já na ordem em que se procura. */
+function escolhida(visitas: VisitaParaCredito[]): VisitaParaCredito | undefined {
+  return visitas.find((v) => v.tipo !== "direto") ?? visitas[0];
+}
+
+/** A mesma escada nos dois modelos: recompra → grupo → declarada → nenhuma. */
+function semVisita(v: VendaParaCredito, daPrimeira: Credito | undefined): Credito {
+  if (!v.primeiraCompra && daPrimeira && daPrimeira.via !== "nenhuma") {
+    // A visita foi da outra compra: aqui fica só o que ela dizia.
+    return { ...daPrimeira, via: "recompra", visitaId: null };
+  }
+  if (v.entradaNoGrupo && v.entradaNoGrupo.em.getTime() <= v.em.getTime()) {
+    return { ...SEM_ORIGEM, via: "grupo", certeza: "telefone", tipo: "grupo", canal: "WhatsApp" };
+  }
+  const canal = v.declarada === null ? undefined : CANAL_DECLARADO.get(v.declarada);
+  if (canal) {
+    // Quem conta não sabe dizer se era anúncio.
+    return { ...SEM_ORIGEM, via: "declarada", certeza: "declarada", tipo: v.declarada === "grupo" ? "grupo" : "indefinido", canal };
+  }
+  return SEM_ORIGEM;
+}
+
+/** `ultimo`: a visita mais nova dentro da janela. `primeiro`: a mais antiga, sem janela. Até o fim do dia do pedido. */
+export function creditos(v: VendaParaCredito, janelaDias: number): Creditos {
+  const dia = comecoDoDia(v.em);
+  const ate = v.visitas
+    .filter((x) => x.em.getTime() < dia + DIA_MS)
+    .sort((a, b) => a.em.getTime() - b.em.getTime() || (a.id < b.id ? -1 : 1));
+  const naJanela = ate.filter((x) => x.em.getTime() >= dia - janelaDias * DIA_MS).reverse();
+  const ultima = escolhida(naJanela);
+  const primeira = escolhida(ate);
+  return {
+    ultimo: ultima ? daVisita(ultima) : semVisita(v, v.daPrimeira?.ultimo),
+    primeiro: primeira ? daVisita(primeira) : semVisita(v, v.daPrimeira?.primeiro),
+  };
+}
+
+/** Uma venda entre as da mesma pessoa. `conta` = não cancelada e com algum pedido por trás. */
+export type VendaDaPessoa = Pick<VendaParaCredito, "em" | "visitas" | "entradaNoGrupo" | "declarada"> & {
+  id: string;
+  conta: boolean;
+  gravado: Creditos | null;
+};
+export type VendaCreditada = Creditos & { id: string; primeiraCompra: boolean };
+
+/**
+ * A visita dura 400 dias e a venda dura sempre: crédito gravado de uma visita que já venceu (`visitaId` nulo) não se
+ * refaz do que sobrou. Só uma visita melhor, das que ainda existem, o troca.
+ */
+function comMemoria(novo: Credito, gravado: Credito | undefined, modelo: keyof Creditos): Credito {
+  if (!gravado || gravado.via !== "visita" || gravado.visitaId !== null) return novo;
+  if (novo.via !== "visita") return gravado;
+  // A que venceu é mais antiga que qualquer uma que existe: ganha no primeiro e perde no último, a não ser pela regra
+  // da direta.
+  const novaVence = gravado.tipo === "direto" ? novo.tipo !== "direto" || modelo === "ultimo" : novo.tipo !== "direto" && modelo === "ultimo";
+  return novaVence ? novo : gravado;
+}
+
+/** Os créditos de todas as vendas de uma pessoa, da mais antiga para a mais nova: a recompra herda da primeira. */
+export function creditosDaPessoa(vendas: VendaDaPessoa[], janelaDias: number): VendaCreditada[] {
+  let daPrimeira: Creditos | null = null;
+  const emOrdem = [...vendas].sort((a, b) => a.em.getTime() - b.em.getTime() || (a.id < b.id ? -1 : 1));
+  return emOrdem.map((v) => {
+    const primeiraCompra = daPrimeira === null;
+    const novo = creditos({ ...v, primeiraCompra, daPrimeira }, janelaDias);
+    const feito: Creditos = {
+      ultimo: comMemoria(novo.ultimo, v.gravado?.ultimo, "ultimo"),
+      primeiro: comMemoria(novo.primeiro, v.gravado?.primeiro, "primeiro"),
+    };
+    if (primeiraCompra && v.conta) daPrimeira = feito;
+    return { id: v.id, primeiraCompra, ...feito };
+  });
+}
