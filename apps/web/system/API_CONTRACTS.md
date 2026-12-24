@@ -742,3 +742,8 @@ domínio próprio ativo, ou o host público da Girumo; `null`, `http`, porta e s
 
 `POST /api/admin/tenants/[id]/jornada` `{ enabled }` → `200 { enabled }` (admin da Girumo; log `admin.jornada.liberacao`).
 Leva até 10 minutos para valer nos sites.
+
+## Páginas prontas: liberação por loja (Jornada, M1) — 24/12/2026
+
+- `POST /api/admin/tenants/[id]/site` `{ enabled }` → `200 { enabled }` (admin da Girumo; log `admin.site.liberacao`).
+  Grava `tenant_settings.site_enabled`, que nasce `false`. `400` corpo inválido, `401` sem admin, `404` loja que não existe.

@@ -601,3 +601,30 @@ depois:
 - `contato` aceita `cv` e `o` opcionais: a etiqueta (J4) deve mandar `o` se o primeiro pacote ainda não saiu;
 - `lojaPelaChave`, `jornadaLigada` e `enderecosDaLoja` têm cache de 5 min por instância; quem muda configuração chama
   `esquecerJornada` (`salvarSite` já chama). `journey_sites.own_keys` ainda não é preenchida por ninguém (T4).
+
+## HANDOFF → Jornada, modelos de página: banco (M1) — 24/12/2026
+
+Tabelas `site_settings`, `site_pages`, `site_page_versions` e `site_redirects`, a RPC `site_publish`,
+`site_captures.tags` e `tenant_settings.site_enabled` (nasce `false`). Stores: `lib/stores/site-ajustes.ts` e
+`lib/stores/site-paginas.ts`. Nenhuma página é servida ainda. Para quem vem depois:
+- nem as stores nem `site_publish` olham `site_enabled`: quem confere é a rota (`getSiteEnabled`, M2);
+- `site_pages.published` e `site_page_versions.content` têm a mesma forma: `{ conteudo, escondidas, versao_do_modelo }`.
+  A visita lê só daí (`paginaNoAr`); `draft`, `hidden` e `model_version` são do rascunho. `seo`, `path`, `name` e a pausa
+  valem ao salvar;
+- as stores devolvem `marca`, conteúdo e `busca` crus: o M2 valida com os tipos de `lib/modelos/tipos.ts`;
+- `site_publish` levanta `versao` (rev velho) e `pagina_nao_encontrada`. Voltar versão = gravar o conteúdo dela no
+  rascunho (e as partes escondidas) e publicar;
+- caminho reservado e formato moram no CHECK de `site_pages` (e de `site_redirects.to_path`). Endereço reservado novo pede
+  migração nos dois;
+- mudar endereço de página no ar: **primeiro** `gravarRedirecionamento(loja, de, para)`, que aponta os antigos direto para
+  o novo, e só com `ok` o `salvarPagina`. A rota procura a página antes do redirecionamento, então o velho segue no ar até
+  o fim; na ordem inversa, teto cheio ou queda de rede deixaria o endereço velho em 404. São três comandos, sem transação:
+  duas trocas da mesma página ao mesmo tempo podem perder um redirecionamento;
+- lista de endereços do site velho (M14b): resolver cada destino até o fim e gravar só destino final, por upsert, nunca por
+  UPDATE solto (o upsert pega a trava da loja antes da linha). O gatilho confere linha a linha: um lote que passa por um
+  círculo no meio é recusado inteiro. O teto é de 500;
+- `site_redirects.from_path` é comparado letra por letra, como veio na URL (maiúscula e `%20` contam);
+- o banco não limita o tamanho de `draft`, `brand`, `menu`, `seo`, `hidden` e `confirmed`, nem páginas por loja: o teto é da
+  rota. `brand` e `menu` aceitam qualquer JSON: ao desenhar, validar e recusar link `javascript:`. Quando a loja puder
+  escolher o endereço (`slug`), recusar nome da casa (`girumo`, `suporte`, `login`);
+- quem mexer no banco daqui roda `infra/tests/jornada-modelos-check.sql` e `infra/tests/jornada-modelos-concorrencia.sh`.

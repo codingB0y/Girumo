@@ -258,6 +258,28 @@ export async function setJourneyEnabled(tenantId: string, enabled: boolean): Pro
   if (error) throw new Error(error.message);
 }
 
+/** Páginas prontas (modelos) liberadas para a loja (M1 da Jornada). Sem linha em `tenant_settings`: desligado. */
+export async function getSiteEnabled(tenantId: string): Promise<boolean> {
+  const { data, error } = await getSupabaseAdmin()
+    .from("tenant_settings")
+    .select("site_enabled")
+    .eq("tenant_id", tenantId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return (data as { site_enabled?: boolean } | null)?.site_enabled === true;
+}
+
+/**
+ * Liberação das páginas prontas. Só o servidor chama (a rota do admin): o trigger
+ * `tenant_settings_guard_site_flag` impede `authenticated` de mexer na coluna.
+ */
+export async function setSiteEnabled(tenantId: string, enabled: boolean): Promise<void> {
+  const { error } = await getSupabaseAdmin()
+    .from("tenant_settings")
+    .upsert({ tenant_id: tenantId, site_enabled: enabled, updated_at: new Date().toISOString() }, { onConflict: "tenant_id" });
+  if (error) throw new Error(error.message);
+}
+
 /**
  * Liberação do add-on Recuperar. Só o servidor (webhook do Stripe) chama: o
  * trigger `tenant_settings_guard_recuperar_rastreio_flags` (migração
