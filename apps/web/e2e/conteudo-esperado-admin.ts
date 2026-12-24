@@ -34,7 +34,7 @@ export async function contarNoBanco(tabela: string): Promise<number> {
     auth: { autoRefreshToken: false, persistSession: false },
   });
   const { count, error } = await supabase.from(tabela).select("*", { count: "exact", head: true });
-  if (error) throw new Error(`nao consegui contar ${tabela} no banco de dev: ${error.message}`);
+  if (error) throw new Error(`nao consegui contar ${tabela} no banco de teste: ${error.message}`);
   return count ?? 0;
 }
 
