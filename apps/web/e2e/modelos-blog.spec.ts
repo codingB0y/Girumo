@@ -35,6 +35,7 @@ const COLADO = `<meta charset="utf-8">
 <script>window.__rodou=2</script>
 <iframe src="https://${HOSTIL}/quadro" onload="window.__rodou=3"></iframe>
 <p><a href="javascript:window.__rodou=4">clique aqui</a></p>
+<p>https://loja-exemplo.com.br/${"endereco-bem-comprido-sem-espaco-".repeat(6)}</p>
 <img src="https://${HOSTIL}/foto.png">`;
 
 test.describe.configure({ mode: "serial" });
@@ -45,7 +46,6 @@ let endereco = "";
 let liberadaAntes: boolean | null = null;
 let ajustesAntes: Record<string, unknown> | null = null;
 let primeiro = "";
-let segundo = "";
 
 function ok<T>(r: { data: T; error: { message: string } | null }): NonNullable<T> {
   if (r.error) throw new Error(r.error.message);
@@ -173,12 +173,6 @@ const blocos = (page: Page) => campo(page, "corpo").locator("ol > li");
 const adicionar = (page: Page, nome: string) =>
   page.getByRole("group", { name: "Adicionar bloco no fim do texto" }).getByRole("button", { name: `Adicionar ${nome}` }).click();
 
-/** O artigo de exemplo aponta para o catálogo, que esta loja não tem. */
-async function tirarSegundoBotao(page: Page) {
-  await abrirParte(page, "Convite durante a leitura");
-  await campo(page, "chamada_destino2").selectOption("");
-}
-
 async function visitante(browser: Browser) {
   const contexto = await browser.newContext({ storageState: { cookies: [], origins: [] } });
   return { contexto, tela: await contexto.newPage() };
@@ -187,12 +181,9 @@ async function visitante(browser: Browser) {
 test("o blog vai ao ar pelo painel", async ({ page }) => {
   test.setTimeout(120_000);
   await criar(page, "Blog");
-  // Sem as fotos de exemplo nem os links para páginas que a loja não tem.
-  await abrirParte(page, "Barra do topo");
-  await page.getByRole("button", { name: "Tirar nome 2" }).click();
+  // Sem as fotos de exemplo.
   await abrirParte(page, "Quem escreve");
   await page.getByRole("group", { name: "Foto (opcional)" }).getByRole("button", { name: "Remover" }).click();
-  await campo(page, "autor_link").selectOption("");
   await abrirParte(page, "Fecho com contato");
   await page.getByRole("button", { name: "Esconder esta parte" }).click();
   expect(await publicar(page)).toBe(`/s/${endereco}/blog`);
@@ -232,6 +223,24 @@ test("artigo: texto colado, HTML hostil, fotos, produtos e publicação", async 
     expect(await colar(vazio, "<ul><li>um</li><li>dois</li></ul>")).toBe(true);
     await expect(blocos(page)).toHaveCount(total);
     await expect(blocos(page).last().getByRole("textbox", { name: "Itens da lista (um por linha)" })).toHaveValue("um\ndois");
+  });
+
+  await test.step("texto sem formato com parágrafos vira blocos, sem cortar", async () => {
+    await adicionar(page, "parágrafo");
+    const total = await blocos(page).count();
+    const vazio = page.getByRole("textbox", { name: `Bloco ${total}: parágrafo`, exact: true });
+    expect(await colar(vazio, "", "primeiro trecho\n\nsegundo trecho")).toBe(true);
+    await expect(blocos(page)).toHaveCount(total + 1);
+    await expect(page.getByText(/O texto colado virou blocos para não perder nada\./)).toBeVisible();
+  });
+
+  await test.step("lista acima do teto é recusada com aviso, sem cortar", async () => {
+    await adicionar(page, "lista");
+    const itens = blocos(page).last().getByRole("textbox", { name: "Itens da lista (um por linha)" });
+    await itens.fill("um\ndois");
+    await itens.fill(Array.from({ length: 51 }, (_, i) => `item ${i}`).join("\n"));
+    await expect(blocos(page).last().getByRole("alert")).toContainText("vai até 50 linhas");
+    await expect(itens).toHaveValue("um\ndois");
   });
 
   await test.step("negrito e link pelos botões; endereço perigoso é recusado", async () => {
@@ -280,7 +289,6 @@ test("artigo: texto colado, HTML hostil, fotos, produtos e publicação", async 
     await salvo(page);
   });
 
-  await tirarSegundoBotao(page);
   await salvo(page);
   expect(await rodou()).toBeNull();
   expect(pedidosHostis).toEqual([]);
@@ -317,13 +325,19 @@ test("artigo: texto colado, HTML hostil, fotos, produtos e publicação", async 
     }
     await tela.goto(`/s/${endereco}/blog`);
     await expect(tela.getByRole("heading", { name: TITULO })).toBeVisible();
+    // No celular estreito, endereço colado no texto não alarga a tela.
+    await tela.setViewportSize({ width: 360, height: 800 });
+    for (const onde of [`/s/${endereco}/blog`, caminho]) {
+      await tela.goto(onde);
+      expect(await tela.evaluate(() => document.documentElement.scrollWidth), onde).toBe(360);
+    }
     await contexto.close();
   });
 });
 
 test("segundo artigo de mesmo título, texto grande, pausar e mudar o endereço", async ({ page, browser }) => {
   test.setTimeout(240_000);
-  segundo = await criar(page, "Artigo do blog");
+  await criar(page, "Artigo do blog");
   await abrirParte(page, "Título e capa");
   await campo(page, "titulo").fill(TITULO);
   await enviarFoto(page, campo(page, "capa"), 1200, 900, "Outra prateleira");
@@ -343,7 +357,6 @@ test("segundo artigo de mesmo título, texto grande, pausar e mudar o endereço"
   const porLetra = (Date.now() - inicio) / 30;
   console.log(`digitar com 250 blocos: ${porLetra.toFixed(0)} ms por letra`);
   expect(porLetra).toBeLessThan(250);
-  await tirarSegundoBotao(page);
 
   const caminho = await publicar(page);
   expect(caminho).toBe(`/s/${endereco}/blog/${SLUG}-2`);
