@@ -261,6 +261,40 @@ const fixtureChatDoSite: FixtureDinamica = {
   },
 };
 
+// ------------------------------------------------------------- páginas-modelo
+
+/**
+ * Página-modelo (Jornada M4). Cria um rascunho do Grupo VIP e grava um nome único na faixa do topo, a parte que o editor
+ * abre selecionada. Apaga no fim (rascunho nunca publicado pode ser apagado). Sem `site_enabled` as rotas dão 404:
+ * `indisponivel` pergunta antes (a semente do CI liga a loja de QA).
+ */
+const fixturePaginaModelo: FixtureDinamica = {
+  inexistente: UUID_INEXISTENTE,
+  async indisponivel(request) {
+    const res = await request.get("/api/site");
+    return res.status() === 404 ? "A loja de QA nao tem site_enabled; libere em Admin > Loja." : null;
+  },
+  async criar(request) {
+    const nome = `E2E modelo ${Date.now().toString(36)}`;
+    const res = await request.post("/api/site/paginas", { data: { modelo: "grupo-vip" } });
+    if (!res.ok()) throw new Error(`POST /api/site/paginas respondeu ${res.status()}: ${await res.text()}`);
+    const { id } = (await res.json()) as { id: string };
+    const url = `/api/site/paginas/${id}`;
+    const { pagina } = await json<{ pagina: { rev: number; rascunho: Record<string, unknown> } }>(request, url);
+    const salvo = await request.patch(url, {
+      data: { rev: pagina.rev, rascunho: { ...pagina.rascunho, faixa: nome }, escondidas: [] },
+    });
+    if (!salvo.ok()) throw new Error(`PATCH ${url} respondeu ${salvo.status()}: ${await salvo.text()}`);
+    return {
+      valor: id,
+      marca: { tipo: "campo", valor: nome },
+      apagar: async () => {
+        await request.delete(url);
+      },
+    };
+  },
+};
+
 // ------------------------------------------------------------------- mapa
 
 /**
@@ -271,6 +305,7 @@ const fixtureChatDoSite: FixtureDinamica = {
  */
 export const FIXTURES_DINAMICAS: Record<string, FixtureDinamica> = {
   "/painel/pages/[id]": fixturePagina,
+  "/painel/pages/site/[id]": fixturePaginaModelo,
   "/painel/campanhas/[slug]": fixtureCampanha(),
   "/painel/campanhas/[slug]/editar": fixtureCampanhaEdicao(),
   // Campanha recém-criada não tem grupos: a tela mostra o nome no caminho
