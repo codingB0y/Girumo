@@ -38,13 +38,16 @@ export const BLOCO = z.discriminatedUnion("tipo", [
     cabecalho: z.array(marcado(120)).max(8),
     linhas: z.array(z.array(marcado(500)).max(8)).max(60),
   }),
-  z.strictObject({ tipo: z.literal("produto"), sku: z.union([z.literal(""), z.string().regex(SKU_RE)]), pecas: z.string().max(12).optional() }),
+  z.strictObject({
+    tipo: z.literal("produto"), sku: z.union([z.literal(""), z.string().regex(SKU_RE)]), pecas: z.string().max(12).optional(),
+    foto: FOTO.nullable().optional(), texto: marcado(500).optional(),
+  }),
   z.strictObject({ tipo: z.literal("caixa"), estilo: z.enum(["nota", "etiqueta"]), titulo: marcado(120), itens: z.array(marcado(1000)).max(20) }),
   z.strictObject({ tipo: z.literal("chamada") }),
   z.strictObject({ tipo: z.literal("pergunta"), pergunta: marcado(300), resposta: marcado(2000) }),
 ]);
 
-/** Os textos que o leitor vê, na ordem. Foto, produto e chamada só têm a legenda. */
+/** Os textos que o leitor vê, na ordem. Da foto, do produto e da chamada, só o que a loja escreveu neles. */
 function textosDoBloco(b: BlocoRico): string[] {
   switch (b.tipo) {
     case "paragrafo":
@@ -63,6 +66,7 @@ function textosDoBloco(b: BlocoRico): string[] {
     case "pergunta":
       return [b.pergunta, b.resposta];
     case "produto":
+      return [b.texto ?? ""];
     case "chamada":
       return [];
   }

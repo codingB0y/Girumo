@@ -87,7 +87,7 @@ function objetoDosCampos(campos: readonly Campo[]) {
   return z.object(Object.fromEntries(campos.map((c) => [c.id, esquemaDoCampo(c).nullable().optional()])));
 }
 
-export function camposDoModelo(m: Modelo): Campo[] {
+export function camposDoModelo(m: Pick<Modelo, "partes">): Campo[] {
   return m.partes.flatMap((p) => p.campos);
 }
 
@@ -124,7 +124,7 @@ function lerCampos(campos: readonly Campo[], bruto: Record<string, unknown>): It
  * O que está no banco, pronto para desenhar. Um campo estragado some sozinho: a página que já está no ar não cai por
  * causa dele. Quem salva usa `esquemaDoModelo`, que recusa.
  */
-export function conteudoSeguro(m: Modelo, bruto: unknown): Conteudo {
+export function conteudoSeguro(m: Pick<Modelo, "partes">, bruto: unknown): Conteudo {
   return lerCampos(camposDoModelo(m), objeto(bruto) ?? {});
 }
 
@@ -149,7 +149,7 @@ function blocosDe(v: ValorDeCampo | undefined): BlocoRico[] {
 
 /** O que um bloco ainda não tem para ir ao ar. */
 function faltaNoBloco(b: BlocoRico): Pendencia["motivo"] | null {
-  if (b.tipo === "produto") return b.sku ? null : "falta";
+  if (b.tipo === "produto") return !b.sku ? "falta" : b.foto && "exemplo" in b.foto ? "exemplo" : null;
   if (b.tipo !== "foto") return null;
   if (!b.foto) return "falta";
   if ("exemplo" in b.foto) return "exemplo";
@@ -224,7 +224,7 @@ export function fotosDoConteudo(campos: readonly Campo[], c: Conteudo | ItemDeLi
     if (campo.tipo === "rico") {
       return (Array.isArray(valor) ? (valor as unknown[]) : []).flatMap((b, i) => {
         const bloco = objeto(b);
-        const midia = bloco?.tipo === "foto" ? objeto(bloco.foto)?.midia : undefined;
+        const midia = bloco?.tipo === "foto" || bloco?.tipo === "produto" ? objeto(bloco.foto)?.midia : undefined;
         return typeof midia === "string" ? [{ campo: `${onde}${campo.id}.${i}.foto`, midia }] : [];
       });
     }

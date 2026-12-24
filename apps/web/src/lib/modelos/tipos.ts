@@ -59,7 +59,8 @@ export type BlocoRico =
   | { tipo: "foto"; foto: ValorDeFoto | null; legenda?: string; meia?: true }
   | { tipo: "tabela"; cabecalho: string[]; linhas: string[][] }
   /** `sku: ""` = ainda não escolhido. */
-  | { tipo: "produto"; sku: string; pecas?: string }
+  /** Sem `foto`, vale a primeira do produto. `texto`: a frase da loja embaixo do preço. */
+  | { tipo: "produto"; sku: string; pecas?: string; foto?: ValorDeFoto | null; texto?: string }
   | { tipo: "caixa"; estilo: "nota" | "etiqueta"; titulo: string; itens: string[] }
   | { tipo: "chamada" }
   | { tipo: "pergunta"; pergunta: string; resposta: string };
@@ -79,6 +80,10 @@ export type Modelo = {
   filhos?: "produto" | "categoria";
   /** Mostra produto e não vende pela página: a rota da sacola não responde por ela. */
   semSacola?: true;
+  /** A lista do blog e cada artigo: a rota lê os artigos no ar para elas. */
+  blog?: "lista" | "artigo";
+  /** O modelo do blog, que desenha a moldura do artigo. */
+  moldura?: Modelo;
   partes: readonly Parte[];
   exemplo: Conteudo;
   /** Igual ao original; nenhum style= no HTML. As cores da marca: ver `variaveisDaMarca`. */
@@ -139,6 +144,21 @@ export type VendaDaPagina = {
 };
 
 export type ModoDaPagina = "publica" | "previa";
+
+/** Um artigo na lista do blog e no "continue lendo". */
+export type ArtigoNaLista = {
+  caminho: string;
+  titulo: string;
+  /** O resumo curto. */
+  texto: string;
+  categoria: string;
+  autor: string;
+  capa: ValorDeFoto | null;
+  /** ISO 8601. */
+  publicadoEm: string;
+  minutos: number;
+};
+export type DatasDoArtigo = { publicadoEm: string; atualizadoEm: string };
 /** Montado por `montarContexto` (contexto.ts), nunca à mão. */
 export type ContextoDaPagina = {
   modo: ModoDaPagina;
@@ -163,6 +183,18 @@ export type ContextoDaPagina = {
   foto(campo: string): { src: string; alt: string; foco: string } | null;
   /** O `<script>` do carregador para este chat; null se ele não está no ar (pausado, apagado, de outra loja). */
   srcDoChat(id: string): string | null;
+  /** O valor de uma foto que não está no conteúdo desta página (a capa de um artigo da lista). */
+  fotoDoValor(f: ValorDeFoto | null): { src: string; alt: string; foco: string } | null;
+  /**
+   * A página de onde sai a moldura (barra do topo, fecho, rodapé, autor). No artigo, é a do blog publicado; nas outras,
+   * ela mesma.
+   */
+  moldura: ContextoDaPagina;
+  /** Os artigos no ar, do mais novo para o mais velho. */
+  artigos: readonly ArtigoNaLista[];
+  /** O endereço inteiro desta página; null na prévia e na galeria. */
+  url: string | null;
+  datas: DatasDoArtigo | null;
 };
 
 export type Busca = { titulo: string; descricao: string; imagem: string | null; indexar: boolean; canonica: string | null };
