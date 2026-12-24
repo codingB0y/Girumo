@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { lerCodigoDigitado } from "@/lib/jornada/codigo-digitado";
 import { ROTULOS_DE_ORIGEM, podeContarComoConheceu } from "@/lib/painel/origem-da-venda";
 import { mensagemDeErro } from "@/lib/painel/vendas";
+import { authenticatedFetch } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { ORIGENS_DECLARADAS, type OrigemDeclarada, type RastroDaVenda, type VendaDoMes } from "@/lib/vendas/tipos";
 import { ANEL_DE_FOCO } from "./itens-da-venda";
@@ -36,7 +37,7 @@ function PainelDaOrigem({ venda, rastro, cliente, aoFechar, aoSalvar, aoMudou }:
     setEnviando(true);
     setErro("");
     try {
-      const res = await fetch(`/api/vendas/${venda.id}/origem`, {
+      const res = await authenticatedFetch(`/api/vendas/${venda.id}/origem`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(corpo),
