@@ -1,0 +1,106 @@
+import { proximaTentativa } from "@/lib/bling/sincronizar-execucao";
+import type { ViaDaLigacao } from "@/lib/jornada/tipos";
+
+/**
+ * As regras do detalhe do pedido do Bling: quando ler, o que contar e quando o número da loja vale. Puro. O estado mora em
+ * `journey_sources.state` (fonte `detalhe`), que a loja lê: só números.
+ */
+
+const DIA_MS = 24 * 3_600_000;
+const DIAS_AO_NASCER = 90;
+const DIAS_DE_RELEITURA = 7;
+const IGUAIS_PARA_VALER = 20;
+/** Os tetos somados cabem nos 20.000 bytes de `state`. */
+const MAX_VISTOS = 500;
+const MAX_COMPARADOS = 300;
+export const MAX_FALHAS = 150;
+
+/**
+ * Quem vende pode colar o código na observação depois de criar o pedido: lê quando a venda nasce e, a cada mudança na
+ * primeira semana, até achar a visita. `conhecida` = a linha que a Jornada já tem com este pedido do Bling.
+ */
+export function precisaDoDetalhe(conhecida: { viaDoVisitante: ViaDaLigacao | null } | undefined, em: Date, agora: Date): boolean {
+  const dias = (agora.getTime() - em.getTime()) / DIA_MS;
+  return conhecida ? dias <= DIAS_DE_RELEITURA && conhecida.viaDoVisitante !== "codigo" : dias <= DIAS_AO_NASCER;
+}
+
+const CONTADORES = ["lidos", "com_itens", "com_observacao", "com_codigo", "com_numero", "iguais", "diferentes", "apagados"] as const;
+type Contagem = Record<(typeof CONTADORES)[number], number>;
+export type EstadoDoDetalhe = Contagem & {
+  /** Pedidos já contados, do mais antigo para o mais novo. */
+  vistos: number[];
+  /** À parte: o par na Yampi pode se formar depois da primeira leitura. */
+  comparados: number[];
+  /** Pedido → quantas falhas seguidas e a partir de quando tentar (minutos desde 1970). */
+  falhas: Map<number, [vezes: number, desde: number]>;
+};
+
+/**
+ * O número da loja no pedido do Bling é o do pedido da Yampi? Dois números diferentes nunca casam no banco: mandar um que
+ * não é criaria venda em dobro. Um diferente basta para parar.
+ */
+export function numeroDaLojaServe({ iguais, diferentes }: Pick<Contagem, "iguais" | "diferentes">): boolean {
+  return iguais >= IGUAIS_PARA_VALER && diferentes === 0;
+}
+
+const inteiro = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
+const lista = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+
+export function lerEstado(bruto: Record<string, unknown>): EstadoDoDetalhe {
+  const contagem = Object.fromEntries(CONTADORES.map((c) => [c, inteiro(bruto[c]) ? bruto[c] : 0])) as Contagem;
+  const falhas = lista(bruto.falhas).filter((f): f is [number, number, number] => Array.isArray(f) && f.length === 3 && f.every(inteiro));
+  return {
+    ...contagem,
+    vistos: lista(bruto.vistos).filter(inteiro),
+    comparados: lista(bruto.comparados).filter(inteiro),
+    falhas: new Map(falhas.map(([id, vezes, desde]) => [id, [vezes, desde]])),
+  };
+}
+
+export function guardarEstado(e: EstadoDoDetalhe): Record<string, unknown> {
+  return { ...e, falhas: [...e.falhas].map(([id, f]) => [id, ...f]) };
+}
+
+export type Leitura = {
+  temItens: boolean;
+  temObservacao: boolean;
+  achouVisita: boolean;
+  numeroDaLoja: string | null;
+  /** Só do par feito por telefone, valor e data: o par feito pelo próprio número não prova nada. */
+  numeroDaYampi: string | null;
+};
+
+/** O estado com este pedido contado; o recebido não muda, para a gravação que falhar não contar. */
+export function contar(antes: EstadoDoDetalhe, pedido: number, l: Leitura): EstadoDoDetalhe {
+  const e = { ...antes };
+  if (!e.vistos.includes(pedido)) {
+    e.vistos = [...e.vistos, pedido].slice(-MAX_VISTOS);
+    e.lidos += 1;
+    if (l.temItens) e.com_itens += 1;
+    if (l.temObservacao) e.com_observacao += 1;
+    if (l.numeroDaLoja !== null) e.com_numero += 1;
+  }
+  if (l.achouVisita) e.com_codigo += 1;
+  if (l.numeroDaLoja !== null && l.numeroDaYampi !== null && !e.comparados.includes(pedido)) {
+    e.comparados = [...e.comparados, pedido].slice(-MAX_COMPARADOS);
+    if (l.numeroDaLoja.trim() === l.numeroDaYampi.trim()) e.iguais += 1;
+    else e.diferentes += 1;
+  }
+  return e;
+}
+
+export function emEspera(e: EstadoDoDetalhe, pedido: number, agora: number): boolean {
+  const f = e.falhas.get(pedido);
+  return f !== undefined && f[1] * 60_000 > agora;
+}
+
+/** Espera crescente, a mesma da fila do Bling: pedido que sempre dá erro não ocupa a vez dos outros, e na sexta sai. */
+export function anotarFalha(e: EstadoDoDetalhe, pedido: number, agora: number): "de_novo" | "desistir" {
+  const vezes = (e.falhas.get(pedido)?.[0] ?? 0) + 1;
+  const proxima = proximaTentativa(vezes, agora);
+  e.falhas.delete(pedido);
+  if (!proxima) return "desistir";
+  e.falhas.set(pedido, [vezes, Math.ceil(proxima.getTime() / 60_000)]);
+  if (e.falhas.size > MAX_FALHAS) e.falhas.delete(e.falhas.keys().next().value as number);
+  return "de_novo";
+}
