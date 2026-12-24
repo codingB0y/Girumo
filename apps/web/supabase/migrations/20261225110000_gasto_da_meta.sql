@@ -43,7 +43,7 @@ create table if not exists public.meta_ads_connections (
   profile_id   text not null,
   status       text not null default 'ativa',
   connected_at timestamptz not null default now(),
-  constraint meta_ads_connections_situacao_valida check (status in ('ativa', 'reautorizar')),
+  constraint meta_ads_connections_situacao_valida check (status in ('ativa', 'reautorizar', 'pendente')),
   constraint meta_ads_connections_perfil_tamanho check (char_length(profile_id) between 1 and 64)
 );
 comment on table public.meta_ads_connections is

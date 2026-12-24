@@ -24,7 +24,7 @@ type Opcoes = {
   insights?: (p: PedidoDeInsights) => unknown[] | Error;
   estado?: Record<string, unknown>;
   semConexao?: boolean;
-  status?: "ativa" | "reautorizar";
+  status?: "ativa" | "reautorizar" | "pendente";
 };
 
 function mundo(o: Opcoes = {}) {
@@ -35,7 +35,8 @@ function mundo(o: Opcoes = {}) {
     leituras: [] as string[],
     avisos: 0,
     limpos: 0,
-    status: o.status ?? ("ativa" as "ativa" | "reautorizar"),
+    status: o.status ?? ("ativa" as "ativa" | "reautorizar" | "pendente"),
+    ativadas: 0,
     gravados: [] as { linhas: LinhaDeGasto[]; contaId: string; de: string; ate: string }[],
     estado: o.estado ?? { contas: { act_1: EM_DIA("act_1") } },
     rodar: (acabou: () => boolean = () => false) =>
@@ -52,6 +53,7 @@ function mundo(o: Opcoes = {}) {
       contas: async (c) => jogar(o.contas?.[c] ?? [conta("act_1")]),
       insights: async (p) => (w.pedidos.push(p), jogar(o.insights?.(p) ?? [linha(p)])),
     }),
+    ativar: async () => void ((w.status = "ativa"), w.ativadas++),
     marcarCaida: async () => { if (w.status === "ativa") { w.status = "reautorizar"; w.avisos++; } },
     marcarSadia: async () => void ((w.status = "ativa"), w.limpos++),
     salvarConta: async (...a) => void w.contas.push(a),
@@ -156,4 +158,16 @@ test("prazo entre fatias: para e a rodada seguinte continua sem buraco", async (
   assert.deepEqual(w.leituras, []);
   await w.rodar();
   assert.ok(w.leituras.length > 0);
+});
+
+test("pendente: conexão sadia vira ativa e é lida; sem conexão, nada acontece (nem sino)", async () => {
+  const ok = mundo({ status: "pendente" });
+  await ok.rodar();
+  assert.deepEqual([ok.ativadas, ok.status], [1, "ativa"]);
+  assert.ok(ok.gravados.length > 0);
+  for (const conexoes of [[], [{ id: "c1", sadia: false }]]) {
+    const w = mundo({ status: "pendente", conexoes });
+    assert.deepEqual(await w.rodar(), { feitas: 0, aviso: null });
+    assert.deepEqual([w.status, w.avisos, w.marcas, w.pedidos], ["pendente", 0, [], []]);
+  }
 });

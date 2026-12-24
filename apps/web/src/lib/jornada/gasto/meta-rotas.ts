@@ -11,9 +11,9 @@ import { dayBR } from "@/lib/date-br";
 import { getAppUrl } from "@/lib/environment";
 import { connectStateSecret, zernioApiKey } from "@/lib/ig/segredos";
 import { ZernioError } from "@/lib/ig/transport/types";
-import { resposta } from "@/lib/resultados/contexto-do-gasto";
+import { contextoDoGasto, resposta } from "@/lib/resultados/contexto-do-gasto";
 import { contasDeAnuncio } from "@/lib/stores/jornada-gasto";
-import { apagarConexaoDaMeta, campanhasDaMeta, conexaoDaMeta, mudarContaDaMeta, salvarConexaoDaMeta, trocadosDaMeta } from "@/lib/stores/jornada-gasto-meta";
+import { apagarConexaoDaMeta, campanhasDaMeta, conexaoDaMeta, mudarContaDaMeta, salvarConexaoDaMeta, salvarConexaoPendente, trocadosDaMeta } from "@/lib/stores/jornada-gasto-meta";
 import { getJourneyEnabled, getMetaAdsEnabled, setMetaAdsEnabled } from "@/lib/stores/tenant-settings";
 
 import { IMPOSTO_SUGERIDO, type EstadoDaMetaNaTela, type RetornoDaMeta } from "./meta-contrato";
@@ -24,6 +24,8 @@ export const DEPS = {
   liberada: async (tenantId: string) => (await getMetaAdsEnabled(tenantId)) && (await getJourneyEnabled(tenantId)),
   conexao: conexaoDaMeta,
   salvarConexao: salvarConexaoDaMeta,
+  salvarPendente: salvarConexaoPendente,
+  contexto: (req: Request) => contextoDoGasto(req, "api/anuncios/meta/volta"),
   apagarConexao: apagarConexaoDaMeta,
   cliente: (): Pick<ClienteDeAnuncios, "perfil" | "urlDeConexao" | "conexoes" | "desconectar"> | null => {
     const apiKey = zernioApiKey();
@@ -55,7 +57,9 @@ export async function estado(ctx: ContextoDaRota, deps: DepsDasRotas = DEPS): Pr
   const { tenantId } = ctx;
   try {
     const [liberada, conexao] = await Promise.all([deps.liberada(tenantId), deps.conexao(tenantId)]);
-    if (!liberada && !conexao) return resposta({ liberada: false, conectada: false } satisfies EstadoDaMetaNaTela, 200);
+    // `pendente`: começou a conectar e não se sabe se terminou. Para a tela, não está conectada.
+    const conectada = conexao !== null && conexao.status !== "pendente";
+    if (!liberada && !conectada) return resposta({ liberada: false, conectada: false } satisfies EstadoDaMetaNaTela, 200);
     const [todas, campanhas, trocados] = await Promise.all([
       deps.contas(tenantId),
       deps.campanhas(tenantId, dayBR(new Date(deps.agora()))),
@@ -69,7 +73,7 @@ export async function estado(ctx: ContextoDaRota, deps: DepsDasRotas = DEPS): Pr
       }));
     const corpo: EstadoDaMetaNaTela = {
       liberada,
-      conectada: conexao !== null,
+      conectada,
       reautorizar: conexao?.status === "reautorizar",
       contas,
       impostoSugerido: IMPOSTO_SUGERIDO,
@@ -90,6 +94,9 @@ export async function conectar(ctx: ContextoDaRota, deps: DepsDasRotas = DEPS): 
     if (!api || !autor) return resposta({ error: INDISPONIVEL }, 503);
     const atual = await deps.conexao(tenantId);
     const perfil = await api.perfil(tenantId);
+    // Antes de sair o endereço: a conexão pode nascer na Zernio sem a volta chegar, e é por esta linha que ela é achada
+    // (e apagada) depois.
+    await deps.salvarPendente(tenantId, perfil);
     const volta = `${deps.urlDoApp()}/api/anuncios/meta/volta?state=${encodeURIComponent(emitirEstadoDaMeta(tenantId, autor, deps.segredo(), deps.agora()))}`;
     const r = await api.urlDeConexao(perfil, volta, atual?.status === "reautorizar");
     if ("authUrl" in r) return resposta({ authUrl: r.authUrl }, 200);
@@ -101,18 +108,31 @@ export async function conectar(ctx: ContextoDaRota, deps: DepsDasRotas = DEPS): 
   }
 }
 
-/** A volta da Zernio é navegação do navegador: sempre 303 para a tela, nunca JSON. */
-export async function volta(ctx: ContextoDaRota | Response, req: Request, deps: DepsDasRotas = DEPS): Promise<Response> {
+/**
+ * A volta da Zernio é navegação do navegador: sempre 303 para a tela, nunca JSON. A loja é a do `state` assinado, e a
+ * sessão é conferida NELA (quem tem duas lojas cai na outra por padrão): vaga aceita e `ads:manage`, pela mesma porta
+ * das rotas de gasto, e a mesma pessoa que começou.
+ */
+export async function volta(req: Request, deps: DepsDasRotas = DEPS): Promise<Response> {
   const tela = `${deps.urlDoApp()}/painel/resultados/anuncios`;
   const ir = (r: RetornoDaMeta) => Response.redirect(`${tela}?meta=${r}`, 303);
-  if (ctx instanceof Response) return ctx.status === 401 ? Response.redirect(`${deps.urlDoApp()}/login`, 303) : ir("erro_sessao");
-  const { tenantId, autor } = ctx;
+  let tenantId = "";
   try {
     const query = new URL(req.url).searchParams;
     const e = lerEstadoDaMeta(query.get("state"), deps.segredo(), deps.agora());
-    if (!e || e.tenantId !== tenantId || e.userId !== autor) return ir("erro_estado");
+    if (!e) return ir("erro_estado");
+    tenantId = e.tenantId;
+    const cabecalhos = new Headers(req.headers);
+    cabecalhos.set("x-tenant-id", tenantId);
+    const ctx = await deps.contexto(new Request(req.url, { headers: cabecalhos }));
+    if (ctx instanceof Response) return ctx.status === 401 ? Response.redirect(`${deps.urlDoApp()}/login`, 303) : ir("erro_sessao");
+    if (ctx.tenantId !== tenantId || ctx.autor !== e.userId) return ir("erro_estado");
     if (query.get("error")) return ir("erro_cancelado");
-    if (!(await deps.liberada(tenantId))) return ir("erro_liberacao");
+    if (!(await deps.liberada(tenantId))) {
+      // A liberação saiu no meio: o que a volta acabou de criar seria cobrado sem ninguém ver.
+      await desconectar({ tenantId, autor: ctx.autor }, deps);
+      return ir("erro_liberacao");
+    }
     const api = deps.cliente();
     if (!api) return ir("erro_zernio");
     // Os ids da query são ignorados: quem vale é o que a Zernio lista no perfil DESTA loja.

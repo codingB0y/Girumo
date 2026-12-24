@@ -5,13 +5,13 @@ import { after, before, beforeEach, test } from "node:test";
 
 import {
   apagarConexaoDaMeta, campanhasDaMeta, conexaoDaMeta, lancamentosTrocados, lojasParaLerMeta, marcarCaida, marcarSadia, mudarContaDaMeta,
-  salvarConexaoDaMeta,
+  salvarConexaoDaMeta, salvarConexaoPendente,
 } from "./jornada-gasto-meta";
 
 const LOJA = "aaaaaaaa-0000-4000-8000-000000000001";
 const OUTRA = "aaaaaaaa-0000-4000-8000-000000000002";
 
-type Chamada = { metodo: string; caminho: string; busca: URLSearchParams; corpo: unknown };
+type Chamada = { metodo: string; caminho: string; busca: URLSearchParams; corpo: unknown; prefer: string };
 let chamadas: Chamada[] = [];
 let responder: (c: Chamada) => unknown = () => [];
 
@@ -20,7 +20,7 @@ const servidor = createServer((req, res) => {
   req.on("data", (d) => (corpo += d));
   req.on("end", () => {
     const url = new URL(req.url ?? "/", "http://x");
-    const c = { metodo: req.method ?? "", caminho: url.pathname.replace("/rest/v1/", ""), busca: url.searchParams, corpo: corpo ? JSON.parse(corpo) : {} };
+    const c = { metodo: req.method ?? "", caminho: url.pathname.replace("/rest/v1/", ""), busca: url.searchParams, corpo: corpo ? JSON.parse(corpo) : {}, prefer: String(req.headers.prefer ?? "") };
     chamadas.push(c);
     res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(responder(c)));
   });
@@ -110,4 +110,12 @@ test("lançamento à mão trocado: só nos dias lidos, pelo texto do link, e o a
   assert.deepEqual(lancamentosTrocados([campanha({ lido_de: null, lido_ate: null })], [lancado("verão")]), []);
   // Apontado para uma campanha do Google: o lançamento não é da Meta.
   assert.deepEqual(lancamentosTrocados([campanha({}), campanha({ platform: "google", chaves: [], picks: ["verão"], lido_de: null })], [lancado("verão")]), []);
+});
+
+test("pendente nunca rebaixa a linha que já existe", async () => {
+  responder = () => [];
+  await salvarConexaoPendente(LOJA, "perfil1");
+  assert.deepEqual(chamadas[0].corpo, { tenant_id: LOJA, profile_id: "perfil1", status: "pendente" });
+  assert.equal(chamadas[0].busca.get("on_conflict"), "tenant_id");
+  assert.match(chamadas[0].prefer, /ignore-duplicates/);
 });

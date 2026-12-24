@@ -13,13 +13,19 @@ const SEGREDO = "segredo-do-estado-de-teste";
 const CTX = { tenantId: LOJA, autor: PESSOA };
 const APP = "https://app.girumo.test";
 
-function mundo(o: { liberada?: boolean; jornada?: boolean; conexao?: { perfil: string; status: "ativa" | "reautorizar" } | null; chave?: boolean; zernio?: Error; conexoes?: { id: string; sadia: boolean }[]; jaConectada?: boolean } = {}) {
-  const w = { salvas: [] as unknown[], apagadas: 0, desconectadas: [] as string[], urls: [] as unknown[][], mudancas: [] as unknown[][] };
+function mundo(o: { liberada?: boolean; jornada?: boolean; conexao?: { perfil: string; status: "ativa" | "reautorizar" | "pendente" } | null; sessao?: Response | { tenantId: string; autor: string }; chave?: boolean; zernio?: Error; conexoes?: { id: string; sadia: boolean }[]; jaConectada?: boolean } = {}) {
+  const w = { pendentes: [] as unknown[], contextos: [] as (string | null)[], salvas: [] as unknown[], apagadas: 0, desconectadas: [] as string[], urls: [] as unknown[][], mudancas: [] as unknown[][] };
   const jogar = () => { if (o.zernio) throw o.zernio; };
   const deps: DepsDasRotas = {
     liberada: async (t) => (assert.equal(t, LOJA), o.liberada ?? true) && (o.jornada ?? true),
     conexao: async () => o.conexao ?? null,
     salvarConexao: async (t, p) => void w.salvas.push([t, p]),
+    salvarPendente: async (t, p) => void w.pendentes.push([t, p, w.urls.length]),
+    contexto: async (req) => {
+      const loja = req.headers.get("x-tenant-id");
+      w.contextos.push(loja);
+      return o.sessao ?? { tenantId: loja ?? LOJA, autor: PESSOA };
+    },
     apagarConexao: async () => void w.apagadas++,
     cliente: () => (o.chave === false ? null : {
       perfil: async (t) => (jogar(), `perfil-${t}`),
@@ -99,34 +105,58 @@ test("conectar: já conectada salva a linha; sem chave 503; Zernio fora 502 sem 
   assert.doesNotMatch(await fora.text(), /mensagem-do-provedor/);
 });
 
-test("volta: state de outra loja ou de outra pessoa não conecta nada", async () => {
-  for (const s of [emitirEstadoDaMeta(OUTRA, PESSOA, SEGREDO, AGORA), emitirEstadoDaMeta(LOJA, "outra-pessoa", SEGREDO, AGORA), "lixo", ""]) {
+test("state assinado inválido ou de outra pessoa não conecta nada", async () => {
+  for (const s of [emitirEstadoDaMeta(LOJA, "outra-pessoa", SEGREDO, AGORA), "lixo", ""]) {
     const { w, deps } = mundo();
-    assert.deepEqual(destino(await volta(CTX, pedirVolta(`state=${s}&accountId=forjado`), deps)), [303, "?meta=erro_estado"]);
+    assert.deepEqual(destino(await volta(pedirVolta(`state=${s}&accountId=forjado`), deps)), [303, "?meta=erro_estado"]);
     assert.deepEqual(w.salvas, []);
   }
 });
 
-test("volta: conecta pelo que a Zernio lista no perfil da loja; cancelado, sem conta e não liberada não salvam", async () => {
+test("volta: a loja é a do state, com a sessão conferida NELA (quem tem duas lojas)", async () => {
+  const s = `state=${emitirEstadoDaMeta(OUTRA, PESSOA, SEGREDO, AGORA)}`;
+  const { w, deps } = mundo();
+  deps.liberada = async (t) => (assert.equal(t, OUTRA), true);
+  assert.deepEqual(destino(await volta(pedirVolta(s), deps)), [303, "?meta=conectado"]);
+  assert.deepEqual([w.contextos, w.salvas], [[OUTRA], [[OUTRA, `perfil-${OUTRA}`]]]);
+  // Sem vaga ou sem `ads:manage` na loja do state: o portão recusa e nada é salvo.
+  const fora = mundo({ sessao: new Response("x", { status: 403 }) });
+  assert.deepEqual(destino(await volta(pedirVolta(s), fora.deps)), [303, "?meta=erro_sessao"]);
+  const semSessao = await volta(pedirVolta(s), mundo({ sessao: new Response("x", { status: 401 }) }).deps);
+  assert.deepEqual([semSessao.status, semSessao.headers.get("location")], [303, `${APP}/login`]);
+  assert.deepEqual(fora.w.salvas, []);
+});
+
+test("volta: conecta pelo que a Zernio lista no perfil da loja; cancelado, sem conta e Zernio fora não salvam", async () => {
   const s = `state=${emitirEstadoDaMeta(LOJA, PESSOA, SEGREDO, AGORA)}`;
   const ok = mundo();
-  assert.deepEqual(destino(await volta(CTX, pedirVolta(s), ok.deps)), [303, "?meta=conectado"]);
+  assert.deepEqual(destino(await volta(pedirVolta(s), ok.deps)), [303, "?meta=conectado"]);
   assert.deepEqual(ok.w.salvas, [[LOJA, `perfil-${LOJA}`]]);
   for (const [m, q, fim] of [
     [mundo(), `${s}&error=oauth_denied`, "erro_cancelado"],
     [mundo({ conexoes: [] }), s, "erro_conta"],
-    [mundo({ liberada: false }), s, "erro_liberacao"],
     [mundo({ zernio: new ZernioError(500, "x", "y", null, "z") }), s, "erro_zernio"],
   ] as const) {
-    assert.deepEqual(destino(await volta(CTX, pedirVolta(q), m.deps)), [303, `?meta=${fim}`]);
+    assert.deepEqual(destino(await volta(pedirVolta(q), m.deps)), [303, `?meta=${fim}`]);
     assert.deepEqual(m.w.salvas, []);
   }
 });
 
-test("volta sem sessão ou sem permissão vai para a tela certa, sem JSON cru", async () => {
-  const semSessao = await volta(new Response("x", { status: 401 }), pedirVolta(""), mundo().deps);
-  assert.deepEqual([semSessao.status, semSessao.headers.get("location")], [303, `${APP}/login`]);
-  assert.deepEqual(destino(await volta(new Response("x", { status: 403 }), pedirVolta(""), mundo().deps)), [303, "?meta=erro_sessao"]);
+test("volta com a liberação retirada no meio: apaga na Zernio o que acabou de ser criado", async () => {
+  const s = `state=${emitirEstadoDaMeta(LOJA, PESSOA, SEGREDO, AGORA)}`;
+  const m = mundo({ liberada: false, conexao: { perfil: "perfil1", status: "pendente" } });
+  assert.deepEqual(destino(await volta(pedirVolta(s), m.deps)), [303, "?meta=erro_liberacao"]);
+  assert.deepEqual([m.w.desconectadas, m.w.apagadas, m.w.salvas], [["perfil1"], 1, []]);
+});
+
+test("conectar grava a loja como pendente ANTES de devolver o endereço; pendente não é conectada", async () => {
+  const { w, deps } = mundo();
+  await conectar(CTX, deps);
+  assert.deepEqual(w.pendentes, [[LOJA, `perfil-${LOJA}`, 0]]);
+  const tela = await corpo(await estado(CTX, mundo({ conexao: { perfil: "p", status: "pendente" } }).deps));
+  assert.equal(tela.conectada, false);
+  const fora = mundo({ liberada: false, conexao: { perfil: "p", status: "pendente" } });
+  assert.deepEqual(await corpo(await estado(CTX, fora.deps)), { liberada: false, conectada: false });
 });
 
 test("mudar: só a conta desta loja, e corpo estranho é recusado", async () => {

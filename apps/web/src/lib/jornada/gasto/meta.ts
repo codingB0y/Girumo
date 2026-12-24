@@ -10,7 +10,7 @@ import { zernioApiKey } from "@/lib/ig/segredos";
 import { ZernioError } from "@/lib/ig/transport/types";
 import type { ContextoDaTarefa, ResultadoDaTarefa, Tarefa } from "@/lib/jornada/vendas/rodada";
 import { gravarGasto, marcarConta, marcarLeitura, salvarConta } from "@/lib/stores/jornada-gasto";
-import { conexaoDaMeta, marcarCaida, marcarSadia } from "@/lib/stores/jornada-gasto-meta";
+import { ativarConexaoPendente, conexaoDaMeta, marcarCaida, marcarSadia } from "@/lib/stores/jornada-gasto-meta";
 
 import { linhaDaCampanha, linhaDoAnuncio, LinhaRuim, linhasDaMeta } from "./meta-linhas";
 import { clienteDeAnuncios, type ClienteDeAnuncios, type ContaDaMeta } from "./meta-zernio";
@@ -26,6 +26,7 @@ const semCodigo = () => new Error("meta_ads: sem código");
 export const DEPS = {
   conexao: conexaoDaMeta,
   cliente: (): Pick<ClienteDeAnuncios, "conexoes" | "contas" | "insights"> => clienteDeAnuncios({ apiKey: zernioApiKey() }),
+  ativar: ativarConexaoPendente,
   marcarCaida,
   marcarSadia,
   salvarConta,
@@ -60,6 +61,11 @@ async function rodar(deps: DepsDaMeta, c: ContextoDaTarefa): Promise<ResultadoDa
   let caida = false;
   try {
     const sadias = (await api.conexoes(conexao.perfil)).filter((x) => x.sadia);
+    // Começou a conectar e não voltou: só importa se a conexão nasceu na Zernio. Sem ela, nem sino nem marca.
+    if (conexao.status === "pendente") {
+      if (!sadias.length) return { feitas: 0, aviso: null };
+      await deps.ativar(tenantId);
+    }
     caida = sadias.length === 0;
     for (const x of sadias) {
       try {

@@ -21,7 +21,8 @@ const AVISO = {
   href: "/painel/resultados/anuncios?aviso=gasto_meta",
 };
 
-export type ConexaoDaLoja = { perfil: string; status: "ativa" | "reautorizar" };
+/** `pendente`: a loja saiu para conectar, e ainda não se sabe se a conexão nasceu. */
+export type ConexaoDaLoja = { perfil: string; status: "ativa" | "reautorizar" | "pendente" };
 
 function falha(onde: string, e: { code?: string }): Error {
   return new Error(`${onde}: ${e.code || "sem código"}`);
@@ -37,6 +38,18 @@ export async function conexaoDaMeta(tenantId: string): Promise<ConexaoDaLoja | n
 export async function salvarConexaoDaMeta(tenantId: string, perfil: string): Promise<void> {
   const { error } = await getSupabaseAdmin().from(TABELA).upsert({ tenant_id: tenantId, profile_id: perfil, status: "ativa" }, { onConflict: "tenant_id" });
   if (error) throw falha(TABELA, error);
+}
+
+/** Antes de mandar a loja para a Zernio. A linha que já existe (ativa ou caída) não é rebaixada. */
+export async function salvarConexaoPendente(tenantId: string, perfil: string): Promise<void> {
+  const { error } = await getSupabaseAdmin()
+    .from(TABELA)
+    .upsert({ tenant_id: tenantId, profile_id: perfil, status: "pendente" }, { onConflict: "tenant_id", ignoreDuplicates: true });
+  if (error) throw falha(TABELA, error);
+}
+
+export async function ativarConexaoPendente(tenantId: string): Promise<void> {
+  await virar(tenantId, "pendente", "ativa");
 }
 
 async function apagarAviso(tenantId: string): Promise<void> {
