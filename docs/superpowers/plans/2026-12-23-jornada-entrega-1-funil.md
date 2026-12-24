@@ -70,7 +70,8 @@ e `infra/tests/chat-do-site-check.sql`.
   tamanho ("P M G 10") não são código.
 - `comCodigo`: os quatro formatos do contrato; é idempotente e troca código velho por novo; mensagem do chat com
   `Código X` na última linha vira `Código X·7K3F2`; mensagem no teto de 1.000 caracteres perde texto, nunca o código.
-- `gv`: devolve o visitante e a visita; vale por 2 minutos; de outra loja, do futuro ou torto devolve `null`.
+- `gv`: devolve o visitante e a visita; vale por 2 minutos e aceita relógio 1 minuto adiantado; de outra loja, mais no
+  futuro que isso ou torto devolve `null`.
 - `visita.ts`, uma tabela de casos: link da própria loja com `utm_source` diferente continua a visita; o mesmo link sem
   referrer, com o toque visto há 1 minuto, também; anúncio novo no meio da visita abre outra; recarregar a página do
   anúncio não abre; link do grupo (sem referrer, sem toque, campanha diferente) abre; busca do Google sem campanha no meio
@@ -168,6 +169,8 @@ resto.
 - O pixel cria o `_fbp` depois da etiqueta: ler na hora de mandar, não ao começar. É por ele que o cadastro acha a visita.
 - Não pôr `preventDefault` em link nenhum. Decorar no `pointerdown` e no `click`, na fase de captura.
 - Ler só `href`, `data-*` e o texto do botão. Nunca `value` de campo.
+- `lerPacote` recusa o pacote **inteiro** se um texto tem quebra de linha, tab ou meio emoji: juntar os espaços e cortar o
+  rótulo em 60 caracteres sem partir um emoji ao meio.
 
 ---
 

@@ -210,7 +210,7 @@ export function comCodigo(mensagem: string, codigo: string, teto?: number): stri
  * Quem chega com ele continua a mesma visita, com a origem da primeira página.
  */
 export function montarGv(visitante: string, visita: string, loja: string, agora: Date): string;
-/** null: torto, de outra loja ou > 2 min */
+/** null: torto, de outra loja, > 2 min ou > 1 min no futuro (o relógio do celular não bate com o do servidor) */
 export function lerGv(gv: string, loja: string, agora: Date): { visitante: string; visita: string } | null;
 
 // visita.ts — link de dentro não muda a origem. A mesma regra na etiqueta (J4) e no servidor (J5)
@@ -259,6 +259,8 @@ export type EventoDoPacote = {
   l?: string; r?: string; n?: number;         // rótulo (até 120), produto (até 80), valor
 };
 export function lerPacote(texto: string): { ok: true; pacote: Pacote } | { ok: false };
+/** A hora do evento em [agora − 24 h, agora + 5 min]. `lerPacote` não sabe que horas são: quem grava (J3) chama. */
+export function tempoDoEvento(a: number, agora: number): number;
 
 // entrada.ts — usa classificarOrigem. Fonte que ele não conhece inteira vale pelo começo, até o primeiro "-" ou "_":
 // `google-perfil` é Google, `ig_stories` é Instagram (de duas letras, só `ig`, `fb` e `wa`). `bio` e `bio-…` são orgânico,
