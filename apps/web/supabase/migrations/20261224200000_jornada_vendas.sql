@@ -338,6 +338,15 @@ begin
     update public.journey_sales s set order_id = null
      where s.tenant_id = p_tenant and s.order_id = n.order_id returning s.id into v_dupla;
     update public.journey_sales s set order_id = n.order_id where s.id = v_r.id returning s.* into v_r;
+    if v_sem then
+      -- O mesmo pedido, a mesma falta de cliente: senão a junção abaixo devolveria a pessoa antiga.
+      v_largou := v_largou || (select s.person_id from public.journey_sales s where s.id = v_dupla and s.yampi_order_id is null);
+      delete from public.journey_sale_credits c using public.journey_sales s
+       where s.id = v_dupla and s.yampi_order_id is null and c.tenant_id = p_tenant and c.sale_id = s.id;
+      update public.journey_sales s
+         set person_id = null, phone_key = null, credited_at = null, updated_at = clock_timestamp()
+       where s.id = v_dupla and s.yampi_order_id is null;
+    end if;
   end if;
 
   v_bling := exists (select 1 from public.bling_connections b where b.tenant_id = p_tenant and b.status = 'ativa');
@@ -459,6 +468,12 @@ begin
            set status = s.yampi_status, value = v_a.value, sold_at = v_a.sold_at, paid_at = v_a.paid_at,
                phone_key = v_a.phone_key, person_id = v_a.person_id
          where s.id = v_y.id;
+      end if;
+      if v_sem and v_volta then
+        -- A pessoa da linha era a da Yampi que saiu: agora é a da que chegou.
+        update public.journey_sales s set person_id = v_y.person_id, phone_key = v_y.phone_key where s.id = v_a.id;
+        delete from public.journey_sale_credits c
+         where c.tenant_id = p_tenant and c.sale_id = v_a.id and v_a.person_id is distinct from v_y.person_id;
       end if;
       -- O esquecimento também vai com a Yampi: senão o próximo aviso dela traria o telefone de volta na outra linha.
       update public.journey_sales s set forgotten_at = v_y.forgotten_at

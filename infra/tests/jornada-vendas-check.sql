@@ -739,6 +739,36 @@ begin
   perform pg_temp.venda(ta, '{"bling_order_id": 1, "store_number": "501"}', sem);
   s := pg_temp.linha(a);
   perform pg_temp.espera((s.yampi_order_id, s.person_id, s.phone_key) = ('y1', q, '1100000002'), 'sem_pessoa: o par pelo número ficou com a pessoa antiga');
+  -- A venda de orders estava em outra linha, também com a pessoa antiga (e com uma Yampi solta dela por perto).
+  for v_n in 1..2 loop
+    perform pg_temp.zera(ta);
+    insert into public.journey_people (tenant_id) values (ta) returning id into p;
+    o := pg_temp.pedido(ta);
+    b := pg_temp.venda(ta, jsonb_build_object('order_id', o), jsonb_build_object('person_id', p));
+    a := pg_temp.venda(ta, '{"bling_order_id": 1}', jsonb_build_object('person_id', p));
+    perform pg_temp.espera(a <> b, 'sem_pessoa: as duas linhas de partida');
+    if v_n = 2 then
+      update public.journey_sales set phone_key = null where tenant_id = ta;
+      perform pg_temp.venda(ta, '{"yampi_order_id": "y1"}', jsonb_build_object('person_id', p));
+      update public.journey_sales set phone_key = '1100000001' where tenant_id = ta;
+    end if;
+    perform pg_temp.venda(ta, jsonb_build_object('bling_order_id', 1, 'order_id', o), sem);
+    s := pg_temp.linha(a);
+    perform pg_temp.espera(s.order_id = o and num_nonnulls(s.person_id, s.phone_key, s.yampi_order_id) = 0, 'sem_pessoa: a pessoa voltou pela outra linha, caso ' || v_n);
+  end loop;
+  -- Troca de par na mesma chamada: a pessoa é a da Yampi que chegou, e não a antiga.
+  perform pg_temp.zera(ta);
+  insert into public.journey_people (tenant_id) values (ta) returning id into p;
+  insert into public.journey_people (tenant_id) values (ta) returning id into q;
+  a := pg_temp.venda(ta, '{"bling_order_id": 1}', jsonb_build_object('person_id', p));
+  perform pg_temp.venda(ta, '{"yampi_order_id": "y1", "yampi_number": "501"}', jsonb_build_object('person_id', p));
+  perform pg_temp.venda(ta, '{"yampi_order_id": "y2", "yampi_number": "502"}', jsonb_build_object('person_id', q, 'phone_key', '1100000002'));
+  insert into public.journey_sale_credits (tenant_id, sale_id, model, via, certainty) values (ta, a, 'ultimo', 'grupo', 'telefone');
+  perform pg_temp.venda(ta, '{"bling_order_id": 1, "store_number": "502"}', sem);
+  s := pg_temp.linha(a);
+  perform pg_temp.espera((s.yampi_order_id, s.person_id, s.phone_key) = ('y2', q, '1100000002')
+    and not exists (select 1 from public.journey_sale_credits where sale_id = a)
+    and (select person_id from public.journey_sales where tenant_id = ta and yampi_order_id = 'y1') = p, 'sem_pessoa: a troca de par ficou com a pessoa antiga');
   -- Venda lançada à mão também.
   o := pg_temp.pedido(ta, 'manual');
   b := pg_temp.venda(ta, jsonb_build_object('order_id', o), jsonb_build_object('person_id', p));
