@@ -151,15 +151,18 @@ function botaoCurto(c: ContextoDaPagina, p: Produto, i: number): string {
   return comprar(c, sku.sku, { classe: "btn", direto: true }, `<span>${texto(c.conteudo, "barra_botao") || "Comprar"}</span>`) || pedir(c, sku, p.cartao.nome);
 }
 
-/** A foto do topo: a capa que a loja enviou para este produto; sem ela, a primeira do catálogo. */
+/** A foto do topo: a capa que a loja enviou para este produto; sem ela, a primeira do SKU (ou do produto). */
 function capaDo(c: ContextoDaPagina, p: Produto): string {
-  const o = { carregamento: "prioridade", largura: 480, altura: 853, sizes: "(min-width:600px) 250px, 46vw" } as const;
+  const o = { largura: 480, altura: 853, sizes: "(min-width:600px) 250px, 46vw" } as const;
   for (const sku of p.skus) {
     const enviada = c.foto(`extras.${posicaoDoExtra(c, sku.sku)}.capa`);
-    if (enviada) return imagemDaFoto({ ...enviada, alt: "" }, o);
+    if (enviada) return imagemDaFoto({ ...enviada, alt: "" }, { ...o, carregamento: "prioridade" });
   }
-  const primeira = p.cartao.fotos[0];
-  return primeira ? fotoDe({ url: primeira.url, alt: "" }, o) : "";
+  const fotos = p.skus.map((s) => (s.fotos[0] ?? p.cartao.fotos[0])?.url ?? "");
+  const desenhar = (url: string, i: number) =>
+    url ? fotoDe({ url, alt: "" }, { ...o, carregamento: i === p.marcado ? "prioridade" : "lazy" }) : "";
+  // Só a da marcada carrega de saída: escondida e `lazy`, a das outras espera a escolha.
+  return fotos.every((u) => u === fotos[0]) ? desenhar(fotos[0]!, p.marcado) : porSku(p, (i) => desenhar(fotos[i]!, i));
 }
 
 function etiqueta(c: ContextoDaPagina, p: Produto, marcas: readonly Trocas[]): string {
@@ -184,7 +187,7 @@ function etiqueta(c: ContextoDaPagina, p: Produto, marcas: readonly Trocas[]): s
 
 function filme(c: ContextoDaPagina, p: Produto): string {
   const foto = capaDo(c, p);
-  if (!temVideo(p.cartao.vitrine.video)) return `<div class="filme">${foto}</div>`;
+  if (!temVideo(p.cartao.vitrine.video)) return foto ? `<div class="filme">${foto}</div>` : "";
   const titulo = texto(c.conteudo, "video_titulo") || "Ver o vídeo";
   const duracao = escapeHtml(textoCru(p.extras[p.marcado]!, "duracao"));
   const nota = [duracao, texto(c.conteudo, "video_nota")].filter(Boolean).join(" · ");

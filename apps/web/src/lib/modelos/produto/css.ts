@@ -13,6 +13,7 @@ g-v[hidden]{display:none}
 .status i{flex:none;width:8px;height:8px;border-radius:50%;background:var(--mostarda)}
 .vitrine{display:grid;grid-template-columns:46% 1fr;gap:14px;align-items:start}
 .pendura{position:relative;padding-top:22px;transform:rotate(1.5deg);transform-origin:50% 0;filter:drop-shadow(0 16px 18px rgb(8 22 40 / .35));animation:balanca 1.4s var(--ease) .1s both}
+.pendura:only-child{grid-column:1/-1;width:min(100%,300px);justify-self:center}
 .pendura::before{content:"";position:absolute;z-index:2;top:-8px;left:50%;width:2px;height:48px;margin-left:-1px;border-radius:2px;background:linear-gradient(transparent,var(--mostarda) 30%)}
 @keyframes balanca{0%{transform:rotate(11deg)}35%{transform:rotate(-5deg)}62%{transform:rotate(3.5deg)}82%{transform:rotate(-1deg)}100%{transform:rotate(1.5deg)}}
 .etiqueta{position:relative;padding:32px 14px 16px;background:var(--kraft);color:var(--tinta);clip-path:polygon(24% 0,76% 0,100% 11%,100% 100%,0 100%,0 11%);border-radius:0 0 10px 10px}
@@ -98,6 +99,7 @@ html:has(.player:popover-open),html:has(.lb:popover-open){overflow:hidden}
 div.filme{cursor:default}
 .acabou{display:flex;align-items:center;justify-content:center;min-height:50px;margin:12px 0 0;border:2px dashed color-mix(in srgb,currentColor 35%,transparent);border-radius:12px;font-size:14px;font-weight:800}
 .opcoes{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 0;padding:0;border:0}
+.opcoes[hidden]{display:none}
 .opcoes legend{margin:0 0 8px;padding:0;font-size:13px;font-weight:700}
 .opcoes label{position:relative;display:flex;align-items:center;justify-content:center;min-width:48px;min-height:44px;padding:0 14px;border:2px solid color-mix(in srgb,var(--claro) 45%,transparent);border-radius:12px;font-size:15px;font-weight:800;cursor:pointer}
 .opcoes input{position:absolute;opacity:0}

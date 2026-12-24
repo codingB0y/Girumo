@@ -202,3 +202,21 @@ test("linha da tabela sem valor numa variação não fica vazia nela", () => {
   assert.match(html, /<g-v data-v="v-g" hidden><div><dt>Total<\/dt>/);
   assert.doesNotMatch(html, /<g-v data-v="v-g" hidden><div><dt>Preço<\/dt>/);
 });
+
+test("a capa acompanha a variação; a escondida não carrega já", () => {
+  const capa = (html: string) => /<div class="filme">([\s\S]*?)<\/div><div class="pendura">/.exec(html)![1]!;
+  const html = capa(corpo({ produtos: VARIOS, conteudo: { ...BASE, extras: [] } }));
+  assert.match(html, /<g-v data-v="v-m"><img[^>]*v-m-1\.jpg[^>]*fetchpriority="high"/);
+  assert.match(html, /<g-v data-v="v-g" hidden><img[^>]*v-g-1\.jpg[^>]*loading="lazy"/);
+  // Fotos iguais em todas (ou uma variação só): a capa sai uma vez.
+  const iguais = VARIOS.map((p) => ({ ...p, fotos: VARIOS[0]!.fotos }));
+  assert.doesNotMatch(capa(corpo({ produtos: iguais, conteudo: { ...BASE, extras: [] } })), /<g-v/);
+});
+
+test("o `hidden` vale mesmo onde o CSS dá outro `display`: sem JavaScript não há grupo de variações", () => {
+  assert.match(modeloProduto.css, /\.opcoes\[hidden\]\{display:none\}/);
+});
+
+test("sem foto e sem vídeo não sobra a moldura vazia", () => {
+  assert.doesNotMatch(corpo({ produtos: [sku("u1", { fotos: [] })] }), /class="filme"|class="trilho/);
+});
