@@ -439,3 +439,12 @@ test("a CSP estática do painel deixa embutir o www (prévia do Chat do site) e 
   assert.equal(PUBLIC_SITE_HOST, "www.girumo.com.br");
   assert.match(NEXT_CONFIG, /\{ key: "X-Frame-Options", value: "DENY" \}/);
 });
+
+// --- Fotos dos produtos (Jornada M8) ---
+
+test("a CSP do painel deixa a foto da Yampi entrar, e só aquele host dela", () => {
+  const lista = NEXT_CONFIG.match(/`img-src 'self' data: blob: [^`]*\$\{CDN_DOS_ANEXOS\}[^`]*`/)?.[0];
+  assert.ok(lista, "img-src da CSP do painel não encontrada no next.config.ts");
+  assert.match(lista, /\shttps:\/\/images\.yampi\.me(\s|`)/);
+  assert.doesNotMatch(lista, /\shttps:(\s|`)|\*\.yampi/);
+});

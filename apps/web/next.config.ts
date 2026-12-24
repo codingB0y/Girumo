@@ -37,7 +37,8 @@ const securityHeaders = [
       // que renderizam por request usam nonce (src/lib/security/csp.ts).
       `script-src 'self' 'unsafe-inline'${EVAL_IN_DEV} https://js.stripe.com`,
       "style-src 'self' 'unsafe-inline'",
-      `img-src 'self' data: blob: https://*.supabase.co ${CDN_DOS_ANEXOS}`,
+      `img-src 'self' data: blob: https://*.supabase.co https://images.yampi.me ${CDN_DOS_ANEXOS}`,
+      // images.yampi.me: fotos dos produtos (tela Produtos e prévia do editor, que herda esta CSP).
       // media-src não existia (caía no default-src 'self'): vídeo/áudio do Instagram e a prévia local (blob:) do envio.
       // https://*.supabase.co: o vídeo do bloco Foto ou vídeo, por link assinado do Storage da loja.
       `media-src 'self' blob: https://*.supabase.co ${CDN_DOS_ANEXOS}`,
