@@ -2,6 +2,7 @@ import { getSupabaseAdmin } from "@/lib/supabase/server";
 import { getSessionAccountId } from "@/lib/session";
 import { getTenantContext } from "@/lib/supabase/tenant-context";
 import { findMembershipTenantId } from "@/lib/session-tenant";
+import { metadataBase } from "@/lib/billing/manual-grant";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -26,12 +27,16 @@ export async function GET(req: Request) {
 
   const { data, error } = await getSupabaseAdmin()
     .from("subscriptions")
-    .select("*, plans(*)")
+    .select("status, current_period_end, cancel_at_period_end, metadata, plans(code, name, price_cents)")
     .eq("tenant_id", tenantId)
     .maybeSingle();
 
   if (error) return Response.json({ error: error.message }, { status: 500 });
-  return Response.json(data);
+  if (!data) return Response.json(null);
+
+  // Só o que as telas usam: `metadata` guarda também a concessão manual, com o motivo que a Girumo escreve para si.
+  const { stripe_status, cancel_reason } = metadataBase(data.metadata);
+  return Response.json({ ...data, metadata: { stripe_status, cancel_reason } });
 }
 
 export async function POST() {
