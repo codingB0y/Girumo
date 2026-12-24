@@ -195,7 +195,7 @@ resto.
 
 ## J6 — Contatos que já chegam
 
-**Objetivo.** Chat, cadastro do site, página da Girumo e Direct passam a ligar a visita à pessoa.
+**Objetivo.** Chat, cadastro do site e página da Girumo passam a ligar a visita à pessoa. (O Direct é do J5, pelo `?ig=`.)
 
 **Arquivos.** `src/lib/jornada/contatos.ts` (uma função por porta, todas em `after()` e sem derrubar a porta) ·
 `src/app/api/integracoes/cadastro/route.ts` e `src/lib/integracoes/cadastro-do-site.ts` · `src/lib/chat/api-publica.ts`,
@@ -406,8 +406,8 @@ caminhos: o zod converte e confere.
 
 **Regras de tela.** Busca por nome, telefone inteiro ou código; paginação por cursor; filtros "sem origem", "comprou",
 "parou na sacola", "voltou". A linha do tempo mostra visitas, conversas, grupo, sacola, pedidos e a **certeza de cada
-ligação** com a palavra da spec. "Ligar à venda" para pedido sem origem. "Unir com outra pessoa" mostra
-as duas lado a lado, pede confirmação e avisa que não se desfaz. "Baixar os dados" gera um arquivo da pessoa.
+ligação** com a palavra da spec. "Ligar à venda" para pedido sem origem (a rota é a do V3). "Unir com outra pessoa"
+mostra as duas lado a lado, pede confirmação e avisa que não se desfaz. "Baixar os dados" gera um arquivo da pessoa.
 "Esquecer esta pessoa" pede confirmação escrita, diz o que apaga (a ligação na Girumo) e o que não apaga (o contato no
 Bling, na Yampi e no grupo). Unir, baixar e esquecer são só de quem tem `settings:connection`.
 

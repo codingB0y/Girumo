@@ -31,7 +31,7 @@ risca. Mudou o contrato? Pare e avise a sessão coordenadora.
 | `2026-12-23-jornada-fase-0-provas.md` | O que provar antes, o critério e o que muda se falhar |
 | `2026-12-23-jornada-entrega-1-funil.md` | J1 a J6, V1 a V3, T1 a T5 |
 | `2026-12-23-jornada-entrega-2-modelos.md` | M1 a M17 (com o contrato dos modelos) |
-| `2026-12-23-jornada-entregas-3-e-4.md` | G1 a G4, C1 a C5, W1, W2, X1 a X4 (com os contratos deles) |
+| `2026-12-23-jornada-entregas-3-e-4.md` | G1a a G4, C1 a C5, W1, W2, X1 a X4 (com os contratos deles) |
 
 Os contratos e as fichas passaram por duas revisões independentes contra o código e a produção em 24/12/2026. Os
 achados já estão aqui dentro.
@@ -70,8 +70,8 @@ pessoal, dinheiro, dono de rota viva) ou **padrão** (tela com mockup, cópia fi
 | V3 | `feat/jornada-ligar-venda` | V2a | | sim | padrão | Busca do código e "como conheceu" na tela Vendas |
 | T1 | `feat/jornada-relatorio` | V1 | sim | sim | alto | RPCs e rotas do cone, dos cortes e das pessoas |
 | T2 | `feat/jornada-tela-funil` | T1 | | | padrão | As abas, o cone, os números, as vendas por dia e os cortes |
-| T3 | `feat/jornada-tela-clientes` | T2 | | | padrão | Lista, linha do tempo, ligar, unir, baixar e esquecer |
-| T4 | `feat/jornada-tela-rastreamento` | T2, V2b | | sim | padrão | Fontes, páginas achadas, ajustes e instalação |
+| T3 | `feat/jornada-tela-clientes` | T2, V3 | | | padrão | Lista, linha do tempo, ligar, unir, baixar e esquecer |
+| T4 | `feat/jornada-tela-rastreamento` | T2, V2c | | sim | padrão | Fontes, páginas achadas, ajustes e instalação |
 | T5 | `feat/jornada-celular-avisos` | T4 | | | padrão | Cone em 390 px; etiqueta parou, fonte sem sinal |
 
 **Entrega 2**
@@ -86,7 +86,7 @@ pessoal, dinheiro, dono de rota viva) ou **padrão** (tela com mockup, cópia fi
 | M5b | `feat/modelos-publicar` | M5a | | | padrão | Publicar, pausar, versões, título e busca |
 | M6 | `feat/modelo-atendimento` | M5b | | sim | padrão | WhatsApp 1 a 1, com o chat encaixado |
 | M7 | `feat/modelos-produtos` | M1 | sim | sim | padrão | Catálogo da Yampi |
-| M8 | `feat/modelos-tela-produtos` | M7, M4 | | | padrão | Tela Produtos |
+| M8 | `feat/modelos-tela-produtos` | M7, M4, T1 | | | padrão | Tela Produtos |
 | M9a | `feat/modelos-sacola` | M7, M5b | | sim | alto | Sacola e link de pagamento |
 | M9b | `feat/modelos-frete` | M9a | | sim | padrão | Frete antes de pagar |
 | M10 | `feat/modelo-loja` | M9b | | | padrão | Loja com sacola |
@@ -96,7 +96,7 @@ pessoal, dinheiro, dono de rota viva) ou **padrão** (tela com mockup, cópia fi
 | M14a | `feat/site-dominio-banco` | M2 | sim | sim | alto | Domínio principal: banco, raiz e DNS |
 | M14b | `feat/site-dominio-rotas` | M14a | | sim | alto | Domínio principal: rotas, robots, mapa e 301 |
 | M15 | `feat/modelo-inicio` | M6, M10 | | | padrão | Início da loja |
-| M16 | `feat/modelo-quiz` | M3, M7 | | | padrão | Quiz |
+| M16 | `feat/modelo-quiz` | M3, M7, T2 | | | padrão | Quiz |
 | M17 | `feat/modelo-blog` | M5b, M7, M14b | | sim | padrão | Blog |
 
 **Entregas 3 e 4**
@@ -124,11 +124,11 @@ pessoal, dinheiro, dono de rota viva) ou **padrão** (tela com mockup, cópia fi
 **Vez de cada um** (no máximo dois executores ao mesmo tempo e **uma migração aberta por vez**; `*` = tem migração):
 
 ```
- 1  J1* ∥ J2         9  T2 ∥ M5b       17  M14b ∥ M16
- 2  J3 ∥ M1*        10  T3 ∥ M7*       18  M15 ∥ M17
- 3  J4 ∥ M2         11  T4 ∥ M6            — parada 2 —
- 4  J5 ∥ M3         12  T5 ∥ V3        19  G1a* ∥ C1
- 5  V1* ∥ J6            — conferência 1 —  20  C2a* ∥ G1b
+ 1  J1* ∥ J2         9  T2 ∥ V3        17  M14b ∥ M16
+ 2  J3 ∥ M1*        10  T3 ∥ M5b       18  M15 ∥ M17
+ 3  J4 ∥ M2         11  T4 ∥ M7*           — parada 2 —
+ 4  J6 ∥ M3         12  T5 ∥ M6        19  G1a* ∥ C1
+ 5  V1* ∥ J5            — conferência 1 —  20  C2a* ∥ G1b
  6  V2a ∥ M4        13  M9a ∥ M8       21  C2b ∥ G2
  7  T1* ∥ V2b       14  M9b ∥ M13      22  C3* ∥ G3
  8  V2c ∥ M5a       15  M10 ∥ M12      23  G4 ∥ C4
@@ -138,6 +138,8 @@ pessoal, dinheiro, dono de rota viva) ou **padrão** (tela com mockup, cópia fi
                                        26  W2 ∥ X3
                                        27  X4*
 ```
+
+O J5 vem depois do M3 de propósito: os dois mexem em `short-link-click.ts`.
 
 Conferência 1: o Igor olha o cone com os dados da piloto; não segura a fila. Parada 2: daqui em diante mexe com verba.
 Parada 3: daqui em diante mexe com o número do atendimento.
