@@ -16,6 +16,9 @@ export const LIMITE_DA_MENSAGEM = 300;
 export const CODIGOS_POR_LOJA = 200;
 export const MENSAGEM_SUGERIDA = "Oi! Vi o anúncio e quero saber mais.";
 
+/** O da visita de anúncio no WhatsApp (`journey_talk_link`): só letras, que `novaChave` nunca sorteia. Não acha ninguém. */
+export const CODIGO_DE_NINGUEM = "ZZZZZ";
+
 /** A linha de `journey_ad_codes`, sem a loja. */
 export type CodigoDeAnuncio = {
   code: string;

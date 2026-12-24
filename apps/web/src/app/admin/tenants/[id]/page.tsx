@@ -138,7 +138,8 @@ export default async function AdminTenantDetailPage({ params }: Props) {
     recuperar ? null : "Recuperar",
   ].filter((v): v is string => v !== null);
 
-  const isSuspended = org.status === "suspended";
+  // Cancelada também volta por "Reativar".
+  const isSuspended = (org.status ?? "active") !== "active";
 
   return (
     <div className="mx-auto max-w-[1200px] space-y-6">
@@ -173,7 +174,7 @@ export default async function AdminTenantDetailPage({ params }: Props) {
             <h1 className="font-display text-2xl font-extrabold tracking-tight">{org.name}</h1>
             {isSuspended && (
               <span className="rounded-full bg-red-50 px-2.5 py-1 font-data text-[10px] uppercase tracking-wider text-red-600">
-                Suspenso
+                {org.status === "canceled" ? "Cancelado" : "Suspenso"}
               </span>
             )}
           </div>

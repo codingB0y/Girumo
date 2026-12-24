@@ -128,7 +128,7 @@ type LinhaDaVenda = {
 type LinhaDaVisita = {
   id: string; visitor_id: string; person_id: string | null; person_via: ViaDaLigacao | null; started_at: string;
   kind: TipoDaEntrada | null; channel: string | null; campaign: string | null; adset: string | null; ad: string | null;
-  ad_id: string | null; keyword: string | null; landing_host: string | null; landing_path: string | null;
+  ad_id: string | null; keyword: string | null; landing_host: string | null; landing_path: string | null; surface: string;
 };
 type LinhaDoCredito = {
   sale_id: string; model: keyof Creditos; via: Credito["via"]; certainty: Certeza; visit_id: string | null;
@@ -140,7 +140,7 @@ type LinhaDoLead = { id: string; entered_at: string; source_group_id: string | n
 const COLUNAS_DA_VENDA =
   "id, person_id, order_id, bling_order_id, yampi_order_id, status, sold_at, visitor_id, visitor_via, declared, first_purchase, credited_at, updated_at, ad_code";
 const COLUNAS_DA_VISITA =
-  "id, visitor_id, person_id, person_via, started_at, kind, channel, campaign, adset, ad, ad_id, keyword, landing_host, landing_path";
+  "id, visitor_id, person_id, person_via, started_at, kind, channel, campaign, adset, ad, ad_id, keyword, landing_host, landing_path, surface";
 const COLUNAS_DO_CREDITO =
   "sale_id, model, via, certainty, visit_id, kind, channel, campaign, adset, ad, ad_id, keyword, landing";
 
@@ -182,6 +182,7 @@ function visitasDaVenda(v: LinhaDaVenda, visitas: LinhaDaVisita[]): VisitaParaCr
       via: certezaDaVia(x.person_via) === "confirmada" ? x.person_via : (doNavegador ? v.visitor_via : null) ?? x.person_via,
       campanha: x.campaign, conjunto: x.adset, anuncio: x.ad, anuncioId: x.ad_id, palavra: x.keyword,
       pagina: x.landing_host === null ? null : x.landing_host + (x.landing_path ?? "/"),
+      conversa: x.surface === "whatsapp",
     }];
   });
 }

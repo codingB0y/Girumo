@@ -9,6 +9,7 @@ import {
   type TelefoneDaLoja,
 } from "@/lib/jornada/ajustes";
 import { TEXTO_PADRAO } from "@/lib/jornada/aviso";
+import { CODIGO_DE_NINGUEM } from "@/lib/jornada/anuncio-codigo";
 import type { Conversoes } from "@/lib/jornada/conversoes/config";
 import { chaveDoTelefone } from "@/lib/pages/phone";
 import { conversoesDaLoja } from "@/lib/stores/jornada-conversoes";
@@ -71,6 +72,8 @@ async function respostasDoAviso(tenantId: string): Promise<RespostasDoAviso> {
         .select("id", { count: "exact", head: true })
         .eq("tenant_id", tenantId)
         .eq("consent", resposta)
+        // O lugar da visita de anúncio no WhatsApp não é um navegador que viu o aviso.
+        .neq("code", CODIGO_DE_NINGUEM)
         .gte("last_seen_at", desde);
       if (error) throw new Error(`journey_visitors: ${error.code || "sem código"}`);
       return count ?? 0;

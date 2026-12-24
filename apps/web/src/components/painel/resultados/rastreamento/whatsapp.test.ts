@@ -50,7 +50,7 @@ test("antes de conectar diz tudo o que muda, e o botão nasce travado", () => {
   const html = renderToStaticMarkup(createElement(AntesDeConectar, { numero: n({}), ocupado: false, aoConectar: nada, aoFechar: nada }));
   for (const trecho of [
     /listas de transmissão deste número param/, /só para ler/, /WhatsApp para Windows deixa de funcionar/, /caem uma vez/, /visualização única/,
-    /a cada 14 dias/, /Grupos e ligações ficam iguais/, /continua de graça/, /histórico de conversas\. Recuse/, /não são guardados/, /2\.24\.17/,
+    /a cada 14 dias/, /Grupos e ligações ficam iguais/, /continua de graça/, /histórico de conversas\. Recuse/, /O texto nunca é/, /2\.24\.17/,
   ]) assert.match(html, trecho);
   assert.match(html, /type="checkbox"[^>]*>Entendi que as listas de transmissão deste número param/);
   assert.match(html, /<button type="button" disabled=""[^>]*>Continuar para a Meta/);

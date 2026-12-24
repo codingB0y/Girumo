@@ -4,6 +4,7 @@ import { encerrarLoja } from "@/lib/billing/encerrar-loja";
 import { getStripe } from "@/lib/billing/stripe";
 import { getTenantContext, type TenantContext } from "@/lib/supabase/tenant-context";
 import { createSupabaseAnonClient, getSupabaseAdmin } from "@/lib/supabase/server";
+import { esquecerJornada } from "@/lib/stores/jornada-sites";
 import { assertPermission } from "@/lib/permissions";
 import { SESSION_COOKIE, sessionCookieOptions, signSession } from "@/lib/auth";
 import {
@@ -238,6 +239,15 @@ export async function DELETE(req: Request) {
   const { error } = await supabase.auth.admin.deleteUser(ctx.authUserId);
   if (error) {
     return NextResponse.json({ error: "Erro ao deletar conta." }, { status: 500 });
+  }
+
+  // Sem dono a loja acabou, e nada mais sai dela para a Meta nem para o Google. A conta já foi: falhar aqui não a traz de volta.
+  if (ctx.role === "owner") {
+    const donos = await supabase.from("memberships").select("user_id").eq("tenant_id", ctx.tenantId).eq("role", "owner")
+      .not("user_id", "is", null).not("accepted_at", "is", null).neq("user_id", ctx.authUserId).limit(1);
+    const { error: erro } = donos.error || donos.data.length > 0 ? donos : await supabase.from("organizations").update({ status: "canceled" }).eq("id", ctx.tenantId);
+    if (erro) console.error(`[auth/account] loja ${ctx.tenantId}: não marcou como cancelada: ${erro.code || "sem código"}`);
+    esquecerJornada(ctx.tenantId);
   }
 
   return NextResponse.json({ ok: true });

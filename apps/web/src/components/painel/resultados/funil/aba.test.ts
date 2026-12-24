@@ -61,6 +61,7 @@ const relatorio: RelatorioDaJornada = {
     { nome: "fizeram pedido", pessoas: 8 }, { nome: "pagaram", pessoas: 4 },
   ],
   fora: { pedidos: 3, valor: 90 },
+  conversas: null,
 };
 const cortes: RespostaDosCortes = {
   periodo: { de: "2026-12-01", ate: "2026-12-03" }, por: "origem", total: 1,

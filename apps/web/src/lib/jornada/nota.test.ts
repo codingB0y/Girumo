@@ -7,7 +7,7 @@ import { notaDoCliente, type EntradaDaNota, type VisitaDaNota } from "./nota";
 const AGORA = new Date("2026-12-24T15:00:00Z");
 
 const visita = (em: string, muda: Partial<VisitaDaNota> = {}): VisitaDaNota => ({
-  em, medida: true, produtos: [], fez: [], sacola: null, pagamento: null, ...muda,
+  em, medida: true, conversa: false, produtos: [], fez: [], sacola: null, pagamento: null, ...muda,
 });
 const nota = (muda: Partial<EntradaDaNota>) =>
   notaDoCliente({ agora: AGORA, visitas: [], compras: [], respondeuQuiz: false, ...muda });
@@ -142,4 +142,11 @@ test("visita não medida não conta para nada", () => {
   const r = nota({ visitas: [visita(HOJE, { medida: false, fez: ["frete", "checkout"], produtos: ["Saia"] })] });
   assert.deepEqual(r.motivos, ["ainda sabemos pouco"]);
   assert.equal(r.pontos, 0);
+});
+
+test("conversa que nasceu de anúncio não é volta ao site nem visita recente", () => {
+  const conversa = visita("2026-12-24T12:00:00Z", { conversa: true, fez: ["conversa"] });
+  assert.equal(nota({ visitas: [conversa] }).pontos, nota({}).pontos);
+  const antiga = visita("2026-12-10T12:00:00Z");
+  assert.equal(nota({ visitas: [antiga, conversa] }).pontos, nota({ visitas: [antiga] }).pontos);
 });

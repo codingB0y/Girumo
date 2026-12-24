@@ -110,13 +110,13 @@ export const virouContato = (v: VisitaDeAnuncio): boolean =>
 
 const FUNIS_DE_CONTATO = new Set(["vip", "x1", "quiz"]);
 
-/** Anúncio que pede contato (grupo, chat, quiz) não se mede por venda. */
+/** Anúncio que pede contato (grupo, chat, quiz, WhatsApp) não se mede por venda. */
 export function destinoDoAnuncio(
   visitas: readonly VisitaDeAnuncio[],
   funil: (host: string, caminho: string) => string | null | undefined,
 ): "contato" | "venda" {
   const deContato = visitas.filter((v) =>
-    v.superficie === "link" || v.superficie === "chat" || v.did.includes("grupo") ||
+    v.superficie === "link" || v.superficie === "chat" || v.superficie === "whatsapp" || v.did.includes("grupo") ||
     FUNIS_DE_CONTATO.has((v.host && v.caminho && funil(v.host, v.caminho)) || ""),
   ).length;
   return visitas.length > 0 && deContato * 2 >= visitas.length ? "contato" : "venda";

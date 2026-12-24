@@ -70,7 +70,7 @@ type Chave = { kind: string; value: string; person_id: string; shared: boolean }
 type Navegador = { id: string; person_id: string | null; consent: Consentimento; consent_version: number | null };
 type Visita = {
   id: string; person_id: string | null; visitor_id: string; started_at: string; gclid: string | null; gbraid: string | null; wbraid: string | null;
-  fbc: string | null; fbp: string | null; consent: Consentimento;
+  fbc: string | null; fbp: string | null; consent: Consentimento; surface: string;
 };
 type PedidoDoBling = { bling_order_id: Valor; numero: string | null; bling_contact_id: Valor | null; origem: EntradaEvento["origem"] | null };
 
@@ -183,7 +183,7 @@ export async function lerDadosDaFila(
   };
   const pessoas = [...new Set(fatos.flatMap((f) => [...pessoasDe(f), ...repetemDe(f)]))];
   const daVenda = vendas.map((v) => v.visitor_id);
-  const VISITA = "id, person_id, visitor_id, started_at, gclid, gbraid, wbraid, fbc, fbp, consent";
+  const VISITA = "id, person_id, visitor_id, started_at, gclid, gbraid, wbraid, fbc, fbp, consent, surface";
   const NAVEGADOR = "id, person_id, consent, consent_version";
   const [chaves, navA, navB, visA, visB] = await Promise.all([
     buscar<Chave>(tenantId, "journey_keys", "kind, value, person_id, shared", "person_id", pessoas, ["kind", "value"]),
@@ -243,8 +243,9 @@ export async function lerDadosDaFila(
         ...meus.map((n) => ({ resposta: n.consent, versao: n.consent_version })),
         ...[...outros, ...visitasDela].filter((x) => x.consent === "so_medir").map(() => ({ resposta: "so_medir" as const, versao: null })),
       ],
+      // Conversa que nasceu de anúncio não é visita ao site: a venda dela segue a escolha da loja, como antes de ligar o número.
       // Terminou o chat, o quiz, pôs na sacola: esteve no site, mesmo que o navegador dela não tenha ficado conhecido.
-      visitou: meus.length > 0 || venda?.visitor_id != null || visitas.some((v) => v.person_id !== null && dela.has(v.person_id)) || linha.evento === "contato" || linha.evento === "contato_bom",
+      visitou: meus.length > 0 || venda?.visitor_id != null || visitas.some((v) => v.surface !== "whatsapp" && v.person_id !== null && dela.has(v.person_id)) || linha.evento === "contato" || linha.evento === "contato_bom",
       telefonesDeQuemRepete: chaves.filter((k) => k.kind === "telefone" && recusam.has(k.person_id)).map((k) => k.value),
       telefones, emails, clique,
       meta: {

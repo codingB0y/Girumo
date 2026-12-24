@@ -21,6 +21,8 @@ const DONO = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
 const pedidos: Pedido[] = [];
 let falhaEm: string | null = null;
+let papel = "owner";
+let outroDono = false;
 let rota: Rota;
 
 function lerCorpo(req: IncomingMessage): Promise<string> {
@@ -38,7 +40,7 @@ const supabase = createServer(async (req, res) => {
   pedidos.push({ metodo: req.method ?? "", caminho, url, corpo });
   res.setHeader("Content-Type", "application/json");
 
-  if (caminho === falhaEm) {
+  if (caminho === falhaEm || `${req.method} ${caminho}` === falhaEm) {
     res.statusCode = 500;
     res.end(JSON.stringify({ message: `falha em ${caminho}` }));
     return;
@@ -47,8 +49,12 @@ const supabase = createServer(async (req, res) => {
     res.end(JSON.stringify({ id: DONO, email: "dono@loja.test", aud: "authenticated", app_metadata: {}, user_metadata: {} }));
     return;
   }
+  if (caminho === "memberships" && url.searchParams.get("role") === "eq.owner") {
+    res.end(JSON.stringify(outroDono ? [{ user_id: "outro" }] : []));
+    return;
+  }
   if (caminho === "memberships") {
-    res.end(JSON.stringify([{ tenant_id: LOJA, role: "owner", modules: [] }]));
+    res.end(JSON.stringify([{ tenant_id: LOJA, role: papel, modules: [] }]));
     return;
   }
   if (caminho === "organizations") {
@@ -81,6 +87,8 @@ after(() => {
 beforeEach(() => {
   pedidos.length = 0;
   falhaEm = null;
+  papel = "owner";
+  outroDono = false;
 });
 
 function apagar(): Request {
@@ -109,7 +117,11 @@ test("DELETE do dono: encerra a loja (agendamentos e fila) antes de apagar o log
     "PATCH tenant_settings",
     "GET journey_whatsapp",
     `DELETE ${APAGA_LOGIN}`,
+    "GET memberships",
+    "PATCH organizations",
   ]);
+  const fim = pedidos.at(-1)!;
+  assert.deepEqual([fim.url.searchParams.get("id"), JSON.parse(fim.corpo)], [`eq.${LOJA}`, { status: "canceled" }]);
   // A loja encerrada é a de quem pediu, não outra.
   for (const p of pedidos.filter((x) => x.caminho === "schedules" || x.caminho === "engine_commands")) {
     assert.equal(p.url.searchParams.get("tenant_id"), `eq.${LOJA}`);
@@ -138,4 +150,28 @@ test("DELETE do dono: se encerrar a loja falha, o login fica e a resposta diz o 
     false,
     "apagou o login com a loja ainda ativa",
   );
+});
+
+test("DELETE do dono: o login não saiu, ou a loja não gravou o fim: a loja fica ativa, e a exclusão não volta atrás", async (t) => {
+  const erros = t.mock.method(console, "error", () => {});
+  falhaEm = APAGA_LOGIN;
+  assert.equal((await rota.DELETE(apagar())).status, 500);
+  assert.equal(pedidos.some((p) => p.metodo === "PATCH" && p.caminho === "organizations"), false);
+
+  falhaEm = "PATCH organizations";
+  assert.equal((await rota.DELETE(apagar())).status, 200);
+  assert.ok(erros.mock.calls.some((c) => c.arguments.join(" ").includes(LOJA)));
+});
+
+test("DELETE de quem não é dono: recusado, e a loja não muda", async () => {
+  papel = "admin";
+  const recusa = await rota.DELETE(apagar()).then((r) => r.status, () => "lançou");
+  assert.notEqual(recusa, 200);
+  assert.equal(pedidos.some((p) => p.metodo !== "GET"), false);
+});
+
+test("DELETE de um dos donos: com outro dono na loja, ela continua ativa", async () => {
+  outroDono = true;
+  assert.equal((await rota.DELETE(apagar())).status, 200);
+  assert.equal(pedidos.some((p) => p.metodo === "PATCH" && p.caminho === "organizations"), false);
 });

@@ -9,13 +9,14 @@ import { contagem, custo as reais } from "@/lib/resultados/anuncios-tela";
 import { periodoDoAtalho, type AtalhoDoPeriodo } from "@/lib/resultados/periodo-anuncios";
 import type { OrigemDeclarada } from "@/lib/vendas/tipos";
 
+import { textoDaChave } from "./ajustes";
 import { FUNIS_PRONTOS } from "./funis";
 import {
   FILTROS, lerFicha, lerPaginaDePessoas, type BuscaDePessoas, type FichaDaPessoa, type FiltroDePessoas,
   type PessoaNaLista, type RespostaDaFicha, type RespostaDePessoas,
 } from "./pessoas";
 import { faixasDoFunil } from "./relatorio";
-import { FILTROS_PADRAO, lerFiltros, NOME_DO_TIPO } from "./tela-funil";
+import { duracao, FILTROS_PADRAO, lerFiltros, NOME_DO_TIPO } from "./tela-funil";
 import type { Certeza, ChaveDoFunil, TipoDaEntrada, ViaDaLigacao } from "./tipos";
 
 // ── URL ────────────────────────────────────────────────────────────────────
@@ -221,6 +222,8 @@ function acoesDaVisita(v: Visita): string[] {
   if (v.sacola) fora.add("sacola");
   if (v.pagamento) fora.add("checkout");
   if (v.whatsapp) fora.add("whatsapp").add("conversa");
+  // A visita é a própria conversa.
+  if (v.superficie === "whatsapp") fora.add("conversa");
   if (v.fez.includes("form")) fora.add("form_inicio");
   return [...new Set(v.fez)]
     .filter((a) => !fora.has(a))
@@ -301,10 +304,19 @@ function doPedido(p: Pedido, visitas: readonly Visita[]): EventoDaLinha {
   };
 }
 
+function textoDaResposta(c: FichaDaPessoa["conversas"][number]): string {
+  if (c.resposta !== null) return `Primeira resposta em ${duracao(c.resposta)}`;
+  return c.semResposta ? "Sem resposta em 24 horas" : "Ainda sem resposta";
+}
+
 /** Da mais antiga para a mais nova. */
 export function linhaDoTempo(ficha: FichaDaPessoa): EventoDaLinha[] {
   const eventos: EventoDaLinha[] = [
     ...ficha.visitas.flatMap(daVisita),
+    ...ficha.conversas.map((c, i): EventoDaLinha => ({
+      ...semLigacao, chave: `conversa:${i}`, em: c.em, tipo: "contato", titulo: "Chamou no WhatsApp do atendimento",
+      linhas: [`No ${textoDaChave(c.numero)} da loja`, textoDaResposta(c)],
+    })),
     ...ficha.grupos.map((g, i): EventoDaLinha => ({
       ...semLigacao, chave: `grupo:${i}`, em: g.em, tipo: "contato", titulo: "Entrou no grupo", linhas: g.grupo ? [g.grupo] : [],
     })),
@@ -383,6 +395,7 @@ export const AVISO_DE_ESQUECER = {
   apaga: [
     "A ligação na Girumo entre esta pessoa e as visitas e pedidos dela: a ficha some da lista.",
     "As chaves de telefone e de e-mail e os códigos de Instagram, Yampi, Bling e WhatsApp usados para reconhecer a pessoa.",
+    "As conversas no WhatsApp do atendimento: as horas, o número da loja e o tempo de resposta.",
     "A cidade, o estado e os códigos de clique de anúncio guardados nas visitas.",
   ],
   naoApaga: [

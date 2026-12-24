@@ -17,8 +17,8 @@ import { lerConexao } from "@/lib/stores/bling-conexoes";
 import { salvarContato } from "@/lib/stores/bling-contatos";
 import { listarPendentes } from "@/lib/stores/bling-pedidos";
 import { salvarConversoes, ultimaEscolha } from "@/lib/stores/jornada-conversoes";
-import { abrirFonte, avancarFonte } from "@/lib/stores/jornada-fontes";
-import { marcaDaLoja } from "@/lib/stores/jornada-sites";
+import { esquecerJornada, marcaDaLoja } from "@/lib/stores/jornada-sites";
+import { abrirFonte, avancarFonte, lojasComJornada } from "@/lib/stores/jornada-fontes";
 import { gravarVenda } from "@/lib/stores/jornada-vendas";
 import { esquecer, gravarPacote, identificar } from "@/lib/stores/jornada-visitas";
 import { telefoneEmOptout } from "@/lib/stores/optouts";
@@ -569,6 +569,60 @@ test("quem saiu da lista, com a Jornada desligada ou só medindo: nem chat, nem 
       for (let i = 0; i < 25; i++) assert.equal(await podeMandar(loja.id, await caminhoDaLoja(loja.id), link), !saiu, `clique ${i + 1}`);
     }
   }
+});
+
+test("desligou a Jornada com o aviso ligado, e depois encerrou: a recusa dada vale, a loja encerrada não manda nada, e reativada volta", { skip: pula }, async () => {
+  const loja = await novaLoja({ aviso: true });
+  let pedido = 650;
+  const [semResposta, soMedir, esquecida] = [telefoneNovo(), telefoneNovo(), telefoneNovo()];
+  await visitar(loja.id, semResposta, "sem_resposta");
+  const { navegador } = await visitar(loja.id, soMedir, "so_medir");
+  // O pedido de quem foi esquecida entrou antes, e só vira venda depois.
+  await visitar(loja.id, esquecida, "pode");
+  await chegaDoBling(loja.id, 649, { telefone: esquecida, situacao: 6 });
+  await sincronizar(loja.id);
+  await rodar(loja.id, criarTarefaBling());
+  const [{ person_id }] = (await certo(db().from("journey_keys").select("person_id").eq("tenant_id", loja.id).eq("value", chaveDe(esquecida)))) as unknown as { person_id: string }[];
+  await esquecer(loja.id, person_id);
+  await certo(db().from("tenant_settings").update({ journey_enabled: false }).eq("tenant_id", loja.id));
+  esquecerJornada(loja.id);
+
+  const saem = async (telefone: string): Promise<number> => {
+    zerar();
+    const c = await terminaOChat(loja, telefone);
+    await c.meta();
+    await cadastraNaPagina(loja, telefone, null);
+    await chegaDoBling(loja.id, ++pedido, { telefone });
+    await sincronizar(loja.id);
+    const link = { evento: "contato" as const, plataforma: "meta" as const, em: new Date(), navegador: null, cadastroId: c.cadastroId };
+    return naMeta.length + ((await podeMandar(loja.id, await caminhoDaLoja(loja.id), link)) ? 1 : 0);
+  };
+  // Chat, página, pedido e venda do Bling, e link.
+  assert.equal(await saem(semResposta), 5);
+  assert.equal(await saem(soMedir), 0);
+  zerar();
+  await chegaDoBling(loja.id, 649, { telefone: esquecida, situacao: 9 });
+  await sincronizar(loja.id);
+  assert.equal(naMeta.length, 0, "a esquecida");
+  // O clique sem cadastro, só com o cookie deste navegador.
+  const clique = { evento: "contato" as const, plataforma: "meta" as const, em: new Date(), navegador, cadastroId: null };
+  assert.equal(await podeMandar(loja.id, await caminhoDaLoja(loja.id), clique), false);
+
+  for (const [status, total] of [["canceled", 0], ["suspended", 0], ["active", 5]] as const) {
+    await certo(db().from("organizations").update({ status }).eq("id", loja.id));
+    esquecerJornada(loja.id);
+    assert.equal(await saem(telefoneNovo()), total, status);
+  }
+  // Suspensa com a Jornada ligada (o admin religou): o cron também a deixa de fora.
+  await certo(db().from("tenant_settings").update({ journey_enabled: true }).eq("tenant_id", loja.id));
+  assert.ok((await lojasComJornada()).includes(loja.id));
+  await certo(db().from("organizations").update({ status: "suspended" }).eq("id", loja.id));
+  assert.ok(!(await lojasComJornada()).includes(loja.id));
+  // Loja que nunca teve a Jornada: nada muda, e nada é criado para ela.
+  const nunca = await novaLoja({ jornada: false });
+  await certo(db().from("journey_sites").delete().eq("tenant_id", nunca.id));
+  assert.deepEqual(await caminhoDaLoja(nunca.id), { conversoes: null, loja: null });
+  assert.deepEqual(await certo(db().from("journey_sites").select("tenant_id").eq("tenant_id", nunca.id)), []);
 });
 
 /** A tabela de `podeSair`, em cada emissor e nos dois caminhos: [quem é, a resposta, versão, aviso, sai?]. */

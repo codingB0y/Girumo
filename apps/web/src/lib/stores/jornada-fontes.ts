@@ -23,19 +23,20 @@ function falha(onde: string, e: { code?: string }): Error {
   return new Error(`${onde}: ${e.code || "sem código"}`);
 }
 
-/** Uma consulta para todas: a loja desligada não custa nem uma leitura. */
+/** Uma consulta para todas: a loja desligada não custa nem uma leitura. A encerrada (suspensa ou cancelada) fica de fora, mesmo com a Jornada ligada. */
 export async function lojasComJornada(): Promise<string[]> {
   const lojas: string[] = [];
-  for (;;) {
+  for (let lidas = 0; ; ) {
     const { data, error } = await getSupabaseAdmin()
       .from("tenant_settings")
-      .select("tenant_id")
+      .select("tenant_id, organizations(status)")
       .eq("journey_enabled", true)
       .order("tenant_id")
-      .range(lojas.length, lojas.length + PAGINA - 1);
+      .range(lidas, lidas + PAGINA - 1);
     if (error) throw falha("tenant_settings", error);
-    const linhas = (data ?? []) as { tenant_id: string }[];
-    lojas.push(...linhas.map((l) => l.tenant_id));
+    const linhas = (data ?? []) as unknown as { tenant_id: string; organizations?: { status: string | null } | null }[];
+    lidas += linhas.length;
+    lojas.push(...linhas.filter((l) => (l.organizations?.status ?? "active") === "active").map((l) => l.tenant_id));
     if (linhas.length < PAGINA) return lojas;
   }
 }

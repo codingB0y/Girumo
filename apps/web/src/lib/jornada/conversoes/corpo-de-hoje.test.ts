@@ -121,7 +121,7 @@ test("página pronta: Lead do cadastro", async (t: TestContext) => {
 test("link: Lead do clique, com a Jornada desligada", async () => {
   await leadDoLink(
     {
-      tenantId: LOJA, slug: "vip", pixelId: "123456789", token: "t".repeat(60), navegador: null, podeNoCookie: () => false, cadastroId: null,
+      tenantId: LOJA, slug: "vip", pixelId: "123456789", token: "t".repeat(60), navegador: null, podeNoCookie: () => false, noCookie: { chave: null, soMedir: false }, cadastroId: null,
       payload: buildCapiPayload({
         eventName: "Lead", eventId: "clique-1", eventTimeMs: AGORA.getTime(), sourceUrl: "https://www.girumo.com.br/r/vip", clientIp: PEDIDO.ip, userAgent: PEDIDO.userAgent,
         fbclid: null, fbp: FBP, campaignName: "Campanha", groupId: null, testCode: undefined,

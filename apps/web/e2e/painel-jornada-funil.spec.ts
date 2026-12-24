@@ -26,6 +26,7 @@ const relatorio: RelatorioDaJornada = {
     { nome: "deixaram contato", pessoas: 210 }, { nome: "fizeram pedido", pessoas: 47 }, { nome: "pagaram", pessoas: 41 },
   ],
   fora: { pedidos: 4, valor: 980 },
+  conversas: null,
 };
 
 async function simular(page: Page, ligada: boolean) {
@@ -109,4 +110,39 @@ test("no celular o funil, os números e as vendas do dia vêm primeiro", async (
   expect(ordem).toEqual([...ordem].sort((a, b) => a - b));
   await page.getByLabel("Funil", { exact: true }).and(page.locator("select")).selectOption("vip");
   await expect(page).toHaveURL(/funil=vip/);
+});
+
+test("WhatsApp 1 a 1: a tela diz qual conta vale e mostra o tempo da primeira resposta", async ({ page }, info) => {
+  await simular(page, true);
+  const conversas = { dias: 30, pelaConversa: 12, numeros: 4, ligados: 3, conversas: 420, respondidas: 380, semResposta: 17, mediana: 540 };
+  const nomes = ["abriram a página", "falaram com o chat", "chamaram no WhatsApp", "abriram pedido", "pagaram"];
+  await page.route("**/api/jornada/relatorio?*", (r) => {
+    const funil = new URL(r.request().url()).searchParams.get("funil");
+    return r.fulfill({
+      json: {
+        periodo: { de: "2026-12-01", ate: "2026-12-30" },
+        relatorio: {
+          ...relatorio, conversas, funis: [...relatorio.funis, { chave: "x1", nome: "WhatsApp 1 a 1", vendido: 900 }],
+          ...(funil === "x1" ? { faixas: nomes.map((nome, i) => ({ nome, pessoas: [900, 400, 210, 47, 41][i] })) } : {}),
+        },
+      },
+    });
+  });
+  await page.goto("/painel/resultados?funil=x1", { waitUntil: "load" });
+  const cone = page.getByRole("region", { name: "Funil: WhatsApp 1 a 1" });
+  await expect(cone).toContainText("conta quem mandou mensagem em 12 dos 30 dias");
+  await expect(cone).toContainText("estão ligados 3 de 4 números da loja");
+  const cartao = page.getByRole("region", { name: "WhatsApp do atendimento" });
+  await expect(cartao).toContainText("9 min até a primeira resposta");
+  await expect(cartao).toContainText("17 conversas sem resposta em 24 horas");
+  await expect(cartao).toContainText("de segunda a sábado, das 8h às 18h");
+  for (const largura of [390, 768, 1280]) {
+    await page.setViewportSize({ width: largura, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `sobra em ${largura}`).toBeLessThanOrEqual(0);
+    await page.screenshot({ path: info.outputPath(`funil-x1-${largura}.png`), fullPage: true });
+  }
+  // Nos outros funis a faixa não existe, e a explicação também não.
+  await page.goto("/painel/resultados", { waitUntil: "load" });
+  await expect(page.getByRole("region", { name: "Funil: Loja toda" })).toBeVisible();
+  await expect(page.getByText("Chamaram no WhatsApp”")).toHaveCount(0);
 });

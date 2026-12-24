@@ -7,7 +7,7 @@ import { ATALHOS, diasEntre, periodoDoAtalho, somarDias, type AtalhoDoPeriodo, t
 
 import { FUNIS_PRONTOS, type QuandoDaFaixa } from "./funis";
 import type {
-  Corte, LinhaDoCorte, ModeloDeCredito, RelatorioDaJornada, RespostaDoRelatorio,
+  ConversasNoPeriodo, Corte, LinhaDoCorte, ModeloDeCredito, RelatorioDaJornada, RespostaDoRelatorio,
   RespostaDosCortes, TipoNoRelatorio,
 } from "./relatorio";
 import type { ChaveDoFunil } from "./tipos";
@@ -363,4 +363,28 @@ export function notasDoCorte(
   }
   if (total > linhas.length) notas.push(`Mostrando ${inteiro(linhas.length)} de ${inteiro(total)}.`);
   return notas;
+}
+
+// ── WhatsApp do atendimento ────────────────────────────────────────────────
+
+/** "40 s", "12 min", "1 h 5 min". */
+export function duracao(segundos: number): string {
+  if (segundos < 60) return `${Math.round(segundos)} s`;
+  const minutos = Math.round(segundos / 60);
+  if (minutos < 60) return `${minutos} min`;
+  const resto = minutos % 60;
+  return `${Math.floor(minutos / 60)} h${resto ? ` ${resto} min` : ""}`;
+}
+
+/** Qual das duas contas vale em "chamaram no WhatsApp". `null`: loja sem o WhatsApp do atendimento, onde é sempre o toque. */
+export function contaDeQuemChamou(c: ConversasNoPeriodo | null): string | null {
+  if (!c) return null;
+  const falta = c.numeros > 0 && c.ligados < c.numeros
+    ? ` Agora ${c.ligados === 1 ? "está ligado 1" : `estão ligados ${inteiro(c.ligados)}`} de ${contagem(c.numeros, "número", "números")} da loja.`
+    : "";
+  if (c.pelaConversa === 0) {
+    return `“Chamaram no WhatsApp” conta quem tocou no botão. Passa a contar quem mandou mensagem nos dias em que todos os números da loja estiverem ligados.${falta}`;
+  }
+  if (c.pelaConversa >= c.dias) return `“Chamaram no WhatsApp” conta quem mandou mensagem de verdade.${falta}`;
+  return `“Chamaram no WhatsApp” conta quem mandou mensagem em ${inteiro(c.pelaConversa)} dos ${contagem(c.dias, "dia", "dias")}. Nos outros, com algum número da loja desligado, conta também quem só tocou no botão.${falta}`;
 }

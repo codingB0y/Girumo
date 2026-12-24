@@ -72,3 +72,29 @@ Uma revisão independente do C2b achou seis casos. Este arquivo vale sobre o `C2
 - **Par por telefone e valor desfeito depois de 6 h de fila, ou de 2 dias da venda:** a do Bling já saiu da fila, e na Meta não volta.
 - **Par que só aparece depois das 6 h, com as duas já enviadas:** no Google a da Yampi vai a zero; na Meta não há como desfazer.
 - **Desligada, o Google não tem emissor antigo:** a venda paga nesse tempo não entra ao religar. Já era assim.
+
+## PR 3: sem a Jornada, o que a pessoa já disse continua valendo (25/12/2026, sem migração)
+
+### Contrato
+
+- **Loja que desligou a Jornada com o aviso ligado:** "só medir", esquecimento e descadastro já dados barram no chat, na página, no link e no Bling. Quem
+  não respondeu sai como antes, porque ninguém mais pode responder. No link, o navegador vem do cookie. Sem conseguir ler a resposta da pessoa, não manda.
+- **Loja encerrada (`organizations.status` diferente de `active`) não manda nada pelo servidor.** `meta_enabled` e `chat_enabled` ficam como estão: ao
+  reativar, volta. O pedido do Bling fica "sem contato ou sem permissão", que não é final.
+- **`situacaoDaLoja`** (`stores/jornada-sites.ts`): uma leitura para as duas coisas, guardada por 5 min na instância, depois da resposta, e que nunca cria
+  a linha de `journey_sites`. Se falhar, tenta de novo e
+  usa a última que a instância leu; sem nenhuma, nada muda no que sempre saiu, com aviso no log. O cron da Jornada também deixa de fora a loja encerrada.
+- **O dono apaga a própria conta:** com a loja encerrada e o login apagado, `organizations.status` vira `canceled`, se não sobrar outro dono. Falha aqui vai para o console, com o id da
+  loja, e não desfaz a exclusão.
+
+### O que deixou de valer
+
+- `A1-loja-encerrada.md`, "Limite": o servidor não manda mais nada da loja encerrada, e o caminho antigo confere a resposta ao aviso e o esquecimento.
+- `C2c.md`, PR 1: "Jornada desligada: só o descadastro é conferido" vale só para a loja que não tinha o aviso ligado.
+
+### Limites
+
+- **`canceled` faz a engine receber 403 em toda rota,** como já era com a suspensa: um envio que estava saindo nesse instante não recebe a confirmação.
+- Só o servidor. O pixel da tela da página e do link da loja encerrada continua no ar com elas.
+- Reativar ou encerrar pelo admin chega às outras instâncias em até 5 min.
+- Loja que apagou a conta antes deste PR continua `active`: ninguém mexeu nelas.

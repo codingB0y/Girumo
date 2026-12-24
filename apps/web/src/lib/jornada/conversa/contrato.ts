@@ -91,7 +91,7 @@ export const O_QUE_FICA: readonly string[] = [
   "A Girumo não manda mensagem por este número.",
 ];
 export const O_QUE_LE =
-  "De cada mensagem, a Girumo grava só a hora e se foi a cliente ou a loja que escreveu, para contar as conversas e o tempo de resposta. O texto e o telefone de quem escreve não são guardados.";
+  "De cada mensagem, a Girumo grava a hora e se foi a cliente ou a loja que escreveu. Quando a mensagem traz o código da visita, vem de um anúncio ou é de quem a loja já conhece, a conversa é ligada a essa pessoa pelo telefone. De quem é desconhecido, o telefone não é guardado. O texto nunca é.";
 export const HISTORICO = "Na página da Meta vai aparecer a opção de enviar o histórico de conversas. Recuse: a Girumo não usa.";
 export const ENTENDI_AS_LISTAS = "Entendi que as listas de transmissão deste número param";
 export const PRECISA_DE = "Precisa do WhatsApp Business 2.24.17 ou mais novo, num número que já é usado há um tempo. A Meta recusa número novo.";

@@ -3,6 +3,7 @@ import { getSupabaseAdmin } from "@/lib/supabase/server";
 import { getAdminContext } from "@/lib/admin-guard";
 import { encerrarLoja } from "@/lib/billing/encerrar-loja";
 import { getStripe } from "@/lib/billing/stripe";
+import { esquecerJornada } from "@/lib/stores/jornada-sites";
 
 export const dynamic = "force-dynamic";
 
@@ -55,6 +56,7 @@ export async function POST(req: NextRequest) {
       if (error) {
         return NextResponse.json({ error: error.message }, { status: 500 });
       }
+      prontos.forEach(esquecerJornada);
 
       // O webhook grava o cancelamento das assinaturas do Stripe; esta linha cobre
       // o plano dado à mão pelo admin, que não tem assinatura lá.
@@ -81,6 +83,7 @@ export async function POST(req: NextRequest) {
       if (error) {
         return NextResponse.json({ error: error.message }, { status: 500 });
       }
+      ids.forEach(esquecerJornada);
       affected = ids.length;
       break;
     }
