@@ -1,0 +1,209 @@
+{
+ "chat-meta": [
+  {
+   "url": "https://graph.facebook.com/v23.0/123456789/events",
+   "corpo": {
+    "data": [
+     {
+      "event_name": "Lead",
+      "event_time": 1798113600,
+      "event_id": "evento-do-chat",
+      "action_source": "website",
+      "user_data": {
+       "client_ip_address": "203.0.113.9",
+       "client_user_agent": "Navegador",
+       "fbc": "fb.1.1700000000000.clique",
+       "fbp": "fb.1.1700000000000.123",
+       "ph": [
+        "4ea51968042fa9abb820c2df3ef8382e4d41427137b638040dd2d26d84acb7c8",
+        "149a5d5cebc689a78b834d90653f5842cfabf0ee3776f4b07b37d4b2afa1ed77"
+       ],
+       "em": [
+        "0b4a366d1bfc16fc168571089fdf460779aa9de48b9c06cf39dabb2522f54732"
+       ]
+      },
+      "custom_data": {
+       "content_name": "Quente"
+      },
+      "event_source_url": "https://loja-exemplo.com.br/kit"
+     }
+    ],
+    "test_event_code": "TEST1",
+    "access_token": "EAAGtttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+   }
+  }
+ ],
+ "chat-google": [
+  {
+   "url": "https://datamanager.googleapis.com/v1/events:ingest",
+   "corpo": {
+    "destinations": [
+     {
+      "operatingAccount": {
+       "accountType": "GOOGLE_ADS",
+       "accountId": "1234567890"
+      },
+      "loginAccount": {
+       "accountType": "GOOGLE_ADS",
+       "accountId": "9876543210"
+      },
+      "productDestinationId": "33"
+     }
+    ],
+    "events": [
+     {
+      "transactionId": "evento-do-chat",
+      "eventTimestamp": "2026-12-24T12:00:00.700Z",
+      "eventSource": "WEB",
+      "adIdentifiers": {
+       "gclid": "Cj0daVisita"
+      }
+     }
+    ],
+    "validateOnly": false
+   }
+  }
+ ],
+ "bling": [
+  {
+   "url": "https://graph.facebook.com/v23.0/123456789/events",
+   "corpo": {
+    "data": [
+     {
+      "event_name": "InitiateCheckout",
+      "event_time": 1791900000,
+      "event_id": "bling-ic-71",
+      "action_source": "chat",
+      "user_data": {
+       "em": [
+        "905231986a8c247271f571ca09ae3b15edcd8ec2fd5de9931ac02bda02a22e37"
+       ],
+       "ph": [
+        "ad3588be5ee55e15995f9d7ea3e33d967396f05869f520fa602275a13ac190fa",
+        "a72d17d3b99292d83fa01b5706bf779ce0393ad146d50154e9afc818026f0bdb"
+       ],
+       "fn": "94aec9fbed989ece189a7e172c9cf41669050495152bc4c1dbf2a38d7fd85627",
+       "ln": "d24e913a4107af875dc2ac3d419798f3794d00434e5059fbb68ac8d33626eaee",
+       "db": "3a2d2d2babae2f48dab7d16e4eb4261fb486e3dc608406671e7cb5a1881fbf4e",
+       "ge": "252f10c83610ebca1a059c0bae8255eba2f95be4d1d7bcfa89d7248a82d9f111",
+       "ct": "65466531c0dea128761f8514c31c1eb6d02e2358eff0c4ff4ff5579368699afd",
+       "st": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33",
+       "zp": "cbd98b63545c2b8bea4f829bcf8d4cf0a9693bfc6cce5c062e01b98a264f8e12",
+       "country": "885036a0da3dff3c3e05bc79bf49382b12bc5098514ed57ce0875aba1aa2c40d",
+       "external_id": "c668b9ba97a561d2f1b743e0af0555fa3f7cc920719d73e78990b3c9309795c1",
+       "fbc": "fb.1.1700000000000.clique",
+       "fbp": "fb.1.1700000000000.123"
+      },
+      "custom_data": {
+       "value": 612.35,
+       "currency": "BRL",
+       "order_id": "120"
+      }
+     }
+    ],
+    "test_event_code": "TEST1",
+    "access_token": "EAAGtttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+   }
+  },
+  {
+   "url": "https://graph.facebook.com/v23.0/123456789/events",
+   "corpo": {
+    "data": [
+     {
+      "event_name": "InitiateCheckout",
+      "event_time": 1791900000,
+      "event_id": "bling-ic-71",
+      "action_source": "chat",
+      "user_data": {
+       "em": [
+        "905231986a8c247271f571ca09ae3b15edcd8ec2fd5de9931ac02bda02a22e37"
+       ],
+       "ph": [
+        "ad3588be5ee55e15995f9d7ea3e33d967396f05869f520fa602275a13ac190fa",
+        "a72d17d3b99292d83fa01b5706bf779ce0393ad146d50154e9afc818026f0bdb"
+       ],
+       "fn": "94aec9fbed989ece189a7e172c9cf41669050495152bc4c1dbf2a38d7fd85627",
+       "ln": "d24e913a4107af875dc2ac3d419798f3794d00434e5059fbb68ac8d33626eaee",
+       "db": "3a2d2d2babae2f48dab7d16e4eb4261fb486e3dc608406671e7cb5a1881fbf4e",
+       "ge": "252f10c83610ebca1a059c0bae8255eba2f95be4d1d7bcfa89d7248a82d9f111",
+       "ct": "65466531c0dea128761f8514c31c1eb6d02e2358eff0c4ff4ff5579368699afd",
+       "st": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33",
+       "zp": "cbd98b63545c2b8bea4f829bcf8d4cf0a9693bfc6cce5c062e01b98a264f8e12",
+       "country": "885036a0da3dff3c3e05bc79bf49382b12bc5098514ed57ce0875aba1aa2c40d",
+       "external_id": "c668b9ba97a561d2f1b743e0af0555fa3f7cc920719d73e78990b3c9309795c1",
+       "fbc": "fb.1.1700000000000.clique",
+       "fbp": "fb.1.1700000000000.123"
+      },
+      "custom_data": {
+       "value": 612.35,
+       "currency": "BRL",
+       "order_id": "120"
+      }
+     },
+     {
+      "event_name": "Purchase",
+      "event_time": 1791900000,
+      "event_id": "bling-71",
+      "action_source": "chat",
+      "user_data": {
+       "em": [
+        "905231986a8c247271f571ca09ae3b15edcd8ec2fd5de9931ac02bda02a22e37"
+       ],
+       "ph": [
+        "ad3588be5ee55e15995f9d7ea3e33d967396f05869f520fa602275a13ac190fa",
+        "a72d17d3b99292d83fa01b5706bf779ce0393ad146d50154e9afc818026f0bdb"
+       ],
+       "fn": "94aec9fbed989ece189a7e172c9cf41669050495152bc4c1dbf2a38d7fd85627",
+       "ln": "d24e913a4107af875dc2ac3d419798f3794d00434e5059fbb68ac8d33626eaee",
+       "db": "3a2d2d2babae2f48dab7d16e4eb4261fb486e3dc608406671e7cb5a1881fbf4e",
+       "ge": "252f10c83610ebca1a059c0bae8255eba2f95be4d1d7bcfa89d7248a82d9f111",
+       "ct": "65466531c0dea128761f8514c31c1eb6d02e2358eff0c4ff4ff5579368699afd",
+       "st": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33",
+       "zp": "cbd98b63545c2b8bea4f829bcf8d4cf0a9693bfc6cce5c062e01b98a264f8e12",
+       "country": "885036a0da3dff3c3e05bc79bf49382b12bc5098514ed57ce0875aba1aa2c40d",
+       "external_id": "c668b9ba97a561d2f1b743e0af0555fa3f7cc920719d73e78990b3c9309795c1",
+       "fbc": "fb.1.1700000000000.clique",
+       "fbp": "fb.1.1700000000000.123"
+      },
+      "custom_data": {
+       "value": 612.35,
+       "currency": "BRL",
+       "order_id": "120",
+       "origem": "anuncio",
+       "faixa": "alto"
+      }
+     }
+    ],
+    "test_event_code": "TEST1",
+    "access_token": "EAAGtttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+   }
+  }
+ ],
+ "pagina": [
+  {
+   "url": "https://graph.facebook.com/v23.0/123456789/events",
+   "corpo": {
+    "data": [
+     {
+      "event_name": "Lead",
+      "event_time": 1798113600,
+      "event_id": "evento-da-pagina",
+      "action_source": "website",
+      "event_source_url": "https://www.girumo.com.br/s/loja-exemplo/vip?utm_campaign=promo&fbclid=clique",
+      "user_data": {
+       "client_ip_address": "203.0.113.9",
+       "client_user_agent": "Navegador",
+       "fbc": "fb.1.1700000000000.clique",
+       "fbp": "fb.1.1700000000000.123"
+      },
+      "custom_data": {
+       "campaign": "Campanha cccccccc-0000-4000-8000-000000000001"
+      }
+     }
+    ],
+    "test_event_code": "TEST1",
+    "access_token": "EAAGtttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+   }
+  }
+ ]
+}

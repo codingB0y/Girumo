@@ -943,3 +943,36 @@ test("loja com aviso que não deu para ler: a tela sai sem as tags", async (t) =
   assert.doesNotMatch(corpo, TAGS);
   assert.deepEqual(paraMeta, []);
 });
+
+// --- O que o link manda à Meta, e o tempo dele --------------------------------------------------
+
+/** O corpo inteiro, como saía em 24/12/2026: loja sem `conversions` continua mandando exatamente isto. */
+test("sem conversions, com a Jornada desligada ou ligada: o mesmo corpo de sempre, campo a campo", async (t) => {
+  const corpos: string[] = [];
+  comMeta(t, { ...META, test_code: "TEST1" }, corpos);
+  estados = estadosEnchendo();
+  for (const ligada of [false, true]) {
+    naLoja(t, `loja-corpo-${ligada}`, ligada);
+    novoTeste();
+    corpos.length = 0;
+    const antes = Math.floor(Date.now() / 1000);
+    await abrir({ cookie: "_fbp=fb.1.1700000000000.123" }, "?fbclid=clique&utm_campaign=promo");
+    assert.equal(corpos.length, 1);
+    const corpo = JSON.parse(corpos[0]) as { data: { event_time: number; event_id: string; user_data: { fbc: string } }[] };
+    const [evento] = corpo.data;
+    assert.ok(evento.event_time >= antes && evento.event_time <= antes + 5);
+    assert.match(evento.event_id, /^[0-9a-f-]{36}$/);
+    assert.match(evento.user_data.fbc, new RegExp(`^fb\\.1\\.${evento.event_time}\\d{3}\\.clique$`));
+    assert.deepEqual(corpo, {
+      data: [{
+        event_name: "Lead", event_time: evento.event_time, event_id: evento.event_id, action_source: "website",
+        event_source_url: "https://www.girumo.com.br/r/moda-kids?fbclid=clique&utm_campaign=promo",
+        user_data: {
+          client_ip_address: "203.0.113.7", client_user_agent: clique().headers.get("user-agent"), fbc: evento.user_data.fbc, fbp: "fb.1.1700000000000.123",
+        },
+        custom_data: { campaign: "Moda Kids", group: "g2@g.us" },
+      }],
+      test_event_code: "TEST1", access_token: META.capi_token,
+    });
+  }
+});
