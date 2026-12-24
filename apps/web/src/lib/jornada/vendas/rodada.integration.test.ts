@@ -148,6 +148,13 @@ test("deixou de ser venda e voltou com outro id em orders: a mesma linha, com `v
   }
 });
 
+test("nova tentativa do Bling com o `kind` antigo não desfaz a venda que já está em orders", { skip: pular() }, async () => {
+  const [antes] = await doBling(101);
+  await pedido(101, { bling_contact_id: 1, kind: "pedido", situacao_id: 12, order_id: antes.order_id });
+  await rodada();
+  assert.deepEqual((await doBling(101)).map((v) => [v.id, v.status]), [[antes.id, "paga"]]);
+});
+
 test("vendido por dia igual ao de orders", { skip: pular() }, async () => {
   const total = async (tabela: string, coluna: string, soPagas: boolean) => {
     let q = db().from(tabela).select(`value, ${coluna}`).eq("tenant_id", loja);

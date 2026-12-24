@@ -86,13 +86,14 @@ function chavesDoContato(c: ContatoGuardado | undefined, telefonesDaLoja: Readon
   return chaves.length > 0 ? [...chaves, { tipo: "bling", valor: String(c.blingContactId) }] : [];
 }
 
-/** `emOrders`: a linha de `orders` existe, então é venda, mesmo que `kind` ainda não tenha chegado. */
-export async function gravarPedidoDoBling(deps: DepsDoBling, tenantId: string, p: PedidoDoBling, lote: LoteDoBling, emOrders = false): Promise<void> {
-  const tipo = emOrders ? "venda" : p.tipo;
+export async function gravarPedidoDoBling(deps: DepsDoBling, tenantId: string, p: PedidoDoBling, lote: LoteDoBling): Promise<void> {
+  // Está em `orders`: é venda, diga o que disser `kind`. O Bling grava a ligação antes de `kind`, e a volta que cai no
+  // meio reagenda o pedido com o `kind` antigo.
+  const venda = p.orderId ? lote.orders.get(p.orderId) : undefined;
+  const tipo = venda ? "venda" : p.tipo;
   if (tipo === null) return;
   const { situacao, cria } = situacaoDoBling(tipo, p.situacaoId === null ? null : baseDaSituacao(p.situacaoId, lote.situacoes));
   // Valor e data de uma venda saem de `orders`; sem a linha lá (a loja apagou), vale o pedido.
-  const venda = tipo === "venda" && p.orderId ? lote.orders.get(p.orderId) : undefined;
   const valor = venda?.valor ?? p.total;
   if (!cria || valor === null || !(valor > 0)) {
     await deps.gravarVenda(tenantId, { fonte: { blingOrderId: p.id }, situacao });
@@ -153,6 +154,7 @@ export function criarTarefaBling(deps: DepsDoBling = DEPS_DO_BLING): Tarefa {
             } catch (e) {
               if (!dadoRecusado(e)) throw e;
               recusados += 1;
+              console.warn(`[jornada/cron] bling loja ${c.tenantId}: pedido ${p.id} recusado`);
             }
             ultimo = p;
           }

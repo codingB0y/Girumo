@@ -118,6 +118,12 @@ test("situações: aberto, cancelado (também o que herda), excluído e ignorado
   assert.deepEqual(m.vendas[4], { fonte: { blingOrderId: 5 }, situacao: "cancelada" });
 });
 
+test("`kind` atrasado com a venda já em orders: é paga, e a nova tentativa do Bling não a desfaz", async () => {
+  const m = mundo({ pedidos: [pedido(1, { tipo: "pedido", situacaoId: 12 }), pedido(2, { tipo: "ignorado" })] });
+  await m.rodar();
+  assert.deepEqual(m.vendas.map((v) => [v.situacao, v.valor]), [["paga", 120.5], ["paga", 120.5]]);
+});
+
 test("venda que a loja apagou de orders: vale o que o Bling diz, sem o id que não existe", async () => {
   const m = mundo({ orders: {} });
   await m.rodar();
@@ -153,10 +159,12 @@ test("prazo no meio: para e guarda onde parou", async () => {
   assert.deepEqual(m.cursores, [`${pedido(1).mudouEm}|1`]);
 });
 
-test("pedido que o banco recusa não trava a fila: é pulado e contado no aviso", async () => {
+test("pedido que o banco recusa não trava a fila: é pulado, contado no aviso, e o id fica no log", async (t) => {
+  const log = t.mock.method(console, "warn", () => {});
   const m = mundo({ pedidos: [pedido(1), pedido(2)], falhaNo: { 1: new Error("venda_invalida") } });
   assert.deepEqual(await m.rodar(), { feitas: 1, aviso: "1 pedido do Bling não pôde ser lido." });
   assert.equal(m.cursores.at(-1), `${pedido(2).mudouEm}|2`);
+  assert.match(String(log.mock.calls[0].arguments[0]), /pedido 1 recusado/);
 });
 
 test("conexão que precisa ser refeita: anota, e o que já está guardado entra", async () => {

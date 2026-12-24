@@ -60,12 +60,13 @@ export function criarTarefaVendas(deps: DepsDasVendas = { ...DEPS_DO_BLING, semL
           vistas.add(v.orderId);
           const pedido = v.blingOrderId === null ? undefined : pedidos.get(v.blingOrderId);
           try {
-            if (pedido) await gravarPedidoDoBling(deps, c.tenantId, { ...pedido, orderId: v.orderId }, lote, true);
+            if (pedido) await gravarPedidoDoBling(deps, c.tenantId, pedido, lote);
             else await gravarManual(deps, c.tenantId, v, comum.telefonesDaLoja);
             feitas += 1;
           } catch (e) {
             if (!dadoRecusado(e)) throw e;
             recusadas += 1;
+            console.warn(`[jornada/cron] vendas loja ${c.tenantId}: venda ${v.orderId} recusada`);
           }
         }
         if (pagina.length < LOTE) break;
