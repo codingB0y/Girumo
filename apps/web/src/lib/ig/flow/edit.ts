@@ -1,7 +1,7 @@
 import { nodeById, targetOf, triggerOf } from "./graph";
 import { linearize } from "./linearize";
 import { DEFAULT_TEXTS } from "./recipes";
-import { MAX_CHOICES, MAX_WAIT_MINUTES, choiceOut, type ConditionNode, type FlowDef, type FlowEdge, type FlowNode, type FlowOut, type HandoffNode, type InviteNode, type MediaNode, type MessageNode, type TagNode, type TriggerNode } from "./types";
+import { MAX_CHOICES, MAX_WAIT_MINUTES, botaoDoLembrete, choiceOut, type ConditionNode, type FlowDef, type FlowEdge, type FlowNode, type FlowOut, type HandoffNode, type InviteNode, type MediaNode, type MessageNode, type TagNode, type TriggerNode } from "./types";
 
 /**
  * Edição por operações nomeadas (spec §6): o painel não mexe no grafo à mão,
@@ -24,7 +24,10 @@ export function updateNode(def: FlowDef, id: string, patch: NodePatch): FlowDef 
     const lembreteId = targetOf(def, id, "not_clicked");
     nodes = nodes.map((n) => (n.id === lembreteId && n.type === "invite" ? { ...n, campaignSlug: alvo.campaignSlug } : n));
   }
-  return { ...def, nodes };
+  // Tirou o botão do lembrete (ou o lembrete): a ligação dele não pode sobrar, senão o fluxo não publica.
+  const semBotao = alvo !== undefined && botaoDoLembrete(alvo) === null;
+  const edges = semBotao ? def.edges.filter((e) => !(e.from === id && e.out === "reminder")) : def.edges;
+  return { ...def, nodes, edges };
 }
 
 /** O primeiro convite da trilha principal. */
@@ -130,7 +133,7 @@ export function freshId(def: FlowDef, base: string): string {
 /** Ordem canônica (trilha primeiro, depois os desvios), para o deepEqual dos testes e um jsonb estável. */
 function ordenar(def: FlowDef): FlowDef {
   const ordem = ["gatilho", "pede", "segue", "pede_seguir", "convite", "lembrete"];
-  const saidas: FlowOut[] = ["next", "replied", ...Array.from({ length: MAX_CHOICES }, (_, i) => choiceOut(i)), "other", "yes", "no", "clicked", "not_clicked", "timeout"];
+  const saidas: FlowOut[] = ["next", "replied", ...Array.from({ length: MAX_CHOICES }, (_, i) => choiceOut(i)), "other", "yes", "no", "clicked", "not_clicked", "reminder", "timeout"];
   const posicao = (id: string) => (ordem.includes(id) ? ordem.indexOf(id) : ordem.length);
   const nodes = [...def.nodes].sort((a, b) => posicao(a.id) - posicao(b.id));
   const edges = [...def.edges].sort((a, b) => posicao(a.from) - posicao(b.from) || saidas.indexOf(a.out) - saidas.indexOf(b.out));

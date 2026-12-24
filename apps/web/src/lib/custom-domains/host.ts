@@ -22,6 +22,22 @@ export function isFirstPartyHost(hostname: string): boolean {
 }
 
 /**
+ * O formato de um domínio do SITE: a raiz da loja, com ou sem `www.` (`normalizeSiteHostname` só cadastra isto, e o teste
+ * trava os dois). O de links é sempre um subdomínio, então quase nunca cai aqui: `links.loja.com.br` e `links.loja.com` não
+ * casam. Host fora deste formato nunca é do site, e segue pelo caminho de sempre sem ninguém perguntar ao banco.
+ *
+ * A dúvida que sobra (`www.loja.com.br` e `links.loja.io` de links) quem tira é a rota, que tem banco. Só vale para host que
+ * não é do Girumo: `girumo.com.br` também casa.
+ */
+export const SITE_HOST_PATTERN = "(?:www\\.)?[a-z0-9-]+\\.(?:[a-z0-9-]+|[a-z0-9-]+\\.[a-z]{2})";
+
+const SITE_HOST_RE = new RegExp(`^${SITE_HOST_PATTERN}$`);
+
+export function podeSerDoSite(hostname: string): boolean {
+  return !isFirstPartyHost(hostname) && SITE_HOST_RE.test(hostname);
+}
+
+/**
  * Caminhos que a PRIMEIRA entrada do `matcher` tira do middleware (login,
  * cadastro, recuperação de senha, callback do OAuth, APIs públicas das LPs e
  * /lp*). Em host do Girumo o middleware só roda neles se a plataforma avaliar
@@ -61,6 +77,12 @@ export const RASTREIO_DOMINIO = "_dominio";
  */
 export const SITE_DOMINIO = "_dominio";
 
+/**
+ * Pedaço interno do domínio que pode ser do site (`/s/_raiz/…`, Jornada M14b): a rota acha a loja e o uso pelo host e decide
+ * o que servir. Fora do formato do endereço da loja: nenhuma tem esse.
+ */
+export const RAIZ_DOMINIO = "_raiz";
+
 /** O 404 seco do domínio do lojista: middleware e raiz sem página. */
 export const LINK_NAO_ENCONTRADO = "Link não encontrado.";
 
@@ -90,6 +112,20 @@ export function customHostRoute(pathname: string): CustomHostRoute {
   if (/^\/s\/./.test(pathname)) return "site";
   if (ROOT_LINK_RE.test(pathname) && !ROOT_RESERVED.has(pathname)) return "root-link";
   return "not-found";
+}
+
+/**
+ * Este pedido vai para a rota que decide (`/s/_raiz/…`)? Só em host que pode ser do site: a raiz, `/<slug>` e tudo o que o
+ * domínio de links não tem. API logada continua sem existir em domínio de lojista.
+ */
+export function vaiParaARaiz(hostname: string, pathname: string): boolean {
+  if (!podeSerDoSite(hostname) || /^\/api(?:\/|$)/.test(pathname)) return false;
+  return ["bio-root", "root-link", "not-found"].includes(customHostRoute(pathname));
+}
+
+/** `/<slug>` no domínio do lojista, no formato de slug de campanha. null = não é um link. */
+export function slugDaRaiz(pathname: string): string | null {
+  return customHostRoute(pathname) === "root-link" ? pathname.slice(1) : null;
 }
 
 /**

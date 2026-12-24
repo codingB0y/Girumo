@@ -110,8 +110,8 @@ pessoal, dinheiro, dono de rota viva) ou **padrão** (tela com mockup, cópia fi
 |---|---|---|---|---|---|---|
 | G1a | `feat/jornada-gasto-google` | T1, V2a | sim | sim | alto | Banco do gasto e da palavra; gasto diário do Google |
 | G1b | `feat/jornada-palavra-clique` | G1a | | sim | padrão | A palavra comprada de cada clique e o custo dela |
-| G2 | `feat/jornada-gasto-meta` | G1a, prova P4 | | sim | padrão | Gasto da Meta por anúncio |
-| G3 | `feat/jornada-palavra-gratis` | G1a, prova P2 | | sim | padrão | Search Console |
+| G2 | `feat/jornada-gasto-meta` | G1a | sim | sim | padrão | Gasto da Meta por anúncio |
+| G3 | `feat/jornada-palavra-gratis` | G1a | sim | sim | padrão | Search Console |
 | G4 | `feat/jornada-tela-palavras` | G1b, G3 | | | padrão | Tela Palavras e retorno em todo lugar |
 | C1 | `feat/jornada-aviso-cookies` | T4 | | sim | padrão | Aviso com duas escolhas |
 | C2a | `feat/jornada-conversoes-fila` | V2c, C1 | sim | sim | alto | Fila, regra de quem pode sair e envio |

@@ -23,10 +23,11 @@ npx --yes "$SUPABASE_CLI" start --workdir infra/e2e
 estado=$(npx --yes "$SUPABASE_CLI" status --workdir infra/e2e -o json)
 banco=$(jq -er .DB_URL <<<"$estado")
 
-# Autovacuum desligado: o banco vive minutos, e o ANALYZE dele cai na hora que quiser. Se pega
-# `leads` antes de um teste carregar 1.500 linhas (e `site_captures` ainda nao), o planejador
-# acha que a loja tem uma linha so, escolhe laco aninhado e `attribution_people` passa dos 8 s
-# do statement_timeout; sem estatistica nenhuma ele leva 0,2 s (medido em 24/12/2026, #707).
+# Autovacuum desligado: o banco vive minutos, e o ANALYZE dele cai na hora que quiser. Se pega uma
+# tabela antes de um teste carregar 1.500 linhas, o planejador acha que a loja tem uma linha so, e o
+# plano muda de uma rodada para outra. Foi assim que `attribution_people` passou dos 8 s do
+# statement_timeout (24/12/2026, #707). Ela ja nao depende disso (20261225060000_funil_sem_laco_aninhado);
+# outra consulta pode depender.
 # O teto de 8 s fica como esta: e o de producao. `jit` desligado tambem e o de producao.
 #
 # Pede superusuario; e o unico passo que nao usa o papel `postgres`.

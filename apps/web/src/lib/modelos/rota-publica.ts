@@ -2,11 +2,12 @@ import "server-only";
 
 import { urlDaImagem } from "@/lib/bio/render/partes";
 import { getPublicSiteUrl } from "@/lib/brand";
-import { hostnameFromHostHeader, isFirstPartyHost, SITE_DOMINIO } from "@/lib/custom-domains/host";
+import { hostnameFromHostHeader, isFirstPartyHost, RAIZ_DOMINIO, SITE_DOMINIO } from "@/lib/custom-domains/host";
 import { avisoDaLoja, permissaoDaPagina } from "@/lib/jornada/servidor";
 import { getActiveDomainTenant } from "@/lib/stores/custom-domains";
 import { chatPublicado } from "@/lib/stores/chat-flows";
 import { marcaDaLoja } from "@/lib/stores/jornada-sites";
+import { podeIndexar } from "@/lib/stores/site-paginas";
 import {
   listarCatalogo, listarItensDoCarrinho, listarProdutosDaPagina, type ItemDoCarrinho,
 } from "@/lib/stores/store-products";
@@ -15,6 +16,7 @@ import { ajustesDaLoja, lojaDoEndereco, mapaDaLoja, medidorDaLoja, paginaPublica
 import { caminhoValido, enderecoNoLugar, PEDACO_RE, type Lugar } from "./caminho";
 import { chatsDoModelo, conteudoSeguro, skusDoModelo } from "./campos";
 import { montarContexto, trocarLoja } from "./contexto";
+import { comHexMaiusculo } from "./enderecos-antigos";
 import type { AjustesDaLoja, MapaDoSite, PaginaLida } from "./leitura";
 import { lerMarca } from "./marca";
 import { buscaPadrao } from "./publicar";
@@ -28,10 +30,11 @@ import type { Busca, Conteudo, Marca, Modelo, VendaDaPagina } from "./tipos";
  * `/s/_dominio/<caminho>`). Ordem: a página do caminho; o endereço antigo; a página do caminho de cima, se o modelo dela
  * tem `filhos`; o 404 com a cara da loja. O endereço antigo vem antes da de cima porque ela atende qualquer slug: depois
  * dela, o produto que mudou de slug nunca levaria ao novo. A CSP sai do middleware e o 308 de `app.`/apex do next.config.
+ * O domínio do site da loja é da `rota-do-dominio.ts`, que usa as mesmas peças daqui.
  *
  * Cache, banco e modelos entram por parâmetro para o teste trocá-los sem rede.
  */
-const DEPS = {
+export const DEPS = {
   lojaDoEndereco,
   donoDoHost: getActiveDomainTenant,
   ajustes: ajustesDaLoja,
@@ -50,23 +53,33 @@ const DEPS = {
   itens: listarItensDoCarrinho,
 };
 export type DepsDoSite = typeof DEPS;
+/** O que desenhar uma página pede, venha a loja de onde vier. */
+export type DepsDaPagina = Omit<DepsDoSite, "lojaDoEndereco" | "donoDoHost" | "ajustes" | "mapa">;
 
 const HTML = {
   "content-type": "text/html; charset=utf-8",
   // O HTML leva o nonce desta request: guardado num cache compartilhado, valeria para todo mundo.
   "cache-control": "private, no-store",
-  // Girumo e domínio de links nunca vão para a busca; o domínio principal chega no M14b.
+  // Girumo e domínio de links nunca vão para a busca; no domínio do site, só a página (`naBusca`).
   "x-robots-tag": "noindex",
 };
 /** O teto de `site_redirects.from_path`. */
-const PEDIDO_MAX = 300;
+export const PEDIDO_MAX = 300;
 
-type Loja = { tenantId: string; ajustes: AjustesDaLoja; marca: Marca; lugar: Lugar; mapa: MapaDoSite };
+export type Loja = {
+  tenantId: string;
+  ajustes: AjustesDaLoja;
+  marca: Marca;
+  lugar: Lugar;
+  mapa: MapaDoSite;
+  /** O domínio do site, quando a visita está nele: só ali a página pode ir para a busca. */
+  dominio: string | null;
+};
 
 export async function responderSite(req: Request, segmentos: readonly string[], deps: DepsDoSite = DEPS): Promise<Response> {
   const [primeiro, ...resto] = segmentos;
   const caminho = caminhoPedido(req, resto.length);
-  if (!primeiro || caminho === null) return seco();
+  if (!primeiro || caminho.length > PEDIDO_MAX) return seco();
   try {
     const loja = await acharLoja(req, primeiro, caminho, deps);
     if (!loja) return seco();
@@ -74,60 +87,73 @@ export async function responderSite(req: Request, segmentos: readonly string[], 
     if (situacao === "pausada") return seco();
     const propria = situacao ? await deps.pagina(loja.tenantId, caminho) : null;
     if (propria) return await pagina(req, loja, caminho, propria, null, deps);
-    const novo = doMapa(loja.mapa.redirecionamentos, caminho);
-    // O destino vem do banco e vira Location: fora do formato (`//evil.com`) seria redirecionamento aberto.
-    if (caminhoValido(novo) && novo !== caminho) return paraOCaminhoNovo(req, loja.lugar, novo);
-    const deCima = await paginaDeCima(loja, caminho, deps);
-    if (deCima === "pausada") return seco();
-    if (deCima) return await pagina(req, loja, caminho, deCima.pagina, deCima.filho, deps);
-    const doFilho = await filhoNoEnderecoNovo(loja, caminho, deps);
-    return doFilho ? paraOCaminhoNovo(req, loja.lugar, doFilho) : naoEncontrada(req, loja);
+    return await semPaginaPropria(req, loja, caminho, deps);
   } catch (e) {
-    // Sem o endereço pedido: a query e o caminho são texto de quem visita.
-    console.error("[site] a página não abriu:", e instanceof Error ? e.message : "erro");
-    return new Response("Não conseguimos abrir agora. Tente de novo em instantes.", {
-      status: 503,
-      headers: { "content-type": "text/plain; charset=utf-8", "x-robots-tag": "noindex", "cache-control": "no-store" },
-    });
+    return foraDoAr(e);
   }
 }
 
+/** O caminho não tem página no ar: endereço antigo, página de cima com `filhos`, 404 com a cara da loja. */
+export async function semPaginaPropria(req: Request, loja: Loja, caminho: string, deps: DepsDaPagina): Promise<Response> {
+  const novo = doMapa(loja.mapa.redirecionamentos, caminho) ?? doMapa(loja.mapa.redirecionamentos, comHexMaiusculo(caminho));
+  // O destino vem do banco e vira Location: fora do formato (`//evil.com`) seria redirecionamento aberto.
+  if (caminhoValido(novo) && novo !== caminho) return paraOCaminhoNovo(req, loja, novo);
+  const deCima = await paginaDeCima(loja, caminho, deps);
+  if (deCima === "pausada") return loja.dominio ? naoEncontrada(req, loja) : seco();
+  if (deCima) return pagina(req, loja, caminho, deCima.pagina, deCima.filho, deps);
+  const doFilho = await filhoNoEnderecoNovo(loja, caminho, deps);
+  return doFilho ? paraOCaminhoNovo(req, loja, doFilho) : naoEncontrada(req, loja);
+}
+
+export function foraDoAr(e: unknown): Response {
+  // Sem o endereço pedido: a query e o caminho são texto de quem visita.
+  console.error("[site] a página não abriu:", e instanceof Error ? e.message : "erro");
+  return new Response("Não conseguimos abrir agora. Tente de novo em instantes.", {
+    status: 503,
+    headers: { "content-type": "text/plain; charset=utf-8", "x-robots-tag": "noindex", "cache-control": "no-store" },
+  });
+}
+
 /** O caminho vem de fora: `/constructor` não pode achar o que o objeto herda. */
-function doMapa<T>(mapa: Record<string, T>, caminho: string): T | null {
+export function doMapa<T>(mapa: Record<string, T>, caminho: string): T | null {
   return Object.hasOwn(mapa, caminho) ? mapa[caminho] : null;
 }
 
 /**
  * O caminho dentro da loja, letra por letra como veio na URL: é assim que `site_redirects.from_path` guarda, e página só
  * tem letra, número e hífen. `params` do Next chega decodificado, então daqui sai só QUANTOS pedaços são; eles são sempre
- * os últimos do `req.url`, com ou sem o `/_dominio` que o middleware põe. null = comprido demais.
+ * os últimos do `req.url`, com ou sem o `/_dominio` que o middleware põe.
  */
-function caminhoPedido(req: Request, pedacos: number): string | null {
-  const caminho = `/${pedacos ? new URL(req.url).pathname.split("/").slice(-pedacos).join("/") : ""}`;
-  return caminho.length <= PEDIDO_MAX ? caminho : null;
+export function caminhoPedido(req: Request, pedacos: number): string {
+  return `/${pedacos ? new URL(req.url).pathname.split("/").slice(-pedacos).join("/") : ""}`;
 }
 
 /**
  * Na Girumo, a loja vem do endereço; no domínio de lojista, só do host. Nenhum dos dois aceita o outro: `/s/<loja>` num
- * domínio de lojista mostraria a loja B no endereço da A.
+ * domínio de lojista mostraria a loja B no endereço da A. `_dominio` é o domínio de links, e `_raiz`, o do site: o mesmo
+ * caminho não vale nos dois.
  */
 export async function acharLoja(req: Request, primeiro: string, caminho: string, deps: Pick<DepsDoSite, "lojaDoEndereco" | "donoDoHost" | "ajustes" | "mapa">): Promise<Loja | null> {
   const host = hostnameFromHostHeader(req.headers.get("host"));
   const naGirumo = isFirstPartyHost(host);
-  if (naGirumo !== (primeiro !== SITE_DOMINIO)) return null;
+  if (naGirumo === (primeiro === SITE_DOMINIO || primeiro === RAIZ_DOMINIO)) return null;
+  if (primeiro === RAIZ_DOMINIO) {
+    const dono = await deps.donoDoHost(host, "site");
+    return dono ? lerLoja(dono, "principal", host, deps) : null;
+  }
   // Fora do formato nem consulta: endereço inventado não vira chave de cache. No domínio de links, `/s` é de campanha.
   if (naGirumo ? !PEDACO_RE.test(primeiro) || primeiro.length > 40 : caminho === "/") return null;
-  const tenantId = naGirumo ? await deps.lojaDoEndereco(primeiro) : await deps.donoDoHost(host);
-  const ajustes = tenantId ? await deps.ajustes(tenantId) : null;
+  const tenantId = naGirumo ? await deps.lojaDoEndereco(primeiro) : await deps.donoDoHost(host, "links");
+  const loja = tenantId ? await lerLoja(tenantId, naGirumo ? "girumo" : "links", null, deps) : null;
   // O endereço em cache pode ser um que a loja já largou.
-  if (!tenantId || !ajustes || (naGirumo && ajustes.endereco !== primeiro)) return null;
-  return {
-    tenantId,
-    ajustes,
-    marca: lerMarca(ajustes.marca),
-    lugar: { uso: naGirumo ? "girumo" : "links", loja: ajustes.endereco },
-    mapa: await deps.mapa(tenantId),
-  };
+  return loja && naGirumo && loja.ajustes.endereco !== primeiro ? null : loja;
+}
+
+/** Quem é a loja já foi decidido (pelo endereço ou pelo host). null = páginas prontas desligadas ou sem os dados do site. */
+export async function lerLoja(tenantId: string, uso: Lugar["uso"], dominio: string | null, deps: Pick<DepsDoSite, "ajustes" | "mapa">): Promise<Loja | null> {
+  const ajustes = await deps.ajustes(tenantId);
+  if (!ajustes) return null;
+  return { tenantId, ajustes, marca: lerMarca(ajustes.marca), lugar: { uso, loja: ajustes.endereco }, mapa: await deps.mapa(tenantId), dominio };
 }
 
 /** `/produto/<slug>` pela página de `/produto`; a de cima pausada tira os filhos do ar junto. null = nada disso. */
@@ -176,7 +202,7 @@ function lerBusca(
     titulo: linha(bruto.titulo, 120) || padrao.titulo,
     descricao: linha(bruto.descricao, 300) || padrao.descricao,
     imagem: imagem ? `${getPublicSiteUrl()}${imagem}` : null,
-    // `seo.indexar` só vale no domínio principal (M14b).
+    // `seo.indexar` só vale no domínio do site: quem sabe é `naBusca`.
     indexar: false,
     canonica: null,
   };
@@ -192,7 +218,13 @@ function vendaDaPagina(loja: Loja, url: string, itens: readonly ItemDoCarrinho[]
   };
 }
 
-async function pagina(req: Request, loja: Loja, caminho: string, p: PaginaLida, filho: string | null, deps: DepsDoSite): Promise<Response> {
+/** No domínio do site a página entra na busca, com o endereço dela lá como o único. */
+function naBusca(busca: Busca, bruto: Record<string, unknown>, loja: Loja, caminho: string): Busca {
+  return loja.dominio && podeIndexar(bruto) ? { ...busca, indexar: true, canonica: `https://${loja.dominio}${caminho}` } : busca;
+}
+
+/** Desenha a página lida. `caminho` é o do pedido. */
+export async function pagina(req: Request, loja: Loja, caminho: string, p: PaginaLida, filho: string | null, deps: DepsDaPagina): Promise<Response> {
   const pronto = deps.modelo(p.modelo);
   const conteudo = pronto && conteudoNaVersao(pronto, p.publicada.conteudo, p.publicada.versaoDoModelo);
   if (!pronto || !conteudo) throw new Error(`modelo ${p.modelo} v${p.publicada.versaoDoModelo} sem como desenhar`);
@@ -230,7 +262,9 @@ async function pagina(req: Request, loja: Loja, caminho: string, p: PaginaLida, 
     chats,
     caminho: daPagina,
   });
-  let busca = lerBusca(p.busca, pronto.modelo, contexto.conteudo, loja.marca, p.publicada.escondidas);
+  let busca = naBusca(
+    lerBusca(p.busca, pronto.modelo, contexto.conteudo, loja.marca, p.publicada.escondidas), p.busca, loja, caminho,
+  );
   if (porCategoria) {
     busca = { ...busca, canonica: urlDaPagina(loja.lugar, req.headers.get("host") ?? "", caminho) };
     // Sem o catálogo não se sabe o que existe: a página abre vazia, e nunca vira 404 nem redirecionamento.
@@ -246,11 +280,14 @@ async function pagina(req: Request, loja: Loja, caminho: string, p: PaginaLida, 
     { modelo: pronto.modelo, contexto, busca, medidor, rastreio: loja.ajustes.rastreio, aviso: permissaoDaPagina(req, loja.tenantId, aviso) },
     { modo: "publica", nonce: req.headers.get("x-nonce") },
   );
-  return new Response(html, { status: 200, headers: HTML });
+  return new Response(html, { status: 200, headers: busca.indexar ? semNoindex(HTML) : HTML });
 }
 
+const semNoindex = (headers: Record<string, string>): Record<string, string> =>
+  Object.fromEntries(Object.entries(headers).filter(([nome]) => nome !== "x-robots-tag"));
+
 /** `categorias` só na página de categorias; null = não lidas. Ela não vende pela sacola, então não tem `itens`. */
-async function lerProdutos(loja: Loja, modelo: Modelo, conteudo: Record<string, unknown>, deps: DepsDoSite) {
+async function lerProdutos(loja: Loja, modelo: Modelo, conteudo: Record<string, unknown>, deps: DepsDaPagina) {
   const nada = { produtos: [], itens: [], categorias: null };
   const falhou = () => {
     console.error("[site] produtos da página não lidos");
@@ -274,11 +311,10 @@ function paraAGeral(req: Request, lugar: Lugar, caminho: string): Response {
 }
 
 /** `no-store`: a loja pode voltar ao caminho antigo, e um 301 guardado no navegador viraria laço. */
-function paraOCaminhoNovo(req: Request, lugar: Lugar, novo: string): Response {
-  return new Response(null, {
-    status: 301,
-    headers: { location: `${enderecoNoLugar(lugar, novo)}${new URL(req.url).search}`, "cache-control": "no-store", "x-robots-tag": "noindex" },
-  });
+function paraOCaminhoNovo(req: Request, { lugar, dominio }: Loja, novo: string): Response {
+  const headers = { location: `${enderecoNoLugar(lugar, novo)}${new URL(req.url).search}`, "cache-control": "no-store", "x-robots-tag": "noindex" };
+  // No domínio do site o 301 é para a busca seguir e levar junto o que o endereço antigo valia.
+  return new Response(null, { status: 301, headers: dominio ? semNoindex(headers) : headers });
 }
 
 function naoEncontrada(req: Request, loja: Loja): Response {
@@ -292,6 +328,6 @@ function naoEncontrada(req: Request, loja: Loja): Response {
 }
 
 /** Sem dizer se a loja existe, está desligada ou pausou a página. */
-function seco(): Response {
+export function seco(): Response {
   return new Response("Página não encontrada.", { status: 404, headers: { ...HTML, "content-type": "text/plain; charset=utf-8" } });
 }

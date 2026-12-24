@@ -2,7 +2,7 @@ import "server-only";
 
 import { escapeHtml } from "@/lib/campaigns/entry-page";
 import { firstForwardedIp } from "@/lib/campaigns/meta-capi";
-import { hostnameFromHostHeader, isFirstPartyHost, SITE_DOMINIO } from "@/lib/custom-domains/host";
+import { hostnameFromHostHeader, isFirstPartyHost, RAIZ_DOMINIO, SITE_DOMINIO } from "@/lib/custom-domains/host";
 import { textoAte } from "@/lib/chat/api-publica";
 import { hashIp } from "@/lib/pages/analytics";
 import { normalizeWhatsappBR } from "@/lib/pages/phone";
@@ -102,11 +102,13 @@ export function paginaDoPedido(endereco: string, host: string): URL | null {
   }
 }
 
-/** `/s/<loja>/<caminho>` na Girumo, `/s/<caminho>` no domínio de lojista. */
+/** `/s/<loja>/<caminho>` na Girumo, `/s/<caminho>` no domínio de links, `/<caminho>` no domínio do site. */
 export function pedacos(url: URL): { primeiro: string; caminho: string } | null {
-  const [vazio, s, ...resto] = url.pathname.replace(/\/+$/, "").split("/");
-  if (vazio !== "" || s !== "s") return null;
-  if (!isFirstPartyHost(hostnameFromHostHeader(url.host))) return { primeiro: SITE_DOMINIO, caminho: `/${resto.join("/")}` };
+  const inteiro = url.pathname.replace(/\/+$/, "") || "/";
+  const [vazio, s, ...resto] = inteiro.split("/");
+  const naGirumo = isFirstPartyHost(hostnameFromHostHeader(url.host));
+  if (vazio !== "" || s !== "s") return naGirumo ? null : { primeiro: RAIZ_DOMINIO, caminho: inteiro };
+  if (!naGirumo) return { primeiro: SITE_DOMINIO, caminho: `/${resto.join("/")}` };
   const [loja, ...caminho] = resto;
   return loja ? { primeiro: loja, caminho: `/${caminho.join("/")}` } : null;
 }

@@ -3,11 +3,9 @@
 import React from "react";
 import { Plus } from "lucide-react";
 import { linkDoWhatsApp, telefoneDoWhatsApp } from "@/lib/ig/flow/buttons";
-import { addButton, blocosSoltos, removeButton, updateButton } from "@/lib/ig/flow/buttons-edit";
-import { nodeById } from "@/lib/ig/flow/graph";
-import { tituloDoBloco } from "@/lib/ig/flow/labels";
+import { addButton, removeButton, updateButton } from "@/lib/ig/flow/buttons-edit";
 import { MAX_BUTTON_LABEL, MAX_BUTTONS, type ButtonAction, type FlowButton, type FlowDef, type MessageNode } from "@/lib/ig/flow/types";
-import { ajuda, botaoTexto, campo, rotulo, type CampanhaOpcao, type Confirmar } from "./bloco-comum";
+import { ajuda, botaoTexto, campo, confirmarSoltos, rotulo, type CampanhaOpcao, type Confirmar } from "./bloco-comum";
 import { ContadorBytes } from "./contador-bytes";
 
 type TipoDeLink = "group" | "whatsapp" | "url";
@@ -108,13 +106,7 @@ export function BotoesDaMensagem({ node, def, campanhas, primeiroDepoisDoComenta
   const podeAdicionar = botoes.length < MAX_BUTTONS && !primeiroDepoisDoComentario;
   /** Virar link ou sair solta a ligação do botão: se algum bloco perde o caminho, pergunta antes (como Remover bloco). */
   const mudar = async (fn: (d: FlowDef) => FlowDef, titulo: string, rotuloOk: string) => {
-    const soltos = blocosSoltos(def, fn(def));
-    if (soltos.length > 0) {
-      const nomes = soltos.map((id) => { const n = nodeById(def, id); return n ? `“${tituloDoBloco(n)}”` : id; }).join(", ");
-      const ok = await confirmar({ titulo, texto: `Assim, ${nomes} ficam sem caminho e vão para “Blocos soltos”.`, rotulo: rotuloOk, destrutivo: true });
-      if (!ok) return;
-    }
-    editarDef(fn);
+    if (await confirmarSoltos(def, fn(def), confirmar, titulo, rotuloOk)) editarDef(fn);
   };
   if (botoes.length === 0 && !podeAdicionar) return null;
   return (

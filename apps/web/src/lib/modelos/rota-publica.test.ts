@@ -63,7 +63,7 @@ function cenario(o: Cenario = {}) {
   };
   const deps: DepsDoSite = {
     lojaDoEndereco: com("lojaDoEndereco", (e) => ({ "loja-a": A, "loja-b": B, "endereco-velho": A })[e] ?? null),
-    donoDoHost: com("donoDoHost", (h) => ({ "links.loja-a.test": A, "links.loja-b.test": B })[h] ?? null),
+    donoDoHost: (host) => com("donoDoHost", (h) => ({ "links.loja-a.test": A, "links.loja-b.test": B })[h] ?? null)(host),
     ajustes: com("ajustes", (t) =>
       o.desligada ? null : { endereco: t === A ? "loja-a" : "loja-b", marca: { nome: t === A ? "Loja A" : "Loja B" }, rastreio: o.rastreio ?? { pixel: null, ga4: null } }),
     pagina: com("pagina", (t, c) => (t === A ? (paginas[c] ?? null) : null)),

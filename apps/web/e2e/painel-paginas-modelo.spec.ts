@@ -90,6 +90,7 @@ async function interceptar(page: Page, o: Opcoes = {}, pedidos: Pedidos = { publ
         paginas: [{ caminho: "/grupo-vip", nome: "Página de exemplo" }],
         publicada: o.publicada ? foto() : null,
         dominio: null,
+        dominioDoSite: null,
       },
     });
   });

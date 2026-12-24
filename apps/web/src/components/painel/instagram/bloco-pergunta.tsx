@@ -143,7 +143,7 @@ export function BlocoMensagem({ node, def, confirmar, primeiroDepoisDoComentario
           </div>
         )}
       </div>
-      {lembra && <Lembrete node={node} primeiroDepoisDoComentario={primeiroDepoisDoComentario} nome={nome} aoMudar={aoMudar} />}
+      {lembra && <Lembrete node={node} def={def} confirmar={confirmar} primeiroDepoisDoComentario={primeiroDepoisDoComentario} nome={nome} aoMudar={aoMudar} />}
       {node.wait && !comEscolhas && !comBotoes && (
         <div>
           <span className={rotulo}>Respostas que liberam o próximo passo <span className="font-normal text-slate-600">vazio = qualquer resposta</span></span>
