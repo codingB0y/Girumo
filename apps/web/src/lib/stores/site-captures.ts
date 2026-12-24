@@ -1,5 +1,7 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
+
 import type { CadastroDoSite } from "@/lib/integracoes/cadastro-do-site";
 import type { ContatoGuardado } from "@/lib/stores/bling-contatos";
 import { JANELA_VENDA_MS } from "@/lib/integracoes/situacao-do-cadastro";
@@ -8,16 +10,10 @@ import { getSupabaseAdmin } from "@/lib/supabase/server";
 const TABLE = "site_captures";
 const UNIQUE_VIOLATION = "23505";
 
-/**
- * Grava o cadastro do site. O mesmo `event_id` na mesma loja (o site reenvia no
- * segundo toque) devolve o cadastro que já existe, com `novo = false`.
- * Nunca recebe nem grava IP ou user-agent (spec §7).
- */
-export async function gravarCadastro(
-  tenantId: string,
-  trackedLinkId: string,
-  cadastro: CadastroDoSite,
-): Promise<{ id: string; novo: boolean }> {
+type Achado = { id: string; source?: string; whatsapp?: string };
+
+/** O mesmo `event_id` na mesma loja: devolve a linha que já está lá. */
+async function inserir(tenantId: string, trackedLinkId: string, cadastro: CadastroDoSite, porta: "site" | "pagina"): Promise<{ id: string } | { ja: Achado }> {
   const supabase = getSupabaseAdmin();
   const { data, error } = await supabase
     .from(TABLE)
@@ -37,22 +33,56 @@ export async function gravarCadastro(
       fbp: cadastro.fbp,
       // Só cita a coluna com valor: no merge o deploy e o migrate-prod correm em paralelo.
       ...(cadastro.referrer ? { referrer: cadastro.referrer } : {}),
+      // 'site' é o padrão da coluna.
+      ...(porta === "pagina" ? { source: porta } : {}),
     })
     .select("id")
     .single();
-  if (!error) return { id: (data as { id: string }).id, novo: true };
+  if (!error) return { id: (data as { id: string }).id };
   if (error.code !== UNIQUE_VIOLATION) throw new Error(error.message);
 
   const { data: existente, error: erroLeitura } = await supabase
     .from(TABLE)
-    .select("id")
+    .select(porta === "pagina" ? "id, source, whatsapp" : "id")
     .eq("tenant_id", tenantId)
     .eq("event_id", cadastro.eventId)
     .limit(1);
   if (erroLeitura) throw new Error(erroLeitura.message);
-  const id = (existente as { id: string }[] | null)?.[0]?.id;
-  if (!id) throw new Error("cadastro duplicado sumiu entre o insert e a leitura");
-  return { id, novo: false };
+  const ja = (existente as unknown as Achado[] | null)?.[0];
+  if (!ja) throw new Error("cadastro duplicado sumiu entre o insert e a leitura");
+  return { ja };
+}
+
+/**
+ * Grava o cadastro do site. O mesmo `event_id` na mesma loja (o site reenvia no
+ * segundo toque) devolve o cadastro que já existe, com `novo = false`.
+ * Nunca recebe nem grava IP ou user-agent (spec §7).
+ */
+export async function gravarCadastro(
+  tenantId: string,
+  trackedLinkId: string,
+  cadastro: CadastroDoSite,
+): Promise<{ id: string; novo: boolean }> {
+  const r = await inserir(tenantId, trackedLinkId, cadastro, "site");
+  return "id" in r ? { id: r.id, novo: true } : { id: r.ja.id, novo: false };
+}
+
+/**
+ * O cadastro de uma página-modelo (`source = 'pagina'`). O `event_id` vem do navegador: repetido só vale para o mesmo
+ * número na mesma porta. Se for de outro, grava com um id derivado: o `cid` de uma pessoa nunca é entregue a outra.
+ */
+export async function gravarCadastroDaPagina(
+  tenantId: string,
+  trackedLinkId: string,
+  cadastro: CadastroDoSite,
+): Promise<{ id: string; novo: boolean; eventId: string }> {
+  const derivado = createHash("sha256").update(`${cadastro.eventId}|${cadastro.whatsapp}`).digest("hex").slice(0, 32);
+  for (const eventId of [cadastro.eventId, derivado]) {
+    const r = await inserir(tenantId, trackedLinkId, { ...cadastro, eventId }, "pagina");
+    if ("id" in r) return { id: r.id, novo: true, eventId };
+    if (r.ja.source === "pagina" && r.ja.whatsapp === cadastro.whatsapp) return { id: r.ja.id, novo: false, eventId };
+  }
+  throw new Error("event_id já usado");
 }
 
 export type CadastroDaVenda = { utmCampaign: string | null; utmContent: string | null; fbc: string | null; fbp: string | null };
@@ -137,14 +167,18 @@ export async function ultimoCadastroDaPessoa(
   return email ? paraVenda(email) : null;
 }
 
-/** O cadastro existe E é desta loja — o /r/ só aceita `cid` que passa aqui (PR 4). */
-export async function cadastroDaLoja(tenantId: string, id: string): Promise<boolean> {
+/**
+ * A porta (`source`) do cadastro que existe E é desta loja; null se não for. O /r/ só aceita `cid` que passa aqui, e o
+ * de `pagina` já teve o Lead mandado pelo cadastro.
+ */
+export async function portaDoCadastro(tenantId: string, id: string): Promise<string | null> {
   const { data, error } = await getSupabaseAdmin()
     .from(TABLE)
-    .select("id")
+    .select("source")
     .eq("tenant_id", tenantId)
     .eq("id", id)
     .limit(1);
   if (error) throw new Error(error.message);
-  return (data ?? []).length > 0;
+  const linha = (data as { source?: string | null }[] | null)?.[0];
+  return linha ? (linha.source ?? "site") : null;
 }

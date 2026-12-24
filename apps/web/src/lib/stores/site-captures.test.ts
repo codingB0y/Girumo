@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 
 import type { CadastroDoSite } from "@/lib/integracoes/cadastro-do-site";
-import { cadastroDaLoja, gravarCadastro, pessoaDoContato, TETO_DE_EMAILS, ultimoCadastroDaPessoa } from "./site-captures";
+import { gravarCadastro, gravarCadastroDaPagina, portaDoCadastro, pessoaDoContato, TETO_DE_EMAILS, ultimoCadastroDaPessoa } from "./site-captures";
 import { integracaoPelaChave, salvarChave } from "./site-integrations";
 import { getTrackedLinkById } from "./tracked-links";
 
@@ -95,12 +95,36 @@ test("outro erro do banco estoura com a mensagem", async () => {
   await assert.rejects(gravarCadastro("loja-a", "link-1", CADASTRO), /caiu/);
 });
 
-test("cadastroDaLoja filtra pela loja e pelo id", async () => {
+test("portaDoCadastro filtra pela loja e pelo id e diz a porta", async () => {
   pedidos.length = 0;
-  respostas = [{ status: 200, body: [{ id: "cad-1" }] }, { status: 200, body: [] }];
-  assert.equal(await cadastroDaLoja("loja-a", "cad-1"), true);
-  assert.equal(await cadastroDaLoja("loja-b", "cad-1"), false);
+  respostas = [{ status: 200, body: [{ source: "pagina" }] }, { status: 200, body: [] }, { status: 200, body: [{}] }];
+  assert.equal(await portaDoCadastro("loja-a", "cad-1"), "pagina");
+  assert.equal(await portaDoCadastro("loja-b", "cad-1"), null);
+  assert.equal(await portaDoCadastro("loja-a", "cad-1"), "site");
   assert.deepEqual(filtros(pedidos[0].url), { tenant_id: "eq.loja-a", id: "eq.cad-1", limit: "1" });
+});
+
+const duplicado = { status: 409, body: { code: "23505", message: "duplicate key" } };
+
+test("cadastro da página grava com source 'pagina'; repetido do mesmo número devolve o mesmo", async () => {
+  pedidos.length = 0;
+  respostas = [{ status: 201, body: { id: "cad-1" } }];
+  assert.deepEqual(await gravarCadastroDaPagina("loja-a", "link-1", CADASTRO), { id: "cad-1", novo: true, eventId: CADASTRO.eventId });
+  assert.equal((pedidos[0].corpo as Record<string, unknown>).source, "pagina");
+
+  respostas = [duplicado, { status: 200, body: [{ id: "cad-1", source: "pagina", whatsapp: CADASTRO.whatsapp }] }];
+  assert.deepEqual(await gravarCadastroDaPagina("loja-a", "link-1", CADASTRO), { id: "cad-1", novo: false, eventId: CADASTRO.eventId });
+});
+
+test("event_id já usado por outro número ou outra porta: grava outra linha, nunca devolve o cid alheio", async () => {
+  for (const outro of [{ source: "pagina", whatsapp: "+5511900000000" }, { source: "site", whatsapp: CADASTRO.whatsapp }]) {
+    pedidos.length = 0;
+    respostas = [duplicado, { status: 200, body: [{ id: "alheio", ...outro }] }, { status: 201, body: { id: "cad-2" } }];
+    const r = await gravarCadastroDaPagina("loja-a", "link-1", CADASTRO);
+    assert.equal(r.id, "cad-2");
+    assert.notEqual(r.eventId, CADASTRO.eventId);
+    assert.equal((pedidos[2].corpo as Record<string, unknown>).event_id, r.eventId);
+  }
 });
 
 const H1 = "a".repeat(64);
