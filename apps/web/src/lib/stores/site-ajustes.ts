@@ -71,6 +71,18 @@ export async function ajustesPorEndereco(endereco: string): Promise<AjustesDoSit
   return data ? paraAjustes(data as Linha) : null;
 }
 
+/**
+ * Só insere: diferente de `salvarAjustesDoSite`, nunca troca o endereço de uma linha que outra aba acabou de criar
+ * (o `<loja>` já pode estar num anúncio).
+ */
+export async function criarAjustesDoSite(tenantId: string, endereco: string): Promise<"criado" | "ja_existe" | "endereco_em_uso"> {
+  const { error } = await getSupabaseAdmin().from(TABELA).insert({ tenant_id: tenantId, slug: endereco });
+  if (!error) return "criado";
+  if (error.message.includes("site_settings_slug_key")) return "endereco_em_uso";
+  if (error.message.includes("site_settings_pkey")) return "ja_existe";
+  throw new Error(error.message);
+}
+
 /** Muda só o que veio. Na primeira vez da loja a linha é criada, e aí o endereço é obrigatório. */
 export async function salvarAjustesDoSite(tenantId: string, m: MudancaDosAjustes): Promise<ResultadoDosAjustes> {
   if (m.endereco !== undefined && !enderecoValido(m.endereco)) return { ok: false, motivo: "endereco_invalido" };
