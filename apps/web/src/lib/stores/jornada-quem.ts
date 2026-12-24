@@ -98,14 +98,17 @@ export async function provasNosNavegadores(tenantId: string, navegadores: readon
   return (await Promise.all([ler("journey_visits"), ler("journey_sales")])).flat();
 }
 
-/** As vendas destas pessoas, e as sem pessoa destes navegadores. Venda de quem foi esquecida não entra. */
+/**
+ * As vendas destas pessoas e destes navegadores (a mesma pode vir duas vezes, o que não muda a conta). Venda de quem
+ * foi esquecida não entra.
+ */
 export async function vendasDe(tenantId: string, pessoas: readonly string[], navegadores: readonly string[]): Promise<VendaLida[]> {
   const base = () => de("journey_sales", COLUNAS_DA_VENDA, tenantId).is("forgotten_at", null);
   const [dasPessoas, dosNavegadores] = await Promise.all([
     emLotes(pessoas, (lote) => todas<VendaLida>("journey_sales", (ini, fim) =>
       base().in("person_id", lote).order("sold_at").order("id").range(ini, fim))),
     emLotes(navegadores, (lote) => todas<VendaLida>("journey_sales", (ini, fim) =>
-      base().in("visitor_id", lote).is("person_id", null).order("sold_at").order("id").range(ini, fim))),
+      base().in("visitor_id", lote).order("sold_at").order("id").range(ini, fim))),
   ]);
   return [...dasPessoas, ...dosNavegadores];
 }

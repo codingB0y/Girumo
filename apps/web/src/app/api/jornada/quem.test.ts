@@ -346,6 +346,12 @@ test("quem comprou desde o primeiro toque sai; venda cancelada, em aberto, esque
   assert.deepEqual(await codigos(), []);
 });
 
+test("navegador sem pessoa com venda ligada a alguém também sai da lista", async () => {
+  banco.journey_sales.push(venda("loja-a", id(77), V3, "2026-12-24T12:00:00+00:00"));
+  const linhas = (await (await chamar()).json()).linhas;
+  assert.deepEqual(linhas.map((l: { codigo: string }) => l.codigo), ["7K3F2"]);
+});
+
 test("venda paga sem pedido: conta sem Bling ativo, e é só 'aberta' com ele", async () => {
   banco.journey_sales.push(venda("loja-a", null, V3, "2026-12-24T12:00:00+00:00", { order_id: null, yampi_order_id: "y2" }));
   assert.equal((await (await chamar()).json()).linhas.length, 1);

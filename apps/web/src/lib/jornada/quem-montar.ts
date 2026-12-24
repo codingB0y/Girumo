@@ -221,7 +221,8 @@ export function comprasDosGrupos(
   for (const v of vendas) {
     if (!vendaPaga(v, blingAtivo)) continue;
     const chave = v.person_id ?? (v.visitor_id ? (dono.get(v.visitor_id) ?? v.visitor_id) : null);
-    const chaves = new Set(chave !== null && grupos.get(chave)?.dividido === false ? [chave] : []);
+    // O navegador entra também: venda ligada a alguém num navegador que na lista ainda é sem pessoa.
+    const chaves = new Set([chave, v.visitor_id].filter((c): c is string => c !== null && grupos.get(c)?.dividido === false));
     for (const [navegador, pessoas] of divididos) {
       const delas = v.visitor_id === navegador || (v.person_id !== null && pessoas.has(v.person_id));
       if (delas && grupos.has(navegador)) chaves.add(navegador);
