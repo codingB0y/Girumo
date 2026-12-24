@@ -250,8 +250,9 @@ test("quem está no grupo vira pessoa: nada viaja; ganha e-mail: vai de novo, e 
 test("esquecida: a saída fica na fila mesmo com a pessoa apagada, vale nas duas listas, e ela não volta pelo grupo", async () => {
   if (pular()) return;
   await noGrupo(a, ate(120));
-  const ids = await Promise.all(ate(110).map((n) => pessoa(a, n)));
-  await Promise.all(ids.map((id) => comprou(a, id)));
+  const ids: string[] = [];
+  // De dez em dez: 110 de uma vez passam do que o banco local aceita de conexão.
+  for (let i = 0; i < 110; i += 10) ids.push(...(await Promise.all(ate(i + 10, i + 1).map(async (n) => { const id = await pessoa(a, n); await comprou(a, id); return id; }))));
   const m = mundo();
   await m.rodar(a);
   await ligar(a);

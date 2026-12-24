@@ -604,6 +604,7 @@ as $$
 declare
   v_n integer;
 begin
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('audiences:' || p_tenant::text, 0));
   update public.audience_removals r
      set request_id = p_pedido, request_index = x.i - 1, sent_at = now(), attempts = r.attempts + 1, last_error = null
     from unnest(p_ids) with ordinality as x(id, i)
