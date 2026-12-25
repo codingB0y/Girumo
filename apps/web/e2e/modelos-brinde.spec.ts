@@ -220,6 +220,24 @@ test("brinde que acabou ontem, que sumiu entre uma leitura e outra ou lido há m
   await semBrinde();
 });
 
+test("regra recusada pela Yampi: a página pública fica como sem brinde", async ({ page }) => {
+  ok(
+    await banco
+      .from("store_product_sync")
+      .upsert(
+        { tenant_id: loja, alias: CONTA, gift: { recusados: [{ motivo: "desativado", campos: ["active:false"] }], conta: CONTA }, gift_read_at: new Date().toISOString() },
+        { onConflict: "tenant_id" },
+      )
+      .select("tenant_id"),
+  );
+  for (const endereco of [PAGINA, PRODUTO]) {
+    await page.goto(endereco);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.locator(".bilhete, .linha-brinde, .faixa-brinde, .gs-meta")).toHaveCount(0);
+    expect(await page.content()).not.toContain("desligado");
+  }
+});
+
 test("produto: a linha, a faixa, a barra e a meta na gaveta com as contas; sem corte em 360 px", async ({ page }) => {
   await brinde({ minimo: 150 });
   await page.setViewportSize({ width: 360, height: 800 });
