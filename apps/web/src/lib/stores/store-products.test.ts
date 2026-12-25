@@ -99,6 +99,17 @@ test("produto pelo slug: as variações; o que saiu do catálogo vem sem estoque
   assert.equal(await lerProdutoPorSlug("loja-a", "../x"), null);
 });
 
+test("vitrine torta no banco: só o campo ruim cai no padrão, e o escondido continua escondido", async () => {
+  const padrao = lerVitrine({});
+  assert.deepEqual(
+    lerVitrine({ visivel: false, ordem: 3, nome: "Lua", selo: "x".repeat(41), fotos: ["a b"], campoDeOutraVersao: 1 }),
+    { ...padrao, visivel: false, ordem: 3, nome: "Lua" },
+  );
+  assert.deepEqual([lerVitrine("x"), lerVitrine([]), lerVitrine(null)], [padrao, padrao, padrao]);
+  preparar([linha({ showcase: { visivel: false, campoDeOutraVersao: 1 } })]);
+  assert.equal(await lerProdutoPorSlug("loja-a", "conjunto-exemplo"), null);
+});
+
 test("itens do carrinho: preço, estoque, link e medidas da tabela, sem custo", async () => {
   preparar([linha(), linha({ sku_id: 102, active: false })]);
   const r = await listarItensDoCarrinho("loja-a", ["101", "102"]);
