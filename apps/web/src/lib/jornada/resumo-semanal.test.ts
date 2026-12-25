@@ -132,18 +132,19 @@ test("ação: sem visita medida, instalar a etiqueta", () => {
   assert.equal(a.href, "/painel/configuracoes?secao=integracoes");
 });
 
-test("ação: 30% ou mais do vendido sem origem, pedir o código", () => {
+test("ação: 30% ou mais do vendido sem origem, marcar as vendas e copiar o código nas próximas", () => {
   const tipos = (sem: number) => [
     { tipo: "organico" as const, valor: 1000 - sem, pedidos: 7 },
     { tipo: "sem" as const, valor: sem, pedidos: 3 },
   ];
   const a = acao({ tipos: tipos(300) });
-  assert.equal(a.id, "codigo");
-  assert.equal(a.href, "/painel/vendas");
+  assert.equal(a.id, "sem_origem");
+  assert.deepEqual([a.rotulo, a.href], ["Marcar a origem", "/painel/resultados/clientes?filtro=sem_origem"]);
   // Loja com Bling não tem o campo na tela: o código vai nas observações internas do pedido.
-  assert.match(a.texto, /peça à cliente o código.*No Bling, ele vai nas observações internas do pedido/);
-  assert.notEqual(acao({ tipos: tipos(1000), pagos: 4 }).id, "codigo");
-  assert.notEqual(acao({ tipos: tipos(299) }).id, "codigo");
+  assert.match(a.texto, /^Amanhã, marque de onde vieram as vendas sem origem, começando pela maior\./);
+  assert.match(a.texto, /copie o código que vem na mensagem da cliente: no Bling, ele vai nas observações internas do pedido\.$/);
+  assert.notEqual(acao({ tipos: tipos(1000), pagos: 4 }).id, "sem_origem");
+  assert.notEqual(acao({ tipos: tipos(299) }).id, "sem_origem");
 });
 
 test("ação: semana boa (20% acima, com 5 vendas nas duas) cita a origem que mais vendeu", () => {
@@ -209,6 +210,10 @@ test("mesma origem paga e orgânica fica separada na lista", () => {
     linha("Instagram", { chave: "organico:instagram", vendido: 300 }),
   ]);
   assert.deepEqual(r.origens.map((o) => o.detalhe), ["pago", "orgânico"]);
+  // O que a cliente contou não é pago nem orgânico: vai só o nome.
+  assert.deepEqual(resumoDaSemana(relatorio(), [linha("Loja física", { tipo: "indefinido", vendido: 90 })]).origens, [
+    { nome: "Loja física", detalhe: null, vendido: 90 },
+  ]);
 });
 
 test("ação: poucas visitas para saber onde param", () => {

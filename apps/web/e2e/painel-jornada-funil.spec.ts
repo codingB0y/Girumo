@@ -73,6 +73,8 @@ test("Jornada ligada: funil em cima, visão geral embaixo, e o voltar desfaz a e
   await expect(page.getByText("Sem visita medida")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Visão geral" })).toBeVisible();
   await expect(page.getByText("O caminho até a venda")).toBeVisible();
+  const origens = page.getByRole("region", { name: "De onde vieram as vendas" });
+  await expect(origens.getByRole("link", { name: "Marcar a origem" })).toHaveAttribute("href", "/painel/resultados/clientes?filtro=sem_origem");
 
   await page.getByRole("button", { name: /Grupo VIP/ }).click();
   await expect(page).toHaveURL(/funil=vip/);

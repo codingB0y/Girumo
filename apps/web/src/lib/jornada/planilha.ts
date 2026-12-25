@@ -12,7 +12,7 @@ const TITULO: Record<Corte, string> = {
 const dinheiro = (v: number | null) => (v === null ? "" : v.toFixed(2).replace(".", ","));
 const contagem = (v: number | null) => (v === null ? "" : String(v));
 const TIPO: Record<NonNullable<LinhaDoCorte["tipo"]>, string> = {
-  pago: "pago", organico: "de graça", grupo: "grupo", direto: "direto", indefinido: "não identificado", sem: "sem origem",
+  pago: "pago", organico: "de graça", grupo: "grupo", direto: "direto", indefinido: "outra origem", sem: "sem origem",
 };
 
 export function csvDosCortes(por: Corte, linhas: readonly LinhaDoCorte[], comGasto: boolean): string {

@@ -1,5 +1,7 @@
 import React from "react";
 
+import Link from "next/link";
+
 import type { ModeloDeCredito, RelatorioDaJornada } from "@/lib/jornada/relatorio";
 import {
   COR_DO_TIPO, fatia, MINIMO_PARA_PORCENTAGEM, NOME_DO_TIPO, NOTA_DO_CREDITO, ROTULO_DO_CREDITO, TIPOS_NA_TELA,
@@ -7,7 +9,7 @@ import {
 import { dinheiro, porcentagem } from "@/lib/resultados/anuncios-tela";
 import { cn } from "@/lib/utils";
 
-import { Alternar, CARTAO } from "./alternar";
+import { Alternar, BOTAO, CARTAO } from "./alternar";
 
 const CREDITOS_NA_TELA = (["ultimo", "primeiro"] as const).map((c) => [c, ROTULO_DO_CREDITO[c]] as const);
 
@@ -22,10 +24,13 @@ const CERTEZAS = [
 export function Origens({
   relatorio,
   credito,
+  marcar,
   aoEscolherCredito,
 }: {
   relatorio: RelatorioDaJornada;
   credito: ModeloDeCredito;
+  /** A lista das vendas sem origem, na tela Clientes. */
+  marcar: string;
   aoEscolherCredito: (credito: ModeloDeCredito) => void;
 }) {
   const tipos = TIPOS_NA_TELA.flatMap((tipo) => relatorio.tipos.filter((t) => t.tipo === tipo && t.valor > 0));
@@ -57,6 +62,7 @@ export function Origens({
               <div aria-hidden="true" className="h-2 rounded bg-porta-ativa">
                 <div className="h-2 rounded-r" style={{ width: `${(t.valor / maior) * 100}%`, background: COR_DO_TIPO[t.tipo] }} />
               </div>
+              {t.tipo === "sem" && <Link href={marcar} className={cn(BOTAO, "mt-1.5")}>Marcar a origem</Link>}
             </li>
           ))}
         </ul>

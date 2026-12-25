@@ -233,7 +233,7 @@ export const temOrigemOuGasto = (r: Pick<RelatorioDaJornada, "tipos" | "gasto">)
 
 export const TIPOS_NA_TELA: readonly TipoNoRelatorio[] = ["pago", "organico", "grupo", "direto", "indefinido", "sem"];
 export const NOME_DO_TIPO: Record<TipoNoRelatorio, string> = {
-  pago: "Pago", organico: "Orgânico", grupo: "Grupo e WhatsApp", direto: "Direto", indefinido: "Indefinido",
+  pago: "Pago", organico: "Orgânico", grupo: "Grupo e WhatsApp", direto: "Direto", indefinido: "Outras origens",
   sem: "Sem origem",
 };
 /** Cores de série do quadro do mockup. */

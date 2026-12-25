@@ -4,7 +4,8 @@ import { exigeCredenciais } from "./sessao-helpers";
 
 /**
  * Resultados › Clientes (Jornada T3). As rotas são simuladas (page.route), com dados inventados. O que se mede: a lista,
- * a busca fora do endereço, a ficha, o id de pessoa unida, esquecer, a resposta atrasada e a tela em 390 px.
+ * a busca fora do endereço, a ficha, o id de pessoa unida, esquecer, a resposta atrasada, marcar a venda sem origem e a
+ * tela em 390 px.
  */
 test.beforeEach(() => exigeCredenciais());
 
@@ -159,6 +160,55 @@ test("venda ligada que demora: a ficha de quem está aberta não vira carregamen
   await listaDeNovo;
   await expect(page.getByRole("heading", { name: "Bruna Exemplo" })).toBeVisible();
   await expect(page.getByRole("status", { name: "Carregando a pessoa" })).toHaveCount(0);
+});
+
+test("vendas sem origem: a lista explica como marcar, e a venda de quem já era cliente sai dela", async ({ page }) => {
+  await simular(page);
+  const corpos: unknown[] = [];
+  await page.route("**/api/jornada/pessoas", (r) => {
+    const { filtro } = r.request().postDataJSON() as { filtro: string };
+    const pessoas = [naLista(ANA, "Ana Exemplo"), naLista(BRUNA, "Bruna Exemplo")];
+    const mostra = filtro === "sem_origem" && corpos.length > 0 ? pessoas.slice(1) : pessoas;
+    return r.fulfill({ json: { periodo: { de: "2026-12-01", ate: "2026-12-20" }, pessoas: mostra, proxima: null } });
+  });
+  const credito = {
+    via: "declarada", certeza: "declarada", visitaId: null, tipo: "indefinido", canal: "Já era cliente", campanha: null,
+    conjunto: null, anuncio: null, palavra: null, pagina: null,
+  };
+  await page.route(`**/api/jornada/pessoas/${ANA}`, (r) => {
+    const marcada = corpos.length > 0;
+    return r.fulfill({
+      json: {
+        pessoa: {
+          ...ficha(ANA, "Ana Exemplo"),
+          visitas: [],
+          pedidos: [{
+            id: "d1", pedidoId: "30a70000-0000-4000-8000-0000000000e1", em: "2026-12-03T10:00:00+00:00", valor: 100,
+            situacao: "paga", origem: "bling", primeira: !marcada, contada: marcada ? "ja_era_cliente" : null, itens: null,
+            ultimo: marcada ? credito : null, primeiro: marcada ? credito : null,
+          }],
+        },
+      },
+    });
+  });
+  await page.route("**/api/vendas/*/origem", (r) => {
+    corpos.push(r.request().postDataJSON());
+    return r.fulfill({ json: { ok: true } });
+  });
+
+  await page.goto("/painel/resultados/clientes?filtro=sem_origem", { waitUntil: "load" });
+  await expect(page.getByRole("button", { name: "Sem origem", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText(/Do maior valor para o menor\. Abra a pessoa, toque em “Origem” na venda mais antiga/)).toBeVisible();
+  await linha(page, "Ana Exemplo").click();
+  await page.getByRole("button", { name: /Origem da venda de Ana/ }).click();
+  await page.getByRole("button", { name: "Já era cliente", exact: true }).click();
+
+  await expect(linha(page, "Ana Exemplo")).toHaveCount(0);
+  await expect(linha(page, "Bruna Exemplo")).toBeVisible();
+  await expect(page.getByText("Origem: Já era cliente")).toBeVisible();
+  // O topo da ficha responde o que ela contou, e não "Não sabemos".
+  await expect(page.getByRole("article").getByText("Contada pela cliente", { exact: true })).toBeVisible();
+  expect(corpos).toEqual([{ declarada: "ja_era_cliente" }]);
 });
 
 test("cabe em 390 px: a pessoa toma a tela e volta para a lista", async ({ page }) => {

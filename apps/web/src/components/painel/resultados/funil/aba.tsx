@@ -3,6 +3,7 @@ import React, { type ReactNode } from "react";
 import { ErroDeCarga } from "@/components/painel/erro-de-carga";
 import { SecoesDoResultados } from "@/components/painel/resultados/secoes-do-resultados";
 import type { RespostaDoRelatorio, RespostaDosCortes } from "@/lib/jornada/relatorio";
+import { enderecoDosSemOrigem } from "@/lib/jornada/tela-clientes";
 import {
   diasDoPeriodo, FILTROS_PADRAO, numerosDaLoja, semVenda, temOrigemOuGasto, type FiltrosDoFunil,
 } from "@/lib/jornada/tela-funil";
@@ -145,7 +146,12 @@ function Relatorio(p: PropsDaAbaFunil) {
       </div>
       <div className="grid items-start gap-4 *:min-w-0 max-sm:contents lg:grid-cols-[minmax(0,1fr)_340px]">
         <Cone key={funil} relatorio={relatorio} funil={funil} atalho={p.filtros.atalho}>
-          <Origens relatorio={relatorio} credito={p.filtros.credito} aoEscolherCredito={(credito) => p.aoMudar({ credito })} />
+          <Origens
+            relatorio={relatorio}
+            credito={p.filtros.credito}
+            marcar={enderecoDosSemOrigem(p.filtros.atalho)}
+            aoEscolherCredito={(credito) => p.aoMudar({ credito })}
+          />
         </Cone>
       </div>
       {p.filtros.funil === "quiz" && (
