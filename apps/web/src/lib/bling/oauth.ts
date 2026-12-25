@@ -84,11 +84,13 @@ export function renovarToken(refreshToken: string, cred: CredenciaisBling, opcoe
   return pedirToken({ grant_type: "refresh_token", refresh_token: refreshToken }, cred, opcoes);
 }
 
-/** Melhor esforço: nunca lança. Quem chama já está desligando a loja; a falha fica só no log. */
-export async function revogarToken(token: string, cred: CredenciaisBling, opcoes: Opcoes = {}): Promise<void> {
+/** Melhor esforço: nunca lança, e a falha vai para o log. `true` = o Bling confirmou a revogação. */
+export async function revogarToken(token: string, cred: CredenciaisBling, opcoes: Opcoes = {}): Promise<boolean> {
   const r = await postar(BLING_REVOKE_URL, { token, token_type_hint: "refresh_token" }, cred, opcoes);
+  const revogou = r !== null && r.status >= 200 && r.status < 300;
   if (!r) console.warn("[bling/oauth] revogação sem resposta (rede ou tempo esgotado)");
-  else if (r.status < 200 || r.status >= 300) console.warn(`[bling/oauth] revogação recusada: ${descricao(r)}`);
+  else if (!revogou) console.warn(`[bling/oauth] revogação recusada: ${descricao(r)}`);
+  return revogou;
 }
 
 async function pedirToken(campos: Record<string, string>, cred: CredenciaisBling, opcoes: Opcoes): Promise<TokensBling> {

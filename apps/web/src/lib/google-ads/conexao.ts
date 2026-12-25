@@ -232,19 +232,20 @@ async function revogarSemLancar(deps: DepsConexao, token: string): Promise<void>
 
 /**
  * Apaga a linha e, se nenhuma outra loja usa o mesmo login, revoga no Google (melhor esforço). Falha na
- * conferência ou na revogação não impede apagar.
+ * conferência ou na revogação não impede apagar. Falso = o acesso pode ter ficado liberado lá.
  */
-export async function desconectar(tenantId: string, deps: DepsConexao = DEPS): Promise<void> {
+export async function desconectar(tenantId: string, deps: DepsConexao = DEPS): Promise<boolean> {
+  let saiu = false;
   try {
     const atual = await deps.ler(tenantId);
     const chave = deps.chave();
-    if (atual && chave && !(await deps.outraLojaUsaOLogin(tenantId, atual.email))) {
-      await revogarSemLancar(deps, abrir(atual.refreshTokenEnc, contextoDoRefreshGoogle(tenantId), chave));
-    }
+    if (!atual || (await deps.outraLojaUsaOLogin(tenantId, atual.email))) saiu = true;
+    else if (chave) saiu = await deps.revogar(abrir(atual.refreshTokenEnc, contextoDoRefreshGoogle(tenantId), chave));
   } catch {
-    // Selo ilegível (chave trocada), leitura ou conferência falhando: apagar é o que importa.
+    // Selo ilegível (chave trocada), leitura, conferência ou revogação falhando: apagar é o que importa.
   }
   await deps.apagar(tenantId);
+  return saiu;
 }
 
 /** O que a tela pode ver. Nunca token. */

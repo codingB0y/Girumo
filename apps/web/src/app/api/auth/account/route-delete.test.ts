@@ -126,7 +126,9 @@ test("DELETE do dono: encerra a loja (agendamentos e fila) antes de apagar o log
     "GET memberships",
     // As sessões caem com o login: os registros de acesso saem delas antes de tudo.
     `POST ${GUARDA_ACESSOS}`,
+    // O que ela paga: o customer dela e o da assinatura.
     "GET organizations",
+    "GET subscriptions",
     "DELETE schedules",
     "PATCH engine_commands",
     // O plano dado à mão não tem assinatura no Stripe: sem isto a loja encerrada seguiria com ele.
@@ -141,8 +143,9 @@ test("DELETE do dono: encerra a loja (agendamentos e fila) antes de apagar o log
     `DELETE ${APAGA_LOGIN}`,
     "PATCH organizations",
   ]);
+  // Só a ativa: a que nós suspendemos não passa a constar como encerrada pelo dono.
   const fim = pedidos.at(-1)!;
-  assert.deepEqual([fim.url.searchParams.get("id"), JSON.parse(fim.corpo)], [`eq.${LOJA}`, { status: "canceled" }]);
+  assert.deepEqual([Object.fromEntries(fim.url.searchParams), JSON.parse(fim.corpo)], [{ id: `eq.${LOJA}`, status: "eq.active" }, { status: "canceled" }]);
   assert.deepEqual(JSON.parse(pedidos.find((p) => p.caminho === GUARDA_ACESSOS)!.corpo), { p_tenant: LOJA, p_users: [DONO], p_ip: "203.0.113.7" });
   // A loja encerrada é a de quem pediu, não outra.
   for (const p of pedidos.filter((x) => ["schedules", "engine_commands", "subscriptions"].includes(x.caminho))) {
@@ -228,8 +231,8 @@ test("DELETE de quem não é dono: recusado, e a loja não muda", async () => {
   assert.equal(pedidos.some((p) => p.metodo !== "GET"), false);
 });
 
-test("DELETE de um dos donos: com outro dono na loja, ela continua ativa", async () => {
+test("DELETE de um dos donos: com outro dono na loja, ela continua ativa, pagando e postando", async () => {
   comOutroDono = [LOJA];
   assert.equal((await rota.DELETE(apagar())).status, 200);
-  assert.equal(pedidos.some((p) => p.metodo === "PATCH" && p.caminho === "organizations"), false);
+  assert.deepEqual(pedidos.filter((p) => p.metodo !== "GET").map((p) => `${p.metodo} ${p.caminho}`), [`POST ${GUARDA_ACESSOS}`, `DELETE ${APAGA_LOGIN}`]);
 });

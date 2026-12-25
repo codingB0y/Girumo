@@ -50,7 +50,7 @@ export type DepsRotas = {
   lojaDoChat: (req: Request) => Promise<{ tenantId: string; userId: string | null } | Response>;
   iniciar: typeof iniciarConexao;
   concluir: typeof concluirRetorno;
-  desconectar: (tenantId: string) => Promise<void>;
+  desconectar: (tenantId: string) => Promise<unknown>;
   estado: (tenantId: string, userId: string | null) => Promise<EstadoDoGoogleAds>;
   appUrl: () => string;
 };

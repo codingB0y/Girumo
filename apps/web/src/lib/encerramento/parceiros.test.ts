@@ -134,7 +134,22 @@ test("Google Ads, Yampi, Bling e Vercel: saem com o acesso que a loja guardava, 
     "DELETE /api.dooki.com.br/v2/loja/webhooks/7", avisos, "POST /api.bling.com.br/Api/v3/oauth/revoke", "POST /oauth2.googleapis.com/revoke",
   ]);
 
+  // O token já saiu do banco: se o Google ou o Bling não revogou, só agora dá para dizer.
   const daVercel = pedidos.find((p) => p.endsWith("/www.loja.com.br"))!;
-  respostas = { [avisos]: 401, [daVercel]: 403 };
-  assert.deepEqual(await m.soltarParceiros(LOJA), { presos: [], faltaram: ["a Yampi", "o domínio na Vercel"] });
+  respostas = { [avisos]: 401, [daVercel]: 403, "POST /oauth2.googleapis.com/revoke": 503, "POST /api.bling.com.br/Api/v3/oauth/revoke": 500 };
+  assert.deepEqual(await m.soltarParceiros(LOJA), { presos: [], faltaram: ["o Google Ads", "a Yampi", "o Bling", "o domínio na Vercel"] });
+
+  // Já desconectada pela tela: a linha ficou, sem token, e não há o que revogar.
+  tabelas = { bling_connections: [{ tenant_id: LOJA, status: "desconectada", token_version: 2, refresh_token_enc: null }] };
+  assert.deepEqual(await m.soltarParceiros(LOJA), SAIU);
+  // O token não abre (a chave trocou): o acesso ficou lá, e daqui não sai mais.
+  tabelas = { bling_connections: [{ tenant_id: LOJA, status: "ativa", token_version: 1, refresh_token_enc: "lixo" }] };
+  assert.deepEqual((await m.soltarParceiros(LOJA)).faltaram, ["o Bling"]);
+});
+
+test("Bling sem as variáveis do app: não há com o que revogar, e isso é dito", async (t) => {
+  delete process.env.BLING_CLIENT_ID;
+  t.after(() => void (process.env.BLING_CLIENT_ID = "id"));
+  tabelas = { bling_connections: [{ tenant_id: LOJA, status: "ativa", token_version: 1, refresh_token_enc: selar("token-do-bling", `bling:${LOJA}:refresh`, CHAVE) }] };
+  assert.deepEqual((await m.soltarParceiros(LOJA)).faltaram, ["o Bling"]);
 });

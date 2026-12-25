@@ -179,6 +179,9 @@ export async function r2Delete(cfg: R2Config, chave: string): Promise<void> {
 
 export type ArquivoNoR2 = { chave: string; bytes: number };
 
+/** Sem prazo, um R2 mudo prenderia quem conta os arquivos até a função inteira ser cortada, sem dizer por quê. */
+const PRAZO_DA_LISTAGEM_MS = 30_000;
+
 /** Todos os arquivos cuja chave começa com `prefixo` (ListObjectsV2, até 1.000 por página). */
 export async function r2Listar(cfg: R2Config, prefixo: string): Promise<ArquivoNoR2[]> {
   const arquivos: ArquivoNoR2[] = [];
@@ -188,7 +191,7 @@ export async function r2Listar(cfg: R2Config, prefixo: string): Promise<ArquivoN
     // `encoding-type=url`: a chave volta codificada, sem escape de XML para desfazer.
     const query = { "list-type": "2", "encoding-type": "url", prefix: prefixo, ...continua };
     const { url, headers } = getAssinado({ ...noR2(cfg), path: `/${enc(cfg.bucket)}`, query });
-    const r = await fetch(url, { headers, cache: "no-store" });
+    const r = await fetch(url, { headers, cache: "no-store", signal: AbortSignal.timeout(PRAZO_DA_LISTAGEM_MS) });
     if (!r.ok) throw new R2Erro(`R2 LIST respondeu ${r.status}`);
     const xml = await r.text();
     for (const [item] of xml.matchAll(/<Contents>[\s\S]*?<\/Contents>/g)) {

@@ -7,24 +7,25 @@ import { credenciaisBling, revogarToken } from "./oauth";
 
 /**
  * Desconecta a loja. Primeiro o banco (tokens apagados, `desconectada`, trava solta), depois a revogação no Bling, que é
- * melhor esforço: sem ela a desconexão já vale aqui. Pedidos, contatos e vendas importadas ficam. Falso = não havia conexão.
+ * melhor esforço: sem ela a desconexão já vale aqui. Pedidos, contatos e vendas importadas ficam. Nulo = não havia conexão.
+ * `revogada: false` = o acesso pode ter ficado liberado lá, e aqui não há mais com o que tirar.
  */
-export async function desconectarBling(tenantId: string): Promise<boolean> {
+export async function desconectarBling(tenantId: string): Promise<{ revogada: boolean } | null> {
   const anterior = await desconectarConexao(tenantId);
-  if (!anterior) return false;
-  await revogarAnterior(tenantId, anterior);
-  return true;
+  return anterior && { revogada: await revogarAnterior(tenantId, anterior) };
 }
 
-/** Sem variáveis, sem token ou cifra que não abre: só pula a revogação (a mensagem do secret-box é fixa). */
-async function revogarAnterior(tenantId: string, anterior: ConexaoBling): Promise<void> {
+/** Sem variáveis ou com cifra que não abre: só pula a revogação (a mensagem do secret-box é fixa). */
+async function revogarAnterior(tenantId: string, anterior: ConexaoBling): Promise<boolean> {
+  if (!anterior.refreshTokenEnc) return true;
   const credenciais = credenciaisBling();
   const chave = chaveDeIntegracoes();
-  if (!credenciais || !chave || !anterior.refreshTokenEnc) return;
+  if (!credenciais || !chave) return false;
   try {
     const refresh = abrir(anterior.refreshTokenEnc, contextoDoToken(tenantId, "refresh"), chave);
-    await revogarToken(refresh, credenciais);
+    return await revogarToken(refresh, credenciais);
   } catch (e) {
     console.warn(`[bling/desconectar] ${tenantId}: revogação pulada (${(e as Error).message})`);
+    return false;
   }
 }

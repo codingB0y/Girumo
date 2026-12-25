@@ -116,9 +116,12 @@ test("r2Listar: arquivo de fora do prefixo é erro, porque quem lista vai apagar
   await assert.rejects(r2Listar(R2, "loja/"), /fora do prefixo/);
 });
 
-test("r2Listar: erro, ou resposta que não é a listagem, nunca vira 'nenhum arquivo'", async (t) => {
+test("r2Listar: erro, ou resposta que não é a listagem, nunca vira 'nenhum arquivo', e o pedido tem prazo", async (t) => {
   let resposta = new Response("", { status: 403 });
-  t.mock.method(globalThis, "fetch", async () => resposta);
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    assert.ok(init.signal instanceof AbortSignal, "sem prazo, um R2 mudo prende a função até ela ser cortada");
+    return resposta;
+  });
   await assert.rejects(r2Listar(R2, "loja/"), /R2 LIST respondeu 403/);
   resposta = new Response("<html>manutenção</html>");
   await assert.rejects(r2Listar(R2, "loja/"), /devolveu outra coisa/);

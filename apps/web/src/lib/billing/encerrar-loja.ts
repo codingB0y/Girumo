@@ -6,10 +6,12 @@ import { encerrarWhatsapp } from "@/lib/jornada/conversa/desligar";
 import { desligarJornada } from "@/lib/jornada/desligar-jornada";
 import { desligarMeta } from "@/lib/jornada/gasto/meta-desligar";
 
+import { dadoAMao } from "./manual-grant";
+
 /**
  * Para de cobrar e de postar em nome de uma loja: fecha no Stripe a página de
- * pagamento que estiver aberta, cancela toda assinatura viva do customer dela
- * (plano e add-on do Instagram), apaga os agendamentos pendentes (inclusive os
+ * pagamento que estiver aberta, cancela toda assinatura viva dela (plano e
+ * add-on do Instagram), apaga os agendamentos pendentes (inclusive os
  * que repetem todo dia), cancela os envios ainda na fila e encerra o plano que
  * não tem assinatura lá.
  *
@@ -35,25 +37,34 @@ const STATUS_FINAIS: ReadonlySet<Stripe.Subscription.Status> = new Set(["cancele
 
 export type EncerramentoDaLoja =
   | { error: string }
-  /** `whatsappSaiu: false`: algum número pode ter ficado na Zernio; quem apaga a loja de vez não pode seguir. */
-  | { error: null; assinaturas: number; agendamentos: number; envios: number; whatsappSaiu: boolean };
+  /**
+   * `whatsappSaiu: false`: algum número pode ter ficado na Zernio; quem apaga a loja de vez não pode seguir.
+   * `planoDado`: acabou também um plano que o admin tinha dado à mão. Reativar a loja não o traz de volta.
+   */
+  | { error: null; assinaturas: number; agendamentos: number; envios: number; planoDado: boolean; whatsappSaiu: boolean };
 
-/** O customer mora no tenant e é único por loja (`organizations_stripe_customer_id_key`): o que é dele é desta loja. */
-async function clienteNoStripe(supabase: SupabaseClient, tenantId: string): Promise<string | null> {
-  const { data, error } = await supabase
-    .from("organizations")
-    .select("stripe_customer_id")
-    .eq("id", tenantId)
-    .eq("tenant_id", tenantId)
-    .maybeSingle();
-  if (error) throw new Error(`Falha ao ler a loja: ${error.message}`);
-  return (data?.stripe_customer_id as string | null | undefined) ?? null;
+/**
+ * Os customers da loja no Stripe: o dela e, quando é outro, o da assinatura que o webhook gravou no espelho. O dela é único
+ * por loja (`organizations_stripe_customer_id_key`). O do espelho pode ter sido montado à mão no Dashboard e servir a duas.
+ */
+async function clientesNoStripe(supabase: SupabaseClient, tenantId: string): Promise<string[]> {
+  const loja = await supabase.from("organizations").select("stripe_customer_id").eq("id", tenantId).eq("tenant_id", tenantId).maybeSingle();
+  if (loja.error) throw new Error(`Falha ao ler a loja: ${loja.error.message}`);
+  const espelho = await supabase.from("subscriptions").select("stripe_customer_id").eq("tenant_id", tenantId).maybeSingle();
+  if (espelho.error) throw new Error(`Falha ao ler a assinatura da loja: ${espelho.error.message}`);
+  const ids = [loja.data?.stripe_customer_id, espelho.data?.stripe_customer_id] as (string | null | undefined)[];
+  return [...new Set(ids.filter((id): id is string => !!id))];
 }
 
-async function assinaturasVivas(stripe: Stripe, customer: string): Promise<string[]> {
+/** O que o app cria leva a loja nos metadados. O que diz ser de outra fica: quem encerra aquela é ela. */
+const daLoja = (o: { metadata?: Stripe.Metadata | null }, tenantId: string) => (o.metadata?.tenant_id || tenantId) === tenantId;
+
+async function assinaturasVivas(stripe: Stripe, customers: string[], tenantId: string): Promise<string[]> {
   const vivas: string[] = [];
-  for await (const s of stripe.subscriptions.list({ customer, status: "all", limit: 100 })) {
-    if (!STATUS_FINAIS.has(s.status)) vivas.push(s.id);
+  for (const customer of customers) {
+    for await (const s of stripe.subscriptions.list({ customer, status: "all", limit: 100 })) {
+      if (!STATUS_FINAIS.has(s.status) && daLoja(s, tenantId)) vivas.push(s.id);
+    }
   }
   return vivas;
 }
@@ -63,8 +74,8 @@ async function assinaturasVivas(stripe: Stripe, customer: string): Promise<strin
  * criada à mão no Dashboard e pode atrasar, e `past_due` não concede plano, mas segue cobrando. Erro sobe.
  */
 export async function aindaCobra(i: { supabase: SupabaseClient; stripe: () => Stripe; tenantId: string }): Promise<boolean> {
-  const customer = await clienteNoStripe(i.supabase, i.tenantId);
-  return customer !== null && (await assinaturasVivas(i.stripe(), customer)).length > 0;
+  const customers = await clientesNoStripe(i.supabase, i.tenantId);
+  return customers.length > 0 && (await assinaturasVivas(i.stripe(), customers, i.tenantId)).length > 0;
 }
 
 export async function encerrarLoja(i: {
@@ -80,25 +91,27 @@ export async function encerrarLoja(i: {
 }): Promise<EncerramentoDaLoja> {
   const { supabase, tenantId } = i;
 
-  let customer: string | null;
+  let customers: string[];
   try {
-    customer = await clienteNoStripe(supabase, tenantId);
+    customers = await clientesNoStripe(supabase, tenantId);
   } catch (err) {
     return { error: err instanceof Error ? err.message : String(err) };
   }
 
-  let assinaturas = 0;
-  if (customer) {
+  let canceladas: string[] = [];
+  if (customers.length) {
     try {
       const stripe = i.stripe();
       // Antes das assinaturas: paga depois disto, a página aberta em outra aba viraria uma cobrança nova.
       const abertas: string[] = [];
-      for await (const s of stripe.checkout.sessions.list({ customer, status: "open", limit: 100 })) abertas.push(s.id);
+      for (const customer of customers) {
+        for await (const s of stripe.checkout.sessions.list({ customer, status: "open", limit: 100 })) if (daLoja(s, tenantId)) abertas.push(s.id);
+      }
       for (const id of abertas) await stripe.checkout.sessions.expire(id);
-      const vivas = await assinaturasVivas(stripe, customer);
+      const vivas = await assinaturasVivas(stripe, customers, tenantId);
       // O webhook (`customer.subscription.deleted`) grava o `canceled` no espelho local.
       for (const id of vivas) await stripe.subscriptions.cancel(id);
-      assinaturas = vivas.length;
+      canceladas = vivas;
     } catch (err) {
       return { error: `Falha ao cancelar a assinatura no Stripe: ${err instanceof Error ? err.message : String(err)}` };
     }
@@ -123,8 +136,15 @@ export async function encerrarLoja(i: {
 
   // O webhook grava o cancelamento das assinaturas do Stripe. Isto cobre o plano que não tem uma: o que o admin deu à mão e o
   // antigo grátis. Sem isto a loja encerrada seguiria "com plano", e a exclusão dela esperaria para sempre.
-  const { error: planoError } = await supabase.from("subscriptions").update({ status: "canceled" }).eq("tenant_id", tenantId).neq("status", "canceled");
+  const { data: planos, error: planoError } = await supabase
+    .from("subscriptions")
+    .update({ status: "canceled" })
+    .eq("tenant_id", tenantId)
+    .neq("status", "canceled")
+    .select("stripe_subscription_id, metadata");
   if (planoError) return { error: `Falha ao encerrar o plano: ${planoError.message}` };
+  // Quem ganhou o plano e depois assinou guarda o rastro dos dois: o que acabou é o pago.
+  const planoDado = (planos ?? []).some((p) => dadoAMao(p.metadata) && !canceladas.includes(p.stripe_subscription_id as string));
 
   // Depois do que pode falhar: se algo acima desistiu, a loja fica inteira.
   // A Jornada antes das conexões, como no interruptor do admin. Falha aqui não segura o encerramento.
@@ -135,10 +155,13 @@ export async function encerrarLoja(i: {
   }
   const [, whatsappSaiu] = await Promise.all([(i.desligarMeta ?? desligarMeta)(tenantId), (i.encerrarWhatsapp ?? encerrarWhatsapp)(tenantId)]);
 
-  return { error: null, assinaturas, agendamentos: agendamentos?.length ?? 0, envios: envios?.length ?? 0, whatsappSaiu };
+  return {
+    error: null, assinaturas: canceladas.length, agendamentos: agendamentos?.length ?? 0, envios: envios?.length ?? 0, planoDado, whatsappSaiu,
+  };
 }
 
 /** O que o encerramento fez, para a resposta do admin. */
-export function resumoDoEncerramento(e: { assinaturas: number; agendamentos: number; envios: number }): string {
-  return `Canceladas: ${e.assinaturas} assinatura(s) no Stripe, ${e.agendamentos} agendamento(s) e ${e.envios} envio(s) na fila.`;
+export function resumoDoEncerramento(e: { assinaturas: number; agendamentos: number; envios: number; planoDado: boolean }): string {
+  const canceladas = `Canceladas: ${e.assinaturas} assinatura(s) no Stripe, ${e.agendamentos} agendamento(s) e ${e.envios} envio(s) na fila.`;
+  return e.planoDado ? `${canceladas} O plano dado à mão também acabou: se reativar a loja, dê de novo.` : canceladas;
 }

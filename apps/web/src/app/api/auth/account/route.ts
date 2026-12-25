@@ -245,9 +245,8 @@ export async function DELETE(req: Request) {
 
   // O dono some junto com o único login que gerencia a cobrança (`billing:manage`
   // é só dele): antes, a loja para de cobrar e de postar. Se isso falhar, o login
-  // fica — sem ele ninguém abre o portal para cancelar.
-  const lojas = new Set(ctx.role === "owner" ? [ctx.tenantId, ...semDono] : semDono);
-  for (const tenantId of lojas) {
+  // fica — sem ele ninguém abre o portal para cancelar. A que tem outro dono segue com ele, inteira.
+  for (const tenantId of semDono) {
     const encerrada = await encerrarLoja({ supabase, stripe: getStripe, tenantId });
     if (encerrada.error !== null) {
       console.error("[auth/account] encerrar loja falhou:", encerrada.error);
@@ -269,11 +268,10 @@ export async function DELETE(req: Request) {
   }
 
   // Sem dono a loja acabou, e nada mais sai dela para a Meta nem para o Google. A conta já foi: falhar aqui não a traz de volta.
-  for (const tenantId of lojas) {
-    if (semDono.includes(tenantId)) {
-      const { error: erro } = await supabase.from("organizations").update({ status: "canceled" }).eq("id", tenantId);
-      if (erro) console.error(`[auth/account] loja ${tenantId}: não marcou como cancelada: ${erro.code || "sem código"}`);
-    }
+  // A que nós suspendemos continua suspensa: `canceled` diz que foi o dono quem encerrou, e a data dela já corre.
+  for (const tenantId of semDono) {
+    const { error: erro } = await supabase.from("organizations").update({ status: "canceled" }).eq("id", tenantId).eq("status", "active");
+    if (erro) console.error(`[auth/account] loja ${tenantId}: não marcou como cancelada: ${erro.code || "sem código"}`);
     esquecerJornada(tenantId);
   }
 
