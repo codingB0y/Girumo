@@ -397,7 +397,7 @@ function duvidas(c: ContextoDaPagina, trocas: Trocas): string {
     .join("");
   if (!cartoes) return "";
   const pecas = itens(c, "pecas")
-    .map((_p, i) => imagemDaFoto(c.foto(`pecas.${i}.foto`), { sizes: "(min-width:760px) 180px, 150px", carregamento: "lazy", largura: 640, altura: 640 }))
+    .map((_p, i) => imagemDaFoto(c.foto(`pecas.${i}.foto`), { sizes: "(min-width:760px) 180px, 100vw", carregamento: "lazy", largura: 640, altura: 640 }))
     .filter(Boolean)
     .join("\n");
   const nota = frase(c, "pecas_nota", trocas);
