@@ -411,6 +411,6 @@ export const SCRIPT_DA_GAVETA = `(function () {
   // O recado de que deu certo continua para quem ouve a tela, sem ocupar lugar; o que há a dizer aparece.
   new MutationObserver(function () {
     var frase = aviso.textContent;
-    aviso.classList.toggle("gs-ok", frase === "Produto adicionado." || (/^[^\\n]*(: \\d+ peças?| saiu da sacola)\\.$/.test(frase) && !/acabou e saiu/.test(frase)));
+    aviso.classList.toggle("gs-ok", frase === "Produto adicionado." || (/^[^\\n]*(: \\d+ no pedido| saiu do pedido)\\.$/.test(frase) && !/acabou e saiu/.test(frase)));
   }).observe(aviso, { childList: true });
 })();`.replace(/^ +/gm, "");

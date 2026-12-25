@@ -290,7 +290,7 @@ test("quem voltou sem estoque não é oferecido de novo", async ({ page }) => {
   await por(page, "Chaveiro Raro");
   await expect(oferta(page)).toContainText("Pôr mais um: Chaveiro Raro");
   await oferta(page).click();
-  await expect(gaveta(page)).toContainText("só temos 1 peça");
+  await expect(gaveta(page)).toContainText("só temos 1.");
   await expect(oferta(page)).toContainText("Pôr Mochila Verde");
 });
 

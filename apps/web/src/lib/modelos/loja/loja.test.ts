@@ -354,3 +354,12 @@ test("os textos fixos servem a quem chama de sacola ou de carrinho", () => {
   }
   assert.match(SCRIPT_DA_SACOLA, /Seu pedido est\S+ cheio\. Tire um produto para p\S+r outro\./);
 });
+
+test("os avisos do pedido servem a qualquer produto, e o que deu certo só é dito a quem ouve a tela", () => {
+  assert.doesNotMatch(SCRIPT_DA_SACOLA, /pe\S{1,6}as\b|1 pe\S{1,6}a\b|(saiu|tirado) da sacola/);
+  for (const frase of [/no pedido\./, /s\S{1,6} temos /, /saiu do pedido\./, /tirado do pedido\./]) assert.match(SCRIPT_DA_SACOLA, frase);
+  const certo = new RegExp(/\|\| \(\/(.+?)\/\.test\(frase\)/.exec(SCRIPT_DA_GAVETA)![1]!);
+  assert.ok(certo.test("Conjunto Azul: 2 no pedido."));
+  assert.ok(certo.test("Conjunto Azul saiu do pedido."));
+  assert.ok(!certo.test("Conjunto Azul: só temos 2. Ajustamos a quantidade."));
+});

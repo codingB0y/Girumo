@@ -35,5 +35,6 @@
 - Nada novo em `CAMPOS_DAS_PRATELEIRAS`: os quatro campos de antes já trazem os nomes. O cache `loja-no-ar` cai com o mapa.
 - Página de produto: os SKUs das prateleiras são lidos à parte (`produtosDaLoja`), para não mudar os parecidos.
 - O campo Endereço dos Dados da loja virou caixa de várias linhas (antes, a quebra não dava para digitar).
-- Textos de "sacola" que continuam: os outros avisos da sacola ("Sua sacola mudou", "Sua sacola está vazia",
-  "saiu da sacola"…) e os botões que a loja escreve.
+- Avisos do pedido: "Produto adicionado.", "<nome>: 2 no pedido.", "<nome>: só temos 2. Ajustamos a quantidade.",
+  "<nome> saiu do pedido.". Continuam com "sacola": "Sua sacola mudou", "Sua sacola está vazia", "Abrindo sua
+  sacola…", "Não conseguimos … a sacola" e os botões que a loja escreve.
