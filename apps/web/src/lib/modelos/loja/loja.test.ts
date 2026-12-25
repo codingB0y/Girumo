@@ -314,3 +314,29 @@ test("a gaveta com contas: o texto em branco cai no de sempre, o escrito pela lo
   assert.match(t.prazo!, /\{prazo\}/);
   assert.match(html({ produtos: [sku("101")] }), /girumo:opcoes/);
 });
+
+const rodapeDe = (h: string) => /<footer[\s\S]*?<\/footer>/.exec(h)?.[0] ?? "";
+const POLITICAS = [{ nome: "Trocas", url: "https://loja-exemplo.com.br/trocas" }];
+
+function comRodape(mapa: Record<string, "no_ar" | "pausada">, rotulo: string | null, modo: ModoDaPagina = "publica") {
+  return rodapeDe(modeloLoja.corpo(montarContexto({
+    modelo: modeloLoja, modo, conteudo: { ...BASE, ...(rotulo === null ? {} : { rodape_catalogo: rotulo }) },
+    marca: lerMarca({ nome: "Loja Exemplo", politicas: POLITICAS }), lugar: { uso: "girumo", loja: "loja-exemplo" }, escondidas: [],
+    mapa: { paginas: mapa, redirecionamentos: {} },
+  })));
+}
+
+test("rodapé: o link para o catálogo vem antes das políticas", () => {
+  const com = comRodape({ "/catalogo": "no_ar" }, "Ver o catálogo <todo>");
+  assert.match(com, /<p class="rodape-link"><a href="\/s\/loja-exemplo\/catalogo">Ver o catálogo &lt;todo&gt;<\/a><\/p><p><a[^>]*>Trocas<\/a><\/p>/);
+  assert.match(comRodape({}, "Ver o catálogo", "previa"), /<p class="rodape-link"><a>Ver o catálogo<\/a><\/p>/);
+});
+
+test("rodapé: sem o texto ou sem o catálogo no ar, fica como antes", () => {
+  const antes =
+    '<footer data-parte="rodape"><div class="in"><p>Loja Exemplo</p><p><a href="https://loja-exemplo.com.br/trocas">Trocas</a></p></div></footer>';
+  assert.equal(comRodape({ "/catalogo": "no_ar" }, null), antes);
+  assert.equal(comRodape({ "/catalogo": "no_ar" }, ""), antes);
+  assert.equal(comRodape({ "/catalogo": "pausada" }, "Ver o catálogo"), antes);
+  assert.equal(comRodape({}, "Ver o catálogo"), antes);
+});

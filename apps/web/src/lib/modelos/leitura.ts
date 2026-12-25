@@ -5,14 +5,14 @@ import { listCampaignGroups } from "@/lib/stores/campaign-groups";
 import type { TesteNoAr } from "@/lib/stores/site-testes";
 import { ajustesDoSite, ajustesPorEndereco } from "@/lib/stores/site-ajustes";
 import {
-  artigosNoAr, blogNoAr, listarPaginas, listarRedirecionamentos, paginaNoAr, paginasParaABusca,
+  artigosNoAr, blogNoAr, listarPaginas, lojaNoAr, listarRedirecionamentos, paginaNoAr, paginasParaABusca,
 } from "@/lib/stores/site-paginas";
 import { getSiteEnabled } from "@/lib/stores/tenant-settings";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 import { resumirArtigos } from "./blog/artigos";
 import { conteudoNaVersao, modeloPronto } from "./registro";
-import type { ArtigoNaLista } from "./tipos";
+import type { ArtigoNaLista, LojaNoAr } from "./tipos";
 
 /**
  * O que o motor lê do banco, sempre com a loja explícita. Service-role passa por cima do RLS: o filtro `tenant_id` das
@@ -63,6 +63,8 @@ export type FonteDoSite = {
   pagina(tenantId: string, caminho: string): Promise<Omit<PaginaLida, "grupos"> | null>;
   mapa(tenantId: string): Promise<MapaDoSite>;
   blog(tenantId: string): Promise<BlogDaLoja>;
+  /** A Loja publicada, já na versão de hoje; null = não há. */
+  loja(tenantId: string): Promise<LojaNoAr | null>;
   /** Para o `sitemap.xml` do domínio do site. */
   paraABusca(tenantId: string): Promise<{ caminho: string; publicadaEm: string | null }[]>;
   slugsDosGrupos(tenantId: string, campanhas: readonly string[]): Promise<Record<string, string>>;
@@ -112,6 +114,12 @@ export const fonteDoSite: FonteDoSite = {
     });
     const conteudo = pagina && naVersao("blog", pagina);
     return { artigos: resumirArtigos(artigos), moldura: conteudo ? { conteudo, escondidas: pagina.escondidas } : null };
+  },
+  async loja(tenantId) {
+    const lida = await lojaNoAr(tenantId);
+    const pronto = lida && modeloPronto("loja");
+    const conteudo = pronto && conteudoNaVersao(pronto, lida.conteudo, lida.versaoDoModelo);
+    return conteudo ? { caminho: lida.caminho, conteudo, escondidas: lida.escondidas } : null;
   },
   paraABusca: paginasParaABusca,
   async slugsDosGrupos(tenantId, campanhas) {

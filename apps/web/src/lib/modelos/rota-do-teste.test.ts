@@ -73,6 +73,7 @@ function cenario(o: Cenario = {}) {
     produtoPorSlug: async (_t, slug) => (slug === "kit-1" ? { skus: [PRODUTO], saiuDoCatalogo: false } : null),
     parecidos: async () => [],
     blog: async () => ({ artigos: [], moldura: null, grupos: {} }),
+    loja: async () => null,
     modelo: () => ({ modelo: o.filhos ? { ...modeloDeTeste, filhos: "produto" as const } : modeloDeTeste }),
     brinde: async () => null,
     hostsDaLoja: async (t) => {

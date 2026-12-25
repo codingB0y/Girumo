@@ -9,6 +9,7 @@
 import { lerVideo } from "@/lib/bio/video";
 import { escapeHtml } from "@/lib/campaigns/entry-page";
 
+import { dinheiroDoBrinde, montarFrase, textoOuPadrao } from "../brinde";
 import { valorDe } from "../campos";
 import { ICONE_DO_MENU, ICONE_DO_WHATSAPP, SIMBOLOS } from "../catalogo/icones";
 import { agruparPorProduto, pecasDe, reais, type Cartao } from "../catalogo/produtos";
@@ -25,10 +26,10 @@ import { CSS } from "./css";
 import { CSS_DA_GAVETA_COMPLETA, gavetaCompleta, PARTE_DA_GAVETA, SCRIPT_DA_GAVETA } from "./gaveta";
 import { EXEMPLO } from "./exemplo";
 import { ICONE_DA_SACOLA, ICONES_DA_LISTA } from "./icones";
+import { ID_DA_PRINCIPAL, PRATELEIRAS_MAX, prateleirasEscritas } from "./prateleiras";
 import { SCRIPT } from "./script";
 
 const PERGUNTAS_MAX = 12;
-const PRATELEIRAS_MAX = 4;
 const ESTILOS: Readonly<Record<string, string>> = { claro: "", branco: " branca", escuro: " painel", azul: " painel azul" };
 
 /**
@@ -350,6 +351,24 @@ function bolhas(c: ContextoDaPagina, lista: readonly Prateleira[]): string {
     `${titulo ? `<p class="bolhas-t" id="bolhas-t">${titulo}</p>` : ""}<nav class="bolhas" ${titulo ? 'aria-labelledby="bolhas-t"' : 'aria-label="Categorias"'}>${links}</nav>`);
 }
 
+/**
+ * O bilhete do brinde da Yampi, entre as bolhas e as prateleiras. O nome em branco é o do produto; a foto em branco, a
+ * dele. Sem mínimo, todo pedido leva.
+ */
+function bilhete(c: ContextoDaPagina): string {
+  const b = c.brinde;
+  if (!b) return "";
+  const semValor = b.minimo === null ? ["minimo"] : [];
+  const trocas = { brinde: escapeHtml(b.nome), minimo: b.minimo === null ? "" : dinheiroDoBrinde(b.minimo) };
+  const nome = montarFrase(textoOuPadrao(textoCru(c.conteudo, "brinde_nome"), "{brinde}", semValor), trocas);
+  const padrao = b.minimo === null ? "Todo pedido leva" : "Brinde nas compras a partir de {minimo}";
+  const selo = montarFrase(textoOuPadrao(textoCru(c.conteudo, "brinde_selo"), padrao, semValor), { ...trocas, brinde: nome });
+  const foto =
+    imagemDaFoto(c.foto("brinde_foto"), { sizes: "30px", carregamento: "lazy" }) ||
+    (b.foto ? imagemDoProduto({ url: b.foto, alt: "" }, { carregamento: "lazy", sizes: "30px" }) : "");
+  return parte(c, "brinde", { tag: "div", classe: foto ? "bilhete" : "bilhete sem-foto" }, `${foto}<p><small>${selo}</small><b>${nome}</b></p>`);
+}
+
 /** O botão que abre um vídeo da página (o da prova e o da loja); o conteúdo é a capa e o nome. */
 export function capaDoVideo(c: ContextoDaPagina, o: { id: string; video: string; capa: string; titulo: string; duracao: string; classe: string; tamanhos: string; altura: number }) {
   if (!temVideo(textoCru(c.conteudo, o.video))) return { botao: "", janela: "" };
@@ -429,10 +448,12 @@ export function rodape(c: ContextoDaPagina, trocas: Trocas): string {
       return c.modo === "previa" || !href ? `<a>${escapeHtml(p.nome)}</a>` : `<a href="${escapeHtml(href)}">${escapeHtml(p.nome)}</a>`;
     })
     .join(" · ");
+  const catalogo = texto(c.conteudo, "rodape_catalogo");
   const linhas = [
     tag("p", ' class="nota-preco"', frase(c, "nota_preco", trocas)),
     tag("p", "", [razao ? escapeHtml(razao) : "", trocas.cnpj ? `CNPJ ${trocas.cnpj}` : ""].filter(Boolean).join(" · ")),
     tag("p", "", escapeHtml(c.marca.endereco ?? "")),
+    tag("p", ' class="rodape-link"', catalogo ? ancora(c, { tipo: "pagina", caminho: "/catalogo" }, {}, catalogo) : ""),
     tag("p", "", politicas),
   ].join("");
   return parte(c, "rodape", { tag: "footer" }, `<div class="in">${linhas}</div>`);
@@ -517,6 +538,14 @@ export const modeloLoja: Modelo = {
     {
       id: "bolhas", nome: "Categorias em bolhas", podeEsconder: true,
       campos: [campo("bolhas_titulo", "Título", 50), campo("item_um", "Como chamar um produto", 16), campo("item_muitos", "Como chamar vários", 16)],
+    },
+    {
+      id: "brinde", nome: "Brinde", podeEsconder: true,
+      campos: [
+        { ...campo("brinde_selo", "Linha de cima", 60, PROMESSA), ajuda: "Só aparece com brinde ligado na Yampi. {minimo} é o valor da compra e {brinde}, o que vai junto." },
+        { ...campo("brinde_nome", "O que vai junto com o pedido", 60, PROMESSA), ajuda: "Em branco, vale o nome do produto na Yampi." },
+        { id: "brinde_foto", nome: "Foto do brinde", tipo: "foto", proporcao: [1, 1], minimo: [120, 120], semCorte: true, opcional: true, ajuda: "Aparece inteira. Em branco, vale a foto do produto." },
+      ],
     },
     {
       id: "prateleiras", nome: "Prateleiras",
@@ -619,6 +648,7 @@ export const modeloLoja: Modelo = {
       campos: [
         { ...campo("nota_preco", "Observação sobre preços", 300, { opcional: true, linhas: 2 }), ajuda: "{menor}, {menor_nome}, {menor_total} e {menor_prateleiras} são calculados." },
         campo("razao_social", "Razão social", 120),
+        { ...campo("rodape_catalogo", "Link para o catálogo", 40), ajuda: "Aparece no fim da página quando o catálogo está no ar." },
       ],
     },
     PARTE_DA_GAVETA,
@@ -629,13 +659,13 @@ export const modeloLoja: Modelo = {
   corpo(c) {
     const conta = { n: 0 };
     const principais = c.escondidas.includes("destaque") ? [] : montar(produtosDoCampo(c, "destaque_produtos"), conta);
-    const prateleiras: Prateleira[] = c.escondidas.includes("prateleiras") ? [] : itens(c, "prateleiras").slice(0, PRATELEIRAS_MAX).flatMap((de, i) => {
+    const prateleiras: Prateleira[] = c.escondidas.includes("prateleiras") ? [] : prateleirasEscritas(c.conteudo).flatMap(({ id, de }) => {
       const skus = valorDe(de, "produtos");
       const escolhidos = (Array.isArray(skus) ? (skus as unknown[]) : []).flatMap((s) => c.produtos.find((p) => p.sku === s) ?? []);
       const lista = montar(escolhidos, conta);
       if (!lista.length) return [];
       const titulo = texto(de, "titulo");
-      return [{ id: `p-${i + 1}`, olho: de, titulo, menu: texto(de, "menu") || titulo, classe: ESTILOS[textoCru(de, "estilo")] ?? "", itens: lista, de }];
+      return [{ id, olho: de, titulo, menu: texto(de, "menu") || titulo, classe: ESTILOS[textoCru(de, "estilo")] ?? "", itens: lista, de }];
     });
     const daPrateleira = prateleiras.flatMap((p) => p.itens);
     const trocas = marcasDe(c, [...principais, ...daPrateleira], daPrateleira);
@@ -649,14 +679,14 @@ export const modeloLoja: Modelo = {
     const ancoras: Ancoras = {
       produtos: principais.length > 0, loja: Boolean(loja.html), duvidas: Boolean(perguntas), vende,
       prateleiras: [
-        ...(menuPrincipal ? [{ id: "destaque", menu: menuPrincipal } as Prateleira] : []),
+        ...(menuPrincipal ? [{ id: ID_DA_PRINCIPAL, menu: menuPrincipal } as Prateleira] : []),
         ...prateleiras,
       ],
     };
 
     const principal = principais.length
       ? secaoDeProdutos(c, {
-          parte: "destaque", id: "destaque", classe: "sec prateleira painel",
+          parte: "destaque", id: ID_DA_PRINCIPAL, classe: "sec prateleira painel",
           olho: frase(c, "destaque_olho", trocas), titulo: frase(c, "destaque_titulo", trocas), texto: frase(c, "texto", trocas), itens: principais,
         })
       : "";
@@ -674,7 +704,7 @@ export const modeloLoja: Modelo = {
     const janelas = [...principais, ...daPrateleira].map((i) => janelasDo(c, i)).join("") + recados.janela + loja.janela;
     const gaveta = !vende ? "" : gavetaCompleta(c);
     const pagina =
-      SIMBOLOS + avisos(c) + topo(c, ancoras) + '<main id="topo">' + destaques(c, trocas, ancoras, perguntas) + principal + bolhas(c, prateleiras) +
+      SIMBOLOS + avisos(c) + topo(c, ancoras) + '<main id="topo">' + destaques(c, trocas, ancoras, perguntas) + principal + bolhas(c, prateleiras) + (vende ? bilhete(c) : "") +
       secoes.join("") + loja.html + perguntas + "</main>" + rodape(c, trocas) + janelas + gaveta;
     const cores = [c.marca.cores.principal && "cor-p", c.marca.cores.destaque && "cor-d", (c.marca.cores.fundo || c.marca.cores.texto) && "cor-f"].filter(Boolean).join(" ");
     return cores ? `<div class="pg ${cores}">${pagina}</div>` : pagina;

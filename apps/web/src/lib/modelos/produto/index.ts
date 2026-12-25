@@ -9,6 +9,7 @@
 import { escapeHtml } from "@/lib/campaigns/entry-page";
 import { nomeComum } from "@/lib/produtos/tela";
 
+import { dinheiroDoBrinde, ICONE_DO_BRINDE } from "../brinde";
 import { slugDaCategoria } from "../caminho";
 import { valorDe } from "../campos";
 import { agruparPorProduto, enderecoDaFoto, reais, valorEmReais, type Cartao, pecasDe } from "../catalogo/produtos";
@@ -17,10 +18,11 @@ import {
   acabou, aLoja, avisos, campo, duvidas, foto, frase, pedir, PROMESSA, rico, rodape, tag, tamanhoDe, temVideo, topo, fechar,
   modeloLoja, type Trocas,
 } from "../loja";
+import { gavetaCompleta, SCRIPT_DA_GAVETA } from "../loja/gaveta";
 import { ICONE_DA_SACOLA } from "../loja/icones";
 import { ancora, imagemDaFoto, imagemDoProduto, itens, parte, texto, textoCru, videoDoCampo } from "../partes";
 import { precoDeVenda } from "../sacola/conferir";
-import { comprar, freteDasOpcoes, gavetaDaSacola } from "../sacola/marcacao";
+import { comprar, freteDasOpcoes } from "../sacola/marcacao";
 import { SCRIPT_DA_SACOLA } from "../sacola/script.gerado";
 import type { Campo, ContextoDaPagina, ItemDeLista, Modelo, Parte, ProdutoNaPagina } from "../tipos";
 import { CSS } from "./css";
@@ -176,6 +178,34 @@ function botaoCurto(c: ContextoDaPagina, p: Produto, i: number): string {
   return comprar(c, sku.sku, { classe: "btn", direto: true }, `<span>${texto(c.conteudo, "barra_botao") || "Comprar"}</span>`) || pedir(c, sku, p.cartao.nome);
 }
 
+/** O brinde só vai junto de quem paga: com estoque e com link. */
+const levaBrinde = (c: ContextoDaPagina, p: Produto, i: number): boolean =>
+  Boolean(c.brinde && p.skus[i]!.temEstoque && comprar(c, p.skus[i]!.sku, { direto: true }, "x"));
+
+/** A frase do brinde na página de produto, com o brinde em negrito. */
+function fraseDoBrinde(b: NonNullable<ContextoDaPagina["brinde"]>): string {
+  const nome = `<b>${escapeHtml(b.nome)}</b>`;
+  return b.minimo === null ? `Todo pedido leva ${nome}` : `Compras a partir de ${dinheiroDoBrinde(b.minimo)} levam ${nome}`;
+}
+
+const linhaDoBrinde = (c: ContextoDaPagina, p: Produto, i: number): string =>
+  levaBrinde(c, p, i) ? `<p class="linha-brinde">${ICONE_DO_BRINDE}<span>${fraseDoBrinde(c.brinde!)}</span></p>` : "";
+
+function faixaDoBrinde(c: ContextoDaPagina, p: Produto | null): string {
+  const b = c.brinde;
+  if (!p || !b) return "";
+  const foto = b.foto ? imagemDoProduto({ url: b.foto, alt: "" }, { carregamento: "lazy", sizes: "32px" }) : "";
+  return porSku(p, (i) => (levaBrinde(c, p, i) ? `<div class="faixa-brinde">${foto || ICONE_DO_BRINDE}<p>${fraseDoBrinde(b)}</p></div>` : ""));
+}
+
+/** Na barra cabe pouco: "com brinde" só para quem, com uma unidade, já chega ao mínimo. */
+function brindeNaBarra(c: ContextoDaPagina, p: Produto, i: number): string {
+  if (!levaBrinde(c, p, i)) return "";
+  const { minimo } = c.brinde!;
+  const leva = minimo === null || precoDeVenda(p.skus[i]!) >= minimo;
+  return `<small class="com-brinde">${leva ? "com brinde" : `brinde a partir de ${dinheiroDoBrinde(minimo!)}`}</small>`;
+}
+
 /** A foto do topo: a capa que a loja enviou para este produto; sem ela, a primeira do SKU (ou do produto). */
 function capaDo(c: ContextoDaPagina, p: Produto): string {
   const o = { largura: 480, altura: 853, sizes: "(min-width:600px) 250px, 46vw" } as const;
@@ -258,7 +288,7 @@ function capa(c: ContextoDaPagina, p: Produto | null, marcas: readonly Trocas[],
   const temEstoque = p.cartao.temEstoque;
   const nota = porSku(p, (i) =>
     comprar(c, p.skus[i]!.sku, { direto: true }, "x") && p.skus[i]!.temEstoque ? tag("p", ' class="sob"', frase(c, "nota_compra", marcas[i]!)) : "");
-  const acao = temEstoque ? porSku(p, (i) => botoes(c, p, i, marcas)) + nota : acabou(c);
+  const acao = temEstoque ? porSku(p, (i) => botoes(c, p, i, marcas) + linhaDoBrinde(c, p, i)) + nota : acabou(c);
   const frete = porSku(p, (i) =>
     p.skus[i]!.temEstoque ? freteDasOpcoes(c, [{ nome: "", skus: [p.skus[i]!.sku] }], textoCru(c.conteudo, "frete_pergunta")) : "");
   return parte(c, "capa", { tag: "section", classe: "hero" },
@@ -388,7 +418,7 @@ function barra(c: ContextoDaPagina, p: Produto | null, marcas: readonly Trocas[]
       const titulo = frase(c, "barra_titulo", marcas[i]!) || marcas[i]!.preco!;
       const partes = trechos(c, "barra_texto", marcas[i]!);
       const texto_ = partes.map((t, n) => `<span>${t}${n < partes.length - 1 ? " ·" : ""}</span>`).join(" ");
-      return `<div class="in"><div class="pr"><b>${titulo}</b>${tag("small", "", texto_)}</div>${botaoCurto(c, p, i)}</div>`;
+      return `<div class="in"><div class="pr"><b>${titulo}</b>${tag("small", "", texto_)}${brindeNaBarra(c, p, i)}</div>${botaoCurto(c, p, i)}</div>`;
     }));
 }
 
@@ -534,6 +564,7 @@ const PARTES: readonly Parte[] = [
     campos: [
       { ...t("nota_preco", "Observação sobre preços", 300, { opcional: true, linhas: 2 }), ajuda: "{preco} é o do produto." },
       t("razao_social", "Razão social", 120),
+      { ...t("rodape_catalogo", "Link para o catálogo", 40), ajuda: "Aparece no fim da página quando o catálogo está no ar." },
     ],
   },
   DA_LOJA("gaveta"),
@@ -550,7 +581,7 @@ export const modeloProduto: Modelo = {
   partes: PARTES,
   exemplo: EXEMPLO,
   css: CSS,
-  script: `${SCRIPT_DA_SACOLA};${SCRIPT}`,
+  script: `${SCRIPT_DA_SACOLA};${SCRIPT_DA_GAVETA};${SCRIPT}`,
   corpo(c) {
     const p = produtoDaPagina(c);
     const marcas = p ? p.skus.map((_s, i) => marcasDo(c, p, i)) : [];
@@ -573,12 +604,10 @@ export const modeloProduto: Modelo = {
     const meio = [semVenda ? outros : "", oQueVem, contas, loja.html, envios.html, perguntas, semVenda ? "" : outros].join("");
     const janelas =
       janelaDoVideo(cx, p, marcas) + (p ? janelasDasFotos(p, todas) : "") + envios.janela + loja.janela;
-    const gaveta = !vende ? "" : gavetaDaSacola(cx, {
-      titulo: textoCru(c.conteudo, "sacola_titulo"), nota: textoCru(c.conteudo, "sacola_nota"), continuar: textoCru(c.conteudo, "sacola_continuar"),
-    });
+    const gaveta = !vende ? "" : gavetaCompleta(cx);
     const rodapeDaPagina = rodape(cx, daPagina);
     const pagina =
-      SIMBOLOS + avisos(cx) + cabeca + `<main id="topo">${capa(cx, p, marcas, daPagina)}${meio}${fim(cx, p, marcas)}</main>` +
+      SIMBOLOS + avisos(cx) + cabeca + `<main id="topo">${capa(cx, p, marcas, daPagina)}${faixaDoBrinde(c, p)}${meio}${fim(cx, p, marcas)}</main>` +
       (rodapeDaPagina ? `<div data-vigia="rodape">${rodapeDaPagina}</div>` : "") + barra(cx, p, marcas) + janelas + gaveta;
     const cores = [c.marca.cores.principal && "cor-p", c.marca.cores.destaque && "cor-d", (c.marca.cores.fundo || c.marca.cores.texto) && "cor-f"].filter(Boolean).join(" ");
     return cores ? `<div class="pg ${cores}">${pagina}</div>` : pagina;

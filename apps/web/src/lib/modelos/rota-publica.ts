@@ -14,7 +14,7 @@ import {
   type ItemDoCarrinho,
 } from "@/lib/stores/store-products";
 
-import { ajustesDaLoja, blogDaLoja, hostsDaLoja, lojaDoEndereco, mapaDaLoja, medidorDaLoja, paginaPublicada } from "./cache";
+import { ajustesDaLoja, blogDaLoja, hostsDaLoja, lojaDoEndereco, lojaPublicada, mapaDaLoja, medidorDaLoja, paginaPublicada } from "./cache";
 import { datasDoArtigo } from "./blog/artigos";
 import { caminhoValido, enderecoNoLugar, PEDACO_RE, type Lugar } from "./caminho";
 import { chatsDoModelo, conteudoSeguro, skusDoModelo } from "./campos";
@@ -47,6 +47,7 @@ export const DEPS = {
   mapa: mapaDaLoja,
   medidor: medidorDaLoja,
   blog: blogDaLoja,
+  loja: lojaPublicada,
   aviso: avisoDaLoja,
   modelo: modeloPronto,
   produtos: listarProdutosDaPagina,
@@ -412,11 +413,19 @@ export async function pagina(req: Request, loja: Loja, caminho: string, p: Pagin
       })
     : [];
   const doBlog = pronto.modelo.blog ? await lerBlog(loja, pronto.modelo.blog, deps) : null;
+  // Sem a Loja, a página mostra o que mostrava antes dela.
+  const lojaNoAr = pronto.modelo.prateleirasDaLoja
+    ? await deps.loja(loja.tenantId).catch(() => {
+        console.error("[site] prateleiras da Loja não lidas");
+        return null;
+      })
+    : null;
   const url = urlDaPagina(loja.lugar, req.headers.get("host") ?? "", caminho);
   const data = pronto.modelo.blog === "artigo" ? conteudoSeguro(pronto.modelo, conteudo).data : null;
   const contexto = montarContexto({
     mapa: { ...loja.mapa, produto: paginaDeProdutoDaLoja(loja.mapa, deps.modelo) },
     ...(doBlog ? { artigos: doBlog.artigos, moldura: doBlog.moldura, url } : {}),
+    loja: lojaNoAr,
     ...(pronto.modelo.blog === "artigo"
       ? { datas: datasDoArtigo({ data: typeof data === "string" ? data : "", primeira: p.busca.publicado_em, publicadaEm: p.publicadaEm ?? null }) }
       : {}),
