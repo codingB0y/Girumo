@@ -2,7 +2,8 @@
  * O CSS da página de produto original: a base e o cabeçalho são os da Loja (mesma família de página); aqui fica o que é
  * só dela. No fim, o que o original não tem: variações, setas das fotos, parecidos e os ajustes para cor da loja.
  */
-import { CSS_DA_BASE, CSS_DA_GAVETA, CSS_DO_CABECALHO } from "../loja/css";
+import { CSS_DA_BASE, CSS_DO_CABECALHO } from "../loja/css";
+import { CSS_DA_GAVETA_COMPLETA } from "../loja/gaveta";
 import { CSS_DA_SACOLA } from "../sacola/css";
 
 const SO_DA_PAGINA = `
@@ -114,6 +115,13 @@ div.filme{cursor:default}
 .parecidos b,.parecidos span{display:block;padding:0 12px}
 .parecidos b{margin-top:10px;line-height:1.2;overflow-wrap:anywhere}
 .parecidos span{margin:4px 0 12px;font-weight:800}
+.linha-brinde{display:flex;gap:10px;align-items:center;margin:10px 0 0;padding:9px 12px;border-radius:12px;background:rgb(243 227 195 / .13);font-size:13.5px;line-height:1.35}
+.linha-brinde svg{flex:none;width:22px;height:22px;color:var(--mostarda)}
+.linha-brinde b{font-weight:800}
+.faixa-brinde{display:flex;align-items:center;justify-content:center;gap:10px;padding:8px 16px;background:var(--kraft);color:var(--tinta);font-size:13.5px;line-height:1.35}
+.faixa-brinde img,.faixa-brinde svg{flex:none;width:32px;height:32px;border-radius:4px;object-fit:cover}
+.faixa-brinde p{margin:0;min-width:0;overflow-wrap:anywhere}
+.barra .pr .com-brinde{font-weight:700;color:var(--mostarda);white-space:normal}
 .cor-p .avisos{background:var(--marca-principal)}
 .cor-p .olho,.cor-p .mapa,.cor-p .duvidas a,.cor-p .duvidas summary::after{color:var(--marca-principal-no-fundo)}
 .cor-p .loja .olho,.cor-p .lista svg,.cor-p .fatos svg,.cor-p .fim .olho{color:var(--claro)}
@@ -122,4 +130,4 @@ div.filme{cursor:default}
 .cor-f .etiqueta,.cor-f .numeros div{box-shadow:inset 0 0 0 1px var(--fio)}
 `.replace(/\n/g, "");
 
-export const CSS = `${CSS_DA_BASE}${CSS_DO_CABECALHO}`.replace(/\n/g, "") + SO_DA_PAGINA + CSS_DA_SACOLA + CSS_DA_GAVETA;
+export const CSS = `${CSS_DA_BASE}${CSS_DO_CABECALHO}`.replace(/\n/g, "") + SO_DA_PAGINA + CSS_DA_SACOLA + CSS_DA_GAVETA_COMPLETA;

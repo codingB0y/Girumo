@@ -239,6 +239,13 @@ footer{padding-bottom:calc(28px + env(safe-area-inset-bottom,0px))}
 .bolhas a:hover img{transform:scale(1.05)}
 .bolhas b{font-size:12.5px;font-weight:700;line-height:1.2;text-wrap:balance}
 .bolhas small{display:none;font-size:12.5px;font-weight:500;color:var(--tinta-2)}
+.bilhete{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center;margin:14px 16px 6px;padding:8px 14px;border:1.5px dashed rgb(169 72 26 / .5);border-radius:14px;background:var(--kraft);color:var(--tinta)}
+.bilhete.sem-foto{grid-template-columns:1fr}
+.bilhete img{width:30px;height:30px;border-radius:4px;object-fit:cover}
+.bilhete p{margin:0;min-width:0;overflow-wrap:anywhere}
+.bilhete small{display:block;font-size:11px;line-height:1.3}
+.bilhete b{display:block;font-size:14.5px;font-weight:800;line-height:1.3}
+@media (min-width:900px){.bilhete{max-width:520px;margin:14px auto 6px}}
 .sec.painel{margin:0 8px;padding:22px 0 28px;border-radius:26px;background:var(--noite);color:var(--claro);--furo:var(--noite)}
 .painel.azul{background:var(--azul);--furo:var(--azul)}
 .painel .in{padding:0 12px}
