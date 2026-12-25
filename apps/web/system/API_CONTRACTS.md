@@ -763,4 +763,19 @@ nenhuma rota grava. Os 90 dias contam dela (`lib/encerramento/prazo.ts`).
   email }` · `401` · `500 { error: "falhou" }`. Avisa no sino do admin (`admin_alerts`, uma vez por loja e por semana) e por
   e-mail. A encerrada com um plano valendo só conta em `comPlano`: o aviso pede para reativar. Não apaga.
 - `DELETE /api/auth/account`: antes de tudo, copia os registros de acesso do login para `access_records` (6 meses), com o acesso
-  de agora. Se a cópia falhar, `500` e nada muda. Encerra a loja aberta e toda outra em que só este login é dono.
+  de agora. Se a cópia falhar, `500` e nada muda. Encerra toda loja em que só este login é dono. A que tem outro dono segue
+  inteira, e a que já estava suspensa continua suspensa.
+- `POST /api/admin/tenants/[id]/actions` `{ action: "delete", nome, ativa }` → `200 { success: true, message, faltou }` (admin da
+  Girumo). Apaga a loja inteira por `lib/encerramento/apagar-loja.ts`, o único caminho que apaga uma loja. `nome` é o nome da
+  loja digitado, conferido no servidor. `ativa`: a tela mostrava a loja ativa; ausente vale como não. `faltou`: algum parceiro
+  que não trava não respondeu, e `message` diz qual conferir por lá. Recusas, sempre `{ error }`: `400` nome diferente · `404`
+  loja que não existe · `409` não pode sair, ou ainda não (plano valendo, assinatura viva no Stripe, loja do sistema, número
+  oficial que acabou de sair, tabela nova sem destino, ativa sem a tela saber, reativada no meio) · `502` parou, e tentar de novo
+  continua de onde parou. Toda recusa diz se algo já saiu, e qual parceiro conferir.
+- `{ action: "activate" }` na mesma rota: `404` se a loja já saiu, `409` se começou a ser apagada. Quem recusa é o banco
+  (`EN002`), por qualquer caminho que a tente pôr em `active`.
+- `POST /api/admin/tenants/bulk` só tem `suspend` e `activate`: apagar em massa saiu. Reativar vai uma por uma: se alguma for
+  recusada, `409 { error, affected }`, e as outras voltaram.
+- Encerrar uma loja (suspender, uma ou várias, ou o dono apagar a conta) cancela também o plano que não tem assinatura no Stripe.
+  Suspender avisa em `message` quando era um plano dado à mão: reativar não o traz de volta.
+- Tabela nova com `tenant_id` entra em `lib/encerramento/destinos.ts`, senão o botão recusa e o CI reprova.

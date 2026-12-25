@@ -1,4 +1,5 @@
--- Conferência da loja encerrada (20261225310000_loja_encerrada.sql): a data, os registros de acesso e o que cada loja guarda.
+-- Conferência da loja encerrada (20261225310000_loja_encerrada.sql e 20261225320000_loja_em_exclusao.sql): a data, os registros
+-- de acesso, o que cada loja guarda e a exclusão que não cruza com a reativação.
 --
 -- O gate de drift não vê ACL, trigger nem corpo de função. Tudo o que escreve fica entre begin e rollback, em lojas e logins
 -- falsos. Sem erro, a última linha traz `r`. Dado inventado.
@@ -57,6 +58,15 @@ begin
     end if;
     if not has_function_privilege('service_role', v_nome, 'EXECUTE') then
       raise exception 'FALHOU: service_role não executa %', v_nome;
+    end if;
+    if not (select p.prosecdef and p.proconfig @> array['search_path=""'] from pg_proc p where p.oid = to_regprocedure(v_nome)) then
+      raise exception 'FALHOU: % sem security definer com search_path vazio', v_nome;
+    end if;
+  end loop;
+  -- As dos gatilhos ninguém chama. Leem tabela fechada, e por isso rodam como o dono, seja quem for que grava.
+  foreach v_nome in array array['public.store_deletions_guard_active()', 'public.organizations_guard_deletion()'] loop
+    if has_function_privilege('anon', v_nome, 'EXECUTE') or has_function_privilege('authenticated', v_nome, 'EXECUTE') then
+      raise exception 'FALHOU: anon ou authenticated executa %', v_nome;
     end if;
     if not (select p.prosecdef and p.proconfig @> array['search_path=""'] from pg_proc p where p.oid = to_regprocedure(v_nome)) then
       raise exception 'FALHOU: % sem security definer com search_path vazio', v_nome;
@@ -212,19 +222,47 @@ begin
   end if;
 end $$;
 
--- Uma exclusão aberta por loja.
+-- Uma exclusão aberta por loja. Ela não começa com a loja ativa nem sem a loja, e com ela aberta a loja não volta.
 do $$
+declare
+  c_loja constant uuid := 'e1000000-0000-4000-8000-0000000000a1';
+  c_vizinha constant uuid := 'e1000000-0000-4000-8000-0000000000a2';
 begin
-  insert into public.store_deletions (tenant_id) values ('e1000000-0000-4000-8000-0000000000a1');
   begin
-    insert into public.store_deletions (tenant_id) values ('e1000000-0000-4000-8000-0000000000a1');
+    insert into public.store_deletions (tenant_id) values (c_loja);
+    raise exception 'FALHOU: começou a apagar uma loja ativa';
+  exception when sqlstate 'EN001' then null;
+  end;
+  update public.organizations set status = 'suspended', suspended_at = now() where id = c_loja;
+  insert into public.store_deletions (tenant_id) values (c_loja);
+  begin
+    insert into public.store_deletions (tenant_id) values (c_loja);
     raise exception 'FALHOU: abriu duas exclusões da mesma loja';
   exception when unique_violation then null;
   end;
-  update public.store_deletions set finished_at = now() where tenant_id = 'e1000000-0000-4000-8000-0000000000a1';
-  insert into public.store_deletions (tenant_id) values ('e1000000-0000-4000-8000-0000000000a1');
+  begin
+    update public.organizations set status = 'active', suspended_at = null where id = c_loja;
+    raise exception 'FALHOU: reativou uma loja que está sendo apagada';
+  exception when sqlstate 'EN002' then null;
+  end;
+  -- O resto da loja ainda muda, e a vizinha volta normalmente.
+  update public.organizations set status = 'canceled', name = 'Loja Exemplo 2' where id = c_loja;
+  update public.organizations set status = 'suspended' where id = c_vizinha;
+  update public.organizations set status = 'active' where id = c_vizinha;
 
-  insert into public.store_deletion_settings (automatic) values (false);
+  -- Só a aberta prende. Terminada, outra pode abrir.
+  update public.store_deletions set finished_at = now() where tenant_id = c_loja;
+  update public.organizations set status = 'active' where id = c_loja;
+  update public.organizations set status = 'suspended' where id = c_loja;
+  insert into public.store_deletions (tenant_id) values (c_loja);
+  -- Outro toque já a apagou: não há o que começar.
+  begin
+    insert into public.store_deletions (tenant_id) values (gen_random_uuid());
+    raise exception 'FALHOU: abriu a exclusão de uma loja que não existe';
+  exception when sqlstate 'EN001' then null;
+  end;
+
+  insert into public.store_deletion_settings (automatic) values (false) on conflict do nothing;
   begin
     insert into public.store_deletion_settings (only_row, automatic) values (false, true);
     raise exception 'FALHOU: a chave aceitou uma segunda linha';

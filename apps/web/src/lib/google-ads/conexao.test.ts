@@ -361,32 +361,32 @@ const CONEXAO: ConexaoGoogleAds = {
 
 test("desconectar: revoga o refresh token aberto e apaga", async () => {
   const { deps, e } = montar({ ler: async () => CONEXAO });
-  await desconectar("loja-a", deps);
+  assert.equal(await desconectar("loja-a", deps), true);
   assert.deepEqual(e.revogados, ["refresh-aberto"]);
   assert.deepEqual(e.apagados, ["loja-a"]);
 });
 
-test("desconectar apaga mesmo com a revogação falhando, lançando ou o selo ilegível", async () => {
+test("desconectar apaga mesmo com a revogação falhando, lançando ou o selo ilegível, e diz que o acesso pode ter ficado lá", async () => {
   for (const sobre of [
     { revogar: async () => false },
     { revogar: async () => { throw new Error("rede"); } },
   ] as Array<Partial<DepsConexao>>) {
     const { deps, e } = montar({ ler: async () => CONEXAO, ...sobre });
-    await desconectar("loja-a", deps);
+    assert.equal(await desconectar("loja-a", deps), false);
     assert.deepEqual(e.apagados, ["loja-a"]);
   }
   const m = montar({ ler: async () => ({ ...CONEXAO, refreshTokenEnc: "lixo" }) });
-  await desconectar("loja-a", m.deps);
+  assert.equal(await desconectar("loja-a", m.deps), false);
   assert.deepEqual(m.e.revogados, []);
   assert.deepEqual(m.e.apagados, ["loja-a"]);
   const semChave = montar({ ler: async () => CONEXAO, chave: () => null });
-  await desconectar("loja-a", semChave.deps);
+  assert.equal(await desconectar("loja-a", semChave.deps), false);
   assert.deepEqual(semChave.e.apagados, ["loja-a"]);
 });
 
 test("desconectar sem conexão é ok", async () => {
   const { deps, e } = montar();
-  await desconectar("loja-a", deps);
+  assert.equal(await desconectar("loja-a", deps), true);
   assert.deepEqual(e.apagados, ["loja-a"]);
 });
 
@@ -439,7 +439,8 @@ test("revoga quando a conexão da loja é de outro login; sem saber o e-mail, n�
 test("desconectar com outra loja no mesmo login: apaga e NÃO revoga; sem conseguir conferir, também não", async () => {
   const perguntas: [string, string | null][] = [];
   const com = montar({ ler: async () => CONEXAO, outraLojaUsaOLogin: async (t, email) => (perguntas.push([t, email]), true) });
-  await desconectar("loja-a", com.deps);
+  // O acesso que fica lá é o que a outra loja usa: não faltou nada.
+  assert.equal(await desconectar("loja-a", com.deps), true);
   assert.deepEqual([com.e.revogados, com.e.apagados, perguntas], [[], ["loja-a"], [["loja-a", EMAIL]]]);
   const caiu = montar({
     ler: async () => CONEXAO,
@@ -447,7 +448,7 @@ test("desconectar com outra loja no mesmo login: apaga e NÃO revoga; sem conseg
       throw new Error("banco");
     },
   });
-  await desconectar("loja-a", caiu.deps);
+  assert.equal(await desconectar("loja-a", caiu.deps), false);
   assert.deepEqual([caiu.e.revogados, caiu.e.apagados], [[], ["loja-a"]]);
 });
 

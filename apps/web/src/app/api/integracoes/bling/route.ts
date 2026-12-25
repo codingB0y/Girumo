@@ -4,17 +4,10 @@ import { diaDoBling } from "@/lib/bling/api";
 import { montarCartao, opcoesDoPixel, versaoDasSituacoes } from "@/lib/bling/cartao";
 import { idsDeVendaEfetivos, idsDeVendaValidos, situacoesOuPadrao } from "@/lib/bling/classificar";
 import { blingDisponivel } from "@/lib/bling/deps";
-import { credenciaisBling, revogarToken } from "@/lib/bling/oauth";
+import { desconectarBling } from "@/lib/bling/desconectar";
 import { hasPermission } from "@/lib/permissions";
 import { getRouteTenantContext } from "@/lib/route-tenant-context";
-import { abrir, chaveDeIntegracoes } from "@/lib/security/secret-box";
-import {
-  atualizarConexao,
-  contextoDoToken,
-  desconectarConexao,
-  lerConexao,
-  type ConexaoBling,
-} from "@/lib/stores/bling-conexoes";
+import { atualizarConexao, lerConexao, type ConexaoBling } from "@/lib/stores/bling-conexoes";
 import { recalcularListas } from "@/lib/stores/bling-contatos";
 import { reabrirDesde } from "@/lib/stores/bling-pedidos";
 import { listCampaignGroups } from "@/lib/stores/campaign-groups";
@@ -230,37 +223,15 @@ function comoEstava(c: ConexaoBling, gravado: Ajustes): Ajustes {
   return Object.fromEntries(Object.keys(gravado).map((campo) => [campo, antes[campo as keyof Ajustes]]));
 }
 
-/**
- * DELETE /api/integracoes/bling — desconecta a loja (spec §3 "Desconectar"). Primeiro o banco
- * (tokens apagados, `desconectada`, trava solta), depois a revogação no Bling, que é melhor
- * esforço: sem ela a desconexão já vale aqui. Pedidos, contatos e vendas importadas ficam.
- */
+/** DELETE /api/integracoes/bling — desconecta a loja (spec §3 "Desconectar"). */
 export async function DELETE(req: Request): Promise<Response> {
   const tenantId = await lojaDoDono(req, "bling/desconectar");
   if (tenantId instanceof Response) return tenantId;
-
-  let anterior: ConexaoBling | null;
   try {
-    anterior = await desconectarConexao(tenantId);
+    if (!(await desconectarBling(tenantId))) return resposta({ error: "Sem conexão com o Bling." }, 404);
+    return resposta({ ok: true }, 200);
   } catch (e) {
     console.error(`[bling/desconectar] ${tenantId}: ${(e as Error).message}`);
     return resposta({ error: "Não foi possível desconectar o Bling." }, 500);
-  }
-  if (!anterior) return resposta({ error: "Sem conexão com o Bling." }, 404);
-
-  await revogarAnterior(tenantId, anterior);
-  return resposta({ ok: true }, 200);
-}
-
-/** Sem variáveis, sem token ou cifra que não abre: só pula a revogação (a mensagem do secret-box é fixa). */
-async function revogarAnterior(tenantId: string, anterior: ConexaoBling): Promise<void> {
-  const credenciais = credenciaisBling();
-  const chave = chaveDeIntegracoes();
-  if (!credenciais || !chave || !anterior.refreshTokenEnc) return;
-  try {
-    const refresh = abrir(anterior.refreshTokenEnc, contextoDoToken(tenantId, "refresh"), chave);
-    await revogarToken(refresh, credenciais);
-  } catch (e) {
-    console.warn(`[bling/desconectar] ${tenantId}: revogação pulada (${(e as Error).message})`);
   }
 }

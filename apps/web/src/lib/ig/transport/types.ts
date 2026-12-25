@@ -22,7 +22,8 @@ export type Transport = {
   /** URL da Zernio para onde o navegador da loja vai autorizar. */
   connectUrl(profileId: string, redirectUrl: string): Promise<string>;
   listAccounts(profileId: string): Promise<ZernioAccount[]>;
-  deleteAccount(accountId: string): Promise<void>;
+  /** `deVez`: sem ele a Zernio ainda guarda a conta e o histórico por 30 dias. */
+  deleteAccount(accountId: string, deVez?: boolean): Promise<void>;
   privateReply(input: PrivateReplyInput): Promise<EnvioFeito>;
   publicReply(input: PublicReplyInput): Promise<void>;
   sendMessage(input: ConversationMessageInput): Promise<EnvioFeito>;

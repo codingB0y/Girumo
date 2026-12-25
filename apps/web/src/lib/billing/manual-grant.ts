@@ -90,6 +90,12 @@ export function buildManualGrant(input: {
   };
 }
 
+/** O plano foi dado à mão, e ninguém revogou. */
+export function dadoAMao(metadata: unknown): boolean {
+  const rastro = metadataBase(metadataBase(metadata).manual_grant);
+  return !!rastro.granted_at && !rastro.revoked_at;
+}
+
 /** Status crus do Stripe (`metadata.stripe_status`) em que a assinatura ainda pode cobrar. */
 const STRIPE_VIVA: ReadonlySet<string> = new Set([
   "active",

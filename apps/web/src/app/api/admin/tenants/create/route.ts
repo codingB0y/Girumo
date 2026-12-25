@@ -24,7 +24,7 @@ export async function POST(req: NextRequest) {
     planId?: string;
   };
 
-  if (!name || !slug || !ownerEmail) {
+  if (!name?.trim() || !slug || !ownerEmail) {
     return NextResponse.json(
       { error: "name, slug, and ownerEmail are required" },
       { status: 400 },

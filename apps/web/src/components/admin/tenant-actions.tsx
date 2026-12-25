@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Ban, CheckCircle2, Trash2, Loader2, LogIn } from "lucide-react";
+import { Ban, CheckCircle2, Loader2, LogIn } from "lucide-react";
+
+import { ApagarLoja } from "./apagar-loja";
 
 type Props = {
   tenantId: string;
@@ -14,9 +16,8 @@ export function TenantActions({ tenantId, tenantName, currentStatus }: Props) {
   const router = useRouter();
   const [loading, setLoading] = useState<string | null>(null);
   const [result, setResult] = useState<{ type: "success" | "error"; message: string } | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
 
-  async function handleAction(action: "suspend" | "activate" | "delete") {
+  async function handleAction(action: "suspend" | "activate") {
     setLoading(action);
     setResult(null);
 
@@ -33,17 +34,12 @@ export function TenantActions({ tenantId, tenantName, currentStatus }: Props) {
         setResult({ type: "error", message: data.error ?? "Erro desconhecido" });
       } else {
         setResult({ type: "success", message: data.message });
-        if (action === "delete") {
-          setTimeout(() => router.push("/admin/tenants"), 1500);
-        } else {
-          router.refresh();
-        }
+        router.refresh();
       }
     } catch {
       setResult({ type: "error", message: "Falha na requisição" });
     } finally {
       setLoading(null);
-      setConfirmDelete(false);
     }
   }
 
@@ -124,43 +120,27 @@ export function TenantActions({ tenantId, tenantName, currentStatus }: Props) {
           </button>
         )}
 
-        {/* Delete */}
-        {!confirmDelete ? (
-          <button
-            onClick={() => setConfirmDelete(true)}
-            disabled={loading !== null}
-            className="inline-flex items-center gap-2 rounded-xl border border-red-200 bg-white px-4 py-2.5 text-sm font-medium text-red-600 transition hover:bg-red-50 disabled:opacity-50"
-          >
-            <Trash2 className="h-4 w-4" />
-            Excluir
-          </button>
-        ) : (
-          <div className="inline-flex items-center gap-2 rounded-xl border border-red-300 bg-red-50 px-4 py-2.5">
-            <span className="text-sm text-red-700">Confirmar exclusão de &quot;{tenantName}&quot;?</span>
-            <button
-              onClick={() => handleAction("delete")}
-              disabled={loading !== null}
-              className="rounded-lg bg-red-600 px-3 py-1 text-xs font-medium text-white transition hover:bg-red-700 disabled:opacity-50"
-            >
-              {loading === "delete" ? (
-                <Loader2 className="h-3 w-3 animate-spin" />
-              ) : (
-                "Sim, excluir"
-              )}
-            </button>
-            <button
-              onClick={() => setConfirmDelete(false)}
-              className="rounded-lg border border-red-200 px-3 py-1 text-xs font-medium text-red-600 transition hover:bg-white"
-            >
-              Cancelar
-            </button>
-          </div>
-        )}
+        <ApagarLoja
+          tenantId={tenantId}
+          nome={tenantName}
+          ativa={!isSuspended}
+          aoComecar={() => {
+            setLoading("delete");
+            setResult(null);
+          }}
+          aoTerminar={(r) => {
+            setLoading(null);
+            setResult(r);
+            // Com algo para desligar à mão, a mensagem precisa ficar na tela.
+            if (r.type === "success" && !r.faltou) setTimeout(() => router.push("/admin/tenants"), 1500);
+          }}
+        />
       </div>
 
       {/* Feedback */}
       {result && (
         <div
+          role="status"
           className={`rounded-xl px-4 py-3 text-sm font-medium ${
             result.type === "success"
               ? "border border-emerald-200 bg-emerald-50 text-emerald-700"

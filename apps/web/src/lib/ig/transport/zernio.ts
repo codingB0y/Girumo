@@ -10,6 +10,8 @@ const TIMEOUT_MS = 4_000;
  * Vídeo de 7 a 9 MB levou até 34 s em dezembro; desistir antes não cancela o envio, só põe a mensagem seguinte na frente dele.
  */
 const TIMEOUT_DA_MIDIA_MS = 60_000;
+/** Quem apaga de vez é o admin, com o histórico junto: ninguém espera um ack. */
+const TIMEOUT_DO_APAGAR_MS = 15_000;
 
 type Chamada = { method: "GET" | "POST" | "DELETE"; path: string; query?: Record<string, string>; body?: unknown; idempotencyKey?: string; timeoutMs?: number };
 
@@ -77,9 +79,15 @@ export function createZernioTransport(deps: { apiKey: string; fetchImpl?: typeof
       const r = await call<{ accounts?: Array<{ _id: string; username?: string; isActive?: boolean; needsReconnection?: boolean }> }>({ method: "GET", path: "v1/accounts", query: { profileId, platform: "instagram" } });
       return (r.accounts ?? []).map<ZernioAccount>((a) => ({ id: a._id, username: a.username ?? "", isActive: a.isActive === true, needsReconnection: a.needsReconnection === true }));
     },
-    async deleteAccount(accountId) {
+    async deleteAccount(accountId, deVez = false) {
       try {
-        await call({ method: "DELETE", path: `v1/accounts/${seg(accountId)}` });
+        const r = await call<{ purged?: boolean } | null>({
+          method: "DELETE",
+          path: `v1/accounts/${seg(accountId)}`,
+          ...(deVez && { query: { purge: "true" }, timeoutMs: TIMEOUT_DO_APAGAR_MS }),
+        });
+        // Religada entre o pedido e o apagar: continua viva.
+        if (deVez && r?.purged === false) throw new ZernioError(409, "api_error", "account_not_purged", null, "A conta continua na Zernio.");
       } catch (e) {
         if (!(e instanceof ZernioError) || e.status !== 404) throw e;
       }

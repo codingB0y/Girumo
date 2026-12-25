@@ -100,6 +100,15 @@ test("sem chave não sai pedido nenhum; rede fora vira erro passageiro; 404 ao a
   await createZernioTransport({ apiKey: "k", fetchImpl: f404 }).deleteAccount("sumiu");
 });
 
+test("apagar a conta: desconectar deixa a Zernio guardar por 30 dias; de vez vai com purge, e conta que ficou viva é erro", async () => {
+  const { fetchImpl, pedidos } = fetchFalso([{ status: 200, body: {} }, { status: 200, body: { purged: true } }, { status: 200, body: { purged: false } }]);
+  const z = createZernioTransport({ apiKey: "k", fetchImpl });
+  await z.deleteAccount("c1");
+  await z.deleteAccount("c1", true);
+  assert.deepEqual(pedidos.map((p) => `${p.metodo} ${p.url.pathname}${p.url.search}`), ["DELETE /api/v1/accounts/c1", "DELETE /api/v1/accounts/c1?purge=true"]);
+  await assert.rejects(() => z.deleteAccount("c1", true), (e: unknown) => e instanceof ZernioError && e.code === "account_not_purged");
+});
+
 test("connectUrl recusa authUrl que não é https", async () => {
   const { fetchImpl } = fetchFalso([{ status: 200, body: { authUrl: "javascript:alert(1)" } }]);
   await assert.rejects(() => createZernioTransport({ apiKey: "k", fetchImpl }).connectUrl("p", "https://app/x"), (e: unknown) => e instanceof ZernioError && e.code === "auth_url_missing");

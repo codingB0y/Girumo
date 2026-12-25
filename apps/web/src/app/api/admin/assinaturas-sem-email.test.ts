@@ -20,12 +20,6 @@ const mundo = servirAdmin({
   organizations: [{ id: LOJA, tenant_id: LOJA, name: "Loja", stripe_customer_id: null }],
   plans: [{ id: PLANO, code: "GROWTH", name: "Growth" }],
   subscriptions: [assinatura],
-  // `encerrarLoja` cancela o que está na fila antes de suspender.
-  schedules: [],
-  engine_commands: [],
-  // ...e desliga a Jornada (interruptor e avisos dela no sino).
-  tenant_settings: [],
-  notifications: [],
 });
 
 type Rota = { POST: (req?: Request, props?: { params: Promise<{ id: string }> }) => Promise<Response> };
@@ -82,8 +76,6 @@ caso("tenants/[id]/plan/route.ts", "revogação e nova concessão sobre um rastr
   assert.equal(rastro(concedida).granted_by, ADMIN.id);
 });
 
-caso("tenants/[id]/actions/route.ts", "suspensão", (gravar) => gravar({ action: "suspend" }));
-caso("tenants/bulk/route.ts", "suspensão em lote", (gravar) => gravar({ ids: [LOJA], action: "suspend" }));
 caso("seed/route.ts", "seed", (gravar) => gravar());
 caso("seed/dev/route.ts", "seed de desenvolvimento", (gravar) => gravar());
 

@@ -209,7 +209,7 @@ test("a mensagem do erro leva o código do Bling e nunca o token, o code ou o se
 
 test("revogarToken: POST com Basic, token e token_type_hint=refresh_token", async () => {
   const { fetchImpl, chamadas } = fetchFalso([new Response(null, { status: 200 })]);
-  await revogarToken("refresh-a-revogar", CRED, { fetchImpl });
+  assert.equal(await revogarToken("refresh-a-revogar", CRED, { fetchImpl }), true);
   assert.equal(chamadas[0].url, BLING_REVOKE_URL);
   assert.equal(chamadas[0].metodo, "POST");
   assert.equal(chamadas[0].headers.authorization, BASIC);
@@ -221,7 +221,7 @@ test("revogarToken nunca lança: recusa ou rede viram aviso no log, sem o token"
   t.mock.method(console, "warn", (...args: unknown[]) => avisos.push(args.map(String).join(" ")));
   for (const resposta of [json(400, { error: "invalid_token" }), new TypeError("fetch failed"), json(500, {})]) {
     const { fetchImpl } = fetchFalso([resposta]);
-    await revogarToken("refresh-a-revogar", CRED, { fetchImpl });
+    assert.equal(await revogarToken("refresh-a-revogar", CRED, { fetchImpl }), false);
   }
   assert.equal(avisos.length, 3);
   for (const a of avisos) {

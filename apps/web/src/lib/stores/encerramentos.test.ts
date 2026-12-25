@@ -5,14 +5,15 @@ import { servirAdmin } from "@/test/admin-falso";
 
 const DIA = 86_400_000;
 const AGORA = Date.parse("2026-12-25T12:00:00.000Z");
+const SUSPENSA = "99999999-9999-4999-8999-999999999991";
 /** 1.001 encerradas ontem (uma página cheia e mais uma), uma suspensa mais antiga, uma encerrada hoje e uma ativa. */
 const encerradas = Array.from({ length: 1001 }, (_, i) => ({
   id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`, name: `Loja ${i}`, status: "canceled", closed_at: new Date(AGORA - DIA).toISOString(),
 }));
-servirAdmin({
+const mundo = servirAdmin({
   organizations: [
     ...encerradas,
-    { id: "99999999-9999-4999-8999-999999999991", name: "Suspensa", status: "suspended", closed_at: new Date(AGORA - 2 * DIA).toISOString() },
+    { id: SUSPENSA, tenant_id: SUSPENSA, name: "Suspensa", status: "suspended", closed_at: new Date(AGORA - 2 * DIA).toISOString() },
     { id: "99999999-9999-4999-8999-999999999992", name: "De hoje", status: "canceled", closed_at: new Date(AGORA).toISOString() },
     { id: "99999999-9999-4999-8999-999999999993", name: "Ativa", status: "active", closed_at: null },
   ],
@@ -25,4 +26,19 @@ test("lojasEncerradasAte: todas as encerradas até a data, além do teto de 1.00
   assert.equal(new Set(lojas.map((l) => l.id)).size, 1002);
   assert.deepEqual([lojas[0].nome, lojas[0].suspensa, lojas[0].encerradaEm.getTime()], ["Suspensa", true, AGORA - 2 * DIA]);
   assert.ok(lojas.slice(1).every((l) => !l.suspensa && l.nome.startsWith("Loja ")));
+});
+
+test("reativarLoja: volta só ela; a que começou a ser apagada o banco recusa, a que já saiu não volta, e as duas coisas são ditas", async () => {
+  const { reativarLoja } = await import("./encerramentos");
+  const filtros: Record<string, string>[] = [];
+  mundo.recusar = ({ url }) => (filtros.push(Object.fromEntries(url.searchParams)), false);
+  assert.equal(await reativarLoja(SUSPENSA), null);
+  assert.deepEqual(filtros, [{ id: `eq.${SUSPENSA}`, tenant_id: `eq.${SUSPENSA}`, select: "id" }]);
+  assert.deepEqual(mundo.escritas, [{ metodo: "PATCH", tabela: "organizations", corpo: { status: "active", suspended_at: null } }]);
+  assert.deepEqual(await reativarLoja("99999999-9999-4999-8999-999999999990"), { status: 404, mensagem: "Loja não encontrada." });
+
+  mundo.recusar = () => ({ code: "EN002", message: "loja sendo apagada: nao volta a active" });
+  assert.deepEqual(await reativarLoja(SUSPENSA), { status: 409, mensagem: "Esta loja começou a ser apagada, e o que saiu não volta. Exclua de novo para terminar." });
+  mundo.recusar = () => ({ code: "XX000", message: "fora" });
+  assert.deepEqual(await reativarLoja(SUSPENSA), { status: 500, mensagem: "fora" });
 });
