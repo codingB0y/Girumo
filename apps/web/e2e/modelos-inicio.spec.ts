@@ -171,6 +171,22 @@ for (const largura of [360, 390, 768, 1280]) {
   });
 }
 
+test("o desenho dos ícones não ocupa lugar nem engole toque no alto da página", async ({ page }) => {
+  for (const caminho of [PAGINA, `/s/${ENDERECO_C}/loja`, `${PAGINA}/produto/p-990001`]) {
+    expect((await page.goto(caminho))?.status(), caminho).toBe(200);
+    const achado = await page.evaluate(() => {
+      const caixa = document.querySelector("svg.defs")!.getBoundingClientRect();
+      // Sem nada posicionado por cima (o cabeçalho e a capa cobrem hoje), o que sobrar do desenho recebe o toque. São
+      // os 300×150 px de um `<svg>` sem tamanho.
+      for (const e of document.body.querySelectorAll<HTMLElement>(":not(.defs)")) e.style.setProperty("position", "static", "important");
+      let noDesenho = 0;
+      for (let x = 5; x < 300; x += 10) for (let y = 5; y < 150; y += 5) if (document.elementFromPoint(x, y)?.closest("svg.defs")) noDesenho++;
+      return { largura: caixa.width, altura: caixa.height, noDesenho };
+    });
+    expect(achado, caminho).toEqual({ largura: 0, altura: 0, noDesenho: 0 });
+  }
+});
+
 test("o toque carrega o vídeo dentro da moldura; a sacola abre pela rota real; categorias, blog e dados da busca", async ({ page }) => {
   await page.goto(PAGINA);
   await page.getByRole("button", { name: /Os pacotes/ }).click();
