@@ -3,21 +3,26 @@
 import React, { useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, ImagePlus, X } from "lucide-react";
 
-import { focarDepois, SECUNDARIO } from "@/components/painel/modelos/formulario";
+import { ENTRADA, focarDepois, SECUNDARIO } from "@/components/painel/modelos/formulario";
 import { FOTO_ACEITA, problemaDaImagem } from "@/lib/bio/editor-perfil";
 import { urlDaImagem } from "@/lib/bio/render/partes";
 import { uploadMediaFile } from "@/lib/media-upload-client";
+import { ALT_MAX } from "@/lib/modelos/rico/blocos";
 
 /** O mesmo teto do servidor (`FOTOS_DO_PRODUTO_MAX`, em store-products). */
 const MAXIMO = 8;
 const BOTAO =
   "grid h-11 w-11 place-items-center rounded-lg text-slate-600 hover:bg-canvas-100 hover:text-volt-950 disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-cobalt-500";
 
-/** As fotos da loja para o produto: enviar, mudar a ordem, tirar ou voltar para as da Yampi. */
-export function FotosDoProduto({ fotos, aoMudar }: {
+/** As fotos da loja para o produto: enviar, mudar a ordem, descrever, tirar ou voltar para as da Yampi. */
+export function FotosDoProduto({ fotos, nome, descricoes, aoMudar, aoDescrever }: {
   fotos: readonly string[];
+  /** Foto sem descrição leva este nome e a posição. */
+  nome: string;
+  descricoes: Readonly<Record<string, string>>;
   /** Recebe a mudança, não a lista: o envio termina depois, e o que mudou no meio fica. */
   aoMudar: (muda: (fotos: string[]) => string[]) => void;
+  aoDescrever: (id: string, texto: string) => void;
 }) {
   const entrada = useRef<HTMLInputElement>(null);
   const [enviando, setEnviando] = useState(false);
@@ -103,6 +108,32 @@ export function FotosDoProduto({ fotos, aoMudar }: {
         )}
       </div>
       {falha && <p role="alert" className="text-13 font-medium text-danger-700">{falha}</p>}
+      {fotos.length > 0 && (
+        <details className="rounded-lg border border-line-200">
+          <summary className="flex min-h-11 cursor-pointer items-center px-3 text-13 font-semibold text-volt-950 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-cobalt-500">
+            Descrição das fotos
+          </summary>
+          <div className="grid gap-3 border-t border-line-200 p-3">
+            <p className="text-13 text-slate-600">Escreva o que aparece em cada foto: é o que o Google lê e o que ouve quem não enxerga. Em branco, vai o nome do produto.</p>
+            {fotos.map((id, i) => (
+              <label key={id} className="grid grid-cols-[45px_1fr] items-start gap-x-3 gap-y-1 text-13 font-semibold text-volt-950">
+                <span className="col-span-2">{`Foto ${i + 1}`}</span>
+                {/* eslint-disable-next-line @next/next/no-img-element -- miniatura já vem pronta do otimizador */}
+                <img src={urlDaImagem(id, 256) ?? ""} alt="" className="h-14 w-[45px] rounded-md bg-canvas-100 object-cover" />
+                <textarea
+                  className={ENTRADA}
+                  rows={2}
+                  aria-label={`Descrição da foto ${i + 1}`}
+                  maxLength={ALT_MAX}
+                  placeholder={`${nome}, foto ${i + 1}`}
+                  value={descricoes[id] ?? ""}
+                  onChange={(e) => aoDescrever(id, e.target.value)}
+                />
+              </label>
+            ))}
+          </div>
+        </details>
+      )}
       <input
         ref={entrada}
         type="file"

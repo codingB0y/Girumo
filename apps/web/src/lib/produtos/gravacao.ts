@@ -6,9 +6,9 @@
 import type { Vitrine } from "@/lib/modelos/tipos";
 
 /** O que o formulário grava. `visivel: null` = não se mexeu: cada SKU guarda o seu. */
-export type Textos = Required<Pick<Vitrine, "resumo" | "selo" | "noKit" | "idades" | "video" | "nome" | "fotos" | "tituloNaBusca">> & {
-  visivel: boolean | null;
-};
+export type Textos = Required<
+  Pick<Vitrine, "resumo" | "selo" | "noKit" | "idades" | "video" | "nome" | "fotos" | "descricaoDasFotos" | "tituloNaBusca">
+> & { visivel: boolean | null };
 
 /** Teto de SKUs num pedido de ordem; a tela manda em partes e a rota recusa mais que isso. */
 export const ORDENS_POR_PEDIDO = 500;

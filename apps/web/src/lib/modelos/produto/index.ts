@@ -204,6 +204,9 @@ function fotoDe(f: { url: string; alt: string }, o: Parameters<typeof imagemDoPr
     : imagemDoProduto(f, o);
 }
 
+/** A foto com a descrição da loja (ou a da Yampi); sem ela, o nome do produto e a posição. */
+const descrita = (p: Produto, f: { url: string; alt: string }, n: number) => ({ url: f.url, alt: f.alt || `${p.cartao.nome}, foto ${n + 1}` });
+
 /** Os botões de um SKU: comprar e pôr na sacola; sem pagamento, a conversa; sem estoque, a reposição ou o aviso. */
 function botoes(c: ContextoDaPagina, p: Produto, i: number, marcas: readonly Trocas[]): string {
   const sku = p.skus[i]!;
@@ -379,7 +382,7 @@ function trilho(c: ContextoDaPagina, p: Produto, todas: readonly string[], i: nu
   const botoesDasFotos = fotos
     .map((f) => {
       const n = todas.indexOf(f.url);
-      const img = fotoDe(f, { carregamento: "lazy", largura: 640, altura: 640, sizes: "(min-width:600px) 400px, 70vw" });
+      const img = fotoDe(descrita(p, f, n), { carregamento: "lazy", largura: 640, altura: 640, sizes: "(min-width:600px) 400px, 70vw" });
       return img ? `<button type="button" popovertarget="f-${n}" aria-label="Ampliar a foto ${n + 1}">${img}</button>` : "";
     })
     .join("");
@@ -539,7 +542,7 @@ function janelasDasFotos(p: Produto, todas: readonly string[]): string {
   const porUrl = new Map(p.skus.flatMap((s) => s.fotos).map((f) => [f.url, f]));
   return todas
     .map((url, n) => {
-      const img = fotoDe(porUrl.get(url)!, { carregamento: "lazy", sizes: "(min-width:600px) 560px, 92vw" });
+      const img = fotoDe(descrita(p, porUrl.get(url)!, n), { carregamento: "lazy", sizes: "(min-width:600px) 560px, 92vw" });
       return img ? `<div class="lb" id="f-${n}" popover role="dialog" aria-label="Foto ampliada">${img}${fechar(`f-${n}`, "Fechar a foto")}</div>` : "";
     })
     .join("");

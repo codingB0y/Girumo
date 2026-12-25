@@ -247,6 +247,15 @@ test("galeria: fotos iguais em várias variações saem uma vez, com os SKUs tod
   assert.match(modeloProduto.script!, /split\(" "\)/);
 });
 
+test("galeria: a foto grande e a pequena levam a mesma descrição; sem ela, o nome do produto e a posição", () => {
+  const fotos = [{ url: "https://loja-exemplo.com.br/a.jpg", alt: 'Vestido "azul"' }, { url: "https://loja-exemplo.com.br/b.jpg", alt: "" }];
+  const html = corpo({ produtos: [sku("u1", { fotos })] });
+  const altDe = (trecho: string) => [...trecho.matchAll(/ alt="([^"]*)"/g)].map((m) => m[1]);
+  const esperado = ["Vestido &quot;azul&quot;", `${sku("u1").nome}, foto 2`];
+  assert.deepEqual(altDe(secao(html, "galeria")), esperado);
+  assert.deepEqual([0, 1].flatMap((n) => altDe(html.slice(html.indexOf(`id="f-${n}"`)).split("</div>")[0]!)), esperado);
+});
+
 test("a frase embaixo das fotos pode ser do produto, empresta entre variações e aparece até sem foto", () => {
   const legenda = (o: Cenario) => [...secao(corpo(o), "galeria").matchAll(/<p class="legenda">([\s\S]*?)<\/p>/g)].map((m) => m[1]);
   const com = (o: Record<string, unknown>, produtos = [sku("u1")]) => legenda({ produtos, conteudo: { ...BASE, galeria_nota: "Frase de todos.", extras: [extra(produtos[0]!.sku, o)] } });

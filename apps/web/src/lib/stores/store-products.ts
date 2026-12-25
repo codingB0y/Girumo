@@ -8,6 +8,7 @@ import { nomeDoProduto } from "@/lib/modelos/catalogo/produtos";
 import { produtosPorSlug, type ProdutosDoLink, type ProdutosDosAvisos } from "@/lib/modelos/avisos";
 import { fotosDaPagina, nomeDoSku } from "@/lib/modelos/catalogo/produtos";
 import { SEM_CATEGORIA, slugDaCategoria } from "@/lib/modelos/caminho";
+import { ALT_MAX } from "@/lib/modelos/rico/blocos";
 import type { ProdutoNaPagina, Vitrine } from "@/lib/modelos/tipos";
 import { ORDENS_POR_PEDIDO } from "@/lib/produtos/gravacao";
 import { rotulosDasVariacoes } from "@/lib/produtos/tela";
@@ -57,6 +58,7 @@ const numero = (v: number | string | null | undefined): number | null => (v === 
 const textoDaVitrine = (max: number) => z.string().trim().max(max).transform((t) => t || null).nullable().default(null);
 
 export const FOTOS_DO_PRODUTO_MAX = 8;
+const ID_DA_FOTO = z.string().max(600).regex(/^[A-Za-z0-9_-]+$/);
 
 /** O que a loja pode escrever. Estrito: preço, estoque ou qualquer chave de fora é recusada, não ignorada. */
 export const esquemaDaVitrine = z.strictObject({
@@ -69,10 +71,15 @@ export const esquemaDaVitrine = z.strictObject({
   nome: textoDaVitrine(60),
   tituloNaBusca: textoDaVitrine(120),
   fotos: z
-    .array(z.string().max(600).regex(/^[A-Za-z0-9_-]+$/))
+    .array(ID_DA_FOTO)
     .max(FOTOS_DO_PRODUTO_MAX)
     .refine((f) => new Set(f).size === f.length, { message: "Foto repetida." })
     .default([]),
+  descricaoDasFotos: z
+    .record(ID_DA_FOTO, z.string().trim().max(ALT_MAX))
+    .refine((d) => Object.keys(d).length <= FOTOS_DO_PRODUTO_MAX)
+    .transform((d) => Object.fromEntries(Object.entries(d).filter(([, texto]) => texto)))
+    .default({}),
   video: z
     .string()
     .trim()

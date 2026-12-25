@@ -143,7 +143,7 @@ test("vitrine sem `ordem`: o banco guarda a dele e a resposta traz o que ficou",
   assert.equal((await r.json()).vitrine.ordem, 30);
   assert.equal(escritas("store_products").length, 0);
   assert.deepEqual(rpcs("journey_product_showcase").map((c) => c.corpo), [
-    { p_tenant: LOJA, p_sku: "101", p_vitrine: { resumo: null, selo: "novo", ordem: null, visivel: true, noKit: [], idades: null, video: null, nome: null, fotos: [], tituloNaBusca: null } },
+    { p_tenant: LOJA, p_sku: "101", p_vitrine: { resumo: null, selo: "novo", ordem: null, visivel: true, noKit: [], idades: null, video: null, nome: null, fotos: [], descricaoDasFotos: {}, tituloNaBusca: null } },
   ]);
 });
 
@@ -256,6 +256,18 @@ test("vitrine: aba antiga sem `nome`, `fotos` e `tituloNaBusca` não apaga o que
   ]);
 });
 
+test("vitrine: a descrição da foto fica quando a aba antiga não a manda, e sai junto com a foto", async () => {
+  const descricaoDasFotos = { [midia("a")]: "Vestido azul", [midia("b")]: "Vestido rosa" };
+  banco["GET /rest/v1/store_products"] = [200, [{ ...LINHA, showcase: { fotos: [midia("a"), midia("b")], descricaoDasFotos } }]];
+  banco["POST /rest/v1/rpc/journey_product_showcase"] = [200, {}];
+  assert.equal((await patch({ selo: "novo" })).status, 200);
+  assert.equal((await patch({ nome: null, fotos: [midia("b")], tituloNaBusca: null })).status, 200);
+  assert.equal((await patch({ nome: null, fotos: [midia("b")], tituloNaBusca: null, descricaoDasFotos: { [midia("a")]: "x", [midia("b")]: " De costas " } })).status, 200);
+  assert.equal((await patch({ nome: null, fotos: [midia("b")], tituloNaBusca: null, descricaoDasFotos: {} })).status, 200);
+  const gravadas = rpcs("journey_product_showcase").map((c) => (c.corpo as { p_vitrine: Record<string, unknown> }).p_vitrine);
+  assert.deepEqual(gravadas.map((v) => v.descricaoDasFotos), [descricaoDasFotos, { [midia("b")]: "Vestido rosa" }, { [midia("b")]: "De costas" }, {}]);
+});
+
 test("vitrine: foto nova só entra se for da biblioteca da loja; a que já estava não é conferida de novo", async () => {
   banco["GET /rest/v1/store_products"] = [200, [{ ...LINHA, showcase: { fotos: [midia("a")] } }]];
   banco["POST /rest/v1/rpc/journey_product_showcase"] = [200, {}];
@@ -268,9 +280,13 @@ test("vitrine: foto nova só entra se for da biblioteca da loja; a que já estav
   assert.equal(lida.url.searchParams.get("tenant_id"), `eq.${LOJA}`);
 });
 
-test("vitrine: nome ou título longo, foto repetida, foto demais ou endereço no lugar do id recusam o pedido", async () => {
+test("vitrine: nome, título ou descrição longa, foto repetida, foto demais ou endereço no lugar do id recusam o pedido", async () => {
   const nove = Array.from({ length: 9 }, (_, i) => midia(String(i)));
-  for (const corpo of [{ nome: "x".repeat(61) }, { tituloNaBusca: "x".repeat(121) }, { fotos: [midia("a"), midia("a")] }, { fotos: nove }, { fotos: ["https://evil.example/a.jpg"] }]) {
+  const descricoes = [{ [midia("a")]: "x".repeat(501) }, { "https://evil.example/a.jpg": "x" }, Object.fromEntries(nove.map((id) => [id, "x"]))];
+  for (const corpo of [
+    { nome: "x".repeat(61) }, { tituloNaBusca: "x".repeat(121) }, { fotos: [midia("a"), midia("a")] }, { fotos: nove }, { fotos: ["https://evil.example/a.jpg"] },
+    ...descricoes.map((descricaoDasFotos) => ({ descricaoDasFotos })),
+  ]) {
     assert.equal((await patch(corpo)).status, 400, JSON.stringify(corpo));
   }
   assert.equal(escritas("store_products").length, 0);
