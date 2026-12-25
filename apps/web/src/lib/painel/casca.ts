@@ -47,6 +47,8 @@ export function romaneioDoPlano(sub: AssinaturaResumo): string {
   if (!data) return plano;
   if (sub?.status === "trialing") return `${plano} · teste até ${data}`;
   if (sub?.cancel_at_period_end) return `${plano} · até ${data}`;
+  // `unpaid` é boleto a compensar ou cobrança que falhou: nos dois, Configurações diz outra coisa.
+  if (sub?.status !== "active") return plano;
   return `${plano} · renova ${data}`;
 }
 
