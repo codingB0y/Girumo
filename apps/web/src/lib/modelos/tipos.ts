@@ -37,8 +37,8 @@ export type Campo =
   /** `proporcao` e `minimo` (px) são conferidos no envio da foto. */
   /** `semCorte` (print de conversa, altura livre): nunca é cortada e só a largura mínima vale. */
   | (Base & { tipo: "foto"; proporcao: readonly [number, number]; minimo: readonly [number, number]; semCorte?: true })
-  /** Link do YouTube, do Vimeo ou de um .mp4/.webm já hospedado. */
-  | (Base & { tipo: "video" })
+  /** Link do YouTube, do Vimeo ou de um .mp4/.webm já hospedado. `so: "arquivo"`: só o último. */
+  | (Base & { tipo: "video"; so?: "arquivo" })
   /** `so: "artigo"`: o editor só oferece os artigos no ar, e o valor é um link `pagina`. */
   | (Base & { tipo: "link"; so?: "artigo" })
   | (Base & { tipo: "liga" })

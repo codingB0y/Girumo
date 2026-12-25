@@ -14,10 +14,7 @@ export function avisoDeFotoPequena(foto: Dimensoes, minimo: readonly [number, nu
   return `${tamanhos} Na página ela pode ficar borrada.`;
 }
 
-/** O que gravar para o que foi digitado: o endereço normalizado, "" para vazio, null para link recusado. */
-export function linkDoVideo(texto: string): string | null {
-  return texto.trim() ? (lerVideo(texto)?.href ?? null) : "";
-}
+export { linkDoVideo } from "@/lib/modelos/campos";
 
 export type CapaDoVideo = { tipo: "youtube"; src: string } | { tipo: "caixa"; nome: string };
 

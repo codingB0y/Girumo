@@ -18,15 +18,15 @@ export function CampoVideo({ campo, caminho, valor, form }: Props) {
   // Mudou por fora (desfazer, reordenar): a caixa acompanha. O que veio do próprio texto não a reescreve.
   if (valor !== visto) {
     setVisto(valor);
-    if (linkDoVideo(texto) !== valor) setTexto(valor);
+    if (linkDoVideo(texto, campo.so) !== valor) setTexto(valor);
   }
-  const recusado = linkDoVideo(texto) === null;
+  const recusado = linkDoVideo(texto, campo.so) === null;
   const erro = form.erros.get(caminho);
   const capa = recusado ? null : capaDoVideo(valor);
 
   function digitar(novo: string) {
     setTexto(novo);
-    const link = linkDoVideo(novo);
+    const link = linkDoVideo(novo, campo.so);
     if (link !== null) form.aplicar((c) => mudarCampo(c, caminho, link), caminho);
   }
 
@@ -44,8 +44,9 @@ export function CampoVideo({ campo, caminho, valor, form }: Props) {
       />
       {recusado && (
         <p id={`${id}-recusado`} role="alert" className="break-words text-13 font-medium text-danger-700">
-          Este link não serve. Use um do YouTube, do Vimeo ou de um arquivo .mp4 ou .webm já hospedado no site da loja. Exemplo:
-          https://www.youtube.com/watch?v=XXXXXXXXXXX
+          {campo.so
+            ? "Este link não serve. Use o de um arquivo .mp4 ou .webm já hospedado no site da loja."
+            : "Este link não serve. Use um do YouTube, do Vimeo ou de um arquivo .mp4 ou .webm já hospedado no site da loja. Exemplo: https://www.youtube.com/watch?v=XXXXXXXXXXX"}
         </p>
       )}
       <p id={`${id}-dica`} className="text-13 text-slate-600">

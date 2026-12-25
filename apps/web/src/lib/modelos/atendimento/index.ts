@@ -6,6 +6,7 @@ import { escapeHtml } from "@/lib/campaigns/entry-page";
 
 import { botao, chatDaPagina, dadosDoVideo } from "../chat-na-pagina";
 import { rodape } from "../grupo-vip";
+import { CSS_DO_LACO, dadosDoLaco } from "../laco";
 import { logoSobre } from "../marca";
 import { ancora, imagemDaFoto, itens, parte, srcsetDaFoto, texto, textoCru } from "../partes";
 import type { ContextoDaPagina, ItemDeLista, Modelo } from "../tipos";
@@ -170,8 +171,10 @@ function aLoja(c: ContextoDaPagina): string {
   const titulo = textoCru(c.conteudo, "loja_titulo");
   const video = dadosDoVideo(c, textoCru(c.conteudo, "loja_video"), titulo, foto?.src ?? "");
   const img = imagemDaFoto(foto, { sizes: "(min-width:800px) 440px, 92vw", carregamento: "lazy", largura: 540, altura: 960 });
+  const laco = img && dadosDoLaco(c, textoCru(c.conteudo, "loja_previa"));
+  const pausa = laco && '<button type="button" class="ver-loja" data-pausa aria-pressed="false" aria-label="Pausar o vídeo" hidden></button>';
   const figura = img
-    ? `<figure class="foto">${img}${video ? `<button type="button" class="ver-loja"${video}><span>${ico("i-play")}</span><span class="sr">Assistir ao vídeo da loja</span></button>` : ""}</figure>`
+    ? `<figure class="foto"${laco}>${img}${video ? `<button type="button" class="ver-loja"${video}><span>${ico("i-play")}</span><span class="sr">Assistir ao vídeo da loja</span></button>` : pausa}</figure>`
     : "";
   const garantias = itens(c, "garantias")
     .map((g, i) => `<li>${ico(ICONES_DAS_GARANTIAS[i % ICONES_DAS_GARANTIAS.length])}<div><b>${texto(g, "titulo")}</b><p>${texto(g, "texto")}</p></div></li>`)
@@ -356,6 +359,7 @@ export const modeloAtendimento: Modelo = {
       podeEsconder: true,
       campos: [
         { id: "loja_foto", nome: "Foto da loja", tipo: "foto", proporcao: [9, 16], minimo: [540, 960], opcional: true },
+        { id: "loja_previa", nome: "Prévia sem som", tipo: "video", so: "arquivo", opcional: true, ajuda: "Arquivo .mp4 ou .webm de poucos segundos. Passa sozinho sobre a foto da loja, sem som." },
         { id: "loja_video", nome: "Vídeo da loja", tipo: "video", opcional: true },
         { id: "loja_titulo", nome: "Título", tipo: "texto", max: 60 },
         { id: "loja_rua", nome: "Rua e número", tipo: "texto", max: 120 },
@@ -406,7 +410,7 @@ export const modeloAtendimento: Modelo = {
     { id: "rodape", nome: "Rodapé", campos: [{ id: "razao_social", nome: "Razão social", tipo: "texto", max: 120, opcional: true }] },
   ],
   exemplo: EXEMPLO,
-  css: CSS,
+  css: CSS + CSS_DO_LACO,
   script: SCRIPT,
   corpo(c) {
     const fatos = itens(c, "fatos")
