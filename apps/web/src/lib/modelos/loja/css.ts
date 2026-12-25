@@ -75,7 +75,7 @@ footer .rodape-link a::after{content:"";position:absolute;inset:-13px 0}
 .player:popover-open{display:flex;flex-direction:column}
 .player::backdrop{background:rgb(4 10 20 / .92)}
 .player video,.player iframe{flex:1;width:100%;min-height:0;height:100%;border:0;object-fit:contain;background:#000}
-.pbar{display:flex;align-items:center;gap:12px;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px))}
+.pbar{display:flex;align-items:center;gap:12px;min-height:74px;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px))}
 .pbar .pr{flex:1;min-width:0}
 .pbar .pr b{display:block;font-size:16px;line-height:1.2}
 .pbar .pr small{color:color-mix(in srgb,var(--claro) 80%,transparent);font-size:12.5px}

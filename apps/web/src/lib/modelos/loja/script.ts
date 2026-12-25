@@ -3,6 +3,7 @@
  * destaque abre, os vídeos, a janela de tamanhos e a contagem do produto visto. Sem ele, links, janelas e botões
  * funcionam. Estático, sem dado de loja.
  */
+import { SCRIPT_DA_JANELA } from "../janela-do-video";
 import { SCRIPT_DO_MENU } from "./menu";
 
 export const SCRIPT = `(function () {
@@ -44,6 +45,8 @@ ${SCRIPT_DO_MENU}
     if (alvo) alvo.open = true;
   });
 
+${SCRIPT_DA_JANELA}
+
   // Com um produto só a etiqueta conta a visita a ele; com vários, é aqui, uma vez por produto, ao abrir a janela dele.
   var skus = todos("[data-girumo-produto]").map(function (e) { return e.getAttribute("data-girumo-produto"); });
   var varios = skus.some(function (s) { return s !== skus[0]; }), vistos = {};
@@ -57,17 +60,7 @@ ${SCRIPT_DO_MENU}
     window.Girumo.evento("produto", { produto: sku });
   }
   d.addEventListener("toggle", function (e) {
-    var j = e.target;
-    if (!j.matches || !j.matches(".player,.escolha")) return;
-    var v = j.querySelector("video"), q = j.querySelector("iframe");
-    if (e.newState !== "open") {
-      // Escondido, o vídeo continuaria tocando.
-      if (v) v.pause();
-      if (q) q.src = q.src;
-      return;
-    }
-    if (v) v.play().catch(function () {});
-    var sku = j.getAttribute("data-ver");
+    var sku = e.newState === "open" && e.target.getAttribute && e.target.getAttribute("data-ver");
     if (sku && varios) contar(sku, 0);
   }, true);
   // A janela cobre a página: o Tab não sai de dentro dela.

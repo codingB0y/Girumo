@@ -415,7 +415,7 @@ function conta(c: ContextoDaPagina, p: Produto, marcas: readonly Trocas[], daPag
     `${porSku(p, (i) => tag("p", ' class="nota"', frase(c, "conta_nota", marcas[i]!)))}</div>`);
 }
 
-function prova(c: ContextoDaPagina, marcas: Trocas) {
+function prova(c: ContextoDaPagina, marcas: Trocas, pe: string) {
   const figuras = itens(c, "prova_fotos")
     .map((f, i) => {
       const img = imagemDaFoto(c.foto(`prova_fotos.${i}.foto`), { sizes: "(min-width:600px) 180px, 30vw", carregamento: "lazy", largura: 720, altura: 900 });
@@ -432,7 +432,7 @@ function prova(c: ContextoDaPagina, marcas: Trocas) {
     botao =
       `<button class="cliente" type="button" popovertarget="v-cliente" aria-label="Ver o vídeo: ${titulo}">${img}` +
       `<span><b>${titulo}</b>${tag("small", "", nota)}<i aria-hidden="true">▶</i></span></button>`;
-    janela = `<div class="player" id="v-cliente" popover role="dialog" aria-label="${titulo}">${fechar("v-cliente", "Fechar vídeo")}${videoDoCampo(c, "cliente_video", { titulo: textoCru(c.conteudo, "cliente_titulo") || "Vídeo" })}</div>`;
+    janela = `<div class="player" id="v-cliente" popover role="dialog" aria-label="${titulo}">${fechar("v-cliente", "Fechar vídeo")}${videoDoCampo(c, "cliente_video", { titulo: textoCru(c.conteudo, "cliente_titulo") || "Vídeo" })}${pe}</div>`;
   }
   if (!figuras && !botao) return { html: "", janela: "" };
   const olho = frase(c, "prova_olho", marcas);
@@ -486,11 +486,14 @@ function barra(c: ContextoDaPagina, p: Produto | null, marcas: readonly Trocas[]
     }));
 }
 
-function janelaDoVideo(c: ContextoDaPagina, p: Produto | null, marcas: readonly Trocas[]): string {
+/** O rodapé das janelas de vídeo, igual em todas: o produto e o botão dele. */
+const peDoVideo = (c: ContextoDaPagina, p: Produto, marcas: readonly Trocas[]): string =>
+  porSku(p, (i) =>
+    `<div class="pbar"><div class="pr"><b>${escapeHtml(p.cartao.nome)}</b><small>${trechos(c, "video_legenda", marcas[i]!).join(" · ")}</small></div>${botaoCurto(c, p, i)}</div>`);
+
+function janelaDoVideo(c: ContextoDaPagina, p: Produto | null, pe: string): string {
   if (!p || !temVideo(p.cartao.vitrine.video)) return "";
   const nome = escapeHtml(p.cartao.nome);
-  const pe = porSku(p, (i) =>
-    `<div class="pbar"><div class="pr"><b>${nome}</b><small>${trechos(c, "video_legenda", marcas[i]!).join(" · ")}</small></div>${botaoCurto(c, p, i)}</div>`);
   return (
     `<div class="player" id="v-kit" popover role="dialog" aria-label="Vídeo: ${nome}">${fechar("v-kit", "Fechar vídeo")}` +
     `${videoDoCampo(c, "video", { titulo: `Vídeo: ${p.cartao.nome}` }, { video: p.cartao.vitrine.video })}${pe}</div>`
@@ -592,7 +595,8 @@ const PARTES: readonly Parte[] = [
       { ...t("conta_nota", "Observação", 200, PROMESSA), ajuda: "{ordinal} (23º ou 23ª) e {sobram} são calculados. {um}, {varias}, {no}, {do} e {os_outros} seguem a palavra do produto." },
     ],
   },
-  DA_LOJA("loja"),
+  // Aqui o rodapé dos vídeos é o do produto.
+  { ...DA_LOJA("loja"), campos: DA_LOJA("loja").campos.filter((f) => f.id !== "loja_video_rodape") },
   {
     id: "prova", nome: "Envios e clientes", podeEsconder: true,
     campos: [
@@ -664,8 +668,9 @@ export const modeloProduto: Modelo = {
 
     const oQueVem = p ? galeria(cx, p, marcas, daPagina, todas) : "";
     const contas = p ? conta(cx, p, marcas, daPagina) : "";
-    const loja = aLoja(cx, daPagina);
-    const envios = prova(cx, daPagina);
+    const pe = p ? peDoVideo(cx, p, marcas) : undefined;
+    const loja = aLoja(cx, daPagina, pe);
+    const envios = prova(cx, daPagina, pe ?? "");
     const perguntas = duvidas(cx, daPagina);
     const outros = parecidos(cx, p);
     const vende = Boolean(p) && (c.modo === "previa" || p!.skus.some((s) => s.temEstoque && comprar(c, s.sku, {}, "x")));
@@ -674,7 +679,7 @@ export const modeloProduto: Modelo = {
     const semVenda = !p?.cartao.temEstoque;
     const meio = [semVenda ? outros : "", oQueVem, contas, loja.html, envios.html, perguntas, semVenda ? "" : outros].join("");
     const janelas =
-      janelaDoVideo(cx, p, marcas) + (p ? janelasDasFotos(p, todas) : "") + envios.janela + loja.janela;
+      janelaDoVideo(cx, p, pe ?? "") + (p ? janelasDasFotos(p, todas) : "") + envios.janela + loja.janela;
     const gaveta = !vende ? "" : gavetaCompleta(cx);
     const rodapeDaPagina = rodape(cx, daPagina);
     const pagina =
