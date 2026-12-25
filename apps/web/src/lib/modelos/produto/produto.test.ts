@@ -435,3 +435,29 @@ test("variação só com o plural pega o par inteiro de outra", () => {
   const conta = texto(secao(corpo({ produtos: VARIOS.slice(1), conteudo }), "conta"));
   assert.match(conta, /os outros 9 conjuntos/);
 });
+
+const CONTADOS = { status_agora: "{n} abriram agora", status_hoje: "{n} viram hoje" };
+const semContados = Object.fromEntries(Object.entries(BASE).filter(([k]) => !(k in CONTADOS))) as Conteudo;
+
+test("quem viu: as frases vão na linha de cima de quem tem estoque; em branco, a página é a de antes", () => {
+  const com = corpo({ conteudo: { ...BASE, ...CONTADOS } });
+  assert.match(com, /<p class="status" data-agora="\{n\} abriram agora" data-hoje="\{n\} viram hoje"><i aria-hidden="true"><\/i><span>/);
+  assert.equal(corpo({ conteudo: { ...BASE, status_agora: "", status_hoje: "" } }), corpo({ conteudo: semContados }));
+  assert.doesNotMatch(corpo({ conteudo: semContados }), /data-agora|data-hoje/);
+});
+
+test("quem viu: sem linha de cima escrita o lugar fica guardado, e no esgotado não há o que contar", () => {
+  const semLinha = corpo({ conteudo: { ...BASE, status: "", ...CONTADOS } });
+  assert.match(semLinha, /<p class="status espera" data-agora=[^>]*><i aria-hidden="true"><\/i><span><\/span><\/p>/);
+  const esgotado = corpo({ produtos: [sku("u1", { temEstoque: false })], conteudo: { ...BASE, ...CONTADOS } });
+  assert.doesNotMatch(esgotado, /data-agora|data-hoje/);
+});
+
+test("quem viu: a prévia do editor não leva as frases, então não há pedido", () => {
+  assert.doesNotMatch(corpo({ modo: "previa", conteudo: { ...BASE, ...CONTADOS } }), /data-agora|data-hoje/);
+});
+
+test("o exemplo traz as duas frases", () => {
+  assert.match(String(BASE.status_agora), /\{n\}/);
+  assert.match(String(BASE.status_hoje), /\{n\}/);
+});
