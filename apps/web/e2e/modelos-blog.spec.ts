@@ -437,7 +437,8 @@ test("artigo: a abertura com negrito e link, e o continue lendo com o mesmo assu
     ["irmao-a", "vitrine ", "02/01/2026"], ["irmao-b", "VITRINE", "01/01/2026"],
     ["outro-a", "Estoque", "05/01/2026"], ["outro-b", "Estoque", "04/01/2026"], ["outro-c", "Estoque", "03/01/2026"],
   ];
-  const { id: _id, ...molde } = base;
+  const molde = { ...base };
+  delete molde.id;
   ok(
     await banco
       .from("site_pages")
