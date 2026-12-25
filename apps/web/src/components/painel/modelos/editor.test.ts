@@ -5,6 +5,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { iniciarHistorico } from "@/lib/modelos/editor";
 import type { RespostaDoEditor } from "@/lib/modelos/painel-api";
+import { modeloInicio } from "@/lib/modelos/inicio";
+import { modeloLoja } from "@/lib/modelos/loja";
+import { modeloProduto } from "@/lib/modelos/produto";
 import { modeloDeTeste } from "@/lib/modelos/teste/modelo-de-teste";
 
 import { TelaDoEditor } from "./editor";
@@ -138,4 +141,30 @@ test("resposta do PATCH", () => {
   assert.deepEqual(lerRespostaDoPatch(409, { error: "O modelo não está disponível." }), { tipo: "falhou", mensagem: "O modelo não está disponível." });
   assert.deepEqual(lerRespostaDoPatch(500, null), { tipo: "falhou", mensagem: null });
   assert.deepEqual(lerRespostaDoPatch(200, {}), { tipo: "falhou", mensagem: null });
+});
+
+// ---- brinde recusado (F3) ----
+
+function comBrinde(modelo: typeof modeloLoja, parte: string, brindeRecusado?: RespostaDoEditor["brindeRecusado"]): string {
+  return html({
+    modelo,
+    resposta: { ...RESPOSTA, pagina: { ...RESPOSTA.pagina, modelo: modelo.id }, ...(brindeRecusado ? { brindeRecusado } : {}) },
+    rascunho: iniciarHistorico({ conteudo: modelo.exemplo, escondidas: [] }).atual,
+  }, parte);
+}
+const AVISO = /Tem um brinde cadastrado na Yampi/;
+
+test("brinde recusado: o aviso fica na parte do brinde e na da sacola", () => {
+  assert.match(comBrinde(modeloLoja, "brinde", "desativado"), /Tem um brinde cadastrado na Yampi, mas ele está desligado lá\. Ligue na Yampi e ele aparece aqui em até 10 minutos\./);
+  for (const modelo of [modeloLoja, modeloInicio, modeloProduto]) assert.match(comBrinde(modelo, "gaveta", "prazo"), /fora das datas/);
+  assert.match(comBrinde(modeloLoja, "brinde", "produto"), /esgotado ou saiu do catálogo/);
+  for (const motivo of ["regra", "quantidade", "tipo", "valor", "restricao"] as const) {
+    assert.match(comBrinde(modeloLoja, "brinde", motivo), /A regra dele na Yampi é de um tipo que a página ainda não mostra\./);
+  }
+});
+
+test("brinde recusado: nada muda nas outras partes, sem recusa ou em modelo sem brinde", () => {
+  assert.doesNotMatch(comBrinde(modeloLoja, "topo", "desativado"), AVISO);
+  assert.doesNotMatch(comBrinde(modeloLoja, "brinde"), AVISO);
+  assert.doesNotMatch(comBrinde({ ...modeloLoja, mostraBrinde: false }, "brinde", "desativado"), AVISO);
 });

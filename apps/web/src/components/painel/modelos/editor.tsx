@@ -12,6 +12,7 @@ import { campoDoErro, errosPorParte, idDoCampo, parteDoCampo } from "@/lib/model
 import { cn } from "@/lib/utils";
 
 import { AcoesDePublicacao } from "./acoes-de-publicacao";
+import { AvisoDoBrinde } from "./aviso-do-brinde";
 import { CamposDaParte } from "./campos";
 import { dadosDosAvisos, focarDepois, SECUNDARIO, type Formulario } from "./formulario";
 import { FolhasDePublicacao } from "./folhas-de-publicacao";
@@ -358,6 +359,7 @@ export function TelaDoEditor({ editor, selecao, aba, largura, aoEscolherParte, a
               {escondida ? "Mostrar esta parte" : "Esconder esta parte"}
             </button>
           )}
+          {modelo.mostraBrinde && <AvisoDoBrinde parte={parte.id} motivo={resposta.brindeRecusado} />}
           <div className="mt-4">
             <CamposDaParte campos={parte.campos} conteudo={rascunho.conteudo} form={form} />
           </div>
