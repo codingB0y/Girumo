@@ -66,7 +66,7 @@ rodarem suítes diferentes:
 | Banco | Supabase **próprio do run**, dentro do runner | Supabase de **dev** |
 | Segredos | nenhum | `E2E_*` |
 | Trava merge | sim | não |
-| Teto da integração / do job | 3 min / 25 min | 10 min / 45 min |
+| Teto da integração / do job | 3 min / 35 min | 10 min / 45 min |
 
 **Por que o PR tem banco próprio** (24/12/2026): todos os PRs dividiam o banco de dev, com uma
 loja de teste só. Sozinho o job falhava em 4 de 60 runs; com dois juntos, em 6 de 20, porque o
