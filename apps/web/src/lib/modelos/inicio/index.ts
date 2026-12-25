@@ -22,6 +22,7 @@ import { acabou, atalhosDaLoja, avisos, campo, CAMPO_TEXTO_GAVETA, foto, modeloL
 import { prateleirasDaLoja } from "../loja/prateleiras";
 import {
   ancora, destinoDoLink, imagemDaFoto, itens, ligado, linkDoCartao, parte, fotoDoCartao, produtosDoCampo, texto, textoCru, textoDaLinha, ligadoNaLinha,
+  mesDeAgora,
 } from "../partes";
 import { escaparMarcas, marcasEmHtml, textoPuro } from "../rico/marcas";
 import { gavetaCompleta, PARTE_DA_GAVETA, SCRIPT_DA_GAVETA } from "../loja/gaveta";
@@ -113,6 +114,7 @@ function marcas(c: ContextoDaPagina, escolhidos: ReadonlySet<string>): Trocas {
     menor_total: barato ? reais(barato.total) : "",
     menor_quantidade: barato ? barato.quantidade : "",
     menor_outros: fora ? reais(fora.valor) : "",
+    mes: mesDeAgora(),
   };
 }
 
@@ -430,7 +432,7 @@ const video = (id: string, nome: string): Campo => ({ id, nome, tipo: "video", o
 const cabecalho = (prefixo: string): Campo[] => [
   campo(`${prefixo}_olho`, "Linha de cima", 60), campo(`${prefixo}_titulo`, "Título", 90), campo(`${prefixo}_texto`, "Texto", 300, { opcional: true, linhas: 3 }),
 ];
-const AJUDA_DAS_CONTAS = "{menor}, {menor_nome}, {menor_total}, {menor_quantidade} e {menor_outros} são calculados pelo catálogo.";
+const AJUDA_DAS_CONTAS = "{menor}, {menor_nome}, {menor_total}, {menor_quantidade} e {menor_outros} são calculados pelo catálogo; {mes} é o mês de hoje.";
 
 export const modeloInicio: Modelo = {
   id: "inicio",

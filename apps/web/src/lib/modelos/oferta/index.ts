@@ -298,6 +298,7 @@ const frete = (c: ContextoDaPagina, lista: readonly Oferta[]) =>
     c,
     lista.filter((o) => o.estado === "comprar").map((o) => ({ nome: o.nome, skus: o.produtos.map((p) => p.sku) })),
     "Quanto fica o frete?",
+    "Seu CEP",
   );
 
 function topo(c: ContextoDaPagina, lista: readonly Oferta[], trocas: Trocas): string {
