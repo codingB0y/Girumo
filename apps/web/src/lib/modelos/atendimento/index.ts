@@ -41,10 +41,10 @@ function capaLarga(c: ContextoDaPagina, celular: Foto, larga: NonNullable<Foto>)
   // Cada tela tem o seu foco; o `<img>` é um só, então a do computador vale por uma regra de `@media`.
   const foco = larga.foco ? larga.foco.replace("f-", "fl-") : "fl-50-30";
   const img = imagemDaFoto(
-    { ...(celular ?? larga), foco: [celular?.foco, foco].filter(Boolean).join(" ") },
+    { ...(celular ?? larga), foco: [(celular ?? larga).foco, foco].filter(Boolean).join(" ") },
     { sizes: "100vw", carregamento: "prioridade", largura: 540, altura: 960 },
   );
-  const srcset = srcsetDaFoto(larga.src, "(min-width:1618px) 1100px, 68vw");
+  const srcset = srcsetDaFoto(larga.src, "(min-width:1618px) 1100px, max(68vw, 880px)");
   return `<figure class="capa"><picture><source media="(min-width:900px)"${srcset}>${img}</picture></figure>`;
 }
 

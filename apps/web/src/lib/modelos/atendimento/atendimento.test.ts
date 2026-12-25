@@ -155,3 +155,8 @@ test("o foco da foto larga vale no computador, e sem foto de celular a larga ser
   const sem = topo(html({ ...BASE, foto_capa: null, foto_capa_larga: { midia: "L1", alt: "b" } }));
   assert.match(sem, /<img class="fl-50-30"[^>]*src="[^"]*L1/);
 });
+
+test("sem foto de celular, o foco da larga vale nas duas telas", () => {
+  const h = topo(html({ ...BASE, foto_capa: null, foto_capa_larga: { midia: "L1", alt: "b", foco: { x: 1, y: 0.5 } } }));
+  assert.match(h, /<img class="f-100-50 fl-100-50"/);
+});
