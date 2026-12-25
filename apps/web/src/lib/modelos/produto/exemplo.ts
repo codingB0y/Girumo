@@ -45,11 +45,11 @@ export const EXEMPLO: Conteudo = {
   conta_olho: "Para quem revende",
   conta_titulo: "Vendendo a {revenda} {unidade}",
   conta_texto: "Valor sugerido pela loja. Quem decide o preço de venda é você.",
-  conta_sobra: "Margem por peça",
-  conta_paga: "O investimento volta na",
+  conta_sobra: "Margem por {um}",
+  conta_paga: "O investimento volta {no}",
   conta_peca: "peça",
   conta_lucro: "Margem bruta no pacote",
-  conta_nota: "Depois da {paga_em}ª, as outras {sobram} são margem. Frete e taxas não entram nesta conta.",
+  conta_nota: "Depois {do} {ordinal}, {os_outros} {sobram} {varias} são margem. Frete e taxas não entram nesta conta.",
 
   loja_olho: "Visite",
   loja_titulo: "Venha conhecer a {loja}.",
@@ -84,10 +84,10 @@ export const EXEMPLO: Conteudo = {
   duvidas_zap: "Ainda com dúvida? Escreva para a loja",
 
   parecidos_titulo: "Veja também",
-  fim_linha: "{kit} · {idades} · {preco_peca} cada",
+  fim_linha: "{kit} · {idades} · {preco_peca} {cada}",
   ver_todos_texto: "Ver o restante da loja",
   barra_titulo: "{total} o pacote",
-  barra_texto: "{preco_peca} cada · {kit}",
+  barra_texto: "{preco_peca} {cada} · {kit}",
   barra_botao: "Comprar",
   video_legenda: "{total} o pacote · {preco_peca} {unidade}",
 
@@ -117,5 +117,5 @@ export const PARECIDOS_DE_EXEMPLO: readonly ProdutoNaPagina[] = [4, 5].map((n) =
 
 /** O que a loja teria digitado sobre ele. */
 export const DETALHE_DE_EXEMPLO = {
-  pecas: "20", unidade: "cada peça", chamada: "Para começar a vender com pouco.", revenda: "R$ 35,00",
+  pecas: "20", unidade: "cada peça", unidade_curta: "cada", chamada: "Para começar a vender com pouco.", revenda: "R$ 35,00",
 };

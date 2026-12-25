@@ -6,11 +6,13 @@ import React, { useEffect, useState, type FormEvent } from "react";
 import { CampoDeFoto } from "@/components/painel/link-da-bio/campo-de-foto";
 import { urlDaImagem } from "@/lib/bio/render/partes";
 import { getPublicSiteUrl } from "@/lib/brand";
+import { montarContexto } from "@/lib/modelos/contexto";
 import type { RespostaDoEditor } from "@/lib/modelos/painel-api";
+import { buscaDoProduto } from "@/lib/modelos/produto/busca";
 import { buscaPadrao } from "@/lib/modelos/publicar";
 import type { Conteudo, Modelo } from "@/lib/modelos/tipos";
 
-import { ENTRADA, SECUNDARIO } from "./formulario";
+import { ENTRADA, produtosDaPrevia, produtosVisiveis, SECUNDARIO, type ProdutoDoEditor } from "./formulario";
 import { nomeDoFunil } from "./prontas";
 import { prefixoDoEndereco } from "./publicacao-regras";
 import type { Busca, Retorno } from "./use-publicacao";
@@ -23,6 +25,8 @@ type Props = {
   resposta: RespostaDoEditor;
   conteudo: Conteudo;
   escondidas: readonly string[];
+  /** `null` enquanto carrega. */
+  produtos: readonly ProdutoDoEditor[] | null;
   podeAgir: boolean;
   aoMudarEndereco: (caminho: string) => Promise<Retorno>;
   aoSalvarBusca: (busca: Busca) => Promise<Retorno>;
@@ -44,7 +48,7 @@ function Recado({ retorno }: { retorno: Retorno | null }) {
 }
 
 /** O que vale para a página toda: endereço, cara do link na busca e no WhatsApp, e o funil. */
-export function CartaoDaPagina({ modelo, resposta, conteudo, escondidas, podeAgir, aoMudarEndereco, aoSalvarBusca, aoMudarSujo }: Props) {
+export function CartaoDaPagina({ modelo, resposta, conteudo, escondidas, produtos, podeAgir, aoMudarEndereco, aoSalvarBusca, aoMudarSujo }: Props) {
   const { pagina, dominio, dominioDoSite, marca } = resposta;
   const salva = buscaSalva(pagina.busca);
   /** `null` = nada digitado: vale o que está salvo. */
@@ -68,7 +72,21 @@ export function CartaoDaPagina({ modelo, resposta, conteudo, escondidas, podeAgi
   const prefixo = prefixoDoEndereco({ site: getPublicSiteUrl(), endereco: resposta.endereco, dominio, dominioDoSite, caminho: pagina.caminho });
   const padrao = buscaPadrao({ modelo, conteudo, marca, escondidas });
   const imagem = b.imagem ?? padrao.imagem;
-  const miniatura = imagem ? urlDaImagem(imagem, 640) : null;
+  const daPagina = imagem ? urlDaImagem(imagem, 640) : null;
+  // Cada produto tem a busca dele: o cartão mostra a do primeiro (sem catálogo, a do exemplo), pela mesma função da página.
+  const porProduto = modelo.filhos === "produto";
+  const doProduto = porProduto
+    ? buscaDoProduto(
+        { titulo: padrao.titulo, descricao: padrao.descricao, imagem: daPagina, indexar: false, canonica: null },
+        montarContexto({
+          modelo, modo: "previa", conteudo, marca, lugar: { uso: "girumo", loja: resposta.endereco ?? "loja" }, escondidas,
+          produtos: produtosVisiveis(produtos), filho: produtosDaPrevia(produtos)[0]?.slug ?? null, caminho: pagina.caminho,
+        }),
+        { titulo: b.titulo, descricao: b.descricao },
+      )
+    : null;
+  // Na página de produto vale a foto do produto. A enviada pela loja vem com o endereço público: aqui, o do próprio painel.
+  const miniatura = doProduto ? (doProduto.imagem?.replace(getPublicSiteUrl(), "") ?? null) : daPagina;
 
   async function mudarEndereco(caminho: string) {
     setDoEndereco(null);
@@ -142,6 +160,11 @@ export function CartaoDaPagina({ modelo, resposta, conteudo, escondidas, podeAgi
 
       <form className="grid gap-3 border-t border-line-200 pt-4" onSubmit={(e) => void salvar(e)}>
         <h3 className={TITULO}>Como aparece na busca e no WhatsApp</h3>
+        {porProduto && (
+          <p className="text-13 text-slate-600">
+            Cada produto aparece com o nome dele. Para escrever do seu jeito, use marcas como {"{produto}, {kit}, {preco_peca}, {unidade}, {resumo} e {loja}"}. Texto sem marca não é usado.
+          </p>
+        )}
         <div className="grid gap-1.5">
           <div className="flex items-baseline justify-between gap-2">
             <label htmlFor="modelo-busca-titulo" className={ROTULO}>Título</label>
@@ -152,7 +175,7 @@ export function CartaoDaPagina({ modelo, resposta, conteudo, escondidas, podeAgi
             className={ENTRADA}
             value={b.titulo}
             maxLength={120}
-            placeholder={padrao.titulo}
+            placeholder={porProduto ? "{produto} · {loja}" : padrao.titulo}
             aria-describedby="modelo-busca-titulo-contador"
             onChange={(e) => mudar({ titulo: e.target.value })}
           />
@@ -168,7 +191,7 @@ export function CartaoDaPagina({ modelo, resposta, conteudo, escondidas, podeAgi
             className={ENTRADA}
             value={b.descricao}
             maxLength={300}
-            placeholder={padrao.descricao}
+            placeholder={porProduto ? "{resumo}" : padrao.descricao}
             aria-describedby="modelo-busca-descricao-contador"
             onChange={(e) => mudar({ descricao: e.target.value })}
           />
@@ -184,12 +207,12 @@ export function CartaoDaPagina({ modelo, resposta, conteudo, escondidas, podeAgi
           aoEnviando={setEnviandoFoto}
         />
         <figure className="grid gap-1">
-          <figcaption className="text-13 text-slate-600">Assim o link aparece numa conversa</figcaption>
+          <figcaption className="text-13 text-slate-600">{porProduto ? "Assim o link do primeiro produto aparece numa conversa" : "Assim o link aparece numa conversa"}</figcaption>
           <div className="overflow-hidden rounded-lg border border-line-200 bg-canvas-100">
             {miniatura && <img src={miniatura} alt="" className="aspect-[1.91/1] w-full object-cover" />}
             <div className="grid gap-0.5 p-3 [overflow-wrap:anywhere]">
-              <p className="text-15 font-semibold text-volt-950">{b.titulo.trim() || padrao.titulo}</p>
-              <p className="line-clamp-3 text-13 text-slate-600">{b.descricao.trim() || padrao.descricao}</p>
+              <p className="text-15 font-semibold text-volt-950">{doProduto?.titulo ?? (b.titulo.trim() || padrao.titulo)}</p>
+              <p className="line-clamp-3 text-13 text-slate-600">{doProduto?.descricao ?? (b.descricao.trim() || padrao.descricao)}</p>
               <p className="text-13 text-slate-600">{prefixo.split("/")[0]}</p>
             </div>
           </div>
