@@ -81,7 +81,8 @@ test("contagem de palavras e minutos", () => {
     { tipo: "tabela", cabecalho: ["a"], linhas: [["b"]] },
     { tipo: "produto", sku: "kit-1" },
   ]), 6);
-  assert.deepEqual([0, 1, 200, 201, 401].map(minutosDeLeitura), [1, 1, 1, 2, 3]);
+  // Ao mais próximo, no mínimo 1: é como o blog de onde as lojas vêm conta.
+  assert.deepEqual([0, 1, 299, 300, 499, 500].map(minutosDeLeitura), [1, 1, 1, 2, 2, 3]);
 });
 
 test("âncoras dos subtítulos: sem acento, únicas e nunca vazias", () => {

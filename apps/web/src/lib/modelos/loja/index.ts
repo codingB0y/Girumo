@@ -548,7 +548,7 @@ export const modeloLoja: Modelo = {
       id: "brinde", nome: "Brinde", podeEsconder: true,
       campos: [
         { ...campo("brinde_selo", "Linha de cima", 60, PROMESSA), ajuda: "Só aparece com brinde ligado na Yampi. {minimo} é o valor da compra e {brinde}, o que vai junto." },
-        { ...campo("brinde_nome", "O que vai junto com o pedido", 60, PROMESSA), ajuda: "Em branco, vale o nome do produto na Yampi." },
+        { ...campo("brinde_nome", "O que vai junto com o pedido", 60, PROMESSA), ajuda: "Em branco, vale o nome do produto." },
         { id: "brinde_foto", nome: "Foto do brinde", tipo: "foto", proporcao: [1, 1], minimo: [120, 120], semCorte: true, opcional: true, ajuda: "Aparece inteira. Em branco, vale a foto do produto." },
       ],
     },

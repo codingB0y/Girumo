@@ -22,6 +22,7 @@ Exemplos inventados.
 
 ## Passagem
 
+- Nome e primeira foto que a loja deu ao produto do brinde na tela Produtos valem antes dos da Yampi (mesmo com ele escondido); `brinde_nome` e `brinde_foto` da página vêm antes dos dois.
 - A conta da meta usa o `total` do `girumo:desenho` e vive em `SCRIPT_DA_GAVETA`. Os dados vão em `data-brinde`, na caixa
   `.gs-meta`, que só existe com brinde.
 - O Produto passou a usar `gavetaCompleta` (só a Oferta usa a gaveta sem contas).
