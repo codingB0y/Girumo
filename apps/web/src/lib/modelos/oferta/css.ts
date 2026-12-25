@@ -29,6 +29,11 @@ export const CSS =
   "@keyframes sobe{from{opacity:0;transform:translateY(24px)}" +
   "to{opacity:1;transform:none}" +
   "}" +
+  // Só com script (`anima`), e com o peso de uma classe só, para não passar por cima do que é da caixa.
+  ":where(.anima) .rv{opacity:0;transform:translateY(22px);transition:opacity .8s var(--ease),transform .8s var(--ease)}" +
+  ":where(.anima) .rv.visto,:where(.anima) .rv:focus-within{opacity:1;transform:none}" +
+  ".fichas .rv:nth-child(2){transition-delay:.1s}.fichas .rv:nth-child(3){transition-delay:.2s}" +
+  "@media print{:where(.anima) .rv{opacity:1;transform:none}}" +
   ".btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;font-family:var(--f);font-weight:800;font-size:16px;color:var(--tinta-btn);background:linear-gradient(180deg,var(--laranja-2),var(--laranja));border:0;border-radius:999px;padding:18px 30px;cursor:pointer;text-decoration:none;box-shadow:0 10px 26px rgb(233 139 43 / .38);transition:translate .25s var(--ease),box-shadow .25s}" +
   ".btn:hover{translate:0 -2px;box-shadow:0 14px 30px rgb(233 139 43 / .5)}" +
   ".btn:disabled{opacity:.7;cursor:progress;translate:none}" +
@@ -197,6 +202,7 @@ export const CSS =
   "@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}" +
   ".hero .logo,.hero h1,.mini-prova,.quem{animation:none}" +
   ".btn,.thumb .play i{transition:none}" +
+  ":where(.anima) .rv{opacity:1;transform:none;transition:none}" +
   "}" +
   ".mini-prova{margin-top:16px;animation-delay:.12s}" +
   ".mp-fotos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;max-width:340px}" +
