@@ -288,9 +288,9 @@ function capa(c: ContextoDaPagina, p: Produto | null, marcas: readonly Trocas[],
   const temEstoque = p.cartao.temEstoque;
   const nota = porSku(p, (i) =>
     comprar(c, p.skus[i]!.sku, { direto: true }, "x") && p.skus[i]!.temEstoque ? tag("p", ' class="sob"', frase(c, "nota_compra", marcas[i]!)) : "");
-  const acao = temEstoque ? porSku(p, (i) => botoes(c, p, i, marcas) + linhaDoBrinde(c, p, i)) + nota : acabou(c);
+  const acao = temEstoque ? porSku(p, (i) => botoes(c, p, i, marcas)) + nota + porSku(p, (i) => linhaDoBrinde(c, p, i)) : acabou(c);
   const frete = porSku(p, (i) =>
-    p.skus[i]!.temEstoque ? freteDasOpcoes(c, [{ nome: "", skus: [p.skus[i]!.sku] }], textoCru(c.conteudo, "frete_pergunta")) : "");
+    p.skus[i]!.temEstoque ? freteDasOpcoes(c, [{ nome: "", skus: [p.skus[i]!.sku] }], textoCru(c.conteudo, "frete_pergunta"), "Seu CEP") : "");
   return parte(c, "capa", { tag: "section", classe: "hero" },
     `<div class="in">${status ? `<p class="status"><i aria-hidden="true"></i><span>${status}</span></p>` : ""}` +
     `<div class="vitrine">${filme(c, p)}${etiqueta(c, p, marcas)}</div>${escolha(c, p, marcas)}` +

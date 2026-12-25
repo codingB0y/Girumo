@@ -107,6 +107,7 @@ const partes: Modelo["partes"] = [
           },
           t("pecas", "Quantas peças vêm", 6, { opcional: true, ajuda: "Só o número. Com ele aparece o preço por peça." }),
           t("unidade", "Nome das peças", 30, { opcional: true }),
+          foto("foto", "Foto do cartão nesta página", [9, 16], [480, 853], true, "Vazio: a primeira foto do produto."),
         ],
       },
     ],
@@ -625,7 +626,12 @@ const videoDoProduto = (x: Indicado): boolean => lerVideo(x.produto.vitrine.vide
 
 /** Sem vídeo, só a foto. Com vídeo, a foto é o botão que abre o player. */
 function capaDoCartao(c: ContextoDaPagina, x: Indicado): string {
-  const capa = x.produto.fotos[0] ? imagemDoProduto({ url: x.produto.fotos[0].url, alt: "" }, { carregamento: "normal" }) : "";
+  // Pela posição do item, e não pelo produto: dois pedidos do mesmo produto têm cada um a sua.
+  const sua = c.foto(`indicados.${x.i}.foto`);
+  const primeira = x.produto.fotos[0];
+  const capa = sua
+    ? imagemDaFoto({ ...sua, alt: "" }, { sizes: "(min-width:560px) 250px, 45vw", carregamento: "normal" })
+    : primeira ? imagemDoProduto({ url: primeira.url, alt: "" }, { carregamento: "normal" }) : "";
   if (!videoDoProduto(x)) return `<span class="thumb">${capa}</span>`;
   const rotulo = textoCru(c.conteudo, "res_ver_kit") || "Ver em vídeo";
   return (

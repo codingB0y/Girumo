@@ -5,7 +5,7 @@
 import { conteudoSeguro, valorDe } from "../campos";
 import { contarPalavras, minutosDeLeitura } from "../rico/blocos";
 import { textoPuro } from "../rico/marcas";
-import type { ArtigoNaLista, BlocoRico, Conteudo, DatasDoArtigo, ItemDeLista, ValorDeFoto } from "../tipos";
+import type { ArtigoNaLista, BlocoRico, Conteudo, DatasDoArtigo, ValorDeFoto } from "../tipos";
 import { PARTES_DO_ARTIGO } from "./campos-artigo";
 
 const FUSO = "America/Sao_Paulo";
@@ -42,19 +42,13 @@ export const diaPorExtenso = (iso: string): string => POR_EXTENSO.format(new Dat
 /** `2026-10-31`, para o `<time datetime>`. */
 export const diaDoCalendario = (iso: string): string => DO_CALENDARIO.format(new Date(iso));
 
-/** As palavras do resumo (se não estiver escondido) e do texto, para o tempo de leitura. */
-export function palavrasDoArtigo(conteudo: Conteudo, escondidas: readonly string[]): number {
+/** As palavras do texto, sem as perguntas do fim nem o resumo: é o que conta no tempo de leitura. */
+export function palavrasDoArtigo(conteudo: Conteudo): number {
   const corpo = valorDe(conteudo, "corpo");
-  const topicos = escondidas.includes("resumo") ? null : valorDe(conteudo, "topicos");
-  const doResumo = Array.isArray(topicos) ? (topicos as ItemDeLista[]).map((t) => String(t.texto ?? "")) : [];
-  return contarPalavras([
-    ...(Array.isArray(corpo) ? (corpo as BlocoRico[]) : []),
-    { tipo: "lista", itens: doResumo },
-  ]);
+  return contarPalavras(Array.isArray(corpo) ? (corpo as BlocoRico[]).filter((b) => b.tipo !== "pergunta") : []);
 }
 
-export const minutosDoArtigo = (conteudo: Conteudo, escondidas: readonly string[]): number =>
-  minutosDeLeitura(palavrasDoArtigo(conteudo, escondidas));
+export const minutosDoArtigo = (conteudo: Conteudo): number => minutosDeLeitura(palavrasDoArtigo(conteudo));
 
 /**
  * O que a lista lê de um artigo no ar: só os campos do cartão, nunca o texto. Os minutos vêm prontos de
@@ -78,12 +72,14 @@ export function resumirArtigos(lidos: readonly ArtigoLido[]): ArtigoNaLista[] {
     const datas = datasDoArtigo({ data: linha("data"), primeira: a.busca.publicado_em, publicadaEm: a.publicadaEm });
     const publicadoEm = datas?.publicadoEm ?? new Date(0).toISOString();
     const minutos = a.busca.minutos;
+    const autorFoto = valorDe(c, "autor_foto") as ValorDeFoto | null;
     const resumo: ArtigoNaLista = {
       caminho: a.caminho,
       titulo: linha("titulo"),
       texto: linha("texto"),
       categoria: linha("categoria"),
       autor: linha("autor"),
+      ...(autorFoto ? { autorFoto } : {}),
       capa: (valorDe(c, "capa") as ValorDeFoto | null) ?? null,
       publicadoEm,
       minutos: typeof minutos === "number" && Number.isInteger(minutos) && minutos > 0 ? minutos : 1,

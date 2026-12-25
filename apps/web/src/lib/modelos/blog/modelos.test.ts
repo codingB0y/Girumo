@@ -307,3 +307,20 @@ test("link de texto para produto segue a regra do botão: só com a página de p
   assert.equal(destinoNoTexto(contexto(modeloArtigo, { mapa }), "/produto/kit-1"), null, "outro modelo em /produto");
   assert.equal(destinoNoTexto(contexto(modeloArtigo, { mapa: { ...mapa, produto: "/produto" } }), "/produto/kit-1?x=1"), "/produto/kit-1?x=1");
 });
+
+test("abrir maior leva ao arquivo, o {loja} da mensagem vale e o cartão usa a foto de quem escreveu", () => {
+  const html = desenhar(modeloArtigo, {
+    conteudo: corpo([
+      { tipo: "foto", foto: { midia: "abc123", alt: "Tabela de medidas" }, ampliar: true },
+      p(`[Chamar](whatsapp:${encodeURIComponent("Oi {loja}")})`),
+    ]),
+  });
+  assert.match(html, /<a href="\/api\/p\/media\/abc123" target="_blank" rel="noopener" aria-label="Abrir a foto maior: Tabela de medidas">/);
+  assert.match(html, /href="https:\/\/wa\.me\/5511900000001\?text=Oi%20Loja%20Exemplo"/);
+
+  const lista = desenhar(modeloBlog, {
+    artigos: [artigo("/blog/outro", { autor: "Autora de Exemplo", autorFoto: { midia: "rosto99", alt: "rosto" } })],
+    caminho: "/blog",
+  });
+  assert.match(miolo(lista), /class="autor-mini"><img[^>]*rosto99/);
+});

@@ -19,6 +19,8 @@ const TELEFONE_RE = /^\d{10,15}$/;
 
 /** Só a parte `&w=…` muda entre as larguras do otimizador (`fotoDoCampo`, em contexto.ts). */
 const LARGURA_RE = /&w=\d+&/;
+/** O mesmo endereço noutra largura; o que não passa pelo otimizador volta como veio. */
+const naLargura = (src: string, w: number): string => src.replace(LARGURA_RE, `&w=${w}&`);
 const LARGURAS = [384, 640, 828, 1200, 1920] as const;
 
 export function textoCru(c: Lista, campo: string): string {
@@ -40,6 +42,44 @@ export function produtosDoCampo(c: ContextoDaPagina, campo: string): ProdutoNaPa
   const v = valorDe(c.conteudo, campo);
   const skus = Array.isArray(v) ? (v as unknown[]) : [];
   return skus.flatMap((sku) => c.produtos.find((p) => p.sku === sku) ?? []);
+}
+
+/**
+ * A posição da linha de detalhes (`extras`, `indicados`) que diz `id` sobre um destes SKUs; -1 = nenhuma. Os SKUs vão do
+ * que vale para o que empresta: o deste cartão primeiro, depois as outras variações.
+ */
+function linhaQueDiz(c: ContextoDaPagina, campo: string, skus: readonly string[], diz: (linha: ItemDeLista) => boolean): number {
+  const linhas = valorDe(c.conteudo, campo);
+  if (!Array.isArray(linhas)) return -1;
+  for (const sku of skus) {
+    const i = (linhas as ItemDeLista[]).findIndex((l) => Array.isArray(l?.produto) && l.produto[0] === sku && diz(l));
+    if (i >= 0) return i;
+  }
+  return -1;
+}
+
+/** O texto da linha deste produto, "" sem ele. */
+export function textoDaLinha(c: ContextoDaPagina, skus: readonly string[], id: string, campo = "extras"): string {
+  const i = linhaQueDiz(c, campo, skus, (l) => textoCru(l, id).trim() !== "");
+  return i < 0 ? "" : textoCru((valorDe(c.conteudo, campo) as ItemDeLista[])[i]!, id);
+}
+
+/** A opção de alguma linha deste produto está ligada. */
+export function ligadoNaLinha(c: ContextoDaPagina, skus: readonly string[], id: string, campo = "extras"): boolean {
+  return linhaQueDiz(c, campo, skus, (l) => ligado(l, id)) >= 0;
+}
+
+/**
+ * A imagem do cartão de um produto NESTA página: a que a loja pôs na linha dele ou, sem ela, a primeira do produto. O
+ * `alt` fica vazio: o nome está ao lado.
+ */
+export function fotoDoCartao(
+  c: ContextoDaPagina, p: { skus: readonly string[]; fotos: ProdutoNaPagina["fotos"] }, o: Omit<OpcoesDaFoto, "sizes"> & { sizes?: string }, campo = "extras",
+): string {
+  const i = linhaQueDiz(c, campo, p.skus, (l) => Boolean(l.foto));
+  const sua = i < 0 ? null : c.foto(`${campo}.${i}.foto`);
+  if (sua) return imagemDaFoto({ ...sua, alt: "" }, { ...o, sizes: o.sizes ?? "100vw" });
+  return p.fotos[0] ? imagemDoProduto({ url: p.fotos[0].url, alt: "" }, o) : "";
 }
 
 /** O elemento de uma parte, com o `data-parte` que liga a prévia ao campo; "" se a loja escondeu. */
@@ -113,7 +153,7 @@ export function imagemDaFoto(f: ReturnType<ContextoDaPagina["foto"]>, o: OpcoesD
   if (!f) return "";
   const classes = [o.classe, f.foco].filter(Boolean).join(" ");
   const srcset = LARGURA_RE.test(f.src)
-    ? ` srcset="${LARGURAS.map((w) => `${escapeHtml(f.src.replace(LARGURA_RE, `&w=${w}&`))} ${w}w`).join(", ")}" sizes="${o.sizes}"`
+    ? ` srcset="${LARGURAS.map((w) => `${escapeHtml(naLargura(f.src, w))} ${w}w`).join(", ")}" sizes="${o.sizes}"`
     : "";
   const carga = o.carregamento === "prioridade" ? ' fetchpriority="high"' : o.carregamento === "lazy" ? ' loading="lazy"' : "";
   const tamanho = o.largura && o.altura ? ` width="${o.largura}" height="${o.altura}"` : "";

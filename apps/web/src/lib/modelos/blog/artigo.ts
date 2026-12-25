@@ -12,7 +12,7 @@ import { CSS } from "./css";
 import { EXEMPLO_DO_ARTIGO } from "./exemplo";
 import { ELO, ZAP } from "./icones";
 import { modeloBlog } from "./lista";
-import { autor, cartao, fecho, nomeDaLoja, pe, topo, linhaDoArtigo } from "./moldura";
+import { autorDoArtigo, autorProprio, cartao, fecho, nomeDaLoja, pe, topo, linhaDoArtigo } from "./moldura";
 import { SCRIPT } from "./script";
 
 const ESQUEMA = "https://schema.org";
@@ -21,7 +21,7 @@ const t = (c: ContextoDaPagina, campo: string) => escapeHtml(cru(c, campo));
 
 const quemEscreveu = (c: ContextoDaPagina) => cru(c, "autor") || textoCru(c.moldura.conteudo, "autor_nome") || nomeDaLoja(c.moldura);
 
-const minutos = (c: ContextoDaPagina) => minutosDoArtigo(c.conteudo, c.escondidas);
+const minutos = (c: ContextoDaPagina) => minutosDoArtigo(c.conteudo);
 
 /** "Início" e "Blog": o nome fica, o link só com a página no ar. */
 const passo = (c: ContextoDaPagina, caminho: string, nome: string) =>
@@ -32,7 +32,10 @@ function cabecalho(c: ContextoDaPagina): string {
   const sub = t(c, "sub") || t(c, "texto");
   const capa = imagemDaFoto(c.foto("capa"), { sizes: "(min-width:900px) 46vw, 100vw", carregamento: "prioridade", largura: 1200, altura: 900 });
   const trilha = `<nav class="trilha" aria-label="Você está em"><ol><li>${passo(c, "/", "Início")}</li><li>${passo(c, "/blog", "Blog")}</li><li aria-current="page">${titulo}</li></ol></nav>`;
-  const linha = linhaDoArtigo(c.moldura, { autor: cru(c, "autor"), publicadoEm: c.datas?.publicadoEm ?? null, minutos: minutos(c) });
+  // Sem foto própria e sendo outra pessoa, o rosto do blog não serve; `undefined` deixa o do blog.
+  const { proprio, outro } = autorProprio(c);
+  const rosto = c.foto("autor_foto") ?? (proprio && outro ? null : undefined);
+  const linha = linhaDoArtigo(c.moldura, { autor: cru(c, "autor"), publicadoEm: c.datas?.publicadoEm ?? null, minutos: minutos(c), foto: rosto });
   return parte(c, "cabecalho", { tag: "header", classe: "p-hero" },
     `<div class="in"><div>${trilha}${t(c, "categoria") ? `<span class="cat">${t(c, "categoria")}</span>` : ""}<h1>${titulo}</h1>` +
     `${sub ? `<p class="sub">${sub}</p>` : ""}${linha}</div>${capa ? `<div class="moldura capa">${capa}</div>` : ""}</div>`);
@@ -76,8 +79,9 @@ function corpo(c: ContextoDaPagina): string {
   const v = valorDe(c.conteudo, "corpo");
   const texto = blocosDoArtigo(c, Array.isArray(v) ? (v as BlocoRico[]) : []);
   const nota = t(c, "nota").replace(/\r?\n/g, "<br>");
+  const caixa = autorDoArtigo(c);
   const artigo = parte(c, "texto", { tag: "div", classe: "artigo" },
-    `${resumo(c)}\n${texto.html}${nota ? `<p class="nota-preco">${nota}</p>` : ""}${compartilhar(c)}${daMoldura(c, autor(m))}`);
+    `${resumo(c)}\n${texto.html}${nota ? `<p class="nota-preco">${nota}</p>` : ""}${compartilhar(c)}${caixa.doBlog ? daMoldura(c, caixa.html) : caixa.html}`);
   return (
     `<div class="progresso" id="progresso" aria-hidden="true"></div>${daMoldura(c, topo(m))}<main><article>${cabecalho(c)}` +
     `<div class="in leitura${texto.indice.length ? "" : " sem-indice"}">${indice(c, texto.indice)}${artigo}</div></article>` +
@@ -98,7 +102,7 @@ function dadosDaBusca(c: ContextoDaPagina): object[] {
   const autorNome = quemEscreveu(c);
   const logo = absoluto(c.marca.logo ? urlDaImagem(c.marca.logo, 384) : null);
   const imagem = absoluto(c.foto("capa")?.src);
-  const n = palavrasDoArtigo(c.conteudo, c.escondidas);
+  const n = palavrasDoArtigo(c.conteudo);
   const post = {
     "@context": ESQUEMA,
     "@type": "BlogPosting",

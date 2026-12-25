@@ -6,9 +6,10 @@ import { lerMarca } from "../marca";
 import { faltaParaPublicar } from "../publicar";
 import { BLOCO } from "../rico/blocos";
 import { modeloDeTeste as VAZIO } from "../teste/modelo-de-teste";
+import type { Conteudo } from "../tipos";
 
 import {
-  continuarLendo, dataDoCampo, datasDoArtigo, diaPorExtenso, diaDoCalendario, minutosDoArtigo, resumirArtigos, slugDoTitulo, type ArtigoLido,
+  continuarLendo, dataDoCampo, datasDoArtigo, diaPorExtenso, diaDoCalendario, minutosDoArtigo, palavrasDoArtigo, resumirArtigos, slugDoTitulo, type ArtigoLido,
 } from "./artigos";
 import { modeloArtigo } from "./artigo";
 import { PARTES_DO_ARTIGO } from "./campos-artigo";
@@ -65,11 +66,14 @@ test("o resumo leva título, texto, capa e os minutos gravados; conteúdo estrag
   assert.deepEqual([b.titulo, b.minutos], ["", 1]);
 });
 
-test("os minutos contam o texto e o resumo, menos quando o resumo está escondido", () => {
+test("os minutos contam o texto, sem as perguntas do fim e sem o resumo", () => {
   const longo = (n: number) => Array.from({ length: n }, () => "palavra").join(" ");
-  const conteudo = { corpo: [{ tipo: "paragrafo", texto: longo(150) }], topicos: [{ texto: longo(100) }] };
-  assert.equal(minutosDoArtigo(conteudo, []), 2);
-  assert.equal(minutosDoArtigo(conteudo, ["resumo"]), 1);
+  const conteudo = {
+    corpo: [{ tipo: "paragrafo", texto: longo(299) }, { tipo: "pergunta", pergunta: longo(20), resposta: longo(200) }],
+    topicos: [{ texto: longo(300) }],
+  };
+  assert.equal(palavrasDoArtigo(conteudo as Conteudo), 299);
+  assert.equal(minutosDoArtigo(conteudo as Conteudo), 1);
 });
 
 test("continue lendo: até três, nunca o artigo aberto", () => {

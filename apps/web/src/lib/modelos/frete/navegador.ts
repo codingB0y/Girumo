@@ -27,7 +27,7 @@ export type Frete = {
   ver(trocou?: boolean): void;
 };
 
-export function calculoDeFrete(onde: HTMLElement, itens: () => ItemGuardado[], pergunta = "Calcular frete"): Frete {
+export function calculoDeFrete(onde: HTMLElement, itens: () => ItemGuardado[], pergunta = "Calcular frete", exemplo = "CEP"): Frete {
   const id = `gf-${++pecas}`;
   const criar = <K extends keyof HTMLElementTagNameMap>(tag: K, atributos: Record<string, string>, texto = ""): HTMLElementTagNameMap[K] => {
     const e = doc.createElement(tag);
@@ -36,7 +36,7 @@ export function calculoDeFrete(onde: HTMLElement, itens: () => ItemGuardado[], p
     return e;
   };
   const rotulo = criar("label", { for: id }, pergunta);
-  const campo = criar("input", { id, type: "text", inputmode: "numeric", autocomplete: "postal-code", placeholder: "CEP", "aria-describedby": `${id}-erro` });
+  const campo = criar("input", { id, type: "text", inputmode: "numeric", autocomplete: "postal-code", placeholder: exemplo, "aria-describedby": `${id}-erro` });
   const botao = criar("button", { type: "button" }, "Calcular");
   const linha = criar("div", { class: "gf-linha" });
   const erro = criar("p", { class: "gf-erro", id: `${id}-erro`, role: "alert" });

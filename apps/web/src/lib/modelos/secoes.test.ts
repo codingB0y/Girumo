@@ -74,3 +74,9 @@ test("toda parte oferecida no editor existe na página de exemplo do modelo", ()
     assert.deepEqual(lista.filter((s) => !html.includes(` id="${s.id}"`)).map((s) => s.id), [], id);
   }
 });
+
+test("`loja` e `duvidas` valem no Início e na Loja: já há rascunho gravado com eles", () => {
+  for (const id of ["inicio", "loja"] as const) {
+    for (const parte of ["loja", "duvidas"]) assert.ok(SECOES[id]!.some((s) => s.id === parte), `${id}#${parte}`);
+  }
+});

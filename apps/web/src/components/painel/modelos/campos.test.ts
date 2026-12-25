@@ -7,6 +7,7 @@ import { camposDoModelo } from "@/lib/modelos/campos";
 import { modeloDeTeste } from "@/lib/modelos/teste/modelo-de-teste";
 import type { Campo, Conteudo } from "@/lib/modelos/tipos";
 
+import { PainelDoLink } from "./area-marcada";
 import { CamposDaParte } from "./campos";
 import { itensDoBloco } from "./campo-rico";
 import { dadosDosAvisos, lerRespostaDosProdutos, type Formulario, produtosDaPrevia, type ProdutoDoEditor } from "./formulario";
@@ -324,4 +325,30 @@ test("link para página do Início ou da Loja oferece a parte da página; para a
   assert.doesNotMatch(desenhar({ caminho: "/contato" }), /parte da página/);
   // Parte gravada que o modelo não tem continua à vista, para poder trocar.
   assert.match(desenhar({ caminho: "/atacado", parte: "videos" }), /<option value="videos" selected="">/);
+});
+
+test("link no texto: um endereço ou o WhatsApp da loja, sem digitar o número", () => {
+  const painel = (tipo: "endereco" | "zap") => renderToStaticMarkup(createElement(PainelDoLink, {
+    id: "t", tipo, destino: "", mensagem: "", aoMudarTipo: () => {}, aoMudarDestino: () => {}, aoMudarMensagem: () => {},
+    aoPor: () => {}, aoCancelar: () => {},
+  }));
+  for (const tipo of ["endereco", "zap"] as const) assert.match(painel(tipo), /Um endereço[\s\S]*WhatsApp da loja/);
+  assert.match(painel("endereco"), /for="t-link"[^>]*>Endereço do link</);
+  assert.doesNotMatch(painel("endereco"), /Mensagem pronta/);
+  assert.match(painel("zap"), /for="t-link"[^>]*>Mensagem pronta \(opcional\)</);
+  assert.doesNotMatch(painel("zap"), /Endereço do link|inputMode="url"/i);
+});
+
+test("foto do texto: a loja liga o abrir maior", () => {
+  const c = { id: "corpo", nome: "Texto do artigo", tipo: "rico", max: 300 } as const;
+  const h = html([c], { corpo: [{ tipo: "foto", foto: null, ampliar: true }] });
+  assert.match(h, /<input[^>]*type="checkbox"[^>]*checked=""[^>]*\/?>Abrir maior ao tocar/);
+  assert.match(h, /Bom para infográficos/);
+});
+
+test("caixa em destaque e quantidade no cartão no editor", () => {
+  const c = { id: "corpo", nome: "Texto do artigo", tipo: "rico", max: 300 } as const;
+  const h = html([c], { corpo: [{ tipo: "caixa", estilo: "azul", titulo: "", itens: [] }, { tipo: "produto", sku: "sku-1", quantidade: "10 peças" }] });
+  assert.match(h, /<option value="azul" selected="">Caixa em destaque<\/option>/);
+  assert.match(h, /Quantidade no cartão \(opcional\)<\/label><input[^>]*maxLength="60"[^>]*value="10 peças"/i);
 });
