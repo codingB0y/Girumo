@@ -10,7 +10,7 @@ import { escapeHtml } from "@/lib/campaigns/entry-page";
 
 import { ICONES } from "../atendimento/icones";
 import { barraFixa, cartao as cartaoDoArtigo, fecho, rodape } from "../blog/moldura";
-import { continuarLendo } from "../blog/artigos";
+import { artigosDoBloco } from "../blog/artigos";
 import { slugDaCategoria } from "../caminho";
 import { conteudoSeguro, escondidasDoModelo, valorDe } from "../campos";
 import { esteira } from "../catalogo";
@@ -127,7 +127,13 @@ function botaoDoProduto(c: ContextoDaPagina, p: Cartao, skus: readonly ProdutoNa
     (chatDaPagina(c)
       ? botao(c, { classe: `${classe} zap`, produto: p.nome }, `${ZAP}<span>${texto(c.conteudo, "botao_zap") || "Falar com a loja"}</span>`)
       : '<p class="acabou">Indisponível</p>');
-  if (skus.length > 1) return linkDoCartao(c, p.slug, { classe }, rotulo) || comZap();
+  // Link comum, o da foto: o medidor conta um clique, não um "pôs no carrinho".
+  const doProduto = textoCru(c.conteudo, "botao_comprar_abre") === "produto" && skus.some((s) => s.vitrine.visivel);
+  if (doProduto || skus.length > 1) {
+    const link = linkDoCartao(c, p.slug, { classe }, rotulo);
+    if (link) return link;
+  }
+  if (skus.length > 1) return comZap();
   return comprar(c, skus[0]!.sku, { classe }, rotulo) || comZap();
 }
 
@@ -379,7 +385,7 @@ function perguntas(c: ContextoDaPagina, trocas: Trocas): string {
 
 function blog(c: ContextoDaPagina, trocas: Trocas): string {
   const ler = textoCru(c.conteudo, "blog_ler") || "Ler";
-  const cartoes = continuarLendo(c.artigos, c.caminho).map((a) => cartaoDoArtigo(c, a, { botao: ler, curto: true })).join("");
+  const cartoes = artigosDoBloco(c.artigos, c.conteudo, c.noAr, c.caminho).map((a) => cartaoDoArtigo(c, a, { botao: ler, curto: true })).join("");
   if (!cartoes) return "";
   const todos = texto(c.conteudo, "blog_todos");
   return `<div class="in">${cabeca(c, "blog", trocas, "blog-t")}<div class="blog-cards">${cartoes}</div>` +
@@ -491,6 +497,11 @@ export const modeloInicio: Modelo = {
         campo("vendidos_titulo", "Título", 60),
         { id: "vendidos_produtos", nome: "Produtos", tipo: "produtos", min: 0, max: VENDIDOS_MAX, opcional: true, papel: "compra", porProduto: true },
         campo("botao_comprar", "Botão de compra", 24, {}),
+        {
+          id: "botao_comprar_abre", nome: "O que o botão de compra faz", tipo: "escolha", opcional: true, padrao: true,
+          opcoes: [{ valor: "carrinho", nome: "Pôr no carrinho" }, { valor: "produto", nome: "Abrir a página do produto" }],
+          ajuda: "Sem página de produto no ar, o botão continua pondo no carrinho.",
+        },
         campo("botao_zap", "Botão sem pagamento (WhatsApp)", 30),
         { ...campo("mensagem_compra", "Mensagem sem pagamento", 200), ajuda: "{produto} e {codigo} são trocados pelos do produto." },
         campo("esgotado", "Aviso de esgotado", 24),
@@ -596,7 +607,14 @@ export const modeloInicio: Modelo = {
     },
     {
       id: "blog", nome: "Do blog", podeEsconder: true,
-      campos: [...cabecalho("blog"), campo("blog_ler", "Convite em cada artigo", 30), campo("blog_todos", "Link para o blog", 60)],
+      campos: [
+        ...cabecalho("blog"),
+        {
+          ...lista("artigos", "Artigos que aparecem", 3, [{ id: "artigo", nome: "Artigo", tipo: "link", so: "artigo", opcional: true }]),
+          ajuda: "Aparecem nesta ordem. O que faltar para três é preenchido pelos mais novos.",
+        },
+        campo("blog_ler", "Convite em cada artigo", 30), campo("blog_todos", "Link para o blog", 60),
+      ],
     },
     {
       id: "fecho", nome: "Fecho", podeEsconder: true,

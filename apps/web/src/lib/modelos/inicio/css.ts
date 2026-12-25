@@ -287,7 +287,7 @@ const AJUSTES = `
 .faq p a{display:inline}
 body:has(.barra){padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
 @media (min-width:900px){body:has(.barra){padding-bottom:0}}
-.defs{position:absolute}
+.defs{position:absolute;width:0;height:0}
 .cab .saco svg{stroke-width:2}
 .in,.atende-in,.post-card,.vend-tag,.endereco,.recibo{overflow-wrap:anywhere}
 .cor-p .selos,.cor-p .at-atende .lead,.cor-p .escuro .eyebrow,.cor-p .fatos span,.cor-p .h-hero h1 em,.cor-d .h-hero h1 em{color:var(--claro)}

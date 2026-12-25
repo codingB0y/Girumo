@@ -108,6 +108,16 @@ function avisoDoLink(link: ValorDeLink, d: DadosDosAvisos): string | null {
   return link.tipo === "produto" ? avisoDoProduto(link.slug, d) : null;
 }
 
+/** O bloco do blog completa sozinho: aqui o que não vale não some, é trocado. */
+function avisoDoArtigo(link: ValorDeLink, d: DadosDosAvisos): string | null {
+  if (link.tipo !== "pagina") return null;
+  const atual = Object.hasOwn(d.redirecionamentos, link.caminho) ? d.redirecionamentos[link.caminho] : null;
+  const p = d.paginas.find((q) => q.caminho === link.caminho) ?? d.paginas.find((q) => q.caminho === atual);
+  // Página que não existe é pendência (`faltaParaPublicar`): aqui não repete.
+  if (!p || (p.modelo === "artigo" && p.situacao === "no_ar")) return null;
+  return "Esse artigo não está no ar. No lugar dele entra o mais novo.";
+}
+
 const NOMES_NA_FRASE = 3;
 
 /** `“A”, “B” e mais 2`. */
@@ -169,7 +179,7 @@ function avisoDosProdutos(papel: Papel, skus: readonly string[], d: DadosDosAvis
 /** A frase de um campo, ou null. */
 export function avisoDoCampo(campo: Campo, valor: unknown, d: DadosDosAvisos): string | null {
   if (!valor) return null;
-  if (campo.tipo === "link") return avisoDoLink(valor as ValorDeLink, d);
+  if (campo.tipo === "link") return (campo.so === "artigo" ? avisoDoArtigo : avisoDoLink)(valor as ValorDeLink, d);
   if (campo.tipo === "produtos" && Array.isArray(valor)) return avisoDosProdutos(campo.papel, valor as string[], d, campo.porProduto);
   // No texto do artigo cada bloco de produto é um botão de comprar.
   if (campo.tipo === "rico" && Array.isArray(valor)) {

@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { comArtigosNoEnderecoNovo } from "@/lib/modelos/blog/artigos";
 import { montarContexto } from "@/lib/modelos/contexto";
 import { renderPagina } from "@/lib/modelos/render";
 import type { RespostaDoEditor } from "@/lib/modelos/painel-api";
@@ -35,7 +36,7 @@ function htmlDaPrevia(p: Pick<Props, "modelo" | "resposta" | "conteudo" | "escon
   const contexto = montarContexto({
     modelo,
     modo: "previa",
-    conteudo,
+    conteudo: comArtigosNoEnderecoNovo(conteudo, resposta.redirecionamentos),
     marca: resposta.marca,
     lugar: { uso: "girumo", loja: resposta.endereco ?? "loja" },
     escondidas,

@@ -5,6 +5,7 @@ import { donoDoCampo, idDoCampo, mudarCampo } from "@/lib/modelos/editor";
 import { apontarResposta, respostasAnteriores } from "@/lib/modelos/respostas";
 import type { Campo, Conteudo, ItemDeLista, ValorDeCampo, ValorDeFoto, ValorDeLink, BlocoRico } from "@/lib/modelos/tipos";
 
+import { CampoArtigo } from "./campo-artigo";
 import { CampoFoto } from "./campo-foto";
 import { CampoLink } from "./campo-link";
 import { CampoLista } from "./campo-lista";
@@ -122,7 +123,7 @@ function SemOpcoes({ campo, texto, href, link }: { campo: Campo; texto: string; 
 }
 
 function CampoEscolha({ campo, ...resto }: Props<"escolha">) {
-  return <Selecao campo={campo} {...resto} opcoes={campo.opcoes} vazia={campo.opcional || !resto.valor ? "Nenhuma" : null} />;
+  return <Selecao campo={campo} {...resto} opcoes={campo.opcoes} vazia={!campo.padrao && (campo.opcional || !resto.valor) ? "Nenhuma" : null} />;
 }
 
 function CampoCampanha({ campo, ...resto }: Props<"campanha">) {
@@ -190,7 +191,9 @@ export function CampoDoTipo({ campo, caminho, valor, form }: { campo: Campo; cam
     case "chat":
       return <CampoChat campo={campo} valor={valor} {...comum} />;
     case "link":
-      return <CampoLink campo={campo} valor={valor as ValorDeLink | null | undefined} {...comum} />;
+      return campo.so === "artigo"
+        ? <CampoArtigo campo={campo} valor={valor as ValorDeLink | null | undefined} {...comum} />
+        : <CampoLink campo={campo} valor={valor as ValorDeLink | null | undefined} {...comum} />;
     case "foto":
       return <CampoFoto campo={campo} valor={valor as ValorDeFoto | null | undefined} {...comum} />;
     case "video":

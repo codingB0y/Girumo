@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { lerLink } from "@/lib/jornada/medidor/links";
+
+import { comArtigosNoEnderecoNovo } from "../blog/artigos";
 import { montarContexto, type EntradaDoContexto } from "../contexto";
 import { lerMarca } from "../marca";
 import { buscaPadrao, faltaParaPublicar } from "../publicar";
@@ -315,6 +318,16 @@ test("Loja no ar com duas prateleiras à venda: nome, quantidade e link na altur
   assert.deepEqual(problemasDoHtml(html), []);
 });
 
+test("destaque_bolha dá o nome da prateleira principal no bloco; vazio, vale o de hoje", () => {
+  const nomes = (destaque_bolha?: string) => {
+    const loja = { ...LOJA_NO_AR, conteudo: { ...LOJA_NO_AR.conteudo, ...(destaque_bolha === undefined ? {} : { destaque_bolha }) } };
+    return itensDoBloco(desenhar({ loja, mapa: COM_LOJA, produtos: DA_LOJA })).map((i) => i[1]);
+  };
+  assert.equal(nomes("Queridos da {loja}")[0], "Queridos da Loja Exemplo");
+  assert.equal(nomes("")[0], "Mais levados");
+  assert.equal(nomes()[0], "Mais levados");
+});
+
 test("as prateleiras valem mesmo sem a página de catálogo no ar", () => {
   const mapa = { paginas: { "/": "no_ar", "/loja": "no_ar" }, redirecionamentos: {} } as const;
   assert.equal(itensDoBloco(desenhar({ loja: LOJA_NO_AR, mapa, produtos: DA_LOJA })).length, 3);
@@ -341,4 +354,86 @@ test("sem a Loja, o bloco de categorias é o de antes, letra por letra", () => {
     '<nav class="cats" aria-label="Categorias"><a href="/catalogo/primeira-linha"><b>Primeira linha</b><small>1 produto</small></a>' +
       '<a href="/catalogo/segunda-linha"><b>Segunda linha</b><small>1 produto</small></a></nav>',
   );
+});
+
+/* Os artigos que a loja escolhe para o bloco do blog */
+
+const artigo = (slug: string): ArtigoNaLista => ({ ...ARTIGOS[0]!, caminho: `/blog/${slug}`, titulo: `Artigo ${slug}` });
+/** Do mais novo para o mais velho, como o blog entrega. */
+const CINCO = ["e", "d", "c", "b", "a"].map(artigo);
+const COM_CINCO = { paginas: { ...MAPA.paginas, ...Object.fromEntries(CINCO.map((a) => [a.caminho, "no_ar" as const])) }, redirecionamentos: {}, produto: "/produto" };
+const escolhe = (...caminhos: string[]) => ({ ...TUDO, artigos: caminhos.map((caminho) => ({ artigo: { tipo: "pagina" as const, caminho } })) });
+const noBloco = (o: Parameters<typeof desenhar>[0]) => [...corpo(desenhar({ artigos: CINCO, mapa: COM_CINCO, ...o })).matchAll(/<h3>Artigo ([a-e])<\/h3>/g)].map((m) => m[1]);
+
+test("blog: os artigos escolhidos, na ordem da loja", () => {
+  assert.deepEqual(noBloco({ conteudo: escolhe("/blog/a", "/blog/c", "/blog/b") }), ["a", "c", "b"]);
+});
+
+test("blog: o que falta para três é o mais novo, sem repetir", () => {
+  assert.deepEqual(noBloco({ conteudo: escolhe("/blog/d") }), ["d", "e", "c"]);
+  assert.deepEqual(noBloco({ conteudo: escolhe("/blog/a", "/blog/a") }), ["a", "e", "d"]);
+});
+
+test("blog: artigo fora do ar, página que não é artigo, outro destino e item vazio não contam", () => {
+  const conteudo: Conteudo = {
+    ...TUDO,
+    artigos: [
+      { artigo: { tipo: "pagina", caminho: "/blog/rascunho" } }, { artigo: { tipo: "pagina", caminho: "/catalogo" } },
+      { artigo: { tipo: "url", url: "https://loja-exemplo.com.br/" } }, {},
+    ],
+  };
+  assert.deepEqual(noBloco({ conteudo }), ["e", "d", "c"]);
+});
+
+test("blog: sem escolher nada, o HTML é o mesmo, byte a byte", () => {
+  const semCampo = desenhar({ artigos: CINCO, mapa: COM_CINCO });
+  assert.equal(desenhar({ artigos: CINCO, mapa: COM_CINCO, conteudo: { ...TUDO, artigos: [] } }), semCampo);
+  assert.deepEqual(noBloco({}), ["e", "d", "c"]);
+});
+
+test("blog: artigo que mudou de endereço continua escolhido", () => {
+  const mapa = { ...COM_CINCO, redirecionamentos: { "/blog/velho": "/blog/a" } };
+  assert.deepEqual(noBloco({ conteudo: escolhe("/blog/velho"), mapa }), ["a", "e", "d"]);
+  // A prévia não tem o mapa: quem segue o endereço é o editor, antes de montar.
+  const conteudo = comArtigosNoEnderecoNovo(escolhe("/blog/velho"), mapa.redirecionamentos);
+  assert.deepEqual(noBloco({ modo: "previa", mapa: undefined, conteudo }), ["a", "e", "d"]);
+});
+
+test("blog: a prévia mostra os mesmos artigos da página", () => {
+  assert.deepEqual(noBloco({ modo: "previa", mapa: undefined, conteudo: escolhe("/blog/b") }), ["b", "e", "d"]);
+});
+
+/* O que o botão de compra dos escolhidos faz */
+
+const botoes = (o: Opcoes = {}) => [...corpo(desenhar(o)).matchAll(/<a[^>]*class="btn-compra vend-btn[^"]*"[^>]*>/g)].map((m) => m[0]);
+const ABRE_PRODUTO: Conteudo = { ...TUDO, botao_comprar_abre: "produto" };
+
+test("botão de compra: sem escolher, ou em 'carrinho', o HTML é o mesmo, byte a byte", () => {
+  const hoje = desenhar();
+  assert.equal(desenhar({ conteudo: { ...TUDO, botao_comprar_abre: "carrinho" } }), hoje);
+  assert.match(botoes()[0]!, /data-girumo-evento="sacola"/);
+});
+
+test("botão de compra em 'produto': o mesmo link da foto, sem sacola e sem contar como posto no carrinho", () => {
+  const html = corpo(desenhar({ conteudo: ABRE_PRODUTO }));
+  const foto = /<a tabindex="-1" aria-hidden="true" class="vend-foto" href="([^"]*)"/.exec(html)![1]!;
+  const [primeiro] = botoes({ conteudo: ABRE_PRODUTO });
+  assert.equal(primeiro, `<a class="btn-compra vend-btn" href="${foto}">`);
+  assert.equal(lerLink(foto, { base: "https://loja-exemplo.com.br/", aqui: "loja-exemplo.com.br", dominios: [], checkout: [], visitante: "", gv: "" })?.tipo, "clique");
+  assert.deepEqual(problemasDoHtml(desenhar({ conteudo: ABRE_PRODUTO })), []);
+  // A sacola continua na página: o que foi posto na página do produto aparece aqui.
+  assert.ok(html.includes('class="gs gs-c"'));
+});
+
+test("botão de compra em 'produto' sem página de produto no ar, ou com o produto escondido: como hoje", () => {
+  const semPagina = { paginas: { "/": "no_ar" }, redirecionamentos: {} } as const;
+  assert.equal(desenhar({ conteudo: ABRE_PRODUTO, mapa: semPagina }), desenhar({ mapa: semPagina }));
+  const escondido = PRODUTOS.map((p) => ({ ...p, vitrine: { ...p.vitrine, visivel: false } }));
+  assert.equal(desenhar({ conteudo: ABRE_PRODUTO, produtos: escondido }).match(/data-girumo-evento="sacola"/g)?.length, 2);
+});
+
+test("botão de compra em 'produto': sem estoque continua o aviso, e sem link de pagamento abre o produto", () => {
+  const semEstoque = desenhar({ conteudo: ABRE_PRODUTO, produtos: [produto("a1", { temEstoque: false }), PRODUTOS[1]!] });
+  assert.match(corpo(semEstoque), /<p class="acabou">/);
+  assert.equal(botoes({ conteudo: ABRE_PRODUTO, venda: null }).every((b) => b.includes('href="/produto/')), true);
 });
