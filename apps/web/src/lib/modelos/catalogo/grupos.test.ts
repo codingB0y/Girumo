@@ -67,7 +67,7 @@ test("item sem produtos e sem categoria não aparece, e a publicação avisa", (
   assert.doesNotMatch(catalogo({ grupos }).html, /Fantasma/);
   const avisos = avisosDaPublicacao(
     { modelo: modeloCatalogo, conteudo: { ...modeloCatalogo.exemplo, grupos }, escondidas: [] },
-    { paginas: [], redirecionamentos: {}, produtos: null, whatsapp: true },
+    { paginas: [], redirecionamentos: {}, produtos: null, produtosDoLink: null, whatsapp: true },
   );
   assert.deepEqual(avisos.filter((a) => a.campo.startsWith("grupos.")).map((a) => a.campo), ["grupos.0"]);
 });
