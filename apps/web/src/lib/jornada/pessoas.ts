@@ -19,7 +19,8 @@ export const FILTROS = [
 ] as const;
 /**
  * `parou_N`: chegou na faixa N do funil e não na seguinte. `voltou`: tem visita medida em mais de um dia, a última no
- * período. `sem_origem`: tem pedido do período sem origem nenhuma (o `sem` de `tipos`).
+ * período. `sem_origem`: tem pedido do período sem origem nenhuma (o `sem` de `tipos`). A lista vem da data mais nova
+ * para a mais antiga; em `sem_origem`, do maior `vendido` para o menor.
  */
 export type FiltroDePessoas = (typeof FILTROS)[number];
 

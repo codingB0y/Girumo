@@ -126,6 +126,7 @@ test("declarada: o canal é o que ela contou, e só o grupo tem tipo", () => {
   assert.deepEqual(lido("grupo"), ["declarada", "WhatsApp", "grupo", "declarada"]);
   assert.deepEqual(lido("indicacao"), ["declarada", "Indicação", "indefinido", "declarada"]);
   assert.deepEqual(lido("loja_fisica"), ["declarada", "Loja física", "indefinido", "declarada"]);
+  assert.deepEqual(lido("ja_era_cliente"), ["declarada", "Já era cliente", "indefinido", "declarada"]);
   assert.deepEqual(lido("outro"), ["declarada", "Outro", "indefinido", "declarada"]);
 });
 
@@ -137,6 +138,25 @@ test("as vendas de uma pessoa: a segunda herda da primeira, em qualquer ordem de
   const visitas = [visita("a", "2026-06-01T10:00:00-03:00", "pago")];
   const r = creditosDaPessoa([daPessoa("2", "2026-12-10", { visitas }), daPessoa("1", "2026-06-02", { visitas })], JANELA);
   assert.deepEqual(r.map((v) => [v.id, v.primeiraCompra, v.ultimo.via, v.primeiro.via]), [["1", true, "visita", "visita"], ["2", false, "recompra", "visita"]]);
+});
+
+test("já era cliente: da venda marcada em diante nenhuma é a primeira compra, e as seguintes herdam a resposta", () => {
+  const marcada = { declarada: "ja_era_cliente" };
+  const lidas = (vendas: VendaDaPessoa[]) => creditosDaPessoa(vendas, JANELA).map((v) => [v.id, v.primeiraCompra, v.ultimo.via, v.ultimo.canal]);
+  assert.deepEqual(lidas([daPessoa("1", "2026-11-02", marcada), daPessoa("2", "2026-12-10")]), [
+    ["1", false, "declarada", "Já era cliente"], ["2", false, "recompra", "Já era cliente"],
+  ]);
+  // Marcada só na segunda, a primeira que a Girumo viu continua sendo a primeira.
+  assert.deepEqual(lidas([daPessoa("1", "2026-11-02"), daPessoa("2", "2026-12-10", marcada)]), [
+    ["1", true, "nenhuma", null], ["2", false, "declarada", "Já era cliente"],
+  ]);
+  // Cancelada, a venda sai da conta. O que a cliente contou continua verdade.
+  assert.deepEqual(lidas([daPessoa("1", "2026-11-02", { ...marcada, conta: false }), daPessoa("2", "2026-12-10")]), [
+    ["1", false, "declarada", "Já era cliente"], ["2", false, "nenhuma", null],
+  ]);
+  // Uma visita na janela segue valendo mais que a resposta, e a venda segue sem ser a primeira.
+  const visitas = [visita("a", "2026-12-08T10:00:00-03:00", "pago")];
+  assert.deepEqual(lidas([daPessoa("1", "2026-12-10", { ...marcada, visitas })]), [["1", false, "visita", visitas[0].canal]]);
 });
 
 test("cancelar a primeira compra faz da segunda a primeira", () => {

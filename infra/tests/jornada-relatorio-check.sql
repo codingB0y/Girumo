@@ -66,6 +66,9 @@ create function pg_temp.lista(t uuid, filtro text, busca text default null, funi
   $$ select public.journey_people_page(t, '2026-12-01', '2026-12-31', funil, pg_temp.faixas(funil), filtro, busca, depois, n) $$;
 create function pg_temp.ids(p jsonb) returns text language sql as
   $$ select coalesce(string_agg(right(x ->> 'id', 3), ',' order by right(x ->> 'id', 3)), '') from jsonb_array_elements(p -> 'pessoas') x $$;
+create function pg_temp.em_ordem(p jsonb) returns text language sql as
+  $$ select coalesce(string_agg(right(x ->> 'id', 3) || ' ' || (x ->> 'vendido'), ', ' order by n), '')
+       from jsonb_array_elements(p -> 'pessoas') with ordinality as t(x, n) $$;
 create function pg_temp.igual(o text, veio anyelement, quero anyelement) returns void language plpgsql as $$
 begin
   if veio is distinct from quero then raise exception 'FALHOU: %: veio %, esperado %', o, veio, quero; end if;
@@ -318,6 +321,7 @@ end $$;
 do $$
 declare
   p jsonb;
+  a jsonb;
 begin
   insert into public.journey_sales (id, tenant_id, bling_order_id, visitor_id, visitor_via, status, sold_at, value) values
     (pg_temp.i(531), pg_temp.ta(), 31, pg_temp.i(201), 'codigo', 'aberta', pg_temp.sp('2026-12-11 12:00'), 33),
@@ -328,6 +332,19 @@ begin
   perform pg_temp.igual('pedidos na lista', p #>> '{pessoas,0,pedidos}', '2');
   perform pg_temp.igual('os mesmos na ficha, mais o cancelado', jsonb_array_length(public.journey_person(pg_temp.ta(), pg_temp.i(101)) -> 'pedidos'), 3);
   perform pg_temp.igual('sem origem é pelo crédito', pg_temp.ids(pg_temp.lista(pg_temp.ta(), 'sem_origem')), '101,105,107,108');
+  -- A lista "Sem origem" vem do maior valor para o menor, e a página seguinte continua de onde a primeira parou (V6).
+  p := pg_temp.lista(pg_temp.ta(), 'sem_origem');
+  perform pg_temp.igual('sem origem, do maior para o menor', pg_temp.em_ordem(p), '101 100.10, 107 70.00, 108 5.00, 105 0');
+  a := pg_temp.lista(pg_temp.ta(), 'sem_origem', n => 3);
+  perform pg_temp.igual('sem origem, em páginas', (a -> 'pessoas') || (pg_temp.lista(pg_temp.ta(), 'sem_origem', depois => a ->> 'proxima', n => 3) -> 'pessoas'),
+    p -> 'pessoas');
+  -- "Já era cliente" é resposta aceita; palavra solta, não.
+  update public.journey_sales set declared = 'ja_era_cliente' where tenant_id = pg_temp.ta() and id = pg_temp.i(531);
+  begin
+    update public.journey_sales set declared = 'freguesa' where tenant_id = pg_temp.ta() and id = pg_temp.i(531);
+    raise exception 'FALHOU: origem declarada fora da lista passou';
+  exception when check_violation then null;
+  end;
 
   insert into public.bling_contacts (tenant_id, bling_contact_id, name) values (pg_temp.ta(), 777, 'Contato Só do Bling');
   insert into public.journey_keys (tenant_id, kind, value, person_id, source) values (pg_temp.ta(), 'bling', '777', pg_temp.i(105), 'bling');

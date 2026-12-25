@@ -6,6 +6,7 @@ import { novaChave } from "@/lib/jornada/codigo";
 import { abrirFonte, avancarFonte, fecharFonte, lojasComJornada } from "@/lib/stores/jornada-fontes";
 import { esquecer, gravarPacote, identificar } from "@/lib/stores/jornada-visitas";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
+import { ORIGENS_DECLARADAS } from "@/lib/vendas/tipos";
 
 import { executarRodada, TAREFAS, type ResumoDaRodada } from "./rodada";
 
@@ -230,6 +231,27 @@ test("quem já estava no grupo quando comprou: o crédito é do grupo, e a venda
   assert.equal((await rodada()).feitas.credito, 1);
   assert.deepEqual(await credito(903), ["grupo", "grupo", "WhatsApp", "telefone"]);
   assert.equal((await rodada()).feitas.credito, 0);
+});
+
+test("o que a cliente contou: toda resposta cabe no banco e vira crédito, e quem já era cliente não faz primeira compra", { skip: pular() }, async () => {
+  const telefone = "+5511900000010";
+  await certo(db().from("bling_contacts").insert({ tenant_id: loja, bling_contact_id: 10, phone: telefone.slice(1) }));
+  await pedido(911, { bling_contact_id: 10, order_id: await lancar(loja, 51, 4, telefone, "bling"), total: 51, sale_at: HA_DIAS(4) });
+  await pedido(912, { bling_contact_id: 10, order_id: await lancar(loja, 52, 2, telefone, "bling"), total: 52 });
+  assert.equal((await rodada()).erros, 0);
+  const ler = async (id: number) => {
+    const [v] = await doBling(id);
+    const [c] = (await certo(db().from("journey_sale_credits").select("via, channel").eq("tenant_id", loja).eq("sale_id", v.id).eq("model", "ultimo"))) as { via: string; channel: string | null }[];
+    return [v.first_purchase, c.via, c.channel !== null];
+  };
+  assert.deepEqual([await ler(911), await ler(912)], [[true, "nenhuma", false], [false, "nenhuma", false]]);
+
+  const [{ id }] = await doBling(911);
+  for (const resposta of ORIGENS_DECLARADAS) {
+    await certo(db().from("journey_sales").update({ declared: resposta, credited_at: null }).eq("tenant_id", loja).eq("id", id));
+    assert.equal((await rodada()).erros, 0);
+    assert.deepEqual([await ler(911), await ler(912)], [[resposta !== "ja_era_cliente", "declarada", true], [false, "recompra", true]], resposta);
+  }
 });
 
 test("duas rodadas ao mesmo tempo não dobram nada; conexão caída fica anotada", { skip: pular() }, async () => {

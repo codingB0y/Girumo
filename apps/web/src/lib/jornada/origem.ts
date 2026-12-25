@@ -2,6 +2,7 @@ import "server-only";
 
 import { situacoesOuPadrao } from "@/lib/bling/classificar";
 import { CANAL_DA_PLATAFORMA } from "@/lib/jornada/anuncio-codigo";
+import { CANAL_JA_ERA_CLIENTE } from "@/lib/jornada/credito";
 import { aparelhosDivididos, navegadorEsquecido } from "@/lib/jornada/quem-montar";
 import { abrirLote, DEPS_DO_BLING, gravarPedidoDoBling, telefoneDePessoa } from "@/lib/jornada/vendas/bling";
 import { semContato } from "@/lib/jornada/sem-contato";
@@ -243,6 +244,7 @@ function textoCru(estado: EstadoDaOrigem | undefined): string | null {
   const direto = c.channel === null || c.channel === "Direto";
   if (c.via === "recompra") {
     if (doGrupo) return "Recompra: veio de um grupo do WhatsApp";
+    if (c.channel === CANAL_JA_ERA_CLIENTE) return "Recompra: já era cliente";
     return direto ? "Recompra: veio direto" : `Recompra: veio de ${c.channel}`;
   }
   if (doGrupo) return "Veio de um grupo do WhatsApp";
