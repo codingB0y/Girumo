@@ -25,10 +25,10 @@ import { CSS } from "./css";
 import { CSS_DA_GAVETA_COMPLETA, gavetaCompleta, PARTE_DA_GAVETA, SCRIPT_DA_GAVETA } from "./gaveta";
 import { EXEMPLO } from "./exemplo";
 import { ICONE_DA_SACOLA, ICONES_DA_LISTA } from "./icones";
+import { ID_DA_PRINCIPAL, PRATELEIRAS_MAX, prateleirasEscritas } from "./prateleiras";
 import { SCRIPT } from "./script";
 
 const PERGUNTAS_MAX = 12;
-const PRATELEIRAS_MAX = 4;
 const ESTILOS: Readonly<Record<string, string>> = { claro: "", branco: " branca", escuro: " painel", azul: " painel azul" };
 
 /**
@@ -627,13 +627,13 @@ export const modeloLoja: Modelo = {
   corpo(c) {
     const conta = { n: 0 };
     const principais = c.escondidas.includes("destaque") ? [] : montar(produtosDoCampo(c, "destaque_produtos"), conta);
-    const prateleiras: Prateleira[] = c.escondidas.includes("prateleiras") ? [] : itens(c, "prateleiras").slice(0, PRATELEIRAS_MAX).flatMap((de, i) => {
+    const prateleiras: Prateleira[] = c.escondidas.includes("prateleiras") ? [] : prateleirasEscritas(c.conteudo).flatMap(({ id, de }) => {
       const skus = valorDe(de, "produtos");
       const escolhidos = (Array.isArray(skus) ? (skus as unknown[]) : []).flatMap((s) => c.produtos.find((p) => p.sku === s) ?? []);
       const lista = montar(escolhidos, conta);
       if (!lista.length) return [];
       const titulo = texto(de, "titulo");
-      return [{ id: `p-${i + 1}`, olho: de, titulo, menu: texto(de, "menu") || titulo, classe: ESTILOS[textoCru(de, "estilo")] ?? "", itens: lista, de }];
+      return [{ id, olho: de, titulo, menu: texto(de, "menu") || titulo, classe: ESTILOS[textoCru(de, "estilo")] ?? "", itens: lista, de }];
     });
     const daPrateleira = prateleiras.flatMap((p) => p.itens);
     const trocas = marcasDe(c, [...principais, ...daPrateleira], daPrateleira);
@@ -647,14 +647,14 @@ export const modeloLoja: Modelo = {
     const ancoras: Ancoras = {
       produtos: principais.length > 0, loja: Boolean(loja.html), duvidas: Boolean(perguntas), vende,
       prateleiras: [
-        ...(menuPrincipal ? [{ id: "destaque", menu: menuPrincipal } as Prateleira] : []),
+        ...(menuPrincipal ? [{ id: ID_DA_PRINCIPAL, menu: menuPrincipal } as Prateleira] : []),
         ...prateleiras,
       ],
     };
 
     const principal = principais.length
       ? secaoDeProdutos(c, {
-          parte: "destaque", id: "destaque", classe: "sec prateleira painel",
+          parte: "destaque", id: ID_DA_PRINCIPAL, classe: "sec prateleira painel",
           olho: frase(c, "destaque_olho", trocas), titulo: frase(c, "destaque_titulo", trocas), texto: frase(c, "texto", trocas), itens: principais,
         })
       : "";
