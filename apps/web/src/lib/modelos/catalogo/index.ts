@@ -35,20 +35,54 @@ function cartoesDaPagina(c: ContextoDaPagina): Cartao[] {
   return agruparPorProduto(c.produtos).filter((p) => p.temEstoque || !esconde);
 }
 
-/** As categorias na ordem da lista da loja; as que ela não citou vêm depois, na ordem dos produtos. */
+const escolhidosDe = (item: ItemDeLista): string[] => (Array.isArray(item.produtos) ? (item.produtos as string[]) : []);
+const comTextos = (item: ItemDeLista, nome: string) =>
+  ({ nome, chip: textoCru(item, "chip").trim() || nome, titulo: textoCru(item, "titulo").trim() || nome, texto: textoCru(item, "texto") });
+
+/**
+ * Os grupos que a loja montou (itens com produtos) e o endereço de cada um, na ordem da lista. O endereço sai do nome no
+ * filtro, senão do título, e não repete o de outro grupo nem o de categoria de algum produto da página. Contam também os
+ * escolhidos e os esgotados: o endereço não muda quando um produto acaba ou entra num grupo.
+ */
+function montados(c: ContextoDaPagina): { slug: string; item: ItemDeLista; nome: string; produtos: string[] }[] {
+  const lista = itens(c, "grupos").filter((item) => escolhidosDe(item).length);
+  if (!lista.length) return [];
+  const usados = new Set(porCategoria(agruparPorProduto(c.produtos)).map((g) => g.slug));
+  return lista.map((item, i) => {
+    const nome = ["chip", "titulo", "categoria"].map((id) => textoCru(item, id).trim()).find(Boolean) || `Grupo ${i + 1}`;
+    const base = slugDaCategoria(nome);
+    let slug = base;
+    for (let n = 2; usados.has(slug); n++) slug = `${base}-${n}`;
+    usados.add(slug);
+    return { slug, item, nome, produtos: escolhidosDe(item) };
+  });
+}
+
+/**
+ * Primeiro os grupos da loja, com o produto no primeiro que o escolheu. Depois o resto por categoria: as da lista na
+ * ordem dela e as que ela não citou na ordem dos produtos.
+ */
 function grupos(c: ContextoDaPagina, cartoes: readonly Cartao[]): Grupo[] {
+  const postos = new Set<Cartao>();
+  const daLoja = montados(c).flatMap(({ slug, item, nome, produtos }): Grupo[] => {
+    const dele = produtos.flatMap((sku) => {
+      const p = cartoes.find((x) => x.skus.includes(sku));
+      if (!p || postos.has(p)) return [];
+      postos.add(p);
+      return [p];
+    });
+    return dele.length ? [{ slug, ...comTextos(item, nome), cartoes: dele }] : [];
+  });
   const ditos = new Map<string, { posicao: number; item: ItemDeLista }>();
   itens(c, "grupos").forEach((item, posicao) => {
     const nome = textoCru(item, "categoria");
-    const slug = nome ? slugDaCategoria(nome) : "";
+    const slug = nome && !escolhidosDe(item).length ? slugDaCategoria(nome) : "";
     if (slug && !ditos.has(slug)) ditos.set(slug, { posicao, item });
   });
-  return porCategoria(cartoes)
-    .map((g) => {
-      const item = ditos.get(g.slug)?.item ?? {};
-      return { ...g, chip: textoCru(item, "chip") || g.nome, titulo: textoCru(item, "titulo") || g.nome, texto: textoCru(item, "texto") };
-    })
+  const resto = porCategoria(cartoes.filter((p) => !postos.has(p)))
+    .map((g) => ({ ...g, ...comTextos(ditos.get(g.slug)?.item ?? {}, g.nome) }))
     .sort((a, b) => (ditos.get(a.slug)?.posicao ?? Infinity) - (ditos.get(b.slug)?.posicao ?? Infinity));
+  return [...daLoja, ...resto];
 }
 
 /** O link geral do WhatsApp; some sem número na marca. */
@@ -134,7 +168,14 @@ function conta(c: ContextoDaPagina, p: Cartao): { etiqueta: string; linha: strin
 }
 
 const idDaFicha = (p: Cartao) => `k-${escapeHtml(p.slug)}`;
-const linhaDoCartao = (p: Cartao) => [p.vitrine.resumo, p.vitrine.idades].filter((v): v is string => Boolean(v)).map(escapeHtml).join(" · ");
+const juntas = (...partes: (string | null)[]) => partes.filter((v): v is string => Boolean(v)).map(escapeHtml).join(" · ");
+const linhaDaFicha = (p: Cartao) => juntas(p.vitrine.resumo, p.vitrine.idades);
+
+/** No cartão a quantidade, quando a loja disse, entra no lugar do resumo; a deste SKU ou, sem ela, a de outra variação. */
+function linhaDoCartao(c: ContextoDaPagina, p: Cartao): string {
+  const quantidade = textoDaLinha(c, [p.sku, ...p.skus], "quantidade");
+  return juntas(quantidade || p.vitrine.resumo, p.vitrine.idades);
+}
 
 /** O que o botão do cartão diz. */
 const rotuloDoCartao = (c: ContextoDaPagina, p: Cartao) =>
@@ -152,7 +193,7 @@ function cartao(c: ContextoDaPagina, p: Cartao): string {
   const skus = [p.sku, ...p.skus];
   const foto = fotoDoCartao(c, { skus, fotos: p.fotos }, { carregamento: "lazy", largura: 576, altura: 600, sizes: "(min-width:1000px) 340px, (min-width:700px) 48vw, 40vw" });
   const { etiqueta, linha } = conta(c, p);
-  const resumo = linhaDoCartao(p);
+  const resumo = linhaDoCartao(c, p);
   const doSelo = textoDaLinha(c, skus, "selo") || p.vitrine.selo;
   const selo = doSelo ? `<p class="selo">${escapeHtml(doSelo)}</p>` : "";
   const esgotado = p.temEstoque ? "" : `<p class="selo esgotado">${texto(c.conteudo, "esgotado") || "Esgotado"}</p>`;
@@ -173,7 +214,7 @@ function ficha(c: ContextoDaPagina, p: Cartao): string {
   const fotos = p.fotos
     .map((f) => imagemDoProduto({ url: f.url, alt: f.alt || p.nome }, { carregamento: "lazy", largura: 576, altura: 720, sizes: "(min-width:560px) 520px, 92vw" }))
     .join("");
-  const resumo = linhaDoCartao(p);
+  const resumo = linhaDaFicha(p);
   const noKit = p.vitrine.noKit.map((i) => `<li>${escapeHtml(i)}</li>`).join("");
   const preco = ligado(c.conteudo, "mostrar_preco")
     ? `<p class="preco">${p.aPartirDe ? "a partir de " : ""}${p.precoCheio ? `<s>${reais(p.precoCheio)}</s> ` : ""}<b>${reais(p.preco)}</b></p>`
@@ -329,9 +370,13 @@ export const modeloCatalogo: Modelo = {
       id: "grade", nome: "Produtos",
       campos: [
         {
-          id: "grupos", nome: "Categorias", ajuda: "Ordem e texto de cada uma. A que não estiver aqui aparece depois, com o nome dela.", tipo: "lista", min: 0, max: 30, opcional: true,
+          id: "grupos", nome: "Grupos e categorias",
+          ajuda: "Monte um grupo escolhendo os produtos, ou escreva o nome de uma categoria da Yampi para dar ordem e texto a ela. Os grupos aparecem primeiro; o que ficar de fora aparece depois, por categoria.",
+          tipo: "lista", min: 0, max: 30, opcional: true,
+          precisaDeUm: { campos: ["categoria", "produtos"], aviso: "Sem produtos e sem categoria, este item não aparece." },
           item: [
-            { id: "categoria", nome: "Categoria na Yampi", tipo: "texto", max: 80 },
+            { id: "categoria", nome: "Categoria na Yampi", tipo: "texto", max: 80, opcional: true },
+            { id: "produtos", nome: "Produtos do grupo", ajuda: "Com produtos escolhidos, a categoria não é usada.", tipo: "produtos", min: 0, max: 200, opcional: true },
             { id: "chip", nome: "Nome no filtro", tipo: "texto", max: 30, opcional: true },
             { id: "titulo", nome: "Título", tipo: "texto", max: 60, opcional: true },
             { id: "texto", nome: "Texto", tipo: "texto", max: 140, opcional: true, promessa: true },
@@ -351,6 +396,7 @@ export const modeloCatalogo: Modelo = {
           item: [
             { id: "produto", nome: "Produto", tipo: "produtos", min: 1, max: 1, papel: "dados" },
             { id: "pecas", nome: "Quantas peças vêm", tipo: "texto", max: 6, opcional: true },
+            { id: "quantidade", nome: "Frase da quantidade", ajuda: "No cartão, no lugar do resumo.", tipo: "texto", max: 40, opcional: true },
             { id: "foto", nome: "Foto do cartão nesta página", ajuda: "Vazio: a primeira foto do produto.", tipo: "foto", proporcao: [20, 21], minimo: [576, 600], opcional: true },
             { id: "selo", nome: "Selo nesta página", ajuda: "No cartão daqui, no lugar do selo do produto.", tipo: "texto", max: 40, opcional: true },
             { id: "unidade", nome: "Embaixo do preço", tipo: "texto", max: 30, opcional: true },
@@ -425,6 +471,7 @@ export const modeloCatalogo: Modelo = {
   resolverFilho(c, conhecidas) {
     const grupo = grupos(c, cartoesDaPagina(c)).find((g) => g.slug === c.filho);
     if (grupo) return { titulo: grupo.titulo, descricao: grupo.texto || `${grupo.titulo}: ${quantos(c, grupo.cartoes.length)} no catálogo.` };
-    return conhecidas.includes(c.filho ?? "") ? "vazio" : "nao_existe";
+    // Grupo montado que hoje não tem o que mostrar, como a categoria vazia: leva à geral.
+    return conhecidas.includes(c.filho ?? "") || montados(c).some((g) => g.slug === c.filho) ? "vazio" : "nao_existe";
   },
 };

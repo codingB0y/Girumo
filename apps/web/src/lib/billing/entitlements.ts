@@ -138,6 +138,25 @@ export async function assertPlanLimit(tenantId: string, capability: PlanCapabili
   }
 }
 
+const MIDIAS_POR_PAGINA = 1000;
+
+/** Pagina: sem `.range()` o PostgREST corta em 1000 linhas SEM erro, e a loja com mais midias teria o uso contado a menos. */
+async function bytesGuardados(tenantId: string): Promise<number> {
+  const supabase = getSupabaseAdmin();
+  let total = 0;
+  for (let de = 0; ; de += MIDIAS_POR_PAGINA) {
+    const { data, error } = await supabase
+      .from("uploads")
+      .select("size")
+      .eq("tenant_id", tenantId)
+      .order("id")
+      .range(de, de + MIDIAS_POR_PAGINA - 1);
+    if (error) throw new Response("Nao foi possivel validar limite de upload.", { status: 500 });
+    for (const upload of data) total += Number(upload.size ?? 0);
+    if (data.length < MIDIAS_POR_PAGINA) return total;
+  }
+}
+
 export async function assertUploadLimit(tenantId: string, nextBytes: number): Promise<void> {
   const limits = await getTenantLimits(tenantId);
   const uploadsMb = limits.uploads_mb;
@@ -151,12 +170,7 @@ export async function assertUploadLimit(tenantId: string, nextBytes: number): Pr
   // de `uploads` num caminho cujo desfecho ja esta decidido.
   if (uploadsMb === 0) throw Response.json(planBlockedBody("uploads:create"), { status: 402 });
 
-  const supabase = getSupabaseAdmin();
-  const { data, error } = await supabase.from("uploads").select("size").eq("tenant_id", tenantId);
-
-  if (error) throw new Response("Nao foi possivel validar limite de upload.", { status: 500 });
-
-  const usedBytes = (data ?? []).reduce((total, upload) => total + Number(upload.size ?? 0), 0);
+  const usedBytes = await bytesGuardados(tenantId);
   const limitBytes = uploadsMb * 1024 * 1024;
 
   if (usedBytes + nextBytes > limitBytes) {
