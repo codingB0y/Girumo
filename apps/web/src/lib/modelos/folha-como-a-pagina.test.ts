@@ -16,6 +16,8 @@ const PRODUTOS: ProdutoNaPagina[] = ["101", "102"].map((sku) => ({
   sku, produto: sku, nome: `Peça ${sku}`, slug: `peca-${sku}`, preco: 100, precoPromocional: null, temEstoque: true,
   fotos: [{ url: `https://fotos.exemplo.com.br/${sku}.jpg`, alt: "" }], categoria: "Conjuntos", vitrine: lerVitrine({}),
 }));
+/** O 101 sem estoque: há frase que só sai no produto esgotado. */
+const ESGOTADOS: ProdutoNaPagina[] = PRODUTOS.map((p) => (p.sku === "101" ? { ...p, temEstoque: false, estoque: 0 } : p));
 const ARTIGO: ArtigoNaLista = {
   caminho: "/blog/a", titulo: "Artigo", texto: "Resumo", categoria: "Guias", autor: "Autora", capa: null,
   publicadoEm: "2026-01-01T00:00:00Z", minutos: 3,
@@ -70,15 +72,15 @@ const AJUSTES: Readonly<Record<string, Conteudo>> = {
 const ENTIDADES: Record<string, string> = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'", "&#x27;": "'" };
 const solto = (s: string) => s.replace(/&(amp|lt|gt|quot|#39|#x27);/g, (e) => ENTIDADES[e]!).replace(/\u00a0/g, " ");
 
-/** Com e sem link de pagamento: há frase que só sai para quem paga na página e outra só para quem fecha na conversa. */
+/** Com e sem link de pagamento, e com o produto esgotado: há frase que só sai num destes casos. */
 function pagina(modelo: Modelo, conteudo: Conteudo): string {
   const links = { "101": "https://pagar.exemplo.com.br/a", "102": "https://pagar.exemplo.com.br/b" };
-  return [links, { "101": links["101"] }, null].map((comLink) => modelo.corpo(montarContexto({
+  return [PRODUTOS, ESGOTADOS].flatMap((produtos) => [links, { "101": links["101"] }, null].map((comLink) => modelo.corpo(montarContexto({
     modelo, modo: "publica", conteudo, marca: MARCA, lugar: { uso: "girumo", loja: "loja-exemplo" }, escondidas: [],
-    produtos: PRODUTOS, filho: modelo.filhos === "produto" ? "peca-101" : null, artigos: [ARTIGO], chats: ["gw_0123456789abcdef"],
+    produtos, filho: modelo.filhos === "produto" ? "peca-101" : null, artigos: [ARTIGO], chats: ["gw_0123456789abcdef"],
     venda: comLink && { sacola: "s", links: comLink },
     brinde: { sku: "101", nome: "Meia", minimo: 150, foto: null },
-  }))).join("");
+  })))).join("");
 }
 
 test("todo modelo com promessa tem linha em COMO_A_PAGINA_ESCREVE", () => {
