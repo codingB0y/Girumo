@@ -132,7 +132,7 @@ export function escolherChave(chaves: Array<Record<string, unknown>>): string {
   return chave;
 }
 
-async function buscarChave(ref: string, token: string): Promise<string> {
+export async function buscarChave(ref: string, token: string): Promise<string> {
   const r = await fetch(`https://api.supabase.com/v1/projects/${ref}/api-keys?reveal=true`, {
     headers: { Authorization: `Bearer ${token}` },
   });
