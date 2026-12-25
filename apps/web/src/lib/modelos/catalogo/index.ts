@@ -10,7 +10,7 @@ import { escapeHtml } from "@/lib/campaigns/entry-page";
 import { caminhoValido, slugDaCategoria } from "../caminho";
 import { valorDe } from "../campos";
 import { logoSobre } from "../marca";
-import { ancora, imagemDaFoto, imagemDoProduto, itens, ligado, logoDoInicio, parte, produtosDoCampo, texto, textoComQuebras, textoCru, videoDoCampo, destinoDoLink, linkDoCartao } from "../partes";
+import { ancora, imagemDaFoto, imagemDoProduto, itens, ligado, logoDoInicio, parte, produtosDoCampo, fotoDoCartao, texto, textoDaLinha, textoComQuebras, textoCru, videoDoCampo, destinoDoLink, linkDoCartao } from "../partes";
 import type { ContextoDaPagina, ItemDeLista, Modelo, ValorDeLink } from "../tipos";
 import { CSS } from "./css";
 import { EXEMPLO } from "./exemplo";
@@ -134,9 +134,11 @@ export function esteira(c: ContextoDaPagina, cartoes: readonly Cartao[]): string
   // Só o que tem cartão: o que a loja manda esconder também sai daqui.
   const naPagina = new Set(cartoes.flatMap((p) => p.skus));
   const escolhidos = produtosDoCampo(c, "esteira").filter((p) => naPagina.has(p.sku));
-  const fotos = (escolhidos.length ? escolhidos.map((p) => p.fotos[0]) : cartoes.map((p) => p.fotos[0]).slice(0, NA_ESTEIRA)).filter(Boolean);
-  const volta = fotos
-    .map((f) => imagemDoProduto({ url: f.url, alt: "" }, { carregamento: "lazy", largura: 576, altura: 600, sizes: "(min-width:1000px) 230px, 150px" }))
+  const donos = escolhidos.length
+    ? escolhidos.map((p) => ({ skus: [p.sku, ...(cartoes.find((x) => x.skus.includes(p.sku))?.skus ?? [])], fotos: p.fotos }))
+    : cartoes.slice(0, NA_ESTEIRA).map((p) => ({ skus: [p.sku, ...p.skus], fotos: p.fotos }));
+  const volta = donos
+    .map((p) => fotoDoCartao(c, p, { carregamento: "lazy", largura: 576, altura: 600, sizes: "(min-width:1000px) 230px, 150px" }))
     .filter(Boolean)
     .map((img) => `<li>${img}</li>`)
     .join("");
@@ -211,8 +213,7 @@ const linhaDaFicha = (p: Cartao) => juntas(p.vitrine.resumo, p.vitrine.idades);
 
 /** No cartão a quantidade, quando a loja disse, entra no lugar do resumo; a deste SKU ou, sem ela, a de outra variação. */
 function linhaDoCartao(c: ContextoDaPagina, p: Cartao): string {
-  const linhas = itens(c, "extras");
-  const quantidade = [p.sku, ...p.skus].map((s) => textoCru(linhaDoSku(linhas, s) ?? {}, "quantidade")).find(Boolean);
+  const quantidade = textoDaLinha(c, [p.sku, ...p.skus], "quantidade");
   return juntas(quantidade || p.vitrine.resumo, p.vitrine.idades);
 }
 
@@ -229,12 +230,12 @@ const paraOProduto = (c: ContextoDaPagina, p: Cartao) =>
 
 function cartao(c: ContextoDaPagina, p: Cartao): string {
   const nome = escapeHtml(p.nome);
-  const foto = p.fotos[0]
-    ? imagemDoProduto({ url: p.fotos[0].url, alt: "" }, { carregamento: "lazy", largura: 576, altura: 600, sizes: "(min-width:1000px) 340px, (min-width:700px) 48vw, 40vw" })
-    : "";
+  const skus = [p.sku, ...p.skus];
+  const foto = fotoDoCartao(c, { skus, fotos: p.fotos }, { carregamento: "lazy", largura: 576, altura: 600, sizes: "(min-width:1000px) 340px, (min-width:700px) 48vw, 40vw" });
   const { etiqueta, linha } = conta(c, p);
   const resumo = linhaDoCartao(c, p);
-  const selo = p.vitrine.selo ? `<p class="selo">${escapeHtml(p.vitrine.selo)}</p>` : "";
+  const doSelo = textoDaLinha(c, skus, "selo") || p.vitrine.selo;
+  const selo = doSelo ? `<p class="selo">${escapeHtml(doSelo)}</p>` : "";
   const esgotado = p.temEstoque ? "" : `<p class="selo esgotado">${texto(c.conteudo, "esgotado") || "Esgotado"}</p>`;
   return (
     `<article class="card rv"><div class="foto">${foto}</div><div class="info">` +
@@ -436,8 +437,10 @@ export const modeloCatalogo: Modelo = {
           id: "extras", nome: "Conta por peça", ajuda: "Com o número de peças, a etiqueta mostra o preço de cada uma. O preço por peça e a conta da revenda precisam de uma linha para cada variação à venda.", tipo: "lista", min: 0, max: 200, opcional: true,
           item: [
             { id: "produto", nome: "Produto", tipo: "produtos", min: 1, max: 1, papel: "dados" },
-            { id: "pecas", nome: "Quantas peças vêm", tipo: "texto", max: 6 },
+            { id: "pecas", nome: "Quantas peças vêm", tipo: "texto", max: 6, opcional: true },
             { id: "quantidade", nome: "Frase da quantidade", ajuda: "No cartão, no lugar do resumo.", tipo: "texto", max: 40, opcional: true },
+            { id: "foto", nome: "Foto do cartão nesta página", ajuda: "Vazio: a primeira foto do produto.", tipo: "foto", proporcao: [20, 21], minimo: [576, 600], opcional: true },
+            { id: "selo", nome: "Selo nesta página", ajuda: "No cartão daqui, no lugar do selo do produto.", tipo: "texto", max: 40, opcional: true },
             { id: "unidade", nome: "Embaixo do preço", tipo: "texto", max: 30, opcional: true },
             { id: "revenda", nome: "Preço de revenda sugerido", tipo: "texto", max: 12, opcional: true, promessa: true },
             { id: "revenda_rotulo", nome: "Depois do preço de revenda", tipo: "texto", max: 16, opcional: true },

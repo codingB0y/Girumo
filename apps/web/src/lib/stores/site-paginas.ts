@@ -238,7 +238,7 @@ export async function paginaNoAr(tenantId: string, caminho: string): Promise<Pag
 }
 
 /** Os campos do cartão do artigo: o texto dele nunca é lido para montar a lista. */
-const CAMPOS_DO_RESUMO = ["titulo", "texto", "categoria", "autor", "data", "capa"] as const;
+const CAMPOS_DO_RESUMO = ["titulo", "texto", "categoria", "autor", "autor_foto", "data", "capa"] as const;
 const COLUNAS_DO_RESUMO = [
   "path", "published_at", "seo", "versao_do_modelo:published->versao_do_modelo",
   ...CAMPOS_DO_RESUMO.map((c) => `${c}:published->conteudo->${c}`),

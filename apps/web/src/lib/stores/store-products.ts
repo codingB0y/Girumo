@@ -61,7 +61,7 @@ export const FOTOS_DO_PRODUTO_MAX = 8;
 /** O que a loja pode escrever. Estrito: preço, estoque ou qualquer chave de fora é recusada, não ignorada. */
 export const esquemaDaVitrine = z.strictObject({
   resumo: textoDaVitrine(300),
-  selo: textoDaVitrine(30),
+  selo: textoDaVitrine(40),
   ordem: z.number().int().min(0).max(9999).nullable().default(null),
   visivel: z.boolean().default(true),
   noKit: z.array(z.string().trim().min(1).max(80)).max(20).default([]),

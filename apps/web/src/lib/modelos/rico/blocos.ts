@@ -41,7 +41,10 @@ export const BLOCO = z.discriminatedUnion("tipo", [
   z.strictObject({ tipo: z.literal("subtitulo"), texto: marcado(200), nivel: z.union([z.literal(2), z.literal(3)]).optional() }),
   z.strictObject({ tipo: z.literal("citacao"), texto: marcado(5000), autor: marcado(120).optional() }),
   z.strictObject({ tipo: z.literal("lista"), itens: z.array(marcado(2000)).max(50), ordenada: z.literal(true).optional() }),
-  z.strictObject({ tipo: z.literal("foto"), foto: FOTO.nullable(), legenda: marcado(500).optional(), meia: z.literal(true).optional() }),
+  z.strictObject({
+    tipo: z.literal("foto"), foto: FOTO.nullable(), legenda: marcado(500).optional(), meia: z.literal(true).optional(),
+    ampliar: z.literal(true).optional(),
+  }),
   z.strictObject({ tipo: z.literal("video"), video: VIDEO, capa: FOTO.nullable(), titulo: z.string().max(60), texto: z.string().max(80).optional() }),
   z.strictObject({
     tipo: z.literal("tabela"),
@@ -50,9 +53,9 @@ export const BLOCO = z.discriminatedUnion("tipo", [
   }),
   z.strictObject({
     tipo: z.literal("produto"), sku: z.union([z.literal(""), z.string().regex(SKU_RE)]), pecas: z.string().max(12).optional(),
-    foto: FOTO.nullable().optional(), texto: marcado(500).optional(), compacto: z.literal(true).optional(),
+    foto: FOTO.nullable().optional(), texto: marcado(500).optional(), compacto: z.literal(true).optional(), quantidade: z.string().max(60).optional(),
   }),
-  z.strictObject({ tipo: z.literal("caixa"), estilo: z.enum(["nota", "etiqueta"]), titulo: marcado(120), itens: z.array(marcado(1000)).max(20) }),
+  z.strictObject({ tipo: z.literal("caixa"), estilo: z.enum(["nota", "etiqueta", "azul"]), titulo: marcado(120), itens: z.array(marcado(1000)).max(20) }),
   z.strictObject({ tipo: z.literal("chamada") }),
   z.strictObject({ tipo: z.literal("pergunta"), pergunta: marcado(300), resposta: marcado(2000) }),
 ]);
@@ -78,7 +81,7 @@ function textosDoBloco(b: BlocoRico): string[] {
     case "pergunta":
       return [b.pergunta, b.resposta];
     case "produto":
-      return [b.texto ?? ""];
+      return [b.quantidade ?? "", b.texto ?? ""];
     case "chamada":
       return [];
   }

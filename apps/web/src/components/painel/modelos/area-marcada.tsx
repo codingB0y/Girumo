@@ -1,7 +1,7 @@
 import React, { useRef, useState, type ClipboardEvent } from "react";
 
 import { envolver, type Marcacao } from "@/lib/modelos/rico/edicao";
-import { linkSeguro } from "@/lib/modelos/rico/marcas";
+import { destinoDoZapDaLoja, linkSeguro } from "@/lib/modelos/rico/marcas";
 
 import { ENTRADA, focarDepois, SECUNDARIO } from "./formulario";
 
@@ -22,12 +22,70 @@ type Props = {
 
 const BOTAO = `${SECUNDARIO} !px-3 !text-13`;
 
+export type TipoDeLink = "endereco" | "zap";
+const TIPOS_DE_LINK: readonly { valor: TipoDeLink; nome: string }[] = [
+  { valor: "endereco", nome: "Um endereço" },
+  { valor: "zap", nome: "WhatsApp da loja" },
+];
+
+/** Para onde o link leva. No WhatsApp da loja, o número vem de Dados da loja e nunca é digitado aqui. */
+export function PainelDoLink({ id, tipo, destino, mensagem, aoMudarTipo, aoMudarDestino, aoMudarMensagem, aoPor, aoCancelar }: {
+  id: string;
+  tipo: TipoDeLink;
+  destino: string;
+  mensagem: string;
+  aoMudarTipo: (tipo: TipoDeLink) => void;
+  aoMudarDestino: (v: string) => void;
+  aoMudarMensagem: (v: string) => void;
+  aoPor: () => void;
+  aoCancelar: () => void;
+}) {
+  const zap = tipo === "zap";
+  return (
+    <div className="grid gap-1.5 rounded-lg bg-canvas-100 p-2">
+      <div role="radiogroup" aria-label="O link leva para" className="flex flex-wrap gap-x-4">
+        {TIPOS_DE_LINK.map((t) => (
+          <label key={t.valor} className="flex min-h-11 items-center gap-2 text-15 text-volt-950">
+            <input type="radio" name={`${id}-tipo`} className="h-5 w-5 flex-none accent-volt-950" checked={tipo === t.valor} onChange={() => aoMudarTipo(t.valor)} />
+            {t.nome}
+          </label>
+        ))}
+      </div>
+      <label htmlFor={`${id}-link`} className="text-13 font-semibold text-volt-950">{zap ? "Mensagem pronta (opcional)" : "Endereço do link"}</label>
+      <input
+        key={tipo}
+        id={`${id}-link`}
+        type="text"
+        {...(zap ? { maxLength: 300 } : { inputMode: "url" as const, autoCapitalize: "none", autoCorrect: "off", spellCheck: false })}
+        className={ENTRADA}
+        placeholder={zap ? "Olá! Vim pelo blog." : "https://loja-exemplo.com.br"}
+        value={zap ? mensagem : destino}
+        onChange={(e) => (zap ? aoMudarMensagem : aoMudarDestino)(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            aoPor();
+          }
+          if (e.key === "Escape") aoCancelar();
+        }}
+      />
+      {zap && <p className="text-13 text-slate-600">Quem tocar abre a conversa no número de Dados da loja.</p>}
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className={BOTAO} onClick={aoPor}>Pôr o link</button>
+        <button type="button" className={BOTAO} onClick={aoCancelar}>Cancelar</button>
+      </div>
+    </div>
+  );
+}
+
 /** Uma caixa de texto com os botões que escrevem as marcas em volta do que está selecionado. */
 export function AreaMarcada({ id, rotulo, rotuloEscondido, valor, max, linhas = 3, aoMudar, aoColar, recusar }: Props) {
   const area = useRef<HTMLTextAreaElement>(null);
   /** O trecho que vai virar link, enquanto o endereço é pedido. */
   const [link, setLink] = useState<{ inicio: number; fim: number } | null>(null);
   const [destino, setDestino] = useState("");
+  const [tipo, setTipo] = useState<TipoDeLink>("endereco");
+  const [mensagem, setMensagem] = useState("");
   const [recusa, setRecusa] = useState<string | null>(null);
 
   function selecao() {
@@ -67,14 +125,17 @@ export function AreaMarcada({ id, rotulo, rotuloEscondido, valor, max, linhas = 
   }
 
   function porLink() {
-    const limpo = destino.trim();
+    const limpo = tipo === "zap" ? destinoDoZapDaLoja(mensagem) : destino.trim();
     if (!link || linkSeguro(limpo) === null) {
-      setRecusa("Esse link não é aceito. Use https://, um endereço da loja (como /catalogo), mailto: ou whatsapp://send?…");
+      setRecusa(tipo === "zap"
+        ? "A mensagem ficou grande demais para um link. Encurte."
+        : "Esse link não é aceito. Use https://, um endereço da loja (como /catalogo) ou mailto:.");
       return;
     }
     if (marcar({ link: limpo }, link)) {
       setLink(null);
       setDestino("");
+      setMensagem("");
     }
   }
 
@@ -110,6 +171,7 @@ export function AreaMarcada({ id, rotulo, rotuloEscondido, valor, max, linhas = 
           aria-expanded={link !== null}
           onClick={() => {
             setLink(selecao());
+            setTipo("endereco");
             setRecusa(null);
             focarDepois(`${id}-link`);
           }}
@@ -118,35 +180,17 @@ export function AreaMarcada({ id, rotulo, rotuloEscondido, valor, max, linhas = 
         </button>
       </div>
       {link && (
-        <div className="grid gap-1.5 rounded-lg bg-canvas-100 p-2">
-          <label htmlFor={`${id}-link`} className="text-13 font-semibold text-volt-950">Endereço do link</label>
-          <input
-            id={`${id}-link`}
-            type="text"
-            inputMode="url"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            className={ENTRADA}
-            placeholder="https://loja-exemplo.com.br"
-            value={destino}
-            onChange={(e) => {
-              setDestino(e.target.value);
-              setRecusa(null);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                porLink();
-              }
-              if (e.key === "Escape") cancelar();
-            }}
-          />
-          <div className="flex flex-wrap gap-2">
-            <button type="button" className={BOTAO} onClick={porLink}>Pôr o link</button>
-            <button type="button" className={BOTAO} onClick={cancelar}>Cancelar</button>
-          </div>
-        </div>
+        <PainelDoLink
+          id={id}
+          tipo={tipo}
+          destino={destino}
+          mensagem={mensagem}
+          aoMudarTipo={(t) => { setTipo(t); setRecusa(null); }}
+          aoMudarDestino={(v) => { setDestino(v); setRecusa(null); }}
+          aoMudarMensagem={(v) => { setMensagem(v); setRecusa(null); }}
+          aoPor={porLink}
+          aoCancelar={cancelar}
+        />
       )}
       {recusa && <p role="alert" className="text-13 font-medium text-danger-700">{recusa}</p>}
     </div>

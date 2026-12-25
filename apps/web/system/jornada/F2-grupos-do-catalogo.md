@@ -27,7 +27,7 @@
   as categorias pela Yampi, sem saber dos grupos.
 - O `sitemap.xml` não leva os endereços de categoria nem de grupo (já não levava).
 - O campo `produtos` do grupo não tem `papel`: ele só mostra o produto.
-- A linha de `extras` continua pedindo `pecas`. A `quantidade` vale para as outras variações do produto, como na Loja.
+- `pecas` deixou de ser obrigatória (PR da foto do cartão). A `quantidade` vale para as outras variações do produto, como na Loja.
 - O grupo guarda SKUs: se o SKU escolhido sai do catálogo ou é escondido, o produto sai do grupo (vai para a categoria),
   mesmo com outras variações à venda.
 - Categoria nova na Yampi com o mesmo endereço de um grupo passa o grupo para `-2`.

@@ -11,6 +11,13 @@ export type No =
 
 const DESTINO_MAX = 500;
 
+/** O WhatsApp da loja como destino de um link no texto: o número não é escrito, só a mensagem, codificada. */
+export const ZAP_DA_LOJA = "whatsapp:";
+
+/** `(` e `)` também são codificados: o destino de uma marca acaba no primeiro `)`. */
+export const destinoDoZapDaLoja = (mensagem: string): string =>
+  ZAP_DA_LOJA + encodeURIComponent(mensagem.trim().toWellFormed()).replaceAll("(", "%28").replaceAll(")", "%29");
+
 /** O destino como veio, se for de um tipo aceito; senão null. */
 export function linkSeguro(raw: unknown): string | null {
   if (typeof raw !== "string" || raw.length > DESTINO_MAX) return null;
@@ -26,7 +33,7 @@ export function linkSeguro(raw: unknown): string | null {
     }
   }
   if (/^mailto:[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+(?:\?[^#]*)?$/i.test(raw)) return raw;
-  return /^whatsapp:\/\/send\?./i.test(raw) ? raw : null;
+  return /^whatsapp:[A-Za-z0-9%._~!'*-]*$/.test(raw) || /^whatsapp:\/\/send\?./i.test(raw) ? raw : null;
 }
 
 type Ficha =

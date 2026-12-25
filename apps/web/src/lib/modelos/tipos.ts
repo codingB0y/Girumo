@@ -70,16 +70,18 @@ export type BlocoRico =
   | { tipo: "subtitulo"; texto: string; nivel?: 2 | 3 }
   | { tipo: "citacao"; texto: string; autor?: string }
   | { tipo: "lista"; itens: string[]; ordenada?: true }
-  /** `meia`: meia largura; duas seguidas ficam lado a lado. */
-  | { tipo: "foto"; foto: ValorDeFoto | null; legenda?: string; meia?: true }
+  /** `meia`: meia largura; duas seguidas ficam lado a lado. `ampliar`: tocar abre a foto grande. */
+  | { tipo: "foto"; foto: ValorDeFoto | null; legenda?: string; meia?: true; ampliar?: true }
   /** `video: ""` = ainda sem link. Sem vídeo ou sem `capa`, o bloco não aparece. `titulo` e `texto` são texto puro. */
   | { tipo: "video"; video: string; capa: ValorDeFoto | null; titulo: string; texto?: string }
   | { tipo: "tabela"; cabecalho: string[]; linhas: string[][] }
   /** `sku: ""` = ainda não escolhido. */
   /** Sem `foto`, vale a primeira do produto. `texto`: a frase da loja embaixo do preço. */
   /** `compacto`: só o botão, com o nome; os seguidos ficam na mesma linha. */
-  | { tipo: "produto"; sku: string; pecas?: string; foto?: ValorDeFoto | null; texto?: string; compacto?: true }
-  | { tipo: "caixa"; estilo: "nota" | "etiqueta"; titulo: string; itens: string[] }
+  /** `quantidade`: toma o lugar do resumo do produto no cartão ("10 peças"). */
+  | { tipo: "produto"; sku: string; pecas?: string; foto?: ValorDeFoto | null; texto?: string; compacto?: true; quantidade?: string }
+  /** `azul`: a nota com o fundo da cor principal. */
+  | { tipo: "caixa"; estilo: "nota" | "etiqueta" | "azul"; titulo: string; itens: string[] }
   | { tipo: "chamada" }
   | { tipo: "pergunta"; pergunta: string; resposta: string };
 export type ItemDeLista = Record<string, ValorDeCampo>;
@@ -190,6 +192,8 @@ export type ArtigoNaLista = {
   texto: string;
   categoria: string;
   autor: string;
+  /** A foto própria de quem escreveu; sem ela, o cartão usa a da página do blog. */
+  autorFoto?: ValorDeFoto;
   capa: ValorDeFoto | null;
   /** ISO 8601. */
   publicadoEm: string;
