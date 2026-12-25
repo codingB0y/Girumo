@@ -31,8 +31,9 @@ export const CSS =
   ".btn-zap:hover{background:var(--zap-2);transform:translateY(-2px);box-shadow:0 18px 40px -10px rgb(37 211 102 / .75)}" +
   ".btn-zap:active{transform:scale(.985)}" +
   ".btn-zap svg{width:26px;height:26px;flex:none}" +
-  ".anima .rv{opacity:0;transform:translateY(22px);transition:opacity .8s var(--ease),transform .8s var(--ease)}" +
-  ".anima .rv.visto{opacity:1;transform:none}" +
+  // Com o peso de uma classe só: o cartão continua com a transição dele e levanta no passar do mouse.
+  ":where(.anima) .rv{opacity:0;transform:translateY(22px);transition:opacity .8s var(--ease),transform .8s var(--ease)}" +
+  ":where(.anima) .rv.visto{opacity:1;transform:none}" +
   "@media (prefers-reduced-motion:reduce){.rv{opacity:1;transform:none;transition:none}}" +
   ".moldura{background:color-mix(in srgb,var(--marca-principal) 6%,transparent);border-radius:24px;padding:7px;box-shadow:var(--sombra-2)}" +
   ".escuro .moldura{background:rgb(255 255 255 / .1)}" +

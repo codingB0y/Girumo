@@ -95,7 +95,6 @@ g-v[hidden]{display:none}
 .barra .pr small span{white-space:nowrap}
 .barra .btn{flex:none;min-height:50px;padding:0 22px;font-size:16px}
 .barra .pr .do-carimbo{white-space:normal}
-@media (min-width:900px){.barra{display:none}}
 @media (min-width:600px){.hero{padding-top:20px}}
 .defs{position:absolute}
 a.btn+button.add,a.add{text-decoration:none}
