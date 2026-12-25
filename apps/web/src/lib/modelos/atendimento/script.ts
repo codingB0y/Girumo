@@ -3,6 +3,7 @@
  * varia vem em `data-*` que o renderizador escapou. Sem ele, os botões são links de WhatsApp de verdade.
  */
 import { SCRIPT_DO_CHAT, scriptDaBarra } from "../chat-na-pagina-script";
+import { SCRIPT_DO_LACO } from "../laco";
 
 export const SCRIPT = `(function () {
   var raiz = document.documentElement;
@@ -11,6 +12,8 @@ export const SCRIPT = `(function () {
 ${SCRIPT_DO_CHAT}
 
 ${scriptDaBarra(".at-hero .btn-l")}
+
+${SCRIPT_DO_LACO}
 
   // O visor: o vídeo só é pedido no toque, e sai da página quando fecha.
   var visor = document.querySelector(".player");

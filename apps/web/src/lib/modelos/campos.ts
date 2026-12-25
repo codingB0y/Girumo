@@ -39,6 +39,13 @@ function normalizado(ler: (v: string) => string | null, mensagem: string) {
   });
 }
 
+/** O link do vídeo como fica guardado: normalizado, "" para vazio, null para o que o campo não aceita. */
+export function linkDoVideo(texto: string, so?: "arquivo"): string | null {
+  if (!texto.trim()) return "";
+  const lido = lerVideo(texto);
+  return lido && (!so || lido.video.tipo === so) ? lido.href : null;
+}
+
 const FOCO = z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).nullable().optional();
 const FOTO = z.union([
   z.object({ midia: z.string().regex(ID_DE_MIDIA_RE), foco: FOCO, alt: z.string().max(ALT_MAX) }),
@@ -64,7 +71,7 @@ function esquemaDoCampo(c: Campo): z.ZodType {
     case "foto":
       return FOTO;
     case "video":
-      return normalizado((v) => (v.trim() ? (lerVideo(v)?.href ?? null) : ""), "Use um link do YouTube, do Vimeo ou de um arquivo .mp4 ou .webm.");
+      return normalizado((v) => linkDoVideo(v, c.so), c.so ? "Use o link de um arquivo .mp4 ou .webm." : "Use um link do YouTube, do Vimeo ou de um arquivo .mp4 ou .webm.");
     case "link":
       return LINK;
     case "liga":

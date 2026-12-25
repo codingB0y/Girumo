@@ -3,6 +3,7 @@
  * barra de compra do celular. Sem ele, links, janelas e botões funcionam na primeira variação à venda. Estático, sem dado
  * de loja. Não conta evento: quem conta é a etiqueta.
  */
+import { SCRIPT_DO_LACO } from "../laco";
 import { SCRIPT_DO_MENU } from "../loja/menu";
 
 export const SCRIPT = `(function () {
@@ -25,6 +26,9 @@ ${SCRIPT_DO_MENU}
     if (v) v.pause();
     if (q) q.src = q.src;
   }, true);
+
+${SCRIPT_DO_LACO}
+
   // A janela cobre a página: o Tab não sai de dentro dela.
   d.addEventListener("focusin", function (e) {
     var j;

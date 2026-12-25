@@ -14,6 +14,7 @@ import { slugDaCategoria } from "../caminho";
 import { valorDe } from "../campos";
 import { agruparPorProduto, enderecoDaFoto, reais, valorEmReais, type Cartao, pecasDe } from "../catalogo/produtos";
 import { SIMBOLOS } from "../catalogo/icones";
+import { CSS_DO_LACO, dadosDoLaco } from "../laco";
 import {
   acabou, aLoja, atalhosDaLoja, avisos, campo, duvidas, foto, frase, pedir, PROMESSA, rico, rodape, tag, tamanhoDe, temVideo, topo, fechar,
   modeloLoja, type Trocas,
@@ -78,7 +79,7 @@ function extrasDe(c: ContextoDaPagina, skus: readonly ProdutoNaPagina[], posicoe
   const lista = itens(c, "extras");
   const deles = skus.map((p) => lista[posicoes.get(p.sku) ?? -1] ?? {});
   const emprestado = (nome: string) => deles.reduce((achado, e) => achado || textoCru(e, nome), "");
-  const [unidade, chamada, revenda, duracao, nota] = ["unidade", "chamada", "revenda", "duracao", "nota_fotos"].map(emprestado) as [string, string, string, string, string];
+  const [unidade, chamada, revenda, duracao, nota, previa] = ["unidade", "chamada", "revenda", "duracao", "nota_fotos", "previa"].map(emprestado) as [string, string, string, string, string, string];
   // O nome no singular, no plural e o gênero andam juntos: vêm todos da mesma variação. Só o plural não é um nome.
   const nomeada = (e: ItemDeLista) => Boolean(textoCru(e, "nome_um").trim());
   const deOutra = deles.find(nomeada);
@@ -95,6 +96,7 @@ function extrasDe(c: ContextoDaPagina, skus: readonly ProdutoNaPagina[], posicoe
     revenda: textoCru(e, "revenda") || revenda,
     duracao: textoCru(e, "duracao") || duracao,
     nota_fotos: textoCru(e, "nota_fotos") || nota,
+    previa,
   }));
 }
 
@@ -292,12 +294,14 @@ function etiqueta(c: ContextoDaPagina, p: Produto, marcas: readonly Trocas[]): s
 
 function filme(c: ContextoDaPagina, p: Produto): string {
   const foto = capaDo(c, p);
-  if (!temVideo(p.cartao.vitrine.video)) return foto ? `<div class="filme">${foto}</div>` : "";
+  // Sem foto embaixo, quem não vê a prévia veria uma caixa vazia.
+  const laco = foto && dadosDoLaco(c, textoCru(p.extras[p.marcado]!, "previa"));
+  if (!temVideo(p.cartao.vitrine.video)) return foto ? `<div class="filme"${laco}>${foto}</div>` : "";
   const titulo = texto(c.conteudo, "video_titulo") || "Ver o vídeo";
   const duracao = escapeHtml(textoCru(p.extras[p.marcado]!, "duracao"));
   const nota = [duracao, texto(c.conteudo, "video_nota")].filter(Boolean).join(" · ");
   return (
-    `<button class="filme" type="button" popovertarget="v-kit" aria-label="${titulo}: ${escapeHtml(p.cartao.nome)}${duracao ? `, ${duracao}` : ""}">${foto}` +
+    `<button class="filme" type="button" popovertarget="v-kit"${laco} aria-label="${titulo}: ${escapeHtml(p.cartao.nome)}${duracao ? `, ${duracao}` : ""}">${foto}` +
     `<span class="play"><i aria-hidden="true">▶</i><b>${titulo}</b>${tag("small", "", nota)}</span></button>`
   );
 }
@@ -561,6 +565,7 @@ const PARTES: readonly Parte[] = [
         t("duracao", "Duração do vídeo", 8),
         { ...t("nota_fotos", "Embaixo das fotos deste produto", 200, PROMESSA), ajuda: "Vazio: a frase da parte O que vem. Aparece também sem foto." },
         foto("capa", "Capa do vídeo", [9, 16], [540, 960]),
+        { id: "previa", nome: "Prévia sem som", tipo: "video", so: "arquivo", opcional: true, ajuda: "Arquivo .mp4 ou .webm de poucos segundos. Passa sozinho sobre a capa, sem som." },
       ],
     }],
   },
@@ -646,7 +651,7 @@ export const modeloProduto: Modelo = {
   prateleirasDaLoja: true,
   partes: PARTES,
   exemplo: EXEMPLO,
-  css: CSS,
+  css: CSS + CSS_DO_LACO,
   script: `${SCRIPT_DA_SACOLA};${SCRIPT_DA_GAVETA};${SCRIPT};${SCRIPT_DO_PRODUTO}`,
   corpo(c) {
     const p = produtoDaPagina(c);
