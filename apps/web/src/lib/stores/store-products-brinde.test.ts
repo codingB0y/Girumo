@@ -9,7 +9,7 @@ import { lerProdutoDoBrinde } from "./store-products";
 
 const FOTO = "11111111-2222-4333-8444-555555555555";
 const linha = (sku: number, o: Record<string, unknown> = {}) => ({
-  sku_id: sku, product_id: 7, name: `MEIA EXEMPLO - ${sku}`, stock: null, synced_at: "2026-12-01T00:00:00Z",
+  sku_id: sku, product_id: 7, name: `MEIA EXEMPLO - ${sku}`, stock: null, synced_at: "2026-12-01T00:00:00Z", active: true,
   images: [{ url: `https://images.yampi.me/exemplo/${sku}.jpg`, alt: "" }], showcase: {}, ...o,
 });
 let linhas: ReturnType<typeof linha>[] = [];
