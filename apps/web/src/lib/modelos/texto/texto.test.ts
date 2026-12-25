@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { avisosDaPublicacao } from "../avisos";
+import { camposDoTeste } from "../teste-ab/campos";
 import { camposDoModelo, conteudoSeguro, esquemaDoModelo, pendencias } from "../campos";
 import { montarContexto } from "../contexto";
 import { lerMarca } from "../marca";
@@ -133,4 +134,41 @@ test("o HTML passa sem style= e os campos são os do contrato", () => {
     { modo: "publica", nonce: "bm9uY2U" },
   );
   assert.doesNotMatch(html, / style=|<script/);
+});
+
+test("página de texto não entra em teste A/B: a variação poderia citar um dado vazio", () => {
+  assert.equal(camposDoTeste(modelo, []).ok, false);
+});
+
+test("o endereço sai numa linha só, no rodapé e na marca", () => {
+  const marca = lerMarca({ nome: "Loja Exemplo", cnpj: "11222333000181", endereco: "Rua Exemplo, 10\nCentro\nCidade Exemplo" });
+  const html = corpo(CHEIO, marca);
+  assert.equal(html.match(/Rua Exemplo, 10, Centro, Cidade Exemplo/g)?.length, 2);
+  assert.doesNotMatch(html, /10\s*\n/);
+});
+
+test("o rodapé não mostra a política que aponta para a própria página", () => {
+  const marca = lerMarca({
+    nome: "Loja Exemplo",
+    politicas: [
+      { nome: "Esta", url: "/texto" }, { nome: "Inteira", url: "https://loja-exemplo.com.br/texto" },
+      { nome: "De fora", url: "https://outro.exemplo.com.br/texto" }, { nome: "Trocas", url: "/trocas" },
+    ],
+  });
+  const contexto = montarContexto({
+    modelo, modo: "publica", conteudo: CHEIO, marca, lugar: { uso: "principal", loja: "loja-exemplo" }, escondidas: [],
+    caminho: "/texto", url: "https://loja-exemplo.com.br/texto",
+  });
+  const pe = modelo.corpo(contexto).split("<footer")[1]!;
+  assert.doesNotMatch(pe, />Esta<|>Inteira</);
+  assert.match(pe, />De fora<[\s\S]*>Trocas</);
+});
+
+test("o desenho: letra e cores do Grupo VIP, e o tom escuro tirado da cor da loja", () => {
+  for (const parte of [
+    'url("/fonts/bio/lexend/lexend-latin.woff2")', '--f:"Lexend","Segoe UI"', "-webkit-font-smoothing:antialiased",
+    "--marca-principal:#2349D7", "--marca-destaque:#FBBB2D", "--marca-texto:#121F4F", "--noite:oklch(0.22 0.13 268)", "--pe:oklch(0.8 0.05 265)",
+    "--noite:oklch(from var(--m) 0.22 calc(c*.591) calc(h + 2))", "header{height:77px", "display:inline-block",
+  ]) assert.ok(modelo.css.includes(parte), parte);
+  assert.doesNotMatch(modelo.css, /footer p\{margin:0\}/);
 });

@@ -25,13 +25,27 @@ type NomeDaMarca = "razao" | "cnpj" | "endereco" | "contato" | "data";
 
 const dia = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "America/Sao_Paulo" });
 
+const enderecoEmUmaLinha = (marca: Marca): string => (marca.endereco ?? "").split(/[,\s]*[\r\n]+\s*/).filter(Boolean).join(", ");
+
+const semBarraNoFim = (p: string) => (p.length > 1 && p.endsWith("/") ? p.slice(0, -1) : p);
+
+/** A política é esta própria página: o mesmo caminho, ou o endereço inteiro no domínio em que ela está aberta. */
+function daPropriaPagina(c: ContextoDaPagina, url: string): boolean {
+  if (url.startsWith("/")) return semBarraNoFim(url) === c.caminho;
+  if (!c.url || !URL.canParse(url)) return false;
+  const [u, aqui] = [new URL(url), new URL(c.url)];
+  const semWww = (h: string) => h.replace(/^www\./, "");
+  const caminho = semBarraNoFim(u.pathname);
+  return semWww(u.host) === semWww(aqui.host) && (caminho === c.caminho || caminho === semBarraNoFim(aqui.pathname));
+}
+
 /** O que cada marca vale agora; "" = a loja ainda não preencheu. `data`: a última publicação, ou hoje na prévia. */
 function valores(conteudo: Conteudo | ItemDeLista, marca: Marca, publicadaEm: string | null): Record<NomeDaMarca, string> {
   return {
     razao: textoCru(conteudo, "razao_social").trim(),
     cnpj: marca.cnpj ? mascaraDoCnpj(marca.cnpj) : "",
     // O texto pronto põe o ponto depois do endereço.
-    endereco: (marca.endereco ?? "").replace(/\.+$/, ""),
+    endereco: enderecoEmUmaLinha(marca).replace(/\.+$/, ""),
     contato: textoCru(conteudo, "contato").trim(),
     data: dia.format(publicadaEm ? new Date(publicadaEm) : new Date()),
   };
@@ -90,11 +104,11 @@ function rodape(c: ContextoDaPagina): string {
   const { marca, conteudo } = c;
   const razao = escapeHtml(textoCru(conteudo, "razao_social").trim() || marca.nome || "nossa loja");
   const cnpj = marca.cnpj ? `CNPJ ${escapeHtml(mascaraDoCnpj(marca.cnpj))}` : "";
-  const endereco = escapeHtml(marca.endereco ?? "");
+  const endereco = escapeHtml(enderecoEmUmaLinha(marca));
   const escolhido = textoCru(conteudo, "rodape_texto")
     ? ancora(c, "rodape_destino", {}, escapeHtml(textoCru(conteudo, "rodape_texto")))
     : "";
-  const politicas = marca.politicas.map((p) =>
+  const politicas = marca.politicas.filter((p) => !daPropriaPagina(c, p.url)).map((p) =>
     ancora(c, p.url.startsWith("/") ? { tipo: "pagina", caminho: p.url } : { tipo: "url", url: p.url }, {}, escapeHtml(p.nome)));
   const links = [escolhido, ...politicas].filter(Boolean).join(" · ");
   return parte(c, "rodape", { tag: "footer" },

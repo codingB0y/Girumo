@@ -129,6 +129,9 @@ test("criar, ver o que falta, confirmar, publicar e abrir a página de texto", a
       await page.getByRole("button", { name: "Adicionar política" }).click();
       await page.locator("#loja-politica-0-nome").fill("Privacidade");
       await page.locator("#loja-politica-0-url").fill(path as string);
+      await page.getByRole("button", { name: "Adicionar política" }).click();
+      await page.locator("#loja-politica-1-nome").fill("Trocas");
+      await page.locator("#loja-politica-1-url").fill("https://loja-exemplo.com.br/trocas");
     });
   });
 
@@ -141,7 +144,9 @@ test("criar, ver o que falta, confirmar, publicar e abrir a página de texto", a
     await expect(tela.getByText(/^Atualizada em \d{2}\/\d{2}\/\d{4}\.$/)).toBeVisible();
     await expect(tela.getByText("Loja Exemplo Ltda, CNPJ 11.222.333/0001-81. Rua Exemplo, 10, Centro.")).toBeVisible();
     await expect(tela.locator("footer")).toContainText("Loja Exemplo Ltda · CNPJ 11.222.333/0001-81");
-    await expect(tela.locator("footer").getByRole("link", { name: "Privacidade" })).toBeVisible();
+    // A política que aponta para a própria página não se repete no rodapé dela.
+    await expect(tela.locator("footer").getByRole("link", { name: "Trocas" })).toBeVisible();
+    await expect(tela.locator("footer").getByRole("link", { name: "Privacidade" })).toHaveCount(0);
     await expect(tela.locator("body")).not.toContainText(/\{(loja|razao|cnpj|endereco|contato|data)\}/);
     await semErroDeRuntime(tela);
     await contexto.close();
