@@ -97,6 +97,7 @@ export function EditorDaPagina({ id }: { id: string }) {
                 resposta={resposta}
                 conteudo={rascunho.conteudo}
                 escondidas={rascunho.escondidas}
+                produtos={editor.produtos}
                 podeAgir={publicacao.podeAgir}
                 aoMudarEndereco={publicacao.mudarEndereco}
                 aoSalvarBusca={publicacao.salvarBusca}
