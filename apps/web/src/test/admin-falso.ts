@@ -32,6 +32,8 @@ export function servirAdmin(tabelas: Record<string, Linha[]>) {
     escritas: [] as { metodo: string; tabela: string; corpo: unknown }[],
     /** A resposta de cada função do banco, pelo nome. Função ausente responde 500, como a tabela. */
     funcoes: {} as Record<string, (corpo: unknown) => unknown>,
+    /** O erro com que o banco recusa este pedido (um trigger, por exemplo). Vale até o fim do teste. */
+    recusar: null as ((pedido: { metodo: string; tabela: string; url: URL }) => { code: string; message: string } | false) | null,
     comoAdmin: null as unknown as <T>(fn: () => Promise<T>) => Promise<T>,
   };
 
@@ -48,6 +50,8 @@ export function servirAdmin(tabelas: Record<string, Linha[]>) {
     const funcao = mundo.funcoes[tabela.replace("rpc/", "")];
     if (tabela.startsWith("rpc/") && funcao) return { status: 200, corpo: funcao(corpo) };
     if (!(tabela in banco)) return { status: 500, corpo: { message: `inesperado: ${chave}` } };
+    const recusa = mundo.recusar?.({ metodo, tabela, url });
+    if (recusa) return { status: 400, corpo: recusa };
     if (metodo !== "GET" && metodo !== "HEAD") mundo.escritas.push({ metodo, tabela, corpo });
     const novas = [corpo].flat() as Linha[];
     if (tabela === "subscriptions" && corpo) mundo.assinaturas.push(...novas);
@@ -100,6 +104,7 @@ export function servirAdmin(tabelas: Record<string, Linha[]>) {
     mundo.logs.length = 0;
     mundo.assinaturas.length = 0;
     mundo.escritas.length = 0;
+    mundo.recusar = null;
   });
   return mundo;
 }

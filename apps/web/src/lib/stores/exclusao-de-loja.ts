@@ -14,6 +14,8 @@ const LOTE_MINIMO = 30;
 const TEMPO_ESGOTADO = "57014";
 const COLUNA_NAO_EXISTE = "42703";
 const JA_EXISTE = "23505";
+/** Do trigger store_deletions_guard_active. */
+const LOJA_ATIVA = "EN001";
 
 export type ConteudoDaLoja = { linhas: Record<string, number>; arquivos: number; bytes: number; logins: number };
 
@@ -39,9 +41,17 @@ export async function lojaParaApagar(tenantId: string): Promise<LojaParaApagar |
   return data && { nome: data.name as string, status: data.status as string, encerradaEm: data.closed_at ? new Date(data.closed_at as string) : null };
 }
 
-/** Para o app inteiro a loja já acabou enquanto é apagada. O banco grava a data (trigger organizations_closed_at). */
+/**
+ * Para o app inteiro a loja já acabou enquanto é apagada. Suspensa, porque fomos nós que a tiramos do ar: se a exclusão parar
+ * por aqui, ela pode voltar, e só outro toque a apaga. O banco grava a data (trigger organizations_closed_at).
+ */
 export async function marcarEncerrada(tenantId: string): Promise<void> {
-  const { error } = await getSupabaseAdmin().from("organizations").update({ status: "canceled" }).eq("id", tenantId).eq("tenant_id", tenantId).eq("status", "active");
+  const { error } = await getSupabaseAdmin()
+    .from("organizations")
+    .update({ status: "suspended", suspended_at: new Date().toISOString() })
+    .eq("id", tenantId)
+    .eq("tenant_id", tenantId)
+    .eq("status", "active");
   if (error) throw new Error(`organizations: ${error.message}`);
   esquecerJornada(tenantId);
 }
@@ -57,7 +67,8 @@ export async function exclusaoAberta(tenantId: string): Promise<ExclusaoAberta |
   return data && { id: data.id as string, linhas: data.row_counts as Record<string, number>, arquivos: data.file_count as number, logins: data.login_count as number };
 }
 
-export async function abrirExclusao(i: { tenantId: string; encerradaEm: Date; pedidaPor: string; conteudo: ConteudoDaLoja }): Promise<ExclusaoAberta> {
+/** Daqui em diante a loja não volta a `active`. Nulo: ela já voltou, e o banco não deixa começar. */
+export async function abrirExclusao(i: { tenantId: string; encerradaEm: Date; pedidaPor: string; conteudo: ConteudoDaLoja }): Promise<ExclusaoAberta | null> {
   const { linhas, arquivos, bytes, logins } = i.conteudo;
   const { data, error } = await getSupabaseAdmin()
     .from("store_deletions")
@@ -67,6 +78,7 @@ export async function abrirExclusao(i: { tenantId: string; encerradaEm: Date; pe
     })
     .select("id")
     .single();
+  if (error?.code === LOJA_ATIVA) return null;
   // Dois toques ao mesmo tempo: os dois seguem na mesma linha, e cada passo aceita ser repetido.
   const jaAberta = error?.code === JA_EXISTE ? await exclusaoAberta(i.tenantId) : null;
   if (jaAberta) return jaAberta;
@@ -93,11 +105,11 @@ export async function loginsSoDaLoja(tenantId: string): Promise<string[]> {
 }
 
 export async function apagarLogin(id: string): Promise<void> {
-  // Antes do login: depois dele ninguém mais acharia esta linha, que só tem o código da pessoa.
-  const { error } = await getSupabaseAdmin().from("session_revocations").delete().eq("auth_user_id", id);
-  if (error) throw new Error(`session_revocations: ${error.message}`);
   const { error: doAuth } = await getSupabaseAdmin().auth.admin.deleteUser(id);
   if (doAuth && doAuth.status !== 404) throw new Error(`login: ${doAuth.message}`);
+  // Só depois do login: sem esta linha, uma sessão já encerrada dele voltaria a valer se ele não saísse.
+  const { error } = await getSupabaseAdmin().from("session_revocations").delete().eq("auth_user_id", id);
+  if (error) throw new Error(`session_revocations: ${error.message}`);
 }
 
 /** O caminho é o mesmo do Storage, `<loja>/…`: com o R2 ligado, a mídia nova vai para lá. */

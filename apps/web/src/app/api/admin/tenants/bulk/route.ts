@@ -3,6 +3,7 @@ import { getSupabaseAdmin } from "@/lib/supabase/server";
 import { getAdminContext } from "@/lib/admin-guard";
 import { encerrarLoja } from "@/lib/billing/encerrar-loja";
 import { getStripe } from "@/lib/billing/stripe";
+import { reativarLoja } from "@/lib/stores/encerramentos";
 import { esquecerJornada } from "@/lib/stores/jornada-sites";
 
 export const dynamic = "force-dynamic";
@@ -37,11 +38,16 @@ export async function POST(req: NextRequest) {
   // encerrada antes; a que falhar fica de fora da ação e volta no erro.
   const prontos: string[] = [];
   const falhas: string[] = [];
+  let planosDados = 0;
   if (action !== "activate") {
     for (const id of ids) {
       const encerrada = await encerrarLoja({ supabase, stripe: getStripe, tenantId: id });
-      if (encerrada.error !== null) falhas.push(`${id}: ${encerrada.error}`);
-      else prontos.push(id);
+      if (encerrada.error !== null) {
+        falhas.push(`${id}: ${encerrada.error}`);
+        continue;
+      }
+      prontos.push(id);
+      if (encerrada.planoDado) planosDados += 1;
     }
   }
 
@@ -63,33 +69,27 @@ export async function POST(req: NextRequest) {
     }
 
     case "activate": {
-      const { error } = await supabase
-        .from("organizations")
-        .update({ status: "active", suspended_at: null })
-        .in("id", ids);
-
-      if (error) {
-        return NextResponse.json({ error: error.message }, { status: 500 });
+      // Uma por vez: a que começou a ser apagada o banco recusa, e num comando só ela levaria as outras junto.
+      for (const id of ids) {
+        const recusa = await reativarLoja(id);
+        if (recusa) falhas.push(`${id}: ${recusa.mensagem}`);
+        else affected += 1;
       }
-      ids.forEach(esquecerJornada);
-      affected = ids.length;
       break;
     }
   }
 
+  const doPlano = planosDados ? ` ${planosDados} tinha(m) plano dado à mão, que também acabou: se reativar, dê de novo.` : "";
   if (falhas.length > 0) {
     return NextResponse.json(
-      {
-        error: `${affected} tenant(s) processado(s); ${falhas.length} não, porque o encerramento falhou: ${falhas.join(" | ")}`,
-        affected,
-      },
-      { status: 502 },
+      { error: `${affected} tenant(s) processado(s); ${falhas.length} não: ${falhas.join(" | ")}${doPlano}`, affected },
+      { status: action === "suspend" ? 502 : 409 },
     );
   }
 
   return NextResponse.json({
     success: true,
     affected,
-    message: `${affected} tenant(s) ${action === "suspend" ? "suspenso(s)" : "ativado(s)"}.`,
+    message: `${affected} tenant(s) ${action === "suspend" ? "suspenso(s)" : "ativado(s)"}.${doPlano}`,
   });
 }

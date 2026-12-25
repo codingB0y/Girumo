@@ -100,23 +100,23 @@ test("apagarLinhas: tabela sem id vai inteira, e lote que não sai é erro", asy
   await assert.rejects(m.apagarLinhas("leads", LOJA, 5), /leads: violates foreign key/);
 });
 
-test("apagarLogin: a revogação sai antes, porque depois do login ninguém mais a acharia; o que já não existe conta como apagado", async () => {
+test("apagarLogin: a revogação só sai depois do login, senão uma sessão encerrada voltaria a valer; o que já não existe conta como apagado", async () => {
   const [REVOGACAO, LOGIN] = ["DELETE /rest/v1/session_revocations", `DELETE /auth/v1/admin/users/${LOJA}`];
   responder = (p) => (p.url.pathname.startsWith("/auth/") ? { status: 404, corpo: { code: "user_not_found", msg: "User not found" } } : {});
   await m.apagarLogin(LOJA);
-  assert.deepEqual(pedidos.map(caminho), [REVOGACAO, LOGIN]);
-  assert.equal(pedidos[0].url.searchParams.get("auth_user_id"), `eq.${LOJA}`);
-
-  responder = (p) => (caminho(p) === LOGIN ? { status: 500, corpo: { msg: "Database error deleting user" } } : {});
-  await assert.rejects(m.apagarLogin(LOJA), /^Error: login: /);
+  assert.deepEqual(pedidos.map(caminho), [LOGIN, REVOGACAO]);
+  assert.equal(pedidos[1].url.searchParams.get("auth_user_id"), `eq.${LOJA}`);
 
   pedidos.length = 0;
+  responder = (p) => (caminho(p) === LOGIN ? { status: 500, corpo: { msg: "Database error deleting user" } } : {});
+  await assert.rejects(m.apagarLogin(LOJA), /^Error: login: /);
+  assert.deepEqual(pedidos.map(caminho), [LOGIN], "o login ficou, e a revogação dele saiu");
+
   responder = (p) => (caminho(p) === REVOGACAO ? { status: 500, corpo: { code: "XX000", message: "fora" } } : {});
   await assert.rejects(m.apagarLogin(LOJA), /session_revocations: fora/);
-  assert.deepEqual(pedidos.map(caminho), [REVOGACAO], "o login saiu sem ela");
 });
 
-test("marcarEncerrada e fecharExclusao: gravam só na linha certa, e o erro sobe", async () => {
+test("marcarEncerrada e fecharExclusao: gravam só na linha certa, e o erro sobe. Quem nós tiramos do ar fica suspensa, e não encerrada pelo dono", async () => {
   await m.marcarEncerrada(LOJA);
   await m.fecharExclusao("registro", 3);
   assert.deepEqual(pedidos.map((p) => [caminho(p), Object.fromEntries(p.url.searchParams)]), [
@@ -124,7 +124,7 @@ test("marcarEncerrada e fecharExclusao: gravam só na linha certa, e o erro sobe
     ["PATCH /rest/v1/store_deletions", { id: "eq.registro", finished_at: "is.null" }],
   ]);
   const [loja, registro] = pedidos.map((p) => p.corpo as Record<string, unknown>);
-  assert.deepEqual([loja, registro.access_record_count, typeof registro.finished_at], [{ status: "canceled" }, 3, "string"]);
+  assert.deepEqual([loja.status, typeof loja.suspended_at, registro.access_record_count, typeof registro.finished_at], ["suspended", "string", 3, "string"]);
 
   responder = () => ({ status: 500, corpo: { code: "XX000", message: "fora" } });
   await assert.rejects(m.marcarEncerrada(LOJA), /organizations: fora/);
@@ -160,13 +160,15 @@ test("com o Cloudflare R2 alcançável, os arquivos de lá entram na conta e sae
   assert.deepEqual([...la], deOutras);
 });
 
-test("abrirExclusao: dois toques ao mesmo tempo seguem na mesma linha", async () => {
+test("abrirExclusao: dois toques ao mesmo tempo seguem na mesma linha, e com a loja de volta o banco não deixa começar", async () => {
   const i = { tenantId: LOJA, encerradaEm: new Date("2026-09-20T12:00:00.000Z"), pedidaPor: "admin", conteudo: { linhas: { leads: 1 }, arquivos: 2, bytes: 3, logins: 4 } };
   responder = (p) =>
     p.metodo === "POST" ? { status: 409, corpo: { code: "23505", message: "duplicate key" } } : { corpo: [{ id: "a-outra", row_counts: { leads: 9 }, file_count: 8, login_count: 7 }] };
   assert.deepEqual(await m.abrirExclusao(i), { id: "a-outra", linhas: { leads: 9 }, arquivos: 8, logins: 7 });
   assert.deepEqual(pedidos[0].corpo, { tenant_id: LOJA, closed_at: "2026-09-20T12:00:00.000Z", requested_by: "admin", row_counts: { leads: 1 }, file_count: 2, file_bytes: 3, login_count: 4 });
 
+  responder = () => ({ status: 400, corpo: { code: "EN001", message: "loja ativa: a exclusao nao comeca" } });
+  assert.equal(await m.abrirExclusao(i), null);
   responder = () => ({ status: 500, corpo: { code: "XX000", message: "fora" } });
   await assert.rejects(m.abrirExclusao(i), /store_deletions: fora/);
 });

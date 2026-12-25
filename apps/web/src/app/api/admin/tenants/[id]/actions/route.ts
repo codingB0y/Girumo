@@ -3,7 +3,8 @@ import { getSupabaseAdmin } from "@/lib/supabase/server";
 import { getAdminContext } from "@/lib/admin-guard";
 import { encerrarLoja, resumoDoEncerramento } from "@/lib/billing/encerrar-loja";
 import { getStripe } from "@/lib/billing/stripe";
-import { apagarLoja, type MotivoDaRecusa } from "@/lib/encerramento/apagar-loja";
+import { apagarLoja, avisoDosQueFaltaram, type MotivoDaRecusa } from "@/lib/encerramento/apagar-loja";
+import { reativarLoja } from "@/lib/stores/encerramentos";
 import { esquecerJornada } from "@/lib/stores/jornada-sites";
 
 // Apagar uma loja grande são dezenas de comandos, mais os arquivos e os parceiros.
@@ -18,13 +19,12 @@ type Params = { params: Promise<{ id: string }> };
 async function apagar(id: string, admin: string, nome: unknown): Promise<NextResponse> {
   if (!UUID.test(id)) return NextResponse.json({ error: "Tenant not found" }, { status: 404 });
   const feito = await apagarLoja(id, { admin, nome: typeof nome === "string" ? nome : "" });
-  if (!feito.ok) return NextResponse.json({ error: feito.mensagem }, { status: STATUS_DA_RECUSA[feito.motivo] });
+  const aviso = avisoDosQueFaltaram(feito.faltaram);
+  if (!feito.ok) return NextResponse.json({ error: feito.mensagem + aviso }, { status: STATUS_DA_RECUSA[feito.motivo] });
   return NextResponse.json({
     success: true,
-    message:
-      `Loja apagada: ${feito.linhas} linha(s), ${feito.arquivos} arquivo(s) e ${feito.logins} login(s).` +
-      (feito.faltaram.length ? ` Não consegui desligar ${feito.faltaram.join(" nem ")}: confira por lá.` : ""),
-    faltou: feito.faltaram.length > 0,
+    message: `Loja apagada: ${feito.linhas} linha(s), ${feito.arquivos} arquivo(s) e ${feito.logins} login(s).${aviso}`,
+    faltou: aviso !== "",
   });
 }
 
@@ -82,15 +82,8 @@ export async function POST(req: NextRequest, { params }: Params) {
     }
 
     case "activate": {
-      const { error } = await supabase
-        .from("organizations")
-        .update({ status: "active", suspended_at: null })
-        .eq("id", id);
-
-      if (error) {
-        return NextResponse.json({ error: error.message }, { status: 500 });
-      }
-      esquecerJornada(id);
+      const recusa = await reativarLoja(id);
+      if (recusa) return NextResponse.json({ error: recusa.mensagem }, { status: recusa.emExclusao ? 409 : 500 });
 
       return NextResponse.json({ success: true, message: `Tenant "${org.name}" reativado.` });
     }

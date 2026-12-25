@@ -9,24 +9,31 @@ import type { Linha } from "@/test/postgrest-filtrante";
 
 const LOJA = "11111111-1111-4111-8111-111111111111";
 const COM_PLANO = "22222222-2222-4222-8222-222222222222";
+const COM_PLANO_DADO = "44444444-4444-4444-8444-444444444444";
+const COM_BLING = "55555555-5555-4555-8555-555555555555";
 const COM_LETRAS = "abcdefab-cdef-4abc-8def-abcdefabcdef";
 const loja = (id: string, name: string): Linha => ({ id, tenant_id: id, name, status: "canceled", closed_at: "2026-09-20T12:00:00Z" });
 const mundo = servirAdmin({
-  organizations: [loja(LOJA, "Loja Exemplo"), loja(COM_PLANO, "Loja com Plano"), loja(COM_LETRAS, "Loja com Letras"), loja("nao-e-uuid", "x")],
+  organizations: [loja(LOJA, "Loja Exemplo"), loja(COM_PLANO, "Loja com Plano"), loja(COM_PLANO_DADO, "Loja Parceira"), loja(COM_BLING, "Loja com Bling"), loja(COM_LETRAS, "Loja com Letras"), loja("nao-e-uuid", "x")],
   store_deletions: [],
-  subscriptions: [{ tenant_id: COM_PLANO, status: "active", metadata: {}, current_period_end: null }],
+  subscriptions: [
+    { tenant_id: COM_PLANO, status: "active", metadata: {}, current_period_end: null },
+    { tenant_id: COM_PLANO_DADO, status: "active", metadata: { manual_grant: { granted_at: "2026-12-01T12:00:00Z" } }, current_period_end: null },
+  ],
   // O que o encerramento para e quem ele procura para desligar: nada ligado.
   ...Object.fromEntries(
     ["schedules", "engine_commands", "tenant_settings", "notifications", "journey_whatsapp", "meta_ads_connections", "instances", "ig_accounts",
-      "googleads_connections", "yampi_connections", "bling_connections", "custom_domains", "landing_pages", "leads"].map((t) => [t, []]),
+      "googleads_connections", "yampi_connections", "custom_domains", "landing_pages", "leads"].map((t) => [t, []]),
   ),
+  // Cifra que não abre: o acesso fica liberado lá.
+  bling_connections: [{ tenant_id: COM_BLING, status: "ativa", token_version: 1, refresh_token_enc: "lixo" }],
 });
 
 async function agir(id: string, corpo: unknown) {
   const { POST } = await import("./route");
   const { NextRequest } = await import("next/server");
   const res = await mundo.comoAdmin(() => POST(new NextRequest("http://x/", { method: "POST", body: JSON.stringify(corpo) }), { params: Promise.resolve({ id }) }));
-  return { status: res.status, corpo: (await res.json()) as { error?: string } };
+  return { status: res.status, corpo: (await res.json()) as { error?: string; message?: string } };
 }
 
 test("com o nome certo, apaga, responde o que saiu e registra quem pediu pelo código, sem nome nem e-mail", async (t) => {
@@ -73,6 +80,33 @@ test("suspender cancela também o plano que não tem assinatura no Stripe, nesta
   assert.deepEqual(mundo.assinaturas, [{ status: "canceled" }, { status: "canceled" }]);
 });
 
+test("suspender avisa que o plano dado à mão acabou, nesta porta e na de várias lojas", async () => {
+  const uma = await agir(COM_PLANO_DADO, { action: "suspend" });
+  assert.match(uma.corpo.message!, /suspenso\. Canceladas: .* O plano dado à mão também acabou: se reativar a loja, dê de novo\.$/);
+  assert.doesNotMatch((await agir(LOJA, { action: "suspend" })).corpo.message!, /à mão/);
+  const varias = await emMassa({ ids: [LOJA, COM_PLANO_DADO], action: "suspend" });
+  assert.deepEqual(await varias.json(), { success: true, affected: 2, message: "2 tenant(s) suspenso(s). 1 tinha(m) plano dado à mão, que também acabou: se reativar, dê de novo." });
+});
+
+test("a loja que começou a ser apagada não volta: 409 e o que fazer; em massa, as outras voltam", async () => {
+  mundo.recusar = ({ metodo, tabela, url }) =>
+    metodo === "PATCH" && tabela === "organizations" && url.searchParams.get("id") === `eq.${LOJA}` && { code: "EN002", message: "loja sendo apagada: nao volta a active" };
+  assert.deepEqual(await agir(LOJA, { action: "activate" }), {
+    status: 409, corpo: { error: "Esta loja começou a ser apagada, e o que saiu não volta. Exclua de novo para terminar." },
+  });
+  mundo.escritas.length = 0;
+  const res = await emMassa({ ids: [LOJA, COM_PLANO, COM_LETRAS], action: "activate" });
+  assert.deepEqual([res.status, await res.json()], [409, {
+    error: `2 tenant(s) processado(s); 1 não: ${LOJA}: Esta loja começou a ser apagada, e o que saiu não volta. Exclua de novo para terminar.`, affected: 2,
+  }]);
+  assert.deepEqual(mundo.escritas.map((e) => [e.tabela, e.corpo]), Array(2).fill(["organizations", { status: "active", suspended_at: null }]));
+
+  mundo.recusar = null;
+  assert.deepEqual(await agir(LOJA, { action: "activate" }), { status: 200, corpo: { success: true, message: 'Tenant "Loja Exemplo" reativado.' } });
+  mundo.recusar = ({ metodo }) => metodo === "PATCH" && { code: "XX000", message: "fora" };
+  assert.deepEqual(await agir(LOJA, { action: "activate" }), { status: 500, corpo: { error: "fora" } });
+});
+
 test("loja que não existe, ou código que não é de loja: 404", async () => {
   assert.equal((await agir("33333333-3333-4333-8333-333333333333", { action: "delete", nome: "x" })).status, 404);
   assert.equal((await agir("nao-e-uuid", { action: "delete", nome: "x" })).status, 404);
@@ -89,6 +123,23 @@ test("falhou antes de começar: 502, e diz que nada foi apagado", async (t) => {
   const r = await agir(LOJA, { action: "delete", nome: "Loja Exemplo" });
   assert.equal(r.status, 502);
   assert.match(r.corpo.error!, /^Nada foi apagado/);
+});
+
+test("um parceiro não desligou: a resposta diz qual, saindo a loja ou parando no meio, porque na próxima vez ninguém mais saberia", async (t) => {
+  for (const nivel of ["error", "warn"] as const) t.mock.method(console, nivel, () => {});
+  const contagens = [{ organizations: 1 }, { organizations: 1 }, {}];
+  const contar = () => ({ tables: APAGAR, stores: { [COM_BLING]: { rows: contagens.shift(), files: 0, bytes: 0, logins: 0 } } });
+  t.after(() => void (mundo.funcoes = {}));
+  // `store_only_logins` não existe neste banco: para logo depois de abrir o registro.
+  mundo.funcoes = { store_contents: contar };
+  const parou = await agir(COM_BLING, { action: "delete", nome: "Loja com Bling" });
+  assert.equal(parou.status, 502);
+  assert.match(parou.corpo.error!, /^A exclusão parou no meio.* Não consegui desligar o Bling: confira por lá\.$/);
+  mundo.funcoes = { store_contents: contar, store_only_logins: () => [], store_file_paths: () => [] };
+  assert.deepEqual(await agir(COM_BLING, { action: "delete", nome: "Loja com Bling" }), {
+    status: 200,
+    corpo: { success: true, message: "Loja apagada: 1 linha(s), 0 arquivo(s) e 0 login(s). Não consegui desligar o Bling: confira por lá.", faltou: true },
+  });
 });
 
 async function emMassa(corpo: unknown): Promise<Response> {

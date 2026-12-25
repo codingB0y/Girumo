@@ -27,8 +27,11 @@ export type QuemApaga = { admin: string; nome: string };
 /** `nao_existe`: nem a loja nem uma exclusão pela metade. `recusada`: não pode sair, ou ainda não. `falhou`: vale tentar de novo. */
 export type MotivoDaRecusa = "nao_existe" | "nome_errado" | "recusada" | "falhou";
 type Recusa = { ok: false; motivo: MotivoDaRecusa; mensagem: string };
-/** `faltaram`: os parceiros que não responderam e não travam. A loja saiu, e só dá para desligar por lá. */
-export type Exclusao = { ok: true; linhas: number; arquivos: number; logins: number; faltaram: string[] } | Recusa;
+/** `faltaram`: os parceiros que não saíram e não travam, tendo a loja sido apagada ou não. O acesso deles já foi tirado daqui. */
+export type Exclusao = ({ ok: true; linhas: number; arquivos: number; logins: number } | Recusa) & { faltaram: string[] };
+
+/** Vai junto da resposta, dê certo ou não: tentar de novo não acha mais o que faltou. */
+export const avisoDosQueFaltaram = (faltaram: string[]) => (faltaram.length ? ` Não consegui desligar ${faltaram.join(" nem ")}: confira por lá.` : "");
 
 export const DEPS = {
   loja: lojaParaApagar,
@@ -61,21 +64,26 @@ const VOLTAS = 3;
 /** O motivo, sem dizer se algo já saiu: isso quem acrescenta é apagarLoja, que sabe se a exclusão já tinha começado. */
 const recusar = (motivo: MotivoDaRecusa, mensagem: string): Recusa => ({ ok: false, motivo, mensagem });
 const naoExiste = recusar("nao_existe", "Loja não encontrada.");
+const reativada = recusar(
+  "recusada", "Esta loja foi reativada enquanto eu a desligava, e por isso fica. O WhatsApp e os parceiros já tinham saído: ela precisa ligar de novo.",
+);
 
 function ondeParou(comecou: boolean, desligando: boolean): string {
   if (comecou) return "A exclusão parou no meio, e o que saiu não volta. Tente de novo para continuar.";
-  return desligando ? "Nenhum dado saiu, mas a loja pode já estar encerrada e sem os parceiros. Tente de novo." : "Nada foi apagado.";
+  return desligando ? "Nenhum dado saiu, mas a loja pode já estar encerrada e sem os parceiros. Tente de novo." : "Nada foi apagado agora.";
+}
+
+/** Encerrar cancela o plano. Na loja já encerrada ele chegou depois, e a página dela só oferece reativar; na que começou a sair, nem isso. */
+function comoTirarOPlano(loja: LojaParaApagar, jaComecou: boolean): string {
+  if (loja.status === "active") return "Suspenda a loja antes, que o plano é cancelado junto.";
+  return jaComecou ? "Revogue o plano na página dela, ou cancele a assinatura no Stripe." : "Ela já está encerrada: reative e suspenda de novo, que o plano é cancelado junto.";
 }
 
 /** Quem pede pode apagar esta loja? */
-async function conferirPedido(tenantId: string, loja: LojaParaApagar, quem: QuemApaga, deps: DepsDoApagar) {
+async function conferirPedido(tenantId: string, loja: LojaParaApagar, quem: QuemApaga, jaComecou: boolean, deps: DepsDoApagar) {
   if (tenantId === SYSTEM_TENANT_ID) return recusar("recusada", "Esta é a loja do sistema: os planos e o histórico da plataforma são dela, e ela não pode ser apagada.");
   if (!mesmoNome(quem.nome, loja.nome)) return recusar("nome_errado", "O nome digitado não é o desta loja.");
-  if (await deps.temPlano(tenantId)) {
-    // Encerrar cancela o plano: numa loja já encerrada, ele chegou depois, e a página dela só oferece reativar.
-    const comoTirar = loja.status === "active" ? "Suspenda a loja antes" : "Ela já está encerrada: reative e suspenda de novo";
-    return recusar("recusada", `Esta loja tem um plano valendo. ${comoTirar}, que o plano é cancelado junto.`);
-  }
+  if (await deps.temPlano(tenantId)) return recusar("recusada", `Esta loja tem um plano valendo. ${comoTirarOPlano(loja, jaComecou)}`);
   return null;
 }
 
@@ -143,16 +151,16 @@ async function esvaziar(tenantId: string, primeiro: ConteudoDaLoja, deps: DepsDo
 export async function apagarLoja(tenantId: string, quem: QuemApaga, deps: DepsDoApagar = DEPS, agora: Date = new Date()): Promise<Exclusao> {
   let aberta: ExclusaoAberta | null = null;
   let desligando = false;
+  let faltaram: string[] = [];
+  const semSair = (r: Recusa): Exclusao => ({ ...r, faltaram, mensagem: `${r.mensagem} ${aberta ? "A exclusão já tinha começado, e o que saiu não volta." : "Nada foi apagado."}` });
   try {
-    const loja = await deps.loja(tenantId);
+    let loja = await deps.loja(tenantId);
     aberta = await deps.exclusaoAberta(tenantId);
-    if (!loja && !aberta) return naoExiste;
-    const semSair = (r: Recusa): Recusa => ({ ...r, mensagem: `${r.mensagem} ${aberta ? "A exclusão já tinha começado, e o que saiu não volta." : "Nada foi apagado."}` });
+    if (!loja && !aberta) return { ...naoExiste, faltaram };
     // Sem a loja, só falta terminar uma exclusão que já foi conferida.
-    const doPedido = loja && (await conferirPedido(tenantId, loja, quem, deps));
+    const doPedido = loja && (await conferirPedido(tenantId, loja, quem, aberta !== null, deps));
     if (doPedido) return semSair(doPedido);
     const { tabelas, loja: conteudo } = await deps.conteudo(tenantId);
-    let faltaram: string[] = [];
     if (loja) {
       const recusa = conferirConteudo(tabelas, conteudo) ?? (await conferirCobranca(tenantId, deps));
       if (recusa) return semSair(recusa);
@@ -160,11 +168,16 @@ export async function apagarLoja(tenantId: string, quem: QuemApaga, deps: DepsDo
       const saida = await desligar(tenantId, loja, deps);
       if (!Array.isArray(saida)) return semSair(saida);
       faltaram = saida;
-      // Desligar leva segundos: se outro toque terminou nesse meio, não há o que registrar de novo.
-      if (!aberta && !(await deps.loja(tenantId))) return naoExiste;
+      // Até aqui passaram segundos, ou minutos: outro toque pode ter terminado, e a loja pode ter voltado ou ganhado um plano.
+      loja = await deps.loja(tenantId);
+      if (!loja && !aberta) return { ...naoExiste, faltaram };
+      const mudou = loja && (loja.status === "active" ? reativada : (await conferirPedido(tenantId, loja, quem, aberta !== null, deps)) ?? (await conferirCobranca(tenantId, deps)));
+      if (mudou) return semSair(mudou);
     }
 
     aberta ??= await deps.abrirExclusao({ tenantId, encerradaEm: loja?.encerradaEm ?? agora, pedidaPor: quem.admin, conteudo });
+    // Voltou entre a conferência e aqui: quem segura é o banco.
+    if (!aberta) return semSair(reativada);
     await tirarLogins(tenantId, deps);
     const paginas = await deps.paginasNoCache(tenantId);
     let acessos: number;
@@ -181,6 +194,6 @@ export async function apagarLoja(tenantId: string, quem: QuemApaga, deps: DepsDo
   } catch (e) {
     const erro = e instanceof Error ? e.message : String(e);
     console.error(`[encerramentos] ${tenantId}: ${erro}`);
-    return recusar("falhou", `${ondeParou(aberta !== null, desligando)} (${erro})`);
+    return { ...recusar("falhou", `${ondeParou(aberta !== null, desligando)} (${erro})`), faltaram };
   }
 }

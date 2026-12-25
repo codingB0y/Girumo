@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 
+import { reativarLoja } from "@/lib/stores/encerramentos";
 import { apagarArquivos, conteudoDasLojas } from "@/lib/stores/exclusao-de-loja";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
@@ -35,7 +36,7 @@ const quem = { admin: randomUUID(), nome: A.marca };
 const deps: DepsDoApagar = {
   ...DEPS,
   aindaCobra: async () => false,
-  encerrar: async () => ({ error: null, assinaturas: 0, agendamentos: 0, envios: 0, whatsappSaiu: true }),
+  encerrar: async () => ({ error: null, assinaturas: 0, agendamentos: 0, envios: 0, planoDado: false, whatsappSaiu: true }),
   soltarParceiros: async () => ({ presos: [], faltaram: [] }),
   tirarDoCache: () => {},
 };
@@ -129,6 +130,21 @@ test("com plano valendo, ou com o número oficial ainda saindo, a loja fica inte
   assert.deepEqual(await conteudo(A.id), antes);
 });
 
+test("reativada no meio do caminho, a loja fica inteira: na última hora, quem segura é o banco", opcoes, async () => {
+  const antes = await conteudo(A.id);
+  const voltar = async () => assert.equal(await reativarLoja(A.id), null);
+  const noMeio: Partial<DepsDoApagar>[] = [
+    { soltarParceiros: async (id) => (await voltar(), deps.soltarParceiros(id)) },
+    { abrirExclusao: async (i) => (await voltar(), deps.abrirExclusao(i)) },
+  ];
+  for (const trocas of noMeio) {
+    const r = await apagarLoja(A.id, quem, { ...deps, numeros: async () => [], ...trocas });
+    assert.ok(!r.ok);
+    assert.match(r.mensagem, /foi reativada enquanto/);
+    assert.deepEqual(await conteudo(A.id), antes);
+  }
+});
+
 test("apaga a loja inteira: não sobra nada dela em tabela nenhuma, e a vizinha não perde nada", opcoes, async () => {
   const daVizinha = { retrato: retrato(B.id), conteudo: await conteudo(B.id) };
   const antes = await conteudo(A.id);
@@ -161,5 +177,15 @@ test("apaga a loja inteira: não sobra nada dela em tabela nenhuma, e a vizinha 
 });
 
 test("de novo depois de apagada: não há o que apagar", opcoes, async () => {
-  assert.deepEqual(await apagarLoja(A.id, quem, deps), { ok: false, motivo: "nao_existe", mensagem: "Loja não encontrada." });
+  assert.deepEqual(await apagarLoja(A.id, quem, deps), { ok: false, motivo: "nao_existe", mensagem: "Loja não encontrada.", faltaram: [] });
+});
+
+test("a que começou a ser apagada não volta a ativa", opcoes, async (t) => {
+  t.mock.method(console, "error", () => {});
+  sql(`update public.subscriptions set status = 'canceled' where tenant_id = '${B.id}'`);
+  const guardarAcessos = async () => { throw new Error("fora"); };
+  const parou = await apagarLoja(B.id, { ...quem, nome: B.marca }, { ...deps, numeros: async () => [], guardarAcessos });
+  assert.match(parou.ok ? "" : parou.mensagem, /parou no meio/);
+  assert.equal((await reativarLoja(B.id))?.emExclusao, true);
+  assert.equal(sql(`select status from public.organizations where id = '${B.id}'`), "suspended");
 });

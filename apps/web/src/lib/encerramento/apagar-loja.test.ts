@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { SYSTEM_TENANT_ID } from "@/lib/billing/stripe-webhook";
 import type { ConteudoDaLoja, ExclusaoAberta } from "@/lib/stores/exclusao-de-loja";
 
-import { apagarLoja, type DepsDoApagar } from "./apagar-loja";
+import { apagarLoja, avisoDosQueFaltaram, type DepsDoApagar } from "./apagar-loja";
 import { APAGAR, GUARDAR, IMPEDE, SOZINHAS } from "./destinos";
 import { mesmoNome } from "./mesmo-nome";
 
@@ -19,6 +19,7 @@ const QUEM = { admin: ADMIN, nome: "Loja Exemplo" };
 function bancada({ status = "canceled", aberta = null as ExclusaoAberta | null, existe = true } = {}) {
   const passos: string[] = [];
   const estado = {
+    loja: { nome: "Loja Exemplo", status, encerradaEm: status === "active" ? null : ENCERRADA },
     linhas: { leads: 3, orders: 2, organizations: 1 } as Record<string, number>,
     arquivos: 2,
     logins: ["login-1", "login-2"],
@@ -31,16 +32,19 @@ function bancada({ status = "canceled", aberta = null as ExclusaoAberta | null, 
     arquivos: estado.arquivos, bytes: estado.arquivos * 10, logins: estado.logins.length,
   });
   const deps: DepsDoApagar = {
-    loja: async () => (existe ? { nome: "Loja Exemplo", status, encerradaEm: status === "active" ? null : ENCERRADA } : null),
+    loja: async () => (existe ? { ...estado.loja } : null),
     exclusaoAberta: async () => estado.aberta,
     conteudo: async () => ({ tabelas: [...APAGAR, ...Object.keys(SOZINHAS), ...Object.keys(GUARDAR), ...Object.keys(IMPEDE)], loja: conteudo() }),
     temPlano: async () => false,
     aindaCobra: async () => false,
     encerrar: async () => {
       passos.push("encerrar");
-      return { error: null, assinaturas: 0, agendamentos: 0, envios: 0, whatsappSaiu: true };
+      return { error: null, assinaturas: 0, agendamentos: 0, envios: 0, planoDado: false, whatsappSaiu: true };
     },
-    marcarEncerrada: async () => void passos.push("marcar"),
+    marcarEncerrada: async () => {
+      passos.push("marcar");
+      Object.assign(estado.loja, { status: "suspended", encerradaEm: AGORA });
+    },
     numeros: async () => [],
     soltarParceiros: async () => {
       passos.push("parceiros");
@@ -81,6 +85,7 @@ function bancada({ status = "canceled", aberta = null as ExclusaoAberta | null, 
 
 const NADA_SAIU = /^(acessos|login|arquivos|linhas|abrir|fechar|cache)/;
 const TUDO = { ok: true, linhas: 6, arquivos: 2, logins: 2, faltaram: [] };
+const NAO_EXISTE = { ok: false, motivo: "nao_existe", mensagem: "Loja não encontrada.", faltaram: [] };
 const calado = (t: import("node:test").TestContext) => t.mock.method(console, "error", () => {});
 
 test("apaga na ordem: desliga, registra, copia os acessos antes de cada login, tira os arquivos e as tabelas, e a loja por último", async () => {
@@ -94,9 +99,16 @@ test("apaga na ordem: desliga, registra, copia os acessos antes de cada login, t
   assert.deepEqual(b.estado.fechada, { id: "registro", acessos: 2 });
 });
 
-test("parceiro que não trava e não respondeu: a loja sai, e quem apagou fica sabendo", async () => {
-  const b = bancada();
-  assert.deepEqual(await b.apagar(QUEM, { soltarParceiros: async () => ({ presos: [], faltaram: ["a Yampi"] }) }), { ...TUDO, faltaram: ["a Yampi"] });
+test("parceiro que não trava e não respondeu: quem apagou fica sabendo, tenha a loja saído, parado no meio ou ficado", async (t) => {
+  calado(t);
+  const soltarParceiros = async () => ({ presos: [], faltaram: ["a Yampi", "o Bling"] });
+  const saiu = bancada();
+  assert.deepEqual(await saiu.apagar(QUEM, { soltarParceiros }), { ...TUDO, faltaram: ["a Yampi", "o Bling"] });
+  const parou = await bancada().apagar(QUEM, { soltarParceiros, apagarArquivos: async () => { throw new Error("Storage fora"); } });
+  const ficou = await bancada().apagar(QUEM, { soltarParceiros, abrirExclusao: async () => null });
+  assert.deepEqual([parou.ok, parou.faltaram, ficou.ok, ficou.faltaram], [false, ["a Yampi", "o Bling"], false, ["a Yampi", "o Bling"]]);
+  assert.equal(avisoDosQueFaltaram(parou.faltaram), " Não consegui desligar a Yampi nem o Bling: confira por lá.");
+  assert.equal(avisoDosQueFaltaram([]), "");
 });
 
 test("loja ainda ativa: encerra na hora, e a data do registro é a de agora", async () => {
@@ -124,9 +136,65 @@ test("recusa sem mexer em nada: nome errado, plano valendo, assinatura no Stripe
     assert.match(r.mensagem, /Nada foi apagado\.$/);
     assert.deepEqual(b.passos, [], `${motivo}: mexeu em alguma coisa`);
   }
-  const ativa = await bancada({ status: "active" }).apagar(QUEM, { temPlano: async () => true });
-  assert.ok(!ativa.ok && /plano valendo\. Suspenda a loja antes/.test(ativa.mensagem));
-  assert.deepEqual(await bancada({ existe: false }).apagar(), { ok: false, motivo: "nao_existe", mensagem: "Loja não encontrada." });
+  assert.deepEqual(await bancada({ existe: false }).apagar(), NAO_EXISTE);
+});
+
+test("plano valendo: diz como tirar conforme a loja está, porque a página dela não oferece o mesmo", async () => {
+  const temPlano = async () => true;
+  const aberta = { id: "antigo", linhas: {}, arquivos: 0, logins: 0 };
+  for (const [b, comoTirar] of [
+    [bancada({ status: "active" }), /Suspenda a loja antes, que o plano é cancelado junto\. Nada foi apagado\.$/],
+    [bancada({ status: "suspended" }), /reative e suspenda de novo, que o plano é cancelado junto\. Nada foi apagado\.$/],
+    // Começou a sair: o banco não a deixa voltar.
+    [bancada({ status: "suspended", aberta }), /Revogue o plano na página dela, ou cancele a assinatura no Stripe\. A exclusão já tinha começado/],
+  ] as const) {
+    const r = await b.apagar(QUEM, { temPlano });
+    assert.ok(!r.ok);
+    assert.match(r.mensagem, comoTirar);
+  }
+});
+
+test("voltou, ou ganhou plano ou cobrança, enquanto eu a desligava: nenhum dado sai", async () => {
+  type Bancada = ReturnType<typeof bancada>;
+  const voltou = (b: Bancada) => void (b.estado.loja.status = "active");
+  const REATIVADA = /^Esta loja foi reativada enquanto eu a desligava, .* ela precisa ligar de novo\. Nada foi apagado\.$/;
+  // Em cada passo demorado, com a loja que já estava encerrada e com a que nós acabamos de suspender.
+  for (const status of ["canceled", "suspended", "active"]) {
+    for (const passo of ["conteudo", "encerrar", "numeros", "soltarParceiros"] as const) {
+      const b = bancada({ status });
+      const deVerdade = b.deps[passo] as (loja: string) => Promise<never>;
+      const r = await b.apagar(QUEM, { [passo]: async (loja: string) => {
+        const feito = await deVerdade(loja);
+        voltou(b);
+        return feito;
+      } });
+      // A que estava ativa quando comecei é suspensa por mim depois do `encerrar`: reativar antes disso não muda nada.
+      const pegou = status !== "active" || passo === "numeros" || passo === "soltarParceiros";
+      assert.equal(r.ok, !pegou, `${status}, durante ${passo}`);
+      if (r.ok) continue;
+      assert.equal(r.motivo, "recusada");
+      assert.match(r.mensagem, REATIVADA);
+      assert.equal(b.passos.some((p) => NADA_SAIU.test(p)), false, `${status}, durante ${passo}`);
+    }
+  }
+
+  // Entre a segunda conferência e o registro, quem segura é o banco.
+  const naUltimaHora = bancada();
+  const doBanco = await naUltimaHora.apagar(QUEM, { abrirExclusao: async () => null });
+  assert.ok(!doBanco.ok);
+  assert.match(doBanco.mensagem, REATIVADA);
+  assert.equal(naUltimaHora.passos.some((p) => NADA_SAIU.test(p)), false);
+
+  for (const [mensagem, trocas] of [
+    [/plano valendo/, (depois: () => boolean) => ({ temPlano: async () => depois() })],
+    [/assinatura no Stripe/, (depois: () => boolean) => ({ aindaCobra: async () => depois() })],
+  ] as [RegExp, (depois: () => boolean) => Partial<DepsDoApagar>][]) {
+    const b = bancada();
+    const r = await b.apagar(QUEM, trocas(() => b.passos.includes("parceiros")));
+    assert.ok(!r.ok, String(mensagem));
+    assert.match(r.mensagem, mensagem);
+    assert.equal(b.passos.some((p) => NADA_SAIU.test(p)), false, String(mensagem));
+  }
 });
 
 test("a loja do sistema nunca sai, mesmo sem plano nenhum nela", async () => {
@@ -151,12 +219,12 @@ test("outro toque terminou enquanto este desligava os parceiros: não abre um se
   const b = bancada();
   let vezes = 0;
   const r = await b.apagar(QUEM, { loja: async (id) => (++vezes === 1 ? b.deps.loja(id) : null) });
-  assert.deepEqual(r, { ok: false, motivo: "nao_existe", mensagem: "Loja não encontrada." });
+  assert.deepEqual(r, NAO_EXISTE);
   assert.equal(b.passos.some((p) => NADA_SAIU.test(p)), false);
 });
 
 test("cobrança, WhatsApp oficial ou parceiro que não saiu: a loja encerra, mas nenhum dado sai", async () => {
-  const encerrou = { error: null, assinaturas: 0, agendamentos: 0, envios: 0 };
+  const encerrou = { error: null, assinaturas: 0, agendamentos: 0, envios: 0, planoDado: false };
   const casos: [string, RegExp, Partial<DepsDoApagar>][] = [
     ["falhou", /^Stripe fora\. Nada foi apagado\.$/, { encerrar: async () => ({ error: "Stripe fora" }) }],
     ["falhou", /número oficial do WhatsApp não desligou/, { encerrar: async () => ({ ...encerrou, whatsappSaiu: false }) }],
@@ -244,13 +312,15 @@ test("caiu antes de tirar qualquer dado: diz só o que pode ter mudado", async (
   calado(t);
   const cai = (oQue: string) => async () => { throw new Error(`${oQue}: fora`); };
   for (const [oQue, mensagem] of [
-    ["conteudo", "Nada foi apagado."],
-    ["aindaCobra", "Nada foi apagado."],
+    // Pode ser uma que já tinha começado a sair: só dá para falar desta vez.
+    ["loja", "Nada foi apagado agora."],
+    ["conteudo", "Nada foi apagado agora."],
+    ["aindaCobra", "Nada foi apagado agora."],
     ["numeros", "Nenhum dado saiu, mas a loja pode já estar encerrada e sem os parceiros. Tente de novo."],
     ["abrirExclusao", "Nenhum dado saiu, mas a loja pode já estar encerrada e sem os parceiros. Tente de novo."],
   ] as const) {
     const b = bancada();
-    assert.deepEqual(await b.apagar(QUEM, { [oQue]: cai(oQue) }), { ok: false, motivo: "falhou", mensagem: `${mensagem} (${oQue}: fora)` });
+    assert.deepEqual(await b.apagar(QUEM, { [oQue]: cai(oQue) }), { ok: false, motivo: "falhou", mensagem: `${mensagem} (${oQue}: fora)`, faltaram: [] });
     assert.equal(b.passos.some((p) => NADA_SAIU.test(p)), false, oQue);
   }
 });

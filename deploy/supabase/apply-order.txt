@@ -825,3 +825,7 @@ apps/web/supabase/migrations/20261225300000_jornada_marcar_origem.sql
 # [Encerramento]
 # 25/12: a data do encerramento (organizations.closed_at, por trigger), os registros de acesso, a prova da exclusão e a chave. Muda a baseline por organizations, três tabelas e cinco funções (ACL e regra: infra/tests/loja-encerrada-check.sql).
 apps/web/supabase/migrations/20261225310000_loja_encerrada.sql
+
+# [Encerramento 2]
+# 25/12: a loja reativada não é apagada, e a que começou a ser apagada não é reativada (dois gatilhos, em store_deletions e organizations). Muda a baseline só pelas duas funções (ACL e regra: infra/tests/loja-encerrada-check.sql).
+apps/web/supabase/migrations/20261225320000_loja_em_exclusao.sql

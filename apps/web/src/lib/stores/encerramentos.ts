@@ -5,7 +5,11 @@ import "server-only";
  */
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
+import { esquecerJornada } from "./jornada-sites";
+
 const PAGINA = 1000;
+/** Do trigger organizations_guard_deletion. */
+const EM_EXCLUSAO = "EN002";
 
 /** `suspensa`: fomos nós que a tiramos do ar, e ela pode voltar. As outras, quem encerrou foi o dono. */
 export type LojaEncerrada = { id: string; nome: string; suspensa: boolean; encerradaEm: Date };
@@ -27,6 +31,17 @@ export async function lojasEncerradasAte(limite: Date): Promise<LojaEncerrada[]>
     })));
     if (data.length < PAGINA) return lojas;
   }
+}
+
+/** Nulo: voltou. Senão, o que dizer ao admin. A que começou a ser apagada o banco não deixa voltar. */
+export async function reativarLoja(tenantId: string): Promise<{ emExclusao: boolean; mensagem: string } | null> {
+  const { error } = await getSupabaseAdmin().from("organizations").update({ status: "active", suspended_at: null }).eq("id", tenantId).eq("tenant_id", tenantId);
+  if (error?.code === EM_EXCLUSAO) {
+    return { emExclusao: true, mensagem: "Esta loja começou a ser apagada, e o que saiu não volta. Exclua de novo para terminar." };
+  }
+  if (error) return { emExclusao: false, mensagem: error.message };
+  esquecerJornada(tenantId);
+  return null;
 }
 
 export type AvisoAoAdmin = {
