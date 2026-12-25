@@ -98,6 +98,7 @@ end $$;
 do $$
 declare
   c_loja constant uuid := 'f5000000-0000-4000-8000-0000000000a1';
+  c_outra constant uuid := 'f5000000-0000-4000-8000-0000000000a2';
   v_n integer;
   v_linha public.site_photo_imports;
 begin
@@ -135,6 +136,19 @@ begin
        where tenant_id::text like 'f5000000-%' and tenant_id <> c_loja and tries = 0 and status = 'na_fila') <> 12 then
     raise exception 'FALHOU: reservou loja suspensa, cancelada, desligada ou sem ajuste';
   end if;
+
+  -- A loja com fila longa não segura a outra: a vez alterna, mesmo com a foto da outra pedida por último.
+  update public.organizations set status = 'active' where id = c_outra;
+  insert into public.tenant_settings (tenant_id, site_enabled) values (c_outra, true)
+    on conflict (tenant_id) do update set site_enabled = true;
+  delete from public.site_photo_imports where tenant_id in (c_loja, c_outra);
+  insert into public.site_photo_imports (tenant_id, url, kind, file_id, ext, next_try_at)
+  select c_loja, 'https://loja-exemplo.com.br/' || n || '.jpg', 'lp-media', gen_random_uuid(), 'jpg', timestamptz '2000-01-01'
+    from generate_series(1, 20) n;
+  insert into public.site_photo_imports (tenant_id, url, kind, file_id, ext, next_try_at)
+  values (c_outra, 'https://loja-exemplo.com.br/unica.jpg', 'lp-media', gen_random_uuid(), 'jpg', timestamptz '2000-01-02');
+  select count(*) into v_n from public.site_photo_claim(8) c where c.tenant_id = c_outra;
+  if v_n <> 1 then raise exception 'FALHOU: a fila de uma loja segurou a da outra'; end if;
 
   delete from public.organizations where id = c_loja;
   if exists (select 1 from public.site_photo_imports where tenant_id = c_loja) then

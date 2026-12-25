@@ -64,14 +64,15 @@ export function buscarFoto(
       if (status >= 300 && status < 400) return acabar(falha("redirecionamento", false));
       if (status !== 200) return acabar(falha(`http_${status}`, STATUS_PASSAGEIRO.has(status) || status >= 500));
       if (Number(res.headers["content-length"] ?? 0) > tetoBytes) return acabar(falha("grande_demais", false));
-      const partes: Buffer[] = [];
+      // Um buffer só, do tamanho do teto: guardar os pedaços deixaria um site que manda de byte em byte gastar gigabytes.
+      const corpo = Buffer.allocUnsafe(tetoBytes);
       let total = 0;
       res.on("data", (parte: Buffer) => {
-        total += parte.length;
-        if (total > tetoBytes) return acabar(falha("grande_demais", false));
-        partes.push(parte);
+        if (feito) return;
+        if (total + parte.length > tetoBytes) return acabar(falha("grande_demais", false));
+        total += parte.copy(corpo, total);
       });
-      res.on("end", () => (res.complete ? acabar({ ok: true, bytes: Buffer.concat(partes) }) : caiu()));
+      res.on("end", () => (res.complete ? acabar({ ok: true, bytes: Buffer.from(corpo.subarray(0, total)) }) : caiu()));
     }
 
     function conectar(enderecos: Endereco[]) {

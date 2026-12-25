@@ -11,8 +11,7 @@ const ARQUIVO = "bbbbbbbb-0000-4000-8000-000000000001";
 const CAMINHO = `${LOJA}/media/${ARQUIVO}.jpg`;
 const FOTO = Buffer.from("foto da Loja Exemplo");
 
-type Objeto = { tamanho: number | null; mime: string };
-let objetos = new Map<string, Objeto>();
+let objetos = new Map<string, Buffer>();
 let linhas: Record<string, unknown>[] = [];
 let chamadas: string[] = [];
 /** O que o falso faz com o INSERT: grava, falha, ou falha porque outra rodada gravou antes. */
@@ -43,11 +42,10 @@ const servidor = createServer((req, res) => {
       return responder(409, { code: "23505", message: "duplicate key" });
     }
     const rota = url.pathname.replace("/storage/v1/object/", "");
-    if (rota === "list/uploads") {
-      chamadas.push("list");
-      const { prefix, search } = JSON.parse(corpo.toString()) as { prefix: string; search: string };
-      return responder(200, [...objetos].filter(([c]) => c.startsWith(`${prefix}/`) && c.includes(search))
-        .map(([c, o]) => ({ name: c.slice(prefix.length + 1), metadata: { size: o.tamanho, mimetype: o.mime } })));
+    if (req.method === "GET") {
+      chamadas.push("download");
+      const guardado = objetos.get(rota.replace("uploads/", ""));
+      return guardado && !leituraCai ? res.writeHead(200).end(guardado) : responder(400, { statusCode: "404", message: "not found" });
     }
     if (req.method === "DELETE") {
       chamadas.push("remove");
@@ -58,7 +56,7 @@ const servidor = createServer((req, res) => {
     const caminho = rota.replace("uploads/", "");
     if (envioCai) return responder(500, { message: "caiu" });
     if (objetos.has(caminho)) return responder(400, { statusCode: "409", error: "Duplicate", message: "The resource already exists" });
-    objetos.set(caminho, { tamanho: corpo.length, mime: String(req.headers["content-type"]) });
+    objetos.set(caminho, corpo);
     return responder(200, { Key: caminho });
   });
 });
@@ -125,16 +123,27 @@ test("a linha falha e a releitura também: o objeto fica para a próxima", async
   assert.ok(!chamadas.includes("remove"));
 });
 
-test("objeto órfão é adotado com o tamanho e o tipo do que está guardado, sem trocar os bytes", async () => {
-  objetos.set(CAMINHO, { tamanho: 123, mime: "image/jpeg" });
+test("objeto órfão com os mesmos bytes é adotado", async () => {
+  objetos.set(CAMINHO, FOTO);
   assert.equal(await guardarFotoDoSite(foto), "guardada");
-  assert.deepEqual([linhas[0].size, linhas[0].mime_type, objetos.get(CAMINHO)?.tamanho], [123, "image/jpeg", 123]);
+  assert.deepEqual([linhas[0].size, linhas[0].mime_type], [FOTO.length, "image/jpeg"]);
 });
 
-test("órfão sem tamanho, ou envio que falhou sem objeto: erro e nenhuma linha", async () => {
-  objetos.set(CAMINHO, { tamanho: null, mime: "image/jpeg" });
+test("objeto que não é a foto conferida: nem adotado, nem trocado, nem apagado", async () => {
+  const outro = Buffer.from("<html>outra coisa</html>");
+  objetos.set(CAMINHO, outro);
+  assert.equal(await guardarFotoDoSite(foto), "id_em_uso");
+  assert.deepEqual([objetos.get(CAMINHO), linhas], [outro, []]);
+});
+
+test("a linha falha depois de adotar: o objeto, que não foi enviado agora, fica", async () => {
+  objetos.set(CAMINHO, FOTO);
+  aoInserir = "falha";
   await assert.rejects(guardarFotoDoSite(foto));
-  objetos.clear();
+  assert.ok(objetos.has(CAMINHO));
+});
+
+test("o envio falha e não há objeto: erro e nenhuma linha", async () => {
   envioCai = true;
   await assert.rejects(guardarFotoDoSite(foto));
   assert.deepEqual(linhas, []);

@@ -34,7 +34,7 @@ values ('00000000-0000-4000-8000-000000000001', 'https://loja-exemplo.com.br/fot
 | `formato` | não é a imagem que `ext` diz, ou passa de 64 milhões de pixels | não |
 | `dimensoes` | lado acima de 8000 ou mais de 40 milhões de pixels | não |
 | `limite_do_plano` | plano sem espaço, ou loja sem plano | não |
-| `id_em_uso` | o `file_id` já é uma mídia de outro `kind` | não |
+| `id_em_uso` | o caminho do `file_id` já tem outra mídia (outro `kind`, ou outro conteúdo) | não |
 | `dns`, `demora`, `conexao`, `gravar`, `interno` | falha passageira | sim |
 | `interrompida` | a rodada morreu na quinta tentativa | não |
 
@@ -44,6 +44,7 @@ values ('00000000-0000-4000-8000-000000000001', 'https://loja-exemplo.com.br/fot
   `www.` dele, nunca um sufixo público (`lib/fotos-do-site/endereco.ts`).
 - Cinco tentativas, com 5, 15, 60 e 240 minutos entre elas. A reserva vale 10 minutos, e `tries` impede que quem perdeu o
   prazo grave o resultado.
+- A reserva alterna as lojas: fila longa ou site lento de uma não segura a outra.
 - Limites: lotes de 8, 4 buscas juntas, 20 s por foto, nada novo depois de 120 s de rodada.
 - O domínio do site cadastrado sem `www` não libera o `www.` dele (o contrário libera).
 - Para tentar de novo uma `recusada`: `status = 'na_fila', tries = 0, error = null, done_at = null, next_try_at = now()`.

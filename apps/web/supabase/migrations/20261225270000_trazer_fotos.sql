@@ -61,10 +61,17 @@ begin
   with pegas as (
     select q.id
       from public.site_photo_imports q
-      join public.organizations o on o.id = q.tenant_id and o.status = 'active'
-      join public.tenant_settings s on s.tenant_id = q.tenant_id and s.site_enabled is true
+      -- A vez dentro da loja vem antes da data: uma fila longa, ou um site lento, não segura a foto das outras.
+      join (
+        select f.id, pg_catalog.row_number() over (partition by f.tenant_id order by f.next_try_at, f.id) as vez
+          from public.site_photo_imports f
+          join public.organizations o on o.id = f.tenant_id and o.status = 'active'
+          join public.tenant_settings s on s.tenant_id = f.tenant_id and s.site_enabled is true
+         where f.status = 'na_fila' and f.tries < 5 and f.next_try_at <= pg_catalog.now()
+      ) v on v.id = q.id
+     -- De novo aqui: é o que a trava confere na linha que outra rodada acabou de reservar.
      where q.status = 'na_fila' and q.tries < 5 and q.next_try_at <= pg_catalog.now()
-     order by q.next_try_at, q.id
+     order by v.vez, q.next_try_at, q.id
      limit least(greatest(coalesce(p_limite, 0), 0), 50)
        for update of q skip locked
   )

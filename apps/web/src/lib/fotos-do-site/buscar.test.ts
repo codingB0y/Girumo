@@ -67,6 +67,21 @@ test("passou do teto sem content-length: a conexão é cortada", async () => {
   await fechouNoServidor;
 });
 
+test("corpo em pedaços de 1 byte: a memória não passa do teto, e os bytes chegam certos", async (t) => {
+  const corpo = Buffer.from(Array.from({ length: 200_000 }, (_, i) => i % 251));
+  // Um chunk de HTTP por byte, com a escrita de verdade junta: é o que faz cada byte virar um Buffer.
+  const emBytes = Buffer.concat([...corpo].map((b) => Buffer.from([0x31, 13, 10, b, 13, 10])));
+  tratar = (_req, res) => {
+    res.socket?.write("HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\nconnection: close\r\n\r\n");
+    res.socket?.write(emBytes);
+    res.socket?.end("0\r\n\r\n");
+  };
+  const juntar = t.mock.method(Buffer, "concat");
+  const r = await buscar({}, { tetoBytes: 300_000 });
+  assert.ok(r.ok && r.bytes.equals(corpo));
+  assert.ok(juntar.mock.calls.every((c) => (c.arguments[0] as readonly unknown[]).length < 1000), "guardou um Buffer por pedaço");
+});
+
 test("redirecionamento nunca é seguido", async () => {
   for (const status of [301, 302, 307]) {
     tratar = (_req, res) => res.writeHead(status, { location: "/segredo" }).end();
