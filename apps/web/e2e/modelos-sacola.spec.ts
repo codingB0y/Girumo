@@ -152,7 +152,7 @@ test.afterEach(() => expect(loja.erros).toEqual([]));
 test("comprar põe na sacola, soma, tira e guarda só SKU e quantidade", async ({ page }) => {
   await page.goto(PAGINA);
   await comprar(page, "Conjunto Azul").click();
-  await expect(gaveta(page)).toContainText("Produto na sacola.");
+  await expect(gaveta(page)).toContainText("Produto adicionado.");
   await expect(gaveta(page)).toContainText("Conjunto Azul");
   await gaveta(page).getByRole("button", { name: "Aumentar Conjunto Azul" }).click();
   await gaveta(page).getByRole("button", { name: "Aumentar Conjunto Azul" }).click();

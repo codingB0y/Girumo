@@ -118,7 +118,7 @@ const frase = (page: Page) => meta(page).locator(".gs-frase");
 const oferta = (page: Page) => meta(page).locator(".gs-um");
 const linhaDoPremio = (page: Page) => gaveta(page).locator(".gs-contas div", { has: page.locator("dt", { hasText: /^Brinde$/ }) }).locator("dd");
 const bilhete = (page: Page) => page.locator(".bilhete");
-const por = (page: Page, nome: string) => page.getByRole("button", { name: `Pôr ${nome} na sacola` }).first().click();
+const por = (page: Page, nome: string) => page.getByRole("button", { name: `Adicionar ${nome}` }).first().click();
 const semSobra = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 /** A gaveta entra deslizando: a foto espera ela parar. */
 const foto = async (page: Page, nome: string) => {

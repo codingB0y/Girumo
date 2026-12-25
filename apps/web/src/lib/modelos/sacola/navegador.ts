@@ -395,7 +395,7 @@ function ligar(gaveta: HTMLDialogElement): void {
     const tinha = atual.filter((i) => i.sku === sku)[0];
     const nova = mudar(atual, sku, (tinha ? tinha.quantidade : 0) + quantidadeDaFicha(a));
     if (nova) gravar(nova);
-    abrir(a, nova ? "Produto na sacola." : "Sua sacola está cheia. Tire um produto para pôr outro.");
+    abrir(a, nova ? "Produto adicionado." : "Seu pedido está cheio. Tire um produto para pôr outro.");
   }
 
   gaveta.addEventListener("click", (e) => {

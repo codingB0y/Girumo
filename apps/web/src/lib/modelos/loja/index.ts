@@ -187,7 +187,7 @@ export function topo(
     : "";
   const botao = texto(c.conteudo, "botao_topo");
   const conversar = botao ? falar("cab-zap", `${ICONE_DO_WHATSAPP}<span>${botao}</span>`).replace("<a", () => `<a aria-label="${rotulo}"`) : "";
-  const sacola = a.vende ? botaoDaSacola(c, { classe: "saco" }, `${ICONE_DA_SACOLA}<span class="sr">Abrir a sacola</span>`) : "";
+  const sacola = a.vende ? botaoDaSacola(c, { classe: "saco" }, `${ICONE_DA_SACOLA}<span class="sr">Abrir o pedido</span>`) : "";
   return parte(c, "topo", { tag: "header", classe: "cab" },
     `<div class="cab-in"><details class="cab-menu"><summary aria-label="Mostrar o menu">${ICONE_DO_MENU}</summary><nav class="cab-gaveta" aria-label="Navegação">${gaveta}</nav></details>` +
     `${logoDoInicio(c, "cab-logo", logo || `<b>${nome}</b>`)}<nav class="cab-links" aria-label="Menu">${menu.map((i) => i("", "")).join("")}</nav>${conversar}${sacola}</div>`);
@@ -261,7 +261,7 @@ function botoesDoSku(c: ContextoDaPagina, p: ProdutoNaPagina, nome: string): str
   if (!p.temEstoque) return acabou(c);
   const direto = comprar(c, p.sku, { classe: "btn", direto: true }, texto(c.conteudo, "botao_comprar"));
   const sacola = direto
-    ? comprar(c, p.sku, { classe: "add" }, `${ICONE_DA_SACOLA}<i aria-hidden="true">+</i><span class="sr">Pôr ${escapeHtml(nome)} na sacola</span>`)
+    ? comprar(c, p.sku, { classe: "add" }, `${ICONE_DA_SACOLA}<i aria-hidden="true">+</i><span class="sr">Adicionar ${escapeHtml(nome)}</span>`)
     : "";
   const botoes = direto ? direto + sacola : pedir(c, p, nome);
   return botoes ? `<div class="par-compra">${botoes}</div>` : "";
@@ -285,7 +285,7 @@ function botoesDoCartao(c: ContextoDaPagina, i: Item): string {
   const abre = `type="button" popovertarget="e-${i.n}"`;
   if (jeito === "paga") {
     return `<div class="par-compra"><button class="btn" ${abre}>${texto(c.conteudo, "botao_comprar")}</button>` +
-      `<button class="add" ${abre}>${ICONE_DA_SACOLA}<i aria-hidden="true">+</i><span class="sr">Escolher o tamanho de ${escapeHtml(i.cartao.nome)} para a sacola</span></button></div>`;
+      `<button class="add" ${abre}>${ICONE_DA_SACOLA}<i aria-hidden="true">+</i><span class="sr">Escolher o tamanho de ${escapeHtml(i.cartao.nome)}</span></button></div>`;
   }
   return jeito ? `<div class="par-compra">${botaoDoZap(c, abre)}</div>` : "";
 }
