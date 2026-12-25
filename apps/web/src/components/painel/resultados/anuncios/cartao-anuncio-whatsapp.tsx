@@ -15,7 +15,7 @@ import { Copiar, MensagemParaOAnuncio, PRIMARIO, SECUNDARIO } from "./anuncio-wh
 const ROTA = "/api/jornada/codigos-de-anuncio";
 
 export const LEMBRETE_PARA_QUEM_VENDE =
-  "Venda no WhatsApp: peça à cliente o código que vem na mensagem dela e anote na venda. Venda no Bling: escreva o código na observação do pedido, entre parênteses. Exemplo: (7K3F2)";
+  "Venda no WhatsApp: peça à cliente o código que vem na mensagem dela e anote na venda. Venda no Bling: escreva o código nas observações internas do pedido, entre parênteses. Exemplo: (7K3F2)";
 
 /** `fora`: loja sem a Jornada ou pessoa sem permissão; o cartão não existe. */
 export type EstadoDosCodigos =

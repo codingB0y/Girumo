@@ -140,8 +140,8 @@ test("ação: 30% ou mais do vendido sem origem, pedir o código", () => {
   const a = acao({ tipos: tipos(300) });
   assert.equal(a.id, "codigo");
   assert.equal(a.href, "/painel/vendas");
-  // Loja com Bling não tem o campo na tela: o código vai na observação do pedido.
-  assert.match(a.texto, /peça à cliente o código.*No Bling, ele vai na observação do pedido/);
+  // Loja com Bling não tem o campo na tela: o código vai nas observações internas do pedido.
+  assert.match(a.texto, /peça à cliente o código.*No Bling, ele vai nas observações internas do pedido/);
   assert.notEqual(acao({ tipos: tipos(1000), pagos: 4 }).id, "codigo");
   assert.notEqual(acao({ tipos: tipos(299) }).id, "codigo");
 });
