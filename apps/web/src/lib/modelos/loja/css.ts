@@ -366,6 +366,7 @@ export const CSS_DA_GAVETA = `
 .gs{--gs-raio:12px;--gs-linha:var(--fio);--gs-largura:420px}
 .gs .gs-topo{padding:12px 16px;border:0;background:var(--noite);color:var(--claro)}
 .gs-topo h2{font-size:19px;font-weight:800;letter-spacing:-.01em}
+.gs .gs-topo h2{color:inherit;margin:0}
 .gs .gs-fechar{width:44px;min-height:44px;border-radius:12px;background:color-mix(in srgb,var(--claro) 12%,transparent);font-size:24px}
 .gs .gs-itens{padding:6px 16px 0}
 .gs .gf{margin:12px 16px;padding:14px;border:0;border-radius:16px;background:var(--branco);box-shadow:0 1px 0 var(--fio)}
