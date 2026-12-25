@@ -285,7 +285,7 @@ test("a escolhida vai para a sacola e dela ao pagamento", async ({ page }) => {
   await escolher(page, "8");
   await visivel(page, ".hero a[data-sacola-por]").click();
   await expect(gaveta(page)).toContainText("Vestido Exemplo Tamanho 8");
-  const ir = gaveta(page).getByRole("link", { name: "Ir para o pagamento" });
+  const ir = gaveta(page).getByRole("link", { name: "Fechar o pedido" });
   await expect(ir).toHaveAttribute("href", /\/r\/TOKEN970204:1\?/);
   await ir.click();
   await page.waitForURL(`https://${PAGAR}/r/TOKEN970204:1?**`);

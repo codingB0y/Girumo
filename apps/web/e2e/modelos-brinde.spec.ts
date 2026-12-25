@@ -1,0 +1,254 @@
+import { randomUUID } from "node:crypto";
+
+import { expect, test, type Page } from "@playwright/test";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+
+import { modeloLoja } from "../src/lib/modelos/loja";
+import { modeloProduto } from "../src/lib/modelos/produto";
+import { ehBancoDeTeste } from "./banco-de-teste";
+
+/**
+ * O brinde da Yampi na página (F3), com banco: o bilhete da loja, a página de produto e a meta na sacola, pela rota
+ * real. O brinde é gravado como o cron grava. Fotos são respondidas pelo teste. Loja FIXA própria. Dado todo inventado.
+ */
+
+const URL_SUPABASE = process.env.E2E_SUPABASE_URL ?? process.env.SUPABASE_URL ?? "";
+const CHAVE_SERVICE_ROLE = process.env.E2E_SUPABASE_SERVICE_ROLE_KEY ?? process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
+const TEM_BANCO = Boolean(URL_SUPABASE && CHAVE_SERVICE_ROLE) && ehBancoDeTeste(URL_SUPABASE);
+
+const LOJA = "e2e-brinde-fixa";
+const ENDERECO = "e2e-brinde";
+const PAGINA = `/s/${ENDERECO}/loja`;
+const PRODUTO = `/s/${ENDERECO}/produto/p-970001`;
+const PAGAR = "pagar.loja-exemplo.com.br";
+const CONTA = "loja-exemplo";
+
+const produto = (sku_id: number, name: string, price: number, showcase: Record<string, unknown> = {}) => ({
+  sku_id, product_id: sku_id, name, slug: `p-${sku_id}`, category: "Roupas", price, promo_price: null, stock: 20, active: true, showcase,
+  images: [{ url: `https://images.yampi.me/e2e/${sku_id}.jpg`, alt: "" }], checkout_host: PAGAR, checkout_token: `TOKEN${sku_id}`,
+});
+const PRODUTOS = [
+  produto(970001, "Short de Praia", 55),
+  produto(970002, "Meia Listrada", 55),
+  produto(970003, "Mochila Verde", 100),
+  produto(970009, "Garrafa Exemplo", 25, { visivel: false }),
+];
+const VENDIDOS = PRODUTOS.slice(0, 3).map((p) => String(p.sku_id));
+const FOTO = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+
+test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 390, height: 800 } });
+test.describe.configure({ mode: "serial" });
+
+let banco: SupabaseClient;
+let loja = "";
+
+function ok<T>(r: { data: T; error: { message: string } | null }): NonNullable<T> {
+  if (r.error) throw new Error(r.error.message);
+  return r.data as NonNullable<T>;
+}
+
+/** Como o cron grava. `null` = a loja não tem brinde; `lidoHa` em minutos. */
+async function brinde(o: { minimo?: number | null; ate?: string | null } | null, lidoHa = 0): Promise<void> {
+  const gift = o && {
+    sku: "970009", nome: "Garrafa Exemplo", foto: "https://images.yampi.me/e2e/970009.jpg", minimo: o.minimo === undefined ? 150 : o.minimo,
+    ate: o.ate ?? null, conta: CONTA,
+  };
+  ok(
+    await banco
+      .from("store_product_sync")
+      .upsert({ tenant_id: loja, alias: CONTA, gift, gift_read_at: new Date(Date.now() - lidoHa * 60_000).toISOString() }, { onConflict: "tenant_id" })
+      .select("tenant_id"),
+  );
+}
+
+async function publicar(path: string, model: string, versao: number, conteudo: unknown): Promise<void> {
+  const paginas = ok(await banco.from("site_pages").select("id, rev").eq("tenant_id", loja).eq("path", path).limit(1));
+  const linha =
+    paginas[0] ??
+    ok(await banco.from("site_pages").insert({ tenant_id: loja, path, name: `Página ${path}`, model, model_version: versao }).select("id, rev").single());
+  ok(await banco.from("site_pages").update({ draft: conteudo, rev: linha.rev + 1 }).eq("tenant_id", loja).eq("id", linha.id).select("id"));
+  ok(await banco.rpc("site_publish", { p_tenant: loja, p_page: linha.id, p_rev: linha.rev + 1, p_por: null }));
+}
+
+async function semear(): Promise<void> {
+  const existente = ok(await banco.from("organizations").select("id").eq("slug", LOJA).limit(1));
+  loja = existente[0]?.id ?? randomUUID();
+  if (!existente[0]) {
+    ok(await banco.from("organizations").insert({ id: loja, tenant_id: loja, name: "Loja Exemplo", slug: LOJA, status: "active" }).select("id"));
+  }
+  ok(await banco.from("tenant_settings").upsert({ tenant_id: loja, site_enabled: true }, { onConflict: "tenant_id" }).select("tenant_id"));
+  ok(
+    await banco
+      .from("site_settings")
+      .upsert({ tenant_id: loja, slug: ENDERECO, brand: { nome: "Loja Exemplo", whatsapp: "11900000001" } }, { onConflict: "tenant_id" })
+      .select("tenant_id"),
+  );
+  ok(await banco.from("store_products").upsert(PRODUTOS.map((p) => ({ tenant_id: loja, ...p })), { onConflict: "tenant_id,sku_id" }).select("sku_id"));
+  await publicar("/loja", "loja", modeloLoja.versao, {
+    ...modeloLoja.exemplo, destaque_produtos: VENDIDOS, prateleiras: [{ titulo: "Acessórios", menu: "Acessórios", produtos: [VENDIDOS[2]] }],
+  });
+  await publicar("/produto", "produto", modeloProduto.versao, { ...modeloProduto.exemplo, botao_sacola: "Pôr na sacola" });
+}
+
+test.beforeAll(async () => {
+  if (!TEM_BANCO) return;
+  banco = createClient(URL_SUPABASE, CHAVE_SERVICE_ROLE, { auth: { autoRefreshToken: false, persistSession: false } });
+  await semear();
+});
+
+let erros: string[] = [];
+test.beforeEach(async ({ page }) => {
+  test.skip(!TEM_BANCO, "precisa do banco de teste (E2E_SUPABASE_URL e a chave service_role)");
+  erros = [];
+  page.on("pageerror", (e) => erros.push(e.message));
+  page.on("console", (m) => m.type() === "error" && erros.push(m.text()));
+  await page.route(/\/(_next\/image|api\/p\/media)|images\.yampi\.me/, (r) => r.fulfill({ contentType: "image/png", body: FOTO }));
+});
+test.afterEach(() => expect(erros).toEqual([]));
+
+const gaveta = (page: Page) => page.getByRole("dialog", { name: "Sua sacola" });
+const meta = (page: Page) => gaveta(page).locator(".gs-meta");
+const frase = (page: Page) => meta(page).locator(".gs-frase");
+const oferta = (page: Page) => meta(page).locator(".gs-um");
+const linhaDoPremio = (page: Page) => gaveta(page).locator(".gs-contas div", { has: page.locator("dt", { hasText: /^Brinde$/ }) }).locator("dd");
+const bilhete = (page: Page) => page.locator(".bilhete");
+const por = (page: Page, nome: string) => page.getByRole("button", { name: `Pôr ${nome} na sacola` }).first().click();
+const semSobra = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+/** A gaveta entra deslizando: a foto espera ela parar. */
+const foto = async (page: Page, nome: string) => {
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: test.info().outputPath(`${nome}.png`) });
+};
+
+test("com valor mínimo: falta, o botão que fecha a diferença, ganhou, e falta de novo ao tirar", async ({ page }) => {
+  await brinde({ minimo: 150 });
+  await page.goto(PAGINA);
+  await expect(bilhete(page)).toContainText("Brinde nas compras a partir de R$ 150");
+  await expect(bilhete(page)).toContainText("Garrafa Exemplo");
+  await bilhete(page).scrollIntoViewIfNeeded();
+  await foto(page, "bilhete-390");
+
+  await por(page, "Short de Praia");
+  await expect(frase(page)).toHaveText("Faltam R$ 95 para ganhar Garrafa Exemplo");
+  await expect(meta(page).locator(".gs-marca")).toContainText("R$ 150");
+  await expect(gaveta(page).locator("[aria-live=polite]", { hasText: "Faltam" })).toHaveText("Faltam R$ 95 para ganhar Garrafa Exemplo");
+  await expect(linhaDoPremio(page)).toHaveCount(0);
+  // Só a mochila fecha a diferença sozinha.
+  await expect(oferta(page)).toContainText("Pôr Mochila Verde (R$ 100)");
+  await expect(oferta(page)).toContainText("e o brinde vai junto");
+  expect((await oferta(page).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await foto(page, "sacola-falta-390");
+
+  await oferta(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(frase(page)).toHaveText("Você ganhou Garrafa Exemplo!");
+  await expect(meta(page)).toHaveClass(/gs-cheia/);
+  await expect(oferta(page)).toBeHidden();
+  await expect(frase(page)).toBeFocused();
+  await expect(linhaDoPremio(page)).toHaveText("Garrafa Exemplo");
+  await page.waitForTimeout(700);
+  await foto(page, "sacola-ganhou-390");
+
+  await gaveta(page).getByRole("button", { name: "Tirar Mochila Verde" }).click();
+  await expect(frase(page)).toHaveText("Faltam R$ 95 para ganhar Garrafa Exemplo");
+  await expect(linhaDoPremio(page)).toHaveCount(0);
+  await expect(meta(page)).not.toHaveClass(/gs-cheia/);
+
+  // O brilho é uma vez só.
+  await oferta(page).click();
+  await expect(meta(page)).toHaveClass(/gs-cheia/);
+  await expect(meta(page)).not.toHaveClass(/gs-brilha/);
+});
+
+test("no empate ganha mais um do que já está na sacola; se ninguém fecha sozinho, não há botão; vazia, não há meta", async ({ page }) => {
+  await brinde({ minimo: 150 });
+  await page.goto(PAGINA);
+  await por(page, "Short de Praia");
+  await gaveta(page).getByRole("button", { name: "Aumentar Short de Praia" }).click();
+  await expect(frase(page)).toHaveText("Faltam R$ 40 para ganhar Garrafa Exemplo");
+  await expect(oferta(page)).toContainText("Pôr mais um: Short de Praia");
+  await gaveta(page).getByRole("button", { name: "Tirar Short de Praia" }).click();
+  await expect(meta(page)).toBeHidden();
+
+  await brinde({ minimo: 400 });
+  await page.reload();
+  await por(page, "Short de Praia");
+  await expect(frase(page)).toHaveText("Faltam R$ 345 para ganhar Garrafa Exemplo");
+  await expect(oferta(page)).toBeHidden();
+});
+
+test("sem valor mínimo: todo pedido leva", async ({ page }) => {
+  await brinde({ minimo: null });
+  await page.goto(PAGINA);
+  await expect(bilhete(page)).toContainText("Todo pedido leva");
+  await por(page, "Meia Listrada");
+  await expect(frase(page)).toHaveText("Todo pedido leva Garrafa Exemplo");
+  await expect(meta(page).locator(".gs-barra")).toHaveCount(0);
+  await expect(oferta(page)).toBeHidden();
+  await expect(linhaDoPremio(page)).toHaveText("Garrafa Exemplo");
+});
+
+test("brinde que acabou ontem, que sumiu entre uma leitura e outra ou lido há mais de uma hora não aparece", async ({ page }) => {
+  const ontem = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(Date.now() - 86_400_000);
+  const semBrinde = async () => {
+    await expect(page.locator("li.cartao").first()).toBeVisible();
+    await expect(bilhete(page)).toHaveCount(0);
+    await expect(page.locator(".gs-meta")).toHaveCount(0);
+    expect(await page.content()).not.toContain("Garrafa Exemplo");
+  };
+  await brinde({ ate: ontem });
+  await page.goto(PAGINA);
+  await semBrinde();
+
+  await brinde({});
+  await page.reload();
+  await expect(bilhete(page)).toBeVisible();
+  await brinde(null);
+  await page.reload();
+  await semBrinde();
+
+  await brinde({}, 61);
+  await page.reload();
+  await semBrinde();
+});
+
+test("produto: a linha, a faixa, a barra e a meta na gaveta com as contas; sem corte em 360 px", async ({ page }) => {
+  await brinde({ minimo: 150 });
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto(PRODUTO);
+  await expect(page.locator(".linha-brinde")).toContainText("Compras a partir de R$ 150 levam Garrafa Exemplo");
+  await expect(page.locator(".faixa-brinde")).toContainText("Garrafa Exemplo");
+  expect(await semSobra(page)).toBeLessThanOrEqual(0);
+  await page.locator(".linha-brinde").scrollIntoViewIfNeeded();
+  await foto(page, "produto-linha-360");
+  // A barra entra quando o botão do começo sai da tela e o do fecho ainda não chegou.
+  await page.setViewportSize({ width: 360, height: 420 });
+  await page.evaluate(() => window.scrollTo(0, document.querySelector(".acao")!.getBoundingClientRect().bottom + window.scrollY + 1));
+  await expect(page.locator(".barra")).toHaveClass(/on/);
+  await expect(page.locator(".barra .com-brinde")).toHaveText("brinde a partir de R$ 150");
+  await foto(page, "produto-faixa-barra-360");
+  await page.setViewportSize({ width: 360, height: 800 });
+
+  await page.getByRole("button", { name: "Pôr na sacola" }).first().click();
+  await expect(frase(page)).toHaveText("Faltam R$ 95 para ganhar Garrafa Exemplo");
+  await expect(gaveta(page).locator(".gs-contas")).toBeVisible();
+  // Esta página só vende o produto dela: um só a mais não fecha a diferença.
+  await expect(oferta(page)).toBeHidden();
+  expect(await gaveta(page).evaluate((g) => g.scrollWidth - g.clientWidth)).toBeLessThanOrEqual(0);
+  await foto(page, "produto-sacola-360");
+});
+
+test("em 1280: o bilhete tem no máximo 520 px", async ({ page }) => {
+  await brinde({ minimo: 150 });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(PAGINA);
+  await bilhete(page).scrollIntoViewIfNeeded();
+  expect((await bilhete(page).boundingBox())!.width).toBeLessThanOrEqual(520);
+  await foto(page, "bilhete-1280");
+  await por(page, "Mochila Verde");
+  await expect(frase(page)).toContainText("Faltam R$ 50");
+  await foto(page, "sacola-1280");
+  await page.goto(PRODUTO);
+  await page.locator(".linha-brinde").scrollIntoViewIfNeeded();
+  await foto(page, "produto-1280");
+});
