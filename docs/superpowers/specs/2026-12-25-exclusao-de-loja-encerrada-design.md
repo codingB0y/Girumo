@@ -16,7 +16,7 @@ data, e voltar para `active` limpa. Vale para os caminhos de hoje (o dono apaga 
 os que vierem e para quem mexer por SQL. De `suspended` para `canceled` a data não anda: conta desde a primeira.
 
 Quem é o único dono de mais de uma loja encerra todas ao apagar a conta, e não só a que está aberta: sem o login, ninguém
-cancelaria a cobrança das outras. A loja que tem outro dono continua com ele.
+cancelaria a cobrança das outras. A loja que tem outro dono continua com ele, inteira: pagando e postando.
 
 Cancelar a assinatura não encerra a loja: ela perde o plano e continua lá.
 
@@ -35,7 +35,8 @@ o plano é cancelado junto. A assinatura nova não reativa sozinha: desfaria uma
 O botão vale antes do dia 90 porque a promessa é **em até** 90 dias: só depois do prazo seria tarde.
 
 A loja suspensa nunca sai sozinha, nem com a chave ligada: quem a tirou do ar fomos nós, e ela pode voltar. Para ela o toque é
-sempre de uma pessoa.
+sempre de uma pessoa. Continua suspensa a que nós suspendemos e o dono depois apagou a conta, e fica suspensa a que alguém tocou
+em "Excluir" e não saiu: esse toque valeu para aquela hora, e não para a rotina terminar meses depois.
 
 ## O que a rotina faz
 
@@ -56,27 +57,34 @@ a chave ligada. A exclusão em massa sai: cada loja pede o nome dela. A ordem, c
    catálogo de planos (`plans`): sem ela os planos da plataforma cairiam juntos.
 2. Recusa se o banco tiver tabela com `tenant_id` sem destino declarado em `destinos.ts`.
 3. Pergunta ao Stripe, e não só ao banco, se a loja ainda tem assinatura que cobra. Tem: recusa, e pede para suspender antes. O
-   banco não conhece a assinatura criada à mão no Dashboard, e a atrasada não concede plano mas segue cobrando. Só então chama
+   banco não conhece a assinatura criada à mão no Dashboard, e a atrasada não concede plano mas segue cobrando. Olha o cliente
+   da loja no Stripe e o da assinatura que o webhook gravou, que podem ser dois. Assinatura que diz ser de outra loja não conta,
+   nem é cancelada. Só então chama
    `encerrarLoja`, que também fecha a página de pagamento que ficou aberta. Se o número oficial do WhatsApp não saiu, para. Se
    saiu há menos de um dia, também: a linha dele em `journey_whatsapp` é o único jeito de achar uma conta que termine de nascer
    no parceiro, e é o cron da Jornada que a solta.
 4. Solta os parceiros. Evolution, Instagram e Meta travam se falharem (seguiriam recebendo dado ou cobrando), e o que sai da
    Zernio sai de vez, sem os 30 dias que ela guarda ao desconectar. Google Ads, Yampi, Bling e o domínio na Vercel são por
-   melhor esforço, como já é ao desconectar: a loja sai mesmo assim, e a resposta diz qual conferir por lá.
-5. Abre a linha do registro, com a contagem.
-6. Copia os registros de acesso das pessoas da loja.
-7. Apaga os logins que só serviam a esta loja. Quem participa de outra loja, quem foi convidado para outra e quem administra a
-   plataforma, fica.
-8. Apaga os arquivos dela, em qualquer bucket do Supabase e no Cloudflare R2, se ligado. Acesso ao R2 pela metade é erro, e não
+   melhor esforço, como já é ao desconectar: a loja sai mesmo assim, e a resposta diz qual conferir por lá, também quando a
+   exclusão para depois disso. O acesso a eles já saiu do banco, e na próxima vez não haveria mais como saber.
+5. Confere de novo o nome, o plano, a cobrança e se a loja continua encerrada. Desligar leva de segundos a minutos, e nesse meio
+   alguém pode tê-la reativado ou dado um plano a ela: aí ela fica.
+6. Abre a linha do registro, com a contagem. É o ponto sem volta, e o banco o guarda dos dois lados, com dois triggers: a
+   exclusão não começa com a loja `active`, e com a exclusão aberta a loja não volta a `active`. Conferir pelo código deixaria
+   sempre um instante entre olhar e começar.
+7. Copia os registros de acesso das pessoas da loja.
+8. Apaga os logins que só serviam a esta loja. Quem participa de outra loja, quem foi convidado para outra e quem administra a
+   plataforma, fica. A marca que derruba as sessões encerradas sai só depois do login: antes, ele ficando, elas voltariam a valer.
+9. Apaga os arquivos dela, em qualquer bucket do Supabase e no Cloudflare R2, se ligado. Acesso ao R2 pela metade é erro, e não
    "sem arquivo".
-9. Apaga cada tabela com linha dela, em lotes e na ordem declarada, e por fim a loja. Não basta apagar a loja e deixar o resto
+10. Apaga cada tabela com linha dela, em lotes e na ordem declarada, e por fim a loja. Não basta apagar a loja e deixar o resto
    cair pela FK: quatro tabelas não têm FK, três têm sem cascata, e o PostgREST corta cada comando em 8 s.
-10. Conta de novo. Só fecha o registro se não sobrou nada.
-11. Tira do cache as páginas públicas da loja (bio, site e páginas antigas), que mostram nome, endereço e WhatsApp dela. Sem isso
+11. Conta de novo. Só fecha o registro se não sobrou nada.
+12. Tira do cache as páginas públicas da loja (bio, site e páginas antigas), que mostram nome, endereço e WhatsApp dela. Sem isso
     cada uma ainda abriria uma vez, para o próximo visitante.
 
 Parou no meio: a loja continua na lista, e tocar de novo segue de onde parou. A mensagem diz o que já aconteceu: nada, a loja
-encerrada sem dado nenhum apagado, ou parte apagada.
+encerrada sem dado nenhum apagado, ou parte apagada. A que já perdeu alguma coisa não pode ser reativada, só terminada.
 
 ### O que fica, e por quê
 
