@@ -45,7 +45,7 @@ export default function PainelVendas() {
   const [anuncio, setAnuncio] = useState("");
   const produtos = nomesDeProdutos(minhas.dados?.vendas ?? []);
   const jornada = minhas.dados?.jornada === true;
-  // Venda no Bling leva o código na observação do pedido, não aqui.
+  // Venda no Bling leva o código nas observações internas do pedido (não saem impressas), não aqui.
   const pedeCodigo = jornada && !minhas.dados?.blingAtivo;
   // O formulário de produtos já está montado (escondido): `autoFocus` não serve, o foco vai depois do commit.
   const produtosRef = useRef<HTMLDivElement>(null);
@@ -150,7 +150,7 @@ export default function PainelVendas() {
       )}
       {jornada && minhas.dados?.blingAtivo && (
         <p role="note" className="rounded-xl border border-line-200 bg-paper-0 px-4 py-3 text-13 text-volt-950">
-          Venda no Bling: escreva o código na observação do pedido, entre parênteses. Exemplo: (7K3F2)
+          Venda no Bling: escreva o código nas observações internas do pedido, entre parênteses. Exemplo: (7K3F2)
         </p>
       )}
 

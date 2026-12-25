@@ -88,7 +88,7 @@ test("Origem liga o código à venda e anota o que o cliente contou", async ({ p
 test("loja com Bling não tem campo no registro, só a orientação", async ({ page }) => {
   await simular(page, { blingAtivo: true });
   await page.goto("/painel/vendas");
-  await expect(page.getByText("escreva o código na observação do pedido")).toBeVisible();
+  await expect(page.getByText("escreva o código nas observações internas do pedido")).toBeVisible();
   await expect(page.locator("#venda-codigo")).toHaveCount(0);
 });
 

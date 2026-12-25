@@ -145,7 +145,7 @@ function escolherAcao(
     return {
       id: "codigo",
       texto:
-        "Amanhã, peça à cliente o código que vem na mensagem dela e anote na venda. No Bling, ele vai na observação do pedido.",
+        "Amanhã, peça à cliente o código que vem na mensagem dela e anote na venda. No Bling, ele vai nas observações internas do pedido.",
       rotulo: "Abrir vendas",
       href: "/painel/vendas",
     };
