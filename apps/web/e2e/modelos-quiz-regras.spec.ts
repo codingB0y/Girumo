@@ -5,7 +5,7 @@ import { lerMarca } from "../src/lib/modelos/marca";
 import { modeloQuiz } from "../src/lib/modelos/quiz";
 import { renderPagina } from "../src/lib/modelos/render";
 import { conferirSacola } from "../src/lib/modelos/sacola/conferir";
-import type { ItemDeLista, ProdutoNaPagina, VendaDaPagina } from "../src/lib/modelos/tipos";
+import type { Conteudo, ItemDeLista, ProdutoNaPagina, VendaDaPagina } from "../src/lib/modelos/tipos";
 import { buildCsp } from "../src/lib/security/csp";
 
 /**
@@ -26,10 +26,12 @@ const produto = (sku: string, nome: string, preco: number): ProdutoNaPagina => (
   vitrine: { resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null, nome: null, fotos: [] },
 });
 const PRODUTOS = [produto("101", "Kit Exemplo 1", 200), produto("102", "Kit Exemplo 2", 360), produto("103", "Kit Exemplo 3", 640)];
+/** Entra no lugar do 1º para quem está começando. */
+const BEBE = produto("104", "Kit Exemplo Bebê", 216);
 
 /** A venda como a rota pública monta, um link por produto. */
 function venda(): VendaDaPagina {
-  const lidos = PRODUTOS.map((p) => ({
+  const lidos = [...PRODUTOS, BEBE].map((p) => ({
     sku: p.sku, nome: p.nome, preco: p.preco, precoPromocional: null, estoque: null, foto: null,
     checkoutHost: "pagar.loja-exemplo.com.br", checkoutToken: `TOKEN${p.sku}`,
   })) as unknown as Parameters<typeof conferirSacola>[1];
@@ -38,19 +40,19 @@ function venda(): VendaDaPagina {
   return { sacola: "girumo_sacola", links: Object.fromEntries(links), conjunto };
 }
 
-type Mudanca = (perguntas: ItemDeLista[]) => void;
+type Mudanca = (perguntas: ItemDeLista[], conteudo: Conteudo) => void;
 
 function html(vende: VendaDaPagina | null, produtos = PRODUTOS, muda?: Mudanca): string {
   const perguntas = structuredClone(modeloQuiz.exemplo.perguntas) as ItemDeLista[];
-  muda?.(perguntas);
-  const conteudo = {
+  const conteudo: Conteudo = {
     ...modeloQuiz.exemplo,
     perguntas,
     indicados: (modeloQuiz.exemplo.indicados as ItemDeLista[]).map((i, n) => ({ ...i, produto: [produtos[n].sku] })),
   };
+  muda?.(perguntas, conteudo);
   const contexto = montarContexto({
     modelo: modeloQuiz, modo: "publica", conteudo, marca: lerMarca({ nome: "Loja Exemplo", whatsapp: "11900000000" }),
-    lugar: { uso: "girumo", loja: "loja-a" }, escondidas: [], produtos, venda: vende,
+    lugar: { uso: "girumo", loja: "loja-a" }, escondidas: [], produtos: [...produtos, BEBE], venda: vende,
   });
   return renderPagina(
     { modelo: modeloQuiz, contexto, busca: { titulo: "Quiz", descricao: "", imagem: null, indexar: false, canonica: null }, medidor: null, rastreio: { pixel: null, ga4: null } },
@@ -303,5 +305,88 @@ test("orçamento: nada cabendo, indica o de menor posição, sem sugerir subir n
   await expect(fim.locator(".kit-card:visible")).toHaveAttribute("data-cartao", "1");
   await expect(fim.locator(".outro")).toBeHidden();
   await expect(fim.locator('.porque li[data-cita~="8"]')).toBeHidden();
+  expect(erros).toEqual([]);
+});
+
+/** O 4º item entra no lugar do 1º para quem está começando, com os textos dele e os ligados à situação. */
+const comTroca: Mudanca = (perguntas, conteudo) => {
+  (perguntas[5].opcoes as ItemDeLista[])[1].minimo = "30";
+  conteudo.indicados = [
+    ...(conteudo.indicados as ItemDeLista[]),
+    { produto: [BEBE.sku], pecas: "24", unidade: "peças", no_lugar: "1", so_para: "comecando", grade_rotulo: "Tamanhos", grade_valor: "do bebê", porque: "Montado pra quem tem {pecas} peças pra girar." },
+  ];
+  conteudo.res_porque = [
+    { texto: "Motivo de sempre." },
+    { texto: "Só pra quem começa.", so_para: "comecando" },
+    { texto: "Dá conta do seu mês.", quando: "da_conta" },
+    { texto: "Fica curto pro seu mês.", quando: "nao_da" },
+    { texto: "Sai {base_diferenca} a menos que o {base}.", quando: "economiza" },
+  ];
+  conteudo.fecho_frases = [{ so_para: "comecando", texto: "Seu começo com o {base}." }];
+};
+
+async function fecharOResultado(page: Page, orcamento: number): Promise<void> {
+  await seguir(page, 7);
+  await responder(page, 8, orcamento);
+  await responder(page, 9, 0);
+}
+
+async function deixarONumero(page: Page): Promise<void> {
+  await page.locator("#wpp").fill("11900000001");
+  await page.locator("#btn-zap").click();
+  await expect(tela(page, "fim")).toBeVisible();
+}
+
+for (const vende of [true, false]) {
+  test(`troca por resposta, ${vende ? "comprando na página" : "pelo WhatsApp"}: o produto da resposta e, mudando a resposta, o normal`, async ({ page }) => {
+    const erros = await abrir(page, vende ? venda() : null, PRODUTOS, comTroca);
+    await ateOMedo(page, 0, 1, 3);
+    await expect(tela(page, "m7").locator(".escada li").first().locator("div:visible")).toContainText("Kit Exemplo Bebê");
+    await fecharOResultado(page, 0);
+    await deixarONumero(page);
+
+    const fim = tela(page, "fim");
+    const cartao = fim.locator(".kit-card:visible");
+    const porque = fim.locator(".porque li:visible");
+    await expect(cartao).toHaveCount(1);
+    await expect(cartao).toHaveAttribute("data-v-produto", "Kit Exemplo Bebê");
+    await expect(cartao).toContainText(/R\$\s216/);
+    await expect(cartao).toContainText("Tamanhos do bebê");
+    await expect(fim.getByRole("heading", { level: 2 })).toContainText("Kit Exemplo Bebê");
+    await expect(porque).toHaveText(["Montado pra quem tem 24 peças pra girar.", "Só pra quem começa.", "Fica curto pro seu mês."]);
+    await expect(fim.locator(".sucesso:visible")).toHaveText("Seu começo com o Kit Exemplo Bebê.");
+    const comprar = fim.locator("a.btn.comprar:visible").first();
+    if (vende) await expect(comprar).toHaveAttribute("href", /\/r\/TOKEN104:1\?/);
+    else expect(decodeURIComponent((await comprar.getAttribute("href"))!)).toContain("o Kit Exemplo Bebê (");
+
+    // Volta ao começo pelo histórico e muda o perfil (sem servidor o número não é gravado, então ele é pedido de novo).
+    await page.evaluate(() => history.go(-11));
+    await expect(tela(page, "p1")).toBeVisible();
+    await ateOMedo(page, 2, 1, 3);
+    await expect(tela(page, "m7").locator(".escada li").first().locator("div:visible")).toContainText("Kit Exemplo 1");
+    await fecharOResultado(page, 0);
+    await deixarONumero(page);
+    await expect(cartao).toHaveAttribute("data-v-produto", "Kit Exemplo 1");
+    await expect(porque.first()).toHaveText("Motivo de sempre.");
+    await expect(fim.locator(".sucesso:visible")).not.toContainText("Seu começo");
+    if (vende) await expect(comprar).toHaveAttribute("href", /\/r\/TOKEN101:1\?/);
+    else expect(decodeURIComponent((await comprar.getAttribute("href"))!)).toContain("o Kit Exemplo 1 (");
+    expect(erros).toEqual([]);
+  });
+}
+
+test("orçamento: vendo o de cima, a linha que diz que cabe some, e volta junto com o indicado", async ({ page }) => {
+  const erros = await abrir(page, venda());
+  await ateOMedo(page, 1, 1, 2);
+  await fecharOResultado(page, 1);
+  await deixarONumero(page);
+  const fim = tela(page, "fim");
+  const cabe = fim.locator('.porque li[data-cita~="8"]');
+  await expect(cabe).toBeVisible();
+  await fim.locator(".outro button").click();
+  await expect(fim.locator(".kit-card:visible")).toHaveAttribute("data-cartao", "1");
+  await expect(cabe).toBeHidden();
+  await fim.locator(".outro button").click();
+  await expect(cabe).toBeVisible();
   expect(erros).toEqual([]);
 });
