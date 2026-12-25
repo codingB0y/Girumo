@@ -38,3 +38,5 @@
 - Avisos do pedido: "Produto adicionado.", "<nome>: 2 no pedido.", "<nome>: só temos 2. Ajustamos a quantidade.",
   "<nome> saiu do pedido.". Continuam com "sacola": "Sua sacola mudou", "Sua sacola está vazia", "Abrindo sua
   sacola…", "Não conseguimos … a sacola" e os botões que a loja escreve.
+- O título da gaveta da sacola herda a cor do topo dela (`.gs .gs-topo h2`): o `h2` de cada modelo não o pinta mais
+  (`e2e/modelos-gaveta.spec.ts`).

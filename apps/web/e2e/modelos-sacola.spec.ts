@@ -255,7 +255,7 @@ test("produto que saiu do catálogo some com aviso, sem dizer qual", async ({ pa
   await page.goto(PAGINA);
   await page.evaluate((c) => localStorage.setItem(c, "1|101:1,999:1"), CHAVE_A);
   await page.getByRole("button", { name: /^Sacola/ }).click();
-  await expect(gaveta(page).getByRole("status")).toHaveText("Um produto saiu do catálogo e foi tirado da sacola.");
+  await expect(gaveta(page).getByRole("status")).toHaveText("Um produto saiu do catálogo e foi tirado do pedido.");
   expect(await guardada(page)).toBe("1|101:1");
 });
 
