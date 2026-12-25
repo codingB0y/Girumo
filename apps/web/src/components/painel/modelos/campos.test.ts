@@ -4,6 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { camposDoModelo } from "@/lib/modelos/campos";
+import { modeloQuiz } from "@/lib/modelos/quiz";
 import { modeloDeTeste } from "@/lib/modelos/teste/modelo-de-teste";
 import type { Campo, Conteudo } from "@/lib/modelos/tipos";
 
@@ -309,6 +310,24 @@ test("rico: cada tipo de bloco tem os controles dele, com rótulo, e o erro fica
   for (const [, id] of h.matchAll(/<(?:textarea|select)[^>]*\sid="([^"]+)"/g)) assert.ok(h.includes(`for="${id}"`), id);
 });
 
+test("link para página do Início ou da Loja oferece a parte da página; para as outras, não", () => {
+  const paginas = [
+    { caminho: "/", nome: "Início", modelo: "inicio", situacao: "no_ar" as const },
+    { caminho: "/atacado", nome: "Atacado", modelo: "loja", situacao: "no_ar" as const },
+    { caminho: "/contato", nome: "Contato", modelo: "oferta", situacao: "no_ar" as const },
+  ];
+  const campo: Campo[] = [{ id: "botao", nome: "Botão", tipo: "link", opcional: true }];
+  const desenhar = (botao: Record<string, string>) => html(campo, { botao: { tipo: "pagina", ...botao } as never }, { paginas });
+  const inicio = desenhar({ caminho: "/", parte: "perguntas" });
+  assert.match(inicio, /aria-label="Botão: parte da página"/);
+  assert.match(inicio, /<option value="">O começo da página<\/option>/);
+  assert.match(inicio, /<option value="duvidas" selected="">Perguntas<\/option>/);
+  assert.match(desenhar({ caminho: "/atacado" }), /<option value="p-1">Prateleira 1<\/option>/);
+  assert.doesNotMatch(desenhar({ caminho: "/contato" }), /parte da página/);
+  // Parte gravada que o modelo não tem continua à vista, para poder trocar.
+  assert.match(desenhar({ caminho: "/atacado", parte: "videos" }), /<option value="videos" selected="">/);
+});
+
 test("link no texto: um endereço ou o WhatsApp da loja, sem digitar o número", () => {
   const painel = (tipo: "endereco" | "zap") => renderToStaticMarkup(createElement(PainelDoLink, {
     id: "t", tipo, destino: "", mensagem: "", aoMudarTipo: () => {}, aoMudarDestino: () => {}, aoMudarMensagem: () => {},
@@ -333,4 +352,28 @@ test("caixa em destaque e quantidade no cartão no editor", () => {
   const h = html([c], { corpo: [{ tipo: "caixa", estilo: "azul", titulo: "", itens: [] }, { tipo: "produto", sku: "sku-1", quantidade: "10 peças" }] });
   assert.match(h, /<option value="azul" selected="">Caixa em destaque<\/option>/);
   assert.match(h, /Quantidade no cartão \(opcional\)<\/label><input[^>]*maxLength="60"[^>]*value="10 peças"/i);
+});
+
+const DO_QUIZ = camposDoModelo(modeloQuiz);
+const doQuiz = (id: string, conteudo: Conteudo) => html(DO_QUIZ.filter((c) => c.id === id), conteudo, { conteudo, modeloId: "quiz" });
+const PERGUNTAS = [{ opcoes: [{ rotulo: "Começando", chave: "novo" }] }];
+
+test("quiz: produto que entra no lugar de outro avisa quando falta um dos dois campos", () => {
+  const com = (item: Record<string, string>) => doQuiz("indicados", { perguntas: PERGUNTAS, indicados: [{ produto: ["sku-1"], ...item }] });
+  assert.doesNotMatch(com({}), /não entra no lugar de outro/);
+  assert.doesNotMatch(com({ no_lugar: "1", so_para: "novo" }), /não entra no lugar de outro/);
+  assert.match(com({ no_lugar: "1" }), /Falta escolher “Para quem respondeu”\. Sem os dois, este produto não entra no lugar de outro\./);
+  assert.match(com({ so_para: "novo" }), /Falta escolher “Entra no lugar do”\. Sem os dois, este produto não entra no lugar de outro\./);
+  assert.match(com({}), />Nenhuma resposta<\/option>/);
+  assert.match(com({ no_lugar: "1", so_para: "sumiu" }), /foi apagada\. Por isso este produto não entra no lugar de outro\./);
+});
+
+test("quiz: motivo e frase dizem o que acontece com a resposta apagada", () => {
+  const motivo = doQuiz("res_porque", { perguntas: PERGUNTAS, res_porque: [{ texto: "a", so_para: "sumiu" }] });
+  assert.match(motivo, />Todo mundo<\/option>.*>Pergunta 1: Começando</);
+  assert.match(motivo, /foi apagada\. Por isso este motivo não aparece\./);
+  const frase = doQuiz("fecho_frases", { perguntas: PERGUNTAS, fecho_frases: [{ texto: "a", so_para: "sumiu" }] });
+  assert.match(frase, /foi apagada\. Por isso esta frase não aparece\./);
+  assert.match(frase, />Escolha a resposta<\/option>/);
+  assert.match(frase, /Adicionar frase</);
 });

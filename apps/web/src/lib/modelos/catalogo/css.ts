@@ -158,7 +158,7 @@ export const CSS =
   ".cab-gaveta .cab-forte{font-size:18px;font-weight:800;color:var(--noite-no-fundo)}" +
   ".cab-gaveta .cab-forte i{font-style:normal;color:var(--laranja)}" +
   ".cab-gaveta ul{margin:0;padding:2px 0 6px 14px;list-style:none;border-bottom:1px solid var(--fio)}" +
-  ".cab-gaveta ul a{min-height:42px;border:0;font-size:15px;font-weight:600;color:var(--tinta-2)}" +
+  ".cab-gaveta ul a{min-height:44px;border:0;font-size:15px;font-weight:600;color:var(--tinta-2)}" +
   ".cab-gaveta .cab-zap-largo{justify-content:center;gap:10px;margin-top:14px;border:0;border-radius:14px;background:var(--zap);color:#0B3D20}" +
   ".cab-zap-largo svg{width:22px;height:22px}" +
   ".cab-links{display:none}" +

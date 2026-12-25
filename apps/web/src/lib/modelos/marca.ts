@@ -31,6 +31,14 @@ function lerWhatsapp(v: string): string | null {
   return noFormato(/^\d{10,11}$/.test(digitos) && !v.startsWith("+") ? `55${digitos}` : digitos, /^\d{10,15}$/);
 }
 
+/** As linhas do endereço dos Dados da loja: a primeira é a rua; o resto, o bairro e a cidade. */
+export function linhasDoEndereco(marca: Pick<Marca, "endereco">): string[] {
+  return (marca.endereco ?? "").split(/\r?\n/).map((l) => l.trim().replace(/[,;]$/, "")).filter(Boolean);
+}
+
+/** O endereço como toda página o escreve. Sem escapar. */
+export const enderecoEmUmaLinha = (marca: Pick<Marca, "endereco">): string => linhasDoEndereco(marca).join(", ");
+
 /** Tolerante: o que não está no formato vira vazio, e a página abre igual. Quem salva (M5a) é que recusa. */
 export function lerMarca(bruto: unknown): Marca {
   const b = objeto(bruto);

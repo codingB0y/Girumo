@@ -49,6 +49,16 @@ test("o valor de uma marca não vira formatação nem HTML", () => {
   assert.match(html, /&lt;b&gt;/);
 });
 
+test("o e-mail de contato sai como link; telefone e contato dentro de um link da loja, não", () => {
+  const com = (contato: string, texto: string) => corpo({ ...CHEIO, contato, corpo: [{ tipo: "paragrafo", texto }] });
+  const EMAIL = "contato@loja-exemplo.com.br";
+  assert.match(com(EMAIL, "Fale com {contato}."), /Fale com <a [^>]*href="mailto:contato@loja-exemplo\.com\.br"[^>]*>contato@loja-exemplo\.com\.br<\/a>\./);
+  assert.match(com("(11) 90000-0001", "Fale com {contato}."), /<p>Fale com \(11\) 90000-0001\.<\/p>/);
+  // A loja já fez o link: um dentro do outro quebraria os dois.
+  assert.match(com(EMAIL, "[Escreva para {contato}](https://loja-exemplo.com.br/fale)"),
+    /<p><a href="https:\/\/loja-exemplo\.com\.br\/fale"[^>]*>Escreva para contato@loja-exemplo\.com\.br<\/a><\/p>/);
+});
+
 test("sem o dado, a prévia mostra a marca e a página no ar não esconde a frase", () => {
   assert.match(corpo(modelo.exemplo, SEM_DADOS, "previa"), /CNPJ \{cnpj\}/);
   assert.match(corpo(modelo.exemplo, SEM_DADOS), /CNPJ \(não informado\)/);

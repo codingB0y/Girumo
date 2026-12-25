@@ -28,6 +28,8 @@ fuso de São Paulo). Citada e vazia, trava publicar. Se o dado for apagado depoi
 Outras regras:
 
 - Desenho: letra (Lexend), cores de fábrica e tom escuro são os do Grupo VIP.
+- `{contato}` com um e-mail vira link (`mailto:`) sozinho. Telefone, ou `{contato}` dentro de um link que a loja
+  escreveu, sai como texto.
 - O endereço da loja sai numa linha só (quebra vira ", "), no rodapé e em `{endereco}`.
 - O rodapé não mostra a política que aponta para a própria página (o caminho, ou a URL inteira no domínio aberto).
 - A página não entra em teste A/B.

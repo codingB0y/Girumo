@@ -9,6 +9,8 @@ import { renderPagina } from "../render";
 import { lerVitrine } from "@/lib/stores/store-products";
 import { problemasDoHtml, problemasDoModelo } from "../teste/conferir";
 import type { Conteudo, ModoDaPagina, ProdutoNaPagina, VendaDaPagina } from "../tipos";
+import { SCRIPT_DA_SACOLA } from "../sacola/script.gerado";
+import { SCRIPT_DA_GAVETA } from "./gaveta";
 import { modeloLoja } from "./index";
 
 type Opcoes = Partial<ProdutoNaPagina> & { vitrine?: ProdutoNaPagina["vitrine"] };
@@ -328,8 +330,8 @@ function comRodape(mapa: Record<string, "no_ar" | "pausada">, rotulo: string | n
 
 test("rodapé: o link para o catálogo vem antes das políticas", () => {
   const com = comRodape({ "/catalogo": "no_ar" }, "Ver o catálogo <todo>");
-  assert.match(com, /<p class="rodape-link"><a href="\/s\/loja-exemplo\/catalogo">Ver o catálogo &lt;todo&gt;<\/a><\/p><p><a[^>]*>Trocas<\/a><\/p>/);
-  assert.match(comRodape({}, "Ver o catálogo", "previa"), /<p class="rodape-link"><a>Ver o catálogo<\/a><\/p>/);
+  assert.match(com, /<p class="rodape-link"><a href="\/s\/loja-exemplo\/catalogo">Ver o catálogo &lt;todo&gt;<\/a> · <a[^>]*>Trocas<\/a><\/p>/);
+  assert.match(comRodape({}, "Ver o catálogo", "previa"), /<p class="rodape-link"><a>Ver o catálogo<\/a> · <a>Trocas<\/a><\/p>/);
 });
 
 test("rodapé: sem o texto ou sem o catálogo no ar, fica como antes", () => {
@@ -339,4 +341,25 @@ test("rodapé: sem o texto ou sem o catálogo no ar, fica como antes", () => {
   assert.equal(comRodape({ "/catalogo": "no_ar" }, ""), antes);
   assert.equal(comRodape({ "/catalogo": "pausada" }, "Ver o catálogo"), antes);
   assert.equal(comRodape({}, "Ver o catálogo"), antes);
+});
+
+test("os textos fixos servem a quem chama de sacola ou de carrinho", () => {
+  const h = corpo({ produtos: [sku("101"), ...seis] });
+  assert.match(h, /<span class="sr">Adicionar Peça 101<\/span>/);
+  assert.match(h, /<span class="sr">Escolher o tamanho de Conjunto Azul<\/span>/);
+  assert.match(h, /<span class="sr">Abrir o pedido<\/span>/);
+  for (const texto of [SCRIPT_DA_SACOLA, SCRIPT_DA_GAVETA]) {
+    assert.doesNotMatch(texto, /Produto na sacola|sacola está cheia/);
+    assert.match(texto, /Produto adicionado\./);
+  }
+  assert.match(SCRIPT_DA_SACOLA, /Seu pedido est\S+ cheio\. Tire um produto para p\S+r outro\./);
+});
+
+test("os avisos do pedido servem a qualquer produto, e o que deu certo só é dito a quem ouve a tela", () => {
+  assert.doesNotMatch(SCRIPT_DA_SACOLA, /pe\S{1,6}as\b|1 pe\S{1,6}a\b|(saiu|tirado) da sacola/);
+  for (const frase of [/no pedido\./, /s\S{1,6} temos /, /saiu do pedido\./, /tirado do pedido\./]) assert.match(SCRIPT_DA_SACOLA, frase);
+  const certo = new RegExp(/\|\| \(\/(.+?)\/\.test\(frase\)/.exec(SCRIPT_DA_GAVETA)![1]!);
+  assert.ok(certo.test("Conjunto Azul: 2 no pedido."));
+  assert.ok(certo.test("Conjunto Azul saiu do pedido."));
+  assert.ok(!certo.test("Conjunto Azul: só temos 2. Ajustamos a quantidade."));
 });

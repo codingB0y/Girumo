@@ -38,6 +38,7 @@ export type EntradaDoContexto = {
   moldura?: { conteudo: unknown; escondidas: readonly string[] } | null;
   artigos?: readonly ArtigoNaLista[];
   loja?: LojaNoAr | null;
+  produtosDaLoja?: readonly ProdutoNaPagina[];
   url?: string | null;
   datas?: DatasDoArtigo | null;
 };
@@ -152,6 +153,7 @@ export function montarContexto(e: EntradaDoContexto): ContextoDaPagina {
       autor: trocarLoja(a.autor, e.marca),
     })),
     loja: e.loja ?? null,
+    produtosDaLoja: e.produtosDaLoja,
     url: e.url ?? null,
     datas: e.datas ?? null,
   };

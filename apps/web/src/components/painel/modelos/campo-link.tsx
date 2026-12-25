@@ -3,7 +3,8 @@ import React from "react";
 import { nomeDoSku } from "@/lib/modelos/catalogo/produtos";
 import { avisoDoCampo } from "@/lib/modelos/avisos";
 import { idDoCampo, mudarCampo } from "@/lib/modelos/editor";
-import type { Campo, ValorDeLink } from "@/lib/modelos/tipos";
+import { ancoraDaParte, SECOES } from "@/lib/modelos/secoes";
+import type { Campo, IdDoModelo, ValorDeLink } from "@/lib/modelos/tipos";
 
 import { FalhaDosProdutos } from "./campo-produtos";
 import { ENTRADA, produtosVisiveis, type Formulario } from "./formulario";
@@ -52,6 +53,29 @@ export function CampoLink({ campo, caminho, valor, form }: Props) {
     }
   }
   const gravar = (link: ValorDeLink | null, chave: string | null) => form.aplicar((c) => mudarCampo(c, caminho, link), chave);
+
+  /** A altura da página onde o link abre; só nos modelos que têm partes com âncora. */
+  function parteDaPagina(link: Extract<ValorDeLink, { tipo: "pagina" }>) {
+    const modelo = form.paginas.find((p) => p.caminho === link.caminho)?.modelo as IdDoModelo | undefined;
+    const secoes = (modelo && SECOES[modelo]) || [];
+    const atual = ancoraDaParte(link.parte);
+    if (!secoes.length && !atual) return null;
+    return (
+      <label className="grid gap-1 text-13 font-semibold text-volt-950">
+        Parte da página (opcional)
+        <select
+          className={ENTRADA}
+          aria-label={`${campo.nome}: parte da página`}
+          value={atual}
+          onChange={(e) => gravar({ tipo: "pagina", caminho: link.caminho, ...(e.target.value ? { parte: e.target.value } : {}) }, null)}
+        >
+          <option value="">O começo da página</option>
+          {secoes.map((s) => <option key={s.id} value={s.id}>{s.nome}</option>)}
+          {atual && !secoes.some((s) => s.id === atual) && <option value={atual}>Parte que não existe nesta página</option>}
+        </select>
+      </label>
+    );
+  }
 
   function destino() {
     const comum = {
@@ -112,6 +136,7 @@ export function CampoLink({ campo, caminho, valor, form }: Props) {
         ))}
       </select>
       {destino()}
+      {valor?.tipo === "pagina" && parteDaPagina(valor)}
       {form.produtosFalharam && <FalhaDosProdutos form={form} />}
     </Moldura>
   );

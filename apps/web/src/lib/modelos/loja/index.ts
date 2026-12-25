@@ -10,10 +10,11 @@ import { lerVideo } from "@/lib/bio/video";
 import { escapeHtml } from "@/lib/campaigns/entry-page";
 
 import { dinheiroDoBrinde, montarFrase, textoOuPadrao } from "../brinde";
-import { valorDe } from "../campos";
+import { conteudoSeguro, escondidasDoModelo, valorDe } from "../campos";
 import { ICONE_DO_MENU, ICONE_DO_WHATSAPP, SIMBOLOS } from "../catalogo/icones";
 import { agruparPorProduto, pecasDe, reais, type Cartao } from "../catalogo/produtos";
-import { logoSobre } from "../marca";
+import { trocarLoja } from "../contexto";
+import { enderecoEmUmaLinha, logoSobre } from "../marca";
 import {
   ancora, destinoDoLink, imagemDaFoto, imagemDoProduto, fotoDoCartao, ligadoNaLinha, textoDaLinha, itens, ligado, logoDoInicio, parte, produtosDoCampo, texto,
   textoComQuebras, textoCru, videoDoCampo,
@@ -29,6 +30,7 @@ import { EXEMPLO } from "./exemplo";
 import { ICONE_DA_SACOLA, ICONES_DA_LISTA } from "./icones";
 import { ID_DA_PRINCIPAL, PRATELEIRAS_MAX, prateleirasEscritas } from "./prateleiras";
 import { SCRIPT } from "./script";
+import { CSS_DO_VISTO, idDoCartao, PARTE_DO_VISTO, SCRIPT_DO_CARTAO, temTira, tiraDoVisto } from "./visto";
 
 const PERGUNTAS_MAX = 12;
 const ESTILOS: Readonly<Record<string, string>> = { claro: "", branco: " branca", escuro: " painel", azul: " painel azul" };
@@ -114,20 +116,57 @@ export function avisos(c: ContextoDaPagina): string {
     `<p class="sr">${textos.join(". ")}.</p><div class="avisos-trilho" aria-hidden="true">${volta}${volta}</div>`);
 }
 
-export type Ancoras = { produtos: boolean; loja: boolean; duvidas: boolean; vende: boolean; prateleiras: readonly Prateleira[] };
+export type Ancoras = {
+  produtos: boolean; loja: boolean; duvidas: boolean; vende: boolean; prateleiras: readonly Prateleira[];
+  /** Fora da Loja: as prateleiras dela, para o menu do celular. */
+  atalhos?: readonly Atalho[];
+};
+
+/** `nome` sem escapar; `href` leva à altura da prateleira na página da Loja. */
+export type Atalho = { nome: string; href: string };
+
+/** As prateleiras da Loja no ar que têm o que vender, para o menu do celular das outras páginas. */
+export function atalhosDaLoja(c: ContextoDaPagina): Atalho[] {
+  const caminho = c.loja && c.noAr(c.loja.caminho);
+  if (!c.loja || !caminho) return [];
+  const fora = escondidasDoModelo(modeloLoja, c.loja.escondidas);
+  const conteudo = conteudoSeguro(modeloLoja, c.loja.conteudo);
+  const aVenda = new Set((c.produtosDaLoja ?? c.produtos).filter((p) => p.temEstoque).map((p) => p.sku));
+  const principal = {
+    id: ID_DA_PRINCIPAL, nome: textoCru(conteudo, "destaque_menu") || textoCru(conteudo, "destaque_titulo"),
+    skus: valorDe(conteudo, "destaque_produtos"),
+  };
+  const demais = prateleirasEscritas(conteudo).map(({ id, de }) =>
+    ({ id, nome: textoCru(de, "menu") || textoCru(de, "titulo"), skus: valorDe(de, "produtos") }));
+  return [...(fora.includes("destaque") ? [] : [principal]), ...(fora.includes("prateleiras") ? [] : demais)]
+    .filter((p) => p.nome && Array.isArray(p.skus) && (p.skus as string[]).some((s) => aVenda.has(s)))
+    .map((p) => ({ nome: trocarLoja(p.nome, c.marca), href: `${c.endereco(caminho)}#${p.id}` }));
+}
+
+/** Só o menu do celular usa: o do computador fica com o nome curto. */
+export const CAMPO_TEXTO_GAVETA: Campo = { id: "texto_gaveta", nome: "Nome no menu do celular", ajuda: "Em branco, vale o nome de cima.", tipo: "texto", max: 40, opcional: true };
+
+type LinkDoMenu = (classe: string, sufixo: string, noCelular?: boolean) => string;
 
 /** Um item do menu: âncora desta página (some se a parte não existe) ou o campo `link`. */
-function itemDoMenu(c: ContextoDaPagina, i: ItemDeLista, a: Ancoras): ((classe: string, sufixo: string) => string) | null {
+function itemDoMenu(c: ContextoDaPagina, i: ItemDeLista, a: Ancoras): LinkDoMenu | null {
   const nome = texto(i, "texto");
   const destino = textoCru(i, "destino") || "link";
   if (!nome) return null;
+  const rotulo = (noCelular?: boolean) => (noCelular && textoCru(i, "texto_gaveta").trim() ? texto(i, "texto_gaveta") : nome);
   if (destino !== "link") {
     const alvo = destino === "topo" ? "topo" : destino === "produtos" && a.produtos ? "destaque" : destino === "loja" && a.loja ? "loja" : destino === "duvidas" && a.duvidas ? "duvidas" : "";
-    return alvo ? (classe, sufixo) => `<a${classe ? ` class="${classe}"` : ""} href="#${alvo}">${nome}${sufixo}</a>` : null;
+    return alvo ? (classe, sufixo, noCelular) => `<a${classe ? ` class="${classe}"` : ""} href="#${alvo}">${rotulo(noCelular)}${sufixo}</a>` : null;
   }
   const link = valorDe(i, "link") as ValorDeLink | null;
   if (!link || (c.modo !== "previa" && !destinoDoLink(c, link))) return null;
-  return (classe, sufixo) => ancora(c, link, classe ? { classe } : {}, `${nome}${sufixo}`);
+  return (classe, sufixo, noCelular) => ancora(c, link, classe ? { classe } : {}, `${rotulo(noCelular)}${sufixo}`);
+}
+
+/** A lista dos atalhos na gaveta; "" sem nenhum. Na prévia, sem endereço: eles saem da página. */
+export function listaDeAtalhos(c: ContextoDaPagina, atalhos: readonly Atalho[]): string {
+  const linhas = atalhos.map((x) => `<li><a${c.modo === "previa" ? "" : ` href="${escapeHtml(x.href)}"`}>${escapeHtml(x.nome)}</a></li>`).join("");
+  return linhas ? `<ul>${linhas}</ul>` : "";
 }
 
 /** `falar`: o botão de conversa de quem tem outro jeito de abrir (o chat, no Início); `rotulo` é o nome do de cima. */
@@ -139,10 +178,12 @@ export function topo(
 ): string {
   const menu = itens(c, "menu").map((i) => itemDoMenu(c, i, a)).filter((x) => x !== null);
   const [primeiro, ...resto] = menu;
-  const atalhos = a.prateleiras.filter((p) => p.menu).map((p) => `<li><a href="#${p.id}">${p.menu}</a></li>`).join("");
+  // Na própria Loja, a âncora da página.
+  const daqui = a.prateleiras.filter((p) => p.menu).map((p) => `<li><a href="#${p.id}">${p.menu}</a></li>`).join("");
+  const atalhos = a.atalhos ? listaDeAtalhos(c, a.atalhos) : daqui && `<ul>${daqui}</ul>`;
   const gaveta =
-    (primeiro ? primeiro("cab-forte", ' <i aria-hidden="true">→</i>') : "") + (atalhos ? `<ul>${atalhos}</ul>` : "") +
-    resto.map((i) => i("", "")).join("") +
+    (primeiro ? primeiro("cab-forte", ' <i aria-hidden="true">→</i>', true) : "") + atalhos +
+    resto.map((i) => i("", "", true)).join("") +
     falar("cab-zap-largo", `${ICONE_DO_WHATSAPP}<span>${texto(c.conteudo, "botao_menu")}</span>`);
   const nome = escapeHtml(c.marca.nome);
   // O cabeçalho é pintado com a cor principal (também no Produto e no Início, que usam este).
@@ -152,7 +193,7 @@ export function topo(
     : "";
   const botao = texto(c.conteudo, "botao_topo");
   const conversar = botao ? falar("cab-zap", `${ICONE_DO_WHATSAPP}<span>${botao}</span>`).replace("<a", () => `<a aria-label="${rotulo}"`) : "";
-  const sacola = a.vende ? botaoDaSacola(c, { classe: "saco" }, `${ICONE_DA_SACOLA}<span class="sr">Abrir a sacola</span>`) : "";
+  const sacola = a.vende ? botaoDaSacola(c, { classe: "saco" }, `${ICONE_DA_SACOLA}<span class="sr">Abrir o pedido</span>`) : "";
   return parte(c, "topo", { tag: "header", classe: "cab" },
     `<div class="cab-in"><details class="cab-menu"><summary aria-label="Mostrar o menu">${ICONE_DO_MENU}</summary><nav class="cab-gaveta" aria-label="Navegação">${gaveta}</nav></details>` +
     `${logoDoInicio(c, "cab-logo", logo || `<b>${nome}</b>`)}<nav class="cab-links" aria-label="Menu">${menu.map((i) => i("", "")).join("")}</nav>${conversar}${sacola}</div>`);
@@ -226,7 +267,7 @@ function botoesDoSku(c: ContextoDaPagina, p: ProdutoNaPagina, nome: string): str
   if (!p.temEstoque) return acabou(c);
   const direto = comprar(c, p.sku, { classe: "btn", direto: true }, texto(c.conteudo, "botao_comprar"));
   const sacola = direto
-    ? comprar(c, p.sku, { classe: "add" }, `${ICONE_DA_SACOLA}<i aria-hidden="true">+</i><span class="sr">Pôr ${escapeHtml(nome)} na sacola</span>`)
+    ? comprar(c, p.sku, { classe: "add" }, `${ICONE_DA_SACOLA}<i aria-hidden="true">+</i><span class="sr">Adicionar ${escapeHtml(nome)}</span>`)
     : "";
   const botoes = direto ? direto + sacola : pedir(c, p, nome);
   return botoes ? `<div class="par-compra">${botoes}</div>` : "";
@@ -250,7 +291,7 @@ function botoesDoCartao(c: ContextoDaPagina, i: Item): string {
   const abre = `type="button" popovertarget="e-${i.n}"`;
   if (jeito === "paga") {
     return `<div class="par-compra"><button class="btn" ${abre}>${texto(c.conteudo, "botao_comprar")}</button>` +
-      `<button class="add" ${abre}>${ICONE_DA_SACOLA}<i aria-hidden="true">+</i><span class="sr">Escolher o tamanho de ${escapeHtml(i.cartao.nome)} para a sacola</span></button></div>`;
+      `<button class="add" ${abre}>${ICONE_DA_SACOLA}<i aria-hidden="true">+</i><span class="sr">Escolher o tamanho de ${escapeHtml(i.cartao.nome)}</span></button></div>`;
   }
   return jeito ? `<div class="par-compra">${botaoDoZap(c, abre)}</div>` : "";
 }
@@ -320,8 +361,10 @@ function cartaoDo(c: ContextoDaPagina, i: Item): string {
   const idades = escapeHtml(p.vitrine.idades ?? "");
   const linhas = [quantidade, idades].filter(Boolean).map((t) => `<span>${t}</span>`).join("<br>");
   const ver = texto(c.conteudo, "botao_ver");
+  // Com a tira do último visto, o cartão diz de quem é: é por isto que a tira guarda e volta.
+  const visto = temTira(c) && p.temEstoque ? `<span class="vc" id="${idDoCartao(n)}" data-visto-slug="${escapeHtml(p.slug)}"></span>` : "";
   return (
-    `<li class="cartao">${topo}<i class="fio" aria-hidden="true"></i><div class="tag">${selo}<h3>${nome}</h3>${linhas ? `<p class="qtd">${linhas}</p>` : ""}${preco(c, p, extra)}</div>` +
+    `<li class="cartao">${visto}${topo}<i class="fio" aria-hidden="true"></i><div class="tag">${selo}<h3>${nome}</h3>${linhas ? `<p class="qtd">${linhas}</p>` : ""}${preco(c, p, extra)}</div>` +
     `${botoesDoCartao(c, i)}${ver ? ancora(c, { tipo: "produto", slug: p.slug }, { classe: "ver" }, ver) : ""}</li>`
   );
 }
@@ -408,7 +451,7 @@ export function aLoja(c: ContextoDaPagina, trocas: Trocas) {
   const capa = video.botao ||
     (c.foto("loja_capa") ? `<div class="filme">${imagemDaFoto(c.foto("loja_capa"), { sizes: "(min-width:600px) 240px, 45vw", carregamento: "lazy", largura: 576, altura: 1024 })}</div>` : "");
   const titulo = texto(c.conteudo, "endereco_titulo");
-  const linhas = textoComQuebras(c.conteudo, "endereco") || escapeHtml(c.marca.endereco ?? "");
+  const linhas = textoComQuebras(c.conteudo, "endereco") || escapeHtml(enderecoEmUmaLinha(c.marca));
   const mapa = ancora(c, "mapa", { classe: "mapa" }, `${texto(c.conteudo, "mapa_texto") || "Abrir no mapa"} ↗`);
   const endereco = titulo || linhas
     ? `<div class="endereco">${titulo ? `<b>${titulo}</b>` : ""}${linhas}${valorDe(c.conteudo, "mapa") && mapa ? `<br>${mapa}` : ""}</div>`
@@ -450,12 +493,13 @@ export function rodape(c: ContextoDaPagina, trocas: Trocas): string {
     })
     .join(" · ");
   const catalogo = texto(c.conteudo, "rodape_catalogo");
+  const doCatalogo = catalogo ? ancora(c, { tipo: "pagina", caminho: "/catalogo" }, {}, catalogo) : "";
   const linhas = [
     tag("p", ' class="nota-preco"', frase(c, "nota_preco", trocas)),
     tag("p", "", [razao ? escapeHtml(razao) : "", trocas.cnpj ? `CNPJ ${trocas.cnpj}` : ""].filter(Boolean).join(" · ")),
-    tag("p", "", escapeHtml(c.marca.endereco ?? "")),
-    tag("p", ' class="rodape-link"', catalogo ? ancora(c, { tipo: "pagina", caminho: "/catalogo" }, {}, catalogo) : ""),
-    tag("p", "", politicas),
+    tag("p", "", escapeHtml(enderecoEmUmaLinha(c.marca))),
+    // A classe dá o alvo de 44px: a linha inteira ganha quando o catálogo entra nela.
+    tag("p", doCatalogo ? ' class="rodape-link"' : "", [doCatalogo, politicas].filter(Boolean).join(" · ")),
   ].join("");
   return parte(c, "rodape", { tag: "footer" }, `<div class="in">${linhas}</div>`);
 }
@@ -486,6 +530,7 @@ export const modeloLoja: Modelo = {
           id: "menu", nome: "Menu", ajuda: "O primeiro fica em destaque. As prateleiras entram sozinhas.", tipo: "lista", min: 0, max: 6, opcional: true,
           item: [
             campo("texto", "Nome", 30, {}),
+            CAMPO_TEXTO_GAVETA,
             {
               id: "destino", nome: "Leva para", tipo: "escolha",
               opcoes: [
@@ -501,6 +546,7 @@ export const modeloLoja: Modelo = {
         campo("mensagem_geral", "Mensagem desses botões", 200),
       ],
     },
+    PARTE_DO_VISTO,
     {
       id: "destaques", nome: "Destaques", podeEsconder: true,
       campos: [
@@ -656,8 +702,8 @@ export const modeloLoja: Modelo = {
     PARTE_DA_GAVETA,
   ],
   exemplo: EXEMPLO,
-  css: CSS + CSS_DA_SACOLA + CSS_DA_GAVETA_COMPLETA,
-  script: `${SCRIPT_DA_SACOLA};${SCRIPT_DA_GAVETA};${SCRIPT}`,
+  css: CSS + CSS_DA_SACOLA + CSS_DA_GAVETA_COMPLETA + CSS_DO_VISTO,
+  script: `${SCRIPT_DA_SACOLA};${SCRIPT_DA_GAVETA};${SCRIPT};${SCRIPT_DO_CARTAO}`,
   corpo(c) {
     const conta = { n: 0 };
     const principais = c.escondidas.includes("destaque") ? [] : montar(produtosDoCampo(c, "destaque_produtos"), conta);
@@ -706,7 +752,7 @@ export const modeloLoja: Modelo = {
     const janelas = [...principais, ...daPrateleira].map((i) => janelasDo(c, i)).join("") + recados.janela + loja.janela;
     const gaveta = !vende ? "" : gavetaCompleta(c);
     const pagina =
-      SIMBOLOS + avisos(c) + topo(c, ancoras) + '<main id="topo">' + destaques(c, trocas, ancoras, perguntas) + principal + bolhas(c, prateleiras) + (vende ? bilhete(c) : "") +
+      SIMBOLOS + avisos(c) + topo(c, ancoras) + '<main id="topo">' + tiraDoVisto(c, [...principais, ...daPrateleira]) + destaques(c, trocas, ancoras, perguntas) + principal + bolhas(c, prateleiras) + (vende ? bilhete(c) : "") +
       secoes.join("") + loja.html + perguntas + "</main>" + rodape(c, trocas) + janelas + gaveta;
     const cores = [c.marca.cores.principal && "cor-p", c.marca.cores.destaque && "cor-d", (c.marca.cores.fundo || c.marca.cores.texto) && "cor-f"].filter(Boolean).join(" ");
     return cores ? `<div class="pg ${cores}">${pagina}</div>` : pagina;
