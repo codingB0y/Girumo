@@ -109,6 +109,8 @@ div.filme{cursor:default}
 .opcoes label:has(input:checked){border-color:var(--kraft);background:var(--kraft);color:var(--tinta)}
 .opcoes label:has(input:focus-visible){outline:3px solid var(--laranja);outline-offset:3px}
 .opcoes label:has(input:disabled){opacity:.5;text-decoration:line-through;cursor:default}
+.opcoes label.fora{text-decoration:line-through}
+.opcoes label.fora:not(:has(input:checked)){opacity:.7}
 .parecidos .grade{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0 0;padding:0;list-style:none}
 .parecidos a{display:block;overflow:hidden;border-radius:16px;background:var(--branco);color:var(--tinta);box-shadow:0 1px 0 var(--fio);text-decoration:none}
 .parecidos img{width:100%;aspect-ratio:4/5;object-fit:cover}

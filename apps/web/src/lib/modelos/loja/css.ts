@@ -87,6 +87,7 @@ footer .rodape-link a::after{content:"";position:absolute;inset:-13px 0}
 .carimbo[data-nivel="ok"]{color:var(--azul)}
 .carimbo[data-nivel="zero"]{color:var(--tinta-2)}
 .cartao .carimbo{margin-top:10px;padding:3px 7px;font-size:11px}
+.cartao .tag{overflow:clip}
 @keyframes carimba{0%{opacity:0;transform:rotate(-5deg) scale(2)}100%{opacity:1;transform:rotate(-5deg) scale(1)}}
 .cor-p .carimbo,.cor-d .carimbo,.cor-f .carimbo{color:var(--tinta)}
 .cor-f .carimbo{mix-blend-mode:normal}

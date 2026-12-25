@@ -186,13 +186,14 @@ test("destaques: com movimento reduzido não giram nunca", async ({ page }) => {
   expect(await parada(page)).toBe(0);
 });
 
-test("produto com tamanhos: o escolhido é o que vai no link; o esgotado não se compra", async ({ page }) => {
+test("produto com tamanhos: o escolhido é o que vai no link; o esgotado pergunta quando volta", async ({ page }) => {
   await page.goto(PAGINA);
   await cartao(page, "Camiseta Listrada").getByRole("button", { name: "Comprar" }).click();
   const janela = tamanhos(page);
   await expect(janela).toBeVisible();
-  await expect(tamanho(janela, "G")).toContainText("Acabou");
-  await expect(tamanho(janela, "G").locator("a")).toHaveCount(0);
+  await expect(tamanho(janela, "G").locator("[data-sacola-direto], [data-sacola-por]")).toHaveCount(0);
+  const volta = tamanho(janela, "G").getByRole("link", { name: "Perguntar quando volta" });
+  await expect(volta).toHaveAttribute("href", /^https:\/\/wa\.me\/5511900000001\?text=.*980003/);
   await expect(tamanho(janela, "M").locator("[data-sacola-direto]")).toHaveAttribute("href", new RegExp(`^https://${PAGAR}/r/TOKEN${M}:1\\?`));
   await tamanho(janela, "M").locator("[data-sacola-direto]").click();
   await page.waitForURL(`https://${PAGAR}/r/TOKEN${M}:1?**`);

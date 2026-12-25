@@ -61,11 +61,15 @@ ${SCRIPT_DO_MENU}
   var barra = d.querySelector(".barra"), alvos = todos("[data-vigia]");
   if (!barra || !("IntersectionObserver" in window)) return;
   var vis = {};
-  var olho = new IntersectionObserver(function (es) {
+  function ver(es) {
     es.forEach(function (x) { vis[x.target.getAttribute("data-vigia")] = x.isIntersecting; });
     var on = vis.topo === false && !vis.fim && !vis.rodape;
     barra.classList.toggle("on", on);
     barra.inert = !on;
+  }
+  // O botão do começo só conta como passado quando ficou para cima: abaixo da dobra, ele ainda vem.
+  alvos.forEach(function (a) {
+    var folga = a.getAttribute("data-vigia") === "topo" ? "0px 0px 99999px" : "0px";
+    new IntersectionObserver(ver, { rootMargin: folga }).observe(a);
   });
-  alvos.forEach(function (a) { olho.observe(a); });
 })();`.replace(/^ +/gm, "");
