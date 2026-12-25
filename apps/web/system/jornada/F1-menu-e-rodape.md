@@ -40,3 +40,5 @@
   sacola…", "Não conseguimos … a sacola" e os botões que a loja escreve.
 - O título da gaveta da sacola herda a cor do topo dela (`.gs .gs-topo h2`): o `h2` de cada modelo não o pinta mais
   (`e2e/modelos-gaveta.spec.ts`).
+- A linha "catálogo · políticas" tem a altura do texto e alvo de 44px (`e2e/modelos-rodape.spec.ts`). Quando quebra em
+  mais de uma linha, abre 26px entre elas para um alvo não cobrir o outro.
