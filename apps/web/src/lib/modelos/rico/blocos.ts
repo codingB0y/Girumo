@@ -61,7 +61,7 @@ export const BLOCO = z.discriminatedUnion("tipo", [
 ]);
 
 /** Os textos que o leitor vê, na ordem. Da foto, do vídeo, do produto e da chamada, só o que a loja escreveu neles. */
-function textosDoBloco(b: BlocoRico): string[] {
+export function textosDoBloco(b: BlocoRico): string[] {
   switch (b.tipo) {
     case "paragrafo":
     case "subtitulo":

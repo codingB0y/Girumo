@@ -429,6 +429,7 @@ export async function pagina(req: Request, loja: Loja, caminho: string, p: Pagin
     ...(pronto.modelo.blog === "artigo"
       ? { datas: datasDoArtigo({ data: typeof data === "string" ? data : "", primeira: p.busca.publicado_em, publicadaEm: p.publicadaEm ?? null }) }
       : {}),
+    ...(pronto.modelo.comData && p.publicadaEm ? { datas: { publicadoEm: p.publicadaEm, atualizadoEm: p.publicadaEm } } : {}),
     modelo: pronto.modelo,
     modo: "publica",
     conteudo: sorteio?.texto ? { ...conteudo, [sorteio.texto.campo]: sorteio.texto.valor } : conteudo,

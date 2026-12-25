@@ -56,9 +56,13 @@ export type DadosDosAvisos = {
   /** Por slug, os produtos dos botões. Slug fora daqui não existe na loja. `null` = não lidos: nada a dizer. */
   produtosDoLink: ProdutosDoLink | null;
   whatsapp: boolean;
+  /** O caminho da página publicada e os links de política da loja. Só a publicação os passa. */
+  pagina?: string;
+  politicas?: readonly string[];
 };
 
-export type Aviso = { parte: string; campo: string; nome: string; texto: string };
+/** Com `link`, o que resolve está noutra tela, e não num campo desta página. */
+export type Aviso = { parte: string; campo: string; nome: string; texto: string; link?: { rotulo: string; href: string } };
 
 /** A página que não existe em lugar nenhum é pendência (`faltaParaPublicar`): aqui não repete. */
 function avisoDaPagina(caminho: string, d: DadosDosAvisos): string | null {
@@ -182,6 +186,22 @@ export function avisoDoItem(campo: Campo, item: ItemDeLista): string | null {
   return campo.precisaDeUm.campos.every((id) => vazio(item[id])) ? campo.precisaDeUm.aviso : null;
 }
 
+/** A política pode apontar para o caminho, para um endereço antigo dele ou para o endereço inteiro. */
+function avisoDaPolitica({ pagina, politicas, redirecionamentos }: DadosDosAvisos): Aviso | null {
+  if (!pagina || !politicas) return null;
+  const leva = (url: string): boolean => {
+    if (url.startsWith("/")) return url === pagina || (Object.hasOwn(redirecionamentos, url) && redirecionamentos[url] === pagina);
+    return URL.canParse(url) && new URL(url).pathname.endsWith(pagina);
+  };
+  if (politicas.some(leva)) return null;
+  return {
+    parte: "", campo: "politica", nome: "Política da loja",
+    texto: `Nenhuma política da loja leva a esta página. Para ela aparecer no rodapé das páginas, abra Dados da loja > Políticas, ` +
+      `toque em Adicionar política e escreva ${pagina} no link.`,
+    link: { rotulo: "Abrir Dados da loja", href: "/painel/pages/site/dados" },
+  };
+}
+
 /** Os avisos das partes que aparecem, na ordem da tela, também os de dentro de lista. */
 export function avisosDaPublicacao(
   { modelo, conteudo, escondidas }: { modelo: Modelo; conteudo: Conteudo; escondidas: readonly string[] },
@@ -205,5 +225,7 @@ export function avisosDaPublicacao(
       return texto ? [{ parte, campo: caminho, nome: campo.nome, texto }] : [];
     });
   const fora = escondidasDoModelo(modelo, escondidas);
-  return modelo.partes.filter((p) => !fora.includes(p.id)).flatMap((p) => andar(p.id, p.campos, conteudo, ""));
+  const dosCampos = modelo.partes.filter((p) => !fora.includes(p.id)).flatMap((p) => andar(p.id, p.campos, conteudo, ""));
+  const semPolitica = modelo.viraPolitica ? avisoDaPolitica(d) : null;
+  return semPolitica ? [...dosCampos, semPolitica] : dosCampos;
 }

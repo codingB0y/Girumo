@@ -17,6 +17,7 @@ export type Falta = {
   nome: string;
   motivo: Pendencia["motivo"] | "sem_destino";
   confirmar?: string;
+  confirmacao?: string;
   /** Só em `promessa`: todas as frases que a pessoa está confirmando. */
   frases?: string[];
   /** Em `sem_destino` e na data que não vale. */
@@ -106,6 +107,9 @@ export function faltaParaPublicar(o: Destinos & {
       p.confirmar ? { ...p, frases: frasesDaPromessa(o.conteudo, p.confirmar).map((f) => trocarLoja(f, o.marca)) } : p,
     ]),
   );
+  for (const f of o.modelo.faltasDoTexto?.(o.conteudo, o.marca) ?? []) {
+    if (!faltas.has(f.campo)) faltas.set(f.campo, { ...f, motivo: "invalido" });
+  }
   const naOrdem: Falta[] = [];
 
   function vistoriar(parte: string, campos: readonly Campo[], c: Conteudo | ItemDeLista, onde: string): void {

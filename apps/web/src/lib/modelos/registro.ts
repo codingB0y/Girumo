@@ -13,6 +13,7 @@ import { modeloLoja } from "./loja";
 import { modeloOferta } from "./oferta";
 import { modeloProduto } from "./produto";
 import { modeloQuiz } from "./quiz";
+import { modeloTexto } from "./texto";
 import type { IdDoModelo, Modelo } from "./tipos";
 
 type Bruto = Record<string, unknown>;
@@ -33,6 +34,7 @@ export const MODELOS_PRONTOS: Readonly<Partial<Record<IdDoModelo, ModeloPronto>>
   inicio: { modelo: modeloInicio },
   blog: { modelo: modeloBlog },
   artigo: { modelo: modeloArtigo },
+  texto: { modelo: modeloTexto },
 };
 
 export function modeloPronto(id: string): ModeloPronto | null {

@@ -94,6 +94,7 @@ const DO_BLOG = otimizada("96px", ' width="364" height="166"');
 const COMO_ERA: Record<IdDoModelo, string> = {
   loja: DO_TOPO, produto: DO_TOPO, inicio: DO_TOPO, catalogo: DO_TOPO, blog: DO_BLOG, artigo: DO_BLOG,
   oferta: otimizada("96px", ""),
+  texto: `<img src="${SIMPLES}" alt="Loja Exemplo">`,
   "grupo-vip": `<img src="${SIMPLES}" width="364" height="166" alt="">`,
   quiz: `<img class="marca" src="${SIMPLES}" alt="Loja Exemplo">`,
   atendimento: `<img class="logo" src="/api/p/media/${NORMAL}" width="135" height="60" alt="Loja Exemplo" decoding="async">`,

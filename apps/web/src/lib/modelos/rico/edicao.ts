@@ -155,12 +155,12 @@ export function juntarColados(
   return { blocos: [...antes, ...cabem, ...depois], entraram: cabem.length, cortados: novos.length - cabem.length };
 }
 
-export function avisoDoColado(entraram: number, fotosFora: number, cortados: number): string {
+export function avisoDoColado(entraram: number, fotosFora: number, cortados: number, semFoto = false): string {
   const frases = [
     entraram === 0 ? "Não veio texto para colar." : entraram === 1 ? "1 bloco entrou no texto." : `${entraram} blocos entraram no texto.`,
   ];
   if (fotosFora) {
-    frases.push(`${fotosFora === 1 ? "1 foto ficou" : `${fotosFora} fotos ficaram`} de fora: envie pelo bloco Foto.`);
+    frases.push(`${fotosFora === 1 ? "1 foto ficou" : `${fotosFora} fotos ficaram`} de fora: ${semFoto ? "este texto não aceita foto" : "envie pelo bloco Foto"}.`);
   }
   if (cortados) frases.push("Parte do texto foi cortada por passar do limite. Confira o fim e as tabelas.");
   return frases.join(" ");
