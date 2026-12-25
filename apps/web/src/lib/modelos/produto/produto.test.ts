@@ -286,3 +286,11 @@ test("rodapé: o link para o catálogo é o mesmo da Loja, e sem o texto não ap
   assert.match(corpo({ conteudo: { ...BASE, rodape_catalogo: "Ver o catálogo" } }), /<p class="rodape-link"><a href="\/s\/loja-a\/catalogo">Ver o catálogo<\/a><\/p>/);
   assert.doesNotMatch(corpo(), /rodape-link/);
 });
+
+test("rodapé: catálogo e políticas na mesma linha, como na Loja", () => {
+  const marca = lerMarca({ nome: "Loja Exemplo", politicas: [{ nome: "Trocas", url: "https://loja-exemplo.com.br/trocas" }] });
+  assert.match(
+    corpo({ marca, conteudo: { ...BASE, rodape_catalogo: "Ver o catálogo" } }),
+    /<p class="rodape-link"><a href="\/s\/loja-a\/catalogo">Ver o catálogo<\/a> · <a href="https:\/\/loja-exemplo\.com\.br\/trocas">Trocas<\/a><\/p>/,
+  );
+});

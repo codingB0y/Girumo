@@ -328,8 +328,8 @@ function comRodape(mapa: Record<string, "no_ar" | "pausada">, rotulo: string | n
 
 test("rodapé: o link para o catálogo vem antes das políticas", () => {
   const com = comRodape({ "/catalogo": "no_ar" }, "Ver o catálogo <todo>");
-  assert.match(com, /<p class="rodape-link"><a href="\/s\/loja-exemplo\/catalogo">Ver o catálogo &lt;todo&gt;<\/a><\/p><p><a[^>]*>Trocas<\/a><\/p>/);
-  assert.match(comRodape({}, "Ver o catálogo", "previa"), /<p class="rodape-link"><a>Ver o catálogo<\/a><\/p>/);
+  assert.match(com, /<p class="rodape-link"><a href="\/s\/loja-exemplo\/catalogo">Ver o catálogo &lt;todo&gt;<\/a> · <a[^>]*>Trocas<\/a><\/p>/);
+  assert.match(comRodape({}, "Ver o catálogo", "previa"), /<p class="rodape-link"><a>Ver o catálogo<\/a> · <a>Trocas<\/a><\/p>/);
 });
 
 test("rodapé: sem o texto ou sem o catálogo no ar, fica como antes", () => {

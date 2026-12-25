@@ -486,12 +486,13 @@ export function rodape(c: ContextoDaPagina, trocas: Trocas): string {
     })
     .join(" · ");
   const catalogo = texto(c.conteudo, "rodape_catalogo");
+  const doCatalogo = catalogo ? ancora(c, { tipo: "pagina", caminho: "/catalogo" }, {}, catalogo) : "";
   const linhas = [
     tag("p", ' class="nota-preco"', frase(c, "nota_preco", trocas)),
     tag("p", "", [razao ? escapeHtml(razao) : "", trocas.cnpj ? `CNPJ ${trocas.cnpj}` : ""].filter(Boolean).join(" · ")),
     tag("p", "", escapeHtml(c.marca.endereco ?? "")),
-    tag("p", ' class="rodape-link"', catalogo ? ancora(c, { tipo: "pagina", caminho: "/catalogo" }, {}, catalogo) : ""),
-    tag("p", "", politicas),
+    // A classe dá o alvo de 44px: a linha inteira ganha quando o catálogo entra nela.
+    tag("p", doCatalogo ? ' class="rodape-link"' : "", [doCatalogo, politicas].filter(Boolean).join(" · ")),
   ].join("");
   return parte(c, "rodape", { tag: "footer" }, `<div class="in">${linhas}</div>`);
 }
