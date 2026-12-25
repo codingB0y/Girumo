@@ -21,9 +21,16 @@ A loja sabe, no campo e na hora de publicar, qual botão a página vai esconder 
 | `indica` | sem estoque, o produto sai da página | sem estoque |
 | `dados` | só acrescenta dado a um produto que a página já mostra | nada, nem escondido |
 
+- **Frete** (25/12): página de modelo com `mostraFrete` (Loja, Início, Produto e Oferta) numa loja com a Yampi conectada e sem o
+  pedido de teste (M9b). Vem com `link`, como o da política: o que resolve está noutra tela. O link abre o próprio campo
+  (`#yampi-frete`), no último cartão de Integrações. Some quando a loja salva o pedido. Loja sem Yampi, ou com a conexão caída,
+  não recebe: lá falta conectar, e o cartão da Yampi já diz.
+
 ## Passagem
 
 - **Modelo novo:** todo campo `produtos` ganha o `papel` que tem na página. `avisos.test.ts` monta a página e compara com a frase:
-  o modelo novo entra ali.
+  o modelo novo entra ali. Se ele leva o script da sacola, ganha também `mostraFrete` (o mesmo teste cobra).
 - Voltar para a aba do editor relê páginas, endereços e produtos.
+- **Link que abre um ponto de uma tela do painel:** cada cartão lê o seu e cresce quando chega, então um `scrollIntoView` só para no
+  lugar errado. `components/painel/ir-ate.ts` acompanha até 8 s, ou até a pessoa mexer na tela.
 - Voltar atrás: reverter o PR. Não há migração.

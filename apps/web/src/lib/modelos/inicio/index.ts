@@ -437,6 +437,7 @@ const AJUDA_DAS_CONTAS = "{menor}, {menor_nome}, {menor_total}, {menor_quantidad
 export const modeloInicio: Modelo = {
   id: "inicio",
   mostraBrinde: true,
+  mostraFrete: true,
   versao: 1,
   nome: "Início da loja",
   descricao: "A página de entrada: o que a loja vende, vídeos, confiança, onde fica e contato",

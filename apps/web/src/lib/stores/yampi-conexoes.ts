@@ -141,6 +141,13 @@ export async function lerPedidoDeFrete(tenantId: string): Promise<number | null>
   return Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
+/** A Yampi está conectada e falta o pedido de teste: as páginas da loja pedem o CEP e não calculam o frete. */
+export async function faltaPedidoDeFrete(tenantId: string): Promise<boolean> {
+  const { data, error } = await getSupabaseAdmin().from(TABLE).select("tenant_id").eq("tenant_id", tenantId).in("status", VIVAS).is("quote_order_id", null).limit(1);
+  if (error) throw new Error(error.message);
+  return (data ?? []).length > 0;
+}
+
 /** Quando o pedido de teste foi conferido; null = não há pedido salvo. */
 export async function lerFreteConferidoEm(tenantId: string): Promise<string | null> {
   const { data, error } = await getSupabaseAdmin().from(TABLE).select("quote_checked_at").eq("tenant_id", tenantId).limit(1);
