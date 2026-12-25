@@ -21,10 +21,12 @@ export async function GET(req: Request): Promise<Response> {
   }
   if (!chaveDeIntegracoes()) return Response.json({ ok: true, pulado: "indisponivel" });
   try {
+    // Depois disto não sobra tempo de função (maxDuration) para uma Yampi lenta.
+    const prazoDosBrindes = Date.now() + 240_000;
     const lojas = await listarLojasParaAtualizar();
     const resumo = await executarCronProdutos(depsDeProdutos, async () => lojas);
     // Falha no brinde só é contada: não muda o resultado da atualização dos produtos.
-    const brindes = await executarCronBrindes(depsDoBrinde, lojas.map((l) => l.tenantId));
+    const brindes = await executarCronBrindes(depsDoBrinde, lojas.map((l) => l.tenantId), prazoDosBrindes);
     return Response.json({ ok: resumo.erros === 0, ...resumo, brindes }, { status: resumo.erros === 0 ? 200 : 500 });
   } catch (e) {
     console.error(`[produtos/cron] lojas: ${e instanceof Error ? e.name : "erro"}`);

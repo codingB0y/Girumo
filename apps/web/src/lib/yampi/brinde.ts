@@ -77,18 +77,19 @@ function lerUm(bruto: unknown, agora: number): CandidatoABrinde | MotivoIgnorado
   if (inicio === null || fins.includes(null) || (inicio !== undefined && inicio > agora)) return "prazo";
   const datas = fins.filter((f): f is number => typeof f === "number");
   const fim = datas.length ? Math.min(...datas) : null;
-  if (fim !== null && fim < agora) return "prazo";
+  // O último dia INTEIRO: quem acaba no meio do dia já não é prometido nele (um minuto de folga para "23:59").
+  const ate = fim === null ? null : diaDeBrasilia(fim + 60_000 - 86_400_000);
+  if (ate !== null && ate < diaDeBrasilia(agora)) return "prazo";
 
   if (b.rule !== "always" && b.rule !== "products_amount" && b.rule !== "products_quantity") return "regra";
   const quantidade = numero(b.min_quantity);
-  if (quantidade === null || quantidade > 1) return "quantidade";
+  if (quantidade === null || quantidade > 1 || (b.rule === "products_quantity" && quantidade !== 1)) return "quantidade";
   const valor = numero(b.min_amount);
-  if (valor === null) return "valor";
+  if (valor === null || (b.rule === "products_amount" && valor === 0)) return "valor";
   if (b.resource_type !== "product" && b.resource_type !== "sku") return "tipo";
   const id = Number(b.resource_id);
   if (!Number.isSafeInteger(id) || id <= 0) return "tipo";
-  // Fim à meia-noite em ponto: o último dia é a véspera.
-  return { tipo: b.resource_type, id, minimo: valor > 0 ? Math.round(valor * 100) / 100 : null, ate: fim === null ? null : diaDeBrasilia(fim - 1) };
+  return { tipo: b.resource_type, id, minimo: valor > 0 ? Math.round(valor * 100) / 100 : null, ate };
 }
 
 /** Os brindes que valem agora, o de menor mínimo primeiro. Formato estranho lança: é falha, não "sem brinde". */
@@ -136,11 +137,13 @@ export type ResumoDosBrindes = { lidos: number; comBrinde: number; falhas: numbe
  * brinde já lido vence sozinho (`BRINDE_VALE_MS`).
  * ponytail: na ordem recebida e com orçamento; loja que não couber fica para a volta seguinte.
  */
-export async function executarCronBrindes(deps: DepsDoBrinde, lojas: readonly string[]): Promise<ResumoDosBrindes> {
+export async function executarCronBrindes(
+  deps: DepsDoBrinde, lojas: readonly string[], prazo = Number.POSITIVE_INFINITY,
+): Promise<ResumoDosBrindes> {
   const resumo: ResumoDosBrindes = { lidos: 0, comBrinde: 0, falhas: 0, ignorados: {} };
-  const inicio = deps.agora();
+  const fim = Math.min(prazo, deps.agora() + ORCAMENTO_DOS_BRINDES_MS);
   for (const tenantId of lojas) {
-    if (deps.agora() - inicio > ORCAMENTO_DOS_BRINDES_MS) break;
+    if (deps.agora() > fim) break;
     try {
       const conexao = await deps.conexao(tenantId);
       if (!conexao || !(await deps.pegarVez(tenantId, RELER_BRINDE_A_CADA_MS))) continue;

@@ -32,6 +32,10 @@ test("o que não vale não vira brinde", () => {
     { resource_type: "collection" }, { resource_id: null },
     { min_amount: "muito" }, { rule: "products_amount", min_amount: -1 },
     { customer_group_id: 4 }, { payment_methods: ["pix"] },
+    // Regra com limite, mas sem o limite: não se promete em todo pedido.
+    { min_amount: null }, { min_amount: 0 }, { rule: "products_quantity", min_amount: 0, min_quantity: null },
+    // Acaba hoje no meio do dia: ontem foi o último dia inteiro.
+    { expires_at: "2026-12-25 18:00:00" },
   ]) {
     assert.deepEqual(ler(brinde(extra)).candidatos, [], JSON.stringify(extra));
   }
@@ -44,6 +48,8 @@ test("campo desconhecido vazio não atrapalha", () => {
 test("datas como { date } no horário de Brasília; o último dia vale até a meia-noite", () => {
   const data = (d: string) => ({ date: `${d} 00:00:00.000000`, timezone_type: 3, timezone: "America/Sao_Paulo" });
   assert.equal(ler(brinde({ start_at: data("2026-12-25"), expires_at: "2026-12-25" })).candidatos[0].ate, "2026-12-25");
+  assert.equal(ler(brinde({ expires_at: "2026-12-31 23:59:59" })).candidatos[0].ate, "2026-12-31");
+  assert.equal(ler(brinde({ expires_at: "2026-12-31 11:00:00" })).candidatos[0].ate, "2026-12-30");
   // Fim à meia-noite com hora escrita: o último dia é a véspera.
   assert.equal(ler(brinde({ expires_at: "2026-12-31 00:00:00" })).candidatos[0].ate, "2026-12-30");
   assert.equal(ler(brinde({ start_at: null, expires_at: null })).candidatos[0].ate, null);
@@ -108,6 +114,11 @@ test("cron: falha conta à parte, não grava e não para as outras", async () =>
   });
   const r = await executarCronBrindes(d, ["loja-a", "loja-b"]);
   assert.deepEqual([r.lidos, r.falhas, gravados.length], [1, 1, 1]);
+});
+
+test("cron: perto do fim do tempo da função não começa outra loja", async () => {
+  const { d } = deps({ buscar: async () => assert.fail("chamou") });
+  await executarCronBrindes(d, ["loja-a"], AGORA - 1);
 });
 
 test("cron: sem conexão ou antes da hora não chama a Yampi", async () => {
