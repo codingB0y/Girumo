@@ -21,6 +21,8 @@ type Opcoes = {
   perderPrimeiraResposta?: boolean;
   /** A página já está no ar, na versão 1. */
   publicada?: boolean;
+  /** A regra de brinde que a Yampi tem e a página recusou. */
+  brinde?: { modelo: "loja" | "produto" | "inicio"; recusado: "desativado" | "restricao" };
 };
 
 /** O que as rotas de publicação receberam. */
@@ -32,8 +34,9 @@ async function interceptar(page: Page, o: Opcoes = {}, pedidos: Pedidos = { publ
   const patches: Patch[] = [];
   /** O que o "banco" tem. */
   let gravado = { rev: 1, rascunho: undefined as Record<string, unknown> | undefined, escondidas: [] as string[] };
-  const modelo = modeloPronto("grupo-vip")?.modelo;
-  expect(modelo, "o modelo grupo-vip precisa estar no registro").toBeTruthy();
+  const id = o.brinde?.modelo ?? "grupo-vip";
+  const modelo = modeloPronto(id)?.modelo;
+  expect(modelo, `o modelo ${id} precisa estar no registro`).toBeTruthy();
 
   let situacao = o.publicada ? "no_ar" : "rascunho";
   const foto = () => ({ conteudo: gravado.rascunho ?? modelo!.exemplo, escondidas: gravado.escondidas, versaoDoModelo: modelo!.versao });
@@ -76,7 +79,7 @@ async function interceptar(page: Page, o: Opcoes = {}, pedidos: Pedidos = { publ
     return rota.fulfill({
       json: {
         pagina: {
-          id: ID, caminho: "/grupo-vip", nome: "Página de exemplo", modelo: "grupo-vip", situacao,
+          id: ID, caminho: "/grupo-vip", nome: "Página de exemplo", modelo: id, situacao,
           rascunho: gravado.rascunho ?? modelo!.exemplo, escondidas: gravado.escondidas, rev: gravado.rev,
           versaoDoModelo: modelo!.versao, versao: o.publicada ? 1 : null, confirmadas: [], busca: {},
         },
@@ -92,6 +95,7 @@ async function interceptar(page: Page, o: Opcoes = {}, pedidos: Pedidos = { publ
         publicada: o.publicada ? foto() : null,
         dominio: null,
         dominioDoSite: null,
+        ...(o.brinde ? { brindeRecusado: o.brinde.recusado } : {}),
       },
     });
   });
@@ -354,4 +358,23 @@ test.describe("páginas-modelo: galeria e editor", () => {
     await expect(page.getByRole("link", { name: "Abrir Página aberta" })).not.toContainText("Fora do Google");
     await semErroDeRuntime(page);
   });
+
+  for (const [modelo, parte, recusado, frase] of [
+    ["loja", "Brinde", "desativado", "mas ele está desligado lá. Ligue na Yampi: se as datas, o estoque e a regra deixarem, ele aparece aqui."],
+    ["produto", "Sacola", "restricao", ". A regra dele na Yampi é de um tipo que a página ainda não mostra."],
+  ] as const) {
+    test(`brinde recusado pela Yampi: o aviso em "${parte}" cabe em 390 px (${modelo})`, async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 800 });
+      await interceptar(page, { brinde: { modelo, recusado } });
+      await abrirEditor(page);
+      const aviso = page.getByText("Tem um brinde cadastrado na Yampi");
+      await expect(aviso).toHaveCount(0);
+      await page.getByRole("navigation", { name: "Partes da página" }).getByRole("button", { name: new RegExp(`^${parte}`) }).click();
+      await expect(aviso).toContainText(frase);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+      await aviso.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: test.info().outputPath(`aviso-brinde-${modelo}-390.png`) });
+      await semErroDeRuntime(page);
+    });
+  }
 });

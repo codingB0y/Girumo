@@ -17,8 +17,13 @@ export type CandidatoABrinde = { tipo: "product" | "sku"; id: number; minimo: nu
  */
 export type BrindeRecusado = { motivo: MotivoIgnorado; campos: string[] };
 
+/** Primeiro os que a loja conserta: é a ordem em que aparecem para ela. */
+const MOTIVOS = ["desativado", "prazo", "produto", "regra", "quantidade", "tipo", "valor", "restricao"] as const;
 /** `produto` = a regra vale, mas o que ela dá está esgotado ou fora do catálogo. */
-export type MotivoIgnorado = "desativado" | "prazo" | "regra" | "quantidade" | "tipo" | "valor" | "restricao" | "produto";
+export type MotivoIgnorado = (typeof MOTIVOS)[number];
+
+/** O que `store_product_sync.gift` guarda quando há regra na Yampi e nenhum brinde. */
+export type SemBrinde = { recusados: BrindeRecusado[]; conta: string };
 
 export const LIMITE_DE_BRINDES = 50;
 /** O cron passa a cada 5 min; a loja é relida no máximo neste intervalo. */
@@ -130,6 +135,19 @@ export function lerCandidatos(json: unknown, agora: number): { candidatos: Candi
   return { candidatos, recusados };
 }
 
+/** Leitura velha demais: a loja pode ter mudado na Yampi, e nada do que está gravado vale. */
+const leituraValendo = (lidoEm: string | null, agora: number): boolean => !!lidoEm && agora - Date.parse(lidoEm) <= BRINDE_VALE_MS;
+
+/** Por que não há brinde, para o editor avisar a loja: um motivo só, nunca os campos. null = nada a dizer. */
+export function motivoSemBrinde(
+  linha: { gift: unknown; lidoEm: string | null; conta: string | null },
+  agora: number,
+): MotivoIgnorado | null {
+  const g = linha.gift as Partial<SemBrinde> | null;
+  if (!g || !Array.isArray(g.recusados) || g.conta !== linha.conta || !leituraValendo(linha.lidoEm, agora)) return null;
+  return MOTIVOS.find((motivo) => g.recusados!.some((r) => r.motivo === motivo)) ?? null;
+}
+
 /** O que a página pode mostrar agora, do que está gravado. O estoque é conferido por quem lê. */
 export function brindeValendo(
   linha: { gift: unknown; lidoEm: string | null; conta: string | null },
@@ -137,7 +155,7 @@ export function brindeValendo(
 ): BrindeNaPagina | null {
   const g = linha.gift as Partial<BrindeGuardado> | null;
   if (!g || typeof g.sku !== "string" || typeof g.nome !== "string" || g.conta !== linha.conta) return null;
-  if (!linha.lidoEm || !(agora - Date.parse(linha.lidoEm) <= BRINDE_VALE_MS)) return null;
+  if (!leituraValendo(linha.lidoEm, agora)) return null;
   if (g.ate && g.ate < diaDeBrasilia(agora)) return null;
   return { sku: g.sku, nome: g.nome, minimo: typeof g.minimo === "number" ? g.minimo : null, foto: g.foto ?? null };
 }
@@ -150,7 +168,7 @@ export type DepsDoBrinde = {
   buscar: (conexao: ConexaoYampi) => Promise<unknown>;
   /** null = fora do catálogo ou esgotado. */
   produto: (tenantId: string, tipo: "product" | "sku", id: number) => Promise<Pick<BrindeNaPagina, "sku" | "nome" | "foto"> | null>;
-  gravar: (tenantId: string, brinde: BrindeGuardado | { recusados: BrindeRecusado[] } | null) => Promise<void>;
+  gravar: (tenantId: string, brinde: BrindeGuardado | SemBrinde | null) => Promise<void>;
 };
 
 export type ResumoDosBrindes = { lidos: number; comBrinde: number; falhas: number; ignorados: Partial<Record<MotivoIgnorado, number>> };
@@ -181,7 +199,9 @@ export async function executarCronBrindes(
         brinde = { sku: produto.sku, nome: produto.nome, foto: produto.foto, minimo: c.minimo, ate: c.ate, conta: conexao.alias };
         break;
       }
-      await deps.gravar(tenantId, brinde ?? (recusados.length ? { recusados: recusados.slice(0, 5) } : null));
+      // Só 5 ficam gravados: os que a loja conserta primeiro, para não sobrarem de fora.
+      recusados.sort((a, b) => MOTIVOS.indexOf(a.motivo) - MOTIVOS.indexOf(b.motivo));
+      await deps.gravar(tenantId, brinde ?? (recusados.length ? { recusados: recusados.slice(0, 5), conta: conexao.alias } : null));
       resumo.lidos += 1;
       if (brinde) resumo.comBrinde += 1;
       for (const { motivo } of recusados) resumo.ignorados[motivo] = (resumo.ignorados[motivo] ?? 0) + 1;

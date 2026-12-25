@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { brindeValendo, executarCronBrindes, lerCandidatos, type DepsDoBrinde } from "./brinde";
+import { brindeValendo, executarCronBrindes, lerCandidatos, motivoSemBrinde, type DepsDoBrinde } from "./brinde";
 import type { ConexaoYampi } from "./tipos";
 
 // 12:00 em Brasília.
@@ -114,6 +114,7 @@ test("cron: regra que a página não mostra deixa o motivo e a forma dos campos,
   assert.deepEqual(r, { lidos: 1, comBrinde: 0, falhas: 0, ignorados: { restricao: 1, produto: 1 } });
   assert.deepEqual(gravados, [{
     recusados: [
+      { motivo: "produto", campos: ["product"] },
       {
         motivo: "restricao",
         campos: [
@@ -122,8 +123,8 @@ test("cron: regra que a página não mostra deixa o motivo e a forma dos campos,
           "created_at:{date,timezone}", "payment_methods:lista",
         ],
       },
-      { motivo: "produto", campos: ["product"] },
     ],
+    conta: "loja",
   }]);
   assert.doesNotMatch(JSON.stringify(gravados), /Secreta|4321|77|pix/);
   // Para a página, é loja sem brinde.
@@ -156,4 +157,38 @@ test("cron: sem conexão ou antes da hora não chama a Yampi", async () => {
   const buscar = async () => assert.fail("chamou");
   await executarCronBrindes(deps({ conexao: async () => null, buscar }).d, ["loja-a"]);
   await executarCronBrindes(deps({ pegarVez: async () => false, buscar }).d, ["loja-a"]);
+});
+
+test("cron: o que a loja conserta fica entre os 5 motivos guardados", async () => {
+  const regras = Array.from({ length: 6 }, () => brinde({ rule: "promocode" }));
+  const { d, gravados } = deps({ buscar: async () => ({ data: [...regras, brinde({ expires_at: "2026-12-01" }), brinde({ active: false })] }) });
+  await executarCronBrindes(d, ["loja-a"]);
+  const { recusados } = gravados[0] as { recusados: { motivo: string }[] };
+  assert.deepEqual(recusados.map((r) => r.motivo), ["desativado", "prazo", "regra", "regra", "regra"]);
+});
+
+const recusa = (...motivos: string[]) => ({ recusados: motivos.map((motivo) => ({ motivo, campos: ["active:false"] })), conta: "loja" });
+const motivoDe = (gift: unknown, o: { lidoHa?: number; conta?: string; semData?: boolean } = {}) =>
+  motivoSemBrinde(
+    { gift, lidoEm: o.semData ? null : new Date(AGORA - (o.lidoHa ?? 0) * 60_000).toISOString(), conta: o.conta ?? "loja" },
+    AGORA,
+  );
+
+test("motivo sem brinde: primeiro o que a loja conserta", () => {
+  assert.equal(motivoDe(recusa("restricao", "produto", "prazo", "desativado")), "desativado");
+  assert.equal(motivoDe(recusa("regra", "produto", "prazo")), "prazo");
+  assert.equal(motivoDe(recusa("valor", "produto")), "produto");
+  for (const motivo of ["regra", "quantidade", "tipo", "valor", "restricao"]) assert.equal(motivoDe(recusa(motivo)), motivo);
+});
+
+test("motivo sem brinde: leitura velha, outra conta ou nada recusado não dizem nada", () => {
+  assert.equal(motivoDe(recusa("desativado"), { lidoHa: 60 }), "desativado");
+  assert.equal(motivoDe(recusa("desativado"), { lidoHa: 61 }), null);
+  assert.equal(motivoDe(recusa("desativado"), { semData: true }), null);
+  assert.equal(motivoDe(recusa("desativado"), { conta: "outra" }), null);
+  assert.equal(motivoDe({ recusados: recusa("desativado").recusados }), null);
+  assert.equal(motivoDe(null), null);
+  assert.equal(motivoDe(recusa()), null);
+  assert.equal(motivoDe(recusa("desconhecido")), null);
+  assert.equal(motivoDe({ sku: "9001", nome: "Meia Exemplo", conta: "loja" }), null);
 });
