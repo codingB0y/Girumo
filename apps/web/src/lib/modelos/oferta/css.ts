@@ -286,7 +286,7 @@ export const CSS =
   ".hc-sob{margin-top:12px;font-size:12.5px;line-height:1.4;color:var(--tinta-2)}" +
   ".hc-lista .gf:not([hidden]){gap:8px;margin-top:16px;padding:13px 14px 14px;border-radius:14px;background:var(--branco,var(--marca-fundo));color:var(--tinta);box-shadow:0 0 0 1px color-mix(in srgb,var(--tinta) 14%,transparent)}" +
   ".hc-lista .gf label{font-size:15.5px;font-weight:800;line-height:1.2}" +
-  ".hc-lista .gf input,.hc-lista .gf button,.hc-lista .gf select{min-height:48px;border:2px solid rgb(22 48 79 / .22);border-radius:12px;background:#fff;font-size:17px;font-weight:600}" +
+  ".hc-lista .gf input,.hc-lista .gf button,.hc-lista .gf select{min-height:48px;border:2px solid color-mix(in srgb,var(--tinta) 22%,transparent);border-radius:12px;background:var(--branco,var(--marca-fundo));color:var(--tinta);font-size:17px;font-weight:600}" +
   ".hc-lista .gf button{padding:0 18px;border:0;background:var(--azul);color:var(--marca-sobre-principal);font-size:15.5px;font-weight:800}" +
   ".hc-lista .gf input,.hc-lista .gf select{padding:0 13px}" +
   ".hc-lista .gf-resultado:not(:empty),.hc-lista .gf-erro:not(:empty){margin-top:1px;font-size:13.5px;line-height:1.4}" +

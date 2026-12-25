@@ -35,7 +35,7 @@ export const CSS_DA_SACOLA =
   // O bloco da página (F7): a lista em duas linhas sobre cartão claro, com o contorno de teclado da página.
   ".gf[data-frete-sku] :focus-visible{outline:3px solid var(--laranja,currentColor);outline-offset:3px}" +
   ".gf[data-frete-sku] ul{display:grid;gap:1px;margin:10px 0 0;border-radius:10px;overflow:hidden}" +
-  ".gf[data-frete-sku] li{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;padding:10px 12px;background:var(--branco,var(--marca-fundo));color:var(--tinta);font-size:14px;font-weight:700;line-height:1.3}" +
-  ".gf[data-frete-sku] li small{color:var(--tinta-2)}.gf[data-frete-sku] li strong{font-size:15.5px;font-weight:900}" +
+  ".gf[data-frete-sku] li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 12px;background:var(--branco,var(--marca-fundo));color:var(--tinta);font-size:14px;font-weight:700;line-height:1.3}" +
+  ".gf[data-frete-sku] li span{overflow-wrap:anywhere}.gf[data-frete-sku] li small{color:var(--tinta-2)}.gf[data-frete-sku] li strong{font-size:15.5px;font-weight:900}" +
   ".gs .gf{max-height:34vh;overflow-y:auto;padding:12px 20px;border-top:1px solid var(--gs-l)}" +
   "@media (prefers-reduced-motion:no-preference){.gs[open]{animation:gs-entra .22s ease-out}@keyframes gs-entra{from{transform:translateX(100%)}}}";
