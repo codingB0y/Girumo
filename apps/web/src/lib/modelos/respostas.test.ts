@@ -28,3 +28,12 @@ test("escolher cria a chave da resposta apontada, uma vez, e vazio limpa", () =>
   // Uma resposta que vem depois não é alvo.
   assert.equal(apontarResposta(conteudo, CAMPO, "perguntas.2.opcoes.0"), conteudo);
 });
+
+test("campo de um item fora das perguntas aponta para qualquer resposta", () => {
+  for (const campo of ["indicados.0.so_para", "res_porque.2.so_para", "fecho_frases.0.so_para"]) {
+    assert.equal(respostasAnteriores(conteudo, campo).length, 4, campo);
+  }
+  const c = apontarResposta({ ...conteudo, indicados: [{}] }, "indicados.0.so_para", "perguntas.2.opcoes.0", () => "fim");
+  assert.equal((c.indicados as { so_para: string }[])[0].so_para, "fim");
+  assert.equal((c.perguntas as { opcoes: Record<string, string>[] }[])[2].opcoes[0].chave, "fim");
+});

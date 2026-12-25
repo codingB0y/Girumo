@@ -7,6 +7,7 @@ import { lerPacote, type Pacote } from "../src/lib/jornada/pacote";
 import { modeloCatalogo } from "../src/lib/modelos/catalogo";
 import { modeloLoja } from "../src/lib/modelos/loja";
 import { montarContexto } from "../src/lib/modelos/contexto";
+import { modeloProduto } from "../src/lib/modelos/produto";
 import { lerMarca } from "../src/lib/modelos/marca";
 import { renderPagina } from "../src/lib/modelos/render";
 import { conferirSacola, esquemaDoPedido } from "../src/lib/modelos/sacola/conferir";
@@ -725,4 +726,92 @@ test("#carrinho na Loja com a sacola vazia mostra o texto da loja", async ({ pag
     rota.fulfill({ contentType: "text/html; charset=utf-8", headers: { "content-security-policy": buildCsp("site", NONCE, false) }, body: html }));
   await page.goto(`${endereco}#carrinho`);
   await expect(page.getByRole("dialog")).toContainText("Texto de sacola vazia da loja.");
+});
+
+test.describe("último produto visto", () => {
+  const LOJA_URL = `${GIRUMO}/s/loja-a/vitrine`;
+  const PRODUTO_URL = `${GIRUMO}/s/loja-a/produto/kit-1`;
+  const CHAVE = "girumo_visto_aaaaaaaa";
+  const MINUTO = 60_000;
+  const doVisto = (slug: string, haQuanto: number, extra: object = {}) =>
+    JSON.stringify({ slug, nome: "Kit Um", foto: "", em: Date.now() - haQuanto, ...extra });
+
+  const produto = (n: number, temEstoque = true) => ({
+    sku: `${n}`, produto: `${n}`, nome: `Kit ${n}`, slug: `kit-${n}`, preco: 50, precoPromocional: null, temEstoque, fotos: [], categoria: null,
+    vitrine: { resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null, nome: null, fotos: [] },
+  });
+
+  async function servir(context: BrowserContext): Promise<void> {
+    const desenhar = (modelo: typeof modeloLoja, filho: string | null) => {
+      const contexto = montarContexto({
+        modelo, modo: "publica", conteudo: { ...modelo.exemplo, destaque_produtos: ["1", "2"] }, marca: lerMarca({ nome: "Loja Exemplo" }),
+        lugar: { uso: "girumo", loja: "loja-a" }, escondidas: [], filho, produtos: [produto(1), produto(2, false)],
+        venda: { sacola: CHAVE_A, links: { "1": `https://${PAGAR}/r/TOKEN001:1` } },
+        mapa: { paginas: { "/produto": "no_ar" }, redirecionamentos: {}, produto: "/produto" },
+      });
+      return renderPagina(
+        { modelo, contexto, busca: { titulo: "x", descricao: "", imagem: null, indexar: false, canonica: null }, medidor: { chave: "gs_0123456789abcdef" }, rastreio: { pixel: null, ga4: null } },
+        { modo: "publica", nonce: NONCE },
+      );
+    };
+    const responder = (body: string) => ({ contentType: "text/html; charset=utf-8", headers: { "content-security-policy": buildCsp("site", NONCE, false) }, body });
+    await context.route(LOJA_URL, (rota) => rota.fulfill(responder(desenhar(modeloLoja, null))));
+    await context.route(PRODUTO_URL, (rota) => rota.fulfill(responder(desenhar(modeloProduto, "kit-1"))));
+  }
+
+  const tira = (page: Page) => page.locator("a.visto");
+  async function abrirCom(page: Page, guardado: string): Promise<void> {
+    await page.goto(LOJA_URL);
+    await page.evaluate(([c, v]) => localStorage.setItem(c!, v!), [CHAVE, guardado]);
+    await page.reload();
+  }
+
+  test("aparece 31 minutos depois, com o nome como texto, e o toque leva à página do produto", async ({ page, context }) => {
+    await servir(context);
+    await page.setViewportSize({ width: 360, height: 800 });
+    await abrirCom(page, doVisto("kit-1", 31 * MINUTO, { nome: "<img src=x onerror=1>" + "a".repeat(80), foto: "https://evil.example/x.png" }));
+    await expect(tira(page)).toBeVisible();
+    await expect(tira(page).locator("b")).toHaveText(("<img src=x onerror=1>" + "a".repeat(80)).slice(0, 60));
+    await expect(tira(page).locator("img")).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    await abrirCom(page, doVisto("kit-1", 31 * MINUTO));
+    await page.screenshot({ path: "test-results/ultimo-visto.png", clip: { x: 0, y: 0, width: 360, height: 220 } });
+    // Textos no limite não espremem o nome nem aumentam a tira.
+    await tira(page).locator("strong").evaluate((e) => (e.textContent = "Continuar de onde parei →"));
+    await tira(page).locator("small").evaluate((e) => (e.textContent = "Você estava vendo este produto aqui ontem"));
+    expect((await tira(page).locator("b").evaluate((e) => e.parentElement!.getBoundingClientRect().width))).toBeGreaterThanOrEqual(90);
+    expect((await tira(page).boundingBox())!.height).toBeLessThanOrEqual(80);
+    await ligada(page);
+    await tira(page).click();
+    await expect(page).toHaveURL(PRODUTO_URL);
+  });
+
+  for (const [caso, guardado] of [
+    ["há 10 minutos", () => doVisto("kit-1", 10 * MINUTO)],
+    ["há 31 dias", () => doVisto("kit-1", 31 * 24 * 60 * MINUTO)],
+    ["produto esgotado", () => doVisto("kit-2", 31 * MINUTO)],
+    ["produto fora da Loja", () => doVisto("kit-9", 31 * MINUTO)],
+    ["slug do protótipo", () => doVisto("constructor", 31 * MINUTO)],
+    ["lixo na chave", () => "{nada"],
+    ["null na chave", () => "null"],
+  ] as const) {
+    test(`não aparece: ${caso}`, async ({ page, context }) => {
+      await servir(context);
+      await abrirCom(page, guardado());
+      await expect(page.locator("li.cartao").first()).toBeVisible();
+      await expect(tira(page)).toBeHidden();
+    });
+  }
+
+  test("a página do produto guarda ao abrir, e o toque em comprar num cartão também", async ({ page, context }) => {
+    await servir(context);
+    await page.goto(PRODUTO_URL);
+    const lido = async () => JSON.parse((await guardada(page, CHAVE))!) as { slug: string; nome: string; em: number };
+    await expect.poll(async () => (await guardada(page, CHAVE)) !== null).toBe(true);
+    expect(await lido()).toMatchObject({ slug: "kit-1", nome: "Kit 1" });
+    await page.goto(LOJA_URL);
+    await page.evaluate((c) => localStorage.removeItem(c), CHAVE);
+    await page.locator("li.cartao .par-compra .add").first().click();
+    expect(await lido()).toMatchObject({ slug: "kit-1", nome: "Kit 1" });
+  });
 });

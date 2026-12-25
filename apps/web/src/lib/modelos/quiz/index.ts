@@ -44,6 +44,7 @@ const OPCAO: Campo[] = [
   { id: "chave", nome: "Identificador", tipo: "texto", max: 16, opcional: true, oculto: true },
   { id: "so_para", nome: "Só aparece para quem respondeu", tipo: "texto", max: 16, opcional: true, resposta: true, ajuda: "Vazio: aparece para todos." },
   t("descricao", "Explicação embaixo", 80, { opcional: true }),
+  t("minimo", "O produto dá conta a partir de quantas peças", 6, { opcional: true, ajuda: "Só o número. Serve para os motivos “dá conta” e “não dá conta” do resultado. Vazio: não conta." }),
   t("eco", "Como aparece num resumo", 60, { opcional: true, ajuda: "Entra onde o texto tiver {r1}, {r2}… (o número é o da pergunta)." }),
   t("frase", "Como aparece numa frase", 140, { opcional: true, ajuda: "Entra onde o texto tiver {f1}, {f2}…" }),
   t("meio_titulo", "Tela do meio: título só desta resposta", 90, { opcional: true }),
@@ -57,6 +58,17 @@ const OPCAO: Campo[] = [
   escolha("teto", "Orçamento: com esta resposta, indicar no máximo o", POSICOES, "Na ordem dos produtos indicados. Vazio: o mesmo do “até”, ou sem limite."),
   escolha("ate", "Orçamento: sugerir “se der pra chegar” até o preço do", POSICOES, "O preço vem da tabela, arredondado para a centena acima; sozinho, também limita a indicação. Vazio: sem limite."),
 ];
+
+/** A resposta que liga um texto ou um produto a quem a deu. */
+const soPara = (nome: string, o: { opcional?: true; ajuda?: string; vazio?: string; perdida: string; junto?: string; semPar?: string }): Campo =>
+  ({ id: "so_para", nome, tipo: "texto", max: 16, resposta: true, ...o });
+
+const QUANDO = [
+  ["da_conta", "O produto dá conta do ritmo marcado"],
+  ["nao_da", "O produto não dá conta"],
+  ["economiza", "A peça sai mais barata que no 1º"],
+  ["nao_economiza", "A peça não sai mais barata que no 1º"],
+] as const;
 
 const PERGUNTA: Campo[] = [
   t("pergunta", "Pergunta", 90),
@@ -108,6 +120,17 @@ const partes: Modelo["partes"] = [
           t("pecas", "Quantas peças vêm", 6, { opcional: true, ajuda: "Só o número. Com ele aparece o preço por peça." }),
           t("unidade", "Nome das peças", 30, { opcional: true }),
           foto("foto", "Foto do cartão nesta página", [9, 16], [480, 853], true, "Vazio: a primeira foto do produto."),
+          {
+            ...escolha("no_lugar", "Entra no lugar do", POSICOES, "Só para quem deu a resposta abaixo: ele passa a ser aquele produto, com os mesmos pontos e o mesmo orçamento."),
+            junto: "so_para", semPar: "“Para quem respondeu”. Sem os dois, este produto não entra no lugar de outro.",
+          },
+          soPara("Para quem respondeu", {
+            opcional: true, vazio: "Nenhuma resposta", perdida: "A resposta escolhida foi apagada. Por isso este produto não entra no lugar de outro.",
+            junto: "no_lugar", semPar: "“Entra no lugar do”. Sem os dois, este produto não entra no lugar de outro.",
+          }),
+          t("grade_rotulo", "Quadro deste produto: rótulo", 30, { opcional: true, ajuda: "Vazio: o do resultado." }),
+          t("grade_valor", "Quadro deste produto: texto", 80, { opcional: true, ajuda: "Vazio: o do resultado." }),
+          t("porque", "Por que este produto: o motivo só dele", 200, { linhas: 2, opcional: true, promessa: true, ajuda: "Toma o lugar do primeiro motivo do resultado." }),
         ],
       },
     ],
@@ -157,7 +180,14 @@ const partes: Modelo["partes"] = [
       t("barra_comprar", "Botão de comprar da barra fixa", 16, { opcional: true, ajuda: "Vazio: “Comprar”." }),
       t("res_diag_titulo", "Quadro do que a pessoa marcou: título", 100, { opcional: true }),
       t("res_diag_texto", "Quadro do que a pessoa marcou: texto", 200, { linhas: 2, opcional: true, promessa: true }),
-      { id: "res_porque", nome: "Por que este produto", tipo: "lista", min: 0, max: 6, opcional: true, item: [t("texto", "Motivo", 200, { linhas: 2, promessa: true })] },
+      {
+        id: "res_porque", nome: "Por que este produto", tipo: "lista", min: 0, max: 16, opcional: true,
+        item: [
+          t("texto", "Motivo", 200, { linhas: 2, promessa: true, ajuda: "{base} é o nome do 1º produto e {base_diferenca}, quanto a peça sai mais barata que nele." }),
+          soPara("Só para quem respondeu", { opcional: true, ajuda: "Vazio: para todos.", perdida: "A resposta escolhida foi apagada. Por isso este motivo não aparece." }),
+          escolha("quando", "Só quando", QUANDO, "Vazio: sempre."),
+        ],
+      },
       t("res_outro_texto", "Sugestão de outro produto", 240, { linhas: 3, opcional: true, ajuda: "{outro}, {outro_pecas}, {outro_preco}, {outro_total}, {outro_diferenca}." }),
       t("res_outro_cabe", "Sugestão quando o maior cabe no orçamento", 240, { linhas: 3, opcional: true, ajuda: "Vale quando as respostas têm orçamento. {outro}, {outro_pecas}, {outro_preco}, {outro_diferenca}." }),
       t("res_outro_menor", "Sugestão de um pedido menor", 240, { linhas: 3, opcional: true, ajuda: "Vale quando as respostas têm orçamento. {outro}, {outro_pecas}, {outro_total}." }),
@@ -235,6 +265,14 @@ const partes: Modelo["partes"] = [
       t("fecho_titulo", "Título", 80),
       t("fecho_resumo", "Resumo do produto", 80, { opcional: true }),
       t("fecho_sucesso", "Frase de fecho", 140, { opcional: true, promessa: true }),
+      {
+        id: "fecho_frases", nome: "Frase de fecho por resposta", tipo: "lista", min: 0, max: 8, opcional: true,
+        ajuda: "Vale a primeira cuja resposta foi dada; nenhuma, a frase de cima.",
+        item: [
+          t("texto", "Frase", 140, { promessa: true }),
+          soPara("Para quem respondeu", { vazio: "Escolha a resposta", perdida: "A resposta escolhida foi apagada. Por isso esta frase não aparece." }),
+        ],
+      },
       t("fecho_zap", "Segundo botão do WhatsApp", 40, { opcional: true }),
       t("fecho_zap_mensagem", "Segundo botão: mensagem pronta", 200, { opcional: true }),
       t("fecho_nota", "Texto embaixo dos botões", 120, { opcional: true, promessa: true }),
@@ -296,8 +334,12 @@ export function reais(centavos: number): string {
 const reaisCheios = (centavos: number) => (centavos % 100 ? reais(centavos) : `${reais(centavos)},00`);
 
 export type Indicado = {
-  /** Posição na lista do modelo: é o que os pontos usam. */
+  /** A posição: é o que os pontos e o orçamento usam. */
   i: number;
+  /** O item da lista: dá a foto, os textos e os botões. Só difere de `i` em quem entra no lugar de outro. */
+  n: number;
+  /** A resposta que o põe no lugar do produto da posição `i`; null = é o produto normal dela. */
+  troca: { q: number; j: number } | null;
   /** O primeiro produto: dá a foto e o vídeo. */
   produto: ProdutoNaPagina;
   /** O nome oferecido: o do produto ou, num pedido com mais de uma unidade, tudo o que vai nele. */
@@ -340,6 +382,12 @@ function pedidoDe(c: ContextoDaPagina, item: ItemDeLista): Linha[] | null {
 const somaDe = (linhas: readonly Linha[], preco: (p: ProdutoNaPagina) => number): number =>
   linhas.reduce((t, x) => t + Math.round(preco(x.produto!) * 100) * x.n, 0);
 
+/** A posição (1 a 6) que o item toma de quem deu uma resposta; 0 = não toma (os dois campos vão juntos). */
+function lugarDaTroca(item: ItemDeLista): number {
+  const lugar = Number(textoCru(item, "no_lugar"));
+  return textoCru(item, "so_para") && Number.isInteger(lugar) && lugar >= 1 && lugar <= MAX_PRODUTOS ? lugar : 0;
+}
+
 /**
  * O total de cada posição da lista, também o do pedido sem estoque ou escondido: o "até" do orçamento não muda porque um
  * produto acabou. "" quando o catálogo não tem o produto.
@@ -348,27 +396,35 @@ function precosDasPosicoes(c: ContextoDaPagina): string {
   return itens(c, "indicados")
     .slice(0, MAX_PRODUTOS)
     .map((item) => {
-      const linhas = pedidoDe(c, item);
+      // Quem entra no lugar de outro não tem posição própria: o "até" lê o preço do produto normal.
+      const linhas = lugarDaTroca(item) ? null : pedidoDe(c, item);
       return linhas && linhas.every((x) => x.produto) ? String(somaDe(linhas, precoDeVenda)) : "";
     })
     .join(",");
 }
 
-/** Os pedidos da lista que dão para montar hoje, com tudo à venda e em estoque, na ordem do modelo. */
+/**
+ * Os pedidos da lista que dão para montar hoje, com tudo à venda e em estoque, na ordem do modelo. Quem entra no lugar de
+ * outro só entra se a resposta que ele aponta ainda existe.
+ */
 export function indicados(c: ContextoDaPagina): Indicado[] {
+  const perguntas = itens(c, "perguntas").slice(0, 12);
   return itens(c, "indicados")
     .slice(0, MAX_PRODUTOS)
-    .flatMap((item, i) => {
+    .flatMap((item, n) => {
+      const lugar = lugarDaTroca(item);
+      const troca = lugar ? condicao(perguntas, perguntas.length + 1, item) : null;
+      if (lugar && !troca) return [];
       const lidos = pedidoDe(c, item);
       if (!lidos || lidos.some(({ produto }) => !produto || !produto.temEstoque || !produto.vitrine.visivel)) return [];
       const total = somaDe(lidos, precoDeVenda);
       const nome = lidos.length === 1 && lidos[0].n === 1
         ? nomeDoSku(lidos[0].produto!)
         : lidos.map((x) => (x.n > 1 ? `${x.n}× ${nomeDoSku(x.produto!)}` : nomeDoSku(x.produto!))).join(" + ");
-      const n = Number(textoCru(item, "pecas"));
-      const pecas = Number.isInteger(n) && n > 1 && n <= 100_000 ? n : 0;
+      const quantas = Number(textoCru(item, "pecas"));
+      const pecas = Number.isInteger(quantas) && quantas > 1 && quantas <= 100_000 ? quantas : 0;
       return [{
-        i, produto: lidos[0].produto!, nome, itens: lidos.map((x) => ({ sku: x.sku, quantidade: x.n })), unidade: textoCru(item, "unidade"), pecas,
+        i: lugar ? lugar - 1 : n, n, troca, produto: lidos[0].produto!, nome, itens: lidos.map((x) => ({ sku: x.sku, quantidade: x.n })), unidade: textoCru(item, "unidade"), pecas,
         cada: pecas ? Math.round(total / pecas) : total, total, cheio: somaDe(lidos, (p) => p.preco),
       }];
     });
@@ -432,6 +488,9 @@ function dadosDoIndicado(c: ContextoDaPagina, x: Indicado): Record<string, strin
 
 const MARCADOR_RE = /\{(r|f)(\d{1,2})\}|\{(produto|preco|total|pecas|unidade|outro|outro_pecas|outro_preco|outro_total|outro_diferenca)\}/g;
 
+/** Nos motivos, na frase de fecho e no motivo do produto entram também os do 1º produto. */
+const MARCADOR_DO_MOTIVO_RE = new RegExp(MARCADOR_RE.source.replace("produto|", "base|base_diferenca|produto|"), "g");
+
 type Valores = { perguntas: ItemDeLista[]; atual: Record<string, string> };
 
 function valor(v: Valores, letra: string | undefined, n: string | undefined, chave: string | undefined): string {
@@ -441,8 +500,8 @@ function valor(v: Valores, letra: string | undefined, n: string | undefined, cha
 }
 
 /** O texto escapado, com cada marcador num `<span data-k>` que o script atualiza. */
-function vivo(v: Valores, cru: string): string {
-  return escapeHtml(cru).replace(MARCADOR_RE, (_, letra?: string, n?: string, chave?: string) =>
+function vivo(v: Valores, cru: string, marcas = MARCADOR_RE): string {
+  return escapeHtml(cru).replace(marcas, (_, letra?: string, n?: string, chave?: string) =>
     `<span data-k="${chave ?? `${letra}${n}`}">${escapeHtml(valor(v, letra, n, chave))}</span>`);
 }
 /** Para atributo e para quem não pode ter `<span>`: o texto já preenchido. */
@@ -488,14 +547,23 @@ function citadas(cru: string, perguntas: readonly ItemDeLista[]): string {
   return n.length ? ` data-cita="${n.join(" ")}"` : "";
 }
 
+/** `data-so="3:0"`: o script só mostra para quem deu aquela resposta. */
+const soDe = (de: { q: number; j: number }): string => ` data-so="${de.q}:${de.j}"`;
+
 /** Os produtos indicados lado a lado, do primeiro ao terceiro, subindo como degraus. */
 function escada(c: ContextoDaPagina, lista: readonly Indicado[]): string {
-  const tres = lista.slice(0, 3);
+  const tres = lista.filter((x) => !x.troca).slice(0, 3);
   // Sem as peças o preço seria o do pedido inteiro, ao lado de preços por peça.
-  if (tres.length < 2 || tres.some((x) => !x.pecas)) return "";
-  const degraus = tres.map((x) => {
+  const trocas = lista.filter((t) => t.troca && tres.some((x) => x.i === t.i));
+  if (tres.length < 2 || [...tres, ...trocas].some((x) => !x.pecas)) return "";
+  const miolo = (x: Indicado): string => {
     const d = dadosDoIndicado(c, x);
-    return `<li><small>${escapeHtml(d.produto)}</small><b>${d.pecas}</b><span>${d.preco}</span></li>`;
+    return `<small>${escapeHtml(d.produto)}</small><b>${d.pecas}</b><span>${d.preco}</span>`;
+  };
+  const degraus = tres.map((x) => {
+    const outros = trocas.filter((t) => t.i === x.i);
+    if (!outros.length) return `<li>${miolo(x)}</li>`;
+    return `<li><div>${miolo(x)}</div>${outros.map((t) => `<div${soDe(t.troca!)} hidden>${miolo(t)}</div>`).join("")}</li>`;
   });
   return `<ul class="escada">${degraus.join("")}</ul>`;
 }
@@ -522,7 +590,10 @@ function pergunta(c: ContextoDaPagina, v: Valores, p: ItemDeLista, q: number): s
       const descricao = texto(o, "descricao");
       const de = condicao(v.perguntas, q, o);
       const so = de ? ` data-so="${de.q}:${de.j}"${c.modo === "publica" ? " hidden" : ""}` : "";
-      const faixa = ["teto", "ate"].map((id) => (Number(textoCru(o, id)) ? ` data-${id}="${Number(textoCru(o, id))}"` : "")).join("");
+      const minimo = textoCru(o, "minimo").trim();
+      const faixa =
+        ["teto", "ate"].map((id) => (Number(textoCru(o, id)) ? ` data-${id}="${Number(textoCru(o, id))}"` : "")).join("") +
+        (/^\d{1,6}$/.test(minimo) ? ` data-minimo="${minimo}"` : "");
       return (
         `<button class="op" type="button" data-girumo-evento="clique" data-q="${q}" data-i="${j}"${so}${faixa} data-p="${pontos}" data-l="${texto(o, "rotulo")}" data-r="${escapeHtml(curto(o))}" data-f="${escapeHtml(longo(o))}" aria-pressed="false">` +
         `<span><b>${texto(o, "rotulo")}</b>${descricao ? `<small>${descricao}</small>` : ""}</span></button>`
@@ -627,7 +698,7 @@ const videoDoProduto = (x: Indicado): boolean => lerVideo(x.produto.vitrine.vide
 /** Sem vídeo, só a foto. Com vídeo, a foto é o botão que abre o player. */
 function capaDoCartao(c: ContextoDaPagina, x: Indicado): string {
   // Pela posição do item, e não pelo produto: dois pedidos do mesmo produto têm cada um a sua.
-  const sua = c.foto(`indicados.${x.i}.foto`);
+  const sua = c.foto(`indicados.${x.n}.foto`);
   const primeira = x.produto.fotos[0];
   const capa = sua
     ? imagemDaFoto({ ...sua, alt: "" }, { sizes: "(min-width:560px) 250px, 45vw", carregamento: "normal" })
@@ -635,7 +706,7 @@ function capaDoCartao(c: ContextoDaPagina, x: Indicado): string {
   if (!videoDoProduto(x)) return `<span class="thumb">${capa}</span>`;
   const rotulo = textoCru(c.conteudo, "res_ver_kit") || "Ver em vídeo";
   return (
-    `<button class="thumb" type="button" data-abre="kit-${x.i}" aria-label="${escapeHtml(`${rotulo}: ${x.nome}`)}">` +
+    `<button class="thumb" type="button" data-abre="kit-${x.n}" aria-label="${escapeHtml(`${rotulo}: ${x.nome}`)}">` +
     `${capa}<span class="play"><i>▶</i>${escapeHtml(rotulo)}</span></button>`
   );
 }
@@ -648,26 +719,36 @@ function janelaDoCartao(c: ContextoDaPagina, x: Indicado, botao: string): string
   const foto = x.produto.fotos[0]?.url;
   const player = videoDoCampo(c, "video", { titulo: x.nome }, { video: x.produto.vitrine.video });
   const poster = foto && (enderecoDaFoto(foto) ?? "");
-  return janela(`kit-${x.i}`, x.nome, preco, (poster ? player.replace("<video", () => `<video poster="${escapeHtml(poster)}"`) : player) + botao);
+  return janela(`kit-${x.n}`, x.nome, preco, (poster ? player.replace("<video", () => `<video poster="${escapeHtml(poster)}"`) : player) + botao);
 }
 
-function cartao(c: ContextoDaPagina, v: Valores, x: Indicado, base: Indicado, visivel: boolean): string {
+/** `bases`: quem pode ser o produto da 1ª posição; o primeiro é o de quem não deu resposta nenhuma que troque. */
+function cartao(c: ContextoDaPagina, v: Valores, x: Indicado, bases: readonly Indicado[], visivel: boolean): string {
   const d = dadosDoIndicado(c, x);
   const de: Valores = { perguntas: v.perguntas, atual: d };
   const quantos = x.pecas ? `${x.pecas} ${x.unidade}`.trim() : (x.nome === nomeDoSku(x.produto) ? x.produto.vitrine.resumo ?? x.nome : x.nome);
   const porPeca = x.pecas ? texto(c.conteudo, "res_por_peca") : x.cheio > x.total ? `de ${reais(x.cheio)}` : "";
   const total = x.pecas ? `<p class="total"><b>${d.total}</b> ${texto(c.conteudo, "res_total_legenda")}</p>` : "";
-  const rotulo = textoCru(c.conteudo, "res_grade_rotulo");
-  const grade = textoCru(c.conteudo, "res_grade_valor");
-  const poupa = economia(c, x, base);
+  const item = itens(c, "indicados")[x.n];
+  const rotulo = textoCru(item, "grade_rotulo") || textoCru(c.conteudo, "res_grade_rotulo");
+  const grade = textoCru(item, "grade_valor") || textoCru(c.conteudo, "res_grade_valor");
+  // Uma linha por base possível: o script mostra a da que vale.
+  const economias = bases
+    .map((base, k) => {
+      const poupa = economia(c, x, base);
+      const qual = bases.length > 1 ? ` data-base="${base.n}"${k ? " hidden" : ""}` : "";
+      return poupa ? `<p class="eco"${qual}>${vivo(de, poupa)}</p>` : "";
+    })
+    .join("");
+  const daTroca = x.troca ? ` data-item="${x.n}"${soDe(x.troca)}` : "";
   const attrs = (["produto", "preco", "total", "pecas", "unidade"] as const).map((k) => ` data-v-${k}="${escapeHtml(d[k])}"`).join("");
   return (
-    `<article class="kit-card" data-cartao="${x.i}" data-cada="${x.cada}" data-centavos="${x.total}"${attrs}${visivel ? "" : " hidden"}>` +
+    `<article class="kit-card" data-cartao="${x.i}"${daTroca} data-cada="${x.cada}" data-centavos="${x.total}"${attrs}${visivel ? "" : " hidden"}>` +
     `${capaDoCartao(c, x)}<div>` +
     `<p class="qtd"><b>${escapeHtml(quantos)}</b></p>` +
     `<p class="preco"><span>${d.preco}</span><small>${porPeca}</small></p>${total}` +
     (grade ? `<p class="grade"><span>${escapeHtml(rotulo)}</span> <b>${vivo(de, grade)}</b></p>` : "") +
-    (poupa ? `<p class="eco">${vivo(de, poupa)}</p>` : "") +
+    economias +
     "</div></article>"
   );
 }
@@ -768,6 +849,57 @@ function como(c: ContextoDaPagina, modos?: { compra: number[]; zap: number[]; ab
   return parte(c, "como-funciona", { tag: "div", classe: "bloco" }, `${h ? `<h3>${h}</h3>` : ""}${passos}`);
 }
 
+/** Quanto a peça sai mais barata que na 1ª posição; "" quando não sai. */
+const diferenca = (x: Indicado, base: Indicado): string => (x.pecas && base.pecas && base.cada > x.cada ? reaisCheios(base.cada - x.cada) : "");
+
+/** Os atributos que o script lê num texto ligado à situação: a pergunta citada e a marca que pode ficar vazia. */
+const dosMotivos = (cru: string, v: Valores): string => citadas(cru, v.perguntas) + (cru.includes("{base_diferenca}") ? ' data-pede="base_diferenca"' : "");
+
+/**
+ * "Por que este produto". O motivo próprio de um produto vai antes dos outros e, com ele à mostra, toma o lugar do
+ * primeiro. Quem tem condição nasce escondido: quem decide é o script.
+ */
+function motivos(c: ContextoDaPagina, v: Valores, lista: readonly Indicado[], aberto: Indicado): string {
+  const de = (x: Indicado): Valores => ({ perguntas: v.perguntas, atual: { ...dadosDoIndicado(c, x), base: aberto.nome, base_diferenca: diferenca(x, aberto) } });
+  const escrever = (valores: Valores, cru: string) => vivo(valores, cru, MARCADOR_DO_MOTIVO_RE);
+  const proprios = lista.flatMap((x) => {
+    const cru = textoCru(itens(c, "indicados")[x.n], "porque");
+    return cru ? [{ x, html: `<li data-do="${x.n}"${dosMotivos(cru, v)}${x === aberto ? "" : " hidden"}><span>${escrever(de(x), cru)}</span></li>` }] : [];
+  });
+  let trocado = proprios.some((p) => p.x === aberto);
+  const comuns = itens(c, "res_porque").slice(0, 16).map((i) => {
+    const cru = textoCru(i, "texto");
+    const so = textoCru(i, "so_para") ? condicao(v.perguntas, v.perguntas.length + 1, i) : null;
+    // A resposta apontada foi apagada: ninguém a deu.
+    if (textoCru(i, "so_para") && !so) return "";
+    const quando = textoCru(i, "quando");
+    const atributos = dosMotivos(cru, v) + (so ? soDe(so) : "") + (quando ? ` data-quando="${escapeHtml(quando)}"` : "");
+    let oculto = c.modo === "publica" && /data-(so|quando|pede)=/.test(atributos);
+    if (trocado && !oculto) {
+      oculto = true;
+      trocado = false;
+    }
+    // O motivo vai num <span> só: o item é `flex`, e cada marcador solto viraria uma coluna.
+    return `<li${atributos}${oculto ? " hidden" : ""}><span>${escrever(de(aberto), cru)}</span></li>`;
+  });
+  return proprios.map((p) => p.html).join("") + comuns.join("");
+}
+
+/** A frase de fecho de sempre e, escondidas, as de cada resposta: o script mostra a primeira cuja resposta foi dada. */
+function fraseDeFecho(c: ContextoDaPagina, v: Valores, aberto: Indicado): string {
+  const sucesso = textoCru(c.conteudo, "fecho_sucesso");
+  const valores: Valores = { perguntas: v.perguntas, atual: { ...v.atual, base: aberto.nome, base_diferenca: "" } };
+  const frases = itens(c, "fecho_frases")
+    .slice(0, 8)
+    .map((f) => {
+      const cru = textoCru(f, "texto");
+      const de = cru ? condicao(v.perguntas, v.perguntas.length + 1, f) : null;
+      return de ? `<p class="sucesso" data-frase=""${dosMotivos(cru, v)}${soDe(de)} hidden>${vivo(valores, cru, MARCADOR_DO_MOTIVO_RE)}</p>` : "";
+    })
+    .join("");
+  return (sucesso ? `<p class="sucesso"${frases ? ' data-fecho=""' : ""}>${vivo(v, sucesso)}</p>` : "") + frases;
+}
+
 function resultado(c: ContextoDaPagina, v: Valores, lista: Indicado[]): { html: string; depois: string } {
   const blocoProva = prova(c);
   const blocoLoja = aLoja(c);
@@ -775,7 +907,9 @@ function resultado(c: ContextoDaPagina, v: Valores, lista: Indicado[]): { html: 
   const refazer = texto(c.conteudo, "refazer");
   const botaoRefazer = refazer ? `<button class="link refazer" type="button" data-refazer="">${refazer}</button>` : "";
 
-  if (!lista.length) {
+  // O que abre é o produto normal de menor posição; sem nenhum à venda, não há o que indicar antes das respostas.
+  const normais = lista.filter((x) => !x.troca);
+  if (!normais.length) {
     const miolo =
       titulo("t-res", vivo(v, textoCru(c.conteudo, "sem_titulo"))) +
       `<p class="espelho">${vivo(v, textoCru(c.conteudo, "sem_texto"))}</p>` +
@@ -788,26 +922,25 @@ function resultado(c: ContextoDaPagina, v: Valores, lista: Indicado[]): { html: 
   const seloValor = textoCru(c.conteudo, "res_selo_valor");
   const resumo = textoCru(c.conteudo, "res_resumo");
   const diag = textoCru(c.conteudo, "res_diag_titulo");
-  // O motivo vai num <span> só: o item é `flex`, e cada marcador solto viraria uma coluna.
-  const porque = itens(c, "res_porque")
-    .map((i) => `<li${citadas(textoCru(i, "texto"), v.perguntas)}><span>${vivo(v, textoCru(i, "texto"))}</span></li>`)
-    .join("");
+  const aberto = normais[0];
+  const bases = [aberto, ...lista.filter((x) => x.troca && x.i <= aberto.i)];
+  const porque = motivos(c, v, lista, aberto);
   const sobBotao = texto(c.conteudo, "res_botao_sob");
   // Os botões: um pedaço por cartão que se compra aqui e um só para os que fecham no WhatsApp.
   const vendas = lista.map((x) => ({ x, compra: compraDe(c, x) }));
   const aVenda = vendas.filter((p): p is { x: Indicado; compra: Compra } => p.compra !== null);
-  const modos = { compra: aVenda.map((p) => p.x.i), zap: vendas.filter((p) => !p.compra).map((p) => p.x.i), aberto: lista[0].i };
+  const modos = { compra: aVenda.map((p) => p.x.n), zap: vendas.filter((p) => !p.compra).map((p) => p.x.n), aberto: aberto.n };
   const vende = aVenda.length > 0;
   const zapDoPedido = botaoZap(c, v, { classe: "btn comprar", mensagem: textoCru(c.conteudo, "res_mensagem"), html: vivo(v, textoCru(c.conteudo, "res_botao")) });
   const zapMarcado = !vende ? zapDoPedido : modos.zap.length ? marcar(zapDoPedido, dosCartoes(modos.zap, modos.aberto)) : "";
   const rotuloComprar = textoCru(c.conteudo, "res_botao_comprar") || "Comprar por {total}";
   const valoresDe = (x: Indicado): Valores => ({ perguntas: v.perguntas, atual: dadosDoIndicado(c, x) });
   const comprarDe = ({ x, compra }: { x: Indicado; compra: Compra }) =>
-    botaoDeCompra(c, x, compra, `<span>${vivo(valoresDe(x), rotuloComprar)}</span>`, dosCartoes([x.i], modos.aberto));
+    botaoDeCompra(c, x, compra, `<span>${vivo(valoresDe(x), rotuloComprar)}</span>`, dosCartoes([x.n], modos.aberto));
   const botao = aVenda.map(comprarDe).join("") + zapMarcado;
   const sobDoZap = !sobBotao || (vende && !modos.zap.length) ? "" : `<p class="sob"${vende ? dosCartoes(modos.zap, modos.aberto) : ""}>${sobBotao}</p>`;
   const sobTopo =
-    aVenda.map(({ x, compra }) => `<p class="sob"${dosCartoes([x.i], modos.aberto)}>${sobCompra(c, valoresDe(x), compra)}</p>`).join("") + sobDoZap;
+    aVenda.map(({ x, compra }) => `<p class="sob"${dosCartoes([x.n], modos.aberto)}>${sobCompra(c, valoresDe(x), compra)}</p>`).join("") + sobDoZap;
   const outro = textoCru(c.conteudo, "res_outro_texto");
   // Com orçamento declarado nas respostas, a sugestão tem um texto para cada caso.
   const porOrcamento = v.perguntas.some((p) => sub(p, "opcoes").some((o) => textoCru(o, "teto") || textoCru(o, "ate")));
@@ -821,7 +954,7 @@ function resultado(c: ContextoDaPagina, v: Valores, lista: Indicado[]): { html: 
     (selo || seloValor ? `<span class="selo-perfil">${selo} <b>${vivo(v, seloValor)}</b></span>` : "") +
     titulo("t-res", porPerfil(vivo(v, textoCru(c.conteudo, "res_titulo")), doPerfil("res_titulo"))) +
     (resumo || doPerfil("res_resumo").length ? `<p class="espelho">${porPerfil(vivo(v, resumo), doPerfil("res_resumo"))}</p>` : "") +
-    lista.map((x, i) => cartao(c, v, x, lista[0], i === 0)).join("") +
+    lista.map((x) => cartao(c, v, x, bases, x === aberto)).join("") +
     botao +
     sobTopo +
     (diag ? `<p class="caixa diag"${citadas(`${diag} ${textoCru(c.conteudo, "res_diag_texto")}`, v.perguntas)}><b>${vivo(v, diag)}</b><span>${vivo(v, textoCru(c.conteudo, "res_diag_texto"))}</span></p>` : "");
@@ -832,7 +965,6 @@ function resultado(c: ContextoDaPagina, v: Valores, lista: Indicado[]): { html: 
       : "") +
     (entrega ? `<div class="caixa entrega"${citadas(entrega, v.perguntas)}>${ICONE_ENTREGA}<p>${vivo(v, entrega)}</p></div>` : "");
 
-  const sucesso = textoCru(c.conteudo, "fecho_sucesso");
   const resumoDoFecho = textoCru(c.conteudo, "fecho_resumo");
   const zap = texto(c.conteudo, "fecho_zap");
   const nota = texto(c.conteudo, "fecho_nota");
@@ -850,7 +982,7 @@ function resultado(c: ContextoDaPagina, v: Valores, lista: Indicado[]): { html: 
   const fecho =
     `<div class="fecho"><h3>${vivo(v, textoCru(c.conteudo, "fecho_titulo"))}</h3>` +
     (resumoDoFecho ? `<p>${vivo(v, resumoDoFecho)}</p>` : "") +
-    (sucesso ? `<p class="sucesso">${vivo(v, sucesso)}</p>` : "") +
+    fraseDeFecho(c, v, aberto) +
     botao +
     zapDoFecho +
     (nota ? `<p class="video-1a">${nota}</p>` : "") +
@@ -864,7 +996,7 @@ function resultado(c: ContextoDaPagina, v: Valores, lista: Indicado[]): { html: 
   const rotuloDaBarra = texto(c.conteudo, "barra_comprar") || "Comprar";
   // Um link só: o pagamento. Com dois, a barra leva aos botões de cima, para ninguém pagar metade sem ver.
   const compraDaBarra = ({ x, compra }: { x: Indicado; compra: Compra }) => {
-    const atributos = dosCartoes([x.i], modos.aberto);
+    const atributos = dosCartoes([x.n], modos.aberto);
     if (compra.pagamentos.length !== 1) return `<button class="btn" type="button"${atributos} data-sobe="" tabindex="-1">${rotuloDaBarra}</button>`;
     const [pagamento] = compra.pagamentos;
     return `<a class="btn"${atributos} href="${escapeHtml(pagamento.url)}" data-girumo-produto="${escapeHtml(pagamento.skus[0])}" tabindex="-1">${rotuloDaBarra}</a>`;
@@ -893,7 +1025,8 @@ function rodape(c: ContextoDaPagina): string {
 function corpo(c: ContextoDaPagina): string {
   const perguntas = itens(c, "perguntas").slice(0, 12);
   const lista = indicados(c);
-  const v: Valores = { perguntas, atual: lista[0] ? dadosDoIndicado(c, lista[0]) : {} };
+  const aberto = lista.find((x) => !x.troca);
+  const v: Valores = { perguntas, atual: aberto ? dadosDoIndicado(c, aberto) : {} };
   const idDoLogo = logoSobre(c.marca, "claro");
   const logo = idDoLogo ? urlDaImagem(idDoLogo, 384) : null;
   const marca = logo

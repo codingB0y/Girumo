@@ -47,8 +47,34 @@ function sugestao(escada, x, indicado, teto, topo) {
   if (x !== indicado) return { tipo: "vendo", i: indicado };
   // O indicado já passa do teto: não há o que sugerir acima, e abaixo não existe nada.
   if (indicado >= teto) return null;
-  var t = escada.map(function (p) { return p.i; }).indexOf(x), acima = escada[t + 1];
+  var t = escada.map(function (p) { return p.i; }).indexOf(x), acima = escada[t + 1], abaixo = escada[t - 1];
+  // A ordem é a das posições, e há produtos de outra faixa depois: só é de cima quem custa mais, de baixo quem custa menos.
+  if (acima && !(acima.total > escada[t].total)) acima = null;
   if (acima && acima.i < teto && (topo === null || acima.total <= topo)) return { tipo: "cabe", i: acima.i };
   if (acima && topo !== null && acima.total <= topo) return { tipo: "chegar", i: acima.i };
-  return t > 0 ? { tipo: "menor", i: escada[t - 1].i } : null;
+  return abaixo && abaixo.total < escada[t].total ? { tipo: "menor", i: abaixo.i } : null;
+}`;
+
+/**
+ * O que muda com as respostas além dos pontos. `porPosicao`: um cartão por posição — o produto que entra no lugar
+ * (`troca`) com a resposta dele dada (`vale`), o primeiro se forem dois; senão o normal. `vale`: se o motivo escrito
+ * para uma situação aparece no produto `x`, sendo `base` o da 1ª posição e `minimo` as peças que a pessoa vende.
+ */
+export const REGRAS = `function porPosicao(cartoes) {
+  var por = [];
+  cartoes.forEach(function (x) {
+    if (x.troca && !x.vale) return;
+    if (!por[x.i] || (x.troca && !por[x.i].troca)) por[x.i] = x;
+  });
+  return por.filter(Boolean);
+}
+function maiorMinimo(lidos) {
+  var maior = null;
+  lidos.forEach(function (v) { if (v) maior = Math.max(maior || 0, Number(v)); });
+  return maior;
+}
+function vale(quando, x, base, minimo) {
+  if (quando === "da_conta" || quando === "nao_da") return x.pecas > 0 && minimo !== null && (x.pecas >= minimo) === (quando === "da_conta");
+  if (quando === "economiza" || quando === "nao_economiza") return x.pecas > 0 && base.pecas > 0 && (x.cada < base.cada) === (quando === "economiza");
+  return true;
 }`;

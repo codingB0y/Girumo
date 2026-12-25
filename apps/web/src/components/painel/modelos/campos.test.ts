@@ -4,6 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { camposDoModelo } from "@/lib/modelos/campos";
+import { modeloQuiz } from "@/lib/modelos/quiz";
 import { modeloDeTeste } from "@/lib/modelos/teste/modelo-de-teste";
 import type { Campo, Conteudo } from "@/lib/modelos/tipos";
 
@@ -333,4 +334,28 @@ test("caixa em destaque e quantidade no cartão no editor", () => {
   const h = html([c], { corpo: [{ tipo: "caixa", estilo: "azul", titulo: "", itens: [] }, { tipo: "produto", sku: "sku-1", quantidade: "10 peças" }] });
   assert.match(h, /<option value="azul" selected="">Caixa em destaque<\/option>/);
   assert.match(h, /Quantidade no cartão \(opcional\)<\/label><input[^>]*maxLength="60"[^>]*value="10 peças"/i);
+});
+
+const DO_QUIZ = camposDoModelo(modeloQuiz);
+const doQuiz = (id: string, conteudo: Conteudo) => html(DO_QUIZ.filter((c) => c.id === id), conteudo, { conteudo, modeloId: "quiz" });
+const PERGUNTAS = [{ opcoes: [{ rotulo: "Começando", chave: "novo" }] }];
+
+test("quiz: produto que entra no lugar de outro avisa quando falta um dos dois campos", () => {
+  const com = (item: Record<string, string>) => doQuiz("indicados", { perguntas: PERGUNTAS, indicados: [{ produto: ["sku-1"], ...item }] });
+  assert.doesNotMatch(com({}), /não entra no lugar de outro/);
+  assert.doesNotMatch(com({ no_lugar: "1", so_para: "novo" }), /não entra no lugar de outro/);
+  assert.match(com({ no_lugar: "1" }), /Falta escolher “Para quem respondeu”\. Sem os dois, este produto não entra no lugar de outro\./);
+  assert.match(com({ so_para: "novo" }), /Falta escolher “Entra no lugar do”\. Sem os dois, este produto não entra no lugar de outro\./);
+  assert.match(com({}), />Nenhuma resposta<\/option>/);
+  assert.match(com({ no_lugar: "1", so_para: "sumiu" }), /foi apagada\. Por isso este produto não entra no lugar de outro\./);
+});
+
+test("quiz: motivo e frase dizem o que acontece com a resposta apagada", () => {
+  const motivo = doQuiz("res_porque", { perguntas: PERGUNTAS, res_porque: [{ texto: "a", so_para: "sumiu" }] });
+  assert.match(motivo, />Todo mundo<\/option>.*>Pergunta 1: Começando</);
+  assert.match(motivo, /foi apagada\. Por isso este motivo não aparece\./);
+  const frase = doQuiz("fecho_frases", { perguntas: PERGUNTAS, fecho_frases: [{ texto: "a", so_para: "sumiu" }] });
+  assert.match(frase, /foi apagada\. Por isso esta frase não aparece\./);
+  assert.match(frase, />Escolha a resposta<\/option>/);
+  assert.match(frase, /Adicionar frase</);
 });

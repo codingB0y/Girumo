@@ -20,6 +20,7 @@ import {
 } from "../loja";
 import { gavetaCompleta, SCRIPT_DA_GAVETA } from "../loja/gaveta";
 import { ICONE_DA_SACOLA } from "../loja/icones";
+import { guardarVisto, SCRIPT_DO_PRODUTO } from "../loja/visto";
 import { ancora, imagemDaFoto, imagemDoProduto, itens, ligado, parte, texto, textoCru, videoDoCampo } from "../partes";
 import { precoDeVenda } from "../sacola/conferir";
 import { comprar, freteDasOpcoes } from "../sacola/marcacao";
@@ -640,7 +641,7 @@ export const modeloProduto: Modelo = {
   partes: PARTES,
   exemplo: EXEMPLO,
   css: CSS,
-  script: `${SCRIPT_DA_SACOLA};${SCRIPT_DA_GAVETA};${SCRIPT}`,
+  script: `${SCRIPT_DA_SACOLA};${SCRIPT_DA_GAVETA};${SCRIPT};${SCRIPT_DO_PRODUTO}`,
   corpo(c) {
     const p = produtoDaPagina(c);
     const marcas = p ? p.skus.map((_s, i) => marcasDo(c, p, i)) : [];
@@ -666,7 +667,7 @@ export const modeloProduto: Modelo = {
     const gaveta = !vende ? "" : gavetaCompleta(cx);
     const rodapeDaPagina = rodape(cx, daPagina);
     const pagina =
-      SIMBOLOS + avisos(cx) + cabeca + `<main id="topo">${capa(cx, p, marcas, daPagina)}${faixaDoBrinde(c, p)}${meio}${fim(cx, p, marcas)}</main>` +
+      SIMBOLOS + avisos(cx) + cabeca + `<main id="topo"${p && !p.exemplo ? guardarVisto(cx, p.cartao) : ""}>${capa(cx, p, marcas, daPagina)}${faixaDoBrinde(c, p)}${meio}${fim(cx, p, marcas)}</main>` +
       (rodapeDaPagina ? `<div data-vigia="rodape">${rodapeDaPagina}</div>` : "") + barra(cx, p, marcas) + janelas + gaveta;
     const cores = [c.marca.cores.principal && "cor-p", c.marca.cores.destaque && "cor-d", (c.marca.cores.fundo || c.marca.cores.texto) && "cor-f"].filter(Boolean).join(" ");
     return cores ? `<div class="pg ${cores}">${pagina}</div>` : pagina;

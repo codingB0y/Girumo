@@ -1,7 +1,7 @@
 import React from "react";
 import Link from "next/link";
 
-import { idDoCampo, mudarCampo } from "@/lib/modelos/editor";
+import { donoDoCampo, idDoCampo, mudarCampo } from "@/lib/modelos/editor";
 import { apontarResposta, respostasAnteriores } from "@/lib/modelos/respostas";
 import type { Campo, Conteudo, ItemDeLista, ValorDeCampo, ValorDeFoto, ValorDeLink, BlocoRico } from "@/lib/modelos/tipos";
 
@@ -70,6 +70,12 @@ function CampoLiga({ campo, caminho, valor, form }: Props<"liga">) {
   );
 }
 
+/** O aviso do campo preenchido sem o par dele (`junto`): sozinho, não vale. */
+function avisoDoPar(campo: Campo, caminho: string, valor: ValorDeCampo | undefined, form: Formulario): string | null {
+  if (!campo.junto || !valor || donoDoCampo(form.conteudo, caminho)?.[campo.junto]) return null;
+  return `Falta escolher ${campo.semPar}`;
+}
+
 /** A base de `escolha`, `campanha` e `chat`. `vazia` = o rótulo da opção sem valor; `null` = não oferecer. */
 function Selecao({
   campo, caminho, valor, form, opcoes, vazia,
@@ -85,7 +91,7 @@ function Selecao({
   const atual = typeof valor === "string" ? valor : "";
   const erro = form.erros.get(caminho);
   return (
-    <Moldura campo={campo} caminho={caminho} erro={erro}>
+    <Moldura campo={campo} caminho={caminho} erro={erro} aviso={avisoDoPar(campo, caminho, valor, form)}>
       <select
         id={id}
         className={ENTRADA}
@@ -147,7 +153,7 @@ function CampoResposta({ campo, caminho, valor, form }: Props<"texto">) {
   const escolhida = respostas.find((r) => r.chave && r.chave === atual);
   const perdida = Boolean(atual) && !escolhida;
   return (
-    <Moldura campo={campo} caminho={caminho} erro={form.erros.get(caminho)}>
+    <Moldura campo={campo} caminho={caminho} erro={form.erros.get(caminho)} aviso={avisoDoPar(campo, caminho, valor, form)}>
       <select
         id={id}
         className={ENTRADA}
@@ -155,7 +161,7 @@ function CampoResposta({ campo, caminho, valor, form }: Props<"texto">) {
         aria-describedby={perdida ? `${id}-perdida` : undefined}
         onChange={(e) => form.aplicar((c) => apontarResposta(c, caminho, e.target.value), null)}
       >
-        <option value="">Todo mundo</option>
+        <option value="">{campo.vazio ?? "Todo mundo"}</option>
         {respostas.map((r) => (
           <option key={r.caminho} value={r.caminho}>{r.nome}</option>
         ))}
@@ -163,7 +169,7 @@ function CampoResposta({ campo, caminho, valor, form }: Props<"texto">) {
       </select>
       {perdida && (
         <p id={`${id}-perdida`} role="status" className="text-13 font-medium text-danger-700">
-          A resposta escolhida foi apagada ou agora vem depois desta. Por isso esta aparece para todos.
+          {campo.perdida ?? "A resposta escolhida foi apagada ou agora vem depois desta. Por isso esta aparece para todos."}
         </p>
       )}
     </Moldura>
