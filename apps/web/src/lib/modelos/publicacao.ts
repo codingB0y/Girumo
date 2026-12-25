@@ -114,7 +114,7 @@ function buscaDoArtigo(pagina: PaginaDoEditor): PaginaDoEditor["busca"] {
   const trazido = conteudoNaVersao(pronto, pagina.rascunho, pagina.versaoDoModelo) ?? pagina.rascunho;
   return {
     ...pagina.busca,
-    minutos: minutosDoArtigo(conteudoSeguro(pronto.modelo, trazido), pagina.escondidas),
+    minutos: minutosDoArtigo(conteudoSeguro(pronto.modelo, trazido)),
     ...(pagina.versao === null ? { publicado_em: new Date().toISOString() } : {}),
   };
 }
