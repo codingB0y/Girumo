@@ -246,6 +246,17 @@ test("galeria: fotos iguais em várias variações saem uma vez, com os SKUs tod
   assert.match(modeloProduto.script!, /split\(" "\)/);
 });
 
+test("a frase embaixo das fotos pode ser do produto, empresta entre variações e aparece até sem foto", () => {
+  const legenda = (o: Cenario) => [...secao(corpo(o), "galeria").matchAll(/<p class="legenda">([\s\S]*?)<\/p>/g)].map((m) => m[1]);
+  const com = (o: Record<string, unknown>, produtos = [sku("u1")]) => legenda({ produtos, conteudo: { ...BASE, galeria_nota: "Frase de todos.", extras: [extra(produtos[0]!.sku, o)] } });
+  assert.deepEqual(com({}), ["Frase de todos."]);
+  assert.deepEqual(com({ nota_fotos: "Só deste, {kit}." }), ["Só deste, 30 peças."]);
+  const [semFoto] = com({ nota_fotos: "As fotos a loja manda: peça no [WhatsApp]." }, [sku("u1", { fotos: [] })]);
+  assert.match(semFoto!, /^As fotos a loja manda: peça no <a [^>]*href="https:\/\/wa\.me\/5511900000001[^>]*>WhatsApp<\/a>\.$/);
+  assert.deepEqual(com({}, [sku("u1", { fotos: [] })]), []);
+  assert.deepEqual(com({ nota_fotos: "Uma vez só." }, VARIOS), ["Uma vez só."]);
+});
+
 test("variação esgotada sem as peças não apaga os textos das que estão à venda", () => {
   const com = (skus: string[]) => ({ ...BASE, duvidas_titulo: "Sai a {preco_peca}.", extras: skus.map((id) => extra(id)) });
   const titulo = (o: Cenario) => visivel(secao(corpo(o), "duvidas"));

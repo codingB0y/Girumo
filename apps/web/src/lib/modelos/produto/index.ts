@@ -78,7 +78,7 @@ function extrasDe(c: ContextoDaPagina, skus: readonly ProdutoNaPagina[], posicoe
   const lista = itens(c, "extras");
   const deles = skus.map((p) => lista[posicoes.get(p.sku) ?? -1] ?? {});
   const emprestado = (nome: string) => deles.reduce((achado, e) => achado || textoCru(e, nome), "");
-  const [unidade, chamada, revenda, duracao] = ["unidade", "chamada", "revenda", "duracao"].map(emprestado) as [string, string, string, string];
+  const [unidade, chamada, revenda, duracao, nota] = ["unidade", "chamada", "revenda", "duracao", "nota_fotos"].map(emprestado) as [string, string, string, string, string];
   // O nome no singular, no plural e o gênero andam juntos: vêm todos da mesma variação. Só o plural não é um nome.
   const nomeada = (e: ItemDeLista) => Boolean(textoCru(e, "nome_um").trim());
   const deOutra = deles.find(nomeada);
@@ -94,6 +94,7 @@ function extrasDe(c: ContextoDaPagina, skus: readonly ProdutoNaPagina[], posicoe
     chamada: textoCru(e, "chamada") || chamada,
     revenda: textoCru(e, "revenda") || revenda,
     duracao: textoCru(e, "duracao") || duracao,
+    nota_fotos: textoCru(e, "nota_fotos") || nota,
   }));
 }
 
@@ -370,6 +371,9 @@ function galeria(c: ContextoDaPagina, p: Produto, marcas: readonly Trocas[], daP
   const titulo = porSku(p, (i) => tag("h2", "", frase(c, "galeria_titulo", marcas[i]!)));
   const lead = porSku(p, (i) => tag("p", ' class="lead"', rico(c, textoCru(p.extras[i]!, "chamada"), marcas[i]!)));
   const fotos = porConjunto(p, (i) => trilho(c, p, todas, i));
+  // A frase do produto vale até sem foto: é onde a loja diz como pedir uma.
+  const nota = porSku(p, (i) =>
+    tag("p", ' class="legenda"', rico(c, textoCru(p.extras[i]!, "nota_fotos"), marcas[i]!) || (fotos ? frase(c, "galeria_nota", daPagina) : "")));
   const sufixo = texto(c.conteudo, "tamanhos_sufixo");
   const linhas =
     linhaDaTabela(p, "Quantidade", (i) => marcas[i]!.kit!) +
@@ -379,7 +383,7 @@ function galeria(c: ContextoDaPagina, p: Produto, marcas: readonly Trocas[], daP
   const texto_ = porSku(p, (i) => tag("p", ' class="resumo"', escapeHtml(resumo(p, i))));
   return parte(c, "galeria", { tag: "section", classe: "sec" },
     `<div class="in">${olho ? `<span class="olho">${olho}</span>` : ""}${titulo}${lead}${fotos}` +
-    `${fotos ? tag("p", ' class="legenda"', frase(c, "galeria_nota", daPagina)) : ""}<dl class="ficha">${linhas}</dl>${texto_}</div>`);
+    `${nota}<dl class="ficha">${linhas}</dl>${texto_}</div>`);
 }
 
 function conta(c: ContextoDaPagina, p: Produto, marcas: readonly Trocas[], daPagina: Trocas): string {
@@ -555,6 +559,7 @@ const PARTES: readonly Parte[] = [
         t("chamada", "Para quem é", 160),
         t("revenda", "Preço de revenda sugerido, por peça", 20),
         t("duracao", "Duração do vídeo", 8),
+        { ...t("nota_fotos", "Embaixo das fotos deste produto", 200, PROMESSA), ajuda: "Vazio: a frase da parte O que vem. Aparece também sem foto." },
         foto("capa", "Capa do vídeo", [9, 16], [540, 960]),
       ],
     }],

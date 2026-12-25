@@ -82,6 +82,10 @@ export function fotoDoCartao(
   return p.fotos[0] ? imagemDoProduto({ url: p.fotos[0].url, alt: "" }, o) : "";
 }
 
+const MES = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", month: "long", year: "numeric" });
+/** `dezembro de 2026`, o que `{mes}` vira: o preço da página é o de agora, e a página é montada a cada visita. */
+export const mesDeAgora = (agora = new Date()): string => MES.format(agora);
+
 /** O elemento de uma parte, com o `data-parte` que liga a prévia ao campo; "" se a loja escondeu. */
 export function parte(c: ContextoDaPagina, id: string, o: { tag: string; classe?: string; id?: string }, html: string): string {
   if (c.escondidas.includes(id)) return "";

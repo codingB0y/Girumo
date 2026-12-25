@@ -93,8 +93,18 @@ test("catálogo: a linha de detalhes não exige o número de peças", () => {
   assert.equal(extras.item.find((c) => c.id === "pecas")!.opcional, true);
 });
 
+test("loja: o selo da linha troca o do produto, com ou sem destaque; sem ele, vale o do produto", () => {
+  const cartao = (linha: object) => CARTOES[0]![1].exec(pagina("loja", { ...linha }, "extras"))![0];
+  assert.match(cartao({}), /<p class="selo">Selo do produto<\/p>/);
+  assert.match(cartao({ selo: "Selo <daqui>" }), /<p class="selo">Selo &lt;daqui&gt;<\/p>/);
+  const destacado = cartao({ selo: "Selo daqui", destaque: true });
+  assert.match(destacado, /<p class="selo campeao">Selo daqui<\/p>/);
+  assert.doesNotMatch(destacado, /Selo do produto/);
+  assert.match(cartao({ selo: "  " }), /Selo do produto/);
+});
+
 test("o selo da página vai até 40 letras, como o do produto", () => {
-  for (const id of ["catalogo", "inicio"] as const) {
+  for (const id of ["catalogo", "inicio", "loja"] as const) {
     const extras = MODELOS_PRONTOS[id]!.modelo.partes.flatMap((p) => p.campos).find((c) => c.id === "extras") as Extract<Campo, { tipo: "lista" }>;
     assert.equal((extras.item.find((c) => c.id === "selo") as Extract<Campo, { tipo: "texto" }>).max, 40);
   }

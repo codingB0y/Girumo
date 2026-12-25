@@ -17,7 +17,7 @@ import { trocarLoja } from "../contexto";
 import { enderecoEmUmaLinha, logoSobre } from "../marca";
 import {
   ancora, destinoDoLink, imagemDaFoto, imagemDoProduto, fotoDoCartao, ligadoNaLinha, textoDaLinha, itens, ligado, logoDoInicio, parte, produtosDoCampo, texto,
-  textoComQuebras, textoCru, videoDoCampo,
+  textoComQuebras, textoCru, videoDoCampo, mesDeAgora,
 } from "../partes";
 import { precoDeVenda } from "../sacola/conferir";
 import { CSS_DA_SACOLA } from "../sacola/css";
@@ -50,6 +50,7 @@ function extraDe(c: ContextoDaPagina, p: Cartao): ItemDeLista {
     ...deste,
     quantidade: textoDaLinha(c, skus, "quantidade"),
     duracao: textoDaLinha(c, skus, "duracao"),
+    selo: textoDaLinha(c, skus, "selo"),
     destaque: ligadoNaLinha(c, skus, "destaque"),
   };
 }
@@ -80,6 +81,7 @@ function marcasDe(c: ContextoDaPagina, lista: readonly Item[], outras: readonly 
     menor_total: barato ? reais(barato.cartao.preco) : "",
     menor_quantidade: barato ? texto(extraDe(c, barato.cartao), "quantidade") : "",
     menor_prateleiras: fora ? reais(precoDaPeca(c, fora.cartao)) : "",
+    mes: mesDeAgora(),
     cnpj: cnpj ? escapeHtml(cnpj) : "",
   };
 }
@@ -356,7 +358,8 @@ function cartaoDo(c: ContextoDaPagina, i: Item): string {
   const topo = temVideo(p.vitrine.video)
     ? `<button class="filme" type="button" popovertarget="v-${n}" aria-label="Assistir: ${nome}${duracao ? `, ${duracao}` : ""}">${foto}<span class="dur"><i aria-hidden="true">▶</i>${duracao}</span></button>`
     : `<div class="filme">${foto}</div>`;
-  const selo = p.vitrine.selo ? `<p class="selo${ligado(extra, "destaque") ? " campeao" : ""}">${escapeHtml(p.vitrine.selo)}</p>` : "";
+  const rotulo = texto(extra, "selo") || escapeHtml(p.vitrine.selo ?? "");
+  const selo = rotulo ? `<p class="selo${ligado(extra, "destaque") ? " campeao" : ""}">${rotulo}</p>` : "";
   const quantidade = texto(extra, "quantidade");
   const idades = escapeHtml(p.vitrine.idades ?? "");
   const linhas = [quantidade, idades].filter(Boolean).map((t) => `<span>${t}</span>`).join("<br>");
@@ -631,6 +634,7 @@ export const modeloLoja: Modelo = {
             campo("pecas", "Quantas peças vêm", 6),
             campo("quantidade", "Frase da quantidade", 40),
             { ...foto("foto", "Foto do cartão nesta página", [4, 5], [480, 600]), ajuda: "Vazio: a primeira foto do produto." },
+            { ...campo("selo", "Selo nesta página", 40), ajuda: "No cartão daqui, no lugar do selo do produto." },
             campo("unidade", "Embaixo do preço", 30),
             campo("total_rotulo", "Antes do preço total", 30),
             campo("duracao", "Duração do vídeo", 8),
@@ -695,7 +699,7 @@ export const modeloLoja: Modelo = {
     {
       id: "rodape", nome: "Rodapé",
       campos: [
-        { ...campo("nota_preco", "Observação sobre preços", 300, { opcional: true, linhas: 2 }), ajuda: "{menor}, {menor_nome}, {menor_total} e {menor_prateleiras} são calculados." },
+        { ...campo("nota_preco", "Observação sobre preços", 300, { opcional: true, linhas: 2 }), ajuda: "{menor}, {menor_nome}, {menor_total} e {menor_prateleiras} são calculados; {mes} é o mês de hoje." },
         campo("razao_social", "Razão social", 120),
         { ...campo("rodape_catalogo", "Link para o catálogo", 40), ajuda: "Aparece no fim da página quando o catálogo está no ar." },
       ],

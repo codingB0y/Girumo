@@ -201,7 +201,7 @@ test("com quantidade ligada, o preço escrito no botão é marcado para acompanh
 test("o frete fica na chamada, logo depois do texto sob as opções, com o conjunto de cada uma", () => {
   const conteudo = { ...BASE, sob: "Tamanhos variados.", kits: [opcao(["1"], { nome: "Só um" }), opcao(["1", "2"], { nome: "Os dois" })] };
   const html = pagina({ conteudo });
-  assert.match(html, /<p class="hc-sob">Tamanhos variados\.<\/p><div data-frete-sku="" data-frete-rotulo="Quanto fica o frete\?" hidden><select aria-label="Qual opção"><option value="1">Só um<\/option><option value="1,2">Os dois<\/option><\/select><\/div><\/div>/);
+  assert.match(html, /<p class="hc-sob">Tamanhos variados\.<\/p><div data-frete-sku="" data-frete-rotulo="Quanto fica o frete\?" data-frete-campo="Seu CEP" hidden><select aria-label="Qual opção"><option value="1">Só um<\/option><option value="1,2">Os dois<\/option><\/select><\/div><\/div>/);
   // Acabou: não há o que calcular.
   assert.doesNotMatch(pagina({ conteudo, tabela: [item("1", { estoque: 0 }), item("2")] }), /data-frete-sku/);
 });

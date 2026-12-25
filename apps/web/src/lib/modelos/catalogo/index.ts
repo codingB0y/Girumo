@@ -10,7 +10,7 @@ import { escapeHtml } from "@/lib/campaigns/entry-page";
 import { caminhoValido, slugDaCategoria } from "../caminho";
 import { valorDe } from "../campos";
 import { enderecoEmUmaLinha, logoSobre } from "../marca";
-import { ancora, imagemDaFoto, imagemDoProduto, itens, ligado, logoDoInicio, parte, produtosDoCampo, fotoDoCartao, texto, textoDaLinha, textoComQuebras, textoCru, videoDoCampo, destinoDoLink, linkDoCartao } from "../partes";
+import { ancora, imagemDaFoto, imagemDoProduto, itens, ligado, logoDoInicio, parte, produtosDoCampo, fotoDoCartao, texto, textoDaLinha, textoComQuebras, textoCru, videoDoCampo, destinoDoLink, linkDoCartao, mesDeAgora } from "../partes";
 import type { ContextoDaPagina, ItemDeLista, Modelo, ValorDeLink } from "../tipos";
 import { CSS } from "./css";
 import { EXEMPLO } from "./exemplo";
@@ -306,7 +306,7 @@ function grade(c: ContextoDaPagina, lista: readonly Grupo[]): string {
       `<div class="grupo-t"><h2>${escapeHtml(g.titulo)}</h2>${g.texto ? `<p>${escapeHtml(g.texto)}</p>` : ""}</div>` +
       `<div class="cards${muitos}">${g.cartoes.map((p) => cartao(c, p)).join("")}</div>`)
     .join("");
-  const nota = texto(c.conteudo, "nota");
+  const nota = texto(c.conteudo, "nota").replaceAll("{mes}", mesDeAgora());
   return (
     filtro(c, lista) +
     "<main>" +
@@ -449,7 +449,7 @@ export const modeloCatalogo: Modelo = {
           ],
         },
         { id: "vazio", nome: "Texto quando não há produto", tipo: "texto", max: 200, linhas: 2 },
-        { id: "nota", nome: "Observação embaixo dos produtos", tipo: "texto", max: 300, linhas: 3, opcional: true, promessa: true },
+        { id: "nota", nome: "Observação embaixo dos produtos", ajuda: "{mes} é o mês de hoje.", tipo: "texto", max: 300, linhas: 3, opcional: true, promessa: true },
       ],
     },
     {
