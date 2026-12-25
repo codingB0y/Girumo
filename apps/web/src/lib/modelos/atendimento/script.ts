@@ -39,6 +39,8 @@ ${SCRIPT_DO_LACO}
     if (arquivo) {
       v.controls = true;
       v.playsInline = true;
+      v.disablePictureInPicture = true;
+      v.setAttribute("controlslist", "nodownload noplaybackrate");
       v.poster = b.getAttribute("data-poster") || "";
       v.addEventListener("ended", function () { fim.hidden = false; });
     } else {

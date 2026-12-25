@@ -450,8 +450,12 @@ function bilhete(c: ContextoDaPagina): string {
   return parte(c, "brinde", { tag: "div", classe: foto ? "bilhete" : "bilhete sem-foto" }, `${foto}<p><small>${selo}</small><b>${nome}</b></p>`);
 }
 
-/** O botão que abre um vídeo da página (o da prova e o da loja); o conteúdo é a capa e o nome. */
-export function capaDoVideo(c: ContextoDaPagina, o: { id: string; video: string; capa: string; titulo: string; duracao: string; classe: string; tamanhos: string; altura: number }) {
+/** O rodapé da janela de um vídeo que não vende nada: o nome da loja e a linha dela. */
+const peDaLoja = (c: ContextoDaPagina): string =>
+  c.marca.nome ? `<div class="pbar"><div class="pr"><b>${escapeHtml(c.marca.nome)}</b>${tag("small", "", texto(c.conteudo, "loja_video_rodape"))}</div></div>` : "";
+
+/** O botão que abre um vídeo da página (o da prova e o da loja); o conteúdo é a capa e o nome. `pe` = o rodapé da janela. */
+export function capaDoVideo(c: ContextoDaPagina, o: { id: string; video: string; capa: string; titulo: string; duracao: string; classe: string; tamanhos: string; altura: number; pe: string }) {
   if (!temVideo(textoCru(c.conteudo, o.video))) return { botao: "", janela: "" };
   const titulo = texto(c.conteudo, o.titulo);
   const duracao = texto(c.conteudo, o.duracao);
@@ -461,12 +465,12 @@ export function capaDoVideo(c: ContextoDaPagina, o: { id: string; video: string;
     ? `<button class="pv-video" type="button" popovertarget="${o.id}" aria-label="${rotulo}">${foto}<i aria-hidden="true">▶</i><span>${titulo}${tag("small", "", duracao)}</span></button>`
     : `<button class="filme" type="button" popovertarget="${o.id}" aria-label="${rotulo}">${foto}<span class="play"><i aria-hidden="true">▶</i><b>${titulo}</b>${tag("small", "", duracao)}</span></button>`;
   const janela = `<div class="player" id="${o.id}" popover role="dialog" aria-label="${titulo || "Vídeo"}">${fechar(o.id, "Fechar vídeo")}` +
-    `${videoDoCampo(c, o.video, { titulo: textoCru(c.conteudo, o.titulo) || "Vídeo" })}</div>`;
+    `${videoDoCampo(c, o.video, { titulo: textoCru(c.conteudo, o.titulo) || "Vídeo" })}${o.pe}</div>`;
   return { botao, janela };
 }
 
 function prova(c: ContextoDaPagina, trocas: Trocas) {
-  const video = capaDoVideo(c, { id: "v-prova", video: "prova_video", capa: "prova_capa", titulo: "prova_video_titulo", duracao: "prova_duracao", classe: "pv-video", tamanhos: "190px", altura: 960 });
+  const video = capaDoVideo(c, { id: "v-prova", video: "prova_video", capa: "prova_capa", titulo: "prova_video_titulo", duracao: "prova_duracao", classe: "pv-video", tamanhos: "190px", altura: 960, pe: peDaLoja(c) });
   const figuras = itens(c, "prova_prints")
     .map((f, i) => {
       const img = imagemDaFoto(c.foto(`prova_prints.${i}.foto`), { sizes: "(min-width:900px) 370px, 80vw", carregamento: "lazy" });
@@ -483,8 +487,9 @@ function prova(c: ContextoDaPagina, trocas: Trocas) {
   return { html, janela: html ? video.janela : "" };
 }
 
-export function aLoja(c: ContextoDaPagina, trocas: Trocas) {
-  const video = capaDoVideo(c, { id: "v-loja", video: "loja_video", capa: "loja_capa", titulo: "loja_video_titulo", duracao: "loja_duracao", classe: "filme", tamanhos: "(min-width:600px) 240px, 45vw", altura: 1024 });
+/** `pe` = o rodapé do vídeo dela: na página do produto, o do produto. */
+export function aLoja(c: ContextoDaPagina, trocas: Trocas, pe = peDaLoja(c)) {
+  const video = capaDoVideo(c, { id: "v-loja", video: "loja_video", capa: "loja_capa", titulo: "loja_video_titulo", duracao: "loja_duracao", classe: "filme", tamanhos: "(min-width:600px) 240px, 45vw", altura: 1024, pe });
   const capa = video.botao ||
     (c.foto("loja_capa") ? `<div class="filme">${imagemDaFoto(c.foto("loja_capa"), { sizes: "(min-width:600px) 240px, 45vw", carregamento: "lazy", largura: 576, altura: 1024 })}</div>` : "");
   const titulo = texto(c.conteudo, "endereco_titulo");
@@ -714,6 +719,7 @@ export const modeloLoja: Modelo = {
         foto("loja_capa", "Capa do vídeo", [9, 16], [576, 1024]),
         campo("loja_video_titulo", "Nome do vídeo", 30),
         campo("loja_duracao", "Duração do vídeo", 30),
+        { ...campo("loja_video_rodape", "Embaixo do nome da loja, nos vídeos", 60), ajuda: "Aparece no pé da janela do vídeo da loja e do vídeo dos recados." },
         campo("endereco_titulo", "Nome do lugar", 60),
         campo("endereco", "Endereço", 200, { opcional: true, linhas: 3 }),
         { id: "mapa", nome: "Link do mapa", tipo: "link", opcional: true },

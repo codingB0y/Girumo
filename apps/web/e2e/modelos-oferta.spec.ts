@@ -24,6 +24,8 @@ const produto = (sku_id: number, name: string, price: number) => ({
   checkout_host: PAGAR, checkout_token: `TOKEN${sku_id}`,
 });
 const PRODUTOS = [produto(970001, "Pacote Um", 200), produto(970002, "Pacote Dois", 360), produto(970003, "Pacote Três", 640)];
+const VIDEOS = "https://videos.loja-exemplo.com.br";
+const PONTO = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 390, height: 800 } });
 test.describe.configure({ mode: "serial" });
@@ -53,8 +55,12 @@ async function semear(): Promise<void> {
       .select("tenant_id"),
   );
   await gravar();
+  const foto = (nome: string) => ({ midia: `e2e-oferta-${nome}`, alt: "Foto de exemplo" });
   const conteudo = {
     ...modeloOferta.exemplo,
+    loja_video: `${VIDEOS}/loja.mp4`, loja_capa: foto("loja"), loja_video_titulo: "Por onde entrar", loja_video_texto: "Rua de Exemplo, 10",
+    loja_video_botao: "Ver as opções",
+    cliente_video: `${VIDEOS}/cliente.mp4`, cliente_capa: foto("cliente"), cliente_capa_mini: foto("mini"),
     kits: [
       ...PRODUTOS.map((p, i) => ({ produtos: [String(p.sku_id)], nome: p.name, pecas: String(20 * (i + 1)) })),
       { produtos: [String(PRODUTOS[0]!.sku_id), String(PRODUTOS[1]!.sku_id)], nome: "Os dois juntos", pecas: "60" },
@@ -83,6 +89,8 @@ test.beforeEach(async ({ page }) => {
   test.skip(!TEM_BANCO, "precisa do banco de teste (E2E_SUPABASE_URL e a chave service_role)");
   await gravar();
   await page.route(`https://${PAGAR}/**`, (r) => r.fulfill({ contentType: "text/html", body: "<!doctype html><title>Pagamento</title>" }));
+  await page.route(/\/(_next\/image|api\/p\/media)/, (r) => r.fulfill({ contentType: "image/png", body: PONTO }));
+  await page.route(`${VIDEOS}/**`, (r) => r.fulfill({ contentType: "video/mp4", body: Buffer.alloc(32) }));
 });
 
 const ficha = (page: Page, nome: string) => page.locator("article.ficha", { has: page.getByRole("heading", { name: nome, exact: true }) });
@@ -162,6 +170,31 @@ test("a sacola pela rota de verdade: soma, confere antes de pagar e diz o que ac
   await page.goto(PAGINA);
   await expect(ficha(page, "Pacote Um")).toContainText("Acabou");
   await expect(direto(page, "Pacote Um")).toHaveCount(0);
+});
+
+test("vídeos: a capa pequena toca o do cliente onde ele está; o da loja abre com a capa e o botão dele leva às opções", async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { tocou: string[] };
+    w.tocou = [];
+    const anotar = (feito: string) => function (this: HTMLMediaElement) { w.tocou.push(`${feito} ${this.closest("[id]")!.id}`); return Promise.resolve(); };
+    HTMLMediaElement.prototype.play = anotar("toca");
+    HTMLMediaElement.prototype.pause = anotar("para");
+  });
+  const tocou = () => page.evaluate(() => (window as unknown as { tocou: string[] }).tocou);
+  await page.goto(PAGINA);
+  await expect(page.locator(".player video[poster]")).toHaveCount(0);
+  await page.getByRole("link", { name: "Ver o vídeo de um cliente" }).click();
+  await expect(page.locator("#video")).toBeInViewport({ ratio: 0.9 });
+  expect(await tocou()).toEqual(["toca video"]);
+
+  await page.getByRole("button", { name: "Ver o vídeo da loja" }).click();
+  const janela = page.getByRole("dialog", { name: "Por onde entrar" });
+  await expect(janela).toContainText("Rua de Exemplo, 10");
+  await expect(janela.locator("video")).toHaveAttribute("poster", /e2e-oferta-loja/);
+  await janela.getByRole("button", { name: "Ver as opções" }).click();
+  await expect(janela).toBeHidden();
+  await expect.poll(tocou).toEqual(["toca video", "toca v-loja", "para v-loja"]);
+  await expect.poll(() => page.locator("#kits").evaluate((el) => Math.abs(Math.round(el.getBoundingClientRect().top)))).toBeLessThanOrEqual(2);
 });
 
 test("frete na chamada: a opção escolhida vai inteira, com a quantidade da ficha, em 360 px", async ({ page }) => {

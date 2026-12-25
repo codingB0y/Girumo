@@ -17,7 +17,7 @@ import { EXEMPLO } from "./exemplo";
 import { ICONE_DO_MENU, ICONE_DO_WHATSAPP, ICONES_DOS_PASSOS, SIMBOLOS } from "./icones";
 import { agruparPorProduto, porCategoria, reais, valorEmReais, type Cartao, linhaDoSku, pecasDe } from "./produtos";
 import { SCRIPT } from "./script";
-import { atalhosDaLoja, listaDeAtalhos } from "../loja";
+import { atalhosDaLoja, CAMPO_TEXTO_GAVETA, listaDeAtalhos } from "../loja";
 import { ICONE_DA_SACOLA } from "../loja/icones";
 import { SCRIPT_DO_CONTADOR } from "../sacola/contador.gerado";
 
@@ -119,10 +119,11 @@ function topo(c: ContextoDaPagina, temOQueVender: boolean): string {
   const links = itens(c, "menu").flatMap((i) => {
     const link = valorDe(i, "link") as ValorDeLink | null;
     const nome = texto(i, "texto");
-    return nome && link && (c.modo === "previa" || destinoDoLink(c, link)) ? [{ link, nome }] : [];
+    const naGaveta = textoCru(i, "texto_gaveta").trim() ? texto(i, "texto_gaveta") : nome;
+    return nome && link && (c.modo === "previa" || destinoDoLink(c, link)) ? [{ link, nome, naGaveta }] : [];
   });
   const botao = textoCru(c.conteudo, "botao_topo");
-  const itensDaGaveta = links.map((l, i) => (i ? ancora(c, l.link, {}, l.nome) : ancora(c, l.link, { classe: "cab-forte" }, `${l.nome} <i aria-hidden="true">→</i>`)));
+  const itensDaGaveta = links.map((l, i) => (i ? ancora(c, l.link, {}, l.naGaveta) : ancora(c, l.link, { classe: "cab-forte" }, `${l.naGaveta} <i aria-hidden="true">→</i>`)));
   const gaveta = (itensDaGaveta[0] ?? "") + listaDeAtalhos(c, atalhosDaLoja(c)) + itensDaGaveta.slice(1).join("");
   const menu = `<details class="cab-menu"><summary aria-label="Abrir o menu">${ICONE_DO_MENU}</summary><nav class="cab-gaveta" aria-label="Menu da loja">${gaveta}${zap(c, "cab-zap-largo", `${ICONE_DO_WHATSAPP}<span>Falar com a loja no WhatsApp</span>`)}</nav></details>`;
   const idDoLogo = logoSobre(c.marca, { principalDe: CSS });
@@ -389,7 +390,7 @@ export const modeloCatalogo: Modelo = {
       campos: [
         {
           id: "menu", nome: "Menu", tipo: "lista", min: 0, max: 6, opcional: true,
-          item: [{ id: "texto", nome: "Nome", tipo: "texto", max: 30 }, { id: "link", nome: "Leva para", tipo: "link" }],
+          item: [{ id: "texto", nome: "Nome", tipo: "texto", max: 30 }, CAMPO_TEXTO_GAVETA, { id: "link", nome: "Leva para", tipo: "link" }],
         },
         { id: "botao_topo", nome: "Botão do WhatsApp", tipo: "texto", max: 24 },
         { id: "mensagem_geral", nome: "Mensagem do botão", tipo: "texto", max: 200 },

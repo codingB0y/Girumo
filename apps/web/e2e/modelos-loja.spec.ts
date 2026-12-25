@@ -69,6 +69,7 @@ async function semear(): Promise<void> {
     ...modeloLoja.exemplo,
     oferta_foto: foto(1), loja_banner_foto: foto(2), envio_foto: foto(3), loja_capa: foto(4),
     prova_prints: [{ foto: foto(5), nome: "Cliente" }],
+    loja_video: "https://videos.loja-exemplo.com.br/loja.mp4", loja_video_titulo: "Como chegar", loja_duracao: "", loja_video_rodape: "Centro da cidade",
     destaque_produtos: [P, M, G, SHORT, BONE, MEIA],
     prateleiras: [
       { titulo: "Acessórios", menu: "Acessórios", produtos: [MOCHILA] },
@@ -184,6 +185,18 @@ test("destaques: com movimento reduzido não giram nunca", async ({ page }) => {
   await page.goto(PAGINA);
   await page.clock.runFor(30_000);
   expect(await parada(page)).toBe(0);
+});
+
+test("vídeo da loja: a capa entra no toque, e o rodapé com o nome dela cabe na tela", async ({ page }) => {
+  await page.route("https://videos.loja-exemplo.com.br/**", (r) => r.fulfill({ contentType: "video/mp4", body: Buffer.alloc(32) }));
+  await page.goto(PAGINA);
+  const janela = page.getByRole("dialog", { name: "Como chegar" });
+  await expect(page.locator("#v-loja video[poster]")).toHaveCount(0);
+  await page.getByRole("button", { name: "Assistir: Como chegar" }).click();
+  await expect(janela.locator("video")).toHaveAttribute("poster", /e2e-loja-4/);
+  await expect(janela.getByText("Centro da cidade")).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Escape");
+  await expect(janela).toBeHidden();
 });
 
 test("produto com tamanhos: o escolhido é o que vai no link; o esgotado pergunta quando volta", async ({ page }) => {
