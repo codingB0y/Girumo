@@ -19,7 +19,9 @@ const produto = (sku: string, o: Partial<ProdutoNaPagina> = {}): ProdutoNaPagina
 const PRODUTOS = [produto("101"), produto("102")];
 
 /** O exemplo do modelo com o produto 101 nos campos de produto e a linha dada no campo de detalhes. */
-function pagina(id: IdDoModelo, linha: Record<string, unknown>, campoDaLinha: string): string {
+function pagina(
+  id: IdDoModelo, linha: Record<string, unknown>, campoDaLinha: string, mais: readonly object[] = [], antes: object | null = null,
+): string {
   const modelo = MODELOS_PRONTOS[id]!.modelo as Modelo;
   const com = (campos: readonly Campo[], dono: Conteudo): Conteudo => {
     const novo: Conteudo = { ...dono };
@@ -32,7 +34,8 @@ function pagina(id: IdDoModelo, linha: Record<string, unknown>, campoDaLinha: st
   };
   const conteudo = com(modelo.partes.flatMap((p) => p.campos), modelo.exemplo);
   // O produto da linha é a OUTRA variação: o empréstimo entre variações tem de valer.
-  conteudo[campoDaLinha] = id === "quiz" ? [{ produto: ["101"], ...linha }] : ([{ produto: ["102"], ...linha }] as Conteudo[string]);
+  const daLinha = { produto: [id === "quiz" ? "101" : "102"], ...linha };
+  conteudo[campoDaLinha] = [...(antes ? [antes] : []), daLinha, ...mais] as Conteudo[string];
   const contexto = montarContexto({
     modelo, modo: "publica", conteudo, marca: lerMarca({ nome: "Loja Exemplo", whatsapp: "11900000001" }),
     lugar: { uso: "girumo", loja: "loja-exemplo" }, escondidas: [], produtos: PRODUTOS,
@@ -88,4 +91,36 @@ test("quiz: o cartão do resultado usa a foto do produto indicado", () => {
 test("catálogo: a linha de detalhes não exige o número de peças", () => {
   const extras = MODELOS_PRONTOS.catalogo!.modelo.partes.flatMap((p) => p.campos).find((c) => c.id === "extras") as Extract<Campo, { tipo: "lista" }>;
   assert.equal(extras.item.find((c) => c.id === "pecas")!.opcional, true);
+});
+
+test("o selo da página vai até 40 letras, como o do produto", () => {
+  for (const id of ["catalogo", "inicio"] as const) {
+    const extras = MODELOS_PRONTOS[id]!.modelo.partes.flatMap((p) => p.campos).find((c) => c.id === "extras") as Extract<Campo, { tipo: "lista" }>;
+    assert.equal((extras.item.find((c) => c.id === "selo") as Extract<Campo, { tipo: "texto" }>).max, 40);
+  }
+});
+
+test("quiz: dois pedidos do mesmo produto têm cada um a sua foto", () => {
+  const outra = { midia: Buffer.from("loja/outra.jpg").toString("base64url"), alt: "Outra" };
+  const html = pagina("quiz", { foto: FOTO, quantidade: "1" }, "indicados", [{ produto: ["101"], quantidade: "3", foto: outra }]);
+  const cartoes = [...html.matchAll(/<article class="kit-card"[\s\S]*?<\/article>/g)].map((m) => m[0]);
+  assert.ok(cartoes[0]!.includes(NO_HTML));
+  assert.ok(cartoes[1]!.includes(encodeURIComponent(`/api/p/media/${outra.midia}`)));
+});
+
+for (const id of ["loja", "inicio"] as const) {
+  test(`${id}: uma linha só com a foto não tira a quantidade nem o destaque emprestados`, () => {
+    const html = pagina(id, { quantidade: "30 peças", destaque: true }, "extras", [], { produto: ["101"], foto: FOTO });
+    assert.match(html, /30 peças/);
+    assert.match(html, /class="(selo campeao|vend-selo top)"/);
+  });
+
+  test(`${id}: o foco escolhido na foto vale no cartão`, () => {
+    const css = MODELOS_PRONTOS[id]!.modelo.css;
+    assert.doesNotMatch(css, /(?<!:where\()\.(vend-foto|cartao \.filme) img\{[^}]*object-position/);
+  });
+}
+
+test("selo só com espaços não apaga o do produto", () => {
+  assert.match(pagina("catalogo", { selo: "   " }, "extras"), /Selo do produto/);
 });

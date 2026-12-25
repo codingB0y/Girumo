@@ -350,7 +350,7 @@ export const modeloCatalogo: Modelo = {
             { id: "produto", nome: "Produto", tipo: "produtos", min: 1, max: 1, papel: "dados" },
             { id: "pecas", nome: "Quantas peças vêm", tipo: "texto", max: 6, opcional: true },
             { id: "foto", nome: "Foto do cartão nesta página", ajuda: "Vazio: a primeira foto do produto.", tipo: "foto", proporcao: [20, 21], minimo: [576, 600], opcional: true },
-            { id: "selo", nome: "Selo nesta página", ajuda: "No cartão daqui, no lugar do selo do produto.", tipo: "texto", max: 30, opcional: true },
+            { id: "selo", nome: "Selo nesta página", ajuda: "No cartão daqui, no lugar do selo do produto.", tipo: "texto", max: 40, opcional: true },
             { id: "unidade", nome: "Embaixo do preço", tipo: "texto", max: 30, opcional: true },
             { id: "revenda", nome: "Preço de revenda sugerido", tipo: "texto", max: 12, opcional: true, promessa: true },
             { id: "revenda_rotulo", nome: "Depois do preço de revenda", tipo: "texto", max: 16, opcional: true },

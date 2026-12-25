@@ -13,7 +13,7 @@ import { valorDe } from "../campos";
 import { ICONE_DO_MENU, ICONE_DO_WHATSAPP, SIMBOLOS } from "../catalogo/icones";
 import { agruparPorProduto, pecasDe, reais, type Cartao } from "../catalogo/produtos";
 import {
-  ancora, destinoDoLink, imagemDaFoto, imagemDoProduto, fotoDoCartao, itens, ligado, logoDoInicio, parte, produtosDoCampo, texto,
+  ancora, destinoDoLink, imagemDaFoto, imagemDoProduto, fotoDoCartao, ligadoNaLinha, textoDaLinha, itens, ligado, logoDoInicio, parte, produtosDoCampo, texto,
   textoComQuebras, textoCru, videoDoCampo,
 } from "../partes";
 import { precoDeVenda } from "../sacola/conferir";
@@ -36,18 +36,17 @@ const ESTILOS: Readonly<Record<string, string>> = { claro: "", branco: " branca"
  * dividem este preço.
  */
 function extraDe(c: ContextoDaPagina, p: Cartao): ItemDeLista {
-  const de = (skus: readonly string[]) =>
-    itens(c, "extras").find((e) => {
-      const escolhido = valorDe(e, "produto");
-      return Array.isArray(escolhido) && skus.includes(escolhido[0] as string);
-    }) ?? {};
-  const deste = de([p.sku]);
-  const doProduto = de(p.skus);
+  const deste = itens(c, "extras").find((e) => {
+    const escolhido = valorDe(e, "produto");
+    return Array.isArray(escolhido) && escolhido[0] === p.sku;
+  }) ?? {};
+  // Campo a campo: uma linha só com a foto não tira o que outra variação disse.
+  const skus = [p.sku, ...p.skus];
   return {
     ...deste,
-    quantidade: textoCru(deste, "quantidade") || textoCru(doProduto, "quantidade"),
-    duracao: textoCru(deste, "duracao") || textoCru(doProduto, "duracao"),
-    destaque: ligado(deste, "destaque") || ligado(doProduto, "destaque"),
+    quantidade: textoDaLinha(c, skus, "quantidade"),
+    duracao: textoDaLinha(c, skus, "duracao"),
+    destaque: ligadoNaLinha(c, skus, "destaque"),
   };
 }
 

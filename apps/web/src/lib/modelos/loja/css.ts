@@ -147,7 +147,7 @@ ${CSS_DA_BASE}
 .grade{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 12px;margin:18px 0 0;padding:0;list-style:none}
 .cartao{display:flex;flex-direction:column;min-width:0}
 .cartao .filme{aspect-ratio:4/5;border:0;border-radius:16px;box-shadow:0 14px 26px -16px rgb(8 22 40 / .6)}
-.cartao .filme img{object-position:50% 28%}
+:where(.cartao .filme img){object-position:50% 28%}
 .dur{position:absolute;left:8px;top:8px;display:inline-flex;align-items:center;gap:6px;padding:4px 9px 4px 4px;border-radius:999px;background:rgb(8 22 40 / .8);color:#fff;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
 .dur i{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--laranja);color:var(--tinta-btn);font-size:9px;font-style:normal;transition:transform .2s var(--ease)}
 .cartao .filme:hover .dur i{transform:scale(1.1)}

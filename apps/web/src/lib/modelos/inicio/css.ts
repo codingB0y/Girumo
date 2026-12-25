@@ -169,7 +169,8 @@ footer p{margin:0 0 4px}
 .vend:nth-child(2){transition-delay:.12s}
 .vend:nth-child(3){transition-delay:.24s}
 .vend-foto{grid-row:1 / 3;display:block;border-radius:14px;overflow:hidden;background:var(--gelo)}
-.vend-foto img{width:100%;height:100%;aspect-ratio:4/5;object-fit:cover;object-position:50% 28%}
+.vend-foto img{width:100%;height:100%;aspect-ratio:4/5;object-fit:cover}
+:where(.vend-foto img){object-position:50% 28%}
 .vend-tag{padding:12px 12px 12px;border-radius:12px;background:var(--kraft);color:var(--tinta)}
 .vend-selo{font-size:10.5px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--carimbo)}
 .vend-selo.top{display:inline-block;padding:3px 8px;border-radius:6px;background:var(--noite);color:var(--claro);letter-spacing:.1em}

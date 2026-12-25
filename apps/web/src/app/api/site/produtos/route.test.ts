@@ -270,3 +270,9 @@ test("vitrine: nome longo, foto repetida, foto demais ou endereço no lugar do i
   }
   assert.equal(escritas("store_products").length, 0);
 });
+
+test("vitrine: selo de 40 letras passa e de 41 é recusado", async () => {
+  banco["POST /rest/v1/rpc/journey_product_showcase"] = [200, {}];
+  assert.equal((await patch({ selo: "x".repeat(40) })).status, 200);
+  assert.equal((await patch({ selo: "x".repeat(41) })).status, 400);
+});

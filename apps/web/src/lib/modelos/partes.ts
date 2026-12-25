@@ -57,8 +57,13 @@ function linhaQueDiz(c: ContextoDaPagina, campo: string, skus: readonly string[]
 
 /** O texto da linha deste produto, "" sem ele. */
 export function textoDaLinha(c: ContextoDaPagina, skus: readonly string[], id: string, campo = "extras"): string {
-  const i = linhaQueDiz(c, campo, skus, (l) => textoCru(l, id) !== "");
+  const i = linhaQueDiz(c, campo, skus, (l) => textoCru(l, id).trim() !== "");
   return i < 0 ? "" : textoCru((valorDe(c.conteudo, campo) as ItemDeLista[])[i]!, id);
+}
+
+/** A opção de alguma linha deste produto está ligada. */
+export function ligadoNaLinha(c: ContextoDaPagina, skus: readonly string[], id: string, campo = "extras"): boolean {
+  return linhaQueDiz(c, campo, skus, (l) => ligado(l, id)) >= 0;
 }
 
 /**
