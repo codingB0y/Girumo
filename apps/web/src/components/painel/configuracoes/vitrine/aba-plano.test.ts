@@ -73,6 +73,14 @@ test("assinatura paga cancelada no portal diz até quando vale e nunca Renova em
   assert.match(h, /Gerenciar cobrança/);
 });
 
+test("boleto emitido diz que o acesso está liberado e nunca Renova em", () => {
+  const h = html({ estado: "pending_payment", recado: subscriptionNotice("pending_payment", FIM) });
+  assert.match(h, />Ativa</);
+  assert.match(h, /Boleto emitido — seu acesso já está liberado\. Confirmamos assim que o pagamento compensar\./);
+  // O dinheiro ainda não caiu: anunciar renovação diz que já está pago.
+  assert.doesNotMatch(h, /Renova em/);
+});
+
 test("erro do checkout chega à tela (409 de quem está no teste)", () => {
   const msg = "Você está no teste grátis. Para trocar de plano, use Gerenciar cobrança em Configurações › Plano.";
   const h = html({ estado: "trial", erro: msg });

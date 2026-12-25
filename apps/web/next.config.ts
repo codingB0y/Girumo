@@ -20,6 +20,12 @@ const EVAL_IN_DEV = process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : 
  */
 const CDN_DOS_ANEXOS = "https://lookaside.fbsbx.com";
 
+/**
+ * Mídia no Cloudflare R2 (MEDIA_STORAGE=r2, `src/lib/r2.ts`): o browser sobe o arquivo direto por URL
+ * pré-assinada neste host (connect-src) e o link assinado de leitura também aponta para ele.
+ */
+const R2_MIDIA = "https://*.r2.cloudflarestorage.com";
+
 const securityHeaders = [
   { key: "X-Frame-Options", value: "DENY" },
   { key: "X-Content-Type-Options", value: "nosniff" },
@@ -39,12 +45,12 @@ const securityHeaders = [
       "style-src 'self' 'unsafe-inline'",
       // images.yampi.me: fotos dos produtos (tela Produtos e prévia do editor, que herda esta CSP).
       // i.ytimg.com: a capa do vídeo no editor das páginas-modelo (o campo de vídeo é um link do YouTube).
-      `img-src 'self' data: blob: https://*.supabase.co https://images.yampi.me https://i.ytimg.com ${CDN_DOS_ANEXOS}`,
+      `img-src 'self' data: blob: https://*.supabase.co ${R2_MIDIA} https://images.yampi.me https://i.ytimg.com ${CDN_DOS_ANEXOS}`,
       // media-src não existia (caía no default-src 'self'): vídeo/áudio do Instagram e a prévia local (blob:) do envio.
       // https://*.supabase.co: o vídeo do bloco Foto ou vídeo, por link assinado do Storage da loja.
-      `media-src 'self' blob: https://*.supabase.co ${CDN_DOS_ANEXOS}`,
+      `media-src 'self' blob: https://*.supabase.co ${R2_MIDIA} ${CDN_DOS_ANEXOS}`,
       "font-src 'self'",
-      `connect-src 'self' https://*.supabase.co https://api.stripe.com wss://*.supabase.co ${SENTRY_CSP_HOST}`,
+      `connect-src 'self' https://*.supabase.co ${R2_MIDIA} https://api.stripe.com wss://*.supabase.co ${SENTRY_CSP_HOST}`,
       // player.vimeo.com: vídeo real do bazar Mega Stock no case da /lp
       // 'self': a prévia do editor de LP embute /painel/pages/preview (mesma origem)
       // PUBLIC_SITE_HOST: a prévia do Chat do site embute o documento de teste do www (frame-ancestors do PR 4)
@@ -86,9 +92,9 @@ const previewFrameHeaders = [
       "default-src 'self'",
       `script-src 'self' 'unsafe-inline'${EVAL_IN_DEV}`,
       "style-src 'self' 'unsafe-inline'",
-      "img-src 'self' data: blob: https://*.supabase.co",
+      `img-src 'self' data: blob: https://*.supabase.co ${R2_MIDIA}`,
       "font-src 'self'",
-      `connect-src 'self' https://*.supabase.co wss://*.supabase.co ${SENTRY_CSP_HOST}`,
+      `connect-src 'self' https://*.supabase.co ${R2_MIDIA} wss://*.supabase.co ${SENTRY_CSP_HOST}`,
       "frame-src https://www.youtube-nocookie.com https://player.vimeo.com",
       "frame-ancestors 'self'",
       "object-src 'none'",

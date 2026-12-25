@@ -24,10 +24,10 @@ export type PropsDoPlano = {
   codigo: string | null;
   /** Cruzado com o estado da assinatura, não lido do `plan_id`. */
   vigente: boolean;
-  /** Frase do estado (`subscriptionNotice`): vale quando a assinatura não concede acesso e quando foi cancelada no portal. */
+  /** Frase do estado (`subscriptionNotice`): vale quando a assinatura não concede acesso, quando foi cancelada no portal e com boleto a compensar. */
   recado: string | null;
   renovaEm: string | null;
-  /** De `subscriptionAccess`. Teste grátis e cancelamento no portal mudam a tela. */
+  /** De `subscriptionAccess`. Teste grátis, cancelamento no portal e boleto a compensar mudam a tela. */
   estado: SubscriptionState | null;
   /** Preço do plano: no teste, é o valor da 1ª cobrança. */
   precoCents: number | null;
@@ -47,7 +47,8 @@ export type PropsDoPlano = {
  * Teste nunca diz "Renova em" — o cliente acharia que já está pagando — e mostra
  * data e valor da 1ª cobrança, o aviso que as bandeiras exigem para teste com
  * cartão. Teste ou assinatura cancelados no portal terminam sem cobrar: a linha
- * é o recado, que diz exatamente isso, e nunca anuncia a cobrança.
+ * é o recado, que diz exatamente isso, e nunca anuncia a cobrança. Boleto emitido
+ * também é o recado: libera o plano, mas renovar é promessa de quem já pagou.
  */
 function linhaDoEstado(
   estado: SubscriptionState | null,
@@ -58,6 +59,7 @@ function linhaDoEstado(
 ): string {
   if (estado === "trial_canceled") return recado ?? "Teste cancelado — termina sem cobrança.";
   if (estado === "canceling") return recado ?? "Assinatura cancelada — sem nova cobrança.";
+  if (estado === "pending_payment") return recado ?? "Boleto emitido — seu acesso já está liberado.";
   if (estado === "trial") {
     if (!renova) return recado ?? "Teste grátis ativo.";
     // "/mês" como a faixa e o modal: "R$ 297" sozinho lê como cobrança única.
