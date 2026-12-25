@@ -41,6 +41,7 @@ function semDestino(campo: Campo, valor: unknown, d: Destinos & { modelo: Modelo
   if (d.modelo.id === "quiz" && campo.id === "quantidade") {
     return /^\s*([1-9]\d?)?\s*$/.test(valor as string) ? null : "Escreva só o número, de 1 a 99.";
   }
+  if (d.modelo.id === "quiz" && campo.id === "minimo") return /^\s*\d*\s*$/.test(valor as string) ? null : "Escreva só o número, sem letras.";
   if (campo.tipo === "campanha") return Object.hasOwn(d.grupos, valor as string) ? null : SEM_GRUPO;
   if (campo.tipo === "chat") {
     return d.chats.includes(valor as string) ? null : "Esse chat não existe mais. Escolha um chat do site da loja.";
