@@ -19,8 +19,9 @@ import { acharLoja, paginaDeCima } from "../rota-publica";
 
 /**
  * `GET /api/p/site/vistos?pagina=<endereço>` → `{ agora, hoje }`: quantas pessoas viram o produto daquela página. A loja
- * e o produto saem do endereço publicado, nunca de um id mandado. Abaixo do piso o número sai como 0, para ninguém ler
- * por aqui o movimento de uma loja pequena. Toda recusa ou falha responde os mesmos zeros.
+ * e o produto saem do endereço publicado, nunca de um id mandado. Só sai o número da frase que a loja escreveu. Abaixo
+ * do piso ele sai como 0, para quem só olha não ler o movimento de uma loja pequena (quem inventa visitantes na porta de
+ * coleta passa do piso: isso se fecha lá, não aqui). Toda recusa ou falha responde os mesmos zeros.
  */
 
 const PISO_AGORA = 3;
@@ -52,30 +53,40 @@ const DEPS = {
 };
 export type DepsDosVistos = typeof DEPS;
 
-const responder = (vistos: Vistos) =>
-  Response.json(vistos, { headers: { "cache-control": "public, max-age=60", "x-robots-tag": "noindex" } });
+// `private`: a recusa ou o limite de um visitante não pode virar a resposta dos outros numa CDN.
+const responder = (vistos: Vistos, guardar: boolean) =>
+  Response.json(vistos, { headers: { "cache-control": guardar ? "private, max-age=60" : "no-store", "x-robots-tag": "noindex" } });
 
-async function ler(req: Request, deps: DepsDosVistos): Promise<Vistos> {
-  if (!deps.comBanco() || req.headers.get("sec-fetch-site") === "cross-site") return ZEROS;
+/** null = recusado: os zeros, sem guardar no navegador. */
+async function ler(req: Request, deps: DepsDosVistos): Promise<Vistos | null> {
+  if (!deps.comBanco() || req.headers.get("sec-fetch-site") === "cross-site") return null;
   const ip = hashIp(req) ?? "sem-ip";
-  if (await deps.limitar(`vistos-ip:${ip}`, 60, MINUTO)) return ZEROS;
+  if (await deps.limitar(`vistos-ip:${ip}`, 60, MINUTO)) return null;
 
   const endereco = new URL(req.url).searchParams.get("pagina") ?? "";
   const url = endereco.length <= ENDERECO_MAX ? paginaDoPedido(endereco, req.headers.get("host") ?? "") : null;
   const partes = url && pedacos(url);
-  if (!partes || !caminhoValido(partes.caminho)) return ZEROS;
+  if (!partes || !caminhoValido(partes.caminho)) return null;
   const loja = await acharLoja(req, partes.primeiro, partes.caminho, deps);
   // Endereço que é página por si não é produto.
-  if (!loja || Object.hasOwn(loja.mapa.paginas, partes.caminho)) return ZEROS;
+  if (!loja || Object.hasOwn(loja.mapa.paginas, partes.caminho)) return null;
   const deCima = await paginaDeCima(loja, partes.caminho, deps);
-  if (!deCima || deCima === "pausada" || deCima.pagina.modelo !== "produto") return ZEROS;
+  if (!deCima || deCima === "pausada" || deCima.pagina.modelo !== "produto") return null;
+
+  const { conteudo } = deCima.pagina.publicada;
+  const escrita = (campo: string) => String(conteudo[campo] ?? "").trim() !== "";
+  const agora = escrita("status_agora");
+  const hoje = escrita("status_hoje");
+  if (!agora && !hoje) return null;
+  // O corte é na saída, não no que fica guardado: a mudança da loja vale na hora.
+  const soAsEscritas = (v: Vistos): Vistos => ({ agora: agora ? v.agora : 0, hoje: hoje ? v.hoje : 0 });
 
   const { tenantId } = loja;
   const chave = `${tenantId}\n${deCima.filho}`;
   const guardado = deps.memoria.get(chave);
-  if (guardado && guardado.ate > deps.agora()) return guardado.vistos;
+  if (guardado && guardado.ate > deps.agora()) return soAsEscritas(guardado.vistos);
   // Só quem vai ao banco gasta o teto da loja.
-  if (await deps.limitar(`vistos:${tenantId}`, 600, MINUTO)) return ZEROS;
+  if (await deps.limitar(`vistos:${tenantId}`, 600, MINUTO)) return null;
 
   let vistos = ZEROS;
   if (await deps.ligada(tenantId)) {
@@ -90,15 +101,16 @@ async function ler(req: Request, deps: DepsDosVistos): Promise<Vistos> {
   // Guarda também o zero: slug inventado não vira consulta a cada pedido.
   if (deps.memoria.size >= GUARDADAS_MAX) deps.memoria.delete(deps.memoria.keys().next().value as string);
   deps.memoria.set(chave, { vistos, ate: deps.agora() + VALIDADE_MS });
-  return vistos;
+  return soAsEscritas(vistos);
 }
 
 export async function verQuemViu(req: Request, deps: DepsDosVistos = DEPS): Promise<Response> {
   try {
-    return responder(await ler(req, deps));
+    const vistos = await ler(req, deps);
+    return responder(vistos ?? ZEROS, vistos !== null);
   } catch {
     // Sem a mensagem: o erro do banco pode trazer a linha inteira.
     console.error("[vistos] não contou");
-    return responder(ZEROS);
+    return responder(ZEROS, false);
   }
 }

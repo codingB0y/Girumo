@@ -106,12 +106,12 @@ async function semear(letra: keyof typeof LOJAS, produtos: ReturnType<typeof pro
   if (!existente[0]) ok(await banco.from("organizations").insert({ id: loja, tenant_id: loja, name: "Loja Exemplo", slug, status: "active" }).select("id"));
   ok(await banco.from("tenant_settings").upsert({ tenant_id: loja, site_enabled: true, journey_enabled: letra === "a" || letra === "e" || letra === "f" }, { onConflict: "tenant_id" }).select("tenant_id"));
   ok(await banco.from("site_settings").upsert({ tenant_id: loja, slug, brand: { nome: "Loja Exemplo", whatsapp: "11900000001" } }, { onConflict: "tenant_id" }).select("tenant_id"));
-  if (letra === "a") {
+  if (letra === "a" || letra === "e" || letra === "f") {
     const consent = {
       modo: "aviso", versao: 1, texto: "Esta loja de exemplo anota a sua visita. Podemos usar também para anúncios?",
       link: "https://loja-exemplo.com.br/privacidade", sem_visita: true, declarado_em: null, declarado_por: null,
     };
-    ok(await banco.from("journey_sites").upsert({ tenant_id: loja, site_key: CHAVE_DA_ETIQUETA, consent }, { onConflict: "tenant_id" }).select("tenant_id"));
+    ok(await banco.from("journey_sites").upsert({ tenant_id: loja, site_key: letra === "a" ? CHAVE_DA_ETIQUETA : `${CHAVE_DA_ETIQUETA.slice(0, -1)}${letra}`, consent }, { onConflict: "tenant_id" }).select("tenant_id"));
   }
   ok(await banco.from("store_products").upsert(produtos.map((p) => ({ tenant_id: loja, ...p })), { onConflict: "tenant_id,sku_id" }).select("sku_id"));
   await publicar(loja, "/produto", "produto", modeloProduto.versao, { ...conteudoDoProduto(produtos), ...(letra === "f" ? { status_agora: "" } : {}) });
@@ -602,17 +602,22 @@ test("quem viu: com 2 a linha não muda; com 3, a frase da meia hora, com o pont
 
 test("quem viu: a frase do dia a partir de 10", async ({ page }) => {
   await viram("f", NOVE.sku_id, 9);
-  expect(await abrirContando(page, "kit-nove", "f")).toEqual({ agora: 9, hoje: 0 });
+  expect(await abrirContando(page, "kit-nove", "f")).toEqual({ agora: 0, hoje: 0 });
   await expect(linha(page)).toHaveText("Disponível para envio");
   await viram("f", DEZ.sku_id, 10);
-  expect(await abrirContando(page, "kit-dez", "f")).toEqual({ agora: 10, hoje: 10 });
+  expect(await abrirContando(page, "kit-dez", "f")).toEqual({ agora: 0, hoje: 10 });
   await expect(linha(page)).toHaveText("10 pessoas viram este produto hoje");
 });
 
 test("quem viu: sem a Jornada não há número, e com a rota fora do ar a página segue igual", async ({ page }) => {
+  const pedidos: string[] = [];
+  page.on("request", (r) => r.url().includes("/api/p/site/vistos") && pedidos.push(r.url()));
   await viram("c", SO_DA_C.sku_id, 12);
-  expect(await abrirContando(page, "de-outra-loja", "c")).toEqual({ agora: 0, hoje: 0 });
+  expect((await page.goto(pagina("de-outra-loja", "c")))?.status()).toBe(200);
   await expect(linha(page)).toHaveText("Disponível para envio");
+  // O pedido sairia 1,2 s depois do `load`.
+  await page.waitForTimeout(2000);
+  expect(pedidos).toEqual([]);
 
   await page.route("**/api/p/site/vistos**", (r) => r.fulfill({ status: 503, contentType: "text/html", body: "fora" }));
   await abrirContando(page, "kit-solo").catch(() => undefined);

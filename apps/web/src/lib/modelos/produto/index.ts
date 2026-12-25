@@ -336,9 +336,9 @@ function fatos(c: ContextoDaPagina, marcas: Trocas): string {
 
 function capa(c: ContextoDaPagina, p: Produto | null, marcas: readonly Trocas[], daPagina: Trocas): string {
   if (!p) return parte(c, "capa", { tag: "section", classe: "hero" }, `<div class="in">${acabou(c)}</div>`);
-  // As frases de quem viu vão guardadas na linha de quem tem estoque: o script troca quando o número chega. Na prévia
-  // não há pedido.
-  const contados = c.modo === "previa" ? "" : (["agora", "hoje"] as const)
+  // As frases de quem viu vão guardadas na linha de quem tem estoque: o script troca quando o número chega. Sem a
+  // etiqueta (Jornada desligada, prévia) não há o que contar, e a página não muda.
+  const contados = !c.contaVisitas ? "" : (["agora", "hoje"] as const)
     .map((q) => (texto(c.conteudo, `status_${q}`) ? ` data-${q}="${texto(c.conteudo, `status_${q}`)}"` : ""))
     .join("");
   const status = porSku(p, (i) => {

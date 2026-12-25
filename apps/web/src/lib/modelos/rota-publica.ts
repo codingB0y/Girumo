@@ -425,6 +425,7 @@ export async function pagina(req: Request, loja: Loja, caminho: string, p: Pagin
     ...(pronto.modelo.comData && p.publicadaEm ? { datas: { publicadoEm: p.publicadaEm, atualizadoEm: p.publicadaEm } } : {}),
     modelo: pronto.modelo,
     modo: "publica",
+    contaVisitas: Boolean(medidor),
     conteudo: sorteio?.texto ? { ...conteudo, [sorteio.texto.campo]: sorteio.texto.valor } : conteudo,
     marca: loja.marca,
     lugar: loja.lugar,

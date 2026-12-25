@@ -41,6 +41,8 @@ export type EntradaDoContexto = {
   produtosDaLoja?: readonly ProdutoNaPagina[];
   url?: string | null;
   datas?: DatasDoArtigo | null;
+  /** A etiqueta da Jornada está nesta página (loja com ela ligada). */
+  contaVisitas?: boolean;
 };
 
 /** `produto` = o caminho da página de produto no ar (`paginaDeProdutoDaLoja`). */
@@ -156,6 +158,7 @@ export function montarContexto(e: EntradaDoContexto): ContextoDaPagina {
     produtosDaLoja: e.produtosDaLoja,
     url: e.url ?? null,
     datas: e.datas ?? null,
+    contaVisitas: e.contaVisitas ?? false,
   };
   contexto.moldura = e.modelo.moldura ? molduraDo(e, e.modelo.moldura) : contexto;
   return contexto;

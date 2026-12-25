@@ -33,10 +33,10 @@ const extra = (id: string, o: Record<string, unknown> = {}) => ({ produto: [id],
 
 type Cenario = {
   produtos?: ProdutoNaPagina[]; conteudo?: Conteudo; filho?: string | null; modo?: ModoDaPagina; marca?: Marca;
-  semLink?: boolean;
+  semLink?: boolean; contaVisitas?: boolean;
 };
 
-function contexto({ produtos = [sku("u1")], conteudo = { ...BASE, extras: [extra("u1")] }, filho = "kit-teste", modo = "publica", marca = MARCA, semLink = false }: Cenario = {}) {
+function contexto({ produtos = [sku("u1")], conteudo = { ...BASE, extras: [extra("u1")] }, filho = "kit-teste", modo = "publica", marca = MARCA, semLink = false, contaVisitas = true }: Cenario = {}) {
   const tabela = produtos.map((p) => ({
     sku: p.sku, nome: p.nome, foto: null, preco: p.preco, precoPromocional: p.precoPromocional, estoque: p.temEstoque ? 5 : 0,
     peso: null, altura: null, largura: null, comprimento: null,
@@ -44,7 +44,7 @@ function contexto({ produtos = [sku("u1")], conteudo = { ...BASE, extras: [extra
   }));
   const links = Object.fromEntries(produtos.flatMap((p) => conferirSacola([{ sku: p.sku, quantidade: 1 }], tabela, PAGINA).pagamentos.map((g) => [p.sku, g.url])));
   return montarContexto({
-    modelo: modeloProduto, modo, conteudo, marca, lugar: { uso: "girumo", loja: "loja-a" }, escondidas: [], produtos, filho,
+    modelo: modeloProduto, modo, conteudo, marca, lugar: { uso: "girumo", loja: "loja-a" }, escondidas: [], produtos, filho, contaVisitas,
     venda: modo === "previa" ? null : { sacola: "girumo_sacola_aaaaaaaa", links },
   });
 }
@@ -453,8 +453,10 @@ test("quem viu: sem linha de cima escrita o lugar fica guardado, e no esgotado n
   assert.doesNotMatch(esgotado, /data-agora|data-hoje/);
 });
 
-test("quem viu: a prévia do editor não leva as frases, então não há pedido", () => {
-  assert.doesNotMatch(corpo({ modo: "previa", conteudo: { ...BASE, ...CONTADOS } }), /data-agora|data-hoje/);
+test("quem viu: sem a etiqueta contando (Jornada desligada, prévia), a página é a de sem os campos", () => {
+  const conteudo = { ...BASE, status: "", ...CONTADOS };
+  assert.equal(corpo({ contaVisitas: false, conteudo }), corpo({ contaVisitas: false, conteudo: { ...semContados, status: "" } }));
+  assert.doesNotMatch(corpo({ modo: "previa", contaVisitas: false, conteudo }), /data-agora|data-hoje|class="status espera"/);
 });
 
 test("o exemplo traz as duas frases", () => {
