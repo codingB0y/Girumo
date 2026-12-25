@@ -27,8 +27,12 @@ const NAVEGADOR = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, li
 const FOTO = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 const NOME_TORTO = `Kit "Aspas" </script><img src=x onerror=alert(1)>`;
 
-/** `a`: Loja e Catálogo no ar. `b`: só o Catálogo. `c`: nenhum dos dois. `d`: páginas prontas desligadas. */
-const LOJAS = { a: "e2e-produto-a", b: "e2e-produto-b", c: "e2e-produto-c", d: "e2e-produto-d" } as const;
+/**
+ * `a`: Loja e Catálogo no ar. `b`: só o Catálogo. `c`: nenhum dos dois, e sem a Jornada. `d`: páginas prontas desligadas.
+ * `e` e `f`: com a Jornada, para contar quem viu (produtos que nenhum outro teste abre: o número fica 60 s guardado).
+ * A `f` não escreve a frase da meia hora.
+ */
+const LOJAS = { a: "e2e-produto-a", b: "e2e-produto-b", c: "e2e-produto-c", d: "e2e-produto-d", e: "e2e-produto-e", f: "e2e-produto-f" } as const;
 const pagina = (slug: string, loja: keyof typeof LOJAS = "a") => `/s/${LOJAS[loja]}/produto/${slug}`;
 
 type Extra = { product_id?: number; stock?: number; promo?: number; fotos?: number; showcase?: Record<string, unknown> };
@@ -57,6 +61,13 @@ const TORTOS = [
 ];
 /** Sem as peças: o preço comprido é o da etiqueta. */
 const CARO = produto(970601, "Kit Supercalifragilisticoexpialidocioso", "kit-caro", 12345.6);
+const DOIS = produto(970941, "Kit Duas Vistas", "kit-duas", 60);
+const TRES = [
+  produto(970942, "Kit Trio P", "kit-trio", 60, { product_id: 970942 }),
+  produto(970943, "Kit Trio M", "kit-trio", 65, { product_id: 970942 }),
+];
+const NOVE = produto(970951, "Kit Nove Vistas", "kit-nove", 60);
+const DEZ = produto(970952, "Kit Dez Vistas", "kit-dez", 60);
 const DA_A = [SOLO, ...VESTIDOS, ...ESGOTADO, SEM_FOTO, ...TORTOS, CARO];
 const SO_DA_C = produto(970901, "Produto de Outra Loja", "de-outra-loja", 50);
 
@@ -93,7 +104,7 @@ async function semear(letra: keyof typeof LOJAS, produtos: ReturnType<typeof pro
   const existente = ok(await banco.from("organizations").select("id").eq("slug", slug).limit(1));
   const loja: string = existente[0]?.id ?? randomUUID();
   if (!existente[0]) ok(await banco.from("organizations").insert({ id: loja, tenant_id: loja, name: "Loja Exemplo", slug, status: "active" }).select("id"));
-  ok(await banco.from("tenant_settings").upsert({ tenant_id: loja, site_enabled: true, journey_enabled: letra === "a" }, { onConflict: "tenant_id" }).select("tenant_id"));
+  ok(await banco.from("tenant_settings").upsert({ tenant_id: loja, site_enabled: true, journey_enabled: letra === "a" || letra === "e" || letra === "f" }, { onConflict: "tenant_id" }).select("tenant_id"));
   ok(await banco.from("site_settings").upsert({ tenant_id: loja, slug, brand: { nome: "Loja Exemplo", whatsapp: "11900000001" } }, { onConflict: "tenant_id" }).select("tenant_id"));
   if (letra === "a") {
     const consent = {
@@ -103,7 +114,7 @@ async function semear(letra: keyof typeof LOJAS, produtos: ReturnType<typeof pro
     ok(await banco.from("journey_sites").upsert({ tenant_id: loja, site_key: CHAVE_DA_ETIQUETA, consent }, { onConflict: "tenant_id" }).select("tenant_id"));
   }
   ok(await banco.from("store_products").upsert(produtos.map((p) => ({ tenant_id: loja, ...p })), { onConflict: "tenant_id,sku_id" }).select("sku_id"));
-  await publicar(loja, "/produto", "produto", modeloProduto.versao, conteudoDoProduto(produtos));
+  await publicar(loja, "/produto", "produto", modeloProduto.versao, { ...conteudoDoProduto(produtos), ...(letra === "f" ? { status_agora: "" } : {}) });
   for (const v of vitrines) {
     const modelo = v === "loja" ? modeloLoja : modeloCatalogo;
     await publicar(loja, `/${v}`, v, modelo.versao, modelo.exemplo);
@@ -118,6 +129,8 @@ test.beforeAll(async () => {
   await semear("b", [SOLO], ["catalogo"]);
   await semear("c", [SO_DA_C], []);
   await semear("d", [SOLO], []);
+  await semear("e", [DOIS, ...TRES], []);
+  await semear("f", [NOVE, DEZ], []);
 });
 
 let erros: string[] = [];
@@ -475,4 +488,73 @@ test.describe("prévia do editor", () => {
     }
     erros = erros.filter((e) => !/status of 403|Blocked autofocusing/.test(e));
   });
+});
+
+/** `n` visitantes diferentes viram o produto agora. Chaves fixas: rodar de novo só traz a hora para o presente. */
+async function viram(letra: keyof typeof LOJAS, sku: number, n: number, gravado = String(sku)): Promise<void> {
+  const loja: string = ok(await banco.from("organizations").select("id").eq("slug", LOJAS[letra]).limit(1))[0]!.id;
+  const chave = (i: number) => `${sku}${String(i).padStart(20, "0")}`;
+  const numeros = Array.from({ length: n }, (_v, i) => i + 1);
+  const agora = new Date().toISOString();
+  const visitantes = ok(await banco.from("journey_visitors")
+    .upsert(numeros.map((i) => ({ tenant_id: loja, visitor_key: chave(i) })), { onConflict: "tenant_id,visitor_key" }).select("id, visitor_key"));
+  const visitas = ok(await banco.from("journey_visits").upsert(
+    visitantes.map((v) => ({ tenant_id: loja, visitor_id: v.id, visit_key: v.visitor_key, surface: "site", kind: "direto", consent: "pode", origin: "etiqueta" })),
+    { onConflict: "tenant_id,visit_key" },
+  ).select("id, visit_key"));
+  ok(await banco.from("journey_events").upsert(
+    visitas.map((v) => ({ tenant_id: loja, visit_id: v.id, event_key: v.visit_key, kind: "produto", at: agora, host: "loja-exemplo.com.br", path: "/produto", product: gravado })),
+    { onConflict: "tenant_id,event_key" },
+  ).select("id"));
+}
+
+const linha = (page: Page) => visivel(page, ".hero .status");
+/** Abre e espera o número chegar. */
+async function abrirContando(page: Page, slug: string, letra: keyof typeof LOJAS = "a"): Promise<unknown> {
+  const resposta = page.waitForResponse((r) => r.url().includes("/api/p/site/vistos"));
+  expect((await page.goto(pagina(slug, letra)))?.status()).toBe(200);
+  return (await resposta).json();
+}
+
+test("quem viu: com 2 a linha não muda; com 3, a frase da meia hora, com o ponto pulsando e sem empurrar a página", async ({ page }) => {
+  await viram("e", DOIS.sku_id, 2);
+  expect(await abrirContando(page, "kit-duas", "e")).toEqual({ agora: 0, hoje: 0 });
+  await expect(linha(page)).toHaveText("Disponível para envio");
+  await expect(page.locator(".status.vivo")).toHaveCount(0);
+
+  // Com vários tamanhos a etiqueta grava o nome do produto, e não um SKU.
+  await viram("e", TRES[0]!.sku_id, 3, "Kit Trio");
+  const resposta = page.waitForResponse((r) => r.url().includes("/api/p/site/vistos"));
+  await page.goto(pagina("kit-trio", "e"));
+  const antes = (await page.locator(".vitrine").boundingBox())!.y;
+  expect(await (await resposta).json()).toEqual({ agora: 3, hoje: 0 });
+  await expect(linha(page)).toHaveText("3 pessoas abriram este produto na última meia hora");
+  await expect(linha(page)).toHaveClass(/\bvivo\b/);
+  expect((await page.locator(".vitrine").boundingBox())!.y).toBe(antes);
+  // O número é do produto: vale no outro tamanho.
+  await escolher(page, "M");
+  await expect(linha(page)).toHaveText("3 pessoas abriram este produto na última meia hora");
+  await semSobra(page);
+});
+
+test("quem viu: a frase do dia a partir de 10", async ({ page }) => {
+  await viram("f", NOVE.sku_id, 9);
+  expect(await abrirContando(page, "kit-nove", "f")).toEqual({ agora: 9, hoje: 0 });
+  await expect(linha(page)).toHaveText("Disponível para envio");
+  await viram("f", DEZ.sku_id, 10);
+  expect(await abrirContando(page, "kit-dez", "f")).toEqual({ agora: 10, hoje: 10 });
+  await expect(linha(page)).toHaveText("10 pessoas viram este produto hoje");
+});
+
+test("quem viu: sem a Jornada não há número, e com a rota fora do ar a página segue igual", async ({ page }) => {
+  await viram("c", SO_DA_C.sku_id, 12);
+  expect(await abrirContando(page, "de-outra-loja", "c")).toEqual({ agora: 0, hoje: 0 });
+  await expect(linha(page)).toHaveText("Disponível para envio");
+
+  await page.route("**/api/p/site/vistos**", (r) => r.fulfill({ status: 503, contentType: "text/html", body: "fora" }));
+  await abrirContando(page, "kit-solo").catch(() => undefined);
+  await expect(linha(page)).toHaveText("Disponível para envio");
+  await expect(comprar(page)).toBeVisible();
+  // O navegador anota o 503 no console; é a falha que o teste provocou.
+  erros = erros.filter((e) => !e.includes("503"));
 });

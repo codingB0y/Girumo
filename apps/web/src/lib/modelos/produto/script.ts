@@ -62,6 +62,28 @@ ${SCRIPT_DO_LACO}
     });
   });
 
+  // Quantas pessoas viram: um pedido só, depois que a página carregou. Nada espera por ele.
+  function contar() {
+    var vista = todos(".status[data-agora],.status[data-hoje]").filter(function (l) { return !l.closest("g-v[hidden]"); })[0];
+    if (!vista || !window.fetch) return;
+    fetch("/api/p/site/vistos?pagina=" + encodeURIComponent(location.origin + location.pathname))
+      .then(function (r) { return r.json(); })
+      .then(function (n) {
+        todos(".status").forEach(function (l) {
+          var agora = l.getAttribute("data-agora"), hoje = l.getAttribute("data-hoje"), frase = "", quantos = 0;
+          if (agora && n.agora >= 3) { frase = agora; quantos = n.agora; }
+          else if (hoje && n.hoje >= 10) { frase = hoje; quantos = n.hoje; }
+          if (!frase) return;
+          l.querySelector("span").textContent = frase.split("{n}").join(quantos);
+          l.classList.add("vivo");
+          l.classList.remove("espera");
+        });
+      })
+      .catch(function () {});
+  }
+  function depois() { setTimeout(contar, 1200); }
+  if (d.readyState === "complete") depois(); else window.addEventListener("load", depois);
+
   var barra = d.querySelector(".barra"), alvos = todos("[data-vigia]");
   if (!barra || !("IntersectionObserver" in window)) return;
   var vis = {};

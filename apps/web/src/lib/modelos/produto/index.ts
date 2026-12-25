@@ -336,7 +336,17 @@ function fatos(c: ContextoDaPagina, marcas: Trocas): string {
 
 function capa(c: ContextoDaPagina, p: Produto | null, marcas: readonly Trocas[], daPagina: Trocas): string {
   if (!p) return parte(c, "capa", { tag: "section", classe: "hero" }, `<div class="in">${acabou(c)}</div>`);
-  const status = texto(c.conteudo, "status");
+  // As frases de quem viu vão guardadas na linha de quem tem estoque: o script troca quando o número chega. Na prévia
+  // não há pedido.
+  const contados = c.modo === "previa" ? "" : (["agora", "hoje"] as const)
+    .map((q) => (texto(c.conteudo, `status_${q}`) ? ` data-${q}="${texto(c.conteudo, `status_${q}`)}"` : ""))
+    .join("");
+  const status = porSku(p, (i) => {
+    const dito = texto(c.conteudo, "status");
+    const frases = p.skus[i]!.temEstoque ? contados : "";
+    // Sem linha escrita, o lugar fica guardado: a frase que chega depois não empurra a página.
+    return dito || frases ? `<p class="status${dito ? "" : " espera"}"${frases}><i aria-hidden="true"></i><span>${dito}</span></p>` : "";
+  });
   const temEstoque = p.cartao.temEstoque;
   const nota = porSku(p, (i) =>
     comprar(c, p.skus[i]!.sku, { direto: true }, "x") && p.skus[i]!.temEstoque ? tag("p", ' class="sob"', frase(c, "nota_compra", marcas[i]!)) : "");
@@ -344,7 +354,7 @@ function capa(c: ContextoDaPagina, p: Produto | null, marcas: readonly Trocas[],
   const frete = porSku(p, (i) =>
     p.skus[i]!.temEstoque ? freteDasOpcoes(c, [{ nome: "", skus: [p.skus[i]!.sku] }], textoCru(c.conteudo, "frete_pergunta"), "Seu CEP") : "");
   return parte(c, "capa", { tag: "section", classe: "hero" },
-    `<div class="in">${status ? `<p class="status"><i aria-hidden="true"></i><span>${status}</span></p>` : ""}` +
+    `<div class="in">${status}` +
     `<div class="vitrine">${filme(c, p)}${etiqueta(c, p, marcas)}</div>${escolha(c, p, marcas)}` +
     `<div class="acao" data-vigia="topo">${acao}</div>${frete}${fatos(c, daPagina)}</div>`);
 }
@@ -524,6 +534,14 @@ const PARTES: readonly Parte[] = [
     id: "capa", nome: "Começo da página",
     campos: [
       t("status", "Linha de cima", 70, PROMESSA),
+      {
+        ...t("status_agora", "Linha de cima com gente olhando", 80),
+        ajuda: "{n} é o número, contado pela Girumo. Aparece a partir de 3 pessoas na última meia hora. Vazio: a linha não muda.",
+      },
+      {
+        ...t("status_hoje", "Linha de cima com o movimento do dia", 80),
+        ajuda: "{n} é o número, contado pela Girumo. Aparece a partir de 10 pessoas no dia. Vazio: a linha não muda.",
+      },
       t("video_titulo", "Nome do vídeo", 30),
       t("video_nota", "Ao lado da duração do vídeo", 30),
       t("etiqueta_total", "Antes do preço total na etiqueta", 30),

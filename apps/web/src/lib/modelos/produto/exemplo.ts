@@ -18,6 +18,8 @@ export const EXEMPLO: Conteudo = {
   mensagem_geral: "Olá! Estou vendo {produto} no site e queria ajuda.",
 
   status: "Disponível para envio",
+  status_agora: "{n} pessoas abriram este produto na última meia hora",
+  status_hoje: "{n} pessoas viram este produto hoje",
   video_titulo: "Ver por dentro",
   video_nota: "com som",
   etiqueta_total: "Preço do pacote",
