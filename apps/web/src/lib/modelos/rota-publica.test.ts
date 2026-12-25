@@ -125,6 +125,7 @@ function cenario(o: Cenario = {}) {
       return tenantId === A ? (o.parecidos ?? []) : [];
     },
     hostsDaLoja: async () => [],
+    brinde: async () => null,
     modelo: (id) =>
       id === "catalogo" ? { modelo: CATEGORIAS }
       : id === "loja" ? { modelo: modeloDaSacola }

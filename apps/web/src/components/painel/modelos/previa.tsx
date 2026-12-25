@@ -40,6 +40,7 @@ function htmlDaPrevia(p: Pick<Props, "modelo" | "resposta" | "conteudo" | "escon
     lugar: { uso: "girumo", loja: resposta.endereco ?? "loja" },
     escondidas,
     produtos: produtosVisiveis(p.produtos),
+    brinde: resposta.brinde,
     filho: p.filho,
     caminho: resposta.pagina.caminho,
     moldura: resposta.blog?.moldura,

@@ -19,6 +19,7 @@ import { ajustesDoSite } from "@/lib/stores/site-ajustes";
 import {
   excluirPagina, listarPaginas, listarRedirecionamentos, paginaDaLoja, publicadaDaPagina, salvarPagina,
 } from "@/lib/stores/site-paginas";
+import { lerBrindeDaLoja } from "@/lib/stores/store-product-sync";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -56,9 +57,9 @@ export async function GET(req: Request, { params }: Contexto): Promise<Response>
   try {
     const pagina = await paginaDaLoja(tenantId, id);
     if (!pagina) return naoAchou();
-    const doModelo = modeloPronto(pagina.modelo)?.modelo;
-    const doBlog = doModelo?.blog;
-    const [ajustes, campanhas, chats, paginas, redirecionamentos, publicada, dominios, blog, lojaNoAr] = await Promise.all([
+    const modelo = modeloPronto(pagina.modelo)?.modelo;
+    const doBlog = modelo?.blog;
+    const [ajustes, campanhas, chats, paginas, redirecionamentos, publicada, dominios, blog, lojaNoAr, brinde] = await Promise.all([
       ajustesDoSite(tenantId),
       campanhasDaLoja(tenantId),
       listarChats(tenantId),
@@ -69,12 +70,14 @@ export async function GET(req: Request, { params }: Contexto): Promise<Response>
       // Do cache das páginas públicas: a lista de artigos não é relida a cada abertura do editor.
       doBlog ? blogDaLoja(tenantId).then(({ artigos, moldura }) => ({ artigos, moldura })) : undefined,
       // Como na página pública: sem a Loja, o editor abre e a prévia mostra o que mostrava antes dela.
-      doModelo?.prateleirasDaLoja
+      modelo?.prateleirasDaLoja
         ? lojaPublicada(tenantId).catch(() => {
             console.error("[site] prateleiras da Loja não lidas no editor");
             return null;
           })
         : null,
+      // Brinde fora não impede de editar: a prévia só fica sem ele.
+      modelo?.mostraBrinde ? lerBrindeDaLoja(tenantId).catch(() => null) : null,
     ]);
     const corpo: RespostaDoEditor = {
       pagina,
@@ -89,6 +92,7 @@ export async function GET(req: Request, { params }: Contexto): Promise<Response>
       dominioDoSite: dominios.site,
       ...(blog ? { blog } : {}),
       ...(lojaNoAr ? { loja: lojaNoAr } : {}),
+      ...(brinde ? { brinde } : {}),
     };
     return resposta(corpo, 200);
   } catch (e) {
