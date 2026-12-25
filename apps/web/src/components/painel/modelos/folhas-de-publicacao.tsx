@@ -11,7 +11,7 @@ import type { Modelo } from "@/lib/modelos/tipos";
 
 import { PRIMARIO, SECUNDARIO } from "./formulario";
 import {
-  gruposDasFaltas, instrucaoDaFalta, linhasDasVersoes, nomeDaFalta, ondeDaFalta, podePublicarDaFolha, temChaves, totalQueFalta,
+  avisoDoCadastro, gruposDasFaltas, instrucaoDaFalta, linhasDasVersoes, nomeDaFalta, ondeDaFalta, podePublicarDaFolha, temChaves, totalQueFalta,
   type LinhaDaVersao,
 } from "./publicacao-regras";
 import { ID_LISTA_DE_VERSOES, ID_PERGUNTA_DA_VERSAO, type Publicacao } from "./use-publicacao";
@@ -86,7 +86,7 @@ type PropsDasPendencias = {
 /** O que falta para publicar, com o total no alto e o caminho até cada campo. */
 export function ListaDePendencias(p: PropsDasPendencias) {
   // O aviso das chaves vai uma vez só, embaixo da primeira frase que ainda tem uma.
-  const comChaves = p.faltas.find((f) => f.frases?.some(temChaves));
+  const comChaves = p.faltas.find((f) => !f.textoSimples && f.frases?.some(temChaves));
   const fraseComChaves = comChaves?.frases?.findIndex(temChaves);
   const item = (f: Falta) => (
     <ItemDoCampo key={f.campo} item={f} nomeDaParte={p.nomeDaParte} pronto={p.pronto} aoIr={() => p.aoIr(f)}>
@@ -107,11 +107,13 @@ export function ListaDePendencias(p: PropsDasPendencias) {
               ))}
             </ul>
           )}
+          {f.semDado && <p className="text-13 text-slate-600">{avisoDoCadastro(f.semDado)}</p>}
           <label className="flex min-h-11 items-center gap-3 text-15 text-volt-950">
             <input
               type="checkbox"
               className="h-5 w-5 flex-none accent-volt-950"
               checked={p.marcadas.has(f.confirmar)}
+              disabled={!p.pronto}
               onChange={(e) => p.aoMarcar(f.confirmar!, e.target.checked)}
             />
             {f.confirmacao ?? "É verdade na minha loja"}

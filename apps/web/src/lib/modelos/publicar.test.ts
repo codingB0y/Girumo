@@ -313,3 +313,40 @@ test("sem o dado da loja a marca fica à vista, e campo de texto simples não pe
   const faltas = faltaParaPublicar({ ...entrada, conteudo, confirmadas: [] });
   assert.deepEqual(faltas.find((f) => f.confirmar === "beneficios.texto")?.frases, ["CNPJ {cnpj} [conferido] **agora**"]);
 });
+
+const DA_LOJA = lerMarca({ nome: "Loja A", cnpj: "11222333000181", endereco: "Rua Inventada, 10" });
+const SEM_DADOS = lerMarca({ nome: "Loja A" });
+
+function promessaDe(id: "oferta" | "loja" | "produto" | "inicio" | "quiz" | "grupo-vip", chave: string, valor: string, marca = DA_LOJA) {
+  const modelo = MODELOS_PRONTOS[id]!.modelo;
+  const [campo, sub] = chave.split(".");
+  const conteudo = { ...modelo.exemplo, [campo]: sub ? [{ [sub]: valor }] : valor };
+  return faltaParaPublicar({ ...entrada, modelo, conteudo, marca, confirmadas: [] }).find((f) => f.confirmar === chave);
+}
+
+test("CNPJ, endereço e negrito só mudam onde a página pública faz isso", () => {
+  const texto = "**CNPJ** {cnpj}, {endereco}";
+  const cnpj = "11.222.333/0001-81";
+  const lida = (id: Parameters<typeof promessaDe>[0], chave: string) => promessaDe(id, chave, texto)?.frases?.[0];
+
+  assert.equal(lida("oferta", "nota"), `CNPJ ${cnpj}, Rua Inventada, 10`);
+  assert.equal(lida("loja", "perguntas.resposta"), `CNPJ ${cnpj}, {endereco}`);
+  assert.equal(lida("produto", "nota_compra"), `CNPJ ${cnpj}, {endereco}`);
+  // Estes a página escreve como foram digitados.
+  for (const [id, chave] of [["loja", "avisos.texto"], ["produto", "status"], ["oferta", "recebedor"], ["oferta", "fardos.legenda"], ["grupo-vip", "texto"]] as const) {
+    assert.equal(lida(id, chave), texto, `${id} ${chave}`);
+  }
+  assert.equal(lida("inicio", "confere_texto"), "CNPJ {cnpj}, {endereco}");
+  assert.equal(lida("inicio", "selos.texto"), texto);
+  assert.equal(lida("quiz", "capa_texto"), texto);
+  assert.equal(lida("quiz", "res_botao_sob_comprar"), "CNPJ {cnpj}, {endereco}");
+});
+
+test("a falta diz qual dado da loja a página preencheria e não está cadastrado", () => {
+  assert.deepEqual(promessaDe("oferta", "nota", "{cnpj} {endereco}", SEM_DADOS)?.semDado, ["cnpj", "endereco"]);
+  assert.deepEqual(promessaDe("loja", "perguntas.resposta", "{cnpj} {endereco}", SEM_DADOS)?.semDado, ["cnpj"]);
+  assert.equal(promessaDe("oferta", "nota", "{cnpj} {endereco}")?.semDado, undefined);
+  assert.equal(promessaDe("grupo-vip", "texto", "{cnpj}", SEM_DADOS)?.semDado, undefined);
+  assert.equal(promessaDe("grupo-vip", "texto", "{cnpj}")?.textoSimples, true);
+  assert.equal(promessaDe("oferta", "nota", "{pix}")?.textoSimples, undefined);
+});

@@ -88,7 +88,8 @@ export function usePublicacao(
   // Chave da confirmação → o que a pessoa leu. Vale enquanto o editor estiver aberto, com a folha fechada ou não.
   const [guardadas, setGuardadas] = useState<ReadonlyMap<string, string>>(new Map());
   const conteudo = editor.rascunho?.conteudo ?? {};
-  const marcadas = confirmacoesQueValem(guardadas, folha?.tipo === "pendencias" ? folha.faltas : [], conteudo);
+  const loja = editor.resposta?.marca ?? {};
+  const marcadas = confirmacoesQueValem(guardadas, folha?.tipo === "pendencias" ? folha.faltas : [], conteudo, loja);
 
   const livre = editor.carga === "ok" && !editor.emAcao;
   const podeAgir = livre && (editor.situacao === "salvo" || editor.situacao === "pendente" || editor.situacao === "invalido");
@@ -238,7 +239,7 @@ export function usePublicacao(
       if (!falta) return;
       setGuardadas((g) => {
         const depois = new Map(g);
-        if (sim) depois.set(chave, assinaturaDaConfirmacao(falta, conteudo));
+        if (sim) depois.set(chave, assinaturaDaConfirmacao(falta, conteudo, loja));
         else depois.delete(chave);
         return depois;
       });

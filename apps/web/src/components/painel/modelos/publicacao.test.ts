@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { RespostaDoEditor } from "@/lib/modelos/painel-api";
 import type { Aviso } from "@/lib/modelos/avisos";
 import type { Falta } from "@/lib/modelos/publicar";
+import type { Conteudo } from "@/lib/modelos/tipos";
 import { modeloProduto } from "@/lib/modelos/produto";
 import { modeloDeTeste } from "@/lib/modelos/teste/modelo-de-teste";
 
@@ -53,10 +54,10 @@ test("instrução de cada pendência; sem destino usa o aviso do servidor", () =
   assert.equal(instrucaoDaFalta({ ...COM_FOTO[2], motivo: "sem_destino", aviso: "Escolha outro." }), "Escolha outro.");
 });
 
-function pendencias(faltas: Falta[], marcadas: string[] = [], erro: string | null = null): string {
+function pendencias(faltas: Falta[], marcadas: string[] = [], erro: string | null = null, pronto = true): string {
   return renderToStaticMarkup(createElement(ListaDePendencias, {
     faltas, nomeDaParte: () => "Chamada", marcadas: new Set(marcadas), aoMarcar: noop, aoIr: noop, aoPublicar: noop,
-    publicando: false, pronto: true, erro,
+    publicando: false, pronto, erro,
   }));
 }
 
@@ -125,19 +126,60 @@ test("texto inteiro: pede para reler e não repete o texto", () => {
   assert.match(h, /Falta 1 confirmação\./);
 });
 
+const LOJA = { nome: "Loja A", cnpj: "11222333000181", endereco: "Rua Inventada, 10" };
+
+test("a marca cai quando o que a frase cita muda em outro campo ou nos dados da loja", () => {
+  const falta: Falta = { parte: "texto", campo: "corpo", nome: "Texto", motivo: "promessa", confirmar: "corpo", confirmacao: "É isto", frases: [] };
+  const conteudo = (mais: Conteudo, texto = "{razao} ({cnpj}), {loja}. Fale: {contato}."): Conteudo =>
+    ({ corpo: [{ tipo: "paragrafo", texto }], ...mais });
+  const vale = (antes: Conteudo, depois: Conteudo, loja = LOJA) =>
+    confirmacoesQueValem(new Map([["corpo", assinaturaDaConfirmacao(falta, antes, LOJA)]]), [falta], depois, loja).size === 1;
+  const base = conteudo({});
+
+  assert.equal(vale(base, base), true);
+  assert.equal(vale(base, conteudo({ razao_social: "Razão Exemplo" })), false);
+  assert.equal(vale(base, conteudo({ contato: "oi@exemplo.com.br" })), false);
+  assert.equal(vale(base, base, { ...LOJA, cnpj: "99888777000166" }), false);
+  assert.equal(vale(base, base, { ...LOJA, nome: "Loja B" }), false);
+  // O que o texto não cita pode mudar à vontade.
+  assert.equal(vale(base, conteudo({ titulo: "Outro" }), { ...LOJA, endereco: "Rua Outra, 2" }), true);
+
+  const oferta = (mais: Conteudo) => conteudo(mais, "O recebedor é {pix}. {kits}");
+  const kits = (nome: string, midia: string) => [{ nome, foto: { midia, alt: "" } }];
+  const antes = oferta({ recebedor: "Loja A", kits: kits("Kit 1", "a") });
+  assert.equal(vale(antes, oferta({ recebedor: "Outra pessoa", kits: kits("Kit 1", "a") })), false);
+  assert.equal(vale(antes, oferta({ recebedor: "Loja A", kits: kits("Kit 2", "a") })), false);
+  // Trocar a foto não muda a frase.
+  assert.equal(vale(antes, oferta({ recebedor: "Loja A", kits: kits("Kit 1", "b") })), true);
+});
+
+test("enquanto o rascunho recarrega, a caixa não marca", () => {
+  assert.match(pendencias(FALTAS, [], null, false), /<input type="checkbox"[^>]*disabled=""/);
+  assert.doesNotMatch(pendencias(FALTAS), /<input type="checkbox"[^>]*disabled=""/);
+});
+
+test("sem o dado da loja, a folha manda cadastrar em vez de prometer que a página preenche", () => {
+  const com = (mais: Partial<Falta>): Falta[] => [{ ...FALTAS[1], frases: ["CNPJ {cnpj}, {endereco}"], ...mais }];
+  assert.match(pendencias(com({ semDado: ["cnpj"] })), /Falta cadastrar o CNPJ em Dados da loja\./);
+  assert.match(pendencias(com({ semDado: ["cnpj", "endereco"] })), /Falta cadastrar o CNPJ e o endereço em Dados da loja\./);
+  assert.doesNotMatch(pendencias(com({ semDado: ["cnpj"] })), /entre chaves/);
+  // Onde a página escreve o que foi digitado, a marca só fica à vista.
+  assert.doesNotMatch(pendencias(com({ textoSimples: true, frases: ["Sai por {preco}, {cnpj}"] })), /entre chaves|Falta cadastrar/);
+});
+
 test("a marca vale enquanto a frase for a mesma", () => {
   const corpo = (texto: string) => ({ corpo: [{ tipo: "paragrafo" as const, texto }] });
   const falta: Falta = { parte: "texto", campo: "corpo", nome: "Texto", motivo: "promessa", confirmar: "corpo", confirmacao: "É isto", frases: [] };
-  const guardadas = new Map([["corpo", assinaturaDaConfirmacao(falta, corpo("Trocamos em 7 dias."))]]);
-  assert.deepEqual([...confirmacoesQueValem(guardadas, [falta], corpo("Trocamos em 7 dias."))], ["corpo"]);
+  const guardadas = new Map([["corpo", assinaturaDaConfirmacao(falta, corpo("Trocamos em 7 dias."), LOJA)]]);
+  assert.deepEqual([...confirmacoesQueValem(guardadas, [falta], corpo("Trocamos em 7 dias."), LOJA)], ["corpo"]);
   // O texto inteiro não vem na falta: é o do rascunho que diz se mudou.
-  assert.deepEqual([...confirmacoesQueValem(guardadas, [falta], corpo("Trocamos em 30 dias."))], []);
+  assert.deepEqual([...confirmacoesQueValem(guardadas, [falta], corpo("Trocamos em 30 dias."), LOJA)], []);
 
   const curta = FALTAS[0];
-  const frases = new Map([["titulo", assinaturaDaConfirmacao(curta, { titulo: "Frete grátis" })]]);
-  assert.deepEqual([...confirmacoesQueValem(frases, FALTAS, { titulo: "Frete grátis" })], ["titulo"]);
+  const frases = new Map([["titulo", assinaturaDaConfirmacao(curta, { titulo: "Frete grátis" }, LOJA)]]);
+  assert.deepEqual([...confirmacoesQueValem(frases, FALTAS, { titulo: "Frete grátis" }, LOJA)], ["titulo"]);
   // O dado da loja mudou a frase lida, mesmo com o mesmo texto escrito.
-  assert.deepEqual([...confirmacoesQueValem(frases, [{ ...curta, frases: ["Outra"] }], { titulo: "Frete grátis" })], []);
+  assert.deepEqual([...confirmacoesQueValem(frases, [{ ...curta, frases: ["Outra"] }], { titulo: "Frete grátis" }, LOJA)], []);
 });
 
 test("versões: a atual é marcada e só volta a ela se houver mudança", () => {

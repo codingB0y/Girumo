@@ -2,7 +2,7 @@
 import type { Busca } from "./use-publicacao";
 import type { ErroDoSite, RespostaDoEditor } from "@/lib/modelos/painel-api";
 import { frasesDaPromessa, mesmaFoto, type Falta } from "@/lib/modelos/publicar";
-import type { Conteudo } from "@/lib/modelos/tipos";
+import type { Conteudo, Marca } from "@/lib/modelos/tipos";
 import type { FotoPublicada, PaginaDoEditor } from "@/lib/stores/site-paginas";
 
 export function statusDaPagina(p: { versao: number | null; situacao: PaginaDoEditor["situacao"] }, mudou: boolean): string {
@@ -88,21 +88,62 @@ export const ondeDaFalta = (f: Pick<Falta, "campo" | "frases">, parte: string): 
   // O último número é o do bloco do texto, que `nomeDaFalta` já diz.
   `em ${parte}${(f.frases?.length ?? 0) > 1 ? "" : itemDaLista(f.campo.replace(/\.\d+$/, ""))}`;
 
-/** A marca `{…}` que só a página sabe preencher. */
-export const temChaves = (frase: string): boolean => /\{[a-z0-9_]+\}/i.test(frase);
+/** A marca `{…}` que só a página sabe preencher. CNPJ e endereço são dos dados da loja, com aviso próprio. */
+export const temChaves = (frase: string): boolean => /\{(?!cnpj\}|endereco\})[a-z0-9_]+\}/i.test(frase);
 
-/** O que a pessoa leu ao marcar: o texto escrito no rascunho e as frases como a folha as mostra. */
-export const assinaturaDaConfirmacao = (f: Falta, conteudo: Conteudo): string =>
-  JSON.stringify([frasesDaPromessa(conteudo, f.confirmar ?? ""), f.frases ?? []]);
+export function avisoDoCadastro(semDado: NonNullable<Falta["semDado"]>): string {
+  const nomes = { cnpj: "o CNPJ", endereco: "o endereço" };
+  return `Falta cadastrar ${semDado.map((d) => nomes[d]).join(" e ")} em Dados da loja.`;
+}
 
-/** As confirmações marcadas antes e que ainda falam da mesma frase. */
+/** O que a frase cita e vem dos dados da loja. */
+export type DadosDaFrase = Partial<Pick<Marca, "nome" | "cnpj" | "endereco">>;
+
+/** As marcas que não têm o nome do campo de onde saem. Sem estar aqui, `{x}` é o campo `x`. */
+const CAMPOS_DA_MARCA: readonly [RegExp, readonly string[]][] = [
+  [/^razao$/, ["razao_social"]],
+  [/^pix$/, ["recebedor"]],
+  [/^(pagamento|preco|total|pecas|unidade|produto|outro.*|base.*)$/, ["kits", "indicados", "extras"]],
+  [/^(menor.*|preco_peca|revenda|sobra|sobram|paga_em|lucro|kit|idades|cada|um|varias|ordinal|no|do|os_outros)$/, ["extras"]],
+  [/^[rf]\d+$/, ["perguntas"]],
+];
+
+/** O texto dos campos, sem as fotos: trocar uma foto não muda a frase. */
+const semFotos = (valor: unknown): string =>
+  JSON.stringify(valor ?? null, (_, v: unknown) => (typeof v === "object" && v !== null && ("midia" in v || "exemplo" in v) ? null : v));
+
+/** O que a pessoa leu ao marcar: o texto do rascunho, as frases da folha e o valor de tudo o que elas citam. */
+export function assinaturaDaConfirmacao(f: Falta, conteudo: Conteudo, loja: DadosDaFrase): string {
+  const escritas = frasesDaPromessa(conteudo, f.confirmar ?? "");
+  const citado = new Map<string, string>();
+  const lidas = [...escritas];
+  // A lista cresce enquanto é lida: o campo citado pode citar outro.
+  for (const texto of lidas) {
+    for (const [, marca] of texto.matchAll(/\{([a-z0-9_]+)\}/gi)) {
+      if (marca === "loja" || marca === "cnpj" || marca === "endereco") {
+        citado.set(marca, loja[marca === "loja" ? "nome" : marca] ?? "");
+        continue;
+      }
+      for (const campo of CAMPOS_DA_MARCA.find(([re]) => re.test(marca))?.[1] ?? [marca]) {
+        if (citado.has(campo) || !Object.hasOwn(conteudo, campo)) continue;
+        const valor = semFotos(conteudo[campo]);
+        citado.set(campo, valor);
+        lidas.push(valor);
+      }
+    }
+  }
+  return JSON.stringify([escritas, f.frases ?? [], [...citado].sort()]);
+}
+
+/** As confirmações marcadas antes e que ainda falam da mesma coisa. */
 export function confirmacoesQueValem(
   guardadas: ReadonlyMap<string, string>,
   faltas: readonly Falta[],
   conteudo: Conteudo,
+  loja: DadosDaFrase,
 ): Set<string> {
   return new Set(faltas.flatMap((f) =>
-    f.confirmar !== undefined && guardadas.get(f.confirmar) === assinaturaDaConfirmacao(f, conteudo) ? [f.confirmar] : []));
+    f.confirmar !== undefined && guardadas.get(f.confirmar) === assinaturaDaConfirmacao(f, conteudo, loja) ? [f.confirmar] : []));
 }
 
 const DATA = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });

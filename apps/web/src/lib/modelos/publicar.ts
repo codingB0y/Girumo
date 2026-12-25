@@ -14,6 +14,8 @@ import { textosDoBloco } from "./rico/blocos";
 import { textoPuro } from "./rico/marcas";
 import type { BlocoRico, Campo, Conteudo, ItemDeLista, Marca, Modelo, Pendencia, ValorDeFoto, ValorDeLink } from "./tipos";
 
+export type DadoDaLoja = "cnpj" | "endereco";
+
 export type Falta = {
   parte: string;
   campo: string;
@@ -23,6 +25,10 @@ export type Falta = {
   confirmacao?: string;
   /** Só em `promessa`: todas as frases que a pessoa está confirmando. */
   frases?: string[];
+  /** Só em `promessa`: a página escreve a frase como foi digitada, sem preencher marca nenhuma. */
+  textoSimples?: true;
+  /** Só em `promessa`: o dado que a frase cita, a página preencheria e a loja não cadastrou. */
+  semDado?: DadoDaLoja[];
   /** Em `sem_destino` e na data que não vale. */
   aviso?: string;
 };
@@ -90,22 +96,39 @@ export function frasesDaPromessa(c: Conteudo, chave: string): string[] {
   });
 }
 
-/** Modelos em que `[trecho]` vira link do WhatsApp e `**trecho**`, negrito (o quiz só usa o negrito). */
-const COM_TRECHO_DE_ZAP = new Set(["loja", "produto", "oferta"]);
+/** Onde a página pública mexe na frase de uma promessa; fora daqui ela sai como foi digitada (só `{loja}` é trocado). */
+const COMO_A_PAGINA_ESCREVE: Readonly<Record<string, {
+  /** Os dados da loja que ela põe no lugar da marca. */
+  preenche: readonly DadoDaLoja[];
+  /** As promessas que ela escreve sem tocar. Os textos da sacola (`sacola_*`) também. */
+  simples?: readonly string[];
+}>> = {
+  oferta: { preenche: ["cnpj", "endereco"], simples: ["fardos.legenda", "recebedor"] },
+  loja: { preenche: ["cnpj"], simples: ["avisos.texto", "brinde_selo", "brinde_nome"] },
+  produto: { preenche: ["cnpj"], simples: ["avisos.texto", "status", "prova_fotos.legenda"] },
+  texto: { preenche: ["cnpj", "endereco"] },
+  inicio: { preenche: [], simples: ["avisos.texto", "selos.texto", "recebedor"] },
+  quiz: { preenche: [] },
+};
 
-/**
- * A frase da confirmação como quem visita lê: os dados da loja no lugar e sem os sinais de link e negrito. A marca que só
- * a página sabe calcular (`{menor}`) fica como está.
- */
-function comoSeLe(modelo: Modelo, frase: string, marca: Marca): string {
-  let lida = trocarLoja(frase, marca);
-  const cnpj = marca.cnpj ? mascaraDoCnpj(marca.cnpj) : "";
-  const endereco = enderecoEmUmaLinha(marca);
-  if (cnpj) lida = lida.replaceAll("{cnpj}", () => cnpj);
-  if (endereco) lida = lida.replaceAll("{endereco}", () => endereco);
-  if (modelo.textoComMarcas) return textoPuro(lida);
-  if (COM_TRECHO_DE_ZAP.has(modelo.id) || modelo.id === "quiz") lida = lida.replace(/\*\*([^*<>]+)\*\*/g, "$1");
-  return COM_TRECHO_DE_ZAP.has(modelo.id) ? lida.replace(/\[([^\][<>]+)\]/g, "$1") : lida;
+/** A frase da confirmação como quem visita lê. A marca que só a página sabe calcular (`{menor}`) fica como está. */
+function comoSeLe(modelo: Modelo, chave: string, frases: readonly string[], marca: Marca): Pick<Falta, "frases" | "textoSimples" | "semDado"> {
+  const daLoja = frases.map((f) => trocarLoja(f, marca));
+  const regra = Object.hasOwn(COMO_A_PAGINA_ESCREVE, modelo.id) ? COMO_A_PAGINA_ESCREVE[modelo.id] : undefined;
+  if (!regra || regra.simples?.includes(chave) || chave.startsWith("sacola_")) return { frases: daLoja, textoSimples: true };
+  const dados: Record<DadoDaLoja, string> = {
+    cnpj: marca.cnpj ? mascaraDoCnpj(marca.cnpj) : "",
+    endereco: enderecoEmUmaLinha(marca),
+  };
+  const semDado = regra.preenche.filter((d) => !dados[d] && daLoja.some((f) => f.includes(`{${d}}`)));
+  const lidas = daLoja.map((frase) => {
+    let lida = regra.preenche.reduce((t, d) => (dados[d] ? t.replaceAll(`{${d}}`, () => dados[d]) : t), frase);
+    if (modelo.textoComMarcas) return textoPuro(lida);
+    // No quiz, só o texto embaixo do botão de comprar tem negrito.
+    if (modelo.id !== "quiz" || chave === "res_botao_sob_comprar") lida = lida.replace(/\*\*([^*<>]+)\*\*/g, "$1");
+    return modelo.id === "quiz" ? lida : lida.replace(/\[([^\][<>]+)\]/g, "$1");
+  });
+  return { frases: lidas, ...(semDado.length ? { semDado } : {}) };
 }
 
 /** O campo `data` do artigo, escrito à mão: tem de ser um dia que existe e que já chegou. */
@@ -129,7 +152,9 @@ export function faltaParaPublicar(o: Destinos & {
     pendencias(o.modelo, o.conteudo, o.confirmadas, o.escondidas).map((p) => [
       p.campo,
       // O texto inteiro não se repete na folha.
-      p.confirmar ? { ...p, frases: p.confirmacao ? [] : frasesDaPromessa(o.conteudo, p.confirmar).map((f) => comoSeLe(o.modelo, f, o.marca)) } : p,
+      p.confirmar
+        ? { ...p, ...(p.confirmacao ? { frases: [] } : comoSeLe(o.modelo, p.confirmar, frasesDaPromessa(o.conteudo, p.confirmar), o.marca)) }
+        : p,
     ]),
   );
   for (const f of o.modelo.faltasDoTexto?.(o.conteudo, o.marca) ?? []) {
