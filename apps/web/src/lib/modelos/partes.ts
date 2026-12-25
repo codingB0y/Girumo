@@ -146,13 +146,17 @@ export type OpcoesDaFoto = {
   altura?: number;
 };
 
+/** `srcset` e `sizes` do otimizador; foto de fora dele (a de exemplo) vai só no endereço dela. */
+export function srcsetDaFoto(src: string, sizes: string): string {
+  const lista = LARGURA_RE.test(src) ? LARGURAS.map((w) => `${escapeHtml(naLargura(src, w))} ${w}w`).join(", ") : "";
+  return lista ? ` srcset="${lista}" sizes="${sizes}"` : ` srcset="${escapeHtml(src)}"`;
+}
+
 /** `<img>` de `c.foto(…)`, com `srcset` do otimizador; "" sem foto. */
 export function imagemDaFoto(f: ReturnType<ContextoDaPagina["foto"]>, o: OpcoesDaFoto): string {
   if (!f) return "";
   const classes = [o.classe, f.foco].filter(Boolean).join(" ");
-  const srcset = LARGURA_RE.test(f.src)
-    ? ` srcset="${LARGURAS.map((w) => `${escapeHtml(naLargura(f.src, w))} ${w}w`).join(", ")}" sizes="${o.sizes}"`
-    : "";
+  const srcset = LARGURA_RE.test(f.src) ? srcsetDaFoto(f.src, o.sizes) : "";
   const carga = o.carregamento === "prioridade" ? ' fetchpriority="high"' : o.carregamento === "lazy" ? ' loading="lazy"' : "";
   const tamanho = o.largura && o.altura ? ` width="${o.largura}" height="${o.altura}"` : "";
   return `<img${classes ? ` class="${classes}"` : ""} src="${escapeHtml(f.src)}"${srcset}${tamanho} alt="${escapeHtml(f.alt)}"${carga} decoding="async">`;

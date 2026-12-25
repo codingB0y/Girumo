@@ -7,7 +7,7 @@ import { escapeHtml } from "@/lib/campaigns/entry-page";
 import { botao, chatDaPagina, dadosDoVideo } from "../chat-na-pagina";
 import { rodape } from "../grupo-vip";
 import { logoSobre } from "../marca";
-import { ancora, imagemDaFoto, itens, parte, texto, textoCru } from "../partes";
+import { ancora, imagemDaFoto, itens, parte, srcsetDaFoto, texto, textoCru } from "../partes";
 import type { ContextoDaPagina, ItemDeLista, Modelo } from "../tipos";
 import { valorDe } from "../campos";
 import { CSS } from "./css";
@@ -19,6 +19,8 @@ const ICONES_DOS_FATOS = ["i-pin", "i-caixa", "i-nota", "i-escudo"];
 const ICONES_DOS_SELOS = ["i-relogio", "i-cadeado"];
 const ICONES_DAS_GARANTIAS = ["i-video", "i-escudo", "i-cadeado"];
 const ALTURA_DO_CHAT = 640;
+
+type Foto = ReturnType<ContextoDaPagina["foto"]>;
 
 const ico = (nome: string) => `<svg class="ico" aria-hidden="true"><use href="#${nome}"/></svg>`;
 const ZAP = '<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#wa"/></svg>';
@@ -34,7 +36,20 @@ const lead = (c: ContextoDaPagina, campo: string) => (textoCru(c.conteudo, campo
 /** Botão nunca fica sem nome. */
 const rotuloDe = (c: ContextoDaPagina, campo: string, padrao: string) => texto(c.conteudo, campo) || padrao;
 
+/** A foto do topo no computador escolhe o outro desenho: a foto cobre o topo, atrás do texto. */
+function capaLarga(c: ContextoDaPagina, celular: Foto, larga: NonNullable<Foto>): string {
+  // Cada tela tem o seu foco; o `<img>` é um só, então a do computador vale por uma regra de `@media`.
+  const foco = larga.foco ? larga.foco.replace("f-", "fl-") : "fl-50-30";
+  const img = imagemDaFoto(
+    { ...(celular ?? larga), foco: [(celular ?? larga).foco, foco].filter(Boolean).join(" ") },
+    { sizes: "100vw", carregamento: "prioridade", largura: 540, altura: 960 },
+  );
+  const srcset = srcsetDaFoto(larga.src, "(min-width:1618px) 1100px, max(68vw, 880px)");
+  return `<figure class="capa"><picture><source media="(min-width:900px)"${srcset}>${img}</picture></figure>`;
+}
+
 function chamada(c: ContextoDaPagina): string {
+  const larga = c.foto("foto_capa_larga");
   const capa = c.foto("foto_capa");
   const placa = texto(c.conteudo, "placa");
   // O topo é escuro com qualquer cor de marca.
@@ -49,9 +64,12 @@ function chamada(c: ContextoDaPagina): string {
     ? `<button type="button" class="ver"${video}>${ico("i-play")}<span>${rotuloDe(c, "botao_video", "Ver o vídeo")}</span>${duracao ? `<small>${duracao}</small>` : ""}</button>`
     : "";
   const leva = texto(c.conteudo, "leva");
+  const foto = larga
+    ? capaLarga(c, capa, larga) + (placa ? `<p class="placa">${ico("i-pin")}${placa}</p>` : "")
+    : `<figure class="hero-video">${imagemDaFoto(capa, { sizes: "(min-width:900px) 400px, 100vw", carregamento: "prioridade", largura: 540, altura: 960 })}` +
+      `${placa ? `<figcaption class="placa">${ico("i-pin")}${placa}</figcaption>` : ""}</figure>`;
   return (
-    `<figure class="hero-video">${imagemDaFoto(capa, { sizes: "(min-width:900px) 400px, 100vw", carregamento: "prioridade", largura: 540, altura: 960 })}` +
-    `${placa ? `<figcaption class="placa">${ico("i-pin")}${placa}</figcaption>` : ""}</figure>` +
+    foto +
     `<div class="txt">${marca}` +
     `<h1 id="at-t">${texto(c.conteudo, "titulo")} <span>${texto(c.conteudo, "titulo_destaque")}</span></h1>` +
     `<p class="lead">${texto(c.conteudo, "lead")}</p>` +
@@ -231,6 +249,7 @@ export const modeloAtendimento: Modelo = {
       nome: "Chamada",
       campos: [
         { id: "foto_capa", nome: "Foto do topo", tipo: "foto", proporcao: [9, 16], minimo: [540, 960] },
+        { id: "foto_capa_larga", nome: "Foto do topo no computador", ajuda: "Com ela, a foto cobre o topo inteiro, atrás do texto, no computador e no celular.", tipo: "foto", proporcao: [11, 10], minimo: [1100, 1000], opcional: true },
         { id: "logo_claro", nome: "Logo para fundo escuro", ajuda: "Sem ela, vale o logo para fundo escuro dos Dados da loja.", tipo: "foto", proporcao: [9, 4], minimo: [270, 120], opcional: true },
         { id: "placa", nome: "Placa sobre a foto", tipo: "texto", max: 40, opcional: true },
         { id: "titulo", nome: "Título", tipo: "texto", max: 60 },
@@ -396,7 +415,7 @@ export const modeloAtendimento: Modelo = {
     return (
       ICONES +
       '<div class="at k"><main>' +
-      parte(c, "chamada", { tag: "section", classe: "at-hero at-hero-v" }, chamada(c)) +
+      parte(c, "chamada", { tag: "section", classe: c.foto("foto_capa_larga") ? "at-hero" : "at-hero at-hero-v" }, chamada(c)) +
       (fatos ? parte(c, "fatos", { tag: "ul", classe: "at-fatos" }, fatos) : "") +
       kits(c) +
       como(c) +
