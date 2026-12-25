@@ -817,3 +817,7 @@ apps/web/supabase/migrations/20261225280000_jornada_quem_viu.sql
 # [V5]
 # 25/12: V5: journey_sales_in_group, as vendas de quem estava num grupo da loja quando comprou. Muda a baseline só por essa função (ACL e regra: infra/tests/jornada-comprou-no-grupo-check.sql).
 apps/web/supabase/migrations/20261225290000_jornada_comprou_no_grupo.sql
+
+# [V6]
+# 25/12: V6: "Já era cliente" em journey_sales.declared e a lista "Sem origem" pelo maior valor (journey_people_page). Não muda a baseline: conferência e corpo de função não entram nela (infra/tests/jornada-relatorio-check.sql).
+apps/web/supabase/migrations/20261225300000_jornada_marcar_origem.sql

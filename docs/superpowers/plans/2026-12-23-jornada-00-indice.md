@@ -563,7 +563,7 @@ página ou o redirecionamento seguem como hoje.
 
 | Tabela | Colunas além de `tenant_id` |
 |---|---|
-| `journey_sales` (pk `id`) | `order_id`, `bling_order_id bigint`, `yampi_order_id text` (cada um único por loja quando existe); `yampi_number`, `store_number` (o número da loja no pedido do Bling, se a P6 confirmar); `person_id`, `phone_key`; `status` (`aberta`, `paga`, `cancelada`); `sold_at`, `paid_at`; `value numeric(12,2)`; `yampi_at` (o `updated_at` do último aviso aplicado); `first_purchase boolean`; `items jsonb`; `visitor_id` (achado por código ou metadata), `visitor_via`; `declared` (`instagram`, `google`, `grupo`, `indicacao`, `loja_fisica`, `outro`), `declared_by`, `declared_at`; `detail_pending boolean`; `credited_at`; `forgotten_at`; `updated_at` |
+| `journey_sales` (pk `id`) | `order_id`, `bling_order_id bigint`, `yampi_order_id text` (cada um único por loja quando existe); `yampi_number`, `store_number` (o número da loja no pedido do Bling, se a P6 confirmar); `person_id`, `phone_key`; `status` (`aberta`, `paga`, `cancelada`); `sold_at`, `paid_at`; `value numeric(12,2)`; `yampi_at` (o `updated_at` do último aviso aplicado); `first_purchase boolean`; `items jsonb`; `visitor_id` (achado por código ou metadata), `visitor_via`; `declared` (`instagram`, `google`, `grupo`, `indicacao`, `loja_fisica`, `ja_era_cliente`, `outro`), `declared_by`, `declared_at`; `detail_pending boolean`; `credited_at`; `forgotten_at`; `updated_at` |
 | `journey_sale_credits` (pk `sale_id, model`) | `model` (`ultimo`, `primeiro`); `via` (`visita`, `recompra`, `grupo`, `declarada`, `nenhuma`); `certainty`; `visit_id`; `kind`, `channel`, `campaign`, `adset`, `ad`, `ad_id`, `keyword`; `landing` (`host` + `caminho` da entrada) |
 | `journey_sources` (pk `tenant_id, source`) | `cursor text`; `last_ok_at`, `last_signal_at`, `last_error`; `state jsonb` |
 
@@ -646,8 +646,8 @@ export function creditos(v: VendaParaCredito, janelaDias: number): { ultimo: Cre
 - **grupo**: `tipo` = `grupo`, canal "WhatsApp", certeza `telefone`. **declarada**: o canal é o que a cliente contou;
   `tipo` = `grupo` se ela disse grupo e `indefinido` no resto (quem conta não sabe dizer se era anúncio). **nenhuma**:
   `tipo` nulo, "sem origem".
-- `first_purchase` = não há venda anterior **paga** da mesma pessoa: pedido aberto e nunca pago não faz da compra seguinte
-  uma recompra. É refeito junto com o crédito, nas outras vendas da pessoa também: cancelar a primeira faz da segunda a
+- `first_purchase` = não há venda anterior **paga** da mesma pessoa, nem ela contou, nesta venda ou antes, que já era
+  cliente (V6): pedido aberto e nunca pago não faz da compra seguinte uma recompra. É refeito junto com o crédito, nas outras vendas da pessoa também: cancelar a primeira faz da segunda a
   primeira, e pagar uma aberta mais antiga faz dela a primeira.
 
 ### Vendas (V2a, V2b, V2c)

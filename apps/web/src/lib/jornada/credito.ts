@@ -42,6 +42,9 @@ const SEM_ORIGEM: Credito = {
   anuncio: null, anuncioId: null, palavra: null, pagina: null,
 };
 const DO_GRUPO: Credito = { ...SEM_ORIGEM, via: "grupo", certeza: "telefone", tipo: "grupo", canal: "WhatsApp" };
+/** Comprava antes da primeira venda que a Girumo viu: dessa venda em diante, nenhuma é a primeira compra. */
+const JA_ERA_CLIENTE = "ja_era_cliente";
+export const CANAL_JA_ERA_CLIENTE = "Já era cliente";
 /** O que a cliente respondeu em "Como conheceu a loja?". */
 const CANAL_DECLARADO: ReadonlyMap<string, string> = new Map([
   ["instagram", "Instagram"],
@@ -49,6 +52,7 @@ const CANAL_DECLARADO: ReadonlyMap<string, string> = new Map([
   ["grupo", "WhatsApp"],
   ["indicacao", "Indicação"],
   ["loja_fisica", "Loja física"],
+  [JA_ERA_CLIENTE, CANAL_JA_ERA_CLIENTE],
   ["outro", "Outro"],
 ]);
 
@@ -148,15 +152,17 @@ function comMemoria(novo: Credito, gravado: Credito | undefined, modelo: keyof C
 /** Os créditos de todas as vendas de uma pessoa, da mais antiga para a mais nova: a recompra herda da primeira. */
 export function creditosDaPessoa(vendas: VendaDaPessoa[], janelaDias: number): VendaCreditada[] {
   let daPrimeira: Creditos | null = null;
+  let jaComprava = false;
   const emOrdem = [...vendas].sort((a, b) => a.em.getTime() - b.em.getTime() || (a.id < b.id ? -1 : 1));
   return emOrdem.map((v) => {
-    const primeiraCompra = daPrimeira === null;
+    jaComprava ||= v.declarada === JA_ERA_CLIENTE;
+    const primeiraCompra = daPrimeira === null && !jaComprava;
     const novo = creditos({ ...v, primeiraCompra, daPrimeira }, janelaDias);
     const feito: Creditos = {
       ultimo: comMemoria(novo.ultimo, v.gravado?.ultimo, "ultimo"),
       primeiro: comMemoria(novo.primeiro, v.gravado?.primeiro, "primeiro"),
     };
-    if (primeiraCompra && v.conta) daPrimeira = feito;
+    if (daPrimeira === null && v.conta) daPrimeira = feito;
     return { id: v.id, primeiraCompra, ...feito };
   });
 }

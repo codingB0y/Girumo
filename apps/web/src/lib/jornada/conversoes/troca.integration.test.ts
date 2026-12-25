@@ -40,6 +40,8 @@ const EM_PRODUCAO = (process.env.SUPABASE_URL ?? "").includes("nidoatbxaylrkcgbs
 const pula = !LIGADO || EM_PRODUCAO;
 const RUN = randomUUID().slice(0, 8);
 const HORA = 3_600_000;
+/** Uma hora só para todo cadastro: os dois caminhos comparam o corpo inteiro. Com ,7 s, arredondar para cima também reprova. */
+const CADASTRO_EM = new Date(Math.floor(Date.now() / 1000) * 1000 - 300);
 const PIXEL = "123456789";
 const FBC = "fb.1.1700000000000.clique";
 const FBP = "fb.1.1700000000000.123";
@@ -142,17 +144,15 @@ async function terminaOChat(loja: Loja, telefone: string, m: { email?: string; g
     p_tenant: loja.id, p_sessao: sessao.id, p_whatsapp: telefone, p_email_hash: m.email ? sha256Hex(m.email) : null, p_campos: {}, p_respostas: {}, p_preenchidos: [], p_fim: "fim",
     p_etiqueta: "Quente", p_codigo: null, p_tracked_link: null,
   }))) as unknown as { capture_id: string }[];
-  const quando = new Date("2026-12-24T12:00:00.700Z");
-  const agora = Math.abs(quando.getTime() - Date.now()) < 24 * HORA ? quando : new Date();
   const lead: LeadDoChat = {
-    tenantId: loja.id, sessaoId: sessao.id, campaignId: loja.campanha, eventId, quando: agora, whatsapp: telefone, email: m.email ?? null, fbc: FBC, fbp: FBP,
+    tenantId: loja.id, sessaoId: sessao.id, campaignId: loja.campanha, eventId, quando: CADASTRO_EM, whatsapp: telefone, email: m.email ?? null, fbc: FBC, fbp: FBP,
     pagina: "https://loja-exemplo.com.br/kit", ...NAVEGADOR, etiqueta: "Quente",
   };
   const cadastro = { cadastroId: capture_id, whatsapp: telefone, identificada: Promise.resolve(true), soMedir: false, podeNaVersao: null };
   return {
     sessao: sessao.id, eventId, cadastroId: capture_id,
     meta: () => leadDoChat(lead, cadastro),
-    google: () => conversaoDoChat({ tenantId: loja.id, sessaoId: sessao.id, eventId, quando: agora, conta: "1234567890", conversao: "33", gclid: m.gclid ?? null }, cadastro),
+    google: () => conversaoDoChat({ tenantId: loja.id, sessaoId: sessao.id, eventId, quando: CADASTRO_EM, conta: "1234567890", conversao: "33", gclid: m.gclid ?? null }, cadastro),
   };
 }
 

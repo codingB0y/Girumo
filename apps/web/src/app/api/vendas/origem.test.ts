@@ -609,6 +609,8 @@ test("a lista traz o rastro de cada venda, com quem pode marcar", async () => {
   credito(anuncio, { via: "visita", channel: "Meta", ad: "Saia de linho", kind: "pago" });
   const recompra = pedido(l, { created_at: hoursAgo(2) });
   credito(recompra, { via: "recompra", channel: "Instagram" });
+  const antiga = pedido(l, { created_at: hoursAgo(2) });
+  credito(antiga, { via: "recompra", channel: "Já era cliente", kind: "indefinido" });
   const grupo = pedido(l, { created_at: hoursAgo(3) });
   credito(grupo, { via: "grupo", channel: "WhatsApp", kind: "grupo" });
   const nenhuma = pedido(l, { created_at: hoursAgo(4) });
@@ -624,6 +626,7 @@ test("a lista traz o rastro de cada venda, com quem pode marcar", async () => {
   const nada = { texto: null, declarada: null, podeMarcar: true };
   assert.deepEqual(porId[anuncio], { ...nada, texto: "Veio do anúncio “Saia de linho” (Meta)" });
   assert.deepEqual(porId[recompra], { ...nada, texto: "Recompra: veio de Instagram" });
+  assert.deepEqual(porId[antiga], { ...nada, texto: "Recompra: já era cliente" });
   assert.deepEqual(porId[grupo], { ...nada, texto: "Veio de um grupo do WhatsApp" });
   assert.deepEqual(porId[nenhuma], nada);
   assert.equal(porId[doBling], undefined);

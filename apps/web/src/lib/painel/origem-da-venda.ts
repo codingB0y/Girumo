@@ -49,6 +49,7 @@ export const ROTULOS_DE_ORIGEM: Record<OrigemDeclarada, string> = {
   grupo: "Grupo do WhatsApp",
   indicacao: "Indicação",
   loja_fisica: "Loja física",
+  ja_era_cliente: "Já era cliente",
   outro: "Outro",
 };
 
