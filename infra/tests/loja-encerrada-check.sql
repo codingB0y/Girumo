@@ -222,7 +222,7 @@ begin
   end if;
 end $$;
 
--- Uma exclusão aberta por loja. Ela não começa com a loja ativa, e com ela aberta a loja não volta.
+-- Uma exclusão aberta por loja. Ela não começa com a loja ativa nem sem a loja, e com ela aberta a loja não volta.
 do $$
 declare
   c_loja constant uuid := 'e1000000-0000-4000-8000-0000000000a1';
@@ -255,8 +255,12 @@ begin
   update public.organizations set status = 'active' where id = c_loja;
   update public.organizations set status = 'suspended' where id = c_loja;
   insert into public.store_deletions (tenant_id) values (c_loja);
-  -- A loja já se foi, e ainda falta terminar: o registro abre sem ela.
-  insert into public.store_deletions (tenant_id) values (gen_random_uuid());
+  -- Outro toque já a apagou: não há o que começar.
+  begin
+    insert into public.store_deletions (tenant_id) values (gen_random_uuid());
+    raise exception 'FALHOU: abriu a exclusão de uma loja que não existe';
+  exception when sqlstate 'EN001' then null;
+  end;
 
   insert into public.store_deletion_settings (automatic) values (false) on conflict do nothing;
   begin

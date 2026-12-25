@@ -123,6 +123,7 @@ export function TenantActions({ tenantId, tenantName, currentStatus }: Props) {
         <ApagarLoja
           tenantId={tenantId}
           nome={tenantName}
+          ativa={!isSuspended}
           aoComecar={() => {
             setLoading("delete");
             setResult(null);

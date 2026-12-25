@@ -93,7 +93,7 @@ test("a encerrada que voltou a assinar pede para reativar, e não entra na conta
   assert.deepEqual(await avisarPrazos(AGORA, b.deps), { vencidas: 0, aVencer: 0, comPlano: 1, avisosNovos: 1, email: false });
   const [aviso] = [...b.sino.values()];
   assert.deepEqual([aviso.severity, aviso.title], ["warning", "Loja suspensa está com um plano valendo"]);
-  assert.match(aviso.message, /reative a loja/);
+  assert.equal(aviso.message, "Se ela voltou, reative a loja. Se é para apagar os dados, revogue o plano na página dela, ou cancele a assinatura no Stripe.");
   assert.equal(b.emails.length, 0);
 
   // Perdeu o plano de novo: volta ao aviso do prazo no mesmo dia.

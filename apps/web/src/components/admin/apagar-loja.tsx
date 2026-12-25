@@ -7,10 +7,10 @@ import { mesmoNome } from "@/lib/encerramento/mesmo-nome";
 
 /** `faltou`: a loja saiu, e a mensagem diz o que ainda precisa ser desligado à mão. */
 type Resultado = { type: "success" | "error"; message: string; faltou?: boolean };
-type Props = { tenantId: string; nome: string; aoComecar: () => void; aoTerminar: (r: Resultado) => void };
+type Props = { tenantId: string; nome: string; ativa: boolean; aoComecar: () => void; aoTerminar: (r: Resultado) => void };
 
-/** Pede o nome da loja digitado antes de apagar. O servidor confere de novo. */
-export function ApagarLoja({ tenantId, nome, aoComecar, aoTerminar }: Props) {
+/** Pede o nome da loja digitado antes de apagar. O servidor confere de novo, e recusa se a loja voltou depois que a página abriu. */
+export function ApagarLoja({ tenantId, nome, ativa, aoComecar, aoTerminar }: Props) {
   const campo = useId();
   const [estado, setEstado] = useState<"inicio" | "aberto" | "fechado">("inicio");
   const [digitado, setDigitado] = useState("");
@@ -29,7 +29,7 @@ export function ApagarLoja({ tenantId, nome, aoComecar, aoTerminar }: Props) {
       const res = await fetch(`/api/admin/tenants/${tenantId}/actions`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "delete", nome: digitado }),
+        body: JSON.stringify({ action: "delete", nome: digitado, ativa }),
       });
       const data = await res.json();
       if (res.ok) fechar();

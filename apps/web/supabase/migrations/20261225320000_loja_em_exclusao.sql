@@ -4,6 +4,7 @@
 -- Antes de tirar qualquer dado, o servidor conta, desliga a cobrança e solta os parceiros: leva de segundos a minutos. Uma
 -- reativação nesse meio era aceita, e a loja sairia assim mesmo, sem volta. O servidor confere de novo, mas entre conferir e
 -- começar sempre cabe um clique. Aqui não cabe: os dois lados pegam a linha da loja, e o segundo só anda quando o primeiro grava.
+-- O mesmo vale para dois toques em apagar: o que chega depois de a loja sair não abre outro registro dela.
 --
 -- Só cria. Idempotente. ACL e regra, que o gate de drift não vê: infra/tests/loja-encerrada-check.sql.
 
@@ -20,14 +21,14 @@ declare
 begin
   -- Trava a linha pelo código e só então olha o status. Com o status no where, valeria o de antes da mudança que está em curso.
   select o.status::text into v_status from public.organizations o where o.id = new.tenant_id for share;
-  if v_status = 'active' then
-    raise exception 'loja ativa: a exclusao nao comeca' using errcode = 'EN001';
+  if not found or v_status = 'active' then
+    raise exception 'loja ativa, ou que ja saiu: a exclusao nao comeca' using errcode = 'EN001';
   end if;
   return new;
 end;
 $$;
 comment on function public.store_deletions_guard_active() is
-  'Trigger de store_deletions: a exclusão não começa com a loja active. Quem foi reativada enquanto era desligada fica.';
+  'Trigger de store_deletions: a exclusão não começa com a loja active, nem depois de ela sair. Quem foi reativada enquanto era desligada fica.';
 
 create or replace trigger store_deletions_guard_active
   before insert on public.store_deletions

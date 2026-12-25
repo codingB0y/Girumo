@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { SYSTEM_TENANT_ID } from "@/lib/billing/stripe-webhook";
 import type { ConteudoDaLoja, ExclusaoAberta } from "@/lib/stores/exclusao-de-loja";
 
-import { apagarLoja, avisoDosQueFaltaram, type DepsDoApagar } from "./apagar-loja";
+import { apagarLoja, avisoDosQueFaltaram, type DepsDoApagar, type QuemApaga } from "./apagar-loja";
 import { APAGAR, GUARDAR, IMPEDE, SOZINHAS } from "./destinos";
 import { mesmoNome } from "./mesmo-nome";
 
@@ -80,7 +80,9 @@ function bancada({ status = "canceled", aberta = null as ExclusaoAberta | null, 
       estado.fechada = { id, acessos };
     },
   };
-  return { deps, passos, estado, apagar: (quem = QUEM, trocas: Partial<DepsDoApagar> = {}) => apagarLoja(LOJA, quem, { ...deps, ...trocas }, AGORA) };
+  // A página mostra a loja como ela está, a não ser que o teste diga outra coisa.
+  const viuAtiva = status === "active";
+  return { deps, passos, estado, apagar: (quem: Partial<QuemApaga> = QUEM, trocas: Partial<DepsDoApagar> = {}) => apagarLoja(LOJA, { ...QUEM, viuAtiva, ...quem }, { ...deps, ...trocas }, AGORA) };
 }
 
 const NADA_SAIU = /^(acessos|login|arquivos|linhas|abrir|fechar|cache)/;
@@ -122,8 +124,8 @@ test("recusa sem mexer em nada: nome errado, plano valendo, assinatura no Stripe
   const casos: [string, RegExp, Partial<DepsDoApagar>, typeof QUEM][] = [
     ["nome_errado", /não é o desta loja/, {}, { ...QUEM, nome: "Loja Exempl" }],
     ["nome_errado", /não é o desta loja/, {}, { ...QUEM, nome: "" }],
-    ["recusada", /plano valendo\. Ela já está encerrada: reative e suspenda de novo/, { temPlano: async () => true }, QUEM],
-    ["recusada", /assinatura no Stripe\. Cancele antes/, { aindaCobra: async () => true }, QUEM],
+    ["recusada", /plano valendo\. Revogue o plano na página dela/, { temPlano: async () => true }, QUEM],
+    ["recusada", /assinatura no Stripe\. Cancele por lá antes\./, { aindaCobra: async () => true }, QUEM],
     ["recusada", /dona dos planos/, { conteudo: comConteudo({ plans: 1 }) }, QUEM],
     ["recusada", /o que acontece com tabela_nova/, { conteudo: comConteudo({}, ["tabela_nova"]) }, QUEM],
   ];
@@ -139,19 +141,30 @@ test("recusa sem mexer em nada: nome errado, plano valendo, assinatura no Stripe
   assert.deepEqual(await bancada({ existe: false }).apagar(), NAO_EXISTE);
 });
 
-test("plano valendo: diz como tirar conforme a loja está, porque a página dela não oferece o mesmo", async () => {
-  const temPlano = async () => true;
+test("plano ou assinatura valendo: diz como tirar conforme a loja está, porque suspender o que já está suspenso não existe", async () => {
+  const sim = async () => true;
   const aberta = { id: "antigo", linhas: {}, arquivos: 0, logins: 0 };
-  for (const [b, comoTirar] of [
-    [bancada({ status: "active" }), /Suspenda a loja antes, que o plano é cancelado junto\. Nada foi apagado\.$/],
-    [bancada({ status: "suspended" }), /reative e suspenda de novo, que o plano é cancelado junto\. Nada foi apagado\.$/],
-    // Começou a sair: o banco não a deixa voltar.
-    [bancada({ status: "suspended", aberta }), /Revogue o plano na página dela, ou cancele a assinatura no Stripe\. A exclusão já tinha começado/],
+  for (const [estado, trocas, comoTirar] of [
+    [{ status: "active" }, { temPlano: sim }, /Suspenda a loja antes, que o plano é cancelado junto\. Nada foi apagado\.$/],
+    [{ status: "suspended" }, { temPlano: sim }, /Revogue o plano na página dela, ou cancele a assinatura no Stripe\. Nada foi apagado\.$/],
+    [{ status: "suspended", aberta }, { temPlano: sim }, /ou cancele a assinatura no Stripe\. A exclusão já tinha começado/],
+    [{ status: "active" }, { aindaCobra: sim }, /assinatura no Stripe\. Suspenda a loja antes, que ela é cancelada junto\. Nada foi apagado\.$/],
+    [{ status: "suspended" }, { aindaCobra: sim }, /assinatura no Stripe\. Cancele por lá antes\. Nada foi apagado\.$/],
   ] as const) {
-    const r = await b.apagar(QUEM, { temPlano });
+    const r = await bancada(estado).apagar(QUEM, trocas);
     assert.ok(!r.ok);
     assert.match(r.mensagem, comoTirar);
   }
+});
+
+test("a página dizia encerrada, e a loja voltou depois que ela abriu: recusa sem mexer em nada; a que alguém suspendeu no meio segue", async () => {
+  const voltou = bancada({ status: "active" });
+  assert.deepEqual(await voltou.apagar({ viuAtiva: false }), {
+    ok: false, motivo: "recusada", faltaram: [],
+    mensagem: "Esta loja está ativa, e a página que você abriu dizia que não. Atualize a página e confira. Nada foi apagado.",
+  });
+  assert.deepEqual(voltou.passos, []);
+  assert.equal((await bancada({ status: "suspended" }).apagar({ viuAtiva: true })).ok, true);
 });
 
 test("voltou, ou ganhou plano ou cobrança, enquanto eu a desligava: nenhum dado sai", async () => {
@@ -178,16 +191,22 @@ test("voltou, ou ganhou plano ou cobrança, enquanto eu a desligava: nenhum dado
     }
   }
 
-  // Entre a segunda conferência e o registro, quem segura é o banco.
-  const naUltimaHora = bancada();
-  const doBanco = await naUltimaHora.apagar(QUEM, { abrirExclusao: async () => null });
-  assert.ok(!doBanco.ok);
-  assert.match(doBanco.mensagem, REATIVADA);
-  assert.equal(naUltimaHora.passos.some((p) => NADA_SAIU.test(p)), false);
+  // O Stripe demora: a loja é relida depois dele. E entre reler e o registro, quem segura é o banco.
+  for (const trocas of [
+    (b: Bancada) => ({ aindaCobra: async () => (b.passos.includes("parceiros") && voltou(b), false) }),
+    () => ({ abrirExclusao: async () => null }),
+  ] as ((b: Bancada) => Partial<DepsDoApagar>)[]) {
+    const naUltimaHora = bancada();
+    const r = await naUltimaHora.apagar(QUEM, trocas(naUltimaHora));
+    assert.ok(!r.ok);
+    assert.match(r.mensagem, REATIVADA);
+    assert.equal(naUltimaHora.passos.some((p) => NADA_SAIU.test(p)), false);
+  }
 
+  // Aqui a loja já foi desligada por nós, e a mensagem não pode esconder isso.
   for (const [mensagem, trocas] of [
-    [/plano valendo/, (depois: () => boolean) => ({ temPlano: async () => depois() })],
-    [/assinatura no Stripe/, (depois: () => boolean) => ({ aindaCobra: async () => depois() })],
+    [/plano valendo\. Revogue .* A loja já está encerrada e sem os parceiros\. Nada foi apagado\.$/, (depois: () => boolean) => ({ temPlano: async () => depois() })],
+    [/assinatura no Stripe\. Cancele por lá antes\. A loja já está encerrada e sem os parceiros\. Nada foi apagado\.$/, (depois: () => boolean) => ({ aindaCobra: async () => depois() })],
   ] as [RegExp, (depois: () => boolean) => Partial<DepsDoApagar>][]) {
     const b = bancada();
     const r = await b.apagar(QUEM, trocas(() => b.passos.includes("parceiros")));
@@ -199,7 +218,7 @@ test("voltou, ou ganhou plano ou cobrança, enquanto eu a desligava: nenhum dado
 
 test("a loja do sistema nunca sai, mesmo sem plano nenhum nela", async () => {
   const b = bancada();
-  const r = await apagarLoja(SYSTEM_TENANT_ID, QUEM, b.deps, AGORA);
+  const r = await apagarLoja(SYSTEM_TENANT_ID, { ...QUEM, viuAtiva: true }, b.deps, AGORA);
   assert.ok(!r.ok);
   assert.deepEqual([r.motivo, b.passos], ["recusada", []]);
   assert.match(r.mensagem, /loja do sistema/);
@@ -215,12 +234,15 @@ test("recusou quem tentava continuar: diz que a exclusão já tinha começado, e
   }
 });
 
-test("outro toque terminou enquanto este desligava os parceiros: não abre um segundo registro", async () => {
-  const b = bancada();
-  let vezes = 0;
-  const r = await b.apagar(QUEM, { loja: async (id) => (++vezes === 1 ? b.deps.loja(id) : null) });
-  assert.deepEqual(r, NAO_EXISTE);
-  assert.equal(b.passos.some((p) => NADA_SAIU.test(p)), false);
+test("outro toque terminou enquanto este desligava os parceiros, ou logo antes do registro: não abre um segundo", async () => {
+  // Na segunda leitura a loja já saiu; ou ainda estava lá, e quem recusa é o banco.
+  for (const [leituras, trocas] of [[1, {}], [2, { abrirExclusao: async () => null }]] as [number, Partial<DepsDoApagar>][]) {
+    const b = bancada();
+    let vezes = 0;
+    const r = await b.apagar(QUEM, { ...trocas, loja: async (id) => (++vezes <= leituras ? b.deps.loja(id) : null) });
+    assert.deepEqual(r, NAO_EXISTE);
+    assert.equal(b.passos.some((p) => NADA_SAIU.test(p)), false);
+  }
 });
 
 test("cobrança, WhatsApp oficial ou parceiro que não saiu: a loja encerra, mas nenhum dado sai", async () => {

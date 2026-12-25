@@ -153,8 +153,9 @@ export function AdminTenantsClient({
       } else {
         setBulkResult({ type: "success", message: data.message });
         setSelected(new Set());
-        router.refresh();
       }
+      // Com erro também: as outras da lista já mudaram.
+      router.refresh();
     } catch {
       setBulkResult({ type: "error", message: "Falha na requisição" });
     } finally {

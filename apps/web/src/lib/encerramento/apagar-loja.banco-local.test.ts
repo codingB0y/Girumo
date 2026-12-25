@@ -32,7 +32,7 @@ const nova = () => {
 const A = nova();
 const B = nova();
 const duplo = { email: `das-duas-${A.id.slice(0, 8)}@apagar-loja.invalid`, login: "" };
-const quem = { admin: randomUUID(), nome: A.marca };
+const quem = { admin: randomUUID(), nome: A.marca, viuAtiva: true };
 const deps: DepsDoApagar = {
   ...DEPS,
   aindaCobra: async () => false,
@@ -151,7 +151,15 @@ test("apaga a loja inteira: não sobra nada dela em tabela nenhuma, e a vizinha 
   const soma = Object.values(antes.linhas).reduce((a, b) => a + b, 0);
   const numero = sql(`select id from public.instances where tenant_id = '${A.id}'`);
   assert.ok(ondeAparece([numero]).includes("instance_sends"));
-  assert.deepEqual(await apagarLoja(A.id, quem, { ...deps, numeros: async () => [] }), { ok: true, linhas: soma, arquivos: 2, logins: 1, faltaram: [] });
+  // Dois toques: o primeiro termina quando o segundo já ia abrir o registro dele. O banco não deixa, e a prova sai uma vez só.
+  const semNumeros = { ...deps, numeros: async () => [] };
+  let primeiro: unknown;
+  const segundo = await apagarLoja(A.id, quem, { ...semNumeros, abrirExclusao: async (i) => {
+    primeiro = await apagarLoja(A.id, quem, semNumeros);
+    return deps.abrirExclusao(i);
+  } });
+  assert.deepEqual(primeiro, { ok: true, linhas: soma, arquivos: 2, logins: 1, faltaram: [] });
+  assert.deepEqual(segundo, { ok: false, motivo: "nao_existe", mensagem: "Loja não encontrada.", faltaram: [] });
 
   // O que a lei manda guardar e a prova da exclusão, só com código; a palavra do endereço da bio, que nunca vai para outra
   // loja; e o histórico do Auth, que só existe aqui (em produção essa tabela é vazia).
@@ -186,6 +194,6 @@ test("a que começou a ser apagada não volta a ativa", opcoes, async (t) => {
   const guardarAcessos = async () => { throw new Error("fora"); };
   const parou = await apagarLoja(B.id, { ...quem, nome: B.marca }, { ...deps, numeros: async () => [], guardarAcessos });
   assert.match(parou.ok ? "" : parou.mensagem, /parou no meio/);
-  assert.equal((await reativarLoja(B.id))?.emExclusao, true);
+  assert.equal((await reativarLoja(B.id))?.status, 409);
   assert.equal(sql(`select status from public.organizations where id = '${B.id}'`), "suspended");
 });

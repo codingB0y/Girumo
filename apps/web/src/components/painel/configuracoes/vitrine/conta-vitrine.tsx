@@ -204,9 +204,9 @@ export function ContaVitrine() {
                 Tem certeza? Seu login é apagado e não dá para desfazer.
               </p>
               <p className="mt-1 text-13 text-volt-950">
-                A assinatura é cancelada na hora, sem cobrança nova, e os posts agendados param. Se você tem
-                outra loja em que é o único dono, ela encerra junto. Os dados da loja não são apagados agora:
-                para pedir a exclusão, escreva para {LEGAL_CONTACT_EMAIL}.
+                Cada loja em que só você é dono encerra junto: a assinatura é cancelada na hora, sem cobrança
+                nova, e os posts agendados param. A que tem outro dono continua com ele. Os dados da loja não são
+                apagados agora: para pedir a exclusão, escreva para {LEGAL_CONTACT_EMAIL}.
               </p>
               <div className="mt-3 flex flex-wrap gap-3">
                 <button

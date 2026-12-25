@@ -22,8 +22,8 @@ Cancelar a assinatura não encerra a loja: ela perde o plano e continua lá.
 
 Encerrar cancela o plano, também o que o admin deu à mão e o antigo grátis, que não têm assinatura no Stripe. Mas não tira o
 acesso: quem ainda tem login entra e pode assinar de novo. Por isso **loja encerrada com um plano valendo não é apagada**, nem
-pelo botão nem pela rotina, e o aviso dela pede para reativar. Se é para apagar mesmo assim, reativa-se e suspende-se de novo, e
-o plano é cancelado junto. A assinatura nova não reativa sozinha: desfaria uma suspensão por abuso.
+pelo botão nem pela rotina, e o aviso dela pede para reativar ou, se é para apagar mesmo assim, para revogar o plano na página
+dela ou cancelar a assinatura no Stripe. A assinatura nova não reativa sozinha: desfaria uma suspensão por abuso.
 
 | Dia | O que acontece |
 |---|---|
@@ -54,15 +54,16 @@ Um caminho só (`src/lib/encerramento/apagar-loja.ts`), usado pela tela nova, pe
 a chave ligada. A exclusão em massa sai: cada loja pede o nome dela. A ordem, com cada passo repetível:
 
 1. Confere o nome digitado no servidor. Recusa a loja com um plano valendo, a loja do sistema e qualquer outra que seja dona do
-   catálogo de planos (`plans`): sem ela os planos da plataforma cairiam juntos.
+   catálogo de planos (`plans`): sem ela os planos da plataforma cairiam juntos. Recusa também a loja ativa que a página mostrava
+   encerrada: alguém a reativou depois que a página abriu, e o plano que a protegeria foi cancelado quando ela encerrou.
 2. Recusa se o banco tiver tabela com `tenant_id` sem destino declarado em `destinos.ts`.
-3. Pergunta ao Stripe, e não só ao banco, se a loja ainda tem assinatura que cobra. Tem: recusa, e pede para suspender antes. O
-   banco não conhece a assinatura criada à mão no Dashboard, e a atrasada não concede plano mas segue cobrando. Olha o cliente
-   da loja no Stripe e o da assinatura que o webhook gravou, que podem ser dois. Assinatura que diz ser de outra loja não conta,
-   nem é cancelada. Só então chama
-   `encerrarLoja`, que também fecha a página de pagamento que ficou aberta. Se o número oficial do WhatsApp não saiu, para. Se
-   saiu há menos de um dia, também: a linha dele em `journey_whatsapp` é o único jeito de achar uma conta que termine de nascer
-   no parceiro, e é o cron da Jornada que a solta.
+3. Pergunta ao Stripe, e não só ao banco, se a loja ainda tem assinatura que cobra. Tem: recusa, e diz para suspender antes ou,
+   na que já está encerrada, cancelar por lá. O banco não conhece a assinatura criada à mão no Dashboard, e a atrasada não
+   concede plano mas segue cobrando. Olha o cliente da loja no Stripe e o da assinatura que o webhook gravou, que podem ser
+   dois. Assinatura que diz ser de outra loja não conta, nem é cancelada. Só então chama `encerrarLoja`, que também fecha a
+   página de pagamento que ficou aberta. Se o número oficial do WhatsApp não saiu, para. Se saiu há menos de um dia, também: a
+   linha dele em `journey_whatsapp` é o único jeito de achar uma conta que termine de nascer no parceiro, e é o cron da Jornada
+   que a solta.
 4. Solta os parceiros. Evolution, Instagram e Meta travam se falharem (seguiriam recebendo dado ou cobrando), e o que sai da
    Zernio sai de vez, sem os 30 dias que ela guarda ao desconectar. Google Ads, Yampi, Bling e o domínio na Vercel são por
    melhor esforço, como já é ao desconectar: a loja sai mesmo assim, e a resposta diz qual conferir por lá, também quando a
@@ -71,7 +72,7 @@ a chave ligada. A exclusão em massa sai: cada loja pede o nome dela. A ordem, c
    alguém pode tê-la reativado ou dado um plano a ela: aí ela fica.
 6. Abre a linha do registro, com a contagem. É o ponto sem volta, e o banco o guarda dos dois lados, com dois triggers: a
    exclusão não começa com a loja `active`, e com a exclusão aberta a loja não volta a `active`. Conferir pelo código deixaria
-   sempre um instante entre olhar e começar.
+   sempre um instante entre olhar e começar. Também não começa depois de a loja sair: de dois toques juntos, só um deixa prova.
 7. Copia os registros de acesso das pessoas da loja.
 8. Apaga os logins que só serviam a esta loja. Quem participa de outra loja, quem foi convidado para outra e quem administra a
    plataforma, fica. A marca que derruba as sessões encerradas sai só depois do login: antes, ele ficando, elas voltariam a valer.

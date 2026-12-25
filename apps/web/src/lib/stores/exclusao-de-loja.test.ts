@@ -160,14 +160,14 @@ test("com o Cloudflare R2 alcançável, os arquivos de lá entram na conta e sae
   assert.deepEqual([...la], deOutras);
 });
 
-test("abrirExclusao: dois toques ao mesmo tempo seguem na mesma linha, e com a loja de volta o banco não deixa começar", async () => {
+test("abrirExclusao: dois toques ao mesmo tempo seguem na mesma linha, e com a loja de volta, ou já apagada, o banco não deixa começar", async () => {
   const i = { tenantId: LOJA, encerradaEm: new Date("2026-09-20T12:00:00.000Z"), pedidaPor: "admin", conteudo: { linhas: { leads: 1 }, arquivos: 2, bytes: 3, logins: 4 } };
   responder = (p) =>
     p.metodo === "POST" ? { status: 409, corpo: { code: "23505", message: "duplicate key" } } : { corpo: [{ id: "a-outra", row_counts: { leads: 9 }, file_count: 8, login_count: 7 }] };
   assert.deepEqual(await m.abrirExclusao(i), { id: "a-outra", linhas: { leads: 9 }, arquivos: 8, logins: 7 });
   assert.deepEqual(pedidos[0].corpo, { tenant_id: LOJA, closed_at: "2026-09-20T12:00:00.000Z", requested_by: "admin", row_counts: { leads: 1 }, file_count: 2, file_bytes: 3, login_count: 4 });
 
-  responder = () => ({ status: 400, corpo: { code: "EN001", message: "loja ativa: a exclusao nao comeca" } });
+  responder = () => ({ status: 400, corpo: { code: "EN001", message: "loja ativa, ou que ja saiu: a exclusao nao comeca" } });
   assert.equal(await m.abrirExclusao(i), null);
   responder = () => ({ status: 500, corpo: { code: "XX000", message: "fora" } });
   await assert.rejects(m.abrirExclusao(i), /store_deletions: fora/);

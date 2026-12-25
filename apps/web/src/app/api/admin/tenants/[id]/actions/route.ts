@@ -16,9 +16,9 @@ const STATUS_DA_RECUSA: Record<MotivoDaRecusa, number> = { nao_existe: 404, nome
 type Params = { params: Promise<{ id: string }> };
 
 /** Exige o nome da loja digitado, conferido no servidor. É antes de ler a loja: a que parou no meio pode já ter saído. */
-async function apagar(id: string, admin: string, nome: unknown): Promise<NextResponse> {
+async function apagar(id: string, admin: string, { nome, ativa }: { nome?: unknown; ativa?: unknown }): Promise<NextResponse> {
   if (!UUID.test(id)) return NextResponse.json({ error: "Tenant not found" }, { status: 404 });
-  const feito = await apagarLoja(id, { admin, nome: typeof nome === "string" ? nome : "" });
+  const feito = await apagarLoja(id, { admin, nome: typeof nome === "string" ? nome : "", viuAtiva: ativa === true });
   const aviso = avisoDosQueFaltaram(feito.faltaram);
   if (!feito.ok) return NextResponse.json({ error: feito.mensagem + aviso }, { status: STATUS_DA_RECUSA[feito.motivo] });
   return NextResponse.json({
@@ -37,12 +37,12 @@ export async function POST(req: NextRequest, { params }: Params) {
   // Como o banco devolve: o caminho dos arquivos e a cifra dos parceiros usam o id em texto.
   const id = (await params).id.toLowerCase();
   const body = await req.json();
-  const { action, nome } = body as { action: "suspend" | "activate" | "delete"; nome?: unknown };
+  const { action } = body as { action: "suspend" | "activate" | "delete" };
 
   if (!action || !["suspend", "activate", "delete"].includes(action)) {
     return NextResponse.json({ error: "Invalid action" }, { status: 400 });
   }
-  if (action === "delete") return apagar(id, admin.authUserId, nome);
+  if (action === "delete") return apagar(id, admin.authUserId, body);
 
   const supabase = getSupabaseAdmin();
 
@@ -83,7 +83,7 @@ export async function POST(req: NextRequest, { params }: Params) {
 
     case "activate": {
       const recusa = await reativarLoja(id);
-      if (recusa) return NextResponse.json({ error: recusa.mensagem }, { status: recusa.emExclusao ? 409 : 500 });
+      if (recusa) return NextResponse.json({ error: recusa.mensagem }, { status: recusa.status });
 
       return NextResponse.json({ success: true, message: `Tenant "${org.name}" reativado.` });
     }

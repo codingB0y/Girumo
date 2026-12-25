@@ -14,8 +14,8 @@ const LOTE_MINIMO = 30;
 const TEMPO_ESGOTADO = "57014";
 const COLUNA_NAO_EXISTE = "42703";
 const JA_EXISTE = "23505";
-/** Do trigger store_deletions_guard_active. */
-const LOJA_ATIVA = "EN001";
+/** Do trigger store_deletions_guard_active: a loja está ativa, ou já saiu. */
+const NAO_COMECA = "EN001";
 
 export type ConteudoDaLoja = { linhas: Record<string, number>; arquivos: number; bytes: number; logins: number };
 
@@ -67,7 +67,7 @@ export async function exclusaoAberta(tenantId: string): Promise<ExclusaoAberta |
   return data && { id: data.id as string, linhas: data.row_counts as Record<string, number>, arquivos: data.file_count as number, logins: data.login_count as number };
 }
 
-/** Daqui em diante a loja não volta a `active`. Nulo: ela já voltou, e o banco não deixa começar. */
+/** Daqui em diante a loja não volta a `active`. Nulo: ela já voltou, ou já saiu, e o banco não deixa começar. */
 export async function abrirExclusao(i: { tenantId: string; encerradaEm: Date; pedidaPor: string; conteudo: ConteudoDaLoja }): Promise<ExclusaoAberta | null> {
   const { linhas, arquivos, bytes, logins } = i.conteudo;
   const { data, error } = await getSupabaseAdmin()
@@ -78,7 +78,7 @@ export async function abrirExclusao(i: { tenantId: string; encerradaEm: Date; pe
     })
     .select("id")
     .single();
-  if (error?.code === LOJA_ATIVA) return null;
+  if (error?.code === NAO_COMECA) return null;
   // Dois toques ao mesmo tempo: os dois seguem na mesma linha, e cada passo aceita ser repetido.
   const jaAberta = error?.code === JA_EXISTE ? await exclusaoAberta(i.tenantId) : null;
   if (jaAberta) return jaAberta;

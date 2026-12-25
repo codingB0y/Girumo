@@ -21,8 +21,8 @@ import { mesmoNome } from "./mesmo-nome";
 import { paginasNoCache, tirarDoCache } from "./paginas";
 import { soltarParceiros } from "./parceiros";
 
-/** O admin da plataforma, com o nome da loja que ele digitou. */
-export type QuemApaga = { admin: string; nome: string };
+/** O admin da plataforma, com o nome da loja que ele digitou. `viuAtiva`: a página em que ele pediu dizia que ela está ativa. */
+export type QuemApaga = { admin: string; nome: string; viuAtiva: boolean };
 
 /** `nao_existe`: nem a loja nem uma exclusão pela metade. `recusada`: não pode sair, ou ainda não. `falhou`: vale tentar de novo. */
 export type MotivoDaRecusa = "nao_existe" | "nome_errado" | "recusada" | "falhou";
@@ -73,17 +73,17 @@ function ondeParou(comecou: boolean, desligando: boolean): string {
   return desligando ? "Nenhum dado saiu, mas a loja pode já estar encerrada e sem os parceiros. Tente de novo." : "Nada foi apagado agora.";
 }
 
-/** Encerrar cancela o plano. Na loja já encerrada ele chegou depois, e a página dela só oferece reativar; na que começou a sair, nem isso. */
-function comoTirarOPlano(loja: LojaParaApagar, jaComecou: boolean): string {
-  if (loja.status === "active") return "Suspenda a loja antes, que o plano é cancelado junto.";
-  return jaComecou ? "Revogue o plano na página dela, ou cancele a assinatura no Stripe." : "Ela já está encerrada: reative e suspenda de novo, que o plano é cancelado junto.";
-}
+/** Encerrar cancela o plano; na loja já encerrada, ele chegou depois. */
+const comoTirarOPlano = (loja: LojaParaApagar): string =>
+  loja.status === "active" ? "Suspenda a loja antes, que o plano é cancelado junto." : "Revogue o plano na página dela, ou cancele a assinatura no Stripe.";
 
 /** Quem pede pode apagar esta loja? */
-async function conferirPedido(tenantId: string, loja: LojaParaApagar, quem: QuemApaga, jaComecou: boolean, deps: DepsDoApagar) {
+async function conferirPedido(tenantId: string, loja: LojaParaApagar, quem: QuemApaga, deps: DepsDoApagar) {
   if (tenantId === SYSTEM_TENANT_ID) return recusar("recusada", "Esta é a loja do sistema: os planos e o histórico da plataforma são dela, e ela não pode ser apagada.");
   if (!mesmoNome(quem.nome, loja.nome)) return recusar("nome_errado", "O nome digitado não é o desta loja.");
-  if (await deps.temPlano(tenantId)) return recusar("recusada", `Esta loja tem um plano valendo. ${comoTirarOPlano(loja, jaComecou)}`);
+  // A página pode estar aberta desde antes de alguém reativar, e o plano que a protegeria foi cancelado quando ela encerrou.
+  if (loja.status === "active" && !quem.viuAtiva) return recusar("recusada", "Esta loja está ativa, e a página que você abriu dizia que não. Atualize a página e confira.");
+  if (await deps.temPlano(tenantId)) return recusar("recusada", `Esta loja tem um plano valendo. ${comoTirarOPlano(loja)}`);
   return null;
 }
 
@@ -97,10 +97,13 @@ function conferirConteudo(tabelas: string[], conteudo: ConteudoDaLoja) {
 }
 
 /** Uma assinatura paga que o banco não conhece seria cancelada sem ninguém ver. Colado no desligar, que é quem cancela. */
-async function conferirCobranca(tenantId: string, deps: DepsDoApagar) {
+async function conferirCobranca(tenantId: string, ativa: boolean, deps: DepsDoApagar) {
   if (!(await deps.aindaCobra(tenantId))) return null;
-  return recusar("recusada", "Esta loja ainda tem uma assinatura no Stripe. Cancele antes, suspendendo a loja ou no próprio Stripe.");
+  return recusar("recusada", `Esta loja ainda tem uma assinatura no Stripe. ${ativa ? "Suspenda a loja antes, que ela é cancelada junto." : "Cancele por lá antes."}`);
 }
+
+/** Na segunda conferência a loja já foi desligada, e só dizer que nada saiu esconderia isso. */
+const depoisDeDesligar = (r: Recusa | null): Recusa | null => r && { ...r, mensagem: `${r.mensagem} A loja já está encerrada e sem os parceiros.` };
 
 /** Para de cobrar e de mandar, e solta os parceiros. Devolve os que não saíram e não travam. A loja encerra, mas nenhum dado sai. */
 async function desligar(tenantId: string, loja: LojaParaApagar, deps: DepsDoApagar): Promise<Recusa | string[]> {
@@ -158,26 +161,28 @@ export async function apagarLoja(tenantId: string, quem: QuemApaga, deps: DepsDo
     aberta = await deps.exclusaoAberta(tenantId);
     if (!loja && !aberta) return { ...naoExiste, faltaram };
     // Sem a loja, só falta terminar uma exclusão que já foi conferida.
-    const doPedido = loja && (await conferirPedido(tenantId, loja, quem, aberta !== null, deps));
+    const doPedido = loja && (await conferirPedido(tenantId, loja, quem, deps));
     if (doPedido) return semSair(doPedido);
     const { tabelas, loja: conteudo } = await deps.conteudo(tenantId);
     if (loja) {
-      const recusa = conferirConteudo(tabelas, conteudo) ?? (await conferirCobranca(tenantId, deps));
+      const recusa = conferirConteudo(tabelas, conteudo) ?? (await conferirCobranca(tenantId, loja.status === "active", deps));
       if (recusa) return semSair(recusa);
       desligando = true;
       const saida = await desligar(tenantId, loja, deps);
       if (!Array.isArray(saida)) return semSair(saida);
       faltaram = saida;
-      // Até aqui passaram segundos, ou minutos: outro toque pode ter terminado, e a loja pode ter voltado ou ganhado um plano.
+      // Até aqui passaram segundos, ou minutos: outro toque pode ter terminado, e a loja pode ter voltado ou ganhado um plano. O
+      // Stripe, que demora, vem antes de reler a loja: entre ver que ela pode sair e abrir o registro cabe só uma consulta.
+      const daCobranca = await conferirCobranca(tenantId, false, deps);
       loja = await deps.loja(tenantId);
       if (!loja && !aberta) return { ...naoExiste, faltaram };
-      const mudou = loja && (loja.status === "active" ? reativada : (await conferirPedido(tenantId, loja, quem, aberta !== null, deps)) ?? (await conferirCobranca(tenantId, deps)));
+      const mudou = loja && (loja.status === "active" ? reativada : depoisDeDesligar((await conferirPedido(tenantId, loja, quem, deps)) ?? daCobranca));
       if (mudou) return semSair(mudou);
     }
 
     aberta ??= await deps.abrirExclusao({ tenantId, encerradaEm: loja?.encerradaEm ?? agora, pedidaPor: quem.admin, conteudo });
-    // Voltou entre a conferência e aqui: quem segura é o banco.
-    if (!aberta) return semSair(reativada);
+    // Entre a conferência e aqui ela voltou, ou outro toque a apagou: quem segura é o banco.
+    if (!aberta) return (await deps.loja(tenantId)) ? semSair(reativada) : { ...naoExiste, faltaram };
     await tirarLogins(tenantId, deps);
     const paginas = await deps.paginasNoCache(tenantId);
     let acessos: number;

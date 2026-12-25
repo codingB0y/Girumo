@@ -34,12 +34,13 @@ export async function lojasEncerradasAte(limite: Date): Promise<LojaEncerrada[]>
 }
 
 /** Nulo: voltou. Senão, o que dizer ao admin. A que começou a ser apagada o banco não deixa voltar. */
-export async function reativarLoja(tenantId: string): Promise<{ emExclusao: boolean; mensagem: string } | null> {
-  const { error } = await getSupabaseAdmin().from("organizations").update({ status: "active", suspended_at: null }).eq("id", tenantId).eq("tenant_id", tenantId);
+export async function reativarLoja(tenantId: string): Promise<{ status: 404 | 409 | 500; mensagem: string } | null> {
+  const { data, error } = await getSupabaseAdmin().from("organizations").update({ status: "active", suspended_at: null }).eq("id", tenantId).eq("tenant_id", tenantId).select("id");
   if (error?.code === EM_EXCLUSAO) {
-    return { emExclusao: true, mensagem: "Esta loja começou a ser apagada, e o que saiu não volta. Exclua de novo para terminar." };
+    return { status: 409, mensagem: "Esta loja começou a ser apagada, e o que saiu não volta. Exclua de novo para terminar." };
   }
-  if (error) return { emExclusao: false, mensagem: error.message };
+  if (error) return { status: 500, mensagem: error.message };
+  if (!data.length) return { status: 404, mensagem: "Loja não encontrada." };
   esquecerJornada(tenantId);
   return null;
 }
