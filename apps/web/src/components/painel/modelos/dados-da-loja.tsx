@@ -215,6 +215,18 @@ export function TelaDosDados({
           erro={erros.get("logoClaro")}
           aoEnviando={aoEnviandoLogo}
         />
+        <CampoDeFoto
+          id="loja-icone"
+          rotulo="Ícone do site"
+          nome="o ícone do site"
+          ajuda="Só o símbolo da loja, de preferência quadrado. Aparece na aba do navegador e, no domínio da loja, ao lado do endereço no Google. Sem ele, vale o logo."
+          tipo="lp-logo"
+          formato="icone"
+          valor={form.icone ? { id: form.icone, foco: null } : null}
+          aoMudar={(foto) => mudar("icone", foto?.id ?? null)}
+          erro={erros.get("icone")}
+          aoEnviando={aoEnviandoLogo}
+        />
         {(Object.keys(NOMES_DAS_CORES) as NomeDaCor[]).map((c) => (
           <Cor
             key={c}
@@ -315,7 +327,7 @@ export function DadosDaLoja() {
   const [atualizadoEm, setAtualizadoEm] = useState<string | null>(null);
   const [sugestoes, setSugestoes] = useState<Sugestoes>({});
   const [salvando, setSalvando] = useState(false);
-  // São dois logos: o Salvar espera todos os envios.
+  // São dois logos e o ícone: o Salvar espera todos os envios.
   const [logosSubindo, setLogosSubindo] = useState(0);
   const enviandoLogo = logosSubindo > 0;
   const [modelos, setModelos] = useState<string[]>([]);

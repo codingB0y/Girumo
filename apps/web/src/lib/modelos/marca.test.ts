@@ -9,7 +9,7 @@ import { modeloDeTeste as M } from "./teste/modelo-de-teste";
 const vars = (css: string) => Object.fromEntries([...css.matchAll(/(--[a-z-]+):(#[0-9A-F]{6})/g)].map((m) => [m[1], m[2]]));
 
 test("marca vazia ou estragada: nada de fora do formato passa, e a página ainda abre", () => {
-  const nada = { nome: "", logo: null, logoClaro: null, cores: { principal: "", destaque: "", fundo: "", texto: "" }, cnpj: null, endereco: null, whatsapp: null, instagram: null, politicas: [], retirada: null };
+  const nada = { nome: "", logo: null, logoClaro: null, icone: null, cores: { principal: "", destaque: "", fundo: "", texto: "" }, cnpj: null, endereco: null, whatsapp: null, instagram: null, politicas: [], retirada: null };
   for (const ruim of [null, undefined, 3, [], {}, { nome: 3, logo: "../x", cores: { principal: "red;}body{", fundo: 1 }, cnpj: "12", whatsapp: "abc", instagram: "a b", politicas: "x" }]) {
     assert.deepEqual(lerMarca(ruim), nada);
   }

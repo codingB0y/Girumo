@@ -50,7 +50,7 @@ function mundo(o: { desligada?: boolean; quebra?: boolean; pelaUrlInterna?: bool
       const raiz = (x: string) => x.replace(/^www\./, "");
       return DOMINIOS.filter((d) => raiz(d.hostname) === raiz(h));
     },
-    ajustes: async (t) => (o.desligada ? null : { endereco: t === A ? "loja-a" : "loja-b", marca: { nome: t === A ? "Loja A" : "Loja B" }, rastreio: { pixel: null, ga4: null } }),
+    ajustes: async (t) => (o.desligada ? null : { endereco: t === A ? "loja-a" : "loja-b", marca: t === A ? { nome: "Loja A", icone: "icone_a" } : { nome: "Loja B" }, rastreio: { pixel: null, ga4: null } }),
     mapa: async (t) => ({
       paginas: { ...Object.fromEntries(Object.keys(PAGINAS[t]).map((c) => [c, "no_ar" as const])), "/pausada": "pausada", "/so-pausada": "pausada" },
       modelos: Object.fromEntries(Object.entries(PAGINAS[t]).map(([c, p]) => [c, p.modelo])),
@@ -76,6 +76,8 @@ function mundo(o: { desligada?: boolean; quebra?: boolean; pelaUrlInterna?: bool
     modelo: (id) => (id === "produto" ? { modelo: { ...modeloDeTeste, filhos: "produto" } } : { modelo: modeloDeTeste }),
     paraABusca: async (t) => (t === A ? [{ caminho: "/", publicadaEm: "2026-12-24T12:00:00Z" }, ...(o.busca ?? ["/vip"]).map((caminho) => ({ caminho, publicadaEm: null }))] : []),
     donoDoLink: async (slug) => LINKS[slug] ?? null,
+    // Um ponto de 1 × 1.
+    imagem: async () => ({ buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64"), contentType: "image/png" }),
     abrirLink: async (req, slug) => abrir(`link:${slug}`)(req),
     abrirBio: abrir("bio"),
   };
@@ -200,6 +202,18 @@ test("robots e mapa são os da loja", async () => {
   const mapa = await m.abrir("loja-a.test", "/sitemap.xml");
   assert.match(mapa.headers.get("content-type") ?? "", /^application\/xml/);
   assert.deepEqual([...(await mapa.text()).matchAll(/<loc>([^<]+)/g)].map((x) => x[1]), ["https://loja-a.test/", "https://loja-a.test/vip"]);
+});
+
+test("o ícone é o da loja; quem não tem imagem fica com o 404 dela, nunca com o da Girumo", async () => {
+  const m = mundo();
+  for (const c of ["/favicon.ico", "/apple-touch-icon.png"]) {
+    const r = await m.abrir("loja-a.test", c);
+    assert.deepEqual([r.status, r.headers.get("content-type")], [200, "image/png"], c);
+    const semImagem = await m.abrir("www.loja-b.test", c);
+    assert.equal(semImagem.status, 404, c);
+    assert.match(await semImagem.text(), /Página não encontrada[\s\S]*Loja B/, c);
+  }
+  assert.match(await (await m.abrir("loja-a.test", "/vip")).text(), /<link rel="icon" href="\/favicon\.ico"><link rel="apple-touch-icon" href="\/apple-touch-icon\.png">/);
 });
 
 test("banco fora: 503 que não fica guardado, sem o endereço no log", async (t) => {

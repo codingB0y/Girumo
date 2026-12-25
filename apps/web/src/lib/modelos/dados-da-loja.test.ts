@@ -145,23 +145,25 @@ test("sugestões só para o que está vazio, e só o que é válido", () => {
   assert.deepEqual(sugestoesDaLoja(vazio(), { nomeDaOrganizacao: "Outra", bio: null }), { nome: "Outra" });
 });
 
-test("logo para fundo escuro: grava, remove com vazio e fica como está quando o formulário não o manda", () => {
-  const atual = { marca: lerMarca({ logo: "abc_1", logoClaro: "claro_1" }), rastreio: { pixel: null, ga4: null } };
-  const form = formDaLoja(atual.marca, atual.rastreio);
-  assert.equal(form.logoClaro, "claro_1");
-  const grava = (f: FormDaLoja) => paraGravar(f, atual).marca.logoClaro;
-  assert.equal(grava({ ...form, logoClaro: "claro_2" }), "claro_2");
-  assert.equal(grava({ ...form, logoClaro: null }), null);
-  assert.equal(grava({ ...form, logoClaro: "" }), null);
-  // Aba aberta antes da publicação: o formulário não tem a chave.
-  const { logoClaro, ...antigo } = form;
-  assert.equal(logoClaro, "claro_1");
-  assert.equal(grava(antigo), "claro_1");
-  assert.equal(lerMarca({ logoClaro: "../x" }).logoClaro, null);
-  const errado = paraGravar({ ...form, logoClaro: "../x" }, atual);
-  assert.deepEqual(errado.naoSalvos, ["logoClaro"]);
-  assert.equal(errado.marca.logoClaro, "claro_1");
-});
+for (const campo of ["logoClaro", "icone"] as const) {
+  test(`${campo}: grava, remove com vazio e fica como está quando o formulário não o manda`, () => {
+    const atual = { marca: lerMarca({ logo: "abc_1", [campo]: "gravado_1" }), rastreio: { pixel: null, ga4: null } };
+    const form = formDaLoja(atual.marca, atual.rastreio);
+    assert.equal(form[campo], "gravado_1");
+    const grava = (f: FormDaLoja) => paraGravar(f, atual).marca[campo];
+    assert.equal(grava({ ...form, [campo]: "novo_2" }), "novo_2");
+    assert.equal(grava({ ...form, [campo]: null }), null);
+    assert.equal(grava({ ...form, [campo]: "" }), null);
+    // Aba aberta antes da publicação: o formulário não tem a chave.
+    const antigo = { ...form };
+    delete antigo[campo];
+    assert.equal(grava(antigo), "gravado_1");
+    assert.equal(lerMarca({ [campo]: "../x" })[campo], null);
+    const errado = paraGravar({ ...form, [campo]: "../x" }, atual);
+    assert.deepEqual(errado.naoSalvos, [campo]);
+    assert.equal(errado.marca[campo], "gravado_1");
+  });
+}
 
 test("retirada na loja: grava, limpa, avisa o que falta e fica como está quando o formulário não a manda", () => {
   const gravada = { nome: "Retirar na loja", prazo: "Pronto em 1 dia útil" };

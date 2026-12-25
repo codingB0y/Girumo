@@ -67,7 +67,18 @@ test("atendimento: o logo_claro da página vale mais que o da loja", () => {
   assert.ok(!corpo.includes(CLARO) && !corpo.includes(NORMAL));
 });
 
-test("ícone, dado da busca, imagem de compartilhar e 404 usam sempre o logo normal", () => {
+test("com o ícone da loja, ele toma o lugar do logo só no ícone da aba", () => {
+  const marca = loja({ ...AMBOS, icone: "iconedaloja" });
+  const html = renderPagina(
+    { modelo: MODELOS_PRONTOS.loja!.modelo, contexto: contexto("loja", marca), busca: { titulo: "x", descricao: "", imagem: null, indexar: false, canonica: null }, medidor: null, rastreio: { pixel: null, ga4: null } },
+    { modo: "publica", nonce: "bm9uY2U" },
+  );
+  assert.match(html, /<link rel="icon" href="\/_next\/image\?url=%2Fapi%2Fp%2Fmedia%2Ficonedaloja&amp;w=384&amp;q=75"><style/);
+  assert.equal(html.split("iconedaloja").length, 2);
+  assert.match(renderNaoEncontrada({ marca, inicio: null, nonce: "bm9uY2U" }), /rel="icon" href="[^"]*iconedaloja/);
+});
+
+test("sem ícone próprio, ícone, dado da busca, imagem de compartilhar e 404 usam sempre o logo normal", () => {
   for (const id of MODELOS) {
     const modelo = MODELOS_PRONTOS[id]!.modelo;
     const c = contexto(id, loja(AMBOS, ESCURA));

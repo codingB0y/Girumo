@@ -82,6 +82,15 @@ test("o logo para fundo escuro é um campo à parte, com a miniatura em fundo es
   assert.deepEqual(nomesDosCampos(["logoClaro"]), ["Logo para fundo escuro"]);
 });
 
+test("o ícone do site é um campo à parte, com a miniatura quadrada em fundo claro", () => {
+  const h = html({ form: { ...VAZIO, icone: "icone_1" } });
+  assert.match(h, /Ícone do site/);
+  assert.match(h, /w-14 border[^>]*bg-canvas-100[^>]*><img src="[^"]*icone_1/);
+  assert.match(h, /aria-label="Trocar o ícone do site"/);
+  assert.match(html(), /Escolher ícone/);
+  assert.deepEqual(nomesDosCampos(["icone"]), ["Ícone do site"]);
+});
+
 test("o endereço é um campo de várias linhas, e o que está gravado em linhas aparece em linhas", () => {
   const h = html({ form: { ...VAZIO, endereco: "Rua Exemplo, 100\nCentro" } });
   assert.match(h, /<textarea id="loja-endereco"[^>]*aria-describedby="loja-endereco-ajuda"[^>]*>Rua Exemplo, 100\nCentro<\/textarea>/);

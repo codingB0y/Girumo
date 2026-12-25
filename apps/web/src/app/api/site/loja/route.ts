@@ -28,6 +28,7 @@ const corpoDoPut = z.strictObject({
     nome: texto,
     logo: texto.nullable(),
     logoClaro: texto.nullable().optional(),
+    icone: texto.nullable().optional(),
     cores: z.strictObject({ principal: texto, destaque: texto, fundo: texto, texto }),
     cnpj: texto,
     endereco: texto,
@@ -115,7 +116,7 @@ export async function PUT(req: Request): Promise<Response> {
     if (!primeiraVez && (ajustes?.atualizadoEm ?? null) !== atualizadoEm) return conflito();
     const atual = gravado(ajustes);
     const { marca, rastreio, naoSalvos } = paraGravar(form, atual);
-    for (const campo of ["logo", "logoClaro"] as const) {
+    for (const campo of ["logo", "logoClaro", "icone"] as const) {
       const id = marca[campo];
       if (id && id !== atual.marca[campo] && !(await midiasPublicasDaLoja(tenantId, [id])).has(id)) {
         return recusa("Imagem inválida. Envie de novo.", 400, { campo });

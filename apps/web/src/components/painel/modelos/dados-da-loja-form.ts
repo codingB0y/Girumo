@@ -13,6 +13,7 @@ const NOMES: Record<string, string> = {
   nome: "Nome da loja",
   logo: "Logo",
   logoClaro: "Logo para fundo escuro",
+  icone: "Ícone do site",
   cnpj: "CNPJ",
   endereco: "Endereço",
   whatsapp: "WhatsApp",

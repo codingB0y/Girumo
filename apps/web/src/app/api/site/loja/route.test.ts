@@ -280,29 +280,32 @@ test("PUT: logo de outra loja ou sem upload é recusado", async () => {
   assert.deepEqual(escritas(), []);
 });
 
-test("PUT: logo para fundo escuro segue a mesma conferência do logo", async () => {
-  for (const logoClaro of [midia(OUTRA, 2), midia(LOJA, 9)]) {
-    const r = await PUTLoja({ logoClaro });
-    assert.equal(r.status, 400);
-    assert.equal(((await r.json()) as ErroDoSite).campo, "logoClaro");
-  }
-  assert.deepEqual(escritas(), []);
-  const r = await PUTLoja({ logoClaro: midia(LOJA, 1) });
-  assert.equal(r.status, 200);
-  assert.equal((daLoja().brand as Linha).logoClaro, midia(LOJA, 1));
-});
+for (const campo of ["logoClaro", "icone"] as const) {
+  test(`PUT: ${campo} segue a mesma conferência do logo`, async () => {
+    for (const id of [midia(OUTRA, 2), midia(LOJA, 9)]) {
+      const r = await PUTLoja({ [campo]: id });
+      assert.equal(r.status, 400);
+      assert.equal(((await r.json()) as ErroDoSite).campo, campo);
+    }
+    assert.deepEqual(escritas(), []);
+    const r = await PUTLoja({ [campo]: midia(LOJA, 1) });
+    assert.equal(r.status, 200);
+    assert.equal((daLoja().brand as Linha)[campo], midia(LOJA, 1));
+  });
 
-test("PUT: formulário de antes, sem o campo do logo claro, não apaga o gravado; vazio remove", async () => {
-  banco.site_settings[0].brand = { ...marcaGravada, logoClaro: midia(LOJA, 1) };
-  const { logoClaro, ...antigo } = form();
-  assert.equal(logoClaro, null);
-  const r = await gravar(pedir("PUT", { atualizadoEm: AGORA, form: antigo }));
-  assert.equal(r.status, 200);
-  assert.equal((daLoja().brand as Linha).logoClaro, midia(LOJA, 1));
-  const lido = (await r.json()) as RespostaDoPutDaLoja;
-  assert.equal((await PUTLoja({ logoClaro: null }, lido.atualizadoEm)).status, 200);
-  assert.equal((daLoja().brand as Linha).logoClaro, null);
-});
+  test(`PUT: formulário de antes, sem o campo ${campo}, não apaga o gravado; vazio remove`, async () => {
+    banco.site_settings[0].brand = { ...marcaGravada, [campo]: midia(LOJA, 1) };
+    const antigo = form();
+    assert.equal(antigo[campo], null);
+    delete antigo[campo];
+    const r = await gravar(pedir("PUT", { atualizadoEm: AGORA, form: antigo }));
+    assert.equal(r.status, 200);
+    assert.equal((daLoja().brand as Linha)[campo], midia(LOJA, 1));
+    const lido = (await r.json()) as RespostaDoPutDaLoja;
+    assert.equal((await PUTLoja({ [campo]: null }, lido.atualizadoEm)).status, 200);
+    assert.equal((daLoja().brand as Linha)[campo], null);
+  });
+}
 
 test("PUT: o primeiro salvar cria a linha com o endereço da loja e grava nela", async () => {
   banco.site_settings = [];

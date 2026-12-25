@@ -44,7 +44,7 @@ async function enviarFoto(arquivo: File, tipo: TipoDeFoto): Promise<MidiaRef> {
   return { id, foco: null };
 }
 
-export type FormatoDaFoto = "foto" | "logo-clara" | "logo-escura";
+export type FormatoDaFoto = "foto" | "logo-clara" | "logo-escura" | "icone";
 
 function Miniatura({ valor, formato }: { valor: MidiaRef | null; formato: FormatoDaFoto }) {
   if (formato === "foto") {
@@ -76,7 +76,8 @@ function Miniatura({ valor, formato }: { valor: MidiaRef | null; formato: Format
     <span
       aria-hidden="true"
       className={cn(
-        "grid h-14 w-[120px] flex-none place-items-center rounded-lg p-2",
+        "grid h-14 flex-none place-items-center rounded-lg p-2",
+        formato === "icone" ? "w-14" : "w-[120px]",
         escuro ? "bg-volt-950 text-paper-0" : "border border-line-200 bg-canvas-100 text-slate-600",
       )}
     >
@@ -116,7 +117,7 @@ export function CampoDeFoto({ id, rotulo, nome, ajuda, tipo, formato, valor, aoM
   const [falha, setFalha] = useState<string | null>(null);
   const mensagem = falha ?? erro;
   const verbo = valor ? "Trocar" : "Escolher";
-  const coisa = formato === "foto" ? "foto" : "logo";
+  const coisa = formato === "foto" ? "foto" : formato === "icone" ? "ícone" : "logo";
   const descricoes = [mensagem ? `${id}-erro` : null, ajuda ? `${id}-ajuda` : null].filter(Boolean).join(" ") || undefined;
 
   async function enviar(arquivo: File) {
