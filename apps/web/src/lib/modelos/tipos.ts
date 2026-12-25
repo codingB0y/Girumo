@@ -71,6 +71,8 @@ export type BlocoRico =
   | { tipo: "lista"; itens: string[]; ordenada?: true }
   /** `meia`: meia largura; duas seguidas ficam lado a lado. */
   | { tipo: "foto"; foto: ValorDeFoto | null; legenda?: string; meia?: true }
+  /** `video: ""` = ainda sem link. Sem vídeo ou sem `capa`, o bloco não aparece. `titulo` e `texto` são texto puro. */
+  | { tipo: "video"; video: string; capa: ValorDeFoto | null; titulo: string; texto?: string }
   | { tipo: "tabela"; cabecalho: string[]; linhas: string[][] }
   /** `sku: ""` = ainda não escolhido. */
   /** Sem `foto`, vale a primeira do produto. `texto`: a frase da loja embaixo do preço. */
@@ -248,4 +250,6 @@ export type Pendencia = {
   motivo: MotivoDaPendencia;
   /** Só em `promessa`: o que entra em `confirmadas` (`site_pages.confirmed`). */
   confirmar?: string;
+  /** Quando a instrução geral do motivo não diz o que fazer. */
+  aviso?: string;
 };
