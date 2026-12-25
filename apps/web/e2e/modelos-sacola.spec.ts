@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
 
 import { lerPacote, type Pacote } from "../src/lib/jornada/pacote";
+import { modeloCatalogo } from "../src/lib/modelos/catalogo";
 import { montarContexto } from "../src/lib/modelos/contexto";
 import { lerMarca } from "../src/lib/modelos/marca";
 import { renderPagina } from "../src/lib/modelos/render";
@@ -658,3 +659,45 @@ for (const largura of [360, 390, 768, 1280]) {
     await page.screenshot({ path: info.outputPath(`frete-${largura}.png`) });
   });
 }
+
+test("chegar com #carrinho abre a sacola; sem ele, fica fechada", async ({ page }) => {
+  await page.goto(PAGINA);
+  await ligada(page);
+  await expect(gaveta(page)).toBeHidden();
+  await page.goto(`${GIRUMO}/s/loja-a/loja?de=catalogo#carrinho`);
+  await expect(gaveta(page)).toBeVisible();
+  await expect(gaveta(page)).toContainText("Sua sacola está vazia.");
+});
+
+test("o atalho do carrinho no Catálogo mostra quantas peças há e leva à sacola aberta", async ({ page, context }) => {
+  const catalogo = `${GIRUMO}/s/loja-a/catalogo`;
+  const contexto = montarContexto({
+    modelo: modeloCatalogo, modo: "publica", conteudo: modeloCatalogo.exemplo, marca: lerMarca({ nome: "Loja Exemplo" }),
+    lugar: { uso: "girumo", loja: "loja-a" }, escondidas: [], caminho: "/catalogo", venda: { sacola: CHAVE_A, links: {} },
+    loja: { caminho: "/loja", conteudo: {}, escondidas: [] }, mapa: { paginas: { "/loja": "no_ar" }, redirecionamentos: {} },
+    produtos: [{
+      sku: "101", produto: "101", nome: "Conjunto Azul", slug: "p-101", preco: 50, precoPromocional: null, temEstoque: true, fotos: [], categoria: null,
+      vitrine: { resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null, nome: null, fotos: [] },
+    }],
+  });
+  const html = renderPagina(
+    { modelo: modeloCatalogo, contexto, busca: { titulo: "Catálogo", descricao: "", imagem: null, indexar: false, canonica: null }, medidor: null, rastreio: { pixel: null, ga4: null } },
+    { modo: "publica", nonce: NONCE },
+  );
+  await context.route(catalogo, (rota) =>
+    rota.fulfill({ contentType: "text/html; charset=utf-8", headers: { "content-security-policy": buildCsp("site", NONCE, false) }, body: html }));
+
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto(catalogo);
+  const atalho = page.getByRole("link", { name: /^Ver o carrinho/ });
+  await expect(atalho.locator(".gs-conta")).toBeHidden();
+  await page.evaluate((chave) => localStorage.setItem(chave, "1|101:3"), CHAVE_A);
+  await page.reload();
+  await expect(atalho.locator(".gs-conta")).toHaveText("3");
+  const caixa = (await atalho.boundingBox())!;
+  expect(Math.min(caixa.width, caixa.height)).toBeGreaterThanOrEqual(44);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: "test-results/carrinho-no-catalogo.png", clip: { x: 0, y: 0, width: 360, height: 80 } });
+  await atalho.click();
+  await expect(gaveta(page)).toContainText("Conjunto Azul");
+});

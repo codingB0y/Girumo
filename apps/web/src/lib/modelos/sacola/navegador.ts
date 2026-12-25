@@ -459,6 +459,8 @@ function ligar(gaveta: HTMLDialogElement): void {
     if (e.persisted && aberta()) void conferir(ESPERA_MS, "");
   });
   contar();
+  // Quem vem do atalho do carrinho de outra página (`#carrinho`) chega com a sacola aberta.
+  if (location.hash === "#carrinho") abrir(doc.querySelector<HTMLElement>("[data-sacola-abrir]") || doc.body, "");
 }
 
 function quantidadeDaFicha(a: Element): number {

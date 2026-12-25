@@ -17,6 +17,8 @@ import { EXEMPLO } from "./exemplo";
 import { ICONE_DO_MENU, ICONE_DO_WHATSAPP, ICONES_DOS_PASSOS, SIMBOLOS } from "./icones";
 import { agruparPorProduto, porCategoria, reais, valorEmReais, type Cartao, linhaDoSku, pecasDe } from "./produtos";
 import { SCRIPT } from "./script";
+import { ICONE_DA_SACOLA } from "../loja/icones";
+import { SCRIPT_DO_CONTADOR } from "../sacola/contador.gerado";
 
 /** A esteira sem produto escolhido: os primeiros que têm foto. */
 const NA_ESTEIRA = 16;
@@ -100,7 +102,19 @@ function avisos(c: ContextoDaPagina): string {
     `<p class="sr">${textos.join(". ")}.</p><div class="avisos-trilho" aria-hidden="true">${volta}${volta}</div>`);
 }
 
-function topo(c: ContextoDaPagina): string {
+/**
+ * O atalho para o carrinho, que abre na Loja (`#carrinho`). Só com a Loja no ar e algo à venda aqui. A contagem vem do
+ * que a sacola guardou no navegador (`sacola/contador.ts`); sem JavaScript é só o link.
+ */
+function carrinho(c: ContextoDaPagina, temOQueVender: boolean): string {
+  const caminho = temOQueVender && c.loja ? c.noAr(c.loja.caminho) : null;
+  if (!caminho) return "";
+  const href = c.modo === "previa" ? "" : ` href="${escapeHtml(c.endereco(caminho))}#carrinho"`;
+  const chave = c.venda ? ` data-sacola-contador="${escapeHtml(c.venda.sacola)}"` : "";
+  return `<a class="cab-saco"${href}${chave}>${ICONE_DA_SACOLA}<span class="sr">Ver o carrinho</span> <span class="gs-conta" hidden></span></a>`;
+}
+
+function topo(c: ContextoDaPagina, temOQueVender: boolean): string {
   const links = itens(c, "menu").flatMap((i) => {
     const link = valorDe(i, "link") as ValorDeLink | null;
     const nome = texto(i, "texto");
@@ -113,7 +127,7 @@ function topo(c: ContextoDaPagina): string {
   const logo = idDoLogo ? imagemDaFoto({ src: `/_next/image?url=${encodeURIComponent(`/api/p/media/${idDoLogo}`)}&w=384&q=75`, alt: c.marca.nome, foco: "" }, { sizes: "90px", carregamento: "normal", largura: 68, altura: 30 }) : "";
   const inicio = logoDoInicio(c, "cab-logo", logo || `<b>${escapeHtml(c.marca.nome)}</b>`);
   return parte(c, "topo", { tag: "header", classe: "cab" },
-    `<div class="cab-in">${menu}${inicio}<nav class="cab-links" aria-label="Menu">${links.map((l) => ancora(c, l.link, {}, l.nome)).join("")}</nav>${zap(c, "cab-zap", `${ICONE_DO_WHATSAPP}<span>${escapeHtml(botao)}</span>`, "Falar com a loja no WhatsApp")}</div>`);
+    `<div class="cab-in">${menu}${inicio}<nav class="cab-links" aria-label="Menu">${links.map((l) => ancora(c, l.link, {}, l.nome)).join("")}</nav>${zap(c, "cab-zap", `${ICONE_DO_WHATSAPP}<span>${escapeHtml(botao)}</span>`, "Falar com a loja no WhatsApp")}${carrinho(c, temOQueVender)}</div>`);
 }
 
 export function esteira(c: ContextoDaPagina, cartoes: readonly Cartao[]): string {
@@ -129,14 +143,40 @@ export function esteira(c: ContextoDaPagina, cartoes: readonly Cartao[]): string
   return volta ? `<div class="esteira" aria-hidden="true"><ul>${volta}${volta}</ul></div>` : "";
 }
 
+/** `{itens}` = quantos cartões a página geral mostra; `{menor}` = o menor preço por peça entre eles (sem peças, o menor preço). */
+function marcasDosFatos(c: ContextoDaPagina, cartoes: readonly Cartao[]): Record<string, string> {
+  const linhas = itens(c, "extras");
+  const aVenda = cartoes.filter((p) => p.temEstoque);
+  const porPeca = aVenda.flatMap((p) => {
+    const extra = linhaDoSku(linhas, p.sku);
+    const pecas = extra ? pecasDe(textoCru(extra, "pecas")) : 0;
+    return pecas ? [p.preco / pecas] : [];
+  });
+  const valores = porPeca.length ? porPeca : aVenda.map((p) => p.preco);
+  return { "{itens}": cartoes.length ? String(cartoes.length) : "", "{menor}": valores.length ? reais(Math.min(...valores)) : "" };
+}
+
+/** Os números da loja; o que cita uma conta sem valor sai inteiro. */
+function fatosDa(c: ContextoDaPagina, cartoes: readonly Cartao[]): string {
+  const marcas = marcasDosFatos(c, cartoes);
+  return itens(c, "fatos")
+    .flatMap((f) => {
+      let falta = false;
+      const valor = texto(f, "valor").replace(/\{(itens|menor)\}/g, (marca) => {
+        falta ||= !marcas[marca];
+        return marcas[marca]!;
+      });
+      return falta ? [] : [`<span>${texto(f, "rotulo")}<b>${valor}</b></span>`];
+    })
+    .join("");
+}
+
 function chamada(c: ContextoDaPagina, cartoes: readonly Cartao[]): string {
   const selo = texto(c.conteudo, "selo");
   const titulo = textoComQuebras(c.conteudo, "titulo");
   const destaque = texto(c.conteudo, "titulo_destaque");
   const forte = texto(c.conteudo, "destaque");
-  const fatos = itens(c, "fatos")
-    .map((f) => `<span>${texto(f, "rotulo")}<b>${texto(f, "valor")}</b></span>`)
-    .join("");
+  const fatos = fatosDa(c, cartoes);
   return parte(c, "chamada", { tag: "header", classe: "hero escuro" },
     `<div class="in">${selo ? `<span class="eyebrow">${selo}</span>` : ""}<h1>${titulo}${destaque ? ` <em>${destaque}</em>` : ""}</h1>` +
     `<p class="lead">${forte ? `<b>${forte}</b> ` : ""}${texto(c.conteudo, "texto")}</p>${fatos ? `<div class="fatos">${fatos}</div>` : ""}</div>` +
@@ -334,6 +374,8 @@ export const modeloCatalogo: Modelo = {
   funil: "catalogo",
   filhos: "categoria",
   semSacola: true,
+  // Só para saber onde a Loja está: o atalho do carrinho leva a ela.
+  prateleirasDaLoja: true,
   partes: [
     {
       id: "avisos", nome: "Faixa de avisos", podeEsconder: true,
@@ -360,7 +402,7 @@ export const modeloCatalogo: Modelo = {
         { id: "texto", nome: "Texto", tipo: "texto", max: 300, linhas: 3, promessa: true },
         {
           id: "fatos", nome: "Números da loja", tipo: "lista", min: 0, max: 4, opcional: true,
-          item: [{ id: "rotulo", nome: "Nome", tipo: "texto", max: 30 }, { id: "valor", nome: "Valor", tipo: "texto", max: 24, promessa: true }],
+          item: [{ id: "rotulo", nome: "Nome", tipo: "texto", max: 30 }, { id: "valor", nome: "Valor", ajuda: "{itens} vira quantos produtos há; {menor}, o menor preço por peça.", tipo: "texto", max: 24, promessa: true }],
         },
         { id: "esteira", nome: "Fotos que passam", ajuda: "Vazio = os primeiros produtos com foto.", tipo: "produtos", min: 0, max: 16, opcional: true },
       ],
@@ -451,7 +493,7 @@ export const modeloCatalogo: Modelo = {
   ],
   exemplo: EXEMPLO,
   css: CSS,
-  script: SCRIPT,
+  script: `${SCRIPT};${SCRIPT_DO_CONTADOR}`,
   corpo(c) {
     const cartoes = cartoesDaPagina(c);
     const lista = grupos(c, cartoes);
@@ -459,7 +501,7 @@ export const modeloCatalogo: Modelo = {
     // Sem produto não há filtro, e o `<main>` abre aqui.
     const abre = meio.includes("<main>") ? "" : "<main>";
     const pagina =
-      SIMBOLOS + avisos(c) + topo(c) + chamada(c, cartoes) + abre + meio + comoFunciona(c) + aLoja(c) + "</main>" +
+      SIMBOLOS + avisos(c) + topo(c, cartoes.some((p) => p.temEstoque)) + chamada(c, cartoes) + abre + meio + comoFunciona(c) + aLoja(c) + "</main>" +
       parte(c, "rodape", { tag: "footer" }, rodape(c));
     // O original tem tons fixos que só contrastam com as cores dele: com cor da loja, o CSS os troca (`.cor-p`, `.cor-d`).
     const cores = [c.marca.cores.principal && "cor-p", c.marca.cores.destaque && "cor-d"].filter(Boolean).join(" ");
