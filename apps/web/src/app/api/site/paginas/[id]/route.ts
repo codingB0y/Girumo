@@ -19,7 +19,7 @@ import { ajustesDoSite } from "@/lib/stores/site-ajustes";
 import {
   excluirPagina, listarPaginas, listarRedirecionamentos, paginaDaLoja, publicadaDaPagina, salvarPagina,
 } from "@/lib/stores/site-paginas";
-import { lerBrindeDaLoja } from "@/lib/stores/store-product-sync";
+import { lerBrindeDaLoja, lerMotivoSemBrinde } from "@/lib/stores/store-product-sync";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -59,7 +59,7 @@ export async function GET(req: Request, { params }: Contexto): Promise<Response>
     if (!pagina) return naoAchou();
     const modelo = modeloPronto(pagina.modelo)?.modelo;
     const doBlog = modelo?.blog;
-    const [ajustes, campanhas, chats, paginas, redirecionamentos, publicada, dominios, blog, lojaNoAr, brinde] = await Promise.all([
+    const [ajustes, campanhas, chats, paginas, redirecionamentos, publicada, dominios, blog, lojaNoAr, brinde, brindeRecusado] = await Promise.all([
       ajustesDoSite(tenantId),
       campanhasDaLoja(tenantId),
       listarChats(tenantId),
@@ -78,6 +78,7 @@ export async function GET(req: Request, { params }: Contexto): Promise<Response>
         : null,
       // Brinde fora não impede de editar: a prévia só fica sem ele.
       modelo?.mostraBrinde ? lerBrindeDaLoja(tenantId).catch(() => null) : null,
+      modelo?.mostraBrinde ? lerMotivoSemBrinde(tenantId).catch(() => null) : null,
     ]);
     const corpo: RespostaDoEditor = {
       pagina,
@@ -92,7 +93,7 @@ export async function GET(req: Request, { params }: Contexto): Promise<Response>
       dominioDoSite: dominios.site,
       ...(blog ? { blog } : {}),
       ...(lojaNoAr ? { loja: lojaNoAr } : {}),
-      ...(brinde ? { brinde } : {}),
+      ...(brinde ? { brinde } : brindeRecusado ? { brindeRecusado } : {}),
     };
     return resposta(corpo, 200);
   } catch (e) {
