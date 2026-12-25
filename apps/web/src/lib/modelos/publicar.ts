@@ -113,7 +113,7 @@ export const COMO_A_PAGINA_ESCREVE: Readonly<Record<string, {
 }>> = {
   oferta: { preenche: ["cnpj", "endereco"], simples: ["fardos.legenda", "recebedor"] },
   loja: { preenche: ["cnpj"], mes: true, simples: ["avisos.texto", "brinde_selo", "brinde_nome"] },
-  produto: { preenche: ["cnpj"], simples: ["avisos.texto", "status", "prova_fotos.legenda"] },
+  produto: { preenche: ["cnpj"], simples: ["avisos.texto", "status", "status_esgotado", "prova_fotos.legenda"] },
   texto: { preenche: ["cnpj", "endereco"] },
   inicio: { preenche: [], mes: true, simples: ["avisos.texto", "selos.texto", "recebedor"] },
   quiz: { preenche: [] },

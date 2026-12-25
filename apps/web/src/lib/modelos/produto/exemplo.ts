@@ -28,6 +28,15 @@ export const EXEMPLO: Conteudo = {
   botao_zap: "Pedir pelo WhatsApp",
   mensagem_compra: "Olá! Quero o {produto} (código {codigo}).",
   esgotado: "Acabou",
+  botao_esgotado: "Perguntar quando volta",
+  botao_esgotado_curto: "Quando volta?",
+  mensagem_esgotado: "Olá! Quando o {produto} (código {codigo}) volta?",
+  status_esgotado: "Esgotado no momento",
+  nota_esgotado: "Fale com a loja para saber da próxima reposição.",
+  carimbo_um: "Última unidade",
+  carimbo_ultimos: "Últimas {n}",
+  carimbo_restam: "Restam {n}",
+  carimbo_prontos: "{n} em estoque",
   nota_compra: "O pagamento abre numa página segura.",
   unidade: "cada peça",
   variacao_rotulo: "Escolha a opção",
@@ -102,7 +111,7 @@ const PECAS = [1, 2, 3, 4, 5, 6];
 
 /** O produto que a prévia mostra enquanto a loja não tem nenhum. */
 export const PRODUTO_DE_EXEMPLO: ProdutoNaPagina = {
-  sku: "exemplo", produto: "exemplo", nome: "Pacote de exemplo", slug: "exemplo", preco: 360, precoPromocional: null, temEstoque: true,
+  sku: "exemplo", produto: "exemplo", nome: "Pacote de exemplo", slug: "exemplo", preco: 360, precoPromocional: null, temEstoque: true, estoque: 12,
   fotos: PECAS.map((n) => ({ url: `/modelos/produto/peca-${n}.svg`, alt: `Peça de exemplo ${n}` })),
   categoria: "Exemplo",
   vitrine: {

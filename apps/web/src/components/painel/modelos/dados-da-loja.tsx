@@ -157,6 +157,8 @@ export function TelaDosDados({
   const mudarPolitica = (i: number, parte: "nome" | "url", valor: string) =>
     aoMudar((f) => ({ ...f, politicas: f.politicas.map((p, j) => (j === i ? { ...p, [parte]: valor } : p)) }));
 
+  const retirada = form.retirada ?? { nome: "", prazo: "" };
+
   function sugestao(campo: Exclude<keyof Sugestoes, "logo">, rotulo: string) {
     const valor = sugestoes[campo];
     return valor && !form[campo].trim() ? <Sugestao rotulo={rotulo} texto={valor} aoUsar={() => mudar(campo, valor)} /> : null;
@@ -231,6 +233,29 @@ export function TelaDosDados({
         {texto("endereco", "Endereço", { linhas: 3, ajuda: "A rua na primeira linha; bairro e cidade nas outras." })}
         {texto("whatsapp", "WhatsApp", { inputMode: "tel", ajuda: "Com o DDD." })}
         {texto("instagram", "Instagram")}
+      </section>
+
+      <section aria-labelledby="loja-retirada" className="pn-card grid gap-3 rounded-xl p-4">
+        <h2 id="loja-retirada" className="font-brand text-20 font-bold text-volt-950">Retirada na loja</h2>
+        <p className={AJUDA}>
+          Aparece de graça no cálculo do frete das suas páginas. Vazio, não aparece. Ligue a retirada também na Yampi: é lá que a pessoa escolhe a entrega na hora de pagar.
+        </p>
+        <Texto
+          id="loja-retirada-nome"
+          rotulo="Como a opção aparece"
+          ajuda="Ex.: Retirar na loja"
+          valor={retirada.nome}
+          erro={erros.get("retirada.nome")}
+          aoMudar={(nome) => mudar("retirada", { ...retirada, nome })}
+        />
+        <Texto
+          id="loja-retirada-prazo"
+          rotulo="Quando fica pronto"
+          ajuda="Ex.: Pronto para retirar em 1 dia útil"
+          valor={retirada.prazo}
+          erro={erros.get("retirada.prazo")}
+          aoMudar={(prazo) => mudar("retirada", { ...retirada, prazo })}
+        />
       </section>
 
       <section aria-labelledby="loja-politicas" className="pn-card grid gap-3 rounded-xl p-4">

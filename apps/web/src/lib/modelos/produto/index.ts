@@ -16,8 +16,8 @@ import { agruparPorProduto, enderecoDaFoto, reais, valorEmReais, type Cartao, pe
 import { SIMBOLOS } from "../catalogo/icones";
 import { CSS_DO_LACO, dadosDoLaco } from "../laco";
 import {
-  acabou, aLoja, atalhosDaLoja, avisos, campo, duvidas, foto, frase, pedir, PROMESSA, rico, rodape, tag, tamanhoDe, temVideo, topo, fechar,
-  modeloLoja, type Trocas,
+  acabou, AJUDA_DO_BOTAO_ESGOTADO, aLoja, atalhosDaLoja, avisos, campo, CAMPOS_DO_CARIMBO, carimboDe, duvidas, foto, frase, pedir, PROMESSA, rico, rodape, tag, tamanhoDe, temVideo, topo, fechar,
+  modeloLoja, perguntarReposicao, temReposicao, type Trocas,
 } from "../loja";
 import { gavetaCompleta, SCRIPT_DA_GAVETA } from "../loja/gaveta";
 import { ICONE_DA_SACOLA } from "../loja/icones";
@@ -179,12 +179,15 @@ function porConjunto(p: Produto, de: (i: number) => string): string {
 }
 
 /** As marcas para um texto escrito uma vez: falta em um SKU à venda (em qualquer um, sem venda), falta no texto. */
-function marcasDaPagina(marcas: readonly Trocas[], p: Produto): Trocas {
+function marcasDaPagina(marcas: readonly Trocas[], p: Produto, escolheEsgotado: boolean): Trocas {
   const vale = (i: number) => !p.cartao.temEstoque || p.skus[i]!.temEstoque;
   return Object.fromEntries(
     Object.keys(marcas[0]!).map((k) => [
       k,
-      marcas.every((m, i) => !vale(i) || m[k]) ? porSku(p, (i) => marcas[vale(i) ? i : p.marcado]![k]!) : "",
+      // O esgotado que se escolhe mostra o que é dele; o que não se escolhe repete o marcado.
+      marcas.every((m, i) => !vale(i) || m[k])
+        ? porSku(p, (i) => (escolheEsgotado && marcas[i]![k]) || marcas[vale(i) ? i : p.marcado]![k]!)
+        : "",
     ]),
   );
 }
@@ -200,10 +203,10 @@ function fotoDe(f: { url: string; alt: string }, o: Parameters<typeof imagemDoPr
     : imagemDoProduto(f, o);
 }
 
-/** Os botões de um SKU: comprar e pôr na sacola; sem pagamento, a conversa; sem estoque, o aviso. */
+/** Os botões de um SKU: comprar e pôr na sacola; sem pagamento, a conversa; sem estoque, a reposição ou o aviso. */
 function botoes(c: ContextoDaPagina, p: Produto, i: number, marcas: readonly Trocas[]): string {
   const sku = p.skus[i]!;
-  if (!sku.temEstoque) return acabou(c);
+  if (!sku.temEstoque) return perguntarReposicao(c, sku, p.cartao.nome) || acabou(c);
   const rotulo = frase(c, "botao_comprar", marcas[i]!) || "Comprar";
   const direto = comprar(c, sku.sku, { classe: "btn", direto: true }, `<span>${rotulo}</span><i aria-hidden="true">→</i>`);
   if (!direto) return pedir(c, sku, p.cartao.nome) || '<p class="acabou">Indisponível</p>';
@@ -214,7 +217,9 @@ function botoes(c: ContextoDaPagina, p: Produto, i: number, marcas: readonly Tro
 /** O botão curto da barra e do vídeo. */
 function botaoCurto(c: ContextoDaPagina, p: Produto, i: number): string {
   const sku = p.skus[i]!;
-  if (!sku.temEstoque) return "";
+  if (!sku.temEstoque) {
+    return perguntarReposicao(c, sku, p.cartao.nome, texto(c.conteudo, "botao_esgotado_curto") || texto(c.conteudo, "botao_esgotado"));
+  }
   return comprar(c, sku.sku, { classe: "btn", direto: true }, `<span>${texto(c.conteudo, "barra_botao") || "Comprar"}</span>`) || pedir(c, sku, p.cartao.nome);
 }
 
@@ -287,7 +292,8 @@ function etiqueta(c: ContextoDaPagina, p: Produto, marcas: readonly Trocas[]): s
     const total = m.preco_peca
       ? `<p class="total">${texto(c.conteudo, "etiqueta_total")} ${antes && `${antes} <span class="gs-sr">por </span>`}<b>${m.preco}</b></p>`
       : antes && `<p class="total">${antes}<span class="gs-sr"> por ${m.preco}</span></p>`;
-    return `<p class="preco${numero.length > 6 ? " longo" : ""}"><small>${moeda}</small><b>${numero}</b>${embaixo}</p>${total}`;
+    const carimbo = carimboDe(c, sku.estoque, sku.temEstoque).html;
+    return `<p class="preco${numero.length > 6 ? " longo" : ""}"><small>${moeda}</small><b>${numero}</b>${embaixo}</p>${total}${carimbo}`;
   });
   return `<div class="pendura"><div class="etiqueta">${rotulo}<h1 id="kit-nome">${escapeHtml(p.cartao.nome)}</h1>${linhas}<hr class="picote">${preco}</div></div>`;
 }
@@ -306,17 +312,21 @@ function filme(c: ContextoDaPagina, p: Produto): string {
   );
 }
 
-/** Só com mais de uma variação à venda. Sem JavaScript o grupo não aparece, e vale a marcada. */
+/**
+ * Só com mais de uma variação à venda; com o botão da reposição, a esgotada também se escolhe (é dela que se pergunta).
+ * Sem JavaScript o grupo não aparece, e vale a marcada.
+ */
 function escolha(c: ContextoDaPagina, p: Produto, marcas: readonly Trocas[]): string {
-  if (p.skus.length < 2 || !p.cartao.temEstoque) return "";
+  const pergunta = temReposicao(c);
+  if (p.skus.length < 2 || (!p.cartao.temEstoque && !pergunta)) return "";
   const opcoes = p.skus
     .map((s, i) => {
-      const estado = (i === p.marcado ? " checked" : "") + (s.temEstoque ? "" : " disabled");
+      const estado = (i === p.marcado ? " checked" : "") + (s.temEstoque || pergunta ? "" : " disabled");
       const tamanho = escapeHtml(tamanhoDe(p.cartao, p.skus, i));
       const m = marcas[i]!;
       const porPeca = m.preco_peca ? ` (${m.preco_peca} ${m.unidade})`.replace(" )", ")") : "";
       const diz = `${tamanho}: ${m.preco}${porPeca}, ${s.temEstoque ? "disponível" : "esgotado"}`;
-      return `<label><input type="radio" name="variacao" value="${escapeHtml(s.sku)}" data-diz="${diz}"${estado}>${tamanho}</label>`;
+      return `<label${!s.temEstoque && pergunta ? ' class="fora"' : ""}><input type="radio" name="variacao" value="${escapeHtml(s.sku)}" data-diz="${diz}"${estado}>${tamanho}</label>`;
     })
     .join("");
   const grupo = `<fieldset class="opcoes" hidden><legend>${texto(c.conteudo, "variacao_rotulo") || "Opção"}</legend>${opcoes}</fieldset>`;
@@ -341,16 +351,20 @@ function capa(c: ContextoDaPagina, p: Produto | null, marcas: readonly Trocas[],
   const contados = !c.contaVisitas ? "" : (["agora", "hoje"] as const)
     .map((q) => (texto(c.conteudo, `status_${q}`) ? ` data-${q}="${texto(c.conteudo, `status_${q}`)}"` : ""))
     .join("");
+  // Do tamanho esgotado não se diz que está pronto para sair: sem texto para ele, a linha some.
   const status = porSku(p, (i) => {
-    const dito = texto(c.conteudo, "status");
-    const frases = p.skus[i]!.temEstoque ? contados : "";
+    const temEstoque = p.skus[i]!.temEstoque;
+    const dito = texto(c.conteudo, temEstoque ? "status" : "status_esgotado");
+    const frases = temEstoque ? contados : "";
     // Sem linha escrita, o lugar fica guardado: a frase que chega depois não empurra a página.
     return dito || frases ? `<p class="status${dito ? "" : " espera"}"${frases}><i aria-hidden="true"></i><span>${dito}</span></p>` : "";
   });
-  const temEstoque = p.cartao.temEstoque;
-  const nota = porSku(p, (i) =>
-    comprar(c, p.skus[i]!.sku, { direto: true }, "x") && p.skus[i]!.temEstoque ? tag("p", ' class="sob"', frase(c, "nota_compra", marcas[i]!)) : "");
-  const acao = temEstoque ? porSku(p, (i) => botoes(c, p, i, marcas)) + nota + porSku(p, (i) => linhaDoBrinde(c, p, i)) : acabou(c);
+  const nota = porSku(p, (i) => {
+    const sku = p.skus[i]!;
+    if (sku.temEstoque) return comprar(c, sku.sku, { direto: true }, "x") ? tag("p", ' class="sob"', frase(c, "nota_compra", marcas[i]!)) : "";
+    return temReposicao(c) ? tag("p", ' class="sob"', frase(c, "nota_esgotado", marcas[i]!)) : "";
+  });
+  const acao = porSku(p, (i) => botoes(c, p, i, marcas)) + nota + porSku(p, (i) => linhaDoBrinde(c, p, i));
   const frete = porSku(p, (i) =>
     p.skus[i]!.temEstoque ? freteDasOpcoes(c, [{ nome: "", skus: [p.skus[i]!.sku] }], textoCru(c.conteudo, "frete_pergunta"), "Seu CEP") : "");
   return parte(c, "capa", { tag: "section", classe: "hero" },
@@ -417,12 +431,15 @@ function conta(c: ContextoDaPagina, p: Produto, marcas: readonly Trocas[], daPag
     return `${ordinal(n, !daPaginaCrua || daPaginaCrua.toLowerCase() === "peça")} <em>${escapeHtml(daPaginaCrua)}</em>`;
   };
   const rotuloDo = (nome: string) => porSku(p, (i) => frase(c, nome, marcas[i]!));
-  return parte(c, "conta", { tag: "section", classe: "sec conta" },
+  const secao = parte(c, "conta", { tag: "section", classe: "sec conta" },
     `<div class="in">${olho ? `<span class="olho">${olho}</span>` : ""}${tag("h2", "", frase(c, "conta_titulo", daPagina))}${tag("p", ' class="lead"', frase(c, "conta_texto", daPagina))}` +
     `<div class="numeros">${numero("", rotuloDo("conta_sobra"), porSku(p, (i) => marcas[i]!.sobra!))}` +
     `${numero("", rotuloDo("conta_paga"), porSku(p, quandoSePaga))}` +
     `${numero(' class="alta"', texto(c.conteudo, "conta_lucro"), porSku(p, (i) => marcas[i]!.lucro!))}</div>` +
     `${porSku(p, (i) => tag("p", ' class="nota"', frase(c, "conta_nota", marcas[i]!)))}</div>`);
+  // O esgotado que se escolhe e não fecha a conta ficaria só com os rótulos.
+  const pergunta = temReposicao(c);
+  return porSku(p, (i) => (pergunta && !p.skus[i]!.temEstoque && !marcas[i]!.lucro ? "" : secao));
 }
 
 function prova(c: ContextoDaPagina, marcas: Trocas, pe: string) {
@@ -480,19 +497,25 @@ function fim(c: ContextoDaPagina, p: Produto | null, marcas: readonly Trocas[]):
   if (!p) return "";
   const olho = porSku(p, (i) => (selo(p, i) ? `<span class="olho">${escapeHtml(selo(p, i))}</span>` : ""));
   const linha = porSku(p, (i) => tag("p", ' class="linha"', trechos(c, "fim_linha", marcas[i]!).join(" · ")));
-  const acao = p.cartao.temEstoque ? porSku(p, (i) => botoes(c, p, i, marcas)) : "";
+  const acao = p.cartao.temEstoque || temReposicao(c) ? porSku(p, (i) => botoes(c, p, i, marcas)) : "";
   return parte(c, "fim", { tag: "section", classe: "sec fim" },
     `<div class="in" data-vigia="fim">${olho}<h2>${escapeHtml(p.cartao.nome)}</h2>${linha}${acao}${link}</div>`);
 }
 
 function barra(c: ContextoDaPagina, p: Produto | null, marcas: readonly Trocas[]): string {
-  if (!p || !p.cartao.temEstoque) return "";
+  if (!p || (!p.cartao.temEstoque && !temReposicao(c))) return "";
   return parte(c, "barra", { tag: "div", classe: "barra" },
     porSku(p, (i) => {
       const titulo = frase(c, "barra_titulo", marcas[i]!) || marcas[i]!.preco!;
       const partes = trechos(c, "barra_texto", marcas[i]!);
       const texto_ = partes.map((t, n) => `<span>${t}${n < partes.length - 1 ? " ·" : ""}</span>`).join(" ");
-      return `<div class="in"><div class="pr"><b>${titulo}</b>${tag("small", "", texto_)}${brindeNaBarra(c, p, i)}</div>${botaoCurto(c, p, i)}</div>`;
+      const carimbo = carimboDe(c, p.skus[i]!.estoque, p.skus[i]!.temEstoque).texto;
+      const brinde = brindeNaBarra(c, p, i);
+      // Com carimbo, a linha é dele, com o brinde em seguida.
+      const embaixo = carimbo
+        ? `<small><span class="do-carimbo">${carimbo}${brinde ? " ·" : ""}</span>${brinde ? ` ${brinde.replace(/^<small(.*)<\/small>$/, "<span$1</span>")}` : ""}</small>`
+        : tag("small", "", texto_) + brinde;
+      return `<div class="in"><div class="pr"><b>${titulo}</b>${embaixo}</div>${botaoCurto(c, p, i)}</div>`;
     }));
 }
 
@@ -553,7 +576,13 @@ const PARTES: readonly Parte[] = [
       t("botao_zap", "Botão sem pagamento (WhatsApp)", 30),
       { ...t("mensagem_compra", "Mensagem sem pagamento", 200), ajuda: "{produto} e {codigo} são trocados pelos do produto." },
       t("esgotado", "Aviso de esgotado", 24),
+      { ...t("botao_esgotado", "Botão do produto esgotado", 30), ajuda: AJUDA_DO_BOTAO_ESGOTADO },
+      { ...t("botao_esgotado_curto", "O mesmo botão, curto (barra e vídeo)", 14), ajuda: "Vazio: o nome de cima." },
+      { ...t("mensagem_esgotado", "Mensagem do esgotado", 200), ajuda: "{produto} e {codigo} são trocados pelos do produto." },
+      { ...t("status_esgotado", "Linha de cima no esgotado", 70, PROMESSA), ajuda: "Vazio: a linha some no produto esgotado." },
       t("nota_compra", "Embaixo do botão", 200, PROMESSA),
+      t("nota_esgotado", "Embaixo do botão no esgotado", 200, PROMESSA),
+      ...CAMPOS_DO_CARIMBO,
       t("unidade", "Embaixo do preço por peça", 30),
       t("variacao_rotulo", "Antes das variações", 30),
       t("frete_pergunta", "Pergunta do frete", 40),
@@ -678,7 +707,7 @@ export const modeloProduto: Modelo = {
   corpo(c) {
     const p = produtoDaPagina(c);
     const marcas = p ? p.skus.map((_s, i) => marcasDo(c, p, i)) : [];
-    const daPagina: Trocas = p ? marcasDaPagina(marcas, p) : { loja: escapeHtml(c.marca.nome || "nossa loja") };
+    const daPagina: Trocas = p ? marcasDaPagina(marcas, p, temReposicao(c)) : { loja: escapeHtml(c.marca.nome || "nossa loja") };
     const todas = p ? [...new Set(p.skus.flatMap((s) => s.fotos.map((f) => f.url)))] : [];
     // O nome do produto entra na mensagem dos botões de conversa.
     const nome = p?.cartao.nome ?? "";

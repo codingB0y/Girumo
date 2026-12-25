@@ -25,10 +25,12 @@ export type FormDaLoja = {
   politicas: { nome: string; url: string }[];
   pixel: string;
   ga4: string;
+  /** Ausente = tela aberta antes de o campo existir: fica o gravado. */
+  retirada?: { nome: string; prazo: string };
 };
 export type CampoDaLoja =
   | "nome" | "logo" | "logoClaro" | `cores.${NomeDaCor}` | "cnpj" | "endereco" | "whatsapp" | "instagram"
-  | `politicas.${number}.nome` | `politicas.${number}.url` | "pixel" | "ga4";
+  | `politicas.${number}.nome` | `politicas.${number}.url` | "pixel" | "ga4" | "retirada.nome" | "retirada.prazo";
 export type Sugestoes = Partial<
   Record<"nome" | "logo" | "cnpj" | "endereco" | "whatsapp" | "instagram" | "pixel" | "ga4", string>
 >;
@@ -57,6 +59,7 @@ export function formDaLoja(marca: Marca, rastreio: Rastreio): FormDaLoja {
     politicas: marca.politicas.map((p) => ({ ...p })),
     pixel: rastreio.pixel ?? "",
     ga4: rastreio.ga4 ?? "",
+    retirada: { nome: marca.retirada?.nome ?? "", prazo: marca.retirada?.prazo ?? "" },
   };
 }
 
@@ -119,6 +122,14 @@ export function errosDaLoja(form: FormDaLoja): Map<string, string> {
     avisa(`politicas.${i}.url`, !lerUrl(p.url), "Use um endereço que comece com https:// ou uma página da loja, como /trocas.");
   });
 
+  if (form.retirada) {
+    const nome = form.retirada.nome.trim();
+    const prazo = form.retirada.prazo.trim();
+    avisa("retirada.nome", !nome && !!prazo, "Escreva como a opção aparece.");
+    avisa("retirada.nome", nome.length > 60, "Use no máximo 60 caracteres.");
+    avisa("retirada.prazo", prazo.length > 60, "Use no máximo 60 caracteres.");
+  }
+
   avisa("pixel", !/^(\d{5,20})?$/.test(form.pixel.trim()), "O ID do Pixel tem só números (5 a 20).");
   const ga4 = form.ga4.trim().toUpperCase();
   avisa("ga4", ga4.length > 30 || !/^(G-[A-Z0-9]{4,})?$/.test(ga4), "O ID do GA4 começa com G-.");
@@ -135,6 +146,9 @@ export function paraGravar(
   const { marca, rastreio } = atual;
   const numero = lerNumero(form.whatsapp);
   const politicasComErro = [...erros.keys()].some((campo) => campo.startsWith("politicas."));
+
+  const retiradaComErro = erros.has("retirada.nome") || erros.has("retirada.prazo");
+  const nomeDaRetirada = form.retirada?.nome.trim() ?? "";
 
   return {
     marca: {
@@ -155,6 +169,9 @@ export function paraGravar(
             const url = lerUrl(p.url);
             return nome && url ? [{ nome, url }] : [];
           }),
+      retirada: !form.retirada || retiradaComErro
+        ? marca.retirada
+        : nomeDaRetirada ? { nome: nomeDaRetirada, prazo: form.retirada.prazo.trim() } : null,
     },
     rastreio: {
       pixel: ou("pixel", () => form.pixel.trim() || null, rastreio.pixel),

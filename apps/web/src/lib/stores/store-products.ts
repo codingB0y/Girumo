@@ -120,6 +120,7 @@ function paraPagina(l: Linha, vitrine = lerVitrine(l.showcase)): ProdutoNaPagina
     preco: Number(l.price),
     precoPromocional: numero(l.promo_price),
     temEstoque: l.active && (l.stock === null || l.stock > 0),
+    estoque: numero(l.stock),
     fotos: fotosDaLinha(l),
     categoria: l.category,
     vitrine,

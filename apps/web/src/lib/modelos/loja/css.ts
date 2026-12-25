@@ -83,6 +83,15 @@ footer .rodape-link a::after{content:"";position:absolute;inset:-13px 0}
 .x{position:absolute;z-index:3;top:calc(10px + env(safe-area-inset-top,0px));right:10px;width:46px;height:46px;border:0;border-radius:50%;background:rgb(0 0 0 / .6);color:#fff;font-size:20px;cursor:pointer}
 @media (min-width:600px){.sec{padding:56px 0}
 }
+.carimbo{display:inline-block;margin:12px 0 0;padding:5px 9px;border:2px solid currentColor;border-radius:5px;color:var(--carimbo);font-size:12.5px;font-weight:800;letter-spacing:.04em;line-height:1.2;text-transform:uppercase;transform:rotate(-5deg);mix-blend-mode:multiply;animation:carimba .5s cubic-bezier(.34,1.56,.64,1) 1.2s both}
+.carimbo[data-nivel="ok"]{color:var(--azul)}
+.carimbo[data-nivel="zero"]{color:var(--tinta-2)}
+.cartao .carimbo{margin-top:10px;padding:3px 7px;font-size:11px}
+.cartao .tag{overflow:clip}
+.pbar .btn.zap,.barra .btn.zap{flex:0 1 auto;min-width:0;max-width:58%;padding:0 12px;font-size:14px;line-height:1.15}
+@keyframes carimba{0%{opacity:0;transform:rotate(-5deg) scale(2)}100%{opacity:1;transform:rotate(-5deg) scale(1)}}
+.cor-p .carimbo,.cor-d .carimbo,.cor-f .carimbo{color:var(--tinta)}
+.cor-f .carimbo{mix-blend-mode:normal}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 }
 `;

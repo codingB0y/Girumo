@@ -295,7 +295,7 @@ export const CSS =
   ".hc-lista .gf input,.hc-lista .gf button,.hc-lista .gf select{min-height:48px;border:2px solid color-mix(in srgb,var(--tinta) 22%,transparent);border-radius:12px;background:var(--branco,var(--marca-fundo));color:var(--tinta);font-size:17px;font-weight:600}" +
   ".hc-lista .gf button{padding:0 18px;border:0;background:var(--azul);color:var(--marca-sobre-principal);font-size:15.5px;font-weight:800}" +
   ".hc-lista .gf input,.hc-lista .gf select{padding:0 13px}" +
-  ".hc-lista .gf-resultado:not(:empty),.hc-lista .gf-erro:not(:empty){margin-top:1px;font-size:13.5px;line-height:1.4}" +
+  ".hc-lista .gf-resultado:not(:empty),.hc-lista .gf-erro:not(:empty){margin-top:1px;font-size:13.5px;font-weight:400;line-height:1.4}" +
   // No claro, o fundo da lista é o risco entre as linhas.
   ".hc-lista .gf ul{background:color-mix(in srgb,var(--tinta) 14%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--tinta) 14%,transparent)}" +
   // Vazias, as linhas de aviso saem da grade (o espaço entre linhas contava duas vezes) sem sair do leitor de tela.

@@ -167,6 +167,8 @@ export type Marca = {
   /** Sem a arroba. */
   instagram: string | null;
   politicas: { nome: string; url: string }[];
+  /** "Retirar na loja" no cálculo do frete; `null` = a loja não oferece. `prazo` pode ser "". */
+  retirada?: { nome: string; prazo: string } | null;
 };
 
 /** O que a loja escreve por produto (`store_products.showcase`). O preço nunca está aqui. */
@@ -181,7 +183,10 @@ export type Vitrine = {
 /** O que o navegador pode ver de um produto. **Não existe custo aqui**, e é de propósito. */
 export type ProdutoNaPagina = {
   sku: string; produto: string; nome: string; slug: string; preco: number; precoPromocional: number | null;
-  temEstoque: boolean; fotos: { url: string; alt: string }[]; categoria: string | null; vitrine: Vitrine;
+  temEstoque: boolean;
+  /** Quantas unidades; null = a venda não depende do estoque. Só vai ao HTML dentro de um carimbo escrito pela loja. */
+  estoque?: number | null;
+  fotos: { url: string; alt: string }[]; categoria: string | null; vitrine: Vitrine;
   /** O tamanho ou a cor; só vem com nome próprio e mais de uma variação (ver `nomeDoSku`). */
   variacao?: string;
 };

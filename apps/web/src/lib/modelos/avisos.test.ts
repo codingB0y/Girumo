@@ -246,7 +246,7 @@ test("catálogo: nas fotos que passam só o escondido sai; na conta por peça, n
 
 test("loja: esgotado não se compra, sem link vira conversa, escondido sai; detalhes por produto não avisam", () => {
   const conteudo: Conteudo = {
-    ...modeloLoja.exemplo, destaque_produtos: ["1", "2", "3", "4"], extras: [{ produto: ["2"], pecas: "10" }, { produto: ["3"], pecas: "10" }],
+    ...modeloLoja.exemplo, botao_esgotado: "", destaque_produtos: ["1", "2", "3", "4"], extras: [{ produto: ["2"], pecas: "10" }, { produto: ["3"], pecas: "10" }],
   };
   const { html, avisos } = noAr(modeloLoja, conteudo);
   const cartao = (nome: string) => (html.match(/<li class="cartao">[\s\S]*?<\/li>/g) ?? []).find((c) => c.includes(`<h3>${nome}</h3>`));

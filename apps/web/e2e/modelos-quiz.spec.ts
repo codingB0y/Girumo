@@ -43,7 +43,7 @@ async function semear(): Promise<void> {
   ok(
     await banco
       .from("site_settings")
-      .upsert({ tenant_id: loja, slug: ENDERECO, brand: { nome: "Loja Exemplo", whatsapp: "11900000000" } }, { onConflict: "tenant_id" })
+      .upsert({ tenant_id: loja, slug: ENDERECO, brand: { nome: "Loja Exemplo", whatsapp: "21900000000" } }, { onConflict: "tenant_id" })
       .select("tenant_id"),
   );
   ok(
@@ -130,7 +130,8 @@ test("responder tudo no celular: volta uma pergunta, cadastra com as respostas e
   const campo = page.locator("#wpp");
   await campo.fill("119999");
   await page.locator("#btn-zap").click();
-  await expect(page.locator("#wpp-msg")).toContainText("Confira o número");
+  // O exemplo leva o DDD da loja.
+  await expect(page.locator("#wpp-msg")).toHaveText("Confira o número: DDD + 9 dígitos, como (21) 99999-9999.");
   await expect(campo).toBeFocused();
 
   const digitos = `119${String(randomInt(100_000_000)).padStart(8, "0")}`;
@@ -183,6 +184,6 @@ test("sem JavaScript aparece o WhatsApp da loja", async ({ browser }) => {
   const contexto = await browser.newContext({ javaScriptEnabled: false, storageState: { cookies: [], origins: [] } });
   const page = await contexto.newPage();
   await page.goto(PAGINA);
-  await expect(page.getByRole("link", { name: "Falar no WhatsApp" })).toHaveAttribute("href", "https://wa.me/5511900000000");
+  await expect(page.getByRole("link", { name: "Falar no WhatsApp" })).toHaveAttribute("href", "https://wa.me/5521900000000");
   await contexto.close();
 });

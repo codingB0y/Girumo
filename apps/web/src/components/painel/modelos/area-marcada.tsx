@@ -1,4 +1,5 @@
 import React, { useRef, useState, type ClipboardEvent } from "react";
+import { flushSync } from "react-dom";
 
 import { envolver, type Marcacao } from "@/lib/modelos/rico/edicao";
 import { destinoDoZapDaLoja, linkSeguro } from "@/lib/modelos/rico/marcas";
@@ -119,12 +120,13 @@ export function AreaMarcada({ id, rotulo, rotuloEscondido, semRotulo, descritoPo
       setRecusa(motivo);
       return false;
     }
-    setRecusa(null);
-    aoMudar(novo.texto, false);
-    requestAnimationFrame(() => {
-      area.current?.focus();
-      area.current?.setSelectionRange(novo.inicio, novo.fim);
+    // Já desenhado aqui: esperando o próximo quadro, num aparelho lento a seleção volta por cima da que a pessoa fez depois.
+    flushSync(() => {
+      setRecusa(null);
+      aoMudar(novo.texto, false);
     });
+    area.current?.focus();
+    area.current?.setSelectionRange(novo.inicio, novo.fim);
     return true;
   }
 

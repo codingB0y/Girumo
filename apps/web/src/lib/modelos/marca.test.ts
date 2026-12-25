@@ -3,13 +3,13 @@ import { test } from "node:test";
 
 import { contraste } from "@/lib/bio/cores";
 
-import { lerMarca, variaveisDaMarca } from "./marca";
+import { dddDaLoja, lerMarca, variaveisDaMarca } from "./marca";
 import { modeloDeTeste as M } from "./teste/modelo-de-teste";
 
 const vars = (css: string) => Object.fromEntries([...css.matchAll(/(--[a-z-]+):(#[0-9A-F]{6})/g)].map((m) => [m[1], m[2]]));
 
 test("marca vazia ou estragada: nada de fora do formato passa, e a página ainda abre", () => {
-  const nada = { nome: "", logo: null, logoClaro: null, cores: { principal: "", destaque: "", fundo: "", texto: "" }, cnpj: null, endereco: null, whatsapp: null, instagram: null, politicas: [] };
+  const nada = { nome: "", logo: null, logoClaro: null, cores: { principal: "", destaque: "", fundo: "", texto: "" }, cnpj: null, endereco: null, whatsapp: null, instagram: null, politicas: [], retirada: null };
   for (const ruim of [null, undefined, 3, [], {}, { nome: 3, logo: "../x", cores: { principal: "red;}body{", fundo: 1 }, cnpj: "12", whatsapp: "abc", instagram: "a b", politicas: "x" }]) {
     assert.deepEqual(lerMarca(ruim), nada);
   }
@@ -45,6 +45,12 @@ test("WhatsApp digitado sem o 55 ganha o 55", () => {
   assert.equal(lerMarca({ whatsapp: "900000000" }).whatsapp, null);
 });
 
+test("o DDD do exemplo de número é o do WhatsApp da loja; sem número do Brasil, 11", () => {
+  for (const [whatsapp, ddd] of [["(21) 90000-0000", "21"], ["+55 85 3000-0000", "85"], ["+351 900 000 001", "11"], ["", "11"]]) {
+    assert.equal(dddDaLoja(lerMarca({ whatsapp })), ddd, whatsapp);
+  }
+});
+
 test("cor da marca entra, e todo texto sobre ela passa no contraste", () => {
   const casos = [
     { principal: "#FFEE00" }, { principal: "#777777", destaque: "#888888" }, { fundo: "#111111" },
@@ -58,4 +64,11 @@ test("cor da marca entra, e todo texto sobre ela passa no contraste", () => {
     assert.ok(contraste(v["--marca-sobre-destaque"], v["--marca-destaque"]) >= 4.5, nome);
   }
   assert.match(variaveisDaMarca(lerMarca({ cores: { principal: "#ffee00" } }), M.css), /--marca-principal:#FFEE00/);
+});
+
+test("retirada na loja: sem nome não há, e o prazo é opcional", () => {
+  assert.deepEqual(lerMarca({ retirada: { nome: " Retirar na loja ", prazo: " Pronto em 1 dia útil " } }).retirada, { nome: "Retirar na loja", prazo: "Pronto em 1 dia útil" });
+  assert.deepEqual(lerMarca({ retirada: { nome: "Retirar", prazo: 3 } }).retirada, { nome: "Retirar", prazo: "" });
+  assert.equal(lerMarca({ retirada: { nome: "n".repeat(80), prazo: "p".repeat(80) } }).retirada?.nome.length, 60);
+  for (const ruim of [null, undefined, "x", [], {}, { prazo: "amanhã" }, { nome: "  " }]) assert.equal(lerMarca({ retirada: ruim }).retirada, null);
 });

@@ -106,7 +106,8 @@ test("a conta da revenda: sobra, quando se paga e lucro", () => {
 });
 
 test("várias variações: uma por opção, a primeira com estoque marcada, a esgotada travada", () => {
-  const html = corpo({ produtos: VARIOS, conteudo: { ...BASE, extras: [extra("v-m")] } });
+  // Sem o botão da reposição, a esgotada não tem o que mostrar.
+  const html = corpo({ produtos: VARIOS, conteudo: { ...BASE, botao_esgotado: "", extras: [extra("v-m")] } });
   const opcoes = [...html.matchAll(/<input type="radio" name="variacao" value="([^"]+)"([^>]*)>/g)].map((m) => [m[1], m[2]!.trim()]);
   assert.deepEqual(opcoes.map(([v]) => v), ["v-p", "v-m", "v-g"]);
   assert.match(opcoes[0]![1]!, /disabled/);
@@ -131,7 +132,7 @@ test("foto de variação escondida não carrega já; só a primeira do topo tem 
 });
 
 test("esgotado em todas: acabou, sem comprar, sem barra e sem frete, e os parecidos logo abaixo", () => {
-  const html = corpo({ produtos: [sku("u1", { temEstoque: false }), OUTRO] });
+  const html = corpo({ produtos: [sku("u1", { temEstoque: false }), OUTRO], conteudo: { ...BASE, botao_esgotado: "" } });
   assert.match(secao(html, "capa"), /class="acabou"/);
   assert.doesNotMatch(html, /data-sacola-direto|data-sacola-por|data-frete-sku|class="barra"/);
   const ordem = [...html.matchAll(/data-parte="([^"]+)"/g)].map((m) => m[1]);

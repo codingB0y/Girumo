@@ -42,7 +42,7 @@ g-v[hidden]{display:none}
 .hero .gf input{width:0;padding:0 13px}
 .hero .gf input::placeholder{color:#5A6B80;opacity:1}
 .hero .gf button{padding:0 18px;border:0;background:var(--kraft);font-size:15.5px;font-weight:800}
-.hero .gf-erro,.hero .gf-resultado{margin-top:9px;font-size:13.5px;line-height:1.4}
+.hero .gf-erro,.hero .gf-resultado{margin-top:9px;font-size:13.5px;font-weight:400;line-height:1.4}
 .hero .gf-erro:empty,.hero .gf-resultado:empty{display:none}
 .trilho-caixa{position:relative}
 .trilho{display:flex;gap:10px;margin:0 -16px;padding:0 16px 4px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
@@ -96,6 +96,7 @@ g-v[hidden]{display:none}
 .barra .pr small{display:block;overflow:hidden;font-size:12px;text-overflow:ellipsis;color:color-mix(in srgb,var(--claro) 86%,transparent)}
 .barra .pr small span{white-space:nowrap}
 .barra .btn{flex:none;min-height:50px;padding:0 22px;font-size:16px}
+.barra .pr .do-carimbo{white-space:normal}
 @media (min-width:600px){.hero{padding-top:20px}}
 .defs{position:absolute}
 a.btn+button.add,a.add{text-decoration:none}
@@ -110,6 +111,7 @@ div.filme{cursor:default}
 .opcoes label:has(input:checked){border-color:var(--kraft);background:var(--kraft);color:var(--tinta)}
 .opcoes label:has(input:focus-visible){outline:3px solid var(--laranja);outline-offset:3px}
 .opcoes label:has(input:disabled){opacity:.5;text-decoration:line-through;cursor:default}
+.opcoes label.fora{text-decoration:line-through}
 .parecidos .grade{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0 0;padding:0;list-style:none}
 .parecidos a{display:block;overflow:hidden;border-radius:16px;background:var(--branco);color:var(--tinta);box-shadow:0 1px 0 var(--fio);text-decoration:none}
 .parecidos img{width:100%;aspect-ratio:4/5;object-fit:cover}
