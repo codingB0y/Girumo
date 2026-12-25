@@ -50,6 +50,20 @@ test("data em objeto ou lista, preço em número ou texto; só nome, preço e pr
   assert.deepEqual(await cotar(), [{ nome: "SEDEX", preco: 31.9, prazo: "1 dia" }, { nome: "Retirar", preco: 0, prazo: "3 a 5 dias úteis" }]);
 });
 
+test("dias úteis só quando o texto pronto da Yampi diz", async () => {
+  const casos: [prazo: unknown, escrito: unknown, sai: string | null][] = [
+    [18, "até 18 dias úteis", "18 dias úteis"],
+    ["1", "Até 1 dia útil", "1 dia útil"],
+    [7, "até 7 dias", "7 dias"],
+    [5, undefined, "5 dias"],
+    [5, 5, "5 dias"],
+    [0, "até 0 dias úteis", null],
+    ["3 a 5 dias", "3 a 5 dias úteis", "3 a 5 dias"],
+  ];
+  yampi = { [ROTA]: [200, { data: casos.map(([delivery_time, formated_delivery_time]) => ({ service_name: "PAC", price: 1, delivery_time, formated_delivery_time })) }] };
+  assert.deepEqual((await cotar()).map((o) => o.prazo), casos.map((c) => c[2]));
+});
+
 test("opção torta sai; nome e prazo têm teto; no máximo oito", async () => {
   const boa = { service_name: "n".repeat(200), price: 1, delivery_time: "p".repeat(200) };
   yampi = {

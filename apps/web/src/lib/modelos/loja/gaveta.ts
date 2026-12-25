@@ -117,7 +117,7 @@ const SO_DAS_CONTAS = `
 .gs.gs-c .gf button{flex:none;height:48px;border-radius:12px}
 .gs-c .gf .gf-erro:not(:empty),.gs-c .gf-resultado:not(:empty){margin-top:8px;font-size:13.5px;font-weight:400;color:var(--tinta-2)}
 .gs-c .gf-resultado ul,.gs-c .gf-resultado p{display:none}
-.gs-c .gf-so{font-size:13.5px;font-weight:400;color:var(--tinta-2)}
+.gs-c .gf-so{margin:-4px 0 12px;font-size:13.5px;font-weight:400;color:var(--tinta-2)}
 .gs-c .gf-opcoes{margin:12px 0 0;padding:0;border:0;min-width:0}
 .gs-c .gf-opcao{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;margin:0 0 8px;padding:12px;border:2px solid var(--fio);border-radius:12px;cursor:pointer;font-size:14.5px;font-weight:600}
 .gs-c .gf-opcao:has(input:checked){border-color:var(--azul);background:color-mix(in srgb,var(--azul) 6%,transparent)}
@@ -388,19 +388,19 @@ export const SCRIPT_DA_GAVETA = `(function () {
     if (cabem && !velhas) {
       var campos = el("fieldset", "gf-opcoes");
       campos.appendChild(el("legend", "gs-sr", t.frete));
+      if (soRetirada()) campos.appendChild(el("p", "gf-so", SO_RETIRADA));
       opcoes.forEach(function (o, i) {
         var rotulo = el("label", "gf-opcao"), radio = el("input"), texto = el("span", "", o.nome);
         radio.type = "radio";
         radio.name = "gs-entrega";
         radio.checked = i === escolha;
         radio.addEventListener("change", function () { escolha = i; somar(); });
-        if (o.prazo) texto.appendChild(el("small", "", !o.retirada && /^\\d+ dias?$/.test(o.prazo) ? t.prazo.replace("{prazo}", o.prazo) : o.prazo));
+        if (o.prazo) texto.appendChild(el("small", "", !o.retirada && /^\\d+ dias?( úteis| útil)?$/.test(o.prazo) ? t.prazo.replace("{prazo}", o.prazo) : o.prazo));
         rotulo.appendChild(radio);
         rotulo.appendChild(texto);
         rotulo.appendChild(el("b", "", o.preco ? reais(o.preco) : t.gratis));
         campos.appendChild(rotulo);
       });
-      if (soRetirada()) campos.appendChild(el("p", "gf-so", SO_RETIRADA));
       frete.appendChild(campos);
     }
   }

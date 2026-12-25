@@ -258,7 +258,7 @@ test("sacola: um produto de prateleira entra e a gaveta soma os dois", async ({ 
 });
 
 test("sacola: mudar quantidade, cotar, escolher a entrega, ver o total e chegar ao pagamento", async ({ page }) => {
-  const opcoes = [{ nome: "Econômica", preco: 20, prazo: "8 dias" }, { nome: "Expressa", preco: 35.5, prazo: "3 dias" }];
+  const opcoes = [{ nome: "Econômica", preco: 20, prazo: "8 dias" }, { nome: "Expressa", preco: 35.5, prazo: "1 dia útil" }];
   await page.route("**/api/p/site/frete", (r) => r.fulfill({ json: { opcoes } }));
   await page.goto(PAGINA);
   await cartao(page, "Short de Praia").getByRole("button", { name: /^(Adicionar|Escolher o tamanho de) / }).click();
@@ -279,6 +279,7 @@ test("sacola: mudar quantidade, cotar, escolher a entrega, ver o total e chegar 
   await g.getByRole("button", { name: "Calcular" }).click();
   await expect(g.getByRole("radio", { name: /Econômica/ })).toBeChecked();
   await expect(linhaDe(page, "Total")).toHaveText("R$\u00a0130");
+  await expect(g.locator(".gf-opcao small")).toHaveText(["Entrega em 8 dias", "Entrega em 1 dia útil"]);
   await g.getByRole("radio", { name: /Expressa/ }).check();
   await expect(linhaDe(page, "Entrega")).toHaveText("R$\u00a035,50");
   await expect(linhaDe(page, "Total")).toHaveText("R$\u00a0145,50");

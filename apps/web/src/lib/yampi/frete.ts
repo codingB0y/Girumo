@@ -34,11 +34,13 @@ function numero(v: unknown): number | null {
   return Number.isFinite(n) && n >= 0 && n <= PRECO_MAX ? n : null;
 }
 
-function prazo(v: unknown): string | null {
+/** `escrito` = `formated_delivery_time` ("até 18 dias úteis"): só ele diz se a loja conta em dias úteis ou corridos. */
+function prazo(v: unknown, escrito: unknown): string | null {
   const dias = typeof v === "number" || /^\s*\d+\s*$/.test(String(v)) ? Number(v) : null;
-  // Sem "úteis": a resposta não diz.
-  if (dias !== null) return Number.isInteger(dias) && dias > 0 && dias < 1000 ? `${dias} ${dias === 1 ? "dia" : "dias"}` : null;
-  return texto(v, PRAZO_MAX) || null;
+  if (dias === null) return texto(v, PRAZO_MAX) || null;
+  if (!Number.isInteger(dias) || dias < 1 || dias > 999) return null;
+  const uteis = /\s[úu]t(il|eis)/i.test(texto(escrito, PRAZO_MAX));
+  return dias === 1 ? (uteis ? "1 dia útil" : "1 dia") : `${dias} dias${uteis ? " úteis" : ""}`;
 }
 
 function opcao(v: unknown): OpcaoDeFrete[] {
@@ -47,7 +49,7 @@ function opcao(v: unknown): OpcaoDeFrete[] {
   const nome = texto(o.service_name, NOME_MAX);
   const gratis = o.free_shipment === true || o.free_shipment === 1 || o.free_shipment === "1" || o.free_shipment === "true";
   const preco = gratis ? 0 : numero(o.price);
-  return nome && preco !== null ? [{ nome, preco: Math.round(preco * 100) / 100, prazo: prazo(o.delivery_time) }] : [];
+  return nome && preco !== null ? [{ nome, preco: Math.round(preco * 100) / 100, prazo: prazo(o.delivery_time, o.formated_delivery_time) }] : [];
 }
 
 /** Lança `YampiErro` (0 = sem resposta no prazo). Lista vazia = a Yampi não ofereceu frete. */
