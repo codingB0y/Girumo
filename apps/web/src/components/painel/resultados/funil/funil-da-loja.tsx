@@ -6,7 +6,7 @@ import { useSearchParams } from "next/navigation";
 import type { RespostaDosCortes } from "@/lib/jornada/relatorio";
 import {
   consultaDoRelatorio, consultaDosCortes, ehRespostaDoRelatorio, ehRespostaDosCortes, enderecoDaPlanilha,
-  enderecoComMudanca, lerFiltros, mensagemDoErro, type FiltrosDoFunil,
+  enderecoComMudanca, lerFiltros, mensagemDoErro, temOrigemOuGasto, type FiltrosDoFunil,
 } from "@/lib/jornada/tela-funil";
 import type { Carga } from "@/lib/painel/types";
 
@@ -50,19 +50,23 @@ export function useConsulta<T>(url: string | null, valido: (v: unknown) => v is 
 /** Período, crédito, funil e corte moram na URL: o "voltar" do navegador desfaz a escolha. */
 export function FunilDaLoja({ temVisita, children }: { temVisita: boolean; children: ReactNode }) {
   const busca = useSearchParams();
-  const filtros = lerFiltros(busca);
+  const lidos = lerFiltros(busca);
+  // Sem visita medida não há escolha de funil: vale a loja toda, mesmo que o endereço peça outro.
+  const filtros: FiltrosDoFunil = temVisita ? lidos : { ...lidos, funil: "todos" };
   const agora = new Date();
 
+  // Também sem visita: venda com origem (código do anúncio) ou gasto já têm o que mostrar.
   const relatorio = useConsulta(
-    temVisita ? `/api/jornada/relatorio?${consultaDoRelatorio(filtros, agora)}` : null,
+    `/api/jornada/relatorio?${consultaDoRelatorio(filtros, agora)}`,
     ehRespostaDoRelatorio,
   );
+  const { dados } = relatorio;
+  const comTabela = temVisita || (dados !== null && temOrigemOuGasto(dados.corpo.relatorio));
   const cortes = useConsulta<RespostaDosCortes>(
-    temVisita ? `/api/jornada/cortes?${consultaDosCortes(filtros, agora)}` : null,
+    comTabela ? `/api/jornada/cortes?${consultaDosCortes(filtros, agora)}` : null,
     ehRespostaDosCortes,
   );
 
-  const { dados } = relatorio;
   const carregado: RelatorioCarregado | null = dados && {
     ...dados.corpo,
     funil: lerFiltros(new URL(dados.url, "http://painel").searchParams).funil,

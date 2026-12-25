@@ -36,6 +36,14 @@ function Anuncio({ anuncio }: { anuncio: AnuncioDoCodigo }) {
   );
 }
 
+function AparelhoDividido() {
+  return (
+    <p className="rounded-xl border border-line-200 bg-paper-0 px-4 py-3 text-13 text-slate-600">
+      Este aparelho é usado por mais de uma pessoa: o que cada uma fez não aparece aqui.
+    </p>
+  );
+}
+
 function Visita({ achado }: { achado: Extract<CodigoAchado, { ultima: unknown }> }) {
   const { ultima, antes } = achado;
   const agora = new Date();
@@ -56,6 +64,11 @@ function Visita({ achado }: { achado: Extract<CodigoAchado, { ultima: unknown }>
       {antes && <p>{textoDeAntes(antes, agora)}</p>}
     </div>
   );
+}
+
+function Achado({ achado }: { achado: CodigoAchado }) {
+  if ("anuncio" in achado) return <Anuncio anuncio={achado.anuncio} />;
+  return "ultima" in achado ? <Visita achado={achado} /> : <AparelhoDividido />;
 }
 
 /**
@@ -99,7 +112,7 @@ export function PreviaDoCodigo({ texto }: { texto: string }) {
     <div ref={regiao} tabIndex={-1} role="status" data-testid="previa-do-codigo" className="empty:hidden">
       {torto && <p className="text-13 text-slate-600">O código tem 5 letras e números, como 7K3F2.</p>}
       {codigo && !atual && <p className="text-13 text-slate-600">Procurando o código…</p>}
-      {atual && "achado" in atual && ("anuncio" in atual.achado ? <Anuncio anuncio={atual.achado.anuncio} /> : <Visita achado={atual.achado} />)}
+      {atual && "achado" in atual && <Achado achado={atual.achado} />}
       {atual && "erro" in atual && (
         <div className="flex flex-wrap items-center gap-2">
           <p className="text-13 text-danger-700">{atual.erro}</p>

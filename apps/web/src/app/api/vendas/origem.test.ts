@@ -729,3 +729,30 @@ test("navegador com o mesmo código do anúncio (chave vem de fora): vale o anú
   assert.equal((await marcar(id, l.dono, { codigo: "9M4P1" })).status, 200);
   assert.deepEqual([sale(id)!.ad_code, sale(id)!.visitor_id], ["9M4P1", null]);
 });
+
+test("aparelho de duas pessoas: a prévia mostra só a parte que não é de ninguém", async () => {
+  const l = loja();
+  const gid = visitante(l, "7k3f2", ["Instagram", "Google", "Bing"]);
+  const [dela, outra, anonima] = table("journey_visits").filter((v) => v.visitor_id === gid);
+  Object.assign(dela, { person_id: randomUUID() });
+  Object.assign(outra, { person_id: randomUUID() });
+  Object.assign(anonima, { products: ["Peça anônima"], did: ["sacola"] });
+  const corpo = await (await ver("7K3F2", l.vendedora)).json();
+  assert.equal(corpo.ultima.canal, "Bing");
+  assert.deepEqual(corpo.ultima.produtos, ["Peça anônima"]);
+  assert.deepEqual(corpo.ultima.acoes, ["sacola"]);
+  assert.equal(corpo.antes, null);
+  assert.doesNotMatch(JSON.stringify(corpo), /Instagram|Google/);
+  sempreNaLoja(l);
+});
+
+test("aparelho dividido pela venda e sem nada anônimo: diz que é dividido, sem origem de ninguém", async () => {
+  const l = loja();
+  const gid = visitante(l, "8m4g3", ["Instagram"], { person_id: randomUUID() });
+  table("journey_visits").filter((v) => v.visitor_id === gid).forEach((v) => Object.assign(v, { person_id: randomUUID() }));
+  table("journey_sales").push({ id: randomUUID(), tenant_id: l.id, visitor_id: gid, person_id: randomUUID(), forgotten_at: null });
+  const res = await ver("8M4G3", l.vendedora);
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { aparelhoDividido: true });
+  sempreNaLoja(l);
+});
