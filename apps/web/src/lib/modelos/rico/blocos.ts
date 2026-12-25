@@ -16,12 +16,11 @@ export const EXEMPLO_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*\.(?:webp|avif|jpg|png|svg)$
 export const SKU_RE = /^[A-Za-z0-9._-]{1,64}$/;
 export const ALT_MAX = 200;
 
+export const LINK_RECUSADO = "Esse link não é aceito. Use https://, um endereço da sua loja, e-mail ou WhatsApp.";
+export const linksAceitos = (texto: string): boolean => linksDoTexto(texto).every((d) => linkSeguro(d) !== null);
+
 /** Texto que aceita marcas: link que `linkSeguro` recusa não é gravado. */
-const marcado = (max: number) =>
-  z.string().max(max).refine(
-    (v) => linksDoTexto(v).every((d) => linkSeguro(d) !== null),
-    "Esse link não é aceito. Use https://, um endereço da sua loja, e-mail ou WhatsApp.",
-  );
+const marcado = (max: number) => z.string().max(max).refine(linksAceitos, LINK_RECUSADO);
 
 const FOCO = z.strictObject({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).nullable().optional();
 const FOTO = z.union([

@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { modeloArtigo } from "@/lib/modelos/blog/artigo";
 import { camposDoModelo } from "@/lib/modelos/campos";
 import { modeloQuiz } from "@/lib/modelos/quiz";
 import { modeloDeTeste } from "@/lib/modelos/teste/modelo-de-teste";
@@ -56,6 +57,16 @@ test("texto: {loja} cru, contador ligado ao campo, dica uma vez, opcional e prom
   assert.match(html(um("apoio"), {}), /\(opcional\)/);
   assert.doesNotMatch(html(um("apoio"), {}), /vira o nome da loja/);
   assert.match(html(um("beneficios"), modeloDeTeste.exemplo), /Vai pedir sua confirmação ao publicar\./);
+});
+
+test("texto com marcas: os botões de negrito, itálico e link, um rótulo só, e o erro ligado à caixa", () => {
+  const campo = camposDoModelo(modeloArtigo).filter((c) => c.id === "sub");
+  const h = html(campo, { sub: "**oi**" }, { erros: new Map([["sub", "Esse link não é aceito."]]) });
+  assert.match(h, /<textarea[^>]*id="campo-sub"[^>]*>\*\*oi\*\*<\/textarea>/);
+  assert.match(h, /aria-describedby="campo-sub-contador campo-sub-erro"/);
+  assert.match(h, /aria-invalid="true"/);
+  assert.equal(h.match(/<label[^>]*for="campo-sub"/g)?.length, 1);
+  for (const botao of ["Negrito", "Itálico", "Link"]) assert.match(h, new RegExp(`>${botao}</button>`), botao);
 });
 
 test("erro do campo fica junto dele", () => {

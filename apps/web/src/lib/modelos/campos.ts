@@ -10,7 +10,7 @@ import { lerVideo } from "@/lib/bio/video";
 import { ID_PUBLICO_RE } from "@/lib/chat/schema";
 
 import { caminhoValido, PEDACO_RE } from "./caminho";
-import { ALT_MAX, BLOCO, blocoVazio, EXEMPLO_RE, ID_DE_MIDIA_RE, SKU_RE } from "./rico/blocos";
+import { ALT_MAX, BLOCO, blocoVazio, EXEMPLO_RE, ID_DE_MIDIA_RE, LINK_RECUSADO, linksAceitos, SKU_RE } from "./rico/blocos";
 import { PARTE_RE } from "./secoes";
 import type { BlocoRico, Campo, Conteudo, ItemDeLista, Modelo, Pendencia, ValorDeCampo } from "./tipos";
 
@@ -91,8 +91,14 @@ function esquemaDoCampo(c: Campo): z.ZodType {
   }
 }
 
+/** O esquema de quem salva. A recusa de link fica só aqui: na leitura, o campo gravado sumiria da página. */
+function esquemaDeSalvar(c: Campo): z.ZodType {
+  const esquema = esquemaDoCampo(c);
+  return c.tipo === "texto" && c.marcas ? esquema.refine((v) => linksAceitos(v as string), LINK_RECUSADO) : esquema;
+}
+
 function objetoDosCampos(campos: readonly Campo[]) {
-  return z.object(Object.fromEntries(campos.map((c) => [c.id, esquemaDoCampo(c).nullable().optional()])));
+  return z.object(Object.fromEntries(campos.map((c) => [c.id, esquemaDeSalvar(c).nullable().optional()])));
 }
 
 export function camposDoModelo(m: Pick<Modelo, "partes">): Campo[] {

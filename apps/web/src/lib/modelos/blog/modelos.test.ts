@@ -2,6 +2,7 @@ import { pendencias } from "../campos";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { conteudoSeguro, esquemaDoModelo } from "../campos";
 import { montarContexto, type EntradaDoContexto } from "../contexto";
 import { lerMarca } from "../marca";
 import { MODELOS_PRONTOS } from "../registro";
@@ -187,6 +188,41 @@ test("a moldura é a do blog publicado; fora do ar, some; na prévia, a do exemp
   assert.match(previa, /src="\/modelos\/blog\//);
   // Peças da moldura não apontam para partes que o editor do artigo não tem.
   assert.doesNotMatch(previa, /data-parte="(topo|fecho|rodape|barra|autor)"/);
+});
+
+test("a abertura do artigo aceita negrito, itálico e link, desenhados como nos pontos do resumo", () => {
+  const sub = "**Antes** de *comprar*, veja o [catálogo](/catalogo) e a [planilha](https://loja-exemplo.com.br/p) ou [isto](javascript:x).";
+  const html = desenhar(modeloArtigo, { conteudo: corpo([p("x")], { sub, topicos: [{ texto: sub }] }) });
+  const abertura = /<p class="sub">([\s\S]*?)<\/p>/.exec(html)![1]!;
+  const ponto = /<aside class="resumo"[\s\S]*?<li>([\s\S]*?)<\/li>/.exec(html)![1]!;
+  assert.equal(abertura, ponto);
+  assert.equal(
+    abertura,
+    '<strong>Antes</strong> de <em>comprar</em>, veja o <a href="/catalogo">catálogo</a> e a <a href="https://loja-exemplo.com.br/p" rel="noopener">planilha</a> ou isto.',
+  );
+  assert.deepEqual(problemasDoHtml(html), []);
+  // Só a abertura tem marcas: a busca, os dados estruturados e o cartão continuam com o resumo curto, sem elas.
+  assert.doesNotMatch(/<head>[\s\S]*<\/head>/.exec(html)![0].replace(/<style[\s\S]*?<\/style>/, ""), /Antes|\*\*/);
+  assert.doesNotMatch(html.match(/<script type="application\/ld\+json"[\s\S]*?<\/script>/g)!.join(""), /Antes|\*\*/);
+});
+
+test("abertura sem par de marca sai como foi escrita, e sem abertura o resumo curto continua texto puro", () => {
+  const abertura = (extra: Record<string, unknown>) =>
+    /<p class="sub">([\s\S]*?)<\/p>/.exec(desenhar(modeloArtigo, { conteudo: corpo([p("x")], extra) }))![1];
+  const solto = 'Preço * (à vista) [ver] "aqui" <b> 2 ** 3\nsegunda linha ]( fim';
+  assert.equal(abertura({ sub: solto }), 'Preço * (à vista) [ver] &quot;aqui&quot; &lt;b&gt; 2 ** 3\nsegunda linha ]( fim');
+  assert.equal(abertura({ texto: "Resumo com **estrelas**" }), "Resumo com **estrelas**");
+});
+
+test("salvar recusa link perigoso na abertura; o que já está gravado continua sendo lido", () => {
+  const ruim = { sub: "Veja [isto](javascript:alert(1))" };
+  const salvar = esquemaDoModelo(modeloArtigo).safeParse(ruim);
+  assert.equal(salvar.success, false);
+  assert.match(salvar.error!.issues[0]!.message, /^Esse link não é aceito\./);
+  assert.deepEqual(salvar.error!.issues[0]!.path, ["sub"]);
+  assert.equal(conteudoSeguro(modeloArtigo, ruim).sub, ruim.sub);
+  assert.ok(esquemaDoModelo(modeloArtigo).safeParse({ sub: "[a](/catalogo) e **b**" }).success);
+  assert.ok(esquemaDoModelo(modeloArtigo).safeParse({ sub: null }).success);
 });
 
 test("continue lendo põe o mesmo assunto na frente", () => {

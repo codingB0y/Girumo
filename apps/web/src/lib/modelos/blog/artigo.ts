@@ -29,7 +29,7 @@ const passo = (c: ContextoDaPagina, caminho: string, nome: string) =>
 
 function cabecalho(c: ContextoDaPagina): string {
   const titulo = t(c, "titulo");
-  const sub = t(c, "sub") || t(c, "texto");
+  const sub = cru(c, "sub") ? marcado(c, cru(c, "sub")) : t(c, "texto");
   const capa = imagemDaFoto(c.foto("capa"), { sizes: "(min-width:900px) 46vw, 100vw", carregamento: "prioridade", largura: 1200, altura: 900 });
   const trilha = `<nav class="trilha" aria-label="Você está em"><ol><li>${passo(c, "/", "Início")}</li><li>${passo(c, "/blog", "Blog")}</li><li aria-current="page">${titulo}</li></ol></nav>`;
   // Sem foto própria e sendo outra pessoa, o rosto do blog não serve; `undefined` deixa o do blog.
