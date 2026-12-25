@@ -2,7 +2,7 @@
 import { urlDaImagem } from "@/lib/bio/render/partes";
 import { escapeHtml } from "@/lib/campaigns/entry-page";
 
-import { enderecoEmUmaLinha, logoSobre } from "../marca";
+import { dddDaLoja, enderecoEmUmaLinha, logoSobre } from "../marca";
 import { destinoDoLink, imagemDaFoto, itens, parte, texto, textoCru } from "../partes";
 import type { Conteudo, ContextoDaPagina, Modelo } from "../tipos";
 import { CSS } from "./css";
@@ -82,7 +82,7 @@ function formulario(c: ContextoDaPagina): string {
   const politica = linksDasPoliticas(c, true);
   return (
     '<label class="sr" for="wpp">Seu WhatsApp com DDD</label>' +
-    `<input class="field" id="wpp" name="whatsapp" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="24" placeholder="${texto(c.conteudo, "placeholder")}" aria-describedby="wpp-msg wpp-fine" required>` +
+    `<input class="field" id="wpp" name="whatsapp" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="24" placeholder="${texto(c.conteudo, "placeholder")}" aria-describedby="wpp-msg wpp-fine" data-ddd="${dddDaLoja(c.marca)}" required>` +
     '<input type="hidden" name="event_id" id="event-id"><input type="hidden" name="page_url" id="page-url"><input type="hidden" name="referrer" id="referrer">' +
     '<div class="sr" aria-hidden="true"><label for="site">Não preencha este campo</label><input id="site" name="site" type="text" tabindex="-1" autocomplete="off"></div>' +
     '<p class="msg" id="wpp-msg" aria-live="polite"></p>' +

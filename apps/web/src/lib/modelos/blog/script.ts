@@ -26,7 +26,7 @@ export const SCRIPT = `(function () {
     var rotulo = copiar.querySelector("span"), antes = rotulo.getAttribute("data-antes") || rotulo.textContent;
     rotulo.setAttribute("data-antes", antes);
     function avisar(ok) {
-      rotulo.textContent = ok ? "Link copiado" : "Não deu para copiar";
+      rotulo.textContent = ok ? "Link copiado" : "Copie o endereço na barra do navegador";
       setTimeout(function () { rotulo.textContent = antes; }, 2600);
     }
     if (!navigator.clipboard) return avisar(false);

@@ -49,6 +49,12 @@ test("cada parte sai marcada; a escondida e a vazia somem", () => {
   assert.equal(pagina(PRONTO, { escondidas: ["beneficios"] }).includes('data-parte="beneficios"'), false);
 });
 
+test("o exemplo de número na mensagem de erro leva o DDD da loja", () => {
+  const campo = (whatsapp: string) => /<input [^>]*id="wpp"[^>]*>/.exec(pagina(PRONTO, { marca: lerMarca({ nome: "Loja Exemplo", whatsapp }) }))![0];
+  assert.match(campo("(21) 90000-0000"), / data-ddd="21"/);
+  assert.match(campo(""), / data-ddd="11"/);
+});
+
 test("o formulário envia para o cadastro da página mesmo sem JavaScript", () => {
   const html = pagina();
   assert.match(html, /<form [^>]*action="\/api\/p\/site\/cadastro" method="post" novalidate/);

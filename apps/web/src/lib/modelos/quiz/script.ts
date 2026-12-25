@@ -422,7 +422,7 @@ export const SCRIPT = `(function () {
   function valid(d) { return /^[1-9]{2}9\\d{8}$/.test(d); }
   function erro() {
     input.setAttribute("aria-invalid", "true");
-    msg.textContent = "Confira o número: DDD + 9 dígitos, como (11) 99999-9999.";
+    msg.textContent = "Confira o número: DDD + 9 dígitos, como (" + input.getAttribute("data-ddd") + ") 99999-9999.";
   }
   function newId() {
     if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
