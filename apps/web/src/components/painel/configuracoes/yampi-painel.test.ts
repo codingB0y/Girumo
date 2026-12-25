@@ -81,7 +81,7 @@ test("pedido de teste do frete: rótulo, o que é, e o estado sem pedido e com p
   assert.match(sem, /<label[^>]*for="yampi-frete"[^>]*>Pedido de teste para calcular o frete/);
   assert.match(campo(sem, "yampi-frete"), /inputMode="numeric"|inputmode="numeric"/i);
   assert.match(campo(sem, "yampi-frete"), /aria-describedby="yampi-frete-ajuda"/);
-  for (const t of ["um pedido seu, de teste, já cancelado", "O frete aparece no pagamento"]) assert.match(texto(sem), new RegExp(t, "i"));
+  for (const t of ["um pedido seu, de teste, já cancelado", "O frete aparece na tela de pagamento"]) assert.match(texto(sem), new RegExp(t, "i"));
   assert.doesNotMatch(texto(sem), /Parar de mostrar o frete/);
   const com = html({ ...ATIVA, conexao: { ...ATIVA.conexao!, frete_conferido_em: "2026-10-29T17:30:00.000Z" } });
   assert.match(texto(com), /Pedido de teste salvo, conferido há 22 min/);
