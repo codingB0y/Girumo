@@ -508,7 +508,7 @@ test("quiz sem os campos novos rende o mesmo HTML, byte a byte", () => {
 type Cartao = { n: number; i: number; troca: boolean; vale: boolean };
 const regras = new Function(`${REGRAS}; return { porPosicao, vale, maiorMinimo };`)() as {
   porPosicao: (cartoes: Cartao[]) => Cartao[];
-  vale: (quando: string, x: { pecas: number; cada: number }, base: { pecas: number; cada: number }, minimo: number | null) => boolean;
+  vale: (quando: string, x: { pecas: number; cada: number }, base: { pecas: number; cada: number }, minimo: number | null, noTeto?: boolean) => boolean;
   maiorMinimo: (lidos: (string | null)[]) => number | null;
 };
 const cartao = (n: number, i: number, troca = false, vale = false): Cartao => ({ n, i, troca, vale });
@@ -546,6 +546,11 @@ test("motivo por situação: dá conta a partir do mínimo, exatamente no limite
     assert.equal(regras.vale("da_conta", p, x, minimo), false);
     assert.equal(regras.vale("nao_da", p, x, minimo), false);
   }
+  // Não dá conta e o orçamento não deixa subir: as duas coisas juntas.
+  assert.equal(regras.vale("nao_da_teto", x, x, 41, true), true);
+  assert.equal(regras.vale("nao_da_teto", x, x, 40, true), false);
+  assert.equal(regras.vale("nao_da_teto", x, x, 41, false), false);
+  assert.equal(regras.vale("nao_da_teto", x, x, null, true), false);
   assert.equal(regras.maiorMinimo([null, "20", "", "8"]), 20);
   assert.equal(regras.maiorMinimo(["0"]), 0);
   assert.equal(regras.maiorMinimo([null, ""]), null);
@@ -599,11 +604,15 @@ test("troca: com um dos dois campos só, o item é um produto como os outros", (
   }
 });
 
-test("troca: o degrau da escada leva os dois, e a base do preço por peça acompanha", () => {
-  const c = comTroca({}, { res_economia: "Poupa {economia} (base {base_pecas})" });
-  const perguntas = (c.perguntas as ItemDeLista[]).map((p, i) => (i === 6 ? { ...p, opcoes: (p.opcoes as ItemDeLista[]).map((o, j) => (j === 3 ? { ...o, meio_escada: true } : o)) } : p));
-  const { html } = pagina({ ...c, perguntas }, COM_BEBE);
-  assert.match(html, /<ul class="escada"><li><div><small>Kit 11<\/small>[\s\S]*?<\/div><div data-so="3:0" hidden><small>Kit 44<\/small><b>24<\/b>/);
+const comEscada = (c: Conteudo): Conteudo => ({
+  ...c,
+  perguntas: (c.perguntas as ItemDeLista[]).map((p, i) => (i === 6 ? { ...p, opcoes: (p.opcoes as ItemDeLista[]).map((o, j) => (j === 3 ? { ...o, meio_escada: true } : o)) } : p)),
+});
+
+test("troca: a escada mostra os de sempre e diz para quem some; a base do preço por peça acompanha", () => {
+  const { html } = pagina(comEscada(comTroca({}, { res_economia: "Poupa {economia} (base {base_pecas})" })), COM_BEBE);
+  assert.match(html, /<ul class="escada" data-trocas="3:0"><li><small>Kit 11<\/small><b>20<\/b><span>R\$\u00a024,00<\/span><\/li><li><small>Kit 22/);
+  assert.ok(!/<ul class="escada"[^>]*>(?:(?!<\/ul>).)*Kit 44/.test(html));
   // 760/40 = 19,00 contra 24,00 (base 20 peças) ou 12,50 (base 24, a da troca: não poupa).
   assert.match(artigos(html)[1], /data-cartao="1"/);
   assert.match(html, /<p class="eco" data-base="0">Poupa R\$\u00a0200 \(base 20\)<\/p>/);
@@ -660,15 +669,13 @@ test("as frases novas pedem confirmação ao publicar, e o mínimo só aceita n�
   assert.equal(de("perguntas.2.opcoes.0.minimo")?.aviso, "Escreva só o número, sem letras.");
 });
 
-test("escada: troca sem as peças tira a escada, para ela não mostrar um produto e o resultado outro", () => {
-  const monta = (troca: ItemDeLista) => {
-    const c = comTroca(troca);
-    const perguntas = (c.perguntas as ItemDeLista[]).map((p, i) =>
-      i === 6 ? { ...p, opcoes: (p.opcoes as ItemDeLista[]).map((o, j) => (j === 3 ? { ...o, meio_escada: true } : o)) } : p);
-    return { ...c, perguntas };
-  };
-  assert.match(pagina(monta({}), COM_BEBE).html, /<ul class="escada">/);
-  assert.doesNotMatch(pagina(monta({ pecas: "" }), COM_BEBE).html, /<ul class="escada">/);
+test("escada: só some para quem troca um dos três degraus; a troca não precisa dizer as peças", () => {
+  assert.match(pagina(comEscada(comTroca({ pecas: "" })), COM_BEBE).html, /<ul class="escada" data-trocas="3:0">/);
+  const c = comTroca({ no_lugar: "4" });
+  const quarto = { produto: ["55"], pecas: "10", unidade: "peças" };
+  const [um, dois, tres, troca] = c.indicados as ItemDeLista[];
+  const { html } = pagina(comEscada({ ...c, indicados: [um, dois, tres, quarto, troca] }), [...COM_BEBE, produto("55", 100)]);
+  assert.match(html, /<ul class="escada"><li>/);
 });
 
 test("orçamento: degrau de cima custa mais que o produto à mostra, o de baixo custa menos", () => {
@@ -677,4 +684,58 @@ test("orçamento: degrau de cima custa mais que o produto à mostra, o de baixo 
   assert.deepEqual(orcamento.sugestao(fora.slice(0, 3), 1, 1, 3, Infinity), { tipo: "cabe", i: 2 });
   // Nem de cima nem de baixo: o vizinho mais caro não é "menor".
   assert.equal(orcamento.sugestao([{ i: 0, total: 90000 }, { i: 1, total: 50000 }], 1, 1, 2, Infinity), null);
+});
+
+// --- a mesma resposta noutra frase, motivos em fila, texto de quem pula e a loja antes da prova -------------------
+
+const motivosDe = (html: string) => [...(/<ul class="porque">(.*?)<\/ul>/.exec(html)?.[1] ?? "").matchAll(/<li([^>]*)>(.*?)<\/li>/g)].map((m) => [m[2].replace(/<[^>]+>/g, ""), m[1].trim()]);
+
+test("{o3} é o outro jeito de dizer a resposta; vazio, vale o da frase", () => {
+  const c = comOpcao(3, 0, { chave: "bebe", outra: "de bebê" });
+  const { html } = pagina({ ...c, fecho_sucesso: "Pediu roupa {o3}, você tem. ({o4})", fecho_zap_mensagem: "Vendo {o3}, {o4}" }, TRES);
+  assert.match(html, /data-q="3" data-i="0"[^>]* data-f="pra bebê, no P, M e G" data-o="de bebê"/);
+  assert.equal([...html.matchAll(/ data-o="/g)].length, 1);
+  assert.match(html, /Pediu roupa <span data-k="o3">de bebê<\/span>, você tem\. \(<span data-k="o4">mais menina<\/span>\)/);
+  assert.match(html, /href="https:\/\/wa\.me\/5511900000000\?text=Vendo%20de%20beb%C3%AA%2C%20mais%20menina"/);
+  // Citar pergunta que pode ser pulada esconde a linha, como com {r8} e {f8}.
+  assert.match(pagina({ ...c, res_porque: [{ texto: "Cabe: {o8}" }] }, TRES).html, /<li data-cita="8">/);
+});
+
+test("motivos em fila: marcado, o de baixo espera o de cima não aparecer", () => {
+  const { html } = pagina({ ...comProdutos(), res_porque: [{ texto: "A", quando: "da_conta" }, { texto: "B", quando: "nao_da_teto", senao: true }, { texto: "C", senao: true }, { texto: "D" }] }, TRES);
+  assert.deepEqual(motivosDe(html), [
+    ["A", 'data-quando="da_conta" hidden'],
+    ["B", 'data-quando="nao_da_teto" data-senao="" hidden'],
+    ["C", 'data-senao="" hidden'],
+    ["D", ""],
+  ]);
+});
+
+test("motivos em fila: sem motivo em cima, o marcado é o começo da fila", () => {
+  const { html } = pagina({ ...comProdutos(), res_porque: [
+    { texto: "Primeiro", senao: true },
+    { texto: "Apagado", so_para: "apagada" },
+    { texto: "Começo", senao: true },
+    { texto: "Apagado no meio", so_para: "apagada", senao: true },
+    { texto: "Continua", senao: true },
+  ] }, TRES);
+  assert.deepEqual(motivosDe(html), [["Primeiro", ""], ["Começo", ""], ["Continua", 'data-senao="" hidden']]);
+});
+
+test("tela do meio: o texto de quem pula a próxima pergunta nasce escondido, com o produto dentro", () => {
+  const c = comOpcao(7, 3, { meio_texto: "Cabe na próxima.", meio_pulo: "É um só: {pecas} {unidade} por {total}." });
+  const { html } = pagina(c, TRES);
+  assert.match(html, /<p class="lead" data-sem-pulo="">Cabe na próxima\.<\/p><p class="lead" data-pulo="8" hidden>É um só: <span data-k="pecas">20<\/span> <span data-k="unidade">conjuntos<\/span> por <span data-k="total">R\$\u00a0480<\/span>\.<\/p>/);
+  assert.match(pagina(c, TRES, "previa").html, /<p class="lead" data-pulo="8">É um só/);
+  // Depois da última pergunta não há o que pular.
+  const ultima = { ...c, perguntas: (c.perguntas as ItemDeLista[]).slice(0, 7) };
+  assert.ok(!pagina(ultima, TRES).html.includes("É um só"));
+  const faltas = faltaParaPublicar({ modelo: modeloQuiz, conteudo: c, marca, grupos: {}, chats: [], caminhos: [], confirmadas: [], escondidas: [] });
+  assert.deepEqual(faltas.find((f) => f.confirmar === "perguntas.opcoes.meio_pulo")?.frases, ["É um só: {pecas} {unidade} por {total}."]);
+});
+
+test("a loja antes da prova: marca a resposta escolhida; apagada, fica a ordem de sempre", () => {
+  const c = comOpcao(7, 0, { chave: "longe" });
+  assert.match(pagina({ ...c, loja_antes: "longe" }, TRES).html, /<div class="bloco" data-antes="7:0" data-parte="loja">/);
+  for (const loja_antes of ["", "apagada"]) assert.ok(!pagina({ ...c, loja_antes }, TRES).html.includes("data-antes"));
 });

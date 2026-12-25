@@ -59,6 +59,7 @@ function sugestao(escada, x, indicado, teto, topo) {
  * O que muda com as respostas além dos pontos. `porPosicao`: um cartão por posição — o produto que entra no lugar
  * (`troca`) com a resposta dele dada (`vale`), o primeiro se forem dois; senão o normal. `vale`: se o motivo escrito
  * para uma situação aparece no produto `x`, sendo `base` o da 1ª posição e `minimo` as peças que a pessoa vende.
+ * `noTeto`: o orçamento marcado não deixa subir de `x` (sem orçamento marcado, nunca é o caso).
  */
 export const REGRAS = `function porPosicao(cartoes) {
   var por = [];
@@ -73,7 +74,8 @@ function maiorMinimo(lidos) {
   lidos.forEach(function (v) { if (v) maior = Math.max(maior || 0, Number(v)); });
   return maior;
 }
-function vale(quando, x, base, minimo) {
+function vale(quando, x, base, minimo, noTeto) {
+  if (quando === "nao_da_teto") return Boolean(noTeto) && vale("nao_da", x, base, minimo);
   if (quando === "da_conta" || quando === "nao_da") return x.pecas > 0 && minimo !== null && (x.pecas >= minimo) === (quando === "da_conta");
   if (quando === "economiza" || quando === "nao_economiza") return x.pecas > 0 && base.pecas > 0 && (x.cada < base.cada) === (quando === "economiza");
   return true;
