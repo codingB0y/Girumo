@@ -38,7 +38,8 @@ export type Campo =
   /** `so: "artigo"`: o editor só oferece os artigos no ar, e o valor é um link `pagina`. */
   | (Base & { tipo: "link"; so?: "artigo" })
   | (Base & { tipo: "liga" })
-  | (Base & { tipo: "escolha"; opcoes: readonly { valor: string; nome: string }[] })
+  /** `padrao`: sem valor vale a primeira opção, e o editor não oferece a vazia. */
+  | (Base & { tipo: "escolha"; opcoes: readonly { valor: string; nome: string }[]; padrao?: true })
   /** `porProduto`: a página junta os tamanhos num cartão só, e um cartão tem um botão. */
   | (Base & { tipo: "produtos"; min: number; max: number; papel?: PapelDosProdutos; porProduto?: true })
   /** Um chat do site da própria loja. */

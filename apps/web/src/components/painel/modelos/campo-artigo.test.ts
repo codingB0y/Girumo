@@ -48,3 +48,10 @@ test("artigo que mudou de endereço aparece escolhido no novo", () => {
   const avisos = { ...FORM.avisos, redirecionamentos: { "/blog/velho": "/blog/um" } };
   assert.match(html(escolhido("/blog/velho"), { avisos }), /<option value="\/blog\/um" selected="">Como escolher<\/option>/);
 });
+
+test("o que o botão de compra faz: sem valor, mostra o carrinho, sem opção vazia", () => {
+  const abre = modeloInicio.partes.find((p) => p.id === "vendidos")!.campos.filter((c) => c.id === "botao_comprar_abre");
+  const h = renderToStaticMarkup(createElement(CamposDaParte, { campos: abre, conteudo: {}, form: FORM }));
+  assert.match(h, /<option value="carrinho"( selected="")?>Pôr no carrinho<\/option><option value="produto">Abrir a página do produto<\/option>/);
+  assert.doesNotMatch(h, /value=""/);
+});

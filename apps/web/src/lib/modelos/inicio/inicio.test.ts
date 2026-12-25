@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { lerLink } from "@/lib/jornada/medidor/links";
+
 import { comArtigosNoEnderecoNovo } from "../blog/artigos";
 import { montarContexto, type EntradaDoContexto } from "../contexto";
 import { lerMarca } from "../marca";
@@ -399,4 +401,39 @@ test("blog: artigo que mudou de endereço continua escolhido", () => {
 
 test("blog: a prévia mostra os mesmos artigos da página", () => {
   assert.deepEqual(noBloco({ modo: "previa", mapa: undefined, conteudo: escolhe("/blog/b") }), ["b", "e", "d"]);
+});
+
+/* O que o botão de compra dos escolhidos faz */
+
+const botoes = (o: Opcoes = {}) => [...corpo(desenhar(o)).matchAll(/<a[^>]*class="btn-compra vend-btn[^"]*"[^>]*>/g)].map((m) => m[0]);
+const ABRE_PRODUTO: Conteudo = { ...TUDO, botao_comprar_abre: "produto" };
+
+test("botão de compra: sem escolher, ou em 'carrinho', o HTML é o mesmo, byte a byte", () => {
+  const hoje = desenhar();
+  assert.equal(desenhar({ conteudo: { ...TUDO, botao_comprar_abre: "carrinho" } }), hoje);
+  assert.match(botoes()[0]!, /data-girumo-evento="sacola"/);
+});
+
+test("botão de compra em 'produto': o mesmo link da foto, sem sacola e sem contar como posto no carrinho", () => {
+  const html = corpo(desenhar({ conteudo: ABRE_PRODUTO }));
+  const foto = /<a tabindex="-1" aria-hidden="true" class="vend-foto" href="([^"]*)"/.exec(html)![1]!;
+  const [primeiro] = botoes({ conteudo: ABRE_PRODUTO });
+  assert.equal(primeiro, `<a class="btn-compra vend-btn" href="${foto}">`);
+  assert.equal(lerLink(foto, { base: "https://loja-exemplo.com.br/", aqui: "loja-exemplo.com.br", dominios: [], checkout: [], visitante: "", gv: "" })?.tipo, "clique");
+  assert.deepEqual(problemasDoHtml(desenhar({ conteudo: ABRE_PRODUTO })), []);
+  // A sacola continua na página: o que foi posto na página do produto aparece aqui.
+  assert.ok(html.includes('class="gs gs-c"'));
+});
+
+test("botão de compra em 'produto' sem página de produto no ar, ou com o produto escondido: como hoje", () => {
+  const semPagina = { paginas: { "/": "no_ar" }, redirecionamentos: {} } as const;
+  assert.equal(desenhar({ conteudo: ABRE_PRODUTO, mapa: semPagina }), desenhar({ mapa: semPagina }));
+  const escondido = PRODUTOS.map((p) => ({ ...p, vitrine: { ...p.vitrine, visivel: false } }));
+  assert.equal(desenhar({ conteudo: ABRE_PRODUTO, produtos: escondido }).match(/data-girumo-evento="sacola"/g)?.length, 2);
+});
+
+test("botão de compra em 'produto': sem estoque continua o aviso, e sem link de pagamento abre o produto", () => {
+  const semEstoque = desenhar({ conteudo: ABRE_PRODUTO, produtos: [produto("a1", { temEstoque: false }), PRODUTOS[1]!] });
+  assert.match(corpo(semEstoque), /<p class="acabou">/);
+  assert.equal(botoes({ conteudo: ABRE_PRODUTO, venda: null }).every((b) => b.includes('href="/produto/')), true);
 });

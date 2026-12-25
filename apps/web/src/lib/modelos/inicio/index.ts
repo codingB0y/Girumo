@@ -129,7 +129,13 @@ function botaoDoProduto(c: ContextoDaPagina, p: Cartao, skus: readonly ProdutoNa
     (chatDaPagina(c)
       ? botao(c, { classe: `${classe} zap`, produto: p.nome }, `${ZAP}<span>${texto(c.conteudo, "botao_zap") || "Falar com a loja"}</span>`)
       : '<p class="acabou">Indisponível</p>');
-  if (skus.length > 1) return linkDoCartao(c, p.slug, { classe }, rotulo) || comZap();
+  // Link comum, o da foto: o medidor conta um clique, não um "pôs no carrinho".
+  const doProduto = textoCru(c.conteudo, "botao_comprar_abre") === "produto" && skus.some((s) => s.vitrine.visivel);
+  if (doProduto || skus.length > 1) {
+    const link = linkDoCartao(c, p.slug, { classe }, rotulo);
+    if (link) return link;
+  }
+  if (skus.length > 1) return comZap();
   return comprar(c, skus[0]!.sku, { classe }, rotulo) || comZap();
 }
 
@@ -492,6 +498,11 @@ export const modeloInicio: Modelo = {
         campo("vendidos_titulo", "Título", 60),
         { id: "vendidos_produtos", nome: "Produtos", tipo: "produtos", min: 0, max: VENDIDOS_MAX, opcional: true, papel: "compra", porProduto: true },
         campo("botao_comprar", "Botão de compra", 24, {}),
+        {
+          id: "botao_comprar_abre", nome: "O que o botão de compra faz", tipo: "escolha", opcional: true, padrao: true,
+          opcoes: [{ valor: "carrinho", nome: "Pôr no carrinho" }, { valor: "produto", nome: "Abrir a página do produto" }],
+          ajuda: "Sem página de produto no ar, o botão continua pondo no carrinho.",
+        },
         campo("botao_zap", "Botão sem pagamento (WhatsApp)", 30),
         { ...campo("mensagem_compra", "Mensagem sem pagamento", 200), ajuda: "{produto} e {codigo} são trocados pelos do produto." },
         campo("esgotado", "Aviso de esgotado", 24),

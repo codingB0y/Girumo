@@ -117,7 +117,7 @@ function SemOpcoes({ campo, texto, href, link }: { campo: Campo; texto: string; 
 }
 
 function CampoEscolha({ campo, ...resto }: Props<"escolha">) {
-  return <Selecao campo={campo} {...resto} opcoes={campo.opcoes} vazia={campo.opcional || !resto.valor ? "Nenhuma" : null} />;
+  return <Selecao campo={campo} {...resto} opcoes={campo.opcoes} vazia={!campo.padrao && (campo.opcional || !resto.valor) ? "Nenhuma" : null} />;
 }
 
 function CampoCampanha({ campo, ...resto }: Props<"campanha">) {

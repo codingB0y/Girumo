@@ -133,7 +133,8 @@ test.beforeAll(async () => {
     prateleiras: [{ titulo: "Linha de inverno", bolha_nome: "Frio", produtos: ["990002"] }],
     rodape_catalogo: "Ver o catálogo",
   });
-  await publicar(lojaC, "/", "inicio", modeloInicio.versao, conteudoDoInicio());
+  await publicar(lojaC, "/produto", "produto", modeloProduto.versao, modeloProduto.exemplo);
+  await publicar(lojaC, "/", "inicio", modeloInicio.versao, { ...conteudoDoInicio(), botao_comprar_abre: "produto" });
 });
 
 let erros: string[] = [];
@@ -185,6 +186,16 @@ test("o desenho dos ícones não ocupa lugar nem engole toque no alto da página
     });
     expect(achado, caminho).toEqual({ largura: 0, altura: 0, noDesenho: 0 });
   }
+});
+
+test("botão de compra em 'abrir o produto': leva à página dele, sem abrir a sacola", async ({ page }) => {
+  await page.goto(`/s/${ENDERECO_C}`);
+  const botao = page.locator(".vend", { hasText: "Pacote Azul" }).getByRole("link", { name: "Comprar" });
+  expect((await botao.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await botao.click();
+  await expect(page).toHaveURL(new RegExp(`/s/${ENDERECO_C}/produto/p-990001$`));
+  await expect(page.getByRole("dialog", { name: "Sua sacola" })).toBeHidden();
+  expect(erros).toEqual([]);
 });
 
 test("o toque carrega o vídeo dentro da moldura; a sacola abre pela rota real; categorias, blog e dados da busca", async ({ page }) => {
