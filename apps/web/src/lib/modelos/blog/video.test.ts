@@ -71,5 +71,5 @@ test("o quadro tem tamanho e foco próprios, e a capa some depois do toque", () 
   assert.match(CSS, /\.video-bloco\{[^}]*width:min\(100%,380px\)[^}]*aspect-ratio:9\/16/);
   assert.match(CSS, /\.video-bloco\.deitado\{width:100%;aspect-ratio:16\/9\}/);
   assert.match(CSS, /\.video-toque:focus-visible\{[^}]*outline-offset:-/);
-  assert.match(CSS, /\.video-bloco\.tocando \.video-toque\{opacity:0;visibility:hidden\}/);
+  assert.match(CSS, /\.video-bloco\.tocando \.video-toque\{opacity:0;visibility:hidden;pointer-events:none\}/);
 });

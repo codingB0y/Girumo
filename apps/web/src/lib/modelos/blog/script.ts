@@ -58,7 +58,7 @@ export const SCRIPT = `(function () {
     quadro.insertBefore(v, a);
     quadro.classList.add("tocando");
     tocando = v;
-    v.focus();
+    v.focus({ preventScroll: true });
     if (arquivo) {
       var p = v.play();
       if (p && p.catch) p.catch(function () {});

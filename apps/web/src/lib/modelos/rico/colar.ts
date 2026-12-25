@@ -197,9 +197,19 @@ class Montagem {
     return primeiro;
   }
 
+  /** O vídeo de dentro de item, citação ou célula espera o bloco fechar: entra depois do texto dele. */
+  private videos: string[] = [];
+  readonly solta = (t: Trecho): void => this.solto(t);
+
   video(href: string): void {
+    this.videos.push(href);
+  }
+
+  despejarVideos(): void {
+    if (!this.videos.length) return;
     this.fechar();
-    this.blocos.push({ tipo: "video", video: href, capa: null, titulo: "" });
+    for (const video of this.videos) this.blocos.push({ tipo: "video", video, capa: null, titulo: "" });
+    this.videos = [];
   }
 
   tabela(linhas: Trecho[][][]): void {
@@ -283,7 +293,9 @@ function videoColado(no: NoHtml): string | null {
   if (nome !== "IFRAME" && nome !== "VIDEO") return null;
   const fonte = nome === "VIDEO" ? filhosDe(no).find((f) => nomeDe(f) === "SOURCE" && atributo(f, "src")) : undefined;
   const src = (atributo(no, "src") || (fonte ? atributo(fonte, "src") : "")).trim().replace(/^\/\//, "https://");
-  return /^https?:\/\//i.test(src) ? (lerVideo(src)?.href ?? null) : null;
+  if (!/^https?:\/\//i.test(src)) return null;
+  // O código "com privacidade" do próprio YouTube usa outro domínio.
+  return lerVideo(src.replace(/\/\/(?:www\.)?youtube-nocookie\.com\//i, "//www.youtube.com/"))?.href ?? null;
 }
 
 /**
@@ -302,7 +314,10 @@ function andar(
     if (filho.nodeType === 3) sai({ ...formato, v: (filho.nodeValue ?? "").replace(/[\r\n]+/g, " ") });
     if (filho.nodeType !== 1) continue;
     const video = videoColado(filho);
-    if (video) m.video(video);
+    if (video) {
+      m.video(video);
+      if (sai === m.solta) m.despejarVideos();
+    }
     if (ignorado(filho)) continue;
     const nome = nomeDe(filho);
     if (nome === "IMG") m.fotosFora++;
@@ -371,7 +386,7 @@ function itemDoWord(no: NoHtml): { ordenada: boolean } | null {
 
 /** O fluxo da página: cada elemento de bloco vira o bloco dele. */
 function emFluxo(m: Montagem, raiz: NoHtml, formato: Formato, fundo: number): void {
-  const sai = (t: Trecho) => m.solto(t);
+  const sai = m.solta;
   const abre = (no: NoHtml, f: Formato, d: number): boolean => {
     const nome = nomeDe(no);
     if (!DE_BLOCO.has(nome)) return false;
@@ -401,6 +416,7 @@ function emFluxo(m: Montagem, raiz: NoHtml, formato: Formato, fundo: number): vo
       andar(m, no, f, d, sai, abre);
     }
     m.fecharParagrafo();
+    m.despejarVideos();
     return true;
   };
   andar(m, raiz, formato, fundo, sai, abre);

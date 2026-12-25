@@ -208,3 +208,11 @@ test("quadro ou vídeo colado vira bloco de vídeo só quando o endereço é um 
     el("iframe", { src: "https://loja-exemplo.com.br/mapa" }), el("iframe"), el("video", {}, "x"), el("video", { src: "javascript:alert(1)" }),
   ).blocos, []);
 });
+
+test("vídeo dentro de um item de lista entra depois da lista, e o domínio sem cookie do YouTube vale", () => {
+  const { blocos } = colar(
+    el("ol", {}, el("li", {}, "A"), el("li", {}, "B ", el("iframe", { src: "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ" })), el("li", {}, "C")),
+  );
+  assert.deepEqual(blocos.map((b) => b.tipo), ["lista", "video"]);
+  assert.deepEqual(blocos[0], { tipo: "lista", ordenada: true, itens: ["A", "B", "C"] });
+});
