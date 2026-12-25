@@ -51,11 +51,16 @@ function valores(conteudo: Conteudo | ItemDeLista, marca: Marca, publicadaEm: st
 
 type Trocar = (texto: string) => string;
 
+const EMAIL_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/;
+
+/** A posição está no texto de um link que a loja escreveu? */
+const dentroDeLink = (t: string, i: number): boolean => t.lastIndexOf("[", i) > t.lastIndexOf("]", i);
+
 /** Sem o dado, a prévia deixa a marca à vista; no ar (a loja apagou o dado depois) fica escrito que falta. */
-function trocador(c: ContextoDaPagina, escapar: (v: string) => string): Trocar {
+function trocador(c: ContextoDaPagina, escapar: (v: string, nome: NomeDaMarca, solta: boolean) => string): Trocar {
   const v = valores(c.conteudo, c.marca, c.datas?.atualizadoEm ?? null);
-  return (texto) => texto.replace(MARCA_RE, (marca, nome: NomeDaMarca) =>
-    v[nome] ? escapar(v[nome]) : c.modo === "previa" ? marca : "(não informado)");
+  return (texto) => texto.replace(MARCA_RE, (marca, nome: NomeDaMarca, onde: number) =>
+    v[nome] ? escapar(v[nome], nome, !dentroDeLink(texto, onde)) : c.modo === "previa" ? marca : "(não informado)");
 }
 
 function blocoEmHtml(c: ContextoDaPagina, b: BlocoRico, trocar: Trocar): string {
@@ -116,7 +121,8 @@ function rodape(c: ContextoDaPagina): string {
 function corpo(c: ContextoDaPagina): string {
   // No título e na data o valor é texto puro; no texto em blocos ele não pode virar negrito nem link.
   const simples = trocador(c, (v) => v);
-  const nosBlocos = trocador(c, escaparMarcas);
+  const nosBlocos = trocador(c, (v, nome, solta) =>
+    nome === "contato" && solta && EMAIL_RE.test(v) ? `[${escaparMarcas(v)}](mailto:${v})` : escaparMarcas(v));
   const atualizada = escapeHtml(simples(textoCru(c.conteudo, "atualizada")));
   const blocos = valorDe(c.conteudo, "corpo");
   const texto = (Array.isArray(blocos) ? (blocos as BlocoRico[]) : []).map((b) => blocoEmHtml(c, b, nosBlocos)).join("");
