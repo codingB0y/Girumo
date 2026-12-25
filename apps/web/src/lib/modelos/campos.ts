@@ -78,7 +78,7 @@ function esquemaDoCampo(c: Campo): z.ZodType {
     case "campanha":
       return z.string().regex(UUID_RE);
     case "rico":
-      return z.array(BLOCO).max(c.max);
+      return z.array(c.blocos ? BLOCO.refine((b) => c.blocos!.includes(b.tipo), "Este tipo de bloco não entra neste texto.") : BLOCO).max(c.max);
     case "lista":
       return z.array(objetoDosCampos(c.item)).max(c.max);
   }
@@ -112,7 +112,8 @@ function lerCampos(campos: readonly Campo[], bruto: Record<string, unknown>): It
     }
     // Bloco por bloco: um estragado não leva o texto inteiro.
     if (c.tipo === "rico") {
-      if (Array.isArray(v)) lido[c.id] = v.flatMap((b) => BLOCO.safeParse(b).data ?? []).slice(0, c.max);
+      const aceito = (b: BlocoRico) => !c.blocos || c.blocos.includes(b.tipo);
+      if (Array.isArray(v)) lido[c.id] = v.flatMap((b) => BLOCO.safeParse(b).data ?? []).filter(aceito).slice(0, c.max);
       continue;
     }
     const r = esquemaDoCampo(c).safeParse(v);
@@ -166,8 +167,11 @@ function vistoriar(campos: readonly Campo[], c: Conteudo | ItemDeLista, onde: st
   for (const campo of campos) {
     if (campo.tipo === "liga") continue;
     const valor = valorDe(c, campo.id);
-    const aponta = (motivo: Pendencia["motivo"], confirmar?: string) =>
-      v.achadas.push({ parte: v.parte, campo: onde + campo.id, nome: campo.nome, motivo, ...(confirmar ? { confirmar } : {}) });
+    const aponta = (motivo: Pendencia["motivo"], confirmar?: string, confirmacao?: string) =>
+      v.achadas.push({
+        parte: v.parte, campo: onde + campo.id, nome: campo.nome, motivo,
+        ...(confirmar ? { confirmar } : {}), ...(confirmacao ? { confirmacao } : {}),
+      });
 
     if (campo.tipo === "lista" || campo.tipo === "produtos") {
       const quantos = Array.isArray(valor) ? valor.length : 0;
@@ -208,9 +212,9 @@ function vistoriar(campos: readonly Campo[], c: Conteudo | ItemDeLista, onde: st
       else if (!foto.alt?.trim()) aponta("sem_descricao");
     }
     const promessa = chave + campo.id;
-    if (campo.tipo === "texto" && campo.promessa && !v.confirmadas.includes(promessa) && !v.vistas.has(promessa)) {
+    if ((campo.tipo === "texto" || campo.tipo === "rico") && campo.promessa && !v.confirmadas.includes(promessa) && !v.vistas.has(promessa)) {
       v.vistas.add(promessa);
-      aponta("promessa", promessa);
+      aponta("promessa", promessa, campo.tipo === "rico" ? campo.promessa : undefined);
     }
   }
 }

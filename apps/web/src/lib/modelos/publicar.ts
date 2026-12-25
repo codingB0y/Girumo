@@ -8,8 +8,9 @@ import { dataDoCampo, diaDoCalendario } from "./blog/artigos";
 import { CAMINHO_MAX, caminhoValido, enderecoNoLugar } from "./caminho";
 import { camposDoModelo, escondidasDoModelo, pendencias, valorDe } from "./campos";
 import { trocarLoja } from "./contexto";
+import { textosDoBloco } from "./rico/blocos";
 import { textoPuro } from "./rico/marcas";
-import type { Campo, Conteudo, ItemDeLista, Marca, Modelo, Pendencia, ValorDeFoto, ValorDeLink } from "./tipos";
+import type { BlocoRico, Campo, Conteudo, ItemDeLista, Marca, Modelo, Pendencia, ValorDeFoto, ValorDeLink } from "./tipos";
 
 export type Falta = {
   parte: string;
@@ -17,6 +18,7 @@ export type Falta = {
   nome: string;
   motivo: Pendencia["motivo"] | "sem_destino";
   confirmar?: string;
+  confirmacao?: string;
   /** Só em `promessa`: todas as frases que a pessoa está confirmando. */
   frases?: string[];
   /** Em `sem_destino` e na data que não vale. */
@@ -79,7 +81,9 @@ export function frasesDaPromessa(c: Conteudo, chave: string): string[] {
   }
   return donos.flatMap((dono) => {
     const v = valorDe(dono, campo);
-    return typeof v === "string" && v.trim() ? [v] : [];
+    // Texto em blocos: cada bloco é uma frase.
+    const frases = Array.isArray(v) ? (v as BlocoRico[]).map((b) => textosDoBloco(b).join("\n")) : [v];
+    return frases.filter((f): f is string => typeof f === "string" && f.trim() !== "");
   });
 }
 
@@ -103,9 +107,13 @@ export function faltaParaPublicar(o: Destinos & {
   const faltas = new Map<string, Falta>(
     pendencias(o.modelo, o.conteudo, o.confirmadas, o.escondidas).map((p) => [
       p.campo,
-      p.confirmar ? { ...p, frases: frasesDaPromessa(o.conteudo, p.confirmar).map((f) => trocarLoja(f, o.marca)) } : p,
+      // O texto inteiro não se repete na folha.
+      p.confirmar ? { ...p, frases: p.confirmacao ? [] : frasesDaPromessa(o.conteudo, p.confirmar).map((f) => trocarLoja(f, o.marca)) } : p,
     ]),
   );
+  for (const f of o.modelo.faltasDoTexto?.(o.conteudo, o.marca) ?? []) {
+    if (!faltas.has(f.campo)) faltas.set(f.campo, { ...f, motivo: "invalido" });
+  }
   const naOrdem: Falta[] = [];
 
   function vistoriar(parte: string, campos: readonly Campo[], c: Conteudo | ItemDeLista, onde: string): void {

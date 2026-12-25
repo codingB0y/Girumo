@@ -65,6 +65,8 @@ export type PropsDoBloco = {
   erro?: string;
   aviso?: string;
   modeloId: string;
+  /** Os tipos que o campo aceita; sem isto, todos. */
+  tipos?: readonly TipoDeBloco[];
   /** `null` enquanto carrega; só chega no bloco de produto. */
   produtos?: readonly ProdutoDoEditor[] | null;
   produtosFalharam?: boolean;
@@ -164,7 +166,7 @@ function Miolo({ bloco, i, caminho, modeloId, produtos = null, produtosFalharam,
               value={bloco.nivel === 3 ? "3" : "2"}
               onChange={(e) => passo((b) => comOpcional(b as typeof bloco, "nivel", e.target.value === "3" ? 3 : undefined))}
             >
-              <option value="2">Título de seção (entra no índice)</option>
+              <option value="2">{modeloId === "texto" ? "Título de seção" : "Título de seção (entra no índice)"}</option>
               <option value="3">Subtítulo menor</option>
             </select>
           </div>
@@ -309,15 +311,16 @@ function Miolo({ bloco, i, caminho, modeloId, produtos = null, produtosFalharam,
 }
 
 /** Os botões dos tipos de bloco, para o fim do texto e para o meio. */
-export function EscolhaDeTipo({ rotulo, prefixo, desligada, aoEscolher }: {
+export function EscolhaDeTipo({ rotulo, prefixo, desligada, aoEscolher, tipos }: {
   rotulo: string;
   prefixo: string;
   desligada: boolean;
   aoEscolher: (tipo: TipoDeBloco) => void;
+  tipos?: readonly TipoDeBloco[];
 }) {
   return (
     <div role="group" aria-label={rotulo} className="flex flex-wrap gap-2">
-      {TIPOS_DE_BLOCO.map(({ tipo, nome }) => (
+      {TIPOS_DE_BLOCO.filter((t) => !tipos || tipos.includes(t.tipo)).map(({ tipo, nome }) => (
         <button key={tipo} type="button" className={`${SECUNDARIO} !text-13`} disabled={desligada} onClick={() => aoEscolher(tipo)}>
           {prefixo ? `${prefixo} ${nome.toLowerCase()}` : nome}
         </button>
@@ -370,6 +373,7 @@ export const BlocoDoTexto = memo(function BlocoDoTexto(props: PropsDoBloco) {
         <EscolhaDeTipo
           rotulo={`Tipo do bloco a inserir abaixo do bloco ${i + 1}`}
           prefixo=""
+          tipos={props.tipos}
           desligada={false}
           aoEscolher={(tipo) => {
             setInserindo(false);

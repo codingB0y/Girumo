@@ -72,3 +72,18 @@ test("o editor avisa quando um bloco foi deixado de fora", () => {
   assert.deepEqual(abrir([p("a"), { tipo: "html" }]), { conteudo: { corpo: [p("a")] }, invalidos: [{ campo: "corpo", nome: "Texto" }] });
   assert.deepEqual(abrir([p("a")]).invalidos, []);
 });
+
+test("campo com blocos aceitos recusa os outros e descarta os gravados", () => {
+  const so: Campo = { id: "corpo", nome: "Texto", tipo: "rico", max: 6, blocos: ["paragrafo"] };
+  assert.ok(!esquemaDoModelo(modelo(so)).safeParse({ corpo: [foto("abc")] }).success);
+  assert.deepEqual(conteudoSeguro(modelo(so), { corpo: [foto("abc"), p("a")] }), { corpo: [p("a")] });
+});
+
+test("campo com promessa pede a confirmação dele, depois de preenchido", () => {
+  const prometido: Campo = { id: "corpo", nome: "Texto", tipo: "rico", max: 6, promessa: "É isto mesmo" };
+  assert.deepEqual(resumo(modelo(prometido), []), [["corpo", "Texto", "falta"]]);
+  assert.deepEqual(pendencias(modelo(prometido), { corpo: [p("a")] }, []), [
+    { parte: "artigo", campo: "corpo", nome: "Texto", motivo: "promessa", confirmar: "corpo", confirmacao: "É isto mesmo" },
+  ]);
+  assert.deepEqual(pendencias(modelo(prometido), { corpo: [p("a")] }, ["corpo"]), []);
+});

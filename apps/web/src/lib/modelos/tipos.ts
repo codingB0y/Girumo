@@ -10,7 +10,7 @@ import type { ItemGuardado } from "./sacola/guardada";
 import type { ConferenciaDoCookie } from "./teste-ab/na-pagina";
 
 export const MODELOS = [
-  "grupo-vip", "atendimento", "loja", "produto", "oferta", "catalogo", "quiz", "inicio", "blog", "artigo",
+  "grupo-vip", "atendimento", "loja", "produto", "oferta", "catalogo", "quiz", "inicio", "blog", "artigo", "texto",
 ] as const;
 export type IdDoModelo = (typeof MODELOS)[number];
 
@@ -44,8 +44,11 @@ export type Campo =
   | (Base & { tipo: "chat" })
   /** A campanha cujo link leva ao grupo. */
   | (Base & { tipo: "campanha" })
-  /** Lista de blocos, nunca HTML. `max` = quantos blocos. */
-  | (Base & { tipo: "rico"; max: number })
+  /**
+   * Lista de blocos, nunca HTML. `max` = quantos blocos. `blocos`: os tipos aceitos; sem ele, todos. `promessa`: pede a
+   * confirmação do texto inteiro antes de publicar, com a frase dela.
+   */
+  | (Base & { tipo: "rico"; max: number; blocos?: readonly BlocoRico["tipo"][]; promessa?: string })
   /** `precisaDeUm`: item com todos esses campos vazios não aparece na página, e o editor avisa. */
   | (Base & { tipo: "lista"; min: number; max: number; item: readonly Campo[]; precisaDeUm?: { campos: readonly string[]; aviso: string } });
 
@@ -109,6 +112,12 @@ export type Modelo = {
   prateleirasDaLoja?: true;
   /** Os textos da página aceitam marcas: o título e a descrição da busca saem sem elas. */
   textoComMarcas?: true;
+  /** A página escreve a data da própria publicação: a rota pública a passa em `datas`. */
+  comData?: true;
+  /** Serve de política da loja: publicada sem link em "Dados da loja", a publicação avisa. */
+  viraPolitica?: true;
+  /** O que o texto da página cita e a loja ainda não preencheu; trava publicar. */
+  faltasDoTexto?(conteudo: Conteudo, marca: Marca): FaltaDoTexto[];
   /** O modelo do blog, que desenha a moldura do artigo. */
   moldura?: Modelo;
   partes: readonly Parte[];
@@ -270,6 +279,8 @@ export type DadosDaPagina = {
   semMedir?: boolean;
 };
 
+export type FaltaDoTexto = { parte: string; campo: string; nome: string; aviso: string };
+
 export type MotivoDaPendencia = "falta" | "poucos" | "invalido" | "exemplo" | "sem_descricao" | "promessa";
 export type Pendencia = {
   parte: string;
@@ -280,6 +291,8 @@ export type Pendencia = {
   motivo: MotivoDaPendencia;
   /** Só em `promessa`: o que entra em `confirmadas` (`site_pages.confirmed`). */
   confirmar?: string;
+  /** Só em `promessa`: a frase que a pessoa marca, quando não é a de sempre. */
+  confirmacao?: string;
   /** Quando a instrução geral do motivo não diz o que fazer. */
   aviso?: string;
 };

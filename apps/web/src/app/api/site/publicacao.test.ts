@@ -536,6 +536,19 @@ test("salvar: frase nova numa promessa confirmada pede confirmação de novo", a
   soDaLoja();
 });
 
+test("salvar: mudar o texto de uma página de texto pede a confirmação de novo", async () => {
+  const p = (texto: string) => ({ tipo: "paragrafo", texto });
+  Object.assign(daPagina(), { model: "texto", draft: { titulo: "Trocas", corpo: [p("Trocamos em 30 dias."), p("Sem custo.")] }, confirmed: ["corpo"] });
+  for (const corpo of [[p("Sem custo."), p("Trocamos em 30 dias.")], [p("Sem custo.")], [p("Sem custo."), p("")]]) {
+    assert.equal((await PATCHRascunho({ corpo })).status, 200);
+    assert.deepEqual(daPagina().confirmed, ["corpo"]);
+  }
+  assert.equal((await PATCHRascunho({ corpo: [p("Não fazemos troca.")] })).status, 200);
+  assert.deepEqual(daPagina().confirmed, []);
+  assert.deepEqual(await faltasDe(await POSTPublicar()), [["corpo", "promessa"]]);
+  soDaLoja();
+});
+
 test("salvar: tirar, reordenar ou mudar outro campo mantém a confirmação", async () => {
   const com = (...textos: string[]) => ({ beneficios: textos.map((texto) => ({ texto })) });
   daPagina().draft = { ...PRONTO, ...com("Troca fácil", "Envio rápido") };
