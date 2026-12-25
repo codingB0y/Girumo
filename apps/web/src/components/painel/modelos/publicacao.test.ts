@@ -91,6 +91,7 @@ test("o total conta o que ainda falta e acompanha as marcas", () => {
   assert.equal(totalQueFalta(TUDO, new Set()), "Faltam 2 fotos, 2 confirmações e 1 campo.");
   assert.equal(totalQueFalta(TUDO, new Set(["titulo"])), "Faltam 2 fotos, 1 confirmação e 1 campo.");
   assert.equal(totalQueFalta([FOTOS[0]], new Set()), "Falta 1 foto.");
+  assert.equal(totalQueFalta([FALTAS[0], CAMPO, CAMPO], new Set()), "Falta 1 confirmação e 2 campos.");
   assert.equal(totalQueFalta([...FOTOS, CAMPO, CAMPO], new Set()), "Faltam 2 fotos e 2 campos.");
   assert.equal(totalQueFalta(FALTAS, new Set(["titulo", "texto"])), "Tudo confirmado. Já dá para publicar.");
 });
@@ -107,6 +108,8 @@ test("o item some do título quando a confirmação vale para várias frases", (
   assert.equal(ondeDaFalta(varias, "Chamada"), "em Chamada");
   assert.equal(ondeDaFalta({ ...varias, frases: ["Só uma"] }, "Chamada"), "em Chamada, item 1");
   assert.equal(ondeDaFalta(FOTOS[1], "Chamada"), "em Chamada, item 2");
+  // O número do bloco já está no nome ("Texto, bloco 3"): não é item de lista.
+  assert.equal(ondeDaFalta({ campo: "corpo.2" }, "Texto"), "em Texto");
 });
 
 test("o aviso das chaves aparece uma vez só, e só quando sobra uma", () => {

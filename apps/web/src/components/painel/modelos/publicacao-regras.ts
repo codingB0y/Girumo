@@ -74,7 +74,7 @@ export function totalQueFalta(faltas: readonly Falta[], marcadas: ReadonlySet<st
   const ditas = partes.filter(([n]) => n > 0).map(([n, um, varios]) => contar(n, um, varios));
   if (!ditas.length) return "Tudo confirmado. Já dá para publicar.";
   const ultima = ditas.pop()!;
-  return `${restam.length === 1 ? "Falta" : "Faltam"} ${ditas.length ? `${ditas.join(", ")} e ` : ""}${ultima}.`;
+  return `${ditas.concat(ultima)[0].startsWith("1 ") ? "Falta" : "Faltam"} ${ditas.length ? `${ditas.join(", ")} e ` : ""}${ultima}.`;
 }
 
 /** `kits.1.produtos` é do item 2; numa lista dentro de outra, 2.1. */
@@ -85,7 +85,8 @@ function itemDaLista(campo: string): string {
 
 /** Onde o campo está. A confirmação que vale para várias frases não é de um item só. */
 export const ondeDaFalta = (f: Pick<Falta, "campo" | "frases">, parte: string): string =>
-  `em ${parte}${(f.frases?.length ?? 0) > 1 ? "" : itemDaLista(f.campo)}`;
+  // O último número é o do bloco do texto, que `nomeDaFalta` já diz.
+  `em ${parte}${(f.frases?.length ?? 0) > 1 ? "" : itemDaLista(f.campo.replace(/\.\d+$/, ""))}`;
 
 /** A marca `{…}` que só a página sabe preencher. */
 export const temChaves = (frase: string): boolean => /\{[a-z0-9_]+\}/i.test(frase);
