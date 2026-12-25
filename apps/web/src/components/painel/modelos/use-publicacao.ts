@@ -11,7 +11,7 @@ import type { Falta } from "@/lib/modelos/publicar";
 import { authenticatedFetch } from "@/lib/supabase/client";
 
 import { focarDepois } from "./formulario";
-import { buscaGravada, type Mudancas } from "./publicacao-regras";
+import { assinaturaDaConfirmacao, buscaGravada, confirmacoesQueValem, type Mudancas } from "./publicacao-regras";
 import type { EditorPagina, ResultadoDaAcao } from "./use-editor-pagina";
 
 export const ID_PUBLICAR = "modelo-publicar";
@@ -23,7 +23,7 @@ export type Busca = { titulo: string; descricao: string; imagem: string | null; 
 export type Retorno = { ok: boolean; mensagem: string; sugestao?: string | null };
 
 export type FolhaDaPublicacao =
-  | { tipo: "pendencias"; faltas: Falta[]; marcadas: ReadonlySet<string>; erro: string | null }
+  | { tipo: "pendencias"; faltas: Falta[]; erro: string | null }
   | { tipo: "publicada"; url: string; aviso: string; avisos: readonly Aviso[] }
   | {
       tipo: "versoes";
@@ -74,7 +74,7 @@ const folhaDaPublicada = (c: RespostaDaPublicacao): FolhaDaPublicacao => ({
   avisos: c.avisos ?? [],
 });
 
-const folhaDePendencias = (faltas: Falta[]): FolhaDaPublicacao => ({ tipo: "pendencias", faltas, marcadas: new Set(), erro: null });
+const folhaDePendencias = (faltas: Falta[]): FolhaDaPublicacao => ({ tipo: "pendencias", faltas, erro: null });
 
 /** Publicar, pausar, versões, endereço e busca de uma página: o que se pede ao servidor e o que a tela mostra. */
 export function usePublicacao(
@@ -85,6 +85,11 @@ export function usePublicacao(
   const [folha, setFolha] = useState<FolhaDaPublicacao | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [publicando, setPublicando] = useState(false);
+  // Chave da confirmação → o que a pessoa leu. Vale enquanto o editor estiver aberto, com a folha fechada ou não.
+  const [guardadas, setGuardadas] = useState<ReadonlyMap<string, string>>(new Map());
+  const conteudo = editor.rascunho?.conteudo ?? {};
+  const loja = editor.resposta?.marca ?? {};
+  const marcadas = confirmacoesQueValem(guardadas, folha?.tipo === "pendencias" ? folha.faltas : [], conteudo, loja);
 
   const livre = editor.carga === "ok" && !editor.emAcao;
   const podeAgir = livre && (editor.situacao === "salvo" || editor.situacao === "pendente" || editor.situacao === "invalido");
@@ -105,7 +110,7 @@ export function usePublicacao(
     if (faltas) return setFolha(folhaDePendencias(faltas));
     const erro = mensagemDaFalha(r, "Não deu pra publicar a página.");
     // Com a lista do que falta aberta, a frase fica nela.
-    if (erro && folha?.tipo === "pendencias") return setFolha({ ...folha, marcadas: new Set(confirmar), erro });
+    if (erro && folha?.tipo === "pendencias") return setFolha({ ...folha, erro });
     setFolha(null);
     setAviso(erro);
   }
@@ -228,14 +233,17 @@ export function usePublicacao(
       // O botão tocado sai da tela junto com o foco.
       focarDepois(versao === null ? ID_LISTA_DE_VERSOES : ID_PERGUNTA_DA_VERSAO);
     },
-    marcar: (chave: string, sim: boolean) =>
-      setFolha((f) => {
-        if (f?.tipo !== "pendencias") return f;
-        const marcadas = new Set(f.marcadas);
-        if (sim) marcadas.add(chave);
-        else marcadas.delete(chave);
-        return { ...f, marcadas };
-      }),
+    marcadas,
+    marcar: (chave: string, sim: boolean) => {
+      const falta = folha?.tipo === "pendencias" ? folha.faltas.find((f) => f.confirmar === chave) : undefined;
+      if (!falta) return;
+      setGuardadas((g) => {
+        const depois = new Map(g);
+        if (sim) depois.set(chave, assinaturaDaConfirmacao(falta, conteudo, loja));
+        else depois.delete(chave);
+        return depois;
+      });
+    },
     irPara: ({ parte, campo }: Pick<Falta, "parte" | "campo">) => {
       setFolha(null);
       irParaOCampo(parte, campo);

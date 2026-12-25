@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { RespostaDoEditor } from "@/lib/modelos/painel-api";
 import type { Aviso } from "@/lib/modelos/avisos";
 import type { Falta } from "@/lib/modelos/publicar";
+import type { Conteudo } from "@/lib/modelos/tipos";
 import { modeloProduto } from "@/lib/modelos/produto";
 import { modeloDeTeste } from "@/lib/modelos/teste/modelo-de-teste";
 
@@ -14,8 +15,8 @@ import { ListaDePendencias, ListaDeVersoes, PaginaPublicada } from "./folhas-de-
 import type { ProdutoDoEditor } from "./formulario";
 import { CartaoDaPagina } from "./pagina-inteira";
 import {
-  aplicarNaPagina, buscaGravada, instrucaoDaFalta, lerRespostaDaAcao, linhasDasVersoes, podePublicarDaFolha, prefixoDoEndereco,
-  statusDaPagina, temMudancas,
+  aplicarNaPagina, assinaturaDaConfirmacao, buscaGravada, confirmacoesQueValem, gruposDasFaltas, instrucaoDaFalta, lerRespostaDaAcao,
+  linhasDasVersoes, ondeDaFalta, podePublicarDaFolha, prefixoDoEndereco, statusDaPagina, temMudancas, totalQueFalta,
 } from "./publicacao-regras";
 
 const noop = () => {};
@@ -53,10 +54,10 @@ test("instrução de cada pendência; sem destino usa o aviso do servidor", () =
   assert.equal(instrucaoDaFalta({ ...COM_FOTO[2], motivo: "sem_destino", aviso: "Escolha outro." }), "Escolha outro.");
 });
 
-function pendencias(faltas: Falta[], marcadas: string[] = [], erro: string | null = null): string {
+function pendencias(faltas: Falta[], marcadas: string[] = [], erro: string | null = null, pronto = true): string {
   return renderToStaticMarkup(createElement(ListaDePendencias, {
     faltas, nomeDaParte: () => "Chamada", marcadas: new Set(marcadas), aoMarcar: noop, aoIr: noop, aoPublicar: noop,
-    publicando: false, pronto: true, erro,
+    publicando: false, pronto, erro,
   }));
 }
 
@@ -66,10 +67,119 @@ test("lista do que falta mostra todas as frases e um botão por item", () => {
   assert.equal(h.match(/type="checkbox"/g)?.length, 2);
   assert.equal(h.match(/É verdade na minha loja/g)?.length, 2);
   assert.match(h, /aria-label="Ir para Foto em Chamada"/);
-  assert.match(h, /Troque a foto de exemplo/);
   assert.match(h, /<button[^>]*disabled=""[^>]*>Publicar</);
   assert.doesNotMatch(pendencias(FALTAS, ["titulo", "texto"]), /<button[^>]*disabled=""[^>]*>Publicar</);
   assert.match(pendencias(FALTAS, [], "Sem conexão."), /role="alert"[^>]*>Sem conexão\./);
+});
+
+const FOTOS: Falta[] = [1, 2].map((n) => ({ parte: "chamada", campo: `galeria.${n - 1}.foto`, nome: "Foto", motivo: "exemplo" }));
+const CAMPO: Falta = { parte: "chamada", campo: "campanha", nome: "Campanha", motivo: "falta" };
+const TUDO = [CAMPO, ...FOTOS, ...FALTAS];
+
+test("três grupos, só os que existem, confirmações primeiro", () => {
+  assert.deepEqual(gruposDasFaltas(TUDO).map((g) => [g.titulo, g.itens.length]), [
+    ["Confirme o que é verdade na sua loja", 2], ["Fotos para trocar", 2], ["Para preencher", 1],
+  ]);
+  assert.deepEqual(gruposDasFaltas(FOTOS).map((g) => g.id), ["fotos"]);
+  const h = pendencias(TUDO);
+  assert.ok(h.indexOf("Faltam 2 fotos") < h.indexOf("Confirme o que é verdade na sua loja"));
+  assert.ok(h.indexOf("Confirme o que é verdade") < h.indexOf("Fotos para trocar"));
+  assert.ok(h.indexOf("Fotos para trocar") < h.indexOf("Para preencher"));
+  assert.doesNotMatch(pendencias(FALTAS), /Fotos para trocar|Para preencher/);
+});
+
+test("o total conta o que ainda falta e acompanha as marcas", () => {
+  assert.equal(totalQueFalta(TUDO, new Set()), "Faltam 2 fotos, 2 confirmações e 1 campo.");
+  assert.equal(totalQueFalta(TUDO, new Set(["titulo"])), "Faltam 2 fotos, 1 confirmação e 1 campo.");
+  assert.equal(totalQueFalta([FOTOS[0]], new Set()), "Falta 1 foto.");
+  assert.equal(totalQueFalta([FALTAS[0], CAMPO, CAMPO], new Set()), "Falta 1 confirmação e 2 campos.");
+  assert.equal(totalQueFalta([...FOTOS, CAMPO, CAMPO], new Set()), "Faltam 2 fotos e 2 campos.");
+  assert.equal(totalQueFalta(FALTAS, new Set(["titulo", "texto"])), "Tudo confirmado. Já dá para publicar.");
+});
+
+test("as fotos são uma linha cada, o botão inteiro, com a instrução uma vez só", () => {
+  const h = pendencias(FOTOS);
+  assert.equal(h.match(/Troque a foto de exemplo por uma foto sua\./g)?.length, 1);
+  assert.equal(h.match(/<button[^>]*aria-label="Ir para Foto em Chamada, item [12]"[^>]*>/g)?.length, 2);
+  assert.doesNotMatch(h, />Ir para o campo</);
+});
+
+test("o item some do título quando a confirmação vale para várias frases", () => {
+  const varias: Falta = { ...FALTAS[0], campo: "beneficios.0.texto", confirmar: "beneficios.texto" };
+  assert.equal(ondeDaFalta(varias, "Chamada"), "em Chamada");
+  assert.equal(ondeDaFalta({ ...varias, frases: ["Só uma"] }, "Chamada"), "em Chamada, item 1");
+  assert.equal(ondeDaFalta(FOTOS[1], "Chamada"), "em Chamada, item 2");
+  // O número do bloco já está no nome ("Texto, bloco 3"): não é item de lista.
+  assert.equal(ondeDaFalta({ campo: "corpo.2" }, "Texto"), "em Texto");
+});
+
+test("o aviso das chaves aparece uma vez só, e só quando sobra uma", () => {
+  const com = FALTAS.map((f) => ({ ...f, frases: ["Sai por {preco}.", "São {kits} opções."] }));
+  assert.equal(pendencias(com).match(/O que está entre chaves a página preenche sozinha\./g)?.length, 1);
+  assert.doesNotMatch(pendencias(FALTAS), /entre chaves/);
+});
+
+test("texto inteiro: pede para reler e não repete o texto", () => {
+  const h = pendencias([{ parte: "texto", campo: "corpo", nome: "Texto", motivo: "promessa", confirmar: "corpo", confirmacao: "É isto mesmo que a minha loja faz", frases: [] }]);
+  assert.match(h, /Releia o texto antes de marcar\./);
+  assert.match(h, /É isto mesmo que a minha loja faz/);
+  assert.match(h, /Falta 1 confirmação\./);
+});
+
+const LOJA = { nome: "Loja A", cnpj: "11222333000181", endereco: "Rua Inventada, 10" };
+
+test("a marca cai quando o que a frase cita muda em outro campo ou nos dados da loja", () => {
+  const falta: Falta = { parte: "texto", campo: "corpo", nome: "Texto", motivo: "promessa", confirmar: "corpo", confirmacao: "É isto", frases: [] };
+  const conteudo = (mais: Conteudo, texto = "{razao} ({cnpj}), {loja}. Fale: {contato}."): Conteudo =>
+    ({ corpo: [{ tipo: "paragrafo", texto }], ...mais });
+  const vale = (antes: Conteudo, depois: Conteudo, loja = LOJA) =>
+    confirmacoesQueValem(new Map([["corpo", assinaturaDaConfirmacao(falta, antes, LOJA)]]), [falta], depois, loja).size === 1;
+  const base = conteudo({});
+
+  assert.equal(vale(base, base), true);
+  assert.equal(vale(base, conteudo({ razao_social: "Razão Exemplo" })), false);
+  assert.equal(vale(base, conteudo({ contato: "oi@exemplo.com.br" })), false);
+  assert.equal(vale(base, base, { ...LOJA, cnpj: "99888777000166" }), false);
+  assert.equal(vale(base, base, { ...LOJA, nome: "Loja B" }), false);
+  // O que o texto não cita pode mudar à vontade.
+  assert.equal(vale(base, conteudo({ titulo: "Outro" }), { ...LOJA, endereco: "Rua Outra, 2" }), true);
+
+  const oferta = (mais: Conteudo) => conteudo(mais, "O recebedor é {pix}. {kits}");
+  const kits = (nome: string, midia: string) => [{ nome, foto: { midia, alt: "" } }];
+  const antes = oferta({ recebedor: "Loja A", kits: kits("Kit 1", "a") });
+  assert.equal(vale(antes, oferta({ recebedor: "Outra pessoa", kits: kits("Kit 1", "a") })), false);
+  assert.equal(vale(antes, oferta({ recebedor: "Loja A", kits: kits("Kit 2", "a") })), false);
+  // Trocar a foto não muda a frase.
+  assert.equal(vale(antes, oferta({ recebedor: "Loja A", kits: kits("Kit 1", "b") })), true);
+});
+
+test("enquanto o rascunho recarrega, a caixa não marca", () => {
+  assert.match(pendencias(FALTAS, [], null, false), /<input type="checkbox"[^>]*disabled=""/);
+  assert.doesNotMatch(pendencias(FALTAS), /<input type="checkbox"[^>]*disabled=""/);
+});
+
+test("sem o dado da loja, a folha manda cadastrar em vez de prometer que a página preenche", () => {
+  const com = (mais: Partial<Falta>): Falta[] => [{ ...FALTAS[1], frases: ["CNPJ {cnpj}, {endereco}"], ...mais }];
+  assert.match(pendencias(com({ semDado: ["cnpj"] })), /Falta cadastrar o CNPJ em Dados da loja\./);
+  assert.match(pendencias(com({ semDado: ["cnpj", "endereco"] })), /Falta cadastrar o CNPJ e o endereço em Dados da loja\./);
+  assert.doesNotMatch(pendencias(com({ semDado: ["cnpj"] })), /entre chaves/);
+  // Onde a página escreve o que foi digitado, a marca só fica à vista.
+  assert.doesNotMatch(pendencias(com({ textoSimples: true, frases: ["Sai por {preco}, {cnpj}"] })), /entre chaves|Falta cadastrar/);
+});
+
+test("a marca vale enquanto a frase for a mesma", () => {
+  const corpo = (texto: string) => ({ corpo: [{ tipo: "paragrafo" as const, texto }] });
+  const falta: Falta = { parte: "texto", campo: "corpo", nome: "Texto", motivo: "promessa", confirmar: "corpo", confirmacao: "É isto", frases: [] };
+  const guardadas = new Map([["corpo", assinaturaDaConfirmacao(falta, corpo("Trocamos em 7 dias."), LOJA)]]);
+  assert.deepEqual([...confirmacoesQueValem(guardadas, [falta], corpo("Trocamos em 7 dias."), LOJA)], ["corpo"]);
+  // O texto inteiro não vem na falta: é o do rascunho que diz se mudou.
+  assert.deepEqual([...confirmacoesQueValem(guardadas, [falta], corpo("Trocamos em 30 dias."), LOJA)], []);
+
+  const curta = FALTAS[0];
+  const frases = new Map([["titulo", assinaturaDaConfirmacao(curta, { titulo: "Frete grátis" }, LOJA)]]);
+  assert.deepEqual([...confirmacoesQueValem(frases, FALTAS, { titulo: "Frete grátis" }, LOJA)], ["titulo"]);
+  // O dado da loja mudou a frase lida, mesmo com o mesmo texto escrito.
+  assert.deepEqual([...confirmacoesQueValem(frases, [{ ...curta, frases: ["Outra"] }], { titulo: "Frete grátis" }, LOJA)], []);
 });
 
 test("versões: a atual é marcada e só volta a ela se houver mudança", () => {

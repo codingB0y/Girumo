@@ -1,8 +1,8 @@
 /** O que a publicação decide na tela. Puro: sem React nem fetch. */
 import type { Busca } from "./use-publicacao";
 import type { ErroDoSite, RespostaDoEditor } from "@/lib/modelos/painel-api";
-import { mesmaFoto, type Falta } from "@/lib/modelos/publicar";
-import type { Conteudo } from "@/lib/modelos/tipos";
+import { frasesDaPromessa, mesmaFoto, type Falta } from "@/lib/modelos/publicar";
+import type { Conteudo, Marca } from "@/lib/modelos/tipos";
 import type { FotoPublicada, PaginaDoEditor } from "@/lib/stores/site-paginas";
 
 export function statusDaPagina(p: { versao: number | null; situacao: PaginaDoEditor["situacao"] }, mudou: boolean): string {
@@ -41,6 +41,110 @@ export const instrucaoDaFalta = (f: Falta): string => f.aviso ?? INSTRUCOES[f.mo
 /** Só dá para publicar pela folha quando o que resta são promessas, todas marcadas. */
 export const podePublicarDaFolha = (faltas: readonly Falta[], marcadas: ReadonlySet<string>): boolean =>
   faltas.every((f) => f.confirmar !== undefined && marcadas.has(f.confirmar));
+
+export type GrupoDeFaltas = { id: "confirmar" | "fotos" | "preencher"; titulo: string; itens: Falta[] };
+
+const grupoDaFalta = (f: Falta): GrupoDeFaltas["id"] =>
+  f.confirmar !== undefined ? "confirmar" : f.motivo === "exemplo" ? "fotos" : "preencher";
+
+/** Só os grupos que têm item. As confirmações vêm primeiro: resolvem ali mesmo. */
+export function gruposDasFaltas(faltas: readonly Falta[]): GrupoDeFaltas[] {
+  const grupos = [
+    ["confirmar", "Confirme o que é verdade na sua loja"],
+    ["fotos", "Fotos para trocar"],
+    ["preencher", "Para preencher"],
+  ] as const;
+  return grupos.flatMap(([id, titulo]) => {
+    const itens = faltas.filter((f) => grupoDaFalta(f) === id);
+    return itens.length ? [{ id, titulo, itens }] : [];
+  });
+}
+
+const contar = (n: number, um: string, varios: string): string => `${n} ${n === 1 ? um : varios}`;
+
+/** A frase do alto da folha: o que ainda falta, descontado o que já foi marcado. */
+export function totalQueFalta(faltas: readonly Falta[], marcadas: ReadonlySet<string>): string {
+  const restam = faltas.filter((f) => f.confirmar === undefined || !marcadas.has(f.confirmar));
+  const quantos = (id: GrupoDeFaltas["id"]) => restam.filter((f) => grupoDaFalta(f) === id).length;
+  const partes = [
+    [quantos("fotos"), "foto", "fotos"],
+    [quantos("confirmar"), "confirmação", "confirmações"],
+    [quantos("preencher"), "campo", "campos"],
+  ] as const;
+  const ditas = partes.filter(([n]) => n > 0).map(([n, um, varios]) => contar(n, um, varios));
+  if (!ditas.length) return "Tudo confirmado. Já dá para publicar.";
+  const ultima = ditas.pop()!;
+  return `${ditas.concat(ultima)[0].startsWith("1 ") ? "Falta" : "Faltam"} ${ditas.length ? `${ditas.join(", ")} e ` : ""}${ultima}.`;
+}
+
+/** `kits.1.produtos` é do item 2; numa lista dentro de outra, 2.1. */
+function itemDaLista(campo: string): string {
+  const posicoes = campo.split(".").filter((p) => /^\d+$/.test(p)).map((p) => Number(p) + 1);
+  return posicoes.length ? `, item ${posicoes.join(".")}` : "";
+}
+
+/** Onde o campo está. A confirmação que vale para várias frases não é de um item só. */
+export const ondeDaFalta = (f: Pick<Falta, "campo" | "frases">, parte: string): string =>
+  // O último número é o do bloco do texto, que `nomeDaFalta` já diz.
+  `em ${parte}${(f.frases?.length ?? 0) > 1 ? "" : itemDaLista(f.campo.replace(/\.\d+$/, ""))}`;
+
+/** A marca `{…}` que só a página sabe preencher. CNPJ e endereço são dos dados da loja, com aviso próprio. */
+export const temChaves = (frase: string): boolean => /\{(?!cnpj\}|endereco\})[a-z0-9_]+\}/i.test(frase);
+
+export function avisoDoCadastro(semDado: NonNullable<Falta["semDado"]>): string {
+  const nomes = { cnpj: "o CNPJ", endereco: "o endereço" };
+  return `Falta cadastrar ${semDado.map((d) => nomes[d]).join(" e ")} em Dados da loja.`;
+}
+
+/** O que a frase cita e vem dos dados da loja. */
+export type DadosDaFrase = Partial<Pick<Marca, "nome" | "cnpj" | "endereco">>;
+
+/** As marcas que não têm o nome do campo de onde saem. Sem estar aqui, `{x}` é o campo `x`. */
+const CAMPOS_DA_MARCA: readonly [RegExp, readonly string[]][] = [
+  [/^razao$/, ["razao_social"]],
+  [/^pix$/, ["recebedor"]],
+  [/^(pagamento|preco|total|pecas|unidade|produto|outro.*|base.*)$/, ["kits", "indicados", "extras"]],
+  [/^(menor.*|preco_peca|revenda|sobra|sobram|paga_em|lucro|kit|idades|cada|um|varias|ordinal|no|do|os_outros)$/, ["extras"]],
+  [/^[rf]\d+$/, ["perguntas"]],
+];
+
+/** O texto dos campos, sem as fotos: trocar uma foto não muda a frase. */
+const semFotos = (valor: unknown): string =>
+  JSON.stringify(valor ?? null, (_, v: unknown) => (typeof v === "object" && v !== null && ("midia" in v || "exemplo" in v) ? null : v));
+
+/** O que a pessoa leu ao marcar: o texto do rascunho, as frases da folha e o valor de tudo o que elas citam. */
+export function assinaturaDaConfirmacao(f: Falta, conteudo: Conteudo, loja: DadosDaFrase): string {
+  const escritas = frasesDaPromessa(conteudo, f.confirmar ?? "");
+  const citado = new Map<string, string>();
+  const lidas = [...escritas];
+  // A lista cresce enquanto é lida: o campo citado pode citar outro.
+  for (const texto of lidas) {
+    for (const [, marca] of texto.matchAll(/\{([a-z0-9_]+)\}/gi)) {
+      if (marca === "loja" || marca === "cnpj" || marca === "endereco") {
+        citado.set(marca, loja[marca === "loja" ? "nome" : marca] ?? "");
+        continue;
+      }
+      for (const campo of CAMPOS_DA_MARCA.find(([re]) => re.test(marca))?.[1] ?? [marca]) {
+        if (citado.has(campo) || !Object.hasOwn(conteudo, campo)) continue;
+        const valor = semFotos(conteudo[campo]);
+        citado.set(campo, valor);
+        lidas.push(valor);
+      }
+    }
+  }
+  return JSON.stringify([escritas, f.frases ?? [], [...citado].sort()]);
+}
+
+/** As confirmações marcadas antes e que ainda falam da mesma coisa. */
+export function confirmacoesQueValem(
+  guardadas: ReadonlyMap<string, string>,
+  faltas: readonly Falta[],
+  conteudo: Conteudo,
+  loja: DadosDaFrase,
+): Set<string> {
+  return new Set(faltas.flatMap((f) =>
+    f.confirmar !== undefined && guardadas.get(f.confirmar) === assinaturaDaConfirmacao(f, conteudo, loja) ? [f.confirmar] : []));
+}
 
 const DATA = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 

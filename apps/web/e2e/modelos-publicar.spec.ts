@@ -4,6 +4,7 @@ import { expect, test, type APIRequestContext, type Browser, type Page } from "@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import { modeloCatalogo } from "../src/lib/modelos/catalogo";
+import { modeloGrupoVip } from "../src/lib/modelos/grupo-vip";
 import { idDoCampo } from "../src/lib/modelos/editor";
 import { lerMarca } from "../src/lib/modelos/marca";
 import { faltaParaPublicar } from "../src/lib/modelos/publicar";
@@ -449,4 +450,56 @@ test("botão para página fora do ar: avisa no campo e ao publicar, e o aviso so
   } finally {
     await contexto.close();
   }
+});
+
+test("no celular, a folha do que falta agrupa, conta e lembra o que foi marcado", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const caminho = `/e2e-falta-${SORTE}`;
+  const linha = {
+    tenant_id: loja, path: caminho, name: `Falta Exemplo ${SORTE}`, model: "grupo-vip", model_version: modeloGrupoVip.versao,
+    draft: modeloGrupoVip.exemplo, hidden: [], confirmed: [],
+  };
+  const { id } = ok(await banco.from("site_pages").insert(linha).select("id").single()) as { id: string };
+  criadas.push(id);
+  largados.push(caminho);
+
+  await page.goto(`/painel/pages/site/${id}`);
+  await expect(botaoPublicar(page)).toBeEnabled({ timeout: 30_000 });
+  await botaoPublicar(page).click();
+  const folha = page.getByRole("dialog", { name: "Falta para publicar" });
+  const total = folha.getByRole("status");
+  const caixas = folha.getByRole("checkbox");
+  const fotos = folha.getByRole("region", { name: /^Fotos para trocar/ }).getByRole("button");
+
+  await expect(folha.getByRole("heading", { level: 3 })).toHaveText([
+    /^Confirme o que é verdade na sua loja/, /^Fotos para trocar/, /^Para preencher/,
+  ]);
+  await expect(caixas).toHaveCount(3);
+  const quantas = await fotos.count();
+  await expect(total).toHaveText(`Faltam ${quantas} fotos, 3 confirmações e 1 campo.`);
+  await expect(folha.getByText("Troque a foto de exemplo por uma foto sua.")).toHaveCount(1);
+  for (const foto of await fotos.all()) expect((await foto.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  expect(await folha.evaluate((el) => [...el.querySelectorAll("*")].every((n) => n.getBoundingClientRect().right <= 390))).toBe(true);
+
+  await caixas.nth(0).press("Space");
+  await caixas.nth(1).check();
+  await expect(total).toHaveText(`Faltam ${quantas} fotos, 1 confirmação e 1 campo.`);
+
+  await fotos.first().press("Enter");
+  await expect(folha).toHaveCount(0);
+  await botaoPublicar(page).click();
+  await expect(caixas.nth(0)).toBeChecked();
+  await expect(caixas.nth(1)).toBeChecked();
+  await expect(caixas.nth(2)).not.toBeChecked();
+  await expect(total).toHaveText(`Faltam ${quantas} fotos, 1 confirmação e 1 campo.`);
+
+  // A frase mudou: a marca dela cai, a da outra fica.
+  await fechar(page, "Falta para publicar");
+  await abrirParte(page, "Chamada");
+  const salvo = page.waitForResponse((r) => r.request().method() === "PATCH" && r.url().endsWith(`/api/site/paginas/${id}`));
+  await campo(page, "titulo_destaque").fill("com novidade toda semana");
+  expect((await salvo).status()).toBe(200);
+  await expect(botaoPublicar(page)).toBeEnabled();
+  await botaoPublicar(page).click();
+  await expect(total).toHaveText(`Faltam ${quantas} fotos, 2 confirmações e 1 campo.`);
 });
