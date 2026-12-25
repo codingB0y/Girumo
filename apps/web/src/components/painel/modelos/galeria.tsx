@@ -68,7 +68,8 @@ export function GaleriaDeModelos({ modelos, marca, criando, erro, aoUsar }: Prop
   return (
     <section aria-labelledby="paginas-modelos" className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="paginas-modelos" className="font-brand text-20 font-bold text-volt-950">Modelos</h2>
+        {/* "Nova página" leva até aqui (`#paginas-modelos`) e o foco vem junto. */}
+        <h2 id="paginas-modelos" tabIndex={-1} className="scroll-mt-20 font-brand text-20 font-bold text-volt-950">Modelos</h2>
         <Link href="/painel/pages/site/dados" className={SECUNDARIO}>Dados da loja</Link>
       </div>
       <p className="text-13 text-slate-600">O desenho já vem pronto. Você troca os textos e as opções.</p>
@@ -111,6 +112,9 @@ export function GaleriaDeModelos({ modelos, marca, criando, erro, aoUsar }: Prop
           );
         })}
       </ul>
+      <Link href="/painel/pages/nova" className="inline-flex min-h-11 items-center text-15 font-semibold text-cobalt-700 underline underline-offset-2">
+        Só quer uma página simples de captação? Criar uma
+      </Link>
     </section>
   );
 }

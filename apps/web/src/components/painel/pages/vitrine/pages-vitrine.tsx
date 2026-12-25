@@ -43,6 +43,9 @@ function classeDoChip(tom: TomDeChip): string {
   return cn("pn-chip", tom === "acid" && "pn-chip--acid", tom === "line" && "pn-chip--line");
 }
 
+const NOVA_PAGINA =
+  "inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-control)] bg-volt-950 px-4 text-15 font-semibold text-paper-0 transition-colors hover:bg-volt-800";
+
 /**
  * Páginas na Vitrine Aberta: cada landing page é uma etiqueta de peça
  * (componente 9.1), em lista vertical com quem mais rende em cima. A barra
@@ -61,48 +64,17 @@ export function PagesVitrine({
   const ordenadas = useMemo(() => ordenarPaginas(paginas), [paginas]);
   const cena = cenaDasPaginas({ carga, total: paginas.length });
   const doSite = prontas?.tipo === "ok" ? prontas.paginas : [];
+  const comModelos = prontas?.tipo === "ok" && prontas.modelos.length > 0;
+  // Quem já tem página vê as suas antes dos modelos. Carregando ou com erro, não dá para dizer que não tem.
+  const temPagina = doSite.length > 0 || cena !== "vazio";
 
-  return (
-    <div className="mx-auto max-w-[1100px] space-y-6 px-4 py-6 sm:px-8 lg:py-8">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="font-brand text-28 font-bold tracking-[-0.4px] text-volt-950">Páginas</h1>
-          <p className="mt-1 text-15 text-slate-600">
-            Landing pages de captação que lotam seus grupos — com rastreio de origem.
-          </p>
-        </div>
-        <Link
-          href="/painel/pages/nova"
-          className="inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-control)] bg-volt-950 px-4 text-15 font-semibold text-paper-0 transition-colors hover:bg-volt-800"
-        >
-          <Plus className="h-4 w-4" aria-hidden="true" /> Nova página
-        </Link>
-      </header>
-
-      {avisoDeDuplicacao && (
-        <p className="pn-aviso rounded-[var(--radius-control)] px-4 py-3" role="alert">
-          {avisoDeDuplicacao}
-        </p>
-      )}
-
-      {prontas?.tipo === "falhou" && (
-        <div role="alert" className="pn-aviso flex flex-wrap items-center gap-3 rounded-[var(--radius-control)] px-4 py-3">
-          <p className="min-w-0 flex-1">Não deu para carregar os modelos de página.</p>
-          <button
-            type="button"
-            onClick={prontas.aoTentarDeNovo}
-            className="inline-flex min-h-11 items-center rounded-[var(--radius-control)] border border-line-200 bg-paper-0 px-4 text-15 font-semibold text-volt-950"
-          >
-            Tentar de novo
-          </button>
-        </div>
-      )}
-
+  const galeria = prontas?.tipo === "ok" && comModelos && (
+    <GaleriaDeModelos key="modelos" modelos={prontas.modelos} marca={prontas.marca} criando={prontas.criando} erro={prontas.erro} aoUsar={prontas.aoUsar} />
+  );
+  const suas = (
+    <div key="suas" className="space-y-3">
       {prontas?.tipo === "ok" && (
         <>
-          {prontas.modelos.length > 0 && (
-            <GaleriaDeModelos modelos={prontas.modelos} marca={prontas.marca} criando={prontas.criando} erro={prontas.erro} aoUsar={prontas.aoUsar} />
-          )}
           <h2 className="font-brand text-20 font-bold text-volt-950">Suas páginas</h2>
           <ListaDoSite paginas={doSite} modelos={prontas.modelos} />
         </>
@@ -161,6 +133,51 @@ export function PagesVitrine({
           ))}
         </ul>
       )}
+    </div>
+  );
+
+  return (
+    <div className="mx-auto max-w-[1100px] space-y-6 px-4 py-6 sm:px-8 lg:py-8">
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="font-brand text-28 font-bold tracking-[-0.4px] text-volt-950">Páginas</h1>
+          <p className="mt-1 text-15 text-slate-600">
+            {comModelos
+              ? "As páginas da sua loja e os modelos para criar outras."
+              : "Landing pages de captação que lotam seus grupos — com rastreio de origem."}
+          </p>
+        </div>
+        {comModelos ? (
+          <a href="#paginas-modelos" className={NOVA_PAGINA}>
+            <Plus className="h-4 w-4" aria-hidden="true" /> Nova página
+          </a>
+        ) : (
+          <Link href="/painel/pages/nova" className={NOVA_PAGINA}>
+            <Plus className="h-4 w-4" aria-hidden="true" /> Nova página
+          </Link>
+        )}
+      </header>
+
+      {avisoDeDuplicacao && (
+        <p className="pn-aviso rounded-[var(--radius-control)] px-4 py-3" role="alert">
+          {avisoDeDuplicacao}
+        </p>
+      )}
+
+      {prontas?.tipo === "falhou" && (
+        <div role="alert" className="pn-aviso flex flex-wrap items-center gap-3 rounded-[var(--radius-control)] px-4 py-3">
+          <p className="min-w-0 flex-1">Não deu para carregar os modelos de página.</p>
+          <button
+            type="button"
+            onClick={prontas.aoTentarDeNovo}
+            className="inline-flex min-h-11 items-center rounded-[var(--radius-control)] border border-line-200 bg-paper-0 px-4 text-15 font-semibold text-volt-950"
+          >
+            Tentar de novo
+          </button>
+        </div>
+      )}
+
+      {temPagina ? [suas, galeria] : [galeria, suas]}
     </div>
   );
 }

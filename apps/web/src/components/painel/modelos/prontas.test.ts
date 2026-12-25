@@ -154,3 +154,32 @@ test("artigos num grupo que abre sozinho só até três", () => {
   assert.doesNotMatch(com(4), /<details[^>]* open=""/);
   assert.match(com(4), />4 artigos, nenhum no ar</);
 });
+
+const aparece = (h: string, antes: string, depois: string) => {
+  const [a, d] = [h.indexOf(antes), h.indexOf(depois)];
+  assert.ok(a >= 0 && d > a, `${antes} antes de ${depois}`);
+};
+
+test("loja com alguma página (pronta ou antiga) vê as dela antes dos modelos", () => {
+  aparece(html(OK()), ">Suas páginas<", ">Modelos<");
+  aparece(html(OK({ paginas: [] }), { paginas: [ANTIGA] }), ">Suas páginas<", ">Modelos<");
+  aparece(html(OK({ paginas: [] })), ">Modelos<", ">Suas páginas<");
+});
+
+test("com modelos, Nova página leva até eles e o formulário antigo fica no fim da seção", () => {
+  const h = html(OK());
+  assert.match(h, /<a[^>]*href="#paginas-modelos"[^>]*><svg[\s\S]*?<\/svg> Nova página<\/a>/);
+  assert.match(h, /<h2 id="paginas-modelos" tabindex="-1"/);
+  assert.match(h, /<a[^>]*href="\/painel\/pages\/nova"[^>]*>Só quer uma página simples de captação\? Criar uma<\/a>/);
+  assert.match(h, /As páginas da sua loja e os modelos para criar outras\./);
+  assert.ok(h.indexOf("Só quer uma página simples") > h.lastIndexOf("Usar este modelo"));
+});
+
+test("sem modelos, o botão e o texto são os de sempre", () => {
+  for (const prontas of [undefined, OK({ modelos: [] }), { tipo: "falhou", aoTentarDeNovo: () => {} } as const]) {
+    const h = html(prontas);
+    assert.match(h, /<a[^>]*href="\/painel\/pages\/nova"[^>]*><svg[\s\S]*?<\/svg> Nova página<\/a>/);
+    assert.match(h, /Landing pages de captação/);
+    assert.doesNotMatch(h, /paginas-modelos|Só quer uma página simples/);
+  }
+});
