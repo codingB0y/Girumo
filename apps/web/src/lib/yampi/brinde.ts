@@ -11,7 +11,14 @@ export type BrindeGuardado = BrindeNaPagina & { ate: string | null; conta: strin
 
 export type CandidatoABrinde = { tipo: "product" | "sku"; id: number; minimo: number | null; ate: string | null };
 
-export type MotivoIgnorado = "desativado" | "prazo" | "regra" | "quantidade" | "tipo" | "valor" | "restricao";
+/**
+ * Regra ligada na Yampi que a página não mostra, com o nome e a forma dos campos dela, nunca o valor: é o que se lê por
+ * SQL em `store_product_sync.gift` para saber o que falta reconhecer. Sem `sku`, a página lê como "sem brinde".
+ */
+export type BrindeRecusado = { motivo: MotivoIgnorado; campos: string[] };
+
+/** `produto` = a regra vale, mas o que ela dá está esgotado ou fora do catálogo. */
+export type MotivoIgnorado = "desativado" | "prazo" | "regra" | "quantidade" | "tipo" | "valor" | "restricao" | "produto";
 
 export const LIMITE_DE_BRINDES = 50;
 /** O cron passa a cada 5 min; a loja é relida no máximo neste intervalo. */
@@ -32,6 +39,9 @@ const diaDeBrasilia = (ms: number): string => new Date(ms - FUSO_MS).toISOString
 
 const DATA_RE = /^(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}(?::\d{2})?)(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/;
 const FUSOS: Readonly<Record<string, string>> = { "America/Sao_Paulo": "-03:00", "-03:00": "-03:00", UTC: "Z", "+00:00": "Z" };
+
+/** `min_amount_formated` é o texto de `min_amount`: não é restrição. */
+const conhecido = (campo: string): boolean => CAMPOS_CONHECIDOS.has(campo.replace(/^formated_|_formated$/, ""));
 
 const vazio = (v: unknown): boolean =>
   v === null || v === undefined || v === "" || v === false || v === 0 || v === "0" ||
@@ -66,11 +76,24 @@ function numero(v: unknown): number | null {
   return Number.isFinite(n) && n >= 0 ? n : null;
 }
 
+/** `rule:products_amount`, `start_at:{date,timezone}`, `expires_at:99/99/9999`, `max_quantity:numero`. */
+function formaDe(v: unknown): string {
+  if (typeof v === "number") return "numero";
+  if (typeof v === "string") return /^[a-z]+(_[a-z]+)+$|^(always|promocode|product|sku)$/.test(v) ? v : v.replace(/\d/g, "9").replace(/\p{L}/gu, "a");
+  if (Array.isArray(v)) return "lista";
+  return typeof v === "object" && v ? `{${Object.keys(v).join(",")}}` : String(v);
+}
+
+const camposDe = (bruto: unknown): string[] =>
+  typeof bruto === "object" && bruto
+    ? Object.entries(bruto).filter(([campo, v]) => campo !== "name" && !vazio(v)).slice(0, 40).map(([campo, v]) => `${campo}:${formaDe(v)}`.slice(0, 80))
+    : [];
+
 function lerUm(bruto: unknown, agora: number): CandidatoABrinde | MotivoIgnorado {
   if (typeof bruto !== "object" || bruto === null) return "restricao";
   const b = bruto as Record<string, unknown>;
   if (b.active !== true && b.active !== 1 && b.active !== "1") return "desativado";
-  if (Object.entries(b).some(([campo, v]) => !CAMPOS_CONHECIDOS.has(campo) && !vazio(v))) return "restricao";
+  if (Object.entries(b).some(([campo, v]) => !conhecido(campo) && !vazio(v))) return "restricao";
 
   const inicio = instante(b.start_at, false);
   const fins = [instante(b.expires_at, true), instante(b.end_at, true)];
@@ -93,18 +116,18 @@ function lerUm(bruto: unknown, agora: number): CandidatoABrinde | MotivoIgnorado
 }
 
 /** Os brindes que valem agora, o de menor mínimo primeiro. Formato estranho lança: é falha, não "sem brinde". */
-export function lerCandidatos(json: unknown, agora: number): { candidatos: CandidatoABrinde[]; ignorados: Partial<Record<MotivoIgnorado, number>> } {
+export function lerCandidatos(json: unknown, agora: number): { candidatos: CandidatoABrinde[]; recusados: BrindeRecusado[] } {
   const data = (json as { data?: unknown } | null)?.data;
   if (!Array.isArray(data)) throw new Error("Yampi: brindes em formato inesperado");
   const candidatos: CandidatoABrinde[] = [];
-  const ignorados: Partial<Record<MotivoIgnorado, number>> = {};
+  const recusados: BrindeRecusado[] = [];
   for (const bruto of data) {
     const lido = lerUm(bruto, agora);
-    if (typeof lido === "string") ignorados[lido] = (ignorados[lido] ?? 0) + 1;
+    if (typeof lido === "string") recusados.push({ motivo: lido, campos: camposDe(bruto) });
     else candidatos.push(lido);
   }
   candidatos.sort((a, b) => (a.minimo ?? 0) - (b.minimo ?? 0));
-  return { candidatos, ignorados };
+  return { candidatos, recusados };
 }
 
 /** O que a página pode mostrar agora, do que está gravado. O estoque é conferido por quem lê. */
@@ -127,7 +150,7 @@ export type DepsDoBrinde = {
   buscar: (conexao: ConexaoYampi) => Promise<unknown>;
   /** null = fora do catálogo ou esgotado. */
   produto: (tenantId: string, tipo: "product" | "sku", id: number) => Promise<Pick<BrindeNaPagina, "sku" | "nome" | "foto"> | null>;
-  gravar: (tenantId: string, brinde: BrindeGuardado | null) => Promise<void>;
+  gravar: (tenantId: string, brinde: BrindeGuardado | { recusados: BrindeRecusado[] } | null) => Promise<void>;
 };
 
 export type ResumoDosBrindes = { lidos: number; comBrinde: number; falhas: number; ignorados: Partial<Record<MotivoIgnorado, number>> };
@@ -147,20 +170,21 @@ export async function executarCronBrindes(
     try {
       const conexao = await deps.conexao(tenantId);
       if (!conexao || !(await deps.pegarVez(tenantId, RELER_BRINDE_A_CADA_MS))) continue;
-      const { candidatos, ignorados } = lerCandidatos(await deps.buscar(conexao), deps.agora());
+      const { candidatos, recusados } = lerCandidatos(await deps.buscar(conexao), deps.agora());
       let brinde: BrindeGuardado | null = null;
       for (const c of candidatos) {
         const produto = await deps.produto(tenantId, c.tipo, c.id);
-        if (!produto) continue;
+        if (!produto) {
+          recusados.push({ motivo: "produto", campos: [c.tipo] });
+          continue;
+        }
         brinde = { sku: produto.sku, nome: produto.nome, foto: produto.foto, minimo: c.minimo, ate: c.ate, conta: conexao.alias };
         break;
       }
-      await deps.gravar(tenantId, brinde);
+      await deps.gravar(tenantId, brinde ?? (recusados.length ? { recusados: recusados.slice(0, 5) } : null));
       resumo.lidos += 1;
       if (brinde) resumo.comBrinde += 1;
-      for (const [motivo, n] of Object.entries(ignorados) as [MotivoIgnorado, number][]) {
-        resumo.ignorados[motivo] = (resumo.ignorados[motivo] ?? 0) + n;
-      }
+      for (const { motivo } of recusados) resumo.ignorados[motivo] = (resumo.ignorados[motivo] ?? 0) + 1;
     } catch (e) {
       resumo.falhas += 1;
       console.error(`[brinde] loja ${tenantId}: ${e instanceof Error ? e.name : "erro"}`);

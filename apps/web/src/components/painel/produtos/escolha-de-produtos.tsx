@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 
+import { nomeDoSku } from "@/lib/modelos/catalogo/produtos";
 import { precoDeVenda } from "@/lib/modelos/sacola/conferir";
 import { ENTRADA, SECUNDARIO, type ProdutoDoEditor } from "@/components/painel/modelos/formulario";
 import { casaBusca } from "@/lib/produtos/tela";
@@ -21,7 +22,7 @@ export function CartaoDoSku({ produto, sku }: { produto: ProdutoDoEditor | null;
   }
   const preco = precoDeVenda(produto);
   return (
-    <CartaoDoProduto nome={produto.nome} foto={produto.fotos[0]?.url} preco={{ de: preco, ate: preco }}>
+    <CartaoDoProduto nome={nomeDoSku(produto)} foto={produto.fotos[0]?.url} preco={{ de: preco, ate: preco }}>
       <SelosDoProduto
         foraDoCatalogo={produto.ativo === false}
         semEstoque={produto.ativo !== false && !produto.temEstoque}
@@ -40,7 +41,7 @@ export function EscolhaDeProdutos({ produtos, marcados, max, aoMudar }: {
 }) {
   const [termo, setTermo] = useState("");
   const [limite, setLimite] = useState(POR_VEZ);
-  const achados = produtos.filter((p) => casaBusca(termo, p.nome, p.categoria, p.sku));
+  const achados = produtos.filter((p) => casaBusca(termo, nomeDoSku(p), p.nome, p.categoria, p.sku));
   return (
     <div className="grid gap-2">
       <input

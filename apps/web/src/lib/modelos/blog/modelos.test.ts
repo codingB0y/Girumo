@@ -25,7 +25,7 @@ const MAPA = {
 const produto = (sku: string, o: Partial<ProdutoNaPagina> = {}): ProdutoNaPagina => ({
   sku, produto: sku, nome: `Pacote ${sku}`, slug: `pacote-${sku}`, preco: 20, precoPromocional: null, temEstoque: true,
   fotos: [{ url: "https://loja-exemplo.com.br/foto.jpg", alt: "foto" }], categoria: null,
-  vitrine: { resumo: "Sortido", selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null },
+  vitrine: { resumo: "Sortido", selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null, nome: null, fotos: [] },
   ...o,
 });
 

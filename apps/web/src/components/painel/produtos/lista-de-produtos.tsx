@@ -98,7 +98,7 @@ export function ListaDeProdutos({ produtos, total, naoSalvos, escolhido, aoEscol
               )}
               <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
                 <button type="button" id={`produto-${p.id}`} aria-pressed={aberto} onClick={() => aoEscolher(p.id)} className="flex min-h-[60px] min-w-0 flex-1 basis-56 items-center focus-visible:outline-2 focus-visible:outline-cobalt-500">
-                  <CartaoDoProduto nome={p.nome} foto={p.foto?.url} preco={p.preco} detalhe={estoqueEmPalavras(p.estoque)}>
+                  <CartaoDoProduto nome={p.nome} embaixo={p.nome === p.nomeDaYampi ? undefined : p.nomeDaYampi} foto={p.foto?.url} preco={p.preco} detalhe={estoqueEmPalavras(p.estoque)}>
                     {naoSalvos.has(p.id) && <SeloDoProduto alerta>não salvo</SeloDoProduto>}
                     <SelosDoProduto escondido={p.escondido} escondidas={p.escondidas} semEstoque={p.semEstoque} foraDoCatalogo={p.foraDoCatalogo} />
                   </CartaoDoProduto>

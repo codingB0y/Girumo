@@ -1,6 +1,7 @@
 import React from "react";
 
 import { CartaoDoSku, EscolhaDeProdutos } from "@/components/painel/produtos/escolha-de-produtos";
+import { nomeDoSku } from "@/lib/modelos/catalogo/produtos";
 import { avisoDoCampo } from "@/lib/modelos/avisos";
 import { idDoCampo, mudarCampo } from "@/lib/modelos/editor";
 import type { Campo } from "@/lib/modelos/tipos";
@@ -44,7 +45,7 @@ export function CampoProdutos({ campo, caminho, valor, form }: Props) {
         <ol aria-label="Produtos escolhidos, na ordem da página" className="grid gap-2">
           {valor.map((sku, i) => {
             const produto = todos.get(sku) ?? null;
-            const nome = produto?.nome ?? sku;
+            const nome = produto ? nomeDoSku(produto) : sku;
             return (
               <li key={sku} className="flex flex-wrap items-center gap-2 rounded-lg border border-line-200 p-2">
                 <span className="min-w-0 flex-1 basis-48">

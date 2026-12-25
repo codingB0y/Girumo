@@ -144,7 +144,7 @@ test("caixa em destaque: a nota com o fundo da marca", () => {
 test("quantidade no cartão: toma o lugar do resumo do produto, escapada", () => {
   const produtos = [{
     sku: "a", produto: "a", nome: "Pacote de Exemplo", slug: "a", preco: 20, precoPromocional: null, temEstoque: true, fotos: [], categoria: null,
-    vitrine: { resumo: "Sortido", selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null },
+    vitrine: { resumo: "Sortido", selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null, nome: null, fotos: [] },
   }];
   const cartao = (quantidade?: string) => desenharBlocos([{ tipo: "produto", sku: "a", ...(quantidade ? { quantidade } : {}) }], { produtos });
   assert.match(cartao("10 peças <b>"), /<p class="kit-site-qtd">10 peças &lt;b&gt;<\/p>/);

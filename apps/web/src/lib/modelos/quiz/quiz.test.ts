@@ -16,7 +16,7 @@ const marca = lerMarca({ nome: "Loja Exemplo", whatsapp: "11900000000" });
 const produto = (sku: string, preco: number, o: Partial<ProdutoNaPagina> = {}): ProdutoNaPagina => ({
   sku, produto: `p${sku}`, nome: `Kit ${sku}`, slug: `kit-${sku}`, preco, precoPromocional: null, temEstoque: true,
   fotos: [{ url: `https://loja-exemplo.com.br/${sku}.jpg`, alt: "Kit" }], categoria: null,
-  vitrine: { resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null },
+  vitrine: { resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null, nome: null, fotos: [] },
   ...o,
 });
 const TRES = [produto("11", 480), produto("22", 760), produto("33", 1240)];

@@ -1,5 +1,6 @@
 import React from "react";
 
+import { nomeDoSku } from "@/lib/modelos/catalogo/produtos";
 import { avisoDoCampo } from "@/lib/modelos/avisos";
 import { idDoCampo, mudarCampo } from "@/lib/modelos/editor";
 import type { Campo, ValorDeLink } from "@/lib/modelos/tipos";
@@ -89,7 +90,7 @@ export function CampoLink({ campo, caminho, valor, form }: Props) {
       case "produto":
         return (
           <select {...comum} aria-label={`${campo.nome}: produto`} value={valor.slug} onChange={(e) => gravar({ tipo: "produto", slug: e.target.value }, null)}>
-            {produtos.map((p) => <option key={p.sku} value={p.slug}>{p.nome}</option>)}
+            {produtos.map((p) => <option key={p.sku} value={p.slug}>{nomeDoSku(p)}</option>)}
             {!produtos.some((p) => p.slug === valor.slug) && <option value={valor.slug}>{valor.slug || "Escolha um produto"}</option>}
           </select>
         );
