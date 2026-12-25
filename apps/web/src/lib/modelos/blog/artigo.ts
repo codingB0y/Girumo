@@ -5,7 +5,7 @@ import { escapeHtml } from "@/lib/campaigns/entry-page";
 import { valorDe } from "../campos";
 import { ancora, imagemDaFoto, itens, parte, textoCru } from "../partes";
 import type { BlocoRico, ContextoDaPagina, Modelo } from "../tipos";
-import { continuarLendo, minutosDoArtigo, palavrasDoArtigo } from "./artigos";
+import { minutosDoArtigo, palavrasDoArtigo, relacionadosDoArtigo } from "./artigos";
 import { blocosDoArtigo, marcado, type EntradaDoIndice } from "./blocos";
 import { PARTES_DO_ARTIGO } from "./campos-artigo";
 import { CSS } from "./css";
@@ -65,7 +65,7 @@ function compartilhar(c: ContextoDaPagina): string {
 
 function relacionados(c: ContextoDaPagina): string {
   const botao = textoCru(c.moldura.conteudo, "cartao_botao") || "Ler";
-  const cartoes = continuarLendo(c.artigos, c.caminho).map((a) => cartao(c, a, { botao })).join("");
+  const cartoes = relacionadosDoArtigo(c.artigos, c.caminho, cru(c, "categoria")).map((a) => cartao(c, a, { botao })).join("");
   if (!cartoes) return "";
   return `<section class="relacionados" aria-labelledby="rel-t" data-parte="fim"><div class="in">${t(c, "leia_selo") ? `<span class="eyebrow">${t(c, "leia_selo")}</span>` : ""}` +
     `<h2 id="rel-t">${t(c, "leia_titulo") || "Continue lendo"}</h2><div class="posts">${cartoes}</div></div></section>`;

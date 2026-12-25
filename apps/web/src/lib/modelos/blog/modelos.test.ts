@@ -189,6 +189,13 @@ test("a moldura é a do blog publicado; fora do ar, some; na prévia, a do exemp
   assert.doesNotMatch(previa, /data-parte="(topo|fecho|rodape|barra|autor)"/);
 });
 
+test("continue lendo põe o mesmo assunto na frente", () => {
+  const artigos = [artigo("/blog/a", { categoria: "Vendas" }), artigo("/blog/b", { categoria: "Vendas" }), artigo("/blog/c", { categoria: "Vendas" }), artigo("/blog/d", { categoria: "estoque " })];
+  const html = desenhar(modeloArtigo, { conteudo: corpo([p("x")], { categoria: "Estoque" }), artigos });
+  const secao = /<section class="relacionados"[\s\S]*?<\/section>/.exec(html)![0];
+  assert.deepEqual([...secao.matchAll(/href="\/blog\/([a-z])"/g)].map((m) => m[1]), ["d", "a", "b"]);
+});
+
 test("continue lendo: nunca o artigo aberto; sem outro, a seção some", () => {
   const artigos = ["/blog/atual", "/blog/outro", "/blog/terceiro"].map((c) => artigo(c));
   const html = desenhar(modeloArtigo, { artigos });
