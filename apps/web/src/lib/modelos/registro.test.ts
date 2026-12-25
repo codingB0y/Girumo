@@ -51,6 +51,16 @@ test("a lista pública: cada modelo na chave dele, com as fotos de exemplo no lu
   }
 });
 
+test("os blocos que entram ao rolar: só somem com script, e a entrada não passa por cima do que é da caixa", () => {
+  for (const [id, p] of Object.entries(MODELOS_PRONTOS)) {
+    for (const [, seletor] of p.modelo.css.matchAll(/([^{}]*\.rv\b[^{}]*)\{[^{}]*opacity:0[^{}]*\}/g)) {
+      assert.match(seletor!.trim(), /^:where\(\.(?:anima|js)\) \.rv$/, id);
+    }
+    // Com o peso de duas classes ela apaga o `:hover` do cartão.
+    assert.doesNotMatch(p.modelo.css, /\.(?:anima|js) \.rv/, id);
+  }
+});
+
 test("id que não é de modelo não acha nada, nem herdado do objeto", () => {
   for (const id of ["constructor", "__proto__", "toString", "", "GRUPO-VIP"]) assert.equal(modeloPronto(id), null, id);
 });

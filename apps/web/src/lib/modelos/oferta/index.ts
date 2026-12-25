@@ -234,7 +234,7 @@ function ficha(c: ContextoDaPagina, o: Oferta, i: number, base: Oferta | undefin
     ? `<p class="qtd"><b>${o.pecas} ${texto(c.conteudo, "pecas_nome")}</b>${idades ? ` · <span>${idades}</span>` : ""}</p>`
     : "";
   return (
-    `<article class="ficha ${roupa(i)}" id="k${o.n}" data-sacola-ficha>${selo(o)}` +
+    `<article class="ficha ${roupa(i)} rv" id="k${o.n}" data-sacola-ficha>${selo(o)}` +
     `<div class="top">${miniatura(c, o, "", texto(c.conteudo, "video_rotulo"), true, true)}\n` +
     `<div>${tag}<h3>${paraOProduto(c, o, escapeHtml(o.nome)) || escapeHtml(o.nome)}</h3>${para}${qtd}${preco}${eco}</div></div>` +
     `<div class="buy">${quantidade}${botao(c, o, "btn", textoDoBotao(c, o))}${sacola}</div></article>`
@@ -362,7 +362,7 @@ function loja(c: ContextoDaPagina, trocas: Trocas): string {
   const fatos = itens(c, "loja_fatos").map((f) => frase(c, "texto", trocas, f)).filter(Boolean).map((f) => `<li>${CERTO}<span>${f}</span></li>`).join("");
   if (!midia && !dados && !fatos) return "";
   return parte(c, "loja", { tag: "section", classe: "loja", id: "loja" },
-    `<div class="in">${cabecalho(c, "loja", "loja-t", trocas)}${midia || dados ? `<div class="loja-card">${midia}${dados}</div>` : ""}${fatos ? `<ul class="loja-fatos">${fatos}</ul>` : ""}</div>`);
+    `<div class="in rv">${cabecalho(c, "loja", "loja-t", trocas)}${midia || dados ? `<div class="loja-card">${midia}${dados}</div>` : ""}${fatos ? `<ul class="loja-fatos">${fatos}</ul>` : ""}</div>`);
 }
 
 function prova(c: ContextoDaPagina, trocas: Trocas): string {
@@ -389,7 +389,7 @@ function prova(c: ContextoDaPagina, trocas: Trocas): string {
     ? `<div class="recebeu">${filme}<div>${prints ? `<div class="prints">${prints}</div>` : ""}${nota ? `<p class="nota">${nota}</p>` : ""}</div></div>`
     : "";
   return parte(c, "prova", { tag: "section", classe: "prova" },
-    `<div class="in">${cabecalho(c, "prova", "prova-t", trocas)}${fardos ? `<div class="fardos">${fardos}</div>` : ""}${recebeu}</div>`);
+    `<div class="in rv">${cabecalho(c, "prova", "prova-t", trocas)}${fardos ? `<div class="fardos">${fardos}</div>` : ""}${recebeu}</div>`);
 }
 
 function duvidas(c: ContextoDaPagina, trocas: Trocas): string {
@@ -403,7 +403,7 @@ function duvidas(c: ContextoDaPagina, trocas: Trocas): string {
     .join("\n");
   const nota = frase(c, "pecas_nota", trocas);
   return parte(c, "duvidas", { tag: "section", classe: "vem" },
-    `<div class="in">${cabecalho(c, "duvidas", "vem-t", trocas)}<div class="tres">${cartoes}</div></div>` +
+    `<div class="in rv">${cabecalho(c, "duvidas", "vem-t", trocas)}<div class="tres">${cartoes}</div></div>` +
     (pecas ? `<div class="pecas">${pecas}</div>${nota ? `<div class="in"><p class="nota">${nota}</p></div>` : ""}` : ""));
 }
 
@@ -413,7 +413,7 @@ function como(c: ContextoDaPagina, trocas: Trocas): string {
     return `<li><b>${frase(c, "titulo", trocas, p)}</b>${corpo ? `<p>${corpo}</p>` : ""}</li>`;
   }).join("");
   if (!passos) return "";
-  return parte(c, "como", { tag: "section" }, `<div class="in">${cabecalho(c, "como", "como-t", trocas)}<ol class="passos">${passos}</ol></div>`);
+  return parte(c, "como", { tag: "section" }, `<div class="in rv">${cabecalho(c, "como", "como-t", trocas)}<ol class="passos">${passos}</ol></div>`);
 }
 
 function pix(c: ContextoDaPagina, trocas: Trocas): string {
@@ -432,9 +432,9 @@ function pix(c: ContextoDaPagina, trocas: Trocas): string {
   const h2 = frase(c, "pix_titulo", trocas);
   const lead = frase(c, "pix_texto", trocas);
   return parte(c, "pix", { tag: "section", classe: "confere" },
-    `<div class="in"><div>${olho ? `<span class="eyebrow">${olho}</span>` : ""}${h2 ? `<h2>${h2}</h2>` : ""}${lead ? `<p class="lead">${lead}</p>` : ""}` +
+    `<div class="in"><div class="rv">${olho ? `<span class="eyebrow">${olho}</span>` : ""}${h2 ? `<h2>${h2}</h2>` : ""}${lead ? `<p class="lead">${lead}</p>` : ""}` +
     `<div class="recibo">${titulo ? `<div class="cab">${titulo}</div>` : ""}<dl>${dados}</dl>${aviso ? `<div class="av">${aviso}</div>` : ""}</div></div>` +
-    `${fotos ? `<div class="lojafotos">${fotos}</div>` : ""}</div>`);
+    `${fotos ? `<div class="lojafotos rv">${fotos}</div>` : ""}</div>`);
 }
 
 function perguntas(c: ContextoDaPagina, trocas: Trocas): string {

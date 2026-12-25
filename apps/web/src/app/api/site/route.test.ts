@@ -566,3 +566,38 @@ test("PATCH: um artigo grande (300 blocos, 100 mil letras acentuadas em parte) c
   assert.equal(r.status, 200);
   delete registro.artigo;
 });
+
+// ---- brinde recusado (F3) ----
+
+function comPaginaDaLoja(gift: unknown, lidoHaMin = 0): void {
+  registro.loja = { modelo: { ...modeloDeTeste, mostraBrinde: true } };
+  banco.site_pages = banco.site_pages.map((p) => (p.id === PAGINA ? { ...p, model: "loja" } : p));
+  const linha = (tenant_id: string, g: unknown, lido: number) =>
+    ({ tenant_id, alias: "loja-exemplo", gift: g, gift_read_at: new Date(Date.now() - lido * 60_000).toISOString() });
+  banco.store_product_sync = [
+    linha(OUTRA, { recusados: [{ motivo: "prazo", campos: [] }], conta: "loja-exemplo" }, 0),
+    linha(LOJA, gift, lidoHaMin),
+  ];
+}
+const RECUSADO = { recusados: [{ motivo: "desativado", campos: ["active:false", "min_amount:numero"] }], conta: "loja-exemplo" };
+
+test("GET página: do brinde recusado só sai o motivo", async () => {
+  comPaginaDaLoja(RECUSADO);
+  const r = await GETPagina();
+  assert.equal(r.status, 200);
+  const texto = await r.text();
+  assert.equal(JSON.parse(texto).brindeRecusado, "desativado");
+  assert.equal("brinde" in JSON.parse(texto), false);
+  assert.doesNotMatch(texto, /campos|active:false|min_amount|recusados/);
+  soDaLoja();
+});
+
+test("GET página: sem recusa, leitura velha ou modelo sem brinde não levam o motivo", async () => {
+  for (const [gift, lidoHa] of [[null, 0], [RECUSADO, 61]] as const) {
+    comPaginaDaLoja(gift, lidoHa);
+    assert.equal("brindeRecusado" in (await (await GETPagina()).json()), false);
+  }
+  comPaginaDaLoja(RECUSADO);
+  banco.site_pages = banco.site_pages.map((p) => (p.id === PAGINA ? { ...p, model: "grupo-vip" } : p));
+  assert.equal("brindeRecusado" in (await (await GETPagina()).json()), false);
+});

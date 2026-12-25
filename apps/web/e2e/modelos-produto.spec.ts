@@ -382,9 +382,10 @@ test("loja com as páginas prontas desligadas: 404 sem dizer nada dela", async (
   }
 });
 
-for (const largura of [360, 390]) {
+// Seis tamanhos descem o botão do topo: no computador ele só está na tela, no começo, numa janela mais alta.
+for (const [largura, altura] of [[360, 740], [390, 740], [1280, 900]]) {
   test(`barra de compra em ${largura}px: some no começo e no fim, e não cobre o aviso de cookies`, async ({ page }) => {
-    await page.setViewportSize({ width: largura, height: 740 });
+    await page.setViewportSize({ width: largura, height: altura });
     await abrir(page, "vestido");
     const aviso = page.getByRole("region", { name: "Aviso de cookies" });
     await expect(aviso).toBeVisible();

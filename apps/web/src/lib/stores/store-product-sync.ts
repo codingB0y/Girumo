@@ -3,7 +3,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 
 import { getSupabaseAdmin } from "@/lib/supabase/server";
-import { brindeValendo, type BrindeGuardado, type BrindeRecusado } from "@/lib/yampi/brinde";
+import { brindeValendo, motivoSemBrinde, type BrindeGuardado, type MotivoIgnorado, type SemBrinde } from "@/lib/yampi/brinde";
 import type { BrindeNaPagina } from "@/lib/modelos/tipos";
 import { temEstoqueNoCatalogo } from "@/lib/stores/store-products";
 import { EVENTOS_YAMPI } from "@/lib/yampi/tipos";
@@ -200,7 +200,7 @@ export async function pegarVezDoBrinde(tenantId: string, intervaloMs: number, ag
 
 /** Só a leitura que deu certo grava. Sem `sku` = a loja não tem brinde (`recusados` diz por quê, quando há regra na Yampi). */
 export async function gravarBrinde(
-  tenantId: string, brinde: BrindeGuardado | { recusados: BrindeRecusado[] } | null, agora = Date.now(),
+  tenantId: string, brinde: BrindeGuardado | SemBrinde | null, agora = Date.now(),
 ): Promise<void> {
   const { error } = await getSupabaseAdmin()
     .from(TABELA)
@@ -209,13 +209,23 @@ export async function gravarBrinde(
   if (error) throw new Error(error.message);
 }
 
-/** O brinde que a página mostra agora. Lido a cada visita, como os produtos: mudou, aparece sem limpar cache. */
-export async function lerBrindeDaLoja(tenantId: string, agora = Date.now()): Promise<BrindeNaPagina | null> {
+async function linhaDoBrinde(tenantId: string): Promise<{ gift: unknown; lidoEm: string | null; conta: string | null } | null> {
   const { data, error } = await getSupabaseAdmin().from(TABELA).select("gift, gift_read_at, alias").eq("tenant_id", tenantId).limit(1);
   if (error) throw new Error(error.message);
   const linha = (data as Array<{ gift: unknown; gift_read_at: string | null; alias: string | null }> | null)?.[0];
-  if (!linha) return null;
-  const brinde = brindeValendo({ gift: linha.gift, lidoEm: linha.gift_read_at, conta: linha.alias }, agora);
+  return linha ? { gift: linha.gift, lidoEm: linha.gift_read_at, conta: linha.alias } : null;
+}
+
+/** O brinde que a página mostra agora. Lido a cada visita, como os produtos: mudou, aparece sem limpar cache. */
+export async function lerBrindeDaLoja(tenantId: string, agora = Date.now()): Promise<BrindeNaPagina | null> {
+  const linha = await linhaDoBrinde(tenantId);
+  const brinde = linha && brindeValendo(linha, agora);
   // O estoque anda pelos avisos de pedido, mais rápido que a leitura do brinde.
   return brinde && (await temEstoqueNoCatalogo(tenantId, brinde.sku)) ? brinde : null;
+}
+
+/** Só para o editor: por que a regra da Yampi não virou brinde. A página pública não usa. */
+export async function lerMotivoSemBrinde(tenantId: string, agora = Date.now()): Promise<MotivoIgnorado | null> {
+  const linha = await linhaDoBrinde(tenantId);
+  return linha && motivoSemBrinde(linha, agora);
 }

@@ -1,6 +1,6 @@
 /**
  * O script da página: menu, vídeos, a variação escolhida (mostra o que é dela, sem buscar nada), as setas das fotos e a
- * barra de compra do celular. Sem ele, links, janelas e botões funcionam na primeira variação à venda. Estático, sem dado
+ * barra de compra. Sem ele, links, janelas e botões funcionam na primeira variação à venda. Estático, sem dado
  * de loja. Não conta evento: quem conta é a etiqueta.
  */
 import { SCRIPT_DO_LACO } from "../laco";
