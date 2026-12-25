@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
 
+import { fotosDoConteudo, camposDoModelo, pendencias } from "../campos";
 import { montarContexto, type EntradaDoContexto } from "../contexto";
 import { lerMarca } from "../marca";
 import { modeloInicio } from "../inicio";
 import { blocos } from "../partes";
+import { buscaPadrao } from "../publicar";
 import type { BlocoRico } from "../tipos";
 import { modeloArtigo } from "./artigo";
 import { blocosDoArtigo, destinoNoTexto } from "./blocos";
@@ -59,4 +61,75 @@ test("fora do artigo o destino do WhatsApp da loja nunca vira href", () => {
   const html = modeloInicio.corpo(c);
   assert.match(html, / Fale</, "o texto com marcas perde o link e fica");
   assert.doesNotMatch(html, /href="whatsapp:/);
+});
+
+const foto = (o: Partial<Extract<BlocoRico, { tipo: "foto" }>> = {}): BlocoRico => ({ tipo: "foto", foto: { midia: "abc", alt: 'Tabela "de" medidas' }, ...o });
+
+test("foto que abre maior: a imagem vira link para a de 1920, com nome", () => {
+  const html = desenharBlocos([foto({ ampliar: true, legenda: "Medidas" })]);
+  const href = /<a href="([^"]+)" target="_blank" rel="noopener" aria-label="Abrir a foto maior: Tabela &quot;de&quot; medidas"><img [^>]+><\/a><figcaption>/.exec(html)![1];
+  assert.equal(href, /<img src="([^"]+)"/.exec(html)![1].replace("&amp;w=828&amp;", "&amp;w=1920&amp;"));
+  assert.match(href, /w=1920/);
+  assert.doesNotMatch(desenharBlocos([foto()]), /<a /);
+  assert.match(desenharBlocos([foto({ ampliar: true, foto: { midia: "abc", alt: "" } })]), /aria-label="Abrir a foto maior"/);
+  const meias = desenharBlocos([foto({ ampliar: true, meia: true }), foto({ meia: true })]);
+  assert.match(meias, /<div class="duas"><figure class="rv"><a href=/);
+});
+
+test("foto que abre maior, na prévia: o lugar do toque sem endereço", () => {
+  const html = desenharBlocos([foto({ ampliar: true })], { modo: "previa" });
+  assert.match(html, /<a aria-label="Abrir a foto maior: [^"]+"><img /);
+  assert.doesNotMatch(html, /href=/);
+});
+
+const FOTO_DO_AUTOR = { midia: "rosto-do-artigo", alt: "Autora de Exemplo" };
+const DO_BLOG = { ...modeloBlog.exemplo, autor_foto: { midia: "rosto-do-blog", alt: "Equipe" }, autor_link_texto: "Sobre a loja", autor_link: { tipo: "url", url: "https://loja-exemplo.com.br/sobre" } };
+function pagina(extra: Record<string, unknown>, blog: Record<string, unknown> = DO_BLOG) {
+  const c = contexto({ conteudo: { titulo: "Meu artigo", corpo: [p("x")], ...extra }, moldura: { conteudo: blog, escondidas: [] } });
+  const html = modeloArtigo.corpo(c);
+  return { caixa: /<aside class="autor rv"[^>]*>[\s\S]*?<\/aside>/.exec(html)?.[0] ?? "", linha: /<span class="autor-mini">[\s\S]*?<\/span>/.exec(html)![0], c };
+}
+
+test("sem nada próprio, a caixa é a do blog, mesmo com outro nome no artigo", () => {
+  for (const extra of [{}, { autor: "Autora de Exemplo" }, { autor_texto: "  " }]) {
+    const { caixa, c, linha } = pagina(extra);
+    assert.equal(caixa, autor(c.moldura).replace(/ data-parte="[^"]*"/, ""));
+    assert.match(linha, /rosto-do-blog/);
+  }
+});
+
+test("autor próprio com outro nome: nada do blog além do rótulo", () => {
+  const { caixa, linha } = pagina({ autor: "Autora de Exemplo", autor_texto: "Costuro há anos.\n<b>", autor_foto: FOTO_DO_AUTOR });
+  assert.match(caixa, /^<aside class="autor rv" data-parte="fim"><img [^>]*rosto-do-artigo[^>]*><div><small>Autoria<\/small><b>Autora de Exemplo<\/b><p>Costuro há anos.<br>&lt;b&gt;<\/p><\/div><\/aside>$/);
+  assert.match(linha, /rosto-do-artigo/);
+  assert.doesNotMatch(linha, /rosto-do-blog/);
+
+  const soRotulo = pagina({ autor: "Autora de Exemplo", autor_rotulo: "Convidada" });
+  assert.equal(soRotulo.caixa, '<aside class="autor rv" data-parte="fim"><div><small>Convidada</small><b>Autora de Exemplo</b></div></aside>');
+  assert.doesNotMatch(soRotulo.linha, /<img/);
+});
+
+test("autor próprio com o mesmo nome do blog: o que faltar vem do blog", () => {
+  for (const autorDoArtigo of ["", "Equipe da {loja}"]) {
+    const { caixa, linha } = pagina({ autor: autorDoArtigo, autor_rotulo: "Revisão" });
+    assert.match(caixa, /rosto-do-blog[\s\S]*<small>Revisão<\/small><b>Equipe da Loja Exemplo<\/b><p>Escrevemos [^<]+<\/p><p><a href=[^>]+>Sobre a loja →<\/a><\/p>/);
+    assert.match(linha, /rosto-do-blog/);
+  }
+  const comTexto = pagina({ autor_texto: "Texto deste artigo." });
+  assert.match(comTexto.caixa, /rosto-do-blog[\s\S]*<p>Texto deste artigo.<\/p>/);
+  assert.doesNotMatch(comTexto.caixa, /Sobre a loja/);
+});
+
+test("a caixa própria aparece sem o blog ter autor; sem nome em lugar nenhum, o da loja", () => {
+  assert.equal(pagina({ autor_texto: "Só daqui." }, {}).caixa, '<aside class="autor rv" data-parte="fim"><div><b>Loja Exemplo</b><p>Só daqui.</p></div></aside>');
+});
+
+test("foto do autor do artigo: conferida como mídia da loja e cobra descrição", () => {
+  const conteudo = { ...EXEMPLO_DO_ARTIGO, autor_foto: { midia: "rosto-do-artigo", alt: "" } };
+  assert.ok(fotosDoConteudo(camposDoModelo(modeloArtigo), conteudo).some((f) => f.campo === "autor_foto" && f.midia === "rosto-do-artigo"));
+  assert.deepEqual(pendencias(modeloArtigo, conteudo, []).filter((x) => x.campo === "autor_foto").map((x) => [x.parte, x.motivo]), [["fim", "sem_descricao"]]);
+});
+
+test("o rosto de quem escreveu não vira a imagem da busca do artigo", () => {
+  assert.equal(buscaPadrao({ modelo: modeloArtigo, conteudo: { titulo: "x", autor_foto: FOTO_DO_AUTOR }, marca, escondidas: [] }).imagem, null);
 });

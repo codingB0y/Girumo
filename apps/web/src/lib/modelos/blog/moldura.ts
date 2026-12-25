@@ -48,8 +48,12 @@ export function topo(m: ContextoDaPagina): string {
 }
 
 /** A foto redonda e o nome de quem escreve, na linha de cada artigo. */
-export function linhaDoArtigo(m: ContextoDaPagina, a: { autor: string; publicadoEm: string | null; minutos: number }): string {
-  const foto = m.foto("autor_foto");
+/** `foto`: a do artigo, ou null para nenhuma; sem isto, a do blog. */
+export function linhaDoArtigo(
+  m: ContextoDaPagina,
+  a: { autor: string; publicadoEm: string | null; minutos: number; foto?: ReturnType<ContextoDaPagina["foto"]> },
+): string {
+  const foto = a.foto === undefined ? m.foto("autor_foto") : a.foto;
   const rosto = foto ? imagemDaFoto({ ...foto, alt: "" }, { sizes: "30px", carregamento: "lazy", largura: 30, altura: 30 }) : "";
   const autor = a.autor || textoCru(m.conteudo, "autor_nome") || nomeDaLoja(m);
   const quando = a.publicadoEm
@@ -76,16 +80,50 @@ export function cartao(c: ContextoDaPagina, a: ArtigoNaLista, o: { destaque?: bo
     `<div class="foto">${foto}</div>${o.destaque ? `<div class="texto">${miolo}</div>` : miolo}`);
 }
 
+/** O miolo da caixa de quem escreve; tudo já em HTML. */
+function caixaDoAutor(o: { foto: ReturnType<ContextoDaPagina["foto"]>; rotulo: string; nome: string; sobre: string; link: string }): string {
+  const foto = imagemDaFoto(o.foto, { sizes: "72px", carregamento: "lazy", largura: 72, altura: 72 });
+  return `${foto}<div>${o.rotulo ? `<small>${o.rotulo}</small>` : ""}<b>${o.nome}</b>${o.sobre ? `<p>${o.sobre}</p>` : ""}${o.link ? `<p>${o.link}</p>` : ""}</div>`;
+}
+
+function linkDoAutor(m: ContextoDaPagina): string {
+  const rotulo = texto(m.conteudo, "autor_link_texto");
+  return rotulo ? ancora(m, linkDe(m, "autor_link"), {}, `${rotulo} →`) : "";
+}
+
 export function autor(m: ContextoDaPagina): string {
-  const nome = texto(m.conteudo, "autor_nome") || escapeHtml(nomeDaLoja(m));
   const sobre = texto(m.conteudo, "autor_texto");
-  const rotulo = texto(m.conteudo, "autor_rotulo");
-  const linkTexto = texto(m.conteudo, "autor_link_texto");
-  const link = linkTexto ? ancora(m, linkDe(m, "autor_link"), {}, `${linkTexto} →`) : "";
   if (!sobre && !textoCru(m.conteudo, "autor_nome")) return "";
-  const foto = imagemDaFoto(m.foto("autor_foto"), { sizes: "72px", carregamento: "lazy", largura: 72, altura: 72 });
-  return parte(m, "autor", { tag: "aside", classe: "autor rv" },
-    `${foto}<div>${rotulo ? `<small>${rotulo}</small>` : ""}<b>${nome}</b>${sobre ? `<p>${sobre}</p>` : ""}${link ? `<p>${link}</p>` : ""}</div>`);
+  return parte(m, "autor", { tag: "aside", classe: "autor rv" }, caixaDoAutor({
+    foto: m.foto("autor_foto"), rotulo: texto(m.conteudo, "autor_rotulo"),
+    nome: texto(m.conteudo, "autor_nome") || escapeHtml(nomeDaLoja(m)), sobre, link: linkDoAutor(m),
+  }));
+}
+
+/** O artigo tem autor próprio quando escreve a foto, o rótulo ou o texto de quem escreveu; o nome sozinho não basta. */
+export function autorProprio(c: ContextoDaPagina): { proprio: boolean; outro: boolean } {
+  const nome = textoCru(c.conteudo, "autor").trim();
+  return {
+    proprio: Boolean(valorDe(c.conteudo, "autor_foto") || textoCru(c.conteudo, "autor_rotulo").trim() || textoCru(c.conteudo, "autor_texto").trim()),
+    /** Outra pessoa que não a do blog: o texto, a foto e o link do blog não são dela. */
+    outro: nome !== "" && nome !== textoCru(c.moldura.conteudo, "autor_nome").trim(),
+  };
+}
+
+/** A caixa no fim do artigo: a do blog, ou a do próprio artigo (editada na parte "fim" dele). */
+export function autorDoArtigo(c: ContextoDaPagina): { html: string; doBlog: boolean } {
+  const m = c.moldura;
+  const { proprio, outro } = autorProprio(c);
+  if (!proprio) return { html: autor(m), doBlog: true };
+  const sobre = textoCru(c.conteudo, "autor_texto").trim();
+  const html = caixaDoAutor({
+    foto: c.foto("autor_foto") ?? (outro ? null : m.foto("autor_foto")),
+    rotulo: texto(c.conteudo, "autor_rotulo").trim() || texto(m.conteudo, "autor_rotulo"),
+    nome: texto(c.conteudo, "autor") || texto(m.conteudo, "autor_nome") || escapeHtml(nomeDaLoja(m)),
+    sobre: sobre ? escapeHtml(sobre).replace(/\n/g, "<br>") : outro ? "" : texto(m.conteudo, "autor_texto"),
+    link: sobre || outro ? "" : linkDoAutor(m),
+  });
+  return { html: parte(c, "fim", { tag: "aside", classe: "autor rv" }, html), doBlog: false };
 }
 
 /** `botoes` e `classe`: o início da loja usa os botões e o desenho dele. */
