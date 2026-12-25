@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { escaparMarcas, lerMarcas, linkSeguro, linksDoTexto, marcasEmHtml, textoPuro } from "./marcas";
+import { destinoDoZapDaLoja, escaparMarcas, lerMarcas, linkSeguro, linksDoTexto, marcasEmHtml, textoPuro } from "./marcas";
 
 const html = (t: string) => marcasEmHtml(t, (d) => d);
 
@@ -82,4 +82,15 @@ test("100 mil caracteres hostis passam rápido", () => {
     textoPuro(t);
   }
   assert.ok(performance.now() - antes < 3000);
+});
+
+test("WhatsApp da loja como destino: com e sem mensagem, só com o que vem codificado", () => {
+  assert.equal(destinoDoZapDaLoja("  "), "whatsapp:");
+  const destino = destinoDoZapDaLoja("Olá (tudo bem?) 100%");
+  assert.equal(destino, "whatsapp:Ol%C3%A1%20%28tudo%20bem%3F%29%20100%25");
+  for (const d of ["whatsapp:", destino, "whatsapp:a-b._~!'*"]) assert.equal(linkSeguro(d), d, d);
+  for (const d of ["whatsapp:oi você", "whatsapp:a(b", "whatsapp:a?b", "whatsapp:a/b", "whatsapp:a&b=1", "whatsapp://x", "whatsapp:" + "a".repeat(500)]) {
+    assert.equal(linkSeguro(d), null, d);
+  }
+  assert.deepEqual(linksDoTexto(`[fale](${destino})`), [destino]);
 });

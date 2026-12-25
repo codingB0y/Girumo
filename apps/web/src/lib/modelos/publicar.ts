@@ -271,7 +271,8 @@ export function buscaPadrao(o: { modelo: Modelo; conteudo: Conteudo; marca: Marc
     // `capa_*` são os ids do quiz.
     titulo: cortar(titulo || escrito("capa_titulo") || o.marca.nome || o.modelo.nome, TITULO_MAX),
     descricao: cortar(escrito("texto") || escrito("capa_texto") || escrito("faixa"), DESCRICAO_MAX),
-    imagem: primeiraFoto(naTela, o.conteudo) ?? o.marca.logo,
+    // No artigo, o rosto de quem escreveu não é imagem para compartilhar.
+    imagem: primeiraFoto(o.modelo.id === "artigo" ? naTela.filter((c) => c.id !== "autor_foto") : naTela, o.conteudo) ?? o.marca.logo,
   };
 }
 

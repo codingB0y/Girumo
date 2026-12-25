@@ -53,6 +53,12 @@ export const PARTES_DO_ARTIGO: readonly Parte[] = [
       texto("copiar_botao", "Botão de copiar o link", 40, opcional),
       texto("leia_selo", "Selo do “continue lendo”", 30, opcional),
       texto("leia_titulo", "Título do “continue lendo”", 80, opcional),
+      {
+        id: "autor_foto", nome: "Foto de quem escreveu este artigo", tipo: "foto", proporcao: [1, 1], minimo: [144, 144],
+        ajuda: "Só preencha se este artigo tem um autor próprio. O nome é o de “Quem escreveu”.", ...opcional,
+      },
+      texto("autor_rotulo", "Rótulo acima do nome", 30, opcional),
+      texto("autor_texto", "Sobre quem escreveu este artigo", 400, { linhas: 4, ...opcional }),
     ],
   },
 ];

@@ -72,12 +72,14 @@ export function resumirArtigos(lidos: readonly ArtigoLido[]): ArtigoNaLista[] {
     const datas = datasDoArtigo({ data: linha("data"), primeira: a.busca.publicado_em, publicadaEm: a.publicadaEm });
     const publicadoEm = datas?.publicadoEm ?? new Date(0).toISOString();
     const minutos = a.busca.minutos;
+    const autorFoto = valorDe(c, "autor_foto") as ValorDeFoto | null;
     const resumo: ArtigoNaLista = {
       caminho: a.caminho,
       titulo: linha("titulo"),
       texto: linha("texto"),
       categoria: linha("categoria"),
       autor: linha("autor"),
+      ...(autorFoto ? { autorFoto } : {}),
       capa: (valorDe(c, "capa") as ValorDeFoto | null) ?? null,
       publicadoEm,
       minutos: typeof minutos === "number" && Number.isInteger(minutos) && minutos > 0 ? minutos : 1,
