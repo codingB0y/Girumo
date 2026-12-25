@@ -114,7 +114,7 @@ function cenario(o: Cenario = {}) {
     produtoPorSlug: async (tenantId, slug) => {
       pedidos.push(`produtoPorSlug:${tenantId}:${slug}`);
       if (o.quebra === "produtoPorSlug") throw new Error("falhou");
-      const porSlug = o.porSlug ?? { "kit-1": { skus: PRODUTOS.map((p) => ({ ...p, slug: "kit-1" })), saiuDoCatalogo: false } };
+      const porSlug: Record<string, { skus: ProdutoNaPagina[]; saiuDoCatalogo: boolean }> = o.porSlug ?? { "kit-1": { skus: PRODUTOS.map((p) => ({ ...p, slug: "kit-1" })), saiuDoCatalogo: false } };
       return tenantId === A && Object.hasOwn(porSlug, slug) ? porSlug[slug] : null;
     },
     parecidos: async (tenantId, categoria, slug) => {
@@ -338,7 +338,7 @@ test("aviso de cookies: sem 'pode' o Pixel e o GA4 nascem negados; com 'pode' de
 const PRODUTO: ProdutoNaPagina = {
   sku: "sku-1", produto: "p1", nome: "Vestido Lua", slug: "vestido-lua", preco: 50, precoPromocional: null,
   temEstoque: true, fotos: [], categoria: null,
-  vitrine: { resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null },
+  vitrine: { resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null, nome: null, fotos: [] },
 };
 const comProdutos = () => {
   const p = pagina();

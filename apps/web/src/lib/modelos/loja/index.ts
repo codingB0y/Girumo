@@ -200,8 +200,8 @@ export const juntado = (t: string) => t.replace(/\s+/g, " ").trim();
 export function tamanhoDe(c: Cartao, skus: readonly ProdutoNaPagina[], i: number): string {
   const titulo = juntado(skus[i].nome);
   if (skus.some((p, k) => k !== i && juntado(p.nome).toLowerCase() === titulo.toLowerCase())) return `Opção ${i + 1}`;
-  if (!titulo.toLowerCase().startsWith(c.nome.toLowerCase())) return titulo;
-  const resto = titulo.slice(c.nome.length)
+  if (!titulo.toLowerCase().startsWith(c.nomeDaYampi.toLowerCase())) return titulo;
+  const resto = titulo.slice(c.nomeDaYampi.length)
     .replace(/^[\s\-–—/|,:(]+/, "")
     .replace(/^(tamanho|tam\.?|cor)[\s:]+/i, "")
     .replace(/\)$/, "")
@@ -266,7 +266,8 @@ function janelasDo(c: ContextoDaPagina, i: Item): string {
     const linhas = i.skus
       .map((p, k) => {
         const tamanho = tamanhoDe(cartao, i.skus, k);
-        const titulo = tamanho === juntado(p.nome) ? tamanho : `${cartao.nome} ${tamanho}`;
+        // Sem nome próprio, o tamanho que é o título inteiro já diz o produto.
+        const titulo = tamanho === juntado(p.nome) && !cartao.vitrine.nome ? tamanho : `${cartao.nome} ${tamanho}`;
         const cheio = p.precoPromocional !== null && p.preco > p.precoPromocional ? `<s>${reais(p.preco)}</s> ` : "";
         return `<li><b>${escapeHtml(tamanho)}</b><span>${cheio}${reais(precoDeVenda(p))}</span>${botoesDoSku(c, p, titulo)}</li>`;
       })

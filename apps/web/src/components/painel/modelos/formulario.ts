@@ -1,8 +1,9 @@
 import type { CampanhaDoPainel } from "@/lib/bio/painel-api";
-import { agruparPorProduto } from "@/lib/modelos/catalogo/produtos";
+import { agruparPorProduto, fotosDaPagina } from "@/lib/modelos/catalogo/produtos";
 import { produtosPorSlug, type DadosDosAvisos } from "@/lib/modelos/avisos";
 import type { RespostaDoEditor } from "@/lib/modelos/painel-api";
 import type { Conteudo, ProdutoNaPagina } from "@/lib/modelos/tipos";
+import { rotulosDasVariacoes } from "@/lib/produtos/tela";
 
 /** Como o produto vem de `GET /api/site/produtos` (M7). */
 export type ProdutoDoEditor = ProdutoNaPagina & { ativo?: boolean; temLink?: boolean };
@@ -36,15 +37,18 @@ export function lerRespostaDosProdutos(status: number, corpo: unknown): ProdutoD
   if (status === 404) return [];
   const lista = (corpo as { produtos?: unknown } | null)?.produtos;
   if (status !== 200 || !Array.isArray(lista)) return null;
-  return (lista as (ProdutoDoEditor | null)[]).flatMap((p) =>
-    p?.sku && p.vitrine && Array.isArray(p.fotos)
-      ? [{
-          sku: p.sku, produto: p.produto, nome: p.nome, slug: p.slug, preco: p.preco,
-          precoPromocional: p.precoPromocional, temEstoque: p.temEstoque,
-          fotos: p.fotos.map((f) => ({ url: f.url, alt: f.alt })), categoria: p.categoria, vitrine: p.vitrine, ativo: p.ativo, temLink: p.temLink,
-        }]
-      : [],
-  );
+  const lidos = (lista as (ProdutoDoEditor | null)[]).flatMap((p) => (p?.sku && p.vitrine && Array.isArray(p.fotos) ? [p] : []));
+  const rotulos = rotulosDasVariacoes(lidos.filter((p) => p.ativo !== false));
+  // Como o visitante vê: as fotos da loja no lugar, e a variação ao lado do nome próprio.
+  return lidos.map((p) => {
+    const variacao = p.vitrine.nome ? rotulos.get(p.sku) : undefined;
+    return {
+      sku: p.sku, produto: p.produto, nome: p.nome, slug: p.slug, preco: p.preco,
+      precoPromocional: p.precoPromocional, temEstoque: p.temEstoque,
+          fotos: fotosDaPagina(p.vitrine, p.fotos.map((f) => ({ url: f.url, alt: f.alt }))), categoria: p.categoria, vitrine: p.vitrine,
+      ativo: p.ativo, temLink: p.temLink, ...(variacao ? { variacao } : {}),
+    };
+  });
 }
 
 const aparece = (p: ProdutoDoEditor): boolean => p.ativo !== false && p.vitrine.visivel;
@@ -67,7 +71,7 @@ export function dadosDosAvisos(
     paginas: resposta.paginas.map((p) => (p.caminho === caminho ? { ...p, situacao: "no_ar" as const } : p)),
     redirecionamentos: resposta.redirecionamentos ?? {},
     produtos: produtos && !falharam
-      ? new Map(produtos.map((p) => [p.sku, { nome: p.nome, aparece: aparece(p), temEstoque: p.temEstoque, temLink: p.temLink !== false, grupo: p.produto }]))
+      ? new Map(produtos.map((p) => [p.sku, { nome: p.vitrine.nome ?? p.nome, aparece: aparece(p), temEstoque: p.temEstoque, temLink: p.temLink !== false, grupo: p.produto }]))
       : null,
     produtosDoLink: produtos && !falharam
       ? produtosPorSlug(produtos.map((p) => ({ slug: p.slug, nome: p.nome, ativo: p.ativo !== false, visivel: p.vitrine.visivel })))

@@ -63,7 +63,7 @@ class Loja {
       lugar: { uso: "girumo", loja: "loja-a" }, escondidas: [], venda: { sacola, links },
       produtos: this.tabela.map((i) => ({
         sku: i.sku, produto: i.sku, nome: i.nome, slug: `p-${i.sku}`, preco: i.preco, precoPromocional: i.precoPromocional, temEstoque: i.estoque !== 0, fotos: [], categoria: null,
-        vitrine: { resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null },
+        vitrine: { resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null, nome: null, fotos: [] },
       })),
     });
     return renderPagina(

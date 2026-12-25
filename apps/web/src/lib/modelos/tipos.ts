@@ -145,11 +145,17 @@ export type Marca = {
 export type Vitrine = {
   resumo: string | null; selo: string | null; ordem: number | null; visivel: boolean;
   noKit: string[]; idades: string | null; video: string | null;
+  /** Nome curto da loja no lugar do título da Yampi. Não muda o endereço, o dado estruturado nem a etiqueta. */
+  nome: string | null;
+  /** Ids da biblioteca: entram no lugar das fotos da Yampi. */
+  fotos: string[];
 };
 /** O que o navegador pode ver de um produto. **Não existe custo aqui**, e é de propósito. */
 export type ProdutoNaPagina = {
   sku: string; produto: string; nome: string; slug: string; preco: number; precoPromocional: number | null;
   temEstoque: boolean; fotos: { url: string; alt: string }[]; categoria: string | null; vitrine: Vitrine;
+  /** O tamanho ou a cor; só vem com nome próprio e mais de uma variação (ver `nomeDoSku`). */
+  variacao?: string;
 };
 
 /** O que a página no ar precisa para vender (`sacola/marcacao.ts`). */

@@ -16,8 +16,8 @@ import {
 import { ajustesDaLoja, blogDaLoja, hostsDaLoja, lojaDoEndereco, mapaDaLoja, medidorDaLoja, paginaPublicada } from "./cache";
 import { datasDoArtigo } from "./blog/artigos";
 import { caminhoValido, enderecoNoLugar, PEDACO_RE, type Lugar } from "./caminho";
-import { chatsDoModelo, conteudoSeguro, skusDoModelo, urlHttps } from "./campos";
-import { nomeDoProduto } from "./catalogo/produtos";
+import { chatsDoModelo, conteudoSeguro, skusDoModelo } from "./campos";
+import { enderecoDaFoto, nomeDoProduto } from "./catalogo/produtos";
 import { caminhoNoAr, montarContexto, trocarLoja } from "./contexto";
 import { comHexMaiusculo } from "./enderecos-antigos";
 import type { AjustesDaLoja, MapaDoSite, PaginaLida } from "./leitura";
@@ -336,14 +336,14 @@ async function lerDoConteudo({ loja, modelo, conteudo, deps }: PedidoDeLeitura):
 
 /** O título, a descrição e a imagem são do produto: os da página valeriam para todos. */
 function buscaDoProduto(busca: Busca, skus: readonly ProdutoNaPagina[], marca: Marca): Busca {
-  const nome = nomeDoProduto(skus.map((s) => s.nome));
+  const nome = skus.map((s) => s.vitrine.nome).find(Boolean) ?? nomeDoProduto(skus.map((s) => s.nome));
   const loja = marca.nome || "nossa loja";
   const resumo = skus.map((s) => s.vitrine.resumo).find(Boolean);
   return {
     ...busca,
     titulo: `${nome} · ${loja}`.slice(0, 120),
     descricao: (resumo || `${nome}: fotos, preço e como comprar na ${loja}.`).slice(0, 300),
-    imagem: urlHttps(skus.flatMap((s) => s.fotos)[0]?.url) ?? busca.imagem,
+    imagem: enderecoDaFoto(skus.flatMap((s) => s.fotos)[0]?.url) ?? busca.imagem,
   };
 }
 

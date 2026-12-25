@@ -15,7 +15,7 @@ import { GET } from "./route";
 let papel = "owner";
 let banco: Record<string, RespostaFalsa | RespostaFalsa[]> = {};
 let yampi: Record<string, RespostaFalsa | RespostaFalsa[]> = {};
-const LOJA = "loja-produtos";
+const LOJA = "11111111-1111-4111-8111-111111111111";
 const estado: EstadoYampiFalso = { papel: () => papel, tenant: () => LOJA, banco: () => banco, yampi: () => yampi, chamadas: [], chamadasYampi: [], linhaDoTempo: [] };
 servirYampi(estado);
 
@@ -136,13 +136,13 @@ test("vitrine de SKU que não é da loja: 404", async () => {
 });
 
 test("vitrine sem `ordem`: o banco guarda a dele e a resposta traz o que ficou", async () => {
-  banco["POST /rest/v1/rpc/journey_product_showcase"] = [200, { resumo: null, selo: "novo", ordem: 30, visivel: true, noKit: [], idades: null, video: null }];
+  banco["POST /rest/v1/rpc/journey_product_showcase"] = [200, { resumo: null, selo: "novo", ordem: 30, visivel: true, noKit: [], idades: null, video: null, nome: null, fotos: [] }];
   const r = await patch({ selo: "novo" });
   assert.equal(r.status, 200);
   assert.equal((await r.json()).vitrine.ordem, 30);
   assert.equal(escritas("store_products").length, 0);
   assert.deepEqual(rpcs("journey_product_showcase").map((c) => c.corpo), [
-    { p_tenant: LOJA, p_sku: "101", p_vitrine: { resumo: null, selo: "novo", ordem: null, visivel: true, noKit: [], idades: null, video: null } },
+    { p_tenant: LOJA, p_sku: "101", p_vitrine: { resumo: null, selo: "novo", ordem: null, visivel: true, noKit: [], idades: null, video: null, nome: null, fotos: [] } },
   ]);
 });
 
@@ -226,4 +226,35 @@ test("link de pagamento: a tela só sabe se existe, nunca o host ou o token", as
   const texto = await (await GET(pedir("GET"))).text();
   assert.doesNotMatch(texto, /TOKENSECRETO|seguro\.loja-exemplo|checkout/);
   assert.deepEqual(JSON.parse(texto).produtos.map((p: { temLink: boolean }) => p.temLink), [true, false]);
+});
+
+const midia = (nome: string) => Buffer.from(`${LOJA}/media/${nome}.jpg`).toString("base64url");
+
+test("vitrine: aba antiga sem `nome` e `fotos` não apaga o que está salvo", async () => {
+  banco["GET /rest/v1/store_products"] = [200, [{ ...LINHA, showcase: { nome: "Lua", fotos: [midia("a")] } }]];
+  banco["POST /rest/v1/rpc/journey_product_showcase"] = [200, {}];
+  assert.equal((await patch({ selo: "novo" })).status, 200);
+  const [rpc] = rpcs("journey_product_showcase");
+  const gravada = (rpc.corpo as { p_vitrine: { nome: string; fotos: string[] } }).p_vitrine;
+  assert.deepEqual([gravada.nome, gravada.fotos], ["Lua", [midia("a")]]);
+});
+
+test("vitrine: foto nova só entra se for da biblioteca da loja; a que já estava não é conferida de novo", async () => {
+  banco["GET /rest/v1/store_products"] = [200, [{ ...LINHA, showcase: { fotos: [midia("a")] } }]];
+  banco["POST /rest/v1/rpc/journey_product_showcase"] = [200, {}];
+  banco["GET /rest/v1/uploads"] = [200, []];
+  assert.equal((await patch({ nome: null, fotos: [midia("a"), midia("alheia")] })).status, 400);
+  assert.equal(rpcs("journey_product_showcase").length, 0);
+  banco["GET /rest/v1/uploads"] = [200, [{ path: `uploads/${LOJA}/media/b.jpg` }]];
+  assert.equal((await patch({ nome: null, fotos: [midia("a"), midia("b")] })).status, 200);
+  const lida = estado.chamadas.find((c) => c.url.pathname === "/rest/v1/uploads")!;
+  assert.equal(lida.url.searchParams.get("tenant_id"), `eq.${LOJA}`);
+});
+
+test("vitrine: nome longo, foto repetida, foto demais ou endereço no lugar do id recusam o pedido", async () => {
+  const nove = Array.from({ length: 9 }, (_, i) => midia(String(i)));
+  for (const corpo of [{ nome: "x".repeat(61) }, { fotos: [midia("a"), midia("a")] }, { fotos: nove }, { fotos: ["https://evil.example/a.jpg"] }]) {
+    assert.equal((await patch(corpo)).status, 400, JSON.stringify(corpo));
+  }
+  assert.equal(escritas("store_products").length, 0);
 });

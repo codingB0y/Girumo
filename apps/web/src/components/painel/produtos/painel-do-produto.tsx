@@ -13,15 +13,16 @@ import { estoqueEmPalavras, faixaEmReais, reais } from "@/lib/produtos/texto";
 import type { PaginaQueUsa } from "@/lib/produtos/uso";
 
 import { capaDoVideo, linkDoVideo } from "@/components/painel/modelos/midia";
+import { FotosDoProduto } from "./fotos-do-produto";
 import { FotoDoProduto, SeloDoProduto } from "./cartao-do-produto";
 
 /** O formulário como a pessoa digita; "O que vem" é uma linha por item. `visivel: null` = não se mexeu. */
-export type Rascunho = { resumo: string; selo: string; idades: string; video: string; noKit: string; visivel: boolean | null };
+export type Rascunho = { nome: string; fotos: string[]; resumo: string; selo: string; idades: string; video: string; noKit: string; visivel: boolean | null };
 /** O salvar de um produto. Mora na tela: trocar de produto ou fechar a folha não perde o resultado. */
 export type Envio = { salvando: boolean; aviso: { erro: boolean; texto: string } | null };
 
 export function rascunhoDe(v: Vitrine): Rascunho {
-  return { resumo: v.resumo ?? "", selo: v.selo ?? "", idades: v.idades ?? "", video: v.video ?? "", noKit: v.noKit.join("\n"), visivel: null };
+  return { nome: v.nome ?? "", fotos: v.fotos, resumo: v.resumo ?? "", selo: v.selo ?? "", idades: v.idades ?? "", video: v.video ?? "", noKit: v.noKit.join("\n"), visivel: null };
 }
 
 const itensDoKit = (texto: string): string[] => texto.split("\n").map((i) => i.trim()).filter(Boolean);
@@ -36,6 +37,8 @@ export function problemaDe(r: Rascunho): string | null {
 }
 
 export const textosDe = (r: Rascunho): Textos => ({
+  nome: r.nome.trim() || null,
+  fotos: r.fotos,
   resumo: r.resumo.trim() || null,
   selo: r.selo.trim() || null,
   idades: r.idades.trim() || null,
@@ -101,7 +104,8 @@ export function PainelDoProduto({ produto: p, paginas, rascunho, envio, aoMudar,
           <strong className="font-semibold text-volt-950">{p.preco.ate > 0 ? `Preço ${faixaEmReais(p.preco)}, da Yampi.` : "O preço vem da Yampi."}</strong> Para mudar o preço,
           mude na Yampi. Assim a página nunca promete um valor e cobra outro.
         </p>
-        <p className="mt-1">Foto, promoção, estoque e link de pagamento também vêm de lá, um para cada variação.</p>
+        <p className="mt-1">Promoção, estoque e link de pagamento também vêm de lá, um para cada variação. As fotos também, se você não escolher as suas.</p>
+        {p.nome !== p.nomeDaYampi && <p className="mt-1 [overflow-wrap:anywhere]">{`Nome na Yampi: ${p.nomeDaYampi}`}</p>}
         <ul aria-label="Variações" className="mt-2 divide-y divide-line-200 border-t border-line-200">
           {p.variacoes.map((v) => (
             <li key={v.sku} className="flex flex-wrap justify-between gap-x-3 py-1.5 tabular-nums">
@@ -123,6 +127,9 @@ export function PainelDoProduto({ produto: p, paginas, rascunho, envio, aoMudar,
           </p>
         )}
         <fieldset disabled={!podeEditar || salvando} className="grid min-w-0 gap-3">
+          {campo("Nome na loja", <input className={ENTRADA} maxLength={60} placeholder={p.nomeDaYampi} value={r.nome} onChange={(e) => mudar({ nome: e.target.value })} />)}
+          <p className="-mt-2 text-13 text-slate-600">Um nome curto para as suas páginas. Em branco, vale o da Yampi.</p>
+          <FotosDoProduto fotos={r.fotos} aoMudar={(fotos) => mudar({ fotos })} />
           <div className="grid grid-cols-2 gap-3">
             {campo("Selo", <input className={ENTRADA} maxLength={30} value={r.selo} onChange={(e) => mudar({ selo: e.target.value })} />)}
             {campo("Idades", <input className={ENTRADA} maxLength={60} value={r.idades} onChange={(e) => mudar({ idades: e.target.value })} />)}

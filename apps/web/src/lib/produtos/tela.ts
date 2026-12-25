@@ -3,6 +3,7 @@
  * a tela agrupa as variações numa linha. O editor de páginas usa a busca daqui.
  */
 
+import { fotosDaPagina } from "@/lib/modelos/catalogo/produtos";
 import { precoDeVenda } from "@/lib/modelos/sacola/conferir";
 import type { Vitrine } from "@/lib/modelos/tipos";
 import type { ProdutoDoPainel } from "@/lib/stores/store-products";
@@ -13,7 +14,9 @@ export type Faixa = { de: number; ate: number };
 export type Produto = {
   /** O id do produto na Yampi (`ProdutoNaPagina.produto`). */
   id: string;
+  /** O nome próprio da loja ou, sem ele, o da Yampi. */
   nome: string;
+  nomeDaYampi: string;
   slug: string;
   categoria: string | null;
   variacoes: (Variacao & { rotulo: string })[];
@@ -73,15 +76,29 @@ function rotuloDaVariacao(nome: string, comum: string): string {
   return resto.replace(/^\(([^()]*)\)$/, "$1") || nome;
 }
 
+/** SKU → o que o distingue dos irmãos. Produto de um SKU só não tem. */
+export function rotulosDasVariacoes(linhas: readonly { sku: string; produto: string; nome: string }[]): Map<string, string> {
+  const grupos = new Map<string, { sku: string; nome: string }[]>();
+  for (const l of linhas) grupos.set(l.produto, [...(grupos.get(l.produto) ?? []), l]);
+  return new Map(
+    [...grupos.values()].filter((g) => g.length > 1).flatMap((g) => {
+      const comum = nomeComum(g.map((l) => l.nome));
+      return g.map((l): [string, string] => [l.sku, rotuloDaVariacao(l.nome, comum)]);
+    }),
+  );
+}
+
 const menorOrdem = (vs: readonly Variacao[]): number | null => {
   const ordens = vs.flatMap((v) => (v.vitrine.ordem === null ? [] : [v.vitrine.ordem]));
   return ordens.length ? Math.min(...ordens) : null;
 };
 
 /** A ordem da vitrine; sem ela, o nome. A mesma regra para agrupar e para depois de mover. */
-export function ordenarProdutos<T extends { id: string; nome: string; ordem: number | null }>(lista: readonly T[]): T[] {
+export function ordenarProdutos<T extends { id: string; nome: string; nomeDaYampi?: string; ordem: number | null }>(lista: readonly T[]): T[] {
+  // Pelo nome da Yampi, como as páginas ordenam: o nome próprio não muda o lugar de nada.
+  const chave = (p: T) => p.nomeDaYampi ?? p.nome;
   return [...lista].sort(
-    (a, b) => (a.ordem ?? Infinity) - (b.ordem ?? Infinity) || a.nome.localeCompare(b.nome, "pt-BR") || Number(a.id) - Number(b.id),
+    (a, b) => (a.ordem ?? Infinity) - (b.ordem ?? Infinity) || chave(a).localeCompare(chave(b), "pt-BR") || Number(a.id) - Number(b.id),
   );
 }
 
@@ -97,15 +114,18 @@ export function agruparProdutos(skus: readonly Variacao[]): Produto[] {
     const ativas = variacoes.filter((v) => v.ativo);
     /** Preço, estoque e custo são do que está à venda; produto todo fora do catálogo mostra o que tinha. */
     const vale = ativas.length ? ativas : variacoes;
-    const nome = nomeComum(vale.map((v) => v.nome));
+    const nomeDaYampi = nomeComum(vale.map((v) => v.nome));
+    const proprio = variacoes.find((v) => v.vitrine.nome)?.vitrine.nome ?? null;
     const temCusto = variacoes.some((v) => v.custo !== undefined);
     return {
       id,
-      nome,
+      nome: proprio ?? nomeDaYampi,
+      nomeDaYampi,
       slug: variacoes[0].slug,
       categoria: variacoes.find((v) => v.categoria)?.categoria ?? null,
-      variacoes: variacoes.map((v) => ({ ...v, rotulo: rotuloDaVariacao(v.nome, nome) })),
-      foto: [...vale, ...variacoes].find((v) => v.fotos.length)?.fotos[0] ?? null,
+      variacoes: variacoes.map((v) => ({ ...v, rotulo: rotuloDaVariacao(v.nome, nomeDaYampi) })),
+      foto: variacoes.flatMap((v) => (v.vitrine.fotos.length ? fotosDaPagina(v.vitrine, []) : []))[0]
+        ?? [...vale, ...variacoes].find((v) => v.fotos.length)?.fotos[0] ?? null,
       preco: faixa(vale.map(precoDeVenda))!,
       precoCheio: vale.some((v) => precoDeVenda(v) < v.preco) ? faixa(vale.map((v) => v.preco)) : null,
       estoque: vale.some((v) => v.estoque === null) ? null : vale.reduce((total, v) => total + Math.max(0, v.estoque ?? 0), 0),
@@ -139,7 +159,7 @@ export const passaNoFiltro = (p: Produto, filtro: Filtro): boolean =>
 
 export function filtrarProdutos(produtos: readonly Produto[], termo: string, filtro: Filtro): Produto[] {
   return produtos.filter(
-    (p) => passaNoFiltro(p, filtro) && casaBusca(termo, p.categoria, ...p.variacoes.flatMap((v) => [v.nome, v.sku])),
+    (p) => passaNoFiltro(p, filtro) && casaBusca(termo, p.nome, p.categoria, ...p.variacoes.flatMap((v) => [v.nome, v.sku])),
   );
 }
 
@@ -186,8 +206,9 @@ export function moverProduto<T extends { id: string; ordem: number | null }>(lis
 /* ---------- Textos de vitrine ---------- */
 
 // `visivel` e `ordem` ficam de fora: a variação escondida não pode ser a base que esconde as outras.
-const textos = ({ resumo, selo, noKit, idades, video }: Vitrine) => JSON.stringify([resumo, selo, noKit, idades, video]);
-const VAZIA = textos({ resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null });
+const textos = ({ resumo, selo, noKit, idades, video, nome, fotos }: Vitrine) =>
+  JSON.stringify([resumo, selo, noKit, idades, video, nome, fotos]);
+const VAZIA = textos({ resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null, nome: null, fotos: [] });
 
 /** O que o formulário do produto mostra: os textos da primeira variação preenchida, o visível de todas e se diferem. */
 export function vitrineDoProduto(p: Produto): { vitrine: Vitrine; visibilidade: boolean | "mista"; diferentes: boolean } {
@@ -219,7 +240,8 @@ const chaveDeTexto = (t: string): string => t.trim().toLocaleLowerCase("pt-BR");
 export function numerosPorProduto(produtos: readonly Produto[], linhas: readonly LinhaDoProduto[]): Map<string, NumerosDoProduto> {
   const dono = new Map<string, string | null>();
   for (const p of produtos) {
-    for (const texto of [p.nome, p.id, p.slug, ...p.variacoes.flatMap((v) => [v.nome, v.sku])]) {
+    // O da Yampi é o que a etiqueta e a venda mandam.
+    for (const texto of [p.nome, p.nomeDaYampi, p.id, p.slug, ...p.variacoes.flatMap((v) => [v.nome, v.sku])]) {
       const chave = chaveDeTexto(texto);
       dono.set(chave, dono.has(chave) && dono.get(chave) !== p.id ? null : p.id);
     }

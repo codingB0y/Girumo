@@ -10,8 +10,8 @@ import { escapeHtml } from "@/lib/campaigns/entry-page";
 import { nomeComum } from "@/lib/produtos/tela";
 
 import { slugDaCategoria } from "../caminho";
-import { urlHttps, valorDe } from "../campos";
-import { agruparPorProduto, reais, valorEmReais, type Cartao, pecasDe } from "../catalogo/produtos";
+import { valorDe } from "../campos";
+import { agruparPorProduto, enderecoDaFoto, reais, valorEmReais, type Cartao, pecasDe } from "../catalogo/produtos";
 import { SIMBOLOS } from "../catalogo/icones";
 import {
   acabou, aLoja, avisos, campo, duvidas, foto, frase, pedir, PROMESSA, rico, rodape, tag, tamanhoDe, temVideo, topo, fechar,
@@ -585,7 +585,7 @@ export const modeloProduto: Modelo = {
   dadosDaBusca(c) {
     const p = produtoDaPagina(c);
     if (!p || p.exemplo) return [];
-    const imagem = urlHttps(p.cartao.fotos[0]?.url);
+    const imagem = enderecoDaFoto(p.cartao.fotos[0]?.url);
     const unico = p.skus.length === 1;
     const descricao = resumo(p, p.marcado);
     return [{

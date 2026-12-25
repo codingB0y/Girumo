@@ -4,7 +4,7 @@
  */
 import { escapeHtml } from "@/lib/campaigns/entry-page";
 
-import { reais } from "../catalogo/produtos";
+import { nomeDoSku, reais } from "../catalogo/produtos";
 import { PEDACO_RE } from "../caminho";
 import { ancora, destinoDoLink, imagemDaFoto, imagemDoProduto, textoCru } from "../partes";
 import { ancorasDosSubtitulos, blocoVazio } from "../rico/blocos";
@@ -64,8 +64,8 @@ function precoBase(c: ContextoDaPagina, blocos: readonly BlocoRico[]): { bloco: 
 function fotoDoCartao(c: ContextoDaPagina, b: Bloco<"produto">, p: ProdutoNaPagina | undefined): string {
   const tamanho = { largura: 720, altura: 1280, carregamento: "lazy" as const, sizes: "(min-width:620px) 136px, 88px" };
   const sua = c.fotoDoValor(b.foto ?? null);
-  if (sua) return imagemDaFoto({ ...sua, alt: sua.alt || p?.nome || "" }, tamanho);
-  return p?.fotos[0] ? imagemDoProduto({ url: p.fotos[0].url, alt: p.nome }, tamanho) : "";
+  if (sua) return imagemDaFoto({ ...sua, alt: sua.alt || (p ? nomeDoSku(p) : "") }, tamanho);
+  return p?.fotos[0] ? imagemDoProduto({ url: p.fotos[0].url, alt: nomeDoSku(p) }, tamanho) : "";
 }
 
 /** `antes` = o nome do produto, no botão compacto. */
@@ -77,7 +77,7 @@ function botaoDoProduto(c: ContextoDaPagina, p: ProdutoNaPagina, total: number, 
   if (c.modo === "previa") return `<a class="btn-comprar">${rotulo}</a>`;
   const link = c.venda && Object.hasOwn(c.venda.links, p.sku) ? c.venda.links[p.sku] : null;
   if (link) return `<a class="btn-comprar" href="${escapeHtml(link)}" data-girumo-produto="${escapeHtml(p.sku)}">${rotulo}</a>`;
-  const zap: ValorDeLink = { tipo: "whatsapp", mensagem: `Olá! Tenho interesse em ${p.nome}.` };
+  const zap: ValorDeLink = { tipo: "whatsapp", mensagem: `Olá! Tenho interesse em ${nomeDoSku(p)}.` };
   return ancora(c, zap, { classe: "btn-comprar" }, comNome("Pedir pelo WhatsApp"));
 }
 
@@ -95,7 +95,7 @@ function cartaoDoProduto(c: ContextoDaPagina, b: Bloco<"produto">, base: ReturnT
   const economia = p && pecas && base && base.bloco !== b ? Math.round(base.unidade * pecas * 100) - Math.round(total * 100) : 0;
   const foto = fotoDoCartao(c, b, p);
   return (
-    `<article class="kit-site${foto ? "" : " sem-foto"} rv">${foto}<div class="kit-site-txt"><${tag}>${escapeHtml(p?.nome ?? "Produto")}</${tag}>` +
+    `<article class="kit-site${foto ? "" : " sem-foto"} rv">${foto}<div class="kit-site-txt"><${tag}>${escapeHtml(p ? nomeDoSku(p) : "Produto")}</${tag}>` +
     (p?.vitrine.resumo ? `<p class="kit-site-qtd">${escapeHtml(p.vitrine.resumo)}</p>` : "") +
     preco +
     (economia > 0 ? `<p class="kit-site-eco">Economize ${reais(economia / 100)}</p>` : "") +
@@ -107,7 +107,7 @@ function cartaoDoProduto(c: ContextoDaPagina, b: Bloco<"produto">, base: ReturnT
 
 function botaoCompacto(c: ContextoDaPagina, b: Bloco<"produto">): string {
   const p = visivel(c, b.sku);
-  return p ? botaoDoProduto(c, p, precoDeVenda(p), escapeHtml(p.nome)) : "";
+  return p ? botaoDoProduto(c, p, precoDeVenda(p), escapeHtml(nomeDoSku(p))) : "";
 }
 
 /** A foto em `<figure>`; "" sem foto, para não sobrar moldura vazia. */

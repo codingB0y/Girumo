@@ -14,7 +14,7 @@ const RUIM = `"><b onclick=x>'`;
 const PRODUTOS: ProdutoNaPagina[] = [{
   sku: "sku-1", produto: "p1", nome: RUIM, slug: "kit-1", preco: 10, precoPromocional: 9, temEstoque: true,
   fotos: [{ url: "javascript:alert(1)", alt: RUIM }, { url: "https://loja-exemplo.com.br/i.jpg", alt: RUIM }], categoria: RUIM,
-  vitrine: { resumo: RUIM, selo: RUIM, ordem: 1, visivel: true, noKit: [RUIM], idades: RUIM, video: RUIM },
+  vitrine: { resumo: RUIM, selo: RUIM, ordem: 1, visivel: true, noKit: [RUIM], idades: RUIM, video: RUIM, nome: null, fotos: [] },
 }];
 
 /** Todo modelo da lista passa por aqui sozinho: quem cadastra um novo não precisa escrever este teste. */
