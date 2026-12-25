@@ -104,6 +104,15 @@ test("quem parou na faixa marcada abre Clientes já filtrado", () => {
   assert.match(aba(), /href="\/painel\/resultados\/clientes\?filtro=parou_1"[^>]*>Ver quem parou</);
 });
 
+test("a linha \"Sem origem\" leva à lista dessas vendas no período da tela, sempre na loja toda", () => {
+  assert.match(aba(), /href="\/painel\/resultados\/clientes\?filtro=sem_origem"[^>]*>Marcar a origem</);
+  // O cartão soma a loja toda, e quem comprou sem visita não está em funil nenhum: com o funil, a lista viria vazia.
+  const noVip = aba({ filtros: { ...FILTROS_PADRAO, atalho: "7d", funil: "vip" }, dados: { ...base.dados!, funil: "vip" } });
+  assert.match(noVip, /href="\/painel\/resultados\/clientes\?periodo=7d&amp;filtro=sem_origem"[^>]*>Marcar a origem</);
+  const tudoComOrigem = aba({ dados: { ...base.dados!, relatorio: { ...relatorio, tipos: relatorio.tipos.slice(0, 1) } } });
+  assert.doesNotMatch(tudoComOrigem, /Marcar a origem/);
+});
+
 test("sem `ads:manage` não há gasto em lugar nenhum", () => {
   const html = aba({
     dados: { periodo: cortes.periodo, funil: "todos", relatorio: { ...relatorio, gasto: null, doFunil: { ...relatorio.doFunil, gasto: null } } },

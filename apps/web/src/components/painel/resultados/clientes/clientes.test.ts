@@ -25,7 +25,7 @@ const lista = (muda: Partial<PropsDaLista> = {}) =>
   renderToStaticMarkup(
     React.createElement(ListaDePessoas, {
       estado: "ok", pessoas: [pessoa], funil: "todos", temMais: false, carregandoMais: false, erroAoCarregarMais: false,
-      comBusca: false, comFiltro: false, selecionada: null, agora: new Date("2026-12-24T12:00:00Z"),
+      comBusca: false, comFiltro: false, semOrigem: false, selecionada: null, agora: new Date("2026-12-24T12:00:00Z"),
       aoAbrir: () => {}, aoTirarFiltro: () => {}, aoCarregarMais: () => {}, aoTentarDeNovo: () => {}, ...muda,
     } as PropsDaLista),
   );
@@ -45,6 +45,17 @@ test("lista: carregando, erro, vazio e busca sem resultado, cada um anunciado", 
   const comOsDois = lista({ pessoas: [], comBusca: true, comFiltro: true });
   assert.match(comOsDois, /Ninguém encontrado para essa busca com esse filtro\./);
   assert.match(comOsDois, /<button[^>]*>Procurar sem o filtro<\/button>/);
+});
+
+test("lista das vendas sem origem: diz a ordem e como marcar; vazia, diz onde está a venda sem telefone", () => {
+  const html = lista({ comFiltro: true, semOrigem: true });
+  assert.match(html, /Do maior valor para o menor\. Abra a pessoa, toque em “Origem” na venda mais antiga/);
+  assert.doesNotMatch(html, /sem telefone/);
+  assert.doesNotMatch(lista({ comFiltro: true }), /Do maior valor/);
+  const vazia = lista({ pessoas: [], comFiltro: true, semOrigem: true });
+  assert.match(vazia, /Ninguém com venda sem origem neste período\. Venda sem telefone não aparece aqui: marque em Vendas\./);
+  assert.doesNotMatch(vazia, /Do maior valor/);
+  assert.match(lista({ pessoas: [], comBusca: true, comFiltro: true, semOrigem: true }), /Ninguém encontrado para essa busca com esse filtro\./);
 });
 
 test("lista: nome hostil sai como texto, a linha é um botão e há mais para carregar", () => {

@@ -204,6 +204,7 @@ export function ClientesDaLoja() {
             erroAoCarregarMais={lista.erroAoCarregarMais}
             comBusca={naTela.q !== ""}
             comFiltro={naTela.filtro !== "todos"}
+            semOrigem={naTela.filtro === "sem_origem"}
             selecionada={filtros.pessoa}
             agora={agora}
             aoAbrir={(pessoa) => mudar({ pessoa })}

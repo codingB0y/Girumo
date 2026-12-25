@@ -7,7 +7,7 @@ import { formatPhoneBR } from "@/lib/phone";
 // Dinheiro de uma pessoa vai com centavos: é o valor do pedido dela, não um total grande.
 import { contagem, custo as reais } from "@/lib/resultados/anuncios-tela";
 import { periodoDoAtalho, type AtalhoDoPeriodo } from "@/lib/resultados/periodo-anuncios";
-import type { OrigemDeclarada } from "@/lib/vendas/tipos";
+import { ORIGENS_DECLARADAS, type OrigemDeclarada } from "@/lib/vendas/tipos";
 
 import { textoDaChave } from "./ajustes";
 import { FUNIS_PRONTOS } from "./funis";
@@ -66,6 +66,10 @@ export const FILTRO_DA_SACOLA: FiltroDePessoas = parou(
 export const enderecoDeQuemParou = (atalho: AtalhoDoPeriodo, funil: ChaveDoFunil, indiceDaFaixa: number): string =>
   enderecoDeClientes({ atalho, funil, filtro: parou(indiceDaFaixa), pessoa: null });
 
+/** O link de "Marcar a origem". Sempre a loja toda: quem comprou sem visita medida não está em funil nenhum. */
+export const enderecoDosSemOrigem = (atalho: AtalhoDoPeriodo): string =>
+  enderecoDeClientes({ atalho, funil: "todos", filtro: "sem_origem", pessoa: null });
+
 export type ChipDeClientes = { rotulo: string; ativo: boolean; muda: { filtro: FiltroDePessoas; funil: ChaveDoFunil } };
 
 export function chipsDeClientes(f: Pick<FiltrosDeClientes, "funil" | "filtro">): ChipDeClientes[] {
@@ -100,14 +104,17 @@ export function nomeDaPessoa(p: { nome: string | null; telefone: string | null; 
 
 type DeOndeVeio = { canal: string | null; campanha: string | null; tipo: TipoDaEntrada | null; anuncio?: string | null; palavra?: string | null };
 
-/** "Instagram · Natal · anúncio “X” · Pago", sem repetir "Direto". `null` quando não há nada a dizer. */
+/**
+ * "Instagram · Natal · anúncio “X” · Pago", sem repetir "Direto". `null` quando não há nada a dizer. Com canal,
+ * "Outras origens" não acrescenta nada.
+ */
 function textoDaOrigem(o: DeOndeVeio): string | null {
   const partes = [
     o.canal,
     o.campanha,
     o.anuncio ? `anúncio “${o.anuncio}”` : null,
     o.palavra ? `buscou “${o.palavra}”` : null,
-    o.tipo ? NOME_DO_TIPO[o.tipo] : null,
+    o.tipo && !(o.tipo === "indefinido" && o.canal) ? NOME_DO_TIPO[o.tipo] : null,
   ].filter((p): p is string => Boolean(p));
   return [...new Set(partes)].join(" · ") || null;
 }
@@ -328,7 +335,8 @@ export function linhaDoTempo(ficha: FichaDaPessoa): EventoDaLinha[] {
 // ── Resumo ─────────────────────────────────────────────────────────────────
 
 export type ResumoDaPessoa = {
-  conheceu: { valor: string; em: string | null };
+  /** `contada`: foi a cliente que disse, numa venda sem visita medida antes. */
+  conheceu: { valor: string; em: string | null; contada?: true };
   chegou: { valor: string; em: string | null };
   comprou: { valor: string; nota: string };
 };
@@ -339,15 +347,21 @@ export function resumoDaPessoa(ficha: FichaDaPessoa): ResumoDaPessoa {
   const maisAntiga = ficha.visitas
     .filter((v) => v.medida)
     .sort((a, b) => Date.parse(a.em) - Date.parse(b.em))[0];
+  const contada = ficha.pedidos
+    .filter((p) => ORIGENS_DECLARADAS.some((o) => o === p.contada))
+    .sort((a, b) => Date.parse(a.em) - Date.parse(b.em))[0];
+  const contouAntes = contada && (!maisAntiga || Date.parse(contada.em) < Date.parse(maisAntiga.em));
   const ultimoPedido = ficha.pedidos
     .filter((p) => p.situacao !== "cancelada")
     .sort((a, b) => Date.parse(b.em) - Date.parse(a.em))[0];
   const pagos = ficha.pedidos.filter((p) => p.situacao === "paga");
   const centavos = pagos.reduce((s, p) => s + Math.round(p.valor * 100), 0);
   return {
-    conheceu: maisAntiga
-      ? { valor: textoDaOrigem({ ...maisAntiga, anuncio: null, palavra: null, tipo: null }) ?? "Direto", em: maisAntiga.em }
-      : { valor: NAO_SABEMOS, em: null },
+    conheceu: contouAntes
+      ? { valor: ROTULOS_DE_ORIGEM[contada.contada as OrigemDeclarada], em: null, contada: true }
+      : maisAntiga
+        ? { valor: textoDaOrigem({ ...maisAntiga, anuncio: null, palavra: null, tipo: null }) ?? "Direto", em: maisAntiga.em }
+        : { valor: NAO_SABEMOS, em: null },
     chegou: ultimoPedido
       ? { valor: origemDoPedido(ultimoPedido)?.texto ?? NAO_SABEMOS, em: ultimoPedido.em }
       : { valor: NAO_SABEMOS, em: null },

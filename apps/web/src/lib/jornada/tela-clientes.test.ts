@@ -5,7 +5,7 @@ import { FUNIS_PRONTOS } from "./funis";
 import { lerBuscaDePessoas, lerFicha, lerPaginaDePessoas } from "./pessoas";
 import {
   AVISO_DE_ESQUECER, AVISO_DE_UNIR, chipsDeClientes, comoSabeQueEAMesma, confirmouEsquecer, corpoDaLista, enderecoDeClientes,
-  enderecoDeQuemParou, FILTRO_DA_SACOLA, lerFiltrosDeClientes, linhaDaLista, linhaDoTempo, nomeDaPessoa, PALAVRA_DA_CERTEZA,
+  enderecoDeQuemParou, enderecoDosSemOrigem, FILTRO_DA_SACOLA, lerFiltrosDeClientes, linhaDaLista, linhaDoTempo, nomeDaPessoa, PALAVRA_DA_CERTEZA,
   porQueDaVia, resumoDaPessoa,
   achadasParaUnir, avisoDoTeto,
 } from "./tela-clientes";
@@ -52,6 +52,8 @@ test("chips: os cinco de sempre, o da sacola leva ao funil da loja e o do cone g
   assert.deepEqual([cone[5].rotulo, cone[5].ativo, cone[5].muda.funil], ["Pararam em “foram para o grupo”", true, "vip"]);
   assert.equal(chipsDeClientes(ler("funil=f_meu&filtro=parou_1"))[5].rotulo, "Pararam em “visitaram”");
   assert.equal(enderecoDeQuemParou("30d", "vip", 2), "/painel/resultados/clientes?funil=vip&filtro=parou_3");
+  assert.equal(enderecoDosSemOrigem("30d"), "/painel/resultados/clientes?filtro=sem_origem");
+  assert.equal(enderecoDosSemOrigem("7d"), "/painel/resultados/clientes?periodo=7d&filtro=sem_origem");
 });
 
 const PESSOA = {
@@ -65,6 +67,9 @@ test("linha da lista: nome, origem, valor e situação, tudo texto puro", () => 
   assert.deepEqual(linhaDaLista(pessoa(), "todos"), {
     nome: "<b>Cliente Exemplo</b>", origem: "Instagram · Natal · Pago", valor: "R$\u00a0100,00", situacao: "Comprou",
   });
+  // Clique da Meta sem dizer se era anúncio: o canal basta. Sem canal, sobra o tipo.
+  assert.equal(linhaDaLista(pessoa({ tipo: "indefinido", canal: "Meta" }), "todos").origem, "Meta · Natal");
+  assert.equal(linhaDaLista(pessoa({ tipo: "indefinido", canal: null, campanha: null }), "todos").origem, "Outras origens");
   assert.equal(nomeDaPessoa(pessoa({ nome: " " })), "+55 11 90000-0000");
   assert.equal(nomeDaPessoa(pessoa({ nome: null, telefone: null })), "Visitante sem nome · 7K3F2");
   assert.equal(nomeDaPessoa(pessoa({ nome: null, telefone: null, codigo: null })), "Visitante sem nome");
@@ -202,6 +207,18 @@ test("resumo: conheceu pela visita medida mais antiga, chegou pelo pedido mais n
   assert.deepEqual(r.comprou, { valor: "R$\u00a00,30", nota: "2 pedidos pagos" });
   const nada = resumoDaPessoa(ficha({ visitas: [], pedidos: [] }));
   assert.deepEqual([nada.conheceu.valor, nada.chegou.valor, nada.comprou.valor], ["Não sabemos", "Não sabemos", "Ainda não"]);
+});
+
+test("resumo: o que a cliente contou responde como ela conheceu a loja, se a compra é de antes da primeira visita", () => {
+  const em = (dia: string) => `2026-12-${dia}T10:00:00+00:00`;
+  const conheceu = (visitas: unknown[], ...pedidos: Record<string, unknown>[]) =>
+    resumoDaPessoa(ficha({ visitas, pedidos: pedidos.map((p) => pedido(p)) })).conheceu;
+  const indicada = { em: em("01"), contada: "indicacao" };
+  assert.deepEqual(conheceu([], { em: em("09") }, { em: em("05"), contada: "outro" }, indicada), { valor: "Indicação", em: null, contada: true });
+  assert.equal(conheceu([visita({ em: em("02") })], indicada).valor, "Indicação");
+  assert.equal(conheceu([visita({ em: em("02") })], { ...indicada, em: em("08") }).valor, "Instagram · Natal");
+  assert.equal(conheceu([], { em: em("01"), contada: "ja_era_cliente" }).valor, "Já era cliente");
+  assert.equal(conheceu([], { em: em("01"), contada: "constructor" }).valor, "Não sabemos");
 });
 
 test("como sabe que é a mesma pessoa: sem repetir, e visita sem ligação não entra", () => {

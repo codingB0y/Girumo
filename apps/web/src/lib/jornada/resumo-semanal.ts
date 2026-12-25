@@ -8,7 +8,7 @@ import { contagem, dinheiro, inteiro, HREF_INTEGRACAO_DO_SITE } from "@/lib/resu
 import { somarDias, type Periodo } from "@/lib/resultados/periodo-anuncios";
 
 import type { LinhaDoCorte, RelatorioDaJornada } from "./relatorio";
-import { enderecoDeQuemParou } from "./tela-clientes";
+import { enderecoDeQuemParou, enderecoDosSemOrigem } from "./tela-clientes";
 import { NOME_DO_TIPO } from "./tela-funil";
 
 /** De segunda a domingo da última semana que já acabou, no dia de São Paulo. */
@@ -32,7 +32,7 @@ export function nomeDaSemana({ de, ate }: Periodo): string {
 }
 
 export type AcaoId =
-  | "etiqueta" | "codigo" | "semana_boa" | "sem_pagamento" | "falam_nao_compram" | "chegam_nao_falam" | "poucas_visitas";
+  | "etiqueta" | "sem_origem" | "semana_boa" | "sem_pagamento" | "falam_nao_compram" | "chegam_nao_falam" | "poucas_visitas";
 
 export type ResumoDaSemana = {
   vendido: number;
@@ -95,9 +95,9 @@ function maiorPerda(faixas: RelatorioDaJornada["faixas"]): { passo: number; text
   };
 }
 
-/** O corte separa a mesma rede em paga e orgânica, com o mesmo nome: o tipo vai junto. */
+/** O corte separa a mesma rede em paga e orgânica, com o mesmo nome: o tipo vai junto, quando se sabe qual é. */
 function detalheDaOrigem(l: LinhaDoCorte): string | null {
-  if (l.detalhe || !l.tipo) return l.detalhe;
+  if (l.detalhe || !l.tipo || l.tipo === "indefinido") return l.detalhe;
   const tipo = NOME_DO_TIPO[l.tipo].toLocaleLowerCase("pt-BR");
   return tipo === l.nome.toLocaleLowerCase("pt-BR") ? null : tipo === "grupo e whatsapp" ? "grupo e WhatsApp" : tipo;
 }
@@ -143,11 +143,11 @@ function escolherAcao(
   const semOrigem = r.tipos.find((t) => t.tipo === "sem")?.valor ?? 0;
   if (r.pagos >= MINIMO && semOrigem / r.vendido >= PARTE_SEM_ORIGEM) {
     return {
-      id: "codigo",
+      id: "sem_origem",
       texto:
-        "Amanhã, peça à cliente o código que vem na mensagem dela e anote na venda. No Bling, ele vai nas observações internas do pedido.",
-      rotulo: "Abrir vendas",
-      href: "/painel/vendas",
+        "Amanhã, marque de onde vieram as vendas sem origem, começando pela maior. Nas próximas, copie o código que vem na mensagem da cliente: no Bling, ele vai nas observações internas do pedido.",
+      rotulo: "Marcar a origem",
+      href: enderecoDosSemOrigem("30d"),
     };
   }
   if (r.pagos >= MINIMO && r.anterior.pagos >= MINIMO && r.vendido >= ALTA_DA_SEMANA_BOA * r.anterior.vendido) {
