@@ -320,11 +320,11 @@ test("produto que o site desenha depois do carregamento", async ({ page }) => {
 });
 
 test("vídeo: 3 segundos, metade e fim, uma vez cada; vídeo de fundo não conta", async ({ page }) => {
-  c.por(`${LOJA}/video`, `<video id="v"></video><video id="fundo" autoplay muted loop></video>`);
+  c.por(`${LOJA}/video`, `<video id="v"></video><video id="fundo" autoplay muted loop></video><video id="laco" muted loop></video>`);
   await page.goto(`${LOJA}/video`);
   await ligada(page);
   await page.evaluate(() => {
-    for (const id of ["fundo", "v"]) {
+    for (const id of ["fundo", "laco", "v"]) {
       const v = document.getElementById(id) as HTMLVideoElement;
       let t = 0;
       Object.defineProperty(v, "duration", { get: () => 20 });
