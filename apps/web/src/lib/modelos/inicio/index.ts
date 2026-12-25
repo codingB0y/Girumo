@@ -17,7 +17,7 @@ import { esteira } from "../catalogo";
 import { agruparPorProduto, linhaDoSku, pecasDe, porCategoria, reais, type Cartao } from "../catalogo/produtos";
 import { botao, chatDaPagina, dadosDoVideo } from "../chat-na-pagina";
 import { trocarLoja } from "../contexto";
-import { acabou, atalhosDaLoja, avisos, campo, foto, modeloLoja, pedir, PROMESSA, topo, type Ancoras } from "../loja";
+import { acabou, atalhosDaLoja, avisos, campo, CAMPO_TEXTO_GAVETA, foto, modeloLoja, pedir, PROMESSA, topo, type Ancoras } from "../loja";
 import { prateleirasDaLoja } from "../loja/prateleiras";
 import {
   ancora, destinoDoLink, imagemDaFoto, imagemDoProduto, itens, ligado, linkDoCartao, parte, produtosDoCampo, texto, textoCru,
@@ -448,6 +448,7 @@ export const modeloInicio: Modelo = {
         {
           ...lista("menu", "Menu", 6, [
             campo("texto", "Nome", 30, {}),
+            CAMPO_TEXTO_GAVETA,
             {
               id: "destino", nome: "Leva para", tipo: "escolha",
               opcoes: [

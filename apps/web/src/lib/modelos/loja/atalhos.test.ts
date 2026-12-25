@@ -3,12 +3,13 @@ import { test } from "node:test";
 
 import { lerVitrine } from "@/lib/stores/store-products";
 
+import { camposDoModelo } from "../campos";
 import { montarContexto, type EntradaDoContexto } from "../contexto";
 import { modeloInicio } from "../inicio";
 import { lerMarca } from "../marca";
 import { modeloProduto } from "../produto";
 import type { LojaNoAr, Modelo, ProdutoNaPagina } from "../tipos";
-import { atalhosDaLoja } from "./index";
+import { atalhosDaLoja, modeloLoja } from "./index";
 
 const sku = (id: string, temEstoque = true): ProdutoNaPagina => ({
   sku: id, produto: id, nome: `Peça ${id}`, slug: `peca-${id}`, preco: 100, precoPromocional: null, temEstoque,
@@ -69,3 +70,25 @@ test("com os produtos das prateleiras lidos à parte, são eles que dizem o que 
   const c = contexto(modeloProduto, { produtos: [sku("1")], produtosDaLoja: [sku("3")] });
   assert.deepEqual(atalhosDaLoja(c).map((a) => a.nome), ["Frio"]);
 });
+
+const MENU = [
+  { texto: "Novo", destino: "topo", texto_gaveta: "Acabou de chegar <hoje>" },
+  { texto: "Contato", destino: "link", link: { tipo: "url", url: "https://exemplo.com.br" }, texto_gaveta: "  " },
+];
+
+for (const modelo of [modeloLoja, modeloProduto, modeloInicio]) {
+  test(`${modelo.id}: o nome do menu do celular vale só na gaveta; em branco, vale o curto`, () => {
+    const conteudo = { ...modelo.exemplo, menu: MENU };
+    const html = modelo.corpo(contexto(modelo, { conteudo }));
+    const g = /<nav class="cab-gaveta"[\s\S]*?<\/nav>/.exec(html)![0];
+    const topo = /<nav class="cab-links"[\s\S]*?<\/nav>/.exec(html)![0];
+    assert.match(g, />Acabou de chegar &lt;hoje&gt; <i/);
+    assert.match(g, />Contato<\/a>/);
+    assert.match(topo, />Novo<\/a>/);
+    assert.doesNotMatch(topo, /Acabou de chegar/);
+    const lido = camposDoModelo(modelo).find((f) => f.id === "menu");
+    assert.ok(lido?.tipo === "lista");
+    const campo = lido.item.find((f) => f.id === "texto_gaveta");
+    assert.ok(campo?.tipo === "texto" && campo.max === 40 && campo.opcional && campo.nome === "Nome no menu do celular");
+  });
+}

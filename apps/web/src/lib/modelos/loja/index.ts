@@ -143,18 +143,24 @@ export function atalhosDaLoja(c: ContextoDaPagina): Atalho[] {
     .map((p) => ({ nome: trocarLoja(p.nome, c.marca), href: `${c.endereco(caminho)}#${p.id}` }));
 }
 
+/** Só o menu do celular usa: o do computador fica com o nome curto. */
+export const CAMPO_TEXTO_GAVETA: Campo = { id: "texto_gaveta", nome: "Nome no menu do celular", ajuda: "Em branco, vale o nome de cima.", tipo: "texto", max: 40, opcional: true };
+
+type LinkDoMenu = (classe: string, sufixo: string, noCelular?: boolean) => string;
+
 /** Um item do menu: âncora desta página (some se a parte não existe) ou o campo `link`. */
-function itemDoMenu(c: ContextoDaPagina, i: ItemDeLista, a: Ancoras): ((classe: string, sufixo: string) => string) | null {
+function itemDoMenu(c: ContextoDaPagina, i: ItemDeLista, a: Ancoras): LinkDoMenu | null {
   const nome = texto(i, "texto");
   const destino = textoCru(i, "destino") || "link";
   if (!nome) return null;
+  const rotulo = (noCelular?: boolean) => (noCelular && textoCru(i, "texto_gaveta").trim() ? texto(i, "texto_gaveta") : nome);
   if (destino !== "link") {
     const alvo = destino === "topo" ? "topo" : destino === "produtos" && a.produtos ? "destaque" : destino === "loja" && a.loja ? "loja" : destino === "duvidas" && a.duvidas ? "duvidas" : "";
-    return alvo ? (classe, sufixo) => `<a${classe ? ` class="${classe}"` : ""} href="#${alvo}">${nome}${sufixo}</a>` : null;
+    return alvo ? (classe, sufixo, noCelular) => `<a${classe ? ` class="${classe}"` : ""} href="#${alvo}">${rotulo(noCelular)}${sufixo}</a>` : null;
   }
   const link = valorDe(i, "link") as ValorDeLink | null;
   if (!link || (c.modo !== "previa" && !destinoDoLink(c, link))) return null;
-  return (classe, sufixo) => ancora(c, link, classe ? { classe } : {}, `${nome}${sufixo}`);
+  return (classe, sufixo, noCelular) => ancora(c, link, classe ? { classe } : {}, `${rotulo(noCelular)}${sufixo}`);
 }
 
 /** `falar`: o botão de conversa de quem tem outro jeito de abrir (o chat, no Início); `rotulo` é o nome do de cima. */
@@ -170,8 +176,8 @@ export function topo(
     ? a.atalhos.map((x) => `<li><a${c.modo === "previa" ? "" : ` href="${escapeHtml(x.href)}"`}>${escapeHtml(x.nome)}</a></li>`).join("")
     : a.prateleiras.filter((p) => p.menu).map((p) => `<li><a href="#${p.id}">${p.menu}</a></li>`).join("");
   const gaveta =
-    (primeiro ? primeiro("cab-forte", ' <i aria-hidden="true">→</i>') : "") + (atalhos ? `<ul>${atalhos}</ul>` : "") +
-    resto.map((i) => i("", "")).join("") +
+    (primeiro ? primeiro("cab-forte", ' <i aria-hidden="true">→</i>', true) : "") + (atalhos ? `<ul>${atalhos}</ul>` : "") +
+    resto.map((i) => i("", "", true)).join("") +
     falar("cab-zap-largo", `${ICONE_DO_WHATSAPP}<span>${texto(c.conteudo, "botao_menu")}</span>`);
   const nome = escapeHtml(c.marca.nome);
   // O cabeçalho é pintado com a cor principal (também no Produto e no Início, que usam este).
@@ -516,6 +522,7 @@ export const modeloLoja: Modelo = {
           id: "menu", nome: "Menu", ajuda: "O primeiro fica em destaque. As prateleiras entram sozinhas.", tipo: "lista", min: 0, max: 6, opcional: true,
           item: [
             campo("texto", "Nome", 30, {}),
+            CAMPO_TEXTO_GAVETA,
             {
               id: "destino", nome: "Leva para", tipo: "escolha",
               opcoes: [
