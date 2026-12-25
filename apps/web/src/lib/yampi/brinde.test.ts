@@ -95,13 +95,44 @@ test("cron: pula o produto esgotado, grava o próximo e só conta", async () => 
   const { d, gravados } = deps();
   const r = await executarCronBrindes(d, ["loja-a"]);
   assert.deepEqual(gravados, [{ sku: "70", nome: "Meia Exemplo", foto: null, minimo: 100, ate: "2026-12-31", conta: "loja" }]);
-  assert.deepEqual(r, { lidos: 1, comBrinde: 1, falhas: 0, ignorados: {} });
+  assert.deepEqual(r, { lidos: 1, comBrinde: 1, falhas: 0, ignorados: { produto: 1 } });
 });
 
 test("cron: brinde que sumiu na Yampi é apagado", async () => {
   const { d, gravados } = deps({ buscar: async () => ({ data: [] }) });
   assert.equal((await executarCronBrindes(d, ["loja-a"])).comBrinde, 0);
   assert.deepEqual(gravados, [null]);
+});
+
+test("cron: regra que a página não mostra deixa o motivo e a forma dos campos, nunca o valor", async () => {
+  const estranha = brinde({
+    name: "Meia Secreta", min_amount: 4321, expires_at: "31/12/2026 23:59", customer_group_id: 77,
+    created_at: { date: "2026-12-01 10:00:00.000000", timezone: "America/Sao_Paulo" }, payment_methods: ["pix"],
+  });
+  const { d, gravados } = deps({ buscar: async () => ({ data: [estranha, brinde({ resource_id: 1 })] }) });
+  const r = await executarCronBrindes(d, ["loja-a"]);
+  assert.deepEqual(r, { lidos: 1, comBrinde: 0, falhas: 0, ignorados: { restricao: 1, produto: 1 } });
+  assert.deepEqual(gravados, [{
+    recusados: [
+      {
+        motivo: "restricao",
+        campos: [
+          "id:numero", "active:true", "store_id:numero", "start_at:9999-99-99 99:99:99", "expires_at:99/99/9999 99:99",
+          "rule:products_amount", "min_amount:numero", "resource_type:product", "resource_id:numero", "customer_group_id:numero",
+          "created_at:{date,timezone}", "payment_methods:lista",
+        ],
+      },
+      { motivo: "produto", campos: ["product"] },
+    ],
+  }]);
+  assert.doesNotMatch(JSON.stringify(gravados), /Secreta|4321|77|pix/);
+  // Para a página, é loja sem brinde.
+  assert.equal(brindeValendo({ gift: gravados[0], lidoEm: new Date(AGORA).toISOString(), conta: "loja" }, AGORA), null);
+});
+
+test("o texto formatado de um campo conhecido não é restrição", () => {
+  assert.equal(ler(brinde({ min_amount_formated: "R$ 100,00", formated_expires_at: "31/12/2026" })).candidatos.length, 1);
+  assert.equal(ler(brinde({ limit_formated: "1 por cliente" })).candidatos.length, 0);
 });
 
 test("cron: falha conta à parte, não grava e não para as outras", async () => {
