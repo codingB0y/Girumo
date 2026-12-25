@@ -264,15 +264,46 @@ export function pedir(c: ContextoDaPagina, p: ProdutoNaPagina, nome: string): st
 
 export const acabou = (c: ContextoDaPagina) => `<p class="acabou">${texto(c.conteudo, "esgotado") || "Acabou"}</p>`;
 
-/** Os botões de um SKU: comprar direto e pôr na sacola; sem pagamento, a conversa; sem estoque, o aviso. */
+/** A conversa do produto esgotado, no lugar da compra; "" sem o nome do botão ou sem WhatsApp. */
+export function perguntarReposicao(c: ContextoDaPagina, p: { sku: string }, nome: string, rotulo = texto(c.conteudo, "botao_esgotado")): string {
+  if (!rotulo) return "";
+  const mensagem = textoCru(c.conteudo, "mensagem_esgotado").replaceAll("{produto}", () => nome).replaceAll("{codigo}", () => p.sku);
+  const a = zap(c, "btn zap", `${ICONE_DO_WHATSAPP}<span>${rotulo}</span>`, mensagem);
+  return a.replace("<a", () => `<a data-girumo-produto="${escapeHtml(p.sku)}"`);
+}
+
+/** O botão da reposição está em uso: a loja escreveu o nome dele e tem WhatsApp. */
+export const temReposicao = (c: ContextoDaPagina): boolean => perguntarReposicao(c, { sku: "" }, "") !== "";
+
+const FAIXAS_DO_CARIMBO = [[1, "carimbo_um"], [5, "carimbo_ultimos"], [15, "carimbo_restam"], [Infinity, "carimbo_prontos"]] as const;
+
+/**
+ * O carimbo da etiqueta, já escapado. Sem número de estoque, ou sem texto na faixa, não há. O do esgotado repete o aviso
+ * e só vale com o botão da reposição: sem ele, o aviso no lugar dos botões já diz.
+ */
+export function carimboDe(c: ContextoDaPagina, estoque: number | null | undefined, temEstoque: boolean): { html: string; texto: string } {
+  let dito = "";
+  let nivel = "";
+  if (typeof estoque === "number" && !temEstoque) {
+    if (temReposicao(c)) [dito, nivel] = [texto(c.conteudo, "esgotado") || "Acabou", "zero"];
+  } else if (typeof estoque === "number" && estoque > 0) {
+    const faixa = FAIXAS_DO_CARIMBO.find(([ate]) => estoque <= ate)!;
+    dito = texto(c.conteudo, faixa[1]).replaceAll("{n}", String(estoque));
+    if (faixa[1] === "carimbo_prontos") nivel = "ok";
+  }
+  return { texto: dito, html: dito ? `<p class="carimbo"${nivel ? ` data-nivel="${nivel}"` : ""}>${dito}</p>` : "" };
+}
+
+const linhaDeBotoes = (botoes: string) => (botoes ? `<div class="par-compra">${botoes}</div>` : "");
+
+/** Os botões de um SKU: comprar direto e pôr na sacola; sem pagamento, a conversa; sem estoque, a reposição ou o aviso. */
 function botoesDoSku(c: ContextoDaPagina, p: ProdutoNaPagina, nome: string): string {
-  if (!p.temEstoque) return acabou(c);
+  if (!p.temEstoque) return linhaDeBotoes(perguntarReposicao(c, p, nome)) || acabou(c);
   const direto = comprar(c, p.sku, { classe: "btn", direto: true }, texto(c.conteudo, "botao_comprar"));
   const sacola = direto
     ? comprar(c, p.sku, { classe: "add" }, `${ICONE_DA_SACOLA}<i aria-hidden="true">+</i><span class="sr">Adicionar ${escapeHtml(nome)}</span>`)
     : "";
-  const botoes = direto ? direto + sacola : pedir(c, p, nome);
-  return botoes ? `<div class="par-compra">${botoes}</div>` : "";
+  return linhaDeBotoes(direto ? direto + sacola : pedir(c, p, nome));
 }
 
 /** Como um produto de vários SKUs se vende: pagamento, conversa ou nada. */
@@ -288,7 +319,8 @@ const botaoDoZap = (c: ContextoDaPagina, abre: string) =>
 /** O cartão de um produto com vários SKUs: os botões abrem a janela de tamanhos. */
 function botoesDoCartao(c: ContextoDaPagina, i: Item): string {
   if (i.skus.length === 1) return botoesDoSku(c, i.skus[0], i.cartao.nome);
-  if (!i.cartao.temEstoque) return acabou(c);
+  // Acabou em todos os tamanhos: uma pergunta só, pelo produto.
+  if (!i.cartao.temEstoque) return linhaDeBotoes(perguntarReposicao(c, i.cartao, i.cartao.nome)) || acabou(c);
   const jeito = comoVende(c, i);
   const abre = `type="button" popovertarget="e-${i.n}"`;
   if (jeito === "paga") {
@@ -325,7 +357,7 @@ function janelasDo(c: ContextoDaPagina, i: Item): string {
     const abre = `type="button" popovertarget="e-${n}"`;
     const jeito = i.skus.length > 1 ? comoVende(c, i) : "";
     const comprarNoVideo = !cartao.temEstoque
-      ? ""
+      ? perguntarReposicao(c, cartao, cartao.nome)
       : i.skus.length > 1
         ? jeito === "paga" ? `<button class="btn" ${abre}>${texto(c.conteudo, "botao_comprar")}</button>` : jeito ? botaoDoZap(c, abre) : ""
         : comprar(c, cartao.sku, { classe: "btn", direto: true }, texto(c.conteudo, "botao_comprar")) || pedir(c, i.skus[0], cartao.nome);
@@ -363,11 +395,13 @@ function cartaoDo(c: ContextoDaPagina, i: Item): string {
   const quantidade = texto(extra, "quantidade");
   const idades = escapeHtml(p.vitrine.idades ?? "");
   const linhas = [quantidade, idades].filter(Boolean).map((t) => `<span>${t}</span>`).join("<br>");
+  // Um cartão que junta vários tamanhos não tem um número só: carimba quando acabou tudo.
+  const estoque = i.skus.length === 1 ? i.skus[0]!.estoque : p.temEstoque ? null : i.skus.every((s) => typeof s.estoque === "number") ? 0 : null;
   const ver = texto(c.conteudo, "botao_ver");
   // Com a tira do último visto, o cartão diz de quem é: é por isto que a tira guarda e volta.
   const visto = temTira(c) && p.temEstoque ? `<span class="vc" id="${idDoCartao(n)}" data-visto-slug="${escapeHtml(p.slug)}"></span>` : "";
   return (
-    `<li class="cartao">${visto}${topo}<i class="fio" aria-hidden="true"></i><div class="tag">${selo}<h3>${nome}</h3>${linhas ? `<p class="qtd">${linhas}</p>` : ""}${preco(c, p, extra)}</div>` +
+    `<li class="cartao">${visto}${topo}<i class="fio" aria-hidden="true"></i><div class="tag">${selo}<h3>${nome}</h3>${linhas ? `<p class="qtd">${linhas}</p>` : ""}${preco(c, p, extra)}${carimboDe(c, estoque, p.temEstoque).html}</div>` +
     `${botoesDoCartao(c, i)}${ver ? ancora(c, { tipo: "produto", slug: p.slug }, { classe: "ver" }, ver) : ""}</li>`
   );
 }
@@ -507,6 +541,15 @@ export function rodape(c: ContextoDaPagina, trocas: Trocas): string {
   return parte(c, "rodape", { tag: "footer" }, `<div class="in">${linhas}</div>`);
 }
 
+/** Os carimbos do estoque, iguais nos dois modelos. */
+export const CAMPOS_DO_CARIMBO: readonly Campo[] = ([
+  ["carimbo_um", "Carimbo: última unidade"], ["carimbo_ultimos", "Carimbo: de 2 a 5 unidades"],
+  ["carimbo_restam", "Carimbo: de 6 a 15 unidades"], ["carimbo_prontos", "Carimbo: 16 unidades ou mais"],
+] as const).map(([id, nome]) => ({
+  id, nome, tipo: "texto", max: 24, opcional: true, ajuda: "{n} é a quantidade em estoque. Vazio: sem carimbo nesta faixa.",
+}));
+export const AJUDA_DO_BOTAO_ESGOTADO = "Abre o WhatsApp da loja perguntando quando volta. Vazio: só o aviso de esgotado.";
+
 export const campo = (id: string, nome: string, max: number, o: { promessa?: true; linhas?: number; opcional?: true } = { opcional: true }): Campo =>
   ({ id, nome, tipo: "texto", max, ...o });
 export const foto = (id: string, nome: string, proporcao: readonly [number, number], minimo: readonly [number, number]): Campo =>
@@ -625,6 +668,9 @@ export const modeloLoja: Modelo = {
         campo("botao_zap", "Botão sem pagamento (WhatsApp)", 30),
         { ...campo("mensagem_compra", "Mensagem sem pagamento", 200), ajuda: "{produto} e {codigo} são trocados pelos do produto." },
         campo("esgotado", "Aviso de esgotado", 24),
+        { ...campo("botao_esgotado", "Botão do produto esgotado", 30), ajuda: AJUDA_DO_BOTAO_ESGOTADO },
+        { ...campo("mensagem_esgotado", "Mensagem do esgotado", 200), ajuda: "{produto} e {codigo} são trocados pelos do produto." },
+        ...CAMPOS_DO_CARIMBO,
         campo("unidade", "Embaixo do preço", 30),
         campo("total_rotulo", "Antes do preço total", 30),
         {

@@ -227,12 +227,12 @@ test("produtos: falha ao carregar não parece catálogo vazio", () => {
 test("produtos: só os campos da página, `ativo` e `temLink` ficam no navegador", () => {
   const daPagina: ProdutoDoEditor = {
     ...PRODUTO("sku-1", "Conjunto azul"), produto: "1", preco: 59.9, precoPromocional: null, temEstoque: true,
-    categoria: null, ativo: true, temLink: false,
+    categoria: null, ativo: true, temLink: false, estoque: 4,
   };
-  const vindo = { ...daPagina, custo: 9.9, estoque: 4, atualizadoEm: "2026-12-24" };
+  const vindo = { ...daPagina, custo: 9.9, atualizadoEm: "2026-12-24" };
   const lido = lerRespostaDosProdutos(200, { produtos: [vindo, { nome: "sem sku" }] });
   assert.deepEqual(lido, [daPagina]);
-  assert.doesNotMatch(JSON.stringify(lido), /custo|"estoque"|atualizadoEm/);
+  assert.doesNotMatch(JSON.stringify(lido), /custo|atualizadoEm/);
   assert.deepEqual(lerRespostaDosProdutos(404, null), []);
   assert.equal(lerRespostaDosProdutos(500, null), null);
   assert.equal(lerRespostaDosProdutos(200, "<html>"), null);

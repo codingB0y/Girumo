@@ -57,7 +57,7 @@ test("leitura por SKUs: ProdutoNaPagina, na ordem pedida, sem custo mesmo se o b
   assert.deepEqual(r.map((p) => p.sku), ["102", "101"]);
   assert.deepEqual(r[1], {
     sku: "101", produto: "11", nome: "Conjunto Exemplo - P", slug: "conjunto-exemplo", preco: 100, precoPromocional: null,
-    temEstoque: true, fotos: [{ url: "https://images.yampi.me/a.jpg", alt: "Conjunto" }], categoria: "Conjuntos",
+    temEstoque: true, estoque: 2, fotos: [{ url: "https://images.yampi.me/a.jpg", alt: "Conjunto" }], categoria: "Conjuntos",
     vitrine: { resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null, nome: null, fotos: [] },
   });
   assert.equal(pedidos[0].url.searchParams.get("sku_id"), "in.(102,101,999)");
