@@ -69,7 +69,7 @@ test("item sem produtos e sem categoria não aparece, e a publicação avisa", (
     { modelo: modeloCatalogo, conteudo: { ...modeloCatalogo.exemplo, grupos }, escondidas: [] },
     { paginas: [], redirecionamentos: {}, produtos: null, produtosDoLink: null, whatsapp: true },
   );
-  assert.deepEqual(avisos.filter((a) => a.campo.startsWith("grupos.")).map((a) => a.campo), ["grupos.0"]);
+  assert.deepEqual(avisos.filter((a) => a.campo.startsWith("grupos.")).map((a) => a.campo), ["grupos.0.categoria"]);
 });
 
 test("cartão com quantidade · idades; sem ela, resumo · idades; a ficha guarda o resumo inteiro", () => {
@@ -78,4 +78,9 @@ test("cartão com quantidade · idades; sem ela, resumo · idades; a ficha guard
   assert.equal(linha("1"), "30 peças · 2 a 8");
   assert.equal(linha("2"), "resumo do 2 · 2 a 8");
   assert.match(html, /<h3 id="t-kit-exemplo-1">Kit Exemplo 1<\/h3><p>resumo do 1 · 2 a 8<\/p>/);
+});
+
+test("o endereço do grupo não muda quando os produtos da categoria de mesmo nome entram nele; nome em branco não vale", () => {
+  const todos = { grupos: [{ chip: "Vestidos", produtos: ["3"] }, { chip: "  ", titulo: "Novidades", produtos: ["1"] }] };
+  assert.deepEqual(chips(catalogo(todos).html).map((c) => c[0]), ["", "/vestidos-2", "/novidades", "/conjuntos", "/outros"]);
 });

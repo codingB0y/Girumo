@@ -16,8 +16,8 @@
 
 - `grupos[].produtos` (SKUs, opcional): com ele a `categoria` não é usada. Os grupos vêm antes das categorias, na ordem da
   lista; o produto fica no primeiro que o escolheu; quem sobrou segue por categoria.
-- Endereço: `<catálogo>/<slug do chip, senão do título>`. Igual ao de outro grupo ou ao de categoria com produto fora dos
-  grupos ganha `-2`, `-3`.
+- Endereço: `<catálogo>/<slug do chip, senão do título>`. Igual ao de outro grupo ou ao de categoria de algum produto da
+  loja ganha `-2`, `-3`.
 - Item sem produtos e sem categoria não aparece; o editor e a publicação avisam (`precisaDeUm` no campo de lista).
 - `extras[].quantidade` (até 40): no cartão, `quantidade · idades`; sem ela, `resumo · idades`.
 
@@ -27,4 +27,7 @@
   as categorias pela Yampi, sem saber dos grupos.
 - O `sitemap.xml` não leva os endereços de categoria nem de grupo (já não levava).
 - O campo `produtos` do grupo não tem `papel`: ele só mostra o produto.
-- A linha de `extras` continua pedindo `pecas`.
+- A linha de `extras` continua pedindo `pecas`. A `quantidade` vale para as outras variações do produto, como na Loja.
+- O grupo guarda SKUs: se o SKU escolhido sai do catálogo ou é escondido, o produto sai do grupo (vai para a categoria),
+  mesmo com outras variações à venda.
+- Categoria nova na Yampi com o mesmo endereço de um grupo passa o grupo para `-2`.

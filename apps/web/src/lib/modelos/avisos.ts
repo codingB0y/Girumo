@@ -195,7 +195,8 @@ export function avisosDaPublicacao(
         return (valor as ItemDeLista[]).flatMap((item, i): Aviso[] => {
           const doItem = avisoDoItem(campo, item);
           return [
-            ...(doItem ? [{ parte, campo: `${caminho}.${i}`, nome: campo.nome, texto: doItem }] : []),
+            // O aviso leva ao primeiro campo que resolve: é nele que o editor põe o foco.
+            ...(doItem ? [{ parte, campo: `${caminho}.${i}.${campo.precisaDeUm!.campos[0]}`, nome: campo.nome, texto: doItem }] : []),
             ...andar(parte, campo.item, item, `${caminho}.${i}.`),
           ];
         });

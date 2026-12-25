@@ -36,21 +36,19 @@ function cartoesDaPagina(c: ContextoDaPagina): Cartao[] {
 
 const escolhidosDe = (item: ItemDeLista): string[] => (Array.isArray(item.produtos) ? (item.produtos as string[]) : []);
 const comTextos = (item: ItemDeLista, nome: string) =>
-  ({ nome, chip: textoCru(item, "chip") || nome, titulo: textoCru(item, "titulo") || nome, texto: textoCru(item, "texto") });
+  ({ nome, chip: textoCru(item, "chip").trim() || nome, titulo: textoCru(item, "titulo").trim() || nome, texto: textoCru(item, "texto") });
 
 /**
  * Os grupos que a loja montou (itens com produtos) e o endereço de cada um, na ordem da lista. O endereço sai do nome no
- * filtro, senão do título, e não repete o de outro grupo nem o de categoria com produto fora dos grupos. O estoque não
- * entra na conta: o endereço não muda quando um produto acaba.
+ * filtro, senão do título, e não repete o de outro grupo nem o de categoria de algum produto da página. Contam também os
+ * escolhidos e os esgotados: o endereço não muda quando um produto acaba ou entra num grupo.
  */
 function montados(c: ContextoDaPagina): { slug: string; item: ItemDeLista; nome: string; produtos: string[] }[] {
   const lista = itens(c, "grupos").filter((item) => escolhidosDe(item).length);
   if (!lista.length) return [];
-  const escolhidos = new Set(lista.flatMap(escolhidosDe));
-  const sobram = agruparPorProduto(c.produtos).filter((p) => !p.skus.some((s) => escolhidos.has(s)));
-  const usados = new Set(porCategoria(sobram).map((g) => g.slug));
+  const usados = new Set(porCategoria(agruparPorProduto(c.produtos)).map((g) => g.slug));
   return lista.map((item, i) => {
-    const nome = textoCru(item, "chip") || textoCru(item, "titulo") || textoCru(item, "categoria") || `Grupo ${i + 1}`;
+    const nome = ["chip", "titulo", "categoria"].map((id) => textoCru(item, id).trim()).find(Boolean) || `Grupo ${i + 1}`;
     const base = slugDaCategoria(nome);
     let slug = base;
     for (let n = 2; usados.has(slug); n++) slug = `${base}-${n}`;
@@ -372,7 +370,7 @@ export const modeloCatalogo: Modelo = {
           id: "grupos", nome: "Grupos e categorias",
           ajuda: "Monte um grupo escolhendo os produtos, ou escreva o nome de uma categoria da Yampi para dar ordem e texto a ela. Os grupos aparecem primeiro; o que ficar de fora aparece depois, por categoria.",
           tipo: "lista", min: 0, max: 30, opcional: true,
-          precisaDeUm: { campos: ["produtos", "categoria"], aviso: "Sem produtos e sem categoria, este item não aparece." },
+          precisaDeUm: { campos: ["categoria", "produtos"], aviso: "Sem produtos e sem categoria, este item não aparece." },
           item: [
             { id: "categoria", nome: "Categoria na Yampi", tipo: "texto", max: 80, opcional: true },
             { id: "produtos", nome: "Produtos do grupo", ajuda: "Com produtos escolhidos, a categoria não é usada.", tipo: "produtos", min: 0, max: 200, opcional: true },
