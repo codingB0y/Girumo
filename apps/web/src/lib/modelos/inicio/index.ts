@@ -20,7 +20,7 @@ import { trocarLoja } from "../contexto";
 import { acabou, avisos, campo, foto, modeloLoja, pedir, PROMESSA, topo, type Ancoras } from "../loja";
 import { prateleirasDaLoja } from "../loja/prateleiras";
 import {
-  ancora, destinoDoLink, imagemDaFoto, imagemDoProduto, itens, ligado, linkDoCartao, parte, produtosDoCampo, texto, textoCru,
+  ancora, destinoDoLink, imagemDaFoto, itens, ligado, linkDoCartao, parte, fotoDoCartao, produtosDoCampo, texto, textoCru, textoDaLinha, ligadoNaLinha,
 } from "../partes";
 import { escaparMarcas, marcasEmHtml, textoPuro } from "../rico/marcas";
 import { gavetaCompleta, PARTE_DA_GAVETA, SCRIPT_DA_GAVETA } from "../loja/gaveta";
@@ -87,13 +87,12 @@ const skusDe = (c: ContextoDaPagina, p: Cartao) => c.produtos.filter((x) => p.sk
 
 /** O que a loja disse a mais. Peças de outra variação não dividem este preço. */
 function extraDe(c: ContextoDaPagina, p: Cartao): ItemDeLista {
-  const linhas = itens(c, "extras");
-  const desta = linhaDoSku(linhas, p.sku);
-  const doProduto = desta ?? p.skus.map((s) => linhaDoSku(linhas, s)).find(Boolean) ?? null;
+  // Campo a campo: uma linha só com a foto não tira o que outra variação disse.
+  const skus = [p.sku, ...p.skus];
   return {
-    ...(desta ?? {}),
-    quantidade: textoCru(desta ?? {}, "quantidade") || textoCru(doProduto ?? {}, "quantidade"),
-    destaque: ligado(desta ?? {}, "destaque") || ligado(doProduto ?? {}, "destaque"),
+    ...(linhaDoSku(itens(c, "extras"), p.sku) ?? {}),
+    quantidade: textoDaLinha(c, skus, "quantidade"),
+    destaque: ligadoNaLinha(c, skus, "destaque"),
   };
 }
 
@@ -148,13 +147,13 @@ function preco(c: ContextoDaPagina, p: Cartao, extra: ItemDeLista): string {
 function cartaoVendido(c: ContextoDaPagina, p: Cartao): string {
   const extra = extraDe(c, p);
   const nome = escapeHtml(p.nome);
-  const foto = p.fotos[0]
-    ? imagemDoProduto({ url: p.fotos[0].url, alt: "" }, { carregamento: "lazy", largura: 480, altura: 853, sizes: "(min-width:860px) 353px, 42vw" })
-    : "";
+  const skus = [p.sku, ...p.skus];
+  const foto = fotoDoCartao(c, { skus, fotos: p.fotos }, { carregamento: "lazy", largura: 480, altura: 853, sizes: "(min-width:860px) 353px, 42vw" });
   const comLink = linkDoCartao(c, p.slug, { classe: "vend-foto" }, foto);
   // A foto repete o link do nome: fica fora do teclado e do leitor.
   const capa = comLink ? comLink.replace("<a", '<a tabindex="-1" aria-hidden="true"') : `<div class="vend-foto">${foto}</div>`;
-  const selo = p.vitrine.selo ? `<p class="vend-selo${ligado(extra, "destaque") ? " top" : ""}">${escapeHtml(p.vitrine.selo)}</p>` : "";
+  const doSelo = textoDaLinha(c, skus, "selo") || p.vitrine.selo;
+  const selo = doSelo ? `<p class="vend-selo${ligado(extra, "destaque") ? " top" : ""}">${escapeHtml(doSelo)}</p>` : "";
   const sobre = [texto(extra, "quantidade"), escapeHtml(p.vitrine.idades ?? "")].filter(Boolean).join(" · ");
   const titulo = linkDoCartao(c, p.slug, {}, nome) || nome;
   return `<li class="vend rv">${capa}<div class="vend-tag">${selo}<h4>${titulo}</h4>${sobre ? `<p class="vend-q">${sobre}</p>` : ""}` +
@@ -503,6 +502,8 @@ export const modeloInicio: Modelo = {
             { id: "produto", nome: "Produto", tipo: "produtos", min: 1, max: 1, papel: "dados" },
             campo("pecas", "Quantas peças vêm", 6),
             campo("quantidade", "Frase da quantidade", 60),
+            { ...foto("foto", "Foto do cartão nesta página", [4, 5], [480, 600]), ajuda: "Vazio: a primeira foto do produto." },
+            { ...campo("selo", "Selo nesta página", 40), ajuda: "No cartão daqui, no lugar do selo do produto." },
             { id: "destaque", nome: "Selo em destaque", tipo: "liga" },
           ]),
           ajuda: "Com o número de peças, aparece o preço de cada uma.",
