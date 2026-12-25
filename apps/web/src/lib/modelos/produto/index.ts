@@ -177,12 +177,15 @@ function porConjunto(p: Produto, de: (i: number) => string): string {
 }
 
 /** As marcas para um texto escrito uma vez: falta em um SKU à venda (em qualquer um, sem venda), falta no texto. */
-function marcasDaPagina(marcas: readonly Trocas[], p: Produto): Trocas {
+function marcasDaPagina(marcas: readonly Trocas[], p: Produto, escolheEsgotado: boolean): Trocas {
   const vale = (i: number) => !p.cartao.temEstoque || p.skus[i]!.temEstoque;
   return Object.fromEntries(
     Object.keys(marcas[0]!).map((k) => [
       k,
-      marcas.every((m, i) => !vale(i) || m[k]) ? porSku(p, (i) => marcas[vale(i) ? i : p.marcado]![k]!) : "",
+      // O esgotado que se escolhe mostra o que é dele; o que não se escolhe repete o marcado.
+      marcas.every((m, i) => !vale(i) || m[k])
+        ? porSku(p, (i) => (escolheEsgotado && marcas[i]![k]) || marcas[vale(i) ? i : p.marcado]![k]!)
+        : "",
     ]),
   );
 }
@@ -416,12 +419,15 @@ function conta(c: ContextoDaPagina, p: Produto, marcas: readonly Trocas[], daPag
     return `${ordinal(n, !daPaginaCrua || daPaginaCrua.toLowerCase() === "peça")} <em>${escapeHtml(daPaginaCrua)}</em>`;
   };
   const rotuloDo = (nome: string) => porSku(p, (i) => frase(c, nome, marcas[i]!));
-  return parte(c, "conta", { tag: "section", classe: "sec conta" },
+  const secao = parte(c, "conta", { tag: "section", classe: "sec conta" },
     `<div class="in">${olho ? `<span class="olho">${olho}</span>` : ""}${tag("h2", "", frase(c, "conta_titulo", daPagina))}${tag("p", ' class="lead"', frase(c, "conta_texto", daPagina))}` +
     `<div class="numeros">${numero("", rotuloDo("conta_sobra"), porSku(p, (i) => marcas[i]!.sobra!))}` +
     `${numero("", rotuloDo("conta_paga"), porSku(p, quandoSePaga))}` +
     `${numero(' class="alta"', texto(c.conteudo, "conta_lucro"), porSku(p, (i) => marcas[i]!.lucro!))}</div>` +
     `${porSku(p, (i) => tag("p", ' class="nota"', frase(c, "conta_nota", marcas[i]!)))}</div>`);
+  // O esgotado que se escolhe e não fecha a conta ficaria só com os rótulos.
+  const pergunta = temReposicao(c);
+  return porSku(p, (i) => (pergunta && !p.skus[i]!.temEstoque && !marcas[i]!.lucro ? "" : secao));
 }
 
 function prova(c: ContextoDaPagina, marcas: Trocas) {
@@ -495,7 +501,7 @@ function barra(c: ContextoDaPagina, p: Produto | null, marcas: readonly Trocas[]
       const brinde = brindeNaBarra(c, p, i);
       // Com carimbo, a linha é dele, com o brinde em seguida.
       const embaixo = carimbo
-        ? `<small><span>${carimbo}${brinde ? " ·" : ""}</span>${brinde ? ` ${brinde.replace(/^<small(.*)<\/small>$/, "<span$1</span>")}` : ""}</small>`
+        ? `<small><span class="do-carimbo">${carimbo}${brinde ? " ·" : ""}</span>${brinde ? ` ${brinde.replace(/^<small(.*)<\/small>$/, "<span$1</span>")}` : ""}</small>`
         : tag("small", "", texto_) + brinde;
       return `<div class="in"><div class="pr"><b>${titulo}</b>${embaixo}</div>${botaoCurto(c, p, i)}</div>`;
     }));
@@ -676,7 +682,7 @@ export const modeloProduto: Modelo = {
   corpo(c) {
     const p = produtoDaPagina(c);
     const marcas = p ? p.skus.map((_s, i) => marcasDo(c, p, i)) : [];
-    const daPagina: Trocas = p ? marcasDaPagina(marcas, p) : { loja: escapeHtml(c.marca.nome || "nossa loja") };
+    const daPagina: Trocas = p ? marcasDaPagina(marcas, p, temReposicao(c)) : { loja: escapeHtml(c.marca.nome || "nossa loja") };
     const todas = p ? [...new Set(p.skus.flatMap((s) => s.fotos.map((f) => f.url)))] : [];
     // O nome do produto entra na mensagem dos botões de conversa.
     const nome = p?.cartao.nome ?? "";

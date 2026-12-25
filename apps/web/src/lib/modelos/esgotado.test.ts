@@ -122,7 +122,7 @@ test("Produto esgotado: linha de cima, botão na capa, no fim, na barra e no ví
   assert.doesNotMatch(capa, /data-sacola|data-frete-sku|linha-brinde/);
   assert.match(parte(h, "fim"), /Perguntar quando volta/);
   assert.match(barra(h), /<span>Quando volta\?<\/span>/);
-  assert.match(barra(h), /<small><span>Acabou<\/span><\/small>/);
+  assert.match(barra(h), /<small><span class="do-carimbo">Acabou<\/span><\/small>/);
   assert.match(h.slice(h.indexOf('id="v-kit"')), /<span>Quando volta\?<\/span>/);
   assert.ok(mensagens(capa).includes("Volta o Kit Teste 101 (101)?"));
   const curto = produto({ produtos: [sku("101", 0)], conteudo: { ...ESCRITOS, botao_esgotado_curto: "" } });
@@ -146,7 +146,7 @@ test("Produto com dois tamanhos: o esgotado se escolhe e pergunta; o outro segue
   assert.match(capa, /<g-v data-v="v-m">[\s\S]*?data-sacola-direto/);
   assert.match(capa, /<g-v data-v="v-p" hidden><p class="status"><i aria-hidden="true"><\/i><span>Sem unidades agora/);
   assert.deepEqual(carimbos(capa), [["Acabou", "zero"], ["Últimas 4", ""]]);
-  assert.match(barra(h), /<small><span>Últimas 4<\/span><\/small>/);
+  assert.match(barra(h), /<small><span class="do-carimbo">Últimas 4<\/span><\/small>/);
   // Sem o botão da reposição, o tamanho esgotado continua sem poder ser escolhido.
   assert.match(produto({ produtos, conteudo: VAZIOS }), /value="v-p"[^>]*disabled/);
 });
@@ -166,7 +166,7 @@ test("barra com carimbo: o brinde continua depois, na mesma linha", () => {
     venda: { sacola: "girumo_sacola_x", links: { "101": "https://pagar.exemplo.com.br/r/AAAAAAAAAA:1" } },
     brinde: { sku: "900", nome: "Sacola de pano", foto: null, minimo: null },
   }));
-  assert.match(barra(h), /<small><span>Últimas 4 ·<\/span> <span class="com-brinde">com brinde<\/span><\/small>/);
+  assert.match(barra(h), /<small><span class="do-carimbo">Últimas 4 ·<\/span> <span class="com-brinde">com brinde<\/span><\/small>/);
 });
 
 test("o exemplo dos dois modelos traz os campos novos escritos", () => {
@@ -185,4 +185,16 @@ test("com os campos novos vazios ou ausentes, a página de quem tem estoque é a
     assert.equal(corpo(modelo, { produtos: produtos.map((p) => ({ ...p, estoque: undefined })), conteudo: VAZIOS }), vazio);
     assert.doesNotMatch(vazio, /class="carimbo"/);
   }
+});
+
+test("Produto: o tamanho esgotado mostra os números dele; sem eles, a conta da revenda some naquele tamanho", () => {
+  const produtos = [sku("v-p", 0, { preco: 60 }), sku("v-m", 4)];
+  const linha = (id: string, o: Record<string, string> = {}) => ({ produto: [id], ...o }) as Record<string, string | string[]>;
+  const conta = { pecas: "10", revenda: "60" };
+  const semPecas = produto({ produtos, conteudo: { ...ESCRITOS, extras: [linha("v-m", conta), linha("v-p")] } });
+  assert.match(semPecas, /<g-v data-v="v-m"><section[^>]*data-parte="conta"/);
+  assert.doesNotMatch(semPecas, /<g-v data-v="v-p" hidden><section/);
+  const comPecas = produto({ produtos, conteudo: { ...ESCRITOS, conta_titulo: "Vendendo a {revenda}", extras: [linha("v-m", conta), linha("v-p", { pecas: "10", revenda: "100" })] } });
+  const secao = comPecas.slice(comPecas.indexOf('data-parte="conta"'));
+  assert.match(secao, /<h2>Vendendo a <g-v data-v="v-p" hidden>R\$\u00a0100<\/g-v><g-v data-v="v-m">R\$\u00a060<\/g-v><\/h2>/);
 });
