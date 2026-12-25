@@ -229,7 +229,7 @@ export function TelaDosDados({
 
       <section aria-labelledby="loja-politicas" className="pn-card grid gap-3 rounded-xl p-4">
         <h2 id="loja-politicas" className="font-brand text-20 font-bold text-volt-950">Políticas</h2>
-        <p className={AJUDA}>Trocas, entrega, privacidade. Até 8.</p>
+        <p className={AJUDA}>Trocas, entrega, privacidade. Até 8. Não tem a página? Você pode criar em Páginas, com o modelo Página de texto.</p>
         {form.politicas.map((p, i) => (
           <fieldset key={i} className="grid gap-2 border-t border-line-200 pt-2">
             <legend className="sr-only">Política {i + 1}</legend>

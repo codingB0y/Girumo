@@ -30,6 +30,8 @@ export function camposDoTeste(m: Modelo, escondidas: readonly string[]): CamposD
   if (m.filhos) {
     return { ok: false, motivo: "Essa página abre outras páginas embaixo dela, e por isso ainda não dá para testar." };
   }
+  // Política e termos: uma variação poderia citar um dado vazio, e o texto de uma política não se sorteia.
+  if (m.faltasDoTexto) return { ok: false, motivo: "Página de texto não entra em teste." };
   const fora = escondidasDoModelo(m, escondidas);
   const campos = m.partes
     .filter((p) => !fora.includes(p.id) && (!Object.hasOwn(ANTES_DO_CONTATO, m.id) || ANTES_DO_CONTATO[m.id].includes(p.id)))

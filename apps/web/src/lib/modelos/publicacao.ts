@@ -96,6 +96,8 @@ async function conferir(tenantId: string, pagina: PaginaDoEditor) {
       produtos,
       produtosDoLink,
       whatsapp: marca.whatsapp !== null,
+      pagina: pagina.caminho,
+      politicas: marca.politicas.map((p) => p.url),
     }),
   };
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { type ReactNode } from "react";
+import Link from "next/link";
 
 import { Folha } from "@/components/painel/folha";
 import type { Aviso } from "@/lib/modelos/avisos";
@@ -73,11 +74,16 @@ export function ListaDePendencias(p: PropsDasPendencias) {
           <ItemDoCampo key={f.campo} item={f} nomeDaParte={p.nomeDaParte} pronto={p.pronto} aoIr={() => p.aoIr(f)}>
             {f.confirmar ? (
               <>
-                <ul className="grid gap-1 text-15 text-volt-950">
-                  {(f.frases ?? []).map((frase, i) => (
-                    <li key={i} className="[overflow-wrap:anywhere]">{`“${frase}”`}</li>
-                  ))}
-                </ul>
+                {f.confirmacao ? (
+                  // Texto inteiro: não se repete aqui, e "Ir para o campo" leva a ele.
+                  <p className="text-13 text-slate-600">Releia o texto antes de marcar.</p>
+                ) : (
+                  <ul className="grid gap-1 text-15 text-volt-950">
+                    {(f.frases ?? []).map((frase, i) => (
+                      <li key={i} className="[overflow-wrap:anywhere]">{`“${frase}”`}</li>
+                    ))}
+                  </ul>
+                )}
                 <label className="flex min-h-11 items-center gap-3 text-15 text-volt-950">
                   <input
                     type="checkbox"
@@ -85,7 +91,7 @@ export function ListaDePendencias(p: PropsDasPendencias) {
                     checked={p.marcadas.has(f.confirmar)}
                     onChange={(e) => p.aoMarcar(f.confirmar!, e.target.checked)}
                   />
-                  É verdade na minha loja
+                  {f.confirmacao ?? "É verdade na minha loja"}
                 </label>
               </>
             ) : (
@@ -184,9 +190,17 @@ export function PaginaPublicada({ url, aviso, aoCopiar, avisos, nomeDaParte, aoI
           <h3 id="modelo-avisos" className="text-15 font-semibold text-volt-950">Confira antes de divulgar</h3>
           <ul className="grid gap-3">
             {avisos.map((a) => (
-              <ItemDoCampo key={a.campo} item={a} nomeDaParte={nomeDaParte} pronto={pronto} aoIr={() => aoIr(a)}>
-                <p className="text-13 text-slate-600 [overflow-wrap:anywhere]">{a.texto}</p>
-              </ItemDoCampo>
+              a.link ? (
+                <li key={a.campo} className="grid gap-2 rounded-lg border border-line-200 p-3">
+                  <p className="text-15 font-semibold text-volt-950">{a.nome}</p>
+                  <p className="text-13 text-slate-600 [overflow-wrap:anywhere]">{a.texto}</p>
+                  <Link href={a.link.href} className={`${SECUNDARIO} justify-self-start`}>{a.link.rotulo}</Link>
+                </li>
+              ) : (
+                <ItemDoCampo key={a.campo} item={a} nomeDaParte={nomeDaParte} pronto={pronto} aoIr={() => aoIr(a)}>
+                  <p className="text-13 text-slate-600 [overflow-wrap:anywhere]">{a.texto}</p>
+                </ItemDoCampo>
+              )
             ))}
           </ul>
         </section>

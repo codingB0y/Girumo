@@ -24,6 +24,10 @@ const blocosEm = (c: Conteudo, caminho: string): BlocoRico[] => {
   return Array.isArray(v) ? (v as BlocoRico[]) : [];
 };
 
+/** O colado sem os tipos de bloco que o campo não aceita. */
+const soAceitos = (blocos: Colado["blocos"], tipos: readonly BlocoRico["tipo"][] | undefined): Colado["blocos"] =>
+  tipos ? blocos.filter((b) => tipos.includes(b.tipo)) : blocos;
+
 /** Leva o foco ao primeiro controle do bloco, depois que ele for desenhado. */
 function focarNoBloco(id: string): void {
   requestAnimationFrame(() => {
@@ -35,6 +39,8 @@ function focarNoBloco(id: string): void {
 export function CampoRico({ campo, caminho, valor, form }: Props) {
   const id = idDoCampo(caminho);
   const { aplicar, recarregarProdutos } = form;
+  const semFoto = campo.blocos !== undefined && !campo.blocos.includes("foto");
+  const tipos = campo.blocos;
   const [aviso, setAviso] = useState<Aviso | null>(null);
   const [colado, setColado] = useState("");
   /** Para quem cola: o texto de agora, sem refazer as ações a cada letra. */
@@ -51,8 +57,8 @@ export function CampoRico({ campo, caminho, valor, form }: Props) {
       aplicar((c) => mudarBloco(c, caminho, i, muda), chave && bloco ? `${caminho}.${chaveDoBloco(bloco)}.${chave}` : null);
     };
     function entrar(posicao: number | null, lido: Colado) {
-      const r = juntarColados(atual.current, posicao, lido.blocos, campo.max);
-      const texto = avisoDoColado(r.entraram, lido.fotosFora, lido.cortados + r.cortados);
+      const r = juntarColados(atual.current, posicao, soAceitos(lido.blocos, campo.blocos), campo.max);
+      const texto = avisoDoColado(r.entraram, lido.fotosFora, lido.cortados + r.cortados, semFoto);
       if (r.entraram) trocarTudo(() => r.blocos, null);
       return texto;
     }
@@ -99,7 +105,7 @@ export function CampoRico({ campo, caminho, valor, form }: Props) {
           const novo = value.slice(0, selectionStart) + primeiro.texto + value.slice(selectionEnd);
           if (maxLength < 0 || novo.length <= maxLength) {
             mudar(i, (b) => ({ ...b, texto: novo }) as BlocoRico, null);
-            setAviso(lido.fotosFora || lido.cortados ? { onde: i, texto: avisoDoColado(1, lido.fotosFora, lido.cortados) } : null);
+            setAviso(lido.fotosFora || lido.cortados ? { onde: i, texto: avisoDoColado(1, lido.fotosFora, lido.cortados, semFoto) } : null);
             return;
           }
         }
@@ -107,12 +113,12 @@ export function CampoRico({ campo, caminho, valor, form }: Props) {
         setAviso({ onde, texto: entrar(i, lido) });
       },
     };
-  }, [aplicar, recarregarProdutos, caminho, campo.max]);
+  }, [aplicar, recarregarProdutos, caminho, campo.max, campo.blocos, semFoto]);
 
   function colarNoFim(lido: Colado) {
-    const r = juntarColados(atual.current, null, lido.blocos, campo.max);
+    const r = juntarColados(atual.current, null, soAceitos(lido.blocos, campo.blocos), campo.max);
     if (r.entraram) aplicar((c) => mudarCampo(c, caminho, r.blocos), null);
-    setAviso({ onde: null, texto: avisoDoColado(r.entraram, lido.fotosFora, lido.cortados + r.cortados) });
+    setAviso({ onde: null, texto: avisoDoColado(r.entraram, lido.fotosFora, lido.cortados + r.cortados, semFoto) });
   }
 
   function adicionar(tipo: TipoDeBloco) {
@@ -142,7 +148,8 @@ export function CampoRico({ campo, caminho, valor, form }: Props) {
           }}
         />
         <p id={`${id}-colar-dica`} className="text-13 text-slate-600">
-          Títulos, listas, tabelas, negrito e links viram blocos no fim do texto. Fotos são enviadas uma a uma, pelo bloco Foto.
+          Títulos, listas, tabelas, negrito e links viram blocos no fim do texto.{" "}
+          {semFoto ? "Fotos não entram neste texto." : "Fotos são enviadas uma a uma, pelo bloco Foto."}
         </p>
         {colado.trim() && (
           <button
@@ -173,11 +180,13 @@ export function CampoRico({ campo, caminho, valor, form }: Props) {
             modeloId={form.modeloId}
             {...(bloco.tipo === "produto" ? { produtos: form.produtos, produtosFalharam: form.produtosFalharam } : {})}
             acoes={acoes}
+            {...(tipos ? { tipos } : {})}
           />
         ))}
       </ol>
       <p className="text-13 font-semibold text-volt-950">Adicionar bloco no fim</p>
-      <EscolhaDeTipo rotulo="Adicionar bloco no fim do texto" prefixo="Adicionar" desligada={cheio} aoEscolher={adicionar} />
+      <EscolhaDeTipo rotulo="Adicionar bloco no fim do texto" prefixo="Adicionar" desligada={cheio} aoEscolher={adicionar} tipos={tipos} />
+      {campo.promessa && <p className="text-13 text-slate-600">Vai pedir sua confirmação ao publicar.</p>}
       {valor.length > 1 && (
         <button
           type="button"

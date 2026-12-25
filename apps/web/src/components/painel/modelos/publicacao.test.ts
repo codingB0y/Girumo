@@ -252,3 +252,22 @@ test("na página que atende vários endereços, a ajuda diz que o interruptor va
   assert.match(cartao(RESPOSTA, { ...modeloDeTeste, filhos: "produto" }), ajuda);
   assert.doesNotMatch(cartao(), ajuda);
 });
+
+test("confirmação de texto inteiro usa a frase do campo, sem repetir o texto", () => {
+  const h = renderToStaticMarkup(createElement(ListaDePendencias, {
+    faltas: [{ parte: "texto", campo: "corpo", nome: "Texto", motivo: "promessa", confirmar: "corpo", confirmacao: "É isto mesmo que a minha loja faz", frases: [] }],
+    nomeDaParte: () => "Texto", marcadas: new Set<string>(), aoMarcar: noop, aoIr: noop, aoPublicar: noop, publicando: false, pronto: true, erro: null,
+  }));
+  assert.match(h, /É isto mesmo que a minha loja faz/);
+  assert.match(h, /Releia o texto antes de marcar\./);
+  assert.doesNotMatch(h, /É verdade na minha loja/);
+});
+
+test("aviso que se resolve noutra tela leva um link, e não um campo", () => {
+  const h = renderToStaticMarkup(createElement(PaginaPublicada, {
+    url: "https://loja-exemplo.com.br/texto", aviso: "", aoCopiar: noop, nomeDaParte: () => "", aoIr: noop, pronto: true,
+    avisos: [{ parte: "", campo: "politica", nome: "Política da loja", texto: "Nenhuma política.", link: { rotulo: "Abrir Dados da loja", href: "/painel/pages/site/dados" } }],
+  }));
+  assert.match(h, /href="\/painel\/pages\/site\/dados"[^>]*>Abrir Dados da loja/);
+  assert.doesNotMatch(h, /Ir para o campo/);
+});

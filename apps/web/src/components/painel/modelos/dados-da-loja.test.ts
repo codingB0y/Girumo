@@ -81,3 +81,7 @@ test("o logo para fundo escuro é um campo à parte, com a miniatura em fundo es
   assert.match(h, /aria-label="Trocar o logo para fundo escuro"/);
   assert.deepEqual(nomesDosCampos(["logoClaro"]), ["Logo para fundo escuro"]);
 });
+
+test("as políticas dizem que dá para criar a página com o modelo Página de texto", () => {
+  assert.match(html(), /criar em Páginas, com o modelo Página de texto/);
+});
