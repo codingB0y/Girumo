@@ -94,6 +94,15 @@ export function resumirArtigos(lidos: readonly ArtigoLido[]): ArtigoNaLista[] {
 export const continuarLendo = (artigos: readonly ArtigoNaLista[], caminho: string): ArtigoNaLista[] =>
   artigos.filter((a) => a.caminho !== caminho).slice(0, 3);
 
+const chaveDoAssunto = (assunto: string): string => assunto.normalize("NFD").replace(/\p{M}/gu, "").trim().toLowerCase();
+
+/** O "continue lendo" do artigo: os do mesmo assunto na frente; dentro de cada grupo, a ordem da lista (mais novo antes). */
+export function relacionadosDoArtigo(artigos: readonly ArtigoNaLista[], caminho: string, assunto: string): ArtigoNaLista[] {
+  const chave = chaveDoAssunto(assunto);
+  const irmao = (a: ArtigoNaLista) => Number(chave !== "" && chaveDoAssunto(a.categoria) === chave);
+  return continuarLendo([...artigos].sort((a, b) => irmao(b) - irmao(a)), caminho);
+}
+
 const caminhoEscolhido = (item: unknown): string | null => {
   const link = (item as { artigo?: { tipo?: unknown; caminho?: unknown } | null } | null)?.artigo;
   return link?.tipo === "pagina" && typeof link.caminho === "string" ? link.caminho : null;
