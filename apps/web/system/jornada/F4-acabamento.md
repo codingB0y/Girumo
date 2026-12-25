@@ -19,7 +19,8 @@ Blocos do campo `corpo`:
 { "tipo": "produto", "sku": "kit-exemplo", "quantidade": "10 peças" }
 ```
 
-- `ampliar`: só `true` (ausente = desligado). Toca e abre a foto em 1920 de largura.
+- `ampliar`: só `true` (ausente = desligado). O toque abre o arquivo enviado (`/api/p/media/<id>`) numa aba nova; não use
+  `/_next/image` para isso, que responde como download.
 - `estilo`: `"nota"`, `"etiqueta"` ou `"azul"` (Caixa em destaque).
 - `quantidade`: até 60; toma o lugar do resumo do produto no cartão.
 
@@ -36,6 +37,8 @@ Autor próprio do artigo (conteúdo do artigo, parte `fim`):
 
 - `autor_foto`: 1:1, mínimo 144×144. `autor_rotulo`: até 30. `autor_texto`: até 400, quebra de linha aparece.
 - A caixa é própria se houver foto, rótulo ou texto; o nome sozinho mantém a caixa do blog.
+- O cartão do artigo na lista usa o `autor_foto` dele, quando há.
+- `{loja}` na mensagem do link de WhatsApp vira o nome da loja.
 - Nome: `autor`, senão `autor_nome` do blog, senão o nome da loja.
 - `autor` preenchido e diferente do `autor_nome` do blog: foto, texto e link do blog não entram (o rótulo entra).
   Senão, o que faltar vem do blog. Com `autor_texto` próprio, o link do blog sai.
