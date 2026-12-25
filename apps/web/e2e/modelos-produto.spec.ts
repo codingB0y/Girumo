@@ -94,7 +94,11 @@ async function semear(letra: keyof typeof LOJAS, produtos: ReturnType<typeof pro
   const loja: string = existente[0]?.id ?? randomUUID();
   if (!existente[0]) ok(await banco.from("organizations").insert({ id: loja, tenant_id: loja, name: "Loja Exemplo", slug, status: "active" }).select("id"));
   ok(await banco.from("tenant_settings").upsert({ tenant_id: loja, site_enabled: true, journey_enabled: letra === "a" }, { onConflict: "tenant_id" }).select("tenant_id"));
-  ok(await banco.from("site_settings").upsert({ tenant_id: loja, slug, brand: { nome: "Loja Exemplo", whatsapp: "11900000001" } }, { onConflict: "tenant_id" }).select("tenant_id"));
+  ok(await banco.from("site_settings").upsert({ tenant_id: loja, slug, brand: {
+    nome: "Loja Exemplo", whatsapp: "11900000001",
+    // A loja "a" não tem conexão com a Yampi: a retirada é tudo o que a rota de verdade responde.
+    retirada: letra === "a" ? { nome: "Retirar na loja", prazo: "Pronto em 1 dia útil" } : null,
+  } }, { onConflict: "tenant_id" }).select("tenant_id"));
   if (letra === "a") {
     const consent = {
       modo: "aviso", versao: 1, texto: "Esta loja de exemplo anota a sua visita. Podemos usar também para anúncios?",
@@ -538,4 +542,47 @@ test.describe("prévia do editor", () => {
     }
     erros = erros.filter((e) => !/status of 403|Blocked autofocusing/.test(e));
   });
+});
+
+test("retirada no bloco: as três entregas mais baratas e a retirada por último; sozinha, com a frase e sem evento", async ({ page }) => {
+  const RETIRADA = { nome: "Retirar na loja", preco: 0, prazo: "2 dias", retirada: true };
+  const ENTREGAS = [45, 23.5, 61, 31.9].map((preco, i) => ({ nome: `Entrega ${i + 1}`, preco, prazo: "7 dias" }));
+  let opcoes: object[] = [...ENTREGAS, RETIRADA];
+  await page.route("**/api/p/site/frete", (r) => r.fulfill({ json: { opcoes } }));
+  await abrir(page, "kit-solo");
+  const bloco = visivel(page, ".hero [data-frete-sku]");
+  const resultado = bloco.locator(".gf-resultado");
+  await bloco.locator("input").fill("01001000");
+  await bloco.getByRole("button", { name: "Calcular" }).click();
+  await expect(resultado.locator(".gf-frase")).toHaveText("Você escolhe a entrega na hora de pagar.");
+  await expect(resultado.locator("li > span")).toHaveText([
+    "Entrega 2Chega em até 7 dias",
+    "Entrega 4Chega em até 7 dias",
+    "Entrega 1Chega em até 7 dias",
+    // O prazo da retirada sai como a loja escreveu.
+    "Retirar na loja2 dias",
+  ]);
+  await expect(resultado.locator("li > strong").last()).toHaveText("Grátis");
+  await semSobra(page);
+  // O evento leva a entrega mais barata, nunca o zero da retirada.
+  const fretesContados = () => (eventos as { t: string; n?: number }[]).filter((e) => e.t === "frete").map((e) => e.n);
+  await expect.poll(fretesContados, { timeout: 10_000 }).toEqual([23.5]);
+
+  opcoes = [RETIRADA];
+  await bloco.locator("input").fill("20040020");
+  await bloco.getByRole("button", { name: "Calcular" }).click();
+  await expect(resultado.locator(".gf-frase")).toHaveText("O frete aparece na tela de pagamento, antes de você pagar.");
+  await expect(resultado.locator("li")).toHaveCount(1);
+  await page.waitForTimeout(3000);
+  expect(fretesContados()).toEqual([23.5]);
+});
+
+test("retirada pela rota de verdade: sem conexão com a Yampi, a loja que a escreveu ainda a oferece", async ({ page }) => {
+  await page.unroute("**/api/p/site/frete");
+  await abrir(page, "kit-solo");
+  const res = await page.request.post("/api/p/site/frete", {
+    headers: { origin: new URL(page.url()).origin },
+    data: { pagina: page.url(), cep: "01001000", itens: [{ sku: "970101", quantidade: 1 }] },
+  });
+  expect(await res.json()).toEqual({ opcoes: [{ nome: "Retirar na loja", preco: 0, prazo: "Pronto em 1 dia útil", retirada: true }] });
 });

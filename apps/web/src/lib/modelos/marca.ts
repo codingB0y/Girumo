@@ -44,6 +44,8 @@ export function lerMarca(bruto: unknown): Marca {
   const b = objeto(bruto);
   const cores = objeto(b.cores);
   const politicas = Array.isArray(b.politicas) ? b.politicas : [];
+  const retirada = objeto(b.retirada);
+  const nomeDaRetirada = linha(retirada.nome, 60);
   return {
     nome: linha(b.nome, 80),
     logo: noFormato(linha(b.logo, 200), ID_DE_MIDIA_RE),
@@ -63,6 +65,7 @@ export function lerMarca(bruto: unknown): Marca {
         return nome && url ? [{ nome, url }] : [];
       })
       .slice(0, MAX_POLITICAS),
+    retirada: nomeDaRetirada ? { nome: nomeDaRetirada, prazo: linha(retirada.prazo, 60) } : null,
   };
 }
 

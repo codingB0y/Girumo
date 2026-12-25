@@ -357,3 +357,61 @@ test("no domínio de links a rota responde e a loja é a dona do host", async (t
   assert.deepEqual([res.status, await res.json()], [200, { opcoes: [OPCAO] }]);
   assert.deepEqual(m.lidas, [`${A}:101`]);
 });
+
+const RETIRADA = { nome: "Retirar na loja", prazo: "Pronto em 1 dia útil" };
+const NA_SAIDA = { nome: RETIRADA.nome, preco: 0, prazo: RETIRADA.prazo, retirada: true };
+const comRetirada = (o: Partial<DepsDoFrete> = {}, retirada: object = RETIRADA) =>
+  mundo({ ajustes: async (t) => ({ endereco: t === A ? "loja-a" : "loja-b", marca: { retirada }, rastreio: { pixel: null, ga4: null } }), ...o });
+
+test("loja sem retirada: a resposta é a de sempre, byte a byte", async (t) => {
+  t.mock.method(console, "log", () => undefined);
+  for (const retirada of [null, {}, { nome: "", prazo: "amanhã" }]) {
+    const m = comRetirada({}, retirada as object);
+    assert.equal(await (await receberFrete(pedido(), m.deps)).text(), '{"opcoes":[{"nome":"PAC","preco":23.5,"prazo":"7 dias"}]}');
+    const sem = comRetirada({ conexao: async () => null }, retirada as object);
+    assert.equal(await (await receberFrete(pedido(), sem.deps)).text(), '{"opcoes":[]}');
+    assert.deepEqual(sem.lidas, []);
+  }
+});
+
+test("retirada: entra no fim, com preço zero, e não fica no que se guarda", async (t) => {
+  t.mock.method(console, "log", () => undefined);
+  let retirada: object = RETIRADA;
+  const m = mundo({ ajustes: async () => ({ endereco: "loja-a", marca: { retirada }, rastreio: { pixel: null, ga4: null } }) });
+  assert.deepEqual(await pedir(m), [200, { opcoes: [OPCAO, NA_SAIDA] }]);
+  retirada = { nome: "Balcão", prazo: "" };
+  assert.deepEqual(await pedir(m), [200, { opcoes: [OPCAO, { nome: "Balcão", preco: 0, prazo: null, retirada: true }] }]);
+  assert.equal(m.cotacoes.length, 1);
+});
+
+test("retirada: vale mesmo sem cotação", async (t) => {
+  t.mock.method(console, "log", () => undefined);
+  const so = [200, { opcoes: [NA_SAIDA] }] as const;
+  const semCotacao: Partial<DepsDoFrete>[] = [
+    { conexao: async () => null },
+    { pedidoDeReferencia: async () => null },
+    { cotar: async () => [] },
+    { cotar: async () => { throw new YampiErro(422, "x"); } },
+    { limitar: async (id) => id.startsWith("frete-chamada") },
+  ];
+  for (const o of semCotacao) assert.deepEqual(await pedir(comRetirada(o)), so);
+  const pausada = comRetirada({ cotar: async () => { throw new YampiErro(429, "x"); } });
+  await pedir(pausada);
+  assert.deepEqual(await pedir(pausada, { cep: "20040002" }), so);
+});
+
+test("retirada: não entra quando os itens não dão para comprar nem com dois pagamentos", async () => {
+  for (const itens of [["999"], ["103"], ["105"], ["101", "104"], ["101", "103"]]) {
+    assert.deepEqual(await pedir(comRetirada(), { itens: itens.map((sku) => ({ sku, quantidade: 1 })) }), VAZIO, itens.join());
+  }
+});
+
+test("retirada que a própria Yampi devolve é a marcada, e não há duas", async (t) => {
+  t.mock.method(console, "log", () => undefined);
+  const dela = { nome: "Retirada no depósito", preco: 0, prazo: "3 dias" };
+  const paga = { nome: "Retire na agência", preco: 5, prazo: null };
+  const m = comRetirada({ cotar: async () => [dela, OPCAO, paga] });
+  assert.deepEqual(await pedir(m), [200, { opcoes: [OPCAO, paga, { ...dela, retirada: true }] }]);
+  const sem = mundo({ cotar: async () => [dela, OPCAO] });
+  assert.deepEqual(await pedir(sem), [200, { opcoes: [dela, OPCAO] }]);
+});

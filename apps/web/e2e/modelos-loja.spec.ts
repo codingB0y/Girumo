@@ -377,3 +377,55 @@ test("sacola em tela baixa: preço que mudou fica à vista e refaz o frete; o te
   await expect.poll(() => consultas).toBe(antes + 1);
   await expect(linhaDe(page, "Total")).toHaveText("R$\u00a0170");
 });
+
+const RETIRADA = { nome: "Retirar na loja", preco: 0, prazo: "3 dias", retirada: true };
+
+test("sacola: a retirada é a primeira da lista, a marcada é a primeira entrega, e escolher cada uma muda o total", async ({ page }) => {
+  await page.route("**/api/p/site/frete", (r) => r.fulfill({ json: { opcoes: [...OPCOES, RETIRADA] } }));
+  await page.goto(PAGINA);
+  await cartao(page, "Short de Praia").getByRole("button", { name: /^(Adicionar|Escolher o tamanho de) / }).click();
+  const g = gaveta(page);
+  await g.getByLabel("Para onde vai a entrega?").fill("01001000");
+  await g.getByRole("button", { name: "Calcular" }).click();
+  const radios = g.getByRole("radio");
+  await expect(radios).toHaveCount(3);
+  await expect(g.locator(".gf-opcao").first()).toContainText("Retirar na loja");
+  // O prazo dela sai como a loja escreveu.
+  await expect(g.locator(".gf-opcao").first().locator("small")).toHaveText("3 dias");
+  await expect(radios.nth(1)).toBeChecked();
+  await expect(linhaDe(page, "Total")).toHaveText("R$\u00a075");
+  await radios.first().check();
+  await expect(linhaDe(page, "Entrega")).toHaveText("Grátis");
+  await expect(linhaDe(page, "Total")).toHaveText("R$\u00a055");
+  await radios.last().check();
+  await expect(linhaDe(page, "Total")).toHaveText("R$\u00a090,50");
+});
+
+test("sacola: só a retirada, nada vem marcado e a frase diz onde o frete aparece", async ({ page }) => {
+  let consultas = 0;
+  await page.route("**/api/p/site/frete", (r) => {
+    consultas++;
+    return r.fulfill({ json: { opcoes: [RETIRADA] } });
+  });
+  await page.goto(PAGINA);
+  await cartao(page, "Short de Praia").getByRole("button", { name: /^(Adicionar|Escolher o tamanho de) / }).click();
+  const g = gaveta(page);
+  await g.getByLabel("Para onde vai a entrega?").fill("01001000");
+  await g.getByRole("button", { name: "Calcular" }).click();
+  await expect(g.getByRole("radio")).toHaveCount(1);
+  await expect(g.getByRole("radio")).not.toBeChecked();
+  const frase = g.locator(".gf-so");
+  await expect(frase).toHaveText("O frete para o seu endereço aparece no pagamento. Retirar na loja é grátis.");
+  await expect(frase).toBeVisible();
+  await expect(g.locator(".gs-sr[aria-live]").filter({ hasText: "Retirar na loja é grátis." })).toHaveCount(1);
+  await expect(g.locator(".gf-resultado p")).toBeHidden();
+  await expect(linhaDe(page, "Total")).toHaveText("R$\u00a055 + frete");
+  await g.getByRole("radio").check();
+  await expect(linhaDe(page, "Entrega")).toHaveText("Grátis");
+  await expect(linhaDe(page, "Total")).toHaveText("R$\u00a055");
+  // Sem entrega pode ter sido uma cotação que falhou: a próxima conferência pergunta de novo.
+  const antes = consultas;
+  await g.getByRole("button", { name: "Fechar a sacola" }).click();
+  await page.getByRole("button", { name: "Abrir o pedido" }).click();
+  await expect.poll(() => consultas).toBeGreaterThan(antes);
+});

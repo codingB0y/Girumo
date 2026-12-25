@@ -16,11 +16,13 @@ import { cotarFreteYampi, type OpcaoDeFrete, type PedidoDeFrete } from "@/lib/ya
 import { ajustesDaLoja, lojaDoEndereco, mapaDaLoja, paginaPublicada } from "../cache";
 import { erro, json, lerPedidoDaPorta, lojaQueVende, MINUTO, type DepsDaPorta } from "../porta-da-venda";
 import { modeloPronto } from "../registro";
+import type { Marca } from "../tipos";
 import { conferirSacola, esquemaDoPedido } from "../sacola/conferir";
 
 /**
- * `POST /api/p/site/frete`: CEP e itens → `{ opcoes: [{ nome, preco, prazo }] }`. Lista vazia = "o frete aparece no
- * pagamento". É uma porta pública que usa a credencial da loja e gasta o limite dela na Yampi: a resposta fica 30
+ * `POST /api/p/site/frete`: CEP e itens → `{ opcoes: [{ nome, preco, prazo, retirada? }] }`. Lista vazia = "o frete
+ * aparece no pagamento". A retirada dos Dados da loja entra no fim de toda sacola válida, com ou sem cotação; ela é posta
+ * na saída e nunca fica no que se guarda. É uma porta pública que usa a credencial da loja e gasta o limite dela na Yampi: a resposta fica 30
  * minutos guardada, a chamada de verdade tem teto próprio e a recusa pausa.
  *
  * O CEP só existe no corpo do pedido e na chamada à Yampi: a chave do que fica guardado é um HMAC, e o log leva só
@@ -73,7 +75,17 @@ export type DepsDoFrete = typeof DEPS & DepsDaPorta;
 
 const esquema = z.strictObject({ ...esquemaDoPedido.shape, cep: z.string().regex(/^(?!00)\d{8}$/) });
 
-const vazio = () => json({ opcoes: [] });
+/** Retirada que a própria Yampi já devolve: é ela que vale, para não haver duas. */
+const daYampi = (o: OpcaoDeFrete) => o.preco === 0 && /retir/i.test(o.nome);
+
+function comRetirada(opcoes: OpcaoDeFrete[], retirada: Marca["retirada"]) {
+  if (!retirada) return opcoes;
+  const dela = opcoes.filter(daYampi);
+  const retiradas = dela.length ? dela : [{ nome: retirada.nome, preco: 0, prazo: retirada.prazo || null }];
+  return [...opcoes.filter((o) => !daYampi(o)), ...retiradas.map((o) => ({ ...o, retirada: true as const }))];
+}
+
+const responder = (opcoes: OpcaoDeFrete[], retirada: Marca["retirada"]) => json({ opcoes: comRetirada(opcoes, retirada) });
 
 function registrar(tenantId: string, resultado: string, opcoes: number, ms: number): void {
   console.log(`[frete] loja=${tenantId} resultado=${resultado} opcoes=${opcoes} ms=${ms}`);
@@ -154,30 +166,35 @@ export async function receberFrete(req: Request, deps: DepsDoFrete = DEPS): Prom
     const loja = await lojaQueVende(req, pedido, "frete", deps, quem);
     if (loja instanceof Response) return loja;
     const { tenantId, ip, url } = loja;
+    const { retirada } = loja.marca;
     if (await deps.limitar(`frete:${tenantId}`, 3000, MINUTO)) return erro("limite", 429);
 
     const [conexao, pedidoId] = await Promise.all([deps.conexao(tenantId), deps.pedidoDeReferencia(tenantId)]);
-    if (!conexao || pedidoId === null) return vazio();
+    // Sem retirada e sem como cotar, nem os itens são lidos.
+    const cota = conexao && pedidoId !== null ? { conexao, pedidoId } : null;
+    if (!cota && !retirada) return responder([], retirada);
 
     const { itens, cep } = pedido.dados;
     const lidos = await deps.itens(tenantId, itens.map((i) => i.sku));
     const conferida = conferirSacola(itens, lidos, url);
     // Só o que dá para comprar inteiro, num pagamento só: não existe frete de meia sacola.
     const vendidos = conferida.itens.flatMap((i) => (i.situacao === "ok" ? [{ sku: i.sku, quantidade: i.quantidade, preco: i.preco }] : []));
-    if (vendidos.length !== itens.length || conferida.pagamentos.length !== 1) return vazio();
+    if (vendidos.length !== itens.length || conferida.pagamentos.length !== 1) return json({ opcoes: [] });
+    if (!cota) return responder([], retirada);
     vendidos.sort((a, b) => a.sku.localeCompare(b.sku));
 
     const { memoria } = deps;
     const resumo = (partes: unknown[]) => createHmac("sha256", memoria.segredo).update(JSON.stringify(partes)).digest("base64url");
-    const chave = resumo([tenantId, conexao.alias, pedidoId, cep, vendidos]);
+    const chave = resumo([tenantId, cota.conexao.alias, cota.pedidoId, cep, vendidos]);
     const guardada = memoria.cache.get(chave);
-    if (guardada && guardada.ate > deps.agora()) return json({ opcoes: guardada.opcoes });
+    if (guardada && guardada.ate > deps.agora()) return responder(guardada.opcoes, retirada);
     memoria.cache.delete(chave);
 
-    const alvo = resumo([tenantId, pedidoId, conexao.userTokenSelado]);
+    const alvo = resumo([tenantId, cota.pedidoId, cota.conexao.userTokenSelado]);
     const pausada = [TODAS, alvo].some((qual) => (memoria.pausas.get(qual) ?? 0) > deps.agora());
-    if (pausada || (await semVaga(deps, tenantId, ip))) return vazio();
-    return json({ opcoes: await cotarUmaVez(deps, { tenantId, chave, alvo, conexao, pedido: { pedidoId, cep, itens: vendidos } }) });
+    if (pausada || (await semVaga(deps, tenantId, ip))) return responder([], retirada);
+    const pedida = { pedidoId: cota.pedidoId, cep, itens: vendidos };
+    return responder(await cotarUmaVez(deps, { tenantId, chave, alvo, conexao: cota.conexao, pedido: pedida }), retirada);
   } catch {
     console.error(`[frete] ${quem.tenantId}: não consultou`);
     return erro("indisponivel", 503);
