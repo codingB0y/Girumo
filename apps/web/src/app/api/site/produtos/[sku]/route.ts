@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 /**
  * PATCH /api/site/produtos/<sku> — grava a vitrine do SKU. O corpo é estrito: preço, estoque ou qualquer campo que não
  * é da vitrine recusa o pedido todo. Sem a chave `ordem`, a do banco fica (a tela grava a ordem em `../ordem`); com
- * ela (aba aberta antes da troca de versão), grava a vitrine inteira. `nome` e `fotos` ausentes também ficam.
+ * ela (aba aberta antes da troca de versão), grava a vitrine inteira. `nome`, `fotos` e `tituloNaBusca` ausentes também ficam.
  */
 export async function PATCH(req: Request, { params }: { params: Promise<{ sku: string }> }): Promise<Response> {
   const loja = await lojaDosProdutos(req, "campaign:edit");
@@ -22,12 +22,13 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ sku: s
   try {
     const { sku } = await params;
     const vitrine = lida.data;
-    // Aba aberta antes do deploy não manda `nome` nem `fotos`: o que está salvo fica, como já é com `ordem`.
-    if (!veio("nome") || !veio("fotos") || vitrine.fotos.length) {
+    // Aba aberta antes do deploy não manda o campo novo: o que está salvo fica, como já é com `ordem`.
+    if (!veio("nome") || !veio("fotos") || !veio("tituloNaBusca") || vitrine.fotos.length) {
       const salva = await lerVitrineDoSku(loja.tenantId, sku);
       if (!salva) return respostaYampi({ error: "Produto não encontrado." }, 404);
       if (!veio("nome")) vitrine.nome = salva.nome;
       if (!veio("fotos")) vitrine.fotos = salva.fotos;
+      if (!veio("tituloNaBusca")) vitrine.tituloNaBusca = salva.tituloNaBusca ?? null;
       // Só a foto que ainda não estava no produto é conferida: a apagada da biblioteca não trava os outros textos.
       const novas = vitrine.fotos.filter((id) => !salva.fotos.includes(id));
       if (novas.length && (await midiasPublicasDaLoja(loja.tenantId, novas)).size !== novas.length) {

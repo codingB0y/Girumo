@@ -6,6 +6,7 @@ import React from "react";
 import { precoDeVenda } from "@/lib/modelos/sacola/conferir";
 import { ENTRADA } from "@/components/painel/modelos/formulario";
 import { haQuanto } from "@/lib/jornada/fontes";
+import { marcaErrada } from "@/lib/modelos/produto/marcas";
 import type { Vitrine } from "@/lib/modelos/tipos";
 import type { Textos } from "@/lib/produtos/gravacao";
 import { vitrineDoProduto, type Produto } from "@/lib/produtos/tela";
@@ -17,12 +18,17 @@ import { FotosDoProduto } from "./fotos-do-produto";
 import { FotoDoProduto, SeloDoProduto } from "./cartao-do-produto";
 
 /** O formulário como a pessoa digita; "O que vem" é uma linha por item. `visivel: null` = não se mexeu. */
-export type Rascunho = { nome: string; fotos: string[]; resumo: string; selo: string; idades: string; video: string; noKit: string; visivel: boolean | null };
+export type Rascunho = {
+  nome: string; fotos: string[]; resumo: string; selo: string; idades: string; video: string; noKit: string; tituloNaBusca: string; visivel: boolean | null;
+};
 /** O salvar de um produto. Mora na tela: trocar de produto ou fechar a folha não perde o resultado. */
 export type Envio = { salvando: boolean; aviso: { erro: boolean; texto: string } | null };
 
 export function rascunhoDe(v: Vitrine): Rascunho {
-  return { nome: v.nome ?? "", fotos: v.fotos, resumo: v.resumo ?? "", selo: v.selo ?? "", idades: v.idades ?? "", video: v.video ?? "", noKit: v.noKit.join("\n"), visivel: null };
+  return {
+    nome: v.nome ?? "", fotos: v.fotos, resumo: v.resumo ?? "", selo: v.selo ?? "", idades: v.idades ?? "", video: v.video ?? "", noKit: v.noKit.join("\n"),
+    tituloNaBusca: v.tituloNaBusca ?? "", visivel: null,
+  };
 }
 
 const itensDoKit = (texto: string): string[] => texto.split("\n").map((i) => i.trim()).filter(Boolean);
@@ -33,6 +39,8 @@ export function problemaDe(r: Rascunho): string | null {
   if (itens.length > 20) return "Em “O que vem”, são até 20 linhas.";
   if (itens.some((i) => i.length > 80)) return "Em “O que vem”, cada linha vai até 80 letras.";
   if (linkDoVideo(r.video) === null) return "Vídeo inválido: use um link do YouTube, do Vimeo ou um .mp4/.webm.";
+  const errada = marcaErrada(r.tituloNaBusca);
+  if (errada) return `Em “Título no Google”, ${errada} não funciona. Para o preço, escreva {preco}.`;
   return null;
 }
 
@@ -44,6 +52,7 @@ export const textosDe = (r: Rascunho): Textos => ({
   idades: r.idades.trim() || null,
   video: linkDoVideo(r.video) || null,
   noKit: itensDoKit(r.noKit),
+  tituloNaBusca: r.tituloNaBusca.trim() || null,
   visivel: r.visivel,
 });
 
@@ -139,6 +148,10 @@ export function PainelDoProduto({ produto: p, paginas, rascunho, envio, aoMudar,
           {campo("O que vem (um item por linha)", <textarea className={ENTRADA} rows={3} value={r.noKit} onChange={(e) => mudar({ noKit: e.target.value })} />)}
           {campo("Vídeo (link)", <input className={ENTRADA} type="url" inputMode="url" value={r.video} onChange={(e) => mudar({ video: e.target.value })} />)}
           <CapaDoLink link={linkDoVideo(r.video)} />
+          {campo("Título no Google", <textarea className={ENTRADA} rows={2} maxLength={120} value={r.tituloNaBusca} onChange={(e) => mudar({ tituloNaBusca: e.target.value })} />)}
+          <p className="-mt-2 text-13 text-slate-600">
+            Em branco, vale o da página de produto. Para citar o preço, escreva {"{preco}"}: ele acompanha a Yampi.
+          </p>
           <label className="flex min-h-11 items-center gap-3 text-15 text-volt-950">
             <input
               type="checkbox"

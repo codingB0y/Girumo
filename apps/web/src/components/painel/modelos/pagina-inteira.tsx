@@ -74,13 +74,15 @@ export function CartaoDaPagina({ modelo, resposta, conteudo, escondidas, produto
   const imagem = b.imagem ?? padrao.imagem;
   const daPagina = imagem ? urlDaImagem(imagem, 640) : null;
   // Cada produto tem a busca dele: o cartão mostra a do primeiro (sem catálogo, a do exemplo), pela mesma função da página.
+  // O título próprio de um produto esconderia o que se digita aqui: o primeiro sem ele vem antes.
   const porProduto = modelo.filhos === "produto";
+  const amostra = produtosDaPrevia((produtos ?? []).filter((p) => !p.vitrine.tituloNaBusca))[0] ?? produtosDaPrevia(produtos)[0];
   const doProduto = porProduto
     ? buscaDoProduto(
         { titulo: padrao.titulo, descricao: padrao.descricao, imagem: daPagina, indexar: false, canonica: null },
         montarContexto({
           modelo, modo: "previa", conteudo, marca, lugar: { uso: "girumo", loja: resposta.endereco ?? "loja" }, escondidas,
-          produtos: produtosVisiveis(produtos), filho: produtosDaPrevia(produtos)[0]?.slug ?? null, caminho: pagina.caminho,
+          produtos: produtosVisiveis(produtos), filho: amostra?.slug ?? null, caminho: pagina.caminho,
         }),
         { titulo: b.titulo, descricao: b.descricao },
       )
@@ -162,7 +164,7 @@ export function CartaoDaPagina({ modelo, resposta, conteudo, escondidas, produto
         <h3 className={TITULO}>Como aparece na busca e no WhatsApp</h3>
         {porProduto && (
           <p className="text-13 text-slate-600">
-            Cada produto aparece com o nome dele. Para escrever do seu jeito, use marcas como {"{produto}, {kit}, {preco_peca}, {unidade}, {resumo} e {loja}"}. Texto sem marca não é usado.
+            Cada produto aparece com o nome dele. Para escrever do seu jeito, use marcas como {"{produto}, {kit}, {preco_peca}, {unidade}, {resumo} e {loja}"}. Texto sem marca não é usado. Um produto pode ter o título só dele: escreva em Produtos.
           </p>
         )}
         <div className="grid gap-1.5">

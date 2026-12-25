@@ -1,15 +1,14 @@
 /**
  * O título e a descrição de `<página>/<slug>` na busca. Puro: a página pública e o cartão do editor usam o mesmo.
  *
- * O que a loja escreveu na busca da página só vale com marca do produto (`{produto}`): sem ela, seria o mesmo em todos.
- * Sai sem escapar, porque quem escreve o `<head>` escapa.
+ * O título que a loja escreveu no produto vem primeiro. O da página só vale com marca do produto (`{produto}`): sem ela,
+ * seria o mesmo em todos. Sai sem escapar, porque quem escreve o `<head>` escapa.
  */
 import { enderecoDaFoto, nomeDoProduto } from "../catalogo/produtos";
 import type { Busca, ContextoDaPagina } from "../tipos";
 import { produtoDaPagina, resumo, valoresDasMarcas } from "./index";
+import { MARCA_RE } from "./marcas";
 
-/** O que fecha entre chaves é marca, mesmo digitada errada (`{preço}`, `{Kit}`): essa não tem valor. */
-const MARCA_RE = /(\{[^{}]*\})/;
 /** Iguais em todo produto: sozinhas, não fazem um modelo. */
 const DA_LOJA: ReadonlySet<string> = new Set(["loja", "cnpj"]);
 
@@ -23,14 +22,14 @@ function cortar(texto: string, max: number, inteiros: readonly (readonly [number
 }
 
 /**
- * "" = vale a regra de sempre: texto sem marca do produto, com marca que este produto não tem, com chave sobrando, ou
- * em que o corte não deixaria nada.
+ * "" = vale a regra de sempre: texto sem marca do produto (a não ser que seja `soDele`), com marca que este produto não
+ * tem, com chave sobrando, ou em que o corte não deixaria nada.
  */
-function doModelo(escrito: unknown, marcas: Record<string, string>, max: number): string {
+function doModelo(escrito: unknown, marcas: Record<string, string>, max: number, soDele = false): string {
   if (typeof escrito !== "string") return "";
   // Nas posições ímpares ficam as marcas.
   const pedacos = escrito.trim().split(MARCA_RE);
-  if (!pedacos.some((t, i) => i % 2 === 1 && !DA_LOJA.has(t.slice(1, -1)))) return "";
+  if (!soDele && !pedacos.some((t, i) => i % 2 === 1 && !DA_LOJA.has(t.slice(1, -1)))) return "";
   let pronto = "";
   const inteiros: [number, number][] = [];
   for (const [i, pedaco] of pedacos.entries()) {
@@ -57,10 +56,11 @@ export function buscaDoProduto(busca: Busca, c: ContextoDaPagina, escrita: Recor
   const nome = p.skus.map((s) => s.vitrine.nome).find(Boolean) ?? nomeDoProduto(p.skus.map((s) => s.nome));
   const loja = c.marca.nome || "nossa loja";
   const doCatalogo = p.skus.map((s) => s.vitrine.resumo).find(Boolean);
+  const proprio = p.skus.map((s) => s.vitrine.tituloNaBusca).find(Boolean);
   const marcas = { ...valoresDasMarcas(c, p, p.marcado), resumo: resumo(p, p.marcado) };
   return {
     ...busca,
-    titulo: doModelo(escrita.titulo, marcas, 120) || `${nome} · ${loja}`.slice(0, 120),
+    titulo: doModelo(proprio, marcas, 120, true) || doModelo(escrita.titulo, marcas, 120) || `${nome} · ${loja}`.slice(0, 120),
     descricao: doModelo(escrita.descricao, marcas, 300) || (doCatalogo || `${nome}: fotos, preço e como comprar na ${loja}.`).slice(0, 300),
     imagem: enderecoDaFoto(p.skus.flatMap((s) => s.fotos)[0]?.url, c.url) ?? busca.imagem,
   };

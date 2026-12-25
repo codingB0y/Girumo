@@ -829,6 +829,18 @@ test("produto: o corte do título e da descrição não deixa preço nem valor d
   assert.equal((await cabecaDe({ titulo: `{kit}` }, {}, [doProduto("101", { vitrine: lerVitrine({ nome: "Kit Lua", noKit: ["peça ".repeat(8).trim(), "meia ".repeat(8).trim(), "gorro ".repeat(8).trim(), "luva ".repeat(8).trim()] }) })])).titulo, "Kit Lua · Loja A");
 });
 
+test("produto: o título só dele vem antes do da página, com ou sem marca; o nome na página não muda", async () => {
+  const daPagina = { titulo: "{produto} por {preco}", descricao: "Veja {produto}." };
+  const com = (tituloNaBusca: string) => [doProduto("101"), doProduto("102", { vitrine: lerVitrine({ tituloNaBusca }) })];
+  const r = await cabecaDe(daPagina, {}, com("Conjunto no atacado, por {preco}"));
+  assert.deepEqual(r, { titulo: "Conjunto no atacado, por R$ 120", descricao: "Veja Kit Lua." });
+  assert.equal((await cabecaDe(daPagina, {}, com("Conjunto no atacado"))).titulo, "Conjunto no atacado");
+  // Marca sem valor neste produto, ou digitada errada: volta o da página.
+  for (const titulo of ["Conjunto, sobra {sobra}", "Conjunto por {preço}"]) {
+    assert.equal((await cabecaDe(daPagina, {}, com(titulo))).titulo, "Kit Lua por R$ 120", titulo);
+  }
+});
+
 test("produto: só {loja} ou {cnpj} não vira modelo, senão todo produto teria o mesmo título", async () => {
   const r = await cabecaDe({ titulo: "Atacado {loja}", descricao: "Compre na {loja}, CNPJ {cnpj}." });
   assert.deepEqual(r, { titulo: "Kit Lua · Loja A", descricao: "Três peças de algodão" });

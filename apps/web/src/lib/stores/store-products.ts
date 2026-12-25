@@ -67,6 +67,7 @@ export const esquemaDaVitrine = z.strictObject({
   noKit: z.array(z.string().trim().min(1).max(80)).max(20).default([]),
   idades: textoDaVitrine(60),
   nome: textoDaVitrine(60),
+  tituloNaBusca: textoDaVitrine(120),
   fotos: z
     .array(z.string().max(600).regex(/^[A-Za-z0-9_-]+$/))
     .max(FOTOS_DO_PRODUTO_MAX)

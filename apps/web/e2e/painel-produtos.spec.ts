@@ -15,7 +15,7 @@ const PONTO = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M/wHwAEBQIBqxGZ7wAAAABJRU5ErkJggg==",
   "base64",
 );
-const SEM_ORDEM = { resumo: null, selo: null, visivel: true, noKit: [], idades: null, video: null, nome: null, fotos: [] as string[] };
+const SEM_ORDEM = { resumo: null, selo: null, visivel: true, noKit: [], idades: null, video: null, nome: null, fotos: [] as string[], tituloNaBusca: null as string | null };
 const VITRINE = { ...SEM_ORDEM, ordem: null as number | null };
 
 type Sku = Record<string, unknown> & { sku: string; vitrine: typeof VITRINE };
@@ -142,11 +142,16 @@ test.describe("tela Produtos", () => {
     await lista(page).getByRole("button", { name: /^Conjunto Exemplo/ }).click();
     await editar(page).getByLabel("Selo").fill("Mais vendido");
     await editar(page).getByLabel("O que vem (um item por linha)").fill("1 blusa\n\n1 short");
+    await editar(page).getByLabel("Título no Google").fill("Conjunto no atacado por {preço}");
+    await editar(page).getByRole("button", { name: "Salvar" }).click();
+    await expect(editar(page).getByRole("alert")).toContainText("{preço} não funciona");
+    await editar(page).getByLabel("Título no Google").fill("Conjunto no atacado por {preco}");
     await editar(page).getByRole("button", { name: "Salvar" }).click();
     await expect(editar(page).getByText("Salvo nas 5 variações.")).toBeVisible();
     expect(gravacoes.map((g) => g.sku).sort()).toEqual(["101", "102", "103", "104", "105"]);
     // O salvar de textos não leva `ordem`: não passa por cima da que outra aba salvou.
-    for (const g of gravacoes) expect(g.corpo).toEqual({ ...SEM_ORDEM, selo: "Mais vendido", noKit: ["1 blusa", "1 short"] });
+    const textos = { selo: "Mais vendido", noKit: ["1 blusa", "1 short"], tituloNaBusca: "Conjunto no atacado por {preco}" };
+    for (const g of gravacoes) expect(g.corpo).toEqual({ ...SEM_ORDEM, ...textos });
   });
 
   test("diz qual variação não salvou", async ({ page }) => {

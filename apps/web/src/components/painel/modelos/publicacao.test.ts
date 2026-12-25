@@ -308,6 +308,17 @@ test("cartão da página de produto: a miniatura é a primeira foto do produto, 
   assert.match(enviada, /<img src="\/_next\/image\?url=[^"]*22222222[^"]*w=1200/);
 });
 
+test("cartão da página de produto: a amostra é de um produto que usa o título da página", () => {
+  const produto = (sku: string, nome: string, tituloNaBusca: string | null): ProdutoDoEditor => ({
+    sku, produto: sku, nome, slug: `p-${sku}`, preco: 100, precoPromocional: null, temEstoque: true, fotos: [], categoria: null,
+    vitrine: { resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null, nome: null, fotos: [], tituloNaBusca },
+  });
+  const daPagina = { ...RESPOSTA, pagina: { ...RESPOSTA.pagina, busca: { titulo: "Atacado: {produto}" } } };
+  const h = cartao(daPagina, modeloProduto, [produto("1", "Kit Um", "Título do um"), produto("2", "Kit Dois", null)]);
+  assert.match(h, />Atacado: Kit Dois</);
+  assert.match(cartao(daPagina, modeloProduto, [produto("1", "Kit Um", "Título do um")]), />Título do um</);
+});
+
 test("página publicada: endereço, abrir e copiar", () => {
   const folha = (avisos: Aviso[], pronto = true) => renderToStaticMarkup(createElement(PaginaPublicada, {
     url: "https://exemplo.com/s/a", aviso: "Endereço copiado", aoCopiar: noop, avisos, nomeDaParte: () => "Topo", aoIr: noop, pronto,
