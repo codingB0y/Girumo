@@ -24,6 +24,8 @@ export type AnuncioDoPedido = {
 export type VendaParaCredito = {
   em: Date; primeiraCompra: boolean; visitas: VisitaParaCredito[];
   entradaNoGrupo: { em: Date; grupo: string } | null;
+  /** Estava num grupo da loja quando comprou, pela lista de membros, que não diz quando a pessoa entrou. */
+  estavaNoGrupo: boolean;
   declarada: string | null;
   /** O anúncio do código fixo colado no pedido (anúncio que abre o WhatsApp direto, sem visita). */
   anuncioDoPedido: AnuncioDoPedido | null;
@@ -39,6 +41,7 @@ const SEM_ORIGEM: Credito = {
   via: "nenhuma", certeza: "nenhuma", visitaId: null, tipo: null, canal: null, campanha: null, conjunto: null,
   anuncio: null, anuncioId: null, palavra: null, pagina: null,
 };
+const DO_GRUPO: Credito = { ...SEM_ORIGEM, via: "grupo", certeza: "telefone", tipo: "grupo", canal: "WhatsApp" };
 /** O que a cliente respondeu em "Como conheceu a loja?". */
 const CANAL_DECLARADO: ReadonlyMap<string, string> = new Map([
   ["instagram", "Instagram"],
@@ -77,21 +80,20 @@ function escolhida(visitas: VisitaParaCredito[]): VisitaParaCredito | undefined 
   return visitas.find((v) => v.tipo !== "direto") ?? visitas[0];
 }
 
-/** A mesma escada nos dois modelos: recompra → grupo → declarada → nenhuma. */
+/** A mesma escada nos dois modelos: recompra → entrou no grupo → declarada → já estava no grupo → nenhuma. */
 function semVisita(v: VendaParaCredito, daPrimeira: Credito | undefined): Credito {
   if (!v.primeiraCompra && daPrimeira && daPrimeira.via !== "nenhuma") {
     // A visita foi da outra compra: aqui fica só o que ela dizia.
     return { ...daPrimeira, via: "recompra", visitaId: null };
   }
-  if (v.entradaNoGrupo && v.entradaNoGrupo.em.getTime() <= v.em.getTime()) {
-    return { ...SEM_ORIGEM, via: "grupo", certeza: "telefone", tipo: "grupo", canal: "WhatsApp" };
-  }
+  if (v.entradaNoGrupo && v.entradaNoGrupo.em.getTime() <= v.em.getTime()) return DO_GRUPO;
   const canal = v.declarada === null ? undefined : CANAL_DECLARADO.get(v.declarada);
   if (canal) {
     // Quem conta não sabe dizer se era anúncio.
     return { ...SEM_ORIGEM, via: "declarada", certeza: "declarada", tipo: v.declarada === "grupo" ? "grupo" : "indefinido", canal };
   }
-  return SEM_ORIGEM;
+  // Pode ser cliente antiga que alguém pôs no grupo: o que ela contou vale mais.
+  return v.estavaNoGrupo ? DO_GRUPO : SEM_ORIGEM;
 }
 
 /**
@@ -119,7 +121,7 @@ export function creditos(v: VendaParaCredito, janelaDias: number): Creditos {
 }
 
 /** Uma venda entre as da mesma pessoa. `conta` = paga e com algum pedido por trás: só ela é compra anterior de outra. */
-export type VendaDaPessoa = Pick<VendaParaCredito, "em" | "visitas" | "entradaNoGrupo" | "declarada" | "anuncioDoPedido"> & {
+export type VendaDaPessoa = Pick<VendaParaCredito, "em" | "visitas" | "entradaNoGrupo" | "estavaNoGrupo" | "declarada" | "anuncioDoPedido"> & {
   id: string;
   conta: boolean;
   gravado: Creditos | null;

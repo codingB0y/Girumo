@@ -163,6 +163,13 @@ async function buscar<T>(tenantId: string, tabela: string, colunas: string, colu
   return linhas;
 }
 
+/** Das vendas pedidas, as de quem estava num grupo da loja quando comprou, pela lista de membros. */
+async function compradasNoGrupo(tenantId: string, ids: string[]): Promise<Set<string>> {
+  const { data, error } = await getSupabaseAdmin().rpc("journey_sales_in_group", { p_tenant: tenantId, p_vendas: ids });
+  if (error) throw new Error(error.message);
+  return new Set((data ?? []) as string[]);
+}
+
 async function janelaDaLoja(tenantId: string): Promise<number> {
   const { data, error } = await getSupabaseAdmin().from("journey_sites").select("window_days").eq("tenant_id", tenantId).limit(1);
   if (error) throw new Error(error.message);
@@ -222,12 +229,13 @@ async function creditarLote(tenantId: string, ids: string[], janela: number): Pr
     ...pedidas.filter((v) => v.person_id === null),
     ...(await buscar<LinhaDaVenda>(tenantId, "journey_sales", COLUNAS_DA_VENDA, "person_id", pessoas)),
   ];
-  const [daPessoa, doNavegador, creditos, gente, pedidos] = await Promise.all([
+  const [daPessoa, doNavegador, creditos, gente, pedidos, noGrupo] = await Promise.all([
     buscar<LinhaDaVisita>(tenantId, "journey_visits", COLUNAS_DA_VISITA, "person_id", pessoas),
     buscar<LinhaDaVisita>(tenantId, "journey_visits", COLUNAS_DA_VISITA, "visitor_id", vendas.map((v) => v.visitor_id)),
     buscar<LinhaDoCredito>(tenantId, "journey_sale_credits", COLUNAS_DO_CREDITO, "sale_id", vendas.map((v) => v.id), ["sale_id", "model"]),
     buscar<{ id: string; lead_id: string | null }>(tenantId, "journey_people", "id, lead_id", "id", pessoas),
     buscar<{ id: string; lead_id: string | null }>(tenantId, "orders", "id, lead_id", "id", vendas.map((v) => v.order_id)),
+    compradasNoGrupo(tenantId, vendas.map((v) => v.id)),
   ]);
   // Também o arquivado: o código continua valendo.
   const anuncios = await buscar<CodigoDeAnuncio>(tenantId, "journey_ad_codes", "code, platform, campaign, adset, ad, ad_id", "code",
@@ -259,7 +267,8 @@ async function creditarLote(tenantId: string, ids: string[], janela: number): Pr
     const feitas = creditosDaPessoa(dela.map((v) => {
       const { ultimo, primeiro } = gravados.get(v.id) ?? {};
       return {
-        id: v.id, em: new Date(v.sold_at), visitas: visitasDaVenda(v, visitasDela), entradaNoGrupo: entrada(v), declarada: v.declared,
+        id: v.id, em: new Date(v.sold_at), visitas: visitasDaVenda(v, visitasDela), entradaNoGrupo: entrada(v),
+        estavaNoGrupo: noGrupo.has(v.id), declarada: v.declared,
         anuncioDoPedido: (v.ad_code && anuncioPorCodigo.get(v.ad_code)) || null,
         conta: v.status === "paga" && (v.order_id ?? v.bling_order_id ?? v.yampi_order_id) !== null,
         gravado: ultimo && primeiro ? { ultimo, primeiro } : null,

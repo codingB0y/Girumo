@@ -105,6 +105,7 @@
     "f|journey_rel_visit_cost(p_tenant uuid, p_de date, p_ate date)": "af95d67b9e28684358652887357b1758",
     "f|journey_report(p_tenant uuid, p_de date, p_ate date, p_funil text, p_faixas text[], p_credito text, p_compras text)": "e0a7baae3ff3514f0ccc15b9858746c7",
     "f|journey_sale_upsert(p_tenant uuid, p_venda jsonb)": "68d3083e3f75a4e5859f9f442b3f54b2",
+    "f|journey_sales_in_group(p_tenant uuid, p_vendas uuid[])": "3713df99c789ed7e74d968ac0dc8cf54",
     "f|journey_sales_order_gone()": "e8c9208442517f72c1f64ecc6b5cfb2d",
     "f|journey_search_check(p_tenant uuid, p_host text)": "b57652a098c8f66e3d50f1df1f26e576",
     "f|journey_search_claim(p_tenant uuid, p_property text, p_host text)": "d4ffc60314bdf07f7c4305f397ecb073",

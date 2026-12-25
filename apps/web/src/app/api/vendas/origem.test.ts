@@ -105,6 +105,7 @@ function rpc(name: string, body: Record<string, unknown>): Reply {
     return { status: 200, body: row.id };
   }
   if (name === "journey_identify") return { status: 200, body: randomUUID() };
+  if (name === "journey_sales_in_group") return { status: 200, body: [] };
   if (name === "journey_credit_save") {
     const creditos = body.p_creditos as { sale_id: string; credits: Row[] }[];
     for (const c of creditos) {

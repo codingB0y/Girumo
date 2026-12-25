@@ -195,6 +195,43 @@ test("pedido que passa de uma cliente para o balcão deixa de ser dela", { skip:
   assert.deepEqual([v.status, v.person_id, v.credited_at !== null], ["paga", null, true]);
 });
 
+test("quem já estava no grupo quando comprou: o crédito é do grupo, e a venda antiga entra na volta da regra nova", { skip: pular() }, async () => {
+  const credito = async (id: number) => {
+    const [v] = await doBling(id);
+    const [c] = (await certo(db().from("journey_sale_credits").select("via, kind, channel, certainty").eq("tenant_id", loja).eq("sale_id", v.id).eq("model", "ultimo"))) as Record<string, string>[];
+    return Object.values(c);
+  };
+  await certo(db().from("bling_contacts").insert([8, 9].map((n) => ({ tenant_id: loja, bling_contact_id: n, phone: `551190000000${n}` }))));
+  await pedido(901, { bling_contact_id: 8, order_id: await lancar(loja, 41, 20, "+5511900000008", "bling"), total: 41, sale_at: HA_DIAS(20) });
+  assert.equal((await rodada()).erros, 0);
+  assert.deepEqual(await credito(901), ["nenhuma", null, null, "nenhuma"]);
+
+  // A lista do grupo chega depois. A pessoa 9 só apareceu nela depois de comprar.
+  const grupo = `v5-${RUN}@g.us`;
+  await certo(db().from("groups").insert({ tenant_id: loja, whatsapp_group_id: grupo, name: "Grupo Exemplo", is_admin: true }));
+  await certo(db().from("group_participants").insert([
+    { tenant_id: loja, whatsapp_group_id: grupo, participant_lid: "lid-8", phone: "5511900000008@s.whatsapp.net", first_seen_at: HA_DIAS(30) },
+    { tenant_id: loja, whatsapp_group_id: grupo, participant_lid: "lid-9", phone: "5511900000009@s.whatsapp.net", first_seen_at: HA_DIAS(1) },
+  ]));
+  await pedido(902, { bling_contact_id: 8, order_id: await lancar(loja, 42, 2, "+5511900000008", "bling"), total: 42 });
+  await pedido(903, { bling_contact_id: 9, order_id: await lancar(loja, 43, 2, "+5511900000009", "bling"), total: 43 });
+  assert.equal((await rodada()).erros, 0);
+  // A venda nova refaz as outras da mesma pessoa.
+  assert.deepEqual(await credito(901), ["grupo", "grupo", "WhatsApp", "telefone"]);
+  assert.deepEqual(await credito(902), ["recompra", "grupo", "WhatsApp", "telefone"]);
+  assert.deepEqual(await credito(903), ["nenhuma", null, null, "nenhuma"]);
+
+  // Sem venda nova: o que já tinha crédito só muda na volta que a regra nova faz por todas.
+  await certo(db().from("group_participants").update({ first_seen_at: HA_DIAS(30) }).eq("tenant_id", loja).eq("participant_lid", "lid-9"));
+  await rodada();
+  assert.deepEqual(await credito(903), ["nenhuma", null, null, "nenhuma"]);
+  const [fonte] = (await certo(db().from("journey_sources").select("state").eq("tenant_id", loja).eq("source", "credito"))) as { state: Record<string, unknown> }[];
+  await certo(db().from("journey_sources").update({ state: { ...fonte.state, regra: 1 } }).eq("tenant_id", loja).eq("source", "credito"));
+  assert.equal((await rodada()).feitas.credito, 1);
+  assert.deepEqual(await credito(903), ["grupo", "grupo", "WhatsApp", "telefone"]);
+  assert.equal((await rodada()).feitas.credito, 0);
+});
+
 test("duas rodadas ao mesmo tempo não dobram nada; conexão caída fica anotada", { skip: pular() }, async () => {
   await certo(db().from("bling_connections").update({ status: "reconectar" }).eq("tenant_id", loja));
   const novo = await lancar(loja, 12, 1, TELEFONE, "bling");

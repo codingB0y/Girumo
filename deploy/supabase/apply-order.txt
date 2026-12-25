@@ -813,3 +813,7 @@ apps/web/supabase/migrations/20261225260000_brinde_da_yampi.sql
 # [F6]
 # 25/12: F6: journey_product_viewers, quantas pessoas viram um produto. Muda a baseline só por essa função (ACL, corpo e plano: infra/tests/jornada-quem-viu-check.sql).
 apps/web/supabase/migrations/20261225280000_jornada_quem_viu.sql
+
+# [V5]
+# 25/12: V5: journey_sales_in_group, as vendas de quem estava num grupo da loja quando comprou. Muda a baseline só por essa função (ACL e regra: infra/tests/jornada-comprou-no-grupo-check.sql).
+apps/web/supabase/migrations/20261225290000_jornada_comprou_no_grupo.sql
