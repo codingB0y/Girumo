@@ -4,7 +4,7 @@ import { ErroDeCarga } from "@/components/painel/erro-de-carga";
 import { SecoesDoResultados } from "@/components/painel/resultados/secoes-do-resultados";
 import type { RespostaDoRelatorio, RespostaDosCortes } from "@/lib/jornada/relatorio";
 import {
-  diasDoPeriodo, numerosDaLoja, semVenda, type FiltrosDoFunil,
+  diasDoPeriodo, FILTROS_PADRAO, numerosDaLoja, semVenda, temOrigemOuGasto, type FiltrosDoFunil,
 } from "@/lib/jornada/tela-funil";
 import type { ChaveDoFunil } from "@/lib/jornada/tipos";
 import type { Carga } from "@/lib/painel/types";
@@ -48,6 +48,11 @@ const PERIODOS = ATALHOS.map((a) => [a, ROTULO_DO_ATALHO[a]] as const);
 
 /** Resultados › Funil, a primeira aba de loja com a Jornada ligada. Só desenha. */
 export function AbaFunil(p: PropsDaAbaFunil) {
+  const comVendas = !p.temVisita && p.dados !== null && temOrigemOuGasto(p.dados.relatorio);
+  const comRelatorio = p.temVisita || comVendas;
+  // Período escolhido e vazio em loja sem visita: sem os botões, não haveria como voltar.
+  const comPeriodo = comRelatorio || p.filtros.atalho !== FILTROS_PADRAO.atalho;
+
   return (
     <div className="mx-auto max-w-[1100px] space-y-5 px-4 py-6 sm:px-8 lg:py-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -57,12 +62,14 @@ export function AbaFunil(p: PropsDaAbaFunil) {
             Do primeiro clique até a venda paga, somando todas as páginas da loja.
           </p>
         </div>
-        {p.temVisita && (
+        {comPeriodo && (
           <div className="flex flex-wrap items-center gap-3">
             <Alternar rotulo="Período" opcoes={PERIODOS} atual={p.filtros.atalho} aoEscolher={(atalho) => p.aoMudar({ atalho })} />
-            <a href={p.planilha} download className={BOTAO}>
-              Baixar planilha
-            </a>
+            {comRelatorio && (
+              <a href={p.planilha} download className={BOTAO}>
+                Baixar planilha
+              </a>
+            )}
           </div>
         )}
       </div>
@@ -71,7 +78,12 @@ export function AbaFunil(p: PropsDaAbaFunil) {
         <SecoesDoResultados atual="funil" jornada />
       </div>
 
-      {!p.temVisita ? <SemVisita /> : <Relatorio {...p} />}
+      {!p.temVisita && <SemVisita />}
+      {comRelatorio && <Relatorio {...p} />}
+      {/* Sem visita, a falha não pode parecer "não há venda". */}
+      {!comRelatorio && p.carga === "erro" && (
+        <ErroDeCarga titulo={p.erro ?? "Não deu para carregar o funil."} aoTentarDeNovo={p.aoTentarDeNovo} />
+      )}
 
       {p.children}
     </div>
@@ -95,6 +107,26 @@ function Relatorio(p: PropsDaAbaFunil) {
   if (!p.dados) return <Esqueleto />;
   const { relatorio, periodo, funil } = p.dados;
   const trocando = p.carga === "carregando";
+  const tabela = (
+    <Cortes
+      por={p.filtros.por}
+      aoEscolher={(por) => p.aoMudar({ por })}
+      carga={p.cargaDosCortes}
+      resposta={p.cortes}
+      erro={p.erroDosCortes}
+      aoTentarDeNovo={p.aoTentarCortes}
+    />
+  );
+
+  // Sem visita não há funil para desenhar: os totais vendidos e a tabela.
+  if (!p.temVisita) {
+    return (
+      <div aria-busy={trocando} className={cn("flex flex-col gap-5 *:min-w-0", trocando && "opacity-60")}>
+        <Numeros cartoes={numerosDaLoja(relatorio)} />
+        {tabela}
+      </div>
+    );
+  }
 
   return (
     // No celular a ordem é: funil, cone, números, vendas do dia e depois o resto. Só CSS: a página é a mesma.
@@ -127,16 +159,7 @@ function Relatorio(p: PropsDaAbaFunil) {
       <div className="max-sm:order-4">
         <VendasPorDia key={`${periodo.de}-${periodo.ate}`} dias={diasDoPeriodo(periodo, relatorio.dias)} />
       </div>
-      <div className="max-sm:order-7">
-        <Cortes
-          por={p.filtros.por}
-          aoEscolher={(por) => p.aoMudar({ por })}
-          carga={p.cargaDosCortes}
-          resposta={p.cortes}
-          erro={p.erroDosCortes}
-          aoTentarDeNovo={p.aoTentarCortes}
-        />
-      </div>
+      <div className="max-sm:order-7">{tabela}</div>
     </div>
   );
 }

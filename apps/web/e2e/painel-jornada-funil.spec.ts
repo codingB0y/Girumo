@@ -146,3 +146,20 @@ test("WhatsApp 1 a 1: a tela diz qual conta vale e mostra o tempo da primeira re
   await expect(page.getByRole("region", { name: "Funil: Loja toda" })).toBeVisible();
   await expect(page.getByText("Chamaram no WhatsApp”")).toHaveCount(0);
 });
+
+test("sem visita medida, com venda pelo código do anúncio: aviso em cima, números e tabela", async ({ page }, info) => {
+  await simular(page, true);
+  await page.route("**/api/jornada/status", (r) => r.fulfill({ json: { enabled: true, temVisita: false } }));
+  await page.goto("/painel/resultados?funil=vip", { waitUntil: "load" });
+  await expect(page.getByRole("heading", { name: "A etiqueta ainda não mandou visita" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Resumo da loja toda" })).toBeVisible();
+  await expect(page.getByText("Loja Exemplo, anúncio de teste").filter({ visible: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "30 dias" })).toBeVisible();
+  await expect(page.getByText("O caminho até a venda")).toBeVisible(); // o da visão geral, embaixo
+  await expect(page.getByRole("region", { name: /^Funil:/ })).toHaveCount(0);
+  for (const largura of [390, 768, 1280]) {
+    await page.setViewportSize({ width: largura, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `sobra em ${largura}`).toBeLessThanOrEqual(0);
+    await page.screenshot({ path: info.outputPath(`funil-sem-visita-${largura}.png`), fullPage: true });
+  }
+});

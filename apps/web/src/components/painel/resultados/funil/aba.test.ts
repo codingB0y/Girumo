@@ -120,6 +120,49 @@ test("vazio: o aviso de instalar, sem funil nem período, com a visão geral", (
   assert.match(html, /VISAO GERAL/);
 });
 
+// Loja só com anúncio que abre o WhatsApp (W0): há venda com origem e nenhuma visita medida.
+const semVisita = (muda: Partial<RelatorioDaJornada>, props: Partial<PropsDaAbaFunil> = {}) =>
+  aba({
+    temVisita: false,
+    dados: { periodo: cortes.periodo, funil: "todos", relatorio: { ...relatorio, gasto: 0, tipos: [{ tipo: "sem", valor: 1000, pedidos: 45 }], ...muda } },
+    ...props,
+  });
+
+test("sem visita, com venda com origem ou gasto: números e tabela, com o aviso de instalar em cima", () => {
+  for (const muda of [{ tipos: relatorio.tipos }, { gasto: 100 }]) {
+    const html = semVisita(muda);
+    assert.match(html, /A etiqueta ainda não mandou visita/);
+    assert.match(html, /aria-label="Resumo da loja toda"/);
+    assert.match(html, /aria-label="Ver as vendas por"/);
+    assert.match(html, /aria-label="Período"/);
+    assert.match(html, /Baixar planilha/);
+    assert.ok(html.indexOf("A etiqueta ainda") < html.indexOf("Resumo da loja toda"));
+    assert.doesNotMatch(html, /<ol|De onde vieram as vendas/);
+    assert.match(html, /VISAO GERAL/);
+  }
+});
+
+test("sem visita, sem venda com origem nem gasto: a tela de antes, também carregando", () => {
+  const hoje = aba({ temVisita: false, dados: null, cortes: null });
+  assert.equal(semVisita({}), hoje);
+  assert.equal(semVisita({ gasto: null, tipos: [] }), hoje);
+  assert.equal(aba({ temVisita: false, dados: null, cortes: null, carga: "carregando" }), hoje);
+});
+
+test("sem visita, o relatório falhou: o aviso de instalar fica e o erro aparece com \"tentar de novo\"", () => {
+  const html = aba({ temVisita: false, dados: null, cortes: null, carga: "erro" });
+  assert.match(html, /A etiqueta ainda não mandou visita/);
+  assert.match(html, /Não deu para carregar o funil/);
+  assert.match(html, /Tentar de novo/);
+});
+
+test("sem visita, período escolhido e vazio: o período continua na tela para voltar", () => {
+  const html = semVisita({ tipos: [] }, { filtros: { ...FILTROS_PADRAO, atalho: "7d" } });
+  assert.match(html, /aria-label="Período"/);
+  assert.match(html, /A etiqueta ainda não mandou visita/);
+  assert.doesNotMatch(html, /Resumo da loja toda|Baixar planilha/);
+});
+
 test("carregando, erro e período sem venda", () => {
   assert.match(aba({ carga: "carregando", dados: null }), /aria-label="Carregando o funil"/);
   const erro = aba({ carga: "erro" });

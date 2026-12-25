@@ -222,6 +222,13 @@ export function numerosDaLoja(r: RelatorioDaJornada): CartaoDeNumero[] {
 
 export const semVenda = (r: Pick<RelatorioDaJornada, "vendido" | "pagos">): boolean => r.pagos === 0 && !(r.vendido > 0);
 
+/**
+ * Loja sem visita medida (só anúncio que abre o WhatsApp): há o que mostrar quando o período tem venda com origem ou
+ * gasto em anúncio.
+ */
+export const temOrigemOuGasto = (r: Pick<RelatorioDaJornada, "tipos" | "gasto">): boolean =>
+  (r.gasto ?? 0) > 0 || r.tipos.some((t) => t.tipo !== "sem" && t.pedidos > 0);
+
 // ── Origem e dias ──────────────────────────────────────────────────────────
 
 export const TIPOS_NA_TELA: readonly TipoNoRelatorio[] = ["pago", "organico", "grupo", "direto", "indefinido", "sem"];

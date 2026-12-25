@@ -2,6 +2,7 @@ import "server-only";
 
 import { situacoesOuPadrao } from "@/lib/bling/classificar";
 import { CANAL_DA_PLATAFORMA } from "@/lib/jornada/anuncio-codigo";
+import { aparelhosDivididos, navegadorEsquecido } from "@/lib/jornada/quem-montar";
 import { abrirLote, DEPS_DO_BLING, gravarPedidoDoBling, telefoneDePessoa } from "@/lib/jornada/vendas/bling";
 import { semContato } from "@/lib/jornada/sem-contato";
 import { gravarManual, type DepsDasVendas } from "@/lib/jornada/vendas/manuais";
@@ -9,6 +10,7 @@ import { checkRateLimit } from "@/lib/security/rate-limit";
 import { codigoDoAnuncio } from "@/lib/stores/jornada-anuncios-codigos";
 import * as origem from "@/lib/stores/jornada-origem";
 import type { EstadoDaOrigem, PedidoDaVenda, VisitaDoVisitante } from "@/lib/stores/jornada-origem";
+import { provasNosNavegadores } from "@/lib/stores/jornada-quem";
 import { pedidosDoBlingPorId } from "@/lib/stores/jornada-pedidos";
 import { creditarVendas, vendasSemLinha } from "@/lib/stores/jornada-vendas";
 import { visitantePeloCodigo } from "@/lib/stores/jornada-visitas";
@@ -34,6 +36,7 @@ export type DepsDaOrigem = {
   anuncio: typeof codigoDoAnuncio;
   pessoaDoVisitante: typeof origem.pessoaDoVisitante;
   visitas: typeof origem.visitasDoVisitante;
+  provas: typeof provasNosNavegadores;
   linha: typeof origem.linhaDaVenda;
   blingDoPedido: typeof origem.blingDoPedido;
   marcar: typeof origem.marcarOrigem;
@@ -46,6 +49,7 @@ export const DEPS_DA_ORIGEM: DepsDaOrigem = {
   anuncio: codigoDoAnuncio,
   pessoaDoVisitante: origem.pessoaDoVisitante,
   visitas: origem.visitasDoVisitante,
+  provas: provasNosNavegadores,
   linha: origem.linhaDaVenda,
   blingDoPedido: origem.blingDoPedido,
   marcar: origem.marcarOrigem,
@@ -219,10 +223,15 @@ export async function verCodigo(tenantId: string, codigo: string, deps: DepsDaOr
   const anuncio = await anuncioDaPrevia(tenantId, codigo, deps);
   if (anuncio) return { anuncio };
   const achado = await deps.visitante(tenantId, codigo, new Date());
-  if (!achado) return null;
-  const pessoaId = (await deps.pessoaDoVisitante(tenantId, achado.visitanteId)) ?? achado.pessoaId;
+  // Quem pediu para ser esquecida não volta pela prévia, como no "Quem é?".
+  if (!achado || navegadorEsquecido(achado.visitante)) return null;
+  const doNavegador = await deps.pessoaDoVisitante(tenantId, achado.visitanteId);
+  // A regra da tela Clientes: em aparelho de mais de uma pessoa, só o que não é de ninguém.
+  const provas = await deps.provas(tenantId, [achado.visitanteId]);
+  const dividido = aparelhosDivididos(provas, [{ id: achado.visitanteId, person_id: doNavegador }]).size > 0;
+  const pessoaId = dividido ? null : (doNavegador ?? achado.pessoaId);
   const [ultima, antes] = (await deps.visitas(tenantId, achado.visitanteId, pessoaId)).map(daVisita);
-  if (!ultima) return null;
+  if (!ultima) return dividido ? { aparelhoDividido: true } : null;
   return { ultima, antes: antes ? { quando: antes.quando, canal: antes.canal, tipo: antes.tipo } : null };
 }
 
