@@ -7,7 +7,7 @@ import { Copy, Loader2, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { CopiarLinkVitrine } from "@/components/painel/copiar-link-vitrine";
 import { GaleriaDeModelos } from "@/components/painel/modelos/galeria";
-import { PaginaDoSite } from "@/components/painel/modelos/pagina-do-site";
+import { ListaDoSite } from "@/components/painel/modelos/pagina-do-site";
 import type { Prontas } from "@/components/painel/modelos/prontas";
 import { pageSummary, type LandingPage } from "@/lib/pages/schema";
 import {
@@ -104,15 +104,7 @@ export function PagesVitrine({
             <GaleriaDeModelos modelos={prontas.modelos} marca={prontas.marca} criando={prontas.criando} erro={prontas.erro} aoUsar={prontas.aoUsar} />
           )}
           <h2 className="font-brand text-20 font-bold text-volt-950">Suas páginas</h2>
-          {doSite.length > 0 && (
-            <ul className="space-y-3">
-              {doSite.map((p) => (
-                <li key={p.id}>
-                  <PaginaDoSite pagina={p} modelo={prontas.modelos.find((m) => m.id === p.modelo)?.nome ?? p.modelo} />
-                </li>
-              ))}
-            </ul>
-          )}
+          <ListaDoSite paginas={doSite} modelos={prontas.modelos} />
         </>
       )}
 
