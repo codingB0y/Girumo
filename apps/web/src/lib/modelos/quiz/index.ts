@@ -9,7 +9,7 @@ import { escapeHtml } from "@/lib/campaigns/entry-page";
 
 import { trocarLoja } from "../contexto";
 import { enderecoDaFoto, nomeDoSku } from "../catalogo/produtos";
-import { destinoDoLink, imagemDaFoto, imagemDoProduto, itens, parte, texto, textoCru, videoDoCampo } from "../partes";
+import { destinoDoLink, imagemDaFoto, fotoDoCartao, itens, parte, texto, textoCru, videoDoCampo } from "../partes";
 import { precoDeVenda, type SacolaConferida } from "../sacola/conferir";
 import { QUANTIDADE_MAX, type ItemGuardado } from "../sacola/guardada";
 import { comprar } from "../sacola/marcacao";
@@ -106,6 +106,7 @@ const partes: Modelo["partes"] = [
           },
           t("pecas", "Quantas peças vêm", 6, { opcional: true, ajuda: "Só o número. Com ele aparece o preço por peça." }),
           t("unidade", "Nome das peças", 30, { opcional: true }),
+          foto("foto", "Foto do cartão nesta página", [9, 16], [480, 853], true, "Vazio: a primeira foto do produto."),
         ],
       },
     ],
@@ -624,7 +625,8 @@ const videoDoProduto = (x: Indicado): boolean => lerVideo(x.produto.vitrine.vide
 
 /** Sem vídeo, só a foto. Com vídeo, a foto é o botão que abre o player. */
 function capaDoCartao(c: ContextoDaPagina, x: Indicado): string {
-  const capa = x.produto.fotos[0] ? imagemDoProduto({ url: x.produto.fotos[0].url, alt: "" }, { carregamento: "normal" }) : "";
+  // Só o primeiro produto do pedido dá a foto, e a linha é a do próprio item.
+  const capa = fotoDoCartao(c, { skus: [x.produto.sku], fotos: x.produto.fotos }, { carregamento: "normal" }, "indicados");
   if (!videoDoProduto(x)) return `<span class="thumb">${capa}</span>`;
   const rotulo = textoCru(c.conteudo, "res_ver_kit") || "Ver em vídeo";
   return (
