@@ -749,3 +749,44 @@ test("outra página nem lê a Loja", async () => {
   await c.abrir("/s/loja-a/vip");
   assert.equal(c.pedidos.some((p) => p.startsWith("loja:")), false);
 });
+
+/* A busca do produto escrita pela loja, com marcas. */
+
+const cabecaDe = async (busca: Record<string, unknown>, o: Record<string, unknown> = {}, skus = LUA["kit-lua"].skus) => {
+  const p = paginaDeProduto(busca);
+  p.publicada.conteudo = { ...modeloProduto.exemplo, extras: [{ produto: ["101"], pecas: "10", unidade: "a peça", ...o }] };
+  const c = cenario({ ...DE_PRODUTO, paginas: { "/produto": p }, porSlug: { "kit-lua": { skus, saiuDoCatalogo: false } } });
+  const html = await (await c.abrir("/s/loja-a/produto/kit-lua")).text();
+  return { titulo: /<title>([^<]*)<\/title>/.exec(html)![1]!, descricao: /name="description" content="([^"]*)"/.exec(html)![1]! };
+};
+
+test("produto: título e descrição com marcas viram o modelo de cada produto", async () => {
+  const r = await cabecaDe({ titulo: "{produto}: {preco_peca} {unidade} · {loja}", descricao: "{resumo}, {pecas} {varias} por {preco}." },
+    { nome_um: "conjunto", nome_varias: "conjuntos" });
+  assert.equal(r.titulo, "Kit Lua: R$ 12 a peça · Loja A");
+  assert.equal(r.descricao, "Três peças de algodão, 10 conjuntos por R$ 120.");
+});
+
+test("produto: vale o SKU marcado, o primeiro com estoque", async () => {
+  const skus = [doProduto("101", { temEstoque: false }), doProduto("102", { preco: 200 })];
+  const r = await cabecaDe({ titulo: "{produto} por {preco}" }, {}, skus);
+  assert.equal(r.titulo, "Kit Lua por R$ 200");
+});
+
+test("produto: marca sem valor faz só aquele texto voltar ao padrão", async () => {
+  const r = await cabecaDe({ titulo: "{produto} rende {sobra}", descricao: "Veja {produto}." });
+  assert.equal(r.titulo, "Kit Lua · Loja A");
+  assert.equal(r.descricao, "Veja Kit Lua.");
+  assert.equal((await cabecaDe({ titulo: "{inventada} {produto}" })).titulo, "Kit Lua · Loja A");
+});
+
+test("produto: texto sem marca continua ignorado, e o do modelo é cortado e escapado uma vez só", async () => {
+  assert.deepEqual(await cabecaDe({ titulo: "Título da página", descricao: "Texto da página" }), { titulo: "Kit Lua · Loja A", descricao: "Três peças de algodão" });
+  const skus = [doProduto("101", { vitrine: lerVitrine({ nome: "Kit <b> & Cia" }) })];
+  const longo = await cabecaDe({ titulo: `{produto} ${"x".repeat(200)}`, descricao: `{produto} ${"y".repeat(400)}` }, {}, skus);
+  assert.ok(longo.titulo.startsWith("Kit &lt;b&gt; &amp; Cia x"));
+  assert.doesNotMatch(longo.titulo, /&amp;lt;|&amp;amp;/);
+  const desescapado = (t: string) => t.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+  assert.equal(desescapado(longo.titulo).length, 120);
+  assert.equal(desescapado(longo.descricao).length, 300);
+});

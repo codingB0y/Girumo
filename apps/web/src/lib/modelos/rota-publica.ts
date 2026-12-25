@@ -18,11 +18,11 @@ import { ajustesDaLoja, blogDaLoja, hostsDaLoja, lojaDoEndereco, lojaPublicada, 
 import { datasDoArtigo } from "./blog/artigos";
 import { caminhoValido, enderecoNoLugar, PEDACO_RE, type Lugar } from "./caminho";
 import { chatsDoModelo, conteudoSeguro, skusDoModelo } from "./campos";
-import { enderecoDaFoto, nomeDoProduto } from "./catalogo/produtos";
 import { caminhoNoAr, montarContexto, trocarLoja } from "./contexto";
 import { comHexMaiusculo } from "./enderecos-antigos";
 import type { AjustesDaLoja, MapaDoSite, PaginaLida } from "./leitura";
 import { lerMarca } from "./marca";
+import { buscaDoProduto } from "./produto/busca";
 import { buscaPadrao } from "./publicar";
 import { conteudoNaVersao, modeloPronto } from "./registro";
 import { renderNaoEncontrada, renderPagina } from "./render";
@@ -240,7 +240,8 @@ type Lido = {
   produtos: readonly ProdutoNaPagina[];
   itens: readonly ItemDoCarrinho[];
   /** Só em modelo com `filhos`. `busca` já vem com o endereço desta página como canônica. */
-  busca?(busca: Busca, contexto: ContextoDaPagina): Busca | "nao_existe" | "vazio";
+  /** `escrita` = o `seo` da página, como foi gravado. */
+  busca?(busca: Busca, contexto: ContextoDaPagina, escrita: Record<string, unknown>): Busca | "nao_existe" | "vazio";
 };
 type PedidoDeLeitura = {
   loja: Loja; modelo: Modelo; conteudo: Record<string, unknown>; filho: string | null; deps: DepsDaPagina;
@@ -270,8 +271,8 @@ export const FILHOS: Readonly<Record<NonNullable<Modelo["filhos"]>, Filhos>> = {
       if (!achado) return "nao_existe";
       return {
         ...(await lerDoProduto(loja, modelo, conteudo, achado.skus, deps)),
-        busca(busca) {
-          const doProduto = buscaDoProduto(busca, achado.skus, loja.marca);
+        busca(busca, contexto, escrita) {
+          const doProduto = buscaDoProduto(busca, contexto, escrita);
           // Saiu do catálogo: a página abre ("acabou" e os parecidos), fora da busca. Só esgotado continua nela.
           return achado.saiuDoCatalogo ? { ...doProduto, indexar: false } : doProduto;
         },
@@ -335,19 +336,6 @@ async function lerDoConteudo({ loja, modelo, conteudo, deps }: PedidoDeLeitura):
   const noCatalogo = new Set((catalogo ?? []).map((p) => p.sku));
   const juntos = catalogo ? [...catalogo.map((p) => frescos.get(p.sku) ?? p), ...produtos.filter((p) => !noCatalogo.has(p.sku))] : produtos;
   return { produtos: juntos, itens };
-}
-
-/** O título, a descrição e a imagem são do produto: os da página valeriam para todos. */
-function buscaDoProduto(busca: Busca, skus: readonly ProdutoNaPagina[], marca: Marca): Busca {
-  const nome = skus.map((s) => s.vitrine.nome).find(Boolean) ?? nomeDoProduto(skus.map((s) => s.nome));
-  const loja = marca.nome || "nossa loja";
-  const resumo = skus.map((s) => s.vitrine.resumo).find(Boolean);
-  return {
-    ...busca,
-    titulo: `${nome} · ${loja}`.slice(0, 120),
-    descricao: (resumo || `${nome}: fotos, preço e como comprar na ${loja}.`).slice(0, 300),
-    imagem: enderecoDaFoto(skus.flatMap((s) => s.fotos)[0]?.url) ?? busca.imagem,
-  };
 }
 
 /**
@@ -447,7 +435,7 @@ export async function pagina(req: Request, loja: Loja, caminho: string, p: Pagin
     lerBusca(p.busca, pronto.modelo, contexto.conteudo, loja.marca, p.publicada.escondidas), p.busca, loja, caminho,
   );
   if (lido.busca) {
-    const doFilho = lido.busca({ ...busca, canonica: url }, contexto);
+    const doFilho = lido.busca({ ...busca, canonica: url }, contexto, p.busca);
     if (doFilho === "nao_existe") return naoEncontrada(req, loja);
     if (doFilho === "vazio") return paraAGeral(req, loja.lugar, daPagina);
     busca = doFilho;

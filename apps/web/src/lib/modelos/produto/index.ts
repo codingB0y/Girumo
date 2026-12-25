@@ -40,7 +40,7 @@ type Produto = {
   posicoes: ReadonlyMap<string, number>;
 };
 
-function produtoDaPagina(c: ContextoDaPagina): Produto | null {
+export function produtoDaPagina(c: ContextoDaPagina): Produto | null {
   let skus = c.filho ? c.produtos.filter((p) => p.slug === c.filho) : c.produtos.filter((p) => p.produto === c.produtos[0]?.produto);
   const exemplo = !skus.length && !c.filho && c.modo === "previa";
   if (exemplo) skus = [PRODUTO_DE_EXEMPLO];
@@ -100,10 +100,10 @@ const centavos = (n: number) => Math.round(n * 100);
 const noKit = (p: Produto, i: number) => (p.skus[i]!.vitrine.noKit.length ? p.skus[i]!.vitrine.noKit : p.cartao.vitrine.noKit);
 const idades = (p: Produto, i: number) => p.skus[i]!.vitrine.idades ?? p.cartao.vitrine.idades ?? "";
 const selo = (p: Produto, i: number) => p.skus[i]!.vitrine.selo ?? p.cartao.vitrine.selo ?? "";
-const resumo = (p: Produto, i: number) => p.skus[i]!.vitrine.resumo ?? p.cartao.vitrine.resumo ?? "";
+export const resumo = (p: Produto, i: number) => p.skus[i]!.vitrine.resumo ?? p.cartao.vitrine.resumo ?? "";
 
 /** As marcas de um SKU, sem escapar. Sem valor, "" (e o texto que a cita some). */
-function valoresDasMarcas(c: ContextoDaPagina, p: Produto, i: number): Trocas {
+export function valoresDasMarcas(c: ContextoDaPagina, p: Produto, i: number): Trocas {
   const sku = p.skus[i]!;
   const extra = p.extras[i]!;
   const total = precoDeVenda(sku);

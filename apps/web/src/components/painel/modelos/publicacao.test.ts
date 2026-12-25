@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { RespostaDoEditor } from "@/lib/modelos/painel-api";
 import type { Aviso } from "@/lib/modelos/avisos";
 import type { Falta } from "@/lib/modelos/publicar";
+import { modeloProduto } from "@/lib/modelos/produto";
 import { modeloDeTeste } from "@/lib/modelos/teste/modelo-de-teste";
 
 import { AcoesDePublicacao } from "./acoes-de-publicacao";
@@ -152,7 +153,7 @@ test("botões do cabeçalho em cada situação", () => {
 
 function cartao(resposta = RESPOSTA, modelo = modeloDeTeste): string {
   return renderToStaticMarkup(createElement(CartaoDaPagina, {
-    modelo, resposta, conteudo: modeloDeTeste.exemplo, escondidas: [], podeAgir: true,
+    modelo, resposta, conteudo: modeloDeTeste.exemplo, escondidas: [], produtos: null, podeAgir: true,
     aoMudarEndereco: async () => ({ ok: true, mensagem: "" }), aoSalvarBusca: async () => ({ ok: true, mensagem: "" }),
     aoMudarSujo: noop,
   }));
@@ -172,6 +173,15 @@ test("cartão da página: endereço, busca com o padrão como sugestão e funil"
   assert.match(h, /Conta no funil /);
   const publicada = { ...RESPOSTA, pagina: { ...RESPOSTA.pagina, versao: 1 } };
   assert.match(cartao(publicada), /endereço antigo passa a levar para o novo/);
+});
+
+test("cartão da página de produto: a ajuda das marcas e o exemplo já preenchido", () => {
+  const busca = { titulo: "{produto} por {preco}", descricao: "Texto solto" };
+  const h = cartao({ ...RESPOSTA, pagina: { ...RESPOSTA.pagina, busca } }, modeloProduto);
+  assert.match(h, /use marcas como \{produto\}/);
+  assert.match(h, />Pacote de exemplo por R\$ 360</);
+  assert.doesNotMatch(h, />Texto solto<\/p>/);
+  assert.doesNotMatch(cartao(), /use marcas como/);
 });
 
 test("página publicada: endereço, abrir e copiar", () => {
