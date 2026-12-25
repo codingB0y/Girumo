@@ -1,17 +1,30 @@
 /**
- * Os vídeos tocam quando a janela abre e param quando fecha; as seções entram ao rolar; a barra do celular some enquanto
- * as opções estão na tela. Sem ele, tudo aparece inteiro.
+ * Os vídeos tocam quando a janela abre e param quando fecha; o da loja leva às opções, e a capa pequena do topo ao vídeo
+ * do cliente; as seções entram ao rolar; a barra do celular some enquanto as opções estão na tela. Sem ele, tudo aparece
+ * inteiro.
  */
+import { SCRIPT_DA_JANELA } from "../janela-do-video";
+
 export const SCRIPT = `(function () {
   var d = document;
-  d.addEventListener("toggle", function (e) {
-    var caixa = e.target;
-    if (!caixa.classList || !caixa.classList.contains("player")) return;
-    var v = caixa.querySelector("video"), f = caixa.querySelector("iframe");
-    if (e.newState === "open") { if (v) v.play().catch(function () {}); return; }
-    if (v) v.pause();
-    if (f) f.src = f.src;
-  }, true);
+
+${SCRIPT_DA_JANELA}
+
+  function rolar(alvo, onde) {
+    var calmo = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    alvo.scrollIntoView({ behavior: calmo ? "auto" : "smooth", block: onde });
+  }
+  d.addEventListener("click", function (e) {
+    var ir = e.target.closest("[data-rolar]"), ver = e.target.closest("[data-ver-video]");
+    var alvo = d.getElementById(ir ? ir.getAttribute("data-rolar") : ver ? "video" : "");
+    if (!alvo) return;
+    // Aberta, a janela segura a rolagem da página.
+    if (ir) { ir.closest(".player").hidePopover(); return rolar(alvo, "start"); }
+    e.preventDefault();
+    rolar(alvo, "center");
+    var tocar = alvo.querySelector("[data-tocar]");
+    if (tocar) tocar.click();
+  });
   [].forEach.call(d.querySelectorAll("[data-tocar]"), function (botao) {
     var caixa = botao.parentNode, v = caixa.querySelector("video");
     botao.hidden = false;

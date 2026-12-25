@@ -392,3 +392,83 @@ test("segundo artigo de mesmo título, texto grande, pausar e mudar o endereço"
   await contexto.close();
   await semErroDeRuntime(page);
 });
+
+test("artigo: a abertura com negrito e link, e o continue lendo com o mesmo assunto na frente", async ({ page, browser }) => {
+  test.setTimeout(240_000);
+  ok(await banco.from("site_pages").delete().eq("tenant_id", loja).eq("model", "artigo").select("id"));
+  const id = await criar(page, "Artigo do blog");
+  await abrirParte(page, "Título e capa");
+  await campo(page, "titulo").fill(`Aberto ${SORTE}`);
+  await campo(page, "categoria").fill("Vitrine");
+  await enviarFoto(page, campo(page, "capa"), 1200, 900, "Vitrine arrumada");
+  const abertura = campo(page, "sub");
+  const botoes = page.getByRole("group", { name: "Formatar: Abertura embaixo do título" });
+  const marcar = async (trecho: string, botao: string) => {
+    await abertura.evaluate((el: HTMLTextAreaElement, t) => {
+      el.focus();
+      el.setSelectionRange(el.value.indexOf(t), el.value.indexOf(t) + t.length);
+    }, trecho);
+    await botoes.getByRole("button", { name: botao }).click();
+  };
+  const porLink = async (trecho: string, destino: string) => {
+    await marcar(trecho, "Link");
+    await page.getByLabel("Endereço do link").fill(destino);
+    await page.getByRole("button", { name: "Pôr o link" }).click();
+  };
+  await abertura.fill("Antes de arrumar, veja o blog e o guia.");
+  await porLink("blog", "javascript:alert(1)");
+  await expect(page.getByRole("alert").filter({ hasText: "Esse link não é aceito." })).toBeVisible();
+  await page.getByRole("button", { name: "Cancelar" }).click();
+  await marcar("Antes de arrumar", "Negrito");
+  await porLink("blog", "/blog");
+  await porLink("guia", "https://loja-exemplo.com.br/guia");
+  await expect(abertura).toHaveValue("**Antes de arrumar**, veja o [blog](/blog) e o [guia](https://loja-exemplo.com.br/guia).");
+
+  await abrirParte(page, "Texto");
+  await page.getByRole("button", { name: "Apagar todos os blocos" }).click();
+  await adicionar(page, "parágrafo");
+  await page.getByRole("textbox", { name: "Bloco 1: parágrafo", exact: true }).fill("Texto de exemplo.");
+  const caminho = await publicar(page);
+
+  // Os outros cinco são cópias do publicado: dois do mesmo assunto, mais velhos, e três de outro, mais novos.
+  const base = ok(await banco.from("site_pages").select("*").eq("tenant_id", loja).eq("id", id).single()) as Record<string, unknown>;
+  const publicado = base.published as { conteudo: Record<string, unknown> };
+  const outros = [
+    ["irmao-a", "vitrine ", "02/01/2026"], ["irmao-b", "VITRINE", "01/01/2026"],
+    ["outro-a", "Estoque", "05/01/2026"], ["outro-b", "Estoque", "04/01/2026"], ["outro-c", "Estoque", "03/01/2026"],
+  ];
+  const molde = { ...base };
+  delete molde.id;
+  ok(
+    await banco
+      .from("site_pages")
+      .insert(outros.map(([nome, categoria, data]) => ({
+        ...molde,
+        path: `/blog/${nome}-${SORTE}`,
+        published: { ...publicado, conteudo: { ...publicado.conteudo, titulo: nome, categoria, data } },
+      })))
+      .select("id"),
+  );
+
+  const { contexto, tela } = await visitante(browser);
+  await tela.goto(caminho);
+  const relacionados = tela.locator(".relacionados a.post-card");
+  expect(await relacionados.evaluateAll((as) => as.map((a) => a.getAttribute("href")!.split("/").pop()))).toEqual(
+    [`irmao-a-${SORTE}`, `irmao-b-${SORTE}`, `outro-a-${SORTE}`],
+  );
+  const lead = tela.locator(".p-hero .sub");
+  await expect(lead.locator("strong")).toHaveText("Antes de arrumar");
+  await expect(lead.getByRole("link", { name: "guia" })).toHaveAttribute("href", "https://loja-exemplo.com.br/guia");
+  await expect(lead.getByRole("link", { name: "guia" })).toHaveAttribute("rel", "noopener");
+  expect(await lead.getByRole("link", { name: "blog" }).getAttribute("rel")).toBeNull();
+
+  await page.goto(`/painel/pages/site/${id}`);
+  const previa = page.frameLocator('iframe[title="Prévia da página"]').locator(".p-hero .sub");
+  const publico = await lead.innerHTML();
+  await expect.poll(() => previa.innerHTML(), { timeout: 30_000 }).toBe(publico);
+
+  await lead.getByRole("link", { name: "blog" }).click();
+  await expect(tela).toHaveURL(new RegExp(`/s/${endereco}/blog$`));
+  await contexto.close();
+  await semErroDeRuntime(page);
+});

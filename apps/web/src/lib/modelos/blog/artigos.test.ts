@@ -9,7 +9,7 @@ import { modeloDeTeste as VAZIO } from "../teste/modelo-de-teste";
 import type { Conteudo } from "../tipos";
 
 import {
-  continuarLendo, dataDoCampo, datasDoArtigo, diaPorExtenso, diaDoCalendario, minutosDoArtigo, palavrasDoArtigo, resumirArtigos, slugDoTitulo, type ArtigoLido,
+  continuarLendo, dataDoCampo, datasDoArtigo, diaPorExtenso, diaDoCalendario, minutosDoArtigo, palavrasDoArtigo, relacionadosDoArtigo, resumirArtigos, slugDoTitulo, type ArtigoLido,
 } from "./artigos";
 import { modeloArtigo } from "./artigo";
 import { PARTES_DO_ARTIGO } from "./campos-artigo";
@@ -81,6 +81,19 @@ test("continue lendo: até três, nunca o artigo aberto", () => {
   const outros = continuarLendo(lista, "/blog/b").map((a) => a.caminho);
   assert.equal(outros.length, 3);
   assert.ok(!outros.includes("/blog/b"));
+});
+
+test("continue lendo do artigo: primeiro os do mesmo assunto, depois os mais novos de outros", () => {
+  const assuntos = ["Vendas", "Estoque", "Vendas", " ESTOQUE ", "Vendas", "estóque", ""];
+  // `resumirArtigos` devolve do mais novo para o mais velho: aqui, a ordem dos nomes.
+  const lista = assuntos.map((categoria, i) => ({ ...resumirArtigos([lido(`/blog/${i}`)])[0]!, categoria }));
+  const de = (caminho: string, categoria: string) => relacionadosDoArtigo(lista, caminho, categoria).map((a) => a.caminho);
+  assert.deepEqual(de("/blog/1", "Estoque"), ["/blog/3", "/blog/5", "/blog/0"]);
+  assert.deepEqual(de("/blog/3", " estoqué "), ["/blog/1", "/blog/5", "/blog/0"]);
+  // Mais de três do mesmo assunto: os três mais novos dele.
+  assert.deepEqual(de("/blog/6", "vendas"), ["/blog/0", "/blog/2", "/blog/4"]);
+  // Sem assunto, ou sem irmão: os mais novos.
+  for (const assunto of ["", "   ", "Frete"]) assert.deepEqual(de("/blog/1", assunto), ["/blog/0", "/blog/2", "/blog/3"], assunto);
 });
 
 test("slug do título: sem acento, aspas, emoji nem tag; cabe no endereço", () => {
