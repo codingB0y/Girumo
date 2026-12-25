@@ -3,7 +3,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 
 import { getSupabaseAdmin } from "@/lib/supabase/server";
-import { brindeValendo, type BrindeGuardado } from "@/lib/yampi/brinde";
+import { brindeValendo, type BrindeGuardado, type BrindeRecusado } from "@/lib/yampi/brinde";
 import type { BrindeNaPagina } from "@/lib/modelos/tipos";
 import { temEstoqueNoCatalogo } from "@/lib/stores/store-products";
 import { EVENTOS_YAMPI } from "@/lib/yampi/tipos";
@@ -198,8 +198,10 @@ export async function pegarVezDoBrinde(tenantId: string, intervaloMs: number, ag
   return (data ?? []).length > 0;
 }
 
-/** Só a leitura que deu certo grava: `gift` null = a loja não tem brinde. */
-export async function gravarBrinde(tenantId: string, brinde: BrindeGuardado | null, agora = Date.now()): Promise<void> {
+/** Só a leitura que deu certo grava. Sem `sku` = a loja não tem brinde (`recusados` diz por quê, quando há regra na Yampi). */
+export async function gravarBrinde(
+  tenantId: string, brinde: BrindeGuardado | { recusados: BrindeRecusado[] } | null, agora = Date.now(),
+): Promise<void> {
   const { error } = await getSupabaseAdmin()
     .from(TABELA)
     .update({ gift: brinde, gift_read_at: new Date(agora).toISOString() })
