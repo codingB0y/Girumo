@@ -45,6 +45,7 @@ beforeEach(() => {
     "GET /rest/v1/site_pages": [200, []],
   };
   yampi = {
+    "GET /loja-exemplo/pricing/freebies": [200, { data: [] }],
     "GET /loja-exemplo/catalog/products": [200, {
       data: [{ id: 11, name: "Conjunto Exemplo", skus: { data: [{ id: 101, price_sale: 100, price_cost: CUSTO, quantity_managed: false }] } }],
       meta: { pagination: { total_pages: 1 } },
@@ -198,7 +199,8 @@ test("cron sem o secret certo: 401 e nada roda", async () => {
 test("cron sem loja com site ligado: não consulta conexão nem chama a Yampi", async () => {
   banco["GET /rest/v1/tenant_settings"] = [200, []];
   const r = await cron();
-  assert.deepEqual(await r.json(), { ok: true, atualizadas: 0, baixas: 0, erros: 0 });
+  const brindes = { lidos: 0, comBrinde: 0, falhas: 0, ignorados: {} };
+  assert.deepEqual(await r.json(), { ok: true, atualizadas: 0, baixas: 0, erros: 0, brindes });
   assert.deepEqual(estado.chamadas.map((c) => c.url.pathname), ["/rest/v1/tenant_settings"]);
   assert.equal(estado.chamadasYampi.length, 0);
 });
@@ -207,8 +209,18 @@ test("cron: atualiza a loja ligada e a resposta só conta", async () => {
   banco["GET /rest/v1/store_product_sync"] = [200, []];
   const r = await cron();
   const corpo = await r.json();
-  assert.deepEqual(corpo, { ok: true, atualizadas: 1, baixas: 0, erros: 0 });
-  assert.equal(estado.chamadasYampi.length, 1);
+  const brindes = { lidos: 1, comBrinde: 0, falhas: 0, ignorados: {} };
+  assert.deepEqual(corpo, { ok: true, atualizadas: 1, baixas: 0, erros: 0, brindes });
+  assert.equal(estado.chamadasYampi.length, 2);
+});
+
+test("cron: brinde que a Yampi recusa não marca erro no catálogo nem grava brinde", async () => {
+  yampi["GET /loja-exemplo/pricing/freebies"] = [403, { message: "sem permissão" }];
+  const r = await cron();
+  assert.equal(r.status, 200);
+  assert.deepEqual((await r.json()).brindes, { lidos: 0, comBrinde: 0, falhas: 1, ignorados: {} });
+  const gravados = escritas("store_product_sync").map((c) => JSON.stringify(c.corpo));
+  assert.equal(gravados.some((g) => g.includes('"gift_read_at"')), false);
 });
 
 test("em andamento só enquanto a rodada não falhou", async () => {
