@@ -11,7 +11,7 @@ import type { Falta } from "@/lib/modelos/publicar";
 import { authenticatedFetch } from "@/lib/supabase/client";
 
 import { focarDepois } from "./formulario";
-import type { Mudancas } from "./publicacao-regras";
+import { buscaGravada, type Mudancas } from "./publicacao-regras";
 import type { EditorPagina, ResultadoDaAcao } from "./use-editor-pagina";
 
 export const ID_PUBLICAR = "modelo-publicar";
@@ -19,7 +19,7 @@ export const ID_VOLTAR_AO_AR = "modelo-voltar-ao-ar";
 export const ID_PERGUNTA_DA_VERSAO = "modelo-versao-pergunta";
 export const ID_LISTA_DE_VERSOES = "modelo-versoes-lista";
 
-export type Busca = { titulo: string; descricao: string; imagem: string | null };
+export type Busca = { titulo: string; descricao: string; imagem: string | null; aparecer: boolean };
 export type Retorno = { ok: boolean; mensagem: string; sugestao?: string | null };
 
 export type FolhaDaPublicacao =
@@ -187,7 +187,7 @@ export function usePublicacao(
       rota: "/busca",
       metodo: "PUT",
       corpo: busca,
-      aplicar: (_, antes) => ({ pagina: { busca: { ...antes.pagina.busca, ...busca } } }),
+      aplicar: (_, antes) => ({ pagina: { busca: buscaGravada(antes.pagina.busca, busca) } }),
     });
     if (r.tipo === "ok") return { ok: true, mensagem: "Salvo." };
     return { ok: false, mensagem: mensagemDaFalha(r, "Não deu pra salvar.") ?? "" };

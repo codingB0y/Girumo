@@ -6,6 +6,7 @@ import {
   EXT_MIME,
   MEDIA_BUCKET,
   buildMediaStoragePath,
+  caminhoDaMidia,
   classifyMediaType,
   resolveUploadLimitBytes,
   isLpMediaAllowed,
@@ -16,19 +17,17 @@ export type { MediaKind } from "@/lib/media-mime";
 
 const BUCKET = MEDIA_BUCKET;
 
-/** Grava a linha de metadata; em erro, desfaz o upload pra não deixar objeto órfão no bucket. */
-async function insertUploadRow(
-  supabase: ReturnType<typeof getSupabaseAdmin>,
-  row: {
-    tenantId: string;
-    kind: MediaKind;
-    storagePath: string;
-    mime: string;
-    size: number;
-    authUserId: string;
-  },
-): Promise<void> {
-  const { error } = await supabase.from("uploads").insert({
+type LinhaDeUpload = {
+  tenantId: string;
+  kind: MediaKind;
+  storagePath: string;
+  mime: string;
+  size: number;
+  authUserId: string | null;
+};
+
+function linhaDeUpload(row: LinhaDeUpload) {
+  return {
     tenant_id: row.tenantId,
     kind: row.kind,
     bucket: BUCKET,
@@ -37,11 +36,21 @@ async function insertUploadRow(
     size: row.size,
     created_by: row.authUserId,
     metadata: { storage_path: row.storagePath },
-  });
+  };
+}
+
+/** Grava a linha de metadata; em erro, desfaz o upload pra não deixar objeto órfão no bucket. */
+async function insertUploadRow(supabase: ReturnType<typeof getSupabaseAdmin>, row: LinhaDeUpload): Promise<void> {
+  const { error } = await supabase.from("uploads").insert(linhaDeUpload(row));
   if (error) {
     await supabase.storage.from(BUCKET).remove([row.storagePath]).catch(() => {});
     throw new Error(error.message);
   }
+}
+
+/** Nunca `upsert`: um caminho já ocupado não troca de bytes. */
+function subirObjeto(supabase: ReturnType<typeof getSupabaseAdmin>, storagePath: string, buffer: Buffer, mime: string) {
+  return supabase.storage.from(BUCKET).upload(storagePath, buffer, { contentType: mime, upsert: false });
 }
 
 export function encodeMediaId(storagePath: string): string {
@@ -77,10 +86,7 @@ export async function saveMedia(
   const supabase = getSupabaseAdmin();
   const storagePath = buildMediaStoragePath(tenantId, mime);
 
-  const { error: uploadError } = await supabase.storage.from(BUCKET).upload(storagePath, buffer, {
-    contentType: mime,
-    upsert: false,
-  });
+  const { error: uploadError } = await subirObjeto(supabase, storagePath, buffer, mime);
   if (uploadError) throw new Error(uploadError.message);
 
   await insertUploadRow(supabase, { tenantId, kind, storagePath, mime, size: buffer.length, authUserId });
@@ -190,6 +196,53 @@ export async function registerUploadedMedia(
 
   const ext = storagePath.split(".").pop()?.toLowerCase() ?? "jpg";
   return { id: encodeMediaId(storagePath), type: classifyMediaType(mime, ext) };
+}
+
+type FotoDoSite = { tenantId: string; fileId: string; ext: string; kind: MediaKind };
+
+export type Guardada = "guardada" | "ja_estava" | "id_em_uso";
+
+/** A mídia que a foto viraria já existe nesta loja? `id_em_uso` = existe, com outro uso. Erro de leitura sobe. */
+export async function fotoJaGuardada({ tenantId, fileId, ext, kind }: FotoDoSite): Promise<"nao" | "ja_estava" | "id_em_uso"> {
+  const { data, error } = await getSupabaseAdmin()
+    .from("uploads")
+    .select("kind")
+    .eq("tenant_id", tenantId)
+    .eq("bucket", BUCKET)
+    .eq("path", `uploads/${caminhoDaMidia(tenantId, fileId, ext)}`)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) return "nao";
+  return data.kind === kind ? "ja_estava" : "id_em_uso";
+}
+
+/**
+ * Guarda na biblioteca a foto trazida do site da loja, num id escolhido antes. Repetir é seguro: um objeto que ficou sem
+ * linha (a tentativa anterior morreu no meio) é adotado se for a mesma foto; os bytes dele nunca são trocados.
+ */
+export async function guardarFotoDoSite(foto: FotoDoSite & { buffer: Buffer; mime: string }): Promise<Guardada> {
+  const { tenantId, fileId, ext, kind, buffer, mime } = foto;
+  const supabase = getSupabaseAdmin();
+  const storagePath = caminhoDaMidia(tenantId, fileId, ext);
+
+  const { error: uploadError } = await subirObjeto(supabase, storagePath, buffer, mime);
+  if (uploadError) {
+    const { data: guardado } = await supabase.storage.from(BUCKET).download(storagePath);
+    if (!guardado) throw new Error(uploadError.message);
+    // Só a foto que foi conferida: outro conteúdo neste caminho entraria sem passar pelo formato nem pelo teto do plano.
+    if (!Buffer.from(await guardado.arrayBuffer()).equals(buffer)) return "id_em_uso";
+  }
+
+  const { error } = await supabase
+    .from("uploads")
+    .insert(linhaDeUpload({ tenantId, kind, storagePath, authUserId: null, mime, size: buffer.length }));
+  if (!error) return "guardada";
+  // Só apaga o que esta chamada enviou, e com a linha confirmadamente ausente. Se a releitura falhar ela sobe, e o objeto
+  // fica para a próxima.
+  const estado = await fotoJaGuardada(foto);
+  if (estado !== "nao") return estado;
+  if (!uploadError) await supabase.storage.from(BUCKET).remove([storagePath]).catch(() => {});
+  throw new Error(error.message);
 }
 
 /**

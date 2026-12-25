@@ -1,4 +1,5 @@
 /** O que a publicação decide na tela. Puro: sem React nem fetch. */
+import type { Busca } from "./use-publicacao";
 import type { ErroDoSite, RespostaDoEditor } from "@/lib/modelos/painel-api";
 import { mesmaFoto, type Falta } from "@/lib/modelos/publicar";
 import type { Conteudo } from "@/lib/modelos/tipos";
@@ -67,6 +68,13 @@ export function prefixoDoEndereco(
 ): string {
   if (o.dominioDoSite) return o.dominioDoSite;
   return o.dominio && o.caminho !== "/" ? `${o.dominio}/s` : `${semEsquema(o.site)}/s/${o.endereco ?? "sua-loja"}`;
+}
+
+/** `site_pages.seo` depois do `PUT …/busca`: aparecer é a falta de `indexar`; só o `false` é escrito. */
+export function buscaGravada(antes: Record<string, unknown>, { aparecer, ...textos }: Busca): Record<string, unknown> {
+  const depois: Record<string, unknown> = { ...antes, ...textos, indexar: false };
+  if (aparecer) delete depois.indexar;
+  return depois;
 }
 
 export type RespostaLida =

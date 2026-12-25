@@ -32,6 +32,7 @@ export type PaginaDaLista = {
   modelo: string;
   situacao: SituacaoDaPagina;
   atualizadaEm: string;
+  foraDoGoogle?: true;
 };
 /** Corpo de `GET /api/site`. */
 export type RespostaDoSite = { modelos: ModeloDaGaleria[]; paginas: PaginaDaLista[]; marca: Marca };

@@ -8,7 +8,7 @@ import { ENTRADA, type Formulario } from "./formulario";
 import { capaDoVideo, linkDoVideo } from "./midia";
 import { Moldura } from "./moldura-do-campo";
 
-type Props = { campo: Extract<Campo, { tipo: "video" }>; caminho: string; valor: string; form: Formulario };
+type Props = { campo: Extract<Campo, { tipo: "video" }>; caminho: string; valor: string; form: Pick<Formulario, "aplicar" | "erros"> };
 
 /** Vídeo é sempre por link. Link recusado fica só na caixa: não vai para o rascunho nem trava o resto. */
 export function CampoVideo({ campo, caminho, valor, form }: Props) {

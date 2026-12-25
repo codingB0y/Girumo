@@ -32,6 +32,38 @@ export const SCRIPT = `(function () {
     if (!navigator.clipboard) return avisar(false);
     navigator.clipboard.writeText(location.origin + location.pathname).then(function () { avisar(true); }, function () { avisar(false); });
   });
+  // Vídeo: nada dele é pedido antes do toque, e só um toca por vez.
+  var tocando = null;
+  d.addEventListener("click", function (ev) {
+    var a = ev.target.closest && ev.target.closest("a[data-video]");
+    if (!a || ev.button || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey) return;
+    ev.preventDefault();
+    if (tocando) {
+      tocando.parentNode.classList.remove("tocando");
+      tocando.remove();
+    }
+    var quadro = a.parentNode, src = a.getAttribute("data-video"), titulo = a.getAttribute("data-titulo") || "";
+    var arquivo = a.getAttribute("data-tipo") === "arquivo", v = d.createElement(arquivo ? "video" : "iframe");
+    v.setAttribute("aria-label", titulo || "Vídeo");
+    if (arquivo) {
+      v.controls = true;
+      v.playsInline = true;
+      v.src = src;
+    } else {
+      v.title = titulo || "Vídeo";
+      v.allow = "autoplay; fullscreen; encrypted-media; picture-in-picture";
+      v.referrerPolicy = "strict-origin-when-cross-origin";
+      v.src = src + (src.indexOf("?") < 0 ? "?" : "&") + "autoplay=1";
+    }
+    quadro.insertBefore(v, a);
+    quadro.classList.add("tocando");
+    tocando = v;
+    v.focus({ preventScroll: true });
+    if (arquivo) {
+      var p = v.play();
+      if (p && p.catch) p.catch(function () {});
+    } else if (window.Girumo && window.Girumo.evento) window.Girumo.evento("video", { rotulo: titulo });
+  });
   var texto = d.querySelector(".artigo"), linha = d.getElementById("progresso");
   if (!texto || !linha) return;
   function medir() {

@@ -12,7 +12,7 @@ import { AcoesDePublicacao } from "./acoes-de-publicacao";
 import { ListaDePendencias, ListaDeVersoes, PaginaPublicada } from "./folhas-de-publicacao";
 import { CartaoDaPagina } from "./pagina-inteira";
 import {
-  aplicarNaPagina, instrucaoDaFalta, lerRespostaDaAcao, linhasDasVersoes, podePublicarDaFolha, prefixoDoEndereco,
+  aplicarNaPagina, buscaGravada, instrucaoDaFalta, lerRespostaDaAcao, linhasDasVersoes, podePublicarDaFolha, prefixoDoEndereco,
   statusDaPagina, temMudancas,
 } from "./publicacao-regras";
 
@@ -150,9 +150,9 @@ test("botões do cabeçalho em cada situação", () => {
   assert.doesNotMatch(pausada, />Pausar</);
 });
 
-function cartao(resposta = RESPOSTA): string {
+function cartao(resposta = RESPOSTA, modelo = modeloDeTeste): string {
   return renderToStaticMarkup(createElement(CartaoDaPagina, {
-    modelo: modeloDeTeste, resposta, conteudo: modeloDeTeste.exemplo, escondidas: [], podeAgir: true,
+    modelo, resposta, conteudo: modeloDeTeste.exemplo, escondidas: [], podeAgir: true,
     aoMudarEndereco: async () => ({ ok: true, mensagem: "" }), aoSalvarBusca: async () => ({ ok: true, mensagem: "" }),
     aoMudarSujo: noop,
   }));
@@ -192,4 +192,39 @@ test("página publicada: endereço, abrir e copiar", () => {
   // Dentro de lista, o item diz qual é: dois campos com o mesmo nome não se confundem.
   const daLista = folha(["kits.0.produtos", "kits.1.produtos", "kits.1.fotos.2.foto"].map((campo) => ({ ...avisos[0], campo })));
   assert.deepEqual([...daLista.matchAll(/aria-label="Ir para Botão em Topo, item ([\d.]+)"/g)].map((m) => m[1]), ["1", "2", "2.3"]);
+});
+
+/** O botão do interruptor, com os atributos em qualquer ordem. */
+const interruptor = (h: string) => h.match(/<button[^>]*role="switch"[^>]*>/)?.[0] ?? "";
+
+test("aparecer no Google: ligado por padrão, com nome, ajuda e alvo de 44px", () => {
+  const h = cartao({ ...RESPOSTA, dominioDoSite: "loja-exemplo.com.br" } as RespostaDoEditor);
+  assert.match(h, /<label[^>]*for="modelo-busca-aparecer"[^>]*>Aparecer no Google<\/label>/);
+  const botao = interruptor(h);
+  assert.match(botao, /id="modelo-busca-aparecer"/);
+  assert.match(botao, /aria-checked="true"/);
+  assert.match(botao, /aria-describedby="modelo-busca-aparecer-ajuda"/);
+  assert.match(botao, /type="button"/);
+  // 28px (26 no celular) mais 9px em cima e embaixo.
+  assert.match(botao, /after:-inset-y-\[9px\]/);
+  assert.match(h, /id="modelo-busca-aparecer-ajuda"[^>]*>Desligue numa página feita só para anúncios\.</);
+});
+
+test("aparecer no Google: desligado quando a loja tirou; sem domínio próprio a ajuda diz o limite", () => {
+  const h = cartao({ ...RESPOSTA, pagina: { ...RESPOSTA.pagina, busca: { indexar: false } } } as RespostaDoEditor);
+  assert.match(interruptor(h), /aria-checked="false"/);
+  assert.match(h, /id="modelo-busca-aparecer-ajuda"[^>]*>Só aparecem na busca as páginas no domínio próprio da sua loja\.</);
+});
+
+test("aparecer no Google: o que a tela guarda depois de salvar é o que o banco guarda", () => {
+  const antes = { publicado_em: "2026-12-01T00:00:00Z", titulo: "Velho" };
+  const busca = { titulo: "T", descricao: "D", imagem: null };
+  assert.deepEqual(buscaGravada(antes, { ...busca, aparecer: false }), { publicado_em: antes.publicado_em, ...busca, indexar: false });
+  assert.deepEqual(buscaGravada({ ...antes, indexar: false }, { ...busca, aparecer: true }), { publicado_em: antes.publicado_em, ...busca });
+});
+
+test("na página que atende vários endereços, a ajuda diz que o interruptor vale para todos", () => {
+  const ajuda = /id="modelo-busca-aparecer-ajuda"[^>]*>[^<]*Vale também para cada endereço abaixo desta página\./;
+  assert.match(cartao(RESPOSTA, { ...modeloDeTeste, filhos: "produto" }), ajuda);
+  assert.doesNotMatch(cartao(), ajuda);
 });

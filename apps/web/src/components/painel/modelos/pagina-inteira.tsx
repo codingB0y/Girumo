@@ -32,7 +32,7 @@ type Props = {
 
 function buscaSalva(b: Record<string, unknown>): Busca {
   const texto = (v: unknown) => (typeof v === "string" ? v : "");
-  return { titulo: texto(b.titulo), descricao: texto(b.descricao), imagem: texto(b.imagem) || null };
+  return { titulo: texto(b.titulo), descricao: texto(b.descricao), imagem: texto(b.imagem) || null, aparecer: b.indexar !== false };
 }
 
 function Recado({ retorno }: { retorno: Retorno | null }) {
@@ -57,7 +57,8 @@ export function CartaoDaPagina({ modelo, resposta, conteudo, escondidas, podeAgi
   const digitado = endereco ?? pagina.caminho.slice(1);
   const enderecoMudou = digitado !== pagina.caminho.slice(1);
   const b = busca ?? salva;
-  const buscaMudou = b.titulo !== salva.titulo || b.descricao !== salva.descricao || b.imagem !== salva.imagem;
+  const buscaMudou = b.titulo !== salva.titulo || b.descricao !== salva.descricao || b.imagem !== salva.imagem ||
+    b.aparecer !== salva.aparecer;
   const sujo = enderecoMudou || buscaMudou;
   useEffect(() => {
     aoMudarSujo(sujo);
@@ -193,6 +194,27 @@ export function CartaoDaPagina({ modelo, resposta, conteudo, escondidas, podeAgi
             </div>
           </div>
         </figure>
+        <div className="grid gap-1">
+          <div className="flex min-h-11 items-center justify-between gap-4">
+            <label htmlFor="modelo-busca-aparecer" className={`${ROTULO} flex min-h-11 flex-1 items-center`}>Aparecer no Google</label>
+            {/* O `after` leva o alvo do toque a 44px sem aumentar o desenho. */}
+            <button
+              type="button"
+              role="switch"
+              id="modelo-busca-aparecer"
+              aria-checked={b.aparecer}
+              aria-describedby="modelo-busca-aparecer-ajuda"
+              className="pn-interruptor after:absolute after:inset-x-0 after:-inset-y-[9px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt-500"
+              onClick={() => mudar({ aparecer: !b.aparecer })}
+            >
+              <span className="pn-interruptor__bolinha" />
+            </button>
+          </div>
+          <p id="modelo-busca-aparecer-ajuda" className="text-13 text-slate-600">
+            {dominioDoSite ? "Desligue numa página feita só para anúncios." : "Só aparecem na busca as páginas no domínio próprio da sua loja."}
+            {modelo.filhos && " Vale também para cada endereço abaixo desta página."}
+          </p>
+        </div>
         <button type="submit" className={`${SECUNDARIO} justify-self-start`} disabled={!podeAgir || !buscaMudou || enviandoFoto}>
           Salvar
         </button>
