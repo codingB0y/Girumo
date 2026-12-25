@@ -47,10 +47,12 @@ function sugestao(escada, x, indicado, teto, topo) {
   if (x !== indicado) return { tipo: "vendo", i: indicado };
   // O indicado já passa do teto: não há o que sugerir acima, e abaixo não existe nada.
   if (indicado >= teto) return null;
-  var t = escada.map(function (p) { return p.i; }).indexOf(x), acima = escada[t + 1];
+  var t = escada.map(function (p) { return p.i; }).indexOf(x), acima = escada[t + 1], abaixo = escada[t - 1];
+  // A ordem é a das posições, e há produtos de outra faixa depois: só é de cima quem custa mais, de baixo quem custa menos.
+  if (acima && !(acima.total > escada[t].total)) acima = null;
   if (acima && acima.i < teto && (topo === null || acima.total <= topo)) return { tipo: "cabe", i: acima.i };
   if (acima && topo !== null && acima.total <= topo) return { tipo: "chegar", i: acima.i };
-  return t > 0 ? { tipo: "menor", i: escada[t - 1].i } : null;
+  return abaixo && abaixo.total < escada[t].total ? { tipo: "menor", i: abaixo.i } : null;
 }`;
 
 /**

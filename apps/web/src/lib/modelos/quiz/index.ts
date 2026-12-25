@@ -554,13 +554,14 @@ const soDe = (de: { q: number; j: number }): string => ` data-so="${de.q}:${de.j
 function escada(c: ContextoDaPagina, lista: readonly Indicado[]): string {
   const tres = lista.filter((x) => !x.troca).slice(0, 3);
   // Sem as peças o preço seria o do pedido inteiro, ao lado de preços por peça.
-  if (tres.length < 2 || tres.some((x) => !x.pecas)) return "";
+  const trocas = lista.filter((t) => t.troca && tres.some((x) => x.i === t.i));
+  if (tres.length < 2 || [...tres, ...trocas].some((x) => !x.pecas)) return "";
   const miolo = (x: Indicado): string => {
     const d = dadosDoIndicado(c, x);
     return `<small>${escapeHtml(d.produto)}</small><b>${d.pecas}</b><span>${d.preco}</span>`;
   };
   const degraus = tres.map((x) => {
-    const outros = lista.filter((t) => t.troca && t.i === x.i && t.pecas);
+    const outros = trocas.filter((t) => t.i === x.i);
     if (!outros.length) return `<li>${miolo(x)}</li>`;
     return `<li><div>${miolo(x)}</div>${outros.map((t) => `<div${soDe(t.troca!)} hidden>${miolo(t)}</div>`).join("")}</li>`;
   });

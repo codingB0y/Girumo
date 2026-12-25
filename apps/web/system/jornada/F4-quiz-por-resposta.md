@@ -51,3 +51,10 @@ A 1ª posição é a primeira à venda, já com a troca.
 | `res_porque[].quando` | `da_conta`, `nao_da`, `economiza`, `nao_economiza` | vazio: sempre |
 | `fecho_frases[].so_para` | chave | obrigatório; até 8 frases |
 | `fecho_frases[].texto` | ≤140 | obrigatório; promessa (`fecho_frases.texto`) |
+
+## Limites
+
+- A linha some acima do teto quando **cita** o orçamento (`{rN}`/`{fN}`); linha só ligada por `so_para` fica.
+- Troca sem `pecas` tira a escada da tela do meio.
+- `{pecas}` e `{unidade}` num produto sem peças deixam o lugar vazio: preencha `pecas` nos itens que usam essas marcas.
+- A sugestão de pedido maior ou menor compara o preço: de cima custa mais que o produto à mostra, de baixo custa menos.

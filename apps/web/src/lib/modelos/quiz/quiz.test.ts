@@ -659,3 +659,22 @@ test("as frases novas pedem confirmação ao publicar, e o mínimo só aceita n�
   assert.equal(de("fecho_frases.1.so_para")?.motivo, "falta");
   assert.equal(de("perguntas.2.opcoes.0.minimo")?.aviso, "Escreva só o número, sem letras.");
 });
+
+test("escada: troca sem as peças tira a escada, para ela não mostrar um produto e o resultado outro", () => {
+  const monta = (troca: ItemDeLista) => {
+    const c = comTroca(troca);
+    const perguntas = (c.perguntas as ItemDeLista[]).map((p, i) =>
+      i === 6 ? { ...p, opcoes: (p.opcoes as ItemDeLista[]).map((o, j) => (j === 3 ? { ...o, meio_escada: true } : o)) } : p);
+    return { ...c, perguntas };
+  };
+  assert.match(pagina(monta({}), COM_BEBE).html, /<ul class="escada">/);
+  assert.doesNotMatch(pagina(monta({ pecas: "" }), COM_BEBE).html, /<ul class="escada">/);
+});
+
+test("orçamento: degrau de cima custa mais que o produto à mostra, o de baixo custa menos", () => {
+  const fora = [53700, 79500, 149000, 53700, 65700].map((total, i) => ({ i, total }));
+  assert.deepEqual(orcamento.sugestao(fora, 2, 2, 3, Infinity), { tipo: "menor", i: 1 });
+  assert.deepEqual(orcamento.sugestao(fora.slice(0, 3), 1, 1, 3, Infinity), { tipo: "cabe", i: 2 });
+  // Nem de cima nem de baixo: o vizinho mais caro não é "menor".
+  assert.equal(orcamento.sugestao([{ i: 0, total: 90000 }, { i: 1, total: 50000 }], 1, 1, 2, Infinity), null);
+});
