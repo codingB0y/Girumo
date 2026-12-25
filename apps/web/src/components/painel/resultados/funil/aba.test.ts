@@ -142,12 +142,18 @@ test("sem visita, com venda com origem ou gasto: números e tabela, com o aviso 
   }
 });
 
-test("sem visita, sem venda com origem nem gasto: a tela de antes, também carregando e com erro", () => {
+test("sem visita, sem venda com origem nem gasto: a tela de antes, também carregando", () => {
   const hoje = aba({ temVisita: false, dados: null, cortes: null });
   assert.equal(semVisita({}), hoje);
   assert.equal(semVisita({ gasto: null, tipos: [] }), hoje);
   assert.equal(aba({ temVisita: false, dados: null, cortes: null, carga: "carregando" }), hoje);
-  assert.equal(aba({ temVisita: false, dados: null, cortes: null, carga: "erro" }), hoje);
+});
+
+test("sem visita, o relatório falhou: o aviso de instalar fica e o erro aparece com \"tentar de novo\"", () => {
+  const html = aba({ temVisita: false, dados: null, cortes: null, carga: "erro" });
+  assert.match(html, /A etiqueta ainda não mandou visita/);
+  assert.match(html, /Não deu para carregar o funil/);
+  assert.match(html, /Tentar de novo/);
 });
 
 test("sem visita, período escolhido e vazio: o período continua na tela para voltar", () => {

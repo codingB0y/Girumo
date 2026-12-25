@@ -2,7 +2,7 @@ import "server-only";
 
 import { situacoesOuPadrao } from "@/lib/bling/classificar";
 import { CANAL_DA_PLATAFORMA } from "@/lib/jornada/anuncio-codigo";
-import { aparelhosDivididos } from "@/lib/jornada/quem-montar";
+import { aparelhosDivididos, navegadorEsquecido } from "@/lib/jornada/quem-montar";
 import { abrirLote, DEPS_DO_BLING, gravarPedidoDoBling, telefoneDePessoa } from "@/lib/jornada/vendas/bling";
 import { semContato } from "@/lib/jornada/sem-contato";
 import { gravarManual, type DepsDasVendas } from "@/lib/jornada/vendas/manuais";
@@ -223,7 +223,8 @@ export async function verCodigo(tenantId: string, codigo: string, deps: DepsDaOr
   const anuncio = await anuncioDaPrevia(tenantId, codigo, deps);
   if (anuncio) return { anuncio };
   const achado = await deps.visitante(tenantId, codigo, new Date());
-  if (!achado) return null;
+  // Quem pediu para ser esquecida não volta pela prévia, como no "Quem é?".
+  if (!achado || navegadorEsquecido(achado.visitante)) return null;
   const doNavegador = await deps.pessoaDoVisitante(tenantId, achado.visitanteId);
   // A regra da tela Clientes: em aparelho de mais de uma pessoa, só o que não é de ninguém.
   const provas = await deps.provas(tenantId, [achado.visitanteId]);

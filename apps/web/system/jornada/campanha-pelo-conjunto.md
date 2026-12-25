@@ -22,5 +22,5 @@ raramente é o nome da campanha na Meta. O número do conjunto chega sozinho no 
 - Nunca uma chamada de `journey_ad_match` por par: com 400 conjuntos e vários textos, o corte passa do limite de 8 s. E função chamada
   por linha dentro de `journey_report` ou `journey_breakdown` herda o `force_custom_plan` deles e planeja a cada chamada.
 - Meio escrito à mão ("feed") ainda deixa a visita como orgânica, e o gasto do conjunto dela aparece na linha orgânica do corte por origem.
-- Clientes ainda mostra o número do conjunto. O nome está em `ad_entities`.
+- A linha do tempo de Clientes não mostra o conjunto (conferido no A1).
 - Voltar atrás: reverter o PR não desfaz função. Migração nova, com os corpos de `20261224230000` e `20261225030000`.

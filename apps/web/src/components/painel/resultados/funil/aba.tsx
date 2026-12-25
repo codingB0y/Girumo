@@ -80,6 +80,10 @@ export function AbaFunil(p: PropsDaAbaFunil) {
 
       {!p.temVisita && <SemVisita />}
       {comRelatorio && <Relatorio {...p} />}
+      {/* Sem visita, a falha não pode parecer "não há venda". */}
+      {!comRelatorio && p.carga === "erro" && (
+        <ErroDeCarga titulo={p.erro ?? "Não deu para carregar o funil."} aoTentarDeNovo={p.aoTentarDeNovo} />
+      )}
 
       {p.children}
     </div>

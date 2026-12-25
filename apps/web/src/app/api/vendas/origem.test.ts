@@ -756,3 +756,12 @@ test("aparelho dividido pela venda e sem nada anônimo: diz que é dividido, sem
   assert.deepEqual(await res.json(), { aparelhoDividido: true });
   sempreNaLoja(l);
 });
+
+test("navegador de quem pediu para ser esquecido: a prévia não mostra nada, como o \"Quem é?\"", async () => {
+  const l = loja();
+  // O `journey_forget` troca a chave por uma em hexadecimal.
+  visitante(l, "abc12", ["Instagram"]);
+  const res = await ver("ABC12", l.vendedora);
+  assert.equal(res.status, 404);
+  assert.deepEqual(await res.json(), NAO_ACHEI);
+});
