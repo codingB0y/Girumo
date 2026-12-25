@@ -96,7 +96,7 @@ export function contarPalavras(blocos: readonly BlocoRico[]): number {
     .reduce((n, t) => n + textoPuro(t).split(/\s+/).filter((p) => /[\p{L}\p{N}]/u.test(p)).length, 0);
 }
 
-export const minutosDeLeitura = (palavras: number): number => Math.max(1, Math.ceil(palavras / 200));
+export const minutosDeLeitura = (palavras: number): number => Math.max(1, Math.round(palavras / 200));
 
 /** Posição do bloco → id da âncora, único no texto. */
 export function ancorasDosSubtitulos(blocos: readonly BlocoRico[]): Map<number, string> {
