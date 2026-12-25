@@ -100,8 +100,8 @@ export function MobileStory() {
         </p>
         <div className="mt-3.5 flex justify-center gap-3">
           {[
-            ["/lp3/grp-1.webp", "Lista de grupos Mega Stock Atacado no WhatsApp"],
-            ["/lp3/grp-2.webp", "Grupos Mega Stock Goiânia numerados até 51"],
+            ["/lp3/grupos-atacado.webp", "Lista de grupos Mega Stock Atacado no WhatsApp"],
+            ["/lp3/grupos-goiania.webp", "Grupos Mega Stock Goiânia numerados até 51"],
           ].map(([src, alt]) => (
             <figure
               key={src}

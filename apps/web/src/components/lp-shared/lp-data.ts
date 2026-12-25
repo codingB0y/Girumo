@@ -92,7 +92,7 @@ export const FOTOS = {
 
 /** Print real da lista de grupos "Saldão Mega Stock" no WhatsApp. */
 export const PRINT_GRUPOS: LpFoto = {
-  src: "/lp3/grp-2.webp",
+  src: "/lp3/grupos-goiania.webp",
   alt: "Print real dos grupos Saldão Mega Stock no WhatsApp",
   width: 760,
   height: 1646,
