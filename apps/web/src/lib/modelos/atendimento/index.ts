@@ -6,6 +6,7 @@ import { escapeHtml } from "@/lib/campaigns/entry-page";
 
 import { botao, chatDaPagina, dadosDoVideo } from "../chat-na-pagina";
 import { rodape } from "../grupo-vip";
+import { logoSobre } from "../marca";
 import { ancora, imagemDaFoto, itens, parte, texto, textoCru } from "../partes";
 import type { ContextoDaPagina, ItemDeLista, Modelo } from "../tipos";
 import { valorDe } from "../campos";
@@ -36,7 +37,9 @@ const rotuloDe = (c: ContextoDaPagina, campo: string, padrao: string) => texto(c
 function chamada(c: ContextoDaPagina): string {
   const capa = c.foto("foto_capa");
   const placa = texto(c.conteudo, "placa");
-  const logo = c.foto("logo_claro") ?? (c.marca.logo ? { src: `/api/p/media/${encodeURIComponent(c.marca.logo)}`, alt: c.marca.nome, foco: "" } : null);
+  // O topo é escuro com qualquer cor de marca.
+  const idDoLogo = logoSobre(c.marca, "escuro");
+  const logo = c.foto("logo_claro") ?? (idDoLogo ? { src: `/api/p/media/${encodeURIComponent(idDoLogo)}`, alt: c.marca.nome, foco: "" } : null);
   const marca = logo
     ? imagemDaFoto(logo, { classe: "logo", sizes: "135px", carregamento: "normal", largura: 135, altura: 60 })
     : c.marca.nome ? `<p class="marca">${escapeHtml(c.marca.nome)}</p>` : "";
@@ -228,7 +231,7 @@ export const modeloAtendimento: Modelo = {
       nome: "Chamada",
       campos: [
         { id: "foto_capa", nome: "Foto do topo", tipo: "foto", proporcao: [9, 16], minimo: [540, 960] },
-        { id: "logo_claro", nome: "Logo para fundo escuro", ajuda: "Sem ela, vale o logo da loja.", tipo: "foto", proporcao: [9, 4], minimo: [270, 120], opcional: true },
+        { id: "logo_claro", nome: "Logo para fundo escuro", ajuda: "Sem ela, vale o logo para fundo escuro dos Dados da loja.", tipo: "foto", proporcao: [9, 4], minimo: [270, 120], opcional: true },
         { id: "placa", nome: "Placa sobre a foto", tipo: "texto", max: 40, opcional: true },
         { id: "titulo", nome: "Título", tipo: "texto", max: 60 },
         { id: "titulo_destaque", nome: "Destaque do título", tipo: "texto", max: 80, promessa },

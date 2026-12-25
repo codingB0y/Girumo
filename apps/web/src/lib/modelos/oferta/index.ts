@@ -10,6 +10,7 @@ import { escapeHtml } from "@/lib/campaigns/entry-page";
 
 import { valorDe } from "../campos";
 import { agruparPorProduto, pecasDe, reais } from "../catalogo/produtos";
+import { logoSobre } from "../marca";
 import { ancora, destinoDoLink, imagemDaFoto, imagemDoProduto, itens, ligado, linkDoCartao, logoDoInicio, parte, texto, textoCru, videoDoCampo } from "../partes";
 import { precoDeVenda } from "../sacola/conferir";
 import { botaoDaSacola, comprar, gavetaDaSacola, freteDasOpcoes } from "../sacola/marcacao";
@@ -300,8 +301,9 @@ const frete = (c: ContextoDaPagina, lista: readonly Oferta[]) =>
   );
 
 function topo(c: ContextoDaPagina, lista: readonly Oferta[], trocas: Trocas): string {
-  const logo = c.marca.logo
-    ? imagemDaFoto({ src: `/_next/image?url=${encodeURIComponent(`/api/p/media/${c.marca.logo}`)}&w=384&q=75`, alt: c.marca.nome, foco: "" }, { sizes: "96px", carregamento: "normal" })
+  const idDoLogo = logoSobre(c.marca, "claro");
+  const logo = idDoLogo
+    ? imagemDaFoto({ src: `/_next/image?url=${encodeURIComponent(`/api/p/media/${idDoLogo}`)}&w=384&q=75`, alt: c.marca.nome, foco: "" }, { sizes: "96px", carregamento: "normal" })
     : "";
   const marca = logo || (c.marca.nome ? `<b>${escapeHtml(c.marca.nome)}</b>` : "");
   const inicio = marca ? logoDoInicio(c, "logo", marca) : "";
