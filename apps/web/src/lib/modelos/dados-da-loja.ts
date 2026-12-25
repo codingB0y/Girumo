@@ -14,6 +14,8 @@ export type Rastreio = { pixel: string | null; ga4: string | null };
 export type FormDaLoja = {
   nome: string;
   logo: string | null;
+  /** Ausente = tela aberta antes de o campo existir: fica o gravado. */
+  logoClaro?: string | null;
   /** "" = vale a cor do modelo. */
   cores: Record<NomeDaCor, string>;
   cnpj: string;
@@ -25,7 +27,7 @@ export type FormDaLoja = {
   ga4: string;
 };
 export type CampoDaLoja =
-  | "nome" | "logo" | `cores.${NomeDaCor}` | "cnpj" | "endereco" | "whatsapp" | "instagram"
+  | "nome" | "logo" | "logoClaro" | `cores.${NomeDaCor}` | "cnpj" | "endereco" | "whatsapp" | "instagram"
   | `politicas.${number}.nome` | `politicas.${number}.url` | "pixel" | "ga4";
 export type Sugestoes = Partial<
   Record<"nome" | "logo" | "cnpj" | "endereco" | "whatsapp" | "instagram" | "pixel" | "ga4", string>
@@ -46,6 +48,7 @@ export function formDaLoja(marca: Marca, rastreio: Rastreio): FormDaLoja {
   return {
     nome: marca.nome,
     logo: marca.logo,
+    logoClaro: marca.logoClaro ?? null,
     cores: { ...marca.cores },
     cnpj: mascaraDoCnpj(marca.cnpj ?? ""),
     endereco: marca.endereco ?? "",
@@ -86,7 +89,10 @@ export function errosDaLoja(form: FormDaLoja): Map<string, string> {
   };
 
   avisa("nome", form.nome.trim().length > 80, "Use no máximo 80 caracteres.");
-  avisa("logo", !!form.logo && !ID_DE_MIDIA_RE.test(form.logo), "Imagem inválida. Envie de novo.");
+  for (const c of ["logo", "logoClaro"] as const) {
+    const id = form[c];
+    avisa(c, !!id && !ID_DE_MIDIA_RE.test(id), "Imagem inválida. Envie de novo.");
+  }
   for (const c of CORES) avisa(`cores.${c}`, !!form.cores[c] && !COR_RE.test(form.cores[c]), "Escolha uma cor.");
   const cnpj = form.cnpj.replace(/[\s./-]/g, "").toUpperCase();
   avisa("cnpj", !!cnpj && !cnpjValido(cnpj), "CNPJ inválido. Confira os números.");
@@ -134,6 +140,7 @@ export function paraGravar(
     marca: {
       nome: ou("nome", () => form.nome.trim(), marca.nome),
       logo: ou("logo", () => form.logo || null, marca.logo),
+      logoClaro: form.logoClaro === undefined ? marca.logoClaro : ou("logoClaro", () => form.logoClaro || null, marca.logoClaro),
       cores: Object.fromEntries(
         CORES.map((c) => [c, ou(`cores.${c}`, () => form.cores[c].toUpperCase(), marca.cores[c])]),
       ) as Marca["cores"],

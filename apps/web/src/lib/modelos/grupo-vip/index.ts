@@ -2,6 +2,7 @@
 import { urlDaImagem } from "@/lib/bio/render/partes";
 import { escapeHtml } from "@/lib/campaigns/entry-page";
 
+import { logoSobre } from "../marca";
 import { destinoDoLink, imagemDaFoto, itens, parte, texto, textoCru } from "../partes";
 import type { Conteudo, ContextoDaPagina, Modelo } from "../tipos";
 import { CSS } from "./css";
@@ -60,7 +61,9 @@ function linksDasPoliticas(c: ContextoDaPagina, soPrivacidade: boolean): string 
 function caixa(c: ContextoDaPagina): string {
   const peca = (n: number) =>
     imagemDaFoto(c.foto(`peca_${n}`) && { ...c.foto(`peca_${n}`)!, alt: "" }, { classe: `roupa r${n}`, sizes: "112px", carregamento: "normal", largura: 320, altura: 320 });
-  const logo = c.marca.logo ? urlDaImagem(c.marca.logo, 384) : null;
+  // O selo tem a cor de fundo da loja, não a principal do topo.
+  const idDoLogo = logoSobre(c.marca, "claro");
+  const logo = idDoLogo ? urlDaImagem(idDoLogo, 384) : null;
   const selo = logo
     ? `<img src="${escapeHtml(logo)}" width="364" height="166" alt="">`
     : c.marca.nome ? `<b>${escapeHtml(c.marca.nome)}</b>` : "";

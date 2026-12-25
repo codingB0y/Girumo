@@ -136,6 +136,8 @@ export type Marca = {
   nome: string;
   /** Id de mídia da loja. */
   logo: string | null;
+  /** Id de mídia da versão para fundo escuro; sem ela, vale `logo` em todo lugar (`logoSobre`). */
+  logoClaro?: string | null;
   /** `#RRGGBB`, ou "" enquanto a loja não escolheu (vale a cor do modelo). */
   cores: Record<NomeDaCor, string>;
   cnpj: string | null;

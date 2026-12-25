@@ -21,7 +21,7 @@ const ANTIGA = {
   content: { schema_version: 2, store_name: "Loja Antiga", headline: "Oferta", hero: { url: "https://loja-exemplo.com.br/a.jpg", alt: "a" } },
 } as unknown as LandingPage;
 
-const MARCA = { nome: "Loja Exemplo", logo: null, cores: { principal: "", destaque: "", fundo: "", texto: "" }, cnpj: null, endereco: null, whatsapp: null, instagram: null, politicas: [] };
+const MARCA = { nome: "Loja Exemplo", logo: null, logoClaro: null, cores: { principal: "", destaque: "", fundo: "", texto: "" }, cnpj: null, endereco: null, whatsapp: null, instagram: null, politicas: [] };
 
 const OK = (over: Partial<Extract<Prontas, { tipo: "ok" }>> = {}): Prontas => ({
   tipo: "ok", modelos: [...MODELOS], paginas: [PAGINA], marca: MARCA, criando: null, erro: null, aoUsar: () => {}, ...over,

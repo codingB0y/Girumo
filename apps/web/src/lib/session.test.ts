@@ -47,9 +47,11 @@ test("cookie válido e não revogado devolve o usuário", async () => {
   assert.equal(await accountIdFromSessionToken(token), "usuario-1");
 });
 
-test("cookie emitido antes da revogação é recusado", async () => {
+test("cookie emitido antes da revogação é recusado", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1_800_000_000_000 });
   const token = await signSession("usuario-1");
-  revokedBefore = new Date(Date.now() + 1000).toISOString();
+  // Past the 1 s clock-skew margin: with +1000 a token issued in the same millisecond was still accepted.
+  revokedBefore = new Date(Date.now() + 2000).toISOString();
   assert.equal(await accountIdFromSessionToken(token), null);
 });
 
