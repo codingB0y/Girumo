@@ -13,6 +13,8 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { r2Config, r2Existe, r2Url, type R2Config } from "./r2.js";
+
 /** Bucket privado onde o app guarda a mídia (ver apps/web/src/lib/media-store.ts). */
 const MEDIA_BUCKET = "uploads";
 
@@ -47,9 +49,24 @@ export function createSignedUrlCache(sign: SignFn, now: () => number = () => per
 /**
  * O cache ligado ao Storage. Erro vira `null` (quem chama trata como mídia
  * indisponível) e vai para `onError`, que loga com o prefixo de cada loop.
+ *
+ * Com MEDIA_STORAGE=r2 (ver apps/web/src/lib/media-storage.ts) o link sai do R2 quando o
+ * arquivo está lá, e do Supabase quando ainda não foi copiado. Uma falha do R2 também cai no
+ * Supabase: o envio não para por causa dele. O link do R2 não passa por CDN, e a saída é grátis.
  */
-export function storageSignedUrls(supabase: SupabaseClient, onError: (message: string) => void): SignedUrlFn {
+export function storageSignedUrls(
+  supabase: SupabaseClient,
+  onError: (message: string) => void,
+  r2: R2Config | null = r2Config(),
+): SignedUrlFn {
   return createSignedUrlCache(async (storagePath, ttlSeconds) => {
+    if (r2) {
+      try {
+        if (await r2Existe(r2, storagePath)) return r2Url(r2, "GET", storagePath, ttlSeconds);
+      } catch (e) {
+        onError(`R2: ${(e as Error).message}`);
+      }
+    }
     const { data, error } = await supabase.storage.from(MEDIA_BUCKET).createSignedUrl(storagePath, ttlSeconds);
     if (error) {
       onError(error.message);

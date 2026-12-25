@@ -126,3 +126,41 @@ test("ações em massa e auto-grow checam a loja ANTES do cache", async () => {
   assert.ok(await auto.signedMediaUrl(mediaId(FOTO), TENANT));
   assert.equal(await auto.signedMediaUrl(mediaId(FOTO), OUTRA_LOJA), null, "auto-grow");
 });
+
+test("com R2: link do R2 se o arquivo está lá; senão, ou se o R2 falha, o do Supabase", async () => {
+  const { storageSignedUrls } = await import("./signed-url-cache.js");
+  const r2 = { accountId: "conta", bucket: "girumo-media", accessKeyId: "k", secretAccessKey: "s" };
+  const noR2 = new Set([VIDEO]);
+  let r2Cai = false;
+  const original = globalThis.fetch;
+  globalThis.fetch = (async (entrada: string | URL | Request, init?: RequestInit) => {
+    assert.equal(init?.method, "HEAD");
+    if (r2Cai) return new Response(null, { status: 503 });
+    const chave = decodeURIComponent(new URL(String(entrada)).pathname.replace("/girumo-media/", ""));
+    return new Response(null, { status: noR2.has(chave) ? 200 : 404 });
+  }) as typeof fetch;
+  const doSupabase: string[] = [];
+  const supabase = {
+    storage: {
+      from: () => ({
+        createSignedUrl: async (path: string) => {
+          doSupabase.push(path);
+          return { data: { signedUrl: `https://supabase.test/${path}` }, error: null };
+        },
+      }),
+    },
+  } as unknown as SupabaseClient;
+  const erros: string[] = [];
+  try {
+    const assinar = storageSignedUrls(supabase, (m) => erros.push(m), r2);
+    assert.match((await assinar(VIDEO)) ?? "", /^https:\/\/conta\.r2\.cloudflarestorage\.com\/girumo-media\/.*X-Amz-Expires=3600/);
+    assert.equal(await assinar(FOTO), `https://supabase.test/${FOTO}`);
+    r2Cai = true;
+    const deOutraLoja = `${OUTRA_LOJA}/media/${ARQUIVO_VIDEO}`;
+    assert.equal(await assinar(deOutraLoja), `https://supabase.test/${deOutraLoja}`);
+    assert.deepEqual(doSupabase, [FOTO, deOutraLoja]);
+    assert.deepEqual(erros, ["R2: R2 HEAD respondeu 503"]);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
