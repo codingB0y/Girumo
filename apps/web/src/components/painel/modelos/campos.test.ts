@@ -320,3 +320,10 @@ test("link no texto: um endereço ou o WhatsApp da loja, sem digitar o número",
   assert.match(painel("zap"), /for="t-link"[^>]*>Mensagem pronta \(opcional\)</);
   assert.doesNotMatch(painel("zap"), /Endereço do link|inputMode="url"/i);
 });
+
+test("foto do texto: a loja liga o abrir maior", () => {
+  const c = { id: "corpo", nome: "Texto do artigo", tipo: "rico", max: 300 } as const;
+  const h = html([c], { corpo: [{ tipo: "foto", foto: null, ampliar: true }] });
+  assert.match(h, /<input[^>]*type="checkbox"[^>]*checked=""[^>]*\/?>Abrir maior ao tocar/);
+  assert.match(h, /Bom para infográficos/);
+});

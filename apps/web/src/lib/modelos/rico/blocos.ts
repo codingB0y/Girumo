@@ -32,7 +32,10 @@ export const BLOCO = z.discriminatedUnion("tipo", [
   z.strictObject({ tipo: z.literal("subtitulo"), texto: marcado(200), nivel: z.union([z.literal(2), z.literal(3)]).optional() }),
   z.strictObject({ tipo: z.literal("citacao"), texto: marcado(5000), autor: marcado(120).optional() }),
   z.strictObject({ tipo: z.literal("lista"), itens: z.array(marcado(2000)).max(50), ordenada: z.literal(true).optional() }),
-  z.strictObject({ tipo: z.literal("foto"), foto: FOTO.nullable(), legenda: marcado(500).optional(), meia: z.literal(true).optional() }),
+  z.strictObject({
+    tipo: z.literal("foto"), foto: FOTO.nullable(), legenda: marcado(500).optional(), meia: z.literal(true).optional(),
+    ampliar: z.literal(true).optional(),
+  }),
   z.strictObject({
     tipo: z.literal("tabela"),
     cabecalho: z.array(marcado(120)).max(8),

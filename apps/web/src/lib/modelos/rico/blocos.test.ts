@@ -17,6 +17,7 @@ const BONS: BlocoRico[] = [
   { tipo: "foto", foto: { midia: "abc_1", foco: { x: 0, y: 1 }, alt: "Peças" }, legenda: "Nova", meia: true },
   { tipo: "foto", foto: { exemplo: "capa.webp" } },
   { tipo: "foto", foto: null },
+  { tipo: "foto", foto: null, ampliar: true },
   { tipo: "tabela", cabecalho: ["Tamanho", "Preço"], linhas: [["P", "R$ 10"]] },
   { tipo: "produto", sku: "" },
   { tipo: "produto", sku: "kit-1", pecas: "12 peças" },

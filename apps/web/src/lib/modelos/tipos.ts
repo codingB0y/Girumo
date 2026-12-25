@@ -69,8 +69,8 @@ export type BlocoRico =
   | { tipo: "subtitulo"; texto: string; nivel?: 2 | 3 }
   | { tipo: "citacao"; texto: string; autor?: string }
   | { tipo: "lista"; itens: string[]; ordenada?: true }
-  /** `meia`: meia largura; duas seguidas ficam lado a lado. */
-  | { tipo: "foto"; foto: ValorDeFoto | null; legenda?: string; meia?: true }
+  /** `meia`: meia largura; duas seguidas ficam lado a lado. `ampliar`: tocar abre a foto grande. */
+  | { tipo: "foto"; foto: ValorDeFoto | null; legenda?: string; meia?: true; ampliar?: true }
   | { tipo: "tabela"; cabecalho: string[]; linhas: string[][] }
   /** `sku: ""` = ainda não escolhido. */
   /** Sem `foto`, vale a primeira do produto. `texto`: a frase da loja embaixo do preço. */

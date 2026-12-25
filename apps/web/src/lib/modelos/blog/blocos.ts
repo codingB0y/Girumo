@@ -6,7 +6,7 @@ import { escapeHtml } from "@/lib/campaigns/entry-page";
 
 import { reais } from "../catalogo/produtos";
 import { PEDACO_RE } from "../caminho";
-import { ancora, destinoDoLink, imagemDaFoto, imagemDoProduto, textoCru } from "../partes";
+import { ancora, destinoDoLink, imagemDaFoto, imagemDoProduto, naLargura, textoCru } from "../partes";
 import { ancorasDosSubtitulos, blocoVazio } from "../rico/blocos";
 import { marcasEmHtml, textoPuro, ZAP_DA_LOJA } from "../rico/marcas";
 import { precoDeVenda } from "../sacola/conferir";
@@ -123,6 +123,13 @@ function botaoCompacto(c: ContextoDaPagina, b: Bloco<"produto">): string {
   return p ? botaoDoProduto(c, p, precoDeVenda(p), escapeHtml(p.nome)) : "";
 }
 
+/** A foto como link para ela grande; na prévia, sem endereço. */
+function queAbreMaior(c: ContextoDaPagina, f: { src: string; alt: string }, img: string): string {
+  const destino = c.modo === "previa" ? "" : ` href="${escapeHtml(naLargura(f.src, 1920))}" target="_blank" rel="noopener"`;
+  const alt = f.alt.trim();
+  return `<a${destino} aria-label="${escapeHtml(`Abrir a foto maior${alt ? `: ${alt}` : ""}`)}">${img}</a>`;
+}
+
 /** A foto em `<figure>`; "" sem foto, para não sobrar moldura vazia. */
 function figura(c: ContextoDaPagina, b: Bloco<"foto">): string {
   const f = c.fotoDoValor(b.foto);
@@ -131,7 +138,7 @@ function figura(c: ContextoDaPagina, b: Bloco<"foto">): string {
     largura: 1200, altura: b.meia ? 900 : 800, carregamento: "lazy",
     sizes: b.meia ? "(min-width:620px) 340px, 100vw" : "(min-width:1000px) 700px, 100vw",
   });
-  return `<figure class="rv">${img}${b.legenda ? `<figcaption>${marcado(c, b.legenda)}</figcaption>` : ""}</figure>`;
+  return `<figure class="rv">${b.ampliar ? queAbreMaior(c, f, img) : img}${b.legenda ? `<figcaption>${marcado(c, b.legenda)}</figcaption>` : ""}</figure>`;
 }
 
 /** Item ou linha em branco não vai para a página. */

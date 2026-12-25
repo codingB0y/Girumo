@@ -18,6 +18,8 @@ const TELEFONE_RE = /^\d{10,15}$/;
 
 /** Só a parte `&w=…` muda entre as larguras do otimizador (`fotoDoCampo`, em contexto.ts). */
 const LARGURA_RE = /&w=\d+&/;
+/** O mesmo endereço noutra largura; o que não passa pelo otimizador volta como veio. */
+export const naLargura = (src: string, w: number): string => src.replace(LARGURA_RE, `&w=${w}&`);
 const LARGURAS = [384, 640, 828, 1200, 1920] as const;
 
 export function textoCru(c: Lista, campo: string): string {
@@ -111,7 +113,7 @@ export function imagemDaFoto(f: ReturnType<ContextoDaPagina["foto"]>, o: OpcoesD
   if (!f) return "";
   const classes = [o.classe, f.foco].filter(Boolean).join(" ");
   const srcset = LARGURA_RE.test(f.src)
-    ? ` srcset="${LARGURAS.map((w) => `${escapeHtml(f.src.replace(LARGURA_RE, `&w=${w}&`))} ${w}w`).join(", ")}" sizes="${o.sizes}"`
+    ? ` srcset="${LARGURAS.map((w) => `${escapeHtml(naLargura(f.src, w))} ${w}w`).join(", ")}" sizes="${o.sizes}"`
     : "";
   const carga = o.carregamento === "prioridade" ? ' fetchpriority="high"' : o.carregamento === "lazy" ? ' loading="lazy"' : "";
   const tamanho = o.largura && o.altura ? ` width="${o.largura}" height="${o.altura}"` : "";

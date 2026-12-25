@@ -188,6 +188,9 @@ function Miolo({ bloco, i, caminho, modeloId, produtos = null, produtosFalharam,
           <Marcavel id={`${id}-meia`} rotulo="Lado a lado com a próxima foto" marcado={bloco.meia === true}
             aoMudar={(sim) => passo((b) => comOpcional(b as typeof bloco, "meia", sim || undefined))} />
           {bloco.meia && <p className={ROTULO}>Marque também na foto seguinte: as duas ficam lado a lado.</p>}
+          <Marcavel id={`${id}-ampliar`} rotulo="Abrir maior ao tocar" marcado={bloco.ampliar === true}
+            aoMudar={(sim) => passo((b) => comOpcional(b as typeof bloco, "ampliar", sim || undefined))} />
+          <p className={ROTULO}>Bom para infográficos: quem lê toca na foto e vê ela grande.</p>
         </>
       );
     case "tabela":
