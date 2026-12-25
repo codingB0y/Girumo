@@ -11,6 +11,8 @@ import { getRouteTenantContext } from "@/lib/route-tenant-context";
 import type { FotoPublicada, PaginaDoEditor, SituacaoDaPagina } from "@/lib/stores/site-paginas";
 import { getSiteEnabled } from "@/lib/stores/tenant-settings";
 
+import type { MotivoIgnorado } from "@/lib/yampi/brinde";
+
 import type { Aviso } from "./avisos";
 import { UUID_RE } from "./campos";
 import type { FormDaLoja, Rastreio, Sugestoes } from "./dados-da-loja";
@@ -68,6 +70,8 @@ export type RespostaDoEditor = {
   loja?: LojaNoAr;
   /** Só nos modelos que mostram o brinde: o que a página no ar mostra agora. */
   brinde?: BrindeNaPagina | null;
+  /** Nos mesmos modelos, sem brinde: por que a regra da Yampi não vale. Só o motivo, nunca os campos dela. */
+  brindeRecusado?: MotivoIgnorado;
 };
 
 /** Corpo de `PATCH /api/site/paginas/[id]`. */
