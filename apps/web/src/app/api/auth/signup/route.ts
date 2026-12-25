@@ -7,7 +7,7 @@ import { requiresInviteLink } from "@/lib/auth/pending-invite";
 import { createSupabaseAnonClient, getSupabaseAdmin } from "@/lib/supabase/server";
 import { provisionEntrySubscription } from "@/lib/billing/entry-subscription";
 import { INVALID_SEGMENT, parseSegmentInput } from "@/lib/settings/segment-input";
-import { updateTenantSettings } from "@/lib/stores/tenant-settings";
+import { liberarPaginasDaLojaNova, updateTenantSettings } from "@/lib/stores/tenant-settings";
 import { getAppUrl } from "@/lib/environment";
 import { trackFunnelEvent } from "@/lib/analytics/funnel-events";
 import { sendEmail } from "@/lib/email/send";
@@ -217,6 +217,7 @@ export async function POST(req: Request) {
   // ser o caso normal quando o FREE sair do catalogo — deixa de ser silencio e
   // vira desfecho nomeado e registrado.
   await provisionEntrySubscription(supabase, tenantId, "signup");
+  await liberarPaginasDaLojaNova(tenantId);
 
   // Ramo escolhido no cadastro. Best-effort de propósito: personalização de
   // conteúdo não pode impedir a conta de nascer — sem o ramo gravado, o painel
