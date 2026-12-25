@@ -80,7 +80,7 @@ const supabase = createServer(async (req, res) => {
     res.end("2");
     return;
   }
-  // schedules (DELETE), engine_commands (PATCH) e o deleteUser do Auth admin.
+  // schedules (DELETE), engine_commands e subscriptions (PATCH) e o deleteUser do Auth admin.
   res.end(JSON.stringify(caminho.startsWith("/auth/") ? {} : [{ id: "linha-1" }]));
 });
 
@@ -129,6 +129,8 @@ test("DELETE do dono: encerra a loja (agendamentos e fila) antes de apagar o log
     "GET organizations",
     "DELETE schedules",
     "PATCH engine_commands",
+    // O plano dado à mão não tem assinatura no Stripe: sem isto a loja encerrada seguiria com ele.
+    "PATCH subscriptions",
     // A Jornada: o interruptor e os avisos dela no sino.
     "POST tenant_settings",
     "DELETE notifications",
@@ -143,7 +145,7 @@ test("DELETE do dono: encerra a loja (agendamentos e fila) antes de apagar o log
   assert.deepEqual([fim.url.searchParams.get("id"), JSON.parse(fim.corpo)], [`eq.${LOJA}`, { status: "canceled" }]);
   assert.deepEqual(JSON.parse(pedidos.find((p) => p.caminho === GUARDA_ACESSOS)!.corpo), { p_tenant: LOJA, p_users: [DONO], p_ip: "203.0.113.7" });
   // A loja encerrada é a de quem pediu, não outra.
-  for (const p of pedidos.filter((x) => x.caminho === "schedules" || x.caminho === "engine_commands")) {
+  for (const p of pedidos.filter((x) => ["schedules", "engine_commands", "subscriptions"].includes(x.caminho))) {
     assert.equal(p.url.searchParams.get("tenant_id"), `eq.${LOJA}`);
   }
 });

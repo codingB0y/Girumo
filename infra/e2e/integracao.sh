@@ -18,13 +18,21 @@ E2E_TENANT_ID=$(curl -sSf "$url/rest/v1/memberships?select=tenant_id&user_id=eq.
   jq -er '.[0].tenant_id') || { echo "::error::consulta de memberships falhou ou nao achou membership aceita"; exit 1; }
 export E2E_TENANT_ID
 
-tap="$RUNNER_TEMP/integracao.tap"
-npm --workspace apps/web exec tsx -- --import ./src/test/server-only-shim.mjs \
-  --test-reporter=spec --test-reporter-destination=stdout \
-  --test-reporter=tap --test-reporter-destination="$tap" \
-  --test "src/**/*.integration.test.ts"
+rodar() {
+  local tap="$RUNNER_TEMP/integracao.tap"
+  npm --workspace apps/web exec tsx -- --import ./src/test/server-only-shim.mjs \
+    --test-reporter=spec --test-reporter-destination=stdout \
+    --test-reporter=tap --test-reporter-destination="$tap" \
+    --test "$1"
 
-# Teste pulado sai 0, e glob que nao casa nada tambem: sem esta conferencia,
-# um E2E_TENANT_ID renomeado deixaria o passo verde sem rodar teste nenhum.
-grep -qx '# skipped 0' "$tap" && grep -qE '^# pass [1-9]' "$tap" ||
-  { echo "::error::nenhum teste de integracao rodou de verdade (pulado ou fora do glob)"; exit 1; }
+  # Teste pulado sai 0, e glob que nao casa nada tambem: sem esta conferencia,
+  # um E2E_TENANT_ID renomeado deixaria o passo verde sem rodar teste nenhum.
+  grep -qx '# skipped 0' "$tap" && grep -qE '^# pass [1-9]' "$tap" ||
+    { echo "::error::nenhum teste de $1 rodou de verdade (pulado ou fora do glob)"; exit 1; }
+}
+rodar "src/**/*.integration.test.ts"
+
+# Enche duas lojas em todas as tabelas: por ultimo e sozinho, porque as filas e as faxinas dos testes de cima olham todas as
+# lojas. E so no banco do PR, que e quem define E2E_SUPABASE_URL (o e2e-dev.yml roda contra o de dev, que guarda dado de
+# verdade). O teste se pula sozinho fora do endereco local, e ai a conferencia acima reprova.
+if [ -n "${E2E_SUPABASE_URL:-}" ]; then rodar "src/**/*.banco-local.test.ts"; fi

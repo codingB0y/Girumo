@@ -28,6 +28,10 @@ export function servirAdmin(tabelas: Record<string, Linha[]>) {
     logs: [] as Linha[],
     /** O que mandaram gravar em `subscriptions`, na ordem: insert, upsert e update. */
     assinaturas: [] as Linha[],
+    /** Toda escrita em tabela, na ordem. */
+    escritas: [] as { metodo: string; tabela: string; corpo: unknown }[],
+    /** A resposta de cada função do banco, pelo nome. Função ausente responde 500, como a tabela. */
+    funcoes: {} as Record<string, (corpo: unknown) => unknown>,
     comoAdmin: null as unknown as <T>(fn: () => Promise<T>) => Promise<T>,
   };
 
@@ -41,7 +45,10 @@ export function servirAdmin(tabelas: Record<string, Linha[]>) {
       ...tabelas,
     };
     const tabela = url.pathname.replace("/rest/v1/", "");
+    const funcao = mundo.funcoes[tabela.replace("rpc/", "")];
+    if (tabela.startsWith("rpc/") && funcao) return { status: 200, corpo: funcao(corpo) };
     if (!(tabela in banco)) return { status: 500, corpo: { message: `inesperado: ${chave}` } };
+    if (metodo !== "GET" && metodo !== "HEAD") mundo.escritas.push({ metodo, tabela, corpo });
     const novas = [corpo].flat() as Linha[];
     if (tabela === "subscriptions" && corpo) mundo.assinaturas.push(...novas);
     if (metodo !== "POST") return { status: 200, corpo: filtrar(banco[tabela], url) };
@@ -92,6 +99,7 @@ export function servirAdmin(tabelas: Record<string, Linha[]>) {
     mundo.conta = "admin";
     mundo.logs.length = 0;
     mundo.assinaturas.length = 0;
+    mundo.escritas.length = 0;
   });
   return mundo;
 }
