@@ -98,7 +98,7 @@ test("a conta da revenda: sobra, quando se paga e lucro", () => {
   const conteudo = { ...BASE, extras: [extra("u1", { revenda: "R$ 39,90" })] };
   const conta = visivel(secao(corpo({ conteudo }), "conta"));
   assert.match(conta, /R\$ 22\b/);
-  assert.match(conta, /14º/);
+  assert.match(conta, /14ª peça/);
   assert.match(conta, /R\$ 660/);
   assert.match(conta, /16/);
   assert.equal(secao(corpo(), "conta"), "", "sem preço de revenda, sem a conta");
@@ -293,4 +293,134 @@ test("rodapé: catálogo e políticas na mesma linha, como na Loja", () => {
     corpo({ marca, conteudo: { ...BASE, rodape_catalogo: "Ver o catálogo" } }),
     /<p class="rodape-link"><a href="\/s\/loja-a\/catalogo">Ver o catálogo<\/a> · <a href="https:\/\/loja-exemplo\.com\.br\/trocas">Trocas<\/a><\/p>/,
   );
+});
+
+/* A palavra de cada produto, na conta da revenda e na etiqueta. */
+
+const PALAVRAS = { nome_um: "conjunto", nome_varias: "conjuntos", feminino: false, unidade_curta: "cada" };
+const NOTA = "Depois {do} {ordinal}, {os_outros} {sobram} {varias} são lucro.";
+/** 537 / 50 peças, revenda 23,50: paga na 23ª, sobram 27. */
+const comConta = (o: Record<string, unknown> = {}) => ({
+  ...BASE,
+  conta_sobra: "Sobra em cada {um}",
+  conta_paga: "O kit se paga {no}",
+  conta_nota: NOTA,
+  extras: [extra("u1", { pecas: "50", revenda: "23,50", ...o })],
+});
+
+test("a conta fala a palavra do produto, com o gênero dela", () => {
+  const html = corpo({ conteudo: comConta(PALAVRAS) });
+  const conta = visivel(secao(html, "conta"));
+  assert.match(conta, /Sobra em cada conjunto/);
+  assert.match(conta, /O kit se paga no 23º conjunto/);
+  assert.match(conta, /Depois do 23º, os outros 27 conjuntos são lucro\./);
+  assert.match(secao(html, "conta"), /<b>23º <em>conjunto<\/em><\/b>/);
+});
+
+test("sem a palavra do produto: peça, no feminino", () => {
+  const conta = visivel(secao(corpo({ conteudo: comConta() }), "conta"));
+  assert.match(conta, /Sobra em cada peça/);
+  assert.match(conta, /O kit se paga na 23ª peça/);
+  assert.match(conta, /Depois da 23ª, as outras 27 peças são lucro\./);
+});
+
+test("sem a palavra do produto, a palavra da página continua no número, no masculino se não for peça", () => {
+  const conta = secao(corpo({ conteudo: { ...comConta(), conta_peca: "kit" } }), "conta");
+  assert.match(conta, /<b>23º <em>kit<\/em><\/b>/);
+});
+
+test("cada produto usa a palavra dele", () => {
+  const conteudo = {
+    ...comConta(),
+    extras: [
+      extra("u1", { pecas: "50", revenda: "23,50", ...PALAVRAS }),
+      extra("o-1", { pecas: "24", revenda: "20", nome_um: "calça", nome_varias: "calças", feminino: true }),
+    ],
+  };
+  const produtos = [sku("u1"), OUTRO];
+  assert.match(visivel(secao(corpo({ produtos, conteudo }), "conta")), /no 23º conjunto/);
+  const outra = visivel(secao(corpo({ produtos, conteudo, filho: "kit-vizinho" }), "conta"));
+  assert.match(outra, /Sobra em cada calça/);
+  assert.match(outra, /na 15ª calça/);
+  assert.match(outra, /as outras 9 calças/);
+});
+
+test("várias variações: cada SKU com a conta e a palavra; a que não escreveu pega a de outra", () => {
+  const conteudo = {
+    ...comConta(),
+    extras: [extra("v-m", { pecas: "50", revenda: "23,50", ...PALAVRAS }), extra("v-g", { pecas: "24", revenda: "40" })],
+  };
+  const conta = secao(corpo({ produtos: VARIOS.slice(1), conteudo }), "conta");
+  assert.match(visivel(conta), /no 23º conjunto/);
+  assert.doesNotMatch(visivel(conta), /15º conjunto/);
+  assert.match(texto(conta), / 15º conjunto/);
+});
+
+test("revenda abaixo do custo: a conta some também com a palavra do produto", () => {
+  assert.equal(secao(corpo({ conteudo: comConta({ ...PALAVRAS, revenda: "5" }) }), "conta"), "");
+});
+
+test("a etiqueta diz quantos vêm com a palavra; a tabela guarda o texto do kit", () => {
+  const html = corpo({ conteudo: comConta(PALAVRAS) });
+  assert.match(html, /<p class="qtd">50 conjuntos<br>2 a 6 anos<\/p>/);
+  assert.match(visivel(html), /Quantidade 30 peças/);
+  assert.match(corpo({ conteudo: comConta() }), /<p class="qtd">30 peças<br>/);
+  const semPecas = corpo({ conteudo: comConta({ ...PALAVRAS, pecas: "" }) });
+  assert.match(semPecas, /<p class="qtd">30 peças<br>/);
+});
+
+test("{cada} é o jeito curto; sem ele, o que vai embaixo do preço", () => {
+  const conteudo = (o: Record<string, unknown>) => ({ ...comConta(o), fim_linha: "{preco_peca} {cada}" });
+  assert.match(visivel(secao(corpo({ conteudo: conteudo(PALAVRAS) }), "fim")), /R\$ 10,74 cada/);
+  assert.match(visivel(secao(corpo({ conteudo: conteudo({}) }), "fim")), /R\$ 10,74 a peça/);
+});
+
+test("a palavra é texto da loja: sai escapada", () => {
+  const html = corpo({ conteudo: comConta({ nome_um: "<b>", nome_varias: "<i>" }) });
+  assert.doesNotMatch(secao(html, "conta"), /<i>|<em><b>/);
+  assert.match(secao(html, "conta"), /&lt;b&gt;/);
+});
+
+test("o exemplo do modelo usa as marcas", () => {
+  for (const [campo, marca] of [["conta_sobra", "{um}"], ["conta_paga", "{no}"], ["conta_nota", "{os_outros}"], ["fim_linha", "{cada}"]] as const) {
+    assert.ok((BASE[campo] as string).includes(marca), campo);
+  }
+});
+
+test("o jeito curto de outra variação não passa por cima do que esta escreveu embaixo do preço", () => {
+  const conteudo = {
+    ...BASE,
+    fim_linha: "{preco_peca} {cada}",
+    extras: [extra("v-m", { unidade: "o conjunto", unidade_curta: "o conjunto" }), extra("v-g", { unidade: "a peça" })],
+  };
+  const fim = texto(secao(corpo({ produtos: VARIOS.slice(1), conteudo }), "fim"));
+  assert.match(fim, /R\$ 17,90 o conjunto/);
+  assert.match(fim, /R\$ 19,90 a peça/);
+});
+
+test("sem unidade própria, ou com a mesma, o jeito curto é emprestado", () => {
+  const com = (o: Record<string, unknown>) => ({
+    ...BASE,
+    fim_linha: "{preco_peca} {cada}",
+    extras: [extra("v-m", { unidade: "a peça", unidade_curta: "cada" }), extra("v-g", o)],
+  });
+  for (const o of [{ unidade: "" }, { unidade: "a peça" }]) {
+    assert.match(texto(secao(corpo({ produtos: VARIOS.slice(1), conteudo: com(o) }), "fim")), /R\$ 19,90 cada/);
+  }
+});
+
+test("só o plural escrito: o gênero e o singular continuam os de peça, sem misturar", () => {
+  const html = corpo({ conteudo: comConta({ nome_varias: "conjuntos" }) });
+  const conta = visivel(secao(html, "conta"));
+  assert.match(conta, /na 23ª peça/);
+  assert.match(conta, /Depois da 23ª, as outras 27 peças são lucro\./);
+  // A etiqueta não tem gênero: o plural escrito vale nela.
+  assert.match(html, /<p class="qtd">50 conjuntos<br>/);
+  assert.match(corpo({ conteudo: comConta({ nome_varias: "conjuntos", pecas: "1", revenda: "900" }) }), /<p class="qtd">30 peças<br>/);
+});
+
+test("variação só com o plural pega o par inteiro de outra", () => {
+  const conteudo = { ...comConta(), extras: [extra("v-m", { pecas: "50", revenda: "23,50", ...PALAVRAS }), extra("v-g", { pecas: "24", revenda: "40", nome_varias: "kits" })] };
+  const conta = texto(secao(corpo({ produtos: VARIOS.slice(1), conteudo }), "conta"));
+  assert.match(conta, /os outros 9 conjuntos/);
 });

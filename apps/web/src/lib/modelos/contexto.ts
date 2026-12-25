@@ -99,8 +99,15 @@ function classeDoFoco(foco: Foco | null | undefined): string {
 
 /** Uma regra por foco que o HTML usa. Lê a classe pronta, que só tem números. */
 export function regrasDoFoco(html: string): string {
-  const usadas = new Set([...html.matchAll(/ class="(?:[^"]* )?f-(\d{1,3})-(\d{1,3})"/g)].map((m) => `${m[1]}-${m[2]}`));
-  return [...usadas].map((f) => `.f-${f}{object-position:${f.replace("-", "% ")}%}`).join("");
+  const usadas = new Set<string>();
+  /** `fl-`: o foco que só vale a partir de 900 px (a foto que o `<picture>` troca no computador). */
+  const largas = new Set<string>();
+  for (const [, classes] of html.matchAll(/ class="([^"]*)"/g)) {
+    for (const [, larga, x, y] of classes.matchAll(/(?:^| )f(l?)-(\d{1,3})-(\d{1,3})(?= |$)/g)) (larga ? largas : usadas).add(`${x}-${y}`);
+  }
+  const regras = (focos: Set<string>, prefixo: string) =>
+    [...focos].map((f) => `.${prefixo}-${f}{object-position:${f.replace("-", "% ")}%}`).join("");
+  return regras(usadas, "f") + (largas.size ? `@media(min-width:900px){${regras(largas, "fl")}}` : "");
 }
 
 export function montarContexto(e: EntradaDoContexto): ContextoDaPagina {
