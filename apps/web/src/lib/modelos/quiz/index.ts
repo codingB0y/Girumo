@@ -9,7 +9,7 @@ import { escapeHtml } from "@/lib/campaigns/entry-page";
 
 import { trocarLoja } from "../contexto";
 import { enderecoDaFoto, nomeDoSku } from "../catalogo/produtos";
-import { enderecoEmUmaLinha, logoSobre } from "../marca";
+import { dddDaLoja, enderecoEmUmaLinha, logoSobre } from "../marca";
 import { destinoDoLink, imagemDaFoto, imagemDoProduto, itens, parte, texto, textoCru, videoDoCampo } from "../partes";
 import { precoDeVenda, type SacolaConferida } from "../sacola/conferir";
 import { QUANTIDADE_MAX, type ItemGuardado } from "../sacola/guardada";
@@ -667,7 +667,7 @@ function captura(c: ContextoDaPagina, v: Valores): string {
     titulo("t-zap", vivo(v, textoCru(c.conteudo, "cap_titulo"))) +
     `<p class="lead">${vivo(v, textoCru(c.conteudo, "cap_texto"))}</p>` +
     '<label class="sr" for="wpp">Seu WhatsApp com DDD</label>' +
-    `<input id="wpp" name="whatsapp" type="tel" inputmode="tel" autocomplete="tel-national" maxlength="24" placeholder="${texto(c.conteudo, "cap_placeholder")}" aria-describedby="wpp-msg" required>` +
+    `<input id="wpp" name="whatsapp" type="tel" inputmode="tel" autocomplete="tel-national" maxlength="24" placeholder="${texto(c.conteudo, "cap_placeholder")}" aria-describedby="wpp-msg" data-ddd="${dddDaLoja(c.marca)}" required>` +
     '<p class="erro" id="wpp-msg" role="alert"></p>' +
     '<div class="hp" aria-hidden="true"><label>Site <input type="text" id="site" name="site" tabindex="-1" autocomplete="off"></label></div>' +
     `<button class="btn" type="submit" id="btn-zap"><span class="label">${texto(c.conteudo, "cap_botao")}</span></button>` +

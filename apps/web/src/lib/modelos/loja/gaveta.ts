@@ -113,7 +113,7 @@ const SO_DAS_CONTAS = `
 .gs-c .gf>label{display:block;margin:0 0 8px;font-size:14px;font-weight:700}
 .gs.gs-c .gf input{height:48px;border:2px solid color-mix(in srgb,var(--tinta) 22%,transparent);border-radius:12px;background:var(--papel);color:var(--tinta);font-size:17px;letter-spacing:.04em}
 .gs.gs-c .gf input:focus{border-color:var(--azul)}
-.gs.gs-c .gf-linha input:focus-visible{outline:2px solid var(--azul);outline-offset:0}
+.gs.gs-c .gf-linha input:focus-visible{outline:2px solid transparent;outline-offset:0}
 .gs.gs-c .gf button{flex:none;height:48px;border-radius:12px}
 .gs-c .gf .gf-erro:not(:empty),.gs-c .gf-resultado:not(:empty){margin-top:8px;font-size:13.5px;font-weight:400;color:var(--tinta-2)}
 .gs-c .gf-resultado ul,.gs-c .gf-resultado p{display:none}

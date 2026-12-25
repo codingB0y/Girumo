@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { contraste } from "@/lib/bio/cores";
 
-import { lerMarca, variaveisDaMarca } from "./marca";
+import { dddDaLoja, lerMarca, variaveisDaMarca } from "./marca";
 import { modeloDeTeste as M } from "./teste/modelo-de-teste";
 
 const vars = (css: string) => Object.fromEntries([...css.matchAll(/(--[a-z-]+):(#[0-9A-F]{6})/g)].map((m) => [m[1], m[2]]));
@@ -43,6 +43,12 @@ test("WhatsApp digitado sem o 55 ganha o 55", () => {
   assert.equal(lerMarca({ whatsapp: "(11) 90000-0000" }).whatsapp, "5511900000000");
   assert.equal(lerMarca({ whatsapp: "(11) 3000-0000" }).whatsapp, "551130000000");
   assert.equal(lerMarca({ whatsapp: "900000000" }).whatsapp, null);
+});
+
+test("o DDD do exemplo de número é o do WhatsApp da loja; sem número do Brasil, 11", () => {
+  for (const [whatsapp, ddd] of [["(21) 90000-0000", "21"], ["+55 85 3000-0000", "85"], ["+351 900 000 001", "11"], ["", "11"]]) {
+    assert.equal(dddDaLoja(lerMarca({ whatsapp })), ddd, whatsapp);
+  }
 });
 
 test("cor da marca entra, e todo texto sobre ela passa no contraste", () => {

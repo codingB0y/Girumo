@@ -160,7 +160,7 @@ test("número errado avisa e foca o campo; número certo cadastra uma vez e leva
   const campo = page.locator("#wpp");
   await campo.fill("119999");
   await page.locator("#btn").click();
-  await expect(page.locator("#wpp-msg")).toContainText("Confira o número");
+  await expect(page.locator("#wpp-msg")).toHaveText("Confira o número: DDD + 9 dígitos, como (11) 99999-9999.");
   await expect(campo).toBeFocused();
 
   const digitos = `119${String(randomInt(100_000_000)).padStart(8, "0")}`;

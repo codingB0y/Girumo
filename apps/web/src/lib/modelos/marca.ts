@@ -31,6 +31,9 @@ function lerWhatsapp(v: string): string | null {
   return noFormato(/^\d{10,11}$/.test(digitos) && !v.startsWith("+") ? `55${digitos}` : digitos, /^\d{10,15}$/);
 }
 
+/** O DDD do WhatsApp da loja, para o exemplo na mensagem de número errado. Sem número do Brasil, 11. */
+export const dddDaLoja = (marca: Pick<Marca, "whatsapp">): string => /^55([1-9]{2})\d{8,9}$/.exec(marca.whatsapp ?? "")?.[1] ?? "11";
+
 /** As linhas do endereço dos Dados da loja: a primeira é a rua; o resto, o bairro e a cidade. */
 export function linhasDoEndereco(marca: Pick<Marca, "endereco">): string[] {
   return (marca.endereco ?? "").split(/\r?\n/).map((l) => l.trim().replace(/[,;]$/, "")).filter(Boolean);
