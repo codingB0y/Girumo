@@ -491,7 +491,7 @@ doc.querySelectorAll<HTMLElement>("[data-frete-sku]").forEach((onde) => {
   const opcoes = onde.querySelector("select");
   const itens = () =>
     ((opcoes ? opcoes.value : onde.getAttribute("data-frete-sku")) || "").split(",").map((sku) => ({ sku, quantidade: quantidadeDoFrete(onde, sku) }));
-  const frete = calculoDeFrete(onde, itens, onde.getAttribute("data-frete-rotulo") || undefined);
+  const frete = calculoDeFrete(onde, itens, onde.getAttribute("data-frete-rotulo") || undefined, onde.getAttribute("data-frete-campo") || undefined);
   let relogio = 0;
   const mudou = (e: Event): void => {
     const alvo = e.target as Element;
