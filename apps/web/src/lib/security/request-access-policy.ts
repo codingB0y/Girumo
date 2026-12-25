@@ -110,6 +110,8 @@ export function classifyRequest(pathname: string, method: string): AccessKind {
   //
   // /api/cron/fotos: traz para a biblioteca as fotos do site da própria loja, a cada 5 min. Fora desta lista a
   // fila só cresce e as páginas ficam sem foto.
+  // /api/cron/encerramentos: avisa o admin do prazo de 90 dias das lojas encerradas, uma vez por dia. Fora desta lista
+  // o prazo da política de privacidade passa calado.
   if (
     pathname === "/api/cron/emails" ||
     pathname === "/api/notifications/alerts" ||
@@ -122,7 +124,8 @@ export function classifyRequest(pathname: string, method: string): AccessKind {
     pathname === "/api/cron/jornada" ||
     pathname === "/api/cron/anuncios" ||
     pathname === "/api/cron/publicos" ||
-    pathname === "/api/cron/fotos"
+    pathname === "/api/cron/fotos" ||
+    pathname === "/api/cron/encerramentos"
   ) {
     return "cron";
   }

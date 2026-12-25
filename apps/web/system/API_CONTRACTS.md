@@ -753,3 +753,14 @@ Leva até 10 minutos para valer nos sites.
   Grava `tenant_settings.site_enabled`. `400` corpo inválido, `401` sem admin, `404` loja que não existe.
 - Desde 24/12/2026 está ligada em todas as lojas, e loja nova nasce com ela: as três portas que criam loja (cadastro por
   senha, entrada com o Google e admin) chamam `liberarPaginasDaLojaNova`. A coluna continua nascendo `false` no banco.
+
+## Loja encerrada: prazo de 90 dias — 25/12/2026
+
+Spec: `docs/superpowers/specs/2026-12-25-exclusao-de-loja-encerrada-design.md`. `organizations.closed_at` é do banco (trigger):
+nenhuma rota grava. Os 90 dias contam dela (`lib/encerramento/prazo.ts`).
+
+- `GET /api/cron/encerramentos` (uma vez por dia, `isCronAuthorized`) → `200 { ok: true, vencidas, aVencer, comPlano, avisosNovos,
+  email }` · `401` · `500 { error: "falhou" }`. Avisa no sino do admin (`admin_alerts`, uma vez por loja e por semana) e por
+  e-mail. A encerrada com um plano valendo só conta em `comPlano`: o aviso pede para reativar. Não apaga.
+- `DELETE /api/auth/account`: antes de tudo, copia os registros de acesso do login para `access_records` (6 meses), com o acesso
+  de agora. Se a cópia falhar, `500` e nada muda. Encerra a loja aberta e toda outra em que só este login é dono.
