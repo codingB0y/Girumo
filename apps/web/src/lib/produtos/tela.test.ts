@@ -123,6 +123,8 @@ test("textos da vitrine: a base ignora visível e ordem, para salvar um selo nã
   assert.deepEqual([vitrineDoProduto(q).diferentes, vitrineDoProduto(q).visibilidade], [false, true]);
   const [r2] = agruparProdutos([sku(1, { vitrine: { ...VITRINE, visivel: false } }), sku(2)]);
   assert.equal(vitrineDoProduto(r2).diferentes, true, "só o visível diferente também avisa");
+  const [r3] = agruparProdutos([sku(1), sku(2, { vitrine: { ...VITRINE, tituloNaBusca: "Conjunto no atacado" } })]);
+  assert.deepEqual([vitrineDoProduto(r3).diferentes, vitrineDoProduto(r3).vitrine.tituloNaBusca], [true, "Conjunto no atacado"]);
 });
 
 test("nome e rótulos: só variações à venda, corte no último separador comum, parênteses inteiros", () => {

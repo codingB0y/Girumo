@@ -143,7 +143,7 @@ test("vitrine sem `ordem`: o banco guarda a dele e a resposta traz o que ficou",
   assert.equal((await r.json()).vitrine.ordem, 30);
   assert.equal(escritas("store_products").length, 0);
   assert.deepEqual(rpcs("journey_product_showcase").map((c) => c.corpo), [
-    { p_tenant: LOJA, p_sku: "101", p_vitrine: { resumo: null, selo: "novo", ordem: null, visivel: true, noKit: [], idades: null, video: null, nome: null, fotos: [] } },
+    { p_tenant: LOJA, p_sku: "101", p_vitrine: { resumo: null, selo: "novo", ordem: null, visivel: true, noKit: [], idades: null, video: null, nome: null, fotos: [], tituloNaBusca: null } },
   ]);
 });
 
@@ -242,13 +242,18 @@ test("link de pagamento: a tela só sabe se existe, nunca o host ou o token", as
 
 const midia = (nome: string) => Buffer.from(`${LOJA}/media/${nome}.jpg`).toString("base64url");
 
-test("vitrine: aba antiga sem `nome` e `fotos` não apaga o que está salvo", async () => {
-  banco["GET /rest/v1/store_products"] = [200, [{ ...LINHA, showcase: { nome: "Lua", fotos: [midia("a")] } }]];
+test("vitrine: aba antiga sem `nome`, `fotos` e `tituloNaBusca` não apaga o que está salvo", async () => {
+  banco["GET /rest/v1/store_products"] = [200, [{ ...LINHA, showcase: { nome: "Lua", fotos: [midia("a")], tituloNaBusca: "Lua no atacado" } }]];
   banco["POST /rest/v1/rpc/journey_product_showcase"] = [200, {}];
   assert.equal((await patch({ selo: "novo" })).status, 200);
-  const [rpc] = rpcs("journey_product_showcase");
-  const gravada = (rpc.corpo as { p_vitrine: { nome: string; fotos: string[] } }).p_vitrine;
-  assert.deepEqual([gravada.nome, gravada.fotos], ["Lua", [midia("a")]]);
+  // A de antes do título mandava os outros dois.
+  assert.equal((await patch({ nome: null, fotos: [] })).status, 200);
+  // Quem manda a chave vazia apaga.
+  assert.equal((await patch({ nome: null, fotos: [], tituloNaBusca: "" })).status, 200);
+  const gravadas = rpcs("journey_product_showcase").map((c) => (c.corpo as { p_vitrine: Record<string, unknown> }).p_vitrine);
+  assert.deepEqual(gravadas.map((v) => [v.nome, v.fotos, v.tituloNaBusca]), [
+    ["Lua", [midia("a")], "Lua no atacado"], [null, [], "Lua no atacado"], [null, [], null],
+  ]);
 });
 
 test("vitrine: foto nova só entra se for da biblioteca da loja; a que já estava não é conferida de novo", async () => {
@@ -263,9 +268,9 @@ test("vitrine: foto nova só entra se for da biblioteca da loja; a que já estav
   assert.equal(lida.url.searchParams.get("tenant_id"), `eq.${LOJA}`);
 });
 
-test("vitrine: nome longo, foto repetida, foto demais ou endereço no lugar do id recusam o pedido", async () => {
+test("vitrine: nome ou título longo, foto repetida, foto demais ou endereço no lugar do id recusam o pedido", async () => {
   const nove = Array.from({ length: 9 }, (_, i) => midia(String(i)));
-  for (const corpo of [{ nome: "x".repeat(61) }, { fotos: [midia("a"), midia("a")] }, { fotos: nove }, { fotos: ["https://evil.example/a.jpg"] }]) {
+  for (const corpo of [{ nome: "x".repeat(61) }, { tituloNaBusca: "x".repeat(121) }, { fotos: [midia("a"), midia("a")] }, { fotos: nove }, { fotos: ["https://evil.example/a.jpg"] }]) {
     assert.equal((await patch(corpo)).status, 400, JSON.stringify(corpo));
   }
   assert.equal(escritas("store_products").length, 0);

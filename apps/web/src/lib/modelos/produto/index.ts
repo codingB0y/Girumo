@@ -30,6 +30,7 @@ import type { Campo, ContextoDaPagina, ItemDeLista, Modelo, Parte, ProdutoNaPagi
 import { CSS } from "./css";
 import { DETALHE_DE_EXEMPLO, EXEMPLO, PARECIDOS_DE_EXEMPLO, PRODUTO_DE_EXEMPLO } from "./exemplo";
 import { ICONES_DOS_FATOS } from "./icones";
+import type { MarcaDoProduto } from "./marcas";
 import { SCRIPT } from "./script";
 
 const PASTA_DO_EXEMPLO = "/modelos/produto/";
@@ -110,7 +111,7 @@ const selo = (p: Produto, i: number) => p.skus[i]!.vitrine.selo ?? p.cartao.vitr
 export const resumo = (p: Produto, i: number) => p.skus[i]!.vitrine.resumo ?? p.cartao.vitrine.resumo ?? "";
 
 /** As marcas de um SKU, sem escapar. Sem valor, "" (e o texto que a cita some). */
-export function valoresDasMarcas(c: ContextoDaPagina, p: Produto, i: number): Trocas {
+export function valoresDasMarcas(c: ContextoDaPagina, p: Produto, i: number): Record<MarcaDoProduto, string> {
   const sku = p.skus[i]!;
   const extra = p.extras[i]!;
   const total = precoDeVenda(sku);
