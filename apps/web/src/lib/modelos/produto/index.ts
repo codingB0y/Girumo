@@ -194,7 +194,7 @@ const linhaDoBrinde = (c: ContextoDaPagina, p: Produto, i: number): string =>
 function faixaDoBrinde(c: ContextoDaPagina, p: Produto | null): string {
   const b = c.brinde;
   if (!p || !b) return "";
-  const foto = b.foto ? imagemDoProduto({ url: b.foto, alt: "" }, { carregamento: "lazy", largura: 64, altura: 64, sizes: "32px" }) : "";
+  const foto = b.foto ? imagemDoProduto({ url: b.foto, alt: "" }, { carregamento: "lazy", sizes: "32px" }) : "";
   return porSku(p, (i) => (levaBrinde(c, p, i) ? `<div class="faixa-brinde">${foto || ICONE_DO_BRINDE}<p>${fraseDoBrinde(b)}</p></div>` : ""));
 }
 

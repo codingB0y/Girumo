@@ -151,3 +151,24 @@ test("o que a loja afirma sobre o brinde pede confirmação", () => {
   for (const campo of ["brinde_selo", "brinde_nome", "sacola_brinde_falta", "sacola_brinde_ganhou", "sacola_brinde_mais"]) assert.ok(faltas.includes(campo), campo);
   assert.ok(!faltas.includes("sacola_brinde_curto"));
 });
+
+test("com a cor da loja, o aviso e o desenho do brinde no produto continuam legíveis", () => {
+  for (const cor of ["cor-p", "cor-d"]) {
+    for (const alvo of [".linha-brinde svg", ".barra .pr .com-brinde"]) {
+      assert.match(modeloProduto.css, new RegExp(`\\.${cor} ${alvo.replaceAll(".", "\\.")}[^{}]*\\{color:var\\(--claro\\)\\}`), `${cor} ${alvo}`);
+    }
+  }
+});
+
+test("a foto do brinde aparece inteira: só a largura é fixa", () => {
+  assert.match(modeloLoja.css, /\.bilhete img\{width:30px;height:auto;border-radius:4px\}/);
+  assert.match(modeloProduto.css, /\.faixa-brinde img\{height:auto\}/);
+  assert.doesNotMatch(modeloProduto.css.match(/\.faixa-brinde img[^}]*\}[^}]*\}/)![0], /object-fit/);
+  const campo = modeloLoja.partes.find((p) => p.id === "brinde")!.campos.find((f) => f.id === "brinde_foto")!;
+  assert.ok(campo.tipo === "foto" && campo.semCorte);
+  assert.equal(campo.tipo === "foto" && campo.minimo[0], 120);
+  for (const m of [modeloLoja, modeloProduto]) {
+    const h = corpo(m, { brinde: BRINDE });
+    assert.doesNotMatch(h.match(/<img[^>]*meia\.jpg[^>]*>/)![0], / height=/, m.id);
+  }
+});

@@ -104,10 +104,10 @@ const SO_DAS_CONTAS = `
 .gs.gs-c .gs-preco{align-self:start;line-height:1.5}
 .gs.gs-c .gs-mexe{display:contents}
 .gs-c .gs-qtd{grid-column:1;justify-self:start;display:inline-flex;align-items:center;border:2px solid var(--fio);border-radius:12px;background:var(--branco)}
-.gs.gs-c .gs-qtd button{width:42px;min-width:0;height:40px;min-height:0;padding:0;border:0;border-radius:0;background:none;font-size:20px;font-weight:700}
+.gs.gs-c .gs-qtd button{width:44px;min-width:44px;height:44px;min-height:44px;padding:0;border:0;border-radius:0;background:none;font-size:20px;font-weight:700}
 .gs.gs-c .gs-qtd button[aria-disabled=true]{opacity:1;color:color-mix(in srgb,var(--tinta) 30%,transparent)}
 .gs-c .gs-qtd .gs-n{display:block;min-width:26px;height:auto;border:0;background:none;text-align:center;font-variant-numeric:tabular-nums}
-.gs.gs-c .gs-mexe .gs-tirar{grid-column:2;justify-self:end;min-width:0;min-height:32px;margin:0;padding:0}
+.gs.gs-c .gs-mexe .gs-tirar{grid-column:2;justify-self:end;min-width:44px;min-height:44px;margin:0;padding:0}
 .gs.gs-c .gf{display:block;max-height:none;overflow:visible;margin:16px 16px 0;line-height:1.5}
 .gs.gs-c .gf[hidden]{display:none}
 .gs-c .gf>label{display:block;margin:0 0 8px;font-size:14px;font-weight:700}
@@ -178,7 +178,7 @@ export const SCRIPT_DA_GAVETA = `(function () {
   falado.setAttribute("aria-live", "polite");
   g.appendChild(falado);
   var meta = q(".gs-meta"), m = meta && JSON.parse(meta.getAttribute("data-brinde")), premio = false;
-  var antes, toque = 0, brilhou = false, ditoDoBrinde = "", tocou = 0, voz, frase, um;
+  var antes, toque = 0, brilhou = false, semMais = {}, ditoDoBrinde = "", tocou = 0, voz, frase, um;
   if (meta) {
     frase = meta.querySelector(".gs-frase");
     um = meta.querySelector(".gs-um");
@@ -196,6 +196,8 @@ export const SCRIPT_DA_GAVETA = `(function () {
       else tocou = Date.now();
     });
     meta.addEventListener("animationend", function () { meta.classList.remove("gs-brilha"); });
+    // O foco já lê a frase: a região viva não precisa repetir.
+    frase.addEventListener("focus", function () { ditoDoBrinde = frase.textContent; });
   }
 
   function escrever(onde, modelo, falta) {
@@ -210,24 +212,26 @@ export const SCRIPT_DA_GAVETA = `(function () {
   /** O mais barato que sozinho fecha a diferença (em centavos): o que já está na sacola ganha o empate. */
   function sugestao(itens, falta) {
     var melhor = null, tem = {};
+    // A Yampi só soma no mesmo pedido o que se paga no mesmo endereço.
+    var caixa = new URL(sacola.pagamentos[0].url).host;
     function ver(sku, nome, preco, naSacola) {
       var c = Math.round(preco * 100);
       if (c >= falta && (!melhor || c < melhor.c)) melhor = { sku: sku, nome: nome, preco: preco, c: c, naSacola: naSacola };
     }
     itens.forEach(function (i) {
       tem[i.sku] = 1;
-      if (i.quantidade < ${QUANTIDADE_MAX} && i.situacao !== "menos") ver(i.sku, i.nome, i.preco, true);
+      if (i.quantidade < ${QUANTIDADE_MAX} && !semMais[i.sku]) ver(i.sku, i.nome, i.preco, true);
     });
     if (itens.length < ${ITENS_MAX}) {
       [].forEach.call(d.querySelectorAll("[data-sacola-por]"), function (a) {
         var sku = a.getAttribute("data-sacola-por");
-        if (!g.contains(a) && !tem[sku] && m.nomes[sku]) ver(sku, m.nomes[sku], Number(a.getAttribute("data-sacola-preco")), false);
+        if (!g.contains(a) && !tem[sku] && !semMais[sku] && m.nomes[sku] && a.host === caixa) ver(sku, m.nomes[sku], Number(a.getAttribute("data-sacola-preco")), false);
       });
     }
     return melhor;
   }
 
-  function oferecer(o) {
+  function oferecer(o, falta) {
     if (!o) {
       var comFoco = d.activeElement === um;
       um.hidden = true;
@@ -243,32 +247,51 @@ export const SCRIPT_DA_GAVETA = `(function () {
     um.setAttribute("data-girumo-evento", "sacola");
     um.textContent = (o.naSacola ? "Pôr mais um: " : "Pôr ") + o.nome + " (" + reais(o.preco) + ")";
     var segunda = el("small");
-    escrever(segunda, m.mais, 0);
+    escrever(segunda, m.mais, falta);
     um.appendChild(segunda);
   }
 
   function medir() {
     premio = false;
     if (!meta) return;
-    tocou = 0;
-    var itens = sacola ? sacola.itens.filter(function (i) { return "preco" in i; }) : [];
+    // Na hora do toque a quantidade é a da tela: comemorar, só com a resposta do servidor.
+    var cedo = sacola && sacola.provisoria;
+    if (!cedo) tocou = 0;
+    var itens = [];
+    (sacola ? sacola.itens : []).forEach(function (i) {
+      // O que já voltou com menos (ou acabou) não se oferece de novo.
+      if (i.situacao !== "ok") semMais[i.sku] = 1;
+      if ("preco" in i) itens.push(i);
+    });
     // Com dois pagamentos, cada pedido é um: o total junto não diz se algum deles chega ao mínimo.
     var vale = itens.length && (m.minimo === null || sacola.pagamentos.length === 1);
     if (!vale) {
-      oferecer(null);
+      var dentro = meta.contains(d.activeElement);
       meta.hidden = true;
+      um.hidden = true;
+      um.removeAttribute("data-sacola-por");
+      if (dentro) g.querySelector("h2").focus();
       if (sacola) antes = false;
       else ditoDoBrinde = voz.textContent = "";
       return;
     }
     var falta = m.minimo === null ? 0 : Math.round(m.minimo * 100) - Math.round(sacola.total * 100);
     premio = falta <= 0;
+    // Ainda sem resposta, o prêmio que não estava confirmado espera: a caixa fica como estava.
+    if (cedo && premio && !antes) {
+      premio = false;
+      return;
+    }
     meta.hidden = false;
     escrever(frase, premio ? m.ganhou : m.falta, falta);
     meta.classList.toggle("gs-cheia", premio);
     var barra = meta.querySelector(".gs-barra i");
     if (barra) barra.style.width = Math.min(100, sacola.total / m.minimo * 100) + "%";
-    oferecer(premio ? null : sugestao(itens, falta));
+    oferecer(premio ? null : sugestao(itens, falta), falta);
+    if (cedo) {
+      if (!premio) antes = false;
+      return;
+    }
     if (premio && m.minimo !== null && !brilhou && toque && (antes === false || antes === undefined && sacola.total - toque < m.minimo)) {
       brilhou = true;
       meta.classList.add("gs-brilha");

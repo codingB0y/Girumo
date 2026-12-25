@@ -363,8 +363,8 @@ function bilhete(c: ContextoDaPagina): string {
   const padrao = b.minimo === null ? "Todo pedido leva" : "Brinde nas compras a partir de {minimo}";
   const selo = montarFrase(textoOuPadrao(textoCru(c.conteudo, "brinde_selo"), padrao, semValor), { ...trocas, brinde: nome });
   const foto =
-    imagemDaFoto(c.foto("brinde_foto"), { sizes: "30px", carregamento: "lazy", largura: 176, altura: 176 }) ||
-    (b.foto ? imagemDoProduto({ url: b.foto, alt: "" }, { carregamento: "lazy", largura: 176, altura: 176, sizes: "30px" }) : "");
+    imagemDaFoto(c.foto("brinde_foto"), { sizes: "30px", carregamento: "lazy" }) ||
+    (b.foto ? imagemDoProduto({ url: b.foto, alt: "" }, { carregamento: "lazy", sizes: "30px" }) : "");
   return parte(c, "brinde", { tag: "div", classe: foto ? "bilhete" : "bilhete sem-foto" }, `${foto}<p><small>${selo}</small><b>${nome}</b></p>`);
 }
 
@@ -541,7 +541,7 @@ export const modeloLoja: Modelo = {
       campos: [
         { ...campo("brinde_selo", "Linha de cima", 60, PROMESSA), ajuda: "Só aparece com brinde ligado na Yampi. {minimo} é o valor da compra e {brinde}, o que vai junto." },
         { ...campo("brinde_nome", "O que vai junto com o pedido", 60, PROMESSA), ajuda: "Em branco, vale o nome do produto na Yampi." },
-        { ...foto("brinde_foto", "Foto do brinde", [1, 1], [176, 176]), ajuda: "Em branco, vale a foto do produto." },
+        { id: "brinde_foto", nome: "Foto do brinde", tipo: "foto", proporcao: [1, 1], minimo: [120, 120], semCorte: true, opcional: true, ajuda: "Aparece inteira. Em branco, vale a foto do produto." },
       ],
     },
     {

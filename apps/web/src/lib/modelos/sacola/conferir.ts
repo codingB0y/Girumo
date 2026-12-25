@@ -29,6 +29,8 @@ export type SacolaConferida = {
   /** Um por host de pagamento: a Yampi só junta itens do mesmo. */
   pagamentos: { url: string; skus: string[]; total: number }[];
   total: number;
+  /** Só no navegador: a quantidade mudou na tela e o servidor ainda não respondeu. */
+  provisoria?: true;
 };
 
 const centavos = (v: number): number => Math.round(v * 100);

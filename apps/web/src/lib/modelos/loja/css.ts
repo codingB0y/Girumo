@@ -241,7 +241,7 @@ footer{padding-bottom:calc(28px + env(safe-area-inset-bottom,0px))}
 .bolhas small{display:none;font-size:12.5px;font-weight:500;color:var(--tinta-2)}
 .bilhete{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center;margin:14px 16px 6px;padding:8px 14px;border:1.5px dashed rgb(169 72 26 / .5);border-radius:14px;background:var(--kraft);color:var(--tinta)}
 .bilhete.sem-foto{grid-template-columns:1fr}
-.bilhete img{width:30px;height:30px;border-radius:4px;object-fit:cover}
+.bilhete img{width:30px;height:auto;border-radius:4px}
 .bilhete p{margin:0;min-width:0;overflow-wrap:anywhere}
 .bilhete small{display:block;font-size:11px;line-height:1.3}
 .bilhete b{display:block;font-size:14.5px;font-weight:800;line-height:1.3}

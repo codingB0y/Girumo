@@ -117,11 +117,14 @@ div.filme{cursor:default}
 .parecidos span{margin:4px 0 12px;font-weight:800}
 .linha-brinde{display:flex;gap:10px;align-items:center;margin:10px 0 0;padding:9px 12px;border-radius:12px;background:rgb(243 227 195 / .13);font-size:13.5px;line-height:1.35}
 .linha-brinde svg{flex:none;width:22px;height:22px;color:var(--mostarda)}
+.linha-brinde span{min-width:0;overflow-wrap:anywhere}
 .linha-brinde b{font-weight:800}
 .faixa-brinde{display:flex;align-items:center;justify-content:center;gap:10px;padding:8px 16px;background:var(--kraft);color:var(--tinta);font-size:13.5px;line-height:1.35}
-.faixa-brinde img,.faixa-brinde svg{flex:none;width:32px;height:32px;border-radius:4px;object-fit:cover}
+.faixa-brinde img,.faixa-brinde svg{flex:none;width:32px;height:32px;border-radius:4px}
+.faixa-brinde img{height:auto}
 .faixa-brinde p{margin:0;min-width:0;overflow-wrap:anywhere}
 .barra .pr .com-brinde{font-weight:700;color:var(--mostarda);white-space:normal}
+.cor-p .linha-brinde svg,.cor-d .linha-brinde svg,.cor-p .barra .pr .com-brinde,.cor-d .barra .pr .com-brinde{color:var(--claro)}
 .cor-p .avisos{background:var(--marca-principal)}
 .cor-p .olho,.cor-p .mapa,.cor-p .duvidas a,.cor-p .duvidas summary::after{color:var(--marca-principal-no-fundo)}
 .cor-p .loja .olho,.cor-p .lista svg,.cor-p .fatos svg,.cor-p .fim .olho{color:var(--claro)}
