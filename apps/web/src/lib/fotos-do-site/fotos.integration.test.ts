@@ -8,7 +8,7 @@ import sharp from "sharp";
 
 import { GET } from "@/app/api/p/media/[id]/route";
 import { encodeMediaId, midiasPublicasDaLoja } from "@/lib/media-store";
-import { pegarLote } from "@/lib/stores/site-photo-imports";
+import { fecharFoto, pegarLote } from "@/lib/stores/site-photo-imports";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 import { buscarFoto } from "./buscar";
@@ -50,8 +50,12 @@ const servidor = createServer((req, res) => {
 });
 
 const deps: Partial<DepsDaRodada> = {
-  // Só as linhas deste teste: vencem em 2000, então saem antes de qualquer outra.
-  pegarLote: async (n) => (await pegarLote(n)).filter((l) => minhas.has(l.tenant_id)),
+  // Só as linhas deste teste: vencem em 2000, então saem antes de qualquer outra. A de outra loja volta sem gastar a tentativa.
+  pegarLote: async (n) => {
+    const lote = await pegarLote(n);
+    for (const l of lote) if (!minhas.has(l.tenant_id)) await fecharFoto(l, { tries: l.tries - 1, next_try_at: new Date().toISOString() });
+    return lote.filter((l) => minhas.has(l.tenant_id));
+  },
   buscar: (url, opcoes) =>
     buscarFoto(url, opcoes, {
       resolver: async () => [{ address: "127.0.0.1", family: 4 }],

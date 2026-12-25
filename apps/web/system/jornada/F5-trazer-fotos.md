@@ -31,7 +31,7 @@ values ('00000000-0000-4000-8000-000000000001', 'https://loja-exemplo.com.br/fot
 | `redirecionamento` | respondeu 3xx (nunca é seguido) | não |
 | `http_<status>` | outro status | só 408, 425, 429 e 5xx |
 | `grande_demais` | passa de 10 MB (foto) ou 5 MB (logo) | não |
-| `formato` | não é a imagem que `ext` diz | não |
+| `formato` | não é a imagem que `ext` diz, ou passa de 64 milhões de pixels | não |
 | `dimensoes` | lado acima de 8000 ou mais de 40 milhões de pixels | não |
 | `limite_do_plano` | plano sem espaço, ou loja sem plano | não |
 | `id_em_uso` | o `file_id` já é uma mídia de outro `kind` | não |
