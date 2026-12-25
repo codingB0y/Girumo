@@ -117,7 +117,8 @@ export const CSS =
   "}" +
   ".pecas{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 20px 10px;margin-top:22px;scrollbar-width:none}" +
   ".pecas::-webkit-scrollbar{display:none}" +
-  ".pecas img{flex:0 0 150px;aspect-ratio:1;object-fit:cover;border-radius:14px;scroll-snap-align:start}" +
+  // Uma peça por vez no celular, na largura da coluna: é como a foto de 640 px se comporta na página original.
+  ".pecas img{flex:0 0 min(100%,640px);aspect-ratio:1;object-fit:cover;border-radius:14px;scroll-snap-align:start}" +
   "@media (min-width:760px){.pecas{display:grid;grid-template-columns:repeat(6,1fr);overflow:visible;padding-inline:0}" +
   ".pecas img{flex:auto;width:100%}" +
   "}" +
@@ -287,7 +288,10 @@ export const CSS =
   ".hc-lista .gf label{font-size:15.5px;font-weight:800;line-height:1.2}" +
   ".hc-lista .gf input,.hc-lista .gf button,.hc-lista .gf select{min-height:48px;border:2px solid rgb(22 48 79 / .22);border-radius:12px;background:#fff;font-size:17px;font-weight:600}" +
   ".hc-lista .gf button{padding:0 18px;border:0;background:var(--azul);color:var(--marca-sobre-principal);font-size:15.5px;font-weight:800}" +
+  ".hc-lista .gf input,.hc-lista .gf select{padding:0 13px}" +
   ".hc-lista .gf-resultado{font-size:14px;line-height:1.4}" +
+  // Vazias, as linhas de aviso saem da grade (o espaço entre linhas contava duas vezes) sem sair do leitor de tela.
+  ".hc-lista .gf-erro:empty,.hc-lista .gf-resultado:empty{position:absolute}" +
   "@media (min-width:860px){.hero-c{padding-block:40px 56px}" +
   ".hero-c .in{grid-template-columns:1fr 1fr;grid-template-rows:auto auto 1fr;grid-template-areas:\"texto lista\" \"prova lista\" \"quem lista\";align-items:start;column-gap:56px}" +
   ".hc-texto{grid-area:texto}" +
