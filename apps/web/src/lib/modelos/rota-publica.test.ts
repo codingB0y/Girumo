@@ -513,7 +513,10 @@ test("foto com o id de mídia de verdade sai na página publicada", async () => 
   const c = cenario({ paginas: { "/vip": p } });
   const html = await (await c.abrir("/s/loja-a/vip")).text();
   // A imagem da busca, sem a loja escrever nenhuma, é a foto da página.
-  assert.match(html, new RegExp(`property="og:image" content="[^"]*${foto}`));
+  assert.match(html, new RegExp(`property="og:image" content="https://www\\.girumo\\.com\\.br/_next/image\\?[^"]*${foto}`));
+  // No endereço da loja, a foto também é de lá.
+  const naLoja = await (await c.abrir("/s/_dominio/vip", "links.loja-a.test")).text();
+  assert.match(naLoja, new RegExp(`property="og:image" content="https://links\\.loja-a\\.test/_next/image\\?[^"]*${foto}`));
 });
 
 /* Página de produto (M11): uma linha atende `<caminho>/<slug>` pelo catálogo. */
@@ -554,11 +557,13 @@ test("produto: nome, fotos e preço vêm do catálogo; título, descrição, ima
   assert.doesNotMatch(html, /produto\/kit-nuvem|produto\/kit-lua"><img/);
 });
 
-test("produto: canônica no domínio de links, e descrição padrão sem resumo", async () => {
-  const skus = [doProduto("101", { vitrine: lerVitrine({}) })];
+test("produto: no domínio da loja, canônica e fotos de lá; descrição padrão sem resumo", async () => {
+  const skus = [doProduto("101", { vitrine: lerVitrine({}), fotos: [{ url: "/api/p/media/abc", alt: "" }] })];
   const html = await (await cenario({ ...DE_PRODUTO, porSlug: { "kit-lua": { skus, saiuDoCatalogo: false } } }).abrir("/s/_dominio/produto/kit-lua", "links.loja-a.test")).text();
   assert.match(html, /rel="canonical" href="https:\/\/links\.loja-a\.test\/s\/produto\/kit-lua"/);
   assert.match(html, /name="description" content="Kit Lua - 101: fotos, preço e como comprar na Loja A\."/);
+  assert.match(html, /property="og:image" content="https:\/\/links\.loja-a\.test\/_next\/image\?url=%2Fapi%2Fp%2Fmedia%2Fabc&amp;w=1200/);
+  assert.match(html, /"image":"https:\/\/links\.loja-a\.test\/_next\/image\?url=%2Fapi%2Fp%2Fmedia%2Fabc&w=1200/);
 });
 
 test("produto: os SKUs de `extras` não são lidos, nem como produto nem como item", async () => {
@@ -670,6 +675,14 @@ test("artigo: moldura do blog, continue lendo, endereço inteiro e as duas datas
   assert.match(html, /"datePublished":"2026-11-02T12:00:00Z","dateModified":"2026-11-05T12:00:00Z"/);
   assert.ok(c.pedidos.includes(`blog:${A}`));
   assert.deepEqual(problemasDoHtml(html), []);
+});
+
+test("artigo que veio de outro site: as datas de lá valem na estreia", async () => {
+  const p = doArtigo();
+  p.publicada.conteudo = { ...p.publicada.conteudo, data: "29/10/2026", atualizado: "31/10/2026" };
+  p.publicadaEm = "2026-11-02T12:00:03Z";
+  const html = await (await cenario({ paginas: { "/blog/meu": p } }).abrir("/s/loja-a/blog/meu")).text();
+  assert.match(html, /"datePublished":"2026-10-29T12:00:00-03:00","dateModified":"2026-10-31T12:00:00-03:00"/);
 });
 
 test("blog fora do banco: o artigo abre mesmo assim, sem moldura; outra página nem lê o blog", async (t) => {

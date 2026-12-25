@@ -15,6 +15,7 @@ import { modeloBlog } from "./lista";
 
 type LD = Record<string, unknown> & {
   author: { name: string }; publisher: { name: string }; mainEntityOfPage: { "@id": string }; image: string; itemListElement: { name: string }[];
+  mainEntity: { name: string; acceptedAnswer: { text: string } }[]; blogPost: Record<string, unknown>[];
 };
 
 const marca = lerMarca({ nome: "Loja Exemplo", whatsapp: "11900000001", cnpj: "00000000000191", endereco: "Rua de Exemplo, 1" });
@@ -272,7 +273,7 @@ test("dado para a busca: artigo e caminho até ele; sem título, nada", () => {
   const [post, trilha] = modeloArtigo.dadosDaBusca!(c) as LD[];
   assert.equal(post["@type"], "BlogPosting");
   assert.equal(post.url, "https://loja-exemplo.com.br/blog/atual");
-  assert.match(post.image, /^https:\/\/loja-exemplo\.com\.br\/_next\/image|^https:\/\/loja-exemplo\.com\.br\/api\/p\/media\//);
+  assert.match(post.image, /^https:\/\/loja-exemplo\.com\.br\/_next\/image\?url=%2Fapi%2Fp%2Fmedia%2Fabc&w=1200&/);
   assert.deepEqual([post.datePublished, post.dateModified], ["2026-10-30T12:00:00-03:00", "2026-10-31T12:00:00-03:00"]);
   assert.equal(post.author.name, "Autora de Exemplo");
   assert.equal(post.publisher.name, "Loja Exemplo");
@@ -281,6 +282,102 @@ test("dado para a busca: artigo e caminho até ele; sem título, nada", () => {
   assert.equal(trilha["@type"], "BreadcrumbList");
   assert.deepEqual(trilha.itemListElement.map((i: { name: string }) => i.name), ["Início", "Blog", "Meu artigo"]);
   assert.deepEqual(modeloArtigo.dadosDaBusca!(contexto(modeloArtigo, { conteudo: {} })), []);
+});
+
+const NO_AR = {
+  url: "https://loja-exemplo.com.br/blog/atual",
+  datas: { publicadoEm: "2026-10-30T12:00:00-03:00", atualizadoEm: "2026-10-31T12:00:00-03:00" },
+};
+const comLogo = lerMarca({ nome: "Loja Exemplo", logo: "logo_1", instagram: "loja.exemplo" });
+
+test("dado para a busca: a loja assina o artigo e o blog com o mesmo nome, logo e rede; nada em /api", () => {
+  const c = contexto(modeloArtigo, {
+    ...NO_AR, marca: comLogo, conteudo: corpo([p("x")]),
+    moldura: { conteudo: { titulo: "Guias", titulo_destaque: "da loja" }, escondidas: [] },
+  });
+  const [post] = modeloArtigo.dadosDaBusca!(c) as LD[];
+  const loja = {
+    "@type": "Organization", "@id": "https://loja-exemplo.com.br/#loja", url: "https://loja-exemplo.com.br/", name: "Loja Exemplo",
+    logo: { "@type": "ImageObject", url: "https://loja-exemplo.com.br/_next/image?url=%2Fapi%2Fp%2Fmedia%2Flogo_1&w=384&q=75" },
+    sameAs: ["https://www.instagram.com/loja.exemplo/"],
+  };
+  assert.deepEqual(post.publisher, loja);
+  assert.deepEqual(post.author, loja);
+  assert.deepEqual(post.isPartOf, {
+    "@type": "Blog", "@id": "https://loja-exemplo.com.br/blog#blog", name: "Guias da loja", url: "https://loja-exemplo.com.br/blog",
+  });
+  assert.equal(post.inLanguage, "pt-BR");
+  assert.doesNotMatch(JSON.stringify(post), /"https:\/\/[^"/]+\/api\//);
+  // Sem página inicial nem blog no ar, nenhum endereço que não abre.
+  const [so] = modeloArtigo.dadosDaBusca!(contexto(modeloArtigo, { ...NO_AR, conteudo: corpo([p("x")]), mapa: { paginas: {}, redirecionamentos: {} } })) as LD[];
+  assert.deepEqual(so.publisher, { "@type": "Organization", name: "Loja Exemplo" });
+  assert.equal("isPartOf" in so, false);
+});
+
+test("dado para a busca: as perguntas do artigo, sem as marcas do texto, e só as completas", () => {
+  const c = contexto(modeloArtigo, {
+    ...NO_AR,
+    conteudo: corpo([
+      p("x"),
+      { tipo: "pergunta", pergunta: "Como **comprar**?", resposta: "Pelo [catálogo](/catalogo) da {loja}." },
+      { tipo: "pergunta", pergunta: "Sem resposta?", resposta: " " },
+    ]),
+  });
+  const faq = (modeloArtigo.dadosDaBusca!(c) as LD[]).find((d) => d["@type"] === "FAQPage")!;
+  assert.deepEqual(faq.mainEntity.map((q) => [q.name, q.acceptedAnswer.text]), [["Como comprar?", "Pelo catálogo da Loja Exemplo."]]);
+  const semPerguntas = modeloArtigo.dadosDaBusca!(contexto(modeloArtigo, { ...NO_AR, conteudo: corpo([p("x")]) })) as LD[];
+  assert.deepEqual(semPerguntas.map((d) => d["@type"]), ["BlogPosting", "BreadcrumbList"]);
+});
+
+test("dado para a busca: vídeo com capa e data; arquivo e player; o que a página não mostra fica de fora", () => {
+  const capa = { midia: "abc", alt: "capa" };
+  const blocos: BlocoRico[] = [
+    { tipo: "video", video: "https://loja-exemplo.com.br/v.mp4", capa, titulo: "Como chegar", texto: "Do ponto à porta" },
+    { tipo: "video", video: "https://youtu.be/dQw4w9WgXcQ", capa, titulo: "" },
+    { tipo: "video", video: "https://loja-exemplo.com.br/w.mp4", capa: null, titulo: "Sem capa" },
+  ];
+  const videos = (o: Opcoes) =>
+    (modeloArtigo.dadosDaBusca!(contexto(modeloArtigo, { conteudo: corpo(blocos), ...o })) as LD[]).filter((d) => d["@type"] === "VideoObject");
+  const [arquivo, player, ...resto] = videos(NO_AR);
+  assert.deepEqual(resto, []);
+  assert.deepEqual(
+    [arquivo.name, arquivo.description, arquivo.contentUrl, arquivo.uploadDate],
+    ["Como chegar", "Do ponto à porta", "https://loja-exemplo.com.br/v.mp4", NO_AR.datas.publicadoEm],
+  );
+  assert.match(String(arquivo.thumbnailUrl), /^https:\/\/loja-exemplo\.com\.br\/_next\/image\?.*w=1200/);
+  assert.deepEqual([player.name, player.description, "contentUrl" in player], ["Meu artigo", "Meu artigo", false]);
+  assert.match(String(player.embedUrl), /youtube/);
+  assert.deepEqual(videos({ url: NO_AR.url }), [], "sem data o buscador recusa");
+});
+
+test("dado para a busca: a lista diz o blog e cada artigo no ar", () => {
+  const c = contexto(modeloBlog, {
+    marca: comLogo, url: "https://loja-exemplo.com.br/blog", caminho: "/blog",
+    conteudo: { titulo: "Guias", texto: "Textos da loja" }, artigos: [artigo("/blog/outro"), artigo("/blog/pausado")],
+  });
+  const [blog, trilha] = modeloBlog.dadosDaBusca!(c) as LD[];
+  assert.deepEqual(
+    [blog["@type"], blog["@id"], blog.name, blog.description, blog.publisher.name],
+    ["Blog", "https://loja-exemplo.com.br/blog#blog", "Guias", "Textos da loja", "Loja Exemplo"],
+  );
+  assert.deepEqual(blog.blogPost, [{
+    "@type": "BlogPosting", "@id": "https://loja-exemplo.com.br/blog/outro#artigo", headline: "Título /blog/outro",
+    url: "https://loja-exemplo.com.br/blog/outro", datePublished: "2026-10-31T12:00:00-03:00",
+    image: "https://loja-exemplo.com.br/_next/image?url=%2Fapi%2Fp%2Fmedia%2Fabc&w=1200&q=75",
+  }]);
+  assert.deepEqual(trilha.itemListElement.map((i) => i.name), ["Início", "Blog"]);
+  assert.deepEqual(modeloBlog.dadosDaBusca!(contexto(modeloBlog, { url: null })), []);
+});
+
+test("o cartão do link diz que é artigo, com as datas e o assunto", () => {
+  const html = desenhar(modeloArtigo, { ...NO_AR, conteudo: corpo([p("x")], { categoria: 'Dicas "boas"' }) });
+  for (const marca of [
+    '<meta property="og:type" content="article">',
+    `<meta property="article:published_time" content="${NO_AR.datas.publicadoEm}">`,
+    `<meta property="article:modified_time" content="${NO_AR.datas.atualizadoEm}">`,
+    '<meta property="article:section" content="Dicas &quot;boas&quot;">',
+  ]) assert.ok(html.includes(marca), marca);
+  assert.equal(desenhar(modeloBlog).includes("article:"), false);
 });
 
 test("sem endereço (prévia) o botão de mandar não vai ao ar; o de copiar fica", () => {

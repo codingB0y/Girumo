@@ -1,11 +1,12 @@
 /** A página do blog: os artigos no ar, o mais novo em destaque. É dela também a moldura de cada artigo. */
 import { escapeHtml } from "@/lib/campaigns/entry-page";
 
+import { enderecoNoAr, ESQUEMA, idDoArtigo, idDoBlog, imagemDaBusca, lojaQuePublica, trilha } from "../dados-da-busca";
 import { itens, parte, texto, textoCru } from "../partes";
 import type { Campo, ContextoDaPagina, Modelo } from "../tipos";
 import { CSS } from "./css";
 import { EXEMPLO_DO_BLOG } from "./exemplo";
-import { cartao, fecho, pe, topo } from "./moldura";
+import { cartao, fecho, nomeDaLoja, nomeDoBlog, pe, topo } from "./moldura";
 import { SCRIPT } from "./script";
 
 const t = (id: string, nome: string, max: number, o: Partial<Extract<Campo, { tipo: "texto" }>> = {}): Campo => ({
@@ -37,6 +38,31 @@ function artigos(c: ContextoDaPagina): string {
     : `<p class="sem-artigos">${escapeHtml(textoCru(c.conteudo, "sem_artigos") || "Em breve.")}</p>`;
   return parte(c, "artigos", { tag: "section", classe: "artigos" }, `<div class="in"><h2 id="artigos-t" class="sr">Artigos</h2>${miolo}</div>`)
     .replace("<section ", '<section aria-labelledby="artigos-t" ');
+}
+
+function dadosDaBusca(c: ContextoDaPagina): object[] {
+  if (!c.url) return [];
+  const descricao = textoCru(c.conteudo, "texto");
+  return [
+    {
+      "@context": ESQUEMA,
+      "@type": "Blog",
+      "@id": idDoBlog(c.url),
+      name: nomeDoBlog(c),
+      url: c.url,
+      ...(descricao ? { description: descricao } : {}),
+      inLanguage: "pt-BR",
+      publisher: lojaQuePublica(c, nomeDaLoja(c)),
+      blogPost: c.artigos.flatMap((a) => {
+        const url = enderecoNoAr(c, a.caminho);
+        const imagem = imagemDaBusca(c, a.capa);
+        return url
+          ? [{ "@type": "BlogPosting", "@id": idDoArtigo(url), headline: a.titulo, url, datePublished: a.publicadoEm, ...(imagem ? { image: imagem } : {}) }]
+          : [];
+      }),
+    },
+    trilha([["Início", enderecoNoAr(c, "/")], ["Blog", null]]),
+  ];
 }
 
 export const modeloBlog: Modelo = {
@@ -109,4 +135,5 @@ export const modeloBlog: Modelo = {
   corpo(c) {
     return `${topo(c)}<main>${hero(c)}${artigos(c)}${fecho(c)}</main>${pe(c)}`;
   },
+  dadosDaBusca,
 };

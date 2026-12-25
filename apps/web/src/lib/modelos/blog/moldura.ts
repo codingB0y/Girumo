@@ -13,6 +13,9 @@ import { SIMBOLOS, ZAP } from "./icones";
 
 const linkDe = (c: ContextoDaPagina, campo: string) => valorDe(c.conteudo, campo) as ValorDeLink | null;
 export const nomeDaLoja = (m: ContextoDaPagina) => m.marca.nome || "nossa loja";
+/** O título da página do blog, inteiro. */
+export const nomeDoBlog = (m: ContextoDaPagina) =>
+  [textoCru(m.conteudo, "titulo"), textoCru(m.conteudo, "titulo_destaque")].filter(Boolean).join(" ") || "Blog";
 const seta = '<i aria-hidden="true">→</i>';
 
 export function logo(m: ContextoDaPagina): string {

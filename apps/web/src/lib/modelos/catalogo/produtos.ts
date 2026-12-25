@@ -72,11 +72,11 @@ export function fotosDaPagina(v: Pick<Vitrine, "nome" | "fotos">, daYampi: Produ
   return v.nome ? daYampi.map((f) => ({ url: f.url, alt: "" })) : daYampi;
 }
 
-/** O endereço absoluto de uma foto de produto, para o dado estruturado e o compartilhamento; null = não serve. */
-export function enderecoDaFoto(url: string | undefined): string | null {
+/** O endereço absoluto de uma foto de produto, para o dado estruturado e o compartilhamento; null = não serve. `pagina`: de quem é o host. */
+export function enderecoDaFoto(url: string | undefined, pagina?: string | null): string | null {
   if (!url?.startsWith(MIDIA_DA_LOJA)) return urlHttps(url);
   const otimizada = urlDaImagem(url.slice(MIDIA_DA_LOJA.length), 1200);
-  return otimizada && `${getPublicSiteUrl()}${otimizada}`;
+  return otimizada && new URL(otimizada, pagina ?? getPublicSiteUrl()).href;
 }
 
 const precoDe = (p: ProdutoNaPagina) => p.precoPromocional ?? p.preco;

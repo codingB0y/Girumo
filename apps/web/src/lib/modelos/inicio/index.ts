@@ -5,7 +5,6 @@
  *
  * Cada parte opcional some inteira, e o fundo das seções se ajusta para nunca repetir o mesmo seguido.
  */
-import { getPublicSiteUrl } from "@/lib/brand";
 import { escapeHtml } from "@/lib/campaigns/entry-page";
 
 import { ICONES } from "../atendimento/icones";
@@ -17,6 +16,7 @@ import { esteira } from "../catalogo";
 import { agruparPorProduto, linhaDoSku, pecasDe, porCategoria, reais, type Cartao } from "../catalogo/produtos";
 import { botao, chatDaPagina, dadosDoVideo } from "../chat-na-pagina";
 import { trocarLoja } from "../contexto";
+import { ESQUEMA, idDaLoja, imagemDaBusca, instagramDaLoja, logoDaBusca, perguntasFrequentes } from "../dados-da-busca";
 import { enderecoEmUmaLinha, linhasDoEndereco } from "../marca";
 import { acabou, atalhosDaLoja, avisos, campo, CAMPO_TEXTO_GAVETA, foto, modeloLoja, pedir, PROMESSA, topo, type Ancoras } from "../loja";
 import { prateleirasDaLoja } from "../loja/prateleiras";
@@ -29,7 +29,7 @@ import { gavetaCompleta, PARTE_DA_GAVETA, SCRIPT_DA_GAVETA } from "../loja/gavet
 import { comprar } from "../sacola/marcacao";
 import { precoDeVenda } from "../sacola/conferir";
 import { SCRIPT_DA_SACOLA } from "../sacola/script.gerado";
-import type { Campo, ContextoDaPagina, ItemDeLista, Modelo, ProdutoNaPagina, ValorDeLink } from "../tipos";
+import type { Campo, ContextoDaPagina, ItemDeLista, Modelo, ProdutoNaPagina, ValorDeFoto, ValorDeLink } from "../tipos";
 import { CSS } from "./css";
 import { EXEMPLO } from "./exemplo";
 import { SCRIPT } from "./script";
@@ -646,32 +646,27 @@ export const modeloInicio: Modelo = {
   css: CSS,
   script: `${SCRIPT_DA_SACOLA};${SCRIPT_DA_GAVETA};${SCRIPT}`,
   dadosDaBusca(c) {
-    const instagram = c.marca.instagram ? [`https://www.instagram.com/${c.marca.instagram}/`] : [];
-    const capa = c.foto("foto_capa");
-    const logo = c.marca.logo ? `${getPublicSiteUrl()}/api/p/media/${c.marca.logo}` : "";
+    const redes = instagramDaLoja(c);
+    const capa = imagemDaBusca(c, valorDe(c.conteudo, "foto_capa") as ValorDeFoto | null);
+    const logo = logoDaBusca(c);
     const loja = {
-      "@context": "https://schema.org",
+      "@context": ESQUEMA,
       "@type": "Store",
+      ...(c.url ? { "@id": idDaLoja(c.url), url: c.url } : {}),
       name: c.marca.nome,
-      ...(c.url ? { url: c.url } : {}),
       ...(logo ? { logo } : {}),
-      ...(capa?.src.startsWith("/api/") || capa?.src.startsWith("/_next/") ? { image: `${getPublicSiteUrl()}${capa.src}` } : {}),
+      ...(capa ? { image: capa } : {}),
       ...(c.marca.whatsapp ? { telephone: `+${c.marca.whatsapp}` } : {}),
       ...(c.marca.cnpj ? { taxID: cnpjFormatado(c.marca.cnpj) } : {}),
       ...(c.marca.endereco ? { address: { "@type": "PostalAddress", streetAddress: enderecoEmUmaLinha(c.marca) } } : {}),
-      ...(instagram.length ? { sameAs: instagram } : {}),
+      ...(redes.length ? { sameAs: redes } : {}),
     };
+    // É daqui que o buscador tira o nome do site escrito em cima do resultado.
+    const site = c.url && c.marca.nome
+      ? [{ "@context": ESQUEMA, "@type": "WebSite", url: c.url, name: c.marca.nome, inLanguage: "pt-BR", publisher: { "@id": idDaLoja(c.url) } }]
+      : [];
     const trocas = marcas(c, new Set(produtosDoCampo(c, "vendidos_produtos").map((p) => p.sku)));
-    const faq = c.escondidas.includes("perguntas") ? [] : perguntasDe(c, trocas);
-    return faq.length
-      ? [loja, {
-          "@context": "https://schema.org",
-          "@type": "FAQPage",
-          mainEntity: faq.map((p) => ({
-            "@type": "Question", name: textoPuro(p.pergunta), acceptedAnswer: { "@type": "Answer", text: textoPuro(p.resposta) },
-          })),
-        }]
-      : [loja];
+    return [loja, ...site, ...(c.escondidas.includes("perguntas") ? [] : perguntasFrequentes(perguntasDe(c, trocas)))];
   },
   corpo(c) {
     const cartoes = agruparPorProduto(c.produtos);

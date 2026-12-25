@@ -62,6 +62,6 @@ export function buscaDoProduto(busca: Busca, c: ContextoDaPagina, escrita: Recor
     ...busca,
     titulo: doModelo(escrita.titulo, marcas, 120) || `${nome} · ${loja}`.slice(0, 120),
     descricao: doModelo(escrita.descricao, marcas, 300) || (doCatalogo || `${nome}: fotos, preço e como comprar na ${loja}.`).slice(0, 300),
-    imagem: enderecoDaFoto(p.skus.flatMap((s) => s.fotos)[0]?.url) ?? busca.imagem,
+    imagem: enderecoDaFoto(p.skus.flatMap((s) => s.fotos)[0]?.url, c.url) ?? busca.imagem,
   };
 }

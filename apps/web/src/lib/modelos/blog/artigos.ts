@@ -22,17 +22,30 @@ export function dataDoCampo(texto: string): string | null {
 
 const instante = (v: unknown): string | null => (typeof v === "string" && !Number.isNaN(Date.parse(v)) ? v : null);
 
+/** `publicado_em` é do relógio do servidor e a data da versão, do banco: a folga entre os dois. */
+const FOLGA_DOS_RELOGIOS = 5 * 60_000;
+
 /**
- * `primeira` = `site_pages.seo.publicado_em`, gravado uma vez só. `publicadaEm` = a versão no ar, que é a atualização.
+ * `primeira` = `site_pages.seo.publicado_em`, gravado uma vez só. `publicadaEm` = a versão no ar, que é a atualização;
+ * menos na estreia: o artigo que veio de outro site não mudou só porque trocou de casa. `atualizado` = o que a loja
+ * escreveu, para esse mesmo artigo.
  */
-export function datasDoArtigo(o: { data: string; primeira: unknown; publicadaEm: string | null }): DatasDoArtigo | null {
+export function datasDoArtigo(
+  o: { data: string; atualizado?: string; primeira: unknown; publicadaEm: string | null },
+): DatasDoArtigo | null {
   const depois = instante(o.publicadaEm);
+  const primeira = instante(o.primeira);
   const escrita = dataDoCampo(o.data);
   // O meio-dia de um dia que ainda não chegou na hora de publicar vira a hora de publicar: nada sai no futuro.
   const publicadoEm = (escrita && depois && Date.parse(escrita) > Date.parse(depois) ? depois : escrita)
-    ?? instante(o.primeira) ?? depois;
+    ?? primeira ?? depois;
   if (!publicadoEm) return null;
-  return { publicadoEm, atualizadoEm: depois && Date.parse(depois) > Date.parse(publicadoEm) ? depois : publicadoEm };
+  const estreia = primeira && depois && Date.parse(depois) - Date.parse(primeira) < FOLGA_DOS_RELOGIOS;
+  const revista = dataDoCampo(o.atualizado ?? "");
+  // A mais nova das que valem; a escrita não passa da versão no ar, para nada sair no futuro.
+  const atualizadoEm = [estreia ? null : depois, revista && (!depois || Date.parse(revista) <= Date.parse(depois)) ? revista : null]
+    .reduce((maior: string, d) => (d && Date.parse(d) > Date.parse(maior) ? d : maior), publicadoEm);
+  return { publicadoEm, atualizadoEm };
 }
 
 const POR_EXTENSO = new Intl.DateTimeFormat("pt-BR", { timeZone: FUSO, day: "numeric", month: "long", year: "numeric" });

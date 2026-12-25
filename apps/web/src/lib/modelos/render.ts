@@ -14,6 +14,7 @@ import { nonceAttribute } from "@/lib/security/csp";
 import { urlHttps } from "./campos";
 import { regrasDoFoco } from "./contexto";
 import { variaveisDaMarca } from "./marca";
+import { textoCru } from "./partes";
 import type { ContextoDaPagina, DadosDaPagina, Marca, ModoDaPagina } from "./tipos";
 
 /** A chave pública da etiqueta (`journey_sites.site_key`). */
@@ -26,6 +27,20 @@ function icone(marca: Marca): string {
   return `<link rel="icon" href="${src ? escapeHtml(src) : "data:,"}">`;
 }
 
+/** Página na busca: a foto pode sair grande no resultado. As outras ficam de fora dela. */
+const paraOsRobos = (naBusca: boolean): string => `<meta name="robots" content="${naBusca ? "max-image-preview:large" : "noindex"}">`;
+
+const og = (nome: string, valor: string | null): string =>
+  valor ? `<meta property="${nome}" content="${escapeHtml(valor)}">` : "";
+
+/** O que o artigo diz de si para quem monta o cartão do link. */
+function doArtigo(d: DadosDaPagina): string {
+  if (d.modelo.blog !== "artigo") return "";
+  const datas = d.contexto.datas;
+  return og("article:published_time", datas?.publicadoEm ?? null) + og("article:modified_time", datas?.atualizadoEm ?? null) +
+    og("article:section", textoCru(d.contexto.conteudo, "categoria"));
+}
+
 function cabeca(d: DadosDaPagina, publica: boolean): string {
   const titulo = escapeHtml(d.busca.titulo);
   const descricao = escapeHtml(d.busca.descricao);
@@ -36,13 +51,18 @@ function cabeca(d: DadosDaPagina, publica: boolean): string {
     ? [
         descricao ? `<meta name="description" content="${descricao}">` : "",
         canonica ? `<link rel="canonical" href="${escapeHtml(canonica)}">` : "",
-        '<meta property="og:type" content="website">',
-        `<meta property="og:title" content="${titulo}">`,
-        descricao ? `<meta property="og:description" content="${descricao}">` : "",
-        imagem ? `<meta property="og:image" content="${escapeHtml(imagem)}">` : "",
+        og("og:type", d.modelo.blog === "artigo" ? "article" : "website"),
+        og("og:locale", "pt_BR"),
+        og("og:site_name", d.contexto.marca.nome),
+        og("og:title", d.busca.titulo),
+        og("og:description", d.busca.descricao),
+        og("og:url", canonica),
+        og("og:image", imagem),
+        imagem ? '<meta name="twitter:card" content="summary_large_image">' : "",
+        doArtigo(d),
       ].join("")
     : "";
-  return `${META_DO_CELULAR}<title>${titulo}</title>${publica && d.busca.indexar ? "" : '<meta name="robots" content="noindex">'}${paraFora}${icone(d.contexto.marca)}`;
+  return `${META_DO_CELULAR}<title>${titulo}</title>${paraOsRobos(publica && d.busca.indexar)}${paraFora}${icone(d.contexto.marca)}`;
 }
 
 /** `<` vira `\u003c`: nenhum texto da loja fecha o `<script>`. */

@@ -211,7 +211,7 @@ test("o toque carrega o vídeo dentro da moldura; a sacola abre pela rota real; 
   await expect(gaveta).toBeVisible();
   await expect(gaveta).toContainText("Pacote Azul");
   const dados = await page.locator('script[type="application/ld+json"]').allTextContents();
-  expect(dados.map((d) => (JSON.parse(d) as { "@type": string })["@type"])).toEqual(["Store", "FAQPage"]);
+  expect(dados.map((d) => (JSON.parse(d) as { "@type": string })["@type"])).toEqual(["Store", "WebSite", "FAQPage"]);
 });
 
 test("partes escondidas: sem buraco, sem fundo repetido e o menu acompanha", async ({ page }) => {
