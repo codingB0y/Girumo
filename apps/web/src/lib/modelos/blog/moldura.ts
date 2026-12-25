@@ -5,7 +5,7 @@
 import { escapeHtml } from "@/lib/campaigns/entry-page";
 
 import { valorDe } from "../campos";
-import { logoSobre } from "../marca";
+import { enderecoEmUmaLinha, logoSobre } from "../marca";
 import { ancora, imagemDaFoto, itens, logoDoInicio, parte, texto, textoCru } from "../partes";
 import type { ArtigoNaLista, ContextoDaPagina, ValorDeLink } from "../tipos";
 import { diaDoCalendario, diaPorExtenso } from "./artigos";
@@ -154,11 +154,11 @@ export function fecho(m: ContextoDaPagina, o: { classe?: string; principal?: str
 
 const cnpjFormatado = (cnpj: string) => cnpj.replace(/^(.{2})(.{3})(.{3})(.{4})(.{2})$/, "$1.$2.$3/$4-$5");
 
-/** `endereco` e `extra` (uma linha a mais, já em HTML): para quem usa o mesmo rodapé fora do blog. */
-export function rodape(m: ContextoDaPagina, o: { endereco?: string; extra?: string } = {}): string {
+/** `extra` (uma linha a mais, já em HTML): para quem usa o mesmo rodapé fora do blog. */
+export function rodape(m: ContextoDaPagina, o: { extra?: string } = {}): string {
   const razao = texto(m.conteudo, "razao_social") || escapeHtml(nomeDaLoja(m));
   const cnpj = m.marca.cnpj ? `CNPJ ${escapeHtml(cnpjFormatado(m.marca.cnpj))}` : "";
-  const endereco = escapeHtml(o.endereco ?? m.marca.endereco ?? "");
+  const endereco = escapeHtml(enderecoEmUmaLinha(m.marca));
   const blog = textoCru(m.conteudo, "rodape_blog") ? ancora(m, { tipo: "pagina", caminho: "/blog" }, {}, texto(m.conteudo, "rodape_blog")) : "";
   const politicas = m.marca.politicas.map((p) =>
     ancora(m, p.url.startsWith("/") ? { tipo: "pagina", caminho: p.url } : { tipo: "url", url: p.url }, {}, escapeHtml(p.nome)));

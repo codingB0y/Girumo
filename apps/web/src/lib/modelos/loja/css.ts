@@ -67,7 +67,10 @@ button{font:inherit;color:inherit}
 footer{padding:22px 0 calc(104px + env(safe-area-inset-bottom,0px));background:var(--noite);color:color-mix(in srgb,var(--claro) 75%,transparent);font-size:12.5px;line-height:1.5}
 footer p{margin:0 0 6px}
 footer a{color:var(--claro)}
-footer .rodape-link a{display:inline-flex;align-items:center;min-height:44px}
+/* Alvo de 44px fora da linha, sem ocupar lugar. Quebrada a linha, o vão separa os alvos. */
+footer .rodape-link{display:flex;flex-wrap:wrap;row-gap:26px;white-space:pre-wrap}
+footer .rodape-link a{position:relative}
+footer .rodape-link a::after{content:"";position:absolute;inset:-13px 0}
 .player{--claro:#fff;width:100%;max-width:520px;height:100%;max-height:100dvh;margin:auto;padding:0;border:0;background:#0B1626;color:#fff}
 .player:popover-open{display:flex;flex-direction:column}
 .player::backdrop{background:rgb(4 10 20 / .92)}
@@ -366,6 +369,7 @@ export const CSS_DA_GAVETA = `
 .gs{--gs-raio:12px;--gs-linha:var(--fio);--gs-largura:420px}
 .gs .gs-topo{padding:12px 16px;border:0;background:var(--noite);color:var(--claro)}
 .gs-topo h2{font-size:19px;font-weight:800;letter-spacing:-.01em}
+.gs .gs-topo h2{color:inherit;margin:0}
 .gs .gs-fechar{width:44px;min-height:44px;border-radius:12px;background:color-mix(in srgb,var(--claro) 12%,transparent);font-size:24px}
 .gs .gs-itens{padding:6px 16px 0}
 .gs .gf{margin:12px 16px;padding:14px;border:0;border-radius:16px;background:var(--branco);box-shadow:0 1px 0 var(--fio)}

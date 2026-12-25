@@ -310,6 +310,24 @@ test("rico: cada tipo de bloco tem os controles dele, com rótulo, e o erro fica
   for (const [, id] of h.matchAll(/<(?:textarea|select)[^>]*\sid="([^"]+)"/g)) assert.ok(h.includes(`for="${id}"`), id);
 });
 
+test("link para página do Início ou da Loja oferece a parte da página; para as outras, não", () => {
+  const paginas = [
+    { caminho: "/", nome: "Início", modelo: "inicio", situacao: "no_ar" as const },
+    { caminho: "/atacado", nome: "Atacado", modelo: "loja", situacao: "no_ar" as const },
+    { caminho: "/contato", nome: "Contato", modelo: "oferta", situacao: "no_ar" as const },
+  ];
+  const campo: Campo[] = [{ id: "botao", nome: "Botão", tipo: "link", opcional: true }];
+  const desenhar = (botao: Record<string, string>) => html(campo, { botao: { tipo: "pagina", ...botao } as never }, { paginas });
+  const inicio = desenhar({ caminho: "/", parte: "perguntas" });
+  assert.match(inicio, /aria-label="Botão: parte da página"/);
+  assert.match(inicio, /<option value="">O começo da página<\/option>/);
+  assert.match(inicio, /<option value="duvidas" selected="">Perguntas<\/option>/);
+  assert.match(desenhar({ caminho: "/atacado" }), /<option value="p-1">Prateleira 1<\/option>/);
+  assert.doesNotMatch(desenhar({ caminho: "/contato" }), /parte da página/);
+  // Parte gravada que o modelo não tem continua à vista, para poder trocar.
+  assert.match(desenhar({ caminho: "/atacado", parte: "videos" }), /<option value="videos" selected="">/);
+});
+
 test("link no texto: um endereço ou o WhatsApp da loja, sem digitar o número", () => {
   const painel = (tipo: "endereco" | "zap") => renderToStaticMarkup(createElement(PainelDoLink, {
     id: "t", tipo, destino: "", mensagem: "", aoMudarTipo: () => {}, aoMudarDestino: () => {}, aoMudarMensagem: () => {},

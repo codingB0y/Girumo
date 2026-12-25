@@ -10,7 +10,7 @@ import { escapeHtml } from "@/lib/campaigns/entry-page";
 
 import { valorDe } from "../campos";
 import { agruparPorProduto, pecasDe, reais } from "../catalogo/produtos";
-import { logoSobre } from "../marca";
+import { enderecoEmUmaLinha, logoSobre } from "../marca";
 import { ancora, destinoDoLink, imagemDaFoto, imagemDoProduto, itens, ligado, linkDoCartao, logoDoInicio, parte, texto, textoCru, videoDoCampo } from "../partes";
 import { precoDeVenda } from "../sacola/conferir";
 import { botaoDaSacola, comprar, gavetaDaSacola, freteDasOpcoes } from "../sacola/marcacao";
@@ -122,7 +122,7 @@ function trocasDaPagina(c: ContextoDaPagina, lista: readonly Oferta[]): Trocas {
     pix: texto(c.conteudo, "recebedor"),
     pagamento: escapeHtml([...new Set(links.map(host).filter(Boolean))].join(" e ") || "o checkout da loja"),
     cnpj: escapeHtml(cnpj ?? ""),
-    endereco: escapeHtml(c.marca.endereco ?? ""),
+    endereco: escapeHtml(enderecoEmUmaLinha(c.marca)),
     preco: aVenda.length ? reais(Math.min(...(unidades.length ? unidades : aVenda.map((o) => o.total)))) : "",
     kits: lista.map((o) => `<b>${escapeHtml(o.nome)}</b>: ${frase(c, "para", {}, o.item)}`).join("\n"),
   };

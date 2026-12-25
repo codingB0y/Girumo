@@ -27,7 +27,6 @@ const MUDOU = "Sua sacola mudou. Confira e toque de novo.";
 
 const doc = document;
 const reais = (v: number): string => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-const pecas = (n: number): string => (n === 1 ? "1 peça" : `${n} peças`);
 
 function el(tag: string, atributos: Record<string, string>, ...filhos: Filho[]): HTMLElement {
   const e = doc.createElement(tag);
@@ -189,7 +188,7 @@ function ligar(gaveta: HTMLDialogElement): void {
     r.itens.forEach((i) => {
       if ("preco" in i) {
         if (i.situacao === "menos") {
-          frases.push(`${i.nome}: só temos ${pecas(i.quantidade)}. Ajustamos a quantidade.`);
+          frases.push(`${i.nome}: só temos ${i.quantidade}. Ajustamos a quantidade.`);
           itens = mudar(itens, i.sku, i.quantidade) || itens;
         }
         const antes = vistos[i.sku];
@@ -201,11 +200,11 @@ function ligar(gaveta: HTMLDialogElement): void {
         vistos[i.sku] = i.preco;
         return;
       }
-      if (i.situacao === "acabou") frases.push(`${i.nome}: acabou e saiu da sacola.`);
+      if (i.situacao === "acabou") frases.push(`${i.nome}: acabou e saiu do pedido.`);
       else sumiram++;
       itens = mudar(itens, i.sku, 0) || itens;
     });
-    if (sumiram) frases.push(sumiram === 1 ? "Um produto saiu do catálogo e foi tirado da sacola." : `${sumiram} produtos saíram do catálogo e foram tirados da sacola.`);
+    if (sumiram) frases.push(sumiram === 1 ? "Um produto saiu do catálogo e foi tirado do pedido." : `${sumiram} produtos saíram do catálogo e foram tirados do pedido.`);
     if (escreverSacola(itens) !== escreverSacola(ler())) gravar(itens);
     return frases;
   }
@@ -329,7 +328,7 @@ function ligar(gaveta: HTMLDialogElement): void {
     gravar(mudar(ler(), sku, nova) || ler());
     conferida = comMudanca(conferida, item, nova);
     desenhar(conferida);
-    const frase = nova ? `${item.nome}: ${pecas(nova)}.` : `${item.nome} saiu da sacola.`;
+    const frase = nova ? `${item.nome}: ${nova} no pedido.` : `${item.nome} saiu do pedido.`;
     dizer(frase);
     depois(frase);
   }
@@ -395,7 +394,7 @@ function ligar(gaveta: HTMLDialogElement): void {
     const tinha = atual.filter((i) => i.sku === sku)[0];
     const nova = mudar(atual, sku, (tinha ? tinha.quantidade : 0) + quantidadeDaFicha(a));
     if (nova) gravar(nova);
-    abrir(a, nova ? "Produto na sacola." : "Sua sacola está cheia. Tire um produto para pôr outro.");
+    abrir(a, nova ? "Produto adicionado." : "Seu pedido está cheio. Tire um produto para pôr outro.");
   }
 
   gaveta.addEventListener("click", (e) => {

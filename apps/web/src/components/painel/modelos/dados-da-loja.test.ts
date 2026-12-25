@@ -82,6 +82,11 @@ test("o logo para fundo escuro é um campo à parte, com a miniatura em fundo es
   assert.deepEqual(nomesDosCampos(["logoClaro"]), ["Logo para fundo escuro"]);
 });
 
+test("o endereço é um campo de várias linhas, e o que está gravado em linhas aparece em linhas", () => {
+  const h = html({ form: { ...VAZIO, endereco: "Rua Exemplo, 100\nCentro" } });
+  assert.match(h, /<textarea id="loja-endereco"[^>]*aria-describedby="loja-endereco-ajuda"[^>]*>Rua Exemplo, 100\nCentro<\/textarea>/);
+});
+
 test("as políticas dizem que dá para criar a página com o modelo Página de texto", () => {
   assert.match(html(), /criar em Páginas, com o modelo Página de texto/);
 });
