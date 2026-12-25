@@ -14,8 +14,9 @@ export type Rastreio = { pixel: string | null; ga4: string | null };
 export type FormDaLoja = {
   nome: string;
   logo: string | null;
-  /** Ausente = tela aberta antes de o campo existir: fica o gravado. */
+  /** Ausente = tela aberta antes de o campo existir: fica o gravado. O mesmo vale para `icone`. */
   logoClaro?: string | null;
+  icone?: string | null;
   /** "" = vale a cor do modelo. */
   cores: Record<NomeDaCor, string>;
   cnpj: string;
@@ -29,7 +30,7 @@ export type FormDaLoja = {
   retirada?: { nome: string; prazo: string };
 };
 export type CampoDaLoja =
-  | "nome" | "logo" | "logoClaro" | `cores.${NomeDaCor}` | "cnpj" | "endereco" | "whatsapp" | "instagram"
+  | "nome" | "logo" | "logoClaro" | "icone" | `cores.${NomeDaCor}` | "cnpj" | "endereco" | "whatsapp" | "instagram"
   | `politicas.${number}.nome` | `politicas.${number}.url` | "pixel" | "ga4" | "retirada.nome" | "retirada.prazo";
 export type Sugestoes = Partial<
   Record<"nome" | "logo" | "cnpj" | "endereco" | "whatsapp" | "instagram" | "pixel" | "ga4", string>
@@ -51,6 +52,7 @@ export function formDaLoja(marca: Marca, rastreio: Rastreio): FormDaLoja {
     nome: marca.nome,
     logo: marca.logo,
     logoClaro: marca.logoClaro ?? null,
+    icone: marca.icone ?? null,
     cores: { ...marca.cores },
     cnpj: mascaraDoCnpj(marca.cnpj ?? ""),
     endereco: marca.endereco ?? "",
@@ -92,7 +94,7 @@ export function errosDaLoja(form: FormDaLoja): Map<string, string> {
   };
 
   avisa("nome", form.nome.trim().length > 80, "Use no máximo 80 caracteres.");
-  for (const c of ["logo", "logoClaro"] as const) {
+  for (const c of ["logo", "logoClaro", "icone"] as const) {
     const id = form[c];
     avisa(c, !!id && !ID_DE_MIDIA_RE.test(id), "Imagem inválida. Envie de novo.");
   }
@@ -147,6 +149,8 @@ export function paraGravar(
   const numero = lerNumero(form.whatsapp);
   const politicasComErro = [...erros.keys()].some((campo) => campo.startsWith("politicas."));
 
+  const imagemOpcional = (campo: "logoClaro" | "icone") =>
+    form[campo] === undefined ? marca[campo] : ou(campo, () => form[campo] || null, marca[campo]);
   const retiradaComErro = erros.has("retirada.nome") || erros.has("retirada.prazo");
   const nomeDaRetirada = form.retirada?.nome.trim() ?? "";
 
@@ -154,7 +158,8 @@ export function paraGravar(
     marca: {
       nome: ou("nome", () => form.nome.trim(), marca.nome),
       logo: ou("logo", () => form.logo || null, marca.logo),
-      logoClaro: form.logoClaro === undefined ? marca.logoClaro : ou("logoClaro", () => form.logoClaro || null, marca.logoClaro),
+      logoClaro: imagemOpcional("logoClaro"),
+      icone: imagemOpcional("icone"),
       cores: Object.fromEntries(
         CORES.map((c) => [c, ou(`cores.${c}`, () => form.cores[c].toUpperCase(), marca.cores[c])]),
       ) as Marca["cores"],

@@ -160,6 +160,8 @@ export type Marca = {
   logo: string | null;
   /** Id de mídia da versão para fundo escuro; sem ela, vale `logo` em todo lugar (`logoSobre`). */
   logoClaro?: string | null;
+  /** Id de mídia do ícone da aba e da busca, só o símbolo; sem ele, vale `logo`. */
+  icone?: string | null;
   /** `#RRGGBB`, ou "" enquanto a loja não escolheu (vale a cor do modelo). */
   cores: Record<NomeDaCor, string>;
   cnpj: string | null;

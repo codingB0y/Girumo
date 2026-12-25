@@ -53,6 +53,7 @@ export function lerMarca(bruto: unknown): Marca {
     nome: linha(b.nome, 80),
     logo: noFormato(linha(b.logo, 200), ID_DE_MIDIA_RE),
     logoClaro: noFormato(linha(b.logoClaro, 200), ID_DE_MIDIA_RE),
+    icone: noFormato(linha(b.icone, 200), ID_DE_MIDIA_RE),
     cores: Object.fromEntries(
       CORES.map((c) => [c, noFormato(linha(cores[c], 7), COR_RE)?.toUpperCase() ?? ""]),
     ) as Marca["cores"],
@@ -117,7 +118,7 @@ function textoClaroNaPrincipal(marca: Pick<Marca, "cores">, css: string): boolea
   return luz("sobre-principal") > luz("principal");
 }
 
-/** O logo que aparece nesse fundo (id de mídia). Ícone, busca, compartilhar e 404 usam sempre `marca.logo`. */
+/** O logo que aparece nesse fundo (id de mídia). Busca, compartilhar, 404 e o ícone de quem não enviou um usam `marca.logo`. */
 export function logoSobre(marca: Pick<Marca, "logo" | "logoClaro" | "cores">, fundo: FundoDoLogo): string | null {
   const escuro = fundo === "escuro" || (typeof fundo === "object" && textoClaroNaPrincipal(marca, fundo.principalDe));
   return (escuro && marca.logoClaro) || marca.logo;

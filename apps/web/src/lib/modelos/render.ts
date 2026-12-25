@@ -22,8 +22,14 @@ export const CHAVE_DO_MEDIDOR_RE = /^gs_[a-z0-9]{16}$/;
 
 const META_DO_CELULAR = '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">';
 
-function icone(marca: Marca): string {
-  const src = marca.logo ? urlDaImagem(marca.logo, 384) : null;
+/**
+ * No domínio do site o ícone tem endereço fixo (`icone-do-site.ts`): é o que o buscador guarda, e trocar a imagem não troca o
+ * endereço. Nos outros hosts `/favicon.ico` é o da Girumo, e a imagem da loja sai pelo otimizador.
+ */
+function icone(marca: Marca, noDominioDoSite: boolean): string {
+  const id = marca.icone ?? marca.logo;
+  if (id && noDominioDoSite) return `<link rel="icon" href="/favicon.ico">${marca.icone ? '<link rel="apple-touch-icon" href="/apple-touch-icon.png">' : ""}`;
+  const src = id ? urlDaImagem(id, 384) : null;
   return `<link rel="icon" href="${src ? escapeHtml(src) : "data:,"}">`;
 }
 
@@ -62,7 +68,7 @@ function cabeca(d: DadosDaPagina, publica: boolean): string {
         doArtigo(d),
       ].join("")
     : "";
-  return `${META_DO_CELULAR}<title>${titulo}</title>${paraOsRobos(publica && d.busca.indexar)}${paraFora}${icone(d.contexto.marca)}`;
+  return `${META_DO_CELULAR}<title>${titulo}</title>${paraOsRobos(publica && d.busca.indexar)}${paraFora}${icone(d.contexto.marca, d.contexto.endereco("/") === "/")}`;
 }
 
 /** `<` vira `\u003c`: nenhum texto da loja fecha o `<script>`. */
@@ -131,5 +137,5 @@ export function renderNaoEncontrada(o: { marca: Marca; inicio: string | null; no
   const nonce = nonceAttribute(o.nonce);
   const nome = escapeHtml(o.marca.nome);
   const logo = o.marca.logo ? urlDaImagem(o.marca.logo, 384) : null;
-  return `<!doctype html><html lang="pt-BR"><head>${META_DO_CELULAR}<meta name="robots" content="noindex"><title>Página não encontrada</title>${icone(o.marca)}<style${nonce}>${CSS_404}${variaveisDaMarca(o.marca, CSS_404)}</style></head><body><main>${logo ? `<img src="${escapeHtml(logo)}" alt="${nome}">` : nome ? `<p>${nome}</p>` : ""}<h1>Página não encontrada</h1><p>Ela mudou de endereço ou saiu do ar.</p>${o.inicio ? `<a href="${escapeHtml(o.inicio)}">Ir para o início</a>` : ""}</main></body></html>`;
+  return `<!doctype html><html lang="pt-BR"><head>${META_DO_CELULAR}<meta name="robots" content="noindex"><title>Página não encontrada</title>${icone(o.marca, false)}<style${nonce}>${CSS_404}${variaveisDaMarca(o.marca, CSS_404)}</style></head><body><main>${logo ? `<img src="${escapeHtml(logo)}" alt="${nome}">` : nome ? `<p>${nome}</p>` : ""}<h1>Página não encontrada</h1><p>Ela mudou de endereço ou saiu do ar.</p>${o.inicio ? `<a href="${escapeHtml(o.inicio)}">Ir para o início</a>` : ""}</main></body></html>`;
 }

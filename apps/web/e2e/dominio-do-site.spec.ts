@@ -68,8 +68,17 @@ test("endereço antigo com 301, inclusive .php e com espaço; arquivo nosso cont
     expect(r.corpo, caminho).toContain("Loja Exemplo A");
     umaCsp(r);
   }
-  for (const arquivo of ["/chat/w.js", "/chat/c.css", "/j/t.js", "/favicon.ico"]) expect((await abrir(SITE_DA_A, arquivo)).status, arquivo).toBe(200);
+  for (const arquivo of ["/chat/w.js", "/chat/c.css", "/j/t.js"]) expect((await abrir(SITE_DA_A, arquivo)).status, arquivo).toBe(200);
   for (const caminho of ["/api/links", "/s/vip", "/rastreio"]) expect((await abrir(SITE_DA_A, caminho)).status, caminho).toBe(404);
+});
+
+test("o ícone da Girumo não sai no domínio da loja: sem imagem, é o 404 dela", async () => {
+  for (const arquivo of ["/favicon.ico", "/apple-touch-icon.png"]) {
+    const r = await abrir(SITE_DA_A, arquivo);
+    expect(r.status, arquivo).toBe(404);
+    expect(r.corpo, arquivo).toContain("Loja Exemplo A");
+  }
+  for (const host of ["www.girumo.com.br", LINKS_DA_A]) expect(cabecalho(await abrir(host, "/favicon.ico"), "content-type"), host).toEqual(["image/x-icon"]);
 });
 
 test("robots e mapa por host: os da loja só no domínio dela; Girumo e links como sempre", async () => {

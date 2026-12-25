@@ -3,11 +3,13 @@ import "server-only";
 import { responderBio } from "@/lib/bio/rota-publica";
 import { BIO_DOMINIO, hostnameFromHostHeader, isFirstPartyHost, LINK_NAO_ENCONTRADO, RAIZ_DOMINIO, slugDaRaiz } from "@/lib/custom-domains/host";
 import { handleShortLinkClick } from "@/lib/links/short-link-click";
+import { readPublicLpMedia } from "@/lib/media-store";
 import { buildCsp, generateNonce, type NonceSurface } from "@/lib/security/csp";
 import { activeDomainsAt, type ActiveDomain } from "@/lib/stores/custom-domains";
 import { getTrackedLinkBySlug } from "@/lib/stores/tracked-links";
 
 import { paginasDaBusca, produtosDaBusca } from "./cache";
+import { iconeDoSite } from "./icone-do-site";
 import {
   caminhoPedido, DEPS as DEPS_DA_PAGINA, doMapa, FILHOS, foraDoAr, lerLoja, pagina, PEDIDO_MAX, seco,
   semPaginaPropria, type EnderecoNaBusca, type Loja,
@@ -32,6 +34,7 @@ const DEPS = {
   produtosDaBusca,
   /** De quem é o link de campanha. */
   donoDoLink: async (slug: string): Promise<string | null> => (await getTrackedLinkBySlug(slug))?.tenant_id ?? null,
+  imagem: readPublicLpMedia,
   abrirLink: handleShortLinkClick,
   abrirBio: (req: Request): Promise<Response> => responderBio(req, BIO_DOMINIO),
 };
@@ -69,6 +72,8 @@ async function servir(pedido: Request, nonce: string, caminho: string, deps: Dep
   if (!loja) return doSite(ninguem());
   if (caminho === "/robots.txt") return doSite(robots(host));
   if (caminho === "/sitemap.xml") return doSite(sitemap(host, await enderecosDaBusca(loja, deps)));
+  const icone = await iconeDoSite(caminho, loja.marca, deps.imagem);
+  if (icone) return doSite(icone);
   return noSite(comNonce(pedido, nonce, ""), loja, caminho, slug, deps);
 }
 
