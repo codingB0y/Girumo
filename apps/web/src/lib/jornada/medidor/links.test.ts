@@ -122,6 +122,7 @@ test("semGv: tira só o nosso, sem mexer no resto da busca", () => {
 
 test("texto do botão: sem acento e em minúsculas", () => {
   assert.equal(tipoDoTexto("Chame no WhatsApp"), "whatsapp");
+  assert.equal(tipoDoTexto("ENTRAR NO GRUPO VIP DO WHATSAPP"), "clique");
   assert.equal(tipoDoTexto("ADICIONAR À SACOLA"), "sacola");
   assert.equal(tipoDoTexto("Adicionar ao carrinho"), "sacola");
   assert.equal(tipoDoTexto("Calcular frete"), "frete");
