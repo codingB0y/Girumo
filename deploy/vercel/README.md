@@ -29,6 +29,23 @@ outputDirectory: .next
 framework: nextjs
 ```
 
+## So a `main` gera deploy
+
+`git.deploymentEnabled` em `apps/web/vercel.json` desliga o deploy de preview das outras branches.
+
+Motivo (medido em 25/12/2026): a Vercel cobra por minuto de build, tambem no plano Pro. Em dezembro, 2/3 dos minutos
+de build eram previews de PR (508 builds de ~3 min), e quase nada os usava: o preview nao tem env de Supabase e nenhum
+dos checks obrigatorios depende dele (o `e2e` faz o proprio build no GitHub Actions).
+
+Precisa de um preview (conferir header ou CSP na Vercel, por exemplo)? Na propria branch, acrescente o nome dela ao mapa
+e tire a linha antes do merge:
+
+```json
+"deploymentEnabled": { "**": false, "main": true, "claude/minha-branch": true }
+```
+
+A Vercel le o arquivo do commit enviado, e uma regra `true` vence as `false`.
+
 ## Variaveis
 
 Usar o template:
