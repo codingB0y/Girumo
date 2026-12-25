@@ -17,6 +17,7 @@ import { EXEMPLO } from "./exemplo";
 import { ICONE_DO_MENU, ICONE_DO_WHATSAPP, ICONES_DOS_PASSOS, SIMBOLOS } from "./icones";
 import { agruparPorProduto, porCategoria, reais, valorEmReais, type Cartao, linhaDoSku, pecasDe } from "./produtos";
 import { SCRIPT } from "./script";
+import { atalhosDaLoja, listaDeAtalhos } from "../loja";
 import { ICONE_DA_SACOLA } from "../loja/icones";
 import { SCRIPT_DO_CONTADOR } from "../sacola/contador.gerado";
 
@@ -121,7 +122,8 @@ function topo(c: ContextoDaPagina, temOQueVender: boolean): string {
     return nome && link && (c.modo === "previa" || destinoDoLink(c, link)) ? [{ link, nome }] : [];
   });
   const botao = textoCru(c.conteudo, "botao_topo");
-  const gaveta = links.map((l, i) => (i ? ancora(c, l.link, {}, l.nome) : ancora(c, l.link, { classe: "cab-forte" }, `${l.nome} <i aria-hidden="true">→</i>`))).join("");
+  const itensDaGaveta = links.map((l, i) => (i ? ancora(c, l.link, {}, l.nome) : ancora(c, l.link, { classe: "cab-forte" }, `${l.nome} <i aria-hidden="true">→</i>`)));
+  const gaveta = (itensDaGaveta[0] ?? "") + listaDeAtalhos(c, atalhosDaLoja(c)) + itensDaGaveta.slice(1).join("");
   const menu = `<details class="cab-menu"><summary aria-label="Abrir o menu">${ICONE_DO_MENU}</summary><nav class="cab-gaveta" aria-label="Menu da loja">${gaveta}${zap(c, "cab-zap-largo", `${ICONE_DO_WHATSAPP}<span>Falar com a loja no WhatsApp</span>`)}</nav></details>`;
   const idDoLogo = logoSobre(c.marca, { principalDe: CSS });
   const logo = idDoLogo ? imagemDaFoto({ src: `/_next/image?url=${encodeURIComponent(`/api/p/media/${idDoLogo}`)}&w=384&q=75`, alt: c.marca.nome, foco: "" }, { sizes: "90px", carregamento: "normal", largura: 68, altura: 30 }) : "";
@@ -375,7 +377,7 @@ export const modeloCatalogo: Modelo = {
   funil: "catalogo",
   filhos: "categoria",
   semSacola: true,
-  // Só para saber onde a Loja está: o atalho do carrinho leva a ela.
+  // O atalho do carrinho leva à Loja, e o menu do celular lista as prateleiras dela.
   prateleirasDaLoja: true,
   partes: [
     {

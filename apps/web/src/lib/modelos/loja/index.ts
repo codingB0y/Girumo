@@ -162,6 +162,12 @@ function itemDoMenu(c: ContextoDaPagina, i: ItemDeLista, a: Ancoras): LinkDoMenu
   return (classe, sufixo, noCelular) => ancora(c, link, classe ? { classe } : {}, `${rotulo(noCelular)}${sufixo}`);
 }
 
+/** A lista dos atalhos na gaveta; "" sem nenhum. Na prévia, sem endereço: eles saem da página. */
+export function listaDeAtalhos(c: ContextoDaPagina, atalhos: readonly Atalho[]): string {
+  const linhas = atalhos.map((x) => `<li><a${c.modo === "previa" ? "" : ` href="${escapeHtml(x.href)}"`}>${escapeHtml(x.nome)}</a></li>`).join("");
+  return linhas ? `<ul>${linhas}</ul>` : "";
+}
+
 /** `falar`: o botão de conversa de quem tem outro jeito de abrir (o chat, no Início); `rotulo` é o nome do de cima. */
 export function topo(
   c: ContextoDaPagina,
@@ -171,11 +177,11 @@ export function topo(
 ): string {
   const menu = itens(c, "menu").map((i) => itemDoMenu(c, i, a)).filter((x) => x !== null);
   const [primeiro, ...resto] = menu;
-  const atalhos = a.atalhos
-    ? a.atalhos.map((x) => `<li><a${c.modo === "previa" ? "" : ` href="${escapeHtml(x.href)}"`}>${escapeHtml(x.nome)}</a></li>`).join("")
-    : a.prateleiras.filter((p) => p.menu).map((p) => `<li><a href="#${p.id}">${p.menu}</a></li>`).join("");
+  // Na própria Loja, a âncora da página.
+  const daqui = a.prateleiras.filter((p) => p.menu).map((p) => `<li><a href="#${p.id}">${p.menu}</a></li>`).join("");
+  const atalhos = a.atalhos ? listaDeAtalhos(c, a.atalhos) : daqui && `<ul>${daqui}</ul>`;
   const gaveta =
-    (primeiro ? primeiro("cab-forte", ' <i aria-hidden="true">→</i>', true) : "") + (atalhos ? `<ul>${atalhos}</ul>` : "") +
+    (primeiro ? primeiro("cab-forte", ' <i aria-hidden="true">→</i>', true) : "") + atalhos +
     resto.map((i) => i("", "", true)).join("") +
     falar("cab-zap-largo", `${ICONE_DO_WHATSAPP}<span>${texto(c.conteudo, "botao_menu")}</span>`);
   const nome = escapeHtml(c.marca.nome);

@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { lerVitrine } from "@/lib/stores/store-products";
 
 import { camposDoModelo } from "../campos";
+import { modeloCatalogo } from "../catalogo";
 import { montarContexto, type EntradaDoContexto } from "../contexto";
 import { modeloInicio } from "../inicio";
 import { lerMarca } from "../marca";
@@ -92,3 +93,14 @@ for (const modelo of [modeloLoja, modeloProduto, modeloInicio]) {
     assert.ok(campo?.tipo === "texto" && campo.max === 40 && campo.opcional && campo.nome === "Nome no menu do celular");
   });
 }
+
+test("catálogo: o menu do celular também lista as prateleiras, abaixo do primeiro item, com alvos de 44px", () => {
+  const conteudo = { ...modeloCatalogo.exemplo, menu: [
+    { texto: "Um", link: { tipo: "url", url: "https://exemplo.com.br/1" } }, { texto: "Dois", link: { tipo: "url", url: "https://exemplo.com.br/2" } },
+  ] };
+  const g = gaveta(modeloCatalogo, { conteudo, filho: null });
+  assert.equal(links(g), ESPERADOS);
+  assert.ok(g.indexOf(">Um ") < g.indexOf("<ul>") && g.indexOf("</ul>") < g.indexOf(">Dois<"));
+  assert.doesNotMatch(gaveta(modeloCatalogo, { conteudo, filho: null, loja: null }), /<ul>/);
+  assert.match(modeloCatalogo.css, /\.cab-gaveta ul a\{min-height:44px;/);
+});

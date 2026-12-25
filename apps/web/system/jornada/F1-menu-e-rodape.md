@@ -29,8 +29,7 @@
 
 ## Passagem
 
-- O Catálogo tem o próprio `topo()` e ainda não lista as prateleiras: falta `prateleirasDaLoja: true` nele e chamar
-  `atalhosDaLoja(c)` (ele já lê o catálogo inteiro).
+- O Catálogo lista as mesmas prateleiras no menu do celular (`listaDeAtalhos`); o `texto_gaveta` não vale nele.
 - Na prévia, os atalhos para a Loja aparecem sem `href`, como os outros links para fora da página.
 - Nada novo em `CAMPOS_DAS_PRATELEIRAS`: os quatro campos de antes já trazem os nomes. O cache `loja-no-ar` cai com o mapa.
 - Página de produto: os SKUs das prateleiras são lidos à parte (`produtosDaLoja`), para não mudar os parecidos.
