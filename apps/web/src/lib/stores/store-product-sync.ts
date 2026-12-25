@@ -3,6 +3,9 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 
 import { getSupabaseAdmin } from "@/lib/supabase/server";
+import { brindeValendo, type BrindeGuardado } from "@/lib/yampi/brinde";
+import type { BrindeNaPagina } from "@/lib/modelos/tipos";
+import { temEstoqueNoCatalogo } from "@/lib/stores/store-products";
 import { EVENTOS_YAMPI } from "@/lib/yampi/tipos";
 import { TRAVA_MS, type AvisoDePedido, type EstadoDaAtualizacao, type LojaParaAtualizar } from "@/lib/yampi/produtos";
 
@@ -180,4 +183,37 @@ export async function andarCursorDosAvisos(tenantId: string, ate: string): Promi
   await garantirLinha(tenantId);
   const { error } = await getSupabaseAdmin().from(TABELA).update({ events_after: ate }).eq("tenant_id", tenantId);
   if (error) throw new Error(error.message);
+}
+
+/** Reserva a vez de ler o brinde: UPDATE condicional, então duas execuções não leem a mesma loja. */
+export async function pegarVezDoBrinde(tenantId: string, intervaloMs: number, agora = Date.now()): Promise<boolean> {
+  await garantirLinha(tenantId);
+  const { data, error } = await getSupabaseAdmin()
+    .from(TABELA)
+    .update({ gift_tried_at: new Date(agora).toISOString() })
+    .eq("tenant_id", tenantId)
+    .or(`gift_tried_at.is.null,gift_tried_at.lt.${new Date(agora - intervaloMs).toISOString()}`)
+    .select("tenant_id");
+  if (error) throw new Error(error.message);
+  return (data ?? []).length > 0;
+}
+
+/** Só a leitura que deu certo grava: `gift` null = a loja não tem brinde. */
+export async function gravarBrinde(tenantId: string, brinde: BrindeGuardado | null, agora = Date.now()): Promise<void> {
+  const { error } = await getSupabaseAdmin()
+    .from(TABELA)
+    .update({ gift: brinde, gift_read_at: new Date(agora).toISOString() })
+    .eq("tenant_id", tenantId);
+  if (error) throw new Error(error.message);
+}
+
+/** O brinde que a página mostra agora. Lido a cada visita, como os produtos: mudou, aparece sem limpar cache. */
+export async function lerBrindeDaLoja(tenantId: string, agora = Date.now()): Promise<BrindeNaPagina | null> {
+  const { data, error } = await getSupabaseAdmin().from(TABELA).select("gift, gift_read_at, alias").eq("tenant_id", tenantId).limit(1);
+  if (error) throw new Error(error.message);
+  const linha = (data as Array<{ gift: unknown; gift_read_at: string | null; alias: string | null }> | null)?.[0];
+  if (!linha) return null;
+  const brinde = brindeValendo({ gift: linha.gift, lidoEm: linha.gift_read_at, conta: linha.alias }, agora);
+  // O estoque anda pelos avisos de pedido, mais rápido que a leitura do brinde.
+  return brinde && (await temEstoqueNoCatalogo(tenantId, brinde.sku)) ? brinde : null;
 }
