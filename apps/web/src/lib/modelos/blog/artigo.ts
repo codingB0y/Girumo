@@ -21,7 +21,7 @@ const t = (c: ContextoDaPagina, campo: string) => escapeHtml(cru(c, campo));
 
 const quemEscreveu = (c: ContextoDaPagina) => cru(c, "autor") || textoCru(c.moldura.conteudo, "autor_nome") || nomeDaLoja(c.moldura);
 
-const minutos = (c: ContextoDaPagina) => minutosDoArtigo(c.conteudo, c.escondidas);
+const minutos = (c: ContextoDaPagina) => minutosDoArtigo(c.conteudo);
 
 /** "Início" e "Blog": o nome fica, o link só com a página no ar. */
 const passo = (c: ContextoDaPagina, caminho: string, nome: string) =>
@@ -102,7 +102,7 @@ function dadosDaBusca(c: ContextoDaPagina): object[] {
   const autorNome = quemEscreveu(c);
   const logo = absoluto(c.marca.logo ? urlDaImagem(c.marca.logo, 384) : null);
   const imagem = absoluto(c.foto("capa")?.src);
-  const n = palavrasDoArtigo(c.conteudo, c.escondidas);
+  const n = palavrasDoArtigo(c.conteudo);
   const post = {
     "@context": ESQUEMA,
     "@type": "BlogPosting",
