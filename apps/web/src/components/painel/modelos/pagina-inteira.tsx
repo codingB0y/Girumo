@@ -212,6 +212,7 @@ export function CartaoDaPagina({ modelo, resposta, conteudo, escondidas, podeAgi
           </div>
           <p id="modelo-busca-aparecer-ajuda" className="text-13 text-slate-600">
             {dominioDoSite ? "Desligue numa página feita só para anúncios." : "Só aparecem na busca as páginas no domínio próprio da sua loja."}
+            {modelo.filhos && " Vale também para cada endereço abaixo desta página."}
           </p>
         </div>
         <button type="submit" className={`${SECUNDARIO} justify-self-start`} disabled={!podeAgir || !buscaMudou || enviandoFoto}>

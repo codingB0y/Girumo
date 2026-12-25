@@ -150,9 +150,9 @@ test("botões do cabeçalho em cada situação", () => {
   assert.doesNotMatch(pausada, />Pausar</);
 });
 
-function cartao(resposta = RESPOSTA): string {
+function cartao(resposta = RESPOSTA, modelo = modeloDeTeste): string {
   return renderToStaticMarkup(createElement(CartaoDaPagina, {
-    modelo: modeloDeTeste, resposta, conteudo: modeloDeTeste.exemplo, escondidas: [], podeAgir: true,
+    modelo, resposta, conteudo: modeloDeTeste.exemplo, escondidas: [], podeAgir: true,
     aoMudarEndereco: async () => ({ ok: true, mensagem: "" }), aoSalvarBusca: async () => ({ ok: true, mensagem: "" }),
     aoMudarSujo: noop,
   }));
@@ -221,4 +221,10 @@ test("aparecer no Google: o que a tela guarda depois de salvar é o que o banco 
   const busca = { titulo: "T", descricao: "D", imagem: null };
   assert.deepEqual(buscaGravada(antes, { ...busca, aparecer: false }), { publicado_em: antes.publicado_em, ...busca, indexar: false });
   assert.deepEqual(buscaGravada({ ...antes, indexar: false }, { ...busca, aparecer: true }), { publicado_em: antes.publicado_em, ...busca });
+});
+
+test("na página que atende vários endereços, a ajuda diz que o interruptor vale para todos", () => {
+  const ajuda = /id="modelo-busca-aparecer-ajuda"[^>]*>[^<]*Vale também para cada endereço abaixo desta página\./;
+  assert.match(cartao(RESPOSTA, { ...modeloDeTeste, filhos: "produto" }), ajuda);
+  assert.doesNotMatch(cartao(), ajuda);
 });
