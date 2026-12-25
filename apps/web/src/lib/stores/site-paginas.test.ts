@@ -9,6 +9,7 @@ import {
   excluirPagina,
   gravarRedirecionamento,
   listarPaginas,
+  lojaNoAr,
   listarVersoes,
   paginaDaLoja,
   paginaNoAr,
@@ -244,4 +245,22 @@ test("a foto publicada vem com a loja; sem publicação é null", async () => {
   assert.equal(await publicadaDaPagina(LOJA, ID), null);
   tabelas = { [`GET ${PAGINAS}`]: [] };
   assert.equal(await publicadaDaPagina(LOJA, ID), null);
+});
+
+test("a Loja no ar: só os campos das prateleiras, sempre com a loja", async () => {
+  tabelas = {
+    [`GET ${PAGINAS}`]: [{
+      path: "/loja", escondidas: [], versao_do_modelo: 1, destaque_menu: "Mais levados", destaque_titulo: null, destaque_produtos: ["a"], prateleiras: null,
+    }],
+  };
+  assert.deepEqual(await lojaNoAr(LOJA), {
+    caminho: "/loja", escondidas: [], versaoDoModelo: 1, conteudo: { destaque_menu: "Mais levados", destaque_produtos: ["a"] },
+  });
+  const [c] = chamadas;
+  assert.equal(filtro(c, "tenant_id"), "eq.loja-a");
+  assert.equal(filtro(c, "model"), "eq.loja");
+  assert.equal(filtro(c, "status"), "eq.no_ar");
+  assert.doesNotMatch(filtro(c, "select")!, /(^|,)published(,|$)/);
+  tabelas = { [`GET ${PAGINAS}`]: [] };
+  assert.equal(await lojaNoAr(LOJA), null);
 });

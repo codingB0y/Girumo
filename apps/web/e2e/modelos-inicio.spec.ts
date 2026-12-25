@@ -6,6 +6,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { modeloArtigo } from "../src/lib/modelos/blog/artigo";
 import { modeloCatalogo } from "../src/lib/modelos/catalogo";
 import { modeloInicio } from "../src/lib/modelos/inicio";
+import { modeloLoja } from "../src/lib/modelos/loja";
 import { modeloProduto } from "../src/lib/modelos/produto";
 import { ehBancoDeTeste } from "./banco-de-teste";
 
@@ -23,6 +24,8 @@ const ENDERECO = "e2e-inicio";
 const PAGINA = `/s/${ENDERECO}`;
 /** Outra loja, só com partes escondidas: a página publicada fica em cache, então não dá para republicar a primeira. */
 const ENDERECO_B = "e2e-inicio-b";
+/** Outra, com a Loja no ar e duas prateleiras. */
+const ENDERECO_C = "e2e-inicio-c";
 const CHAT = "gw_e2einiciolojaaaa";
 const PAGAR = "pagar.loja-exemplo.com.br";
 
@@ -49,6 +52,7 @@ test.describe.configure({ mode: "serial" });
 let banco: SupabaseClient;
 let loja = "";
 let lojaB = "";
+let lojaC = "";
 
 function ok<T>(r: { data: T; error: { message: string } | null }): NonNullable<T> {
   if (r.error) throw new Error(r.error.message);
@@ -120,6 +124,16 @@ test.beforeAll(async () => {
   await publicar(loja, "/blog/um", "artigo", modeloArtigo.versao, { ...modeloArtigo.exemplo, titulo: "Artigo do início", data: "05/03/2026", capa: foto(6) });
   await publicar(loja, "/", "inicio", modeloInicio.versao, conteudoDoInicio());
   await publicar(lojaB, "/", "inicio", modeloInicio.versao, { ...conteudoDoInicio(), chat: null, botao: "", botao2: "" }, ["videos", "confere", "onde", "perguntas"]);
+  lojaC = await semearLoja(`${LOJA}-c`, ENDERECO_C);
+  ok(await banco.from("store_products").upsert(PRODUTOS.map((p) => ({ tenant_id: lojaC, ...p })), { onConflict: "tenant_id,sku_id" }).select("sku_id"));
+  await publicar(lojaC, "/catalogo", "catalogo", modeloCatalogo.versao, modeloCatalogo.exemplo);
+  await publicar(lojaC, "/loja", "loja", modeloLoja.versao, {
+    ...modeloLoja.exemplo,
+    destaque_menu: "Mais levados", destaque_produtos: ["990001"],
+    prateleiras: [{ titulo: "Linha de inverno", bolha_nome: "Frio", produtos: ["990002"] }],
+    rodape_catalogo: "Ver o catálogo",
+  });
+  await publicar(lojaC, "/", "inicio", modeloInicio.versao, conteudoDoInicio());
 });
 
 let erros: string[] = [];
@@ -218,4 +232,22 @@ test("chamada sem botão: a barra do celular ainda aparece ao rolar", async ({ p
   await expect(page.locator(".h-hero .ctas")).toHaveCount(0);
   await page.mouse.wheel(0, 4000);
   await expect(page.locator(".barra")).not.toHaveClass(/\boff\b/);
+});
+
+test("com a Loja no ar, o Início lista as prateleiras dela e cada link para na altura certa", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto(`/s/${ENDERECO_C}`);
+  await expect(page.locator(".cats a b")).toHaveText(["Mais levados", "Frio"]);
+  await expect(page.locator(".cats a small")).toHaveText(["1 produto", "1 produto"]);
+  expect(await semSobra(page)).toBeLessThanOrEqual(0);
+  const frio = page.locator(".cats a", { hasText: "Frio" });
+  await expect(frio).toHaveAttribute("href", `/s/${ENDERECO_C}/loja#p-1`);
+  await frio.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`/s/${ENDERECO_C}/loja#p-1$`));
+  await expect(page.locator("#p-1")).toBeInViewport();
+  const catalogo = page.locator("footer").getByRole("link", { name: "Ver o catálogo" });
+  await expect(catalogo).toHaveAttribute("href", `/s/${ENDERECO_C}/catalogo`);
+  expect((await catalogo.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  expect(erros).toEqual([]);
 });

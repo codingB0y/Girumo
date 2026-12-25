@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { PaginaLida } from "./leitura";
+import { modeloInicio } from "./inicio";
 import { slugDaCategoria } from "./caminho";
 import { responderSite, type DepsDoSite } from "./rota-publica";
 import { lerVitrine } from "@/lib/stores/store-products";
@@ -13,7 +14,7 @@ import { modeloBlog } from "./blog/lista";
 import { modeloDaSacola } from "./teste/modelo-da-sacola";
 import { modeloDeTeste } from "./teste/modelo-de-teste";
 import { modeloProduto } from "./produto";
-import type { ArtigoNaLista, Modelo, ProdutoNaPagina } from "./tipos";
+import type { ArtigoNaLista, LojaNoAr, Modelo, ProdutoNaPagina } from "./tipos";
 
 const CATEGORIAS: Modelo = {
   ...modeloDeTeste,
@@ -62,7 +63,7 @@ type Cenario = {
   aviso?: number; rastreio?: { pixel: string | null; ga4: string | null };
   /** O catálogo por slug (página de produto). */
   porSlug?: Record<string, { skus: ProdutoNaPagina[]; saiuDoCatalogo: boolean }>;
-  parecidos?: ProdutoNaPagina[]; modeloDeProduto?: Modelo; artigos?: ArtigoNaLista[];
+  parecidos?: ProdutoNaPagina[]; modeloDeProduto?: Modelo; artigos?: ArtigoNaLista[]; loja?: LojaNoAr;
 };
 
 /** Loja A: `/s/loja-a` e links.loja-a.test. Loja B: `/s/loja-b` e links.loja-b.test, sem página nenhuma. */
@@ -92,6 +93,7 @@ function cenario(o: Cenario = {}) {
       grupos: { [CAMPANHA]: "vip-do-blog" },
     })),
     aviso: async () => (o.aviso ? { versao: o.aviso } : null),
+    loja: com("loja", (t) => (t === A ? (o.loja ?? null) : null)),
     chats: async (tenantId, ids) => {
       pedidos.push(`chats:${tenantId}:${ids.join(",")}`);
       if (o.quebra === "chats") throw new Error("falhou");
@@ -710,4 +712,40 @@ test("catálogo inteiro: se a leitura dos escolhidos falha, o catálogo lido fic
   };
   c.deps.produtos = async () => PRODUTOS;
   assert.deepEqual(await nomes(await c.abrir("/s/loja-a/vip")), ["Primeiro"]);
+});
+
+const variacao = (id: string): ProdutoNaPagina => ({ ...PRODUTOS[0]!, sku: id, produto: id, slug: `p-${id}`, temEstoque: true, categoria: "Linha um" });
+const DUAS_PRATELEIRAS: LojaNoAr = {
+  caminho: "/loja",
+  escondidas: [],
+  conteudo: { destaque_menu: "Mais levados", destaque_produtos: ["101"], prateleiras: [{ titulo: "Frio", produtos: ["102"] }] },
+};
+
+function inicioComLoja(o: Cenario = {}) {
+  const inicio: PaginaLida = { ...pagina("inicio-de-verdade"), publicada: { conteudo: modeloInicio.exemplo, escondidas: [], versaoDoModelo: 1 } };
+  const c = cenario({ paginas: { "/": inicio, "/loja": pagina("loja") }, catalogo: [variacao("101"), variacao("102")], loja: DUAS_PRATELEIRAS, ...o });
+  const original = c.deps.modelo;
+  c.deps.modelo = (id) => (id === "inicio-de-verdade" ? { modelo: modeloInicio } : original(id));
+  return c;
+}
+
+test("Início: lê a Loja publicada e leva às prateleiras dela", async () => {
+  const c = inicioComLoja();
+  const html = await (await c.abrir("/s/loja-a")).text();
+  assert.match(html, /href="\/s\/loja-a\/loja#destaque"><b>Mais levados<\/b>/);
+  assert.match(html, /href="\/s\/loja-a\/loja#p-1"><b>Frio<\/b>/);
+  assert.ok(c.pedidos.includes(`loja:${A}`));
+});
+
+test("Início: a leitura da Loja fora não derruba a página, que fica sem as prateleiras", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const r = await inicioComLoja({ quebra: "loja" }).abrir("/s/loja-a");
+  assert.equal(r.status, 200);
+  assert.doesNotMatch(await r.text(), /\/loja#/);
+});
+
+test("outra página nem lê a Loja", async () => {
+  const c = cenario();
+  await c.abrir("/s/loja-a/vip");
+  assert.equal(c.pedidos.some((p) => p.startsWith("loja:")), false);
 });

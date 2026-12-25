@@ -44,6 +44,7 @@ function mundo(o: { desligada?: boolean; quebra?: boolean; pelaUrlInterna?: bool
   };
   const deps: DepsDoDominio = {
     blog: async () => ({ artigos: [], moldura: null, grupos: {} }),
+    loja: async () => null,
     dominios: async (h) => {
       if (o.quebra) throw new Error("banco fora");
       const raiz = (x: string) => x.replace(/^www\./, "");

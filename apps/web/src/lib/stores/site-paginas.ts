@@ -286,6 +286,30 @@ export async function blogNoAr(tenantId: string): Promise<FotoPublicada | null> 
   return foto ? paraFoto(foto) : null;
 }
 
+/** Os campos das prateleiras da Loja: o resto da página nunca é lido para listá-las. */
+const CAMPOS_DAS_PRATELEIRAS = ["destaque_menu", "destaque_titulo", "destaque_produtos", "prateleiras"] as const;
+const COLUNAS_DAS_PRATELEIRAS = [
+  "path", "escondidas:published->escondidas", "versao_do_modelo:published->versao_do_modelo",
+  ...CAMPOS_DAS_PRATELEIRAS.map((c) => `${c}:published->conteudo->${c}`),
+].join(", ");
+
+/** A Loja no ar (a primeira pelo caminho, como o blog), para quem lista as prateleiras dela. */
+export async function lojaNoAr(tenantId: string): Promise<{ caminho: string; conteudo: Conteudo; escondidas: string[]; versaoDoModelo: number } | null> {
+  const { data, error } = await getSupabaseAdmin()
+    .from(PAGINAS)
+    .select(COLUNAS_DAS_PRATELEIRAS)
+    .eq("tenant_id", tenantId)
+    .eq("model", "loja")
+    .eq("status", "no_ar")
+    .order("path")
+    .limit(1);
+  if (error) throw new Error(error.message);
+  const l = ((data ?? []) as unknown as (Conteudo & { path: string; escondidas: string[] | null; versao_do_modelo: number })[])[0];
+  if (!l) return null;
+  const conteudo = Object.fromEntries(CAMPOS_DAS_PRATELEIRAS.flatMap((c) => (l[c] === null || l[c] === undefined ? [] : [[c, l[c]]])));
+  return { caminho: l.path, conteudo, escondidas: l.escondidas ?? [], versaoDoModelo: l.versao_do_modelo };
+}
+
 /** As páginas no ar que a loja deixa ir para a busca, para o `sitemap.xml`. `seo.indexar` ausente vale sim. */
 export async function paginasParaABusca(tenantId: string): Promise<{ caminho: string; publicadaEm: string | null }[]> {
   const paginas: { caminho: string; publicadaEm: string | null }[] = [];
