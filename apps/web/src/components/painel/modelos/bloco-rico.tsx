@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { AreaMarcada } from "./area-marcada";
 import { BotoesDeOrdem } from "./botoes-de-ordem";
 import { CampoFoto } from "./campo-foto";
+import { CampoVideo } from "./campo-video";
 import { ENTRADA, focarDepois, produtosVisiveis, SECUNDARIO, type Formulario, type ProdutoDoEditor } from "./formulario";
 import { Erro } from "./moldura-do-campo";
 
@@ -33,6 +34,11 @@ const FOTO_DO_BLOCO: Extract<Campo, { tipo: "foto" }> = {
 const FOTO_DO_CARTAO: Extract<Campo, { tipo: "foto" }> = {
   id: "foto", nome: "Foto do cartão", tipo: "foto", proporcao: [9, 16], minimo: [360, 640], opcional: true,
   ajuda: "Sem ela, vale a primeira foto do produto.",
+};
+const LINK_DO_VIDEO: Extract<Campo, { tipo: "video" }> = { id: "video", nome: "Link do vídeo", tipo: "video" };
+const CAPA_DO_VIDEO: Extract<Campo, { tipo: "foto" }> = {
+  id: "capa", nome: "Capa do vídeo", tipo: "foto", proporcao: [9, 16], minimo: [360, 640],
+  ajuda: "Use uma foto em pé (na vertical). Em vídeo deitado aparece só uma faixa dela: confira o enquadramento.",
 };
 const SEM_ERROS: ReadonlyMap<string, string> = new Map();
 const ROTULO = "text-13 text-slate-600";
@@ -188,6 +194,18 @@ function Miolo({ bloco, i, caminho, modeloId, produtos = null, produtosFalharam,
           <Marcavel id={`${id}-meia`} rotulo="Lado a lado com a próxima foto" marcado={bloco.meia === true}
             aoMudar={(sim) => passo((b) => comOpcional(b as typeof bloco, "meia", sim || undefined))} />
           {bloco.meia && <p className={ROTULO}>Marque também na foto seguinte: as duas ficam lado a lado.</p>}
+        </>
+      );
+    case "video":
+      return (
+        <>
+          <CampoVideo campo={LINK_DO_VIDEO} caminho={`${base}.video`} valor={bloco.video} form={formDaFoto} />
+          <CampoFoto campo={CAPA_DO_VIDEO} caminho={`${base}.capa`} valor={bloco.capa} form={formDaFoto} semSugestao />
+          <Linha id={`${id}-titulo`} rotulo="Nome do vídeo" max={60} valor={bloco.titulo}
+            aoMudar={(v) => digitar("titulo", (b) => ({ ...b, titulo: v }) as BlocoRico)} />
+          <Linha id={`${id}-texto`} rotulo="Linha menor embaixo (opcional)" max={80} valor={bloco.texto ?? ""}
+            aoMudar={(v) => digitar("texto", (b) => comOpcional(b as typeof bloco, "texto", v))} />
+          {(!bloco.video || !bloco.capa) && <p className={ROTULO}>Sem o vídeo e a capa, este bloco não aparece na página.</p>}
         </>
       );
     case "tabela":

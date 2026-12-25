@@ -12,6 +12,7 @@ export const TIPOS_DE_BLOCO: readonly { tipo: TipoDeBloco; nome: string }[] = [
   { tipo: "citacao", nome: "Citação" },
   { tipo: "lista", nome: "Lista" },
   { tipo: "foto", nome: "Foto" },
+  { tipo: "video", nome: "Vídeo" },
   { tipo: "tabela", nome: "Tabela" },
   { tipo: "produto", nome: "Produto" },
   { tipo: "caixa", nome: "Caixa" },
@@ -29,6 +30,8 @@ export function blocoNovo(tipo: TipoDeBloco): BlocoRico {
       return { tipo, itens: [""] };
     case "foto":
       return { tipo, foto: null };
+    case "video":
+      return { tipo, video: "", capa: null, titulo: "" };
     case "tabela":
       return { tipo, cabecalho: [], linhas: [] };
     case "produto":

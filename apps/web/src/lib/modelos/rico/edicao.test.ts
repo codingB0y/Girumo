@@ -11,7 +11,7 @@ const p = (texto: string): BlocoRico => ({ tipo: "paragrafo", texto });
 
 test("todo bloco novo passa no esquema do servidor", () => {
   for (const { tipo } of TIPOS_DE_BLOCO) assert.equal(BLOCO.safeParse(blocoNovo(tipo)).success, true, tipo);
-  assert.equal(TIPOS_DE_BLOCO.length, 10);
+  assert.equal(TIPOS_DE_BLOCO.length, 11);
 });
 
 test("envolver: marca a seleção, sem levar os espaços das pontas", () => {

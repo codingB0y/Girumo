@@ -2,6 +2,8 @@
  * O que se cola (Word, Google Docs, um site) vira blocos. Nada do HTML colado sobra: só o texto, escapado, mais negrito,
  * itálico e link conferido. Puro: lê uma árvore mínima, que o `body` do `DOMParser` já é.
  */
+import { lerVideo } from "@/lib/bio/video";
+
 import type { BlocoRico } from "../tipos";
 import { escaparMarcas, linkSeguro, textoPuro } from "./marcas";
 
@@ -195,6 +197,21 @@ class Montagem {
     return primeiro;
   }
 
+  /** O vídeo de dentro de item, citação ou célula espera o bloco fechar: entra depois do texto dele. */
+  private videos: string[] = [];
+  readonly solta = (t: Trecho): void => this.solto(t);
+
+  video(href: string): void {
+    this.videos.push(href);
+  }
+
+  despejarVideos(): void {
+    if (!this.videos.length) return;
+    this.fechar();
+    for (const video of this.videos) this.blocos.push({ tipo: "video", video, capa: null, titulo: "" });
+    this.videos = [];
+  }
+
   tabela(linhas: Trecho[][][]): void {
     this.fechar();
     const [cabecalho, ...corpo] = linhas.map((celulas, n) => {
@@ -268,6 +285,20 @@ function textoFundo(no: NoHtml): string {
 }
 
 /**
+ * O endereço de um `<iframe>` ou `<video>` colado, se a página souber tocá-lo. Só endereço completo: caminho relativo
+ * viraria nome de site.
+ */
+function videoColado(no: NoHtml): string | null {
+  const nome = nomeDe(no);
+  if (nome !== "IFRAME" && nome !== "VIDEO") return null;
+  const fonte = nome === "VIDEO" ? filhosDe(no).find((f) => nomeDe(f) === "SOURCE" && atributo(f, "src")) : undefined;
+  const src = (atributo(no, "src") || (fonte ? atributo(fonte, "src") : "")).trim().replace(/^\/\//, "https://");
+  if (!/^https?:\/\//i.test(src)) return null;
+  // O código "com privacidade" do próprio YouTube usa outro domínio.
+  return lerVideo(src.replace(/\/\/(?:www\.)?youtube-nocookie\.com\//i, "//www.youtube.com/"))?.href ?? null;
+}
+
+/**
  * Percorre o que está dentro de um nó e entrega o texto com formato. `abre` trata os elementos de bloco; devolver
  * `false` deixa o percurso seguir por dentro dele.
  */
@@ -281,7 +312,13 @@ function andar(
 ): void {
   for (const filho of filhosDe(no)) {
     if (filho.nodeType === 3) sai({ ...formato, v: (filho.nodeValue ?? "").replace(/[\r\n]+/g, " ") });
-    if (filho.nodeType !== 1 || ignorado(filho)) continue;
+    if (filho.nodeType !== 1) continue;
+    const video = videoColado(filho);
+    if (video) {
+      m.video(video);
+      if (sai === m.solta) m.despejarVideos();
+    }
+    if (ignorado(filho)) continue;
     const nome = nomeDe(filho);
     if (nome === "IMG") m.fotosFora++;
     else if (nome === "BR") sai({ ...formato, v: "\n" });
@@ -349,7 +386,7 @@ function itemDoWord(no: NoHtml): { ordenada: boolean } | null {
 
 /** O fluxo da página: cada elemento de bloco vira o bloco dele. */
 function emFluxo(m: Montagem, raiz: NoHtml, formato: Formato, fundo: number): void {
-  const sai = (t: Trecho) => m.solto(t);
+  const sai = m.solta;
   const abre = (no: NoHtml, f: Formato, d: number): boolean => {
     const nome = nomeDe(no);
     if (!DE_BLOCO.has(nome)) return false;
@@ -379,6 +416,7 @@ function emFluxo(m: Montagem, raiz: NoHtml, formato: Formato, fundo: number): vo
       andar(m, no, f, d, sai, abre);
     }
     m.fecharParagrafo();
+    m.despejarVideos();
     return true;
   };
   andar(m, raiz, formato, fundo, sai, abre);
