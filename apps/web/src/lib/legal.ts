@@ -23,27 +23,16 @@ export const LEGAL_EFFECTIVE_DATE = "24 de dezembro de 2026";
 export const LEGAL_ENTITY = {
   /** Nome civil completo, como no documento. */
   legalName: "Marta Domingos Toledo",
-  /** CPF com pontuação. NUNCA é publicado inteiro — ver `maskedTaxId`. */
-  taxId: "970.075.951-20",
+  /**
+   * O CPF só como sai nas páginas: o miolo. Basta para a pessoa conferir que é quem ela espera, e o texto diz
+   * como pedir o número completo, que não mora no código (decisão do Igor em 26/08). O Stripe não lê isto: o
+   * dado cadastral já está na conta dele lá.
+   */
+  taxId: "***.075.951-**",
   kind: "pf" as const,
   /** Cidade/UF do foro. */
   jurisdiction: "Goiânia, Goiás",
 } as const;
-
-/**
- * O CPF como ele aparece em página pública: só o miolo.
- *
- * Publicar CPF inteiro numa página indexável identifica a fornecedora e, de
- * quebra, entrega o número para raspagem — CPF vazado é insumo de fraude de
- * abertura de conta. O miolo basta para a pessoa conferir que é quem ela
- * espera, e o texto diz como pedir o número completo.
- *
- * Decisão do Igor em 26/08. O Stripe não lê esta página para validar nada: o
- * dado cadastral já está na conta dele lá.
- */
-export function maskedTaxId(): string {
-  return LEGAL_ENTITY.taxId.replace(/^\d{3}\./, "***.").replace(/-\d{2}$/, "-**");
-}
 
 /** Canal do titular para exercer direitos da LGPD e falar de contrato. */
 export const LEGAL_CONTACT_EMAIL = "contato@girumo.com.br";
@@ -61,7 +50,7 @@ export const LEGAL_ENTITY_PENDING =
  */
 export function controllerLine(): string {
   if (LEGAL_ENTITY_PENDING) return "Girumo";
-  return `${LEGAL_ENTITY.legalName}, inscrita no CPF sob o nº ${maskedTaxId()}`;
+  return `${LEGAL_ENTITY.legalName}, inscrita no CPF sob o nº ${LEGAL_ENTITY.taxId}`;
 }
 
 /**

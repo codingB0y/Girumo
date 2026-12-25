@@ -10,39 +10,23 @@ import {
   LEGAL_ENTITY,
   LEGAL_ENTITY_PENDING,
   LEGAL_VERSION,
-  maskedTaxId,
 } from "./legal";
 
-/** Só os dígitos, como alguém raspando a página procuraria. */
-const CPF_DIGITOS = LEGAL_ENTITY.taxId.replace(/\D/g, "");
+/** CPF inteiro, com ou sem pontuação. */
+const CPF_INTEIRO = /(?<!\d)\d{3}\.?\d{3}\.?\d{3}-?\d{2}(?!\d)/;
 
-test("o CPF completo nunca sai numa string publicavel", () => {
+test("o CPF completo nao sai numa string publicavel nem mora no codigo", () => {
   // Decisao do Igor em 26/08: identifica a fornecedora pelo miolo do CPF e
-  // fornece o numero inteiro a quem pedir. Publicar inteiro em pagina indexada
-  // entrega o dado para raspagem, e CPF vazado alimenta fraude de abertura de
-  // conta. Este teste e a trava dessa decisao.
-  for (const texto of [controllerLine(), controllerSentence()]) {
-    assert.doesNotMatch(texto, new RegExp(CPF_DIGITOS), `CPF completo vazou em: ${texto}`);
-    assert.ok(!texto.includes(LEGAL_ENTITY.taxId), `CPF formatado vazou em: ${texto}`);
-  }
-});
-
-test("as paginas legais nao imprimem LEGAL_ENTITY.taxId direto", () => {
-  // Interpolar `LEGAL_ENTITY.taxId` numa page burlaria `maskedTaxId` sem que
-  // nenhum teste de string percebesse — o valor so aparece em runtime.
-  const appRoot = process.cwd();
-  for (const rota of ["termos", "privacidade"]) {
-    const fonte = readFileSync(path.join(appRoot, "src", "app", rota, "page.tsx"), "utf8");
-    assert.doesNotMatch(
-      fonte,
-      /LEGAL_ENTITY\.taxId/,
-      `${rota}/page.tsx usa taxId direto — use maskedTaxId()`,
-    );
+  // fornece o numero inteiro a quem pedir. O repositorio e publico, entao o
+  // arquivo conta como pagina: o valor guardado ja e o que se mostra.
+  const fonte = readFileSync(path.join(process.cwd(), "src", "lib", "legal.ts"), "utf8");
+  for (const texto of [controllerLine(), controllerSentence(), fonte]) {
+    assert.doesNotMatch(texto, CPF_INTEIRO);
   }
 });
 
 test("a mascara preserva o miolo e esconde as pontas", () => {
-  const mascarado = maskedTaxId();
+  const mascarado = LEGAL_ENTITY.taxId;
 
   assert.match(mascarado, /^\*\*\*\./, "os tres primeiros digitos precisam sumir");
   assert.match(mascarado, /-\*\*$/, "os digitos verificadores precisam sumir");
