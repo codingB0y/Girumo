@@ -15,7 +15,7 @@ const CAMPANHA = "11111111-1111-4111-8111-111111111111";
 const PRODUTO = (sku: string, nome: string, over: Partial<ProdutoDoEditor> = {}) =>
   ({
     sku, nome, slug: nome.toLowerCase().replaceAll(" ", "-"), preco: 100, precoPromocional: null, temEstoque: true, categoria: null,
-    fotos: [], vitrine: { visivel: true }, ...over,
+    fotos: [], vitrine: { visivel: true, nome: null, fotos: [] }, ...over,
   }) as ProdutoDoEditor;
 
 const FORM: Formulario = {
@@ -270,7 +270,7 @@ test("produtos: catálogo grande desenha 50 por vez", () => {
 test("prévia da página de produto: uma opção por produto visível, com o nome sem a variação", () => {
   const sku = (id: string, produto: string, nome: string, o: Record<string, unknown> = {}) =>
     ({ sku: id, produto, nome, slug: `p-${produto}`, preco: 10, precoPromocional: null, temEstoque: true, fotos: [], categoria: null, ativo: true,
-      vitrine: { resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null }, ...o }) as ProdutoDoEditor;
+      vitrine: { resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null, nome: null, fotos: [] }, ...o }) as ProdutoDoEditor;
   const lista = [sku("1", "9", "Kit Alfa P"), sku("2", "9", "Kit Alfa M"), sku("3", "8", "Kit Beta"), sku("4", "7", "Kit Fora", { ativo: false })];
   assert.deepEqual(produtosDaPrevia(lista), [{ slug: "p-9", nome: "Kit Alfa" }, { slug: "p-8", nome: "Kit Beta" }]);
   assert.deepEqual(produtosDaPrevia(null), []);

@@ -58,7 +58,7 @@ test("leitura por SKUs: ProdutoNaPagina, na ordem pedida, sem custo mesmo se o b
   assert.deepEqual(r[1], {
     sku: "101", produto: "11", nome: "Conjunto Exemplo - P", slug: "conjunto-exemplo", preco: 100, precoPromocional: null,
     temEstoque: true, fotos: [{ url: "https://images.yampi.me/a.jpg", alt: "Conjunto" }], categoria: "Conjuntos",
-    vitrine: { resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null },
+    vitrine: { resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null, nome: null, fotos: [] },
   });
   assert.equal(pedidos[0].url.searchParams.get("sku_id"), "in.(102,101,999)");
 });
@@ -234,4 +234,41 @@ test("situação por slug, para os avisos de botão: só da loja, e slug torto n
   preparar();
   assert.equal((await situacaoDosSlugs("loja-a", [])).size, 0);
   assert.equal(pedidos.length, 0);
+});
+
+const FOTO = "dGVuYW50L2ZvdG8uanBn";
+
+test("fotos próprias entram no lugar das da Yampi na página; a tela Produtos recebe as da Yampi", async () => {
+  preparar([linha({ showcase: { fotos: [FOTO] } })]);
+  assert.deepEqual((await listarProdutosDaPagina("loja-a", ["101"]))[0].fotos, [{ url: `/api/p/media/${FOTO}`, alt: "" }]);
+  preparar([linha({ showcase: { fotos: [FOTO] } })]);
+  assert.equal((await listarProdutosDoPainel("loja-a", { verCusto: false }))[0].fotos[0].url, "https://images.yampi.me/a.jpg");
+});
+
+test("sacola: nome próprio com a variação ao lado só quando o produto tem mais de uma; foto própria", async () => {
+  const showcase = { nome: "Lua", fotos: [FOTO] };
+  const irmaos = [{ sku_id: 101, product_id: 11, name: "Conjunto Exemplo - P" }, { sku_id: 102, product_id: 11, name: "Conjunto Exemplo - M" }];
+  preparar([linha({ showcase })], irmaos);
+  const [item] = await listarItensDoCarrinho("loja-a", ["101"]);
+  assert.equal(item.nome, "Lua · P");
+  assert.equal(item.foto, `/api/p/media/${FOTO}`);
+  semCusto(item);
+  preparar([linha({ showcase })], irmaos.slice(0, 1));
+  assert.equal((await listarItensDoCarrinho("loja-a", ["101"]))[0].nome, "Lua");
+  // Sem nome próprio não há leitura a mais.
+  preparar([linha()]);
+  assert.equal((await listarItensDoCarrinho("loja-a", ["101"]))[0].nome, "Conjunto Exemplo - P");
+  assert.equal(pedidos.length, 1);
+});
+
+test("atualização: tamanho novo herda o nome próprio e as fotos dos irmãos", async () => {
+  preparar([irmao(101, { nome: "Lua", fotos: [FOTO] })]);
+  await gravarProdutos("loja-a", [lida(102)]);
+  assert.deepEqual(gravadas().get(102), lerVitrine({ nome: "Lua", fotos: [FOTO] }));
+});
+
+test("produto pelo endereço: foto própria de uma variação vale para as outras", async () => {
+  preparar([linha({ showcase: { fotos: [FOTO] } }), linha({ sku_id: 102 })]);
+  const achado = await lerProdutoPorSlug("loja-a", "conjunto-exemplo");
+  assert.deepEqual(achado!.skus.map((s) => s.fotos[0].url), [`/api/p/media/${FOTO}`, `/api/p/media/${FOTO}`]);
 });

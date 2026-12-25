@@ -6,7 +6,7 @@ import {
   vitrineDoProduto, type Variacao,
 } from "./tela";
 
-const VITRINE = { resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null };
+const VITRINE = { resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null, nome: null, fotos: [] };
 const sku = (n: number, o: Partial<Variacao> = {}): Variacao => ({
   sku: String(n), produto: "11", nome: `Conjunto Exemplo - ${n}`, slug: "conjunto-exemplo", preco: 100, precoPromocional: null,
   temEstoque: true, fotos: [], categoria: null, vitrine: VITRINE, ativo: true, estoque: 3, temLink: true, atualizadoEm: "2026-12-20T10:00:00Z", ...o,

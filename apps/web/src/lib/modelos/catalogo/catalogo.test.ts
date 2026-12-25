@@ -10,7 +10,7 @@ import type { Conteudo, Marca, ModoDaPagina, ProdutoNaPagina, Vitrine } from "..
 import { modeloCatalogo } from "./index";
 import { agruparPorProduto, nomeDoProduto, reais, valorEmReais } from "./produtos";
 
-const VITRINE: Vitrine = { resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null };
+const VITRINE: Vitrine = { resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null, nome: null, fotos: [] };
 const produto = (sku: string, o: Partial<ProdutoNaPagina> = {}): ProdutoNaPagina => ({
   sku, produto: sku, nome: `Kit Exemplo ${sku}`, slug: `kit-exemplo-${sku}`, preco: 100, precoPromocional: null, temEstoque: true,
   fotos: [{ url: `https://loja-exemplo.com.br/${sku}.jpg`, alt: `Kit ${sku}` }], categoria: "Conjuntos", vitrine: VITRINE, ...o,
