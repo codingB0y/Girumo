@@ -27,7 +27,7 @@ const skusDe = (c: Conteudo | ItemDeLista, campo: string): string[] => {
 export function prateleirasDaLoja(conteudo: Conteudo, escondidas: readonly string[]): PrateleiraDaLoja[] {
   const principal = {
     id: ID_DA_PRINCIPAL,
-    nome: textoCru(conteudo, "destaque_menu") || textoCru(conteudo, "destaque_titulo"),
+    nome: textoCru(conteudo, "destaque_bolha") || textoCru(conteudo, "destaque_menu") || textoCru(conteudo, "destaque_titulo"),
     skus: skusDe(conteudo, "destaque_produtos"),
   };
   const demais = prateleirasEscritas(conteudo).map(({ id, de }) => ({

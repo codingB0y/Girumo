@@ -250,16 +250,17 @@ test("a foto publicada vem com a loja; sem publicação é null", async () => {
 test("a Loja no ar: só os campos das prateleiras, sempre com a loja", async () => {
   tabelas = {
     [`GET ${PAGINAS}`]: [{
-      path: "/loja", escondidas: [], versao_do_modelo: 1, destaque_menu: "Mais levados", destaque_titulo: null, destaque_produtos: ["a"], prateleiras: null,
+      path: "/loja", escondidas: [], versao_do_modelo: 1, destaque_menu: "Mais levados", destaque_titulo: null, destaque_produtos: ["a"], prateleiras: null, destaque_bolha: "Levados",
     }],
   };
   assert.deepEqual(await lojaNoAr(LOJA), {
-    caminho: "/loja", escondidas: [], versaoDoModelo: 1, conteudo: { destaque_menu: "Mais levados", destaque_produtos: ["a"] },
+    caminho: "/loja", escondidas: [], versaoDoModelo: 1, conteudo: { destaque_menu: "Mais levados", destaque_produtos: ["a"], destaque_bolha: "Levados" },
   });
   const [c] = chamadas;
   assert.equal(filtro(c, "tenant_id"), "eq.loja-a");
   assert.equal(filtro(c, "model"), "eq.loja");
   assert.equal(filtro(c, "status"), "eq.no_ar");
+  assert.match(filtro(c, "select")!, /destaque_bolha:published->conteudo->destaque_bolha/);
   assert.doesNotMatch(filtro(c, "select")!, /(^|,)published(,|$)/);
   tabelas = { [`GET ${PAGINAS}`]: [] };
   assert.equal(await lojaNoAr(LOJA), null);

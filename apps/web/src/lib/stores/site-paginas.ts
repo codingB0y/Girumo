@@ -287,7 +287,7 @@ export async function blogNoAr(tenantId: string): Promise<FotoPublicada | null> 
 }
 
 /** Os campos das prateleiras da Loja: o resto da página nunca é lido para listá-las. */
-const CAMPOS_DAS_PRATELEIRAS = ["destaque_menu", "destaque_titulo", "destaque_produtos", "prateleiras"] as const;
+const CAMPOS_DAS_PRATELEIRAS = ["destaque_bolha", "destaque_menu", "destaque_titulo", "destaque_produtos", "prateleiras"] as const;
 const COLUNAS_DAS_PRATELEIRAS = [
   "path", "escondidas:published->escondidas", "versao_do_modelo:published->versao_do_modelo",
   ...CAMPOS_DAS_PRATELEIRAS.map((c) => `${c}:published->conteudo->${c}`),

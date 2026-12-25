@@ -315,6 +315,16 @@ test("Loja no ar com duas prateleiras à venda: nome, quantidade e link na altur
   assert.deepEqual(problemasDoHtml(html), []);
 });
 
+test("destaque_bolha dá o nome da prateleira principal no bloco; vazio, vale o de hoje", () => {
+  const nomes = (destaque_bolha?: string) => {
+    const loja = { ...LOJA_NO_AR, conteudo: { ...LOJA_NO_AR.conteudo, ...(destaque_bolha === undefined ? {} : { destaque_bolha }) } };
+    return itensDoBloco(desenhar({ loja, mapa: COM_LOJA, produtos: DA_LOJA })).map((i) => i[1]);
+  };
+  assert.equal(nomes("Queridos da {loja}")[0], "Queridos da Loja Exemplo");
+  assert.equal(nomes("")[0], "Mais levados");
+  assert.equal(nomes()[0], "Mais levados");
+});
+
 test("as prateleiras valem mesmo sem a página de catálogo no ar", () => {
   const mapa = { paginas: { "/": "no_ar", "/loja": "no_ar" }, redirecionamentos: {} } as const;
   assert.equal(itensDoBloco(desenhar({ loja: LOJA_NO_AR, mapa, produtos: DA_LOJA })).length, 3);

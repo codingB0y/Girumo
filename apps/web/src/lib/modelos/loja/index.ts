@@ -532,6 +532,7 @@ export const modeloLoja: Modelo = {
         campo("destaque_olho", "Linha de cima", 50),
         campo("destaque_titulo", "Título", 50),
         campo("destaque_menu", "Nome no menu", 40),
+        { ...campo("destaque_bolha", "Nome curto no Início", 24), ajuda: "No bloco de categorias da página inicial. Vazio: o nome no menu." },
         campo("texto", "Texto", 160),
         produtos("destaque_produtos", "Produtos", 60),
       ],
