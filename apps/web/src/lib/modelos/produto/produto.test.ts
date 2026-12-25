@@ -281,3 +281,8 @@ test("a prévia sem catálogo mostra parecidos de exemplo; no ar, nunca", () => 
   const html = secao(corpo({ produtos: [], modo: "previa", filho: null, conteudo: BASE }), "parecidos");
   assert.equal([...html.matchAll(/<li>/g)].length, 2);
 });
+
+test("rodapé: o link para o catálogo é o mesmo da Loja, e sem o texto não aparece", () => {
+  assert.match(corpo({ conteudo: { ...BASE, rodape_catalogo: "Ver o catálogo" } }), /<p class="rodape-link"><a href="\/s\/loja-a\/catalogo">Ver o catálogo<\/a><\/p>/);
+  assert.doesNotMatch(corpo(), /rodape-link/);
+});

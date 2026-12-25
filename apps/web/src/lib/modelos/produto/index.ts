@@ -534,6 +534,7 @@ const PARTES: readonly Parte[] = [
     campos: [
       { ...t("nota_preco", "Observação sobre preços", 300, { opcional: true, linhas: 2 }), ajuda: "{preco} é o do produto." },
       t("razao_social", "Razão social", 120),
+      { ...t("rodape_catalogo", "Link para o catálogo", 40), ajuda: "Aparece no fim da página quando o catálogo está no ar." },
     ],
   },
   DA_LOJA("gaveta"),

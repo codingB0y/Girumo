@@ -67,6 +67,7 @@ button{font:inherit;color:inherit}
 footer{padding:22px 0 calc(104px + env(safe-area-inset-bottom,0px));background:var(--noite);color:color-mix(in srgb,var(--claro) 75%,transparent);font-size:12.5px;line-height:1.5}
 footer p{margin:0 0 6px}
 footer a{color:var(--claro)}
+footer .rodape-link a{display:inline-flex;align-items:center;min-height:44px}
 .player{--claro:#fff;width:100%;max-width:520px;height:100%;max-height:100dvh;margin:auto;padding:0;border:0;background:#0B1626;color:#fff}
 .player:popover-open{display:flex;flex-direction:column}
 .player::backdrop{background:rgb(4 10 20 / .92)}

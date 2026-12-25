@@ -428,10 +428,12 @@ export function rodape(c: ContextoDaPagina, trocas: Trocas): string {
       return c.modo === "previa" || !href ? `<a>${escapeHtml(p.nome)}</a>` : `<a href="${escapeHtml(href)}">${escapeHtml(p.nome)}</a>`;
     })
     .join(" · ");
+  const catalogo = texto(c.conteudo, "rodape_catalogo");
   const linhas = [
     tag("p", ' class="nota-preco"', frase(c, "nota_preco", trocas)),
     tag("p", "", [razao ? escapeHtml(razao) : "", trocas.cnpj ? `CNPJ ${trocas.cnpj}` : ""].filter(Boolean).join(" · ")),
     tag("p", "", escapeHtml(c.marca.endereco ?? "")),
+    tag("p", ' class="rodape-link"', catalogo ? ancora(c, { tipo: "pagina", caminho: "/catalogo" }, {}, catalogo) : ""),
     tag("p", "", politicas),
   ].join("");
   return parte(c, "rodape", { tag: "footer" }, `<div class="in">${linhas}</div>`);
@@ -617,6 +619,7 @@ export const modeloLoja: Modelo = {
       campos: [
         { ...campo("nota_preco", "Observação sobre preços", 300, { opcional: true, linhas: 2 }), ajuda: "{menor}, {menor_nome}, {menor_total} e {menor_prateleiras} são calculados." },
         campo("razao_social", "Razão social", 120),
+        { ...campo("rodape_catalogo", "Link para o catálogo", 40), ajuda: "Aparece no fim da página quando o catálogo está no ar." },
       ],
     },
     PARTE_DA_GAVETA,
