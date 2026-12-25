@@ -44,7 +44,7 @@ function pagina(modelo = "grupo-vip", titulo = "Moda na {loja}"): PaginaLida {
     modelo,
     publicada: { conteudo: { titulo, botao: { tipo: "grupo", campanha: CAMPANHA } }, escondidas: [], versaoDoModelo: 1 },
     busca: { titulo: "Atacado", descricao: "Peças", imagem: "abc", indexar: true },
-    grupos: { [CAMPANHA]: "vip-atacado" },
+    grupos: { [CAMPANHA]: "vip-da-loja" },
   };
 }
 
@@ -166,7 +166,7 @@ test("a página abre no endereço da Girumo, com nonce, noindex e fora de cache 
   assert.match(html, /<title>Atacado<\/title>/);
   // A loja pediu para indexar, mas em girumo.com.br é sempre noindex.
   assert.match(html, /<meta name="robots" content="noindex">/);
-  assert.match(html, /href="\/r\/vip-atacado"/);
+  assert.match(html, /href="\/r\/vip-da-loja"/);
   assert.match(html, /data-girumo="gs_0123456789abcdef"/);
   assert.deepEqual(problemasDoHtml(html), []);
 });

@@ -375,7 +375,7 @@ test("chegada de anúncio: o corpo inteiro", async () => {
     c.deps,
   );
   assert.ok(visita);
-  visita.registrar([{ tipo: "grupo", rotulo: "Moda Kids 2", produto: "Vestido", valor: 10 }]);
+  visita.registrar([{ tipo: "grupo", rotulo: "Grupo da loja 2", produto: "Vestido", valor: 10 }]);
   assert.equal(c.corpos.length, 0, "nada antes da resposta");
   await c.rodar();
 
@@ -423,7 +423,7 @@ test("chegada de anúncio: o corpo inteiro", async () => {
         at: AGORA.toISOString(),
         host: GIRUMO,
         path: "/r/vip",
-        label: "Moda Kids 2",
+        label: "Grupo da loja 2",
         product: "Vestido",
         value: 10,
       },
