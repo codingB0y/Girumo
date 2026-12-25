@@ -34,10 +34,11 @@ type Destinos = {
 const SEM_GRUPO = "Essa campanha está sem link ativo. Escolha outra ou ative o link dela.";
 
 /** Por que o que está preenchido não leva a lugar nenhum; null = leva (ou o campo não aponta para nada). */
-function semDestino(campo: Campo, valor: unknown, d: Destinos): string | null {
+function semDestino(campo: Campo, valor: unknown, d: Destinos & { modelo: Modelo }): string | null {
   if (!valor) return null;
-  // Quiz: a quantidade de um pedido é texto livre, e o que não for número tiraria a indicação do ar.
-  if (campo.tipo === "texto" && campo.id === "quantidade") {
+  // Só no quiz `quantidade` é o número de um pedido, e o que não for número tiraria a indicação do ar. Nos outros
+  // modelos o campo de mesmo nome é uma frase do cartão ("50 conjuntos").
+  if (d.modelo.id === "quiz" && campo.id === "quantidade") {
     return /^\s*([1-9]\d?)?\s*$/.test(valor as string) ? null : "Escreva só o número, de 1 a 99.";
   }
   if (campo.tipo === "campanha") return Object.hasOwn(d.grupos, valor as string) ? null : SEM_GRUPO;
