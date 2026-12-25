@@ -12,6 +12,9 @@ g-v[hidden]{display:none}
 .hero{background:var(--azul);color:var(--claro);padding:8px 0 24px;overflow:hidden}
 .status{display:flex;align-items:center;gap:8px;min-height:34px;margin:0 0 8px;font-size:13px;line-height:1.3;color:color-mix(in srgb,var(--claro) 92%,transparent)}
 .status i{flex:none;width:8px;height:8px;border-radius:50%;background:var(--mostarda)}
+.status.espera{visibility:hidden}
+.status.vivo i{background:var(--laranja);animation:pulso 1.8s infinite}
+@keyframes pulso{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--laranja) 75%,transparent)}70%{box-shadow:0 0 0 9px color-mix(in srgb,var(--laranja) 0%,transparent)}100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--laranja) 0%,transparent)}}
 .vitrine{display:grid;grid-template-columns:46% minmax(0,1fr);gap:14px;align-items:start}
 .pendura{position:relative;padding-top:22px;transform:rotate(1.5deg);transform-origin:50% 0;filter:drop-shadow(0 16px 18px rgb(8 22 40 / .35));animation:balanca 1.4s var(--ease) .1s both}
 .pendura:only-child{grid-column:1/-1;width:min(100%,300px);justify-self:center}

@@ -346,10 +346,18 @@ function fatos(c: ContextoDaPagina, marcas: Trocas): string {
 
 function capa(c: ContextoDaPagina, p: Produto | null, marcas: readonly Trocas[], daPagina: Trocas): string {
   if (!p) return parte(c, "capa", { tag: "section", classe: "hero" }, `<div class="in">${acabou(c)}</div>`);
+  // As frases de quem viu vão guardadas na linha de quem tem estoque: o script troca quando o número chega. Sem a
+  // etiqueta (Jornada desligada, prévia) não há o que contar, e a página não muda.
+  const contados = !c.contaVisitas ? "" : (["agora", "hoje"] as const)
+    .map((q) => (texto(c.conteudo, `status_${q}`) ? ` data-${q}="${texto(c.conteudo, `status_${q}`)}"` : ""))
+    .join("");
   // Do tamanho esgotado não se diz que está pronto para sair: sem texto para ele, a linha some.
   const status = porSku(p, (i) => {
-    const dito = texto(c.conteudo, p.skus[i]!.temEstoque ? "status" : "status_esgotado");
-    return dito ? `<p class="status"><i aria-hidden="true"></i><span>${dito}</span></p>` : "";
+    const temEstoque = p.skus[i]!.temEstoque;
+    const dito = texto(c.conteudo, temEstoque ? "status" : "status_esgotado");
+    const frases = temEstoque ? contados : "";
+    // Sem linha escrita, o lugar fica guardado: a frase que chega depois não empurra a página.
+    return dito || frases ? `<p class="status${dito ? "" : " espera"}"${frases}><i aria-hidden="true"></i><span>${dito}</span></p>` : "";
   });
   const nota = porSku(p, (i) => {
     const sku = p.skus[i]!;
@@ -552,6 +560,14 @@ const PARTES: readonly Parte[] = [
     id: "capa", nome: "Começo da página",
     campos: [
       t("status", "Linha de cima", 70, PROMESSA),
+      {
+        ...t("status_agora", "Linha de cima com gente olhando", 80),
+        ajuda: "{n} é o número, contado pela Girumo. Aparece a partir de 3 pessoas na última meia hora. Vazio: a linha não muda.",
+      },
+      {
+        ...t("status_hoje", "Linha de cima com o movimento do dia", 80),
+        ajuda: "{n} é o número, contado pela Girumo. Aparece a partir de 10 pessoas no dia. Vazio: a linha não muda.",
+      },
       t("video_titulo", "Nome do vídeo", 30),
       t("video_nota", "Ao lado da duração do vídeo", 30),
       t("etiqueta_total", "Antes do preço total na etiqueta", 30),

@@ -268,6 +268,8 @@ export type ContextoDaPagina = {
   /** O endereço inteiro desta página; null na prévia e na galeria. */
   url: string | null;
   datas: DatasDoArtigo | null;
+  /** A etiqueta da Jornada está nesta página. */
+  contaVisitas?: boolean;
 };
 
 /** O que se lê da Loja publicada: o caminho dela e só os campos das prateleiras. */
