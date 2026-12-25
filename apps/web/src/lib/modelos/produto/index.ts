@@ -21,7 +21,7 @@ import {
 import { gavetaCompleta, SCRIPT_DA_GAVETA } from "../loja/gaveta";
 import { ICONE_DA_SACOLA } from "../loja/icones";
 import { guardarVisto, SCRIPT_DO_PRODUTO } from "../loja/visto";
-import { ancora, imagemDaFoto, imagemDoProduto, itens, parte, texto, textoCru, videoDoCampo } from "../partes";
+import { ancora, imagemDaFoto, imagemDoProduto, itens, ligado, parte, texto, textoCru, videoDoCampo } from "../partes";
 import { precoDeVenda } from "../sacola/conferir";
 import { comprar, freteDasOpcoes } from "../sacola/marcacao";
 import { SCRIPT_DA_SACOLA } from "../sacola/script.gerado";
@@ -41,7 +41,7 @@ type Produto = {
   posicoes: ReadonlyMap<string, number>;
 };
 
-function produtoDaPagina(c: ContextoDaPagina): Produto | null {
+export function produtoDaPagina(c: ContextoDaPagina): Produto | null {
   let skus = c.filho ? c.produtos.filter((p) => p.slug === c.filho) : c.produtos.filter((p) => p.produto === c.produtos[0]?.produto);
   const exemplo = !skus.length && !c.filho && c.modo === "previa";
   if (exemplo) skus = [PRODUTO_DE_EXEMPLO];
@@ -56,6 +56,20 @@ function produtoDaPagina(c: ContextoDaPagina): Produto | null {
   return { skus, cartao: agruparPorProduto(skus)[0]!, marcado, extras, exemplo, posicoes };
 }
 
+const palavraEscrita = (e: ItemDeLista): ItemDeLista => ({
+  nome_um: textoCru(e, "nome_um").trim(),
+  nome_varias: textoCru(e, "nome_varias").trim(),
+  feminino: ligado(e, "feminino"),
+});
+
+/** Como chamar o que vem no produto. Sem o singular, é "peça": o plural sozinho não diz o gênero. */
+function palavra(extra: ItemDeLista): { um: string; varias: string; feminino: boolean } {
+  const { nome_um: um, nome_varias: varias, feminino } = palavraEscrita(extra) as { nome_um: string; nome_varias: string; feminino: boolean };
+  return um ? { um, varias: varias || `${um}s`, feminino } : { um: "peça", varias: "peças", feminino: true };
+}
+
+const ordinal = (n: number, feminino: boolean) => `${n}${feminino ? "ª" : "º"}`;
+
 /**
  * O que a loja disse de cada SKU; o texto que faltar, de outra variação do produto. As peças nunca: senão o preço por
  * peça sairia errado.
@@ -65,9 +79,18 @@ function extrasDe(c: ContextoDaPagina, skus: readonly ProdutoNaPagina[], posicoe
   const deles = skus.map((p) => lista[posicoes.get(p.sku) ?? -1] ?? {});
   const emprestado = (nome: string) => deles.reduce((achado, e) => achado || textoCru(e, nome), "");
   const [unidade, chamada, revenda, duracao] = ["unidade", "chamada", "revenda", "duracao"].map(emprestado) as [string, string, string, string];
+  // O nome no singular, no plural e o gênero andam juntos: vêm todos da mesma variação. Só o plural não é um nome.
+  const nomeada = (e: ItemDeLista) => Boolean(textoCru(e, "nome_um").trim());
+  const deOutra = deles.find(nomeada);
+  const embaixo = (e: ItemDeLista) => textoCru(e, "unidade") || unidade || textoCru(c.conteudo, "unidade");
+  // O jeito curto é de um "embaixo do preço": só serve a quem mostra o mesmo.
+  const daCurta = deles.find((e) => textoCru(e, "unidade_curta"));
+  const curtaPara = (e: ItemDeLista) => (daCurta && embaixo(daCurta) === embaixo(e) ? textoCru(daCurta, "unidade_curta") : "");
   return deles.map((e) => ({
+    ...palavraEscrita(nomeada(e) ? e : (deOutra ?? e)),
+    unidade_curta: textoCru(e, "unidade_curta") || curtaPara(e),
     pecas: textoCru(e, "pecas"),
-    unidade: textoCru(e, "unidade") || unidade || textoCru(c.conteudo, "unidade"),
+    unidade: embaixo(e),
     chamada: textoCru(e, "chamada") || chamada,
     revenda: textoCru(e, "revenda") || revenda,
     duracao: textoCru(e, "duracao") || duracao,
@@ -81,10 +104,10 @@ const centavos = (n: number) => Math.round(n * 100);
 const noKit = (p: Produto, i: number) => (p.skus[i]!.vitrine.noKit.length ? p.skus[i]!.vitrine.noKit : p.cartao.vitrine.noKit);
 const idades = (p: Produto, i: number) => p.skus[i]!.vitrine.idades ?? p.cartao.vitrine.idades ?? "";
 const selo = (p: Produto, i: number) => p.skus[i]!.vitrine.selo ?? p.cartao.vitrine.selo ?? "";
-const resumo = (p: Produto, i: number) => p.skus[i]!.vitrine.resumo ?? p.cartao.vitrine.resumo ?? "";
+export const resumo = (p: Produto, i: number) => p.skus[i]!.vitrine.resumo ?? p.cartao.vitrine.resumo ?? "";
 
-/** As marcas de um SKU, já escapadas. Sem valor, "" (e o texto que a cita some). */
-function marcasDo(c: ContextoDaPagina, p: Produto, i: number): Trocas {
+/** As marcas de um SKU, sem escapar. Sem valor, "" (e o texto que a cita some). */
+export function valoresDasMarcas(c: ContextoDaPagina, p: Produto, i: number): Trocas {
   const sku = p.skus[i]!;
   const extra = p.extras[i]!;
   const total = precoDeVenda(sku);
@@ -95,13 +118,22 @@ function marcasDo(c: ContextoDaPagina, p: Produto, i: number): Trocas {
   const vale = porPeca > 0 && revenda > porPeca;
   const pagaEm = vale ? Math.ceil(centavos(total) / centavos(revenda)) : 0;
   const cnpj = c.marca.cnpj?.replace(/^(.{2})(.{3})(.{3})(.{4})(.{2})$/, "$1.$2.$3/$4-$5");
+  const { um, varias, feminino } = palavra(extra);
+  const unidade = textoCru(extra, "unidade");
   return {
-    loja: escapeHtml(c.marca.nome || "nossa loja"),
-    produto: escapeHtml(p.cartao.nome),
-    kit: escapeHtml(noKit(p, i).join(", ")),
-    idades: escapeHtml(idades(p, i)),
+    loja: c.marca.nome || "nossa loja",
+    produto: p.cartao.nome,
+    kit: noKit(p, i).join(", "),
+    idades: idades(p, i),
     pecas: pecas ? String(pecas) : "",
-    unidade: texto(extra, "unidade"),
+    unidade,
+    cada: textoCru(extra, "unidade_curta") || unidade,
+    um,
+    varias,
+    ordinal: pagaEm ? ordinal(pagaEm, feminino) : "",
+    no: feminino ? "na" : "no",
+    do: feminino ? "da" : "do",
+    os_outros: feminino ? "as outras" : "os outros",
     preco_peca: porPeca ? dinheiro(porPeca) : "",
     preco: dinheiro(total),
     total: dinheiro(total),
@@ -110,9 +142,13 @@ function marcasDo(c: ContextoDaPagina, p: Produto, i: number): Trocas {
     paga_em: pagaEm ? String(pagaEm) : "",
     sobram: pagaEm && pecas > pagaEm ? String(pecas - pagaEm) : "",
     lucro: vale ? dinheiro((centavos(revenda) * pecas - centavos(total)) / 100) : "",
-    cnpj: escapeHtml(cnpj ?? ""),
+    cnpj: cnpj ?? "",
   };
 }
+
+/** As mesmas, escapadas: é como entram no HTML. */
+const marcasDo = (c: ContextoDaPagina, p: Produto, i: number): Trocas =>
+  Object.fromEntries(Object.entries(valoresDasMarcas(c, p, i)).map(([k, v]) => [k, escapeHtml(v)]));
 
 /**
  * O que um pedaço mostra em cada SKU: se for igual em todos, sai uma vez; senão, uma cópia por SKU, só a marcada à vista.
@@ -221,10 +257,20 @@ function capaDo(c: ContextoDaPagina, p: Produto): string {
   return fotos.every((u) => u === fotos[0]) ? desenhar(fotos[0]!, p.marcado) : porSku(p, (i) => desenhar(fotos[i]!, i));
 }
 
+/** "50 conjuntos" na etiqueta, com as peças e o nome no plural escritos; senão "", e vale o texto do kit. */
+function quantos(p: Produto, i: number): string {
+  const extra = p.extras[i]!;
+  const pecas = pecasDe(textoCru(extra, "pecas"));
+  const varias = textoCru(extra, "nome_varias");
+  // Uma peça só pede o singular: sem ele, vale o texto do kit.
+  const nome = pecas === 1 ? textoCru(extra, "nome_um") : varias;
+  return pecas && varias && nome ? `${pecas} ${escapeHtml(nome)}` : "";
+}
+
 function etiqueta(c: ContextoDaPagina, p: Produto, marcas: readonly Trocas[]): string {
   const rotulo = porSku(p, (i) => (selo(p, i) ? `<p class="selo">${escapeHtml(selo(p, i))}</p>` : ""));
   const linhas = porSku(p, (i) => {
-    const t = [marcas[i]!.kit, marcas[i]!.idades].filter(Boolean).join("<br>");
+    const t = [quantos(p, i) || marcas[i]!.kit, marcas[i]!.idades].filter(Boolean).join("<br>");
     return t ? `<p class="qtd">${t}</p>` : "";
   });
   const preco = porSku(p, (i) => {
@@ -343,11 +389,20 @@ function conta(c: ContextoDaPagina, p: Produto, marcas: readonly Trocas[], daPag
   const olho = frase(c, "conta_olho", daPagina);
   const numero = (classe: string, rotulo: string, valor: string) =>
     valor ? `<div${classe}><small>${rotulo}</small><b>${valor}</b></div>` : "";
-  const peca = texto(c.conteudo, "conta_peca");
+  // A palavra da página é "peça"; trocada por outra, sem palavra no produto, o número segue no masculino.
+  const daPaginaCrua = textoCru(c.conteudo, "conta_peca").trim();
+  const quandoSePaga = (i: number) => {
+    const n = Number(marcas[i]!.paga_em);
+    if (!n) return "";
+    const extra = p.extras[i]!;
+    if (textoCru(extra, "nome_um")) return `${marcas[i]!.ordinal} <em>${marcas[i]!.um}</em>`;
+    return `${ordinal(n, !daPaginaCrua || daPaginaCrua.toLowerCase() === "peça")} <em>${escapeHtml(daPaginaCrua)}</em>`;
+  };
+  const rotuloDo = (nome: string) => porSku(p, (i) => frase(c, nome, marcas[i]!));
   return parte(c, "conta", { tag: "section", classe: "sec conta" },
     `<div class="in">${olho ? `<span class="olho">${olho}</span>` : ""}${tag("h2", "", frase(c, "conta_titulo", daPagina))}${tag("p", ' class="lead"', frase(c, "conta_texto", daPagina))}` +
-    `<div class="numeros">${numero("", texto(c.conteudo, "conta_sobra"), porSku(p, (i) => marcas[i]!.sobra!))}` +
-    `${numero("", texto(c.conteudo, "conta_paga"), porSku(p, (i) => (marcas[i]!.paga_em ? `${marcas[i]!.paga_em}º <em>${peca}</em>` : "")))}` +
+    `<div class="numeros">${numero("", rotuloDo("conta_sobra"), porSku(p, (i) => marcas[i]!.sobra!))}` +
+    `${numero("", rotuloDo("conta_paga"), porSku(p, quandoSePaga))}` +
     `${numero(' class="alta"', texto(c.conteudo, "conta_lucro"), porSku(p, (i) => marcas[i]!.lucro!))}</div>` +
     `${porSku(p, (i) => tag("p", ' class="nota"', frase(c, "conta_nota", marcas[i]!)))}</div>`);
 }
@@ -493,6 +548,10 @@ const PARTES: readonly Parte[] = [
         { id: "produto", nome: "Produto", tipo: "produtos", min: 1, max: 1, papel: "dados" },
         t("pecas", "Quantas peças vêm", 6),
         t("unidade", "Embaixo do preço por peça", 30),
+        { ...t("unidade_curta", "O mesmo, em jeito curto", 20), ajuda: "Ex.: cada. Aparece no lugar de {cada}." },
+        { ...t("nome_um", "O que vem, no singular", 40), ajuda: "Ex.: conjunto. Sem nada aqui, a página diz “peça”." },
+        { ...t("nome_varias", "O que vem, no plural", 40), ajuda: "Ex.: conjuntos." },
+        { id: "feminino", nome: "É palavra feminina (uma, na)", tipo: "liga", opcional: true, ajuda: "Ligue para calça, blusa ou peça." },
         t("chamada", "Para quem é", 160),
         t("revenda", "Preço de revenda sugerido, por peça", 20),
         t("duracao", "Duração do vídeo", 8),
@@ -516,11 +575,11 @@ const PARTES: readonly Parte[] = [
       t("conta_olho", "Linha de cima", 40),
       t("conta_titulo", "Título", 80),
       t("conta_texto", "Texto", 160, PROMESSA),
-      t("conta_sobra", "Nome do que sobra por peça", 40),
-      t("conta_paga", "Nome de quando se paga", 40),
+      { ...t("conta_sobra", "Nome do que sobra por peça", 40), ajuda: "{um} é o que vem no produto." },
+      { ...t("conta_paga", "Nome de quando se paga", 40), ajuda: "{no} vira “no” ou “na”." },
       t("conta_peca", "A palavra da peça", 20),
       t("conta_lucro", "Nome do lucro", 40),
-      { ...t("conta_nota", "Observação", 200, PROMESSA), ajuda: "{paga_em} e {sobram} são calculados." },
+      { ...t("conta_nota", "Observação", 200, PROMESSA), ajuda: "{ordinal} (23º ou 23ª) e {sobram} são calculados. {um}, {varias}, {no}, {do} e {os_outros} seguem a palavra do produto." },
     ],
   },
   DA_LOJA("loja"),

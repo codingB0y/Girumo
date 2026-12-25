@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { test } from "node:test";
 
 import { getPublicSiteUrl } from "@/lib/brand";
@@ -126,4 +127,36 @@ test("texto opcional vazio não deixa título vazio nem botão sem nome; vídeo 
   const h = corpo(html(vazio));
   assert.doesNotMatch(h, /<h2><\/h2>|<p class="lead"><\/p>|aria-label=""|<span><\/span>/);
   assert.match(h, /data-video="https:\/\/loja-exemplo\.com\.br\/loja\.mp4"[^>]*>(?:<svg[\s\S]*?<\/svg>)Assistir ao vídeo da loja/);
+});
+
+const topo = (h: string) => /<(header|section)[^>]*class="at-hero[^"]*"[\s\S]*?<\/\1>/.exec(corpo(h))![0];
+
+test("sem a foto larga, o topo sai byte a byte como antes dela", () => {
+  assert.equal(createHash("sha256").update(topo(html(BASE))).digest("hex"), "a0db7690ca8fa98a747133c54adaebb308236e7ab467914775bb795980d0e85a");
+});
+
+test("com a foto larga, a foto cobre o topo: uma imagem só, a larga a partir de 900 px", () => {
+  const h = html({
+    ...comVideo,
+    foto_capa: { midia: "c1", alt: "Loja", foco: { x: 0.2, y: 0.1 } },
+    foto_capa_larga: { midia: "L1", alt: "outra" },
+    placa: "Fica na cidade",
+  });
+  const t = topo(h);
+  assert.doesNotMatch(t, /hero-video/);
+  assert.match(t, /<figure class="capa"><picture><source media="\(min-width:900px\)" srcset="[^"]*L1[^"]*w=1920[^"]*" sizes="[^"]+"><img class="f-20-10 fl-50-30"[^>]*src="[^"]*c1[^>]*fetchpriority="high"[^>]*><\/picture><\/figure><p class="placa">/);
+  assert.equal([...t.matchAll(/<img [^>]*fetchpriority="high"/g)].length, 1);
+  assert.match(h, /\.f-20-10\{object-position:20% 10%\}@media\(min-width:900px\)\{\.fl-50-30\{object-position:50% 30%\}\}/);
+});
+
+test("o foco da foto larga vale no computador, e sem foto de celular a larga serve às duas telas", () => {
+  const com = html({ ...BASE, foto_capa: { midia: "c1", alt: "a" }, foto_capa_larga: { midia: "L1", alt: "b", foco: { x: 1, y: 0.5 } } });
+  assert.match(com, /<img class="fl-100-50"/);
+  const sem = topo(html({ ...BASE, foto_capa: null, foto_capa_larga: { midia: "L1", alt: "b" } }));
+  assert.match(sem, /<img class="fl-50-30"[^>]*src="[^"]*L1/);
+});
+
+test("sem foto de celular, o foco da larga vale nas duas telas", () => {
+  const h = topo(html({ ...BASE, foto_capa: null, foto_capa_larga: { midia: "L1", alt: "b", foco: { x: 1, y: 0.5 } } }));
+  assert.match(h, /<img class="f-100-50 fl-100-50"/);
 });
