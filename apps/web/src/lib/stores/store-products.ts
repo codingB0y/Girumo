@@ -127,10 +127,10 @@ function paraVisitante(l: Linha): ProdutoNaPagina {
 }
 
 /** A variação de cada SKU de produto com nome próprio: é ela que sobra ao lado do nome. */
-async function rotulosDosProprios(tenantId: string, linhas: readonly Linha[]): Promise<Map<string, string>> {
+async function rotulosDosProprios(tenantId: string, linhas: readonly Linha[], soAtivos = true): Promise<Map<string, string>> {
   const produtos = [...new Set(linhas.filter((l) => lerVitrine(l.showcase).nome).map((l) => l.product_id))];
   if (!produtos.length) return new Map();
-  const irmaos = await lerTodas(tenantId, "sku_id, product_id, name", true, produtos);
+  const irmaos = await lerTodas(tenantId, "sku_id, product_id, name", soAtivos, produtos);
   return rotulosDasVariacoes(irmaos.map((l) => ({ sku: String(l.sku_id), produto: String(l.product_id), nome: l.name })));
 }
 
@@ -490,7 +490,7 @@ export async function lerProdutoDoBrinde(
   const comNome = vitrines.find((v) => v.nome);
   const comFotos = vitrines.find((v) => v.fotos.length);
   // Um SKU escolhido leva a variação no nome próprio, como o título da Yampi leva.
-  const variacao = comNome && tipo === "sku" ? (await rotulosDosProprios(tenantId, [escolhido])).get(String(escolhido.sku_id)) : undefined;
+  const variacao = comNome && tipo === "sku" ? (await rotulosDosProprios(tenantId, [escolhido], false)).get(String(escolhido.sku_id)) : undefined;
   return {
     sku: String(escolhido.sku_id),
     nome: comNome

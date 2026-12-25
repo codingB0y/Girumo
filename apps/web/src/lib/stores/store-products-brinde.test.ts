@@ -17,7 +17,10 @@ let linhas: ReturnType<typeof linha>[] = [];
 const postgrest = createServer((req, res) => {
   const url = new URL(req.url ?? "/", "http://postgrest.falso");
   const um = /^eq\.(\d+)$/.exec(url.searchParams.get("sku_id") ?? "")?.[1];
-  const corpo = url.pathname.endsWith("/store_product_sync") ? [] : linhas.filter((l) => !um || l.sku_id === Number(um));
+  const soAtivos = url.searchParams.get("active") === "eq.true";
+  const corpo = url.pathname.endsWith("/store_product_sync")
+    ? []
+    : linhas.filter((l) => (!um || l.sku_id === Number(um)) && (!soAtivos || l.active !== false));
   res.setHeader("Content-Type", "application/json");
   res.end(JSON.stringify(corpo));
 });
@@ -49,5 +52,13 @@ test("nome e foto escritos em um irmão valem para o produto", async () => {
 
 test("brinde de uma variação: o nome próprio leva a variação", async () => {
   linhas = [linha(10, { name: "MEIA EXEMPLO - P", showcase: { nome: "Meia Lua" } }), linha(11, { name: "MEIA EXEMPLO - M" })];
+  assert.equal((await lerProdutoDoBrinde("t", "sku", 10))?.nome, "Meia Lua · P");
+});
+
+test("brinde desativado na Yampi não perde a variação", async () => {
+  linhas = [
+    linha(10, { name: "MEIA EXEMPLO - P", showcase: { nome: "Meia Lua" }, active: false }),
+    linha(11, { name: "MEIA EXEMPLO - M", active: false }),
+  ];
   assert.equal((await lerProdutoDoBrinde("t", "sku", 10))?.nome, "Meia Lua · P");
 });
