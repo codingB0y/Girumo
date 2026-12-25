@@ -20,6 +20,8 @@ const BONS: BlocoRico[] = [
   { tipo: "foto", foto: null, ampliar: true },
   { tipo: "tabela", cabecalho: ["Tamanho", "Preço"], linhas: [["P", "R$ 10"]] },
   { tipo: "produto", sku: "" },
+  { tipo: "produto", sku: "kit-1", quantidade: "10 peças" },
+  { tipo: "caixa", estilo: "azul", titulo: "Atenção", itens: [] },
   { tipo: "produto", sku: "kit-1", pecas: "12 peças" },
   { tipo: "caixa", estilo: "nota", titulo: "Atenção", itens: ["Pedido mínimo"] },
   { tipo: "chamada" },
@@ -92,4 +94,8 @@ test("âncoras dos subtítulos: sem acento, únicas e nunca vazias", () => {
     [0, "promocao-de-verao"], [2, "promocao-de-verao-2"], [3, "promocao-de-verao-2-2"], [4, "secao"], [5, "secao-2"],
     [6, "promocao-de-verao-3"],
   ]);
+});
+
+test("quantidade do cartão tem teto", () => {
+  assert.ok(!aceita({ tipo: "produto", sku: "kit-1", quantidade: "a".repeat(61) }));
 });

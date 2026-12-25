@@ -327,3 +327,10 @@ test("foto do texto: a loja liga o abrir maior", () => {
   assert.match(h, /<input[^>]*type="checkbox"[^>]*checked=""[^>]*\/?>Abrir maior ao tocar/);
   assert.match(h, /Bom para infográficos/);
 });
+
+test("caixa em destaque e quantidade no cartão no editor", () => {
+  const c = { id: "corpo", nome: "Texto do artigo", tipo: "rico", max: 300 } as const;
+  const h = html([c], { corpo: [{ tipo: "caixa", estilo: "azul", titulo: "", itens: [] }, { tipo: "produto", sku: "sku-1", quantidade: "10 peças" }] });
+  assert.match(h, /<option value="azul" selected="">Caixa em destaque<\/option>/);
+  assert.match(h, /Quantidade no cartão \(opcional\)<\/label><input[^>]*maxLength="60"[^>]*value="10 peças"/i);
+});

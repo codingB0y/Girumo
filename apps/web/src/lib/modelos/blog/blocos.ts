@@ -107,9 +107,10 @@ function cartaoDoProduto(c: ContextoDaPagina, b: Bloco<"produto">, base: ReturnT
     : `<p class="kit-site-preco"><b>${reais(total)}</b></p>`;
   const economia = p && pecas && base && base.bloco !== b ? Math.round(base.unidade * pecas * 100) - Math.round(total * 100) : 0;
   const foto = fotoDoCartao(c, b, p);
+  const quantidade = b.quantidade?.trim() || p?.vitrine.resumo;
   return (
     `<article class="kit-site${foto ? "" : " sem-foto"} rv">${foto}<div class="kit-site-txt"><${tag}>${escapeHtml(p?.nome ?? "Produto")}</${tag}>` +
-    (p?.vitrine.resumo ? `<p class="kit-site-qtd">${escapeHtml(p.vitrine.resumo)}</p>` : "") +
+    (quantidade ? `<p class="kit-site-qtd">${escapeHtml(quantidade)}</p>` : "") +
     preco +
     (economia > 0 ? `<p class="kit-site-eco">Economize ${reais(economia / 100)}</p>` : "") +
     (b.texto ? `<p>${marcado(c, b.texto)}</p>` : "") +
@@ -155,8 +156,8 @@ function tabela(c: ContextoDaPagina, b: Bloco<"tabela">): string {
 /** Na etiqueta, `texto | detalhe` põe o detalhe embaixo, menor. */
 function caixa(c: ContextoDaPagina, b: Bloco<"caixa">, tag: "h2" | "h3"): string {
   const titulo = marcado(c, b.titulo);
-  if (b.estilo === "nota") {
-    return `<aside class="nota rv">${titulo ? `<b class="t">${titulo}</b>` : ""}${b.itens.filter(escrito).map((i) => `<p>${emLinhas(c, i)}</p>`).join("")}</aside>`;
+  if (b.estilo !== "etiqueta") {
+    return `<aside class="nota${b.estilo === "azul" ? " azul" : ""} rv">${titulo ? `<b class="t">${titulo}</b>` : ""}${b.itens.filter(escrito).map((i) => `<p>${emLinhas(c, i)}</p>`).join("")}</aside>`;
   }
   const itens = b.itens.filter(escrito).map((i) => {
     const corte = i.indexOf(" | ");

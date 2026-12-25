@@ -75,8 +75,10 @@ export type BlocoRico =
   /** `sku: ""` = ainda não escolhido. */
   /** Sem `foto`, vale a primeira do produto. `texto`: a frase da loja embaixo do preço. */
   /** `compacto`: só o botão, com o nome; os seguidos ficam na mesma linha. */
-  | { tipo: "produto"; sku: string; pecas?: string; foto?: ValorDeFoto | null; texto?: string; compacto?: true }
-  | { tipo: "caixa"; estilo: "nota" | "etiqueta"; titulo: string; itens: string[] }
+  /** `quantidade`: toma o lugar do resumo do produto no cartão ("10 peças"). */
+  | { tipo: "produto"; sku: string; pecas?: string; foto?: ValorDeFoto | null; texto?: string; compacto?: true; quantidade?: string }
+  /** `azul`: a nota com o fundo da cor principal. */
+  | { tipo: "caixa"; estilo: "nota" | "etiqueta" | "azul"; titulo: string; itens: string[] }
   | { tipo: "chamada" }
   | { tipo: "pergunta"; pergunta: string; resposta: string };
 export type ItemDeLista = Record<string, ValorDeCampo>;

@@ -11,6 +11,7 @@ import { buscaPadrao } from "../publicar";
 import type { BlocoRico } from "../tipos";
 import { modeloArtigo } from "./artigo";
 import { blocosDoArtigo, destinoNoTexto } from "./blocos";
+import { contarPalavras } from "../rico/blocos";
 import { EXEMPLO_DO_ARTIGO } from "./exemplo";
 import { modeloBlog } from "./lista";
 import { autor } from "./moldura";
@@ -132,4 +133,23 @@ test("foto do autor do artigo: conferida como mídia da loja e cobra descrição
 
 test("o rosto de quem escreveu não vira a imagem da busca do artigo", () => {
   assert.equal(buscaPadrao({ modelo: modeloArtigo, conteudo: { titulo: "x", autor_foto: FOTO_DO_AUTOR }, marca, escondidas: [] }).imagem, null);
+});
+
+test("caixa em destaque: a nota com o fundo da marca", () => {
+  assert.equal(
+    desenharBlocos([{ tipo: "caixa", estilo: "azul", titulo: "Atenção", itens: ["linha"] }]),
+    '<aside class="nota azul rv"><b class="t">Atenção</b><p>linha</p></aside>',
+  );
+});
+
+test("quantidade no cartão: toma o lugar do resumo do produto, escapada", () => {
+  const produtos = [{
+    sku: "a", produto: "a", nome: "Pacote de Exemplo", slug: "a", preco: 20, precoPromocional: null, temEstoque: true, fotos: [], categoria: null,
+    vitrine: { resumo: "Sortido", selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null },
+  }];
+  const cartao = (quantidade?: string) => desenharBlocos([{ tipo: "produto", sku: "a", ...(quantidade ? { quantidade } : {}) }], { produtos });
+  assert.match(cartao("10 peças <b>"), /<p class="kit-site-qtd">10 peças &lt;b&gt;<\/p>/);
+  assert.doesNotMatch(cartao("10 peças"), /Sortido/);
+  for (const sem of [cartao(), cartao("  ")]) assert.match(sem, /<p class="kit-site-qtd">Sortido<\/p>/);
+  assert.equal(contarPalavras([{ tipo: "produto", sku: "a", quantidade: "10 peças" }]), 2);
 });

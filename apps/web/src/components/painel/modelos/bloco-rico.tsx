@@ -81,11 +81,13 @@ function Marcavel({ id, rotulo, marcado, aoMudar }: { id: string; rotulo: string
   );
 }
 
-function Linha({ id, rotulo, valor, max, aoMudar }: { id: string; rotulo: string; valor: string; max: number; aoMudar: (v: string) => void }) {
+function Linha({ id, rotulo, valor, max, exemplo, aoMudar }: {
+  id: string; rotulo: string; valor: string; max: number; exemplo?: string; aoMudar: (v: string) => void;
+}) {
   return (
     <div className="grid gap-1.5">
       <label htmlFor={id} className={ROTULO}>{rotulo}</label>
-      <input id={id} type="text" maxLength={max} className={ENTRADA} value={valor} onChange={(e) => aoMudar(e.target.value)} />
+      <input id={id} type="text" maxLength={max} placeholder={exemplo} className={ENTRADA} value={valor} onChange={(e) => aoMudar(e.target.value)} />
     </div>
   );
 }
@@ -243,6 +245,10 @@ function Miolo({ bloco, i, caminho, modeloId, produtos = null, produtosFalharam,
           )}
           <Linha id={`${id}-pecas`} rotulo="Quantas peças vêm (só em kit)" max={12} valor={bloco.pecas ?? ""}
             aoMudar={(v) => digitar("pecas", (b) => comOpcional(b as typeof bloco, "pecas", v))} />
+          {!bloco.compacto && (
+            <Linha id={`${id}-quantidade`} rotulo="Quantidade no cartão (opcional)" max={60} exemplo="10 peças" valor={bloco.quantidade ?? ""}
+              aoMudar={(v) => digitar("quantidade", (b) => comOpcional(b as typeof bloco, "quantidade", v))} />
+          )}
           <Linha id={`${id}-frase`} rotulo="Frase embaixo do preço (opcional)" max={500} valor={bloco.texto ?? ""}
             aoMudar={(v) => digitar("frase", (b) => comOpcional(b as typeof bloco, "texto", v))} />
           <Marcavel id={`${id}-compacto`} rotulo="Mostrar só o botão de comprar, com o nome" marcado={bloco.compacto === true}
@@ -257,9 +263,10 @@ function Miolo({ bloco, i, caminho, modeloId, produtos = null, produtosFalharam,
           <div className="grid gap-1.5">
             <label htmlFor={`${id}-estilo`} className={ROTULO}>Estilo da caixa</label>
             <select id={`${id}-estilo`} className={ENTRADA} value={bloco.estilo}
-              onChange={(e) => passo((b) => ({ ...b, estilo: e.target.value === "etiqueta" ? "etiqueta" : "nota" }) as BlocoRico)}>
+              onChange={(e) => passo((b) => ({ ...b, estilo: e.target.value as typeof bloco.estilo }) as BlocoRico)}>
               <option value="nota">Nota</option>
               <option value="etiqueta">Etiqueta</option>
+              <option value="azul">Caixa em destaque</option>
             </select>
           </div>
           <Linha id={`${id}-titulo`} rotulo="Título da caixa" max={120} valor={bloco.titulo}
