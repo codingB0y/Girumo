@@ -153,3 +153,7 @@ test("quantidade no cartão: toma o lugar do resumo do produto, escapada", () =>
   for (const sem of [cartao(), cartao("  ")]) assert.match(sem, /<p class="kit-site-qtd">Sortido<\/p>/);
   assert.equal(contarPalavras([{ tipo: "produto", sku: "a", quantidade: "10 peças" }]), 2);
 });
+
+test("caixa de autor sem foto: o texto ocupa a largura toda", () => {
+  assert.ok(modeloArtigo.css.includes(".autor>div:only-child{grid-column:1/-1}"));
+});
