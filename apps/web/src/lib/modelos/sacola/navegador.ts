@@ -344,7 +344,7 @@ function ligar(gaveta: HTMLDialogElement): void {
     const pagamentos = r.pagamentos
       .map((p) => ({ url: comQuantidades(p.url, p.skus.map(de)), skus: p.skus.filter(de), total: soma(p.skus) }))
       .filter((p) => p.skus.length);
-    return { itens, pagamentos, total: soma(itens.map((i) => i.sku)) };
+    return { itens, pagamentos, total: soma(itens.map((i) => i.sku)), provisoria: true };
   }
 
   /**
