@@ -155,8 +155,8 @@ function comBrinde(modelo: typeof modeloLoja, parte: string, brindeRecusado?: Re
 const AVISO = /Tem um brinde cadastrado na Yampi/;
 
 test("brinde recusado: o aviso fica na parte do brinde e na da sacola", () => {
-  assert.match(comBrinde(modeloLoja, "brinde", "desativado"), /Tem um brinde cadastrado na Yampi, mas ele está desligado lá\. Ligue na Yampi e ele aparece aqui em até 10 minutos\./);
-  for (const modelo of [modeloLoja, modeloInicio, modeloProduto]) assert.match(comBrinde(modelo, "gaveta", "prazo"), /fora das datas/);
+  assert.match(comBrinde(modeloLoja, "brinde", "desativado"), /Tem um brinde cadastrado na Yampi, mas ele está desligado lá\. Ligue na Yampi: se as datas, o estoque e a regra deixarem, ele aparece aqui\./);
+  for (const modelo of [modeloLoja, modeloInicio, modeloProduto]) assert.match(comBrinde(modelo, "gaveta", "prazo"), /acaba hoje/);
   assert.match(comBrinde(modeloLoja, "brinde", "produto"), /esgotado ou saiu do catálogo/);
   for (const motivo of ["regra", "quantidade", "tipo", "valor", "restricao"] as const) {
     assert.match(comBrinde(modeloLoja, "brinde", motivo), /A regra dele na Yampi é de um tipo que a página ainda não mostra\./);

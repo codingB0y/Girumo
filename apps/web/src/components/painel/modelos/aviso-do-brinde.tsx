@@ -5,8 +5,8 @@ import type { MotivoIgnorado } from "@/lib/yampi/brinde";
 const OUTRA_REGRA = "A regra dele na Yampi é de um tipo que a página ainda não mostra.";
 
 const FRASES: Record<MotivoIgnorado, string> = {
-  desativado: "mas ele está desligado lá. Ligue na Yampi e ele aparece aqui em até 10 minutos.",
-  prazo: "mas hoje está fora das datas dele. Confira lá quando ele começa e quando acaba.",
+  desativado: "mas ele está desligado lá. Ligue na Yampi: se as datas, o estoque e a regra deixarem, ele aparece aqui.",
+  prazo: "mas as datas dele não deixam mostrar hoje: ainda não começou, já acabou ou acaba hoje. Confira lá.",
   produto: "mas o produto dele está esgotado ou saiu do catálogo. Confira o estoque na Yampi.",
   regra: OUTRA_REGRA,
   quantidade: OUTRA_REGRA,

@@ -360,7 +360,7 @@ test.describe("páginas-modelo: galeria e editor", () => {
   });
 
   for (const [modelo, parte, recusado, frase] of [
-    ["loja", "Brinde", "desativado", "mas ele está desligado lá. Ligue na Yampi e ele aparece aqui em até 10 minutos."],
+    ["loja", "Brinde", "desativado", "mas ele está desligado lá. Ligue na Yampi: se as datas, o estoque e a regra deixarem, ele aparece aqui."],
     ["produto", "Sacola", "restricao", ". A regra dele na Yampi é de um tipo que a página ainda não mostra."],
   ] as const) {
     test(`brinde recusado pela Yampi: o aviso em "${parte}" cabe em 390 px (${modelo})`, async ({ page }) => {
