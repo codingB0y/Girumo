@@ -709,6 +709,11 @@ test.describe("último produto visto", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
     await abrirCom(page, doVisto("kit-1", 31 * MINUTO));
     await page.screenshot({ path: "test-results/ultimo-visto.png", clip: { x: 0, y: 0, width: 360, height: 220 } });
+    // Textos no limite não espremem o nome nem aumentam a tira.
+    await tira(page).locator("strong").evaluate((e) => (e.textContent = "Continuar de onde parei →"));
+    await tira(page).locator("small").evaluate((e) => (e.textContent = "Você estava vendo este produto aqui ontem"));
+    expect((await tira(page).locator("b").evaluate((e) => e.parentElement!.getBoundingClientRect().width))).toBeGreaterThanOrEqual(90);
+    expect((await tira(page).boundingBox())!.height).toBeLessThanOrEqual(80);
     await ligada(page);
     await tira(page).click();
     await expect(page).toHaveURL(PRODUTO_URL);

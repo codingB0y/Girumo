@@ -124,9 +124,10 @@ export const CSS_DO_VISTO =
   ".visto[hidden]{display:none}" +
   ".visto img{flex:none;width:54px;height:54px;border-radius:11px;object-fit:cover;object-position:50% 30%}" +
   ".visto span{flex:1;min-width:0}" +
-  ".visto small{display:block;font-size:12.5px;line-height:1.3;color:var(--tinta-2)}" +
+  ".visto small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;line-height:1.3;color:var(--tinta-2)}" +
   ".visto b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px;font-weight:800;line-height:1.2}" +
-  ".visto strong{flex:none;font-size:14.5px;font-weight:800;white-space:nowrap;color:var(--marca-principal-no-fundo)}" +
+  // Texto comprido do botão é cortado: o nome do produto não perde o lugar.
+  ".visto strong{flex:0 1 auto;max-width:45%;overflow:hidden;text-overflow:ellipsis;font-size:14.5px;font-weight:800;white-space:nowrap;color:var(--marca-principal-no-fundo)}" +
   ".visto strong i{font-style:normal}" +
   // Fora do fluxo: marca o alto do cartão, abaixo do cabeçalho fixo.
   ".cartao .vc{position:absolute;scroll-margin-top:72px}" +
