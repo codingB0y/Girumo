@@ -23,6 +23,8 @@ export type PropsDaLista = {
   erroAoCarregarMais: boolean;
   comBusca: boolean;
   comFiltro: boolean;
+  /** Filtro "Sem origem": diz a ordem da lista e como marcar. */
+  semOrigem: boolean;
   selecionada: string | null;
   agora: Date;
   aoAbrir: (id: string) => void;
@@ -32,7 +34,8 @@ export type PropsDaLista = {
   aoTentarDeNovo: () => void;
 };
 
-function vazio({ comBusca, comFiltro }: PropsDaLista): string {
+function vazio({ comBusca, comFiltro, semOrigem }: PropsDaLista): string {
+  if (semOrigem && !comBusca) return "Ninguém com venda sem origem neste período. Venda sem telefone não aparece aqui: marque em Vendas.";
   if (comBusca) return comFiltro ? "Ninguém encontrado para essa busca com esse filtro." : "Ninguém encontrado para essa busca.";
   return comFiltro ? "Ninguém neste período com esse filtro." : "Ninguém neste período.";
 }
@@ -108,6 +111,12 @@ export function ListaDePessoas(p: PropsDaLista) {
       >
         {anuncio(p)}
       </p>
+      {p.semOrigem && !semNada && (
+        <p className="text-13 text-slate-600">
+          Do maior valor para o menor. Abra a pessoa, toque em “Origem” na venda mais antiga e marque como ela conheceu a loja. As
+          compras seguintes herdam a resposta.
+        </p>
+      )}
       {p.estado === "ok" && semNada && p.comBusca && p.comFiltro && (
         <button type="button" onClick={p.aoTirarFiltro} className={cn(BOTAO, ANEL_DE_FOCO)}>Procurar sem o filtro</button>
       )}

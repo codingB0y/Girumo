@@ -133,7 +133,11 @@ export function FichaDaPessoaNaTela(p: PropsDaFicha) {
       </header>
 
       <dl className="grid gap-2 sm:grid-cols-3">
-        <Cartao rotulo="Conheceu a loja por" valor={resumo.conheceu.valor} nota={quando(resumo.conheceu.em)} />
+        <Cartao
+          rotulo="Como conheceu a loja"
+          valor={resumo.conheceu.valor}
+          nota={resumo.conheceu.contada ? "Contada pela cliente" : quando(resumo.conheceu.em)}
+        />
         <Cartao rotulo="Último pedido veio de" valor={resumo.chegou.valor} nota={quando(resumo.chegou.em)} />
         <Cartao rotulo="Comprou" valor={resumo.comprou.valor} nota={resumo.comprou.nota} />
       </dl>

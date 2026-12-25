@@ -40,8 +40,8 @@ test("pronto: a semana, os números do resumo e a ação com o link", () => {
 
 test("a ação leva à tela certa; a que aponta para o próprio funil fica sem botão", () => {
   assert.doesNotMatch(desenhar(), /Ver o funil|href=/);
-  const acao = { id: "codigo", texto: "Peça o código.", rotulo: "Registrar venda", href: "/painel/vendas" } as const;
-  assert.match(desenhar({ resumo: { ...resumo, acao } }), /href="\/painel\/vendas"[^>]*>Registrar venda/);
+  const acao = { id: "sem_origem", texto: "Marque a origem.", rotulo: "Marcar a origem", href: "/painel/resultados/clientes?filtro=sem_origem" } as const;
+  assert.match(desenhar({ resumo: { ...resumo, acao } }), /href="\/painel\/resultados\/clientes\?filtro=sem_origem"[^>]*>Marcar a origem/);
 });
 
 test("sem ads:manage: nada de gasto", () => {
