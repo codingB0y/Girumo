@@ -801,3 +801,7 @@ apps/web/supabase/migrations/20261225200000_jornada_conversa.sql
 # [A1]
 # 25/12: Jornada A1: journey_product_order e journey_product_showcase (a ordem e os textos da vitrine gravados separados). Muda a baseline pelas duas funções (ACL e corpo: infra/tests/jornada-ordem-dos-produtos-check.sql).
 apps/web/supabase/migrations/20261225240000_jornada_ordem_dos_produtos.sql
+
+# [F3]
+# 25/12: brinde da Yampi na página (colunas gift em store_product_sync). Muda a baseline só por essa tabela.
+apps/web/supabase/migrations/20261225260000_brinde_da_yampi.sql

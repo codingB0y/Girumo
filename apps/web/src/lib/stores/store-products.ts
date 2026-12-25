@@ -3,6 +3,8 @@ import "server-only";
 import { z } from "zod";
 
 import { lerVideo, MAX_URL_DO_VIDEO } from "@/lib/bio/video";
+import { urlHttps } from "@/lib/modelos/campos";
+import { nomeDoProduto } from "@/lib/modelos/catalogo/produtos";
 import { produtosPorSlug, type ProdutosDoLink, type ProdutosDosAvisos } from "@/lib/modelos/avisos";
 import { fotosDaPagina, nomeDoSku } from "@/lib/modelos/catalogo/produtos";
 import { SEM_CATEGORIA, slugDaCategoria } from "@/lib/modelos/caminho";
@@ -453,4 +455,39 @@ export async function baixarEstoqueDoProduto(tenantId: string, skuId: number, es
     .eq("sku_id", skuId)
     .lt("synced_at", antesDe);
   if (error) throw new Error(error.message);
+}
+
+export async function temEstoqueNoCatalogo(tenantId: string, sku: string): Promise<boolean> {
+  const { data, error } = await getSupabaseAdmin().from(TABELA).select("stock").eq("tenant_id", tenantId).eq("sku_id", sku).limit(1);
+  if (error) throw new Error(error.message);
+  const linha = (data as Array<{ stock: number | null }> | null)?.[0];
+  return Boolean(linha) && linha!.stock !== 0;
+}
+
+/**
+ * O produto que a Yampi dá de brinde, do catálogo copiado. Pode estar desativado na vitrine dela (é comum com brinde),
+ * mas não pode ter saído do catálogo (mais velho que a penúltima leitura completa) nem estar esgotado.
+ */
+export async function lerProdutoDoBrinde(
+  tenantId: string, tipo: "product" | "sku", id: number,
+): Promise<{ sku: string; nome: string; foto: string | null } | null> {
+  const banco = getSupabaseAdmin();
+  const [produtos, estado] = await Promise.all([
+    banco.from(TABELA).select("sku_id, name, stock, images, synced_at").eq("tenant_id", tenantId)
+      .eq(tipo === "sku" ? "sku_id" : "product_id", id).order("sku_id", { ascending: true }).limit(100),
+    banco.from("store_product_sync").select("previous_round_at").eq("tenant_id", tenantId).limit(1),
+  ]);
+  if (produtos.error) throw new Error(produtos.error.message);
+  if (estado.error) throw new Error(estado.error.message);
+  const corte = (estado.data as Array<{ previous_round_at: string | null }> | null)?.[0]?.previous_round_at ?? null;
+  const linhas = (produtos.data ?? []) as Array<{ sku_id: number; name: string; stock: number | null; images: unknown; synced_at: string }>;
+  const doCatalogo = linhas.filter((l) => !corte || Date.parse(l.synced_at) >= Date.parse(corte));
+  const escolhido = doCatalogo.find((l) => l.stock === null || l.stock > 0);
+  if (!escolhido) return null;
+  const fotos = [escolhido, ...doCatalogo].flatMap((l) => (Array.isArray(l.images) ? (l.images as { url?: unknown }[]) : []));
+  return {
+    sku: String(escolhido.sku_id),
+    nome: nomeDoProduto(doCatalogo.map((l) => l.name)),
+    foto: fotos.map((f) => urlHttps(f?.url)).find(Boolean) ?? null,
+  };
 }

@@ -17,7 +17,7 @@ import type { FormDaLoja, Rastreio, Sugestoes } from "./dados-da-loja";
 import type { BlogDaLoja } from "./leitura";
 import type { Falta } from "./publicar";
 import type { Avaliacao, LadoDoTeste } from "./teste-ab/avaliar";
-import type { Conteudo, IdDoModelo, Marca } from "./tipos";
+import type { BrindeNaPagina, Conteudo, IdDoModelo, Marca } from "./tipos";
 
 /**
  * O que as rotas de `app/api/site` repartem (API_CONTRACTS.md, "Páginas-modelo: galeria e editor").
@@ -63,6 +63,8 @@ export type RespostaDoEditor = {
   dominioDoSite: string | null;
   /** Só nas páginas do blog: a moldura no ar e os artigos, para a prévia mostrar o que a visita vai ver. */
   blog?: BlogDaLoja;
+  /** Só nos modelos que mostram o brinde: o que a página no ar mostra agora. */
+  brinde?: BrindeNaPagina | null;
 };
 
 /** Corpo de `PATCH /api/site/paginas/[id]`. */

@@ -8,6 +8,7 @@ import { getActiveDomainTenant } from "@/lib/stores/custom-domains";
 import { chatPublicado } from "@/lib/stores/chat-flows";
 import { marcaDaLoja } from "@/lib/stores/jornada-sites";
 import { podeIndexar } from "@/lib/stores/site-paginas";
+import { lerBrindeDaLoja } from "@/lib/stores/store-product-sync";
 import {
   lerProdutoPorSlug, listarCatalogo, listarItensDoCarrinho, listarParecidos, listarProdutosDaPagina,
   type ItemDoCarrinho,
@@ -49,6 +50,7 @@ export const DEPS = {
   aviso: avisoDaLoja,
   modelo: modeloPronto,
   produtos: listarProdutosDaPagina,
+  brinde: lerBrindeDaLoja,
   /** Dos ids pedidos, os chats no ar DESTA loja. */
   chats: async (tenantId: string, ids: readonly string[]): Promise<string[]> => {
     const lidos = await Promise.all(ids.map((id) => chatPublicado(id)));
@@ -383,12 +385,18 @@ export async function pagina(req: Request, loja: Loja, caminho: string, p: Pagin
   if (lido === "sem_filho") return paraAVitrine(req, loja);
   if (lido === "nao_existe") return naoEncontrada(req, loja);
   const { produtos, itens } = lido;
-  const [medidor, aviso] = await Promise.all([
+  const [medidor, aviso, brinde] = await Promise.all([
     deps.medidor(loja.tenantId).catch(() => {
       console.error("[site] medidor da Jornada não lido");
       return null;
     }),
     deps.aviso(loja.tenantId),
+    pronto.modelo.mostraBrinde
+      ? deps.brinde(loja.tenantId).catch(() => {
+          console.error("[site] brinde da página não lido");
+          return null;
+        })
+      : null,
   ]);
   const daPagina = filho === null ? caminho : caminho.slice(0, caminho.lastIndexOf("/"));
   // Sem Jornada não há quem conte, e página com filhos não tem teste: a publicada, como sempre.
@@ -420,6 +428,7 @@ export async function pagina(req: Request, loja: Loja, caminho: string, p: Pagin
     escondidas: p.publicada.escondidas,
     grupos: { ...doBlog?.grupos, ...p.grupos },
     venda: vendaDaPagina(loja, url, itens),
+    brinde,
     filho,
     produtos,
     chats,

@@ -60,6 +60,7 @@ function mundo(o: { desligada?: boolean; quebra?: boolean; pelaUrlInterna?: bool
     produtos: async () => [],
     itens: async () => [],
     hostsDaLoja: async () => [],
+    brinde: async () => null,
     aviso: async () => null,
     chats: async () => [],
     lojaDoEndereco: async () => null,
