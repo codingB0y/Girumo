@@ -96,10 +96,16 @@ export const esquemaDaOrdem = z.strictObject({
     .refine((o) => new Set(o.map((x) => x.sku)).size === o.length),
 });
 
-/** A vitrine como está no banco; o que estiver torto cai no padrão. */
+/**
+ * A vitrine como está no banco, campo a campo: o torto cai no padrão e os outros valem. Um campo que esta versão do código não
+ * conhece, ou um texto maior que o limite dela (deploy desfeito), não pode pôr à venda o produto que a loja escondeu.
+ */
 export function lerVitrine(bruto: unknown): Vitrine {
   const lida = esquemaDaVitrine.safeParse(bruto ?? {});
-  return lida.success ? lida.data : esquemaDaVitrine.parse({});
+  if (lida.success) return lida.data;
+  const campos = Object(bruto) as Record<string, unknown>;
+  const bons = Object.entries(esquemaDaVitrine.shape).filter(([campo, esquema]) => esquema.safeParse(campos[campo]).success);
+  return esquemaDaVitrine.parse(Object.fromEntries(bons.map(([campo]) => [campo, campos[campo]])));
 }
 
 const fotosDaLinha = (l: Linha) => (Array.isArray(l.images) ? (l.images as { url: string; alt: string }[]) : []).map((f) => ({ url: f?.url, alt: f?.alt }));
