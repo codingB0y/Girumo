@@ -7,6 +7,7 @@ import { ArrowLeft } from "lucide-react";
 import { useConfirmacao } from "@/components/painel/confirmacao";
 import { ErroDeCarga } from "@/components/painel/erro-de-carga";
 import { useGuardaDeSaida } from "@/components/painel/link-da-bio/guarda-de-saida";
+import { trocarLoja } from "@/lib/modelos/contexto";
 import { campoDoErro, errosPorParte, idDoCampo, parteDoCampo } from "@/lib/modelos/editor";
 import { cn } from "@/lib/utils";
 
@@ -237,6 +238,7 @@ export function TelaDoEditor({ editor, selecao, aba, largura, aoEscolherParte, a
     campanhas: resposta.campanhas,
     chats: resposta.chats,
     paginas: resposta.paginas,
+    artigos: resposta.blog?.artigos.map((a) => ({ caminho: a.caminho, titulo: trocarLoja(a.titulo, resposta.marca) })),
     produtos: editor.produtos,
     produtosFalharam: editor.produtosFalharam,
     recarregarProdutos: editor.recarregarProdutos,

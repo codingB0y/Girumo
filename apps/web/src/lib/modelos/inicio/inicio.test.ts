@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { comArtigosNoEnderecoNovo } from "../blog/artigos";
 import { montarContexto, type EntradaDoContexto } from "../contexto";
 import { lerMarca } from "../marca";
 import { buscaPadrao, faltaParaPublicar } from "../publicar";
@@ -351,4 +352,51 @@ test("sem a Loja, o bloco de categorias é o de antes, letra por letra", () => {
     '<nav class="cats" aria-label="Categorias"><a href="/catalogo/primeira-linha"><b>Primeira linha</b><small>1 produto</small></a>' +
       '<a href="/catalogo/segunda-linha"><b>Segunda linha</b><small>1 produto</small></a></nav>',
   );
+});
+
+/* Os artigos que a loja escolhe para o bloco do blog */
+
+const artigo = (slug: string): ArtigoNaLista => ({ ...ARTIGOS[0]!, caminho: `/blog/${slug}`, titulo: `Artigo ${slug}` });
+/** Do mais novo para o mais velho, como o blog entrega. */
+const CINCO = ["e", "d", "c", "b", "a"].map(artigo);
+const COM_CINCO = { paginas: { ...MAPA.paginas, ...Object.fromEntries(CINCO.map((a) => [a.caminho, "no_ar" as const])) }, redirecionamentos: {}, produto: "/produto" };
+const escolhe = (...caminhos: string[]) => ({ ...TUDO, artigos: caminhos.map((caminho) => ({ artigo: { tipo: "pagina" as const, caminho } })) });
+const noBloco = (o: Parameters<typeof desenhar>[0]) => [...corpo(desenhar({ artigos: CINCO, mapa: COM_CINCO, ...o })).matchAll(/<h3>Artigo ([a-e])<\/h3>/g)].map((m) => m[1]);
+
+test("blog: os artigos escolhidos, na ordem da loja", () => {
+  assert.deepEqual(noBloco({ conteudo: escolhe("/blog/a", "/blog/c", "/blog/b") }), ["a", "c", "b"]);
+});
+
+test("blog: o que falta para três é o mais novo, sem repetir", () => {
+  assert.deepEqual(noBloco({ conteudo: escolhe("/blog/d") }), ["d", "e", "c"]);
+  assert.deepEqual(noBloco({ conteudo: escolhe("/blog/a", "/blog/a") }), ["a", "e", "d"]);
+});
+
+test("blog: artigo fora do ar, página que não é artigo, outro destino e item vazio não contam", () => {
+  const conteudo: Conteudo = {
+    ...TUDO,
+    artigos: [
+      { artigo: { tipo: "pagina", caminho: "/blog/rascunho" } }, { artigo: { tipo: "pagina", caminho: "/catalogo" } },
+      { artigo: { tipo: "url", url: "https://loja-exemplo.com.br/" } }, {},
+    ],
+  };
+  assert.deepEqual(noBloco({ conteudo }), ["e", "d", "c"]);
+});
+
+test("blog: sem escolher nada, o HTML é o mesmo, byte a byte", () => {
+  const semCampo = desenhar({ artigos: CINCO, mapa: COM_CINCO });
+  assert.equal(desenhar({ artigos: CINCO, mapa: COM_CINCO, conteudo: { ...TUDO, artigos: [] } }), semCampo);
+  assert.deepEqual(noBloco({}), ["e", "d", "c"]);
+});
+
+test("blog: artigo que mudou de endereço continua escolhido", () => {
+  const mapa = { ...COM_CINCO, redirecionamentos: { "/blog/velho": "/blog/a" } };
+  assert.deepEqual(noBloco({ conteudo: escolhe("/blog/velho"), mapa }), ["a", "e", "d"]);
+  // A prévia não tem o mapa: quem segue o endereço é o editor, antes de montar.
+  const conteudo = comArtigosNoEnderecoNovo(escolhe("/blog/velho"), mapa.redirecionamentos);
+  assert.deepEqual(noBloco({ modo: "previa", mapa: undefined, conteudo }), ["a", "e", "d"]);
+});
+
+test("blog: a prévia mostra os mesmos artigos da página", () => {
+  assert.deepEqual(noBloco({ modo: "previa", mapa: undefined, conteudo: escolhe("/blog/b") }), ["b", "e", "d"]);
 });

@@ -35,7 +35,8 @@ export type Campo =
   | (Base & { tipo: "foto"; proporcao: readonly [number, number]; minimo: readonly [number, number]; semCorte?: true })
   /** Link do YouTube, do Vimeo ou de um .mp4/.webm já hospedado. */
   | (Base & { tipo: "video" })
-  | (Base & { tipo: "link" })
+  /** `so: "artigo"`: o editor só oferece os artigos no ar, e o valor é um link `pagina`. */
+  | (Base & { tipo: "link"; so?: "artigo" })
   | (Base & { tipo: "liga" })
   | (Base & { tipo: "escolha"; opcoes: readonly { valor: string; nome: string }[] })
   /** `porProduto`: a página junta os tamanhos num cartão só, e um cartão tem um botão. */

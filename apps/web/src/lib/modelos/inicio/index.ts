@@ -10,7 +10,7 @@ import { escapeHtml } from "@/lib/campaigns/entry-page";
 
 import { ICONES } from "../atendimento/icones";
 import { barraFixa, cartao as cartaoDoArtigo, fecho, rodape } from "../blog/moldura";
-import { continuarLendo } from "../blog/artigos";
+import { artigosDoBloco } from "../blog/artigos";
 import { slugDaCategoria } from "../caminho";
 import { conteudoSeguro, escondidasDoModelo, valorDe } from "../campos";
 import { esteira } from "../catalogo";
@@ -381,7 +381,7 @@ function perguntas(c: ContextoDaPagina, trocas: Trocas): string {
 
 function blog(c: ContextoDaPagina, trocas: Trocas): string {
   const ler = textoCru(c.conteudo, "blog_ler") || "Ler";
-  const cartoes = continuarLendo(c.artigos, c.caminho).map((a) => cartaoDoArtigo(c, a, { botao: ler, curto: true })).join("");
+  const cartoes = artigosDoBloco(c.artigos, c.conteudo, c.noAr, c.caminho).map((a) => cartaoDoArtigo(c, a, { botao: ler, curto: true })).join("");
   if (!cartoes) return "";
   const todos = texto(c.conteudo, "blog_todos");
   return `<div class="in">${cabeca(c, "blog", trocas, "blog-t")}<div class="blog-cards">${cartoes}</div>` +
@@ -597,7 +597,14 @@ export const modeloInicio: Modelo = {
     },
     {
       id: "blog", nome: "Do blog", podeEsconder: true,
-      campos: [...cabecalho("blog"), campo("blog_ler", "Convite em cada artigo", 30), campo("blog_todos", "Link para o blog", 60)],
+      campos: [
+        ...cabecalho("blog"),
+        {
+          ...lista("artigos", "Artigos que aparecem", 3, [{ id: "artigo", nome: "Artigo", tipo: "link", so: "artigo", opcional: true }]),
+          ajuda: "Aparecem nesta ordem. O que faltar para três é preenchido pelos mais novos.",
+        },
+        campo("blog_ler", "Convite em cada artigo", 30), campo("blog_todos", "Link para o blog", 60),
+      ],
     },
     {
       id: "fecho", nome: "Fecho", podeEsconder: true,

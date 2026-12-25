@@ -5,6 +5,7 @@ import { idDoCampo, mudarCampo } from "@/lib/modelos/editor";
 import { apontarResposta, respostasAnteriores } from "@/lib/modelos/respostas";
 import type { Campo, Conteudo, ItemDeLista, ValorDeCampo, ValorDeFoto, ValorDeLink, BlocoRico } from "@/lib/modelos/tipos";
 
+import { CampoArtigo } from "./campo-artigo";
 import { CampoFoto } from "./campo-foto";
 import { CampoLink } from "./campo-link";
 import { CampoLista } from "./campo-lista";
@@ -184,7 +185,9 @@ export function CampoDoTipo({ campo, caminho, valor, form }: { campo: Campo; cam
     case "chat":
       return <CampoChat campo={campo} valor={valor} {...comum} />;
     case "link":
-      return <CampoLink campo={campo} valor={valor as ValorDeLink | null | undefined} {...comum} />;
+      return campo.so === "artigo"
+        ? <CampoArtigo campo={campo} valor={valor as ValorDeLink | null | undefined} {...comum} />
+        : <CampoLink campo={campo} valor={valor as ValorDeLink | null | undefined} {...comum} />;
     case "foto":
       return <CampoFoto campo={campo} valor={valor as ValorDeFoto | null | undefined} {...comum} />;
     case "video":

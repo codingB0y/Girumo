@@ -5,7 +5,7 @@
 import { conteudoSeguro, valorDe } from "../campos";
 import { contarPalavras, minutosDeLeitura } from "../rico/blocos";
 import { textoPuro } from "../rico/marcas";
-import type { ArtigoNaLista, BlocoRico, Conteudo, DatasDoArtigo, ValorDeFoto } from "../tipos";
+import type { ArtigoNaLista, BlocoRico, Conteudo, DatasDoArtigo, ItemDeLista, ValorDeFoto } from "../tipos";
 import { PARTES_DO_ARTIGO } from "./campos-artigo";
 
 const FUSO = "America/Sao_Paulo";
@@ -93,6 +93,42 @@ export function resumirArtigos(lidos: readonly ArtigoLido[]): ArtigoNaLista[] {
 
 export const continuarLendo = (artigos: readonly ArtigoNaLista[], caminho: string): ArtigoNaLista[] =>
   artigos.filter((a) => a.caminho !== caminho).slice(0, 3);
+
+const caminhoEscolhido = (item: unknown): string | null => {
+  const link = (item as { artigo?: { tipo?: unknown; caminho?: unknown } | null } | null)?.artigo;
+  return link?.tipo === "pagina" && typeof link.caminho === "string" ? link.caminho : null;
+};
+
+/**
+ * Os três do bloco do blog: os que a loja escolheu (`artigos`), na ordem dela, completados com os mais novos. `noAr` leva
+ * o endereço antigo ao de agora.
+ */
+export function artigosDoBloco(
+  artigos: readonly ArtigoNaLista[], conteudo: Conteudo, noAr: (caminho: string) => string | null, caminho: string,
+): ArtigoNaLista[] {
+  const itens = valorDe(conteudo, "artigos");
+  const escolhidos = (Array.isArray(itens) ? (itens as unknown[]) : []).flatMap((item) => {
+    const pedido = caminhoEscolhido(item);
+    const atual = pedido && noAr(pedido);
+    return artigos.find((a) => a.caminho === atual) ?? [];
+  });
+  return continuarLendo([...new Set([...escolhidos, ...artigos])], caminho);
+}
+
+/** A prévia não tem o mapa do site: o artigo que mudou de endereço é trocado antes de montar a página. */
+export function comArtigosNoEnderecoNovo(conteudo: Conteudo, redirecionamentos: Readonly<Record<string, string>> = {}): Conteudo {
+  const itens = valorDe(conteudo, "artigos");
+  if (!Array.isArray(itens)) return conteudo;
+  return {
+    ...conteudo,
+    artigos: (itens as ItemDeLista[]).map((item) => {
+      const pedido = caminhoEscolhido(item);
+      return pedido && Object.hasOwn(redirecionamentos, pedido)
+        ? { ...item, artigo: { tipo: "pagina" as const, caminho: redirecionamentos[pedido]! } }
+        : item;
+    }),
+  };
+}
 
 /** Onde o rascunho novo nasce; o primeiro publicar troca pelo endereço do título. */
 export const CAMINHO_DE_RASCUNHO = "/blog/novo-artigo";

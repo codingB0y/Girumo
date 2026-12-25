@@ -16,6 +16,8 @@ export type Formulario = {
   campanhas: readonly CampanhaDoPainel[];
   chats: RespostaDoEditor["chats"];
   paginas: RespostaDoEditor["paginas"];
+  /** Os artigos no ar, para o `link` que só aponta para artigo. */
+  artigos?: readonly { caminho: string; titulo: string }[];
   /** `null` enquanto carrega. */
   produtos: readonly ProdutoDoEditor[] | null;
   /** O pedido dos produtos falhou: a lista vazia não quer dizer catálogo vazio. */
