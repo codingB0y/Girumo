@@ -287,7 +287,8 @@ jobs:
     # que muda sem passar por PR.
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    # Mata job travado, e nao suite que cresceu: com 25, o #805 foi cancelado com os testes passando.
+    timeout-minutes: 35
     # Por ref: PRs diferentes rodam em paralelo, e so o run obsoleto do MESMO PR e cancelado.
     # Nunca um grupo global: o GitHub mantem UM run pendente por grupo, entao o e2e de um PR
     # cancelaria o do outro — e run cancelado NAO reprova. Gate que nao roda e pior que gate

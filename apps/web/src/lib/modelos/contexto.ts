@@ -8,7 +8,7 @@ import { getPublicSiteUrl } from "@/lib/brand";
 import { enderecoNoLugar, type Lugar } from "./caminho";
 import { conteudoSeguro, escondidasDoModelo, EXEMPLO_RE, valorDe } from "./campos";
 import type {
-  ArtigoNaLista, BrindeNaPagina, Conteudo, ContextoDaPagina, DatasDoArtigo, Foco, ItemDeLista, Marca, ModoDaPagina, Modelo, ProdutoNaPagina, ValorDeCampo, ValorDeFoto,
+  ArtigoNaLista, BrindeNaPagina, Conteudo, ContextoDaPagina, DatasDoArtigo, Foco, ItemDeLista, LojaNoAr, Marca, ModoDaPagina, Modelo, ProdutoNaPagina, ValorDeCampo, ValorDeFoto,
   VendaDaPagina,
 } from "./tipos";
 
@@ -37,6 +37,7 @@ export type EntradaDoContexto = {
   /** Só com `modelo.moldura`: o conteúdo publicado da página do blog. null = o blog não está no ar. */
   moldura?: { conteudo: unknown; escondidas: readonly string[] } | null;
   artigos?: readonly ArtigoNaLista[];
+  loja?: LojaNoAr | null;
   url?: string | null;
   datas?: DatasDoArtigo | null;
 };
@@ -143,6 +144,7 @@ export function montarContexto(e: EntradaDoContexto): ContextoDaPagina {
       categoria: trocarLoja(a.categoria, e.marca),
       autor: trocarLoja(a.autor, e.marca),
     })),
+    loja: e.loja ?? null,
     url: e.url ?? null,
     datas: e.datas ?? null,
   };

@@ -25,10 +25,10 @@ import { CSS } from "./css";
 import { CSS_DA_GAVETA_COMPLETA, gavetaCompleta, PARTE_DA_GAVETA, SCRIPT_DA_GAVETA } from "./gaveta";
 import { EXEMPLO } from "./exemplo";
 import { ICONE_DA_SACOLA, ICONES_DA_LISTA } from "./icones";
+import { ID_DA_PRINCIPAL, PRATELEIRAS_MAX, prateleirasEscritas } from "./prateleiras";
 import { SCRIPT } from "./script";
 
 const PERGUNTAS_MAX = 12;
-const PRATELEIRAS_MAX = 4;
 const ESTILOS: Readonly<Record<string, string>> = { claro: "", branco: " branca", escuro: " painel", azul: " painel azul" };
 
 /**
@@ -427,10 +427,12 @@ export function rodape(c: ContextoDaPagina, trocas: Trocas): string {
       return c.modo === "previa" || !href ? `<a>${escapeHtml(p.nome)}</a>` : `<a href="${escapeHtml(href)}">${escapeHtml(p.nome)}</a>`;
     })
     .join(" · ");
+  const catalogo = texto(c.conteudo, "rodape_catalogo");
   const linhas = [
     tag("p", ' class="nota-preco"', frase(c, "nota_preco", trocas)),
     tag("p", "", [razao ? escapeHtml(razao) : "", trocas.cnpj ? `CNPJ ${trocas.cnpj}` : ""].filter(Boolean).join(" · ")),
     tag("p", "", escapeHtml(c.marca.endereco ?? "")),
+    tag("p", ' class="rodape-link"', catalogo ? ancora(c, { tipo: "pagina", caminho: "/catalogo" }, {}, catalogo) : ""),
     tag("p", "", politicas),
   ].join("");
   return parte(c, "rodape", { tag: "footer" }, `<div class="in">${linhas}</div>`);
@@ -618,6 +620,7 @@ export const modeloLoja: Modelo = {
       campos: [
         { ...campo("nota_preco", "Observação sobre preços", 300, { opcional: true, linhas: 2 }), ajuda: "{menor}, {menor_nome}, {menor_total} e {menor_prateleiras} são calculados." },
         campo("razao_social", "Razão social", 120),
+        { ...campo("rodape_catalogo", "Link para o catálogo", 40), ajuda: "Aparece no fim da página quando o catálogo está no ar." },
       ],
     },
     PARTE_DA_GAVETA,
@@ -628,13 +631,13 @@ export const modeloLoja: Modelo = {
   corpo(c) {
     const conta = { n: 0 };
     const principais = c.escondidas.includes("destaque") ? [] : montar(produtosDoCampo(c, "destaque_produtos"), conta);
-    const prateleiras: Prateleira[] = c.escondidas.includes("prateleiras") ? [] : itens(c, "prateleiras").slice(0, PRATELEIRAS_MAX).flatMap((de, i) => {
+    const prateleiras: Prateleira[] = c.escondidas.includes("prateleiras") ? [] : prateleirasEscritas(c.conteudo).flatMap(({ id, de }) => {
       const skus = valorDe(de, "produtos");
       const escolhidos = (Array.isArray(skus) ? (skus as unknown[]) : []).flatMap((s) => c.produtos.find((p) => p.sku === s) ?? []);
       const lista = montar(escolhidos, conta);
       if (!lista.length) return [];
       const titulo = texto(de, "titulo");
-      return [{ id: `p-${i + 1}`, olho: de, titulo, menu: texto(de, "menu") || titulo, classe: ESTILOS[textoCru(de, "estilo")] ?? "", itens: lista, de }];
+      return [{ id, olho: de, titulo, menu: texto(de, "menu") || titulo, classe: ESTILOS[textoCru(de, "estilo")] ?? "", itens: lista, de }];
     });
     const daPrateleira = prateleiras.flatMap((p) => p.itens);
     const trocas = marcasDe(c, [...principais, ...daPrateleira], daPrateleira);
@@ -648,14 +651,14 @@ export const modeloLoja: Modelo = {
     const ancoras: Ancoras = {
       produtos: principais.length > 0, loja: Boolean(loja.html), duvidas: Boolean(perguntas), vende,
       prateleiras: [
-        ...(menuPrincipal ? [{ id: "destaque", menu: menuPrincipal } as Prateleira] : []),
+        ...(menuPrincipal ? [{ id: ID_DA_PRINCIPAL, menu: menuPrincipal } as Prateleira] : []),
         ...prateleiras,
       ],
     };
 
     const principal = principais.length
       ? secaoDeProdutos(c, {
-          parte: "destaque", id: "destaque", classe: "sec prateleira painel",
+          parte: "destaque", id: ID_DA_PRINCIPAL, classe: "sec prateleira painel",
           olho: frase(c, "destaque_olho", trocas), titulo: frase(c, "destaque_titulo", trocas), texto: frase(c, "texto", trocas), itens: principais,
         })
       : "";

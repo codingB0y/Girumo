@@ -12,11 +12,13 @@ import { ICONES } from "../atendimento/icones";
 import { barraFixa, cartao as cartaoDoArtigo, fecho, rodape } from "../blog/moldura";
 import { continuarLendo } from "../blog/artigos";
 import { slugDaCategoria } from "../caminho";
-import { valorDe } from "../campos";
+import { conteudoSeguro, escondidasDoModelo, valorDe } from "../campos";
 import { esteira } from "../catalogo";
 import { agruparPorProduto, linhaDoSku, pecasDe, porCategoria, reais, type Cartao } from "../catalogo/produtos";
 import { botao, chatDaPagina, dadosDoVideo } from "../chat-na-pagina";
-import { acabou, avisos, campo, foto, pedir, PROMESSA, topo, type Ancoras } from "../loja";
+import { trocarLoja } from "../contexto";
+import { acabou, avisos, campo, foto, modeloLoja, pedir, PROMESSA, topo, type Ancoras } from "../loja";
+import { prateleirasDaLoja } from "../loja/prateleiras";
 import {
   ancora, destinoDoLink, imagemDaFoto, itens, ligado, linkDoCartao, parte, fotoDoCartao, produtosDoCampo, texto, textoCru, textoDaLinha, ligadoNaLinha,
 } from "../partes";
@@ -158,16 +160,35 @@ function cartaoVendido(c: ContextoDaPagina, p: Cartao): string {
     `${preco(c, p, extra)}</div>${botaoDoProduto(c, p, skusDe(c, p))}</li>`;
 }
 
-function categorias(c: ContextoDaPagina, cartoes: readonly Cartao[]): string {
+type Atalho = { nome: string; produtos: number; caminho: string };
+
+/** As prateleiras da Loja no ar que têm o que vender, cada uma com o link para a altura dela. */
+function prateleiras(c: ContextoDaPagina): Atalho[] {
+  const caminho = c.loja && c.noAr(c.loja.caminho);
+  if (!c.loja || !caminho) return [];
+  const escondidas = escondidasDoModelo(modeloLoja, c.loja.escondidas);
+  return prateleirasDaLoja(conteudoSeguro(modeloLoja, c.loja.conteudo), escondidas).flatMap((p) => {
+    const produtos = agruparPorProduto(c.produtos.filter((x) => p.skus.includes(x.sku))).filter((x) => x.temEstoque).length;
+    return produtos ? [{ nome: trocarLoja(p.nome, c.marca), produtos, caminho: `${c.endereco(caminho)}#${p.id}` }] : [];
+  });
+}
+
+function categoriasDoCatalogo(c: ContextoDaPagina, cartoes: readonly Cartao[]): Atalho[] {
   const geral = c.noAr("/catalogo");
-  if (!geral || geral === "/") return "";
-  const links = porCategoria(cartoes.filter((p) => p.temEstoque))
+  if (!geral || geral === "/") return [];
+  return porCategoria(cartoes.filter((p) => p.temEstoque))
     .slice(0, CATEGORIAS_MAX)
-    .map((g) => {
-      const n = g.cartoes.length;
-      const rotulo = textoCru(c.conteudo, n === 1 ? "item_um" : "item_muitos") || (n === 1 ? "produto" : "produtos");
-      const href = c.modo === "previa" ? "" : ` href="${escapeHtml(c.endereco(`${geral}/${g.slug || slugDaCategoria(g.nome)}`))}"`;
-      return `<a${href}><b>${escapeHtml(g.nome)}</b><small>${n} ${escapeHtml(rotulo)}</small></a>`;
+    .map((g) => ({ nome: g.nome, produtos: g.cartoes.length, caminho: c.endereco(`${geral}/${g.slug || slugDaCategoria(g.nome)}`) }));
+}
+
+/** O bloco repete a página de compra: as prateleiras dela, se forem ao menos duas; senão, as categorias. */
+function categorias(c: ContextoDaPagina, cartoes: readonly Cartao[]): string {
+  const daLoja = prateleiras(c);
+  const links = (daLoja.length > 1 ? daLoja : categoriasDoCatalogo(c, cartoes))
+    .map((a) => {
+      const rotulo = textoCru(c.conteudo, a.produtos === 1 ? "item_um" : "item_muitos") || (a.produtos === 1 ? "produto" : "produtos");
+      const href = c.modo === "previa" ? "" : ` href="${escapeHtml(a.caminho)}"`;
+      return `<a${href}><b>${escapeHtml(a.nome)}</b><small>${a.produtos} ${escapeHtml(rotulo)}</small></a>`;
     })
     .join("");
   return links ? `<nav class="cats" aria-label="Categorias">${links}</nav>` : "";
@@ -415,6 +436,7 @@ export const modeloInicio: Modelo = {
   descricao: "A página de entrada: o que a loja vende, vídeos, confiança, onde fica e contato",
   funil: "catalogo",
   blog: "bloco",
+  prateleirasDaLoja: true,
   catalogoInteiro: true,
   textoComMarcas: true,
   partes: [

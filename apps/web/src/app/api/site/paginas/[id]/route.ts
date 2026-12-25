@@ -7,7 +7,7 @@ import { midiasPublicasDaLoja } from "@/lib/media-store";
 import {
   camposDoModelo, escondidasDoModelo, esquemaDoModelo, fotosDoConteudo, midiasGravadas, UUID_RE,
 } from "@/lib/modelos/campos";
-import { blogDaLoja } from "@/lib/modelos/cache";
+import { blogDaLoja, lojaPublicada } from "@/lib/modelos/cache";
 import { lerMarca } from "@/lib/modelos/marca";
 import { lojaDoSite, naoAchou, recusa, type RespostaDoEditor } from "@/lib/modelos/painel-api";
 import { dominiosAtivos } from "@/lib/modelos/publicacao";
@@ -59,7 +59,7 @@ export async function GET(req: Request, { params }: Contexto): Promise<Response>
     if (!pagina) return naoAchou();
     const modelo = modeloPronto(pagina.modelo)?.modelo;
     const doBlog = modelo?.blog;
-    const [ajustes, campanhas, chats, paginas, redirecionamentos, publicada, dominios, blog, brinde] = await Promise.all([
+    const [ajustes, campanhas, chats, paginas, redirecionamentos, publicada, dominios, blog, lojaNoAr, brinde] = await Promise.all([
       ajustesDoSite(tenantId),
       campanhasDaLoja(tenantId),
       listarChats(tenantId),
@@ -69,6 +69,13 @@ export async function GET(req: Request, { params }: Contexto): Promise<Response>
       dominiosAtivos(tenantId),
       // Do cache das páginas públicas: a lista de artigos não é relida a cada abertura do editor.
       doBlog ? blogDaLoja(tenantId).then(({ artigos, moldura }) => ({ artigos, moldura })) : undefined,
+      // Como na página pública: sem a Loja, o editor abre e a prévia mostra o que mostrava antes dela.
+      modelo?.prateleirasDaLoja
+        ? lojaPublicada(tenantId).catch(() => {
+            console.error("[site] prateleiras da Loja não lidas no editor");
+            return null;
+          })
+        : null,
       // Brinde fora não impede de editar: a prévia só fica sem ele.
       modelo?.mostraBrinde ? lerBrindeDaLoja(tenantId).catch(() => null) : null,
     ]);
@@ -84,6 +91,7 @@ export async function GET(req: Request, { params }: Contexto): Promise<Response>
       dominio: dominios.links,
       dominioDoSite: dominios.site,
       ...(blog ? { blog } : {}),
+      ...(lojaNoAr ? { loja: lojaNoAr } : {}),
       ...(brinde ? { brinde } : {}),
     };
     return resposta(corpo, 200);
