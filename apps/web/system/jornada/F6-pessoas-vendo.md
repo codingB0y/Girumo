@@ -30,6 +30,7 @@ servidor e no navegador (`private`).
 
 ## O que fica em aberto
 
-- A porta de coleta (`/api/p/j`) aceita visitante inventado (até o teto por IP e por loja). Isso fura o piso e pode
-  inflar o número na página. Fecha com um teto de visitante **novo** por IP e loja na coleta, num PR próprio.
+- A chave do visitante quem manda é o navegador, então dá para inventar visitante. A coleta aceita 40 novos por IP e loja a
+  cada meia hora (`NOVOS_POR_IP`, em `lib/jornada/coletor.ts`); quem o banco já conhece não gasta esse teto. Quem tiver muitos
+  IPs, ou criar o visitante antes por um link `/r/`, ainda infla o número.
 - Endereço de produto inventado gasta o teto de 600 por minuto da loja: no pior caso a linha some, o resto segue.

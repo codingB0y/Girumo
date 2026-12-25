@@ -55,16 +55,17 @@ async function ler(tabela: string, colunas: string, tenant: string): Promise<Rec
 const chave = () => novaChave((n) => crypto.getRandomValues(new Uint8Array(n)));
 
 /** Manda e espera o que ficaria para depois da resposta. */
-async function mandar(rota: typeof receberPacote, corpo: unknown): Promise<void> {
+async function mandar(rota: typeof receberPacote, corpo: unknown, limitar: DepsDoColetor["limitar"] = async () => false): Promise<void> {
   const tarefas: Promise<unknown>[] = [];
   const deps: DepsDoColetor = {
     comBanco: () => true,
     agora: () => new Date(),
-    limitar: async () => false,
+    limitar,
     lojaPelaChave: sites.lojaPelaChave,
     origemAutorizadaNaLoja: sites.origemAutorizadaNaLoja,
     enderecosDaLoja: sites.enderecosDaLoja,
     formulariosLigados: sites.formulariosLigados,
+    navegadorPelaChave: visitas.navegadorPelaChave,
     gravarPacote: visitas.gravarPacote,
     respostaDoVisitante: visitas.respostaDoVisitante,
     identificar: visitas.identificar,
@@ -221,6 +222,21 @@ test("o servidor da loja e o formulário mandam o mesmo telefone: um cadastro s�
   await mandar(receberContato, { v: 1, k: site.chave, g: chave(), s: chave(), c: 2, i: `envio${RUN}013`, h: HOST, p: "/contato", t: "(11) 90000-0013" });
   assert.deepEqual((await linhas("+5511900000013")).map((l) => [l.source, l.fbp]), [["site", null]]);
   assert.equal((await ler("site_captures", "event_id", outra)).filter((l) => l.event_id === `form-outra-${RUN}`).length, 1);
+});
+
+test("teto de visitante novo cheio: o desconhecido não é gravado, e quem já veio segue medido", { skip: pular() }, async () => {
+  const site = await sites.salvarSite(loja, { dominios: [HOST] });
+  const cheio: DepsDoColetor["limitar"] = async (id) => id.startsWith("jornada-novo-ip:");
+  const pacote = () => ({ v: 1, k: site.chave, g: chave(), s: chave(), c: 0, d: "c", e: [evento()] });
+  const visitantes = async () => (await ler("journey_visitors", "visitor_key", loja)).map((v) => v.visitor_key);
+  const [conhecido, inventado] = [pacote(), pacote()];
+  await mandar(receberPacote, conhecido);
+  await mandar(receberPacote, inventado, cheio);
+  assert.ok((await visitantes()).includes(conhecido.g) && !(await visitantes()).includes(inventado.g));
+
+  const segundo = evento({ t: "clique", l: "Ver mais" });
+  await mandar(receberPacote, { ...conhecido, e: [segundo] }, cheio);
+  assert.ok((await ler("journey_events", "event_key", loja)).some((e) => e.event_key === segundo.i));
 });
 
 test("loja desligada: nada é gravado", { skip: pular() }, async () => {

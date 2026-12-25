@@ -23,6 +23,7 @@ import {
   gravarPacote,
   identificar,
   juntarCadastroRepetido,
+  navegadorPelaChave,
   origemParaCadastro,
   respostaDoVisitante,
   type CorpoDaIngestao,
@@ -59,6 +60,8 @@ const DEPS = {
   origemAutorizadaNaLoja,
   enderecosDaLoja,
   formulariosLigados,
+  /** `null` = o banco ainda não conhece este visitante. */
+  navegadorPelaChave,
   gravarPacote,
   respostaDoVisitante,
   identificar,
@@ -75,6 +78,11 @@ export type DepsDoColetor = typeof DEPS;
 const MINUTO = 60_000;
 /** Chave que não está no cache custa uma ida ao banco. */
 const TETO_DE_CHAVE_NOVA = 120;
+/**
+ * Visitante novo por IP e loja, a cada meia hora. A chave dele quem manda é o navegador, e a página do produto mostra
+ * quantas pessoas viram: sem este teto, um computador sozinho inventava uma multidão.
+ */
+const NOVOS_POR_IP = 40;
 const CIDADE_MAX = 120;
 
 const APARELHOS: Record<Pacote["d"], Aparelho> = { c: "celular", p: "computador", t: "tablet" };
@@ -277,11 +285,15 @@ export async function receberPacote(req: Request, deps: DepsDoColetor = DEPS): P
   agendar("pacote", deps, async (loja) => {
     const admitido = await admitir({ chave: pacote.k, ...de }, { nome: "jornada", porIp: 60, porLoja: 3_000 }, deps);
     if (!admitido) return;
-    loja(admitido.site.tenantId);
+    const { tenantId } = admitido.site;
+    loja(tenantId);
     const corpo = corpoDoPacote(pacote, admitido.enderecos, de, deps.agora().getTime());
     if (!corpo) return;
-    const { pessoaId } = await deps.gravarPacote(admitido.site.tenantId, corpo);
-    if (corpo.events.some((e) => e.kind === "sacola" || e.kind === "frete")) await deps.conversaoNaHora(admitido.site.tenantId, pessoaId);
+    // O recusado não chega ao banco: no pacote seguinte ele ainda é novo, e passa pelo teto outra vez.
+    const novo = (await deps.navegadorPelaChave(tenantId, pacote.g)) === null;
+    if (novo && (await deps.limitar(`jornada-novo-ip:${tenantId}:${de.ip}`, NOVOS_POR_IP, 30 * MINUTO))) return;
+    const { pessoaId } = await deps.gravarPacote(tenantId, corpo);
+    if (corpo.events.some((e) => e.kind === "sacola" || e.kind === "frete")) await deps.conversaoNaHora(tenantId, pessoaId);
   });
   return vazio();
 }
