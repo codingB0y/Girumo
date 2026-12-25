@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { campanhasDoConteudo, tagDaLoja, tagDaPagina, tagDoEndereco, tagDoMapa, tagsDaPagina } from "./cache";
+import { campanhasDoConteudo, tagDaLoja, tagDaPagina, tagDoEndereco, tagDoMapa, tagsDaLojaNoAr, tagsDaPagina } from "./cache";
 
 /** `unstable_cache` e `revalidateTag` só rodam dentro do Next: aqui se provam as tags e o que decide a leitura. */
 
@@ -29,4 +29,10 @@ test("acha as campanhas usadas em qualquer lugar do conteúdo, sem repetir e sem
   };
   assert.deepEqual(campanhasDoConteudo(conteudo), [C1, C2]);
   assert.deepEqual(campanhasDoConteudo(null), []);
+});
+
+test("publicar, pausar ou tirar a Loja do ar derruba o que o Início leu dela", () => {
+  const derrubadas = tagsDaPagina(A, ["/loja"]);
+  assert.ok(tagsDaLojaNoAr(A).some((tag) => derrubadas.includes(tag)));
+  assert.ok(!tagsDaLojaNoAr(B).some((tag) => derrubadas.includes(tag)));
 });

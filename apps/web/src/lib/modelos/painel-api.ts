@@ -63,6 +63,8 @@ export type RespostaDoEditor = {
   dominioDoSite: string | null;
   /** Só nas páginas do blog: a moldura no ar e os artigos, para a prévia mostrar o que a visita vai ver. */
   blog?: BlogDaLoja;
+  /** Só onde a página lista as prateleiras da Loja: o que está publicado nela. */
+  loja?: LojaNoAr;
 };
 
 /** Corpo de `PATCH /api/site/paginas/[id]`. */

@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { Conteudo } from "../tipos";
 import { prateleirasDaLoja, prateleirasEscritas } from "./prateleiras";
 
-const CONTEUDO = {
+const CONTEUDO: Conteudo = {
   destaque_titulo: "Vitrine principal", destaque_menu: "Principais", destaque_produtos: ["a"],
   prateleiras: [
     { titulo: "Linha de inverno", menu: "Inverno", bolha_nome: "Frio", produtos: ["b"] },

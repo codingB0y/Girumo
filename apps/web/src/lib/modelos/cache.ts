@@ -8,6 +8,7 @@ import { listarProdutosParaABusca } from "@/lib/stores/store-products";
 import { caminhoValido } from "./caminho";
 import { UUID_RE } from "./campos";
 import { fonteDoSite, type AjustesDaLoja, type BlogDaLoja, type MapaDoSite, type PaginaLida } from "./leitura";
+import type { LojaNoAr } from "./tipos";
 
 /**
  * Dado da página pública em cache (5 min); o HTML é montado a cada request, porque o nonce muda. Molde: `lib/bio/cache`.
@@ -85,6 +86,13 @@ export function blogDaLoja(tenantId: string): Promise<BlogDaLoja & { grupos: Rec
     const campanhas = campanhasDoConteudo(blog.moldura?.conteudo);
     return { ...blog, grupos: campanhas.length ? await fonteDoSite.slugsDosGrupos(tenantId, campanhas) : {} };
   });
+}
+
+/** As do mapa: publicar, pausar e tirar do ar qualquer página derrubam. */
+export const tagsDaLojaNoAr = (tenantId: string): string[] => [tagDaLoja(tenantId), tagDoMapa(tenantId)];
+
+export function lojaPublicada(tenantId: string): Promise<LojaNoAr | null> {
+  return guardado(["loja-no-ar", tenantId], tagsDaLojaNoAr(tenantId), () => fonteDoSite.loja(tenantId));
 }
 
 /** Mesmas tags do mapa: publicar, pausar e mudar a busca derrubam os dois. */

@@ -44,6 +44,7 @@ function htmlDaPrevia(p: Pick<Props, "modelo" | "resposta" | "conteudo" | "escon
     caminho: resposta.pagina.caminho,
     moldura: resposta.blog?.moldura,
     artigos: resposta.blog?.artigos,
+    loja: resposta.loja,
     grupos: Object.fromEntries(resposta.campanhas.flatMap((c) => (c.slug ? [[c.id, c.slug]] : []))),
   });
   const busca = { titulo: resposta.pagina.nome, descricao: "", imagem: null, indexar: false, canonica: null };

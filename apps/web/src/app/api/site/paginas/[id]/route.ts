@@ -7,7 +7,7 @@ import { midiasPublicasDaLoja } from "@/lib/media-store";
 import {
   camposDoModelo, escondidasDoModelo, esquemaDoModelo, fotosDoConteudo, midiasGravadas, UUID_RE,
 } from "@/lib/modelos/campos";
-import { blogDaLoja } from "@/lib/modelos/cache";
+import { blogDaLoja, lojaPublicada } from "@/lib/modelos/cache";
 import { lerMarca } from "@/lib/modelos/marca";
 import { lojaDoSite, naoAchou, recusa, type RespostaDoEditor } from "@/lib/modelos/painel-api";
 import { dominiosAtivos } from "@/lib/modelos/publicacao";
@@ -56,8 +56,9 @@ export async function GET(req: Request, { params }: Contexto): Promise<Response>
   try {
     const pagina = await paginaDaLoja(tenantId, id);
     if (!pagina) return naoAchou();
-    const doBlog = modeloPronto(pagina.modelo)?.modelo.blog;
-    const [ajustes, campanhas, chats, paginas, redirecionamentos, publicada, dominios, blog] = await Promise.all([
+    const doModelo = modeloPronto(pagina.modelo)?.modelo;
+    const doBlog = doModelo?.blog;
+    const [ajustes, campanhas, chats, paginas, redirecionamentos, publicada, dominios, blog, lojaNoAr] = await Promise.all([
       ajustesDoSite(tenantId),
       campanhasDaLoja(tenantId),
       listarChats(tenantId),
@@ -67,6 +68,13 @@ export async function GET(req: Request, { params }: Contexto): Promise<Response>
       dominiosAtivos(tenantId),
       // Do cache das páginas públicas: a lista de artigos não é relida a cada abertura do editor.
       doBlog ? blogDaLoja(tenantId).then(({ artigos, moldura }) => ({ artigos, moldura })) : undefined,
+      // Como na página pública: sem a Loja, o editor abre e a prévia mostra o que mostrava antes dela.
+      doModelo?.prateleirasDaLoja
+        ? lojaPublicada(tenantId).catch(() => {
+            console.error("[site] prateleiras da Loja não lidas no editor");
+            return null;
+          })
+        : null,
     ]);
     const corpo: RespostaDoEditor = {
       pagina,
@@ -80,6 +88,7 @@ export async function GET(req: Request, { params }: Contexto): Promise<Response>
       dominio: dominios.links,
       dominioDoSite: dominios.site,
       ...(blog ? { blog } : {}),
+      ...(lojaNoAr ? { loja: lojaNoAr } : {}),
     };
     return resposta(corpo, 200);
   } catch (e) {

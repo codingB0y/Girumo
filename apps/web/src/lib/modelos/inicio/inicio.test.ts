@@ -284,3 +284,61 @@ test("aria-labelledby só quando o título existe", () => {
 test("a gaveta é a das contas", () => {
   assert.match(desenhar(), /<dialog class="gs gs-c"/);
 });
+
+/* Prateleiras da Loja no bloco de categorias */
+
+const LOJA_NO_AR = {
+  caminho: "/loja",
+  escondidas: [],
+  conteudo: {
+    destaque_menu: "Mais levados", destaque_produtos: ["a1"],
+    prateleiras: [
+      { titulo: "Linha de frio", menu: "Inverno", bolha_nome: "Frio da {loja}", produtos: ["a2", "a3"] },
+      { titulo: "Sem estoque", produtos: ["z"] },
+      { titulo: "Calor & praia", produtos: ["a1"] },
+    ],
+  },
+};
+const DA_LOJA = [...PRODUTOS, produto("a3"), produto("z", { temEstoque: false })];
+const COM_LOJA = { paginas: { ...MAPA.paginas, "/loja": "no_ar" }, redirecionamentos: {}, produto: "/produto" } as const;
+const blocoDasCategorias = (html: string) => /<nav class="cats"[\s\S]*?<\/nav>/.exec(corpo(html))?.[0] ?? "";
+const itensDoBloco = (html: string) =>
+  [...blocoDasCategorias(html).matchAll(/<a(?: href="([^"]*)")?><b>([^<]*)<\/b><small>([^<]*)<\/small><\/a>/g)].map((m) => [m[1] ?? "", m[2], m[3]]);
+
+test("Loja no ar com duas prateleiras à venda: nome, quantidade e link na altura de cada uma", () => {
+  const html = desenhar({ loja: LOJA_NO_AR, mapa: COM_LOJA, produtos: DA_LOJA });
+  assert.deepEqual(itensDoBloco(html), [
+    ["/loja#destaque", "Mais levados", "1 produto"],
+    ["/loja#p-1", "Frio da Loja Exemplo", "2 produtos"],
+    ["/loja#p-3", "Calor &amp; praia", "1 produto"],
+  ]);
+  assert.deepEqual(problemasDoHtml(html), []);
+});
+
+test("as prateleiras valem mesmo sem a página de catálogo no ar", () => {
+  const mapa = { paginas: { "/": "no_ar", "/loja": "no_ar" }, redirecionamentos: {} } as const;
+  assert.equal(itensDoBloco(desenhar({ loja: LOJA_NO_AR, mapa, produtos: DA_LOJA })).length, 3);
+});
+
+test("na prévia as prateleiras aparecem sem link", () => {
+  const itens = itensDoBloco(desenhar({ modo: "previa", loja: LOJA_NO_AR, mapa: undefined, produtos: DA_LOJA }));
+  assert.deepEqual(itens.map((i) => i[0]), ["", "", ""]);
+  assert.equal(itens.length, 3);
+});
+
+test("menos de duas prateleiras à venda, sem Loja ou Loja fora do ar: as categorias de sempre", () => {
+  const deSempre = blocoDasCategorias(desenhar({ produtos: DA_LOJA }));
+  assert.match(deSempre, /href="\/catalogo\/primeira-linha"/);
+  const uma = { ...LOJA_NO_AR, conteudo: { destaque_menu: "Mais levados", destaque_produtos: ["a1"], prateleiras: [{ titulo: "Sem estoque", produtos: ["z"] }] } };
+  assert.equal(blocoDasCategorias(desenhar({ loja: uma, mapa: COM_LOJA, produtos: DA_LOJA })), deSempre);
+  assert.equal(blocoDasCategorias(desenhar({ loja: null, mapa: COM_LOJA, produtos: DA_LOJA })), deSempre);
+  assert.equal(blocoDasCategorias(desenhar({ loja: LOJA_NO_AR, produtos: DA_LOJA })), deSempre, "o mapa não tem /loja no ar");
+});
+
+test("sem a Loja, o bloco de categorias é o de antes, letra por letra", () => {
+  assert.equal(
+    blocoDasCategorias(desenhar()),
+    '<nav class="cats" aria-label="Categorias"><a href="/catalogo/primeira-linha"><b>Primeira linha</b><small>1 produto</small></a>' +
+      '<a href="/catalogo/segunda-linha"><b>Segunda linha</b><small>1 produto</small></a></nav>',
+  );
+});

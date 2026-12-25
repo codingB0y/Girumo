@@ -99,6 +99,8 @@ export type Modelo = {
   blog?: "lista" | "artigo" | "bloco";
   /** Conta as categorias e mostra produtos que a loja não escolheu um a um: a rota lê o catálogo inteiro. */
   catalogoInteiro?: true;
+  /** Lista as prateleiras da Loja no ar: a rota lê o conteúdo publicado dela. */
+  prateleirasDaLoja?: true;
   /** Os textos da página aceitam marcas: o título e a descrição da busca saem sem elas. */
   textoComMarcas?: true;
   /** O modelo do blog, que desenha a moldura do artigo. */
@@ -215,10 +217,15 @@ export type ContextoDaPagina = {
   moldura: ContextoDaPagina;
   /** Os artigos no ar, do mais novo para o mais velho. */
   artigos: readonly ArtigoNaLista[];
+  /** A Loja publicada, só em modelo com `prateleirasDaLoja`; null = não está no ar ou não foi lida. */
+  loja: LojaNoAr | null;
   /** O endereço inteiro desta página; null na prévia e na galeria. */
   url: string | null;
   datas: DatasDoArtigo | null;
 };
+
+/** O que se lê da Loja publicada: o caminho dela e só os campos das prateleiras. */
+export type LojaNoAr = { caminho: string; conteudo: Record<string, unknown>; escondidas: readonly string[] };
 
 export type Busca = { titulo: string; descricao: string; imagem: string | null; indexar: boolean; canonica: string | null };
 export type DadosDaPagina = {
