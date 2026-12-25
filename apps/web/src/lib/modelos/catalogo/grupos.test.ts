@@ -81,6 +81,6 @@ test("cartão com quantidade · idades; sem ela, resumo · idades; a ficha guard
 });
 
 test("o endereço do grupo não muda quando os produtos da categoria de mesmo nome entram nele; nome em branco não vale", () => {
-  const todos = { grupos: [{ chip: "Vestidos", produtos: ["3"] }, { chip: "  ", titulo: "Novidades", produtos: ["1"] }] };
+  const todos: Conteudo = { grupos: [{ chip: "Vestidos", produtos: ["3"] }, { chip: "  ", titulo: "Novidades", produtos: ["1"] }] };
   assert.deepEqual(chips(catalogo(todos).html).map((c) => c[0]), ["", "/vestidos-2", "/novidades", "/conjuntos", "/outros"]);
 });
