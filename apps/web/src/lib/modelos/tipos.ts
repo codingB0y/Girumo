@@ -109,6 +109,8 @@ export type Modelo = {
   css: string;
   /** HTML por concatenação, tudo por `escapeHtml` (ou pelas funções de `partes.ts`). */
   corpo(c: ContextoDaPagina): string;
+  /** Recebe `brinde` no contexto, na página e na prévia. */
+  mostraBrinde?: boolean;
   /** Um arquivo pequeno por modelo, com nonce. */
   script: string | null;
   /** JSON-LD. */
@@ -162,6 +164,9 @@ export type VendaDaPagina = {
   conjunto?(itens: readonly ItemGuardado[]): SacolaConferida;
 };
 
+/** O brinde ligado na Yampi (`lib/yampi/brinde.ts`). `minimo` em reais; null = qualquer pedido. */
+export type BrindeNaPagina = { sku: string; nome: string; minimo: number | null; foto: string | null };
+
 export type ModoDaPagina = "publica" | "previa";
 
 /** Um artigo na lista do blog e no "continue lendo". */
@@ -187,6 +192,8 @@ export type ContextoDaPagina = {
   produtos: readonly ProdutoNaPagina[];
   /** null na prévia e no comparador. */
   venda: VendaDaPagina | null;
+  /** Só em modelo com `mostraBrinde`; null = sem brinde agora. */
+  brinde: BrindeNaPagina | null;
   /** O slug do produto ou da categoria. */
   filho: string | null;
   /** O caminho da página (o de cima, na de um filho): é dele que sai o endereço de cada filho. */
