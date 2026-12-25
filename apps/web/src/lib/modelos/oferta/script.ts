@@ -1,4 +1,7 @@
-/** Os vídeos tocam quando a janela abre e param quando fecha; a barra do celular some enquanto as opções estão na tela. */
+/**
+ * Os vídeos tocam quando a janela abre e param quando fecha; as seções entram ao rolar; a barra do celular some enquanto
+ * as opções estão na tela. Sem ele, tudo aparece inteiro.
+ */
 export const SCRIPT = `(function () {
   var d = document;
   d.addEventListener("toggle", function (e) {
@@ -33,6 +36,17 @@ export const SCRIPT = `(function () {
   d.addEventListener("input", aoMudar);
   d.addEventListener("change", aoMudar);
   window.addEventListener("pageshow", function () { [].forEach.call(d.querySelectorAll("[data-sacola-quantidade]"), espalhar); });
+  if ("IntersectionObserver" in window) {
+    d.documentElement.classList.add("anima");
+    var rev = new IntersectionObserver(function (vistos) {
+      vistos.forEach(function (v) {
+        if (!v.isIntersecting) return;
+        v.target.classList.add("visto");
+        rev.unobserve(v.target);
+      });
+    }, { rootMargin: "0px 0px -8% 0px" });
+    [].forEach.call(d.querySelectorAll(".rv"), function (el) { rev.observe(el); });
+  }
   var barra = d.querySelector(".barra"), alvos = [d.getElementById("kits"), d.querySelector("[data-some-barra]")];
   if (!barra || !("IntersectionObserver" in window)) return;
   var naTela = [false, false];

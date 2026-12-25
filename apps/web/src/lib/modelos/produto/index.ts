@@ -621,7 +621,7 @@ const PARTES: readonly Parte[] = [
     ],
   },
   {
-    id: "barra", nome: "Barra de compra no celular",
+    id: "barra", nome: "Barra de compra",
     campos: [
       t("barra_titulo", "Título", 40),
       t("barra_texto", "Texto", 80),

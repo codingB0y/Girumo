@@ -323,6 +323,7 @@ footer{padding-bottom:calc(28px + env(safe-area-inset-bottom,0px))}
 #destaque .lead{margin-top:3px}
 }
 .add{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:48px;margin-top:10px;padding:0 16px;border:2px solid color-mix(in srgb,var(--tinta) 28%,transparent);border-radius:14px;background:transparent;color:var(--tinta);font-size:15.5px;font-weight:700;cursor:pointer;transition:background .2s var(--ease),border-color .2s var(--ease)}
+.add:hover{border-color:var(--tinta);background:color-mix(in srgb,var(--claro) 50%,transparent)}
 .add svg{flex:none;width:20px;height:20px}
 .saco{position:relative;display:grid;place-items:center;width:44px;height:44px;margin-left:auto;padding:0;border:0;border-radius:12px;background:color-mix(in srgb,var(--claro) 12%,transparent);color:var(--claro);cursor:pointer}
 .saco svg{width:24px;height:24px}
