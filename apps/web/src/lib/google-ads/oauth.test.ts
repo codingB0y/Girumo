@@ -209,8 +209,13 @@ test("revogarToken: POST no endpoint de revogação, nunca lança", async () => 
   assert.equal(f.chamadas[0].url, "https://oauth2.googleapis.com/revoke");
   assert.equal(new URLSearchParams(f.chamadas[0].corpo).get("token"), "ref-0");
   assert.equal(f.chamadas[0].redirect, "error");
+  // O que o Google responde a um token que ele não conhece mais: a pessoa já tirou o acesso por lá.
   f = fetchFalso([json({ error: "invalid_token" }, 400)]);
-  assert.equal(await revogarToken("ref-0", { fetchImpl: f.fetchImpl }), false);
+  assert.equal(await revogarToken("ref-0", { fetchImpl: f.fetchImpl }), true);
+  for (const recusa of [json({ error: "invalid_request" }, 400), json({}, 400), new Response("", { status: 503 })]) {
+    f = fetchFalso([recusa]);
+    assert.equal(await revogarToken("ref-0", { fetchImpl: f.fetchImpl }), false);
+  }
   f = fetchFalso([new Error("rede")]);
   assert.equal(await revogarToken("ref-0", { fetchImpl: f.fetchImpl }), false);
   f = fetchFalso([]);

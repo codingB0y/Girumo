@@ -157,11 +157,11 @@ export function emailDoIdToken(idToken: string | null | undefined, clientId: str
   }
 }
 
-/** Melhor esforço: nunca lança. `true` = o Google confirmou a revogação. */
+/** Melhor esforço: nunca lança. `true` = o acesso não existe mais: o Google revogou agora, ou diz que o token já não valia. */
 export async function revogarToken(token: string, opcoes: OpcoesHttp = {}): Promise<boolean> {
   if (!tokenSeguro.safeParse(token).success) return false;
   const r = await postar(GOOGLE_REVOKE_URL, { token }, opcoes);
-  return r !== null && r.status >= 200 && r.status < 300;
+  return r !== null && ((r.status >= 200 && r.status < 300) || codigoDoErro(r) === "invalid_token");
 }
 
 type Resposta = { status: number; json: unknown };
