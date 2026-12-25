@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { CAMINHO_MAX, caminhoValido } from "./caminho";
 import { camposDoModelo } from "./campos";
-import { lerMarca } from "./marca";
+import { enderecoEmUmaLinha, lerMarca } from "./marca";
 import {
   buscaPadrao, conferirCaminho, enderecoPublico, faltaParaPublicar, mesmaFoto, paginasDoFunil,
 } from "./publicar";
@@ -288,4 +288,28 @@ test("só o quiz pede um número na quantidade: nos cartões dos outros modelos 
     const faltas = faltaParaPublicar({ ...entrada, modelo, conteudo, confirmadas: [] });
     assert.deepEqual(faltas.filter((f) => f.campo.endsWith("quantidade")), [], modelo.id);
   }
+});
+
+test("a promessa sai como quem visita lê: dados da loja no lugar, sem colchete nem asterisco de negrito", () => {
+  const marca = lerMarca({ nome: "Loja A", cnpj: "11222333000181", endereco: "Rua Inventada, 10\nCidade Exemplo - SP" });
+  const frasesDe = (modelo: Modelo, conteudo: Conteudo, chave: string) =>
+    faltaParaPublicar({ ...entrada, modelo, conteudo, marca, confirmadas: [] }).find((f) => f.confirmar === chave)?.frases;
+  const oferta = MODELOS_PRONTOS.oferta!.modelo;
+  const loja = MODELOS_PRONTOS.loja!.modelo;
+
+  assert.deepEqual(frasesDe(oferta, { ...oferta.exemplo, loja_fatos: [{ texto: "CNPJ {cnpj}, na {endereco}." }] }, "loja_fatos.texto"),
+    [`CNPJ 11.222.333/0001-81, na ${enderecoEmUmaLinha(marca)}.`]);
+  assert.deepEqual(frasesDe(oferta, { ...oferta.exemplo, fecho_texto: "[Chame no WhatsApp]. Só a **{pix}** recebe." }, "fecho_texto"),
+    ["Chame no WhatsApp. Só a {pix} recebe."]);
+  // O asterisco sozinho é o da nota de rodapé: quem visita o vê.
+  assert.deepEqual(frasesDe(loja, { ...loja.exemplo, oferta_valor: "{menor}*" }, "oferta_valor"), ["{menor}*"]);
+  const inicio = MODELOS_PRONTOS.inicio!.modelo;
+  assert.deepEqual(frasesDe(inicio, { ...inicio.exemplo, confere_texto: "Veja a [nossa política](/trocas) *antes*." }, "confere_texto"),
+    ["Veja a nossa política antes."]);
+});
+
+test("sem o dado da loja a marca fica à vista, e campo de texto simples não perde colchete", () => {
+  const conteudo = { ...PRONTO, beneficios: [{ texto: "CNPJ {cnpj} [conferido] **agora**" }] };
+  const faltas = faltaParaPublicar({ ...entrada, conteudo, confirmadas: [] });
+  assert.deepEqual(faltas.find((f) => f.confirmar === "beneficios.texto")?.frases, ["CNPJ {cnpj} [conferido] **agora**"]);
 });

@@ -2,12 +2,14 @@
  * O que a publicação de uma página decide: o que falta, se mudou, o caminho, o título da busca e os endereços. Puro:
  * roda no editor e no servidor.
  */
+import { mascaraDoCnpj } from "@/lib/bio/editor-perfil";
 import { caminhoLimpo } from "@/lib/jornada/caminho";
 
 import { dataDoCampo, diaDoCalendario } from "./blog/artigos";
 import { CAMINHO_MAX, caminhoValido, enderecoNoLugar } from "./caminho";
 import { camposDoModelo, escondidasDoModelo, pendencias, valorDe } from "./campos";
 import { trocarLoja } from "./contexto";
+import { enderecoEmUmaLinha } from "./marca";
 import { textosDoBloco } from "./rico/blocos";
 import { textoPuro } from "./rico/marcas";
 import type { BlocoRico, Campo, Conteudo, ItemDeLista, Marca, Modelo, Pendencia, ValorDeFoto, ValorDeLink } from "./tipos";
@@ -88,6 +90,24 @@ export function frasesDaPromessa(c: Conteudo, chave: string): string[] {
   });
 }
 
+/** Modelos em que `[trecho]` vira link do WhatsApp e `**trecho**`, negrito (o quiz só usa o negrito). */
+const COM_TRECHO_DE_ZAP = new Set(["loja", "produto", "oferta"]);
+
+/**
+ * A frase da confirmação como quem visita lê: os dados da loja no lugar e sem os sinais de link e negrito. A marca que só
+ * a página sabe calcular (`{menor}`) fica como está.
+ */
+function comoSeLe(modelo: Modelo, frase: string, marca: Marca): string {
+  let lida = trocarLoja(frase, marca);
+  const cnpj = marca.cnpj ? mascaraDoCnpj(marca.cnpj) : "";
+  const endereco = enderecoEmUmaLinha(marca);
+  if (cnpj) lida = lida.replaceAll("{cnpj}", () => cnpj);
+  if (endereco) lida = lida.replaceAll("{endereco}", () => endereco);
+  if (modelo.textoComMarcas) return textoPuro(lida);
+  if (COM_TRECHO_DE_ZAP.has(modelo.id) || modelo.id === "quiz") lida = lida.replace(/\*\*([^*<>]+)\*\*/g, "$1");
+  return COM_TRECHO_DE_ZAP.has(modelo.id) ? lida.replace(/\[([^\][<>]+)\]/g, "$1") : lida;
+}
+
 /** O campo `data` do artigo, escrito à mão: tem de ser um dia que existe e que já chegou. */
 function problemaNaData(valor: unknown): string | null {
   if (typeof valor !== "string" || !valor.trim()) return null;
@@ -109,7 +129,7 @@ export function faltaParaPublicar(o: Destinos & {
     pendencias(o.modelo, o.conteudo, o.confirmadas, o.escondidas).map((p) => [
       p.campo,
       // O texto inteiro não se repete na folha.
-      p.confirmar ? { ...p, frases: p.confirmacao ? [] : frasesDaPromessa(o.conteudo, p.confirmar).map((f) => trocarLoja(f, o.marca)) } : p,
+      p.confirmar ? { ...p, frases: p.confirmacao ? [] : frasesDaPromessa(o.conteudo, p.confirmar).map((f) => comoSeLe(o.modelo, f, o.marca)) } : p,
     ]),
   );
   for (const f of o.modelo.faltasDoTexto?.(o.conteudo, o.marca) ?? []) {
