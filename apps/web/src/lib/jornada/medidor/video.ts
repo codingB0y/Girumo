@@ -11,8 +11,9 @@ export function ouvirVideos(ouvir: Ouvir, registrar: Registrar): void {
   const ouvirVideo = (tipo: string, fn: (v: HTMLVideoElement) => void): void =>
     ouvir(tipo, (e) => {
       const v = e.target as HTMLVideoElement;
-      // Vídeo de fundo toca sozinho e sem som para todo mundo: contar seria chamar toda visita de interessada.
-      if (v.tagName === "VIDEO" && !(v.autoplay && v.muted)) fn(v);
+      // Vídeo de fundo toca sozinho e sem som para todo mundo: contar seria chamar toda visita de interessada. O que um
+      // script liga não tem `autoplay`; o que ele tem é a volta sem fim.
+      if (v.tagName === "VIDEO" && !(v.muted && (v.autoplay || v.loop))) fn(v);
     });
   ouvirVideo("timeupdate", (v) => {
     if (v.currentTime >= 3) marcar(v, "3s");
