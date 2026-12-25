@@ -274,6 +274,13 @@ export function frasePendenteDoEnvioNaMeta(p: PublicoDaTela, declaradaEm: string
   return `Vamos mandar à Meta ${quantos} de clientes, embaralhados: ela só reconhece quem já tem conta. Quem se descadastra ou pede para ser esquecida sai sozinho. Se você desconectar a Meta, a lista fica lá até você apagar.`;
 }
 
+const ONDE_APARECE: Record<Plataforma, string> = { google: "no Google", meta: "no Facebook e no Instagram" };
+
+/** Para a loja colar na política dela: o que `hashesParaGoogle` e `hashesParaMeta` mandam. A política pronta (`modelos/texto/exemplo.ts`) já conta. */
+export function textoParaAPolitica(plataforma: Plataforma): string {
+  return `Escolhemos quem vê os anúncios da loja ${ONDE_APARECE[plataforma]}. Podemos não mostrar para quem já é cliente ou já está no nosso grupo, e voltar a falar com quem deixou o contato e não comprou. Para isso, o seu telefone e o seu e-mail vão para ${PLATAFORMA[plataforma].o} trocados por um código, sem o seu nome. Se você pedir, tiramos você dessas listas. Vale o legítimo interesse da loja.`;
+}
+
 export function perguntaAoDesligar(p: PublicoDaTela, plataforma: Plataforma, conexao: ConexaoDaMetaNosPublicos = "pronta"): string {
   if (plataforma === "google") {
     return `“${p.nome}”: ninguém mais entra; quem deixa de cumprir a regra ou de permitir ainda sai; o que sobrar no Google vence em 180 dias.`;
