@@ -243,7 +243,10 @@ export async function lerProdutoPorSlug(
   if (error) throw new Error(error.message);
   const linhas = (data ?? []) as unknown as Linha[];
   const ativas = linhas.filter((l) => l.active);
-  const skus = (ativas.length ? ativas : linhas).map(paraVisitante).filter((p) => p.vitrine.visivel);
+  const lidos = (ativas.length ? ativas : linhas).map(paraVisitante).filter((p) => p.vitrine.visivel);
+  // Foto própria em uma variação vale para o produto, como no cartão: salvar pode ter falhado nas outras.
+  const proprias = lidos.find((p) => p.vitrine.fotos.length)?.fotos;
+  const skus = proprias ? lidos.map((p) => (p.vitrine.fotos.length ? p : { ...p, fotos: proprias })) : lidos;
   return skus.length ? { skus, saiuDoCatalogo: ativas.length === 0 } : null;
 }
 

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { rotulosDasVariacoes } from "@/lib/produtos/tela";
+
 import { imagemDoProduto } from "../partes";
 import type { ProdutoNaPagina, Vitrine } from "../tipos";
 import { agruparPorProduto, enderecoDaFoto, fotosDaPagina, nomeDoSku } from "./produtos";
@@ -53,4 +55,16 @@ test("dado estruturado e compartilhamento: endereço absoluto, também da foto p
   assert.equal(enderecoDaFoto("https://loja-exemplo.com.br/a.jpg"), "https://loja-exemplo.com.br/a.jpg");
   assert.match(enderecoDaFoto(`/api/p/media/${ID}`)!, /^https?:\/\/[^/]+\/_next\/image\?url=%2Fapi%2Fp%2Fmedia%2F.+&w=1200/);
   assert.equal(enderecoDaFoto("javascript:alert(1)"), null);
+});
+
+test("um tamanho só na página: o cartão com nome próprio diz qual é", () => {
+  const vitrine = { ...VITRINE, nome: "Conjunto Lua" };
+  assert.equal(agruparPorProduto([sku("M", { vitrine, variacao: "M" })])[0].nome, "Conjunto Lua · M");
+});
+
+test("o que vai ao lado do nome próprio nunca é o título comprido", () => {
+  const de = (...nomes: string[]) => [...rotulosDasVariacoes(nomes.map((nome, i) => ({ sku: String(i + 1), produto: "p", nome }))).values()];
+  assert.deepEqual(de("CONJUNTO LONGO - P", "CONJUNTO LONGO - M"), ["P", "M"]);
+  assert.deepEqual(de("CONJUNTO LONGO", "CONJUNTO LONGO"), ["Opção 1", "Opção 2"]);
+  assert.deepEqual(de("CONJUNTO LONGO", "CONJUNTO LONGO - M"), ["Opção 1", "M"]);
 });

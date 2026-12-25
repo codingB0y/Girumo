@@ -94,6 +94,15 @@ export function TelaDeProdutos() {
     return novos;
   };
 
+  /** O envio de foto termina depois: parte do rascunho de agora, nunca do de quando começou. */
+  function mudarFotos(p: Produto, muda: (fotos: string[]) => string[]) {
+    if (larga) setEscolhido((atual) => atual ?? p.id);
+    setRascunhos((todos) => {
+      const r = todos[p.id] ?? rascunhoDe(vitrineDoProduto(p).vitrine);
+      return { ...todos, [p.id]: { ...r, fotos: muda(r.fotos) } };
+    });
+  }
+
   function mudar(p: Produto, r: Rascunho) {
     fixar();
     const igual = JSON.stringify(r) === JSON.stringify(rascunhoDe(vitrineDoProduto(p).vitrine));
@@ -136,6 +145,7 @@ export function TelaDeProdutos() {
       rascunho={rascunhos[produto.id] ?? null}
       envio={envios[produto.id] ?? null}
       aoMudar={(r) => mudar(produto, r)}
+      aoMudarFotos={(muda) => mudarFotos(produto, muda)}
       aoSalvar={(r) => void salvar(produto, r)}
     />
   );
@@ -148,7 +158,7 @@ export function TelaDeProdutos() {
       <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div className="min-w-0 flex-1 basis-96">
           <h1 className="font-brand text-28 font-bold tracking-[-0.4px] text-volt-950">Produtos</h1>
-          <p className="mt-1 text-15 text-slate-600">Nome, preço, estoque e link de pagamento vêm da Yampi. Mudou lá, muda em todas as páginas.</p>
+          <p className="mt-1 text-15 text-slate-600">Preço, estoque e link de pagamento vêm da Yampi: mudou lá, muda em todas as páginas. O nome e as fotos também, se você não der os seus.</p>
         </div>
         {t.carga === "ok" && t.conectada && (
           <div className="flex flex-wrap items-center gap-3">

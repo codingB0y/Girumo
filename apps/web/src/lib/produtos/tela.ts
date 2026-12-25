@@ -76,14 +76,21 @@ function rotuloDaVariacao(nome: string, comum: string): string {
   return resto.replace(/^\(([^()]*)\)$/, "$1") || nome;
 }
 
-/** SKU → o que o distingue dos irmãos. Produto de um SKU só não tem. */
+/**
+ * SKU → o que o distingue dos irmãos, para ir ao lado do nome próprio. Produto de um SKU só não tem. Título repetido ou
+ * sem sobra depois do começo comum vira "Opção N": o título comprido da Yampi nunca volta.
+ */
 export function rotulosDasVariacoes(linhas: readonly { sku: string; produto: string; nome: string }[]): Map<string, string> {
   const grupos = new Map<string, { sku: string; nome: string }[]>();
   for (const l of linhas) grupos.set(l.produto, [...(grupos.get(l.produto) ?? []), l]);
   return new Map(
     [...grupos.values()].filter((g) => g.length > 1).flatMap((g) => {
       const comum = nomeComum(g.map((l) => l.nome));
-      return g.map((l): [string, string] => [l.sku, rotuloDaVariacao(l.nome, comum)]);
+      return [...g].sort((a, b) => Number(a.sku) - Number(b.sku)).map((l, i): [string, string] => {
+        const repetido = g.some((o) => o.sku !== l.sku && o.nome === l.nome);
+        const rotulo = rotuloDaVariacao(l.nome, comum);
+        return [l.sku, repetido || rotulo === l.nome ? `Opção ${i + 1}` : rotulo];
+      });
     }),
   );
 }
@@ -241,7 +248,7 @@ export function numerosPorProduto(produtos: readonly Produto[], linhas: readonly
   const dono = new Map<string, string | null>();
   for (const p of produtos) {
     // O da Yampi é o que a etiqueta e a venda mandam.
-    for (const texto of [p.nome, p.nomeDaYampi, p.id, p.slug, ...p.variacoes.flatMap((v) => [v.nome, v.sku])]) {
+    for (const texto of [p.nomeDaYampi, p.id, p.slug, ...p.variacoes.flatMap((v) => [v.nome, v.sku])]) {
       const chave = chaveDeTexto(texto);
       dono.set(chave, dono.has(chave) && dono.get(chave) !== p.id ? null : p.id);
     }

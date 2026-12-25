@@ -93,7 +93,8 @@ function cartao(skus: readonly ProdutoNaPagina[]): Cartao {
   return {
     sku: barato.sku,
     skus: skus.map((p) => p.sku),
-    nome: v("nome") ?? nomeDoProduto(skus.map((p) => p.nome)),
+    // Um SKU só na página (um tamanho escolhido): o nome próprio leva a variação, como o título da Yampi levava.
+    nome: skus.length === 1 ? (skus[0].vitrine.nome ? nomeDoSku(skus[0]) : nomeDoProduto([skus[0].nome])) : (v("nome") ?? nomeDoProduto(skus.map((p) => p.nome))),
     nomeDaYampi: nomeDoProduto(skus.map((p) => p.nome)),
     slug: skus[0].slug,
     categoria: skus[0].categoria ?? SEM_CATEGORIA,

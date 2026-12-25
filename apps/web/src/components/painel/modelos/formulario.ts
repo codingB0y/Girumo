@@ -74,7 +74,7 @@ export function dadosDosAvisos(
       ? new Map(produtos.map((p) => [p.sku, { nome: p.vitrine.nome ?? p.nome, aparece: aparece(p), temEstoque: p.temEstoque, temLink: p.temLink !== false, grupo: p.produto }]))
       : null,
     produtosDoLink: produtos && !falharam
-      ? produtosPorSlug(produtos.map((p) => ({ slug: p.slug, nome: p.nome, ativo: p.ativo !== false, visivel: p.vitrine.visivel })))
+      ? produtosPorSlug(produtos.map((p) => ({ slug: p.slug, nome: p.vitrine.nome ?? p.nome, ativo: p.ativo !== false, visivel: p.vitrine.visivel })))
       : null,
     whatsapp: Boolean(resposta.marca.whatsapp),
   };

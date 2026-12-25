@@ -266,3 +266,9 @@ test("atualização: tamanho novo herda o nome próprio e as fotos dos irmãos",
   await gravarProdutos("loja-a", [lida(102)]);
   assert.deepEqual(gravadas().get(102), lerVitrine({ nome: "Lua", fotos: [FOTO] }));
 });
+
+test("produto pelo endereço: foto própria de uma variação vale para as outras", async () => {
+  preparar([linha({ showcase: { fotos: [FOTO] } }), linha({ sku_id: 102 })]);
+  const achado = await lerProdutoPorSlug("loja-a", "conjunto-exemplo");
+  assert.deepEqual(achado!.skus.map((s) => s.fotos[0].url), [`/api/p/media/${FOTO}`, `/api/p/media/${FOTO}`]);
+});

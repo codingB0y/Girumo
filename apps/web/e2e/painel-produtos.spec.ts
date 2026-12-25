@@ -15,7 +15,7 @@ const PONTO = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M/wHwAEBQIBqxGZ7wAAAABJRU5ErkJggg==",
   "base64",
 );
-const SEM_ORDEM = { resumo: null, selo: null, visivel: true, noKit: [], idades: null, video: null, nome: null, fotos: [] };
+const SEM_ORDEM = { resumo: null, selo: null, visivel: true, noKit: [], idades: null, video: null, nome: null, fotos: [] as string[] };
 const VITRINE = { ...SEM_ORDEM, ordem: null as number | null };
 
 type Sku = Record<string, unknown> & { sku: string; vitrine: typeof VITRINE };

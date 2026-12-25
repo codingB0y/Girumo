@@ -49,13 +49,14 @@ export const textosDe = (r: Rascunho): Textos => ({
 
 const BOTAO = "inline-flex min-h-11 items-center justify-center rounded-lg bg-volt-950 px-5 text-15 font-semibold text-paper-0 disabled:opacity-45";
 
-export function PainelDoProduto({ produto: p, paginas, rascunho, envio, aoMudar, aoSalvar, podeEditar }: {
+export function PainelDoProduto({ produto: p, paginas, rascunho, envio, aoMudar, aoMudarFotos, aoSalvar, podeEditar }: {
   produto: Produto;
   paginas: readonly PaginaQueUsa[];
   /** `null` = nada foi digitado: vale o que está gravado. */
   rascunho: Rascunho | null;
   envio: Envio | null;
   aoMudar: (r: Rascunho) => void;
+  aoMudarFotos: (muda: (fotos: string[]) => string[]) => void;
   aoSalvar: (r: Rascunho) => void;
   podeEditar: boolean;
 }) {
@@ -129,7 +130,7 @@ export function PainelDoProduto({ produto: p, paginas, rascunho, envio, aoMudar,
         <fieldset disabled={!podeEditar || salvando} className="grid min-w-0 gap-3">
           {campo("Nome na loja", <input className={ENTRADA} maxLength={60} placeholder={p.nomeDaYampi} value={r.nome} onChange={(e) => mudar({ nome: e.target.value })} />)}
           <p className="-mt-2 text-13 text-slate-600">Um nome curto para as suas páginas. Em branco, vale o da Yampi.</p>
-          <FotosDoProduto fotos={r.fotos} aoMudar={(fotos) => mudar({ fotos })} />
+          <FotosDoProduto fotos={r.fotos} aoMudar={aoMudarFotos} />
           <div className="grid grid-cols-2 gap-3">
             {campo("Selo", <input className={ENTRADA} maxLength={30} value={r.selo} onChange={(e) => mudar({ selo: e.target.value })} />)}
             {campo("Idades", <input className={ENTRADA} maxLength={60} value={r.idades} onChange={(e) => mudar({ idades: e.target.value })} />)}
