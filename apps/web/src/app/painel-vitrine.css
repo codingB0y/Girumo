@@ -909,6 +909,9 @@ html:has(.pn-bio-salvar) .pn-bio-ver {
 /* WCAG 2.4.11 (§8, §11): nada focado fica atrás das barras fixas do celular.
    80 = 16 + "Ver como fica" (48) + 16; 144 = barra de salvar (64) + 80. */
 @media (max-width: 1023.98px) {
+  html:has(.pn-barra-mobile) {
+    scroll-padding-bottom: calc(var(--spacing-barra-mobile) + 16px + env(safe-area-inset-bottom));
+  }
   html:has(.pn-bio) {
     scroll-padding-bottom: calc(var(--spacing-barra-mobile) + 80px + env(safe-area-inset-bottom));
   }

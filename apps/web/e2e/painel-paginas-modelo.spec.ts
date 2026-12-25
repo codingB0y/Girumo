@@ -231,6 +231,29 @@ test.describe("páginas-modelo: galeria e editor", () => {
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   });
 
+  test("no celular, o título da parte escolhida fica acima da barra de baixo", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await interceptar(page);
+    await abrirEditor(page);
+    const partes = page.getByRole("navigation", { name: "Partes da página" }).getByRole("button");
+    const barra = page.getByTestId("painel-mobile-nav");
+    // Com o título atrás da barra, o navegador o dava por visível e não rolava. Isso depende da altura da tela.
+    for (const altura of [640, 700, 760, 820, 880]) {
+      await page.setViewportSize({ width: 390, height: altura });
+      for (const i of [1, 2, (await partes.count()) - 1]) {
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await partes.nth(i).click();
+        const titulo = page.locator("h2:focus");
+        await expect(titulo).toBeVisible();
+        const sobra = async () => {
+          const [t, b] = [(await titulo.boundingBox())!, (await barra.boundingBox())!];
+          return Math.min(t.y, b.y - t.y - t.height);
+        };
+        await expect.poll(sobra, { message: `parte ${i} em ${altura}px` }).toBeGreaterThanOrEqual(0);
+      }
+    }
+  });
+
   test("publicar: a pendência leva ao campo, a promessa é confirmada e a página vai ao ar", async ({ page }) => {
     const pedidos: Pedidos = { publicar: [], situacao: [] };
     await interceptar(page, {}, pedidos);
