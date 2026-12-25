@@ -129,7 +129,7 @@ function comoSeLe(modelo: Modelo, chave: string, frases: readonly string[], marc
   if (!regra) return { frases: daLoja, textoSimples: true };
   const simples = regra.simples === "todas" || regra.simples?.includes(chave) || chave.startsWith("sacola_");
   if (regra.mes === true ? !simples : regra.mes?.includes(chave)) daLoja = daLoja.map((f) => f.replaceAll("{mes}", mesDeAgora()));
-  if (regra.italico?.includes(chave)) daLoja = daLoja.map((f) => f.replace(/\*([^*<>]+)\*/g, "$1"));
+  if (regra.italico?.includes(chave)) daLoja = daLoja.map((f) => f.replace(/\*([^*]+)\*/g, "$1"));
   if (simples) return { frases: daLoja, textoSimples: true };
   const dados: Record<DadoDaLoja, string> = {
     cnpj: marca.cnpj ? mascaraDoCnpj(marca.cnpj) : "",
@@ -140,8 +140,8 @@ function comoSeLe(modelo: Modelo, chave: string, frases: readonly string[], marc
     let lida = regra.preenche.reduce((t, d) => (dados[d] ? t.replaceAll(`{${d}}`, () => dados[d]) : t), frase);
     if (modelo.textoComMarcas) return textoPuro(lida);
     // No quiz, só o texto embaixo do botão de comprar tem negrito.
-    if (modelo.id !== "quiz" || chave === "res_botao_sob_comprar") lida = lida.replace(/\*\*([^*<>]+)\*\*/g, "$1");
-    return modelo.id === "quiz" ? lida : lida.replace(/\[([^\][<>]+)\]/g, "$1");
+    if (modelo.id !== "quiz" || chave === "res_botao_sob_comprar") lida = lida.replace(/\*\*([^*]+)\*\*/g, "$1");
+    return modelo.id === "quiz" ? lida : lida.replace(/\[([^\][]+)\]/g, "$1");
   });
   return { frases: lidas, ...(semDado.length ? { semDado } : {}) };
 }

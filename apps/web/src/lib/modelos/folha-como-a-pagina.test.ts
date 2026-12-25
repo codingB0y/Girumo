@@ -22,7 +22,7 @@ const ARTIGO: ArtigoNaLista = {
 };
 
 /** Curtas, para caber no campo de 24 letras. Cada uma prova uma mexida que a página pode fazer. */
-const SONDAS = ["qx {mes} z", "qx {cnpj} z", "qx {endereco} z", "qx {loja} z", "qx **bb** z", "qx *bb* z", "qx [cc] z"];
+const SONDAS = ["qx {mes} z", "qx {cnpj} z", "qx {endereco} z", "qx {loja} z", "qx **bb** z", "qx *bb* z", "qx [cc] z", "qx *b<b* z", "qx **b<b** z", "qx [c<c] z"];
 
 type Promessa = { chave: string; caminho: readonly Campo[] };
 
