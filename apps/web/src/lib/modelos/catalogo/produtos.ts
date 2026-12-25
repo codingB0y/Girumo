@@ -66,9 +66,12 @@ export function nomeDoSku(p: { nome: string; vitrine: { nome: string | null }; v
   return p.variacao ? `${proprio} · ${p.variacao}` : proprio;
 }
 
-/** As fotos da loja entram no lugar das da Yampi. Com nome próprio, o texto da Yampi não fica no `alt`. */
-export function fotosDaPagina(v: Pick<Vitrine, "nome" | "fotos">, daYampi: ProdutoNaPagina["fotos"]): ProdutoNaPagina["fotos"] {
-  if (v.fotos.length) return v.fotos.map((id) => ({ url: `${MIDIA_DA_LOJA}${id}`, alt: "" }));
+/** As fotos da loja, com a descrição dela, entram no lugar das da Yampi. Com nome próprio, o texto da Yampi não fica no `alt`. */
+export function fotosDaPagina(
+  v: Pick<Vitrine, "nome" | "fotos" | "descricaoDasFotos">, daYampi: ProdutoNaPagina["fotos"],
+): ProdutoNaPagina["fotos"] {
+  const descricoes = new Map(Object.entries(v.descricaoDasFotos ?? {}));
+  if (v.fotos.length) return v.fotos.map((id) => ({ url: `${MIDIA_DA_LOJA}${id}`, alt: descricoes.get(id) ?? "" }));
   return v.nome ? daYampi.map((f) => ({ url: f.url, alt: "" })) : daYampi;
 }
 

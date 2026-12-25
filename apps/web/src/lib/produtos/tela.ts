@@ -213,8 +213,8 @@ export function moverProduto<T extends { id: string; ordem: number | null }>(lis
 /* ---------- Textos de vitrine ---------- */
 
 // `visivel` e `ordem` ficam de fora: a variação escondida não pode ser a base que esconde as outras.
-const textos = ({ resumo, selo, noKit, idades, video, nome, fotos, tituloNaBusca = null }: Vitrine) =>
-  JSON.stringify([resumo, selo, noKit, idades, video, nome, fotos, tituloNaBusca]);
+const textos = ({ resumo, selo, noKit, idades, video, nome, fotos, descricaoDasFotos = {}, tituloNaBusca = null }: Vitrine) =>
+  JSON.stringify([resumo, selo, noKit, idades, video, nome, fotos.map((id) => [id, descricaoDasFotos[id] ?? ""]), tituloNaBusca]);
 const VAZIA = textos({ resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null, nome: null, fotos: [] });
 
 /** O que o formulário do produto mostra: os textos da primeira variação preenchida, o visível de todas e se diferem. */

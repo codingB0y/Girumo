@@ -58,7 +58,7 @@ test("leitura por SKUs: ProdutoNaPagina, na ordem pedida, sem custo mesmo se o b
   assert.deepEqual(r[1], {
     sku: "101", produto: "11", nome: "Conjunto Exemplo - P", slug: "conjunto-exemplo", preco: 100, precoPromocional: null,
     temEstoque: true, estoque: 2, fotos: [{ url: "https://images.yampi.me/a.jpg", alt: "Conjunto" }], categoria: "Conjuntos",
-    vitrine: { resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null, nome: null, fotos: [], tituloNaBusca: null },
+    vitrine: { resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null, nome: null, fotos: [], descricaoDasFotos: {}, tituloNaBusca: null },
   });
   assert.equal(pedidos[0].url.searchParams.get("sku_id"), "in.(102,101,999)");
 });
@@ -105,6 +105,9 @@ test("vitrine torta no banco: só o campo ruim cai no padrão, e o escondido con
     lerVitrine({ visivel: false, ordem: 3, nome: "Lua", selo: "x".repeat(41), fotos: ["a b"], campoDeOutraVersao: 1 }),
     { ...padrao, visivel: false, ordem: 3, nome: "Lua" },
   );
+  for (const descricaoDasFotos of [{ "a b": "x" }, { a: "x".repeat(501) }, { a: 1 }, ["x"]]) {
+    assert.deepEqual(lerVitrine({ nome: "Lua", descricaoDasFotos }), { ...padrao, nome: "Lua" });
+  }
   assert.deepEqual([lerVitrine("x"), lerVitrine([]), lerVitrine(null)], [padrao, padrao, padrao]);
   preparar([linha({ showcase: { visivel: false, campoDeOutraVersao: 1 } })]);
   assert.equal(await lerProdutoPorSlug("loja-a", "conjunto-exemplo"), null);
@@ -254,6 +257,14 @@ test("fotos próprias entram no lugar das da Yampi na página; a tela Produtos r
   assert.deepEqual((await listarProdutosDaPagina("loja-a", ["101"]))[0].fotos, [{ url: `/api/p/media/${FOTO}`, alt: "" }]);
   preparar([linha({ showcase: { fotos: [FOTO] } })]);
   assert.equal((await listarProdutosDoPainel("loja-a", { verCusto: false }))[0].fotos[0].url, "https://images.yampi.me/a.jpg");
+});
+
+test("a descrição da foto vai no `alt`, só na foto dela; em branco não é guardada", async () => {
+  const OUTRA = "dGVuYW50L291dHJhLmpwZw";
+  const showcase = { fotos: [OUTRA, FOTO], descricaoDasFotos: { [FOTO]: "  Vestido azul, de frente ", [OUTRA]: " " } };
+  preparar([linha({ showcase })]);
+  assert.deepEqual((await listarProdutosDaPagina("loja-a", ["101"]))[0].fotos.map((f) => f.alt), ["", "Vestido azul, de frente"]);
+  assert.deepEqual(lerVitrine(showcase).descricaoDasFotos, { [FOTO]: "Vestido azul, de frente" });
 });
 
 test("sacola: nome próprio com a variação ao lado só quando o produto tem mais de uma; foto própria", async () => {

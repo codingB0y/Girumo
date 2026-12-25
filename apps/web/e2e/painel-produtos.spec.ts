@@ -15,7 +15,7 @@ const PONTO = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M/wHwAEBQIBqxGZ7wAAAABJRU5ErkJggg==",
   "base64",
 );
-const SEM_ORDEM = { resumo: null, selo: null, visivel: true, noKit: [], idades: null, video: null, nome: null, fotos: [] as string[], tituloNaBusca: null as string | null };
+const SEM_ORDEM = { resumo: null, selo: null, visivel: true, noKit: [], idades: null, video: null, nome: null, fotos: [] as string[], descricaoDasFotos: {}, tituloNaBusca: null as string | null };
 const VITRINE = { ...SEM_ORDEM, ordem: null as number | null };
 
 type Sku = Record<string, unknown> & { sku: string; vitrine: typeof VITRINE };
@@ -313,7 +313,7 @@ test.describe("tela Produtos", () => {
     await expect(editar(page).getByText("Conjunto Exemplo", { exact: true })).toBeVisible();
   });
 
-  test("nome e fotos na loja: a lista mostra os dois nomes, a ordem das fotos muda e dá para voltar às da Yampi", async ({ page }) => {
+  test("nome e fotos na loja: a lista mostra os dois nomes, a ordem e a descrição das fotos mudam e dá para voltar às da Yampi", async ({ page }) => {
     const fotos = ["Zm90by11bQ", "Zm90by1kb2lz"];
     const produtos = CATALOGO.map((v) => (v.produto === "11" ? { ...v, vitrine: { ...VITRINE, fotos } } : v));
     await page.route("**/_next/image*", (r) => r.fulfill({ body: PONTO, contentType: "image/png" }));
@@ -321,10 +321,16 @@ test.describe("tela Produtos", () => {
     await abrir(page);
     await lista(page).getByRole("button", { name: /^Conjunto Exemplo/ }).click();
     await editar(page).getByLabel("Nome na loja").fill("Conjunto Lua");
+    await editar(page).getByText("Descrição das fotos", { exact: true }).click();
+    await editar(page).getByRole("textbox", { name: "Descrição da foto 1" }).fill("Conjunto azul, de frente");
     await editar(page).getByRole("button", { name: "Passar a foto 1 para depois" }).click();
+    // A descrição acompanha a foto.
+    await expect(editar(page).getByRole("textbox", { name: "Descrição da foto 2" })).toHaveValue("Conjunto azul, de frente");
+    await expect(editar(page).getByRole("textbox", { name: "Descrição da foto 1" })).toHaveAttribute("placeholder", "Conjunto Lua, foto 1");
     await editar(page).getByRole("button", { name: "Salvar" }).click();
     await expect(editar(page).getByText("Salvo nas 5 variações.")).toBeVisible();
-    for (const g of gravacoes) expect(g.corpo).toEqual({ ...SEM_ORDEM, nome: "Conjunto Lua", fotos: [fotos[1], fotos[0]] });
+    const descricaoDasFotos = { [fotos[0]]: "Conjunto azul, de frente" };
+    for (const g of gravacoes) expect(g.corpo).toEqual({ ...SEM_ORDEM, nome: "Conjunto Lua", fotos: [fotos[1], fotos[0]], descricaoDasFotos });
     const linha = lista(page).getByRole("listitem").filter({ hasText: "Conjunto Lua" });
     await expect(linha).toContainText("Conjunto Exemplo");
     // A busca acha pelos dois nomes.

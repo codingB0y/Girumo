@@ -183,6 +183,8 @@ export type Vitrine = {
   nome: string | null;
   /** Ids da biblioteca: entram no lugar das fotos da Yampi. */
   fotos: string[];
+  /** Id da foto → o que aparece nela (o `alt`). Sem texto aqui, cada página põe o nome do produto. */
+  descricaoDasFotos?: Readonly<Record<string, string>>;
   /** O título da página dele no Google; sem ele, o que a página de produto monta. Aceita as marcas dela (`{preco}`). */
   tituloNaBusca?: string | null;
 };

@@ -35,6 +35,8 @@ test("fotos próprias entram no lugar das da Yampi; com nome próprio o texto da
   assert.deepEqual(fotosDaPagina(VITRINE, yampi), yampi);
   assert.deepEqual(fotosDaPagina({ ...VITRINE, fotos: [ID] }, yampi), [{ url: `/api/p/media/${ID}`, alt: "" }]);
   assert.deepEqual(fotosDaPagina({ ...VITRINE, nome: "Lua" }, yampi), [{ url: yampi[0].url, alt: "" }]);
+  const descricaoDasFotos = { [ID]: "Conjunto azul, de frente" };
+  assert.deepEqual(fotosDaPagina({ ...VITRINE, fotos: [ID, "constructor"], descricaoDasFotos }, yampi).map((f) => f.alt), ["Conjunto azul, de frente", ""]);
 });
 
 test("o cartão com fotos próprias não mistura as da Yampi de um irmão sem elas", () => {

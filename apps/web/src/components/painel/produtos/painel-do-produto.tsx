@@ -19,14 +19,16 @@ import { FotoDoProduto, SeloDoProduto } from "./cartao-do-produto";
 
 /** O formulário como a pessoa digita; "O que vem" é uma linha por item. `visivel: null` = não se mexeu. */
 export type Rascunho = {
-  nome: string; fotos: string[]; resumo: string; selo: string; idades: string; video: string; noKit: string; tituloNaBusca: string; visivel: boolean | null;
+  nome: string; fotos: string[]; descricoes: Record<string, string>; resumo: string; selo: string; idades: string; video: string; noKit: string;
+  tituloNaBusca: string; visivel: boolean | null;
 };
 /** O salvar de um produto. Mora na tela: trocar de produto ou fechar a folha não perde o resultado. */
 export type Envio = { salvando: boolean; aviso: { erro: boolean; texto: string } | null };
 
 export function rascunhoDe(v: Vitrine): Rascunho {
   return {
-    nome: v.nome ?? "", fotos: v.fotos, resumo: v.resumo ?? "", selo: v.selo ?? "", idades: v.idades ?? "", video: v.video ?? "", noKit: v.noKit.join("\n"),
+    nome: v.nome ?? "", fotos: v.fotos, descricoes: Object.fromEntries(v.fotos.map((id) => [id, v.descricaoDasFotos?.[id] ?? ""])),
+    resumo: v.resumo ?? "", selo: v.selo ?? "", idades: v.idades ?? "", video: v.video ?? "", noKit: v.noKit.join("\n"),
     tituloNaBusca: v.tituloNaBusca ?? "", visivel: null,
   };
 }
@@ -47,6 +49,7 @@ export function problemaDe(r: Rascunho): string | null {
 export const textosDe = (r: Rascunho): Textos => ({
   nome: r.nome.trim() || null,
   fotos: r.fotos,
+  descricaoDasFotos: Object.fromEntries(r.fotos.map((id) => [id, (r.descricoes[id] ?? "").trim()]).filter(([, texto]) => texto)),
   resumo: r.resumo.trim() || null,
   selo: r.selo.trim() || null,
   idades: r.idades.trim() || null,
@@ -139,7 +142,13 @@ export function PainelDoProduto({ produto: p, paginas, rascunho, envio, aoMudar,
         <fieldset disabled={!podeEditar || salvando} className="grid min-w-0 gap-3">
           {campo("Nome na loja", <input className={ENTRADA} maxLength={60} placeholder={p.nomeDaYampi} value={r.nome} onChange={(e) => mudar({ nome: e.target.value })} />)}
           <p className="-mt-2 text-13 text-slate-600">Um nome curto para as suas páginas. Em branco, vale o da Yampi.</p>
-          <FotosDoProduto fotos={r.fotos} aoMudar={aoMudarFotos} />
+          <FotosDoProduto
+            fotos={r.fotos}
+            nome={r.nome.trim() || p.nomeDaYampi}
+            descricoes={r.descricoes}
+            aoMudar={aoMudarFotos}
+            aoDescrever={(id, texto) => mudar({ descricoes: { ...r.descricoes, [id]: texto } })}
+          />
           <div className="grid grid-cols-2 gap-3">
             {campo("Selo", <input className={ENTRADA} maxLength={40} value={r.selo} onChange={(e) => mudar({ selo: e.target.value })} />)}
             {campo("Idades", <input className={ENTRADA} maxLength={60} value={r.idades} onChange={(e) => mudar({ idades: e.target.value })} />)}
