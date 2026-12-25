@@ -46,7 +46,8 @@ export type Campo =
   | (Base & { tipo: "campanha" })
   /** Lista de blocos, nunca HTML. `max` = quantos blocos. */
   | (Base & { tipo: "rico"; max: number })
-  | (Base & { tipo: "lista"; min: number; max: number; item: readonly Campo[] });
+  /** `precisaDeUm`: item com todos esses campos vazios não aparece na página, e o editor avisa. */
+  | (Base & { tipo: "lista"; min: number; max: number; item: readonly Campo[]; precisaDeUm?: { campos: readonly string[]; aviso: string } });
 
 export type Parte = { id: string; nome: string; podeEsconder?: true; campos: readonly Campo[] };
 

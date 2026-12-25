@@ -1,6 +1,7 @@
 import React, { useState, type ComponentType } from "react";
 import { ChevronDown, TriangleAlert } from "lucide-react";
 
+import { avisoDoItem } from "@/lib/modelos/avisos";
 import { adicionarItem, idDoCampo, linhagem, moverItem, podeRemover, removerItem, type CampoDaLista } from "@/lib/modelos/editor";
 import { faltaNoItem, recolhe, temErroNoItem, tituloDoItem, puladaPorRegra } from "@/lib/modelos/item-recolhido";
 import type { Campo as TipoDoCampo, ItemDeLista, ValorDeCampo } from "@/lib/modelos/tipos";
@@ -86,7 +87,7 @@ export function CampoLista({ campo, caminho, valor, form, Campo }: Props) {
                   id={idDoItem}
                   titulo={tituloDoItem(campo, item, i, produtos)}
                   aberto={estaAberto}
-                  aviso={temErroNoItem(form.erros, doItem) ? "Tem campo para corrigir" : faltaNoItem(campo.item, item) ? "Falta preencher" : ""}
+                  aviso={temErroNoItem(form.erros, doItem) ? "Tem campo para corrigir" : faltaNoItem(campo.item, item) ? "Falta preencher" : (avisoDoItem(campo, item) ?? "")}
                   // Só a pergunta do quiz tem regra de pular.
                   nota={puladaPorRegra(item, i) ? "Pulada conforme a resposta" : ""}
                   aoTocar={() => setAberto(estaAberto ? null : linhagem(item))}
@@ -112,6 +113,7 @@ export function CampoLista({ campo, caminho, valor, form, Campo }: Props) {
                 />
               </div>
               {/* Fechado fica montado: um envio de foto em andamento não se perde. */}
+              {!recolhida && avisoDoItem(campo, item) && <p className="text-13 font-medium text-danger-700">{avisoDoItem(campo, item)}</p>}
               <div id={`${idDoItem}-corpo`} className={estaAberto ? "grid gap-3" : "hidden"} data-recolhido={recolhida ? "" : undefined}>
                 {campo.item.map((sub) => (
                   <Campo key={sub.id} campo={sub} caminho={`${doItem}.${sub.id}`} valor={item[sub.id]} form={form} />

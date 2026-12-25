@@ -175,6 +175,13 @@ export function avisoDoCampo(campo: Campo, valor: unknown, d: DadosDosAvisos): s
   return null;
 }
 
+/** A frase de um item que, do jeito que está, não aparece na página. */
+export function avisoDoItem(campo: Campo, item: ItemDeLista): string | null {
+  if (campo.tipo !== "lista" || !campo.precisaDeUm) return null;
+  const vazio = (v: ItemDeLista[string] | undefined) => (Array.isArray(v) ? !v.length : typeof v !== "string" || !v.trim());
+  return campo.precisaDeUm.campos.every((id) => vazio(item[id])) ? campo.precisaDeUm.aviso : null;
+}
+
 /** Os avisos das partes que aparecem, na ordem da tela, também os de dentro de lista. */
 export function avisosDaPublicacao(
   { modelo, conteudo, escondidas }: { modelo: Modelo; conteudo: Conteudo; escondidas: readonly string[] },
@@ -185,7 +192,13 @@ export function avisosDaPublicacao(
       const caminho = onde + campo.id;
       const valor = valorDe(dono, campo.id);
       if (campo.tipo === "lista" && Array.isArray(valor)) {
-        return (valor as ItemDeLista[]).flatMap((item, i) => andar(parte, campo.item, item, `${caminho}.${i}.`));
+        return (valor as ItemDeLista[]).flatMap((item, i): Aviso[] => {
+          const doItem = avisoDoItem(campo, item);
+          return [
+            ...(doItem ? [{ parte, campo: `${caminho}.${i}`, nome: campo.nome, texto: doItem }] : []),
+            ...andar(parte, campo.item, item, `${caminho}.${i}.`),
+          ];
+        });
       }
       const texto = avisoDoCampo(campo, valor, d);
       return texto ? [{ parte, campo: caminho, nome: campo.nome, texto }] : [];
