@@ -66,7 +66,8 @@ Limites aceitos:
 - o número que a loja vê (`number`) é achado com `GET /orders?q=`, parâmetro não confirmado; se a Yampi o ignorar, só acha
   pedido entre os 50 primeiros da lista;
 - o cartão mostra "Pedido de teste salvo, conferido há X", não o número (só o código interno é guardado);
-- o prazo sai como "N dias", sem afirmar se são úteis.
+- o prazo sai como "N dias úteis" quando o texto pronto da Yampi (`formated_delivery_time`) diz; sem isso, "N dias". Quem
+  escolhe contar em dias úteis ou corridos é a loja, no checkout dela: a página promete o mesmo que ele.
 
 ## Oferta (M12)
 

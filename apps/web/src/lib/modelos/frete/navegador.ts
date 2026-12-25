@@ -89,8 +89,8 @@ export function calculoDeFrete(onde: HTMLElement, itens: () => ItemGuardado[], p
     (naPagina ? [...entregas].sort((a, b) => a.preco - b.preco).slice(0, 3).concat(opcoes.filter((o) => o.retirada)) : opcoes).forEach((o) => {
       const valor = o.preco ? o.preco.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) : "Grátis";
       const nome = criar("span", {}, o.nome);
-      // Só o número de dias ganha a frase (sem "úteis": a resposta não diz); o texto livre sai como veio.
-      if (o.prazo) nome.append(criar("small", {}, !o.retirada && /^\d+ dias?$/.test(o.prazo) ? `Chega em até ${o.prazo}` : o.prazo));
+      // Só o número de dias (corridos ou úteis) ganha a frase; o texto livre sai como veio.
+      if (o.prazo) nome.append(criar("small", {}, !o.retirada && /^\d+ dias?( úteis| útil)?$/.test(o.prazo) ? `Chega em até ${o.prazo}` : o.prazo));
       const item = criar("li", {});
       item.append(nome, criar("strong", {}, valor));
       lista.append(item);

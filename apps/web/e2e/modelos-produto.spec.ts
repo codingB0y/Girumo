@@ -211,7 +211,7 @@ test("uma variação só: sem seletor; o preço, o frete, o dado da busca e um e
 test("frete no bloco: três mais baratas em duas linhas, grátis, prazos, avisos, teclado e a troca de tamanho", async ({ page }) => {
   const VARIAS = [
     { nome: "Entrega expressa", preco: 45, prazo: "1 dia" },
-    { nome: "Entrega comum", preco: 23.5, prazo: "7 dias" },
+    { nome: "Entrega comum", preco: 23.5, prazo: "7 dias úteis" },
     { nome: "Ponto de coleta", preco: 0, prazo: "Entre 3 e 5 dias" },
     { nome: "Transportadora", preco: 31.9, prazo: null },
   ];
@@ -237,7 +237,7 @@ test("frete no bloco: três mais baratas em duas linhas, grátis, prazos, avisos
   await expect(resultado.locator(".gf-frase")).toHaveText("Você escolhe a entrega na hora de pagar.");
   await expect(resultado.locator("li > span")).toHaveText([
     "Ponto de coletaEntre 3 e 5 dias",
-    "Entrega comumChega em até 7 dias",
+    "Entrega comumChega em até 7 dias úteis",
     "Transportadora",
   ]);
   await expect(resultado.locator("li > strong")).toHaveText(["Grátis", "R$\u00a023,50", "R$\u00a031,90"]);
