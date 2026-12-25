@@ -17,7 +17,7 @@ import { esteira } from "../catalogo";
 import { agruparPorProduto, linhaDoSku, pecasDe, porCategoria, reais, type Cartao } from "../catalogo/produtos";
 import { botao, chatDaPagina, dadosDoVideo } from "../chat-na-pagina";
 import { trocarLoja } from "../contexto";
-import { acabou, avisos, campo, foto, modeloLoja, pedir, PROMESSA, topo, type Ancoras } from "../loja";
+import { acabou, atalhosDaLoja, avisos, campo, foto, modeloLoja, pedir, PROMESSA, topo, type Ancoras } from "../loja";
 import { prateleirasDaLoja } from "../loja/prateleiras";
 import {
   ancora, destinoDoLink, imagemDaFoto, imagemDoProduto, itens, ligado, linkDoCartao, parte, produtosDoCampo, texto, textoCru,
@@ -678,7 +678,7 @@ export const modeloInicio: Modelo = {
     const secoes = montar(trechos);
 
     const ancoras: Ancoras = {
-      produtos: Boolean(miolo), loja: secoes.html.includes(' id="loja"'), duvidas: secoes.html.includes(' id="duvidas"'), vende, prateleiras: [],
+      produtos: Boolean(miolo), loja: secoes.html.includes(' id="loja"'), duvidas: secoes.html.includes(' id="duvidas"'), vende, prateleiras: [], atalhos: atalhosDaLoja(c),
     };
     const fundoDoRodape = secoes.ultimo === "branco" ? "papel" : "branco";
     const credito = texto(c.conteudo, "rodape_credito");

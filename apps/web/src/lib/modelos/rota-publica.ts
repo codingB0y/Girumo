@@ -22,12 +22,13 @@ import { enderecoDaFoto, nomeDoProduto } from "./catalogo/produtos";
 import { caminhoNoAr, montarContexto, trocarLoja } from "./contexto";
 import { comHexMaiusculo } from "./enderecos-antigos";
 import type { AjustesDaLoja, MapaDoSite, PaginaLida } from "./leitura";
+import { modeloLoja } from "./loja";
 import { lerMarca } from "./marca";
 import { buscaPadrao } from "./publicar";
 import { conteudoNaVersao, modeloPronto } from "./registro";
 import { renderNaoEncontrada, renderPagina } from "./render";
 import { conferirSacola } from "./sacola/conferir";
-import type { Busca, Conteudo, ContextoDaPagina, Marca, Modelo, ProdutoNaPagina, VendaDaPagina } from "./tipos";
+import type { Busca, Conteudo, ContextoDaPagina, LojaNoAr, Marca, Modelo, ProdutoNaPagina, VendaDaPagina } from "./tipos";
 import { sortearNaPagina } from "./teste-ab/na-pagina";
 
 /**
@@ -420,12 +421,15 @@ export async function pagina(req: Request, loja: Loja, caminho: string, p: Pagin
         return null;
       })
     : null;
+  // Sem o catálogo inteiro, os das prateleiras são lidos à parte: junto de `produtos` eles mudariam os parecidos.
+  const produtosDaLoja = lojaNoAr && !pronto.modelo.catalogoInteiro ? await lerDasPrateleiras(loja.tenantId, lojaNoAr, deps) : undefined;
   const url = urlDaPagina(loja.lugar, req.headers.get("host") ?? "", caminho);
   const data = pronto.modelo.blog === "artigo" ? conteudoSeguro(pronto.modelo, conteudo).data : null;
   const contexto = montarContexto({
     mapa: { ...loja.mapa, produto: paginaDeProdutoDaLoja(loja.mapa, deps.modelo) },
     ...(doBlog ? { artigos: doBlog.artigos, moldura: doBlog.moldura, url } : {}),
     loja: lojaNoAr,
+    produtosDaLoja,
     ...(pronto.modelo.blog === "artigo"
       ? { datas: datasDoArtigo({ data: typeof data === "string" ? data : "", primeira: p.busca.publicado_em, publicadaEm: p.publicadaEm ?? null }) }
       : {}),
@@ -463,6 +467,16 @@ export async function pagina(req: Request, loja: Loja, caminho: string, p: Pagin
   const headers = new Headers(busca.indexar ? semNoindex(HTML) : HTML);
   for (const cookie of sorteio?.cookies ?? []) headers.append("set-cookie", cookie);
   return new Response(html, { status: 200, headers });
+}
+
+/** Leitura fora = o menu fica sem as prateleiras. */
+async function lerDasPrateleiras(tenantId: string, lojaNoAr: LojaNoAr, deps: DepsDaPagina): Promise<ProdutoNaPagina[]> {
+  const skus = skusDoModelo(modeloLoja, conteudoSeguro(modeloLoja, lojaNoAr.conteudo), { semDados: true });
+  if (!skus.length) return [];
+  return deps.produtos(tenantId, skus).catch(() => {
+    console.error("[site] produtos das prateleiras não lidos");
+    return [];
+  });
 }
 
 const semNoindex = (headers: Record<string, string>): Record<string, string> =>

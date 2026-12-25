@@ -237,6 +237,8 @@ export type ContextoDaPagina = {
   artigos: readonly ArtigoNaLista[];
   /** A Loja publicada, só em modelo com `prateleirasDaLoja`; null = não está no ar ou não foi lida. */
   loja: LojaNoAr | null;
+  /** Os produtos das prateleiras dela, quando a página não lê o catálogo inteiro. Ausente = estão em `produtos`. */
+  produtosDaLoja?: readonly ProdutoNaPagina[];
   /** O endereço inteiro desta página; null na prévia e na galeria. */
   url: string | null;
   datas: DatasDoArtigo | null;

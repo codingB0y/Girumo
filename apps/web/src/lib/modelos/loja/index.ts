@@ -10,9 +10,10 @@ import { lerVideo } from "@/lib/bio/video";
 import { escapeHtml } from "@/lib/campaigns/entry-page";
 
 import { dinheiroDoBrinde, montarFrase, textoOuPadrao } from "../brinde";
-import { valorDe } from "../campos";
+import { conteudoSeguro, escondidasDoModelo, valorDe } from "../campos";
 import { ICONE_DO_MENU, ICONE_DO_WHATSAPP, SIMBOLOS } from "../catalogo/icones";
 import { agruparPorProduto, pecasDe, reais, type Cartao } from "../catalogo/produtos";
+import { trocarLoja } from "../contexto";
 import { logoSobre } from "../marca";
 import {
   ancora, destinoDoLink, imagemDaFoto, imagemDoProduto, itens, ligado, logoDoInicio, parte, produtosDoCampo, texto,
@@ -115,7 +116,32 @@ export function avisos(c: ContextoDaPagina): string {
     `<p class="sr">${textos.join(". ")}.</p><div class="avisos-trilho" aria-hidden="true">${volta}${volta}</div>`);
 }
 
-export type Ancoras = { produtos: boolean; loja: boolean; duvidas: boolean; vende: boolean; prateleiras: readonly Prateleira[] };
+export type Ancoras = {
+  produtos: boolean; loja: boolean; duvidas: boolean; vende: boolean; prateleiras: readonly Prateleira[];
+  /** Fora da Loja: as prateleiras dela, para o menu do celular. */
+  atalhos?: readonly Atalho[];
+};
+
+/** `nome` sem escapar; `href` leva à altura da prateleira na página da Loja. */
+export type Atalho = { nome: string; href: string };
+
+/** As prateleiras da Loja no ar que têm o que vender, para o menu do celular das outras páginas. */
+export function atalhosDaLoja(c: ContextoDaPagina): Atalho[] {
+  const caminho = c.loja && c.noAr(c.loja.caminho);
+  if (!c.loja || !caminho) return [];
+  const fora = escondidasDoModelo(modeloLoja, c.loja.escondidas);
+  const conteudo = conteudoSeguro(modeloLoja, c.loja.conteudo);
+  const aVenda = new Set((c.produtosDaLoja ?? c.produtos).filter((p) => p.temEstoque).map((p) => p.sku));
+  const principal = {
+    id: ID_DA_PRINCIPAL, nome: textoCru(conteudo, "destaque_menu") || textoCru(conteudo, "destaque_titulo"),
+    skus: valorDe(conteudo, "destaque_produtos"),
+  };
+  const demais = prateleirasEscritas(conteudo).map(({ id, de }) =>
+    ({ id, nome: textoCru(de, "menu") || textoCru(de, "titulo"), skus: valorDe(de, "produtos") }));
+  return [...(fora.includes("destaque") ? [] : [principal]), ...(fora.includes("prateleiras") ? [] : demais)]
+    .filter((p) => p.nome && Array.isArray(p.skus) && (p.skus as string[]).some((s) => aVenda.has(s)))
+    .map((p) => ({ nome: trocarLoja(p.nome, c.marca), href: `${c.endereco(caminho)}#${p.id}` }));
+}
 
 /** Um item do menu: âncora desta página (some se a parte não existe) ou o campo `link`. */
 function itemDoMenu(c: ContextoDaPagina, i: ItemDeLista, a: Ancoras): ((classe: string, sufixo: string) => string) | null {
@@ -140,7 +166,9 @@ export function topo(
 ): string {
   const menu = itens(c, "menu").map((i) => itemDoMenu(c, i, a)).filter((x) => x !== null);
   const [primeiro, ...resto] = menu;
-  const atalhos = a.prateleiras.filter((p) => p.menu).map((p) => `<li><a href="#${p.id}">${p.menu}</a></li>`).join("");
+  const atalhos = a.atalhos
+    ? a.atalhos.map((x) => `<li><a${c.modo === "previa" ? "" : ` href="${escapeHtml(x.href)}"`}>${escapeHtml(x.nome)}</a></li>`).join("")
+    : a.prateleiras.filter((p) => p.menu).map((p) => `<li><a href="#${p.id}">${p.menu}</a></li>`).join("");
   const gaveta =
     (primeiro ? primeiro("cab-forte", ' <i aria-hidden="true">→</i>') : "") + (atalhos ? `<ul>${atalhos}</ul>` : "") +
     resto.map((i) => i("", "")).join("") +
