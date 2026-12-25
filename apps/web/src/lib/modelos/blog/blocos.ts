@@ -7,9 +7,10 @@ import { escapeHtml } from "@/lib/campaigns/entry-page";
 
 import { nomeDoSku, reais } from "../catalogo/produtos";
 import { PEDACO_RE } from "../caminho";
+import { trocarLoja } from "../contexto";
 import { ancora, destinoDoLink, imagemDaFoto, imagemDoProduto, textoCru } from "../partes";
 import { ancorasDosSubtitulos, blocoVazio } from "../rico/blocos";
-import { marcasEmHtml, textoPuro } from "../rico/marcas";
+import { marcasEmHtml, textoPuro, ZAP_DA_LOJA } from "../rico/marcas";
 import { precoDeVenda } from "../sacola/conferir";
 import type { BlocoRico, ContextoDaPagina, ProdutoNaPagina, ValorDeLink } from "../tipos";
 import { ZAP } from "./icones";
@@ -19,11 +20,26 @@ type Bloco<T extends BlocoRico["tipo"]> = Extract<BlocoRico, { tipo: T }>;
 /** Ids que a página já usa: um subtítulo com o mesmo nome ganha um final. */
 const DA_PAGINA = new Set(["progresso", "indice-t", "rel-t", "fecho-t", "barra", "wa"]);
 
+/** Codificação que não se lê (escrita à mão) vale como sem mensagem. */
+function mensagemDoDestino(codificada: string): string {
+  try {
+    return decodeURIComponent(codificada);
+  } catch {
+    return "";
+  }
+}
+
 /**
  * O destino de um link escrito no texto. Endereço da loja que não está no ar vira texto, sem travar a publicação:
  * artigo importado cita outro que ainda não veio.
  */
 export function destinoNoTexto(c: ContextoDaPagina, destino: string): string | null {
+  // `whatsapp://send?…`, o formato antigo, segue como foi escrito.
+  if (destino.startsWith(ZAP_DA_LOJA) && !destino.startsWith(`${ZAP_DA_LOJA}//`)) {
+    // A mensagem vem codificada: o `{loja}` dela só aparece aqui.
+    const mensagem = trocarLoja(mensagemDoDestino(destino.slice(ZAP_DA_LOJA.length)), c.marca);
+    return destinoDoLink(c, { tipo: "whatsapp", mensagem });
+  }
   if (!destino.startsWith("/") || /^\/[rc]\//.test(destino)) return destino;
   const corte = destino.search(/[?#]/);
   const caminho = corte < 0 ? destino : destino.slice(0, corte);
@@ -95,9 +111,10 @@ function cartaoDoProduto(c: ContextoDaPagina, b: Bloco<"produto">, base: ReturnT
     : `<p class="kit-site-preco"><b>${reais(total)}</b></p>`;
   const economia = p && pecas && base && base.bloco !== b ? Math.round(base.unidade * pecas * 100) - Math.round(total * 100) : 0;
   const foto = fotoDoCartao(c, b, p);
+  const quantidade = b.quantidade?.trim() || p?.vitrine.resumo;
   return (
     `<article class="kit-site${foto ? "" : " sem-foto"} rv">${foto}<div class="kit-site-txt"><${tag}>${escapeHtml(p ? nomeDoSku(p) : "Produto")}</${tag}>` +
-    (p?.vitrine.resumo ? `<p class="kit-site-qtd">${escapeHtml(p.vitrine.resumo)}</p>` : "") +
+    (quantidade ? `<p class="kit-site-qtd">${escapeHtml(quantidade)}</p>` : "") +
     preco +
     (economia > 0 ? `<p class="kit-site-eco">Economize ${reais(economia / 100)}</p>` : "") +
     (b.texto ? `<p>${marcado(c, b.texto)}</p>` : "") +
@@ -111,6 +128,14 @@ function botaoCompacto(c: ContextoDaPagina, b: Bloco<"produto">): string {
   return p ? botaoDoProduto(c, p, precoDeVenda(p), escapeHtml(nomeDoSku(p))) : "";
 }
 
+/** A foto como link para ela grande; na prévia, sem endereço. */
+function queAbreMaior(c: ContextoDaPagina, foto: Bloco<"foto">["foto"], f: { alt: string }, img: string): string {
+  // O arquivo, e não `/_next/image`: aquele responde com `Content-Disposition: attachment`, e o toque baixaria a foto.
+  const destino = c.modo === "previa" || !foto || !("midia" in foto) ? "" : ` href="/api/p/media/${escapeHtml(foto.midia)}" target="_blank" rel="noopener"`;
+  const alt = f.alt.trim();
+  return `<a${destino} aria-label="${escapeHtml(`Abrir a foto maior${alt ? `: ${alt}` : ""}`)}">${img}</a>`;
+}
+
 /** A foto em `<figure>`; "" sem foto, para não sobrar moldura vazia. */
 function figura(c: ContextoDaPagina, b: Bloco<"foto">): string {
   const f = c.fotoDoValor(b.foto);
@@ -119,7 +144,7 @@ function figura(c: ContextoDaPagina, b: Bloco<"foto">): string {
     largura: 1200, altura: b.meia ? 900 : 800, carregamento: "lazy",
     sizes: b.meia ? "(min-width:620px) 340px, 100vw" : "(min-width:1000px) 700px, 100vw",
   });
-  return `<figure class="rv">${img}${b.legenda ? `<figcaption>${marcado(c, b.legenda)}</figcaption>` : ""}</figure>`;
+  return `<figure class="rv">${b.ampliar ? queAbreMaior(c, b.foto, f, img) : img}${b.legenda ? `<figcaption>${marcado(c, b.legenda)}</figcaption>` : ""}</figure>`;
 }
 
 /**
@@ -158,8 +183,8 @@ function tabela(c: ContextoDaPagina, b: Bloco<"tabela">): string {
 /** Na etiqueta, `texto | detalhe` põe o detalhe embaixo, menor. */
 function caixa(c: ContextoDaPagina, b: Bloco<"caixa">, tag: "h2" | "h3"): string {
   const titulo = marcado(c, b.titulo);
-  if (b.estilo === "nota") {
-    return `<aside class="nota rv">${titulo ? `<b class="t">${titulo}</b>` : ""}${b.itens.filter(escrito).map((i) => `<p>${emLinhas(c, i)}</p>`).join("")}</aside>`;
+  if (b.estilo !== "etiqueta") {
+    return `<aside class="nota${b.estilo === "azul" ? " azul" : ""} rv">${titulo ? `<b class="t">${titulo}</b>` : ""}${b.itens.filter(escrito).map((i) => `<p>${emLinhas(c, i)}</p>`).join("")}</aside>`;
   }
   const itens = b.itens.filter(escrito).map((i) => {
     const corte = i.indexOf(" | ");

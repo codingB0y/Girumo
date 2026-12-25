@@ -73,3 +73,7 @@ test("o quadro tem tamanho e foco próprios, e a capa some depois do toque", () 
   assert.match(CSS, /\.video-toque:focus-visible\{[^}]*outline-offset:-/);
   assert.match(CSS, /\.video-bloco\.tocando \.video-toque\{opacity:0;visibility:hidden;pointer-events:none\}/);
 });
+
+test("o véu cobre a capa inteira com a cor da loja", () => {
+  assert.match(CSS, /\.video-texto\{position:absolute;inset:0;[^}]*color-mix\(in srgb,var\(--marca-principal\) 70%,transparent\)/);
+});
