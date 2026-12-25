@@ -1,6 +1,6 @@
 # Jornada: do primeiro clique até a venda paga, num lugar só — design
 
-**Data:** 23/12/2026 · **Status:** aguardando aprovação do Igor (mockup, decisões e ordem das entregas).
+**Data:** 23/12/2026 · **Status:** aprovado em 24/12/2026 e entregue em 25/12/2026 (`docs/superpowers/plans/2026-12-23-jornada-resultado.md`).
 **Índice do plano:** `docs/superpowers/plans/2026-12-23-jornada-00-indice.md` (contratos, ordem, regras). Onde os dois
 divergirem em detalhe de implementação, vale o índice.
 **Mockup (privado):** https://claude.ai/artifact/QT9PMF13Voj1FXcYEApWC9 — quatro páginas: "Funil e vendas" (Funil,

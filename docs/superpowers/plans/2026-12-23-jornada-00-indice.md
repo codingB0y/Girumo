@@ -19,6 +19,8 @@ zod 4, `tsx --test`, esbuild (etiqueta commitada), Playwright, Meta CAPI, Google
 **Mockup (privado):** https://claude.ai/artifact/QT9PMF13Voj1FXcYEApWC9 — vale a estrutura e os textos; os números são
 exemplo e nada dele entra no repo como dado de teste.
 **Card do quadro (prod):** `jornada` (rastro, venda e telas) e `modelos-da-loja` (páginas).
+**Estado (25/12/2026):** série inteira na `main` e no ar. PR de cada peça, provas, como ligar e o que ainda não foi visto
+funcionando de verdade: `2026-12-23-jornada-resultado.md`.
 
 ## Como esta série é escrita
 
@@ -809,7 +811,7 @@ export type LinhaDoCorte = {
 
 1. ~~**Ordem**~~: decidida em 24/12/2026, seguir até o fim ("Como a fila anda").
 2. **WhatsApp oficial no número do atendimento:** depende da prova P1 e do "sim" da loja.
-3. **Ideias da entrega 4:** entram as quatro; X1 (resumo de segunda) e X2 (avisos de prejuízo) primeiro.
+3. ~~**Ideias da entrega 4**~~: entraram as quatro (X1 a X4).
 4. **Venda de quem nunca abriu o site** (só existe no Bling): hoje a Girumo já avisa a Meta. A recomendação é manter até
    o jurídico da loja dizer outra coisa, com um interruptor dela. Quem respondeu "só medir" não sai em caso nenhum.
 5. **Preço:** decidir depois de 30 dias na piloto (spec, "O que depende do Igor").

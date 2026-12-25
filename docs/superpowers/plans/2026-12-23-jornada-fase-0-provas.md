@@ -1,8 +1,8 @@
 # Jornada — fase 0: o que provar antes de construir em cima
 
-> Índice e contratos: `2026-12-23-jornada-00-indice.md`. O resultado vai para `_jornada-fase-0-resultado.md`, no molde
-> de `_recuperar-fase-0-resultado.md`: uma linha por prova, com `confirmado`, `diferente` ou `não provado`, e a
-> evidência apontando para o comando ou para a fixture.
+> Índice e contratos: `2026-12-23-jornada-00-indice.md`. **O resultado de cada prova está em
+> `2026-12-23-jornada-resultado.md`**, uma linha por prova. Prova nova entra lá, com `confirmado`, `diferente` ou
+> `não provado`, e a evidência apontando para o comando ou para a passagem.
 > **Nada de dado de cliente no resultado:** nem nome da loja, telefone, e-mail, valor de venda ou URL com token.
 
 **Nenhuma prova segura a entrega 1.** Elas seguram peças certas, ditas na coluna "Segura". O plano já tem o caminho de
@@ -65,6 +65,6 @@ contagem. A rota sai do código no fim do próprio PR.
 
 ## Fechamento
 
-- Cada prova atualiza a linha dela em `_jornada-fase-0-resultado.md` e a ficha do PR que depende dela, no mesmo commit.
+- Cada prova atualiza a linha dela em `2026-12-23-jornada-resultado.md` e a ficha do PR que depende dela, no mesmo commit.
 - Prova `diferente` que muda um contrato do índice: a sessão coordenadora corrige o índice **antes** de abrir o PR
   seguinte.
