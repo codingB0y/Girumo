@@ -271,14 +271,15 @@ test("frete no bloco: três mais baratas em duas linhas, grátis, prazos, avisos
   erros = erros.filter((e) => !e.includes("503"));
 });
 
-test("seis variações: trocar muda preço, link, foto e frete sem buscar o produto; a esgotada não se escolhe", async ({ page }) => {
+test("seis variações: trocar muda preço, link, foto e frete sem buscar o produto; a esgotada não se compra", async ({ page }) => {
   const pedidas: string[] = [];
   page.on("request", (r) => pedidas.push(decodeURIComponent(r.url())));
   await abrir(page, "vestido");
   await expect(page.locator(".opcoes label")).toHaveCount(6);
   // A primeira acabou: abre na segunda.
   await expect(page.getByRole("radio", { name: "4", exact: true })).toBeChecked();
-  await expect(page.getByRole("radio", { name: "2", exact: true })).toBeDisabled();
+  // A esgotada se escolhe (riscada), para perguntar quando volta.
+  await expect(page.locator(".opcoes label.fora")).toHaveText("2");
   await expect(page.locator(".hero [data-aviso]")).toHaveText("");
   const preco = visivel(page, ".etiqueta .preco");
   const total = visivel(page, ".etiqueta .total");
@@ -306,10 +307,11 @@ test("seis variações: trocar muda preço, link, foto e frete sem buscar o prod
   await expect(visivel(page, ".ficha dd").last()).toHaveText("R$ 99");
   await expect(visivel(page, ".hero [data-frete-sku]")).toHaveAttribute("data-frete-sku", "970203");
 
-  await page.locator(".opcoes label", { hasText: /^2$/ }).click({ force: true });
-  await expect(page.getByRole("radio", { name: "6", exact: true })).toBeChecked();
-  await expect(comprar(page)).toHaveAttribute("href", /TOKEN970203:1/);
+  await escolher(page, "2");
+  await expect(comprar(page)).toHaveCount(0);
   expect(await page.content()).not.toContain("TOKEN970201");
+  await escolher(page, "6");
+  await expect(comprar(page)).toHaveAttribute("href", /TOKEN970203:1/);
   expect(buscas).toEqual([]);
 
   await calcular(visivel(page, ".hero [data-frete-sku]"));
@@ -370,10 +372,31 @@ test("sem JavaScript o grupo não aparece e vale a primeira à venda", async ({ 
   await contexto.close();
 });
 
-test("tudo esgotado: acabou, sem botão, barra nem frete, e os parecidos logo depois do começo", async ({ page }) => {
+const perguntar = (page: Page) => visivel(page, ".hero a.zap[data-girumo-produto]");
+const mensagemDe = async (link: Locator) => decodeURIComponent(new URL((await link.getAttribute("href"))!).searchParams.get("text")!);
+
+test("tamanho esgotado: escolher troca a linha de cima, o carimbo e o botão por uma pergunta no WhatsApp", async ({ page }) => {
+  await abrir(page, "vestido");
+  await escolher(page, "2");
+  await expect(visivel(page, ".hero .status")).toHaveText("Esgotado no momento");
+  await expect(visivel(page, ".etiqueta .carimbo")).toHaveText("Acabou");
+  await expect(comprar(page)).toHaveCount(0);
+  await expect(visivel(page, ".hero [data-frete-sku]")).toHaveCount(0);
+  await expect(perguntar(page)).toHaveText("Perguntar quando volta");
+  expect(await mensagemDe(perguntar(page))).toBe("Olá! Quando o Vestido Exemplo (código 970201) volta?");
+  // O outro tamanho segue vendendo.
+  await escolher(page, "4");
+  await expect(comprar(page)).toHaveAttribute("href", /TOKEN970202:1/);
+  await expect(visivel(page, ".etiqueta .carimbo")).toHaveText("20 em estoque");
+  await semSobra(page);
+});
+
+test("tudo esgotado: pergunta no lugar da compra, sem sacola nem frete, e os parecidos logo depois do começo", async ({ page }) => {
   await abrir(page, "conjunto-esgotado");
-  await expect(page.locator(".hero .acabou")).toBeVisible();
-  await expect(page.locator(".opcoes, .barra, [data-frete-sku], [data-sacola-direto], [data-sacola-por]")).toHaveCount(0);
+  await expect(perguntar(page)).toBeVisible();
+  await expect(visivel(page, ".etiqueta .carimbo")).toHaveText("Acabou");
+  await expect(page.locator(".hero .acabou, [data-frete-sku], [data-sacola-direto], [data-sacola-por]")).toHaveCount(0);
+  await expect(page.locator(".barra a.zap")).not.toHaveCount(0);
   const partes = await page.locator("main [data-parte]").evaluateAll((els) => els.map((e) => e.getAttribute("data-parte")));
   expect(partes.slice(0, 2)).toEqual(["capa", "parecidos"]);
   const cartoes = page.locator(".parecidos li a");
@@ -449,8 +472,9 @@ test("loja com as páginas prontas desligadas: 404 sem dizer nada dela", async (
   }
 });
 
-// Seis tamanhos descem o botão do topo: no computador ele só está na tela, no começo, numa janela mais alta.
-for (const [largura, altura] of [[360, 740], [390, 740], [1280, 900]]) {
+// Seis tamanhos descem o botão do topo: no computador ele só está na tela, no começo, numa janela mais alta. Em 360,
+// também, por causa do carimbo na etiqueta.
+for (const [largura, altura] of [[360, 900], [390, 740], [1280, 900]]) {
   test(`barra de compra em ${largura}px: some no começo e no fim, e não cobre o aviso de cookies`, async ({ page }) => {
     await page.setViewportSize({ width: largura, height: altura });
     await abrir(page, "vestido");

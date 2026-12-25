@@ -32,7 +32,7 @@ export type Formulario = {
 };
 
 /**
- * A resposta de `GET /api/site/produtos`, só com o que a página usa (custo e estoque não ficam no navegador).
+ * A resposta de `GET /api/site/produtos`, só com o que a página usa (custo não fica no navegador).
  * 404 = rota desligada, lista vazia. `null` = o pedido falhou.
  */
 export function lerRespostaDosProdutos(status: number, corpo: unknown): ProdutoDoEditor[] | null {
@@ -46,7 +46,7 @@ export function lerRespostaDosProdutos(status: number, corpo: unknown): ProdutoD
     const variacao = p.vitrine.nome ? rotulos.get(p.sku) : undefined;
     return {
       sku: p.sku, produto: p.produto, nome: p.nome, slug: p.slug, preco: p.preco,
-      precoPromocional: p.precoPromocional, temEstoque: p.temEstoque,
+      precoPromocional: p.precoPromocional, temEstoque: p.temEstoque, estoque: p.estoque ?? null,
           fotos: fotosDaPagina(p.vitrine, p.fotos.map((f) => ({ url: f.url, alt: f.alt }))), categoria: p.categoria, vitrine: p.vitrine,
       ativo: p.ativo, temLink: p.temLink, ...(variacao ? { variacao } : {}),
     };
