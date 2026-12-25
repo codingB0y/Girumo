@@ -1,16 +1,11 @@
 import { randomBytes } from "node:crypto";
 import { normalizeHostname, normalizeSiteHostname } from "@/lib/custom-domains/hostname";
-import { hostsToRemoveFromVercel } from "@/lib/custom-domains/removal";
+import { removeFromVercel } from "@/lib/custom-domains/removal";
 import { usoDoPedido } from "@/lib/custom-domains/uso-do-pedido";
-import { removeProjectDomain, vercelConfigured } from "@/lib/custom-domains/vercel";
+import { vercelConfigured } from "@/lib/custom-domains/vercel";
 import { toDominioView } from "@/lib/custom-domains/view";
 import { assertPermission } from "@/lib/permissions";
-import {
-  activeDomainsAt,
-  claimCustomDomain,
-  deleteCustomDomain,
-  getCustomDomain,
-} from "@/lib/stores/custom-domains";
+import { claimCustomDomain, deleteCustomDomain, getCustomDomain } from "@/lib/stores/custom-domains";
 import { getSiteEnabled } from "@/lib/stores/tenant-settings";
 import { USE_SUPABASE } from "@/lib/stores/use-supabase";
 import { getTenantContext } from "@/lib/supabase/tenant-context";
@@ -92,15 +87,7 @@ export async function DELETE(req: Request) {
 
     const domain = await getCustomDomain(ctx.tenantId, uso);
     if (!domain) return new Response(null, { status: 204 });
-    if (vercelConfigured()) {
-      for (const host of hostsToRemoveFromVercel(domain, await activeDomainsAt(domain.hostname))) {
-        // Falha aqui não segura a remoção: host no projeto sem linha no banco
-        // responde 404 em tudo, e um novo cadastro ainda precisa provar posse.
-        await removeProjectDomain(host).catch((err) =>
-          console.error(`[api/dominio] remover ${host} da Vercel`, err),
-        );
-      }
-    }
+    await removeFromVercel(domain);
     await deleteCustomDomain(domain);
     return new Response(null, { status: 204 });
   } catch (error) {

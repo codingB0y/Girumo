@@ -48,7 +48,7 @@ function avisoDaLoja(loja: LojaEncerrada, comPlano: boolean, agora: Date): Aviso
       ...comum,
       severity: "warning",
       title: `${qual} está com um plano valendo`,
-      message: "Se ela voltou, reative a loja. Se é para apagar os dados, suspenda a loja antes: o plano é cancelado junto.",
+      message: "Se ela voltou, reative a loja. Se é para apagar os dados, reative e suspenda de novo: o plano é cancelado junto.",
     };
   }
   const dia = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo" }).format(apagarAte(loja.encerradaEm));

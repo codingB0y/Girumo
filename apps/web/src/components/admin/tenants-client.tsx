@@ -14,7 +14,6 @@ import {
   ChevronRight,
   Ban,
   CheckCircle2,
-  Trash2,
   Loader2,
   Download,
 } from "lucide-react";
@@ -136,9 +135,8 @@ export function AdminTenantsClient({
     }
   }
 
-  async function handleBulkAction(action: "suspend" | "activate" | "delete") {
+  async function handleBulkAction(action: "suspend" | "activate") {
     if (selected.size === 0) return;
-    if (action === "delete" && !confirm(`Excluir ${selected.size} tenant(s) permanentemente?`)) return;
 
     setBulkLoading(true);
     setBulkResult(null);
@@ -210,13 +208,6 @@ export function AdminTenantsClient({
               className="inline-flex items-center gap-1.5 rounded-lg border border-volt-950/[0.08] bg-white px-3 py-1.5 text-xs font-medium text-aco/70 transition hover:border-cobalt-500/20 hover:text-cobalt-500"
             >
               <Download className="h-3 w-3" /> Exportar
-            </button>
-            <button
-              onClick={() => handleBulkAction("delete")}
-              disabled={bulkLoading}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-medium text-red-600 transition hover:bg-red-100 disabled:opacity-50"
-            >
-              <Trash2 className="h-3 w-3" /> Excluir
             </button>
             {bulkLoading && <Loader2 className="h-4 w-4 animate-spin text-cobalt-500" />}
           </div>

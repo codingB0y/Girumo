@@ -9,7 +9,9 @@ export const dynamic = "force-dynamic";
 
 /**
  * POST — bulk actions on tenants
- * Body: { ids: string[], action: "suspend" | "activate" | "delete" }
+ * Body: { ids: string[], action: "suspend" | "activate" }
+ *
+ * Apagar não entra: não tem volta, e cada loja pede o nome dela (`[id]/actions`).
  */
 export async function POST(req: NextRequest) {
   const admin = await getAdminContext();
@@ -18,20 +20,20 @@ export async function POST(req: NextRequest) {
   }
 
   const body = await req.json();
-  const { ids, action } = body as { ids: string[]; action: "suspend" | "activate" | "delete" };
+  const { ids, action } = body as { ids: string[]; action: "suspend" | "activate" };
 
   if (!ids?.length || !action) {
     return NextResponse.json({ error: "ids and action required" }, { status: 400 });
   }
 
-  if (!["suspend", "activate", "delete"].includes(action)) {
+  if (!["suspend", "activate"].includes(action)) {
     return NextResponse.json({ error: "Invalid action" }, { status: 400 });
   }
 
   const supabase = getSupabaseAdmin();
   let affected = 0;
 
-  // Suspender/excluir só no banco deixava o Stripe cobrando. Cada loja é
+  // Suspender só no banco deixava o Stripe cobrando. Cada loja é
   // encerrada antes; a que falhar fica de fora da ação e volta no erro.
   const prontos: string[] = [];
   const falhas: string[] = [];
@@ -39,8 +41,6 @@ export async function POST(req: NextRequest) {
     for (const id of ids) {
       const encerrada = await encerrarLoja({ supabase, stripe: getStripe, tenantId: id });
       if (encerrada.error !== null) falhas.push(`${id}: ${encerrada.error}`);
-      // A linha do número cai com a loja, e sem ela ninguém mais desligaria a conta na Zernio.
-      else if (action === "delete" && !encerrada.whatsappSaiu) falhas.push(`${id}: um número do WhatsApp não desligou na Zernio`);
       else prontos.push(id);
     }
   }
@@ -57,18 +57,6 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: error.message }, { status: 500 });
       }
       prontos.forEach(esquecerJornada);
-
-      // O webhook grava o cancelamento das assinaturas do Stripe; esta linha cobre
-      // o plano dado à mão pelo admin, que não tem assinatura lá.
-      const { error: subError } = await supabase
-        .from("subscriptions")
-        .update({ status: "canceled" })
-        .in("tenant_id", prontos)
-        .in("status", ["active", "trialing"]);
-
-      if (subError) {
-        return NextResponse.json({ error: subError.message }, { status: 500 });
-      }
 
       affected = prontos.length;
       break;
@@ -87,23 +75,6 @@ export async function POST(req: NextRequest) {
       affected = ids.length;
       break;
     }
-
-    case "delete": {
-      if (prontos.length === 0) break;
-      // Um delete só: memberships, subscriptions, instances, funnel_events, logs e
-      // o resto caem pela FK `on delete cascade`. Os deletes em sequência de antes
-      // deixavam a loja pela metade quando o último falhava.
-      const { error } = await supabase
-        .from("organizations")
-        .delete()
-        .in("id", prontos);
-
-      if (error) {
-        return NextResponse.json({ error: error.message }, { status: 500 });
-      }
-      affected = prontos.length;
-      break;
-    }
   }
 
   if (falhas.length > 0) {
@@ -119,6 +90,6 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({
     success: true,
     affected,
-    message: `${affected} tenant(s) ${action === "suspend" ? "suspenso(s)" : action === "activate" ? "ativado(s)" : "excluído(s)"}.`,
+    message: `${affected} tenant(s) ${action === "suspend" ? "suspenso(s)" : "ativado(s)"}.`,
   });
 }

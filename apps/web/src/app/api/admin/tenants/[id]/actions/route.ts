@@ -3,9 +3,30 @@ import { getSupabaseAdmin } from "@/lib/supabase/server";
 import { getAdminContext } from "@/lib/admin-guard";
 import { encerrarLoja, resumoDoEncerramento } from "@/lib/billing/encerrar-loja";
 import { getStripe } from "@/lib/billing/stripe";
+import { apagarLoja, type MotivoDaRecusa } from "@/lib/encerramento/apagar-loja";
 import { esquecerJornada } from "@/lib/stores/jornada-sites";
 
+// Apagar uma loja grande são dezenas de comandos, mais os arquivos e os parceiros.
+export const maxDuration = 300;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const STATUS_DA_RECUSA: Record<MotivoDaRecusa, number> = { nao_existe: 404, nome_errado: 400, recusada: 409, falhou: 502 };
+
 type Params = { params: Promise<{ id: string }> };
+
+/** Exige o nome da loja digitado, conferido no servidor. É antes de ler a loja: a que parou no meio pode já ter saído. */
+async function apagar(id: string, admin: string, nome: unknown): Promise<NextResponse> {
+  if (!UUID.test(id)) return NextResponse.json({ error: "Tenant not found" }, { status: 404 });
+  const feito = await apagarLoja(id, { admin, nome: typeof nome === "string" ? nome : "" });
+  if (!feito.ok) return NextResponse.json({ error: feito.mensagem }, { status: STATUS_DA_RECUSA[feito.motivo] });
+  return NextResponse.json({
+    success: true,
+    message:
+      `Loja apagada: ${feito.linhas} linha(s), ${feito.arquivos} arquivo(s) e ${feito.logins} login(s).` +
+      (feito.faltaram.length ? ` Não consegui desligar ${feito.faltaram.join(" nem ")}: confira por lá.` : ""),
+    faltou: feito.faltaram.length > 0,
+  });
+}
 
 export async function POST(req: NextRequest, { params }: Params) {
   const admin = await getAdminContext();
@@ -13,13 +34,15 @@ export async function POST(req: NextRequest, { params }: Params) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const { id } = await params;
+  // Como o banco devolve: o caminho dos arquivos e a cifra dos parceiros usam o id em texto.
+  const id = (await params).id.toLowerCase();
   const body = await req.json();
-  const { action } = body as { action: "suspend" | "activate" | "delete" };
+  const { action, nome } = body as { action: "suspend" | "activate" | "delete"; nome?: unknown };
 
   if (!action || !["suspend", "activate", "delete"].includes(action)) {
     return NextResponse.json({ error: "Invalid action" }, { status: 400 });
   }
+  if (action === "delete") return apagar(id, admin.authUserId, nome);
 
   const supabase = getSupabaseAdmin();
 
@@ -52,18 +75,6 @@ export async function POST(req: NextRequest, { params }: Params) {
       }
       esquecerJornada(id);
 
-      // O webhook grava o cancelamento das assinaturas do Stripe; esta linha cobre
-      // o plano dado à mão pelo admin, que não tem assinatura lá.
-      const { error: subError } = await supabase
-        .from("subscriptions")
-        .update({ status: "canceled" })
-        .eq("tenant_id", id)
-        .in("status", ["active", "trialing"]);
-
-      if (subError) {
-        return NextResponse.json({ error: subError.message }, { status: 500 });
-      }
-
       return NextResponse.json({
         success: true,
         message: `Tenant "${org.name}" suspenso. ${resumoDoEncerramento(encerrada)}`,
@@ -82,36 +93,6 @@ export async function POST(req: NextRequest, { params }: Params) {
       esquecerJornada(id);
 
       return NextResponse.json({ success: true, message: `Tenant "${org.name}" reativado.` });
-    }
-
-    case "delete": {
-      // Apagar a loja não cancela nada no Stripe: sem isto, a cobrança seguia
-      // numa loja que nem existe mais.
-      const encerrada = await encerrarLoja({ supabase, stripe: getStripe, tenantId: id });
-      if (encerrada.error !== null) {
-        return NextResponse.json({ error: `Nada foi excluído. ${encerrada.error}` }, { status: 502 });
-      }
-      // Os números caem junto com a loja, e sem a linha deles ninguém mais desligaria a conta na Zernio.
-      if (!encerrada.whatsappSaiu) {
-        return NextResponse.json({ error: "A loja não foi excluída: um número do WhatsApp do atendimento não desligou na Zernio. Tente de novo." }, { status: 502 });
-      }
-
-      // Um delete só: memberships, subscriptions, instances, funnel_events, logs e
-      // o resto caem pela FK `on delete cascade`. Os deletes em sequência de antes
-      // deixavam a loja pela metade quando o último falhava.
-      const { error } = await supabase
-        .from("organizations")
-        .delete()
-        .eq("id", id);
-
-      if (error) {
-        return NextResponse.json({ error: error.message }, { status: 500 });
-      }
-
-      return NextResponse.json({
-        success: true,
-        message: `Tenant "${org.name}" excluído permanentemente. ${resumoDoEncerramento(encerrada)}`,
-      });
     }
   }
 }
