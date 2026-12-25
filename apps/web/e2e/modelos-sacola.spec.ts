@@ -5,6 +5,7 @@ import { expect, test, type BrowserContext, type Locator, type Page } from "@pla
 
 import { lerPacote, type Pacote } from "../src/lib/jornada/pacote";
 import { modeloCatalogo } from "../src/lib/modelos/catalogo";
+import { modeloLoja } from "../src/lib/modelos/loja";
 import { montarContexto } from "../src/lib/modelos/contexto";
 import { lerMarca } from "../src/lib/modelos/marca";
 import { renderPagina } from "../src/lib/modelos/render";
@@ -672,7 +673,7 @@ test("chegar com #carrinho abre a sacola; sem ele, fica fechada", async ({ page 
 test("o atalho do carrinho no Catálogo mostra quantas peças há e leva à sacola aberta", async ({ page, context }) => {
   const catalogo = `${GIRUMO}/s/loja-a/catalogo`;
   const contexto = montarContexto({
-    modelo: modeloCatalogo, modo: "publica", conteudo: modeloCatalogo.exemplo, marca: lerMarca({ nome: "Loja Exemplo" }),
+    modelo: modeloCatalogo, modo: "publica", conteudo: modeloCatalogo.exemplo, marca: lerMarca({ nome: "Atacado Moda Infantil Exemplo", whatsapp: "11900000001" }),
     lugar: { uso: "girumo", loja: "loja-a" }, escondidas: [], caminho: "/catalogo", venda: { sacola: CHAVE_A, links: {} },
     loja: { caminho: "/loja", conteudo: {}, escondidas: [] }, mapa: { paginas: { "/loja": "no_ar" }, redirecionamentos: {} },
     produtos: [{
@@ -696,8 +697,32 @@ test("o atalho do carrinho no Catálogo mostra quantas peças há e leva à saco
   await expect(atalho.locator(".gs-conta")).toHaveText("3");
   const caixa = (await atalho.boundingBox())!;
   expect(Math.min(caixa.width, caixa.height)).toBeGreaterThanOrEqual(44);
+  // Nome comprido não espreme o botão do WhatsApp nem estoura o cabeçalho.
+  expect((await page.locator(".cab-zap").boundingBox())!.width).toBeGreaterThanOrEqual(44);
+  expect((await page.locator(".cab-logo").boundingBox())!.height).toBeLessThanOrEqual(56);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   await page.screenshot({ path: "test-results/carrinho-no-catalogo.png", clip: { x: 0, y: 0, width: 360, height: 80 } });
   await atalho.click();
   await expect(gaveta(page)).toContainText("Conjunto Azul");
+});
+
+test("#carrinho na Loja com a sacola vazia mostra o texto da loja", async ({ page, context }) => {
+  const endereco = `${GIRUMO}/s/loja-a/comprar`;
+  const contexto = montarContexto({
+    modelo: modeloLoja, modo: "publica", conteudo: { ...modeloLoja.exemplo, destaque_produtos: ["101"], sacola_vazia: "Texto de sacola vazia da loja." },
+    marca: lerMarca({ nome: "Loja Exemplo" }), lugar: { uso: "girumo", loja: "loja-a" }, escondidas: [],
+    venda: { sacola: CHAVE_A, links: { "101": `https://${PAGAR}/r/TOKEN00101:1` } },
+    produtos: [{
+      sku: "101", produto: "101", nome: "Conjunto Azul", slug: "p-101", preco: 50, precoPromocional: null, temEstoque: true, fotos: [], categoria: null,
+      vitrine: { resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null, nome: null, fotos: [] },
+    }],
+  });
+  const html = renderPagina(
+    { modelo: modeloLoja, contexto, busca: { titulo: "Loja", descricao: "", imagem: null, indexar: false, canonica: null }, medidor: null, rastreio: { pixel: null, ga4: null } },
+    { modo: "publica", nonce: NONCE },
+  );
+  await context.route(`${endereco}*`, (rota) =>
+    rota.fulfill({ contentType: "text/html; charset=utf-8", headers: { "content-security-policy": buildCsp("site", NONCE, false) }, body: html }));
+  await page.goto(`${endereco}#carrinho`);
+  await expect(page.getByRole("dialog")).toContainText("Texto de sacola vazia da loja.");
 });

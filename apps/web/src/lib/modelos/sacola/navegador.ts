@@ -460,7 +460,8 @@ function ligar(gaveta: HTMLDialogElement): void {
   });
   contar();
   // Quem vem do atalho do carrinho de outra página (`#carrinho`) chega com a sacola aberta.
-  if (location.hash === "#carrinho") abrir(doc.querySelector<HTMLElement>("[data-sacola-abrir]") || doc.body, "");
+  // Depois do resto do script: o modelo ainda vai escutar o desenho da gaveta (a de textos próprios).
+  if (location.hash === "#carrinho") setTimeout(() => abrir(doc.querySelector<HTMLElement>("[data-sacola-abrir]") || doc.body, ""));
 }
 
 function quantidadeDaFicha(a: Element): number {

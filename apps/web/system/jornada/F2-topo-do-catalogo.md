@@ -18,3 +18,5 @@ Sem campo novo e sem migração.
 
 - `sacola/contador.ts` é gerado por `npm run chat:build` em `contador.gerado.ts` (teto de 1 KB em gzip).
 - O Catálogo passou a ler a Loja publicada (`prateleirasDaLoja`) só para saber o caminho dela.
+- Limite: a Loja só desenha a gaveta quando tem produto com link de pagamento. Loja que vende só pelo WhatsApp mostra o
+  atalho, e o toque abre a Loja sem sacola.
