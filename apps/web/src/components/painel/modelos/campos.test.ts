@@ -7,6 +7,7 @@ import { camposDoModelo } from "@/lib/modelos/campos";
 import { modeloDeTeste } from "@/lib/modelos/teste/modelo-de-teste";
 import type { Campo, Conteudo } from "@/lib/modelos/tipos";
 
+import { PainelDoLink } from "./area-marcada";
 import { CamposDaParte } from "./campos";
 import { itensDoBloco } from "./campo-rico";
 import { dadosDosAvisos, lerRespostaDosProdutos, type Formulario, produtosDaPrevia, type ProdutoDoEditor } from "./formulario";
@@ -306,4 +307,16 @@ test("rico: cada tipo de bloco tem os controles dele, com rótulo, e o erro fica
   assert.match(h, /Colar um texto pronto/);
   // Todo controle de texto ou escolha tem um rótulo apontando para ele.
   for (const [, id] of h.matchAll(/<(?:textarea|select)[^>]*\sid="([^"]+)"/g)) assert.ok(h.includes(`for="${id}"`), id);
+});
+
+test("link no texto: um endereço ou o WhatsApp da loja, sem digitar o número", () => {
+  const painel = (tipo: "endereco" | "zap") => renderToStaticMarkup(createElement(PainelDoLink, {
+    id: "t", tipo, destino: "", mensagem: "", aoMudarTipo: () => {}, aoMudarDestino: () => {}, aoMudarMensagem: () => {},
+    aoPor: () => {}, aoCancelar: () => {},
+  }));
+  for (const tipo of ["endereco", "zap"] as const) assert.match(painel(tipo), /Um endereço[\s\S]*WhatsApp da loja/);
+  assert.match(painel("endereco"), /for="t-link"[^>]*>Endereço do link</);
+  assert.doesNotMatch(painel("endereco"), /Mensagem pronta/);
+  assert.match(painel("zap"), /for="t-link"[^>]*>Mensagem pronta \(opcional\)</);
+  assert.doesNotMatch(painel("zap"), /Endereço do link|inputMode="url"/i);
 });

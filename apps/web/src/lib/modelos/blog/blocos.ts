@@ -8,7 +8,7 @@ import { reais } from "../catalogo/produtos";
 import { PEDACO_RE } from "../caminho";
 import { ancora, destinoDoLink, imagemDaFoto, imagemDoProduto, textoCru } from "../partes";
 import { ancorasDosSubtitulos, blocoVazio } from "../rico/blocos";
-import { marcasEmHtml, textoPuro } from "../rico/marcas";
+import { marcasEmHtml, textoPuro, ZAP_DA_LOJA } from "../rico/marcas";
 import { precoDeVenda } from "../sacola/conferir";
 import type { BlocoRico, ContextoDaPagina, ProdutoNaPagina, ValorDeLink } from "../tipos";
 import { ZAP } from "./icones";
@@ -18,11 +18,24 @@ type Bloco<T extends BlocoRico["tipo"]> = Extract<BlocoRico, { tipo: T }>;
 /** Ids que a página já usa: um subtítulo com o mesmo nome ganha um final. */
 const DA_PAGINA = new Set(["progresso", "indice-t", "rel-t", "fecho-t", "barra", "wa"]);
 
+/** Codificação que não se lê (escrita à mão) vale como sem mensagem. */
+function mensagemDoDestino(codificada: string): string {
+  try {
+    return decodeURIComponent(codificada);
+  } catch {
+    return "";
+  }
+}
+
 /**
  * O destino de um link escrito no texto. Endereço da loja que não está no ar vira texto, sem travar a publicação:
  * artigo importado cita outro que ainda não veio.
  */
 export function destinoNoTexto(c: ContextoDaPagina, destino: string): string | null {
+  // `whatsapp://send?…`, o formato antigo, segue como foi escrito.
+  if (destino.startsWith(ZAP_DA_LOJA) && !destino.startsWith(`${ZAP_DA_LOJA}//`)) {
+    return destinoDoLink(c, { tipo: "whatsapp", mensagem: mensagemDoDestino(destino.slice(ZAP_DA_LOJA.length)) });
+  }
   if (!destino.startsWith("/") || /^\/[rc]\//.test(destino)) return destino;
   const corte = destino.search(/[?#]/);
   const caminho = corte < 0 ? destino : destino.slice(0, corte);
