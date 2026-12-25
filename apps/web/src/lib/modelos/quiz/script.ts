@@ -3,13 +3,14 @@
  * Estático, sem dado de loja: tudo que varia está no HTML. O que a pessoa respondeu fica no `sessionStorage` da aba, então
  * recarregar continua de onde parou.
  */
-import { ORCAMENTO, ORDENAR } from "./pontos";
+import { ORCAMENTO, ORDENAR, REGRAS } from "./pontos";
 
 export const SCRIPT = `(function () {
   var main = document.getElementById("quiz");
   if (!main) return;
   ${ORDENAR}
   ${ORCAMENTO}
+  ${REGRAS}
   function todos(sel, de) { return [].slice.call((de || document).querySelectorAll(sel)); }
   var telas = {}, ordem = [];
   todos("[data-passo]", main).forEach(function (s) { var id = s.getAttribute("data-passo"); telas[id] = s; ordem.push(id); });
@@ -133,9 +134,23 @@ export const SCRIPT = `(function () {
       var dele = irmaos.filter(function (s) { return s.getAttribute("data-perfil") === String(perfil); })[0] || padrao;
       irmaos.forEach(function (s) { s.hidden = s !== dele; });
     });
+    // Degrau com produto que troca: o da resposta dada ou, sem ela, o normal (o primeiro).
+    todos(".escada li").forEach(function (li) {
+      var lados = todos("div", li);
+      var dele = lados.filter(function (d) { return d.hasAttribute("data-so") && aVista(d); })[0] || lados[0];
+      lados.forEach(function (d) { d.hidden = d !== dele; });
+    });
   }
-  function cartoes() { return todos("[data-cartao]"); }
-  function cartaoDe(i) { return telas.fim.querySelector('[data-cartao="' + i + '"]'); }
+  // Um cartão por posição: o que vale com as respostas dadas.
+  function cartoes() {
+    return porPosicao(todos("[data-cartao]").map(function (c) {
+      var troca = c.hasAttribute("data-so");
+      return { el: c, i: Number(c.getAttribute("data-cartao")), troca: troca, vale: troca && aVista(c) };
+    })).map(function (x) { return x.el; });
+  }
+  function cartaoDe(i) { return cartoes().filter(function (c) { return Number(c.getAttribute("data-cartao")) === i; })[0]; }
+  // O que liga botões e textos a um cartão: o item dele na lista.
+  function chaveDe(c) { return c.getAttribute("data-item") || c.getAttribute("data-cartao"); }
   function ranking() {
     var linhas = perguntas.map(function (id) { var o = opcao(num(id)); return o ? o.getAttribute("data-p") : ""; });
     return ordenar(linhas, cartoes().map(function (c) { return Number(c.getAttribute("data-cartao")); }));
@@ -222,18 +237,10 @@ export const SCRIPT = `(function () {
     ecos();
     var ordenados = ranking();
     var primeiro = e.r[perguntas.length ? num(perguntas[0]) : 1];
+    var teto = Infinity;
     if (porOrcamento) {
-      var f = orcamento();
-      ordenados = recomenda(ordenados, f.teto, Number(primeiro));
-      // Nada coube: a linha que cita a resposta do orçamento diria que cabe.
-      if (ordenados.length && ordenados[0].i >= f.teto) {
-        todos("[data-cita]", telas.fim).forEach(function (el) {
-          if (el.getAttribute("data-cita").split(" ").some(function (q) {
-            var o = opcao(Number(q));
-            return o && (o.hasAttribute("data-teto") || o.hasAttribute("data-ate"));
-          })) el.hidden = true;
-        });
-      }
+      teto = orcamento().teto;
+      ordenados = recomenda(ordenados, teto, Number(primeiro));
     }
     todos(".depo", telas.fim).forEach(function (d) {
       var para = Number(d.getAttribute("data-para"));
@@ -242,14 +249,46 @@ export const SCRIPT = `(function () {
     if (ordenados.length) {
       // O visto pode passar do teto do orçamento ("se der pra chegar"): procure nos cartões, não nos indicados.
       var x = trocado !== null && cartaoDe(trocado) ? { i: trocado } : ordenados[0];
-      cartoes().forEach(function (c) { c.hidden = Number(c.getAttribute("data-cartao")) !== x.i; });
-      var c = cartaoDe(x.i);
+      var c = cartaoDe(x.i), chaveDoCartao = chaveDe(c), base = cartoes()[0];
+      todos("[data-cartao]").forEach(function (el) { el.hidden = el !== c; });
       CAMPOS.forEach(function (n) { poe(n, c.getAttribute("data-v-" + n)); });
       // Comprar ou pedir no WhatsApp: os botões e textos do cartão à mostra.
-      todos("[data-compra]").forEach(function (el) { el.hidden = el.getAttribute("data-compra").split(" ").indexOf(String(x.i)) < 0; });
+      todos("[data-compra]").forEach(function (el) { el.hidden = el.getAttribute("data-compra").split(" ").indexOf(chaveDoCartao) < 0; });
+      todos("[data-base]").forEach(function (el) { el.hidden = el.getAttribute("data-base") !== chaveDe(base); });
+      situacao(c, base, x.i >= teto);
       outro(x, ordenados);
     }
     links();
+  }
+
+  // Os textos que dependem da situação do produto à mostra. \`passou\`: ele está acima do teto do orçamento, e a linha
+  // que cita a resposta do orçamento diria que cabe.
+  function situacao(c, base, passou) {
+    var lido = function (el) { return { pecas: Number(el.getAttribute("data-v-pecas")), cada: Number(el.getAttribute("data-cada")) }; };
+    var x = lido(c), primeiro = lido(base);
+    var minimo = maiorMinimo(perguntas.map(function (id) { var o = opcao(num(id)); return o && o.getAttribute("data-minimo"); }));
+    poe("base", base.getAttribute("data-v-produto"));
+    poe("base_diferenca", x.pecas && primeiro.pecas && primeiro.cada > x.cada ? reais(primeiro.cada - x.cada) : "");
+    function serve(el) {
+      var cita = el.getAttribute("data-cita");
+      var falha = cita && cita.split(" ").some(function (q) {
+        var o = opcao(Number(q));
+        return pulada(Number(q)) || (passou && o && (o.hasAttribute("data-teto") || o.hasAttribute("data-ate")));
+      });
+      return !falha && (!el.hasAttribute("data-so") || aVista(el)) && vale(el.getAttribute("data-quando"), x, primeiro, minimo) &&
+        (!el.hasAttribute("data-pede") || valores[el.getAttribute("data-pede")] !== "");
+    }
+    todos(".porque li:not([data-do]), [data-cita]:not([data-do]):not([data-frase])", telas.fim).forEach(function (el) { el.hidden = !serve(el); });
+    // O motivo próprio do produto toma o lugar do primeiro que aparece.
+    todos(".porque [data-do]", telas.fim).forEach(function (li) {
+      li.hidden = li.getAttribute("data-do") !== chaveDe(c) || !serve(li);
+      if (li.hidden) return;
+      var vez = todos(".porque li:not([data-do])", telas.fim).filter(function (el) { return !el.hidden; })[0];
+      if (vez) vez.hidden = true;
+    });
+    var frase = todos("[data-frase]", telas.fim).filter(serve)[0];
+    todos("[data-frase]", telas.fim).forEach(function (el) { el.hidden = el !== frase; });
+    todos("[data-fecho]", telas.fim).forEach(function (el) { el.hidden = Boolean(frase); });
   }
 
   function analisa() {

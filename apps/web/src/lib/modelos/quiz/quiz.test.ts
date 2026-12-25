@@ -1,14 +1,16 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { test } from "node:test";
 
 import { montarContexto } from "../contexto";
 import { lerMarca } from "../marca";
 import { skusDoModelo } from "../campos";
+import { faltaParaPublicar } from "../publicar";
 import { renderPagina } from "../render";
 import { conferirSacola } from "../sacola/conferir";
 import type { Conteudo, ItemDeLista, ModoDaPagina, ProdutoNaPagina, VendaDaPagina } from "../tipos";
 import { etiquetas, indicados, modeloQuiz, reais } from "./index";
-import { ORCAMENTO, ORDENAR } from "./pontos";
+import { ORCAMENTO, ORDENAR, REGRAS } from "./pontos";
 
 const ordenar = new Function(`${ORDENAR}; return ordenar;`)() as (linhas: string[], indices: number[]) => { i: number; pontos: number }[];
 const marca = lerMarca({ nome: "Loja Exemplo", whatsapp: "11900000000" });
@@ -475,4 +477,204 @@ test("quiz publicado antes (sem chave, so_para, teto ou até) sai como antes", (
     assert.ok(!html.includes(marcaNova), marcaNova);
   }
   assert.equal(html, pagina({ ...semNovos, res_outro_cabe: "x", res_outro_menor: "y" }, TRES).html);
+});
+
+// --- quiz por resposta: sem os campos novos, nada muda ------------------------------------------------------------
+
+const RETRATO = [
+  "8d2062b1818eb00c890545ab904151884a2404a59a347eab118ecd5d8ca9de23",
+  "64445aefa5d9171c49351b00b90d7965c0596cf07c14fce7cd3d1c5b21fbc17f",
+  "73c64051e91da269757b217dc182fee8eced15bc1e10c0b452b16e486c99e8dd",
+  "f2207597d774a16b28fb29a586ca163f9feb71513ed15a619cdd57f577320f49",
+  "9348497c76caa6b431787eb7078a72a865ea58555625ffeed9b34e911cf29e8d",
+];
+
+/** O corpo do exemplo (sem <script> nem <style>) nos caminhos que o resultado tem. */
+function retrato(): string[] {
+  const comVideo = [produto("11", 480, { vitrine: { ...TRES[0].vitrine, video: "https://loja-exemplo.com.br/kit.mp4" } }), TRES[1], TRES[2]];
+  return [
+    pagina(comProdutos(), TRES),
+    pagina(comProdutos(), TRES, "previa"),
+    pagina(comProdutos(), TRES, "publica", [], VENDA),
+    pagina(comProdutos(), comVideo, "publica", [], VENDA),
+    pagina({ ...comProdutos(), res_economia: "Poupa {economia} (base {base_pecas})" }, [produto("11", 480, { temEstoque: false }), TRES[1], TRES[2]]),
+  ].map(({ html }) => createHash("sha256").update(html).digest("hex"));
+}
+
+test("quiz sem os campos novos rende o mesmo HTML, byte a byte", () => {
+  assert.deepEqual(retrato(), RETRATO);
+});
+
+type Cartao = { n: number; i: number; troca: boolean; vale: boolean };
+const regras = new Function(`${REGRAS}; return { porPosicao, vale, maiorMinimo };`)() as {
+  porPosicao: (cartoes: Cartao[]) => Cartao[];
+  vale: (quando: string, x: { pecas: number; cada: number }, base: { pecas: number; cada: number }, minimo: number | null) => boolean;
+  maiorMinimo: (lidos: (string | null)[]) => number | null;
+};
+const cartao = (n: number, i: number, troca = false, vale = false): Cartao => ({ n, i, troca, vale });
+const escolhidos = (lista: Cartao[]) => regras.porPosicao(lista).map((c) => c.n);
+
+test("troca: vale o produto da resposta dada; sem a resposta, o normal; a ordem é a das posições", () => {
+  assert.deepEqual(escolhidos([cartao(0, 0), cartao(1, 1), cartao(2, 0, true, true)]), [2, 1]);
+  assert.deepEqual(escolhidos([cartao(0, 0), cartao(1, 1), cartao(2, 0, true, false)]), [0, 1]);
+  // O normal acabou: a posição só existe para quem deu a resposta.
+  assert.deepEqual(escolhidos([cartao(1, 1), cartao(2, 0, true, true)]), [2, 1]);
+  assert.deepEqual(escolhidos([cartao(1, 1), cartao(2, 0, true, false)]), [1]);
+});
+
+test("troca: duas para a mesma posição, vale a primeira cuja resposta foi dada", () => {
+  const com = (a: boolean, b: boolean) => escolhidos([cartao(0, 0), cartao(1, 0, true, a), cartao(2, 0, true, b)]);
+  assert.deepEqual([com(true, true), com(false, true), com(false, false)], [[1], [2], [0]]);
+});
+
+test("troca numa posição igual ao teto do orçamento: cabe e sobe na escada como o produto normal", () => {
+  const validos = regras.porPosicao([cartao(0, 0), cartao(1, 1), cartao(2, 2), cartao(3, 1, true, true)]);
+  assert.deepEqual(validos.map((c) => c.n), [0, 3, 2]);
+  const ordenados = ordenar(["0,3,0"], validos.map((c) => c.i));
+  assert.equal(orcamento.recomenda(ordenados, 2, 0)[0].i, 1);
+  assert.deepEqual(orcamento.sugestao(ESCADA, 0, 0, 2, Infinity), { tipo: "cabe", i: 1 });
+});
+
+test("motivo por situação: dá conta a partir do mínimo, exatamente no limite também", () => {
+  const x = { pecas: 40, cada: 1900 };
+  assert.equal(regras.vale("da_conta", x, x, 40), true);
+  assert.equal(regras.vale("nao_da", x, x, 40), false);
+  assert.equal(regras.vale("da_conta", x, x, 41), false);
+  assert.equal(regras.vale("nao_da", x, x, 41), true);
+  // Sem mínimo nas respostas, ou produto sem peças: nenhuma das duas.
+  for (const [p, minimo] of [[x, null], [{ pecas: 0, cada: 1900 }, 10]] as const) {
+    assert.equal(regras.vale("da_conta", p, x, minimo), false);
+    assert.equal(regras.vale("nao_da", p, x, minimo), false);
+  }
+  assert.equal(regras.maiorMinimo([null, "20", "", "8"]), 20);
+  assert.equal(regras.maiorMinimo(["0"]), 0);
+  assert.equal(regras.maiorMinimo([null, ""]), null);
+});
+
+test("motivo por situação: preço por peça igual ao do 1º não economiza", () => {
+  const base = { pecas: 20, cada: 2400 };
+  for (const [cada, economiza] of [[2399, true], [2400, false], [2401, false]] as const) {
+    assert.equal(regras.vale("economiza", { pecas: 40, cada }, base, null), economiza);
+    assert.equal(regras.vale("nao_economiza", { pecas: 40, cada }, base, null), !economiza);
+  }
+  assert.equal(regras.vale("nao_economiza", { pecas: 0, cada: 1 }, base, null), false);
+  assert.equal(regras.vale("", base, base, null), true);
+});
+
+// --- produto que entra no lugar, motivos e frase por resposta -----------------------------------------------------
+
+const BEBE = produto("44", 300);
+/** O exemplo com a 1ª idade identificada e um 4º item que entra no lugar do 1º para quem a marcar. */
+function comTroca(troca: ItemDeLista = {}, muda: ItemDeLista = {}): Conteudo {
+  const c = comOpcao(3, 0, { chave: "bebe", minimo: "30" });
+  const item = { produto: ["44"], pecas: "24", unidade: "peças", no_lugar: "1", so_para: "bebe", ...troca };
+  return { ...c, indicados: [...(c.indicados as ItemDeLista[]), item], ...muda };
+}
+const COM_BEBE = [...TRES, BEBE];
+const artigos = (html: string) => [...html.matchAll(/<article class="kit-card"[^>]*>/g)].map((m) => m[0]);
+
+test("troca: o cartão sai escondido, na posição do outro, com preço e botão dele", () => {
+  const { contexto, html } = pagina(comTroca(), COM_BEBE, "publica", [], venda({ "11": { preco: 480 }, "44": { preco: 300 } }));
+  assert.deepEqual(indicados(contexto).map((x) => [x.i, x.n]), [[0, 0], [1, 1], [2, 2], [0, 3]]);
+  assert.match(artigos(html)[3], /data-cartao="0" data-item="3" data-so="3:0"[^>]* data-v-produto="Kit 44"[^>]* hidden>/);
+  assert.ok(!artigos(html)[0].includes("data-so") && !artigos(html)[0].includes(" hidden"));
+  const dele = botoes(html).filter((a) => a.includes('data-girumo-produto="44"'));
+  assert.ok(dele.length && dele.every((a) => a.includes('data-compra="3"') && a.includes(" hidden")));
+  assert.match(html, /data-precos="48000,76000,124000,"/);
+});
+
+test("troca: sem estoque, escondido ou com a resposta apagada, a posição fica com o produto normal", () => {
+  const casos: [Conteudo, ProdutoNaPagina[]][] = [
+    [comTroca(), [...TRES, produto("44", 300, { temEstoque: false })]],
+    [comTroca(), [...TRES, produto("44", 300, { vitrine: { ...BEBE.vitrine, visivel: false } })]],
+    [comTroca({ so_para: "apagada" }), COM_BEBE],
+  ];
+  for (const [conteudo, produtos] of casos) assert.deepEqual(indicados(pagina(conteudo, produtos).contexto).map((x) => x.n), [0, 1, 2]);
+});
+
+test("troca: com um dos dois campos só, o item é um produto como os outros", () => {
+  for (const falta of [{ no_lugar: "" }, { so_para: "" }] as ItemDeLista[]) {
+    const { contexto } = pagina(comTroca(falta), COM_BEBE);
+    assert.deepEqual(indicados(contexto).map((x) => [x.i, x.troca]), [[0, null], [1, null], [2, null], [3, null]]);
+  }
+});
+
+test("troca: o degrau da escada leva os dois, e a base do preço por peça acompanha", () => {
+  const c = comTroca({}, { res_economia: "Poupa {economia} (base {base_pecas})" });
+  const perguntas = (c.perguntas as ItemDeLista[]).map((p, i) => (i === 6 ? { ...p, opcoes: (p.opcoes as ItemDeLista[]).map((o, j) => (j === 3 ? { ...o, meio_escada: true } : o)) } : p));
+  const { html } = pagina({ ...c, perguntas }, COM_BEBE);
+  assert.match(html, /<ul class="escada"><li><div><small>Kit 11<\/small>[\s\S]*?<\/div><div data-so="3:0" hidden><small>Kit 44<\/small><b>24<\/b>/);
+  // 760/40 = 19,00 contra 24,00 (base 20 peças) ou 12,50 (base 24, a da troca: não poupa).
+  assert.match(artigos(html)[1], /data-cartao="1"/);
+  assert.match(html, /<p class="eco" data-base="0">Poupa R\$\u00a0200 \(base 20\)<\/p>/);
+  assert.ok(!html.includes('data-base="3"'));
+});
+
+test("grade e motivo do produto: os dele tomam o lugar dos do resultado", () => {
+  const c = comTroca({ grade_rotulo: "Tamanhos", grade_valor: "Só {pecas}", porque: "Feito pra bebê, {base_diferenca} a menos que o {base}." });
+  const { html } = pagina(c, COM_BEBE);
+  assert.match(html, /<p class="grade"><span>Tamanhos<\/span> <b>Só <span data-k="pecas">24<\/span><\/b>/);
+  assert.equal([...html.matchAll(/<span>Pra<\/span>/g)].length, 3);
+  assert.match(html, /<li data-do="3" data-pede="base_diferenca" hidden><span>Feito pra bebê, <span data-k="base_diferenca">R\$\u00a011,50<\/span> a menos que o <span data-k="base">Kit 11<\/span>\.<\/span><\/li>/);
+  // No produto que abre, o motivo dele entra e o primeiro de sempre sai.
+  const aberto = comProdutos();
+  (aberto.indicados as ItemDeLista[])[0].porque = "O primeiro pedido.";
+  assert.match(pagina(aberto, TRES).html, /<ul class="porque"><li data-do="0"><span>O primeiro pedido\.<\/span><\/li><li hidden><span>É o kit/);
+});
+
+test("motivos por situação e frase por resposta nascem escondidos; apontando resposta apagada, não saem", () => {
+  const c = comTroca({}, {
+    res_porque: [
+      { texto: "Só bebê", so_para: "bebe" },
+      { texto: "Dá conta", quando: "da_conta" },
+      { texto: "Sai {base_diferenca} a menos que o {base}", quando: "economiza" },
+      { texto: "Some", so_para: "apagada" },
+      { texto: "Para todos" },
+    ],
+    fecho_frases: [{ so_para: "bebe", texto: "Vai no {pecas} do {base}." }, { so_para: "apagada", texto: "Some" }],
+  });
+  const { html } = pagina(c, COM_BEBE);
+  assert.match(html, /<li data-so="3:0" hidden><span>Só bebê/);
+  assert.match(html, /<li data-quando="da_conta" hidden><span>Dá conta/);
+  assert.match(html, /<li data-pede="base_diferenca" data-quando="economiza" hidden>/);
+  assert.match(html, /<li><span>Para todos<\/span><\/li>/);
+  assert.ok(!html.includes("Some"));
+  assert.match(html, /<p class="sucesso" data-fecho="">[\s\S]*?<\/p><p class="sucesso" data-frase="" data-so="3:0" hidden>Vai no <span data-k="pecas">20<\/span> do <span data-k="base">Kit 11<\/span>\.<\/p>/);
+  assert.match(html, /data-i="0"[^>]* data-minimo="30"/);
+  // Na prévia os motivos aparecem todos.
+  assert.ok(!/<li data-so="3:0" hidden>/.test(pagina(c, COM_BEBE, "previa").html));
+});
+
+test("as marcas do 1º produto só valem nos motivos, na frase e no motivo do produto", () => {
+  assert.match(pagina({ ...comProdutos(), res_entrega: "Fica {base}" }, TRES).html, /<p>Fica \{base\}<\/p>/);
+});
+
+test("as frases novas pedem confirmação ao publicar, e o mínimo só aceita número", () => {
+  const c = comTroca({ porque: "Feito pra bebê." }, { fecho_frases: [{ so_para: "bebe", texto: "Vai no tamanho dele." }, { texto: "Sem resposta" }] });
+  (c.perguntas as ItemDeLista[])[2] = { ...(c.perguntas as ItemDeLista[])[2], opcoes: ((c.perguntas as ItemDeLista[])[2].opcoes as ItemDeLista[]).map((o, j) => (j ? o : { ...o, minimo: "trinta" })) };
+  const faltas = faltaParaPublicar({ modelo: modeloQuiz, conteudo: c, marca, grupos: {}, chats: [], caminhos: [], confirmadas: [], escondidas: [] });
+  const de = (campo: string) => faltas.find((f) => f.campo === campo);
+  assert.deepEqual(de("indicados.3.porque")?.frases, ["Feito pra bebê."]);
+  assert.equal(de("fecho_frases.0.texto")?.confirmar, "fecho_frases.texto");
+  assert.equal(de("fecho_frases.1.so_para")?.motivo, "falta");
+  assert.equal(de("perguntas.2.opcoes.0.minimo")?.aviso, "Escreva só o número, sem letras.");
+});
+
+test("escada: troca sem as peças tira a escada, para ela não mostrar um produto e o resultado outro", () => {
+  const monta = (troca: ItemDeLista) => {
+    const c = comTroca(troca);
+    const perguntas = (c.perguntas as ItemDeLista[]).map((p, i) =>
+      i === 6 ? { ...p, opcoes: (p.opcoes as ItemDeLista[]).map((o, j) => (j === 3 ? { ...o, meio_escada: true } : o)) } : p);
+    return { ...c, perguntas };
+  };
+  assert.match(pagina(monta({}), COM_BEBE).html, /<ul class="escada">/);
+  assert.doesNotMatch(pagina(monta({ pecas: "" }), COM_BEBE).html, /<ul class="escada">/);
+});
+
+test("orçamento: degrau de cima custa mais que o produto à mostra, o de baixo custa menos", () => {
+  const fora = [53700, 79500, 149000, 53700, 65700].map((total, i) => ({ i, total }));
+  assert.deepEqual(orcamento.sugestao(fora, 2, 2, 3, Infinity), { tipo: "menor", i: 1 });
+  assert.deepEqual(orcamento.sugestao(fora.slice(0, 3), 1, 1, 3, Infinity), { tipo: "cabe", i: 2 });
+  // Nem de cima nem de baixo: o vizinho mais caro não é "menor".
+  assert.equal(orcamento.sugestao([{ i: 0, total: 90000 }, { i: 1, total: 50000 }], 1, 1, 2, Infinity), null);
 });
