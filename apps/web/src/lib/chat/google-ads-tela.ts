@@ -100,6 +100,36 @@ export const contaDeAnuncios = (rotulo: string): string => `Conta de anúncios: 
 export const outraContaNoChat = (conta: string): string =>
   `Este chat está apontando para outra conta (${contaSemQuebra(conta)}). Ao ligar, ele passa a usar a conta conectada.`;
 
+const SEM_QUEM_TIRE =
+  "não conseguimos mais tirar ninguém delas, e cada pessoa só sai em até 180 dias. Para apagar, use o Google Ads: Ferramentas, Gerenciador de públicos-alvo.";
+
+type OQueDependeDaConexao = Pick<NonNullable<EstadoDoGoogleAds["conexao"]>, "leGasto" | "contasComListas">;
+
+/** A pergunta antes de desconectar: o que para, e o que fica no Google. */
+export function perguntaAoDesconectar({ leGasto, contasComListas: contas }: OQueDependeDaConexao): string {
+  const listas = contas === null ? "Se a loja já mandou listas de clientes ao Google, elas continuam lá" : "As listas de clientes que já estão no Google continuam lá";
+  const resultados =
+    " Resultados deixa de ler o gasto, as campanhas e as palavras, e os avisos de venda também param, se estiverem ligados. O que já foi lido continua guardado.";
+  return [
+    TEXTO_DO_GOOGLE_ADS.confirmarDesconectar + (leGasto ? resultados : ""),
+    ...(contas?.length === 0 ? [] : [`${listas}: ${SEM_QUEM_TIRE} Se você conectar de novo a mesma conta, elas voltam a ser atualizadas.`]),
+  ].join("\n\n");
+}
+
+/** Na escolha da conta: em qual estão as listas da loja, e o que acontece em outra. `null` = não há lista. */
+export function avisoDasListas(contas: string[] | null): string | null {
+  if (contas?.length === 0) return null;
+  const onde = contas === null
+    ? "Se a loja já mandou listas de clientes ao Google, elas ficam na conta em que foram criadas."
+    : `As listas de clientes da loja estão na conta ${contas.map(contaSemQuebra).join(" e na conta ")}.`;
+  return `${onde} Se você escolher outra, ${SEM_QUEM_TIRE} As listas ligadas são criadas de novo na conta nova.`;
+}
+
+/** Login com uma conta só é gravado sem perguntar, a não ser que a loja tenha listas em outra. */
+export function gravaSemPerguntar(contas: readonly { id: string }[], contasComListas: string[] | null): boolean {
+  return contas.length === 1 && contasComListas !== null && contasComListas.every((c) => c === contas[0].id);
+}
+
 /** O chat já tem conta ou conversão preenchida à mão: o "Configurar à mão" nasce aberto. */
 export function manualPreenchido(g: { conta: string | null; conversao: string | null }): boolean {
   return g.conta !== null || g.conversao !== null;

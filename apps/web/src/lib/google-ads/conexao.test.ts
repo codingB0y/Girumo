@@ -57,6 +57,8 @@ function montar(sobre: Partial<DepsConexao> = {}): { deps: DepsConexao; e: Espia
     ler: async () => null,
     apagar: async (t) => void e.apagados.push(t),
     outraLojaUsaOLogin: async () => false,
+    jornada: async () => false,
+    contasComListas: async () => [],
     agora: () => AGORA,
     ...sobre,
   };
@@ -460,7 +462,9 @@ test("estado: sem conexão, com conexão (nunca token), conectadaPorMim, indispo
   const mim = await estadoDaConexao("loja-a", "usuario-1", m.deps);
   assert.deepEqual(mim, {
     disponivel: true,
-    conexao: { status: "ativa", email: "pessoa@exemplo.com.br", conta: { id: "1234567890", nome: "Loja Exemplo" }, conectadaPorMim: true },
+    conexao: {
+      status: "ativa", email: "pessoa@exemplo.com.br", conta: { id: "1234567890", nome: "Loja Exemplo" }, conectadaPorMim: true, leGasto: false, contasComListas: [],
+    },
   });
   assert.ok(!JSON.stringify(mim).includes(CONEXAO.refreshTokenEnc));
   const outra = await estadoDaConexao("loja-a", "usuario-2", m.deps);
@@ -471,4 +475,19 @@ test("estado: sem conexão, com conexão (nunca token), conectadaPorMim, indispo
 
   m = montar({ credenciais: () => null });
   assert.equal((await estadoDaConexao("loja-a", "usuario-1", m.deps)).disponivel, false);
+});
+
+test("estado: o que mais depende da conexão; sem conseguir ler, a conexão aparece do mesmo jeito", async () => {
+  const lojas: string[] = [];
+  const com = montar({ ler: async () => CONEXAO, jornada: async (t) => (lojas.push(t), true), contasComListas: async (t) => (lojas.push(t), ["1234567890"]) });
+  const lido = (await estadoDaConexao("loja-a", "usuario-1", com.deps)).conexao;
+  assert.deepEqual([lido?.leGasto, lido?.contasComListas, lojas], [true, ["1234567890"], ["loja-a", "loja-a"]]);
+  const semConta = montar({ ler: async () => ({ ...CONEXAO, customerId: null, customerName: null }), jornada: async () => true });
+  assert.equal((await estadoDaConexao("loja-a", "usuario-1", semConta.deps)).conexao?.leGasto, false);
+
+  const caiu = async () => {
+    throw new Error("banco");
+  };
+  const sem = (await estadoDaConexao("loja-a", "usuario-1", montar({ ler: async () => CONEXAO, jornada: caiu, contasComListas: caiu }).deps)).conexao;
+  assert.deepEqual([sem?.status, sem?.leGasto, sem?.contasComListas], ["ativa", false, null]);
 });

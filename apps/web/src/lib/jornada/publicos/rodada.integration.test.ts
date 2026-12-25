@@ -5,7 +5,7 @@ import { after, beforeEach, test } from "node:test";
 import { naUltimaLeitura } from "@/lib/groups/participantes-de-hoje";
 import { sha256Hex } from "@/lib/meta/dados-do-cliente";
 import { chaveDoTelefone } from "@/lib/pages/phone";
-import { ligarPublico, listarPublicos, lojasComSaida } from "@/lib/stores/jornada-publicos";
+import { contasComLista, ligarPublico, listarPublicos, lojasComSaida } from "@/lib/stores/jornada-publicos";
 import { esquecer } from "@/lib/stores/jornada-visitas";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
@@ -416,8 +416,10 @@ test("conta trocada: a lista antiga não recebe mais nada, e a nova nasce do zer
   const m = mundo();
   await m.rodar(a);
   await ligar(a);
+  assert.deepEqual(await contasComLista(a, "google"), []);
   await m.rodar(a);
   await m.assentar(a);
+  assert.deepEqual([await contasComLista(a, "google"), await contasComLista(a, "meta"), await contasComLista(b, "google")], [["1000000001"], [], []]);
   await esquecer(a, await pessoa(a, 1));
   m.g.conta = "2000000002";
   m.outroDia();
@@ -426,6 +428,7 @@ test("conta trocada: a lista antiga não recebe mais nada, e a nova nasce do zer
   assert.deepEqual([m.quantos("1"), m.quantos("2"), m.tem("2", 1)], [110, 109, false]);
   assert.equal(new Set(m.g.nomes).size, 2);
   assert.equal((await envio(a)).conta, "2000000002");
+  assert.deepEqual(await contasComLista(a, "google"), ["2000000002"]);
   assert.deepEqual((await saidas(a)).map((s) => s.last_error), ["conta_trocada"]);
 });
 

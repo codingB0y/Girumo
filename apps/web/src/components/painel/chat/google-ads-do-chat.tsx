@@ -8,11 +8,14 @@ import { useConfirmacao } from "@/components/painel/confirmacao";
 import { useRole } from "@/components/painel/role-provider";
 import {
   aguardandoConta,
+  avisoDasListas,
   conectadoComo,
   contaDeAnuncios,
+  gravaSemPerguntar,
   manualPreenchido,
   motivoDaVolta,
   pedeRecarregarEstado,
+  perguntaAoDesconectar,
   outraContaNoChat,
   rotuloDaConta,
   situacaoDoGoogleAds,
@@ -97,6 +100,7 @@ export function GoogleAdsDoChat({ editor, estado, carregando, recarregarEstado, 
   const chatId = salvo?.id ?? "";
   const doChat = editor.edicao?.ajustes.googleAds ?? { conta: null, conversao: null };
   const conexao = estado?.conexao ?? null;
+  const contasComListas = conexao?.contasComListas ?? null;
 
   const [ocupado, setOcupado] = useState<Ocupado>(null);
   const [mensagem, setMensagem] = useState<Mensagem>(null);
@@ -192,18 +196,19 @@ export function GoogleAdsDoChat({ editor, estado, carregando, recarregarEstado, 
     [recarregarEstado],
   );
 
-  // Uma conta só: grava sozinho.
+  // Uma conta só, sem lista em outra: grava sozinho.
+  const sozinha = !trocando && contas.carga === "ok" && gravaSemPerguntar(contas.contas, contasComListas) ? contas.contas[0] : null;
   const gravouSozinho = useRef(false);
   useEffect(() => {
     if (!escolhendo) {
       gravouSozinho.current = false;
       return;
     }
-    if (!trocando && contas.carga === "ok" && contas.contas.length === 1 && !gravouSozinho.current) {
+    if (sozinha && !gravouSozinho.current) {
       gravouSozinho.current = true;
-      void gravarConta(contas.contas[0]);
+      void gravarConta(sozinha);
     }
-  }, [escolhendo, trocando, contas, gravarConta]);
+  }, [escolhendo, sozinha, gravarConta]);
 
   async function conectar() {
     setOcupado("conectar");
@@ -286,7 +291,8 @@ export function GoogleAdsDoChat({ editor, estado, carregando, recarregarEstado, 
   }
 
   async function desconectar() {
-    const ok = await pedirConfirmacao({ titulo: "Desconectar o Google Ads", texto: T.confirmarDesconectar, rotulo: T.desconectar, destrutivo: true });
+    const texto = perguntaAoDesconectar({ leGasto: conexao?.leGasto === true, contasComListas });
+    const ok = await pedirConfirmacao({ titulo: "Desconectar o Google Ads", texto, rotulo: T.desconectar, destrutivo: true });
     if (!ok) return;
     const estavaLigado = situacao === "ligado" && !editor.sujo;
     setOcupado("desconectar");
@@ -350,6 +356,7 @@ export function GoogleAdsDoChat({ editor, estado, carregando, recarregarEstado, 
   }
 
   function corpoDaEscolha() {
+    const sobreAsListas = avisoDasListas(contasComListas);
     return (
       <div className="grid gap-3">
         <p className={AJUDA}>{conectadoComo(conexao?.email ?? null)}</p>
@@ -371,15 +378,15 @@ export function GoogleAdsDoChat({ editor, estado, carregando, recarregarEstado, 
           </div>
         )}
         {contas.carga === "ok" && contas.contas.length === 1 && trocando && <p className={AJUDA}>{T.soUmaConta}</p>}
-        {contas.carga === "ok" && contas.contas.length === 1 && !trocando && !falhouConta && <p className={AJUDA}>{T.buscando}</p>}
-        {contas.carga === "ok" && contas.contas.length === 1 && !trocando && falhouConta && (
+        {sozinha && !falhouConta && <p className={AJUDA}>{T.buscando}</p>}
+        {sozinha && falhouConta && (
           <div>
-            <button type="button" disabled={parado} onClick={() => void gravarConta(contas.contas[0])} className={SECUNDARIO}>
+            <button type="button" disabled={parado} onClick={() => void gravarConta(sozinha)} className={SECUNDARIO}>
               {T.tentarDeNovo}
             </button>
           </div>
         )}
-        {contas.carga === "ok" && contas.contas.length > 1 && (
+        {contas.carga === "ok" && (contas.contas.length > 1 || (contas.contas.length === 1 && !trocando && !sozinha)) && (
           <div className="grid gap-2">
             <label htmlFor="google-ads-conta" className={ROTULO}>
               {T.qualConta}
@@ -398,6 +405,7 @@ export function GoogleAdsDoChat({ editor, estado, carregando, recarregarEstado, 
               ))}
             </select>
             {contas.truncado && <p className={AJUDA}>{T.truncado}</p>}
+            {sobreAsListas && <p className={AJUDA}>{sobreAsListas}</p>}
             <div className="flex flex-wrap gap-3">
               <button type="button" disabled={parado} onClick={() => void gravarConta(contas.contas[escolhida])} className={PRIMARIO}>
                 {ocupado === "conta" ? "Gravando…" : T.usarConta}

@@ -4,10 +4,13 @@ import { test } from "node:test";
 import type { EstadoDoGoogleAds } from "@/lib/google-ads/contrato";
 
 import {
+  avisoDasListas,
+  gravaSemPerguntar,
   manualPreenchido,
   outraContaNoChat,
   motivoDaVolta,
   pedeRecarregarEstado,
+  perguntaAoDesconectar,
   rotuloDaConta,
   situacaoDoGoogleAds,
   textoDoErro,
@@ -18,7 +21,7 @@ const SEM: { conta: string | null; conversao: string | null } = { conta: null, c
 const CONTA = { id: "1234567890", nome: "Loja Exemplo" };
 const ativa = (over: Partial<NonNullable<EstadoDoGoogleAds["conexao"]>> = {}): EstadoDoGoogleAds => ({
   disponivel: true,
-  conexao: { status: "ativa", email: "pessoa@exemplo.com.br", conta: null, conectadaPorMim: true, ...over },
+  conexao: { status: "ativa", email: "pessoa@exemplo.com.br", conta: null, conectadaPorMim: true, leGasto: false, contasComListas: [], ...over },
 });
 const S = (estado: EstadoDoGoogleAds | null, contaDeServico: string | null = null, googleAdsDoChat: typeof SEM = SEM) =>
   situacaoDoGoogleAds({ estado, contaDeServico, googleAdsDoChat });
@@ -102,6 +105,42 @@ test("outraContaNoChat não quebra o número", () => {
   );
 });
 
+test("desconectar: diz o que para e, com lista no Google, o que fica lá", () => {
+  const so = "Os chats desta loja param de avisar o Google Ads.";
+  assert.equal(perguntaAoDesconectar({ leGasto: false, contasComListas: [] }), so);
+
+  const comGasto = perguntaAoDesconectar({ leGasto: true, contasComListas: [] });
+  assert.ok(comGasto.startsWith(`${so} Resultados deixa de ler o gasto, as campanhas e as palavras`));
+  assert.ok(!comGasto.includes("listas"));
+
+  const comLista = perguntaAoDesconectar({ leGasto: true, contasComListas: ["1234567890"] });
+  assert.ok(comLista.startsWith(`${comGasto}\n\nAs listas de clientes que já estão no Google continuam lá: não conseguimos mais tirar ninguém delas`));
+  assert.ok(comLista.includes("até 180 dias"));
+  assert.ok(comLista.endsWith("Se você conectar de novo a mesma conta, elas voltam a ser atualizadas."));
+
+  // Sem conseguir ler, não afirma que há lista, e também não cala.
+  assert.ok(perguntaAoDesconectar({ leGasto: false, contasComListas: null }).startsWith(`${so}\n\nSe a loja já mandou listas de clientes ao Google, elas continuam lá`));
+});
+
+test("escolher a conta: diz em qual estão as listas", () => {
+  assert.equal(avisoDasListas([]), null);
+  assert.ok(avisoDasListas(["1234567890"])?.startsWith("As listas de clientes da loja estão na conta 123\u2011456\u20117890. Se você escolher outra,"));
+  assert.ok(avisoDasListas(["1234567890", "0987654321"])?.includes("na conta 123\u2011456\u20117890 e na conta 098\u2011765\u20114321."));
+  assert.ok(avisoDasListas(null)?.startsWith("Se a loja já mandou listas de clientes ao Google,"));
+});
+
+test("login com uma conta só grava sozinho, menos quando a loja tem lista em outra", () => {
+  const [uma, outra] = [{ id: "1234567890" }, { id: "0987654321" }];
+  assert.equal(gravaSemPerguntar([uma], []), true);
+  assert.equal(gravaSemPerguntar([uma], [uma.id]), true);
+  assert.equal(gravaSemPerguntar([uma], [outra.id]), false);
+  assert.equal(gravaSemPerguntar([uma], [uma.id, outra.id]), false);
+  assert.equal(gravaSemPerguntar([uma], null), false);
+  assert.equal(gravaSemPerguntar([uma, outra], []), false);
+  assert.equal(gravaSemPerguntar([], []), false);
+});
+
 test("textos sem travessão", () => {
-  for (const t of Object.values(TEXTO_DO_GOOGLE_ADS)) assert.ok(!/[—–]/.test(String(t)));
+  const montados = [perguntaAoDesconectar({ leGasto: true, contasComListas: null }), avisoDasListas(["1234567890"]), avisoDasListas(null)];
+  for (const t of [...Object.values(TEXTO_DO_GOOGLE_ADS), ...montados]) assert.ok(!/[—–]/.test(String(t)));
 });

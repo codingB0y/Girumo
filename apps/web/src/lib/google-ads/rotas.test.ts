@@ -143,11 +143,12 @@ test("estado: sem login, papel sem acesso ao chat e loja sem chat vêm da guarda
   let r = await estadoDaRota(get(), montar({ lojaDoChat: async () => recusa }).deps);
   assert.equal(r.status, 403);
 
-  const m = montar({ estado: async () => ({ disponivel: true, conexao: { status: "ativa", email: "pessoa@exemplo.com.br", conta: null, conectadaPorMim: true } }) });
+  const conexao = { status: "ativa" as const, email: "pessoa@exemplo.com.br", conta: null, conectadaPorMim: true, leGasto: true, contasComListas: [] };
+  const m = montar({ estado: async () => ({ disponivel: true, conexao }) });
   r = await estadoDaRota(get(), m.deps);
   assert.equal(r.status, 200);
   assert.equal(r.headers.get("cache-control"), "no-store");
-  assert.deepEqual(await r.json(), { disponivel: true, conexao: { status: "ativa", email: "pessoa@exemplo.com.br", conta: null, conectadaPorMim: true } });
+  assert.deepEqual(await r.json(), { disponivel: true, conexao });
 });
 
 test("estado: abre para quem edita, com o chat ou a Jornada; loja sem nenhum dos dois leva 403 chat_disabled", async () => {
