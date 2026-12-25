@@ -155,6 +155,16 @@ test("ligar pede a confirmação em palavras, grava; desligar também pergunta",
   await expect(folha).toContainText("O Google só usa lista com 100 pessoas ou mais");
   await expect(folha).toContainText("aos 43 minutos de cada hora");
   await expect(folha).toContainText("Conta nova ou com pouco gasto só pode observar e excluir.");
+  // O texto para a política da loja fica fechado, e abre com a cópia ao lado.
+  const daPolitica = folha.getByText("Escolhemos quem vê os anúncios da loja no Google.", { exact: false });
+  await expect(daPolitica).toBeHidden();
+  await folha.getByText("A política de privacidade da loja precisa contar isto", { exact: false }).click();
+  await expect(daPolitica).toBeVisible();
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await folha.getByRole("button", { name: "Copiar o texto para a política" }).click();
+  await expect(folha.getByRole("button", { name: "Copiar o texto para a política" })).toHaveText("Copiado");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(await daPolitica.innerText());
+  await page.screenshot({ path: `${FOTOS}/google-folha-politica.png` });
   const ligar = folha.getByRole("button", { name: "Ligar a lista" });
   await expect(ligar).toBeDisabled();
   await folha.getByRole("checkbox", { name: /termos do Google/ }).check();
@@ -358,6 +368,8 @@ test("Meta: ligar com os termos, cada situação na célula e os avisos antes de
   await expect(folha).toContainText("Vamos mandar à Meta até 42 contatos de clientes, embaralhados: ela só reconhece quem já tem conta.");
   await expect(folha).toContainText("Se você desconectar a Meta, a lista fica lá até você apagar.");
   await expect(folha).not.toContainText("observar e excluir");
+  await folha.getByText("A política de privacidade da loja precisa contar isto", { exact: false }).click();
+  await expect(folha.getByText("Escolhemos quem vê os anúncios da loja no Facebook e no Instagram.", { exact: false })).toBeVisible();
   const ligar = folha.getByRole("button", { name: "Ligar a lista" });
   await expect(ligar).toBeDisabled();
   await folha.getByRole("checkbox", { name: "A loja aceitou os termos de Públicos Personalizados da Meta." }).check();

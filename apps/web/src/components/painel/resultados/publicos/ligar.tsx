@@ -6,11 +6,11 @@ import { Folha } from "@/components/painel/folha";
 import type { Contagem } from "@/lib/jornada/publicos/montar";
 import type { PublicosDaLoja } from "@/lib/jornada/publicos/painel";
 import {
-  avisoDoMinimo, dia, frasePendenteDoEnvioNaMeta, PLATAFORMA, quantasPodemIr, soExcluir, type Plataforma, type PublicoDaTela,
+  avisoDoMinimo, dia, frasePendenteDoEnvioNaMeta, PLATAFORMA, quantasPodemIr, soExcluir, textoParaAPolitica, type Plataforma, type PublicoDaTela,
 } from "@/lib/jornada/publicos/tela";
 
 import { BOTAO } from "../funil/alternar";
-import { AJUDA, Aviso, gravar, PRINCIPAL, type Recado } from "../rastreamento/comum";
+import { AJUDA, Aviso, Copiar, gravar, PRINCIPAL, type Recado } from "../rastreamento/comum";
 
 const OPCAO = "flex min-h-11 items-center gap-2 text-13 text-volt-950";
 const TERMOS = "A loja aceita os termos do Google para listas de clientes.";
@@ -24,6 +24,23 @@ function Caixa({ texto, gravadoEm, marcada, aoMarcar }: { texto: string; gravado
       <input type="checkbox" className="h-4 w-4 shrink-0" checked={marcada} onChange={(e) => aoMarcar(e.target.checked)} />
       {texto}
     </label>
+  );
+}
+
+/** O texto fica à vista de quem abre: sem área de transferência, dá para copiar à mão. */
+function TextoDaPolitica({ plataforma }: { plataforma: Plataforma }) {
+  const texto = textoParaAPolitica(plataforma);
+  return (
+    <details className="rounded-lg border border-line-200 text-13 text-volt-950">
+      <summary className="flex min-h-11 cursor-pointer items-center px-3 font-semibold focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-cobalt-500">
+        A política de privacidade da loja precisa contar isto: ver um texto pronto
+      </summary>
+      <div className="space-y-2 px-3 pb-3">
+        <p>{texto}</p>
+        <Copiar valor={texto} rotulo="Copiar o texto para a política" />
+        <p className={AJUDA}>Quem usa a política pronta das páginas da Girumo não precisa mudar nada.</p>
+      </div>
+    </details>
   );
 }
 
@@ -112,6 +129,7 @@ export function FolhaDeLigar({ dados, publico, plataforma, aoFechar, aoLigar, ao
           ) : (
             !uso && <p className={AJUDA}>Conta nova ou com pouco gasto só pode observar e excluir.</p>
           ))}
+        <TextoDaPolitica plataforma={plataforma} />
         <Caixa texto={google ? TERMOS : TERMOS_DA_META} gravadoEm={termosEm} marcada={termos} aoMarcar={setTermos} />
         <Caixa texto={DECLARACAO} gravadoEm={dados.listaDeclaradaEm} marcada={declaracao} aoMarcar={setDeclaracao} />
         <Aviso recado={recado} />

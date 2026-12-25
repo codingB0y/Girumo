@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { EXEMPLO as POLITICA_PRONTA } from "@/lib/modelos/texto/exemplo";
+
 import {
   contagemDaLista, envioNaCelula, faixaDoConsentimento, googlePronto, motivoDeVazia, ninguemPodeIr, ordenar, recomendacoes,
   quantasPodemIr, regraDoFormulario, regraMudou, soExcluir, textoDaRegra, textoDaMudanca, type PublicoDaTela,
-  avisoAoDesconectar, AVISO_LISTAS_NA_META, faltaNaCelulaDaMeta, frasePendenteDoEnvioNaMeta, painelDaMeta, perguntaAoDesligar, recadoDeLigada, voltaDaMeta, avisoDoMinimo, perguntaDaConta, problemaNaCelula,
+  avisoAoDesconectar, AVISO_LISTAS_NA_META, faltaNaCelulaDaMeta, frasePendenteDoEnvioNaMeta, painelDaMeta, perguntaAoDesligar, recadoDeLigada, voltaDaMeta, avisoDoMinimo, perguntaDaConta, problemaNaCelula, textoParaAPolitica,
 } from "./tela";
 
 const envio = (m: object = {}) => ({ ligado: true, situacao: null, uso: null, casadosAPartirDe: null, ultimoEnvio: null, erro: null, ...m });
@@ -350,4 +352,26 @@ test("o problema da célula não repete o que o erro já diz", () => {
   assert.equal(problemaNaCelula("falta escolher a conta de anúncios", "Escolha a conta de anúncios que recebe os públicos."), null);
   assert.equal(problemaNaCelula("falta conectar a Meta", "A Meta não respondeu. Tentamos de novo na próxima hora."), "falta conectar a Meta");
   assert.equal(problemaNaCelula(null, null), null);
+});
+
+test("o texto da política diz para onde vai, o que vai e como sair", () => {
+  const google = textoParaAPolitica("google");
+  const meta = textoParaAPolitica("meta");
+  assert.match(google, /anúncios da loja no Google\. /);
+  assert.match(google, /o seu telefone e o seu e-mail vão para o Google trocados por um código, sem o seu nome\./);
+  assert.doesNotMatch(google, /Meta|Facebook|Instagram/);
+  assert.match(meta, /anúncios da loja no Facebook e no Instagram\. /);
+  assert.match(meta, /vão para a Meta trocados por um código, sem o seu nome\./);
+  assert.doesNotMatch(meta, /Google/);
+  for (const texto of [google, meta]) {
+    assert.match(texto, /Se você pedir, tiramos você dessas listas\./);
+    assert.match(texto, /Vale o legítimo interesse da loja\.$/);
+  }
+});
+
+test("a política pronta das páginas já conta as listas: é o que a folha de ligar promete", () => {
+  const pronta = JSON.stringify(POLITICA_PRONTA);
+  assert.match(pronta, /para escolher quem vê os anúncios\. Vale o legítimo interesse da loja\./);
+  assert.match(pronta, /Meta \(Facebook, Instagram e WhatsApp\) e Google, para medir e direcionar os anúncios\./);
+  assert.match(pronta, /Para a Meta e o Google, o telefone e o e-mail vão trocados por um código\./);
 });
