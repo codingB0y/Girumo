@@ -93,7 +93,8 @@ export function renderPagina(d: DadosDaPagina, o: { modo: ModoDaPagina; nonce: s
   // A moldura segue o modo, e continua sendo a própria página quando é ela.
   c.moldura = d.contexto.moldura === d.contexto ? c : { ...d.contexto.moldura, modo: o.modo };
   const nonce = nonceAttribute(o.nonce);
-  const corpo = d.modelo.corpo(c);
+  // O script em linha do corpo (a tira do último visto) recebe o nonce aqui. Texto de loja sai escapado: não forja um.
+  const corpo = d.modelo.corpo(c).replaceAll("<script data-nonce>", () => `<script${nonce}>`);
   const css = `${d.modelo.css}${variaveisDaMarca(c.marca, d.modelo.css)}${regrasDoFoco(corpo)}`;
   const publica = o.modo === "publica";
   return `<!doctype html><html lang="pt-BR"><head>${publica ? cabeca(d, publica).replace(META_DO_CELULAR, () => META_DO_CELULAR + doTeste(d, nonce)) : cabeca(d, publica)}<style${nonce}>${css}</style></head><body>${corpo}${publica ? scripts(c, d, nonce) : ""}</body></html>`;
