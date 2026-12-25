@@ -1,4 +1,5 @@
 import React, { useRef, useState, type ClipboardEvent } from "react";
+import { flushSync } from "react-dom";
 
 import { envolver, type Marcacao } from "@/lib/modelos/rico/edicao";
 import { destinoDoZapDaLoja, linkSeguro } from "@/lib/modelos/rico/marcas";
@@ -10,6 +11,10 @@ type Props = {
   rotulo: string;
   /** O rótulo só para o leitor de tela: o cabeçalho do bloco já diz o que é. */
   rotuloEscondido?: boolean;
+  /** Quem chama já desenhou o `<label>` desta caixa. */
+  semRotulo?: boolean;
+  descritoPor?: string;
+  invalido?: boolean;
   valor: string;
   max?: number;
   linhas?: number;
@@ -79,7 +84,7 @@ export function PainelDoLink({ id, tipo, destino, mensagem, aoMudarTipo, aoMudar
 }
 
 /** Uma caixa de texto com os botões que escrevem as marcas em volta do que está selecionado. */
-export function AreaMarcada({ id, rotulo, rotuloEscondido, valor, max, linhas = 3, aoMudar, aoColar, recusar }: Props) {
+export function AreaMarcada({ id, rotulo, rotuloEscondido, semRotulo, descritoPor, invalido, valor, max, linhas = 3, aoMudar, aoColar, recusar }: Props) {
   const area = useRef<HTMLTextAreaElement>(null);
   /** O trecho que vai virar link, enquanto o endereço é pedido. */
   const [link, setLink] = useState<{ inicio: number; fim: number } | null>(null);
@@ -115,12 +120,13 @@ export function AreaMarcada({ id, rotulo, rotuloEscondido, valor, max, linhas = 
       setRecusa(motivo);
       return false;
     }
-    setRecusa(null);
-    aoMudar(novo.texto, false);
-    requestAnimationFrame(() => {
-      area.current?.focus();
-      area.current?.setSelectionRange(novo.inicio, novo.fim);
+    // Já desenhado aqui: esperando o próximo quadro, num aparelho lento a seleção volta por cima da que a pessoa fez depois.
+    flushSync(() => {
+      setRecusa(null);
+      aoMudar(novo.texto, false);
     });
+    area.current?.focus();
+    area.current?.setSelectionRange(novo.inicio, novo.fim);
     return true;
   }
 
@@ -147,7 +153,7 @@ export function AreaMarcada({ id, rotulo, rotuloEscondido, valor, max, linhas = 
 
   return (
     <div className="grid gap-1.5">
-      <label htmlFor={id} className={rotuloEscondido ? "sr-only" : "text-13 text-slate-600"}>{rotulo}</label>
+      {!semRotulo && <label htmlFor={id} className={rotuloEscondido ? "sr-only" : "text-13 text-slate-600"}>{rotulo}</label>}
       <textarea
         ref={area}
         id={id}
@@ -155,6 +161,8 @@ export function AreaMarcada({ id, rotulo, rotuloEscondido, valor, max, linhas = 
         maxLength={max}
         className={ENTRADA}
         value={valor}
+        aria-invalid={invalido ? true : undefined}
+        aria-describedby={descritoPor}
         onChange={(e) => {
           const motivo = recusar?.(e.target.value) ?? null;
           setRecusa(motivo);

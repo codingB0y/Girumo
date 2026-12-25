@@ -31,9 +31,10 @@ export type PapelDosProdutos = "compra" | "compra_junta" | "indica" | "dados";
 type Base = { id: string; nome: string; ajuda?: string; opcional?: true; oculto?: true; junto?: string; semPar?: string };
 export type Campo =
   /** `promessa`: pede "é verdade na minha loja" antes de publicar. Sem `linhas`, o texto é de uma linha só. */
+  /** `marcas`: aceita as de `rico/marcas.ts`; salvar recusa link perigoso e o editor dá os botões. */
   /** `resposta`: guarda o nome estável de uma resposta de um item anterior da lista; o editor mostra a escolha. */
   /** Com `resposta`: `vazio` é o nome da escolha vazia e `perdida`, o que acontece quando a resposta apontada some. */
-  | (Base & { tipo: "texto"; max: number; linhas?: number; promessa?: true; resposta?: true; vazio?: string; perdida?: string })
+  | (Base & { tipo: "texto"; max: number; linhas?: number; promessa?: true; resposta?: true; vazio?: string; perdida?: string; marcas?: true })
   /** `proporcao` e `minimo` (px) são conferidos no envio da foto. */
   /** `semCorte` (print de conversa, altura livre): nunca é cortada e só a largura mínima vale. */
   | (Base & { tipo: "foto"; proporcao: readonly [number, number]; minimo: readonly [number, number]; semCorte?: true })

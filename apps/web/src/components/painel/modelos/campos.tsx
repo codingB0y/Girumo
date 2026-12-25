@@ -5,6 +5,7 @@ import { donoDoCampo, idDoCampo, mudarCampo } from "@/lib/modelos/editor";
 import { apontarResposta, respostasAnteriores } from "@/lib/modelos/respostas";
 import type { Campo, Conteudo, ItemDeLista, ValorDeCampo, ValorDeFoto, ValorDeLink, BlocoRico } from "@/lib/modelos/tipos";
 
+import { AreaMarcada } from "./area-marcada";
 import { CampoArtigo } from "./campo-artigo";
 import { CampoFoto } from "./campo-foto";
 import { CampoLink } from "./campo-link";
@@ -44,7 +45,19 @@ function CampoTexto({ campo, caminho, valor, form }: Props<"texto">) {
       direita={<span id={`${id}-contador`} className="flex-none text-13 text-slate-600">{`${texto.length} de ${campo.max}`}</span>}
     >
       {/* Texto longo de uma linha também usa caixa alta: num input ele some pela direita. A quebra vira espaço ao salvar. */}
-      {campo.linhas || campo.max > LINHA_CURTA ? <textarea rows={campo.linhas ?? 2} {...controle} /> : <input type="text" {...controle} />}
+      {campo.marcas ? (
+        <AreaMarcada
+          id={id}
+          rotulo={campo.nome}
+          semRotulo
+          valor={texto}
+          max={campo.max}
+          linhas={campo.linhas}
+          invalido={Boolean(erro)}
+          descritoPor={controle["aria-describedby"]}
+          aoMudar={(v, digitando) => form.aplicar((c) => mudarCampo(c, caminho, v), digitando ? caminho : null)}
+        />
+      ) : campo.linhas || campo.max > LINHA_CURTA ? <textarea rows={campo.linhas ?? 2} {...controle} /> : <input type="text" {...controle} />}
       {campo.promessa && <p className="text-13 text-slate-600">Vai pedir sua confirmação ao publicar.</p>}
     </Moldura>
   );

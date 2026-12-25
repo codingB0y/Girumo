@@ -11,7 +11,7 @@ export const PARTES_DO_ARTIGO: readonly Parte[] = [
     id: "cabecalho", nome: "Título e capa", campos: [
       texto("categoria", "Assunto", 40, opcional),
       texto("titulo", "Título", 120),
-      texto("sub", "Abertura embaixo do título", 600, { linhas: 4, ...opcional }),
+      texto("sub", "Abertura embaixo do título", 600, { linhas: 4, marcas: true, ...opcional }),
       texto("texto", "Resumo curto (aparece na lista e na busca)", 200, { linhas: 3 }),
       { id: "capa", nome: "Foto de capa", tipo: "foto", proporcao: [4, 3], minimo: [1200, 900], ...opcional },
       texto("autor", "Quem escreveu", 60, opcional),
