@@ -191,7 +191,7 @@ test("a moldura é a do blog publicado; fora do ar, some; na prévia, a do exemp
 
 test("continue lendo põe o mesmo assunto na frente", () => {
   const artigos = [artigo("/blog/a", { categoria: "Vendas" }), artigo("/blog/b", { categoria: "Vendas" }), artigo("/blog/c", { categoria: "Vendas" }), artigo("/blog/d", { categoria: "estoque " })];
-  const html = desenhar(modeloArtigo, { conteudo: corpo([p("x")], { categoria: "Estoque" }), artigos });
+  const html = desenhar(modeloArtigo, { conteudo: corpo([p("x")], { categoria: "Estoque" }), artigos, mapa: undefined });
   const secao = /<section class="relacionados"[\s\S]*?<\/section>/.exec(html)![0];
   assert.deepEqual([...secao.matchAll(/href="\/blog\/([a-z])"/g)].map((m) => m[1]), ["d", "a", "b"]);
 });
