@@ -73,3 +73,11 @@ test("aviso de cor segue os modelos da loja; sem nenhum, todos os do registro", 
   assert.match(html({ form }), /Nos modelos |No modelo [\s\S]*No modelo /);
   assert.doesNotMatch(html(), /o texto aparece/);
 });
+
+test("o logo para fundo escuro é um campo à parte, com a miniatura em fundo escuro", () => {
+  const h = html({ form: { ...VAZIO, logoClaro: "claro_1" } });
+  assert.match(h, /Logo para fundo escuro/);
+  assert.match(h, /bg-volt-950[^>]*><img src="[^"]*claro_1/);
+  assert.match(h, /aria-label="Trocar o logo para fundo escuro"/);
+  assert.deepEqual(nomesDosCampos(["logoClaro"]), ["Logo para fundo escuro"]);
+});

@@ -5,7 +5,7 @@
  * que muda com a cor da loja; loja que não escolheu cor fica com a página igual à original.
  */
 import { garante } from "@/lib/bio/cores";
-import { parseHex } from "@/lib/pages/palette";
+import { parseHex, relativeLuminance } from "@/lib/pages/palette";
 
 import { caminhoValido } from "./caminho";
 import { ID_DE_MIDIA_RE, urlHttps } from "./campos";
@@ -39,6 +39,7 @@ export function lerMarca(bruto: unknown): Marca {
   return {
     nome: linha(b.nome, 80),
     logo: noFormato(linha(b.logo, 200), ID_DE_MIDIA_RE),
+    logoClaro: noFormato(linha(b.logoClaro, 200), ID_DE_MIDIA_RE),
     cores: Object.fromEntries(
       CORES.map((c) => [c, noFormato(linha(cores[c], 7), COR_RE)?.toUpperCase() ?? ""]),
     ) as Marca["cores"],
@@ -84,4 +85,26 @@ export function variaveisDaMarca(marca: Pick<Marca, "cores">, css: string): stri
   }
   const mudou = Object.entries(cor).filter(([nome, valor]) => doOriginal(css, nome) !== valor.toUpperCase());
   return mudou.length ? `:root{${mudou.map(([nome, valor]) => `--marca-${nome}:${valor.toUpperCase()}`).join(";")}}` : "";
+}
+
+/**
+ * O que está atrás do logo: fundo claro, fundo escuro com qualquer cor de marca, ou a cor principal. Neste último decide o
+ * texto que o CSS do modelo (`principalDe`) escreve sobre ela.
+ */
+export type FundoDoLogo = "claro" | "escuro" | { principalDe: string };
+
+/** O texto sobre a cor principal é claro, com as cores da loja aplicadas às do modelo. */
+function textoClaroNaPrincipal(marca: Pick<Marca, "cores">, css: string): boolean {
+  const daLoja = variaveisDaMarca(marca, css);
+  const luz = (nome: string) => {
+    const cor = parseHex(doOriginal(daLoja, nome) ?? doOriginal(css, nome) ?? "");
+    return cor ? relativeLuminance(cor) : 0;
+  };
+  return luz("sobre-principal") > luz("principal");
+}
+
+/** O logo que aparece nesse fundo (id de mídia). Ícone, busca, compartilhar e 404 usam sempre `marca.logo`. */
+export function logoSobre(marca: Pick<Marca, "logo" | "logoClaro" | "cores">, fundo: FundoDoLogo): string | null {
+  const escuro = fundo === "escuro" || (typeof fundo === "object" && textoClaroNaPrincipal(marca, fundo.principalDe));
+  return (escuro && marca.logoClaro) || marca.logo;
 }
