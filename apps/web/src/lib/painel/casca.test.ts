@@ -59,6 +59,15 @@ test("romaneio: assinatura cancelada não renova nem concede plano", () => {
   );
 });
 
+test("romaneio: só a assinatura ativa renova; boleto a compensar e cobrança que falhou, não", () => {
+  // `unpaid` é as duas coisas (subscriptionAccess). O rodapé dizia "GROWTH · renova DD/MM"
+  // enquanto Configurações dizia "Boleto emitido" ou "Pagamento pendente".
+  const fim = "2026-10-10T15:00:00.000Z";
+  for (const status of ["unpaid", "past_due"]) {
+    assert.equal(romaneioDoPlano({ status, current_period_end: fim, plans: { name: "Growth" } }), "GROWTH", status);
+  }
+});
+
 // --- Estado do Recuperar na casca ---
 
 const LIGADO = { enabled: true, precisaDeVoce: 4 };
