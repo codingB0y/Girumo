@@ -102,10 +102,10 @@ export function lerLink(bruto: string, c: ContextoDoLink): LinkLido | null {
   return { tipo, href: novo === href ? null : novo, daLoja };
 }
 
-/** O que o botão sem link faz, pelo texto dele. */
+/** O que o botão sem link faz, pelo texto dele. Entrar no grupo do WhatsApp não é chamar a loja: quem conta isso é o `/r/`. */
 export function tipoDoTexto(texto: string): Tipo {
   const t = texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  if (/whatsapp/.test(t)) return "whatsapp";
+  if (/whatsapp/.test(t)) return /grupo/.test(t) ? "clique" : "whatsapp";
   if (/adicionar (ao carrinho|a sacola)/.test(t)) return "sacola";
   return /calcular frete/.test(t) ? "frete" : "clique";
 }

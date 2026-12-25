@@ -165,14 +165,20 @@ export const CSS =
   ".cab-zap{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;color:var(--marca-sobre-principal);text-decoration:none}" +
   ".cab-zap svg{width:24px;height:24px;color:var(--zap)}" +
   ".cab-zap span{display:none}" +
+  // Nome comprido: quem cede é o nome, em uma linha, nunca os botões.
+  ".cab-menu,.cab-zap{flex:none}" +
+  ".cab-saco{position:relative;display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:12px;background:rgb(255 255 255 / .12);color:var(--marca-sobre-principal);text-decoration:none}" +
+  ".cab-saco svg{width:24px;height:24px;fill:none;stroke:currentColor}" +
+  ".cab-saco .gs-conta{position:absolute;top:2px;right:0;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--marca-destaque);color:var(--marca-sobre-destaque);font-size:12px;font-weight:800;line-height:20px;text-align:center}" +
+  ".cab-saco .gs-conta[hidden]{display:none}" +
   ".cab a:focus-visible,.cab summary:focus-visible,.cab button:focus-visible{outline:3px solid var(--laranja);outline-offset:2px}" +
   "@media (min-width:900px){.cab-in{gap:10px;height:64px;padding:0 20px}.cab-menu{display:none}.cab-logo{margin-right:18px}.cab-logo img{height:34px}.cab-links{display:flex;gap:4px;margin-right:auto}.cab-links a{padding:8px 12px;border-radius:10px;color:color-mix(in srgb,var(--marca-sobre-principal) 88%,transparent);font-size:14.5px;font-weight:700;text-decoration:none}.cab-links a:first-child{color:var(--marca-sobre-principal);background:rgb(255 255 255 / .12)}.cab-links a:hover{color:var(--marca-sobre-principal);background:rgb(255 255 255 / .16)}.cab-zap{width:auto;gap:8px;display:inline-flex;padding:0 16px;border-radius:999px;background:var(--zap);color:#0B3D20;font-size:14px;font-weight:800}.cab-zap svg{width:20px;height:20px;color:#0B3D20}.cab-zap span{display:inline}}" +
   ".kits{padding-top:8px;scroll-margin-top:65px}" +
   ".dados-loja{margin-top:22px}" +
   ".chip{position:relative;display:inline-block;line-height:39px;text-decoration:none}" +
   ".chip::after{content:\"\";position:absolute;inset:-4px 0}" +
-  ".cab-logo b{display:block;font-size:17px;line-height:30px;font-weight:800;letter-spacing:-.02em}" +
-  ".cab-logo{display:flex;align-items:center;min-height:44px;text-decoration:none;color:inherit}" +
+  ".cab-logo b{display:block;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:17px;line-height:30px;font-weight:800;letter-spacing:-.02em}" +
+  ".cab-logo{display:flex;align-items:center;min-width:0;min-height:44px;text-decoration:none;color:inherit}" +
   ".hero .lead b+span{margin-left:0}" +
   ".card{position:relative}" +
   ".card .ver{width:100%;border:0;font-family:var(--f);line-height:1.5;text-align:left;cursor:pointer}" +

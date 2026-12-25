@@ -35,12 +35,14 @@ export const AVISO = "public/j/a.js";
 export const PERMISSAO = "public/j/p.js";
 export const FORMULARIO = "public/j/f.js";
 export const SACOLA = "src/lib/modelos/sacola/script.gerado.ts";
+/** O contador do atalho do carrinho (`sacola/contador.ts`). */
+export const CONTADOR = "src/lib/modelos/sacola/contador.gerado.ts";
 export const VERSAO = "src/lib/chat/widget/versao.gerada.ts";
 
 /** Teto de cada arquivo depois do gzip (nível 9), em bytes. */
 export const ORCAMENTO_GZIP = {
   [CARREGADOR]: 11.5 * 1024, [CONVERSA]: 30 * 1024, [ETIQUETA]: 8 * 1024, [AVISO]: 4 * 1024, [PERMISSAO]: 4 * 1024,
-  [FORMULARIO]: 4 * 1024, [SACOLA]: 6 * 1024,
+  [FORMULARIO]: 4 * 1024, [SACOLA]: 6 * 1024, [CONTADOR]: 1024,
 };
 
 /** @param {Uint8Array} bytes */
@@ -100,6 +102,16 @@ export async function montarPacote(raiz = RAIZ) {
     ].join("\n"),
     "utf8",
   );
+  const contador = await empacotar(raiz, "src/lib/modelos/sacola/contador.ts", navegador);
+  const moduloDoContador = Buffer.from(
+    [
+      "// Gerado por `npm run chat:build` (scripts/build-chat-widget.mjs). Não editar à mão.",
+      "/** `sacola/contador.ts` empacotado, para o `script` do modelo. */",
+      `export const SCRIPT_DO_CONTADOR = ${JSON.stringify(contador.bytes.toString("utf8").trim())};`,
+      "",
+    ].join("\n"),
+    "utf8",
+  );
   // Endereço absoluto (`url(/fonts/...)`) fica como está: quem serve é o próprio site.
   const folha = await empacotar(raiz, `${FONTE}/conversa.css`, { external: ["/*"] });
 
@@ -126,6 +138,7 @@ export async function montarPacote(raiz = RAIZ) {
       [PERMISSAO]: permissao.bytes,
       [FORMULARIO]: formulario.bytes,
       [SACOLA]: moduloDaSacola,
+      [CONTADOR]: moduloDoContador,
       [VERSAO]: moduloDaVersao,
     },
     /** @type {Record<string, string[]>} */
@@ -138,6 +151,7 @@ export async function montarPacote(raiz = RAIZ) {
       [PERMISSAO]: permissao.entradas,
       [FORMULARIO]: formulario.entradas,
       [SACOLA]: sacola.entradas,
+      [CONTADOR]: contador.entradas,
     },
   };
 }

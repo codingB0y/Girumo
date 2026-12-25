@@ -104,7 +104,7 @@ export type Modelo = {
   blog?: "lista" | "artigo" | "bloco";
   /** Conta as categorias e mostra produtos que a loja não escolheu um a um: a rota lê o catálogo inteiro. */
   catalogoInteiro?: true;
-  /** Lista as prateleiras da Loja no ar: a rota lê o conteúdo publicado dela. */
+  /** Usa a Loja no ar (as prateleiras dela, ou o link para ela): a rota lê o conteúdo publicado dela. */
   prateleirasDaLoja?: true;
   /** Os textos da página aceitam marcas: o título e a descrição da busca saem sem elas. */
   textoComMarcas?: true;
