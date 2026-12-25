@@ -1,0 +1,98 @@
+# Exclusão de loja encerrada: cumprir os 90 dias da política — design
+
+**Data:** 25/12/2026 · **Status:** em construção, em dois PRs (data e aviso; exclusão e tela).
+
+## Pedido
+
+A política de privacidade (seção 9) promete: depois do encerramento, apagar ou anonimizar em até 90 dias, com duas
+exceções, os registros de acesso (6 meses, Marco Civil, art. 15) e os documentos fiscais. Nada no código fazia isso. A
+promessa fica como está, e passa a existir a rotina que a cumpre. Quem decide apagar é o dono do produto: por padrão, nada
+é apagado sem o toque dele.
+
+## Quando a loja está encerrada
+
+`organizations.closed_at`, gravada por um trigger e não por cada rota: qualquer caminho que tire a loja de `active` grava a
+data, e voltar para `active` limpa. Vale para os caminhos de hoje (o dono apaga a conta, o admin suspende uma ou várias), para
+os que vierem e para quem mexer por SQL. De `suspended` para `canceled` a data não anda: conta desde a primeira.
+
+Cancelar a assinatura não encerra a loja: ela perde o plano e continua lá.
+
+| Dia | O que acontece |
+|---|---|
+| 0 | `closed_at` |
+| 60 | a loja entra em "Vencem em até 30 dias", o admin é avisado (e de novo a cada semana) e o botão de apagar já funciona |
+| 87 | com a chave ligada, a rotina apaga (três dias de folga para um parceiro fora do ar) |
+| 90 | venceu: aviso novo na hora, mais grave, e outro a cada semana, até apagar |
+
+O botão vale antes do dia 90 porque a promessa é **em até** 90 dias: só depois do prazo seria tarde.
+
+## O que a rotina faz
+
+`/api/cron/encerramentos`, uma vez por dia. Lê quem venceu e quem vence nos próximos 30 dias e grava no sino do admin um aviso
+por loja e por semana: rodar duas vezes no dia não repete, porque o código do aviso sai da loja, da data, da fase e da semana.
+Quando há aviso novo, manda também um e-mail aos administradores da plataforma, só com a quantidade e o link da tela: sem nome
+de loja. **Não apaga nada**, a não ser com a chave ligada.
+
+A chave ("Apagar sem o toque") mora no banco, em `store_deletion_settings`, e nasce desligada. Liga-se na tela, com
+confirmação, e fica gravado quem ligou e quando. Linha ausente ou erro de leitura valem como desligada.
+
+## O que apagar uma loja quer dizer
+
+Um caminho só (`src/lib/encerramento/apagar-loja.ts`), usado pela tela nova, pelo "Excluir" da ficha da loja e pela rotina com
+a chave ligada. A exclusão em massa sai: cada loja pede o nome dela. A ordem, com cada passo repetível:
+
+1. Confere o nome digitado no servidor e recusa a loja dona do catálogo de planos (`plans`): sem ela os planos da plataforma
+   cairiam juntos.
+2. Recusa se o banco tiver tabela com `tenant_id` sem destino declarado em `destinos.ts`.
+3. `encerrarLoja`. Se o número oficial do WhatsApp não saiu, para. Se saiu há menos de um dia, também: a linha dele em
+   `journey_whatsapp` é o único jeito de achar uma conta que termine de nascer no parceiro, e é o cron da Jornada que a solta.
+4. Solta os parceiros. Evolution, Instagram e Meta travam se falharem (seguiriam recebendo dado ou cobrando). Google Ads,
+   Yampi, Bling e o domínio na Vercel são por melhor esforço, como já é ao desconectar.
+5. Abre a linha do registro, com a contagem.
+6. Copia os registros de acesso das pessoas da loja.
+7. Apaga os arquivos dela, nos dois buckets.
+8. Apaga os logins que só serviam a esta loja. Quem participa de outra loja, e quem administra a plataforma, fica.
+9. Apaga o que a FK não leva e as tabelas grandes, uma por vez (o PostgREST corta cada comando em 8 s), e por fim a loja: o
+   resto cai pela FK.
+10. Conta de novo. Só fecha o registro se não sobrou nada.
+
+Parou no meio: a loja continua na lista, e tocar de novo segue de onde parou.
+
+### O que fica, e por quê
+
+| O que | Onde | Até quando |
+|---|---|---|
+| Registros de acesso: IP, data e hora, e o código do login e da loja, sem nome nem e-mail | `access_records` | 6 meses de cada acesso |
+| Documentos fiscais | no Stripe, no cliente da loja | prazo da lei tributária |
+| Prova da exclusão: código da loja, datas e quantidades | `store_deletions` | sempre |
+| A palavra do endereço da bio, sem ligação com a loja | `bio_slugs` | sempre: o endereço nunca vai para outra loja (decisão de 19/10/2026) |
+
+O único lugar com IP e hora é a sessão do Supabase e o aceite dos termos, e os dois somem junto com o login. Por isso a cópia
+acontece também quando o dono apaga a própria conta, e não só ao apagar a loja. Registro de acesso com mais de 6 meses
+aparece na tela com um botão para apagar; com a chave ligada, a rotina apaga.
+
+## Lojas sem dono
+
+Há lojas antigas `active` sem nenhum dono. Não têm data de encerramento e a rotina nunca as apaga. A tela mostra cada uma
+com a mesma contagem e o mesmo botão, e quem decide é o dono do produto. É também onde aparece a loja cujo dono apagou a conta
+e a marca de encerrada falhou.
+
+## Tabela nova com `tenant_id`
+
+`src/lib/encerramento/destinos.ts` diz o que acontece com cada tabela: `cascata` (cai com a loja), `apagar` (a FK não leva),
+`guardar` (fica, com o motivo) ou `impede`. O teste de integração `apagar-loja.integration.test.ts` monta duas lojas com linha
+em todas as tabelas, apaga uma pelo caminho de verdade e reprova se:
+
+- existir tabela com `tenant_id` sem destino, ou destino de tabela que não existe mais;
+- alguma tabela ficar sem linha na loja de teste (`infra/e2e/loja-com-tudo.sql`);
+- sobrar o código da loja ou o texto dela em qualquer tabela de `public`, `app`, `auth` ou `storage`, fora as exceções;
+- a loja vizinha perder uma linha ou um arquivo.
+
+Arquivo novo continua em `<tenant_id>/…`: é por esse começo que os arquivos da loja são achados, em qualquer bucket.
+
+## Consequências
+
+- Apagar a loja apaga também a marca do cartão que já usou o teste grátis (`trial_card_fingerprint`): aquele cartão pode
+  usar de novo.
+- Os códigos de loja e de login que ficam em `access_records` e `store_deletions` não têm FK de propósito: existem para depois
+  que a loja e o login se foram.
