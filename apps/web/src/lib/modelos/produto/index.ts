@@ -678,6 +678,7 @@ const PARTES: readonly Parte[] = [
 export const modeloProduto: Modelo = {
   id: "produto",
   mostraBrinde: true,
+  mostraFrete: true,
   versao: 1,
   nome: "Produto",
   descricao: "Uma página para cada produto, com fotos, vídeo, frete e a compra",

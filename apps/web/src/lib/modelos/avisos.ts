@@ -56,9 +56,10 @@ export type DadosDosAvisos = {
   /** Por slug, os produtos dos botões. Slug fora daqui não existe na loja. `null` = não lidos: nada a dizer. */
   produtosDoLink: ProdutosDoLink | null;
   whatsapp: boolean;
-  /** O caminho da página publicada e os links de política da loja. Só a publicação os passa. */
+  /** O caminho da página publicada, os links de política da loja e se falta o pedido de teste do frete. Só a publicação os passa. */
   pagina?: string;
   politicas?: readonly string[];
+  freteParado?: boolean;
 };
 
 /** Com `link`, o que resolve está noutra tela, e não num campo desta página. */
@@ -212,6 +213,15 @@ function avisoDaPolitica({ pagina, politicas, redirecionamentos }: DadosDosAviso
   };
 }
 
+/** A página pede o CEP mesmo sem ter como calcular: sem este aviso, a loja só descobre testando a página dela. */
+const FRETE_PARADO: Aviso = {
+  parte: "", campo: "frete", nome: "Cálculo do frete",
+  // "Quem administra": operação também publica, e o cartão da Yampi só aparece para dono e administração.
+  texto: "Por enquanto, quem informa o CEP lê que o frete aparece na tela de pagamento. Para a página mostrar o valor, quem administra a " +
+    "loja informa um pedido de teste, já cancelado, em Integrações › Yampi.",
+  link: { rotulo: "Informar o pedido de teste", href: "/painel/configuracoes?secao=integracoes#yampi-frete" },
+};
+
 /** Os avisos das partes que aparecem, na ordem da tela, também os de dentro de lista. */
 export function avisosDaPublicacao(
   { modelo, conteudo, escondidas }: { modelo: Modelo; conteudo: Conteudo; escondidas: readonly string[] },
@@ -237,5 +247,6 @@ export function avisosDaPublicacao(
   const fora = escondidasDoModelo(modelo, escondidas);
   const dosCampos = modelo.partes.filter((p) => !fora.includes(p.id)).flatMap((p) => andar(p.id, p.campos, conteudo, ""));
   const semPolitica = modelo.viraPolitica ? avisoDaPolitica(d) : null;
-  return semPolitica ? [...dosCampos, semPolitica] : dosCampos;
+  const semFrete = modelo.mostraFrete && d.freteParado ? FRETE_PARADO : null;
+  return [...dosCampos, ...(semPolitica ? [semPolitica] : []), ...(semFrete ? [semFrete] : [])];
 }

@@ -69,6 +69,9 @@ Limites aceitos:
 - o prazo sai como "N dias úteis" quando o texto pronto da Yampi (`formated_delivery_time`) diz; sem isso, "N dias". Quem
   escolhe contar em dias úteis ou corridos é a loja, no checkout dela: a página promete o mesmo que ele.
 
+**A loja fica sabendo que falta o pedido de teste** no cartão da Yampi e, desde 25/12, ao publicar uma página que pede o CEP
+(`avisos-ao-publicar.md`).
+
 ## Oferta (M12)
 
 O CEP é pedido na chamada, depois do texto sob as opções (`freteDasOpcoes`): com mais de uma opção à venda há uma lista

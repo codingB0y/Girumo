@@ -509,6 +509,7 @@ const cabecalhoDe = (prefixo: string): Campo[] => [
 
 export const modeloOferta: Modelo = {
   id: "oferta",
+  mostraFrete: true,
   versao: 1,
   nome: "Oferta com checkout",
   descricao: "De dois a quatro produtos lado a lado, cada um indo direto ao pagamento",

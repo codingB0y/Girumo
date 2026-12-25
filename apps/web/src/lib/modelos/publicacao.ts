@@ -12,6 +12,7 @@ import {
 } from "@/lib/stores/site-paginas";
 import { situacaoDosProdutos, situacaoDosSlugs } from "@/lib/stores/store-products";
 import { getChatEnabled } from "@/lib/stores/tenant-settings";
+import { faltaPedidoDeFrete } from "@/lib/stores/yampi-conexoes";
 
 import { avisosDaPublicacao, slugsDosLinks } from "./avisos";
 import { ehCaminhoDeRascunho, minutosDoArtigo, slugDoTitulo } from "./blog/artigos";
@@ -64,7 +65,7 @@ async function conferir(tenantId: string, pagina: PaginaDoEditor) {
   if (!pronto || !trazido) return null;
   const { modelo } = pronto;
   const conteudo = conteudoSeguro(modelo, trazido);
-  const [ajustes, campanhas, chats, chatLigado, paginas, redirecionamentos, produtos, produtosDoLink] = await Promise.all([
+  const [ajustes, campanhas, chats, chatLigado, paginas, redirecionamentos, produtos, produtosDoLink, freteParado] = await Promise.all([
     ajustesDoSite(tenantId),
     campanhasDaLoja(tenantId),
     listarChats(tenantId),
@@ -73,6 +74,7 @@ async function conferir(tenantId: string, pagina: PaginaDoEditor) {
     listarRedirecionamentos(tenantId),
     situacaoDosProdutos(tenantId, skusDoModelo(modelo, conteudo)),
     situacaoDosSlugs(tenantId, slugsDosLinks(conteudo)),
+    modelo.mostraFrete ? faltaPedidoDeFrete(tenantId) : false,
   ]);
   const marca = lerMarca(ajustes?.marca);
   const base = {
@@ -98,6 +100,7 @@ async function conferir(tenantId: string, pagina: PaginaDoEditor) {
       whatsapp: marca.whatsapp !== null,
       pagina: pagina.caminho,
       politicas: marca.politicas.map((p) => p.url),
+      freteParado,
     }),
   };
 }

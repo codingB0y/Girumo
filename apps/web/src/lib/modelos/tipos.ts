@@ -123,6 +123,8 @@ export type Modelo = {
   comData?: true;
   /** Serve de política da loja: publicada sem link em "Dados da loja", a publicação avisa. */
   viraPolitica?: true;
+  /** Pede o CEP e mostra o frete: publicada numa loja que ainda não o calcula, a publicação avisa. */
+  mostraFrete?: true;
   /** O que o texto da página cita e a loja ainda não preencheu; trava publicar. */
   faltasDoTexto?(conteudo: Conteudo, marca: Marca): FaltaDoTexto[];
   /** O modelo do blog, que desenha a moldura do artigo. */

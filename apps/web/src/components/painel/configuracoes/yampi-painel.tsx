@@ -2,9 +2,10 @@
 "use client";
 
 // React no escopo: o tsx do teste usa o runtime clássico de JSX (mesmo padrão de bling-painel.tsx).
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 
 import { AlertTriangle, Loader2 } from "lucide-react";
+import { irAte } from "@/components/painel/ir-ate";
 import type { CartaoYampi } from "@/lib/yampi/cartao";
 import { cn } from "@/lib/utils";
 import { ANEL, AJUDA, BLOCO, CAMPO, CARTAO, COR_DO_TOM, PRIMARIO, SECUNDARIO } from "./bling-painel-estilo";
@@ -130,6 +131,9 @@ function BotaoDesconectar({ p }: { p: PropsDaYampi }) {
 function PedidoDoFrete({ c, p }: { c: ConexaoDaYampi; p: PropsDaYampi }) {
   const [numero, setNumero] = useState("");
   const salvo = c.frete_conferido_em;
+  const campo = useRef<HTMLInputElement>(null);
+  // O aviso ao publicar uma página chega com `#yampi-frete`: o campo só existe depois da leitura, então quem rola é a tela.
+  useEffect(() => (window.location.hash === "#yampi-frete" && campo.current ? irAte(campo.current) : undefined), []);
   return (
     <form
       className="mt-6 max-w-[480px] space-y-2 border-t border-slate-200 pt-4"
@@ -144,6 +148,7 @@ function PedidoDoFrete({ c, p }: { c: ConexaoDaYampi; p: PropsDaYampi }) {
       </p>
       <input
         id="yampi-frete"
+        ref={campo}
         value={numero}
         onChange={(e) => setNumero(e.target.value)}
         inputMode="numeric"

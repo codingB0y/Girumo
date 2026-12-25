@@ -94,6 +94,7 @@ function bancoInicial(): Record<string, Linha[]> {
     chat_flows: [chat(LOJA, "gw_aaaaaaaaaaaaaaaa"), chat(LOJA, "gw_bbbbbbbbbbbbbbbb", { status: "draft", published_version: null }), chat(OUTRA, "gw_cccccccccccccccc")],
     uploads: [],
     store_products: [],
+    yampi_connections: [],
   };
 }
 
@@ -644,6 +645,29 @@ test("publicar: onde a página vende, sem estoque e sem link de pagamento també
   } finally {
     registro["grupo-vip"] = { modelo: modeloDeTeste };
   }
+});
+
+test("publicar: página que mostra o frete avisa enquanto falta o pedido de teste da Yampi", async () => {
+  const registro = MODELOS_PRONTOS as Record<string, unknown>;
+  registro["grupo-vip"] = { modelo: { ...modeloDeTeste, mostraFrete: true } };
+  const yampi = (tenantId: string): Linha => ({ tenant_id: tenantId, status: "ativa", quote_order_id: null });
+  const campos = async (daLoja: Linha[]) => {
+    banco.yampi_connections = [yampi(OUTRA), ...daLoja];
+    return (await avisosAoPublicar({})).map((a) => a[1]);
+  };
+  try {
+    assert.deepEqual(await campos([]), []);
+    assert.deepEqual(await campos([yampi(LOJA)]), ["frete"]);
+    assert.deepEqual(await campos([{ ...yampi(LOJA), status: "aviso_desativado" }]), ["frete"]);
+    // Conexão que não vale: o que falta é reconectar, e isso o cartão da Yampi já diz.
+    assert.deepEqual(await campos([{ ...yampi(LOJA), status: "credencial_invalida" }]), []);
+    assert.deepEqual(await campos([{ ...yampi(LOJA), quote_order_id: 760000001 }]), []);
+    soDaLoja();
+  } finally {
+    registro["grupo-vip"] = { modelo: modeloDeTeste };
+  }
+  banco.yampi_connections = [yampi(LOJA)];
+  assert.deepEqual(await avisosAoPublicar({}), [], "página sem frete não tem o que avisar");
 });
 
 test("publicar: sem conseguir ler os produtos, nada vai ao ar", async () => {
