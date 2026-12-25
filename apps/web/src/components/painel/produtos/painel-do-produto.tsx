@@ -132,7 +132,7 @@ export function PainelDoProduto({ produto: p, paginas, rascunho, envio, aoMudar,
           <p className="-mt-2 text-13 text-slate-600">Um nome curto para as suas páginas. Em branco, vale o da Yampi.</p>
           <FotosDoProduto fotos={r.fotos} aoMudar={aoMudarFotos} />
           <div className="grid grid-cols-2 gap-3">
-            {campo("Selo", <input className={ENTRADA} maxLength={30} value={r.selo} onChange={(e) => mudar({ selo: e.target.value })} />)}
+            {campo("Selo", <input className={ENTRADA} maxLength={40} value={r.selo} onChange={(e) => mudar({ selo: e.target.value })} />)}
             {campo("Idades", <input className={ENTRADA} maxLength={60} value={r.idades} onChange={(e) => mudar({ idades: e.target.value })} />)}
           </div>
           {campo("Resumo", <textarea className={ENTRADA} rows={3} maxLength={300} value={r.resumo} onChange={(e) => mudar({ resumo: e.target.value })} />)}

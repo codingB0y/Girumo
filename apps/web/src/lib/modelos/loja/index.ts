@@ -15,7 +15,7 @@ import { ICONE_DO_MENU, ICONE_DO_WHATSAPP, SIMBOLOS } from "../catalogo/icones";
 import { agruparPorProduto, pecasDe, reais, type Cartao } from "../catalogo/produtos";
 import { logoSobre } from "../marca";
 import {
-  ancora, destinoDoLink, imagemDaFoto, imagemDoProduto, itens, ligado, logoDoInicio, parte, produtosDoCampo, texto,
+  ancora, destinoDoLink, imagemDaFoto, imagemDoProduto, fotoDoCartao, ligadoNaLinha, textoDaLinha, itens, ligado, logoDoInicio, parte, produtosDoCampo, texto,
   textoComQuebras, textoCru, videoDoCampo,
 } from "../partes";
 import { precoDeVenda } from "../sacola/conferir";
@@ -38,18 +38,17 @@ const ESTILOS: Readonly<Record<string, string>> = { claro: "", branco: " branca"
  * dividem este preço.
  */
 function extraDe(c: ContextoDaPagina, p: Cartao): ItemDeLista {
-  const de = (skus: readonly string[]) =>
-    itens(c, "extras").find((e) => {
-      const escolhido = valorDe(e, "produto");
-      return Array.isArray(escolhido) && skus.includes(escolhido[0] as string);
-    }) ?? {};
-  const deste = de([p.sku]);
-  const doProduto = de(p.skus);
+  const deste = itens(c, "extras").find((e) => {
+    const escolhido = valorDe(e, "produto");
+    return Array.isArray(escolhido) && escolhido[0] === p.sku;
+  }) ?? {};
+  // Campo a campo: uma linha só com a foto não tira o que outra variação disse.
+  const skus = [p.sku, ...p.skus];
   return {
     ...deste,
-    quantidade: textoCru(deste, "quantidade") || textoCru(doProduto, "quantidade"),
-    duracao: textoCru(deste, "duracao") || textoCru(doProduto, "duracao"),
-    destaque: ligado(deste, "destaque") || ligado(doProduto, "destaque"),
+    quantidade: textoDaLinha(c, skus, "quantidade"),
+    duracao: textoDaLinha(c, skus, "duracao"),
+    destaque: ligadoNaLinha(c, skus, "destaque"),
   };
 }
 
@@ -310,9 +309,8 @@ function cartaoDo(c: ContextoDaPagina, i: Item): string {
   const { cartao: p, n } = i;
   const extra = extraDe(c, p);
   const nome = escapeHtml(p.nome);
-  const foto = p.fotos[0]
-    ? imagemDoProduto({ url: p.fotos[0].url, alt: "" }, { carregamento: "lazy", largura: 480, altura: 600, sizes: "(min-width:980px) 236px, (min-width:600px) 31vw, 45vw" })
-    : "";
+  const daLinha = { skus: [p.sku, ...p.skus], fotos: p.fotos };
+  const foto = fotoDoCartao(c, daLinha, { carregamento: "lazy", largura: 480, altura: 600, sizes: "(min-width:980px) 236px, (min-width:600px) 31vw, 45vw" });
   const duracao = texto(extra, "duracao");
   const topo = temVideo(p.vitrine.video)
     ? `<button class="filme" type="button" popovertarget="v-${n}" aria-label="Assistir: ${nome}${duracao ? `, ${duracao}` : ""}">${foto}<span class="dur"><i aria-hidden="true">▶</i>${duracao}</span></button>`
@@ -585,6 +583,7 @@ export const modeloLoja: Modelo = {
             { id: "produto", nome: "Produto", tipo: "produtos", min: 1, max: 1, papel: "dados" },
             campo("pecas", "Quantas peças vêm", 6),
             campo("quantidade", "Frase da quantidade", 40),
+            { ...foto("foto", "Foto do cartão nesta página", [4, 5], [480, 600]), ajuda: "Vazio: a primeira foto do produto." },
             campo("unidade", "Embaixo do preço", 30),
             campo("total_rotulo", "Antes do preço total", 30),
             campo("duracao", "Duração do vídeo", 8),
