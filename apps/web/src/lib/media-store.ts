@@ -3,6 +3,14 @@ import { getSupabaseAdmin } from "@/lib/supabase/server";
 import { mediaPathBelongsToTenant } from "@/lib/media-path";
 import { assertUploadLimit } from "@/lib/billing/entitlements";
 import {
+  baixarObjeto,
+  infoDoObjeto,
+  linkDeLeitura,
+  prepararEnvioDireto,
+  removerObjeto,
+  subirObjeto,
+} from "@/lib/media-storage";
+import {
   EXT_MIME,
   MEDIA_BUCKET,
   buildMediaStoragePath,
@@ -43,14 +51,9 @@ function linhaDeUpload(row: LinhaDeUpload) {
 async function insertUploadRow(supabase: ReturnType<typeof getSupabaseAdmin>, row: LinhaDeUpload): Promise<void> {
   const { error } = await supabase.from("uploads").insert(linhaDeUpload(row));
   if (error) {
-    await supabase.storage.from(BUCKET).remove([row.storagePath]).catch(() => {});
+    await removerObjeto(supabase, row.storagePath);
     throw new Error(error.message);
   }
-}
-
-/** Nunca `upsert`: um caminho já ocupado não troca de bytes. */
-function subirObjeto(supabase: ReturnType<typeof getSupabaseAdmin>, storagePath: string, buffer: Buffer, mime: string) {
-  return supabase.storage.from(BUCKET).upload(storagePath, buffer, { contentType: mime, upsert: false });
 }
 
 export function encodeMediaId(storagePath: string): string {
@@ -116,18 +119,18 @@ export async function prepareMediaUpload(
   mime: string,
   tenantId: string,
   kind: MediaKind = "media",
-): Promise<{ storagePath: string; token: string }> {
+): Promise<{ storagePath: string; token: string; uploadUrl?: string }> {
   if (!isLpMediaAllowed(kind, mime)) {
     throw Response.json({ error: "Envie uma imagem (PNG, JPEG ou WebP)." }, { status: 415 });
   }
   const storagePath = buildMediaStoragePath(tenantId, mime);
-  const { data, error } = await getSupabaseAdmin().storage.from(BUCKET).createSignedUploadUrl(storagePath);
-  if (error || !data?.token) {
-    // Nunca o `data`: ele carrega o token.
-    console.error("[media] createSignedUploadUrl falhou", tenantId, error?.message ?? "sem token na resposta");
+  const preparado = await prepararEnvioDireto(getSupabaseAdmin(), storagePath, mime);
+  if ("erro" in preparado) {
+    // Nunca o retorno inteiro: ele carrega o token.
+    console.error("[media] preparar envio direto falhou", tenantId, preparado.erro);
     throw Response.json({ error: "Não foi possível preparar o envio." }, { status: 500 });
   }
-  return { storagePath, token: data.token };
+  return { storagePath, ...preparado };
 }
 
 /**
@@ -153,26 +156,19 @@ export async function registerUploadedMedia(
   }
 
   const supabase = getSupabaseAdmin();
-  const dir = `${tenantId}/media`;
-  const filename = storagePath.slice(dir.length + 1);
-  const { data: listing, error: listError } = await supabase.storage.from(BUCKET).list(dir, {
-    search: filename,
-  });
-  const found = listing?.find((item) => item.name === filename);
-  if (listError || !found) {
+  const found = await infoDoObjeto(supabase, storagePath);
+  if (!found) {
     throw Response.json({ error: "Arquivo não encontrado no storage." }, { status: 404 });
   }
 
-  // `metadata.size` ausente é tratado como falha, não como "0 bytes" — um
+  // Tamanho ausente é tratado como falha, não como "0 bytes" — um
   // fallback silencioso furaria o limite por kind/tipo E a cota de plano
   // (que soma `uploads.size`) pra sempre, já que a linha nasceria com 0.
-  const rawSize = found.metadata?.size;
-  if (rawSize === undefined || rawSize === null) {
-    await supabase.storage.from(BUCKET).remove([storagePath]).catch(() => {});
+  if (!Number.isFinite(found.size)) {
+    await removerObjeto(supabase, storagePath);
     throw Response.json({ error: "Não foi possível confirmar o arquivo enviado." }, { status: 500 });
   }
-  const size = Number(rawSize);
-  const mime: string = found.metadata?.mimetype ?? "application/octet-stream";
+  const { size, mime } = found;
 
   try {
     if (!isLpMediaAllowed(kind, mime)) {
@@ -190,7 +186,7 @@ export async function registerUploadedMedia(
   } catch (error) {
     // insertUploadRow já limpa o storage no erro DELE; os outros três throws
     // acima ainda não tocaram no arquivo — sem este catch ele ficava órfão.
-    await supabase.storage.from(BUCKET).remove([storagePath]).catch(() => {});
+    await removerObjeto(supabase, storagePath);
     throw error;
   }
 
@@ -227,10 +223,10 @@ export async function guardarFotoDoSite(foto: FotoDoSite & { buffer: Buffer; mim
 
   const { error: uploadError } = await subirObjeto(supabase, storagePath, buffer, mime);
   if (uploadError) {
-    const { data: guardado } = await supabase.storage.from(BUCKET).download(storagePath);
+    const guardado = await baixarObjeto(supabase, storagePath);
     if (!guardado) throw new Error(uploadError.message);
     // Só a foto que foi conferida: outro conteúdo neste caminho entraria sem passar pelo formato nem pelo teto do plano.
-    if (!Buffer.from(await guardado.arrayBuffer()).equals(buffer)) return "id_em_uso";
+    if (!guardado.equals(buffer)) return "id_em_uso";
   }
 
   const { error } = await supabase
@@ -241,7 +237,7 @@ export async function guardarFotoDoSite(foto: FotoDoSite & { buffer: Buffer; mim
   // fica para a próxima.
   const estado = await fotoJaGuardada(foto);
   if (estado !== "nao") return estado;
-  if (!uploadError) await supabase.storage.from(BUCKET).remove([storagePath]).catch(() => {});
+  if (!uploadError) await removerObjeto(supabase, storagePath);
   throw new Error(error.message);
 }
 
@@ -268,13 +264,12 @@ export async function readPublicLpMedia(
   if (rowError || !row) return null;
   if (!PUBLIC_LP_KINDS.includes(row.kind as MediaKind)) return null;
 
-  const { data, error } = await supabase.storage.from(BUCKET).download(storagePath);
-  if (error || !data) return null;
+  const buffer = await baixarObjeto(supabase, storagePath);
+  if (!buffer) return null;
 
-  const arrayBuffer = await data.arrayBuffer();
   const ext = storagePath.split(".").pop()?.toLowerCase() ?? "jpg";
   return {
-    buffer: Buffer.from(arrayBuffer),
+    buffer,
     contentType: EXT_MIME[ext] ?? "application/octet-stream",
   };
 }
@@ -314,15 +309,12 @@ export async function readMedia(id: string, tenantId: string): Promise<{ buffer:
   const storagePath = decodeMediaId(id);
   if (!storagePath || !mediaPathBelongsToTenant(storagePath, tenantId)) return null;
 
-  const supabase = getSupabaseAdmin();
-  const { data, error } = await supabase.storage.from(BUCKET).download(storagePath);
+  const buffer = await baixarObjeto(getSupabaseAdmin(), storagePath);
+  if (!buffer) return null;
 
-  if (error || !data) return null;
-
-  const arrayBuffer = await data.arrayBuffer();
   const ext = storagePath.split(".").pop()?.toLowerCase() ?? "jpg";
   return {
-    buffer: Buffer.from(arrayBuffer),
+    buffer,
     contentType: EXT_MIME[ext] ?? "application/octet-stream",
   };
 }
@@ -347,7 +339,7 @@ export async function midiaParaEnvio(id: string, tenantId: string, ttlSegundos: 
   if (error) throw new Error(error.message);
   const size = Number(data?.size);
   if (!data || typeof data.mime_type !== "string" || !Number.isFinite(size)) return null;
-  const assinado = await supabase.storage.from(BUCKET).createSignedUrl(storagePath, ttlSegundos);
-  if (assinado.error || !assinado.data?.signedUrl) throw new Error("midia_sem_link");
-  return { url: assinado.data.signedUrl, mime: data.mime_type, size };
+  const url = await linkDeLeitura(supabase, storagePath, ttlSegundos);
+  if (!url) throw new Error("midia_sem_link");
+  return { url, mime: data.mime_type, size };
 }
