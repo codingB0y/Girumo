@@ -107,6 +107,9 @@ export function classifyRequest(pathname: string, method: string): AccessKind {
   //
   // /api/cron/publicos: conta os públicos todo dia e manda a diferença dos ligados, de hora em hora. Fora desta lista
   // quem pede para ser esquecida nunca sai das listas da Meta e do Google.
+  //
+  // /api/cron/fotos: traz para a biblioteca as fotos do site da própria loja, a cada 5 min. Fora desta lista a
+  // fila só cresce e as páginas ficam sem foto.
   if (
     pathname === "/api/cron/emails" ||
     pathname === "/api/notifications/alerts" ||
@@ -118,7 +121,8 @@ export function classifyRequest(pathname: string, method: string): AccessKind {
     pathname === "/api/cron/produtos" ||
     pathname === "/api/cron/jornada" ||
     pathname === "/api/cron/anuncios" ||
-    pathname === "/api/cron/publicos"
+    pathname === "/api/cron/publicos" ||
+    pathname === "/api/cron/fotos"
   ) {
     return "cron";
   }
