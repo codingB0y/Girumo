@@ -44,7 +44,6 @@ g-v[hidden]{display:none}
 .hero .gf button{padding:0 18px;border:0;background:var(--kraft);font-size:15.5px;font-weight:800}
 .hero .gf-erro,.hero .gf-resultado{margin-top:9px;font-size:13.5px;line-height:1.4}
 .hero .gf-erro:empty,.hero .gf-resultado:empty{display:none}
-.hero .gf-resultado ul{padding:8px 12px;border-radius:10px;background:var(--branco);color:var(--tinta)}
 .trilho-caixa{position:relative}
 .trilho{display:flex;gap:10px;margin:0 -16px;padding:0 16px 4px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
 .trilho::-webkit-scrollbar{display:none}

@@ -241,7 +241,7 @@ function ficha(c: ContextoDaPagina, o: Oferta, i: number, base: Oferta | undefin
   );
 }
 
-function player(c: ContextoDaPagina, id: string, titulo: string, sub: string, midia: string, pe: string): string {
+function player(id: string, titulo: string, sub: string, midia: string, pe: string): string {
   return (
     `<div class="player" id="${id}" popover role="dialog" aria-labelledby="${id}-t"><div class="box">` +
     `<div class="cab"><div><b class="nome" id="${id}-t">${titulo}</b><span class="pr">${sub}</span></div>` +
@@ -250,18 +250,21 @@ function player(c: ContextoDaPagina, id: string, titulo: string, sub: string, mi
   );
 }
 
-/** Vídeo com capa: o arquivo abre com a foto escolhida; YouTube e Vimeo trazem a deles. */
-function comCapa(c: ContextoDaPagina, de: ItemDeLista, campo: string, capa: string | null, titulo: string): string {
-  const html = videoDoCampo(c, campo, { titulo }, de);
-  return capa ? html.replace("<video", () => `<video poster="${escapeHtml(capa)}"`) : html;
-}
-
 function playerDaOferta(c: ContextoDaPagina, o: Oferta): string {
   if (!video(o.item, "video")) return "";
   const unidade = porPeca(o);
   const sub = unidade !== null ? `${reais(unidade)} ${texto(c.conteudo, "peca_nome")}` : o.total ? reais(o.total) : "";
-  const capa = c.foto(`kits.${o.n - 1}.foto`)?.src ?? null;
-  return player(c, `v-${o.n}`, escapeHtml(o.nome), sub, comCapa(c, o.item, "video", capa, o.nome), botao(c, o, "btn", textoDoBotao(c, o)));
+  const rotulo = frase(c, "video_botao", { preco: precoDoBotao(c, o) });
+  return player(`v-${o.n}`, escapeHtml(o.nome), sub, videoDoCampo(c, "video", { titulo: o.nome }, o.item), botao(c, o, "btn", rotulo ? `<span>${rotulo}</span>` : textoDoBotao(c, o)));
+}
+
+/** O vídeo da loja; o botão dele fecha a janela e leva às opções. */
+function playerDaLoja(c: ContextoDaPagina, temOpcoes: boolean): string {
+  if (c.escondidas.includes("loja") || !video(c.conteudo, "loja_video")) return "";
+  const titulo = textoCru(c.conteudo, "loja_video_titulo") || "Como chegar na loja";
+  const ir = temOpcoes ? texto(c.conteudo, "loja_video_botao") : "";
+  return player("v-loja", escapeHtml(titulo), texto(c.conteudo, "loja_video_texto"), videoDoCampo(c, "loja_video", { titulo }),
+    ir && `<button class="btn" type="button" popovertarget="v-loja" popovertargetaction="hide" data-rolar="kits">${ir}</button>`);
 }
 
 function faixa(c: ContextoDaPagina, trocas: Trocas): string {
@@ -278,7 +281,7 @@ function provaDoTopo(c: ContextoDaPagina, trocas: Trocas): string {
     .join("\n");
   const capa = imagemDaFoto(c.foto("cliente_capa_mini"), { sizes: "85px", carregamento: "normal", largura: 200, altura: 200 });
   const tocar = video(c.conteudo, "cliente_video") && !c.escondidas.includes("prova") && capa
-    ? `<button class="mp-play" type="button" popovertarget="v-cliente" aria-label="Ver o vídeo de um cliente">${capa}<i aria-hidden="true">▶</i></button>`
+    ? `<a class="mp-play" href="#video" data-ver-video aria-label="Ver o vídeo de um cliente">${capa}<i aria-hidden="true">▶</i></a>`
     : "";
   const legenda = frase(c, "mini_texto", trocas);
   if (!fotos && !tocar && !legenda) return "";
@@ -378,7 +381,9 @@ function prova(c: ContextoDaPagina, trocas: Trocas): string {
   const chamada = texto(c.conteudo, "cliente_botao") || "Ver o vídeo";
   // Sem JavaScript o botão fica escondido e vale o controle do próprio vídeo.
   const sobre = tem?.video.tipo === "arquivo" ? `<button type="button" data-tocar hidden><span><i>▶</i>${chamada}</span></button>` : "";
-  const filme = tem ? `<div class="video" id="video">${comCapa(c, c.conteudo, "cliente_video", capa, "Vídeo de um cliente")}${sobre}</div>` : "";
+  // O arquivo começa com a capa escolhida; YouTube e Vimeo trazem a deles.
+  const player = videoDoCampo(c, "cliente_video", { titulo: "Vídeo de um cliente" }).replace("<video", () => (capa ? `<video poster="${escapeHtml(capa)}"` : "<video"));
+  const filme = tem ? `<div class="video" id="video">${player}${sobre}</div>` : "";
   const prints = itens(c, "prints")
     .map((_p, i) => imagemDaFoto(c.foto(`prints.${i}.foto`), { sizes: "(min-width:760px) 220px, 32vw", carregamento: "lazy", largura: 540, altura: 675 }))
     .filter(Boolean)
@@ -551,6 +556,7 @@ export const modeloOferta: Modelo = {
         linha("economia", "Economia", 40),
         linha("economia_nota", "Depois da economia", 60),
         linha("video_rotulo", "Sobre a foto com vídeo", 40),
+        { ...linha("video_botao", "Botão embaixo do vídeo", 40), ajuda: "Em branco, o mesmo do botão de comprar." },
         linha("botao", "Botão de comprar", 40, { opcional: false }),
         linha("acabou", "Aviso de esgotado", 24),
         linha("botao_zap", "Botão do WhatsApp", 40),
@@ -569,6 +575,9 @@ export const modeloOferta: Modelo = {
         { id: "loja_video", nome: "Vídeo do caminho", tipo: "video", opcional: true },
         foto("loja_capa", "Foto da loja", [9, 16], [360, 640]),
         linha("loja_duracao", "Duração do vídeo", 8),
+        { ...linha("loja_video_titulo", "Título do vídeo", 60), ajuda: "Em branco: Como chegar na loja." },
+        linha("loja_video_texto", "Embaixo do título do vídeo", 80),
+        { ...linha("loja_video_botao", "Botão embaixo do vídeo da loja", 30), ajuda: "Fecha o vídeo e leva às opções." },
         linha("loja_etiqueta", "Etiqueta", 24),
         linha("loja_nome", "Nome do lugar", 60),
         linha("loja_endereco", "Endereço", 200, { linhas: 3, promessa: true }),
@@ -641,14 +650,11 @@ export const modeloOferta: Modelo = {
     const trocas = trocasDaPagina(c, todas);
     const semKits = c.escondidas.includes("kits");
     const lista = semKits ? [] : todas;
-    const video_ = (id: string, campo: string, capa: string, titulo: string) =>
-      video(c.conteudo, campo) ? player(c, id, titulo, "", comCapa(c, c.conteudo, campo, c.foto(capa)?.src ?? null, titulo), "") : "";
     const pagina =
       SIMBOLOS + faixa(c, trocas) + topo(c, lista, trocas) + "<main>" + fichas(c, todas, trocas) + loja(c, trocas) + prova(c, trocas) +
       duvidas(c, trocas) + como(c, trocas) + pix(c, trocas) + perguntas(c, trocas) + fecho(c, lista, trocas) + "</main>" +
       rodape(c, trocas) + barra(c, lista, trocas) + lista.map((o) => playerDaOferta(c, o)).join("") +
-      (c.escondidas.includes("loja") ? "" : video_("v-loja", "loja_video", "loja_capa", "Como chegar na loja")) +
-      (c.escondidas.includes("prova") ? "" : video_("v-cliente", "cliente_video", "cliente_capa", "Um cliente abrindo o pedido")) +
+      playerDaLoja(c, lista.length > 0) +
       (ligado(c.conteudo, "sacola") ? gavetaDaSacola(c) : "");
     const cores = [c.marca.cores.principal && "cor-p", c.marca.cores.destaque && "cor-d", (c.marca.cores.fundo || c.marca.cores.texto) && "cor-f"].filter(Boolean).join(" ");
     return cores ? `<div class="pg ${cores}">${pagina}</div>` : pagina;

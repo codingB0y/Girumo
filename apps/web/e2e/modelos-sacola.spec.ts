@@ -497,6 +497,8 @@ async function calcular(onde: Locator, cep = CEP): Promise<void> {
   await onde.getByLabel("Calcular frete").fill(cep);
   await onde.getByRole("button", { name: "Calcular" }).click();
 }
+const NO_PAGAMENTO = "O frete aparece na tela de pagamento, antes de você pagar.";
+const FALHOU = `Não deu para calcular agora. ${NO_PAGAMENTO}`;
 const eventosDeFrete = () => loja.pacotes.flatMap((p) => p.e).filter((e) => e.t === "frete").map((e) => e.n);
 
 test("frete na gaveta: CEP, opções, refaz quando a quantidade muda, e o botão de pagar não muda", async ({ page }) => {
@@ -507,14 +509,14 @@ test("frete na gaveta: CEP, opções, refaz quando a quantidade muda, e o botão
   await expect(campo).toHaveAttribute("autocomplete", "postal-code");
   await expect(frete.locator(".gf-resultado")).toHaveAttribute("aria-live", "polite");
   await calcular(frete, "0456");
-  await expect(frete.getByRole("alert")).toHaveText("Digite o CEP com 8 números.");
+  await expect(frete.getByRole("alert")).toHaveText("Digite os 8 números do CEP.");
   await expect(campo).toHaveAttribute("aria-invalid", "true");
   expect(loja.fretes).toEqual([]);
   await campo.fill("");
   await campo.pressSequentially(CEP);
   await expect(campo).toHaveValue("04567-891");
   await campo.press("Enter");
-  await expect(frete.locator(".gf-resultado")).toContainText(/Entrega econômica \(7 dias\)\s*R\$\s39,80/);
+  await expect(frete.locator(".gf-resultado")).toContainText(/Entrega econômica\s*Chega em até 7 dias\s*R\$\s39,80/);
   await expect(frete.locator(".gf-resultado")).toContainText(/Entrega rápida\s*R\$\s65,00/);
   await expect(pagar(page)).toHaveText("Ir para o pagamento");
   loja.esperasDoFrete = [600];
@@ -541,12 +543,12 @@ test("frete grátis, sem opção e servidor recusando: texto, sem cara de erro",
   const frete = freteNaGaveta(page);
   loja.opcoes = [{ nome: "Entrega", preco: 0, prazo: null }];
   await calcular(frete);
-  await expect(frete.locator(".gf-resultado")).toContainText("Frete grátis");
+  await expect(frete.locator(".gf-resultado")).toContainText("Grátis");
   for (const [n, falha] of [null, 429, 503].entries()) {
     loja.opcoes = [];
     loja.falhaDoFrete = falha;
     await calcular(frete, `0456789${n}`);
-    await expect(frete.locator(".gf-resultado")).toHaveText("O frete aparece no pagamento.");
+    await expect(frete.locator(".gf-resultado")).toHaveText(falha ? FALHOU : NO_PAGAMENTO);
     await expect(frete.getByRole("alert")).toBeEmpty();
   }
 });
@@ -620,7 +622,7 @@ test("conferência da sacola falhando depois de mudar a quantidade: o frete não
   await expect(frete.locator(".gf-resultado")).toContainText("39,80");
   loja.falha = 503;
   await gaveta(page).getByRole("button", { name: "Aumentar Conjunto Azul" }).click();
-  await expect(frete.locator(".gf-resultado")).toHaveText("O frete aparece no pagamento.");
+  await expect(frete.locator(".gf-resultado")).toHaveText(FALHOU);
 });
 
 test("o CEP não aparece em lugar nenhum fora do corpo da consulta; o evento frete leva só o valor, uma vez", async ({ page, context }) => {
@@ -651,7 +653,7 @@ for (const largura of [360, 390, 768, 1280]) {
     loja.opcoes = [{ nome: "Entrega econômica com um nome bem comprido de transportadora", preco: 12345.67, prazo: "12 dias" }, { nome: "Rápida", preco: 0, prazo: null }];
     await abrirComDois(page);
     await calcular(freteNaGaveta(page));
-    await expect(freteNaGaveta(page).locator(".gf-resultado")).toContainText("Frete grátis");
+    await expect(freteNaGaveta(page).locator(".gf-resultado")).toContainText("Grátis");
     const medidas = await gaveta(page).evaluate((d) => ({
       sobra: d.scrollWidth - d.clientWidth,
       fora: [...d.querySelectorAll("*")].filter((e) => e.getClientRects().length).filter((e) => e.getBoundingClientRect().right > innerWidth + 1).length,

@@ -227,6 +227,7 @@ test("o vídeo só carrega no toque; Esc fecha o visor e devolve o foco", async 
   await page.keyboard.press("Enter");
   await expect(page.locator("dialog.player")).toBeVisible();
   await expect(page.locator(".player-tela video")).toHaveAttribute("src", "https://loja-exemplo.com.br/a.mp4");
+  await expect(page.locator(".player-tela video")).toHaveAttribute("controlslist", "nodownload noplaybackrate");
   await expect.poll(() => pedidos.length).toBeGreaterThan(0);
 
   await page.keyboard.press("Escape");

@@ -69,6 +69,7 @@ async function semear(): Promise<void> {
     ...modeloLoja.exemplo,
     oferta_foto: foto(1), loja_banner_foto: foto(2), envio_foto: foto(3), loja_capa: foto(4),
     prova_prints: [{ foto: foto(5), nome: "Cliente" }],
+    loja_video: "https://videos.loja-exemplo.com.br/loja.mp4", loja_video_titulo: "Como chegar", loja_duracao: "", loja_video_rodape: "Centro da cidade",
     destaque_produtos: [P, M, G, SHORT, BONE, MEIA],
     prateleiras: [
       { titulo: "Acessórios", menu: "Acessórios", produtos: [MOCHILA] },
@@ -186,6 +187,18 @@ test("destaques: com movimento reduzido não giram nunca", async ({ page }) => {
   expect(await parada(page)).toBe(0);
 });
 
+test("vídeo da loja: a capa entra no toque, e o rodapé com o nome dela cabe na tela", async ({ page }) => {
+  await page.route("https://videos.loja-exemplo.com.br/**", (r) => r.fulfill({ contentType: "video/mp4", body: Buffer.alloc(32) }));
+  await page.goto(PAGINA);
+  const janela = page.getByRole("dialog", { name: "Como chegar" });
+  await expect(page.locator("#v-loja video[poster]")).toHaveCount(0);
+  await page.getByRole("button", { name: "Assistir: Como chegar" }).click();
+  await expect(janela.locator("video")).toHaveAttribute("poster", /e2e-loja-4/);
+  await expect(janela.getByText("Centro da cidade")).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Escape");
+  await expect(janela).toBeHidden();
+});
+
 test("produto com tamanhos: o escolhido é o que vai no link; o esgotado não se compra", async ({ page }) => {
   await page.goto(PAGINA);
   await cartao(page, "Camiseta Listrada").getByRole("button", { name: "Comprar" }).click();
@@ -199,7 +212,7 @@ test("produto com tamanhos: o escolhido é o que vai no link; o esgotado não se
 });
 
 test("sacola: abre com o foco preso, o frete visível, o tamanho escolhido no pagamento, e devolve o foco ao cartão", async ({ page }) => {
-  await page.route("**/api/p/site/frete", (r) => r.fulfill({ json: { opcoes: [{ nome: "Correios", preco: 19.9, prazo: "5 dias" }] } }));
+  await page.route("**/api/p/site/frete", (r) => r.fulfill({ json: { opcoes: [{ nome: "Correios", preco: 19.9, prazo: "5 dias" }, { nome: "Motoboy", preco: 30, prazo: "Entre 3 e 5 dias" }] } }));
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto(PAGINA);
   const abre = cartao(page, "Camiseta Listrada").getByRole("button", { name: /Escolher o tamanho/ });
@@ -214,6 +227,13 @@ test("sacola: abre com o foco preso, o frete visível, o tamanho escolhido no pa
   await frete.getByRole("button", { name: "Calcular" }).click();
   await expect(frete).toContainText("19,90");
   await expect(frete).toContainText("Entrega em 5 dias");
+  // O texto livre sai como veio, e o campo tem o contorno fino na cor da borda.
+  await expect(frete.locator(".gf-opcao small").last()).toHaveText("Entre 3 e 5 dias");
+  const campoDoCep = frete.getByLabel("Para onde vai a entrega?");
+  await campoDoCep.focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(campoDoCep).toHaveCSS("outline-width", "2px");
   for (const tecla of ["Tab", "Shift+Tab"]) {
     for (let i = 0; i < 16; i++) {
       await page.keyboard.press(tecla);
