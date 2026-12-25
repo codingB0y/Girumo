@@ -69,6 +69,7 @@ export function freteDasOpcoes(c: ContextoDaPagina, opcoes: readonly { nome: str
  * A gaveta, uma por página, no fim do `corpo`. O script a preenche; o frete (M9b) entra em `data-sacola-frete`.
  *
  * `titulo`, `nota` e `continuar` (botão que fecha) são textos da loja, para o modelo que os tem; sem eles, a de sempre.
+ * As frases fixas do script dizem "pedido": a loja escolhe entre sacola e carrinho nos textos dela.
  * `contas`: a gaveta com as três linhas (produtos, frete, total) e a entrega escolhida (M10b); os textos vão no atributo,
  * e quem a desenha é `SCRIPT_DA_GAVETA` (`loja/gaveta.ts`). `meta`: HTML pronto, antes dos itens (o brinde).
  */
@@ -84,7 +85,7 @@ export function gavetaDaSacola(
   const contas = o.contas ? ` data-sacola-textos="${escapeHtml(JSON.stringify(o.contas))}"` : "";
   return (
     `<dialog class="gs${o.contas ? " gs-c" : ""}" aria-labelledby="gs-titulo" data-girumo-sacola="${escapeHtml(c.venda.sacola)}"${contas}>` +
-    `<div class="gs-topo"><h2 id="gs-titulo" tabindex="-1">${escapeHtml(o.titulo || "Sua sacola")}</h2><button type="button" class="gs-fechar" data-sacola-fechar aria-label="Fechar a sacola">&times;</button></div>` +
+    `<div class="gs-topo"><h2 id="gs-titulo" tabindex="-1">${escapeHtml(o.titulo || "Sua sacola")}</h2><button type="button" class="gs-fechar" data-sacola-fechar aria-label="Fechar a janela">&times;</button></div>` +
     '<p class="gs-aviso" role="status" data-sacola-aviso></p>' +
     (o.meta ?? "") +
     '<ul class="gs-itens" data-sacola-itens></ul>' +

@@ -656,7 +656,7 @@ export const modeloOferta: Modelo = {
       duvidas(c, trocas) + como(c, trocas) + pix(c, trocas) + perguntas(c, trocas) + fecho(c, lista, trocas) + "</main>" +
       rodape(c, trocas) + barra(c, lista, trocas) + lista.map((o) => playerDaOferta(c, o)).join("") +
       playerDaLoja(c, lista.length > 0) +
-      (ligado(c.conteudo, "sacola") ? gavetaDaSacola(c) : "");
+      (ligado(c.conteudo, "sacola") ? gavetaDaSacola(c, { titulo: "Seu pedido" }) : "");
     const cores = [c.marca.cores.principal && "cor-p", c.marca.cores.destaque && "cor-d", (c.marca.cores.fundo || c.marca.cores.texto) && "cor-f"].filter(Boolean).join(" ");
     return cores ? `<div class="pg ${cores}">${pagina}</div>` : pagina;
   },

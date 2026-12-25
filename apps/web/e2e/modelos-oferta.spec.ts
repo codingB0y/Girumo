@@ -154,10 +154,10 @@ test("compra direta leva a quantidade da ficha ao pagamento, com 9 e com 1", asy
 
 test("a sacola pela rota de verdade: soma, confere antes de pagar e diz o que acabou com a página aberta", async ({ page }) => {
   await page.goto(PAGINA);
-  const gaveta = page.getByRole("dialog", { name: "Sua sacola" });
+  const gaveta = page.getByRole("dialog", { name: "Seu pedido" });
   await ficha(page, "Pacote Um").getByRole("button", { name: "Pôr na sacola" }).click();
   await expect(gaveta).toContainText("Pacote Um");
-  await gaveta.getByRole("button", { name: "Fechar a sacola" }).click();
+  await gaveta.getByRole("button", { name: "Fechar a janela" }).click();
   await ficha(page, "Pacote Dois").getByRole("button", { name: "Pôr na sacola" }).click();
   await expect(gaveta.locator(".gs-total")).toContainText("560,00");
   await gravar([{ ...PRODUTOS[0], stock: 0 }]);
@@ -244,7 +244,7 @@ test("com a etiqueta: pôr na sacola conta `sacola` e seguir para o pagamento co
   await page.addScriptTag({ content: 'var s=document.createElement("script");s.src="/j/t.js";s.dataset.girumo="gs_e2eoferta0000000";document.head.appendChild(s);' });
   await page.waitForFunction(() => Boolean((window as unknown as { Girumo?: { visita(): string } }).Girumo?.visita()));
   await page.evaluate(() => window.addEventListener("click", () => setTimeout(() => window.dispatchEvent(new Event("pagehide")), 0)));
-  const gaveta = page.getByRole("dialog", { name: "Sua sacola" });
+  const gaveta = page.getByRole("dialog", { name: "Seu pedido" });
   await ficha(page, "Pacote Um").getByRole("button", { name: "Pôr na sacola" }).click();
   await gaveta.getByRole("link", { name: "Ir para o pagamento" }).click();
   await page.waitForURL(`https://${PAGAR}/**`);
