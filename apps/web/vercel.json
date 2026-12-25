@@ -59,6 +59,10 @@
     {
       "path": "/api/cron/fotos",
       "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/encerramentos",
+      "schedule": "37 12 * * *"
     }
   ]
 }

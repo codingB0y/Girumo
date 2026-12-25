@@ -87,6 +87,8 @@ test("cron endpoints use handler-level authentication", () => {
   assert.equal(classifyRequest("/api/cron/publicos/outra", "GET"), "user");
   assert.equal(classifyRequest("/api/cron/fotos", "GET"), "cron");
   assert.equal(classifyRequest("/api/cron/fotos/outra", "GET"), "user");
+  assert.equal(classifyRequest("/api/cron/encerramentos", "GET"), "cron");
+  assert.equal(classifyRequest("/api/cron/encerramentos/outra", "GET"), "user");
   // Path exato: um sufixo não herda a isenção do gate de sessão.
   assert.equal(classifyRequest("/api/cron/bling/outra", "GET"), "user");
 });
