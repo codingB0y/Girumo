@@ -3,7 +3,8 @@
  * `script` da sacola.
  *
  * - O CEP fica só na memória desta página: nem armazenamento, nem endereço, nem evento. Vai no corpo do `POST`.
- * - Nunca mexe no botão de pagar nem no valor dele. Sem resposta boa, "O frete aparece no pagamento".
+ * - Nunca mexe no botão de pagar nem no valor dele. Sem resposta boa, "O frete aparece na tela de pagamento".
+ * - No bloco da página (`data-frete-sku`) saem as três mais baratas; a gaveta mostra todas.
  * - O preço vale para aqueles itens: mudou, apaga na hora e refaz; resposta atrasada é jogada fora.
  */
 import type { ItemGuardado } from "../sacola/guardada";
@@ -11,7 +12,9 @@ import type { ItemGuardado } from "../sacola/guardada";
 type Opcao = { nome: string; preco: number; prazo: string | null };
 
 const ESPERA_MS = 8000;
-const NO_PAGAMENTO = "O frete aparece no pagamento.";
+const NO_PAGAMENTO = "O frete aparece na tela de pagamento, antes de você pagar.";
+/** A rota ou a rede falhou: não é a lista vazia. */
+const FALHOU = `Não deu para calcular agora. ${NO_PAGAMENTO}`;
 
 const doc = document;
 /** O último CEP enviado na página: só o valor inicial de uma peça em que ninguém mexeu. */
@@ -35,6 +38,7 @@ export function calculoDeFrete(onde: HTMLElement, itens: () => ItemGuardado[], p
     e.textContent = texto;
     return e;
   };
+  const naPagina = onde.hasAttribute("data-frete-sku");
   const rotulo = criar("label", { for: id }, pergunta);
   const campo = criar("input", { id, type: "text", inputmode: "numeric", autocomplete: "postal-code", placeholder: exemplo, "aria-describedby": `${id}-erro` });
   const botao = criar("button", { type: "button" }, "Calcular");
@@ -73,20 +77,24 @@ export function calculoDeFrete(onde: HTMLElement, itens: () => ItemGuardado[], p
     if (de && (preco || de !== chave())) limpar();
   }
 
-  function escrever(opcoes: Opcao[]): void {
+  function escrever(opcoes: Opcao[] | null | undefined): void {
     resultado.textContent = "";
-    avisar(opcoes);
-    if (!opcoes.length) {
-      resultado.textContent = NO_PAGAMENTO;
+    avisar(opcoes || []);
+    if (!opcoes?.length) {
+      resultado.textContent = opcoes ? NO_PAGAMENTO : FALHOU;
       return;
     }
     const lista = criar("ul", {});
-    opcoes.forEach((o) => {
-      const valor = o.preco ? o.preco.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) : "Frete grátis";
+    (naPagina ? [...opcoes].sort((a, b) => a.preco - b.preco).slice(0, 3) : opcoes).forEach((o) => {
+      const valor = o.preco ? o.preco.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) : "Grátis";
+      const nome = criar("span", {}, o.nome);
+      // Só o número de dias ganha a frase (sem "úteis": a resposta não diz); o texto livre sai como veio.
+      if (o.prazo) nome.append(criar("small", {}, /^\d+ dias?$/.test(o.prazo) ? `Chega em até ${o.prazo}` : o.prazo));
       const item = criar("li", {});
-      item.append(criar("span", {}, o.prazo ? `${o.nome} (${o.prazo})` : o.nome), criar("strong", {}, valor));
+      item.append(nome, criar("strong", {}, valor));
       lista.append(item);
     });
+    if (naPagina) resultado.append(criar("p", { class: "gf-frase" }, "Você escolhe a entrega na hora de pagar."));
     resultado.append(lista);
     const agora = `${de}|${JSON.stringify(opcoes)}`;
     if (agora === contado) return;
@@ -114,7 +122,7 @@ export function calculoDeFrete(onde: HTMLElement, itens: () => ItemGuardado[], p
     })
       .then((res) => (res.ok ? (res.json() as Promise<{ opcoes: Opcao[] }>) : Promise.reject(res.status)))
       .then((r) => r.opcoes)
-      .catch((): Opcao[] => [])
+      .catch(() => null)
       .then((opcoes) => {
         clearTimeout(prazo);
         if (minha !== vez) return;
@@ -122,7 +130,7 @@ export function calculoDeFrete(onde: HTMLElement, itens: () => ItemGuardado[], p
         if (pedida !== chave()) return esquecer();
         escrever(opcoes);
         // Sem opção nenhuma, o próximo toque ou a próxima conferência tenta de novo.
-        if (!opcoes.length) de = "";
+        if (!opcoes?.length) de = "";
       });
   }
 
@@ -132,7 +140,7 @@ export function calculoDeFrete(onde: HTMLElement, itens: () => ItemGuardado[], p
     mexida = true;
     const digitos = campo.value.replace(/\D/g, "");
     const certo = digitos.length === 8;
-    erro.textContent = certo ? "" : "Digite o CEP com 8 números.";
+    erro.textContent = certo ? "" : "Digite os 8 números do CEP.";
     campo.setAttribute("aria-invalid", String(!certo));
     cep = certo ? digitos : "";
     limpar();
@@ -162,7 +170,7 @@ export function calculoDeFrete(onde: HTMLElement, itens: () => ItemGuardado[], p
     esquecer,
     desistir: () => {
       if (!cep || de) return;
-      resultado.textContent = NO_PAGAMENTO;
+      resultado.textContent = FALHOU;
       avisar([]);
     },
     ver: (trocou) => {

@@ -126,7 +126,7 @@ function BotaoDesconectar({ p }: { p: PropsDaYampi }) {
   );
 }
 
-/** O pedido de teste com que o site pergunta o frete à Yampi (M9b). Sem ele: "O frete aparece no pagamento". */
+/** O pedido de teste com que o site pergunta o frete à Yampi (M9b). Sem ele: "O frete aparece na tela de pagamento". */
 function PedidoDoFrete({ c, p }: { c: ConexaoDaYampi; p: PropsDaYampi }) {
   const [numero, setNumero] = useState("");
   const salvo = c.frete_conferido_em;
@@ -140,7 +140,7 @@ function PedidoDoFrete({ c, p }: { c: ConexaoDaYampi; p: PropsDaYampi }) {
     >
       <label htmlFor="yampi-frete" className="block text-13 font-semibold text-volt-950">Pedido de teste para calcular o frete</label>
       <p className="text-13 text-volt-950">
-        {salvo ? `Pedido de teste salvo, conferido ${haQuanto(salvo, p.agora)}. O site mostra o frete.` : "Hoje o site diz “O frete aparece no pagamento”."}
+        {salvo ? `Pedido de teste salvo, conferido ${haQuanto(salvo, p.agora)}. O site mostra o frete.` : "Hoje o site diz “O frete aparece na tela de pagamento”."}
       </p>
       <input
         id="yampi-frete"

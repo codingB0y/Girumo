@@ -101,6 +101,24 @@ test("no ar: preços da tabela, sem erro de política de segurança, sem corte e
   expect(erros.filter((e) => /Content Security Policy/i.test(e))).toEqual([]);
 });
 
+test("as fichas entram ao rolar; sem JavaScript já estão na tela", async ({ page, browser, baseURL }) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  const opacidade = (p: Page) => ficha(p, "Os dois juntos").evaluate((el) => getComputedStyle(el).opacity);
+  await page.goto(PAGINA);
+  expect(await opacidade(page)).toBe("0");
+  await ficha(page, "Os dois juntos").scrollIntoViewIfNeeded();
+  await expect.poll(() => opacidade(page)).toBe("1");
+
+  const semScript = await browser.newContext({ baseURL, javaScriptEnabled: false });
+  try {
+    const parada = await semScript.newPage();
+    await parada.goto(PAGINA);
+    expect(await opacidade(parada)).toBe("1");
+  } finally {
+    await semScript.close();
+  }
+});
+
 test("preço e promoção mudados na tabela mudam a ficha, o fecho e o link no recarregar", async ({ page }) => {
   await page.goto(PAGINA);
   await gravar([{ ...PRODUTOS[0], promo_price: 150 as unknown as null, checkout_token: "TROCADO9700" }]);

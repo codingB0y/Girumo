@@ -204,6 +204,69 @@ test("uma variação só: sem seletor; o preço, o frete, o dado da busca e um e
   await semSobra(page);
 });
 
+test("frete no bloco: três mais baratas em duas linhas, grátis, prazos, avisos, teclado e a troca de tamanho", async ({ page }) => {
+  const VARIAS = [
+    { nome: "Entrega expressa", preco: 45, prazo: "1 dia" },
+    { nome: "Entrega comum", preco: 23.5, prazo: "7 dias" },
+    { nome: "Ponto de coleta", preco: 0, prazo: "Entre 3 e 5 dias" },
+    { nome: "Transportadora", preco: 31.9, prazo: null },
+  ];
+  let resposta: { opcoes: typeof VARIAS } | null = { opcoes: VARIAS };
+  const pedidas: string[] = [];
+  await page.route("**/api/p/site/frete", (r) => {
+    pedidas.push(r.request().postData() ?? "");
+    return resposta ? r.fulfill({ json: resposta }) : r.fulfill({ status: 503, json: { error: "indisponivel" } });
+  });
+  await abrir(page, "vestido");
+  const bloco = visivel(page, ".hero [data-frete-sku]");
+  const resultado = bloco.locator(".gf-resultado");
+  const campo = bloco.locator("input");
+  const enviar = async (cep: string) => {
+    await campo.fill(cep);
+    await bloco.getByRole("button", { name: "Calcular" }).click();
+  };
+  await enviar("0100");
+  await expect(bloco.getByRole("alert")).toHaveText("Digite os 8 números do CEP.");
+  expect(pedidas).toEqual([]);
+
+  await enviar("01001000");
+  await expect(resultado.locator(".gf-frase")).toHaveText("Você escolhe a entrega na hora de pagar.");
+  await expect(resultado.locator("li > span")).toHaveText([
+    "Ponto de coletaEntre 3 e 5 dias",
+    "Entrega comumChega em até 7 dias",
+    "Transportadora",
+  ]);
+  await expect(resultado.locator("li > strong")).toHaveText(["Grátis", "R$\u00a023,50", "R$\u00a031,90"]);
+  await semSobra(page);
+  await bloco.screenshot({ path: test.info().outputPath("frete-produto.png") });
+
+  // O contorno do teclado é o da página.
+  await campo.focus();
+  await page.keyboard.press("Tab");
+  const botao = bloco.getByRole("button", { name: "Calcular" });
+  await expect(botao).toBeFocused();
+  await expect(botao).toHaveCSS("outline-width", "3px");
+  await expect(botao).toHaveCSS("outline-offset", "3px");
+  await expect(botao).toHaveCSS("outline-color", "rgb(233, 139, 43)");
+
+  // Outro tamanho: o mesmo CEP, cotado de novo.
+  await escolher(page, "6");
+  await expect(resultado.locator("li")).toHaveCount(3);
+  await expect.poll(() => pedidas.some((p) => p.includes("970203"))).toBe(true);
+
+  resposta = { opcoes: [] };
+  await enviar("20040020");
+  await expect(resultado).toHaveText("O frete aparece na tela de pagamento, antes de você pagar.");
+  resposta = null;
+  await enviar("30110000");
+  await expect(resultado).toHaveText("Não deu para calcular agora. O frete aparece na tela de pagamento, antes de você pagar.");
+  // O toque seguinte tenta de novo.
+  resposta = { opcoes: VARIAS };
+  await bloco.getByRole("button", { name: "Calcular" }).click();
+  await expect(resultado.locator("li")).toHaveCount(3);
+  erros = erros.filter((e) => !e.includes("503"));
+});
+
 test("seis variações: trocar muda preço, link, foto e frete sem buscar o produto; a esgotada não se escolhe", async ({ page }) => {
   const pedidas: string[] = [];
   page.on("request", (r) => pedidas.push(decodeURIComponent(r.url())));
@@ -382,9 +445,10 @@ test("loja com as páginas prontas desligadas: 404 sem dizer nada dela", async (
   }
 });
 
-for (const largura of [360, 390]) {
+// Seis tamanhos descem o botão do topo: no computador ele só está na tela, no começo, numa janela mais alta.
+for (const [largura, altura] of [[360, 740], [390, 740], [1280, 900]]) {
   test(`barra de compra em ${largura}px: some no começo e no fim, e não cobre o aviso de cookies`, async ({ page }) => {
-    await page.setViewportSize({ width: largura, height: 740 });
+    await page.setViewportSize({ width: largura, height: altura });
     await abrir(page, "vestido");
     const aviso = page.getByRole("region", { name: "Aviso de cookies" });
     await expect(aviso).toBeVisible();
