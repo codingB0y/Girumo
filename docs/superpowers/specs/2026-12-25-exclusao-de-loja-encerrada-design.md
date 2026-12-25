@@ -20,9 +20,10 @@ cancelaria a cobrança das outras. A loja que tem outro dono continua com ele.
 
 Cancelar a assinatura não encerra a loja: ela perde o plano e continua lá.
 
-Encerrar também não tira o acesso: quem ainda tem login entra e pode assinar de novo. Por isso **loja encerrada com um plano
-valendo não é apagada**, nem pelo botão nem pela rotina, e o aviso dela pede para reativar. Se é para apagar mesmo assim,
-suspende-se a loja antes, o que cancela o plano. A assinatura nova não reativa sozinha: desfaria uma suspensão por abuso.
+Encerrar cancela o plano, também o que o admin deu à mão e o antigo grátis, que não têm assinatura no Stripe. Mas não tira o
+acesso: quem ainda tem login entra e pode assinar de novo. Por isso **loja encerrada com um plano valendo não é apagada**, nem
+pelo botão nem pela rotina, e o aviso dela pede para reativar. Se é para apagar mesmo assim, reativa-se e suspende-se de novo, e
+o plano é cancelado junto. A assinatura nova não reativa sozinha: desfaria uma suspensão por abuso.
 
 | Dia | O que acontece |
 |---|---|
@@ -51,23 +52,31 @@ confirmação, e fica gravado quem ligou e quando. Linha ausente ou erro de leit
 Um caminho só (`src/lib/encerramento/apagar-loja.ts`), usado pela tela nova, pelo "Excluir" da ficha da loja e pela rotina com
 a chave ligada. A exclusão em massa sai: cada loja pede o nome dela. A ordem, com cada passo repetível:
 
-1. Confere o nome digitado no servidor. Recusa a loja com um plano valendo e a loja dona do catálogo de planos (`plans`): sem
-   ela os planos da plataforma cairiam juntos.
+1. Confere o nome digitado no servidor. Recusa a loja com um plano valendo, a loja do sistema e qualquer outra que seja dona do
+   catálogo de planos (`plans`): sem ela os planos da plataforma cairiam juntos.
 2. Recusa se o banco tiver tabela com `tenant_id` sem destino declarado em `destinos.ts`.
-3. `encerrarLoja`. Se o número oficial do WhatsApp não saiu, para. Se saiu há menos de um dia, também: a linha dele em
-   `journey_whatsapp` é o único jeito de achar uma conta que termine de nascer no parceiro, e é o cron da Jornada que a solta.
-4. Solta os parceiros. Evolution, Instagram e Meta travam se falharem (seguiriam recebendo dado ou cobrando). Google Ads,
-   Yampi, Bling e o domínio na Vercel são por melhor esforço, como já é ao desconectar.
+3. Pergunta ao Stripe, e não só ao banco, se a loja ainda tem assinatura que cobra. Tem: recusa, e pede para suspender antes. O
+   banco não conhece a assinatura criada à mão no Dashboard, e a atrasada não concede plano mas segue cobrando. Só então chama
+   `encerrarLoja`, que também fecha a página de pagamento que ficou aberta. Se o número oficial do WhatsApp não saiu, para. Se
+   saiu há menos de um dia, também: a linha dele em `journey_whatsapp` é o único jeito de achar uma conta que termine de nascer
+   no parceiro, e é o cron da Jornada que a solta.
+4. Solta os parceiros. Evolution, Instagram e Meta travam se falharem (seguiriam recebendo dado ou cobrando), e o que sai da
+   Zernio sai de vez, sem os 30 dias que ela guarda ao desconectar. Google Ads, Yampi, Bling e o domínio na Vercel são por
+   melhor esforço, como já é ao desconectar: a loja sai mesmo assim, e a resposta diz qual conferir por lá.
 5. Abre a linha do registro, com a contagem.
 6. Copia os registros de acesso das pessoas da loja.
 7. Apaga os logins que só serviam a esta loja. Quem participa de outra loja, quem foi convidado para outra e quem administra a
    plataforma, fica.
-8. Apaga os arquivos dela, em qualquer bucket do Supabase e no Cloudflare R2, se ligado.
+8. Apaga os arquivos dela, em qualquer bucket do Supabase e no Cloudflare R2, se ligado. Acesso ao R2 pela metade é erro, e não
+   "sem arquivo".
 9. Apaga cada tabela com linha dela, em lotes e na ordem declarada, e por fim a loja. Não basta apagar a loja e deixar o resto
    cair pela FK: quatro tabelas não têm FK, três têm sem cascata, e o PostgREST corta cada comando em 8 s.
 10. Conta de novo. Só fecha o registro se não sobrou nada.
+11. Tira do cache as páginas públicas da loja (bio, site e páginas antigas), que mostram nome, endereço e WhatsApp dela. Sem isso
+    cada uma ainda abriria uma vez, para o próximo visitante.
 
-Parou no meio: a loja continua na lista, e tocar de novo segue de onde parou.
+Parou no meio: a loja continua na lista, e tocar de novo segue de onde parou. A mensagem diz o que já aconteceu: nada, a loja
+encerrada sem dado nenhum apagado, ou parte apagada.
 
 ### O que fica, e por quê
 
@@ -95,9 +104,9 @@ e a marca de encerrada falhou.
 
 ## Tabela nova com `tenant_id`
 
-`src/lib/encerramento/destinos.ts` diz o que acontece com cada tabela: `cascata` (cai com a loja), `apagar` (a FK não leva),
-`guardar` (fica, com o motivo) ou `impede`. O teste de integração `apagar-loja.integration.test.ts` monta duas lojas com linha
-em todas as tabelas, apaga uma pelo caminho de verdade e reprova se:
+`src/lib/encerramento/destinos.ts` diz o que acontece com cada tabela: `APAGAR` (na ordem em que saem), `SOZINHAS` (vão embora
+com outra), `GUARDAR` (fica, com o motivo) ou `IMPEDE`. O teste `apagar-loja.banco-local.test.ts` monta duas lojas com linha em
+todas as tabelas, apaga uma pelo caminho de verdade, no banco que o CI monta para cada PR, e reprova se:
 
 - existir tabela com `tenant_id` sem destino, ou destino de tabela que não existe mais;
 - alguma tabela ficar sem linha na loja de teste (`infra/e2e/loja-com-tudo.sql`);

@@ -764,3 +764,12 @@ nenhuma rota grava. Os 90 dias contam dela (`lib/encerramento/prazo.ts`).
   e-mail. A encerrada com um plano valendo só conta em `comPlano`: o aviso pede para reativar. Não apaga.
 - `DELETE /api/auth/account`: antes de tudo, copia os registros de acesso do login para `access_records` (6 meses), com o acesso
   de agora. Se a cópia falhar, `500` e nada muda. Encerra a loja aberta e toda outra em que só este login é dono.
+- `POST /api/admin/tenants/[id]/actions` `{ action: "delete", nome }` → `200 { success: true, message, faltou }` (admin da
+  Girumo). Apaga a loja inteira por `lib/encerramento/apagar-loja.ts`, o único caminho que apaga uma loja. `nome` é o nome da
+  loja digitado, conferido no servidor. `faltou`: algum parceiro que não trava não respondeu, e `message` diz qual conferir por
+  lá. Recusas, sempre `{ error }`: `400` nome diferente · `404` loja que não existe · `409` não pode sair, ou ainda não (plano
+  valendo, assinatura viva no Stripe, loja do sistema, número oficial que acabou de sair, tabela nova sem destino) · `502`
+  parou, e tentar de novo continua de onde parou. Toda recusa diz se algo já saiu.
+- `POST /api/admin/tenants/bulk` só tem `suspend` e `activate`: apagar em massa saiu.
+- Encerrar uma loja (suspender, uma ou várias, ou o dono apagar a conta) cancela também o plano que não tem assinatura no Stripe.
+- Tabela nova com `tenant_id` entra em `lib/encerramento/destinos.ts`, senão o botão recusa e o CI reprova.
