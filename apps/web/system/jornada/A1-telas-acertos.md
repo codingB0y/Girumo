@@ -1,4 +1,4 @@
-# Jornada: acertos de tela — 24/12/2026
+# Jornada: acertos de tela
 
 ## Feito
 
