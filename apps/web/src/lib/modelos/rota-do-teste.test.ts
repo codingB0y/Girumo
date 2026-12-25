@@ -74,6 +74,7 @@ function cenario(o: Cenario = {}) {
     parecidos: async () => [],
     blog: async () => ({ artigos: [], moldura: null, grupos: {} }),
     modelo: () => ({ modelo: o.filhos ? { ...modeloDeTeste, filhos: "produto" as const } : modeloDeTeste }),
+    brinde: async () => null,
     hostsDaLoja: async (t) => {
       pedidos.push(`hostsDaLoja:${t}`);
       if (o.semHosts) throw new Error("banco fora");

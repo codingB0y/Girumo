@@ -315,6 +315,12 @@ test("GET /api/site: modelos do registro e só as páginas da loja", async () =>
   soDaLoja();
 });
 
+test("GET /api/site: a página que saiu da busca vem marcada", async () => {
+  daPagina().seo = { indexar: false };
+  const corpo = (await (await GETLista()).json()) as RespostaDoSite;
+  assert.equal(corpo.paginas[0].foraDoGoogle, true);
+});
+
 test("GET /api/site: falha depois da liberação é 500 com ligado, sem vazar o banco", async () => {
   falhar = true;
   const r = await GETLista();

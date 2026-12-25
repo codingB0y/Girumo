@@ -8,7 +8,7 @@ import { getPublicSiteUrl } from "@/lib/brand";
 import { enderecoNoLugar, type Lugar } from "./caminho";
 import { conteudoSeguro, escondidasDoModelo, EXEMPLO_RE, valorDe } from "./campos";
 import type {
-  ArtigoNaLista, Conteudo, ContextoDaPagina, DatasDoArtigo, Foco, ItemDeLista, Marca, ModoDaPagina, Modelo, ProdutoNaPagina, ValorDeCampo, ValorDeFoto,
+  ArtigoNaLista, BrindeNaPagina, Conteudo, ContextoDaPagina, DatasDoArtigo, Foco, ItemDeLista, Marca, ModoDaPagina, Modelo, ProdutoNaPagina, ValorDeCampo, ValorDeFoto,
   VendaDaPagina,
 } from "./tipos";
 
@@ -22,6 +22,7 @@ export type EntradaDoContexto = {
   escondidas: readonly string[];
   produtos?: readonly ProdutoNaPagina[];
   venda?: VendaDaPagina | null;
+  brinde?: BrindeNaPagina | null;
   filho?: string | null;
   caminho?: string;
   /** Campanha → slug do link dela agora. Campanha fora daqui não vira botão. */
@@ -122,6 +123,7 @@ export function montarContexto(e: EntradaDoContexto): ContextoDaPagina {
     escondidas: escondidasDoModelo(e.modelo, e.escondidas),
     produtos: e.produtos ?? [],
     venda: e.venda ?? null,
+    brinde: e.modelo.mostraBrinde ? (e.brinde ?? null) : null,
     filho: e.filho ?? null,
     caminho: e.caminho ?? "/catalogo",
     endereco: (caminho) => enderecoNoLugar(e.lugar, caminho),

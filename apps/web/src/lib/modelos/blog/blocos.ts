@@ -2,6 +2,7 @@
  * Os blocos do texto de um artigo, com as classes do desenho. Todo texto passa por `marcasEmHtml`; nada da loja entra
  * cru.
  */
+import { lerVideo } from "@/lib/bio/video";
 import { escapeHtml } from "@/lib/campaigns/entry-page";
 
 import { reais } from "../catalogo/produtos";
@@ -146,6 +147,28 @@ function figura(c: ContextoDaPagina, b: Bloco<"foto">): string {
   return `<figure class="rv">${b.ampliar ? queAbreMaior(c, b.foto, f, img) : img}${b.legenda ? `<figcaption>${marcado(c, b.legenda)}</figcaption>` : ""}</figure>`;
 }
 
+/**
+ * A capa do vídeo; o vídeo só é pedido no toque (`script.ts`), e sem JavaScript a capa é um link para ele. "" sem vídeo
+ * que a página toque ou sem capa.
+ */
+function video(c: ContextoDaPagina, b: Bloco<"video">): string {
+  const lido = lerVideo(b.video);
+  const capa = c.fotoDoValor(b.capa);
+  if (!lido || !capa) return "";
+  const deitado = lido.video.tipo === "player" && !lido.video.emPe;
+  const img = imagemDaFoto(capa, {
+    largura: deitado ? 1280 : 720, altura: deitado ? 720 : 1280, carregamento: "lazy",
+    sizes: deitado ? "(min-width:1000px) 700px, 100vw" : "(min-width:420px) 380px, 100vw",
+  });
+  const titulo = escapeHtml(b.titulo);
+  const toque = c.modo === "previa" ? "" :
+    ` href="${escapeHtml(lido.href)}" target="_blank" rel="noopener" data-video="${escapeHtml(lido.video.src)}" data-tipo="${lido.video.tipo}" data-titulo="${titulo}"`;
+  return (
+    `<div class="video-bloco rv${deitado ? " deitado" : ""}"><a class="video-toque"${toque} aria-label="Assistir ao vídeo${titulo ? `: ${titulo}` : ""}">${img}` +
+    `<span class="video-texto"><i aria-hidden="true">▶</i>${titulo ? `<b>${titulo}</b>` : ""}${b.texto ? `<small>${escapeHtml(b.texto)}</small>` : ""}</span></a></div>`
+  );
+}
+
 /** Item ou linha em branco não vai para a página. */
 const escrito = (t: string) => t.trim() !== "";
 const preenchida = (linha: readonly string[]) => linha.some(escrito);
@@ -240,6 +263,9 @@ export function blocosDoArtigo(c: ContextoDaPagina, todos: readonly BlocoRico[])
         saida.push(figuras.length > 1 ? `<div class="duas">${figuras.join("")}</div>` : (figuras[0] ?? ""));
         break;
       }
+      case "video":
+        saida.push(video(c, b));
+        break;
       case "tabela":
         saida.push(tabela(c, b));
         break;

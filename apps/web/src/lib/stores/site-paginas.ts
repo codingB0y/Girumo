@@ -14,8 +14,8 @@ import { semTabelaDeTeste, TESTE_DA_PAGINA, testeNoAr, type TesteNoAr } from "./
 const PAGINAS = "site_pages";
 const VERSOES = "site_page_versions";
 const REDIRECIONAMENTOS = "site_redirects";
-const COLUNAS_DA_LISTA = "id, path, name, model, status, published_version, published_at, rev, created_at, updated_at";
-const COLUNAS_DO_EDITOR = `${COLUNAS_DA_LISTA}, model_version, draft, hidden, confirmed, seo`;
+const COLUNAS_DA_LISTA = "id, path, name, model, status, published_version, published_at, rev, created_at, updated_at, seo";
+const COLUNAS_DO_EDITOR = `${COLUNAS_DA_LISTA}, model_version, draft, hidden, confirmed`;
 const POR_LEITURA = 1000;
 
 export type SituacaoDaPagina = "rascunho" | "no_ar" | "pausada";
@@ -34,6 +34,8 @@ export type ResumoDaPagina = {
   rev: number;
   criadaEm: string;
   atualizadaEm: string;
+  /** A loja desligou "Aparecer no Google"; ausente = aparece. */
+  foraDoGoogle?: true;
 };
 
 export type PaginaDoEditor = ResumoDaPagina & {
@@ -75,6 +77,7 @@ type LinhaDaLista = {
   rev: number;
   created_at: string;
   updated_at: string;
+  seo: Conteudo | null;
 };
 type LinhaDoEditor = LinhaDaLista & {
   model_version: number;
@@ -101,6 +104,7 @@ function paraResumo(l: LinhaDaLista): ResumoDaPagina {
     rev: l.rev,
     criadaEm: l.created_at,
     atualizadaEm: l.updated_at,
+    ...(podeIndexar(l.seo ?? {}) ? {} : { foraDoGoogle: true as const }),
   };
 }
 
