@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { test } from "node:test";
 
 import { montarContexto } from "../contexto";
@@ -475,4 +476,30 @@ test("quiz publicado antes (sem chave, so_para, teto ou até) sai como antes", (
     assert.ok(!html.includes(marcaNova), marcaNova);
   }
   assert.equal(html, pagina({ ...semNovos, res_outro_cabe: "x", res_outro_menor: "y" }, TRES).html);
+});
+
+// --- quiz por resposta: sem os campos novos, nada muda ------------------------------------------------------------
+
+const RETRATO = [
+  "8d2062b1818eb00c890545ab904151884a2404a59a347eab118ecd5d8ca9de23",
+  "64445aefa5d9171c49351b00b90d7965c0596cf07c14fce7cd3d1c5b21fbc17f",
+  "73c64051e91da269757b217dc182fee8eced15bc1e10c0b452b16e486c99e8dd",
+  "f2207597d774a16b28fb29a586ca163f9feb71513ed15a619cdd57f577320f49",
+  "9348497c76caa6b431787eb7078a72a865ea58555625ffeed9b34e911cf29e8d",
+];
+
+/** O corpo do exemplo (sem <script> nem <style>) nos caminhos que o resultado tem. */
+function retrato(): string[] {
+  const comVideo = [produto("11", 480, { vitrine: { ...TRES[0].vitrine, video: "https://loja-exemplo.com.br/kit.mp4" } }), TRES[1], TRES[2]];
+  return [
+    pagina(comProdutos(), TRES),
+    pagina(comProdutos(), TRES, "previa"),
+    pagina(comProdutos(), TRES, "publica", [], VENDA),
+    pagina(comProdutos(), comVideo, "publica", [], VENDA),
+    pagina({ ...comProdutos(), res_economia: "Poupa {economia} (base {base_pecas})" }, [produto("11", 480, { temEstoque: false }), TRES[1], TRES[2]]),
+  ].map(({ html }) => createHash("sha256").update(html).digest("hex"));
+}
+
+test("quiz sem os campos novos rende o mesmo HTML, byte a byte", () => {
+  assert.deepEqual(retrato(), RETRATO);
 });
