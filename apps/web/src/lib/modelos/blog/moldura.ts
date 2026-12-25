@@ -74,7 +74,7 @@ export function cartao(c: ContextoDaPagina, a: ArtigoNaLista, o: { destaque?: bo
     : "";
   const miolo =
     (a.categoria ? `<span class="cat">${escapeHtml(a.categoria)}</span>` : "") +
-    `<h3>${escapeHtml(a.titulo)}</h3>${o.curto ? "" : `${a.texto ? `<p>${escapeHtml(a.texto)}</p>` : ""}${linhaDoArtigo(m, a)}`}` +
+    `<h3>${escapeHtml(a.titulo)}</h3>${o.curto ? "" : `${a.texto ? `<p>${escapeHtml(a.texto)}</p>` : ""}${linhaDoArtigo(m, { ...a, foto: a.autorFoto ? c.fotoDoValor(a.autorFoto) : undefined })}`}` +
     `<span class="ler">${escapeHtml(o.botao)} ${seta}</span>`;
   return ancora(c, { tipo: "pagina", caminho: a.caminho }, { classe: o.destaque ? "destaque rv" : "post-card rv" },
     `<div class="foto">${foto}</div>${o.destaque ? `<div class="texto">${miolo}</div>` : miolo}`);

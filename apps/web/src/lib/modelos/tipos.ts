@@ -174,6 +174,8 @@ export type ArtigoNaLista = {
   texto: string;
   categoria: string;
   autor: string;
+  /** A foto própria de quem escreveu; sem ela, o cartão usa a da página do blog. */
+  autorFoto?: ValorDeFoto;
   capa: ValorDeFoto | null;
   /** ISO 8601. */
   publicadoEm: string;

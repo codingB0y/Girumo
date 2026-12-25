@@ -66,11 +66,10 @@ test("fora do artigo o destino do WhatsApp da loja nunca vira href", () => {
 
 const foto = (o: Partial<Extract<BlocoRico, { tipo: "foto" }>> = {}): BlocoRico => ({ tipo: "foto", foto: { midia: "abc", alt: 'Tabela "de" medidas' }, ...o });
 
-test("foto que abre maior: a imagem vira link para a de 1920, com nome", () => {
+test("foto que abre maior: a imagem vira link para o arquivo, com nome", () => {
   const html = desenharBlocos([foto({ ampliar: true, legenda: "Medidas" })]);
   const href = /<a href="([^"]+)" target="_blank" rel="noopener" aria-label="Abrir a foto maior: Tabela &quot;de&quot; medidas"><img [^>]+><\/a><figcaption>/.exec(html)![1];
-  assert.equal(href, /<img src="([^"]+)"/.exec(html)![1].replace("&amp;w=828&amp;", "&amp;w=1920&amp;"));
-  assert.match(href, /w=1920/);
+  assert.equal(href, "/api/p/media/abc");
   assert.doesNotMatch(desenharBlocos([foto()]), /<a /);
   assert.match(desenharBlocos([foto({ ampliar: true, foto: { midia: "abc", alt: "" } })]), /aria-label="Abrir a foto maior"/);
   const meias = desenharBlocos([foto({ ampliar: true, meia: true }), foto({ meia: true })]);

@@ -6,7 +6,8 @@ import { escapeHtml } from "@/lib/campaigns/entry-page";
 
 import { reais } from "../catalogo/produtos";
 import { PEDACO_RE } from "../caminho";
-import { ancora, destinoDoLink, imagemDaFoto, imagemDoProduto, naLargura, textoCru } from "../partes";
+import { trocarLoja } from "../contexto";
+import { ancora, destinoDoLink, imagemDaFoto, imagemDoProduto, textoCru } from "../partes";
 import { ancorasDosSubtitulos, blocoVazio } from "../rico/blocos";
 import { marcasEmHtml, textoPuro, ZAP_DA_LOJA } from "../rico/marcas";
 import { precoDeVenda } from "../sacola/conferir";
@@ -34,7 +35,9 @@ function mensagemDoDestino(codificada: string): string {
 export function destinoNoTexto(c: ContextoDaPagina, destino: string): string | null {
   // `whatsapp://send?…`, o formato antigo, segue como foi escrito.
   if (destino.startsWith(ZAP_DA_LOJA) && !destino.startsWith(`${ZAP_DA_LOJA}//`)) {
-    return destinoDoLink(c, { tipo: "whatsapp", mensagem: mensagemDoDestino(destino.slice(ZAP_DA_LOJA.length)) });
+    // A mensagem vem codificada: o `{loja}` dela só aparece aqui.
+    const mensagem = trocarLoja(mensagemDoDestino(destino.slice(ZAP_DA_LOJA.length)), c.marca);
+    return destinoDoLink(c, { tipo: "whatsapp", mensagem });
   }
   if (!destino.startsWith("/") || /^\/[rc]\//.test(destino)) return destino;
   const corte = destino.search(/[?#]/);
@@ -125,8 +128,9 @@ function botaoCompacto(c: ContextoDaPagina, b: Bloco<"produto">): string {
 }
 
 /** A foto como link para ela grande; na prévia, sem endereço. */
-function queAbreMaior(c: ContextoDaPagina, f: { src: string; alt: string }, img: string): string {
-  const destino = c.modo === "previa" ? "" : ` href="${escapeHtml(naLargura(f.src, 1920))}" target="_blank" rel="noopener"`;
+function queAbreMaior(c: ContextoDaPagina, foto: Bloco<"foto">["foto"], f: { alt: string }, img: string): string {
+  // O arquivo, e não `/_next/image`: aquele responde com `Content-Disposition: attachment`, e o toque baixaria a foto.
+  const destino = c.modo === "previa" || !foto || !("midia" in foto) ? "" : ` href="/api/p/media/${escapeHtml(foto.midia)}" target="_blank" rel="noopener"`;
   const alt = f.alt.trim();
   return `<a${destino} aria-label="${escapeHtml(`Abrir a foto maior${alt ? `: ${alt}` : ""}`)}">${img}</a>`;
 }
@@ -139,7 +143,7 @@ function figura(c: ContextoDaPagina, b: Bloco<"foto">): string {
     largura: 1200, altura: b.meia ? 900 : 800, carregamento: "lazy",
     sizes: b.meia ? "(min-width:620px) 340px, 100vw" : "(min-width:1000px) 700px, 100vw",
   });
-  return `<figure class="rv">${b.ampliar ? queAbreMaior(c, f, img) : img}${b.legenda ? `<figcaption>${marcado(c, b.legenda)}</figcaption>` : ""}</figure>`;
+  return `<figure class="rv">${b.ampliar ? queAbreMaior(c, b.foto, f, img) : img}${b.legenda ? `<figcaption>${marcado(c, b.legenda)}</figcaption>` : ""}</figure>`;
 }
 
 /** Item ou linha em branco não vai para a página. */

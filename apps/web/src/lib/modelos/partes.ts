@@ -19,7 +19,7 @@ const TELEFONE_RE = /^\d{10,15}$/;
 /** Só a parte `&w=…` muda entre as larguras do otimizador (`fotoDoCampo`, em contexto.ts). */
 const LARGURA_RE = /&w=\d+&/;
 /** O mesmo endereço noutra largura; o que não passa pelo otimizador volta como veio. */
-export const naLargura = (src: string, w: number): string => src.replace(LARGURA_RE, `&w=${w}&`);
+const naLargura = (src: string, w: number): string => src.replace(LARGURA_RE, `&w=${w}&`);
 const LARGURAS = [384, 640, 828, 1200, 1920] as const;
 
 export function textoCru(c: Lista, campo: string): string {
