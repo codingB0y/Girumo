@@ -15,6 +15,9 @@ promessa fica como está, e passa a existir a rotina que a cumpre. Quem decide a
 data, e voltar para `active` limpa. Vale para os caminhos de hoje (o dono apaga a conta, o admin suspende uma ou várias), para
 os que vierem e para quem mexer por SQL. De `suspended` para `canceled` a data não anda: conta desde a primeira.
 
+Quem é o único dono de mais de uma loja encerra todas ao apagar a conta, e não só a que está aberta: sem o login, ninguém
+cancelaria a cobrança das outras. A loja que tem outro dono continua com ele.
+
 Cancelar a assinatura não encerra a loja: ela perde o plano e continua lá.
 
 Encerrar também não tira o acesso: quem ainda tem login entra e pode assinar de novo. Por isso **loja encerrada com um plano

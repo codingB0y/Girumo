@@ -17,14 +17,19 @@ type Pedido = { metodo: string; caminho: string; url: URL; corpo: string };
 type Rota = typeof import("./route");
 
 const LOJA = "11111111-1111-4111-8111-111111111111";
+const OUTRA_LOJA = "22222222-2222-4222-8222-222222222222";
 const DONO = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
 const GUARDA_ACESSOS = "rpc/keep_access_records";
+const LOJAS_DELE = "as lojas deste login";
+const OUTROS_DONOS = "os outros donos delas";
 
 const pedidos: Pedido[] = [];
 let falhaEm: string | null = null;
 let papel = "owner";
-let outroDono = false;
+let lojasDele = [LOJA];
+/** Destas, as que têm também outro dono. */
+let comOutroDono: string[] = [];
 let rota: Rota;
 
 function lerCorpo(req: IncomingMessage): Promise<string> {
@@ -42,7 +47,10 @@ const supabase = createServer(async (req, res) => {
   pedidos.push({ metodo: req.method ?? "", caminho, url, corpo });
   res.setHeader("Content-Type", "application/json");
 
-  if (caminho === falhaEm || `${req.method} ${caminho}` === falhaEm) {
+  // As duas perguntas sobre dono: as lojas deste login, e quem mais é dono delas.
+  const sobreDono = caminho === "memberships" && url.searchParams.get("role") === "eq.owner";
+  const oQue = !sobreDono ? caminho : url.searchParams.getAll("user_id").includes(`eq.${DONO}`) ? LOJAS_DELE : OUTROS_DONOS;
+  if (oQue === falhaEm || `${req.method} ${oQue}` === falhaEm) {
     res.statusCode = 500;
     res.end(JSON.stringify({ message: `falha em ${caminho}` }));
     return;
@@ -51,8 +59,8 @@ const supabase = createServer(async (req, res) => {
     res.end(JSON.stringify({ id: DONO, email: "dono@loja.test", aud: "authenticated", app_metadata: {}, user_metadata: {} }));
     return;
   }
-  if (caminho === "memberships" && url.searchParams.get("role") === "eq.owner") {
-    res.end(JSON.stringify(outroDono ? [{ user_id: "outro" }] : []));
+  if (sobreDono) {
+    res.end(JSON.stringify((oQue === LOJAS_DELE ? lojasDele : comOutroDono).map((tenant_id) => ({ tenant_id }))));
     return;
   }
   if (caminho === "memberships") {
@@ -94,7 +102,8 @@ beforeEach(() => {
   pedidos.length = 0;
   falhaEm = null;
   papel = "owner";
-  outroDono = false;
+  lojasDele = [LOJA];
+  comOutroDono = [];
 });
 
 function apagar(cookie = ""): Request {
@@ -112,6 +121,9 @@ test("DELETE do dono: encerra a loja (agendamentos e fila) antes de apagar o log
 
   const ordem = pedidos.map((p) => `${p.metodo} ${p.caminho}`);
   assert.deepEqual(ordem.slice(2), [
+    // De quais lojas só ela é dona.
+    "GET memberships",
+    "GET memberships",
     // As sessões caem com o login: os registros de acesso saem delas antes de tudo.
     `POST ${GUARDA_ACESSOS}`,
     "GET organizations",
@@ -125,7 +137,6 @@ test("DELETE do dono: encerra a loja (agendamentos e fila) antes de apagar o log
     "PATCH tenant_settings",
     "GET journey_whatsapp",
     `DELETE ${APAGA_LOGIN}`,
-    "GET memberships",
     "PATCH organizations",
   ]);
   const fim = pedidos.at(-1)!;
@@ -161,13 +172,35 @@ test("DELETE do dono: se encerrar a loja falha, o login fica e a resposta diz o 
   );
 });
 
-test("DELETE: se os registros de acesso não foram guardados, nada muda: nem o login, nem a cobrança, nem a loja", async (t) => {
+test("DELETE: sem saber de quais lojas ela é dona, ou sem guardar os registros de acesso, nada muda: nem o login, nem a cobrança, nem a loja", async (t) => {
   t.mock.method(console, "error", () => {});
   falhaEm = GUARDA_ACESSOS;
-  const res = await rota.DELETE(apagar());
-
-  assert.equal(res.status, 500);
+  assert.equal((await rota.DELETE(apagar())).status, 500);
   assert.deepEqual(pedidos.filter((p) => p.metodo !== "GET").map((p) => p.caminho), [GUARDA_ACESSOS]);
+
+  for (falhaEm of [LOJAS_DELE, OUTROS_DONOS]) {
+    pedidos.length = 0;
+    assert.equal((await rota.DELETE(apagar())).status, 500, falhaEm);
+    assert.equal(pedidos.some((p) => p.metodo !== "GET"), false, falhaEm);
+  }
+});
+
+const encerradas = () => pedidos.filter((p) => p.metodo === "DELETE" && p.caminho === "schedules").map((p) => p.url.searchParams.get("tenant_id"));
+const canceladas = () => pedidos.filter((p) => p.metodo === "PATCH" && p.caminho === "organizations").map((p) => p.url.searchParams.get("id"));
+
+test("DELETE de quem é dono de duas lojas: a outra também para de cobrar e encerra, senão ficaria sem ninguém para cancelar", async () => {
+  lojasDele = [LOJA, OUTRA_LOJA];
+  assert.equal((await rota.DELETE(apagar())).status, 200);
+  assert.deepEqual([encerradas(), canceladas()], [[`eq.${LOJA}`, `eq.${OUTRA_LOJA}`], [`eq.${LOJA}`, `eq.${OUTRA_LOJA}`]]);
+  assert.ok(pedidos.findLastIndex((p) => p.caminho === "schedules") < pedidos.findIndex((p) => p.caminho === APAGA_LOGIN), "o login saiu antes da segunda loja");
+
+  // A que tem outro dono segue com ele.
+  pedidos.length = 0;
+  comOutroDono = [OUTRA_LOJA];
+  assert.equal((await rota.DELETE(apagar())).status, 200);
+  assert.deepEqual([encerradas(), canceladas()], [[`eq.${LOJA}`], [`eq.${LOJA}`]]);
+  const outros = pedidos.filter((p) => p.caminho === "memberships").at(-1)!.url.searchParams;
+  assert.deepEqual([outros.getAll("user_id"), outros.get("accepted_at"), outros.get("tenant_id")], [["not.is.null", `neq.${DONO}`], "not.is.null", `in.(${LOJA},${OUTRA_LOJA})`]);
 });
 
 test("DELETE por um admin da Girumo no lugar da pessoa: o IP dele não vira acesso dela", async () => {
@@ -194,7 +227,7 @@ test("DELETE de quem não é dono: recusado, e a loja não muda", async () => {
 });
 
 test("DELETE de um dos donos: com outro dono na loja, ela continua ativa", async () => {
-  outroDono = true;
+  comOutroDono = [LOJA];
   assert.equal((await rota.DELETE(apagar())).status, 200);
   assert.equal(pedidos.some((p) => p.metodo === "PATCH" && p.caminho === "organizations"), false);
 });

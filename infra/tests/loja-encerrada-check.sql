@@ -160,9 +160,9 @@ begin
   if public.keep_access_records(c_loja, '{}', '203.0.113.11') <> 0 then raise exception 'FALHOU: sem login, guardou alguma coisa'; end if;
   -- O acesso de quem pede a exclusão agora, com o IP que a rota viu. IP que não é IP não entra.
   if public.keep_access_records(c_loja, array[c_dona], 'desconhecido') <> 0 then raise exception 'FALHOU: guardou IP inválido'; end if;
-  if public.keep_access_records(c_loja, array[c_dona], '203.0.113.11') <> 1
-     or not exists (select 1 from public.access_records where auth_user_id = c_dona and source = 'exclusao' and ip = '203.0.113.11' and accessed_at = now()) then
-    raise exception 'FALHOU: não guardou o acesso de quem pediu a exclusão';
+  v_n := public.keep_access_records(c_loja, array[c_dona], '203.0.113.11');
+  if v_n <> 1 or not exists (select 1 from public.access_records where auth_user_id = c_dona and source = 'exclusao' and ip = '203.0.113.11' and accessed_at = now()) then
+    raise exception 'FALHOU: não guardou o acesso de quem pediu a exclusão (%)', v_n;
   end if;
 end $$;
 

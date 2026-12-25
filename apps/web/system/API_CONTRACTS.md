@@ -763,4 +763,4 @@ nenhuma rota grava. Os 90 dias contam dela (`lib/encerramento/prazo.ts`).
   email }` · `401` · `500 { error: "falhou" }`. Avisa no sino do admin (`admin_alerts`, uma vez por loja e por semana) e por
   e-mail. A encerrada com um plano valendo só conta em `comPlano`: o aviso pede para reativar. Não apaga.
 - `DELETE /api/auth/account`: antes de tudo, copia os registros de acesso do login para `access_records` (6 meses), com o acesso
-  de agora. Se a cópia falhar, `500` e nada muda.
+  de agora. Se a cópia falhar, `500` e nada muda. Encerra a loja aberta e toda outra em que só este login é dono.

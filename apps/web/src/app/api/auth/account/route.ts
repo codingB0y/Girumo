@@ -213,6 +213,18 @@ export async function PATCH(req: Request) {
   }
 }
 
+/** As lojas em que só este login é dono, e não só a que está aberta: sem ele, ninguém mais cancela a cobrança delas. */
+async function lojasSoDele(authUserId: string): Promise<string[]> {
+  const donos = () =>
+    getSupabaseAdmin().from("memberships").select("tenant_id").eq("role", "owner").not("user_id", "is", null).not("accepted_at", "is", null);
+  const dele = await donos().eq("user_id", authUserId);
+  if (dele.error) throw new Error(dele.error.message);
+  const ids = dele.data.map((m) => m.tenant_id as string);
+  const outros = await donos().neq("user_id", authUserId).in("tenant_id", ids);
+  if (outros.error) throw new Error(outros.error.message);
+  return ids.filter((id) => !outros.data.some((o) => o.tenant_id === id));
+}
+
 export async function DELETE(req: Request) {
   const ctx = await getTenantContext(req);
   assertPermission(ctx.role, "account:delete");
@@ -221,19 +233,22 @@ export async function DELETE(req: Request) {
 
   // As sessões caem com o login, e com elas os registros de acesso que a lei manda guardar por 6 meses. Vem primeiro: sem a cópia,
   // nada muda. O acesso de agora entra também, menos quando é um admin da Girumo no lugar da pessoa: o IP seria o dele.
+  let semDono: string[];
   try {
+    semDono = await lojasSoDele(ctx.authUserId);
     const noLugarDaPessoa = req.headers.get("cookie")?.includes("dz_impersonate=");
     await guardarAcessos(ctx.tenantId, [ctx.authUserId], noLugarDaPessoa ? null : clientIpFromHeaders(req.headers));
   } catch (e) {
-    console.error(`[auth/account] loja ${ctx.tenantId}: não guardou os acessos: ${e instanceof Error ? e.message : String(e)}`);
+    console.error(`[auth/account] loja ${ctx.tenantId}: antes de apagar a conta: ${e instanceof Error ? e.message : String(e)}`);
     return NextResponse.json({ error: "Erro ao deletar conta. Tente de novo em alguns minutos." }, { status: 500 });
   }
 
   // O dono some junto com o único login que gerencia a cobrança (`billing:manage`
   // é só dele): antes, a loja para de cobrar e de postar. Se isso falhar, o login
   // fica — sem ele ninguém abre o portal para cancelar.
-  if (ctx.role === "owner") {
-    const encerrada = await encerrarLoja({ supabase, stripe: getStripe, tenantId: ctx.tenantId });
+  const lojas = new Set(ctx.role === "owner" ? [ctx.tenantId, ...semDono] : semDono);
+  for (const tenantId of lojas) {
+    const encerrada = await encerrarLoja({ supabase, stripe: getStripe, tenantId });
     if (encerrada.error !== null) {
       console.error("[auth/account] encerrar loja falhou:", encerrada.error);
       return NextResponse.json(
@@ -254,12 +269,12 @@ export async function DELETE(req: Request) {
   }
 
   // Sem dono a loja acabou, e nada mais sai dela para a Meta nem para o Google. A conta já foi: falhar aqui não a traz de volta.
-  if (ctx.role === "owner") {
-    const donos = await supabase.from("memberships").select("user_id").eq("tenant_id", ctx.tenantId).eq("role", "owner")
-      .not("user_id", "is", null).not("accepted_at", "is", null).neq("user_id", ctx.authUserId).limit(1);
-    const { error: erro } = donos.error || donos.data.length > 0 ? donos : await supabase.from("organizations").update({ status: "canceled" }).eq("id", ctx.tenantId);
-    if (erro) console.error(`[auth/account] loja ${ctx.tenantId}: não marcou como cancelada: ${erro.code || "sem código"}`);
-    esquecerJornada(ctx.tenantId);
+  for (const tenantId of lojas) {
+    if (semDono.includes(tenantId)) {
+      const { error: erro } = await supabase.from("organizations").update({ status: "canceled" }).eq("id", tenantId);
+      if (erro) console.error(`[auth/account] loja ${tenantId}: não marcou como cancelada: ${erro.code || "sem código"}`);
+    }
+    esquecerJornada(tenantId);
   }
 
   return NextResponse.json({ ok: true });
