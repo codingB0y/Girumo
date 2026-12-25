@@ -15,6 +15,7 @@ import {
   tipoDaFalhaDeLogin,
 } from "@/lib/auth/erros-do-auth";
 import { revokeSessions } from "@/lib/auth/session-revocation-store";
+import { clientIpFromHeaders } from "@/lib/legal-acceptance";
 import { MINIMO_DA_SENHA, MINIMO_DO_NOME } from "@/lib/painel/conta";
 
 export const runtime = "nodejs";
@@ -218,6 +219,16 @@ export async function DELETE(req: Request) {
 
   const supabase = getSupabaseAdmin();
 
+  // As sessões caem com o login, e com elas os registros de acesso que a lei manda guardar por 6 meses. Vem primeiro: sem a cópia,
+  // nada muda. O acesso de agora entra também, menos quando é um admin da Girumo no lugar da pessoa: o IP seria o dele.
+  try {
+    const noLugarDaPessoa = req.headers.get("cookie")?.includes("dz_impersonate=");
+    await guardarAcessos(ctx.tenantId, [ctx.authUserId], noLugarDaPessoa ? null : clientIpFromHeaders(req.headers));
+  } catch (e) {
+    console.error(`[auth/account] loja ${ctx.tenantId}: não guardou os acessos: ${e instanceof Error ? e.message : String(e)}`);
+    return NextResponse.json({ error: "Erro ao deletar conta. Tente de novo em alguns minutos." }, { status: 500 });
+  }
+
   // O dono some junto com o único login que gerencia a cobrança (`billing:manage`
   // é só dele): antes, a loja para de cobrar e de postar. Se isso falhar, o login
   // fica — sem ele ninguém abre o portal para cancelar.
@@ -233,14 +244,6 @@ export async function DELETE(req: Request) {
         { status: 502 },
       );
     }
-  }
-
-  // As sessões caem com o login, e com elas os registros de acesso que a lei manda guardar por 6 meses. Sem a cópia, o login fica.
-  try {
-    await guardarAcessos(ctx.tenantId, [ctx.authUserId]);
-  } catch (e) {
-    console.error(`[auth/account] loja ${ctx.tenantId}: não guardou os acessos: ${e instanceof Error ? e.message : String(e)}`);
-    return NextResponse.json({ error: "Erro ao deletar conta. Tente de novo em alguns minutos." }, { status: 500 });
   }
 
   // Apaga o login; memberships e users caem junto pela FK. A organização e os dados da loja ficam até a exclusão

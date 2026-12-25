@@ -1,6 +1,6 @@
 # Exclusão de loja encerrada: cumprir os 90 dias da política — design
 
-**Data:** 25/12/2026 · **Status:** em construção, em dois PRs (data e aviso; exclusão e tela).
+**Data:** 25/12/2026 · **Status:** em construção, em três PRs (data e aviso; exclusão; tela e chave).
 
 ## Pedido
 
@@ -17,14 +17,21 @@ os que vierem e para quem mexer por SQL. De `suspended` para `canceled` a data n
 
 Cancelar a assinatura não encerra a loja: ela perde o plano e continua lá.
 
+Encerrar também não tira o acesso: quem ainda tem login entra e pode assinar de novo. Por isso **loja encerrada com um plano
+valendo não é apagada**, nem pelo botão nem pela rotina, e o aviso dela pede para reativar. Se é para apagar mesmo assim,
+suspende-se a loja antes, o que cancela o plano. A assinatura nova não reativa sozinha: desfaria uma suspensão por abuso.
+
 | Dia | O que acontece |
 |---|---|
 | 0 | `closed_at` |
 | 60 | a loja entra em "Vencem em até 30 dias", o admin é avisado (e de novo a cada semana) e o botão de apagar já funciona |
-| 87 | com a chave ligada, a rotina apaga (três dias de folga para um parceiro fora do ar) |
+| 87 | com a chave ligada, a rotina apaga a loja que o dono encerrou (três dias de folga para um parceiro fora do ar) |
 | 90 | venceu: aviso novo na hora, mais grave, e outro a cada semana, até apagar |
 
 O botão vale antes do dia 90 porque a promessa é **em até** 90 dias: só depois do prazo seria tarde.
+
+A loja suspensa nunca sai sozinha, nem com a chave ligada: quem a tirou do ar fomos nós, e ela pode voltar. Para ela o toque é
+sempre de uma pessoa.
 
 ## O que a rotina faz
 
@@ -41,8 +48,8 @@ confirmação, e fica gravado quem ligou e quando. Linha ausente ou erro de leit
 Um caminho só (`src/lib/encerramento/apagar-loja.ts`), usado pela tela nova, pelo "Excluir" da ficha da loja e pela rotina com
 a chave ligada. A exclusão em massa sai: cada loja pede o nome dela. A ordem, com cada passo repetível:
 
-1. Confere o nome digitado no servidor e recusa a loja dona do catálogo de planos (`plans`): sem ela os planos da plataforma
-   cairiam juntos.
+1. Confere o nome digitado no servidor. Recusa a loja com um plano valendo e a loja dona do catálogo de planos (`plans`): sem
+   ela os planos da plataforma cairiam juntos.
 2. Recusa se o banco tiver tabela com `tenant_id` sem destino declarado em `destinos.ts`.
 3. `encerrarLoja`. Se o número oficial do WhatsApp não saiu, para. Se saiu há menos de um dia, também: a linha dele em
    `journey_whatsapp` é o único jeito de achar uma conta que termine de nascer no parceiro, e é o cron da Jornada que a solta.
@@ -50,10 +57,11 @@ a chave ligada. A exclusão em massa sai: cada loja pede o nome dela. A ordem, c
    Yampi, Bling e o domínio na Vercel são por melhor esforço, como já é ao desconectar.
 5. Abre a linha do registro, com a contagem.
 6. Copia os registros de acesso das pessoas da loja.
-7. Apaga os arquivos dela, nos dois buckets.
-8. Apaga os logins que só serviam a esta loja. Quem participa de outra loja, e quem administra a plataforma, fica.
-9. Apaga o que a FK não leva e as tabelas grandes, uma por vez (o PostgREST corta cada comando em 8 s), e por fim a loja: o
-   resto cai pela FK.
+7. Apaga os logins que só serviam a esta loja. Quem participa de outra loja, quem foi convidado para outra e quem administra a
+   plataforma, fica.
+8. Apaga os arquivos dela, em qualquer bucket do Supabase e no Cloudflare R2, se ligado.
+9. Apaga cada tabela com linha dela, em lotes e na ordem declarada, e por fim a loja. Não basta apagar a loja e deixar o resto
+   cair pela FK: quatro tabelas não têm FK, três têm sem cascata, e o PostgREST corta cada comando em 8 s.
 10. Conta de novo. Só fecha o registro se não sobrou nada.
 
 Parou no meio: a loja continua na lista, e tocar de novo segue de onde parou.
@@ -68,8 +76,13 @@ Parou no meio: a loja continua na lista, e tocar de novo segue de onde parou.
 | A palavra do endereço da bio, sem ligação com a loja | `bio_slugs` | sempre: o endereço nunca vai para outra loja (decisão de 19/10/2026) |
 
 O único lugar com IP e hora é a sessão do Supabase e o aceite dos termos, e os dois somem junto com o login. Por isso a cópia
-acontece também quando o dono apaga a própria conta, e não só ao apagar a loja. Registro de acesso com mais de 6 meses
-aparece na tela com um botão para apagar; com a chave ligada, a rotina apaga.
+acontece também quando o dono apaga a própria conta, e não só ao apagar a loja. Nesse caso entra ainda o acesso daquele
+momento. Fica de fora a sessão que só o nosso servidor abriu (login por senha que o navegador ainda não renovou): o IP dela é o
+nosso. Registro de acesso com mais de 6 meses aparece na tela com um botão para apagar; com a chave ligada, a rotina apaga.
+
+**Limite de hoje:** a cópia só alcança a sessão aberta. "Sair" e trocar a senha encerram as sessões da pessoa, e os acessos de
+antes já não existem quando a loja é apagada. Guardar os 6 meses por inteiro pede gravar cada login na hora, o que fica fora
+daqui.
 
 ## Lojas sem dono
 

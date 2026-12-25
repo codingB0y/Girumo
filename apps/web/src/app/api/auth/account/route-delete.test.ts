@@ -97,10 +97,10 @@ beforeEach(() => {
   outroDono = false;
 });
 
-function apagar(): Request {
+function apagar(cookie = ""): Request {
   return new Request("http://localhost/api/auth/account", {
     method: "DELETE",
-    headers: { authorization: "Bearer token-do-dono" },
+    headers: { authorization: "Bearer token-do-dono", "x-forwarded-for": "203.0.113.7, 10.0.0.1", ...(cookie && { cookie }) },
   });
 }
 
@@ -112,6 +112,8 @@ test("DELETE do dono: encerra a loja (agendamentos e fila) antes de apagar o log
 
   const ordem = pedidos.map((p) => `${p.metodo} ${p.caminho}`);
   assert.deepEqual(ordem.slice(2), [
+    // As sessões caem com o login: os registros de acesso saem delas antes de tudo.
+    `POST ${GUARDA_ACESSOS}`,
     "GET organizations",
     "DELETE schedules",
     "PATCH engine_commands",
@@ -122,15 +124,13 @@ test("DELETE do dono: encerra a loja (agendamentos e fila) antes de apagar o log
     "GET meta_ads_connections",
     "PATCH tenant_settings",
     "GET journey_whatsapp",
-    // As sessões caem com o login: os registros de acesso saem delas antes.
-    `POST ${GUARDA_ACESSOS}`,
     `DELETE ${APAGA_LOGIN}`,
     "GET memberships",
     "PATCH organizations",
   ]);
   const fim = pedidos.at(-1)!;
   assert.deepEqual([fim.url.searchParams.get("id"), JSON.parse(fim.corpo)], [`eq.${LOJA}`, { status: "canceled" }]);
-  assert.deepEqual(JSON.parse(pedidos.find((p) => p.caminho === GUARDA_ACESSOS)!.corpo), { p_tenant: LOJA, p_users: [DONO] });
+  assert.deepEqual(JSON.parse(pedidos.find((p) => p.caminho === GUARDA_ACESSOS)!.corpo), { p_tenant: LOJA, p_users: [DONO], p_ip: "203.0.113.7" });
   // A loja encerrada é a de quem pediu, não outra.
   for (const p of pedidos.filter((x) => x.caminho === "schedules" || x.caminho === "engine_commands")) {
     assert.equal(p.url.searchParams.get("tenant_id"), `eq.${LOJA}`);
@@ -161,14 +161,18 @@ test("DELETE do dono: se encerrar a loja falha, o login fica e a resposta diz o 
   );
 });
 
-test("DELETE: se os registros de acesso não foram guardados, o login fica", async (t) => {
+test("DELETE: se os registros de acesso não foram guardados, nada muda: nem o login, nem a cobrança, nem a loja", async (t) => {
   t.mock.method(console, "error", () => {});
   falhaEm = GUARDA_ACESSOS;
   const res = await rota.DELETE(apagar());
 
   assert.equal(res.status, 500);
-  assert.equal(pedidos.some((p) => p.caminho === APAGA_LOGIN), false, "apagou o login sem guardar os acessos");
-  assert.equal(pedidos.some((p) => p.metodo === "PATCH" && p.caminho === "organizations"), false);
+  assert.deepEqual(pedidos.filter((p) => p.metodo !== "GET").map((p) => p.caminho), [GUARDA_ACESSOS]);
+});
+
+test("DELETE por um admin da Girumo no lugar da pessoa: o IP dele não vira acesso dela", async () => {
+  assert.equal((await rota.DELETE(apagar("outro=1; dz_impersonate=assinado"))).status, 200);
+  assert.equal(JSON.parse(pedidos.find((p) => p.caminho === GUARDA_ACESSOS)!.corpo).p_ip, null);
 });
 
 test("DELETE do dono: o login não saiu, ou a loja não gravou o fim: a loja fica ativa, e a exclusão não volta atrás", async (t) => {

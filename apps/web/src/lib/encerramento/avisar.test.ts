@@ -16,7 +16,7 @@ const loja = (n: number, encerradaHaDias: number, suspensa = false): LojaEncerra
 });
 
 /** O banco de mentira guarda pelo código, como a chave primária: o repetido não conta. */
-function bancada(lojas: LojaEncerrada[], email: () => Promise<boolean> = async () => true) {
+function bancada(lojas: LojaEncerrada[], { email = async () => {}, comPlano = [] as string[] } = {}) {
   const sino = new Map<string, AvisoAoAdmin>();
   const emails: [number, number][] = [];
   const limites: Date[] = [];
@@ -27,14 +27,15 @@ function bancada(lojas: LojaEncerrada[], email: () => Promise<boolean> = async (
         limites.push(limite);
         return lojas.filter((l) => l.encerradaEm <= limite);
       },
+      temPlano: async (id: string) => comPlano.includes(id),
       gravar: async (avisos: AvisoAoAdmin[]) => {
-        const novos = avisos.filter((a) => !sino.has(a.id));
-        for (const a of novos) sino.set(a.id, a);
-        return novos.length;
+        const antes = sino.size;
+        for (const a of avisos) if (!sino.has(a.id)) sino.set(a.id, a);
+        return sino.size - antes;
       },
       email: async (vencidas: number, aVencer: number) => {
         emails.push([vencidas, aVencer]);
-        return email();
+        await email();
       },
     },
   };
@@ -42,7 +43,7 @@ function bancada(lojas: LojaEncerrada[], email: () => Promise<boolean> = async (
 
 test("avisa de quem venceu e de quem vence em até 30 dias, e deixa o resto quieto", async () => {
   const b = bancada([loja(1, 95), loja(2, 60, true), loja(3, 59)]);
-  assert.deepEqual(await avisarPrazos(AGORA, b.deps), { vencidas: 1, aVencer: 1, avisosNovos: 2, email: true });
+  assert.deepEqual(await avisarPrazos(AGORA, b.deps), { vencidas: 1, aVencer: 1, comPlano: 0, avisosNovos: 2, email: true });
   assert.equal(b.limites[0].toISOString(), somarDias(AGORA, -60).toISOString());
 
   const [vencida, aVencer] = [...b.sino.values()];
@@ -61,30 +62,59 @@ test("avisa de quem venceu e de quem vence em até 30 dias, e deixa o resto quie
 test("rodar de novo no mesmo dia não repete o aviso nem o e-mail; na outra semana, repete", async () => {
   const b = bancada([loja(1, 91)]);
   await avisarPrazos(AGORA, b.deps);
-  assert.deepEqual(await avisarPrazos(somarDias(AGORA, 1), b.deps), { vencidas: 1, aVencer: 0, avisosNovos: 0, email: false });
+  assert.deepEqual(await avisarPrazos(somarDias(AGORA, 1), b.deps), { vencidas: 1, aVencer: 0, comPlano: 0, avisosNovos: 0, email: false });
   assert.equal(b.emails.length, 1);
   assert.equal((await avisarPrazos(somarDias(AGORA, 7), b.deps)).avisosNovos, 1);
   assert.equal(b.emails.length, 2);
 });
 
-test("a loja que vence entre uma rodada e outra ganha um aviso novo na hora", async () => {
-  const b = bancada([loja(1, 89)]);
-  assert.equal((await avisarPrazos(AGORA, b.deps)).aVencer, 1);
-  assert.deepEqual(await avisarPrazos(somarDias(AGORA, 1), b.deps), { vencidas: 1, aVencer: 0, avisosNovos: 1, email: true });
+test("a loja que vence ganha um aviso novo na hora, mesmo já avisada em toda semana de antes", async () => {
+  const b = bancada([loja(1, 60)]);
+  for (let dia = 0; dia < 30; dia += 1) assert.equal((await avisarPrazos(somarDias(AGORA, dia), b.deps)).aVencer, 1);
+  assert.equal(b.sino.size, 5);
+  assert.deepEqual(await avisarPrazos(somarDias(AGORA, 30), b.deps), { vencidas: 1, aVencer: 0, comPlano: 0, avisosNovos: 1, email: true });
+});
+
+test("duas lojas no mesmo instante são dois avisos, e a reativada que encerra de novo ganha outro", async () => {
+  const b = bancada([loja(1, 95), loja(2, 95)]);
+  assert.equal((await avisarPrazos(AGORA, b.deps)).avisosNovos, 2);
+  const deNovo = { ...b.deps, lojas: async () => [loja(1, 94)] };
+  assert.equal((await avisarPrazos(AGORA, deNovo)).avisosNovos, 1);
+});
+
+test("o dia do prazo é o de Brasília", async () => {
+  const b = bancada([{ ...loja(1, 95), encerradaEm: new Date("2026-09-26T01:30:00.000Z") }]);
+  await avisarPrazos(AGORA, b.deps);
+  assert.match([...b.sino.values()][0].message, /até 24\/12\/2026\./);
+});
+
+test("a encerrada que voltou a assinar pede para reativar, e não entra na conta do que é para apagar", async () => {
+  const b = bancada([loja(1, 95, true)], { comPlano: [loja(1, 95).id] });
+  assert.deepEqual(await avisarPrazos(AGORA, b.deps), { vencidas: 0, aVencer: 0, comPlano: 1, avisosNovos: 1, email: false });
+  const [aviso] = [...b.sino.values()];
+  assert.deepEqual([aviso.severity, aviso.title], ["warning", "Loja suspensa está com um plano valendo"]);
+  assert.match(aviso.message, /reative a loja/);
+  assert.equal(b.emails.length, 0);
+
+  // Perdeu o plano de novo: volta ao aviso do prazo no mesmo dia.
+  const semPlano = { ...b.deps, temPlano: async () => false };
+  assert.deepEqual(await avisarPrazos(AGORA, semPlano), { vencidas: 1, aVencer: 0, comPlano: 0, avisosNovos: 1, email: true });
 });
 
 test("o e-mail que falha não derruba o aviso", async (t) => {
   const erros = t.mock.method(console, "error", () => {});
-  const b = bancada([loja(1, 91)], async () => {
-    throw new Error("RESEND_API_KEY não configurada.");
+  const b = bancada([loja(1, 91)], {
+    email: async () => {
+      throw new Error("RESEND_API_KEY não configurada.");
+    },
   });
-  assert.deepEqual(await avisarPrazos(AGORA, b.deps), { vencidas: 1, aVencer: 0, avisosNovos: 1, email: false });
+  assert.deepEqual(await avisarPrazos(AGORA, b.deps), { vencidas: 1, aVencer: 0, comPlano: 0, avisosNovos: 1, email: false });
   assert.equal(erros.mock.callCount(), 1);
 });
 
 test("sem loja na janela, não sai e-mail", async () => {
   const b = bancada([loja(1, 10)]);
-  assert.deepEqual(await avisarPrazos(AGORA, b.deps), { vencidas: 0, aVencer: 0, avisosNovos: 0, email: false });
+  assert.deepEqual(await avisarPrazos(AGORA, b.deps), { vencidas: 0, aVencer: 0, comPlano: 0, avisosNovos: 0, email: false });
   assert.equal(b.emails.length, 0);
 });
 

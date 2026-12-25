@@ -2,9 +2,10 @@
 --
 -- O gate de drift não vê ACL, trigger nem corpo de função. Tudo o que escreve fica entre begin e rollback, em lojas e logins
 -- falsos. Sem erro, a última linha traz `r`. Dado inventado.
--- A exclusão de ponta a ponta mora em apps/web/src/lib/encerramento/apagar-loja.integration.test.ts.
 
 begin;
+-- O banco dos testes é UTC, e os de verdade também: fora dele aparece a conta de fuso esquecida.
+set local timezone = 'America/Sao_Paulo';
 
 insert into auth.users (id, email) values
   ('e2000000-0000-4000-8000-000000000001', 'dona@loja-encerrada.invalid'),
@@ -12,7 +13,9 @@ insert into auth.users (id, email) values
   ('e2000000-0000-4000-8000-000000000003', 'duas-lojas@loja-encerrada.invalid'),
   ('e2000000-0000-4000-8000-000000000004', 'plataforma@loja-encerrada.invalid'),
   ('e2000000-0000-4000-8000-000000000005', 'criou-e-saiu@loja-encerrada.invalid'),
-  ('e2000000-0000-4000-8000-000000000006', 'criou-as-duas@loja-encerrada.invalid');
+  ('e2000000-0000-4000-8000-000000000006', 'criou-as-duas@loja-encerrada.invalid'),
+  ('e2000000-0000-4000-8000-000000000007', 'convidada@loja-encerrada.invalid'),
+  ('e2000000-0000-4000-8000-000000000008', 'cadastro-na-outra@loja-encerrada.invalid');
 
 insert into public.organizations (id, tenant_id, name, slug, created_by) values
   ('e1000000-0000-4000-8000-0000000000a1', 'e1000000-0000-4000-8000-0000000000a1', 'Loja Exemplo', 'check-encerrada-a1', 'e2000000-0000-4000-8000-000000000005'),
@@ -41,14 +44,14 @@ begin
       if not has_table_privilege('service_role', v_nome, v_p) then raise exception 'FALHOU: service_role sem % em %', v_p, v_nome; end if;
     end loop;
   end loop;
-  if has_table_privilege('service_role', 'public.store_deletions', 'DELETE') then
+  if has_table_privilege('service_role', 'public.store_deletions', 'DELETE') or has_table_privilege('service_role', 'public.store_deletions', 'TRUNCATE') then
     raise exception 'FALHOU: o servidor apaga a prova da exclusão';
   end if;
   if not has_table_privilege('service_role', 'public.access_records', 'DELETE') then
     raise exception 'FALHOU: o servidor não apaga registro de acesso vencido';
   end if;
   foreach v_nome in array array['public.store_contents(uuid[])', 'public.store_file_paths(uuid)', 'public.store_only_logins(uuid)',
-                                'public.keep_access_records(uuid,uuid[])'] loop
+                                'public.keep_access_records(uuid,uuid[],text)'] loop
     if has_function_privilege('anon', v_nome, 'EXECUTE') or has_function_privilege('authenticated', v_nome, 'EXECUTE') then
       raise exception 'FALHOU: anon ou authenticated executa %', v_nome;
     end if;
@@ -94,15 +97,19 @@ begin
 end $$;
 
 -- Quem sai com a loja: só quem não serve a mais nada.
-insert into public.memberships (tenant_id, user_id, role, accepted_at) values
-  ('e1000000-0000-4000-8000-0000000000a1', 'e2000000-0000-4000-8000-000000000001', 'owner', now()),
-  ('e1000000-0000-4000-8000-0000000000a1', 'e2000000-0000-4000-8000-000000000003', 'seller', now()),
-  ('e1000000-0000-4000-8000-0000000000a1', 'e2000000-0000-4000-8000-000000000004', 'admin', now()),
-  ('e1000000-0000-4000-8000-0000000000a1', 'e2000000-0000-4000-8000-000000000006', 'admin', now()),
-  -- Convite ainda não aceito também conta como outra loja.
-  ('e1000000-0000-4000-8000-0000000000a2', 'e2000000-0000-4000-8000-000000000003', 'seller', null);
+insert into public.memberships (tenant_id, user_id, invited_email, role, accepted_at) values
+  ('e1000000-0000-4000-8000-0000000000a1', 'e2000000-0000-4000-8000-000000000001', null, 'owner', now()),
+  ('e1000000-0000-4000-8000-0000000000a1', 'e2000000-0000-4000-8000-000000000003', null, 'seller', now()),
+  ('e1000000-0000-4000-8000-0000000000a1', 'e2000000-0000-4000-8000-000000000004', null, 'admin', now()),
+  ('e1000000-0000-4000-8000-0000000000a1', 'e2000000-0000-4000-8000-000000000006', null, 'admin', now()),
+  ('e1000000-0000-4000-8000-0000000000a1', 'e2000000-0000-4000-8000-000000000007', null, 'seller', now()),
+  ('e1000000-0000-4000-8000-0000000000a1', 'e2000000-0000-4000-8000-000000000008', null, 'seller', now()),
+  ('e1000000-0000-4000-8000-0000000000a2', 'e2000000-0000-4000-8000-000000000003', null, 'seller', now()),
+  -- O convite de outra loja, como o app grava: só o e-mail, sem login, até a pessoa aceitar.
+  ('e1000000-0000-4000-8000-0000000000a2', null, 'Convidada@Loja-Encerrada.invalid', 'seller', null);
 insert into public.users (tenant_id, auth_user_id, email) values
-  ('e1000000-0000-4000-8000-0000000000a1', 'e2000000-0000-4000-8000-000000000002', 'vendedora@loja-encerrada.invalid');
+  ('e1000000-0000-4000-8000-0000000000a1', 'e2000000-0000-4000-8000-000000000002', 'vendedora@loja-encerrada.invalid'),
+  ('e1000000-0000-4000-8000-0000000000a2', 'e2000000-0000-4000-8000-000000000008', 'cadastro-na-outra@loja-encerrada.invalid');
 insert into public.platform_admins (auth_user_id, email) values
   ('e2000000-0000-4000-8000-000000000004', 'plataforma@loja-encerrada.invalid');
 
@@ -118,12 +125,15 @@ begin
 end $$;
 
 -- Registros de acesso: a hora é a da última renovação, só os últimos 6 meses, e repetir não duplica.
-insert into auth.sessions (id, user_id, created_at, refreshed_at, ip) values
-  (gen_random_uuid(), 'e2000000-0000-4000-8000-000000000001', now() - interval '300 days', (now() - interval '10 days') at time zone 'utc', '203.0.113.7'),
-  (gen_random_uuid(), 'e2000000-0000-4000-8000-000000000001', now() - interval '20 days', null, '203.0.113.8'),
-  (gen_random_uuid(), 'e2000000-0000-4000-8000-000000000001', now() - interval '300 days', null, '203.0.113.9'),
-  (gen_random_uuid(), 'e2000000-0000-4000-8000-000000000001', now() - interval '30 days', null, null),
-  (gen_random_uuid(), 'e2000000-0000-4000-8000-000000000003', now() - interval '5 days', null, '203.0.113.10');
+insert into auth.sessions (id, user_id, created_at, refreshed_at, ip, user_agent) values
+  (gen_random_uuid(), 'e2000000-0000-4000-8000-000000000001', now() - interval '300 days', (now() - interval '10 days') at time zone 'utc', '203.0.113.7', 'node'),
+  (gen_random_uuid(), 'e2000000-0000-4000-8000-000000000001', now() - interval '20 days', null, '203.0.113.8', 'Mozilla/5.0'),
+  (gen_random_uuid(), 'e2000000-0000-4000-8000-000000000001', now() - interval '5 months 25 days', null, '203.0.113.6', null),
+  (gen_random_uuid(), 'e2000000-0000-4000-8000-000000000001', now() - interval '6 months 5 days', null, '203.0.113.9', null),
+  (gen_random_uuid(), 'e2000000-0000-4000-8000-000000000001', now() - interval '30 days', null, null, null),
+  -- Login por senha que ninguém renovou: o IP é o do nosso servidor.
+  (gen_random_uuid(), 'e2000000-0000-4000-8000-000000000001', now() - interval '1 day', null, '198.51.100.1', 'node'),
+  (gen_random_uuid(), 'e2000000-0000-4000-8000-000000000003', now() - interval '5 days', null, '203.0.113.10', null);
 insert into public.legal_acceptances (auth_user_id, tenant_id, document, version, ip, accepted_at) values
   ('e2000000-0000-4000-8000-000000000001', 'e1000000-0000-4000-8000-0000000000a1', 'terms', 'check-1', '2001:db8::1', now() - interval '3 days'),
   ('e2000000-0000-4000-8000-000000000001', 'e1000000-0000-4000-8000-0000000000a1', 'privacy', 'check-1', '2001:db8::1', now() - interval '3 days'),
@@ -137,17 +147,23 @@ declare
   v_lista text;
 begin
   v_n := public.keep_access_records(c_loja, array[c_dona]);
-  if v_n <> 3 then raise exception 'FALHOU: guardou % acessos, eram 3', v_n; end if;
-  select string_agg(host(ip) || ' ' || source || ' ' || extract(day from now() - accessed_at), ', ' order by accessed_at)
+  if v_n <> 4 then raise exception 'FALHOU: guardou % acessos, eram 4', v_n; end if;
+  select string_agg(host(ip) || ' ' || source || ' ' || case when accessed_at = now() - interval '5 months 25 days' then 'antigo' else (extract(epoch from now() - accessed_at) / 86400)::numeric(6, 2)::text end, ', ' order by accessed_at)
     into v_lista from public.access_records where tenant_id = c_loja and auth_user_id = c_dona;
-  if v_lista is distinct from '203.0.113.8 sessao 20, 203.0.113.7 sessao 10, 2001:db8::1 aceite 3' then
+  if v_lista is distinct from '203.0.113.6 sessao antigo, 203.0.113.8 sessao 20.00, 203.0.113.7 sessao 10.00, 2001:db8::1 aceite 3.00' then
     raise exception 'FALHOU: acessos guardados: %', v_lista;
   end if;
   if exists (select 1 from public.access_records where auth_user_id <> c_dona and tenant_id = c_loja) then
     raise exception 'FALHOU: guardou acesso de quem não foi pedido';
   end if;
   if public.keep_access_records(c_loja, array[c_dona]) <> 0 then raise exception 'FALHOU: repetir duplicou'; end if;
-  if public.keep_access_records(c_loja, '{}') <> 0 then raise exception 'FALHOU: sem login, guardou alguma coisa'; end if;
+  if public.keep_access_records(c_loja, '{}', '203.0.113.11') <> 0 then raise exception 'FALHOU: sem login, guardou alguma coisa'; end if;
+  -- O acesso de quem pede a exclusão agora, com o IP que a rota viu. IP que não é IP não entra.
+  if public.keep_access_records(c_loja, array[c_dona], 'desconhecido') <> 0 then raise exception 'FALHOU: guardou IP inválido'; end if;
+  if public.keep_access_records(c_loja, array[c_dona], '203.0.113.11') <> 1
+     or not exists (select 1 from public.access_records where auth_user_id = c_dona and source = 'exclusao' and ip = '203.0.113.11' and accessed_at = now()) then
+    raise exception 'FALHOU: não guardou o acesso de quem pediu a exclusão';
+  end if;
 end $$;
 
 -- O que a loja guarda: toda tabela com tenant_id, inclusive as que nascerem depois, e só o que é dela.
@@ -155,7 +171,10 @@ insert into storage.objects (bucket_id, name, metadata) values
   ('uploads', 'e1000000-0000-4000-8000-0000000000a1/media/foto.jpg', '{"size": 100}'),
   ('recuperar-depoimentos', 'e1000000-0000-4000-8000-0000000000a1/a/b/print.png', '{"size": 20}'),
   ('uploads', 'e1000000-0000-4000-8000-0000000000a2/media/foto.jpg', '{"size": 7}'),
-  ('uploads', 'e1000000-0000-4000-8000-0000000000a1-outra/media/foto.jpg', '{"size": 7}');
+  ('uploads', 'e1000000-0000-4000-8000-0000000000a1-outra/media/foto.jpg', '{"size": 7}'),
+  -- A policy de uploads aceita o código da loja de qualquer jeito que o Postgres leia como uuid.
+  ('uploads', 'E1000000-0000-4000-8000-0000000000A1/x/maiuscula.jpg', '{"size": 3}'),
+  ('uploads', 'e10000000000400080000000000000a1/y/sem-hifen.jpg', '{"size": 4}');
 create table public.check_tabela_nova (tenant_id uuid not null);
 insert into public.check_tabela_nova values ('e1000000-0000-4000-8000-0000000000a1'), ('e1000000-0000-4000-8000-0000000000a1');
 
@@ -177,18 +196,18 @@ begin
     raise exception 'FALHOU: faltou tabela na lista';
   end if;
   if (v_dela -> 'rows' ->> 'check_tabela_nova')::integer is distinct from 2
-     or (v_dela -> 'rows' ->> 'memberships')::integer is distinct from 4
-     or (v_dela -> 'rows' ->> 'access_records')::integer is distinct from 3 then
+     or (v_dela -> 'rows' ->> 'memberships')::integer is distinct from 6
+     or (v_dela -> 'rows' ->> 'access_records')::integer is distinct from 5 then
     raise exception 'FALHOU: contagem da loja: %', v_dela -> 'rows';
   end if;
-  if v_dela - 'rows' is distinct from '{"files": 2, "bytes": 120, "logins": 3}'::jsonb then
+  if v_dela - 'rows' is distinct from '{"files": 4, "bytes": 127, "logins": 3}'::jsonb then
     raise exception 'FALHOU: arquivos e logins da loja: %', v_dela - 'rows';
   end if;
   if (v_tudo -> 'stores' -> c_vizinha::text -> 'rows') ? 'check_tabela_nova' or (v_tudo -> 'stores' -> c_vizinha::text ->> 'files') <> '1' then
     raise exception 'FALHOU: a vizinha levou o que não é dela';
   end if;
-  if (select string_agg(bucket_id || ':' || split_part(name, '/', 2), ' ' order by bucket_id) from public.store_file_paths(c_loja))
-     is distinct from 'recuperar-depoimentos:a uploads:media' then
+  if (select string_agg(bucket_id || ':' || split_part(name, '/', 2), ' ' order by bucket_id, split_part(name, '/', 2)) from public.store_file_paths(c_loja))
+     is distinct from 'recuperar-depoimentos:a uploads:media uploads:x uploads:y' then
     raise exception 'FALHOU: caminhos dos arquivos da loja';
   end if;
 end $$;

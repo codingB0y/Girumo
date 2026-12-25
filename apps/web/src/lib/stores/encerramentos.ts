@@ -48,11 +48,11 @@ export async function gravarAvisosAoAdmin(avisos: AvisoAoAdmin[]): Promise<numbe
 }
 
 /**
- * Copia IP, data e hora dos acessos dos últimos 6 meses destes logins (Marco Civil, art. 15). Sempre ANTES de apagar o
- * login: as sessões e o aceite dos termos, que são onde isso mora, caem junto com ele.
+ * Copia IP, data e hora dos acessos dos últimos 6 meses destes logins (Marco Civil, art. 15): o que as sessões abertas e o
+ * aceite dos termos ainda têm. Sempre ANTES de apagar o login, que leva os dois. `ip`: o de quem pede a exclusão agora.
  */
-export async function guardarAcessos(tenantId: string, logins: string[]): Promise<number> {
-  const { data, error } = await getSupabaseAdmin().rpc("keep_access_records", { p_tenant: tenantId, p_users: logins });
+export async function guardarAcessos(tenantId: string, logins: string[], ip: string | null = null): Promise<number> {
+  const { data, error } = await getSupabaseAdmin().rpc("keep_access_records", { p_tenant: tenantId, p_users: logins, p_ip: ip });
   if (error) throw new Error(`keep_access_records: ${error.message}`);
   return data as number;
 }

@@ -37,8 +37,9 @@ create or replace trigger organizations_closed_at
   before insert or update of status, closed_at on public.organizations
   for each row execute function public.organizations_closed_at();
 
+-- As que já estavam encerradas: a da suspensão ou, sem ela, a última mudança na loja, que é o mais perto que o banco tem.
 update public.organizations
-   set closed_at = coalesce(suspended_at, now())
+   set closed_at = coalesce(suspended_at, updated_at)
  where status <> 'active' and closed_at is null;
 
 -- 2) O que fica depois da loja ------------------------------------------------------------------------------------
@@ -50,7 +51,7 @@ create table if not exists public.access_records (
   auth_user_id uuid not null,
   ip inet not null,
   accessed_at timestamptz not null,
-  source text not null check (source in ('sessao', 'aceite')),
+  source text not null,                           -- sessao, aceite ou exclusao: quem escreve é só keep_access_records
   created_at timestamptz not null default now(),
   unique (auth_user_id, accessed_at, ip, source)
 );
@@ -120,7 +121,7 @@ begin
              case n.nspname when 'public' then c.relname::text else n.nspname || '.' || c.relname end as nome
         from pg_catalog.pg_class c
         join pg_catalog.pg_namespace n on n.oid = c.relnamespace
-        join pg_catalog.pg_attribute a on a.attrelid = c.oid and a.attname = 'tenant_id' and not a.attisdropped
+        join pg_catalog.pg_attribute a on a.attrelid = c.oid and a.attname = 'tenant_id'
        where n.nspname in ('public', 'app') and c.relkind in ('r', 'p') and not c.relispartition
     ) t;
 
@@ -138,11 +139,11 @@ begin
                'logins', cardinality(public.store_only_logins(p.id)))), '{}'::jsonb)
         from (select distinct unnest(p_tenants) as id) p
         left join (
-          select split_part(o.name, '/', 1) as loja, count(*) as arquivos, sum((o.metadata ->> 'size')::bigint) as bytes
+          select split_part(o.name, '/', 1)::uuid as loja, count(*) as arquivos, sum((o.metadata ->> 'size')::bigint) as bytes
             from storage.objects o
-           where split_part(o.name, '/', 1) = any (p_tenants::text[])
+           where case when pg_input_is_valid(split_part(o.name, '/', 1), 'uuid') then split_part(o.name, '/', 1)::uuid = any (p_tenants) end
            group by 1
-        ) f on f.loja = p.id::text
+        ) f on f.loja = p.id
     )
   );
 end;
@@ -150,6 +151,7 @@ $$;
 comment on function public.store_contents(uuid[]) is
   'O que cada loja ainda guarda: linhas por tabela com tenant_id (do catálogo), arquivos e logins só dela. Só leitura, só service_role.';
 
+-- O código da loja compara como uuid, igual à policy de uploads: ela aceita maiúsculas e sem hífen de quem chama o Storage à mão.
 create or replace function public.store_file_paths(p_tenant uuid)
 returns table (bucket_id text, name text)
 language sql
@@ -159,14 +161,15 @@ set search_path = ''
 as $$
   select o.bucket_id, o.name
     from storage.objects o
-   where split_part(o.name, '/', 1) = p_tenant::text
+   where case when pg_input_is_valid(split_part(o.name, '/', 1), 'uuid') then split_part(o.name, '/', 1)::uuid = p_tenant end
    order by 1, 2
    limit 1000;
 $$;
 comment on function public.store_file_paths(uuid) is
   'Até 1000 arquivos da loja, em qualquer bucket: o caminho sempre começa pelo código dela. Só leitura, só service_role.';
 
--- Os logins que saem com a loja. Fica quem participa de outra, quem criou outra e quem administra a plataforma.
+-- Os logins que saem com a loja. Fica quem participa de outra (o convite não aceito só tem o e-mail), quem criou outra e quem
+-- administra a plataforma.
 create or replace function public.store_only_logins(p_tenant uuid)
 returns uuid[]
 language sql
@@ -180,6 +183,8 @@ as $$
                    union select p.auth_user_id from public.users p where p.tenant_id = p_tenant
                    union select o.created_by from public.organizations o where o.id = p_tenant)
      and not exists (select 1 from public.memberships m where m.user_id = u.id and m.tenant_id <> p_tenant)
+     and not exists (select 1 from public.memberships m
+                      where m.user_id is null and m.tenant_id <> p_tenant and lower(m.invited_email) = lower(u.email))
      and not exists (select 1 from public.users p where p.auth_user_id = u.id and p.tenant_id <> p_tenant)
      and not exists (select 1 from public.organizations o where o.created_by = u.id and o.id <> p_tenant)
      and not exists (select 1 from public.platform_admins a where a.auth_user_id = u.id);
@@ -190,7 +195,9 @@ comment on function public.store_only_logins(uuid) is
 -- 4) Os registros de acesso ---------------------------------------------------------------------------------------
 
 -- A sessão guarda um IP só, o da última renovação: a hora que vale com ele é a dela, e a do login quando nunca renovou.
-create or replace function public.keep_access_records(p_tenant uuid, p_users uuid[])
+-- O login por senha passa pelo nosso servidor: até a primeira renovação, a sessão tem o IP dele e o navegador `node`. Não é
+-- acesso de ninguém e fica de fora. `p_ip` é o de quem está pedindo a exclusão agora: o último acesso, sempre com o IP certo.
+create or replace function public.keep_access_records(p_tenant uuid, p_users uuid[], p_ip text default null)
 returns integer
 language sql
 volatile
@@ -199,31 +206,33 @@ set search_path = ''
 as $$
   with guardados as (
     insert into public.access_records (tenant_id, auth_user_id, ip, accessed_at, source)
-    select p_tenant, a.login, a.ip, a.em, a.fonte
+    select p_tenant, a.login, a.ip::inet, a.em, a.fonte
       from (
-        select s.user_id as login, s.ip, coalesce(s.refreshed_at at time zone 'utc', s.created_at) as em, 'sessao' as fonte
+        select s.user_id as login, host(s.ip) as ip, coalesce(s.refreshed_at at time zone 'utc', s.created_at) as em, 'sessao' as fonte
           from auth.sessions s
-         where s.user_id = any (p_users)
+         where s.user_id = any (p_users) and not (s.refreshed_at is null and s.user_agent is not distinct from 'node')
         union
-        select l.auth_user_id, case when pg_input_is_valid(l.ip, 'inet') then l.ip::inet end, l.accepted_at, 'aceite'
+        select l.auth_user_id, l.ip, l.accepted_at, 'aceite'
           from public.legal_acceptances l
          where l.auth_user_id = any (p_users)
+        union
+        select x.login, p_ip, now(), 'exclusao' from unnest(p_users) x(login)
       ) a
-     where a.ip is not null and a.em > now() - interval '6 months'
+     where pg_input_is_valid(a.ip, 'inet') and a.em > now() - interval '6 months'
     on conflict do nothing
     returning 1
   )
   select count(*)::integer from guardados;
 $$;
-comment on function public.keep_access_records(uuid, uuid[]) is
+comment on function public.keep_access_records(uuid, uuid[], text) is
   'Copia IP, data e hora dos acessos dos últimos 6 meses, antes de o login sair e levar as sessões. Repetir não duplica. Só service_role.';
 
 revoke all on function public.organizations_closed_at() from public, anon, authenticated;
 revoke all on function public.store_contents(uuid[]) from public, anon, authenticated;
 revoke all on function public.store_file_paths(uuid) from public, anon, authenticated;
 revoke all on function public.store_only_logins(uuid) from public, anon, authenticated;
-revoke all on function public.keep_access_records(uuid, uuid[]) from public, anon, authenticated;
+revoke all on function public.keep_access_records(uuid, uuid[], text) from public, anon, authenticated;
 grant execute on function public.store_contents(uuid[]) to service_role;
 grant execute on function public.store_file_paths(uuid) to service_role;
 grant execute on function public.store_only_logins(uuid) to service_role;
-grant execute on function public.keep_access_records(uuid, uuid[]) to service_role;
+grant execute on function public.keep_access_records(uuid, uuid[], text) to service_role;
