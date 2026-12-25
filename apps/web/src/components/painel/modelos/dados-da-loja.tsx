@@ -195,6 +195,18 @@ export function TelaDosDados({
             <img src={urlDaImagem(logoSugerido, 128) ?? ""} alt="" className="h-12 w-20 rounded-lg border border-line-200 bg-canvas-100 object-contain p-1" />
           </Sugestao>
         )}
+        <CampoDeFoto
+          id="loja-logoClaro"
+          rotulo="Logo para fundo escuro"
+          nome="o logo para fundo escuro"
+          ajuda="Versão clara, para os topos escuros das páginas. Sem ela, vale o logo acima."
+          tipo="lp-logo"
+          formato="logo-clara"
+          valor={form.logoClaro ? { id: form.logoClaro, foco: null } : null}
+          aoMudar={(foto) => mudar("logoClaro", foto?.id ?? null)}
+          erro={erros.get("logoClaro")}
+          aoEnviando={aoEnviandoLogo}
+        />
         {(Object.keys(NOMES_DAS_CORES) as NomeDaCor[]).map((c) => (
           <Cor
             key={c}
@@ -272,7 +284,9 @@ export function DadosDaLoja() {
   const [atualizadoEm, setAtualizadoEm] = useState<string | null>(null);
   const [sugestoes, setSugestoes] = useState<Sugestoes>({});
   const [salvando, setSalvando] = useState(false);
-  const [enviandoLogo, setEnviandoLogo] = useState(false);
+  // São dois logos: o Salvar espera todos os envios.
+  const [logosSubindo, setLogosSubindo] = useState(0);
+  const enviandoLogo = logosSubindo > 0;
   const [modelos, setModelos] = useState<string[]>([]);
   const [conflito, setConflito] = useState(false);
   const [aviso, setAviso] = useState<Aviso>(null);
@@ -393,7 +407,7 @@ export function DadosDaLoja() {
           salvando={salvando}
           modelos={modelos}
           enviandoLogo={enviandoLogo}
-          aoEnviandoLogo={setEnviandoLogo}
+          aoEnviandoLogo={(sim) => setLogosSubindo((n) => n + (sim ? 1 : -1))}
           conflito={conflito}
           aviso={aviso}
           aoMudar={(muda) => {

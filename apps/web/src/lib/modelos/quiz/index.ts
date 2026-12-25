@@ -9,6 +9,7 @@ import { escapeHtml } from "@/lib/campaigns/entry-page";
 
 import { trocarLoja } from "../contexto";
 import { enderecoDaFoto, nomeDoSku } from "../catalogo/produtos";
+import { logoSobre } from "../marca";
 import { destinoDoLink, imagemDaFoto, imagemDoProduto, itens, parte, texto, textoCru, videoDoCampo } from "../partes";
 import { precoDeVenda, type SacolaConferida } from "../sacola/conferir";
 import { QUANTIDADE_MAX, type ItemGuardado } from "../sacola/guardada";
@@ -887,7 +888,8 @@ function corpo(c: ContextoDaPagina): string {
   const perguntas = itens(c, "perguntas").slice(0, 12);
   const lista = indicados(c);
   const v: Valores = { perguntas, atual: lista[0] ? dadosDoIndicado(c, lista[0]) : {} };
-  const logo = c.marca.logo ? urlDaImagem(c.marca.logo, 384) : null;
+  const idDoLogo = logoSobre(c.marca, "claro");
+  const logo = idDoLogo ? urlDaImagem(idDoLogo, 384) : null;
   const marca = logo
     ? `<img class="marca" src="${escapeHtml(logo)}" alt="${escapeHtml(c.marca.nome)}">`
     : `<b class="marca">${escapeHtml(c.marca.nome)}</b>`;

@@ -5,6 +5,7 @@
 import { escapeHtml } from "@/lib/campaigns/entry-page";
 
 import { valorDe } from "../campos";
+import { logoSobre } from "../marca";
 import { ancora, imagemDaFoto, itens, logoDoInicio, parte, texto, textoCru } from "../partes";
 import type { ArtigoNaLista, ContextoDaPagina, ValorDeLink } from "../tipos";
 import { diaDoCalendario, diaPorExtenso } from "./artigos";
@@ -15,7 +16,7 @@ export const nomeDaLoja = (m: ContextoDaPagina) => m.marca.nome || "nossa loja";
 const seta = '<i aria-hidden="true">→</i>';
 
 export function logo(m: ContextoDaPagina): string {
-  const id = m.marca.logo;
+  const id = logoSobre(m.marca, "claro");
   const img = id
     ? imagemDaFoto(
       { src: `/_next/image?url=${encodeURIComponent(`/api/p/media/${id}`)}&w=384&q=75`, alt: nomeDaLoja(m), foco: "" },

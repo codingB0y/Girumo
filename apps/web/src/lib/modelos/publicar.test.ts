@@ -3,10 +3,12 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { CAMINHO_MAX, caminhoValido } from "./caminho";
+import { camposDoModelo } from "./campos";
 import { lerMarca } from "./marca";
 import {
   buscaPadrao, conferirCaminho, enderecoPublico, faltaParaPublicar, mesmaFoto, paginasDoFunil,
 } from "./publicar";
+import { MODELOS_PRONTOS } from "./registro";
 import type { ItemDeLista } from "./tipos";
 import { modeloAtendimento } from "./atendimento";
 import { modeloCatalogo } from "./catalogo";
@@ -274,4 +276,16 @@ test("quantidade escrita que não é só o número trava a publicação", () => 
   assert.deepEqual(de("3x"), ["indicados.0.quantidade:sem_destino", "indicados.0.mais.0.quantidade:sem_destino"]);
   assert.deepEqual(de("99"), []);
   assert.deepEqual(de(""), []);
+});
+
+test("só o quiz pede um número na quantidade: nos cartões dos outros modelos ela é uma frase", () => {
+  const modelos = Object.values(MODELOS_PRONTOS)
+    .map((p) => p.modelo)
+    .filter((m) => camposDoModelo(m).some((c) => c.id === "extras" && c.tipo === "lista" && c.item.some((i) => i.id === "quantidade")));
+  assert.deepEqual(["inicio", "loja"].filter((id) => !modelos.some((m) => m.id === id)), []);
+  for (const modelo of modelos) {
+    const conteudo = { ...modelo.exemplo, extras: [{ produto: ["1"], quantidade: "50 conjuntos" }] };
+    const faltas = faltaParaPublicar({ ...entrada, modelo, conteudo, confirmadas: [] });
+    assert.deepEqual(faltas.filter((f) => f.campo.endsWith("quantidade")), [], modelo.id);
+  }
 });

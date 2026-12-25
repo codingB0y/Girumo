@@ -13,6 +13,7 @@ import { dinheiroDoBrinde, montarFrase, textoOuPadrao } from "../brinde";
 import { valorDe } from "../campos";
 import { ICONE_DO_MENU, ICONE_DO_WHATSAPP, SIMBOLOS } from "../catalogo/icones";
 import { agruparPorProduto, pecasDe, reais, type Cartao } from "../catalogo/produtos";
+import { logoSobre } from "../marca";
 import {
   ancora, destinoDoLink, imagemDaFoto, imagemDoProduto, itens, ligado, logoDoInicio, parte, produtosDoCampo, texto,
   textoComQuebras, textoCru, videoDoCampo,
@@ -145,8 +146,10 @@ export function topo(
     resto.map((i) => i("", "")).join("") +
     falar("cab-zap-largo", `${ICONE_DO_WHATSAPP}<span>${texto(c.conteudo, "botao_menu")}</span>`);
   const nome = escapeHtml(c.marca.nome);
-  const logo = c.marca.logo
-    ? imagemDaFoto({ src: `/_next/image?url=${encodeURIComponent(`/api/p/media/${c.marca.logo}`)}&w=384&q=75`, alt: c.marca.nome, foco: "" }, { sizes: "90px", carregamento: "normal", largura: 68, altura: 30 })
+  // O cabeçalho é pintado com a cor principal (também no Produto e no Início, que usam este).
+  const idDoLogo = logoSobre(c.marca, { principalDe: CSS });
+  const logo = idDoLogo
+    ? imagemDaFoto({ src: `/_next/image?url=${encodeURIComponent(`/api/p/media/${idDoLogo}`)}&w=384&q=75`, alt: c.marca.nome, foco: "" }, { sizes: "90px", carregamento: "normal", largura: 68, altura: 30 })
     : "";
   const botao = texto(c.conteudo, "botao_topo");
   const conversar = botao ? falar("cab-zap", `${ICONE_DO_WHATSAPP}<span>${botao}</span>`).replace("<a", () => `<a aria-label="${rotulo}"`) : "";

@@ -144,3 +144,21 @@ test("sugestões só para o que está vazio, e só o que é válido", () => {
   assert.deepEqual(sugestoesDaLoja(com({ nome: "Já tem" }), { nomeDaOrganizacao: "Outra", bio: null }), {});
   assert.deepEqual(sugestoesDaLoja(vazio(), { nomeDaOrganizacao: "Outra", bio: null }), { nome: "Outra" });
 });
+
+test("logo para fundo escuro: grava, remove com vazio e fica como está quando o formulário não o manda", () => {
+  const atual = { marca: lerMarca({ logo: "abc_1", logoClaro: "claro_1" }), rastreio: { pixel: null, ga4: null } };
+  const form = formDaLoja(atual.marca, atual.rastreio);
+  assert.equal(form.logoClaro, "claro_1");
+  const grava = (f: FormDaLoja) => paraGravar(f, atual).marca.logoClaro;
+  assert.equal(grava({ ...form, logoClaro: "claro_2" }), "claro_2");
+  assert.equal(grava({ ...form, logoClaro: null }), null);
+  assert.equal(grava({ ...form, logoClaro: "" }), null);
+  // Aba aberta antes da publicação: o formulário não tem a chave.
+  const { logoClaro, ...antigo } = form;
+  assert.equal(logoClaro, "claro_1");
+  assert.equal(grava(antigo), "claro_1");
+  assert.equal(lerMarca({ logoClaro: "../x" }).logoClaro, null);
+  const errado = paraGravar({ ...form, logoClaro: "../x" }, atual);
+  assert.deepEqual(errado.naoSalvos, ["logoClaro"]);
+  assert.equal(errado.marca.logoClaro, "claro_1");
+});

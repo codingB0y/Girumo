@@ -15,9 +15,8 @@ export function tituloDoItem(campo: CampoDaLista, item: ItemDeLista, i: number, 
     const nomes = (Array.isArray(valor) ? (valor as string[]) : []).map((sku) => produtos.get(sku) ?? sku);
     if (nomes.length) return nomes.join(", ");
   } else {
-    const texto = campo.item.find((c) => c.tipo === "texto");
-    const v = texto && item[texto.id];
-    if (preenchido(v)) return v;
+    const v = campo.item.filter((c) => c.tipo === "texto").map((c) => item[c.id]).find(preenchido);
+    if (v) return v;
   }
   return `${(primeiro?.nome ?? "item").toLowerCase()} ${i + 1}`;
 }
