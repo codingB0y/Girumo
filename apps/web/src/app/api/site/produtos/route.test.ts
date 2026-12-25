@@ -6,6 +6,7 @@ import { GET as STATUS } from "@/app/api/site/status/route";
 import { ENV, linhaDaConexao, servirYampi, type EstadoYampiFalso, type RespostaFalsa } from "@/test/yampi-falso";
 
 import { PATCH } from "./[sku]/route";
+import { PATCH as PATCH_ORDEM } from "./ordem/route";
 import { POST } from "./atualizar/route";
 import { GET } from "./route";
 
@@ -60,6 +61,8 @@ const pedir = (metodo: string, corpo?: unknown) =>
     body: corpo === undefined ? undefined : JSON.stringify(corpo),
   });
 const patch = (corpo: unknown, sku = "101") => PATCH(pedir("PATCH", corpo), { params: Promise.resolve({ sku }) });
+const ordem = (corpo: unknown) => PATCH_ORDEM(pedir("PATCH", corpo));
+const rpcs = (fn: string) => estado.chamadas.filter((c) => c.url.pathname === `/rest/v1/rpc/${fn}`);
 const escritas = (tabela: string) => estado.chamadas.filter((c) => c.metodo !== "GET" && c.url.pathname === `/rest/v1/${tabela}`);
 
 test("custo: dono e administrador veem; operador não, nem o banco é perguntado", async () => {
@@ -101,13 +104,14 @@ test("status das páginas prontas: ligado, desligado e vendedora", async () => {
 
 test("vendedora: 403 nas três rotas, sem tocar nos produtos", async () => {
   papel = "seller";
-  for (const r of [await GET(pedir("GET")), await patch({}), await POST(pedir("POST"))]) assert.equal(r.status, 403);
+  for (const r of [await GET(pedir("GET")), await patch({}), await ordem({}), await POST(pedir("POST"))]) assert.equal(r.status, 403);
+  assert.equal(rpcs("journey_product_order").length, 0);
   assert.equal(estado.chamadas.some((c) => c.url.pathname.startsWith("/rest/v1/store_")), false);
 });
 
 test("site desligado: 403 e nenhuma chamada à Yampi", async () => {
   banco["GET /rest/v1/tenant_settings"] = [200, []];
-  for (const r of [await GET(pedir("GET")), await patch({}), await POST(pedir("POST"))]) assert.equal(r.status, 403);
+  for (const r of [await GET(pedir("GET")), await patch({}), await ordem({}), await POST(pedir("POST"))]) assert.equal(r.status, 403);
   assert.equal(estado.chamadasYampi.length, 0);
 });
 
@@ -116,7 +120,8 @@ test("vitrine: preço, estoque, custo ou loja no corpo recusam o pedido inteiro"
     assert.equal((await patch({ selo: "novo", ...extra })).status, 400, JSON.stringify(extra));
   }
   assert.equal(escritas("store_products").length, 0);
-  const r = await patch({ selo: "novo" });
+  // Com `ordem` no corpo (aba aberta antes da troca de versão) grava a vitrine inteira, como sempre.
+  const r = await patch({ selo: "novo", ordem: null });
   assert.equal(r.status, 200);
   const [gravada] = escritas("store_products");
   assert.deepEqual(Object.keys(gravada.corpo as object), ["showcase"]);
@@ -125,7 +130,43 @@ test("vitrine: preço, estoque, custo ou loja no corpo recusam o pedido inteiro"
 
 test("vitrine de SKU que não é da loja: 404", async () => {
   banco["PATCH /rest/v1/store_products"] = [200, []];
+  assert.equal((await patch({ ordem: 1 })).status, 404);
+  banco["POST /rest/v1/rpc/journey_product_showcase"] = [200, null];
   assert.equal((await patch({})).status, 404);
+});
+
+test("vitrine sem `ordem`: o banco guarda a dele e a resposta traz o que ficou", async () => {
+  banco["POST /rest/v1/rpc/journey_product_showcase"] = [200, { resumo: null, selo: "novo", ordem: 30, visivel: true, noKit: [], idades: null, video: null }];
+  const r = await patch({ selo: "novo" });
+  assert.equal(r.status, 200);
+  assert.equal((await r.json()).vitrine.ordem, 30);
+  assert.equal(escritas("store_products").length, 0);
+  assert.deepEqual(rpcs("journey_product_showcase").map((c) => c.corpo), [
+    { p_tenant: LOJA, p_sku: "101", p_vitrine: { resumo: null, selo: "novo", ordem: null, visivel: true, noKit: [], idades: null, video: null } },
+  ]);
+});
+
+test("ordem: só SKU e número, com a loja da sessão; responde os gravados", async () => {
+  banco["POST /rest/v1/rpc/journey_product_order"] = [200, ["101"]];
+  const r = await ordem({ ordens: [{ sku: "101", ordem: 10 }, { sku: "999", ordem: 20 }] });
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await r.json(), { salvos: ["101"] });
+  assert.deepEqual(rpcs("journey_product_order").map((c) => c.corpo), [
+    { p_tenant: LOJA, p_ordens: [{ sku: "101", ordem: 10 }, { sku: "999", ordem: 20 }] },
+  ]);
+});
+
+test("ordem: campo de fora, número torto, SKU repetido ou lista grande demais recusam o pedido inteiro", async () => {
+  const um = { sku: "101", ordem: 10 };
+  const corpos = [
+    null, {}, { ordens: [] }, { ordens: [um], tenant_id: "outra" }, { ordens: [{ ...um, selo: "x" }] },
+    { ordens: [{ ...um, ordem: -1 }] }, { ordens: [{ ...um, ordem: 10000 }] }, { ordens: [{ ...um, ordem: null }] },
+    { ordens: [{ ...um, sku: "abc" }] }, { ordens: [um, um] },
+    { ordens: Array.from({ length: 501 }, (_, i) => ({ sku: String(i + 1), ordem: 1 })) },
+  ];
+  for (const corpo of corpos) assert.equal((await ordem(corpo)).status, 400, JSON.stringify(corpo).slice(0, 80));
+  assert.equal(rpcs("journey_product_order").length, 0);
 });
 
 test("Atualizar agora: lê a Yampi, grava com a loja da sessão e responde sem custo", async () => {

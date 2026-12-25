@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { Vitrine } from "@/lib/modelos/tipos";
-import { criarGravacao, type Textos } from "@/lib/produtos/gravacao";
+import { criarGravacao, ORDENS_POR_PEDIDO, type Textos } from "@/lib/produtos/gravacao";
 import {
   agruparProdutos, fraseDaAtualizacao, moverProduto, type FraseDaAtualizacao, type LinhaDoProduto, type Produto, type Variacao,
 } from "@/lib/produtos/tela";
@@ -22,18 +22,30 @@ const RELER_MS = 30_000;
 
 type Resposta = { conectada: boolean; atualizacao: Atualizacao; produtos: Variacao[]; paginas?: PaginaQueUsa[] };
 
-async function gravarNoServidor(sku: string, vitrine: Vitrine): Promise<boolean> {
+async function enviar(caminho: string, corpo: unknown): Promise<unknown> {
   try {
-    const r = await authenticatedFetch(`/api/site/produtos/${encodeURIComponent(sku)}`, {
+    const r = await authenticatedFetch(`/api/site/produtos/${caminho}`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify(vitrine),
+      body: JSON.stringify(corpo),
       signal: AbortSignal.timeout(PRAZO_MS),
     });
-    return r.ok;
+    return r.ok ? await r.json() : null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+/** A vitrine que ficou no servidor (com a ordem de lá), ou null se não gravou. */
+async function gravarTextosNoServidor(sku: string, vitrine: Omit<Vitrine, "ordem">): Promise<Vitrine | null> {
+  const r = (await enviar(encodeURIComponent(sku), vitrine)) as { vitrine?: Vitrine } | null;
+  return r?.vitrine ?? null;
+}
+
+/** Os SKUs que o servidor gravou. */
+async function gravarOrdemNoServidor(ordens: readonly [string, number][]): Promise<Set<string>> {
+  const r = (await enviar("ordem", { ordens: ordens.map(([sku, ordem]) => ({ sku, ordem })) })) as { salvos?: string[] } | null;
+  return new Set(r?.salvos);
 }
 
 async function emLotes<T>(itens: readonly T[], faz: (item: T) => Promise<void>): Promise<void> {
@@ -46,8 +58,8 @@ async function emLotes<T>(itens: readonly T[], faz: (item: T) => Promise<void>):
 }
 
 /**
- * A lista, o "buscar agora" e o salvar da tela Produtos. Texto e ordem gravam a vitrine inteira de cada SKU, então os
- * dois passam pela mesma fila: um nunca apaga o que o outro acabou de gravar.
+ * A lista, o "buscar agora" e o salvar da tela Produtos. Texto, ordem e releitura passam pela mesma fila: a resposta de
+ * um nunca chega depois e desfaz na tela o que o outro acabou de gravar.
  */
 export function useProdutos() {
   const [carga, setCarga] = useState<CargaDosProdutos>("carregando");
@@ -130,8 +142,8 @@ export function useProdutos() {
       enfileirar(async () => {
         const falharam: string[] = [];
         await emLotes(skus, async (sku) => {
-          const vitrine = gravacao.current.comTextos(sku, textos);
-          if (await gravarNoServidor(sku, vitrine)) gravacao.current.confirmar(sku, vitrine);
+          const vitrine = await gravarTextosNoServidor(sku, gravacao.current.comTextos(sku, textos));
+          if (vitrine) gravacao.current.confirmar(sku, vitrine);
           else falharam.push(sku);
         });
         redesenhar();
@@ -147,13 +159,16 @@ export function useProdutos() {
       let feitos = 0;
       let falhas = 0;
       setOrdem({ salvando: true, feitos, total: faltam.length, falhas });
-      await emLotes(faltam, async ([sku, v]) => {
-        const vitrine = gravacao.current.comOrdem(sku, v);
-        if (await gravarNoServidor(sku, vitrine)) gravacao.current.confirmar(sku, vitrine);
-        else falhas++;
-        feitos++;
+      for (let i = 0; i < faltam.length; i += ORDENS_POR_PEDIDO) {
+        const parte = faltam.slice(i, i + ORDENS_POR_PEDIDO);
+        const salvos = await gravarOrdemNoServidor(parte);
+        for (const [sku, v] of parte) {
+          if (salvos.has(sku)) gravacao.current.confirmarOrdem(sku, v);
+          else falhas++;
+        }
+        feitos += parte.length;
         setOrdem({ salvando: true, feitos, total: faltam.length, falhas });
-      });
+      }
       redesenhar();
       setOrdem({ salvando: false, feitos, total: faltam.length, falhas });
     });
