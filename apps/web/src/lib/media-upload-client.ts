@@ -11,7 +11,7 @@ async function readErrorMessage(res: Response, fallback: string): Promise<string
 }
 
 /**
- * Sobe um arquivo direto do browser pro Supabase Storage com o token de upload
+ * Sobe um arquivo direto do browser pro armazenamento (Supabase Storage, ou R2) com o token de upload
  * assinado que `/api/media/prepare` emite (path e tenant resolvidos pelo
  * SERVIDOR — não pelo localStorage) e só então registra a metadata via
  * `/api/media/register`, um JSON pequeno. O token não depende da RLS de
@@ -52,11 +52,24 @@ export async function uploadMediaFile(
   if (!prepareRes.ok) {
     throw new Error(await readErrorMessage(prepareRes, "Não foi possível preparar o envio."));
   }
-  const { storagePath, token } = (await prepareRes.json()) as { storagePath: string; token: string };
+  const { storagePath, token, uploadUrl } = (await prepareRes.json()) as {
+    storagePath: string;
+    token: string;
+    uploadUrl?: string;
+  };
 
-  const { error: uploadError } = await getSupabaseBrowserClient()
-    .storage.from(MEDIA_BUCKET)
-    .uploadToSignedUrl(storagePath, token, file, { contentType: file.type });
+  // `uploadUrl` = mídia no Cloudflare R2 (MEDIA_STORAGE=r2): PUT direto na URL pré-assinada,
+  // com o mesmo Content-Type que o servidor assinou. Sem ela, o token do Supabase de sempre.
+  const uploadError = uploadUrl
+    ? await fetch(uploadUrl, { method: "PUT", headers: { "Content-Type": file.type }, body: file }).then(
+        (r) => (r.ok ? null : new Error(`R2 ${r.status}`)),
+        (e: unknown) => e,
+      )
+    : (
+        await getSupabaseBrowserClient()
+          .storage.from(MEDIA_BUCKET)
+          .uploadToSignedUrl(storagePath, token, file, { contentType: file.type })
+      ).error;
   if (uploadError) {
     // Mensagem crua do SDK (RLS/rede) não é acionável pro usuário final —
     // ao contrário do erro de `/api/media/register`, que a rota já traduz.
@@ -74,7 +87,8 @@ export async function uploadMediaFile(
     }
     return (await registerRes.json()) as MediaUploadResult;
   } catch (error) {
-    await getSupabaseBrowserClient().storage.from(MEDIA_BUCKET).remove([storagePath]).catch(() => {});
+    // No R2 o browser não apaga: o /api/media/register já remove o arquivo nos erros dele.
+    if (!uploadUrl) await getSupabaseBrowserClient().storage.from(MEDIA_BUCKET).remove([storagePath]).catch(() => {});
     throw error;
   }
 }

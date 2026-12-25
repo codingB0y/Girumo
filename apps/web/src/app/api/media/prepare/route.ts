@@ -7,8 +7,8 @@ export const dynamic = "force-dynamic";
 
 /**
  * Primeiro passo do upload direto: resolve auth+tenant no servidor (igual
- * `/api/media` sempre fez) e devolve ONDE o browser deve subir o arquivo no
- * Supabase Storage. Corpo é só JSON — nunca o binário. O tenant vem de
+ * `/api/media` sempre fez) e devolve ONDE o browser deve subir o arquivo (token do
+ * Supabase Storage, ou `uploadUrl` do R2). Corpo é só JSON — nunca o binário. O tenant vem de
  * `resolveMediaAuth`: Bearer + `x-tenant-id` quando o cliente manda (link da bio, loja
  * aberta), senão o cookie de sessão; não vem do `getActiveTenantId()` do localStorage.
  */

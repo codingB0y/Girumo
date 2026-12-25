@@ -16,12 +16,18 @@ test("o host do CDN de mensagens está numa constante só, e só o painel o usa"
 });
 
 test("media-src existe com blob: (prévia local do envio) e sem curinga amplo; img-src não ganha `https:` solto", () => {
-  assert.match(NEXT_CONFIG, /`media-src 'self' blob: https:\/\/\*\.supabase\.co \$\{CDN_DOS_ANEXOS\}`/);
+  assert.match(NEXT_CONFIG, /`media-src 'self' blob: https:\/\/\*\.supabase\.co \$\{R2_MIDIA\} \$\{CDN_DOS_ANEXOS\}`/);
   for (const [, diretiva] of NEXT_CONFIG.matchAll(/["`]((?:img|media)-src [^"`]*)["`]/g)) {
     assert.doesNotMatch(diretiva, /(^|\s)https:(\s|$)/, `${diretiva} liberou todo https:`);
     assert.doesNotMatch(diretiva, /\*\.fbcdn|\*\.cdninstagram|\*\.facebook/, "só o host medido/documentado");
   }
   assert.ok(HOST.startsWith("https://"));
+});
+
+test("o painel envia e lê mídia no R2 só pelo host de armazenamento da Cloudflare", () => {
+  assert.match(NEXT_CONFIG, /const R2_MIDIA = "https:\/\/\*\.r2\.cloudflarestorage\.com";/);
+  const conexao = NEXT_CONFIG.split("\n").find((l) => l.includes("connect-src") && l.includes("api.stripe.com"));
+  assert.match(conexao ?? "", /\$\{R2_MIDIA\}/);
 });
 
 test("img-src do painel libera a capa dos vídeos do YouTube (editor das páginas-modelo)", () => {
