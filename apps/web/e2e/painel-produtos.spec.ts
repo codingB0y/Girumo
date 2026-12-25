@@ -15,7 +15,7 @@ const PONTO = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M/wHwAEBQIBqxGZ7wAAAABJRU5ErkJggg==",
   "base64",
 );
-const SEM_ORDEM = { resumo: null, selo: null, visivel: true, noKit: [], idades: null, video: null };
+const SEM_ORDEM = { resumo: null, selo: null, visivel: true, noKit: [], idades: null, video: null, nome: null, fotos: [] as string[] };
 const VITRINE = { ...SEM_ORDEM, ordem: null as number | null };
 
 type Sku = Record<string, unknown> & { sku: string; vitrine: typeof VITRINE };
@@ -305,5 +305,28 @@ test.describe("tela Produtos", () => {
     await expect(lista(page).getByRole("listitem").first()).toContainText("Vestido Exemplo");
     // O formulário aberto não troca quando a lista muda.
     await expect(editar(page).getByText("Conjunto Exemplo", { exact: true })).toBeVisible();
+  });
+
+  test("nome e fotos na loja: a lista mostra os dois nomes, a ordem das fotos muda e dá para voltar às da Yampi", async ({ page }) => {
+    const fotos = ["Zm90by11bQ", "Zm90by1kb2lz"];
+    const produtos = CATALOGO.map((v) => (v.produto === "11" ? { ...v, vitrine: { ...VITRINE, fotos } } : v));
+    await page.route("**/_next/image*", (r) => r.fulfill({ body: PONTO, contentType: "image/png" }));
+    const { gravacoes } = await interceptar(page, { produtos });
+    await abrir(page);
+    await lista(page).getByRole("button", { name: /^Conjunto Exemplo/ }).click();
+    await editar(page).getByLabel("Nome na loja").fill("Conjunto Lua");
+    await editar(page).getByRole("button", { name: "Passar a foto 1 para depois" }).click();
+    await editar(page).getByRole("button", { name: "Salvar" }).click();
+    await expect(editar(page).getByText("Salvo nas 5 variações.")).toBeVisible();
+    for (const g of gravacoes) expect(g.corpo).toEqual({ ...SEM_ORDEM, nome: "Conjunto Lua", fotos: [fotos[1], fotos[0]] });
+    const linha = lista(page).getByRole("listitem").filter({ hasText: "Conjunto Lua" });
+    await expect(linha).toContainText("Conjunto Exemplo");
+    // A busca acha pelos dois nomes.
+    for (const termo of ["lua", "exemplo gg"]) {
+      await page.getByRole("searchbox", { name: "Buscar produto" }).fill(termo);
+      await expect(lista(page).getByRole("listitem")).toHaveCount(1);
+    }
+    await editar(page).getByRole("button", { name: "Voltar para as da Yampi" }).click();
+    await expect(editar(page).getByRole("button", { name: /^Tirar a foto/ })).toHaveCount(0);
   });
 });

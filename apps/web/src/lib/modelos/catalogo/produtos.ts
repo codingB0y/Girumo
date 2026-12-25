@@ -2,14 +2,21 @@
  * Do catálogo (uma linha por SKU) ao que a página mostra (um cartão por produto). Puro: serve também a outros modelos
  * que listam produto (M10 a M12).
  */
+import { urlDaImagem } from "@/lib/bio/render/partes";
+import { getPublicSiteUrl } from "@/lib/brand";
+
 import { SEM_CATEGORIA, slugDaCategoria } from "../caminho";
+import { urlHttps } from "../campos";
 import type { ProdutoNaPagina, Vitrine } from "../tipos";
 
 export type Cartao = {
   /** Vai na etiqueta e na mensagem: a variação do preço mostrado (a mais barata com estoque). */
   sku: string;
   skus: string[];
+  /** O que a página escreve: o nome próprio da loja ou, sem ele, o da Yampi. */
   nome: string;
+  /** O começo comum dos títulos: é dele que sai o tamanho de cada variação. */
+  nomeDaYampi: string;
   slug: string;
   categoria: string;
   preco: number;
@@ -50,6 +57,28 @@ export function nomeDoProduto(nomes: readonly string[]): string {
   return resto.length && comum.length >= 3 ? comum : primeiro.join(" ");
 }
 
+const MIDIA_DA_LOJA = "/api/p/media/";
+
+/** O nome de um SKU onde a página o escreve: o próprio leva a variação, o da Yampi já a tem no título. */
+export function nomeDoSku(p: { nome: string; vitrine: { nome: string | null }; variacao?: string }): string {
+  const proprio = p.vitrine.nome;
+  if (!proprio) return p.nome;
+  return p.variacao ? `${proprio} · ${p.variacao}` : proprio;
+}
+
+/** As fotos da loja entram no lugar das da Yampi. Com nome próprio, o texto da Yampi não fica no `alt`. */
+export function fotosDaPagina(v: Pick<Vitrine, "nome" | "fotos">, daYampi: ProdutoNaPagina["fotos"]): ProdutoNaPagina["fotos"] {
+  if (v.fotos.length) return v.fotos.map((id) => ({ url: `${MIDIA_DA_LOJA}${id}`, alt: "" }));
+  return v.nome ? daYampi.map((f) => ({ url: f.url, alt: "" })) : daYampi;
+}
+
+/** O endereço absoluto de uma foto de produto, para o dado estruturado e o compartilhamento; null = não serve. */
+export function enderecoDaFoto(url: string | undefined): string | null {
+  if (!url?.startsWith(MIDIA_DA_LOJA)) return urlHttps(url);
+  const otimizada = urlDaImagem(url.slice(MIDIA_DA_LOJA.length), 1200);
+  return otimizada && `${getPublicSiteUrl()}${otimizada}`;
+}
+
 const precoDe = (p: ProdutoNaPagina) => p.precoPromocional ?? p.preco;
 const primeiro = <T>(valores: readonly (T | null)[]): T | null => valores.find((v) => v !== null) ?? null;
 
@@ -57,12 +86,16 @@ function cartao(skus: readonly ProdutoNaPagina[]): Cartao {
   const comEstoque = skus.filter((p) => p.temEstoque);
   const valendo = comEstoque.length ? comEstoque : skus;
   const barato = valendo.reduce((a, b) => (precoDe(b) < precoDe(a) ? b : a));
-  const fotos = new Map(skus.flatMap((p) => p.fotos).map((f) => [f.url, f]));
+  // Foto própria em uma variação vale para o produto: as da Yampi de um irmão sem ela não entram.
+  const comFotos = skus.filter((p) => p.vitrine.fotos.length);
+  const fotos = new Map((comFotos.length ? comFotos : skus).flatMap((p) => p.fotos).map((f) => [f.url, f]));
   const v = <K extends keyof Vitrine>(campo: K) => primeiro(skus.map((p) => p.vitrine[campo] as Vitrine[K] | null));
   return {
     sku: barato.sku,
     skus: skus.map((p) => p.sku),
-    nome: nomeDoProduto(skus.map((p) => p.nome)),
+    // Um SKU só na página (um tamanho escolhido): o nome próprio leva a variação, como o título da Yampi levava.
+    nome: skus.length === 1 ? (skus[0].vitrine.nome ? nomeDoSku(skus[0]) : nomeDoProduto([skus[0].nome])) : (v("nome") ?? nomeDoProduto(skus.map((p) => p.nome))),
+    nomeDaYampi: nomeDoProduto(skus.map((p) => p.nome)),
     slug: skus[0].slug,
     categoria: skus[0].categoria ?? SEM_CATEGORIA,
     preco: precoDe(barato),
@@ -71,7 +104,7 @@ function cartao(skus: readonly ProdutoNaPagina[]): Cartao {
     temEstoque: comEstoque.length > 0,
     fotos: [...fotos.values()],
     vitrine: {
-      resumo: v("resumo"), selo: v("selo"), ordem: v("ordem"), visivel: true, idades: v("idades"), video: v("video"),
+      resumo: v("resumo"), selo: v("selo"), ordem: v("ordem"), visivel: true, idades: v("idades"), video: v("video"), nome: v("nome"), fotos: comFotos[0]?.vitrine.fotos ?? [],
       noKit: skus.find((p) => p.vitrine.noKit.length)?.vitrine.noKit ?? [],
     },
   };

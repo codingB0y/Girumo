@@ -2,6 +2,7 @@ import React, { useState, type ComponentType } from "react";
 import { ChevronDown, TriangleAlert } from "lucide-react";
 
 import { avisoDoItem } from "@/lib/modelos/avisos";
+import { nomeDoSku } from "@/lib/modelos/catalogo/produtos";
 import { adicionarItem, idDoCampo, linhagem, moverItem, podeRemover, removerItem, type CampoDaLista } from "@/lib/modelos/editor";
 import { faltaNoItem, recolhe, temErroNoItem, tituloDoItem, puladaPorRegra } from "@/lib/modelos/item-recolhido";
 import type { Campo as TipoDoCampo, ItemDeLista, ValorDeCampo } from "@/lib/modelos/tipos";
@@ -72,7 +73,7 @@ export function CampoLista({ campo, caminho, valor, form, Campo }: Props) {
   const ehOAberto = (item: ItemDeLista, i: number) => aberto === i || aberto === linhagem(item);
   /** Antes de mudar a ordem, o aberto deixa de ser uma posição. */
   const fixarAberto = () => typeof aberto === "number" && setAberto(valor[aberto] ? linhagem(valor[aberto]) : null);
-  const produtos = new Map((form.produtos ?? []).map((p) => [p.sku, p.nome]));
+  const produtos = new Map((form.produtos ?? []).map((p) => [p.sku, nomeDoSku(p)]));
   return (
     <Moldura campo={campo} caminho={caminho} erro={form.erros.get(caminho)} rotulaControle={false}>
       <ol className="grid gap-3">

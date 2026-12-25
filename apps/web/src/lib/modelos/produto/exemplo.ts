@@ -105,7 +105,7 @@ export const PRODUTO_DE_EXEMPLO: ProdutoNaPagina = {
   categoria: "Exemplo",
   vitrine: {
     resumo: "Peças variadas em cores e estampas, separadas no dia do pedido.", selo: "Primeiro pedido", ordem: null, visivel: true,
-    noKit: ["20 peças"], idades: "2 a 8 anos", video: null,
+    noKit: ["20 peças"], idades: "2 a 8 anos", video: null, nome: null, fotos: [],
   },
 };
 

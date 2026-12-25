@@ -2,9 +2,10 @@
  * Os blocos do texto de um artigo, com as classes do desenho. Todo texto passa por `marcasEmHtml`; nada da loja entra
  * cru.
  */
+import { lerVideo } from "@/lib/bio/video";
 import { escapeHtml } from "@/lib/campaigns/entry-page";
 
-import { reais } from "../catalogo/produtos";
+import { nomeDoSku, reais } from "../catalogo/produtos";
 import { PEDACO_RE } from "../caminho";
 import { ancora, destinoDoLink, imagemDaFoto, imagemDoProduto, textoCru } from "../partes";
 import { ancorasDosSubtitulos, blocoVazio } from "../rico/blocos";
@@ -64,8 +65,8 @@ function precoBase(c: ContextoDaPagina, blocos: readonly BlocoRico[]): { bloco: 
 function fotoDoCartao(c: ContextoDaPagina, b: Bloco<"produto">, p: ProdutoNaPagina | undefined): string {
   const tamanho = { largura: 720, altura: 1280, carregamento: "lazy" as const, sizes: "(min-width:620px) 136px, 88px" };
   const sua = c.fotoDoValor(b.foto ?? null);
-  if (sua) return imagemDaFoto({ ...sua, alt: sua.alt || p?.nome || "" }, tamanho);
-  return p?.fotos[0] ? imagemDoProduto({ url: p.fotos[0].url, alt: p.nome }, tamanho) : "";
+  if (sua) return imagemDaFoto({ ...sua, alt: sua.alt || (p ? nomeDoSku(p) : "") }, tamanho);
+  return p?.fotos[0] ? imagemDoProduto({ url: p.fotos[0].url, alt: nomeDoSku(p) }, tamanho) : "";
 }
 
 /** `antes` = o nome do produto, no botão compacto. */
@@ -77,7 +78,7 @@ function botaoDoProduto(c: ContextoDaPagina, p: ProdutoNaPagina, total: number, 
   if (c.modo === "previa") return `<a class="btn-comprar">${rotulo}</a>`;
   const link = c.venda && Object.hasOwn(c.venda.links, p.sku) ? c.venda.links[p.sku] : null;
   if (link) return `<a class="btn-comprar" href="${escapeHtml(link)}" data-girumo-produto="${escapeHtml(p.sku)}">${rotulo}</a>`;
-  const zap: ValorDeLink = { tipo: "whatsapp", mensagem: `Olá! Tenho interesse em ${p.nome}.` };
+  const zap: ValorDeLink = { tipo: "whatsapp", mensagem: `Olá! Tenho interesse em ${nomeDoSku(p)}.` };
   return ancora(c, zap, { classe: "btn-comprar" }, comNome("Pedir pelo WhatsApp"));
 }
 
@@ -95,7 +96,7 @@ function cartaoDoProduto(c: ContextoDaPagina, b: Bloco<"produto">, base: ReturnT
   const economia = p && pecas && base && base.bloco !== b ? Math.round(base.unidade * pecas * 100) - Math.round(total * 100) : 0;
   const foto = fotoDoCartao(c, b, p);
   return (
-    `<article class="kit-site${foto ? "" : " sem-foto"} rv">${foto}<div class="kit-site-txt"><${tag}>${escapeHtml(p?.nome ?? "Produto")}</${tag}>` +
+    `<article class="kit-site${foto ? "" : " sem-foto"} rv">${foto}<div class="kit-site-txt"><${tag}>${escapeHtml(p ? nomeDoSku(p) : "Produto")}</${tag}>` +
     (p?.vitrine.resumo ? `<p class="kit-site-qtd">${escapeHtml(p.vitrine.resumo)}</p>` : "") +
     preco +
     (economia > 0 ? `<p class="kit-site-eco">Economize ${reais(economia / 100)}</p>` : "") +
@@ -107,7 +108,7 @@ function cartaoDoProduto(c: ContextoDaPagina, b: Bloco<"produto">, base: ReturnT
 
 function botaoCompacto(c: ContextoDaPagina, b: Bloco<"produto">): string {
   const p = visivel(c, b.sku);
-  return p ? botaoDoProduto(c, p, precoDeVenda(p), escapeHtml(p.nome)) : "";
+  return p ? botaoDoProduto(c, p, precoDeVenda(p), escapeHtml(nomeDoSku(p))) : "";
 }
 
 /** A foto em `<figure>`; "" sem foto, para não sobrar moldura vazia. */
@@ -119,6 +120,28 @@ function figura(c: ContextoDaPagina, b: Bloco<"foto">): string {
     sizes: b.meia ? "(min-width:620px) 340px, 100vw" : "(min-width:1000px) 700px, 100vw",
   });
   return `<figure class="rv">${img}${b.legenda ? `<figcaption>${marcado(c, b.legenda)}</figcaption>` : ""}</figure>`;
+}
+
+/**
+ * A capa do vídeo; o vídeo só é pedido no toque (`script.ts`), e sem JavaScript a capa é um link para ele. "" sem vídeo
+ * que a página toque ou sem capa.
+ */
+function video(c: ContextoDaPagina, b: Bloco<"video">): string {
+  const lido = lerVideo(b.video);
+  const capa = c.fotoDoValor(b.capa);
+  if (!lido || !capa) return "";
+  const deitado = lido.video.tipo === "player" && !lido.video.emPe;
+  const img = imagemDaFoto(capa, {
+    largura: deitado ? 1280 : 720, altura: deitado ? 720 : 1280, carregamento: "lazy",
+    sizes: deitado ? "(min-width:1000px) 700px, 100vw" : "(min-width:420px) 380px, 100vw",
+  });
+  const titulo = escapeHtml(b.titulo);
+  const toque = c.modo === "previa" ? "" :
+    ` href="${escapeHtml(lido.href)}" target="_blank" rel="noopener" data-video="${escapeHtml(lido.video.src)}" data-tipo="${lido.video.tipo}" data-titulo="${titulo}"`;
+  return (
+    `<div class="video-bloco rv${deitado ? " deitado" : ""}"><a class="video-toque"${toque} aria-label="Assistir ao vídeo${titulo ? `: ${titulo}` : ""}">${img}` +
+    `<span class="video-texto"><i aria-hidden="true">▶</i>${titulo ? `<b>${titulo}</b>` : ""}${b.texto ? `<small>${escapeHtml(b.texto)}</small>` : ""}</span></a></div>`
+  );
 }
 
 /** Item ou linha em branco não vai para a página. */
@@ -215,6 +238,9 @@ export function blocosDoArtigo(c: ContextoDaPagina, todos: readonly BlocoRico[])
         saida.push(figuras.length > 1 ? `<div class="duas">${figuras.join("")}</div>` : (figuras[0] ?? ""));
         break;
       }
+      case "video":
+        saida.push(video(c, b));
+        break;
       case "tabela":
         saida.push(tabela(c, b));
         break;

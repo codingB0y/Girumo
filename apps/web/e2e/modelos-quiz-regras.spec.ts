@@ -23,7 +23,7 @@ const [PADRAO, DO_PERFIL] = [PERGUNTAS[1].pergunta as string, PERGUNTAS[1].pergu
 
 const produto = (sku: string, nome: string, preco: number): ProdutoNaPagina => ({
   sku, produto: sku, nome, slug: `p-${sku}`, preco, precoPromocional: null, temEstoque: true, fotos: [], categoria: null,
-  vitrine: { resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null },
+  vitrine: { resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null, nome: null, fotos: [] },
 });
 const PRODUTOS = [produto("101", "Kit Exemplo 1", 200), produto("102", "Kit Exemplo 2", 360), produto("103", "Kit Exemplo 3", 640)];
 

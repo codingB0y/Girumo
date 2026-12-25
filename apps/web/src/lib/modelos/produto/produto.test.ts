@@ -13,7 +13,7 @@ const PAGINA = "https://www.girumo.com.br/s/loja-a/produto/kit-teste";
 const MARCA = lerMarca({ nome: "Loja Exemplo", whatsapp: "11900000001" });
 
 const vitrine = (o: Partial<Vitrine> = {}): Vitrine => ({
-  resumo: "Peças sortidas do dia.", selo: "Mais pedido", ordem: null, visivel: true, noKit: ["30 peças"], idades: "2 a 6 anos", video: null, ...o,
+  resumo: "Peças sortidas do dia.", selo: "Mais pedido", ordem: null, visivel: true, noKit: ["30 peças"], idades: "2 a 6 anos", video: null, nome: null, fotos: [], ...o,
 });
 const sku = (id: string, o: Partial<ProdutoNaPagina> = {}): ProdutoNaPagina => ({
   sku: id, produto: "p1", nome: "Kit Teste", slug: "kit-teste", preco: 537, precoPromocional: null, temEstoque: true,

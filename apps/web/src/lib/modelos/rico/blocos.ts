@@ -5,6 +5,8 @@
  */
 import { z } from "zod";
 
+import { lerVideo } from "@/lib/bio/video";
+
 import type { BlocoRico } from "../tipos";
 import { linkSeguro, linksDoTexto, textoPuro } from "./marcas";
 
@@ -27,12 +29,20 @@ const FOTO = z.union([
   z.strictObject({ exemplo: z.string().regex(EXEMPLO_RE), foco: FOCO, alt: z.string().max(ALT_MAX).optional() }),
 ]);
 
+/** "" = rascunho; o resto só o que a página toca, guardado como `lerVideo` escreve. */
+const VIDEO = z.string().transform((v, ctx) => {
+  const lido = v.trim() ? lerVideo(v)?.href : "";
+  if (lido === undefined) ctx.addIssue({ code: "custom", message: "Use um link do YouTube, do Vimeo ou de um arquivo .mp4 ou .webm." });
+  return lido ?? "";
+});
+
 export const BLOCO = z.discriminatedUnion("tipo", [
   z.strictObject({ tipo: z.literal("paragrafo"), texto: marcado(5000) }),
   z.strictObject({ tipo: z.literal("subtitulo"), texto: marcado(200), nivel: z.union([z.literal(2), z.literal(3)]).optional() }),
   z.strictObject({ tipo: z.literal("citacao"), texto: marcado(5000), autor: marcado(120).optional() }),
   z.strictObject({ tipo: z.literal("lista"), itens: z.array(marcado(2000)).max(50), ordenada: z.literal(true).optional() }),
   z.strictObject({ tipo: z.literal("foto"), foto: FOTO.nullable(), legenda: marcado(500).optional(), meia: z.literal(true).optional() }),
+  z.strictObject({ tipo: z.literal("video"), video: VIDEO, capa: FOTO.nullable(), titulo: z.string().max(60), texto: z.string().max(80).optional() }),
   z.strictObject({
     tipo: z.literal("tabela"),
     cabecalho: z.array(marcado(120)).max(8),
@@ -47,7 +57,7 @@ export const BLOCO = z.discriminatedUnion("tipo", [
   z.strictObject({ tipo: z.literal("pergunta"), pergunta: marcado(300), resposta: marcado(2000) }),
 ]);
 
-/** Os textos que o leitor vê, na ordem. Da foto, do produto e da chamada, só o que a loja escreveu neles. */
+/** Os textos que o leitor vê, na ordem. Da foto, do vídeo, do produto e da chamada, só o que a loja escreveu neles. */
 function textosDoBloco(b: BlocoRico): string[] {
   switch (b.tipo) {
     case "paragrafo":
@@ -59,6 +69,8 @@ function textosDoBloco(b: BlocoRico): string[] {
       return b.itens;
     case "foto":
       return [b.legenda ?? ""];
+    case "video":
+      return [b.titulo, b.texto ?? ""];
     case "tabela":
       return [...b.cabecalho, ...b.linhas.flat()];
     case "caixa":
@@ -72,9 +84,9 @@ function textosDoBloco(b: BlocoRico): string[] {
   }
 }
 
-/** Bloco de texto sem nada escrito. Foto, produto e chamada contam como conteúdo. */
+/** Bloco de texto sem nada escrito. Foto, vídeo, produto e chamada contam como conteúdo. */
 export function blocoVazio(b: BlocoRico): boolean {
-  if (b.tipo === "foto" || b.tipo === "produto" || b.tipo === "chamada") return false;
+  if (b.tipo === "foto" || b.tipo === "video" || b.tipo === "produto" || b.tipo === "chamada") return false;
   return textosDoBloco(b).every((t) => !t.trim());
 }
 

@@ -5,9 +5,9 @@ import type { Vitrine } from "@/lib/modelos/tipos";
 
 import { criarGravacao } from "./gravacao";
 
-const SEM_ORDEM = { resumo: null, selo: null, visivel: true, noKit: [], idades: null, video: null };
+const SEM_ORDEM = { resumo: null, selo: null, visivel: true, noKit: [], idades: null, video: null, nome: null, fotos: [] };
 const VITRINE: Vitrine = { ...SEM_ORDEM, ordem: null };
-const TEXTOS = { resumo: null, selo: "Novo", noKit: [], idades: null, video: null };
+const TEXTOS = { resumo: null, selo: "Novo", noKit: [], idades: null, video: null, nome: null, fotos: [] };
 
 function gravacao() {
   const g = criarGravacao();

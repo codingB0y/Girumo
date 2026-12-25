@@ -11,7 +11,7 @@ import { modeloCatalogo } from "./index";
 const produto = (sku: string, o: Partial<ProdutoNaPagina> = {}): ProdutoNaPagina => ({
   sku, produto: sku, nome: `Kit Exemplo ${sku}`, slug: `kit-exemplo-${sku}`, preco: 100, precoPromocional: null, temEstoque: true,
   fotos: [], categoria: "Conjuntos",
-  vitrine: { resumo: `resumo do ${sku}`, selo: null, ordem: null, visivel: true, noKit: [], idades: "2 a 8", video: null }, ...o,
+  vitrine: { resumo: `resumo do ${sku}`, selo: null, ordem: null, visivel: true, noKit: [], idades: "2 a 8", video: null, nome: null, fotos: [] }, ...o,
 });
 const PRODUTOS = [produto("1"), produto("2"), produto("3", { categoria: "Vestidos" }), produto("4", { categoria: null })];
 

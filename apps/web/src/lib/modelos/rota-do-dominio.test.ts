@@ -30,7 +30,7 @@ const LINKS: Record<string, string> = { vip: A, promo: A, pausada: A, "da-b": B 
 
 const KIT: ProdutoNaPagina = {
   sku: "101", produto: "p1", nome: "Kit Lua", slug: "kit-1", preco: 100, precoPromocional: null, temEstoque: false, fotos: [], categoria: null,
-  vitrine: { resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null },
+  vitrine: { resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null, nome: null, fotos: [] },
 };
 
 function mundo(o: { desligada?: boolean; quebra?: boolean; pelaUrlInterna?: boolean; saiu?: boolean; semCatalogo?: boolean; busca?: string[] } = {}) {

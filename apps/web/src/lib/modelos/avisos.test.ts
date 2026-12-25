@@ -174,7 +174,7 @@ function noAr(modelo: Modelo, conteudo: Conteudo, whatsapp = true) {
     produtos: visiveis.map(([sku, p]) => ({
       sku, produto: sku, nome: p.nome, slug: `p-${sku}`, preco: 100, precoPromocional: null, temEstoque: p.temEstoque,
       fotos: [{ url: `https://loja-exemplo.com.br/${sku}.jpg`, alt: p.nome }], categoria: null,
-      vitrine: { resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null },
+      vitrine: { resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null, nome: null, fotos: [] },
     })),
     venda: {
       sacola: "girumo_sacola_aaaaaaaa", conjunto: (itens) => pagar(itens.map((i) => i.sku)),

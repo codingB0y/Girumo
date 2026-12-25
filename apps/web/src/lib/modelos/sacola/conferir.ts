@@ -1,6 +1,8 @@
 /** O que a sacola do navegador vale na tabela da loja: preço, estoque e link de pagamento. Puro. */
 import { z } from "zod";
 
+import { urlDaImagem } from "@/lib/bio/render/partes";
+
 import type { ItemDoCarrinho } from "@/lib/stores/store-products";
 
 import { urlHttps } from "../campos";
@@ -33,6 +35,10 @@ export type SacolaConferida = {
 
 const centavos = (v: number): number => Math.round(v * 100);
 
+/** A da loja sai pequena pelo otimizador; a de fora, só `https:`. */
+const fotoDaSacola = (url: string): string | null =>
+  url.startsWith("/api/p/media/") ? urlDaImagem(url.slice("/api/p/media/".length), 256) : urlHttps(url);
+
 /** O preço que a pessoa paga por um: o promocional, se for menor. */
 export function precoDeVenda(p: { preco: number; precoPromocional: number | null }): number {
   return p.precoPromocional !== null && p.precoPromocional > 0 && p.precoPromocional < p.preco ? p.precoPromocional : p.preco;
@@ -53,7 +59,7 @@ export function conferirSacola(pedido: readonly ItemGuardado[], lidos: readonly 
     grupo.total += centavos(preco) * quantidade;
     porHost.set(host, grupo);
     return {
-      sku, situacao: quantidade < pedida ? "menos" : "ok", quantidade, nome: p.nome, foto: p.foto && urlHttps(p.foto),
+      sku, situacao: quantidade < pedida ? "menos" : "ok", quantidade, nome: p.nome, foto: p.foto && fotoDaSacola(p.foto),
       preco, precoCheio: preco < p.preco ? p.preco : null,
     };
   });
