@@ -2,6 +2,7 @@
 
 import React, { type ReactNode } from "react";
 import Link from "next/link";
+import { ChevronRight } from "lucide-react";
 
 import { Folha } from "@/components/painel/folha";
 import type { Aviso } from "@/lib/modelos/avisos";
@@ -9,19 +10,16 @@ import type { Falta } from "@/lib/modelos/publicar";
 import type { Modelo } from "@/lib/modelos/tipos";
 
 import { PRIMARIO, SECUNDARIO } from "./formulario";
-import { instrucaoDaFalta, linhasDasVersoes, nomeDaFalta, podePublicarDaFolha, type LinhaDaVersao } from "./publicacao-regras";
+import {
+  gruposDasFaltas, instrucaoDaFalta, linhasDasVersoes, nomeDaFalta, ondeDaFalta, podePublicarDaFolha, temChaves, totalQueFalta,
+  type LinhaDaVersao,
+} from "./publicacao-regras";
 import { ID_LISTA_DE_VERSOES, ID_PERGUNTA_DA_VERSAO, type Publicacao } from "./use-publicacao";
 
 const ERRO = "text-13 font-medium text-danger-700";
 
-/** `kits.1.produtos` é do item 2; numa lista dentro de outra, 2.1. */
-function itemDaLista(campo: string): string {
-  const posicoes = campo.split(".").filter((p) => /^\d+$/.test(p)).map((p) => Number(p) + 1);
-  return posicoes.length ? `, item ${posicoes.join(".")}` : "";
-}
-
 type PropsDoItem = {
-  item: Pick<Falta, "parte" | "campo" | "nome">;
+  item: Pick<Falta, "parte" | "campo" | "nome" | "frases">;
   nomeDaParte: (parte: string) => string;
   /** A página terminou de abrir: dá para ir até o campo. */
   pronto: boolean;
@@ -31,7 +29,7 @@ type PropsDoItem = {
 
 /** Um campo numa lista da folha, com o caminho até ele. */
 function ItemDoCampo({ item, nomeDaParte, pronto, aoIr, children }: PropsDoItem) {
-  const onde = `em ${nomeDaParte(item.parte)}${itemDaLista(item.campo)}`;
+  const onde = ondeDaFalta(item, nomeDaParte(item.parte));
   return (
     <li className="grid gap-2 rounded-lg border border-line-200 p-3">
       <p className="text-15 font-semibold text-volt-950">
@@ -51,6 +49,27 @@ function ItemDoCampo({ item, nomeDaParte, pronto, aoIr, children }: PropsDoItem)
   );
 }
 
+/** A foto de exemplo numa linha só, que é o próprio botão até o campo. */
+function LinhaDaFoto({ item, nomeDaParte, pronto, aoIr }: Omit<PropsDoItem, "children">) {
+  const onde = ondeDaFalta(item, nomeDaParte(item.parte));
+  return (
+    <li>
+      <button
+        type="button"
+        className="flex min-h-11 w-full items-center gap-2 px-3 py-1 text-left text-13 leading-tight hover:bg-canvas-100 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-cobalt-500 disabled:opacity-50"
+        disabled={!pronto}
+        aria-label={`Ir para ${nomeDaFalta(item)} ${onde}`}
+        onClick={aoIr}
+      >
+        <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+          <span className="font-semibold text-volt-950">{nomeDaFalta(item)}</span> <span className="text-slate-600">{onde}</span>
+        </span>
+        <ChevronRight className="h-4 w-4 flex-none text-slate-600" aria-hidden="true" />
+      </button>
+    </li>
+  );
+}
+
 type PropsDasPendencias = {
   faltas: readonly Falta[];
   nomeDaParte: (parte: string) => string;
@@ -64,42 +83,70 @@ type PropsDasPendencias = {
   erro: string | null;
 };
 
-/** O que falta para publicar, com o caminho até cada campo. */
+/** O que falta para publicar, com o total no alto e o caminho até cada campo. */
 export function ListaDePendencias(p: PropsDasPendencias) {
+  // O aviso das chaves vai uma vez só, embaixo da primeira frase que ainda tem uma.
+  const comChaves = p.faltas.find((f) => f.frases?.some(temChaves));
+  const fraseComChaves = comChaves?.frases?.findIndex(temChaves);
+  const item = (f: Falta) => (
+    <ItemDoCampo key={f.campo} item={f} nomeDaParte={p.nomeDaParte} pronto={p.pronto} aoIr={() => p.aoIr(f)}>
+      {f.confirmar ? (
+        <>
+          {f.confirmacao ? (
+            // Texto inteiro: não se repete aqui, e "Ir para o campo" leva a ele.
+            <p className="text-13 text-slate-600">Releia o texto antes de marcar.</p>
+          ) : (
+            <ul className="grid gap-1 text-15 text-volt-950">
+              {(f.frases ?? []).map((frase, i) => (
+                <li key={i} className="[overflow-wrap:anywhere]">
+                  {`“${frase}”`}
+                  {f === comChaves && i === fraseComChaves && (
+                    <span className="block text-13 text-slate-600">O que está entre chaves a página preenche sozinha.</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          <label className="flex min-h-11 items-center gap-3 text-15 text-volt-950">
+            <input
+              type="checkbox"
+              className="h-5 w-5 flex-none accent-volt-950"
+              checked={p.marcadas.has(f.confirmar)}
+              onChange={(e) => p.aoMarcar(f.confirmar!, e.target.checked)}
+            />
+            {f.confirmacao ?? "É verdade na minha loja"}
+          </label>
+        </>
+      ) : (
+        <p className="text-13 text-slate-600">{instrucaoDaFalta(f)}</p>
+      )}
+    </ItemDoCampo>
+  );
   return (
-    <div className="grid gap-4 pb-2">
-      <p className="text-15 text-volt-950">Nada mudou no ar. Resolva o que está abaixo para publicar.</p>
-      <ul className="grid gap-3">
-        {p.faltas.map((f) => (
-          <ItemDoCampo key={f.campo} item={f} nomeDaParte={p.nomeDaParte} pronto={p.pronto} aoIr={() => p.aoIr(f)}>
-            {f.confirmar ? (
-              <>
-                {f.confirmacao ? (
-                  // Texto inteiro: não se repete aqui, e "Ir para o campo" leva a ele.
-                  <p className="text-13 text-slate-600">Releia o texto antes de marcar.</p>
-                ) : (
-                  <ul className="grid gap-1 text-15 text-volt-950">
-                    {(f.frases ?? []).map((frase, i) => (
-                      <li key={i} className="[overflow-wrap:anywhere]">{`“${frase}”`}</li>
-                    ))}
-                  </ul>
-                )}
-                <label className="flex min-h-11 items-center gap-3 text-15 text-volt-950">
-                  <input
-                    type="checkbox"
-                    className="h-5 w-5 flex-none accent-volt-950"
-                    checked={p.marcadas.has(f.confirmar)}
-                    onChange={(e) => p.aoMarcar(f.confirmar!, e.target.checked)}
-                  />
-                  {f.confirmacao ?? "É verdade na minha loja"}
-                </label>
-              </>
-            ) : (
-              <p className="text-13 text-slate-600">{instrucaoDaFalta(f)}</p>
-            )}
-          </ItemDoCampo>
-        ))}
-      </ul>
+    <div className="grid gap-5 pb-2">
+      <div className="grid gap-1">
+        <p role="status" className="text-15 font-bold text-volt-950">{totalQueFalta(p.faltas, p.marcadas)}</p>
+        <p className="text-13 text-slate-600">Nada mudou no ar.</p>
+      </div>
+      {gruposDasFaltas(p.faltas).map((g) => (
+        <section key={g.id} aria-labelledby={`modelo-faltas-${g.id}`} className="grid gap-3">
+          <h3 id={`modelo-faltas-${g.id}`} className="text-15 font-semibold text-volt-950">
+            {g.titulo} <span className="font-normal text-slate-600">({g.itens.length})</span>
+          </h3>
+          {g.id === "fotos" ? (
+            <>
+              <p className="text-13 text-slate-600">Troque a foto de exemplo por uma foto sua.</p>
+              <ul className="grid divide-y divide-line-200 rounded-lg border border-line-200">
+                {g.itens.map((f) => (
+                  <LinhaDaFoto key={f.campo} item={f} nomeDaParte={p.nomeDaParte} pronto={p.pronto} aoIr={() => p.aoIr(f)} />
+                ))}
+              </ul>
+            </>
+          ) : (
+            <ul className="grid gap-3">{g.itens.map(item)}</ul>
+          )}
+        </section>
+      ))}
       {p.erro && <p role="alert" className={ERRO}>{p.erro}</p>}
       <button
         type="button"
@@ -228,10 +275,10 @@ export function FolhasDePublicacao({ publicacao: p, modelo, mudou, pausada, pron
           <ListaDePendencias
             faltas={f.faltas}
             nomeDaParte={nomeDaParte}
-            marcadas={f.marcadas}
+            marcadas={p.marcadas}
             aoMarcar={p.marcar}
             aoIr={p.irPara}
-            aoPublicar={() => void p.publicar([...f.marcadas])}
+            aoPublicar={() => void p.publicar([...p.marcadas])}
             publicando={p.publicando}
             pronto={pronto && !ocupado}
             erro={f.erro}

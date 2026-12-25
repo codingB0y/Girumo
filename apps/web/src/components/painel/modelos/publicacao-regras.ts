@@ -1,7 +1,7 @@
 /** O que a publicação decide na tela. Puro: sem React nem fetch. */
 import type { Busca } from "./use-publicacao";
 import type { ErroDoSite, RespostaDoEditor } from "@/lib/modelos/painel-api";
-import { mesmaFoto, type Falta } from "@/lib/modelos/publicar";
+import { frasesDaPromessa, mesmaFoto, type Falta } from "@/lib/modelos/publicar";
 import type { Conteudo } from "@/lib/modelos/tipos";
 import type { FotoPublicada, PaginaDoEditor } from "@/lib/stores/site-paginas";
 
@@ -41,6 +41,68 @@ export const instrucaoDaFalta = (f: Falta): string => f.aviso ?? INSTRUCOES[f.mo
 /** Só dá para publicar pela folha quando o que resta são promessas, todas marcadas. */
 export const podePublicarDaFolha = (faltas: readonly Falta[], marcadas: ReadonlySet<string>): boolean =>
   faltas.every((f) => f.confirmar !== undefined && marcadas.has(f.confirmar));
+
+export type GrupoDeFaltas = { id: "confirmar" | "fotos" | "preencher"; titulo: string; itens: Falta[] };
+
+const grupoDaFalta = (f: Falta): GrupoDeFaltas["id"] =>
+  f.confirmar !== undefined ? "confirmar" : f.motivo === "exemplo" ? "fotos" : "preencher";
+
+/** Só os grupos que têm item. As confirmações vêm primeiro: resolvem ali mesmo. */
+export function gruposDasFaltas(faltas: readonly Falta[]): GrupoDeFaltas[] {
+  const grupos = [
+    ["confirmar", "Confirme o que é verdade na sua loja"],
+    ["fotos", "Fotos para trocar"],
+    ["preencher", "Para preencher"],
+  ] as const;
+  return grupos.flatMap(([id, titulo]) => {
+    const itens = faltas.filter((f) => grupoDaFalta(f) === id);
+    return itens.length ? [{ id, titulo, itens }] : [];
+  });
+}
+
+const contar = (n: number, um: string, varios: string): string => `${n} ${n === 1 ? um : varios}`;
+
+/** A frase do alto da folha: o que ainda falta, descontado o que já foi marcado. */
+export function totalQueFalta(faltas: readonly Falta[], marcadas: ReadonlySet<string>): string {
+  const restam = faltas.filter((f) => f.confirmar === undefined || !marcadas.has(f.confirmar));
+  const quantos = (id: GrupoDeFaltas["id"]) => restam.filter((f) => grupoDaFalta(f) === id).length;
+  const partes = [
+    [quantos("fotos"), "foto", "fotos"],
+    [quantos("confirmar"), "confirmação", "confirmações"],
+    [quantos("preencher"), "campo", "campos"],
+  ] as const;
+  const ditas = partes.filter(([n]) => n > 0).map(([n, um, varios]) => contar(n, um, varios));
+  if (!ditas.length) return "Tudo confirmado. Já dá para publicar.";
+  const ultima = ditas.pop()!;
+  return `${restam.length === 1 ? "Falta" : "Faltam"} ${ditas.length ? `${ditas.join(", ")} e ` : ""}${ultima}.`;
+}
+
+/** `kits.1.produtos` é do item 2; numa lista dentro de outra, 2.1. */
+function itemDaLista(campo: string): string {
+  const posicoes = campo.split(".").filter((p) => /^\d+$/.test(p)).map((p) => Number(p) + 1);
+  return posicoes.length ? `, item ${posicoes.join(".")}` : "";
+}
+
+/** Onde o campo está. A confirmação que vale para várias frases não é de um item só. */
+export const ondeDaFalta = (f: Pick<Falta, "campo" | "frases">, parte: string): string =>
+  `em ${parte}${(f.frases?.length ?? 0) > 1 ? "" : itemDaLista(f.campo)}`;
+
+/** A marca `{…}` que só a página sabe preencher. */
+export const temChaves = (frase: string): boolean => /\{[a-z0-9_]+\}/i.test(frase);
+
+/** O que a pessoa leu ao marcar: o texto escrito no rascunho e as frases como a folha as mostra. */
+export const assinaturaDaConfirmacao = (f: Falta, conteudo: Conteudo): string =>
+  JSON.stringify([frasesDaPromessa(conteudo, f.confirmar ?? ""), f.frases ?? []]);
+
+/** As confirmações marcadas antes e que ainda falam da mesma frase. */
+export function confirmacoesQueValem(
+  guardadas: ReadonlyMap<string, string>,
+  faltas: readonly Falta[],
+  conteudo: Conteudo,
+): Set<string> {
+  return new Set(faltas.flatMap((f) =>
+    f.confirmar !== undefined && guardadas.get(f.confirmar) === assinaturaDaConfirmacao(f, conteudo) ? [f.confirmar] : []));
+}
 
 const DATA = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
