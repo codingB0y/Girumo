@@ -9,7 +9,7 @@ import { renderPagina } from "../render";
 import { conferirSacola } from "../sacola/conferir";
 import type { Conteudo, ItemDeLista, ModoDaPagina, ProdutoNaPagina, VendaDaPagina } from "../tipos";
 import { etiquetas, indicados, modeloQuiz, reais } from "./index";
-import { ORCAMENTO, ORDENAR } from "./pontos";
+import { ORCAMENTO, ORDENAR, REGRAS } from "./pontos";
 
 const ordenar = new Function(`${ORDENAR}; return ordenar;`)() as (linhas: string[], indices: number[]) => { i: number; pontos: number }[];
 const marca = lerMarca({ nome: "Loja Exemplo", whatsapp: "11900000000" });
@@ -502,4 +502,60 @@ function retrato(): string[] {
 
 test("quiz sem os campos novos rende o mesmo HTML, byte a byte", () => {
   assert.deepEqual(retrato(), RETRATO);
+});
+
+type Cartao = { n: number; i: number; troca: boolean; vale: boolean };
+const regras = new Function(`${REGRAS}; return { porPosicao, vale, maiorMinimo };`)() as {
+  porPosicao: (cartoes: Cartao[]) => Cartao[];
+  vale: (quando: string, x: { pecas: number; cada: number }, base: { pecas: number; cada: number }, minimo: number | null) => boolean;
+  maiorMinimo: (lidos: (string | null)[]) => number | null;
+};
+const cartao = (n: number, i: number, troca = false, vale = false): Cartao => ({ n, i, troca, vale });
+const escolhidos = (lista: Cartao[]) => regras.porPosicao(lista).map((c) => c.n);
+
+test("troca: vale o produto da resposta dada; sem a resposta, o normal; a ordem é a das posições", () => {
+  assert.deepEqual(escolhidos([cartao(0, 0), cartao(1, 1), cartao(2, 0, true, true)]), [2, 1]);
+  assert.deepEqual(escolhidos([cartao(0, 0), cartao(1, 1), cartao(2, 0, true, false)]), [0, 1]);
+  // O normal acabou: a posição só existe para quem deu a resposta.
+  assert.deepEqual(escolhidos([cartao(1, 1), cartao(2, 0, true, true)]), [2, 1]);
+  assert.deepEqual(escolhidos([cartao(1, 1), cartao(2, 0, true, false)]), [1]);
+});
+
+test("troca: duas para a mesma posição, vale a primeira cuja resposta foi dada", () => {
+  const com = (a: boolean, b: boolean) => escolhidos([cartao(0, 0), cartao(1, 0, true, a), cartao(2, 0, true, b)]);
+  assert.deepEqual([com(true, true), com(false, true), com(false, false)], [[1], [2], [0]]);
+});
+
+test("troca numa posição igual ao teto do orçamento: cabe e sobe na escada como o produto normal", () => {
+  const validos = regras.porPosicao([cartao(0, 0), cartao(1, 1), cartao(2, 2), cartao(3, 1, true, true)]);
+  assert.deepEqual(validos.map((c) => c.n), [0, 3, 2]);
+  const ordenados = ordenar(["0,3,0"], validos.map((c) => c.i));
+  assert.equal(orcamento.recomenda(ordenados, 2, 0)[0].i, 1);
+  assert.deepEqual(orcamento.sugestao(ESCADA, 0, 0, 2, Infinity), { tipo: "cabe", i: 1 });
+});
+
+test("motivo por situação: dá conta a partir do mínimo, exatamente no limite também", () => {
+  const x = { pecas: 40, cada: 1900 };
+  assert.equal(regras.vale("da_conta", x, x, 40), true);
+  assert.equal(regras.vale("nao_da", x, x, 40), false);
+  assert.equal(regras.vale("da_conta", x, x, 41), false);
+  assert.equal(regras.vale("nao_da", x, x, 41), true);
+  // Sem mínimo nas respostas, ou produto sem peças: nenhuma das duas.
+  for (const [p, minimo] of [[x, null], [{ pecas: 0, cada: 1900 }, 10]] as const) {
+    assert.equal(regras.vale("da_conta", p, x, minimo), false);
+    assert.equal(regras.vale("nao_da", p, x, minimo), false);
+  }
+  assert.equal(regras.maiorMinimo([null, "20", "", "8"]), 20);
+  assert.equal(regras.maiorMinimo(["0"]), 0);
+  assert.equal(regras.maiorMinimo([null, ""]), null);
+});
+
+test("motivo por situação: preço por peça igual ao do 1º não economiza", () => {
+  const base = { pecas: 20, cada: 2400 };
+  for (const [cada, economiza] of [[2399, true], [2400, false], [2401, false]] as const) {
+    assert.equal(regras.vale("economiza", { pecas: 40, cada }, base, null), economiza);
+    assert.equal(regras.vale("nao_economiza", { pecas: 40, cada }, base, null), !economiza);
+  }
+  assert.equal(regras.vale("nao_economiza", { pecas: 0, cada: 1 }, base, null), false);
+  assert.equal(regras.vale("", base, base, null), true);
 });
