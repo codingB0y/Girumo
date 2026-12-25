@@ -11,6 +11,7 @@ import { escapeHtml } from "@/lib/campaigns/entry-page";
 import { caminhoValido, PEDACO_RE } from "./caminho";
 import { urlHttps, valorDe } from "./campos";
 import { marcasEmHtml } from "./rico/marcas";
+import { ancoraDaParte } from "./secoes";
 import type { BlocoRico, ContextoDaPagina, Conteudo, ItemDeLista, ProdutoNaPagina, ValorDeLink } from "./tipos";
 
 type Lista = Conteudo | ItemDeLista;
@@ -53,7 +54,8 @@ export function destinoDoLink(c: ContextoDaPagina, link: ValorDeLink): string | 
   switch (link.tipo) {
     case "pagina": {
       const caminho = caminhoValido(link.caminho) ? c.noAr(link.caminho) : null;
-      return caminho ? c.endereco(caminho) : null;
+      const ancora = ancoraDaParte(link.parte);
+      return caminho ? `${c.endereco(caminho)}${ancora ? `#${ancora}` : ""}` : null;
     }
     case "grupo":
       // `/r/<slug>` abre igual nos três endereços, e é por onde a campanha conta o clique.

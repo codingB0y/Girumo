@@ -11,6 +11,7 @@ import { ID_PUBLICO_RE } from "@/lib/chat/schema";
 
 import { caminhoValido, PEDACO_RE } from "./caminho";
 import { ALT_MAX, BLOCO, blocoVazio, EXEMPLO_RE, ID_DE_MIDIA_RE, SKU_RE } from "./rico/blocos";
+import { PARTE_RE } from "./secoes";
 import type { BlocoRico, Campo, Conteudo, ItemDeLista, Modelo, Pendencia, ValorDeCampo } from "./tipos";
 
 export { EXEMPLO_RE, ID_DE_MIDIA_RE };
@@ -44,7 +45,7 @@ const FOTO = z.union([
   z.object({ exemplo: z.string().regex(EXEMPLO_RE), foco: FOCO, alt: z.string().max(ALT_MAX).optional() }),
 ]);
 const LINK = z.discriminatedUnion("tipo", [
-  z.object({ tipo: z.literal("pagina"), caminho: z.string().refine(caminhoValido, "Escolha uma página da loja.") }),
+  z.object({ tipo: z.literal("pagina"), caminho: z.string().refine(caminhoValido, "Escolha uma página da loja."), parte: z.string().regex(PARTE_RE, "Escolha uma parte da página.").optional() }),
   z.object({ tipo: z.literal("grupo"), campanha: z.string().regex(UUID_RE) }),
   z.object({ tipo: z.literal("whatsapp"), mensagem: z.string().max(MENSAGEM_MAX).optional() }),
   z.object({ tipo: z.literal("produto"), slug: z.string().max(120).regex(PEDACO_RE) }),

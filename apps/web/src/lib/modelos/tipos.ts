@@ -57,7 +57,8 @@ export type ValorDeFoto =
   /** Foto de exemplo: um arquivo de `public/modelos/<modelo>/`. Só aparece na prévia. */
   | { exemplo: string; foco?: Foco | null; alt?: string };
 export type ValorDeLink =
-  | { tipo: "pagina"; caminho: string }
+  /** `parte`: a altura da página onde o link abre (`secoes.ts`). */
+  | { tipo: "pagina"; caminho: string; parte?: string }
   /** `slug` nunca é gravado: quem põe é `montarContexto`, com o link que a campanha tem agora. */
   | { tipo: "grupo"; campanha: string; slug?: string }
   /** Abre o WhatsApp de `Marca`. */
