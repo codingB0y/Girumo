@@ -16,7 +16,8 @@ conectada, de venda de verdade ou de alguém da loja.
 | 3. Verba no lugar certo | G1a #716 · G1b #737 · G2 #768 · G3 #765 · G4 #777 · campanha pelo conjunto #770 · C1 #745 · C2a #764 · C2b #771 · C2c #788 #793 #799 · C3 #772 · C4 #783 · C5 #781 · C5b #796 |
 | 4. Atendimento e extras | W0 #773 · W0b #787 · W1 #782 · W2 #792 · X1 #727 · X2 #751 · X3 #749 · X4 #769 |
 | Igual à página original (F1 a F7) | #804 a #853, com o arquivo `F<n>-*.md` de cada assunto |
-| Acertos | A1 #785 #790 #798 #801 #803 · produto que vende sem estoque #797 · loja nova nasce com as páginas #800 · política da Girumo #786 |
+| Igual no que não se vê (F8 a F12) | o que o buscador lê #865 · ícone do site #868 · título do produto no Google #869 · quiz com o texto de cada situação #872 · descrição de cada foto do produto #873 |
+| Acertos | A1 #785 #790 #798 #801 #803 · produto que vende sem estoque #797 · loja nova nasce com as páginas #800 · política da Girumo #786 · texto da política ao ligar uma lista (F13) #874 · aviso ao desconectar ou trocar a conta do Google (F14) #875 |
 
 ## Como cada coisa nasce, e onde liga
 
@@ -31,7 +32,7 @@ Tudo o que manda dado para fora ou usa o número da loja nasce desligado, loja p
 | Anúncios da Meta (gasto) | desligado | admin, "Anúncios da Meta"; depois a loja conecta em Resultados › Anúncios | preço da Zernio depois de 31/12/2026 (`G2.md`) |
 | Busca de graça (Search Console) | desligado | Resultados › Rastreamento | o dono da propriedade soma o e-mail leitor da Girumo (`G3.md`) |
 | Aviso de cookies | desligado | Resultados › Rastreamento | jurídico da loja aprovar o texto (`C1.md`) |
-| Conversões pela regra nova e públicos | desligado | Resultados › Públicos | `C5.md`, listas de passos. Se a Yampi já avisa a Meta, marcar isso antes |
+| Conversões pela regra nova e públicos | desligado | Resultados › Públicos | a política de privacidade da loja contar o que sai: a folha de ligar uma lista dá o texto (`F13-*.md`). `C5.md`, listas de passos. Se a Yampi já avisa a Meta, marcar isso antes |
 | WhatsApp do atendimento | desligado | admin; depois Resultados › Rastreamento | teste de `W1.md` com um número que não seja o da loja |
 
 ## Provas da fase 0
@@ -46,7 +47,7 @@ Tudo o que manda dado para fora ou usa o número da loja nasce desligado, loja p
 | P6 | **Em parte.** Os itens vêm em todo pedido. O número da loja no Bling **não** é o do pedido da Yampi, então o par sai por telefone, valor e data, e quase todos acham o dele. A observação veio vazia em todos os pedidos lidos: ninguém na piloto escreve nela, e o código colado à mão ainda não apareceu | `V2c.md`; contagens em `journey_sources`, fonte `detalhe` |
 | P7 | **Confirmado:** o catálogo inteiro da piloto foi lido em 1 s, sem campo estranho | `M7.md` |
 | P8 | **Confirmado** na primeira conta ligada: palavra por clique, custo por palavra e termos pesquisados, dia a dia. A soma ainda não foi comparada com o painel do Google | `G1b.md` |
-| P9 | respondida pela documentação: a conexão que a loja já tem cria e enche a lista; abaixo de 100 pessoas ela fica como pequena | `C3.md` |
+| P9 | **Confirmado** na primeira loja que ligou: a conexão que ela já tinha criou e encheu as listas, e o Google reconheceu mais de 90% das pessoas em cada uma, duas a três horas depois do envio. Abaixo de 100 pessoas a lista fica como pequena e ninguém é mandado. Conta nova ou de gasto baixo só pode excluir e observar | `C3.md` |
 | P10 | não provado: nenhuma loja informou o pedido de teste. Reserva: cotar pelo Melhor Envio (permissão nova) | `M9b.md` |
 | P11 | **Não dá para desfazer.** No Google o pedido cancelado passa a valer zero e continua contado; na Meta fica como foi | `C2a.md` |
 | P12 | **Eram duas políticas.** O #798 deixou uma só no domínio de links; falta olhar o cabeçalho de um link de loja no ar | `A1-csp-dos-links.md` |
@@ -56,12 +57,12 @@ Tudo o que manda dado para fora ou usa o número da loja nasce desligado, loja p
 - Venda **paga** ligada pelo código da visita (o carrinho já voltou; a venda não) ou pelo código do anúncio (W0).
 - Venda de WhatsApp ligada pelo código que a vendedora escreve na observação do Bling (depende de a equipe escrever).
 - Compra do Bling saindo para a Meta pela regra nova (C2b). A metade do chat já foi vista.
-- Página publicada por uma loja, compra saindo dela e domínio principal com loja de verdade. O caminho inteiro passou numa
-  cópia local, nos dois endereços.
-- Importador de fotos (F5) contra o site de uma loja: o ensaio leu os arquivos do disco.
+- Compra saindo de uma página publicada, e domínio principal com loja de verdade. As páginas da piloto estão no ar, com as
+  fotos que o importador (F5) trouxe do site dela; o caminho até o pagamento passou numa cópia local, nos dois endereços.
 - Brinde da Yampi com a regra **ativa** (só foi lida desligada).
 - Contato digitado num formulário de site (J4b), e a etiqueta ao lado do pixel e do GTM da própria loja.
-- Tudo o que passa pela Zernio (G2, C4, C5b, W0b, W1, W2) e a primeira lista no Google (C3).
+- Tudo o que passa pela Zernio (G2, C4, C5b, W0b, W1, W2).
+- Alguém saindo de uma lista do Google, e uma campanha usando a lista (passos 6 e 7 de `C3.md`). A entrada já foi vista.
 
 ## Decisões que valem daqui para a frente
 
@@ -75,6 +76,9 @@ Tudo o que manda dado para fora ou usa o número da loja nasce desligado, loja p
 - **Mudou a regra do crédito, ou o que ela lê?** Subir `REGRA` em `lib/jornada/vendas/credito.ts`: o cron refaz todas as
   vendas da loja uma vez, sem migração (`V5-comprou-no-grupo.md`).
 - **Todo envio à Meta ou ao Google passa por `podeSair`** (C2a). Arquivo novo que fale com eles sem perguntar reprova.
+- **Mudou o que sai numa lista de clientes?** O texto da política na folha de ligar muda no mesmo PR (`F13-*.md`).
+- **A conexão do Google Ads serve a tudo:** chats, gasto, palavras, avisos de venda e listas. Peça nova que passe por ela
+  entra também na pergunta do "Desconectar" (`F14-*.md`).
 - **O número que vende não entra na conexão não oficial** (D8 da spec).
 - **Campo novo de promessa** precisa aparecer na página como a folha de publicar diz (`folha-como-a-pagina.test.ts`).
 
@@ -88,7 +92,8 @@ onde sobrou diferença:
 - larguras entre o celular e o computador;
 - frases que só o script escreve, e as telas de falha;
 - produto esgotado, um tamanho só, brinde ligado;
-- cor clara sobre clara: branco e off-white passam pelo mesmo limiar.
+- cor clara sobre clara: branco e off-white passam pelo mesmo limiar;
+- o que não está na tela: descrição das fotos, título e dados para o buscador, ícone.
 
 Comparar peso só com os dois lados comprimidos: o servidor local não comprime.
 
