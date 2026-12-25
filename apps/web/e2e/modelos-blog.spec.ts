@@ -65,7 +65,6 @@ test.beforeAll(async ({ playwright }, info) => {
 
   const api = await playwright.request.newContext({ baseURL: info.project.use.baseURL, storageState: ESTADO_LOGADO });
   const eu = (await (await api.get("/api/auth/me")).json()) as { tenantId?: string };
-  await api.dispose();
   expect(eu.tenantId, "loja do usuário de teste").toBeTruthy();
   loja = eu.tenantId!;
 
@@ -73,13 +72,14 @@ test.beforeAll(async ({ playwright }, info) => {
   liberadaAntes = ligado[0] ? Boolean(ligado[0].site_enabled) : null;
   ok(await banco.from("tenant_settings").upsert({ tenant_id: loja, site_enabled: true }, { onConflict: "tenant_id" }).select("tenant_id"));
   ajustesAntes = ok(await banco.from("site_settings").select("*").eq("tenant_id", loja).limit(1))[0] ?? null;
-  endereco = (ajustesAntes?.slug as string | undefined) ?? `e2e-blog-${SORTE}`;
-  ok(
-    await banco
-      .from("site_settings")
-      .upsert({ tenant_id: loja, slug: endereco, brand: { nome: "Loja Exemplo", whatsapp: "5511900000001" } }, { onConflict: "tenant_id" })
-      .select("tenant_id"),
-  );
+  // Pela rota, que derruba o cache do app: gravado aqui, a página no ar leria por 5 min o endereço de outra rodada e daria 404.
+  const { atualizadoEm } = (await (await api.get("/api/site/loja")).json()) as { atualizadoEm: string | null };
+  const cores = { principal: "", destaque: "", fundo: "", texto: "" };
+  const form = { nome: "Loja Exemplo", logo: null, cores, cnpj: "", endereco: "", whatsapp: "11900000001", instagram: "", politicas: [], pixel: "", ga4: "" };
+  const dados = await api.put("/api/site/loja", { data: { atualizadoEm, form } });
+  expect(dados.status(), await dados.text()).toBe(200);
+  await api.dispose();
+  endereco = ok(await banco.from("site_settings").select("slug").eq("tenant_id", loja).single()).slug;
   await limpar();
   ok(
     await banco
@@ -419,7 +419,14 @@ test("artigo: a abertura com negrito e link, e o continue lendo com o mesmo assu
   await porLink("blog", "javascript:alert(1)");
   await expect(page.getByRole("alert").filter({ hasText: "Esse link não é aceito." })).toBeVisible();
   await page.getByRole("button", { name: "Cancelar" }).click();
-  await marcar("Antes de arrumar", "Negrito");
+  // No próprio toque, sem esperar o quadro seguinte: a seleção que voltava depois passava por cima da próxima.
+  const noToque = await botoes.getByRole("button", { name: "Negrito" }).evaluate((botao: HTMLButtonElement, id) => {
+    const area = document.getElementById(id) as HTMLTextAreaElement;
+    area.setSelectionRange(0, "Antes de arrumar".length);
+    botao.click();
+    return [area.value, area.value.slice(area.selectionStart, area.selectionEnd)];
+  }, idDoCampo("sub"));
+  expect(noToque).toEqual(["**Antes de arrumar**, veja o blog e o guia.", "Antes de arrumar"]);
   await porLink("blog", "/blog");
   await porLink("guia", "https://loja-exemplo.com.br/guia");
   await expect(abertura).toHaveValue("**Antes de arrumar**, veja o [blog](/blog) e o [guia](https://loja-exemplo.com.br/guia).");
