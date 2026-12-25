@@ -19,6 +19,8 @@ type Rota = typeof import("./route");
 const LOJA = "11111111-1111-4111-8111-111111111111";
 const DONO = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
+const GUARDA_ACESSOS = "rpc/keep_access_records";
+
 const pedidos: Pedido[] = [];
 let falhaEm: string | null = null;
 let papel = "owner";
@@ -64,6 +66,10 @@ const supabase = createServer(async (req, res) => {
   // Loja sem anúncios da Meta nem WhatsApp do atendimento ligados: o encerramento só pergunta.
   if (caminho === "meta_ads_connections" || caminho === "journey_whatsapp") {
     res.end("[]");
+    return;
+  }
+  if (caminho === GUARDA_ACESSOS) {
+    res.end("2");
     return;
   }
   // schedules (DELETE), engine_commands (PATCH) e o deleteUser do Auth admin.
@@ -116,12 +122,15 @@ test("DELETE do dono: encerra a loja (agendamentos e fila) antes de apagar o log
     "GET meta_ads_connections",
     "PATCH tenant_settings",
     "GET journey_whatsapp",
+    // As sessões caem com o login: os registros de acesso saem delas antes.
+    `POST ${GUARDA_ACESSOS}`,
     `DELETE ${APAGA_LOGIN}`,
     "GET memberships",
     "PATCH organizations",
   ]);
   const fim = pedidos.at(-1)!;
   assert.deepEqual([fim.url.searchParams.get("id"), JSON.parse(fim.corpo)], [`eq.${LOJA}`, { status: "canceled" }]);
+  assert.deepEqual(JSON.parse(pedidos.find((p) => p.caminho === GUARDA_ACESSOS)!.corpo), { p_tenant: LOJA, p_users: [DONO] });
   // A loja encerrada é a de quem pediu, não outra.
   for (const p of pedidos.filter((x) => x.caminho === "schedules" || x.caminho === "engine_commands")) {
     assert.equal(p.url.searchParams.get("tenant_id"), `eq.${LOJA}`);
@@ -150,6 +159,16 @@ test("DELETE do dono: se encerrar a loja falha, o login fica e a resposta diz o 
     false,
     "apagou o login com a loja ainda ativa",
   );
+});
+
+test("DELETE: se os registros de acesso não foram guardados, o login fica", async (t) => {
+  t.mock.method(console, "error", () => {});
+  falhaEm = GUARDA_ACESSOS;
+  const res = await rota.DELETE(apagar());
+
+  assert.equal(res.status, 500);
+  assert.equal(pedidos.some((p) => p.caminho === APAGA_LOGIN), false, "apagou o login sem guardar os acessos");
+  assert.equal(pedidos.some((p) => p.metodo === "PATCH" && p.caminho === "organizations"), false);
 });
 
 test("DELETE do dono: o login não saiu, ou a loja não gravou o fim: a loja fica ativa, e a exclusão não volta atrás", async (t) => {

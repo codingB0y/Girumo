@@ -4,6 +4,7 @@ import { encerrarLoja } from "@/lib/billing/encerrar-loja";
 import { getStripe } from "@/lib/billing/stripe";
 import { getTenantContext, type TenantContext } from "@/lib/supabase/tenant-context";
 import { createSupabaseAnonClient, getSupabaseAdmin } from "@/lib/supabase/server";
+import { guardarAcessos } from "@/lib/stores/encerramentos";
 import { esquecerJornada } from "@/lib/stores/jornada-sites";
 import { assertPermission } from "@/lib/permissions";
 import { SESSION_COOKIE, sessionCookieOptions, signSession } from "@/lib/auth";
@@ -234,8 +235,16 @@ export async function DELETE(req: Request) {
     }
   }
 
-  // Apaga o login; memberships e users caem junto pela FK. A organização e os
-  // dados da loja ficam.
+  // As sessões caem com o login, e com elas os registros de acesso que a lei manda guardar por 6 meses. Sem a cópia, o login fica.
+  try {
+    await guardarAcessos(ctx.tenantId, [ctx.authUserId]);
+  } catch (e) {
+    console.error(`[auth/account] loja ${ctx.tenantId}: não guardou os acessos: ${e instanceof Error ? e.message : String(e)}`);
+    return NextResponse.json({ error: "Erro ao deletar conta. Tente de novo em alguns minutos." }, { status: 500 });
+  }
+
+  // Apaga o login; memberships e users caem junto pela FK. A organização e os dados da loja ficam até a exclusão
+  // (lib/encerramento): o prazo conta de `closed_at`, que o banco grava quando ela sai de `active`, aqui embaixo.
   const { error } = await supabase.auth.admin.deleteUser(ctx.authUserId);
   if (error) {
     return NextResponse.json({ error: "Erro ao deletar conta." }, { status: 500 });
