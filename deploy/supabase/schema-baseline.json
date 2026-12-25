@@ -91,6 +91,8 @@
     "f|journey_orders_missing(p_tenant uuid, p_desde timestamp with time zone, p_limite integer)": "0e6b06feb2b4842130a0c5f4dac8858e",
     "f|journey_people_page(p_tenant uuid, p_de date, p_ate date, p_funil text, p_faixas text[], p_filtro text, p_busca text, p_depois text, p_limite integer)": "e0a7baae3ff3514f0ccc15b9858746c7",
     "f|journey_person(p_tenant uuid, p_pessoa uuid)": "e0a7baae3ff3514f0ccc15b9858746c7",
+    "f|journey_product_order(p_tenant uuid, p_ordens jsonb)": "f4dd8d72c21ff98756c932fbea3e3feb",
+    "f|journey_product_showcase(p_tenant uuid, p_sku bigint, p_vitrine jsonb)": "c09104ffe04d868454bd38411fcd6bd6",
     "f|journey_rel_cone(p_tenant uuid, p_ini timestamp with time zone, p_fim timestamp with time zone, p_paginas text[], p_faixas text[], p_compras text)": "82df45b4ac52f8c99555f56884a0d11f",
     "f|journey_rel_contact(p_tenant uuid, p_pessoa uuid)": "fd36e5a289fe611a4197afba0743d14c",
     "f|journey_rel_match(p_tenant uuid, p_numeros text[], p_textos text[])": "73349cd837ecce491570dc4844029f95",

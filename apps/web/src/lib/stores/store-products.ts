@@ -6,6 +6,7 @@ import { lerVideo, MAX_URL_DO_VIDEO } from "@/lib/bio/video";
 import { produtosPorSlug, type ProdutosDoLink, type ProdutosDosAvisos } from "@/lib/modelos/avisos";
 import { SEM_CATEGORIA, slugDaCategoria } from "@/lib/modelos/caminho";
 import type { ProdutoNaPagina, Vitrine } from "@/lib/modelos/tipos";
+import { ORDENS_POR_PEDIDO } from "@/lib/produtos/gravacao";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 import type { LinhaDeProduto } from "@/lib/yampi/produtos";
 
@@ -72,6 +73,15 @@ export const esquemaDaVitrine = z.strictObject({
     })
     .nullable()
     .default(null),
+});
+
+/** O pedido de ordem: só SKU e número, sem SKU repetido. */
+export const esquemaDaOrdem = z.strictObject({
+  ordens: z
+    .array(z.strictObject({ sku: z.string().regex(SKU_RE), ordem: z.number().int().min(0).max(9999) }))
+    .min(1)
+    .max(ORDENS_POR_PEDIDO)
+    .refine((o) => new Set(o.map((x) => x.sku)).size === o.length),
 });
 
 /** A vitrine como está no banco; o que estiver torto cai no padrão. */
@@ -321,6 +331,24 @@ export async function salvarVitrine(tenantId: string, sku: string, vitrine: Vitr
     .select("sku_id");
   if (error) throw new Error(error.message);
   return (data ?? []).length > 0;
+}
+
+/**
+ * Grava os textos e o visível, deixando a `ordem` do banco (outra aba pode ter acabado de mudar).
+ * Devolve a vitrine que ficou; null = a loja não tem esse SKU.
+ */
+export async function salvarVitrineSemOrdem(tenantId: string, sku: string, vitrine: Vitrine): Promise<Vitrine | null> {
+  if (!SKU_RE.test(sku)) return null;
+  const { data, error } = await getSupabaseAdmin().rpc("journey_product_showcase", { p_tenant: tenantId, p_sku: sku, p_vitrine: vitrine });
+  if (error) throw new Error(error.message);
+  return data ? lerVitrine(data) : null;
+}
+
+/** Muda só a `ordem`, em vários SKUs de uma vez. Devolve os que a loja tem (os gravados). */
+export async function salvarOrdemDosProdutos(tenantId: string, ordens: readonly { sku: string; ordem: number }[]): Promise<string[]> {
+  const { data, error } = await getSupabaseAdmin().rpc("journey_product_order", { p_tenant: tenantId, p_ordens: ordens });
+  if (error) throw new Error(error.message);
+  return (data ?? []) as string[];
 }
 
 /* Escrita da atualização (só `lib/yampi/produtos-servidor.ts` usa). */
