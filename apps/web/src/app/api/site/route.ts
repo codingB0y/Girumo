@@ -18,7 +18,9 @@ export async function GET(req: Request): Promise<Response> {
     const corpo: RespostaDoSite = {
       marca: lerMarca(ajustes?.marca),
       modelos: Object.values(MODELOS_PRONTOS).map(({ modelo: { id, nome, descricao, funil } }) => ({ id, nome, descricao, funil })),
-      paginas: paginas.map(({ id, caminho, nome, modelo, situacao, atualizadaEm }) => ({ id, caminho, nome, modelo, situacao, atualizadaEm })),
+      paginas: paginas.map(({ id, caminho, nome, modelo, situacao, atualizadaEm, foraDoGoogle }) => ({
+        id, caminho, nome, modelo, situacao, atualizadaEm, ...(foraDoGoogle ? { foraDoGoogle } : {}),
+      })),
     };
     return resposta(corpo, 200);
   } catch (e) {
