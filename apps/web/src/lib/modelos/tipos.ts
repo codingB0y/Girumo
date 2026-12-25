@@ -166,6 +166,8 @@ export type Marca = {
   /** Sem a arroba. */
   instagram: string | null;
   politicas: { nome: string; url: string }[];
+  /** "Retirar na loja" no cálculo do frete; `null` = a loja não oferece. `prazo` pode ser "". */
+  retirada?: { nome: string; prazo: string } | null;
 };
 
 /** O que a loja escreve por produto (`store_products.showcase`). O preço nunca está aqui. */

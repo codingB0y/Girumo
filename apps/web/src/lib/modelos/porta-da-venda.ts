@@ -13,6 +13,7 @@ import { caminhoValido } from "./caminho";
 import { modeloVende } from "./campos";
 import type { modeloPronto } from "./registro";
 import { acharLoja, paginaDeCima, urlDaPagina } from "./rota-publica";
+import type { Marca } from "./tipos";
 
 /**
  * O começo comum das portas públicas de quem vende numa página-modelo (sacola e frete): mesma origem, corpo estrito e
@@ -70,7 +71,7 @@ export async function lerPedidoDaPorta<T extends { pagina: string }>(
  */
 export async function lojaQueVende(
   req: Request, p: PedidoDaPorta<unknown>, nome: string, deps: DepsDaPorta, quem: { tenantId: string },
-): Promise<{ tenantId: string; ip: string; url: string } | Response> {
+): Promise<{ tenantId: string; ip: string; url: string; marca: Marca } | Response> {
   const { host, primeiro, caminho } = p;
   const ip = hashIp(req) ?? "sem-ip";
   // Folgado: muita gente divide o IP da operadora, e cada toque no "+" é um pedido.
@@ -88,5 +89,5 @@ export async function lojaQueVende(
   const modelo = pagina && deps.modelo(pagina.modelo)?.modelo;
   // Loja que só pôs no ar uma página sem produto não abre o catálogo por aqui.
   if (!modelo || !modeloVende(modelo)) return erro("pagina", 404);
-  return { tenantId, ip, url: urlDaPagina(loja.lugar, host, caminho) };
+  return { tenantId, ip, url: urlDaPagina(loja.lugar, host, caminho), marca: loja.marca };
 }

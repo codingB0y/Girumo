@@ -36,6 +36,7 @@ const corpoDoPut = z.strictObject({
     politicas: z.array(z.strictObject({ nome: texto, url: texto })).max(20),
     pixel: texto,
     ga4: texto,
+    retirada: z.strictObject({ nome: texto, prazo: texto }).optional(),
   }),
 });
 

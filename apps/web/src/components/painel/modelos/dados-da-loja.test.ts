@@ -90,3 +90,14 @@ test("o endereço é um campo de várias linhas, e o que está gravado em linhas
 test("as políticas dizem que dá para criar a página com o modelo Página de texto", () => {
   assert.match(html(), /criar em Páginas, com o modelo Página de texto/);
 });
+
+test("retirada na loja: um grupo com os dois campos, a ajuda e o nome do grupo quando não salva", () => {
+  const h = html({ form: { ...VAZIO, retirada: { nome: "Retirar na loja", prazo: "Pronto em 1 dia útil" } } });
+  assert.match(h, /Retirada na loja/);
+  assert.match(h, /Aparece de graça no cálculo do frete das suas páginas\. Vazio, não aparece\. Ligue a retirada também na Yampi/);
+  assert.match(h, /id="loja-retirada-nome"[^>]*value="Retirar na loja"/);
+  assert.match(h, /id="loja-retirada-prazo"[^>]*value="Pronto em 1 dia útil"/);
+  assert.match(h, /Como a opção aparece/);
+  assert.match(h, /Quando fica pronto/);
+  assert.deepEqual(nomesDosCampos(["retirada.nome", "retirada.prazo"]), ["Retirada na loja"]);
+});

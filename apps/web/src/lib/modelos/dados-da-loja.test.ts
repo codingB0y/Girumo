@@ -162,3 +162,27 @@ test("logo para fundo escuro: grava, remove com vazio e fica como está quando o
   assert.deepEqual(errado.naoSalvos, ["logoClaro"]);
   assert.equal(errado.marca.logoClaro, "claro_1");
 });
+
+test("retirada na loja: grava, limpa, avisa o que falta e fica como está quando o formulário não a manda", () => {
+  const gravada = { nome: "Retirar na loja", prazo: "Pronto em 1 dia útil" };
+  const atual = { marca: lerMarca({ retirada: gravada }), rastreio: { pixel: null, ga4: null } };
+  const form = formDaLoja(atual.marca, atual.rastreio);
+  assert.deepEqual(form.retirada, gravada);
+  assert.deepEqual(vazio().retirada, { nome: "", prazo: "" });
+  const grava = (f: FormDaLoja) => paraGravar(f, atual).marca.retirada;
+  assert.deepEqual(grava({ ...form, retirada: { nome: " Balcão ", prazo: "" } }), { nome: "Balcão", prazo: "" });
+  assert.equal(grava({ ...form, retirada: { nome: "", prazo: " " } }), null);
+  // Tela aberta antes de o campo existir.
+  const { retirada, ...antigo } = form;
+  assert.deepEqual(retirada, gravada);
+  assert.deepEqual(grava(antigo), gravada);
+  for (const [ruim, campo] of [
+    [{ nome: "", prazo: "amanhã" }, "retirada.nome"],
+    [{ nome: "n".repeat(61), prazo: "" }, "retirada.nome"],
+    [{ nome: "Retirar", prazo: "p".repeat(61) }, "retirada.prazo"],
+  ] as const) {
+    const r = paraGravar({ ...form, retirada: ruim }, atual);
+    assert.deepEqual(r.naoSalvos, [campo]);
+    assert.deepEqual(r.marca.retirada, gravada);
+  }
+});

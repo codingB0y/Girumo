@@ -20,6 +20,7 @@ const NOMES: Record<string, string> = {
   politicas: "Políticas",
   pixel: "Pixel da Meta",
   ga4: "Google Analytics (GA4)",
+  retirada: "Retirada na loja",
 };
 
 /** "cores.fundo" → "Cor do fundo"; "politicas.0.url" → "Políticas". Sem repetir. */
