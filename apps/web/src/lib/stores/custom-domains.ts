@@ -66,6 +66,13 @@ export async function getCustomDomain(tenantId: string, purpose: DomainPurpose):
   return ((data ?? []) as Row[]).map(toDomain).find((d) => d.purpose === purpose) ?? null;
 }
 
+/** Todos os endereços que a loja já provou serem dela, de qualquer uso. */
+export async function dominiosAtivosDaLoja(tenantId: string): Promise<string[]> {
+  const { data, error } = await getSupabaseAdmin().from(TABLE).select(COLS).eq("tenant_id", tenantId).eq("status", "active");
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as Row[]).map((r) => r.hostname);
+}
+
 /**
  * De quem é este endereço ativo, e para que ele serve. `null` = desconhecido ou ainda pendente.
  *
