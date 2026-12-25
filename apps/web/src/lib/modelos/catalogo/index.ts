@@ -9,7 +9,7 @@ import { escapeHtml } from "@/lib/campaigns/entry-page";
 
 import { caminhoValido, slugDaCategoria } from "../caminho";
 import { valorDe } from "../campos";
-import { logoSobre } from "../marca";
+import { enderecoEmUmaLinha, logoSobre } from "../marca";
 import { ancora, imagemDaFoto, imagemDoProduto, itens, ligado, logoDoInicio, parte, produtosDoCampo, texto, textoComQuebras, textoCru, videoDoCampo, destinoDoLink, linkDoCartao } from "../partes";
 import type { ContextoDaPagina, ItemDeLista, Modelo, ValorDeLink } from "../tipos";
 import { CSS } from "./css";
@@ -317,7 +317,7 @@ function rodape(c: ContextoDaPagina): string {
     .join(" · ");
   const linhas = [
     [razao ? `<b>${escapeHtml(razao)}</b>` : "", cnpj ? `CNPJ ${cnpj}` : ""].filter(Boolean).join(" · "),
-    escapeHtml(c.marca.endereco ?? ""),
+    escapeHtml(enderecoEmUmaLinha(c.marca)),
     politicas,
   ];
   return `<div class="in">${linhas.filter(Boolean).map((l) => `<p>${l}</p>`).join("")}</div>`;

@@ -55,24 +55,30 @@ type PropsDoTexto = {
   ajuda?: string;
   aoMudar: (valor: string) => void;
   inputMode?: "text" | "numeric" | "tel" | "url";
+  /** Com mais de uma, o campo aceita quebra de linha. */
+  linhas?: number;
   children?: ReactNode;
 };
 
-function Texto({ id, rotulo, valor, erro, ajuda, aoMudar, inputMode, children }: PropsDoTexto) {
+function Texto({ id, rotulo, valor, erro, ajuda, aoMudar, inputMode, linhas, children }: PropsDoTexto) {
   const descricoes = [erro ? `${id}-erro` : null, ajuda ? `${id}-ajuda` : null].filter(Boolean).join(" ") || undefined;
   return (
     <div className="grid gap-1">
       <label htmlFor={id} className={ROTULO}>{rotulo}</label>
       {ajuda && <span id={`${id}-ajuda`} className={AJUDA}>{ajuda}</span>}
-      <input
-        id={id}
-        className={ENTRADA}
-        value={valor}
-        inputMode={inputMode}
-        aria-invalid={erro ? true : undefined}
-        aria-describedby={descricoes}
-        onChange={(e) => aoMudar(e.target.value)}
-      />
+      {linhas ? (
+        <textarea id={id} className={ENTRADA} rows={linhas} value={valor} aria-invalid={erro ? true : undefined} aria-describedby={descricoes} onChange={(e) => aoMudar(e.target.value)} />
+      ) : (
+        <input
+          id={id}
+          className={ENTRADA}
+          value={valor}
+          inputMode={inputMode}
+          aria-invalid={erro ? true : undefined}
+          aria-describedby={descricoes}
+          onChange={(e) => aoMudar(e.target.value)}
+        />
+      )}
       {erro && <p id={`${id}-erro`} className={ERRO}>{erro}</p>}
       {children}
     </div>
@@ -222,7 +228,7 @@ export function TelaDosDados({
       <section aria-labelledby="loja-contato" className="pn-card grid gap-3 rounded-xl p-4">
         <h2 id="loja-contato" className="font-brand text-20 font-bold text-volt-950">Dados e contato</h2>
         {texto("cnpj", "CNPJ", { aoMudar: (v) => mudar("cnpj", mascaraDoCnpj(v)) })}
-        {texto("endereco", "Endereço")}
+        {texto("endereco", "Endereço", { linhas: 3, ajuda: "A rua na primeira linha; bairro e cidade nas outras." })}
         {texto("whatsapp", "WhatsApp", { inputMode: "tel", ajuda: "Com o DDD." })}
         {texto("instagram", "Instagram")}
       </section>

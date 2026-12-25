@@ -81,3 +81,8 @@ test("o logo para fundo escuro é um campo à parte, com a miniatura em fundo es
   assert.match(h, /aria-label="Trocar o logo para fundo escuro"/);
   assert.deepEqual(nomesDosCampos(["logoClaro"]), ["Logo para fundo escuro"]);
 });
+
+test("o endereço é um campo de várias linhas, e o que está gravado em linhas aparece em linhas", () => {
+  const h = html({ form: { ...VAZIO, endereco: "Rua Exemplo, 100\nCentro" } });
+  assert.match(h, /<textarea id="loja-endereco"[^>]*aria-describedby="loja-endereco-ajuda"[^>]*>Rua Exemplo, 100\nCentro<\/textarea>/);
+});

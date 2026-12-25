@@ -9,7 +9,7 @@ import { escapeHtml } from "@/lib/campaigns/entry-page";
 
 import { trocarLoja } from "../contexto";
 import { enderecoDaFoto, nomeDoSku } from "../catalogo/produtos";
-import { logoSobre } from "../marca";
+import { enderecoEmUmaLinha, logoSobre } from "../marca";
 import { destinoDoLink, imagemDaFoto, imagemDoProduto, itens, parte, texto, textoCru, videoDoCampo } from "../partes";
 import { precoDeVenda, type SacolaConferida } from "../sacola/conferir";
 import { QUANTIDADE_MAX, type ItemGuardado } from "../sacola/guardada";
@@ -738,7 +738,7 @@ const cnpjFormatado = (cnpj: string) => cnpj.replace(/^(.{2})(.{3})(.{3})(.{4})(
 function aLoja(c: ContextoDaPagina): { html: string; janela: string } {
   const h = texto(c.conteudo, "loja_titulo");
   const nome = texto(c.conteudo, "quem_nome") || escapeHtml(c.marca.nome);
-  const endereco = texto(c.conteudo, "loja_endereco") || escapeHtml([c.marca.endereco, c.marca.cnpj ? `CNPJ ${cnpjFormatado(c.marca.cnpj)}` : ""].filter(Boolean).join(". "));
+  const endereco = texto(c.conteudo, "loja_endereco") || escapeHtml([enderecoEmUmaLinha(c.marca), c.marca.cnpj ? `CNPJ ${cnpjFormatado(c.marca.cnpj)}` : ""].filter(Boolean).join(". "));
   const extra = texto(c.conteudo, "loja_extra");
   const rosto = imagemDaFoto(c.foto("quem_foto"), { sizes: "76px", carregamento: "lazy" });
   const rotulo = texto(c.conteudo, "loja_video_botao");
@@ -878,7 +878,7 @@ function rodape(c: ContextoDaPagina): string {
   const razao = textoCru(c.conteudo, "razao_social") || c.marca.nome;
   const linhas = [
     [razao ? `<b>${escapeHtml(razao)}</b>` : "", c.marca.cnpj ? `CNPJ ${cnpjFormatado(c.marca.cnpj)}` : ""].filter(Boolean).join(" · "),
-    escapeHtml(c.marca.endereco ?? ""),
+    escapeHtml(enderecoEmUmaLinha(c.marca)),
     privacidade(c, ""),
   ];
   return `<div class="col">${linhas.filter(Boolean).map((l) => `<p>${l}</p>`).join("")}</div>`;

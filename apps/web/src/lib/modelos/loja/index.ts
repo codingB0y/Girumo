@@ -14,7 +14,7 @@ import { conteudoSeguro, escondidasDoModelo, valorDe } from "../campos";
 import { ICONE_DO_MENU, ICONE_DO_WHATSAPP, SIMBOLOS } from "../catalogo/icones";
 import { agruparPorProduto, pecasDe, reais, type Cartao } from "../catalogo/produtos";
 import { trocarLoja } from "../contexto";
-import { logoSobre } from "../marca";
+import { enderecoEmUmaLinha, logoSobre } from "../marca";
 import {
   ancora, destinoDoLink, imagemDaFoto, imagemDoProduto, itens, ligado, logoDoInicio, parte, produtosDoCampo, texto,
   textoComQuebras, textoCru, videoDoCampo,
@@ -444,7 +444,7 @@ export function aLoja(c: ContextoDaPagina, trocas: Trocas) {
   const capa = video.botao ||
     (c.foto("loja_capa") ? `<div class="filme">${imagemDaFoto(c.foto("loja_capa"), { sizes: "(min-width:600px) 240px, 45vw", carregamento: "lazy", largura: 576, altura: 1024 })}</div>` : "");
   const titulo = texto(c.conteudo, "endereco_titulo");
-  const linhas = textoComQuebras(c.conteudo, "endereco") || escapeHtml(c.marca.endereco ?? "");
+  const linhas = textoComQuebras(c.conteudo, "endereco") || escapeHtml(enderecoEmUmaLinha(c.marca));
   const mapa = ancora(c, "mapa", { classe: "mapa" }, `${texto(c.conteudo, "mapa_texto") || "Abrir no mapa"} ↗`);
   const endereco = titulo || linhas
     ? `<div class="endereco">${titulo ? `<b>${titulo}</b>` : ""}${linhas}${valorDe(c.conteudo, "mapa") && mapa ? `<br>${mapa}` : ""}</div>`
@@ -490,7 +490,7 @@ export function rodape(c: ContextoDaPagina, trocas: Trocas): string {
   const linhas = [
     tag("p", ' class="nota-preco"', frase(c, "nota_preco", trocas)),
     tag("p", "", [razao ? escapeHtml(razao) : "", trocas.cnpj ? `CNPJ ${trocas.cnpj}` : ""].filter(Boolean).join(" · ")),
-    tag("p", "", escapeHtml(c.marca.endereco ?? "")),
+    tag("p", "", escapeHtml(enderecoEmUmaLinha(c.marca))),
     // A classe dá o alvo de 44px: a linha inteira ganha quando o catálogo entra nela.
     tag("p", doCatalogo ? ' class="rodape-link"' : "", [doCatalogo, politicas].filter(Boolean).join(" · ")),
   ].join("");

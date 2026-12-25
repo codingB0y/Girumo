@@ -2,7 +2,7 @@
 import { urlDaImagem } from "@/lib/bio/render/partes";
 import { escapeHtml } from "@/lib/campaigns/entry-page";
 
-import { logoSobre } from "../marca";
+import { enderecoEmUmaLinha, logoSobre } from "../marca";
 import { destinoDoLink, imagemDaFoto, itens, parte, texto, textoCru } from "../partes";
 import type { Conteudo, ContextoDaPagina, Modelo } from "../tipos";
 import { CSS } from "./css";
@@ -95,7 +95,7 @@ export function rodape(c: ContextoDaPagina): string {
   const razao = textoCru(c.conteudo, "razao_social") || c.marca.nome;
   const linhas = [
     [razao ? `<b>${escapeHtml(razao)}</b>` : "", c.marca.cnpj ? `CNPJ ${cnpjFormatado(c.marca.cnpj)}` : ""].filter(Boolean).join(" · "),
-    escapeHtml(c.marca.endereco ?? ""),
+    escapeHtml(enderecoEmUmaLinha(c.marca)),
     linksDasPoliticas(c, false),
   ];
   return `<div class="in">${linhas.filter(Boolean).map((l) => `<p>${l}</p>`).join("")}</div>`;
