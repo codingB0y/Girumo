@@ -35,8 +35,8 @@
 - Página de produto: os SKUs das prateleiras são lidos à parte (`produtosDaLoja`), para não mudar os parecidos.
 - O campo Endereço dos Dados da loja virou caixa de várias linhas (antes, a quebra não dava para digitar).
 - Avisos do pedido: "Produto adicionado.", "<nome>: 2 no pedido.", "<nome>: só temos 2. Ajustamos a quantidade.",
-  "<nome> saiu do pedido.". Continuam com "sacola": "Sua sacola mudou", "Sua sacola está vazia", "Abrindo sua
-  sacola…", "Não conseguimos … a sacola" e os botões que a loja escreve.
+  "<nome> saiu do pedido.". As outras frases fixas da gaveta também dizem "pedido" ("Abrindo seu pedido…", "Seu pedido
+  mudou"), e o botão de fechar é "Fechar a janela": sacola ou carrinho é palavra da loja, nos textos que ela escreve.
 - O título da gaveta da sacola herda a cor do topo dela (`.gs .gs-topo h2`): o `h2` de cada modelo não o pinta mais
   (`e2e/modelos-gaveta.spec.ts`).
 - A linha "catálogo · políticas" tem a altura do texto e alvo de 44px (`e2e/modelos-rodape.spec.ts`). Quando quebra em

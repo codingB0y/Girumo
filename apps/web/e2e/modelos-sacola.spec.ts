@@ -167,7 +167,7 @@ test("comprar põe na sacola, soma, tira e guarda só SKU e quantidade", async (
   await page.getByRole("button", { name: /^Sacola/ }).click();
   await expect(gaveta(page).locator(".gs-total")).toContainText("150,00");
   await gaveta(page).getByRole("button", { name: "Tirar Conjunto Azul" }).click();
-  await expect(gaveta(page)).toContainText("Sua sacola está vazia.");
+  await expect(gaveta(page)).toContainText("Seu pedido está vazio.");
   await expect(gaveta(page).getByRole("status")).toHaveText("Conjunto Azul saiu do pedido.");
   expect(await guardada(page)).toBe("1|");
 });
@@ -177,7 +177,7 @@ test("pagar: a Yampi recebe os itens, a página e o visitante; sacola e checkout
   await ligada(page);
   await comprar(page, "Conjunto Azul").click();
   await expect(pagar(page)).toBeVisible();
-  await gaveta(page).getByRole("button", { name: "Fechar a sacola" }).click();
+  await gaveta(page).getByRole("button", { name: "Fechar a janela" }).click();
   await comprar(page, "Vestido Verde").click();
   await expect(pagar(page)).toHaveAttribute("href", /TOKEN00101:1,TOKEN00102:1/);
   const visitante = (await page.evaluate(() => (window as unknown as { Girumo: { visita(): string } }).Girumo.visita())).split(".")[0];
@@ -239,7 +239,7 @@ test("estoque: acabou entre abrir e pagar, e quantidade maior que a que existe",
   loja.de("102").estoque = 2;
   await comprar(page, "Conjunto Azul").click();
   await expect(pagar(page)).toBeVisible();
-  await gaveta(page).getByRole("button", { name: "Fechar a sacola" }).click();
+  await gaveta(page).getByRole("button", { name: "Fechar a janela" }).click();
   await comprar(page, "Vestido Verde").click();
   const mais = gaveta(page).getByRole("button", { name: "Aumentar Vestido Verde" });
   await mais.click();
@@ -293,7 +293,7 @@ test("duas abas mostram a mesma sacola", async ({ page, context }) => {
   await expect(outra.locator("[data-sacola-conta]")).toHaveText("1");
   await expect(gaveta(outra)).toContainText("Conjunto Azul");
   await gaveta(outra).getByRole("button", { name: "Tirar Conjunto Azul" }).click();
-  await expect(gaveta(page)).toContainText("Sua sacola está vazia.");
+  await expect(gaveta(page)).toContainText("Seu pedido está vazio.");
 });
 
 test("localStorage bloqueado: vale até fechar a página, sem erro na tela", async ({ page }) => {
@@ -301,7 +301,7 @@ test("localStorage bloqueado: vale até fechar a página, sem erro na tela", asy
   await page.goto(PAGINA);
   await comprar(page, "Conjunto Azul").click();
   await expect(pagar(page)).toBeVisible();
-  await gaveta(page).getByRole("button", { name: "Fechar a sacola" }).click();
+  await gaveta(page).getByRole("button", { name: "Fechar a janela" }).click();
   await comprar(page, "Vestido Verde").click();
   await expect(gaveta(page).locator(".gs-total")).toContainText("110,00");
   await pagar(page).click();
@@ -323,7 +323,7 @@ test("servidor fora: ao abrir oferece tentar de novo; antes de pagar, o último 
   await page.goto(PAGINA);
   loja.falha = 503;
   await comprar(page, "Conjunto Azul").click();
-  await expect(gaveta(page)).toContainText("Não conseguimos abrir sua sacola agora.");
+  await expect(gaveta(page)).toContainText("Não conseguimos abrir seu pedido agora.");
   loja.falha = null;
   await gaveta(page).getByRole("button", { name: "Tentar de novo" }).click();
   await expect(pagar(page)).toBeVisible();
@@ -407,7 +407,7 @@ test("outra aba mudou a sacola e esta ainda não viu: pagar mostra antes de segu
   // Na mesma aba o navegador não avisa: é a janela entre a gravação da outra e o aviso.
   await page.evaluate((c) => localStorage.setItem(c, "1|101:4"), CHAVE_A);
   await pagar(page).click();
-  await expect(gaveta(page).getByRole("status")).toHaveText("Sua sacola mudou. Confira e toque de novo.");
+  await expect(gaveta(page).getByRole("status")).toHaveText("Seu pedido mudou. Confira e toque de novo.");
   await expect(gaveta(page).locator(".gs-total")).toContainText("200,00");
   expect(loja.pagamentos).toEqual([]);
   await pagar(page).click();
@@ -527,7 +527,7 @@ test("frete na gaveta: CEP, opções, refaz quando a quantidade muda, e o botão
   expect(loja.fretes.map((f) => [f.cep, f.itens.map((i) => i.quantidade)])).toEqual([[CEP, [1, 1]], [CEP, [2, 1]]]);
   expect(loja.fretes[0].pagina).toBe(PAGINA);
   // Fechar e abrir não consulta de novo.
-  await gaveta(page).getByRole("button", { name: "Fechar a sacola" }).click();
+  await gaveta(page).getByRole("button", { name: "Fechar a janela" }).click();
   const conferida = page.waitForResponse("**/api/p/site/sacola");
   await page.getByRole("button", { name: /^Sacola/ }).click();
   await conferida;
@@ -670,7 +670,7 @@ test("chegar com #carrinho abre a sacola; sem ele, fica fechada", async ({ page 
   await expect(gaveta(page)).toBeHidden();
   await page.goto(`${GIRUMO}/s/loja-a/loja?de=catalogo#carrinho`);
   await expect(gaveta(page)).toBeVisible();
-  await expect(gaveta(page)).toContainText("Sua sacola está vazia.");
+  await expect(gaveta(page)).toContainText("Seu pedido está vazio.");
 });
 
 test("o atalho do carrinho no Catálogo mostra quantas peças há e leva à sacola aberta", async ({ page, context }) => {

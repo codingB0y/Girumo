@@ -23,7 +23,7 @@ const TOQUES_SEGUIDOS_MS = 300;
 const SAINDO_MS = 8000;
 /** Enquanto o link não foi conferido, a etiqueta conta o toque como clique com este nome, e não como `checkout`. */
 const CONFERINDO = "ir_para_pagamento";
-const MUDOU = "Sua sacola mudou. Confira e toque de novo.";
+const MUDOU = "Seu pedido mudou. Confira e toque de novo.";
 
 const doc = document;
 const reais = (v: number): string => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -177,7 +177,7 @@ function ligar(gaveta: HTMLDialogElement): void {
 
   function vazia(): void {
     mostrada = escreverSacola([]);
-    trocar([el("li", { class: "gs-vazia" }, "Sua sacola está vazia.")], []);
+    trocar([el("li", { class: "gs-vazia" }, "Seu pedido está vazio.")], []);
   }
 
   /** O que mudou desde o que a pessoa viu, uma frase por item, e a sacola já acertada. */
@@ -249,7 +249,7 @@ function ligar(gaveta: HTMLDialogElement): void {
         (): Resultado => {
           if (minha !== vez) return "velha";
           frete.desistir();
-          if (conferida) dizer("Não conseguimos atualizar a sacola agora.");
+          if (conferida) dizer("Não conseguimos atualizar o pedido agora.");
           else naoAbriu();
           return "falhou";
         },
@@ -268,7 +268,7 @@ function ligar(gaveta: HTMLDialogElement): void {
       const direto = comQuantidade(link, quantidadeDaFicha(quemAbriu));
       pe.unshift(el("a", { class: "gs-pagar", href: direto, "data-girumo-produto": quemAbriu.getAttribute("data-sacola-por") || "" }, "Pagar só este produto agora"));
     }
-    trocar([el("li", {}, "Não conseguimos abrir sua sacola agora. Os produtos continuam guardados.")], pe);
+    trocar([el("li", {}, "Não conseguimos abrir seu pedido agora. Os produtos continuam guardados.")], pe);
   }
 
   /** O frete se refaz aqui; o evento avisa o que um modelo quiser pôr na gaveta. */
@@ -290,7 +290,7 @@ function ligar(gaveta: HTMLDialogElement): void {
       abertaEm = Date.now();
       conferida = null;
       dizer("");
-      trocar([el("li", {}, "Abrindo sua sacola…")], []);
+      trocar([el("li", {}, "Abrindo seu pedido…")], []);
       // Navegador antigo, sem janela modal: abre por cima, e o Tab e o Esc são os daqui.
       if (gaveta.showModal) gaveta.showModal();
       else gaveta.setAttribute("open", "");

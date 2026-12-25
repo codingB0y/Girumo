@@ -251,7 +251,7 @@ test("sacola: abre com o foco preso, o frete visível, o tamanho escolhido no pa
 test("sacola: um produto de prateleira entra e a gaveta soma os dois", async ({ page }) => {
   await page.goto(PAGINA);
   await cartao(page, "Short de Praia").getByRole("button", { name: /^(Adicionar|Escolher o tamanho de) / }).click();
-  await gaveta(page).getByRole("button", { name: "Fechar a sacola" }).click();
+  await gaveta(page).getByRole("button", { name: "Fechar a janela" }).click();
   await cartao(page, "Mochila Verde").getByRole("button", { name: /^(Adicionar|Escolher o tamanho de) / }).click();
   await expect(linhaDe(page, "Total")).toHaveText("R$\u00a0145 + frete");
   await expect(gaveta(page).getByRole("link", { name: "Fechar o pedido" })).toHaveAttribute("href", new RegExp(`TOKEN${SHORT}:1,TOKEN${MOCHILA}:1`));
@@ -302,7 +302,7 @@ test("sacola vazia: o texto da loja, sem contas nem frete", async ({ page }) => 
   await expect(g).toContainText("Nada por aqui ainda.");
   await expect(g.locator(".gs-pe")).toBeHidden();
   await expect(g.locator("[data-sacola-frete]")).toBeHidden();
-  await expect(g.getByRole("button", { name: "Fechar a sacola" })).toBeVisible();
+  await expect(g.getByRole("button", { name: "Fechar a janela" })).toBeVisible();
 });
 
 const OPCOES = [{ nome: "Econômica", preco: 20, prazo: "8 dias" }, { nome: "Expressa", preco: 35.5, prazo: null }];
@@ -319,7 +319,7 @@ test("sacola: o frete que responde antes da conferência ganha as opções quand
   await cartao(page, "Short de Praia").getByRole("button", { name: /^(Adicionar|Escolher o tamanho de) / }).click();
   const g = gaveta(page);
   await expect(linhaDe(page, "Produtos")).toHaveText("R$\u00a055");
-  await g.getByRole("button", { name: "Fechar a sacola" }).click();
+  await g.getByRole("button", { name: "Fechar a janela" }).click();
   let soltar = () => {};
   const preso = new Promise<void>((ok) => (soltar = ok));
   await page.route("**/api/p/site/sacola", async (r) => {
@@ -349,7 +349,7 @@ test("sacola em tela baixa: preço que mudou fica à vista e refaz o frete; o te
   for (const nome of ["Short de Praia", "Mochila Verde"]) {
     await cartao(page, nome).getByRole("button", { name: /^(Adicionar|Escolher o tamanho de) / }).click();
     await expect(g.locator(".gs-itens")).toContainText(nome);
-    if (nome === "Short de Praia") await g.getByRole("button", { name: "Fechar a sacola" }).click();
+    if (nome === "Short de Praia") await g.getByRole("button", { name: "Fechar a janela" }).click();
   }
   await g.getByLabel("Para onde vai a entrega?").fill("01001000");
   await g.getByRole("button", { name: "Calcular" }).click();
@@ -375,7 +375,7 @@ test("sacola em tela baixa: preço que mudou fica à vista e refaz o frete; o te
   await g.getByRole("link", { name: "Fechar o pedido" }).click();
   await expect(g.locator(".gs-aviso")).toContainText("o preço mudou");
   expect(await naTela(g.locator(".gs-aviso"))).toBe(true);
-  expect(await naTela(g.getByRole("button", { name: "Fechar a sacola" }))).toBe(true);
+  expect(await naTela(g.getByRole("button", { name: "Fechar a janela" }))).toBe(true);
   await expect.poll(() => consultas).toBe(antes + 1);
   await expect(linhaDe(page, "Total")).toHaveText("R$\u00a0170");
 });
@@ -427,7 +427,7 @@ test("sacola: só a retirada, nada vem marcado e a frase diz onde o frete aparec
   await expect(linhaDe(page, "Total")).toHaveText("R$\u00a055");
   // Sem entrega pode ter sido uma cotação que falhou: a próxima conferência pergunta de novo.
   const antes = consultas;
-  await g.getByRole("button", { name: "Fechar a sacola" }).click();
+  await g.getByRole("button", { name: "Fechar a janela" }).click();
   await page.getByRole("button", { name: "Abrir o pedido" }).click();
   await expect.poll(() => consultas).toBeGreaterThan(antes);
 });
