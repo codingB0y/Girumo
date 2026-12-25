@@ -72,12 +72,12 @@ export function CartaoDaPagina({ modelo, resposta, conteudo, escondidas, produto
   const prefixo = prefixoDoEndereco({ site: getPublicSiteUrl(), endereco: resposta.endereco, dominio, dominioDoSite, caminho: pagina.caminho });
   const padrao = buscaPadrao({ modelo, conteudo, marca, escondidas });
   const imagem = b.imagem ?? padrao.imagem;
-  const miniatura = imagem ? urlDaImagem(imagem, 640) : null;
+  const daPagina = imagem ? urlDaImagem(imagem, 640) : null;
   // Cada produto tem a busca dele: o cartão mostra a do primeiro (sem catálogo, a do exemplo), pela mesma função da página.
   const porProduto = modelo.filhos === "produto";
   const doProduto = porProduto
     ? buscaDoProduto(
-        { titulo: padrao.titulo, descricao: padrao.descricao, imagem: null, indexar: false, canonica: null },
+        { titulo: padrao.titulo, descricao: padrao.descricao, imagem: daPagina, indexar: false, canonica: null },
         montarContexto({
           modelo, modo: "previa", conteudo, marca, lugar: { uso: "girumo", loja: resposta.endereco ?? "loja" }, escondidas,
           produtos: produtosVisiveis(produtos), filho: produtosDaPrevia(produtos)[0]?.slug ?? null, caminho: pagina.caminho,
@@ -85,6 +85,8 @@ export function CartaoDaPagina({ modelo, resposta, conteudo, escondidas, produto
         { titulo: b.titulo, descricao: b.descricao },
       )
     : null;
+  // Na página de produto vale a foto do produto. A enviada pela loja vem com o endereço público: aqui, o do próprio painel.
+  const miniatura = doProduto ? (doProduto.imagem?.replace(getPublicSiteUrl(), "") ?? null) : daPagina;
 
   async function mudarEndereco(caminho: string) {
     setDoEndereco(null);

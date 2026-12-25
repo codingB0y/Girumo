@@ -1,26 +1,53 @@
 /**
  * O título e a descrição de `<página>/<slug>` na busca. Puro: a página pública e o cartão do editor usam o mesmo.
  *
- * O que a loja escreveu na busca da página só vale com marca (`{produto}`): sem ela, seria o mesmo em todo produto. Sai
- * sem escapar, porque quem escreve o `<head>` escapa.
+ * O que a loja escreveu na busca da página só vale com marca do produto (`{produto}`): sem ela, seria o mesmo em todos.
+ * Sai sem escapar, porque quem escreve o `<head>` escapa.
  */
 import { enderecoDaFoto, nomeDoProduto } from "../catalogo/produtos";
 import type { Busca, ContextoDaPagina } from "../tipos";
 import { produtoDaPagina, resumo, valoresDasMarcas } from "./index";
 
-const TEM_MARCA_RE = /\{[a-z_]+\}/;
+/** O que fecha entre chaves é marca, mesmo digitada errada (`{preço}`, `{Kit}`): essa não tem valor. */
+const MARCA_RE = /(\{[^{}]*\})/;
+/** Iguais em todo produto: sozinhas, não fazem um modelo. */
+const DA_LOJA: ReadonlySet<string> = new Set(["loja", "cnpj"]);
 
-/** "" = sem marca, ou com uma que este produto não tem: aí vale a regra de sempre. */
-function doModelo(escrito: unknown, marcas: Record<string, string>): string {
-  if (typeof escrito !== "string" || !TEM_MARCA_RE.test(escrito)) return "";
-  let falta = false;
-  const pronto = escrito.replace(/\{([a-z_]+)\}/g, (_t, nome: string) => {
-    const valor = Object.hasOwn(marcas, nome) ? marcas[nome]! : "";
-    falta ||= !valor;
-    return valor;
-  });
-  // O `R$ 537` da página não quebra no meio; num título, é um espaço como os outros.
-  return falta ? "" : pronto.replace(/\s+/g, " ").trim();
+/** Corta no fim de uma palavra e nunca no meio de um dos trechos `inteiros` (um preço, um nome): esse sai todo. */
+function cortar(texto: string, max: number, inteiros: readonly (readonly [number, number])[]): string {
+  if (texto.length <= max) return texto;
+  const espaco = texto.lastIndexOf(" ", max);
+  let fim = espaco > 0 ? espaco : max;
+  fim = inteiros.find(([de, ate]) => de < fim && fim < ate)?.[0] ?? fim;
+  return texto.slice(0, fim).replace(/[\uD800-\uDBFF]$/, "").trim();
+}
+
+/**
+ * "" = vale a regra de sempre: texto sem marca do produto, com marca que este produto não tem, com chave sobrando, ou
+ * em que o corte não deixaria nada.
+ */
+function doModelo(escrito: unknown, marcas: Record<string, string>, max: number): string {
+  if (typeof escrito !== "string") return "";
+  // Nas posições ímpares ficam as marcas.
+  const pedacos = escrito.trim().split(MARCA_RE);
+  if (!pedacos.some((t, i) => i % 2 === 1 && !DA_LOJA.has(t.slice(1, -1)))) return "";
+  let pronto = "";
+  const inteiros: [number, number][] = [];
+  for (const [i, pedaco] of pedacos.entries()) {
+    // O `R$ 537` da página não quebra no meio; num título, é um espaço como os outros.
+    if (i % 2 === 0) {
+      if (/[{}]/.test(pedaco)) return "";
+      pronto += pedaco.replace(/\s+/g, " ");
+      continue;
+    }
+    const nome = pedaco.slice(1, -1);
+    const valor = (Object.hasOwn(marcas, nome) ? marcas[nome]! : "").replace(/\s+/g, " ").trim();
+    if (!valor) return "";
+    // O resumo é um texto corrido: pode ser cortado entre palavras.
+    if (nome !== "resumo") inteiros.push([pronto.length, pronto.length + valor.length]);
+    pronto += valor;
+  }
+  return cortar(pronto, max, inteiros);
 }
 
 /** `escrita` = o `seo` da página, como foi gravado. Sem produto no contexto, devolve `busca` como veio. */
@@ -33,8 +60,8 @@ export function buscaDoProduto(busca: Busca, c: ContextoDaPagina, escrita: Recor
   const marcas = { ...valoresDasMarcas(c, p, p.marcado), resumo: resumo(p, p.marcado) };
   return {
     ...busca,
-    titulo: (doModelo(escrita.titulo, marcas) || `${nome} · ${loja}`).slice(0, 120),
-    descricao: (doModelo(escrita.descricao, marcas) || doCatalogo || `${nome}: fotos, preço e como comprar na ${loja}.`).slice(0, 300),
+    titulo: doModelo(escrita.titulo, marcas, 120) || `${nome} · ${loja}`.slice(0, 120),
+    descricao: doModelo(escrita.descricao, marcas, 300) || (doCatalogo || `${nome}: fotos, preço e como comprar na ${loja}.`).slice(0, 300),
     imagem: enderecoDaFoto(p.skus.flatMap((s) => s.fotos)[0]?.url) ?? busca.imagem,
   };
 }

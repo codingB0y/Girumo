@@ -378,3 +378,41 @@ test("o exemplo do modelo usa as marcas", () => {
     assert.ok((BASE[campo] as string).includes(marca), campo);
   }
 });
+
+test("o jeito curto de outra variação não passa por cima do que esta escreveu embaixo do preço", () => {
+  const conteudo = {
+    ...BASE,
+    fim_linha: "{preco_peca} {cada}",
+    extras: [extra("v-m", { unidade: "o conjunto", unidade_curta: "o conjunto" }), extra("v-g", { unidade: "a peça" })],
+  };
+  const fim = texto(secao(corpo({ produtos: VARIOS.slice(1), conteudo }), "fim"));
+  assert.match(fim, /R\$ 17,90 o conjunto/);
+  assert.match(fim, /R\$ 19,90 a peça/);
+});
+
+test("sem unidade própria, ou com a mesma, o jeito curto é emprestado", () => {
+  const com = (o: Record<string, unknown>) => ({
+    ...BASE,
+    fim_linha: "{preco_peca} {cada}",
+    extras: [extra("v-m", { unidade: "a peça", unidade_curta: "cada" }), extra("v-g", o)],
+  });
+  for (const o of [{ unidade: "" }, { unidade: "a peça" }]) {
+    assert.match(texto(secao(corpo({ produtos: VARIOS.slice(1), conteudo: com(o) }), "fim")), /R\$ 19,90 cada/);
+  }
+});
+
+test("só o plural escrito: o gênero e o singular continuam os de peça, sem misturar", () => {
+  const html = corpo({ conteudo: comConta({ nome_varias: "conjuntos" }) });
+  const conta = visivel(secao(html, "conta"));
+  assert.match(conta, /na 23ª peça/);
+  assert.match(conta, /Depois da 23ª, as outras 27 peças são lucro\./);
+  // A etiqueta não tem gênero: o plural escrito vale nela.
+  assert.match(html, /<p class="qtd">50 conjuntos<br>/);
+  assert.match(corpo({ conteudo: comConta({ nome_varias: "conjuntos", pecas: "1", revenda: "900" }) }), /<p class="qtd">30 peças<br>/);
+});
+
+test("variação só com o plural pega o par inteiro de outra", () => {
+  const conteudo = { ...comConta(), extras: [extra("v-m", { pecas: "50", revenda: "23,50", ...PALAVRAS }), extra("v-g", { pecas: "24", revenda: "40", nome_varias: "kits" })] };
+  const conta = texto(secao(corpo({ produtos: VARIOS.slice(1), conteudo }), "conta"));
+  assert.match(conta, /os outros 9 conjuntos/);
+});

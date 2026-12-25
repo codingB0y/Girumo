@@ -11,6 +11,7 @@ import { modeloDeTeste } from "@/lib/modelos/teste/modelo-de-teste";
 
 import { AcoesDePublicacao } from "./acoes-de-publicacao";
 import { ListaDePendencias, ListaDeVersoes, PaginaPublicada } from "./folhas-de-publicacao";
+import type { ProdutoDoEditor } from "./formulario";
 import { CartaoDaPagina } from "./pagina-inteira";
 import {
   aplicarNaPagina, buscaGravada, instrucaoDaFalta, lerRespostaDaAcao, linhasDasVersoes, podePublicarDaFolha, prefixoDoEndereco,
@@ -151,9 +152,9 @@ test("botões do cabeçalho em cada situação", () => {
   assert.doesNotMatch(pausada, />Pausar</);
 });
 
-function cartao(resposta = RESPOSTA, modelo = modeloDeTeste): string {
+function cartao(resposta = RESPOSTA, modelo = modeloDeTeste, produtos: ProdutoDoEditor[] | null = null): string {
   return renderToStaticMarkup(createElement(CartaoDaPagina, {
-    modelo, resposta, conteudo: modeloDeTeste.exemplo, escondidas: [], produtos: null, podeAgir: true,
+    modelo, resposta, conteudo: modeloDeTeste.exemplo, escondidas: [], produtos, podeAgir: true,
     aoMudarEndereco: async () => ({ ok: true, mensagem: "" }), aoSalvarBusca: async () => ({ ok: true, mensagem: "" }),
     aoMudarSujo: noop,
   }));
@@ -182,6 +183,19 @@ test("cartão da página de produto: a ajuda das marcas e o exemplo já preenchi
   assert.match(h, />Pacote de exemplo por R\$ 360</);
   assert.doesNotMatch(h, />Texto solto<\/p>/);
   assert.doesNotMatch(cartao(), /use marcas como/);
+});
+
+test("cartão da página de produto: a miniatura é a primeira foto do produto, como na página", () => {
+  const produto = (url: string): ProdutoDoEditor => ({
+    sku: "1", produto: "1", nome: "Kit Inventado", slug: "kit-inventado", preco: 100, precoPromocional: null, temEstoque: true,
+    fotos: [{ url, alt: "" }], categoria: null,
+    vitrine: { resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null, nome: null, fotos: [] },
+  });
+  const daPagina = { ...RESPOSTA, pagina: { ...RESPOSTA.pagina, busca: { imagem: "11111111-1111-4111-8111-111111111111" } } };
+  const yampi = cartao(daPagina, modeloProduto, [produto("https://images.yampi.me/inventada.jpg")]);
+  assert.match(yampi, /<img src="https:\/\/images\.yampi\.me\/inventada\.jpg"/);
+  const enviada = cartao(daPagina, modeloProduto, [produto("/api/p/media/22222222-2222-4222-8222-222222222222")]);
+  assert.match(enviada, /<img src="\/_next\/image\?url=[^"]*22222222[^"]*w=1200/);
 });
 
 test("página publicada: endereço, abrir e copiar", () => {

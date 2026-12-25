@@ -783,10 +783,32 @@ test("produto: marca sem valor faz só aquele texto voltar ao padrão", async ()
 test("produto: texto sem marca continua ignorado, e o do modelo é cortado e escapado uma vez só", async () => {
   assert.deepEqual(await cabecaDe({ titulo: "Título da página", descricao: "Texto da página" }), { titulo: "Kit Lua · Loja A", descricao: "Três peças de algodão" });
   const skus = [doProduto("101", { vitrine: lerVitrine({ nome: "Kit <b> & Cia" }) })];
-  const longo = await cabecaDe({ titulo: `{produto} ${"x".repeat(200)}`, descricao: `{produto} ${"y".repeat(400)}` }, {}, skus);
+  const longo = await cabecaDe({ titulo: `{produto} ${"x ".repeat(200)}`, descricao: `{produto} ${"y ".repeat(400)}` }, {}, skus);
   assert.ok(longo.titulo.startsWith("Kit &lt;b&gt; &amp; Cia x"));
   assert.doesNotMatch(longo.titulo, /&amp;lt;|&amp;amp;/);
   const desescapado = (t: string) => t.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
-  assert.equal(desescapado(longo.titulo).length, 120);
-  assert.equal(desescapado(longo.descricao).length, 300);
+  assert.ok(desescapado(longo.titulo).length > 115 && desescapado(longo.titulo).length <= 120);
+  assert.ok(desescapado(longo.descricao).length > 295 && desescapado(longo.descricao).length <= 300);
+});
+
+test("produto: o corte do título e da descrição não deixa preço nem valor de marca pela metade", async () => {
+  // "R$ 120" começa no 116 e passa do teto.
+  const r = await cabecaDe({ titulo: `${"x ".repeat(58)}{preco}`, descricao: `${"y".repeat(295)} {pecas} por {um}` });
+  assert.equal(r.titulo, "x ".repeat(58).trim());
+  assert.equal(r.descricao, `${"y".repeat(295)} 10`);
+  // Sem espaço antes do valor, ele sai inteiro.
+  assert.equal((await cabecaDe({ titulo: `{produto}${"z".repeat(110)}{preco}` })).titulo, `Kit Lua${"z".repeat(110)}`);
+  // Nada sobraria: vale a regra de sempre.
+  assert.equal((await cabecaDe({ titulo: `{kit}` }, {}, [doProduto("101", { vitrine: lerVitrine({ nome: "Kit Lua", noKit: ["peça ".repeat(8).trim(), "meia ".repeat(8).trim(), "gorro ".repeat(8).trim(), "luva ".repeat(8).trim()] }) })])).titulo, "Kit Lua · Loja A");
+});
+
+test("produto: só {loja} ou {cnpj} não vira modelo, senão todo produto teria o mesmo título", async () => {
+  const r = await cabecaDe({ titulo: "Atacado {loja}", descricao: "Compre na {loja}, CNPJ {cnpj}." });
+  assert.deepEqual(r, { titulo: "Kit Lua · Loja A", descricao: "Três peças de algodão" });
+});
+
+test("produto: marca digitada errada ou chave sobrando nunca vai ao ar", async () => {
+  for (const titulo of ["{produto} {preço}", "{produto} {Kit}", "{produto} { preco }", "{produto} {}", "{produto} {preco", "{produto} preco}"]) {
+    assert.equal((await cabecaDe({ titulo })).titulo, "Kit Lua · Loja A", titulo);
+  }
 });

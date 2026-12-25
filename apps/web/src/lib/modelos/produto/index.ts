@@ -61,10 +61,10 @@ const palavraEscrita = (e: ItemDeLista): ItemDeLista => ({
   feminino: ligado(e, "feminino"),
 });
 
-/** Como chamar o que vem no produto. Sem nada escrito, "peça". */
+/** Como chamar o que vem no produto. Sem o singular, é "peça": o plural sozinho não diz o gênero. */
 function palavra(extra: ItemDeLista): { um: string; varias: string; feminino: boolean } {
   const { nome_um: um, nome_varias: varias, feminino } = palavraEscrita(extra) as { nome_um: string; nome_varias: string; feminino: boolean };
-  return { um: um || "peça", varias: varias || (um ? `${um}s` : "peças"), feminino: !(um || varias) || feminino };
+  return um ? { um, varias: varias || `${um}s`, feminino } : { um: "peça", varias: "peças", feminino: true };
 }
 
 const ordinal = (n: number, feminino: boolean) => `${n}${feminino ? "ª" : "º"}`;
@@ -78,15 +78,18 @@ function extrasDe(c: ContextoDaPagina, skus: readonly ProdutoNaPagina[], posicoe
   const deles = skus.map((p) => lista[posicoes.get(p.sku) ?? -1] ?? {});
   const emprestado = (nome: string) => deles.reduce((achado, e) => achado || textoCru(e, nome), "");
   const [unidade, chamada, revenda, duracao] = ["unidade", "chamada", "revenda", "duracao"].map(emprestado) as [string, string, string, string];
-  // O nome no singular, no plural e o gênero andam juntos: vêm todos da mesma variação.
-  const nomeada = (e: ItemDeLista) => Boolean(textoCru(e, "nome_um").trim() || textoCru(e, "nome_varias").trim());
-  const deOutra = deles.find(nomeada) ?? {};
-  const curta = emprestado("unidade_curta");
+  // O nome no singular, no plural e o gênero andam juntos: vêm todos da mesma variação. Só o plural não é um nome.
+  const nomeada = (e: ItemDeLista) => Boolean(textoCru(e, "nome_um").trim());
+  const deOutra = deles.find(nomeada);
+  const embaixo = (e: ItemDeLista) => textoCru(e, "unidade") || unidade || textoCru(c.conteudo, "unidade");
+  // O jeito curto é de um "embaixo do preço": só serve a quem mostra o mesmo.
+  const daCurta = deles.find((e) => textoCru(e, "unidade_curta"));
+  const curtaPara = (e: ItemDeLista) => (daCurta && embaixo(daCurta) === embaixo(e) ? textoCru(daCurta, "unidade_curta") : "");
   return deles.map((e) => ({
-    ...palavraEscrita(nomeada(e) ? e : deOutra),
-    unidade_curta: textoCru(e, "unidade_curta") || curta,
+    ...palavraEscrita(nomeada(e) ? e : (deOutra ?? e)),
+    unidade_curta: textoCru(e, "unidade_curta") || curtaPara(e),
     pecas: textoCru(e, "pecas"),
-    unidade: textoCru(e, "unidade") || unidade || textoCru(c.conteudo, "unidade"),
+    unidade: embaixo(e),
     chamada: textoCru(e, "chamada") || chamada,
     revenda: textoCru(e, "revenda") || revenda,
     duracao: textoCru(e, "duracao") || duracao,
@@ -258,8 +261,9 @@ function quantos(p: Produto, i: number): string {
   const extra = p.extras[i]!;
   const pecas = pecasDe(textoCru(extra, "pecas"));
   const varias = textoCru(extra, "nome_varias");
-  if (!pecas || !varias) return "";
-  return `${pecas} ${escapeHtml((pecas === 1 && textoCru(extra, "nome_um")) || varias)}`;
+  // Uma peça só pede o singular: sem ele, vale o texto do kit.
+  const nome = pecas === 1 ? textoCru(extra, "nome_um") : varias;
+  return pecas && varias && nome ? `${pecas} ${escapeHtml(nome)}` : "";
 }
 
 function etiqueta(c: ContextoDaPagina, p: Produto, marcas: readonly Trocas[]): string {
