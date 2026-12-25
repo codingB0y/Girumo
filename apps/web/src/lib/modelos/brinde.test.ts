@@ -128,7 +128,8 @@ test("sacola: a meta do brinde nas três páginas, antes dos itens, com os texto
 test("produto: a linha embaixo do botão, a faixa depois do começo e \"com brinde\" na barra", () => {
   const h = limpo(corpo(modeloProduto, { brinde: BRINDE, produtos: [produto("101", { preco: 200 })] }));
   assert.match(h, /class="linha-brinde">[\s\S]*?Compras a partir de R\$ 150 levam <b>Meia Exemplo<\/b>/);
-  assert.ok(h.indexOf('data-sacola-direto') < h.indexOf("linha-brinde"));
+  assert.ok(h.indexOf('data-sacola-direto') < h.indexOf('class="sob"'));
+  assert.ok(h.indexOf('class="sob"') < h.indexOf("linha-brinde"), "o aviso do pagamento vem antes do brinde");
   assert.match(h, /class="faixa-brinde">[\s\S]*?<img[^>]*meia\.jpg/);
   assert.ok(h.indexOf('data-parte="capa"') < h.indexOf("faixa-brinde") && h.indexOf("faixa-brinde") < h.indexOf('data-parte="fim"'));
   assert.match(h, /class="com-brinde">com brinde</);
@@ -171,4 +172,16 @@ test("a foto do brinde aparece inteira: só a largura é fixa", () => {
     const h = corpo(m, { brinde: BRINDE });
     assert.doesNotMatch(h.match(/<img[^>]*meia\.jpg[^>]*>/)![0], / height=/, m.id);
   }
+});
+
+test("a foto da biblioteca da loja (endereço relativo) aparece no bilhete e na faixa", () => {
+  const brinde = { ...BRINDE, foto: "/api/p/media/11111111-2222-4333-8444-555555555555" };
+  const src = /<img[^>]*src="\/_next\/image\?url=%2Fapi%2Fp%2Fmedia%2F11111111-/;
+  assert.match(bilhete(corpo(modeloLoja, { brinde })), src);
+  assert.match(/<div class="faixa-brinde">[\s\S]*?<\/div>/.exec(corpo(modeloProduto, { brinde }))![0], src);
+});
+
+test("só o campo de CEP do Produto pede \"Seu CEP\"", () => {
+  assert.match(corpo(modeloProduto), /data-frete-campo="Seu CEP"/);
+  for (const m of [modeloLoja, modeloInicio]) assert.doesNotMatch(corpo(m), /data-frete-campo/, m.id);
 });

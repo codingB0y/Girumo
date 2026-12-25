@@ -245,6 +245,14 @@ body:has(>.at){padding-bottom:0}
 .ver-loja span{display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:#fff;box-shadow:0 12px 24px -10px rgb(0 0 0 / .6)}
 .ver-loja .ico{width:22px;height:22px}
 .player-tela iframe{width:100%;height:100%;border:0;border-radius:14px;background:#000}
+.at-hero .capa{position:absolute;inset:0;z-index:-1;display:block;margin:0;background:var(--escuro)}
+.at-hero .capa img{width:100%;height:100%;object-fit:cover}
+:where(.at-hero .capa) img{object-position:50% 0}
+.at-hero .capa::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(to top,color-mix(in srgb,var(--escuro) 90%,transparent) 0%,color-mix(in srgb,var(--escuro) 30%,transparent) 50%,color-mix(in srgb,var(--escuro) 22%,transparent) 100%),linear-gradient(color-mix(in srgb,var(--escuro) 50%,transparent),color-mix(in srgb,var(--escuro) 0%,transparent) 16%)}
+.at-hero .capa~.txt{padding-top:72px;background:linear-gradient(color-mix(in srgb,var(--escuro) 0%,transparent),color-mix(in srgb,var(--escuro) 90%,transparent) 72px,var(--escuro) 160px)}
+@media(min-width:900px){.at-hero .capa{left:auto;width:min(68%,1100px)}
+.at-hero .capa::after{background:linear-gradient(90deg,var(--escuro) 0%,color-mix(in srgb,var(--escuro) 78%,transparent) 20%,color-mix(in srgb,var(--escuro) 30%,transparent) 52%,color-mix(in srgb,var(--escuro) 16%,transparent) 100%),linear-gradient(to top,var(--escuro) 0%,color-mix(in srgb,var(--escuro) 0%,transparent) 26%)}
+.at-hero .capa~.txt{padding:64px 0 88px;background:none}}
 `;
 
 export const CSS = `${FONTE}${CORES}${REGRAS}`;
