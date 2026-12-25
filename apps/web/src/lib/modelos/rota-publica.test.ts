@@ -744,6 +744,20 @@ test("Início: a leitura da Loja fora não derruba a página, que fica sem as pr
   assert.doesNotMatch(await r.text(), /\/loja#/);
 });
 
+test("Produto: o menu do celular lista as prateleiras, lidas à parte dos produtos da página", async () => {
+  const c = cenario({ ...DE_PRODUTO, paginas: { "/produto": paginaDeProduto(), "/loja": pagina("loja") }, loja: DUAS_PRATELEIRAS });
+  const pedidos: (readonly string[])[] = [];
+  const original = c.deps.produtos;
+  c.deps.produtos = async (t, skus) => {
+    pedidos.push(skus);
+    return skus.includes("101") ? [variacao("101"), variacao("102")] : original(t, skus);
+  };
+  const html = await (await c.abrir("/s/loja-a/produto/kit-lua")).text();
+  assert.match(html, /<a href="\/s\/loja-a\/loja#destaque">Mais levados<\/a>/);
+  assert.match(html, /<a href="\/s\/loja-a\/loja#p-1">Frio<\/a>/);
+  assert.ok(pedidos.some((p) => p.join() === "101,102"), "só os SKUs das prateleiras");
+});
+
 test("outra página nem lê a Loja", async () => {
   const c = cenario();
   await c.abrir("/s/loja-a/vip");

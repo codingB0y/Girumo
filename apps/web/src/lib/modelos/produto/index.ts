@@ -15,7 +15,7 @@ import { valorDe } from "../campos";
 import { agruparPorProduto, enderecoDaFoto, reais, valorEmReais, type Cartao, pecasDe } from "../catalogo/produtos";
 import { SIMBOLOS } from "../catalogo/icones";
 import {
-  acabou, aLoja, avisos, campo, duvidas, foto, frase, pedir, PROMESSA, rico, rodape, tag, tamanhoDe, temVideo, topo, fechar,
+  acabou, aLoja, atalhosDaLoja, avisos, campo, duvidas, foto, frase, pedir, PROMESSA, rico, rodape, tag, tamanhoDe, temVideo, topo, fechar,
   modeloLoja, type Trocas,
 } from "../loja";
 import { gavetaCompleta, SCRIPT_DA_GAVETA } from "../loja/gaveta";
@@ -638,6 +638,7 @@ export const modeloProduto: Modelo = {
   descricao: "Uma página para cada produto, com fotos, vídeo, frete e a compra",
   funil: "catalogo",
   filhos: "produto",
+  prateleirasDaLoja: true,
   partes: PARTES,
   exemplo: EXEMPLO,
   css: CSS,
@@ -658,7 +659,7 @@ export const modeloProduto: Modelo = {
     const perguntas = duvidas(cx, daPagina);
     const outros = parecidos(cx, p);
     const vende = Boolean(p) && (c.modo === "previa" || p!.skus.some((s) => s.temEstoque && comprar(c, s.sku, {}, "x")));
-    const cabeca = topo(cx, { produtos: false, loja: Boolean(loja.html), duvidas: Boolean(perguntas), vende, prateleiras: [] });
+    const cabeca = topo(cx, { produtos: false, loja: Boolean(loja.html), duvidas: Boolean(perguntas), vende, prateleiras: [], atalhos: atalhosDaLoja(cx) });
     // Sem nada à venda, os outros produtos vêm logo depois do começo.
     const semVenda = !p?.cartao.temEstoque;
     const meio = [semVenda ? outros : "", oQueVem, contas, loja.html, envios.html, perguntas, semVenda ? "" : outros].join("");

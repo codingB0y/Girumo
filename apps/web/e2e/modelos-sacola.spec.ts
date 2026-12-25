@@ -155,7 +155,7 @@ test.afterEach(() => expect(loja.erros).toEqual([]));
 test("comprar põe na sacola, soma, tira e guarda só SKU e quantidade", async ({ page }) => {
   await page.goto(PAGINA);
   await comprar(page, "Conjunto Azul").click();
-  await expect(gaveta(page)).toContainText("Produto na sacola.");
+  await expect(gaveta(page)).toContainText("Produto adicionado.");
   await expect(gaveta(page)).toContainText("Conjunto Azul");
   await gaveta(page).getByRole("button", { name: "Aumentar Conjunto Azul" }).click();
   await gaveta(page).getByRole("button", { name: "Aumentar Conjunto Azul" }).click();
@@ -168,7 +168,7 @@ test("comprar põe na sacola, soma, tira e guarda só SKU e quantidade", async (
   await expect(gaveta(page).locator(".gs-total")).toContainText("150,00");
   await gaveta(page).getByRole("button", { name: "Tirar Conjunto Azul" }).click();
   await expect(gaveta(page)).toContainText("Sua sacola está vazia.");
-  await expect(gaveta(page).getByRole("status")).toHaveText("Conjunto Azul saiu da sacola.");
+  await expect(gaveta(page).getByRole("status")).toHaveText("Conjunto Azul saiu do pedido.");
   expect(await guardada(page)).toBe("1|");
 });
 
@@ -244,11 +244,11 @@ test("estoque: acabou entre abrir e pagar, e quantidade maior que a que existe",
   const mais = gaveta(page).getByRole("button", { name: "Aumentar Vestido Verde" });
   await mais.click();
   await mais.click();
-  await expect(gaveta(page).getByRole("status")).toContainText("Vestido Verde: só temos 2 peças.");
+  await expect(gaveta(page).getByRole("status")).toContainText("Vestido Verde: só temos 2.");
   expect(await guardada(page)).toBe("1|101:1,102:2");
   loja.de("101").estoque = 0;
   await pagar(page).click();
-  await expect(gaveta(page).getByRole("status")).toContainText("Conjunto Azul: acabou e saiu da sacola.");
+  await expect(gaveta(page).getByRole("status")).toContainText("Conjunto Azul: acabou e saiu do pedido.");
   expect(loja.pagamentos).toEqual([]);
   expect(await guardada(page)).toBe("1|102:2");
   await expect(pagar(page)).toHaveAttribute("href", /\/r\/TOKEN00102:2\?/);
@@ -258,7 +258,7 @@ test("produto que saiu do catálogo some com aviso, sem dizer qual", async ({ pa
   await page.goto(PAGINA);
   await page.evaluate((c) => localStorage.setItem(c, "1|101:1,999:1"), CHAVE_A);
   await page.getByRole("button", { name: /^Sacola/ }).click();
-  await expect(gaveta(page).getByRole("status")).toHaveText("Um produto saiu do catálogo e foi tirado da sacola.");
+  await expect(gaveta(page).getByRole("status")).toHaveText("Um produto saiu do catálogo e foi tirado do pedido.");
   expect(await guardada(page)).toBe("1|101:1");
 });
 

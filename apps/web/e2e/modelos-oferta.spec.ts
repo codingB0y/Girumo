@@ -137,7 +137,7 @@ test("a sacola pela rota de verdade: soma, confere antes de pagar e diz o que ac
   await gravar([{ ...PRODUTOS[0], stock: 0 }]);
   const pagar = gaveta.getByRole("link", { name: "Ir para o pagamento" });
   await pagar.click();
-  await expect(gaveta.getByRole("status")).toContainText("Pacote Um: acabou e saiu da sacola.");
+  await expect(gaveta.getByRole("status")).toContainText("Pacote Um: acabou e saiu do pedido.");
   await expect(pagar).toHaveAttribute("href", /\/r\/TOKEN970002:1\?/);
   await pagar.click();
   await page.waitForURL(`https://${PAGAR}/r/TOKEN970002:1?**`);

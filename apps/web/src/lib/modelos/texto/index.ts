@@ -11,7 +11,7 @@ import { escapeHtml } from "@/lib/campaigns/entry-page";
 
 import { destinoNoTexto } from "../blog/blocos";
 import { valorDe } from "../campos";
-import { logoSobre } from "../marca";
+import { enderecoEmUmaLinha, logoSobre } from "../marca";
 import { ancora, logoDoInicio, parte, textoCru } from "../partes";
 import { textosDoBloco } from "../rico/blocos";
 import { escaparMarcas, marcasEmHtml } from "../rico/marcas";
@@ -24,8 +24,6 @@ const MARCA_RE = /\{(razao|cnpj|endereco|contato|data)\}/g;
 type NomeDaMarca = "razao" | "cnpj" | "endereco" | "contato" | "data";
 
 const dia = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "America/Sao_Paulo" });
-
-const enderecoEmUmaLinha = (marca: Marca): string => (marca.endereco ?? "").split(/[,\s]*[\r\n]+\s*/).filter(Boolean).join(", ");
 
 const semBarraNoFim = (p: string) => (p.length > 1 && p.endsWith("/") ? p.slice(0, -1) : p);
 

@@ -17,7 +17,8 @@ import { esteira } from "../catalogo";
 import { agruparPorProduto, linhaDoSku, pecasDe, porCategoria, reais, type Cartao } from "../catalogo/produtos";
 import { botao, chatDaPagina, dadosDoVideo } from "../chat-na-pagina";
 import { trocarLoja } from "../contexto";
-import { acabou, avisos, campo, foto, modeloLoja, pedir, PROMESSA, topo, type Ancoras } from "../loja";
+import { enderecoEmUmaLinha, linhasDoEndereco } from "../marca";
+import { acabou, atalhosDaLoja, avisos, campo, CAMPO_TEXTO_GAVETA, foto, modeloLoja, pedir, PROMESSA, topo, type Ancoras } from "../loja";
 import { prateleirasDaLoja } from "../loja/prateleiras";
 import {
   ancora, destinoDoLink, imagemDaFoto, itens, ligado, linkDoCartao, parte, fotoDoCartao, produtosDoCampo, texto, textoCru, textoDaLinha, ligadoNaLinha,
@@ -75,9 +76,6 @@ const cabeca = (c: ContextoDaPagina, prefixo: string, trocas: Trocas, id: string
   tag("h2", ` id="${id}"`, frase(c, `${prefixo}_titulo`, trocas)) +
   tag("p", ' class="lead"', frase(c, `${prefixo}_texto`, trocas));
 
-/** As linhas do endereço dos Dados da loja: a primeira é a rua; o resto, o bairro e a cidade. */
-const linhasDoEndereco = (c: ContextoDaPagina) => (c.marca.endereco ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
-const enderecoJunto = (c: ContextoDaPagina) => linhasDoEndereco(c).join(", ");
 const cnpjFormatado = (cnpj: string) => cnpj.replace(/^(.{2})(.{3})(.{3})(.{4})(.{2})$/, "$1.$2.$3/$4-$5");
 
 /* Produtos */
@@ -301,7 +299,7 @@ function confere(c: ContextoDaPagina, trocas: Trocas): string {
   const dados =
     linha("rotulo_recebedor", recebedor, ' class="ok"') +
     linha("rotulo_cnpj", c.marca.cnpj ? cnpjFormatado(c.marca.cnpj) : "", ' class="ok"') +
-    linha("rotulo_endereco", enderecoJunto(c)) +
+    linha("rotulo_endereco", enderecoEmUmaLinha(c.marca)) +
     linha("rotulo_instagram", c.marca.instagram ? `@${c.marca.instagram}` : "");
   const aviso = frase(c, "aviso", trocas);
   const forte = frase(c, "aviso_forte", trocas);
@@ -334,7 +332,7 @@ function atendimento(c: ContextoDaPagina, trocas: Trocas): string {
 /** O mapa é um link: nenhum mapa de terceiro é carregado na página. Sem link escrito, a busca do endereço. */
 function mapa(c: ContextoDaPagina): string {
   const link: ValorDeLink = linkDe(c, "mapa") ??
-    { tipo: "url", url: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(enderecoJunto(c).toWellFormed())}` };
+    { tipo: "url", url: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(enderecoEmUmaLinha(c.marca).toWellFormed())}` };
   const img = fotoDe(c, "mapa_foto", { sizes: "(min-width:900px) 60vw, 100vw", carregamento: "lazy", largura: 1200, altura: 640 });
   const credito = texto(c.conteudo, "mapa_credito");
   const abrir = `<span class="abrir">${texto(c.conteudo, "mapa_botao") || "Abrir o mapa"} ↗</span>`;
@@ -343,7 +341,7 @@ function mapa(c: ContextoDaPagina): string {
 }
 
 function onde(c: ContextoDaPagina, trocas: Trocas): string {
-  const [rua, ...resto] = linhasDoEndereco(c);
+  const [rua, ...resto] = linhasDoEndereco(c.marca);
   if (!rua) return "";
   const capa = c.foto("onde_capa");
   const titulo = textoCru(c.conteudo, "onde_video_titulo");
@@ -447,6 +445,7 @@ export const modeloInicio: Modelo = {
         {
           ...lista("menu", "Menu", 6, [
             campo("texto", "Nome", 30, {}),
+            CAMPO_TEXTO_GAVETA,
             {
               id: "destino", nome: "Leva para", tipo: "escolha",
               opcoes: [
@@ -638,7 +637,7 @@ export const modeloInicio: Modelo = {
       ...(capa?.src.startsWith("/api/") || capa?.src.startsWith("/_next/") ? { image: `${getPublicSiteUrl()}${capa.src}` } : {}),
       ...(c.marca.whatsapp ? { telephone: `+${c.marca.whatsapp}` } : {}),
       ...(c.marca.cnpj ? { taxID: cnpjFormatado(c.marca.cnpj) } : {}),
-      ...(enderecoJunto(c) ? { address: { "@type": "PostalAddress", streetAddress: enderecoJunto(c) } } : {}),
+      ...(c.marca.endereco ? { address: { "@type": "PostalAddress", streetAddress: enderecoEmUmaLinha(c.marca) } } : {}),
       ...(instagram.length ? { sameAs: instagram } : {}),
     };
     const trocas = marcas(c, new Set(produtosDoCampo(c, "vendidos_produtos").map((p) => p.sku)));
@@ -679,11 +678,11 @@ export const modeloInicio: Modelo = {
     const secoes = montar(trechos);
 
     const ancoras: Ancoras = {
-      produtos: Boolean(miolo), loja: secoes.html.includes(' id="loja"'), duvidas: secoes.html.includes(' id="duvidas"'), vende, prateleiras: [],
+      produtos: Boolean(miolo), loja: secoes.html.includes(' id="loja"'), duvidas: secoes.html.includes(' id="duvidas"'), vende, prateleiras: [], atalhos: atalhosDaLoja(c),
     };
     const fundoDoRodape = secoes.ultimo === "branco" ? "papel" : "branco";
     const credito = texto(c.conteudo, "rodape_credito");
-    const pe = rodape(c, { endereco: enderecoJunto(c), extra: credito ? `<p class="mapa-credito">${credito}</p>` : "" })
+    const pe = rodape(c, { extra: credito ? `<p class="mapa-credito">${credito}</p>` : "" })
       .replace("<footer", `<footer class="fundo-${fundoDoRodape}"`);
     const gaveta = vende ? gavetaCompleta(c) : "";
     const pagina =
