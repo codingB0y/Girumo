@@ -97,7 +97,7 @@ export function frasesDaPromessa(c: Conteudo, chave: string): string[] {
 }
 
 /** Onde a página pública mexe na frase de uma promessa; fora daqui ela sai como foi digitada (só `{loja}` é trocado). */
-const COMO_A_PAGINA_ESCREVE: Readonly<Record<string, {
+export const COMO_A_PAGINA_ESCREVE: Readonly<Record<string, {
   /** Os dados da loja que ela põe no lugar da marca. */
   preenche: readonly DadoDaLoja[];
   /** As promessas que ela escreve sem tocar. Os textos da sacola (`sacola_*`) também. */
