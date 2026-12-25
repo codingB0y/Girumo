@@ -112,6 +112,13 @@ export async function ligarPublico(tenantId: string, publicoId: string, platafor
   return true;
 }
 
+/** As contas da plataforma em que a loja já tem lista, ligada ou não. */
+export async function contasComLista(tenantId: string, plataforma: Plataforma): Promise<string[]> {
+  const { data, error } = await getSupabaseAdmin().from(ENVIOS).select("account_ref").eq("tenant_id", tenantId).eq("platform", plataforma).not("external_id", "is", null).limit(PAGINA);
+  if (error) throw falha(ENVIOS, error);
+  return [...new Set((data as { account_ref: string | null }[]).flatMap((l) => l.account_ref ?? []))];
+}
+
 /** A loja perdeu a Meta (Jornada desligada, loja encerrada): nenhuma lista dela põe mais gente lá. */
 export async function pararPublicosDaMeta(tenantId: string): Promise<void> {
   const { error } = await getSupabaseAdmin().from(ENVIOS).update({ enabled: false, updated_at: new Date().toISOString() }).eq("tenant_id", tenantId).eq("platform", "meta").eq("enabled", true);

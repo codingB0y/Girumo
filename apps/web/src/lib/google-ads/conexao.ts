@@ -19,6 +19,7 @@ import {
   cookieDoEstadoGoogle,
   criarEstadoOAuthGoogle,
 } from "@/lib/stores/googleads-oauth-states";
+import { contasComLista } from "@/lib/stores/jornada-publicos";
 import { getChatEnabled, getJourneyEnabled } from "@/lib/stores/tenant-settings";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
@@ -85,6 +86,8 @@ export const DEPS = {
   ler: conexaoDaLoja,
   apagar: apagarConexao,
   outraLojaUsaOLogin,
+  jornada: getJourneyEnabled,
+  contasComListas: (tenantId: string): Promise<string[]> => contasComLista(tenantId, "google"),
   agora: () => new Date(),
 };
 export type DepsConexao = typeof DEPS;
@@ -253,6 +256,11 @@ export async function estadoDaConexao(tenantId: string, userId: string | null, d
   const disponivel = !!deps.credenciais() && !!deps.chave();
   const c = await deps.ler(tenantId);
   if (!c) return { disponivel, conexao: null };
+  // Estes dois só alimentam os avisos da tela: a falha deles não esconde a conexão.
+  const [leGasto, contasComListas] = await Promise.all([
+    c.customerId ? deps.jornada(tenantId).catch(() => false) : false,
+    deps.contasComListas(tenantId).catch(() => null),
+  ]);
   return {
     disponivel,
     conexao: {
@@ -260,6 +268,8 @@ export async function estadoDaConexao(tenantId: string, userId: string | null, d
       email: c.email,
       conta: c.customerId ? { id: c.customerId, nome: c.customerName } : null,
       conectadaPorMim: userId !== null && c.conectadaPor === userId,
+      leGasto,
+      contasComListas,
     },
   };
 }

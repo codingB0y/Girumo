@@ -22,6 +22,7 @@ test.skip(!TEM_CREDENCIAIS || !TEM_BANCO, "Precisa de E2E_EMAIL e do banco de de
 
 let banco: SupabaseClient;
 let loja = "";
+let usuario = "";
 let jornadaAntes = false;
 let metaAntes = false;
 const CONTAS = [
@@ -36,12 +37,12 @@ function ok<T>(onde: string, r: { data: T; error: { message: string } | null }):
   return r.data;
 }
 
-async function lojaDeQa(): Promise<string> {
+async function lojaDeQa(): Promise<{ loja: string; usuario: string }> {
   const api = await novoRequest.newContext({ baseURL: BASE_URL, storageState: ESTADO_LOGADO });
   try {
-    const me = (await (await api.get("/api/auth/me")).json()) as { tenantId?: string | null };
-    if (!me.tenantId) throw new Error("o usuário de QA não tem loja");
-    return me.tenantId;
+    const me = (await (await api.get("/api/auth/me")).json()) as { tenantId?: string | null; userId?: string | null };
+    if (!me.tenantId || !me.userId) throw new Error("o usuário de QA não tem loja");
+    return { loja: me.tenantId, usuario: me.userId };
   } finally {
     await api.dispose();
   }
@@ -73,7 +74,7 @@ async function limpar() {
 test.beforeAll(async () => {
   if (!TEM_CREDENCIAIS || !TEM_BANCO) return;
   banco = createClient(URL_SUPABASE, CHAVE, { auth: { autoRefreshToken: false, persistSession: false } });
-  loja = await lojaDeQa();
+  ({ loja, usuario } = await lojaDeQa());
   const ajustes = ok("tenant_settings", await banco.from("tenant_settings").select("journey_enabled, meta_ads_enabled").eq("tenant_id", loja).maybeSingle());
   jornadaAntes = ajustes?.journey_enabled === true;
   metaAntes = ajustes?.meta_ads_enabled === true;
@@ -431,6 +432,82 @@ test("Meta: desconectar em Anúncios avisa das listas que ficam lá", async ({ p
   await expect(pergunta).toContainText("As listas que já estão na Meta continuam lá, e não conseguimos mais tirar ninguém delas.");
   await pergunta.getByRole("button", { name: "Cancelar" }).click();
   expect(escritas).toEqual([]);
+});
+
+test("Google: trocar de conta e desconectar, no chat, dizem o que acontece com as listas", async ({ page, request }) => {
+  const LISTAS = "As listas de clientes da loja estão na conta 123\u2011456\u20117890.";
+  const NAO_SAI = "não conseguimos mais tirar ninguém delas, e cada pessoa só sai em até 180 dias.";
+  const conexao = { tenant_id: loja, status: "ativa", refresh_token_enc: "token-inventado", customer_id: "1234567890", customer_name: "Loja Exemplo", connected_by: usuario };
+  const gravarConexao = async (m: object) =>
+    ok("google", await banco.from("googleads_connections").upsert({ ...conexao, ...m }, { onConflict: "tenant_id" }).select("tenant_id"));
+  const daLista = () => banco.from("audience_syncs");
+  const antes = ok("chat", await banco.from("tenant_settings").select("chat_enabled").eq("tenant_id", loja).single())?.chat_enabled === true;
+  ok("chat", await banco.from("tenant_settings").update({ chat_enabled: true }).eq("tenant_id", loja).select("tenant_id"));
+  const noGrupo = ok("lista", await banco.from("audiences").select("id").eq("tenant_id", loja).eq("preset", "no_grupo").single())!.id;
+  ok("envio", await daLista().upsert(
+    { tenant_id: loja, audience_id: noGrupo, platform: "google", enabled: true, external_id: "77", account_ref: "1234567890", status: "pronta" }, { onConflict: "audience_id,platform" },
+  ).select("tenant_id"));
+  await gravarConexao({});
+  const criado = await request.post("/api/chat-do-site", { data: { modelo: "simples", nome: `E2E listas do Google ${Date.now().toString(36)}` } });
+  expect(criado.status()).toBe(201);
+  const { id: chat } = (await criado.json()) as { id: string };
+
+  // As duas rotas que falariam com o Google.
+  let contas = [{ id: "1234567890", nome: "Loja Exemplo", viaGerente: null }, { id: "0987654321", nome: "Outra Conta", viaGerente: null }];
+  const escolhidas: string[] = [];
+  await page.route("**/api/integracoes/google-ads/contas", (r) => r.fulfill({ json: { contas, truncado: false } }));
+  await page.route("**/api/integracoes/google-ads/conta", (r) => {
+    escolhidas.push((r.request().postDataJSON() as { conta: string }).conta);
+    return r.fulfill({ status: 502, json: { error: "Conta de exemplo recusada.", code: "google" } });
+  });
+  const abrirInstalar = async (largura = 1280) => {
+    await page.setViewportSize({ width: largura, height: 900 });
+    await page.goto(`/painel/chat-do-site/${chat}?aba=instalar`, { waitUntil: "load" });
+    await page.addStyleTag({ content: '[class*="bg-green-950"] { display: none !important }' });
+  };
+
+  try {
+    await abrirInstalar();
+    await page.getByRole("button", { name: "Trocar de conta" }).click();
+    await expect(page.getByLabel("Qual conta de anúncios é a desta loja?")).toBeVisible();
+    await expect(page.getByText(LISTAS, { exact: false })).toContainText(NAO_SAI);
+    await page.screenshot({ path: `${FOTOS}/google-trocar-de-conta.png` });
+    await page.getByRole("button", { name: "Cancelar" }).click();
+
+    // Login com uma conta só, e as listas em outra: não escolhe sozinho. Na mesma conta, escolhe.
+    await gravarConexao({ customer_id: null, customer_name: null });
+    contas = [{ id: "0987654321", nome: "Outra Conta", viaGerente: null }];
+    await abrirInstalar();
+    await expect(page.getByText(LISTAS, { exact: false })).toBeVisible();
+    expect(escolhidas).toEqual([]);
+    await page.getByRole("button", { name: "Usar esta conta" }).click();
+    await expect(page.getByText("Conta de exemplo recusada.")).toBeVisible();
+    expect(escolhidas).toEqual(["0987654321"]);
+    contas = [{ id: "1234567890", nome: "Loja Exemplo", viaGerente: null }];
+    await abrirInstalar();
+    await expect.poll(() => escolhidas).toEqual(["0987654321", "1234567890"]);
+
+    await gravarConexao({});
+    for (const largura of [390, 1280]) {
+      await abrirInstalar(largura);
+      await page.getByRole("button", { name: "Desconectar", exact: true }).click();
+      const pergunta = page.getByRole("dialog", { name: "Desconectar o Google Ads" });
+      await expect(pergunta).toContainText("Os chats desta loja param de avisar o Google Ads. Resultados deixa de ler o gasto, as campanhas e as palavras");
+      await expect(pergunta).toContainText(`As listas de clientes que já estão no Google continuam lá: ${NAO_SAI}`);
+      await expect(pergunta).toContainText("Se você conectar de novo a mesma conta, elas voltam a ser atualizadas.");
+      await semRolagem(page);
+      await page.screenshot({ path: `${FOTOS}/google-desconectar-${largura}.png`, animations: "disabled" });
+      await pergunta.getByRole("button", { name: largura === 1280 ? "Desconectar" : "Cancelar" }).click();
+      await expect(pergunta).toBeHidden();
+    }
+    // Desconectou de verdade, e a lista continua anotada: é por ela que, na mesma conta, tudo volta.
+    await expect.poll(async () => (await banco.from("googleads_connections").select("tenant_id").eq("tenant_id", loja)).data?.length).toBe(0);
+    expect(ok("envio", await daLista().select("external_id").eq("tenant_id", loja).eq("audience_id", noGrupo).eq("platform", "google").single())?.external_id).toBe("77");
+  } finally {
+    await request.delete(`/api/chat-do-site/${chat}`);
+    ok("chat", await banco.from("tenant_settings").update({ chat_enabled: antes }).eq("tenant_id", loja).select("tenant_id"));
+    await gravarConexao({});
+  }
 });
 
 test("quem só opera vê tudo, sem chave nem botão", async ({ page }) => {

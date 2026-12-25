@@ -10,6 +10,10 @@ export type EstadoDoGoogleAds = {
     email: string | null;
     conta: { id: string; nome: string | null } | null;
     conectadaPorMim: boolean;
+    /** Resultados lê o gasto, as campanhas e as palavras por esta conexão: a Jornada está ligada e há conta escolhida. */
+    leGasto: boolean;
+    /** As contas em que a loja já tem lista de clientes. `[]` = nenhuma; `null` = não deu para ler. */
+    contasComListas: string[] | null;
   };
 };
 

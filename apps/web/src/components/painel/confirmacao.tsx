@@ -7,6 +7,7 @@ import { Folha } from "./folha";
 
 type Pedido = {
   titulo: string;
+  /** Linha em branco (`\n\n`) separa parágrafos. */
   texto: string;
   /** Rótulo do botão que confirma. Diga o verbo, não "OK". */
   rotulo: string;
@@ -75,7 +76,7 @@ export function useConfirmacao() {
       testId="painel-confirmacao"
       emQualquerLargura
     >
-      <p className="text-15 text-volt-950">{aberto?.texto}</p>
+      <p className="whitespace-pre-line text-15 text-volt-950">{aberto?.texto}</p>
       <div className="mt-6 flex flex-wrap justify-end gap-2 pb-2">
         <button
           type="button"
