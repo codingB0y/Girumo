@@ -14,7 +14,9 @@ function visita(id: string, em: string, tipo: TipoDaEntrada, mais: Partial<Visit
   };
 }
 function venda(mais: Partial<VendaParaCredito> = {}): VendaParaCredito {
-  return { em: PEDIDO, primeiraCompra: true, visitas: [], entradaNoGrupo: null, declarada: null, daPrimeira: null, anuncioDoPedido: null, ...mais };
+  return {
+    em: PEDIDO, primeiraCompra: true, visitas: [], entradaNoGrupo: null, estavaNoGrupo: false, declarada: null, daPrimeira: null, anuncioDoPedido: null, ...mais,
+  };
 }
 const ids = (v: VendaParaCredito) => {
   const c = creditos(v, JANELA);
@@ -98,6 +100,22 @@ test("grupo só antes do pedido; depois dele, o que a cliente contou; nada, nenh
   assert.deepEqual([semOrigem.ultimo.via, semOrigem.ultimo.tipo, semOrigem.ultimo.canal, semOrigem.ultimo.certeza], ["nenhuma", null, null, "nenhuma"]);
 });
 
+test("já estava no grupo quando comprou: só onde a venda ficaria sem origem", () => {
+  const c = creditos(venda({ estavaNoGrupo: true }), JANELA);
+  assert.deepEqual([c.ultimo.via, c.ultimo.tipo, c.ultimo.canal, c.ultimo.certeza], ["grupo", "grupo", "WhatsApp", "telefone"]);
+  assert.deepEqual(c.primeiro, c.ultimo);
+  // Visita, primeira compra com origem e o que a cliente contou valem mais.
+  assert.deepEqual(ids(venda({ estavaNoGrupo: true, visitas: [visita("a", "2026-12-01T10:00:00-03:00", "direto")] })), ["a", "a"]);
+  assert.deepEqual(vias(venda({ estavaNoGrupo: true, primeiraCompra: false, daPrimeira: daVisita })), ["recompra", "recompra"]);
+  assert.deepEqual(vias(venda({ estavaNoGrupo: true, declarada: "loja_fisica" })), ["declarada", "declarada"]);
+  assert.deepEqual(vias(venda({ estavaNoGrupo: true, primeiraCompra: false, daPrimeira: semOrigem })), ["grupo", "grupo"]);
+});
+
+test("a recompra de quem estava no grupo na primeira vez herda o grupo, mesmo tendo saído dele", () => {
+  const r = creditosDaPessoa([daPessoa("1", "2026-11-02", { estavaNoGrupo: true }), daPessoa("2", "2026-12-10")], JANELA);
+  assert.deepEqual(r.map((v) => [v.id, v.ultimo.via, v.ultimo.tipo]), [["1", "grupo", "grupo"], ["2", "recompra", "grupo"]]);
+});
+
 test("declarada: o canal é o que ela contou, e só o grupo tem tipo", () => {
   const lido = (declarada: string) => {
     const c = creditos(venda({ declarada }), JANELA).ultimo;
@@ -112,7 +130,7 @@ test("declarada: o canal é o que ela contou, e só o grupo tem tipo", () => {
 });
 
 function daPessoa(id: string, dia: string, mais: Partial<VendaDaPessoa> = {}): VendaDaPessoa {
-  return { id, em: new Date(`${dia}T12:00:00-03:00`), conta: true, visitas: [], entradaNoGrupo: null, declarada: null, anuncioDoPedido: null, gravado: null, ...mais };
+  return { id, em: new Date(`${dia}T12:00:00-03:00`), conta: true, visitas: [], entradaNoGrupo: null, estavaNoGrupo: false, declarada: null, anuncioDoPedido: null, gravado: null, ...mais };
 }
 
 test("as vendas de uma pessoa: a segunda herda da primeira, em qualquer ordem de entrada", () => {
@@ -156,7 +174,7 @@ test("propriedade: toda venda tem um crédito por modelo, e a soma por tipo é o
     const visitas = Array.from({ length: sorteia(5) }, (_, i) => ({ ...visita(String(i), "2026-01-01T00:00:00Z", tipos[sorteia(5)]), em: quando() }));
     const vendas = Array.from({ length: 1 + sorteia(5) }, (_, i) => ({
       ...daPessoa(String(i), "2026-01-01", { conta: sorteia(4) > 0, visitas, declarada: sorteia(3) ? null : "outro" }),
-      em: quando(), entradaNoGrupo: sorteia(3) ? null : { em: quando(), grupo: "Grupo Exemplo" }, centavos: 1 + sorteia(100_000),
+      em: quando(), entradaNoGrupo: sorteia(3) ? null : { em: quando(), grupo: "Grupo Exemplo" }, estavaNoGrupo: sorteia(2) === 0, centavos: 1 + sorteia(100_000),
     }));
     const r = creditosDaPessoa(vendas, JANELA);
     const total = vendas.reduce((s, v) => s + v.centavos, 0);
@@ -204,7 +222,7 @@ test("primeiro é a visita não direta mais antiga de antes do dia do pedido; di
 });
 
 function vendaDaPessoa(id: string, em: string, mais: Partial<VendaDaPessoa> = {}): VendaDaPessoa {
-  return { id, em: new Date(em), visitas: [], entradaNoGrupo: null, declarada: null, anuncioDoPedido: null, conta: true, gravado: null, ...mais };
+  return { id, em: new Date(em), visitas: [], entradaNoGrupo: null, estavaNoGrupo: false, declarada: null, anuncioDoPedido: null, conta: true, gravado: null, ...mais };
 }
 
 test("recompra sem código herda o anúncio da primeira; a segunda compra com código próprio vale o dela", () => {

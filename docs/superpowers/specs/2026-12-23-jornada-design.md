@@ -107,7 +107,8 @@ Bling sem nenhum rastro antes. **O elo que falta é visita → conversa → pedi
 | Sem origem | Nada disso. Aparece com o valor, nunca escondida |
 
 **Ordem do crédito quando não há visita:** a origem da primeira compra da mesma pessoa ("recompra"); entrada num grupo
-antes do pedido; o que a cliente contou; "sem origem".
+antes do pedido; o que a cliente contou; já estar num grupo da loja no dia da compra, quando não se sabe a data da
+entrada (V5); "sem origem".
 
 ## Funis prontos
 

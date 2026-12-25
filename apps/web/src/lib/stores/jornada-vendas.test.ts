@@ -184,6 +184,16 @@ test("entrada no grupo: pelo lead da pessoa ou pelo da venda; lead sem grupo nã
   assert.deepEqual([await ultimo("l1", null), await ultimo(null, "l1"), await ultimo("l2", null), await ultimo("l2", "l1")], ["grupo", "grupo", "nenhuma", "grupo"]);
 });
 
+test("já estava no grupo: pergunta por todas as vendas do lote, e só vale na que a função devolveu", async () => {
+  preparar({ journey_sales: [venda("v1"), venda("v2", { person_id: "p2" }), venda("v3", { person_id: "p3", declared: "google" })] },
+    { journey_credit_save: 3, journey_sales_in_group: ["v1", "v3"] });
+  await creditarVendas("loja-a", ["v1", "v2", "v3"]);
+  assert.deepEqual(chamadas("rpc/journey_sales_in_group").map((p) => p.corpo), [{ p_tenant: "loja-a", p_vendas: ["v1", "v2", "v3"] }]);
+  assert.deepEqual(gravados().map((g) => [g.sale_id, g.credits[0].via, g.credits[0].kind, g.credits[0].channel]), [
+    ["v1", "grupo", "grupo", "WhatsApp"], ["v2", "nenhuma", null, null], ["v3", "declarada", "indefinido", "Google"],
+  ]);
+});
+
 test("venda cancelada ou que perdeu os três ids não é a primeira compra; esquecida não é tocada", async () => {
   preparar({
     journey_sales: [
@@ -235,5 +245,8 @@ test("toda leitura filtra pela loja, e erro do banco vira exceção", async () =
     else assert.equal(p.url.searchParams.get("tenant_id"), "eq.loja-a", p.caminho);
   }
   falha = "journey_visits";
+  await assert.rejects(creditarVendas("loja-a", ["v1"]), /banco fora do ar/);
+  // Sem a lista de membros o crédito sairia "sem origem" e ficaria gravado: melhor esperar a próxima rodada.
+  falha = "rpc/journey_sales_in_group";
   await assert.rejects(creditarVendas("loja-a", ["v1"]), /banco fora do ar/);
 });

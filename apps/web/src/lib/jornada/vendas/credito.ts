@@ -7,9 +7,12 @@ import type { Tarefa } from "./rodada";
 
 /**
  * Tarefa `credito`: as vendas novas ou mudadas e, uma vez por dia, as da última semana, para o contato que chegou
- * depois do pedido. A regra do crédito é só `creditos()` (`lib/jornada/credito.ts`); aqui se escolhe o que calcular.
+ * depois do pedido. Quando a regra muda, todas, uma vez só. A regra do crédito é só `creditos()`
+ * (`lib/jornada/credito.ts`); aqui se escolhe o que calcular.
  */
 
+/** Sobe junto com a regra do crédito, ou com o que ela lê. 2 = conta quem já estava no grupo (V5). */
+export const REGRA = 2;
 const LOTE = 100;
 const DIA_MS = 24 * 3_600_000;
 const SEMANA_MS = 7 * DIA_MS;
@@ -21,8 +24,11 @@ export type DepsDoCredito = {
   creditar: typeof creditarVendas;
   vendasDesde: typeof vendasDesde;
 };
-/** `dia` = o último dia refeito inteiro. `depois` = onde a volta de hoje parou, por falta de prazo. */
-type Estado = { dia?: string; hoje?: string; depois?: PontoDaVenda };
+/**
+ * `dia` = o último dia refeito inteiro. `depois` = onde a volta parou, por falta de prazo: a do dia `hoje` ou, com
+ * `refazendo`, a de todas as vendas pela regra desse número, que atravessa os dias. `regra` = com qual todas já foram feitas.
+ */
+type Estado = { dia?: string; hoje?: string; depois?: PontoDaVenda; regra?: number; refazendo?: number };
 
 export function criarTarefaCredito(
   deps: DepsDoCredito = { paraCreditar: vendasParaCreditar, creditar: creditarVendas, vendasDesde },
@@ -43,18 +49,20 @@ export function criarTarefaCredito(
 
       const estado = c.estado as Estado;
       const hoje = new Date(c.agora.getTime() - FUSO_MS).toISOString().slice(0, 10);
-      if (estado.dia === hoje) return { feitas, aviso: null };
-      const desde = new Date(c.agora.getTime() - SEMANA_MS);
-      let depois = estado.hoje === hoje ? (estado.depois ?? null) : null;
+      const todas = estado.regra !== REGRA;
+      if (estado.dia === hoje && !todas) return { feitas, aviso: null };
+      const desde = todas ? new Date(0) : new Date(c.agora.getTime() - SEMANA_MS);
+      const continua = todas ? estado.refazendo === REGRA : estado.hoje === hoje;
+      let depois = continua ? (estado.depois ?? null) : null;
       while (!c.acabou()) {
         const vendas = await deps.vendasDesde(c.tenantId, desde, depois, LOTE);
         if (vendas.length > 0) feitas += await deps.creditar(c.tenantId, vendas.map((v) => v.id));
         if (vendas.length < LOTE) {
-          await c.avancar(c.cursor, { dia: hoje });
+          await c.avancar(c.cursor, { dia: hoje, regra: REGRA });
           break;
         }
         depois = vendas[vendas.length - 1];
-        await c.avancar(c.cursor, { dia: estado.dia, hoje, depois });
+        await c.avancar(c.cursor, { dia: estado.dia, regra: estado.regra, ...(todas ? { refazendo: REGRA } : { hoje }), depois });
       }
       return { feitas, aviso: null };
     },

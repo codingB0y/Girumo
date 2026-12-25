@@ -628,6 +628,7 @@ export type Credito = {
 export type VendaParaCredito = {
   em: Date; primeiraCompra: boolean; visitas: VisitaParaCredito[];
   entradaNoGrupo: { em: Date; grupo: string } | null;
+  estavaNoGrupo: boolean;                                        // pela lista de membros, sem a data da entrada (V5)
   declarada: string | null;
   daPrimeira: { ultimo: Credito; primeiro: Credito } | null;     // o crédito já gravado da primeira compra da pessoa
 };
@@ -638,7 +639,8 @@ export function creditos(v: VendaParaCredito, janelaDias: number): { ultimo: Cre
   havendo direta, a direta mais nova.
 - **primeiro**: a visita mais antiga da pessoa que não seja direta, sem janela; só havendo direta, a direta mais antiga.
 - **Sem visita, a mesma escada nos dois:** recompra (herda origem e certeza da primeira compra, se ela tem origem) →
-  grupo (entrou antes do pedido) → declarada → nenhuma. Recompra com visita dentro da janela credita a visita.
+  grupo (entrou antes do pedido) → declarada → grupo (já estava nele no dia da compra, V5) → nenhuma. Recompra com visita
+  dentro da janela credita a visita.
 - **grupo**: `tipo` = `grupo`, canal "WhatsApp", certeza `telefone`. **declarada**: o canal é o que a cliente contou;
   `tipo` = `grupo` se ela disse grupo e `indefinido` no resto (quem conta não sabe dizer se era anúncio). **nenhuma**:
   `tipo` nulo, "sem origem".
