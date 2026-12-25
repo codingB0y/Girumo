@@ -23,15 +23,15 @@ async function abrir(page: Page, modelo: Modelo, politicas: string[]) {
   await page.setContent(renderPagina({ modelo, contexto, busca, medidor: null, rastreio: { pixel: null, ga4: null } }, { modo: "publica", nonce: null }));
 }
 
-/** Cada link responde em toda a faixa de 44px à volta do meio dele, e a linha de cima continua sendo dela. */
+/** Cada link responde 12px acima e abaixo do texto dele, e a linha de cima continua sendo dela. */
 const conferir = (page: Page) =>
   page.locator("footer .rodape-link").evaluate((linha) => {
     linha.scrollIntoView({ block: "center" });
     const quem = (x: number, y: number) => document.elementFromPoint(x, y);
     const links = [...linha.querySelectorAll("a")].map((a) => {
       const r = a.getBoundingClientRect();
-      const meio = r.top + r.height / 2;
-      return { altura: r.height, alvo: [-21, 0, 21].every((dy) => quem(r.left + r.width / 2, meio + dy) === a) };
+      // O alvo é o `::after`, que a caixa do link não conta.
+      return [r.top - 12, r.top + r.height / 2, r.bottom + 12].every((y) => quem(r.left + r.width / 2, y) === a);
     });
     const antes = linha.previousElementSibling!.getBoundingClientRect();
     return {
@@ -47,11 +47,7 @@ for (const modelo of [modeloLoja, modeloProduto]) {
     await abrir(page, modelo, ["Trocas"]);
     const r = await conferir(page);
     expect(r.altura).toBeCloseTo(r.texto, 0);
-    expect(r.links).toHaveLength(2);
-    for (const a of r.links) {
-      expect(a.altura).toBeGreaterThanOrEqual(44);
-      expect(a.alvo).toBe(true);
-    }
+    expect(r.links).toEqual([true, true]);
     expect(r.deCima).toBe(true);
   });
 
@@ -59,8 +55,7 @@ for (const modelo of [modeloLoja, modeloProduto]) {
     await abrir(page, modelo, ["Trocas e devoluções da loja", "Política de privacidade", "Prazos de entrega"]);
     const r = await conferir(page);
     expect(r.altura).toBeGreaterThan(r.texto * 1.5);
-    expect(r.links).toHaveLength(4);
-    for (const a of r.links) expect(a.alvo).toBe(true);
+    expect(r.links).toEqual([true, true, true, true]);
     expect(r.deCima).toBe(true);
   });
 }
