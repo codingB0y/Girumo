@@ -3,10 +3,11 @@
 import React, { useState } from "react";
 import { ImageOff } from "lucide-react";
 
+import { urlDaImagem } from "@/lib/bio/render/partes";
 import { faixaEmReais } from "@/lib/produtos/texto";
 import { cn } from "@/lib/utils";
 
-/** A foto da Yampi, ou o lugar dela quando o produto não tem (ou o endereço quebrou). */
+/** A foto do produto, ou o lugar dela quando o produto não tem (ou o endereço quebrou). */
 export function FotoDoProduto({ url, className }: { url: string | null | undefined; className?: string }) {
   const [quebrada, setQuebrada] = useState<string | null>(null);
   const caixa = cn("h-[58px] w-[46px] flex-none rounded-lg bg-canvas-100 object-cover", className);
@@ -17,8 +18,10 @@ export function FotoDoProduto({ url, className }: { url: string | null | undefin
       </span>
     );
   }
-  // eslint-disable-next-line @next/next/no-img-element -- foto de fora (Yampi): o otimizador do Next não entra aqui.
-  return <img src={url} alt="" loading="lazy" decoding="async" className={caixa} onError={() => setQuebrada(url)} />;
+  // A da loja sai pequena pelo otimizador.
+  const src = url.startsWith("/api/p/media/") ? (urlDaImagem(url.slice("/api/p/media/".length), 256) ?? url) : url;
+  // eslint-disable-next-line @next/next/no-img-element -- a da Yampi é de fora e a da loja já vem do otimizador.
+  return <img src={src} alt="" loading="lazy" decoding="async" className={caixa} onError={() => setQuebrada(url)} />;
 }
 
 export function SeloDoProduto({ children, alerta }: { children: React.ReactNode; alerta?: boolean }) {
@@ -48,8 +51,10 @@ export function SelosDoProduto({ escondido, semEstoque, foraDoCatalogo, escondid
 }
 
 /** Foto, nome, preço e avisos numa linha: o cartão que a lista e a escolha de produtos dividem. */
-export function CartaoDoProduto({ nome, foto, preco, detalhe, children }: {
+export function CartaoDoProduto({ nome, embaixo, foto, preco, detalhe, children }: {
   nome: string;
+  /** Embaixo do nome, menor (o título da Yampi, quando a loja deu outro nome). */
+  embaixo?: string;
   foto: string | null | undefined;
   /** `null` = o produto saiu do catálogo e não há preço. */
   preco: { de: number; ate: number } | null;
@@ -63,6 +68,7 @@ export function CartaoDoProduto({ nome, foto, preco, detalhe, children }: {
       <FotoDoProduto url={foto} />
       <span className="min-w-0 text-left">
         <span className="block text-15 font-semibold text-volt-950 [overflow-wrap:anywhere]">{nome}</span>
+        {embaixo && <span className="block text-13 text-slate-600 [overflow-wrap:anywhere]">{embaixo}</span>}
         <span className="block text-13 tabular-nums text-slate-600">
           {[preco && faixaEmReais(preco), detalhe].filter(Boolean).join(" · ")}
         </span>

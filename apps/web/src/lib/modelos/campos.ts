@@ -150,10 +150,12 @@ function blocosDe(v: ValorDeCampo | undefined): BlocoRico[] {
 /** O que um bloco ainda não tem para ir ao ar. */
 function faltaNoBloco(b: BlocoRico): Pendencia["motivo"] | null {
   if (b.tipo === "produto") return !b.sku ? "falta" : b.foto && "exemplo" in b.foto ? "exemplo" : null;
-  if (b.tipo !== "foto") return null;
-  if (!b.foto) return "falta";
-  if ("exemplo" in b.foto) return "exemplo";
-  return b.foto.alt?.trim() ? null : "sem_descricao";
+  if (b.tipo !== "foto" && b.tipo !== "video") return null;
+  if (b.tipo === "video" && !b.video) return "falta";
+  const foto = b.tipo === "video" ? b.capa : b.foto;
+  if (!foto) return "falta";
+  if ("exemplo" in foto) return "exemplo";
+  return foto.alt?.trim() ? null : "sem_descricao";
 }
 
 type Vistoria = { parte: string; confirmadas: readonly string[]; vistas: Set<string>; achadas: Pendencia[] };
@@ -191,7 +193,8 @@ function vistoriar(campos: readonly Campo[], c: Conteudo | ItemDeLista, onde: st
       }
       blocos.forEach((b, i) => {
         const motivo = faltaNoBloco(b);
-        if (motivo) v.achadas.push({ parte: v.parte, campo: `${onde}${campo.id}.${i}`, nome: campo.nome, motivo });
+        const aviso = b.tipo === "video" && motivo === "falta" ? { aviso: "Coloque o vídeo e a capa deste bloco, ou tire o bloco." } : {};
+        if (motivo) v.achadas.push({ parte: v.parte, campo: `${onde}${campo.id}.${i}`, nome: campo.nome, motivo, ...aviso });
       });
     }
     if (campo.tipo === "lista") {
@@ -224,8 +227,10 @@ export function fotosDoConteudo(campos: readonly Campo[], c: Conteudo | ItemDeLi
     if (campo.tipo === "rico") {
       return (Array.isArray(valor) ? (valor as unknown[]) : []).flatMap((b, i) => {
         const bloco = objeto(b);
-        const midia = bloco?.tipo === "foto" || bloco?.tipo === "produto" ? objeto(bloco.foto)?.midia : undefined;
-        return typeof midia === "string" ? [{ campo: `${onde}${campo.id}.${i}.foto`, midia }] : [];
+        // No bloco de vídeo, a foto é a capa.
+        const chave = bloco?.tipo === "video" ? "capa" : bloco?.tipo === "foto" || bloco?.tipo === "produto" ? "foto" : null;
+        const midia = chave ? objeto(bloco![chave])?.midia : undefined;
+        return typeof midia === "string" ? [{ campo: `${onde}${campo.id}.${i}.${chave}`, midia }] : [];
       });
     }
     const midia = campo.tipo === "foto" ? objeto(valor)?.midia : undefined;

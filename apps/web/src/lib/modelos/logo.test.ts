@@ -17,7 +17,7 @@ const CLARA = "#FFE066";
 const PRODUTO: ProdutoNaPagina = {
   sku: "101", produto: "101", nome: "Peça", slug: "peca", preco: 100, precoPromocional: null, temEstoque: true,
   fotos: [{ url: "https://fotos.exemplo.com.br/1.jpg", alt: "" }], categoria: null,
-  vitrine: { resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null },
+  vitrine: { resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null, nome: null, fotos: [] },
 };
 
 const loja = (logos: Partial<Marca>, principal = ""): Marca =>

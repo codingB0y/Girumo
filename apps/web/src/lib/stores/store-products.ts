@@ -3,10 +3,14 @@ import "server-only";
 import { z } from "zod";
 
 import { lerVideo, MAX_URL_DO_VIDEO } from "@/lib/bio/video";
+import { urlHttps } from "@/lib/modelos/campos";
+import { nomeDoProduto } from "@/lib/modelos/catalogo/produtos";
 import { produtosPorSlug, type ProdutosDoLink, type ProdutosDosAvisos } from "@/lib/modelos/avisos";
+import { fotosDaPagina, nomeDoSku } from "@/lib/modelos/catalogo/produtos";
 import { SEM_CATEGORIA, slugDaCategoria } from "@/lib/modelos/caminho";
 import type { ProdutoNaPagina, Vitrine } from "@/lib/modelos/tipos";
 import { ORDENS_POR_PEDIDO } from "@/lib/produtos/gravacao";
+import { rotulosDasVariacoes } from "@/lib/produtos/tela";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 import type { LinhaDeProduto } from "@/lib/yampi/produtos";
 
@@ -19,7 +23,7 @@ import type { LinhaDeProduto } from "@/lib/yampi/produtos";
 
 const TABELA = "store_products";
 const COLUNAS = "sku_id, product_id, name, slug, category, price, promo_price, stock, images, active, showcase";
-const COLUNAS_DO_CARRINHO = "sku_id, name, images, price, promo_price, stock, checkout_host, checkout_token, weight, height, width, length, active, showcase";
+const COLUNAS_DO_CARRINHO = "sku_id, product_id, name, images, price, promo_price, stock, checkout_host, checkout_token, weight, height, width, length, active, showcase";
 const COLUNAS_DO_PAINEL = `${COLUNAS}, synced_at, checkout_host, checkout_token`;
 const POR_PAGINA = 1000;
 const LOTE = 200;
@@ -52,6 +56,8 @@ const numero = (v: number | string | null | undefined): number | null => (v === 
 
 const textoDaVitrine = (max: number) => z.string().trim().max(max).transform((t) => t || null).nullable().default(null);
 
+export const FOTOS_DO_PRODUTO_MAX = 8;
+
 /** O que a loja pode escrever. Estrito: preço, estoque ou qualquer chave de fora é recusada, não ignorada. */
 export const esquemaDaVitrine = z.strictObject({
   resumo: textoDaVitrine(300),
@@ -60,6 +66,12 @@ export const esquemaDaVitrine = z.strictObject({
   visivel: z.boolean().default(true),
   noKit: z.array(z.string().trim().min(1).max(80)).max(20).default([]),
   idades: textoDaVitrine(60),
+  nome: textoDaVitrine(60),
+  fotos: z
+    .array(z.string().max(600).regex(/^[A-Za-z0-9_-]+$/))
+    .max(FOTOS_DO_PRODUTO_MAX)
+    .refine((f) => new Set(f).size === f.length, { message: "Foto repetida." })
+    .default([]),
   video: z
     .string()
     .trim()
@@ -108,6 +120,20 @@ function paraPagina(l: Linha, vitrine = lerVitrine(l.showcase)): ProdutoNaPagina
   };
 }
 
+/** Como o visitante vê: as fotos da loja no lugar das da Yampi. A tela Produtos usa `paraPagina`, que guarda as duas. */
+function paraVisitante(l: Linha): ProdutoNaPagina {
+  const p = paraPagina(l);
+  return { ...p, fotos: fotosDaPagina(p.vitrine, p.fotos) };
+}
+
+/** A variação de cada SKU de produto com nome próprio: é ela que sobra ao lado do nome. */
+async function rotulosDosProprios(tenantId: string, linhas: readonly Linha[]): Promise<Map<string, string>> {
+  const produtos = [...new Set(linhas.filter((l) => lerVitrine(l.showcase).nome).map((l) => l.product_id))];
+  if (!produtos.length) return new Map();
+  const irmaos = await lerTodas(tenantId, "sku_id, product_id, name", true, produtos);
+  return rotulosDasVariacoes(irmaos.map((l) => ({ sku: String(l.sku_id), produto: String(l.product_id), nome: l.name })));
+}
+
 const ordenar = (a: ProdutoNaPagina, b: ProdutoNaPagina) =>
   (a.vitrine.ordem ?? Infinity) - (b.vitrine.ordem ?? Infinity) || a.nome.localeCompare(b.nome, "pt-BR") || Number(a.sku) - Number(b.sku);
 
@@ -143,11 +169,13 @@ async function lerPorSkus(tenantId: string, skus: readonly string[], colunas: st
 /** Os produtos de uma lista de SKUs, na ordem pedida. Fora do catálogo ou escondido não vem. */
 export async function listarProdutosDaPagina(tenantId: string, skus: readonly string[]): Promise<ProdutoNaPagina[]> {
   const porSku = await lerPorSkus(tenantId, skus, COLUNAS);
+  const rotulos = await rotulosDosProprios(tenantId, [...porSku.values()]);
   return skus.flatMap((sku) => {
     const l = porSku.get(sku);
     if (!l?.active) return [];
-    const p = paraPagina(l);
-    return p.vitrine.visivel ? [p] : [];
+    const p = paraVisitante(l);
+    const variacao = rotulos.get(sku);
+    return p.vitrine.visivel ? [variacao ? { ...p, variacao } : p] : [];
   });
 }
 
@@ -155,7 +183,7 @@ export async function listarProdutosDaPagina(tenantId: string, skus: readonly st
 export async function situacaoDosProdutos(tenantId: string, skus: readonly string[]): Promise<ProdutosDosAvisos> {
   const porSku = await lerPorSkus(tenantId, skus, "sku_id, product_id, name, stock, active, showcase, checkout_host, checkout_token");
   return new Map([...porSku].map(([sku, l]) => [sku, {
-    nome: l.name,
+    nome: lerVitrine(l.showcase).nome ?? l.name,
     grupo: String(l.product_id),
     aparece: l.active && lerVitrine(l.showcase).visivel,
     temEstoque: l.stock === null || l.stock > 0,
@@ -172,7 +200,7 @@ export { slugDaCategoria };
 export async function listarCatalogo(tenantId: string): Promise<{ produtos: ProdutoNaPagina[]; categorias: string[] }> {
   const linhas = await lerTodas(tenantId, COLUNAS, false);
   return {
-    produtos: linhas.filter((l) => l.active).map((l) => paraPagina(l)).filter((p) => p.vitrine.visivel).sort(ordenar),
+    produtos: linhas.filter((l) => l.active).map(paraVisitante).filter((p) => p.vitrine.visivel).sort(ordenar),
     categorias: [...new Set(linhas.map((l) => slugDaCategoria(l.category ?? SEM_CATEGORIA)))],
   };
 }
@@ -196,7 +224,7 @@ export async function listarParecidos(tenantId: string, categoria: string, slug:
     .order("sku_id", { ascending: true })
     .limit(PARECIDOS_LIDOS);
   if (error) throw new Error(error.message);
-  return ((data ?? []) as unknown as Linha[]).map((l) => paraPagina(l)).filter((p) => p.vitrine.visivel).sort(ordenar);
+  return ((data ?? []) as unknown as Linha[]).map(paraVisitante).filter((p) => p.vitrine.visivel).sort(ordenar);
 }
 
 /**
@@ -217,7 +245,10 @@ export async function lerProdutoPorSlug(
   if (error) throw new Error(error.message);
   const linhas = (data ?? []) as unknown as Linha[];
   const ativas = linhas.filter((l) => l.active);
-  const skus = (ativas.length ? ativas : linhas).map((l) => paraPagina(l)).filter((p) => p.vitrine.visivel);
+  const lidos = (ativas.length ? ativas : linhas).map(paraVisitante).filter((p) => p.vitrine.visivel);
+  // Foto própria em uma variação vale para o produto, como no cartão: salvar pode ter falhado nas outras.
+  const proprias = lidos.find((p) => p.vitrine.fotos.length)?.fotos;
+  const skus = proprias ? lidos.map((p) => (p.vitrine.fotos.length ? p : { ...p, fotos: proprias })) : lidos;
   return skus.length ? { skus, saiuDoCatalogo: ativas.length === 0 } : null;
 }
 
@@ -253,7 +284,10 @@ export async function situacaoDosSlugs(tenantId: string, slugs: readonly string[
     if (error) throw new Error(error.message);
     linhas.push(...((data ?? []) as unknown as Linha[]));
   }
-  return produtosPorSlug(linhas.map((l) => ({ slug: l.slug, nome: l.name, ativo: l.active, visivel: lerVitrine(l.showcase).visivel })));
+  return produtosPorSlug(linhas.map((l) => {
+    const v = lerVitrine(l.showcase);
+    return { slug: l.slug, nome: v.nome ?? l.name, ativo: l.active, visivel: v.visivel };
+  }));
 }
 
 export type ItemDoCarrinho = {
@@ -274,13 +308,16 @@ export type ItemDoCarrinho = {
 /** Para a sacola e o frete (M9a, M9b): preço, estoque, link de pagamento e medidas, sempre da tabela. */
 export async function listarItensDoCarrinho(tenantId: string, skus: readonly string[]): Promise<ItemDoCarrinho[]> {
   const porSku = await lerPorSkus(tenantId, skus, COLUNAS_DO_CARRINHO);
+  const rotulos = await rotulosDosProprios(tenantId, [...porSku.values()]);
   return skus.flatMap((sku) => {
     const l = porSku.get(sku);
-    if (!l?.active || !lerVitrine(l.showcase).visivel) return [];
+    if (!l?.active) return [];
+    const vitrine = lerVitrine(l.showcase);
+    if (!vitrine.visivel) return [];
     return [{
       sku,
-      nome: l.name,
-      foto: fotosDaLinha(l)[0]?.url ?? null,
+      nome: nomeDoSku({ nome: l.name, vitrine, variacao: rotulos.get(sku) }),
+      foto: fotosDaPagina(vitrine, fotosDaLinha(l))[0]?.url ?? null,
       preco: Number(l.price),
       precoPromocional: numero(l.promo_price),
       estoque: l.stock,
@@ -318,6 +355,12 @@ export async function listarProdutosDoPainel(tenantId: string, o: { verCusto: bo
       ...(o.verCusto ? { custo: numero(l.cost) } : {}),
     }))
     .sort(ordenar);
+}
+
+/** null = a loja não tem esse SKU. */
+export async function lerVitrineDoSku(tenantId: string, sku: string): Promise<Vitrine | null> {
+  const l = (await lerPorSkus(tenantId, [sku], "sku_id, showcase")).get(sku);
+  return l ? lerVitrine(l.showcase) : null;
 }
 
 /** false = a loja não tem esse SKU. */
@@ -365,7 +408,7 @@ function vitrineDosIrmaos(irmaos: readonly Linha[]): Vitrine | null {
   if (!irmaos.length) return null;
   const ativos = irmaos.filter((l) => l.active);
   const vitrines = (ativos.length ? ativos : irmaos).map((l) => lerVitrine(l.showcase));
-  const comTexto = vitrines.find((v) => v.resumo || v.selo || v.idades || v.video || v.noKit.length);
+  const comTexto = vitrines.find((v) => v.resumo || v.selo || v.idades || v.video || v.noKit.length || v.nome || v.fotos.length);
   const ordens = vitrines.flatMap((v) => (v.ordem === null ? [] : [v.ordem]));
   const visivel = vitrines.some((v) => v.visivel);
   if (!comTexto && !ordens.length && visivel) return null;
@@ -412,4 +455,39 @@ export async function baixarEstoqueDoProduto(tenantId: string, skuId: number, es
     .eq("sku_id", skuId)
     .lt("synced_at", antesDe);
   if (error) throw new Error(error.message);
+}
+
+export async function temEstoqueNoCatalogo(tenantId: string, sku: string): Promise<boolean> {
+  const { data, error } = await getSupabaseAdmin().from(TABELA).select("stock").eq("tenant_id", tenantId).eq("sku_id", sku).limit(1);
+  if (error) throw new Error(error.message);
+  const linha = (data as Array<{ stock: number | null }> | null)?.[0];
+  return Boolean(linha) && linha!.stock !== 0;
+}
+
+/**
+ * O produto que a Yampi dá de brinde, do catálogo copiado. Pode estar desativado na vitrine dela (é comum com brinde),
+ * mas não pode ter saído do catálogo (mais velho que a penúltima leitura completa) nem estar esgotado.
+ */
+export async function lerProdutoDoBrinde(
+  tenantId: string, tipo: "product" | "sku", id: number,
+): Promise<{ sku: string; nome: string; foto: string | null } | null> {
+  const banco = getSupabaseAdmin();
+  const [produtos, estado] = await Promise.all([
+    banco.from(TABELA).select("sku_id, name, stock, images, synced_at").eq("tenant_id", tenantId)
+      .eq(tipo === "sku" ? "sku_id" : "product_id", id).order("sku_id", { ascending: true }).limit(100),
+    banco.from("store_product_sync").select("previous_round_at").eq("tenant_id", tenantId).limit(1),
+  ]);
+  if (produtos.error) throw new Error(produtos.error.message);
+  if (estado.error) throw new Error(estado.error.message);
+  const corte = (estado.data as Array<{ previous_round_at: string | null }> | null)?.[0]?.previous_round_at ?? null;
+  const linhas = (produtos.data ?? []) as Array<{ sku_id: number; name: string; stock: number | null; images: unknown; synced_at: string }>;
+  const doCatalogo = linhas.filter((l) => !corte || Date.parse(l.synced_at) >= Date.parse(corte));
+  const escolhido = doCatalogo.find((l) => l.stock === null || l.stock > 0);
+  if (!escolhido) return null;
+  const fotos = [escolhido, ...doCatalogo].flatMap((l) => (Array.isArray(l.images) ? (l.images as { url?: unknown }[]) : []));
+  return {
+    sku: String(escolhido.sku_id),
+    nome: nomeDoProduto(doCatalogo.map((l) => l.name)),
+    foto: fotos.map((f) => urlHttps(f?.url)).find(Boolean) ?? null,
+  };
 }

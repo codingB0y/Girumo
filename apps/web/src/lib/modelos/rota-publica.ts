@@ -8,6 +8,7 @@ import { getActiveDomainTenant } from "@/lib/stores/custom-domains";
 import { chatPublicado } from "@/lib/stores/chat-flows";
 import { marcaDaLoja } from "@/lib/stores/jornada-sites";
 import { podeIndexar } from "@/lib/stores/site-paginas";
+import { lerBrindeDaLoja } from "@/lib/stores/store-product-sync";
 import {
   lerProdutoPorSlug, listarCatalogo, listarItensDoCarrinho, listarParecidos, listarProdutosDaPagina,
   type ItemDoCarrinho,
@@ -16,8 +17,8 @@ import {
 import { ajustesDaLoja, blogDaLoja, hostsDaLoja, lojaDoEndereco, mapaDaLoja, medidorDaLoja, paginaPublicada } from "./cache";
 import { datasDoArtigo } from "./blog/artigos";
 import { caminhoValido, enderecoNoLugar, PEDACO_RE, type Lugar } from "./caminho";
-import { chatsDoModelo, conteudoSeguro, skusDoModelo, urlHttps } from "./campos";
-import { nomeDoProduto } from "./catalogo/produtos";
+import { chatsDoModelo, conteudoSeguro, skusDoModelo } from "./campos";
+import { enderecoDaFoto, nomeDoProduto } from "./catalogo/produtos";
 import { caminhoNoAr, montarContexto, trocarLoja } from "./contexto";
 import { comHexMaiusculo } from "./enderecos-antigos";
 import type { AjustesDaLoja, MapaDoSite, PaginaLida } from "./leitura";
@@ -49,6 +50,7 @@ export const DEPS = {
   aviso: avisoDaLoja,
   modelo: modeloPronto,
   produtos: listarProdutosDaPagina,
+  brinde: lerBrindeDaLoja,
   /** Dos ids pedidos, os chats no ar DESTA loja. */
   chats: async (tenantId: string, ids: readonly string[]): Promise<string[]> => {
     const lidos = await Promise.all(ids.map((id) => chatPublicado(id)));
@@ -336,14 +338,14 @@ async function lerDoConteudo({ loja, modelo, conteudo, deps }: PedidoDeLeitura):
 
 /** O título, a descrição e a imagem são do produto: os da página valeriam para todos. */
 function buscaDoProduto(busca: Busca, skus: readonly ProdutoNaPagina[], marca: Marca): Busca {
-  const nome = nomeDoProduto(skus.map((s) => s.nome));
+  const nome = skus.map((s) => s.vitrine.nome).find(Boolean) ?? nomeDoProduto(skus.map((s) => s.nome));
   const loja = marca.nome || "nossa loja";
   const resumo = skus.map((s) => s.vitrine.resumo).find(Boolean);
   return {
     ...busca,
     titulo: `${nome} · ${loja}`.slice(0, 120),
     descricao: (resumo || `${nome}: fotos, preço e como comprar na ${loja}.`).slice(0, 300),
-    imagem: urlHttps(skus.flatMap((s) => s.fotos)[0]?.url) ?? busca.imagem,
+    imagem: enderecoDaFoto(skus.flatMap((s) => s.fotos)[0]?.url) ?? busca.imagem,
   };
 }
 
@@ -383,12 +385,18 @@ export async function pagina(req: Request, loja: Loja, caminho: string, p: Pagin
   if (lido === "sem_filho") return paraAVitrine(req, loja);
   if (lido === "nao_existe") return naoEncontrada(req, loja);
   const { produtos, itens } = lido;
-  const [medidor, aviso] = await Promise.all([
+  const [medidor, aviso, brinde] = await Promise.all([
     deps.medidor(loja.tenantId).catch(() => {
       console.error("[site] medidor da Jornada não lido");
       return null;
     }),
     deps.aviso(loja.tenantId),
+    pronto.modelo.mostraBrinde
+      ? deps.brinde(loja.tenantId).catch(() => {
+          console.error("[site] brinde da página não lido");
+          return null;
+        })
+      : null,
   ]);
   const daPagina = filho === null ? caminho : caminho.slice(0, caminho.lastIndexOf("/"));
   // Sem Jornada não há quem conte, e página com filhos não tem teste: a publicada, como sempre.
@@ -420,6 +428,7 @@ export async function pagina(req: Request, loja: Loja, caminho: string, p: Pagin
     escondidas: p.publicada.escondidas,
     grupos: { ...doBlog?.grupos, ...p.grupos },
     venda: vendaDaPagina(loja, url, itens),
+    brinde,
     filho,
     produtos,
     chats,

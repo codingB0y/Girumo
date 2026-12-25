@@ -36,7 +36,7 @@ function pagina({ conteudo = BASE, tabela = [item("1"), item("2", { preco: 360 }
   const produtos: ProdutoNaPagina[] = visiveis.map((i) => ({
     sku: i.sku, produto: i.sku, nome: i.nome, slug: `p-${i.sku}`, preco: i.preco, precoPromocional: i.precoPromocional,
     temEstoque: i.estoque !== 0, fotos: [], categoria: null,
-    vitrine: { resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null },
+    vitrine: { resumo: null, selo: null, ordem: null, visivel: true, noKit: [], idades: null, video: null, nome: null, fotos: [] },
   }));
   const links = Object.fromEntries(
     visiveis.flatMap((i) => conferirSacola([{ sku: i.sku, quantidade: 1 }], visiveis, PAGINA).pagamentos.map((p) => [i.sku, p.url])),

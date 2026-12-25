@@ -71,6 +71,8 @@ export type BlocoRico =
   | { tipo: "lista"; itens: string[]; ordenada?: true }
   /** `meia`: meia largura; duas seguidas ficam lado a lado. */
   | { tipo: "foto"; foto: ValorDeFoto | null; legenda?: string; meia?: true }
+  /** `video: ""` = ainda sem link. Sem vídeo ou sem `capa`, o bloco não aparece. `titulo` e `texto` são texto puro. */
+  | { tipo: "video"; video: string; capa: ValorDeFoto | null; titulo: string; texto?: string }
   | { tipo: "tabela"; cabecalho: string[]; linhas: string[][] }
   /** `sku: ""` = ainda não escolhido. */
   /** Sem `foto`, vale a primeira do produto. `texto`: a frase da loja embaixo do preço. */
@@ -109,6 +111,8 @@ export type Modelo = {
   css: string;
   /** HTML por concatenação, tudo por `escapeHtml` (ou pelas funções de `partes.ts`). */
   corpo(c: ContextoDaPagina): string;
+  /** Recebe `brinde` no contexto, na página e na prévia. */
+  mostraBrinde?: boolean;
   /** Um arquivo pequeno por modelo, com nonce. */
   script: string | null;
   /** JSON-LD. */
@@ -147,11 +151,17 @@ export type Marca = {
 export type Vitrine = {
   resumo: string | null; selo: string | null; ordem: number | null; visivel: boolean;
   noKit: string[]; idades: string | null; video: string | null;
+  /** Nome curto da loja no lugar do título da Yampi. Não muda o endereço, o dado estruturado nem a etiqueta. */
+  nome: string | null;
+  /** Ids da biblioteca: entram no lugar das fotos da Yampi. */
+  fotos: string[];
 };
 /** O que o navegador pode ver de um produto. **Não existe custo aqui**, e é de propósito. */
 export type ProdutoNaPagina = {
   sku: string; produto: string; nome: string; slug: string; preco: number; precoPromocional: number | null;
   temEstoque: boolean; fotos: { url: string; alt: string }[]; categoria: string | null; vitrine: Vitrine;
+  /** O tamanho ou a cor; só vem com nome próprio e mais de uma variação (ver `nomeDoSku`). */
+  variacao?: string;
 };
 
 /** O que a página no ar precisa para vender (`sacola/marcacao.ts`). */
@@ -163,6 +173,9 @@ export type VendaDaPagina = {
   /** Vários SKUs num botão só: preço, estoque e um pagamento por host, conferidos no servidor (`conferirSacola`). */
   conjunto?(itens: readonly ItemGuardado[]): SacolaConferida;
 };
+
+/** O brinde ligado na Yampi (`lib/yampi/brinde.ts`). `minimo` em reais; null = qualquer pedido. */
+export type BrindeNaPagina = { sku: string; nome: string; minimo: number | null; foto: string | null };
 
 export type ModoDaPagina = "publica" | "previa";
 
@@ -189,6 +202,8 @@ export type ContextoDaPagina = {
   produtos: readonly ProdutoNaPagina[];
   /** null na prévia e no comparador. */
   venda: VendaDaPagina | null;
+  /** Só em modelo com `mostraBrinde`; null = sem brinde agora. */
+  brinde: BrindeNaPagina | null;
   /** O slug do produto ou da categoria. */
   filho: string | null;
   /** O caminho da página (o de cima, na de um filho): é dele que sai o endereço de cada filho. */
@@ -250,4 +265,6 @@ export type Pendencia = {
   motivo: MotivoDaPendencia;
   /** Só em `promessa`: o que entra em `confirmadas` (`site_pages.confirmed`). */
   confirmar?: string;
+  /** Quando a instrução geral do motivo não diz o que fazer. */
+  aviso?: string;
 };

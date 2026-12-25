@@ -191,3 +191,28 @@ test("100 mil caracteres e aninhamento fundo não derrubam nem demoram", () => {
   conferir(textoParaBlocos("a\n".repeat(50_000)));
   assert.ok(performance.now() - antes < 5000);
 });
+
+test("quadro ou vídeo colado vira bloco de vídeo só quando o endereço é um que a página toca", () => {
+  const video = (href: string): BlocoRico => ({ tipo: "video", video: href, capa: null, titulo: "" });
+  assert.deepEqual(colar(
+    p("Antes"),
+    el("iframe", { src: "https://www.youtube.com/embed/dQw4w9WgXcQ" }, "x"),
+    el("video", { src: "https://loja-exemplo.com.br/a.mp4" }, "Seu navegador não toca"),
+    el("video", {}, el("source", { src: "https://loja-exemplo.com.br/b.webm" }), el("source", { src: "https://loja-exemplo.com.br/c.mp4" })),
+    p(el("iframe", { src: "https://player.vimeo.com/video/76979871" })),
+  ).blocos, [
+    par("Antes"), video("https://www.youtube.com/embed/dQw4w9WgXcQ"), video("https://loja-exemplo.com.br/a.mp4"),
+    video("https://loja-exemplo.com.br/b.webm"), video("https://player.vimeo.com/video/76979871"),
+  ]);
+  assert.deepEqual(colar(
+    el("iframe", { src: "https://loja-exemplo.com.br/mapa" }), el("iframe"), el("video", {}, "x"), el("video", { src: "javascript:alert(1)" }),
+  ).blocos, []);
+});
+
+test("vídeo dentro de um item de lista entra depois da lista, e o domínio sem cookie do YouTube vale", () => {
+  const { blocos } = colar(
+    el("ol", {}, el("li", {}, "A"), el("li", {}, "B ", el("iframe", { src: "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ" })), el("li", {}, "C")),
+  );
+  assert.deepEqual(blocos.map((b) => b.tipo), ["lista", "video"]);
+  assert.deepEqual(blocos[0], { tipo: "lista", ordenada: true, itens: ["A", "B", "C"] });
+});

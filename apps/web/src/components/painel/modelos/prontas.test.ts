@@ -8,6 +8,7 @@ import { MODELOS_PRONTOS } from "@/lib/modelos/registro";
 import { modeloDeTeste } from "@/lib/modelos/teste/modelo-de-teste";
 import type { LandingPage } from "@/lib/pages/schema";
 
+import { PaginaDoSite } from "./pagina-do-site";
 import { grupoDosFunis, lerRespostaDoSite, nomeDoFunil, type Prontas } from "./prontas";
 
 const MODELOS = [
@@ -113,4 +114,10 @@ test("falha com a liberação ligada: aviso com Tentar de novo, e o resto como a
 test("erro ao criar aparece como alerta e os botões travam enquanto cria", () => {
   assert.match(html(OK({ erro: "Limite de páginas." })), /role="alert"[^>]*>Limite de páginas\./);
   assert.match(html(OK({ criando: "grupo-vip" })), /<button[^>]*disabled=""[^>]*><svg[\s\S]*?<\/svg>Criando…/);
+});
+
+test("lista: a linha diz quando a página está fora do Google", () => {
+  const linha = (foraDoGoogle?: true) => renderToStaticMarkup(createElement(PaginaDoSite, { pagina: { ...PAGINA, foraDoGoogle }, modelo: "Grupo VIP" }));
+  assert.match(linha(true), />Fora do Google</);
+  assert.doesNotMatch(linha(), /Fora do Google/);
 });

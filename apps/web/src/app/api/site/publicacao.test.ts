@@ -913,6 +913,48 @@ test("busca: publicada invalida; rev antigo é 409", async () => {
   assert.equal((await erroDe(r)).motivo, "rev");
 });
 
+test("busca: aparecer desligado grava indexar false, ligado tira a chave, ausente não mexe", async () => {
+  await POSTPublicar();
+  daPagina().seo = { publicado_em: AGORA, minutos: 2 };
+  tags = [];
+  const busca = { titulo: "T", descricao: "D", imagem: null };
+  const fora = { indexar: false, publicado_em: AGORA, minutos: 2 };
+  assert.equal((await PUTBusca({ aparecer: false })).status, 200);
+  assert.deepEqual(daPagina().seo, { ...busca, ...fora });
+  assert.ok(tags.includes(noCaminho("/grupo-vip")));
+  // Aba aberta antes do deploy: sem a chave, fica como está.
+  assert.equal((await PUTBusca()).status, 200);
+  assert.deepEqual(daPagina().seo, { ...busca, ...fora });
+  assert.equal((await PUTBusca({ aparecer: true })).status, 200);
+  assert.deepEqual(daPagina().seo, { ...busca, publicado_em: AGORA, minutos: 2 });
+  soDaLoja();
+});
+
+test("busca: aparecer que não é sim ou não é 400", async () => {
+  assert.equal((await PUTBusca({ aparecer: "nao" })).status, 400);
+  assert.deepEqual(escritas(), []);
+});
+
+test("busca: publicar de novo e voltar versão mantêm a página fora da busca", async () => {
+  await duasVersoes();
+  assert.equal((await PUTBusca({ aparecer: false })).status, 200);
+  daPagina().draft = { ...PRONTO, titulo: "Terceira" };
+  assert.equal((await POSTPublicar()).status, 200);
+  assert.equal((daPagina().seo as Linha).indexar, false);
+  assert.equal((await POSTRestaurar("1")).status, 200);
+  assert.equal((daPagina().seo as Linha).indexar, false);
+});
+
+test("artigo: fora da busca continua fora ao publicar de novo, inclusive o primeiro publicar", async () => {
+  const id = rascunhoDeArtigo("/blog/novo-artigo");
+  assert.equal((await PUTBusca({ aparecer: false }, id)).status, 200);
+  await publicarArtigo(id);
+  assert.equal(seo(id).indexar, false);
+  daPagina(id).draft = { ...DO_ARTIGO, corpo: [{ tipo: "paragrafo", texto: "palavra ".repeat(500).trim() }] };
+  await publicarArtigo(id);
+  assert.equal(seo(id).indexar, false);
+});
+
 test("busca: imagem de outra loja ou que não existe é 400", async () => {
   for (const imagem of [midia(OUTRA), "foto-inventada"]) {
     const r = await PUTBusca({ imagem });

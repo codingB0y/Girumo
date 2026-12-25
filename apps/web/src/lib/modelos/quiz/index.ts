@@ -8,6 +8,7 @@ import { lerVideo } from "@/lib/bio/video";
 import { escapeHtml } from "@/lib/campaigns/entry-page";
 
 import { trocarLoja } from "../contexto";
+import { enderecoDaFoto, nomeDoSku } from "../catalogo/produtos";
 import { logoSobre } from "../marca";
 import { destinoDoLink, imagemDaFoto, imagemDoProduto, itens, parte, texto, textoCru, videoDoCampo } from "../partes";
 import { precoDeVenda, type SacolaConferida } from "../sacola/conferir";
@@ -361,8 +362,8 @@ export function indicados(c: ContextoDaPagina): Indicado[] {
       if (!lidos || lidos.some(({ produto }) => !produto || !produto.temEstoque || !produto.vitrine.visivel)) return [];
       const total = somaDe(lidos, precoDeVenda);
       const nome = lidos.length === 1 && lidos[0].n === 1
-        ? lidos[0].produto!.nome
-        : lidos.map((x) => (x.n > 1 ? `${x.n}× ${x.produto!.nome}` : x.produto!.nome)).join(" + ");
+        ? nomeDoSku(lidos[0].produto!)
+        : lidos.map((x) => (x.n > 1 ? `${x.n}× ${nomeDoSku(x.produto!)}` : nomeDoSku(x.produto!))).join(" + ");
       const n = Number(textoCru(item, "pecas"));
       const pecas = Number.isInteger(n) && n > 1 && n <= 100_000 ? n : 0;
       return [{
@@ -640,13 +641,14 @@ function janelaDoCartao(c: ContextoDaPagina, x: Indicado, botao: string): string
   const preco = x.pecas ? `${d.preco} ${textoCru(c.conteudo, "res_por_peca")} · ${d.total} ${textoCru(c.conteudo, "res_total_legenda")}` : d.total;
   const foto = x.produto.fotos[0]?.url;
   const player = videoDoCampo(c, "video", { titulo: x.nome }, { video: x.produto.vitrine.video });
-  return janela(`kit-${x.i}`, x.nome, preco, (foto ? player.replace("<video", () => `<video poster="${escapeHtml(foto)}"`) : player) + botao);
+  const poster = foto && (enderecoDaFoto(foto) ?? "");
+  return janela(`kit-${x.i}`, x.nome, preco, (poster ? player.replace("<video", () => `<video poster="${escapeHtml(poster)}"`) : player) + botao);
 }
 
 function cartao(c: ContextoDaPagina, v: Valores, x: Indicado, base: Indicado, visivel: boolean): string {
   const d = dadosDoIndicado(c, x);
   const de: Valores = { perguntas: v.perguntas, atual: d };
-  const quantos = x.pecas ? `${x.pecas} ${x.unidade}`.trim() : (x.nome === x.produto.nome ? x.produto.vitrine.resumo ?? x.nome : x.nome);
+  const quantos = x.pecas ? `${x.pecas} ${x.unidade}`.trim() : (x.nome === nomeDoSku(x.produto) ? x.produto.vitrine.resumo ?? x.nome : x.nome);
   const porPeca = x.pecas ? texto(c.conteudo, "res_por_peca") : x.cheio > x.total ? `de ${reais(x.cheio)}` : "";
   const total = x.pecas ? `<p class="total"><b>${d.total}</b> ${texto(c.conteudo, "res_total_legenda")}</p>` : "";
   const rotulo = textoCru(c.conteudo, "res_grade_rotulo");

@@ -107,8 +107,13 @@ export function parseMediaKind(raw: unknown): MediaKind {
   return raw === "lp-media" || raw === "lp-logo" ? raw : "media";
 }
 
+/** Onde a mídia da loja mora no bucket; o id público é este caminho em base64url. */
+export function caminhoDaMidia(tenantId: string, arquivo: string, ext: string): string {
+  return `${tenantId}/media/${arquivo}.${ext}`;
+}
+
 export function buildMediaStoragePath(tenantId: string, mime: string): string {
-  return `${tenantId}/media/${crypto.randomUUID()}.${extForMime(mime)}`;
+  return caminhoDaMidia(tenantId, crypto.randomUUID(), extForMime(mime));
 }
 
 /**

@@ -24,6 +24,7 @@ export function PaginaDoSite({ pagina, modelo }: { pagina: PaginaDaLista; modelo
       <h3 className="pn-etiqueta-preco__nome break-words pr-[104px]">{pagina.nome}</h3>
       <p className="mt-1 text-13 text-slate-600">Modelo {modelo}</p>
       <p className="mt-1.5 break-all font-data text-13 text-cobalt-500">{pagina.caminho}</p>
+      {pagina.foraDoGoogle && <span className="pn-chip pn-chip--line mt-2">Fora do Google</span>}
     </article>
   );
 }

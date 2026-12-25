@@ -33,8 +33,10 @@
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "resend": "^4.8.0",
+    "sharp": "^0.34.5",
     "stripe": "^22.2.3",
     "tailwind-merge": "^3.6.0",
+    "tldts": "^7.6.10",
     "zod": "^4.4.3"
   },
   "devDependencies": {
@@ -53,7 +55,6 @@
     "eslint-config-next": "^15.5.19",
     "fontkit": "^2.0.4",
     "png-to-ico": "^3.0.2",
-    "sharp": "^0.34.5",
     "tailwindcss": "^4",
     "tsx": "^4.22.4",
     "typescript": "^5"
