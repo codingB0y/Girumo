@@ -341,7 +341,8 @@ for (const vende of [true, false]) {
   test(`troca por resposta, ${vende ? "comprando na página" : "pelo WhatsApp"}: o produto da resposta e, mudando a resposta, o normal`, async ({ page }) => {
     const erros = await abrir(page, vende ? venda() : null, PRODUTOS, comTroca);
     await ateOMedo(page, 0, 1, 3);
-    await expect(tela(page, "m7").locator(".escada li").first().locator("div:visible")).toContainText("Kit Exemplo Bebê");
+    await expect(tela(page, "m7").locator(".lead:visible")).toHaveCount(1);
+    await expect(tela(page, "m7").locator(".escada")).toBeHidden();
     await fecharOResultado(page, 0);
     await deixarONumero(page);
 
@@ -363,7 +364,7 @@ for (const vende of [true, false]) {
     await page.evaluate(() => history.go(-11));
     await expect(tela(page, "p1")).toBeVisible();
     await ateOMedo(page, 2, 1, 3);
-    await expect(tela(page, "m7").locator(".escada li").first().locator("div:visible")).toContainText("Kit Exemplo 1");
+    await expect(tela(page, "m7").locator(".escada li:visible").first()).toContainText("Kit Exemplo 1");
     await fecharOResultado(page, 0);
     await deixarONumero(page);
     await expect(cartao).toHaveAttribute("data-v-produto", "Kit Exemplo 1");
@@ -389,4 +390,89 @@ test("orçamento: vendo o de cima, a linha que diz que cabe some, e volta junto 
   await fim.locator(".outro button").click();
   await expect(cabe).toBeVisible();
   expect(erros).toEqual([]);
+});
+
+// Sem as animações: cada teste faz o quiz inteiro duas vezes, e o que se prova é o texto e a ordem.
+test.describe("o que muda com a resposta", () => {
+  test.use({ contextOptions: { reducedMotion: "reduce" } });
+
+  test("tela do meio de quem pula a pergunta seguinte: outro texto, com o produto do resultado, e sem a escada", async ({ page }) => {
+    const erros = await abrir(page, venda(), PRODUTOS, (perguntas) => {
+      (perguntas[6].opcoes as ItemDeLista[])[3].meio_pulo = "É um só: {produto}, {pecas} {unidade} por {total}.";
+    });
+    const meio = tela(page, "m7");
+    // A 1ª idade do exemplo pula o orçamento.
+    await ateOMedo(page, 2, 0, 3);
+    await expect(meio.locator(".lead:visible")).toHaveText(/^É um só: Kit Exemplo 2, 40 conjuntos por R\$\s360\.$/);
+    await expect(meio.locator(".escada")).toBeHidden();
+    await seguir(page, 7);
+    await responder(page, 9, 0);
+    await deixarONumero(page);
+    await expect(tela(page, "fim").locator(".kit-card:visible")).toHaveAttribute("data-v-produto", "Kit Exemplo 2");
+
+    await page.evaluate(() => history.go(-10));
+    await expect(tela(page, "p1")).toBeVisible();
+    await ateOMedo(page, 2, 1, 3);
+    await expect(meio.locator(".lead:visible")).toContainText("na próxima pergunta");
+    await expect(meio.locator(".escada")).toBeVisible();
+    expect(erros).toEqual([]);
+  });
+
+  test("motivos em fila: só o primeiro que vale, e ele muda com o orçamento e com o produto à mostra", async ({ page }) => {
+    const erros = await abrir(page, null, PRODUTOS, (perguntas, conteudo) => {
+      // Quem marca este ritmo é indicado ao 1º, de 20 peças, e gira 30.
+      Object.assign((perguntas[5].opcoes as ItemDeLista[])[1], { pontos_1: "3", pontos_2: "", minimo: "30" });
+      conteudo.res_porque = [
+        { texto: "Acompanha a sua venda.", quando: "da_conta" },
+        { texto: "É o que cabe agora.", quando: "nao_da_teto", senao: true },
+        { texto: "Dá pra levar um maior.", senao: true },
+      ];
+    });
+    const fim = tela(page, "fim");
+    const porque = fim.locator(".porque li:visible");
+    await ateOMedo(page, 0, 1, 2);
+    await fecharOResultado(page, 0);
+    await deixarONumero(page);
+    await expect(fim.locator(".kit-card:visible")).toHaveAttribute("data-cartao", "0");
+    await expect(porque).toHaveText(["É o que cabe agora."]);
+
+    await page.evaluate(() => history.go(-2));
+    await expect(tela(page, "p8")).toBeVisible();
+    await responder(page, 8, 2);
+    await responder(page, 9, 0);
+    await deixarONumero(page);
+    await expect(fim.locator(".kit-card:visible")).toHaveAttribute("data-cartao", "0");
+    await expect(porque).toHaveText(["Dá pra levar um maior."]);
+    await fim.locator(".outro button").click();
+    await expect(fim.locator(".kit-card:visible")).toHaveAttribute("data-cartao", "1");
+    await expect(porque).toHaveText(["Acompanha a sua venda."]);
+    expect(erros).toEqual([]);
+  });
+
+  test("a loja vai para antes da prova só para quem deu a resposta; a mensagem e o convite saem prontos", async ({ page }) => {
+    const erros = await abrir(page, venda(), PRODUTOS, (perguntas, conteudo) => {
+      (perguntas[6].opcoes as ItemDeLista[])[0].chave = "longe";
+      (perguntas[0].opcoes as ItemDeLista[])[2].outra = "Vendo mais";
+      conteudo.loja_antes = "longe";
+      conteudo.fecho_zap_mensagem = "Deu o {produto}. {o1} {f3}.";
+      conteudo.indica_mensagem = "Meu perfil deu {r1}. Faz o seu:";
+    });
+    const fim = tela(page, "fim");
+    const ordem = () => fim.locator('[data-parte="loja"], [data-parte="prova"]').evaluateAll((l) => l.map((e) => e.getAttribute("data-parte")));
+    const texto = async (seletor: string) => new URL((await fim.locator(seletor).getAttribute("href"))!).searchParams.get("text");
+    await ateOMedo(page, 2, 1, 0);
+    await fecharOResultado(page, 3);
+    await deixarONumero(page);
+    expect(await ordem()).toEqual(["loja", "prova"]);
+    expect(await texto(".fecho a.btn.linha:visible")).toMatch(/^Deu o Kit Exemplo \d\. Vendo mais pra crianças de 1, 2 e 3 anos\.$/);
+    expect(await texto(".indica a")).toBe(`Meu perfil deu Arara Cheia. Faz o seu: ${URL_DO_QUIZ}?utm_source=indicacao`);
+
+    await page.evaluate(() => history.go(-4));
+    await expect(tela(page, "p7")).toBeVisible();
+    await responder(page, 7, 2);
+    await fecharOResultado(page, 3);
+    await deixarONumero(page);
+    expect(await ordem()).toEqual(["prova", "loja"]);
+    expect(erros).toEqual([]);
+  });
 });

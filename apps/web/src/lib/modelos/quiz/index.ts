@@ -47,11 +47,19 @@ const OPCAO: Campo[] = [
   t("minimo", "O produto dá conta a partir de quantas peças", 6, { opcional: true, ajuda: "Só o número. Serve para os motivos “dá conta” e “não dá conta” do resultado. Vazio: não conta." }),
   t("eco", "Como aparece num resumo", 60, { opcional: true, ajuda: "Entra onde o texto tiver {r1}, {r2}… (o número é o da pergunta)." }),
   t("frase", "Como aparece numa frase", 140, { opcional: true, ajuda: "Entra onde o texto tiver {f1}, {f2}…" }),
+  t("outra", "Como aparece noutra frase", 140, { opcional: true, ajuda: "Entra onde o texto tiver {o1}, {o2}… Vazio: a de cima." }),
   t("meio_titulo", "Tela do meio: título só desta resposta", 90, { opcional: true }),
   t("meio_texto", "Tela do meio: texto", 320, { linhas: 4, opcional: true, promessa: true }),
+  t("meio_pulo", "Tela do meio: texto se a próxima pergunta for pulada", 320, {
+    linhas: 4, opcional: true, promessa: true,
+    ajuda: "Entra no lugar do texto de cima e dos produtos em escada. {produto}, {pecas}, {unidade} e {total} são do produto que as respostas indicam.",
+  }),
   print("meio_foto", "Tela do meio: print ou foto", true),
   t("meio_legenda", "Tela do meio: legenda", 80, { opcional: true }),
-  { id: "meio_escada", nome: "Tela do meio: mostrar os produtos em escada", tipo: "liga", opcional: true },
+  {
+    id: "meio_escada", nome: "Tela do meio: mostrar os produtos em escada", tipo: "liga", opcional: true,
+    ajuda: "Os três primeiros. Não aparece para quem tem um produto entrando no lugar de um deles.",
+  },
   t("res_titulo", "Título do resultado para esta resposta", 80, { opcional: true, ajuda: "Só vale nas respostas da 1ª pergunta. Vazio: o título do resultado." }),
   t("res_resumo", "Resumo do resultado para esta resposta", 300, { linhas: 3, opcional: true, ajuda: "Só vale nas respostas da 1ª pergunta. Vazio: o resumo do resultado." }),
   ...Array.from({ length: MAX_PRODUTOS }, (_, i) => escolha(`pontos_${i + 1}`, `Pontos no ${i + 1}º produto`, PONTOS)),
@@ -66,6 +74,7 @@ const soPara = (nome: string, o: { opcional?: true; ajuda?: string; vazio?: stri
 const QUANDO = [
   ["da_conta", "O produto dá conta do ritmo marcado"],
   ["nao_da", "O produto não dá conta"],
+  ["nao_da_teto", "O produto não dá conta, e o orçamento marcado não deixa subir"],
   ["economiza", "A peça sai mais barata que no 1º"],
   ["nao_economiza", "A peça não sai mais barata que no 1º"],
 ] as const;
@@ -186,6 +195,10 @@ const partes: Modelo["partes"] = [
           t("texto", "Motivo", 200, { linhas: 2, promessa: true, ajuda: "{base} é o nome do 1º produto e {base_diferenca}, quanto a peça sai mais barata que nele." }),
           soPara("Só para quem respondeu", { opcional: true, ajuda: "Vazio: para todos.", perdida: "A resposta escolhida foi apagada. Por isso este motivo não aparece." }),
           escolha("quando", "Só quando", QUANDO, "Vazio: sempre."),
+          {
+            id: "senao", nome: "Só se o motivo de cima não aparecer", tipo: "liga", opcional: true,
+            ajuda: "Ligado em vários seguidos, aparece só o primeiro que valer.",
+          },
         ],
       },
       t("res_outro_texto", "Sugestão de outro produto", 240, { linhas: 3, opcional: true, ajuda: "{outro}, {outro_pecas}, {outro_preco}, {outro_total}, {outro_diferenca}." }),
@@ -243,6 +256,9 @@ const partes: Modelo["partes"] = [
       t("loja_extra", "Texto a mais", 160, { opcional: true, promessa: true }),
       { id: "loja_video", nome: "Vídeo da loja", tipo: "video", opcional: true },
       t("loja_video_botao", "Botão do vídeo", 50, { opcional: true }),
+      { ...soPara("Mostrar antes da prova para quem respondeu", {
+        opcional: true, vazio: "Ninguém: fica depois da prova", perdida: "A resposta escolhida foi apagada. Por isso a loja fica depois da prova para todos.",
+      }), id: "loja_antes" },
     ],
   },
   {
@@ -290,6 +306,7 @@ const partes: Modelo["partes"] = [
 const sub = (item: ItemDeLista, campo: string): ItemDeLista[] => (Array.isArray(item[campo]) ? (item[campo] as ItemDeLista[]) : []);
 const curto = (o: ItemDeLista | undefined): string => (o ? textoCru(o, "eco") || textoCru(o, "rotulo").toLocaleLowerCase("pt-BR") : "");
 const longo = (o: ItemDeLista | undefined): string => (o ? textoCru(o, "frase") || curto(o) : "");
+const outroJeito = (o: ItemDeLista | undefined): string => (o ? textoCru(o, "outra") || longo(o) : "");
 
 /**
  * De que resposta esta depende: a de `so_para`, procurada pelo nome estável nas perguntas antes da `q`. null = aparece
@@ -486,7 +503,7 @@ function dadosDoIndicado(c: ContextoDaPagina, x: Indicado): Record<string, strin
   };
 }
 
-const MARCADOR_RE = /\{(r|f)(\d{1,2})\}|\{(produto|preco|total|pecas|unidade|outro|outro_pecas|outro_preco|outro_total|outro_diferenca)\}/g;
+const MARCADOR_RE = /\{(r|f|o)(\d{1,2})\}|\{(produto|preco|total|pecas|unidade|outro|outro_pecas|outro_preco|outro_total|outro_diferenca)\}/g;
 
 /** Nos motivos, na frase de fecho e no motivo do produto entram também os do 1º produto. */
 const MARCADOR_DO_MOTIVO_RE = new RegExp(MARCADOR_RE.source.replace("produto|", "base|base_diferenca|produto|"), "g");
@@ -496,7 +513,7 @@ type Valores = { perguntas: ItemDeLista[]; atual: Record<string, string> };
 function valor(v: Valores, letra: string | undefined, n: string | undefined, chave: string | undefined): string {
   if (chave) return v.atual[chave] ?? "";
   const primeira = sub(v.perguntas[Number(n) - 1] ?? {}, "opcoes")[0];
-  return letra === "r" ? curto(primeira) : longo(primeira);
+  return letra === "r" ? curto(primeira) : letra === "f" ? longo(primeira) : outroJeito(primeira);
 }
 
 /** O texto escapado, com cada marcador num `<span data-k>` que o script atualiza. */
@@ -543,29 +560,27 @@ function regraDePulo(p: ItemDeLista, q: number): string {
 function citadas(cru: string, perguntas: readonly ItemDeLista[]): string {
   const marca = (p: ItemDeLista, q: number) =>
     Boolean(regraDePulo(p, q)) || sub(p, "opcoes").every((o) => condicao(perguntas, q, o)) || sub(p, "opcoes").some((o) => textoCru(o, "teto") || textoCru(o, "ate"));
-  const n = [...cru.matchAll(/\{[rf](\d{1,2})\}/g)].map((m) => Number(m[1])).filter((q) => perguntas[q - 1] && marca(perguntas[q - 1], q));
+  const n = [...cru.matchAll(/\{[rfo](\d{1,2})\}/g)].map((m) => Number(m[1])).filter((q) => perguntas[q - 1] && marca(perguntas[q - 1], q));
   return n.length ? ` data-cita="${n.join(" ")}"` : "";
 }
 
 /** `data-so="3:0"`: o script só mostra para quem deu aquela resposta. */
 const soDe = (de: { q: number; j: number }): string => ` data-so="${de.q}:${de.j}"`;
 
-/** Os produtos indicados lado a lado, do primeiro ao terceiro, subindo como degraus. */
+/**
+ * Os produtos indicados lado a lado, do primeiro ao terceiro, subindo como degraus. `data-trocas`: as respostas que põem
+ * outro produto no lugar de um deles; quem deu uma não vê a escada, que mostraria um produto que não é o dela.
+ */
 function escada(c: ContextoDaPagina, lista: readonly Indicado[]): string {
   const tres = lista.filter((x) => !x.troca).slice(0, 3);
   // Sem as peças o preço seria o do pedido inteiro, ao lado de preços por peça.
-  const trocas = lista.filter((t) => t.troca && tres.some((x) => x.i === t.i));
-  if (tres.length < 2 || [...tres, ...trocas].some((x) => !x.pecas)) return "";
-  const miolo = (x: Indicado): string => {
-    const d = dadosDoIndicado(c, x);
-    return `<small>${escapeHtml(d.produto)}</small><b>${d.pecas}</b><span>${d.preco}</span>`;
-  };
+  if (tres.length < 2 || tres.some((x) => !x.pecas)) return "";
+  const trocas = lista.flatMap((t) => (t.troca && tres.some((x) => x.i === t.i) ? [`${t.troca.q}:${t.troca.j}`] : []));
   const degraus = tres.map((x) => {
-    const outros = trocas.filter((t) => t.i === x.i);
-    if (!outros.length) return `<li>${miolo(x)}</li>`;
-    return `<li><div>${miolo(x)}</div>${outros.map((t) => `<div${soDe(t.troca!)} hidden>${miolo(t)}</div>`).join("")}</li>`;
+    const d = dadosDoIndicado(c, x);
+    return `<li><small>${escapeHtml(d.produto)}</small><b>${d.pecas}</b><span>${d.preco}</span></li>`;
   });
-  return `<ul class="escada">${degraus.join("")}</ul>`;
+  return `<ul class="escada"${trocas.length ? ` data-trocas="${[...new Set(trocas)].join(" ")}"` : ""}>${degraus.join("")}</ul>`;
 }
 
 const titulo = (id: string, html: string) => `<h2 class="pergunta" id="${id}" tabindex="-1">${html}</h2>`;
@@ -591,11 +606,12 @@ function pergunta(c: ContextoDaPagina, v: Valores, p: ItemDeLista, q: number): s
       const de = condicao(v.perguntas, q, o);
       const so = de ? ` data-so="${de.q}:${de.j}"${c.modo === "publica" ? " hidden" : ""}` : "";
       const minimo = textoCru(o, "minimo").trim();
+      const outra = textoCru(o, "outra");
       const faixa =
         ["teto", "ate"].map((id) => (Number(textoCru(o, id)) ? ` data-${id}="${Number(textoCru(o, id))}"` : "")).join("") +
         (/^\d{1,6}$/.test(minimo) ? ` data-minimo="${minimo}"` : "");
       return (
-        `<button class="op" type="button" data-girumo-evento="clique" data-q="${q}" data-i="${j}"${so}${faixa} data-p="${pontos}" data-l="${texto(o, "rotulo")}" data-r="${escapeHtml(curto(o))}" data-f="${escapeHtml(longo(o))}" aria-pressed="false">` +
+        `<button class="op" type="button" data-girumo-evento="clique" data-q="${q}" data-i="${j}"${so}${faixa} data-p="${pontos}" data-l="${texto(o, "rotulo")}" data-r="${escapeHtml(curto(o))}" data-f="${escapeHtml(longo(o))}"${outra ? ` data-o="${escapeHtml(outra)}"` : ""} aria-pressed="false">` +
         `<span><b>${texto(o, "rotulo")}</b>${descricao ? `<small>${descricao}</small>` : ""}</span></button>`
       );
     })
@@ -626,6 +642,8 @@ function meio(c: ContextoDaPagina, v: Valores, p: ItemDeLista, q: number, lista_
     .slice(0, 8)
     .map((o, j) => {
       const paragrafo = textoCru(o, "meio_texto");
+      // O texto de quem não vai ver a próxima pergunta. Depois da última não há o que pular.
+      const pulo = q < v.perguntas.length ? textoCru(o, "meio_pulo") : "";
       const h = textoCru(o, "meio_titulo") || comum;
       const print = fotoPequena(c, `perguntas.${origem - 1}.opcoes.${j}.meio_foto`);
       const degraus = o.meio_escada === true ? escada(c, lista_) : "";
@@ -640,7 +658,8 @@ function meio(c: ContextoDaPagina, v: Valores, p: ItemDeLista, q: number, lista_
         `<div data-op="${j}"${degraus ? ' class="com-escada"' : ""}${oculto}>` +
         cabeca +
         degraus +
-        (paragrafo ? `<p class="lead">${vivo(v, paragrafo)}</p>` : "") +
+        (paragrafo ? `<p class="lead"${pulo ? ' data-sem-pulo=""' : ""}>${vivo(v, paragrafo)}</p>` : "") +
+        (pulo ? `<p class="lead" data-pulo="${q + 1}"${c.modo === "publica" ? " hidden" : ""}>${vivo(v, pulo)}</p>` : "") +
         (print ? `<figure class="print">${print}${legenda ? `<figcaption>${legenda}</figcaption>` : ""}</figure>` : "") +
         "</div>"
       );
@@ -822,7 +841,7 @@ function prova(c: ContextoDaPagina): { html: string; janela: string } {
 
 const cnpjFormatado = (cnpj: string) => cnpj.replace(/^(.{2})(.{3})(.{3})(.{4})(.{2})$/, "$1.$2.$3/$4-$5");
 
-function aLoja(c: ContextoDaPagina): { html: string; janela: string } {
+function aLoja(c: ContextoDaPagina, perguntas: readonly ItemDeLista[]): { html: string; janela: string } {
   const h = texto(c.conteudo, "loja_titulo");
   const nome = texto(c.conteudo, "quem_nome") || escapeHtml(c.marca.nome);
   const endereco = texto(c.conteudo, "loja_endereco") || escapeHtml([enderecoEmUmaLinha(c.marca), c.marca.cnpj ? `CNPJ ${cnpjFormatado(c.marca.cnpj)}` : ""].filter(Boolean).join(". "));
@@ -834,7 +853,9 @@ function aLoja(c: ContextoDaPagina): { html: string; janela: string } {
   const miolo =
     (h ? `<h3>${h}</h3>` : "") +
     `<div class="loja">${rosto}<div>${nome ? `<p><b>${nome}</b></p>` : ""}${endereco ? `<p>${endereco}</p>` : ""}${extra ? `<p>${extra}</p>` : ""}${v.botao}</div></div>`;
-  return { html: parte(c, "loja", { tag: "div", classe: "bloco" }, miolo), janela: v.janela };
+  const antes = condicao(perguntas, perguntas.length + 1, { so_para: textoCru(c.conteudo, "loja_antes") });
+  const html = parte(c, "loja", { tag: "div", classe: "bloco" }, miolo);
+  return { html: antes ? marcar(html, ` data-antes="${antes.q}:${antes.j}"`) : html, janela: v.janela };
 }
 
 /** `modos`: os cartões que compram na página e os que fecham no WhatsApp; cada grupo lê os passos dele. */
@@ -867,14 +888,21 @@ function motivos(c: ContextoDaPagina, v: Valores, lista: readonly Indicado[], ab
     return cru ? [{ x, html: `<li data-do="${x.n}"${dosMotivos(cru, v)}${x === aberto ? "" : " hidden"}><span>${escrever(de(x), cru)}</span></li>` }] : [];
   });
   let trocado = proprios.some((p) => p.x === aberto);
+  // Sem motivo em cima (é o primeiro, ou o de cima saiu), o "senão" é o começo da fila, e não a continuação de outra.
+  let semCima = true;
   const comuns = itens(c, "res_porque").slice(0, 16).map((i) => {
     const cru = textoCru(i, "texto");
     const so = textoCru(i, "so_para") ? condicao(v.perguntas, v.perguntas.length + 1, i) : null;
+    const senao = i.senao === true && !semCima;
     // A resposta apontada foi apagada: ninguém a deu.
-    if (textoCru(i, "so_para") && !so) return "";
+    if (textoCru(i, "so_para") && !so) {
+      semCima = !senao;
+      return "";
+    }
+    semCima = false;
     const quando = textoCru(i, "quando");
-    const atributos = dosMotivos(cru, v) + (so ? soDe(so) : "") + (quando ? ` data-quando="${escapeHtml(quando)}"` : "");
-    let oculto = c.modo === "publica" && /data-(so|quando|pede)=/.test(atributos);
+    const atributos = dosMotivos(cru, v) + (so ? soDe(so) : "") + (quando ? ` data-quando="${escapeHtml(quando)}"` : "") + (senao ? ' data-senao=""' : "");
+    let oculto = c.modo === "publica" && /data-(so|quando|pede|senao)=/.test(atributos);
     if (trocado && !oculto) {
       oculto = true;
       trocado = false;
@@ -902,7 +930,7 @@ function fraseDeFecho(c: ContextoDaPagina, v: Valores, aberto: Indicado): string
 
 function resultado(c: ContextoDaPagina, v: Valores, lista: Indicado[]): { html: string; depois: string } {
   const blocoProva = prova(c);
-  const blocoLoja = aLoja(c);
+  const blocoLoja = aLoja(c, v.perguntas);
   const janelas = blocoProva.janela + blocoLoja.janela;
   const refazer = texto(c.conteudo, "refazer");
   const botaoRefazer = refazer ? `<button class="link refazer" type="button" data-refazer="">${refazer}</button>` : "";

@@ -14,7 +14,8 @@ import { linkSeguro, linksDoTexto, textoPuro } from "./marcas";
 export const ID_DE_MIDIA_RE = /^[A-Za-z0-9_-]{1,200}$/;
 export const EXEMPLO_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*\.(?:webp|avif|jpg|png|svg)$/;
 export const SKU_RE = /^[A-Za-z0-9._-]{1,64}$/;
-export const ALT_MAX = 200;
+/** A de um print de conversa transcreve a mensagem: precisa caber inteira. */
+export const ALT_MAX = 250;
 
 export const LINK_RECUSADO = "Esse link não é aceito. Use https://, um endereço da sua loja, e-mail ou WhatsApp.";
 export const linksAceitos = (texto: string): boolean => linksDoTexto(texto).every((d) => linkSeguro(d) !== null);

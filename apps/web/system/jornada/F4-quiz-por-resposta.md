@@ -26,6 +26,7 @@ vale; citam pergunta pulada; citam o orçamento e o produto à mostra passa do t
 | `quando` | vale quando |
 |---|---|
 | `da_conta` / `nao_da` | o produto à mostra tem pelo menos / menos que o maior `minimo` das respostas dadas |
+| `nao_da_teto` | `nao_da`, e o orçamento marcado não deixa subir (F11) |
 | `economiza` / `nao_economiza` | a peça sai mais barata que na 1ª posição / não sai (igual não economiza) |
 
 Sem `minimo` em nenhuma resposta, ou produto sem `pecas`: as linhas com essas condições não aparecem.
@@ -48,13 +49,14 @@ A 1ª posição é a primeira à venda, já com a troca.
 | `indicados[].porque` | ≤200 | pede confirmação ao publicar (`indicados.porque`) |
 | `res_porque[].texto` | ≤200 | promessa; aceita `{r3}`, `{f3}`, `{pecas}`, `{base}`… |
 | `res_porque[].so_para` | chave | vazio: para todos |
-| `res_porque[].quando` | `da_conta`, `nao_da`, `economiza`, `nao_economiza` | vazio: sempre |
+| `res_porque[].quando` | `da_conta`, `nao_da`, `nao_da_teto`, `economiza`, `nao_economiza` | vazio: sempre |
+| `res_porque[].senao` | liga | só se o motivo de cima não aparecer (F11) |
 | `fecho_frases[].so_para` | chave | obrigatório; até 8 frases |
 | `fecho_frases[].texto` | ≤140 | obrigatório; promessa (`fecho_frases.texto`) |
 
 ## Limites
 
 - A linha some acima do teto quando **cita** o orçamento (`{rN}`/`{fN}`); linha só ligada por `so_para` fica.
-- Troca sem `pecas` tira a escada da tela do meio.
+- A escada da tela do meio some para quem deu a resposta de uma troca nos três primeiros (F11).
 - `{pecas}` e `{unidade}` num produto sem peças deixam o lugar vazio: preencha `pecas` nos itens que usam essas marcas.
 - A sugestão de pedido maior ou menor compara o preço: de cima custa mais que o produto à mostra, de baixo custa menos.

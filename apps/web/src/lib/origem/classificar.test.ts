@@ -87,6 +87,7 @@ test("só fbclid é Meta indefinido; com referrer do Instagram refina", () => {
 test("fonte fora da tabela e fontes sem meio", () => {
   assert.equal(rotulo({ fonte: "chatgpt.com" }), "ChatGPT (orgânico)");
   assert.equal(rotulo({ fonte: "instagram", meio: "bio" }), "Instagram (orgânico)");
+  assert.equal(rotulo({ fonte: "indicacao" }), "Indicação (orgânico)");
   assert.equal(rotulo({ fonte: " Parceiro-X " }), "Parceiro-X (orgânico)");
   assert.equal(classificarOrigem(sinais({ fonte: "a".repeat(200) })).canal.length, 60);
 });

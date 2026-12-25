@@ -58,12 +58,15 @@ export const SCRIPT = `(function () {
     var b = telas["p" + q] && !pulada(q) ? telas["p" + q].querySelector('.op[data-i="' + e.r[q] + '"]') : null;
     return b && aVista(b) ? b : null;
   }
-  // data-so="1:0": só aparece para quem deu a 1ª resposta na pergunta 1. Escondida, ela não vale como resposta.
+  // "1:0": na pergunta 1, a resposta dada foi a 1ª.
+  function deu(par) {
+    var p = par.split(":"), dada = opcao(Number(p[0]));
+    return Boolean(dada) && dada.getAttribute("data-i") === p[1];
+  }
+  // data-so="1:0": só aparece para quem deu aquela resposta. Escondida, ela não vale como resposta.
   function aVista(b) {
     var so = b.getAttribute("data-so");
-    if (!so) return true;
-    var par = so.split(":"), dada = opcao(Number(par[0]));
-    return Boolean(dada) && dada.getAttribute("data-i") === par[1];
+    return !so || deu(so);
   }
   // data-pula="3:0,3": não mostrar se na pergunta 3 a resposta foi a 1ª ou a 4ª. Também é pulada a pergunta que ficou sem
   // nenhuma resposta à vista. Pulada, ela vale como sem resposta.
@@ -123,6 +126,7 @@ export const SCRIPT = `(function () {
       if (!o && !pulada(q)) return;
       poe("r" + q, o ? o.getAttribute("data-r") : "");
       poe("f" + q, o ? o.getAttribute("data-f") : "");
+      poe("o" + q, o ? o.getAttribute("data-o") || o.getAttribute("data-f") : "");
     });
     todos("[data-cita]").forEach(function (el) {
       el.hidden = el.getAttribute("data-cita").split(" ").some(function (q) { return pulada(Number(q)); });
@@ -133,12 +137,6 @@ export const SCRIPT = `(function () {
       var irmaos = todos("[data-perfil]", padrao.parentNode);
       var dele = irmaos.filter(function (s) { return s.getAttribute("data-perfil") === String(perfil); })[0] || padrao;
       irmaos.forEach(function (s) { s.hidden = s !== dele; });
-    });
-    // Degrau com produto que troca: o da resposta dada ou, sem ela, o normal (o primeiro).
-    todos(".escada li").forEach(function (li) {
-      var lados = todos("div", li);
-      var dele = lados.filter(function (d) { return d.hasAttribute("data-so") && aVista(d); })[0] || lados[0];
-      lados.forEach(function (d) { d.hidden = d !== dele; });
     });
   }
   // Um cartão por posição: o que vale com as respostas dadas.
@@ -156,6 +154,7 @@ export const SCRIPT = `(function () {
     return ordenar(linhas, cartoes().map(function (c) { return Number(c.getAttribute("data-cartao")); }));
   }
   var CAMPOS = ["produto", "preco", "total", "pecas", "unidade"];
+  function poeProduto(c) { CAMPOS.forEach(function (n) { poe(n, c.getAttribute("data-v-" + n)); }); }
   function preenche(msg) {
     return msg.replace(/\\{(r|f)(\\d{1,2})\\}|\\{(\\w+)\\}/g, function (tudo, letra, n, nome) {
       return valores[nome || letra + n] || "";
@@ -169,8 +168,9 @@ export const SCRIPT = `(function () {
     todos("[data-zap]").forEach(function (a) {
       a.setAttribute("href", a.getAttribute("data-zap") + "?text=" + encodeURIComponent(preenche(a.getAttribute("data-msg"))));
     });
+    // O link leva a fonte: sem ela, quem chega pela indicação contaria como visita direta.
     todos("[data-indica]").forEach(function (a) {
-      var texto = preenche(a.getAttribute("data-indica")) + " " + location.origin + location.pathname;
+      var texto = preenche(a.getAttribute("data-indica")) + " " + location.origin + location.pathname + "?utm_source=indicacao";
       a.setAttribute("href", "https://wa.me/?text=" + encodeURIComponent(texto.replace(/^ /, "")));
     });
   }
@@ -233,15 +233,31 @@ export const SCRIPT = `(function () {
     };
   }
 
+  // Os produtos pelas respostas dadas até aqui, o indicado primeiro.
+  function indicar(teto) {
+    return porOrcamento ? recomenda(ranking(), teto, Number(e.r[num(perguntas[0])])) : ranking();
+  }
+
+  // A tela do meio. O texto de quem não vai ver a próxima pergunta fala do produto que as respostas já decidiram. A escada
+  // sai com ele, e também para quem tem outro produto no lugar de um dos degraus.
+  function meio(b) {
+    var pulo = b.querySelector("[data-pulo]");
+    var dele = pulo && pulada(Number(pulo.getAttribute("data-pulo"))) ? indicar(porOrcamento ? orcamento().teto : Infinity)[0] : null;
+    if (dele) poeProduto(cartaoDe(dele.i));
+    if (pulo) {
+      pulo.hidden = !dele;
+      todos("[data-sem-pulo]", b).forEach(function (p) { p.hidden = Boolean(dele); });
+    }
+    todos(".escada", b).forEach(function (el) {
+      el.hidden = Boolean(dele) || (el.getAttribute("data-trocas") || "").split(" ").some(function (par) { return par && deu(par); });
+    });
+  }
+
   function resultado() {
     ecos();
-    var ordenados = ranking();
-    var primeiro = e.r[perguntas.length ? num(perguntas[0]) : 1];
-    var teto = Infinity;
-    if (porOrcamento) {
-      teto = orcamento().teto;
-      ordenados = recomenda(ordenados, teto, Number(primeiro));
-    }
+    var primeiro = e.r[num(perguntas[0])];
+    var teto = porOrcamento ? orcamento().teto : Infinity;
+    var ordenados = indicar(teto);
     todos(".depo", telas.fim).forEach(function (d) {
       var para = Number(d.getAttribute("data-para"));
       d.hidden = Boolean(para) && para !== Number(primeiro) + 1;
@@ -251,19 +267,27 @@ export const SCRIPT = `(function () {
       var x = trocado !== null && cartaoDe(trocado) ? { i: trocado } : ordenados[0];
       var c = cartaoDe(x.i), chaveDoCartao = chaveDe(c), base = cartoes()[0];
       todos("[data-cartao]").forEach(function (el) { el.hidden = el !== c; });
-      CAMPOS.forEach(function (n) { poe(n, c.getAttribute("data-v-" + n)); });
+      poeProduto(c);
       // Comprar ou pedir no WhatsApp: os botões e textos do cartão à mostra.
       todos("[data-compra]").forEach(function (el) { el.hidden = el.getAttribute("data-compra").split(" ").indexOf(chaveDoCartao) < 0; });
       todos("[data-base]").forEach(function (el) { el.hidden = el.getAttribute("data-base") !== chaveDe(base); });
-      situacao(c, base, x.i >= teto);
+      var sobe = cartoes().some(function (k) { var i = Number(k.getAttribute("data-cartao")); return i > x.i && i < teto; });
+      situacao(c, base, x.i >= teto, teto < Infinity && !sobe);
       outro(x, ordenados);
+    }
+    // A loja antes da prova, para quem deu a resposta escolhida.
+    var loja = telas.fim.querySelector("[data-antes]"), prova = telas.fim.querySelector('[data-parte="prova"]');
+    if (loja && prova) {
+      var antes = deu(loja.getAttribute("data-antes"));
+      // 4: a prova vem depois da loja no documento.
+      if (antes !== Boolean(loja.compareDocumentPosition(prova) & 4)) loja.parentNode.insertBefore(antes ? loja : prova, antes ? prova : loja);
     }
     links();
   }
 
   // Os textos que dependem da situação do produto à mostra. \`passou\`: ele está acima do teto do orçamento, e a linha
-  // que cita a resposta do orçamento diria que cabe.
-  function situacao(c, base, passou) {
+  // que cita a resposta do orçamento diria que cabe. \`noTeto\`: o orçamento marcado não deixa subir dele.
+  function situacao(c, base, passou, noTeto) {
     var lido = function (el) { return { pecas: Number(el.getAttribute("data-v-pecas")), cada: Number(el.getAttribute("data-cada")) }; };
     var x = lido(c), primeiro = lido(base);
     var minimo = maiorMinimo(perguntas.map(function (id) { var o = opcao(num(id)); return o && o.getAttribute("data-minimo"); }));
@@ -275,10 +299,16 @@ export const SCRIPT = `(function () {
         var o = opcao(Number(q));
         return pulada(Number(q)) || (passou && o && (o.hasAttribute("data-teto") || o.hasAttribute("data-ate")));
       });
-      return !falha && (!el.hasAttribute("data-so") || aVista(el)) && vale(el.getAttribute("data-quando"), x, primeiro, minimo) &&
+      return !falha && (!el.hasAttribute("data-so") || aVista(el)) && vale(el.getAttribute("data-quando"), x, primeiro, minimo, noTeto) &&
         (!el.hasAttribute("data-pede") || valores[el.getAttribute("data-pede")] !== "");
     }
-    todos(".porque li:not([data-do]), [data-cita]:not([data-do]):not([data-frase])", telas.fim).forEach(function (el) { el.hidden = !serve(el); });
+    // data-senao: só se o de cima não apareceu; em vários seguidos, vale o primeiro.
+    var apareceu = false;
+    todos(".porque li:not([data-do]), [data-cita]:not([data-do]):not([data-frase])", telas.fim).forEach(function (el) {
+      if (!el.hasAttribute("data-senao")) apareceu = false;
+      el.hidden = apareceu || !serve(el);
+      apareceu = apareceu || !el.hidden;
+    });
     // O motivo próprio do produto toma o lugar do primeiro que aparece.
     todos(".porque [data-do]", telas.fim).forEach(function (li) {
       li.hidden = li.getAttribute("data-do") !== chaveDe(c) || !serve(li);
@@ -321,6 +351,7 @@ export const SCRIPT = `(function () {
     if (/^m\\d/.test(id)) {
       var b = bloco(id);
       todos("[data-op]", telas[id]).forEach(function (d) { d.hidden = d !== b; });
+      if (b) meio(b);
     }
     var i = ordem.indexOf(id);
     var lista = visiveis();

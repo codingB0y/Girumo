@@ -30,10 +30,12 @@ test("escolher cria a chave da resposta apontada, uma vez, e vazio limpa", () =>
 });
 
 test("campo de um item fora das perguntas aponta para qualquer resposta", () => {
-  for (const campo of ["indicados.0.so_para", "res_porque.2.so_para", "fecho_frases.0.so_para"]) {
+  for (const campo of ["indicados.0.so_para", "res_porque.2.so_para", "fecho_frases.0.so_para", "loja_antes"]) {
     assert.equal(respostasAnteriores(conteudo, campo).length, 4, campo);
   }
   const c = apontarResposta({ ...conteudo, indicados: [{}] }, "indicados.0.so_para", "perguntas.2.opcoes.0", () => "fim");
   assert.equal((c.indicados as { so_para: string }[])[0].so_para, "fim");
   assert.equal((c.perguntas as { opcoes: Record<string, string>[] }[])[2].opcoes[0].chave, "fim");
+  // Campo solto da página, fora de qualquer lista.
+  assert.equal(apontarResposta(conteudo, "loja_antes", "perguntas.0.opcoes.1").loja_antes, "loja");
 });

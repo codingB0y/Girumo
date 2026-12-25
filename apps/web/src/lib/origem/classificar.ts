@@ -64,6 +64,8 @@ for (const [canal, fontes] of Object.entries({
   Kwai: ["kwai"],
   "E-mail": ["email", "e-mail", "newsletter"],
   ChatGPT: ["chatgpt.com", "chatgpt", "openai"],
+  // O mesmo nome do que a pessoa responde em "Como conheceu a loja?" (`CANAL_DECLARADO`, na Jornada).
+  Indicação: ["indicacao", "indicação"],
 })) {
   for (const f of fontes) CANAL_DA_FONTE[f] = canal;
 }

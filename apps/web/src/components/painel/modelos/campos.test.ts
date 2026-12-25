@@ -159,7 +159,7 @@ test("foto da loja: foco na miniatura, corte na proporção e descrição obriga
   assert.match(h, /object-position:25% 75%/);
   assert.match(h, /role="application"/);
   assert.match(h, />Descrição da foto</);
-  assert.match(h, /<input[^>]*maxLength="200"/i);
+  assert.match(h, /<input[^>]*maxLength="250"/i);
   assert.match(h, />Usar: Foto da capa</);
   assert.match(h, /Falta a descrição: sem ela a página não publica\./);
   const cheia = html(um("foto_capa"), { foto_capa: { midia: "abc123", alt: "Fachada" } });
@@ -377,6 +377,14 @@ test("quiz: produto que entra no lugar de outro avisa quando falta um dos dois c
   assert.match(com({ so_para: "novo" }), /Falta escolher “Entra no lugar do”\. Sem os dois, este produto não entra no lugar de outro\./);
   assert.match(com({}), />Nenhuma resposta<\/option>/);
   assert.match(com({ no_lugar: "1", so_para: "sumiu" }), /foi apagada\. Por isso este produto não entra no lugar de outro\./);
+});
+
+test("quiz: a loja antes da prova escolhe entre todas as respostas e avisa quando a escolhida foi apagada", () => {
+  const com = (loja_antes: string) => doQuiz("loja_antes", { perguntas: PERGUNTAS, loja_antes });
+  assert.match(com(""), />Ninguém: fica depois da prova<\/option>.*>Pergunta 1: Começando</);
+  assert.match(com("novo"), /<option value="perguntas\.0\.opcoes\.0" selected="">Pergunta 1: Começando</);
+  assert.doesNotMatch(com("novo"), /foi apagada/);
+  assert.match(com("sumiu"), /foi apagada\. Por isso a loja fica depois da prova para todos\./);
 });
 
 test("quiz: motivo e frase dizem o que acontece com a resposta apagada", () => {

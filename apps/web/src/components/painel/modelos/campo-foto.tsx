@@ -7,6 +7,7 @@ import { FOTO_ACEITA, focoDoCrop, problemaDaImagem, refDoCrop } from "@/lib/bio/
 import { pontoDoFoco, urlDaImagem } from "@/lib/bio/render/partes";
 import { uploadMediaFile } from "@/lib/media-upload-client";
 import { donoDoCampo, idDoCampo, mudarCampo, trocarSeIgual, type Visto } from "@/lib/modelos/editor";
+import { ALT_MAX } from "@/lib/modelos/rico/blocos";
 import type { Campo, ValorDeFoto } from "@/lib/modelos/tipos";
 
 import { ENTRADA, SECUNDARIO, type Formulario } from "./formulario";
@@ -199,7 +200,7 @@ export function CampoFoto({ campo, caminho, valor, form, semSugestao }: Props) {
             id={`${id}-alt`}
             type="text"
             required
-            maxLength={200}
+            maxLength={ALT_MAX}
             disabled={enviando}
             value={minha.alt}
             className={ENTRADA}
