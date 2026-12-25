@@ -809,3 +809,7 @@ apps/web/supabase/migrations/20261225240000_jornada_ordem_dos_produtos.sql
 # [F3]
 # 25/12: brinde da Yampi na página (colunas gift em store_product_sync). Muda a baseline só por essa tabela.
 apps/web/supabase/migrations/20261225260000_brinde_da_yampi.sql
+
+# [F6]
+# 25/12: F6: journey_product_viewers, quantas pessoas viram um produto. Muda a baseline só por essa função (ACL, corpo e plano: infra/tests/jornada-quem-viu-check.sql).
+apps/web/supabase/migrations/20261225280000_jornada_quem_viu.sql
