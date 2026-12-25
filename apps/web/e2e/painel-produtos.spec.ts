@@ -200,6 +200,7 @@ test.describe("tela Produtos", () => {
     const { gravacoes, ordens } = await interceptar(page);
     await abrir(page);
     const nomes = () => lista(page).getByRole("listitem").evaluateAll((ls) => ls.map((l) => l.getAttribute("data-produto")));
+    await expect(lista(page).getByRole("listitem")).toHaveCount(3);
     const antes = await nomes();
     const primeiro = lista(page).getByRole("listitem").first();
     await primeiro.getByRole("button", { name: /^Descer / }).focus();
