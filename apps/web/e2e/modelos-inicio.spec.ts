@@ -248,6 +248,12 @@ test("com a Loja no ar, o Início lista as prateleiras dela e cada link para na 
   await expect(page.locator("#p-1")).toBeInViewport();
   const catalogo = page.locator("footer").getByRole("link", { name: "Ver o catálogo" });
   await expect(catalogo).toHaveAttribute("href", `/s/${ENDERECO_C}/catalogo`);
-  expect((await catalogo.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  // O alvo de 44px fica fora da linha: 12px acima do texto ainda é o link.
+  const acima = await catalogo.evaluate((link) => {
+    link.scrollIntoView({ block: "center" });
+    const r = link.getBoundingClientRect();
+    return document.elementFromPoint(r.left + r.width / 2, r.top - 12) === link;
+  });
+  expect(acima).toBe(true);
   expect(erros).toEqual([]);
 });
