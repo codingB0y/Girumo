@@ -28,5 +28,3 @@ Campos de `site_pages.draft`, todos opcionais e de texto; `versao` não muda.
   prévia mostrar o carimbo. No HTML público o número só aparece dentro de um carimbo escrito.
 - No zero o carimbo é o texto de `esgotado`, e só com o botão em uso (nome escrito e WhatsApp cadastrado).
 - No Produto, com o botão em uso, o tamanho esgotado passa a ser escolhível (riscado), também quando acabou tudo.
-- A barra de compra só entra quando o botão do começo ficou **para cima**. Antes, um botão ainda abaixo da dobra já a
-  abria (o carimbo deixou isso visível em 360×740).

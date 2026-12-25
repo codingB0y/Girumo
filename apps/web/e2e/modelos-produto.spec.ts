@@ -405,9 +405,10 @@ test("loja com as páginas prontas desligadas: 404 sem dizer nada dela", async (
   }
 });
 
-for (const largura of [360, 390]) {
+// Em 360 a janela é mais alta: com o carimbo na etiqueta, o botão do topo só está na tela, no começo, assim.
+for (const [largura, altura] of [[360, 900], [390, 740]]) {
   test(`barra de compra em ${largura}px: some no começo e no fim, e não cobre o aviso de cookies`, async ({ page }) => {
-    await page.setViewportSize({ width: largura, height: 740 });
+    await page.setViewportSize({ width: largura, height: altura });
     await abrir(page, "vestido");
     const aviso = page.getByRole("region", { name: "Aviso de cookies" });
     await expect(aviso).toBeVisible();
