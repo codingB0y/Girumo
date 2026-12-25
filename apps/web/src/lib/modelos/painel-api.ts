@@ -17,7 +17,7 @@ import type { FormDaLoja, Rastreio, Sugestoes } from "./dados-da-loja";
 import type { BlogDaLoja } from "./leitura";
 import type { Falta } from "./publicar";
 import type { Avaliacao, LadoDoTeste } from "./teste-ab/avaliar";
-import type { Conteudo, IdDoModelo, Marca } from "./tipos";
+import type { Conteudo, IdDoModelo, LojaNoAr, Marca } from "./tipos";
 
 /**
  * O que as rotas de `app/api/site` repartem (API_CONTRACTS.md, "Páginas-modelo: galeria e editor").
