@@ -24,7 +24,8 @@ HTML (teste `quiz sem os campos novos rende o mesmo HTML, byte a byte`).
   Antes ela trocava só o degrau, e misturava produtos de tamanhos diferentes na mesma comparação.
 - **Convite.** O link que o visitante manda para outra pessoa leva `?utm_source=indicacao`. A visita entra no canal "Indicação",
   o mesmo nome da resposta "Como conheceu a loja?".
-- A descrição de uma foto passa a aceitar 250 letras (`ALT_MAX`): a de um print de conversa transcreve a mensagem.
+- A descrição de uma foto passa a aceitar 500 letras (`ALT_MAX`, era 200): a de um print de conversa transcreve a mensagem, e a de um
+  infográfico, os números dele.
 
 ## Passagem
 

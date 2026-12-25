@@ -159,7 +159,7 @@ test("foto da loja: foco na miniatura, corte na proporção e descrição obriga
   assert.match(h, /object-position:25% 75%/);
   assert.match(h, /role="application"/);
   assert.match(h, />Descrição da foto</);
-  assert.match(h, /<input[^>]*maxLength="250"/i);
+  assert.match(h, /<input[^>]*maxLength="500"/i);
   assert.match(h, />Usar: Foto da capa</);
   assert.match(h, /Falta a descrição: sem ela a página não publica\./);
   const cheia = html(um("foto_capa"), { foto_capa: { midia: "abc123", alt: "Fachada" } });
