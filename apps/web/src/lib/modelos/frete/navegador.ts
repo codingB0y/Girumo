@@ -133,8 +133,8 @@ export function calculoDeFrete(onde: HTMLElement, itens: () => ItemGuardado[], p
         // Mudou sem ninguém avisar: apaga e espera o aviso.
         if (pedida !== chave()) return esquecer();
         escrever(opcoes);
-        // Sem opção nenhuma, o próximo toque ou a próxima conferência tenta de novo.
-        if (!opcoes?.length) de = "";
+        // Sem entrega nenhuma (só a retirada pode ser cotação que falhou), o próximo toque ou conferência tenta de novo.
+        if (!opcoes?.some((o) => !o.retirada)) de = "";
       });
   }
 

@@ -306,6 +306,8 @@ export const SCRIPT_DA_GAVETA = `(function () {
   frete.querySelector("label").textContent = t.cep;
   frete.querySelector("input").placeholder = "00000-000";
 
+  var SO_RETIRADA = "O frete para o seu endereço aparece no pagamento. Retirar na loja é grátis.";
+  function soRetirada() { return !!opcoes && opcoes.length > 0 && opcoes.every(function (o) { return o.retirada; }); }
   function entrega() { return sacola && sacola.pagamentos.length === 1 && opcoes && opcoes[escolha] || null; }
   function somar() {
     if (!contas) return;
@@ -322,7 +324,8 @@ export const SCRIPT_DA_GAVETA = `(function () {
       linha.appendChild(el("dd", "", l[1]));
       contas.appendChild(linha);
     });
-    var frase = t.total + ": " + escrito + (e ? " (" + e.nome + ")" : "");
+    // A frase da gaveta não é região viva: quem ouve a tela a recebe junto com o total.
+    var frase = (!e && soRetirada() ? SO_RETIRADA + " " : "") + t.total + ": " + escrito + (e ? " (" + e.nome + ")" : "");
     if (frase !== dito) falado.textContent = dito = frase;
   }
 
@@ -397,7 +400,7 @@ export const SCRIPT_DA_GAVETA = `(function () {
         rotulo.appendChild(el("b", "", o.preco ? reais(o.preco) : t.gratis));
         campos.appendChild(rotulo);
       });
-      if (opcoes.every(function (o) { return o.retirada; })) campos.appendChild(el("p", "gf-so", "O frete para o seu endereço aparece no pagamento. Retirar na loja é grátis."));
+      if (soRetirada()) campos.appendChild(el("p", "gf-so", SO_RETIRADA));
       frete.appendChild(campos);
     }
   }

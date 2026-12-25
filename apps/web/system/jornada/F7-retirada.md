@@ -25,4 +25,5 @@ nome e preço 0 ganha `retirada: true` e a da loja não entra. Ela não fica no 
   você pagar." em cima dela.
 - **Gaveta com as contas:** a retirada é a primeira; marcada ao abrir, a primeira entrega; só ela, nenhuma, com a frase.
 - O evento `frete` leva a entrega mais barata; só com a retirada, não sai.
-- `sacola/script.gerado.ts`: 6.007 de 6.144 bytes em gzip.
+- Resultado sem entrega (só a retirada) é consultado de novo no próximo toque ou conferência: pode ter sido cotação que falhou.
+- `sacola/script.gerado.ts`: 6.012 de 6.144 bytes em gzip.

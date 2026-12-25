@@ -564,12 +564,17 @@ test("retirada no bloco: as três entregas mais baratas e a retirada por último
   ]);
   await expect(resultado.locator("li > strong").last()).toHaveText("Grátis");
   await semSobra(page);
+  // O evento leva a entrega mais barata, nunca o zero da retirada.
+  const fretesContados = () => (eventos as { t: string; n?: number }[]).filter((e) => e.t === "frete").map((e) => e.n);
+  await expect.poll(fretesContados, { timeout: 10_000 }).toEqual([23.5]);
 
   opcoes = [RETIRADA];
   await bloco.locator("input").fill("20040020");
   await bloco.getByRole("button", { name: "Calcular" }).click();
   await expect(resultado.locator(".gf-frase")).toHaveText("O frete aparece na tela de pagamento, antes de você pagar.");
   await expect(resultado.locator("li")).toHaveCount(1);
+  await page.waitForTimeout(3000);
+  expect(fretesContados()).toEqual([23.5]);
 });
 
 test("retirada pela rota de verdade: sem conexão com a Yampi, a loja que a escreveu ainda a oferece", async ({ page }) => {
