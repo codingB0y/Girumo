@@ -1,10 +1,13 @@
 /** Um artigo do blog: título e capa, resumo, índice, o texto em blocos, quem escreveu e o que ler depois. */
-import { urlDaImagem } from "@/lib/bio/render/partes";
+import { lerVideo } from "@/lib/bio/video";
 import { escapeHtml } from "@/lib/campaigns/entry-page";
 
 import { valorDe } from "../campos";
+import {
+  enderecoNoAr, ESQUEMA, idDoArtigo, idDoBlog, imagemDaBusca, lojaQuePublica, perguntasFrequentes, trilha,
+} from "../dados-da-busca";
 import { ancora, imagemDaFoto, itens, parte, textoCru } from "../partes";
-import type { BlocoRico, ContextoDaPagina, Modelo } from "../tipos";
+import type { BlocoRico, ContextoDaPagina, Modelo, ValorDeFoto } from "../tipos";
 import { minutosDoArtigo, palavrasDoArtigo, relacionadosDoArtigo } from "./artigos";
 import { blocosDoArtigo, marcado, type EntradaDoIndice } from "./blocos";
 import { PARTES_DO_ARTIGO } from "./campos-artigo";
@@ -12,16 +15,20 @@ import { CSS } from "./css";
 import { EXEMPLO_DO_ARTIGO } from "./exemplo";
 import { ELO, ZAP } from "./icones";
 import { modeloBlog } from "./lista";
-import { autorDoArtigo, autorProprio, cartao, fecho, nomeDaLoja, pe, topo, linhaDoArtigo } from "./moldura";
+import { autorDoArtigo, autorProprio, cartao, fecho, nomeDaLoja, nomeDoBlog, pe, topo, linhaDoArtigo } from "./moldura";
 import { SCRIPT } from "./script";
 
-const ESQUEMA = "https://schema.org";
 const cru = (c: ContextoDaPagina, campo: string) => textoCru(c.conteudo, campo);
 const t = (c: ContextoDaPagina, campo: string) => escapeHtml(cru(c, campo));
 
 const quemEscreveu = (c: ContextoDaPagina) => cru(c, "autor") || textoCru(c.moldura.conteudo, "autor_nome") || nomeDaLoja(c.moldura);
 
 const minutos = (c: ContextoDaPagina) => minutosDoArtigo(c.conteudo);
+
+function blocosDoTexto(c: ContextoDaPagina): readonly BlocoRico[] {
+  const v = valorDe(c.conteudo, "corpo");
+  return Array.isArray(v) ? (v as BlocoRico[]) : [];
+}
 
 /** "Início" e "Blog": o nome fica, o link só com a página no ar. */
 const passo = (c: ContextoDaPagina, caminho: string, nome: string) =>
@@ -76,8 +83,7 @@ const daMoldura = (c: ContextoDaPagina, html: string) => (c.moldura === c ? html
 
 function corpo(c: ContextoDaPagina): string {
   const m = c.moldura;
-  const v = valorDe(c.conteudo, "corpo");
-  const texto = blocosDoArtigo(c, Array.isArray(v) ? (v as BlocoRico[]) : []);
+  const texto = blocosDoArtigo(c, blocosDoTexto(c));
   const nota = t(c, "nota").replace(/\r?\n/g, "<br>");
   const caixa = autorDoArtigo(c);
   const artigo = parte(c, "texto", { tag: "div", classe: "artigo" },
@@ -89,40 +95,61 @@ function corpo(c: ContextoDaPagina): string {
   );
 }
 
+/** Os vídeos que a página mostra. O buscador só aceita com data, e a que se sabe é a do artigo. */
+function videosDaBusca(c: ContextoDaPagina, titulo: string): object[] {
+  const datas = c.datas;
+  if (!datas) return [];
+  return blocosDoTexto(c).flatMap((b) => {
+    if (b.tipo !== "video") return [];
+    const lido = lerVideo(b.video);
+    const capa = imagemDaBusca(c, b.capa);
+    if (!lido || !capa) return [];
+    const nome = b.titulo.trim() || titulo;
+    return [{
+      "@context": ESQUEMA,
+      "@type": "VideoObject",
+      name: nome,
+      description: b.texto?.trim() || nome,
+      thumbnailUrl: capa,
+      ...(lido.video.tipo === "arquivo" ? { contentUrl: lido.video.src } : { embedUrl: lido.video.src }),
+      uploadDate: datas.publicadoEm,
+      inLanguage: "pt-BR",
+    }];
+  });
+}
+
 function dadosDaBusca(c: ContextoDaPagina): object[] {
   const titulo = cru(c, "titulo").trim();
   if (!titulo) return [];
-  const absoluto = (src: string | null | undefined) => (src && c.url ? new URL(src, c.url).href : null);
-  /** Página fora do ar entra na trilha só com o nome. */
-  const noIndice = (caminho: string) => {
-    const no = c.url ? c.noAr(caminho) : null;
-    return no === null ? null : new URL(c.endereco(no), c.url!).href;
-  };
   const loja = nomeDaLoja(c.moldura);
+  const quemPublica = lojaQuePublica(c, loja);
   const autorNome = quemEscreveu(c);
-  const logo = absoluto(c.marca.logo ? urlDaImagem(c.marca.logo, 384) : null);
-  const imagem = absoluto(c.foto("capa")?.src);
-  const n = palavrasDoArtigo(c.conteudo);
+  const imagem = imagemDaBusca(c, valorDe(c.conteudo, "capa") as ValorDeFoto | null);
+  const blog = enderecoNoAr(c, "/blog");
   const post = {
     "@context": ESQUEMA,
     "@type": "BlogPosting",
+    ...(c.url ? { "@id": idDoArtigo(c.url) } : {}),
     headline: titulo,
     ...(cru(c, "texto") ? { description: cru(c, "texto") } : {}),
+    inLanguage: "pt-BR",
     ...(c.url ? { url: c.url, mainEntityOfPage: { "@type": "WebPage", "@id": c.url } } : {}),
     ...(imagem ? { image: imagem } : {}),
     ...(c.datas ? { datePublished: c.datas.publicadoEm, dateModified: c.datas.atualizadoEm } : {}),
-    author: { "@type": autorNome === loja ? "Organization" : "Person", name: autorNome },
-    publisher: { "@type": "Organization", name: loja, ...(logo ? { logo: { "@type": "ImageObject", url: logo } } : {}) },
+    author: autorNome === loja ? quemPublica : { "@type": "Person", name: autorNome },
+    publisher: quemPublica,
+    ...(blog ? { isPartOf: { "@type": "Blog", "@id": idDoBlog(blog), name: nomeDoBlog(c.moldura), url: blog } } : {}),
     ...(cru(c, "categoria") ? { articleSection: cru(c, "categoria") } : {}),
-    wordCount: n,
+    wordCount: palavrasDoArtigo(c.conteudo),
     timeRequired: `PT${minutos(c)}M`,
   };
-  const passos = [["Início", noIndice("/")], ["Blog", noIndice("/blog")], [titulo, null]] as const;
-  return [post, {
-    "@context": ESQUEMA,
-    "@type": "BreadcrumbList",
-    itemListElement: passos.map(([name, item], i) => ({ "@type": "ListItem", position: i + 1, name, ...(item ? { item } : {}) })),
-  }];
+  const perguntas = blocosDoTexto(c).flatMap((b) => (b.tipo === "pergunta" ? [b] : []));
+  return [
+    post,
+    trilha([["Início", enderecoNoAr(c, "/")], ["Blog", blog], [titulo, null]]),
+    ...perguntasFrequentes(perguntas),
+    ...videosDaBusca(c, titulo),
+  ];
 }
 
 export const modeloArtigo: Modelo = {

@@ -141,6 +141,27 @@ test("busca: noindex enquanto não for para indexar; canônica e imagem só http
   assert.equal(pagina({}, { busca: { ...BUSCA, canonica: "javascript:alert(1)", imagem: "http://x.test/i.jpg" } }).includes("canonical"), false);
 });
 
+test("na busca, a foto pode sair grande; fora dela, só o noindex", () => {
+  const robos = (html: string) => [...html.matchAll(/<meta name="robots" content="([^"]*)">/g)].map((m) => m[1]);
+  assert.deepEqual(robos(pagina({}, { busca: { ...BUSCA, indexar: true } })), ["max-image-preview:large"]);
+  assert.deepEqual(robos(pagina()), ["noindex"]);
+  assert.deepEqual(robos(pagina({}, { busca: { ...BUSCA, indexar: true } }, "previa")), ["noindex"]);
+});
+
+test("cartão do link: nome do site, idioma, endereço e foto grande; o que falta não vira marca vazia", () => {
+  const html = pagina({}, { busca: { ...BUSCA, canonica: "https://loja-exemplo.com.br/vip", imagem: "https://loja-exemplo.com.br/i.jpg" } });
+  for (const marca of [
+    '<meta property="og:type" content="website">', '<meta property="og:locale" content="pt_BR">',
+    '<meta property="og:site_name" content="Loja Exemplo">', '<meta property="og:url" content="https://loja-exemplo.com.br/vip">',
+    '<meta name="twitter:card" content="summary_large_image">',
+  ]) assert.ok(html.includes(marca), marca);
+  assert.equal(html.includes("article:"), false);
+  const vazia = pagina({ marca: lerMarca(null) }, { busca: { ...BUSCA, descricao: "" } });
+  assert.equal(/og:(?:site_name|url|image|description)|twitter:card|content=""/.test(vazia), false);
+  const hostil = pagina({ marca: lerMarca({ nome: HOSTIL }) });
+  assert.deepEqual(problemasDoHtml(hostil), []);
+});
+
 test("vídeo: player ou arquivo, nunca tocando sozinho", () => {
   assert.match(pagina(conteudo({ video: "https://youtu.be/dQw4w9WgXcQ" })), /<iframe class="mt-v" src="https:\/\/www\.youtube-nocookie\.com\/embed\/dQw4w9WgXcQ\?rel=0"/);
   const arquivo = pagina(conteudo({ video: "https://loja-exemplo.com.br/v.mp4" }));

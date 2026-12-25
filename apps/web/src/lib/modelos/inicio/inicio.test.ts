@@ -192,9 +192,23 @@ test("blog só com artigo publicado", () => {
 test("dado estruturado Store e FAQPage, sem deixar texto fechar o script", () => {
   const html = desenhar({ conteudo: { ...TUDO, perguntas: [{ pergunta: "</script><b>?", resposta: "Sim" }] } });
   const blocos = [...html.matchAll(/<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]!) as Record<string, unknown>);
-  assert.deepEqual(blocos.map((b) => b["@type"]), ["Store", "FAQPage"]);
+  assert.deepEqual(blocos.map((b) => b["@type"]), ["Store", "WebSite", "FAQPage"]);
   assert.equal(blocos[0]!.name, "Loja Exemplo");
   assert.ok(!html.includes("</script><b>?"));
+});
+
+test("busca: o nome do site e a loja no endereço da própria página, com logo e foto que o robô pode abrir", () => {
+  const dados = (o: Opcoes) => modeloInicio.dadosDaBusca!(contexto(o)) as Record<string, unknown>[];
+  const comFotos = { conteudo: { ...TUDO, foto_capa: { midia: "abc", alt: "Loja" } }, marca: { ...marca, logo: "logo_1" } };
+  const [loja, site] = dados(comFotos);
+  assert.deepEqual(site, {
+    "@context": "https://schema.org", "@type": "WebSite", url: "https://loja-exemplo.com.br/", name: "Loja Exemplo", inLanguage: "pt-BR",
+    publisher: { "@id": "https://loja-exemplo.com.br/#loja" },
+  });
+  assert.equal(loja!["@id"], "https://loja-exemplo.com.br/#loja");
+  assert.equal(loja!.logo, "https://loja-exemplo.com.br/_next/image?url=%2Fapi%2Fp%2Fmedia%2Flogo_1&w=384&q=75");
+  assert.equal(loja!.image, "https://loja-exemplo.com.br/_next/image?url=%2Fapi%2Fp%2Fmedia%2Fabc&w=1200&q=75");
+  assert.deepEqual(dados({ marca: lerMarca(null), escondidas: ["perguntas"] }).map((b) => b["@type"]), ["Store"], "site sem nome não se anuncia");
 });
 
 test("busca: título e descrição dos campos da chamada", () => {

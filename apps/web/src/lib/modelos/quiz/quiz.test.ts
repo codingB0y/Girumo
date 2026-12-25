@@ -482,14 +482,14 @@ test("quiz publicado antes (sem chave, so_para, teto ou até) sai como antes", (
 // --- quiz por resposta: sem os campos novos, nada muda ------------------------------------------------------------
 
 const RETRATO = [
-  "f2aed771ca72fe3aa035a5cdde5619c41ce7d6c5f4c11db1e66e8c80ecb10631",
-  "92a0af4216fc08b381dbfccd5144eb708d64b43d3fd4319b1221067f517f4171",
-  "46a4bb515c24537c1271f44ca17940d86b5e193f70bb3a14c5e324fbf8d2858a",
-  "b00bd19db57d3b6f18e765df97e2476411082c5a4efcfca7e291d3b09bbce448",
-  "75d1dd7437799a5d0c8886c68f571b1a2b74a37eebf0e7135e5ba94e48dbeb48",
+  "5793e69611d73062b692b6ddfddc4440c8fb44cb251452199cb2fe77a5283444",
+  "00e31cbee475ab507f19a1f01a6804cd29be081e06d40ecf9e8dd47ede12858a",
+  "fd553b28c6c8db12a4cf09418dd71a48aa755b034aa16e73d68156b3c7d8639a",
+  "f3cd19ab64014da7714965e98c3d9724ea4c13b4ed671f16ae7e266b205835da",
+  "fbf7dcabb6d99a93e01cbb562ea83927f8b02f27584fc91fb30b01d8d7843851",
 ];
 
-/** O corpo do exemplo (sem <script> nem <style>) nos caminhos que o resultado tem. */
+/** O corpo do exemplo (sem <script> nem <style>) nos caminhos que o resultado tem. O <head> é de `render.ts`, e muda sem o quiz. */
 function retrato(): string[] {
   const comVideo = [produto("11", 480, { vitrine: { ...TRES[0].vitrine, video: "https://loja-exemplo.com.br/kit.mp4" } }), TRES[1], TRES[2]];
   return [
@@ -498,7 +498,7 @@ function retrato(): string[] {
     pagina(comProdutos(), TRES, "publica", [], VENDA),
     pagina(comProdutos(), comVideo, "publica", [], VENDA),
     pagina({ ...comProdutos(), res_economia: "Poupa {economia} (base {base_pecas})" }, [produto("11", 480, { temEstoque: false }), TRES[1], TRES[2]]),
-  ].map(({ html }) => createHash("sha256").update(html).digest("hex"));
+  ].map(({ html }) => createHash("sha256").update(html.slice(html.indexOf("<body>"))).digest("hex"));
 }
 
 test("quiz sem os campos novos rende o mesmo HTML, byte a byte", () => {

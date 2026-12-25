@@ -39,6 +39,27 @@ test("a data escrita na página manda; sem ela, o primeiro dia no ar; sem ele, o
   assert.equal(datasDoArtigo({ data: "", primeira: null, publicadaEm: null }), null);
 });
 
+test("artigo que veio de outro site: ir ao ar aqui não é mudança; publicar de novo é", () => {
+  const primeira = "2026-11-20T10:00:00.000Z";
+  const datas = (publicadaEm: string, o: { data?: string; atualizado?: string } = {}) =>
+    datasDoArtigo({ data: o.data ?? "29/10/2026", atualizado: o.atualizado, primeira, publicadaEm });
+  const veioEm = "2026-10-29T12:00:00-03:00";
+  // O `publicado_em` é do servidor e a data da versão, do banco: segundos de diferença.
+  assert.deepEqual(datas("2026-11-20T10:00:02.500Z"), { publicadoEm: veioEm, atualizadoEm: veioEm });
+  assert.deepEqual(datas("2026-11-25T09:00:00.000Z"), { publicadoEm: veioEm, atualizadoEm: "2026-11-25T09:00:00.000Z" });
+  assert.deepEqual(datas("2026-11-20T10:00:02.500Z", { data: "" }), { publicadoEm: primeira, atualizadoEm: primeira });
+});
+
+test("a data da última mudança, escrita na página: vale a mais nova, e nunca uma do futuro", () => {
+  const primeira = "2026-11-20T10:00:00.000Z";
+  const estreia = "2026-11-20T10:00:02.000Z";
+  const mudou = (atualizado: string, publicadaEm = estreia) =>
+    datasDoArtigo({ data: "29/10/2026", atualizado, primeira, publicadaEm })?.atualizadoEm;
+  assert.equal(mudou("12/11/2026"), "2026-11-12T12:00:00-03:00");
+  assert.equal(mudou("12/11/2026", "2026-11-25T09:00:00.000Z"), "2026-11-25T09:00:00.000Z");
+  for (const ruim of ["", "ontem", "01/01/2026", "21/11/2026"]) assert.equal(mudou(ruim), "2026-10-29T12:00:00-03:00", ruim);
+});
+
 test("o dia é o de São Paulo", () => {
   assert.equal(diaPorExtenso("2026-11-01T01:00:00Z"), "31 de outubro de 2026");
   assert.equal(diaDoCalendario("2026-11-01T01:00:00Z"), "2026-10-31");

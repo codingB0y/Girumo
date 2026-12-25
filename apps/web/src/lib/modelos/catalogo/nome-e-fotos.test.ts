@@ -55,6 +55,9 @@ test("dado estruturado e compartilhamento: endereço absoluto, também da foto p
   assert.equal(enderecoDaFoto("https://loja-exemplo.com.br/a.jpg"), "https://loja-exemplo.com.br/a.jpg");
   assert.match(enderecoDaFoto(`/api/p/media/${ID}`)!, /^https?:\/\/[^/]+\/_next\/image\?url=%2Fapi%2Fp%2Fmedia%2F.+&w=1200/);
   assert.equal(enderecoDaFoto("javascript:alert(1)"), null);
+  // Na página da loja, o host é o dela.
+  assert.match(enderecoDaFoto(`/api/p/media/${ID}`, "https://loja-exemplo.com.br/produto/kit")!, /^https:\/\/loja-exemplo\.com\.br\/_next\/image\?/);
+  assert.equal(enderecoDaFoto("https://fotos.test/a.jpg", "https://loja-exemplo.com.br/"), "https://fotos.test/a.jpg");
 });
 
 test("um tamanho só na página: o cartão com nome próprio diz qual é", () => {

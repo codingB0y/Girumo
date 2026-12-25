@@ -739,7 +739,7 @@ export const modeloProduto: Modelo = {
   dadosDaBusca(c) {
     const p = produtoDaPagina(c);
     if (!p || p.exemplo) return [];
-    const imagem = enderecoDaFoto(p.cartao.fotos[0]?.url);
+    const imagem = enderecoDaFoto(p.cartao.fotos[0]?.url, c.url);
     const unico = p.skus.length === 1;
     const descricao = resumo(p, p.marcado);
     return [{

@@ -146,7 +146,8 @@ function comoSeLe(modelo: Modelo, chave: string, frases: readonly string[], marc
   return { frases: lidas, ...(semDado.length ? { semDado } : {}) };
 }
 
-/** O campo `data` do artigo, escrito à mão: tem de ser um dia que existe e que já chegou. */
+/** As datas do artigo, escritas à mão: cada uma tem de ser um dia que existe e que já chegou. */
+const DATAS_DO_ARTIGO: readonly string[] = ["data", "atualizado"];
 function problemaNaData(valor: unknown): string | null {
   if (typeof valor !== "string" || !valor.trim()) return null;
   const data = dataDoCampo(valor);
@@ -191,7 +192,7 @@ export function faltaParaPublicar(o: Destinos & {
           : semNumero
             ? "Cadastre o WhatsApp da loja."
             : semDestino(campo, valor, o);
-      const data = o.modelo.id === "artigo" && campo.id === "data" ? problemaNaData(valor) : null;
+      const data = o.modelo.id === "artigo" && DATAS_DO_ARTIGO.includes(campo.id) ? problemaNaData(valor) : null;
       if (pendente) naOrdem.push(pendente);
       else if (data) naOrdem.push({ parte, campo: caminho, nome: campo.nome, motivo: "invalido", aviso: data });
       else if (aviso) naOrdem.push({ parte, campo: caminho, nome: campo.nome, motivo: "sem_destino", aviso });

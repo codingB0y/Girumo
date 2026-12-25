@@ -198,6 +198,17 @@ test("busca padrão do quiz: título e texto da abertura", () => {
   assert.deepEqual([b.titulo, b.descricao], ["Qual é o seu kit?", "Responda e veja."]);
 });
 
+test("datas do artigo: dia que não existe ou que não chegou trava, na publicação e na última mudança", () => {
+  const { modelo } = MODELOS_PRONTOS.artigo!;
+  const falta = (conteudo: Conteudo) =>
+    faltaParaPublicar({
+      ...entrada, modelo, confirmadas: [], conteudo: { titulo: "Um", texto: "Resumo", corpo: [{ tipo: "paragrafo", texto: "oi" }], ...conteudo },
+    }).map((f) => `${f.campo}:${f.motivo}`);
+  assert.deepEqual(falta({ data: "29/10/2025", atualizado: "31/10/2025" }), []);
+  assert.deepEqual(falta({ data: "31/02/2025", atualizado: "ontem" }), ["data:invalido", "atualizado:invalido"]);
+  assert.deepEqual(falta({ atualizado: "01/01/2999" }), ["atualizado:invalido"]);
+});
+
 test("quiz sem WhatsApp da loja não publica: o botão do resultado sumiria", () => {
   const de = (marca: typeof MARCA) =>
     faltaParaPublicar({ ...entrada, modelo: modeloQuiz, conteudo: modeloQuiz.exemplo, confirmadas: [], marca })

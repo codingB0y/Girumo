@@ -16,6 +16,10 @@ export const PARTES_DO_ARTIGO: readonly Parte[] = [
       { id: "capa", nome: "Foto de capa", tipo: "foto", proporcao: [4, 3], minimo: [1200, 900], ...opcional },
       texto("autor", "Quem escreveu", 60, opcional),
       texto("data", "Data de publicação", 10, { ajuda: "dd/mm/aaaa. Em branco, vale o dia em que o artigo foi ao ar.", ...opcional }),
+      texto("atualizado", "Data da última mudança", 10, {
+        ajuda: "dd/mm/aaaa. Só para artigo que veio de outro site; quem lê é o Google. Em branco, vale o dia em que você mudou o texto aqui.",
+        ...opcional,
+      }),
     ],
   },
   {

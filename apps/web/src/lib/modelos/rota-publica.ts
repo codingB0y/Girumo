@@ -23,6 +23,7 @@ import { comHexMaiusculo } from "./enderecos-antigos";
 import type { AjustesDaLoja, MapaDoSite, PaginaLida } from "./leitura";
 import { modeloLoja } from "./loja";
 import { lerMarca } from "./marca";
+import { textoCru } from "./partes";
 import { buscaDoProduto } from "./produto/busca";
 import { buscaPadrao } from "./publicar";
 import { conteudoNaVersao, modeloPronto } from "./registro";
@@ -204,9 +205,9 @@ export function urlDaPagina(lugar: Lugar, host: string, caminho: string): string
   return new URL(enderecoNoLugar(lugar, caminho), base).href;
 }
 
-/** O que a loja não escreveu sai do conteúdo da página. */
+/** O que a loja não escreveu sai do conteúdo da página. A foto sai no endereço da própria página (`url`). */
 function lerBusca(
-  bruto: Record<string, unknown>, modelo: Modelo, conteudo: Conteudo, marca: Marca, escondidas: readonly string[],
+  bruto: Record<string, unknown>, modelo: Modelo, conteudo: Conteudo, marca: Marca, escondidas: readonly string[], url: string,
 ): Busca {
   const linha = (v: unknown, max: number) => (typeof v === "string" ? trocarLoja(v.trim(), marca).slice(0, max) : "");
   const padrao = buscaPadrao({ modelo, conteudo, marca, escondidas });
@@ -214,7 +215,7 @@ function lerBusca(
   return {
     titulo: linha(bruto.titulo, 120) || padrao.titulo,
     descricao: linha(bruto.descricao, 300) || padrao.descricao,
-    imagem: imagem ? `${getPublicSiteUrl()}${imagem}` : null,
+    imagem: imagem ? new URL(imagem, url).href : null,
     // `seo.indexar` só vale no domínio do site: quem sabe é `naBusca`.
     indexar: false,
     canonica: null,
@@ -412,15 +413,20 @@ export async function pagina(req: Request, loja: Loja, caminho: string, p: Pagin
   // Sem o catálogo inteiro, os das prateleiras são lidos à parte: junto de `produtos` eles mudariam os parecidos.
   const produtosDaLoja = lojaNoAr && !pronto.modelo.catalogoInteiro ? await lerDasPrateleiras(loja.tenantId, lojaNoAr, deps) : undefined;
   const url = urlDaPagina(loja.lugar, req.headers.get("host") ?? "", caminho);
-  const data = pronto.modelo.blog === "artigo" ? conteudoSeguro(pronto.modelo, conteudo).data : null;
+  const doArtigo = pronto.modelo.blog === "artigo" ? conteudoSeguro(pronto.modelo, conteudo) : null;
   const contexto = montarContexto({
     mapa: { ...loja.mapa, produto: paginaDeProdutoDaLoja(loja.mapa, deps.modelo) },
-    ...(doBlog ? { artigos: doBlog.artigos, moldura: doBlog.moldura, url } : {}),
-    ...(pronto.modelo.comData ? { url } : {}),
+    url,
+    ...(doBlog ? { artigos: doBlog.artigos, moldura: doBlog.moldura } : {}),
     loja: lojaNoAr,
     produtosDaLoja,
-    ...(pronto.modelo.blog === "artigo"
-      ? { datas: datasDoArtigo({ data: typeof data === "string" ? data : "", primeira: p.busca.publicado_em, publicadaEm: p.publicadaEm ?? null }) }
+    ...(doArtigo
+      ? {
+          datas: datasDoArtigo({
+            data: textoCru(doArtigo, "data"), atualizado: textoCru(doArtigo, "atualizado"),
+            primeira: p.busca.publicado_em, publicadaEm: p.publicadaEm ?? null,
+          }),
+        }
       : {}),
     ...(pronto.modelo.comData && p.publicadaEm ? { datas: { publicadoEm: p.publicadaEm, atualizadoEm: p.publicadaEm } } : {}),
     modelo: pronto.modelo,
@@ -439,7 +445,7 @@ export async function pagina(req: Request, loja: Loja, caminho: string, p: Pagin
     caminho: daPagina,
   });
   let busca = naBusca(
-    lerBusca(p.busca, pronto.modelo, contexto.conteudo, loja.marca, p.publicada.escondidas), p.busca, loja, caminho,
+    lerBusca(p.busca, pronto.modelo, contexto.conteudo, loja.marca, p.publicada.escondidas, url), p.busca, loja, caminho,
   );
   if (lido.busca) {
     const doFilho = lido.busca({ ...busca, canonica: url }, contexto, p.busca);
