@@ -74,6 +74,7 @@ function montar(muda: Partial<DepsDoColetor> = {}) {
     },
     enderecosDaLoja: anotar("enderecos", { dominios: DOMINIOS, checkout: SITE.checkout }),
     formulariosLigados: anotar("formularios", ["loja-exemplo.com.br/contato"]),
+    navegadorPelaChave: anotar("navegador", { resposta: "sem_resposta", versao: null, pessoaId: null } as Awaited<ReturnType<DepsDoColetor["navegadorPelaChave"]>>),
     gravarPacote: anotar("gravarPacote", { visitaId: "v1", visitanteId: "g1", pessoaId: null } as Awaited<ReturnType<DepsDoColetor["gravarPacote"]>>),
     respostaDoVisitante: anotar("resposta", "sem_resposta" as Awaited<ReturnType<DepsDoColetor["respostaDoVisitante"]>>),
     identificar: anotar("identificar", "p1" as string | null),
@@ -210,6 +211,36 @@ test("os tetos: 60 por minuto por IP e loja, 3.000 por loja; contato, 6 por IP",
   assert.equal(c.achar("limitar")[0][2], 6);
   const ids = [...m.achar("limitar"), ...c.achar("limitar")].map(([, id]) => id);
   assert.equal(new Set(ids).size, ids.length);
+});
+
+test("visitante novo: 40 por IP e loja a cada meia hora; o que passa disso não é gravado, e o conhecido não gasta", async () => {
+  const novo = { navegadorPelaChave: async () => null };
+  const m = montar(novo);
+  await receberPacote(pedido(PACOTE), m.deps);
+  await m.fim();
+  const [, id, max, janela] = m.achar("limitar")[2];
+  assert.deepEqual([max, janela], [40, 30 * 60_000]);
+  assert.match(String(id), new RegExp(`:${SITE.tenantId}:`));
+  assert.ok(!String(id).includes(IP) && !String(id).includes(G), "IP só em hash, e um balde para todos os visitantes do IP");
+  assert.equal(m.achar("gravarPacote").length, 1);
+
+  const cheio = { limitar: async (balde: string) => balde.startsWith("jornada-novo-ip:") };
+  const recusado = montar({ ...novo, ...cheio });
+  await vazia(await receberPacote(pedido(PACOTE), recusado.deps));
+  await recusado.fim();
+  assert.equal(recusado.achar("gravarPacote").length, 0);
+
+  const conhecido = montar(cheio);
+  await receberPacote(pedido(PACOTE), conhecido.deps);
+  await conhecido.fim();
+  assert.equal(conhecido.achar("gravarPacote").length, 1, "quem o banco já conhece passa com o teto cheio");
+
+  // Pacote sem evento de endereço da loja não vira visita, nem gasta o teto.
+  const deFora = montar(novo);
+  await receberPacote(pedido({ ...PACOTE, e: [{ ...EVENTO, h: "outra-loja.com.br" }] }), deFora.deps);
+  await deFora.fim();
+  assert.equal(deFora.achar("limitar").length, 2);
+  assert.equal(deFora.achar("gravarPacote").length, 0);
 });
 
 async function gravado(corpo: unknown, headers: Record<string, string | null> = {}): Promise<CorpoDaIngestao | null> {
