@@ -284,12 +284,14 @@ export const CSS =
   ".hero-c .hc-buy{grid-area:buy;padding:11px 14px;font-size:14.5px;box-shadow:0 6px 16px rgb(233 139 43 / .35)}" +
   ".hc-kit .selo{position:absolute;right:14px;top:-11px;white-space:nowrap;background:var(--laranja);color:var(--tinta-btn);font-size:10px;font-weight:900;letter-spacing:.1em;text-transform:uppercase;border-radius:999px;padding:5px 10px;box-shadow:0 4px 10px oklch(0 0 0 / .2)}" +
   ".hc-sob{margin-top:12px;font-size:12.5px;line-height:1.4;color:var(--tinta-2)}" +
-  ".hc-lista .gf:not([hidden]){gap:8px;margin-top:16px;padding:13px 14px 14px;border-radius:14px;background:#fff;color:var(--tinta);box-shadow:0 0 0 1px rgb(22 48 79 / .14)}" +
+  ".hc-lista .gf:not([hidden]){gap:8px;margin-top:16px;padding:13px 14px 14px;border-radius:14px;background:var(--branco,var(--marca-fundo));color:var(--tinta);box-shadow:0 0 0 1px color-mix(in srgb,var(--tinta) 14%,transparent)}" +
   ".hc-lista .gf label{font-size:15.5px;font-weight:800;line-height:1.2}" +
   ".hc-lista .gf input,.hc-lista .gf button,.hc-lista .gf select{min-height:48px;border:2px solid rgb(22 48 79 / .22);border-radius:12px;background:#fff;font-size:17px;font-weight:600}" +
   ".hc-lista .gf button{padding:0 18px;border:0;background:var(--azul);color:var(--marca-sobre-principal);font-size:15.5px;font-weight:800}" +
   ".hc-lista .gf input,.hc-lista .gf select{padding:0 13px}" +
-  ".hc-lista .gf-resultado{font-size:14px;line-height:1.4}" +
+  ".hc-lista .gf-resultado:not(:empty),.hc-lista .gf-erro:not(:empty){margin-top:1px;font-size:13.5px;line-height:1.4}" +
+  // No claro, o fundo da lista é o risco entre as linhas.
+  ".hc-lista .gf ul{background:color-mix(in srgb,var(--tinta) 14%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--tinta) 14%,transparent)}" +
   // Vazias, as linhas de aviso saem da grade (o espaço entre linhas contava duas vezes) sem sair do leitor de tela.
   ".hc-lista .gf-erro:empty,.hc-lista .gf-resultado:empty{position:absolute}" +
   "@media (min-width:860px){.hero-c{padding-block:40px 56px}" +

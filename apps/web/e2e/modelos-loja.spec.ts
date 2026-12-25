@@ -199,7 +199,7 @@ test("produto com tamanhos: o escolhido é o que vai no link; o esgotado não se
 });
 
 test("sacola: abre com o foco preso, o frete visível, o tamanho escolhido no pagamento, e devolve o foco ao cartão", async ({ page }) => {
-  await page.route("**/api/p/site/frete", (r) => r.fulfill({ json: { opcoes: [{ nome: "Correios", preco: 19.9, prazo: "5 dias" }] } }));
+  await page.route("**/api/p/site/frete", (r) => r.fulfill({ json: { opcoes: [{ nome: "Correios", preco: 19.9, prazo: "5 dias" }, { nome: "Motoboy", preco: 30, prazo: "Entre 3 e 5 dias" }] } }));
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto(PAGINA);
   const abre = cartao(page, "Camiseta Listrada").getByRole("button", { name: /Escolher o tamanho/ });
@@ -214,6 +214,13 @@ test("sacola: abre com o foco preso, o frete visível, o tamanho escolhido no pa
   await frete.getByRole("button", { name: "Calcular" }).click();
   await expect(frete).toContainText("19,90");
   await expect(frete).toContainText("Entrega em 5 dias");
+  // O texto livre sai como veio, e o campo tem o contorno fino na cor da borda.
+  await expect(frete.locator(".gf-opcao small").last()).toHaveText("Entre 3 e 5 dias");
+  const campoDoCep = frete.getByLabel("Para onde vai a entrega?");
+  await campoDoCep.focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(campoDoCep).toHaveCSS("outline-width", "2px");
   for (const tecla of ["Tab", "Shift+Tab"]) {
     for (let i = 0; i < 16; i++) {
       await page.keyboard.press(tecla);
