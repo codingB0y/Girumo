@@ -46,7 +46,7 @@ function html(modelo: Modelo, e: Entrada = {}): string {
   );
 }
 /** O corpo sem `<style>` e sem `<script>`. */
-const corpo = (modelo: Modelo, e: Entrada = {}) => html(modelo, e).split("<body>")[1]!.split("<script")[0]!;
+const corpo = (modelo: Modelo, e: Entrada = {}) => html(modelo, e).split("<body>")[1]!.replace(/<script\b[\s\S]*?<\/script>/g, "");
 const limpo = (h: string) => h.replace(/&nbsp;|\u00a0/g, " ");
 const bilhete = (h: string) => /<div class="bilhete[^"]*" data-parte="brinde">[\s\S]*?<\/div>/.exec(h)?.[0] ?? "";
 const atributo = (h: string) =>

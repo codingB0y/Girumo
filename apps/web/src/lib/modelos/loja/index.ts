@@ -29,6 +29,7 @@ import { EXEMPLO } from "./exemplo";
 import { ICONE_DA_SACOLA, ICONES_DA_LISTA } from "./icones";
 import { ID_DA_PRINCIPAL, PRATELEIRAS_MAX, prateleirasEscritas } from "./prateleiras";
 import { SCRIPT } from "./script";
+import { CSS_DO_VISTO, idDoCartao, PARTE_DO_VISTO, SCRIPT_DO_CARTAO, temTira, tiraDoVisto } from "./visto";
 
 const PERGUNTAS_MAX = 12;
 const ESTILOS: Readonly<Record<string, string>> = { claro: "", branco: " branca", escuro: " painel", azul: " painel azul" };
@@ -320,8 +321,10 @@ function cartaoDo(c: ContextoDaPagina, i: Item): string {
   const idades = escapeHtml(p.vitrine.idades ?? "");
   const linhas = [quantidade, idades].filter(Boolean).map((t) => `<span>${t}</span>`).join("<br>");
   const ver = texto(c.conteudo, "botao_ver");
+  // Com a tira do último visto, o cartão diz de quem é: é por isto que a tira guarda e volta.
+  const visto = temTira(c) && p.temEstoque ? `<span class="vc" id="${idDoCartao(n)}" data-visto-slug="${escapeHtml(p.slug)}"></span>` : "";
   return (
-    `<li class="cartao">${topo}<i class="fio" aria-hidden="true"></i><div class="tag">${selo}<h3>${nome}</h3>${linhas ? `<p class="qtd">${linhas}</p>` : ""}${preco(c, p, extra)}</div>` +
+    `<li class="cartao">${visto}${topo}<i class="fio" aria-hidden="true"></i><div class="tag">${selo}<h3>${nome}</h3>${linhas ? `<p class="qtd">${linhas}</p>` : ""}${preco(c, p, extra)}</div>` +
     `${botoesDoCartao(c, i)}${ver ? ancora(c, { tipo: "produto", slug: p.slug }, { classe: "ver" }, ver) : ""}</li>`
   );
 }
@@ -501,6 +504,7 @@ export const modeloLoja: Modelo = {
         campo("mensagem_geral", "Mensagem desses botões", 200),
       ],
     },
+    PARTE_DO_VISTO,
     {
       id: "destaques", nome: "Destaques", podeEsconder: true,
       campos: [
@@ -656,8 +660,8 @@ export const modeloLoja: Modelo = {
     PARTE_DA_GAVETA,
   ],
   exemplo: EXEMPLO,
-  css: CSS + CSS_DA_SACOLA + CSS_DA_GAVETA_COMPLETA,
-  script: `${SCRIPT_DA_SACOLA};${SCRIPT_DA_GAVETA};${SCRIPT}`,
+  css: CSS + CSS_DA_SACOLA + CSS_DA_GAVETA_COMPLETA + CSS_DO_VISTO,
+  script: `${SCRIPT_DA_SACOLA};${SCRIPT_DA_GAVETA};${SCRIPT};${SCRIPT_DO_CARTAO}`,
   corpo(c) {
     const conta = { n: 0 };
     const principais = c.escondidas.includes("destaque") ? [] : montar(produtosDoCampo(c, "destaque_produtos"), conta);
@@ -706,7 +710,7 @@ export const modeloLoja: Modelo = {
     const janelas = [...principais, ...daPrateleira].map((i) => janelasDo(c, i)).join("") + recados.janela + loja.janela;
     const gaveta = !vende ? "" : gavetaCompleta(c);
     const pagina =
-      SIMBOLOS + avisos(c) + topo(c, ancoras) + '<main id="topo">' + destaques(c, trocas, ancoras, perguntas) + principal + bolhas(c, prateleiras) + (vende ? bilhete(c) : "") +
+      SIMBOLOS + avisos(c) + topo(c, ancoras) + '<main id="topo">' + tiraDoVisto(c, [...principais, ...daPrateleira]) + destaques(c, trocas, ancoras, perguntas) + principal + bolhas(c, prateleiras) + (vende ? bilhete(c) : "") +
       secoes.join("") + loja.html + perguntas + "</main>" + rodape(c, trocas) + janelas + gaveta;
     const cores = [c.marca.cores.principal && "cor-p", c.marca.cores.destaque && "cor-d", (c.marca.cores.fundo || c.marca.cores.texto) && "cor-f"].filter(Boolean).join(" ");
     return cores ? `<div class="pg ${cores}">${pagina}</div>` : pagina;

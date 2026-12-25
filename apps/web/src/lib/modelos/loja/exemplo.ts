@@ -30,6 +30,8 @@ export const EXEMPLO: Conteudo = {
   envio_botao: "Ver como funciona",
   envio_pergunta: "2",
 
+  visto_olho: "Você estava vendo",
+  visto_botao: "Continuar",
   destaque_olho: "Escolhidos da casa",
   destaque_titulo: "Os queridinhos",
   destaque_menu: "Os queridinhos",
