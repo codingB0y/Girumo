@@ -281,4 +281,54 @@ test.describe("páginas-modelo: galeria e editor", () => {
     await expect(page.getByRole("button", { name: "Publicar mudanças" })).toBeVisible();
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   });
+
+  test("tirar do Google: pelo teclado, com alvo de 44px, e salva junto com a busca", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await interceptar(page, { publicada: true });
+    let corpo: unknown;
+    await page.route(`**/api/site/paginas/${ID}/busca`, (rota) => {
+      corpo = rota.request().postDataJSON();
+      return rota.fulfill({ json: { rev: 2 } });
+    });
+    await abrirEditor(page);
+    const chave = page.getByRole("switch", { name: "Aparecer no Google" });
+    await expect(chave).toBeChecked();
+    await expect(chave).toHaveAccessibleDescription("Só aparecem na busca as páginas no domínio próprio da sua loja.");
+
+    // O alvo vai 8px além do desenho, em cima e embaixo.
+    await chave.scrollIntoViewIfNeeded();
+    const caixa = (await chave.boundingBox())!;
+    for (const y of [caixa.y - 8, caixa.y + caixa.height + 8]) {
+      expect(await page.evaluate(([x, alto]) => document.elementFromPoint(x, alto)?.id, [caixa.x + caixa.width / 2, y])).toBe("modelo-busca-aparecer");
+    }
+
+    await chave.press("Space");
+    await expect(chave).not.toBeChecked();
+    await page.getByRole("button", { name: "Salvar", exact: true }).click();
+    await expect.poll(() => corpo).toMatchObject({ rev: 1, aparecer: false });
+    await expect(page.getByText("Salvo.", { exact: true })).toBeVisible();
+    await expect(chave).not.toBeChecked();
+    await expect(page.getByRole("button", { name: "Salvar", exact: true })).toBeDisabled();
+    await semErroDeRuntime(page);
+  });
+
+  test("a lista diz qual página está fora do Google", async ({ page }) => {
+    await interceptar(page);
+    const linha = { modelo: "grupo-vip", situacao: "no_ar", atualizadaEm: "2026-12-01T12:00:00Z" };
+    await page.route("**/api/site", (rota) =>
+      rota.fulfill({
+        json: {
+          modelos: [],
+          paginas: [
+            { ...linha, id: ID, caminho: "/so-anuncio", nome: "Página de anúncio", foraDoGoogle: true },
+            { ...linha, id: "44444444-4444-4444-8444-444444444444", caminho: "/grupo-vip", nome: "Página aberta" },
+          ],
+        },
+      }),
+    );
+    await page.goto("/painel/pages");
+    await expect(page.getByRole("article").filter({ hasText: "Página de anúncio" })).toContainText("Fora do Google", { timeout: 30_000 });
+    await expect(page.getByRole("article").filter({ hasText: "Página aberta" })).not.toContainText("Fora do Google");
+    await semErroDeRuntime(page);
+  });
 });
