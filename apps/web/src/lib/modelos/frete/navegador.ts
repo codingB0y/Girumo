@@ -4,12 +4,12 @@
  *
  * - O CEP fica só na memória desta página: nem armazenamento, nem endereço, nem evento. Vai no corpo do `POST`.
  * - Nunca mexe no botão de pagar nem no valor dele. Sem resposta boa, "O frete aparece na tela de pagamento".
- * - No bloco da página (`data-frete-sku`) saem as três mais baratas; a gaveta mostra todas.
+ * - No bloco da página (`data-frete-sku`) saem as três entregas mais baratas e a retirada; a gaveta mostra todas.
  * - O preço vale para aqueles itens: mudou, apaga na hora e refaz; resposta atrasada é jogada fora.
  */
 import type { ItemGuardado } from "../sacola/guardada";
 
-type Opcao = { nome: string; preco: number; prazo: string | null };
+type Opcao = { nome: string; preco: number; prazo: string | null; retirada?: boolean };
 
 const ESPERA_MS = 8000;
 const NO_PAGAMENTO = "O frete aparece na tela de pagamento, antes de você pagar.";
@@ -84,23 +84,27 @@ export function calculoDeFrete(onde: HTMLElement, itens: () => ItemGuardado[], p
       resultado.textContent = opcoes ? NO_PAGAMENTO : FALHOU;
       return;
     }
+    const entregas = opcoes.filter((o) => !o.retirada);
     const lista = criar("ul", {});
-    (naPagina ? [...opcoes].sort((a, b) => a.preco - b.preco).slice(0, 3) : opcoes).forEach((o) => {
+    (naPagina ? [...entregas].sort((a, b) => a.preco - b.preco).slice(0, 3).concat(opcoes.filter((o) => o.retirada)) : opcoes).forEach((o) => {
       const valor = o.preco ? o.preco.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) : "Grátis";
       const nome = criar("span", {}, o.nome);
       // Só o número de dias ganha a frase (sem "úteis": a resposta não diz); o texto livre sai como veio.
-      if (o.prazo) nome.append(criar("small", {}, /^\d+ dias?$/.test(o.prazo) ? `Chega em até ${o.prazo}` : o.prazo));
+      if (o.prazo) nome.append(criar("small", {}, !o.retirada && /^\d+ dias?$/.test(o.prazo) ? `Chega em até ${o.prazo}` : o.prazo));
       const item = criar("li", {});
       item.append(nome, criar("strong", {}, valor));
       lista.append(item);
     });
-    if (naPagina) resultado.append(criar("p", { class: "gf-frase" }, "Você escolhe a entrega na hora de pagar."));
+    const frase = !entregas.length ? NO_PAGAMENTO : naPagina ? "Você escolhe a entrega na hora de pagar." : "";
+    if (frase) resultado.append(criar("p", { class: "gf-frase" }, frase));
     resultado.append(lista);
+    // O evento leva a entrega mais barata; só com a retirada, não há o que contar.
+    if (!entregas.length) return;
     const agora = `${de}|${JSON.stringify(opcoes)}`;
     if (agora === contado) return;
     contado = agora;
     const g = (window as unknown as { Girumo?: { evento(nome: string, dados: { valor: number }): void } }).Girumo;
-    g?.evento("frete", { valor: Math.min(...opcoes.map((o) => o.preco)) });
+    g?.evento("frete", { valor: Math.min(...entregas.map((o) => o.preco)) });
   }
 
   function ver(): void {

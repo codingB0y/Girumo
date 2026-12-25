@@ -116,7 +116,8 @@ const SO_DAS_CONTAS = `
 .gs.gs-c .gf-linha input:focus-visible{outline:2px solid var(--azul);outline-offset:0}
 .gs.gs-c .gf button{flex:none;height:48px;border-radius:12px}
 .gs-c .gf .gf-erro:not(:empty),.gs-c .gf-resultado:not(:empty){margin-top:8px;font-size:13.5px;font-weight:400;color:var(--tinta-2)}
-.gs-c .gf-resultado ul{display:none}
+.gs-c .gf-resultado ul,.gs-c .gf-resultado p{display:none}
+.gs-c .gf-so{font-size:13.5px;font-weight:400;color:var(--tinta-2)}
 .gs-c .gf-opcoes{margin:12px 0 0;padding:0;border:0;min-width:0}
 .gs-c .gf-opcao{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;margin:0 0 8px;padding:12px;border:2px solid var(--fio);border-radius:12px;cursor:pointer;font-size:14.5px;font-weight:600}
 .gs-c .gf-opcao:has(input:checked){border-color:var(--azul);background:color-mix(in srgb,var(--azul) 6%,transparent)}
@@ -390,19 +391,22 @@ export const SCRIPT_DA_GAVETA = `(function () {
         radio.name = "gs-entrega";
         radio.checked = i === escolha;
         radio.addEventListener("change", function () { escolha = i; somar(); });
-        if (o.prazo) texto.appendChild(el("small", "", /^\\d+ dias?$/.test(o.prazo) ? t.prazo.replace("{prazo}", o.prazo) : o.prazo));
+        if (o.prazo) texto.appendChild(el("small", "", !o.retirada && /^\\d+ dias?$/.test(o.prazo) ? t.prazo.replace("{prazo}", o.prazo) : o.prazo));
         rotulo.appendChild(radio);
         rotulo.appendChild(texto);
         rotulo.appendChild(el("b", "", o.preco ? reais(o.preco) : t.gratis));
         campos.appendChild(rotulo);
       });
+      if (opcoes.every(function (o) { return o.retirada; })) campos.appendChild(el("p", "gf-so", "O frete para o seu endereço aparece no pagamento. Retirar na loja é grátis."));
       frete.appendChild(campos);
     }
   }
 
   frete.addEventListener("girumo:opcoes", function (ev) {
     opcoes = ev.detail;
-    escolha = 0;
+    // A retirada vem primeiro; a marcada é a primeira entrega (-1 = nenhuma: só há a retirada).
+    if (opcoes) opcoes = opcoes.filter(function (o) { return o.retirada; }).concat(opcoes.filter(function (o) { return !o.retirada; }));
+    escolha = opcoes ? opcoes.map(function (o) { return !!o.retirada; }).indexOf(false) : 0;
     var velhas = frete.querySelector("fieldset");
     if (velhas) frete.removeChild(velhas);
     escolhas();
