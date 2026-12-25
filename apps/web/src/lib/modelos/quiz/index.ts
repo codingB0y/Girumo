@@ -60,7 +60,7 @@ const OPCAO: Campo[] = [
 ];
 
 /** A resposta que liga um texto ou um produto a quem a deu. */
-const soPara = (nome: string, o: { opcional?: true; ajuda?: string } = {}): Campo =>
+const soPara = (nome: string, o: { opcional?: true; ajuda?: string; vazio?: string; perdida: string; junto?: string; semPar?: string }): Campo =>
   ({ id: "so_para", nome, tipo: "texto", max: 16, resposta: true, ...o });
 
 const QUANDO = [
@@ -120,8 +120,14 @@ const partes: Modelo["partes"] = [
           t("pecas", "Quantas peças vêm", 6, { opcional: true, ajuda: "Só o número. Com ele aparece o preço por peça." }),
           t("unidade", "Nome das peças", 30, { opcional: true }),
           foto("foto", "Foto do cartão nesta página", [9, 16], [480, 853], true, "Vazio: a primeira foto do produto."),
-          escolha("no_lugar", "Entra no lugar do", POSICOES, "Só para quem deu a resposta abaixo: ele passa a ser aquele produto, com os mesmos pontos e o mesmo orçamento."),
-          soPara("Para quem respondeu", { opcional: true }),
+          {
+            ...escolha("no_lugar", "Entra no lugar do", POSICOES, "Só para quem deu a resposta abaixo: ele passa a ser aquele produto, com os mesmos pontos e o mesmo orçamento."),
+            junto: "so_para", semPar: "“Para quem respondeu”. Sem os dois, este produto não entra no lugar de outro.",
+          },
+          soPara("Para quem respondeu", {
+            opcional: true, vazio: "Nenhuma resposta", perdida: "A resposta escolhida foi apagada. Por isso este produto não entra no lugar de outro.",
+            junto: "no_lugar", semPar: "“Entra no lugar do”. Sem os dois, este produto não entra no lugar de outro.",
+          }),
           t("grade_rotulo", "Quadro deste produto: rótulo", 30, { opcional: true, ajuda: "Vazio: o do resultado." }),
           t("grade_valor", "Quadro deste produto: texto", 80, { opcional: true, ajuda: "Vazio: o do resultado." }),
           t("porque", "Por que este produto: o motivo só dele", 200, { linhas: 2, opcional: true, promessa: true, ajuda: "Toma o lugar do primeiro motivo do resultado." }),
@@ -178,7 +184,7 @@ const partes: Modelo["partes"] = [
         id: "res_porque", nome: "Por que este produto", tipo: "lista", min: 0, max: 16, opcional: true,
         item: [
           t("texto", "Motivo", 200, { linhas: 2, promessa: true, ajuda: "{base} é o nome do 1º produto e {base_diferenca}, quanto a peça sai mais barata que nele." }),
-          soPara("Só para quem respondeu", { opcional: true, ajuda: "Vazio: para todos." }),
+          soPara("Só para quem respondeu", { opcional: true, ajuda: "Vazio: para todos.", perdida: "A resposta escolhida foi apagada. Por isso este motivo não aparece." }),
           escolha("quando", "Só quando", QUANDO, "Vazio: sempre."),
         ],
       },
@@ -262,7 +268,10 @@ const partes: Modelo["partes"] = [
       {
         id: "fecho_frases", nome: "Frase de fecho por resposta", tipo: "lista", min: 0, max: 8, opcional: true,
         ajuda: "Vale a primeira cuja resposta foi dada; nenhuma, a frase de cima.",
-        item: [soPara("Para quem respondeu"), t("texto", "Frase", 140, { promessa: true })],
+        item: [
+          t("texto", "Frase", 140, { promessa: true }),
+          soPara("Para quem respondeu", { vazio: "Escolha a resposta", perdida: "A resposta escolhida foi apagada. Por isso esta frase não aparece." }),
+        ],
       },
       t("fecho_zap", "Segundo botão do WhatsApp", 40, { opcional: true }),
       t("fecho_zap_mensagem", "Segundo botão: mensagem pronta", 200, { opcional: true }),

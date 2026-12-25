@@ -24,12 +24,16 @@ export type IdDoModelo = (typeof MODELOS)[number];
  */
 export type PapelDosProdutos = "compra" | "compra_junta" | "indica" | "dados";
 
-/** `oculto`: guardado no conteúdo e nunca mostrado no editor. */
-type Base = { id: string; nome: string; ajuda?: string; opcional?: true; oculto?: true };
+/**
+ * `oculto`: guardado no conteúdo e nunca mostrado no editor. `junto`: o outro campo do mesmo item sem o qual este não vale;
+ * o editor avisa em quem está preenchido, com `semPar` dizendo o que deixa de acontecer.
+ */
+type Base = { id: string; nome: string; ajuda?: string; opcional?: true; oculto?: true; junto?: string; semPar?: string };
 export type Campo =
   /** `promessa`: pede "é verdade na minha loja" antes de publicar. Sem `linhas`, o texto é de uma linha só. */
   /** `resposta`: guarda o nome estável de uma resposta de um item anterior da lista; o editor mostra a escolha. */
-  | (Base & { tipo: "texto"; max: number; linhas?: number; promessa?: true; resposta?: true })
+  /** Com `resposta`: `vazio` é o nome da escolha vazia e `perdida`, o que acontece quando a resposta apontada some. */
+  | (Base & { tipo: "texto"; max: number; linhas?: number; promessa?: true; resposta?: true; vazio?: string; perdida?: string })
   /** `proporcao` e `minimo` (px) são conferidos no envio da foto. */
   /** `semCorte` (print de conversa, altura livre): nunca é cortada e só a largura mínima vale. */
   | (Base & { tipo: "foto"; proporcao: readonly [number, number]; minimo: readonly [number, number]; semCorte?: true })
