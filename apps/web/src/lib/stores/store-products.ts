@@ -102,7 +102,7 @@ export function lerVitrine(bruto: unknown): Vitrine {
   return lida.success ? lida.data : esquemaDaVitrine.parse({});
 }
 
-const fotosDaLinha = (l: Linha) => (Array.isArray(l.images) ? (l.images as { url: string; alt: string }[]) : []).map((f) => ({ url: f.url, alt: f.alt }));
+const fotosDaLinha = (l: Linha) => (Array.isArray(l.images) ? (l.images as { url: string; alt: string }[]) : []).map((f) => ({ url: f?.url, alt: f?.alt }));
 
 /** Monta campo a campo: coluna a mais vinda do banco nunca passa adiante. */
 function paraPagina(l: Linha, vitrine = lerVitrine(l.showcase)): ProdutoNaPagina {
@@ -127,10 +127,10 @@ function paraVisitante(l: Linha): ProdutoNaPagina {
 }
 
 /** A variação de cada SKU de produto com nome próprio: é ela que sobra ao lado do nome. */
-async function rotulosDosProprios(tenantId: string, linhas: readonly Linha[]): Promise<Map<string, string>> {
+async function rotulosDosProprios(tenantId: string, linhas: readonly Linha[], soAtivos = true): Promise<Map<string, string>> {
   const produtos = [...new Set(linhas.filter((l) => lerVitrine(l.showcase).nome).map((l) => l.product_id))];
   if (!produtos.length) return new Map();
-  const irmaos = await lerTodas(tenantId, "sku_id, product_id, name", true, produtos);
+  const irmaos = await lerTodas(tenantId, "sku_id, product_id, name", soAtivos, produtos);
   return rotulosDasVariacoes(irmaos.map((l) => ({ sku: String(l.sku_id), produto: String(l.product_id), nome: l.name })));
 }
 
@@ -465,29 +465,39 @@ export async function temEstoqueNoCatalogo(tenantId: string, sku: string): Promi
 }
 
 /**
- * O produto que a Yampi dá de brinde, do catálogo copiado. Pode estar desativado na vitrine dela (é comum com brinde),
- * mas não pode ter saído do catálogo (mais velho que a penúltima leitura completa) nem estar esgotado.
+ * O produto que a Yampi dá de brinde, do catálogo copiado, com o nome e a foto que a loja tiver escrito para ele.
+ * Pode estar desativado na vitrine dela (é comum com brinde) ou escondido na loja, mas não pode ter saído do catálogo (mais velho que a penúltima leitura completa) nem estar esgotado.
  */
 export async function lerProdutoDoBrinde(
   tenantId: string, tipo: "product" | "sku", id: number,
 ): Promise<{ sku: string; nome: string; foto: string | null } | null> {
   const banco = getSupabaseAdmin();
   const [produtos, estado] = await Promise.all([
-    banco.from(TABELA).select("sku_id, name, stock, images, synced_at").eq("tenant_id", tenantId)
+    banco.from(TABELA).select("sku_id, product_id, name, stock, images, showcase, synced_at").eq("tenant_id", tenantId)
       .eq(tipo === "sku" ? "sku_id" : "product_id", id).order("sku_id", { ascending: true }).limit(100),
     banco.from("store_product_sync").select("previous_round_at").eq("tenant_id", tenantId).limit(1),
   ]);
   if (produtos.error) throw new Error(produtos.error.message);
   if (estado.error) throw new Error(estado.error.message);
   const corte = (estado.data as Array<{ previous_round_at: string | null }> | null)?.[0]?.previous_round_at ?? null;
-  const linhas = (produtos.data ?? []) as Array<{ sku_id: number; name: string; stock: number | null; images: unknown; synced_at: string }>;
+  const linhas = (produtos.data ?? []) as Linha[];
   const doCatalogo = linhas.filter((l) => !corte || Date.parse(l.synced_at) >= Date.parse(corte));
   const escolhido = doCatalogo.find((l) => l.stock === null || l.stock > 0);
   if (!escolhido) return null;
-  const fotos = [escolhido, ...doCatalogo].flatMap((l) => (Array.isArray(l.images) ? (l.images as { url?: unknown }[]) : []));
+  const doSku = [escolhido, ...doCatalogo];
+  // Como no cartão do produto: o que a loja escreveu em um irmão vale para todos.
+  const vitrines = doSku.map((l) => lerVitrine(l.showcase));
+  const comNome = vitrines.find((v) => v.nome);
+  const comFotos = vitrines.find((v) => v.fotos.length);
+  // Um SKU escolhido leva a variação no nome próprio, como o título da Yampi leva.
+  const variacao = comNome && tipo === "sku" ? (await rotulosDosProprios(tenantId, [escolhido], false)).get(String(escolhido.sku_id)) : undefined;
   return {
     sku: String(escolhido.sku_id),
-    nome: nomeDoProduto(doCatalogo.map((l) => l.name)),
-    foto: fotos.map((f) => urlHttps(f?.url)).find(Boolean) ?? null,
+    nome: comNome
+      ? nomeDoSku({ nome: escolhido.name, vitrine: comNome, variacao })
+      : nomeDoProduto(doCatalogo.map((l) => l.name)),
+    foto: comFotos
+      ? fotosDaPagina(comFotos, [])[0]!.url
+      : (doSku.flatMap(fotosDaLinha).map((f) => urlHttps(f.url)).find(Boolean) ?? null),
   };
 }

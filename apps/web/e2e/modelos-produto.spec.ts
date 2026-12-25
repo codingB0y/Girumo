@@ -195,6 +195,7 @@ test("uma variação só: sem seletor; o preço, o frete, o dado da busca e um e
   await expect(page.locator(".etiqueta .preco")).toContainText("20");
   await expect(page.locator(".etiqueta .total")).toContainText("R$ 200");
   await expect(comprar(page)).toHaveAttribute("href", new RegExp(`^https://${PAGAR}/r/TOKEN970101:1\\?`));
+  await expect(visivel(page, ".hero [data-frete-sku]").locator("input")).toHaveAttribute("placeholder", "Seu CEP");
   await calcular(visivel(page, ".hero [data-frete-sku]"));
   expect(fretes.join()).toContain("970101");
   const [dados] = await dadosDaBusca(page);

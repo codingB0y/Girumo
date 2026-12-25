@@ -47,11 +47,12 @@ export function freteDoProduto(c: ContextoDaPagina, sku: string): string {
 
 /**
  * O frete de uma página que vende conjuntos (M12): cada opção é cotada inteira, e com mais de uma a pessoa escolhe qual.
- * Fora de uma ficha, cada SKU segue a quantidade da ficha em que ele é vendido. `rotulo` troca "Calcular frete".
+ * Fora de uma ficha, cada SKU segue a quantidade da ficha em que ele é vendido. `rotulo` troca "Calcular frete" e `campo`, o "CEP" de dentro
+ * do campo.
  *
  * Opção que não dá para comprar fica de fora; sem nenhuma, "".
  */
-export function freteDasOpcoes(c: ContextoDaPagina, opcoes: readonly { nome: string; skus: readonly string[] }[], rotulo = ""): string {
+export function freteDasOpcoes(c: ContextoDaPagina, opcoes: readonly { nome: string; skus: readonly string[] }[], rotulo = "", campo = ""): string {
   const links = c.modo === "previa" ? undefined : c.venda?.links;
   const aVenda = opcoes.filter((o) => links && o.skus.length && o.skus.every((sku) => Object.hasOwn(links, sku) && links[sku]));
   if (!aVenda.length) return "";
@@ -60,7 +61,7 @@ export function freteDasOpcoes(c: ContextoDaPagina, opcoes: readonly { nome: str
   const lista = uma
     ? ""
     : `<select aria-label="Qual opção">${aVenda.map((o) => `<option value="${valor(o)}">${escapeHtml(o.nome)}</option>`).join("")}</select>`;
-  const nome = rotulo ? ` data-frete-rotulo="${escapeHtml(rotulo)}"` : "";
+  const nome = (rotulo ? ` data-frete-rotulo="${escapeHtml(rotulo)}"` : "") + (campo ? ` data-frete-campo="${escapeHtml(campo)}"` : "");
   return `<div data-frete-sku="${uma ? valor(aVenda[0]!) : ""}"${nome} hidden>${lista}</div>`;
 }
 
