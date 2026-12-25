@@ -77,7 +77,7 @@ section{padding-block:52px}
 .dados b{display:block;margin-top:5px;font-size:18px;line-height:1.25;font-weight:800;letter-spacing:-.02em}
 .dados p{margin-top:3px;font-size:14px;color:var(--gelo)}
 .dados a{color:var(--claro)}
-@media (min-width:860px){.dados{grid-template-columns:1fr 1fr}}
+@media (min-width:860px){.dados{grid-template-columns:1fr 1fr;overflow-wrap:break-word}}
 footer{padding:30px 0 24px;font-size:13px;color:var(--tinta-2);text-align:center}
 footer p{margin:0 0 4px}
 .phone{position:relative;width:min(100%,380px);margin:0 auto;aspect-ratio:9/16;border-radius:30px;overflow:hidden;background:#000;box-shadow:var(--sombra),0 0 0 8px color-mix(in srgb,var(--marca-principal) 6%,transparent)}

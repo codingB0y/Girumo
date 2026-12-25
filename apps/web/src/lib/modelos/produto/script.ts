@@ -3,6 +3,7 @@
  * barra de compra. Sem ele, links, janelas e botões funcionam na primeira variação à venda. Estático, sem dado
  * de loja. Não conta evento: quem conta é a etiqueta.
  */
+import { SCRIPT_DA_JANELA } from "../janela-do-video";
 import { SCRIPT_DO_LACO } from "../laco";
 import { SCRIPT_DO_MENU } from "../loja/menu";
 
@@ -17,15 +18,7 @@ ${SCRIPT_DO_MENU}
     if (alvo) alvo.open = true;
   });
 
-  d.addEventListener("toggle", function (e) {
-    var j = e.target;
-    if (!j.matches || !j.matches(".player")) return;
-    var v = j.querySelector("video"), q = j.querySelector("iframe");
-    if (e.newState === "open") { if (v) v.play().catch(function () {}); return; }
-    // Escondido, o vídeo continuaria tocando.
-    if (v) v.pause();
-    if (q) q.src = q.src;
-  }, true);
+${SCRIPT_DA_JANELA}
 
 ${SCRIPT_DO_LACO}
 
