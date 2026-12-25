@@ -12,6 +12,7 @@ export const NOMES_DAS_CORES: Record<NomeDaCor, string> = {
 const NOMES: Record<string, string> = {
   nome: "Nome da loja",
   logo: "Logo",
+  logoClaro: "Logo para fundo escuro",
   cnpj: "CNPJ",
   endereco: "Endereço",
   whatsapp: "WhatsApp",
