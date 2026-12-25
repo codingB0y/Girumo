@@ -350,8 +350,8 @@ test.describe("páginas-modelo: galeria e editor", () => {
       }),
     );
     await page.goto("/painel/pages");
-    await expect(page.getByRole("article").filter({ hasText: "Página de anúncio" })).toContainText("Fora do Google", { timeout: 30_000 });
-    await expect(page.getByRole("article").filter({ hasText: "Página aberta" })).not.toContainText("Fora do Google");
+    await expect(page.getByRole("link", { name: "Abrir Página de anúncio" })).toContainText("Fora do Google", { timeout: 30_000 });
+    await expect(page.getByRole("link", { name: "Abrir Página aberta" })).not.toContainText("Fora do Google");
     await semErroDeRuntime(page);
   });
 });

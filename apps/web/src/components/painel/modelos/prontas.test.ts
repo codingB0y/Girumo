@@ -9,7 +9,7 @@ import { modeloDeTeste } from "@/lib/modelos/teste/modelo-de-teste";
 import type { LandingPage } from "@/lib/pages/schema";
 
 import { PaginaDoSite } from "./pagina-do-site";
-import { grupoDosFunis, lerRespostaDoSite, nomeDoFunil, type Prontas } from "./prontas";
+import { grupoDosFunis, lerRespostaDoSite, nomeDoFunil, organizarPaginas, resumoDosArtigos, type Prontas } from "./prontas";
 
 const MODELOS = [
   { id: "grupo-vip", nome: "Grupo VIP", descricao: "Leva para o grupo", funil: "vip" },
@@ -120,4 +120,66 @@ test("lista: a linha diz quando a página está fora do Google", () => {
   const linha = (foraDoGoogle?: true) => renderToStaticMarkup(createElement(PaginaDoSite, { pagina: { ...PAGINA, foraDoGoogle }, modelo: "Grupo VIP" }));
   assert.match(linha(true), />Fora do Google</);
   assert.doesNotMatch(linha(), /Fora do Google/);
+});
+
+const artigo = (n: number, situacao: "rascunho" | "no_ar" = "rascunho") => ({
+  ...PAGINA, id: `a${n}`, caminho: `/blog/artigo-${n}`, nome: `Artigo ${n}`, modelo: "artigo" as const, situacao,
+});
+
+test("páginas: o Início primeiro, o resto pelo endereço; artigos à parte, na ordem da API", () => {
+  const com = (id: string, caminho: string) => ({ ...PAGINA, id, caminho });
+  const lidas = [com("t", "/trocas"), artigo(2), com("i", "/"), com("c", "/catalogo"), artigo(1)];
+  const { paginas, artigos } = organizarPaginas(lidas);
+  assert.deepEqual(paginas.map((p) => p.caminho), ["/", "/catalogo", "/trocas"]);
+  assert.deepEqual(artigos.map((p) => p.id), ["a2", "a1"]);
+});
+
+test("resumo dos artigos conta os que estão no ar", () => {
+  assert.equal(resumoDosArtigos([artigo(1)]), "1 artigo, nenhum no ar");
+  assert.equal(resumoDosArtigos([artigo(1, "no_ar"), artigo(2, "no_ar"), artigo(3)]), "3 artigos, 2 no ar");
+});
+
+test("as páginas vêm em linhas de um cartão só, com o modelo e o endereço juntos", () => {
+  const h = html(OK({ paginas: [PAGINA, { ...PAGINA, id: "s2", caminho: "/", nome: "Início da loja" }] }));
+  assert.equal(h.match(/<ul class="[^"]*divide-y/g)?.length, 1);
+  assert.match(h, />Grupo VIP · \/grupo-vip</);
+  assert.ok(h.indexOf("Início da loja") < h.indexOf("Página de Natal"));
+  assert.doesNotMatch(h, /Artigos do blog/);
+});
+
+test("artigos num grupo que abre sozinho só até três", () => {
+  const com = (n: number) => html(OK({ paginas: Array.from({ length: n }, (_, i) => artigo(i + 1)) }));
+  assert.match(com(3), /<details[^>]* open=""/);
+  assert.match(com(3), /Artigos do blog/);
+  assert.doesNotMatch(com(4), /<details[^>]* open=""/);
+  assert.match(com(4), />4 artigos, nenhum no ar</);
+});
+
+const aparece = (h: string, antes: string, depois: string) => {
+  const [a, d] = [h.indexOf(antes), h.indexOf(depois)];
+  assert.ok(a >= 0 && d > a, `${antes} antes de ${depois}`);
+};
+
+test("loja com alguma página (pronta ou antiga) vê as dela antes dos modelos", () => {
+  aparece(html(OK()), ">Suas páginas<", ">Modelos<");
+  aparece(html(OK({ paginas: [] }), { paginas: [ANTIGA] }), ">Suas páginas<", ">Modelos<");
+  aparece(html(OK({ paginas: [] })), ">Modelos<", ">Suas páginas<");
+});
+
+test("com modelos, Nova página leva até eles e o formulário antigo fica no fim da seção", () => {
+  const h = html(OK());
+  assert.match(h, /<a[^>]*href="#paginas-modelos"[^>]*><svg[\s\S]*?<\/svg> Nova página<\/a>/);
+  assert.match(h, /<h2 id="paginas-modelos" tabindex="-1"/);
+  assert.match(h, /<a[^>]*href="\/painel\/pages\/nova"[^>]*>Só quer uma página simples de captação\? Criar uma<\/a>/);
+  assert.match(h, /As páginas da sua loja e os modelos para criar outras\./);
+  assert.ok(h.indexOf("Só quer uma página simples") > h.lastIndexOf("Usar este modelo"));
+});
+
+test("sem modelos, o botão e o texto são os de sempre", () => {
+  for (const prontas of [undefined, OK({ modelos: [] }), { tipo: "falhou", aoTentarDeNovo: () => {} } as const]) {
+    const h = html(prontas);
+    assert.match(h, /<a[^>]*href="\/painel\/pages\/nova"[^>]*><svg[\s\S]*?<\/svg> Nova página<\/a>/);
+    assert.match(h, /Landing pages de captação/);
+    assert.doesNotMatch(h, /paginas-modelos|Só quer uma página simples/);
+  }
 });

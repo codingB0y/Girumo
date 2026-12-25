@@ -130,7 +130,7 @@ export async function listarPaginas(tenantId: string): Promise<ResumoDaPagina[]>
       .select(COLUNAS_DA_LISTA)
       .eq("tenant_id", tenantId)
       .order("created_at", { ascending: false })
-      .order("id")
+      .order("path")
       .range(de, de + POR_LEITURA - 1);
     if (error) throw new Error(error.message);
     const linhas = (data ?? []) as LinhaDaLista[];

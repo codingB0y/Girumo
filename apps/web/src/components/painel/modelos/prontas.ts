@@ -34,3 +34,16 @@ export const nomeDoFunil = (funil: FunilPronto): string => FUNIS_PRONTOS.find((f
 
 /** Os funis dos modelos, sem repetir, na ordem em que aparecem. */
 export const grupoDosFunis = (modelos: readonly ModeloDaGaleria[]): FunilPronto[] => [...new Set(modelos.map((m) => m.funil))];
+
+/** As páginas da loja como a tela mostra: o Início e o resto pelo endereço; os artigos à parte, na ordem da API. */
+export function organizarPaginas(lidas: readonly PaginaDaLista[]): { paginas: PaginaDaLista[]; artigos: PaginaDaLista[] } {
+  const paginas = lidas
+    .filter((p) => p.modelo !== "artigo")
+    .sort((a, b) => Number(b.caminho === "/") - Number(a.caminho === "/") || a.caminho.localeCompare(b.caminho, "pt-BR"));
+  return { paginas, artigos: lidas.filter((p) => p.modelo === "artigo") };
+}
+
+export function resumoDosArtigos(artigos: readonly PaginaDaLista[]): string {
+  const noAr = artigos.filter((p) => p.situacao === "no_ar").length;
+  return `${artigos.length} ${artigos.length === 1 ? "artigo" : "artigos"}, ${noAr || "nenhum"} no ar`;
+}

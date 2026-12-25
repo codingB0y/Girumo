@@ -120,7 +120,7 @@ test("listar passa das 1.000 linhas, em ordem estável", async () => {
     [`GET ${PAGINAS}`]: (c: Chamada) => ({ status: 200, corpo: Array(filtro(c, "offset") === "1000" ? 2 : 1000).fill(LINHA) }),
   };
   assert.equal((await listarPaginas(LOJA)).length, 1002);
-  assert.equal(filtro(chamadas[0], "order"), "created_at.desc,id.asc");
+  assert.equal(filtro(chamadas[0], "order"), "created_at.desc,path.asc"); // same instant: by address, not by random id
 });
 
 test("criar: devolve o id; caminho repetido, reservado ou torto vira motivo", async () => {
