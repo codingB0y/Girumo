@@ -243,3 +243,12 @@ test("plano ilegível: o 500 de cada rota, sem ligar nada", async (t) => {
   assert.deepEqual(gravado(), []);
   assert.equal(leuOPlano(), true);
 });
+
+test("plano ilegível depois de desligar: 200 sem o campo, e desligado", async (t) => {
+  t.mock.method(console, "error", () => {});
+  comPlano("erro");
+  const r = await PATCH(pedir({ id: LISTA, plataforma: "google", ligado: false }));
+  assert.equal(r.status, 200);
+  assert.equal("foraDoPlano" in ((await r.json()) as object), false);
+  assert.equal(gravado()[0].enabled, false);
+});

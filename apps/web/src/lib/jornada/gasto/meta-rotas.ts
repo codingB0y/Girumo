@@ -14,6 +14,7 @@ import { limiteDaLoja } from "@/lib/bio/painel-api";
 import { connectStateSecret, zernioApiKey } from "@/lib/ig/segredos";
 import { ZernioError } from "@/lib/ig/transport/types";
 import { contextoDoGasto, resposta } from "@/lib/resultados/contexto-do-gasto";
+import { listarPublicos } from "@/lib/stores/jornada-publicos";
 import { clienteDePublicos, type ClienteDePublicos } from "@/lib/jornada/publicos/meta-zernio";
 import { contasDeAnuncio, salvarConta } from "@/lib/stores/jornada-gasto";
 import { apagarConexaoDaMeta, campanhasDaMeta, conexaoDaMeta, marcarEscrita, mudarContaDaMeta, salvarConexaoDaMeta, salvarConexaoPendente, trocadosDaMeta } from "@/lib/stores/jornada-gasto-meta";
@@ -30,6 +31,9 @@ export const DEPS = {
   foraDoPlano: (tenantId: string) => tamanhoQueFalta(tenantId, "ads"),
   /** O plano dá a lista de compradoras? Só para quem pede a conexão que escreve. */
   semListas: (tenantId: string) => tamanhoQueFalta(tenantId, "audiences"),
+  /** Alguma lista já nasceu na Meta? Quem tem precisa reconectar para quem sai poder sair. */
+  temListaNaMeta: async (tenantId: string) =>
+    (await listarPublicos(tenantId)).some((p) => p.envios.some((e) => e.plataforma === "meta" && e.lista !== null)),
   conexao: conexaoDaMeta,
   salvarConexao: salvarConexaoDaMeta,
   salvarPendente: salvarConexaoPendente,
@@ -126,7 +130,8 @@ export async function conectar(ctx: ContextoDaRota, deps: DepsDasRotas = DEPS, p
     if (falta && !deVerdade(await deps.conexao(tenantId))) return respostaForaDoPlano("ads", falta);
     if (publicos) {
       const semListas = await deps.semListas(tenantId);
-      if (semListas && (await deps.conexao(tenantId))?.escreve !== true) return respostaForaDoPlano("audiences", semListas);
+      const nova = semListas && (await deps.conexao(tenantId))?.escreve !== true && !(await deps.temListaNaMeta(tenantId));
+      if (nova) return respostaForaDoPlano("audiences", semListas);
     }
     const api = deps.cliente();
     if (!api || !autor) return resposta({ error: INDISPONIVEL }, 503);

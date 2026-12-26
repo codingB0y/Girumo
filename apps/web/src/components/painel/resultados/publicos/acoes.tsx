@@ -1,12 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { useConfirmacao } from "@/components/painel/confirmacao";
 import type { PublicosDaLoja } from "@/lib/jornada/publicos/painel";
 import { perguntaAoDesligar, type Plataforma, type PublicoDaTela } from "@/lib/jornada/publicos/tela";
 
 import { gravar, type Recado } from "../rastreamento/comum";
+
+/** A volta da conexão e o aviso do sino chegam com a âncora, e o bloco só existe depois da leitura: rola quando ele monta. */
+export function useRolarAteAAncora() {
+  useEffect(() => {
+    const ancora = window.location.hash.slice(1);
+    if (ancora === "publicos-meta" || ancora === "publicos-google") document.getElementById(ancora)?.scrollIntoView();
+  }, []);
+}
 
 /** Desligar, parar e apagar uma lista: o mesmo na tela inteira e na travada pelo plano. */
 export function useAcoesDasListas(dados: PublicosDaLoja, aoMudar: (dados: PublicosDaLoja) => void) {

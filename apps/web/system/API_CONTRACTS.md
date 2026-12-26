@@ -20,7 +20,7 @@
 >   reconectar); o `GET /api/integracoes/bling` traz `fora_do_plano: "g"` nesse mesmo caso.
 > - Lista de compradoras (`size: "g"`): `POST /api/jornada/publicos`, `PATCH /api/jornada/publicos` com `ligado: true`
 >   (desligar, mudar, parar e apagar nunca travam) e `POST /api/anuncios/meta/conectar` com `publicos: true` quando a
->   conexão atual não escreve. O corpo dos públicos traz `foraDoPlano: "g"`, e a rodada não põe mais ninguém em lista
+>   conexão atual não escreve e a loja nunca criou lista na Meta. O corpo dos públicos traz `foraDoPlano: "g"`, e a rodada não põe mais ninguém em lista
 >   nenhuma (quem tem de sair sai).
 
 ## Existente (devzap-groups, Next route handlers)

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 
 import { Interruptor } from "@/components/painel/instagram/interruptor";
@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 
 import { BOTAO, CARTAO } from "../funil/alternar";
 import { AJUDA, Aviso, PRINCIPAL, TITULO } from "../rastreamento/comum";
-import { useAcoesDasListas } from "./acoes";
+import { useAcoesDasListas, useRolarAteAAncora } from "./acoes";
 import { FolhaDeLigar } from "./ligar";
 import { ConexaoDaMeta } from "./meta";
 import { FolhaDeMontar } from "./montar";
@@ -129,11 +129,7 @@ export function PublicosProntos({ dados, aviso, google, aoMudar, aoMudarAjustes,
   ];
   const sugestoes = recomendacoes(dados.publicos, disponiveis);
 
-  // A volta da conexão e o aviso do sino chegam com a âncora, e o cartão só existe depois da leitura: rola quando ele monta.
-  useEffect(() => {
-    const ancora = window.location.hash.slice(1);
-    if (ancora === "publicos-meta" || ancora === "publicos-google") document.getElementById(ancora)?.scrollIntoView();
-  }, []);
+  useRolarAteAAncora();
 
   const contexto: Contexto = {
     dados,

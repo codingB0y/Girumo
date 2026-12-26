@@ -201,3 +201,11 @@ test("plano sem o recurso: parar e apagar a lista montada continuam valendo", as
   assert.equal((await PATCH(pedir("PATCH", { ativa: false }), alvo)).status, 200);
   assert.equal((await DELETE(pedir("DELETE"), alvo)).status, 200);
 });
+
+test("plano ilegível depois de parar ou apagar: 200", async (t) => {
+  t.mock.method(console, "error", () => {});
+  comPlano("erro");
+  const alvo = { params: Promise.resolve({ id: MINHA_LISTA }) };
+  assert.equal((await PATCH(pedir("PATCH", { ativa: false }), alvo)).status, 200);
+  assert.equal((await DELETE(pedir("DELETE"), alvo)).status, 200);
+});
