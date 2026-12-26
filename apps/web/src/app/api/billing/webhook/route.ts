@@ -17,7 +17,7 @@ import {
   type DefaultCard,
   type WebhookStore,
 } from "@/lib/billing/stripe-webhook";
-import { nomeDoPlanoDaAssinatura, type PlanByPrice } from "@/lib/billing/plano-da-assinatura";
+import { linhaAtualDaLoja, nomeDoPlanoDaAssinatura, planosPeloPreco } from "@/lib/billing/plano-da-assinatura";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -40,14 +40,7 @@ function createStore(): WebhookStore {
     return { fingerprint: metodo.card?.fingerprint ?? null, last4: metodo.card?.last4 ?? null };
   }
 
-  // `plans` é catálogo global: sem filtro de tenant, de propósito (ver /api/plans).
-  const planByPrice: PlanByPrice = async (priceId) => {
-    const { data, error } = await supabase
-      .from("plans")
-      .select("id, code, name, active, sort_order")
-      .eq("stripe_price_id", priceId);
-    return { plans: data ?? [], error: error?.message ?? null };
-  };
+  const planByPrice = planosPeloPreco(supabase);
 
   async function nomeDoPlano(planId: string) {
     const { data, error } = await supabase.from("plans").select("name").eq("id", planId).maybeSingle();
@@ -56,6 +49,7 @@ function createStore(): WebhookStore {
 
   return {
     planByPrice,
+    linhaAtual: (tenantId) => linhaAtualDaLoja(supabase, tenantId)(),
 
     async hasProcessedEvent(stripeEventId) {
       const { data, error } = await supabase
@@ -177,7 +171,7 @@ function createStore(): WebhookStore {
         const email = customer.deleted ? null : customer.email;
         if (!email) return { error: "customer sem e-mail" };
 
-        const plano = await nomeDoPlanoDaAssinatura(subscription, planByPrice, nomeDoPlano);
+        const plano = await nomeDoPlanoDaAssinatura(subscription, planByPrice, linhaAtualDaLoja(supabase, tenantId), nomeDoPlano);
         if (plano.error) return { error: plano.error };
 
         const cartao = await lerCartao(subscription);

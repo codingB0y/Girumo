@@ -3,7 +3,7 @@ import type { FunnelEvent } from "@/lib/analytics/funnel-summary";
 import type { ApplyPlanOptions } from "./apply-plan";
 import { metadataBase } from "./manual-grant";
 import { planTransition, type SavedSubscription } from "./plan-transition";
-import { planoDaAssinatura, type PlanByPrice } from "./plano-da-assinatura";
+import { planoDaAssinatura, type LinhaAtual, type PlanByPrice } from "./plano-da-assinatura";
 import type { TrialCancelReason } from "./trial";
 
 export const SYSTEM_TENANT_ID = "00000000-0000-0000-0000-000000000001";
@@ -80,6 +80,8 @@ export interface WebhookStore {
   planGivesInstagram(tenantId: string): Promise<{ gives: boolean } & StoreResult>;
   /** Linhas de `plans` com o preço. É catálogo global: sem filtro de tenant. */
   planByPrice: PlanByPrice;
+  /** O plano que a loja já tem, para preço que saiu do catálogo. */
+  linhaAtual(tenantId: string): Promise<{ linha: LinhaAtual | null } & StoreResult>;
   upsertSubscription(row: SubscriptionRow): Promise<StoreResult>;
   insertLog(row: LogRow): Promise<StoreResult>;
   retrieveSubscription(id: string): Promise<Stripe.Subscription>;
@@ -315,7 +317,7 @@ async function upsertSubscription(
   const item = subscription.items.data[0];
 
   // Sem tenant não há linha: nem vale ler o catálogo.
-  const plano = tenantId ? await planoDaAssinatura(subscription, store.planByPrice) : null;
+  const plano = tenantId ? await planoDaAssinatura(subscription, store.planByPrice, () => store.linhaAtual(tenantId)) : null;
   if (plano?.error) return { error: plano.error };
 
   if (!tenantId || !plano?.planId) {

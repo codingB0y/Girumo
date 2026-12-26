@@ -28,6 +28,8 @@ function world(start: { switches?: Partial<Record<Switch, boolean>>; row?: Saved
     features: null as PlanFeature[] | null,
     row: start.row ?? (null as SavedSubscription | null),
     addonLive: false,
+    /** Preço que saiu de `plans.stripe_price_id`. */
+    offCatalog: new Set<string>(),
     applied: [] as (string | null)[],
     logs: [] as LogRow[],
     fail: null as "apply" | "upsert" | "read" | null,
@@ -46,8 +48,15 @@ function world(start: { switches?: Partial<Record<Switch, boolean>>; row?: Saved
     // O preço diz o plano; o metadata fica no da compra, como no portal.
     planByPrice: async (priceId) => {
       const id = priceId.replace("price_", "");
-      const plan = PLANS.get(id);
+      const plan = state.offCatalog.has(priceId) ? undefined : PLANS.get(id);
       return { plans: plan ? [{ id, code: plan.code, name: plan.name, active: true, sort_order: null }] : [], error: null };
+    },
+    async linhaAtual() {
+      const plan = state.row && PLANS.get(state.row.planId);
+      return {
+        linha: state.row && { stripe_subscription_id: state.row.stripeSubscriptionId, stripe_price_id: state.row.stripePriceId, plano: plan ? { id: state.row.planId, code: plan.code } : null },
+        error: null,
+      };
     },
     async applyPlan({ planId, keepOldStore, onlyIfChanged }) {
       if (state.fail === "apply") return { unknownCode: null, error: "banco fora" };
@@ -279,6 +288,14 @@ test("loja de antes: renovação, past_due e a volta dele não aplicam nada, e c
   assert.deepEqual(w.state.applied, []);
   await w.event("plan_m", "canceled");
   assert.deepEqual([w.state.switches, w.state.features], [ALL_ON, null]);
+});
+
+test("o preço do G sai do catálogo: a renovação de quem paga o G não desliga nada", async () => {
+  const w = world();
+  await w.event("plan_g");
+  w.state.offCatalog.add("price_plan_g");
+  await w.event("plan_g");
+  assert.deepEqual([w.state.row?.planId, w.state.switches, w.state.applied], ["plan_g", ALL_ON, ["plan_g"]]);
 });
 
 test("plano fora do catálogo: avisa e não mexe no que está ligado", async () => {

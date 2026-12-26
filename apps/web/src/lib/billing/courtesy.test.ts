@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   addMonths,
+  assinaturaViva,
   courtesyCreateParams,
   courtesyDecision,
   courtesyMetadata,
   courtesyResumesAt,
   courtesyUpdateParams,
+  fraseDaCortesia,
   hasLiveSubscription,
   parseCourtesyMonths,
 } from "./courtesy";
@@ -86,18 +88,73 @@ test("metadata leva o contrato do webhook e apaga motivo antigo", () => {
   assert.equal(meta.courtesy_reason, "");
 });
 
-test("update: troca o preço só quando o plano muda, e encerra o teste", () => {
-  const base = { itemId: "si_1", priceId: "price_growth", couponId: "cortesia-100-3m", metadata: {} };
+test("update: sem preço novo o item fica como está, e o teste é encerrado", () => {
+  const base = { itemId: "si_1", couponId: "cortesia-100-3m", metadata: {} };
 
-  const mesmoPlano = courtesyUpdateParams({ ...base, currentPriceId: "price_growth", trialing: false });
-  assert.equal(mesmoPlano.items, undefined);
+  const mesmoPlano = courtesyUpdateParams({ ...base, priceId: null, trialing: false });
+  assert.equal("items" in mesmoPlano, false);
   assert.equal(mesmoPlano.trial_end, undefined);
   assert.deepEqual(mesmoPlano.discounts, [{ coupon: "cortesia-100-3m" }]);
   assert.equal(mesmoPlano.proration_behavior, "none");
 
-  const outroPlano = courtesyUpdateParams({ ...base, currentPriceId: "price_essencial", trialing: true });
+  const outroPlano = courtesyUpdateParams({ ...base, priceId: "price_growth", trialing: true });
   assert.deepEqual(outroPlano.items, [{ id: "si_1", price: "price_growth" }]);
   assert.equal(outroPlano.trial_end, "now");
+});
+
+const A_MAO = { manual_grant: { granted_at: "2026-10-01T00:00:00Z" } };
+
+const PLANOS = [
+  { id: "essencial", code: "ESSENCIAL", price_cents: 19700 },
+  { id: "operacao", code: "PERFORMANCE_MAX", price_cents: 49700 },
+];
+const LINHA = {
+  status: "active",
+  plan_id: "essencial",
+  stripe_subscription_id: "sub_falsa",
+  metadata: { stripe_status: "active", price_cents: 9900 } as Record<string, unknown>,
+};
+
+test("assinatura viva: o plano da linha e o preço que a loja paga", () => {
+  assert.deepEqual(assinaturaViva(LINHA, PLANOS), { planId: "essencial", precoCents: 9900 });
+  const emTeste = { ...LINHA, status: "trialing", metadata: { stripe_status: "trialing" } };
+  assert.deepEqual(assinaturaViva(emTeste, PLANOS), { planId: "essencial", precoCents: null });
+});
+
+test("assinatura viva: com plano dado à mão por cima, vale o da assinatura", () => {
+  const linha = { ...LINHA, plan_id: "operacao", metadata: { ...LINHA.metadata, ...A_MAO, plan_code: "ESSENCIAL" } };
+  assert.deepEqual(assinaturaViva(linha, PLANOS), { planId: "essencial", precoCents: 9900 });
+  assert.equal(assinaturaViva({ ...linha, metadata: { ...A_MAO, stripe_status: "active" } }, PLANOS), null);
+});
+
+test("assinatura viva: sem assinatura cobrando, nada", () => {
+  assert.equal(assinaturaViva(null, PLANOS), null);
+  assert.equal(assinaturaViva({ ...LINHA, stripe_subscription_id: null }, PLANOS), null);
+  for (const stripe_status of ["canceled", "past_due", undefined]) {
+    assert.equal(assinaturaViva({ ...LINHA, metadata: { stripe_status } }, PLANOS), null, String(stripe_status));
+  }
+});
+
+test("frase da tela: mesmo plano, outro plano e sem assinatura", () => {
+  const base = { meses: 3, planoPrecoCents: 29700, assinatura: { planId: "essencial", precoCents: 9900 } };
+  const reais = (frase: string) => frase.replace(/\u00a0/g, " ");
+
+  assert.equal(
+    reais(fraseDaCortesia({ ...base, planId: "essencial" })),
+    "3 meses grátis na assinatura do Stripe. O preço que a loja paga não muda. No fim, volta a cobrança de R$ 99,00/mês no cartão salvo. Combine antes.",
+  );
+  assert.equal(
+    reais(fraseDaCortesia({ ...base, planId: "growth" })),
+    "3 meses grátis na assinatura do Stripe. O plano muda de vez. No fim, volta a cobrança de R$ 297,00/mês no cartão salvo. Combine antes.",
+  );
+  assert.equal(
+    reais(fraseDaCortesia({ ...base, meses: 1, planId: "growth", assinatura: null })),
+    "1 mês grátis na assinatura do Stripe. A cobrança começa depois, no preço do plano: R$ 297,00/mês. Combine antes.",
+  );
+  assert.match(
+    fraseDaCortesia({ ...base, planId: "essencial", assinatura: { planId: "essencial", precoCents: null } }),
+    /volta a cobrança do preço que a loja já paga/,
+  );
 });
 
 test("create: usa o cartão salvo quando existe", () => {
