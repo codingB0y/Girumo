@@ -7,6 +7,7 @@ import type { ConteudoDaLoja, ExclusaoAberta } from "@/lib/stores/exclusao-de-lo
 import { apagarLoja, avisoDosQueFaltaram, type DepsDoApagar, type QuemApaga } from "./apagar-loja";
 import { APAGAR, GUARDAR, IMPEDE, SOZINHAS } from "./destinos";
 import { mesmoNome } from "./mesmo-nome";
+import { somarDias } from "./prazo";
 
 /** A ordem e as recusas, com o banco e os parceiros de mentira. O caminho de verdade é o apagar-loja.banco-local.test.ts. */
 
@@ -15,11 +16,12 @@ const ADMIN = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const AGORA = new Date("2026-12-25T12:00:00.000Z");
 const ENCERRADA = new Date("2026-09-20T12:00:00.000Z");
 const QUEM = { admin: ADMIN, nome: "Loja Exemplo" };
+type Admin = Exclude<QuemApaga, "rotina">;
 
 function bancada({ status = "canceled", aberta = null as ExclusaoAberta | null, existe = true } = {}) {
   const passos: string[] = [];
   const estado = {
-    loja: { nome: "Loja Exemplo", status, encerradaEm: status === "active" ? null : ENCERRADA },
+    loja: { nome: "Loja Exemplo", status, suspensa: status !== "canceled", encerradaEm: status === "active" ? null : ENCERRADA },
     linhas: { leads: 3, orders: 2, organizations: 1 } as Record<string, number>,
     arquivos: 2,
     logins: ["login-1", "login-2"],
@@ -32,6 +34,7 @@ function bancada({ status = "canceled", aberta = null as ExclusaoAberta | null, 
     arquivos: estado.arquivos, bytes: estado.arquivos * 10, logins: estado.logins.length,
   });
   const deps: DepsDoApagar = {
+    chaveLigada: async () => assert.fail("a chave não importa para quem digitou o nome"),
     loja: async () => (existe ? { ...estado.loja } : null),
     exclusaoAberta: async () => estado.aberta,
     conteudo: async () => ({ tabelas: [...APAGAR, ...Object.keys(SOZINHAS), ...Object.keys(GUARDAR), ...Object.keys(IMPEDE)], loja: conteudo() }),
@@ -43,7 +46,7 @@ function bancada({ status = "canceled", aberta = null as ExclusaoAberta | null, 
     },
     marcarEncerrada: async () => {
       passos.push("marcar");
-      Object.assign(estado.loja, { status: "suspended", encerradaEm: AGORA });
+      Object.assign(estado.loja, { status: "suspended", suspensa: true, encerradaEm: estado.loja.encerradaEm ?? AGORA });
     },
     numeros: async () => [],
     soltarParceiros: async () => {
@@ -82,7 +85,8 @@ function bancada({ status = "canceled", aberta = null as ExclusaoAberta | null, 
   };
   // A página mostra a loja como ela está, a não ser que o teste diga outra coisa.
   const viuAtiva = status === "active";
-  return { deps, passos, estado, apagar: (quem: Partial<QuemApaga> = QUEM, trocas: Partial<DepsDoApagar> = {}) => apagarLoja(LOJA, { ...QUEM, viuAtiva, ...quem }, { ...deps, ...trocas }, AGORA) };
+  const pedido = (quem: Partial<Admin> | "rotina"): QuemApaga => (quem === "rotina" ? quem : { ...QUEM, viuAtiva, ...quem });
+  return { deps, passos, estado, apagar: (quem: Partial<Admin> | "rotina" = QUEM, trocas: Partial<DepsDoApagar> = {}) => apagarLoja(LOJA, pedido(quem), { ...deps, ...trocas }, AGORA) };
 }
 
 const NADA_SAIU = /^(acessos|login|arquivos|linhas|abrir|fechar|cache)/;
@@ -216,12 +220,43 @@ test("voltou, ou ganhou plano ou cobrança, enquanto eu a desligava: nenhum dado
   }
 });
 
-test("a loja do sistema nunca sai, mesmo sem plano nenhum nela", async () => {
-  const b = bancada();
-  const r = await apagarLoja(SYSTEM_TENANT_ID, { ...QUEM, viuAtiva: true }, b.deps, AGORA);
-  assert.ok(!r.ok);
-  assert.deepEqual([r.motivo, b.passos], ["recusada", []]);
-  assert.match(r.mensagem, /loja do sistema/);
+test("o plano dado enquanto eu contava e perguntava ao Stripe: recusa antes de cancelar qualquer coisa", async () => {
+  for (const passo of ["conteudo", "aindaCobra"] as const) {
+    const b = bancada();
+    let plano = false;
+    const deVerdade = b.deps[passo] as (loja: string) => Promise<never>;
+    const r = await b.apagar(QUEM, { temPlano: async () => plano, [passo]: async (loja: string) => {
+      plano = true;
+      return deVerdade(loja);
+    } });
+    assert.ok(!r.ok, passo);
+    assert.match(r.mensagem, /plano valendo.* Nada foi apagado\.$/, passo);
+    assert.deepEqual(b.passos, [], passo);
+  }
+});
+
+test("alguém assinou bem na hora em que eu a desligava: a assinatura caiu junto, nenhum dado sai, e agora só outro toque a apaga", async () => {
+  for (const status of ["canceled", "active"]) {
+    const b = bancada({ status });
+    const r = await b.apagar(QUEM, { encerrar: async (loja) => {
+      const feito = await b.deps.encerrar(loja);
+      return { ...feito, assinaturas: 1 } as typeof feito;
+    } });
+    assert.ok(!r.ok, status);
+    assert.equal(r.motivo, "recusada");
+    assert.match(r.mensagem, /^A loja está encerrada, mas alguém assinou .* Confira a cobrança no Stripe antes de tentar de novo\. Nada foi apagado\.$/);
+    assert.deepEqual([b.passos, b.estado.loja.suspensa], [["encerrar", "marcar"], true], status);
+  }
+});
+
+test("a loja do sistema nunca sai, mesmo sem plano nenhum nela, nem pela rotina", async () => {
+  for (const quem of [{ ...QUEM, viuAtiva: true }, "rotina"] as const) {
+    const b = bancada();
+    const r = await apagarLoja(SYSTEM_TENANT_ID, quem, { ...b.deps, chaveLigada: async () => true }, AGORA);
+    assert.ok(!r.ok);
+    assert.deepEqual([r.motivo, b.passos], ["recusada", []]);
+    assert.match(r.mensagem, /loja do sistema/);
+  }
 });
 
 test("recusou quem tentava continuar: diz que a exclusão já tinha começado, e não que nada saiu", async () => {
@@ -288,6 +323,58 @@ test("parou no meio: diz que parou, não fecha o registro, e tentar de novo cont
   assert.deepEqual(await b.apagar(), TUDO, "a conta é a de quando começou");
   assert.equal(b.passos.some((p) => p.startsWith("abrir")), false);
   assert.deepEqual(b.estado.fechada, { id: "registro", acessos: 2 });
+});
+
+test("a rotina, com a chave ligada: só a loja que o dono encerrou, do dia 87 em diante, e o registro diz que foi ela", async () => {
+  const ligada = { chaveLigada: async () => true };
+  const encerradaHa = (dias: number, status = "canceled", suspensa = false) =>
+    ({ loja: async () => ({ nome: "Loja Exemplo", status, suspensa, encerradaEm: somarDias(AGORA, -dias) }) });
+  const b = bancada();
+  assert.equal((await b.apagar("rotina", { ...ligada, ...encerradaHa(87) })).ok, true);
+  assert.ok(b.passos.includes(`abrir ${somarDias(AGORA, -87).toISOString()} null`), b.passos.join());
+
+  const casos: [string, RegExp, Partial<DepsDoApagar>][] = [
+    ["chave desligada", /chave de apagar sem o toque está desligada/, { chaveLigada: async () => false }],
+    ["no dia 86", /só sai com o toque/, encerradaHa(86)],
+    ["suspensa", /só sai com o toque/, encerradaHa(900, "suspended", true)],
+    ["suspensa por nós, e o dono apagou a conta depois", /só sai com o toque/, encerradaHa(900, "canceled", true)],
+    ["ativa", /só sai com o toque/, { loja: async () => ({ nome: "Loja Exemplo", status: "active", suspensa: true, encerradaEm: null }) }],
+    ["com plano", /plano valendo/, { temPlano: async () => true }],
+    ["com assinatura no Stripe", /assinatura no Stripe/, { aindaCobra: async () => true }],
+  ];
+  for (const [caso, mensagem, trocas] of casos) {
+    const parada = bancada();
+    const r = await parada.apagar("rotina", { ...ligada, ...encerradaHa(95), ...trocas });
+    assert.ok(!r.ok, caso);
+    assert.equal(r.motivo, "recusada", caso);
+    assert.match(r.mensagem, mensagem, caso);
+    assert.deepEqual(parada.passos, [], `${caso}: mexeu em alguma coisa`);
+  }
+});
+
+test("a rotina confere de novo depois de desligar: a chave, quem encerrou e a data", async () => {
+  const velha = { nome: "Loja Exemplo", status: "canceled", suspensa: false, encerradaEm: somarDias(AGORA, -95) };
+  const casos: [string, RegExp, Partial<typeof velha>, boolean][] = [
+    ["desligaram a chave", /chave de apagar sem o toque está desligada/, {}, false],
+    ["nós a suspendemos", /só sai com o toque/, { status: "suspended", suspensa: true }, true],
+    ["voltou, e o dono encerrou de novo hoje", /só sai com o toque/, { encerradaEm: AGORA }, true],
+  ];
+  for (const [caso, mensagem, mudou, chaveDepois] of casos) {
+    const b = bancada();
+    const desligou = () => b.passos.includes("parceiros");
+    const r = await b.apagar("rotina", { chaveLigada: async () => !desligou() || chaveDepois, loja: async () => ({ ...velha, ...(desligou() && mudou) }) });
+    assert.ok(!r.ok, caso);
+    assert.match(r.mensagem, mensagem, caso);
+    assert.equal(b.passos.some((p) => NADA_SAIU.test(p)), false, caso);
+  }
+});
+
+test("a rotina só termina a exclusão de uma loja que já saiu com a chave ligada", async () => {
+  const aberta = { id: "antigo", linhas: { leads: 7 }, arquivos: 0, logins: 0 };
+  const parada = bancada({ existe: false, aberta });
+  assert.equal((await parada.apagar("rotina", { chaveLigada: async () => false })).ok, false);
+  assert.deepEqual(parada.passos, []);
+  assert.equal((await bancada({ existe: false, aberta }).apagar("rotina", { chaveLigada: async () => true })).ok, true);
 });
 
 test("a loja já tinha saído e só faltava conferir: termina sem pedir nome nem chamar parceiro", async () => {

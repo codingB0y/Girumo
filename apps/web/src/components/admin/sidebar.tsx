@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import {
   LayoutDashboard,
   Building2,
+  CalendarX2,
   Users,
   Smartphone,
   CreditCard,
@@ -31,6 +32,7 @@ const SECTIONS = [
     items: [
       { href: "/admin", label: "Dashboard", icon: LayoutDashboard },
       { href: "/admin/tenants", label: "Tenants", icon: Building2 },
+      { href: "/admin/encerramentos", label: "Encerramentos", icon: CalendarX2 },
       { href: "/admin/usuarios", label: "Usuários", icon: Users },
       { href: "/admin/instancias", label: "Instâncias", icon: Smartphone },
       { href: "/admin/agentes", label: "Agentes IA", icon: Bot },

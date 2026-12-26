@@ -72,7 +72,9 @@ test("sem o nome digitado igual, ou digitado de outro tipo, recusa", async (t) =
   }
 });
 
-test("loja com plano valendo não é apagada: diz como tirar o plano", async () => {
+test("loja com plano valendo não é apagada: diz como tirar o plano", async (t) => {
+  t.after(() => void (mundo.funcoes = {}));
+  mundo.funcoes = { store_contents: () => ({ tables: [], stores: { [COM_PLANO]: { rows: {}, files: 0, bytes: 0, logins: 0 } } }) };
   const r = await agir(COM_PLANO, { action: "delete", nome: "Loja com Plano" });
   assert.equal(r.status, 409);
   assert.match(r.corpo.error!, /plano valendo\. Revogue o plano/);

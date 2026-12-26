@@ -1,25 +1,44 @@
 import { isCronAuthorized } from "@/lib/cron-auth";
-import { avisarPrazos } from "@/lib/encerramento/avisar";
+import { avisarPendencias, avisarPrazos } from "@/lib/encerramento/avisar";
+import { conferirExclusoes } from "@/lib/encerramento/conferir";
+import { apagarSemToque } from "@/lib/encerramento/rotina";
 import { passarPelasMontagens } from "@/lib/montagem/prazos";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-/** Desfazer uma montagem espera a Zernio uns segundos por loja. */
+/** Desfazer uma montagem espera a Zernio uns segundos por loja; apagar uma loja, com a chave ligada, leva mais. */
 export const maxDuration = 300;
+
+/** Se o aviso ou a conferência falhou, nada sai. */
+async function rodar() {
+  const avisos = await avisarPrazos();
+  await conferirExclusoes();
+  return { ...avisos, semToque: await apagarSemToque() };
+}
+
+async function passarPelosEncerramentos() {
+  const feito = await rodar().catch(anotar);
+  // Depois da rotina, que pode ter terminado o que faltava, e mesmo se ela falhou: é quem conta o que ficou.
+  const pendencias = await avisarPendencias().catch(anotar);
+  return feito && pendencias && { ...feito, ...pendencias };
+}
+
+function anotar(e: unknown): null {
+  console.error(`[encerramentos] ${e instanceof Error ? e.message : String(e)}`);
+  return null;
+}
 
 /**
  * GET /api/cron/encerramentos — uma vez por dia pelo Vercel Cron (vercel.json), com `Authorization: Bearer <CRON_SECRET>`.
- * Avisa o admin das lojas encerradas cujo prazo de 90 dias venceu ou vence nos próximos 30 (não apaga nada) e encerra as
- * montagens do G que passaram do prazo sem ok. Um não segura o outro.
+ * Avisa o admin das lojas encerradas cujo prazo de 90 dias venceu ou vence nos próximos 30, confere de novo as que já foram
+ * apagadas e, só com a chave ligada, apaga. Ao lado, encerra as montagens do G que passaram do prazo sem ok. Um não segura o
+ * outro.
  */
 export async function GET(req: Request): Promise<Response> {
   if (!isCronAuthorized(req.headers.get("authorization"), process.env.CRON_SECRET ?? "")) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
-  const [prazos, montagens] = await Promise.allSettled([avisarPrazos(), passarPelasMontagens()]);
-  for (const r of [prazos, montagens]) {
-    if (r.status === "rejected") console.error(`[encerramentos] ${r.reason instanceof Error ? r.reason.message : String(r.reason)}`);
-  }
-  if (prazos.status === "rejected" || montagens.status === "rejected") return Response.json({ error: "falhou" }, { status: 500 });
-  return Response.json({ ok: true, ...prazos.value, montagens: montagens.value }, { status: montagens.value.erros ? 500 : 200 });
+  const [lojas, montagens] = await Promise.all([passarPelosEncerramentos(), passarPelasMontagens().catch(anotar)]);
+  if (!lojas || !montagens) return Response.json({ error: "falhou" }, { status: 500 });
+  return Response.json({ ok: true, ...lojas, montagens }, { status: montagens.erros ? 500 : 200 });
 }

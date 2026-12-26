@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { encerramentosEmail } from "@/lib/email/templates";
-import type { AvisoAoAdmin, LojaEncerrada } from "@/lib/stores/encerramentos";
+import type { AvisoAoAdmin, ExclusaoRegistrada, LojaEncerrada } from "@/lib/stores/encerramentos";
 
-import { avisarPrazos } from "./avisar";
+import { avisarPendencias, avisarPrazos } from "./avisar";
 import { somarDias } from "./prazo";
 
 const AGORA = new Date("2026-12-25T12:37:00.000Z");
@@ -16,9 +16,19 @@ const loja = (n: number, encerradaHaDias: number, suspensa = false): LojaEncerra
 });
 
 /** O banco de mentira guarda pelo código, como a chave primária: o repetido não conta. */
-function bancada(lojas: LojaEncerrada[], { email = async () => {}, comPlano = [] as string[] } = {}) {
+function umSino() {
   const sino = new Map<string, AvisoAoAdmin>();
-  const emails: [number, number][] = [];
+  const gravar = async (avisos: AvisoAoAdmin[]) => {
+    const antes = sino.size;
+    for (const a of avisos) if (!sino.has(a.id)) sino.set(a.id, a);
+    return sino.size - antes;
+  };
+  return { sino, gravar };
+}
+
+function bancada(lojas: LojaEncerrada[], { email = async () => {}, comPlano = [] as string[], semToque = false as boolean | null } = {}) {
+  const { sino, gravar } = umSino();
+  const emails: [vencidas: number, aVencer: number, semToque: boolean | null][] = [];
   const limites: Date[] = [];
   return {
     sino, emails, limites,
@@ -28,13 +38,10 @@ function bancada(lojas: LojaEncerrada[], { email = async () => {}, comPlano = []
         return lojas.filter((l) => l.encerradaEm <= limite);
       },
       temPlano: async (id: string) => comPlano.includes(id),
-      gravar: async (avisos: AvisoAoAdmin[]) => {
-        const antes = sino.size;
-        for (const a of avisos) if (!sino.has(a.id)) sino.set(a.id, a);
-        return sino.size - antes;
-      },
-      email: async (vencidas: number, aVencer: number) => {
-        emails.push([vencidas, aVencer]);
+      chaveLigada: async () => semToque,
+      gravar,
+      email: async (vencidas: number, aVencer: number, comChave: boolean | null) => {
+        emails.push([vencidas, aVencer, comChave]);
         await email();
       },
     },
@@ -118,10 +125,61 @@ test("sem loja na janela, não sai e-mail", async () => {
   assert.equal(b.emails.length, 0);
 });
 
+test("o e-mail recebe a chave como ela está, ou que não deu para ler", async () => {
+  for (const semToque of [true, null]) {
+    const b = bancada([loja(1, 91)], { semToque });
+    await avisarPrazos(AGORA, b.deps);
+    assert.deepEqual(b.emails, [[1, 0, semToque]]);
+  }
+});
+
+/** `lojas`: a de cada exclusão que não terminou. A primeira já saiu do banco. */
+function pendencias(lojas: string[], acessos: number) {
+  const { sino, gravar } = umSino();
+  const registro = { automatica: false, comecou: AGORA, terminou: null, linhas: {}, arquivos: 0, bytes: 0, logins: 0, acessos: 0 } satisfies Partial<ExclusaoRegistrada>;
+  const deps = { paradas: async () => lojas.map((loja, i) => ({ ...registro, id: `registro-${loja}`, loja, nome: i ? "Loja Exemplo" : null })), acessosVencidos: async () => acessos, gravar };
+  return { sino, lojas, avisar: (dias = 0) => avisarPendencias(somarDias(AGORA, dias), deps) };
+}
+
+test("o que ficou por terminar toca uma vez por semana, cada exclusão com o aviso dela", async () => {
+  const b = pendencias(["aaaaaaaa-loja", "bbbbbbbb-loja"], 3);
+  for (let dia = 0; dia < 14; dia += 1) assert.deepEqual(await b.avisar(dia), { paradas: 2, acessosVencidos: 3 });
+  const avisos = [...b.sino.values()];
+  for (const [title, message] of [
+    ["Há exclusão de loja para terminar", "A exclusão da loja aaaaaaaa ainda não terminou. Termine em Encerramentos, no menu."],
+    ["Há exclusão de loja para terminar", "A exclusão da loja bbbbbbbb ainda não terminou. Termine em Encerramentos, no menu."],
+    ["Há registros de acesso com mais de 6 meses", "A política de privacidade promete guardar por 6 meses, e 3 registros passaram disso. Apague em Encerramentos, no menu."],
+  ]) {
+    const deste = avisos.filter((a) => a.message === message);
+    assert.ok(deste.length === 2 || deste.length === 3, `${deste.length} avisos em 14 dias`);
+    assert.deepEqual([deste[0].tenant_id, deste[0].severity, deste[0].title], [null, "warning", title]);
+  }
+  assert.doesNotMatch(JSON.stringify(avisos), /Loja Exemplo/);
+});
+
+test("outra que para na mesma semana toca na hora; com um registro só, no singular; e sem nada pendente o sino fica quieto", async () => {
+  const b = pendencias(["aaaaaaaa-loja"], 0);
+  await b.avisar();
+  b.lojas.splice(0, 1, "bbbbbbbb-loja");
+  await b.avisar();
+  assert.deepEqual([...b.sino.values()].map((a) => a.message.slice(0, 28)), ["A exclusão da loja aaaaaaaa ", "A exclusão da loja bbbbbbbb "]);
+
+  const [umSo, nenhum] = [pendencias([], 1), pendencias([], 0)];
+  await umSo.avisar();
+  await nenhum.avisar();
+  assert.match([...umSo.sino.values()].map((a) => a.message).join(), /^A política .* e 1 registro passou disso\./);
+  assert.equal(nenhum.sino.size, 0);
+});
+
 test("o e-mail diz só a quantidade e leva à tela", () => {
-  const { subject, html } = encerramentosEmail(1, 2, "https://app.girumo.test");
+  const { subject, html } = encerramentosEmail(1, 2, false, "https://app.girumo.test");
   assert.equal(subject, "Dados de loja encerrada passaram do prazo");
   assert.match(html, /1 loja encerrada já passou do prazo de 90 dias e 2 lojas encerradas chegam ao prazo nos próximos 30 dias\./);
   assert.match(html, /href="https:\/\/app\.girumo\.test\/admin\/encerramentos"/);
-  assert.match(encerramentosEmail(0, 1, "").html, /\s1 loja encerrada chega ao prazo nos próximos 30 dias\./);
+  assert.match(encerramentosEmail(0, 1, false, "").html, /\s1 loja encerrada chega ao prazo nos próximos 30 dias\./);
+  assert.match(html, /Nada é apagado sozinho/);
+  assert.match(encerramentosEmail(0, 1, true, "").html, /A chave de apagar sem o toque está ligada.* se alguma não sair o sino diz por quê\./);
+  const semLer = encerramentosEmail(0, 1, null, "").html;
+  assert.match(semLer, / Abra a tela, confira o que sai e confirme\./);
+  assert.doesNotMatch(semLer, /sozinh|chave/);
 });
