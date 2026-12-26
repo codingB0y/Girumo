@@ -12,13 +12,6 @@ interface EstiloFaq {
 }
 
 const ESTILO: Record<LpVariant, EstiloFaq> = {
-  cartaz: {
-    item: "border-t-[1.5px] border-volt-950 last:border-b-[1.5px]",
-    pergunta: "gap-3.5 px-0.5 py-[18px] text-[17px] font-bold lg:gap-5 lg:px-1 lg:py-6 lg:text-[21px]",
-    icone: "mt-px size-[22px] lg:size-6",
-    resposta:
-      "-mt-2.5 px-0.5 pb-[18px] text-base leading-[1.55] lg:-mt-3 lg:max-w-[640px] lg:px-1 lg:pb-6 lg:text-lg lg:leading-[1.6]",
-  },
   piloto: {
     item: "border-t-[1.5px] border-[#C9CCC4] last:border-b-[1.5px]",
     pergunta: "gap-3 px-0.5 py-[18px] text-base font-extrabold lg:gap-4 lg:px-1 lg:py-[22px] lg:text-[19px]",

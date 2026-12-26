@@ -1,7 +1,7 @@
 import { LP3_FAQ } from "@/components/lp3/landing-data";
 
-/** As três landings que usam a base comum: `/` (cartaz), `/automatico` (piloto) e `/44eBras` (atacado). */
-export type LpVariant = "cartaz" | "piloto" | "atacado";
+/** As duas páginas de anúncio que usam a base comum: `/automatico` (piloto) e `/44eBras` (atacado). */
+export type LpVariant = "piloto" | "atacado";
 
 /**
  * FAQ das landings novas: o da home anterior (LP3_FAQ) com a pergunta do risco

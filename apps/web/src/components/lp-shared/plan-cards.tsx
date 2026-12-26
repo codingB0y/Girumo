@@ -25,7 +25,7 @@ interface EstiloPlanos {
   ctaDestaque: string;
   /** Cor do anel de foco no botão do recomendado, quando o volt do FOCO some no fundo do cartão. */
   focoDestaque: string;
-  /** Ícone do WhatsApp no botão do recomendado (cartaz e atacado, como nos mockups). */
+  /** Ícone do WhatsApp no botão do recomendado (no atacado, como no mockup). */
   ctaComIcone: boolean;
 }
 
@@ -35,27 +35,6 @@ const PILULA =
 const PILULA_CLARA = "border-volt-950 bg-paper-0 text-volt-950 hover:bg-[#C4FF74]";
 
 const ESTILO: Record<LpVariant, EstiloPlanos> = {
-  cartaz: {
-    grade: "gap-5",
-    cartao: "gap-3.5 rounded-[14px] border-[1.5px] border-volt-950 bg-white p-[22px] text-volt-950 lg:gap-4 lg:p-[30px]",
-    cartaoDestaque: "bg-acid-500",
-    // Etiqueta kraft recortada em seta (.etq-volt do mockup); o furo é o ::before.
-    selo:
-      "-top-4 right-3.5 -rotate-3 bg-volt-950 py-[7px] pl-7 pr-3.5 text-[13px] font-bold text-paper-0 [clip-path:polygon(18px_0,100%_0,100%_100%,18px_100%,0_50%)] before:absolute before:left-[13px] before:top-1/2 before:-mt-[4.5px] before:size-[9px] before:rounded-full before:bg-paper-0 lg:-top-[18px] lg:right-[22px] lg:py-[9px] lg:pl-8 lg:pr-[18px] lg:text-[15px]",
-    nome: "font-[family-name:var(--font-cartaz)] text-[38px] font-black leading-[.9] [font-stretch:68%] lg:text-[44px]",
-    quem: "text-[15px] text-slate-600 lg:text-base",
-    quemDestaque: "font-semibold text-volt-950",
-    valor: "",
-    porMes: "",
-    lista: "text-[15px] leading-[1.4] lg:text-base",
-    listaDestaque: "font-semibold",
-    checkDestaque: "",
-    cta: "mt-auto inline-flex min-h-14 w-full items-center justify-center gap-3 rounded-[10px] px-4 text-center text-lg font-extrabold uppercase tracking-[.015em] [font-stretch:75%] transition-colors lg:min-h-[60px] xl:px-7 xl:text-[21px]",
-    ctaLivre: "text-volt-950 shadow-[inset_0_0_0_2px_#071923] hover:bg-volt-950 hover:text-paper-0",
-    ctaDestaque: "bg-volt-950 text-paper-0 hover:bg-volt-800",
-    focoDestaque: "",
-    ctaComIcone: true,
-  },
   piloto: {
     grade: "gap-5",
     cartao:
@@ -101,17 +80,7 @@ const ESTILO: Record<LpVariant, EstiloPlanos> = {
   },
 };
 
-/** Preço grande. O cartaz tem R$ e /mês pequenos no alto (cartaz de loja); os outros, "R$ 197" corrido. */
-function Preco({ variant, valor, e }: { variant: LpVariant; valor: number; e: EstiloPlanos }) {
-  if (variant === "cartaz") {
-    return (
-      <p className="flex items-start gap-[3px] font-[family-name:var(--font-cartaz)] text-[76px] font-black leading-[.9] tabular-nums [font-stretch:68%] lg:gap-1 lg:text-[92px]">
-        <span className="mt-2 text-2xl lg:mt-2.5 lg:text-[30px]">R$</span>
-        {valor}
-        <span className="mt-2.5 text-lg font-extrabold [font-stretch:80%] lg:mt-3 lg:text-[22px]">/mês</span>
-      </p>
-    );
-  }
+function Preco({ valor, e }: { valor: number; e: EstiloPlanos }) {
   return (
     <p>
       <span className={cn("tabular-nums", e.valor)}>R$ {valor}</span>
@@ -143,7 +112,7 @@ function Cartao({ plano, variant }: CartaoProps) {
       </h3>
       <p className={cn(e.quem, destaque && e.quemDestaque)}>{plano.resumo}</p>
 
-      <Preco variant={variant} valor={plano.preco} e={e} />
+      <Preco valor={plano.preco} e={e} />
 
       <ul className={cn("flex flex-col gap-2 lg:gap-2.5", e.lista, destaque && e.listaDestaque)}>
         {plano.soma && <li className="font-bold">{plano.soma}</li>}
