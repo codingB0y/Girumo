@@ -8,7 +8,7 @@ import { BASE_URL } from "./caminhos";
 import { entrar } from "./sessao-helpers";
 
 /**
- * As travas de cada tamanho (planos P, M e G), com banco e sem rota simulada: a mesma loja no P, com o recurso e com a
+ * As travas de cada tamanho (planos P, M e G), com banco e sem rota simulada (menos o cartão da Yampi, que pede a chave de cifra): a mesma loja no P, com o recurso e com a
  * lista nula (loja de antes). A loja é própria e sai de `scripts/semear-e2e-local.ts`, que só existe no Supabase local.
  */
 

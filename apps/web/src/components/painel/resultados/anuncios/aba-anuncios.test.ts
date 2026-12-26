@@ -167,3 +167,10 @@ test("loja só com conversa, período sem nenhuma: a tela Vazio mantém o seleto
   const h = html({ atalho: "7d", resposta: { relatorio, tem_cadastro: false } });
   assert.match(h, /aria-label="Período"/);
 });
+
+test("fora do plano: o recado no lugar do relatório e do erro, com as abas, sem período nem lançar gasto", () => {
+  const h = html({ carga: "erro", travada: "Vem no M", acoesDoCabecalho: "Lançar gasto", atalho: "7d" });
+  assert.match(h, /Vem no M/);
+  assert.match(h, /Visão geral/);
+  assert.doesNotMatch(h, /Tentar de novo|Lançar gasto|90 dias/);
+});
