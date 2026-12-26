@@ -41,7 +41,7 @@ Tudo o que manda dado para fora ou usa o número da loja nasce desligado, loja p
 |---|---|---|
 | P1 | **Confirmado pela documentação**, não provado com número. As listas de transmissão daquele número ficam só para leitura, o WhatsApp para Windows para, e o aplicativo precisa ser aberto a cada 14 dias | roteiro da P1 e os 7 passos de `W1.md` |
 | P2 | não provado: falta uma propriedade com o e-mail leitor | `G3.md`, "Conferir na primeira loja ligada" |
-| P3 | **Confirmado de ponta a ponta.** Um carrinho de verdade voltou da Yampi com o código da visita, e as visitas da pessoa se juntaram | `V2b.md` |
+| P3 | **Confirmado de ponta a ponta.** Um carrinho de verdade voltou da Yampi com o código da visita, e as visitas da pessoa se juntaram. Em 26/12/2026 voltou também um pedido **pago**: link do grupo no Instagram, quiz, contato, pagamento e venda num rastro só, com certeza confirmada | `V2b.md`; `journey_sale_credits`, `certainty = 'confirmada'` |
 | P4 | não provado: falta a primeira conta conectada. Meta de diferença: até 1% em 7 dias, sem imposto | `G2.md` |
 | P5 | não provado no iPhone | nada depende dela |
 | P6 | **Em parte.** Os itens vêm em todo pedido. O número da loja no Bling **não** é o do pedido da Yampi, então o par sai por telefone, valor e data, e quase todos acham o dele. A observação veio vazia em todos os pedidos lidos: ninguém na piloto escreve nela, e o código colado à mão ainda não apareceu | `V2c.md`; contagens em `journey_sources`, fonte `detalhe` |
@@ -54,7 +54,7 @@ Tudo o que manda dado para fora ou usa o número da loja nasce desligado, loja p
 
 ## O que ainda não foi visto funcionando de verdade
 
-- Venda **paga** ligada pelo código da visita (o carrinho já voltou; a venda não) ou pelo código do anúncio (W0).
+- Venda ligada pelo código do anúncio (W0). A venda paga ligada pelo código da visita foi vista em 26/12/2026 (P3).
 - Venda de WhatsApp ligada pelo código que a vendedora escreve na observação do Bling (depende de a equipe escrever).
 - Compra do Bling saindo para a Meta pela regra nova (C2b). A metade do chat já foi vista.
 - Compra saindo de uma página publicada, e domínio principal com loja de verdade. As páginas da piloto estão no ar, com as
@@ -62,7 +62,7 @@ Tudo o que manda dado para fora ou usa o número da loja nasce desligado, loja p
 - Brinde da Yampi com a regra **ativa** (só foi lida desligada).
 - Contato digitado num formulário de site (J4b), e a etiqueta ao lado do pixel e do GTM da própria loja.
 - Tudo o que passa pela Zernio (G2, C4, C5b, W0b, W1, W2).
-- Alguém saindo de uma lista do Google, e uma campanha usando a lista (passos 6 e 7 de `C3.md`). A entrada já foi vista.
+- Uma campanha usando uma lista do Google (passo 7 de `C3.md`). A entrada e a saída de pessoas já foram vistas, sem erro.
 
 ## Decisões que valem daqui para a frente
 
