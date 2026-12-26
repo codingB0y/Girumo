@@ -10,7 +10,7 @@ import { PostsQueVendem } from "@/components/lp-atacado/atacado-posts";
 import { NumerosMegaStock, ProvaMegaStock } from "@/components/lp-atacado/atacado-proof";
 import { CONTEUDO, FOCO, FOCO_ESCURO, LATERAIS, PILULA } from "@/components/lp-atacado/atacado-ui";
 import { WHATSAPP_URL } from "@/components/lp3/landing-data";
-import { OutboundTracker } from "@/components/lp3/outbound-tracker";
+import { OutboundTracker } from "@/components/analytics/outbound-tracker";
 import { cn } from "@/lib/utils";
 
 const spartan = localFont({

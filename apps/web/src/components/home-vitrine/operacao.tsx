@@ -14,7 +14,7 @@ const ITENS = [
 /** Faixa cobalto do plano Operação, com notebook e celular (`.k4-op`). */
 export function VitrineOperacao() {
   return (
-    <section aria-labelledby="operacao-titulo" className="pb-[60px] lg:pb-24">
+    <section data-secao="operacao" aria-labelledby="operacao-titulo" className="pb-[60px] lg:pb-24">
       <div className={MIOLO}>
         <div className="grid items-center gap-[22px] overflow-hidden rounded-3xl bg-cobalt-500 px-[22px] pb-[26px] pt-7 text-white lg:grid-cols-[minmax(0,1fr)_430px_auto] lg:gap-7 lg:px-11 lg:py-10">
           <div>
@@ -49,7 +49,7 @@ export function VitrineOperacao() {
             </div>
             <Celular img={IMG.hojeCelular} alt="" sizes="112px" className="absolute right-0 top-[30px] w-24 lg:left-[318px] lg:right-auto lg:w-28" />
           </div>
-          <a href="#planos" className={cn(BOTAO, FOCO)}>
+          <a href="#planos" data-outbound="price_click" data-onde="operacao" className={cn(BOTAO, FOCO)}>
             Quero o Operação
             <ArrowRight aria-hidden className="size-[18px] shrink-0" />
           </a>

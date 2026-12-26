@@ -131,7 +131,7 @@ export function VitrineComparacao() {
   const [modo, setModo] = useState<Modo>("diferencas");
   const linhas = [...DIFERENCAS, ...(modo === "tudo" ? EM_TODOS : []), ...PRECOS];
   return (
-    <section aria-labelledby="comparacao-titulo" className={cn(TINTA, "py-[60px] lg:py-24")}>
+    <section data-secao="comparacao" aria-labelledby="comparacao-titulo" className={cn(TINTA, "py-[60px] lg:py-24")}>
       <div className={cn(MIOLO, TOPO_CENTRO)}>
         <h2 id="comparacao-titulo" className={H2}>
           Compare os planos
