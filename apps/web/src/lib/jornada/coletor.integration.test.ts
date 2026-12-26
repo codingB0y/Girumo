@@ -8,6 +8,7 @@ import * as sites from "@/lib/stores/jornada-sites";
 import * as visitas from "@/lib/stores/jornada-visitas";
 import { ultimoCadastroDaPessoa } from "@/lib/stores/site-captures";
 import { setJourneyEnabled } from "@/lib/stores/tenant-settings";
+import { gravarAvisoDesligado } from "@/test/aviso-desligado";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
 import { receberContato, receberPacote, type DepsDoColetor } from "./coletor";
@@ -115,6 +116,7 @@ test("duas primeiras leituras ao mesmo tempo dão a mesma chave", { skip: pular(
 });
 
 test("visita, formulário e pessoa; repetir não duplica; o anúncio do cadastro antigo continua com a venda", { skip: pular() }, async () => {
+  await gravarAvisoDesligado(getSupabaseAdmin(), loja);
   const site = await sites.salvarSite(loja, { dominios: [HOST] });
   await sites.lerSite(outra);
   const ontem = new Date(Date.now() - DIA).toISOString();
@@ -197,6 +199,7 @@ test("achar o visitante pelo código e pelo fbp, só na loja dele; a última vis
 });
 
 test("o servidor da loja e o formulário mandam o mesmo telefone: um cadastro só, nas duas ordens", { skip: pular() }, async () => {
+  await gravarAvisoDesligado(getSupabaseAdmin(), loja);
   const site = await sites.lerSite(loja);
   const enviar = (i: string, numero: string) =>
     mandar(receberContato, { v: 1, k: site.chave, g: chave(), s: chave(), c: 0, i, h: HOST, p: "/contato", t: numero, o: { w: "site", h: HOST, p: "/contato", u: { s: "ig", m: "paid", c: "Do formulário" } } });
@@ -225,6 +228,7 @@ test("o servidor da loja e o formulário mandam o mesmo telefone: um cadastro s�
 });
 
 test("teto de visitante novo cheio: o desconhecido não é gravado, e quem já veio segue medido", { skip: pular() }, async () => {
+  await gravarAvisoDesligado(getSupabaseAdmin(), loja);
   const site = await sites.salvarSite(loja, { dominios: [HOST] });
   const cheio: DepsDoColetor["limitar"] = async (id) => id.startsWith("jornada-novo-ip:");
   const pacote = () => ({ v: 1, k: site.chave, g: chave(), s: chave(), c: 0, d: "c", e: [evento()] });
