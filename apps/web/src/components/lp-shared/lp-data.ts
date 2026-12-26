@@ -1,25 +1,7 @@
-import { LP3_FAQ, PLANS } from "@/components/lp3/landing-data";
+import { LP3_FAQ } from "@/components/lp3/landing-data";
 
 /** As três landings que usam a base comum: `/` (cartaz), `/automatico` (piloto) e `/44eBras` (atacado). */
 export type LpVariant = "cartaz" | "piloto" | "atacado";
-
-/** Maior desconto do anual entre os planos — sai de PLANS, não é digitado. */
-export const MAX_OFF = Math.max(...PLANS.map((p) => Math.round((1 - p.annualPrice / p.price) * 100)));
-
-export const PERGUNTA_ANUAL = "Como funciona o plano anual?";
-
-/**
- * A resposta do anual herdada do LP3_FAQ tem preço digitado ("R$ 197 em vez de
- * R$ 297"). Aqui ela é refeita a partir de PLANS. A regra de devolução do anual
- * vive só nos Termos desde 03/10/2026: a landing não anuncia reembolso.
- */
-function respostaAnual(): string {
-  const plano = PLANS.find((p) => p.featured) ?? PLANS[0];
-  return (
-    `Você paga 1x ao ano e o mês sai até ${MAX_OFF}% mais barato — no ${plano.name}, R$ ${plano.annualPrice} em vez de R$ ${plano.price}. ` +
-    "Cancelamento sem multa; as regras do anual estão nos Termos de uso."
-  );
-}
 
 /**
  * FAQ das landings novas: o da home anterior (LP3_FAQ) com a pergunta do risco
@@ -34,9 +16,7 @@ export const LP_FAQ: ReadonlyArray<readonly [string, string]> = [
     "Meu número corre risco?",
     "A Girumo só posta em grupo que você administra e nunca manda mensagem no privado — disparo em massa no privado é o que mais derruba número. Os envios seguem um ritmo seguro pra cada número, sem você configurar nada, e se o celular desconectar você recebe um aviso por e-mail.",
   ],
-  ...LP3_FAQ.slice(1).map(([pergunta, resposta]): readonly [string, string] =>
-    pergunta === PERGUNTA_ANUAL ? [pergunta, respostaAnual()] : [pergunta, resposta],
-  ),
+  ...LP3_FAQ.slice(1),
 ];
 
 export interface LpFoto {
