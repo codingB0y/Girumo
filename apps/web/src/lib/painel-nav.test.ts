@@ -190,7 +190,7 @@ test("dono e operador veem o menu de antes, sem Vendas", () => {
     assert.ok(!visiveis(acesso).includes("/painel/vendas"));
     assert.deepEqual(
       visiveis(acesso),
-      NAV_ALL.filter((i) => i.href !== "/painel/vendas" && i.href !== "/painel/vendas/entregas" && i.href !== "/painel/chat-do-site" && i.href !== "/painel/produtos").map((i) => i.href),
+      NAV_ALL.filter((i) => i.href !== "/painel/vendas" && i.href !== "/painel/vendas/entregas" && i.href !== "/painel/recuperar" && i.href !== "/painel/chat-do-site" && i.href !== "/painel/produtos").map((i) => i.href),
     );
     assert.equal(visivelNoMenu(item("/painel/instagram"), acesso, { instagram: false, recuperar: false, rastreio: false, chat: false, site: false }), false);
   }
@@ -302,22 +302,27 @@ test("Entregas: logo depois de Vendas, em Vender, só dono e admin com o Rastrei
   assert.equal(destinoDaPagina(VENDEDORA, "/painel/vendas/entregas"), "mostrar");
 });
 
-// --- Recuperar (spec 2026-10-29): item com oferta, barra de 7 e a linha do Mais ---
+// --- Recuperar (spec 2026-10-29): só com o add-on, barra de 7 e a linha do Mais ---
 
 const COM_RECUPERAR = { instagram: false, recuperar: true, rastreio: false, chat: false, site: false };
 const VENDEDORA_RECUPERA: Acesso = { role: "seller", modules: ["recuperar"] };
 
-test("Recuperar: em Vender, do módulo recuperar, com oferta, fora das barras fixas", () => {
+test("Recuperar: em Vender, do módulo recuperar, só com a liberação, fora das barras fixas", () => {
   const r = item("/painel/recuperar");
-  assert.deepEqual([r.label, r.grupo, r.modulo, r.comOferta, r.requer], ["Recuperar", "vender", "recuperar", "recuperar", undefined]);
+  assert.deepEqual([r.label, r.grupo, r.modulo, r.requer], ["Recuperar", "vender", "recuperar", "recuperar"]);
   for (const barra of [NAV_BARRA_DESKTOP, NAV_BARRA_ESQUERDA, NAV_BARRA_DIREITA, NAV_MOBILE_PRIMARY]) assert.ok(!barra.includes(r));
   assert.deepEqual(NAV_BARRA_COM_RECUPERAR.map((i) => i.href), ["/painel", "/painel/campanhas", "/painel/disparos", "/painel/recuperar", "/painel/grupos", "/painel/contatos"]);
 });
 
-test("Recuperar: dono, admin e operador veem no Mais mesmo desligado; a barra só traz ligado, depois de Disparos", () => {
-  for (const acesso of [DONO, OPERADOR]) {
-    assert.ok(visiveis(acesso).includes("/painel/recuperar"));
-    assert.ok(!itensDaBarra(acesso, { instagram: false, recuperar: false, rastreio: false, chat: false, site: false }).some((i) => i.href === "/painel/recuperar"));
+test("Recuperar: sem o add-on não aparece no menu de ninguém; ligado, aparece e entra na barra depois de Disparos", () => {
+  const r = item("/painel/recuperar");
+  const semAddon = { instagram: false, recuperar: false, rastreio: false, chat: false, site: false };
+  const admin: Acesso = { role: "admin", modules: [] };
+  for (const acesso of [DONO, admin, OPERADOR]) {
+    assert.equal(visivelNoMenu(r, acesso, semAddon), false);
+    assert.equal(visivelNoMenu(r, acesso, null), false, "sem resposta ainda, esconde em vez de piscar");
+    assert.equal(visivelNoMenu(r, acesso, COM_RECUPERAR), true);
+    assert.ok(!itensDaBarra(acesso, semAddon).some((i) => i.href === "/painel/recuperar"));
     assert.deepEqual(itensDaBarra(acesso, COM_RECUPERAR).map((i) => i.href).slice(2, 5), ["/painel/disparos", "/painel/recuperar", "/painel/grupos"]);
   }
 });

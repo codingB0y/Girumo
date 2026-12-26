@@ -8,6 +8,8 @@ import { cn } from "@/lib/utils";
 type Props = {
   /** Vira o nome do grupo para leitor de tela ("O que ela pode acessar"). */
   legenda: string;
+  /** A decisão que o dono precisa ver antes de marcar (só no convite). */
+  pergunta?: string;
   modulos: readonly ModuloOpcional[];
   onModulos: (m: ModuloOpcional[]) => void;
   desabilitado?: boolean;
@@ -19,13 +21,14 @@ type Props = {
  * papel `seller` ele é implícito e nem é gravado em `modules` — o servidor só
  * guarda os extras.
  */
-export function CamposDoAcesso({ legenda, modulos, onModulos, desabilitado = false }: Props) {
+export function CamposDoAcesso({ legenda, pergunta, modulos, onModulos, desabilitado = false }: Props) {
   const id = useId();
   return (
     <fieldset disabled={desabilitado} className="min-w-0 rounded-[var(--radius-control)] bg-canvas-100 p-4">
       {/* `float` + `w-full`: sem isso a legenda senta na borda do fieldset, metade fora do fundo. */}
       <legend className="float-left mb-2 w-full text-13 font-semibold text-volt-950">{legenda}</legend>
       <div className="clear-both space-y-1">
+        {pergunta && <p className="pb-2 text-[14px] text-volt-950">{pergunta}</p>}
         {MODULOS_NA_TELA.map((modulo) => (
           <label
             key={modulo}
