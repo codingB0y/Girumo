@@ -7,6 +7,7 @@ import { useJornada } from "@/components/painel/resultados/use-jornada";
 import { buscar, buscarLista } from "@/lib/painel/carregar";
 import type { carregarContagemDeLeads } from "@/lib/painel/inicio-carga";
 import type { Group } from "@/lib/mock-data";
+import { ehVendasDaLoja, type VendasDaLoja } from "@/lib/painel/resultados";
 import type { Carga } from "@/lib/painel/types";
 
 // Só a loja com a Jornada ligada baixa o funil (e o zod que vem com ele).
@@ -25,7 +26,7 @@ const FunilDaLoja = dynamic(
 type Campanha = { id: string; name: string; groupIds: string[]; slug?: string; createdAt: string };
 type TrackedLink = { campaignName?: string; clicks: number };
 type ContagemDeLeads = Awaited<ReturnType<typeof carregarContagemDeLeads>>;
-type Order = { id: string; value: number; group_name?: string | null; campaign_id?: string | null };
+type Order = { id: string; value: number; group_name?: string | null };
 
 function ehContagemDeLeads(corpo: unknown): corpo is ContagemDeLeads {
   const c = corpo as Partial<ContagemDeLeads> | null;
@@ -39,14 +40,16 @@ export default function PainelResultados() {
   const [links, setLinks] = useState<TrackedLink[]>([]);
   const [contagem, setContagem] = useState<ContagemDeLeads>({ total: 0, clientes: 0, novos: 0, ativos: 0 });
   const [orders, setOrders] = useState<Order[]>([]);
+  const [vendas, setVendas] = useState<VendasDaLoja>({ total: 0, vendas: 0, campanhas: [] });
   const [cargaDasCampanhas, setCargaDasCampanhas] = useState<Carga>("carregando");
   const [cargaDosGrupos, setCargaDosGrupos] = useState<Carga>("carregando");
   const [cargaDosLinks, setCargaDosLinks] = useState<Carga>("carregando");
   const [cargaDosLeads, setCargaDosLeads] = useState<Carga>("carregando");
   const [cargaDosPedidos, setCargaDosPedidos] = useState<Carga>("carregando");
+  const [cargaDasVendas, setCargaDasVendas] = useState<Carga>("carregando");
 
   /**
-   * Uma carga por rota. Antes as cinco consultas caíam num `.catch(() => [])`
+   * Uma carga por rota. Antes as consultas caíam num `.catch(() => [])`
    * e o erro virava lista vazia — uma falha em /api/orders imprimia
    * "R$ 0,00" em Vendas desde o início, com cara de caixa fechado.
    */
@@ -58,6 +61,8 @@ export default function PainelResultados() {
     // ela aqui subcontava a loja grande.
     void buscar("/api/leads/contagem", ehContagemDeLeads, setContagem, setCargaDosLeads);
     void buscarLista<Order>("/api/orders", setOrders, setCargaDosPedidos);
+    // Somadas no banco, pelo mesmo motivo dos leads.
+    void buscar("/api/resultados/vendas", ehVendasDaLoja, setVendas, setCargaDasVendas);
   }, []);
 
   useEffect(() => {
@@ -76,6 +81,7 @@ export default function PainelResultados() {
         grupos: { lista: groups, carga: cargaDosGrupos },
         leads: { entradas: contagem.total, clientes: contagem.clientes, carga: cargaDosLeads },
         pedidos: { lista: orders, carga: cargaDosPedidos },
+        vendas: { dados: vendas, carga: cargaDasVendas },
         campanhas: { lista: campanhas, carga: cargaDasCampanhas },
         aoTentarDeNovo: () => {
           carregar();
