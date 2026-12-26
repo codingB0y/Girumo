@@ -26,7 +26,8 @@ export type FunnelStep = {
   readonly kind: FunnelStepKind;
   /** Campos obrigatórios para gerar a copy. */
   readonly fields: readonly FunnelField[];
-  readonly mentionAll: boolean;
+  /** Sempre `false`: nenhum post sai marcando todos (teto zero no banco). */
+  readonly mentionAll: false;
   /** Sugere anexar 1 foto; não obriga. */
   readonly wantsMedia: boolean;
   /**
@@ -94,7 +95,7 @@ export const FUNNEL_TEMPLATES: readonly FunnelTemplate[] = [
     steps: [
       {
         id: "grade-de-hoje", label: "Grade de hoje", at: { days: 0, time: "06:00" }, followsOpening: true,
-        kind: "midia", fields: CAMPOS_GRADE, mentionAll: true, wantsMedia: true,
+        kind: "midia", fields: CAMPOS_GRADE, mentionAll: false, wantsMedia: true,
         copy: "Bom dia! Grade de hoje da {loja}: {peça} por {preço} no atacado, grade {grade}. Só {quantidade} peças, corre que acaba rápido. Pedido pelo link: {link}",
       },
       {
@@ -123,7 +124,7 @@ export const FUNNEL_TEMPLATES: readonly FunnelTemplate[] = [
       },
       {
         id: "abriu-dia-1", label: "Abriu · dia 1", at: { days: 0, time: "06:00" }, followsOpening: true,
-        kind: "midia", fields: CAMPOS_GRADE, mentionAll: true, wantsMedia: true,
+        kind: "midia", fields: CAMPOS_GRADE, mentionAll: false, wantsMedia: true,
         copy: "Abriu! Dia 1 do evento da {loja}: {peça} por {preço}, grade {grade}, {quantidade} peças. Corre que acaba.",
       },
       {
@@ -133,12 +134,12 @@ export const FUNNEL_TEMPLATES: readonly FunnelTemplate[] = [
       },
       {
         id: "abriu-dia-2", label: "Abriu · dia 2", at: { days: 1, time: "06:00" }, followsOpening: true,
-        kind: "midia", fields: CAMPOS_GRADE, mentionAll: true, wantsMedia: true,
+        kind: "midia", fields: CAMPOS_GRADE, mentionAll: false, wantsMedia: true,
         copy: "Dia 2! Nova grade da {loja}: {peça} por {preço}, grade {grade}, {quantidade} peças.",
       },
       {
         id: "ultima-chamada", label: "Última chamada", at: { days: 1, time: "18:00" },
-        kind: "link", fields: [], mentionAll: true, wantsMedia: false,
+        kind: "link", fields: [], mentionAll: false, wantsMedia: false,
         copy: "Última chamada do evento. Pedido pelo link até hoje à noite: {link}",
       },
       {
@@ -162,7 +163,7 @@ export const FUNNEL_TEMPLATES: readonly FunnelTemplate[] = [
       },
       {
         id: "entra-agora", label: "Entra agora", at: { days: 0, minutes: -15 },
-        kind: "link", fields: ["link da live"], mentionAll: true, wantsMedia: false,
+        kind: "link", fields: ["link da live"], mentionAll: false, wantsMedia: false,
         copy: "Tô entrando ao vivo em 15 min! Entra aqui: {link da live}. Pedido é pelo grupo, na condição da live.",
       },
       {
@@ -197,17 +198,17 @@ export const FUNNEL_TEMPLATES: readonly FunnelTemplate[] = [
       },
       {
         id: "vespera", label: "Véspera", at: { days: -1, time: "19:00" },
-        kind: "texto", fields: [], mentionAll: true, wantsMedia: false,
+        kind: "texto", fields: [], mentionAll: false, wantsMedia: false,
         copy: "Amanhã {abertura}. A grade sai aqui no grupo primeiro; quem chegar cedo pega.",
       },
       {
         id: "abriu", label: "Abriu", at: { days: 0, time: "06:00" }, followsOpening: true,
-        kind: "midia", fields: CAMPOS_GRADE, mentionAll: true, wantsMedia: true,
+        kind: "midia", fields: CAMPOS_GRADE, mentionAll: false, wantsMedia: true,
         copy: "Abriu a Black do atacado da {loja}! {peça} por {preço}, grade {grade}, {quantidade} peças. Corre que acaba.",
       },
       {
         id: "ultima-chamada", label: "Última chamada", at: { days: 0, time: "18:00" },
-        kind: "link", fields: [], mentionAll: true, wantsMedia: false,
+        kind: "link", fields: [], mentionAll: false, wantsMedia: false,
         copy: "Última chamada da Black do atacado. Pedido pelo link até meia-noite: {link}",
       },
       {

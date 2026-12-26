@@ -26,7 +26,7 @@ function buildProps(over: Over = {}): FunnelStepCardProps {
   const plan = planFunnel(live, d, c)[index];
   return {
     plan, draft: d[plan.step.id] ?? {}, open: false, grupoNome: "Saldão", uploading: false, locked: false,
-    onToggleOpen: noop, onIncludedChange: noop, onFieldChange: noop, onMentionToggle: noop,
+    onToggleOpen: noop, onIncludedChange: noop, onFieldChange: noop,
     onTextChange: noop, onTimeChange: noop, onPhotoPick: noop, onPhotoRemove: noop, ...rest,
   };
 }

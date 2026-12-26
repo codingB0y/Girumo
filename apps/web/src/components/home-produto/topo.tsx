@@ -49,11 +49,11 @@ export function ProdutoFaixa({ decorativa }: { decorativa?: boolean }) {
   );
 }
 
-const MENOR_ANUAL = Math.min(...PLANS.map((p) => p.annualPrice));
+const MENOR_PRECO = Math.min(...PLANS.map((p) => p.price));
 
 const NUMEROS = [
   { valor: "1 link", texto: "pra todos os grupos" },
-  { valor: custoPorDia(plano("Growth").price), texto: "por dia no Growth mensal" },
+  { valor: custoPorDia(plano("Growth").price), texto: "por dia no Growth" },
   { valor: "7 dias", texto: "grátis pra testar tudo" },
   { valor: "0", texto: "mensagem no privado" },
 ] as const;
@@ -120,7 +120,7 @@ export function ProdutoHeroi() {
           <ArrowRight aria-hidden className="size-5 shrink-0" />
         </a>
         <p className="mt-4 text-sm leading-normal text-[#33474F] lg:text-[15px]">
-          Planos a partir de <b className="text-cobalt-500">{reais(MENOR_ANUAL)} por mês</b> no anual. Você cadastra o
+          Planos a partir de <b className="text-cobalt-500">{reais(MENOR_PRECO)} por mês</b>. Você cadastra o
           cartão, a cobrança só começa no 8º dia e dá pra cancelar quando quiser.
         </p>
       </div>

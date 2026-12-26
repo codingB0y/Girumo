@@ -62,3 +62,19 @@ test("carga de várias consultas: erro vence, depois carregando; ok só com toda
   assert.equal(cargaDeTodas(["carregando", "erro", "ok"]), "erro");
   assert.equal(cargaDeTodas([]), "ok");
 });
+
+test("403 do plano: quem tem a trava recebe o corpo antes do erro; 403 de permissão não; e sem o callback nada muda", async () => {
+  const doPlano = { code: "fora_do_plano", size: "m", error: "Anúncios vem no plano M." };
+  const passos: string[] = [];
+  const pedir = (corpo: unknown, comTrava: boolean) => {
+    passos.length = 0;
+    globalThis.fetch = async () => Response.json(corpo, { status: 403 });
+    return buscar("/api/x", ehContagem, () => passos.push("guardou"), (c) => passos.push(c), comTrava ? (r) => passos.push(r.size) : undefined);
+  };
+  assert.equal(await pedir(doPlano, true), null);
+  assert.deepEqual(passos, ["carregando", "m", "erro"]);
+  await pedir({ error: "Sem permissão para esta ação." }, true);
+  assert.deepEqual(passos, ["carregando", "erro"]);
+  await pedir(doPlano, false);
+  assert.deepEqual(passos, ["carregando", "erro"]);
+});

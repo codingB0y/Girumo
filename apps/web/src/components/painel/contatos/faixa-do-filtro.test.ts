@@ -59,3 +59,10 @@ test("faixa com erro: alerta, Tentar de novo e Ver todos; o título não aparece
   assert.match(h, />Ver todos os contatos</);
   assert.doesNotMatch(h, /Quem comprou pelo anúncio/);
 });
+
+test("fora do plano: o recado no lugar do erro, sem Tentar de novo, e ainda dá para ver todos", () => {
+  const h = faixa({ carga: "erro", travada: "Vem no M" });
+  assert.match(h, /Vem no M/);
+  assert.match(h, />Ver todos os contatos<\/button>/);
+  assert.doesNotMatch(h, /Tentar de novo/);
+});

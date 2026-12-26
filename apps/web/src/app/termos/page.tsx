@@ -85,13 +85,8 @@ export default function TermosPage() {
       <LegalSection n={6} title="Planos, cobrança e renovação">
         <p>
           Os planos e preços vigentes ficam publicados no site e na área de configurações da sua
-          conta. A assinatura pode ser <strong>mensal ou anual</strong>, conforme você escolher na
-          contratação, e <strong>renova automaticamente</strong> pelo mesmo período até que você
-          cancele.
-        </p>
-        <p>
-          Antes de cada renovação do plano anual avisamos por e-mail com pelo menos 10 dias de
-          antecedência, informando a data e o valor da cobrança.
+          conta. A assinatura é <strong>mensal</strong> e <strong>renova automaticamente</strong> pelo
+          mesmo período até que você cancele.
         </p>
         <p>
           A cobrança é processada pela Stripe. Os meios de pagamento aceitos são os exibidos no
@@ -128,18 +123,7 @@ export default function TermosPage() {
           primeira cobrança. Basta pedir por {LEGAL_CONTACT_EMAIL}.
         </p>
         <p>
-          <strong>Cancelamento do plano anual:</strong> se você cancelar um plano anual depois dos 7
-          dias, devolvemos os meses que ainda não foram usados. O preço anual é um desconto
-          concedido pelo compromisso de 12 meses, então os meses já usados são recalculados pelo
-          preço mensal do mesmo plano e a diferença é devolvida — nunca cobramos nada além disso.
-        </p>
-        <p>
-          Exemplo, no Growth: o anual custa R$ 197 por mês, R$ 2.364 pagos de uma vez. Cancelando
-          depois de 3 meses de uso, esses 3 meses passam a valer o preço mensal (R$ 297 cada, R$
-          891 no total) e devolvemos os R$ 1.473 restantes.
-        </p>
-        <p>
-          Em qualquer um dos dois casos, a devolução é solicitada por {LEGAL_CONTACT_EMAIL} e o
+          A devolução é solicitada por {LEGAL_CONTACT_EMAIL} e o
           valor é devolvido em até 10 dias úteis, pelo mesmo meio usado no pagamento. Cancelar pela
           tela de configurações encerra a cobrança, mas não dispara a devolução sozinho.
         </p>

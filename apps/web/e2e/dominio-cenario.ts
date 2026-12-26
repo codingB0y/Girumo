@@ -5,6 +5,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import { documentoPadrao } from "../src/lib/bio/documento";
 import { modeloGrupoVip } from "../src/lib/modelos/grupo-vip";
+import { gravarAvisoDesligado } from "../src/test/aviso-desligado";
 import { ehBancoDeTeste } from "./banco-de-teste";
 import { BASE_URL } from "./caminhos";
 
@@ -52,6 +53,8 @@ async function loja(banco: SupabaseClient, letra: "a" | "b"): Promise<string> {
   const nome = `Loja Exemplo ${letra.toUpperCase()}`;
   if (!achada[0]) ok(await banco.from("organizations").insert({ id, tenant_id: id, name: nome, slug, status: "active" }).select("id"));
   ok(await banco.from("tenant_settings").upsert({ tenant_id: id, site_enabled: true, journey_enabled: letra === "a" }, { onConflict: "tenant_id" }).select("tenant_id"));
+  // As respostas gravadas são de antes de a loja nova nascer com o aviso ligado.
+  if (letra === "a") await gravarAvisoDesligado(banco, id);
   ok(await banco.from("site_settings").upsert({ tenant_id: id, slug, brand: { nome } }, { onConflict: "tenant_id" }).select("tenant_id"));
   return id;
 }

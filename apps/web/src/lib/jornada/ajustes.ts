@@ -133,7 +133,10 @@ export function mudarAviso(
     // Mudar o padrão no código não pode mudar o texto de quem já ligou.
     aviso.texto ??= TEXTO_PADRAO;
   }
-  if (aviso.modo === "aviso" && !aviso.link) return recusa("Com o aviso ligado, é preciso o link da política de privacidade.");
+  // A loja nova nasce com o aviso ligado sem link, e muda o resto assim mesmo: só ligar ou apagar o link pede um.
+  if (aviso.modo === "aviso" && !aviso.link && (ligar || atual.link)) {
+    return recusa("Com o aviso ligado, é preciso o link da política de privacidade.");
+  }
   if (pedido.vendaSemVisita !== undefined) aviso.sem_visita = pedido.vendaSemVisita;
   if (pedido.lista === false) Object.assign(aviso, { declarado_em: null, declarado_por: null });
   if (pedido.lista && !aviso.declarado_em) Object.assign(aviso, { declarado_em: quem.agora, declarado_por: quem.id });
@@ -182,6 +185,8 @@ export type AjustesDaJornada = {
     /** O que o visitante lê: o salvo ou o padrão. */
     texto: string;
     link: string | null;
+    /** A página de privacidade que a loja publicou, para pôr no aviso com um toque. Só com o aviso ligado e sem link. */
+    paginaDaPolitica: string | null;
     vendaSemVisita: boolean;
     listaDeclaradaEm: string | null;
     termosDoGoogleEm: string | null;
