@@ -37,7 +37,7 @@ const SECTIONS = [
       { href: "/admin/instancias", label: "Instâncias", icon: Smartphone },
       { href: "/admin/agentes", label: "Agentes IA", icon: Bot },
       { href: "/admin/funil", label: "Funil", icon: Funnel },
-      { href: "/admin/pagina", label: "Página principal", icon: Globe },
+      { href: "/admin/pagina", label: "Páginas de venda", icon: Globe },
     ],
   },
   {

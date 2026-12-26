@@ -118,32 +118,41 @@ async function provarQueMostraODado(
   ).toBeHidden();
 }
 
-/** A tela da página principal soma o que está no banco. Só grava em banco de teste. */
-test.describe("/admin/pagina mostra o que a página mediu", () => {
+/** A tela das páginas de venda soma o que está no banco, uma página de cada vez. Só grava em banco de teste. */
+test.describe("/admin/pagina mostra o que cada página mediu", () => {
   exigeCredenciaisAdmin();
 
-  test("visitas e toques aparecem nos dois períodos", async ({ page }) => {
+  test("visitas e toques aparecem na página certa, nos dois períodos", async ({ page }) => {
     const url = process.env.E2E_SUPABASE_URL ?? process.env.SUPABASE_URL ?? "";
     const chave = process.env.E2E_SUPABASE_SERVICE_ROLE_KEY ?? process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
     test.skip(!chave || !ehBancoDeTeste(url), "Precisa da service role do banco de teste, dev ou local.");
 
     const marca = Date.now();
-    const botao = `e2e-${marca}`;
+    const naPrincipal = `e2e-raiz-${marca}`;
+    const naLp2 = `e2e-lp2-${marca}`;
     const visita = { source_path: "/", visit_id: `e2e-visita-${marca}` };
     const banco = createClient(url, chave, { auth: { autoRefreshToken: false, persistSession: false } });
     const { error } = await banco.from("acquisition_events").insert([
       { ...visita, event_name: "page_view", placement: null },
-      { ...visita, event_name: "whatsapp_click", placement: botao },
-      { ...visita, event_name: "whatsapp_click", placement: botao },
+      { ...visita, event_name: "whatsapp_click", placement: naPrincipal },
+      { ...visita, event_name: "whatsapp_click", placement: naPrincipal },
+      { ...visita, source_path: "/lp2", event_name: "whatsapp_click", placement: naLp2 },
     ]);
     expect(error).toBeNull();
 
     try {
       await page.goto("/admin/pagina");
-      for (const dias of [7, 30]) {
-        const periodo = page.getByRole("region", { name: `Últimos ${dias} dias` });
-        await expect(periodo.getByRole("listitem").filter({ hasText: botao })).toHaveText(`${botao}2`);
-        await expect(periodo.getByText("Chegaram ao preço")).toBeVisible();
+      const paginas = [
+        { nome: "Página principal", tem: naPrincipal, toques: 2, naoTem: naLp2 },
+        { nome: "Página em /lp2", tem: naLp2, toques: 1, naoTem: naPrincipal },
+      ];
+      for (const { nome, tem, toques, naoTem } of paginas) {
+        for (const dias of [7, 30]) {
+          const periodo = page.getByRole("region", { name: nome }).getByRole("region", { name: `Últimos ${dias} dias` });
+          await expect(periodo.getByRole("listitem").filter({ hasText: tem })).toHaveText(`${tem}${toques}`);
+          await expect(periodo.getByRole("listitem").filter({ hasText: naoTem })).toHaveCount(0);
+          await expect(periodo.getByText("Chegaram ao preço")).toBeVisible();
+        }
       }
     } finally {
       // O relatório lista só os dez botões mais tocados: sobra de outras rodadas empurraria este para fora.
