@@ -33,22 +33,6 @@ const PILULA_ESCURA =
   "inline-flex min-h-[58px] w-full items-center justify-center gap-2.5 rounded-full border-2 border-volt-950 bg-volt-950 px-5 text-center text-lg font-extrabold text-paper-0 transition-colors hover:bg-volt-800 lg:px-7";
 
 const ESTILO: Record<LpVariant, EstiloWizard> = {
-  cartaz: {
-    cartao:
-      "gap-2.5 rounded-[14px] border-[1.5px] border-volt-950 bg-white p-4 text-volt-950 shadow-[0_5px_0_#071923] lg:gap-3 lg:px-6 lg:py-[22px] lg:shadow-[0_6px_0_#071923]",
-    titulo:
-      "font-[family-name:var(--font-cartaz)] text-[32px] font-black leading-[.9] [font-stretch:68%] lg:text-[40px]",
-    subtitulo: "mt-2 text-[15px] leading-[1.45] text-slate-600 lg:text-base",
-    cabecalho: "text-xs font-bold lg:text-sm",
-    legenda:
-      "font-[family-name:var(--font-cartaz)] text-[28px] font-black leading-[.9] tracking-[-.005em] [font-stretch:68%] lg:text-[32px]",
-    grade: "mt-2.5 gap-2 lg:mt-3 lg:gap-2.5",
-    opcao: "min-h-[52px] rounded-[10px] border-volt-950 text-[15px] lg:min-h-[60px] lg:text-[17px]",
-    opcaoLivre: "bg-white hover:bg-[#F2FFE0]",
-    opcaoEscolhida: "bg-acid-500",
-    botaoFinal:
-      "inline-flex min-h-14 w-full items-center justify-center gap-3 rounded-[10px] bg-volt-950 px-4 text-center text-lg font-extrabold uppercase tracking-[.015em] text-paper-0 [font-stretch:75%] transition-colors hover:bg-volt-800 lg:min-h-[60px] lg:px-7 lg:text-[21px]",
-  },
   piloto: {
     cartao:
       "gap-3.5 rounded-[20px] bg-white p-5 text-volt-950 shadow-[0_1px_2px_rgba(7,25,35,.06),0_12px_32px_rgba(7,25,35,.08)] lg:gap-[18px] lg:p-8",

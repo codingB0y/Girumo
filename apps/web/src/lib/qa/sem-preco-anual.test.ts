@@ -33,8 +33,8 @@ const ANUAL = /(?<!m)anua(l|i)|annual/i;
 /** Preço ou economia contados por ano, sem a palavra "anual". */
 const POR_ANO = /\b(no|por|ao) ano\b|\/ano\b|meses grátis/i;
 
-/** "por ano" que não é preço de plano: a história da loja e a calculadora de venda perdida. */
-const NAO_E_PRECO = [/Duas vezes por ano/g, /\{money\(monthlyLoss \* 12\)\} por ano/g];
+/** "por ano" que não é preço de plano: a história da loja. */
+const NAO_E_PRECO = [/Duas vezes por ano/g];
 
 function arquivos(relativo: string): string[] {
   const absoluto = path.join(SRC, relativo);

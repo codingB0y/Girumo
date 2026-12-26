@@ -228,7 +228,7 @@ Body `{ name, email, password(≥6) }` → cria `Account` (passwordHash bcrypt) 
 ### POST /api/auth/login  ✅ (público) — substituiu o login por senha única
 Body `{ email, password }` → valida hash, assina sessão. → `200 { id, name, email }` | `401` | `403` conta CANCELED.
 
-### GET /api/plans  ✅ (navegador)
+### GET /api/plans  ✅ (navegador, sessão)
 → `{ id, code, name, limits, price_cents, stripe_price_id, sort_order }[]`, os ativos, por `sort_order`. `stripe_price_id` nulo = não
 se assina sozinho: é sempre o caso do G (`PERFORMANCE_MAX`). Número negativo em `limits` = sem teto (grupo, pessoa e campanha, nos três).
 
