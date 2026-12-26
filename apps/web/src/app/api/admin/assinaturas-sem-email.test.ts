@@ -20,6 +20,8 @@ const mundo = servirAdmin({
   organizations: [{ id: LOJA, tenant_id: LOJA, name: "Loja", stripe_customer_id: null }],
   plans: [{ id: PLANO, code: "GROWTH", name: "Growth" }],
   subscriptions: [assinatura],
+  // O que o plano liga e solta.
+  ...Object.fromEntries(["tenant_settings", "ig_flows", "ig_runs", "notifications", "meta_ads_connections", "journey_whatsapp"].map((t) => [t, []])),
 });
 
 type Rota = { POST: (req?: Request, props?: { params: Promise<{ id: string }> }) => Promise<Response> };

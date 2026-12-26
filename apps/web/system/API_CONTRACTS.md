@@ -626,7 +626,7 @@ encontrado." }`. Erro: `{ error, code?, campo? }` (`ErroDoChat`). Respostas `cac
   - `409 { code: "rev" }`: outra pessoa salvou; `409 { code: "nunca_publicado" }`: `pausado` em chat sem versão.
   - `413` acima de 256 KB; `429` acima de 60/min por loja.
 - `DELETE /api/chat-do-site/[id]` → `200 { ok: true }`. Só rascunho nunca publicado; senão `409 { code: "publicado" }`.
-- `POST /api/admin/tenants/[id]/chat` `{ enabled }` → `200 { enabled }` (admin da Girumo; log `admin.chat.liberacao`).
+- `POST /api/admin/tenants/[id]/chat` `{ enabled }` → `200 { enabled }` (admin da Girumo; log `admin.chat.liberacao`). Sai de `plan_features`: o plano não desfaz.
 
 ## Chat do site: documento e widget (PR 4) — 07/12/2026
 
@@ -744,7 +744,7 @@ domínio próprio ativo, ou o host público da Girumo; `null`, `http`, porta e s
   null | { versao, texto, link }, forms, checkout }`. Chave torta, desconhecida ou de loja desligada: `{ "ligado": false }`.
   Falha nossa ou mais de 120/min por IP fora da CDN: o mesmo corpo, com `no-store`.
 
-`POST /api/admin/tenants/[id]/jornada` `{ enabled }` → `200 { enabled }` (admin da Girumo; log `admin.jornada.liberacao`).
+`POST /api/admin/tenants/[id]/jornada` `{ enabled }` → `200 { enabled }` (admin da Girumo; log `admin.jornada.liberacao`). Sai de `plan_features`: o plano não desfaz.
 Leva até 10 minutos para valer nos sites.
 
 ## Páginas prontas: liberação por loja (Jornada, M1) — 24/12/2026

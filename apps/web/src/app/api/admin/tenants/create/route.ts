@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 import { getAdminContext } from "@/lib/admin-guard";
+import { applyPlanById } from "@/lib/billing/apply-plan";
 import { provisionEntrySubscription } from "@/lib/billing/entry-subscription";
 import { liberarPaginasDaLojaNova } from "@/lib/stores/tenant-settings";
 
@@ -124,6 +125,16 @@ export async function POST(req: NextRequest) {
     chosenPlanId: planId ?? null,
   });
   await liberarPaginasDaLojaNova(String(org.id));
+  // A loja já existe: falhar aqui não a desfaz, mas o admin precisa saber.
+  let planApplied = true;
+  if (planId && billing.kind === "subscribed") {
+    try {
+      await applyPlanById(String(org.id), billing.planId);
+    } catch (error) {
+      planApplied = false;
+      console.error("[admin/tenants/create] as funções do plano não ligaram:", error instanceof Error ? error.message : error);
+    }
+  }
 
   // Criar alerta de novo signup
   await supabase.from("admin_alerts").insert({
@@ -144,7 +155,9 @@ export async function POST(req: NextRequest) {
     billing,
     message:
       billing.kind === "subscribed"
-        ? `Tenant "${name}" criado com sucesso.`
+        ? planApplied
+          ? `Tenant "${name}" criado com sucesso.`
+          : `Tenant "${name}" criado, mas as funções do plano não ligaram: conceda o plano de novo na página dele.`
         : `Tenant "${name}" criado, mas SEM assinatura (${billing.reason}): ele nasce bloqueado no paywall.`,
   });
 }
