@@ -22,6 +22,7 @@
  * aparecia. Depois que a ausência passou a valer o teto do FREE, virou tenant
  * nascendo com `campaigns: 0` e `team_members: 1`.
  */
+import { PLAN_CATALOG, planLabel } from "./plan-catalog";
 
 /**
  * Código canônico do plano de entrada — o gratuito, enquanto ele existiu.
@@ -41,55 +42,14 @@ export function normalizePlanCode(value: unknown): string {
 }
 
 /**
- * Catálogo semeado num banco vazio. Espelha os 4 planos de produção
- * (25/08/2026), **com `limits`**.
+ * Catálogo semeado num banco vazio: o do código, no formato de `plans`.
  *
- * Os limites não são opcionais aqui. `plans.limits` é `NOT NULL DEFAULT '{}'`,
- * e `tenantLimitsFrom` respeita `{}` como "sem teto" quando existe assinatura —
- * é escolha do catálogo, e rebaixar puniria cliente pagante. Então semear plano
- * sem `limits` e depois dar assinatura a alguém equivale a entregar acesso
- * ilimitado. Antes deste arquivo isso não explodia só porque o seed nunca
- * conseguia criar assinatura nenhuma; ao consertar a busca, os dois têm que
- * andar juntos.
+ * **Com `limits`**, que não são opcionais aqui: `plans.limits` é `NOT NULL DEFAULT '{}'`, e `tenantLimitsFrom` respeita
+ * `{}` como "sem teto" quando existe assinatura. Semear plano sem `limits` entrega equipe e arquivos ilimitados.
  */
-export const SEED_PLAN_CATALOG = [
-  {
-    code: "ESSENCIAL",
-    name: "Essencial",
-    price_cents: 19700,
-    limits: {
-      funnels: 5,
-      contacts: 2000,
-      campaigns: 10,
-      uploads_mb: 1024,
-      team_members: 3,
-      whatsapp_instances: 1,
-    },
-  },
-  {
-    code: "GROWTH",
-    name: "Growth",
-    price_cents: 29700,
-    limits: {
-      funnels: 20,
-      contacts: 10000,
-      campaigns: 50,
-      uploads_mb: 5120,
-      team_members: 10,
-      whatsapp_instances: 2,
-    },
-  },
-  {
-    code: "PERFORMANCE_MAX",
-    name: "Operação",
-    price_cents: 49700,
-    limits: {
-      funnels: 100,
-      contacts: 100000,
-      campaigns: 500,
-      uploads_mb: 51200,
-      team_members: 50,
-      whatsapp_instances: 2,
-    },
-  },
-] as const;
+export const SEED_PLAN_CATALOG = PLAN_CATALOG.map((plan) => ({
+  code: plan.code,
+  name: planLabel(plan),
+  price_cents: plan.priceCents,
+  limits: { ...plan.limits },
+}));

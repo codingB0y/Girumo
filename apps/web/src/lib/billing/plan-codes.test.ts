@@ -36,7 +36,7 @@ test("todo plano semeado ja esta na forma canonica", () => {
 });
 
 test("o catalogo semeado nao tem gratuito e nao repete codigo", () => {
-  // `string[]` explicito: `as const` estreita para a uniao dos codigos pagos, e
+  // `string[]` explicito: o tipo do catalogo estreita para a uniao dos codigos pagos, e
   // comparar com FREE_PLAN_CODE deixaria de compilar — escondendo justamente a
   // assercao que garante que o gratuito nao voltou.
   const codes: string[] = SEED_PLAN_CATALOG.map((plan) => plan.code);
@@ -75,9 +75,9 @@ test("todo plano semeado e pago e ja inclui campanha", () => {
     assert.ok(plan.price_cents > 0, `${plan.code} foi semeado com preco zero`);
 
     const check = resolveLimitCheck("campaigns:create", plan.limits);
-    assert.equal(check.kind, "count");
+    // Sem teto (negativo) também aceita: `allow` nem conta.
     assert.ok(
-      check.kind === "count" && !hasReachedLimit(0, check.limit),
+      check.kind === "allow" || (check.kind === "count" && !hasReachedLimit(0, check.limit)),
       `${plan.code} recusa a primeira campanha`,
     );
   }

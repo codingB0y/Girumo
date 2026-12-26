@@ -43,9 +43,9 @@ Atualize para `GO` somente quando todos os itens obrigatorios abaixo estiverem a
 ### Stripe
 
 - Produtos criados:
-  - Essencial;
-  - Growth;
-  - Performance Max.
+  - P · Grupos;
+  - M · Grupos e anúncio.
+- O G e fechado pelo WhatsApp: sem preco em `plans` e fora das trocas do portal.
 - Price IDs configurados na Vercel ou no banco.
 - Webhook apontando para dominio final.
 - Assinatura do webhook validada.
