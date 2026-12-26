@@ -629,3 +629,20 @@ test("no grupo hoje: o banco e naUltimaLeitura dizem o mesmo", async () => {
   assert.deepEqual(noBanco.map((l) => l.telefone).sort(), noApp.map((l) => l.chave).sort());
   assert.ok(noBanco.length > 0 && noBanco.length < 60);
 });
+
+test("plano sem a lista de compradoras: ninguém mais entra no Google, e quem tem de sair sai", async () => {
+  if (pular()) return;
+  await noGrupo(a, ate(110));
+  const m = mundo();
+  await m.rodar(a);
+  await ligar(a);
+  await m.rodar(a);
+  await m.assentar(a);
+  await certo(db().from("tenant_settings").upsert({ tenant_id: a, plan_features: [] }, { onConflict: "tenant_id" }));
+  await esquecer(a, await pessoa(a, 1));
+  await noGrupo(a, [...ate(110, 2), 300]);
+  m.outroDia();
+  await m.rodar(a, { liberada: DEPS_DOS_PUBLICOS.liberada });
+  await m.assentar(a, { liberada: DEPS_DOS_PUBLICOS.liberada });
+  assert.deepEqual([m.tem("1", 1), m.tem("1", 300), m.quantos("1")], [false, false, 109]);
+});

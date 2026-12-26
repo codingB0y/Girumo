@@ -8,7 +8,7 @@ import { BASE_URL } from "./caminhos";
 import { entrar } from "./sessao-helpers";
 
 /**
- * As travas de cada tamanho (planos P, M e G), com banco e sem rota simulada: a mesma loja no P, com o recurso e com a
+ * As travas de cada tamanho (planos P, M e G), com banco e sem rota simulada (menos os cartões da Yampi e do Bling, que pedem chaves que o CI não tem): a mesma loja no P, com o recurso e com a
  * lista nula (loja de antes). A loja é própria e sai de `scripts/semear-e2e-local.ts`, que só existe no Supabase local.
  */
 
@@ -40,7 +40,7 @@ test.beforeAll(async ({ browser }) => {
   await entrar(page, DONA, "/painel/resultados/anuncios");
 });
 test.afterAll(async () => {
-  if (loja) await noPlano([]);
+  if (loja) await banco.from("tenant_settings").update({ plan_features: [], journey_enabled: false }).eq("tenant_id", loja);
   await contexto?.close();
 });
 
@@ -108,4 +108,42 @@ test("no P, a Yampi mostra o tamanho no lugar do formulário", async () => {
   await expect(yampi.getByRole("button")).toHaveCount(0);
   await conferirLarguras("yampi-no-p");
   await page.unrouteAll();
+});
+
+test("no M, o Bling mostra que vem no G, no lugar do botão de conectar", async () => {
+  await noPlano(M);
+  await page.route((url) => url.pathname === "/api/integracoes/bling", (r) =>
+    r.fulfill({
+      json: { disponivel: true, conexao: null, historico: null, ajustes: null, numeros_30d: null, listas: null, ultimas: [], fora_do_plano: "g" },
+    }));
+  await page.goto("/painel/configuracoes?secao=integracoes");
+  const bling = page.getByRole("region", { name: /^Bling/ });
+  await expect(bling).toContainText("Vem no G, R$ 697 por mês.");
+  await expect(bling.getByRole("link", { name: "Quero o G" })).toBeVisible();
+  await expect(bling.getByRole("button")).toHaveCount(0);
+  await conferirLarguras("bling-no-m");
+  await page.unrouteAll();
+});
+
+test("no M, Públicos mostra que vem no G, os avisos de venda ficam, e desligar e apagar o que já era dela passam", async () => {
+  const { error } = await banco.from("tenant_settings").update({ journey_enabled: true }).eq("tenant_id", loja);
+  if (error) throw new Error(error.message);
+  await noPlano(null);
+  const regra = { base: "pagou", dias: 180 };
+  const criada = await page.request.post("/api/jornada/publicos", { data: { nome: "Lista de exemplo", regra, uso: "parecidas" } });
+  expect(criada.status(), await criada.text()).toBe(201);
+  const lista = ((await criada.json()) as { publicos: { id: string; nome: string }[] }).publicos.find((p) => p.nome === "Lista de exemplo")!;
+
+  await noPlano(M);
+  await page.goto("/painel/resultados/publicos");
+  await expect(cartao()).toContainText("Vem no G, R$ 697 por mês.", { timeout: 30_000 });
+  await expect(page.getByRole("button", { name: "Montar um público" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Apagar “Lista de exemplo”" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "O que a Girumo avisa para o anúncio" })).toBeVisible();
+  await conferirLarguras("publicos-no-m");
+
+  const ligar = (ligado: boolean) => page.request.patch("/api/jornada/publicos", { data: { id: lista.id, plataforma: "google", ligado } });
+  expect(await (await ligar(true)).json()).toMatchObject({ code: "fora_do_plano", size: "g" });
+  expect((await ligar(false)).status()).toBe(200);
+  expect((await page.request.delete(`/api/jornada/publicos/${lista.id}`)).status()).toBe(200);
 });

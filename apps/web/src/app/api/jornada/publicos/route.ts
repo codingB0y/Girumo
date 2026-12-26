@@ -1,3 +1,4 @@
+import { recusaForaDoPlano } from "@/lib/billing/fora-do-plano";
 import { erroDaJornada, limiteDaLoja, lojaDaJornada, recusa, resposta } from "@/lib/jornada/painel-api";
 import { metaNosPublicos, publicosDaLoja as ler } from "@/lib/jornada/publicos/ler";
 import { MAX_MONTADAS, nomeSimples, pedidoDeNovoPublico } from "@/lib/jornada/publicos/montar";
@@ -48,6 +49,12 @@ export async function GET(req: Request): Promise<Response> {
 export async function POST(req: Request): Promise<Response> {
   const loja = await lojaDaJornada(req, "mudar");
   if (loja instanceof Response) return loja;
+  try {
+    const recusado = await recusaForaDoPlano(loja.tenantId, "audiences");
+    if (recusado) return recusado;
+  } catch (e) {
+    return erroDaJornada("publicos", loja.tenantId, e, "Não deu para criar o público.");
+  }
   const limitado = await limiteDaLoja("jornada-publicos-listas", loja.tenantId, MUDANCAS_POR_MINUTO);
   if (limitado) return limitado;
   const lido = pedidoDeNovoPublico.safeParse(await req.json().catch(() => null));
@@ -81,6 +88,9 @@ export async function PATCH(req: Request): Promise<Response> {
   const { id, plataforma, ligado } = lido.data;
   try {
     if (ligado) {
+      // Só ligar consulta o plano: desligar sempre passa.
+      const recusado = await recusaForaDoPlano(loja.tenantId, "audiences");
+      if (recusado) return recusado;
       const esta = (await nomesDasListas(loja.tenantId)).find((l) => l.id === id);
       if (!esta) return recusa("Público não encontrado.", 404);
       if (!esta.ativa) return recusa("Essa lista está parada. Volte a atualizar antes de ligar.");

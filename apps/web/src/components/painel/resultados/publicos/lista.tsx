@@ -3,19 +3,19 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 
-import { useConfirmacao } from "@/components/painel/confirmacao";
 import { Interruptor } from "@/components/painel/instagram/interruptor";
 import type { AjustesDaJornada } from "@/lib/jornada/ajustes";
 import type { ResumoDasConversoes } from "@/lib/jornada/conversoes/painel";
 import type { PublicosDaLoja } from "@/lib/jornada/publicos/painel";
 import {
   antesDaDeclaracao, contagemDaLista, envioNaCelula, faltaNaCelulaDaMeta, googlePronto, HREF_DO_GOOGLE_ADS, motivoDeVazia, ninguemPodeIr, NOME_DO_USO, ordenar,
-  perguntaAoDesligar, PLATAFORMA, problemaNaCelula, recadoDeLigada, recomendacoes, soExcluir, textoDaRegra, type Plataforma, type PublicoDaTela,
+  PLATAFORMA, problemaNaCelula, recadoDeLigada, recomendacoes, soExcluir, textoDaRegra, type Plataforma, type PublicoDaTela,
 } from "@/lib/jornada/publicos/tela";
 import { cn } from "@/lib/utils";
 
 import { BOTAO, CARTAO } from "../funil/alternar";
-import { AJUDA, Aviso, gravar, PRINCIPAL, TITULO, type Recado } from "../rastreamento/comum";
+import { AJUDA, Aviso, PRINCIPAL, TITULO } from "../rastreamento/comum";
+import { useAcoesDasListas } from "./acoes";
 import { FolhaDeLigar } from "./ligar";
 import { ConexaoDaMeta } from "./meta";
 import { FolhaDeMontar } from "./montar";
@@ -117,8 +117,7 @@ function Pessoas({ p, aviso }: { p: PublicoDaTela; aviso: Props["aviso"] }) {
 }
 
 export function PublicosProntos({ dados, aviso, google, aoMudar, aoMudarAjustes, recarregar }: Props) {
-  const { pedirConfirmacao, folhaDeConfirmacao } = useConfirmacao();
-  const [recado, setRecado] = useState<Recado>(null);
+  const { recado, setRecado, feito, desligar, parar, apagar, folhaDeConfirmacao } = useAcoesDasListas(dados, aoMudar);
   const [ligando, setLigando] = useState<{ id: string; plataforma: Plataforma } | null>(null);
   const [montando, setMontando] = useState<{ publico: PublicoDaTela | null } | null>(null);
   const publicos = ordenar(dados.publicos);
@@ -136,42 +135,17 @@ export function PublicosProntos({ dados, aviso, google, aoMudar, aoMudarAjustes,
     if (ancora === "publicos-meta" || ancora === "publicos-google") document.getElementById(ancora)?.scrollIntoView();
   }, []);
 
-  function feito(novos: PublicosDaLoja, texto: string) {
-    aoMudar(novos);
-    setRecado({ erro: false, texto });
-  }
-  async function mudar(url: string, corpo: unknown, metodo: "PATCH" | "DELETE", texto: string) {
-    setRecado(null);
-    const r = await gravar(url, corpo, metodo);
-    if (r.ok) feito(r.corpo as PublicosDaLoja, texto);
-    else setRecado({ erro: true, texto: r.erro });
-    return r;
-  }
-
   const contexto: Contexto = {
     dados,
     google,
     async alternar(p, plataforma, ligar) {
+      if (!ligar) return desligar(p, plataforma);
       setRecado(null);
-      if (ligar) return setLigando({ id: p.id, plataforma });
-      const ok = await pedirConfirmacao({
-        titulo: "Desligar a lista",
-        texto: perguntaAoDesligar(p, plataforma, dados.meta.conexao),
-        rotulo: "Desligar",
-      });
-      if (ok) await mudar("/api/jornada/publicos", { id: p.id, plataforma, ligado: false }, "PATCH", "Lista desligada.");
+      setLigando({ id: p.id, plataforma });
     },
     editar: (p) => setMontando({ publico: p }),
-    async parar(p, ativa) {
-      await mudar(`/api/jornada/publicos/${p.id}`, { ativa }, "PATCH", ativa ? "A lista voltou a atualizar." : "Lista parada: ninguém mais entra.");
-    },
-    async apagar(p) {
-      if (!(await pedirConfirmacao({ titulo: "Apagar público", texto: `Apagar “${p.nome}”?`, rotulo: "Apagar", destrutivo: true }))) return;
-      const r = await mudar(`/api/jornada/publicos/${p.id}`, undefined, "DELETE", "Público apagado.");
-      // Lista ligada se desliga na chave; parar é para a que já foi mandada.
-      if (r.ok || r.status !== 409 || !p.ativa || p.google?.ligado || p.meta?.ligado) return;
-      if (await pedirConfirmacao({ titulo: "Parar a lista", texto: r.erro, rotulo: "Parar a lista" })) await contexto.parar(p, false);
-    },
+    parar,
+    apagar,
   };
 
   return (

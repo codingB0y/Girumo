@@ -58,6 +58,8 @@ export type PublicosDaLoja = {
   termosDaMetaEm: string | null;
   meta: MetaNosPublicos;
   podeMudar: boolean;
+  /** Só quando o plano não dá a lista de compradoras: ninguém mais entra, e a tela mostra o tamanho. */
+  foraDoPlano?: "g";
 };
 
 /** O código guardado em `last_error` → a frase para a loja. Código que não está aqui sai com a frase geral. */

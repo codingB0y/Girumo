@@ -6,6 +6,7 @@ import { useConfirmacao } from "@/components/painel/confirmacao";
 import { useRole } from "@/components/painel/role-provider";
 import { useToast } from "@/components/toast";
 import type { CartaoBling } from "@/lib/bling/cartao";
+import { hasPermission } from "@/lib/permissions";
 import { authenticatedFetch } from "@/lib/supabase/client";
 import { BlingComErro, PainelDoBling, RetornoDoBling } from "./bling-painel";
 import type { AjustesParaSalvar } from "./bling-painel-ajustes";
@@ -33,7 +34,7 @@ async function erroDaResposta(res: Response, padrao: string): Promise<string> {
  * nem aparece (o Site próprio, logo acima, já dá o recado) e a rota nem é chamada.
  */
 export function Bling() {
-  const { can, carregado } = useRole();
+  const { can, carregado, role } = useRole();
   const toast = useToast();
   const { pedirConfirmacao, folhaDeConfirmacao } = useConfirmacao();
   // `can()` devolve true enquanto o papel não chegou: sem `carregado`, o operador
@@ -236,6 +237,7 @@ export function Bling() {
         onSalvar={(a) => void salvar(a)}
         onDesconectar={() => void desconectar()}
         onBaixar={(l) => void baixar(l)}
+        podePedir={role !== null && hasPermission(role, "billing:view")}
       />
     );
   }

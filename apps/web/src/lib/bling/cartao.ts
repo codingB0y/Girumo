@@ -108,6 +108,8 @@ export type CartaoBling = {
   } | null;
   listas: ResumoBling["listas"] | null;
   ultimas: UltimaDoCartao[];
+  /** Só quando o plano não dá o Bling e a loja não tem conexão: a tela mostra o tamanho no lugar do Conectar. */
+  fora_do_plano?: "g";
 };
 
 /** Instante de um timestamp do PostgREST; null quando não há ou não parseia. */

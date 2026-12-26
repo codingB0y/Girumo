@@ -168,3 +168,36 @@ test("DELETE: lista que já saiu, ligada, ou que o banco segura → 409; pronta 
   assert.equal((await DELETE(pedir("DELETE"), de("44444444-4444-4444-8444-444444444444"))).status, 404);
   assert.deepEqual(escritas(), []);
 });
+
+// ── A trava do plano (lista de compradoras é do G) ───────────────────────────
+
+const comPlano = (lista: string[] | null | "erro") => {
+  tabelas["GET /rest/v1/tenant_settings"] = (c: Chamada) =>
+    lista === "erro" && c.url.searchParams.get("select") === "plan_features"
+      ? { status: 500, corpo: { message: "segredo do banco" } }
+      : { status: 200, corpo: [{ journey_enabled: true, plan_features: lista === "erro" ? null : lista }] };
+};
+const NOVA = { nome: "Lista nova do teste", regra: REGRA, uso: "volta" };
+
+test("plano: criar com lista nula ou com o recurso segue; sem o recurso é 403; ilegível é 500", async (t) => {
+  t.mock.method(console, "error", () => {});
+  for (const lista of [null, ["audiences"]]) {
+    comPlano(lista);
+    assert.equal((await POST(pedir("POST", NOVA))).status, 201);
+  }
+  chamadas.length = 0;
+  comPlano([]);
+  const r = await POST(pedir("POST", NOVA));
+  assert.deepEqual([r.status, await r.json()], [403, { code: "fora_do_plano", size: "g", error: "Lista de compradoras vem no plano G." }]);
+  comPlano("erro");
+  const caiu = await POST(pedir("POST", NOVA));
+  assert.deepEqual([caiu.status, (await caiu.json()).error], [500, "Não deu para criar o público."]);
+  assert.deepEqual(escritas(), []);
+});
+
+test("plano sem o recurso: parar e apagar a lista montada continuam valendo", async () => {
+  comPlano([]);
+  const alvo = { params: Promise.resolve({ id: MINHA_LISTA }) };
+  assert.equal((await PATCH(pedir("PATCH", { ativa: false }), alvo)).status, 200);
+  assert.equal((await DELETE(pedir("DELETE"), alvo)).status, 200);
+});

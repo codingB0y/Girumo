@@ -5,6 +5,7 @@ import { montarCartao, opcoesDoPixel, versaoDasSituacoes } from "@/lib/bling/car
 import { idsDeVendaEfetivos, idsDeVendaValidos, situacoesOuPadrao } from "@/lib/bling/classificar";
 import { blingDisponivel } from "@/lib/bling/deps";
 import { desconectarBling } from "@/lib/bling/desconectar";
+import { blingForaDoPlano } from "@/lib/bling/fora-do-plano";
 import { hasPermission } from "@/lib/permissions";
 import { getRouteTenantContext } from "@/lib/route-tenant-context";
 import { atualizarConexao, lerConexao, type ConexaoBling } from "@/lib/stores/bling-conexoes";
@@ -45,7 +46,10 @@ export async function GET(req: Request): Promise<Response> {
   const tenantId = await lojaDoDono(req, "bling/cartao");
   if (tenantId instanceof Response) return tenantId;
   try {
-    return resposta(await montarCartao(tenantId, new Date()), 200);
+    const cartao = await montarCartao(tenantId, new Date());
+    // Com conexão (ou sem as variáveis do Bling) não há o que travar.
+    const travada = cartao.disponivel && !cartao.conexao && (await blingForaDoPlano(tenantId));
+    return resposta(travada ? { ...cartao, fora_do_plano: travada } : cartao, 200);
   } catch (e) {
     console.error(`[bling/cartao] ${tenantId}: ${(e as Error).message}`);
     return resposta({ error: "Não foi possível carregar o Bling." }, 500);

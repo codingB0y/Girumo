@@ -194,3 +194,52 @@ test("PATCH: lista parada não liga, e desligar sempre pode", async () => {
   assert.deepEqual(gravado(), []);
   assert.equal((await PATCH(pedir({ id: LISTA, plataforma: "google", ligado: false }))).status, 200);
 });
+
+// ── A trava do plano (lista de compradoras é do G) ───────────────────────────
+
+/** `lista` = `plan_features`; `"erro"` = só a leitura do plano falha (a da Jornada segue). */
+const comPlano = (lista: string[] | null | "erro") => {
+  tabelas["GET /rest/v1/tenant_settings"] = (c: Chamada) =>
+    lista === "erro" && c.url.searchParams.get("select") === "plan_features"
+      ? { status: 500, corpo: { message: "segredo do banco" } }
+      : { status: 200, corpo: [{ journey_enabled: true, meta_ads_enabled: true, plan_features: lista === "erro" ? null : lista }] };
+};
+const leuOPlano = () => chamadas.some((c) => c.url.searchParams.get("select") === "plan_features");
+const RECUSA = { code: "fora_do_plano", size: "g", error: "Lista de compradoras vem no plano G." };
+
+test("plano: lista nula e lista com o recurso devolvem o corpo de sempre e ligam", async () => {
+  const deSempre = await (await GET(pedir())).text();
+  for (const lista of [null, ["audiences"]]) {
+    comPlano(lista);
+    assert.equal(await (await GET(pedir())).text(), deSempre);
+    const r = await PATCH(pedir({ id: LISTA, plataforma: "google", ligado: true }));
+    assert.equal(r.status, 200);
+    assert.equal("foraDoPlano" in ((await r.json()) as object), false);
+  }
+});
+
+test("plano sem o recurso: GET avisa, ligar é 403 nas duas plataformas e desligar passa", async () => {
+  comPlano([]);
+  assert.equal(((await (await GET(pedir())).json()) as PublicosDaLoja).foraDoPlano, "g");
+  chamadas.length = 0;
+  for (const plataforma of ["google", "meta"]) {
+    const r = await PATCH(pedir({ id: LISTA, plataforma, ligado: true }));
+    assert.deepEqual([r.status, await r.json()], [403, RECUSA]);
+  }
+  assert.deepEqual(gravado(), []);
+  const r = await PATCH(pedir({ id: LISTA, plataforma: "google", ligado: false }));
+  assert.equal(r.status, 200);
+  assert.equal(((await r.json()) as PublicosDaLoja).foraDoPlano, "g");
+  assert.equal(gravado()[0].enabled, false);
+});
+
+test("plano ilegível: o 500 de cada rota, sem ligar nada", async (t) => {
+  t.mock.method(console, "error", () => {});
+  comPlano("erro");
+  const lida = await GET(pedir());
+  assert.deepEqual([lida.status, (await lida.json()).error], [500, "Não deu para ler os públicos."]);
+  const r = await PATCH(pedir({ id: LISTA, plataforma: "google", ligado: true }));
+  assert.deepEqual([r.status, (await r.json()).error], [500, "Não deu para mudar o público."]);
+  assert.deepEqual(gravado(), []);
+  assert.equal(leuOPlano(), true);
+});

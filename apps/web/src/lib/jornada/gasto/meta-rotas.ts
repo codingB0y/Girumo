@@ -28,6 +28,8 @@ export const DEPS = {
   liberada: async (tenantId: string) => (await getMetaAdsEnabled(tenantId)) && (await getJourneyEnabled(tenantId)),
   /** O plano da loja dá Anúncios? Devolve o tamanho que falta. */
   foraDoPlano: (tenantId: string) => tamanhoQueFalta(tenantId, "ads"),
+  /** O plano dá a lista de compradoras? Só para quem pede a conexão que escreve. */
+  semListas: (tenantId: string) => tamanhoQueFalta(tenantId, "audiences"),
   conexao: conexaoDaMeta,
   salvarConexao: salvarConexaoDaMeta,
   salvarPendente: salvarConexaoPendente,
@@ -122,6 +124,10 @@ export async function conectar(ctx: ContextoDaRota, deps: DepsDasRotas = DEPS, p
     // Fora do plano só reconecta quem já tem conexão. Antes de qualquer coisa na Zernio.
     const falta = await deps.foraDoPlano(tenantId);
     if (falta && !deVerdade(await deps.conexao(tenantId))) return respostaForaDoPlano("ads", falta);
+    if (publicos) {
+      const semListas = await deps.semListas(tenantId);
+      if (semListas && (await deps.conexao(tenantId))?.escreve !== true) return respostaForaDoPlano("audiences", semListas);
+    }
     const api = deps.cliente();
     if (!api || !autor) return resposta({ error: INDISPONIVEL }, 503);
     // Cada tentativa cria coisa na Zernio: teto por loja.

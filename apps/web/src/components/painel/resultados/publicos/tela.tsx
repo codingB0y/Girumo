@@ -4,14 +4,17 @@ import React from "react";
 import Link from "next/link";
 
 import { ErroDeCarga } from "@/components/painel/erro-de-carga";
+import { useRole } from "@/components/painel/role-provider";
 import type { AjustesDaJornada } from "@/lib/jornada/ajustes";
 import type { ResumoDasConversoes } from "@/lib/jornada/conversoes/painel";
 import type { PublicosDaLoja } from "@/lib/jornada/publicos/painel";
 import { faixaDoConsentimento } from "@/lib/jornada/publicos/tela";
+import { hasPermission } from "@/lib/permissions";
 
 import { useLeitura } from "../rastreamento/comum";
 import { SecoesDoResultados } from "../secoes-do-resultados";
 import { AvisosDeVenda } from "./avisos";
+import { PublicosForaDoPlano } from "./fora-do-plano";
 import { PublicosProntos } from "./lista";
 
 const ehPublicos = (v: unknown): v is PublicosDaLoja => Array.isArray((v as Partial<PublicosDaLoja> | null)?.publicos);
@@ -31,6 +34,7 @@ export function PublicosDaTela() {
   const ajustes = useLeitura("/api/jornada/ajustes", ehAjustes);
   const resumo = useLeitura("/api/jornada/conversoes", ehResumo);
   const podeMudar = publicos.dados?.podeMudar ?? ajustes.dados?.podeMudar;
+  const { role } = useRole();
 
   return (
     <div className="mx-auto max-w-[1100px] space-y-5 px-4 py-6 sm:px-8 lg:py-8">
@@ -65,6 +69,8 @@ export function PublicosDaTela() {
 
       {publicos.falhou ? (
         <ErroDeCarga titulo="Não deu para carregar os públicos." aoTentarDeNovo={publicos.carregar} />
+      ) : publicos.dados?.foraDoPlano ? (
+        <PublicosForaDoPlano dados={publicos.dados} podePedir={role !== null && hasPermission(role, "billing:view")} aoMudar={publicos.trocar} />
       ) : publicos.dados ? (
         <PublicosProntos
           dados={publicos.dados}
