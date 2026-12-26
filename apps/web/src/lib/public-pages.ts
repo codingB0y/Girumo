@@ -21,6 +21,8 @@
  * 307 para o login. `/page2` é a segunda direção da home (V3, 15/10/2026), pelo
  * mesmo motivo.
  *
+ * `/home-nova` é a home nova em conferência (26/12/2026): sai daqui no PR que a puser em "/".
+ *
  * `/integracoes/bling` é o manual do app da Girumo no Bling (19/10/2026): o revisor da homologação do Bling e quem
  * acha o app na Central de Extensões abrem sem conta.
  */
@@ -28,6 +30,7 @@ export const PUBLIC_PAGES: readonly string[] = [
   "/",
   "/home-v2",
   "/page2",
+  "/home-nova",
   "/termos",
   "/privacidade",
   "/automatico",
