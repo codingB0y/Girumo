@@ -24,7 +24,6 @@ export function TelaDeResultados({
         links={{ ...vitrine.links, carga: "carregando" }}
         grupos={{ ...vitrine.grupos, carga: "carregando" }}
         leads={{ ...vitrine.leads, carga: "carregando" }}
-        pedidos={{ ...vitrine.pedidos, carga: "carregando" }}
         vendas={{ ...vitrine.vendas, carga: "carregando" }}
         campanhas={{ ...vitrine.campanhas, carga: "carregando" }}
       />
