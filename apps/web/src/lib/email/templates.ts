@@ -740,7 +740,7 @@ export function resumoDaJornadaEmail(
 }
 
 // --- Lojas encerradas com prazo (só para o admin da plataforma) ---
-export function encerramentosEmail(vencidas: number, aVencer: number, appUrl: string): { subject: string; html: string } {
+export function encerramentosEmail(vencidas: number, aVencer: number, semToque: boolean | null, appUrl: string): { subject: string; html: string } {
   const lojas = (n: number) => `${n} ${n === 1 ? "loja encerrada" : "lojas encerradas"}`;
   const partes = [
     vencidas > 0 ? `${lojas(vencidas)} já ${vencidas === 1 ? "passou" : "passaram"} do prazo de 90 dias` : "",
@@ -754,7 +754,11 @@ export function encerramentosEmail(vencidas: number, aVencer: number, appUrl: st
         ${partes.join(" e ")}.
       </p>
       <p style="margin:0;font-size:14px;color:${BRAND_COLORS.volt};line-height:1.6">
-        A política de privacidade promete apagar os dados em até 90 dias depois do encerramento. Nada é apagado sozinho: abra a tela, confira o que sai e confirme.
+        A política de privacidade promete apagar os dados em até 90 dias depois do encerramento. ${
+          semToque
+            ? "A chave de apagar sem o toque está ligada: a loja que o dono encerrou sai sozinha três dias antes do prazo. A suspensa espera por você na tela, e se alguma não sair o sino diz por quê."
+            : `${semToque === null ? "Abra" : "Nada é apagado sozinho: abra"} a tela, confira o que sai e confirme.`
+        }
       </p>
       ${button("Ver encerramentos", `${appUrl}/admin/encerramentos`)}
     `),

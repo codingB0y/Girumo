@@ -18,6 +18,11 @@ const haDias = (dias: number) => new Date(Date.now() - dias * DIA).toISOString()
 let encerradaEm = haDias(91);
 let admins: unknown[] = [];
 let falhaEm = "";
+let chave: unknown[] = [];
+let paradas: unknown[] = [];
+let terminadas: unknown[] = [];
+let acessosVencidos = 0;
+let montagens: unknown[] = [];
 let GET: typeof import("./route").GET;
 
 const servidor = createServer((req, res) => {
@@ -29,13 +34,19 @@ const servidor = createServer((req, res) => {
     const corpo = bruto ? JSON.parse(bruto) : undefined;
     chamadas.push({ metodo: req.method ?? "", tabela, url, corpo, prefere: String(req.headers.prefer ?? "") });
     res.setHeader("Content-Type", "application/json");
-    if (tabela === falhaEm) {
+    if (falhaEm === tabela || falhaEm === `${req.method} ${tabela}`) {
       res.statusCode = 500;
       res.end(JSON.stringify({ code: "XX000", message: "senha do banco errada", details: null, hint: null }));
       return;
     }
+    if (tabela === "access_records") {
+      res.setHeader("Content-Range", `*/${acessosVencidos}`);
+      if (req.method === "DELETE") acessosVencidos = 0;
+      res.end("[]");
+      return;
+    }
     if (tabela === "organizations") {
-      const ate = url.searchParams.get("closed_at")!.replace("lte.", "");
+      const ate = url.searchParams.get("closed_at")?.replace("lte.", "") ?? "";
       res.end(JSON.stringify(encerradaEm <= ate ? [{ id: LOJA, name: "Loja Exemplo", status: "canceled", closed_at: encerradaEm }] : []));
       return;
     }
@@ -54,7 +65,8 @@ const servidor = createServer((req, res) => {
       res.end(JSON.stringify({ id: "e1" }));
       return;
     }
-    res.end(JSON.stringify(tabela === "platform_admins" ? admins : []));
+    const registro = url.searchParams.get("finished_at") === "is.null" ? paradas : terminadas;
+    res.end(JSON.stringify(({ platform_admins: admins, store_deletion_settings: chave, store_deletions: registro, setup_orders: montagens } as Record<string, unknown[]>)[tabela] ?? []));
   });
 });
 
@@ -75,6 +87,15 @@ beforeEach(() => {
   encerradaEm = haDias(91);
   admins = [{ auth_user_id: ADMIN, email: "rotulo@girumo.test", note: null }];
   falhaEm = "";
+  chave = [];
+  paradas = [];
+  terminadas = [];
+  acessosVencidos = 0;
+  montagens = [];
+});
+/** A exclusão de uma loja que já saiu do banco. */
+const exclusao = (loja: string, terminou: string | null) => ({
+  id: `registro-${loja}`, tenant_id: loja, automatic: false, started_at: haDias(1), finished_at: terminou, row_counts: {}, file_count: 0, file_bytes: 0, login_count: 0, access_record_count: 0,
 });
 after(() => {
   servidor.close();
@@ -82,7 +103,7 @@ after(() => {
 
 const chamar = (autorizacao: string | null = `Bearer ${CRON_SECRET}`) =>
   GET(new Request("http://girumo.test/api/cron/encerramentos", { headers: autorizacao === null ? {} : { authorization: autorizacao } }));
-const escritas = () => chamadas.filter((c) => c.metodo !== "GET").map((c) => `${c.metodo} ${c.tabela}`);
+const escritas = () => chamadas.filter((c) => c.metodo !== "GET" && c.metodo !== "HEAD").map((c) => `${c.metodo} ${c.tabela}`);
 
 test("sem o secret certo: 401 e o banco nem é tocado", async () => {
   for (const autorizacao of [null, "Bearer outro-segredo-qualquer-com-24-chars", CRON_SECRET]) {
@@ -96,7 +117,7 @@ test("sem o secret certo: 401 e o banco nem é tocado", async () => {
 test("loja vencida: grava o aviso, manda o e-mail ao login do admin, e não apaga nem altera nada", async () => {
   const r = await chamar();
   assert.equal(r.status, 200);
-  assert.deepEqual(await r.json(), { ok: true, vencidas: 1, aVencer: 0, comPlano: 0, avisosNovos: 1, email: true, montagens: SEM_MONTAGEM });
+  assert.deepEqual(await r.json(), { ok: true, vencidas: 1, aVencer: 0, comPlano: 0, avisosNovos: 1, email: true, semToque: null, paradas: 0, acessosVencidos: 0, montagens: SEM_MONTAGEM });
 
   const [aviso] = chamadas.filter((c) => c.tabela === "admin_alerts");
   assert.equal((aviso.corpo as { tenant_id: string }[])[0].tenant_id, LOJA);
@@ -111,14 +132,14 @@ test("loja vencida: grava o aviso, manda o e-mail ao login do admin, e não apag
 test("de novo no mesmo dia: o aviso não é novo, e o e-mail não sai", async () => {
   await chamar();
   chamadas.length = 0;
-  assert.deepEqual(await (await chamar()).json(), { ok: true, vencidas: 1, aVencer: 0, comPlano: 0, avisosNovos: 0, email: false, montagens: SEM_MONTAGEM });
+  assert.deepEqual(await (await chamar()).json(), { ok: true, vencidas: 1, aVencer: 0, comPlano: 0, avisosNovos: 0, email: false, semToque: null, paradas: 0, acessosVencidos: 0, montagens: SEM_MONTAGEM });
   assert.deepEqual(escritas(), ["POST admin_alerts"]);
 });
 
 test("sem administrador para receber: o sino guarda o aviso, e o log diz por que o e-mail não saiu", async (t) => {
   const erros = t.mock.method(console, "error", () => {});
   admins = [];
-  assert.deepEqual(await (await chamar()).json(), { ok: true, vencidas: 1, aVencer: 0, comPlano: 0, avisosNovos: 1, email: false, montagens: SEM_MONTAGEM });
+  assert.deepEqual(await (await chamar()).json(), { ok: true, vencidas: 1, aVencer: 0, comPlano: 0, avisosNovos: 1, email: false, semToque: null, paradas: 0, acessosVencidos: 0, montagens: SEM_MONTAGEM });
   assert.match(String(erros.mock.calls[0].arguments[0]), /e-mail ao admin não saiu: nenhum administrador/);
 });
 
@@ -131,22 +152,116 @@ test("o Resend recusou: o sino guarda o aviso, e o log diz", async (t) => {
 
 test("ninguém na janela: só lê", async () => {
   encerradaEm = haDias(20);
-  assert.deepEqual(await (await chamar()).json(), { ok: true, vencidas: 0, aVencer: 0, comPlano: 0, avisosNovos: 0, email: false, montagens: SEM_MONTAGEM });
-  assert.deepEqual(chamadas.map((c) => `${c.metodo} ${c.tabela}`).sort(), ["GET organizations", "GET setup_orders", "GET setup_orders", "GET setup_orders"]);
+  assert.deepEqual(await (await chamar()).json(), { ok: true, vencidas: 0, aVencer: 0, comPlano: 0, avisosNovos: 0, email: false, semToque: null, paradas: 0, acessosVencidos: 0, montagens: SEM_MONTAGEM });
+  assert.deepEqual(escritas(), []);
 });
 
-test("banco fora: 500 sem vazar a mensagem", async (t) => {
+test("com a chave ligada, depois de avisar a rotina apaga; o e-mail diz que ela está ligada", async () => {
+  chave = [{ automatic: true, changed_by: ADMIN, changed_at: haDias(1) }];
+  acessosVencidos = 4;
+  encerradaEm = haDias(80);
+  const r = (await (await chamar()).json()) as { avisosNovos: number; semToque: unknown };
+  assert.deepEqual([r.avisosNovos, r.semToque], [1, { lojas: 0, ficaram: 0, acessos: 4 }]);
+  assert.deepEqual(escritas(), ["POST admin_alerts", "POST /emails", "DELETE access_records"]);
+  assert.match((chamadas.find((c) => c.tabela === "/emails")!.corpo as { html: string }).html, /está ligada/);
+  const corte = Date.parse(chamadas.find((c) => c.metodo === "DELETE")!.url.searchParams.get("accessed_at")!.replace("lt.", ""));
+  assert.ok(Math.abs(Date.now() - 184 * DIA - corte) < 60_000, "só o que passou de 6 meses");
+});
+
+test("com a chave ligada, se o aviso ou a conferência falhou, nada sai", async (t) => {
   t.mock.method(console, "error", () => {});
-  for (falhaEm of ["organizations", "subscriptions", "admin_alerts", "setup_orders"]) {
-    const r = await chamar();
-    assert.equal(r.status, 500, falhaEm);
-    assert.deepEqual(await r.json(), { error: "falhou" });
+  chave = [{ automatic: true, changed_by: ADMIN, changed_at: haDias(1) }];
+  acessosVencidos = 4;
+  for (falhaEm of ["admin_alerts", "store_deletions"]) {
+    assert.equal((await chamar()).status, 500, falhaEm);
+    assert.equal(chamadas.some((c) => c.metodo === "DELETE"), false, falhaEm);
   }
 });
 
-test("a leitura das montagens caiu: os avisos das lojas encerradas saem assim mesmo", async (t) => {
+test("com a chave ligada, o que a rotina não conseguiu apagar vai para o sino: ninguém está olhando a tela", async (t) => {
+  for (const nivel of ["error", "warn"] as const) t.mock.method(console, nivel, () => {});
+  chave = [{ automatic: true, changed_by: ADMIN, changed_at: haDias(1) }];
+  encerradaEm = haDias(20);
+  acessosVencidos = 4;
+  falhaEm = "DELETE access_records";
+  // `store_contents` não existe neste banco: a exclusão desta loja falha.
+  paradas = [exclusao(LOJA, null)];
+  assert.deepEqual(await (await chamar()).json(), {
+    ok: true, vencidas: 0, aVencer: 0, comPlano: 0, avisosNovos: 0, email: false, semToque: { lojas: 0, ficaram: 1, acessos: 0 }, paradas: 1, acessosVencidos: 4, montagens: SEM_MONTAGEM,
+  });
+  const avisos = chamadas.filter((c) => c.tabela === "admin_alerts").flatMap((c) => (c.corpo as { title: string }[]).map((a) => a.title));
+  assert.deepEqual(avisos, ["A rotina não conseguiu apagar uma loja", "Há exclusão de loja para terminar", "Há registros de acesso com mais de 6 meses"]);
+
+  // O motivo não chegou ao sino: o cron acusa, e o texto está no log.
+  falhaEm = "admin_alerts";
+  acessosVencidos = 0;
+  assert.equal((await chamar()).status, 500);
+});
+
+test("com a chave desligada, exclusão que não terminou conta na resposta e vai para o sino", async () => {
+  encerradaEm = haDias(20);
+  paradas = [exclusao(LOJA, null)];
+  assert.equal(((await (await chamar()).json()) as { paradas: number }).paradas, 1);
+  assert.deepEqual(escritas(), ["POST admin_alerts"]);
+});
+
+test("a conferência das já apagadas falhou: nada sai, e o sino do que ficou por terminar toca do mesmo jeito", async (t) => {
+  t.mock.method(console, "error", () => {});
+  chave = [{ automatic: true, changed_by: ADMIN, changed_at: haDias(1) }];
+  encerradaEm = haDias(20);
+  paradas = [exclusao(LOJA, null)];
+  terminadas = [exclusao(ADMIN, haDias(1))];
+  falhaEm = "rpc/store_contents";
+  assert.equal((await chamar()).status, 500);
+  assert.deepEqual(escritas(), ["POST rpc/store_contents", "POST admin_alerts"]);
+});
+
+test("a chave não dá para ler: o aviso e o e-mail saem sem falar dela, nada é apagado, e o cron acusa", async (t) => {
+  const erros = t.mock.method(console, "error", () => {});
+  chave = [{ automatic: true, changed_by: ADMIN, changed_at: haDias(1) }];
+  acessosVencidos = 4;
+  falhaEm = "store_deletion_settings";
+  assert.equal((await chamar()).status, 500);
+  assert.deepEqual(escritas(), ["POST admin_alerts", "POST /emails", "POST admin_alerts"]);
+  assert.match(String(erros.mock.calls[0].arguments[0]), /store_deletion_settings/);
+  assert.doesNotMatch((chamadas.find((c) => c.tabela === "/emails")!.corpo as { html: string }).html, /sozinh|chave/);
+});
+
+test("banco fora: 500 sem vazar a mensagem, o log diz tudo o que falhou, e as montagens são lidas do mesmo jeito", async (t) => {
+  const erros = t.mock.method(console, "error", () => {});
+  // `access_records` só é lida depois da rotina.
+  for (falhaEm of ["organizations", "subscriptions", "admin_alerts", "store_deletions", "access_records", "setup_orders"]) {
+    chamadas.length = 0;
+    const r = await chamar();
+    assert.equal(r.status, 500, falhaEm);
+    assert.deepEqual(await r.json(), { error: "falhou" });
+    assert.ok(chamadas.some((c) => c.tabela === "setup_orders"), falhaEm);
+  }
+  // Cada uma para só a sua parte; `store_deletions` para a rotina e o fim.
+  assert.equal(erros.mock.callCount(), 7);
+});
+
+test("a leitura das montagens caiu: os avisos das lojas encerradas saem, e com a chave ligada o que venceu também", async (t) => {
   t.mock.method(console, "error", () => {});
   falhaEm = "setup_orders";
   assert.equal((await chamar()).status, 500);
   assert.deepEqual(escritas(), ["POST admin_alerts", "POST /emails"]);
+
+  chamadas.length = 0;
+  encerradaEm = haDias(20);
+  chave = [{ automatic: true, changed_by: ADMIN, changed_at: haDias(1) }];
+  acessosVencidos = 4;
+  assert.equal((await chamar()).status, 500);
+  assert.deepEqual(escritas(), ["DELETE access_records"]);
+});
+
+test("uma montagem não encerrou: o cron acusa, e o aviso da loja vencida sai do mesmo jeito", async (t) => {
+  t.mock.method(console, "error", () => {});
+  montagens = [{ id: "montagem-1", tenant_id: ADMIN, expires_at: haDias(1), closed_at: haDias(1), closed_reason: "cancelada", settled_at: null }];
+  falhaEm = "tenant_settings";
+  const r = await chamar();
+  const corpo = (await r.json()) as { avisosNovos: number; montagens: { erros: number } };
+  assert.equal(r.status, 500);
+  assert.equal(corpo.avisosNovos, 1);
+  assert.ok(corpo.montagens.erros > 0);
 });

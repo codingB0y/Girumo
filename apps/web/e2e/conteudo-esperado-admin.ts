@@ -109,6 +109,10 @@ export const CONTEUDO_ESPERADO_ADMIN: Record<string, ConteudoAdmin> = {
     ancora: /Configura[çc][õo]es/,
     semLista: "Formulario de configuracao da plataforma, sem lista vinda do banco.",
   },
+  "/admin/encerramentos": {
+    ancora: /Lojas encerradas/,
+    semLista: "Listas filtradas por data e por dono, com a contagem de cada loja. A prova e admin-encerramentos.spec.ts.",
+  },
   "/admin/funil": {
     ancora: /Funil de Convers[ãa]o/,
     semLista:

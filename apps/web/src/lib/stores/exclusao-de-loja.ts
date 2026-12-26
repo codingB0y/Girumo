@@ -6,6 +6,7 @@ import "server-only";
 import { r2Alcancavel, r2Delete, r2Listar, type ArquivoNoR2 } from "@/lib/r2";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 
+import { foiSuspensa } from "./encerramentos";
 import { esquecerJornada } from "./jornada-sites";
 
 /** O PostgREST corta cada comando em 8 s, e apagar linha de tabela com filhas custa uma busca por filha. */
@@ -33,12 +34,14 @@ export async function conteudoDasLojas(ids: string[]): Promise<{ tabelas: string
   return { tabelas: lido.tables, lojas: new Map(lojas) };
 }
 
-export type LojaParaApagar = { nome: string; status: string; encerradaEm: Date | null };
+export type LojaParaApagar = { nome: string; status: string; suspensa: boolean; encerradaEm: Date | null };
 
 export async function lojaParaApagar(tenantId: string): Promise<LojaParaApagar | null> {
-  const { data, error } = await getSupabaseAdmin().from("organizations").select("name, status, closed_at").eq("id", tenantId).eq("tenant_id", tenantId).maybeSingle();
+  const { data, error } = await getSupabaseAdmin().from("organizations").select("name, status, closed_at, suspended_at").eq("id", tenantId).eq("tenant_id", tenantId).maybeSingle();
   if (error) throw new Error(`organizations: ${error.message}`);
-  return data && { nome: data.name as string, status: data.status as string, encerradaEm: data.closed_at ? new Date(data.closed_at as string) : null };
+  return data && {
+    nome: data.name as string, status: data.status as string, suspensa: foiSuspensa(data), encerradaEm: data.closed_at ? new Date(data.closed_at as string) : null,
+  };
 }
 
 /**
@@ -51,7 +54,7 @@ export async function marcarEncerrada(tenantId: string): Promise<void> {
     .update({ status: "suspended", suspended_at: new Date().toISOString() })
     .eq("id", tenantId)
     .eq("tenant_id", tenantId)
-    .eq("status", "active");
+    .neq("status", "suspended");
   if (error) throw new Error(`organizations: ${error.message}`);
   esquecerJornada(tenantId);
 }
@@ -67,13 +70,16 @@ export async function exclusaoAberta(tenantId: string): Promise<ExclusaoAberta |
   return data && { id: data.id as string, linhas: data.row_counts as Record<string, number>, arquivos: data.file_count as number, logins: data.login_count as number };
 }
 
-/** Daqui em diante a loja não volta a `active`. Nulo: ela já voltou, ou já saiu, e o banco não deixa começar. */
-export async function abrirExclusao(i: { tenantId: string; encerradaEm: Date; pedidaPor: string; conteudo: ConteudoDaLoja }): Promise<ExclusaoAberta | null> {
+/**
+ * Daqui em diante a loja não volta a `active`. Nulo: ela já voltou, ou já saiu, e o banco não deixa começar.
+ * `pedidaPor` nulo: foi a rotina, com a chave ligada.
+ */
+export async function abrirExclusao(i: { tenantId: string; encerradaEm: Date; pedidaPor: string | null; conteudo: ConteudoDaLoja }): Promise<ExclusaoAberta | null> {
   const { linhas, arquivos, bytes, logins } = i.conteudo;
   const { data, error } = await getSupabaseAdmin()
     .from("store_deletions")
     .insert({
-      tenant_id: i.tenantId, closed_at: i.encerradaEm.toISOString(), requested_by: i.pedidaPor,
+      tenant_id: i.tenantId, closed_at: i.encerradaEm.toISOString(), requested_by: i.pedidaPor, automatic: i.pedidaPor === null,
       row_counts: linhas, file_count: arquivos, file_bytes: bytes, login_count: logins,
     })
     .select("id")

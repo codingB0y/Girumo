@@ -120,7 +120,7 @@ test("marcarEncerrada e fecharExclusao: gravam só na linha certa, e o erro sobe
   await m.marcarEncerrada(LOJA);
   await m.fecharExclusao("registro", 3);
   assert.deepEqual(pedidos.map((p) => [caminho(p), Object.fromEntries(p.url.searchParams)]), [
-    ["PATCH /rest/v1/organizations", { id: `eq.${LOJA}`, tenant_id: `eq.${LOJA}`, status: "eq.active" }],
+    ["PATCH /rest/v1/organizations", { id: `eq.${LOJA}`, tenant_id: `eq.${LOJA}`, status: "neq.suspended" }],
     ["PATCH /rest/v1/store_deletions", { id: "eq.registro", finished_at: "is.null" }],
   ]);
   const [loja, registro] = pedidos.map((p) => p.corpo as Record<string, unknown>);
@@ -129,6 +129,15 @@ test("marcarEncerrada e fecharExclusao: gravam só na linha certa, e o erro sobe
   responder = () => ({ status: 500, corpo: { code: "XX000", message: "fora" } });
   await assert.rejects(m.marcarEncerrada(LOJA), /organizations: fora/);
   await assert.rejects(m.fecharExclusao("registro", 3), /store_deletions: fora/);
+});
+
+test("lojaParaApagar: suspensa é a que nós tiramos do ar, mesmo que o dono tenha apagado a conta depois", async () => {
+  const dia = "2026-09-20T12:00:00+00:00";
+  for (const [status, suspended_at, suspensa] of [["canceled", null, false], ["canceled", dia, true], ["suspended", dia, true], ["suspended", null, true]] as const) {
+    responder = () => ({ corpo: [{ name: "Loja Exemplo", status, closed_at: dia, suspended_at }] });
+    assert.deepEqual(await m.lojaParaApagar(LOJA), { nome: "Loja Exemplo", status, suspensa, encerradaEm: new Date(dia) });
+  }
+  assert.deepEqual([pedidos[0].url.searchParams.get("id"), pedidos[0].url.searchParams.get("tenant_id")], [`eq.${LOJA}`, `eq.${LOJA}`]);
 });
 
 test("apagarArquivos: página por página, cada bucket pela API do Storage, até não sobrar", async () => {
@@ -165,7 +174,12 @@ test("abrirExclusao: dois toques ao mesmo tempo seguem na mesma linha, e com a l
   responder = (p) =>
     p.metodo === "POST" ? { status: 409, corpo: { code: "23505", message: "duplicate key" } } : { corpo: [{ id: "a-outra", row_counts: { leads: 9 }, file_count: 8, login_count: 7 }] };
   assert.deepEqual(await m.abrirExclusao(i), { id: "a-outra", linhas: { leads: 9 }, arquivos: 8, logins: 7 });
-  assert.deepEqual(pedidos[0].corpo, { tenant_id: LOJA, closed_at: "2026-09-20T12:00:00.000Z", requested_by: "admin", row_counts: { leads: 1 }, file_count: 2, file_bytes: 3, login_count: 4 });
+  assert.deepEqual(pedidos[0].corpo, { tenant_id: LOJA, closed_at: "2026-09-20T12:00:00.000Z", requested_by: "admin", automatic: false, row_counts: { leads: 1 }, file_count: 2, file_bytes: 3, login_count: 4 });
+
+  pedidos.length = 0;
+  await m.abrirExclusao({ ...i, pedidaPor: null });
+  const { requested_by, automatic } = pedidos[0].corpo as Record<string, unknown>;
+  assert.deepEqual([requested_by, automatic], [null, true]);
 
   responder = () => ({ status: 400, corpo: { code: "EN001", message: "loja ativa, ou que ja saiu: a exclusao nao comeca" } });
   assert.equal(await m.abrirExclusao(i), null);

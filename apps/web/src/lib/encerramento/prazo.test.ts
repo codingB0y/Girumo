@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { apagarAte, faseDaLoja, semanaDaFase, somarDias } from "./prazo";
+import { apagarAte, faseDaLoja, podeApagarSemToque, semanaDaFase, somarDias } from "./prazo";
 
 const ENCERRADA = new Date("2026-10-01T15:00:00.000Z");
 const depois = (dias: number, ms = 0) => new Date(somarDias(ENCERRADA, dias).getTime() + ms);
@@ -22,4 +22,10 @@ test("a loja entra na lista 30 dias antes do prazo e vence no instante dele", ()
 test("a semana conta de novo quando a loja vence", () => {
   assert.deepEqual([60, 66, 67, 89].map((d) => semanaDaFase(ENCERRADA, depois(d))), [0, 0, 1, 4]);
   assert.deepEqual([90, 96, 97, 104].map((d) => semanaDaFase(ENCERRADA, depois(d))), [0, 0, 1, 2]);
+});
+
+test("sem o toque: só a loja que o dono encerrou, a partir de três dias antes do prazo; a suspensa, nunca", () => {
+  assert.equal(podeApagarSemToque({ suspensa: false, encerradaEm: ENCERRADA }, depois(87, -1)), false);
+  assert.equal(podeApagarSemToque({ suspensa: false, encerradaEm: ENCERRADA }, depois(87)), true);
+  assert.equal(podeApagarSemToque({ suspensa: true, encerradaEm: ENCERRADA }, depois(900)), false);
 });

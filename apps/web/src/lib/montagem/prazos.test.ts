@@ -16,7 +16,7 @@ const ordem = (o: Partial<SetupOrder>): SetupOrder => ({
 
 function mundo(open: SetupOrder[], closed: SetupOrder[] = [], falha: { em?: string; semEmail?: boolean; okAntes?: boolean; foraDoAr?: SetupOrder[] } = {}) {
   const passos: string[] = [];
-  const passo = (nome: string, o: { tenant_id: string }) => {
+  const passo = (nome: string, o: { tenant_id: string | null }) => {
     if (falha.em === `${nome} ${o.tenant_id}`) throw new Error("banco fora");
     passos.push(`${nome} ${o.tenant_id}`);
   };

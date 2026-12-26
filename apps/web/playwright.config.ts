@@ -38,6 +38,9 @@ const usaServidorExterno = Boolean(process.env.E2E_BASE_URL);
  */
 const comandoDoServidor = process.env.E2E_WEB_COMMAND ?? "npm run dev";
 
+/** Os specs das telas de /admin, que precisam da sessao do admin de plataforma. */
+const COM_O_ADMIN = /admin-(rotas|encerramentos)\.spec\.ts/;
+
 export default defineConfig({
   testDir: "./e2e",
   outputDir: "./e2e-results",
@@ -78,10 +81,10 @@ export default defineConfig({
       name: "chromium",
       use: { ...devices["Desktop Chrome"], storageState: ESTADO_LOGADO },
       dependencies: ["setup"],
-      // `admin-rotas` roda com a OUTRA sessao. Sem este ignore ele rodaria aqui
-      // tambem, com o lojista — e falharia em toda rota por redirect ao login,
+      // Estes rodam com a OUTRA sessao. Sem este ignore eles rodariam aqui
+      // tambem, com o lojista — e falhariam em toda rota por redirect ao login,
       // que e o comportamento CORRETO que admin-gate.spec.ts ja cobra.
-      testIgnore: /admin-rotas\.spec\.ts/,
+      testIgnore: COM_O_ADMIN,
     },
     // Segundo usuario: o admin de plataforma (D.2). Ver e2e/caminhos.ts para por
     // que os dois papeis nao cabem numa conta so.
@@ -90,7 +93,7 @@ export default defineConfig({
       name: "chromium-admin",
       use: { ...devices["Desktop Chrome"], storageState: ESTADO_ADMIN },
       dependencies: ["setup-admin"],
-      testMatch: /admin-rotas\.spec\.ts/,
+      testMatch: COM_O_ADMIN,
     },
     // Safari: só a etiqueta da Jornada, que roda no site do cliente e depende de como cada navegador trata cookie,
     // clique e saída da página. Não usa sessão nem banco. O resto da suíte segue só em Chromium.

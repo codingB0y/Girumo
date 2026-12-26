@@ -6,10 +6,28 @@ import { Loader2, Trash2 } from "lucide-react";
 import { mesmoNome } from "@/lib/encerramento/mesmo-nome";
 
 /** `faltou`: a loja saiu, e a mensagem diz o que ainda precisa ser desligado à mão. */
-type Resultado = { type: "success" | "error"; message: string; faltou?: boolean };
+export type Resultado = { type: "success" | "error"; message: string; faltou?: boolean };
 type Props = { tenantId: string; nome: string; ativa: boolean; aoComecar: () => void; aoTerminar: (r: Resultado) => void };
 
-/** Pede o nome da loja digitado antes de apagar. O servidor confere de novo, e recusa se a loja voltou depois que a página abriu. */
+/**
+ * O servidor confere o nome de novo, e recusa a loja que voltou depois que a página abriu: `ativa` é o que a página mostra.
+ * Nome vazio, só para terminar a exclusão de uma loja que já saiu.
+ */
+export async function pedirExclusao(tenantId: string, nome: string, ativa: boolean): Promise<Resultado> {
+  try {
+    const res = await fetch(`/api/admin/tenants/${tenantId}/actions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "delete", nome, ativa }),
+    });
+    const data = await res.json();
+    return res.ok ? { type: "success", message: data.message, faltou: data.faltou } : { type: "error", message: data.error ?? "Erro desconhecido" };
+  } catch {
+    return { type: "error", message: "A resposta não chegou, e a exclusão pode ter parado no meio. Atualize a página e tente de novo." };
+  }
+}
+
+/** Pede o nome da loja digitado antes de apagar. */
 export function ApagarLoja({ tenantId, nome, ativa, aoComecar, aoTerminar }: Props) {
   const campo = useId();
   const [estado, setEstado] = useState<"inicio" | "aberto" | "fechado">("inicio");
@@ -25,20 +43,10 @@ export function ApagarLoja({ tenantId, nome, ativa, aoComecar, aoTerminar }: Pro
     e.preventDefault();
     setApagando(true);
     aoComecar();
-    try {
-      const res = await fetch(`/api/admin/tenants/${tenantId}/actions`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "delete", nome: digitado, ativa }),
-      });
-      const data = await res.json();
-      if (res.ok) fechar();
-      aoTerminar(res.ok ? { type: "success", message: data.message, faltou: data.faltou } : { type: "error", message: data.error ?? "Erro desconhecido" });
-    } catch {
-      aoTerminar({ type: "error", message: "A resposta não chegou, e a exclusão pode ter parado no meio. Atualize a página e tente de novo." });
-    } finally {
-      setApagando(false);
-    }
+    const resultado = await pedirExclusao(tenantId, digitado, ativa);
+    setApagando(false);
+    if (resultado.type === "success") fechar();
+    aoTerminar(resultado);
   }
 
   if (estado !== "aberto") {
@@ -73,7 +81,7 @@ export function ApagarLoja({ tenantId, nome, ativa, aoComecar, aoTerminar }: Pro
           disabled={apagando}
           autoComplete="off"
           autoFocus
-          className="min-w-0 flex-1 rounded-lg border border-red-200 bg-white px-3 py-2 text-sm text-volt-950 focus:border-red-400 focus:outline-none focus:ring-2 focus:ring-red-500/10 disabled:opacity-50"
+          className="min-w-0 flex-1 basis-full sm:basis-0 rounded-lg border border-red-200 bg-white px-3 py-2 text-sm text-volt-950 focus:border-red-400 focus:outline-none focus:ring-2 focus:ring-red-500/10 disabled:opacity-50"
         />
         <button
           type="submit"
