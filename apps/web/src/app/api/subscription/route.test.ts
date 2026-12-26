@@ -42,7 +42,7 @@ function projetar(origem: Linha, select: string): Linha {
   const saida: Linha = {};
   for (const [, coluna, , dentro] of select.matchAll(/([\w*]+)(\(([^)]*)\))?/g)) {
     if (coluna === "*") Object.assign(saida, origem);
-    else saida[coluna] = dentro ? projetar(origem[coluna] as Linha, dentro) : origem[coluna];
+    else saida[coluna] = dentro && origem[coluna] ? projetar(origem[coluna] as Linha, dentro) : origem[coluna];
   }
   return saida;
 }
@@ -103,4 +103,33 @@ test("a aba Plano ainda recebe cada campo que decide o estado", async () => {
 
 test("loja sem assinatura continua recebendo null", async () => {
   assert.equal(await comoOperador(null), null);
+});
+
+const precoDe = (resposta: unknown) => (resposta as { plans: { price_cents: number } }).plans.price_cents;
+
+test("a loja vê o preço que paga, não o do catálogo, e a linha não vaza", async () => {
+  const resposta = await comoOperador({
+    ...INTEIRA,
+    metadata: { stripe_status: "active", cancel_reason: null, price_cents: 9900 },
+  });
+
+  assert.deepEqual(resposta, {
+    status: "active",
+    current_period_end: FIM,
+    cancel_at_period_end: false,
+    metadata: { stripe_status: "active", cancel_reason: null },
+    plans: { code: "GROWTH", name: "Growth", price_cents: 9900 },
+  });
+});
+
+test("plano dado à mão custa zero, mesmo com preço de uma assinatura antiga", async () => {
+  const metadata = { ...(INTEIRA.metadata as Linha), stripe_status: "canceled", price_cents: 4900 };
+
+  assert.equal(precoDe(await comoOperador({ ...INTEIRA, metadata })), 0);
+});
+
+test("assinatura sem plano continua com plans null", async () => {
+  const resposta = (await comoOperador({ ...INTEIRA, plans: null })) as { plans: unknown };
+
+  assert.equal(resposta.plans, null);
 });
