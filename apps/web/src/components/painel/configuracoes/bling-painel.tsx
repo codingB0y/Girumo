@@ -5,6 +5,7 @@
 import React from "react";
 
 import { AlertTriangle, Clock, ExternalLink, Loader2, Lock, Pause, TrendingUp, Users } from "lucide-react";
+import { ForaDoPlano } from "@/components/painel/fora-do-plano";
 import type { CartaoBling } from "@/lib/bling/cartao";
 import { cn } from "@/lib/utils";
 import { FormularioDeAjustes, ResumoDosAjustes, type AjustesParaSalvar } from "./bling-painel-ajustes";
@@ -37,6 +38,8 @@ export type PropsDoBling = {
   onSalvar: (ajustes: AjustesParaSalvar) => void;
   onDesconectar: () => void;
   onBaixar: (lista: ListaDoCartao) => void;
+  /** Dono e administração: quem pode pedir para subir de plano. */
+  podePedir?: boolean;
 };
 
 const FUNDO_DO_CHIP: Record<Tom, string> = {
@@ -286,6 +289,15 @@ function Conectado(p: PropsDoBling & { c: ConexaoDoCartao }) {
  */
 export function PainelDoBling(p: PropsDoBling) {
   if (!p.cartao.disponivel) return <BlingIndisponivel />;
+  if (!p.cartao.conexao && p.cartao.fora_do_plano) {
+    return (
+      <Cartao>
+        <div className="mt-4">
+          <ForaDoPlano recurso="bling" podePedir={p.podePedir === true} semMoldura />
+        </div>
+      </Cartao>
+    );
+  }
   if (!p.cartao.conexao) return <NaoConectado ocupado={p.ocupado} onConectar={p.onConectar} />;
   return <Conectado {...p} c={p.cartao.conexao} />;
 }

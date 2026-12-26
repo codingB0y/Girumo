@@ -39,7 +39,7 @@ export async function PATCH(req: Request, { params }: Params): Promise<Response>
     // O banco devolve as chaves noutra ordem: compara o conteúdo.
     const regraMudou = lido.data.regra !== undefined && !isDeepStrictEqual(lido.data.regra, esta.regra);
     await mudarPublico(loja.tenantId, id, lido.data, regraMudou);
-    return resposta(await publicosDaLoja(loja.tenantId, true), 200);
+    return resposta(await publicosDaLoja(loja.tenantId, true, { planoOpcional: true }), 200);
   } catch (e) {
     return erroDaJornada("publicos/[id]", loja.tenantId, e, "Não deu para mudar o público.");
   }
@@ -62,7 +62,7 @@ export async function DELETE(req: Request, { params }: Params): Promise<Response
     if (resultado === "usada") {
       return recusa("Essa lista já foi usada numa plataforma: ela não se apaga. Pare a lista.", 409);
     }
-    return resposta(await publicosDaLoja(loja.tenantId, true), 200);
+    return resposta(await publicosDaLoja(loja.tenantId, true, { planoOpcional: true }), 200);
   } catch (e) {
     return erroDaJornada("publicos/[id]", loja.tenantId, e, "Não deu para apagar o público.");
   }

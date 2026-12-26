@@ -97,6 +97,8 @@ function responder(metodo: string, url: URL, corpo: unknown): [number, unknown] 
   if (url.pathname === "/auth/v1/user") return [200, { id: "usuario-1", email: "dono@loja.test" }];
   const papel = cenario.papel();
   if (url.pathname === "/rest/v1/memberships") return [200, papel ? [{ tenant_id: "loja-b", role: papel, modules: [] }] : []];
+  // Loja de antes dos planos P, M e G: o conectar consulta o plano.
+  if (url.pathname === "/rest/v1/tenant_settings") return [200, [{ plan_features: null }]];
   if (url.pathname === "/rest/v1/bling_oauth_states") return estadosOAuth(metodo, url, corpo);
   if (url.pathname === "/rest/v1/bling_connections") return conexoesBling(metodo, url, corpo);
   // A 1ª sincronização acha a trava ocupada: o teste só lê o orçamento pelos segundos pedidos.

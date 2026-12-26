@@ -49,6 +49,8 @@ function responder(estado: EstadoDoCartao, metodo: string, url: URL): [number, u
     return "canais" in banco ? [200, banco.canais] : [500, { message: "inesperado: canais" }];
   }
   if (url.pathname in banco) return [200, banco[url.pathname]];
+  // Loja de antes dos planos P, M e G, salvo quando o teste puser outra lista em `banco`.
+  if (url.pathname === "/rest/v1/tenant_settings") return [200, [{ plan_features: null }]];
   return [500, { message: `inesperado: ${metodo} ${url.pathname}` }];
 }
 

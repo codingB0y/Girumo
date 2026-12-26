@@ -32,6 +32,7 @@ let conexao: Record<string, unknown> | null = null;
 let banco: Record<string, unknown> = {};
 const revogacoes: string[] = [];
 let blingFora = false;
+let semPlano = false;
 
 const { gravacoes, doBanco } = servirCartao({
   chamadas,
@@ -40,6 +41,7 @@ const { gravacoes, doBanco } = servirCartao({
   conexao: () => conexao,
   banco: () => banco,
   blingFora: () => blingFora,
+  recusar: (c) => semPlano && c.url.pathname === "/rest/v1/tenant_settings",
 });
 beforeEach(() => {
   Object.assign(process.env, ENV);
@@ -47,6 +49,7 @@ beforeEach(() => {
   revogacoes.length = 0;
   papel = "owner";
   blingFora = false;
+  semPlano = false;
   conexao = linha(selar(REFRESH, contextoDoToken("loja-b", "refresh"), CHAVE));
   banco = bancoDoCartao();
 });
@@ -239,7 +242,8 @@ test("sem conexão ou desconectada: disponível e vazio, sem ler mais nada", asy
     conexao = atual;
     chamadas.length = 0;
     assert.deepEqual(await (await GET(pedirCartao())).json(), { disponivel: true, ...VAZIO });
-    assert.deepEqual(doBanco().map((c) => c.url.pathname), ["/rest/v1/bling_connections"]);
+    // Sem conexão, além dela só o plano da loja.
+    assert.deepEqual(doBanco().map((c) => c.url.pathname), ["/rest/v1/bling_connections", "/rest/v1/tenant_settings"]);
   }
 });
 
@@ -272,4 +276,36 @@ test("cartão com o banco falhando: 500 sem a mensagem do banco", async () => {
   const resposta = await GET(pedirCartao());
   assert.equal(resposta.status, 500);
   assert.ok(!(await resposta.text()).includes("inesperado"));
+});
+
+test("cartão e plano: só quem não tem o Bling nem conexão recebe fora_do_plano", async () => {
+  for (const lista of [null, ["bling"]]) {
+    conexao = null;
+    banco["/rest/v1/tenant_settings"] = [{ plan_features: lista }];
+    assert.deepEqual(await (await GET(pedirCartao())).json(), { disponivel: true, ...VAZIO });
+  }
+  banco["/rest/v1/tenant_settings"] = [{ plan_features: [] }];
+  for (const atual of [null, conectada({ status: "desconectada", company_id: null })]) {
+    conexao = atual;
+    assert.deepEqual(await (await GET(pedirCartao())).json(), { disponivel: true, ...VAZIO, fora_do_plano: "g" });
+  }
+  for (const status of ["ativa", "reconectar"]) {
+    conexao = conectada({ status });
+    const corpo = (await (await GET(pedirCartao())).json()) as Record<string, unknown>;
+    assert.equal("fora_do_plano" in corpo, false, status);
+  }
+});
+
+test("cartão com o plano ilegível: o 500 da rota", async (t) => {
+  t.mock.method(console, "error", () => {});
+  conexao = null;
+  semPlano = true;
+  const r = await GET(pedirCartao());
+  assert.deepEqual([r.status, await r.json()], [500, { error: "Não foi possível carregar o Bling." }]);
+});
+
+test("plano sem o Bling: desconectar sempre pode, sem consultar o plano", async () => {
+  banco["/rest/v1/tenant_settings"] = [{ plan_features: [] }];
+  assert.equal((await DELETE(pedir())).status, 200);
+  assert.equal(chamadas.some((c) => c.url.pathname === "/rest/v1/tenant_settings"), false);
 });

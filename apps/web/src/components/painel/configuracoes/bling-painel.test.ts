@@ -180,3 +180,14 @@ test("sem campanha com pixel: o formulário manda configurar numa campanha", () 
   assert.match(h, /Nenhuma campanha tem o pixel e o token do Meta/);
   assert.doesNotMatch(h, /<select/);
 });
+
+test("fora do plano: a mesma seção Bling, com o que faz, o tamanho e o preço, sem o Conectar", () => {
+  const travado: CartaoBling = { disponivel: true, conexao: null, historico: null, ajustes: null, numeros_30d: null, listas: null, ultimas: [], fora_do_plano: "g" };
+  const h = html(travado, { podePedir: true });
+  assert.match(h, /<section[^>]*data-testid="configuracoes-bling"/);
+  assert.match(h, /O pedido do Bling entra sozinho e avisa a Meta da venda\./);
+  assert.match(h, /Vem no G, R\$ 697 por mês\./);
+  assert.match(h, />Quero o G</);
+  assert.doesNotMatch(h, /Conectar Bling|<button|não conectado/);
+  assert.doesNotMatch(html(travado), /Quero o G/);
+});

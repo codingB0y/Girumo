@@ -1,5 +1,7 @@
 import { randomBytes } from "node:crypto";
 
+import { respostaForaDoPlano } from "@/lib/billing/fora-do-plano";
+import { blingForaDoPlano } from "@/lib/bling/fora-do-plano";
 import { credenciaisBling, urlDeAutorizacao } from "@/lib/bling/oauth";
 import { hasPermission } from "@/lib/permissions";
 import { getRouteTenantContext } from "@/lib/route-tenant-context";
@@ -45,6 +47,8 @@ export async function POST(req: Request): Promise<Response> {
 
   const state = randomBytes(32).toString("base64url");
   try {
+    const falta = await blingForaDoPlano(tenantId);
+    if (falta) return respostaForaDoPlano("bling", falta);
     await criarEstadoOAuth({ stateHash: hashDoEstado(state), tenantId, userId, expiraEm: new Date(Date.now() + VALIDADE_S * 1000) });
   } catch (e) {
     console.error(`[bling/conectar] ${tenantId}: ${(e as Error).message}`);
